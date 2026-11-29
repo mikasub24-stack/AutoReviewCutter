@@ -10,6 +10,7 @@
   const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch { /* không lưu được thì thôi */ } };
   const base = file => String(file || '').split(/[\\/]/).pop();
   const MINUTES = Plan.LENGTHS;
+  const themeOf = v => (Plan.THEMES || []).includes(v) ? v : 'cartoon';   // kiểu hình video: cartoon | classic | docu
   const CATS = Plan.CATEGORIES;
   const ALL_VALID = id => (CATS.some(c => c.id === id) ? id : '');
   const ALL_TOPICS = [...new Set(CATS.flatMap(c => c.topics))];
@@ -315,7 +316,7 @@
   }
   function drawEditor() {
     const s = edit.script;
-    $('mapEditTitle').value = s.title || ''; $('mapEditSubtitle').value = s.subtitle || ''; $('mapEditHook').value = s.hook || Plan.hookOf(s).toLowerCase(); $('mapEditTheme').value = s.theme === 'classic' ? 'classic' : 'cartoon';
+    $('mapEditTitle').value = s.title || ''; $('mapEditSubtitle').value = s.subtitle || ''; $('mapEditHook').value = s.hook || Plan.hookOf(s).toLowerCase(); $('mapEditTheme').value = themeOf(s.theme);
     const issues = $('mapIssues'); issues.hidden = !edit.issues.length;
     issues.replaceChildren(node('strong', '', `Cần kiểm tra (${edit.issues.length})`), ...edit.issues.slice(0, 40).map(x => node('div', '', x)));
     $('mapEras').replaceChildren(...s.eras.map(eraCard), button('+ Thêm giai đoạn cuối', 'secondary', () => { s.eras.push(eraTemplate(s.eras[s.eras.length - 1])); drawEditor(); }));
@@ -325,7 +326,7 @@
     if (!geo || !edit) return;
     const status = $('mapPreviewNote');
     try {
-      edit.script.theme = $('mapEditTheme').value === 'classic' ? 'classic' : 'cartoon';
+      edit.script.theme = themeOf($('mapEditTheme').value);
       const { script } = Plan.normalizeScript(JSON.parse(JSON.stringify(edit.script)), geo);
       const tl = Plan.compile(script, geo, { durations: [], fps: 30 });
       const cv = $('mapPreview');
@@ -340,7 +341,7 @@
       $('mapPreviewBox').scrollIntoView({ block: 'nearest' });
     } catch (error) { status.textContent = 'Không dựng được hình xem thử: ' + error.message; $('mapPreviewBox').hidden = false; }
   }
-  function collect() { edit.script.title = $('mapEditTitle').value; edit.script.subtitle = $('mapEditSubtitle').value; edit.script.hook = $('mapEditHook').value.trim(); edit.script.theme = $('mapEditTheme').value === 'classic' ? 'classic' : 'cartoon'; return JSON.parse(JSON.stringify(edit.script, (k, v) => (k === 'units' ? undefined : v))); }
+  function collect() { edit.script.title = $('mapEditTitle').value; edit.script.subtitle = $('mapEditSubtitle').value; edit.script.hook = $('mapEditHook').value.trim(); edit.script.theme = themeOf($('mapEditTheme').value); return JSON.parse(JSON.stringify(edit.script, (k, v) => (k === 'units' ? undefined : v))); }
   async function saveEdit() {
     const r = await call('mapSaveScript', { runId: edit.runId, script: collect() });
     if (r) { edit.issues = r.issues || []; drawEditor(); toast(edit.issues.length ? `Đã lưu kịch bản. Còn ${edit.issues.length} chỗ cần kiểm tra.` : 'Đã lưu kịch bản.'); }
@@ -383,7 +384,7 @@
   $('mapTempo').value = String(saved.tempo || 1);
   $('mapMusicVol').value = String(saved.musicVolume == null ? 0.2 : saved.musicVolume);
   $('mapWorkers').value = String(saved.workers || 0);
-  $('mapTheme').value = saved.theme === 'classic' ? 'classic' : 'cartoon';
+  $('mapTheme').value = themeOf(saved.theme);
   $('mapAuto').checked = saved.auto !== false;
   const showTempo = () => { $('mapTempoOut').textContent = tempo().toFixed(2) + '×'; };
   showTempo(); renderMusic(); renderCount(); renderGroups(); renderTopics();

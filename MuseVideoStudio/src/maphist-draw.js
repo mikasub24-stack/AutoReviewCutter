@@ -3,9 +3,9 @@
    Nhận diện: nền giấy da có thớ, biển xanh mực với đường nước kẻ như bản khắc, lãnh thổ lan ra như MỰC LOANG rồi cắm cờ gợn sóng,
    viền vàng dập nổi, năm hiện bằng đồng hồ số cơ học, lời đọc hiện thành thẻ ghi chép sáng từng từ theo giọng, địa cầu nhỏ chỉ vùng đang xem. */
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./maphist-plan.js'), require('./maphist-geo.js'), require('./maphist-cartoon.js'), require('./maphist-scenes.js'));
-  else root.maphistDraw = factory(root.maphistPlan, root.maphistGeo, root.maphistCartoon, root.maphistScenes);
-})(typeof window !== 'undefined' ? window : globalThis, function (Plan, Geo, Cart, Scenes) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./maphist-plan.js'), require('./maphist-geo.js'), require('./maphist-cartoon.js'), require('./maphist-scenes.js'), require('./maphist-docu.js'));
+  else root.maphistDraw = factory(root.maphistPlan, root.maphistGeo, root.maphistCartoon, root.maphistScenes, root.maphistDocu);
+})(typeof window !== 'undefined' ? window : globalThis, function (Plan, Geo, Cart, Scenes, Docu) {
   'use strict';
   const { W, H, CY } = Plan;
   const TAU = Math.PI * 2, DEG = Math.PI / 180;
@@ -65,6 +65,7 @@
     let tl = null, curT = 0, minD = 1, oceanReady = false;
     const cache = { key: '', paths: new Map(), landAll: null, landKey: '', moving: null };
     const stats = { frames: 0, ms: 0 };
+    const docuOn = () => Boolean(tl && tl.theme === 'docu' && Docu);   // kiểu «tài liệu tối» (maphist-docu.js)
     const toon = () => Boolean(tl && tl.theme === 'cartoon');   // kiểu «hoạt hình sáng» (maphist-cartoon.js); các kiểu khác dùng «Atlas sống»
     let profile = null, lapAt = 0;   // profile: đối tượng để ghi thời gian từng công đoạn (chỉ dùng khi đo tốc độ)
     const lap = (name, c) => { if (!profile) return; c.getImageData(0, 0, 1, 1); const n = performance.now(); profile[name] = (profile[name] || 0) + n - lapAt; lapAt = n; };
@@ -125,6 +126,11 @@
     function unitPath(key, pr) {
       const hit = cache.paths.get(key);
       if (hit) return hit;
+      const path = buildPath(key, pr);
+      cache.paths.set(key, path);
+      return path;
+    }
+    function buildPath(key, pr) {
       const path = new Path2D(), blob = Geo.parseBlob(key);
       if (blob) {
         const dLat = blob.km / 111, dLon = blob.km / (111 * Math.max(.2, Math.cos(blob.lat * DEG)));
@@ -134,7 +140,6 @@
         const unit = geo.units.get(key);
         if (unit) for (const r of ringsOf(unit, pr.cam.span)) addRing(path, r, pr);
       }
-      cache.paths.set(key, path);
       return path;
     }
     // Hộp bao của cả nhóm khóa. core = true: chỉ PHẦN CHÍNH (vòng lớn phủ 96% diện tích CẢ NHÓM, bỏ đảo xa nhỏ); vùng tròn (B:…) luôn tính nguyên.
@@ -236,6 +241,7 @@
       cache.landAll = all; cache.landKey = key;
       lc.setTransform(1, 0, 0, 1, 0, 0); lc.clearRect(0, 0, width, height);
       if (toon()) { toonLand(lc, all, low); return target; }
+      if (docuOn()) { docuLand(lc, all, low, pr); return target; }
       lc.save(); if (low) lc.scale(.5, .5); lc.lineJoin = 'round';
       // đường nước kẻ: vòng mảnh cách bờ 11 px và 24 px (tô dải rộng rồi khoét lõi bằng destination-out)
       for (const [d, a] of [[24, .3], [11, .5]]) {
@@ -260,6 +266,135 @@
       }
       lc.restore();
       return target;
+    }
+
+
+    // ---------- Kiểu «tài liệu tối» ----------
+    let reliefTile = null, reliefPat = null, placed = [];
+    const reliefOf = () => { if (!reliefTile) { reliefTile = Docu.reliefTile(mkSize); reliefPat = ctx.createPattern(reliefTile, 'repeat'); } return reliefPat; };
+    const viewOf = pr => ({ S: pr.S, ox: width / 2 - pr.mx * pr.S, oy: CY + pr.my * pr.S });
+    const FULL = () => ({ x: 0, y: 0, w: width, h: height });
+    function docuLand(lc, all, low, pr) {
+      lc.save(); if (low) lc.scale(.5, .5); lc.lineJoin = 'round';
+      if (!low) Docu.shelf(lc, all);
+      lc.fillStyle = Docu.LAND; lc.fill(all);
+      lc.save(); lc.clip(all);
+      Docu.paintRelief(lc, reliefTile || (reliefOf(), reliefTile), reliefPat, viewOf(pr), { alpha: .9, fast: low, box: FULL() });
+      if (!low) for (const [w, a] of [[30, .1], [14, .12]]) { lc.strokeStyle = `rgba(0,0,0,${a})`; lc.lineWidth = w; lc.stroke(all); }
+      lc.restore();
+      lc.strokeStyle = 'rgba(255,255,255,.1)'; lc.lineWidth = 1; lc.stroke(all);     // ranh giới tỉnh: rất mờ
+      lc.save(); lc.clip(all); lc.strokeStyle = 'rgba(255,255,255,.62)'; lc.lineWidth = 1.5; lc.stroke(coarse(pr)); lc.restore();   // ranh giới nước: nét trắng mảnh
+      lc.restore();
+    }
+    function coarse(pr) {
+      const path = new Path2D();
+      for (const u of geo.countries) { if (u.a3 === 'ATA' || !visible(u.bb, pr)) continue; for (const r of u.rings) addRing(path, r, pr); }
+      return path;
+    }
+    // Lãnh thổ: tô PHẲNG màu rực, viền trắng mảnh ở đường biên với đất khác (không viền ở bờ biển), địa hình nổi nhẹ bên trong, mép dày dần vào trong như dập nổi.
+    function docuGroup(c, keys, realm, pr, { alpha = 1, reveal = null } = {}) {
+      if (!keys.length || alpha <= 0) return;
+      const plain = new Path2D(), blobs = new Path2D(); let hasBlob = false;
+      for (const k of keys) { if (k.startsWith('B:')) { blobs.addPath(unitPath(k, pr)); hasBlob = true; } else plain.addPath(unitPath(k, pr)); }
+      const cols = realm.colors && realm.colors.length ? realm.colors : [realm.color], base = Docu.flat(Docu.main(cols));
+      const fill = realm.hatch && cols.length > 1 ? Docu.hatchPattern(c, mkSize, Docu.flat(cols[0]), Docu.flat(cols[1])) : base;
+      c.save(); c.globalAlpha = alpha; c.lineJoin = 'round';
+      if (reveal) { c.beginPath(); c.arc(reveal.cx, reveal.cy, Math.max(1, reveal.r), 0, TAU); c.clip(); }
+      const view = viewOf(pr), tile = (reliefOf(), reliefTile);
+      const paint = (path, landClip) => {
+        c.save(); if (landClip && cache.landAll) c.clip(cache.landAll);
+        c.save(); c.translate(2, 4); c.strokeStyle = 'rgba(0,0,0,.34)'; c.lineWidth = 12; c.stroke(path); c.restore();           // bóng đổ ra ngoài mép (phần trong bị lớp tô che)
+        c.save(); if (cache.landAll) c.clip(cache.landAll); c.strokeStyle = 'rgba(255,255,255,.96)'; c.lineWidth = 7; c.stroke(path); c.restore();   // viền trắng chỉ ở đường biên với đất khác
+        c.fillStyle = fill; c.fill(path);
+        if (typeof fill === 'string') { c.strokeStyle = fill; c.lineWidth = 1.6; c.stroke(path); }
+        c.save(); c.clip(path); Docu.paintRelief(c, tile, reliefPat, view, { alpha: .42, fast: cache.moving, box: FULL() }); c.restore();
+        c.restore();
+      };
+      paint(plain, false);
+      if (hasBlob) paint(blobs, true);
+      c.restore();
+    }
+    // Vị trí đặt tên thế lực: điểm xa bờ nhất (biến đổi khoảng cách trên mặt nạ nhỏ) trong phần thế lực nằm trong khung và vùng an toàn của chữ,
+    // tính một lần cho máy quay cuối của giai đoạn rồi quy về kinh vĩ độ, nên nhãn đứng yên theo bản đồ khi máy quay đang bay.
+    const unMerY = y => (2 * Math.atan(Math.exp(y)) - Math.PI / 2) / DEG;
+    let spotMemo = new Map();
+    function realmSpots(era) {
+      if (spotMemo.has(era.index)) return spotMemo.get(era.index);
+      const prT = projector(era.view), MW = 240, MH = 135, k = MW / width, out = new Map();
+      const mk = mkSize(MW, MH), mc = mk.getContext('2d', { willReadFrequently: true });
+      const x0 = Math.floor(110 * k), x1 = Math.ceil((width - 110) * k), y0 = Math.floor(150 * k), y1 = Math.ceil((height - 300) * k);
+      for (const r of era.realms) {
+        const path = new Path2D(); for (const key of r.units) path.addPath(buildPath(key, prT));
+        mc.setTransform(1, 0, 0, 1, 0, 0); mc.clearRect(0, 0, MW, MH); mc.setTransform(k, 0, 0, k, 0, 0); mc.fillStyle = '#fff'; mc.fill(path);
+        const px = mc.getImageData(0, 0, MW, MH).data, d = new Float32Array(MW * MH), INF = 1e6;
+        for (let i = 0; i < d.length; i++) d[i] = px[4 * i + 3] > 127 ? INF : 0;
+        for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) { const i = y * MW + x; if (!d[i]) continue; let v = d[i]; if (x) v = Math.min(v, d[i - 1] + 1); if (y) { v = Math.min(v, d[i - MW] + 1); if (x) v = Math.min(v, d[i - MW - 1] + 1.414); if (x < MW - 1) v = Math.min(v, d[i - MW + 1] + 1.414); } d[i] = v; }
+        for (let y = MH - 1; y >= 0; y--) for (let x = MW - 1; x >= 0; x--) { const i = y * MW + x; if (!d[i]) continue; let v = d[i]; if (x < MW - 1) v = Math.min(v, d[i + 1] + 1); if (y < MH - 1) { v = Math.min(v, d[i + MW] + 1); if (x < MW - 1) v = Math.min(v, d[i + MW + 1] + 1.414); if (x) v = Math.min(v, d[i + MW - 1] + 1.414); } d[i] = v; }
+        let best = -1, bx = 0, by = 0;
+        for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const v = d[y * MW + x]; if (v >= INF) continue; const score = v - Math.hypot(x - MW / 2, (y - MH / 2) * 1.2) * .035; if (score > best) { best = score; bx = x; by = y; } }
+        if (best <= 0) continue;
+        const X = bx / k, Y = by / k;
+        out.set(r, { lon: (prT.mx + (X - width / 2) / prT.S) / DEG, lat: unMerY(prT.my - (Y - CY) / prT.S), r: d[by * MW + bx] / k });
+      }
+      spotMemo.set(era.index, out);
+      return out;
+    }
+    const clashes = rc => placed.some(p => rc.x < p.x + p.w && p.x < rc.x + rc.w && rc.y < p.y + p.h && p.y < rc.y + rc.h);
+    function docuRealm(c, r, pr, local, st) {
+      if (!r.units.length || !r.name) return;
+      const k = clamp((local - GROW_DELAY - GROW * .5) / 1.1, 0, 1); if (k <= 0) return;
+      const sp = realmSpots(st.era).get(r); if (!sp || sp.r < 26 * (pr.S / projector(st.era.view).S)) return;
+      const [x0, y0] = pr.P(sp.lon, sp.lat), scale = pr.S / projector(st.era.view).S, rad = sp.r * scale, a = easeOut(k);
+      let size = clamp(rad * .34, 15, 40);
+      c.save(); c.font = `800 ${size}px ${Docu.LABEL}`; const tw = c.measureText(r.name.toUpperCase()).width * 1.06; c.restore();
+      if (tw > rad * 2 * .96) size = Math.max(13, size * rad * 2 * .96 / tw);
+      c.save(); c.font = `800 ${size}px ${Docu.LABEL}`; const w = c.measureText(r.name.toUpperCase()).width * 1.06 + 12; c.restore();
+      const crestR = r.face ? clamp(size * .85, 19, 28) : 0;
+      for (const dy of [0, size * 1.7, -size * 1.7, size * 3.2, -size * 3.2]) {
+        const y = y0 + dy + (crestR ? crestR : 0), xc = clamp(x0, w / 2 + 50, width - w / 2 - 50); if (y < 150 || y > height - 290 || x0 < 20 || x0 > width - 20) continue;
+        const rc = { x: xc - w / 2, y: y - size * .7, w, h: size * 1.4 }, full = crestR ? { x: rc.x, y: rc.y - crestR * 2 - 12, w: rc.w, h: rc.h + crestR * 2 + 12 } : rc;
+        if (clashes(full)) continue;
+        Docu.realmLabel(c, r.name, xc, y, size, a); placed.push(full);
+        if (crestR) Docu.crest(c, xc, y - size * .7 - crestR - 6, crestR, (cc, box) => fillFlag(cc, r, box), .7 + .3 * easeBack(k));
+        return;
+      }
+    }
+    function docuMarker(c, m, x, y, s, t, k) {
+      const a = clamp((k - .25) / .5, 0, 1), size = 17;
+      const tag = (dy = 24) => { const rc = Docu.cityTag(c, m.name, x, y + dy - 12, { size, alpha: a, below: true }); if (rc) placed.push(rc); };
+      if (m.type === 'battle') { Docu.swords(c, x, y, 20, s, t); tag(26); }
+      else if (m.type === 'capital') { Docu.crown(c, x, y, 20, s); tag(26); }
+      else if (m.type === 'temple') { Docu.pyramidIcon(c, x, y, 19, s); tag(25); }
+      else if (m.type === 'castle') { Docu.towerIcon(c, x, y, 19, s); tag(25); }
+      else if (m.type === 'ship') Docu.shipIcon(c, x, y, 19, 1, s);
+      else { Docu.dot(c, x, y, 6, s); tag(8); }
+    }
+    function docuHud(c, st, t) {
+      const S = Plan.strings(tl.lang), era = st.era, local = st.local, ms = tl.milestones, n = ms.length;
+      const pos = st.index + clamp(local / era.dur, 0, 1); let k = 0; while (k < n - 1 && pos >= ms[k + 1].era) k++;
+      const top = easeOut(local / .7), counters = Plan.counterAt(st), yr = Math.round(counters.year == null ? era.year : counters.year);
+      Docu.chapterHead(c, k + 1, Math.max(1, n), String(era.title || ''), top);
+      Docu.subtitle(c, width, height, Plan.subtitleAt(era, local), easeOut((local - .3) / .6) * easeOut(clamp((era.dur - local) / .35, 0, 1)));
+      Docu.yearPill(c, width, height, `${Math.abs(yr)}${yr < 0 ? ' ' + S.bcTag : yr < 1000 && S.adTag ? ' ' + S.adTag : ''}`, top, clamp(1 - (local - 1.3) / .5, 0, 1) * clamp((local - .9) / .4, 0, 1));
+    }
+    function docuIntro(c, st, t) {
+      const p = st.p, out = 1 - easeOut(clamp((p - .76) / .24, 0, 1)), rise = easeOut(p / .3);
+      c.save(); c.globalAlpha = out;
+      const vg = c.createLinearGradient(0, 0, 0, height); vg.addColorStop(0, 'rgba(5,6,9,.62)'); vg.addColorStop(.5, 'rgba(5,6,9,.4)'); vg.addColorStop(1, 'rgba(5,6,9,.72)'); c.fillStyle = vg; c.fillRect(0, 0, width, height);
+      const title = String(tl.title || '').toUpperCase(); let size = 150; c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.font = `900 ${size}px ${Docu.IMPACT}`; while (c.measureText(title).width > 1640 && size > 60) { size -= 6; c.font = `900 ${size}px ${Docu.IMPACT}`; }
+      c.lineJoin = 'round'; c.strokeStyle = 'rgba(0,0,0,.7)'; c.lineWidth = size * .14; c.strokeText(title, width / 2, height * .45 + (1 - rise) * 40); c.fillStyle = '#fff'; c.fillText(title, width / 2, height * .45 + (1 - rise) * 40);
+      c.fillStyle = Docu.GOLD; c.fillRect(width / 2 - 260 * rise, height * .45 + size * .62, 520 * rise, 5);
+      if (tl.subtitle) { c.font = `700 40px ${Docu.LABEL}`; c.lineWidth = 9; c.strokeStyle = 'rgba(0,0,0,.7)'; c.strokeText(tl.subtitle, width / 2, height * .45 + size * .62 + 62); c.fillStyle = Docu.GOLD; c.fillText(tl.subtitle, width / 2, height * .45 + size * .62 + 62); }
+      c.restore();
+    }
+    function docuOutro(c, st) {
+      const a = easeOut(st.p / .6); c.save(); c.fillStyle = `rgba(5,6,9,${.72 * a})`; c.fillRect(0, 0, width, height); c.globalAlpha = a;
+      c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round'; const S = Plan.strings(tl.lang);
+      c.font = `900 96px ${Docu.IMPACT}`; c.strokeStyle = 'rgba(0,0,0,.7)'; c.lineWidth = 14; c.strokeText(S.thanks.toUpperCase(), width / 2, height * .46); c.fillStyle = '#fff'; c.fillText(S.thanks.toUpperCase(), width / 2, height * .46);
+      c.fillStyle = Docu.GOLD; c.fillRect(width / 2 - 240, height * .46 + 66, 480, 5);
+      if (tl.outro) { c.font = `700 42px ${Docu.LABEL}`; c.strokeStyle = 'rgba(0,0,0,.7)'; c.lineWidth = 9; c.strokeText(tl.outro, width / 2, height * .46 + 124); c.fillStyle = Docu.GOLD; c.fillText(tl.outro, width / 2, height * .46 + 124); }
+      c.restore();
     }
 
     // Đất hoạt hình: xanh lá phẳng, viền xanh đậm mảnh, quầng bọt sáng quanh bờ, bóng nhẹ dưới đất.
@@ -541,6 +676,7 @@
       const delay = Plan.TIMING.marker0 + i * Plan.TIMING.markerStep, k = (local - delay) / .5;
       if (k <= 0) return;
       const s = easeBack(k), [x, y] = pr.P(m.at[0], m.at[1]);
+      if (docuOn()) { docuMarker(c, m, x, y, s, t, k); return; }
       if (toon()) { toonMarker(c, m, x, y, s, t, k); return; }
       if (m.type === 'temple') temple(c, x, y + 6, 1.1 * s, m.name);
       else if (m.type === 'castle') castle(c, x, y + 6, 1.1 * s, m.name);
@@ -572,6 +708,7 @@
         if (need >= d) { path.lineTo(pts[i][0], pts[i][1]); need -= d; head = pts[i]; heading = Math.sign(pts[i][0] - pts[i - 1][0]) || heading; angle = ang; }
         else { const f = need / d; head = [lerp(pts[i - 1][0], pts[i][0], f), lerp(pts[i - 1][1], pts[i][1], f)]; heading = Math.sign(pts[i][0] - pts[i - 1][0]) || heading; angle = ang; path.lineTo(head[0], head[1]); break; }
       }
+      if (docuOn()) { Docu.routeLine(c, path, head, angle, { ship: route.ship, t }); if (route.ship) Docu.shipIcon(c, head[0], head[1] - 4, 19, heading < 0 ? -1 : 1); return; }
       if (toon()) {
         c.save(); c.lineCap = 'round'; c.lineJoin = 'round';
         if (arrow) {
@@ -1056,7 +1193,7 @@
     }
 
     // ---------- Một khung hình ----------
-    function setTimeline(next) { tl = next; cache.key = ''; cache.paths.clear(); cache.landKey = ''; }
+    function setTimeline(next) { tl = next; spotMemo = new Map(); cache.key = ''; cache.paths.clear(); cache.landKey = ''; }
     // opts.bare: chỉ vẽ bản đồ (không đồng hồ năm, thẻ lời đọc, địa cầu) để làm hình mẫu chủ đề và ảnh bìa. opts.shift: dời bản đồ sang phải (tỉ lệ bề rộng); opts.spanMul: thu nhỏ bản đồ (>1).
     function drawFrame(t, opts = {}) {
       const started = typeof performance !== 'undefined' ? performance.now() : Date.now();
@@ -1071,8 +1208,9 @@
       if (wasMoving !== st.moving) { cache.paths.clear(); cache.landKey = ''; }
       minD = st.moving ? 3 : 2;
       curT = t;
-      const cartoon = toon();
-      if (cartoon) Cart.sea(sc, width, height, t, toonTone(st)); else { ocean(sc, t); sparkles(sc, t); }
+      const cartoon = toon(), docu = docuOn();
+      placed = [];
+      if (docu) Docu.sea(sc, width, height); else if (cartoon) Cart.sea(sc, width, height, t, toonTone(st)); else { ocean(sc, t); sparkles(sc, t); }
       lap('ocean', sc);
       const land = landLayer(pr, st.moving); lap('landLayer', land.getContext('2d'));
       sc.drawImage(land, 0, 0, width, height); lap('landBlit', sc);
@@ -1080,7 +1218,7 @@
       if (st.era) {
         const local = st.local, parts = partsFor(st);
         const g = clamp((local - GROW_DELAY) / GROW, 0, 1), grow = easeOut(g);
-        const group = cartoon ? toonGroup : drawGroup;
+        const group = docu ? docuGroup : cartoon ? toonGroup : drawGroup;
         const popOf = realm => opts.pops ? (opts.pops[realm && realm.name] || null) : opts.pop;   // ảnh bìa «Đối đầu»: mỗi phe một nhân vật riêng
         for (const p of parts.removed) group(sc, p.keys, p.realm, pr, { alpha: 1 - clamp(local / 1.1, 0, 1), rise: 1 - clamp(local / .9, 0, 1), pop: popOf(p.realm) });
         for (const p of parts.stable) group(sc, p.keys, p.realm, pr, { pop: popOf(p.realm) });
@@ -1091,11 +1229,12 @@
           const R = Math.max(Math.hypot(b.w, b.h) * .75, 40);
           group(sc, p.keys, p.realm, pr, { pop: popOf(p.realm), rise: easeOut(clamp(g * 1.25, 0, 1)), reveal: { cx: c0[0], cy: c0[1], r: R * (cartoon ? Cart.easeBack(g) : grow), p: g, seed: (st.index + 1) * 1.7 } });
         }
-        if (!cartoon) clouds(sc, t);
+        if (!cartoon && !docu) clouds(sc, t);
         for (const r of st.era.routes) drawRoute(sc, r, pr, local, t);
         st.era.markers.forEach((m, i) => drawMarker(sc, opts.clean ? { ...m, name: '' } : m, pr, local, i, t));
         const spots = st.era.markers.map(m => pr.P(m.at[0], m.at[1]));
-        st.era.realms.forEach(r => {
+        st.era.realms.forEach((r, ri) => {
+          if (docu) { if (!opts.clean) docuRealm(sc, r, pr, local, st); return; }
           if (cartoon) { toonRealm(sc, r, pr, spots, local, t, opts, st.index); return; }
           if ((opts.pop || opts.pops) && opts.clean) { if (!opts.noFace) popFace(sc, r, pr, spots, t, opts); return; }
           if (!r.units.length) return;
@@ -1108,20 +1247,21 @@
           if (r.name && !opts.clean && Math.min(b.w, b.h) > 60 && k > .5) tag(sc, r.name, ax, ay + 24 * fs + (r.face ? 34 * fs + 8 : 0), clamp(easeOut((k - .5) / .5), 0, 1) * clamp(fs + .35, .8, 1.15), clamp(Math.min(b.w, b.h) / 11, 17, 26));
         });
       }
-      if (!opts.clean && !opts.bare && st.era) kindLook(sc, st, pr, t);
+      if (!opts.clean && !opts.bare && st.era && !docu) kindLook(sc, st, pr, t);
       lap('realms+markers', sc);
       // ghép lên khung ra: thu phóng nhẹ (Ken Burns) rồi vẽ giao diện
       ctx.save();
-      const zoom = opts.bare ? 1 : st.phase === 'era' ? 1 + .035 * easeInOut(st.p) : st.phase === 'outro' ? 1.035 : 1;
+      const zoom = opts.bare ? 1 : docu ? (st.phase === 'era' ? 1 + .06 * easeInOut(st.p) : st.phase === 'outro' ? 1.06 : 1) : st.phase === 'era' ? 1 + .035 * easeInOut(st.p) : st.phase === 'outro' ? 1.035 : 1;
       ctx.fillStyle = '#000'; ctx.fillRect(0, 0, width, height);
       ctx.translate(width / 2, CY); ctx.scale(zoom, zoom); ctx.translate(-width / 2, -CY);
       ctx.drawImage(sceneCv, 0, 0);
       ctx.restore();
       lap('compose', ctx);
-      if (!cartoon) finish(ctx);
+      if (docu) Docu.finish(ctx, width, height, grain); else if (!cartoon) finish(ctx);
       if (opts.bare) { stats.frames++; stats.ms += (typeof performance !== 'undefined' ? performance.now() : Date.now()) - started; return st; }
       if (cartoon && st.era && st.phase === 'era') { toonStickers(ctx, st, pr, t); toonCutaway(ctx, st, t); }
-      if (st.phase === 'intro') { if (cartoon) toonIntro(ctx, st, t); else drawIntro(ctx, st, t); }
+      if (st.phase === 'intro') { if (docu) docuIntro(ctx, st, t); else if (cartoon) toonIntro(ctx, st, t); else drawIntro(ctx, st, t); }
+      else if (st.era && docu) { if (st.phase === 'outro') docuOutro(ctx, st); else docuHud(ctx, st, t); }
       else if (st.era && cartoon) toonHud(ctx, st, t);
       else if (st.era) {
         const local = st.local, out = st.phase === 'outro' ? 1 - easeOut(st.p / .4) : 1;

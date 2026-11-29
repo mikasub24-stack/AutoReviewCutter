@@ -142,6 +142,17 @@ Node22 trở lên: `npm ci`, `npm test`, `npm run test:ui`, `npm run dist:win`. 
 
 Các test đơn vị kiểm tra import60 cảnh, mapping ảnh, hủy job đang chờ, xóa hàng loạt, vòng đời cửa sổ, phiên mã hóa, mở Muse không phụ thuộc IP, trial/key và QR. Test trình duyệt không gọi dịch vụ Muse hoặc ngân hàng. Bản Windows unsigned được build qua GitHub Actions, tải ở Releases.
 
+## Update 1.19.0
+
+Phản hồi: video bản đồ của mình «chán» so với video bản đồ lịch sử làm nổ 2 triệu lượt xem. Bản này thêm kiểu hình thứ ba cho tab «Bản đồ lịch sử» làm theo cách của video mẫu đó.
+
+- **Kiểu hình «Tài liệu tối»** (chọn ở ô «Kiểu hình», sửa lại được trong «Xem và sửa kịch bản»): biển đen, đất xám có địa hình nổi, các thế lực tô PHẲNG màu rực viền trắng mảnh ở đường biên, vùng tranh chấp / chiếm đóng gạch chéo hai màu, tên thế lực chữ trắng có huy hiệu lá cờ, địa danh là thẻ trắng chữ đen, ký hiệu tròn (vương miện thủ đô, kiếm chéo trận đánh, kim tự tháp, tháp, tàu), mũi tên đường hành quân, viên năm vàng ở đáy khung, đếm chương «3/12» và phụ đề sáng từng chữ. Không có hiệu ứng âm thanh kiểu hoạt hình.
+- **Camera zoom sát nơi xảy ra sự kiện** (địa danh, tuyến đường) thay vì ôm cả đế chế; mỗi giai đoạn một khung khác. Cả khung phủ nhiều nước láng giềng, nên mỗi giai đoạn nhận tới 10 thế lực (kiểu khác vẫn tối đa 6).
+- **Muse được dặn viết đúng kiểu này:** 4–9 thế lực mỗi giai đoạn, mỗi thế lực một màu khác hẳn, màu đầu tiên trong «colors» là màu tô, «hatch»: true cho vùng tranh chấp, 2–5 địa danh.
+- **Nhãn tên thế lực đặt ở điểm xa bờ nhất** của phần thế lực nằm trong khung (tính một lần cho mỗi giai đoạn nên nhãn đứng yên theo bản đồ khi camera bay), tự né nhãn địa danh và vùng phụ đề.
+- Địa hình là vân giả sinh bằng nhiễu (không phải dữ liệu độ cao thật). Ranh giới thế lực vẫn theo nước / tỉnh ngày nay như các kiểu khác. Chưa có ảnh chân dung hay ảnh minh họa chèn như video mẫu.
+- Thêm test: lời nhắc Muse, 10 thế lực + camera bám địa danh, dựng không tiếng, khung hình thật bằng trình duyệt (`maphist-docu-smoke`), vẽ song song cho kết quả y hệt một cửa sổ.
+
 ## Update 1.18.0
 
 Phản hồi: phim hoạt hình vẫn «chả hay», không bằng video mẫu — nhân vật chỉ đứng quanh một bãi cỏ, lặp một kiểu gag, không có pha nghịch ngu và không rượt đuổi qua nhiều nơi. Bản này bắt Muse làm đúng kiểu video mẫu và chuyển toàn bộ kịch bản sang TIẾNG ANH.

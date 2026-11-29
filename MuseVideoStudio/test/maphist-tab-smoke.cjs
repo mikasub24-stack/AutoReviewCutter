@@ -8,7 +8,7 @@ const http = require('http'), fs = require('fs/promises'), zlib = require('zlib'
     '/assets/muse-studio.svg': 'assets/muse-studio.svg', '/assets/zalo-qr.jpg': 'assets/zalo-qr.jpg', '/': 'index.html', '/style.css': 'style.css', '/renderer.js': 'renderer.js', '/ui-i18n.js': 'ui-i18n.js',
     '/script-planner.js': 'script-planner.js', '/prompt-import.js': 'prompt-import.js', '/reference-map.js': 'reference-map.js', '/story-plan.js': 'story-plan.js', '/story-ui.js': 'story-ui.js',
     '/restore-plan.js': 'restore-plan.js', '/restore-ui.js': 'restore-ui.js', '/toon-plan.js': 'toon-plan.js', '/wild-plan.js': 'wild-plan.js', '/wild-ui.js': 'wild-ui.js',
-    '/maphist-geo.js': 'maphist-geo.js', '/maphist-plan.js': 'maphist-plan.js', '/maphist-cartoon.js': 'maphist-cartoon.js', '/maphist-scenes.js': 'maphist-scenes.js', '/maphist-draw.js': 'maphist-draw.js', '/maphist-ui.js': 'maphist-ui.js',
+    '/maphist-geo.js': 'maphist-geo.js', '/maphist-plan.js': 'maphist-plan.js', '/maphist-cartoon.js': 'maphist-cartoon.js', '/maphist-scenes.js': 'maphist-scenes.js', '/maphist-docu.js': 'maphist-docu.js', '/maphist-draw.js': 'maphist-draw.js', '/maphist-ui.js': 'maphist-ui.js',
     '/assets/maphist/fonts/Lora-Variable.ttf': 'assets/maphist/fonts/Lora-Variable.ttf', '/assets/maphist/fonts/Inter-Black.otf': 'assets/maphist/fonts/Inter-Black.otf', '/assets/maphist/fonts/EricaOne-Regular.ttf': 'assets/maphist/fonts/EricaOne-Regular.ttf', '/assets/maphist/fonts/BricolageGrotesque-Bold.ttf': 'assets/maphist/fonts/BricolageGrotesque-Bold.ttf', '/assets/maphist/fonts/Lora-Italic-Variable.ttf': 'assets/maphist/fonts/Lora-Italic-Variable.ttf'
   };
   const world = zlib.gunzipSync(await fs.readFile(path.join(src, 'assets/maphist/world.json.gz')));
@@ -199,7 +199,7 @@ const http = require('http'), fs = require('fs/promises'), zlib = require('zlib'
     await page.evaluate(() => { document.querySelector('#mapAdvanced').open = false; });
     assert.equal(await page.locator('#mapTheme').isVisible(), true, 'form tạo video có ô «Kiểu hình video»');
     assert.equal(await page.locator('#mapTheme').inputValue(), 'cartoon', 'mặc định hoạt hình sáng');
-    assert.deepEqual(await page.locator('#mapTheme option').evaluateAll(o => o.map(x => x.value)), ['cartoon', 'classic']);
+    assert.deepEqual(await page.locator('#mapTheme option').evaluateAll(o => o.map(x => x.value)), ['cartoon', 'classic', 'docu']);
     await page.selectOption('#mapTheme', 'classic');
     await page.click('#mapCreate');
     await page.waitForSelector('#mapRuns .restoreRun');

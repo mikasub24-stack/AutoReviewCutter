@@ -945,7 +945,7 @@ async function runMapWrite(runId,{auto}){
     }});
     await mapDraftChain;
     await fs.mkdir(mapFolder(settings.output,runId),{recursive:true});
-    result.script.theme=meta.theme==='classic'?'classic':'cartoon';   // kiểu hình người dùng chọn lúc tạo video (sửa lại được trong cửa sổ kịch bản)
+    result.script.theme=['classic','docu'].includes(meta.theme)?meta.theme:'cartoon';   // kiểu hình người dùng chọn lúc tạo video (sửa lại được trong cửa sổ kịch bản)
     await atomic(mapScriptFile(runId),result.script);
     meta.name=meta.name||result.script.title||meta.topic;
     meta.title=result.script.title||meta.topic;

@@ -175,6 +175,7 @@
   };
   const MOODS = ['happy', 'proud', 'tired', 'angry', 'sad', 'calm', 'shock'];   // shock: mặt choáng (do bản vẽ tự suy ra khi thế lực mất đất; kịch bản cũng có thể viết)
   const FLAGS = ['solid', 'h', 'v', 'disc', 'cross'];
+  const THEMES = ['cartoon', 'classic', 'docu'];   // kiểu hình video: hoạt hình sáng (mặc định), atlas cổ, tài liệu tối
   const MARKERS = ['city', 'capital', 'temple', 'castle', 'ship', 'battle'];
   const ICONS = ['sail', 'crown', 'swords', 'star', 'flag', 'person', 'rocket', 'scroll', 'castle'];
   const SCENES = ['voyage', 'arrival', 'battle', 'court', 'market', 'build', 'volcano'];   // cảnh minh hoạ có người (maphist-scenes.js); 'none' = không chèn cảnh
@@ -203,7 +204,7 @@
       musicVolume: clamp(num(input.musicVolume, .2), 0, 1),
       workers: clamp(Math.round(num(input.workers, 0)), 0, 16),   // số cửa sổ vẽ song song; 0 = tự chọn theo máy
       language: LANGUAGES.some(l => l.id === String(input.language || '')) ? String(input.language) : 'en',
-      theme: String(input.theme || '') === 'classic' ? 'classic' : 'cartoon',   // kiểu hình video: hoạt hình sáng (mặc định) hoặc atlas cổ
+      theme: THEMES.includes(String(input.theme || '')) ? String(input.theme) : 'cartoon',   // kiểu hình video: hoạt hình sáng (mặc định) hoặc atlas cổ
       aspect: '16:9'
     };
   }
@@ -316,7 +317,7 @@
       if (year == null) { issues.push({ era: n, text: `Giai đoạn ${n}: thiếu năm.` }); }
       if (words(narration) < 8) issues.push({ era: n, text: `Giai đoạn ${n}: lời đọc quá ngắn.` });
       const realms = [];
-      (Array.isArray(e.realms) ? e.realms : []).slice(0, 6).forEach((r, ri) => {
+      (Array.isArray(e.realms) ? e.realms : []).slice(0, src.theme === 'docu' ? 10 : 6).forEach((r, ri) => {   // tài liệu tối tô cả khu vực nhiều nước nên cho tới 10 thế lực
         if (!r || typeof r !== 'object') return;
         const name = flat(r.name).slice(0, 60) || `Realm ${ri + 1}`;
         const regions = (Array.isArray(r.regions) ? r.regions : typeof r.regions === 'string' ? r.regions.split(/[;,]/) : []).map(flat).filter(Boolean).slice(0, 60);
@@ -339,7 +340,7 @@
           if (unknown.length) issues.push({ era: n, text: `Giai đoạn ${n} · «${name}»: không tìm thấy vùng ${unknown.slice(0, 6).join(', ')}${unknown.length > 6 ? '…' : ''}.` });
           if (!units.length) issues.push({ era: n, text: `Giai đoạn ${n} · «${name}»: chưa có vùng nào để tô.` });
         }
-        realms.push({ name, regions, circles, color, colors: colors.length ? colors : [color], flag, mood: MOODS.includes(String(r.mood)) ? String(r.mood) : 'happy', face: r.face === true || r.face === 'true' || (r.face == null && ri === 0), units, unknown });
+        realms.push({ name, regions, circles, color, colors: colors.length ? colors : [color], flag, mood: MOODS.includes(String(r.mood)) ? String(r.mood) : 'happy', face: r.face === true || r.face === 'true' || (r.face == null && ri === 0), hatch: (r.hatch === true || r.hatch === 'true') && colors.length > 1, units, unknown });   // hatch: vùng tranh chấp / chiếm đóng, kiểu tài liệu tối tô gạch chéo hai màu
       });
       const markers = (Array.isArray(e.markers) ? e.markers : []).slice(0, 6).map(m => {
         if (!m || typeof m !== 'object') return null;
@@ -370,7 +371,7 @@
     if (geo && scriptKind === 'war') tidyWar(eras, geo);
     if (eras.length >= 3 && eras[0].population && eras.every(e => e.population === eras[0].population)) eras.forEach(e => { e.population = 0; });   // cùng một con số ở mọi giai đoạn = Muse không có số liệu thật: không hiện
     return {
-      script: { kind: scriptKind, lang: langOf(src.lang).id, theme: src.theme === 'classic' ? 'classic' : 'cartoon', title: flat(src.title).slice(0, 120) || 'History', subtitle: flat(src.subtitle).slice(0, 120), hook: flat(src.hook).slice(0, 60), country, outro: flat(src.outro).slice(0, 120), eras },
+      script: { kind: scriptKind, lang: langOf(src.lang).id, theme: THEMES.includes(src.theme) ? src.theme : 'cartoon', title: flat(src.title).slice(0, 120) || 'History', subtitle: flat(src.subtitle).slice(0, 120), hook: flat(src.hook).slice(0, 60), country, outro: flat(src.outro).slice(0, 120), eras },
       issues
     };
   }
@@ -399,8 +400,15 @@
     for (const r of rings) if (r.size >= max * .04) box = merge(box, r.bb);
     return box || u.bb;
   }
-  function viewFor(era, geo, mainUnit, kind = '') {
+  function viewFor(era, geo, mainUnit, kind = '', theme = '') {
     if (era.view) return era.view;
+    if (theme === 'docu') {          // tài liệu tối: camera zoom sát vào nơi xảy ra sự kiện (địa danh, tuyến đường); không có thì ôm các thế lực chính (face / gạch chéo); các nước láng giềng chỉ lấp nền quanh khung
+      const pts = [...era.markers.map(m => m.at), ...era.routes.flatMap(r => r.points)];
+      if (pts.length) { let b = null; for (const q of pts) b = merge(b, [q[0], q[1], q[0], q[1]]); const v = fit(b, 1.75); return { ...v, span: clamp(v.span, 14, 150) }; }
+      let b = null;
+      for (const r of era.realms) if (r.face || r.hatch) for (const key of r.units) { const ub = unitBox(geo, key); if (ub) b = merge(b, ub); }
+      if (b) { const v = fit(b, 1.3); return { ...v, span: clamp(v.span, 14, 150) }; }
+    }
     if (kind === 'explore') {        // khám phá: camera chạy theo hành trình — khung ôm các tuyến đường và địa danh của giai đoạn (không ôm cả lãnh thổ thế lực), mỗi giai đoạn một khung khác nhau
       const pts = [...(era.markers || []).map(m => m.at), ...(era.routes || []).flatMap(r => r.points)];
       if (pts.length >= 2) { let b = null; for (const q of pts) b = merge(b, [q[0], q[1], q[0], q[1]]); const v = fit(b, 1.45); return { ...v, span: clamp(v.span, 22, 220) }; }
@@ -478,9 +486,9 @@
     });
     eras.forEach((e, i) => { e.cut = cutOf(e, i ? eras[i - 1] : null, lang, KINDS.includes(script.kind) ? script.kind : ''); });
     let t = INTRO;
-    for (const e of eras) { e.start = t; e.end = t + e.dur; t = e.end; e.userView = Boolean(e.view); if (geo) e.view = viewFor(e, geo, mainHit, KINDS.includes(script.kind) ? script.kind : ''); else e.view = e.view || { ...WORLD_VIEW }; }
+    for (const e of eras) { e.start = t; e.end = t + e.dur; t = e.end; e.userView = Boolean(e.view); if (geo) e.view = viewFor(e, geo, mainHit, KINDS.includes(script.kind) ? script.kind : '', script.theme); else e.view = e.view || { ...WORLD_VIEW }; }
     // Đế chế / Độc lập: camera ĐỨNG YÊN cả video, ôm toàn bộ phạm vi qua mọi giai đoạn — nhờ vậy người xem THẤY lãnh thổ lớn lên / thu lại (hoặc vùng đòi độc lập) thay vì bản đồ trượt theo.
-    if (geo && (script.kind === 'empire' || script.kind === 'independence') && eras.length > 1 && !eras.some(e => e.userView)) {
+    if (geo && script.theme !== 'docu' && (script.kind === 'empire' || script.kind === 'independence') && eras.length > 1 && !eras.some(e => e.userView)) {
       let box = null; for (const e of eras) box = merge(box, eraBox(e, geo, mainHit) || [0, 0, 0, 0]);
       if (box && box[2] > box[0]) { const v = fit(box, 1.12), view = { ...v, span: clamp(v.span, 24, 300) }; if (script.kind === 'empire' || view.span <= 140) eras.forEach(e => { e.view = { ...view }; }); }   // độc lập mà bên đô hộ ở tận châu khác (khung > 140°) thì giữ khung riêng từng giai đoạn
     }
@@ -492,7 +500,7 @@
     const milestones = order.map((idx, k) => ({ era: idx, year: eras[idx].year, label: eras[idx].label, icon: eras[idx].icon || icons[k % icons.length] }));
     const outroStart = t;
     return {
-      kind: KINDS.includes(script.kind) ? script.kind : 'country', lang, theme: script.theme === 'cartoon' ? 'cartoon' : 'classic', title: script.title, subtitle: script.subtitle, hook: hookOf(script), outro: script.outro, country: script.country, fps, W, H,
+      kind: KINDS.includes(script.kind) ? script.kind : 'country', lang, theme: THEMES.includes(script.theme) ? script.theme : 'classic', title: script.title, subtitle: script.subtitle, hook: hookOf(script), outro: script.outro, country: script.country, fps, W, H,
       introEnd: INTRO, outroStart, total: outroStart + OUTRO, worldView: { ...WORLD_VIEW },
       eras, milestones,
       focus: mainHit ? mainHit.a3 : ''
@@ -669,6 +677,7 @@
 
   function buildErasInstruction(config, outline, { marker = '', range, previous = null, provinces = [], countryNames = [], fix = '' } = {}) {
     const [a, b] = range, L = langOf(config.language || outline.lang), isEn = L.id === 'en';
+    const docu = config.theme === 'docu';
     const rows = outline.eras.map((e, i) => `${i + 1} | ${e.year} | ${e.title} | ${e.focus}`), eraGuide = ERAS_GUIDE[kindOf({ ...config, title: outline.title, subtitle: outline.subtitle, kind: outline.kind })] || '';
     return [
       `Bạn đang viết kịch bản video bản đồ lịch sử hoạt hình «${outline.title}» cho khán giả nước ngoài. Hãy viết CHI TIẾT các giai đoạn từ ${a} đến ${b} (tổng cộng ${outline.eras.length} giai đoạn).`,
@@ -682,14 +691,14 @@
       `2. narration: ${NARRATION_MIN + 8}–${NARRATION_MAX - 20} từ, giọng kể cuốn hút của kênh lịch sử, nêu năm / nhân vật / sự kiện thật của giai đoạn, câu cuối dẫn sang giai đoạn sau. Đây là lời thuyết minh sẽ được đọc thành tiếng, không dùng ký hiệu hay ngoặc.`,
       '3. caption: dòng chú thích ngắn hiện trên cuộn giấy, tối đa 90 ký tự.',
       '4. population: số dân ước tính (số nguyên) của lãnh thổ chính lúc đó; 0 nếu không có ước tính đáng tin.',
-      `5. realms: 1–4 thế lực hiện trên bản đồ ở giai đoạn đó. Mỗi thế lực: "name" (${L.vi}), "regions" (danh sách tên vùng để tô, LUÔN viết TIẾNG ANH đúng như trong danh sách, không dịch: TÊN NƯỚC ngày nay chọn đúng trong danh sách nước${provinces.length ? ', hoặc TÊN TỈNH của nước chính chọn đúng trong danh sách tỉnh' : ''}; lãnh thổ càng lớn càng tô nhiều vùng), "circles" (không bắt buộc: [{"at":[kinh độ,vĩ độ],"km":bán kính}] để tô vùng không khớp ranh giới hiện nay, được cắt theo bờ biển), "colors" (1–3 mã màu hex của cờ thật hoặc màu đặc trưng), "flag" ("solid","h","v","disc" hoặc "cross"), "mood" ("happy","proud","tired","angry","sad","calm"), "face" (true cho thế lực chính của giai đoạn, các thế lực khác false).`,
+      `5. realms: ${docu ? '4–9 thế lực hiện trên khung hình ở giai đoạn đó, theo phong cách PHIM TÀI LIỆU BẢN ĐỒ phủ nhiều màu: 1–3 thế lực CHÍNH của giai đoạn ("face": true) cùng các nước, đế quốc láng giềng quanh đó ("face": false); MỖI THẾ LỰC MỘT MÀU KHÁC HẲN nhau, rực và dễ phân biệt (đỏ, xanh dương, cam, vàng đất, tím, hồng, xanh ô-liu, xám xanh…). Màu ĐẦU TIÊN trong "colors" là màu tô trên bản đồ, các màu sau chỉ để vẽ lá cờ. Vùng đang bị tranh chấp hoặc chiếm đóng: thêm "hatch": true và 2 màu (màu bên chiếm, màu chủ cũ) để tô gạch chéo. Camera zoom sát vào các thế lực chính và địa danh của giai đoạn nên hãy mô tả đúng nơi diễn ra sự kiện.' : '1–4 thế lực hiện trên bản đồ ở giai đoạn đó.'} Mỗi thế lực: "name" (${L.vi}), "regions" (danh sách tên vùng để tô, LUÔN viết TIẾNG ANH đúng như trong danh sách, không dịch: TÊN NƯỚC ngày nay chọn đúng trong danh sách nước${provinces.length ? ', hoặc TÊN TỈNH của nước chính chọn đúng trong danh sách tỉnh' : ''}; lãnh thổ càng lớn càng tô nhiều vùng), "circles" (không bắt buộc: [{"at":[kinh độ,vĩ độ],"km":bán kính}] để tô vùng không khớp ranh giới hiện nay, được cắt theo bờ biển), "colors" (1–3 mã màu hex của cờ thật hoặc màu đặc trưng), "flag" ("solid","h","v","disc" hoặc "cross"), "mood" ("happy","proud","tired","angry","sad","calm"), "face" (true cho thế lực chính của giai đoạn, các thế lực khác false).`,
       '6. Thế lực còn tồn tại ở giai đoạn sau phải GIỮ NGUYÊN "name" và màu để bản đồ nối liền (mở rộng hoặc thu hẹp). Vùng bị mất thì bỏ khỏi "regions".',
-      '7. markers: 0–3 địa danh {"type":"city|capital|temple|castle|ship|battle","name":"<tên>","at":[kinh độ,vĩ độ]} (kinh độ trước, vĩ độ sau; Đông và Bắc là số dương). routes (không bắt buộc): [{"points":[[kinh độ,vĩ độ],…],"ship":true}] cho hành trình, thương mại hay cuộc xâm lược.',
+      '7. markers: 0–3 địa danh {"type":"city|capital|temple|castle|ship|battle","name":"<tên>","at":[kinh độ,vĩ độ]} (kinh độ trước, vĩ độ sau; Đông và Bắc là số dương). routes (không bắt buộc): [{"points":[[kinh độ,vĩ độ],…],"ship":true}] cho hành trình, thương mại hay cuộc xâm lược.'.replace('0–3', docu ? '2–5' : '0–3'),
       '8. icon: một trong sail, crown, swords, star, flag, person, rocket, scroll, castle (huy hiệu trên thanh thời gian).',
       `9. scene (không bắt buộc): cảnh hoạt hình có người chèn giữa giai đoạn, chọn cảnh hợp với sự kiện chính: voyage (tàu ra khơi, thám hiểm), arrival (tàu cập bến, khám phá), battle (trận đánh, chiến tranh), court (vua và triều đình, đăng quang, hiệp ước), market (chợ, thương mại), build (xây dựng, kim tự tháp, thành quách), volcano (thiên tai, núi lửa). Không dùng cùng một cảnh cho hai giai đoạn liền nhau; để "none" nếu không hợp. shout (không bắt buộc): tiếng hô ngắn hiện trên cảnh, tối đa 18 ký tự, viết bằng ${L.vi}, VIẾT HOA, ví dụ "CHARGE!".`,
       ...(eraGuide ? [eraGuide] : []),
       `10. Mỗi giai đoạn phải có đúng số thứ tự "n" như dàn ý. Chỉ trả lời DUY NHẤT một khối JSON, không giải thích, đúng khuôn:`,
-      '{"eras":[{"n":1,"year":-2879,"title":"…","caption":"…","narration":"…","population":0,"icon":"crown","scene":"court","shout":"…","realms":[{"name":"…","regions":["…"],"circles":[],"colors":["#c0392b"],"flag":"solid","mood":"happy","face":true}],"markers":[{"type":"capital","name":"…","at":[105.8,21.0]}],"routes":[]}]}',
+      '{"eras":[{"n":1,"year":-2879,"title":"…","caption":"…","narration":"…","population":0,"icon":"crown","scene":"court","shout":"…","realms":[{"name":"…","regions":["…"],"circles":[],"colors":["#c0392b"],"flag":"solid","mood":"happy","face":true}],"markers":[{"type":"capital","name":"…","at":[105.8,21.0]}],"routes":[]}]}'.replace('"face":true}],"markers"', docu ? '"face":true},{"name":"…","regions":["…"],"colors":["#2f6fd6"],"flag":"solid","mood":"calm","face":false},{"name":"…","circles":[{"at":[30.3,59.9],"km":120}],"colors":["#d92d45","#2f6fd6"],"flag":"h","hatch":true,"face":false}],"markers"' : '"face":true}],"markers"'),
       ...tail(marker),
       ...(provinces.length ? ['', `DANH SÁCH TỈNH CỦA NƯỚC CHÍNH (${outline.country}):`, provinces.join(', ')] : []),
       '',
@@ -843,7 +852,7 @@
   }
 
   return {
-    W, H, CY, INTRO, OUTRO, LEAD, TAIL, MIN_ERA, ERA_SECONDS, MIN_MINUTES, MAX_MINUTES, DEFAULT_MINUTES, LENGTHS, MAX_ERAS, CATEGORIES, categoryOf, KINDS, inferKind, kindOf, MOODS, FLAGS, MARKERS, ICONS, PALETTE,
+    W, H, CY, INTRO, OUTRO, LEAD, TAIL, MIN_ERA, ERA_SECONDS, MIN_MINUTES, MAX_MINUTES, DEFAULT_MINUTES, LENGTHS, MAX_ERAS, CATEGORIES, categoryOf, KINDS, inferKind, kindOf, MOODS, FLAGS, THEMES, MARKERS, ICONS, PALETTE,
     SCENES, TIMING, cuesOf, BATCH, NARRATION_MIN, NARRATION_MAX, buildOutlineInstruction, buildErasInstruction, extractJson, parseOutline, parseEras, checkEras, fixText, assemble,
     eraCount, options, problems, yearLabel, publishPack, hookOf, clock, LANGUAGES, langOf, strings, normalizeScript, compile, stateAt, counterAt, chunksOf, subtitleAt, flyCam, fit, speakSeconds, bigRingsBox, easeInOut, clamp, lerp, mer, unmerLat, hex, num, words, flat, WORLD_VIEW
   };

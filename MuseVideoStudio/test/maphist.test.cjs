@@ -234,6 +234,7 @@ test('độ dài chọn 6 / 8 / 15 phút: số giai đoạn tăng theo, không v
   assert.equal(Plan.options({}).minutes, 8, 'mặc định 8 phút');
   assert.equal(Plan.options({}).theme, 'cartoon', 'mặc định hoạt hình sáng');
   assert.equal(Plan.options({ theme: 'classic' }).theme, 'classic');
+  assert.equal(Plan.options({ theme: 'docu' }).theme, 'docu', 'kiểu tài liệu tối');
   assert.equal(Plan.options({ theme: 'xyz' }).theme, 'cartoon', 'giá trị lạ về mặc định');
   assert.ok(Plan.eraCount(15) <= Plan.MAX_ERAS);
 });
@@ -351,9 +352,10 @@ test('kiểu hoạt hình: mặc định cho kịch bản mới, kịch bản c�
   const g = geo;
   assert.equal(Plan.normalizeScript(copy(sample), g).script.theme, 'cartoon');
   assert.equal(Plan.normalizeScript({ ...copy(sample), theme: 'classic' }, g).script.theme, 'classic');
+  assert.equal(Plan.normalizeScript({ ...copy(sample), theme: 'docu' }, g).script.theme, 'docu');
   assert.equal(Plan.normalizeScript({ ...copy(sample), theme: 'bậy' }, g).script.theme, 'cartoon');
   const tl = theme => Plan.compile(Plan.normalizeScript({ ...copy(sample), theme }, g).script, g, { durations: [], fps: 30 });
-  assert.equal(tl('cartoon').theme, 'cartoon'); assert.equal(tl('classic').theme, 'classic');
+  assert.equal(tl('cartoon').theme, 'cartoon'); assert.equal(tl('classic').theme, 'classic'); assert.equal(tl('docu').theme, 'docu');
   for (const id of ['en', 'de', 'fr', 'ru']) {
     const S = Plan.strings(id);
     for (const k of ['sub', 'est', 'fav', 'favSub']) assert.ok(typeof S[k] === 'string' && S[k].length > 1, id + '.' + k);
@@ -420,11 +422,13 @@ test('dựng video có nhạc nền: kiểm tra định dạng nhạc, tự hạ
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-test('dựng không giọng đọc: kiểu hoạt hình có hiệu ứng âm thanh, kiểu cổ thì im lặng', { skip: !ffmpegOk && 'cần ffmpeg + ffprobe' }, async () => {
+test('dựng không giọng đọc: kiểu hoạt hình có hiệu ứng âm thanh, kiểu cổ và tài liệu tối thì im lặng', { skip: !ffmpegOk && 'cần ffmpeg + ffprobe' }, async () => {
   const dir = tmp();
   const service = createMapService({ getSettings: () => ({ ffmpeg: 'ffmpeg' }), voice: null, renderFrames: fakeFrames() });
   const classic = await service.make({ runId: 'r', dir, config: {}, script: { ...oneEra(), theme: 'classic' } });
   assert.deepEqual(probe(classic.output).streams.map(s => s.codec_type), ['video']);
+  const docu = await service.make({ runId: 'r3', dir, name: 'docu', config: {}, script: { ...oneEra(), theme: 'docu' } });
+  assert.deepEqual(probe(docu.output).streams.map(s => s.codec_type), ['video'], 'kiểu tài liệu tối: không hiệu ứng âm thanh kiểu hoạt hình');
   const toon = await service.make({ runId: 'r2', dir, name: 'toon', config: {}, script: oneEra() });
   const streams = probe(toon.output).streams;
   assert.deepEqual(streams.map(s => s.codec_type), ['video', 'audio'], 'kiểu hoạt hình: có tiếng hiệu ứng dù không có giọng đọc và nhạc');
@@ -766,7 +770,7 @@ test('nối app: mọi lệnh giao diện gọi đều có trong main.cjs và da
   const ids = new Set([...ui.matchAll(/\$\('(map\w+)'\)/g)].map(m => m[1]));
   for (const id of ids) assert.ok(html.includes(`id="${id}"`), `index.html thiếu id ${id}`);
   for (const id of ['mapPanel', 'navMap', 'navMapCount', 'mapEditor']) assert.ok(html.includes(`id="${id}"`), id);
-  for (const file of ['maphist-geo.js', 'maphist-plan.js', 'maphist-cartoon.js', 'maphist-scenes.js', 'maphist-draw.js', 'maphist-ui.js']) assert.ok(html.includes(`src="${file}"`), file);
+  for (const file of ['maphist-geo.js', 'maphist-plan.js', 'maphist-cartoon.js', 'maphist-scenes.js', 'maphist-docu.js', 'maphist-draw.js', 'maphist-ui.js']) assert.ok(html.includes(`src="${file}"`), file);
 });
 
 test('nối app: mọi việc tạo video bản đồ đều đòi gói Năm / Vĩnh viễn; xóa chỉ trong thư mục BanDo', () => {
@@ -818,4 +822,27 @@ test('chọn tài khoản Muse rảnh: tài khoản 1 bận thì dùng tài kho�
   assert.equal(pickAccount({ taken: takenAccounts({ leases: [0, 1] }), isOpen: open([0, 1, 2]) }), 2);
   const main = fs.readFileSync(path.join(__dirname, '../src/main.cjs'), 'utf8');
   assert.match(main, /createMapWriter\(\{[^}]*leaseAccount:owner=>leaseMuseAccount\(owner\)/);
+});
+
+test('lời nhắc Muse cho kiểu tài liệu tối: nhiều thế lực nhiều màu, gạch chéo, 2–5 địa danh; kiểu khác giữ nguyên 1–4 thế lực', () => {
+  const outline = { title: 'The Rise of the Russian Empire', eras: [{ year: 1700, title: 'a', focus: 'b' }] };
+  const make = theme => Plan.buildErasInstruction({ theme, language: 'en', kind: 'empire' }, outline, { range: [1, 1], countryNames: ['Russia'] });
+  const docu = make('docu'), cartoon = make('cartoon');
+  assert.match(docu, /4–9 thế lực/); assert.match(docu, /"hatch"/); assert.match(docu, /markers: 2–5/); assert.match(docu, /MỖI THẾ LỰC MỘT MÀU KHÁC HẲN/);
+  assert.match(cartoon, /1–4 thế lực/); assert.doesNotMatch(cartoon, /hatch/); assert.match(cartoon, /markers: 0–3/);
+});
+
+test('kiểu tài liệu tối: cho tới 10 thế lực mỗi giai đoạn, giữ cờ gạch chéo, camera bám địa danh chứ không ôm cả nước lớn', () => {
+  const src = copy(sample); src.theme = 'docu';
+  const realm = (name, region, extra = {}) => ({ name, regions: [region], colors: ['#d92d45'], flag: 'solid', face: false, ...extra });
+  src.eras = [{ year: 1700, title: 'x', caption: 'x', narration: 'x y z', realms: ['Russia', 'Sweden', 'Finland', 'Poland', 'Turkey', 'Germany', 'France', 'Italy', 'Spain', 'Norway', 'Denmark'].map((n, i) => realm(n, n, { face: i === 0 })), markers: [{ type: 'capital', name: 'St Petersburg', at: [30.3, 59.9] }], routes: [] }];
+  src.eras[0].realms[1].hatch = true; src.eras[0].realms[1].colors = ['#d92d45', '#2f6fd6'];
+  const n = Plan.normalizeScript(src, geo), e = n.script.eras[0];
+  assert.equal(e.realms.length, 10, 'tài liệu tối nhận tới 10 thế lực');
+  assert.equal(e.realms[1].hatch, true); assert.equal(e.realms[0].hatch, false);
+  const cartoon = Plan.normalizeScript({ ...copy(src), theme: 'cartoon' }, geo).script.eras[0];
+  assert.equal(cartoon.realms.length, 6, 'kiểu khác vẫn tối đa 6');
+  const tl = Plan.compile(n.script, geo, { durations: [8], fps: 30 }), v = tl.eras[0].view;
+  assert.ok(v.span >= 14 && v.span <= 150, 'zoom sát địa danh: ' + v.span);
+  assert.ok(Math.abs(v.lon - 30.3) < 5 && Math.abs(v.lat - 59.9) < 5, 'tâm khung ở St Petersburg: ' + JSON.stringify(v));
 });
