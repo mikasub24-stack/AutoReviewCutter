@@ -155,6 +155,25 @@ for (const layout of ['side', 'stack']) {
   });
 }
 
+test('dựng thật chế độ khí tài: bảng thông số thay thanh pin (không gọi meterSeq), hud nhận tỉ số hạng mục thắng và chữ «hạng mục thắng» đúng ngôn ngữ', opts, async () => {
+  const { dir, clips, voice } = await workspace();
+  try {
+    const gearScript = {
+      mode: 'gear', title: 'F-35 vs Su-57', left: 'F-35', right: 'SU-57', meter: 'SPECS', lessons: ['Each jet fits a different mission'], closing: 'Which would you pick?',
+      beats: [{ number: 1, label: 'YEAR', caption: 'Both in service', narration: 'N1', leftValue: '2015', rightValue: '2020', winner: '-', leftScore: 50, rightScore: 50 },
+        { number: 2, label: 'SPEED', caption: 'Su-57 is faster', narration: 'N2', leftValue: '1.910 km/h', rightValue: '2.430 km/h', winner: 'R', leftScore: 79, rightScore: 100 }]
+    };
+    const log = [], seqs = [];
+    const hud = { ...fakeHud(log), meterSeq: async () => { throw Error('khí tài không dùng thanh pin'); }, specSeq: async (side, row) => { seqs.push([side, row]); return row.bars ? Array.from({ length: Hud.METER_FRAMES }, dataUrl) : [dataUrl()]; } };
+    const result = await R.assemblePair({ script: gearScript, config: { voice: 'vi-VN-NamMinhNeural', layout: 'side', lang: 'vi', tempo: 1 }, clips, hud, voice, dir: path.join(dir, 'out'), name: 'Khí tài' });
+    assert.ok(probe(result.output).streams.some(s => s.codec_type === 'video'));
+    const init = log.find(x => x[0] === 'init')[1];
+    assert.equal(init.mode, 'gear'); assert.deepEqual(init.tally, { left: 0, right: 1, tie: 0, rounds: 1 }); assert.equal(init.wonLabel, 'HẠNG MỤC THẮNG'); assert.equal(init.verdict, '');
+    assert.deepEqual(seqs.map(([side, row]) => [side, row.number, row.winner, !!row.bars]).sort(), [['L', 1, '-', false], ['L', 2, 'R', true], ['R', 1, '-', false], ['R', 2, 'R', true]].sort());
+    assert.equal(seqs.find(([side, row]) => side === 'R' && row.number === 2)[1].rightValue, '2.430 km/h');
+  } finally { await fs.rm(dir, { recursive: true, force: true }); }
+});
+
 test('dựng thật có nhạc nền và dừng giữa chừng không để lại tệp tạm', opts, async () => {
   const { dir, clips, voice } = await workspace();
   try {

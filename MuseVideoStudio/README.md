@@ -142,6 +142,20 @@ Node22 trở lên: `npm ci`, `npm test`, `npm run test:ui`, `npm run dist:win`. 
 
 Các test đơn vị kiểm tra import60 cảnh, mapping ảnh, hủy job đang chờ, xóa hàng loạt, vòng đời cửa sổ, phiên mã hóa, mở Muse không phụ thuộc IP, trial/key và QR. Test trình duyệt không gọi dịch vụ Muse hoặc ngân hàng. Bản Windows unsigned được build qua GitHub Actions, tải ở Releases.
 
+## Update 1.15.18
+
+- **«Khí tài đối đầu»: so sánh THÔNG SỐ THẬT, bỏ hẳn điểm %.** Mỗi mốc là một hạng mục (tốc độ tối đa, tầm bay, trần bay, giá…) và Muse phải viết **giá trị cụ thể của từng bên kèm đơn vị** (ví dụ «2.495 km/h» và «1.912 km/h», «Mach 1,6», «68 tấn»), cùng một đơn vị cho cả hai bên, và **bên hơn** (L / R / = / -; hạng mục càng nhỏ càng tốt như giá, khối lượng thì giá trị nhỏ hơn là bên hơn). Dàn ý đổi thành `số | HẠNG MỤC | tóm tắt | giá trị trái | giá trị phải | bên hơn`; thiếu giá trị hoặc bên hơn ở mốc giữa thì báo lỗi và Muse viết lại đúng chỗ đó. Mốc 1 là «năm trang bị / xuất xứ» (không so hơn kém); mốc cuối là tổng kết do **máy tự điền bằng số hạng mục mỗi bên hơn**.
+  - Số liệu trong video lấy đúng từ dàn ý (bản chi tiết từng mốc chỉ viết lời, phụ đề và cảnh quay, nên lời đọc không thể lệch số với bảng). Lời đọc được dặn nói đúng các giá trị đó, không đổi con số.
+  - Độ dài thanh so sánh tính từ chính con số trong ô giá trị (đọc được «2.470», «2,470», «2 470», «1,6», «1.800–2.200»); bên lớn hơn dài nhất, bên kia theo tỉ lệ; ô không có số (xuất xứ, năm) thì không vẽ thanh.
+- **Giao diện khí tài vẽ lại, nghiêm túc hơn** (chế độ Cuộc sống giữ nguyên): bỏ quầng sáng, chuyển màu, viền trắng bên trong và nhãn «kẹo». Nền than chì phẳng, viền mảnh, vạch màu của từng bên (cam hổ phách bên trái, xanh thép bên phải).
+  - **Bảng thông số hai bên:** tên hạng mục nhỏ in hoa, giá trị là số TO + đơn vị nhỏ, thanh so sánh mảnh dài ra trong 2 giây; bên hơn có viền màu của bên đó và dấu ▲, bên kia xám; ngang nhau thì dấu «=».
+  - **Nhãn hai bên** là bảng tên chữ nhật; **thẻ mốc** chữ nhật viền trắng, bộ đếm «02 / 08», vạch tiến độ trắng phẳng; **phụ đề** là dải tối phẳng với hai ô vuông màu; **thẻ mở đầu** có vạch hai màu ở mép trên; **thẻ kết** có bảng tỉ số «3 – 2 hạng mục thắng» (bên nhiều hơn tô màu, bên ít hơn xám) rồi các dòng kết luận.
+  - **Font Inter** (giấy phép OFL, nhúng sẵn, đủ chữ Việt, Latinh, Cyrillic, Hy Lạp) thay cho Baloo 2 tròn trịa ở chế độ khí tài; chữ Nhật, Hàn, Trung, Ả Rập, Thái, Hindi vẫn dùng font hệ thống. Chế độ Cuộc sống vẫn dùng Baloo 2.
+- **Ảnh bìa khí tài** (4 kiểu) bỏ số % và quầng sáng: kiểu «Đối đầu» và «Chéo» có hai ô giá trị của hạng mục chênh nhau rõ nhất (bên hơn viền màu) và tên hạng mục ở giữa; kiểu «Điểm cuối» hiện **số hạng mục thắng** của hai bên thật to; vòng VS, khung và tiêu đề đều phẳng, không chuyển màu.
+- **Âm thanh:** khí tài không còn tiếng «tụt pin»; thanh dài ra có vài tiếng tích nhẹ và bên hơn có «ding» lệch về đúng bên.
+- Video khí tài đã dựng không tự đổi. Kịch bản cũ (chỉ có điểm 0–100) dựng lại sẽ hiện điểm như một con số kèm thanh, không có đơn vị; muốn có thông số thật thì tạo lại kịch bản.
+- Test: `pair-gear` (đọc số / thanh / bên hơn, dàn ý thiếu giá trị, đếm hạng mục thắng, kịch bản cũ, âm thanh, chọn mốc làm ảnh bìa), `pair-hud-smoke` (bảng thông số bằng canvas thật: màu từng bên, bên hơn có viền, thanh chạy 24 khung, giá trị dài / Nga / Việt, thẻ kết có tỉ số, ảnh bìa cả 4 kiểu), `pair-render` (dựng thật khí tài bằng FFmpeg: hud nhận bảng thông số, không còn thanh pin). Chưa chạy thử với Muse thật và chưa xem trên Windows.
+
 ## Update 1.15.17
 
 - **«Khí tài đối đầu»: mỗi nửa màn hình chỉ thấy xe của bên mình.** Trước đây ảnh nền (hình vuông có cả hai khí tài) hiện gần trọn ở CẢ HAI nửa nên nửa nào cũng thấy cả hai xe, có mốc nửa phải toàn xe của bên trái. Giờ khi dựng, nửa trái chỉ lấy 60% ngang phía trái của clip, nửa phải lấy 60% phía phải; thumbnail cũng vậy.

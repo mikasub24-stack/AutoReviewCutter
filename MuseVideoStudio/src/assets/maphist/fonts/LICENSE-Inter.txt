@@ -1,4 +1,4 @@
-Inter Black (Inter-Black.otf, bản rút gọn ký tự Latin / Việt / Cyrillic) dùng cho chữ trên ảnh bìa.
+Inter Black (Inter-Black.otf, bản rút gọn ký tự Latin / Việt / Cyrillic) dùng cho chữ trên ảnh bìa. Cũng dùng cho chữ của chế độ «Khí tài đối đầu» (PairSpec-Medium / Bold / ExtraBold.otf: Inter Medium / Bold / ExtraBold, rút gọn ký tự Latin, Việt, Cyrillic, Hy Lạp và ký hiệu).
 Copyright 2016-2023 The Inter Project Authors (https://github.com/rsms/inter)
 Giấy phép: SIL Open Font License 1.1 (toàn văn bên dưới).
 

@@ -144,43 +144,60 @@ const http = require('http'), fs = require('fs/promises'), path = require('path'
     assert.equal(Hud.hookOf('Why one calm word beats ten loud ones in every home'), 'Why one calm word beats ten loud ones in every home', 'không có dấu tách: giữ nguyên');
     assert.equal(Hud.hookOf('x'.repeat(60) + ': y'), 'x'.repeat(60) + ': y', 'vế đầu quá dài: giữ nguyên');
     assert.equal(Hud.hookOf(null), '');
-    // ---- Chế độ khí tài: bảng màu riêng, thanh điểm theo màu từng bên, bên dẫn điểm có gạch vàng, KHÔNG có mũi tên so với mốc trước.
+    // ---- Chế độ khí tài: bảng thông số phẳng (giá trị + đơn vị + thanh so sánh), màu riêng từng bên, bên hơn viền màu, KHÔNG còn %, mũi tên hay quầng sáng.
     const census = url => page.evaluate(async url => {
       const img = new Image(); img.src = url; await img.decode();
       const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const g = c.getContext('2d'); g.drawImage(img, 0, 0);
-      const d = g.getImageData(0, 0, c.width, c.height).data, n = { gold: 0, arrowGreen: 0, arrowRed: 0, orange: 0, blue: 0, mint: 0 };
+      const d = g.getImageData(0, 0, c.width, c.height).data, n = { amber: 0, steel: 0, grey: 0, white: 0, light: 0, mint: 0, translucent: 0 };
       for (let i = 0; i < d.length; i += 4) {
-        const [r, gg, b, a] = [d[i], d[i + 1], d[i + 2], d[i + 3]]; if (a < 240) continue;
-        if (r > 240 && Math.abs(gg - 215) < 14 && Math.abs(b - 106) < 24) n.gold++;
-        if (Math.abs(r - 125) < 14 && gg > 240 && Math.abs(b - 200) < 18) n.arrowGreen++;
-        if (r > 245 && Math.abs(gg - 107) < 14 && Math.abs(b - 125) < 14) n.arrowRed++;
-        if (r > 200 && gg > 110 && gg < 190 && b < 90) n.orange++;
-        if (b > 150 && r < 120 && gg > 70 && gg < 170) n.blue++;
+        const [r, gg, b, a] = [d[i], d[i + 1], d[i + 2], d[i + 3]]; if (a < 240) { n.translucent++; continue; }
+        if (Math.abs(r - 232) < 10 && Math.abs(gg - 165) < 10 && Math.abs(b - 58) < 14) n.amber++;
+        if (Math.abs(r - 90) < 10 && Math.abs(gg - 169) < 10 && Math.abs(b - 232) < 10) n.steel++;
+        if (Math.abs(r - 123) < 8 && Math.abs(gg - 135) < 8 && Math.abs(b - 147) < 8) n.grey++;
+        if (r > 235 && gg > 235 && b > 235) n.white++;
+        if (r > 170 && gg > 170 && b > 170) n.light++;
         if (gg > 180 && r < 170 && b > 110 && b < 230 && gg > r + 40) n.mint++;
       }
       return n;
     }, url);
     for (const layout of ['side', 'stack']) {
-      await init({ ...base, layout, mode: 'gear' });
-      const last = async (side, from, to, other) => (await page.evaluate(([s, f, t, o]) => PairHud.meterSeq(s, f, t, o), [side, from, to, other])).at(-1);
-      const L = await census(await last('L', 70, 88, 85)), R = await census(await last('R', 75, 85, 88));
-      assert.ok(L.gold > 120 && R.gold === 0, `${layout}: chỉ bên dẫn điểm (88 > 85) có số vàng và gạch vàng (${L.gold}/${R.gold})`);
-      assert.ok(L.orange > 1500 && L.blue === 0, `${layout}: thanh điểm trái màu cam hổ phách (${L.orange}/${L.blue})`);
-      assert.ok(R.blue > 1500 && R.orange === 0, `${layout}: thanh điểm phải màu xanh thép (${R.blue}/${R.orange})`);
-      assert.equal(L.arrowGreen + L.arrowRed + R.arrowGreen + R.arrowRed, 0, `${layout}: khí tài không có mũi tên so với mốc trước`);
-      assert.equal(L.mint + R.mint, 0, `${layout}: không còn thanh xanh mint chung cho hai bên`);
-      // hòa điểm: không bên nào có gạch vàng; thiếu điểm bên kia: không có gạch vàng
-      assert.equal((await census(await last('L', 60, 80, 80))).gold, 0, `${layout}: hòa điểm không ai dẫn`);
-      assert.equal((await census(await last('L', 60, 80))).gold, 0, `${layout}: không biết điểm bên kia thì không đánh dấu`);
-      // số đang chạy vượt qua điểm bên kia nhưng điểm cuối thấp hơn: không được tô vàng giữa chừng
-      const mid = await page.evaluate(() => PairHud.meterSeq('L', 95, 70, 85));
-      assert.equal((await census(mid[10])).gold, 0, `${layout}: dẫn điểm tính theo điểm cuối của mốc, không theo số đang chạy`);
+      await init({ ...base, layout, mode: 'gear', total: 7, tally: { left: 3, right: 2, rounds: 5 }, wonLabel: 'CATEGORIES WON' });
+      const geo = Hud.geometry(layout), seqOf = (side, row) => page.evaluate(([s, r]) => PairHud.specSeq(s, r), [side, row]);
+      const row = { label: 'RANGE', leftValue: '3.700 km', rightValue: '2.900 km', winner: 'L', bars: [100, 78] };
+      const L = await seqOf('L', row), R = await seqOf('R', row);
+      assert.equal(L.length, 24, `${layout}: thanh thông số chạy 4 khung đứng yên + 20 khung chạy`);
+      assert.ok(L.every(u => size(u).join() === rect(geo.meter.L).join()) && R.every(u => size(u).join() === rect(geo.meter.R).join()), `${layout}: bảng thông số đúng kích thước khung`);
+      assert.equal(hash(L[0]), hash(L[3]), `${layout}: 4 khung đầu đứng yên`); assert.notEqual(hash(L[3]), hash(L[23]), `${layout}: thanh dài ra`);
+      const [l0, l1, r1] = [await census(L[0]), await census(L.at(-1)), await census(R.at(-1))];
+      assert.ok(l1.amber - l0.amber > 4000, `${layout}: thanh bên hơn tô màu hổ phách của bên trái (${l0.amber} → ${l1.amber})`);
+      assert.ok(l1.steel < 60 && l1.grey < 400, `${layout}: bên trái không lẫn màu bên phải / thanh xám của bên thua (${l1.steel}/${l1.grey})`);
+      assert.ok(r1.grey > 3000, `${layout}: bên thua (thanh 78%) tô xám (${r1.grey})`);
+      assert.ok(r1.steel < 1500 && r1.amber < 60, `${layout}: bên thua chỉ còn vạch màu mép trái, không viền tô màu (${r1.steel}/${r1.amber})`);
+      assert.ok(l1.white > 300 && r1.light > 300, `${layout}: có số + đơn vị (bên hơn trắng, bên thua xám nhạt) (${l1.white}/${r1.light})`);
+      assert.ok(l1.white > r1.white, `${layout}: số của bên hơn sáng hơn bên thua`);
+      assert.equal(l1.mint + r1.mint + l1.translucent * 0, 0, `${layout}: không còn thanh xanh mint của chế độ Cuộc sống`);
+      // bên thắng viền màu: bên phải thắng thì viền xanh thép nhiều hẳn lên
+      const flip = await census((await seqOf('R', { ...row, winner: 'R' })).at(-1));
+      assert.ok(flip.steel - r1.steel > 800, `${layout}: bên hơn có viền màu (${r1.steel} → ${flip.steel})`);
+      // không thanh (giới thiệu «-» hoặc giá trị chữ): một khung; ngang nhau (=) vẫn có thanh
+      assert.equal((await seqOf('L', { label: 'YEAR IN SERVICE', leftValue: '2015', rightValue: '2020', winner: '-', bars: null })).length, 1, `${layout}: không so hơn kém → một khung`);
+      assert.equal((await seqOf('R', { label: 'CREW', leftValue: '1', rightValue: '1', winner: '=', bars: [100, 100] })).length, 24);
+      // giá trị dài, có tiền tố, khoảng và chữ Việt / Nga vẫn vẽ được, kích thước đúng
+      for (const v of ['Mach 1,6', '1.800–2.200 km', '110 triệu USD/chiếc', 'Мах. 2 495 км/ч', 'x'.repeat(60), '']) assert.deepEqual(size((await seqOf('L', { ...row, label: 'TẦM BAY TỐI ĐA CỦA KHÍ TÀI', leftValue: v })).at(-1)), rect(geo.meter.L));
+      // thẻ kết có bảng tỉ số hạng mục thắng; không có tỉ số thì gọn hơn nhưng vẫn đủ lớp
+      const outro = await page.evaluate(() => PairHud.outro(['Each jet fits a different mission', 'Price matters as much as speed'], 'Which would you pick?'));
+      assert.ok(outro.length === 4 && outro.every(u => size(u).join() === (layout === 'side' ? [1920, 1080] : [1080, 1920]).join()), `${layout}: thẻ kết khí tài ${outro.length} lớp`);
+      assert.equal(new Set(outro.map(hash)).size, outro.length);
+      await init({ ...base, layout, mode: 'gear', total: 7 });
+      assert.notEqual(hash((await page.evaluate(() => PairHud.outro(['A line', 'B line'], 'Closing')))[0]), hash(outro[0]), `${layout}: có tỉ số thì lớp nền thẻ kết khác`);
+      const intro = await page.evaluate(() => PairHud.intro());
+      assert.deepEqual(size(intro), layout === 'side' ? [1920, 1080] : [1080, 1920]);
       // chế độ Cuộc sống (cùng trang, đổi lại): vẫn thanh mint và mũi tên theo mốc trước
       await init({ ...base, layout });
       const lifeBar = await census((await page.evaluate(() => PairHud.meterSeq('L', 60, 88, 70))).at(-1));
-      assert.ok(lifeBar.mint > 1500 && lifeBar.arrowGreen > 40 && lifeBar.gold === 0, `${layout}: chế độ Cuộc sống giữ nguyên (${JSON.stringify(lifeBar)})`);
+      assert.ok(lifeBar.mint > 1500, `${layout}: chế độ Cuộc sống giữ nguyên thanh mint (${JSON.stringify(lifeBar)})`);
       await init({ ...base, layout, mode: 'gear' });
-      // nhãn vát góc: ảnh nhãn khác hẳn chế độ Cuộc sống, cùng kích thước
+      // nhãn phẳng: ảnh nhãn khác hẳn chế độ Cuộc sống, cùng kích thước
       const gearBase = await page.evaluate(() => PairHud.base());
       await init({ ...base, layout });
       const lifeBase = await page.evaluate(() => PairHud.base());
@@ -190,7 +207,7 @@ const http = require('http'), fs = require('fs/promises'), path = require('path'
     {   // bộ đếm có nền tối: điểm ảnh ngay dưới huy hiệu tối, không còn đường chia sáng cắt qua chữ
       await init({ ...base, layout: 'side', mode: 'gear', total: 66 });
       const tag = await page.evaluate(() => PairHud.tag(29, 'URBAN OPS'));
-      const [r, g, b] = await pixel(tag, 160 - 28, 62 + 31 + 28 - 20);
+      const [r, g, b] = await pixel(tag, 160 - 44, 62 + 29 + 6 + 17);
       assert.ok(r < 60 && g < 70 && b < 80, `nền tối sau bộ đếm: ${r},${g},${b}`);
     }
     // thumbnail khí tài: mỗi nửa chỉ lấy 60% ngang phía bên mình
@@ -208,6 +225,14 @@ const http = require('http'), fs = require('fs/promises'), path = require('path'
         const [lr, , lb] = await pixel(gearUrl, 300, 600), [rr_, , rb] = await pixel(gearUrl, 1620, 600);
         assert.ok(lr > lb, `kiểu ${v}: nửa trái thấy phần đỏ của bên trái (${lr},${lb})`);
         assert.ok(rb > rr_, `kiểu ${v}: nửa phải thấy phần xanh của bên phải (${rr_},${rb})`);
+        const withSpec = await thumb(thumbOpts({ variant: v, mode: 'gear', leftImage: sideImages.both, rightImage: sideImages.both, spec: { label: 'RANGE', leftValue: '3.700 km', rightValue: '2.900 km', winner: 'L' }, tally: { left: 3, right: 2, rounds: 5 }, wonLabel: 'CATEGORIES WON' }));
+        assert.ok(jpegSize(withSpec).bytes <= Hud.THUMB.MAX_BYTES + 5e4, `kiểu ${v}: ảnh bìa khí tài có số liệu nhẹ hơn 2 MB`);
+        if (v === 0 || v === 3) assert.notEqual(hash(withSpec), hash(gearUrl), `kiểu ${v}: có ô giá trị hai bên khi có số liệu`);
+      }
+      {   // kiểu «Điểm cuối»: số hạng mục thắng thay cho số %
+        const noTally = await thumb(thumbOpts({ variant: 1, mode: 'gear', leftImage: sideImages.both, rightImage: sideImages.both }));
+        const tallied = await thumb(thumbOpts({ variant: 1, mode: 'gear', leftImage: sideImages.both, rightImage: sideImages.both, tally: { left: 3, right: 2, rounds: 5 }, wonLabel: 'CATEGORIES WON' }));
+        assert.notEqual(hash(noTally), hash(tallied)); assert.deepEqual([jpegSize(tallied).w, jpegSize(tallied).h], [1920, 1080]);
       }
     }
     assert.equal(errors.length, 0, errors.join('\n'));

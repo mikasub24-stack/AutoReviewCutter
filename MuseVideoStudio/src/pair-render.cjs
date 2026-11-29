@@ -55,10 +55,16 @@ function sceneCues(beat, total) {
 }
 
 // Âm thanh tổng hợp cho một mốc (giây tính từ đầu mốc): vút khi chuyển mốc, pop khi phụ đề hiện, tiếng theo cảnh (sceneCues), tích tắc khi pin tụt, «bam» khi tụt mạnh, «ding» khi bên phải tăng.
-function cuesFor(beat, prev, total) {
+// Khí tài (row = hàng thông số của mốc): thanh dài ra thì có vài tiếng tích nhẹ, bên hơn có «ding» khi thanh dừng; không có tiếng tụt pin.
+function cuesFor(beat, prev, total, row = null) {
   const cues = [{ t: .03, kind: 'whoosh', gain: .5 }, { t: .45, kind: 'pop', gain: .3 }, ...sceneCues(beat, total)];
-  const dL = Number(beat.leftScore) - Number(prev.left), dR = Number(beat.rightScore) - Number(prev.right);
   const moveStart = Hud.METER_HOLD / Hud.METER_FPS, moveEnd = Hud.METER_FRAMES / Hud.METER_FPS;
+  if (row) {
+    if (row.bars) for (let i = 0; i < 5; i++) cues.push({ t: moveStart + .05 + i * (moveEnd - moveStart - .1) / 5, kind: 'tick', gain: .22 });
+    if (row.bars && (row.winner === 'L' || row.winner === 'R')) cues.push({ t: moveEnd, kind: 'ding', gain: .3, pan: row.winner === 'L' ? -.4 : .4 });
+    return cues.filter(c => c.t < total - .1);
+  }
+  const dL = Number(beat.leftScore) - Number(prev.left), dR = Number(beat.rightScore) - Number(prev.right);
   if (dL <= -4) {
     const n = Math.min(10, Math.max(3, Math.round(-dL / 4)));
     for (let i = 0; i < n; i++) cues.push({ t: moveStart + .05 + i * (moveEnd - moveStart - .1) / n, kind: 'tick', gain: .45 });
@@ -234,8 +240,8 @@ async function assemblePair({ script, config = {}, clips, hud, voice = null, dir
     const voiceSeconds = async id => { const v = spoken.get(id); return v ? (v.seconds > 0 ? v.seconds : (await probe(t.ffprobe, v.file)).duration) : 0; };
     const introVoice = await voiceSeconds('intro'), outroVoice = await voiceSeconds('outro');
     // 3. Dựng từng mốc (nhiều mốc cùng lúc): vẽ lớp chữ, ghép hình, trộn tiếng.
-    const language = Plan.langOf(config.lang);
-    await hud.init({ mode: script.mode === 'gear' ? 'gear' : 'life', layout: geo.layout, title: script.title, left: script.left, right: script.right, meter: script.meter, verdict: Plan.verdictOf(beats, script.mode), total: beats.length, lang: language.id, tagline: Plan.taglineOf(language.id, script.mode), lessonsTitle: Plan.lessonsTitleOf(language.id, script.mode) });
+    const language = Plan.langOf(config.lang), gearMode = script.mode === 'gear', gearSpec = gearMode ? Plan.specRows({ beats }, language.id) : null;
+    await hud.init({ mode: script.mode === 'gear' ? 'gear' : 'life', layout: geo.layout, title: script.title, left: script.left, right: script.right, meter: script.meter, verdict: Plan.verdictOf(beats, script.mode), total: beats.length, lang: language.id, tagline: Plan.taglineOf(language.id, script.mode), lessonsTitle: Plan.lessonsTitleOf(language.id, script.mode), ...(gearMode ? { tally: gearSpec.tally, wonLabel: gearSpec.won } : {}) });
     const base = path.join(temp, 'base.png');
     await fs.writeFile(base, decode(await hud.base()));
     const pieces = [];
@@ -250,12 +256,12 @@ async function assemblePair({ script, config = {}, clips, hud, voice = null, dir
       await fs.writeFile(files.tag, decode(await hud.tag(b.number, b.label)));
       await fs.writeFile(files.caption, decode(await hud.caption(b.caption)));
       for (const [side, from, to, other] of [['L', prev.left, b.leftScore, b.rightScore], ['R', prev.right, b.rightScore, b.leftScore]]) {
-        const seq = await hud.meterSeq(side, from, to, other);
+        const seq = gearMode ? await hud.specSeq(side, gearSpec.rows[i]) : await hud.meterSeq(side, from, to, other);
         for (let k = 0; k < seq.length; k++) await fs.writeFile(path.join(temp, `m${side}-${id}-${String(k).padStart(3, '0')}.png`), decode(seq[k]));
       }
       const video = path.join(temp, `v-${id}.mp4`), audio = path.join(temp, `a-${id}.wav`);
       let sfx = null;
-      if (sfxEnabled) { sfx = path.join(temp, `fx-${id}.wav`); await fs.writeFile(sfx, Sfx.synth(cuesFor(b, prev, info.total), info.total)); }
+      if (sfxEnabled) { sfx = path.join(temp, `fx-${id}.wav`); await fs.writeFile(sfx, Sfx.synth(cuesFor(b, prev, info.total, gearMode ? gearSpec.rows[i] : null), info.total)); }
       await Promise.all([
         run(t.ffmpeg, beatVideoArgs({
           clipL: c.left, clipR: c.right, geo, durL: info.l.duration, durR: info.r.duration, total: info.total, threads,
@@ -331,6 +337,12 @@ async function assemblePair({ script, config = {}, clips, hud, voice = null, dir
 // rồi nhiều nhì, nhiều ba (hai nửa khác nhau rõ nhất nên thumbnail «kể» được câu chuyện).
 function thumbBeat(beats, style, mode) {
   if (style === 1) return beats[beats.length - 1];
+  if (mode === 'gear') {   // khí tài: hạng mục có thông số hai bên chênh nhau nhiều nhất (bên hơn rõ ràng), bỏ mốc giới thiệu và mốc tổng kết
+    const rows = Plan.specRows({ beats }, 'en').rows;
+    const ranked = beats.map((b, i) => ({ b, i, g: rows[i].bars && (rows[i].winner === 'L' || rows[i].winner === 'R') && i > 0 && i < beats.length - 1 ? Math.abs(rows[i].bars[0] - rows[i].bars[1]) : -1 }))
+      .filter(x => x.g >= 0).sort((x, y) => y.g - x.g || y.i - x.i);
+    if (ranked.length) return ranked[Math.min(style === 0 ? 0 : style === 2 ? 1 : 2, ranked.length - 1)].b;
+  }
   const gap = b => Math.abs(Number(b.leftScore) - Number(b.rightScore)) || 0;
   // Ưu tiên mốc mà bên dẫn điểm là bên được ✓ ở cuối video, để số % trên ảnh không mâu thuẫn với dấu ✗ / ✓.
   const verdict = Plan.verdictOf(beats, mode), leads = b => Number(b.rightScore) > Number(b.leftScore) ? 'R' : Number(b.leftScore) > Number(b.rightScore) ? 'L' : '';
@@ -372,9 +384,11 @@ async function makePairThumbnail({ script, config = {}, clips, hud, dir, variant
       grabFrame({ ffmpeg: t.ffmpeg, ffprobe: t.ffprobe, clip: c.right, out: path.join(temp, 'r.jpg'), signal })
     ]);
     const last = script.beats[script.beats.length - 1], shown = k === 1 ? last : beat;
+    const lang = Plan.langOf(config.lang).id, gearSpec = script.mode === 'gear' ? Plan.specRows(script, lang) : null, row = gearSpec && gearSpec.rows[script.beats.indexOf(beat)];
     const jpeg = decodeJpeg(await hud.thumb({
       variant: k, leftImage, rightImage, title: script.title, left: script.left, right: script.right, meter: script.meter,
-      mode: script.mode === 'gear' ? 'gear' : 'life', leftScore: shown.leftScore, rightScore: shown.rightScore, verdict: Plan.verdictOf(script.beats, script.mode), lang: Plan.langOf(config.lang).id
+      mode: script.mode === 'gear' ? 'gear' : 'life', leftScore: shown.leftScore, rightScore: shown.rightScore, verdict: Plan.verdictOf(script.beats, script.mode), lang,
+      ...(gearSpec ? { spec: row ? { label: beat.label, leftValue: row.leftValue, rightValue: row.rightValue, winner: row.winner } : null, tally: gearSpec.tally, wonLabel: gearSpec.won } : {})
     }));
     if (jpeg.length > Hud.THUMB.MAX_BYTES + 5e4) throw Error('Ảnh thumbnail quá nặng (hơn 2 MB). Bấm tạo lại để thử kiểu khác.');
     const file = path.join(dir, `thumbnail-${k + 1}.jpg`), part = path.join(temp, 'out.jpg');

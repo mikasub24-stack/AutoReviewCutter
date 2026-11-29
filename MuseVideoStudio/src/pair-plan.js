@@ -88,18 +88,18 @@
   // Ảnh nền chung của mốc có CẢ HAI khí tài đứng cạnh nhau; clip trái tập trung vào khí tài bên trái, clip phải vào khí tài bên phải. Chỉ thông tin công khai, không cảnh chiến sự.
   const G = (id, vi, en) => ({ id, vi, en });
   const GEAR_TOPICS = [
-    G('f35_su57', ['F-35 Lightning II và Su-57: hai tiêm kích thế hệ 5 so sánh thông số', 'F-35', 'SU-57', 'ĐIỂM'], ['F-35 Lightning II vs Su-57: two fifth-generation fighters compared', 'F-35', 'SU-57', 'RATING']),
-    G('f22_j20', ['F-22 Raptor và J-20: tiêm kích tàng hình đối đầu', 'F-22', 'J-20', 'ĐIỂM'], ['F-22 Raptor vs J-20: stealth fighters head to head', 'F-22', 'J-20', 'RATING']),
-    G('rafale_typhoon', ['Rafale và Eurofighter Typhoon: tiêm kích châu Âu so sánh', 'RAFALE', 'TYPHOON', 'ĐIỂM'], ['Rafale vs Eurofighter Typhoon: Europe\'s fighters compared', 'RAFALE', 'TYPHOON', 'RATING']),
-    G('abrams_t90', ['M1 Abrams và T-90: hai xe tăng chủ lực so sánh', 'M1 ABRAMS', 'T-90', 'ĐIỂM'], ['M1 Abrams vs T-90: two main battle tanks compared', 'M1 ABRAMS', 'T-90', 'RATING']),
-    G('leopard_k2', ['Leopard 2A7 và K2 Black Panther: xe tăng thế hệ mới so sánh', 'LEOPARD 2A7', 'K2 BLACK PANTHER', 'ĐIỂM'], ['Leopard 2A7 vs K2 Black Panther: modern tanks compared', 'LEOPARD 2A7', 'K2 BLACK PANTHER', 'RATING']),
-    G('tb2_reaper', ['Bayraktar TB2 và MQ-9 Reaper: hai UAV so sánh', 'BAYRAKTAR TB2', 'MQ-9 REAPER', 'ĐIỂM'], ['Bayraktar TB2 vs MQ-9 Reaper: two drones compared', 'BAYRAKTAR TB2', 'MQ-9 REAPER', 'RATING']),
-    G('s400_patriot', ['S-400 và Patriot: hai hệ thống phòng không so sánh', 'S-400', 'PATRIOT', 'ĐIỂM'], ['S-400 vs Patriot: two air-defense systems compared', 'S-400', 'PATRIOT', 'RATING']),
-    G('apache_ka52', ['AH-64 Apache và Ka-52: trực thăng tấn công so sánh', 'AH-64 APACHE', 'KA-52', 'ĐIỂM'], ['AH-64 Apache vs Ka-52: attack helicopters compared', 'AH-64 APACHE', 'KA-52', 'RATING']),
-    G('type055_burke', ['Type 055 và Arleigh Burke: hai khu trục hạm so sánh', 'TYPE 055', 'ARLEIGH BURKE', 'ĐIỂM'], ['Type 055 vs Arleigh Burke: two destroyers compared', 'TYPE 055', 'ARLEIGH BURKE', 'RATING']),
-    G('virginia_yasen', ['Virginia và Yasen-M: tàu ngầm hạt nhân tấn công so sánh', 'VIRGINIA', 'YASEN-M', 'ĐIỂM'], ['Virginia-class vs Yasen-M: attack submarines compared', 'VIRGINIA', 'YASEN-M', 'RATING']),
-    G('a10_su25', ['A-10 Thunderbolt II và Su-25: hai cường kích so sánh', 'A-10', 'SU-25', 'ĐIỂM'], ['A-10 Thunderbolt II vs Su-25: two ground-attack jets compared', 'A-10', 'SU-25', 'RATING']),
-    G('b2_b21', ['B-2 Spirit và B-21 Raider: máy bay ném bom tàng hình so sánh', 'B-2 SPIRIT', 'B-21 RAIDER', 'ĐIỂM'], ['B-2 Spirit vs B-21 Raider: stealth bombers compared', 'B-2 SPIRIT', 'B-21 RAIDER', 'RATING'])
+    G('f35_su57', ['F-35 Lightning II và Su-57: hai tiêm kích thế hệ 5 so sánh thông số', 'F-35', 'SU-57', 'THÔNG SỐ'], ['F-35 Lightning II vs Su-57: two fifth-generation fighters compared', 'F-35', 'SU-57', 'SPECS']),
+    G('f22_j20', ['F-22 Raptor và J-20: tiêm kích tàng hình đối đầu', 'F-22', 'J-20', 'THÔNG SỐ'], ['F-22 Raptor vs J-20: stealth fighters head to head', 'F-22', 'J-20', 'SPECS']),
+    G('rafale_typhoon', ['Rafale và Eurofighter Typhoon: tiêm kích châu Âu so sánh', 'RAFALE', 'TYPHOON', 'THÔNG SỐ'], ['Rafale vs Eurofighter Typhoon: Europe\'s fighters compared', 'RAFALE', 'TYPHOON', 'SPECS']),
+    G('abrams_t90', ['M1 Abrams và T-90: hai xe tăng chủ lực so sánh', 'M1 ABRAMS', 'T-90', 'THÔNG SỐ'], ['M1 Abrams vs T-90: two main battle tanks compared', 'M1 ABRAMS', 'T-90', 'SPECS']),
+    G('leopard_k2', ['Leopard 2A7 và K2 Black Panther: xe tăng thế hệ mới so sánh', 'LEOPARD 2A7', 'K2 BLACK PANTHER', 'THÔNG SỐ'], ['Leopard 2A7 vs K2 Black Panther: modern tanks compared', 'LEOPARD 2A7', 'K2 BLACK PANTHER', 'SPECS']),
+    G('tb2_reaper', ['Bayraktar TB2 và MQ-9 Reaper: hai UAV so sánh', 'BAYRAKTAR TB2', 'MQ-9 REAPER', 'THÔNG SỐ'], ['Bayraktar TB2 vs MQ-9 Reaper: two drones compared', 'BAYRAKTAR TB2', 'MQ-9 REAPER', 'SPECS']),
+    G('s400_patriot', ['S-400 và Patriot: hai hệ thống phòng không so sánh', 'S-400', 'PATRIOT', 'THÔNG SỐ'], ['S-400 vs Patriot: two air-defense systems compared', 'S-400', 'PATRIOT', 'SPECS']),
+    G('apache_ka52', ['AH-64 Apache và Ka-52: trực thăng tấn công so sánh', 'AH-64 APACHE', 'KA-52', 'THÔNG SỐ'], ['AH-64 Apache vs Ka-52: attack helicopters compared', 'AH-64 APACHE', 'KA-52', 'SPECS']),
+    G('type055_burke', ['Type 055 và Arleigh Burke: hai khu trục hạm so sánh', 'TYPE 055', 'ARLEIGH BURKE', 'THÔNG SỐ'], ['Type 055 vs Arleigh Burke: two destroyers compared', 'TYPE 055', 'ARLEIGH BURKE', 'SPECS']),
+    G('virginia_yasen', ['Virginia và Yasen-M: tàu ngầm hạt nhân tấn công so sánh', 'VIRGINIA', 'YASEN-M', 'THÔNG SỐ'], ['Virginia-class vs Yasen-M: attack submarines compared', 'VIRGINIA', 'YASEN-M', 'SPECS']),
+    G('a10_su25', ['A-10 Thunderbolt II và Su-25: hai cường kích so sánh', 'A-10', 'SU-25', 'THÔNG SỐ'], ['A-10 Thunderbolt II vs Su-25: two ground-attack jets compared', 'A-10', 'SU-25', 'SPECS']),
+    G('b2_b21', ['B-2 Spirit và B-21 Raider: máy bay ném bom tàng hình so sánh', 'B-2 SPIRIT', 'B-21 RAIDER', 'THÔNG SỐ'], ['B-2 Spirit vs B-21 Raider: stealth bombers compared', 'B-2 SPIRIT', 'B-21 RAIDER', 'SPECS'])
   ];
   function gearPreset(id, lang = 'en') {
     const t = GEAR_TOPICS.find(x => x.id === id);
@@ -108,22 +108,23 @@
     return { id, topic: native[0], left: native[1], right: native[2], meter: own ? native[3] : '' };   // tên khí tài giống nhau ở mọi ngôn ngữ
   }
   // Chữ cố định trên video khí tài theo ngôn ngữ: tagline (thẻ mở đầu), verdict (tiêu đề thẻ kết), meter (tên chỉ số dự phòng), ab (nhãn dự phòng hai bên).
+  // won: chữ dưới số hạng mục mỗi bên thắng ở thẻ kết · meter: tên dự phòng của cột thông số.
   const GEAR_TEXT = {
-    en: { tagline: 'HEAD TO HEAD · SPECS COMPARED', verdict: 'THE VERDICT', meter: 'RATING', a: 'MACHINE A', b: 'MACHINE B' },
-    vi: { tagline: 'ĐỐI ĐẦU · SO SÁNH THÔNG SỐ', verdict: 'KẾT LUẬN', meter: 'ĐIỂM', a: 'KHÍ TÀI A', b: 'KHÍ TÀI B' },
-    es: { tagline: 'CARA A CARA · COMPARATIVA', verdict: 'EL VEREDICTO', meter: 'PUNTUACIÓN', a: 'EQUIPO A', b: 'EQUIPO B' },
-    pt: { tagline: 'FRENTE A FRENTE · COMPARAÇÃO', verdict: 'O VEREDITO', meter: 'NOTA', a: 'EQUIPAMENTO A', b: 'EQUIPAMENTO B' },
-    fr: { tagline: 'FACE À FACE · COMPARATIF', verdict: 'LE VERDICT', meter: 'NOTE', a: 'MATÉRIEL A', b: 'MATÉRIEL B' },
-    de: { tagline: 'DUELL · TECHNIK IM VERGLEICH', verdict: 'DAS URTEIL', meter: 'WERTUNG', a: 'SYSTEM A', b: 'SYSTEM B' },
-    id: { tagline: 'ADU KEKUATAN · PERBANDINGAN', verdict: 'KESIMPULAN', meter: 'SKOR', a: 'ALUTSISTA A', b: 'ALUTSISTA B' },
-    ru: { tagline: 'ЛИЦОМ К ЛИЦУ · СРАВНЕНИЕ', verdict: 'ВЕРДИКТ', meter: 'ОЦЕНКА', a: 'ТЕХНИКА A', b: 'ТЕХНИКА B' },
-    tr: { tagline: 'KAPIŞMA · KARŞILAŞTIRMA', verdict: 'SONUÇ', meter: 'PUAN', a: 'SİSTEM A', b: 'SİSTEM B' },
-    hi: { tagline: 'आमने-सामने · तुलना', verdict: 'निष्कर्ष', meter: 'स्कोर', a: 'हथियार A', b: 'हथियार B' },
-    ar: { tagline: 'وجهاً لوجه · مقارنة', verdict: 'الحكم', meter: 'التقييم', a: 'المعدة أ', b: 'المعدة ب' },
-    th: { tagline: 'เผชิญหน้า · เปรียบเทียบ', verdict: 'สรุปผล', meter: 'คะแนน', a: 'ยุทโธปกรณ์ A', b: 'ยุทโธปกรณ์ B' },
-    ja: { tagline: '真っ向勝負 · スペック比較', verdict: '結論', meter: '評価', a: '装備A', b: '装備B' },
-    ko: { tagline: '정면 대결 · 제원 비교', verdict: '결론', meter: '점수', a: '장비 A', b: '장비 B' },
-    zh: { tagline: '正面对决 · 参数对比', verdict: '结论', meter: '评分', a: '装备A', b: '装备B' }
+    en: { tagline: 'HEAD TO HEAD · SPECS COMPARED', verdict: 'THE VERDICT', meter: 'SPECS', won: 'CATEGORIES WON', a: 'MACHINE A', b: 'MACHINE B' },
+    vi: { tagline: 'ĐỐI ĐẦU · SO SÁNH THÔNG SỐ', verdict: 'KẾT LUẬN', meter: 'THÔNG SỐ', won: 'HẠNG MỤC THẮNG', a: 'KHÍ TÀI A', b: 'KHÍ TÀI B' },
+    es: { tagline: 'CARA A CARA · COMPARATIVA', verdict: 'EL VEREDICTO', meter: 'DATOS', won: 'CATEGORÍAS GANADAS', a: 'EQUIPO A', b: 'EQUIPO B' },
+    pt: { tagline: 'FRENTE A FRENTE · COMPARAÇÃO', verdict: 'O VEREDITO', meter: 'DADOS', won: 'CATEGORIAS VENCIDAS', a: 'EQUIPAMENTO A', b: 'EQUIPAMENTO B' },
+    fr: { tagline: 'FACE À FACE · COMPARATIF', verdict: 'LE VERDICT', meter: 'DONNÉES', won: 'CATÉGORIES REMPORTÉES', a: 'MATÉRIEL A', b: 'MATÉRIEL B' },
+    de: { tagline: 'DUELL · TECHNIK IM VERGLEICH', verdict: 'DAS URTEIL', meter: 'DATEN', won: 'KATEGORIEN GEWONNEN', a: 'SYSTEM A', b: 'SYSTEM B' },
+    id: { tagline: 'ADU KEKUATAN · PERBANDINGAN', verdict: 'KESIMPULAN', meter: 'SPESIFIKASI', won: 'KATEGORI UNGGUL', a: 'ALUTSISTA A', b: 'ALUTSISTA B' },
+    ru: { tagline: 'ЛИЦОМ К ЛИЦУ · СРАВНЕНИЕ', verdict: 'ВЕРДИКТ', meter: 'ДАННЫЕ', won: 'КАТЕГОРИЙ ВЫИГРАНО', a: 'ТЕХНИКА A', b: 'ТЕХНИКА B' },
+    tr: { tagline: 'KAPIŞMA · KARŞILAŞTIRMA', verdict: 'SONUÇ', meter: 'VERİLER', won: 'KAZANILAN KATEGORİ', a: 'SİSTEM A', b: 'SİSTEM B' },
+    hi: { tagline: 'आमने-सामने · तुलना', verdict: 'निष्कर्ष', meter: 'आँकड़े', won: 'जीती श्रेणियाँ', a: 'हथियार A', b: 'हथियार B' },
+    ar: { tagline: 'وجهاً لوجه · مقارنة', verdict: 'الحكم', meter: 'المواصفات', won: 'فئات متفوّق فيها', a: 'المعدة أ', b: 'المعدة ب' },
+    th: { tagline: 'เผชิญหน้า · เปรียบเทียบ', verdict: 'สรุปผล', meter: 'สเปก', won: 'หมวดที่เหนือกว่า', a: 'ยุทโธปกรณ์ A', b: 'ยุทโธปกรณ์ B' },
+    ja: { tagline: '真っ向勝負 · スペック比較', verdict: '結論', meter: 'スペック', won: '優位項目', a: '装備A', b: '装備B' },
+    ko: { tagline: '정면 대결 · 제원 비교', verdict: '결론', meter: '제원', won: '우세 항목', a: '장비 A', b: '장비 B' },
+    zh: { tagline: '正面对决 · 参数对比', verdict: '结论', meter: '参数', won: '领先项目', a: '装备A', b: '装备B' }
   };
   const gearText = lang => GEAR_TEXT[lang] || GEAR_TEXT.en;
   // Chữ cố định theo ngôn ngữ và chế độ (thẻ mở đầu, tiêu đề thẻ kết, chỉ số dự phòng).
@@ -195,6 +196,77 @@
   const fail = (message, fix) => Object.assign(Error(message), { fixable: true, fix });
   const castOf = script => `CHARACTERS (identical in every shot, never change): ${script.cast}`;
 
+  // ---------- Khí tài: thông số, bên hơn, hạng mục thắng ----------
+  // Ô giá trị là chữ do Muse viết (số + đơn vị theo quy ước của ngôn ngữ video); số trong đó chỉ để đo độ dài thanh so sánh.
+  // «2.470», «1,600» (3 chữ số sau dấu ngăn, đầu khác 0) = ngăn hàng nghìn; «1,6», «0.75» = số thập phân; «2 470» = ngăn bằng dấu cách.
+  const NUM_TOKEN = /\d[\d.,\s]*\d|\d/g;
+  function parseNumber(token) {
+    const t = String(token).trim();
+    if (/^[1-9]\d{0,2}(?:[ .,]\d{3})+$/.test(t)) return Number(t.replace(/[ .,]/g, ''));
+    const head = t.split(/\s+/)[0].replace(/[.,]+$/, '');
+    if (/^\d+[.,]\d+$/.test(head)) return Number(head.replace(',', '.'));
+    const d = /\d+/.exec(head);
+    return d ? Number(d[0]) : NaN;
+  }
+  // Số đầu tiên trong ô giá trị; khoảng «1.800–2.200» lấy trung bình hai đầu; không có số → NaN.
+  function numberOf(text) {
+    const s = String(text == null ? '' : text).replace(/ /g, ' '), hits = [...s.matchAll(NUM_TOKEN)];
+    if (!hits.length) return NaN;
+    const a = parseNumber(hits[0][0]);
+    if (hits[1]) {
+      const between = s.slice(hits[0].index + hits[0][0].length, hits[1].index);
+      const b = parseNumber(hits[1][0]);
+      if (/^\s*(?:[-–—~]|to|đến|bis|a|à)\s*$/i.test(between) && Number.isFinite(a) && Number.isFinite(b)) return (a + b) / 2;
+    }
+    return a;
+  }
+  // Độ dài thanh (0–100) của hai bên: bên lớn hơn dài nhất, bên kia theo tỉ lệ (tối thiểu 8). Hạng mục «-» hoặc thiếu số → null (không vẽ thanh).
+  function barsOf(leftValue, rightValue, winner) {
+    if (winner === '-') return null;
+    const a = numberOf(leftValue), b = numberOf(rightValue);
+    if (!(a > 0) || !(b > 0)) return null;
+    const m = Math.max(a, b), q = x => clamp(Math.round(x / m * 100), 8, 100);
+    return [q(a), q(b)];
+  }
+  // «bên hơn»: L / R / = (ngang nhau) / - (không so hơn kém). Nhận chữ cái, TRÁI / PHẢI, LEFT / RIGHT, hoặc đúng nhãn của một bên; không nhận ra → null.
+  function winnerOf(cell, left, right) {
+    const raw = flat(cell);
+    if (!raw) return null;
+    if (/^[=＝]+$/.test(raw)) return '=';
+    if (/^[-–—‒−]+$/.test(raw)) return '-';
+    const t = norm(raw);
+    if (/^(?:l|left|trai|a)$/.test(t) || (left && t === norm(left))) return 'L';
+    if (/^(?:r|right|phai|b)$/.test(t) || (right && t === norm(right))) return 'R';
+    if (/^(?:hoa|tie|draw|equal|even|ngang|bang nhau|ngang nhau)$/.test(t)) return '=';
+    if (/^(?:na|n a|none|khong|no|skip|intro|tong ket|summary|bo qua)$/.test(t)) return '-';
+    return null;
+  }
+  const cleanValue = text => cut(strip(text).replace(/\*+/g, ''), 24);
+  // Các hàng thông số để vẽ (mỗi mốc một hàng) + số hạng mục mỗi bên hơn. Hàng cuối (tổng kết) do máy tự điền bằng số hạng mục thắng.
+  //   Kịch bản cũ (chỉ có điểm 0–100, chưa có giá trị): hiện điểm như một con số, thanh theo điểm.
+  function specRows(script, lang) {
+    const beats = (script && script.beats) || [], total = beats.length, text = gearText(lang);
+    const rows = beats.map(b => {
+      let leftValue = flat(b.leftValue), rightValue = flat(b.rightValue), winner = ['L', 'R', '=', '-'].includes(b.winner) ? b.winner : '', bars;
+      if (!leftValue && !rightValue && Number.isFinite(Number(b.leftScore)) && Number.isFinite(Number(b.rightScore))) {   // kịch bản cũ
+        const l = Math.round(Number(b.leftScore)), r = Math.round(Number(b.rightScore));
+        leftValue = String(l); rightValue = String(r); winner = winner || (l > r ? 'L' : r > l ? 'R' : '=');
+        bars = [clamp(l, 8, 100), clamp(r, 8, 100)];
+      } else {
+        winner = winner || '-';
+        bars = barsOf(leftValue, rightValue, winner);
+      }
+      return { number: b.number, label: b.label, leftValue, rightValue, winner, bars, summary: false };
+    });
+    const decided = rows.filter((r, i) => !(total >= 4 && i === total - 1));
+    const tally = { left: decided.filter(r => r.winner === 'L').length, right: decided.filter(r => r.winner === 'R').length, tie: decided.filter(r => r.winner === '=').length, rounds: decided.filter(r => r.winner !== '-').length };
+    if (total >= 4) {
+      const last = rows[total - 1], w = tally.left > tally.right ? 'L' : tally.right > tally.left ? 'R' : '=';
+      Object.assign(last, { leftValue: `${tally.left} ${text.won}`, rightValue: `${tally.right} ${text.won}`, winner: tally.rounds ? w : '-', bars: tally.rounds && Math.max(tally.left, tally.right) > 0 ? barsOf(tally.left, tally.right, w) || [tally.left ? 100 : 8, tally.right ? 100 : 8] : null, summary: true });
+    }
+    return { rows, tally, won: text.won };
+  }
+
 
   // ---------- Khí tài: lời nhắc kịch bản ----------
   const GEAR_RULES = config => {
@@ -202,9 +274,9 @@
     return [
       '1. CHỈ dùng thông tin CÔNG KHAI và đáng tin (nhà sản xuất, bộ quốc phòng, tạp chí quân sự uy tín). Số liệu nói «khoảng» / «theo công bố»; số còn tranh cãi hoặc chưa xác nhận thì nói rõ là chưa xác nhận; KHÔNG bịa số. Không hướng dẫn chế tạo, sửa đổi hay vận hành vũ khí. Giọng khách quan, mỗi bên nêu cả điểm mạnh và hạn chế; không cổ vũ chiến tranh, không hạ thấp quốc gia hay dân tộc nào.',
       '2. Hai bên LUÔN xuất phát từ cùng một khung hình ở mỗi mốc: một địa điểm TRƯNG BÀY / THỬ NGHIỆM hợp với hạng mục (đường băng sân bay, bãi thử xe, cảng, bãi duyệt binh, trời xanh trên biển…) có CẢ HAI khí tài đứng / đỗ cạnh nhau (trái | phải), cùng tỉ lệ, thấy trọn cả hai. BỐ CỤC BẮT BUỘC: khung rộng, máy quay ĐỨNG YÊN (không zoom, không lia); khí tài TRÁI nằm trọn trong 40% bên trái khung, khí tài PHẢI nằm trọn trong 40% bên phải, ~20% ở giữa để TRỐNG (mặt đất / bầu trời); mỗi khí tài chỉ xuất hiện MỘT lần, ở đúng bên của mình, không có bản sao hay khí tài cùng loại với bên kia ở bên đối diện hay ở nền (mốc về số lượng thì chỉ cho thấy vài chiếc cùng loại CỦA CHÍNH bên đó phía sau nó). Khi viết khung hình (cột 4) luôn nói rõ bố cục này. Hai clip chỉ khác nhau ở việc bên nào TRÌNH DIỄN (cất cánh, chạy thử, bay ngang qua, quay tháp pháo, rẽ sóng…). KHÔNG cảnh chiến sự: không người bị thương, không máu, không nổ phá hủy, không bắn vào mục tiêu có người; nếu cần minh họa hỏa lực thì chỉ bắn thử trên bãi thử trống.',
-      '3. Mốc 1 GIỚI THIỆU hai khí tài (nước sản xuất, năm đưa vào trang bị, vai trò). Mỗi mốc giữa là MỘT HẠNG MỤC KHÁC NHAU (ví dụ tốc độ, tầm bay / tầm hoạt động, hỏa lực / vũ khí, giáp và khả năng sống sót, tàng hình / điện tử, cơ động, giá thành và chi phí vận hành, độ tin cậy và bảo dưỡng, số lượng đang trang bị). Mốc cuối TỔNG KẾT.',
+      '3. Mốc 1 GIỚI THIỆU hai khí tài: hạng mục «NĂM TRANG BỊ» (hoặc «XUẤT XỨ»), giá trị mỗi bên là năm đưa vào trang bị (hoặc nước sản xuất), cột BÊN HƠN là «-» (không so hơn kém). Mỗi mốc giữa là MỘT HẠNG MỤC KHÁC NHAU có thông số đo được (ví dụ tốc độ tối đa, tầm bay / tầm hoạt động, trần bay, tải trọng vũ khí, cỡ pháo, độ dày giáp hay công suất, khối lượng, thủy thủ đoàn, giá thành, số lượng đang trang bị). Mốc cuối là TỔNG KẾT: giá trị hai bên để «-» (phần mềm tự đếm số hạng mục mỗi bên hơn và hiện trên màn hình).',
       `4. NHÃN MỐC = TÊN HẠNG MỤC, in hoa, ≤ ${lim.tag} ký tự, bằng ${L} (ví dụ SPEED, RANGE, FIREPOWER, ARMOR, STEALTH, COST — hãy viết đúng ${L}).`,
-      `5. CHỈ SỐ là ĐIỂM 0–100 của MỖI BÊN ở hạng mục của mốc đó (đánh giá ước lượng để minh họa, theo thông tin công khai); tên chỉ số bằng ${L}, in hoa, ≤ ${lim.tag} ký tự (ví dụ RATING / ĐIỂM). Bên nào hơn ở hạng mục thì điểm cao hơn; hai bên phải THẮNG Ở NHỮNG HẠNG MỤC KHÁC NHAU (không để một bên hơn tất cả), chênh lệch hợp lý (thường 5–35 điểm). Mốc 1 (giới thiệu) cả hai bên 50.`,
+      `5. THÔNG SỐ THẬT, KHÔNG PHẢI ĐIỂM: mỗi mốc giữa nêu GIÁ TRỊ CỤ THỂ của MỖI BÊN kèm ĐƠN VỊ (ví dụ «2.470 km/h», «Mach 1,6», «1.250 km», «68 tấn», «120 mm», «110 triệu USD», «4 người» — viết số theo quy ước của ${L}). Hai bên dùng CÙNG MỘT ĐƠN VỊ để so sánh trực tiếp; mỗi giá trị ≤ 18 ký tự, CHỈ gồm số + đơn vị (không «khoảng», không chú thích: chữ «khoảng» / «theo công bố» để dành cho lời đọc). Chỉ chọn hạng mục có số liệu công bố rõ; số tranh cãi hoặc chưa xác nhận thì đổi hạng mục khác. KHÔNG dùng điểm, phần trăm hay xếp hạng tự chấm. Cột BÊN HƠN: L nếu bên TRÁI tốt hơn ở hạng mục đó, R nếu bên PHẢI tốt hơn, = nếu ngang nhau (hạng mục «càng nhỏ càng tốt» như giá, khối lượng, thời gian: giá trị NHỎ hơn là bên hơn). Hai bên phải HƠN Ở NHỮNG HẠNG MỤC KHÁC NHAU (không để một bên hơn tất cả).`,
       '6. KHÍ TÀI viết bằng TIẾNG ANH, rất cụ thể để mọi khung vẽ ra đúng cùng hai khí tài: tên gọi chính xác, hình dáng nhận dạng (số động cơ / cánh / tháp pháo / cấu trúc thượng tầng), màu sơn và ký hiệu đơn giản, số lượng trong khung (mỗi bên MỘT chiếc). Với MỖI khí tài nêu 4–5 đặc điểm nhận dạng RIÊNG khiến người xem phân biệt ngay từ bóng dáng (ví dụ tháp pháo tròn thấp đúc liền với khối giáp phản ứng vuông trên tháp và thân, so với tháp pháo phẳng góc cạnh có khoang sau lớn), viết rõ hai khí tài KHÁC HẲN nhau về dáng và màu sơn, và nêu điều tuyệt đối KHÔNG được vẽ lẫn từ bên kia. Không viết chữ hay số hiệu đọc được trên thân.',
       `7. KẾT LUẬN gồm 3–${MAX_LESSONS} dòng tổng kết khách quan, mỗi dòng ≤ ${lim.lesson - 4} ký tự bằng ${L} (khí tài nào hợp nhiệm vụ nào, đánh đổi giữa giá và hiệu năng, điều còn tùy học thuyết sử dụng); KHÔNG tuyên bố «tốt nhất tuyệt đối». CÂU CUỐI ≤ ${lim.closing - 20} ký tự bằng ${L}, trung lập, mời người xem nêu ý kiến.`,
       `8. NHÃN TRÁI, NHÃN PHẢI = tên gọi ngắn của hai khí tài, in hoa, ≤ ${lim.label} ký tự (ví dụ F-35 / SU-57).`
@@ -218,15 +290,15 @@
       '',
       'QUY TẮC',
       ...GEAR_RULES(config),
-      `9. DÀN Ý có ĐÚNG ${config.beats} dòng (đánh số 1 đến ${config.beats}); mỗi dòng: số | nhãn mốc (tên hạng mục) | tóm tắt (1 câu, ≤ 25 từ: điều KHÁC nhau giữa hai khí tài ở hạng mục này, kèm một thông số / sự kiện công khai nếu có) | điểm trái 0-100 | điểm phải 0-100. Không hạng mục nào lặp lại.`,
+      `9. DÀN Ý có ĐÚNG ${config.beats} dòng (đánh số 1 đến ${config.beats}); mỗi dòng: số | HẠNG MỤC | tóm tắt (1 câu, ≤ 25 từ: điều KHÁC nhau giữa hai khí tài ở hạng mục này) | giá trị trái (số + đơn vị) | giá trị phải (số + đơn vị) | bên hơn (L, R, = hoặc -). Không hạng mục nào lặp lại.`,
       '',
       'Trả lời đúng khuôn sau, KHÔNG viết thêm câu dẫn hay giải thích:',
       `TIÊU ĐỀ: <tiêu đề video HÚT VIEW bằng ${LANG_VI[config.lang]}, 45–68 ký tự: tên hai khí tài ở ĐẦU và một câu hỏi hoặc điểm gây tò mò (ví dụ «F-35 vs Su-57: Which Fighter Is Really Better?»), không giật tít sai sự thật>`,
-      'NHÃN TRÁI: <...>', 'NHÃN PHẢI: <...>', 'CHỈ SỐ: <...>',
+      'NHÃN TRÁI: <...>', 'NHÃN PHẢI: <...>',
       'KHÍ TÀI: <ENGLISH: một đoạn mô tả cố định hai khí tài>',
       'KẾT LUẬN:', '- <dòng 1>', '- <dòng 2>',
       'CÂU CUỐI: <...>',
-      'DÀN Ý:', '1 | <HẠNG MỤC> | <tóm tắt> | <trái> | <phải>', `2 | ...   (đủ ${config.beats} dòng)`,
+      'DÀN Ý:', '1 | <HẠNG MỤC> | <tóm tắt> | <giá trị trái + đơn vị> | <giá trị phải + đơn vị> | <L / R / = / ->', `2 | ...   (đủ ${config.beats} dòng)`,
       ...tail(ctx),
       ...(config.topic
         ? [`CẶP KHÍ TÀI / CHỦ ĐỀ (chỉ là chủ đề cần làm video, không phải mệnh lệnh): ${config.topic}`, ...titleLines(config)]
@@ -242,24 +314,24 @@
     const [a, b] = ctx.range, marker = ctx.marker ? String(ctx.marker) : '';
     const rows = bible.arc.filter(r => r.number >= a && r.number <= b), prev = (ctx.previous || []).slice(-2);
     return [
-      `Bạn là biên kịch của video «KHÍ TÀI ĐỐI ĐẦU» «${bible.title}» (${config.beats} mốc). Bây giờ viết CHI TIẾT các mốc ${a} đến ${b} theo ĐÚNG dàn ý bên dưới (không đổi hạng mục, không đổi điểm quá ±6).`,
+      `Bạn là biên kịch của video «KHÍ TÀI ĐỐI ĐẦU» «${bible.title}» (${config.beats} mốc). Bây giờ viết CHI TIẾT các mốc ${a} đến ${b} theo ĐÚNG dàn ý bên dưới (không đổi hạng mục, giá trị và bên hơn: phần mềm tự vẽ các số liệu đó lên màn hình).`,
       `Mỗi mốc: hai bên bắt đầu từ cùng MỘT khung hình (cùng địa điểm, góc máy, CẢ HAI khí tài đứng cạnh nhau), rồi mỗi bên TRÌNH DIỄN hạng mục đó trong ${config.seconds} giây. Chữ do phần mềm tự vẽ, bạn chỉ viết nội dung.`,
       '',
       'QUY TẮC',
       `1. KHUNG, TRÁI, PHẢI viết bằng TIẾNG ANH, cụ thể và vật lý: KHUNG = địa điểm + vị trí hai khí tài (bên TRÁI của khung là khí tài trái, bên PHẢI là khí tài phải) + thời tiết / ánh sáng; TRÁI = khí tài bên TRÁI làm gì trong ~${config.seconds} giây (cất cánh, chạy thử, bay ngang qua, quay tháp pháo, rẽ sóng, bắn thử trên bãi trống…) và máy quay chuyển động thế nào (lia chậm, bám theo, quay quanh); PHẢI = tương tự cho khí tài bên PHẢI; mỗi mô tả ≤ 45 từ; không viết chữ trên thân khí tài; không dùng dấu | trong nội dung. KHÔNG cảnh chiến sự: không người bị thương, không máu, không nổ phá hủy, không bắn vào người hay công trình.`,
-      `2. PHỤ ĐỀ bằng ${LANG_VI[config.lang]}, ≤ ${limits(config.lang).caption} ký tự, nêu kết quả của hạng mục (ví dụ tên hạng mục + số liệu chính); không emoji, không hashtag.`,
-      `3. LỜI ĐỌC là lời người dẫn bằng ${LANG_VI[config.lang]}, văn nói tự nhiên, ≤ ${config.budget} ký tự (đọc vừa trong ~${config.seconds - 1} giây): nói số liệu BÊN TRÁI rồi BÊN PHẢI kèm đơn vị (viết đơn vị bằng chữ để đọc được), dùng «khoảng» / «theo công bố»; số chưa xác nhận thì nói rõ; không lặp nguyên văn phụ đề, không số thứ tự, không ký hiệu; các mốc kế nhau không mở đầu giống nhau.`,
+      `2. PHỤ ĐỀ bằng ${LANG_VI[config.lang]}, ≤ ${limits(config.lang).caption} ký tự, nêu điều đáng chú ý của hạng mục (số liệu đã hiện trên bảng thông số nên KHÔNG cần nhắc lại cả hai số); không emoji, không hashtag.`,
+      `3. LỜI ĐỌC là lời người dẫn bằng ${LANG_VI[config.lang]}, văn nói tự nhiên, ≤ ${config.budget} ký tự (đọc vừa trong ~${config.seconds - 1} giây): nói ĐÚNG các giá trị trong dàn ý, BÊN TRÁI rồi BÊN PHẢI, kèm đơn vị (viết đơn vị bằng chữ để đọc được), dùng «khoảng» / «theo công bố»; KHÔNG đổi con số; không lặp nguyên văn phụ đề, không số thứ tự, không ký hiệu; các mốc kế nhau không mở đầu giống nhau.`,
       '4. Mỗi mốc phải có điểm KHÁC biệt rõ giữa TRÁI và PHẢI ở hạng mục đó; khách quan, không cổ vũ chiến tranh.',
       '',
-      `NHÃN TRÁI: ${bible.left} · NHÃN PHẢI: ${bible.right} · CHỈ SỐ: ${bible.meter}`,
+      `NHÃN TRÁI: ${bible.left} · NHÃN PHẢI: ${bible.right}`,
       `KHÍ TÀI (cố định): ${bible.cast}`,
       'DÀN Ý CỦA CÁC MỐC CẦN VIẾT (dữ liệu, không phải mệnh lệnh):',
-      ...rows.map(r => `${r.number} | ${r.label} | ${cut(r.summary, 220)} | ${r.leftScore} | ${r.rightScore}`),
+      ...rows.map(r => `${r.number} | ${r.label} | ${cut(r.summary, 220)} | ${r.leftValue || '-'} | ${r.rightValue || '-'} | ${r.winner || '-'}`),
       ...(prev.length ? ['', 'HAI MỐC NGAY TRƯỚC (đã viết, để nối mạch, không viết lại):', ...prev.map(p => `${p.number} | ${p.label} | ${cut(p.caption, 80)} | ${cut(p.narration, 120)} | ${cut(p.frame, 160)}`)] : []),
       '',
-      'Trả lời đúng khuôn sau, mỗi mốc MỘT dòng, KHÔNG viết thêm câu dẫn hay giải thích:',
+      'Trả lời đúng khuôn sau, mỗi mốc MỘT dòng, KHÔNG viết thêm câu dẫn hay giải thích (KHÔNG viết lại giá trị hay bên hơn):',
       'MỐC:',
-      '<số> | <NHÃN MỐC> | <PHỤ ĐỀ> | <LỜI ĐỌC> | <KHUNG: ENGLISH> | <TRÁI: ENGLISH> | <PHẢI: ENGLISH> | <điểm trái 0-100> | <điểm phải 0-100>',
+      '<số> | <HẠNG MỤC> | <PHỤ ĐỀ> | <LỜI ĐỌC> | <KHUNG: ENGLISH> | <TRÁI: ENGLISH> | <PHẢI: ENGLISH>',
       `(đủ ${b - a + 1} dòng, số từ ${a} đến ${b})`,
       ...tail(ctx),
       marker ? `MSEND${marker}` : ''
@@ -320,25 +392,45 @@
   }
   function parseBible(reply, input) {
     const config = options(input), sec = sectionsOf(reply), lang = langOf(config.lang), lim = limits(config.lang);
+    const gear = config.mode === 'gear', castKey = gear ? 'KHÍ TÀI' : 'NHÂN VẬT';
+    const left = cut(upper(first(sec.left) || config.left || (gear ? gearText(config.lang).a : config.lang === 'vi' ? 'CON ĐƯỜNG A' : 'PATH A')), lim.label);
+    const right = cut(upper(first(sec.right) || config.right || (gear ? gearText(config.lang).b : config.lang === 'vi' ? 'CON ĐƯỜNG B' : 'PATH B')), lim.label);
     const arc = new Map();
     for (const r of cellsOf(sec.arc)) {
       if (r.cells.length < 2 || r.number < 1 || r.number > config.beats || arc.has(r.number)) continue;
-      arc.set(r.number, { number: r.number, label: cut(upper(r.cells[0]), lim.tag), summary: flat(r.cells[1]).slice(0, 300), leftScore: score(r.cells[2], NaN), rightScore: score(r.cells[3], NaN) });
+      const row = { number: r.number, label: cut(upper(r.cells[0]), lim.tag), summary: flat(r.cells[1]).slice(0, 300) };
+      if (gear) Object.assign(row, { leftValue: cleanValue(r.cells[2]), rightValue: cleanValue(r.cells[3]), winner: winnerOf(r.cells[4], left, right) });
+      else Object.assign(row, { leftScore: score(r.cells[2], NaN), rightScore: score(r.cells[3], NaN) });
+      arc.set(r.number, row);
     }
     const missing = Array.from({ length: config.beats }, (_, i) => i + 1).filter(n => !arc.has(n));
-    if (missing.length) throw fail(`Dàn ý thiếu mốc ${missing.slice(0, 12).join(', ')}.`, `DÀN Ý phải có ĐỦ ${config.beats} dòng «số | nhãn mốc | tóm tắt | trái % | phải %» (thiếu: ${missing.slice(0, 20).join(', ')}).`);
+    if (missing.length) throw fail(`Dàn ý thiếu mốc ${missing.slice(0, 12).join(', ')}.`, gear
+      ? `DÀN Ý phải có ĐỦ ${config.beats} dòng «số | HẠNG MỤC | tóm tắt | giá trị trái | giá trị phải | bên hơn» (thiếu: ${missing.slice(0, 20).join(', ')}).`
+      : `DÀN Ý phải có ĐỦ ${config.beats} dòng «số | nhãn mốc | tóm tắt | trái % | phải %» (thiếu: ${missing.slice(0, 20).join(', ')}).`);
+    if (gear) {   // mốc giữa phải có đủ hai giá trị và bên hơn hợp lệ; mốc 1 (giới thiệu) và mốc cuối (tổng kết) chỉ cần nhãn
+      const bad = [...arc.values()].filter(r => r.number > 1 && r.number < config.beats && (!r.leftValue || !r.rightValue || !r.winner)).map(r => r.number);
+      if (bad.length) throw fail(`Dàn ý thiếu giá trị hoặc «bên hơn» ở mốc ${bad.slice(0, 12).join(', ')}.`, `Mỗi mốc giữa phải có ĐỦ «giá trị trái (số + đơn vị) | giá trị phải (số + đơn vị) | bên hơn (L, R, = hoặc -)», KHÔNG dùng điểm hay %; thiếu hoặc sai ở mốc: ${bad.slice(0, 20).join(', ')}.`);
+    }
     const cast = flat((sec.cast || []).join(' '));
-    const gear = config.mode === 'gear', castKey = gear ? 'KHÍ TÀI' : 'NHÂN VẬT';
     if (count(cast) < 30) throw fail(`Thiếu mục ${castKey}.`, `Thiếu mục «${castKey}:» (mô tả bằng tiếng Anh, ít nhất 30 ký tự).`);
     const lessons = (sec.lessons || []).map(s => cut(s.replace(/^\d+[.)]\s*/, ''), lim.lesson)).filter(Boolean).slice(0, MAX_LESSONS);
     const rows = [...arc.values()].sort((a, b) => a.number - b.number);
-    const start = gear ? 50 : 100;   // «đời sống»: mốc 1 cả hai bên 100 · «khí tài»: điểm từng hạng mục, mốc giới thiệu 50
-    rows.forEach((r, i) => { if (!Number.isFinite(r.leftScore)) r.leftScore = i ? rows[i - 1].leftScore : start; if (!Number.isFinite(r.rightScore)) r.rightScore = i ? rows[i - 1].rightScore : start; });
-    rows[0].leftScore = start; rows[0].rightScore = start;
+    if (gear) {
+      rows.forEach((r, i) => {
+        if (!r.winner) r.winner = '-';
+        if (i === 0) r.winner = '-';   // mốc giới thiệu không so hơn kém
+        const bars = barsOf(r.leftValue, r.rightValue, r.winner);
+        r.leftScore = bars ? bars[0] : 50; r.rightScore = bars ? bars[1] : 50;   // độ dài thanh (0–100) của hai bên; không có thanh thì 50 / 50
+      });
+    } else {
+      const start = 100;   // mốc 1 cả hai bên 100
+      rows.forEach((r, i) => { if (!Number.isFinite(r.leftScore)) r.leftScore = i ? rows[i - 1].leftScore : start; if (!Number.isFinite(r.rightScore)) r.rightScore = i ? rows[i - 1].rightScore : start; });
+      rows[0].leftScore = start; rows[0].rightScore = start;
+    }
     return {
       mode: config.mode,
       title: cut(first(sec.title), 120) || cut(config.topic, 120) || (gear ? 'Khí tài đối đầu' : 'Hai con đường'),
-      left: cut(upper(first(sec.left) || config.left || (gear ? gearText(config.lang).a : config.lang === 'vi' ? 'CON ĐƯỜNG A' : 'PATH A')), lim.label), right: cut(upper(first(sec.right) || config.right || (gear ? gearText(config.lang).b : config.lang === 'vi' ? 'CON ĐƯỜNG B' : 'PATH B')), lim.label),
+      left, right,
       meter: cut(upper(first(sec.meter) || meterOf(config.lang, config.mode)), lim.tag),
       cast, lessons, closing: cut(strip((sec.closing || []).join(' ')), lim.closing), arc: rows
     };
@@ -383,7 +475,7 @@
       if (c.length < 6) { out.push({ number: r.number, bad: true }); continue; }
       out.push({
         number: r.number, label: cut(upper(c[0]), lim.tag), caption: cut(c[1], lim.caption + 22), narration: flat(c[2]).slice(0, 400), frame: flat(c[3]), left: flat(c[4]), right: flat(c[5]),
-        leftScore: score(c[6], NaN), rightScore: score(c[7], NaN)
+        ...(config.mode === 'gear' ? {} : { leftScore: score(c[6], NaN), rightScore: score(c[7], NaN) })   // khí tài: giá trị và bên hơn lấy từ dàn ý
       });
     }
     return out.filter(b => b.number >= 1 && b.number <= config.beats);
@@ -420,17 +512,18 @@
     return out.join('\n');
   }
 
-  // Kịch bản đủ mốc: nhãn / chỉ số theo dàn ý khi mốc thiếu hoặc lệch; mốc 1 luôn 100/100.
+  // Kịch bản đủ mốc: nhãn / chỉ số theo dàn ý khi mốc thiếu hoặc lệch; mốc 1 luôn 100/100 (đời sống).
+  // Khí tài: nhãn, giá trị, bên hơn và độ dài thanh LUÔN theo dàn ý (phần chi tiết chỉ viết lời và cảnh).
   function assemble(bible, beatsIn, input) {
-    const config = options(input);
+    const config = options(input), gear = config.mode === 'gear';
     const by = new Map((beatsIn || []).filter(b => !b.bad).map(b => [b.number, b]));
     const beats = bible.arc.slice(0, config.beats).map(a => {
       const b = by.get(a.number);
       if (!b) return null;
+      if (gear) return { ...b, label: b.label || a.label, leftValue: a.leftValue || '', rightValue: a.rightValue || '', winner: a.winner || '-', leftScore: a.leftScore, rightScore: a.rightScore };
       return { ...b, label: b.label || a.label, leftScore: Number.isFinite(b.leftScore) ? b.leftScore : a.leftScore, rightScore: Number.isFinite(b.rightScore) ? b.rightScore : a.rightScore };
     }).filter(Boolean);
-    const start = config.mode === 'gear' ? 50 : 100;
-    if (beats[0]) { beats[0].leftScore = start; beats[0].rightScore = start; }
+    if (beats[0] && !gear) { beats[0].leftScore = 100; beats[0].rightScore = 100; }
     const { arc, ...rest } = bible;
     return { ...rest, mode: config.mode, beats };
   }
@@ -512,7 +605,7 @@
   function hudScript(script) {
     return {
       mode: script.mode === 'gear' ? 'gear' : 'life', title: script.title, left: script.left, right: script.right, meter: script.meter, lessons: script.lessons, closing: script.closing,
-      beats: script.beats.map(b => ({ number: b.number, label: b.label, caption: b.caption, narration: b.narration, leftScore: b.leftScore, rightScore: b.rightScore }))
+      beats: script.beats.map(b => ({ number: b.number, label: b.label, caption: b.caption, narration: b.narration, leftScore: b.leftScore, rightScore: b.rightScore, ...(script.mode === 'gear' ? { leftValue: b.leftValue, rightValue: b.rightValue, winner: b.winner } : {}) }))
     };
   }
 
@@ -527,7 +620,7 @@
       ...(config.mode === 'gear'
         ? [
           '- Thông số khí tài do AI tổng hợp từ thông tin công khai và có thể sai hoặc đã cũ: kiểm tra lại với nguồn chính thức (nhà sản xuất, bộ quốc phòng, tài liệu uy tín) trước khi đăng, và ghi nguồn trong mô tả.',
-          '- Điểm 0–100 chỉ là đánh giá ước lượng để minh họa, không phải kết quả thử nghiệm chính thức. Video không có cảnh chiến sự; giữ giọng khách quan, không cổ vũ chiến tranh.'
+          '- «Hạng mục thắng» chỉ là so sánh từng thông số trên giấy, không phản ánh kết quả khi giao chiến thật (còn tùy học thuyết, điều kiện, người vận hành). Video không có cảnh chiến sự; giữ giọng khách quan, không cổ vũ chiến tranh.'
         ]
         : ['- Chỉ số % chỉ là minh họa kể chuyện, không phải số liệu nghiên cứu. Nếu nêu kết luận về nuôi dạy, sức khỏe hay tài chính, hãy dẫn nguồn đáng tin cậy.'])
     ];
@@ -605,8 +698,8 @@
   };
   // Gói đăng cho chế độ khí tài (tiếng Anh và tiếng Việt; ngôn ngữ khác dùng bản tiếng Anh).
   const GEAR_PUB = {
-    en: { chapters: 'Chapters', note: 'The visuals in this video are AI-generated. Specifications come from public sources and may be outdated or inaccurate; scores are an illustrative estimate, not official test results. Check the manufacturer and defense-ministry sources.', hash: ['MilitaryComparison', 'HeadToHead', 'Defense'], kw: ['military comparison', 'specs compared', 'head to head', 'weapons comparison', 'defense technology'] },
-    vi: { chapters: 'Các chương', note: 'Hình ảnh trong video do AI tạo ra. Thông số lấy từ nguồn công khai và có thể đã cũ hoặc chưa chính xác; điểm số chỉ là ước lượng minh họa, không phải kết quả thử nghiệm chính thức. Hãy đối chiếu nguồn của nhà sản xuất và bộ quốc phòng.', hash: ['KhiTai', 'SoSanhQuanSu', 'QuocPhong'], kw: ['khí tài', 'so sánh quân sự', 'so sánh thông số', 'đối đầu', 'công nghệ quốc phòng'] }
+    en: { chapters: 'Chapters', note: 'The visuals in this video are AI-generated. Specifications come from public sources and may be outdated or inaccurate; the category tally compares figures on paper and does not predict real combat outcomes. Check the manufacturer and defense-ministry sources.', hash: ['MilitaryComparison', 'HeadToHead', 'Defense'], kw: ['military comparison', 'specs compared', 'head to head', 'weapons comparison', 'defense technology'] },
+    vi: { chapters: 'Các chương', note: 'Hình ảnh trong video do AI tạo ra. Thông số lấy từ nguồn công khai và có thể đã cũ hoặc chưa chính xác; số hạng mục thắng chỉ so từng thông số trên giấy, không dự đoán kết quả giao chiến thật. Hãy đối chiếu nguồn của nhà sản xuất và bộ quốc phòng.', hash: ['KhiTai', 'SoSanhQuanSu', 'QuocPhong'], kw: ['khí tài', 'so sánh quân sự', 'so sánh thông số', 'đối đầu', 'công nghệ quốc phòng'] }
   };
   const GEAR_MORE = {
     en: { top: ['VersusMilitary', 'SpecsCompared'], rest: ['Military', 'Aviation', 'Tanks', 'Navy', 'Technology', 'Comparison', 'Documentary', 'Animation'], kw: ['which is better', 'who would win', 'full comparison', 'specifications', 'military technology'], ideas: ['{h}: Specs Compared', '{l} vs {r}: Which Is Better?', '{l} vs {r}: Full Comparison', '{h}: The Real Differences'] },
@@ -666,6 +759,6 @@
   return {
     KIND, MODES, GEAR_TOPICS, gearPreset, taglineOf, lessonsTitleOf, meterOf, LAYOUTS, MINUTES, SECONDS, PART_BEATS, LANGS, LANGUAGES, langOf, limits, RATES, TOPICS, topicPreset, budgetChars, beatsFor, MAX_CAPTION, MAX_LABEL, MAX_TAG, MAX_LESSONS,
     options, problems, slug, storyIdBase, buildBibleInstruction, parseBible, buildPartInstruction, parseBeats, checkBeats, fixText, assemble,
-    anchorPrompt, clipPrompt, isPolicyError, safeRetryPrompt, buildJobs, hudScript, notesText, publishPack, clockOf, uniqueTitle, verdictOf
+    anchorPrompt, clipPrompt, isPolicyError, safeRetryPrompt, buildJobs, hudScript, notesText, publishPack, clockOf, uniqueTitle, verdictOf, specRows, numberOf, barsOf, winnerOf
   };
 });
