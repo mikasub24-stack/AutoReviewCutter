@@ -29,7 +29,7 @@ const safeStorage = {
   }
 };
 
-async function boot(userData, { initialCookies = {}, ownsLock = true, cookieReadGate, externalLauncher, browserResolver, networkProbe, licenseGate, longTerm, wildWriterFactory, pairWriterFactory, pairHudFactory, voiceServiceFactory, domTimeoutMs=20000, logoutResponse=1,closeResponse=1,closeGate } = {}) {
+async function boot(userData, { initialCookies = {}, ownsLock = true, cookieReadGate, externalLauncher, browserResolver, networkProbe, licenseGate, longTerm, lifetime, wildWriterFactory, pairWriterFactory, pairHudFactory, voiceServiceFactory, domTimeoutMs=20000, logoutResponse=1,closeResponse=1,closeGate } = {}) {
   const handlers = new Map(), sessions = new Map(), windows = [], errors = [], notices = [], trashed = [], saveDialogs = [];
   const lifecycle = [],updates=[];
   let loaded, quit;
@@ -102,7 +102,7 @@ async function boot(userData, { initialCookies = {}, ownsLock = true, cookieRead
     require: name => {
       if(name === 'electron') return electron;
       if(name==='./license.cjs' && licenseGate){const real=localRequire(name);return{...real,createLicense:async options=>{const manager=await real.createLicense(options),ensure=manager.ensureAllowed;manager.ensureAllowed=async()=>{licenseGate.entered();await licenseGate.wait;return ensure();};return manager;}};}
-      if(name==='./license.cjs' && longTerm){const real=localRequire(name);return{...real,createLicense:async options=>{const manager=await real.createLicense(options);manager.requireLongTerm=async()=>manager.ensureAllowed();manager.requirePaid=async()=>manager.ensureAllowed();return manager;}};}
+      if(name==='./license.cjs' && longTerm){const real=localRequire(name);return{...real,createLicense:async options=>{const manager=await real.createLicense(options);manager.requireLongTerm=async()=>manager.ensureAllowed();manager.requirePaid=async()=>manager.ensureAllowed();if(lifetime!==false)manager.requireLifetime=async()=>manager.ensureAllowed();return manager;}};}
       if(name==='./wild-write.cjs' && wildWriterFactory)return{createWildWriter:wildWriterFactory};
       if(name==='./pair-write.cjs' && pairWriterFactory)return{createPairWriter:pairWriterFactory};
       if(name==='./pair-hud-window.cjs' && pairHudFactory)return{createWindowHud:pairHudFactory};
@@ -1197,6 +1197,86 @@ test('tab Động vật hoang dã: viết kịch bản → 130 cảnh + ảnh v�
     assert.match(notes, /nội dung bị thay đổi hoặc tổng hợp/);
     // tab Kể chuyện không bị đụng tới
     await assert.rejects(fs.access(path.join(dir, 'KeChuyen')));
+    await app.stop();
+  } finally { if (app && !app.lifecycle.includes('quit')) await app.stop(); await fs.rm(dir, { recursive: true, force: true }); }
+});
+
+test('Hoạt hình hài vui chỉ cho gói Vĩnh viễn: gói Năm bị từ chối trước khi gửi gì cho Muse, ở cả làm mới, viết tiếp và dựng lại', async () => {
+  const { fakeToonMuse } = require('./fixtures/toon-fake-muse.cjs');
+  const { createWildWriter } = require('../src/wild-write.cjs');
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'muse-toon-gate-'));
+  let app;
+  try {
+    await fs.writeFile(path.join(dir, 'studio.json'), JSON.stringify({ configVersion: 2, settings: { output: dir, accountCount: 1, cooldownSeconds: 0, wildStories: { 'HH-Cu': { genre: 'toon', topic: 'x', name: 'x', status: 'writing', minutes: 8, aspect: '16:9', voice: { engine: 'none' } } } } }));
+    const fake = fakeToonMuse({ total: 60, chapters: 8 });
+    app = await boot(dir, { longTerm: true, lifetime: false, wildWriterFactory: options => createWildWriter({ ...options, ask: fake.ask, delay: async () => {} }) });
+    await assert.rejects(app.invoke('wildMake', { genre: 'toon', topic: 'Vịt con và ếch' }), /gói Vĩnh viễn/);
+    await assert.rejects(app.invoke('wildMake', { resumeId: 'HH-Cu' }), /gói Vĩnh viễn/);
+    await assert.rejects(app.invoke('wildBuild', { storyId: 'HH-Cu' }), /gói Vĩnh viễn/);
+    assert.equal(fake.log.bible, 0, 'bị khóa thì chưa gửi gì cho Muse');
+    await app.stop();
+  } finally { if (app && !app.lifecycle.includes('quit')) await app.stop(); await fs.rm(dir, { recursive: true, force: true }); }
+});
+
+test('tab Động vật hoang dã · Hoạt hình hài vui: không cần giọng, thư mục HoatHinh, kịch bản có hiệu ứng, tự dựng có nhạc + tiếng cười + thư mục AmThanh', { skip: !wildFfmpeg && 'cần ffmpeg + ffprobe', timeout: 240000 }, async () => {
+  const { fakeToonMuse } = require('./fixtures/toon-fake-muse.cjs');
+  const { createWildWriter } = require('../src/wild-write.cjs');
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'muse-toon-run-'));
+  let app;
+  try {
+    await fs.writeFile(path.join(dir, 'studio.json'), JSON.stringify({ configVersion: 2, settings: { output: dir, accountCount: 1, cooldownSeconds: 0 } }));
+    const fake = fakeToonMuse({ total: 53, chapters: 7 });
+    app = await boot(dir, { longTerm: true, wildWriterFactory: options => createWildWriter({ ...options, ask: fake.ask, delay: async () => {} }) });
+    await assert.rejects(app.invoke('wildMake', { genre: 'toon', topic: '   ' }), /Nhập ý tưởng/);
+    await assert.rejects(app.invoke('wildMake', { genre: 'toon', topic: 'Vịt con và ếch', music: path.join(dir, 'khong-co.mp3') }), /Không thấy file nhạc/);
+    assert.equal(fake.log.bible, 0, 'lỗi đầu vào thì chưa gửi gì cho Muse');
+
+    // Không cần giọng thuyết minh, không cần cài giọng Microsoft.
+    const made = await app.invoke('wildMake', { genre: 'toon', topic: 'Vịt con và ếch', signature: 'vấp vỏ chuối', minutes: 7, aspect: '16:9', clipSound: 'mid', laugh: 'high', music: 'auto', musicVolume: 0.4 });
+    assert.match(made.storyId, /^HH-Vit-con/);
+    await until(() => app.invoke('state').wild.stories[made.storyId]?.status === 'queued', 20000);
+    await until(() => { const s = app.invoke('state'); return !s.starting && !s.active; }, 90000);
+    await new Promise(r => setTimeout(r, 150));
+    const state = await app.invoke('state');
+    const meta = state.wild.stories[made.storyId];
+    assert.equal(meta.genre, 'toon'); assert.equal(meta.laugh, 'high'); assert.equal(meta.music, 'auto'); assert.equal(meta.minutes, 7);
+    assert.equal(meta.voice.engine, 'none');
+    const mine = state.jobs.filter(j => j.kind === 'wild'), clips = mine.filter(j => j.phase === 'clip'), images = mine.filter(j => j.phase === 'image');
+    assert.equal(clips.length, 53);
+    assert.ok(images.length >= 3);
+    assert.ok(clips.every(j => j.storyId === made.storyId && j.voiceover === ''));
+    const folder = path.join(dir, 'HoatHinh', made.storyId);
+    const draft = JSON.parse(await fs.readFile(path.join(folder, 'kich-ban.json'), 'utf8'));
+    assert.equal(draft.final, true); assert.equal(draft.scenes.length, 53);
+    assert.ok(draft.scenes.every(sc => Array.isArray(sc.fx) && sc.fx.length >= 3), 'điểm hiệu ứng theo giây được lưu trong kịch bản');
+    await assert.rejects(fs.access(path.join(dir, 'DongVat')), undefined, 'không đụng thư mục phim tài liệu');
+    assert.ok(fake.log.instructions[0].includes('vấp vỏ chuối'));
+
+    // Clip làm tay: mỗi cảnh một file 1 giây (một nửa có tiếng), rồi dựng thật.
+    const sample = path.join(dir, 'mau.mp4'), sampleAudio = path.join(dir, 'mau-tieng.mp4');
+    const cmd = require('../src/merge.cjs').command;
+    await cmd('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=size=320x180:rate=30:duration=1', '-pix_fmt', 'yuv420p', sample], 60000);
+    await cmd('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=size=320x180:rate=30:duration=1', '-f', 'lavfi', '-i', 'anoisesrc=d=1:c=pink:a=0.05', '-shortest', '-pix_fmt', 'yuv420p', '-c:a', 'aac', sampleAudio], 60000);
+    await fs.mkdir(folder, { recursive: true });
+    for (const job of clips) { const file = path.join(folder, String(job.number).padStart(3, '0') + '.mp4'); await fs.copyFile(job.number % 2 ? sample : sampleAudio, file); Object.assign(job, { status: 'completed', output: file }); }
+    for (const job of images) Object.assign(job, { status: 'completed', output: sample });
+    await assert.rejects(app.invoke('wildBuild', { storyId: made.storyId, music: path.join(dir, 'khong-co.mp3') }), /Không thấy file nhạc/);
+    assert.ok(await app.invoke('wildBuild', { storyId: made.storyId, laugh: 'low', clipSound: 'low', music: 'auto', musicVolume: 0.3 }));
+    await until(() => app.invoke('state').wild.stories[made.storyId]?.status === 'built', 200000);
+    const done = (await app.invoke('state')).wild;
+    assert.equal(done.error, '');
+    const built = done.stories[made.storyId];
+    assert.equal(built.laugh, 'low'); assert.equal(built.clipSound, 'low'); assert.equal(built.musicVolume, 0.3);
+    assert.ok(built.output.startsWith(folder), 'video nằm trong thư mục HoatHinh của phim');
+    assert.ok(built.effects > 100, 'đã đặt các điểm hiệu ứng: ' + built.effects);
+    const probe = require('node:child_process').spawnSync('ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_type,duration', '-of', 'csv=p=0', built.output], { encoding: 'utf8' });
+    const durations = String(probe.stdout).trim().split(/\r?\n/).map(l => Number(l.split(',')[1]));
+    assert.equal(durations.length, 2, 'có cả hình và tiếng');
+    assert.ok(durations.every(d => Math.abs(d - 53) < 2), 'phim dài đúng tổng 53 clip × 1 giây: ' + durations);
+    await fs.access(path.join(folder, 'nhac-nen-vui-nhon-tu-dong.wav'));
+    assert.match(await fs.readFile(path.join(folder, 'AmThanh', 'DOC-TOI.txt'), 'utf8'), /laugh/);
+    const notes = await fs.readFile(path.join(folder, 'ghi-chu-dang-video.txt'), 'utf8');
+    assert.match(notes, /nội dung bị thay đổi hoặc tổng hợp/);
     await app.stop();
   } finally { if (app && !app.lifecycle.includes('quit')) await app.stop(); await fs.rm(dir, { recursive: true, force: true }); }
 });

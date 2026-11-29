@@ -23,6 +23,8 @@ require('./restore-plan.test.cjs');
 require('./restore-render.test.cjs');
 require('./wild-plan.test.cjs');
 require('./wild-write.test.cjs');
+require('./toon-plan.test.cjs');
+require('./toon-audio.test.cjs');
 require('./pair-plan.test.cjs');
 require('./pair-write.test.cjs');
 require('./pair-gear.test.cjs');

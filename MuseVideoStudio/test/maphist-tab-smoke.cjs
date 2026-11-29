@@ -7,7 +7,7 @@ const http = require('http'), fs = require('fs/promises'), zlib = require('zlib'
   const files = {
     '/assets/muse-studio.svg': 'assets/muse-studio.svg', '/assets/zalo-qr.jpg': 'assets/zalo-qr.jpg', '/': 'index.html', '/style.css': 'style.css', '/renderer.js': 'renderer.js', '/ui-i18n.js': 'ui-i18n.js',
     '/script-planner.js': 'script-planner.js', '/prompt-import.js': 'prompt-import.js', '/reference-map.js': 'reference-map.js', '/story-plan.js': 'story-plan.js', '/story-ui.js': 'story-ui.js',
-    '/restore-plan.js': 'restore-plan.js', '/restore-ui.js': 'restore-ui.js', '/wild-plan.js': 'wild-plan.js', '/wild-ui.js': 'wild-ui.js',
+    '/restore-plan.js': 'restore-plan.js', '/restore-ui.js': 'restore-ui.js', '/toon-plan.js': 'toon-plan.js', '/wild-plan.js': 'wild-plan.js', '/wild-ui.js': 'wild-ui.js',
     '/maphist-geo.js': 'maphist-geo.js', '/maphist-plan.js': 'maphist-plan.js', '/maphist-cartoon.js': 'maphist-cartoon.js', '/maphist-scenes.js': 'maphist-scenes.js', '/maphist-draw.js': 'maphist-draw.js', '/maphist-ui.js': 'maphist-ui.js',
     '/assets/maphist/fonts/Lora-Variable.ttf': 'assets/maphist/fonts/Lora-Variable.ttf', '/assets/maphist/fonts/Inter-Black.otf': 'assets/maphist/fonts/Inter-Black.otf', '/assets/maphist/fonts/EricaOne-Regular.ttf': 'assets/maphist/fonts/EricaOne-Regular.ttf', '/assets/maphist/fonts/BricolageGrotesque-Bold.ttf': 'assets/maphist/fonts/BricolageGrotesque-Bold.ttf', '/assets/maphist/fonts/Lora-Italic-Variable.ttf': 'assets/maphist/fonts/Lora-Italic-Variable.ttf'
   };

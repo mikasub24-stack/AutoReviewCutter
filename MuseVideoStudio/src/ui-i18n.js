@@ -933,6 +933,39 @@ Nhỏ (giọng kể nổi hơn)|Low (the narration stands out more)
 Giọng thuyết minh|Narrator voice
 Khi đăng lên YouTube hãy bật mục «nội dung bị thay đổi hoặc tổng hợp». Sau khi dựng xong, tool ghi sẵn file ghi chú gồm các sự thật phim đã dùng để bạn tự kiểm tra lại.|When you upload to YouTube, turn on the “altered or synthetic content” disclosure. After the build the tool writes a notes file with the facts the movie used so you can check them again.
 Làm phim tự động|Make the movie automatically
+Gõ tên con vật hoặc ý tưởng → tự viết kịch bản, quay và dựng phim (tài liệu hoặc hoạt hình hài vui)|Type an animal name or an idea → the tool writes, films and edits the movie (documentary or funny cartoon)
+Thể loại phim|Movie type
+Phim tài liệu động vật (có thuyết minh)|Animal documentary (with narration)
+Hoạt hình hài vui (3D, không lời, có nhạc, hiệu ứng, tiếng cười)|Funny cartoon (3D, no dialogue, with music, sound effects and laughter)
+Gõ ý tưởng và nhân vật. Muse tự viết kịch bản phim hoạt hình 3D hài không lời (nhân vật diễn bằng hành động, mỗi cảnh một pha gây cười), tạo ảnh nhân vật và clip nối tiếp liền mạch, rồi tool tự dựng: tiếng gốc của clip, hiệu ứng âm thanh (boing, bonk, tõm…), tiếng cười và vỗ tay khán giả đúng chỗ gây cười, cùng nhạc nền vui nhộn tự tổng hợp (không dùng bài hát nào).|Type an idea and the characters. Muse writes a 3D no-dialogue comedy cartoon script (the characters act with their bodies, one gag per scene), makes character images and seamless connected clips, then the tool edits it for you: the clips' own sound, sound effects (boing, bonk, splash…), audience laughter and applause right on the gags, and a playful background music synthesized by code (no song is used).
+Ý tưởng và nhân vật|Idea and characters
+Ví dụ: Chú vịt vụng về và con ếch tinh nghịch tranh nhau cái bánh|For example: a clumsy duck and a mischievous frog fight over a cake
+Pha gây cười muốn có (không bắt buộc)|Gags you want (optional)
+Ví dụ: vấp vỏ chuối rồi trượt qua cả sân; bị bóng đè bẹp; trốn mà đuôi lòi ra|For example: slipping on a banana peel across the yard; getting squashed by a ball; hiding with the tail sticking out
+Làm phim hoạt hình tự động|Make the cartoon automatically
+Tiếng gốc của clip (tiếng động Muse tạo cùng cảnh)|Clip's own sound (made by Muse with the scene)
+Vừa|Medium
+Nhỏ|Low
+To|Loud
+Tắt|Off
+Tiếng cười, vỗ tay của khán giả|Audience laughter and applause
+Nhiều|Lots
+Ít|Little
+Nhạc nền|Background music
+Tự động: vui nhộn, tự tổng hợp|Automatic: playful, synthesized
+Không nhạc|No music
+Dùng file nhạc của bạn…|Use your own music file…
+Chọn file nhạc…|Choose music file…
+Âm lượng nhạc nền|Background music volume
+Tiếng cười và hiệu ứng do tool tự tổng hợp bằng mã nên nghe còn «máy». Muốn tiếng thật, bỏ file của bạn (miễn phí bản quyền hoặc tự thu) vào thư mục AmThanh trong thư mục phim: laugh.mp3, applause.mp3, boing.wav… rồi bấm «Dựng lại phim». Khi đăng YouTube hãy bật mục «nội dung bị thay đổi hoặc tổng hợp».|Laughter and effects are synthesized by code, so they still sound a bit “machine-made”. For real sounds, put your own files (royalty-free or recorded by you) in the AmThanh folder inside the movie folder: laugh.mp3, applause.mp3, boing.wav… then click “Rebuild movie”. When you upload to YouTube, turn on “altered or synthetic content”.
+Hoạt hình hài vui|Funny cartoon
+Hoạt hình hài vui chỉ có ở gói Vĩnh viễn|Funny cartoon is only in the Lifetime plan
+Gói Năm, gói 30 ngày và bản dùng thử vẫn làm phim tài liệu động vật bình thường. Nâng cấp lên gói Vĩnh viễn rồi nhập key mới để dùng thể loại này.|The Year plan, 30-day plan and trial still make animal documentaries as usual. Upgrade to the Lifetime plan and enter the new key to use this type.
+Bấm «Chọn file nhạc…» để chọn nhạc nền, hoặc đổi sang «Tự động».|Click “Choose music file…” to pick the music, or switch to “Automatic”.
+Nhập ý tưởng và nhân vật (ví dụ: Chú vịt vụng về và con ếch tinh nghịch tranh nhau cái bánh).|Enter an idea and characters (for example: a clumsy duck and a mischievous frog fight over a cake).
+Muse đang viết kịch bản phim hoạt hình. Các bước sau tự chạy, bạn không cần bấm gì thêm.|Muse is writing the cartoon script. The next steps run by themselves; you do not need to click anything else.
+Đang dựng phim (nhạc, hiệu ứng, tiếng cười)|Building the movie (music, effects, laughter)
+Đã đủ cảnh. Bấm «Dựng phim» để tự dựng với nhạc, hiệu ứng và tiếng cười.|All scenes are done. Click “Build movie” to edit it with music, effects and laughter.
 Danh sách cảnh phim động vật hoang dã|Wildlife movie scene list
 Sẵn sàng cho phim động vật hoang dã mới|Ready for a new wildlife movie
 Một ảnh → video liền mạch, tự dựng xong|One photo → seamless video, edited automatically

@@ -52,7 +52,9 @@
       for (const id of ids) {
         const own = byId.get(id) || [], meta = metas[id] || {};
         const stamps = own.map(j => Number(j.createdAt)).filter(n => n > 0), at = Number(meta.createdAt || meta.builtAt) || (stamps.length ? Math.min(...stamps) : 0);
-        rows.push({ src, id, meta, own, at, title: titleOf(meta, id), st: statusOf(s, own, meta, { output: meta.output || '' }) });
+        // Phim «Hoạt hình hài vui» nằm chung hàng đợi/tab «Động vật hoang dã» nhưng có nhãn và thư mục riêng.
+        const rowSrc = src.kind === 'wild' && meta.genre === 'toon' ? { ...src, label: ['Hoạt hình hài vui', 'Funny cartoon'], folder: 'HoatHinh' } : src;
+        rows.push({ src: rowSrc, id, meta, own, at, title: titleOf(meta, id), st: statusOf(s, own, meta, { output: meta.output || '' }) });
       }
     }
     // Hàng đợi Tạo video / Tạo ảnh: không chia theo video nên gom thành một dòng mỗi loại.

@@ -4,9 +4,12 @@
    Lời nhắc gửi Muse viết bằng tiếng Việt (như tab Kể chuyện); prompt hình / clip gửi Muse bằng tiếng Anh. */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
-  else root.wildPlan = factory();
-})(typeof window !== 'undefined' ? window : globalThis, function () {
+  else root.wildPlan = factory(root);
+})(typeof window !== 'undefined' ? window : globalThis, function (root) {
   'use strict';
+  // Chế độ «Hoạt hình hài vui» (genre = 'toon') nằm trong toon-plan.js; mọi hàm công khai bên dưới chuyển sang đó khi cấu hình / hồ sơ phim có genre 'toon'.
+  const toon = typeof module === 'object' && module.exports ? require('./toon-plan.js') : root.toonPlan;
+  const isToon = x => Boolean(toon && x && x.genre === 'toon');
   const ASPECTS = ['16:9', '9:16'];
   const MINUTES = [15, 20, 25];
   const KIND = 'wild';
@@ -517,10 +520,42 @@
     return lines.join('\n');
   }
 
+  // ---------- Chuyển theo thể loại ----------
+  // input / config có genre 'toon' hoặc hồ sơ phim (bible.genre) là 'toon' → dùng toon-plan.js; còn lại giữ nguyên phim tài liệu.
+  const docu = {
+    options, problems, storyIdBase, buildBibleInstruction, parseBible, buildChapterInstruction, parseScenes, checkScenes, fixText, assemble, fitNarration,
+    castImagePrompt, coverPrompt, keyframePrompt, clipPrompt, isPolicyError, safeRetryPrompt, buildJobs, notesText, chapterOf, normalizeChapters
+  };
+  const pick = x => (isToon(x) ? toon : docu);
+  const optionsAny = (input = {}) => (input && input.genre === 'toon' && toon ? toon.options(input) : docu.options(input));
+  const safeRetryAny = (prompt, attempt, extra) => (/^Create an? \d+-second 3D animated comedy|^First frame of a 3D animated comedy|3D animated family comedy/m.test(String(prompt || '')) && toon ? toon.safeRetryPrompt(prompt, attempt) : docu.safeRetryPrompt(prompt, attempt, extra));
+  const policyAny = text => docu.isPolicyError(text);
+  const GENRES = {
+    docu: { minutes: MINUTES, aspects: ASPECTS },
+    toon: toon ? { minutes: toon.MINUTES, aspects: toon.ASPECTS } : { minutes: [], aspects: ASPECTS }
+  };
+
   return {
-    KIND, ASPECTS, MINUTES, highlightCount, MAX_CHAIN, PART_SCENES, MAX_CHAPTER, MIN_CHAPTER, CAST_BASE, MAX_CAST, COVER_NUMBER, TAIL, RATES, LANGS, ENGLISH_NAME,
-    clipSecondsOf, sceneCount, budgetChars, options, problems, slug, storyIdBase,
-    buildBibleInstruction, parseBible, normalizeChapters, buildChapterInstruction, parseScenes, fitNarration, checkScenes, fixText, assemble,
-    castImagePrompt, coverPrompt, keyframePrompt, clipPrompt, isPolicyError, safeRetryPrompt, chapterOf, buildJobs, notesText
+    KIND, ASPECTS, MINUTES, GENRES, TOON: toon || null, highlightCount, MAX_CHAIN, PART_SCENES, MAX_CHAPTER, MIN_CHAPTER, CAST_BASE, MAX_CAST, COVER_NUMBER, TAIL, RATES, LANGS, ENGLISH_NAME,
+    clipSecondsOf, sceneCount, budgetChars, slug,
+    options: optionsAny,
+    problems: config => pick(config).problems(config),
+    storyIdBase: config => pick(config).storyIdBase(config),
+    buildBibleInstruction: (input, ctx) => pick(optionsAny(input)).buildBibleInstruction(input, ctx),
+    parseBible: (reply, input) => pick(optionsAny(input)).parseBible(reply, input),
+    normalizeChapters,
+    buildChapterInstruction: (input, bible, ctx) => pick(bible).buildChapterInstruction(input, bible, ctx),
+    parseScenes: (reply, input) => pick(optionsAny(input)).parseScenes(reply, input),
+    fitNarration,
+    checkScenes: (scenes, range, input, extra) => pick(optionsAny(input)).checkScenes(scenes, range, input, extra),
+    fixText,
+    assemble: (bible, scenes) => pick(bible).assemble(bible, scenes),
+    castImagePrompt: (config, bible, c) => pick(bible).castImagePrompt(config, bible, c),
+    coverPrompt: (config, bible) => pick(bible).coverPrompt(config, bible),
+    keyframePrompt: (config, bible, scene, chapter, opts) => pick(bible).keyframePrompt(config, bible, scene, chapter, opts),
+    clipPrompt: (config, bible, scene, chapter, opts) => pick(bible).clipPrompt(config, bible, scene, chapter, opts),
+    isPolicyError: policyAny, safeRetryPrompt: safeRetryAny, chapterOf,
+    buildJobs: (input, bible, scenes, opts) => pick(bible).buildJobs(input, bible, scenes, opts),
+    notesText: (config, bible, scenes, opts) => pick(bible).notesText(config, bible, scenes, opts)
   };
 });

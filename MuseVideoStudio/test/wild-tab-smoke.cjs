@@ -2,7 +2,7 @@
 const pw = (() => { try { return require('playwright-core'); } catch { return require('playwright'); } })();
 const http = require('http'), fs = require('fs/promises'), path = require('path'), assert = require('assert/strict');
 (async () => {
-  const files = { '/assets/muse-studio.svg': 'assets/muse-studio.svg', '/assets/zalo-qr.jpg': 'assets/zalo-qr.jpg', '/': 'index.html', '/style.css': 'style.css', '/renderer.js': 'renderer.js', '/ui-i18n.js': 'ui-i18n.js', '/script-planner.js': 'script-planner.js', '/prompt-import.js': 'prompt-import.js', '/reference-map.js': 'reference-map.js', '/story-plan.js': 'story-plan.js', '/story-ui.js': 'story-ui.js', '/restore-plan.js': 'restore-plan.js', '/restore-ui.js': 'restore-ui.js', '/wild-plan.js': 'wild-plan.js', '/wild-ui.js': 'wild-ui.js' };
+  const files = { '/assets/muse-studio.svg': 'assets/muse-studio.svg', '/assets/zalo-qr.jpg': 'assets/zalo-qr.jpg', '/': 'index.html', '/style.css': 'style.css', '/renderer.js': 'renderer.js', '/ui-i18n.js': 'ui-i18n.js', '/script-planner.js': 'script-planner.js', '/prompt-import.js': 'prompt-import.js', '/reference-map.js': 'reference-map.js', '/story-plan.js': 'story-plan.js', '/story-ui.js': 'story-ui.js', '/restore-plan.js': 'restore-plan.js', '/restore-ui.js': 'restore-ui.js', '/toon-plan.js': 'toon-plan.js', '/wild-plan.js': 'wild-plan.js', '/wild-ui.js': 'wild-ui.js' };
   const server = http.createServer(async (req, res) => {
     const name = files[req.url];
     if (!name) { res.writeHead(404); return res.end(); }
@@ -13,7 +13,7 @@ const http = require('http'), fs = require('fs/promises'), path = require('path'
   const browser = await pw.chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, headless: true, args: ['--no-sandbox'] });
   try {
     const page = await browser.newPage({ viewport: { width: 1450, height: 1700 } }), errors = [];
-    page.on('pageerror', e => errors.push(e.message)); page.on('dialog', d => d.accept());
+    page.on('pageerror', e => { errors.push(e.message); console.error('PAGEERROR', e.message); }); page.on('console', m => { if (m.type() === 'error') console.error('CONSOLE', m.text()); }); page.on('dialog', d => d.accept());
     await page.addInitScript(() => {
       localStorage.setItem('museStudio.language', localStorage.getItem('testLang') || 'vi');
       const voices = [
@@ -36,8 +36,8 @@ const http = require('http'), fs = require('fs/promises'), path = require('path'
         invoke: async (name, data) => {
           window.calls.push({ name, data: JSON.parse(JSON.stringify(data ?? null)) });
           if (name === 'wildMake') {
-            const storyId = data.resumeId || 'DV-Cay-mangut';
-            s.wild.stories[storyId] = s.wild.stories[storyId] || { topic: data.topic, name: data.topic, status: 'writing', minutes: data.minutes, createdAt: 1 };
+            const storyId = data.resumeId || (data.genre === 'toon' ? 'HH-Vit-con' : 'DV-Cay-mangut');
+            s.wild.stories[storyId] = s.wild.stories[storyId] || { topic: data.topic, name: data.topic, status: 'writing', minutes: data.minutes, createdAt: 1, genre: data.genre };
             Object.assign(s.wild, { busy: true, phase: 'write', storyId, progress: 'Muse đang lập kịch bản…', error: '' });
             s.wild.write = { busy: true, progress: 'Viết kịch bản 3/14 (cảnh 21–30, chương 3: Săn mồi) · Muse đang viết (đã 4 cảnh)…', done: 20, total: 130 };
             setTimeout(window.push, 0);
@@ -196,6 +196,70 @@ const http = require('http'), fs = require('fs/promises'), path = require('path'
     await page.click('#navWild');
     assert.equal(await page.locator('#wildTopic').inputValue(), 'Cầy mangut và rắn hổ mang');
     assert.equal(await page.locator('#wildSignature').inputValue(), 'điệu múa tán tỉnh; xây tổ', 'ô khoảnh khắc đặc sắc được nhớ');
+
+    // 10b) Thể loại «Hoạt hình hài vui»: ô riêng hiện ra, ô thuyết minh ẩn đi, số phút 7–10, gửi đúng lựa chọn âm thanh.
+    await page.evaluate(() => { Object.assign(window.s.wild, { busy: false, phase: '', error: '' }); window.s.wild.write = {}; window.s.jobs = []; window.push(); });
+    assert.equal(await page.locator('#wildToonAudio').isVisible(), false, 'phim tài liệu không thấy ô âm thanh hoạt hình');
+    assert.equal(await page.locator('#wildToonLock').isVisible(), false, 'phim tài liệu không bị khóa gói Vĩnh viễn');
+    await page.selectOption('#wildGenre', 'toon');
+    assert.equal(await page.locator('#wildToonLock').isVisible(), true, 'gói Năm: hoạt hình hài vui bị khóa');
+    assert.equal(await page.locator('#wildCreate').isDisabled(), true);
+    await page.evaluate(() => { window.s.license = { ...window.s.license, plan: 'lifetime', message: 'Đã kích hoạt key (gói Vĩnh viễn).' }; window.push(); });
+    await page.waitForFunction(() => document.querySelector('#wildToonLock').hidden);
+    assert.equal(await page.locator('#wildCreate').isDisabled(), false, 'gói Vĩnh viễn: mở khóa');
+    assert.deepEqual(await page.locator('#wildMinutes option').allTextContents(), ['7 phút', '8 phút', '9 phút', '10 phút']);
+    assert.equal(await page.locator('#wildMinutes').inputValue(), '8');
+    for (const id of ['#wildLangBox', '#wildSfxBox', '#wildVoiceRow', '#wildVoiceInfo', '#wildIntroDocu']) assert.equal(await page.locator(id).isVisible(), false, id + ' phải ẩn');
+    for (const id of ['#wildToonAudio', '#wildToonInfo', '#wildIntroToon']) assert.equal(await page.locator(id).isVisible(), true, id + ' phải hiện');
+    assert.equal(await page.locator('#wildTopicLabel').textContent(), 'Ý tưởng và nhân vật');
+    assert.match(await page.locator('#wildCreate').textContent(), /hoạt hình/);
+    assert.match(await page.locator('#wildCount').textContent(), /khoảng 60 cảnh \(mỗi cảnh 8 giây, mỗi cảnh một pha gây cười\)/);
+    await page.selectOption('#wildMinutes', '10');
+    assert.match(await page.locator('#wildCount').textContent(), /khoảng 75 cảnh/);
+    assert.equal(await page.locator('#wildMusicPick').isVisible(), false);
+    await page.selectOption('#wildMusic', 'file');
+    assert.equal(await page.locator('#wildMusicPick').isVisible(), true, 'chọn «file nhạc» thì hiện nút chọn file');
+    await page.click('#wildCreate');
+    await flush();
+    assert.match(await page.locator('#toast').textContent(), /Chọn file nhạc/);
+    await page.selectOption('#wildMusic', 'off');
+    await page.selectOption('#wildLaugh', 'low');
+    await page.selectOption('#wildClipSound', 'high');
+    await page.fill('#wildMusicVol', '50');
+    await page.dispatchEvent('#wildMusicVol', 'input');
+    assert.equal(await page.locator('#wildMusicVolOut').textContent(), '50%');
+    await page.fill('#wildTopic', 'Vịt con và ếch tranh bánh');
+    await page.fill('#wildSignature', 'vấp vỏ chuối');
+    await page.click('#wildCreate');
+    await page.waitForSelector('#wildRuns .restoreRun');
+    const toonMade = (await calls('wildMake')).at(-1).data;
+    assert.deepEqual(toonMade, { genre: 'toon', topic: 'Vịt con và ếch tranh bánh', signature: 'vấp vỏ chuối', minutes: 10, aspect: '16:9', clipSound: 'high', laugh: 'low', music: 'off', musicVolume: 0.5 });
+    assert.equal(Object.hasOwn(toonMade, 'voice'), false, 'hoạt hình không gửi giọng thuyết minh');
+    await page.evaluate(() => {
+      Object.assign(window.s.wild, { busy: false, phase: '', error: '' }); window.s.wild.write = {};
+      const jobs = []; let n = 0;
+      for (let i = 1; i <= 3; i++) jobs.push({ id: String(++n), kind: 'wild', storyId: 'HH-Vit-con', phase: 'clip', number: i, title: 'Cảnh ' + i, prompt: 'p', status: 'completed', stage: 'completed', order: n, references: [], needs: [], retries: 0 });
+      window.s.jobs = jobs; window.s.wild.stories['HH-Vit-con'].status = 'queued'; window.push();
+    });
+    await page.waitForSelector('#wildRuns button:has-text("Dựng phim")');
+    assert.match(await page.locator('#wildRuns .restoreRun', { hasText: 'Vịt con và ếch tranh bánh' }).locator('.restoreRunText').textContent(), /tự dựng với nhạc, hiệu ứng và tiếng cười/);
+    await page.click('#wildRuns button:has-text("Dựng phim")');
+    await flush();
+    assert.deepEqual((await calls('wildBuild')).at(-1).data, { storyId: 'HH-Vit-con', clipSound: 'high', laugh: 'low', music: 'off', musicVolume: 0.5 });
+    await page.click('#wildRuns .restoreRun:has-text("Vịt con và ếch tranh bánh") button:has-text("Mở thư mục")');
+    await flush();
+    assert.deepEqual((await calls('wildReveal')).at(-1).data, { storyId: 'HH-Vit-con' }, 'phim hoạt hình mở đúng thư mục HoatHinh của phim');
+    // lựa chọn được nhớ; mở lại vẫn ở thể loại hoạt hình
+    await page.click('#navRestore'); await page.click('#navWild');
+    assert.equal(await page.locator('#wildGenre').inputValue(), 'toon');
+    assert.equal(await page.locator('#wildLaugh').inputValue(), 'low');
+    if (!(await page.locator('#wildForm').evaluate(el => el.open))) await page.click('#wildForm > summary');   // phần nhập đã thu gọn khi bắt đầu chạy
+    if (process.env.TOON_SHOT) await page.screenshot({ path: process.env.TOON_SHOT, fullPage: true });
+    // đổi lại phim tài liệu: ô hoạt hình ẩn đi (vì chưa còn phim hoạt hình nào chờ dựng lại thì vẫn hiện do có phim HH-), ô thuyết minh trở lại
+    await page.selectOption('#wildGenre', 'docu');
+    assert.equal(await page.locator('#wildVoiceRow').isVisible(), true);
+    assert.equal(await page.locator('#wildMinutes').inputValue(), '20');
+    assert.equal(await page.locator('#wildToonAudio').isVisible(), true, 'còn phim hoạt hình trong danh sách thì vẫn cho chỉnh âm thanh để dựng lại');
 
     // 11) Giao diện tiếng Anh: nhãn tĩnh được dịch.
     await page.evaluate(() => localStorage.setItem('testLang', 'en'));

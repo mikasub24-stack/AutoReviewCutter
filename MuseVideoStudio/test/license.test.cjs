@@ -10,6 +10,7 @@ test('gói dài hạn: key ≥360 ngày (Năm / Vĩnh viễn) mở được tab 
     const key = days => { const bytes = Buffer.from(JSON.stringify({ product: 'MuseVideoStudio', device: 'DEVICE9', issuedAt: clock, expiresAt: clock + days * DAY })); return bytes.toString('base64url') + '.' + crypto.sign(null, bytes, pair.privateKey).toString('base64url'); };
     assert.equal(license.status().plan, 'trial'); assert.equal(license.status().longTerm, false);
     await assert.rejects(license.requireLongTerm(), /gói Năm hoặc Vĩnh viễn/);
+    await assert.rejects(license.requireLifetime(), /gói Vĩnh viễn/);
     await license.ensureAllowed();                                   // dùng thử vẫn tạo video ở các tab khác
     assert.equal(license.status().paid, false); await assert.rejects(license.requirePaid(), /đã mua key/);   // «Khí tài đối đầu»: dùng thử không dùng được
     for (const [days, plan, ok] of [[30, 'short', false], [90, 'short', false], [359, 'short', false], [365, 'year', true], [3650, 'lifetime', true]]) {
@@ -17,6 +18,8 @@ test('gói dài hạn: key ≥360 ngày (Năm / Vĩnh viễn) mở được tab 
       const s = license.status();
       assert.equal(s.status, 'active'); assert.equal(s.plan, plan, days + ' ngày'); assert.equal(s.longTerm, ok);
       assert.equal(s.paid, true); assert.equal((await license.requirePaid()).plan, plan, 'khí tài: mọi gói đã mua (kể cả 30 ngày) đều dùng được');
+      if (plan === 'lifetime') assert.equal((await license.requireLifetime()).plan, plan);
+      else await assert.rejects(license.requireLifetime(), /gói Vĩnh viễn/, 'hoạt hình hài vui: gói ' + plan + ' không dùng được');
       if (ok) assert.equal((await license.requireLongTerm()).plan, plan);
       else await assert.rejects(license.requireLongTerm(), /gói Năm hoặc Vĩnh viễn/);
       await license.ensureAllowed();                                 // gói ngắn vẫn dùng các tab khác bình thường

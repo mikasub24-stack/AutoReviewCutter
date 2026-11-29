@@ -25,7 +25,11 @@ const restorePlan=require('./restore-plan.js');
 const wildPlan=require('./wild-plan.js');
 const {createWildWriter}=require('./wild-write.cjs');
 // Tab «Động vật hoang dã»: mỗi phim một thư mục DongVat/<mã phim>; hai tab chuỗi cảnh (Dọn nhà, Động vật) dùng chung luật nối khung cuối.
-const wildFolder=(output,id)=>path.join(output,'DongVat',String(id||'Phim').replace(/[^\w-]/g,'')||'Phim');
+const toonRender=require('./toon-render.cjs');
+const toonSfx=require('./toon-sfx.cjs');
+// Phim hoạt hình hài vui (mã bắt đầu bằng «HH-») nằm trong thư mục HoatHinh riêng.
+const isToonId=id=>/^HH-/.test(String(id||''));
+const wildFolder=(output,id)=>path.join(output,isToonId(id)?'HoatHinh':'DongVat',String(id||'Phim').replace(/[^\w-]/g,'')||'Phim');
 const pairPlan=require('./pair-plan.js');
 const pairMusic=require('./pair-music.cjs');
 const {createPairWriter}=require('./pair-write.cjs');
@@ -37,7 +41,7 @@ const pairFolder=(output,id)=>path.join(output,'SoSanh',String(id||'Phim').repla
 const thumbSaveName=meta=>(String((meta&&(meta.publish?.title||meta.name))||'video').replace(/[\\/:*?"<>|\x00-\x1f]+/g,' ').replace(/\s+/g,' ').trim().slice(0,100)||'video')+' - thumbnail.jpg';
 const isChained=job=>job.kind==='restore'||job.kind==='wild'||job.kind==='pair';
 // Chế độ «Khí tài đối đầu» của tab So sánh song song: cần key đã mua (30 ngày trở lên); các chế độ/tab dài hạn khác vẫn cần gói Năm hoặc Vĩnh viễn.
-const chainGate=(license,job)=>job&&job.kind==='pair'&&job.mode==='gear'?license.requirePaid():license.requireLongTerm();
+const chainGate=(license,job)=>job&&job.kind==='pair'&&job.mode==='gear'?license.requirePaid():job&&job.kind==='wild'&&isToonId(job.storyId)?license.requireLifetime():license.requireLongTerm();
 const pairGate=(license,mode)=>mode==='gear'?license.requirePaid():license.requireLongTerm();
 const chainFolder=job=>job.kind==='wild'?wildFolder(settings.output,job.storyId):job.kind==='pair'?pairFolder(settings.output,job.storyId):restoreFolder(settings.output,job.storyId);
 const {createStoryAnalyzer}=require('./story-analyze.cjs');
@@ -687,7 +691,7 @@ async function remoteStopJob(job){
 }
 async function stopAll(){
   if(stopping){while(stopping)await delay(50);return snapshot();}
-  storyAnalyzer?.cancel();wildWriter?.cancel();wildBuilder?.cancel();pairWriter?.cancel();pairController?.abort();
+  storyAnalyzer?.cancel();wildWriter?.cancel();wildBuilder?.cancel();toonController?.abort();pairWriter?.cancel();pairController?.abort();
   stopping=true;lastStopAt=Date.now();clearTimeout(quotaTimer);quotaTimer=null;clearTimeout(rebalanceTimer);rebalanceTimer=null;rebalanceEpoch++;runEpoch++;starting=false;probeController?.abort();queue.pause();
   const probes=[...browserTests.values()].filter(t=>testing&&t.mayHaveSubmitted&&t.status!=='ready').map(t=>({id:t.id,trackerId:t.id,account:t.index+1,mayHaveSubmitted:true}));
   const jobs=[...queue.jobs.filter(j=>!probes.some(t=>t.account===j.account)&&(j.status==='running'||(['failed','interrupted'].includes(j.status)&&j.mayHaveSubmitted&&!['confirmed','ui-stopped'].includes(j.remoteStop?.state)))),...probes];notify();
@@ -959,7 +963,7 @@ async function runMapWrite(runId,{auto}){
 // ---- Tab «Động vật hoang dã»: gõ tên con vật → Muse viết kịch bản (hồ sơ phim + từng chương) → ảnh mốc và clip liền mạch → lồng tiếng thuyết minh → MP4.
 // Toàn bộ chạy ở tiến trình chính nên người dùng đóng giao diện hoặc đi ngủ vẫn chạy tiếp; kịch bản lưu nháp sau mỗi lượt để «Viết tiếp» khi Muse lỗi giữa chừng.
 let wildState={busy:false,phase:'',progress:'',error:'',storyId:''};
-let wildDraftChain=Promise.resolve();
+let wildDraftChain=Promise.resolve(),toonController=null;
 const wildClips=storyId=>queue.jobs.filter(j=>j.kind==='wild'&&j.phase==='clip'&&j.storyId===storyId).sort((a,b)=>(a.number||0)-(b.number||0));
 const wildDone=clips=>clips.length>0&&clips.every(j=>j.status==='completed'&&j.output);
 const wildDraftFile=storyId=>path.join(wildFolder(settings.output,storyId),'kich-ban.json');
@@ -977,9 +981,34 @@ function pruneWildStories(){
 async function writeWildNotes(storyId,meta){
   const draft=await readWildDraft(storyId);
   if(!draft?.bible||!Array.isArray(draft.scenes))return;
-  const config=wildPlan.options({topic:meta.topic,signature:meta.signature,minutes:meta.minutes,lang:meta.lang,aspect:meta.aspect});
+  const config=wildPlan.options({genre:meta.genre,topic:meta.topic,signature:meta.signature,minutes:meta.minutes,lang:meta.lang,aspect:meta.aspect});
   const text=wildPlan.notesText(config,draft.bible,wildPlan.assemble(draft.bible,draft.scenes),{builtAt:new Date().toLocaleString('vi-VN')});
   await fs.writeFile(path.join(wildFolder(settings.output,storyId),'ghi-chu-dang-video.txt'),text,'utf8').catch(()=>{});
+}
+// Lựa chọn nhạc nền hợp lệ: 'auto' (nhạc tự tổng hợp), 'off', hoặc đường dẫn file nhạc của người dùng.
+const toonMusicChoice=v=>{const x=String(v??'auto').trim();return !x||x==='auto'?'auto':x==='off'?'off':/\.(mp3|wav|m4a|aac|ogg|flac)$/i.test(x)?x:'auto';};
+const toonVolume=v=>{const n=Number(v);return Number.isFinite(n)?Math.min(1,Math.max(0.05,n)):toonRender.MUSIC_DEFAULT;};
+// Hoạt hình hài vui: tự dựng từ clip + tiếng gốc + hiệu ứng/tiếng cười đúng giây theo kịch bản + nhạc nền vui nhộn tự tổng hợp (không giọng đọc, không phụ đề).
+async function buildToonStory(storyId,meta,clips){
+  const draft=await readWildDraft(storyId);
+  const fxOf=new Map((draft?.scenes||[]).map(s=>[Number(s.number),Array.isArray(s.fx)?s.fx:[]]));
+  const folder=wildFolder(settings.output,storyId),packDir=path.join(folder,'AmThanh');
+  await fs.mkdir(packDir,{recursive:true});
+  const readme=path.join(packDir,'DOC-TOI.txt');
+  await fs.access(readme).catch(()=>fs.writeFile(readme,toonSfx.PACK_README,'utf8'));
+  toonController=new AbortController();
+  try{
+    const done=await toonRender.assembleToon({
+      scenes:clips.map(j=>({clip:j.output,number:j.number,fx:fxOf.get(Number(j.number))||[]})),
+      dir:folder,name:meta.name||storyId,ffmpeg:settings.ffmpeg,aspect:meta.aspect,clipSound:meta.clipSound||'mid',laugh:meta.laugh||'high',
+      music:toonMusicChoice(meta.music),musicVolume:toonVolume(meta.musicVolume),packDir,signal:toonController.signal,
+      onProgress:text=>{wildState.progress=text;notify();}
+    });
+    Object.assign(meta,{output:done.output,builtAt:Date.now(),clipSig:clips.map(j=>j.output).join('|'),effects:done.effects,packFiles:done.packUsed});
+    await writeWildNotes(storyId,meta);
+    meta.status='built';
+    wildState={busy:false,phase:'done',progress:'Phim đã dựng xong',error:'',storyId};
+  }finally{toonController=null;}
 }
 // Làm giọng thuyết minh + nền tiếng thiên nhiên của clip + ghép MP4 (cùng bộ ghép tab Kể chuyện, không phụ đề).
 async function buildWildStory(storyId){
@@ -990,7 +1019,9 @@ async function buildWildStory(storyId){
   wildState={busy:true,phase:'build',progress:'Đang đóng trình duyệt để nhường RAM…',error:'',storyId};notify();
   try{
     await licenseManager.requireLongTerm();
+    if(meta.genre==='toon')await licenseManager.requireLifetime();
     await closeAllBrowsers().catch(()=>{});
+    if(meta.genre==='toon'){await buildToonStory(storyId,meta,clips);return;}
     const v=meta.voice||{};
     wildState.progress='Đang làm giọng thuyết minh…';notify();
     const prep=await wildBuilder.prepare({storyId,engine:v.engine||'none',voice:v.voice||'',tempo:v.tempo||1,volume:v.volume||1});
@@ -1017,7 +1048,7 @@ async function buildWildStories({auto=false}={}){
 async function runWild(storyId){
   const meta=settings.wildStories?.[storyId];
   if(!meta)return;
-  const input={topic:meta.topic,signature:meta.signature,minutes:meta.minutes,lang:meta.lang,aspect:meta.aspect};
+  const input={genre:meta.genre,topic:meta.topic,signature:meta.signature,minutes:meta.minutes,lang:meta.lang,aspect:meta.aspect};
   wildState={busy:true,phase:'write',progress:'Muse đang lập kịch bản…',error:'',storyId};notify();
   try{
     const draft=await readWildDraft(storyId);
@@ -1497,7 +1528,7 @@ app.whenReady().then(async () => {
       try {
         if(testing){probeController?.abort();await Promise.allSettled([...probeMutations]);await probeSettled;}
         if(epoch!==runEpoch || flushingQuit)return snapshot();
-        if(kind==='restore'||kind==='wild'||kind==='pair'){{const open=queue.jobs.filter(j=>j.kind===kind&&!['done','completed'].includes(j.status));await pairGate(licenseManager,kind==='pair'&&open.length&&open.every(j=>j.mode==='gear')?'gear':'life');}await checkTools(settings.ffmpeg).catch(()=>{throw Error((kind==='wild'?'Tab «Động vật hoang dã»':kind==='pair'?'Tab «So sánh song song»':'Tab «Dọn nhà · Sinh tồn»')+' cần FFmpeg để nối cảnh và dựng video. Chọn ffmpeg.exe (cùng thư mục ffprobe.exe) ở «Kết nối & cài đặt».');});}
+        if(kind==='restore'||kind==='wild'||kind==='pair'){{const open=queue.jobs.filter(j=>j.kind===kind&&!['done','completed'].includes(j.status));if(kind==='wild'&&open.some(j=>isToonId(j.storyId)))await licenseManager.requireLifetime();else await pairGate(licenseManager,kind==='pair'&&open.length&&open.every(j=>j.mode==='gear')?'gear':'life');}await checkTools(settings.ffmpeg).catch(()=>{throw Error((kind==='wild'?'Tab «Động vật hoang dã»':kind==='pair'?'Tab «So sánh song song»':'Tab «Dọn nhà · Sinh tồn»')+' cần FFmpeg để nối cảnh và dựng video. Chọn ffmpeg.exe (cùng thư mục ffprobe.exe) ở «Kết nối & cài đặt».');});}
         else await licenseManager.ensureAllowed();
         if(epoch!==runEpoch || flushingQuit)return snapshot();
         const pendingRestore=kind==='restore'?queue.jobs.filter(j=>j.kind==='restore'&&j.status!=='completed'):[];
@@ -1807,8 +1838,9 @@ app.whenReady().then(async () => {
       if(wildState.busy||wildWriter?.busy)throw Error('Đang làm phim, chờ xong hoặc bấm Dừng.');
       if(queue.active||starting)throw Error('Hàng đợi đang chạy. Dừng hàng đợi trước khi làm phim mới.');
       await licenseManager.requireLongTerm();
+      if(data?.genre==='toon'||settings.wildStories?.[String(data?.resumeId||'')]?.genre==='toon')await licenseManager.requireLifetime();   // hoạt hình hài vui: chỉ gói Vĩnh viễn
       if(!settings.output)throw Error('Chọn thư mục lưu video trước.');
-      await checkTools(settings.ffmpeg).catch(()=>{throw Error('Tab «Động vật hoang dã» cần FFmpeg để ghép phim. Chọn ffmpeg.exe (cùng thư mục ffprobe.exe) ở «Kết nối & cài đặt».');});
+      await checkTools(settings.ffmpeg).catch(()=>{throw Error('Làm phim cần FFmpeg để ghép. Chọn ffmpeg.exe (cùng thư mục ffprobe.exe) ở «Kết nối & cài đặt».');});
       const all=settings.wildStories||(settings.wildStories={});
       const resumeId=String(data?.resumeId||'');
       let storyId,meta;
@@ -1817,6 +1849,15 @@ app.whenReady().then(async () => {
         const config=wildPlan.options(data);
         const bad=wildPlan.problems(config);
         if(bad.length)throw Error(bad[0]);
+        if(config.genre==='toon'){
+          storyId=await freeStoryId(wildPlan.storyIdBase(config),{output:settings.output,jobs:queue.jobs,folderOf:wildFolder,fallback:'HH-phim'});
+          const music=toonMusicChoice(data?.music);
+          if(music!=='auto'&&music!=='off'&&!await fs.stat(music).then(st=>st.isFile(),()=>false))throw Error('Không thấy file nhạc nền đã chọn.');
+          meta=all[storyId]={genre:'toon',topic:config.topic,signature:config.signature,minutes:config.minutes,lang:'vi',aspect:config.aspect,voice:{engine:'none',voice:'',tempo:1,volume:1},
+            clipSound:['off','low','mid','high'].includes(data?.clipSound)?data.clipSound:'mid',laugh:['off','low','high'].includes(data?.laugh)?data.laugh:'high',music,musicVolume:toonVolume(data?.musicVolume),
+            auto:true,status:'writing',name:config.topic,createdAt:Date.now()};
+          for(const id of Object.keys(all).slice(0,Math.max(0,Object.keys(all).length-40)))delete all[id];
+        }else{
         const engine=['none','edge','windows','preset','clone'].includes(data?.voice?.engine)?data.voice.engine:'edge';
         const voice={engine,voice:String(data?.voice?.voice||''),tempo:Math.min(1.5,Math.max(0.7,Number(data?.voice?.tempo)||1)),volume:Math.min(2,Math.max(0.2,Number(data?.voice?.volume)||1))};
         if(engine!=='none'&&!voice.voice)throw Error('Chọn giọng thuyết minh trước khi làm phim.');
@@ -1825,22 +1866,34 @@ app.whenReady().then(async () => {
         storyId=await freeStoryId(wildPlan.storyIdBase(config),{output:settings.output,jobs:queue.jobs,folderOf:wildFolder,fallback:'DV-phim'});
         meta=all[storyId]={topic:config.topic,signature:config.signature,minutes:config.minutes,lang:config.lang,aspect:config.aspect,voice,sfx:data?.sfx==='low'?'low':'mid',auto:true,status:'writing',name:config.topic,createdAt:Date.now()};
         for(const id of Object.keys(all).slice(0,Math.max(0,Object.keys(all).length-40)))delete all[id];
+        }
       }
       await fs.mkdir(wildFolder(settings.output,storyId),{recursive:true});
       await save();notify();
       void runWild(storyId);
       return {storyId};
     },
-    wildCancel: async()=>{wildWriter?.cancel();return snapshot();},
+    wildCancel: async()=>{wildWriter?.cancel();toonController?.abort();return snapshot();},
     // Dựng (lại) phim từ các cảnh đã xong, ví dụ sau khi «Tạo lại» một cảnh hoặc đổi giọng.
     wildBuild: async data => {
       if(queue.active||starting||merging||packaging||wildState.busy)throw Error('Chờ xử lý hiện tại hoàn tất.');
       const meta=settings.wildStories?.[String(data?.storyId||'')];
       if(!meta)throw Error('Không thấy phim này.');
+      if(meta.genre==='toon')await licenseManager.requireLifetime();
       if(data?.voice&&typeof data.voice==='object'&&data.voice.engine){
         meta.voice={engine:String(data.voice.engine),voice:String(data.voice.voice||''),tempo:Math.min(1.5,Math.max(0.7,Number(data.voice.tempo)||1)),volume:Math.min(2,Math.max(0.2,Number(data.voice.volume)||1))};
       }
       if(data?.sfx)meta.sfx=data.sfx==='low'?'low':'mid';
+      if(meta.genre==='toon'){
+        if(['off','low','mid','high'].includes(data?.clipSound))meta.clipSound=data.clipSound;
+        if(['off','low','high'].includes(data?.laugh))meta.laugh=data.laugh;
+        if(data?.music!==undefined){
+          const music=toonMusicChoice(data.music);
+          if(music!=='auto'&&music!=='off'&&!await fs.stat(music).then(st=>st.isFile(),()=>false))throw Error('Không thấy file nhạc nền đã chọn.');
+          meta.music=music;
+        }
+        if(data?.musicVolume!==undefined)meta.musicVolume=toonVolume(data.musicVolume);
+      }
       void buildWildStory(String(data.storyId));
       return snapshot();
     },

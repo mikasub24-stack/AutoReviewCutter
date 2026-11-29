@@ -527,3 +527,6 @@ nav #navTasksCount.hasOpen { background: #e8a24a; color: #2b1a05; }
 .taskVideoDialog { width: min(960px, 92vw); border: 1px solid var(--line); border-radius: 12px; background: #0f1826; color: #e9eef7; padding: 14px; }
 .taskVideoDialog video { width: 100%; max-height: 70vh; background: #000; border-radius: 8px; }
 .taskVideoDialog .warn { color: #e0b9ad; }
+
+/* Tab Động vật hoang dã: các ô riêng của từng thể loại ẩn/hiện bằng thuộc tính hidden (không bị display:grid của .storyOptions đè). */
+#wildPanel [hidden] { display: none !important; }

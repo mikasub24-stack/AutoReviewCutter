@@ -1,5 +1,6 @@
 // Giao diện tab «Động vật hoang dã»: gõ tên con vật → mọi bước sau tự chạy ở nền (kịch bản, ảnh và clip, thuyết minh, dựng phim).
-// Dùng chung đăng nhập Muse, tài khoản và bộ ghép video với các tab khác, nhưng có việc, thư mục (DongVat) và hàng đợi riêng.
+// Thể loại thứ hai «Hoạt hình hài vui»: gõ ý tưởng → kịch bản hoạt hình 3D không lời, clip, rồi tool tự dựng với tiếng clip, hiệu ứng, tiếng cười và nhạc nền.
+// Dùng chung đăng nhập Muse, tài khoản và bộ ghép video với các tab khác, nhưng có việc, thư mục (DongVat / HoatHinh) và hàng đợi riêng.
 // Phụ thuộc renderer.js (call, toast, localFileUrl) và wild-plan.js.
 (function () {
   'use strict';
@@ -22,20 +23,45 @@
   let shownVoiceKey = '', runsKey = '', listening = false, audio = null, lastState = null;
 
   // ---- ô chọn tĩnh
+  const genreOf = () => ($('wildGenre') && $('wildGenre').value === 'toon' ? 'toon' : 'docu');
+  const GENRE_TEXT = {
+    docu: { topic: 'Tên con vật hoặc chủ đề', topicHint: 'Ví dụ: Cầy mangut và rắn hổ mang', sig: 'Khoảnh khắc đặc sắc muốn có (không bắt buộc)', sigHint: 'Ví dụ: chim cổ rắn xòe cánh làm bóng dụ cá; điệu múa tán tỉnh; xây tổ. Chỉ ghi tập tính có thật', create: 'Làm phim tự động' },
+    toon: { topic: 'Ý tưởng và nhân vật', topicHint: 'Ví dụ: Chú vịt vụng về và con ếch tinh nghịch tranh nhau cái bánh', sig: 'Pha gây cười muốn có (không bắt buộc)', sigHint: 'Ví dụ: vấp vỏ chuối rồi trượt qua cả sân; bị bóng đè bẹp; trốn mà đuôi lòi ra', create: 'Làm phim hoạt hình tự động' }
+  };
   function fillSelects() {
-    const min = $('wildMinutes'), lang = $('wildLang');
-    min.replaceChildren(...P.MINUTES.map(m => { const o = document.createElement('option'); o.value = String(m); o.textContent = `${m} phút`; return o; }));
+    const min = $('wildMinutes'), lang = $('wildLang'), genre = genreOf();
+    const list = (P.GENRES && P.GENRES[genre] && P.GENRES[genre].minutes.length) ? P.GENRES[genre].minutes : P.MINUTES;
+    min.replaceChildren(...list.map(m => { const o = document.createElement('option'); o.value = String(m); o.textContent = `${m} phút`; return o; }));
     const order = ['vi', 'en', ...Object.keys(P.LANGS).filter(c => c !== 'vi' && c !== 'en')];
     lang.replaceChildren(...order.map(code => { const o = document.createElement('option'); o.value = code; o.textContent = P.LANGS[code][0].toUpperCase() + P.LANGS[code].slice(1); return o; }));
-    min.value = P.MINUTES.includes(Number(saved.minutes)) ? String(saved.minutes) : '20';
+    const want = Number(genre === 'toon' ? saved.minutesToon : saved.minutes);
+    min.value = list.includes(want) ? String(want) : String(genre === 'toon' ? 8 : 20);
     lang.value = P.LANGS[saved.lang] ? saved.lang : 'vi';
   }
-  const config = () => P.options({ topic: $('wildTopic').value, signature: $('wildSignature').value, minutes: $('wildMinutes').value, lang: $('wildLang').value, aspect: $('wildAspect').value });
+  const config = () => P.options({ genre: genreOf(), topic: $('wildTopic').value, signature: $('wildSignature').value, minutes: $('wildMinutes').value, lang: $('wildLang').value, aspect: $('wildAspect').value });
+  const musicChoice = () => { const v = $('wildMusic').value; return v === 'file' ? (saved.musicFile || '') : v; };
+  const musicVolume = () => Math.min(1, Math.max(0.05, (Number($('wildMusicVol').value) || 35) / 100));
+  // Âm thanh của hoạt hình: cũng dùng khi «Dựng lại phim» cho phim hoạt hình đã có (dù ô thể loại đang ở «Phim tài liệu»).
+  const toonAudio = () => ({ clipSound: $('wildClipSound').value, laugh: $('wildLaugh').value, music: musicChoice() || 'auto', musicVolume: musicVolume() });
+  let hasToon = false;
+  function applyGenre() {
+    const toon = genreOf() === 'toon', t = GENRE_TEXT[toon ? 'toon' : 'docu'];
+    $('wildTopicLabel').textContent = t.topic; $('wildSignatureLabel').textContent = t.sig;
+    $('wildTopic').placeholder = t.topicHint; $('wildSignature').placeholder = t.sigHint;
+    $('wildCreate').textContent = t.create;
+    for (const id of ['wildIntroDocu', 'wildLangBox', 'wildSfxBox', 'wildVoiceRow', 'wildVoiceInfo', 'wildDocuNote']) $(id).hidden = toon;
+    for (const id of ['wildIntroToon']) $(id).hidden = !toon;
+    $('wildToonAudio').hidden = !(toon || hasToon); $('wildToonInfo').hidden = !(toon || hasToon);
+    $('wildMusicPick').hidden = $('wildMusic').value !== 'file';
+    $('wildMusicVolOut').textContent = Math.round(musicVolume() * 100) + '%';
+  }
   const tempo = () => Math.min(1.3, Math.max(0.8, Number($('wildTempo').value) || 1));
 
   function renderCount() {
     const c = config();
-    $('wildCount').textContent = `Phim khoảng ${c.minutes} phút = khoảng ${c.scenes} cảnh (mỗi cảnh ${c.seconds} giây) và khoảng ${Math.round(c.scenes * 0.3)} ảnh mốc. Tạo ảnh và clip trên Muse mất nhiều giờ: cứ để máy chạy, tool tự thử lại cảnh lỗi và tự dựng phim khi đủ cảnh.`;
+    $('wildCount').textContent = c.genre === 'toon'
+      ? `Phim khoảng ${c.minutes} phút = khoảng ${c.scenes} cảnh (mỗi cảnh ${c.seconds} giây, mỗi cảnh một pha gây cười) và vài ảnh nhân vật, ảnh mốc. Tạo ảnh và clip trên Muse mất nhiều giờ: cứ để máy chạy, tool tự thử lại cảnh lỗi rồi tự dựng phim (nhạc, hiệu ứng, tiếng cười) khi đủ cảnh.`
+      : `Phim khoảng ${c.minutes} phút = khoảng ${c.scenes} cảnh (mỗi cảnh ${c.seconds} giây) và khoảng ${Math.round(c.scenes * 0.3)} ảnh mốc. Tạo ảnh và clip trên Muse mất nhiều giờ: cứ để máy chạy, tool tự thử lại cảnh lỗi và tự dựng phim khi đủ cảnh.`;
   }
 
   // ---- giọng thuyết minh (giọng Microsoft miễn phí, cùng bộ làm giọng dùng chung của Muse Studio)
@@ -71,11 +97,15 @@
   // ---- tạo phim
   async function create() {
     const c = config();
-    if (!c.topic) { toast('Nhập tên con vật hoặc chủ đề (ví dụ: Cầy mangut và rắn hổ mang).'); $('wildTopic').focus(); return; }
+    if (!c.topic) { toast(c.genre === 'toon' ? 'Nhập ý tưởng và nhân vật (ví dụ: Chú vịt vụng về và con ếch tinh nghịch tranh nhau cái bánh).' : 'Nhập tên con vật hoặc chủ đề (ví dụ: Cầy mangut và rắn hổ mang).'); $('wildTopic').focus(); return; }
+    if (c.genre === 'toon' && $('wildMusic').value === 'file' && !saved.musicFile) { toast('Bấm «Chọn file nhạc…» để chọn nhạc nền, hoặc đổi sang «Tự động».'); return; }
     $('wildCreate').disabled = true;
     try {
-      const fresh = await call('wildMake', { topic: c.topic, signature: c.signature, minutes: c.minutes, lang: c.lang, aspect: c.aspect, sfx: $('wildSfx').value, voice: { engine: 'edge', voice: $('wildVoice').value, tempo: tempo(), volume: 1 } });
-      if (fresh) { $('wildForm').open = false; toast('Muse đang viết kịch bản phim. Các bước sau tự chạy, bạn không cần bấm gì thêm.'); runsKey = ''; const state = await call('state'); if (state) render(state); }
+      const payload = c.genre === 'toon'
+        ? { genre: 'toon', topic: c.topic, signature: c.signature, minutes: c.minutes, aspect: c.aspect, ...toonAudio() }
+        : { topic: c.topic, signature: c.signature, minutes: c.minutes, lang: c.lang, aspect: c.aspect, sfx: $('wildSfx').value, voice: { engine: 'edge', voice: $('wildVoice').value, tempo: tempo(), volume: 1 } };
+      const fresh = await call('wildMake', payload);
+      if (fresh) { $('wildForm').open = false; toast(c.genre === 'toon' ? 'Muse đang viết kịch bản phim hoạt hình. Các bước sau tự chạy, bạn không cần bấm gì thêm.' : 'Muse đang viết kịch bản phim. Các bước sau tự chạy, bạn không cần bấm gì thêm.'); runsKey = ''; const state = await call('state'); if (state) render(state); }
     } finally { $('wildCreate').disabled = Boolean(lastState && createBlocked(lastState)); }   // không bật lại nút khi Muse đã bắt đầu viết (trước đây bật lại ngay sau khi vừa khóa, đến lần cập nhật sau mới khóa lại)
   }
 
@@ -91,13 +121,13 @@
   function renderRuns(s) {
     const info = s.wild || {}, runs = runsOf(s), write = info.write || {}, build = info.build || {};
     const key = JSON.stringify([Boolean(s.active), Boolean(s.starting), Boolean(s.stopping), info.busy, info.phase, info.progress, info.error, info.storyId, write.progress, write.done, write.total, build.progress,
-      runs.map(r => [r.id, r.meta.status || '', r.meta.output || '', r.meta.builtAt || 0, r.list.map(j => j.status + (j.stage || ''))])]);
+      runs.map(r => [r.id, r.meta.genre || '', r.meta.status || '', r.meta.output || '', r.meta.builtAt || 0, r.list.map(j => j.status + (j.stage || ''))])]);
     if (key === runsKey) return;
     runsKey = key;
     const live = runs.find(r => r.list.some(j => ['pending', 'running', 'interrupted', 'failed'].includes(j.status)) || r.meta.status === 'writing');
     const hint = $('wildRunHint');
     if (info.busy && info.phase === 'write') hint.textContent = `Đang viết kịch bản · ${write.done || 0}/${write.total || '?'} cảnh`;
-    else if (info.busy && info.phase === 'build') hint.textContent = 'Đang lồng tiếng và dựng phim';
+    else if (info.busy && info.phase === 'build') hint.textContent = (runs.find(r => r.id === info.storyId) || { meta: {} }).meta.genre === 'toon' ? 'Đang dựng phim (nhạc, hiệu ứng, tiếng cười)' : 'Đang lồng tiếng và dựng phim';
     else if (live && live.list.length) { const clips = live.list.filter(j => j.phase === 'clip'), done = clips.filter(j => j.status === 'completed').length; hint.textContent = `${s.active || s.starting ? 'Đang chạy' : 'Tạm dừng'} · ${done}/${clips.length} cảnh`; }
     hint.hidden = !(live || info.busy); $('wildIdleHint').hidden = Boolean(live || info.busy);
     $('wildRuns').replaceChildren(...runs.map(({ id, list, meta }) => {
@@ -105,7 +135,7 @@
       const doneAll = list.filter(j => j.status === 'completed').length;
       const failed = list.some(j => ['failed', 'interrupted'].includes(j.status)), running = list.some(j => j.status === 'running');
       const allClips = clips.length > 0 && clips.every(j => j.status === 'completed');
-      const mine = info.storyId === id;
+      const mine = info.storyId === id, toon = meta.genre === 'toon';
       const writing = mine && info.busy && info.phase === 'write', building = mine && info.busy && info.phase === 'build';
       const err = mine && info.error ? info.error : '';
       const box = document.createElement('div'); box.className = 'restoreRun' + (meta.output ? ' done' : err || failed ? ' error' : '');
@@ -119,13 +149,13 @@
       fill.style.width = Math.round(100 * (clips.length ? doneAll / Math.max(1, list.length) : writing ? (write.done || 0) / Math.max(1, write.total || 1) : 0)) + '%'; bar.append(fill);
       const text = document.createElement('p'); text.className = 'restoreRunText';
       if (writing) text.textContent = write.progress || info.progress || 'Muse đang viết kịch bản…';
-      else if (building) text.textContent = build.progress || info.progress || 'Đang lồng tiếng và dựng phim…';
+      else if (building) text.textContent = (toon ? info.progress : build.progress || info.progress) || (toon ? 'Đang dựng phim…' : 'Đang lồng tiếng và dựng phim…');
       else if (err) { text.textContent = err; text.classList.add('warn'); }
-      else if (meta.output) text.textContent = 'Phim hoàn chỉnh: ' + base(meta.output) + '. Xem file ghi chú đăng video (ghi-chu-dang-video.txt) trong cùng thư mục.';
+      else if (meta.output) text.textContent = 'Phim hoàn chỉnh: ' + base(meta.output) + (toon ? '. Muốn đổi nhạc hoặc mức tiếng cười: chỉnh ở mục «Làm phim mới» rồi bấm «Dựng lại phim». Có file ghi chú trong cùng thư mục.' : '. Xem file ghi chú đăng video (ghi-chu-dang-video.txt) trong cùng thư mục.');
       else if (meta.status === 'writing') { text.textContent = 'Kịch bản chưa viết xong. Bấm «Viết tiếp» để Muse làm tiếp từ chỗ dở (phần đã viết được giữ lại).'; text.classList.add('warn'); }
       else if (failed) { text.textContent = 'Có cảnh dở hoặc lỗi. Tool tự thử lại vài lần; nếu vẫn lỗi hãy sửa rồi bấm «Tạo tiếp»: các cảnh nối tiếp chỉ chạy khi cảnh trước đã xong.'; text.classList.add('warn'); }
       else if (running || s.active || s.starting) text.textContent = 'Đang tạo ảnh và các cảnh nối tiếp nhau trên Muse…';
-      else if (allClips) text.textContent = 'Đã đủ cảnh. Bấm «Dựng phim» để lồng tiếng và dựng.';
+      else if (allClips) text.textContent = toon ? 'Đã đủ cảnh. Bấm «Dựng phim» để tự dựng với nhạc, hiệu ứng và tiếng cười.' : 'Đã đủ cảnh. Bấm «Dựng phim» để lồng tiếng và dựng.';
       else text.textContent = 'Chờ chạy. Bấm «Chạy hàng đợi» ở dưới.';
       const extra = [];
       if (meta.output && !building) { const video = document.createElement('video'); video.className = 'restoreVideo'; video.controls = true; video.preload = 'metadata'; video.src = localFileUrl(meta.output); extra.push(video); }
@@ -139,12 +169,12 @@
         actions.append(button(started ? 'Tạo tiếp' : 'Chạy', 'primary', async () => { const r = await call('start', { kind: 'wild' }); if (r) { runsKey = ''; render(r); } }, anyBusy));
       }
       if (allClips && !queueBusy) actions.append(button(meta.output ? 'Dựng lại phim' : 'Dựng phim', meta.output ? 'secondary' : 'primary', async () => {
-        const r = await call('wildBuild', { storyId: id, sfx: $('wildSfx').value, voice: { engine: 'edge', voice: $('wildVoice').value || (meta.voice && meta.voice.voice) || '', tempo: tempo(), volume: 1 } });
+        const r = await call('wildBuild', toon ? { storyId: id, ...toonAudio() } : { storyId: id, sfx: $('wildSfx').value, voice: { engine: 'edge', voice: $('wildVoice').value || (meta.voice && meta.voice.voice) || '', tempo: tempo(), volume: 1 } });
         if (r) { runsKey = ''; render(r); }
       }, anyBusy));
       if (meta.output) actions.append(button('Lưu video…', 'primary', async () => { const r = await call('wildSave', { storyId: id }); if (r && r.file) toast('Đã lưu video: ' + r.file); }));
       if (meta.output) actions.append(button('Mở video', 'secondary', () => call('wildReveal', { storyId: id })));
-      actions.append(button('Mở thư mục', 'secondary', () => call('openOutput', { kind: 'wild' })));
+      actions.append(button('Mở thư mục', 'secondary', () => (toon ? call('wildReveal', { storyId: id }) : call('openOutput', { kind: 'wild' }))));   // phim hoạt hình nằm ở thư mục HoatHinh riêng
       box.append(top, bar, text, ...extra, actions);
       return box;
     }));
@@ -157,30 +187,47 @@
     $('wildLockText').textContent = 'Bản dùng thử và gói 30 ngày không dùng được tab này. Nâng cấp lên gói Năm hoặc Vĩnh viễn rồi nhập key mới.';
   }
 
-  const createBlocked = s => Boolean(((s && s.wild) || {}).busy || (s && (s.active || s.starting || s.merging || s.packaging)));
+  // Thể loại «Hoạt hình hài vui» chỉ mở cho gói Vĩnh viễn (máy chủ cũng kiểm tra lại).
+  const needLifetime = s => genreOf() === 'toon' && !(s && s.license && s.license.plan === 'lifetime');
+  const createBlocked = s => Boolean(((s && s.wild) || {}).busy || (s && (s.active || s.starting || s.merging || s.packaging)) || needLifetime(s));
   function render(s) {
     if (!s) return;
     lastState = s;
+    const anyToon = Object.values((s.wild && s.wild.stories) || {}).some(m => m && m.genre === 'toon');
+    if (anyToon !== hasToon) { hasToon = anyToon; applyGenre(); }
     renderLock(s);
     renderVoice(s);
     renderCount();
     const info = s.wild || {};
+    $('wildToonLock').hidden = !needLifetime(s);
     $('wildCreate').disabled = createBlocked(s);
     renderRuns(s);
   }
 
   // ---- khởi tạo
+  $('wildGenre').value = saved.genre === 'toon' ? 'toon' : 'docu';
   fillSelects();
   $('wildTopic').value = saved.topic || '';
   $('wildSignature').value = saved.signature || '';
   $('wildAspect').value = P.ASPECTS.includes(saved.aspect) ? saved.aspect : '16:9';
   $('wildSfx').value = saved.sfx === 'low' ? 'low' : 'mid';
   $('wildTempo').value = String(saved.tempo || 1);
+  $('wildClipSound').value = ['off', 'low', 'mid', 'high'].includes(saved.clipSound) ? saved.clipSound : 'mid';
+  $('wildLaugh').value = ['off', 'low', 'high'].includes(saved.laugh) ? saved.laugh : 'high';
+  $('wildMusic').value = saved.music === 'off' ? 'off' : saved.music === 'file' && saved.musicFile ? 'file' : 'auto';
+  $('wildMusicVol').value = String(Math.round(100 * Math.min(1, Math.max(0.05, Number(saved.musicVolume) || 0.35))));
+  const showMusicFile = () => { $('wildMusicPick').textContent = saved.musicFile ? 'Nhạc: ' + base(saved.musicFile) + ' (đổi…)' : 'Chọn file nhạc…'; };
+  showMusicFile();
   const showTempo = () => { $('wildTempoOut').textContent = tempo().toFixed(2) + '×'; };
   showTempo();
+  applyGenre();
   renderCount();
-  const remember = () => { saved = { ...saved, topic: $('wildTopic').value, signature: $('wildSignature').value, minutes: $('wildMinutes').value, lang: $('wildLang').value, aspect: $('wildAspect').value, sfx: $('wildSfx').value, tempo: tempo() }; persist(); };
-  for (const id of ['wildMinutes', 'wildAspect', 'wildSfx']) $(id).onchange = () => { remember(); renderCount(); };
+  const remember = () => { saved = { ...saved, genre: genreOf(), clipSound: $('wildClipSound').value, laugh: $('wildLaugh').value, music: $('wildMusic').value, musicVolume: musicVolume(), topic: $('wildTopic').value, signature: $('wildSignature').value, [genreOf() === 'toon' ? 'minutesToon' : 'minutes']: $('wildMinutes').value, lang: $('wildLang').value, aspect: $('wildAspect').value, sfx: $('wildSfx').value, tempo: tempo() }; persist(); };
+  for (const id of ['wildMinutes', 'wildAspect', 'wildSfx', 'wildClipSound', 'wildLaugh']) $(id).onchange = () => { remember(); renderCount(); };
+  $('wildGenre').onchange = () => { remember(); fillSelects(); applyGenre(); renderCount(); if (lastState) { renderVoice(lastState); render(lastState); } };
+  $('wildMusic').onchange = () => { remember(); applyGenre(); };
+  $('wildMusicVol').oninput = () => { remember(); applyGenre(); };
+  $('wildMusicPick').onclick = async () => { const file = await call('chooseMusic'); if (file) { saved.musicFile = file; $('wildMusic').value = 'file'; persist(); showMusicFile(); applyGenre(); remember(); } };
   $('wildTopic').oninput = () => { remember(); renderCount(); };
   $('wildSignature').oninput = remember;
   $('wildTempo').oninput = () => { showTempo(); remember(); };
@@ -189,6 +236,7 @@
   $('wildTopic').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); create(); } });
   $('wildCreate').onclick = create;
   $('wildKey').onclick = () => $('licenseDialog').showModal();
+  $('wildToonKey').onclick = () => $('licenseDialog').showModal();
   $('wildSetup').onclick = async () => { const r = await call('storySetupVoice'); if (r) render(r); };
   $('wildListen').onclick = async () => {
     listening = true; renderVoice(lastState);
