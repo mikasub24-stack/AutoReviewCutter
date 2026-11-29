@@ -1059,7 +1059,7 @@ Nhạc nền tự động (miễn bản quyền, tool tự tạo), nhỏ đi khi
 Dùng nhạc của bạn|Use your own music
 Về nhạc tự động|Back to automatic music
 Âm lượng giọng đọc|Narration volume
-Hình ảnh do AI tạo ra: khi đăng lên YouTube hãy bật mục «nội dung bị thay đổi hoặc tổng hợp». Thanh pin % chỉ là minh họa kể chuyện, không phải số liệu nghiên cứu. Sau khi dựng xong, tool ghi sẵn file ghi chú đăng video trong cùng thư mục.|The images are AI-generated: when you upload to YouTube, turn on the “altered or synthetic content” option. The battery % meters are only a storytelling illustration, not research data. After the build the tool writes a posting-notes file in the same folder.
+Hình ảnh do AI tạo ra: khi đăng lên YouTube hãy bật mục «nội dung bị thay đổi hoặc tổng hợp». Thanh pin chỉ là minh họa kể chuyện, không phải số liệu nghiên cứu. Sau khi dựng xong, tool ghi sẵn file ghi chú đăng video trong cùng thư mục.|The images are AI-generated: when you upload to YouTube, turn on the “altered or synthetic content” option. The battery meters are only a storytelling illustration, not research data. After the build the tool writes a posting-notes file in the same folder.
 Làm video tự động|Make the video automatically
 Muse đang viết kịch bản. Các bước sau tự chạy, bạn không cần bấm gì thêm.|Muse is writing the script. The next steps run by themselves, you do not need to click anything else.
 Muse đang chọn chủ đề và viết kịch bản. Các bước sau tự chạy, bạn không cần bấm gì thêm.|Muse is picking a topic and writing the script. The next steps run by themselves, you do not need to click anything else.

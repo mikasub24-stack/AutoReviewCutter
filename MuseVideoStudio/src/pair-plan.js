@@ -1,6 +1,6 @@
 // Tab «So sánh song song»: một nhân vật / một tình huống, HAI con đường (ví dụ nuôi con bằng la mắng và bằng lắng nghe), video 8–10 phút.
 // Màn hình chia đôi: mỗi mốc có MỘT ảnh nền chung, hai clip trái / phải cùng bắt đầu từ ảnh đó (nên cùng căn phòng, cùng góc máy)
-// rồi diễn ra hai kết cục khác nhau. Chữ, nhãn mốc, thanh pin %, phụ đề, giọng đọc và âm thanh do máy tự làm (Muse chỉ tạo hình).
+// rồi diễn ra hai kết cục khác nhau. Chữ, nhãn mốc, thanh pin (không số), phụ đề, giọng đọc và âm thanh do máy tự làm (Muse chỉ tạo hình).
 // Chủ đề chọn trong danh sách gợi ý, tự gõ, hoặc để trống để Muse TỰ CHỌN (tránh chủ đề đã làm).
 // Module này chỉ gồm luật và mẫu chạy trên máy: lời nhắc nhờ Muse viết kịch bản (hồ sơ + dàn ý, rồi từng phần), đọc trả lời, soát lỗi, tạo danh sách việc.
 (function (root, factory) {

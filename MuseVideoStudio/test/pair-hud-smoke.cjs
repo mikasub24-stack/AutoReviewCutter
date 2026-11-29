@@ -116,15 +116,15 @@ const http = require('http'), fs = require('fs/promises'), path = require('path'
     assert.equal(await page.evaluate(() => window.pwned), undefined, 'thumbnail không chạy mã trong dữ liệu');
     await assert.rejects(thumb(thumbOpts({ leftImage: 'data:image/jpeg;base64,AAAA' })), /Không đọc được khung hình/);
     await assert.rejects(thumb(thumbOpts({ rightImage: '' })), /Không đọc được khung hình/);
-    // Dấu ✓ xanh (bên đúng) / ✗ đỏ (bên sai): có trên thumbnail mọi kiểu và trên lớp nền video; đo màu thật dưới dấu gạch trong huy hiệu ở hai góc.
+    // Dấu ✓ xanh (bên đúng) / ✗ đỏ (bên sai): có trên thumbnail mọi kiểu và trên lớp nền video; đo màu thật ở viền ô vuông của huy hiệu ở hai góc.
     const pixel = (url, x, y) => page.evaluate(async ({ url, x, y }) => { const img = new Image(); img.src = url; await img.decode(); const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const g = c.getContext('2d'); g.drawImage(img, 0, 0); return Array.from(g.getImageData(x, y, 1, 1).data); }, { url, x, y });
     const isRed = ([r, g, b]) => r > 150 && r > g + 70 && r > b + 60, isGreen = ([r, g, b]) => g > 110 && g > r + 60 && g > b + 20;
     for (let v = 0; v < Hud.THUMB.STYLES; v++) {
       const right = await thumb(thumbOpts({ variant: v, verdict: 'R' })), left = await thumb(thumbOpts({ variant: v, verdict: 'L' })), none = await thumb(thumbOpts({ variant: v })), junk = await thumb(thumbOpts({ variant: v, verdict: 'X' }));
       assert.equal(new Set([hash(right), hash(left), hash(none)]).size, 3, `kiểu ${v}: có dấu, đổi bên, không dấu đều khác nhau`);
       assert.equal(hash(junk), hash(none), `kiểu ${v}: kết luận lạ bị bỏ qua`);
-      assert.ok(isRed(await pixel(right, 118, 194)) && isGreen(await pixel(right, 1920 - 118, 194)), `kiểu ${v}: bên phải đúng thì ✗ đỏ ở góc trái, ✓ xanh ở góc phải`);
-      assert.ok(isGreen(await pixel(left, 118, 194)) && isRed(await pixel(left, 1920 - 118, 194)), `kiểu ${v}: bên trái đúng thì ✓ xanh ở góc trái, ✗ đỏ ở góc phải`);
+      assert.ok(isRed(await pixel(right, 118, 37)) && isGreen(await pixel(right, 1920 - 118, 37)), `kiểu ${v}: bên phải đúng thì ✗ đỏ ở góc trái, ✓ xanh ở góc phải`);
+      assert.ok(isGreen(await pixel(left, 118, 37)) && isRed(await pixel(left, 1920 - 118, 37)), `kiểu ${v}: bên trái đúng thì ✓ xanh ở góc trái, ✗ đỏ ở góc phải`);
     }
     for (const layout of ['side', 'stack']) {
       await init({ ...base, layout });
@@ -192,17 +192,21 @@ const http = require('http'), fs = require('fs/promises'), path = require('path'
       assert.notEqual(hash((await page.evaluate(() => PairHud.outro(['A line', 'B line'], 'Closing')))[0]), hash(outro[0]), `${layout}: có tỉ số thì lớp nền thẻ kết khác`);
       const intro = await page.evaluate(() => PairHud.intro());
       assert.deepEqual(size(intro), layout === 'side' ? [1920, 1080] : [1080, 1920]);
-      // chế độ Cuộc sống (cùng trang, đổi lại): vẫn thanh mint và mũi tên theo mốc trước
+      // chế độ Cuộc sống (cùng trang, đổi lại): cùng giao diện phẳng, thanh pin đầy dần theo mức, KHÔNG còn số %
       await init({ ...base, layout });
-      const lifeBar = await census((await page.evaluate(() => PairHud.meterSeq('L', 60, 88, 70))).at(-1));
-      assert.ok(lifeBar.mint > 1500, `${layout}: chế độ Cuộc sống giữ nguyên thanh mint (${JSON.stringify(lifeBar)})`);
+      const lifeAt = (a, b) => page.evaluate(([a, b]) => PairHud.meterSeq('L', a, b), [a, b]).then(q => q.at(-1));
+      const [lowBar, highBar, fullBar] = [await census(await lifeAt(60, 35)), await census(await lifeAt(60, 88)), await lifeAt(60, 100)];
+      assert.ok(highBar.mint - lowBar.mint > 3000, `${layout}: mức 88 dài hơn mức 35 (mint ${lowBar.mint} → ${highBar.mint})`);
+      const mw = geo.meter.L.w - 32, mh = geo.meter.L.h - 32, byy = 48, bhh = mh - byy - 20;
+      assert.ok(isGreen(await pixel(fullBar, 16 + mw - 28 - 4, 16 + byy + bhh / 2)), `${layout}: mức 100 đầy tới sát mép phải, không chừa chỗ cho số %`);
+      assert.ok(isRed(await pixel(await lifeAt(60, 20), 16 + 34 + 10, 16 + byy + bhh / 2)), `${layout}: mức thấp tô đỏ`);
       await init({ ...base, layout, mode: 'gear' });
-      // nhãn phẳng: ảnh nhãn khác hẳn chế độ Cuộc sống, cùng kích thước
+      // hai chế độ dùng chung nền phẳng (nhãn, vạch chia)
       const gearBase = await page.evaluate(() => PairHud.base());
       await init({ ...base, layout });
       const lifeBase = await page.evaluate(() => PairHud.base());
       assert.deepEqual(size(gearBase), size(lifeBase));
-      assert.notEqual(hash(gearBase), hash(lifeBase), `${layout}: lớp nền khí tài khác chế độ Cuộc sống`);
+      assert.equal(hash(gearBase), hash(lifeBase), `${layout}: lớp nền cùng giao diện phẳng ở cả hai chế độ`);
     }
     {   // bộ đếm có nền tối: điểm ảnh ngay dưới huy hiệu tối, không còn đường chia sáng cắt qua chữ
       await init({ ...base, layout: 'side', mode: 'gear', total: 66 });
@@ -233,6 +237,16 @@ const http = require('http'), fs = require('fs/promises'), path = require('path'
         const noTally = await thumb(thumbOpts({ variant: 1, mode: 'gear', leftImage: sideImages.both, rightImage: sideImages.both }));
         const tallied = await thumb(thumbOpts({ variant: 1, mode: 'gear', leftImage: sideImages.both, rightImage: sideImages.both, tally: { left: 3, right: 2, rounds: 5 }, wonLabel: 'CATEGORIES WON' }));
         assert.notEqual(hash(noTally), hash(tallied)); assert.deepEqual([jpegSize(tallied).w, jpegSize(tallied).h], [1920, 1080]);
+      }
+      {   // kiểu «Điểm cuối» chế độ Cuộc sống: mũi tên lớn ▼ đỏ (bên thấp) / ▲ xanh (bên cao) + thanh pin to, KHÔNG số %
+        const mk = (l, r) => thumb(thumbOpts({ variant: 1, leftImage: frames.l, rightImage: frames.r, leftScore: l, rightScore: r }));
+        const a = await mk(38, 97), b = await mk(97, 38), eq = await mk(60, 60);
+        assert.ok(isRed(await pixel(a, 480, 450)) && isGreen(await pixel(a, 1440, 550)), 'bên thấp ▼ đỏ, bên cao ▲ xanh');
+        assert.ok(isGreen(await pixel(b, 480, 550)) && isRed(await pixel(b, 1440, 450)), 'đổi bên thì đổi mũi tên');
+        assert.equal(new Set([hash(a), hash(b), hash(eq)]).size, 3, 'bằng nhau: dấu =, khác hai ảnh kia');
+        assert.ok(isGreen(await pixel(a, 1440 - 340 + 600, 692)), 'thanh bên cao (97) đầy gần hết, bên thấp (38) tô vàng');
+        const [yr, yg, yb] = await pixel(a, 480 - 340 + 100, 692);
+        assert.ok(yr > 180 && yg > 130 && yb < 110, `thanh bên thấp (38) màu vàng (${yr},${yg},${yb})`);
       }
     }
     assert.equal(errors.length, 0, errors.join('\n'));
