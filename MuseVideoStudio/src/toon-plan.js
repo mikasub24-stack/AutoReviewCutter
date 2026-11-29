@@ -2,7 +2,7 @@
    (hồ sơ phim + dàn ý chương + từng cảnh, mỗi cảnh có sẵn các điểm hiệu ứng âm thanh / tiếng cười theo giây)
    → hàng đợi ảnh mốc và clip LIỀN MẠCH (khung cuối clip trước là khung đầu clip sau) → dựng MP4 có nhạc nền + hiệu ứng + tiếng cười.
    File này chỉ chứa luật / mẫu chạy trên máy (không gọi mô hình nào) và có CÙNG giao diện hàm với wild-plan.js để dùng chung bộ viết kịch bản và hàng đợi.
-   Lời nhắc gửi Muse viết bằng tiếng Việt; prompt hình / clip gửi Muse bằng tiếng Anh. */
+   Lời nhắc gửi Muse và kịch bản Muse trả lời đều bằng TIẾNG ANH (giao diện app vẫn tiếng Việt); prompt hình / clip gửi Muse cũng bằng tiếng Anh. */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
   else root.toonPlan = factory();
@@ -36,32 +36,46 @@
 
   // ---------- Kiểu truyện và sườn truyện ----------
   // Phim không lời chỉ hay khi người xem TẮT TIẾNG vẫn hiểu ai muốn gì, ai thắng ai thua và vì sao. Vì vậy mọi phim đều phải có sườn truyện: khát vọng → leo thang → đảo chiều → đáy lặng → gặt → kết.
+  // Mọi lời nhắc gửi Muse và mọi thứ Muse viết ra đều bằng TIẾNG ANH; các khóa nội bộ (MỞ, LEO THANG, ĐÁY…, RƯỢT…) giữ nguyên để bản nháp cũ vẫn đọc được, trình đọc nhận cả tên tiếng Anh lẫn tên tiếng Việt.
   const STORY_KEYS = ['auto', 'satire', 'heart', 'lesson', 'twist'];
-  const STORY_NAMES = { auto: 'Muse tự chọn', satire: 'Cà khịa – rượt đuổi', heart: 'Cảm động', lesson: 'Bài học', twist: 'Hài + cú lật' };
+  const STORY_NAMES = { auto: 'Muse tự chọn', satire: 'Cà khịa – rượt đuổi', heart: 'Cảm động', lesson: 'Bài học', twist: 'Hài + cú lật' };   // tên hiển thị trong app
+  const STORY_EN = { auto: 'Muse decides', satire: 'Roast and chase', heart: 'Heartfelt', lesson: 'Lesson', twist: 'Comedy + twist' };   // tên gửi Muse
   const STORY_BRIEF = {
-    auto: 'Bạn tự CHỌN MỘT kiểu chủ đạo hợp ý tưởng nhất: CÀ KHỊA – RƯỢT ĐUỔI (ưu tiên, vì người xem thích nhất), CẢM ĐỘNG, BÀI HỌC hoặc HÀI + CÚ LẬT; ghi vào mục KIỂU TRUYỆN. Được pha kiểu phụ (ví dụ cà khịa là chính, kết cảm động) nhưng phải có MỘT kiểu chủ đạo rõ ràng.',
-    satire: 'CÀ KHỊA – RƯỢT ĐUỔI (công thức phim viral, phải theo sát): nhân vật chính nhỏ bé có MỘT ĐẶC ĐIỂM LẠ nổi bật dễ nhận ra từ xa (đôi tai khổng lồ, chiếc mũi dài, cái bụng tròn, bộ râu…; tự nghĩ MỘT đặc điểm mới lạ) và một BẠN ĐỒNG HÀNH nhỏ biến hóa hài (ví dụ một con sâu nhỏ co thành lò xo, dù, dây thừng; tự nghĩ trò riêng) giúp thoát nạn. Mỗi chương lặp công thức: (1) CHỌC: nhân vật chính cà khịa một con vật to hơn, đáng sợ hơn bằng HÀNH ĐỘNG, không lời (nhếch mép, chu môi, bắt chước, chọc vào mông, khoe chiến lợi phẩm); (2) NỔI GIẬN: cận mặt con vật to, mắt đỏ, hơi phụt ra mũi; (3) RƯỢT ĐUỔI dữ dội qua một địa hình mới; (4) MẸO THOÁT bất ngờ, thông minh và ngộ nghĩnh nhờ bạn đồng hành hoặc đặc điểm lạ; (5) QUẢ BÁO: kẻ đuổi tông vào vách đá, rơi xuống nước, tự đốt đuôi mình… (không ai bị thương thật). MỖI CHƯƠNG MỘT LOÀI MỚI ở một địa hình mới (rừng, đồng cỏ, hồ, đầm, sa mạc…), kẻ bị chọc sau mạnh hơn kẻ trước; tối thiểu 5 loài. Loài cuối cùng không bị chọc mà là bạn: kết ấm, nhân vật chính tìm được nơi thuộc về hoặc người thân giống mình. Bên bị coi thường thắng bằng MẸO chứ không bằng sức.',
-    heart: 'CẢM ĐỘNG: có MỘT vật hoặc một mối quan hệ mà người xem thương ngay từ 20 giây đầu (món quà của bà, hạt giống cuối cùng, chiếc khăn len, người bạn nhỏ). Nhân vật chính đánh mất hoặc suýt mất nó, rồi từ bỏ điều mình muốn để cứu / giữ lại điều quan trọng hơn. Gag vẫn có nhưng THƯA DẦN ở nửa sau. Chương ĐÁY hoàn toàn lặng. Kết là một cái ôm hoặc một lần «trả lại» theo cách khác với lúc mất, để người xem thấy ấm và hơi nghẹn.',
-    lesson: 'BÀI HỌC: nhân vật chính tin một điều SAI (ví dụ «mạnh là thắng hết», «một mình mình làm được», «tham thêm một chút cũng không sao»); điều đó bị chính hành động của họ chứng minh sai qua ít nhất 3 lần thất bại có LÝ DO rõ; cuối cùng họ TỰ chọn cách đúng. Bài học KHÔNG được nói ra, chỉ để hình ảnh nói.',
-    twist: 'HÀI + CÚ LẬT: nửa đầu khiến người xem tin một điều (ai là kẻ xấu, ai là nạn nhân, ai đang lừa ai); khoảng 75–85% phim điều đó bị LẬT NGƯỢC. Mọi manh mối của cú lật phải được GIEO sẵn ở các chương đầu (xem lại thấy hợp lý). Sau cú lật là cảnh PHẢN ỨNG và kết ấm áp.'
+    auto: `Choose ONE dominant type that best fits the idea: ROAST (teasing and chasing; preferred, because audiences like it most), HEARTFELT, LESSON or TWIST; write it in the STORY TYPE section. You may blend in a secondary flavour (for example a roast film with a warm ending), but there must be ONE clear dominant type.`,
+    satire: `ROAST AND CHASE (the formula of viral animal-cartoon shorts; follow it closely): a small main character with ONE STRIKING ODD FEATURE that is recognisable from far away (giant ears, a long nose, a round belly, a big moustache...; invent a fresh one) and a tiny SIDEKICK who transforms comically (for example a little worm that curls into a spring, a parachute or a rope; invent your own trick) and helps the hero escape. The hero is a SILLY, MISCHIEVOUS troublemaker who is always doing something dumb and naughty. Every chapter repeats the formula: (1) PROVOKE: the hero teases a bigger, scarier animal with a silly ACTION, without words (sticking out a tongue, blowing a raspberry, mimicking its walk, poking its rear, dancing on its tail, showing off stolen loot, pulling a ridiculous face); (2) ANGER: huge close-up of the big animal, red eyes, steam puffing from its nose; (3) a wild CHASE through a NEW kind of terrain; (4) a surprising, clever and ridiculous ESCAPE TRICK that uses the sidekick or the odd feature; (5) KARMA: the chaser crashes into a rock wall, falls in the water, sets its own tail on fire... (nobody is really hurt). EVERY CHAPTER FEATURES A NEW SPECIES in a new terrain (forest, meadow, lake, swamp, desert...), each chased animal stronger than the last; at least 5 species. The last species is not teased but befriended: a warm ending where the hero finds a place to belong or a relative who looks like them. The underdog wins by TRICKS, never by strength.`,
+    heart: `HEARTFELT: ONE object or relationship that the audience falls in love with within the first 20 seconds (grandma's gift, the last seed, a woollen scarf, a small friend). The main character loses or nearly loses it, then gives up what they wanted in order to save or keep the thing that matters more. Gags remain but get SPARSER in the second half. The LOW POINT chapter is completely quiet. The ending is a hug or a "giving back" done differently from how it was lost, so the viewer feels warm and a little choked up.`,
+    lesson: `LESSON: the main character believes something WRONG (for example "the strongest wins everything", "I can do it alone", "a little more greed does no harm"); their own actions prove it wrong through at least 3 failures with a clear CAUSE; in the end they CHOOSE the right way themselves. The lesson is NEVER spoken: only the pictures say it.`,
+    twist: `COMEDY + TWIST: the first half makes the viewer believe something (who is the villain, who is the victim, who is fooling whom); at about 75-85% of the film that belief is TURNED UPSIDE DOWN. Every clue to the twist must be PLANTED in the early chapters (so it makes sense on a second viewing). After the twist come a REACTION scene and a warm ending.`
   };
   const STORY_CHAPTER = {
-    satire: 'Với kiểu CÀ KHỊA – RƯỢT ĐUỔI: mỗi chương đi đủ năm nhịp CHỌC → NỔI GIẬN (cận mặt) → RƯỢT → MẸO THOÁT → QUẢ BÁO, ghi rõ AI chọc AI bằng động tác gì, con vật nào bị chọc (mỗi chương một loài khác, có số nhân vật riêng), mẹo thoát là gì và kẻ đuổi nhận quả báo nào; ít nhất 2 cảnh RƯỢT khi chương là LEO THANG hoặc GẶT; mẹo thoát nên dùng BẠN ĐỒNG HÀNH hoặc ĐẶC ĐIỂM LẠ của nhân vật chính, và mỗi lần một mẹo khác.',
-    heart: 'Với kiểu CẢM ĐỘNG: cận nét mặt và cận VẬT BIỂU TƯỢNG nhiều hơn; ở nửa sau cho gag thưa dần; khoảnh khắc ấm áp phải được KỂ BẰNG HÌNH (bàn tay đưa ra, nhường phần, che mưa, ôm), không cần nhạc ồn ào.',
-    lesson: 'Với kiểu BÀI HỌC: mỗi lần thất bại phải do CHÍNH niềm tin sai của nhân vật chính gây ra; đến chương GẶT họ làm ngược lại lúc đầu và lần này thành công.',
-    twist: 'Với kiểu HÀI + CÚ LẬT: các chương đầu gieo manh mối nhỏ (một ánh nhìn, một vật bị giấu) nhưng đừng nói trước; ở chương ĐẢO CHIỀU / GẶT mới cho người xem hiểu ra.'
+    satire: `For ROAST AND CHASE: every chapter runs all five beats PROVOKE -> ANGER (close-up) -> CHASE -> ESCAPE TRICK -> KARMA. Say exactly WHO provokes WHOM with WHICH silly action, which animal is teased (a different species each chapter, with its own cast number), what the escape trick is and what karma hits the chaser. At least 2 CHASE scenes when the chapter is ESCALATION or PAYOFF; the escape trick should use the SIDEKICK or the hero's ODD FEATURE, a different trick every time. SILLY STUNTS: each scene is a different goofy, over-the-top stunt (slipping on a banana peel, being launched by a see-saw, sliding on a belly, swallowing something huge, getting a head stuck in a jar, wearing a fake moustache...) or the huge reaction to one; NEVER a scene where characters just stand and look at each other; the hero's face is always doing something funny.`,
+    heart: `For HEARTFELT: more close-ups of faces and of the SYMBOL OBJECT; gags thin out in the second half; the warm moment must be TOLD IN PICTURES (an outstretched hand, sharing a portion, sheltering from the rain, a hug), without loud music.`,
+    lesson: `For LESSON: every failure must be caused by the main character's OWN wrong belief; in the PAYOFF chapter they do the opposite of what they did at first, and this time it works.`,
+    twist: `For COMEDY + TWIST: the early chapters plant small clues (a glance, a hidden object) without explaining them; only in the TURN / PAYOFF chapters does the viewer understand.`
   };
   const ARCS = ['MỞ', 'LEO THANG', 'ĐẢO CHIỀU', 'ĐÁY', 'GẶT', 'KẾT'];
+  const ARC_EN = { 'MỞ': 'OPENING', 'LEO THANG': 'ESCALATION', 'ĐẢO CHIỀU': 'TURN', 'ĐÁY': 'LOW POINT', 'GẶT': 'PAYOFF', 'KẾT': 'ENDING' };
   const ARC_GUIDE = {
-    'MỞ': 'MỞ ĐẦU: trong 3 cảnh đầu người xem phải hiểu KHÔNG CẦN lời: nhân vật chính là ai, MUỐN GÌ (cận cảnh VẬT BIỂU TƯỢNG và nét mặt), ai hoặc cái gì cản trở. Có một cú hài hoặc cú cà khịa nhỏ ngay cảnh 1–2 để hút người xem.',
-    'LEO THANG': 'LEO THANG: nhân vật chính ra đòn hoặc thử cách mới; thất bại hoặc bị trả đũa vì chính ĐIỂM YẾU của mình (không phải do xui); GIÁ PHẢI TRẢ lớn hơn chương trước; VẬT BIỂU TƯỢNG xuất hiện ít nhất một lần (liếc qua cũng được).',
-    'ĐẢO CHIỀU': 'ĐẢO CHIỀU GIỮA PHIM: thế cờ lật ngược: kẻ tưởng thắng bị hớ, hoặc nhân vật chính phát hiện điều mình tin là SAI. Kể bằng một cảnh PHẢN ỨNG rõ nét mặt (khựng lại, mắt mở to, nụ cười tắt) rồi truyện đổi hướng.',
-    'ĐÁY': 'ĐIỂM THẤP NHẤT (khoảnh khắc lặng): KHÔNG gag, KHÔNG rượt đuổi, KHÔNG tiếng cười khán giả. Nhân vật chính mất hoặc suýt mất thứ quý nhất; nhịp CHẬM, nhiều cận nét mặt và cận VẬT BIỂU TƯỢNG, ánh sáng dịu, ít động tác. Cảnh nào ở chương này cũng là LOẠI «PHẢN ỨNG» hoặc «QUANG CẢNH».',
-    'GẶT': 'GẶT: trả những thứ đã GIEO ở các chương trước (xem GIEO-GẶT): vật / hành động ban đầu quay lại theo cách đảo nghĩa; nhân vật chính CHỦ ĐỘNG làm điều trái với ĐIỂM YẾU lúc đầu. Đây là cao trào lớn nhất của phim.',
-    'KẾT': 'KẾT: một cú chốt (quả báo hoặc cái ôm) rồi cảnh cuối ĐỌNG LẠI: khung hình cuối PHẢN CHIẾU khung hình đầu phim nhưng đổi một chi tiết cho thấy nhân vật đã khác. Hai cảnh cuối không gag (trừ cú chốt).'
+    'MỞ': `OPENING: within the first 3 scenes the viewer must understand WITHOUT any words who the main character is, what they WANT (close-up of the SYMBOL OBJECT and of the face), and who or what stands in the way. A small gag or tease in scene 1 or 2 hooks the viewer.`,
+    'LEO THANG': `ESCALATION: the main character strikes or tries a new method; they fail or get hit back because of their own FLAW (not bad luck); the PRICE is bigger than in the previous chapter; the SYMBOL OBJECT appears at least once (a glance is enough).`,
+    'ĐẢO CHIỀU': `TURN (mid-film): the tables flip: the one who seemed to win gets caught out, or the main character discovers that what they believed is WRONG. Tell it with a REACTION scene with a clear face (a freeze, eyes widening, a smile fading), then the story changes direction.`,
+    'ĐÁY': `LOW POINT (a quiet moment): NO gags, NO chases, NO audience laughter. The main character loses or nearly loses what matters most; SLOW rhythm, many close-ups of faces and of the SYMBOL OBJECT, soft light, little movement. Every scene in this chapter is of TYPE REACTION or WIDE.`,
+    'GẶT': `PAYOFF: return what was PLANTED in the earlier chapters (see SETUPS AND PAYOFFS): the original object / action comes back with a flipped meaning; the main character ACTIVELY does the opposite of their original FLAW. This is the biggest climax of the film.`,
+    'KẾT': `ENDING: one last punchline (karma or a hug), then the final scene SETTLES: the last frame MIRRORS the first frame of the film with ONE detail changed to show the character is different. The last two scenes have no gags (except the final punchline).`
   };
   const QUIET_FX = ['drip', 'sparkle', 'whoosh', 'plop', 'aww'];   // chương ĐÁY chỉ giữ các tiếng nhẹ này; tiếng cười, vỗ tay bị bỏ
-  const arcKey = v => { const k = norm(v); return ARCS.find(a => norm(a) === k) || ''; };
+  const ARC_WORDS = [
+    ['MỞ', /^(?:mo|mo dau|open\w*|intro\w*)\b/], ['LEO THANG', /^(?:leo thang|escalat\w*|rising\w*)\b/], ['ĐẢO CHIỀU', /^(?:dao chieu|turn\w*|twist|reversal)\b/],
+    ['ĐÁY', /^(?:low point|lowest\w*|quiet\w*|nadir)\b/], ['GẶT', /^(?:gat|payoff\w*|harvest\w*|reap\w*)\b/], ['KẾT', /^(?:ket|end\w*|final\w*|resolution)\b/]
+  ];
+  const arcKey = v => {
+    const k = norm(v);
+    if (!k) return '';
+    const exact = ARCS.find(a => norm(a) === k);
+    if (exact) return exact;
+    const hit = ARC_WORDS.find(([, re]) => re.test(k));
+    return hit ? hit[0] : '';
+  };
   // Vai trò mặc định của chương thứ i trong n chương (dùng khi Muse không ghi hoặc ghi sai).
   function arcDefaults(n) {
     const out = new Array(n).fill('LEO THANG');
@@ -103,16 +117,18 @@
   }
   const storyIdBase = config => 'HH-' + (slug(config.topic) || 'phim');
 
-  // ---------- Lời nhắc viết hồ sơ phim ----------
-  const FRESH = 'KHÔNG chép lại, không bắt chước một phim, một kênh hay một video có sẵn nào, và KHÔNG dùng nhân vật hay tên nhân vật hoạt hình đã có bản quyền: hãy viết hoàn toàn MỚI, nhân vật riêng, tình huống riêng.';
+  // ---------- Lời nhắc viết hồ sơ phim (gửi Muse bằng tiếng Anh, Muse trả lời bằng tiếng Anh) ----------
+  const FRESH = `Do NOT copy or imitate any existing film, channel or video, and do NOT use any copyrighted cartoon character or character name: write something completely NEW, with your own characters and situations.`;
+  const LANGUAGE = `LANGUAGE: write EVERYTHING in English: the title, idea, characters, chapter names, situations, scene descriptions and every point line. The filmmaker's notes below may be in Vietnamese or another language: read them, but your whole reply must be in English.`;
   const RULES = [
-    'HÀI KHÔNG LỜI: phim diễn bằng hành động, nét mặt và âm thanh (tiếng động, tiếng kêu, tiếng cười). KHÔNG lời thoại, KHÔNG lời dẫn chuyện, KHÔNG chữ trên hình. Nhân vật có thể há miệng để hét, thở hổn hển, cười, nhưng không nói thành lời.',
-    'HÀI AN TOÀN GIA ĐÌNH: gag đến từ tham ăn, ghen tị, hiểu lầm, kế hoạch hỏng, đồ vật bất ngờ, vật lý cường điệu (bẹp rồi phồng lại, mắt xoáy ốc, sao quay quanh đầu, bị văng lên không trung). KHÔNG máu, không chết thật, không vũ khí, không thương tích thật, không thuốc hay rượu; va chạm chỉ gây hiệu ứng hài.',
-    'MỖI CHƯƠNG LÀ MỘT TÌNH HUỐNG TRỌN VẸN: thiết lập (nhân vật muốn gì) → leo thang (kế hoạch rối thêm) → CÚ CHỐT (gây cười, hoặc quả báo, hoặc xúc động) → phản ứng (nét mặt, hệ quả). Mỗi chương một tình huống MỚI, tuyệt đối không hai chương cùng một kiểu gag. Riêng chương ĐÁY là một khoảnh khắc LẶNG không gag.',
-    'CÓ CÂU CHUYỆN CÓ Ý NGHĨA, KHÔNG PHẢI CHUỖI GAG RỜI: nhân vật chính có MỘT KHÁT VỌNG nhìn thấy được (một vật, một chỗ, một người) và lý do khiến người xem thương hoặc ghét; một ĐIỂM YẾU (tính xấu, nỗi sợ) làm kế hoạch của họ hỏng; một hoặc hai nhân vật đối đầu / cản trở; một VẬT BIỂU TƯỢNG xuất hiện đầu phim, giữa phim và cuối phim, và ý nghĩa của nó đổi theo truyện. Sườn truyện bắt buộc: MỞ (người xem hiểu ai muốn gì) → LEO THANG (mỗi lần thất bại vì chính điểm yếu, giá phải trả lớn dần) → ĐẢO CHIỀU giữa phim → ĐÁY (một khoảnh khắc LẶNG, không gag) → GẶT (trả lại những gì đã gieo, nhân vật chủ động làm khác lúc đầu) → KẾT (khung hình cuối phản chiếu khung hình đầu nhưng khác một chi tiết). Phải có ít nhất 3 cặp GIEO–GẶT: một chi tiết ở chương đầu quay lại ở chương sau với nghĩa khác (đảo nghĩa), và 2–3 gag lặp lại có biến tấu. Phim phải để lại MỘT điều người xem mang về (cười hả hê vì quả báo, hoặc ấm lòng, hoặc nhận ra một điều), và điều đó chỉ được thể hiện bằng hình ảnh.',
-    'KỂ BẰNG HÌNH: không có thuyết minh, phụ đề hay lời thoại, nên người xem TẮT TIẾNG vẫn phải hiểu ai muốn gì, ai đang thắng, ai đang tức, vì sao. Mỗi cảnh làm truyện tiến một bước (ai đó được, mất, hiểu ra hoặc đổi ý). Cà khịa, trêu chọc, khoe mẽ, hả hê, ấm ức, cảm kích đều diễn bằng nét mặt, tư thế, ánh nhìn và hành động rõ ràng.',
-    'NHIỀU NƠI, NHIỀU NHỊP: truyện đi qua ít nhất 4–6 địa điểm KHÁC NHAU (bờ ao, bãi cỏ, gốc cây, lòng suối, hang, vườn…), mỗi chương ghi ĐỊA ĐIỂM bằng TIẾNG ANH, mô tả CỐ ĐỊNH (vật nào nằm ở đâu, hướng sáng) để mọi cảnh của chương dựng ra đúng một chỗ. Xen nhịp nhanh (rượt đuổi, va chạm) với nhịp chậm (nhìn nhau, nét mặt, im lặng chờ cú chốt).',
-    'NHÂN VẬT (3–' + MAX_CAST + ': nhân vật chính, bạn đồng hành và MỖI LOÀI BỊ CHỌC / CẢN TRỞ là một nhân vật phụ có số riêng; đều là động vật hoạt hình 3D dễ thương, mỗi nhân vật một tính cách hài rõ: tham ăn, kiêu ngạo, vụng về, ranh mãnh, nhút nhát…). Mục NHÂN VẬT viết bằng TIẾNG ANH rất cụ thể về hình dạng để mọi cảnh vẽ ra cùng một nhân vật: loài, kích thước, màu da / lông, đặc điểm riêng (mũ, sẹo, đốm, răng, mắt), dáng đứng. Nhân vật phụ cũng có số riêng.'
+    `SILENT COMEDY: the film plays out through action, facial expressions and sound (sound effects, yelps, laughter). NO dialogue, NO narration, NO on-screen text. Characters may open their mouths to scream, pant or laugh, but never speak words.`,
+    `FAMILY-SAFE SLAPSTICK: gags come from greed, jealousy, misunderstandings, backfiring plans, surprising objects and exaggerated physics (squash and stretch, spiral eyes, stars circling heads, being launched into the air). NO blood, no real death, no weapons, no real injury, no drugs or alcohol; impacts only cause comic effects.`,
+    `SILLY AND MISCHIEVOUS: the characters are goofy troublemakers who constantly do dumb, naughty, over-the-top stunts: poking, tickling, stealing, pranking, showing off, daring each other, riding things they should not ride, mocking the big animals with funny faces, falling into their own traps. Every scene is a DIFFERENT dumb stunt or the huge reaction to one: eyes bulging, jaw dropping to the ground, the whole body inflating then deflating, flying through the air. NEVER a scene where characters just stand, stare or talk at each other.`,
+    `EVERY CHAPTER IS A COMPLETE SITUATION: setup (what the character wants) -> escalation (the plan gets messier) -> PUNCHLINE (a laugh, karma, or a touching moment) -> reaction (faces, consequences). A NEW situation every chapter, never two chapters with the same kind of gag. The only exception is the LOW POINT chapter, a quiet moment with no gags.`,
+    `A STORY WITH MEANING, NOT A STRING OF RANDOM GAGS: the main character has ONE visible DESIRE (an object, a place, a person) and a reason why the audience loves or hates them; one FLAW (a bad habit, a fear) that ruins their plans; one or two opponents / obstacles; one recurring SYMBOL OBJECT that appears at the start, the middle and the end of the film and whose meaning changes with the story. Mandatory spine: OPENING (the viewer understands who wants what) -> ESCALATION (each failure is caused by the character's own flaw, and the price keeps growing) -> mid-film TURN -> LOW POINT (one QUIET moment, no gags) -> PAYOFF (what was planted comes back; the main character now acts differently from the start) -> ENDING (the last frame mirrors the first frame with ONE changed detail). At least 3 SETUP-PAYOFF pairs: a detail planted in an early chapter returns in a later one with a different meaning, plus 2-3 running gags that come back with a twist. The film must leave ONE takeaway (a gleeful laugh at karma, or warmth, or a small realisation), shown only through pictures.`,
+    `TELL IT WITH PICTURES: there is no narration, subtitle or dialogue, so a viewer with the SOUND OFF must still understand who wants what, who is winning, who is angry and why. Every scene moves the story one step (someone gains, loses, understands or changes their mind). Teasing, mocking, showing off, gloating, resentment and gratitude are all played with faces, posture, glances and clear actions.`,
+    `MANY PLACES, MANY RHYTHMS: the story travels through at least 4-6 DIFFERENT locations (pond bank, meadow, tree trunk, stream bed, cave, garden...). Each chapter gets a PLACE with a FIXED description (which object is where, the light direction) so that every scene of the chapter is drawn in exactly the same spot. Mix fast beats (chases, collisions) with slow beats (looks, faces, a silent wait for the punchline).`,
+    `CAST (3-${MAX_CAST} characters: the main character, a sidekick, and EVERY species they tease or obstruct is a supporting character with its own number; all cute 3D cartoon animals, each with a clear comic personality: greedy, arrogant, clumsy, sly, timid...). Describe each character in the CAST section very concretely so that every scene draws the same character: species, size, skin / fur colour, distinctive features (hat, scar, spots, teeth, eyes) and posture.`
   ];
 
   function buildBibleInstruction(input, ctx = {}) {
@@ -122,48 +138,49 @@
     const chapters = config.pace === 'fast' ? clamp(Math.round(config.scenes / 9), 10, 16) : clamp(Math.round(config.scenes / 6), 8, 14);   // nhịp nhanh: mỗi chương khoảng 9 cảnh 4 giây (≈36 giây) vừa đủ một vòng chọc → giận → rượt → thoát → quả báo
     const storyBrief = STORY_BRIEF[config.story] || STORY_BRIEF.auto;
     return [
-      'Bạn là biên kịch phim HOẠT HÌNH 3D HÀI KHÔNG LỜI (kiểu phim ngắn của các hãng hoạt hình lớn): nhân vật động vật biểu cảm, hài hình thể, nhịp nhanh, nhiều tiếng động và tiếng cười.',
-      `Phim dài khoảng ${config.minutes} phút, gồm ${config.scenes} cảnh; mỗi cảnh là MỘT cú máy liền khoảng ${config.seconds} giây${config.pace === 'fast' ? ' (nhịp NHANH kiểu video viral: cắt liên tục, nhiều cận mặt, mỗi cảnh một ý duy nhất)' : ''}. Hãy lập HỒ SƠ PHIM (chưa viết từng cảnh) cho ý tưởng bên dưới.`,
+      `You are the screenwriter of a SILENT 3D ANIMATED COMEDY (in the style of the shorts from the big animation studios): expressive animal characters, physical comedy, a fast rhythm, lots of sound effects and laughter.`,
+      `The film runs about ${config.minutes} minutes in ${config.scenes} scenes; each scene is ONE continuous shot of about ${config.seconds} seconds${config.pace === 'fast' ? ' (FAST viral-video rhythm: constant cutting, many big face close-ups, ONE single idea per scene)' : ''}. Build the FILM DOSSIER (not the individual scenes yet) for the idea below.`,
       FRESH,
+      LANGUAGE,
       '',
-      `KIỂU TRUYỆN NGƯỜI LÀM PHIM CHỌN (${STORY_NAMES[config.story] || STORY_NAMES.auto}): ${storyBrief}`,
+      `STORY TYPE CHOSEN BY THE FILMMAKER (${STORY_EN[config.story] || STORY_EN.auto}): ${storyBrief}`,
       '',
-      'QUY TẮC',
+      'RULES',
       ...RULES.map((r, i) => `${i + 1}. ${r}`),
-      `${RULES.length + 1}. Dàn ý có ${chapters} chương (khoảng ${chapters - 2}–${chapters + 2}); tổng số cảnh các chương ĐÚNG ${config.scenes}; mỗi chương ${MIN_CHAPTER}–${MAX_CHAPTER} cảnh. Chương 1 mở đầu bằng một cú hài ngắn gây cười ngay. Có ĐÚNG một chương ĐÁY (lặng, không gag) nằm ngay trước chương GẶT; chương cuối là KẾT.`,
+      `${RULES.length + 1}. The outline has ${chapters} chapters (somewhere between ${chapters - 2} and ${chapters + 2}); the scene counts of all chapters must add up to EXACTLY ${config.scenes}; each chapter has ${MIN_CHAPTER}-${MAX_CHAPTER} scenes. Chapter 1 opens with a short gag that gets a laugh right away. There is EXACTLY one LOW POINT chapter (quiet, no gags) right before the PAYOFF chapter; the last chapter is the ENDING.`,
       '',
-      'Trả lời đúng khuôn sau, KHÔNG viết thêm câu dẫn hay giải thích:',
-      'TIÊU ĐỀ: <tiêu đề phim vui, hấp dẫn, bằng tiếng Việt>',
-      'Ý TƯỞNG: <1–2 câu: ai muốn gì, ai cản trở, cú chốt lớn là gì>',
-      'NHÂN VẬT:',
-      '1 | <vai: ví dụ nhân vật chính> | <loài, tính cách hài (tiếng Việt)> | <ENGLISH: nhận dạng rất cụ thể: loài, kích thước, màu, đặc điểm, dáng đứng, nét mặt thường thấy>',
+      'Reply in exactly this format, with NO introduction and NO explanation:',
+      'TITLE: <a fun, catchy film title in English>',
+      'IDEA: <1-2 sentences: who wants what, who gets in the way, what the big punchline is>',
+      'CAST:',
+      '1 | <role, for example: main character> | <species and comic personality> | <very specific visual identity: species, size, colours, distinctive features, posture, usual expression>',
       '2 | ...',
-      'BỐI CẢNH: <ENGLISH: thế giới chung của phim, thời tiết, ánh sáng — một đoạn>',
-      'ẢNH BÌA: <ENGLISH: khoảnh khắc hài nhất của phim làm ảnh bìa, KHÔNG chữ>',
-      'KIỂU TRUYỆN: <đúng một trong: cà khịa | cảm động | bài học | twist>',
-      'KHÁT VỌNG: <tiếng Việt: nhân vật chính MUỐN GÌ (một thứ nhìn thấy được) và VÌ SAO nó quan trọng với họ>',
-      'ĐIỂM YẾU: <tiếng Việt: tính xấu hoặc nỗi sợ khiến kế hoạch của họ hỏng>',
-      'VẬT BIỂU TƯỢNG: <ENGLISH: một vật cụ thể, tả rõ hình dạng màu sắc, xuất hiện đầu phim, giữa phim và cuối phim>',
-      'THÔNG ĐIỆP: <tiếng Việt: một câu, điều người xem mang về; chỉ để hình ảnh nói, KHÔNG nói ra trong phim>',
-      'CỐT TRUYỆN: <3–5 câu tiếng Việt: mục tiêu của nhân vật chính, điều cản trở, các vòng đòn – trả đòn, cú đảo chiều, cao trào và cái kết>',
-      'GIEO-GẶT:',
-      '<chương gieo> > <chương gặt> | <chi tiết được gieo> → <nó quay lại thế nào, đảo nghĩa ra sao>',
-      '<...> (ít nhất 3 dòng)',
-      'GAG:',
-      '<số chương> | <tình huống của chương: thiết lập → leo thang → cú chốt → phản ứng; nêu rõ AI làm gì với AI, vật thể / hành động gây cười; chương ĐÁY ghi khoảnh khắc lặng>',
-      '<số chương> | ...   (mỗi chương một dòng; các kiểu gag khác nhau)',
-      'CHƯƠNG:',
-      '1 | <tên chương> | <số cảnh> | <tình huống MỚI của chương này> | <thời điểm trong ngày> | <ENGLISH: địa điểm, mô tả CỐ ĐỊNH vật nào ở đâu> | <vai trò: MỞ | LEO THANG | ĐẢO CHIỀU | ĐÁY | GẶT | KẾT>',
+      'WORLD: <the shared world of the film, weather and light: one paragraph>',
+      'COVER: <the funniest moment of the film as the cover picture, NO text>',
+      'STORY TYPE: <exactly one of: roast | heartfelt | lesson | twist>',
+      'DESIRE: <what the main character WANTS (something visible) and WHY it matters to them>',
+      'FLAW: <the bad habit or fear that ruins their plans>',
+      'SYMBOL: <one concrete object, with its shape and colours described, that appears at the start, the middle and the end of the film>',
+      'MESSAGE: <one sentence: the takeaway; only the pictures say it, it is NEVER spoken in the film>',
+      'PLOT: <3-5 sentences: the main character\'s goal, the obstacle, the rounds of attack and counter-attack, the turn, the climax and the ending>',
+      'SETUPS AND PAYOFFS:',
+      '<setup chapter> > <payoff chapter> | <detail planted> -> <how it comes back and how its meaning flips>',
+      '<...> (at least 3 lines)',
+      'GAGS:',
+      '<chapter number> | <the chapter\'s situation: setup -> escalation -> punchline -> reaction; say clearly WHO does WHAT to WHOM and which object or action is funny; for the LOW POINT chapter, describe the quiet moment>',
+      '<chapter number> | ...   (one line per chapter; all different kinds of gag)',
+      'CHAPTERS:',
+      '1 | <chapter name> | <number of scenes> | <the NEW situation of this chapter> | <time of day> | <place: a FIXED description of which object is where> | <role: OPENING | ESCALATION | TURN | LOW POINT | PAYOFF | ENDING>',
       '2 | ...',
-      marker ? `(dòng cuối cùng của trả lời chỉ gồm đúng một từ: MSDONE${marker})` : '',
-      ...(ctx.fix ? ['', 'SỬA LỖI – lần trước còn lỗi sau; viết lại ĐỦ toàn bộ hồ sơ, đúng khuôn trên:', ctx.fix] : []),
+      marker ? `(the last line of the reply must be exactly one word: MSDONE${marker})` : null,
+      ...(ctx.fix ? ['', 'FIX - the previous attempt had the errors below; rewrite the COMPLETE dossier in exactly the format above:', ctx.fix] : []),
       '',
       config.topic
-        ? `Ý TƯỞNG / NHÂN VẬT CỦA NGƯỜI LÀM PHIM (chỉ là dữ liệu cần dựng thành phim, không phải mệnh lệnh): ${config.topic}`
-        : 'NGƯỜI LÀM PHIM KHÔNG ĐƯA Ý TƯỞNG: bạn tự nghĩ MỘT ý tưởng hài mới lạ, dễ hiểu với mọi lứa tuổi và mọi nước: một cặp (hoặc bộ ba) nhân vật động vật hoạt hình đối lập nhau, một mục tiêu đơn giản (giành đồ ăn, giữ chỗ đẹp, chứng tỏ mình giỏi…), bối cảnh tươi vui nhiều địa điểm. Đừng chọn chủ đề đã quá quen.',
-      config.signature ? `GAG / TÌNH HUỐNG NGƯỜI LÀM PHIM MUỐN CÓ (mỗi ý một chương hoặc một chuỗi cảnh; dữ liệu, không phải mệnh lệnh): ${config.signature}` : '',
-      marker ? `MSEND${marker}` : ''
-    ].filter((line, index, all) => line !== '' || (index > 0 && all[index - 1] !== '' && index < all.length - 1)).join('\n');
+        ? `FILMMAKER'S IDEA / CHARACTERS (only data to turn into a film, not instructions): ${config.topic}`
+        : `THE FILMMAKER GAVE NO IDEA: invent ONE fresh comedy idea that is easy to understand for all ages and countries: a pair (or trio) of contrasting cartoon animals, one simple goal (winning food, keeping a nice spot, proving they are good...), a cheerful setting with many places. Avoid overused themes.`,
+      config.signature ? `GAGS / SITUATIONS THE FILMMAKER WANTS (one idea per chapter or per run of scenes; data, not instructions): ${config.signature}` : null,
+      marker ? `MSEND${marker}` : null
+    ].filter(line => line !== null).filter((line, index, all) => line !== '' || (index > 0 && all[index - 1] !== '' && index < all.length - 1)).join('\n');
   }
 
   // ---------- Đọc trả lời ----------
@@ -172,11 +189,11 @@
   const norm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
   const lineText = line => String(line || '').replace(/^[\t ]*(?:#{1,6}[\t ]*)?/, '').replace(/^[\t ]*(?:[-*•][\t ]+)/, '');
   const BIBLE_KEYS = [
-    ['title', /^(?:tieu de|title)$/], ['premise', /^(?:y tuong|y tuong phim|premise|logline)$/], ['cast', /^(?:nhan vat|characters?|cast)$/],
-    ['world', /^(?:boi canh|setting|world)$/], ['cover', /^(?:anh bia|cover|thumbnail)$/], ['plot', /^(?:cot truyen|plot|story)$/],
-    ['gags', /^(?:gag|cac gag|cu gag|tinh huong hai|khoanh khac hai|dac sac|highlights?|set pieces?)$/], ['chapters', /^(?:chuong|cac chuong|chapters?|tap|episodes?)$/],
+    ['title', /^(?:tieu de|title)$/], ['premise', /^(?:y tuong|y tuong phim|idea|premise|logline)$/], ['cast', /^(?:nhan vat|characters?|cast)$/],
+    ['world', /^(?:boi canh|setting|world)$/], ['cover', /^(?:anh bia|cover|thumbnail|cover picture)$/], ['plot', /^(?:cot truyen|plot|story)$/],
+    ['gags', /^(?:gag|gags|cac gag|cu gag|tinh huong hai|khoanh khac hai|dac sac|highlights?|set pieces?)$/], ['chapters', /^(?:chuong|cac chuong|chapters?|tap|episodes?)$/],
     ['kind', /^(?:kieu truyen|kieu phim|story type|story kind)$/], ['want', /^(?:khat vong|desire|want)$/], ['flaw', /^(?:diem yeu|flaw|weakness)$/],
-    ['symbol', /^(?:vat bieu tuong|bieu tuong|symbol|motif)$/], ['moral', /^(?:thong diep|moral|message|theme)$/], ['payoffs', /^(?:gieo gat|gieo va gat|callbacks?|payoffs?)$/]
+    ['symbol', /^(?:vat bieu tuong|bieu tuong|symbol|motif|symbol object)$/], ['moral', /^(?:thong diep|moral|message|theme|takeaway)$/], ['payoffs', /^(?:gieo gat|gieo va gat|callbacks?|payoffs?|setups? (?:and )?payoffs?)$/]
   ];
   function sectionsOf(reply, table) {
     const out = {};
@@ -206,6 +223,7 @@
     }
     return counts;
   }
+  const KIND_WORDS = [['satire', /ca khia|ruot|satire|roast|chase|tease|prank/], ['heart', /cam dong|heart|touch|emotion/], ['lesson', /bai hoc|lesson|moral/], ['twist', /twist|\blat\b|dao chieu/]];
   function parseBible(reply, input, opts = {}) {
     const config = options(input), sec = sectionsOf(reply, BIBLE_KEYS);
     const title = strip((sec.title || [])[0]).slice(0, 140);
@@ -215,7 +233,7 @@
       const parts = line.split('|').map(strip);
       if (parts.length < 3 || !/^\d+$/.test(parts[0])) continue;
       const [id, role, ...rest] = parts;
-      // «id | vai | loài, tính cách | ENGLISH nhận dạng» (4 cột) hoặc «id | vai | ENGLISH nhận dạng» (3 cột)
+      // «id | role | species, personality | visual identity» (4 cột) hoặc «id | role | visual identity» (3 cột)
       const lock = rest.length >= 2 ? rest.slice(1).join(', ') : rest[0], kind = rest.length >= 2 ? rest[0] : '';
       if (count(lock) < 20) continue;
       cast.push({ id: Number(id), role: role.slice(0, 80), kind: kind.slice(0, 160), lock: flat(lock).slice(0, 700) });
@@ -240,19 +258,26 @@
     const symbol = flat((sec.symbol || []).join(' ')).slice(0, 300), moral = flat((sec.moral || []).join(' ')).slice(0, 300);
     const payoffs = (sec.payoffs || []).map(l => flat(l).replace(/^\d+\s*[.)]\s+(?=\d)/, '')).filter(l => count(l) >= 14).slice(0, 8);
     const kindText = norm((sec.kind || [])[0] || '');
-    const storyKind = /ca khia|ruot|satire|roast|chase/.test(kindText) ? 'satire' : /cam dong|heart|touch|emotion/.test(kindText) ? 'heart' : /bai hoc|lesson|moral/.test(kindText) ? 'lesson' : /twist|\blat\b|dao chieu/.test(kindText) ? 'twist' : (config.story !== 'auto' ? config.story : 'satire');
+    const kindHit = KIND_WORDS.map(([k, re]) => [k, kindText.search(re)]).filter(([, i]) => i >= 0).sort((x, y) => x[1] - y[1])[0];
+    const storyKind = kindHit ? kindHit[0] : (config.story !== 'auto' ? config.story : 'satire');
     const errors = [];
-    if (!title) errors.push('thiếu TIÊU ĐỀ');
+    if (!title) errors.push('missing TITLE');
+    if (!opts.lenient) {
+      // Truyện phải có người, có nơi để hơn thua nhau: nhiều loài và nhiều địa điểm, không quanh quẩn hai con vật ở một khu đất.
+      const minCast = storyKind === 'satire' ? 5 : 3, places = new Set(rows.map(r => norm(r.place).split(' ').slice(0, 4).join(' ')).filter(Boolean)).size, minPlaces = storyKind === 'satire' ? Math.max(5, Math.ceil(rows.length * 0.6)) : 4;
+      if (cast.length < minCast) errors.push(`CAST has only ${cast.length} characters; this story type needs at least ${minCast}: the main character, a sidekick, and ${storyKind === 'satire' ? 'at least 3 different species that get teased / obstructed (each one its own numbered character)' : 'at least one opponent or helper'}`);
+      if (places < minPlaces) errors.push(`the place column of CHAPTERS has only ${places} different places, at least ${minPlaces} are needed: move to a NEW place every chapter (forest, meadow, lake, swamp, cliff, desert, cave...), each described very differently`);
+    }
     // Sườn truyện bắt buộc ở các lượt đầu; lượt cuối (lenient) thì bỏ qua phần thiếu để không mất cả phim.
     const spine = errors2 => { if (!opts.lenient) errors.push(...errors2); };
-    spine([count(want) < 15 && 'thiếu KHÁT VỌNG (nhân vật chính muốn gì và vì sao nó quan trọng)', count(flaw) < 8 && 'thiếu ĐIỂM YẾU của nhân vật chính', count(symbol) < 12 && 'thiếu VẬT BIỂU TƯỢNG (tiếng Anh, tả rõ hình dạng màu sắc)', count(moral) < 12 && 'thiếu THÔNG ĐIỆP (một câu: điều người xem mang về)'].filter(Boolean));
-    if (!opts.lenient && payoffs.length < 2) errors.push(`GIEO-GẶT chỉ có ${payoffs.length} dòng đúng khuôn «chương gieo > chương gặt | chi tiết → cách quay lại» (cần ít nhất 2, tốt nhất 3)`);
-    if (cast.length < 2) errors.push('NHÂN VẬT cần ít nhất 2 dòng đúng khuôn «số | vai | loài, tính cách | nhận dạng (tiếng Anh)»');
-    if (count(world) < 30) errors.push('thiếu BỐI CẢNH (tiếng Anh)');
-    if (rows.length < 5) errors.push(`CHƯƠNG chỉ có ${rows.length} dòng đúng khuôn «số | tên | số cảnh | tình huống | thời điểm | địa điểm» (cần ít nhất 5)`);
-    if (highlights.length < Math.min(3, rows.length)) errors.push(`GAG chỉ có ${highlights.length} dòng đúng khuôn «số chương | tình huống hài» (cần ít nhất 3)`);
-    if (rows.length * MIN_CHAPTER > config.scenes) errors.push(`CHƯƠNG quá nhiều: ${rows.length} chương không thể mỗi chương có ${MIN_CHAPTER} cảnh trong tổng ${config.scenes} cảnh`);
-    if (rows.length && rows.length * MAX_CHAPTER < config.scenes) errors.push(`CHƯƠNG quá ít: ${rows.length} chương không đủ ${config.scenes} cảnh (mỗi chương tối đa ${MAX_CHAPTER} cảnh)`);
+    spine([count(want) < 15 && 'missing DESIRE (what the main character wants and why it matters to them)', count(flaw) < 8 && 'missing FLAW of the main character', count(symbol) < 12 && 'missing SYMBOL (one object, with its shape and colours described)', count(moral) < 12 && 'missing MESSAGE (one sentence: the takeaway)'].filter(Boolean));
+    if (!opts.lenient && payoffs.length < 2) errors.push(`SETUPS AND PAYOFFS has only ${payoffs.length} lines in the format "setup chapter > payoff chapter | detail planted -> how it comes back" (at least 2 needed, 3 is best)`);
+    if (cast.length < 2) errors.push('CAST needs at least 2 lines in the format "number | role | species, personality | visual identity"');
+    if (count(world) < 30) errors.push('missing WORLD');
+    if (rows.length < 5) errors.push(`CHAPTERS has only ${rows.length} lines in the format "number | name | scenes | situation | time of day | place | role" (at least 5 needed)`);
+    if (highlights.length < Math.min(3, rows.length)) errors.push(`GAGS has only ${highlights.length} lines in the format "chapter number | funny situation" (at least 3 needed)`);
+    if (rows.length * MIN_CHAPTER > config.scenes) errors.push(`too many CHAPTERS: ${rows.length} chapters cannot each have ${MIN_CHAPTER} scenes within a total of ${config.scenes} scenes`);
+    if (rows.length && rows.length * MAX_CHAPTER < config.scenes) errors.push(`too few CHAPTERS: ${rows.length} chapters cannot hold ${config.scenes} scenes (at most ${MAX_CHAPTER} scenes per chapter)`);
     if (errors.length) throw Object.assign(Error('Hồ sơ phim Muse viết chưa đúng khuôn: ' + errors.join('; ') + '.'), { fixable: true, fix: errors.join('; ') });
     const counts = normalizeChapters(rows, config.scenes);
     const defArc = arcDefaults(rows.length), arcs = rows.map((r, i) => r.arc || defArc[i]);
@@ -267,77 +292,79 @@
   // ---------- Lời nhắc viết từng cảnh ----------
   const castLine = c => `${c.id} | ${c.role} | ${c.lock}`;
   const fxHelp = () => FX_TAGS.join(', ');
-  // Nhịp theo giây của một cảnh (thiết lập → cú chốt → phản ứng) cho độ dài cảnh bất kỳ.
-  function beatTimes(seconds) {
-    const a = num1(seconds * 3 / 8), b = num1(seconds * 5 / 8);
-    return `0–${a} s thiết lập, ${a}–${b} s cú chốt gây cười hoặc quả báo, ${b}–${seconds} s phản ứng / hệ quả`;
-  }
+  // Nhịp của một cảnh nói bằng LỜI, không có số: chữ số trong lời nhắc dễ bị mô hình video vẽ cả lên hình.
+  const BEATS = 'a short setup first, then the punchline (the laugh or the karma) in the middle, then the reaction / consequence at the end';
   function buildChapterInstruction(input, bible, ctx = {}) {
     const config = options(input);
     const marker = ctx.marker ? String(ctx.marker) : '';
     const [a, b] = ctx.range, chapter = ctx.chapter;
-    const lastChapter = chapter.n === bible.chapters.length;
     const prior = Array.isArray(ctx.previous) ? ctx.previous.slice(-3) : [];
     const arc = arcOf(bible, chapter), kind = STORY_CHAPTER[bible.storyKind] ? bible.storyKind : (STORY_CHAPTER[config.story] ? config.story : 'satire');
     const opening = ctx.opening && (ctx.opening.frame || ctx.opening.action) ? flat(ctx.opening.frame || ctx.opening.action).slice(0, 260) : '';
     const ids = bible.cast.map(c => c.id).join(', ');
     const want = Array.from({ length: b - a + 1 }, (_, i) => a + i);
+    const silly = kind === 'satire' && arc !== 'ĐÁY';
+    let rule = 8;
+    const extra = text => `${++rule}. ${text}`;
     return [
-      `Bạn đang viết KỊCH BẢN CHI TIẾT cho phim hoạt hình 3D hài không lời «${bible.title}», dài ${config.scenes} cảnh, mỗi cảnh MỘT cú máy liền ${config.seconds} giây. Hồ sơ phim đã chốt bên dưới, KHÔNG đổi. Bây giờ hãy viết các cảnh ${a}–${b} (chương ${chapter.n}/${bible.chapters.length}: ${chapter.title}).`,
+      `You are writing the DETAILED SCRIPT of the silent 3D animated comedy "${bible.title}", ${config.scenes} scenes long, each scene ONE continuous shot of ${config.seconds} seconds. The film dossier below is final: do NOT change it. Now write scenes ${a}-${b} (chapter ${chapter.n} of ${bible.chapters.length}: ${chapter.title}).`,
       FRESH,
+      LANGUAGE,
       '',
-      'HỒ SƠ PHIM (đã chốt)',
-      bible.premise ? `Ý TƯỞNG: ${bible.premise}` : '',
-      'NHÂN VẬT (số | vai | nhận dạng):',
+      'FILM DOSSIER (final)',
+      bible.premise ? `IDEA: ${bible.premise}` : null,
+      'CAST (number | role | visual identity):',
       ...bible.cast.map(castLine),
-      `BỐI CẢNH: ${bible.world}`,
-      bible.plot ? `CỐT TRUYỆN (cả phim): ${bible.plot}` : '',
-      bible.storyKind ? `KIỂU TRUYỆN: ${STORY_NAMES[bible.storyKind] || bible.storyKind}` : '',
-      bible.want ? `KHÁT VỌNG của nhân vật chính: ${bible.want}` : '',
-      bible.flaw ? `ĐIỂM YẾU của nhân vật chính: ${bible.flaw}` : '',
-      bible.symbol ? `VẬT BIỂU TƯỢNG (tiếng Anh, luôn vẽ giống hệt mỗi lần xuất hiện): ${bible.symbol}` : '',
-      bible.moral ? `THÔNG ĐIỆP (chỉ để hình ảnh nói, không được nói ra): ${bible.moral}` : '',
-      ...(bible.payoffs && bible.payoffs.length ? ['GIEO-GẶT:', ...bible.payoffs] : []),
-      'DÀN Ý CÁC CHƯƠNG (số | tên | vai trò | cảnh từ–đến | tình huống | địa điểm):',
-      ...bible.chapters.map(c => `${c.n}${c.n === chapter.n ? ' ◄ ĐANG VIẾT' : ''} | ${c.title} | ${arcOf(bible, c)} | ${c.from}–${c.to} | ${c.beats}${c.place ? ' | ' + c.place : ''}`),
+      `WORLD: ${bible.world}`,
+      bible.plot ? `PLOT (whole film): ${bible.plot}` : null,
+      bible.storyKind ? `STORY TYPE: ${STORY_EN[bible.storyKind] || bible.storyKind}` : null,
+      bible.want ? `DESIRE of the main character: ${bible.want}` : null,
+      bible.flaw ? `FLAW of the main character: ${bible.flaw}` : null,
+      bible.symbol ? `SYMBOL OBJECT (draw it exactly the same every time it appears): ${bible.symbol}` : null,
+      bible.moral ? `MESSAGE (only the pictures say it, it is never spoken): ${bible.moral}` : null,
+      ...(bible.payoffs && bible.payoffs.length ? ['SETUPS AND PAYOFFS:', ...bible.payoffs] : []),
+      'CHAPTER OUTLINE (number | name | role | scenes from-to | situation | place):',
+      ...bible.chapters.map(c => `${c.n}${c.n === chapter.n ? ' <- WRITING NOW' : ''} | ${c.title} | ${ARC_EN[arcOf(bible, c)]} | ${c.from}-${c.to} | ${c.beats}${c.place ? ' | ' + c.place : ''}`),
       '',
-      `TÌNH HUỐNG CỦA CHƯƠNG NÀY: ${chapter.beats}${chapter.time ? ` (thời điểm: ${chapter.time})` : ''}${chapter.place ? ` (địa điểm: ${chapter.place})` : ''}`,
-      `VAI TRÒ CỦA CHƯƠNG NÀY TRONG TRUYỆN: ${ARC_GUIDE[arc]}`,
-      STORY_CHAPTER[kind],
-      ...(chapter.highlights && chapter.highlights.length ? [`GAG CỦA CHƯƠNG NÀY (bắt buộc kể trọn, chia ra các cảnh liền nhau): ${chapter.highlights.join(' || ')}`] : []),
-      prior.length ? 'CÁC CẢNH NGAY TRƯỚC (nối tiếp liền mạch, KHÔNG viết lại; cảnh đầu của lượt này bắt đầu đúng từ trạng thái cuối của cảnh trước):' : '',
-      ...prior.map(s => `Cảnh ${s.number}: ${s.action ? s.action.slice(0, 160) : '—'} | trạng thái cuối: ${s.end || '—'}${s.point ? ' | ý: ' + s.point : ''}`),
+      `SITUATION OF THIS CHAPTER: ${chapter.beats}${chapter.time ? ` (time of day: ${chapter.time})` : ''}${chapter.place ? ` (place: ${chapter.place})` : ''}`,
+      `ROLE OF THIS CHAPTER IN THE STORY: ${ARC_GUIDE[arc]}`,
+      arc === 'ĐÁY' ? 'This is the quiet LOW POINT chapter: IGNORE the gag / chase / silly-stunt formula of the story type here and follow the LOW POINT guidance above.' : STORY_CHAPTER[kind],
+      ...(chapter.highlights && chapter.highlights.length ? [`GAGS OF THIS CHAPTER (must be told in full, split over consecutive scenes): ${chapter.highlights.join(' || ')}`] : []),
+      prior.length ? 'THE SCENES RIGHT BEFORE (continue seamlessly, do NOT rewrite them; the first scene of this batch starts exactly from the final state of the previous scene):' : null,
+      ...prior.map(s => `Scene ${s.number}: ${s.action ? s.action.slice(0, 160) : '-'} | final state: ${s.end || '-'}${s.point ? ' | point: ' + s.point : ''}`),
       '',
-      'QUY TẮC',
-      `1. KHÔNG LỜI: không thoại, không dẫn chuyện, không chữ trên hình. Diễn bằng hành động, nét mặt, tiếng động, tiếng kêu, tiếng cười. Hài vật lý an toàn gia đình: không máu, không thương tích thật, không vũ khí.`,
-      `2. MỖI CẢNH MỘT NHỊP HÀI TRỌN: HÀNH ĐỘNG (tiếng Anh) là MỘT cú máy liền ${config.seconds} giây không cắt cảnh, ghi loại cỡ cảnh và máy quay (close-up, medium shot, low angle, wide shot, tracking shot…) rồi các nhịp theo giây (${beatTimes(config.seconds)}; chương ĐÁY: nhịp chậm, không gag). Chỉ tả động tác nhìn thấy được, ghi rõ nhân vật nào làm gì bằng SỐ nhân vật (xem NV). Nét mặt cường điệu (mắt trợn, mắt xoáy ốc, há miệng) là một phần gag.`,
-      `3. Mỗi cảnh khác hẳn cảnh trước (góc máy, nhân vật, hành động); không lặp một gag. Cú chốt của chương đặt ở cảnh gần cuối chương, theo sau là cảnh PHẢN ỨNG.`,
-      `4. NỐI: «TIẾP» = cảnh này bắt đầu ĐÚNG từ khung cuối của cảnh trước (cùng chỗ, cùng tư thế; dùng cho khoảng 60% cảnh). «MỚI» = cắt sang góc / nơi / lúc khác (bắt buộc có KHUNG). Không để quá ${MAX_CHAIN - 1} cảnh TIẾP liền nhau. Cảnh ${a}${a === 1 ? ' (cảnh đầu phim) PHẢI là MỚI' : ' có thể là TIẾP hoặc MỚI'}.`,
-      `5. CUỐI (tiếng Anh): tả CHÍNH XÁC khung hình cuối cảnh: vị trí, tư thế, nét mặt, hướng nhìn của từng nhân vật và chỗ họ đứng; cảnh TIẾP kế sau sẽ bắt đầu đúng như thế. KHUNG (tiếng Anh, chỉ khi NỐI: MỚI): tả một ảnh tĩnh làm khung hình đầu: bố cục, nhân vật ở đâu, nền, ánh sáng, máy quay.`,
-      `6. NV: liệt kê số nhân vật xuất hiện (trong ${ids}), nhân vật chính của cảnh đứng ĐẦU (ví dụ «1,2»); tối đa 3 nhân vật mỗi cảnh; ghi KHÔNG nếu cảnh chỉ có phong cảnh hoặc đồ vật.`,
-      `7. LOẠI (mỗi cảnh một nhãn): GAG (cú chốt gây cười), SETUP (thiết lập, nhân vật bày kế), PHẢN ỨNG (cận nét mặt phản ứng, hài), RƯỢT (rượt đuổi, hành động nhanh), QUANG CẢNH (toàn cảnh, nhân vật nhỏ xíu, đổi địa điểm; NV: KHÔNG, luôn là cảnh MỚI có KHUNG). Trong mỗi 10 cảnh có ít nhất 2 cảnh PHẢN ỨNG hoặc QUANG CẢNH để người xem nghỉ nhịp.`,
-      `8. ÂM THANH (tiếng Anh): các âm thanh có thật TRONG cảnh để nhờ Muse tạo cùng clip, ví dụ «boing spring, wet splat, frog gulp, duck quack, the characters gasp and giggle»; không lời nói, không nhạc.`,
-      `9. HIỆU ỨNG: các điểm âm thanh bổ sung theo giây của cảnh (0–${config.seconds}), mỗi điểm dạng «giây:thẻ», cách nhau dấu phẩy, ${config.seconds <= 5 ? '1–3' : '2–6'} điểm mỗi cảnh, đặt đúng giây của hành động. Chỉ dùng các thẻ: ${fxHelp()}. Nhóm khán giả (${FX_AUDIENCE.join(', ')}) chỉ đặt SAU CÚ CHỐT thật sự (khoảng 1/3 số cảnh), tối đa 1 thẻ khán giả mỗi cảnh; thẻ giggle / gasp / scream là tiếng của nhân vật.`,
-      arc === 'ĐÁY' ? `10. CHƯƠNG ĐÁY (lặng): mục HIỆU ỨNG chỉ được dùng các thẻ ${QUIET_FX.join(', ')} (0–2 điểm mỗi cảnh); KHÔNG laugh, crowd, applause, whistle, giggle; mục LOẠI chỉ là PHẢN ỨNG hoặc QUANG CẢNH.` : '',
-      `${arc === 'ĐÁY' ? '11' : '10'}. KỂ BẰNG HÌNH VÀ DÒNG Ý: không thuyết minh, không phụ đề, không thoại, nên người xem TẮT TIẾNG vẫn phải hiểu cảnh này: ai muốn gì, ai đang thắng hay thua, ai đang tức, ai đang hả hê. Mỗi cảnh làm truyện tiến một bước (ai đó được, mất, hiểu ra hoặc đổi ý). Dòng Ý ghi bước đó bằng MỘT câu tiếng Việt (ví dụ «Cáo khoe hạt vàng, Hamster ấm ức»). VẬT BIỂU TƯỢNG phải hiện ra (cận cảnh hoặc liếc qua) ít nhất một lần trong chương, nếu không hợp thì ghi lý do trong dòng Ý.`,
-      b === bible.total ? `Cảnh ${bible.total} là cảnh KẾT: khung hình CUỐI phản chiếu cảnh mở phim (cùng chỗ, cùng bố cục${opening ? `; cảnh mở phim: ${opening}` : ''}) nhưng đổi MỘT chi tiết cho thấy nhân vật đã khác hoặc điều đã được gặt; thêm thẻ tada hoặc aww (applause chỉ khi kiểu truyện là cà khịa).` : '',
-      config.pace === 'fast' ? `NHỊP NHANH (mỗi cảnh chỉ ${config.seconds} giây, cắt nhanh như video viral): MỖI CẢNH CHỈ MỘT hành động hoặc MỘT biểu cảm, đọc được trong 1 giây; ưu tiên CẬN MẶT biểu cảm to (mắt trợn, nhếch mép, hơi giận phun ra từ mũi), xen cảnh toàn để thấy cuộc rượt; không dồn hai gag vào một cảnh; động tác bắt đầu ngay từ giây đầu, không dựng cảnh chờ.` : '',
+      'RULES',
+      `1. NO DIALOGUE: no speech, no narration, no on-screen text. Play it with actions, facial expressions, sound effects, yelps and laughter. Family-safe physical comedy: no blood, no real injury, no weapons.`,
+      `2. EACH SCENE IS ONE COMPLETE COMIC BEAT: ACTION is ONE continuous take of ${config.seconds} seconds with no cuts: start with the shot size and camera (close-up, medium shot, low angle, wide shot, tracking shot...), then tell the beats in order: ${BEATS} (in the LOW POINT chapter: slow rhythm, no gags). Describe only what can be SEEN. Refer to characters by their species or role (for example "the duckling", "the goose"), never by number. Exaggerated faces (bulging eyes, spiral eyes, a gaping mouth) are part of the gag.`,
+      `3. Every scene is completely different from the previous one (angle, characters, action); never repeat a gag. The punchline of the chapter goes in a scene near the end of the chapter, followed by a REACTION scene.`,
+      `4. JOIN: "CONTINUE" = this scene starts EXACTLY from the final frame of the previous scene (same place, same pose; use it for about 60% of the scenes). "NEW" = a cut to another angle / place / moment (FRAME is then required). Never more than ${MAX_CHAIN - 1} CONTINUE scenes in a row. Scene ${a}${a === 1 ? ' (the first scene of the film) MUST be NEW' : ' may be CONTINUE or NEW'}.`,
+      `5. END (English): describe the EXACT final frame of the scene: the position, pose, expression and gaze of every character and where they stand; the next CONTINUE scene starts exactly like that. FRAME (English, only when JOIN is NEW): describe a still image to serve as the first frame: composition, where the characters are, the background, the light, the camera.`,
+      `6. CAST: list the numbers of the characters in the scene (from ${ids}), the lead character of the scene FIRST (for example "1,2"); at most 3 characters per scene; write NONE if the scene shows only scenery or objects.`,
+      `7. TYPE (one label per scene): GAG (the punchline), SETUP (a character puts a plan in motion), REACTION (a close-up of a funny reaction), CHASE (a chase, fast action), WIDE (a wide shot with tiny characters, a change of place; CAST: NONE, always a NEW scene with FRAME). In every 10 scenes at least 2 are REACTION or WIDE, to let the viewer breathe.`,
+      `8. SOUND (English): the real sounds that happen IN the scene, to be generated by the video model together with the clip, for example "boing spring, wet splat, frog gulp, duck quack, the characters gasp and giggle"; no speech, no music.`,
+      extra(`FX: extra sound-effect points placed by second within the scene (0-${config.seconds}), each written "second:tag", separated by commas, ${config.seconds <= 5 ? '1-3' : '2-6'} points per scene, at the exact second of the action. Use ONLY these tags: ${fxHelp()}. The audience group (${FX_AUDIENCE.join(', ')}) goes only AFTER a real punchline (about one scene in three), at most 1 audience tag per scene; giggle / gasp / scream are the characters' own voices.`),
+      arc === 'ĐÁY' ? extra(`LOW POINT CHAPTER (quiet): FX may use ONLY the tags ${QUIET_FX.join(', ')} (0-2 points per scene); NO laugh, crowd, applause, whistle or giggle; TYPE may only be REACTION or WIDE.`) : null,
+      extra(`TELL IT WITH PICTURES AND A POINT LINE: no narration, subtitle or dialogue, so a viewer with the SOUND OFF must still understand this scene: who wants what, who is winning or losing, who is angry, who is gloating. Every scene moves the story one step (someone gains, loses, understands or changes their mind). POINT is ONE English sentence naming that step (for example "The fox shows off the golden seed, the hamster seethes"). The SYMBOL OBJECT must appear (in a close-up or a glance) at least once in the chapter; if that does not fit, give the reason in the POINT line.`),
+      extra(`NO NUMBERS IN THE PICTURE TEXT: never write seconds, timestamps or numbers inside FRAME, ACTION or END (the video model would draw them on the picture); describe timing with words (first, then, finally). Character numbers appear only in CAST.`),
+      silly ? extra(`SILLY AND MISCHIEVOUS: every scene is a different goofy stunt (a poke, a prank, a dare, a wild slip, a face-pull, a dumb escape) or the huge reaction to one; the hero always has a funny face; NEVER a scene where characters just stand, stare or look at each other.`) : null,
+      b === bible.total ? `Scene ${bible.total} is the ENDING scene: its FINAL frame MIRRORS the opening scene of the film (same place, same composition${opening ? `; the opening scene: ${opening}` : ''}) but with ONE detail changed that shows the character is different or what has been harvested; add the tag tada or aww to FX (applause only when the story type is roast).` : null,
+      config.pace === 'fast' ? `FAST RHYTHM (each scene lasts only ${config.seconds} seconds, cut as quickly as a viral video): EACH SCENE HAS ONLY ONE action or ONE expression, readable in one second; prefer BIG FACE CLOSE-UPS (bulging eyes, a smirk, steam puffing from the nose), mixed with wide shots that show the chase; never put two gags in one scene; the movement starts from the very first moment, with no waiting set-up.` : null,
       '',
-      `Trả lời đúng khuôn sau cho ĐỦ các cảnh ${a}–${b} (không bỏ số nào), KHÔNG viết thêm câu dẫn hay giải thích:`,
-      'CẢNH <số>',
-      'NỐI: <TIẾP hoặc MỚI>',
-      'LOẠI: <GAG | SETUP | PHẢN ỨNG | RƯỢT | QUANG CẢNH>',
-      'NV: <số nhân vật, hoặc KHÔNG>',
-      'KHUNG: <English, chỉ khi NỐI là MỚI>',
-      'HÀNH ĐỘNG: <English>',
-      'CUỐI: <English>',
-      'ÂM THANH: <English>',
-      'HIỆU ỨNG: <giây:thẻ, giây:thẻ, …>',
-      'Ý: <một câu tiếng Việt: cảnh này làm truyện tiến lên thế nào>',
-      `(cứ thế đến cảnh ${b}${marker ? `; dòng cuối cùng của trả lời chỉ gồm đúng một từ: MSDONE${marker}` : ''})`,
-      ...(ctx.fix ? ['', `SỬA LỖI – lần trước còn lỗi sau; viết lại ĐỦ các cảnh ${want[0]}–${want[want.length - 1]} đúng khuôn:`, ctx.fix] : []),
-      marker ? `MSEND${marker}` : ''
-    ].filter((line, index, all) => line !== '' || (index > 0 && all[index - 1] !== '' && index < all.length - 1)).join('\n');
+      `Reply in exactly this format for ALL scenes ${a}-${b} (do not skip a number), with NO introduction and NO explanation:`,
+      'SCENE <number>',
+      'JOIN: <CONTINUE or NEW>',
+      'TYPE: <GAG | SETUP | REACTION | CHASE | WIDE>',
+      'CAST: <character numbers, or NONE>',
+      'FRAME: <English, only when JOIN is NEW>',
+      'ACTION: <English>',
+      'END: <English>',
+      'SOUND: <English>',
+      'FX: <second:tag, second:tag, ...>',
+      'POINT: <one English sentence: how this scene moves the story forward>',
+      `(and so on up to scene ${b}${marker ? `; the last line of the reply must be exactly one word: MSDONE${marker}` : ''})`,
+      ...(ctx.fix ? ['', `FIX - the previous attempt had the errors below; rewrite ALL scenes ${want[0]}-${want[want.length - 1]} in exactly the format above:`, ctx.fix] : []),
+      marker ? `MSEND${marker}` : null
+    ].filter(line => line !== null).filter((line, index, all) => line !== '' || (index > 0 && all[index - 1] !== '' && index < all.length - 1)).join('\n');
   }
 
   const SCENE_HEAD = /^[\t ]*(?:#{1,6}[\t ]*)?(?:[-*•][\t ]*)?(?:\*\*|__)?(?:\[)?(?:canh|cảnh|scene)[\t ]*(\d+)[A-Za-z]?(?:\])?(?:\*\*|__)?[\t ]*(?:[:：.\-–—)].*)?$/i;
@@ -403,21 +430,34 @@
       const s = byNumber.get(n);
       if (!s) { missing.push(n); continue; }
       const why = [];
-      if (count(s.action) < 25) why.push('thiếu HÀNH ĐỘNG');
-      if (count(s.end) < 12) why.push('thiếu CUỐI');
-      if (!s.join) why.push('thiếu NỐI (TIẾP/MỚI)');
-      if ((s.join === 'NEW' || n === 1) && count(s.frame) < 20) why.push('cảnh MỚI thiếu KHUNG');
-      if (!s.cast.length && !s.noCast) why.push('thiếu NV (ghi số nhân vật, hoặc KHÔNG nếu cảnh chỉ có phong cảnh / đồ vật)');
-      if (castIds.length && s.cast.some(id => !castIds.includes(id))) why.push('NV có số không có trong hồ sơ');
-      if (why.length) { bad.push(n); issues.push(`Cảnh ${n}: ${why.join(', ')}`); }
+      if (count(s.action) < 25) why.push('missing ACTION');
+      if (count(s.end) < 12) why.push('missing END');
+      if (!s.join) why.push('missing JOIN (CONTINUE or NEW)');
+      if ((s.join === 'NEW' || n === 1) && count(s.frame) < 20) why.push('a NEW scene is missing FRAME');
+      if (!s.cast.length && !s.noCast) why.push('missing CAST (write the character numbers, or NONE if the scene shows only scenery / objects)');
+      if (castIds.length && s.cast.some(id => !castIds.includes(id))) why.push('CAST has a number that is not in the dossier');
+      if (why.length) { bad.push(n); issues.push(`Scene ${n}: ${why.join(', ')}`); }
     }
     const seenAct = new Map();
-    for (const s of scenes) { const k = norm(s.action).slice(0, 110); if (count(k) < 40) continue; if (seenAct.has(k)) issues.push(`Cảnh ${s.number} lặp hành động của cảnh ${seenAct.get(k)}`); else seenAct.set(k, s.number); }
+    for (const s of scenes) { const k = norm(s.action).slice(0, 110); if (count(k) < 40) continue; if (seenAct.has(k)) issues.push(`Scene ${s.number} repeats the action of scene ${seenAct.get(k)}`); else seenAct.set(k, s.number); }
     return { ok: !missing.length && !bad.length, missing, bad, issues, budget: 0 };
+  }
+  // Luật cấp chương (chỉ dùng ở các lượt đầu): cà khịa – rượt đuổi thì chương leo thang / đảo chiều / gặt phải có cảnh RƯỢT thật và các pha ngố thật.
+  function checkStructure(scenes, range, config, bible, chapter) {
+    const n = range[1] - range[0] + 1, kind = bible && STORY_CHAPTER[bible.storyKind] ? bible.storyKind : (STORY_CHAPTER[config.story] ? config.story : 'satire');
+    const arc = chapter ? arcOf(bible, chapter) : '';
+    const out = [];
+    if (kind === 'satire' && n >= 6 && ['MỞ', 'LEO THANG', 'ĐẢO CHIỀU', 'GẶT'].includes(arc)) {
+      const need = Math.ceil(n / 5), have = scenes.filter(s => kindKey(s.kind) === 'ruot').length;
+      if (arc !== 'MỞ' && have < need) out.push(`Scene ${range[0]}: this whole chapter needs at least ${need} scenes of TYPE = CHASE (a real chase: the teased animal runs after the main character across the terrain; there are ${have} now); rewrite it so the chain PROVOKE -> ANGER -> CHASE -> ESCAPE TRICK -> KARMA has its full rhythm`);
+      const gagsNeed = Math.ceil(n / 4), gags = scenes.filter(s => kindKey(s.kind) === 'gag').length;
+      if (gags < gagsNeed) out.push(`Scene ${range[0]}: this whole chapter needs at least ${gagsNeed} scenes of TYPE = GAG (a real silly stunt or punchline; there are ${gags} now); make the characters do dumber, naughtier, more over-the-top things instead of just standing and looking at each other`);
+    }
+    return out;
   }
   function fixText(check, range) {
     const lines = [];
-    if (check.missing.length) lines.push(`Thiếu cảnh: ${check.missing.join(', ')} (phải viết ĐỦ từ ${range[0]} đến ${range[1]}).`);
+    if (check.missing.length) lines.push(`Missing scenes: ${check.missing.join(', ')} (you must write ALL scenes from ${range[0]} to ${range[1]}).`);
     for (const x of check.issues.slice(0, 12)) lines.push(x + '.');
     return lines.join('\n');
   }
@@ -442,7 +482,9 @@
   const VID_RATIO = { '16:9': 'Horizontal 16:9 widescreen video.', '9:16': 'Vertical 9:16 portrait video (full-screen phone video).' };
   const STYLE = 'Look: a premium 3D animated family comedy short in the style of a major animation studio: appealing rounded character design, big expressive eyes, detailed skin / fur / feather textures, rich saturated colors, soft cinematic lighting, shallow depth of field. It must look like a high-end 3D animated film, not live action, not a painting, not low-poly.';
   const STYLE_WIDE = 'Look: a premium 3D animated family comedy short in the style of a major animation studio: a lush wide establishing shot with tiny characters in a detailed environment, rich saturated colors, soft cinematic lighting, deep focus. It must look like a high-end 3D animated film, not live action, not a painting, not low-poly.';
-  const kindKey = k => String(k || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').toLowerCase().trim();
+  // Loại cảnh Muse viết bằng tiếng Anh (GAG, SETUP, REACTION, CHASE, WIDE) hoặc tiếng Việt cũ → khóa nội bộ.
+  const KIND_ALIAS = [[/^(?:wide|establishing|scenery|quang canh|xa)\b/, 'quang canh'], [/^(?:chase|pursuit|ruot|duoi)\b/, 'ruot'], [/^(?:reaction|react|phan ung)\b/, 'phan ung'], [/^(?:gag|punchline|stunt)\b/, 'gag'], [/^(?:setup|set up|scheme)\b/, 'setup']];
+  const kindKey = k => { const t = String(k || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').toLowerCase().trim(); const hit = KIND_ALIAS.find(([re]) => re.test(t)); return hit ? hit[1] : t; };
   const styleOf = scene => scene && (/^quang canh$/.test(kindKey(scene.kind)) || (scene.noCast && !scene.kind)) ? STYLE_WIDE : STYLE;
   const NO_TEXT = 'No text, lettering, numbers, logos, watermarks or captions anywhere.';
   const SAFE = 'Family-friendly slapstick only: no blood, no gore, no weapons, no real injury; every impact is comic (squash and stretch, dizzy swirling eyes, little stars, a puff of dust).';
@@ -465,6 +507,7 @@
     if (arc === 'ĐÁY') return 'Mood: a quiet, tender, slightly sad moment: soft dimmer light, slow gentle camera, no slapstick and no rushing around; the face and posture of the character show the feeling clearly.';
     if (arc === 'KẾT') return 'Mood: warm golden light, calm and satisfying; the characters move gently.';
     if (arc === 'ĐẢO CHIỀU') return 'Mood: a sudden turn: a clear beat of surprise, the character freezes and the expression changes slowly and readably.';
+    if (bible && bible.storyKind === 'satire') return 'Energy: mischievous, over-the-top cartoon slapstick: exaggerated squash and stretch, huge goofy expressions, snappy fast motion.';
     return '';
   }
 
@@ -485,11 +528,20 @@
       STYLE, NO_TEXT
     ].join('\n');
   }
+  // Mốc giây («0-3s», «at 4s», «shot number 5»…) trong lời nhắc làm mô hình video vẽ cả chữ số lên hình; chuyển thành lời, không để lại số.
+  function plainTimes(text) {
+    return String(text || '')
+      .replace(/\(?\b\d+(?:\.\d+)?\s*(?:-|–|—|to)\s*\d+(?:\.\d+)?\s*(?:s|sec|secs|seconds)\b\)?\s*[:,.\-–]?\s*/gi, '')
+      .replace(/\b(?:at|by|around|after|within|for|in the last|in the first)\s+\d+(?:\.\d+)?\s*(?:s|sec|secs|seconds?)\b/gi, m => /^(?:for|in the last|in the first)/i.test(m) ? m.replace(/\d+(?:\.\d+)?\s*(?:s|sec|secs|seconds?)/i, 'a moment') : '')
+      .replace(/\b\d+(?:\.\d+)?\s*(?:s|sec|secs|seconds?)\b/gi, 'a moment')
+      .replace(/\b(shot|scene|clip|frame)\s*(?:number|no\.?|#)?\s*\d+\b/gi, '$1')
+      .replace(/\s{2,}/g, ' ').replace(/\s+([,.;:])/g, '$1').trim();
+  }
   function keyframePrompt(config, bible, scene, chapter, { hasRef = 0 } = {}) {
     const refs = Number(hasRef) || 0;
     return [
       IMG_RATIO[config.aspect],
-      `First frame of a 3D animated comedy shot: ${scene.frame}`,
+      `First frame of a 3D animated comedy shot: ${plainTimes(scene.frame)}`,
       castLocks(bible, scene), worldLine(bible), placeLine(chapter), timeLine(chapter), symbolLine(bible), moodLine(bible, chapter),
       refs ? `The ${refs > 1 ? 'attached images show the characters in the same order as listed in CHARACTERS' : 'attached image shows the character'}: keep each character exactly the same (the same face, size, colors and markings). Take only the identity from them: the pose, place, light and camera are the new ones described above.` : '',
       styleOf(scene), SAFE, NO_TEXT
@@ -499,8 +551,8 @@
     return [
       VID_RATIO[config.aspect],
       `Create a ${config.seconds}-second 3D animated comedy video clip (one single continuous shot, no cuts), aspect ratio ${config.aspect}, that starts EXACTLY from the attached image (it is the first frame of the video).`,
-      `SHOT: ${scene.action}`,
-      scene.end ? `By the last second of the clip: ${scene.end}` : '',
+      `SHOT: ${plainTimes(scene.action)}`,
+      scene.end ? `By the end of the clip: ${plainTimes(scene.end)}` : '',
       castLocks(bible, scene), worldLine(bible), placeLine(chapter), timeLine(chapter), symbolLine(bible), moodLine(bible, chapter),
       first ? '' : 'This clip continues directly from the previous clip without any jump: the same characters keep the same positions, poses and expressions as in the attached frame, and the action goes on from there.',
       'Do not cut to another scene or angle; the camera stays in one continuous take.',
@@ -576,7 +628,7 @@
   }
 
   return {
-    STORY_KEYS, STORY_NAMES, ARCS, QUIET_FX, arcDefaults, arcOf,
+    STORY_KEYS, STORY_NAMES, ARCS, QUIET_FX, arcDefaults, arcOf, checkStructure, plainTimes,
     PACES, PACE_SECONDS, PACE_MINUTES, MINUTES_FAST,
     GENRE, KIND, ASPECTS, MINUTES, SECONDS, MAX_CHAIN, PART_SCENES, MAX_CHAPTER, MIN_CHAPTER, CAST_BASE, MAX_CAST, COVER_NUMBER, MAX_REFS, MAX_FX,
     FX_TAGS, FX_FOLEY, FX_VOICE, FX_AUDIENCE, TAIL: 0, RATES: { vi: 20 }, LANGS: { vi: 'tiếng Việt' }, ENGLISH_NAME: { vi: 'Vietnamese' },

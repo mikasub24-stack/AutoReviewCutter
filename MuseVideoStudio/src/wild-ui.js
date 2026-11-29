@@ -209,11 +209,11 @@
 
   // ---- khởi tạo
   $('wildGenre').value = saved.genre === 'toon' ? 'toon' : 'docu';
-  $('wildPace').value = saved.pace === 'fast' ? 'fast' : 'normal';
+  $('wildPace').value = saved.pace === 'normal' ? 'normal' : 'fast';   // mặc định nhịp nhanh kiểu video viral (giống video mẫu)
   fillSelects();
   $('wildTopic').value = saved.topic || '';
   $('wildSignature').value = saved.signature || '';
-  $('wildStory').value = ['auto', 'satire', 'heart', 'lesson', 'twist'].includes(saved.story) ? saved.story : 'auto';
+  $('wildStory').value = ['auto', 'satire', 'heart', 'lesson', 'twist'].includes(saved.story) ? saved.story : 'satire';   // mặc định cà khịa – rượt đuổi
   $('wildAspect').value = P.ASPECTS.includes(saved.aspect) ? saved.aspect : '16:9';
   $('wildSfx').value = saved.sfx === 'low' ? 'low' : 'mid';
   $('wildTempo').value = String(saved.tempo || 1);

@@ -142,6 +142,18 @@ Node22 trở lên: `npm ci`, `npm test`, `npm run test:ui`, `npm run dist:win`. 
 
 Các test đơn vị kiểm tra import60 cảnh, mapping ảnh, hủy job đang chờ, xóa hàng loạt, vòng đời cửa sổ, phiên mã hóa, mở Muse không phụ thuộc IP, trial/key và QR. Test trình duyệt không gọi dịch vụ Muse hoặc ngân hàng. Bản Windows unsigned được build qua GitHub Actions, tải ở Releases.
 
+## Update 1.18.0
+
+Phản hồi: phim hoạt hình vẫn «chả hay», không bằng video mẫu — nhân vật chỉ đứng quanh một bãi cỏ, lặp một kiểu gag, không có pha nghịch ngu và không rượt đuổi qua nhiều nơi. Bản này bắt Muse làm đúng kiểu video mẫu và chuyển toàn bộ kịch bản sang TIẾNG ANH.
+
+- **Kịch bản và lời nhắc hoàn toàn bằng tiếng Anh.** Lời nhắc gửi Muse, khuôn trả lời (TITLE, CAST, WORLD, STORY TYPE, DESIRE, FLAW, SYMBOL, MESSAGE, SETUPS AND PAYOFFS, GAGS, CHAPTERS; mỗi cảnh SCENE, JOIN, TYPE, CAST, FRAME, ACTION, END, SOUND, FX, POINT) và lời sửa lỗi đều bằng tiếng Anh; tiêu đề phim, tên chương, tên nhân vật cũng ra tiếng Anh (tên file phim và ghi chú tiếng Anh theo). Ô ý tưởng vẫn gõ tiếng Việt được: lời nhắc dặn Muse đọc hiểu rồi viết hết bằng tiếng Anh. Giao diện app, thông báo lỗi và ghi chú «Nhắc khi đăng» vẫn tiếng Việt. Bản nháp cũ và Muse lỡ trả lời tiếng Việt vẫn đọc được (trình đọc nhận cả hai khuôn).
+- **Luật «nghịch ngu» như video mẫu:** mỗi cảnh là một pha ngố / tinh nghịch khác nhau hoặc phản ứng cường điệu với nó (chọc, trêu, thách, trượt vỏ chuối, bị bắn lên không…), không còn cảnh nhân vật đứng nhìn nhau. Lời nhắc clip thêm dòng «mischievous, over-the-top cartoon slapstick» cho kiểu cà khịa.
+- **Ép đúng công thức rượt đuổi ở cấp chương:** tối thiểu 5 nhân vật (3 loài bị chọc trở lên, mỗi loài một số riêng) và ít nhất 5 địa điểm khác nhau (≥60% số chương); chương leo thang / đảo chiều / gặt phải có đủ cảnh CHASE (1/5 số cảnh) và cảnh GAG (1/4 số cảnh), không thì tool bắt Muse viết lại chương đó (ở lượt cuối chấp nhận để không mất cả phim). Chương ĐÁY lặng không bị công thức rượt đuổi kéo ngược.
+- **Hết chữ số trên hình:** lời nhắc cảnh không còn mốc «0-3 s», Muse bị dặn không ghi số giây / số thứ tự trong FRAME, ACTION, END, và tool còn lọc nốt mốc giây còn sót («0-3s», «at 4s», «shot number 5») trước khi gửi clip / ảnh mốc; nhân vật gọi bằng loài («the duckling»), không bằng số.
+- **Mặc định mới:** kiểu truyện «Cà khịa – rượt đuổi» và nhịp «Nhanh kiểu video viral» (120 cảnh 4 giây cho 8 phút). Vẫn đổi được trong hai ô; lựa chọn đã lưu được giữ nguyên.
+- **Còn hạn chế (chưa thử với Muse thật, Windows hay Electron thật):** Muse có theo đúng các ràng buộc hay không còn tùy cách Muse viết (tool chỉ kiểm tra và bắt viết lại tối đa 2 lần); clip 4 giây dựa vào việc Muse nhận độ dài ngắn trong lời nhắc; không thể bảo đảm 100% mô hình video không vẽ chữ số; tiếng cười, hiệu ứng, nhạc vẫn là bản tổng hợp, chưa được nghe thử; nhịp nhanh gấp đôi số clip nên tạo lâu hơn.
+- Test mới: lời nhắc không còn chữ tiếng Việt (trừ ý tưởng người dùng), đọc được khuôn tiếng Việt cũ, lọc mốc giây, kiểm tra nhân vật / địa điểm, luật CHASE / GAG kèm viết lại chương, mặc định mới của giao diện.
+
 ## Update 1.17.0
 
 Phản hồi: phim hoạt hình trước đây chỉ là chuỗi gag rời, xem xong không có ý nghĩa. Bản này bắt Muse viết thành MỘT CÂU CHUYỆN có đầu có cuối, kể hoàn toàn bằng hình (không thuyết minh, không phụ đề), và thêm nhịp nhanh kiểu video viral.

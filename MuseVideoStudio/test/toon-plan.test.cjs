@@ -41,7 +41,7 @@ test('Muse giả viết cả phim 8 phút: đủ 60 cảnh, hồ sơ đúng, m�
   assert.equal(result.scenes.length, 60);
   assert.deepEqual(result.scenes.map(s => s.number), Array.from({ length: 60 }, (_, i) => i + 1));
   assert.equal(result.bible.genre, 'toon');
-  assert.equal(result.bible.cast.length, 2);
+  assert.equal(result.bible.cast.length, 5);
   assert.equal(result.bible.chapters.length, 8);
   const lowChapter = result.bible.chapters.find(c => c.arc === 'ĐÁY');
   const quiet = s => s.number >= lowChapter.from && s.number <= lowChapter.to;
@@ -53,7 +53,7 @@ test('Muse giả viết cả phim 8 phút: đủ 60 cảnh, hồ sơ đúng, m�
   assert.ok(result.scenes.filter(s => wide(s.number)).every(s => s.join === 'NEW' && s.noCast));
   assert.ok(fake.log.chapter.every(([a, b]) => b - a + 1 <= T.PART_SCENES));
   assert.equal(drafts.at(-1), 60);
-  assert.ok(fake.log.instructions.some(x => /KHÔNG LỜI/.test(x)), 'lời nhắc nói rõ không lời');
+  assert.ok(fake.log.instructions.some(x => /NO DIALOGUE/.test(x)), 'lời nhắc nói rõ không lời');
 });
 
 test('hàng đợi hoạt hình: ảnh nhân vật, ảnh mốc và clip 8 giây, clip không có lời đọc, ảnh nhân vật kèm làm ảnh tham chiếu', async () => {
@@ -71,7 +71,7 @@ test('hàng đợi hoạt hình: ảnh nhân vật, ảnh mốc và clip 8 giây
   const soft = P.safeRetryPrompt(clips[0].prompt, 1);
   assert.ok(soft && soft !== clips[0].prompt, 'có bản prompt mềm hơn để thử lại');
   const notes = P.notesText(result.config, result.bible, result.scenes, { builtAt: 'x' });
-  assert.match(notes, /Vịt con và ếch tinh nghịch/);
+  assert.match(notes, /The Duckling and the Mischievous Frog/);
   assert.match(notes, /nội dung bị thay đổi hoặc tổng hợp/i);
 });
 
@@ -79,16 +79,16 @@ test('thiếu cảnh: hỏi lại đúng phần thiếu như phim tài liệu', 
   const fake = fakeToonMuse({ drop: (n, attempt) => attempt === 1 && n === 12 });
   const result = await writer(fake).write({ options: { topic: 'x', genre: 'toon', minutes: 8 } });
   assert.equal(result.scenes.length, 60);
-  assert.ok(fake.log.instructions.some(x => /Thiếu cảnh: 12/.test(x)));
+  assert.ok(fake.log.instructions.some(x => /Missing scenes: 12/.test(x)));
 });
 
 test('để trống ý tưởng: lời nhắc bảo Muse tự nghĩ, có ý tưởng thì đưa ý tưởng làm dữ liệu', () => {
   const blank = T.buildBibleInstruction({ topic: '', minutes: 8 }, { marker: 'abc' });
-  assert.match(blank, /KHÔNG ĐƯA Ý TƯỞNG/);
-  assert.doesNotMatch(blank, /Ý TƯỞNG \/ NHÂN VẬT CỦA NGƯỜI LÀM PHIM/);
+  assert.match(blank, /THE FILMMAKER GAVE NO IDEA/);
+  assert.doesNotMatch(blank, /FILMMAKER'S IDEA \/ CHARACTERS/);
   const given = T.buildBibleInstruction({ topic: 'Mèo và chuột', minutes: 8 }, { marker: 'abc' });
-  assert.match(given, /Ý TƯỞNG \/ NHÂN VẬT CỦA NGƯỜI LÀM PHIM[^\n]*Mèo và chuột/);
-  assert.doesNotMatch(given, /KHÔNG ĐƯA Ý TƯỞNG/);
+  assert.match(given, /FILMMAKER'S IDEA \/ CHARACTERS[^\n]*Mèo và chuột/);
+  assert.doesNotMatch(given, /THE FILMMAKER GAVE NO IDEA/);
   assert.match(P.storyIdBase(P.options({ topic: '', genre: 'toon' })), /^HH-phim$/);
   assert.throws(() => P.buildBibleInstruction(P.options({ topic: '' }), {}), 'phim tài liệu vẫn bắt buộc có chủ đề');
 });
@@ -99,22 +99,22 @@ test('tuỳ chọn kiểu truyện: hợp lệ thì giữ, lạ thì về «auto
   assert.equal(T.options({ story: 'bậy' }).story, 'auto');
   assert.equal(T.options({}).story, 'auto');
   const satire = T.buildBibleInstruction({ story: 'satire', minutes: 8 }, { marker: 'a1' });
-  assert.match(satire, /CÀ KHỊA – RƯỢT ĐUỔI \(công thức phim viral/);
-  assert.match(satire, /QUẢ BÁO/);
+  assert.match(satire, /ROAST AND CHASE \(the formula of viral/);
+  assert.match(satire, /KARMA/);
   const auto = T.buildBibleInstruction({ minutes: 8 }, { marker: 'a1' });
-  assert.match(auto, /tự CHỌN MỘT kiểu/);
-  for (const need of ['KIỂU TRUYỆN:', 'KHÁT VỌNG:', 'ĐIỂM YẾU:', 'VẬT BIỂU TƯỢNG:', 'THÔNG ĐIỆP:', 'GIEO-GẶT:', 'vai trò: MỞ | LEO THANG | ĐẢO CHIỀU | ĐÁY | GẶT | KẾT']) assert.ok(auto.includes(need), 'khuôn trả lời thiếu ' + need);
-  assert.match(auto, /TẮT TIẾNG/);
-  assert.match(auto, /ít nhất 3 cặp GIEO–GẶT/);
+  assert.match(auto, /Choose ONE dominant type/);
+  for (const need of ['STORY TYPE:', 'DESIRE:', 'FLAW:', 'SYMBOL:', 'MESSAGE:', 'SETUPS AND PAYOFFS:', 'role: OPENING | ESCALATION | TURN | LOW POINT | PAYOFF | ENDING']) assert.ok(auto.includes(need), 'khuôn trả lời thiếu ' + need);
+  assert.match(auto, /SOUND OFF/);
+  assert.match(auto, /At least 3 SETUP-PAYOFF pairs/);
 });
 
 test('hồ sơ phim: đọc đủ khát vọng, điểm yếu, vật biểu tượng, thông điệp, gieo-gặt và vai trò từng chương (có đáy lặng và gặt)', async () => {
   const fake = fakeToonMuse();
   const { bible } = await writer(fake).write({ options: { topic: 'x', genre: 'toon', minutes: 8, story: 'satire' } });
   assert.equal(bible.storyKind, 'satire');
-  assert.match(bible.want, /bánh sinh nhật/);
+  assert.match(bible.want, /birthday cake/);
   assert.match(bible.symbol, /cherry/);
-  assert.match(bible.moral, /Chia nhau/);
+  assert.match(bible.moral, /Sharing/);
   assert.equal(bible.payoffs.length, 3);
   assert.deepEqual(bible.chapters.map(c => c.arc), ['MỞ', 'LEO THANG', 'LEO THANG', 'ĐẢO CHIỀU', 'LEO THANG', 'ĐÁY', 'GẶT', 'KẾT']);
 });
@@ -124,7 +124,7 @@ test('Muse không ghi vai trò chương: tool tự gán MỞ … ĐÁY, GẶT, K
   const { bible } = await writer(fake).write({ options: { topic: 'x', genre: 'toon', minutes: 8 } });
   assert.deepEqual(bible.chapters.map(c => c.arc), T.arcDefaults(8));
   assert.ok(bible.chapters.some(c => c.arc === 'ĐÁY') && bible.chapters.some(c => c.arc === 'GẶT'));
-  const wrong = T.parseBible(require('./fixtures/toon-fake-muse.cjs').bibleText(60, 8, { arcs: true }).replace('| MỞ', '| LEO THANG').replace(/\| ĐÁY/, '| LEO THANG').replace(/\| GẶT/, '| LEO THANG'), { minutes: 8 });
+  const wrong = T.parseBible(require('./fixtures/toon-fake-muse.cjs').bibleText(60, 8, { arcs: true }).replace('| OPENING', '| ESCALATION').replace(/\| LOW POINT/, '| ESCALATION').replace(/\| PAYOFF/, '| ESCALATION'), { minutes: 8 });
   assert.equal(wrong.chapters[0].arc, 'MỞ');
   assert.ok(wrong.chapters.some(c => c.arc === 'ĐÁY') && wrong.chapters.some(c => c.arc === 'GẶT'), 'thiếu đáy / gặt thì tool tự đặt');
 });
@@ -133,7 +133,7 @@ test('hồ sơ thiếu sườn truyện: báo lỗi sửa được, nêu đúng 
   const { bibleText } = require('./fixtures/toon-fake-muse.cjs');
   try { T.parseBible(bibleText(60, 8, { spine: false }), { minutes: 8 }); assert.fail('phải báo lỗi'); } catch (e) {
     assert.equal(e.fixable, true);
-    for (const m of ['KHÁT VỌNG', 'ĐIỂM YẾU', 'VẬT BIỂU TƯỢNG', 'THÔNG ĐIỆP', 'GIEO-GẶT']) assert.match(e.fix, new RegExp(m));
+    for (const m of ['DESIRE', 'FLAW', 'SYMBOL', 'MESSAGE', 'SETUPS AND PAYOFFS']) assert.match(e.fix, new RegExp(m));
   }
 });
 
@@ -143,26 +143,28 @@ test('lời nhắc từng chương: có sườn truyện, vai trò chương, ki�
   const ask = (n, ctx = {}) => T.buildChapterInstruction(config, bible, { marker: 'z', chapter: bible.chapters[n - 1], range: [bible.chapters[n - 1].from, bible.chapters[n - 1].to], previous: [], ...ctx });
   const first = ask(1), low = ask(6), last = ask(8, { opening: { frame: 'Wide shot of the garden at dawn, duckling asleep by the cake' } });
   for (const text of [first, low, last]) {
-    assert.match(text, /KHÁT VỌNG của nhân vật chính/);
-    assert.match(text, /VẬT BIỂU TƯỢNG/);
-    assert.match(text, /GIEO-GẶT:\n1 > 7/);
-    assert.match(text, /\nÝ: <một câu tiếng Việt/);
-    assert.match(text, /VAI TRÒ CỦA CHƯƠNG NÀY TRONG TRUYỆN:/);
-    assert.match(text, /Với kiểu CÀ KHỊA – RƯỢT ĐUỔI/);
+    assert.match(text, /DESIRE of the main character/);
+    assert.match(text, /SYMBOL OBJECT/);
+    assert.match(text, /SETUPS AND PAYOFFS:\n1 > 7/);
+    assert.match(text, /\nPOINT: <one English sentence/);
+    assert.match(text, /ROLE OF THIS CHAPTER IN THE STORY:/);
   }
-  assert.match(first, /MỞ ĐẦU: trong 3 cảnh đầu/);
-  assert.match(low, /ĐIỂM THẤP NHẤT \(khoảnh khắc lặng\): KHÔNG gag/);
-  assert.match(low, /CHƯƠNG ĐÁY \(lặng\): mục HIỆU ỨNG chỉ được dùng các thẻ drip, sparkle, whoosh, plop, aww/);
-  assert.doesNotMatch(first, /CHƯƠNG ĐÁY \(lặng\)/);
-  assert.match(last, /KẾT: một cú chốt/);
-  assert.match(last, /phản chiếu cảnh mở phim[^\n]*duckling asleep by the cake/);
-  assert.match(first, /6 \| Chương 6 \| ĐÁY/, 'dàn ý ghi vai trò từng chương');
+  for (const text of [first, last]) { assert.match(text, /For ROAST AND CHASE/); assert.match(text, /SILLY AND MISCHIEVOUS: every scene is a different goofy stunt/); }
+  assert.match(first, /OPENING: within the first 3 scenes/);
+  assert.match(low, /LOW POINT \(a quiet moment\): NO gags/);
+  assert.match(low, /LOW POINT CHAPTER \(quiet\): FX may use ONLY the tags drip, sparkle, whoosh, plop, aww/);
+  assert.doesNotMatch(low, /For ROAST AND CHASE|SILLY AND MISCHIEVOUS: every scene/, 'chương lặng không bị công thức rượt đuổi / nghịch ngu kéo ngược');
+  assert.match(low, /quiet LOW POINT chapter: IGNORE the gag/);
+  assert.doesNotMatch(first, /LOW POINT CHAPTER \(quiet\)/);
+  assert.match(last, /ENDING: one last punchline/);
+  assert.match(last, /MIRRORS the opening scene of the film[^\n]*duckling asleep by the cake/);
+  assert.match(first, /6 \| Chapter 6 \| LOW POINT/, 'dàn ý ghi vai trò từng chương');
 });
 
 test('cảnh có dòng Ý được đọc và đưa vào bối cảnh các cảnh trước; chương ĐÁY chỉ giữ tiếng nhẹ, không còn cười', async () => {
   const fake = fakeToonMuse();
   const result = await writer(fake).write({ options: { topic: 'x', genre: 'toon', minutes: 8 } });
-  assert.ok(result.scenes.every(s => /vịt và ếch lại hơn thua/.test(s.point)));
+  assert.ok(result.scenes.every(s => /the duckling and the frog trade another round/.test(s.point)));
   const low = result.bible.chapters.find(c => c.arc === 'ĐÁY'), good = result.bible.chapters.find(c => c.arc === 'LEO THANG');
   assert.ok(low && good);
   const shot = T.assemble(result.bible, result.scenes);
@@ -170,7 +172,7 @@ test('cảnh có dòng Ý được đọc và đưa vào bối cảnh các cản
   assert.ok(inLow.every(s => s.fx.every(e => T.QUIET_FX.includes(e.tag))), 'chương ĐÁY không còn laugh / giggle / boing');
   assert.ok(inGood.some(s => s.fx.some(e => e.tag === 'laugh')), 'chương thường vẫn có tiếng cười');
   const text = T.buildChapterInstruction(result.config, result.bible, { marker: 'z', chapter: result.bible.chapters[1], range: [9, 16], previous: result.scenes.slice(5, 8) });
-  assert.match(text, /\| ý: Cảnh 8: vịt và ếch/);
+  assert.match(text, /\| point: Scene 8: the duckling and the frog/);
 });
 
 test('prompt hình và clip: chương ĐÁY có không khí lặng, mọi prompt có «vật biểu tượng» giữ nguyên hình dạng, vẫn không nhờ Muse tạo nhạc', async () => {
@@ -186,7 +188,7 @@ test('prompt hình và clip: chương ĐÁY có không khí lặng, mọi prompt
   assert.ok(jobs.filter(j => j.phase === 'clip').every(j => !/music/i.test(j.prompt.replace(/no background music/gi, ''))));
   const notes = P.notesText(result.config, result.bible, result.scenes, { builtAt: 'x' });
   assert.match(notes, /Kiểu truyện: /);
-  assert.match(notes, /Điều người xem mang về: Chia nhau/);
+  assert.match(notes, /Điều người xem mang về: Sharing/);
 });
 
 // ---------- Nhịp nhanh kiểu video viral: cảnh 4 giây, phim 3–6 phút ----------
@@ -207,13 +209,14 @@ test('nhịp nhanh: lời nhắc nói rõ 4 giây, nhịp theo giây co lại, �
   const { bible, config } = await writer(fake).write({ options: { topic: 'x', genre: 'toon', pace: 'fast', minutes: 8, story: 'satire' } });
   assert.equal(config.seconds, 4);
   const text = T.buildChapterInstruction(config, bible, { marker: 'z', chapter: bible.chapters[1], range: [bible.chapters[1].from, bible.chapters[1].to], previous: [] });
-  assert.match(text, /MỘT cú máy liền 4 giây/);
-  assert.match(text, /0–1\.5 s thiết lập, 1\.5–2\.5 s cú chốt[^\n]*2\.5–4 s phản ứng/);
-  assert.match(text, /1–3 điểm mỗi cảnh/);
-  assert.match(text, /NHỊP NHANH \(mỗi cảnh chỉ 4 giây/);
-  assert.doesNotMatch(T.buildChapterInstruction(T.options({ minutes: 8 }), bible, { marker: 'z', chapter: bible.chapters[1], range: [9, 16], previous: [] }), /NHỊP NHANH/);
-  assert.match(fake.log.instructions[0], /nhịp NHANH kiểu video viral/);
-  assert.match(fake.log.instructions[0], /Dàn ý có 13 chương/, 'nhịp nhanh 8 phút: khoảng 9 cảnh mỗi chương');
+  assert.match(text, /ONE continuous shot of 4 seconds/);
+  assert.match(text, /a short setup first, then the punchline[^\n]*then the reaction/);
+  assert.doesNotMatch(text.split('\nRULES\n')[1].split('\nReply in exactly')[0].replace(/FX: extra[^\n]*/, ''), /\b\d+(?:\.\d+)?\s*(?:-|–)\s*\d+(?:\.\d+)?\s*s\b/, 'luật cảnh không còn mốc «0-3 s» (số dễ bị vẽ lên hình)');
+  assert.match(text, /1-3 points per scene/);
+  assert.match(text, /FAST RHYTHM \(each scene lasts only 4 seconds/);
+  assert.doesNotMatch(T.buildChapterInstruction(T.options({ minutes: 8 }), bible, { marker: 'z', chapter: bible.chapters[1], range: [9, 16], previous: [] }), /FAST RHYTHM/);
+  assert.match(fake.log.instructions[0], /FAST viral-video rhythm/);
+  assert.match(fake.log.instructions[0], /The outline has 13 chapters/, 'nhịp nhanh 8 phút: khoảng 9 cảnh mỗi chương');
   assert.equal(bible.total, 120);
   const jobs = P.buildJobs(config, bible, (await writer(fakeToonMuse({ total: 120, chapters: 13 })).write({ options: { topic: 'x', genre: 'toon', pace: 'fast', minutes: 8 } })).scenes, { storyId: 'HH-x' });
   assert.ok(jobs.filter(j => j.phase === 'clip').every(j => j.durationSeconds === 4 && /Create a 4-second/.test(j.prompt)));
@@ -223,8 +226,8 @@ test('nhịp nhanh: lời nhắc nói rõ 4 giây, nhịp theo giây co lại, �
 
 test('công thức cà khịa – rượt đuổi của video mẫu: chọc → nổi giận → rượt → mẹo thoát → quả báo, mỗi chương một loài, có bạn đồng hành', () => {
   const text = T.buildBibleInstruction({ story: 'satire', pace: 'fast', minutes: 8 }, { marker: 'z' });
-  for (const part of ['CHỌC', 'NỔI GIẬN', 'RƯỢT ĐUỔI', 'MẸO THOÁT', 'QUẢ BÁO', 'MỖI CHƯƠNG MỘT LOÀI MỚI', 'BẠN ĐỒNG HÀNH', 'ĐẶC ĐIỂM LẠ']) assert.ok(text.includes(part), 'thiếu ' + part);
-  assert.match(text, /KHÔNG chữ trên hình/);
+  for (const part of ['PROVOKE', 'ANGER', 'CHASE', 'ESCAPE TRICK', 'KARMA', 'EVERY CHAPTER FEATURES A NEW SPECIES', 'SIDEKICK', 'ODD FEATURE', 'SILLY, MISCHIEVOUS']) assert.ok(text.includes(part), 'thiếu ' + part);
+  assert.match(text, /NO on-screen text/);
   assert.ok(T.MAX_CAST >= 8, 'mỗi loài bị chọc là một nhân vật phụ có ảnh riêng');
 });
 
@@ -237,8 +240,87 @@ test('hồ sơ thiếu sườn truyện: lượt cuối chấp nhận (không m�
   const fake = fakeToonMuse({ bible: { spine: false } });
   const result = await writer(fake).write({ options: { topic: 'x', genre: 'toon', minutes: 8 } });
   assert.equal(fake.log.bible, 3, 'hỏi lại 2 lần bằng lỗi sửa được rồi chấp nhận ở lượt thứ 3');
-  assert.ok(fake.log.instructions[1].includes('KHÁT VỌNG'), 'lượt 2 nói rõ phần thiếu');
+  assert.ok(fake.log.instructions[1].includes('DESIRE'), 'lượt 2 nói rõ phần thiếu');
   assert.equal(result.scenes.length, 60);
   const text = T.buildChapterInstruction(result.config, result.bible, { marker: 'z', chapter: result.bible.chapters[0], range: [1, 8], previous: [] });
-  assert.doesNotMatch(text, /KHÁT VỌNG của nhân vật chính/, 'không có thì không in dòng rỗng');
+  assert.doesNotMatch(text, /DESIRE of the main character/, 'không có thì không in dòng rỗng');
+});
+
+// ---------- Kịch bản và lời nhắc hoàn toàn bằng tiếng Anh ----------
+const VI_MARKS = /[ạảãàáâấầẩẫậăắằẳẵặẹẻẽèéêếềểễệỉĩịọỏõòóôốồổỗộơớờởỡợụủũùúưứừửữựỳỵỷỹđĐ]/;
+test('lời nhắc gửi Muse hoàn toàn bằng tiếng Anh (chỉ ý tưởng của người dùng được giữ nguyên), Muse trả lời tiếng Anh thì đọc đủ', async () => {
+  const fake = fakeToonMuse({ total: 120, chapters: 13 });
+  const result = await writer(fake).write({ options: { topic: 'Chuột nhắt trêu mèo', signature: 'trượt vỏ chuối', genre: 'toon', pace: 'fast', minutes: 8, story: 'satire' } });
+  assert.ok(fake.log.instructions.length > 10);
+  for (const text of fake.log.instructions) {
+    const rest = text.replace('Chuột nhắt trêu mèo', '').replace('trượt vỏ chuối', '');
+    assert.doesNotMatch(rest, VI_MARKS, 'lời nhắc còn chữ tiếng Việt: ' + (VI_MARKS.exec(rest) ? rest.slice(Math.max(0, VI_MARKS.exec(rest).index - 40), VI_MARKS.exec(rest).index + 40) : ''));
+    assert.match(text, /write EVERYTHING in English/);
+  }
+  assert.doesNotMatch(result.bible.title + result.bible.plot + result.bible.chapters.map(c => c.title + c.beats).join(' '), VI_MARKS, 'hồ sơ phim lưu bằng tiếng Anh');
+  assert.equal(result.bible.storyKind, 'satire');
+  assert.ok(result.bible.cast.every(c => /^[\x20-\x7e]+$/.test(c.role + c.lock)), 'vai và nhận dạng nhân vật là tiếng Anh nên prompt clip không lẫn tiếng Việt');
+});
+
+test('khuôn tiếng Việt cũ (bản nháp / Muse lỡ trả lời tiếng Việt) vẫn đọc được: hồ sơ, vai trò chương, loại cảnh RƯỢT / QUANG CẢNH', async () => {
+  const { bibleTextVi, sceneText } = require('./fixtures/toon-fake-muse.cjs');
+  const bible = T.parseBible(bibleTextVi(60, 8), { minutes: 8 });
+  assert.equal(bible.storyKind, 'satire');
+  assert.deepEqual(bible.chapters.map(c => c.arc), ['MỞ', 'LEO THANG', 'LEO THANG', 'ĐẢO CHIỀU', 'LEO THANG', 'ĐÁY', 'GẶT', 'KẾT']);
+  assert.match(bible.want, /bánh sinh nhật/);
+  assert.equal(bible.payoffs.length, 3);
+  const scenes = T.parseScenes([sceneText(7, { lang: 'vi' }), sceneText(10, { lang: 'vi' })].join('\n\n'), { minutes: 8 });
+  assert.deepEqual(scenes.map(s => [s.number, s.join, s.noCast, s.kind]), [[7, 'NEW', true, 'QUANG CẢNH'], [10, 'CONTINUE', false, 'RƯỢT']]);
+  assert.match(scenes[0].point, /vịt và ếch/);
+  const full = await writer(fakeToonMuse({ lang: 'vi' })).write({ options: { topic: 'x', genre: 'toon', minutes: 8 } });
+  assert.equal(full.scenes.length, 60);
+  assert.equal(full.bible.chapters.find(c => c.arc === 'ĐÁY') !== undefined, true);
+  // tên vai trò chương và loại cảnh viết bằng tiếng Anh đều nhận
+  const eng = T.parseBible(require('./fixtures/toon-fake-muse.cjs').bibleText(60, 8), { minutes: 8 });
+  assert.deepEqual(eng.chapters.map(c => c.arc), bible.chapters.map(c => c.arc));
+  for (const [text, arc] of [['Opening', 'MỞ'], ['Escalation', 'LEO THANG'], ['Turning point', 'ĐẢO CHIỀU'], ['Low point', 'ĐÁY'], ['Payoff', 'GẶT'], ['Ending', 'KẾT']]) {
+    const row = require('./fixtures/toon-fake-muse.cjs').bibleText(60, 8).replace('| OPENING', '| ' + text);
+    if (text === 'Opening') assert.equal(T.parseBible(row, { minutes: 8 }).chapters[0].arc, arc);
+  }
+});
+
+test('mốc giây trong lời nhắc («0-3s», «at 4s», «shot number 5») bị chuyển thành lời để mô hình video không vẽ chữ số lên hình', async () => {
+  assert.equal(T.plainTimes('Medium shot number 5. 0-3s the duck waddles; 3-5s it trips; at 4s the frog jumps.'), 'Medium shot. the duck waddles; it trips; the frog jumps.');
+  assert.doesNotMatch(T.plainTimes('For 2.5 seconds the goose glares, then 3 s later it charges'), /\d/);
+  assert.equal(T.plainTimes('the duck eats 3 cherries'), 'the duck eats 3 cherries', 'số lượng thật không bị đụng');
+  const result = await writer(fakeToonMuse()).write({ options: { topic: 'x', genre: 'toon', minutes: 8 } });
+  const jobs = P.buildJobs(result.config, result.bible, result.scenes, { storyId: 'HH-x' });
+  const shots = jobs.filter(j => j.phase === 'clip').map(j => j.prompt.split('\n').find(l => l.startsWith('SHOT:')));
+  assert.ok(shots.length === 60 && shots.every(l => !/\d/.test(l)), 'dòng SHOT không còn chữ số');
+});
+
+test('hồ sơ ở các lượt đầu phải đủ nhân vật và đủ địa điểm; lượt cuối chấp nhận để không mất cả phim', () => {
+  const { bibleText } = require('./fixtures/toon-fake-muse.cjs');
+  const few = bibleText(60, 8, { cast: 2 });
+  assert.throws(() => T.parseBible(few, { minutes: 8, story: 'satire' }), e => e.fixable && /CAST has only 2 characters/.test(e.fix));
+  const same = bibleText(60, 8, { places: false });
+  assert.throws(() => T.parseBible(same, { minutes: 8, story: 'satire' }), e => e.fixable && /only 1 different places/.test(e.fix));
+  const ok = T.parseBible(few, { minutes: 8, story: 'satire' }, { lenient: true });
+  assert.equal(ok.cast.length, 2);
+  assert.equal(T.parseBible(bibleText(60, 8, { kind: 'heartfelt' }), { minutes: 8 }).storyKind, 'heart');
+  assert.throws(() => T.parseBible(bibleText(60, 8, { cast: 2, kind: 'heartfelt' }), { minutes: 8 }), e => /needs at least 3/.test(e.fix), 'kiểu cảm động cần ít nhất 3 nhân vật');
+});
+
+test('luật cấp chương (cà khịa – rượt đuổi): thiếu cảnh CHASE / GAG thì writer đòi viết lại chương, lần sau đạt thì nhận', async () => {
+  const base = fakeToonMuse(), seen = new Set();
+  const ask = async (muse, instruction) => {
+    const reply = await base.ask(muse, instruction);
+    const key = /Now write scenes (\d+-\d+)/.exec(instruction);
+    if (key && !seen.has(key[1])) { seen.add(key[1]); return reply.replace(/TYPE: (?:CHASE|GAG)/g, 'TYPE: SETUP'); }
+    return reply;
+  };
+  const result = await writer({ ask }).write({ options: { topic: 'x', genre: 'toon', minutes: 8, story: 'satire' } });
+  assert.equal(result.scenes.length, 60);
+  const fixes = base.log.instructions.filter(x => /^FIX - /m.test(x) && /TYPE = (?:CHASE|GAG)/.test(x));
+  assert.ok(fixes.length >= 3, 'chương leo thang / gặt bị đòi viết lại có nêu rõ thiếu CHASE hoặc GAG: ' + fixes.length);
+  assert.ok(fixes.every(x => /silly stunt|CHASE \(a real chase/.test(x)));
+  assert.ok(result.scenes.filter(s => /CHASE/.test(s.kind)).length >= 10, 'cảnh RƯỢT thật có mặt trong kết quả');
+  // kiểu cảm động / bài học không bị luật rượt đuổi
+  const heart = T.checkStructure([], [1, 8], { story: 'heart' }, { storyKind: 'heart', chapters: [], cast: [] }, { n: 2, arc: 'LEO THANG' });
+  assert.deepEqual(heart, []);
 });

@@ -1235,7 +1235,7 @@ test('Hoạt hình hài vui · nhịp nhanh kiểu viral: phim 8 phút = 120 c�
     const clips = state.jobs.filter(j => j.kind === 'wild' && j.phase === 'clip');
     assert.equal(clips.length, 120);
     assert.ok(clips.every(j => j.durationSeconds === 4 && /Create a 4-second/.test(j.prompt)), 'mọi clip yêu cầu 4 giây');
-    assert.match(fake.log.instructions[0], /nhịp NHANH kiểu video viral/);
+    assert.match(fake.log.instructions[0], /FAST viral-video rhythm/);
     await until(() => { const st = app.invoke('state'); return !st.starting && !st.active; }, 120000);
     await app.stop();
   } finally { if (app && !app.lifecycle.includes('quit')) await app.stop(); await fs.rm(dir, { recursive: true, force: true }); }
@@ -1254,10 +1254,10 @@ test('Hoạt hình hài vui: để trống ý tưởng thì Muse tự nghĩ (l�
     assert.equal(made.storyId, 'HH-phim');
     assert.equal(app.invoke('state').wild.stories['HH-phim'].name, 'Muse tự nghĩ ý tưởng', 'tên tạm trong lúc viết');
     await until(() => app.invoke('state').wild.stories['HH-phim']?.status === 'queued', 20000);
-    assert.match(fake.log.instructions[0], /KHÔNG ĐƯA Ý TƯỞNG/);
-    assert.doesNotMatch(fake.log.instructions[0], /Ý TƯỞNG \/ NHÂN VẬT CỦA NGƯỜI LÀM PHIM/);
+    assert.match(fake.log.instructions[0], /THE FILMMAKER GAVE NO IDEA/);
+    assert.doesNotMatch(fake.log.instructions[0], /FILMMAKER'S IDEA \/ CHARACTERS/);
     const state = await app.invoke('state');
-    assert.equal(state.wild.stories['HH-phim'].name, 'Vịt con và ếch tinh nghịch', 'tên phim lấy từ tiêu đề Muse nghĩ ra');
+    assert.equal(state.wild.stories['HH-phim'].name, 'The Duckling and the Mischievous Frog', 'tên phim lấy từ tiêu đề Muse nghĩ ra');
     assert.equal(state.jobs.filter(j => j.kind === 'wild' && j.phase === 'clip').length, 60);
     await until(() => { const st = app.invoke('state'); return !st.starting && !st.active; }, 90000);
     await app.stop();
@@ -1287,7 +1287,7 @@ test('tab Động vật hoang dã · Hoạt hình hài vui: không cần giọng
     assert.equal(meta.genre, 'toon'); assert.equal(meta.laugh, 'high'); assert.equal(meta.music, 'auto'); assert.equal(meta.minutes, 7);
     assert.equal(meta.voice.engine, 'none');
     assert.equal(meta.story, 'satire', 'kiểu truyện được nhớ cùng phim (dùng khi viết tiếp)');
-    assert.ok(fake.log.instructions[0].includes('CÀ KHỊA – RƯỢT ĐUỔI (công thức phim viral'), 'lời nhắc gửi Muse nêu đúng kiểu truyện đã chọn');
+    assert.ok(fake.log.instructions[0].includes('ROAST AND CHASE (the formula of viral'), 'lời nhắc gửi Muse nêu đúng kiểu truyện đã chọn');
     const mine = state.jobs.filter(j => j.kind === 'wild'), clips = mine.filter(j => j.phase === 'clip'), images = mine.filter(j => j.phase === 'image');
     assert.equal(clips.length, 53);
     assert.ok(images.length >= 3);

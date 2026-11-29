@@ -64,12 +64,17 @@ function createWildWriter({ plan = defaultPlan, dom, openMuse, getMuse, getSetti
       const scenes = plan.parseScenes(reply, config).filter(s => s.number >= want[0] && s.number <= want[1]);
       const result = plan.checkScenes(scenes, want, config, { castIds });
       const bad = new Set([...result.missing, ...result.bad]);
+      // Luật cấp chương (như cần cảnh RƯỢT): chỉ ở lượt đầu viết cả khoảng và chưa phải lượt cuối; lượt cuối chấp nhận để không mất cả phim.
+      if (!bad.size && !good.size && attempt < ATTEMPTS - 1) {
+        const structure = plan.checkStructure ? plan.checkStructure(scenes, want, config, bible, chapter) : [];
+        if (structure.length) { for (const s of scenes) bad.add(s.number); result.bad = [...bad]; result.issues = structure.map(x => /^(?:Cảnh|Scene) \d+/.test(x) ? x : `Cảnh ${want[0]}: ${x}`); }
+      }
       for (const s of scenes) if (!bad.has(s.number) && !good.has(s.number)) good.set(s.number, s);
       const left = [];
       for (let n = range[0]; n <= range[1]; n++) if (!good.has(n)) left.push(n);
       if (!left.length) return [...good.values()].sort((a, b) => a.number - b.number);
       want = [left[0], left[left.length - 1]];
-      fix = plan.fixText({ missing: result.missing.filter(n => left.includes(n)), bad: result.bad.filter(n => left.includes(n)), issues: result.issues.filter(x => left.some(n => new RegExp(`^Cảnh ${n}\\b`).test(x))) }, want);
+      fix = plan.fixText({ missing: result.missing.filter(n => left.includes(n)), bad: result.bad.filter(n => left.includes(n)), issues: result.issues.filter(x => left.some(n => new RegExp(`^(?:Cảnh|Scene) ${n}\\b`).test(x))) }, want, config);
     }
     const left = [];
     for (let n = range[0]; n <= range[1]; n++) if (!good.has(n)) left.push(n);
