@@ -211,7 +211,7 @@ const http = require('http'), fs = require('fs/promises'), path = require('path'
     assert.equal(await page.locator('#wildMinutes').inputValue(), '8');
     for (const id of ['#wildLangBox', '#wildSfxBox', '#wildVoiceRow', '#wildVoiceInfo', '#wildIntroDocu']) assert.equal(await page.locator(id).isVisible(), false, id + ' phải ẩn');
     for (const id of ['#wildToonAudio', '#wildToonInfo', '#wildIntroToon']) assert.equal(await page.locator(id).isVisible(), true, id + ' phải hiện');
-    assert.equal(await page.locator('#wildTopicLabel').textContent(), 'Ý tưởng và nhân vật');
+    assert.equal(await page.locator('#wildTopicLabel').textContent(), 'Ý tưởng và nhân vật (để trống: Muse tự nghĩ)');
     assert.match(await page.locator('#wildCreate').textContent(), /hoạt hình/);
     assert.match(await page.locator('#wildCount').textContent(), /khoảng 60 cảnh \(mỗi cảnh 8 giây, mỗi cảnh một pha gây cười\)/);
     await page.selectOption('#wildMinutes', '10');
@@ -255,6 +255,13 @@ const http = require('http'), fs = require('fs/promises'), path = require('path'
     assert.equal(await page.locator('#wildLaugh').inputValue(), 'low');
     if (!(await page.locator('#wildForm').evaluate(el => el.open))) await page.click('#wildForm > summary');   // phần nhập đã thu gọn khi bắt đầu chạy
     if (process.env.TOON_SHOT) await page.screenshot({ path: process.env.TOON_SHOT, fullPage: true });
+    // để trống ý tưởng: vẫn tạo được (Muse tự nghĩ); phim tài liệu thì vẫn bắt buộc nhập (đã kiểm ở bước 3)
+    await page.fill('#wildTopic', '');
+    await page.click('#wildCreate');
+    await flush();
+    const blankMake = (await calls('wildMake')).at(-1).data;
+    assert.equal(blankMake.genre, 'toon'); assert.equal(blankMake.topic, '', 'ý tưởng để trống được gửi đi để Muse tự nghĩ');
+    if (!(await page.locator('#wildForm').evaluate(el => el.open))) await page.click('#wildForm > summary');
     // đổi lại phim tài liệu: ô hoạt hình ẩn đi (vì chưa còn phim hoạt hình nào chờ dựng lại thì vẫn hiện do có phim HH-), ô thuyết minh trở lại
     await page.selectOption('#wildGenre', 'docu');
     assert.equal(await page.locator('#wildVoiceRow').isVisible(), true);

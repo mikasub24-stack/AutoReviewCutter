@@ -1218,6 +1218,29 @@ test('Hoạt hình hài vui chỉ cho gói Vĩnh viễn: gói Năm bị từ ch�
   } finally { if (app && !app.lifecycle.includes('quit')) await app.stop(); await fs.rm(dir, { recursive: true, force: true }); }
 });
 
+test('Hoạt hình hài vui: để trống ý tưởng thì Muse tự nghĩ (lời nhắc nói rõ), phim vẫn được viết và xếp hàng', { skip: !wildFfmpeg && 'cần ffmpeg + ffprobe', timeout: 120000 }, async () => {
+  const { fakeToonMuse } = require('./fixtures/toon-fake-muse.cjs');
+  const { createWildWriter } = require('../src/wild-write.cjs');
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'muse-toon-blank-'));
+  let app;
+  try {
+    await fs.writeFile(path.join(dir, 'studio.json'), JSON.stringify({ configVersion: 2, settings: { output: dir, accountCount: 1, cooldownSeconds: 0 } }));
+    const fake = fakeToonMuse({ total: 60, chapters: 8 });
+    app = await boot(dir, { longTerm: true, wildWriterFactory: options => createWildWriter({ ...options, ask: fake.ask, delay: async () => {} }) });
+    const made = await app.invoke('wildMake', { genre: 'toon', topic: '', minutes: 8 });
+    assert.equal(made.storyId, 'HH-phim');
+    assert.equal(app.invoke('state').wild.stories['HH-phim'].name, 'Muse tự nghĩ ý tưởng', 'tên tạm trong lúc viết');
+    await until(() => app.invoke('state').wild.stories['HH-phim']?.status === 'queued', 20000);
+    assert.match(fake.log.instructions[0], /KHÔNG ĐƯA Ý TƯỞNG/);
+    assert.doesNotMatch(fake.log.instructions[0], /Ý TƯỞNG \/ NHÂN VẬT CỦA NGƯỜI LÀM PHIM/);
+    const state = await app.invoke('state');
+    assert.equal(state.wild.stories['HH-phim'].name, 'Vịt con và ếch tinh nghịch', 'tên phim lấy từ tiêu đề Muse nghĩ ra');
+    assert.equal(state.jobs.filter(j => j.kind === 'wild' && j.phase === 'clip').length, 60);
+    await until(() => { const st = app.invoke('state'); return !st.starting && !st.active; }, 90000);
+    await app.stop();
+  } finally { if (app && !app.lifecycle.includes('quit')) await app.stop(); await fs.rm(dir, { recursive: true, force: true }); }
+});
+
 test('tab Động vật hoang dã · Hoạt hình hài vui: không cần giọng, thư mục HoatHinh, kịch bản có hiệu ứng, tự dựng có nhạc + tiếng cười + thư mục AmThanh', { skip: !wildFfmpeg && 'cần ffmpeg + ffprobe', timeout: 240000 }, async () => {
   const { fakeToonMuse } = require('./fixtures/toon-fake-muse.cjs');
   const { createWildWriter } = require('../src/wild-write.cjs');
@@ -1227,7 +1250,6 @@ test('tab Động vật hoang dã · Hoạt hình hài vui: không cần giọng
     await fs.writeFile(path.join(dir, 'studio.json'), JSON.stringify({ configVersion: 2, settings: { output: dir, accountCount: 1, cooldownSeconds: 0 } }));
     const fake = fakeToonMuse({ total: 53, chapters: 7 });
     app = await boot(dir, { longTerm: true, wildWriterFactory: options => createWildWriter({ ...options, ask: fake.ask, delay: async () => {} }) });
-    await assert.rejects(app.invoke('wildMake', { genre: 'toon', topic: '   ' }), /Nhập ý tưởng/);
     await assert.rejects(app.invoke('wildMake', { genre: 'toon', topic: 'Vịt con và ếch', music: path.join(dir, 'khong-co.mp3') }), /Không thấy file nhạc/);
     assert.equal(fake.log.bible, 0, 'lỗi đầu vào thì chưa gửi gì cho Muse');
 

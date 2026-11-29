@@ -1855,7 +1855,7 @@ app.whenReady().then(async () => {
           if(music!=='auto'&&music!=='off'&&!await fs.stat(music).then(st=>st.isFile(),()=>false))throw Error('Không thấy file nhạc nền đã chọn.');
           meta=all[storyId]={genre:'toon',topic:config.topic,signature:config.signature,minutes:config.minutes,lang:'vi',aspect:config.aspect,voice:{engine:'none',voice:'',tempo:1,volume:1},
             clipSound:['off','low','mid','high'].includes(data?.clipSound)?data.clipSound:'mid',laugh:['off','low','high'].includes(data?.laugh)?data.laugh:'high',music,musicVolume:toonVolume(data?.musicVolume),
-            auto:true,status:'writing',name:config.topic,createdAt:Date.now()};
+            auto:true,status:'writing',name:config.topic||'Muse tự nghĩ ý tưởng',createdAt:Date.now()};
           for(const id of Object.keys(all).slice(0,Math.max(0,Object.keys(all).length-40)))delete all[id];
         }else{
         const engine=['none','edge','windows','preset','clone'].includes(data?.voice?.engine)?data.voice.engine:'edge';

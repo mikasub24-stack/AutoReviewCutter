@@ -142,6 +142,11 @@ Node22 trở lên: `npm ci`, `npm test`, `npm run test:ui`, `npm run dist:win`. 
 
 Các test đơn vị kiểm tra import60 cảnh, mapping ảnh, hủy job đang chờ, xóa hàng loạt, vòng đời cửa sổ, phiên mã hóa, mở Muse không phụ thuộc IP, trial/key và QR. Test trình duyệt không gọi dịch vụ Muse hoặc ngân hàng. Bản Windows unsigned được build qua GitHub Actions, tải ở Releases.
 
+## Update 1.16.1
+
+- **«Hoạt hình hài vui»: ô ý tưởng có thể để TRỐNG.** Để trống thì Muse tự nghĩ ý tưởng, nhân vật và cốt truyện hài mới (lời nhắc gửi Muse nói rõ «không đưa ý tưởng, tự nghĩ»), phim lấy tên từ tiêu đề Muse nghĩ ra. Gõ ý tưởng vẫn được như cũ. Phim tài liệu động vật vẫn bắt buộc nhập tên con vật / chủ đề.
+- Test: thêm kiểm tra ở `toon-plan.test.cjs`, một test vòng đời trong `main-lifecycle.test.cjs` và bước để trống trong `wild-tab-smoke.cjs`.
+
 ## Update 1.16.0
 
 - **Thêm thể loại «Hoạt hình hài vui» vào tab «Động vật hoang dã».** Ô «Thể loại phim» ở đầu form: «Phim tài liệu động vật» (như cũ) hoặc «Hoạt hình hài vui». Gõ ý tưởng và nhân vật (ví dụ «Chú vịt vụng về và con ếch tinh nghịch tranh nhau cái bánh»), chọn 7, 8, 9 hoặc 10 phút (53–75 cảnh, mỗi cảnh 8 giây). Muse tự viết kịch bản phim hoạt hình 3D hài KHÔNG LỜI (hồ sơ nhân vật, các chương, mỗi cảnh một pha gây cười có «cú chốt» và cảnh phản ứng), tạo ảnh nhân vật và ảnh mốc, rồi các clip nối tiếp liền mạch bằng khung cuối của clip trước (tối đa 4 clip liền nhau rồi cắt sang ảnh mốc mới để nhân vật không đổi dáng). Phim lưu ở thư mục `HoatHinh/<mã phim>` (mã bắt đầu bằng `HH-`), dùng chung hàng đợi, nút Chạy / Dừng / Tạo tiếp / Viết tiếp và mục «Tác vụ» với tab Động vật.

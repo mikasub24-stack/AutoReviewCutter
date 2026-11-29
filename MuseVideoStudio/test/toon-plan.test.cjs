@@ -17,7 +17,7 @@ test('tuỳ chọn: 7–10 phút, mỗi cảnh 8 giây, tiếng Việt, tỉ l�
   assert.equal(P.options({ topic: 'Cầy mangut', minutes: 20 }).genre, undefined, 'mặc định vẫn là phim tài liệu');
   assert.deepEqual(P.GENRES.toon.minutes, [7, 8, 9, 10]);
   assert.deepEqual(P.GENRES.docu.minutes, [15, 20, 25]);
-  assert.ok(T.problems(T.options({ topic: '' })).length, 'thiếu ý tưởng thì báo lỗi');
+  assert.equal(T.problems(T.options({ topic: '' })).length, 0, 'để trống ý tưởng được: Muse tự nghĩ');
   assert.equal(T.problems(T.options({ topic: 'Vịt con' })).length, 0);
   assert.match(T.storyIdBase(T.options({ topic: 'Vịt con và ếch' })), /^HH-/);
   assert.match(P.storyIdBase(P.options({ topic: 'Vịt con', genre: 'toon' })), /^HH-/);
@@ -78,4 +78,15 @@ test('thiếu cảnh: hỏi lại đúng phần thiếu như phim tài liệu', 
   const result = await writer(fake).write({ options: { topic: 'x', genre: 'toon', minutes: 8 } });
   assert.equal(result.scenes.length, 60);
   assert.ok(fake.log.instructions.some(x => /Thiếu cảnh: 12/.test(x)));
+});
+
+test('để trống ý tưởng: lời nhắc bảo Muse tự nghĩ, có ý tưởng thì đưa ý tưởng làm dữ liệu', () => {
+  const blank = T.buildBibleInstruction({ topic: '', minutes: 8 }, { marker: 'abc' });
+  assert.match(blank, /KHÔNG ĐƯA Ý TƯỞNG/);
+  assert.doesNotMatch(blank, /Ý TƯỞNG \/ NHÂN VẬT CỦA NGƯỜI LÀM PHIM/);
+  const given = T.buildBibleInstruction({ topic: 'Mèo và chuột', minutes: 8 }, { marker: 'abc' });
+  assert.match(given, /Ý TƯỞNG \/ NHÂN VẬT CỦA NGƯỜI LÀM PHIM[^\n]*Mèo và chuột/);
+  assert.doesNotMatch(given, /KHÔNG ĐƯA Ý TƯỞNG/);
+  assert.match(P.storyIdBase(P.options({ topic: '', genre: 'toon' })), /^HH-phim$/);
+  assert.throws(() => P.buildBibleInstruction(P.options({ topic: '' }), {}), 'phim tài liệu vẫn bắt buộc có chủ đề');
 });

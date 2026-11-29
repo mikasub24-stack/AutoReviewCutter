@@ -26,7 +26,7 @@
   const genreOf = () => ($('wildGenre') && $('wildGenre').value === 'toon' ? 'toon' : 'docu');
   const GENRE_TEXT = {
     docu: { topic: 'Tên con vật hoặc chủ đề', topicHint: 'Ví dụ: Cầy mangut và rắn hổ mang', sig: 'Khoảnh khắc đặc sắc muốn có (không bắt buộc)', sigHint: 'Ví dụ: chim cổ rắn xòe cánh làm bóng dụ cá; điệu múa tán tỉnh; xây tổ. Chỉ ghi tập tính có thật', create: 'Làm phim tự động' },
-    toon: { topic: 'Ý tưởng và nhân vật', topicHint: 'Ví dụ: Chú vịt vụng về và con ếch tinh nghịch tranh nhau cái bánh', sig: 'Pha gây cười muốn có (không bắt buộc)', sigHint: 'Ví dụ: vấp vỏ chuối rồi trượt qua cả sân; bị bóng đè bẹp; trốn mà đuôi lòi ra', create: 'Làm phim hoạt hình tự động' }
+    toon: { topic: 'Ý tưởng và nhân vật (để trống: Muse tự nghĩ)', topicHint: 'Để trống thì Muse tự nghĩ ý tưởng. Hoặc gõ, ví dụ: Chú vịt vụng về và con ếch tinh nghịch tranh nhau cái bánh', sig: 'Pha gây cười muốn có (không bắt buộc)', sigHint: 'Ví dụ: vấp vỏ chuối rồi trượt qua cả sân; bị bóng đè bẹp; trốn mà đuôi lòi ra', create: 'Làm phim hoạt hình tự động' }
   };
   function fillSelects() {
     const min = $('wildMinutes'), lang = $('wildLang'), genre = genreOf();
@@ -97,7 +97,7 @@
   // ---- tạo phim
   async function create() {
     const c = config();
-    if (!c.topic) { toast(c.genre === 'toon' ? 'Nhập ý tưởng và nhân vật (ví dụ: Chú vịt vụng về và con ếch tinh nghịch tranh nhau cái bánh).' : 'Nhập tên con vật hoặc chủ đề (ví dụ: Cầy mangut và rắn hổ mang).'); $('wildTopic').focus(); return; }
+    if (!c.topic && c.genre !== 'toon') { toast('Nhập tên con vật hoặc chủ đề (ví dụ: Cầy mangut và rắn hổ mang).'); $('wildTopic').focus(); return; }   // hoạt hình hài vui: để trống thì Muse tự nghĩ ý tưởng
     if (c.genre === 'toon' && $('wildMusic').value === 'file' && !saved.musicFile) { toast('Bấm «Chọn file nhạc…» để chọn nhạc nền, hoặc đổi sang «Tự động».'); return; }
     $('wildCreate').disabled = true;
     try {
