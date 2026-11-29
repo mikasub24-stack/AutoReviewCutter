@@ -24,21 +24,23 @@
 
   // ---- ô chọn tĩnh
   const genreOf = () => ($('wildGenre') && $('wildGenre').value === 'toon' ? 'toon' : 'docu');
+  const paceOf = () => ($('wildPace') && $('wildPace').value === 'fast' ? 'fast' : 'normal');
   const GENRE_TEXT = {
     docu: { topic: 'Tên con vật hoặc chủ đề', topicHint: 'Ví dụ: Cầy mangut và rắn hổ mang', sig: 'Khoảnh khắc đặc sắc muốn có (không bắt buộc)', sigHint: 'Ví dụ: chim cổ rắn xòe cánh làm bóng dụ cá; điệu múa tán tỉnh; xây tổ. Chỉ ghi tập tính có thật', create: 'Làm phim tự động' },
     toon: { topic: 'Ý tưởng và nhân vật (để trống: Muse tự nghĩ)', topicHint: 'Để trống thì Muse tự nghĩ ý tưởng. Hoặc gõ, ví dụ: Chú vịt vụng về và con ếch tinh nghịch tranh nhau cái bánh', sig: 'Pha gây cười muốn có (không bắt buộc)', sigHint: 'Ví dụ: vấp vỏ chuối rồi trượt qua cả sân; bị bóng đè bẹp; trốn mà đuôi lòi ra', create: 'Làm phim hoạt hình tự động' }
   };
   function fillSelects() {
     const min = $('wildMinutes'), lang = $('wildLang'), genre = genreOf();
-    const list = (P.GENRES && P.GENRES[genre] && P.GENRES[genre].minutes.length) ? P.GENRES[genre].minutes : P.MINUTES;
+    const fast = genre === 'toon' && paceOf() === 'fast';
+    const list = fast && P.GENRES.toon.minutesFast.length ? P.GENRES.toon.minutesFast : (P.GENRES && P.GENRES[genre] && P.GENRES[genre].minutes.length) ? P.GENRES[genre].minutes : P.MINUTES;
     min.replaceChildren(...list.map(m => { const o = document.createElement('option'); o.value = String(m); o.textContent = `${m} phút`; return o; }));
     const order = ['vi', 'en', ...Object.keys(P.LANGS).filter(c => c !== 'vi' && c !== 'en')];
     lang.replaceChildren(...order.map(code => { const o = document.createElement('option'); o.value = code; o.textContent = P.LANGS[code][0].toUpperCase() + P.LANGS[code].slice(1); return o; }));
-    const want = Number(genre === 'toon' ? saved.minutesToon : saved.minutes);
+    const want = Number(genre === 'toon' ? (fast ? saved.minutesToonFast : saved.minutesToon) : saved.minutes);
     min.value = list.includes(want) ? String(want) : String(genre === 'toon' ? 8 : 20);
     lang.value = P.LANGS[saved.lang] ? saved.lang : 'vi';
   }
-  const config = () => P.options({ genre: genreOf(), topic: $('wildTopic').value, signature: $('wildSignature').value, minutes: $('wildMinutes').value, lang: $('wildLang').value, aspect: $('wildAspect').value });
+  const config = () => P.options({ genre: genreOf(), topic: $('wildTopic').value, signature: $('wildSignature').value, story: $('wildStory').value, pace: paceOf(), minutes: $('wildMinutes').value, lang: $('wildLang').value, aspect: $('wildAspect').value });
   const musicChoice = () => { const v = $('wildMusic').value; return v === 'file' ? (saved.musicFile || '') : v; };
   const musicVolume = () => Math.min(1, Math.max(0.05, (Number($('wildMusicVol').value) || 35) / 100));
   // Âm thanh của hoạt hình: cũng dùng khi «Dựng lại phim» cho phim hoạt hình đã có (dù ô thể loại đang ở «Phim tài liệu»).
@@ -51,6 +53,7 @@
     $('wildCreate').textContent = t.create;
     for (const id of ['wildIntroDocu', 'wildLangBox', 'wildSfxBox', 'wildVoiceRow', 'wildVoiceInfo', 'wildDocuNote']) $(id).hidden = toon;
     for (const id of ['wildIntroToon']) $(id).hidden = !toon;
+    $('wildStoryBox').hidden = !toon; $('wildPaceBox').hidden = !toon;
     $('wildToonAudio').hidden = !(toon || hasToon); $('wildToonInfo').hidden = !(toon || hasToon);
     $('wildMusicPick').hidden = $('wildMusic').value !== 'file';
     $('wildMusicVolOut').textContent = Math.round(musicVolume() * 100) + '%';
@@ -60,7 +63,7 @@
   function renderCount() {
     const c = config();
     $('wildCount').textContent = c.genre === 'toon'
-      ? `Phim khoảng ${c.minutes} phút = khoảng ${c.scenes} cảnh (mỗi cảnh ${c.seconds} giây, mỗi cảnh một pha gây cười) và vài ảnh nhân vật, ảnh mốc. Tạo ảnh và clip trên Muse mất nhiều giờ: cứ để máy chạy, tool tự thử lại cảnh lỗi rồi tự dựng phim (nhạc, hiệu ứng, tiếng cười) khi đủ cảnh.`
+      ? `Phim khoảng ${c.minutes} phút = khoảng ${c.scenes} cảnh (mỗi cảnh ${c.seconds} giây, mỗi cảnh một nhịp truyện hoặc một pha gây cười) và vài ảnh nhân vật, ảnh mốc. Tạo ảnh và clip trên Muse mất nhiều giờ: cứ để máy chạy, tool tự thử lại cảnh lỗi rồi tự dựng phim (nhạc, hiệu ứng, tiếng cười) khi đủ cảnh.`
       : `Phim khoảng ${c.minutes} phút = khoảng ${c.scenes} cảnh (mỗi cảnh ${c.seconds} giây) và khoảng ${Math.round(c.scenes * 0.3)} ảnh mốc. Tạo ảnh và clip trên Muse mất nhiều giờ: cứ để máy chạy, tool tự thử lại cảnh lỗi và tự dựng phim khi đủ cảnh.`;
   }
 
@@ -102,7 +105,7 @@
     $('wildCreate').disabled = true;
     try {
       const payload = c.genre === 'toon'
-        ? { genre: 'toon', topic: c.topic, signature: c.signature, minutes: c.minutes, aspect: c.aspect, ...toonAudio() }
+        ? { genre: 'toon', topic: c.topic, signature: c.signature, story: c.story, pace: c.pace, minutes: c.minutes, aspect: c.aspect, ...toonAudio() }
         : { topic: c.topic, signature: c.signature, minutes: c.minutes, lang: c.lang, aspect: c.aspect, sfx: $('wildSfx').value, voice: { engine: 'edge', voice: $('wildVoice').value, tempo: tempo(), volume: 1 } };
       const fresh = await call('wildMake', payload);
       if (fresh) { $('wildForm').open = false; toast(c.genre === 'toon' ? 'Muse đang viết kịch bản phim hoạt hình. Các bước sau tự chạy, bạn không cần bấm gì thêm.' : 'Muse đang viết kịch bản phim. Các bước sau tự chạy, bạn không cần bấm gì thêm.'); runsKey = ''; const state = await call('state'); if (state) render(state); }
@@ -206,9 +209,11 @@
 
   // ---- khởi tạo
   $('wildGenre').value = saved.genre === 'toon' ? 'toon' : 'docu';
+  $('wildPace').value = saved.pace === 'fast' ? 'fast' : 'normal';
   fillSelects();
   $('wildTopic').value = saved.topic || '';
   $('wildSignature').value = saved.signature || '';
+  $('wildStory').value = ['auto', 'satire', 'heart', 'lesson', 'twist'].includes(saved.story) ? saved.story : 'auto';
   $('wildAspect').value = P.ASPECTS.includes(saved.aspect) ? saved.aspect : '16:9';
   $('wildSfx').value = saved.sfx === 'low' ? 'low' : 'mid';
   $('wildTempo').value = String(saved.tempo || 1);
@@ -222,8 +227,9 @@
   showTempo();
   applyGenre();
   renderCount();
-  const remember = () => { saved = { ...saved, genre: genreOf(), clipSound: $('wildClipSound').value, laugh: $('wildLaugh').value, music: $('wildMusic').value, musicVolume: musicVolume(), topic: $('wildTopic').value, signature: $('wildSignature').value, [genreOf() === 'toon' ? 'minutesToon' : 'minutes']: $('wildMinutes').value, lang: $('wildLang').value, aspect: $('wildAspect').value, sfx: $('wildSfx').value, tempo: tempo() }; persist(); };
-  for (const id of ['wildMinutes', 'wildAspect', 'wildSfx', 'wildClipSound', 'wildLaugh']) $(id).onchange = () => { remember(); renderCount(); };
+  const remember = () => { saved = { ...saved, genre: genreOf(), clipSound: $('wildClipSound').value, laugh: $('wildLaugh').value, music: $('wildMusic').value, musicVolume: musicVolume(), topic: $('wildTopic').value, signature: $('wildSignature').value, story: $('wildStory').value, pace: paceOf(), [genreOf() === 'toon' ? (paceOf() === 'fast' ? 'minutesToonFast' : 'minutesToon') : 'minutes']: $('wildMinutes').value, lang: $('wildLang').value, aspect: $('wildAspect').value, sfx: $('wildSfx').value, tempo: tempo() }; persist(); };
+  for (const id of ['wildMinutes', 'wildAspect', 'wildSfx', 'wildClipSound', 'wildLaugh', 'wildStory']) $(id).onchange = () => { remember(); renderCount(); };
+  $('wildPace').onchange = () => { fillSelects(); remember(); renderCount(); };   // đổi nhịp thì danh sách phút đổi theo; lưu SAU khi nạp lại để không ghi nhầm số phút của nhịp cũ
   $('wildGenre').onchange = () => { remember(); fillSelects(); applyGenre(); renderCount(); if (lastState) { renderVoice(lastState); render(lastState); } };
   $('wildMusic').onchange = () => { remember(); applyGenre(); };
   $('wildMusicVol').oninput = () => { remember(); applyGenre(); };

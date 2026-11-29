@@ -1218,6 +1218,29 @@ test('Hoạt hình hài vui chỉ cho gói Vĩnh viễn: gói Năm bị từ ch�
   } finally { if (app && !app.lifecycle.includes('quit')) await app.stop(); await fs.rm(dir, { recursive: true, force: true }); }
 });
 
+test('Hoạt hình hài vui · nhịp nhanh kiểu viral: phim 8 phút = 120 cảnh 4 giây, cả hàng đợi và meta nhớ nhịp để dựng đúng', { skip: !wildFfmpeg && 'cần ffmpeg + ffprobe', timeout: 180000 }, async () => {
+  const { fakeToonMuse } = require('./fixtures/toon-fake-muse.cjs');
+  const { createWildWriter } = require('../src/wild-write.cjs');
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'muse-toon-fast-'));
+  let app;
+  try {
+    await fs.writeFile(path.join(dir, 'studio.json'), JSON.stringify({ configVersion: 2, settings: { output: dir, accountCount: 1, cooldownSeconds: 0 } }));
+    const fake = fakeToonMuse({ total: 120, chapters: 13 });
+    app = await boot(dir, { longTerm: true, wildWriterFactory: options => createWildWriter({ ...options, ask: fake.ask, delay: async () => {} }) });
+    const made = await app.invoke('wildMake', { genre: 'toon', topic: 'Vịt con và ếch', story: 'satire', pace: 'fast', minutes: 8 });
+    await until(() => app.invoke('state').wild.stories[made.storyId]?.status === 'queued', 60000);
+    const state = await app.invoke('state');
+    const meta = state.wild.stories[made.storyId];
+    assert.equal(meta.pace, 'fast'); assert.equal(meta.minutes, 8); assert.equal(meta.story, 'satire');
+    const clips = state.jobs.filter(j => j.kind === 'wild' && j.phase === 'clip');
+    assert.equal(clips.length, 120);
+    assert.ok(clips.every(j => j.durationSeconds === 4 && /Create a 4-second/.test(j.prompt)), 'mọi clip yêu cầu 4 giây');
+    assert.match(fake.log.instructions[0], /nhịp NHANH kiểu video viral/);
+    await until(() => { const st = app.invoke('state'); return !st.starting && !st.active; }, 120000);
+    await app.stop();
+  } finally { if (app && !app.lifecycle.includes('quit')) await app.stop(); await fs.rm(dir, { recursive: true, force: true }); }
+});
+
 test('Hoạt hình hài vui: để trống ý tưởng thì Muse tự nghĩ (lời nhắc nói rõ), phim vẫn được viết và xếp hàng', { skip: !wildFfmpeg && 'cần ffmpeg + ffprobe', timeout: 120000 }, async () => {
   const { fakeToonMuse } = require('./fixtures/toon-fake-muse.cjs');
   const { createWildWriter } = require('../src/wild-write.cjs');
@@ -1254,7 +1277,7 @@ test('tab Động vật hoang dã · Hoạt hình hài vui: không cần giọng
     assert.equal(fake.log.bible, 0, 'lỗi đầu vào thì chưa gửi gì cho Muse');
 
     // Không cần giọng thuyết minh, không cần cài giọng Microsoft.
-    const made = await app.invoke('wildMake', { genre: 'toon', topic: 'Vịt con và ếch', signature: 'vấp vỏ chuối', minutes: 7, aspect: '16:9', clipSound: 'mid', laugh: 'high', music: 'auto', musicVolume: 0.4 });
+    const made = await app.invoke('wildMake', { genre: 'toon', topic: 'Vịt con và ếch', signature: 'vấp vỏ chuối', story: 'satire', minutes: 7, aspect: '16:9', clipSound: 'mid', laugh: 'high', music: 'auto', musicVolume: 0.4 });
     assert.match(made.storyId, /^HH-Vit-con/);
     await until(() => app.invoke('state').wild.stories[made.storyId]?.status === 'queued', 20000);
     await until(() => { const s = app.invoke('state'); return !s.starting && !s.active; }, 90000);
@@ -1263,6 +1286,8 @@ test('tab Động vật hoang dã · Hoạt hình hài vui: không cần giọng
     const meta = state.wild.stories[made.storyId];
     assert.equal(meta.genre, 'toon'); assert.equal(meta.laugh, 'high'); assert.equal(meta.music, 'auto'); assert.equal(meta.minutes, 7);
     assert.equal(meta.voice.engine, 'none');
+    assert.equal(meta.story, 'satire', 'kiểu truyện được nhớ cùng phim (dùng khi viết tiếp)');
+    assert.ok(fake.log.instructions[0].includes('CÀ KHỊA – RƯỢT ĐUỔI (công thức phim viral'), 'lời nhắc gửi Muse nêu đúng kiểu truyện đã chọn');
     const mine = state.jobs.filter(j => j.kind === 'wild'), clips = mine.filter(j => j.phase === 'clip'), images = mine.filter(j => j.phase === 'image');
     assert.equal(clips.length, 53);
     assert.ok(images.length >= 3);
@@ -1270,7 +1295,11 @@ test('tab Động vật hoang dã · Hoạt hình hài vui: không cần giọng
     const folder = path.join(dir, 'HoatHinh', made.storyId);
     const draft = JSON.parse(await fs.readFile(path.join(folder, 'kich-ban.json'), 'utf8'));
     assert.equal(draft.final, true); assert.equal(draft.scenes.length, 53);
-    assert.ok(draft.scenes.every(sc => Array.isArray(sc.fx) && sc.fx.length >= 3), 'điểm hiệu ứng theo giây được lưu trong kịch bản');
+    const lowChapter = draft.bible.chapters.find(c => c.arc === 'ĐÁY');
+    assert.ok(lowChapter, 'kịch bản có chương ĐÁY lặng');
+    assert.ok(draft.scenes.every(sc => Array.isArray(sc.fx) && (sc.number >= lowChapter.from && sc.number <= lowChapter.to ? sc.fx.every(e => ['drip', 'sparkle', 'whoosh', 'plop', 'aww'].includes(e.tag)) : sc.fx.length >= 3)), 'điểm hiệu ứng theo giây được lưu trong kịch bản (chương ĐÁY chỉ giữ tiếng nhẹ)');
+    assert.equal(draft.bible.storyKind, 'satire', 'kiểu truyện lưu trong hồ sơ');
+    assert.ok(draft.scenes.every(sc => sc.point), 'dòng Ý của từng cảnh được lưu');
     await assert.rejects(fs.access(path.join(dir, 'DongVat')), undefined, 'không đụng thư mục phim tài liệu');
     assert.ok(fake.log.instructions[0].includes('vấp vỏ chuối'));
 

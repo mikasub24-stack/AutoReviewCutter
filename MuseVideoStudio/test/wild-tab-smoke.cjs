@@ -200,6 +200,7 @@ const http = require('http'), fs = require('fs/promises'), path = require('path'
     // 10b) Thể loại «Hoạt hình hài vui»: ô riêng hiện ra, ô thuyết minh ẩn đi, số phút 7–10, gửi đúng lựa chọn âm thanh.
     await page.evaluate(() => { Object.assign(window.s.wild, { busy: false, phase: '', error: '' }); window.s.wild.write = {}; window.s.jobs = []; window.push(); });
     assert.equal(await page.locator('#wildToonAudio').isVisible(), false, 'phim tài liệu không thấy ô âm thanh hoạt hình');
+    assert.equal(await page.locator('#wildStoryBox').isVisible(), false, 'phim tài liệu không thấy ô kiểu truyện');
     assert.equal(await page.locator('#wildToonLock').isVisible(), false, 'phim tài liệu không bị khóa gói Vĩnh viễn');
     await page.selectOption('#wildGenre', 'toon');
     assert.equal(await page.locator('#wildToonLock').isVisible(), true, 'gói Năm: hoạt hình hài vui bị khóa');
@@ -213,7 +214,7 @@ const http = require('http'), fs = require('fs/promises'), path = require('path'
     for (const id of ['#wildToonAudio', '#wildToonInfo', '#wildIntroToon']) assert.equal(await page.locator(id).isVisible(), true, id + ' phải hiện');
     assert.equal(await page.locator('#wildTopicLabel').textContent(), 'Ý tưởng và nhân vật (để trống: Muse tự nghĩ)');
     assert.match(await page.locator('#wildCreate').textContent(), /hoạt hình/);
-    assert.match(await page.locator('#wildCount').textContent(), /khoảng 60 cảnh \(mỗi cảnh 8 giây, mỗi cảnh một pha gây cười\)/);
+    assert.match(await page.locator('#wildCount').textContent(), /khoảng 60 cảnh \(mỗi cảnh 8 giây, mỗi cảnh một nhịp truyện hoặc một pha gây cười\)/);
     await page.selectOption('#wildMinutes', '10');
     assert.match(await page.locator('#wildCount').textContent(), /khoảng 75 cảnh/);
     assert.equal(await page.locator('#wildMusicPick').isVisible(), false);
@@ -228,12 +229,24 @@ const http = require('http'), fs = require('fs/promises'), path = require('path'
     await page.fill('#wildMusicVol', '50');
     await page.dispatchEvent('#wildMusicVol', 'input');
     assert.equal(await page.locator('#wildMusicVolOut').textContent(), '50%');
+    assert.equal(await page.locator('#wildStoryBox').isVisible(), true, 'hoạt hình có ô kiểu truyện');
+    assert.equal(await page.locator('#wildStory').inputValue(), 'auto', 'mặc định: Muse tự chọn');
+    await page.selectOption('#wildStory', 'heart');
+    assert.equal(await page.locator('#wildPaceBox').isVisible(), true, 'hoạt hình có ô nhịp phim');
+    assert.equal(await page.locator('#wildPace').inputValue(), 'normal');
+    await page.selectOption('#wildPace', 'fast');
+    assert.deepEqual(await page.locator('#wildMinutes option').evaluateAll(o => o.map(x => x.value)), ['8', '9', '10'], 'nhịp nhanh: phim 8–10 phút');
+    assert.match(await page.locator('#wildCount').textContent(), /khoảng 120 cảnh \(mỗi cảnh 4 giây/, 'nhịp nhanh 8 phút = 120 cảnh 4 giây');
+    await page.selectOption('#wildMinutes', '10');
+    assert.match(await page.locator('#wildCount').textContent(), /khoảng 150 cảnh/);
+    await page.selectOption('#wildPace', 'normal');
+    assert.deepEqual(await page.locator('#wildMinutes option').evaluateAll(o => o.map(x => x.value)), ['7', '8', '9', '10'], 'nhịp thường: phim 7–10 phút');
     await page.fill('#wildTopic', 'Vịt con và ếch tranh bánh');
     await page.fill('#wildSignature', 'vấp vỏ chuối');
     await page.click('#wildCreate');
     await page.waitForSelector('#wildRuns .restoreRun');
     const toonMade = (await calls('wildMake')).at(-1).data;
-    assert.deepEqual(toonMade, { genre: 'toon', topic: 'Vịt con và ếch tranh bánh', signature: 'vấp vỏ chuối', minutes: 10, aspect: '16:9', clipSound: 'high', laugh: 'low', music: 'off', musicVolume: 0.5 });
+    assert.deepEqual(toonMade, { genre: 'toon', topic: 'Vịt con và ếch tranh bánh', signature: 'vấp vỏ chuối', story: 'heart', pace: 'normal', minutes: 10, aspect: '16:9', clipSound: 'high', laugh: 'low', music: 'off', musicVolume: 0.5 });
     assert.equal(Object.hasOwn(toonMade, 'voice'), false, 'hoạt hình không gửi giọng thuyết minh');
     await page.evaluate(() => {
       Object.assign(window.s.wild, { busy: false, phase: '', error: '' }); window.s.wild.write = {};

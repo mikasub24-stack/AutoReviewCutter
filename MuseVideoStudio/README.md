@@ -142,6 +142,18 @@ Node22 trở lên: `npm ci`, `npm test`, `npm run test:ui`, `npm run dist:win`. 
 
 Các test đơn vị kiểm tra import60 cảnh, mapping ảnh, hủy job đang chờ, xóa hàng loạt, vòng đời cửa sổ, phiên mã hóa, mở Muse không phụ thuộc IP, trial/key và QR. Test trình duyệt không gọi dịch vụ Muse hoặc ngân hàng. Bản Windows unsigned được build qua GitHub Actions, tải ở Releases.
 
+## Update 1.17.0
+
+Phản hồi: phim hoạt hình trước đây chỉ là chuỗi gag rời, xem xong không có ý nghĩa. Bản này bắt Muse viết thành MỘT CÂU CHUYỆN có đầu có cuối, kể hoàn toàn bằng hình (không thuyết minh, không phụ đề), và thêm nhịp nhanh kiểu video viral.
+
+- **Ô «Kiểu truyện»** (chỉ hiện ở thể loại hoạt hình): *Tự chọn*, *Cà khịa – rượt đuổi*, *Cảm động*, *Bài học*, *Hài + cú lật*. «Tự chọn» để Muse chọn một kiểu hợp ý tưởng (ưu tiên cà khịa – rượt đuổi).
+- **Sườn truyện bắt buộc.** Hồ sơ phim phải có KHÁT VỌNG, ĐIỂM YẾU, VẬT BIỂU TƯỢNG (xuất hiện đầu, giữa, cuối phim), THÔNG ĐIỆP (chỉ để hình ảnh nói) và ít nhất 2–3 cặp GIEO–GẶT; thiếu thì tool bắt Muse viết lại phần thiếu. Mỗi chương có vai trò: MỞ, LEO THANG, ĐẢO CHIỀU, ĐÁY, GẶT, KẾT (Muse không ghi thì tool tự gán). Mỗi cảnh có thêm dòng «Ý» (cảnh này làm truyện tiến lên thế nào), được đưa vào lời nhắc các cảnh sau. Cảnh cuối phản chiếu cảnh mở phim nhưng đổi một chi tiết.
+- **Chương ĐÁY là khoảnh khắc lặng:** không gag, không rượt đuổi; tool bỏ hết tiếng cười / vỗ tay khán giả ở chương này (chỉ giữ drip, sparkle, whoosh, plop, aww) và prompt hình / clip có không khí dịu; chương KẾT có ánh sáng ấm. Prompt hình / clip luôn nhắc lại hình dạng của vật biểu tượng để vật không đổi dáng giữa các cảnh.
+- **«Cà khịa – rượt đuổi» theo công thức phim viral:** nhân vật chính nhỏ có một đặc điểm lạ và một bạn đồng hành biến hóa hài; mỗi chương một loài mới bị chọc → nổi giận (cận mặt) → rượt đuổi → mẹo thoát → quả báo cho kẻ đuổi; loài cuối là bạn, kết ấm. Mỗi loài bị chọc là một nhân vật phụ có ảnh riêng (tối đa 9 nhân vật).
+- **Ô «Nhịp phim»:** *Thường* (mỗi cảnh 8 giây, phim 7–10 phút) hoặc *Nhanh kiểu video viral* (mỗi cảnh 4 giây, phim 8–10 phút = 120–150 cảnh, cắt liên tục, nhiều cận mặt, mỗi cảnh một ý). Nhịp nhanh có gấp đôi số clip nên tạo clip lâu hơn. Tool dựng đã co thời điểm hiệu ứng theo độ dài cảnh đã lên kịch bản.
+- **Còn hạn chế (chưa thử với Muse thật, Windows hay Electron thật):** Muse có làm đúng sườn truyện hay không còn tùy cách Muse viết; clip 4 giây dựa vào việc Muse nhận độ dài ngắn trong lời nhắc (chưa kiểm chứng); tiếng cười, hiệu ứng, nhạc vẫn là bản tổng hợp, chưa được nghe thử.
+- Test mới: sườn truyện, vai trò chương, chương ĐÁY, dòng Ý, nhịp nhanh 120 cảnh 4 giây (kịch bản, giao diện, vòng đời app).
+
 ## Update 1.16.1
 
 - **«Hoạt hình hài vui»: ô ý tưởng có thể để TRỐNG.** Để trống thì Muse tự nghĩ ý tưởng, nhân vật và cốt truyện hài mới (lời nhắc gửi Muse nói rõ «không đưa ý tưởng, tự nghĩ»), phim lấy tên từ tiêu đề Muse nghĩ ra. Gõ ý tưởng vẫn được như cũ. Phim tài liệu động vật vẫn bắt buộc nhập tên con vật / chủ đề.

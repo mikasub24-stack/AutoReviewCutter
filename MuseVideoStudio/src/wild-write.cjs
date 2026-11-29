@@ -34,7 +34,7 @@ function createWildWriter({ plan = defaultPlan, dom, openMuse, getMuse, getSetti
       say('Lập hồ sơ phim · chuẩn bị yêu cầu…', { phase: 'bible' });
       const reply = await askOnce(muse, plan.buildBibleInstruction(config, { marker, fix }), marker, signal, 'Lập hồ sơ phim', attempt);
       if (reply == null) continue;
-      try { return plan.parseBible(reply, config); }
+      try { return plan.parseBible(reply, config, { lenient: attempt === ATTEMPTS - 1 }); }   // lượt cuối: thiếu phần sườn truyện thì chấp nhận (tool vẫn gán vai trò chương) thay vì bỏ cả phim
       catch (e) { if (!e.fixable) throw e; last = e; fix = e.fix; }
     }
     throw last || Error('Muse chưa lập được hồ sơ phim. Bấm Tạo phim lại.');
@@ -58,7 +58,7 @@ function createWildWriter({ plan = defaultPlan, dom, openMuse, getMuse, getSetti
       const marker = newMarker();
       const before = [...have.values(), ...good.values()].filter(s => s.number < want[0]).sort((a, b) => a.number - b.number);
       say(`${label} · chuẩn bị yêu cầu…`, { phase: 'scenes' });
-      const instruction = plan.buildChapterInstruction(config, bible, { marker, chapter, range: want, previous: before.slice(-3), fix });
+      const instruction = plan.buildChapterInstruction(config, bible, { marker, chapter, range: want, previous: before.slice(-3), opening: have.get ? have.get(1) : undefined, fix });
       const reply = await askOnce(muse, instruction, marker, signal, label, attempt);
       if (reply == null) continue;
       const scenes = plan.parseScenes(reply, config).filter(s => s.number >= want[0] && s.number <= want[1]);

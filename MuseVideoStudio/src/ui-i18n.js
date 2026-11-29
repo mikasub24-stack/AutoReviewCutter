@@ -944,6 +944,15 @@ Ví dụ: Chú vịt vụng về và con ếch tinh nghịch tranh nhau cái bá
 Pha gây cười muốn có (không bắt buộc)|Gags you want (optional)
 Ví dụ: vấp vỏ chuối rồi trượt qua cả sân; bị bóng đè bẹp; trốn mà đuôi lòi ra|For example: slipping on a banana peel across the yard; getting squashed by a ball; hiding with the tail sticking out
 Làm phim hoạt hình tự động|Make the cartoon automatically
+Kiểu truyện (phim không lời vẫn kể được một câu chuyện)|Story type (a silent film can still tell a story)
+Nhịp phim|Pacing
+Thường: mỗi cảnh 8 giây, phim 7–10 phút|Normal: 8-second shots, 7–10 minute film
+Nhanh kiểu video viral: mỗi cảnh 4 giây, phim 8–10 phút (cắt liên tục, nhiều cận mặt, gấp đôi số clip)|Fast, viral style: 4-second shots, 8–10 minute film (constant cuts, many close-ups, twice the clips)
+Tự chọn: Muse nghĩ truyện có đầu có cuối|Auto: Muse invents a story with a beginning and an end
+Cà khịa – rượt đuổi: trêu nhau, trả đũa, quả báo|Teasing and chase: needling, payback, comeuppance
+Cảm động: có khoảnh khắc lặng và cái kết ấm|Touching: a quiet low point and a warm ending
+Bài học: tin sai rồi tự nhận ra, không cần nói ra|Lesson: believes wrong, finds out, never said aloud
+Hài + cú lật: giữa phim mọi thứ đảo ngược|Comedy + twist: everything flips mid-film
 Tiếng gốc của clip (tiếng động Muse tạo cùng cảnh)|Clip's own sound (made by Muse with the scene)
 Vừa|Medium
 Nhỏ|Low

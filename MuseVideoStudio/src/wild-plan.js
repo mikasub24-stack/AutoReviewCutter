@@ -532,7 +532,7 @@
   const policyAny = text => docu.isPolicyError(text);
   const GENRES = {
     docu: { minutes: MINUTES, aspects: ASPECTS },
-    toon: toon ? { minutes: toon.MINUTES, aspects: toon.ASPECTS } : { minutes: [], aspects: ASPECTS }
+    toon: toon ? { minutes: toon.MINUTES, minutesFast: toon.MINUTES_FAST, aspects: toon.ASPECTS } : { minutes: [], minutesFast: [], aspects: ASPECTS }
   };
 
   return {
@@ -542,7 +542,7 @@
     problems: config => pick(config).problems(config),
     storyIdBase: config => pick(config).storyIdBase(config),
     buildBibleInstruction: (input, ctx) => pick(optionsAny(input)).buildBibleInstruction(input, ctx),
-    parseBible: (reply, input) => pick(optionsAny(input)).parseBible(reply, input),
+    parseBible: (reply, input, opts) => pick(optionsAny(input)).parseBible(reply, input, opts),
     normalizeChapters,
     buildChapterInstruction: (input, bible, ctx) => pick(bible).buildChapterInstruction(input, bible, ctx),
     parseScenes: (reply, input) => pick(optionsAny(input)).parseScenes(reply, input),

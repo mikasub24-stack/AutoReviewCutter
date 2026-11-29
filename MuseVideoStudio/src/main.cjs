@@ -981,7 +981,7 @@ function pruneWildStories(){
 async function writeWildNotes(storyId,meta){
   const draft=await readWildDraft(storyId);
   if(!draft?.bible||!Array.isArray(draft.scenes))return;
-  const config=wildPlan.options({genre:meta.genre,topic:meta.topic,signature:meta.signature,minutes:meta.minutes,lang:meta.lang,aspect:meta.aspect});
+  const config=wildPlan.options({genre:meta.genre,topic:meta.topic,signature:meta.signature,story:meta.story,pace:meta.pace,minutes:meta.minutes,lang:meta.lang,aspect:meta.aspect});
   const text=wildPlan.notesText(config,draft.bible,wildPlan.assemble(draft.bible,draft.scenes),{builtAt:new Date().toLocaleString('vi-VN')});
   await fs.writeFile(path.join(wildFolder(settings.output,storyId),'ghi-chu-dang-video.txt'),text,'utf8').catch(()=>{});
 }
@@ -1001,7 +1001,7 @@ async function buildToonStory(storyId,meta,clips){
     const done=await toonRender.assembleToon({
       scenes:clips.map(j=>({clip:j.output,number:j.number,fx:fxOf.get(Number(j.number))||[]})),
       dir:folder,name:meta.name||storyId,ffmpeg:settings.ffmpeg,aspect:meta.aspect,clipSound:meta.clipSound||'mid',laugh:meta.laugh||'high',
-      music:toonMusicChoice(meta.music),musicVolume:toonVolume(meta.musicVolume),packDir,signal:toonController.signal,
+      music:toonMusicChoice(meta.music),musicVolume:toonVolume(meta.musicVolume),packDir,plannedSeconds:wildPlan.options({genre:'toon',pace:meta.pace,minutes:meta.minutes}).seconds,signal:toonController.signal,
       onProgress:text=>{wildState.progress=text;notify();}
     });
     Object.assign(meta,{output:done.output,builtAt:Date.now(),clipSig:clips.map(j=>j.output).join('|'),effects:done.effects,packFiles:done.packUsed});
@@ -1048,7 +1048,7 @@ async function buildWildStories({auto=false}={}){
 async function runWild(storyId){
   const meta=settings.wildStories?.[storyId];
   if(!meta)return;
-  const input={genre:meta.genre,topic:meta.topic,signature:meta.signature,minutes:meta.minutes,lang:meta.lang,aspect:meta.aspect};
+  const input={genre:meta.genre,topic:meta.topic,signature:meta.signature,story:meta.story,pace:meta.pace,minutes:meta.minutes,lang:meta.lang,aspect:meta.aspect};
   wildState={busy:true,phase:'write',progress:'Muse đang lập kịch bản…',error:'',storyId};notify();
   try{
     const draft=await readWildDraft(storyId);
@@ -1853,7 +1853,7 @@ app.whenReady().then(async () => {
           storyId=await freeStoryId(wildPlan.storyIdBase(config),{output:settings.output,jobs:queue.jobs,folderOf:wildFolder,fallback:'HH-phim'});
           const music=toonMusicChoice(data?.music);
           if(music!=='auto'&&music!=='off'&&!await fs.stat(music).then(st=>st.isFile(),()=>false))throw Error('Không thấy file nhạc nền đã chọn.');
-          meta=all[storyId]={genre:'toon',topic:config.topic,signature:config.signature,minutes:config.minutes,lang:'vi',aspect:config.aspect,voice:{engine:'none',voice:'',tempo:1,volume:1},
+          meta=all[storyId]={genre:'toon',topic:config.topic,signature:config.signature,story:config.story,pace:config.pace,minutes:config.minutes,lang:'vi',aspect:config.aspect,voice:{engine:'none',voice:'',tempo:1,volume:1},
             clipSound:['off','low','mid','high'].includes(data?.clipSound)?data.clipSound:'mid',laugh:['off','low','high'].includes(data?.laugh)?data.laugh:'high',music,musicVolume:toonVolume(data?.musicVolume),
             auto:true,status:'writing',name:config.topic||'Muse tự nghĩ ý tưởng',createdAt:Date.now()};
           for(const id of Object.keys(all).slice(0,Math.max(0,Object.keys(all).length-40)))delete all[id];
