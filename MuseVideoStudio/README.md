@@ -142,6 +142,16 @@ Node22 trở lên: `npm ci`, `npm test`, `npm run test:ui`, `npm run dist:win`. 
 
 Các test đơn vị kiểm tra import60 cảnh, mapping ảnh, hủy job đang chờ, xóa hàng loạt, vòng đời cửa sổ, phiên mã hóa, mở Muse không phụ thuộc IP, trial/key và QR. Test trình duyệt không gọi dịch vụ Muse hoặc ngân hàng. Bản Windows unsigned được build qua GitHub Actions, tải ở Releases.
 
+## Update 1.21.3
+
+**«Hoạt hình hài vui»: phim bớt đứt gãy, nhân vật bớt đổi dáng.** Phản hồi: phim cầy mangut – xoài rời rạc, nhân vật đổi dáng giữa các cảnh, không theo được chuyện. So với video gốc (chuột + sâu xanh), kịch bản của Muse đúng sườn nhưng hình thể hiện sai: bạn đồng hành chỉ là con bọ rùa tí hon thoáng qua, đuôi sọc phình của nhân vật chính biến thành «vỏ ốc», có con đổi nơ, đổi mũ giữa các clip.
+
+- **Bạn đồng hành có mặt gần như mọi cảnh** (cưỡi trên lưng hoặc đứng ngay cạnh nhân vật chính), mỗi chương làm một việc cứu bạn nhìn thấy được; nhân vật chính và bạn đồng hành có mặt trong mọi cảnh trừ cảnh toàn cảnh.
+- **Đặc điểm nhận dạng phải đơn giản:** tai, mũi, mũ, khăn, kính, mảng màu; cấm đuôi / chi to quá cỡ dễ đổi hình. Mỗi nhân vật có đúng MỘT phụ kiện cố định ghi rõ màu và hoa văn (ví dụ «nơ hồng trơn, không chấm bi»).
+- **Nhân vật chính luôn đứng đầu danh sách ảnh tham chiếu** của cảnh, nên không bị rớt mất khi cảnh có nhiều nhân vật (ảnh tham chiếu đính kèm tối đa 2).
+- **Nối liền tối đa 3 cảnh** (trước là 4), cắt sang ảnh mốc mới sớm hơn để nhân vật bớt trôi dáng. Phim sẽ có thêm một ít ảnh mốc.
+- **Chưa kiểm được trên Muse thật:** các thay đổi là lời nhắc và thứ tự ảnh, đã qua test đơn vị; hiệu quả phải xem trên phim thật. Phim đã quay rồi không tự đổi: cần viết lại kịch bản và quay lại.
+
 ## Update 1.21.2
 
 **«Bản đồ lịch sử»: sửa lỗi tách nền chân dung trên ảnh bìa «Chiến dịch».** Phản hồi: chân dung (tượng bán thân do Muse vẽ trên nền đen) bị nhòe, nền không tách sạch.
