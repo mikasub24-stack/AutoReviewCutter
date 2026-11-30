@@ -10,12 +10,14 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 let seed = Number(process.env.MUSE_TEST_SEED) || 7; const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
 
 // Bộ giả: mỗi BrowserWindow giả chạy đúng danh sách khung của MapRender.framesOf, mỗi khung vẽ mất thời gian ngẫu nhiên rồi gửi qua ipc giả.
-function fakeElectron({ frames = 400, drawMs = () => rnd() * 4, crashAt = -1 } = {}) {
+function fakeElectron({ frames = 400, drawMs = () => rnd() * 4, crashAt = -1, hangAt = -1, goneAt = -1 } = {}) {
+  let hung = false, gone = false;
   const handlers = new Map(), windows = [];
   class BrowserWindow {
     constructor(options) {
       this.options = options; this.destroyed = false; this.sent = [];
-      this.webContents = { executeJavaScript: code => this.exec(code) };
+      this.listeners = {};
+      this.webContents = { executeJavaScript: code => this.exec(code), on: (name, fn) => { this.listeners[name] = fn; } };
       windows.push(this);
     }
     isDestroyed() { return this.destroyed; }
@@ -25,10 +27,12 @@ function fakeElectron({ frames = 400, drawMs = () => rnd() * 4, crashAt = -1 } =
       if (code === 'window.__mapRenderReady === true') return true;
       if (code.startsWith('MapRender.init(')) return { frames };
       const args = JSON.parse(code.slice('MapRender.run('.length, -1));
-      const list = MapRender.framesOf(Math.ceil(frames / 30 * args.fps), args.worker, args.workers, args.chunk);
+      const list = MapRender.framesOf(Math.ceil(frames / 30 * args.fps), args.worker, args.workers, args.chunk, args.from || 0);
       for (let k = 0; k < list.length; k++) {
         if (this.destroyed) throw Error('Render frame was disposed');
         await sleep(drawMs(list[k]));
+        if (list[k] === hangAt && !hung) { hung = true; await new Promise(() => {}); }   // cửa sổ treo: không bao giờ trả lời
+        if (list[k] === goneAt && !gone) { gone = true; this.listeners['render-process-gone']({}, { reason: 'oom' }); await new Promise(() => {}); }
         if (list[k] === crashAt) throw Error('Cửa sổ vẽ bị sập');
         const r = await handlers.get('maphist:frame')({ sender: this.webContents }, list[k], Buffer.from([list[k] & 255, list[k] >> 8]));
         this.sent.push(list[k]);
@@ -41,8 +45,8 @@ function fakeElectron({ frames = 400, drawMs = () => rnd() * 4, crashAt = -1 } =
 }
 const timelineOf = frames => ({ total: frames / 30, W: 1920, H: 1080 });
 
-async function run({ frames = 400, workers = 3, onFrame, signal, electron = fakeElectron({ frames }) }) {
-  const f = createWindowFrames({ BrowserWindow: electron.BrowserWindow, ipcMain: electron.ipcMain, workers });
+async function run({ frames = 400, workers = 3, onFrame, signal, electron = fakeElectron({ frames }), watch = {} }) {
+  const f = createWindowFrames({ BrowserWindow: electron.BrowserWindow, ipcMain: electron.ipcMain, workers, ...watch });
   const seen = [];
   const result = await f.renderFrames({ timeline: timelineOf(frames), raw: {}, fps: 30, signal, onFrame: onFrame || (async (buf, index) => { seen.push({ index, value: buf[0] | (buf[1] << 8) }); return { stop: false }; }) });
   return { result, seen, windows: electron.windows };
@@ -162,4 +166,52 @@ test('chỉ nhận khung từ cửa sổ của lần dựng đang chạy', async
   await f.renderFrames({ timeline: timelineOf(30), raw: {}, fps: 30, onFrame: async () => ({ stop: false }) });
   const reply = await electron.handlers.get('maphist:frame')({ sender: { id: 'lạ' } }, 0, Buffer.from([1]));
   assert.deepEqual(reply, { stop: true });
+});
+
+test('chia khung từ khung `from` trở đi (khởi động lại): vẫn đủ khung, mỗi khung đúng một cửa sổ', () => {
+  for (const [N, workers, from] of [[500, 3, 0], [500, 3, 24], [500, 3, 61], [500, 2, 240], [500, 5, 499], [100, 4, 100]]) {
+    const all = [];
+    for (let w = 0; w < workers; w++) all.push(...MapRender.framesOf(N, w, workers, 24, from));
+    assert.deepEqual([...all].sort((a, b) => a - b), Array.from({ length: N - from }, (_, i) => from + i), `${N}/${workers}/${from}`);
+  }
+});
+
+test('một cửa sổ vẽ bị treo: bộ canh đóng hết, mở lại ít cửa sổ hơn và vẽ tiếp từ khung đang dở, vẫn đủ khung đúng thứ tự', async () => {
+  const electron = fakeElectron({ frames: 600, drawMs: () => 1, hangAt: 100 });
+  const infos = [];
+  const f = createWindowFrames({ BrowserWindow: electron.BrowserWindow, ipcMain: electron.ipcMain, workers: 4, stallMs: 120, firstStallMs: 400 });
+  const seen = [];
+  const result = await f.renderFrames({ timeline: timelineOf(600), raw: {}, fps: 30, onInfo: i => infos.push(i), onFrame: async (buf, index) => { seen.push(index); return { stop: false }; } });
+  assert.equal(seen.length, 600);
+  seen.forEach((v, i) => assert.equal(v, i, 'đúng thứ tự, không thiếu không trùng'));
+  assert.equal(result.restarts, 1);
+  assert.deepEqual(infos.map(i => i.workers), [4, 2], 'mở lại với một nửa số cửa sổ');
+  assert.ok(electron.windows.every(w => w.destroyed), 'mọi cửa sổ đều đóng');
+});
+
+test('cửa sổ vẽ bị hệ điều hành tắt (hết RAM): mở lại ít cửa sổ hơn thay vì đứng im', async () => {
+  const electron = fakeElectron({ frames: 400, drawMs: () => 1, goneAt: 50 });
+  const f = createWindowFrames({ BrowserWindow: electron.BrowserWindow, ipcMain: electron.ipcMain, workers: 4, stallMs: 5000, firstStallMs: 5000 });
+  const seen = [];
+  const result = await f.renderFrames({ timeline: timelineOf(400), raw: {}, fps: 30, onFrame: async (buf, index) => { seen.push(index); return { stop: false }; } });
+  assert.equal(seen.length, 400);
+  seen.forEach((v, i) => assert.equal(v, i));
+  assert.equal(result.restarts, 1);
+});
+
+test('treo mãi một khung: sau vài lần mở lại thì báo lỗi rõ, không đứng im', async () => {
+  const electron = fakeElectron({ frames: 300, drawMs: () => 1 });
+  const orig = electron.BrowserWindow.prototype.exec;
+  electron.BrowserWindow.prototype.exec = async function (code) { if (code.startsWith('MapRender.run(')) { await new Promise(() => {}); } return orig.call(this, code); };
+  const f = createWindowFrames({ BrowserWindow: electron.BrowserWindow, ipcMain: electron.ipcMain, workers: 4, stallMs: 80, firstStallMs: 80, maxRestarts: 2 });
+  await assert.rejects(f.renderFrames({ timeline: timelineOf(300), raw: {}, fps: 30, onFrame: async () => ({ stop: false }) }), e => /Không có khung hình mới/.test(e.message));
+  assert.ok(electron.windows.every(w => w.destroyed));
+});
+
+test('bộ ghi (ffmpeg) không nhận khung: báo lỗi về ffmpeg, không mở lại cửa sổ vô ích', async () => {
+  const electron = fakeElectron({ frames: 300, drawMs: () => 1 });
+  const f = createWindowFrames({ BrowserWindow: electron.BrowserWindow, ipcMain: electron.ipcMain, workers: 2, stallMs: 80, firstStallMs: 80 });
+  let calls = 0;
+  await assert.rejects(f.renderFrames({ timeline: timelineOf(300), raw: {}, fps: 30, onFrame: async () => { calls++; if (calls === 5) await new Promise(() => {}); return { stop: false }; } }), e => /ffmpeg/.test(e.message) && e.stalledWriter === true);
+  assert.equal(electron.windows.length, 2, 'không mở lại cửa sổ');
 });

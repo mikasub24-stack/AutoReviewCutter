@@ -53,11 +53,18 @@ function orderedSink({ onFrame, limit }) {
     async flush() { await pump(); },
     get stopped() { return stopped; },
     get failure() { return failure; },
-    get written() { return next; }
+    get written() { return next; },
+    get pumping() { return pumping; },
+    get held() { return held.size; }
   };
 }
 
-function createWindowFrames({ BrowserWindow, ipcMain, quality = .92, workers = 0 }) {
+// Canh cửa sổ vẽ: không có khung mới nào được ghi trong STALL_MS (sau khung đầu tiên) hoặc FIRST_STALL_MS (lúc đang nạp bản đồ) thì coi là cửa sổ bị treo; cửa sổ bị hệ điều hành tắt (hết RAM) cũng vậy.
+// Hai trường hợp này đóng hết cửa sổ, mở lại ÍT cửa sổ hơn và vẽ tiếp từ khung đang dở (tối đa MAX_RESTARTS lần). Nếu chính bộ ghi (ffmpeg) không nhận thêm khung thì khởi động lại cửa sổ cũng vô ích: báo lỗi rõ.
+const STALL_MS = 90000, FIRST_STALL_MS = 240000, MAX_RESTARTS = 3;
+const recoverable = error => Object.assign(error, { recoverable: true });
+
+function createWindowFrames({ BrowserWindow, ipcMain, quality = .92, workers = 0, stallMs = STALL_MS, firstStallMs = FIRST_STALL_MS, maxRestarts = MAX_RESTARTS }) {
   let current = null;   // { senders: Set, push }
   let registered = false;
   const register = () => {
@@ -79,28 +86,60 @@ function createWindowFrames({ BrowserWindow, ipcMain, quality = .92, workers = 0
   async function renderFrames({ timeline, raw, fps, signal, onFrame, onInfo = () => {}, workers: wanted = 0 }) {
     register();
     const total = Math.ceil(timeline.total * fps);
-    const count = Math.max(1, Math.min(Math.min(MAX_WORKERS, Math.round(Number(wanted)) || workers || defaultWorkers()), Math.ceil(total / CHUNK)));
+    let count = Math.max(1, Math.min(Math.min(MAX_WORKERS, Math.round(Number(wanted)) || workers || defaultWorkers()), Math.ceil(total / CHUNK)));
     const sink = orderedSink({ onFrame, limit: CHUNK * count });
-    const wins = [];
+    let wins = [];
     const stopAll = () => wins.forEach(destroy);
     signal?.addEventListener('abort', stopAll, { once: true });
     const aborted = () => Object.assign(Error('Đã dừng.'), { name: 'AbortError' });
-    try {
-      for (let k = 0; k < count; k++) wins.push(makeWindow(timeline));
-      current = { senders: new Set(wins.map(w => w.webContents)), push: (index, buffer) => sink.push(index, buffer) };
-      onInfo({ workers: count });
-      const init = JSON.stringify({ raw, timeline });
-      await Promise.all(wins.map(async (win, k) => {
+    const init = JSON.stringify({ raw, timeline });
+    // Một lượt: mở `n` cửa sổ, vẽ các khung từ `from`; xong khi mọi cửa sổ xong, hỏng khi một cửa sổ lỗi / bị tắt / không ra khung mới.
+    const pass = (n, from, restarts) => new Promise((resolve, reject) => {
+      const mine = Array.from({ length: n }, () => makeWindow(timeline));
+      wins = mine;
+      current = { senders: new Set(mine.map(w => w.webContents)), push: (index, buffer) => sink.push(index, buffer) };
+      onInfo({ workers: n, restarts });
+      let settled = false, timer = null;
+      const finish = (error) => { if (settled) return; settled = true; clearInterval(timer); error ? reject(error) : resolve(); };
+      for (const w of mine) {
+        const wc = w.webContents;
+        if (wc && typeof wc.on === 'function') wc.on('render-process-gone', (_e, d) => finish(recoverable(Error(`Một cửa sổ vẽ bị tắt đột ngột (${(d && d.reason) || 'không rõ'}), thường do thiếu RAM (đang mở ${n} cửa sổ vẽ).`))));
+      }
+      let last = sink.written, lastAt = Date.now(), progressed = false;
+      timer = setInterval(() => {
+        if (sink.written !== last) { last = sink.written; lastAt = Date.now(); progressed = true; return; }
+        if (sink.stopped || sink.failure) return;
+        const limit = progressed ? stallMs : firstStallMs;
+        if (Date.now() - lastAt <= limit) return;
+        const secs = Math.round((Date.now() - lastAt) / 1000);
+        // Bộ ghi (ffmpeg) đang mắc ở khung này: cửa sổ vẽ không có lỗi, mở lại cũng không giúp.
+        if (sink.pumping) finish(Object.assign(Error(`Bộ mã hóa video (ffmpeg) không nhận thêm khung hình trong ${secs} giây (đang ở khung ${sink.written}). Kiểm tra ổ đĩa còn chỗ, tắt phần mềm diệt virus quét thư mục video rồi bấm Dựng lại.`), { stalledWriter: true }));
+        else finish(recoverable(Error(`Không có khung hình mới trong ${secs} giây (đang ở khung ${sink.written}): một cửa sổ vẽ bị treo.`)));
+      }, Math.min(1000, Math.max(20, Math.floor(stallMs / 4))));
+      Promise.all(mine.map(async (win, k) => {
         await win.loadFile(path.join(__dirname, 'maphist-render.html'));
         const wc = win.webContents;
         await wc.executeJavaScript('window.__mapRenderReady === true');
         await wc.executeJavaScript(`MapRender.init(${init})`);
-        return wc.executeJavaScript(`MapRender.run(${JSON.stringify({ fps, quality, worker: k, workers: count, chunk: CHUNK })})`);
-      }));
+        return wc.executeJavaScript(`MapRender.run(${JSON.stringify({ fps, quality, worker: k, workers: n, chunk: CHUNK, from })})`);
+      })).then(() => finish(), finish);
+    });
+    try {
+      let restarts = 0, from = 0;
+      for (;;) {
+        try { await pass(count, from, restarts); break; }
+        catch (error) {
+          stopAll();
+          if (signal?.aborted) throw aborted();
+          if (sink.failure) throw sink.failure;
+          if (!error.recoverable || restarts >= maxRestarts) throw error;
+          restarts++; from = sink.written; count = Math.max(1, Math.floor(count / 2));   // mở lại ít cửa sổ hơn, vẽ tiếp từ khung đang dở
+        }
+      }
       await sink.flush();
       if (signal?.aborted) throw aborted();
       if (sink.failure) throw sink.failure;
-      return { frames: sink.written, stopped: sink.stopped, workers: count };
+      return { frames: sink.written, stopped: sink.stopped, workers: count, restarts };
     } catch (error) {
       if (signal?.aborted) throw aborted();
       throw sink.failure || error;

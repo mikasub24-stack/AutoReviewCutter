@@ -28,14 +28,15 @@
     },
     // Khung mà cửa sổ số `worker` (trong `workers` cửa sổ) phải vẽ: cả video chia thành khối `chunk` khung liên tiếp, phát vòng tròn cho các cửa sổ.
     // Khung liền nhau nằm cùng một cửa sổ nên bộ nhớ đệm bản đồ vẫn có tác dụng; mỗi khung chỉ phụ thuộc thời điểm t nên vẽ ở cửa sổ nào cũng ra đúng một hình.
-    framesOf(N, worker = 0, workers = 1, chunk = 24) {
-      const list = [];
-      for (let c = worker; c * chunk < N; c += workers) for (let i = c * chunk; i < Math.min(N, (c + 1) * chunk); i++) list.push(i);
+    // from > 0: chỉ vẽ tiếp các khung từ số `from` trở đi (khởi động lại cửa sổ sau khi một cửa sổ bị treo / tắt); khung nào cũng vẫn đúng một cửa sổ.
+    framesOf(N, worker = 0, workers = 1, chunk = 24, from = 0) {
+      const list = [], c0 = Math.max(0, Math.floor(from / chunk));
+      for (let c = worker + (c0 > worker ? Math.ceil((c0 - worker) / workers) * workers : 0); c * chunk < N; c += workers) for (let i = Math.max(c * chunk, from); i < Math.min(N, (c + 1) * chunk); i++) list.push(i);
       return list;
     },
-    async run({ fps = tl.fps, quality = .92, worker = 0, workers = 1, chunk = 24 } = {}) {
+    async run({ fps = tl.fps, quality = .92, worker = 0, workers = 1, chunk = 24, from = 0 } = {}) {
       const bridge = window.maphistBridge, N = Math.ceil(tl.total * fps), out = [];
-      const list = this.framesOf(N, worker, workers, chunk);
+      const list = this.framesOf(N, worker, workers, chunk, from);
       let inflight = null;
       for (let k = 0; k < list.length; k++) {
         const i = list[k];

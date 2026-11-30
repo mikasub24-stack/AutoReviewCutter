@@ -142,6 +142,16 @@ Node22 trở lên: `npm ci`, `npm test`, `npm run test:ui`, `npm run dist:win`. 
 
 Các test đơn vị kiểm tra import60 cảnh, mapping ảnh, hủy job đang chờ, xóa hàng loạt, vòng đời cửa sổ, phiên mã hóa, mở Muse không phụ thuộc IP, trial/key và QR. Test trình duyệt không gọi dịch vụ Muse hoặc ngân hàng. Bản Windows unsigned được build qua GitHub Actions, tải ở Releases.
 
+## Update 1.21.1
+
+**«Bản đồ lịch sử»: dựng video không còn đứng im khi một cửa sổ vẽ bị treo.** Phản hồi: dựng «The Rise and Fall of the British Empire» (16 cửa sổ vẽ song song) đứng ở 6% mãi không chạy.
+
+- **Nguyên nhân có thể:** khung phải ghi đúng thứ tự, nên chỉ cần MỘT cửa sổ vẽ bị treo hoặc bị hệ điều hành tắt (nhiều cửa sổ thì thiếu RAM) là mọi cửa sổ khác dừng chờ nó, mà app trước đây không có cách phát hiện.
+- **Bộ canh mới:** 90 giây không có khung nào được ghi (240 giây lúc mới nạp bản đồ) hoặc một cửa sổ vẽ bị tắt → đóng hết cửa sổ, mở lại với MỘT NỬA số cửa sổ và vẽ tiếp từ khung đang dở (không vẽ lại từ đầu), tối đa 3 lần. Thanh tiến trình ghi «đã tự mở lại N lần».
+- **Nếu chính ffmpeg không nhận thêm khung** (ổ đĩa đầy, phần mềm diệt virus chặn): báo lỗi rõ về ffmpeg thay vì đứng im, vì mở lại cửa sổ vẽ không giúp được.
+- **Mẹo:** máy ít RAM thì chọn «Số cửa sổ vẽ» nhỏ hơn (4–8) trước khi dựng video dài; 16 cửa sổ mỗi cửa sổ ~1 GB RAM.
+- **Chưa kiểm được trên máy bạn:** bộ canh đã thử bằng cửa sổ giả (treo, bị tắt, ffmpeg đứng) và vẽ thật bằng Chrome cho cùng một hình; nguyên nhân thật của lần đứng này cần xem log nếu còn lặp lại.
+
 ## Update 1.21.0
 
 **«Bản đồ lịch sử»: Muse viết 10 tiêu đề YouTube hút nhấp như khi nhờ ChatGPT.** Phản hồi: tiêu đề do máy ghép / Muse đặt trong lúc dàn ý quá ngắn và sơ sài, không ai muốn nhấp; ChatGPT cho 10 tiêu đề dài, cụ thể, kèm nghĩa tiếng Việt và chỉ ra cái nên chọn.
