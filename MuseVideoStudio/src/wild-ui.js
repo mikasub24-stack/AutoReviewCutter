@@ -44,7 +44,7 @@
   const musicChoice = () => { const v = $('wildMusic').value; return v === 'file' ? (saved.musicFile || '') : v; };
   const musicVolume = () => Math.min(1, Math.max(0.05, (Number($('wildMusicVol').value) || 35) / 100));
   // Âm thanh của hoạt hình: cũng dùng khi «Dựng lại phim» cho phim hoạt hình đã có (dù ô thể loại đang ở «Phim tài liệu»).
-  const toonAudio = () => ({ clipSound: $('wildClipSound').value, laugh: $('wildLaugh').value, music: musicChoice() || 'auto', musicVolume: musicVolume() });
+  const toonAudio = () => ({ clipSound: $('wildClipSound').value, laugh: $('wildLaugh').value, synth: $('wildSynth').value === 'on', music: musicChoice() || 'auto', musicVolume: musicVolume() });
   let hasToon = false;
   function applyGenre() {
     const toon = genreOf() === 'toon', t = GENRE_TEXT[toon ? 'toon' : 'docu'];
@@ -219,6 +219,7 @@
   $('wildTempo').value = String(saved.tempo || 1);
   $('wildClipSound').value = ['off', 'low', 'mid', 'high'].includes(saved.clipSound) ? saved.clipSound : 'mid';
   $('wildLaugh').value = ['off', 'low', 'high'].includes(saved.laugh) ? saved.laugh : 'high';
+  $('wildSynth').value = saved.synth === true ? 'on' : 'off';
   $('wildMusic').value = saved.music === 'off' ? 'off' : saved.music === 'file' && saved.musicFile ? 'file' : 'auto';
   $('wildMusicVol').value = String(Math.round(100 * Math.min(1, Math.max(0.05, Number(saved.musicVolume) || 0.35))));
   const showMusicFile = () => { $('wildMusicPick').textContent = saved.musicFile ? 'Nhạc: ' + base(saved.musicFile) + ' (đổi…)' : 'Chọn file nhạc…'; };
@@ -227,8 +228,8 @@
   showTempo();
   applyGenre();
   renderCount();
-  const remember = () => { saved = { ...saved, genre: genreOf(), clipSound: $('wildClipSound').value, laugh: $('wildLaugh').value, music: $('wildMusic').value, musicVolume: musicVolume(), topic: $('wildTopic').value, signature: $('wildSignature').value, story: $('wildStory').value, pace: paceOf(), [genreOf() === 'toon' ? (paceOf() === 'fast' ? 'minutesToonFast' : 'minutesToon') : 'minutes']: $('wildMinutes').value, lang: $('wildLang').value, aspect: $('wildAspect').value, sfx: $('wildSfx').value, tempo: tempo() }; persist(); };
-  for (const id of ['wildMinutes', 'wildAspect', 'wildSfx', 'wildClipSound', 'wildLaugh', 'wildStory']) $(id).onchange = () => { remember(); renderCount(); };
+  const remember = () => { saved = { ...saved, genre: genreOf(), clipSound: $('wildClipSound').value, laugh: $('wildLaugh').value, synth: $('wildSynth').value === 'on', music: $('wildMusic').value, musicVolume: musicVolume(), topic: $('wildTopic').value, signature: $('wildSignature').value, story: $('wildStory').value, pace: paceOf(), [genreOf() === 'toon' ? (paceOf() === 'fast' ? 'minutesToonFast' : 'minutesToon') : 'minutes']: $('wildMinutes').value, lang: $('wildLang').value, aspect: $('wildAspect').value, sfx: $('wildSfx').value, tempo: tempo() }; persist(); };
+  for (const id of ['wildMinutes', 'wildAspect', 'wildSfx', 'wildClipSound', 'wildLaugh', 'wildSynth', 'wildStory']) $(id).onchange = () => { remember(); renderCount(); };
   $('wildPace').onchange = () => { fillSelects(); remember(); renderCount(); };   // đổi nhịp thì danh sách phút đổi theo; lưu SAU khi nạp lại để không ghi nhầm số phút của nhịp cũ
   $('wildGenre').onchange = () => { remember(); fillSelects(); applyGenre(); renderCount(); if (lastState) { renderVoice(lastState); render(lastState); } };
   $('wildMusic').onchange = () => { remember(); applyGenre(); };

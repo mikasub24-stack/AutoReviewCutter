@@ -132,7 +132,7 @@ test('dựng thật: hình và tiếng dài bằng nhau; mọi âm thanh Tắt t
       { clip: clips[2], number: 3, fx: [{ t: 0.5, tag: 'boing' }] }
     ];
     const progress = [];
-    const silent = await R.assembleToon({ scenes, dir: path.join(dir, 'a'), plannedSeconds: 3, name: 'Im lang', aspect: '16:9', clipSound: 'off', laugh: 'off', music: 'off', onProgress: m => progress.push(m) });
+    const silent = await R.assembleToon({ scenes, dir: path.join(dir, 'a'), plannedSeconds: 3, name: 'Im lang', aspect: '16:9', clipSound: 'off', laugh: 'off', synth: true, music: 'off', onProgress: m => progress.push(m) });
     assert.ok(silent.effects >= 2, 'hiệu ứng nhân vật vẫn được tính khi tắt tiếng cười: ' + silent.effects);
     const s = info(silent.output), v = s.streams.find(x => x.codec_type === 'video'), a = s.streams.find(x => x.codec_type === 'audio');
     assert.equal(v.width, 1920); assert.equal(v.height, 1080);
@@ -144,12 +144,18 @@ test('dựng thật: hình và tiếng dài bằng nhau; mọi âm thanh Tắt t
     assert.ok(level(silent.output, 4.0, 1.5) < -60, 'đoạn không hiệu ứng thì im: ' + level(silent.output, 4.0, 1.5));
     assert.ok(level(silent.output, 2.4, 0.5) < -60, 'tiếng cười Tắt thì giây 2,2 im');
 
-    const laughs = await R.assembleToon({ scenes, dir: path.join(dir, 'b'), plannedSeconds: 3, name: 'Cuoi', clipSound: 'off', laugh: 'high', music: 'off' });
+    const laughs = await R.assembleToon({ scenes, dir: path.join(dir, 'b'), plannedSeconds: 3, name: 'Cuoi', clipSound: 'off', laugh: 'high', synth: true, music: 'off' });
     assert.ok(level(laughs.output, 2.3, 0.6) > -50, 'tiếng cười ở giây 2,2');
     assert.ok(level(laughs.output, 3.0, 0.5) > -60, 'đuôi tiếng cười tràn sang cảnh sau (giây 3,0)');
     assert.ok(level(laughs.output, 5.0, 0.9) < -60, 'cuối cảnh 2 im, tiếng cười không kéo dài mãi');
 
-    const withMusic = await R.assembleToon({ scenes, dir: path.join(dir, 'c'), plannedSeconds: 3, name: 'Nhac', clipSound: 'mid', laugh: 'high', music: 'auto', musicVolume: 0.35 });
+    // Mặc định (không bật hiệu ứng tổng hợp): bonk, boing và tiếng cười tự tạo KHÔNG được trộn vào; chỉ còn tiếng clip + nhạc.
+    const plain = await R.assembleToon({ scenes, dir: path.join(dir, 'p'), plannedSeconds: 3, name: 'Khong-tong-hop', clipSound: 'off', laugh: 'high', music: 'off' });
+    assert.equal(plain.effects, 0, 'không có hiệu ứng tổng hợp nào: ' + plain.effects);
+    assert.ok(level(plain.output, 1.0, 0.4) < -60, 'giây 1 (nơi có bonk) im');
+    assert.ok(level(plain.output, 2.3, 0.6) < -60, 'giây 2,2 (nơi có tiếng cười) im');
+
+    const withMusic = await R.assembleToon({ scenes, dir: path.join(dir, 'c'), plannedSeconds: 3, name: 'Nhac', clipSound: 'mid', laugh: 'high', synth: true, music: 'auto', musicVolume: 0.35 });
     assert.equal(withMusic.musicUsed, true);
     assert.ok(Math.abs(withMusic.seconds - 9) < 0.15);
     assert.ok(level(withMusic.output, 7.0, 1.5) > -45, 'cảnh cuối (clip không tiếng) vẫn có nhạc');
@@ -161,7 +167,7 @@ test('dựng thật: hình và tiếng dài bằng nhau; mọi âm thanh Tắt t
     assert.ok(tp < -0.3, 'không vỡ tiếng, đỉnh ' + tp);
 
     // Clip ngắn hơn 8 giây: điểm hiệu ứng được co theo tỉ lệ (cảnh 3 giây, tiếng cười ở giây 7 của kịch bản 8 giây → khoảng giây 2,6 của clip).
-    const short = await R.assembleToon({ scenes: [{ clip: clips[0], number: 9, fx: [{ t: 7.0, tag: 'bonk' }] }], dir: path.join(dir, 'h'), name: 'Ngan', clipSound: 'off', laugh: 'high', music: 'off' });
+    const short = await R.assembleToon({ scenes: [{ clip: clips[0], number: 9, fx: [{ t: 7.0, tag: 'bonk' }] }], dir: path.join(dir, 'h'), name: 'Ngan', clipSound: 'off', laugh: 'high', synth: true, music: 'off' });
     assert.equal(short.effects, 1);
     assert.ok(level(short.output, 2.55, 0.4) > -50, 'điểm giây 7/8 co về khoảng giây 2,6 của clip 3 giây');
     assert.ok(level(short.output, 0, 2.3) < -60, 'trước đó im');
@@ -170,7 +176,7 @@ test('dựng thật: hình và tiếng dài bằng nhau; mọi âm thanh Tắt t
     const pack = path.join(dir, 'AmThanh');
     await fs.mkdir(pack);
     sh('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'sine=f=1000:d=1', '-af', 'volume=0.5', path.join(pack, 'laugh.wav')]);
-    const custom = await R.assembleToon({ scenes: [scenes[0]], dir: path.join(dir, 'd'), plannedSeconds: 3, name: 'Rieng', clipSound: 'off', laugh: 'high', music: 'off', packDir: pack });
+    const custom = await R.assembleToon({ scenes: [scenes[0]], dir: path.join(dir, 'd'), plannedSeconds: 3, name: 'Rieng', clipSound: 'off', laugh: 'high', synth: true, music: 'off', packDir: pack });
     assert.deepEqual(custom.packUsed, ['laugh']);
     assert.ok(level(custom.output, 2.3, 0.5) > -40, 'file riêng phát ở giây 2,2');
 

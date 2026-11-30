@@ -1022,7 +1022,7 @@ async function buildToonStory(storyId,meta,clips){
   try{
     const done=await toonRender.assembleToon({
       scenes:clips.map(j=>({clip:j.output,number:j.number,fx:fxOf.get(Number(j.number))||[]})),
-      dir:folder,name:meta.name||storyId,ffmpeg:settings.ffmpeg,aspect:meta.aspect,clipSound:meta.clipSound||'mid',laugh:meta.laugh||'high',
+      dir:folder,name:meta.name||storyId,ffmpeg:settings.ffmpeg,aspect:meta.aspect,clipSound:meta.clipSound||'mid',laugh:meta.laugh||'high',synth:meta.synth===true,
       music:toonMusicChoice(meta.music),musicVolume:toonVolume(meta.musicVolume),packDir,plannedSeconds:wildPlan.options({genre:'toon',pace:meta.pace,minutes:meta.minutes}).seconds,signal:toonController.signal,
       onProgress:text=>{wildState.progress=text;notify();}
     });
@@ -1928,7 +1928,7 @@ app.whenReady().then(async () => {
           const music=toonMusicChoice(data?.music);
           if(music!=='auto'&&music!=='off'&&!await fs.stat(music).then(st=>st.isFile(),()=>false))throw Error('Không thấy file nhạc nền đã chọn.');
           meta=all[storyId]={genre:'toon',topic:config.topic,signature:config.signature,story:config.story,pace:config.pace,minutes:config.minutes,lang:'vi',aspect:config.aspect,voice:{engine:'none',voice:'',tempo:1,volume:1},
-            clipSound:['off','low','mid','high'].includes(data?.clipSound)?data.clipSound:'mid',laugh:['off','low','high'].includes(data?.laugh)?data.laugh:'high',music,musicVolume:toonVolume(data?.musicVolume),
+            clipSound:['off','low','mid','high'].includes(data?.clipSound)?data.clipSound:'mid',laugh:['off','low','high'].includes(data?.laugh)?data.laugh:'high',synth:data?.synth===true,music,musicVolume:toonVolume(data?.musicVolume),
             auto:true,status:'writing',name:config.topic||'Muse tự nghĩ ý tưởng',createdAt:Date.now()};
           for(const id of Object.keys(all).slice(0,Math.max(0,Object.keys(all).length-40)))delete all[id];
         }else{
@@ -1961,6 +1961,7 @@ app.whenReady().then(async () => {
       if(meta.genre==='toon'){
         if(['off','low','mid','high'].includes(data?.clipSound))meta.clipSound=data.clipSound;
         if(['off','low','high'].includes(data?.laugh))meta.laugh=data.laugh;
+        if(data?.synth!==undefined)meta.synth=data.synth===true;
         if(data?.music!==undefined){
           const music=toonMusicChoice(data.music);
           if(music!=='auto'&&music!=='off'&&!await fs.stat(music).then(st=>st.isFile(),()=>false))throw Error('Không thấy file nhạc nền đã chọn.');

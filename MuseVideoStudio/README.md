@@ -142,6 +142,17 @@ Node22 trở lên: `npm ci`, `npm test`, `npm run test:ui`, `npm run dist:win`. 
 
 Các test đơn vị kiểm tra import60 cảnh, mapping ảnh, hủy job đang chờ, xóa hàng loạt, vòng đời cửa sổ, phiên mã hóa, mở Muse không phụ thuộc IP, trial/key và QR. Test trình duyệt không gọi dịch vụ Muse hoặc ngân hàng. Bản Windows unsigned được build qua GitHub Actions, tải ở Releases.
 
+## Update 1.21.5
+
+**«Hoạt hình hài vui»: truyện độc đáo và cuốn hơn; bỏ hiệu ứng âm thanh và tiếng cười tự tạo.** Phản hồi: nhân vật phải đồng nhất từ đầu đến cuối; cần những pha hay; tiếng «tẹt tẹt» hiệu ứng chán, tiếng cười khán giả cứ vài giây lại nghe, chỉ cần tiếng cười của chính nhân vật; truyện phải đặc sắc, độc đáo, cuốn, không rời rạc.
+
+- **Hiệu ứng âm thanh và tiếng cười khán giả tự tạo mặc định TẮT** (ô «Hiệu ứng âm thanh tổng hợp»; bật lên được nếu muốn). Phim chỉ còn tiếng gốc của clip (tiếng động và tiếng cười của chính nhân vật Muse tạo cùng cảnh) và nhạc nền. Muse cũng không còn bị đòi viết điểm hiệu ứng cho từng cảnh khi tắt, nên lời nhắc gọn hơn.
+- **Luật «ORIGINAL AND GRIPPING»:** Muse phải nghĩ ba ý truyện rồi giữ ý lạ nhất (vật quý có bí mật, quan hệ bất ngờ, luật của thế giới nhỏ mà cái kết lật ngược, mục tiêu có hạn chót); nêu câu móc một dòng, câu hỏi trung tâm giữ người xem, và MỘT cú bất ngờ được gài từ đầu; các chương nối nhau bằng «nhưng / vì vậy» chứ không phải «rồi thì»: cái gì nhân vật làm / thắng / mất / hứa ở chương này là lý do của chương sau, đạo cụ, vết thương, món nợ, kẻ thù cũ quay lại, ai cũng quay lại ít nhất một lần.
+- **Luật «PULL»:** cảnh 1 đã có chuyện (vật quý trong tầm mắt, rắc rối sắp tới); mỗi chương một pha hành động đặc sắc, to hơn chương trước, chương cuối to nhất; cuối chương treo một câu hỏi, đầu chương sau trả lời; cược tăng dần, đến đáy người xem phải tin vật quý mất hẳn.
+- **Luật viết gag («GAG CRAFT»)** như bản 1.21.4: mỗi chương một mánh riêng, đặt bẫy trước, quy tắc ba lần, quả báo đa dạng, mắt xoáy ốc tối đa 2 lần.
+- **Nhân vật đồng nhất:** nối liền tối đa 2 cảnh liên tiếp sau ảnh mốc (trước là 3); bạn đồng hành có mặt gần như mọi cảnh; mỗi nhân vật một phụ kiện cố định; nhân vật chính luôn có ảnh tham chiếu (như 1.21.3).
+- **Chưa kiểm được trên Muse thật:** đây là thay đổi lời nhắc, đã qua test đơn vị và smoke giao diện; truyện có hay hơn hay không phải xem trên phim thật. Phim đã quay không tự đổi: cần viết lại kịch bản (hoặc tạo phim mới).
+
 ## Update 1.21.4
 
 **«Hoạt hình hài vui»: kịch bản viết gag hay hơn, truyện cuốn hơn, nhịp nhanh hơn (độ dài vẫn 7–10 phút).** Phản hồi: nhân vật ổn nhưng nội dung chưa hay: mánh không buồn cười, truyện không cuốn, nhịp chậm. So với video gốc, mánh gây cười nằm ở bạn đồng hành biến hình thành đồ nghề, mỗi chương một mánh khác; bản làm lại thì chương nào cũng một nhịp (chọc → tức → đuổi → con kia tự ngã), mắt xoáy ốc lặp lại ở 4 con vật.

@@ -62,8 +62,8 @@ function musicMixArgs({ audioList, musicFile, musicVolume = MUSIC_DEFAULT, total
 }
 
 // scenes: [{ clip, number, fx:[{t, tag}] }] theo đúng thứ tự phim.
-// options: aspect, clipSound ('off'|'low'|'mid'|'high'), laugh ('off'|'low'|'high'), music ('auto'|'off'|đường dẫn file), musicVolume, packDir, name, srt không dùng.
-async function assembleToon({ scenes, dir, name = 'Hoat-hinh', ffmpeg = 'ffmpeg', aspect = '16:9', clipSound = 'mid', laugh = 'high', music: musicChoice = 'auto', musicVolume = MUSIC_DEFAULT, packDir = '', plannedSeconds = 8, onProgress = () => {}, signal, cores }) {
+// options: aspect, clipSound ('off'|'low'|'mid'|'high'), synth (true = trộn hiệu ứng + tiếng cười TỰ TỔNG HỢP; mặc định tắt vì nghe «máy», chỉ giữ tiếng gốc của clip + nhạc), laugh ('off'|'low'|'high', chỉ có tác dụng khi synth bật), music ('auto'|'off'|đường dẫn file), musicVolume, packDir, name, srt không dùng.
+async function assembleToon({ scenes, dir, name = 'Hoat-hinh', ffmpeg = 'ffmpeg', aspect = '16:9', clipSound = 'mid', laugh = 'high', synth = false, music: musicChoice = 'auto', musicVolume = MUSIC_DEFAULT, packDir = '', plannedSeconds = 8, onProgress = () => {}, signal, cores }) {
   if (!Array.isArray(scenes) || !scenes.length) throw Error('Chưa có cảnh nào để ghép.');
   const { width, height } = R.dimensions(aspect);
   const t = await checkTools(ffmpeg);
@@ -97,7 +97,7 @@ async function assembleToon({ scenes, dir, name = 'Hoat-hinh', ffmpeg = 'ffmpeg'
       const sceneTotal = plan[i].total;
       // Clip Muse ngắn hơn độ dài đã lên kịch bản (8 giây) thì co các điểm hiệu ứng theo tỉ lệ để tiếng cười vẫn rơi vào đúng nhịp hành động thay vì bị rớt ra ngoài clip.
       const scale = sceneTotal < plannedSeconds - 0.4 ? sceneTotal / plannedSeconds : 1;
-      const events = sfxLib.applyLaughLevel(Array.isArray(scenes[i].fx) ? scenes[i].fx : [], laugh, scenes[i].number ?? i + 1)
+      const events = (synth ? sfxLib.applyLaughLevel(Array.isArray(scenes[i].fx) ? scenes[i].fx : [], laugh, scenes[i].number ?? i + 1) : [])
         .map(e => ({ ...e, t: e.t * scale })).filter(e => Number.isFinite(e.t) && e.t >= 0 && e.t < sceneTotal - 0.05);
       effects += events.length;
       const { stereo, packed } = sfxLib.mixScene(events, sceneTotal + CARRY, { pack, sceneNumber: scenes[i].number ?? i + 1 });

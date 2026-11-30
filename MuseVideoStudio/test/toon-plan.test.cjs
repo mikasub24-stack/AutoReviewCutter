@@ -139,7 +139,7 @@ test('hồ sơ thiếu sườn truyện: báo lỗi sửa được, nêu đúng 
 
 test('lời nhắc từng chương: có sườn truyện, vai trò chương, kiểu truyện, dòng Ý; chương ĐÁY cấm gag và tiếng cười; chương cuối phản chiếu cảnh mở', async () => {
   const fake = fakeToonMuse();
-  const { bible, config } = await writer(fake).write({ options: { topic: 'x', genre: 'toon', minutes: 8, story: 'satire' } });
+  const { bible, config } = await writer(fake).write({ options: { topic: 'x', genre: 'toon', minutes: 8, story: 'satire', synth: true } });
   const ask = (n, ctx = {}) => T.buildChapterInstruction(config, bible, { marker: 'z', chapter: bible.chapters[n - 1], range: [bible.chapters[n - 1].from, bible.chapters[n - 1].to], previous: [], ...ctx });
   const first = ask(1), low = ask(6), last = ask(8, { opening: { frame: 'Wide shot of the garden at dawn, duckling asleep by the cake' } });
   for (const text of [first, low, last]) {
@@ -206,7 +206,7 @@ test('nhịp nhanh: cảnh 4 giây, phim 8–10 phút (120–150 cảnh); lệch
 
 test('nhịp nhanh: lời nhắc nói rõ 4 giây, nhịp theo giây co lại, ít điểm hiệu ứng hơn, mỗi cảnh một ý', async () => {
   const fake = fakeToonMuse({ total: 120, chapters: 13 });
-  const { bible, config } = await writer(fake).write({ options: { topic: 'x', genre: 'toon', pace: 'fast', minutes: 8, story: 'satire' } });
+  const { bible, config } = await writer(fake).write({ options: { topic: 'x', genre: 'toon', pace: 'fast', minutes: 8, story: 'satire', synth: true } });
   assert.equal(config.seconds, 4);
   const text = T.buildChapterInstruction(config, bible, { marker: 'z', chapter: bible.chapters[1], range: [bible.chapters[1].from, bible.chapters[1].to], previous: [] });
   assert.match(text, /ONE continuous shot of 4 seconds/);
@@ -361,7 +361,14 @@ test('cảnh «nối» mà cả dàn nhân vật khác cảnh trước thì cắ
 
 test('luật gag: mỗi chương một mánh khác, đặt bẫy trước, nguy hiểm thật rồi mới thoát, giới hạn mắt xoáy', () => {
   const text = T.buildBibleInstruction({ topic: 'Cầy mangut và quả xoài', minutes: 8 });
-  for (const part of ['GAG CRAFT', 'RULE OF THREE', 'SET IT UP', 'at most TWICE in the whole film', 'BACKFIRES', 'PRIZE is in real danger', 'DIFFERENT each chapter']) assert.ok(text.includes(part), part);
-  assert.equal(T.MAX_CHAIN, 4, 'nối liền tối đa 3 cảnh liên tiếp như cũ');
+  for (const part of ['GAG CRAFT', 'RULE OF THREE', 'SET IT UP', 'at most TWICE in the whole film', 'BACKFIRES', 'PRIZE is in real danger', 'DIFFERENT each chapter', 'ORIGINAL AND GRIPPING', 'THREE different story ideas', 'CAUSE AND EFFECT', 'ONE SURPRISE', 'HOOK:', 'SET PIECE', 'CLIFFHANGER']) assert.ok(text.includes(part), part);
+  assert.equal(T.MAX_CHAIN, 3, 'nối liền tối đa 2 cảnh liên tiếp (nhân vật không trôi dáng)');
   assert.deepEqual(T.MINUTES, [7, 8, 9, 10], 'độ dài phim giữ 7–10 phút');
+});
+
+test('hiệu ứng và tiếng cười tự tổng hợp mặc định TẮT: lời nhắc không đòi điểm hiệu ứng, bật lên mới có', () => {
+  assert.equal(T.options({ topic: 'x' }).synth, false);
+  assert.equal(T.options({ topic: 'x', synth: true }).synth, true);
+  const off = T.buildBibleInstruction({ topic: 'x', minutes: 8 });
+  assert.doesNotMatch(off, /sound-effect points/);
 });

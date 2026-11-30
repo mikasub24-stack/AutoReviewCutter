@@ -247,7 +247,7 @@ const http = require('http'), fs = require('fs/promises'), path = require('path'
     await page.click('#wildCreate');
     await page.waitForSelector('#wildRuns .restoreRun');
     const toonMade = (await calls('wildMake')).at(-1).data;
-    assert.deepEqual(toonMade, { genre: 'toon', topic: 'Vịt con và ếch tranh bánh', signature: 'vấp vỏ chuối', story: 'heart', pace: 'normal', minutes: 10, aspect: '16:9', clipSound: 'high', laugh: 'low', music: 'off', musicVolume: 0.5 });
+    assert.deepEqual(toonMade, { genre: 'toon', topic: 'Vịt con và ếch tranh bánh', signature: 'vấp vỏ chuối', story: 'heart', pace: 'normal', minutes: 10, aspect: '16:9', clipSound: 'high', laugh: 'low', synth: false, music: 'off', musicVolume: 0.5 });
     assert.equal(Object.hasOwn(toonMade, 'voice'), false, 'hoạt hình không gửi giọng thuyết minh');
     await page.evaluate(() => {
       Object.assign(window.s.wild, { busy: false, phase: '', error: '' }); window.s.wild.write = {};
@@ -259,7 +259,7 @@ const http = require('http'), fs = require('fs/promises'), path = require('path'
     assert.match(await page.locator('#wildRuns .restoreRun', { hasText: 'Vịt con và ếch tranh bánh' }).locator('.restoreRunText').textContent(), /tự dựng với nhạc, hiệu ứng và tiếng cười/);
     await page.click('#wildRuns button:has-text("Dựng phim")');
     await flush();
-    assert.deepEqual((await calls('wildBuild')).at(-1).data, { storyId: 'HH-Vit-con', clipSound: 'high', laugh: 'low', music: 'off', musicVolume: 0.5 });
+    assert.deepEqual((await calls('wildBuild')).at(-1).data, { storyId: 'HH-Vit-con', clipSound: 'high', laugh: 'low', synth: false, music: 'off', musicVolume: 0.5 });
     await page.click('#wildRuns .restoreRun:has-text("Vịt con và ếch tranh bánh") button:has-text("Mở thư mục")');
     await flush();
     assert.deepEqual((await calls('wildReveal')).at(-1).data, { storyId: 'HH-Vit-con' }, 'phim hoạt hình mở đúng thư mục HoatHinh của phim');
