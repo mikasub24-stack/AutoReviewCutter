@@ -324,3 +324,17 @@ test('luật cấp chương (cà khịa – rượt đuổi): thiếu cảnh CHA
   const heart = T.checkStructure([], [1, 8], { story: 'heart' }, { storyKind: 'heart', chapters: [], cast: [] }, { n: 2, arc: 'LEO THANG' });
   assert.deepEqual(heart, []);
 });
+
+test('cảnh «nối» mà cả dàn nhân vật khác cảnh trước thì cắt sang ảnh mốc mới (không dùng khung cuối cảnh trước)', () => {
+  const bible = { cast: [{ id: 'A' }, { id: 'B' }, { id: 'C' }, { id: 'D' }], chapters: [{ from: 1, to: 9, arc: 'MỞ', title: 'x' }] };
+  const long = 'the goose honks at the boar while the bear watches from the rock behind them in the warm morning light';
+  const scenes = [
+    { number: 1, join: 'NEW', cast: ['A', 'B'], frame: long, action: 'one', end: 'A and B stand together on the log' },
+    { number: 2, join: 'CONTINUE', cast: ['B', 'A'], frame: '', action: 'two', end: 'they run' },     // cùng dàn → vẫn nối
+    { number: 3, join: 'CONTINUE', cast: ['C', 'D'], frame: '', action: long, end: 'C and D hide' },  // khác hẳn dàn → phải là NEW
+    { number: 4, join: 'CONTINUE', cast: ['C'], frame: '', action: 'four', end: 'done' }              // cùng dàn với cảnh 3 → nối
+  ];
+  const out = T.assemble(bible, scenes);
+  assert.deepEqual(out.map(s => s.join), ['NEW', 'CONTINUE', 'NEW', 'CONTINUE']);
+  assert.equal(out[2].frame, long.slice(0, 300), 'khung đầu lấy từ chính cảnh mới, không phải «khoảnh khắc ngay sau» của cảnh trước');
+});

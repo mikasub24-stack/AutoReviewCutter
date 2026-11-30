@@ -79,6 +79,9 @@ async function probeMutation(promise){probeMutations.add(promise);try{return awa
 const browserTests=new Map();
 const nextDispatchAt=new Map();
 const MAX_ACCOUNTS = 10;
+// Tên ngắn của tài khoản đặt ở ĐẦU tiêu đề cửa sổ trình duyệt tích hợp: TK1 … TK10.
+const accountTag = index => `TK${Number(index) + 1}`;
+const accountTitle = (index, pageTitle) => { const t = String(pageTitle || '').replace(/^TK\d+\s*[·\-—]\s*/, '').trim(); return `${accountTag(index)} · ${t || 'Muse'}`; };
 const resettingAccounts = new Set(), accountResets = new Map();
 const defaults = { language:'en', accountSessionIds:{}, dispatchMode:'parallel', cooldownSeconds:3, messageSelector:'', stopSelector:'', attachmentReadySelector:'', browserChoice: 'builtin', browserPath: '', output: '', autoMerge: false, autoPackage: false, ffmpeg: 'ffmpeg', restoreStories: {}, accountCount: 2, composer: 'textarea, [contenteditable="true"][role="textbox"], [contenteditable="true"][data-placeholder]', fileInput: 'input[type="file"]', submit: '', video: 'video', image: 'img', timeoutMinutes: 15, flowProjectUrl: '', flowParallel: 3, flowModel: 'lite' };
 function ui(vi,en){return settings?.language==='vi'?vi:en;}
@@ -174,8 +177,12 @@ async function openMuse(index = 0) {
       const profile=await prepareNativeProfile(index);
       if(flushingQuit) return;
       if(flushingQuit) return;
-      const muse=new BrowserWindow({icon:path.join(__dirname,'assets','muse-studio.png'),width:1250,height:850,title:ui(`Muse — Tài khoản ${index+1}`,`Muse — Account ${index+1}`),webPreferences:{session:profile.session,backgroundThrottling:false,nodeIntegration:false,contextIsolation:true,sandbox:true}});
+      const muse=new BrowserWindow({icon:path.join(__dirname,'assets','muse-studio.png'),width:1250,height:850,title:`${accountTag(index)} · Muse`,webPreferences:{session:profile.session,backgroundThrottling:false,nodeIntegration:false,contextIsolation:true,sandbox:true}});
       muse.setMenu(null);muse.setMenuBarVisibility(false);
+      // Trang muse.ai tự đổi tiêu đề thành «Chat — Muse» nên mọi cửa sổ giống nhau: luôn đặt «TK1 · …» … «TK10 · …» ở đầu để nhìn thanh tiêu đề / thanh tác vụ là biết tài khoản nào.
+      const tag=accountTag(index);
+      muse.setTitle(`${tag} · Muse`);
+      muse.on('page-title-updated',(e,title)=>{e.preventDefault();if(!muse.isDestroyed())muse.setTitle(accountTitle(index,title));});
       browsers.set(index,muse);muse.museStarted=true;
       muse.webContents.setWindowOpenHandler(()=>({action:'deny'}));
       muse.on('closed',()=>{if(flushingQuit || resettingAccounts.has(index))return;profile.store.flush().catch(()=>{profile.warning='Chưa lưu được phiên đăng nhập.';notify();});});

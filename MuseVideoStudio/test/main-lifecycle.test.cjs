@@ -73,7 +73,7 @@ async function boot(userData, { initialCookies = {}, ownsLock = true, cookieRead
     destroy(){this.destroyed=true;this.emit('closed');}
     isDestroyed() { return this.destroyed; }
     isMinimized() { return Boolean(this.minimized); }
-    setMenu(value){this.menu=value;}setMenuBarVisibility(value){this.menuVisible=value;}
+    setMenu(value){this.menu=value;}setMenuBarVisibility(value){this.menuVisible=value;}setTitle(value){this.title=value;}
     show(){this.shown=(this.shown||0)+1;}focus(){this.focused=(this.focused||0)+1;}restore(){this.minimized=false;this.restored=true;}
     async loadFile() {
       // The renderer can issue IPC immediately at load time.
@@ -187,6 +187,16 @@ test('main retains independent encrypted sessions on graceful quit and restores 
     await second.invoke('browser', 0); await second.invoke('browser', 1);
     assert.equal(second.windows[1].loadedCookies[0].value, values[0]);
     assert.equal(second.windows[2].loadedCookies[0].value, values[1]);
+    // Trang muse.ai tự đặt tiêu đề «Chat — Muse»: cửa sổ vẫn phải mở đầu bằng TK1 / TK2 để nhìn là biết tài khoản nào.
+    assert.equal(second.windows[1].title, 'TK1 · Muse');
+    for (const [win, tag] of [[second.windows[1], 'TK1'], [second.windows[2], 'TK2']]) {
+      let prevented = false;
+      win.emit('page-title-updated', { preventDefault() { prevented = true; } }, 'Chat — Muse');
+      assert.ok(prevented, 'chặn tiêu đề trang tự ghi đè');
+      assert.equal(win.title, tag + ' · Chat — Muse');
+      win.emit('page-title-updated', { preventDefault() {} }, tag + ' · Chat — Muse');
+      assert.equal(win.title, tag + ' · Chat — Muse', 'không chồng thêm nhãn TK khi tiêu đề đã có sẵn');
+    }
     for (const n of [1, 2]) {
       assert.ok(second.lifecycle.indexOf(`cookie-restored:persist:muse-account-${n}`) < second.lifecycle.indexOf(`page-loaded:persist:muse-account-${n}`));
     }

@@ -468,8 +468,11 @@
       const prev = sorted[i - 1];
       let join = s.join === 'NEW' || s.noCast || !prev || !prev.end && s.join !== 'CONTINUE' ? 'NEW' : 'CONTINUE';
       if (join === 'CONTINUE' && run >= MAX_CHAIN - 1) join = 'NEW';
+      // Cảnh «nối» mà toàn bộ nhân vật khác cảnh trước thì khung cuối cảnh trước không dùng được làm khung đầu (Muse báo «ảnh vẫn là lửng, ếch, quạ còn lệnh là ngỗng, lợn rừng, gấu»): cắt sang ảnh mốc mới.
+      const newCast = join === 'CONTINUE' && prev && !prev.noCast && !castIdsOf(bible, s).some(id => castIdsOf(bible, prev).includes(id));
+      if (newCast) join = 'NEW';
       let frame = s.frame;
-      if (join === 'NEW' && count(frame) < 20) frame = prev && prev.end ? `The same moment right after: ${prev.end}` : flat(s.action).slice(0, 300);
+      if (join === 'NEW' && count(frame) < 20) frame = prev && prev.end && !newCast ? `The same moment right after: ${prev.end}` : flat(s.action).slice(0, 300);
       run = join === 'CONTINUE' ? run + 1 : 0;
       let fx = Array.isArray(s.fx) ? s.fx : [];
       if (arcOf(bible, chapterOf(bible, s.number)) === 'ĐÁY') fx = fx.filter(e => QUIET_FX.includes(e.tag));   // chương lặng: không tiếng cười, vỗ tay

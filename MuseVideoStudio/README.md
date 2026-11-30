@@ -142,6 +142,13 @@ Node22 trở lên: `npm ci`, `npm test`, `npm run test:ui`, `npm run dist:win`. 
 
 Các test đơn vị kiểm tra import60 cảnh, mapping ảnh, hủy job đang chờ, xóa hàng loạt, vòng đời cửa sổ, phiên mã hóa, mở Muse không phụ thuộc IP, trial/key và QR. Test trình duyệt không gọi dịch vụ Muse hoặc ngân hàng. Bản Windows unsigned được build qua GitHub Actions, tải ở Releases.
 
+## Update 1.19.1
+
+Sửa lỗi phim hoạt hình hài vui: Muse báo «ảnh vẫn là lửng, ếch, quạ (cảnh 117) còn lệnh là ngỗng, lợn rừng, gấu (cảnh 118)» rồi không tạo được clip.
+
+- **Cảnh «nối» mà cả dàn nhân vật khác cảnh trước thì tự thành cảnh «mới».** Trước đây cảnh 118 vẫn được đánh dấu nối với 117 nên tool đính kèm khung cuối cảnh 117 (nhân vật cũ) cho lời nhắc của nhân vật khác. Nay tool tạo ảnh mốc riêng cho cảnh đó (khung đầu lấy từ chính cảnh mới) rồi mới tạo clip. Cảnh còn chung ít nhất một nhân vật với cảnh trước vẫn nối như cũ.
+- **Chưa kiểm được trên Muse thật.** Đã thử bằng bộ kiểm thử (47/47 qua) và một test mới cho đúng trường hợp này. Câu «tính năng tạo video chưa dùng được ở khu vực của tài khoản bạn» là giới hạn phía Muse theo tài khoản, tool không sửa được.
+
 ## Update 1.19.0
 
 Phản hồi: video bản đồ của mình «chán» so với video bản đồ lịch sử làm nổ 2 triệu lượt xem. Bản này thêm kiểu hình thứ ba cho tab «Bản đồ lịch sử» làm theo cách của video mẫu đó.
