@@ -142,6 +142,15 @@ Node22 trở lên: `npm ci`, `npm test`, `npm run test:ui`, `npm run dist:win`. 
 
 Các test đơn vị kiểm tra import60 cảnh, mapping ảnh, hủy job đang chờ, xóa hàng loạt, vòng đời cửa sổ, phiên mã hóa, mở Muse không phụ thuộc IP, trial/key và QR. Test trình duyệt không gọi dịch vụ Muse hoặc ngân hàng. Bản Windows unsigned được build qua GitHub Actions, tải ở Releases.
 
+## Update 1.20.1
+
+**«Bản đồ lịch sử»: kiểu thumbnail «Chiến dịch» áp dụng cho MỌI video quốc gia / đế chế / triều đại, không chỉ chiến tranh.** Phản hồi: video «How Mongolia Became What It Is Today» vẫn ra kiểu «1206 → 1279» cũ vì tiêu đề bị nhận là video quốc gia.
+
+- **Bản đồ tối + mũi tên to + câu hỏi How/Why bằng tiếng Anh** cho chiến tranh, đế chế, triều đại và lịch sử quốc gia. Độc lập / cổ đại / khám phá giữ «Trước / Sau». Quốc gia hay triều đại quá nhỏ (lãnh thổ chính trải chưa tới ~600 km, mũi tên chỉ là hai nét chồng lên nhau) cũng tự rơi về «Trước / Sau».
+- **Video làm bằng bản cũ (kịch bản chưa có `figure`):** tự đoán nhân vật chính từ chủ đề (Mongolia → Thành Cát Tư Hãn, Chiến tranh Trăm năm → Joan of Arc, La Mã → Caesar, Ottoman → Suleiman, Nga → Peter Đại đế… khoảng 35 chủ đề) rồi nhờ Muse vẽ chân dung. Chủ đề không có trong bảng, hoặc là hai cuộc thế chiến / chiến tranh hiện đại thì KHÔNG vẽ chân dung (thà không có còn hơn sai người). Kịch bản mới do Muse viết vẫn dùng đúng tên nhân vật Muse ghi.
+- **Thông báo sau khi tạo thumbnail** ghi rõ ra kiểu nào («Chiến dịch» / «Đối đầu» / «Trước / Sau») và có chân dung ai hay không, hoặc vì sao chưa có.
+- **Chưa kiểm được trên Muse thật:** đã chụp thử bằng Chrome thật với chân dung giả; việc Muse vẽ ra ai và tách nền đen có sạch không cần xem trên máy thật.
+
 ## Update 1.20.0
 
 **1. «Bản đồ lịch sử»: thumbnail chiến tranh kiểu kênh bản đồ lớn.** Phản hồi: muốn thumbnail như Kingsmap (bản đồ có mũi tên to, nhân vật bên phải, câu hỏi to hai dòng) thay cho kiểu «Đối đầu / VS».

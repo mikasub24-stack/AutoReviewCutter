@@ -352,7 +352,7 @@ const http = require('http'), fs = require('fs/promises'), zlib = require('zlib'
     // 11) Ảnh bìa: chỉ còn MỘT kiểu «Trước / Sau» (hai năm RẤT TO thay cho chữ hook, vết nứt tia sét ở giữa, màu rực). Gọi kiểu cũ (variant / hook) cũng chỉ ra đúng kiểu này.
     const thumbs = await page.evaluate(async () => {
       const raw = await window.nodeJson('world'), sample = await window.nodeJson('sample');
-      const geo = maphistGeo.build(raw), n = maphistPlan.normalizeScript(sample, geo);
+      const geo = maphistGeo.build(raw), n = maphistPlan.normalizeScript(sample, geo); n.script.kind = 'ancient';   // «Trước / Sau» là kiểu của dạng cổ đại / độc lập / khám phá (quốc gia, đế chế, triều đại, chiến tranh nay ra «Chiến dịch»)
       const tl = maphistPlan.compile(n.script, geo, { durations: n.script.eras.map(() => 14), fps: 30 });
       const canvas = Object.assign(document.createElement('canvas'), { width: 1920, height: 1080 });
       const R = maphistDraw.create({ canvas, geo }); R.setTimeline(tl);
@@ -389,7 +389,7 @@ const http = require('http'), fs = require('fs/promises'), zlib = require('zlib'
         const script = { title: 'History of Japan', subtitle: 'x', country: 'Japan', eras: [
           era(-10000, [{ name: 'Jomon', regions: ['Hokkaidō', 'Aomori', 'Iwate', 'Akita', 'Miyagi', 'Yamagata', 'Fukushima'], colors: ['#2e6bff', '#ffffff'], flag: 'h', mood: 'calm', face: true }]),
           era(2024, [{ name: 'Japan', regions, colors: ['#d62839', '#ffffff'], flag: 'h', mood: 'shock', face: true }])] };
-        const n = maphistPlan.normalizeScript(script, geo);
+        const n = maphistPlan.normalizeScript(script, geo); n.script.kind = 'ancient';
         const tl = maphistPlan.compile(n.script, geo, { durations: n.script.eras.map(() => 14), fps: 30 });
         const canvas = Object.assign(document.createElement('canvas'), { width: 1920, height: 1080 }), R = maphistDraw.create({ canvas, geo }); R.setTimeline(tl);
         R.drawThumbnail();

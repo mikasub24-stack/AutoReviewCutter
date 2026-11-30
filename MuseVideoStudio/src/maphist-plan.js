@@ -639,6 +639,63 @@
     if (h.length > 80) { const cut = h.slice(0, 80).replace(/\s+\S*$/, ''); h = cut.length > 20 ? cut : h.slice(0, 80); }
     return h.toLocaleUpperCase(L.id);
   }
+  // NHÂN VẬT CHÍNH để Muse vẽ chân dung lên ảnh bìa «Chiến dịch». Kịch bản mới do Muse tự ghi «figure»; kịch bản CŨ (chưa có) thì đoán từ chủ đề bằng bảng dưới (tên tiếng Anh + mô tả để vẽ đúng người).
+  // Không có trong bảng thì trả '' (ảnh bìa vẫn ra, chỉ không có chân dung): thà không vẽ còn hơn vẽ sai người. Cố ý không có nhân vật cho hai cuộc thế chiến.
+  const FIGURES = [
+    [/mongol|genghis|chinggis|thành cát tư hãn|mông cổ/, 'Genghis Khan, founder of the Mongol Empire, 13th-century Mongol ruler with a fur-trimmed steppe hat'],
+    [/hundred years|trăm năm|joan of arc|jeanne d/, 'Joan of Arc, French heroine of the Hundred Years\' War, short hair and plate armor'],
+    [/napoleon|napoléon/, 'Napoleon Bonaparte, French emperor, bicorne hat and military coat'],
+    [/alexander the great|macedon|hellenistic|alexandros/, 'Alexander the Great, king of Macedon, youthful face with a royal diadem'],
+    [/hannibal|carthag|punic/, 'Hannibal Barca, Carthaginian general, bronze helmet'],
+    [/\brome\b|\broman\b|la mã|caesar/, 'Julius Caesar, Roman general and dictator, laurel wreath'],
+    [/byzantin|constantinople|justinian|đông la mã/, 'Emperor Justinian I of the Byzantine Empire, jeweled imperial crown'],
+    [/ottoman|\bosman\b|suleiman|süleyman|thổ nhĩ kỳ/, 'Suleiman the Magnificent, Ottoman sultan, large turban'],
+    [/persia|achaemenid|cyrus the great|\bdarius\b|ba tư/, 'Cyrus the Great, founder of the Persian Achaemenid Empire, ancient Persian royal headdress and curled beard'],
+    [/british empire|queen victoria|victorian|đế quốc anh|đế chế anh/, 'Queen Victoria, British monarch, small crown'],
+    [/american civil war|us civil war/, 'Abraham Lincoln, US president, beard and stovepipe hat'],
+    [/american revolution|united states|\busa\b|\bamerica\b|\bu\.s\.|hoa kỳ/, 'George Washington, first US president, powdered hair and military coat'],
+    [/russia|tsar|czar|peter the great|romanov|nước nga|đế quốc nga/, 'Peter the Great, Tsar of Russia, long curled wig and armor'],
+    [/prussia|frederick the great|german empire|bismarck|germany|nước đức/, 'Otto von Bismarck, German chancellor, spiked Pickelhaube helmet and mustache'],
+    [/austria|habsburg|hapsburg|holy roman|charlemagne|\bfranks?\b/, 'Charlemagne, emperor of the Franks, crown and long beard'],
+    [/spanish empire|\bspain\b|castile|isabella|conquistador|tây ban nha/, 'Queen Isabella I of Castile, Spanish monarch, crown'],
+    [/portugal|henry the navigator|bồ đào nha/, 'Prince Henry the Navigator of Portugal, wide-brimmed medieval hat'],
+    [/\binca\b|pachacuti|tawantinsuyu/, 'Pachacuti, Sapa Inca, Inca emperor, feathered headband'],
+    [/aztec|moctezuma|montezuma|tenochtitlan/, 'Moctezuma II, Aztec emperor, feathered headdress'],
+    [/mali empire|mansa musa|songhai/, 'Mansa Musa, emperor of the Mali Empire, golden turban and crown'],
+    [/ming dynasty|hongwu/, 'Hongwu Emperor, founder of the Ming dynasty, Ming imperial hat'],
+    [/qing dynasty|kangxi|manchu/, 'Kangxi Emperor of the Qing dynasty, Manchu court hat'],
+    [/tang dynasty|taizong/, 'Emperor Taizong of Tang, Tang dynasty imperial robe and hat'],
+    [/han dynasty|wu of han/, 'Emperor Wu of Han, Han dynasty imperial crown'],
+    [/qin dynasty|qin shi huang|tần thủy hoàng|\bchina\b|chinese|trung quốc/, 'Qin Shi Huang, first emperor of China, ancient Chinese imperial crown with hanging beads'],
+    [/mughal|akbar/, 'Akbar the Great, Mughal emperor, jeweled turban'],
+    [/sengoku|nobunaga|tokugawa|\bjapan\b|nhật bản/, 'Oda Nobunaga, Japanese Sengoku warlord, samurai helmet kabuto'],
+    [/\bkorea|goryeo|joseon|sejong|triều tiên|hàn quốc/, 'King Sejong the Great of Joseon, Korean royal hat'],
+    [/viking|norse|scandinav|sweden|gustavus/, 'Gustavus Adolphus of Sweden, 17th-century king and general, helmet and lace collar'],
+    [/poland|polish|lithuania|sobieski/, 'King Jan III Sobieski of Poland, winged hussar helmet and mustache'],
+    [/vietnam|việt nam|trần hưng đạo|đại việt/, 'Trần Hưng Đạo, Vietnamese general of the 13th century, traditional Vietnamese armor and helmet'],
+    [/hungary|magyar|matthias corvinus/, 'Matthias Corvinus, king of Hungary, medieval crown'],
+    [/egypt|pharaoh|ramesses|ramses|ai cập/, 'Ramesses II, pharaoh of Egypt, nemes headdress and false beard'],
+    [/greece|greek|athens|sparta|hy lạp/, 'Leonidas I, Spartan king, Corinthian helmet'],
+    [/\bfrance\b|french|louis xiv|nước pháp/, 'Louis XIV, the Sun King of France, long curled wig and crown']
+  ];
+  function figureOf(source) {
+    const src = source || {};
+    const join = list => list.map(x => flat(x)).filter(Boolean).join(' ').normalize('NFC').toLowerCase();
+    const given = flat(src.figure).slice(0, 160);
+    if (given) return given;
+    const main = join([src.title, src.subtitle, src.country, src.topic, src.name]), eras = join(Array.isArray(src.eras) ? src.eras.map(e => e && e.title) : []);
+    // Đọc tiêu đề / chủ đề trước; không ra mới tìm trong tên các giai đoạn (tránh «Nga xâm lược» trong video khác kéo sai nhân vật).
+    const BAN = /world war|thế chiến|\bww\s?[12i]+\b|nazi|third reich|vietnam war|chiến tranh việt nam|korean war|cold war|gulf war|iraq war|chiến tranh lạnh/;
+    for (const text of [main, main + ' ' + eras]) {
+      if (!text.trim()) continue;
+      if (BAN.test(text)) return '';
+      const hit = FIGURES.find(([re]) => re.test(text));
+      if (hit) return hit[1];
+    }
+    return '';
+  }
+  // Dạng nào được vẽ ảnh bìa «Chiến dịch» (bản đồ tối + mũi tên + câu hỏi to + chân dung): chiến tranh, đế chế, triều đại, lịch sử quốc gia. Độc lập / cổ đại / khám phá giữ kiểu «Trước / Sau».
+  const CAMPAIGN_KINDS = ['war', 'empire', 'dynasty', 'country'];
   function subtitleAt(era, local) {
     if (!era.chunks) era.chunks = chunksOf(era.narration);
     const chunks = era.chunks;
@@ -870,6 +927,6 @@
   return {
     W, H, CY, INTRO, OUTRO, LEAD, TAIL, MIN_ERA, ERA_SECONDS, MIN_MINUTES, MAX_MINUTES, DEFAULT_MINUTES, LENGTHS, MAX_ERAS, CATEGORIES, categoryOf, KINDS, inferKind, kindOf, MOODS, FLAGS, THEMES, MARKERS, ICONS, PALETTE,
     SCENES, TIMING, cuesOf, BATCH, NARRATION_MIN, NARRATION_MAX, buildOutlineInstruction, buildErasInstruction, extractJson, parseOutline, parseEras, checkEras, fixText, assemble,
-    eraCount, options, problems, yearLabel, publishPack, hookOf, headlineOf, clock, LANGUAGES, langOf, strings, normalizeScript, compile, stateAt, counterAt, chunksOf, subtitleAt, flyCam, fit, speakSeconds, bigRingsBox, easeInOut, clamp, lerp, mer, unmerLat, hex, num, words, flat, WORLD_VIEW
+    eraCount, options, problems, yearLabel, publishPack, hookOf, headlineOf, figureOf, CAMPAIGN_KINDS, clock, LANGUAGES, langOf, strings, normalizeScript, compile, stateAt, counterAt, chunksOf, subtitleAt, flyCam, fit, speakSeconds, bigRingsBox, easeInOut, clamp, lerp, mer, unmerLat, hex, num, words, flat, WORLD_VIEW
   };
 });

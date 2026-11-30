@@ -1855,18 +1855,22 @@ app.whenReady().then(async () => {
       await licenseManager.requireLongTerm();
       const raw=await readJsonFile(mapScriptFile(id));
       if(!raw)throw Error('Không tìm thấy kịch bản của video này.');
-      // Ảnh bìa «Chiến dịch» (chiến tranh / đế chế có nhân vật chính): nhờ Muse vẽ chân dung ĐÚNG nhân vật của chủ đề (tên do Muse ghi ở «figure» trong kịch bản) rồi ghép lên bản đồ.
+      // Ảnh bìa «Chiến dịch» (chiến tranh / đế chế / triều đại / lịch sử quốc gia): nhờ Muse vẽ chân dung ĐÚNG nhân vật của chủ đề rồi ghép lên bản đồ.
+      // Tên nhân vật: kịch bản mới do Muse ghi ở «figure»; kịch bản CŨ chưa có thì đoán từ chủ đề (bảng trong maphist-plan, không có trong bảng thì không vẽ chân dung).
       // Lỗi hay hàng đợi đang bận thì vẫn ra ảnh bìa (không chân dung) và báo rõ, không bắt làm lại từ đầu.
-      let portrait='',note='';
-      const figure=String(raw.figure||'').replace(/\s+/g,' ').trim().slice(0,160),kindOk=['war','empire'].includes(mapPlan.kindOf({kind:raw.kind,title:raw.title,subtitle:raw.subtitle}));
-      if(figure&&kindOk){
-        try{portrait=await mapPortrait(id,figure);}catch(e){note=e.message;}
-        if(!portrait&&!note)note='Chưa có chân dung.';
+      let portrait='',note='',figure='';
+      const kind=mapPlan.kindOf({kind:raw.kind,title:raw.title,subtitle:raw.subtitle,topic:meta.topic||meta.name}),kindOk=mapPlan.CAMPAIGN_KINDS.includes(kind);
+      if(kindOk){
+        figure=mapPlan.figureOf({figure:raw.figure,title:raw.title,subtitle:raw.subtitle,country:raw.country,topic:meta.topic||meta.name,eras:raw.eras});
+        if(figure){
+          try{portrait=await mapPortrait(id,figure);}catch(e){note=e.message;}
+          if(!portrait&&!note)note='Chưa có chân dung.';
+        }else note='Chưa biết nhân vật chính của chủ đề này nên chưa vẽ chân dung.';
       }
       const r=await mapService.thumbnail({dir:mapFolder(settings.output,id),name:meta.name,script:raw,portrait});
       meta.thumb=r.file;meta.thumbAt=Date.now();
       await save();notify();
-      return {file:r.file,portrait:Boolean(portrait),note};
+      return {file:r.file,portrait:Boolean(portrait),note,style:r.style||'',figure:portrait?figure:''};
     },
     mapSave: async data => {
       const meta=mapRuns()[String(data?.runId||'')],thumb=Boolean(data?.thumb),out=thumb?meta?.thumb:meta?.output;

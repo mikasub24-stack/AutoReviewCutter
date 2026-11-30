@@ -36,7 +36,7 @@ const http = require('http'), fs = require('fs/promises'), zlib = require('zlib'
       const b64 = await MapRender.thumbnail({ raw, timeline: tl, quality: .9, portrait: portraitUrl });
       const bin = atob(b64), bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
       const bmp = await createImageBitmap(new Blob([bytes], { type: 'image/jpeg' })), g = new OffscreenCanvas(48, 27).getContext('2d'); g.drawImage(bmp, 0, 0, 48, 27);
-      return { kind: tl.kind, size: bytes.length, head: [bytes[0], bytes[1]], sig: Array.from(g.getImageData(0, 0, 48, 27).data) };
+      return { kind: tl.kind, style: MapRender.lastStyle, size: bytes.length, head: [bytes[0], bytes[1]], sig: Array.from(g.getImageData(0, 0, 48, 27).data) };
     }, { raw: rawWorld, script, kind, portrait });
     const diff = (a, b) => { let t = 0; for (let i = 0; i < a.length; i++) t += Math.abs(a[i] - b[i]); return t / a.length; };
     const shots = {};
@@ -45,10 +45,12 @@ const http = require('http'), fs = require('fs/promises'), zlib = require('zlib'
       assert.deepEqual(r.head, [0xff, 0xd8], `${cat.id}: phải là JPEG`);
       assert.ok(r.size > 20000 && r.size <= 1.9 * 1024 * 1024, `${cat.id}: cỡ tệp ${r.size}`);
       assert.equal(r.kind, cat.id, `${cat.id}: kịch bản mẫu của nhóm phải mang đúng dạng chủ đề`);
+      // Kiểu ảnh bìa theo dạng: chiến tranh / đế chế / triều đại / quốc gia đều ra «Chiến dịch» (kể cả video quốc gia kiểu «How Mongolia Became…»); độc lập / cổ đại / khám phá giữ «Trước / Sau».
+      assert.equal(r.style, ['war', 'empire', 'dynasty', 'country'].includes(cat.id) ? 'campaign' : 'beforeafter', `${cat.id}: kiểu ảnh bìa là ${r.style}`);
       shots[cat.id] = r;
     }
     // Cùng kịch bản chiến tranh, ép về dạng chung: ảnh phải khác hẳn kiểu «Đối đầu».
-    const warPlain = await shoot(JSON.parse(JSON.stringify(categories.find(c => c.id === 'war').sample.script)), 'country');
+    const warPlain = await shoot(JSON.parse(JSON.stringify(categories.find(c => c.id === 'war').sample.script)), 'ancient');
     assert.ok(diff(shots.war.sig, warPlain.sig) > 12, `chiến tranh phải ra kiểu riêng (khác ${diff(shots.war.sig, warPlain.sig).toFixed(1)})`);
     // «Chiến dịch»: có chân dung ghép bên phải thì ảnh khác hẳn không có; câu hỏi (headline) đổi thì ảnh đổi.
     const warPortrait = await shoot(JSON.parse(JSON.stringify(categories.find(c => c.id === 'war').sample.script)), undefined, true);
@@ -56,7 +58,7 @@ const http = require('http'), fs = require('fs/promises'), zlib = require('zlib'
     const warHead = JSON.parse(JSON.stringify(categories.find(c => c.id === 'war').sample.script)); warHead.headline = 'HOW DID ONE SMALL KINGDOM CONQUER HALF THE WORLD?';
     const warHeadShot = await shoot(warHead);
     assert.ok(diff(shots.war.sig, warHeadShot.sig) > 1.5, `câu hỏi trên ảnh bìa phải theo kịch bản (khác ${diff(shots.war.sig, warHeadShot.sig).toFixed(1)})`);
-    const indPlain = await shoot(JSON.parse(JSON.stringify(categories.find(c => c.id === 'independence').sample.script)), 'country');
+    const indPlain = await shoot(JSON.parse(JSON.stringify(categories.find(c => c.id === 'independence').sample.script)), 'ancient');
     assert.ok(diff(shots.independence.sig, indPlain.sig) > 4, `độc lập phải khác kiểu «Trước / Sau» thường (khác ${diff(shots.independence.sig, indPlain.sig).toFixed(1)})`);
     assert.deepEqual(errors, [], errors.join('|'));
     console.log('maphist-thumb-smoke ok', Object.entries(shots).map(([k, v]) => `${k}:${Math.round(v.size / 1024)}KB`).join(' '));

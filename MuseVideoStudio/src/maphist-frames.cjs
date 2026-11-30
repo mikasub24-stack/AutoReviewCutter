@@ -120,7 +120,9 @@ function createWindowFrames({ BrowserWindow, ipcMain, quality = .92, workers = 0
       const wc = win.webContents;
       await wc.executeJavaScript('window.__mapRenderReady === true');
       const b64 = await wc.executeJavaScript(`MapRender.thumbnail(${JSON.stringify({ raw, timeline, quality, portrait })})`);
-      return Buffer.from(b64, 'base64');
+      const out = Buffer.from(b64, 'base64');
+      out.style = String(await wc.executeJavaScript('MapRender.lastStyle || ""').catch(() => ''));   // kiểu ảnh bìa đã vẽ (campaign / clash / beforeafter)
+      return out;
     } finally {
       signal?.removeEventListener('abort', stop);
       stop();

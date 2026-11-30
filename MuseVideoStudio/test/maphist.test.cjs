@@ -867,3 +867,17 @@ test('ảnh bìa «Chiến dịch»: Muse viết câu hỏi (headline) và nhân
   assert.equal(tl.headline, 'HOW DID ONE SMALL KINGDOM CONQUER HALF THE WORLD?');
   assert.equal(tl.figure, 'Alexander the Great, king of Macedon');
 });
+
+test('ảnh bìa «Chiến dịch» cho cả video quốc gia / đế chế / triều đại; kịch bản cũ chưa có «figure» thì đoán nhân vật từ chủ đề, thế chiến thì không vẽ chân dung', () => {
+  assert.deepEqual(Plan.CAMPAIGN_KINDS, ['war', 'empire', 'dynasty', 'country']);
+  assert.match(Plan.figureOf({ title: 'How Mongolia Became What It Is Today (Map Animation)' }), /^Genghis Khan/);
+  assert.match(Plan.figureOf({ title: "How the Hundred Years' War Redrew France (Map Animation)" }), /^Joan of Arc/);
+  assert.match(Plan.figureOf({ title: 'The Fall of Rome' }), /^Julius Caesar/);
+  assert.match(Plan.figureOf({ title: 'The American Civil War' }), /^Abraham Lincoln/, 'nội chiến Mỹ không bị «America» kéo thành Washington');
+  assert.equal(Plan.figureOf({ title: 'World War II: How the Allies Won' }), '', 'thế chiến: không chân dung');
+  assert.equal(Plan.figureOf({ title: 'The Vietnam War' }), '', 'cuộc chiến hiện đại: không đoán');
+  assert.equal(Plan.figureOf({ title: 'A thousand years of independence' }), '', '«thousand» không khớp «usa»');
+  assert.equal(Plan.figureOf({ title: 'Frankfurt trade fair' }), '', '«Frankfurt» không khớp «Franks»');
+  assert.equal(Plan.figureOf({ title: 'How Mongolia Became', figure: 'Kublai Khan, Mongol emperor' }), 'Kublai Khan, Mongol emperor', 'tên Muse ghi trong kịch bản luôn được ưu tiên');
+  assert.match(Plan.figureOf({ title: 'A Short History', eras: [{ title: 'The Ottoman rise' }] }), /^Suleiman/, 'tiêu đề không ra thì tìm trong tên giai đoạn');
+});

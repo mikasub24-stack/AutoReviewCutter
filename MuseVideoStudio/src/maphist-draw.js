@@ -1578,6 +1578,8 @@
         targets.push(pool.splice(bi, 1)[0].c);
       }
       if (!targets.length) return false;
+      // Quốc gia / triều đại nhỏ (lãnh thổ chính trải chưa tới ~600 km) thì mũi tên chỉ là hai nét chồng lên nhau: để kiểu «Trước / Sau». Chiến tranh luôn thử «Chiến dịch» vì còn có phe kia.
+      if (tl.kind !== 'war' && !op.length && Math.max(0, ...mp.flatMap(a => mp.map(b => km(a.c, b.c)))) < 600) return false;
       const all = [origin, ...targets, ...mp.map(x => x.c), ...op.map(x => x.c)];
       const pickNear = all.filter(x => km(x, origin) <= 9000);
       const pts = pickNear.length >= 2 ? pickNear : all;
@@ -1624,12 +1626,15 @@
       headlineBlock(c, tl.headline || (Plan.headlineOf ? Plan.headlineOf({ lang: tl.lang, title: tl.title, subtitle: tl.subtitle, hook: tl.hook, country: tl.country }) : ''), 60, H2 - 52, W2 * .62, 3);
       return true;
     }
-    // Ảnh bìa theo dạng chủ đề: chiến tranh → «Đối đầu» (hai phe, nổ lửa, «VS»); độc lập → «Trước / Sau» kiểu bị đô hộ → tự do; còn lại → «Trước / Sau» (giai đoạn đầu | giai đoạn cuối, bản đồ phóng to vào lãnh thổ chính, năm RẤT TO).
+    // Ảnh bìa theo dạng chủ đề: chiến tranh / đế chế / triều đại / lịch sử quốc gia → «Chiến dịch» (bản đồ tối, mũi tên to, câu hỏi How/Why, chân dung nếu có);
+    // chiến tranh không vẽ được «Chiến dịch» → «Đối đầu» (hai phe, «VS»); độc lập / cổ đại / khám phá hoặc không có chỗ vẽ mũi tên → «Trước / Sau». Trả về tên kiểu đã vẽ.
+    const CAMPAIGN = ['war', 'empire', 'dynasty', 'country'];
     function drawThumbnail(opts = {}) {
       const kind = tl && tl.kind;
-      if ((kind === 'war' || (kind === 'empire' && opts.portrait)) && drawCampaign(opts.portrait)) return;
-      if (kind === 'war' && drawClash()) return;
+      if (CAMPAIGN.includes(kind) && drawCampaign(opts.portrait)) return 'campaign';
+      if (kind === 'war' && drawClash()) return 'clash';
       drawBeforeAfter(kind === 'independence' ? 'free' : '');
+      return 'beforeafter';
     }
     return { setTimeline, drawFrame, drawStill, drawThumbnail, stillTime, stats, projector, moodOf: (r, idx) => reaction(r, idx), profile: p => { profile = p; }, get timeline() { return tl; } };
   }

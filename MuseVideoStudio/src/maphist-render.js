@@ -20,7 +20,7 @@
       await this.init({ raw, timeline });
       let img = null;   // chân dung nhân vật (data URL, do Muse vẽ): có thì ghép lên ảnh bìa «Chiến dịch»; lỗi giải mã thì bỏ qua, ảnh bìa vẫn ra
       if (portrait) { try { const bmp = await fetch(portrait).then(r => r.blob()).then(b => createImageBitmap(b)); img = bmp; } catch { img = null; } }
-      R.drawThumbnail({ portrait: img });
+      this.lastStyle = R.drawThumbnail({ portrait: img }) || '';   // kiểu ảnh bìa đã vẽ: campaign / clash / beforeafter (đọc bằng MapRender.lastStyle)
       const buf = await encode(quality);
       let str = '';
       for (let i = 0; i < buf.length; i += 0x8000) str += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));

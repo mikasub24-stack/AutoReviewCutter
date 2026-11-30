@@ -9,6 +9,13 @@
   try { saved = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch { saved = {}; }
   const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch { /* không lưu được thì thôi */ } };
   const base = file => String(file || '').split(/[\\/]/).pop();
+  // Thông báo sau khi tạo thumbnail: nói rõ ra kiểu nào và có chân dung hay không để người dùng biết ngay bản đang chạy có kiểu mới.
+  const thumbMessage = r => {
+    const style = { campaign: '«Chiến dịch» (bản đồ + mũi tên + câu hỏi)', clash: '«Đối đầu» (hai phe)', beforeafter: '«Trước / Sau»' }[r.style] || '';
+    const head = 'Đã tạo thumbnail 1920×1080' + (style ? ' kiểu ' + style : '');
+    if (r.portrait) return head + ', có chân dung ' + (r.figure ? String(r.figure).split(',')[0] : 'nhân vật') + ' do Muse vẽ.';
+    return head + (r.note ? '. ' + r.note : '.');
+  };
   const MINUTES = Plan.LENGTHS;
   const themeOf = v => (Plan.THEMES || []).includes(v) ? v : 'cartoon';   // kiểu hình video: cartoon | classic | docu
   const CATS = Plan.CATEGORIES;
@@ -215,7 +222,7 @@
           actions.append(button('Mở video', 'secondary', () => call('mapReveal', { runId: id })));
           actions.append(button(thumbBusy === id ? 'Đang tạo thumbnail…' : meta.thumb ? 'Tạo lại thumbnail' : 'Tạo thumbnail 16:9', 'secondary', async () => {
             thumbBusy = id; runsKey = ''; render(lastState);
-            try { const r = await call('mapThumb', { runId: id }); if (r) toast(r.portrait ? 'Đã tạo thumbnail 1920×1080 kiểu «Chiến dịch», có chân dung nhân vật do Muse vẽ.' : r.note ? 'Đã tạo thumbnail 1920×1080 (chưa có chân dung). ' + r.note : 'Đã tạo thumbnail 1920×1080.'); }
+            try { const r = await call('mapThumb', { runId: id }); if (r) toast(thumbMessage(r)); }
             finally { thumbBusy = ''; await refresh(); }
           }, busy || Boolean(thumbBusy)));
           if (meta.thumb) actions.append(button('Lưu thumbnail…', 'primary', async () => { const r = await call('mapSave', { runId: id, thumb: true }); if (r && r.file) toast('Đã lưu thumbnail: ' + r.file); }), button('Mở thumbnail', 'secondary', () => call('mapReveal', { runId: id, thumb: true })));

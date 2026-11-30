@@ -229,16 +229,18 @@ function createMapService({ getSettings = () => ({}), voice = null, ensureAllowe
     const { script } = Plan.normalizeScript(rawScript, g);
     if (!script.eras.length) throw Error('Kịch bản chưa có giai đoạn nào.');
     const timeline = Plan.compile(script, g, { durations: [], fps: FPS });
-    let buffer = null;
+    let buffer = null, style = '';
     for (const quality of [.92, .86, .8, .72, .64]) {
-      buffer = Buffer.from(await renderStill({ timeline, raw: await raw(), quality, portrait }));
+      const shot = await renderStill({ timeline, raw: await raw(), quality, portrait });
+      style = (shot && shot.style) || style;
+      buffer = Buffer.from(shot);
       if (buffer.length <= 1.9e6) break;
     }
     await fs.mkdir(dir, { recursive: true });
     const file = path.join(dir, 'thumbnail.jpg'), part = file + '.tmp';
     await fs.writeFile(part, buffer);
     await fs.rename(part, file);
-    return { file, bytes: buffer.length };
+    return { file, bytes: buffer.length, style };
   }
 
   const cancel = () => controller?.abort();
