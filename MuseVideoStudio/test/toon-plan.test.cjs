@@ -358,3 +358,10 @@ test('cảnh «nối» mà cả dàn nhân vật khác cảnh trước thì cắ
   assert.deepEqual(out.map(s => s.join), ['NEW', 'CONTINUE', 'NEW', 'CONTINUE']);
   assert.equal(out[2].frame, long.slice(0, 300), 'khung đầu lấy từ chính cảnh mới, không phải «khoảnh khắc ngay sau» của cảnh trước');
 });
+
+test('luật gag: mỗi chương một mánh khác, đặt bẫy trước, nguy hiểm thật rồi mới thoát, giới hạn mắt xoáy', () => {
+  const text = T.buildBibleInstruction({ topic: 'Cầy mangut và quả xoài', minutes: 8 });
+  for (const part of ['GAG CRAFT', 'RULE OF THREE', 'SET IT UP', 'at most TWICE in the whole film', 'BACKFIRES', 'PRIZE is in real danger', 'DIFFERENT each chapter']) assert.ok(text.includes(part), part);
+  assert.equal(T.MAX_CHAIN, 4, 'nối liền tối đa 3 cảnh liên tiếp như cũ');
+  assert.deepEqual(T.MINUTES, [7, 8, 9, 10], 'độ dài phim giữ 7–10 phút');
+});

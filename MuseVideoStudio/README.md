@@ -142,6 +142,15 @@ Node22 trở lên: `npm ci`, `npm test`, `npm run test:ui`, `npm run dist:win`. 
 
 Các test đơn vị kiểm tra import60 cảnh, mapping ảnh, hủy job đang chờ, xóa hàng loạt, vòng đời cửa sổ, phiên mã hóa, mở Muse không phụ thuộc IP, trial/key và QR. Test trình duyệt không gọi dịch vụ Muse hoặc ngân hàng. Bản Windows unsigned được build qua GitHub Actions, tải ở Releases.
 
+## Update 1.21.4
+
+**«Hoạt hình hài vui»: kịch bản viết gag hay hơn, truyện cuốn hơn, nhịp nhanh hơn (độ dài vẫn 7–10 phút).** Phản hồi: nhân vật ổn nhưng nội dung chưa hay: mánh không buồn cười, truyện không cuốn, nhịp chậm. So với video gốc, mánh gây cười nằm ở bạn đồng hành biến hình thành đồ nghề, mỗi chương một mánh khác; bản làm lại thì chương nào cũng một nhịp (chọc → tức → đuổi → con kia tự ngã), mắt xoáy ốc lặp lại ở 4 con vật.
+
+- **Luật viết gag mới («GAG CRAFT»)** gửi cho Muse mọi lần viết kịch bản: mỗi chương MỘT mánh riêng, khác mọi chương trước, làm từ bạn đồng hành biến hình hoặc đạo cụ thắng được ở chương trước; đặt bẫy trước (người xem thấy địa hình / đồ vật ngay đầu chương) để mánh nổ ra thấy thông minh chứ không ngẫu nhiên; quy tắc ba lần (lần 1 bị chặn, lần 2 suýt thành và nhân vật chính gặp nguy thật, lần 3 thành theo cách không ai ngờ); quả báo đến từ chính tính xấu của con vật (tham, kiêu, nhanh, to xác, nóng) và mỗi chương một kiểu khác; mắt xoáy ốc / sao quay quanh đầu tối đa 2 lần cả phim; mỗi chương kế hoạch của nhân vật chính phản chủ một lần để người xem lo trước khi cười; vật quý bị đe dọa thật ít nhất 2 lần trước đoạn đáy; không có cảnh nào chỉ đứng tạo dáng.
+- **Nhịp nhanh hơn:** cảnh thở (phản ứng / toàn cảnh) còn tối thiểu 1 trên 10 cảnh (trước là 2) và phải ngắn, vui; cận mặt «tức giận» mỗi chương một kiểu (hơi nước, mắt giật, dậm chân, má phồng), mắt đỏ rực tối đa 2 chương.
+- **Giữ nguyên:** độ dài 7–10 phút; nối liền tối đa 3 cảnh (trả lại như cũ sau khi thử 2 cảnh ở 1.21.3); các thay đổi về bạn đồng hành có mặt mọi cảnh, đặc điểm nhận dạng đơn giản, phụ kiện cố định của 1.21.3 vẫn còn.
+- **Chưa kiểm được trên Muse thật:** đây là thay đổi lời nhắc, đã qua test đơn vị; có hay hơn hay không phải xem trên phim thật. Phim đã quay không tự đổi: cần viết lại kịch bản (hoặc tạo phim mới) mới dùng luật mới.
+
 ## Update 1.21.3
 
 **«Hoạt hình hài vui»: phim bớt đứt gãy, nhân vật bớt đổi dáng.** Phản hồi: phim cầy mangut – xoài rời rạc, nhân vật đổi dáng giữa các cảnh, không theo được chuyện. So với video gốc (chuột + sâu xanh), kịch bản của Muse đúng sườn nhưng hình thể hiện sai: bạn đồng hành chỉ là con bọ rùa tí hon thoáng qua, đuôi sọc phình của nhân vật chính biến thành «vỏ ốc», có con đổi nơ, đổi mũ giữa các clip.
