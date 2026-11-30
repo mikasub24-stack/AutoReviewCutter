@@ -152,8 +152,53 @@ function createMapWriter({ plan = defaultPlan, geo, dom, openMuse, getMuse, getS
     }
   }
 
+  // Muse viết 10 tiêu đề YouTube (kèm nghĩa tiếng Việt, tiêu đề hút nhấp nhất và tiêu đề chính xác nhất) từ kịch bản đã có. Trả về { titles, best, safe, reason }.
+  async function writeTitles({ script }) {
+    if (state.busy) throw Error('Muse đang soạn kịch bản. Chờ xong hoặc bấm Dừng.');
+    let lease = null;
+    if (leaseAccount) {
+      await ensureAllowed();
+      lease = leaseAccount('map');
+      if (!lease) throw Error('Mọi tài khoản Muse đang mở đều bận. Chờ xong rồi bấm lại.');
+    } else {
+      if (isBusy()) throw Error('Dừng hàng đợi và các thao tác trình duyệt trước khi nhờ Muse viết tiêu đề.');
+      await ensureAllowed();
+    }
+    const account = lease ? lease.index : 0;
+    controller = new AbortController();
+    const signal = controller.signal;
+    Object.assign(state, { busy: true, error: '', progress: 'Muse đang nghĩ 10 tiêu đề hút nhấp…', done: 0, total: 0, phase: 'titles' });
+    notify();
+    try {
+      let muse = null;
+      if (!askOverride) {
+        await openMuse(account);
+        check(signal);
+        muse = getMuse(account);
+        if (!muse) throw infra(`Chưa mở được Muse tài khoản ${account + 1}.`);
+      }
+      let fix = '', last = null;
+      for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
+        check(signal);
+        const marker = newMarker();
+        const reply = await askOnce(muse, plan.buildTitlesInstruction(script, { marker, fix }), marker, signal, 'Viết 10 tiêu đề', attempt);
+        if (reply == null) continue;
+        try { const out = plan.parseTitles(reply); say(`Muse đã viết ${out.titles.length} tiêu đề`, { phase: 'done' }); return out; }
+        catch (e) { if (!e.fixable) throw e; last = e; fix = e.fix; }
+      }
+      throw last || Error('Muse chưa viết được tiêu đề. Bấm làm lại.');
+    } catch (error) {
+      state.error = error.name === 'AbortError' ? '' : String(error.message);
+      throw error;
+    } finally {
+      state.busy = false; controller = null;
+      if (lease) lease.release();
+      notify();
+    }
+  }
+
   function cancel() { controller?.abort(); }
-  return { write, cancel, status, get busy() { return state.busy; } };
+  return { write, titles: writeTitles, cancel, status, get busy() { return state.busy; } };
 }
 
 module.exports = { createMapWriter };

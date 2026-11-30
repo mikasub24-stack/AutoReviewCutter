@@ -22,7 +22,7 @@
   const ALL_VALID = id => (CATS.some(c => c.id === id) ? id : '');
   const ALL_TOPICS = [...new Set(CATS.flatMap(c => c.topics))];
   const live = Object.assign(document.createElement('img'), { className: 'restoreLive', alt: 'Khung hình đang vẽ' });
-  let liveAt = 0, category = ALL_VALID(saved.category), thumbBusy = '', advancedShown = false, shownVoiceKey = '', runsKey = '', listening = false, audio = null, lastState = null, music = saved.music || '';
+  let liveAt = 0, category = ALL_VALID(saved.category), thumbBusy = '', titlesBusy = '', advancedShown = false, shownVoiceKey = '', runsKey = '', listening = false, audio = null, lastState = null, music = saved.music || '';
   const node = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
   const button = (text, cls, onclick, disabled) => { const b = node('button', cls, text); b.type = 'button'; b.disabled = Boolean(disabled); b.onclick = onclick; return b; };
   const refresh = async () => { runsKey = ''; const st = await call('state'); if (st) render(st); };
@@ -159,6 +159,33 @@
       for (const t of p.titles) { const inp = node('input', 'publishIdea'); inp.type = 'text'; inp.readOnly = true; inp.value = t; inp.onfocus = () => inp.select(); const r = node('div', 'publishRow'); r.append(inp, copyButton('Sao chép', t, 'Đã sao chép tiêu đề gợi ý.')); ideas.append(r); }
       body.append(ideas);
     }
+    // 10 tiêu đề hút nhấp do Muse viết (mỗi cái kèm nghĩa tiếng Việt, có nhãn «hút view nhất» và «chính xác nhất», kèm lý do). Video cũ bấm nút để Muse viết.
+    {
+      const tl = meta.titleList, box2 = node('div', 'publishIdeas');
+      if (tl && tl.titles && tl.titles.length) {
+        box2.append(node('small', 'hint', `Muse viết ${tl.titles.length} tiêu đề hút nhấp (bấm Sao chép cái bạn chọn):`));
+        tl.titles.forEach((x, i) => {
+          const n = i + 1, card = node('div', 'publishCard'), inp = node('input', 'publishIdea'), r = node('div', 'publishRow');
+          card.style.cssText = 'margin:6px 0;padding:6px 8px;border-radius:8px;' + (n === tl.best ? 'border:1px solid #2fb98f;background:rgba(47,185,143,.10);' : 'border:1px solid rgba(255,255,255,.10);');
+          inp.type = 'text'; inp.readOnly = true; inp.value = x.t; inp.onfocus = () => inp.select();
+          r.append(inp, copyButton('Sao chép', x.t, 'Đã sao chép tiêu đề.'));
+          card.append(r);
+          const tags = [n === tl.best ? 'Đề xuất: hút view nhất' : '', n === tl.safe && n !== tl.best ? 'Chính xác lịch sử nhất' : ''].filter(Boolean);
+          if (tags.length) { const b = node('small', 'hint', tags.join(' · ')); b.style.cssText = 'color:#2fb98f;font-weight:600;'; card.append(b); }
+          if (x.vi) card.append(node('small', 'hint', x.vi));
+          if (x.why) card.append(node('small', 'hint', '→ ' + x.why));
+          box2.append(card);
+        });
+        if (tl.reason) box2.append(node('small', 'hint', tl.reason));
+      } else box2.append(node('small', 'hint', 'Tiêu đề do máy ghép chỉ để tham khảo. Muốn tiêu đề dài, cụ thể, hút nhấp như ChatGPT viết: bấm nút dưới để Muse viết 10 tiêu đề (kèm nghĩa tiếng Việt và cái nên chọn).'));
+      const done = meta.status === 'done' || meta.status === 'script';
+      if (done && id) box2.append(button(titlesBusy === id ? 'Muse đang viết tiêu đề…' : tl ? 'Viết lại 10 tiêu đề' : 'Muse viết 10 tiêu đề hút nhấp', 'secondary', async () => {
+        titlesBusy = id; runsKey = ''; render(lastState);
+        try { const r = await call('mapTitles', { runId: id }); if (r) toast('Muse đã viết 10 tiêu đề. Xem trong khung «Thông tin đăng YouTube».'); }
+        finally { titlesBusy = ''; await refresh(); }
+      }, Boolean(titlesBusy)));
+      body.append(box2);
+    }
     if (p) {
       const more = node('details', 'publishMore'), desc = node('textarea', 'publishDesc'), tags = node('textarea', 'publishTags');
       desc.readOnly = true; desc.rows = 9; desc.value = p.description || ''; tags.readOnly = true; tags.rows = 2; tags.value = (p.tags || []).join(', ');
@@ -175,7 +202,7 @@
   function renderRuns(s) {
     const info = s.maphist || {}, runs = runsOf(s), write = info.write || {}, build = info.build || {};
     const key = JSON.stringify([Boolean(s.active), Boolean(s.starting), Boolean(s.merging), info.busy, info.phase, info.progress, info.error, info.runId, write.progress, write.done, write.total, build.progress, build.done, build.total, build.previewAt || 0,
-      thumbBusy, runs.map(r => [r.id, r.meta.status || '', r.meta.output || '', r.meta.builtAt || 0, r.meta.error || '', r.meta.name || '', r.meta.thumb || '', r.meta.thumbAt || 0, r.meta.publish ? 1 : 0])]);
+      thumbBusy, runs.map(r => [r.id, r.meta.status || '', r.meta.output || '', r.meta.builtAt || 0, r.meta.error || '', r.meta.name || '', r.meta.thumb || '', r.meta.thumbAt || 0, r.meta.publish ? 1 : 0, r.meta.titleList ? r.meta.titleList.at : 0, titlesBusy === r.id ? 1 : 0])]);
     if (key === runsKey) return;
     runsKey = key;
     const hint = $('mapRunHint');

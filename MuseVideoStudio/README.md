@@ -142,6 +142,15 @@ Node22 trở lên: `npm ci`, `npm test`, `npm run test:ui`, `npm run dist:win`. 
 
 Các test đơn vị kiểm tra import60 cảnh, mapping ảnh, hủy job đang chờ, xóa hàng loạt, vòng đời cửa sổ, phiên mã hóa, mở Muse không phụ thuộc IP, trial/key và QR. Test trình duyệt không gọi dịch vụ Muse hoặc ngân hàng. Bản Windows unsigned được build qua GitHub Actions, tải ở Releases.
 
+## Update 1.21.0
+
+**«Bản đồ lịch sử»: Muse viết 10 tiêu đề YouTube hút nhấp như khi nhờ ChatGPT.** Phản hồi: tiêu đề do máy ghép / Muse đặt trong lúc dàn ý quá ngắn và sơ sài, không ai muốn nhấp; ChatGPT cho 10 tiêu đề dài, cụ thể, kèm nghĩa tiếng Việt và chỉ ra cái nên chọn.
+
+- **Lượt «Viết 10 tiêu đề» riêng** (sau khi Muse soạn xong kịch bản, tự chạy; lỗi thì bỏ qua): Muse đọc đúng nội dung video (các giai đoạn, nước, phụ đề) rồi viết 10 tiêu đề dài 55–95 ký tự, mỗi cái một góc (từ con số 0 thành lớn nhất, quy mô trải dài, nhân vật chính, trỗi dậy, không ai cản nổi, đáng sợ nhất, bí quyết, cái giá phải trả, dấu vết ngày nay, câu hỏi gây tò mò), chỉ hứa điều có thật và đúng lịch sử.
+- **Mỗi tiêu đề kèm nghĩa tiếng Việt và một câu «vì sao hút nhấp»**; thẻ «Đề xuất: hút view nhất» và «Chính xác lịch sử nhất» kèm đoạn giải thích khi nào chọn cái nào. Bấm «Sao chép» ở tiêu đề bạn chọn.
+- **Video cũ (như Mongolia):** trong khung «Thông tin đăng YouTube» có nút «Muse viết 10 tiêu đề hút nhấp» (và «Viết lại 10 tiêu đề»); cần một tài khoản Muse rảnh.
+- **Chưa kiểm được trên Muse thật:** độ hay của tiêu đề phụ thuộc Muse; đã kiểm lời nhắc, bộ đọc kết quả (tự hỏi lại nếu thiếu), giao diện và việc không làm hỏng luồng viết kịch bản.
+
 ## Update 1.20.2
 
 **«Bản đồ lịch sử»: tiêu đề dài, cụ thể và mỗi video một kiểu, không còn «10 video như một».** Phản hồi: tiêu đề kiểu «How the Mongols Built the Largest Land Empire (Map Animation)» ngắn, chung chung và video nào cũng cùng khuôn; kênh lớn đặt dài và cụ thể hơn.

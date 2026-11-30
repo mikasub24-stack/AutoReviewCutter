@@ -787,6 +787,63 @@
     ].filter((line, index, all) => line !== '' || (index > 0 && all[index - 1] !== '' && index < all.length - 1)).join('\n');
   }
 
+  // ---- 10 TIÊU ĐỀ YOUTUBE do Muse viết (kiểu nhờ ChatGPT «viết 10 tiêu đề hút view»): dài 55–95 ký tự, cụ thể, mỗi cái một GÓC khác, kèm nghĩa tiếng Việt, và Muse chọn cái hút view nhất + cái chính xác nhất.
+  const TITLE_ANGLES = [
+    'từ con số 0 thành quy mô lớn nhất («How X Went From Nothing to …»)',
+    'quy mô chinh phục / lãnh thổ trải dài từ đâu tới đâu («… Stretching From A to B»)',
+    'NHÂN VẬT chính («How <tên người> Built / Changed …»)',
+    'sự trỗi dậy theo từng chặng («The Rise of …: From … to …»)',
+    'không ai cản nổi («… No One Could Stop»)',
+    'đáng sợ nhất / lớn nhất lịch sử («… the Most Feared … in History»)',
+    'bí quyết hoặc điều ít người biết («The Secret Behind …»)',
+    'cái giá phải trả hoặc sự sụp đổ («Why … Fell»)',
+    'dấu vết còn lại ngày nay («How … Still Shapes the Map Today»)',
+    'câu hỏi gây tò mò mạnh nhất về chủ đề này («Why Did …?»)'
+  ];
+  function buildTitlesInstruction(script, { marker = '', fix = '' } = {}) {
+    const sc = script || {}, L = langOf(sc.lang), eras = Array.isArray(sc.eras) ? sc.eras : [];
+    const rows = eras.slice(0, 30).map((e, i) => `${i + 1}. ${yearLabel(num(e && e.year), L.id)}: ${flat(e && e.title).slice(0, 70)}${e && e.caption ? ' — ' + flat(e.caption).slice(0, 90) : ''}`);
+    const hook = flat(sc.subtitle);
+    return [
+      `Bạn là người đặt TIÊU ĐỀ YouTube cho kênh lịch sử trên bản đồ (kiểu Kingsmap, Oversimplified Map…). Hãy đặt tiêu đề để người xem MUỐN nhấp vào video này.`,
+      '',
+      'VIDEO',
+      `- Tiêu đề hiện tại: ${flat(sc.title) || '(chưa có)'}`,
+      ...(hook ? [`- Phụ đề: ${hook}`] : []),
+      ...(sc.country ? [`- Nước / khu vực trung tâm: ${flat(sc.country)}`] : []),
+      '- Các giai đoạn (đúng nội dung video):',
+      ...rows,
+      '',
+      `VIỆC CẦN LÀM: viết ĐÚNG 10 tiêu đề, mỗi cái một GÓC khác nhau, theo thứ tự các góc sau (bỏ góc nào không hợp với video này thì thay bằng góc hợp hơn):`,
+      ...TITLE_ANGLES.map((a, i) => `  ${i + 1}) ${a}`),
+      '',
+      'QUY TẮC',
+      `1. Tiêu đề viết bằng ${L.vi.toUpperCase()}, 55–95 ký tự, KHÔNG viết HOA toàn bộ, không emoji, không dấu ngoặc kép.`,
+      '2. CỤ THỂ: nêu đúng tên người / dân tộc / nơi / con số CÓ THẬT trong video. Từ khóa chính (tên chủ đề, nước) nằm trong 40 ký tự đầu. Không viết chung chung kiểu «How X Became What It Is Today».',
+      '3. Chỉ hứa điều video THẬT SỰ có và đúng lịch sử; nếu nói «lớn nhất» thì phải đúng (ví dụ «largest contiguous land empire» chứ không phải «largest empire» khi chưa chắc). Không giật gân sai sự thật.',
+      '4. Mở đầu bằng How / Why / The … (hoặc tương đương) cho đa số; chỉ 2–3 tiêu đề được kết thúc bằng «(Animated Map)» (hoặc tương đương trong ngôn ngữ video), không phải tất cả.',
+      '5. Mỗi tiêu đề kèm «vi»: nghĩa tiếng VIỆT tự nhiên, ngắn (một câu hỏi hoặc một câu), và «why»: MỘT câu tiếng Việt ≤ 110 ký tự nói vì sao tiêu đề này hút nhấp.',
+      '6. «best»: số thứ tự (1–10) của tiêu đề hút nhấp nhất; «safe»: số thứ tự của tiêu đề CHÍNH XÁC lịch sử nhất; «reason»: 2–3 câu tiếng Việt giải thích vì sao chọn «best» và khi nào nên chọn «safe» thay vì «best».',
+      '',
+      'Chỉ trả lời DUY NHẤT một khối JSON, không viết thêm câu dẫn hay giải thích, đúng khuôn:',
+      '{"titles":[{"t":"<tiêu đề 1>","vi":"<nghĩa tiếng Việt>","why":"<vì sao hút nhấp>"},{"t":"<tiêu đề 2>","vi":"…","why":"…"}],"best":1,"safe":9,"reason":"<giải thích>"}',
+      ...tail(marker),
+      ...(fix ? ['', 'SỬA LỖI – lần trước còn lỗi sau; viết lại ĐỦ toàn bộ khối JSON:', fix] : []),
+      marker ? `MSEND${marker}` : ''
+    ].filter((line, index, all) => line !== '' || (index > 0 && all[index - 1] !== '' && index < all.length - 1)).join('\n');
+  }
+  function parseTitles(reply) {
+    const raw = extractJson(reply), seen = new Set(), titles = [];
+    for (const x of Array.isArray(raw.titles) ? raw.titles : []) {
+      const t = flat(x && (x.t || x.title || x.en)).replace(/["“”«»]/g, '').slice(0, 110), key = t.toLocaleLowerCase();
+      if (t.length < 25 || seen.has(key)) continue;
+      seen.add(key);
+      titles.push({ t, vi: flat(x && x.vi).slice(0, 200), why: flat(x && x.why).slice(0, 200) });
+    }
+    if (titles.length < 5) throw Object.assign(Error('Muse viết quá ít tiêu đề.'), { fixable: true, fix: `Chỉ có ${titles.length} tiêu đề hợp lệ (mỗi tiêu đề ≥ 25 ký tự, không trùng). Viết lại ĐỦ 10 tiêu đề khác nhau, đúng khuôn JSON.` });
+    const pick = v => { const n = Math.round(num(v, 0)); return n >= 1 && n <= titles.length ? n : 0; };
+    return { titles, best: pick(raw.best) || 1, safe: pick(raw.safe), reason: flat(raw.reason).slice(0, 600) };
+  }
   // Tách khối JSON ra khỏi trả lời của Muse (bỏ mốc MSEND/MSDONE, hàng rào ```, dấu nháy cong, dấu phẩy thừa).
   function extractJson(reply) {
     let text = String(reply || '').normalize('NFC').split(/\r?\n/).filter(l => !DONE_LINE.test(l) && !/^\W*MSEND[0-9a-f]+\W*$/i.test(l)).join('\n');
@@ -939,6 +996,6 @@
   return {
     W, H, CY, INTRO, OUTRO, LEAD, TAIL, MIN_ERA, ERA_SECONDS, MIN_MINUTES, MAX_MINUTES, DEFAULT_MINUTES, LENGTHS, MAX_ERAS, CATEGORIES, categoryOf, KINDS, inferKind, kindOf, MOODS, FLAGS, THEMES, MARKERS, ICONS, PALETTE,
     SCENES, TIMING, cuesOf, BATCH, NARRATION_MIN, NARRATION_MAX, buildOutlineInstruction, buildErasInstruction, extractJson, parseOutline, parseEras, checkEras, fixText, assemble,
-    eraCount, options, problems, yearLabel, publishPack, hookOf, headlineOf, figureOf, CAMPAIGN_KINDS, clock, LANGUAGES, langOf, strings, normalizeScript, compile, stateAt, counterAt, chunksOf, subtitleAt, flyCam, fit, speakSeconds, bigRingsBox, easeInOut, clamp, lerp, mer, unmerLat, hex, num, words, flat, WORLD_VIEW
+    eraCount, options, problems, yearLabel, publishPack, hookOf, headlineOf, figureOf, CAMPAIGN_KINDS, buildTitlesInstruction, parseTitles, clock, LANGUAGES, langOf, strings, normalizeScript, compile, stateAt, counterAt, chunksOf, subtitleAt, flyCam, fit, speakSeconds, bigRingsBox, easeInOut, clamp, lerp, mer, unmerLat, hex, num, words, flat, WORLD_VIEW
   };
 });

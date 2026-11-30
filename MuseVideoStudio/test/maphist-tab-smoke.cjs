@@ -79,6 +79,7 @@ const http = require('http'), fs = require('fs/promises'), zlib = require('zlib'
           if (name === 'mapSaveScript') return { issues: [] };
           if (name === 'mapRender') { s.maphist.runs[data.runId].status = 'building'; Object.assign(s.maphist, { busy: true, phase: 'build', runId: data.runId }); s.maphist.build = { busy: true, progress: 'Đang vẽ khung hình 300/900 · còn khoảng 2 phút', done: 300, total: 900, preview: 'C:\\Videos\\BanDo\\History-of-Testland\\.dang-dung\\xem-truoc-0.jpg', previewAt: 111 }; setTimeout(window.push, 0); return { runId: data.runId }; }
           if (name === 'mapThumb') { Object.assign(s.maphist.runs[data.runId], { thumb: 'C:\\Videos\\BanDo\\History-of-Testland\\thumbnail.jpg', thumbAt: 5 }); setTimeout(window.push, 0); return { file: 'C:\\Videos\\BanDo\\History-of-Testland\\thumbnail-1.jpg', variant: 1, count: 4 }; }
+          if (name === 'mapTitles') { Object.assign(s.maphist.runs[data.runId], { titleList: { titles: Array.from({ length: 10 }, (_, i) => ({ t: `How the Testlanders Went From Nothing to the Largest Empire ${i + 1}`, vi: `Người Testland đã đi từ con số 0 như thế nào ${i + 1}?`, why: `Có số và có kỳ tích ${i + 1}` })), best: 2, safe: 9, reason: 'Chọn số 2 vì nêu kỳ tích; chọn số 9 nếu muốn chính xác.', at: 7 } }); setTimeout(window.push, 0); return structuredClone(s); }
           if (name === 'mapPublish') { Object.assign(s.maphist.runs[data.runId], { publish: { title: 'Testland: The Full Story from Dust to Empire', description: 'A tale of Testland.', tags: ['history'], hashtags: ['#Testland', '#MapAnimation', '#History'], titles: ['Evolution of Testland: 1350 – 1945 (Map Animation)', 'The Entire History of Testland (Map Animation)'], chapters: [], partial: true } }); setTimeout(window.push, 0); return { publish: s.maphist.runs[data.runId].publish }; }
           if (name === 'mapRemove') { delete s.maphist.runs[data.runId]; return structuredClone(s); }
           return structuredClone(s);
@@ -281,6 +282,18 @@ const http = require('http'), fs = require('fs/promises'), zlib = require('zlib'
     // Hashtag đã nằm cuối mô tả nên không còn ô hashtag riêng.
     assert.equal(await page.locator('#mapRuns textarea.publishHashtags').count(), 0, 'không còn ô hashtag thừa');
     assert.equal(await page.locator('#mapRuns .publishBox button', { hasText: 'Sao chép hashtag' }).count(), 0);
+    // Muse viết 10 tiêu đề hút nhấp: video chưa có thì có nút; bấm xong hiện 10 thẻ kèm nghĩa tiếng Việt, nhãn «hút view nhất» ở thẻ đề xuất, lý do và nút viết lại.
+    assert.equal(await page.locator('#mapRuns .publishBox button', { hasText: 'Muse viết 10 tiêu đề hút nhấp' }).count(), 1);
+    await page.click('#mapRuns .publishBox button:has-text("Muse viết 10 tiêu đề hút nhấp")');
+    await page.waitForFunction(() => document.querySelectorAll('#mapRuns .publishCard').length === 10);
+    assert.equal((await calls('mapTitles')).length, 1);
+    assert.equal((await calls('mapTitles'))[0].data.runId, 'History-of-Testland');
+    const cards = await page.locator('#mapRuns .publishCard').evaluateAll(a => a.map(x => x.textContent));
+    assert.match(cards[1], /Đề xuất: hút view nhất/);
+    assert.match(cards[8], /Chính xác lịch sử nhất/);
+    assert.match(cards[0], /Người Testland đã đi từ con số 0/);
+    assert.match(await page.locator('#mapRuns .publishBox').textContent(), /Chọn số 2 vì nêu kỳ tích/);
+    assert.equal(await page.locator('#mapRuns .publishBox button', { hasText: 'Viết lại 10 tiêu đề' }).count(), 1);
     // Cả khung mở / đóng được; lựa chọn được nhớ khi danh sách vẽ lại.
     assert.equal(await page.locator('#mapRuns input.publishTitle').isVisible(), true);
     await page.click('#mapRuns details.publishWhole > summary');

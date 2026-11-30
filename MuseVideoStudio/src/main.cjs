@@ -918,6 +918,18 @@ async function mapChecks(){
   if(!settings.output)throw Error('Chọn thư mục lưu video trước.');
   await checkTools(settings.ffmpeg).catch(()=>{throw Error('Tab «Bản đồ lịch sử» cần FFmpeg để dựng video. Chọn ffmpeg.exe (cùng thư mục ffprobe.exe) ở «Kết nối & cài đặt».');});
 }
+// Muse viết 10 tiêu đề YouTube (kèm nghĩa tiếng Việt, tiêu đề hút nhấp nhất và chính xác nhất) từ kịch bản đã lưu. Lưu ở meta.titleList (không nằm trong meta.publish vì «Dựng lại» làm mới publish).
+async function runMapTitles(runId){
+  const meta=mapRuns()[runId];
+  if(!meta)throw Error('Không thấy video này.');
+  const raw=await readJsonFile(mapScriptFile(runId));
+  if(!raw)throw Error('Chưa có kịch bản của video này.');
+  const {script}=mapPlan.normalizeScript(raw,await ensureMapGeo());
+  const out=await mapWriter.titles({script});
+  meta.titleList={titles:out.titles,best:out.best,safe:out.safe,reason:out.reason,at:Date.now()};
+  await save();notify();
+  return meta.titleList;
+}
 // Dựng video từ kịch bản đã lưu (kich-ban.json): giọng đọc → vẽ khung → ghép tiếng + nhạc.
 async function runMapBuild(runId){
   const meta=mapRuns()[runId];
@@ -966,6 +978,8 @@ async function runMapWrite(runId,{auto}){
     meta.error=e.name==='AbortError'?'':e.message;
     mapState={busy:false,phase:'',progress:'',error:e.name==='AbortError'?'Đã dừng soạn kịch bản. Bấm «Viết tiếp» để làm tiếp từ chỗ dở.':e.message,runId};
   }finally{await mapDraftChain;await save();notify();}
+  // Kịch bản xong thì nhờ Muse viết luôn 10 tiêu đề hút nhấp (không bắt buộc: lỗi thì bỏ qua, bấm nút «Muse viết 10 tiêu đề» sau cũng được).
+  if(written)await runMapTitles(runId).catch(()=>{});
   if(written&&auto)await runMapBuild(runId);
 }
 // ---- Tab «Động vật hoang dã»: gõ tên con vật → Muse viết kịch bản (hồ sơ phim + từng chương) → ảnh mốc và clip liền mạch → lồng tiếng thuyết minh → MP4.
@@ -1796,6 +1810,15 @@ app.whenReady().then(async () => {
       }else meta.publish={title:pack.title,description:pack.description,tags:pack.tags,hashtags:pack.hashtags,titles:pack.titles,chapters:[],partial:true};
       await save();notify();
       return {publish:meta.publish};
+    },
+    // Muse viết 10 tiêu đề YouTube hút nhấp (nút trong khung «Thông tin đăng YouTube»; dùng cho cả video cũ như Mongolia).
+    mapTitles: async data => {
+      const id=String(data?.runId||''),meta=mapRuns()[id];
+      if(!meta)throw Error('Không thấy video này.');
+      if(mapState.busy||mapWriter?.busy||mapService?.busy)throw Error('Đang làm video bản đồ, chờ xong hoặc bấm Dừng.');
+      await licenseManager.requireLongTerm();
+      await runMapTitles(id);
+      return snapshot();
     },
     // Lưu kịch bản người dùng đã sửa (kiểm lại bằng bộ chuẩn hóa, trả về chỗ còn lỗi).
     mapSaveScript: async data => {

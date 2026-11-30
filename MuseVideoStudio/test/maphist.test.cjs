@@ -895,3 +895,24 @@ test('tiêu đề / câu to trên ảnh bìa dài và cụ thể, không «10 vi
   assert.ok(ask.includes('TIÊU ĐỀ CÁC VIDEO TRƯỚC') && ask.includes('Why Rome Fell'), 'đưa tiêu đề cũ để Muse đặt khung khác');
   assert.ok(ask.includes('60–95 ký tự') && ask.includes('8–14 từ') && !/45–68/.test(ask), 'tiêu đề dài và cụ thể hơn');
 });
+
+test('Muse viết 10 tiêu đề hút nhấp: lời nhắc nêu đúng nội dung video và 10 góc, bộ đọc nhận nghĩa tiếng Việt + tiêu đề hút nhất / chính xác nhất, thiếu thì hỏi lại', async () => {
+  const sc = { lang: 'en', title: 'The Mongol Empire', subtitle: 'How horse archers built it.', country: 'Mongolia', eras: [{ year: 1206, title: 'Temujin unites the tribes', caption: 'Genghis Khan' }, { year: 1279, title: 'Yuan dynasty' }] };
+  const ask = Plan.buildTitlesInstruction(sc, { marker: 'ab12' });
+  for (const part of ['ĐÚNG 10 tiêu đề', 'Temujin unites the tribes', 'Genghis Khan', '55–95 ký tự', 'KHÔNG viết HOA toàn bộ', 'TIẾNG ANH', 'NHÂN VẬT chính', '"best"', '"safe"', 'MSDONEab12', 'MSENDab12']) assert.ok(ask.includes(part), 'lời nhắc thiếu: ' + part);
+  const reply = n => '```json\n' + JSON.stringify({ titles: Array.from({ length: n }, (_, i) => ({ t: `How the Mongols Went From Nothing to the World's Largest Land Empire ${i}`, vi: `Người Mông Cổ ${i}`, why: 'gọn' })), best: 3, safe: 99, reason: 'Chọn số 3.' }) + '\n```\nMSDONEab12';
+  const out = Plan.parseTitles(reply(10));
+  assert.equal(out.titles.length, 10);
+  assert.equal(out.best, 3);
+  assert.equal(out.safe, 0, 'số «safe» sai thì bỏ');
+  assert.equal(out.titles[0].vi, 'Người Mông Cổ 0');
+  assert.throws(() => Plan.parseTitles(reply(3)), e => e.fixable && /10 tiêu đề/.test(e.fix), 'ít hơn 5 tiêu đề thì bắt hỏi lại');
+  // Qua writer: lượt đầu thiếu, lượt hai đủ → trả về 10 tiêu đề, lời nhắc lượt hai mang chỗ sửa.
+  const asked = [];
+  const w = createMapWriter({ ask: async (muse, instruction) => { asked.push(instruction); return asked.length === 1 ? reply(2) : reply(10); }, geo, delay: async () => {} });
+  const got = await w.titles({ script: sc });
+  assert.equal(got.titles.length, 10);
+  assert.equal(asked.length, 2);
+  assert.match(asked[1], /SỬA LỖI/);
+  assert.equal(w.status().busy, false);
+});
