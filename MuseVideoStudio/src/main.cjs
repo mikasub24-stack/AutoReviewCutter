@@ -946,7 +946,8 @@ async function runMapWrite(runId,{auto}){
     mapGeoObject=await ensureMapGeo();
     const draft=await readJsonFile(mapDraftFile(runId));
     const avoid=Object.entries(mapRuns()).filter(([id,r])=>id!==runId&&r&&(r.topic||r.title)).map(([,r])=>r.topic||r.title);
-    const result=await mapWriter.write({options:{topic:meta.topic,category:meta.category,minutes:meta.minutes,country:meta.country,language:meta.language,avoid},resume:draft&&draft.outline?draft:null,onDraft:d=>{void saveMapDraft(runId,d);},onOutline:o=>{
+    const titles=Object.entries(mapRuns()).filter(([id,r])=>id!==runId&&r&&(r.publish?.title||r.title)).map(([,r])=>r.publish?.title||r.title);   // tiêu đề các video trước: tiêu đề mới không lặp khung câu
+    const result=await mapWriter.write({options:{topic:meta.topic,category:meta.category,minutes:meta.minutes,country:meta.country,language:meta.language,avoid,titles},resume:draft&&draft.outline?draft:null,onDraft:d=>{void saveMapDraft(runId,d);},onOutline:o=>{
       // Chủ đề do Muse tự chọn: đặt tên video theo tiêu đề dàn ý ngay để danh sách hiện đúng tên.
       if(!meta.topic&&o&&o.title){meta.topic=o.title;meta.name=o.title;meta.auto=true;void save();notify();}
     }});

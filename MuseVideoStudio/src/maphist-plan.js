@@ -195,6 +195,7 @@
     return {
       topic: flat(input.topic).slice(0, 300),                // để trống = Muse tự chọn chủ đề
       category: categoryOf(String(input.category || '')) ? String(input.category) : '',   // chỉ có tác dụng khi để trống chủ đề
+      titles: (Array.isArray(input.titles) ? input.titles : []).map(x => flat(x).slice(0, 120)).filter(Boolean).slice(-12),   // tiêu đề các video trước: tiêu đề mới phải KHÁC khung câu, không «10 video như một»
       avoid: (Array.isArray(input.avoid) ? input.avoid : []).map(x => flat(x).slice(0, 120)).filter(Boolean).slice(0, 30),   // chủ đề đã làm, Muse không chọn lại
       minutes: clamp(Math.round(num(input.minutes, DEFAULT_MINUTES)), MIN_MINUTES, MAX_MINUTES),
       country: flat(input.country).slice(0, 80),             // chỉ khi người dùng muốn ép nước; để trống = Muse tự chọn từ chủ đề
@@ -218,7 +219,7 @@
   // ---------- Ngôn ngữ video: lời đọc, chữ trên video, tiêu đề và mô tả YouTube đều theo một ngôn ngữ ----------
   const fmtNum = (x, lang, max = 1) => x.toLocaleString(lang === 'en' ? 'en-US' : lang === 'de' ? 'de-DE' : lang === 'fr' ? 'fr-FR' : 'ru-RU', { maximumFractionDigits: max });
   const LANGUAGES = [
-    { id: 'en', label: 'English', vi: 'tiếng Anh', voice: 'en-US-GuyNeural', hookExample: 'RULERS OF THE STEPPE', headlineExample: 'WHY COULD NO ONE DEFEAT HIM?', titleExample: 'How the Mongols Conquered Half the World (Map Animation)',
+    { id: 'en', label: 'English', vi: 'tiếng Anh', voice: 'en-US-GuyNeural', hookExample: 'RULERS OF THE STEPPE', headlineExample: 'HOW DID A TRIBE OF HORSE ARCHERS CONQUER HALF THE WORLD?', titleExample: 'The Mongol Empire on the Map: How Did Horse Archers Conquer Half the World?',
       sample: 'In the year thirteen fifty, a great kingdom rose from the sea and ruled the islands for generations.',
       s: { thanks: 'Thanks for watching', subscribe: 'Subscribe for more history', sub: 'Subscribe', stickers: { battle: 'BOOM!', ship: 'LAND HO!' }, shouts: { voyage: 'SET SAIL!', arrival: 'LAND HO!', battle: 'CHARGE!', court: 'ALL HAIL!', market: 'FRESH GOODS!', build: 'HEAVE HO!', volcano: 'RUN!' }, est: 'est.', fav: 'Which era is your favourite?', favSub: 'Tell us in the comments', bc: 'BC', ad: 'AD', bcTag: 'BC', adTag: 'AD',
         yearBC: y => `${y} BC`, yearAD: y => `${y} AD`, from: (a, b) => `from ${a} to ${b}`,
@@ -228,8 +229,8 @@
         hashTop: ['#MapAnimation', '#History'], hash: ['#HistoryMap', '#AnimatedMap', '#WorldHistory', '#Geography', '#Maps', '#HistoryDocumentary', '#Educational', '#Documentary', '#Mapping'],
         countryHash: c => ['#' + c, '#' + c + 'History', '#HistoryOf' + c], tags: ['history', 'map animation', 'history map', 'animated map', 'map history', 'historical maps', 'world history', 'history documentary', 'geography', 'borders over time', 'territorial changes'],
         countryTags: c => [`${c} history`, `history of ${c}`, `${c} map`, `${c} map animation`, `evolution of ${c}`, `${c} borders`],
-        ideas: { evolution: (c, a, b) => `Evolution of ${c}: ${a} – ${b} (Map Animation)`, years: (c, y, m) => `${y} Years of ${c} in ${m} Minutes (Map Animation)`, entire: c => `The Entire History of ${c} (Map Animation)`, how: c => `How ${c} Became What It Is Today (Map Animation)` } } },
-    { id: 'de', label: 'Deutsch', vi: 'tiếng Đức', voice: 'de-DE-ConradNeural', hookExample: 'HERREN DER STEPPE', headlineExample: 'WARUM KONNTE IHN NIEMAND BESIEGEN?', titleExample: 'Wie die Mongolen die halbe Welt eroberten (Karten-Animation)',
+        ideas: { evolution: (c, a, b) => `Evolution of ${c}: ${a} – ${b} (Map Animation)`, years: (c, y, m) => `${y} Years of ${c} in ${m} Minutes (Map Animation)`, entire: c => `The Entire History of ${c} (Map Animation)`, how: c => `How ${c} Became What It Is Today (Map Animation)`, howq: c => `How Did ${c} Become What It Is Today?`, onmap: (c, h) => `${c} on the Map: ${h}`, rise: c => `The Rise and Fall of ${c}: Every Turning Point on the Map` } } },
+    { id: 'de', label: 'Deutsch', vi: 'tiếng Đức', voice: 'de-DE-ConradNeural', hookExample: 'HERREN DER STEPPE', headlineExample: 'WIE EROBERTE EIN REITERVOLK DIE HALBE WELT?', titleExample: 'Das Mongolenreich auf der Karte: Wie eroberten Reiterkrieger die halbe Welt?',
       sample: 'Im Jahr dreizehnhundertfünfzig erhob sich ein großes Königreich aus dem Meer und herrschte über Generationen über die Inseln.',
       s: { thanks: 'Danke fürs Zuschauen', subscribe: 'Abonniere für mehr Geschichte', sub: 'Abonnieren', stickers: { battle: 'BUMM!', ship: 'LAND IN SICHT!' }, shouts: { voyage: 'LEINEN LOS!', arrival: 'LAND IN SICHT!', battle: 'ANGRIFF!', court: 'HEIL DEM KÖNIG!', market: 'FRISCHE WARE!', build: 'HOPP, HOPP!', volcano: 'LAUFT!' }, est: 'ca.', fav: 'Welche Epoche gefällt dir am besten?', favSub: 'Schreib es in die Kommentare', bc: 'v. Chr.', ad: 'n. Chr.', bcTag: 'v. Chr.', adTag: 'n. Chr.',
         yearBC: y => `${y} v. Chr.`, yearAD: y => `${y} n. Chr.`, from: (a, b) => `von ${a} bis ${b}`,
@@ -239,8 +240,8 @@
         hashTop: ['#Geschichte', '#Kartenanimation'], hash: ['#Geschichtskarte', '#AnimierteKarte', '#Weltgeschichte', '#Geografie', '#Landkarten', '#Dokumentation', '#Lernen', '#Karten'],
         countryHash: c => ['#' + c, '#' + c + 'Geschichte', '#GeschichteVon' + c], tags: ['geschichte', 'weltgeschichte', 'kartenanimation', 'geschichtskarte', 'animierte karte', 'karte geschichte', 'historische karten', 'geografie', 'grenzen im wandel'],
         countryTags: c => [`${c} geschichte`, `geschichte von ${c}`, `${c} karte`, `${c} karten animation`, `entwicklung von ${c}`, `${c} grenzen`],
-        ideas: { evolution: (c, a, b) => `Entwicklung von ${c}: ${a} – ${b} (Karten-Animation)`, years: (c, y, m) => `${y} Jahre ${c} in ${m} Minuten (Karten-Animation)`, entire: c => `Die ganze Geschichte von ${c} (Karten-Animation)`, how: c => `Wie ${c} wurde, was es heute ist (Karten-Animation)` } } },
-    { id: 'fr', label: 'Français', vi: 'tiếng Pháp', voice: 'fr-FR-HenriNeural', hookExample: 'MAÎTRES DE LA STEPPE', headlineExample: 'POURQUOI PERSONNE N’A PU LE VAINCRE ?', titleExample: 'Comment les Mongols ont conquis la moitié du monde (carte animée)',
+        ideas: { evolution: (c, a, b) => `Entwicklung von ${c}: ${a} – ${b} (Karten-Animation)`, years: (c, y, m) => `${y} Jahre ${c} in ${m} Minuten (Karten-Animation)`, entire: c => `Die ganze Geschichte von ${c} (Karten-Animation)`, how: c => `Wie ${c} wurde, was es heute ist (Karten-Animation)`, howq: c => `Wie wurde ${c} zu dem, was es heute ist?`, onmap: (c, h) => `${c} auf der Karte: ${h}`, rise: c => `Aufstieg und Fall von ${c}: jede Wende auf der Karte` } } },
+    { id: 'fr', label: 'Français', vi: 'tiếng Pháp', voice: 'fr-FR-HenriNeural', hookExample: 'MAÎTRES DE LA STEPPE', headlineExample: 'COMMENT UN PEUPLE DE CAVALIERS A-T-IL CONQUIS LA MOITIÉ DU MONDE ?', titleExample: 'L’Empire mongol sur la carte : comment des cavaliers ont-ils conquis la moitié du monde ?',
       sample: 'En treize cent cinquante, un grand royaume surgit de la mer et domina les îles pendant des générations.',
       s: { thanks: 'Merci d’avoir regardé', subscribe: 'Abonnez-vous pour plus d’histoire', sub: 'S’abonner', stickers: { battle: 'BOUM !', ship: 'TERRE !' }, shouts: { voyage: 'EN MER !', arrival: 'TERRE !', battle: 'À L’ASSAUT !', court: 'VIVE LE ROI !', market: 'PRODUITS FRAIS !', build: 'OH HISSE !', volcano: 'FUYEZ !' }, est: 'env.', fav: 'Quelle époque préférez-vous ?', favSub: 'Dites-le-nous en commentaire', bc: 'av. J.-C.', ad: 'apr. J.-C.', bcTag: 'av. J.-C.', adTag: 'apr. J.-C.',
         yearBC: y => `${y} av. J.-C.`, yearAD: y => `${y} apr. J.-C.`, from: (a, b) => `de ${a} à ${b}`,
@@ -250,8 +251,8 @@
         hashTop: ['#Histoire', '#CarteAnimée'], hash: ['#CarteHistorique', '#HistoireDuMonde', '#Géographie', '#Cartes', '#Documentaire', '#Éducation', '#Frontières'],
         countryHash: c => ['#' + c, '#Histoire' + c, '#HistoireDe' + c], tags: ['histoire', 'carte animée', 'histoire du monde', 'carte historique', 'histoire en cartes', 'cartes historiques', 'géographie', 'documentaire histoire', 'évolution des frontières'],
         countryTags: c => [`histoire ${c}`, `histoire de ${c}`, `carte ${c}`, `${c} carte animée`, `évolution de ${c}`, `frontières ${c}`],
-        ideas: { evolution: (c, a, b) => `Évolution de ${c} : ${a} – ${b} (carte animée)`, years: (c, y, m) => `${y} ans d’histoire de ${c} en ${m} minutes (carte animée)`, entire: c => `Toute l’histoire de ${c} (carte animée)`, how: c => `${c} : comment les frontières ont changé (carte animée)` } } },
-    { id: 'ru', label: 'Русский', vi: 'tiếng Nga', voice: 'ru-RU-DmitryNeural', hookExample: 'ВЛАСТЕЛИНЫ СТЕПИ', headlineExample: 'ПОЧЕМУ ЕГО НИКТО НЕ СМОГ ПОБЕДИТЬ?', titleExample: 'Как монголы завоевали полмира (анимация карты)',
+        ideas: { evolution: (c, a, b) => `Évolution de ${c} : ${a} – ${b} (carte animée)`, years: (c, y, m) => `${y} ans d’histoire de ${c} en ${m} minutes (carte animée)`, entire: c => `Toute l’histoire de ${c} (carte animée)`, how: c => `${c} : comment les frontières ont changé (carte animée)`, howq: c => `Comment ${c} est-il devenu ce qu’il est aujourd’hui ?`, onmap: (c, h) => `${c} sur la carte : ${h}`, rise: c => `Grandeur et chute de ${c} : chaque tournant sur la carte` } } },
+    { id: 'ru', label: 'Русский', vi: 'tiếng Nga', voice: 'ru-RU-DmitryNeural', hookExample: 'ВЛАСТЕЛИНЫ СТЕПИ', headlineExample: 'КАК ПЛЕМЯ КОННЫХ ЛУЧНИКОВ ПОКОРИЛО ПОЛОВИНУ МИРА?', titleExample: 'Монгольская империя на карте: как всадники-лучники покорили полмира?',
       sample: 'В тысяча триста пятидесятом году из моря поднялось великое королевство и столетиями правило островами.',
       s: { thanks: 'Спасибо за просмотр', subscribe: 'Подпишитесь, чтобы узнать больше истории', sub: 'Подписаться', stickers: { battle: 'БАХ!', ship: 'ЗЕМЛЯ!' }, shouts: { voyage: 'В ПЛАВАНИЕ!', arrival: 'ЗЕМЛЯ!', battle: 'В АТАКУ!', court: 'СЛАВА КОРОЛЮ!', market: 'СВЕЖИЙ ТОВАР!', build: 'РАЗ-ДВА, ВЗЯЛИ!', volcano: 'БЕГИТЕ!' }, est: 'ок.', fav: 'Какая эпоха вам нравится больше всего?', favSub: 'Напишите в комментариях', bc: 'до н. э.', ad: 'н. э.', bcTag: 'до н.э.', adTag: 'н.э.',
         yearBC: y => `${y} до н. э.`, yearAD: y => `${y} н. э.`, from: (a, b) => `с ${a} по ${b}`,
@@ -259,7 +260,7 @@
       pub: { chapters: 'Главы', about: (t, span) => `${t}: анимированная историческая карта${span ? ' ' + span : ''}, рассказ эпоха за эпохой по мере того, как менялись границы.`,
         note: 'Границы и территории нарисованы на современной карте, поэтому они приблизительны. Проверяйте даты и подробности, прежде чем на них полагаться.',
         hashTop: ['#История', '#АнимацияКарты'], hash: ['#ИсторическаяКарта', '#АнимированнаяКарта', '#ВсемирнаяИстория', '#География', '#Карты', '#Документалистика', '#Образование'],
-        countryHash: c => ['#' + c], ideas: { evolution: (c, a, b) => `Эволюция: ${c}, ${a} – ${b} (анимация карты)`, years: (c, y, m) => `${y} лет истории: ${c} за ${m} мин (анимация карты)`, entire: c => `Вся история: ${c} (анимация карты)`, how: c => `${c}: как менялись границы (анимация карты)` },
+        countryHash: c => ['#' + c], ideas: { evolution: (c, a, b) => `Эволюция: ${c}, ${a} – ${b} (анимация карты)`, years: (c, y, m) => `${y} лет истории: ${c} за ${m} мин (анимация карты)`, entire: c => `Вся история: ${c} (анимация карты)`, how: c => `${c}: как менялись границы (анимация карты)`, howq: c => `Как ${c} стал таким, каким мы его знаем?`, onmap: (c, h) => `${c} на карте: ${h}`, rise: c => `Взлёт и падение: ${c}, каждый поворот на карте` },
         countryTags: c => [`история ${c}`, `карта ${c}`, `${c} анимация карты`], tags: ['история', 'анимация карты', 'всемирная история', 'историческая карта', 'анимированная карта', 'карта истории', 'исторические карты'], countryTag: c => `история ${c}` } }
   ];
   const langOf = id => LANGUAGES.find(l => l.id === id) || LANGUAGES[0];
@@ -630,13 +631,16 @@
     const L = langOf(script && script.lang);
     let h = flat(script && script.headline);
     if (!h) {
+      // Kịch bản cũ chưa có «headline»: phụ đề (Muse viết, cụ thể cho video này, thường «How horse archers … built the largest land empire in history») thay cho câu chung «How X Became What It Is Today».
+      const sub = flat(script && script.subtitle).replace(/[.。]+\s*$/, '');
       const t = flat(script && script.title).replace(/\s*[(（][^)）]*[)）]\s*$/, '');
-      if (QUESTION.test(t)) h = t;
+      if (sub.split(/\s+/).length >= 5 && QUESTION.test(sub)) h = sub;
+      else if (QUESTION.test(t)) h = t;
       else { const topic = topicOf(script, L), I = L.pub && L.pub.ideas; h = topic && I && I.how ? I.how(topic) : ''; }
     }
     h = h.replace(/\s*[(（][^)）]*[)）]\s*$/, '').replace(/[«»"“”]/g, '').replace(/\s+/g, ' ').trim();
     if (!h) return hookOf(script);
-    if (h.length > 80) { const cut = h.slice(0, 80).replace(/\s+\S*$/, ''); h = cut.length > 20 ? cut : h.slice(0, 80); }
+    if (h.length > 96) { const cut = h.slice(0, 96).replace(/\s+\S*$/, ''); h = cut.length > 24 ? cut : h.slice(0, 96); }
     return h.toLocaleUpperCase(L.id);
   }
   // NHÂN VẬT CHÍNH để Muse vẽ chân dung lên ảnh bìa «Chiến dịch». Kịch bản mới do Muse tự ghi «figure»; kịch bản CŨ (chưa có) thì đoán từ chủ đề bằng bảng dưới (tên tiếng Anh + mô tả để vẽ đúng người).
@@ -731,7 +735,7 @@
         ? `4. «country» ĐÚNG là: ${config.country}.`
         : '4. «country»: nước hiện nay nằm ở trung tâm câu chuyện, ghi đúng tên tiếng Anh trong danh sách bên dưới. Nếu chủ đề trải ra nhiều nước (đế quốc, chiến tranh lớn) hãy chọn nước ở lõi câu chuyện; chỉ khi thật sự toàn cầu mới để chuỗi rỗng "".',
       '5. Năm trước Công nguyên ghi số âm (ví dụ -221). Chỉ trả lời DUY NHẤT một khối JSON, không viết thêm câu dẫn hay giải thích, đúng khuôn:',
-      `{"title":"<tiêu đề YouTube HÚT VIEW, ${L.vi}, 45–68 ký tự: từ khóa chính (chủ đề / tên nước) đặt ở ĐẦU; thêm MỘT yếu tố gây tò mò hoặc cảm xúc (How… / Why… / Rise and Fall / Evolution of… / con số năm, thế kỷ hoặc số phút); ghi chú trong ngoặc đơn kiểu (Map Animation) bằng đúng ${L.vi}; chỉ hứa điều CÓ THẬT trong video, không giật gân sai sự thật, không viết HOA toàn bộ, không emoji. Ví dụ: ${L.titleExample}>","subtitle":"<phụ đề ngắn>","hook":"<CHỮ TO trên ảnh bìa: 2–4 từ VIẾT HOA, gợi tò mò hoặc nói điều gây sốc về chủ đề, ${L.vi}, ví dụ: ${L.hookExample}>","headline":"<CÂU HỎI trên ảnh bìa kiểu các kênh bản đồ lớn, ${L.vi}, 5–9 từ VIẾT HOA, bắt đầu bằng How / Why (hoặc tương đương) và kết thúc bằng dấu hỏi, nói đúng điều video sẽ trả lời, ví dụ: ${L.headlineExample}>","figure":"<NGƯỜI THẬT nổi bật nhất của chủ đề (vua, tướng, nhà lãnh đạo, kèm danh hiệu hoặc thời đại) để vẽ chân dung lên ảnh bìa, bằng tiếng Anh, ví dụ: Alexander the Great, king of Macedon; để chuỗi rỗng nếu chủ đề không có nhân vật nào nổi bật>","country":"<tên nước>","eras":[{"year":-2879,"title":"<tên giai đoạn>","focus":"<một câu: chuyện gì xảy ra và bản đồ đổi ra sao>"}]}`,
+      `{"title":"<tiêu đề YouTube HÚT VIEW, ${L.vi}, 60–95 ký tự, DÀI và CỤ THỂ như các kênh bản đồ lớn: nêu đúng nhân vật / con số / bước ngoặt gây sốc CỦA CHỦ ĐỀ NÀY (không viết chung chung kiểu «How X Became What It Is Today»). Chọn MỘT khung câu, mỗi video một khung khác nhau: (a) «<Chủ đề> on the Map: How Did <kỳ tích>?»; (b) «Why <ai> <thắng / sụp đổ / biến mất> So Fast»; (c) «From <A> to <B>: <điều bất ngờ>»; (d) «<Số> Years, <số> Wars: <câu chuyện>»; (e) «The <Người / Dân tộc> Who <việc phi thường>»; (f) «The Forgotten <thứ gì> That Changed <thế giới / khu vực>». Từ khóa chính (chủ đề / tên nước) nằm trong 40 ký tự đầu. KHÔNG thêm đuôi «(Map Animation)» (hashtag đã lo). Chỉ hứa điều CÓ THẬT trong video, không giật gân sai sự thật, không viết HOA toàn bộ, không emoji. Ví dụ: ${L.titleExample}>","subtitle":"<phụ đề ngắn>","hook":"<CHỮ TO trên ảnh bìa: 2–4 từ VIẾT HOA, gợi tò mò hoặc nói điều gây sốc về chủ đề, ${L.vi}, ví dụ: ${L.hookExample}>","headline":"<CHỮ TO trên ảnh bìa kiểu các kênh bản đồ lớn, ${L.vi}, 8–14 từ VIẾT HOA (tối đa 90 ký tự), thường là CÂU HỎI bắt đầu bằng How / Why (hoặc tương đương) và kết thúc bằng dấu hỏi; nói đúng điều video sẽ trả lời và có chi tiết CỤ THỂ (người, con số, kỳ tích) chứ không chung chung; mỗi video một cách đặt khác nhau, ví dụ: ${L.headlineExample}>","figure":"<NGƯỜI THẬT nổi bật nhất của chủ đề (vua, tướng, nhà lãnh đạo, kèm danh hiệu hoặc thời đại) để vẽ chân dung lên ảnh bìa, bằng tiếng Anh, ví dụ: Alexander the Great, king of Macedon; để chuỗi rỗng nếu chủ đề không có nhân vật nào nổi bật>","country":"<tên nước>","eras":[{"year":-2879,"title":"<tên giai đoạn>","focus":"<một câu: chuyện gì xảy ra và bản đồ đổi ra sao>"}]}`,
       ...tail(marker),
       ...(config.country ? [] : ['', 'DANH SÁCH TÊN NƯỚC (chọn đúng một tên trong đây cho «country»):', countryNames.join(', ')]),
       ...(fix ? ['', 'SỬA LỖI – lần trước còn lỗi sau; viết lại ĐỦ toàn bộ khối JSON:', fix] : []),
@@ -744,6 +748,7 @@
             : 'CHỦ ĐỀ: người dùng CHƯA chọn, hãy TỰ CHỌN đúng MỘT chủ đề lịch sử hấp dẫn với khán giả quốc tế và có nhiều bước ngoặt làm bản đồ đổi hình (một đế chế, một vương quốc, cuộc chinh phục, quá trình lập quốc hay một thời kỳ then chốt của một dân tộc). Ghi chủ đề đã chọn thành «title» (tiếng Anh, rõ ràng, ví dụ «The Rise and Fall of the Khmer Empire»).',
           ...(config.avoid && config.avoid.length ? [`KHÔNG chọn lại các chủ đề đã làm: ${config.avoid.join('; ')}.`] : [])
         ]),
+      ...(config.titles && config.titles.length ? [`TIÊU ĐỀ CÁC VIDEO TRƯỚC (tiêu đề và «headline» mới phải KHÁC hẳn khung câu, không bắt đầu giống, không cùng đuôi): ${config.titles.join(' | ')}.`] : []),
       marker ? `MSEND${marker}` : ''
     ].filter((line, index, all) => line !== '' || (index > 0 && all[index - 1] !== '' && index < all.length - 1)).join('\n');
   }
@@ -877,8 +882,15 @@
     if (first && last && first.year !== last.year) out.push(I.evolution(topic, yearLabel(first.year, L.id), yearLabel(last.year, L.id)));
     if (years >= 100 && minutes >= 2) out.push(I.years(topic, fmtNum(years, L.id, 0), minutes));
     out.push(I.entire(topic), I.how(topic));
+    // Kiểu các kênh bản đồ lớn: «<Chủ đề> on the Map: <câu hỏi cụ thể>» (lấy phụ đề của video làm vế sau nếu nó là câu How / Why) và «Rise and Fall».
+    const sub = flat(script && script.subtitle).replace(/[.。]+\s*$/, '');
+    if (I.onmap) out.push(I.onmap(topic, sub.split(/\s+/).length >= 5 && QUESTION.test(sub) ? sub.charAt(0).toLocaleUpperCase(L.id) + sub.slice(1) : I.howq(topic)));
+    if (I.rise) out.push(I.rise(topic));
     const mine = flat(script && script.title).toLocaleLowerCase(L.id);
-    return [...new Set(out.map(x => x.replace(/\s+/g, ' ').trim()))].filter(x => x.length <= 70 && x.toLocaleLowerCase(L.id) !== mine).slice(0, 4);
+    // Thứ tự xoay theo chủ đề: video khác nhau mở đầu bằng khung câu khác nhau, không «10 video như một».
+    let hsh = 0; for (const ch of topic) hsh = (hsh * 31 + ch.codePointAt(0)) % 9973;
+    const list = [...new Set(out.map(x => x.replace(/\s+/g, ' ').trim()))].filter(x => x.length <= 100 && x.toLocaleLowerCase(L.id) !== mine).slice(0, 6), r = list.length ? hsh % list.length : 0;
+    return [...list.slice(r), ...list.slice(0, r)];
   }
   function publishPack(script, timeline, opts = {}) {
     const L = langOf((timeline && timeline.lang) || (script && script.lang)), t = L.s, P = L.pub;

@@ -660,11 +660,11 @@ test('thông tin đăng YouTube: tiêu đề đúng như trên video, chương c
   assert.ok(pack.hashtags.includes('#Steppe') || pack.hashtags.includes('#Mongol'), 'có hashtag lấy từ tiêu đề riêng của video: ' + pack.hashtags);
   assert.ok(pack.description.trim().endsWith(pack.hashtags.join(' ')), 'dòng cuối mô tả là toàn bộ hashtag');
   // Tiêu đề gợi ý khác: kiểu «Evolution of X: năm – năm (Map Animation)», ≤ 70 ký tự, khác tiêu đề hiện tại, không trùng nhau.
-  assert.ok(pack.titles.length >= 3 && pack.titles.length <= 4, pack.titles.join(' | '));
-  assert.equal(pack.titles[0], 'Evolution of Mongolia: 1206 AD – 1368 AD (Map Animation)'.replace(/ AD/g, ''), 'năm của giai đoạn đầu và cuối: ' + pack.titles[0]);
-  assert.ok(pack.titles.every(x => x.length <= 70 && x !== script.title) && new Set(pack.titles).size === pack.titles.length);
+  assert.ok(pack.titles.length >= 3 && pack.titles.length <= 6, pack.titles.join(' | '));
+  assert.ok(pack.titles.includes('Evolution of Mongolia: 1206 AD – 1368 AD (Map Animation)'.replace(/ AD/g, '')), 'năm của giai đoạn đầu và cuối: ' + pack.titles.join(' | '));
+  assert.ok(pack.titles.every(x => x.length <= 100 && x !== script.title) && new Set(pack.titles).size === pack.titles.length);
   assert.ok(pack.titles.some(x => /Entire History of Mongolia/.test(x)));
-  assert.match(pack.text, /\nHASHTAGS\n#Mongolia #MapAnimation #History[^\n]*\n\nTITLE IDEAS\nEvolution of Mongolia/);
+  assert.match(pack.text, /\nHASHTAGS\n#Mongolia #MapAnimation #History[^\n]*\n\nTITLE IDEAS\n[^\n]*Mongolia/);
   const long = Plan.publishPack({ title: 'Egypt', country: 'Egypt', eras: [era(-3000, 'a'), era(-1500, 'b'), era(2000, 'c')] }, Plan.compile({ title: 'Egypt', country: 'Egypt', eras: [era(-3000, 'a'), era(-1500, 'b'), era(2000, 'c')] }, null, { durations: [60, 60, 60], fps: 30 }));
   assert.ok(long.titles.some(x => /^5,000 Years of Egypt in \d+ Minutes \(Map Animation\)$/.test(x)), 'chủ đề trải dài nhiều thế kỷ có kiểu «N năm trong M phút»: ' + long.titles.join(' | '));
   assert.ok(pack.description.length < 5000);
@@ -849,11 +849,11 @@ test('kiểu tài liệu tối: cho tới 10 thế lực mỗi giai đoạn, gi�
 
 test('ảnh bìa «Chiến dịch»: Muse viết câu hỏi (headline) và nhân vật (figure); thiếu thì lấy tiêu đề dạng How/Why hoặc ghép từ chủ đề; lời nhắc dàn ý đòi cả hai', () => {
   const ask = Plan.buildOutlineInstruction(Plan.options({ topic: 'Alexander the Great', language: 'en' }), { marker: 'x' });
-  for (const part of ['"headline"', '"figure"', 'WHY COULD NO ONE DEFEAT HIM?', 'NGƯỜI THẬT nổi bật nhất']) assert.ok(ask.includes(part), 'lời nhắc dàn ý thiếu: ' + part);
+  for (const part of ['"headline"', '"figure"', 'HOW DID A TRIBE OF HORSE ARCHERS CONQUER HALF THE WORLD?', 'KHÔNG thêm đuôi «(Map Animation)»', 'on the Map: How Did Horse Archers', 'NGƯỜI THẬT nổi bật nhất']) assert.ok(ask.includes(part), 'lời nhắc dàn ý thiếu: ' + part);
   assert.equal(Plan.headlineOf({ lang: 'en', headline: 'why could no one defeat him?' }), 'WHY COULD NO ONE DEFEAT HIM?', 'viết hoa, giữ câu hỏi của Muse');
   assert.equal(Plan.headlineOf({ lang: 'en', title: 'How the Mongols Conquered Half the World (Map Animation)' }), 'HOW THE MONGOLS CONQUERED HALF THE WORLD', 'tiêu đề How/Why dùng luôn, bỏ ngoặc cuối');
   assert.match(Plan.headlineOf({ lang: 'en', title: 'The Roman Empire: Rise and Fall', country: 'Rome' }), /^HOW ROME /, 'tiêu đề thường: ghép câu «How …» từ chủ đề');
-  assert.ok(Plan.headlineOf({ lang: 'en', headline: 'WHY '.repeat(40) }).length <= 80, 'cắt tối đa 80 ký tự');
+  assert.ok(Plan.headlineOf({ lang: 'en', headline: 'WHY '.repeat(40) }).length <= 96, 'cắt tối đa 96 ký tự');
   assert.equal(Plan.headlineOf({ lang: 'ru', headline: 'почему его никто не смог победить?' }), 'ПОЧЕМУ ЕГО НИКТО НЕ СМОГ ПОБЕДИТЬ?');
   // đi qua chuẩn hóa kịch bản và dòng thời gian
   const geo = Geo.build(JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(__dirname, '../src/assets/maphist/world.json.gz'))).toString('utf8')));
@@ -880,4 +880,18 @@ test('ảnh bìa «Chiến dịch» cho cả video quốc gia / đế chế / tr
   assert.equal(Plan.figureOf({ title: 'Frankfurt trade fair' }), '', '«Frankfurt» không khớp «Franks»');
   assert.equal(Plan.figureOf({ title: 'How Mongolia Became', figure: 'Kublai Khan, Mongol emperor' }), 'Kublai Khan, Mongol emperor', 'tên Muse ghi trong kịch bản luôn được ưu tiên');
   assert.match(Plan.figureOf({ title: 'A Short History', eras: [{ title: 'The Ottoman rise' }] }), /^Suleiman/, 'tiêu đề không ra thì tìm trong tên giai đoạn');
+});
+
+test('tiêu đề / câu to trên ảnh bìa dài và cụ thể, không «10 video như một»: kịch bản cũ lấy phụ đề làm câu to, gợi ý kiểu «X on the Map», thứ tự xoay theo chủ đề, lời nhắc đòi nhiều khung câu và đưa tiêu đề cũ để tránh lặp', () => {
+  const sc = { lang: 'en', title: 'How the Mongols Built the Largest Land Empire (Map Animation)', subtitle: 'How horse archers from the steppe built the largest land empire in history.', country: 'Mongolia', eras: [{ year: 1206, title: 'a' }, { year: 1368, title: 'b' }] };
+  assert.equal(Plan.headlineOf(sc), 'HOW HORSE ARCHERS FROM THE STEPPE BUILT THE LARGEST LAND EMPIRE IN HISTORY', 'phụ đề How… cụ thể thay câu chung «How X Became What It Is Today»');
+  assert.ok(Plan.headlineOf({ ...sc, subtitle: 'WHY ' + 'x '.repeat(80) }).length <= 96, 'tối đa 96 ký tự');
+  assert.equal(Plan.headlineOf({ ...sc, headline: 'Why did nobody stop him?' }), 'WHY DID NOBODY STOP HIM?', 'headline Muse viết luôn được ưu tiên');
+  const ideas = Plan.publishPack(sc, null, { seconds: 600 }).titles;
+  assert.ok(ideas.some(x => /^Mongolia on the Map: How horse archers/.test(x)) && ideas.some(x => /^The Rise and Fall of Mongolia/.test(x)), ideas.join(' | '));
+  const first = new Set(['Mongolia', 'Egypt', 'Rome', 'Japan', 'Peru', 'Russia', 'Spain'].map(c => Plan.publishPack({ ...sc, title: c + ' x', country: c }, null, { seconds: 600 }).titles[0].replace(/Mongolia|Egypt|Rome|Japan|Peru|Russia|Spain/, 'X').replace(/\d+/g, 'N')));
+  assert.ok(first.size >= 3, 'các chủ đề khác nhau mở đầu bằng khung câu khác nhau: ' + [...first].join(' | '));
+  const ask = Plan.buildOutlineInstruction(Plan.options({ topic: 'Mongol Empire', language: 'en', titles: ['How the Mongols Built the Largest Land Empire (Map Animation)', 'Why Rome Fell'] }), { marker: 'x' });
+  assert.ok(ask.includes('TIÊU ĐỀ CÁC VIDEO TRƯỚC') && ask.includes('Why Rome Fell'), 'đưa tiêu đề cũ để Muse đặt khung khác');
+  assert.ok(ask.includes('60–95 ký tự') && ask.includes('8–14 từ') && !/45–68/.test(ask), 'tiêu đề dài và cụ thể hơn');
 });

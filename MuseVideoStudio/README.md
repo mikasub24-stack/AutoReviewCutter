@@ -142,6 +142,16 @@ Node22 trở lên: `npm ci`, `npm test`, `npm run test:ui`, `npm run dist:win`. 
 
 Các test đơn vị kiểm tra import60 cảnh, mapping ảnh, hủy job đang chờ, xóa hàng loạt, vòng đời cửa sổ, phiên mã hóa, mở Muse không phụ thuộc IP, trial/key và QR. Test trình duyệt không gọi dịch vụ Muse hoặc ngân hàng. Bản Windows unsigned được build qua GitHub Actions, tải ở Releases.
 
+## Update 1.20.2
+
+**«Bản đồ lịch sử»: tiêu đề dài, cụ thể và mỗi video một kiểu, không còn «10 video như một».** Phản hồi: tiêu đề kiểu «How the Mongols Built the Largest Land Empire (Map Animation)» ngắn, chung chung và video nào cũng cùng khuôn; kênh lớn đặt dài và cụ thể hơn.
+
+- **Tiêu đề YouTube Muse viết:** 60–95 ký tự, nêu đúng nhân vật / con số / bước ngoặt của chủ đề; mỗi video chọn MỘT khung câu khác nhau («X on the Map: How Did …?», «Why … So Fast», «From A to B: …», «N Years, M Wars: …», «The … Who …», «The Forgotten … That …»). Bỏ đuôi «(Map Animation)» (hashtag #MapAnimation đã lo).
+- **Câu to trên ảnh bìa:** 8–14 từ (tối đa ~90 ký tự), cụ thể, ví dụ «HOW DID A TRIBE OF HORSE ARCHERS CONQUER HALF THE WORLD?». Chữ tự thu nhỏ để vừa 3 dòng.
+- **Không lặp khuôn:** khi viết kịch bản mới, Muse được xem tiêu đề của các video đã làm và phải đặt khung câu khác.
+- **Video cũ (chưa có câu to riêng):** lấy phụ đề cụ thể của video làm câu to thay cho câu chung «HOW X BECAME WHAT IT IS TODAY»; «Tiêu đề gợi ý khác» có thêm «X on the Map: …» và «The Rise and Fall of X…», tối đa 6 gợi ý, dài tới 100 ký tự, thứ tự xoay theo chủ đề.
+- **Chưa kiểm được trên Muse thật:** tiêu đề do Muse viết tốt đến đâu phụ thuộc vào Muse; đã kiểm lời nhắc, các hàm dựng tiêu đề và ảnh bìa với câu to dài.
+
 ## Update 1.20.1
 
 **«Bản đồ lịch sử»: kiểu thumbnail «Chiến dịch» áp dụng cho MỌI video quốc gia / đế chế / triều đại, không chỉ chiến tranh.** Phản hồi: video «How Mongolia Became What It Is Today» vẫn ra kiểu «1206 → 1279» cũ vì tiêu đề bị nhận là video quốc gia.
