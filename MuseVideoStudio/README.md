@@ -142,6 +142,15 @@ Node22 trở lên: `npm ci`, `npm test`, `npm run test:ui`, `npm run dist:win`. 
 
 Các test đơn vị kiểm tra import60 cảnh, mapping ảnh, hủy job đang chờ, xóa hàng loạt, vòng đời cửa sổ, phiên mã hóa, mở Muse không phụ thuộc IP, trial/key và QR. Test trình duyệt không gọi dịch vụ Muse hoặc ngân hàng. Bản Windows unsigned được build qua GitHub Actions, tải ở Releases.
 
+## Update 1.21.2
+
+**«Bản đồ lịch sử»: sửa lỗi tách nền chân dung trên ảnh bìa «Chiến dịch».** Phản hồi: chân dung (tượng bán thân do Muse vẽ trên nền đen) bị nhòe, nền không tách sạch.
+
+- **Nguyên nhân:** cách cũ lấy độ sáng của từng điểm ảnh làm độ trong suốt cho CẢ ảnh. Ảnh Muse vẽ có quầng sáng mờ sau đầu nên nền đen chỉ trong suốt một phần, để lại một tấm tối quanh nhân vật; ngược lại chỗ tối nằm trong nhân vật (tóc, râu, hốc mắt, bóng áo) cũng bị đục lủng nên mặt nhòe.
+- **Cách mới:** chỉ bỏ vùng nền NỐI LIỀN với mép ảnh (nền đen kể cả quầng sáng mờ lan dần); gặp mép nhân vật (sáng vọt) thì dừng. Phần tối nằm bên trong nhân vật giữ nguyên. Sát mép nhân vật chuyển trong suốt mềm vài điểm ảnh, không để quầng đen. Ảnh có nền không tối thì giữ nguyên, không đoán.
+- **Hạn chế:** phần nhân vật rất tối chạm sát nền đen (tóc đen, bóng áo cùng độ tối với nền) vẫn có thể bị coi là nền và mờ dần vào bản đồ.
+- **Đã thử** trên chân dung mô phỏng (nền đen có quầng sáng nhẹ và mạnh, tóc/râu/mắt tối bên trong) và bằng Chrome thật; chưa thử trên tượng Muse thật của bạn. Muốn làm lại ảnh: «Tạo lại thumbnail» (dùng lại chân dung đã vẽ, không phải vẽ lại).
+
 ## Update 1.21.1
 
 **«Bản đồ lịch sử»: dựng video không còn đứng im khi một cửa sổ vẽ bị treo.** Phản hồi: dựng «The Rise and Fall of the British Empire» (16 cửa sổ vẽ song song) đứng ở 6% mãi không chạy.

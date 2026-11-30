@@ -916,3 +916,41 @@ test('Muse viết 10 tiêu đề hút nhấp: lời nhắc nêu đúng nội dun
   assert.match(asked[1], /SỬA LỖI/);
   assert.equal(w.status().busy, false);
 });
+
+test('tách nền chân dung: chỉ bỏ nền đen nối liền mép ảnh, giữ phần tối nằm trong nhân vật, ảnh có nền sáng thì không đụng', () => {
+  const { cutBackground } = require('../src/maphist-draw.js');
+  const N = 240, mk = bg => {
+    const d = new Uint8ClampedArray(N * N * 4);
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const i = (y * N + x) * 4, r = Math.hypot(x - 120, y - 120);
+      let v = bg(x, y);
+      if (r < 80) v = 190;                       // nhân vật sáng
+      if (Math.hypot(x - 120, y - 110) < 22) v = 6; // chỗ tối nằm trong nhân vật (tóc / hốc mắt)
+      d[i] = d[i + 1] = d[i + 2] = v; d[i + 3] = 255;
+    }
+    return d;
+  };
+  const at = (d, x, y) => d[(y * N + x) * 4 + 3];
+  // nền đen có quầng sáng nhẹ (đến ~30) như ảnh AI thật
+  const d = mk((x, y) => 8 + Math.round(22 * Math.hypot(x - 120, y - 120) / 170));
+  assert.equal(cutBackground(d, N, N), true);
+  assert.equal(at(d, 3, 3), 0, 'góc nền phải trong suốt');
+  assert.equal(at(d, 12, 120), 0, 'nền sát nhân vật cũng trong suốt');
+  assert.equal(at(d, 120, 160), 255, 'thân nhân vật đục');
+  assert.equal(at(d, 120, 110), 255, 'chỗ tối nằm trong nhân vật vẫn đục (không bị lủng)');
+  assert.ok(at(d, 120, 41) > 120, 'mép nhân vật không bị ăn mất');
+  // đếm điểm nền còn sót quanh nhân vật: không được có quầng đục
+  let halo = 0; for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (Math.hypot(x - 120, y - 120) > 84 && at(d, x, y) > 8) halo++;
+  assert.equal(halo, 0, 'không còn quầng nền đục quanh nhân vật');
+  // quầng sáng mạnh sau đầu (nền gần nhân vật tới ~60, xa thì đen): vẫn tách sạch, chỗ tối trong nhân vật vẫn đục
+  const vig = mk((x, y) => Math.round(6 + 54 * Math.max(0, 1 - (Math.hypot(x - 120, y - 120) - 80) / 60)));
+  assert.equal(cutBackground(vig, N, N), true);
+  assert.equal(at(vig, 120, 36), 0, 'quầng sáng nền sát nhân vật cũng phải trong suốt');
+  assert.equal(at(vig, 120, 110), 255, 'chỗ tối trong nhân vật vẫn đục');
+  assert.equal(at(vig, 120, 160), 255);
+  let halo2 = 0; for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (Math.hypot(x - 120, y - 120) > 85 && at(vig, x, y) > 8) halo2++;
+  assert.equal(halo2, 0, 'không còn quầng nền đục (nền có quầng sáng)');
+  const light = mk(() => 200);   // nền sáng: không tách
+  assert.equal(cutBackground(light, N, N), false);
+  assert.equal(at(light, 3, 3), 255);
+});

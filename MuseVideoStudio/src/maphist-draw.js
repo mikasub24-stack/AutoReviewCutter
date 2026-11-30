@@ -39,6 +39,56 @@
   const shade = (hex, k) => rgbHex(hexRgb(hex).map(v => k < 0 ? v * (1 + k) : v + (255 - v) * k));
 
   // Chia tiêu đề thành 1–3 dòng cân đối (ưu tiên ngắt sau : – — ,) rồi chọn cỡ chữ lớn nhất cho vừa maxW; dòng ít hơn được ưu tiên nếu chữ còn đủ to.
+  // Tách nền chân dung (Muse được dặn vẽ trên nền đen): chỉ bỏ vùng tối NỐI LIỀN với mép trên/trái của ảnh (rồi mép phải/dưới nếu ảnh không bị cắt ở đó).
+  // Điểm tối nằm TRONG nhân vật (tóc, râu, hốc mắt, bóng áo) vẫn đục; sát mép nhân vật chuyển trong suốt mềm vài điểm ảnh để không để quầng đen. Trả về false nếu nền không tối (giữ nguyên ảnh).
+  function cutBackground(d, w, h, edges) {
+    const n = w * h; if (!(n > 0)) return false;
+    const v = new Uint8Array(n); for (let i = 0, j = 0; i < n; i++, j += 4) v[i] = Math.max(d[j], d[j + 1], d[j + 2]);
+    const e = edges || {}, seeds = [];
+    if (e.top !== false) for (let x = 0; x < w; x++) seeds.push(x);
+    if (e.left !== false) for (let y = 0; y < h; y++) seeds.push(y * w);
+    if (e.right) for (let y = 0; y < h; y++) seeds.push(y * w + w - 1);
+    if (e.bottom) for (let x = 0; x < w; x++) seeds.push((h - 1) * w + x);
+    if (!seeds.length) return false;
+    const lv = seeds.map(i => v[i]).sort((a, b) => a - b), p85 = lv[Math.floor(lv.length * .85)];
+    if (p85 > 56) return false;   // nền không tối: không đoán
+    const T = clamp(p85 + 16, 26, 64), T2 = clamp(T + 40, 70, 96), STEP = 6, bg = new Uint8Array(n), q = new Int32Array(n);
+    // nền lan theo hai luật: điểm rất tối (< T) luôn nhận; điểm sáng hơn (< T2) chỉ nhận khi sáng dần ĐỀU từ điểm kề (quầng sáng mờ sau đầu), gặp mép nhân vật (sáng vọt) thì dừng.
+    const ok = (j, i) => v[j] < T || (v[j] < T2 && v[j] <= v[i] + STEP);
+    let qh = 0, qt = 0;
+    for (const i of seeds) if (v[i] < T && !bg[i]) { bg[i] = 1; q[qt++] = i; }
+    while (qh < qt) {
+      const i = q[qh++], x = i % w;
+      if (x > 0 && !bg[i - 1] && ok(i - 1, i)) { bg[i - 1] = 1; q[qt++] = i - 1; }
+      if (x < w - 1 && !bg[i + 1] && ok(i + 1, i)) { bg[i + 1] = 1; q[qt++] = i + 1; }
+      if (i >= w && !bg[i - w] && ok(i - w, i)) { bg[i - w] = 1; q[qt++] = i - w; }
+      if (i < n - w && !bg[i + w] && ok(i + w, i)) { bg[i + w] = 1; q[qt++] = i + w; }
+    }
+    const band = new Uint8Array(n), ref = new Uint8Array(n);   // band 1..4 = cách nền 1..4 điểm ảnh; ref = độ sáng nền gần nhất
+    for (let k = 1; k <= 4; k++) for (let i = 0; i < n; i++) {
+      if (bg[i] || band[i]) continue;
+      const x = i % w, near = j => bg[j] || (band[j] && band[j] < k);
+      const j = x > 0 && near(i - 1) ? i - 1 : x < w - 1 && near(i + 1) ? i + 1 : i >= w && near(i - w) ? i - w : i < n - w && near(i + w) ? i + w : -1;
+      if (j >= 0) { band[i] = k; ref[i] = bg[j] ? v[j] : ref[j]; }
+    }
+    const al = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      if (bg[i]) continue;
+      if (!band[i]) { al[i] = 1; continue; }
+      const u = clamp((v[i] - ref[i] - 8) / 72, 0, 1), r = u * u * (3 - 2 * u);
+      al[i] = r + (1 - r) * (band[i] - 1) / 4;
+    }
+    for (let i = 0, j = 3; i < n; i++, j += 4) {
+      let a = al[i];
+      if (band[i]) {   // làm mềm mép bằng trung bình 3×3
+        const x = i % w, y = (i - x) / w; let s = 0, c = 0;
+        for (let yy = Math.max(0, y - 1); yy <= Math.min(h - 1, y + 1); yy++) for (let xx = Math.max(0, x - 1); xx <= Math.min(w - 1, x + 1); xx++) { s += al[yy * w + xx]; c++; }
+        a = s / c;
+      }
+      d[j] = Math.round(d[j] * a);
+    }
+    return true;
+  }
   function titleLayout(c, title, maxW) {
     const words = String(title || '').trim().split(/\s+/).filter(Boolean), W100 = s => { c.font = `700 100px ${SERIF}`; return c.measureText(s).width; };
     if (!words.length) return { lines: [''], size: 128 };
@@ -1604,17 +1654,12 @@
       if (portrait && portrait.width) {
         const ph = H2 * 1.0, pw = portrait.width / portrait.height * ph, px = W2 - pw * .94, py = H2 - ph + H2 * .02;
         thumbCv2 = thumbCv2 || mkSize(W2, H2);
-        const x2 = thumbCv2.getContext('2d'); x2.clearRect(0, 0, W2, H2); x2.drawImage(portrait, px, py, pw, ph);
-        // Nền đen của ảnh chân dung (Muse được dặn vẽ trên nền đen) → trong suốt: lấy độ sáng làm độ đục, mềm ở ngưỡng thấp. Chỉ làm khi bốn góc ảnh đều tối (ảnh có nền khác thì giữ nguyên).
+        const x2 = thumbCv2.getContext('2d'); x2.clearRect(0, 0, W2, H2); x2.imageSmoothingQuality = 'high'; x2.drawImage(portrait, px, py, pw, ph);
+        // Nền đen của ảnh chân dung → trong suốt bằng cutBackground (chỉ vùng nền nối liền mép ảnh; phần tối bên trong nhân vật giữ nguyên).
         try {
-          const cs = 24, cors = [[px, py], [px + pw - cs, py], [px, py + ph - cs], [px + pw - cs, py + ph - cs]].map(([qx, qy]) => [clamp(Math.round(qx), 0, W2 - cs), clamp(Math.round(qy), 0, H2 - cs)]);
-          const dark = cors.every(([qx, qy]) => { const d = x2.getImageData(qx, qy, cs, cs).data; let m = 0; for (let i = 0; i < d.length; i += 4) m += Math.max(d[i], d[i + 1], d[i + 2]); return m / (d.length / 4) < 46; });
-          if (dark) {
-            const gx = clamp(Math.floor(px), 0, W2 - 1), gy = clamp(Math.floor(py), 0, H2 - 1), gw = Math.min(W2 - gx, Math.ceil(pw)), gh = Math.min(H2 - gy, Math.ceil(ph));
-            const img = x2.getImageData(gx, gy, gw, gh), d = img.data;
-            for (let i = 0; i < d.length; i += 4) { const v = Math.max(d[i], d[i + 1], d[i + 2]), u = clamp((v - 20) / 56, 0, 1); d[i + 3] = d[i + 3] * (u * u * (3 - 2 * u)); }
-            x2.putImageData(img, gx, gy);
-          }
+          const gx = clamp(Math.floor(px), 0, W2 - 1), gy = clamp(Math.floor(py), 0, H2 - 1), gw = Math.min(W2 - gx, Math.ceil(pw)), gh = Math.min(H2 - gy, Math.ceil(ph));
+          const img = x2.getImageData(gx, gy, gw, gh);
+          if (cutBackground(img.data, gw, gh, { top: py >= 0, left: px >= 0, right: px + pw <= W2, bottom: py + ph <= H2 })) x2.putImageData(img, gx, gy);
         } catch { /* không đọc được điểm ảnh: dùng ảnh nguyên */ }
         x2.globalCompositeOperation = 'destination-in';
         const mk = x2.createLinearGradient(px, 0, px + pw, 0); mk.addColorStop(0, 'rgba(0,0,0,0)'); mk.addColorStop(.28, 'rgba(0,0,0,1)'); mk.addColorStop(1, 'rgba(0,0,0,1)'); x2.fillStyle = mk; x2.fillRect(0, 0, W2, H2);
@@ -1638,5 +1683,5 @@
     }
     return { setTimeline, drawFrame, drawStill, drawThumbnail, stillTime, stats, projector, moodOf: (r, idx) => reaction(r, idx), profile: p => { profile = p; }, get timeline() { return tl; } };
   }
-  return { create, FONT: SERIF, GROW, FINE_SPAN, pigment, titleLayout };
+  return { create, FONT: SERIF, GROW, FINE_SPAN, pigment, titleLayout, cutBackground };
 });
