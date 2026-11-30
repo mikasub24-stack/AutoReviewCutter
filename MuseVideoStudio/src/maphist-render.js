@@ -16,9 +16,11 @@
     // Vẽ khung i/fps. Mã hóa JPEG của khung i chạy song song với việc vẽ khung i+1.
     async frame(t, quality = .92) { R.drawFrame(t); return encode(quality); },
     // Ảnh bìa 16:9 (một khung JPEG, trả về base64): kiểu duy nhất «Trước / Sau» (giai đoạn đầu | giai đoạn cuối, bản đồ phóng to, năm RẤT TO).
-    async thumbnail({ raw, timeline, quality = .92 }) {
+    async thumbnail({ raw, timeline, quality = .92, portrait = '' }) {
       await this.init({ raw, timeline });
-      R.drawThumbnail();
+      let img = null;   // chân dung nhân vật (data URL, do Muse vẽ): có thì ghép lên ảnh bìa «Chiến dịch»; lỗi giải mã thì bỏ qua, ảnh bìa vẫn ra
+      if (portrait) { try { const bmp = await fetch(portrait).then(r => r.blob()).then(b => createImageBitmap(b)); img = bmp; } catch { img = null; } }
+      R.drawThumbnail({ portrait: img });
       const buf = await encode(quality);
       let str = '';
       for (let i = 0; i < buf.length; i += 0x8000) str += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));

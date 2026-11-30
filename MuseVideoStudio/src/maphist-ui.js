@@ -215,7 +215,7 @@
           actions.append(button('Mở video', 'secondary', () => call('mapReveal', { runId: id })));
           actions.append(button(thumbBusy === id ? 'Đang tạo thumbnail…' : meta.thumb ? 'Tạo lại thumbnail' : 'Tạo thumbnail 16:9', 'secondary', async () => {
             thumbBusy = id; runsKey = ''; render(lastState);
-            try { const r = await call('mapThumb', { runId: id }); if (r) toast('Đã tạo thumbnail 1920×1080 kiểu «Trước / Sau».'); }
+            try { const r = await call('mapThumb', { runId: id }); if (r) toast(r.portrait ? 'Đã tạo thumbnail 1920×1080 kiểu «Chiến dịch», có chân dung nhân vật do Muse vẽ.' : r.note ? 'Đã tạo thumbnail 1920×1080 (chưa có chân dung). ' + r.note : 'Đã tạo thumbnail 1920×1080.'); }
             finally { thumbBusy = ''; await refresh(); }
           }, busy || Boolean(thumbBusy)));
           if (meta.thumb) actions.append(button('Lưu thumbnail…', 'primary', async () => { const r = await call('mapSave', { runId: id, thumb: true }); if (r && r.file) toast('Đã lưu thumbnail: ' + r.file); }), button('Mở thumbnail', 'secondary', () => call('mapReveal', { runId: id, thumb: true })));

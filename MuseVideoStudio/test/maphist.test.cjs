@@ -846,3 +846,24 @@ test('kiểu tài liệu tối: cho tới 10 thế lực mỗi giai đoạn, gi�
   assert.ok(v.span >= 14 && v.span <= 150, 'zoom sát địa danh: ' + v.span);
   assert.ok(Math.abs(v.lon - 30.3) < 5 && Math.abs(v.lat - 59.9) < 5, 'tâm khung ở St Petersburg: ' + JSON.stringify(v));
 });
+
+test('ảnh bìa «Chiến dịch»: Muse viết câu hỏi (headline) và nhân vật (figure); thiếu thì lấy tiêu đề dạng How/Why hoặc ghép từ chủ đề; lời nhắc dàn ý đòi cả hai', () => {
+  const ask = Plan.buildOutlineInstruction(Plan.options({ topic: 'Alexander the Great', language: 'en' }), { marker: 'x' });
+  for (const part of ['"headline"', '"figure"', 'WHY COULD NO ONE DEFEAT HIM?', 'NGƯỜI THẬT nổi bật nhất']) assert.ok(ask.includes(part), 'lời nhắc dàn ý thiếu: ' + part);
+  assert.equal(Plan.headlineOf({ lang: 'en', headline: 'why could no one defeat him?' }), 'WHY COULD NO ONE DEFEAT HIM?', 'viết hoa, giữ câu hỏi của Muse');
+  assert.equal(Plan.headlineOf({ lang: 'en', title: 'How the Mongols Conquered Half the World (Map Animation)' }), 'HOW THE MONGOLS CONQUERED HALF THE WORLD', 'tiêu đề How/Why dùng luôn, bỏ ngoặc cuối');
+  assert.match(Plan.headlineOf({ lang: 'en', title: 'The Roman Empire: Rise and Fall', country: 'Rome' }), /^HOW ROME /, 'tiêu đề thường: ghép câu «How …» từ chủ đề');
+  assert.ok(Plan.headlineOf({ lang: 'en', headline: 'WHY '.repeat(40) }).length <= 80, 'cắt tối đa 80 ký tự');
+  assert.equal(Plan.headlineOf({ lang: 'ru', headline: 'почему его никто не смог победить?' }), 'ПОЧЕМУ ЕГО НИКТО НЕ СМОГ ПОБЕДИТЬ?');
+  // đi qua chuẩn hóa kịch bản và dòng thời gian
+  const geo = Geo.build(JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(__dirname, '../src/assets/maphist/world.json.gz'))).toString('utf8')));
+  const cats = JSON.parse(fs.readFileSync(path.join(__dirname, '../tools/maphist-categories.json'), 'utf8'));
+  const script = JSON.parse(JSON.stringify(cats.find(c => c.id === 'war').sample.script));
+  script.headline = 'How did one small kingdom conquer half the world?'; script.figure = 'Alexander the Great, king of Macedon';
+  const n = Plan.normalizeScript(script, geo);
+  assert.equal(n.script.figure, 'Alexander the Great, king of Macedon');
+  assert.equal(n.script.headline, 'How did one small kingdom conquer half the world?');
+  const tl = Plan.compile(n.script, geo, { durations: [], fps: 30 });
+  assert.equal(tl.headline, 'HOW DID ONE SMALL KINGDOM CONQUER HALF THE WORLD?');
+  assert.equal(tl.figure, 'Alexander the Great, king of Macedon');
+});

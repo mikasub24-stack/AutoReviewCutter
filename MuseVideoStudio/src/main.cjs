@@ -1264,6 +1264,37 @@ app.whenReady().then(async () => {
   wildWriter=createWildWriter({dom,openMuse,getMuse:index=>browsers.get(index),getSettings:()=>settings,delay,notify,isBusy:()=>accountOperationBusy()||resettingAccounts.size>0,leaseAccount:owner=>leaseMuseAccount(owner),ensureAllowed:()=>licenseManager.requireLongTerm()});
   pairHud=createWindowHud({BrowserWindow});
   pairWriter=createPairWriter({dom,openMuse,getMuse:index=>browsers.get(index),getSettings:()=>settings,delay,notify,isBusy:()=>accountOperationBusy()||resettingAccounts.size>0,leaseAccount:owner=>leaseMuseAccount(owner),ensureAllowed:()=>licenseManager.requireLongTerm()});
+  // Chân dung nhân vật cho ảnh bìa bản đồ: dùng lại ảnh đã vẽ nếu đúng tên nhân vật; chưa có thì gửi MỘT việc tạo ảnh (kind image) cho Muse, đợi xong (tối đa 8 phút) rồi chép về thư mục video.
+  // Trả về data URL PNG/JPEG, hoặc '' nếu Muse không vẽ được; ném lỗi (có chữ giải thích) nếu hàng đợi đang bận.
+  async function mapPortrait(id,figure){
+    const dir=mapFolder(settings.output,id),meta=mapRuns()[id]||{};
+    const readUrl=async f=>{const b=await fs.readFile(f);return 'data:'+(/\.jpe?g$/i.test(f)?'image/jpeg':'image/png')+';base64,'+b.toString('base64');};
+    if(meta.portrait&&meta.portraitFor===figure&&await fs.stat(meta.portrait).then(s=>s.isFile()&&s.size>2000,()=>false))return readUrl(meta.portrait);
+    if(queue.active||starting)throw Error('Hàng đợi Muse đang chạy nên chưa vẽ được chân dung nhân vật. Chờ hàng đợi xong rồi bấm «Tạo thumbnail 16:9» lại.');
+    const prompt=`A dramatic museum-quality sculpted marble bust portrait of ${figure}, a real historical figure: accurate period-appropriate face, headgear and clothing, head and shoulders, turned slightly three-quarters to the left, stern powerful expression, strong warm rim light from the right, highly detailed realistic stone texture. Square 1:1 composition. The subject is isolated on a PURE SOLID BLACK background with nothing else in the picture. No text, no letters, no numbers, no frame, no border, no watermark.`;
+    await queue.add([{kind:'image',prompt,references:[],image:''}]);
+    const job=[...queue.jobs].reverse().find(j=>j.kind==='image'&&j.prompt===prompt);
+    if(!job)throw Error('Không thêm được việc vẽ chân dung vào hàng đợi.');
+    try{await handlers.start({kind:'image'});}catch(e){await queue.remove(job.id).catch(()=>{});throw e;}
+    const t0=Date.now();let cur=job;
+    while(Date.now()-t0<8*60*1000){
+      await new Promise(r=>setTimeout(r,2000));
+      cur=queue.jobs.find(j=>j.id===job.id);
+      if(!cur||['failed','interrupted'].includes(cur.status))break;
+      if(cur.status==='completed'&&cur.output)break;
+    }
+    const out=cur&&cur.status==='completed'?cur.output:'';
+    if(!out||!await fs.stat(out).then(s=>s.isFile()&&s.size>2000,()=>false)){
+      if(cur&&cur.status!=='running')await queue.remove(job.id).catch(()=>{});
+      throw Error('Muse chưa vẽ được chân dung '+figure+(cur&&cur.error?': '+String(cur.error).slice(0,120):'')+'. Ảnh bìa vẫn tạo, không có chân dung; bấm «Tạo lại thumbnail» để thử lại.');
+    }
+    await fs.mkdir(dir,{recursive:true});
+    const dest=path.join(dir,'portrait'+(path.extname(out).toLowerCase()||'.png'));
+    await fs.copyFile(out,dest);
+    await queue.remove(job.id).catch(()=>{});
+    meta.portrait=dest;meta.portraitFor=figure;
+    return readUrl(dest);
+  }
   mapService=createMapService({getSettings:()=>settings,voice:voiceService,ensureAllowed:()=>licenseManager.requireLongTerm(),notify,...(()=>{const f=createWindowFrames({BrowserWindow,ipcMain});return{renderFrames:f.renderFrames,renderStill:f.renderStill};})(),userDataDir:app.getPath('userData')});
   mapWriter=createMapWriter({geo:()=>mapGeoObject,dom,openMuse,getMuse:index=>browsers.get(index),getSettings:()=>settings,delay,notify,isBusy:()=>accountOperationBusy()||resettingAccounts.size>0,leaseAccount:owner=>leaseMuseAccount(owner),ensureAllowed:()=>licenseManager.requireLongTerm()});
   await recoverPairStories().catch(()=>{});
@@ -1824,10 +1855,18 @@ app.whenReady().then(async () => {
       await licenseManager.requireLongTerm();
       const raw=await readJsonFile(mapScriptFile(id));
       if(!raw)throw Error('Không tìm thấy kịch bản của video này.');
-      const r=await mapService.thumbnail({dir:mapFolder(settings.output,id),name:meta.name,script:raw});
+      // Ảnh bìa «Chiến dịch» (chiến tranh / đế chế có nhân vật chính): nhờ Muse vẽ chân dung ĐÚNG nhân vật của chủ đề (tên do Muse ghi ở «figure» trong kịch bản) rồi ghép lên bản đồ.
+      // Lỗi hay hàng đợi đang bận thì vẫn ra ảnh bìa (không chân dung) và báo rõ, không bắt làm lại từ đầu.
+      let portrait='',note='';
+      const figure=String(raw.figure||'').replace(/\s+/g,' ').trim().slice(0,160),kindOk=['war','empire'].includes(mapPlan.kindOf({kind:raw.kind,title:raw.title,subtitle:raw.subtitle}));
+      if(figure&&kindOk){
+        try{portrait=await mapPortrait(id,figure);}catch(e){note=e.message;}
+        if(!portrait&&!note)note='Chưa có chân dung.';
+      }
+      const r=await mapService.thumbnail({dir:mapFolder(settings.output,id),name:meta.name,script:raw,portrait});
       meta.thumb=r.file;meta.thumbAt=Date.now();
       await save();notify();
-      return {file:r.file};
+      return {file:r.file,portrait:Boolean(portrait),note};
     },
     mapSave: async data => {
       const meta=mapRuns()[String(data?.runId||'')],thumb=Boolean(data?.thumb),out=thumb?meta?.thumb:meta?.output;

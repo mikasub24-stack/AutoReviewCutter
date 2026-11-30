@@ -1229,9 +1229,9 @@
           const R = Math.max(Math.hypot(b.w, b.h) * .75, 40);
           group(sc, p.keys, p.realm, pr, { pop: popOf(p.realm), rise: easeOut(clamp(g * 1.25, 0, 1)), reveal: { cx: c0[0], cy: c0[1], r: R * (cartoon ? Cart.easeBack(g) : grow), p: g, seed: (st.index + 1) * 1.7 } });
         }
-        if (!cartoon && !docu) clouds(sc, t);
-        for (const r of st.era.routes) drawRoute(sc, r, pr, local, t);
-        st.era.markers.forEach((m, i) => drawMarker(sc, opts.clean ? { ...m, name: '' } : m, pr, local, i, t));
+        if (!cartoon && !docu && !opts.noMarkers) clouds(sc, t);
+        if (!opts.noMarkers) for (const r of st.era.routes) drawRoute(sc, r, pr, local, t);   // noMarkers: ảnh bìa «Chiến dịch» tự vẽ mũi tên, không lẫn tuyến / biểu tượng của kịch bản
+        if (!opts.noMarkers) st.era.markers.forEach((m, i) => drawMarker(sc, opts.clean ? { ...m, name: '' } : m, pr, local, i, t));
         const spots = st.era.markers.map(m => pr.P(m.at[0], m.at[1]));
         st.era.realms.forEach((r, ri) => {
           if (docu) { if (!opts.clean) docuRealm(sc, r, pr, local, st); return; }
@@ -1512,9 +1512,122 @@
       bigWord(c, nm(R), W2 * .75, H2 - 58, { maxW: W2 * .42, maxSize: 110, tint: ['#fff0e0', '#ff9a73'], rot: .02 });
       return true;
     }
+    // «Chiến dịch» (video chiến tranh / đế chế có nhân vật): bản đồ phóng vào nơi diễn ra, MŨI TÊN trắng viền đen to chỉ hướng tiến quân, CHÂN DUNG nhân vật chính của chủ đề ở bên phải
+    // (ảnh do Muse vẽ theo tên nhân vật trong kịch bản; chưa có ảnh thì dùng mặt hoạt hình của thế lực chính), CÂU HỎI TO viền đen hai dòng trắng + vàng ở góc dưới trái
+    // («Why could no one defeat him?» / «How did Russia get so big?»). Trả về false nếu kịch bản không có giai đoạn nào có lãnh thổ để vẽ.
+    function arrowTo(c, a, b, bend, w) {
+      const dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy) || 1, nx = -dy / len, ny = dx / len, q = [(a[0] + b[0]) / 2 + nx * len * bend, (a[1] + b[1]) / 2 + ny * len * bend];
+      const hl = Math.min(w * 2.6, len * .45), tx = b[0] - q[0], ty = b[1] - q[1], tl2 = Math.hypot(tx, ty) || 1, ux = tx / tl2, uy = ty / tl2, base = [b[0] - ux * hl, b[1] - uy * hl];
+      const shaft = () => { c.beginPath(); c.moveTo(a[0], a[1]); c.quadraticCurveTo(q[0], q[1], base[0], base[1]); };
+      const head = () => { c.beginPath(); c.moveTo(b[0], b[1]); c.lineTo(base[0] - uy * w * 1.35, base[1] + ux * w * 1.35); c.lineTo(base[0] + uy * w * 1.35, base[1] - ux * w * 1.35); c.closePath(); };
+      c.save(); c.lineCap = 'round'; c.lineJoin = 'round';
+      c.shadowColor = 'rgba(0,0,0,.7)'; c.shadowBlur = 26; c.shadowOffsetY = 8;
+      shaft(); c.strokeStyle = '#0b0705'; c.lineWidth = w + 16; c.stroke(); head(); c.fillStyle = '#0b0705'; c.strokeStyle = '#0b0705'; c.lineWidth = 16; c.fill(); c.stroke();
+      c.shadowColor = 'transparent';
+      shaft(); c.strokeStyle = '#ffffff'; c.lineWidth = w; c.stroke(); head(); c.fillStyle = '#ffffff'; c.fill();
+      c.restore();
+    }
+    function headlineBlock(c, text, x, bottom, maxW, maxLines = 3) {
+      const words = String(text || '').split(/\s+/).filter(Boolean);
+      if (!words.length) return;
+      let size = 150, lines = [];
+      for (const sz of [150, 138, 126, 116, 106, 98, 90, 82, 74, 66]) {
+        size = sz; c.font = `900 ${sz}px ${IMPACT}`; lines = []; let cur = '';
+        for (const w of words) { const t = cur ? cur + ' ' + w : w; if (cur && c.measureText(t).width > maxW) { lines.push(cur); cur = w; } else cur = t; }
+        if (cur) lines.push(cur);
+        if (lines.length <= maxLines && lines.every(l => c.measureText(l).width <= maxW)) break;
+      }
+      c.save(); c.textAlign = 'left'; c.textBaseline = 'alphabetic'; c.lineJoin = 'round'; c.miterLimit = 2; c.font = `900 ${size}px ${IMPACT}`;
+      const lh = size * 1.04, sw = size * .2, y0 = bottom - (lines.length - 1) * lh;
+      lines.forEach((ln, i) => {
+        const y = y0 + i * lh, last = i === lines.length - 1 && lines.length > 1 || lines.length === 1;
+        c.save(); c.translate(0, size * .07); c.strokeStyle = 'rgba(0,0,0,.55)'; c.lineWidth = sw * 1.12; c.shadowColor = 'rgba(0,0,0,.6)'; c.shadowBlur = size * .12; c.strokeText(ln, x, y); c.restore();
+        c.strokeStyle = '#0b0705'; c.lineWidth = sw; c.strokeText(ln, x, y);
+        const g = c.createLinearGradient(0, y - size * .78, 0, y);
+        if (last) { g.addColorStop(0, '#fff27a'); g.addColorStop(.55, '#ffd21f'); g.addColorStop(1, '#ff9d0a'); } else { g.addColorStop(0, '#ffffff'); g.addColorStop(1, '#dfe8f7'); }
+        c.fillStyle = g; c.fillText(ln, x, y);
+      });
+      c.restore();
+    }
+    function drawCampaign(portrait) {
+      const c = ctx, W2 = width, H2 = height, eras = tl.eras || [];
+      const cen = k => { if (String(k).startsWith('B:')) return null; try { return centroidOf(k) || null; } catch { return null; } };
+      let best = null;
+      eras.forEach((e, i) => {
+        const rs = (e.realms || []).filter(r => r.units && r.units.length).sort((a, b) => b.units.length - a.units.length);
+        if (!rs.length) return;
+        const two = rs.length >= 2 ? Math.min(rs[0].units.length, rs[1].units.length) : 0;
+        const score = two * 10 + rs[0].units.length * (tl.kind === 'war' ? .1 : 1) + (i + 1) * .001;
+        if (!best || score > best.score) best = { i, rs, score };
+      });
+      if (!best) return false;
+      const main = best.rs[0], other = best.rs[1] || null;
+      const mp = main.units.map(k => ({ k, c: cen(k) })).filter(x => x.c), op = other ? other.units.map(k => ({ k, c: cen(k) })).filter(x => x.c) : [];
+      if (!mp.length) return false;
+      const km = (a, b) => { const p = Math.PI / 180, dLat = (b[1] - a[1]) * p, dLon = (b[0] - a[0]) * p, h = Math.sin(dLat / 2) ** 2 + Math.cos(a[1] * p) * Math.cos(b[1] * p) * Math.sin(dLon / 2) ** 2; return 12742 * Math.asin(Math.min(1, Math.sqrt(h))); };
+      // Điểm xuất phát: đơn vị lớn nhất của thế lực chính ở giai đoạn ĐẦU có nó (nơi bắt đầu); đích: đơn vị của phe kia, hoặc (một thế lực) các đơn vị xa điểm xuất phát nhất.
+      const avg = list => [list.reduce((a, x) => a + x.c[0], 0) / list.length, list.reduce((a, x) => a + x.c[1], 0) / list.length];
+      let first = null; for (const e of eras) { const r = (e.realms || []).find(x => x.name === main.name && x.units && x.units.length); if (r) { first = r.units.map(k => ({ k, c: cen(k) })).filter(x => x.c); if (first.length) break; } }
+      const origin = avg(first && first.length ? first : mp);   // trọng tâm lãnh thổ lúc mới có (nơi xuất phát), không phải đơn vị to nhất (Nga / Canada kéo mũi tên lệch xa)
+      // đích: các đơn vị của phe kia (hoặc, một thế lực, các đơn vị chiếm sau), chọn lần lượt cái XA những cái đã chọn nhất để các mũi tên tỏa ra nhiều hướng
+      const pool = (op.length ? op : mp).filter(x => km(x.c, origin) > 250);
+      const targets = [];
+      while (pool.length && targets.length < 3) {
+        let bi = 0, bd = -1;
+        pool.forEach((x, i) => { const d = Math.min(km(x.c, origin) * .6, ...targets.map(tg => km(x.c, tg))); if (d > bd) { bd = d; bi = i; } });
+        targets.push(pool.splice(bi, 1)[0].c);
+      }
+      if (!targets.length) return false;
+      const all = [origin, ...targets, ...mp.map(x => x.c), ...op.map(x => x.c)];
+      const pickNear = all.filter(x => km(x, origin) <= 9000);
+      const pts = pickNear.length >= 2 ? pickNear : all;
+      const lo = pts.map(q => q[0]), la = pts.map(q => q[1]), lo0 = Math.min(...lo), lo1 = Math.max(...lo), la0 = Math.min(...la), la1 = Math.max(...la), lat0 = (la0 + la1) / 2, lon0 = (lo0 + lo1) / 2;
+      const t = stillTime(best.i), base = Plan.stateAt(tl, t).cam;
+      const span = clamp(Math.max((lo1 - lo0) / (portrait ? .5 : .7) + 6, (merY(la1) - merY(la0)) / DEG / (.46 * H2 / W2) + 6, 32), 32, 130);
+      const S0 = W2 / (span * DEG), cam = { ...base, lon: lon0 + (W2 / 2 - W2 * (portrait ? .36 : .5)) / S0 / DEG, lat: unMer(merY(lat0) - (CY - H2 * .4) / S0), span };
+      const pops = {};   // không có chân dung thì bản đồ nằm giữa khung; không vẽ mặt hoạt hình thay cho nhân vật thật của chủ đề
+      starSpot = null;
+      const st = drawFrame(t, { bare: true, clean: true, cam, pops, noFace: true, noMarkers: true });
+      thumbCv = thumbCv || mkSize(W2, H2);
+      { const x = thumbCv.getContext('2d'); x.clearRect(0, 0, W2, H2); x.drawImage(canvas, 0, 0); }
+      c.save(); c.filter = 'saturate(.95) contrast(1.12) brightness(.86)'; c.drawImage(thumbCv, 0, 0); c.filter = 'none'; c.restore();
+      c.save();
+      const vg = c.createRadialGradient(W2 * .4, H2 * .45, H2 * .3, W2 * .5, H2 * .5, W2 * .72); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(6,4,10,.62)'); c.fillStyle = vg; c.fillRect(0, 0, W2, H2);
+      const bt = c.createLinearGradient(0, H2 * .5, 0, H2); bt.addColorStop(0, 'rgba(6,4,10,0)'); bt.addColorStop(1, 'rgba(6,4,10,.86)'); c.fillStyle = bt; c.fillRect(0, H2 * .5, W2, H2 * .5);
+      c.restore();
+      // mũi tên tiến quân: từ điểm xuất phát tới từng đích, cong về hai phía cho đỡ chồng nhau
+      const pr = projector(cam), A = pr.P(origin[0], origin[1]);
+      targets.forEach((tg, i) => { const B = pr.P(tg[0], tg[1]); const len = Math.hypot(B[0] - A[0], B[1] - A[1]); if (len > 90) arrowTo(c, A, B, (i - (targets.length - 1) / 2) * .22 + .1, clamp(len * .12, 30, 54)); });
+      // chân dung bên phải (viền mờ dần để hòa vào bản đồ) hoặc mặt hoạt hình của thế lực chính
+      if (portrait && portrait.width) {
+        const ph = H2 * 1.0, pw = portrait.width / portrait.height * ph, px = W2 - pw * .94, py = H2 - ph + H2 * .02;
+        thumbCv2 = thumbCv2 || mkSize(W2, H2);
+        const x2 = thumbCv2.getContext('2d'); x2.clearRect(0, 0, W2, H2); x2.drawImage(portrait, px, py, pw, ph);
+        // Nền đen của ảnh chân dung (Muse được dặn vẽ trên nền đen) → trong suốt: lấy độ sáng làm độ đục, mềm ở ngưỡng thấp. Chỉ làm khi bốn góc ảnh đều tối (ảnh có nền khác thì giữ nguyên).
+        try {
+          const cs = 24, cors = [[px, py], [px + pw - cs, py], [px, py + ph - cs], [px + pw - cs, py + ph - cs]].map(([qx, qy]) => [clamp(Math.round(qx), 0, W2 - cs), clamp(Math.round(qy), 0, H2 - cs)]);
+          const dark = cors.every(([qx, qy]) => { const d = x2.getImageData(qx, qy, cs, cs).data; let m = 0; for (let i = 0; i < d.length; i += 4) m += Math.max(d[i], d[i + 1], d[i + 2]); return m / (d.length / 4) < 46; });
+          if (dark) {
+            const gx = clamp(Math.floor(px), 0, W2 - 1), gy = clamp(Math.floor(py), 0, H2 - 1), gw = Math.min(W2 - gx, Math.ceil(pw)), gh = Math.min(H2 - gy, Math.ceil(ph));
+            const img = x2.getImageData(gx, gy, gw, gh), d = img.data;
+            for (let i = 0; i < d.length; i += 4) { const v = Math.max(d[i], d[i + 1], d[i + 2]), u = clamp((v - 20) / 56, 0, 1); d[i + 3] = d[i + 3] * (u * u * (3 - 2 * u)); }
+            x2.putImageData(img, gx, gy);
+          }
+        } catch { /* không đọc được điểm ảnh: dùng ảnh nguyên */ }
+        x2.globalCompositeOperation = 'destination-in';
+        const mk = x2.createLinearGradient(px, 0, px + pw, 0); mk.addColorStop(0, 'rgba(0,0,0,0)'); mk.addColorStop(.28, 'rgba(0,0,0,1)'); mk.addColorStop(1, 'rgba(0,0,0,1)'); x2.fillStyle = mk; x2.fillRect(0, 0, W2, H2);
+        x2.globalCompositeOperation = 'destination-in';
+        const mv = x2.createLinearGradient(0, 0, 0, H2); mv.addColorStop(0, 'rgba(0,0,0,.2)'); mv.addColorStop(.18, 'rgba(0,0,0,1)'); mv.addColorStop(1, 'rgba(0,0,0,1)'); x2.fillStyle = mv; x2.fillRect(0, 0, W2, H2);
+        x2.globalCompositeOperation = 'source-over';
+        c.save(); c.shadowColor = 'rgba(255,190,110,.55)'; c.shadowBlur = 40; c.drawImage(thumbCv2, 0, 0); c.restore();
+      }
+      headlineBlock(c, tl.headline || (Plan.headlineOf ? Plan.headlineOf({ lang: tl.lang, title: tl.title, subtitle: tl.subtitle, hook: tl.hook, country: tl.country }) : ''), 60, H2 - 52, W2 * .62, 3);
+      return true;
+    }
     // Ảnh bìa theo dạng chủ đề: chiến tranh → «Đối đầu» (hai phe, nổ lửa, «VS»); độc lập → «Trước / Sau» kiểu bị đô hộ → tự do; còn lại → «Trước / Sau» (giai đoạn đầu | giai đoạn cuối, bản đồ phóng to vào lãnh thổ chính, năm RẤT TO).
-    function drawThumbnail() {
+    function drawThumbnail(opts = {}) {
       const kind = tl && tl.kind;
+      if ((kind === 'war' || (kind === 'empire' && opts.portrait)) && drawCampaign(opts.portrait)) return;
       if (kind === 'war' && drawClash()) return;
       drawBeforeAfter(kind === 'independence' ? 'free' : '');
     }

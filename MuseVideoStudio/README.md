@@ -142,6 +142,24 @@ Node22 trở lên: `npm ci`, `npm test`, `npm run test:ui`, `npm run dist:win`. 
 
 Các test đơn vị kiểm tra import60 cảnh, mapping ảnh, hủy job đang chờ, xóa hàng loạt, vòng đời cửa sổ, phiên mã hóa, mở Muse không phụ thuộc IP, trial/key và QR. Test trình duyệt không gọi dịch vụ Muse hoặc ngân hàng. Bản Windows unsigned được build qua GitHub Actions, tải ở Releases.
 
+## Update 1.20.0
+
+**1. «Bản đồ lịch sử»: thumbnail chiến tranh kiểu kênh bản đồ lớn.** Phản hồi: muốn thumbnail như Kingsmap (bản đồ có mũi tên to, nhân vật bên phải, câu hỏi to hai dòng) thay cho kiểu «Đối đầu / VS».
+
+- **Kiểu «Chiến dịch»** cho video chiến tranh (và đế chế có nhân vật chính): bản đồ phóng vào nơi diễn ra, mũi tên trắng viền đen to từ nơi xuất phát tới các đích, CÂU HỎI to ở góc dưới trái (dòng đầu trắng, dòng cuối vàng, viền đen), chân dung nhân vật ghép bên phải với nền đen được cắt sạch và quầng sáng ấm. Chưa có chân dung thì bản đồ nằm giữa khung, không vẽ mặt hoạt hình thay cho nhân vật thật
+- **Chân dung ĐÚNG nhân vật của chủ đề, do Muse vẽ:** Muse ghi thêm `figure` (ví dụ «Alexander the Great, king of Macedon») khi viết dàn ý; bấm «Tạo thumbnail 16:9» thì tool gửi MỘT việc tạo ảnh cho Muse (tượng bán thân đá cẩm thạch, nền đen thuần, không chữ), đợi tối đa 8 phút, lưu `portrait.*` cạnh video rồi mới ghép. Tạo lại thumbnail dùng lại chân dung cũ nếu tên nhân vật không đổi. Hàng đợi đang chạy hay Muse không vẽ được thì vẫn ra thumbnail (không chân dung) và báo rõ lý do
+- **Câu hỏi kiểu tiêu đề tiếng Anh** («Why could no one defeat him?», «How did Russia get so big?»): Muse viết `headline` 5–9 từ viết hoa, bắt đầu bằng How / Why; thiếu thì lấy chính tiêu đề nếu đã là câu hỏi How / Why (bỏ ngoặc cuối), không thì ghép «How X …» từ chủ đề. Lời nhắc tiêu đề video vẫn đòi kiểu How / Why
+- **Chưa kiểm được trên Muse thật.** Đã chụp thử bằng Chrome thật (bản đồ, mũi tên, câu hỏi, ghép chân dung giả); chân dung do Muse vẽ có đẹp và đúng người hay không phụ thuộc Muse. Chỉ áp dụng khi tạo thumbnail mới; kịch bản cũ chưa có `figure` thì ra thumbnail không chân dung
+
+**2. «Hoạt hình hài vui».** Phản hồi: phim «Hoạt hình hài vui» chán, không thành câu chuyện, không có ý nghĩa, không troll ra trò như video mẫu (chuột + sâu xanh + quả táo vàng đi qua lửng, quạ, ếch, ngỗng, lợn rừng). Bản này sửa cách bảo Muse viết kịch bản để các chương nối thành MỘT câu chuyện có lý do.
+
+- **Có «giải thưởng» xuyên suốt:** mọi phim cà khịa đều có một vật quý nhận ra ngay (quả táo vàng, hạt phát sáng…) xuất hiện cận cảnh từ cảnh 1; cả phim xoay quanh ai giữ được nó. Kiểu «Tự chọn» của Muse cũng nhận công thức này (trước đây chỉ nhận cái tên)
+- **Mỗi con vật to có động cơ rõ:** hai cảnh đầu mỗi chương cho người xem THẤY nó muốn gì hoặc vừa làm gì xấu (giành giải thưởng, bắt nạt bạn nhỏ, cướp đồ ăn), nên chuột troll là trả đũa thông minh chứ không phải chọc phá vô cớ
+- **Chương nối chương bằng đồ vật và manh mối:** mẹo thoát ở chương sau phải dùng món đồ thắng được ở chương trước (cọng lông quạ, lá sen…); cảnh cuối mỗi chương gợi con vật kế tiếp (bóng khổng lồ, mắt đỏ trong bụi). Hồ sơ cà khịa phải có ít nhất 3 mối gieo-gặt (chuỗi đồ vật), thiếu thì Muse bị đòi viết lại
+- **Có «con lớn nhất» được gợi từ chương 1,** đáy lặng là lúc mất giải thưởng, gặt là lúc chuột gộp hết đồ vật cũ thành một mẹo lớn, kết thân thiện (chia giải thưởng, cưỡi con lớn nhất về phía hoàng hôn)
+- **Cảnh nghịch ngu phải đẩy truyện đi:** mỗi cảnh vẫn là một trò khác nhau nhưng phải làm chương tiến thêm một bước (động cơ → kế → quả báo); cảnh không đổi ai thắng ai thì bị cắt
+- **Chưa kiểm được trên Muse thật.** Bộ kiểm thử mới chỉ kiểm lời nhắc gửi đi và cách đọc trả lời; Muse viết hay đến đâu còn tùy nó. Chỉ có hiệu lực với phim mới (hồ sơ phim cũ đã lưu giữ nguyên)
+
 ## Update 1.19.1
 
 Sửa lỗi phim hoạt hình hài vui: Muse báo «ảnh vẫn là lửng, ếch, quạ (cảnh 117) còn lệnh là ngỗng, lợn rừng, gấu (cảnh 118)» rồi không tạo được clip.

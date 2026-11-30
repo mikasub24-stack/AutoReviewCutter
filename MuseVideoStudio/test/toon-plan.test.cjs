@@ -231,6 +231,26 @@ test('công thức cà khịa – rượt đuổi của video mẫu: chọc → 
   assert.ok(T.MAX_CAST >= 8, 'mỗi loài bị chọc là một nhân vật phụ có ảnh riêng');
 });
 
+test('truyện cà khịa có lý do và có sợi dây nối: quả táo vàng làm giải thưởng, mỗi con vật to có động cơ, đồ vật thắng được chuyển sang chương sau, cuối chương gợi con tiếp theo', async () => {
+  const bible = T.buildBibleInstruction({ story: 'satire', pace: 'fast', minutes: 8 }, { marker: 'z' });
+  for (const part of ['THE PRIZE', 'THE MOTIVE', 'AUDIENCE MUST ALWAYS BE ON HIS SIDE', 'PAYBACK', 'TROLL BEAT', 'NEW PROP', 'HINTS', 'the BIG ONE', 'no chapter may be swappable', 'ONE CHAIN, NOT SEPARATE EPISODES', 'PROP CHAIN', 'what the other animal WANTS or did wrong']) assert.ok(bible.includes(part), 'lời nhắc hồ sơ thiếu: ' + part);
+  const auto = T.buildBibleInstruction({ minutes: 8 }, { marker: 'z' });
+  for (const part of ['IF YOU CHOOSE ROAST', 'THE PRIZE', 'THE MOTIVE', 'TROLL BEAT']) assert.ok(auto.includes(part), 'chế độ tự chọn thiếu công thức: ' + part);
+  assert.match(T.buildBibleInstruction({ topic: '', minutes: 8 }, { marker: 'z' }), /ONE precious PRIZE/, 'để trống ý tưởng vẫn bắt Muse nghĩ ra giải thưởng + đám thú to đều muốn nó');
+  const fake = fakeToonMuse({ total: 120, chapters: 13 });
+  const { bible: b, config } = await writer(fake).write({ options: { topic: 'x', genre: 'toon', pace: 'fast', minutes: 8, story: 'satire' } });
+  const ask = n => T.buildChapterInstruction(config, b, { marker: 'z', chapter: b.chapters[n - 1], range: [b.chapters[n - 1].from, b.chapters[n - 1].to], previous: [] });
+  const mid = ask(2), low = ask(b.chapters.findIndex(c => c.arc === 'ĐÁY') + 1);
+  for (const part of ['MOTIVE -> PROVOKE -> ANGER', 'show the MOTIVE', 'PROP carried over from the previous chapter', 'TROLL BEAT closes the chapter', 'HINT of the next animal', 'moves the chain MOTIVE -> trick -> karma forward']) assert.ok(mid.includes(part), 'lời nhắc chương thiếu: ' + part);
+  assert.doesNotMatch(low, /TROLL BEAT closes the chapter|MOTIVE -> PROVOKE/, 'chương đáy lặng không bị công thức troll kéo ngược');
+  // truyện cà khịa cần ≥ 3 mối gieo-gặt (chuỗi đồ vật nối chương), kiểu khác vẫn chỉ cần 2
+  const { bibleText } = require('./fixtures/toon-fake-muse.cjs');
+  const two = bibleText(60, 8).replace(/\n3 > 8 \|[^\n]*/, '');
+  assert.throws(() => T.parseBible(two, { minutes: 8, story: 'satire' }), e => e.fixable && /at least 3 needed/.test(e.fix) && /prop the hero wins/.test(e.fix));
+  assert.equal(T.parseBible(two, { minutes: 8 }, { lenient: true }).payoffs.length, 2);
+  assert.equal(T.parseBible(two.replace('STORY TYPE: roast', 'STORY TYPE: heartfelt'), { minutes: 8 }).payoffs.length, 2, 'kiểu cảm động chỉ cần 2');
+});
+
 test('hồ sơ thiếu sườn truyện: lượt cuối chấp nhận (không mất cả phim), vẫn có vai trò chương; writer thử lại 2 lần rồi chấp nhận', async () => {
   const { bibleText } = require('./fixtures/toon-fake-muse.cjs');
   const bible = T.parseBible(bibleText(60, 8, { spine: false }), { minutes: 8 }, { lenient: true });

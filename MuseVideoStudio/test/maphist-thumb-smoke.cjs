@@ -24,15 +24,20 @@ const http = require('http'), fs = require('fs/promises'), zlib = require('zlib'
     await page.goto(base + '/');
     await page.waitForFunction('window.__mapRenderReady===true');
     // Trả về { kind, size, sig }: sig = ảnh thu nhỏ 48x27 để so khác biệt giữa các kiểu.
-    const shoot = (script, kind) => page.evaluate(async ({ raw, script, kind }) => {
+    const shoot = (script, kind, portrait = false) => page.evaluate(async ({ raw, script, kind, portrait }) => {
       const geo = maphistGeo.build(raw), n = maphistPlan.normalizeScript(script, geo);
       if (kind) n.script.kind = kind;
       const tl = maphistPlan.compile(n.script, geo, { durations: [], fps: 30 });
-      const b64 = await MapRender.thumbnail({ raw, timeline: tl, quality: .9 });
+      let portraitUrl = '';
+      if (portrait) {   // chân dung giả (nền đen, đầu sáng) để thử ghép: nền đen phải trong suốt, đầu nằm bên phải
+        const oc = new OffscreenCanvas(512, 512), g0 = oc.getContext('2d'); g0.fillStyle = '#000'; g0.fillRect(0, 0, 512, 512); g0.fillStyle = '#d8cdb8'; g0.beginPath(); g0.arc(256, 210, 130, 0, 7); g0.fill(); g0.fillRect(190, 300, 130, 120); g0.beginPath(); g0.arc(256, 560, 260, 0, 7); g0.fill();
+        const blob = await oc.convertToBlob({ type: 'image/png' }); portraitUrl = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(blob); });
+      }
+      const b64 = await MapRender.thumbnail({ raw, timeline: tl, quality: .9, portrait: portraitUrl });
       const bin = atob(b64), bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
       const bmp = await createImageBitmap(new Blob([bytes], { type: 'image/jpeg' })), g = new OffscreenCanvas(48, 27).getContext('2d'); g.drawImage(bmp, 0, 0, 48, 27);
       return { kind: tl.kind, size: bytes.length, head: [bytes[0], bytes[1]], sig: Array.from(g.getImageData(0, 0, 48, 27).data) };
-    }, { raw: rawWorld, script, kind });
+    }, { raw: rawWorld, script, kind, portrait });
     const diff = (a, b) => { let t = 0; for (let i = 0; i < a.length; i++) t += Math.abs(a[i] - b[i]); return t / a.length; };
     const shots = {};
     for (const cat of categories) {
@@ -45,6 +50,12 @@ const http = require('http'), fs = require('fs/promises'), zlib = require('zlib'
     // Cùng kịch bản chiến tranh, ép về dạng chung: ảnh phải khác hẳn kiểu «Đối đầu».
     const warPlain = await shoot(JSON.parse(JSON.stringify(categories.find(c => c.id === 'war').sample.script)), 'country');
     assert.ok(diff(shots.war.sig, warPlain.sig) > 12, `chiến tranh phải ra kiểu riêng (khác ${diff(shots.war.sig, warPlain.sig).toFixed(1)})`);
+    // «Chiến dịch»: có chân dung ghép bên phải thì ảnh khác hẳn không có; câu hỏi (headline) đổi thì ảnh đổi.
+    const warPortrait = await shoot(JSON.parse(JSON.stringify(categories.find(c => c.id === 'war').sample.script)), undefined, true);
+    assert.ok(diff(shots.war.sig, warPortrait.sig) > 6, `chân dung phải được ghép lên ảnh bìa chiến tranh (khác ${diff(shots.war.sig, warPortrait.sig).toFixed(1)})`);
+    const warHead = JSON.parse(JSON.stringify(categories.find(c => c.id === 'war').sample.script)); warHead.headline = 'HOW DID ONE SMALL KINGDOM CONQUER HALF THE WORLD?';
+    const warHeadShot = await shoot(warHead);
+    assert.ok(diff(shots.war.sig, warHeadShot.sig) > 1.5, `câu hỏi trên ảnh bìa phải theo kịch bản (khác ${diff(shots.war.sig, warHeadShot.sig).toFixed(1)})`);
     const indPlain = await shoot(JSON.parse(JSON.stringify(categories.find(c => c.id === 'independence').sample.script)), 'country');
     assert.ok(diff(shots.independence.sig, indPlain.sig) > 4, `độc lập phải khác kiểu «Trước / Sau» thường (khác ${diff(shots.independence.sig, indPlain.sig).toFixed(1)})`);
     assert.deepEqual(errors, [], errors.join('|'));
