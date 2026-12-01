@@ -268,5 +268,35 @@ class Extension(unittest.TestCase):
             importlib.reload(core)
 
 
+class SubvoiceBrowser(unittest.TestCase):
+    def test_all_four_browsers_found_on_mac_including_user_applications(self):
+        from subvoice import browser
+        home = os.path.expanduser("~")
+        want = {1: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+                2: "/Applications/CocCoc.app/Contents/MacOS/CocCoc",
+                3: "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+                4: "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser"}
+        with mock.patch.object(sys, "platform", "darwin"):
+            for choice, path in want.items():
+                self.assertIn(path, browser.browser_paths(choice), choice)
+                self.assertIn(os.path.join(home, path.lstrip("/")), browser.browser_paths(choice), choice)
+            with mock.patch("os.path.exists", side_effect=lambda p: p == want[2]):
+                self.assertEqual(browser.find_browser(0), want[2])      # tu dong: co Coc Coc la dung duoc
+
+    def test_not_found_message_tells_mac_user_what_to_do(self):
+        from subvoice import browser
+        with mock.patch.object(sys, "platform", "darwin"), mock.patch.object(browser, "port_open", return_value=False), \
+                mock.patch.object(browser, "find_browser", return_value=""):
+            with self.assertRaises(RuntimeError) as cm:
+                browser.launch(0)
+        self.assertIn("Applications", str(cm.exception))
+        self.assertIn("google.com/chrome", str(cm.exception))
+
+    def test_windows_paths_unchanged(self):
+        from subvoice import browser
+        with mock.patch.object(sys, "platform", "linux"), mock.patch.dict(os.environ, {"PROGRAMFILES": "C:/PF"}, clear=False):
+            self.assertFalse([p for p in browser.browser_paths(0) if ".app/" in p])        # ngoai macOS khong them duong dan .app
+
+
 if __name__ == "__main__":
     unittest.main()

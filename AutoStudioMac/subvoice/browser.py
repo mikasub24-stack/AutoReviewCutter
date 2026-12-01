@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """Tim / mo trinh duyet that (Chrome, Coc Coc, Edge, Brave) co cong debug + profile rieng (nho dang nhap)."""
-import os, shlex, shutil, socket, subprocess, time
+import os, shlex, shutil, socket, subprocess, sys, time
 
 from . import store
 
@@ -16,16 +16,24 @@ if os.name == "nt":                       # khong hien cua so console khi goi ch
     subprocess.Popen.__init__ = _pi
 
 
+def _mac(*apps):
+    """macOS: duong dan chuong trinh ben trong goi .app, o /Applications va ~/Applications. apps = (ten goi .app, ten file chay)."""
+    if sys.platform != "darwin":
+        return []
+    roots = ("/Applications", os.path.join(os.path.expanduser("~"), "Applications"))
+    return [os.path.join(r, a + ".app", "Contents", "MacOS", exe) for r in roots for a, exe in apps]
+
+
 def browser_paths(choice=0):
     env = [os.environ.get(k, "") for k in ("PROGRAMFILES", "PROGRAMFILES(X86)", "LOCALAPPDATA")]
 
     def win(*rel):
         return [os.path.join(b, *rel) for b in env if b]
-    P = {1: win("Google", "Chrome", "Application", "chrome.exe") + ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"] +
+    P = {1: win("Google", "Chrome", "Application", "chrome.exe") + _mac(("Google Chrome", "Google Chrome"), ("Chromium", "Chromium")) +
          [shutil.which(x) or "" for x in ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser")],
-         2: win("CocCoc", "Browser", "Application", "browser.exe"),
-         3: win("Microsoft", "Edge", "Application", "msedge.exe") + ["/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge"],
-         4: win("BraveSoftware", "Brave-Browser", "Application", "brave.exe")}
+         2: win("CocCoc", "Browser", "Application", "browser.exe") + _mac(("CocCoc", "CocCoc"), ("Cốc Cốc", "CocCoc")),
+         3: win("Microsoft", "Edge", "Application", "msedge.exe") + _mac(("Microsoft Edge", "Microsoft Edge")),
+         4: win("BraveSoftware", "Brave-Browser", "Application", "brave.exe") + _mac(("Brave Browser", "Brave Browser"))}
     order = [choice] if choice in P else [1, 2, 3, 4]
     return [p for k in order for p in P[k] if p]
 
@@ -54,7 +62,11 @@ def launch(choice=0, url="about:blank", port=PORT, profile=None, log=print, hide
         return None
     exe = find_browser(choice)
     if not exe:
-        raise RuntimeError("Không tìm thấy trình duyệt đã chọn (%s). Hãy chọn trình duyệt khác hoặc cài Chrome." % BROWSERS[choice if 0 <= choice < len(BROWSERS) else 0])
+        msg = "Không tìm thấy trình duyệt đã chọn (%s). Hãy chọn trình duyệt khác hoặc cài Chrome." % BROWSERS[choice if 0 <= choice < len(BROWSERS) else 0]
+        if sys.platform == "darwin":
+            msg += (" Trên Mac: tải Google Chrome tại google.com/chrome, mở file .dmg và KÉO Chrome vào thư mục Applications (Ứng dụng), "
+                    "mở Chrome một lần rồi thoát (Cmd+Q), quay lại đây thử lại. Safari và Firefox không dùng được.")
+        raise RuntimeError(msg)
     profile = profile or store.PROFILE
     os.makedirs(profile, exist_ok=True)
     args = [exe, "--remote-debugging-port=%d" % port, "--user-data-dir=" + profile, "--no-first-run", "--no-default-browser-check"]
