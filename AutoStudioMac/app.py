@@ -185,8 +185,10 @@ class App(tk.Tk):
             except Exception:
                 self._spl = None
         self.title("%s %s — %s" % (appinfo.NAME, appinfo.VERSION, appinfo.TAGLINE))
-        self.geometry("1330x%d" % max(640, min(960, self.winfo_screenheight() - 90)))
-        self.minsize(1200, 620)
+        _sw = self.winfo_screenwidth()
+        _w = min(1330, _sw - 30) if osx.IS_MAC else 1330
+        self.geometry("%dx%d" % (_w, max(640, min(960, self.winfo_screenheight() - 90))))
+        self.minsize(min(1200, _w), 620)
         self.configure(bg=BG)
         ico = os.path.join(APP_DIR, appinfo.SLUG.lower() + ".ico")
         if os.name == "nt" and os.path.isfile(ico):
