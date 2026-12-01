@@ -313,5 +313,85 @@ class MacAppNames(unittest.TestCase):
                         self.assertEqual(browser._mac_scan("coccoc"), [exe], app)
 
 
+class MediaInfoUnicodePath(unittest.TestCase):
+    """Loi that: 'An error occured while opening /Users/.../tai xuong gemini dich xong/clips/0001.mp3 with libmediainfo' (duong dan co dau, app mo bang Finder)."""
+    VN = "tải xuống gemini dịch xong (Auto Studio)"
+
+    def _file(self, root):
+        d = os.path.join(root, self.VN, "clips"); os.makedirs(d)
+        f = os.path.join(d, "0001.mp3"); open(f, "wb").write(b"x")
+        return f
+
+    def _orig(self, ok_after_locale=False):
+        state = {"calls": [], "locale": False}
+
+        def orig(path, *a, **k):
+            state["calls"].append(path)
+            if not path.isascii() and not (ok_after_locale and state["locale"]):
+                raise RuntimeError("An error occured while opening %s with libmediainfo" % path)
+            return "INFO:" + os.path.basename(path)
+        return orig, state
+
+    def test_ascii_or_windows_untouched(self):
+        orig, st = self._orig()
+        with tempfile.TemporaryDirectory() as root, mock.patch.object(osx, "IS_MAC", True):
+            f = os.path.join(root, "a.mp3"); open(f, "wb").close()
+            self.assertEqual(osx.mediainfo_parse(orig, f), "INFO:a.mp3")
+            self.assertEqual(st["calls"], [f])
+        orig, st = self._orig()
+        with tempfile.TemporaryDirectory() as root, mock.patch.object(osx, "IS_MAC", False):
+            f = self._file(root)
+            with self.assertRaises(RuntimeError):
+                osx.mediainfo_parse(orig, f)                    # Windows: khong an loi, khong thu lai
+            self.assertEqual(st["calls"], [f])
+
+    def test_mac_retry_after_utf8_locale(self):
+        orig, st = self._orig(ok_after_locale=True)
+        with tempfile.TemporaryDirectory() as root, mock.patch.object(osx, "IS_MAC", True), \
+                mock.patch.object(osx, "fix_locale", side_effect=lambda: st.__setitem__("locale", True) or "en_US.UTF-8") as fl:
+            f = self._file(root)
+            self.assertEqual(osx.mediainfo_parse(orig, f), "INFO:0001.mp3")
+            fl.assert_called_once()
+            self.assertEqual(st["calls"], [f, f])
+
+    def test_mac_falls_back_to_ascii_temp_link(self):
+        orig, st = self._orig()
+        with tempfile.TemporaryDirectory() as root, mock.patch.object(osx, "IS_MAC", True), mock.patch.object(osx, "fix_locale", return_value=""):
+            f = self._file(root)
+            self.assertEqual(osx.mediainfo_parse(orig, f), "INFO:f.mp3")
+            self.assertEqual(len(st["calls"]), 3)
+            tmp = st["calls"][-1]
+            self.assertTrue(tmp.isascii())
+            self.assertFalse(os.path.exists(tmp))                # da don dep thu muc tam
+
+    def test_missing_file_keeps_original_error(self):
+        orig, _ = self._orig()
+        with mock.patch.object(osx, "IS_MAC", True), self.assertRaises(RuntimeError):
+            osx.mediainfo_parse(orig, "/khong/co/tệp/0001.mp3")
+
+    def test_fix_locale_noop_off_mac_and_never_raises(self):
+        with mock.patch.object(osx, "IS_MAC", False):
+            self.assertEqual(osx.fix_locale(), "")
+        import locale
+        with mock.patch.object(osx, "IS_MAC", True), mock.patch.object(locale, "setlocale", side_effect=locale.Error("x")):
+            self.assertEqual(osx.fix_locale(), "")
+
+    def test_patched_parse_uses_the_helper(self):
+        """capcut._fix_mediainfo (va ban smartcut, projects) phai goi osx.mediainfo_parse."""
+        import types
+        for modname in ("capcut", "smartcut.capcut", "projects"):
+            class MI:
+                @staticmethod
+                def parse(filename, *a, **k):
+                    return types.SimpleNamespace(video_tracks=[], audio_tracks=[], image_tracks=[], general_tracks=[])
+            fake = types.ModuleType("pymediainfo")
+            fake.MediaInfo = MI
+            mod = __import__(modname, fromlist=["x"])
+            with mock.patch.dict(sys.modules, {"pymediainfo": fake}), mock.patch.object(osx, "mediainfo_parse", wraps=osx.mediainfo_parse) as mp:
+                mod._fix_mediainfo()
+                MI.parse("/tmp/x.mp3")
+                self.assertEqual(mp.call_count, 1, modname)
+
+
 if __name__ == "__main__":
     unittest.main()

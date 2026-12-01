@@ -44,10 +44,58 @@ def _startfile_shim(path, *a, **k):
     return open_path(path)
 
 
+def fix_locale():
+    """App mo bang Finder/Launchpad khong co LANG -> locale 'C' -> libmediainfo doi duong dan Unicode (co dau tieng Viet) sang byte bang wcstombs va THAT BAI
+    ('An error occured while opening .../0001.mp3 with libmediainfo'). Dat LC_CTYPE sang UTF-8. Tra ve ten locale dang dung ('' neu khong dat duoc)."""
+    if not IS_MAC:
+        return ""
+    import locale
+    try:
+        cur = locale.setlocale(locale.LC_CTYPE) or ""
+        if "UTF-8" in cur.upper() or "UTF8" in cur.upper():
+            return cur
+    except Exception:
+        pass
+    for loc in ("en_US.UTF-8", "C.UTF-8", "UTF-8"):
+        try:
+            return locale.setlocale(locale.LC_CTYPE, loc) or loc
+        except Exception:
+            continue
+    return ""
+
+
+def mediainfo_parse(orig, filename, *a, **k):
+    """Goi pymediainfo.MediaInfo.parse; tren Mac neu duong dan co ky tu khong phai ASCII ma thu vien bao loi thi thu lai: (1) dat locale UTF-8,
+    (2) cuoi cung doc qua 'duong dan tam' khong dau (symlink). Khong doi gi tren Windows / duong dan ASCII."""
+    try:
+        return orig(filename, *a, **k)
+    except RuntimeError:
+        if not IS_MAC or not isinstance(filename, (str, os.PathLike)):
+            raise
+        p = os.fspath(filename)
+        if not isinstance(p, str) or p.isascii() or not os.path.exists(p):
+            raise
+    fix_locale()
+    try:
+        return orig(filename, *a, **k)
+    except RuntimeError:
+        pass
+    import shutil, tempfile
+    d = tempfile.mkdtemp(prefix="as_mi_")
+    try:
+        ext = os.path.splitext(p)[1]
+        link = os.path.join(d, "f" + (ext if ext.isascii() else ""))
+        os.symlink(p, link)
+        return orig(link, *a, **k)
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+
+
 def install():
     """Goi 1 lan o dau chuong trinh. An toan khi goi nhieu lan va tren Windows (khong doi gi)."""
     if IS_MAC:
         os.environ["PATH"] = augment_path(os.environ.get("PATH", ""), "darwin")
+        fix_locale()
     if not hasattr(os, "startfile"):
         os.startfile = _startfile_shim                # type: ignore[attr-defined]
 

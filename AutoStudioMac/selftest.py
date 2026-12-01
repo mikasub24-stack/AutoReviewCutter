@@ -125,6 +125,30 @@ def run(app_class=None):
             shutil.rmtree(d, ignore_errors=True)
     chk("pycapcut: tạo project thử", _draft)
 
+    def _draft_vn():
+        import projects, locale
+        d = tempfile.mkdtemp(prefix="as_selftest_")
+        try:
+            sub = os.path.join(d, "tải xuống gemini dịch xong (Auto Studio)", "clips")
+            os.makedirs(sub)
+            wav = os.path.join(sub, "0001.wav")
+            with wave.open(wav, "wb") as w:
+                w.setnchannels(1)
+                w.setsampwidth(2)
+                w.setframerate(24000)
+                w.writeframes(b"\x00\x00" * 24000)
+            try:
+                locale.setlocale(locale.LC_CTYPE, "C")            # giống app mở bằng Finder: không có LANG
+            except Exception:
+                pass
+            drafts = os.path.join(d, "drafts")
+            os.makedirs(drafts)
+            projects.create_project(drafts, "selftest_vn", [dict(file=wav, pos=0.0, dur=1.0)], None, False, log=lambda s: None)
+            return "file nằm trong thư mục có dấu tiếng Việt vẫn chèn được vào CapCut"
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+    chk("pycapcut: thư mục có dấu tiếng Việt", _draft_vn)
+
     def _styled():
         import projects, looks as L, textfx
         d = tempfile.mkdtemp(prefix="as_selftest_")

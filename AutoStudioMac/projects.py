@@ -239,6 +239,10 @@ def _fix_mediainfo():
     if getattr(MI, "_ct_fixed", False):
         return
     orig = MI.parse
+    try:
+        import osx as _osx
+    except Exception:
+        _osx = None
 
     def num(v):
         if isinstance(v, (list, tuple)):
@@ -256,7 +260,7 @@ def _fix_mediainfo():
         return v
 
     def parse(filename, *a, **k):
-        info = orig(filename, *a, **k)
+        info = _osx.mediainfo_parse(orig, filename, *a, **k) if _osx else orig(filename, *a, **k)
         try:
             groups = [list(getattr(info, g, None) or []) for g in ("video_tracks", "audio_tracks", "image_tracks", "general_tracks")]
             for grp in groups:
