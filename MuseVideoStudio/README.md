@@ -142,6 +142,19 @@ Node22 trở lên: `npm ci`, `npm test`, `npm run test:ui`, `npm run dist:win`. 
 
 Các test đơn vị kiểm tra import60 cảnh, mapping ảnh, hủy job đang chờ, xóa hàng loạt, vòng đời cửa sổ, phiên mã hóa, mở Muse không phụ thuộc IP, trial/key và QR. Test trình duyệt không gọi dịch vụ Muse hoặc ngân hàng. Bản Windows unsigned được build qua GitHub Actions, tải ở Releases.
 
+## Update 1.22.0
+
+**«Bản đồ lịch sử»: làm được video DỌC 9:16 cho Shorts, TikTok, Reels.** Phản hồi: muốn làm thêm short kiểu video bản đồ dọc (bản đồ, nhân vật, phụ đề từng chữ).
+
+- **Ô «Khung hình» mới** (Ngang 16:9 / Dọc 9:16) cạnh ô «Kiểu hình video». Chọn dọc thì cả ba kiểu hình (Hoạt hình sáng, Atlas cổ, Tài liệu tối) dựng ra video 1080×1920; mặc định vẫn là ngang 1920×1080, video cũ không đổi. Lựa chọn được nhớ cho lần sau và lưu theo từng video (dựng lại vẫn đúng khung).
+- **Camera tính lại cho khung hẹp:** vùng lãnh thổ được ôm vừa bề ngang 1080 (điểm neo camera đặt thấp hơn: đồng hồ năm, thanh thời gian ở trên, thẻ lời đọc ở dưới).
+- **Bố cục dọc:** phụ đề và thẻ lời đọc xuống dòng theo bề ngang hẹp và nâng lên khỏi vùng nút của ứng dụng (khoảng 300 px đáy khung); thanh thời gian của kiểu Atlas cổ chuyển xuống dưới đồng hồ năm; khung cảnh hoạt hình có người (kiểu Hoạt hình sáng) thu vừa chiều ngang; tiêu đề mở đầu và lời cảm ơn cuối ngắt thành nhiều dòng.
+- **Xem thử trong «Xem và sửa kịch bản»** vẽ đúng khung đã chọn cho video đó. **Ảnh bìa (thumbnail) luôn 16:9**, kể cả video dọc.
+- **Gói đăng:** video dọc có sẵn hashtag #Shorts ở đầu. YouTube Shorts chỉ nhận video tối đa 3 phút nên nên chọn độ dài 1–3 phút (ô chọn có nhắc).
+- **Sửa «Tạo lại thumbnail» (bấm mà không thấy gì đổi):** trước đây nút dùng lại đúng chân dung đã lưu và bố cục cố định nên ra ảnh y hệt. Nay mỗi lần bấm: đổi kiểu (Chiến dịch → Đối đầu cho chiến tranh → Trước / Sau), đổi giai đoạn lấy làm nền, đổi bên đặt chân dung (trái / phải, tự lật để nhân vật vẫn nhìn vào bản đồ), đổi tông màu, và nhờ Muse vẽ chân dung MỚI (lời nhắc đổi dáng và ánh sáng). Muse lỗi hay hàng đợi bận thì dùng lại chân dung cũ và nói rõ trong thông báo; ảnh cũ chỉ bị thay khi ảnh mới xong. Thông báo ghi rõ «lần thứ mấy», kiểu nào, chân dung mới hay cũ.
+- Chưa có (làm ở các bản sau): nhân vật hoạt hình chibi đứng trên bản đồ, ảnh minh họa chèn theo từng đoạn, đồ vật dán (tiền, biển bán…).
+- Thêm test: tùy chọn khung và dòng thời gian dọc, camera, hashtag; ảnh bìa đổi ảnh qua 7 lần tạo lại ở 4 dạng chủ đề (`maphist-thumb-smoke`); `maphist-vertical-smoke` dựng ảnh thật bằng trình duyệt cho cả ba kiểu hình ở cả hai khung.
+
 ## Update 1.21.5
 
 **«Hoạt hình hài vui»: truyện độc đáo và cuốn hơn; bỏ hiệu ứng âm thanh và tiếng cười tự tạo.** Phản hồi: nhân vật phải đồng nhất từ đầu đến cuối; cần những pha hay; tiếng «tẹt tẹt» hiệu ứng chán, tiếng cười khán giả cứ vài giây lại nghe, chỉ cần tiếng cười của chính nhân vật; truyện phải đặc sắc, độc đáo, cuốn, không rời rạc.

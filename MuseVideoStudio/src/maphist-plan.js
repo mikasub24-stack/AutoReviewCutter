@@ -9,6 +9,9 @@
   'use strict';
   const W = 1920, H = 1080, CY = 505;                    // điểm neo camera trên màn hình (chừa chỗ cho đồng hồ năm + địa cầu ở trên, thẻ lời đọc ở dưới)
   const FIT_W = 1560, FIT_H = 640;                       // vùng nhìn thấy dành cho lãnh thổ
+  // Hai khung hình: ngang 16:9 (YouTube) và dọc 9:16 (Shorts, TikTok, Reels). CY = điểm neo camera, FIT_* = vùng dành cho lãnh thổ.
+  const LAYOUTS = { '16:9': { W, H, CY, FIT_W, FIT_H }, '9:16': { W: 1080, H: 1920, CY: 930, FIT_W: 940, FIT_H: 1060 } };
+  const layoutOf = aspect => LAYOUTS[aspect] || LAYOUTS['16:9'];
   const INTRO = 3.2, OUTRO = 4.2, TAIL = 1.0, LEAD = 0.7, MIN_ERA = 8.5, WORDS_PER_SECOND = 2.55;
   const ERA_SECONDS = 16;                                // mỗi giai đoạn dài trung bình ~16 giây
   const MIN_MINUTES = 1, MAX_MINUTES = 15, DEFAULT_MINUTES = 8;
@@ -206,7 +209,7 @@
       workers: clamp(Math.round(num(input.workers, 0)), 0, 16),   // số cửa sổ vẽ song song; 0 = tự chọn theo máy
       language: LANGUAGES.some(l => l.id === String(input.language || '')) ? String(input.language) : 'en',
       theme: THEMES.includes(String(input.theme || '')) ? String(input.theme) : 'cartoon',   // kiểu hình video: hoạt hình sáng (mặc định) hoặc atlas cổ
-      aspect: '16:9'
+      aspect: String(input.aspect || '') === '9:16' ? '9:16' : '16:9'    // khung hình: ngang 16:9 (YouTube) hoặc dọc 9:16 (Shorts, TikTok, Reels)
     };
   }
   function problems(config) {
@@ -379,11 +382,11 @@
 
   // ---------- Góc nhìn camera ----------
   // Camera = { lon, lat, span }: điểm địa lý ở tâm vùng nhìn (W/2, CY) và số độ kinh tuyến trải hết bề ngang W.
-  function fit(bb, pad = 1.18) {
+  function fit(bb, pad = 1.18, lay = LAYOUTS['16:9']) {
     const [x0, y0] = mer(bb[0], bb[1]), [x1, y1] = mer(bb[2], bb[3]);
     const dx = Math.max(x1 - x0, .02), dy = Math.max(y1 - y0, .02);
-    const S = Math.min(FIT_W / (dx * pad), FIT_H / (dy * pad));
-    const span = clamp(W / S * 180 / Math.PI, 5, 340);
+    const S = Math.min(lay.FIT_W / (dx * pad), lay.FIT_H / (dy * pad));
+    const span = clamp(lay.W / S * 180 / Math.PI, 5, 340);
     return { lon: clamp((bb[0] + bb[2]) / 2, -180, 180), lat: clamp(unmerLat((y0 + y1) / 2), -80, 80), span };
   }
   const merge = (a, b) => !a ? b : [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])];
@@ -401,28 +404,28 @@
     for (const r of rings) if (r.size >= max * .04) box = merge(box, r.bb);
     return box || u.bb;
   }
-  function viewFor(era, geo, mainUnit, kind = '', theme = '') {
+  function viewFor(era, geo, mainUnit, kind = '', theme = '', lay = LAYOUTS['16:9']) {
     if (era.view) return era.view;
     if (theme === 'docu') {          // tài liệu tối: camera zoom sát vào nơi xảy ra sự kiện (địa danh, tuyến đường); không có thì ôm các thế lực chính (face / gạch chéo); các nước láng giềng chỉ lấp nền quanh khung
       const pts = [...era.markers.map(m => m.at), ...era.routes.flatMap(r => r.points)];
-      if (pts.length) { let b = null; for (const q of pts) b = merge(b, [q[0], q[1], q[0], q[1]]); const v = fit(b, 1.75); return { ...v, span: clamp(v.span, 14, 150) }; }
+      if (pts.length) { let b = null; for (const q of pts) b = merge(b, [q[0], q[1], q[0], q[1]]); const v = fit(b, 1.75, lay); return { ...v, span: clamp(v.span, 14, 150) }; }
       let b = null;
       for (const r of era.realms) if (r.face || r.hatch) for (const key of r.units) { const ub = unitBox(geo, key); if (ub) b = merge(b, ub); }
-      if (b) { const v = fit(b, 1.3); return { ...v, span: clamp(v.span, 14, 150) }; }
+      if (b) { const v = fit(b, 1.3, lay); return { ...v, span: clamp(v.span, 14, 150) }; }
     }
     if (kind === 'explore') {        // khám phá: camera chạy theo hành trình — khung ôm các tuyến đường và địa danh của giai đoạn (không ôm cả lãnh thổ thế lực), mỗi giai đoạn một khung khác nhau
       const pts = [...(era.markers || []).map(m => m.at), ...(era.routes || []).flatMap(r => r.points)];
-      if (pts.length >= 2) { let b = null; for (const q of pts) b = merge(b, [q[0], q[1], q[0], q[1]]); const v = fit(b, 1.45); return { ...v, span: clamp(v.span, 22, 220) }; }
+      if (pts.length >= 2) { let b = null; for (const q of pts) b = merge(b, [q[0], q[1], q[0], q[1]]); const v = fit(b, 1.45, lay); return { ...v, span: clamp(v.span, 22, 220) }; }
     }
     if (kind === 'ancient') {        // cổ đại: vẫn ôm vùng văn minh nhưng không zoom quá sát (còn thấy dòng sông, biển quanh đó)
-      const v = viewFor(era, geo, mainUnit, ''); return { ...v, span: clamp(v.span, 12, 200) };
+      const v = viewFor(era, geo, mainUnit, '', '', lay); return { ...v, span: clamp(v.span, 12, 200) };
     }
     if (kind === 'war') {            // chiến tranh: khung hình bám các điểm giao tranh / tuyến hành quân của giai đoạn (không ôm cả hai phe trải khắp bản đồ), nhưng không zoom quá sát
       const pts = [...(era.markers || []).map(m => m.at), ...(era.routes || []).flatMap(r => r.points)];
-      if (pts.length >= 2) { let b = null; for (const q of pts) b = merge(b, [q[0], q[1], q[0], q[1]]); const v = fit(b, 1.6); return { ...v, span: clamp(v.span, 18, 120) }; }
+      if (pts.length >= 2) { let b = null; for (const q of pts) b = merge(b, [q[0], q[1], q[0], q[1]]); const v = fit(b, 1.6, lay); return { ...v, span: clamp(v.span, 18, 120) }; }
     }
     const box = eraBox(era, geo, mainUnit);
-    return box ? fit(box) : { lon: 10, lat: 25, span: 300 };
+    return box ? fit(box, 1.18, lay) : { lon: 10, lat: 25, span: 300 };
   }
   // Hộp bao mọi thế lực, địa danh và tuyến đường của một giai đoạn.
   function eraBox(era, geo, mainUnit) {
@@ -478,7 +481,8 @@
   const speakSeconds = text => Math.max(2, words(text) / WORDS_PER_SECOND);
 
   // durations: số giây giọng đọc từng giai đoạn (nếu có). Trả về dòng thời gian đầy đủ để vẽ.
-  function compile(script, geo, { durations = [], fps = 30, minEra = MIN_ERA } = {}) {
+  function compile(script, geo, { durations = [], fps = 30, minEra = MIN_ERA, aspect = '16:9' } = {}) {
+    const lay = layoutOf(aspect);
     const mainHit = geo && script.country ? (geo.resolve(script.country) || [])[0] : null;
     const lang = langOf(script.lang).id;
     const eras = script.eras.map((e, i) => {
@@ -487,11 +491,11 @@
     });
     eras.forEach((e, i) => { e.cut = cutOf(e, i ? eras[i - 1] : null, lang, KINDS.includes(script.kind) ? script.kind : ''); });
     let t = INTRO;
-    for (const e of eras) { e.start = t; e.end = t + e.dur; t = e.end; e.userView = Boolean(e.view); if (geo) e.view = viewFor(e, geo, mainHit, KINDS.includes(script.kind) ? script.kind : '', script.theme); else e.view = e.view || { ...WORLD_VIEW }; }
+    for (const e of eras) { e.start = t; e.end = t + e.dur; t = e.end; e.userView = Boolean(e.view); if (geo) e.view = viewFor(e, geo, mainHit, KINDS.includes(script.kind) ? script.kind : '', script.theme, lay); else e.view = e.view || { ...WORLD_VIEW }; }
     // Đế chế / Độc lập: camera ĐỨNG YÊN cả video, ôm toàn bộ phạm vi qua mọi giai đoạn — nhờ vậy người xem THẤY lãnh thổ lớn lên / thu lại (hoặc vùng đòi độc lập) thay vì bản đồ trượt theo.
     if (geo && script.theme !== 'docu' && (script.kind === 'empire' || script.kind === 'independence') && eras.length > 1 && !eras.some(e => e.userView)) {
       let box = null; for (const e of eras) box = merge(box, eraBox(e, geo, mainHit) || [0, 0, 0, 0]);
-      if (box && box[2] > box[0]) { const v = fit(box, 1.12), view = { ...v, span: clamp(v.span, 24, 300) }; if (script.kind === 'empire' || view.span <= 140) eras.forEach(e => { e.view = { ...view }; }); }   // độc lập mà bên đô hộ ở tận châu khác (khung > 140°) thì giữ khung riêng từng giai đoạn
+      if (box && box[2] > box[0]) { const v = fit(box, 1.12, lay), view = { ...v, span: clamp(v.span, 24, 300) }; if (script.kind === 'empire' || view.span <= 140) eras.forEach(e => { e.view = { ...view }; }); }   // độc lập mà bên đô hộ ở tận châu khác (khung > 140°) thì giữ khung riêng từng giai đoạn
     }
     // Mốc trên thanh thời gian: tối đa 9 mốc rải đều, luôn có giai đoạn đầu và cuối.
     const pick = [];
@@ -501,7 +505,7 @@
     const milestones = order.map((idx, k) => ({ era: idx, year: eras[idx].year, label: eras[idx].label, icon: eras[idx].icon || icons[k % icons.length] }));
     const outroStart = t;
     return {
-      kind: KINDS.includes(script.kind) ? script.kind : 'country', lang, theme: THEMES.includes(script.theme) ? script.theme : 'classic', title: script.title, subtitle: script.subtitle, hook: hookOf(script), headline: headlineOf(script), figure: flat(script.figure).slice(0, 160), outro: script.outro, country: script.country, fps, W, H,
+      kind: KINDS.includes(script.kind) ? script.kind : 'country', lang, theme: THEMES.includes(script.theme) ? script.theme : 'classic', title: script.title, subtitle: script.subtitle, hook: hookOf(script), headline: headlineOf(script), figure: flat(script.figure).slice(0, 160), outro: script.outro, country: script.country, fps, W: lay.W, H: lay.H, CY: lay.CY, aspect: lay === LAYOUTS['9:16'] ? '9:16' : '16:9',
       introEnd: INTRO, outroStart, total: outroStart + OUTRO, worldView: { ...WORLD_VIEW },
       eras, milestones,
       focus: mainHit ? mainHit.a3 : ''
@@ -976,7 +980,7 @@
     const STOP = /^(from|history|years?|story|animation|evolution|world|about|their|there|which|empire|geschichte|histoire|история)$/iu;
     const titleTags = title.split(/[^\p{L}\p{N}]+/u).filter(w => w.length >= 5 && /^\p{Lu}/u.test(w) && !STOP.test(w) && lc(w) !== lc(cw)).map(w => '#' + hashWord(w)).slice(0, 2);
     const ch = country ? P.countryHash(cw) : [];
-    const hash = [...new Map([...(ch[0] ? [ch[0]] : []), ...P.hashTop, ...ch.slice(1), ...titleTags, ...P.hash].map(h => [lc(h), h])).values()].slice(0, HASH_MAX);
+    const hash = [...new Map([...(timeline && timeline.aspect === '9:16' ? ['#Shorts'] : []), ...(ch[0] ? [ch[0]] : []), ...P.hashTop, ...ch.slice(1), ...titleTags, ...P.hash].map(h => [lc(h), h])).values()].slice(0, HASH_MAX);
     const titles = titleIdeas(script, timeline, L, opts);
     const body = [
       subtitle || title,
@@ -994,7 +998,7 @@
   }
 
   return {
-    W, H, CY, INTRO, OUTRO, LEAD, TAIL, MIN_ERA, ERA_SECONDS, MIN_MINUTES, MAX_MINUTES, DEFAULT_MINUTES, LENGTHS, MAX_ERAS, CATEGORIES, categoryOf, KINDS, inferKind, kindOf, MOODS, FLAGS, THEMES, MARKERS, ICONS, PALETTE,
+    W, H, CY, LAYOUTS, layoutOf, INTRO, OUTRO, LEAD, TAIL, MIN_ERA, ERA_SECONDS, MIN_MINUTES, MAX_MINUTES, DEFAULT_MINUTES, LENGTHS, MAX_ERAS, CATEGORIES, categoryOf, KINDS, inferKind, kindOf, MOODS, FLAGS, THEMES, MARKERS, ICONS, PALETTE,
     SCENES, TIMING, cuesOf, BATCH, NARRATION_MIN, NARRATION_MAX, buildOutlineInstruction, buildErasInstruction, extractJson, parseOutline, parseEras, checkEras, fixText, assemble,
     eraCount, options, problems, yearLabel, publishPack, hookOf, headlineOf, figureOf, CAMPAIGN_KINDS, buildTitlesInstruction, parseTitles, clock, LANGUAGES, langOf, strings, normalizeScript, compile, stateAt, counterAt, chunksOf, subtitleAt, flyCam, fit, speakSeconds, bigRingsBox, easeInOut, clamp, lerp, mer, unmerLat, hex, num, words, flat, WORLD_VIEW
   };

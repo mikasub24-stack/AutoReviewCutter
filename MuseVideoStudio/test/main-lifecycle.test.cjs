@@ -1287,7 +1287,7 @@ test('tab Động vật hoang dã · Hoạt hình hài vui: không cần giọng
     assert.equal(fake.log.bible, 0, 'lỗi đầu vào thì chưa gửi gì cho Muse');
 
     // Không cần giọng thuyết minh, không cần cài giọng Microsoft.
-    const made = await app.invoke('wildMake', { genre: 'toon', topic: 'Vịt con và ếch', signature: 'vấp vỏ chuối', story: 'satire', minutes: 7, aspect: '16:9', clipSound: 'mid', laugh: 'high', music: 'auto', musicVolume: 0.4 });
+    const made = await app.invoke('wildMake', { genre: 'toon', topic: 'Vịt con và ếch', signature: 'vấp vỏ chuối', story: 'satire', minutes: 7, aspect: '16:9', clipSound: 'mid', laugh: 'high', synth: true, music: 'auto', musicVolume: 0.4 });
     assert.match(made.storyId, /^HH-Vit-con/);
     await until(() => app.invoke('state').wild.stories[made.storyId]?.status === 'queued', 20000);
     await until(() => { const s = app.invoke('state'); return !s.starting && !s.active; }, 90000);

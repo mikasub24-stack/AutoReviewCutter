@@ -464,6 +464,7 @@ dialog::backdrop { background: #03070dcc; backdrop-filter: blur(3px); }
 .mapRealm > .restoreRunText { grid-column: 1 / -1; margin: 0; }
 .mapPreviewBox { margin: 10px 0; }
 .mapPreviewBox canvas { display: block; width: 100%; max-width: 760px; aspect-ratio: 16 / 9; border-radius: 8px; border: 1px solid var(--line); background: #000; }
+.mapPreviewBox canvas.tall { max-width: 340px; aspect-ratio: 9 / 16; }
 #mapIssues div { font-size: 11px; margin-top: 3px; }
 .restoreThumb { display: block; width: 260px; max-width: 100%; margin: 8px 0 2px; border: 1px solid var(--line); border-radius: 8px; }
 .mapGroupsHead { margin: 6px 0 8px; }

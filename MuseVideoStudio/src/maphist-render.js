@@ -7,8 +7,10 @@
   window.MapRender = {
     async init({ raw, timeline }) {
       canvas = document.getElementById('c');
+      const W = timeline.W || 1920, H = timeline.H || 1080;   // khung ngang 1920×1080 hoặc dọc 1080×1920
+      if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
       const geo = window.maphistGeo.build(raw);
-      R = window.maphistDraw.create({ canvas, geo });
+      R = window.maphistDraw.create({ canvas, geo, W, H, CY: timeline.CY });
       tl = timeline; R.setTimeline(tl);
       await Promise.all(['400 40px MapLora', '600 40px MapLora', '700 40px MapLora', 'italic 600 40px MapLora', 'italic 700 40px MapLora', '900 40px MapImpact', '400 40px MapDisplay', '800 40px MapRound', '700 40px MapLabel'].map(f => document.fonts.load(f)));
       return { frames: Math.ceil(tl.total * tl.fps) };
@@ -16,11 +18,11 @@
     // Vẽ khung i/fps. Mã hóa JPEG của khung i chạy song song với việc vẽ khung i+1.
     async frame(t, quality = .92) { R.drawFrame(t); return encode(quality); },
     // Ảnh bìa 16:9 (một khung JPEG, trả về base64): kiểu duy nhất «Trước / Sau» (giai đoạn đầu | giai đoạn cuối, bản đồ phóng to, năm RẤT TO).
-    async thumbnail({ raw, timeline, quality = .92, portrait = '' }) {
-      await this.init({ raw, timeline });
+    async thumbnail({ raw, timeline, quality = .92, portrait = '', variant = 0 }) {
+      await this.init({ raw, timeline: { ...timeline, W: 1920, H: 1080, CY: 505 } });   // ảnh bìa luôn 16:9, kể cả video dọc
       let img = null;   // chân dung nhân vật (data URL, do Muse vẽ): có thì ghép lên ảnh bìa «Chiến dịch»; lỗi giải mã thì bỏ qua, ảnh bìa vẫn ra
       if (portrait) { try { const bmp = await fetch(portrait).then(r => r.blob()).then(b => createImageBitmap(b)); img = bmp; } catch { img = null; } }
-      this.lastStyle = R.drawThumbnail({ portrait: img }) || '';   // kiểu ảnh bìa đã vẽ: campaign / clash / beforeafter (đọc bằng MapRender.lastStyle)
+      this.lastStyle = R.drawThumbnail({ portrait: img, variant }) || '';   // kiểu ảnh bìa đã vẽ: campaign / clash / beforeafter (đọc bằng MapRender.lastStyle)
       const buf = await encode(quality);
       let str = '';
       for (let i = 0; i < buf.length; i += 0x8000) str += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));

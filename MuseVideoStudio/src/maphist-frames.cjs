@@ -150,15 +150,15 @@ function createWindowFrames({ BrowserWindow, ipcMain, quality = .92, workers = 0
     }
   }
   // Một ảnh bìa tĩnh «Trước / Sau» (giai đoạn đầu | giai đoạn cuối): cửa sổ ẩn vẽ, trả về Buffer JPEG.
-  async function renderStill({ timeline, raw, quality = .92, signal, portrait = '' }) {
-    const win = makeWindow(timeline);
+  async function renderStill({ timeline, raw, quality = .92, signal, portrait = '', variant = 0 }) {
+    const win = makeWindow({ ...timeline, W: 1920, H: 1080 });   // ảnh bìa luôn 16:9
     const stop = () => destroy(win);
     signal?.addEventListener('abort', stop, { once: true });
     try {
       await win.loadFile(path.join(__dirname, 'maphist-render.html'));
       const wc = win.webContents;
       await wc.executeJavaScript('window.__mapRenderReady === true');
-      const b64 = await wc.executeJavaScript(`MapRender.thumbnail(${JSON.stringify({ raw, timeline, quality, portrait })})`);
+      const b64 = await wc.executeJavaScript(`MapRender.thumbnail(${JSON.stringify({ raw, timeline, quality, portrait, variant })})`);
       const out = Buffer.from(b64, 'base64');
       out.style = String(await wc.executeJavaScript('MapRender.lastStyle || ""').catch(() => ''));   // kiểu ảnh bìa đã vẽ (campaign / clash / beforeafter)
       return out;

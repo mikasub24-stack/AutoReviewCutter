@@ -148,7 +148,7 @@ function createMapService({ getSettings = () => ({}), voice = null, ensureAllowe
       const spoken = await speak({ script, config, dir: path.join(dir, 'giong'), signal });
       if (signal.aborted) throw Object.assign(Error('Đã dừng.'), { name: 'AbortError' });
       // 2. Dòng thời gian theo độ dài lời đọc thật
-      const timeline = Plan.compile(script, g, { durations: spoken.map(s => (s ? s.seconds : 0)), fps: FPS });
+      const timeline = Plan.compile(script, g, { durations: spoken.map(s => (s ? s.seconds : 0)), fps: FPS, aspect: config.aspect });
       const frames = Math.ceil(timeline.total * FPS);
       // 3. Vẽ + mã hóa hình
       const silent = path.join(temp, 'hinh.mp4');
@@ -221,7 +221,7 @@ function createMapService({ getSettings = () => ({}), voice = null, ensureAllowe
 
   // Ảnh bìa 16:9 (1920×1080 JPEG ≤ 2 MB, đúng giới hạn YouTube) của video đã có kịch bản: MỘT kiểu duy nhất «Trước / Sau» (giai đoạn đầu | giai đoạn cuối,
   // bản đồ phóng to vào lãnh thổ chính, hai năm RẤT TO, vết nứt tia sét ở giữa). Các kiểu cũ (đối đầu, nhân vật lớn, hoảng loạn) đã bỏ.
-  async function thumbnail({ dir, name, script: rawScript, portrait = '' }) {
+  async function thumbnail({ dir, name, script: rawScript, portrait = '', variant = 0 }) {
     if (state.busy) throw Error('Đang dựng một video bản đồ. Chờ dựng xong rồi tạo thumbnail.');
     await ensureAllowed();
     if (!renderStill) throw Error('Chưa có bộ vẽ ảnh bìa.');
@@ -231,7 +231,7 @@ function createMapService({ getSettings = () => ({}), voice = null, ensureAllowe
     const timeline = Plan.compile(script, g, { durations: [], fps: FPS });
     let buffer = null, style = '';
     for (const quality of [.92, .86, .8, .72, .64]) {
-      const shot = await renderStill({ timeline, raw: await raw(), quality, portrait });
+      const shot = await renderStill({ timeline, raw: await raw(), quality, portrait, variant });
       style = (shot && shot.style) || style;
       buffer = Buffer.from(shot);
       if (buffer.length <= 1.9e6) break;

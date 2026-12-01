@@ -78,7 +78,7 @@ const http = require('http'), fs = require('fs/promises'), zlib = require('zlib'
           }
           if (name === 'mapSaveScript') return { issues: [] };
           if (name === 'mapRender') { s.maphist.runs[data.runId].status = 'building'; Object.assign(s.maphist, { busy: true, phase: 'build', runId: data.runId }); s.maphist.build = { busy: true, progress: 'Đang vẽ khung hình 300/900 · còn khoảng 2 phút', done: 300, total: 900, preview: 'C:\\Videos\\BanDo\\History-of-Testland\\.dang-dung\\xem-truoc-0.jpg', previewAt: 111 }; setTimeout(window.push, 0); return { runId: data.runId }; }
-          if (name === 'mapThumb') { Object.assign(s.maphist.runs[data.runId], { thumb: 'C:\\Videos\\BanDo\\History-of-Testland\\thumbnail.jpg', thumbAt: 5 }); setTimeout(window.push, 0); return { file: 'C:\\Videos\\BanDo\\History-of-Testland\\thumbnail-1.jpg', variant: 1, count: 4 }; }
+          if (name === 'mapThumb') { const run = s.maphist.runs[data.runId], again = Boolean(run.thumb); Object.assign(run, { thumb: 'C:\\Videos\\BanDo\\History-of-Testland\\thumbnail.jpg', thumbAt: again ? 6 : 5 }); setTimeout(window.push, 0); return { file: run.thumb, again, variant: again ? 1 : 0, portrait: again, newPortrait: again, figure: again ? 'Genghis Khan, Mongol emperor' : '', style: again ? 'beforeafter' : 'campaign', note: '' }; }
           if (name === 'mapTitles') { Object.assign(s.maphist.runs[data.runId], { titleList: { titles: Array.from({ length: 10 }, (_, i) => ({ t: `How the Testlanders Went From Nothing to the Largest Empire ${i + 1}`, vi: `Người Testland đã đi từ con số 0 như thế nào ${i + 1}?`, why: `Có số và có kỳ tích ${i + 1}` })), best: 2, safe: 9, reason: 'Chọn số 2 vì nêu kỳ tích; chọn số 9 nếu muốn chính xác.', at: 7 } }); setTimeout(window.push, 0); return structuredClone(s); }
           if (name === 'mapPublish') { Object.assign(s.maphist.runs[data.runId], { publish: { title: 'Testland: The Full Story from Dust to Empire', description: 'A tale of Testland.', tags: ['history'], hashtags: ['#Testland', '#MapAnimation', '#History'], titles: ['Evolution of Testland: 1350 – 1945 (Map Animation)', 'The Entire History of Testland (Map Animation)'], chapters: [], partial: true } }); setTimeout(window.push, 0); return { publish: s.maphist.runs[data.runId].publish }; }
           if (name === 'mapRemove') { delete s.maphist.runs[data.runId]; return structuredClone(s); }
@@ -201,12 +201,15 @@ const http = require('http'), fs = require('fs/promises'), zlib = require('zlib'
     assert.equal(await page.locator('#mapTheme').isVisible(), true, 'form tạo video có ô «Kiểu hình video»');
     assert.equal(await page.locator('#mapTheme').inputValue(), 'cartoon', 'mặc định hoạt hình sáng');
     assert.deepEqual(await page.locator('#mapTheme option').evaluateAll(o => o.map(x => x.value)), ['cartoon', 'classic', 'docu']);
+    assert.deepEqual(await page.locator('#mapAspect option').evaluateAll(o => o.map(x => x.value)), ['16:9', '9:16'], 'ô «Khung hình»: ngang và dọc');
+    assert.equal(await page.locator('#mapAspect').inputValue(), '16:9', 'mặc định khung ngang');
+    await page.selectOption('#mapAspect', '9:16');
     await page.selectOption('#mapTheme', 'classic');
     await page.click('#mapCreate');
     await page.waitForSelector('#mapRuns .restoreRun');
     const made = await calls('mapMake');
     assert.equal(made.length, 1);
-    assert.deepEqual(made[0].data, { topic: 'History of Testland', category: '', country: 'Indonesia', minutes: 6, language: 'en', theme: 'classic', voice: 'en-US-GuyNeural', tempo: 1, music: 'C:\\Music\\epic.mp3', musicVolume: 0.2, workers: 0, auto: true });
+    assert.deepEqual(made[0].data, { topic: 'History of Testland', category: '', country: 'Indonesia', minutes: 6, language: 'en', theme: 'classic', aspect: '9:16', voice: 'en-US-GuyNeural', tempo: 1, music: 'C:\\Music\\epic.mp3', musicVolume: 0.2, workers: 0, auto: true });
     assert.match(await page.locator('#mapRuns .restoreRunText').first().textContent(), /Soạn kịch bản 2\/3/);
     assert.match(await page.locator('#mapRunHint').textContent(), /Đang soạn kịch bản · 5\/12 giai đoạn/);
     assert.equal(await page.locator('#mapCreate').isDisabled(), true);
@@ -340,6 +343,12 @@ const http = require('http'), fs = require('fs/promises'), zlib = require('zlib'
     assert.deepEqual((await calls('mapThumb'))[0].data, { runId: 'History-of-Testland' });
     assert.match(await page.locator('#toast').textContent(), /thumbnail 1920×1080/);
     assert.equal(await page.locator('#mapRuns button', { hasText: 'Tạo lại thumbnail' }).count(), 1);
+    // Bấm «Tạo lại thumbnail»: báo ngay là đang nhờ Muse vẽ chân dung mới, xong thì ảnh đổi (địa chỉ ảnh có số lần tạo mới) và thông báo nói rõ lần thứ mấy / chân dung mới.
+    assert.match(await page.locator('#mapRuns img.restoreThumb').getAttribute('src'), /\?v=5$/);
+    await page.click('#mapRuns button:has-text("Tạo lại thumbnail")');
+    await page.waitForFunction(() => /\?v=6$/.test(document.querySelector('#mapRuns img.restoreThumb')?.getAttribute('src') || ''));
+    assert.equal((await calls('mapThumb')).length, 2);
+    assert.match(await page.locator('#toast').textContent(), /Đã tạo lại thumbnail \(lần 2\).*Trước \/ Sau.*Genghis Khan MỚI/);
     await page.click('#mapRuns button:has-text("Lưu thumbnail…")'); await flush();
     assert.deepEqual((await calls('mapSave')).at(-1).data, { runId: 'History-of-Testland', thumb: true }, 'có nút lưu thumbnail như nút lưu video');
     await page.click('#mapRuns button:has-text("Mở thumbnail")'); await flush();

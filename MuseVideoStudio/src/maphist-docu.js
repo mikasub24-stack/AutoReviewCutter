@@ -239,7 +239,7 @@
     if (slide <= 0) return;
     c.save(); c.globalAlpha *= slide;
     setFont(c, 40, 900, IMPACT, 1.5); c.textAlign = 'center'; c.textBaseline = 'middle';
-    const tw = c.measureText(label).width, pw = Math.max(160, tw + 78), ph = 62, x = w / 2, y = h - 52 + (1 - slide) * 40, k = 1 + pop * .08;
+    const tw = c.measureText(label).width, pw = Math.max(160, tw + 78), ph = 62, x = w / 2, y = h - 52 - (h > w ? 300 : 0) + (1 - slide) * 40, k = 1 + pop * .08;
     c.translate(x, y); c.scale(k, k);
     c.shadowColor = 'rgba(0,0,0,.6)'; c.shadowBlur = 18; c.shadowOffsetY = 5;
     c.fillStyle = 'rgba(12,14,19,.94)'; c.beginPath(); c.roundRect(-pw / 2, -ph / 2, pw, ph, ph / 2); c.fill(); c.shadowColor = 'transparent';
@@ -268,12 +268,13 @@
   function subtitle(c, w, h, sub, slide = 1) {
     if (!sub || slide <= 0) return;
     c.save(); c.globalAlpha *= slide;
-    const sc = c.createLinearGradient(0, h - 330, 0, h); sc.addColorStop(0, 'rgba(0,0,0,0)'); sc.addColorStop(1, 'rgba(0,0,0,.62)'); c.fillStyle = sc; c.fillRect(0, h - 330, w, 330);
+    const tall = h > w, lift = tall ? 300 : 0;   // khung dọc: phụ đề nâng lên khỏi vùng nút của ứng dụng
+    const sc = c.createLinearGradient(0, h - 330 - lift, 0, h - lift * .55); sc.addColorStop(0, 'rgba(0,0,0,0)'); sc.addColorStop(1, 'rgba(0,0,0,.62)'); c.fillStyle = sc; c.fillRect(0, h - 330 - lift, w, 330 + lift);
     setFont(c, 35, 700, LABEL, .2); c.textBaseline = 'alphabetic'; c.textAlign = 'left'; c.lineJoin = 'round';
-    const words = sub.chunk.words, maxW = 1560, space = c.measureText(' ').width, lines = []; let line = [], lw = 0;
+    const words = sub.chunk.words, maxW = tall ? w - 110 : 1560, space = c.measureText(' ').width, lines = []; let line = [], lw = 0;
     words.forEach((wd, i) => { const ww = c.measureText(wd.w).width; if (line.length && lw + space + ww > maxW) { lines.push({ list: line, w: lw }); line = []; lw = 0; } line.push({ ...wd, i, width: ww }); lw += (line.length > 1 ? space : 0) + ww; });
     if (line.length) lines.push({ list: line, w: lw });
-    const lh = 50, y0 = h - 128 - (lines.length - 1) * lh, a = clamp(sub.entered, 0, 1);
+    const lh = 50, y0 = h - 128 - lift - (lines.length - 1) * lh, a = clamp(sub.entered, 0, 1);
     lines.forEach((ln, li) => {
       let px = (w - ln.w) / 2; const py = y0 + li * lh;
       for (const wd of ln.list) {

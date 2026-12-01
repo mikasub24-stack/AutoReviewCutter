@@ -480,11 +480,14 @@ test('ảnh bìa 16:9: chỉ MỘT kiểu «Trước / Sau», nén xuống ≤ 2
   assert.equal(path.basename(a.file), 'thumbnail.jpg');
   assert.ok(fs.existsSync(a.file) && fs.statSync(a.file).size <= 1.9e6, 'JPEG nhỏ hơn 2 MB (YouTube)');
   assert.ok(asked.length >= 2 && asked[0].quality > asked.at(-1).quality, 'quá nặng thì nén thêm');
-  for (const k of ['variant', 'hook', 'index', 'count', 'era']) assert.equal(k in asked[0] || k in a, false, 'đã bỏ các kiểu cũ: không còn «' + k + '»');
+  assert.equal(asked[0].variant, 3, '«Tạo lại thumbnail» truyền số lần bấm xuống bộ vẽ để mỗi lần ra ảnh khác');
+  for (const k of ['hook', 'index', 'count', 'era']) assert.equal(k in asked[0] || k in a, false, 'đã bỏ các kiểu cũ: không còn «' + k + '»');
   assert.equal('title' in asked[0] || 'years' in asked[0], false, 'ảnh bìa không nhận cả tiêu đề');
   assert.equal(asked[0].timeline.W, 1920);
   assert.equal(asked[0].timeline.H, 1080);
+  asked.length = 0;
   const again = await service.thumbnail({ dir, name: 'Thử', script: copy(sample) });
+  assert.equal(asked[0].variant, 0, 'không truyền thì là ảnh mặc định (lần đầu)');
   assert.equal(again.file, a.file, 'bấm lại ghi đè cùng một tệp');
   assert.deepEqual(fs.readdirSync(dir).filter(f => /thumbnail/.test(f)), ['thumbnail.jpg']);
   assert.equal(fs.readdirSync(dir).filter(f => f.endsWith('.tmp')).length, 0);
@@ -791,6 +794,23 @@ test('nối app: mọi việc tạo video bản đồ đều đòi gói Năm / V
   assert.match(main, /maphist:\{\.\.\.mapState,runs:settings\.mapRuns\|\|\{\},write:mapWriter\?\.status\(\)\|\|\{\},build:mapService\?\.status\(\)\|\|\{\}\}/);
 });
 
+test('«Tạo lại thumbnail»: lần bấm thứ hai trở đi vẽ chân dung MỚI, đổi biến thể, lỗi thì dùng lại chân dung cũ', () => {
+  const main = fs.readFileSync(path.join(__dirname, '../src/main.cjs'), 'utf8');
+  const i = main.indexOf('    mapThumb:'), thumb = main.slice(i, main.indexOf('\n    },', i));
+  assert.match(thumb, /const again=Boolean\(meta\.thumb\),variant=again\?\(Number\(meta\.thumbN\)\|\|0\)\+1:0/, 'đã có ảnh thì đây là lần tạo lại, tăng số lần');
+  assert.match(thumb, /mapPortrait\(id,figure,again\)/, 'tạo lại thì bắt Muse vẽ chân dung mới');
+  assert.match(thumb, /if\(again\)\{const old=await mapPortrait\(id,figure,false\)/, 'Muse lỗi hay hàng đợi bận thì dùng lại chân dung cũ');
+  assert.match(thumb, /mapService\.thumbnail\(\{[^}]*variant\}\)/, 'số lần bấm tới bộ vẽ ảnh bìa');
+  assert.match(thumb, /meta\.thumbN=variant/, 'nhớ số lần bấm để lần sau đổi tiếp');
+  assert.match(thumb, /newPortrait:/, 'báo cho giao diện biết chân dung có mới không');
+  const j = main.indexOf('async function mapPortrait'), portrait = main.slice(j, main.indexOf('mapService=createMapService', j));
+  assert.match(portrait, /if\(!fresh&&meta\.portrait&&meta\.portraitFor===figure/, 'fresh bỏ qua chân dung đã lưu');
+  assert.match(portrait, /meta\.portraitAt=Date\.now\(\)/, 'đánh dấu thời điểm vẽ chân dung mới');
+  assert.match(portrait, /Different artistic take/, 'lời nhắc đổi dáng / ánh sáng để Muse không trả lại đúng bức cũ');
+  const copyAt = portrait.indexOf('fs.copyFile(out,dest)'), failAt = portrait.indexOf("throw Error('Muse chưa vẽ được chân dung");
+  assert.ok(failAt > 0 && copyAt > failAt, 'chỉ ghi đè chân dung cũ SAU khi Muse vẽ thành công');
+});
+
 test('viết kịch bản: tài khoản rảnh được thuê và trả lại sau khi xong hoặc khi lỗi', async () => {
   let released = 0;
   const lease = () => ({ index: 2, release: () => { released++; } });
@@ -953,4 +973,25 @@ test('tách nền chân dung: chỉ bỏ nền đen nối liền mép ảnh, gi�
   const light = mk(() => 200);   // nền sáng: không tách
   assert.equal(cutBackground(light, N, N), false);
   assert.equal(at(light, 3, 3), 255);
+});
+
+// ---------- khung dọc 9:16 (Shorts, TikTok, Reels) ----------
+test('khung dọc 9:16: tùy chọn, dòng thời gian 1080×1920, camera ôm đúng khung hẹp, hashtag #Shorts', () => {
+  assert.equal(Plan.options({}).aspect, '16:9', 'mặc định vẫn là khung ngang');
+  assert.equal(Plan.options({ aspect: '9:16' }).aspect, '9:16');
+  assert.equal(Plan.options({ aspect: '4:3' }).aspect, '16:9', 'giá trị lạ về khung ngang');
+  const { script } = Plan.normalizeScript(copy(sample), geo);
+  const wide = Plan.compile(script, geo, { durations: script.eras.map(() => 12), fps: 30 });
+  const tall = Plan.compile(script, geo, { durations: script.eras.map(() => 12), fps: 30, aspect: '9:16' });
+  assert.deepEqual([wide.W, wide.H, wide.aspect], [1920, 1080, '16:9']);
+  assert.deepEqual([tall.W, tall.H, tall.aspect], [1080, 1920, '9:16']);
+  assert.ok(tall.CY > wide.CY, 'khung dọc đặt điểm neo camera thấp hơn (đồng hồ năm ở trên, thẻ lời đọc ở dưới)');
+  assert.equal(tall.total, wide.total, 'cùng kịch bản thì cùng độ dài');
+  // Mẫu là vùng rộng: vùng đất lấp đầy bề ngang, nên khung dọc hẹp hơn thì số điểm ảnh trên mỗi độ kinh tuyến phải nhỏ hơn (W / span)
+  const px = tall.eras.map((e, i) => [tall.W / e.view.span, wide.W / wide.eras[i].view.span]);
+  assert.ok(px.every(([t, w]) => t <= w + 1e-6), 'khung dọc không được phóng to hơn khung ngang: ' + JSON.stringify(px));
+  assert.ok(px.some(([t, w]) => t < w * .95), 'ít nhất một giai đoạn phải thu nhỏ rõ rệt cho vừa khung hẹp');
+  const packTall = Plan.publishPack(script, tall), packWide = Plan.publishPack(script, wide);
+  assert.equal(packTall.hashtags[0], '#Shorts');
+  assert.ok(!packWide.hashtags.includes('#Shorts'));
 });

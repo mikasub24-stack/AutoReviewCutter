@@ -24,7 +24,7 @@ const http = require('http'), fs = require('fs/promises'), zlib = require('zlib'
     await page.goto(base + '/');
     await page.waitForFunction('window.__mapRenderReady===true');
     // Trả về { kind, size, sig }: sig = ảnh thu nhỏ 48x27 để so khác biệt giữa các kiểu.
-    const shoot = (script, kind, portrait = false) => page.evaluate(async ({ raw, script, kind, portrait }) => {
+    const shoot = (script, kind, portrait = false, variant = 0) => page.evaluate(async ({ raw, script, kind, portrait, variant }) => {
       const geo = maphistGeo.build(raw), n = maphistPlan.normalizeScript(script, geo);
       if (kind) n.script.kind = kind;
       const tl = maphistPlan.compile(n.script, geo, { durations: [], fps: 30 });
@@ -33,11 +33,11 @@ const http = require('http'), fs = require('fs/promises'), zlib = require('zlib'
         const oc = new OffscreenCanvas(512, 512), g0 = oc.getContext('2d'); g0.fillStyle = '#000'; g0.fillRect(0, 0, 512, 512); g0.fillStyle = '#d8cdb8'; g0.beginPath(); g0.arc(256, 210, 130, 0, 7); g0.fill(); g0.fillRect(190, 300, 130, 120); g0.beginPath(); g0.arc(256, 560, 260, 0, 7); g0.fill();
         const blob = await oc.convertToBlob({ type: 'image/png' }); portraitUrl = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(blob); });
       }
-      const b64 = await MapRender.thumbnail({ raw, timeline: tl, quality: .9, portrait: portraitUrl });
+      const b64 = await MapRender.thumbnail({ raw, timeline: tl, quality: .9, portrait: portraitUrl, variant });
       const bin = atob(b64), bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
       const bmp = await createImageBitmap(new Blob([bytes], { type: 'image/jpeg' })), g = new OffscreenCanvas(48, 27).getContext('2d'); g.drawImage(bmp, 0, 0, 48, 27);
       return { kind: tl.kind, style: MapRender.lastStyle, size: bytes.length, head: [bytes[0], bytes[1]], sig: Array.from(g.getImageData(0, 0, 48, 27).data) };
-    }, { raw: rawWorld, script, kind, portrait });
+    }, { raw: rawWorld, script, kind, portrait, variant });
     const diff = (a, b) => { let t = 0; for (let i = 0; i < a.length; i++) t += Math.abs(a[i] - b[i]); return t / a.length; };
     const shots = {};
     for (const cat of categories) {
@@ -60,6 +60,22 @@ const http = require('http'), fs = require('fs/promises'), zlib = require('zlib'
     assert.ok(diff(shots.war.sig, warHeadShot.sig) > 1.5, `câu hỏi trên ảnh bìa phải theo kịch bản (khác ${diff(shots.war.sig, warHeadShot.sig).toFixed(1)})`);
     const indPlain = await shoot(JSON.parse(JSON.stringify(categories.find(c => c.id === 'independence').sample.script)), 'ancient');
     assert.ok(diff(shots.independence.sig, indPlain.sig) > 4, `độc lập phải khác kiểu «Trước / Sau» thường (khác ${diff(shots.independence.sig, indPlain.sig).toFixed(1)})`);
+    // «Tạo lại thumbnail»: mỗi lần bấm (variant 0, 1, 2, …) phải ra ảnh KHÁC lần trước, hợp lệ, và vòng lại đủ kiểu; variant 0 = ảnh mặc định như cũ.
+    for (const id of ['war', 'empire', 'country', 'ancient']) {
+      const cat = categories.find(c => c.id === id) || categories[0], script = () => JSON.parse(JSON.stringify(cat.sample.script));
+      const base = await shoot(script(), id === 'ancient' ? 'ancient' : undefined, true, 0), zero = await shoot(script(), id === 'ancient' ? 'ancient' : undefined, true);
+      assert.deepEqual(base.sig, zero.sig, `${id}: variant 0 phải giống mặc định`);
+      const seen = [base];
+      for (let v = 1; v <= 6; v++) {
+        const r = await shoot(script(), id === 'ancient' ? 'ancient' : undefined, true, v);
+        assert.deepEqual(r.head, [0xff, 0xd8]); assert.ok(r.size > 20000 && r.size <= 1.9 * 1024 * 1024, `${id} v${v}: cỡ ${r.size}`);
+        const prev = seen[v - 1];
+        assert.ok(diff(r.sig, prev.sig) > 2.5, `${id}: lần tạo lại ${v} phải khác lần ${v - 1} (khác ${diff(r.sig, prev.sig).toFixed(1)}, kiểu ${prev.style}→${r.style})`);
+        seen.push(r);
+      }
+      if (id !== 'ancient') assert.ok(new Set(seen.map(r => r.style)).size >= 2, `${id}: các lần tạo lại phải đổi cả kiểu (${seen.map(r => r.style)})`);   // dạng chung chỉ có «Trước / Sau»: vẫn phải khác ảnh (kiểm ở trên) nhưng không đổi kiểu
+      console.log('variants', id, seen.map(r => r.style[0]).join(''));
+    }
     assert.deepEqual(errors, [], errors.join('|'));
     console.log('maphist-thumb-smoke ok', Object.entries(shots).map(([k, v]) => `${k}:${Math.round(v.size / 1024)}KB`).join(' '));
   } finally { await browser.close(); server.close(); }

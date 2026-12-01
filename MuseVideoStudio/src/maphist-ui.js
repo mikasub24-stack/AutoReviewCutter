@@ -12,8 +12,10 @@
   // Thông báo sau khi tạo thumbnail: nói rõ ra kiểu nào và có chân dung hay không để người dùng biết ngay bản đang chạy có kiểu mới.
   const thumbMessage = r => {
     const style = { campaign: '«Chiến dịch» (bản đồ + mũi tên + câu hỏi)', clash: '«Đối đầu» (hai phe)', beforeafter: '«Trước / Sau»' }[r.style] || '';
-    const head = 'Đã tạo thumbnail 1920×1080' + (style ? ' kiểu ' + style : '');
-    if (r.portrait) return head + ', có chân dung ' + (r.figure ? String(r.figure).split(',')[0] : 'nhân vật') + ' do Muse vẽ.';
+    const head = (r.again ? 'Đã tạo lại thumbnail (lần ' + ((r.variant || 0) + 1) + ')' : 'Đã tạo thumbnail') + ' 1920×1080' + (style ? ' kiểu ' + style : '');
+    const who = r.figure ? String(r.figure).split(',')[0] : 'nhân vật';
+    if (r.portrait && r.again && !r.newPortrait) return head + ', chân dung ' + who + (r.note ? '. ' + r.note : ' (dùng lại ảnh cũ).');
+    if (r.portrait) return head + ', ' + (r.again ? 'chân dung ' + who + ' MỚI do Muse vẽ.' : 'có chân dung ' + who + ' do Muse vẽ.');
     return head + (r.note ? '. ' + r.note : '.');
   };
   const MINUTES = Plan.LENGTHS;
@@ -45,7 +47,7 @@
   const tempo = () => Math.min(1.2, Math.max(0.8, Number($('mapTempo').value) || 1));
   const musicVolume = () => Math.min(0.6, Math.max(0, Number($('mapMusicVol').value) || 0.2));
   const workers = () => Math.min(16, Math.max(0, Math.round(Number($('mapWorkers').value) || 0)));
-  const config = () => Plan.options({ topic: $('mapTopic').value, category, country: $('mapCountry').value, minutes: $('mapMinutes').value, language: lang(), theme: $('mapTheme').value });
+  const config = () => Plan.options({ topic: $('mapTopic').value, category, country: $('mapCountry').value, minutes: $('mapMinutes').value, language: lang(), theme: $('mapTheme').value, aspect: $('mapAspect').value });
   function renderCount() {
     const c = config(), n = Plan.eraCount(c.minutes);
     $('mapCount').textContent = `Video khoảng ${c.minutes} phút = khoảng ${n} giai đoạn (mỗi giai đoạn ~${Plan.ERA_SECONDS} giây). Dựng trên máy bạn: khoảng ${Math.max(2, Math.round(c.minutes * 1.8))}–${Math.max(4, Math.round(c.minutes * 3.5))} phút tùy cấu hình máy (có card đồ họa thì nhanh hơn).`;
@@ -249,6 +251,7 @@
           actions.append(button('Mở video', 'secondary', () => call('mapReveal', { runId: id })));
           actions.append(button(thumbBusy === id ? 'Đang tạo thumbnail…' : meta.thumb ? 'Tạo lại thumbnail' : 'Tạo thumbnail 16:9', 'secondary', async () => {
             thumbBusy = id; runsKey = ''; render(lastState);
+            if (meta.thumb) toast('Đang tạo lại thumbnail: đổi kiểu và nhờ Muse vẽ chân dung mới, mất khoảng 1–3 phút. Ảnh cũ giữ nguyên tới khi xong.');
             try { const r = await call('mapThumb', { runId: id }); if (r) toast(thumbMessage(r)); }
             finally { thumbBusy = ''; await refresh(); }
           }, busy || Boolean(thumbBusy)));
@@ -279,7 +282,7 @@
     if (bad.length) { toast(bad[0]); $('mapTopic').focus(); return; }
     $('mapCreate').disabled = true;
     try {
-      const fresh = await call('mapMake', { topic: c.topic, category: c.category, country: c.country, minutes: c.minutes, language: c.language, theme: c.theme, voice: $('mapVoice').value, tempo: tempo(), music, musicVolume: musicVolume(), workers: workers(), auto: $('mapAuto').checked });
+      const fresh = await call('mapMake', { topic: c.topic, category: c.category, country: c.country, minutes: c.minutes, language: c.language, theme: c.theme, aspect: c.aspect, voice: $('mapVoice').value, tempo: tempo(), music, musicVolume: musicVolume(), workers: workers(), auto: $('mapAuto').checked });
       if (fresh) {
         $('mapForm').open = false;
         toast(!c.topic ? 'Muse đang chọn chủ đề và soạn kịch bản. Tên video sẽ hiện ở danh sách ngay khi có dàn ý.' : $('mapAuto').checked ? 'Muse đang soạn kịch bản. Các bước sau (vẽ bản đồ, giọng đọc, nhạc) tự chạy, bạn không cần bấm gì thêm.' : 'Muse đang soạn kịch bản. Xong bạn bấm «Xem và sửa kịch bản» để kiểm tra rồi mới dựng.');
@@ -362,9 +365,11 @@
     try {
       edit.script.theme = themeOf($('mapEditTheme').value);
       const { script } = Plan.normalizeScript(JSON.parse(JSON.stringify(edit.script)), geo);
-      const tl = Plan.compile(script, geo, { durations: [], fps: 30 });
+      const tl = Plan.compile(script, geo, { durations: [], fps: 30, aspect: edit.aspect });
       const cv = $('mapPreview');
-      if (!previewDraw || previewDraw.geo !== geo) previewDraw = { geo, lib: Draw.create({ canvas: cv, geo }) };
+      if (cv.width !== tl.W || cv.height !== tl.H) { cv.width = tl.W; cv.height = tl.H; previewDraw = null; }   // khung dọc: canvas xem thử đổi sang 1080×1920
+      cv.classList.toggle('tall', tl.H > tl.W);
+      if (!previewDraw || previewDraw.geo !== geo) previewDraw = { geo, lib: Draw.create({ canvas: cv, geo, W: tl.W, H: tl.H, CY: tl.CY }) };
       previewDraw.lib.setTimeline(tl);
       await Promise.all(['700 40px MapLora', '900 40px MapImpact', '400 40px MapDisplay', '700 40px MapLabel'].map(f => document.fonts.load(f)));
       const e = tl.eras[Math.min(i, tl.eras.length - 1)];
@@ -384,7 +389,7 @@
   async function openEditor(runId) {
     const r = await call('mapScript', { runId });
     if (!r || !r.script) { if (r) toast('Chưa có kịch bản để sửa.'); return; }
-    edit = { runId, script: r.script, issues: r.issues || [] };
+    edit = { runId, script: r.script, issues: r.issues || [], aspect: r.meta && r.meta.aspect === '9:16' ? '9:16' : '16:9' };
     for (const era of edit.script.eras) for (const realm of era.realms) delete realm.units;
     $('mapPreviewBox').hidden = true;
     drawEditor();
@@ -419,10 +424,11 @@
   $('mapMusicVol').value = String(saved.musicVolume == null ? 0.2 : saved.musicVolume);
   $('mapWorkers').value = String(saved.workers || 0);
   $('mapTheme').value = themeOf(saved.theme);
+  $('mapAspect').value = saved.aspect === '9:16' ? '9:16' : '16:9';
   $('mapAuto').checked = saved.auto !== false;
   const showTempo = () => { $('mapTempoOut').textContent = tempo().toFixed(2) + '×'; };
   showTempo(); renderMusic(); renderCount(); renderGroups(); renderTopics();
-  const remember = () => { saved = { ...saved, topic: $('mapTopic').value, category, country: $('mapCountry').value, minutes: $('mapMinutes').value, tempo: tempo(), musicVolume: musicVolume(), workers: workers(), music, language: lang(), theme: $('mapTheme').value, auto: $('mapAuto').checked }; persist(); };
+  const remember = () => { saved = { ...saved, topic: $('mapTopic').value, category, country: $('mapCountry').value, minutes: $('mapMinutes').value, tempo: tempo(), musicVolume: musicVolume(), workers: workers(), music, language: lang(), theme: $('mapTheme').value, aspect: $('mapAspect').value, auto: $('mapAuto').checked }; persist(); };
   $('mapMinutes').onchange = () => { remember(); renderCount(); };
   $('mapTopic').oninput = () => { remember(); renderCount(); renderTopics(); };
   $('mapCountry').oninput = remember;
@@ -430,6 +436,7 @@
   $('mapMusicVol').oninput = remember;
   $('mapWorkers').onchange = remember;
   $('mapTheme').onchange = remember;
+  $('mapAspect').onchange = remember;
   $('mapAuto').onchange = remember;
   // Nhớ giọng riêng cho từng ngôn ngữ; chỉ ghi khi người dùng tự đổi giọng (đổi ngôn ngữ thì ô giọng còn giữ giọng ngôn ngữ cũ, không được ghi nhầm).
   $('mapVoice').onchange = () => { saved = { ...saved, voices: { ...(saved.voices || {}), [lang()]: $('mapVoice').value } }; remember(); };
