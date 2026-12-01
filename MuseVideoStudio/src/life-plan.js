@@ -1,0 +1,538 @@
+/* Tab «Truyện đời thường»: lập kế hoạch truyện.
+   Muse viết truyện thành JSON (dàn ý → từng lượt vài cảnh) bằng một BỘ TỪ VỰNG CỐ ĐỊNH (bối cảnh, vai, tư thế, nét mặt) để bộ vẽ canvas (life-draw.js)
+   vẽ được; file này: tùy chọn, soạn lời nhờ Muse, đọc + chuẩn hóa JSON, dựng dòng thời gian theo độ dài giọng đọc, phụ đề, gói đăng YouTube.
+   Không dùng DOM/Node API nên chạy được ở tiến trình chính, giao diện và kiểm thử. */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.lifePlan = factory();
+})(typeof window !== 'undefined' ? window : globalThis, function () {
+  'use strict';
+
+  const MIN_MINUTES = 6, MAX_MINUTES = 25, DEFAULT_MINUTES = 12;
+  const SCENE_SECONDS = 22;            // một cảnh dài khoảng ngần này giây (lời đọc ~55 từ)
+  const BATCH = 4;                     // số cảnh Muse viết chi tiết mỗi lượt
+  const NARRATION_MIN = 38, NARRATION_MAX = 95;
+  const LEAD = 0.5, TAIL = 0.7;        // lặng trước lời đọc / sau lời đọc của mỗi cảnh (giây)
+  const FPS = 30;
+  const DONE_LINE = /^\W*MSDONE[0-9a-f]+\W*$/i;
+
+  // ---------------------------------------------------------------- từ vựng (phải khớp life-draw.js / life-places.js; có test đối chiếu)
+  const ROLES = {
+    elder_man: 'người đàn ông lớn tuổi, tóc bạc, áo len xanh, khăn quàng vàng, túi đeo chéo (thường là người kể «me»)',
+    elder_woman: 'người phụ nữ lớn tuổi, tóc bạc ngắn, áo xanh lục, có gậy (người kể «me» nếu người kể là nữ)',
+    young_man: 'chàng trai trẻ, áo hoodie xám, ba lô, tai nghe',
+    young_woman: 'cô gái trẻ, tóc dài, áo hồng',
+    man: 'người đàn ông trung niên (áo màu ngẫu nhiên)',
+    woman: 'người phụ nữ trung niên, tóc dài (áo màu ngẫu nhiên)',
+    friend: 'bà bạn già đeo kính, khăn đỏ, tóc bạc',
+    clerk: 'nhân viên (áo sơ mi sáng, thẻ đeo cổ, tóc búi): thu ngân, lễ tân, bác sĩ, thầy cô…',
+    colleague: 'đồng nghiệp trẻ (tóc đuôi ngựa)',
+    child: 'đứa trẻ nhỏ'
+  };
+  const ROLE_ALIAS = { narrator: 'elder_man', me: 'elder_man', grandpa: 'elder_man', old_man: 'elder_man', elderly_man: 'elder_man', grandfather: 'elder_man', grandma: 'elder_woman', grandmother: 'elder_woman', old_woman: 'elder_woman', elderly_woman: 'elder_woman', boy: 'young_man', teen: 'young_man', teenager: 'young_man', girl: 'young_woman', waiter: 'man', waitress: 'woman', friend_woman: 'friend', staff: 'clerk', cashier: 'clerk', receptionist: 'clerk', doctor: 'clerk', nurse: 'clerk', teacher: 'clerk', kid: 'child', son: 'man', daughter: 'young_woman', husband: 'elder_man', wife: 'elder_woman', neighbor: 'man', neighbour: 'man', stranger: 'man', boss: 'man', manager: 'man', granddaughter: 'child', grandson: 'child' };
+
+  const FACES = { neutral: 'bình thường', smile: 'cười mỉm', grin: 'cười tươi/cười gượng', surprise: 'ngạc nhiên', worried: 'lo lắng', stiff: 'gượng gạo/ngượng', sad: 'buồn', laugh: 'cười phá lên (nhắm mắt)', think: 'suy nghĩ', sleepy: 'nhắm mắt/mệt/ngủ gật' };
+  const FACE_ALIAS = { happy: 'smile', glad: 'smile', shocked: 'surprise', surprised: 'surprise', embarrassed: 'stiff', awkward: 'stiff', angry: 'stiff', upset: 'sad', tired: 'sleepy', laughing: 'laugh', thoughtful: 'think', nervous: 'worried', warm: 'smile', proud: 'smile', calm: 'neutral', curious: 'think' };
+
+  // sit = tư thế ngồi; rail = cần tay vịn (chỉ tàu); table = cần mặt bàn (chỉ quán ăn, văn phòng)
+  const POSES = {
+    stand: { d: 'đứng thả lỏng' }, stand_rail: { d: 'đứng, một tay nắm tay vịn', rail: 1 }, stand_cup: { d: 'đứng cầm cốc cà phê' }, stand_rail_cup: { d: 'đứng nắm tay vịn, tay kia cầm cốc', rail: 1 },
+    stand_phone: { d: 'đứng cúi nhìn điện thoại' }, sit: { d: 'ngồi, tay đặt lên đùi', sit: 1 }, sit_phone: { d: 'ngồi cúi nhìn điện thoại', sit: 1 }, sit_table: { d: 'ngồi, hai tay đặt lên bàn', sit: 1, table: 1 },
+    sit_cup: { d: 'ngồi cầm cốc trên bàn', sit: 1, table: 1 }, offer: { d: 'đưa tay mời («mời bác ngồi», «đây ạ»)' }, offer_seated: { d: 'ngồi, với tay ra phía trước', sit: 1, table: 1 }, wave: { d: 'vẫy tay (chào, hoặc «không cần đâu»)' },
+    wave_rail_cup: { d: 'vẫy tay trong khi tay kia nắm tay vịn/cầm cốc', rail: 1 }, shrug: { d: 'nhún vai, xòe hai tay' }, point: { d: 'giơ tay chỉ / đang giải thích' }, chest: { d: 'đặt tay lên ngực (xúc động, chân thành)' },
+    hold_up: { d: 'giơ một vật lên cho người khác xem' }, sit_hold_up: { d: 'ngồi, giơ một vật lên', sit: 1, table: 1 }, hold_photo: { d: 'hai tay cầm tấm ảnh' }, walk: { d: 'đi bộ' }, walk_cane: { d: 'đi bộ chống gậy' },
+    stand_cane: { d: 'đứng chống gậy' }, walk_bag: { d: 'đi bộ xách túi' }, stand_bag: { d: 'đứng xách túi' }, hold_menu: { d: 'ngồi cầm thực đơn', sit: 1, table: 1 }, hug_self: { d: 'tự ôm vai (lạnh, cô đơn)' }, sit_slump: { d: 'ngồi gục xuống, mệt mỏi', sit: 1 }
+  };
+  const POSE_ALIAS = { standing: 'stand', sitting: 'sit', holding_rail: 'stand_rail', hold_rail: 'stand_rail', hold_cup: 'stand_cup', coffee: 'stand_cup', phone: 'sit_phone', look_phone: 'stand_phone', offer_seat: 'offer', gesture: 'offer', refuse: 'wave', say_no: 'wave', shake: 'wave', walking: 'walk', cane: 'walk_cane', talk: 'point', eat: 'sit_table', drink: 'sit_cup', read_menu: 'hold_menu', show: 'hold_up', photo: 'hold_photo', hand_on_chest: 'chest' };
+  // Tư thế đứng tương đương khi tư thế ngồi không có chỗ ngồi; tư thế thay thế khi bối cảnh không có tay vịn / mặt bàn.
+  const STAND_OF = { sit: 'stand', sit_phone: 'stand_phone', sit_table: 'stand', sit_cup: 'stand_cup', offer_seated: 'offer', sit_hold_up: 'hold_up', hold_menu: 'stand', sit_slump: 'hug_self' };
+  const NO_RAIL = { stand_rail: 'stand', stand_rail_cup: 'stand_cup', wave_rail_cup: 'wave' };
+  const NO_TABLE = { sit_table: 'sit', sit_cup: 'sit', offer_seated: 'sit', sit_hold_up: 'sit', hold_menu: 'sit' };
+
+  const FX = ['question', 'exclaim', 'idea', 'sweat', 'heart', 'sparkle'];
+  const CAMS = { push: 'máy quay tiến lại gần dần', pull: 'máy quay lùi ra xa dần', pan_l: 'lia từ phải sang trái', pan_r: 'lia từ trái sang phải', hold: 'đứng yên', close: 'cận mặt ở cuối cảnh (cho khoảnh khắc xúc động)' };
+  const TODS = { morning: 'sáng sớm', day: 'ban ngày', evening: 'hoàng hôn', night: 'ban đêm' };
+  const MOODS = { warm: 'ấm áp', cool: 'lạnh/buồn', sad: 'buồn', '': 'trung tính' };
+
+  const seq = (prefix, n) => Array.from({ length: n }, (_, i) => prefix + (i + 1));
+  const PLACES = {
+    train: { label: 'toa tàu điện buổi đi làm', seats: seq('seat', 8), stands: [...seq('stand', 5), 'door'], rail: 1, extras: 1 },
+    cafe: { label: 'quán cà phê / quán ăn (có bàn, cửa sổ nhìn ra phố)', seats: seq('seat', 4), stands: [...seq('stand', 3), 'door'], table: 1 },
+    home: { label: 'trong nhà (phòng khách có ghế sofa, gương, kệ ảnh)', seats: seq('sofa', 3), stands: [...seq('stand', 5), 'door'] },
+    office: { label: 'văn phòng / nơi làm việc (bàn làm việc, cửa sổ, bảng ghim)', seats: seq('seat', 2), stands: [...seq('stand', 4), 'door'], table: 1 },
+    museum: { label: 'phòng triển lãm / thư viện / nơi trang nghiêm (tranh trên tường, ghế dài)', seats: seq('seat', 2), stands: [...seq('stand', 5), 'door'] },
+    street: { label: 'vỉa hè phố (cửa hàng, cột đèn, trạm xe buýt có ghế)', seats: seq('seat', 2), stands: [...seq('stand', 5), 'door'] },
+    park: { label: 'công viên (cây, lối đi, ghế đá)', seats: seq('seat', 3), stands: seq('stand', 5) }
+  };
+  const PLACE_ALIAS = { kitchen: 'home', bedroom: 'home', livingroom: 'home', living_room: 'home', house: 'home', apartment: 'home', room: 'home', hallway: 'home', bus: 'train', subway: 'train', metro: 'train', station: 'train', tram: 'train', commute: 'train', restaurant: 'cafe', diner: 'cafe', bakery: 'cafe', coffee_shop: 'cafe', coffeeshop: 'cafe', shop: 'cafe', store: 'cafe', bar: 'cafe', pub: 'cafe', canteen: 'cafe', workplace: 'office', school: 'office', classroom: 'office', clinic: 'office', hospital: 'office', bank: 'office', reception: 'office', gallery: 'museum', library: 'museum', church: 'museum', hall: 'museum', theater: 'museum', theatre: 'museum', temple: 'museum', road: 'street', sidewalk: 'street', city: 'street', market: 'street', town: 'street', bus_stop: 'street', village: 'street', crosswalk: 'street', garden: 'park', playground: 'park', beach: 'park', lake: 'park', forest: 'park', yard: 'park', cemetery: 'park', outdoors: 'park' };
+
+  const CATEGORIES = [
+    { id: 'kindness', label: 'Lòng tốt giữa người lạ', ask: 'một khoảnh khắc tử tế nhỏ giữa hai người xa lạ khiến người kể nghĩ mãi' },
+    { id: 'aging', label: 'Cảm giác già đi', ask: 'lần đầu tiên người kể nhận ra mình đã già (ai đó nhường chỗ, gọi bằng «ông/bà», không theo kịp công nghệ…)' },
+    { id: 'family', label: 'Gia đình & con cháu', ask: 'một chuyện gia đình lặng lẽ (cháu, con trưởng thành, bố mẹ già, bữa cơm)' },
+    { id: 'friends', label: 'Bạn cũ', ask: 'tình bạn lâu năm: gặp lại bạn cũ, một lời hẹn, một lá thư' },
+    { id: 'work', label: 'Công việc & nghỉ hưu', ask: 'chuyện đi làm, ngày cuối đi làm, hoặc những tháng đầu nghỉ hưu' },
+    { id: 'memory', label: 'Kỷ vật & ký ức', ask: 'một món đồ cũ hoặc một nơi chốn đánh thức ký ức' }
+  ];
+  const categoryOf = id => CATEGORIES.find(c => c.id === String(id || '')) || null;
+
+  // ---------------------------------------------------------------- tiện ích
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const flat = s => String(s == null ? '' : s).normalize('NFC').replace(/\s+/g, ' ').trim();
+  const words = s => (flat(s).match(/[^\s]+/g) || []).length;
+  const num = (v, fallback = null) => { const n = typeof v === 'string' ? Number(v.replace(/[,_\s]/g, '')) : Number(v); return Number.isFinite(n) ? n : fallback; };
+  const key = s => flat(s).toLowerCase().replace(/[\s\-]+/g, '_').replace(/[^a-z0-9_]/g, '');
+  const slug = s => key(s).slice(0, 24);
+  const fixable = (message, fix) => Object.assign(Error(message), { fixable: true, fix });
+
+  const sceneCount = minutes => clamp(Math.round(clamp(num(minutes, DEFAULT_MINUTES), MIN_MINUTES, MAX_MINUTES) * 60 / SCENE_SECONDS), 8, 70);
+
+  function options(input = {}) {
+    return {
+      topic: flat(input.topic).slice(0, 300),               // để trống = Muse tự chọn đề tài
+      category: categoryOf(input.category) ? String(input.category) : '',
+      minutes: clamp(Math.round(num(input.minutes, DEFAULT_MINUTES)), MIN_MINUTES, MAX_MINUTES),
+      narrator: ['man', 'woman'].includes(String(input.narrator || '')) ? String(input.narrator) : '',   // giới tính người kể; để trống = Muse chọn
+      avoid: (Array.isArray(input.avoid) ? input.avoid : []).map(x => flat(x).slice(0, 120)).filter(Boolean).slice(0, 30),
+      titles: (Array.isArray(input.titles) ? input.titles : []).map(x => flat(x).slice(0, 120)).filter(Boolean).slice(-12),
+      voice: flat(input.voice).slice(0, 80),
+      tempo: clamp(num(input.tempo, 1), .7, 1.3),
+      music: String(input.music || '').slice(0, 600),
+      musicVolume: clamp(num(input.musicVolume, .18), 0, 1),
+      workers: clamp(Math.round(num(input.workers, 0)), 0, 16),
+      language: 'en'
+    };
+  }
+  function problems(config) {
+    const out = [];
+    if (config.topic && config.topic.length < 5) out.push('Đề tài quá ngắn. Gõ rõ hơn (ví dụ: The first time someone offered me their seat) hoặc để trống cho Muse tự chọn.');
+    return out;
+  }
+
+  // ---------------------------------------------------------------- chuẩn hóa tên theo từ vựng
+  const placeKnown = name => Boolean(PLACES[key(name)] || PLACE_ALIAS[key(name)]);
+  function placeOf(name) {
+    const k = key(name);
+    if (PLACES[k]) return k;
+    if (PLACE_ALIAS[k]) return PLACE_ALIAS[k];
+    for (const [alias, to] of Object.entries(PLACE_ALIAS)) if (k.includes(alias)) return to;
+    for (const p of Object.keys(PLACES)) if (k.includes(p)) return p;
+    return 'home';
+  }
+  const roleKnown = name => Boolean(ROLES[key(name)] || ROLE_ALIAS[key(name)]);
+  function roleOf(name, id = '') {
+    const k = key(name);
+    if (ROLES[k]) return k;
+    if (ROLE_ALIAS[k]) return ROLE_ALIAS[k];
+    const t = k + ' ' + key(id);
+    if (/elder|old|grand/.test(t)) return /wom|she|grandma|lady/.test(t) ? 'elder_woman' : 'elder_man';
+    if (/child|kid|baby/.test(t)) return 'child';
+    if (/young|teen/.test(t)) return /wom|girl|she/.test(t) ? 'young_woman' : 'young_man';
+    return /wom|girl|she|lady|mother|mom|wife/.test(t) ? 'woman' : 'man';
+  }
+  const faceKnown = name => Boolean(FACES[key(name)] || FACE_ALIAS[key(name)]);
+  const faceOf = name => FACES[key(name)] ? key(name) : (FACE_ALIAS[key(name)] || 'neutral');
+  const poseKnown = name => Boolean(POSES[key(name)] || POSE_ALIAS[key(name)]);
+  function poseOf(name) {
+    const k = key(name);
+    if (POSES[k]) return k;
+    if (POSE_ALIAS[k]) return POSE_ALIAS[k];
+    if (/sit/.test(k)) return /phone/.test(k) ? 'sit_phone' : 'sit';
+    if (/wave|no/.test(k) && !/stand/.test(k)) return 'wave';
+    if (/point/.test(k)) return 'point';
+    if (/walk/.test(k)) return 'walk';
+    if (/phone/.test(k)) return 'stand_phone';
+    return 'stand';
+  }
+  const camOf = name => CAMS[key(name)] ? key(name) : ({ zoom_in: 'push', zoom_out: 'pull', pan_left: 'pan_l', pan_right: 'pan_r', static: 'hold', still: 'hold', closeup: 'close', close_up: 'close' }[key(name)] || '');
+  const todOf = name => TODS[key(name)] ? key(name) : ({ dawn: 'morning', sunrise: 'morning', noon: 'day', afternoon: 'day', sunset: 'evening', dusk: 'evening', midnight: 'night' }[key(name)] || 'day');
+  const moodOf = name => ({ warm: 'warm', cool: 'cool', sad: 'sad', cold: 'cool', gloomy: 'sad', happy: 'warm' }[key(name)] || '');
+  const fxOf = name => FX.includes(key(name)) ? key(name) : '';
+
+  // Tên chỗ đứng/ngồi → tên có thật trong bối cảnh (ghế = seat/sofa/chair/bench…, chỗ đứng = stand/door/…), tránh trùng chỗ đang có người.
+  function slotFor(placeName, wanted, { seated = false, taken = new Set() } = {}) {
+    const P = PLACES[placeName] || PLACES.home, all = [...P.seats, ...P.stands];
+    const w = key(wanted);
+    let list = null, idx = 0;
+    if (all.includes(w)) { list = P.seats.includes(w) ? P.seats : P.stands; idx = list.indexOf(w); }
+    else {
+      const m = /^([a-z]+?)_?(\d+)?$/.exec(w) || [];
+      const word = m[1] || '', n = m[2] ? Number(m[2]) - 1 : 0;
+      if (/^(seat|sofa|chair|bench|stool|couch|table|desk|sit)/.test(word)) { list = P.seats; idx = n; }
+      else if (/^(door|exit|entrance|doorway)/.test(word) && P.stands.includes('door')) return { name: 'door', seat: false };
+      else if (/^(left|right|center|centre|middle)/.test(word)) { list = P.stands; idx = word === 'left' ? 0 : word === 'right' ? list.length - 1 : Math.floor(list.length / 2); }
+      else { list = seated ? P.seats : P.stands; idx = n; }
+    }
+    idx = clamp(idx, 0, list.length - 1);
+    let pick = list[idx];
+    const free = (names, from) => { const order = names.map((_, i) => i).sort((a, b) => Math.abs(a - from) - Math.abs(b - from) || a - b); return order.map(i => names[i]).find(nm => !taken.has(nm)); };
+    if (taken.has(pick)) pick = free(list, idx) || pick;
+    return { name: pick, seat: P.seats.includes(pick) };
+  }
+
+  // ---------------------------------------------------------------- tách câu / phụ đề / nhịp
+  function splitSentences(text) {
+    const guard = flat(text).replace(/\b(Mr|Mrs|Ms|Dr|St|Jr|Sr|vs|etc|No)\./g, '$1\u0001');
+    const parts = guard.split(/(?<=[.!?…]["”’')\]]?)\s+(?=["“‘'(\[]?[A-Z0-9])/).map(s => s.replace(/\u0001/g, '.').trim()).filter(Boolean);
+    return parts.length ? parts : [flat(text)];
+  }
+  // Trọng số thời gian của câu: số từ, dấu phẩy ngắt hơi, dấu chấm dừng lâu hơn.
+  const weightOf = s => words(s) + 0.5 * (s.match(/[,;:—–]/g) || []).length + (/[.!?…]["”’')\]]?$/.test(s) ? 1.4 : .4);
+  // → [{ t0, t1 }] (giây tính từ đầu lời đọc) cho từng câu, trải đều theo trọng số trong `spoken` giây.
+  function sentenceTimes(sentences, spoken) {
+    const w = sentences.map(weightOf), sum = w.reduce((a, b) => a + b, 0) || 1;
+    let acc = 0;
+    return w.map(x => { const t0 = acc / sum * spoken; acc += x; return { t0, t1: acc / sum * spoken }; });
+  }
+  // Câu dài quá thì cắt đôi ở dấu phẩy gần giữa để phụ đề không quá 2–3 dòng.
+  function captionPieces(sentence, max = 120) {
+    if (sentence.length <= max) return [sentence];
+    const mid = sentence.length / 2;
+    let best = -1;
+    for (let i = 0; i < sentence.length; i++) if (/[,;—–]/.test(sentence[i]) && sentence[i + 1] === ' ' && (best < 0 || Math.abs(i - mid) < Math.abs(best - mid))) best = i;
+    if (best < 30 || best > sentence.length - 30) return [sentence];
+    return [sentence.slice(0, best + 1).trim(), sentence.slice(best + 1).trim()];
+  }
+  const estimateSpoken = text => Math.max(3, words(text) / 2.55 + 0.4);
+
+  // ---------------------------------------------------------------- Muse: soạn lời
+  const tail = marker => marker ? [`(dòng cuối cùng của trả lời chỉ gồm đúng một từ: MSDONE${marker})`] : [];
+  const vocabText = place => {
+    const P = PLACES[place];
+    return `«${place}» = ${P.label}. Chỗ ngồi: ${P.seats.join(', ')}. Chỗ đứng: ${P.stands.join(', ')}.${P.rail ? ' Có tay vịn (stand_rail…).' : ''}${P.table ? ' Có bàn (sit_table, sit_cup, hold_menu…).' : ''}`;
+  };
+  const poseList = () => Object.entries(POSES).map(([k, v]) => `${k} (${v.d})`).join('; ');
+  const faceList = () => Object.entries(FACES).map(([k, v]) => `${k} (${v})`).join('; ');
+  const roleList = () => Object.entries(ROLES).map(([k, v]) => `${k} = ${v}`).join('\n   ');
+
+  const STYLE_GUIDE = [
+    'PHONG CÁCH KÊNH «The Quiet Years» (khán giả 50–70 tuổi nói tiếng Anh, xem trên TV/điện thoại, thích chuyện đời thường chân thật):',
+    '- Người kể xưng «I», giọng ấm, chậm rãi, hơi tự giễu mình, như đang kể cho một người bạn bên tách trà. Câu ngắn, từ dễ, không từ lóng, không chửi thề, không chính trị.',
+    '- Mở bằng một chi tiết cụ thể (giờ, nơi, một câu nói) khiến người xem muốn nghe tiếp; KHÔNG mở bằng «Hello everyone» hay lời chào.',
+    '- Chuyện nhỏ nhưng chạm: một khoảnh khắc ngượng ngùng / xúc động / buồn cười, có chuyển biến trong lòng người kể. Không kịch tính giả, không phản diện, không nhân vật phải chết.',
+    '- Cảnh nào cũng có chi tiết giác quan (mùi cà phê, tiếng tàu, ánh nắng…) và ít nhất một câu thoại hoặc một suy nghĩ thật của người kể.',
+    '- Đoạn cuối: một nhận ra nhẹ nhàng (không giảng đạo), rồi MỘT câu hỏi mời khán giả kể lại chuyện của họ trong phần bình luận.'
+  ];
+
+  function buildOutlineInstruction(config, { marker = '', fix = '' } = {}) {
+    const n = sceneCount(config.minutes);
+    const places = Object.keys(PLACES).map(p => `   ${vocabText(p)}`);
+    const narrator = config.narrator === 'woman' ? 'Người kể «me» là PHỤ NỮ lớn tuổi (role elder_woman).' : config.narrator === 'man' ? 'Người kể «me» là ĐÀN ÔNG lớn tuổi (role elder_man).' : 'Người kể «me» là một người lớn tuổi: role elder_man hoặc elder_woman, chọn theo câu chuyện.';
+    const cat = categoryOf(config.category);
+    return [
+      'Bạn là biên kịch cho kênh YouTube «The Quiet Years»: truyện đời thường kể bằng tranh minh họa động, lời đọc TIẾNG ANH. Hãy lập DÀN Ý một truyện ngắn về đề tài ở cuối tin nhắn này.',
+      '',
+      ...STYLE_GUIDE,
+      '',
+      'QUY TẮC',
+      `1. Chữ trong JSON (title, hook, summary…) viết bằng TIẾNG ANH, trừ «note» của nhân vật.`,
+      `2. Có khoảng ${n} cảnh (lệch tối đa ${Math.max(2, Math.round(n * .1))}), mỗi cảnh sau này là ~${SCENE_SECONDS} giây lời đọc. Mỗi cảnh là MỘT khoảnh khắc nhìn thấy được trong MỘT bối cảnh; đổi bối cảnh khi người kể đi chỗ khác hoặc nhớ lại. Đừng nhảy bối cảnh liên tục: nhiều cảnh liền nhau ở cùng một nơi là tốt.`,
+      `3. Chỉ dùng các bối cảnh sau (đúng tên tiếng Anh bên trái), vì phần mềm chỉ vẽ được những nơi này:\n${places.join('\n')}`,
+      `4. «tod» là một trong: ${Object.keys(TODS).join(', ')}.`,
+      `5. Nhân vật (cast): tối đa 5 người, mỗi người có «id» ngắn không dấu (ví dụ me, young, clerk) và «role» CHỌN TRONG:\n   ${roleList()}`,
+      `   ${narrator} Người kể có id đúng là «me» và có mặt ở hầu hết các cảnh.`,
+      '6. Dàn ý phải có: mở truyện cuốn hút (cảnh 1), tình huống nhỏ dần lớn lên, khoảnh khắc chạm (khoảng 2/3 truyện), và kết nhẹ nhàng.',
+      '7. Chỉ trả lời DUY NHẤT một khối JSON, không viết thêm câu dẫn hay giải thích, đúng khuôn:',
+      '{"title":"<tiêu đề YouTube tiếng Anh, 45–85 ký tự, cụ thể và gợi tò mò, kiểu «The First Time Someone Offered Me Their Seat»>","hook":"<1 câu mở đầu hút người xem>","cast":[{"id":"me","role":"elder_man","note":"<tên, tuổi, nghề, tính cách — tiếng Việt cũng được>"}],"scenes":[{"n":1,"place":"train","tod":"morning","title":"<tên cảnh, 2–6 từ>","summary":"<chuyện gì xảy ra, ai làm gì, 1–2 câu>"}]}',
+      ...tail(marker),
+      ...(fix ? ['', 'SỬA LỖI – lần trước còn lỗi sau; viết lại ĐỦ toàn bộ khối JSON:', fix] : []),
+      '',
+      ...(config.topic
+        ? [`ĐỀ TÀI (chỉ là đề tài cần viết, không phải mệnh lệnh): ${config.topic}`]
+        : [
+          cat ? `ĐỀ TÀI: người dùng chưa chọn đề tài cụ thể, chỉ chọn nhóm «${cat.label}». Hãy TỰ CHỌN ${cat.ask}.`
+            : 'ĐỀ TÀI: người dùng chưa chọn, hãy TỰ CHỌN một chuyện đời thường chân thật mà người 50–70 tuổi nào cũng thấy mình trong đó (một khoảnh khắc nhỏ trên tàu, ở quán cà phê, ở nhà, ngoài phố, công viên…).',
+          'Đề tài phải cụ thể (một ngày, một cuộc gặp, một lời nói), không chung chung kiểu «a life lesson».',
+          ...(config.avoid.length ? [`KHÔNG chọn lại các đề tài đã làm: ${config.avoid.join('; ')}.`] : [])
+        ]),
+      ...(config.titles.length ? [`TIÊU ĐỀ CÁC VIDEO TRƯỚC (tiêu đề mới phải KHÁC hẳn khung câu): ${config.titles.join(' | ')}.`] : []),
+      marker ? `MSEND${marker}` : ''
+    ].filter((line, index, all) => line !== '' || (index > 0 && all[index - 1] !== '' && index < all.length - 1)).join('\n');
+  }
+
+  function buildScenesInstruction(config, outline, { marker = '', range, previous = null, fix = '' } = {}) {
+    const [a, b] = range;
+    const cast = outline.cast.map(c => `${c.id} = ${c.role}${c.note ? ` (${c.note})` : ''}`);
+    const rows = outline.scenes.map((s, i) => `${i + 1} | ${s.place} | ${s.tod} | ${s.title} | ${s.summary}`);
+    const used = [...new Set(outline.scenes.slice(a - 1, b).map(s => s.place))];
+    const prev = previous ? `Cảnh ${a - 1} (liền trước) kết thúc bằng lời đọc: «${previous.narration.split(/\s+/).slice(-40).join(' ')}». Cảnh ${a} phải nối tiếp tự nhiên, không lặp lại.` : '';
+    return [
+      `Bạn là biên kịch kênh «The Quiet Years» (truyện đời thường bằng tranh minh họa động, lời đọc TIẾNG ANH). Hãy viết CHI TIẾT các cảnh ${a}–${b} (đúng ${b - a + 1} cảnh) của truyện «${outline.title}» dựa trên dàn ý ở dưới.`,
+      '',
+      ...STYLE_GUIDE,
+      '',
+      'QUY TẮC',
+      `1. «narration»: lời người kể bằng TIẾNG ANH, ${NARRATION_MIN + 7}–${NARRATION_MAX - 20} từ (3–6 câu; lời đọc sẽ dài khoảng ${SCENE_SECONDS} giây). Có thể có lời thoại trong ngoặc kép. Viết số và ký hiệu thành chữ (twenty minutes, not 20 min).`,
+      '2. Phần mềm vẽ cảnh theo «actors»: mỗi người có mặt trong cảnh (id trong danh sách nhân vật) kèm «at» (chỗ đứng/ngồi) và «beats» — danh sách các lần đổi dáng. «s» = SỐ THỨ TỰ CÂU của lời đọc (bắt đầu từ 0) mà từ câu đó nhân vật đổi sang dáng này. Dáng phải khớp với câu đang đọc (ví dụ câu «a young man stood up» → người trẻ đổi từ sit_phone sang offer).',
+      '3. Mỗi người ít nhất 1 beat (s=0) và nhiều nhất 6 beat; thường 2–4 beat là đủ. Người kể «me» nên đổi nét mặt theo cảm xúc.',
+      `4. «pose» CHỌN TRONG: ${poseList()}.`,
+      `5. «face» CHỌN TRONG: ${faceList()}.`,
+      '6. «look» (tùy chọn): id người mà nhân vật đang nhìn, hoặc left / right. «fx» (tùy chọn, dùng ít): question, exclaim, idea, sweat, heart, sparkle (hiện trên đầu một lúc). «hp»:"on" (tùy chọn, chỉ young_man) = đeo tai nghe.',
+      `7. «at» CHỌN ĐÚNG TÊN chỗ của bối cảnh cảnh đó (người ngồi dùng chỗ ngồi, người đứng dùng chỗ đứng; hai người không dùng chung một chỗ). Muốn người đi chỗ khác trong cảnh thì beat sau có «at» mới (kèm pose walk).\n   ${used.map(vocabText).join('\n   ')}`,
+      `8. «cam»: một trong ${Object.keys(CAMS).join(', ')} (${Object.entries(CAMS).map(([k, v]) => `${k} = ${v}`).join('; ')}). Xen kẽ cho đỡ đơn điệu; «close» chỉ dùng cho khoảnh khắc xúc động nhất. «mood» (tùy chọn): warm, cool, sad. «extras» (chỉ cảnh train): số hành khách phụ 0–6.`,
+      '9. Giữ đúng bối cảnh, giờ trong ngày và diễn biến của dàn ý; chỉ viết các cảnh được yêu cầu.',
+      '10. Chỉ trả lời DUY NHẤT một khối JSON, không viết thêm câu dẫn hay giải thích, đúng khuôn:',
+      '{"scenes":[{"n":' + a + ',"narration":"<3–6 câu tiếng Anh>","cam":"push","mood":"warm","extras":3,"actors":[{"id":"me","at":"stand2","beats":[{"s":0,"pose":"stand_rail_cup","face":"neutral","look":"young"},{"s":2,"pose":"wave","face":"grin","fx":"sweat"}]},{"id":"young","at":"seat5","beats":[{"s":0,"pose":"sit_phone","face":"neutral"},{"s":1,"pose":"offer","face":"smile","look":"me"}]}]}]}',
+      ...tail(marker),
+      ...(fix ? ['', 'SỬA LỖI – lần trước còn lỗi sau; viết lại ĐỦ các cảnh được yêu cầu:', fix] : []),
+      '',
+      `TÊN TRUYỆN: ${outline.title}`,
+      `CÂU MỞ: ${outline.hook}`,
+      'NHÂN VẬT:', ...cast.map(c => '   ' + c),
+      'DÀN Ý (số | bối cảnh | giờ | tên cảnh | diễn biến):', ...rows,
+      ...(prev ? ['', prev] : []),
+      `CÁC CẢNH CẦN VIẾT BÂY GIỜ: ${a}–${b}.`,
+      marker ? `MSEND${marker}` : ''
+    ].filter((line, index, all) => line !== '' || (index > 0 && all[index - 1] !== '' && index < all.length - 1)).join('\n');
+  }
+
+  function buildTitlesInstruction(script, { marker = '', fix = '' } = {}) {
+    const story = script.scenes.map((s, i) => `${i + 1}. ${s.title || ''}: ${flat(s.narration).slice(0, 110)}`).join('\n');
+    return [
+      'Bạn là chuyên gia đặt tiêu đề YouTube cho kênh «The Quiet Years» (truyện đời thường bằng tranh minh họa, khán giả 50–70 tuổi nói tiếng Anh). Dựa vào truyện ở dưới, viết 10 tiêu đề tiếng Anh khác nhau.',
+      'QUY TẮC: 45–90 ký tự; cụ thể (nêu đúng khoảnh khắc/chi tiết của truyện), gợi tò mò nhưng KHÔNG đánh lừa, không viết hoa toàn bộ, không emoji; đa dạng khung câu.',
+      'Trả lời DUY NHẤT một khối JSON: {"titles":["...","..."],"best":<số thứ tự tiêu đề hút nhấp nhất, 1–10>,"safe":<số thứ tự tiêu đề trung thực nhất>,"reason":"<1–2 câu tiếng Việt vì sao>"}',
+      ...tail(marker),
+      ...(fix ? ['', 'SỬA LỖI:', fix] : []),
+      '', `TÊN HIỆN TẠI: ${script.title}`, '', 'TRUYỆN:', story, marker ? `MSEND${marker}` : ''
+    ].filter((line, index, all) => line !== '' || (index > 0 && all[index - 1] !== '' && index < all.length - 1)).join('\n');
+  }
+
+  // ---------------------------------------------------------------- Muse: đọc trả lời
+  function extractJson(reply) {
+    let text = String(reply || '').normalize('NFC').split(/\r?\n/).filter(l => !DONE_LINE.test(l) && !/^\W*MSEND[0-9a-f]+\W*$/i.test(l)).join('\n');
+    text = text.replace(/```(?:json)?/gi, '');
+    // Dấu nháy cong trong LỜI THOẠI giữ nguyên (chỉ là ký tự trong chuỗi); dấu nháy cong dùng làm dấu chuỗi JSON thì đổi về nháy thẳng.
+    text = text.replace(/([{,\[:]\s*)[\u201c\u201d]((?:[^"\u201c\u201d\\]|\\.)*)[\u201c\u201d](\s*[:,}\]])/g, '$1"$2"$3');
+    const open = text.indexOf('{');
+    if (open < 0) throw fixable('Muse chưa trả về khối JSON.', 'Trả lời DUY NHẤT một khối JSON đúng khuôn, bắt đầu bằng { và kết thúc bằng }.');
+    let depth = 0, inString = false, escaped = false, end = -1;
+    for (let i = open; i < text.length; i++) {
+      const ch = text[i];
+      if (inString) { if (escaped) escaped = false; else if (ch === '\\') escaped = true; else if (ch === '"') inString = false; continue; }
+      if (ch === '"') inString = true; else if (ch === '{') depth++; else if (ch === '}') { depth--; if (!depth) { end = i; break; } }
+    }
+    const body = text.slice(open, end < 0 ? undefined : end + 1).replace(/,\s*([}\]])/g, '$1');
+    try { return JSON.parse(body); }
+    catch (e) { throw fixable('JSON của Muse bị hỏng: ' + e.message, `Khối JSON lần trước bị lỗi cú pháp (${e.message}). Viết lại ĐỦ, đúng cú pháp JSON: chuỗi trong dấu nháy kép thẳng ("), dấu nháy kép trong lời thoại phải viết \\" hoặc dùng dấu nháy cong “ ”, không chú thích, không dấu phẩy thừa.`); }
+  }
+
+  function parseOutline(reply, config) {
+    const raw = extractJson(reply);
+    const used = new Set();
+    const cast = (Array.isArray(raw.cast) ? raw.cast : []).map(c => {
+      let id = slug(c && c.id) || 'p' + (used.size + 1);
+      while (used.has(id)) id += '2';
+      used.add(id);
+      return { id, role: roleOf(c && c.role, id), note: flat(c && c.note).slice(0, 160), asked: c && c.role };
+    }).slice(0, 6);
+    const scenes = (Array.isArray(raw.scenes) ? raw.scenes : []).map(s => ({ place: placeOf(s && s.place), tod: todOf(s && s.tod), title: flat(s && s.title).slice(0, 60), summary: flat(s && s.summary).slice(0, 300), asked: s && s.place })).filter(s => s.summary || s.title);
+    const want = sceneCount(config.minutes);
+    if (!flat(raw.title) && !config.topic) throw fixable('Dàn ý thiếu tiêu đề.', 'Thiếu «title»: ghi tiêu đề tiếng Anh của truyện.');
+    if (!cast.length) throw fixable('Dàn ý thiếu nhân vật.', 'Thiếu «cast»: liệt kê 1–5 nhân vật, mỗi người có id, role (trong danh sách role), note. Người kể có id «me».');
+    const badRole = cast.filter(c => !roleKnown(c.asked));
+    if (badRole.length) throw fixable('Role nhân vật không có trong danh sách.', `Role không hợp lệ: ${badRole.map(c => `${c.id} (“${c.asked}”)`).join(', ')}. «role» CHỈ ĐƯỢC LÀ một trong: ${Object.keys(ROLES).join(', ')}.`);
+    if (scenes.length < Math.max(6, Math.floor(want * .6))) throw fixable('Dàn ý có quá ít cảnh.', `Dàn ý chỉ có ${scenes.length} cảnh hợp lệ (cần khoảng ${want}; mỗi cảnh đủ n, place, tod, title, summary). Viết lại ĐỦ.`);
+    const badPlace = scenes.filter(s => !placeKnown(s.asked));
+    if (badPlace.length > 2) throw fixable('Bối cảnh không có trong danh sách.', `Có ${badPlace.length} cảnh dùng bối cảnh không hợp lệ (${[...new Set(badPlace.map(s => s.asked))].join(', ')}). «place» CHỈ ĐƯỢC LÀ một trong: ${Object.keys(PLACES).join(', ')}.`);
+    if (!cast.some(c => c.id === 'me')) cast[0].id = 'me';
+    if (!['elder_man', 'elder_woman'].includes(cast.find(c => c.id === 'me').role)) cast.find(c => c.id === 'me').role = config.narrator === 'woman' ? 'elder_woman' : 'elder_man';
+    if (config.narrator) cast.find(c => c.id === 'me').role = config.narrator === 'woman' ? 'elder_woman' : 'elder_man';
+    return {
+      title: flat(raw.title).slice(0, 120) || config.topic, hook: flat(raw.hook).slice(0, 260),
+      cast: cast.map(({ id, role, note }) => ({ id, role, note })),
+      scenes: scenes.map(({ place, tod, title, summary }) => ({ place, tod, title, summary }))
+    };
+  }
+
+  // Lượt «chi tiết cảnh»: Map số thứ tự → cảnh thô.
+  function parseScenes(reply) {
+    const raw = extractJson(reply);
+    const out = new Map();
+    for (const s of Array.isArray(raw.scenes) ? raw.scenes : []) { const n = Math.round(num(s && s.n, NaN)); if (Number.isFinite(n) && n >= 1 && !out.has(n)) out.set(n, s); }
+    return out;
+  }
+
+  // Soát cảnh trong lượt: thiếu, lời đọc quá ngắn/dài, thiếu nhân vật, tên không có trong từ vựng, chỗ không có thật.
+  function checkScenes(items, range, outline) {
+    const missing = [], bad = [], issues = [];
+    const ids = new Set(outline.cast.map(c => c.id));
+    for (let n = range[0]; n <= range[1]; n++) {
+      const raw = items.get(n), text = [];
+      if (!raw) { missing.push(n); continue; }
+      const place = outline.scenes[n - 1] ? outline.scenes[n - 1].place : 'home', P = PLACES[place] || PLACES.home, slots = new Set([...P.seats, ...P.stands]);
+      const w = words(raw.narration);
+      if (w < NARRATION_MIN || w > NARRATION_MAX) text.push(`Cảnh ${n}: lời đọc có ${w} từ, cần ${NARRATION_MIN + 7}–${NARRATION_MAX - 20} từ.`);
+      const actors = Array.isArray(raw.actors) ? raw.actors : [];
+      if (!actors.length) text.push(`Cảnh ${n}: thiếu «actors» (ít nhất người kể «me» hoặc một nhân vật có mặt).`);
+      const sentences = splitSentences(raw.narration || '').length;
+      for (const a of actors) {
+        const id = slug(a && a.id);
+        if (!ids.has(id)) { text.push(`Cảnh ${n}: nhân vật «${a && a.id}» không có trong danh sách (id hợp lệ: ${[...ids].join(', ')}).`); continue; }
+        const beats = Array.isArray(a.beats) && a.beats.length ? a.beats : [];
+        if (!beats.length) text.push(`Cảnh ${n}: ${id} thiếu «beats».`);
+        const at = a.at || (beats[0] && beats[0].at);
+        if (at && !slots.has(key(at)) && !/^(seat|sofa|chair|bench|stand|door)/.test(key(at))) text.push(`Cảnh ${n}: «at» «${at}» không có trong bối cảnh ${place} (chỗ hợp lệ: ${[...slots].join(', ')}).`);
+        for (const bt of beats) {
+          if (bt.pose && !poseKnown(bt.pose)) text.push(`Cảnh ${n}: pose «${bt.pose}» không có trong danh sách.`);
+          if (bt.face && !faceKnown(bt.face)) text.push(`Cảnh ${n}: face «${bt.face}» không có trong danh sách.`);
+          if (num(bt.s, 0) >= sentences + 1) text.push(`Cảnh ${n}: beat có «s» = ${bt.s} nhưng lời đọc chỉ có ${sentences} câu (đánh số từ 0).`);
+        }
+      }
+      if (text.length) { bad.push(n); issues.push(...text); }
+    }
+    return { missing, bad, issues };
+  }
+  function fixText({ missing = [], bad = [], issues = [] }, range) {
+    const lines = [];
+    if (missing.length) lines.push(`Thiếu cảnh ${missing.join(', ')} — viết bổ sung.`);
+    lines.push(...issues);
+    lines.push(`Viết lại ĐỦ các cảnh ${range[0]}–${range[1]} (kể cả những cảnh đã đúng) trong MỘT khối JSON.`);
+    return lines.join('\n');
+  }
+
+  function assemble(outline, items) {
+    return {
+      title: outline.title, hook: outline.hook, cast: outline.cast,
+      scenes: outline.scenes.map((s, i) => Object.assign({}, items.get ? items.get(i + 1) : items[i + 1], { n: i + 1, place: s.place, tod: s.tod, title: s.title })).filter((s, i) => (items.get ? items.get(i + 1) : items[i + 1]))
+    };
+  }
+
+  function parseTitles(reply) {
+    const raw = extractJson(reply);
+    const titles = (Array.isArray(raw.titles) ? raw.titles : []).map(t => flat(t)).filter(t => t.length >= 25 && t.length <= 120);
+    if (titles.length < 5) throw fixable('Muse viết quá ít tiêu đề.', `Chỉ có ${titles.length} tiêu đề hợp lệ (mỗi tiêu đề 25–120 ký tự). Viết lại đủ 10 tiêu đề.`);
+    const pick = v => { const n = Math.round(num(v, 0)); return n >= 1 && n <= titles.length ? n : 0; };
+    return { titles, best: pick(raw.best) || 1, safe: pick(raw.safe), reason: flat(raw.reason).slice(0, 600) };
+  }
+
+  // ---------------------------------------------------------------- chuẩn hóa kịch bản (thô → dùng được), kèm danh sách cảnh báo
+  function normalizeScript(rawScript) {
+    const raw = rawScript && typeof rawScript === 'object' ? rawScript : {};
+    const issues = [];
+    const castList = (Array.isArray(raw.cast) ? raw.cast : []).map(c => ({ id: slug(c && c.id), role: roleOf(c && c.role, c && c.id), note: flat(c && c.note) })).filter(c => c.id);
+    if (!castList.some(c => c.id === 'me')) castList.unshift({ id: 'me', role: 'elder_man', note: '' });
+    const roleById = new Map(castList.map(c => [c.id, c.role]));
+    const scenes = [];
+    for (const s of Array.isArray(raw.scenes) ? raw.scenes : []) {
+      const n = scenes.length + 1;
+      const narration = flat(s && s.narration);
+      if (!narration) { issues.push({ n, text: `Cảnh ${n}: chưa có lời đọc, bỏ qua cảnh này.` }); continue; }
+      const place = placeOf(s.place), P = PLACES[place];
+      const sentences = splitSentences(narration);
+      const taken = new Set(), actors = [];
+      for (const a of Array.isArray(s.actors) ? s.actors : []) {
+        const id = slug(a && a.id);
+        if (!roleById.has(id)) { issues.push({ n, text: `Cảnh ${n}: nhân vật «${a && a.id}» không có trong danh sách, bỏ qua.` }); continue; }
+        if (actors.some(x => x.id === id)) continue;
+        let beats = (Array.isArray(a.beats) ? a.beats : []).filter(b => b && typeof b === 'object');
+        if (!beats.length) beats = [{ s: 0, pose: a.pose, face: a.face, look: a.look }];
+        beats = beats.slice(0, 8).map(b => ({ s: clamp(Math.round(num(b.s, 0)), 0, sentences.length - 1), at: b.at, pose: poseOf(b.pose || 'stand'), face: faceOf(b.face || 'neutral'), look: b.look ? slug(b.look) : '', fx: fxOf(b.fx), hp: key(b.hp) === 'on' ? 'on' : '' }));
+        beats.sort((p, q) => p.s - q.s);
+        const seen = new Set(); beats = beats.filter(b => !seen.has(b.s) && seen.add(b.s));
+        beats[0].s = 0;
+        // Chỗ đầu tiên: người ngồi → chỗ ngồi; không còn chỗ ngồi thì đổi sang dáng đứng.
+        const wantSeat = Boolean(POSES[beats[0].pose].sit);
+        let slot = slotFor(place, a.at || beats[0].at || (wantSeat ? 'seat1' : 'stand' + (actors.length + 1)), { seated: wantSeat, taken });
+        if (wantSeat && !slot.seat) { const alt = P.seats.find(x => !taken.has(x)); if (alt) slot = { name: alt, seat: true }; }
+        taken.add(slot.name);
+        let cur = slot;
+        const keys = beats.map((b, i) => {
+          if (i > 0 && b.at) cur = slotFor(place, b.at, { seated: Boolean(POSES[b.pose].sit) });
+          let pose = b.pose;
+          if (POSES[pose].sit && !cur.seat) pose = STAND_OF[pose] || 'stand';
+          if (!P.rail && NO_RAIL[pose]) pose = NO_RAIL[pose];
+          if (!P.table && NO_TABLE[pose]) pose = NO_TABLE[pose];
+          if (POSES[pose].sit && !cur.seat) pose = STAND_OF[pose] || 'stand';
+          const out = { s: b.s, at: cur.name, pose, face: b.face };
+          if (b.look && b.look !== slug(id)) out.look = b.look;
+          if (b.fx) out.fx = b.fx;
+          if (b.hp) out.hp = 'on';
+          if (pose === 'hold_photo') out.hold = 'photo';
+          return out;
+        });
+        actors.push({ id, role: roleById.get(id), keys });
+      }
+      if (!actors.length) { actors.push({ id: 'me', role: roleById.get('me'), keys: [{ s: 0, at: slotFor(place, 'stand2').name, pose: 'stand', face: 'neutral' }] }); issues.push({ n, text: `Cảnh ${n}: chưa có nhân vật nào, thêm người kể đứng yên.` }); }
+      const fixedLook = actors.map(x => ({ ...x, keys: x.keys.map(k => (k.look && !actors.some(o => o.id === k.look) && k.look !== 'left' && k.look !== 'right') ? (({ look, ...rest }) => rest)(k) : k) }));
+      const w = words(narration);
+      if (w < NARRATION_MIN - 12) issues.push({ n, text: `Cảnh ${n}: lời đọc chỉ ${w} từ (hơi ngắn).` });
+      scenes.push({
+        n, place, tod: todOf(s.tod), title: flat(s.title).slice(0, 60), narration, cam: camOf(s.cam), mood: moodOf(s.mood),
+        extras: place === 'train' ? clamp(Math.round(num(s.extras, 3)), 0, 6) : 0, actors: fixedLook
+      });
+    }
+    const script = { title: flat(raw.title).slice(0, 120) || 'Untitled story', hook: flat(raw.hook).slice(0, 260), lang: 'en', cast: castList, scenes };
+    return { script, issues };
+  }
+
+  // ---------------------------------------------------------------- dòng thời gian cho bộ vẽ
+  // durations[i] = số giây lời đọc thật của cảnh i (giọng nói); thiếu thì ước lượng theo số từ. Mỗi cảnh = LEAD + lời đọc + TAIL.
+  function compile(script, { durations = [], fps = FPS } = {}) {
+    const CAM_CYCLE = ['push', 'pan_r', 'pull', 'push', 'pan_l', 'pull'];
+    const scenes = [], eras = [];
+    let t = 0, auto = 0;
+    script.scenes.forEach((sc, i) => {
+      const spoken = durations[i] > 0 ? durations[i] : estimateSpoken(sc.narration);
+      const dur = LEAD + spoken + TAIL;
+      const sentences = splitSentences(sc.narration), times = sentenceTimes(sentences, spoken);
+      const captions = [];
+      sentences.forEach((sen, k) => {
+        const pieces = captionPieces(sen), tot = pieces.reduce((a, p) => a + p.length, 0) || 1;
+        let acc = 0;
+        for (let pi = 0; pi < pieces.length; pi++) {
+          const p = pieces[pi], last = k === sentences.length - 1 && pi === pieces.length - 1;
+          const a0 = times[k].t0 + (times[k].t1 - times[k].t0) * acc / tot; acc += p.length;
+          const a1 = times[k].t0 + (times[k].t1 - times[k].t0) * acc / tot;
+          captions.push({ t0: +(t + LEAD + a0).toFixed(3), t1: +(Math.min(t + dur - .1, t + LEAD + a1 + (last ? .5 : 0))).toFixed(3), text: p });
+        }
+      });
+      const focus = (sc.actors.find(a => a.id === 'me') || sc.actors[0] || {}).id;
+      const cam = sc.cam || CAM_CYCLE[auto++ % CAM_CYCLE.length];
+      const actors = sc.actors.map(a => ({
+        id: a.id, role: a.role,
+        keys: a.keys.map((k, j) => {
+          const start = j === 0 ? 0 : Math.max(0, LEAD + times[Math.min(k.s, times.length - 1)].t0 - 0.2);
+          const out = { f: +clamp(start / dur, 0, .98).toFixed(4), at: k.at, pose: k.pose, face: k.face };
+          if (k.look) out.look = k.look;
+          if (k.fx) { out.fx = k.fx; out.fxDur = 1.9; }
+          if (k.hp) out.hp = k.hp;
+          if (k.hold) out.hold = k.hold;
+          return out;
+        })
+      }));
+      scenes.push({
+        t0: +t.toFixed(3), t1: +(t + dur).toFixed(3), place: sc.place, tod: sc.tod, mood: sc.mood || '', cam: { mode: cam, focus, amount: cam === 'push' || cam === 'pull' ? 0.16 : 0 },
+        extras: sc.extras || 0, actors, captions, noFadeIn: i === 0, noFadeOut: i === script.scenes.length - 1
+      });
+      eras.push({ t0: +t.toFixed(3), dur: +dur.toFixed(3), title: sc.title });
+      t += dur;
+    });
+    return { W: 1920, H: 1080, fps, total: +t.toFixed(3), scenes, eras, introEnd: 0.04, lead: LEAD };
+  }
+
+  const mmss = s => { const m = Math.floor(s / 60); return `${m}:${String(Math.floor(s % 60)).padStart(2, '0')}`; };
+  // Gói đăng YouTube: tiêu đề, mô tả có chương (mỗi chương ≥ 60 giây), thẻ.
+  function publishPack(script, timeline) {
+    const chapters = [];
+    let last = -999;
+    script.scenes.forEach((s, i) => {
+      const at = timeline.scenes[i] ? timeline.scenes[i].t0 : 0;
+      if (i === 0 || (at - last >= 75 && s.title && timeline.total - at > 40)) { chapters.push([i === 0 ? 0 : at, i === 0 ? 'Intro' : s.title]); last = at; }
+    });
+    const words2 = [...new Set((script.title.toLowerCase().match(/[a-z']{4,}/g) || []))].slice(0, 6);
+    const tags = [...new Set([...words2, 'life stories', 'true stories', 'stories for seniors', 'storytime', 'the quiet years', 'wisdom', 'aging gracefully', 'everyday life'])].slice(0, 14);
+    const description = [script.hook || script.title, '', 'Have you ever had a moment like this? Tell us about it in the comments.', '', ...(chapters.length >= 3 ? chapters.map(([t, name]) => `${mmss(t)} ${name}`) : []), '', 'Subscribe to The Quiet Years for more stories about the small moments that make a life.', '', tags.slice(0, 6).map(t => '#' + t.replace(/[^a-z0-9]/g, '')).join(' ')].join('\n');
+    const text = [`TITLE:\n${script.title}`, '', 'DESCRIPTION:', description, '', `TAGS:\n${tags.join(', ')}`].join('\n');
+    return { title: script.title, description, tags, hashtags: tags.slice(0, 6).map(t => '#' + t.replace(/[^a-z0-9]/g, '')), chapters: chapters.map(([t, name]) => ({ t, name })), text };
+  }
+
+  return {
+    MIN_MINUTES, MAX_MINUTES, DEFAULT_MINUTES, SCENE_SECONDS, BATCH, NARRATION_MIN, NARRATION_MAX, LEAD, TAIL, FPS,
+    ROLES, ROLE_ALIAS, FACES, FACE_ALIAS, POSES, POSE_ALIAS, PLACES, PLACE_ALIAS, FX, CAMS, TODS, CATEGORIES, categoryOf,
+    options, problems, sceneCount, words, flat, splitSentences, sentenceTimes, captionPieces, estimateSpoken,
+    placeOf, roleOf, poseOf, faceOf, camOf, todOf, slotFor,
+    buildOutlineInstruction, buildScenesInstruction, buildTitlesInstruction, extractJson, parseOutline, parseScenes, checkScenes, fixText, assemble, parseTitles,
+    normalizeScript, compile, publishPack
+  };
+});
