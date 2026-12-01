@@ -11,7 +11,7 @@ NOWIN = 0x08000000 if os.name == "nt" else 0
 
 ARIA_PROCS = {}              # id luong -> tien trinh aria2c dang chay (de tam dung / thoat)
 
-BROWSERS = ["chrome", "edge", "firefox", "brave", "opera", "vivaldi", "chromium", "whale"]
+BROWSERS = ["chrome", "edge", "firefox", "brave", "opera", "vivaldi", "chromium", "whale"] + (["safari"] if sys.platform == "darwin" else [])
 COOKIE_DOMAINS = ("youtube.com", "google.com", "douyin.com", "tiktok.com", "bilibili.com")
 LOGIN_COOKIES = {"SAPISID", "__Secure-3PSID", "LOGIN_INFO", "SID"}
 

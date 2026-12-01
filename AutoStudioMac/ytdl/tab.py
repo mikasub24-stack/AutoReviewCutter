@@ -968,11 +968,20 @@ class Page(tk.Frame):
             if not best[2]:
                 messagebox.showwarning("Cookie", "Tìm thấy cookie nhưng có vẻ chưa đăng nhập YouTube trong trình duyệt đó.")
         else:
-            messagebox.showwarning(
-                "Không quét được cookie",
-                "Không lấy được cookie.\n\n- Tắt hẳn trình duyệt (kể cả chạy nền) rồi quét lại.\n"
-                "- Chrome/Edge bản mới (từ v127) mã hóa cookie kiểu App-Bound nên có thể không đọc được: "
-                "hãy thử Firefox, hoặc dùng extension YT Cookie Exporter rồi bấm 'Chọn file...' / 'Dán cookie'.")
+            if sys.platform == "darwin":
+                messagebox.showwarning(
+                    "Không quét được cookie",
+                    "Không lấy được cookie.\n\n- Tắt hẳn trình duyệt (Cmd+Q, kể cả chạy nền) rồi quét lại.\n"
+                    "- Chrome / Edge / Brave / Cốc Cốc: macOS sẽ hỏi quyền dùng chuỗi khóa (Keychain, mục «... Safe Storage»). "
+                    "Nhập mật khẩu máy và bấm «Luôn cho phép» (hoặc «Cho phép»); bấm «Từ chối» là không đọc được cookie.\n"
+                    "- Safari: vào Cài đặt hệ thống → Quyền riêng tư & Bảo mật → Truy cập toàn bộ ổ đĩa, bật cho AutoStudio.\n"
+                    "- Hoặc dùng extension YT Cookie Exporter rồi bấm 'Chọn file...' / 'Dán cookie'.")
+            else:
+                messagebox.showwarning(
+                    "Không quét được cookie",
+                    "Không lấy được cookie.\n\n- Tắt hẳn trình duyệt (kể cả chạy nền) rồi quét lại.\n"
+                    "- Chrome/Edge bản mới (từ v127) mã hóa cookie kiểu App-Bound nên có thể không đọc được: "
+                    "hãy thử Firefox, hoặc dùng extension YT Cookie Exporter rồi bấm 'Chọn file...' / 'Dán cookie'.")
 
     # ------------------------------------------------------------ su kien tu luong tai
     def poll(self):

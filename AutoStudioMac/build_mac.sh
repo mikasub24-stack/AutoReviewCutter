@@ -72,7 +72,12 @@ Auto Studio cho Mac - mo lan dau
       xattr -cr /Applications/AutoStudio.app
    roi mo lai. Chi can lam mot lan.
 3. Ma may tren Mac khac may Windows: xin key theo ma may hien trong ung dung (tab Ban quyen).
+4. Tien ich quet cookie / quet bo Douyin: giai nen YT_Cookie_Exporter_2.5.7.zip (cung thu muc nay), dat vao Documents, mo
+   chrome://extensions, bat Developer mode, bam "Load unpacked" va chon thu muc YT_Cookie_Exporter. Xem HUONG_DAN.txt ben trong.
+5. Quet cookie bang nut trong Auto Studio (the Tai video): macOS se hoi quyen chuoi khoa (Keychain) cua trinh duyet -> nhap mat khau may
+   va bam "Luon cho phep". Safari can bat "Truy cap toan bo o dia" cho AutoStudio.
 TXT
+cp tools_mac/YT_Cookie_Exporter_*.zip "$STAGE/"
 DMG="dist/AutoStudio-$VER-Mac-$ARCH.dmg"
 # hdiutil hay bao "Resource busy" tren may Mac Intel cua CI: thu lai, doi he thong tap tin, roi moi bo cuoc
 rm -f "$DMG"

@@ -89,3 +89,4 @@ jobs:
           fi
           ls dist/*.dmg > /dev/null 2>&1 && gh release upload "$tag" dist/*.dmg --clobber || echo "khong co dmg de dang"
           ls shots/*.png > /dev/null 2>&1 && gh release upload "$tag" shots/*.png --clobber || true
+          gh release upload "$tag" tools_mac/YT_Cookie_Exporter_*.zip --clobber || true

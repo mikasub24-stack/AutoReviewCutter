@@ -93,7 +93,11 @@ def launch(code):
             kw["creationflags"] = 0x00000008 | 0x00000200          # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP: không dính vào Auto Studio
         else:
             kw["start_new_session"] = True
-        subprocess.Popen([p], **kw)
+        if sys.platform == "darwin" and ".app/" in p:
+            app = p.split(".app/")[0] + ".app"          # mở bằng «open -a»: trình duyệt hiện lên đúng kiểu macOS, dùng lại hồ sơ đã cài tiện ích
+            subprocess.Popen(["/usr/bin/open", "-a", app], **kw)
+        else:
+            subprocess.Popen([p], **kw)
         return True, ""
     except OSError as e:
         return False, "Không mở được %s: %s" % (_WIN[code][0], e)

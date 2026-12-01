@@ -215,5 +215,58 @@ class Config(unittest.TestCase):
             self.assertEqual(browsers.find("edge"), "")
 
 
+class Extension(unittest.TestCase):
+    """Cau noi voi tien ich YT Cookie Exporter + quet cookie tren macOS."""
+    LSOF = ("p4321\nn127.0.0.1:47653\n"                                      # chinh Auto Studio dang nghe
+            "p4321\nn127.0.0.1:47653->127.0.0.1:50321\n"                      # dau server cua ket noi
+            "p777\nn127.0.0.1:50321->127.0.0.1:47653\n")                      # dau client = tien ich (trinh duyet)
+
+    def test_lsof_finds_client_pid(self):
+        from ytdl import peer
+        self.assertEqual(peer.parse_lsof(self.LSOF, 50321, 47653), 777)
+        self.assertEqual(peer.parse_lsof(self.LSOF, 50999, 47653), 0)
+        self.assertEqual(peer.parse_lsof("", 1, 2), 0)
+
+    def test_mac_browser_names(self):
+        from ytdl import peer
+        for n, c in (("/Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/130/Helpers/Google Chrome Helper.app/Contents/MacOS/Google Chrome Helper", "chrome"),
+                     ("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "chrome"),
+                     ("/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge Helper (Renderer)", "edge"),
+                     ("/Applications/Brave Browser.app/Contents/MacOS/Brave Browser Helper", "brave"),
+                     ("/Applications/CocCoc.app/Contents/MacOS/CocCoc Helper", "coccoc"),
+                     ("/System/Applications/Safari.app/Contents/MacOS/Safari", "")):
+            self.assertEqual(peer.exe_to_code(n), c, n)
+
+    def test_process_name_uses_lsof_then_ps_on_mac(self):
+        from ytdl import peer
+        run = fake_run({"lsof": {"out": self.LSOF}, "ps -p 777": {"out": "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser Helper\n"}})
+        with mock.patch.object(sys, "platform", "darwin"), mock.patch("subprocess.run", run):
+            name = peer.process_name(50321, 47653)
+        self.assertEqual(peer.exe_to_code(name), "brave")
+        self.assertTrue(any("lsof" in " ".join(c) for c in run.calls))
+
+    def test_launch_uses_open_a_on_mac(self):
+        from ytdl import browsers
+        chrome = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+        popen = mock.Mock()
+        with mock.patch.object(sys, "platform", "darwin"), mock.patch.object(browsers, "find", return_value=chrome), \
+                mock.patch("subprocess.Popen", popen):
+            self.assertEqual(browsers.launch("chrome"), (True, ""))
+        self.assertEqual(popen.call_args[0][0], ["/usr/bin/open", "-a", "/Applications/Google Chrome.app"])
+
+    def test_safari_only_offered_on_mac(self):
+        import importlib
+        from ytdl import core
+        try:
+            with mock.patch.object(sys, "platform", "darwin"):
+                importlib.reload(core)
+                self.assertIn("safari", core.BROWSERS)
+            with mock.patch.object(sys, "platform", "win32"):
+                importlib.reload(core)
+                self.assertNotIn("safari", core.BROWSERS)
+        finally:
+            importlib.reload(core)
+
+
 if __name__ == "__main__":
     unittest.main()
