@@ -142,6 +142,17 @@ Node22 trở lên: `npm ci`, `npm test`, `npm run test:ui`, `npm run dist:win`. 
 
 Các test đơn vị kiểm tra import60 cảnh, mapping ảnh, hủy job đang chờ, xóa hàng loạt, vòng đời cửa sổ, phiên mã hóa, mở Muse không phụ thuộc IP, trial/key và QR. Test trình duyệt không gọi dịch vụ Muse hoặc ngân hàng. Bản Windows unsigned được build qua GitHub Actions, tải ở Releases.
 
+## Update 1.22.1
+
+**«Hoạt hình hài vui · Cà khịa – rượt đuổi»: viết lại theo đúng hai video mẫu (ếch môi to, ếch bắt nạt ốc), các cảnh nối nhau liên hoàn.** Phản hồi: kiểu cà khịa rượt không ra gì, không giống mẫu, các cảnh phải tiếp nối nhau.
+
+- **Phân tích mẫu:** mẫu là MỘT nhân vật chính có nét hài rõ (môi to…) và một bạn nhỏ cưỡi trên đầu; cả phim là chuỗi domino nhân quả: chọc một con vật → nó trả đũa → rượt → cú thoát hỏng to → nhân vật bị văng sang chỗ mới (bay lên trời rồi rơi xuống ao, lăn xuống hang, bị dòng nước cuốn…) và NGAY ĐÓ con vật kế tiếp, to hơn, đã ở đó; vết tích (môi sưng, bị ong đốt, bùn, nơ méo) mang theo qua các cảnh; cuối phim kẻ thù thành bạn, chung một gag. Bản cũ lại là «giải thưởng + đạo cụ + gợi con thú kế» rườm rà và bắt «mỗi cảnh khác hẳn cảnh trước» nên các cảnh rời rạc.
+- **Công thức mới** (kiểu «Cà khịa – rượt đuổi» và chế độ «Muse tự chọn» khi chọn cà khịa): CHỌC → NỔI GIẬN (cận mặt) → RƯỢT → SỐ XUI (thoát hỏng) → VĂNG sang chỗ mới; cảnh đầu của chương bắt đầu đúng chỗ và đúng khoảnh khắc cảnh cuối chương trước kết thúc; mỗi chương một loài mới ở địa hình mới, mức nguy hiểm tăng dần, ít nhất 5 loài.
+- **Luật nối cảnh:** bỏ luật «mỗi cảnh khác hẳn cảnh trước», thay bằng «mỗi cảnh là hệ quả trực tiếp của cảnh trước»; kiểu cà khịa nối liền khoảng 80% số cảnh và tối đa 4 cảnh liền (kiểu khác vẫn 2 cảnh để nhân vật không trôi dáng); cảnh phải «cắt» thì ảnh mốc phải vẽ đúng khoảnh khắc NGAY SAU cảnh trước (cùng nhân vật, cùng vết tích, chỉ đổi chỗ), tool ghi lại khung cuối cảnh trước và đưa vào lời nhắc vẽ ảnh mốc.
+- **Nhãn trong app** bỏ chữ «(giống video mẫu)» (nói quá) và mô tả đúng hành vi: «chọc thú khác, bị rượt, thoát hỏng, bị văng sang chỗ mới; mỗi cảnh nối từ cảnh trước».
+- Chưa thử trên Muse thật: cần chạy một phim để xem Muse có giữ nhân vật qua chuỗi nối dài 4 cảnh không; nếu nhân vật trôi dáng thì giảm `MAX_CHAIN_SATIRE` trong `toon-plan.js`.
+- Thêm test: công thức domino, luật nối, chuỗi nối tối đa theo kiểu truyện, ảnh mốc của cảnh cắt mang khung cuối cảnh trước.
+
 ## Update 1.22.0
 
 **«Bản đồ lịch sử»: làm được video DỌC 9:16 cho Shorts, TikTok, Reels.** Phản hồi: muốn làm thêm short kiểu video bản đồ dọc (bản đồ, nhân vật, phụ đề từng chữ).

@@ -49,7 +49,7 @@ test('Muse giả viết cả phim 8 phút: đủ 60 cảnh, hồ sơ đúng, m�
   assert.ok(result.scenes.some(s => s.fx.some(e => e.tag === 'laugh')));
   let run = 0, best = 0;
   for (const s of result.scenes) { run = s.join === 'CONTINUE' ? run + 1 : 0; best = Math.max(best, run); }
-  assert.ok(best <= T.MAX_CHAIN - 1, 'chuỗi nối tối đa ' + (T.MAX_CHAIN - 1));
+  assert.ok(best <= T.chainMaxOf(result.bible.storyKind) - 1, 'chuỗi nối tối đa ' + (T.chainMaxOf(result.bible.storyKind) - 1));
   assert.ok(result.scenes.filter(s => wide(s.number)).every(s => s.join === 'NEW' && s.noCast));
   assert.ok(fake.log.chapter.every(([a, b]) => b - a + 1 <= T.PART_SCENES));
   assert.equal(drafts.at(-1), 60);
@@ -149,7 +149,7 @@ test('lời nhắc từng chương: có sườn truyện, vai trò chương, ki�
     assert.match(text, /\nPOINT: <one English sentence/);
     assert.match(text, /ROLE OF THIS CHAPTER IN THE STORY:/);
   }
-  for (const text of [first, last]) { assert.match(text, /For ROAST AND CHASE/); assert.match(text, /SILLY AND MISCHIEVOUS: every scene is a different goofy stunt/); }
+  for (const text of [first, last]) { assert.match(text, /For ROAST AND CHASE/); assert.match(text, /SILLY AND MISCHIEVOUS: every scene is the next goofy beat of ONE chain/); }
   assert.match(first, /OPENING: within the first 3 scenes/);
   assert.match(low, /LOW POINT \(a quiet moment\): NO gags/);
   assert.match(low, /LOW POINT CHAPTER \(quiet\): FX may use ONLY the tags drip, sparkle, whoosh, plop, aww/);
@@ -224,25 +224,50 @@ test('nhịp nhanh: lời nhắc nói rõ 4 giây, nhịp theo giây co lại, �
   assert.ok(T.parseFx('1:boing, 3.9:bonk, 6:laugh', 4).every(e => e.t <= 3.85), 'giây bị kẹp trong cảnh 4 giây');
 });
 
-test('công thức cà khịa – rượt đuổi của video mẫu: chọc → nổi giận → rượt → mẹo thoát → quả báo, mỗi chương một loài, có bạn đồng hành', () => {
+test('công thức cà khịa – rượt đuổi (rút từ video mẫu ếch): chuỗi domino chọc → bị rượt → thoát hỏng → bị văng sang chỗ mới, mỗi chương một loài, có bạn đồng hành', () => {
   const text = T.buildBibleInstruction({ story: 'satire', pace: 'fast', minutes: 8 }, { marker: 'z' });
-  for (const part of ['PROVOKE', 'ANGER', 'CHASE', 'ESCAPE TRICK', 'KARMA', 'EVERY CHAPTER FEATURES A NEW SPECIES', 'SIDEKICK', 'ODD FEATURE', 'SILLY, MISCHIEVOUS']) assert.ok(text.includes(part), 'thiếu ' + part);
+  for (const part of ['DOMINO CHAIN', 'DIRECT CONSEQUENCE OF THE SCENE BEFORE IT', 'LAUNCHED', 'CARRIES THE MARKS', 'ROASTS', 'CHASE', 'SIDEKICK', 'at least 5 DIFFERENT species', 'ESCALATION', 'ONE striking visual feature']) assert.ok(text.includes(part), 'thiếu ' + part);
+  for (const gone of ['THE PRIZE', 'TROLL BEAT', 'NEW PROP']) assert.ok(!text.includes(gone), 'bỏ công thức giải thưởng / đạo cụ cũ: ' + gone);
   assert.match(text, /NO on-screen text/);
   assert.ok(T.MAX_CAST >= 8, 'mỗi loài bị chọc là một nhân vật phụ có ảnh riêng');
 });
 
-test('truyện cà khịa có lý do và có sợi dây nối: quả táo vàng làm giải thưởng, mỗi con vật to có động cơ, đồ vật thắng được chuyển sang chương sau, cuối chương gợi con tiếp theo', async () => {
+test('truyện cà khịa là MỘT chuỗi liên hoàn: cảnh sau là hệ quả của cảnh trước, cuối chương văng hero sang chỗ mới, vết tích mang theo, ảnh mốc của cảnh cắt vẽ đúng khoảnh khắc ngay sau', async () => {
   const bible = T.buildBibleInstruction({ story: 'satire', pace: 'fast', minutes: 8 }, { marker: 'z' });
-  for (const part of ['THE PRIZE', 'THE MOTIVE', 'AUDIENCE MUST ALWAYS BE ON HIS SIDE', 'PAYBACK', 'TROLL BEAT', 'NEW PROP', 'HINTS', 'the BIG ONE', 'no chapter may be swappable', 'ONE CHAIN, NOT SEPARATE EPISODES', 'PROP CHAIN', 'what the other animal WANTS or did wrong']) assert.ok(bible.includes(part), 'lời nhắc hồ sơ thiếu: ' + part);
+  for (const part of ['UNBROKEN DOMINO CHAIN', 'the viewer never wonders how the hero got there']) assert.ok(bible.includes(part), 'thiếu ' + part);
   const auto = T.buildBibleInstruction({ minutes: 8 }, { marker: 'z' });
-  for (const part of ['IF YOU CHOOSE ROAST', 'THE PRIZE', 'THE MOTIVE', 'TROLL BEAT']) assert.ok(auto.includes(part), 'chế độ tự chọn thiếu công thức: ' + part);
-  assert.match(T.buildBibleInstruction({ topic: '', minutes: 8 }, { marker: 'z' }), /ONE precious PRIZE/, 'để trống ý tưởng vẫn bắt Muse nghĩ ra giải thưởng + đám thú to đều muốn nó');
+  for (const part of ['IF YOU CHOOSE ROAST', 'DOMINO CHAIN', 'LAUNCHED']) assert.ok(auto.includes(part), 'chế độ tự chọn thiếu công thức: ' + part);
+  assert.match(T.buildBibleInstruction({ topic: '', minutes: 8 }, { marker: 'z' }), /roasts a parade of ever-bigger animals[^`]*flings the hero into the next place/, 'để trống ý tưởng vẫn bắt Muse nghĩ ra chuỗi chọc → rượt → văng sang chỗ mới');
   const fake = fakeToonMuse({ total: 120, chapters: 13 });
   const { bible: b, config } = await writer(fake).write({ options: { topic: 'x', genre: 'toon', pace: 'fast', minutes: 8, story: 'satire' } });
   const ask = n => T.buildChapterInstruction(config, b, { marker: 'z', chapter: b.chapters[n - 1], range: [b.chapters[n - 1].from, b.chapters[n - 1].to], previous: [] });
   const mid = ask(2), low = ask(b.chapters.findIndex(c => c.arc === 'ĐÁY') + 1);
-  for (const part of ['MOTIVE -> PROVOKE -> ANGER', 'show the MOTIVE', 'PROP carried over from the previous chapter', 'TROLL BEAT closes the chapter', 'HINT of the next animal', 'moves the chain MOTIVE -> trick -> karma forward']) assert.ok(mid.includes(part), 'lời nhắc chương thiếu: ' + part);
-  assert.doesNotMatch(low, /TROLL BEAT closes the chapter|MOTIVE -> PROVOKE/, 'chương đáy lặng không bị công thức troll kéo ngược');
+  for (const part of ['TEASE (', 'ANGER (', 'MISHAP (', 'LAUNCH (', 'FIRST scene of a chapter starts at the exact moment and spot where the previous chapter\'s LAUNCH ended', 'MARKS of what just happened', 'EVERY SCENE IS THE DIRECT CONSEQUENCE OF THE SCENE BEFORE IT', 'Every scene is the DIRECT CONSEQUENCE of the previous one', 'about 80% of the scenes', 'VERY NEXT MOMENT after the previous scene']) assert.ok(mid.includes(part), 'lời nhắc chương thiếu: ' + part);
+  assert.ok(!/Every scene is completely different from the previous one/.test(mid), 'bỏ luật «mỗi cảnh khác hẳn cảnh trước» (chống lại việc nối cảnh)');
+  assert.match(mid, /Never more than 4 CONTINUE scenes in a row/, 'kiểu cà khịa được nối liền tới 4 cảnh');
+  assert.doesNotMatch(low, /LAUNCH \(the hero is flung|TEASE \(/, 'chương đáy lặng không bị công thức rượt đuổi kéo ngược');
+  // Các kiểu truyện khác vẫn nối ngắn (nhân vật không trôi dáng), chỉ cà khịa dài hơn.
+  assert.equal(T.chainMaxOf('satire'), 5); assert.equal(T.chainMaxOf('heart'), T.MAX_CHAIN); assert.equal(T.chainMaxOf(undefined), T.MAX_CHAIN);
+  // Cảnh «cắt» nhưng cùng nhân vật với cảnh trước: ảnh mốc phải vẽ đúng khoảnh khắc ngay sau (cùng vết sưng, bùn…).
+  const bb = { ...b, storyKind: 'satire' };
+  const cast = bb.cast.slice(0, 2).map(c => c.id);
+  const sc = [
+    { number: 1, join: 'NEW', cast, frame: 'x '.repeat(25), action: 'a', end: 'The hero flies through the air with swollen lips, heading for the pond.' },
+    { number: 2, join: 'NEW', cast, frame: 'The pond at noon, wide shot, the hero lands with a huge splash and swollen lips, the sidekick on its head.', action: 'b', end: 'The hero surfaces.' }
+  ];
+  const out = T.assemble(bb, sc);
+  assert.equal(out[1].join, 'NEW');
+  assert.match(out[1].after, /swollen lips, heading for the pond/, 'ghi lại khung cuối cảnh trước để ảnh mốc vẽ đúng khoảnh khắc kế tiếp');
+  assert.equal(out[0].after, undefined, 'cảnh đầu phim không có cảnh trước');
+  const prompt = T.keyframePrompt(config, bb, out[1], bb.chapters[0]);
+  assert.match(prompt, /CONTINUITY: this picture is the VERY NEXT MOMENT after the previous shot[^\n]*swollen lips, heading for the pond/);
+  assert.match(prompt, /every mark on them/);
+  assert.doesNotMatch(T.keyframePrompt(config, bb, out[0], bb.chapters[0]), /CONTINUITY/);
+  // Chuỗi nối của cà khịa dài hơn các kiểu khác, nhưng vẫn bị cắt sau 4 cảnh nối liền.
+  const chain = Array.from({ length: 12 }, (_, k) => ({ number: k + 1, join: k === 0 ? 'NEW' : 'CONTINUE', cast, frame: k === 0 ? 'x '.repeat(25) : '', action: 'a' + k, end: 'e' + k }));
+  const joins = T.assemble(bb, chain).map(x => x.join);
+  assert.deepEqual(joins.slice(0, 6), ['NEW', 'CONTINUE', 'CONTINUE', 'CONTINUE', 'CONTINUE', 'NEW']);
+  assert.deepEqual(T.assemble({ ...bb, storyKind: 'heart' }, chain).map(x => x.join).slice(0, 4), ['NEW', 'CONTINUE', 'CONTINUE', 'NEW']);
   // truyện cà khịa cần ≥ 3 mối gieo-gặt (chuỗi đồ vật nối chương), kiểu khác vẫn chỉ cần 2
   const { bibleText } = require('./fixtures/toon-fake-muse.cjs');
   const two = bibleText(60, 8).replace(/\n3 > 8 \|[^\n]*/, '');
