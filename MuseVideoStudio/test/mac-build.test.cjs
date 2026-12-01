@@ -34,7 +34,8 @@ test('afterPack macOS: ký ad-hoc ffmpeg/ffprobe trước rồi cả app, rồi 
 
 test('tải ffmpeg cho Mac: kiểm SHA-256 từng tệp, cả hai kiến trúc; workflow dựng, chạy thử app và đăng lên cùng bản phát hành', () => {
   const fetch = read('tools/fetch-mac-ffmpeg.sh');
-  for (const key of ['ffmpeg-arm64', 'ffprobe-arm64', 'ffmpeg-x64', 'ffprobe-x64']) assert.match(fetch, new RegExp(`\\[${key}\\]=[0-9a-f]{64}`));
+  for (const key of ['ffmpeg-arm64', 'ffprobe-arm64', 'ffmpeg-x64', 'ffprobe-x64']) assert.match(fetch, new RegExp(`${key}\\) echo [0-9a-f]{64} ;;`));
+  assert.equal(/declare -A/.test(fetch), false, 'macOS dùng bash 3.2, không có mảng kết hợp');
   assert.match(fetch, /set -euo pipefail/);
   const flow = fs.readFileSync(path.join(root, '..', '.github', 'workflows', 'muse-mac.yml'), 'utf8');
   assert.match(flow, /runs-on: macos-/);
