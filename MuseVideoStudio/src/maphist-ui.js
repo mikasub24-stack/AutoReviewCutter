@@ -47,7 +47,7 @@
   const tempo = () => Math.min(1.2, Math.max(0.8, Number($('mapTempo').value) || 1));
   const musicVolume = () => Math.min(0.6, Math.max(0, Number($('mapMusicVol').value) || 0.2));
   const workers = () => Math.min(16, Math.max(0, Math.round(Number($('mapWorkers').value) || 0)));
-  const config = () => Plan.options({ topic: $('mapTopic').value, category, country: $('mapCountry').value, minutes: $('mapMinutes').value, language: lang(), theme: $('mapTheme').value, aspect: $('mapAspect').value });
+  const config = () => Plan.options({ topic: $('mapTopic').value, category, country: $('mapCountry').value, minutes: $('mapMinutes').value, language: lang(), theme: $('mapTheme').value, aspect: $('mapAspect').value, chibi: $('mapChibi').value, photos: $('mapPhotos').value });
   function renderCount() {
     const c = config(), n = Plan.eraCount(c.minutes);
     $('mapCount').textContent = `Video khoảng ${c.minutes} phút = khoảng ${n} giai đoạn (mỗi giai đoạn ~${Plan.ERA_SECONDS} giây). Dựng trên máy bạn: khoảng ${Math.max(2, Math.round(c.minutes * 1.8))}–${Math.max(4, Math.round(c.minutes * 3.5))} phút tùy cấu hình máy (có card đồ họa thì nhanh hơn).`;
@@ -223,7 +223,7 @@
       fill.style.width = Math.round(100 * pct) + '%'; bar.append(fill);
       const text = node('p', 'restoreRunText');
       if (writing) text.textContent = write.progress || info.progress || 'Muse đang soạn kịch bản…';
-      else if (building) text.textContent = build.progress || info.progress || 'Đang dựng video…';
+      else if (building) text.textContent = (build.busy ? build.progress : '') || info.progress || 'Đang dựng video…';
       else if (err) { text.textContent = err; text.classList.add('warn'); }
       else if (meta.status === 'done') text.textContent = 'Video hoàn chỉnh: ' + base(meta.output) + '.';
       else if (meta.status === 'draft') { text.textContent = 'Kịch bản chưa soạn xong. Bấm «Viết tiếp» để Muse làm tiếp từ chỗ dở (phần đã soạn được giữ lại).'; text.classList.add('warn'); }
@@ -241,7 +241,7 @@
         if (meta.status === 'draft') actions.append(button('Viết tiếp', 'primary', async () => { const r = await call('mapMake', { resumeId: id, auto: $('mapAuto').checked, ...voiceFor(meta) }); if (r) await refresh(); }, busy));
         if (['script', 'done'].includes(meta.status)) {
           actions.append(button(meta.status === 'done' ? 'Dựng lại' : 'Dựng video', meta.status === 'done' ? 'secondary' : 'primary', async () => {
-            const r = await call('mapRender', { runId: id, ...voiceFor(meta), tempo: tempo(), music, musicVolume: musicVolume(), workers: workers() });
+            const r = await call('mapRender', { runId: id, ...voiceFor(meta), tempo: tempo(), music, musicVolume: musicVolume(), workers: workers(), chibi: $('mapChibi').value, photos: $('mapPhotos').value });
             if (r) await refresh();
           }, busy));
           actions.append(button('Xem và sửa kịch bản', 'secondary', () => openEditor(id), busy));
@@ -282,7 +282,7 @@
     if (bad.length) { toast(bad[0]); $('mapTopic').focus(); return; }
     $('mapCreate').disabled = true;
     try {
-      const fresh = await call('mapMake', { topic: c.topic, category: c.category, country: c.country, minutes: c.minutes, language: c.language, theme: c.theme, aspect: c.aspect, voice: $('mapVoice').value, tempo: tempo(), music, musicVolume: musicVolume(), workers: workers(), auto: $('mapAuto').checked });
+      const fresh = await call('mapMake', { topic: c.topic, category: c.category, country: c.country, minutes: c.minutes, language: c.language, theme: c.theme, aspect: c.aspect, chibi: c.chibi, photos: c.photos, voice: $('mapVoice').value, tempo: tempo(), music, musicVolume: musicVolume(), workers: workers(), auto: $('mapAuto').checked });
       if (fresh) {
         $('mapForm').open = false;
         toast(!c.topic ? 'Muse đang chọn chủ đề và soạn kịch bản. Tên video sẽ hiện ở danh sách ngay khi có dàn ý.' : $('mapAuto').checked ? 'Muse đang soạn kịch bản. Các bước sau (vẽ bản đồ, giọng đọc, nhạc) tự chạy, bạn không cần bấm gì thêm.' : 'Muse đang soạn kịch bản. Xong bạn bấm «Xem và sửa kịch bản» để kiểm tra rồi mới dựng.');
@@ -401,7 +401,7 @@
     if (!edit) return;
     const saved1 = await saveEdit();
     if (!saved1) return;
-    const r = await call('mapRender', { runId: edit.runId, ...voiceFor({ language: edit.script.lang }), tempo: tempo(), music, musicVolume: musicVolume(), workers: workers() });
+    const r = await call('mapRender', { runId: edit.runId, ...voiceFor({ language: edit.script.lang }), tempo: tempo(), music, musicVolume: musicVolume(), workers: workers(), chibi: $('mapChibi').value, photos: $('mapPhotos').value });
     if (r) { $('mapEditor').close(); await refresh(); toast('Đang dựng video. Có thể theo dõi tiến độ ở danh sách.'); }
   };
 
@@ -425,10 +425,12 @@
   $('mapWorkers').value = String(saved.workers || 0);
   $('mapTheme').value = themeOf(saved.theme);
   $('mapAspect').value = saved.aspect === '9:16' ? '9:16' : '16:9';
+  $('mapChibi').value = saved.chibi === '1' ? '1' : '0';
+  $('mapPhotos').value = saved.photos === '1' ? '1' : '0';
   $('mapAuto').checked = saved.auto !== false;
   const showTempo = () => { $('mapTempoOut').textContent = tempo().toFixed(2) + '×'; };
   showTempo(); renderMusic(); renderCount(); renderGroups(); renderTopics();
-  const remember = () => { saved = { ...saved, topic: $('mapTopic').value, category, country: $('mapCountry').value, minutes: $('mapMinutes').value, tempo: tempo(), musicVolume: musicVolume(), workers: workers(), music, language: lang(), theme: $('mapTheme').value, aspect: $('mapAspect').value, auto: $('mapAuto').checked }; persist(); };
+  const remember = () => { saved = { ...saved, topic: $('mapTopic').value, category, country: $('mapCountry').value, minutes: $('mapMinutes').value, tempo: tempo(), musicVolume: musicVolume(), workers: workers(), music, language: lang(), theme: $('mapTheme').value, aspect: $('mapAspect').value, chibi: $('mapChibi').value, photos: $('mapPhotos').value, auto: $('mapAuto').checked }; persist(); };
   $('mapMinutes').onchange = () => { remember(); renderCount(); };
   $('mapTopic').oninput = () => { remember(); renderCount(); renderTopics(); };
   $('mapCountry').oninput = remember;
@@ -437,6 +439,8 @@
   $('mapWorkers').onchange = remember;
   $('mapTheme').onchange = remember;
   $('mapAspect').onchange = remember;
+  $('mapChibi').onchange = remember;
+  $('mapPhotos').onchange = remember;
   $('mapAuto').onchange = remember;
   // Nhớ giọng riêng cho từng ngôn ngữ; chỉ ghi khi người dùng tự đổi giọng (đổi ngôn ngữ thì ô giọng còn giữ giọng ngôn ngữ cũ, không được ghi nhầm).
   $('mapVoice').onchange = () => { saved = { ...saved, voices: { ...(saved.voices || {}), [lang()]: $('mapVoice').value } }; remember(); };

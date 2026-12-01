@@ -1227,7 +1227,8 @@
       const cut = st.era && st.era.cut;
       if (!cut || !Scenes) return;
       const u = (st.local - cut.at) / cut.dur;
-      if (u > 0 && u < 1) Scenes.panel(c, { kind: cut.kind, u, t, shout: cut.shout, cx: width / 2, cy: tall ? 960 : 618, w: tall ? width - 110 : 1400, h: tall ? 760 : 540, screenW: width, screenH: height });
+      const ph = photos[st.index], art = ph ? (cc, w, h) => cc.drawImage(ph.cv, 0, 0, w, h) : null;   // có ảnh thật cho giai đoạn này thì thay cảnh vẽ tay
+      if (u > 0 && u < 1) Scenes.panel(c, { kind: cut.kind, u, t, shout: cut.shout, cx: width / 2, cy: tall ? 960 : 618, w: tall ? width - 110 : 1400, h: tall ? 760 : 540, screenW: width, screenH: height, art });
     }
     // Chữ dán «BOOM!» / «LAND HO!» bật ra cạnh ký hiệu trận đánh / tàu đến (tín hiệu lấy từ Plan.cuesOf).
     function toonStickers(c, st, pr, t) {
@@ -1264,6 +1265,71 @@
     // ---------- Một khung hình ----------
     function setTimeline(next) { tl = next; spotMemo = new Map(); cache.key = ''; cache.paths.clear(); cache.landKey = ''; }
     // opts.bare: chỉ vẽ bản đồ (không đồng hồ năm, thẻ lời đọc, địa cầu) để làm hình mẫu chủ đề và ảnh bìa. opts.shift: dời bản đồ sang phải (tỉ lệ bề rộng); opts.spanMul: thu nhỏ bản đồ (>1).
+    // ---- Nhân vật chibi: Muse vẽ trên nền đen; tách nền, cắt sát người và thêm viền trắng kiểu sticker MỘT lần, rồi đứng trên lãnh thổ của thế lực tương ứng (nhún nhẹ, bật ra khi sang giai đoạn mới).
+    let chibis = {};   // tên thế lực → { cv, w, h }
+    const chibiSpots = new Map();
+    function setChibis(map) {
+      chibis = {}; chibiSpots.clear();
+      for (const [name, bmp] of Object.entries(map || {})) {
+        if (!bmp || !(bmp.width > 8)) continue;
+        const w0 = bmp.width, h0 = bmp.height, src = mkSize(w0, h0), sx = src.getContext('2d');
+        sx.drawImage(bmp, 0, 0);
+        try { const img = sx.getImageData(0, 0, w0, h0); if (cutBackground(img.data, w0, h0, { top: true, left: true, right: true, bottom: true })) sx.putImageData(img, 0, 0); } catch { /* không đọc được điểm ảnh: dùng ảnh nguyên */ }
+        // cắt sát phần có hình (bỏ lề trong suốt) để chân nhân vật chạm đúng đáy
+        let x0 = w0, y0 = h0, x1 = -1, y1 = -1;
+        try { const d = sx.getImageData(0, 0, w0, h0).data; for (let y = 0; y < h0; y++) for (let x = 0; x < w0; x++) if (d[(y * w0 + x) * 4 + 3] > 24) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } } catch { x0 = 0; y0 = 0; x1 = w0 - 1; y1 = h0 - 1; }
+        if (x1 < x0 || y1 < y0) continue;   // ảnh trống (toàn nền): bỏ
+        const cw = x1 - x0 + 1, ch = y1 - y0 + 1, pad = Math.max(5, Math.round(Math.max(cw, ch) * .02)), out = mkSize(cw + pad * 2, ch + pad * 2), ox = out.getContext('2d');
+        const sil = mkSize(cw, ch), six = sil.getContext('2d'); six.drawImage(src, x0, y0, cw, ch, 0, 0, cw, ch); six.globalCompositeOperation = 'source-in'; six.fillStyle = '#ffffff'; six.fillRect(0, 0, cw, ch);
+        for (let k = 0; k < 20; k++) { const a = k / 20 * TAU; ox.drawImage(sil, pad + Math.cos(a) * pad * .95, pad + Math.sin(a) * pad * .95); }
+        ox.shadowColor = 'rgba(0,0,0,.35)'; ox.shadowBlur = pad * 1.4; ox.shadowOffsetY = pad * .5; ox.drawImage(sil, pad, pad); ox.shadowColor = 'transparent';
+        ox.drawImage(src, x0, y0, cw, ch, pad, pad, cw, ch);
+        chibis[name] = { cv: out, w: out.width, h: out.height };
+      }
+    }
+    // ---- Ảnh thật (Muse vẽ) chèn vào khung «cắt cảnh» thay cho cảnh vẽ tay: giai đoạn → ảnh đã cắt vừa khung (cover) MỘT lần.
+    let photos = {};
+    function setPhotos(map) {
+      photos = {};
+      const tall = height > width, pw = tall ? width - 110 : 1400, ph = tall ? 760 : 540;
+      for (const [idx, bmp] of Object.entries(map || {})) {
+        if (!bmp || !(bmp.width > 32) || !(bmp.height > 32)) continue;
+        const cv = mkSize(pw, ph), cx = cv.getContext('2d'), k = Math.max(pw / bmp.width, ph / bmp.height), dw = bmp.width * k, dh = bmp.height * k;
+        cx.drawImage(bmp, (pw - dw) / 2, (ph - dh) / 2, dw, dh);
+        photos[idx] = { cv, w: pw, h: ph };
+      }
+    }
+    function drawChibis(c, st, pr, spots, local, t, camKey) {
+      if (!st.era || st.moving || !Object.keys(chibis).length) return;
+      const tall = height > width, vis = tall ? [34, 400, width - 34, height - 380] : [70, 190, width - 70, height - 210];
+      const shown = [];
+      st.era.realms.forEach(r => { const ch = chibis[r.name]; if (ch && r.units.length) shown.push({ r, ch }); });
+      shown.sort((a, b) => b.r.units.length - a.r.units.length);
+      shown.slice(0, 2).forEach(({ r, ch }, i) => {
+        const k = easeBack(clamp((local - GROW_DELAY - GROW * .55 - i * .3) / .55, 0, 1)); if (k <= 0) return;
+        const b = boxOf(r.units, pr, true); if (!b) return;
+        const hFull = tall ? width * .52 : height * .36, hh = clamp(Math.min(b.w, b.h) * 1.5, hFull * .72, hFull), ww = hh * ch.w / ch.h;
+        const key = st.index + '|' + r.name + '|' + camKey;
+        let at = chibiSpots.get(key);
+        if (!at) {
+          // chỗ đứng: thoáng nhất trong lãnh thổ, tránh mặt hoạt hình của thế lực (nếu có) và các ký hiệu địa danh
+          const avoid = spots.flatMap(([sx, sy]) => [{ x: sx, y: sy, r: 60 }]);
+          const key2 = bigUnit(r.units), cl = key2 && centroidOf(key2);
+          if (toon() && r.face && cl) { const [x, y] = pr.P(cl[0], cl[1]), ub = boxOf([key2], pr) || b, R = clamp(Math.sqrt(ub.w * ub.h * .5 + b.w * b.h * .5) * .19, 14, 74), f = faceSpot(c, r, pr, spots, x, y, R); avoid.push({ x: f[0], y: f[1] + f[2], r: f[2] * 2.7 }); }
+          const sp = roomySpot(c, r, pr, vis, avoid) || (cl ? (() => { const [x, y] = pr.P(cl[0], cl[1]); return { x, y }; })() : { x: b.cx, y: b.cy });
+          at = { x: clamp(sp.x, vis[0] + ww * .5, vis[2] - ww * .5), y: clamp(sp.y + hh * .3, vis[1] + hh * .85, vis[3]) };
+          if (chibiSpots.size > 60) chibiSpots.clear();
+          chibiSpots.set(key, at);
+        }
+        const bob = -Math.abs(Math.sin(t * 3.1 + seedOf(r.name) + i)) * hh * .028, sq = 1 + (k < 1 ? (1 - k) * .0 : 0);
+        c.save();
+        c.globalAlpha = clamp(k * 1.6, 0, 1);
+        c.fillStyle = 'rgba(0,0,0,.28)'; c.beginPath(); c.ellipse(at.x, at.y + 2, ww * .34 * Math.max(.2, k), hh * .045 * Math.max(.2, k), 0, 0, TAU); c.fill();
+        c.translate(at.x, at.y + bob); c.scale(Math.max(.01, k) * sq, Math.max(.01, k)); c.rotate(Math.sin(t * 2.1 + i) * .025);
+        c.drawImage(ch.cv, -ww / 2, -hh, ww, hh);
+        c.restore();
+      });
+    }
     function drawFrame(t, opts = {}) {
       const started = typeof performance !== 'undefined' ? performance.now() : Date.now();
       if (profile) lapAt = performance.now();
@@ -1315,6 +1381,7 @@
           if (r.face && !opts.clean) flagAt(sc, ax, ay + 24 * fs, fs, r, t, k);
           if (r.name && !opts.clean && Math.min(b.w, b.h) > 60 && k > .5) tag(sc, r.name, ax, ay + 24 * fs + (r.face ? 34 * fs + 8 : 0), clamp(easeOut((k - .5) / .5), 0, 1) * clamp(fs + .35, .8, 1.15), clamp(Math.min(b.w, b.h) / 11, 17, 26));
         });
+        if (!opts.clean && !opts.bare) drawChibis(sc, st, pr, spots, local, t, key);
       }
       if (!opts.clean && !opts.bare && st.era && !docu) kindLook(sc, st, pr, t);
       lap('realms+markers', sc);
@@ -1721,7 +1788,7 @@
       for (let k = 0; k < tries.length; k++) { const [name, fn] = tries[(n + k) % tries.length]; if (fn(v + k)) return name; }   // kiểu không vẽ được thì kiểu kế tiếp lấy biến thể khác, khỏi trùng lần bấm sau
       return 'beforeafter';
     }
-    return { setTimeline, drawFrame, drawStill, drawThumbnail, stillTime, stats, projector, moodOf: (r, idx) => reaction(r, idx), profile: p => { profile = p; }, get timeline() { return tl; } };
+    return { setTimeline, setChibis, setPhotos, drawFrame, drawStill, drawThumbnail, stillTime, stats, projector, moodOf: (r, idx) => reaction(r, idx), profile: p => { profile = p; }, get timeline() { return tl; } };
   }
   return { create, FONT: SERIF, GROW, FINE_SPAN, pigment, titleLayout, cutBackground };
 });

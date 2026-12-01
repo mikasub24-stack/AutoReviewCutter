@@ -83,7 +83,7 @@ function createWindowFrames({ BrowserWindow, ipcMain, quality = .92, workers = 0
   const destroy = win => { try { if (!win.isDestroyed()) win.destroy(); } catch { /* đã đóng */ } };
 
   // timeline đã dựng sẵn, raw = dữ liệu world.json; onFrame(buffer, index) được gọi đúng thứ tự khung và trả { stop } để dừng sớm.
-  async function renderFrames({ timeline, raw, fps, signal, onFrame, onInfo = () => {}, workers: wanted = 0 }) {
+  async function renderFrames({ timeline, raw, fps, signal, onFrame, onInfo = () => {}, workers: wanted = 0, chibis = null, photos = null }) {
     register();
     const total = Math.ceil(timeline.total * fps);
     let count = Math.max(1, Math.min(Math.min(MAX_WORKERS, Math.round(Number(wanted)) || workers || defaultWorkers()), Math.ceil(total / CHUNK)));
@@ -92,7 +92,7 @@ function createWindowFrames({ BrowserWindow, ipcMain, quality = .92, workers = 0
     const stopAll = () => wins.forEach(destroy);
     signal?.addEventListener('abort', stopAll, { once: true });
     const aborted = () => Object.assign(Error('Đã dừng.'), { name: 'AbortError' });
-    const init = JSON.stringify({ raw, timeline });
+    const init = JSON.stringify({ raw, timeline, chibis: chibis && Object.keys(chibis).length ? chibis : null, photos: photos && Object.keys(photos).length ? photos : null });
     // Một lượt: mở `n` cửa sổ, vẽ các khung từ `from`; xong khi mọi cửa sổ xong, hỏng khi một cửa sổ lỗi / bị tắt / không ra khung mới.
     const pass = (n, from, restarts) => new Promise((resolve, reject) => {
       const mine = Array.from({ length: n }, () => makeWindow(timeline));

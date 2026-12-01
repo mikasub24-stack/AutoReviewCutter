@@ -518,8 +518,9 @@
 
   // ---------- Khung ảnh nảy ra / thu vào + chữ dán ----------
   // opts: kind, u (0..1), t, shout, cx, cy, w, h.  Trả về false nếu chưa/không vẽ gì.
-  function panel(c, { kind, u, t, shout = '', cx = 960, cy = 618, w = 1400, h = 540, screenW = 1920, screenH = 1080 }) {
-    const scene = SCENES[kind];
+  // art(c, w, h, t, su): thay cảnh vẽ tay bằng nội dung khác (ảnh thật do Muse vẽ chèn vào khung cắt cảnh).
+  function panel(c, { kind, u, t, shout = '', cx = 960, cy = 618, w = 1400, h = 540, screenW = 1920, screenH = 1080, art = null }) {
+    const scene = art || SCENES[kind];
     if (!scene || u < 0 || u > 1) return false;
     const IN = .14, OUTK = .12;
     const kin = clamp(u / IN, 0, 1), kout = clamp((1 - u) / OUTK, 0, 1);

@@ -811,6 +811,197 @@ test('«Tạo lại thumbnail»: lần bấm thứ hai trở đi vẽ chân dung
   assert.ok(failAt > 0 && copyAt > failAt, 'chỉ ghi đè chân dung cũ SAU khi Muse vẽ thành công');
 });
 
+test('nhân vật chibi: tùy chọn tắt mặc định; chọn tối đa 3 thế lực nhiều giai đoạn nhất; lời nhắc vẽ toàn thân trên nền đen, không chữ', () => {
+  assert.equal(Plan.options({}).chibi, false);
+  assert.equal(Plan.options({ chibi: true }).chibi, true);
+  assert.equal(Plan.options({ chibi: '1' }).chibi, true);
+  assert.equal(Plan.options({ chibi: '0' }).chibi, false);
+  assert.equal(Plan.options({ chibi: 'abc' }).chibi, false);
+  const script = { figure: 'Genghis Khan, Mongol ruler', eras: [
+    { year: 1206, realms: [{ name: 'Mongols', regions: ['A'] }] },
+    { year: 1227, realms: [{ name: 'Mongols', regions: ['A', 'B'] }, { name: 'Jin', regions: ['C'] }] },
+    { year: 1279, realms: [{ name: 'Mongols', regions: ['A', 'B', 'C'] }, { name: 'Song', regions: ['D'] }, { name: 'Jin', regions: ['C'] }, { name: 'Khwarazm', regions: ['E'] }] }
+  ] };
+  const cast = Plan.chibiCast(script, 3);
+  assert.deepEqual(cast.map(c => c.realm), ['Mongols', 'Jin', 'Song'], 'xuất hiện nhiều giai đoạn nhất đứng trước');
+  assert.equal(cast[0].who, 'Genghis Khan, Mongol ruler', 'thế lực chính dùng nhân vật chính của chủ đề');
+  assert.equal(cast[1].who, '', 'thế lực khác dùng người đại diện chung');
+  assert.equal(cast[0].year, 1206);
+  assert.equal(Plan.chibiCast(script, 1).length, 1);
+  assert.deepEqual(Plan.chibiCast({ eras: [] }), []);
+  assert.deepEqual(Plan.chibiCast(null), []);
+  const main = Plan.chibiPrompt(cast[0]), other = Plan.chibiPrompt(cast[1]);
+  for (const text of [main, other]) for (const part of ['chibi', 'FULL BODY', 'PURE SOLID BLACK background', 'No text']) assert.ok(text.includes(part), part);
+  assert.match(main, /Genghis Khan, Mongol ruler/);
+  assert.match(other, /typical ruler or commander of the Jin/);
+  assert.match(main, /around the year 1206/);
+});
+
+test('nhân vật chibi: nối vào app — vẽ qua hàng đợi Muse từng ảnh, dùng lại ảnh đã lưu, bận / lỗi thì bỏ qua, Dừng được, lưu lựa chọn khi dựng lại', () => {
+  const main = fs.readFileSync(path.join(__dirname, '../src/main.cjs'), 'utf8');
+  const i = main.indexOf('async function mapChibis'), fn = main.slice(i, main.indexOf('async function mapPhotos'));
+  assert.match(fn, /mapPlan\.chibiCast\(\{\.\.\.raw,figure\},3\)/, 'tối đa 3 nhân vật, nhân vật chính lấy từ chủ đề');
+  assert.match(fn, /if\(await good\(have\[c\.realm\]\)\)\{urls\[c\.realm\]=await dataUrl/, 'ảnh đã vẽ thì dùng lại, không tốn thêm lượt');
+  assert.match(fn, /if\(queue\.active\|\|starting\)\{notes\.push/, 'hàng đợi đang bận thì bỏ qua, không chặn việc dựng');
+  assert.match(fn, /catch\(e\)\{\s*if\(e\.name==='AbortError'\)throw e;\s*notes\.push/, 'Muse lỗi thì ghi chú rồi làm tiếp ảnh sau');
+  assert.match(fn, /signal\?\.aborted/, 'bấm Dừng được giữa lúc chờ Muse vẽ');
+  assert.match(fn, /kind:'image'/);
+  const copyAt = fn.indexOf('fs.copyFile(out,dest)'), failAt = fn.indexOf("throw Error('Muse chưa vẽ được nhân vật");
+  assert.ok(failAt > 0 && copyAt > failAt, 'chỉ chép ảnh về thư mục video sau khi Muse vẽ thành công');
+  const build = main.slice(main.indexOf('async function runMapBuild'), main.indexOf('// Muse soạn kịch bản; auto=true'));
+  assert.match(build, /if\(meta\.chibi\)\{\s*const made=await mapChibis\(runId,script,mapBuildAbort\.signal/, 'chỉ vẽ chibi khi người dùng chọn');
+  assert.match(build, /mapService\.make\(\{runId,chibis,/, 'ảnh chibi đưa xuống bộ dựng');
+  assert.match(main, /mapCancel: async\(\)=>\{[^}]*mapBuildAbort\?\.abort\(\)/, 'nút Dừng cũng dừng bước vẽ chibi');
+  assert.match(main, /if\(data\?\.chibi!==undefined\)meta\.chibi=mapPlan\.options\(\{chibi:data\.chibi\}\)\.chibi/, 'dựng lại nhận lựa chọn chibi mới');
+  assert.match(main, /aspect:config\.aspect,chibi:config\.chibi,/, 'lúc tạo video lưu lựa chọn chibi');
+});
+
+test('nhân vật chibi: chạy thật hàm vẽ nhân vật của app với hàng đợi giả — vẽ, dùng lại, bận thì bỏ qua, lỗi thì ghi chú, Dừng thì thoát', async () => {
+  const vm = require('node:vm'), main = fs.readFileSync(path.join(__dirname, '../src/main.cjs'), 'utf8');
+  const i = main.indexOf('async function mapChibis'), src = main.slice(i, main.indexOf('async function mapPhotos'));
+  const out = tmp(), png = Buffer.alloc(4000, 7), saved = [];
+  const run = { name: 'Thử', topic: 'Mongols' };
+  const make = ({ busy = false, fail = false } = {}) => {
+    const jobs = [], asked = [];
+    const queue = { jobs, active: busy, async add(list) { for (const j of list) { asked.push(j.prompt); jobs.push({ id: 'j' + asked.length, status: 'pending', ...j }); } }, async remove(id) { const k = jobs.findIndex(j => j.id === id); if (k >= 0) jobs.splice(k, 1); } };
+    const handlers = { async start() { for (const j of jobs) { if (fail) Object.assign(j, { status: 'failed', error: 'Muse từ chối' }); else { const f = path.join(out, 'muse-' + j.id + '.png'); fs.writeFileSync(f, png); Object.assign(j, { status: 'completed', output: f }); } } } };
+    const ctx = vm.createContext({ fs: fs.promises, path, settings: { output: out }, mapRuns: () => ({ r1: run }), mapFolder: (o, id) => path.join(o, 'BanDo', id), mapPlan: Plan, queue, handlers, starting: false, save: async () => { saved.push(1); }, setTimeout: (fn) => setTimeout(fn, 1), Date, Promise, Error, Object, String, Array });
+    vm.runInContext(src + '\nthis.mapChibis = mapChibis;', ctx);
+    return { fn: ctx.mapChibis, asked, queue };
+  };
+  const raw = { title: 'The Mongols', figure: 'Genghis Khan', eras: [{ year: 1206, realms: [{ name: 'Mongols', regions: ['A'] }] }, { year: 1227, realms: [{ name: 'Mongols', regions: ['A', 'B'] }, { name: 'Jin', regions: ['C'] }] }] };
+  const progress = [];
+  const a = make(); const r1 = await a.fn('r1', raw, undefined, t => progress.push(t));
+  assert.deepEqual(Object.keys(r1.urls).sort(), ['Jin', 'Mongols'], 'mỗi thế lực chính một ảnh');
+  assert.match(r1.urls.Mongols, /^data:image\/png;base64,/);
+  assert.equal(a.asked.length, 2, 'mỗi nhân vật đúng một lượt vẽ');
+  assert.match(a.asked[0], /Genghis Khan/);
+  assert.ok(fs.existsSync(path.join(out, 'BanDo', 'r1', 'chibi-1.png')) && fs.existsSync(path.join(out, 'BanDo', 'r1', 'chibi-2.png')), 'ảnh được chép về thư mục video');
+  assert.equal(r1.notes.length, 0);
+  assert.ok(progress.some(t => /nhân vật chibi 1\/2/.test(t)), 'báo tiến độ từng nhân vật');
+  assert.equal(a.queue.jobs.length, 0, 'dọn việc vẽ khỏi hàng đợi sau khi xong');
+  // dựng lại: dùng ảnh đã lưu, không tốn thêm lượt vẽ
+  const b = make(); const r2 = await b.fn('r1', raw);
+  assert.equal(b.asked.length, 0); assert.deepEqual(Object.keys(r2.urls).sort(), ['Jin', 'Mongols']);
+  // hàng đợi đang bận: bỏ qua, có ghi chú, không ném lỗi
+  delete run.chibis;
+  const c = make({ busy: true }); const r3 = await c.fn('r1', raw);
+  assert.equal(Object.keys(r3.urls).length, 0); assert.equal(r3.notes.length, 2); assert.match(r3.notes[0], /Hàng đợi Muse đang chạy/);
+  // Muse không vẽ được: ghi chú rồi tiếp tục (không làm hỏng video)
+  const d = make({ fail: true }); const r4 = await d.fn('r1', raw);
+  assert.equal(Object.keys(r4.urls).length, 0); assert.equal(r4.notes.length, 2); assert.match(r4.notes[0], /Muse chưa vẽ được nhân vật/);
+  // bấm Dừng trước khi vẽ: thoát bằng AbortError
+  const ac = new AbortController(); ac.abort();
+  await assert.rejects(make().fn('r1', raw, ac.signal), e => e.name === 'AbortError');
+  fs.rmSync(out, { recursive: true, force: true });
+});
+
+test('ảnh thật: tùy chọn tắt mặc định; chọn tối đa 4 giai đoạn CÓ cảnh cắt, rải đều; lời nhắc vẽ ảnh chân thực, không chữ, đúng khung', () => {
+  assert.equal(Plan.options({}).photos, false);
+  assert.equal(Plan.options({ photos: true }).photos, true);
+  assert.equal(Plan.options({ photos: '1' }).photos, true);
+  assert.equal(Plan.options({ photos: '0' }).photos, false);
+  assert.equal(Plan.options({ photos: 'abc' }).photos, false);
+  const script = Plan.normalizeScript(copy(sample), geo).script;
+  const tl = Plan.compile(script, geo, { durations: script.eras.map(() => 30), fps: 30 });
+  const withCut = tl.eras.filter(e => e.cut).map(e => e.index);
+  assert.ok(withCut.length >= 2, 'kịch bản mẫu có ít nhất 2 giai đoạn có cảnh cắt');
+  const cast = Plan.photoCast(script, 4);
+  assert.ok(cast.length >= 1 && cast.length <= 4, 'tối đa 4 ảnh');
+  assert.deepEqual(cast.map(c => c.era), [...new Set(cast.map(c => c.era))].sort((a, b) => a - b), 'không trùng, theo thứ tự thời gian');
+  for (const c of cast) assert.ok(withCut.includes(c.era), `giai đoạn ${c.era} phải có cảnh cắt (nếu không ảnh vẽ xong cũng không dùng)`);
+  assert.equal(Plan.photoCast(script, 1).length, 1);
+  assert.deepEqual(Plan.photoCast(script, 0), []);
+  assert.deepEqual(Plan.photoCast({ eras: [] }), []);
+  assert.deepEqual(Plan.photoCast(null), []);
+  // nhiều giai đoạn có cảnh: ảnh rải đều, gồm cả giai đoạn đầu và cuối trong số giai đoạn có cảnh
+  const many = { kind: 'war', country: 'Testland', title: 'T', eras: Array.from({ length: 12 }, (_, i) => ({ title: 'Era ' + i, year: 1900 + i, icon: 'swords', markers: [], narration: `Sentence ${i} here. And another one.`, realms: [] })) };
+  const spread = Plan.photoCast(many, 4);
+  assert.equal(spread.length, 4);
+  assert.equal(spread[0].era, 0); assert.equal(spread[3].era, 11);
+  assert.ok(spread[1].era > 0 && spread[2].era < 11 && spread[1].era < spread[2].era);
+  const wide = Plan.photoPrompt(spread[1]), tall = Plan.photoPrompt(spread[1], { aspect: '9:16' });
+  for (const text of [wide, tall]) for (const part of ['realistic', 'No text', 'no watermark', 'no gore', 'Era ' + spread[1].era, 'Sentence ' + spread[1].era + ' here.', 'Testland', 'around the year ' + (1900 + spread[1].era)]) assert.ok(text.includes(part), part);
+  assert.match(wide, /21:9/); assert.match(tall, /4:3/);
+  assert.match(Plan.photoPrompt({ title: 'Founding', year: -753, place: '', scene: '' }), /around the year 753 BC/);
+});
+
+test('ảnh thật: nối vào app — vẽ qua hàng đợi Muse, dùng lại ảnh đã lưu, chỉ kiểu hoạt hình sáng, bận / lỗi thì bỏ qua, Dừng được, lưu lựa chọn', () => {
+  const main = fs.readFileSync(path.join(__dirname, '../src/main.cjs'), 'utf8');
+  const i = main.indexOf('async function mapPhotos'), fn = main.slice(i, main.indexOf('async function runMapBuild'));
+  assert.match(fn, /mapPlan\.photoCast\(script,4\)/, 'tối đa 4 ảnh');
+  assert.match(fn, /script\.theme!=='cartoon'\)\{notes\.push/, 'kiểu khác không có khung cắt cảnh nên không tốn lượt vẽ');
+  assert.match(fn, /old\.title===c\.title&&await good\(old\.file\)/, 'ảnh đã vẽ cho đúng giai đoạn đó thì dùng lại, đổi kịch bản thì vẽ lại');
+  assert.match(fn, /if\(queue\.active\|\|starting\)\{notes\.push/, 'hàng đợi đang bận thì bỏ qua, không chặn việc dựng');
+  assert.match(fn, /catch\(e\)\{\s*if\(e\.name==='AbortError'\)throw e;\s*notes\.push/, 'Muse lỗi thì ghi chú rồi làm tiếp ảnh sau');
+  assert.match(fn, /signal\?\.aborted/);
+  const copyAt = fn.indexOf('fs.copyFile(out,dest)'), failAt = fn.indexOf("throw Error('Muse chưa vẽ được ảnh");
+  assert.ok(failAt > 0 && copyAt > failAt, 'chỉ chép ảnh về thư mục video sau khi Muse vẽ thành công');
+  const build = main.slice(main.indexOf('async function runMapBuild'), main.indexOf('// Muse soạn kịch bản; auto=true'));
+  assert.match(build, /if\(meta\.photos\)\{\s*const made=await mapPhotos\(runId,script,mapBuildAbort\.signal/, 'chỉ vẽ ảnh khi người dùng chọn');
+  assert.match(build, /mapService\.make\(\{runId,chibis,photos,/, 'ảnh đưa xuống bộ dựng');
+  assert.match(main, /if\(data\?\.photos!==undefined\)meta\.photos=mapPlan\.options\(\{photos:data\.photos\}\)\.photos/, 'dựng lại nhận lựa chọn ảnh thật mới');
+  assert.match(main, /chibi:config\.chibi,photos:config\.photos,status:'writing'/, 'lúc tạo video lưu lựa chọn ảnh thật');
+  const html = fs.readFileSync(path.join(__dirname, '../src/index.html'), 'utf8'), ui = fs.readFileSync(path.join(__dirname, '../src/maphist-ui.js'), 'utf8');
+  assert.match(html, /<select id="mapPhotos">/);
+  assert.equal((ui.match(/photos: \$\('mapPhotos'\)\.value/g) || []).length, 4, 'cấu hình, hai nút dựng lại và phần nhớ lựa chọn đều mang ảnh thật');
+  assert.match(ui, /photos: c\.photos,/, 'tạo video mang lựa chọn ảnh thật');
+  assert.match(ui, /\$\('mapPhotos'\)\.onchange = remember/);
+});
+
+test('ảnh thật: chạy thật hàm vẽ ảnh của app với hàng đợi giả — vẽ, dùng lại, đổi giai đoạn thì vẽ lại, bận / lỗi thì ghi chú, kiểu khác bỏ qua, Dừng thì thoát', async () => {
+  const vm = require('node:vm'), main = fs.readFileSync(path.join(__dirname, '../src/main.cjs'), 'utf8');
+  const i = main.indexOf('async function mapPhotos'), src = main.slice(i, main.indexOf('async function runMapBuild'));
+  const out = tmp(), png = Buffer.alloc(4000, 9);
+  const run = { name: 'Thử', aspect: '16:9' };
+  const make = ({ busy = false, fail = false } = {}) => {
+    const jobs = [], asked = [];
+    const queue = { jobs, active: busy, async add(list) { for (const j of list) { asked.push(j.prompt); jobs.push({ id: 'j' + asked.length, status: 'pending', ...j }); } }, async remove(id) { const k = jobs.findIndex(j => j.id === id); if (k >= 0) jobs.splice(k, 1); } };
+    const handlers = { async start() { for (const j of jobs) { if (fail) Object.assign(j, { status: 'failed', error: 'Muse từ chối' }); else { const f = path.join(out, 'muse-' + j.id + '.png'); fs.writeFileSync(f, png); Object.assign(j, { status: 'completed', output: f }); } } } };
+    const ctx = vm.createContext({ fs: fs.promises, path, settings: { output: out }, mapRuns: () => ({ r1: run }), mapFolder: (o, id) => path.join(o, 'BanDo', id), mapPlan: Plan, ensureMapGeo: async () => geo, queue, handlers, starting: false, save: async () => {}, setTimeout: (fn) => setTimeout(fn, 1), Date, Promise, Error, Object, String, Array });
+    vm.runInContext(src + '\nthis.mapPhotos = mapPhotos;', ctx);
+    return { fn: ctx.mapPhotos, asked, queue };
+  };
+  const script = Plan.normalizeScript(copy(sample), geo).script, want = Plan.photoCast(script, 4);
+  const progress = [];
+  const a = make(); const r1 = await a.fn('r1', copy(sample), undefined, t => progress.push(t));
+  assert.deepEqual(Object.keys(r1.urls).map(Number).sort((x, y) => x - y), want.map(c => c.era), 'mỗi giai đoạn được chọn một ảnh, khóa là số thứ tự giai đoạn');
+  assert.match(Object.values(r1.urls)[0], /^data:image\/png;base64,/);
+  assert.equal(a.asked.length, want.length, 'mỗi ảnh đúng một lượt vẽ');
+  assert.match(a.asked[0], /realistic/); assert.match(a.asked[0], /21:9/, 'video ngang xin khung rộng');
+  for (let k = 1; k <= want.length; k++) assert.ok(fs.existsSync(path.join(out, 'BanDo', 'r1', `anh-that-${k}.png`)), 'ảnh được chép về thư mục video');
+  assert.equal(r1.notes.length, 0);
+  assert.ok(progress.some(t => new RegExp(`ảnh thật 1/${want.length}`).test(t)), 'báo tiến độ từng ảnh');
+  assert.equal(a.queue.jobs.length, 0, 'dọn việc vẽ khỏi hàng đợi sau khi xong');
+  // dựng lại: dùng ảnh đã lưu, không tốn thêm lượt vẽ
+  const b = make(); const r2 = await b.fn('r1', copy(sample));
+  assert.equal(b.asked.length, 0); assert.equal(Object.keys(r2.urls).length, want.length);
+  // kịch bản đổi tiêu đề một giai đoạn: chỉ vẽ lại ảnh của giai đoạn đó
+  run.photoFiles[String(want[0].era)].title = 'tiêu đề cũ';
+  const b2 = make(); await b2.fn('r1', copy(sample));
+  assert.equal(b2.asked.length, 1, 'chỉ vẽ lại giai đoạn đã đổi');
+  // video dọc: lời nhắc xin khung 4:3
+  delete run.photoFiles; run.aspect = '9:16';
+  const t = make(); await t.fn('r1', copy(sample));
+  assert.match(t.asked[0], /4:3/);
+  run.aspect = '16:9';
+  // hàng đợi đang bận: bỏ qua, có ghi chú, không ném lỗi
+  delete run.photoFiles;
+  const c = make({ busy: true }); const r3 = await c.fn('r1', copy(sample));
+  assert.equal(Object.keys(r3.urls).length, 0); assert.equal(r3.notes.length, want.length); assert.match(r3.notes[0], /Hàng đợi Muse đang chạy/);
+  // Muse không vẽ được: ghi chú rồi tiếp tục
+  const d = make({ fail: true }); const r4 = await d.fn('r1', copy(sample));
+  assert.equal(Object.keys(r4.urls).length, 0); assert.equal(r4.notes.length, want.length); assert.match(r4.notes[0], /Muse chưa vẽ được ảnh/);
+  // kiểu khác hoạt hình sáng: không có khung cắt cảnh, không tốn lượt vẽ
+  delete run.photoFiles;
+  const e = make(); const r5 = await e.fn('r1', { ...copy(sample), theme: 'docu' });
+  assert.equal(e.asked.length, 0); assert.equal(Object.keys(r5.urls).length, 0); assert.match(r5.notes[0], /Hoạt hình sáng/);
+  // bấm Dừng trước khi vẽ: thoát bằng AbortError
+  const ac = new AbortController(); ac.abort();
+  await assert.rejects(make().fn('r1', copy(sample), ac.signal), x => x.name === 'AbortError');
+  fs.rmSync(out, { recursive: true, force: true });
+});
+
 test('viết kịch bản: tài khoản rảnh được thuê và trả lại sau khi xong hoặc khi lỗi', async () => {
   let released = 0;
   const lease = () => ({ index: 2, release: () => { released++; } });

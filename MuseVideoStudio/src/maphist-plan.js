@@ -209,7 +209,9 @@
       workers: clamp(Math.round(num(input.workers, 0)), 0, 16),   // số cửa sổ vẽ song song; 0 = tự chọn theo máy
       language: LANGUAGES.some(l => l.id === String(input.language || '')) ? String(input.language) : 'en',
       theme: THEMES.includes(String(input.theme || '')) ? String(input.theme) : 'cartoon',   // kiểu hình video: hoạt hình sáng (mặc định) hoặc atlas cổ
-      aspect: String(input.aspect || '') === '9:16' ? '9:16' : '16:9'    // khung hình: ngang 16:9 (YouTube) hoặc dọc 9:16 (Shorts, TikTok, Reels)
+      aspect: String(input.aspect || '') === '9:16' ? '9:16' : '16:9',   // khung hình: ngang 16:9 (YouTube) hoặc dọc 9:16 (Shorts, TikTok, Reels)
+      chibi: input.chibi === true || input.chibi === 1 || /^(?:1|true|on|yes)$/i.test(String(input.chibi == null ? '' : input.chibi))   // nhân vật chibi (Muse vẽ) đứng trên bản đồ; tắt mặc định vì mỗi nhân vật cần một lượt vẽ ảnh
+      ,photos: input.photos === true || input.photos === 1 || /^(?:1|true|on|yes)$/i.test(String(input.photos == null ? '' : input.photos))   // ảnh thật (Muse vẽ) chèn vào khung «cắt cảnh» của kiểu hoạt hình sáng; tắt mặc định vì mỗi ảnh cần một lượt vẽ
     };
   }
   function problems(config) {
@@ -647,6 +649,41 @@
     if (h.length > 96) { const cut = h.slice(0, 96).replace(/\s+\S*$/, ''); h = cut.length > 24 ? cut : h.slice(0, 96); }
     return h.toLocaleUpperCase(L.id);
   }
+  // NHÂN VẬT CHIBI đứng trên bản đồ: chọn tối đa `max` thế lực xuất hiện nhiều giai đoạn nhất (rồi vùng lớn nhất) để nhờ Muse vẽ mỗi thế lực một nhân vật.
+  // Kịch bản chỉ có tên thế lực, không có tên người đứng đầu, nên thế lực CHÍNH (mặt hàng đầu) dùng nhân vật chính «figure» của chủ đề nếu có; còn lại là «người đại diện» chung.
+  function chibiCast(script, max = 3) {
+    const eras = (script && script.eras) || [], stat = new Map();
+    eras.forEach((e, i) => (e.realms || []).forEach(r => {
+      const name = flat(r && r.name).slice(0, 80); if (!name) return;
+      const regions = Array.isArray(r.regions) ? r.regions.length : 0, st = stat.get(name) || { name, eras: 0, regions: 0, first: i, year: e.year };
+      st.eras++; st.regions = Math.max(st.regions, regions); stat.set(name, st);
+    }));
+    const list = [...stat.values()].sort((a, b) => (b.eras * 100 + b.regions) - (a.eras * 100 + a.regions) || a.first - b.first).slice(0, Math.max(0, max));
+    const figure = flat(script && script.figure).slice(0, 160);
+    return list.map((r, i) => ({ realm: r.name, year: Number.isFinite(Number(r.year)) ? Number(r.year) : null, who: i === 0 && figure ? figure : '' }));
+  }
+  function chibiPrompt(c) {
+    const who = c.who ? c.who : `a typical ruler or commander of the ${c.realm}`;
+    return `A cute chibi collectible peg-doll style cartoon figure of ${who}, wearing accurate historical clothing and headgear of the ${c.realm}${c.year != null ? ` around the year ${Math.abs(c.year)}${c.year < 0 ? ' BC' : ''}` : ''}. FULL BODY from head to feet, standing, oversized round head, small body, simple friendly face with two small dot eyes, soft clean shading, centered in the picture. The figure is isolated on a PURE SOLID BLACK background with nothing else in the picture. No text, no letters, no numbers, no flag with writing, no frame, no border, no watermark. Square 1:1 composition.`;
+  }
+  // ẢNH THẬT chèn vào khung «cắt cảnh»: chọn tối đa `max` giai đoạn CÓ cảnh cắt (cùng luật với compile), rải đều theo thời gian, rồi nhờ Muse vẽ mỗi giai đoạn một ảnh chân thực.
+  // Chọn trên kịch bản (chưa biết thời lượng giọng đọc); lúc dựng, giai đoạn nào cuối cùng không có khung cắt cảnh thì ảnh đó đơn giản không được dùng.
+  function photoCast(script, max = 4) {
+    const eras = (script && script.eras) || [], kind = KINDS.includes(script && script.kind) ? script.kind : '';
+    const cand = [];
+    eras.forEach((e, i) => { if (sceneKindOf(e, i ? eras[i - 1] : null, kind)) cand.push(i); });
+    const n = Math.max(0, Math.min(Math.floor(max), cand.length)), pick = [];
+    for (let k = 0; k < n; k++) pick.push(cand[n === 1 ? Math.floor(cand.length / 2) : Math.round(k * (cand.length - 1) / (n - 1))]);
+    return [...new Set(pick)].map(i => {
+      const e = eras[i];
+      return { era: i, title: flat(e.title).slice(0, 100), year: Number.isFinite(Number(e.year)) ? Number(e.year) : null, place: flat(script && script.country).slice(0, 60), scene: flat(flat(e.narration).split(/(?<=[.!?])\s/)[0]).slice(0, 220), topic: flat(script && script.title).slice(0, 100) };
+    });
+  }
+  function photoPrompt(p, { aspect = '16:9' } = {}) {
+    const when = p.year != null ? `, around the year ${Math.abs(p.year)}${p.year < 0 ? ' BC' : ''}` : '';
+    const frame = aspect === '9:16' ? 'Composition about 4:3, subject centered.' : 'Wide cinematic panoramic composition (about 21:9), the main subject in the middle band so the top and bottom edges can be cropped.';
+    return `A realistic, museum-quality historical reconstruction photograph, as if taken on location in a documentary film: ${p.title}${p.place ? ` (${p.place})` : ''}${when}. ${p.scene ? `Scene: ${p.scene} ` : ''}Historically accurate clothing, architecture, tools and weapons, natural dramatic light, sharp detail, true-to-life colors. ${frame} No text, no letters, no numbers, no captions, no watermark, no logo, no frame or border, no modern objects, no gore or injuries.`;
+  }
   // NHÂN VẬT CHÍNH để Muse vẽ chân dung lên ảnh bìa «Chiến dịch». Kịch bản mới do Muse tự ghi «figure»; kịch bản CŨ (chưa có) thì đoán từ chủ đề bằng bảng dưới (tên tiếng Anh + mô tả để vẽ đúng người).
   // Không có trong bảng thì trả '' (ảnh bìa vẫn ra, chỉ không có chân dung): thà không vẽ còn hơn vẽ sai người. Cố ý không có nhân vật cho hai cuộc thế chiến.
   const FIGURES = [
@@ -1000,6 +1037,6 @@
   return {
     W, H, CY, LAYOUTS, layoutOf, INTRO, OUTRO, LEAD, TAIL, MIN_ERA, ERA_SECONDS, MIN_MINUTES, MAX_MINUTES, DEFAULT_MINUTES, LENGTHS, MAX_ERAS, CATEGORIES, categoryOf, KINDS, inferKind, kindOf, MOODS, FLAGS, THEMES, MARKERS, ICONS, PALETTE,
     SCENES, TIMING, cuesOf, BATCH, NARRATION_MIN, NARRATION_MAX, buildOutlineInstruction, buildErasInstruction, extractJson, parseOutline, parseEras, checkEras, fixText, assemble,
-    eraCount, options, problems, yearLabel, publishPack, hookOf, headlineOf, figureOf, CAMPAIGN_KINDS, buildTitlesInstruction, parseTitles, clock, LANGUAGES, langOf, strings, normalizeScript, compile, stateAt, counterAt, chunksOf, subtitleAt, flyCam, fit, speakSeconds, bigRingsBox, easeInOut, clamp, lerp, mer, unmerLat, hex, num, words, flat, WORLD_VIEW
+    eraCount, options, problems, yearLabel, publishPack, hookOf, headlineOf, figureOf, chibiCast, chibiPrompt, photoCast, photoPrompt, CAMPAIGN_KINDS, buildTitlesInstruction, parseTitles, clock, LANGUAGES, langOf, strings, normalizeScript, compile, stateAt, counterAt, chunksOf, subtitleAt, flyCam, fit, speakSeconds, bigRingsBox, easeInOut, clamp, lerp, mer, unmerLat, hex, num, words, flat, WORLD_VIEW
   };
 });

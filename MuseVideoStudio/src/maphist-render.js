@@ -5,13 +5,25 @@
   let R = null, tl = null, canvas = null;
   const encode = quality => new Promise((resolve, reject) => canvas.toBlob(blob => blob ? blob.arrayBuffer().then(b => resolve(new Uint8Array(b)), reject) : reject(Error('Không mã hóa được khung hình.')), 'image/jpeg', quality));
   window.MapRender = {
-    async init({ raw, timeline }) {
+    async init({ raw, timeline, chibis = null, photos = null }) {
       canvas = document.getElementById('c');
       const W = timeline.W || 1920, H = timeline.H || 1080;   // khung ngang 1920×1080 hoặc dọc 1080×1920
       if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
       const geo = window.maphistGeo.build(raw);
       R = window.maphistDraw.create({ canvas, geo, W, H, CY: timeline.CY });
       tl = timeline; R.setTimeline(tl);
+      // nhân vật chibi (tên thế lực → ảnh data URL do Muse vẽ): giải mã một lần cho mỗi cửa sổ; ảnh hỏng thì bỏ qua, video vẫn dựng
+      if (chibis) {
+        const bmps = {};
+        for (const [name, url] of Object.entries(chibis)) { try { bmps[name] = await fetch(url).then(r => r.blob()).then(b => createImageBitmap(b)); } catch { /* bỏ ảnh này */ } }
+        R.setChibis(bmps);
+      }
+      // ảnh thật chèn vào khung cắt cảnh (số thứ tự giai đoạn → ảnh data URL): cùng cách giải mã, ảnh hỏng thì bỏ qua
+      if (photos) {
+        const bmps = {};
+        for (const [idx, url] of Object.entries(photos)) { try { bmps[idx] = await fetch(url).then(r => r.blob()).then(b => createImageBitmap(b)); } catch { /* bỏ ảnh này */ } }
+        R.setPhotos(bmps);
+      }
       await Promise.all(['400 40px MapLora', '600 40px MapLora', '700 40px MapLora', 'italic 600 40px MapLora', 'italic 700 40px MapLora', '900 40px MapImpact', '400 40px MapDisplay', '800 40px MapRound', '700 40px MapLabel'].map(f => document.fonts.load(f)));
       return { frames: Math.ceil(tl.total * tl.fps) };
     },

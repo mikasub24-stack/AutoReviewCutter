@@ -142,6 +142,23 @@ Node22 trở lên: `npm ci`, `npm test`, `npm run test:ui`, `npm run dist:win`. 
 
 Các test đơn vị kiểm tra import60 cảnh, mapping ảnh, hủy job đang chờ, xóa hàng loạt, vòng đời cửa sổ, phiên mã hóa, mở Muse không phụ thuộc IP, trial/key và QR. Test trình duyệt không gọi dịch vụ Muse hoặc ngân hàng. Bản Windows unsigned được build qua GitHub Actions, tải ở Releases.
 
+## Update 1.23.0
+
+**«Bản đồ lịch sử»: nhân vật chibi đứng trên bản đồ (bước 2) và ảnh thật chèn vào cảnh cắt (bước 3) của video ngắn kiểu mẫu.** Phản hồi: muốn video bản đồ có nhân vật hoạt hình nhỏ đứng trên lãnh thổ và có ảnh thật xen giữa như video mẫu.
+
+- **Ô «Ảnh thật chèn vào cảnh cắt» mới** (Không / Có), tắt mặc định vì mỗi ảnh cần một lượt Muse vẽ. Chọn «Có» thì trước khi dựng, Muse vẽ tối đa 4 ảnh chân thực (kiểu ảnh tư liệu tái hiện lịch sử, không chữ, không máu) cho các giai đoạn quan trọng có «cảnh cắt», chọn rải đều từ đầu tới cuối video; lời nhắc lấy tên giai đoạn, năm, nước và câu đầu của lời đọc. Ảnh được cắt vừa khung (ngang hoặc dọc theo khung hình đã chọn) và hiện trong chính khung «cắt cảnh» nảy giữa màn hình, thay cho cảnh vẽ tay của giai đoạn đó; các giai đoạn còn lại giữ cảnh vẽ tay.
+- **Chỉ kiểu «Hoạt hình sáng»** có khung cắt cảnh, nên kiểu Atlas cổ và Tài liệu tối bỏ qua bước này (không tốn lượt vẽ). Ảnh nào Muse không vẽ được, hàng đợi Muse đang chạy hoặc ảnh hỏng thì bỏ qua ảnh đó và vẫn dựng bình thường (lý do ghi ở `photoNote` của video). Ảnh lưu ở `anh-that-N.png` trong thư mục video và dùng lại cho lần dựng sau; đổi tiêu đề giai đoạn thì chỉ ảnh của giai đoạn đó được vẽ lại.
+- **Chưa thử với Muse thật:** ảnh Muse trả về có đúng phong cách / tỉ lệ hay không chỉ biết khi chạy thật (đã thử bằng ảnh giả: hiện đúng khung ở cả ngang và dọc). Test mới: `maphist-photo-smoke.cjs` và các test trong `maphist.test.cjs`.
+- **Sửa test giao diện chập chờn** (bước xóa video): bản giả lập không đẩy trạng thái mới sau khi xóa như app thật nên bộ vẽ hoãn vẽ lại trạng thái cũ; app thật không bị.
+
+**Nhân vật chibi đứng trên bản đồ (bước 2).** Phản hồi: muốn video bản đồ có nhân vật hoạt hình nhỏ đứng trên lãnh thổ như video mẫu.
+
+- **Ô «Nhân vật chibi» mới** (Không / Có), tắt mặc định vì mỗi nhân vật cần một lượt Muse vẽ ảnh. Chọn «Có» thì trước khi dựng, Muse vẽ tối đa 3 nhân vật (các thế lực xuất hiện nhiều giai đoạn nhất; thế lực chính dùng nhân vật chính của chủ đề, ví dụ Thành Cát Tư Hãn; thế lực khác là người đại diện mặc trang phục thời đó), mỗi nhân vật khoảng 1–3 phút. Chọn được lúc tạo video và cả lúc bấm «Dựng lại» / «Dựng video» ở cửa sổ kịch bản.
+- **Cách vẽ:** ảnh Muse vẽ trên nền đen được tách nền, cắt sát người, thêm viền trắng kiểu sticker và bóng đổ, rồi đứng trên lãnh thổ của thế lực đó ở chỗ thoáng (tránh mặt hoạt hình và ký hiệu địa danh), nhún nhẹ và bật ra khi sang giai đoạn mới; mỗi giai đoạn tối đa hai nhân vật (hai thế lực lớn nhất có ảnh). Dùng cho cả ba kiểu hình và cả khung ngang lẫn dọc.
+- **Không làm hỏng việc dựng:** ảnh nào Muse không vẽ được, hàng đợi Muse đang chạy, ảnh trống hay hỏng thì bỏ qua ảnh đó và vẫn dựng bình thường (lý do ghi ở `chibiNote` của video). Ảnh đã vẽ lưu ở `chibi-N.png` trong thư mục video và dùng lại cho các lần dựng sau. Bấm «Dừng dựng» dừng được cả lúc đang chờ Muse vẽ.
+- Chưa có (bước 3): ảnh thật chèn theo từng đoạn và đồ vật dán (tiền, vương miện, tàu…).
+- Thêm test: chọn nhân vật và lời nhắc; chạy thật hàm vẽ nhân vật với hàng đợi giả (vẽ, dùng lại, bận, lỗi, dừng); `maphist-chibi-smoke` dựng khung thật bằng trình duyệt cho 3 kiểu hình × 2 khung (có ảnh thì khác khung không có; ảnh trống / hỏng thì bỏ qua).
+
 ## Update 1.22.1
 
 **«Hoạt hình hài vui · Cà khịa – rượt đuổi»: viết lại theo đúng hai video mẫu (ếch môi to, ếch bắt nạt ốc), các cảnh nối nhau liên hoàn.** Phản hồi: kiểu cà khịa rượt không ra gì, không giống mẫu, các cảnh phải tiếp nối nhau.

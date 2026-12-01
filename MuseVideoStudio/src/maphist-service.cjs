@@ -122,7 +122,7 @@ function createMapService({ getSettings = () => ({}), voice = null, ensureAllowe
   }
 
   // Dựng cả video. script: kịch bản thô hoặc đã chuẩn hóa. Trả về { output, seconds, issues }.
-  async function make({ runId, dir, name, config: input = {}, script: rawScript, onDone = () => {} }) {
+  async function make({ runId, dir, name, config: input = {}, script: rawScript, onDone = () => {}, chibis = null, photos = null }) {
     if (state.busy) throw Error('Đang dựng một video bản đồ. Chờ xong hoặc bấm Dừng.');
     await ensureAllowed();
     const settings = getSettings();
@@ -160,7 +160,7 @@ function createMapService({ getSettings = () => ({}), voice = null, ensureAllowe
         signal,
         feed: async stdin => {
           await renderFrames({
-            timeline, raw: await raw(), fps: FPS, signal, workers: config.workers, onInfo: info => { windows = Number(info && info.workers) || 0; restarts = Number(info && info.restarts) || 0; if (restarts) say(`Một cửa sổ vẽ bị treo hoặc bị tắt: đã mở lại ${windows} cửa sổ vẽ và vẽ tiếp từ khung ${written} (lần ${restarts}).`); },
+            timeline, raw: await raw(), fps: FPS, signal, workers: config.workers, chibis, photos, onInfo: info => { windows = Number(info && info.workers) || 0; restarts = Number(info && info.restarts) || 0; if (restarts) say(`Một cửa sổ vẽ bị treo hoặc bị tắt: đã mở lại ${windows} cửa sổ vẽ và vẽ tiếp từ khung ${written} (lần ${restarts}).`); },
             onFrame: async buffer => {
               if (signal.aborted) return { stop: true };
               await writeChunk(stdin, Buffer.from(buffer));

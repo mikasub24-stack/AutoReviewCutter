@@ -81,7 +81,7 @@ const http = require('http'), fs = require('fs/promises'), zlib = require('zlib'
           if (name === 'mapThumb') { const run = s.maphist.runs[data.runId], again = Boolean(run.thumb); Object.assign(run, { thumb: 'C:\\Videos\\BanDo\\History-of-Testland\\thumbnail.jpg', thumbAt: again ? 6 : 5 }); setTimeout(window.push, 0); return { file: run.thumb, again, variant: again ? 1 : 0, portrait: again, newPortrait: again, figure: again ? 'Genghis Khan, Mongol emperor' : '', style: again ? 'beforeafter' : 'campaign', note: '' }; }
           if (name === 'mapTitles') { Object.assign(s.maphist.runs[data.runId], { titleList: { titles: Array.from({ length: 10 }, (_, i) => ({ t: `How the Testlanders Went From Nothing to the Largest Empire ${i + 1}`, vi: `Người Testland đã đi từ con số 0 như thế nào ${i + 1}?`, why: `Có số và có kỳ tích ${i + 1}` })), best: 2, safe: 9, reason: 'Chọn số 2 vì nêu kỳ tích; chọn số 9 nếu muốn chính xác.', at: 7 } }); setTimeout(window.push, 0); return structuredClone(s); }
           if (name === 'mapPublish') { Object.assign(s.maphist.runs[data.runId], { publish: { title: 'Testland: The Full Story from Dust to Empire', description: 'A tale of Testland.', tags: ['history'], hashtags: ['#Testland', '#MapAnimation', '#History'], titles: ['Evolution of Testland: 1350 – 1945 (Map Animation)', 'The Entire History of Testland (Map Animation)'], chapters: [], partial: true } }); setTimeout(window.push, 0); return { publish: s.maphist.runs[data.runId].publish }; }
-          if (name === 'mapRemove') { delete s.maphist.runs[data.runId]; return structuredClone(s); }
+          if (name === 'mapRemove') { delete s.maphist.runs[data.runId]; setTimeout(window.push, 0); return structuredClone(s); }   // như app thật: main đẩy trạng thái mới sau khi xóa (không có thì bộ vẽ hoãn của renderer.js vẽ lại trạng thái cũ sau 2 giây)
           return structuredClone(s);
         }
       };
@@ -203,13 +203,19 @@ const http = require('http'), fs = require('fs/promises'), zlib = require('zlib'
     assert.deepEqual(await page.locator('#mapTheme option').evaluateAll(o => o.map(x => x.value)), ['cartoon', 'classic', 'docu']);
     assert.deepEqual(await page.locator('#mapAspect option').evaluateAll(o => o.map(x => x.value)), ['16:9', '9:16'], 'ô «Khung hình»: ngang và dọc');
     assert.equal(await page.locator('#mapAspect').inputValue(), '16:9', 'mặc định khung ngang');
+    assert.deepEqual(await page.locator('#mapChibi option').evaluateAll(o => o.map(x => x.value)), ['0', '1'], 'ô «Nhân vật chibi»: không / có');
+    assert.equal(await page.locator('#mapChibi').inputValue(), '0', 'mặc định không vẽ chibi (tốn thêm lượt vẽ ảnh)');
+    assert.deepEqual(await page.locator('#mapPhotos option').evaluateAll(o => o.map(x => x.value)), ['0', '1'], 'ô «Ảnh thật chèn vào cảnh cắt»: không / có');
+    assert.equal(await page.locator('#mapPhotos').inputValue(), '0', 'mặc định không vẽ ảnh thật (tốn thêm lượt vẽ ảnh)');
     await page.selectOption('#mapAspect', '9:16');
+    await page.selectOption('#mapChibi', '1');
+    await page.selectOption('#mapPhotos', '1');
     await page.selectOption('#mapTheme', 'classic');
     await page.click('#mapCreate');
     await page.waitForSelector('#mapRuns .restoreRun');
     const made = await calls('mapMake');
     assert.equal(made.length, 1);
-    assert.deepEqual(made[0].data, { topic: 'History of Testland', category: '', country: 'Indonesia', minutes: 6, language: 'en', theme: 'classic', aspect: '9:16', voice: 'en-US-GuyNeural', tempo: 1, music: 'C:\\Music\\epic.mp3', musicVolume: 0.2, workers: 0, auto: true });
+    assert.deepEqual(made[0].data, { topic: 'History of Testland', category: '', country: 'Indonesia', minutes: 6, language: 'en', theme: 'classic', aspect: '9:16', chibi: true, photos: true, voice: 'en-US-GuyNeural', tempo: 1, music: 'C:\\Music\\epic.mp3', musicVolume: 0.2, workers: 0, auto: true });
     assert.match(await page.locator('#mapRuns .restoreRunText').first().textContent(), /Soạn kịch bản 2\/3/);
     assert.match(await page.locator('#mapRunHint').textContent(), /Đang soạn kịch bản · 5\/12 giai đoạn/);
     assert.equal(await page.locator('#mapCreate').isDisabled(), true);
@@ -255,7 +261,7 @@ const http = require('http'), fs = require('fs/promises'), zlib = require('zlib'
     assert.deepEqual(saveCall.data.script.eras[1].realms[0].regions, ['Banten', 'Jakarta Raya', 'Jawa Barat']);
     assert.ok(!JSON.stringify(saveCall.data.script).includes('"units"'), 'không gửi các đơn vị tính sẵn');
     const render = (await calls('mapRender'))[0];
-    assert.deepEqual(render.data, { runId: 'History-of-Testland', voice: 'en-US-GuyNeural', tempo: 1, music: 'C:\\Music\\epic.mp3', musicVolume: 0.2, workers: 0 });
+    assert.deepEqual(render.data, { runId: 'History-of-Testland', voice: 'en-US-GuyNeural', tempo: 1, music: 'C:\\Music\\epic.mp3', musicVolume: 0.2, workers: 0, chibi: '1', photos: '1' });
     await page.waitForFunction(() => !document.getElementById('mapEditor').open);
 
     // 7) Đang dựng: tiến độ phần trăm, nút Dừng dựng.

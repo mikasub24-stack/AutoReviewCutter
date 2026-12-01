@@ -889,6 +889,7 @@ async function restoreAutoRetry({retry,start,kind='restore'}){
 // ---- Tab «Bản đồ lịch sử»: gõ chủ đề → Muse soạn kịch bản tiếng Anh (xem và sửa được) → cửa sổ ẩn vẽ bản đồ động → giọng đọc + nhạc → MP4.
 // Chạy ở tiến trình chính; kịch bản lưu nháp sau mỗi lượt để «Viết tiếp» khi Muse lỗi giữa chừng.
 let mapState={busy:false,phase:'',progress:'',error:'',runId:''};
+let mapBuildAbort=null;   // dừng giữa lúc nhờ Muse vẽ nhân vật chibi (trước khi dựng khung hình)
 let mapGeoObject=null,mapDraftChain=Promise.resolve();
 const mapRuns=()=>settings.mapRuns||(settings.mapRuns={});
 const mapDraftFile=id=>path.join(mapFolder(settings.output,id),'ban-nhap.json');
@@ -931,6 +932,102 @@ async function runMapTitles(runId){
   return meta.titleList;
 }
 // Dựng video từ kịch bản đã lưu (kich-ban.json): giọng đọc → vẽ khung → ghép tiếng + nhạc.
+// Nhân vật chibi cho video bản đồ: mỗi thế lực chính (tối đa 3) một ảnh Muse vẽ trên nền đen, lưu ở chibi-N.png trong thư mục video và dùng lại cho các lần dựng sau.
+// Trả { urls: {tên thế lực → data URL}, notes: [lý do ảnh nào chưa có] }. Hàng đợi Muse đang bận hoặc Muse không vẽ được thì bỏ qua ảnh đó (video vẫn dựng, chỉ thiếu nhân vật).
+async function mapChibis(id,raw,signal,progress=()=>{}){
+  const dir=mapFolder(settings.output,id),meta=mapRuns()[id]||{},have=meta.chibis||(meta.chibis={}),urls={},notes=[];
+  const dataUrl=async f=>{const b=await fs.readFile(f);return 'data:'+(/\.jpe?g$/i.test(f)?'image/jpeg':'image/png')+';base64,'+b.toString('base64');};
+  const good=f=>f?fs.stat(f).then(x=>x.isFile()&&x.size>2000,()=>false):Promise.resolve(false);
+  const figure=mapPlan.figureOf({figure:raw.figure,title:raw.title,subtitle:raw.subtitle,country:raw.country,topic:meta.topic||meta.name,eras:raw.eras});
+  const cast=mapPlan.chibiCast({...raw,figure},3);
+  for(let i=0;i<cast.length;i++){
+    if(signal?.aborted)throw Object.assign(Error('Đã dừng.'),{name:'AbortError'});
+    const c=cast[i];
+    if(await good(have[c.realm])){urls[c.realm]=await dataUrl(have[c.realm]);continue;}
+    if(queue.active||starting){notes.push('Hàng đợi Muse đang chạy nên chưa vẽ nhân vật chibi «'+c.realm+'».');continue;}
+    progress(`Muse đang vẽ nhân vật chibi ${i+1}/${cast.length}: ${c.realm} (khoảng 1–3 phút mỗi nhân vật)…`);
+    const prompt=mapPlan.chibiPrompt(c);
+    let job=null;
+    try{
+      await queue.add([{kind:'image',prompt,references:[],image:''}]);
+      job=[...queue.jobs].reverse().find(j=>j.kind==='image'&&j.prompt===prompt);
+      if(!job)throw Error('Không thêm được việc vẽ nhân vật vào hàng đợi.');
+      try{await handlers.start({kind:'image'});}catch(e){await queue.remove(job.id).catch(()=>{});job=null;throw e;}
+      const t0=Date.now();let cur=job;
+      while(Date.now()-t0<8*60*1000&&!signal?.aborted){
+        await new Promise(r=>setTimeout(r,2000));
+        cur=queue.jobs.find(j=>j.id===job.id);
+        if(!cur||['failed','interrupted'].includes(cur.status))break;
+        if(cur.status==='completed'&&cur.output)break;
+      }
+      if(signal?.aborted){if(cur&&cur.status!=='running')await queue.remove(job.id).catch(()=>{});throw Object.assign(Error('Đã dừng.'),{name:'AbortError'});}
+      const out=cur&&cur.status==='completed'?cur.output:'';
+      if(!await good(out)){
+        if(cur&&cur.status!=='running')await queue.remove(job.id).catch(()=>{});
+        throw Error('Muse chưa vẽ được nhân vật «'+c.realm+'»'+(cur&&cur.error?': '+String(cur.error).slice(0,100):'')+'.');
+      }
+      await fs.mkdir(dir,{recursive:true});
+      const dest=path.join(dir,`chibi-${i+1}`+(path.extname(out).toLowerCase()||'.png'));
+      await fs.copyFile(out,dest);
+      await queue.remove(job.id).catch(()=>{});
+      have[c.realm]=dest;await save();
+      urls[c.realm]=await dataUrl(dest);
+    }catch(e){
+      if(e.name==='AbortError')throw e;
+      notes.push(String(e.message||e).slice(0,160));
+    }
+  }
+  return {urls,notes};
+}
+// Ảnh thật chèn vào khung «cắt cảnh» (kiểu Hoạt hình sáng): Muse vẽ tối đa 4 ảnh chân thực cho các giai đoạn quan trọng; lưu ở anh-that-N.png trong thư mục video, dùng lại khi dựng lại.
+// Trả { urls: {số thứ tự giai đoạn → data URL}, notes: [lý do ảnh nào chưa có] }. Hàng đợi bận / Muse không vẽ được thì bỏ qua ảnh đó: video vẫn dựng, giai đoạn đó dùng cảnh vẽ tay.
+async function mapPhotos(id,raw,signal,progress=()=>{}){
+  const dir=mapFolder(settings.output,id),meta=mapRuns()[id]||{},have=meta.photoFiles||(meta.photoFiles={}),urls={},notes=[];
+  const dataUrl=async f=>{const b=await fs.readFile(f);return 'data:'+(/\.jpe?g$/i.test(f)?'image/jpeg':/\.webp$/i.test(f)?'image/webp':'image/png')+';base64,'+b.toString('base64');};
+  const good=f=>f?fs.stat(f).then(x=>x.isFile()&&x.size>2000,()=>false):Promise.resolve(false);
+  let script=raw;
+  try{script=mapPlan.normalizeScript(raw,await ensureMapGeo()).script;}catch{/* dùng kịch bản thô */}
+  if(script.theme&&script.theme!=='cartoon'){notes.push('Ảnh thật chỉ dùng được với kiểu «Hoạt hình sáng» nên bỏ qua.');return {urls,notes};}
+  const cast=mapPlan.photoCast(script,4),aspect=meta.aspect==='9:16'?'9:16':'16:9';
+  for(let i=0;i<cast.length;i++){
+    if(signal?.aborted)throw Object.assign(Error('Đã dừng.'),{name:'AbortError'});
+    const c=cast[i],key=String(c.era),old=have[key];
+    if(old&&old.title===c.title&&await good(old.file)){urls[key]=await dataUrl(old.file);continue;}
+    if(queue.active||starting){notes.push('Hàng đợi Muse đang chạy nên chưa vẽ ảnh thật cho giai đoạn «'+c.title+'».');continue;}
+    progress(`Muse đang vẽ ảnh thật ${i+1}/${cast.length}: ${c.title} (khoảng 1–3 phút mỗi ảnh)…`);
+    const prompt=mapPlan.photoPrompt(c,{aspect});
+    let job=null;
+    try{
+      await queue.add([{kind:'image',prompt,references:[],image:''}]);
+      job=[...queue.jobs].reverse().find(j=>j.kind==='image'&&j.prompt===prompt);
+      if(!job)throw Error('Không thêm được việc vẽ ảnh vào hàng đợi.');
+      try{await handlers.start({kind:'image'});}catch(e){await queue.remove(job.id).catch(()=>{});job=null;throw e;}
+      const t0=Date.now();let cur=job;
+      while(Date.now()-t0<8*60*1000&&!signal?.aborted){
+        await new Promise(r=>setTimeout(r,2000));
+        cur=queue.jobs.find(j=>j.id===job.id);
+        if(!cur||['failed','interrupted'].includes(cur.status))break;
+        if(cur.status==='completed'&&cur.output)break;
+      }
+      if(signal?.aborted){if(cur&&cur.status!=='running')await queue.remove(job.id).catch(()=>{});throw Object.assign(Error('Đã dừng.'),{name:'AbortError'});}
+      const out=cur&&cur.status==='completed'?cur.output:'';
+      if(!await good(out)){
+        if(cur&&cur.status!=='running')await queue.remove(job.id).catch(()=>{});
+        throw Error('Muse chưa vẽ được ảnh cho giai đoạn «'+c.title+'»'+(cur&&cur.error?': '+String(cur.error).slice(0,100):'')+'.');
+      }
+      await fs.mkdir(dir,{recursive:true});
+      const dest=path.join(dir,`anh-that-${i+1}`+(path.extname(out).toLowerCase()||'.png'));
+      await fs.copyFile(out,dest);
+      await queue.remove(job.id).catch(()=>{});
+      have[key]={file:dest,title:c.title};await save();
+      urls[key]=await dataUrl(dest);
+    }catch(e){
+      if(e.name==='AbortError')throw e;
+      notes.push(String(e.message||e).slice(0,160));
+    }
+  }
+  return {urls,notes};
+}
 async function runMapBuild(runId){
   const meta=mapRuns()[runId];
   if(!meta)return;
@@ -938,7 +1035,22 @@ async function runMapBuild(runId){
   try{
     const script=await readJsonFile(mapScriptFile(runId));
     if(!script)throw Error('Chưa có kịch bản để dựng.');
-    const result=await mapService.make({runId,dir:mapFolder(settings.output,runId),name:meta.name,config:{voice:meta.voice,tempo:meta.tempo,music:meta.music,musicVolume:meta.musicVolume,workers:meta.workers,aspect:meta.aspect},script});
+    // Nhân vật chibi (tùy chọn): Muse vẽ mỗi thế lực chính một ảnh trước khi dựng; ảnh nào lỗi / hàng đợi bận thì bỏ qua và vẫn dựng bình thường.
+    let chibis=null;
+    mapBuildAbort=new AbortController();
+    if(meta.chibi){
+      const made=await mapChibis(runId,script,mapBuildAbort.signal,text=>{mapState={...mapState,progress:text};notify();});
+      chibis=Object.keys(made.urls).length?made.urls:null;
+      meta.chibiNote=made.notes.join(' ');await save();
+    }else meta.chibiNote='';
+    // Ảnh thật (tùy chọn): cùng cách với chibi, lỗi thì bỏ qua và dựng bằng cảnh vẽ tay.
+    let photos=null;
+    if(meta.photos){
+      const made=await mapPhotos(runId,script,mapBuildAbort.signal,text=>{mapState={...mapState,progress:text};notify();});
+      photos=Object.keys(made.urls).length?made.urls:null;
+      meta.photoNote=made.notes.join(' ');await save();
+    }else meta.photoNote='';
+    const result=await mapService.make({runId,chibis,photos,dir:mapFolder(settings.output,runId),name:meta.name,config:{voice:meta.voice,tempo:meta.tempo,music:meta.music,musicVolume:meta.musicVolume,workers:meta.workers,aspect:meta.aspect},script});
     Object.assign(meta,{status:'done',output:result.output,seconds:Math.round(result.seconds),eras:result.eras,builtAt:Date.now(),error:'',publish:result.publish||null,publishFile:result.publishFile||''});
     mapState={busy:false,phase:'done',progress:'Video bản đồ đã dựng xong',error:'',runId};
   }catch(e){
@@ -946,7 +1058,7 @@ async function runMapBuild(runId){
     meta.status=meta.output&&await fs.stat(meta.output).then(x=>x.isFile(),()=>false)?'done':'script';
     meta.error=stopped?'':e.message;
     mapState={busy:false,phase:'',progress:'',error:stopped?'Đã dừng dựng video. Kịch bản vẫn còn, bấm «Dựng video» để làm lại.':e.message,runId};
-  }finally{await save();notify();}
+  }finally{mapBuildAbort=null;await save();notify();}
 }
 // Muse soạn kịch bản; auto=true thì dựng luôn video khi soạn xong.
 async function runMapWrite(runId,{auto}){
@@ -1773,7 +1885,7 @@ app.whenReady().then(async () => {
         const base=(config.topic||'Tu-chon').normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/đ/gi,'d').replace(/[^A-Za-z0-9]+/g,'-').slice(0,30);
         runId=await freeStoryId(base,{output:settings.output,jobs:[],folderOf:mapFolder,fallback:'BanDo'});
         const group=mapPlan.categoryOf(config.category);
-        all[runId]={name:config.topic||(group?'Muse tự chọn: '+group.label:'Muse tự chọn chủ đề'),topic:config.topic,category:config.topic?'':config.category,minutes:config.minutes,country:config.country,language:config.language,theme:config.theme,voice,tempo:config.tempo,music:mapMusicOf(config.music),musicVolume:config.musicVolume,workers:config.workers,aspect:config.aspect,status:'writing',createdAt:Date.now(),error:''};
+        all[runId]={name:config.topic||(group?'Muse tự chọn: '+group.label:'Muse tự chọn chủ đề'),topic:config.topic,category:config.topic?'':config.category,minutes:config.minutes,country:config.country,language:config.language,theme:config.theme,voice,tempo:config.tempo,music:mapMusicOf(config.music),musicVolume:config.musicVolume,workers:config.workers,aspect:config.aspect,chibi:config.chibi,photos:config.photos,status:'writing',createdAt:Date.now(),error:''};
         for(const id of Object.keys(all).slice(0,Math.max(0,Object.keys(all).length-40)))delete all[id];
       }
       await fs.mkdir(mapFolder(settings.output,runId),{recursive:true});
@@ -1781,7 +1893,7 @@ app.whenReady().then(async () => {
       void runMapWrite(runId,{auto:data?.auto!==false});
       return {runId};
     },
-    mapCancel: async()=>{mapWriter?.cancel();mapService?.cancel();return snapshot();},
+    mapCancel: async()=>{mapWriter?.cancel();mapService?.cancel();mapBuildAbort?.abort();return snapshot();},
     // Đọc kịch bản đã lưu để sửa: trả về bản chuẩn hóa + danh sách chỗ cần sửa (vùng không khớp bản đồ, thiếu lời đọc…).
     mapScript: async data => {
       const id=String(data?.runId||''),meta=mapRuns()[id];
@@ -1847,6 +1959,8 @@ app.whenReady().then(async () => {
       if(data?.music!==undefined)meta.music=mapMusicOf(data.music);
       if(data?.musicVolume!==undefined)meta.musicVolume=mapPlan.options({musicVolume:data.musicVolume}).musicVolume;
       if(data?.workers!==undefined)meta.workers=mapPlan.options({workers:data.workers}).workers;
+      if(data?.chibi!==undefined)meta.chibi=mapPlan.options({chibi:data.chibi}).chibi;
+      if(data?.photos!==undefined)meta.photos=mapPlan.options({photos:data.photos}).photos;
       if(data?.name)meta.name=String(data.name).slice(0,120);
       await save();notify();
       void runMapBuild(id);
