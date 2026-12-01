@@ -59,6 +59,7 @@ jobs:
           rm -f "$APP/Contents/MacOS/selftest.txt"
           perl -e 'alarm 240; exec @ARGV' "$APP/Contents/MacOS/AutoStudio" --selftest || echo "packaged selftest exit code: $?"
           cat "$APP/Contents/MacOS/selftest.txt" 2>/dev/null | cut -c1-260 || true
+          pkill -f "Google Chrome" 2>/dev/null || true; sleep 3
           echo "--- launching the GUI for 30 s"
           "$APP/Contents/MacOS/AutoStudio" > launch.log 2>&1 &
           PID=$!
