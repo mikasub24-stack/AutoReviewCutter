@@ -1,0 +1,15 @@
+name: Probe macOS mediainfo unicode path
+on:
+  push:
+    branches: [autostudio-mac]
+    paths: [".github/workflows/mac-probe.yml", "AutoStudioMac/tools_mac/probe_mediainfo.py"]
+jobs:
+  probe:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install pycapcut pymediainfo
+      - run: python AutoStudioMac/tools_mac/probe_mediainfo.py
