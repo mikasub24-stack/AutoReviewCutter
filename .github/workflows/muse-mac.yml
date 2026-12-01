@@ -6,6 +6,7 @@ on:
     branches: [main, muse-video-studio]
     paths:
       - 'MuseVideoStudio/src/**'
+      - 'MuseVideoStudio/test/**'
       - 'MuseVideoStudio/package.json'
       - 'MuseVideoStudio/package-lock.json'
       - 'MuseVideoStudio/tools/mac-after-pack.cjs'
@@ -32,6 +33,10 @@ jobs:
           cache-dependency-path: MuseVideoStudio/package-lock.json
       - name: Install locked dependencies
         run: npm ci --no-audit --no-fund
+      - name: Fetch bundled FFmpeg
+        run: bash tools/fetch-mac-ffmpeg.sh
+      - name: Put the bundled FFmpeg on PATH for the tests (Apple Silicon build)
+        run: echo "$PWD/build/ffmpeg/arm64" >> "$GITHUB_PATH"
       - name: Test macOS support code
         run: node --test test/mac-support.test.cjs test/mac-build.test.cjs test/story-voice.test.cjs
       - name: Run the wider unit suite on macOS (informational)
@@ -40,8 +45,6 @@ jobs:
           npm test > mac-unit.log 2>&1 || true
           grep -E "^# (tests|pass|fail|skipped|cancelled)" mac-unit.log
           grep -E -A14 "^not ok" mac-unit.log | grep -E "^not ok|error:|location:|^    [^ ]" | cut -c1-260 | head -400
-      - name: Fetch bundled FFmpeg
-        run: bash tools/fetch-mac-ffmpeg.sh
       - name: Build macOS app (Apple Silicon + Intel)
         run: npm run dist:mac 2>&1 | tee mac-build.log
       - name: Launch the packaged app

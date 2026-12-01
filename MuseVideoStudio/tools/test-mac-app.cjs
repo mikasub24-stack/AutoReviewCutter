@@ -23,6 +23,19 @@ if (sign.status !== 0) fail('codesign verify: ' + sign.stderr);
 const say = spawnSync('say', ['-v', '?'], { encoding: 'utf8', timeout: 30000 });
 console.log(`say voices: ${say.status === 0 ? String(say.stdout).split('\n').filter(Boolean).length : 'say failed (' + say.status + ')'}`);
 
+// Real `say` voice through the app's own voice service, converted with the bundled ffmpeg (informational: audio is not played).
+(async () => {
+  try {
+    const { createVoiceService } = require('../src/story-voice.cjs');
+    const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'muse-say-'));
+    const svc = createVoiceService({ dataDir, platform: 'darwin', getFfmpeg: () => path.join(resources, 'ffmpeg', 'ffmpeg') });
+    const voices = await svc.listWindowsVoices();
+    const out = await svc.synth({ engine: 'windows', voice: '', items: [{ id: '1', text: 'Hello. This is a test of the system voice.' }], dir: path.join(dataDir, 'out') });
+    console.log(`SAY-SMOKE: ok, ${voices.length} voices, ${out[0].seconds.toFixed(2)}s of speech`);
+  } catch (error) { console.log('SAY-SMOKE: FAILED (informational): ' + error.message); }
+})().then(() => launch());
+
+function launch() {
 const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'muse-mac-smoke-'));
 const port = 9333 + Math.floor(Math.random() * 300);
 const child = spawn(path.join(app, 'Contents', 'MacOS', 'Muse Video Studio'), [`--remote-debugging-port=${port}`, `--user-data-dir=${userData}`], { stdio: ['ignore', 'pipe', 'pipe'] });
@@ -49,3 +62,4 @@ const getJson = () => new Promise(resolve => {
   console.log(`PASS: packaged app started and loaded "${page.title}" (${page.url.slice(-40)})`);
   process.exit(0);
 })();
+}

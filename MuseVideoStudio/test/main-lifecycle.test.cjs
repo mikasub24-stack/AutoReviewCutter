@@ -107,7 +107,7 @@ async function boot(userData, { initialCookies = {}, ownsLock = true, cookieRead
       if(name==='./pair-write.cjs' && pairWriterFactory)return{createPairWriter:pairWriterFactory};
       if(name==='./pair-hud-window.cjs' && pairHudFactory)return{createWindowHud:pairHudFactory};
       if(name==='./story-voice.cjs' && voiceServiceFactory){const real=localRequire(name);return{...real,createVoiceService:voiceServiceFactory};}
-      if(name === 'node:os' && fakePlatform) return {...os, platform: () => fakePlatform};
+      if(name === 'node:os') return {...os, platform: () => fakePlatform || 'linux'};   // main.cjs vm sandbox: same behaviour on every host (no app menu / default ffmpeg) unless a platform is faked
       if(name === './electron-network-check.cjs') return {checkElectronNetwork:networkProbe || (async()=>({ip:'203.0.113.9',countryCode:'US',countryName:'United States',observedAt:new Date().toISOString()}))};
       if(name === './external-browser.cjs' && externalLauncher) return {launchExternalBrowser:externalLauncher};
       if(name === './browser-discovery.cjs' && browserResolver) return {resolveBrowser:browserResolver};
