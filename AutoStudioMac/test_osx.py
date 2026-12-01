@@ -298,5 +298,20 @@ class SubvoiceBrowser(unittest.TestCase):
             self.assertFalse([p for p in browser.browser_paths(0) if ".app/" in p])        # ngoai macOS khong them duong dan .app
 
 
+class MacAppNames(unittest.TestCase):
+    def test_coc_coc_found_by_name_whatever_the_app_is_called(self):
+        from subvoice import browser
+        for app in ("CocCoc.app", "Cốc Cốc.app", "Co\u0302\u0301c Co\u0302\u0301c.app"):
+            with tempfile.TemporaryDirectory() as root:
+                d = os.path.join(root, app, "Contents", "MacOS"); os.makedirs(d)
+                exe = os.path.join(d, "Coc Coc Browser"); open(exe, "w").close()
+                os.makedirs(os.path.join(root, "Docker.app", "Contents", "MacOS"))
+                real_listdir, real_join = os.listdir, os.path.join
+                with mock.patch.object(sys, "platform", "darwin"), mock.patch("os.path.expanduser", return_value="/nonexistent"):
+                    with mock.patch.object(browser.os, "listdir", side_effect=lambda p: real_listdir(root if p == "/Applications" else p)), \
+                            mock.patch.object(browser.os.path, "join", side_effect=lambda *a: real_join(*(root if x == "/Applications" else x for x in a))):
+                        self.assertEqual(browser._mac_scan("coccoc"), [exe], app)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -42,6 +42,11 @@ def find(code):
                 q = os.path.join(root, p.lstrip("/")) if root else p
                 if os.path.isfile(q):
                     return q
+    if sys.platform == "darwin":                                   # ten .app khac du kien (vd «Cốc Cốc.app» hay «CocCoc.app»): quet theo ten
+        from subvoice import browser as _sb
+        key = {"coccoc": "coccoc", "brave": "brave", "edge": "microsoftedge", "chrome": "googlechrome"}.get(code, "")
+        for q in (_sb._mac_scan(key) if key else []):
+            return q
     for root in _roots():
         for rel in spec[1]:
             p = os.path.join(root, rel)

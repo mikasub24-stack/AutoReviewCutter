@@ -24,6 +24,31 @@ def _mac(*apps):
     return [os.path.join(r, a + ".app", "Contents", "MacOS", exe) for r in roots for a, exe in apps]
 
 
+def _mac_scan(key):
+    """macOS: tim trinh duyet theo TEN goi .app (bo dau, bo khoang trang, khong phan biet hoa thuong), vd 'coccoc' khop 'CocCoc.app' va 'Cốc Cốc.app'.
+    Dung khi duong dan co dinh khong khop (ten .app hay doi giua cac ban). Tra ve cac tep chay trong Contents/MacOS."""
+    if sys.platform != "darwin":
+        return []
+    import unicodedata
+    out = []
+    for root in ("/Applications", os.path.join(os.path.expanduser("~"), "Applications")):
+        try:
+            names = sorted(os.listdir(root))
+        except OSError:
+            continue
+        for n in names:
+            if not n.endswith(".app"):
+                continue
+            plain = "".join(ch for ch in unicodedata.normalize("NFD", n[:-4]) if not unicodedata.combining(ch)).lower().replace(" ", "")
+            if key in plain:
+                d = os.path.join(root, n, "Contents", "MacOS")
+                try:
+                    out += [os.path.join(d, f) for f in sorted(os.listdir(d)) if os.path.isfile(os.path.join(d, f))]
+                except OSError:
+                    pass
+    return out
+
+
 def browser_paths(choice=0):
     env = [os.environ.get(k, "") for k in ("PROGRAMFILES", "PROGRAMFILES(X86)", "LOCALAPPDATA")]
 
@@ -31,9 +56,9 @@ def browser_paths(choice=0):
         return [os.path.join(b, *rel) for b in env if b]
     P = {1: win("Google", "Chrome", "Application", "chrome.exe") + _mac(("Google Chrome", "Google Chrome"), ("Chromium", "Chromium")) +
          [shutil.which(x) or "" for x in ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser")],
-         2: win("CocCoc", "Browser", "Application", "browser.exe") + _mac(("CocCoc", "CocCoc"), ("Cốc Cốc", "CocCoc")),
+         2: win("CocCoc", "Browser", "Application", "browser.exe") + _mac(("CocCoc", "CocCoc"), ("Cốc Cốc", "CocCoc")) + _mac_scan("coccoc"),
          3: win("Microsoft", "Edge", "Application", "msedge.exe") + _mac(("Microsoft Edge", "Microsoft Edge")),
-         4: win("BraveSoftware", "Brave-Browser", "Application", "brave.exe") + _mac(("Brave Browser", "Brave Browser"))}
+         4: win("BraveSoftware", "Brave-Browser", "Application", "brave.exe") + _mac(("Brave Browser", "Brave Browser")) + _mac_scan("brave")}
     order = [choice] if choice in P else [1, 2, 3, 4]
     return [p for k in order for p in P[k] if p]
 
