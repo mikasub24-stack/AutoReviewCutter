@@ -48,7 +48,9 @@ jobs:
           AUTOSTUDIO_NOSPLASH=1 perl -e 'alarm 240; exec @ARGV' python app.py --selftest || echo "selftest exit code: $?"
           cat selftest.txt 2>/dev/null | cut -c1-260 || true
       - name: Build AutoStudio.app and dmg
-        run: ARCH=${{ matrix.arch }} bash build_mac.sh 2>&1 | tee mac-build.log
+        run: |
+          set -o pipefail
+          ARCH=${{ matrix.arch }} bash build_mac.sh 2>&1 | tee mac-build.log
       - name: Self-test and launch the packaged app
         continue-on-error: true
         timeout-minutes: 8

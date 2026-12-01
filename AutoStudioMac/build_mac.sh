@@ -74,6 +74,19 @@ Auto Studio cho Mac - mo lan dau
 3. Ma may tren Mac khac may Windows: xin key theo ma may hien trong ung dung (tab Ban quyen).
 TXT
 DMG="dist/AutoStudio-$VER-Mac-$ARCH.dmg"
-hdiutil create -volname "Auto Studio $VER" -srcfolder "$STAGE" -ov -format UDZO "$DMG"
+# hdiutil hay bao "Resource busy" tren may Mac Intel cua CI: thu lai, doi he thong tap tin, roi moi bo cuoc
+rm -f "$DMG"
+made=0
+for try in 1 2 3 4 5 6; do
+  FS=""; [ "$try" -ge 3 ] && FS="-fs HFS+"
+  if hdiutil create -volname "Auto Studio $VER" -srcfolder "$STAGE" -ov $FS -format UDZO "$DMG"; then made=1; break; fi
+  echo "hdiutil that bai (lan $try), doi roi thu lai"
+  hdiutil info | grep -i "image-path" || true
+  sleep $((try * 10))
+done
+if [ "$made" != "1" ] || [ ! -s "$DMG" ]; then
+  echo "KHONG TAO DUOC DMG sau 6 lan" >&2
+  exit 1
+fi
 ls -la dist
 echo "$DMG"
