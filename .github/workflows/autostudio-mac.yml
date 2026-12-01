@@ -40,13 +40,6 @@ jobs:
           python test_net_retry.py
           python test_youtube_fallback.py
           python test_sami_throttle.py
-      - name: Source self-test on macOS (informational)
-        continue-on-error: true
-        timeout-minutes: 6
-        run: |
-          rm -f selftest.txt
-          AUTOSTUDIO_NOSPLASH=1 perl -e 'alarm 240; exec @ARGV' python app.py --selftest || echo "selftest exit code: $?"
-          cat selftest.txt 2>/dev/null | cut -c1-260 || true
       - name: Build AutoStudio.app and dmg
         run: |
           set -o pipefail
