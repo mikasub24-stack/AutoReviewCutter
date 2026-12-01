@@ -27,7 +27,7 @@ test('afterPack macOS: ký ad-hoc ffmpeg/ffprobe trước rồi cả app, rồi 
   const n = hook.signApp('/o/Muse Video Studio.app', { run: (f, a) => calls.push([f, ...a]), exists: f => !/ffprobe$/.test(f), chmod: () => {} });
   assert.equal(n, 1);
   assert.deepEqual(calls.map(c => c.slice(0, 4).join(' ')), ['codesign --force --sign -', 'codesign --force --deep --sign', 'codesign --verify --deep --strict']);
-  assert.ok(calls[0].at(-1).endsWith('Resources/ffmpeg/ffmpeg'));
+  assert.ok(calls[0].at(-1).replace(/\\/g, '/').endsWith('Resources/ffmpeg/ffmpeg'));
   assert.ok(calls[1].at(-1).endsWith('.app'));
   await hook.default({ electronPlatformName: 'win32', appOutDir: '/x', packager: { appInfo: { productFilename: 'X' } } });
 });

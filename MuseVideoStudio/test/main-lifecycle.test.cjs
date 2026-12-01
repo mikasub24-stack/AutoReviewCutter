@@ -1604,11 +1604,13 @@ test('main on macOS: menu with Cmd+C/V, Homebrew PATH, bundled ffmpeg chosen by 
     assert.ok(mac.lifecycle.includes('menu-set') && !mac.lifecycle.includes('menu-removed'));
     assert.match(mac.fakeProcess.env.PATH, /^\/opt\/homebrew\/bin:/);
     assert.ok(mac.fakeProcess.env.PATH.split(':').includes('/usr/bin'));
-    assert.equal(mac.invoke('state').settings.ffmpeg, path.join(resources, 'ffmpeg', 'ffmpeg'));
+    const slash = value => String(value).replace(/\\/g, '/');   // mac-support dùng đường dẫn kiểu macOS (/); chỉ so sánh bỏ khác biệt dấu gạch khi test chạy trên Windows
+    const bundled = slash(path.join(resources, 'ffmpeg', 'ffmpeg'));
+    assert.equal(slash(mac.invoke('state').settings.ffmpeg), bundled);
     await mac.invoke('settings', { ...mac.invoke('state').settings, finishAction: 'keep' });
     await mac.stop();
     const again = await boot(dir, { fakePlatform: 'darwin', resourcesPath: resources });
-    assert.equal(again.invoke('state').settings.ffmpeg, path.join(resources, 'ffmpeg', 'ffmpeg'), 'ffmpeg đã lưu vẫn là bản đi kèm');
+    assert.equal(slash(again.invoke('state').settings.ffmpeg), bundled, 'ffmpeg đã lưu vẫn là bản đi kèm');
     await again.stop();
   } finally { await fs.rm(dir, { recursive: true, force: true }); await fs.rm(resources, { recursive: true, force: true }); }
   const other = await fs.mkdtemp(path.join(os.tmpdir(), 'muse-main-test-'));
