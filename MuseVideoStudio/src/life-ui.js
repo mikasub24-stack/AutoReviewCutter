@@ -1,0 +1,294 @@
+// Giao diện tab «Truyện đời thường»: Muse viết truyện tiếng Anh theo cảnh → (xem, sửa được) → tool tự vẽ tranh minh họa động + giọng đọc + nhạc → MP4.
+// Phụ thuộc renderer.js (call, toast, localFileUrl, askDelete) và life-plan.js / life-draw.js / life-places.js.
+(function () {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const Plan = window.lifePlan;
+  const KEY = 'museStudio.life';
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch { saved = {}; }
+  const base = file => String(file || '').split(/[\\/]/).pop();
+  const node = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+  const button = (text, cls, onclick, disabled) => { const b = node('button', cls, text); b.type = 'button'; b.disabled = Boolean(disabled); b.onclick = onclick; return b; };
+  const live = Object.assign(document.createElement('img'), { className: 'restoreLive', alt: 'Khung hình đang vẽ' });
+  let liveAt = 0, category = Plan.categoryOf(saved.category) ? saved.category : '', music = saved.music || '', titlesBusy = '', runsKey = '', shownVoiceKey = '', listening = false, audio = null, lastState = null, advancedShown = false;
+  const refresh = async () => { runsKey = ''; const st = await call('state'); if (st) render(st); };
+  const remember = () => { saved = { ...saved, topic: $('lifeTopic').value, category, minutes: $('lifeMinutes').value, narrator: $('lifeNarrator').value, tempo: tempo(), musicVolume: musicVolume(), workers: $('lifeWorkers').value, music, auto: $('lifeAuto').checked }; try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch { /* không lưu được thì thôi */ } };
+  const tempo = () => Math.min(1.2, Math.max(0.8, Number($('lifeTempo').value) || 1));
+  const musicVolume = () => Math.min(0.6, Math.max(0, Number($('lifeMusicVol').value) || 0.18));
+  const workers = () => Math.min(16, Math.max(0, Math.round(Number($('lifeWorkers').value) || 0)));
+  const config = () => Plan.options({ topic: $('lifeTopic').value, category, minutes: $('lifeMinutes').value, narrator: $('lifeNarrator').value });
+
+  // ---- form
+  const MINUTES = [8, 10, 12, 15, 18, 20];
+  function fillSelects() {
+    $('lifeMinutes').replaceChildren(...MINUTES.map(m => { const o = document.createElement('option'); o.value = String(m); o.textContent = `${m} phút`; return o; }));
+    $('lifeMinutes').value = MINUTES.includes(Number(saved.minutes)) ? String(saved.minutes) : String(Plan.DEFAULT_MINUTES);
+  }
+  function renderCount() {
+    const c = config(), n = Plan.sceneCount(c.minutes);
+    $('lifeCount').textContent = `Video khoảng ${c.minutes} phút = khoảng ${n} cảnh (mỗi cảnh ~${Plan.SCENE_SECONDS} giây lời đọc). Dựng trên máy bạn: khoảng ${Math.max(3, Math.round(c.minutes * 1.6))}–${Math.max(5, Math.round(c.minutes * 3.2))} phút (nhiều cửa sổ vẽ song song thì nhanh hơn).`;
+  }
+  function renderGroups() {
+    const box = $('lifeGroups');
+    if (!box.childElementCount) box.append(...Plan.CATEGORIES.map(c => { const b = button(c.label, 'topicChip', () => pickGroup(c.id)); b.dataset.group = c.id; return b; }));
+    for (const b of box.children) { const on = b.dataset.group === category; b.classList.toggle('active', on); b.setAttribute('aria-pressed', String(on)); }
+    const cur = $('lifeTopic').value.trim(), group = Plan.categoryOf(category);
+    $('lifeCreate').textContent = cur ? 'Viết truyện này và làm video' : group ? `Muse chọn truyện «${group.label}» và làm video` : 'Muse tự chọn truyện và làm video';
+  }
+  function pickGroup(id) { category = category === id ? '' : id; remember(); renderGroups(); }
+  function renderMusic() {
+    $('lifeMusicName').textContent = music ? 'Nhạc nền: ' + base(music) : 'Không nhạc nền (chỉ có giọng đọc).';
+    $('lifeMusicClear').hidden = !music;
+  }
+  // ---- giọng đọc (tiếng Anh; giọng Microsoft miễn phí dùng chung bộ làm giọng của Muse Studio)
+  function renderVoice(s) {
+    const v = (s && s.story && s.story.voice) || {}, ready = v.ready || {};
+    const choices = (v.edgeVoices || []).filter(x => x.lang === 'en' || x.lang === '*');
+    const key = choices.map(x => x.id).join(',');
+    const select = $('lifeVoice');
+    if (key !== shownVoiceKey) {
+      shownVoiceKey = key;
+      select.replaceChildren(...(choices.length ? choices.map(x => { const o = document.createElement('option'); o.value = x.id; o.textContent = x.name; return o; }) : [Object.assign(document.createElement('option'), { value: '', textContent: 'Chưa có giọng' })]));
+      const pick = choices.find(x => x.id === saved.voice) || choices.find(x => x.id === 'en-US-GuyNeural') || choices[0];
+      select.value = pick ? pick.id : '';
+    }
+    select.disabled = !choices.length;
+    $('lifeListen').disabled = listening || !ready.edge || !choices.length || Boolean(v.setupBusy);
+    $('lifeListen').textContent = listening ? 'Đang tạo giọng…' : '▶ Nghe thử giọng';
+    $('lifeSetup').disabled = Boolean(v.setupBusy);
+    $('lifeSetup').textContent = v.setupBusy ? 'Đang cài giọng…' : ready.edge ? 'Cài lại giọng miễn phí' : 'Cài giọng miễn phí';
+    let info = '';
+    if (v.setupBusy) info = v.setupMessage || 'Đang cài giọng…';
+    else if (v.setupError) info = v.setupError;
+    else if (!ready.edge) info = 'Chưa cài giọng Microsoft. Bấm «Cài giọng miễn phí» (cần Python 3.10–3.13 trên máy và có mạng), đợi cài xong rồi làm video.';
+    else info = 'Lời đọc và chữ trên video luôn bằng tiếng Anh (làm cho khán giả nước ngoài). Cần có mạng lúc đọc.';
+    $('lifeVoiceInfo').textContent = info;
+    if (v.ready && !ready.edge && !advancedShown) { advancedShown = true; $('lifeAdvanced').open = true; }
+  }
+  function renderLock(s) {
+    const ok = Boolean(s.license && s.license.longTerm);
+    $('lifeLock').hidden = ok; $('lifeBody').hidden = !ok;
+    $('lifeLockText').textContent = 'Bản dùng thử và gói 30 ngày không dùng được tab này. Nâng cấp lên gói Năm hoặc Vĩnh viễn rồi nhập key mới.';
+  }
+
+  // ---- danh sách truyện
+  const STATUS = { writing: 'Đang viết truyện', draft: 'Truyện chưa viết xong', script: 'Truyện đã sẵn sàng', building: 'Đang dựng video', done: 'Đã dựng xong' };
+  const runsOf = s => Object.entries((s.life && s.life.runs) || {}).map(([id, meta]) => ({ id, meta })).sort((a, b) => (b.meta.createdAt || 0) - (a.meta.createdAt || 0));
+  function copyButton(label, value, done) {
+    return button(label, 'secondary', async () => { try { await navigator.clipboard.writeText(value); toast(done); } catch { toast('Không sao chép được. Hãy chọn chữ rồi nhấn Ctrl+C.'); } });
+  }
+  const foldOpen = new Map();
+  function publishBox(meta, id) {
+    const p = meta.publish, title = (p && p.title) || meta.title || meta.name || '', box = node('div', 'publishBox');
+    const whole = node('details', 'publishWhole'), head = node('summary', 'publishHead', 'Thông tin đăng YouTube'), body = node('div', 'publishBody');
+    whole.open = foldOpen.has(id) ? foldOpen.get(id) : true;
+    head.addEventListener('click', () => foldOpen.set(id, !whole.open));
+    whole.addEventListener('toggle', () => foldOpen.set(id, whole.open));
+    whole.append(head, body); box.append(whole);
+    const input = node('input', 'publishTitle'); input.type = 'text'; input.readOnly = true; input.value = title; input.onfocus = () => input.select();
+    const row = node('div', 'publishRow'); row.append(input, copyButton('Sao chép tiêu đề', title, 'Đã sao chép tiêu đề.'));
+    body.append(row);
+    const tl = meta.titleList, ideas = node('div', 'publishIdeas');
+    if (tl && tl.titles && tl.titles.length) {
+      ideas.append(node('small', 'hint', `Muse viết ${tl.titles.length} tiêu đề khác (bấm Sao chép cái bạn chọn):`));
+      tl.titles.forEach((x, i) => {
+        const n = i + 1, inp = node('input', 'publishIdea'), r = node('div', 'publishRow'); inp.type = 'text'; inp.readOnly = true; inp.value = x.t; inp.onfocus = () => inp.select();
+        r.append(inp, copyButton('Sao chép', x.t, 'Đã sao chép tiêu đề.'));
+        ideas.append(r);
+        const tags = [n === tl.best ? 'Đề xuất: hút nhấp nhất' : '', n === tl.safe && n !== tl.best ? 'Trung thực nhất' : ''].filter(Boolean);
+        if (tags.length) { const b = node('small', 'hint', tags.join(' · ')); b.style.cssText = 'color:#2fb98f;font-weight:600;'; ideas.append(b); }
+      });
+      if (tl.reason) ideas.append(node('small', 'hint', tl.reason));
+    }
+    if (meta.status === 'done' || meta.status === 'script') ideas.append(button(titlesBusy === id ? 'Muse đang viết tiêu đề…' : tl ? 'Viết lại 10 tiêu đề' : 'Muse viết 10 tiêu đề hút nhấp', 'secondary', async () => {
+      titlesBusy = id; runsKey = ''; render(lastState);
+      try { const r = await call('lifeTitles', { runId: id }); if (r) toast('Muse đã viết 10 tiêu đề. Xem trong khung «Thông tin đăng YouTube».'); }
+      finally { titlesBusy = ''; await refresh(); }
+    }, Boolean(titlesBusy)));
+    body.append(ideas);
+    if (p) {
+      const more = node('details', 'publishMore'), desc = node('textarea', 'publishDesc'), tags = node('textarea', 'publishTags');
+      desc.readOnly = true; desc.rows = 9; desc.value = p.description || ''; tags.readOnly = true; tags.rows = 2; tags.value = (p.tags || []).join(', ');
+      more.append(node('summary', '', 'Mô tả (có chương, đã gồm hashtag) và thẻ'), desc, copyButton('Sao chép mô tả', desc.value, 'Đã sao chép mô tả.'), tags, copyButton('Sao chép thẻ', tags.value, 'Đã sao chép thẻ.'));
+      body.append(more);
+      if (meta.publishFile) body.append(node('small', 'hint', 'Cả ba đã được lưu trong file tieu-de-youtube.txt cạnh video (bấm «Mở video» để tới thư mục).'));
+    }
+    return box;
+  }
+  function renderRuns(s) {
+    const info = s.life || {}, runs = runsOf(s), write = info.write || {}, build = info.build || {};
+    const key = JSON.stringify([Boolean(s.active), Boolean(s.starting), Boolean(s.merging), info.busy, info.phase, info.progress, info.error, info.runId, write.progress, write.done, write.total, build.progress, build.done, build.total, build.previewAt, titlesBusy,
+      runs.map(r => [r.id, r.meta.status || '', r.meta.output || '', r.meta.builtAt || 0, r.meta.error || '', r.meta.name || '', r.meta.publish ? 1 : 0, r.meta.titleList ? r.meta.titleList.at : 0])]);
+    if (key === runsKey) return;
+    runsKey = key;
+    const hint = $('lifeRunHint');
+    if (info.busy && info.phase === 'write') hint.textContent = `Đang viết truyện · ${write.done || 0}/${write.total || '?'} cảnh`;
+    else if (info.busy && info.phase === 'build') hint.textContent = build.total ? `Đang dựng video · ${Math.round(100 * (build.done || 0) / build.total)}%` : 'Đang dựng video';
+    hint.hidden = !info.busy; $('lifeIdleHint').hidden = Boolean(info.busy);
+    $('lifeRuns').replaceChildren(...runs.map(({ id, meta }) => {
+      const mine = info.runId === id, writing = mine && info.busy && info.phase === 'write', building = mine && info.busy && info.phase === 'build';
+      const err = !info.busy && mine && info.error ? info.error : meta.error || '';
+      const box = node('div', 'restoreRun' + (meta.status === 'done' ? ' done' : err ? ' error' : ''));
+      const top = node('div', 'restoreRunTop'), title = node('strong', '', meta.name || id);
+      top.append(title, node('span', '', writing ? 'Đang viết truyện' : building ? 'Đang dựng video' : (STATUS[meta.status] || '') + (meta.scenes ? ` · ${meta.scenes} cảnh` : '') + (meta.seconds ? ` · ${Math.floor(meta.seconds / 60)}:${String(meta.seconds % 60).padStart(2, '0')}` : '')));
+      const bar = node('div', 'autoBar'); bar.setAttribute('role', 'progressbar');
+      const fill = document.createElement('i');
+      const pct = writing ? (write.done || 0) / Math.max(1, write.total || 1) : building ? (build.done || 0) / Math.max(1, build.total || 1) : meta.status === 'done' ? 1 : 0;
+      fill.style.width = Math.round(100 * pct) + '%'; bar.append(fill);
+      const text = node('p', 'restoreRunText');
+      if (writing) text.textContent = write.progress || info.progress || 'Muse đang viết truyện…';
+      else if (building) text.textContent = (build.busy ? build.progress : '') || info.progress || 'Đang dựng video…';
+      else if (err) { text.textContent = err; text.classList.add('warn'); }
+      else if (meta.status === 'done') text.textContent = 'Video hoàn chỉnh: ' + base(meta.output) + '.';
+      else if (meta.status === 'draft') { text.textContent = 'Truyện chưa viết xong. Bấm «Viết tiếp» để Muse làm tiếp từ chỗ dở (phần đã viết được giữ lại).'; text.classList.add('warn'); }
+      else if (meta.status === 'script') text.textContent = 'Truyện đã sẵn sàng. Bấm «Xem và sửa truyện» để kiểm tra, hoặc «Dựng video» để làm luôn.';
+      const extra = [];
+      if (building && build.preview) { if (liveAt !== build.previewAt) { live.src = localFileUrl(build.preview); liveAt = build.previewAt; } extra.push(live); } else liveAt = 0;
+      if (meta.output && meta.status === 'done' && !building) extra.push(publishBox(meta, id));
+      if (meta.output && meta.status === 'done' && !building) { const video = node('video', 'restoreVideo'); video.controls = true; video.preload = 'metadata'; video.src = localFileUrl(meta.output); extra.push(video); }
+      const actions = node('div', 'restoreRunActions');
+      const busy = Boolean(info.busy || s.active || s.starting || s.merging || s.packaging);
+      if (writing || building) actions.append(button(writing ? 'Dừng viết' : 'Dừng dựng', 'secondary', async () => { await call('lifeCancel'); await refresh(); }));
+      else {
+        if (meta.status === 'draft') actions.append(button('Viết tiếp', 'primary', async () => { const r = await call('lifeMake', { resumeId: id, auto: $('lifeAuto').checked, voice: $('lifeVoice').value }); if (r) await refresh(); }, busy));
+        if (['script', 'done'].includes(meta.status)) {
+          actions.append(button(meta.status === 'done' ? 'Dựng lại' : 'Dựng video', meta.status === 'done' ? 'secondary' : 'primary', async () => {
+            const r = await call('lifeRender', { runId: id, voice: $('lifeVoice').value, tempo: tempo(), music, musicVolume: musicVolume(), workers: workers() });
+            if (r) await refresh();
+          }, busy));
+          actions.append(button('Xem và sửa truyện', 'secondary', () => openEditor(id), busy));
+        }
+        if (meta.status === 'done') {
+          actions.append(button('Lưu video…', 'primary', async () => { const r = await call('lifeSave', { runId: id }); if (r && r.file) toast('Đã lưu video: ' + r.file); }));
+          actions.append(button('Mở video', 'secondary', () => call('lifeReveal', { runId: id })));
+        } else actions.append(button('Mở thư mục', 'secondary', () => call('lifeReveal', { runId: id })));
+        actions.append(button('Xóa', 'secondary', async () => {
+          const pick = await askDelete({ title: 'Xóa truyện này?', text: `«${meta.name || id}» sẽ bị bỏ khỏi danh sách.`, label: `Xóa luôn file đã lưu về máy (thư mục TruyenDoiThuong/${id}: truyện, lời đọc, video)`, hint: 'File được chuyển vào Thùng rác nên khôi phục được. Bản bạn đã bấm «Lưu video…» ra nơi khác không bị đụng tới.' });
+          if (!pick) return;
+          const r = await call('lifeRemove', { runId: id, deleteFiles: pick.files });
+          if (r) { await refresh(); toast(pick.files ? 'Đã xóa truyện và chuyển file đã lưu vào Thùng rác.' : 'Đã xóa truyện khỏi danh sách (file vẫn còn trong thư mục).'); }
+        }));
+      }
+      box.append(top, bar, text, ...extra, actions);
+      return box;
+    }));
+  }
+
+  // ---- tạo truyện
+  async function create() {
+    const c = config(), bad = Plan.problems(c);
+    if (bad.length) { toast(bad[0]); $('lifeTopic').focus(); return; }
+    $('lifeCreate').disabled = true;
+    try {
+      const fresh = await call('lifeMake', { topic: c.topic, category: c.category, minutes: c.minutes, narrator: c.narrator, voice: $('lifeVoice').value, tempo: tempo(), music, musicVolume: musicVolume(), workers: workers(), auto: $('lifeAuto').checked });
+      if (fresh) {
+        $('lifeForm').open = false;
+        toast(!c.topic ? 'Muse đang chọn truyện và viết. Tên truyện hiện ở danh sách ngay khi có dàn ý.' : $('lifeAuto').checked ? 'Muse đang viết truyện. Các bước vẽ, đọc, ghép nhạc sẽ tự chạy tiếp.' : 'Muse đang viết truyện. Viết xong bạn xem và sửa rồi bấm «Dựng video».');
+        await refresh();
+      }
+    } finally { $('lifeCreate').disabled = Boolean(lastState && createBlocked(lastState)); }
+  }
+
+  // ---- xem và sửa truyện
+  let edit = null, preview = null;
+  const field = (label, control) => { const l = node('label', 'mapField'); l.append(node('span', '', label), control); return l; };
+  function sceneCard(sc, i) {
+    const card = node('details', 'mapEra'), head = node('summary', '');
+    const showHead = () => { head.textContent = `${i + 1}. ${sc.title || sc.place || '(chưa có tên)'} · ${sc.place || ''}`; };
+    showHead(); card.append(head);
+    const who = (sc.actors || []).map(a => `${a.id}${a.at ? ' @' + a.at : ''}`).join(', ');
+    card.append(node('small', 'hint', `Bối cảnh: ${sc.place || '?'} · ${sc.tod || ''}${who ? ' · ' + who : ''}`));
+    const nar = node('textarea'); nar.value = sc.narration || ''; nar.maxLength = 1400; nar.rows = 5;
+    const count = node('small', 'hint', ''), showCount = () => { count.textContent = `${Plan.words(nar.value)} từ · ${Plan.splitSentences(nar.value).length} câu · khoảng ${Math.round(Plan.estimateSpoken(nar.value))} giây khi đọc`; };
+    nar.oninput = () => { sc.narration = nar.value; showCount(); }; showCount();
+    card.append(field('Lời đọc (tiếng Anh)', nar), count);
+    card.append(button('Xem thử hình', 'secondary', () => showPreview(i)));
+    return card;
+  }
+  function drawEditor() {
+    $('lifeEditTitle').value = edit.script.title || ''; $('lifeEditHook').value = edit.script.hook || '';
+    const box = $('lifeIssues');
+    box.hidden = !edit.issues.length;
+    box.replaceChildren(...(edit.issues.length ? [node('strong', '', 'Cần kiểm tra'), ...edit.issues.slice(0, 8).map(x => node('span', '', x.text || String(x)))] : []));
+    $('lifeScenes').replaceChildren(...edit.script.scenes.map(sceneCard));
+  }
+  async function showPreview(i) {
+    const status = $('lifePreviewNote');
+    try {
+      const { script } = Plan.normalizeScript(collect());
+      const tl = Plan.compile(script, {});
+      if (!preview) preview = window.lifeDraw.create({ canvas: $('lifePreview') });
+      preview.setTimeline(tl);
+      const sc = tl.scenes[Math.min(i, tl.scenes.length - 1)];
+      preview.drawFrame(sc.t0 + Math.min((sc.t1 - sc.t0) * 0.5, 8));
+      status.textContent = `Hình xem thử: cảnh ${i + 1} (${sc.place}).`;
+      $('lifePreviewBox').hidden = false;
+      $('lifePreviewBox').scrollIntoView({ block: 'nearest' });
+    } catch (error) { status.textContent = 'Không dựng được hình xem thử: ' + error.message; $('lifePreviewBox').hidden = false; }
+  }
+  function collect() { edit.script.title = $('lifeEditTitle').value; edit.script.hook = $('lifeEditHook').value.trim(); return edit.script; }
+  async function saveEdit() {
+    const r = await call('lifeSaveScript', { runId: edit.runId, script: collect() });
+    if (r) { edit.issues = r.issues || []; drawEditor(); toast(edit.issues.length ? `Đã lưu truyện. Còn ${edit.issues.length} chỗ cần kiểm tra.` : 'Đã lưu truyện.'); }
+    return r;
+  }
+  async function openEditor(runId) {
+    const r = await call('lifeScript', { runId });
+    if (!r || !r.script) { if (r) toast('Chưa có truyện để sửa.'); return; }
+    edit = { runId, script: r.script, issues: r.issues || [] };
+    $('lifePreviewBox').hidden = true;
+    drawEditor();
+    $('lifeEditor').showModal();
+  }
+  $('lifeEditClose').onclick = () => $('lifeEditor').close();
+  $('lifeEditSave').onclick = saveEdit;
+  $('lifeEditBuild').onclick = async () => {
+    if (!edit) return;
+    if (!await saveEdit()) return;
+    const r = await call('lifeRender', { runId: edit.runId, voice: $('lifeVoice').value, tempo: tempo(), music, musicVolume: musicVolume(), workers: workers() });
+    if (r) { $('lifeEditor').close(); await refresh(); toast('Đang dựng video. Có thể theo dõi tiến độ ở danh sách.'); }
+  };
+
+  const createBlocked = s => Boolean(((s && s.life) || {}).busy || (s && (s.active || s.starting || s.merging || s.packaging)));
+  function render(s) {
+    if (!s) return;
+    lastState = s;
+    renderLock(s); renderVoice(s); renderCount();
+    $('lifeCreate').disabled = createBlocked(s);
+    renderRuns(s);
+  }
+
+  // ---- khởi tạo
+  fillSelects();
+  $('lifeTopic').value = saved.topic || '';
+  $('lifeNarrator').value = ['man', 'woman'].includes(saved.narrator) ? saved.narrator : '';
+  $('lifeTempo').value = String(saved.tempo || 1);
+  $('lifeMusicVol').value = String(saved.musicVolume == null ? 0.18 : saved.musicVolume);
+  $('lifeWorkers').value = String(saved.workers || 0);
+  $('lifeAuto').checked = saved.auto !== false;
+  const showTempo = () => { $('lifeTempoOut').textContent = tempo().toFixed(2) + '×'; };
+  showTempo(); renderMusic(); renderCount(); renderGroups();
+  $('lifeMinutes').onchange = () => { remember(); renderCount(); };
+  $('lifeNarrator').onchange = remember;
+  $('lifeTopic').oninput = () => { remember(); renderGroups(); };
+  $('lifeTempo').oninput = () => { showTempo(); remember(); };
+  $('lifeMusicVol').oninput = remember;
+  $('lifeWorkers').onchange = remember;
+  $('lifeAuto').onchange = remember;
+  $('lifeVoice').onchange = () => { saved = { ...saved, voice: $('lifeVoice').value }; remember(); };
+  $('lifeTopic').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); create(); } });
+  $('lifeCreate').onclick = create;
+  $('lifeKey').onclick = () => $('licenseDialog').showModal();
+  $('lifeSetup').onclick = async () => { const r = await call('storySetupVoice'); if (r) render(r); };
+  $('lifeMusic').onclick = async () => { const file = await call('chooseMusic'); if (file) { music = file; renderMusic(); remember(); } };
+  $('lifeMusicClear').onclick = () => { music = ''; renderMusic(); remember(); };
+  $('lifeListen').onclick = async () => {
+    listening = true; renderVoice(lastState);
+    try {
+      const file = await call('storyListen', { engine: 'edge', voice: $('lifeVoice').value, tempo: tempo(), volume: 1, text: 'It happened on an ordinary Tuesday morning, on an ordinary train. I was holding the rail a little tighter than before.' });
+      if (file) { audio = audio || new Audio(); audio.src = localFileUrl(file); audio.play().catch(() => {}); }
+    } finally { listening = false; renderVoice(lastState); }
+  };
+  window.lifeUi = { render };
+})();

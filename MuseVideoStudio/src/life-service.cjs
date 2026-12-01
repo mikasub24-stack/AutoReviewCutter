@@ -1,0 +1,127 @@
+// Tab «Truyện đời thường»: dựng video từ kịch bản truyện.
+//   kịch bản → đọc lời tiếng Anh từng cảnh (giọng Microsoft miễn phí) → chia thời gian theo lời đọc → vẽ từng khung (cửa sổ ẩn hoặc nguồn khung giả khi kiểm thử)
+//   → ffmpeg ghép hình → trộn lời đọc + nhạc nền (nhạc tự nhỏ đi khi có lời) → MP4.
+// Dùng chung bộ ghép ffmpeg / trộn tiếng của tab «Bản đồ lịch sử» (maphist-service.cjs).
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const Plan = require('./life-plan.js');
+const { checkTools } = require('./merge.cjs');
+const { audioPlan, videoArgs, writeChunk, cleanName, run, num, FPS, MUSIC_EXT } = require('./maphist-service.cjs');
+
+const OUTRO = 1.5;   // lặng cuối video (giây): nhạc nền mờ dần ra
+
+function createLifeService({ getSettings = () => ({}), voice = null, ensureAllowed = async () => {}, notify = () => {}, renderFrames } = {}) {
+  const state = { busy: false, phase: '', progress: '', done: 0, total: 0, error: '', runId: '', preview: '', previewAt: 0 };
+  let controller = null;
+  const say = (progress, extra = {}) => { Object.assign(state, { progress }, extra); notify(); };
+  const status = () => ({ ...state });
+
+  // Đọc lời từng cảnh → [{ file, seconds }] theo thứ tự (null nếu không dùng giọng).
+  async function speak({ script, config, dir, signal }) {
+    if (!config.voice) return script.scenes.map(() => null);
+    if (!voice) throw Error('Chưa có bộ làm giọng.');
+    const items = script.scenes.map((s, i) => ({ id: `s${i + 1}`, label: String(i + 1), text: s.narration }));
+    const done = await voice.synth({ engine: 'edge', voice: config.voice, items, tempo: config.tempo, volume: 1, dir, signal, onProgress: text => say(text, { phase: 'voice' }) });
+    const byId = new Map(done.map(d => [d.id, d]));
+    return items.map(item => byId.get(item.id) || null);
+  }
+
+  // Dựng cả video. script: kịch bản thô hoặc đã chuẩn hóa. Trả về { output, seconds, scenes, issues, publish }.
+  async function make({ runId, dir, name, config: input = {}, script: rawScript, onDone = () => {} }) {
+    if (state.busy) throw Error('Đang dựng một video truyện. Chờ xong hoặc bấm Dừng.');
+    await ensureAllowed();
+    const settings = getSettings();
+    const config = Plan.options(input);
+    const { script, issues } = Plan.normalizeScript(rawScript);
+    if (!script.scenes.length) throw Error('Kịch bản chưa có cảnh nào để dựng.');
+    if (config.music && !MUSIC_EXT.includes(path.extname(config.music).toLowerCase())) throw Error(`Nhạc nền phải là ${MUSIC_EXT.join(', ')}.`);
+    if (config.music) await fs.access(config.music).catch(() => { throw Error('Không mở được file nhạc nền. Chọn lại file nhạc.'); });
+    controller = new AbortController();
+    const signal = controller.signal;
+    Object.assign(state, { busy: true, phase: 'prepare', progress: 'Đang chuẩn bị…', done: 0, total: 0, error: '', runId, preview: '', previewAt: 0 });
+    notify();
+    const temp = path.join(dir, '.dang-dung');
+    const stopped = () => Object.assign(Error('Đã dừng.'), { name: 'AbortError' });
+    try {
+      const t = await checkTools(settings.ffmpeg || 'ffmpeg');
+      await fs.mkdir(dir, { recursive: true });
+      await fs.rm(temp, { recursive: true, force: true });
+      await fs.mkdir(temp, { recursive: true });
+      // 1. Lời đọc
+      say('Đang đọc lời kể…', { phase: 'voice' });
+      const spoken = await speak({ script, config, dir: path.join(dir, 'giong'), signal });
+      if (signal.aborted) throw stopped();
+      // 2. Dòng thời gian theo độ dài lời đọc thật
+      const timeline = Plan.compile(script, { durations: spoken.map(s => (s ? s.seconds : 0)), fps: FPS });
+      const frames = Math.ceil(timeline.total * FPS);
+      // 3. Vẽ + mã hóa hình
+      const silent = path.join(temp, 'hinh.mp4');
+      Object.assign(state, { phase: 'render', done: 0, total: frames });
+      say(`Đang vẽ khung hình 0/${frames}…`);
+      const started = Date.now();
+      let written = 0, windows = 0, restarts = 0;
+      await run(t.ffmpeg, videoArgs({ out: silent }), {
+        signal,
+        feed: async stdin => {
+          await renderFrames({
+            timeline, fps: FPS, signal, workers: config.workers, onInfo: info => { windows = Number(info && info.workers) || 0; restarts = Number(info && info.restarts) || 0; if (restarts) say(`Một cửa sổ vẽ bị treo, đã mở lại với ${windows} cửa sổ (lần ${restarts})…`); },
+            onFrame: async buffer => {
+              if (signal.aborted) return { stop: true };
+              await writeChunk(stdin, Buffer.from(buffer));
+              written++;
+              if (written % 15 === 0 || written === frames) {
+                const speed = written / Math.max(1, (Date.now() - started) / 1000), left = Math.max(0, Math.round((frames - written) / Math.max(speed, .1)));
+                const extra = { done: written };
+                try {
+                  const file = path.join(temp, `xem-truoc-${Math.floor(written / 15) % 2}.jpg`);
+                  await fs.writeFile(file, Buffer.from(buffer));
+                  Object.assign(extra, { preview: file, previewAt: Date.now() });
+                } catch { /* không có xem trước thì thôi */ }
+                say(`Đang vẽ khung hình ${written}/${frames} · ${speed.toFixed(1)} khung/giây${windows > 1 ? ` (${windows} cửa sổ vẽ song song${restarts ? `, đã tự mở lại ${restarts} lần` : ''})` : ''} · còn khoảng ${left >= 60 ? Math.round(left / 60) + ' phút' : left + ' giây'}`, extra);
+              }
+              return { stop: false };
+            }
+          });
+          stdin.end();
+        }
+      });
+      if (signal.aborted) throw stopped();
+      if (written < frames) throw Error(`Chỉ vẽ được ${written}/${frames} khung hình. Thử dựng lại.`);
+      // 4. Ghép tiếng
+      say('Đang ghép lời đọc và nhạc nền…', { phase: 'mux' });
+      const output = path.join(dir, `${cleanName(name || script.title, 'Truyen-doi-thuong')}.mp4`);
+      const voices = timeline.eras.map((e, i) => spoken[i] ? { file: spoken[i].file, lead: Plan.LEAD, dur: e.dur } : null).filter(Boolean);
+      // Mỗi đoạn lời chiếm đúng độ dài cảnh (khi có cảnh không có giọng thì dồn lệch nên chỉ dùng khi đủ giọng cho mọi cảnh).
+      const full = voices.length === timeline.eras.length;
+      const audio = audioPlan({ voices: full ? voices : [], music: config.music, musicVolume: config.musicVolume, total: timeline.total, introEnd: timeline.introEnd, outroSeconds: OUTRO, firstInput: 1 });
+      if (audio.hasAudio) {
+        const args = ['-hide_banner', '-loglevel', 'error', '-nostdin', '-y', '-i', silent];
+        for (const group of audio.inputs) args.push(...group);
+        args.push('-filter_complex', audio.filters.join(';'), '-map', '0:v', '-map', '[aout]', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-t', num(timeline.total), '-movflags', '+faststart', output);
+        await run(t.ffmpeg, args, { signal });
+      } else await fs.copyFile(silent, output);
+      Object.assign(state, { preview: '', previewAt: 0 });
+      await fs.rm(temp, { recursive: true, force: true });
+      say('Video truyện đã dựng xong', { phase: 'done' });
+      const publish = Plan.publishPack(script, timeline);
+      let publishFile = '';
+      try { publishFile = path.join(dir, 'tieu-de-youtube.txt'); await fs.writeFile(publishFile, publish.text, 'utf8'); } catch { publishFile = ''; }
+      const result = { output, seconds: timeline.total, scenes: script.scenes.length, issues, publish: { title: publish.title, description: publish.description, tags: publish.tags, hashtags: publish.hashtags, chapters: publish.chapters }, publishFile };
+      onDone(result);
+      return result;
+    } catch (error) {
+      state.error = error.name === 'AbortError' ? '' : String(error.message);
+      Object.assign(state, { preview: '', previewAt: 0 });
+      await fs.rm(temp, { recursive: true, force: true }).catch(() => {});
+      throw error;
+    } finally {
+      state.busy = false; controller = null;
+      notify();
+    }
+  }
+
+  const cancel = () => controller?.abort();
+  return { make, cancel, status, speak, get busy() { return state.busy; } };
+}
+
+module.exports = { createLifeService, OUTRO };

@@ -53,9 +53,12 @@ const {createMapWriter}=require('./maphist-write.cjs');
 const {takenAccounts,pickAccount}=require('./account-pick.cjs');
 const {createMapService}=require('./maphist-service.cjs');
 const {createWindowFrames}=require('./maphist-frames.cjs');
+const {createLifeWriter}=require('./life-write.cjs');
+const {createLifeService}=require('./life-service.cjs');
+const {createLifeFeature}=require('./life-main.cjs');
 // Tab «Bản đồ lịch sử»: mỗi video một thư mục BanDo/<mã>.
 const mapFolder=(output,id)=>path.join(output,'BanDo',String(id||'BanDo').replace(/[^\w-]/g,'')||'BanDo');
-let licenseManager,paymentDetails,voiceService,storyService,storyAnalyzer,wildBuilder,wildWriter,mapWriter,mapService,pairWriter,pairHud;
+let licenseManager,paymentDetails,voiceService,storyService,storyAnalyzer,wildBuilder,wildWriter,mapWriter,mapService,pairWriter,pairHud,lifeWriter,lifeService,lifeFeature;
 let handlers;   // các lệnh IPC; khai báo ngoài hàm khởi tạo để các hàm chạy nền (tự chạy lại sau hết hạn mức, tab Động vật) gọi được handlers.start
 const { mergeVideos, checkTools } = require('./merge.cjs');
 const { exportEditPackage } = require('./edit-package.cjs');
@@ -90,7 +93,7 @@ const defaults = { language:'en', accountSessionIds:{}, dispatchMode:'parallel',
 function ui(vi,en){return settings?.language==='vi'?vi:en;}
 async function atomic(file, data) { await fs.writeFile(file + '.tmp', typeof data === 'string' ? data : JSON.stringify(data, null, 2)); await fs.rename(file + '.tmp', file); }
 function snapshot() {
-  return {version:app.getVersion?.()||require('../package.json').version,jobs:queue.jobs,resting:queue.exhaustedAccounts().sort((a,b)=>a-b),restingUntil:queue.exhausted.size?queue.nextExhaustedAt():0,settings,license:licenseManager?.status(),payment:paymentDetails,starting,stopping,testing,startError,browserTests:Array.from({length:settings.accountCount},(_,index)=>{const t=browserTests.get(index),live=Boolean(t?.browser&&t.browser===browsers.get(index)&&!t.browser.isDestroyed()),status=t?.status==='ready'&&!live?'stale':t?.status||'not-tested';return {index,status,message:status==='stale'?'Trình duyệt đã đóng hoặc đổi · Test lại':t?.message||'Câu bắt đầu: tùy chọn',echoSeen:live&&Boolean(t?.echoSeen),replySeen:live&&Boolean(t?.replySeen)};}),resettingAccounts:[...resettingAccounts],active:queue.active,paused:queue.paused,merging,mergeProgress,mergedOutput,mergeError,packaging,packageProgress,editPackageDir,packageError,restore:{...restoreState,stories:settings.restoreStories||{}},wild:{...wildState,stories:settings.wildStories||{},write:wildWriter?.status()||{},build:wildBuilder?.status()||{}},pair:{...pairState,stories:settings.pairStories||{},write:pairWriter?.status()||{}},maphist:{...mapState,runs:settings.mapRuns||{},write:mapWriter?.status()||{},build:mapService?.status()||{}},story:{...(storyService?.status()||{}),analyze:storyAnalyzer?.status()||{},voice:voiceService?.status()||{}},
+  return {version:app.getVersion?.()||require('../package.json').version,jobs:queue.jobs,resting:queue.exhaustedAccounts().sort((a,b)=>a-b),restingUntil:queue.exhausted.size?queue.nextExhaustedAt():0,settings,license:licenseManager?.status(),payment:paymentDetails,starting,stopping,testing,startError,browserTests:Array.from({length:settings.accountCount},(_,index)=>{const t=browserTests.get(index),live=Boolean(t?.browser&&t.browser===browsers.get(index)&&!t.browser.isDestroyed()),status=t?.status==='ready'&&!live?'stale':t?.status||'not-tested';return {index,status,message:status==='stale'?'Trình duyệt đã đóng hoặc đổi · Test lại':t?.message||'Câu bắt đầu: tùy chọn',echoSeen:live&&Boolean(t?.echoSeen),replySeen:live&&Boolean(t?.replySeen)};}),resettingAccounts:[...resettingAccounts],active:queue.active,paused:queue.paused,merging,mergeProgress,mergedOutput,mergeError,packaging,packageProgress,editPackageDir,packageError,restore:{...restoreState,stories:settings.restoreStories||{}},wild:{...wildState,stories:settings.wildStories||{},write:wildWriter?.status()||{},build:wildBuilder?.status()||{}},pair:{...pairState,stories:settings.pairStories||{},write:pairWriter?.status()||{}},maphist:{...mapState,runs:settings.mapRuns||{},write:mapWriter?.status()||{},build:mapService?.status()||{}},life:lifeFeature?.status()||{runs:{}},story:{...(storyService?.status()||{}),analyze:storyAnalyzer?.status()||{},voice:voiceService?.status()||{}},
     flow:{open:Boolean(flowBrowser&&!flowBrowser.isClosed()),opening:Boolean(flowLaunch)},
     accounts:Array.from({length:Math.max(settings.accountCount,MAX_ACCOUNTS)},(_,index)=>{
       const browser=browsers.get(index),external=settings.browserChoice !== 'builtin';
@@ -197,7 +200,7 @@ async function openMuse(index = 0) {
 }
 
 function accountOperationBusy() {
-  return testing || queue.active || starting || stopping || merging || packaging || opening.size || externalLaunches.size || Boolean(storyAnalyzer?.busy) || Boolean(wildWriter?.busy) || Boolean(pairWriter?.busy) || Boolean(mapWriter?.busy);
+  return testing || queue.active || starting || stopping || merging || packaging || opening.size || externalLaunches.size || Boolean(storyAnalyzer?.busy) || Boolean(wildWriter?.busy) || Boolean(pairWriter?.busy) || Boolean(mapWriter?.busy) || Boolean(lifeWriter?.busy);
 }
 // Tài khoản Muse đang mở mà rảnh để viết kịch bản bản đồ: tài khoản 1 bận (hàng đợi, phân tích truyện…) thì dùng tài khoản khác (xem account-pick.cjs).
 const museLeases = new Map();
@@ -917,7 +920,7 @@ const mapMusicOf=value=>{const f=String(value||'');if(!f)return '';if(!/\.(mp3|w
 async function ensureMapGeo(){return mapGeoObject||(mapGeoObject=await mapService.geo());}
 async function mapChecks(){
   if(merging||packaging)throw Error('Chờ xử lý đầu ra xong trước khi làm video bản đồ.');
-  if(mapState.busy||mapWriter?.busy||mapService?.busy)throw Error('Đang làm video bản đồ, chờ xong hoặc bấm Dừng.');
+  if(mapState.busy||mapWriter?.busy||mapService?.busy||lifeFeature?.busy)throw Error('Đang làm video bản đồ hoặc video truyện, chờ xong hoặc bấm Dừng.');
   await licenseManager.requireLongTerm();
   if(!settings.output)throw Error('Chọn thư mục lưu video trước.');
   await checkTools(settings.ffmpeg).catch(()=>{throw Error('Tab «Bản đồ lịch sử» cần FFmpeg để dựng video. Chọn file ffmpeg (cùng thư mục với ffprobe) ở «Kết nối & cài đặt».');});
@@ -1428,6 +1431,13 @@ app.whenReady().then(async () => {
   }
   mapService=createMapService({getSettings:()=>settings,voice:voiceService,ensureAllowed:()=>licenseManager.requireLongTerm(),notify,...(()=>{const f=createWindowFrames({BrowserWindow,ipcMain});return{renderFrames:f.renderFrames,renderStill:f.renderStill};})(),userDataDir:app.getPath('userData')});
   mapWriter=createMapWriter({geo:()=>mapGeoObject,dom,openMuse,getMuse:index=>browsers.get(index),getSettings:()=>settings,delay,notify,isBusy:()=>accountOperationBusy()||resettingAccounts.size>0,leaseAccount:owner=>leaseMuseAccount(owner),ensureAllowed:()=>licenseManager.requireLongTerm()});
+  // Tab «Truyện đời thường»: cùng bộ cửa sổ ẩn vẽ khung hình với «Bản đồ lịch sử», nhưng trang vẽ, cầu nối IPC và kênh khung riêng (life-render.html).
+  lifeService=createLifeService({getSettings:()=>settings,voice:voiceService,ensureAllowed:()=>licenseManager.requireLongTerm(),notify,...(()=>{const f=createWindowFrames({BrowserWindow,ipcMain,page:'life-render.html',preload:'life-render-preload.cjs',channel:'life:frame',api:'LifeRender',ready:'__lifeRenderReady',initOf:({timeline})=>JSON.stringify({timeline})});return{renderFrames:f.renderFrames};})()});
+  lifeWriter=createLifeWriter({dom,openMuse,getMuse:index=>browsers.get(index),getSettings:()=>settings,delay,notify,isBusy:()=>accountOperationBusy()||resettingAccounts.size>0,leaseAccount:owner=>leaseMuseAccount(owner),ensureAllowed:()=>licenseManager.requireLongTerm()});
+  lifeFeature=createLifeFeature({fs,path,getSettings:()=>settings,getVoice:()=>voiceService,notify,save,atomic,freeStoryId,trashSaved,dialog,shell,getMain:()=>main,ui,downloads:()=>app.getPath('downloads'),writer:lifeWriter,service:lifeService,
+    guard:async()=>{if(merging||packaging)throw Error(ui('Chờ xử lý đầu ra xong trước khi làm video truyện.','Wait for the output step to finish before making a story video.'));if(mapState.busy||mapWriter?.busy||mapService?.busy)throw Error(ui('Đang làm video bản đồ, chờ xong hoặc bấm Dừng.','A map video is in progress. Wait for it to finish or press Stop.'));await licenseManager.requireLongTerm();if(queue.active||starting)throw Error(ui('Hàng đợi đang chạy. Dừng hàng đợi trước khi làm video truyện.','The queue is running. Stop the queue before making a story video.'));},
+    checkFfmpeg:()=>checkTools(settings.ffmpeg).catch(()=>{throw Error(ui('Tab «Truyện đời thường» cần FFmpeg để dựng video. Chọn file ffmpeg (cùng thư mục với ffprobe) ở «Kết nối & cài đặt».','The story tab needs FFmpeg to build videos. Choose the ffmpeg file (same folder as ffprobe) in “Connection & settings”.'));})});
+  lifeFeature.recover();
   await recoverPairStories().catch(()=>{});
   for(const m of Object.values(settings.pairStories||{}))if(m.status==='building')m.status='queued';   // app tắt giữa lúc dựng: dựng lại được
   for(const run of Object.values(settings.mapRuns||{}))if(run.status==='writing'||run.status==='building')run.status=run.status==='writing'?'draft':'script';   // app tắt giữa chừng: cho làm tiếp
@@ -1445,6 +1455,7 @@ app.whenReady().then(async () => {
   main.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   main.webContents.on('will-navigate', e => e.preventDefault());
   handlers = {
+    ...lifeFeature.handlers,
     state: () => snapshot(),
     // Tab «Kể chuyện»: giọng miễn phí + ghép MP4.
     storySetupVoice:async()=>{voiceService.setup().then(()=>voiceService.refreshCatalog()).catch(()=>{}).finally(notify);notify();return snapshot();},
@@ -2375,7 +2386,7 @@ app.on('before-quit', event => {
   event.preventDefault();
   if (flushingQuit) return;
   flushingQuit=true;runEpoch++;starting=false;main?.hide?.();
-  mapWriter?.cancel();mapService?.cancel();
+  mapWriter?.cancel();mapService?.cancel();lifeWriter?.cancel();lifeService?.cancel();
   (async () => {
     if(queue)await stopAll();
     const closingExternal=Promise.allSettled([...browsers.values()].filter(browser=>browser.external&&!browser.isDestroyed()).map(browser=>browser.close()));

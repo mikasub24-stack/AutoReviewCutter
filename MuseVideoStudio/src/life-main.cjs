@@ -1,0 +1,211 @@
+// Tab «Truyện đời thường» ở tiến trình chính: danh sách truyện (settings.lifeRuns), soạn truyện bằng Muse, dựng video, các lệnh IPC.
+// Gom riêng khỏi main.cjs: main.cjs chỉ tạo bộ này, thêm `handlers` và `status()` vào ảnh chụp trạng thái.
+const Plan = require('./life-plan.js');
+
+const FOLDER = 'TruyenDoiThuong';
+const lifeFolder = (output, id) => require('node:path').join(output, FOLDER, String(id || 'Truyen').replace(/[^\w-]/g, '') || 'Truyen');
+const MUSIC_EXT = /\.(mp3|wav|m4a|aac|ogg|flac)$/i;
+
+function createLifeFeature({ fs, path, getSettings, getVoice, notify, save, atomic, freeStoryId, trashSaved, dialog, shell, getMain, ui = (vi, en) => vi, guard, writer, service, checkFfmpeg = async () => {}, downloads = () => '' }) {
+  let state = { busy: false, phase: '', progress: '', error: '', runId: '' };
+  const set = next => { state = { ...next }; notify(); };
+  const runs = () => { const s = getSettings(); return s.lifeRuns || (s.lifeRuns = {}); };
+  const dirOf = id => lifeFolder(getSettings().output, id);
+  const draftFile = id => path.join(dirOf(id), 'ban-nhap.json');
+  const scriptFile = id => path.join(dirOf(id), 'kich-ban.json');
+  const readJson = async file => { try { return JSON.parse(await fs.readFile(file, 'utf8')); } catch { return null; } };
+  const isFile = async file => Boolean(file) && await fs.stat(file).then(x => x.isFile(), () => false);
+  let draftChain = Promise.resolve();
+  const saveDraft = (id, draft) => { const file = draftFile(id); draftChain = draftChain.then(async () => { await fs.mkdir(path.dirname(file), { recursive: true }); await atomic(file, draft); }).catch(() => {}); return draftChain; };
+  const musicOf = value => { const f = String(value || ''); if (!f) return ''; if (!MUSIC_EXT.test(f)) throw Error(ui('Nhạc nền phải là mp3, wav, m4a, aac, ogg hoặc flac.', 'Background music must be mp3, wav, m4a, aac, ogg or flac.')); return f; };
+
+  // Giọng đọc tiếng Anh: giữ giọng người dùng chọn nếu có trong danh sách, không thì giọng mặc định hợp người kể.
+  function pickVoice(wanted, narrator = '') {
+    const info = (getVoice() && getVoice().status()) || {};
+    if (!(info.ready && info.ready.edge)) throw Error(ui('Chưa cài giọng Microsoft (miễn phí). Bấm «Cài giọng miễn phí» ở mục Giọng đọc, đợi cài xong rồi làm video.', 'The free Microsoft voice is not installed yet. Press “Install free voice”, wait for it to finish, then make the video.'));
+    const list = (info.edgeVoices || []).filter(v => v.lang === 'en' || v.lang === '*');
+    if (!list.length) throw Error(ui('Chưa có giọng tiếng Anh trong danh sách giọng. Bấm «Cài lại giọng miễn phí» rồi thử lại.', 'There is no English voice in the voice list. Press “Reinstall free voice” and try again.'));
+    const id = String(wanted || '');
+    const prefer = narrator === 'woman' ? ['en-US-JennyNeural', 'en-US-AriaNeural', 'en-GB-SoniaNeural'] : ['en-US-GuyNeural', 'en-US-ChristopherNeural', 'en-GB-RyanNeural'];
+    return (list.find(v => v.id === id) || prefer.map(p => list.find(v => v.id === p)).find(Boolean) || list[0]).id;
+  }
+
+  async function checks() {
+    if (state.busy || writer.busy || service.busy) throw Error(ui('Đang làm video truyện, chờ xong hoặc bấm Dừng.', 'A story video is in progress. Wait for it to finish or press Stop.'));
+    await guard();
+    if (!getSettings().output) throw Error(ui('Chọn thư mục lưu video trước.', 'Choose the folder where videos are saved first.'));
+    await checkFfmpeg();
+  }
+
+  async function runTitles(id) {
+    const meta = runs()[id];
+    if (!meta) return null;
+    const raw = await readJson(scriptFile(id));
+    if (!raw) throw Error(ui('Chưa có truyện.', 'There is no story yet.'));
+    const { script } = Plan.normalizeScript(raw);
+    const out = await writer.titles({ script });
+    meta.titleList = { titles: out.titles.map(t => ({ t })), best: out.best, safe: out.safe, reason: out.reason, at: Date.now() };
+    await save(); notify();
+    return out;
+  }
+
+  // Dựng video từ truyện đã lưu (kịch bản kich-ban.json).
+  async function runBuild(id) {
+    const meta = runs()[id];
+    if (!meta) return;
+    set({ busy: true, phase: 'build', progress: ui('Đang chuẩn bị dựng video…', 'Preparing the video…'), error: '', runId: id });
+    meta.status = 'building'; meta.error = ''; await save(); notify();
+    try {
+      const script = await readJson(scriptFile(id));
+      if (!script) throw Error(ui('Chưa có truyện để dựng.', 'There is no story to build yet.'));
+      const result = await service.make({ runId: id, dir: dirOf(id), name: meta.name, config: { voice: meta.voice, tempo: meta.tempo, music: meta.music, musicVolume: meta.musicVolume, workers: meta.workers }, script });
+      Object.assign(meta, { status: 'done', output: result.output, seconds: Math.round(result.seconds), scenes: result.scenes, builtAt: Date.now(), error: '', publish: result.publish || null, publishFile: result.publishFile || '' });
+      set({ busy: false, phase: 'done', progress: ui('Video truyện đã dựng xong', 'The story video is ready'), error: '', runId: id });
+    } catch (e) {
+      const stopped = e.name === 'AbortError';
+      meta.status = (await isFile(meta.output)) ? 'done' : 'script';
+      meta.error = stopped ? '' : e.message;
+      set({ busy: false, phase: '', progress: '', error: stopped ? ui('Đã dừng dựng video. Truyện vẫn còn, bấm «Dựng video» để làm lại.', 'Build stopped. The story is kept; press “Build video” to start again.') : e.message, runId: id });
+    } finally { await save(); notify(); }
+  }
+
+  // Muse viết truyện; auto=true thì dựng luôn video khi viết xong.
+  async function runWrite(id, { auto }) {
+    const meta = runs()[id];
+    if (!meta) return;
+    set({ busy: true, phase: 'write', progress: ui('Muse đang viết truyện…', 'Muse is writing the story…'), error: '', runId: id });
+    meta.status = 'writing'; meta.error = ''; await save(); notify();
+    let written = false;
+    try {
+      const draft = await readJson(draftFile(id));
+      const others = Object.entries(runs()).filter(([k, r]) => k !== id && r);
+      const avoid = others.filter(([, r]) => r.topic || r.title).map(([, r]) => r.topic || r.title);
+      const titles = others.filter(([, r]) => r.publish?.title || r.title).map(([, r]) => r.publish?.title || r.title);
+      const result = await writer.write({
+        options: { topic: meta.topic, category: meta.category, minutes: meta.minutes, narrator: meta.narrator, avoid, titles },
+        resume: draft && draft.outline ? draft : null,
+        onDraft: d => { void saveDraft(id, d); },
+        onOutline: o => { if (!meta.topic && o && o.title) { meta.topic = o.title; meta.name = o.title; meta.auto = true; void save(); notify(); } }
+      });
+      await draftChain;
+      await fs.mkdir(dirOf(id), { recursive: true });
+      await atomic(scriptFile(id), result.script);
+      meta.name = meta.name || result.script.title || meta.topic;
+      meta.title = result.script.title || meta.topic;
+      meta.scenes = result.script.scenes.length;
+      meta.status = 'script';
+      set({ busy: false, phase: 'script', progress: ui(`Muse đã viết xong truyện ${meta.scenes} cảnh`, `Muse finished the story (${meta.scenes} scenes)`), error: '', runId: id });
+      written = true;
+    } catch (e) {
+      meta.status = 'draft';
+      meta.error = e.name === 'AbortError' ? '' : e.message;
+      set({ busy: false, phase: '', progress: '', error: e.name === 'AbortError' ? ui('Đã dừng viết truyện. Bấm «Viết tiếp» để làm tiếp từ chỗ dở.', 'Writing stopped. Press “Continue writing” to resume where it stopped.') : e.message, runId: id });
+    } finally { await draftChain; await save(); notify(); }
+    if (written) await runTitles(id).catch(() => {});   // 10 tiêu đề hút nhấp: lỗi thì bỏ qua, bấm nút viết lại sau cũng được
+    if (written && auto) await runBuild(id);
+  }
+
+  const handlers = {
+    // Gõ đề tài (hoặc để trống cho Muse tự chọn). auto=true: viết xong dựng luôn; false: chỉ viết truyện để xem và sửa.
+    lifeMake: async data => {
+      await checks();
+      const all = runs(), resumeId = String(data?.resumeId || '');
+      let runId;
+      if (resumeId && all[resumeId] && ['draft', 'writing'].includes(all[resumeId].status)) {
+        runId = resumeId;
+        Object.assign(all[runId], { voice: pickVoice(data?.voice || all[runId].voice, all[runId].narrator), workers: Plan.options({ workers: data?.workers }).workers, music: musicOf(data?.music ?? all[runId].music) });
+      } else {
+        const config = Plan.options(data);
+        const bad = Plan.problems(config);
+        if (bad.length) throw Error(bad[0]);
+        const voice = pickVoice(config.voice, config.narrator);
+        const base = (config.topic || 'Tu-chon').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/gi, 'd').replace(/[^A-Za-z0-9]+/g, '-').slice(0, 30);
+        runId = await freeStoryId(base, { output: getSettings().output, jobs: [], folderOf: lifeFolder, fallback: 'Truyen' });
+        const group = Plan.categoryOf(config.category);
+        all[runId] = { name: config.topic || (group ? 'Muse tự chọn: ' + group.label : 'Muse tự chọn đề tài'), topic: config.topic, category: config.topic ? '' : config.category, minutes: config.minutes, narrator: config.narrator, language: 'en', voice, tempo: config.tempo, music: musicOf(config.music), musicVolume: config.musicVolume, workers: config.workers, status: 'writing', createdAt: Date.now(), error: '' };
+        for (const k of Object.keys(all).slice(0, Math.max(0, Object.keys(all).length - 40))) delete all[k];
+      }
+      await fs.mkdir(dirOf(runId), { recursive: true });
+      await save(); notify();
+      void runWrite(runId, { auto: data?.auto !== false });
+      return { runId };
+    },
+    lifeCancel: async () => { writer.cancel(); service.cancel(); return true; },
+    // Dựng (lại) video từ truyện đã có; nhận giọng / tốc độ / nhạc / số cửa sổ vẽ mới.
+    lifeRender: async data => {
+      await checks();
+      const id = String(data?.runId || ''), meta = runs()[id];
+      if (!meta) throw Error(ui('Không thấy truyện này.', 'That story was not found.'));
+      if (!(await isFile(scriptFile(id)))) throw Error(ui('Chưa có truyện. Bấm «Viết tiếp» hoặc viết truyện trước.', 'There is no story yet. Press “Continue writing” or write the story first.'));
+      meta.voice = pickVoice(data?.voice !== undefined ? data.voice : meta.voice, meta.narrator);
+      if (data?.tempo !== undefined) meta.tempo = Plan.options({ tempo: data.tempo }).tempo;
+      if (data?.music !== undefined) meta.music = musicOf(data.music);
+      if (data?.musicVolume !== undefined) meta.musicVolume = Plan.options({ musicVolume: data.musicVolume }).musicVolume;
+      if (data?.workers !== undefined) meta.workers = Plan.options({ workers: data.workers }).workers;
+      if (data?.name) meta.name = String(data.name).slice(0, 120);
+      await save(); notify();
+      void runBuild(id);
+      return { runId: id };
+    },
+    lifeScript: async data => {
+      const id = String(data?.runId || ''), meta = runs()[id];
+      if (!meta) throw Error(ui('Không thấy truyện này.', 'That story was not found.'));
+      const raw = await readJson(scriptFile(id));
+      if (!raw) return { script: null, issues: [], meta };
+      return { script: raw, issues: Plan.normalizeScript(raw).issues, meta };
+    },
+    lifeSaveScript: async data => {
+      const id = String(data?.runId || ''), meta = runs()[id];
+      if (!meta) throw Error(ui('Không thấy truyện này.', 'That story was not found.'));
+      if (state.busy && state.runId === id) throw Error(ui('Truyện này đang được làm. Bấm Dừng trước khi sửa.', 'This story is in progress. Press Stop before editing.'));
+      if (!data?.script || !Array.isArray(data.script.scenes)) throw Error(ui('Truyện không hợp lệ.', 'Invalid story.'));
+      const { script, issues } = Plan.normalizeScript(data.script);
+      if (!script.scenes.length) throw Error(ui('Truyện chưa có cảnh nào có lời đọc.', 'The story has no scene with narration.'));
+      await fs.mkdir(dirOf(id), { recursive: true });
+      await atomic(scriptFile(id), data.script);
+      meta.title = script.title; meta.scenes = script.scenes.length; meta.name = script.title || meta.name;
+      if (meta.status === 'draft') meta.status = 'script';
+      await save(); notify();
+      return { issues };
+    },
+    lifeTitles: async data => {
+      await checks();
+      const id = String(data?.runId || ''), meta = runs()[id];
+      if (!meta) throw Error(ui('Không thấy truyện này.', 'That story was not found.'));
+      return runTitles(id);
+    },
+    lifeRemove: async data => {
+      const id = String(data?.runId || ''), meta = runs()[id];
+      if (!meta) throw Error(ui('Không thấy truyện này.', 'That story was not found.'));
+      if (state.busy && state.runId === id) throw Error(ui('Truyện này đang được làm. Bấm Dừng trước khi xóa.', 'This story is in progress. Press Stop before deleting.'));
+      delete runs()[id];
+      const trashed = data?.deleteFiles === true ? await trashSaved({ folders: [dirOf(id)] }) : 0;
+      await save(); notify();
+      return { removed: { runId: id, trashed } };
+    },
+    lifeReveal: async data => {
+      const id = String(data?.runId || ''), meta = runs()[id];
+      if (meta && await isFile(meta.output)) shell.showItemInFolder(meta.output);
+      else if (getSettings().output && meta) { await fs.mkdir(dirOf(id), { recursive: true }); await shell.openPath(dirOf(id)); }
+      return true;
+    },
+    lifeSave: async data => {
+      const meta = runs()[String(data?.runId || '')], out = meta?.output;
+      if (!(await isFile(out))) throw Error(ui('Chưa có video hoàn chỉnh để lưu.', 'There is no finished video to save yet.'));
+      const safeTitle = meta?.publish?.title ? String(meta.publish.title).replace(/[\\/:*?"<>|\x00-\x1f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 100) : '';
+      const picked = await dialog.showSaveDialog(getMain(), { title: ui('Lưu video về', 'Save video'), defaultPath: path.join(downloads(), (safeTitle || path.basename(out, '.mp4')) + '.mp4'), filters: [{ name: 'MP4', extensions: ['mp4'] }] });
+      if (picked.canceled || !picked.filePath) return false;
+      const dest = /\.mp4$/i.test(picked.filePath) ? picked.filePath : picked.filePath + '.mp4';
+      if (path.resolve(dest).toLowerCase() !== path.resolve(out).toLowerCase()) await fs.copyFile(out, dest);
+      shell.showItemInFolder(dest);
+      return { file: dest };
+    }
+  };
+
+  // App tắt giữa chừng: truyện đang viết/dựng quay về trạng thái làm tiếp được.
+  function recover() { for (const run of Object.values(getSettings().lifeRuns || {})) if (run.status === 'writing' || run.status === 'building') run.status = run.status === 'writing' ? 'draft' : 'script'; }
+  const status = () => ({ ...state, runs: getSettings().lifeRuns || {}, write: writer.status(), build: service.status() });
+  return { handlers, status, recover, get busy() { return state.busy || writer.busy || service.busy; }, pickVoice };
+}
+
+module.exports = { createLifeFeature, lifeFolder, FOLDER };

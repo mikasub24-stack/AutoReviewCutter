@@ -64,13 +64,15 @@ function orderedSink({ onFrame, limit }) {
 const STALL_MS = 90000, FIRST_STALL_MS = 240000, MAX_RESTARTS = 3;
 const recoverable = error => Object.assign(error, { recoverable: true });
 
-function createWindowFrames({ BrowserWindow, ipcMain, quality = .92, workers = 0, stallMs = STALL_MS, firstStallMs = FIRST_STALL_MS, maxRestarts = MAX_RESTARTS }) {
+// Mặc định vẽ bản đồ lịch sử; tab «Truyện đời thường» dùng cùng bộ máy (nhiều cửa sổ ẩn, sắp lại thứ tự khung, tự mở lại khi treo) với trang, cầu nối, kênh IPC và tên đối tượng riêng.
+function createWindowFrames({ BrowserWindow, ipcMain, quality = .92, workers = 0, stallMs = STALL_MS, firstStallMs = FIRST_STALL_MS, maxRestarts = MAX_RESTARTS,
+  page = 'maphist-render.html', preload = 'maphist-render-preload.cjs', channel = 'maphist:frame', api = 'MapRender', ready = '__mapRenderReady', initOf = null }) {
   let current = null;   // { senders: Set, push }
   let registered = false;
   const register = () => {
     if (registered) return;
     registered = true;
-    ipcMain.handle('maphist:frame', async (event, index, buffer) => {
+    ipcMain.handle(channel, async (event, index, buffer) => {
       const cur = current;
       if (!cur || !cur.senders.has(event.sender)) return { stop: true };
       return cur.push(index, buffer);
@@ -78,7 +80,7 @@ function createWindowFrames({ BrowserWindow, ipcMain, quality = .92, workers = 0
   };
   const makeWindow = timeline => new BrowserWindow({
     show: false, width: timeline.W, height: timeline.H, useContentSize: true, backgroundColor: '#000000',
-    webPreferences: { preload: path.join(__dirname, 'maphist-render-preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false }
+    webPreferences: { preload: path.join(__dirname, preload), contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false }
   });
   const destroy = win => { try { if (!win.isDestroyed()) win.destroy(); } catch { /* đã đóng */ } };
 
@@ -92,7 +94,7 @@ function createWindowFrames({ BrowserWindow, ipcMain, quality = .92, workers = 0
     const stopAll = () => wins.forEach(destroy);
     signal?.addEventListener('abort', stopAll, { once: true });
     const aborted = () => Object.assign(Error('Đã dừng.'), { name: 'AbortError' });
-    const init = JSON.stringify({ raw, timeline, chibis: chibis && Object.keys(chibis).length ? chibis : null, photos: photos && Object.keys(photos).length ? photos : null });
+    const init = initOf ? initOf({ raw, timeline, chibis, photos }) : JSON.stringify({ raw, timeline, chibis: chibis && Object.keys(chibis).length ? chibis : null, photos: photos && Object.keys(photos).length ? photos : null });
     // Một lượt: mở `n` cửa sổ, vẽ các khung từ `from`; xong khi mọi cửa sổ xong, hỏng khi một cửa sổ lỗi / bị tắt / không ra khung mới.
     const pass = (n, from, restarts) => new Promise((resolve, reject) => {
       const mine = Array.from({ length: n }, () => makeWindow(timeline));
@@ -117,11 +119,11 @@ function createWindowFrames({ BrowserWindow, ipcMain, quality = .92, workers = 0
         else finish(recoverable(Error(`Không có khung hình mới trong ${secs} giây (đang ở khung ${sink.written}): một cửa sổ vẽ bị treo.`)));
       }, Math.min(1000, Math.max(20, Math.floor(stallMs / 4))));
       Promise.all(mine.map(async (win, k) => {
-        await win.loadFile(path.join(__dirname, 'maphist-render.html'));
+        await win.loadFile(path.join(__dirname, page));
         const wc = win.webContents;
-        await wc.executeJavaScript('window.__mapRenderReady === true');
-        await wc.executeJavaScript(`MapRender.init(${init})`);
-        return wc.executeJavaScript(`MapRender.run(${JSON.stringify({ fps, quality, worker: k, workers: n, chunk: CHUNK, from })})`);
+        await wc.executeJavaScript(`window.${ready} === true`);
+        await wc.executeJavaScript(`${api}.init(${init})`);
+        return wc.executeJavaScript(`${api}.run(${JSON.stringify({ fps, quality, worker: k, workers: n, chunk: CHUNK, from })})`);
       })).then(() => finish(), finish);
     });
     try {

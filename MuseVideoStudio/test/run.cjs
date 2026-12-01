@@ -40,5 +40,6 @@ require('./pair-hud-window.test.cjs');
 require('./maphist.test.cjs');
 require('./maphist-frames.test.cjs');
 require('./maphist-scenes.test.cjs');
+require('./life.test.cjs');
 require('./flow-runner.test.cjs');
 require('./flow-driver.test.cjs');

@@ -1159,6 +1159,71 @@ Chưa có kịch bản để dựng.|There is no script to build yet.
 Đang dựng thẻ mở đầu và thẻ kết…|Building the opening and closing cards…
 Đang nối các mốc thành video…|Joining the moments into the video…
 Video ghép chưa hợp lệ.|The joined video is not valid.
+Truyện đời thường|Everyday stories
+Muse viết truyện → tool tự vẽ tranh minh họa, đọc lời, thêm nhạc → video 10–20 phút|Muse writes the story → the tool draws the illustrations, narrates and adds music → a 10–20 minute video
+Làm truyện mới|Make a new story
+Chỉ cần bấm một nút. Muse tự chọn một chuyện đời thường (hoặc bạn gõ đề tài), viết thành truyện tiếng Anh theo từng cảnh; tool tự vẽ từng cảnh bằng tranh minh họa động (tàu điện, quán cà phê, trong nhà, văn phòng, phòng triển lãm, phố, công viên), nhân vật đổi dáng và nét mặt theo từng câu, đọc lời, thêm nhạc rồi xuất MP4. Bạn có thể xem và sửa truyện trước khi dựng.|Just press one button. Muse picks an everyday story (or you type a topic) and writes it in English scene by scene; the tool draws every scene as an animated illustration (train, café, home, office, gallery, street, park), the characters change pose and expression with each sentence, then it narrates, adds music and exports an MP4. You can read and edit the story before it is built.
+Chọn một nhóm đề tài để Muse tự chọn trong nhóm đó (không bắt buộc). Bấm lại để bỏ chọn.|Pick a topic group and Muse chooses a story inside it (optional). Click again to clear.
+Đề tài cụ thể (không bắt buộc; để trống thì Muse tự chọn; gõ tiếng Anh càng rõ càng tốt)|Specific topic (optional; leave empty and Muse chooses; the clearer the English, the better)
+Ví dụ: The first time someone offered me their seat. Để trống: Muse tự chọn|For example: The first time someone offered me their seat. Empty: Muse chooses
+Người kể chuyện|Narrator
+Muse tự chọn theo câu chuyện|Muse chooses to fit the story
+Ông lớn tuổi|Elderly man
+Bà lớn tuổi|Elderly woman
+Giọng đọc, nhạc nền (đã chọn sẵn, không cần chỉnh)|Voice and background music (already chosen, no need to adjust)
+Mỗi cửa sổ vẽ một đoạn video cùng lúc. Nhiều cửa sổ hơn chỉ nhanh hơn khi CPU và RAM còn rảnh.|Each window draws a part of the video at the same time. More windows are only faster while CPU and RAM are free.
+Tự động làm hết: viết truyện, vẽ, đọc, ghép nhạc, xuất video (bỏ tick để dừng ở truyện và xem, sửa trước khi dựng)|Do everything automatically: write the story, draw, narrate, add music, export the video (untick to stop at the story so you can read and edit it before building)
+Truyện và hình do máy tạo. Hãy đọc truyện trước khi đăng và bật mục «nội dung bị thay đổi hoặc tổng hợp» trên YouTube.|The story and pictures are machine-made. Read the story before posting and switch on “altered or synthetic content” on YouTube.
+Muse tự chọn truyện và làm video|Let Muse choose a story and make the video
+Viết truyện này và làm video|Write this story and make the video
+Sửa tên truyện và lời đọc từng cảnh (tiếng Anh). Dáng người và nét mặt đi theo từng câu của lời đọc; bấm «Xem thử hình» để xem cảnh trông thế nào.|Edit the title and the narration of each scene (English). Poses and expressions follow each sentence of the narration; press “Preview picture” to see how a scene looks.
+Tên truyện (cũng là tiêu đề video)|Story title (also the video title)
+Câu mở đầu|Opening line
+Lưu truyện|Save story
+Lòng tốt giữa người lạ|Kindness between strangers
+Cảm giác già đi|Feeling old
+Gia đình & con cháu|Family and grandchildren
+Bạn cũ|Old friends
+Công việc & nghỉ hưu|Work and retirement
+Kỷ vật & ký ức|Keepsakes and memories
+Đang viết truyện|Writing the story
+Truyện chưa viết xong|Story not finished
+Truyện đã sẵn sàng|Story ready
+Thông tin đăng YouTube|YouTube publishing info
+Sao chép|Copy
+Đề xuất: hút nhấp nhất|Recommended: most clickable
+Trung thực nhất|Most truthful
+Muse đang viết tiêu đề…|Muse is writing titles…
+Viết lại 10 tiêu đề|Rewrite the 10 titles
+Muse viết 10 tiêu đề hút nhấp|Muse writes 10 clickable titles
+Muse đã viết 10 tiêu đề. Xem trong khung «Thông tin đăng YouTube».|Muse wrote 10 titles. See them in the “YouTube publishing info” box.
+Muse đang viết truyện…|Muse is writing the story…
+Truyện chưa viết xong. Bấm «Viết tiếp» để Muse làm tiếp từ chỗ dở (phần đã viết được giữ lại).|The story is not finished. Press “Continue writing” and Muse carries on from where it stopped (what is written is kept).
+Truyện đã sẵn sàng. Bấm «Xem và sửa truyện» để kiểm tra, hoặc «Dựng video» để làm luôn.|The story is ready. Press “Read and edit story” to check it, or “Build video” to go straight on.
+Xem và sửa truyện|Read and edit story
+Xóa truyện này?|Delete this story?
+Muse đang chọn truyện và viết. Tên truyện hiện ở danh sách ngay khi có dàn ý.|Muse is choosing and writing a story. Its title appears in the list as soon as there is an outline.
+Muse đang viết truyện. Các bước vẽ, đọc, ghép nhạc sẽ tự chạy tiếp.|Muse is writing the story. Drawing, narrating and adding music will follow automatically.
+Muse đang viết truyện. Viết xong bạn xem và sửa rồi bấm «Dựng video».|Muse is writing the story. When it is done, read and edit it, then press “Build video”.
+Lời đọc (tiếng Anh)|Narration (English)
+Xem thử hình|Preview picture
+Đã lưu truyện.|Story saved.
+Chưa có truyện để sửa.|There is no story to edit yet.
+Đang đọc lời kể…|Narrating the story…
+Đang ghép lời đọc và nhạc nền…|Mixing narration and background music…
+Video truyện đã dựng xong|The story video is ready
+Đang chuẩn bị…|Preparing…
+Lập dàn ý · chuẩn bị yêu cầu…|Drawing up the outline · preparing the request…
+Muse chưa lập được dàn ý. Bấm làm lại.|Muse could not draw up the outline. Try again.
+Muse đang soạn truyện. Chờ xong hoặc bấm Dừng.|Muse is writing a story. Wait for it to finish or press Stop.
+Muse đang nghĩ 10 tiêu đề…|Muse is thinking of 10 titles…
+Muse chưa viết được tiêu đề. Bấm làm lại.|Muse could not write titles. Try again.
+Mọi tài khoản Muse đang mở đều bận. Chờ xong rồi bấm lại.|Every open Muse account is busy. Wait for it to finish and press again.
+Đã dừng soạn truyện.|Story writing stopped.
+Đang chuẩn bị dựng video…|Preparing the video…
+Kịch bản chưa có cảnh nào để dựng.|The script has no scene to build yet.
+Chưa có bộ làm giọng.|The voice maker is not available.
+Video truyện đã dựng xong|The story video is ready
 `.trim().split('\n').map(line=>line.split('|')));
   const norm=s=>String(s).replace(/\s+/g,' ').trim();
   let language='en';try{language=localStorage.getItem('museStudio.language')==='vi'?'vi':'en';}catch{}
@@ -1173,12 +1238,41 @@ Video ghép chưa hợp lệ.|The joined video is not valid.
   function translate(value){
     const raw=String(value??'');if(language==='vi')return raw;
     const key=norm(raw);if(dictionary[key])return raw.replace(key,dictionary[key]);
-    const decorated=key.match(/^([▶■▱▦▧✎⌂☘⇋◍☰↗⚙✓＋+\s]*)(.*?)([＋▾\s]*)$/u);
+    const decorated=key.match(/^([▶■▱▦▧✎⌂☘⇋◍☕☰↗⚙✓＋+\s]*)(.*?)([＋▾\s]*)$/u);
     if(decorated&&dictionary[decorated[2]])return decorated[1]+dictionary[decorated[2]]+decorated[3];
     const photoRetry=key.match(/^Chưa lưu được ảnh · giữ đúng kết quả và thử lại: (.+)$/);if(photoRetry)return 'Image not saved yet · Retrying the same result: '+t(photoRetry[1]);
     const retry=key.match(/^Chưa lưu được video · giữ đúng kết quả và thử tải lại: (.+)$/);if(retry)return 'Video not saved yet · Retrying the same result: '+t(retry[1]);
     const expiry=key.match(/^(.*?) Hạn: (.+)$/);if(expiry)return t(expiry[1])+' Expires: '+expiry[2];
     const patterns=[
+      [/^Video khoảng (\d+) phút = khoảng (\d+) cảnh \(mỗi cảnh ~(\d+) giây lời đọc\)\. Dựng trên máy bạn: khoảng (\d+)–(\d+) phút \(nhiều cửa sổ vẽ song song thì nhanh hơn\)\.$/,m=>'A video of about '+m[1]+' minutes = about '+m[2]+' scenes (each ~'+m[3]+' seconds of narration). Building on your computer takes about '+m[4]+'–'+m[5]+' minutes (faster with several drawing windows in parallel).'],
+      [/^Muse chọn truyện «(.+)» và làm video$/,m=>'Let Muse choose a “'+t(m[1])+'” story and make the video'],
+      [/^Nhạc nền: (.+)$/,m=>'Background music: '+m[1]],
+      [/^Muse viết (\d+) tiêu đề khác \(bấm Sao chép cái bạn chọn\):$/,m=>'Muse wrote '+m[1]+' more titles (press Copy on the one you like):'],
+      [/^Đang viết truyện · (\d+)\/(.+) cảnh$/,m=>'Writing the story · '+m[1]+'/'+m[2]+' scenes'],
+      [/^Đang dựng video · (\d+)%$/,m=>'Building the video · '+m[1]+'%'],
+      [/^(Đang viết truyện|Truyện chưa viết xong|Truyện đã sẵn sàng|Đang dựng video|Đã dựng xong)(?: · (\d+) cảnh)?(?: · (\d+:\d+))?$/,m=>t(m[1])+(m[2]?' · '+m[2]+' scenes':'')+(m[3]?' · '+m[3]:'')],
+      [/^Video hoàn chỉnh: (.+)\.$/,m=>'Finished video: '+m[1]+'.'],
+      [/^Đã lưu video: (.+)$/,m=>'Video saved: '+m[1]],
+      [/^«(.+)» sẽ bị bỏ khỏi danh sách\.$/,m=>'“'+m[1]+'” will be removed from the list.'],
+      [/^Xóa luôn file đã lưu về máy \(thư mục TruyenDoiThuong\/(.+): truyện, lời đọc, video\)$/,m=>'Also delete the files saved on this computer (folder TruyenDoiThuong/'+m[1]+': story, narration, video)'],
+      [/^(\d+)\. (.+) · (train|cafe|home|office|museum|street|park)$/,m=>m[1]+'. '+m[2]+' · '+m[3]],
+      [/^Bối cảnh: (.+?) · (.*)$/,m=>'Setting: '+m[1]+' · '+m[2]],
+      [/^(\d+) từ · (\d+) câu · khoảng (\d+) giây khi đọc$/,m=>m[1]+' words · '+m[2]+' sentences · about '+m[3]+' s when read'],
+      [/^Hình xem thử: cảnh (\d+) \((.+)\)\.$/,m=>'Preview picture: scene '+m[1]+' ('+m[2]+').'],
+      [/^Không dựng được hình xem thử: (.+)$/,m=>'Could not build the preview: '+m[1]],
+      [/^Đã lưu truyện\. Còn (\d+) chỗ cần kiểm tra\.$/,m=>'Story saved. '+m[1]+' spot(s) still need checking.'],
+      [/^Đang vẽ khung hình (\d+)\/(\d+)…$/,m=>'Drawing frame '+m[1]+'/'+m[2]+'…'],
+      [/^Đang vẽ khung hình (\d+)\/(\d+) · ([\d.]+) khung\/giây(?: \((\d+) cửa sổ vẽ song song(?:, đã tự mở lại (\d+) lần)?\))? · còn khoảng (\d+) (phút|giây)$/,m=>'Drawing frame '+m[1]+'/'+m[2]+' · '+m[3]+' frames/s'+(m[4]?' ('+m[4]+' drawing windows in parallel'+(m[5]?', reopened '+m[5]+' time(s)':'')+')':'')+' · about '+m[6]+(m[7]==='phút'?' min':' s')+' left'],
+      [/^Một cửa sổ vẽ bị treo, đã mở lại với (\d+) cửa sổ \(lần (\d+)\)…$/,m=>'A drawing window froze; reopened with '+m[1]+' window(s) (attempt '+m[2]+')…'],
+      [/^Chỉ vẽ được (\d+)\/(\d+) khung hình\. Thử dựng lại\.$/,m=>'Only '+m[1]+'/'+m[2]+' frames were drawn. Try building again.'],
+      [/^Viết cảnh (\d+)–(\d+) \(lượt (\d+)\/(\d+)\) · (.+)$/,m=>'Writing scenes '+m[1]+'–'+m[2]+' (round '+m[3]+'/'+m[4]+') · '+t(m[5])],
+      [/^Đã viết (\d+)\/(\d+) cảnh$/,m=>'Written '+m[1]+'/'+m[2]+' scenes'],
+      [/^Muse đã viết xong truyện \((\d+) cảnh\)$/,m=>'Muse finished the story ('+m[1]+' scenes)'],
+      [/^Muse đã viết (\d+) tiêu đề$/,m=>'Muse wrote '+m[1]+' titles'],
+      [/^Muse viết thiếu hoặc sai cảnh (.+)\. Bấm «Viết tiếp» để Muse làm tiếp từ chỗ này\.$/,m=>'Muse left out or malformed scenes '+m[1]+'. Press “Continue writing” so Muse carries on from here.'],
+      [/^Truyện mới có (\d+)\/(\d+) cảnh\. Bấm «Viết tiếp»\.$/,m=>'The story only has '+m[1]+'/'+m[2]+' scenes. Press “Continue writing”.'],
+      [/^Chưa mở được Muse tài khoản (\d+)\.$/,m=>'Could not open Muse account '+m[1]+'.'],
+      [/^(Lập dàn ý) · (.+)$/,m=>'Drawing up the outline · '+t(m[2])],
       [/^(\d+) phút \(chạy thử, ít clip\)$/,m=>m[1]+(m[1]==='1'?' minute':' minutes')+' (trial run, fewer clips)'],
       [/^Video khoảng (\d+) phút = (\d+) mốc → (\d+) ảnh nền chung \+ (\d+) clip \(mỗi clip (\d+) giây, hai clip mỗi mốc\)\. Tạo ảnh và clip trên Muse mất nhiều giờ: cứ để máy chạy, tool tự thử lại clip lỗi và tự dựng video khi đủ clip\.$/,m=>'About '+m[1]+(m[1]==='1'?' minute':' minutes')+' = '+m[2]+' moments → '+m[3]+' shared background images + '+m[4]+' clips (each clip '+m[5]+' seconds, two clips per moment). Making the images and clips on Muse takes many hours: just leave the computer running; the tool retries failed clips by itself and builds the video once every clip is ready.'],
       [/^Nhạc nền: (.+)$/,m=>'Background music: '+m[1]],

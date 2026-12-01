@@ -1,0 +1,530 @@
+// Tab «Truyện đời thường»: kế hoạch (prompt cho Muse, đọc JSON, chuẩn hóa, dòng thời gian), bộ vẽ (đối chiếu từ vựng, vẽ thử mọi bối cảnh),
+// bộ viết (Muse giả), bộ dựng (ffmpeg thật + giọng giả + nguồn khung giả).
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { spawnSync } = require('node:child_process');
+const Plan = require('../src/life-plan.js');
+const lifeDraw = require('../src/life-draw.js');
+require('../src/life-places.js');
+const { createLifeWriter } = require('../src/life-write.cjs');
+const { createLifeService } = require('../src/life-service.cjs');
+
+// ---------- Muse giả: trả lời đúng khuôn theo nội dung yêu cầu ----------
+const PLACE_ORDER = ['train', 'train', 'cafe', 'home', 'office', 'museum', 'street', 'park'];
+const SENT = ['It happened on an ordinary Tuesday morning, on an ordinary train.', 'Then a young man stood up and offered me his seat.', '“No, no, I’m fine,” I said, a bit too quickly.', 'He shrugged, sat back down, and put his headphones on.', 'And I held the rail a little tighter than before, thinking about everything that had led me to that moment.'];
+const narrationOf = n => SENT.map((s, i) => (i === 0 ? `Scene ${n}: ` : '') + s).join(' ');
+function fakeOutline(count) {
+  return JSON.stringify({ title: 'The First Time Someone Offered Me Their Seat', hook: 'It happened on an ordinary Tuesday.', cast: [{ id: 'me', role: 'elder_man', note: 'Henry, 68, retired teacher' }, { id: 'young', role: 'young_man', note: 'a student' }, { id: 'clerk', role: 'clerk', note: 'barista' }],
+    scenes: Array.from({ length: count }, (_, i) => ({ n: i + 1, place: PLACE_ORDER[i % PLACE_ORDER.length], tod: ['morning', 'day', 'evening', 'night'][i % 4], title: `Moment ${i + 1}`, summary: `Something small happens in scene ${i + 1}.` })) });
+}
+function fakeScene(n, place) {
+  const P = Plan.PLACES[place];
+  const seat = P.seats[0], stand = P.stands[0], stand2 = P.stands[1];
+  return { n, narration: narrationOf(n), cam: ['push', 'pull', 'pan_l', 'hold'][n % 4], mood: n % 3 ? 'warm' : 'cool', extras: 3, actors: [
+    { id: 'me', at: stand, beats: [{ s: 0, pose: 'stand', face: 'neutral', look: 'young' }, { s: 2, pose: 'wave', face: 'grin', fx: 'sweat' }, { s: 4, pose: 'chest', face: 'stiff' }] },
+    { id: 'young', at: seat, beats: [{ s: 0, pose: 'sit_phone', face: 'neutral' }, { s: 1, pose: 'offer', face: 'smile', look: 'me' }, { s: 3, pose: 'sit_phone', face: 'sleepy', hp: 'on' }] },
+    { id: 'clerk', at: stand2, beats: [{ s: 0, pose: 'stand', face: 'smile' }] }] };
+}
+function fakeMuse({ count = 16, breakFirst = 0, failScenes = 0, log = [] } = {}) {
+  let outlineCalls = 0, sceneCalls = 0;
+  const ask = async (muse, instruction, marker, signal, label) => {
+    log.push({ instruction, marker, label });
+    assert.ok(instruction.includes(`MSEND${marker}`) && instruction.includes(`MSDONE${marker}`), 'có mốc kết thúc để đọc trả lời');
+    let body;
+    if (instruction.includes('lập DÀN Ý')) {
+      outlineCalls++;
+      if (outlineCalls <= breakFirst) return 'Sure! Here is the outline: {"title": "oops"';   // JSON hỏng
+      body = fakeOutline(count);
+    } else if (instruction.includes('CÁC CẢNH CẦN VIẾT BÂY GIỜ')) {
+      sceneCalls++;
+      const [a, b] = /CÁC CẢNH CẦN VIẾT BÂY GIỜ: (\d+)–(\d+)/.exec(instruction).slice(1).map(Number);
+      const scenes = [];
+      for (let n = a; n <= b; n++) { const sc = fakeScene(n, PLACE_ORDER[(n - 1) % PLACE_ORDER.length]); if (failScenes && n === a && sceneCalls <= failScenes) sc.narration = 'Too short.'; scenes.push(sc); }
+      body = JSON.stringify({ scenes });
+    } else if (instruction.includes('10 tiêu đề')) {
+      body = JSON.stringify({ titles: Array.from({ length: 10 }, (_, i) => `The Day a Stranger Gave Me His Seat, Part ${i + 1}`), best: 3, safe: 5, reason: 'vì sao' });
+    } else throw Error('yêu cầu lạ');
+    return `Here you go:\n\`\`\`json\n${body}\n\`\`\`\nMSDONE${marker}`;
+  };
+  return { ask, get outlineCalls() { return outlineCalls; }, get sceneCalls() { return sceneCalls; }, log };
+}
+const writerOf = (fake, extra = {}) => createLifeWriter({ ask: fake.ask, delay: async () => {}, ...extra });
+const copy = x => JSON.parse(JSON.stringify(x));
+
+// ---------- từ vựng: kế hoạch khớp bộ vẽ ----------
+// Bộ vẽ chạy trong trình duyệt; ở đây dùng ngữ cảnh canvas giả (mọi lệnh vẽ là hàm rỗng) để dựng cả bối cảnh và đọc tên chỗ đứng.
+function fakeCanvas() {
+  const ctx = new Proxy({}, { get: (t, k) => k === 'createImageData' ? (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }) : k === 'createLinearGradient' || k === 'createRadialGradient' ? () => ({ addColorStop() {} }) : k === 'measureText' ? s => ({ width: String(s).length * 20 }) : k in t ? t[k] : () => ctx, set: (t, k, v) => { t[k] = v; return true; } });
+  const make = () => ({ width: 0, height: 0, getContext: () => ctx, ownerDocument: { createElement: () => make() } });
+  return make();
+}
+globalThis.Path2D = globalThis.Path2D || class { moveTo() {} lineTo() {} quadraticCurveTo() {} closePath() {} arc() {} rect() {} ellipse() {} bezierCurveTo() {} };
+
+test('từ vựng của kế hoạch khớp bộ vẽ: vai, nét mặt, tư thế, bối cảnh và từng chỗ đứng/ngồi', () => {
+  const v = lifeDraw.vocabulary();
+  assert.deepEqual(Object.keys(Plan.ROLES).sort(), v.roles.slice().sort());
+  assert.deepEqual(Object.keys(Plan.FACES).sort(), v.faces.slice().sort());
+  assert.deepEqual(Object.keys(Plan.POSES).sort(), v.poses.slice().sort());
+  assert.deepEqual(Object.keys(Plan.PLACES).sort(), v.places.slice().sort());
+  const R = lifeDraw.create({ canvas: fakeCanvas() });
+  for (const [name, P] of Object.entries(Plan.PLACES)) {
+    const slots = R.placeSlots(name);
+    assert.deepEqual(Object.keys(slots).sort(), [...P.seats, ...P.stands].sort(), `chỗ đứng/ngồi của «${name}»`);
+    for (const s of P.seats) assert.ok(slots[s].seat, `${name}.${s} là chỗ ngồi`);
+    for (const s of P.stands) assert.ok(!slots[s].seat, `${name}.${s} là chỗ đứng`);
+  }
+  for (const [k, p] of Object.entries(lifeDraw.POSES)) assert.equal(Boolean(p.sit), Boolean(Plan.POSES[k].sit), `tư thế ${k}: ngồi/đứng khớp`);
+  for (const alias of Object.values(Plan.POSE_ALIAS)) assert.ok(Plan.POSES[alias], 'tên thay thế trỏ tới tư thế có thật: ' + alias);
+  for (const alias of Object.values(Plan.PLACE_ALIAS)) assert.ok(Plan.PLACES[alias], 'tên thay thế trỏ tới bối cảnh có thật: ' + alias);
+  for (const alias of Object.values(Plan.ROLE_ALIAS)) assert.ok(Plan.ROLES[alias], 'tên thay thế trỏ tới vai có thật: ' + alias);
+});
+
+test('vẽ thử: mọi bối cảnh × mọi tư thế × mọi nét mặt × mọi máy quay dựng được khung, không lỗi', () => {
+  const R = lifeDraw.create({ canvas: fakeCanvas() });
+  const poses = Object.keys(Plan.POSES), faces = Object.keys(Plan.FACES), roles = Object.keys(Plan.ROLES);
+  const scenes = [];
+  Object.keys(Plan.PLACES).forEach((place, pi) => {
+    const P = Plan.PLACES[place];
+    const actors = roles.slice(0, 5).map((role, i) => ({ id: 'a' + i, role, keys: [
+      { f: 0, at: [...P.seats, ...P.stands][(i * 2) % (P.seats.length + P.stands.length)], pose: poses[(pi + i) % poses.length], face: faces[(pi + i) % faces.length] },
+      { f: 0.5, at: P.stands[i % P.stands.length], pose: poses[(pi * 3 + i * 5) % poses.length], face: faces[(i * 3) % faces.length], fx: Plan.FX[i % Plan.FX.length], look: 'a0', hp: 'on' }] }));
+    scenes.push({ t0: pi * 10, t1: pi * 10 + 10, place, tod: ['morning', 'day', 'evening', 'night'][pi % 4], mood: 'warm', cam: { mode: Object.keys(Plan.CAMS)[pi % 6], focus: 'a0', amount: .16 }, extras: 4, actors, captions: [{ t0: pi * 10 + .5, t1: pi * 10 + 4, text: 'A caption that is long enough to wrap onto a second line when drawn on the canvas, just to be sure.' }] });
+  });
+  R.setTimeline({ W: 1920, H: 1080, fps: 30, total: scenes.length * 10, scenes });
+  for (let t = 0; t < scenes.length * 10; t += 1.7) R.drawFrame(t);
+  for (const p of poses) for (const f of faces) {
+    R.setTimeline({ W: 1920, H: 1080, fps: 30, total: 4, scenes: [{ t0: 0, t1: 4, place: 'cafe', tod: 'day', cam: { mode: 'push', focus: 'a' }, actors: [{ id: 'a', role: 'elder_woman', keys: [{ f: 0, at: 'seat1', pose: p, face: f }] }], captions: [] }] });
+    R.drawFrame(2);
+  }
+});
+
+// ---------- kế hoạch ----------
+test('tùy chọn: đề tài để trống = Muse tự chọn; độ dài, giọng, nhạc được giới hạn đúng', () => {
+  const c = Plan.options({ topic: '  The first   time  ', minutes: 99, tempo: 9, musicVolume: -1, workers: 99, narrator: 'woman', category: 'family' });
+  assert.equal(c.topic, 'The first time'); assert.equal(c.minutes, Plan.MAX_MINUTES); assert.equal(c.tempo, 1.3); assert.equal(c.musicVolume, 0); assert.equal(c.workers, 16); assert.equal(c.narrator, 'woman'); assert.equal(c.category, 'family');
+  const d = Plan.options({});
+  assert.equal(d.topic, ''); assert.equal(d.minutes, Plan.DEFAULT_MINUTES); assert.equal(d.category, ''); assert.equal(d.narrator, ''); assert.equal(d.language, 'en');
+  assert.equal(Plan.options({ category: 'nope' }).category, '');
+  assert.equal(Plan.problems(Plan.options({ topic: 'ab' })).length, 1);
+  assert.equal(Plan.problems(Plan.options({ topic: '' })).length, 0);
+  assert.ok(Plan.sceneCount(10) >= 25 && Plan.sceneCount(20) <= 60 && Plan.sceneCount(1) >= 8, 'số cảnh theo độ dài, có chặn dưới/trên');
+});
+
+test('prompt dàn ý và chi tiết cảnh: có từ vựng đúng của bộ vẽ, mốc kết thúc, đề tài hoặc nhóm, tránh đề tài đã làm', () => {
+  const o = Plan.buildOutlineInstruction(Plan.options({ topic: 'The first time someone offered me their seat', minutes: 12, avoid: ['A', 'B'], titles: ['T1'] }), { marker: 'ab12cd' });
+  for (const p of Object.keys(Plan.PLACES)) assert.ok(o.includes(`«${p}»`), 'liệt kê bối cảnh ' + p);
+  for (const r of Object.keys(Plan.ROLES)) assert.ok(o.includes(r + ' ='), 'liệt kê vai ' + r);
+  assert.ok(o.includes('MSDONEab12cd') && o.includes('MSENDab12cd') && o.includes('The first time someone offered me their seat'));
+  assert.ok(!/KHÔNG chọn lại/.test(o), 'có đề tài rõ ràng thì không dặn tránh đề tài khác');
+  const auto = Plan.buildOutlineInstruction(Plan.options({ category: 'aging', avoid: ['Seat story'], titles: ['Title one'], narrator: 'woman' }), { marker: 'ff00aa', fix: 'Thiếu cast' });
+  assert.ok(/Cảm giác già đi/.test(auto) && /Seat story/.test(auto) && /Title one/.test(auto) && /elder_woman/.test(auto) && /Thiếu cast/.test(auto));
+  const outline = Plan.parseOutline(fakeOutline(16), Plan.options({ minutes: 6 }));
+  const s = Plan.buildScenesInstruction(Plan.options({}), outline, { marker: 'e1e2e3', range: [5, 8], previous: { narration: 'Last words of the previous scene that must continue.' } });
+  for (const p of Object.keys(Plan.POSES)) assert.ok(s.includes(p + ' ('), 'liệt kê tư thế ' + p);
+  for (const f of Object.keys(Plan.FACES)) assert.ok(s.includes(f + ' ('), 'liệt kê nét mặt ' + f);
+  assert.ok(s.includes('CÁC CẢNH CẦN VIẾT BÂY GIỜ: 5–8') && s.includes('Last words of the previous scene') && s.includes('MSDONEe1e2e3'));
+  const used = [...new Set(outline.scenes.slice(4, 8).map(x => x.place))];
+  for (const p of used) assert.ok(s.includes(Plan.PLACES[p].stands[0]), 'chỉ ra chỗ đứng của bối cảnh ' + p);
+});
+
+test('đọc dàn ý: sửa tên vai/bối cảnh theo từ điển, bắt lỗi thiếu, ép «me» là người lớn tuổi', () => {
+  const ok = Plan.parseOutline('```json\n' + fakeOutline(14) + '\n```\nMSDONEaa', Plan.options({ minutes: 6 }));
+  assert.equal(ok.scenes.length, 14); assert.equal(ok.cast[0].id, 'me'); assert.equal(ok.title, 'The First Time Someone Offered Me Their Seat');
+  const alias = JSON.parse(fakeOutline(14)); alias.cast[1].role = 'grandma'; alias.scenes[0].place = 'subway'; alias.scenes[1].place = 'Kitchen';
+  const a = Plan.parseOutline(JSON.stringify(alias), Plan.options({ minutes: 6 }));
+  assert.equal(a.cast[1].role, 'elder_woman'); assert.equal(a.scenes[0].place, 'train'); assert.equal(a.scenes[1].place, 'home');
+  const forced = Plan.parseOutline(fakeOutline(14), Plan.options({ minutes: 6, narrator: 'woman' }));
+  assert.equal(forced.cast.find(c => c.id === 'me').role, 'elder_woman');
+  const young = JSON.parse(fakeOutline(14)); young.cast[0].role = 'young_man';
+  assert.equal(Plan.parseOutline(JSON.stringify(young), Plan.options({ minutes: 6 })).cast[0].role, 'elder_man', '«me» luôn là người lớn tuổi');
+  const bad = JSON.parse(fakeOutline(14)); bad.cast[1].role = 'wizard';
+  assert.throws(() => Plan.parseOutline(JSON.stringify(bad), Plan.options({ minutes: 6 })), e => e.fixable && /wizard/.test(e.fix) && /elder_man/.test(e.fix));
+  const few = JSON.parse(fakeOutline(3));
+  assert.throws(() => Plan.parseOutline(JSON.stringify(few), Plan.options({ minutes: 12 })), e => e.fixable && /quá ít cảnh/.test(e.message));
+  const places = JSON.parse(fakeOutline(14)); places.scenes.forEach((s, i) => { if (i < 5) s.place = 'moon base'; });
+  assert.throws(() => Plan.parseOutline(JSON.stringify(places), Plan.options({ minutes: 6 })), e => e.fixable && /place/.test(e.fix));
+  assert.throws(() => Plan.parseOutline('không có json', Plan.options({})), e => e.fixable);
+  assert.throws(() => Plan.parseOutline('{"title":"x","cast":[', Plan.options({})), e => e.fixable && /cú pháp/.test(e.fix));
+});
+
+test('đọc JSON của Muse: bỏ hàng rào ```, mốc, dấu phẩy thừa; giữ nguyên nháy cong trong lời thoại; nháy cong làm dấu chuỗi được đổi lại', () => {
+  const j = Plan.extractJson('Sure!\n```json\n{"a": "He said “hello” to me,", "b": [1,2,],}\n```\nMSDONEab12cd\nMSENDab12cd');
+  assert.equal(j.a, 'He said “hello” to me,'); assert.deepEqual(j.b, [1, 2]);
+  const curly = Plan.extractJson('{“title”: “The Seat”, “n”: 2}');
+  assert.equal(curly.title, 'The Seat'); assert.equal(curly.n, 2);
+  assert.throws(() => Plan.extractJson('{"a": "dở dang'), e => e.fixable);
+});
+
+test('tách câu: giữ viết tắt Mr./Dr., lời thoại và dấu ba chấm; trọng số nhịp chia đúng tổng thời gian', () => {
+  const s = Plan.splitSentences('Mr. Smith waved. “Are you sure?” he asked. I nodded… Then I left! It was 5 p.m. in Dr. Lee’s street.');
+  assert.deepEqual(s.slice(0, 4), ['Mr. Smith waved.', '“Are you sure?” he asked.', 'I nodded…', 'Then I left!']);
+  assert.equal(Plan.splitSentences('One long sentence without a stop').length, 1);
+  const times = Plan.sentenceTimes(s, 20);
+  assert.equal(times[0].t0, 0); assert.ok(Math.abs(times[times.length - 1].t1 - 20) < 1e-9);
+  for (let i = 1; i < times.length; i++) assert.ok(Math.abs(times[i].t0 - times[i - 1].t1) < 1e-9 && times[i].t1 > times[i].t0);
+  const long = 'When the train finally pulled into the station that grey morning, after what felt like the longest ride of my entire working life, I stepped out onto the platform.';
+  const pieces = Plan.captionPieces(long);
+  assert.equal(pieces.length, 2); assert.equal(pieces.join(' '), long); assert.ok(pieces.every(p => p.length <= 120));
+  assert.equal(Plan.captionPieces('Short one.').length, 1);
+});
+
+test('kiểm tra cảnh Muse viết: lời đọc quá ngắn, thiếu nhân vật, tên lạ, chỗ không có thật → báo đúng chỗ để hỏi lại', () => {
+  const outline = Plan.parseOutline(fakeOutline(16), Plan.options({ minutes: 6 }));
+  const items = new Map([[1, fakeScene(1, 'train')], [2, fakeScene(2, 'train')], [3, fakeScene(3, 'cafe')], [4, fakeScene(4, 'home')]]);
+  assert.deepEqual(Plan.checkScenes(items, [1, 4], outline), { missing: [], bad: [], issues: [] });
+  items.get(2).narration = 'Too short.';
+  items.get(3).actors[0].id = 'ghost';
+  items.get(4).actors[0].beats[0].pose = 'moonwalk'; items.get(4).actors[1].at = 'seat99x'; items.get(4).actors[2].beats[0].face = 'ecstatic';
+  items.delete(1);
+  const r = Plan.checkScenes(items, [1, 4], outline);
+  assert.deepEqual(r.missing, [1]); assert.deepEqual(r.bad, [2, 3, 4]);
+  assert.ok(r.issues.some(x => /Cảnh 2.*lời đọc có \d+ từ/.test(x)) && r.issues.some(x => /Cảnh 3.*ghost/.test(x)) && r.issues.some(x => /Cảnh 4.*moonwalk/.test(x)) && r.issues.some(x => /Cảnh 4.*ecstatic/.test(x)));
+  const fix = Plan.fixText(r, [1, 4]);
+  assert.ok(/Thiếu cảnh 1/.test(fix) && /Cảnh 2/.test(fix) && /1–4/.test(fix));
+});
+
+test('chuẩn hóa: chỗ ngồi/đứng theo bối cảnh, bỏ tay vịn và bàn khi bối cảnh không có, không trùng chỗ, nhân vật lạ bị bỏ', () => {
+  const raw = { title: 'T', cast: [{ id: 'me', role: 'elder_man' }, { id: 'young', role: 'young_man' }, { id: 'clerk', role: 'clerk' }], scenes: [
+    { place: 'park', tod: 'sunset', narration: 'I sat down on the bench. A young man waved at me. I waved back, smiling.', actors: [
+      { id: 'me', at: 'sofa2', beats: [{ s: 0, pose: 'sit_table', face: 'happy' }, { s: 2, pose: 'stand_rail_cup', face: 'calm', look: 'young' }] },
+      { id: 'young', at: 'sofa2', beats: [{ s: 0, pose: 'sitting', face: 'neutral' }, { s: 9, pose: 'wave', face: 'laughing', look: 'nobody' }] },
+      { id: 'zed', at: 'stand1', beats: [{ s: 0, pose: 'stand' }] }] },
+    { place: 'home', tod: 'night', narration: 'The room was quiet, and I sat on the sofa with my cup.', actors: [{ id: 'me', at: 'stand9', beats: [{ s: 0, pose: 'sit_cup' }] }] },
+    { place: 'train', narration: 'x', actors: [] },
+    { place: 'cafe', narration: '   ', actors: [] }] };
+  const { script, issues } = Plan.normalizeScript(raw);
+  assert.equal(script.scenes.length, 3, 'cảnh không có lời đọc bị bỏ');
+  const park = script.scenes[0], me = park.actors.find(a => a.id === 'me'), young = park.actors.find(a => a.id === 'young');
+  assert.equal(park.tod, 'evening');
+  assert.equal(park.actors.length, 2, 'nhân vật zed không có trong danh sách');
+  assert.ok(Plan.PLACES.park.seats.includes(me.keys[0].at) && Plan.PLACES.park.seats.includes(young.keys[0].at) && me.keys[0].at !== young.keys[0].at, 'hai người ngồi hai ghế khác nhau');
+  assert.equal(me.keys[0].pose, 'sit', 'công viên không có bàn: sit_table → sit');
+  assert.equal(me.keys[0].face, 'smile'); assert.equal(me.keys[1].face, 'neutral');
+  assert.equal(me.keys[1].pose, 'stand_cup', 'công viên không có tay vịn');
+  assert.equal(me.keys[1].look, 'young');
+  assert.equal(young.keys[0].pose, 'sit'); assert.equal(young.keys[1].s, 2, 'beat vượt số câu bị kéo về câu cuối'); assert.equal(young.keys[1].look, undefined, 'look trỏ người không có mặt thì bỏ');
+  const home = script.scenes[1];
+  assert.ok(Plan.PLACES.home.stands.includes(home.actors[0].keys[0].at) || Plan.PLACES.home.seats.includes(home.actors[0].keys[0].at));
+  assert.equal(script.scenes[2].actors[0].id, 'me', 'cảnh không có ai: thêm người kể');
+  assert.ok(issues.some(x => /zed/.test(x.text)) && issues.some(x => /chưa có lời đọc/.test(x.text)) && issues.some(x => /chưa có nhân vật/.test(x.text)));
+  // ngồi ở bối cảnh hết ghế → chuyển sang dáng đứng
+  const full = { cast: [{ id: 'me', role: 'elder_man' }, { id: 'a', role: 'man' }, { id: 'b', role: 'woman' }], scenes: [{ place: 'museum', narration: 'We all tried to sit down together on the one small bench.', actors: ['me', 'a', 'b'].map(id => ({ id, at: 'seat1', beats: [{ s: 0, pose: 'sit' }] })) }] };
+  const f = Plan.normalizeScript(full).script.scenes[0].actors;
+  assert.deepEqual(f.map(a => a.keys[0].at).sort(), ['seat1', 'seat2', 'stand1'].sort(), 'hai ghế hết thì người thứ ba đứng');
+  assert.equal(f.find(a => a.keys[0].at === 'stand1').keys[0].pose, 'stand');
+});
+
+test('chuẩn hóa: lời của người dùng sửa trong trình sửa vẫn hợp lệ (nhiều câu hơn hoặc ít câu hơn)', () => {
+  const outline = Plan.parseOutline(fakeOutline(16), Plan.options({ minutes: 6 }));
+  const raw = Plan.assemble(outline, new Map(Array.from({ length: 16 }, (_, i) => [i + 1, fakeScene(i + 1, PLACE_ORDER[i % 8])])));
+  raw.scenes[0].narration = 'Just one short sentence now.';
+  const { script } = Plan.normalizeScript(raw);
+  assert.ok(script.scenes[0].actors.every(a => a.keys.every(k => k.s === 0)), 'chỉ còn 1 câu: mọi beat dồn về câu 0');
+  const tl = Plan.compile(script, { durations: [] });
+  const keys = tl.scenes[0].actors[0].keys;
+  assert.ok(keys.every(k => k.f >= 0 && k.f < 1));
+});
+
+test('dòng thời gian: độ dài cảnh = lặng đầu + lời đọc + lặng cuối; beat đúng câu; phụ đề liền nhau không chồng; máy quay xen kẽ', () => {
+  const outline = Plan.parseOutline(fakeOutline(16), Plan.options({ minutes: 6 }));
+  const items = new Map(Array.from({ length: 16 }, (_, i) => [i + 1, fakeScene(i + 1, PLACE_ORDER[i % 8])]));
+  items.get(2).cam = ''; items.get(3).cam = '';
+  const { script } = Plan.normalizeScript(Plan.assemble(outline, items));
+  const durations = script.scenes.map((_, i) => 18 + i);
+  const tl = Plan.compile(script, { durations });
+  assert.equal(tl.scenes.length, 16); assert.equal(tl.fps, 30);
+  let t = 0;
+  tl.scenes.forEach((sc, i) => {
+    assert.ok(Math.abs(sc.t0 - t) < .002, 'cảnh nối liền cảnh');
+    assert.ok(Math.abs((sc.t1 - sc.t0) - (Plan.LEAD + durations[i] + Plan.TAIL)) < .002, 'độ dài cảnh');
+    t = sc.t1;
+    for (const a of sc.actors) for (let k = 1; k < a.keys.length; k++) assert.ok(a.keys[k].f > a.keys[k - 1].f && a.keys[k].f < 1, 'beat tăng dần theo thời gian');
+    for (let k = 0; k < sc.captions.length; k++) {
+      const c = sc.captions[k];
+      assert.ok(c.t0 >= sc.t0 + Plan.LEAD - .001 && c.t1 <= sc.t1 && c.t1 > c.t0 + .3, 'phụ đề nằm trong cảnh');
+      if (k) assert.ok(c.t0 >= sc.captions[k - 1].t1 - 0.002, 'phụ đề không chồng nhau');
+    }
+  });
+  assert.ok(Math.abs(tl.total - t) < .002);
+  assert.deepEqual(tl.eras.map(e => e.dur), tl.scenes.map(s => +(s.t1 - s.t0).toFixed(3)));
+  assert.equal(tl.scenes[0].noFadeIn, true); assert.equal(tl.scenes[15].noFadeOut, true); assert.equal(tl.scenes[7].noFadeIn, false);
+  assert.ok(tl.scenes[1].cam.mode && tl.scenes[2].cam.mode && tl.scenes[1].cam.mode !== tl.scenes[2].cam.mode, 'cảnh không chỉ máy quay thì tự xen kẽ');
+  assert.equal(tl.scenes[0].cam.focus, 'me');
+  // beat đổi dáng đúng lúc câu đó bắt đầu được đọc (trừ 0,2 giây để dáng kịp chuyển)
+  const sc = tl.scenes[0], me = sc.actors.find(a => a.id === 'me'), sentences = Plan.splitSentences(script.scenes[0].narration), times = Plan.sentenceTimes(sentences, durations[0]);
+  const wave = me.keys.find(k => k.pose === 'wave');
+  assert.ok(Math.abs(wave.f * (sc.t1 - sc.t0) - (Plan.LEAD + times[2].t0 - .2)) < .01);
+  assert.equal(wave.fx, 'sweat'); assert.equal(wave.fxDur, 1.9);
+  assert.ok(tl.scenes[0].actors.find(a => a.id === 'young').keys.some(k => k.hp === 'on'));
+  // không có giọng đọc: ước lượng theo số từ
+  const est = Plan.compile(script, {});
+  assert.ok(est.total > 16 * 5 && est.scenes.every(s => s.t1 - s.t0 > Plan.LEAD + Plan.TAIL + 3));
+});
+
+test('gói đăng YouTube: tiêu đề đúng như video, chương bắt đầu 0:00 và cách nhau ≥ 75 giây, thẻ và hashtag', () => {
+  const outline = Plan.parseOutline(fakeOutline(16), Plan.options({ minutes: 6 }));
+  const { script } = Plan.normalizeScript(Plan.assemble(outline, new Map(Array.from({ length: 16 }, (_, i) => [i + 1, fakeScene(i + 1, PLACE_ORDER[i % 8])]))));
+  const tl = Plan.compile(script, { durations: script.scenes.map(() => 22) });
+  const p = Plan.publishPack(script, tl);
+  assert.equal(p.title, script.title);
+  assert.ok(p.chapters.length >= 3 && p.chapters[0].t === 0 && p.chapters[0].name === 'Intro');
+  for (let i = 1; i < p.chapters.length; i++) assert.ok(p.chapters[i].t - p.chapters[i - 1].t >= 75);
+  assert.match(p.description, /^It happened on an ordinary Tuesday\./);
+  assert.match(p.description, /\n0:00 Intro\n/);
+  assert.ok(p.tags.includes('the quiet years') && p.hashtags.length === 6 && p.hashtags.every(h => /^#[a-z0-9]+$/.test(h)));
+  assert.ok(p.text.startsWith('TITLE:\n' + script.title));
+});
+
+// ---------- bộ viết (Muse giả) ----------
+test('Muse viết truyện: dàn ý → từng lượt 4 cảnh → truyện đủ; nháp lưu sau mỗi lượt; đề tài tự chọn báo tên ngay', async () => {
+  const fake = fakeMuse({ count: 16 }), drafts = [], names = [];
+  const w = writerOf(fake);
+  const out = await w.write({ options: { minutes: 6 }, onDraft: d => drafts.push(copy(d)), onOutline: o => names.push(o.title) });
+  assert.equal(out.script.scenes.length, 16); assert.equal(fake.outlineCalls, 1); assert.equal(fake.sceneCalls, 4);
+  assert.deepEqual(names, ['The First Time Someone Offered Me Their Seat']);
+  assert.equal(drafts.length, 5, 'nháp sau dàn ý và sau mỗi lượt');
+  assert.deepEqual(Object.keys(drafts[2].items).map(Number), [1, 2, 3, 4, 5, 6, 7, 8]);
+  assert.equal(out.config.topic, 'The First Time Someone Offered Me Their Seat', 'đề tài trống: lấy tên truyện');
+  const { script, issues } = Plan.normalizeScript(out.script);
+  assert.equal(script.scenes.length, 16);
+  assert.equal(issues.filter(x => /ghost|không có trong danh sách/.test(x.text)).length, 0);
+  assert.deepEqual(script.scenes.map(s => s.place), Array.from({ length: 16 }, (_, i) => PLACE_ORDER[i % 8]));
+  assert.equal(w.status().phase, 'done'); assert.equal(w.busy, false);
+  assert.ok(/chuẩn bị yêu cầu|Viết cảnh|Lập dàn ý/.test(fake.log[0].label));
+});
+
+test('Muse viết sai: JSON hỏng / lời đọc quá ngắn thì hỏi lại kèm lời sửa cụ thể, rồi được', async () => {
+  const fake = fakeMuse({ count: 12, breakFirst: 1, failScenes: 1 });
+  const out = await writerOf(fake).write({ options: { minutes: 6 } });
+  assert.equal(out.script.scenes.length, 12);
+  assert.equal(fake.outlineCalls, 2, 'dàn ý hỏi lại một lần');
+  const fixes = fake.log.filter(l => /SỬA LỖI/.test(l.instruction));
+  assert.ok(fixes.length >= 2 && fixes.some(f => /cú pháp/.test(f.instruction)) && fixes.some(f => /Cảnh 1: lời đọc có/.test(f.instruction)));
+  assert.equal(out.script.scenes[0].narration.startsWith('Scene 1:'), true, 'cảnh sai được thay bằng bản đúng');
+});
+
+test('Muse viết thiếu hoài: báo «Viết tiếp», giữ phần đã viết; làm tiếp từ nháp chỉ hỏi lại phần còn thiếu', async () => {
+  const fake = fakeMuse({ count: 12, failScenes: 99 });
+  const w = writerOf(fake); let draft = null;
+  const forced = fakeMuse({ count: 12 });
+  // lượt cuối chấp nhận bản còn lỗi nhỏ: lời đọc ngắn nhưng ≥ 20 từ thì nhận; ở đây dưới 20 từ nên phải báo lỗi và có phần đã viết
+  await assert.rejects(w.write({ options: { minutes: 6 }, onDraft: d => { draft = copy(d); } }), e => /Viết tiếp/.test(e.message) && e.partial instanceof Map);
+  assert.ok(draft && draft.outline.scenes.length === 12 && Object.keys(draft.items).length >= 0);
+  assert.equal(w.busy, false); assert.ok(/Viết tiếp/.test(w.status().error));
+  const resumed = await writerOf(forced).write({ options: { minutes: 6 }, resume: draft });
+  assert.equal(forced.outlineCalls, 0, 'có dàn ý rồi thì không lập lại');
+  assert.equal(resumed.script.scenes.length, 12);
+  const all = fakeMuse({ count: 12 });
+  const full = await writerOf(all).write({ options: { minutes: 6 }, resume: { outline: draft.outline, items: Object.fromEntries(Array.from({ length: 12 }, (_, i) => [i + 1, fakeScene(i + 1, PLACE_ORDER[i % 8])])) } });
+  assert.equal(all.sceneCalls, 0, 'nháp đủ thì không hỏi Muse nữa'); assert.equal(full.script.scenes.length, 12);
+});
+
+test('Muse viết: bấm Dừng báo dừng, chặn viết hai việc cùng lúc, mượn tài khoản Muse rảnh và trả lại', async () => {
+  let release; const gate = new Promise(r => { release = r; });
+  const fake = fakeMuse({ count: 12 }), leases = [];
+  const slow = async (...a) => { await gate; return fake.ask(...a); };
+  const w = createLifeWriter({ ask: slow, delay: async () => {}, leaseAccount: owner => { leases.push(['take', owner]); return { index: 2, release() { leases.push(['release']); } }; } });
+  const first = w.write({ options: { minutes: 6 } });
+  await new Promise(r => setTimeout(r, 20));
+  assert.equal(w.busy, true);
+  await assert.rejects(w.write({ options: { minutes: 6 } }), /đang soạn truyện/);
+  w.cancel(); release();
+  await assert.rejects(first, e => e.name === 'AbortError');
+  assert.deepEqual(leases, [['take', 'life'], ['release']]);
+  assert.equal(w.status().error, '', 'dừng chủ động không phải lỗi');
+  const busy = createLifeWriter({ ask: fake.ask, delay: async () => {}, leaseAccount: () => null });
+  await assert.rejects(busy.write({ options: { minutes: 6 } }), /đều bận/);
+  const locked = createLifeWriter({ ask: fake.ask, delay: async () => {}, ensureAllowed: async () => { throw Error('Cần gói Năm'); } });
+  await assert.rejects(locked.write({ options: {} }), /Cần gói Năm/);
+  await assert.rejects(writerOf(fake).write({ options: { topic: 'ab' } }), /quá ngắn/);
+});
+
+test('Muse viết 10 tiêu đề từ truyện đã có', async () => {
+  const fake = fakeMuse({ count: 12 });
+  const out = await writerOf(fake).titles({ script: Plan.normalizeScript(Plan.assemble(Plan.parseOutline(fakeOutline(12), Plan.options({ minutes: 6 })), new Map(Array.from({ length: 12 }, (_, i) => [i + 1, fakeScene(i + 1, PLACE_ORDER[i % 8])])))).script });
+  assert.equal(out.titles.length, 10); assert.equal(out.best, 3); assert.equal(out.safe, 5);
+  assert.ok(/Moment 1/.test(fake.log[0].instruction) && /MSDONE/.test(fake.log[0].instruction));
+});
+
+// ---------- bộ dựng (ffmpeg thật) ----------
+const ffmpegOk = spawnSync('ffmpeg', ['-version']).status === 0 && spawnSync('ffprobe', ['-version']).status === 0;
+const jpeg = () => spawnSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=c=0xefe2c9:s=320x180', '-frames:v', '1', '-f', 'image2', '-c:v', 'mjpeg', 'pipe:1'], { maxBuffer: 1e7 }).stdout;
+const probe = file => JSON.parse(spawnSync('ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_type,nb_frames,duration:format=duration', '-of', 'json', file]).stdout);
+const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'life-'));
+function fakeVoice(seconds = 3) {
+  const calls = [];
+  return { calls, async synth(opts) {
+    calls.push(opts);
+    fs.mkdirSync(opts.dir, { recursive: true });
+    return opts.items.map(it => { const file = path.join(opts.dir, `${it.id}.wav`); spawnSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', `sine=frequency=330:duration=${seconds}`, file]); return { id: it.id, file, seconds }; });
+  } };
+}
+function fakeFrames({ onStart, stopAfter = 0, service = () => null } = {}) {
+  const buf = jpeg();
+  return async ({ timeline, fps, signal, onFrame, workers }) => {
+    onStart?.({ timeline, workers });
+    const N = Math.ceil(timeline.total * fps);
+    for (let i = 0; i < N; i++) {
+      if (stopAfter && i === stopAfter) service()?.cancel();
+      if (signal?.aborted) throw Object.assign(Error('Đã dừng.'), { name: 'AbortError' });
+      const r = await onFrame(buf, i);
+      if (r && r.stop) return { frames: i, stopped: true };
+    }
+    return { frames: N, stopped: false };
+  };
+}
+const storyOf = n => Plan.assemble(Plan.parseOutline(fakeOutline(Math.max(n, 12)), Plan.options({ minutes: 6 })), new Map(Array.from({ length: n }, (_, i) => [i + 1, fakeScene(i + 1, PLACE_ORDER[i % 8])]))); // chỉ n cảnh đầu
+const smallStory = () => { const s = storyOf(3); s.scenes = s.scenes.slice(0, 3); return s; };
+
+test('dựng video truyện: giọng từng cảnh → khung → MP4 có hình + tiếng, đúng độ dài và số khung, dọn thư mục tạm, ghi file tiêu đề', { skip: !ffmpegOk && 'cần ffmpeg + ffprobe' }, async () => {
+  const dir = tmp(), voice = fakeVoice(3), progress = [], previews = []; let seen;
+  const service = createLifeService({ getSettings: () => ({ ffmpeg: 'ffmpeg' }), voice, renderFrames: fakeFrames({ onStart: x => { seen = x; } }),
+    notify: () => { const st = service.status(); progress.push(st.progress); if (st.preview) previews.push({ file: st.preview, ok: fs.existsSync(st.preview) }); } });
+  const result = await service.make({ runId: 'r1', dir, name: 'Chuyện thử', config: { voice: 'en-US-GuyNeural', tempo: 1.1, workers: 2 }, script: smallStory() });
+  assert.equal(path.basename(result.output), 'Chuyen-thu.mp4');
+  assert.equal(voice.calls[0].engine, 'edge'); assert.equal(voice.calls[0].voice, 'en-US-GuyNeural'); assert.equal(voice.calls[0].tempo, 1.1);
+  assert.deepEqual(voice.calls[0].items.map(i => i.id), ['s1', 's2', 's3']);
+  assert.ok(voice.calls[0].items[0].text.startsWith('Scene 1:'), 'đọc đúng lời của từng cảnh');
+  assert.equal(seen.workers, 2); assert.equal(seen.timeline.scenes.length, 3);
+  const expected = 3 * (Plan.LEAD + 3 + Plan.TAIL);
+  assert.ok(Math.abs(seen.timeline.total - expected) < .01);
+  const info = probe(result.output);
+  assert.deepEqual(info.streams.map(s => s.codec_type).sort(), ['audio', 'video']);
+  assert.ok(Math.abs(Number(info.format.duration) - expected) < .6, `duration ${info.format.duration} vs ${expected}`);
+  assert.equal(Number(info.streams.find(s => s.codec_type === 'video').nb_frames), Math.ceil(seen.timeline.total * 30));
+  assert.ok(!fs.existsSync(path.join(dir, '.dang-dung')), 'xóa thư mục tạm');
+  assert.equal(result.scenes, 3); assert.equal(result.publish.title, 'The First Time Someone Offered Me Their Seat');
+  const pubFile = path.join(dir, 'tieu-de-youtube.txt');
+  assert.ok(result.publishFile === pubFile && fs.readFileSync(pubFile, 'utf8').startsWith('TITLE:\nThe First Time'));
+  assert.ok(previews.length >= 3 && previews.every(p => p.ok), 'vẽ tới đâu có khung xem trước tới đó');
+  assert.deepEqual([...new Set(previews.map(p => path.basename(p.file)))].sort(), ['xem-truoc-0.jpg', 'xem-truoc-1.jpg']);
+  assert.equal(service.status().preview, ''); assert.ok(progress.some(p => /khung hình/.test(p)) && service.status().phase === 'done' && !service.busy);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('dựng video truyện: giọng đọc đặt đúng giây trong từng cảnh (có lặng trước/sau) và nhạc nền tự hạ khi có lời', { skip: !ffmpegOk && 'cần ffmpeg + ffprobe' }, async () => {
+  const dir = tmp(), song = path.join(dir, 'song.wav');
+  spawnSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'sine=frequency=220:duration=3', song]);
+  const service = createLifeService({ getSettings: () => ({ ffmpeg: 'ffmpeg' }), voice: fakeVoice(2), renderFrames: fakeFrames() });
+  const r = await service.make({ runId: 'r', dir, config: { voice: 'v', music: song, musicVolume: .3 }, script: smallStory() });
+  const info = probe(r.output);
+  assert.ok(info.streams.some(s => s.codec_type === 'audio'));
+  // quãng lặng đầu cảnh 2 (đúng LEAD) rồi tới lời: kiểm bằng silencedetect trên kênh tiếng khi không có nhạc
+  const quiet = createLifeService({ getSettings: () => ({ ffmpeg: 'ffmpeg' }), voice: fakeVoice(2), renderFrames: fakeFrames() });
+  const r2 = await quiet.make({ runId: 'q', dir: path.join(dir, 'q'), name: 'Khong nhac', config: { voice: 'v' }, script: smallStory() });
+  const sd = spawnSync('ffmpeg', ['-i', r2.output, '-af', 'silencedetect=noise=-40dB:d=0.3', '-f', 'null', '-'], { encoding: 'utf8' }).stderr;
+  const starts = [...sd.matchAll(/silence_start: ([\d.]+)/g)].map(m => Number(m[1]));
+  const lead = Plan.LEAD, scene = Plan.LEAD + 2 + Plan.TAIL;
+  assert.ok(starts.some(s => Math.abs(s - (lead + 2)) < .25), 'lặng bắt đầu khi hết lời cảnh 1: ' + starts);
+  assert.ok(starts.some(s => Math.abs(s - (scene + lead + 2)) < .25), 'lặng sau lời cảnh 2: ' + starts);
+  const bad = path.join(dir, 'x.txt'); fs.writeFileSync(bad, 'x');
+  await assert.rejects(createLifeService({ getSettings: () => ({ ffmpeg: 'ffmpeg' }), voice: fakeVoice(), renderFrames: fakeFrames() }).make({ runId: 'b', dir, config: { music: bad }, script: smallStory() }), /Nhạc nền phải là/);
+  await assert.rejects(createLifeService({ getSettings: () => ({ ffmpeg: 'ffmpeg' }), voice: fakeVoice(), renderFrames: fakeFrames() }).make({ runId: 'b', dir, config: { music: path.join(dir, 'none.mp3') }, script: smallStory() }), /Không mở được file nhạc/);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('dựng không giọng đọc vẫn ra MP4 (không có đường tiếng); kịch bản rỗng, thiếu quyền, đang bận đều bị chặn', { skip: !ffmpegOk && 'cần ffmpeg + ffprobe' }, async () => {
+  const dir = tmp();
+  const mute = createLifeService({ getSettings: () => ({ ffmpeg: 'ffmpeg' }), voice: null, renderFrames: fakeFrames() });
+  const r = await mute.make({ runId: 'm', dir, config: {}, script: smallStory() });
+  assert.deepEqual(probe(r.output).streams.map(s => s.codec_type), ['video']);
+  await assert.rejects(mute.make({ runId: 'e', dir, config: {}, script: { title: 'x', scenes: [] } }), /chưa có cảnh/);
+  await assert.rejects(createLifeService({ getSettings: () => ({}), ensureAllowed: async () => { throw Error('Cần gói Năm'); }, renderFrames: fakeFrames() }).make({ runId: 'l', dir, config: {}, script: smallStory() }), /Cần gói Năm/);
+  let release; const gate = new Promise(r2 => { release = r2; });
+  const slow = createLifeService({ getSettings: () => ({ ffmpeg: 'ffmpeg' }), voice: null, renderFrames: async o => { await gate; return fakeFrames()(o); } });
+  const first = slow.make({ runId: 's', dir: path.join(dir, 's'), config: {}, script: smallStory() });
+  await new Promise(r2 => setTimeout(r2, 30));
+  await assert.rejects(slow.make({ runId: 't', dir, config: {}, script: smallStory() }), /Đang dựng một video truyện/);
+  release(); await first;
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('bấm Dừng giữa chừng: báo dừng, ffmpeg kết thúc, thư mục tạm được dọn, dựng lại được; thiếu khung thì báo lỗi, không xuất video cụt', { skip: !ffmpegOk && 'cần ffmpeg + ffprobe' }, async () => {
+  const dir = tmp(); let service;
+  service = createLifeService({ getSettings: () => ({ ffmpeg: 'ffmpeg' }), voice: fakeVoice(), renderFrames: fakeFrames({ stopAfter: 40, service: () => service }) });
+  await assert.rejects(service.make({ runId: 'r', dir, config: { voice: 'v' }, script: smallStory() }), e => e.name === 'AbortError');
+  assert.ok(!fs.existsSync(path.join(dir, '.dang-dung'))); assert.equal(service.busy, false); assert.equal(service.status().error, '');
+  const again = createLifeService({ getSettings: () => ({ ffmpeg: 'ffmpeg' }), voice: fakeVoice(), renderFrames: fakeFrames() });
+  assert.ok(fs.existsSync((await again.make({ runId: 'r', dir, config: { voice: 'v' }, script: smallStory() })).output));
+  const buf = jpeg();
+  const short = createLifeService({ getSettings: () => ({ ffmpeg: 'ffmpeg' }), voice: fakeVoice(), renderFrames: async ({ onFrame }) => { for (let i = 0; i < 10; i++) await onFrame(buf, i); return {}; } });
+  await assert.rejects(short.make({ runId: 'c', dir: path.join(dir, 'c'), config: { voice: 'v' }, script: smallStory() }), /Chỉ vẽ được 10\//);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+// ---------- nối vào ứng dụng ----------
+test('nối vào main.cjs: dùng cùng bộ cửa sổ vẽ nhưng trang và kênh riêng, khóa theo gói, lệnh IPC có trong preload, tab có trong giao diện', () => {
+  const read = f => fs.readFileSync(path.join(__dirname, '../src', f), 'utf8');
+  const main = read('main.cjs'), preload = read('preload.cjs'), html = read('index.html'), renderer = read('renderer.js');
+  assert.match(main, /createLifeService\(\{[^}]*ensureAllowed:\(\)=>licenseManager\.requireLongTerm\(\)/);
+  assert.match(main, /createLifeWriter\(\{[^}]*ensureAllowed:\(\)=>licenseManager\.requireLongTerm\(\)/);
+  assert.match(main, /page:'life-render\.html',preload:'life-render-preload\.cjs',channel:'life:frame',api:'LifeRender',ready:'__lifeRenderReady'/);
+  assert.match(main, /\.\.\.lifeFeature\.handlers/); assert.match(main, /life:lifeFeature\?\.status\(\)/);
+  assert.match(main, /lifeWriter\?\.cancel\(\);lifeService\?\.cancel\(\)/, 'thoát app thì dừng việc đang làm');
+  assert.match(main, /lifeFeature\.recover\(\)/);
+  const { createLifeFeature } = require('../src/life-main.cjs');
+  const names = ['lifeMake', 'lifeCancel', 'lifeScript', 'lifeSaveScript', 'lifeRender', 'lifeTitles', 'lifeRemove', 'lifeReveal', 'lifeSave'];
+  const feature = createLifeFeature({ fs: fs.promises, path, getSettings: () => ({}), getVoice: () => null, notify() {}, save: async () => {}, atomic: async () => {}, freeStoryId: async () => 'x', trashSaved: async () => 0, dialog: {}, shell: {}, getMain: () => null, guard: async () => {}, writer: { busy: false, status: () => ({}), cancel() {} }, service: { busy: false, status: () => ({}), cancel() {} } });
+  assert.deepEqual(Object.keys(feature.handlers).sort(), names.slice().sort());
+  const allowed = /\['language'[^\]]*\]/.exec(preload)[0];
+  for (const n of names) assert.ok(allowed.includes(`'${n}'`), 'preload cho phép ' + n);
+  for (const id of ['navLife', 'navLifeCount', 'lifePanel', 'lifeRuns', 'lifeCreate', 'lifeTopic', 'lifeEditor', 'lifeScenes', 'lifePreview']) assert.ok(html.includes(`id="${id}"`), 'giao diện có #' + id);
+  for (const f of ['life-plan.js', 'life-draw.js', 'life-places.js', 'life-ui.js']) assert.ok(html.includes(`<script src="${f}">`), 'nạp ' + f);
+  assert.ok(renderer.includes("'life'") && renderer.includes("['life','lifeUi']") && renderer.includes("$('navLife').onclick=()=>setMode('life')"));
+  assert.ok(fs.existsSync(path.join(__dirname, '../src/life-render.html')) && fs.existsSync(path.join(__dirname, '../src/life-render-preload.cjs')));
+  const page = read('life-render.html');
+  assert.ok(page.includes('life-draw.js') && page.includes('life-places.js') && page.includes('life-render.js') && page.includes('Lora-Italic-Variable.ttf'));
+  assert.ok(fs.existsSync(path.join(__dirname, '../src/assets/maphist/fonts/Lora-Italic-Variable.ttf')), 'font phụ đề có trong app');
+});
+
+test('life-main: lifeMake tạo truyện, mời Muse viết rồi dựng; chặn khi bận / thiếu giọng; lưu, sửa, xóa truyện', async () => {
+  const { createLifeFeature, lifeFolder } = require('../src/life-main.cjs');
+  const out = tmp(), settings = { output: out, language: 'vi' }, saved = [];
+  const writer = { busy: false, status: () => ({ busy: false }), cancel() {}, async write({ onOutline, onDraft }) {
+    const outline = Plan.parseOutline(fakeOutline(12), Plan.options({ minutes: 6 })); onOutline(outline); onDraft({ outline, items: {} });
+    return { script: Plan.assemble(outline, new Map(Array.from({ length: 12 }, (_, i) => [i + 1, fakeScene(i + 1, PLACE_ORDER[i % 8])]))), outline, config: {} };
+  }, async titles() { return { titles: ['A title that is certainly long enough to count'], best: 1, safe: 1, reason: 'r' }; } };
+  const built = [];
+  const service = { busy: false, status: () => ({}), cancel() {}, async make(o) { built.push(o); const f = path.join(o.dir, 'v.mp4'); fs.mkdirSync(o.dir, { recursive: true }); fs.writeFileSync(f, 'x'); return { output: f, seconds: 61, scenes: 12, issues: [], publish: { title: 'Pub title', description: 'd', tags: [], hashtags: [] }, publishFile: '' }; } };
+  const voice = { status: () => ({ ready: { edge: true }, edgeVoices: [{ id: 'en-US-GuyNeural', lang: 'en', name: 'Guy' }, { id: 'en-US-JennyNeural', lang: 'en', name: 'Jenny' }, { id: 'vi-VN-HoaiMyNeural', lang: 'vi', name: 'Hoai My' }] }) };
+  const f = createLifeFeature({ fs: fs.promises, path, getSettings: () => settings, getVoice: () => voice, notify() {}, save: async () => { saved.push(1); }, atomic: async (file, data) => { fs.writeFileSync(file, typeof data === 'string' ? data : JSON.stringify(data)); }, freeStoryId: async base => base || 'x', trashSaved: async () => 2, dialog: {}, shell: { showItemInFolder() {}, async openPath() {} }, getMain: () => null, ui: (vi) => vi, guard: async () => {}, writer, service });
+  const { runId } = await f.handlers.lifeMake({ topic: 'The first time someone offered me their seat', minutes: 6, narrator: 'woman', auto: true });
+  assert.equal(settings.lifeRuns[runId].voice, 'en-US-JennyNeural', 'người kể nữ → giọng nữ mặc định');
+  for (let i = 0; i < 100 && f.busy; i++) await new Promise(r => setTimeout(r, 20));
+  const meta = settings.lifeRuns[runId];
+  assert.equal(meta.status, 'done'); assert.equal(meta.scenes, 12); assert.equal(meta.seconds, 61); assert.equal(meta.publish.title, 'Pub title');
+  assert.equal(meta.titleList.titles.length, 1); assert.equal(meta.titleList.best, 1);
+  assert.ok(fs.existsSync(path.join(lifeFolder(out, runId), 'kich-ban.json')) && fs.existsSync(path.join(lifeFolder(out, runId), 'ban-nhap.json')));
+  assert.equal(built[0].config.voice, 'en-US-JennyNeural'); assert.equal(built[0].script.scenes.length, 12);
+  // sửa truyện
+  const got = await f.handlers.lifeScript({ runId });
+  assert.equal(got.script.scenes.length, 12); assert.ok(Array.isArray(got.issues));
+  got.script.scenes[0].narration = 'Edited narration for the very first scene, kept long enough to count as a real one.';
+  const sv = await f.handlers.lifeSaveScript({ runId, script: got.script });
+  assert.ok(Array.isArray(sv.issues)); assert.match(JSON.parse(fs.readFileSync(path.join(lifeFolder(out, runId), 'kich-ban.json'), 'utf8')).scenes[0].narration, /^Edited narration/);
+  await assert.rejects(f.handlers.lifeSaveScript({ runId, script: { scenes: [] } }), /chưa có cảnh/);
+  await assert.rejects(f.handlers.lifeSaveScript({ runId: 'nope', script: got.script }), /Không thấy/);
+  // dựng lại với tùy chọn mới
+  await f.handlers.lifeRender({ runId, tempo: 1.2, workers: 3, music: '' });
+  for (let i = 0; i < 100 && f.busy; i++) await new Promise(r => setTimeout(r, 20));
+  assert.equal(built[1].config.tempo, 1.2); assert.equal(built[1].config.workers, 3);
+  await assert.rejects(f.handlers.lifeRender({ runId, music: 'x.txt' }), /mp3/);
+  // thiếu giọng / thiếu thư mục lưu
+  const noVoice = createLifeFeature({ fs: fs.promises, path, getSettings: () => settings, getVoice: () => ({ status: () => ({ ready: { edge: false } }) }), notify() {}, save: async () => {}, atomic: async () => {}, freeStoryId: async () => 'x', trashSaved: async () => 0, dialog: {}, shell: {}, getMain: () => null, guard: async () => {}, writer, service });
+  await assert.rejects(noVoice.handlers.lifeMake({ topic: 'The first time someone offered me their seat' }), /Chưa cài giọng/);
+  const noOut = createLifeFeature({ fs: fs.promises, path, getSettings: () => ({}), getVoice: () => voice, notify() {}, save: async () => {}, atomic: async () => {}, freeStoryId: async () => 'x', trashSaved: async () => 0, dialog: {}, shell: {}, getMain: () => null, guard: async () => {}, writer, service });
+  await assert.rejects(noOut.handlers.lifeMake({}), /Chọn thư mục lưu/);
+  await assert.rejects(f.handlers.lifeMake({ topic: 'ab' }), /quá ngắn/);
+  // xóa
+  const rm = await f.handlers.lifeRemove({ runId, deleteFiles: true });
+  assert.deepEqual(rm.removed, { runId, trashed: 2 }); assert.equal(settings.lifeRuns[runId], undefined);
+  await assert.rejects(f.handlers.lifeRemove({ runId }), /Không thấy/);
+  // mở lại app giữa lúc đang viết/dựng → quay về làm tiếp được
+  settings.lifeRuns = { a: { status: 'writing' }, b: { status: 'building' }, c: { status: 'done' } };
+  f.recover();
+  assert.deepEqual(['a', 'b', 'c'].map(k => settings.lifeRuns[k].status), ['draft', 'script', 'done']);
+  fs.rmSync(out, { recursive: true, force: true });
+});

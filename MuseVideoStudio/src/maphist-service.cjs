@@ -247,4 +247,4 @@ function createMapService({ getSettings = () => ({}), voice = null, ensureAllowe
   return { make, thumbnail, cancel, status, geo, raw, speak, get busy() { return state.busy; } };
 }
 
-module.exports = { createMapService, audioPlan, videoArgs, writeChunk, cleanName, FPS, MUSIC_EXT, WORLD_FILE };
+module.exports = { createMapService, audioPlan, videoArgs, writeChunk, cleanName, run, num, FPS, MUSIC_EXT, WORLD_FILE };

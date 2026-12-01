@@ -299,11 +299,27 @@
   }
 
   // ---------------------------------------------------------------- Muse: đọc trả lời
+  // Đi từ đầu: ngoài chuỗi, nháy cong mở một chuỗi JSON (đóng bằng nháy cong đứng ngay trước : , } ]); trong chuỗi nháy thẳng thì nháy cong là chữ.
+  function straightDelimiters(text) {
+    const isCurly = ch => ch === '\u201c' || ch === '\u201d';
+    let out = '', mode = '';            // '' = ngoài chuỗi, '"' = chuỗi nháy thẳng, 'c' = chuỗi mở bằng nháy cong
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      if (mode === '"') { out += ch; if (ch === '\\') out += text[++i] || ''; else if (ch === '"') mode = ''; continue; }
+      if (mode === 'c') {
+        if (ch === '\\') { out += ch + (text[++i] || ''); continue; }
+        if (isCurly(ch) && /^\s*[:,}\]]/.test(text.slice(i + 1, i + 40))) { out += '"'; mode = ''; continue; }
+        out += ch === '"' ? '\\"' : ch; continue;
+      }
+      if (ch === '"') { out += ch; mode = '"'; } else if (isCurly(ch)) { out += '"'; mode = 'c'; } else out += ch;
+    }
+    return out;
+  }
   function extractJson(reply) {
     let text = String(reply || '').normalize('NFC').split(/\r?\n/).filter(l => !DONE_LINE.test(l) && !/^\W*MSEND[0-9a-f]+\W*$/i.test(l)).join('\n');
     text = text.replace(/```(?:json)?/gi, '');
     // Dấu nháy cong trong LỜI THOẠI giữ nguyên (chỉ là ký tự trong chuỗi); dấu nháy cong dùng làm dấu chuỗi JSON thì đổi về nháy thẳng.
-    text = text.replace(/([{,\[:]\s*)[\u201c\u201d]((?:[^"\u201c\u201d\\]|\\.)*)[\u201c\u201d](\s*[:,}\]])/g, '$1"$2"$3');
+    text = straightDelimiters(text);
     const open = text.indexOf('{');
     if (open < 0) throw fixable('Muse chưa trả về khối JSON.', 'Trả lời DUY NHẤT một khối JSON đúng khuôn, bắt đầu bằng { và kết thúc bằng }.');
     let depth = 0, inString = false, escaped = false, end = -1;
@@ -435,6 +451,7 @@
         const wantSeat = Boolean(POSES[beats[0].pose].sit);
         let slot = slotFor(place, a.at || beats[0].at || (wantSeat ? 'seat1' : 'stand' + (actors.length + 1)), { seated: wantSeat, taken });
         if (wantSeat && !slot.seat) { const alt = P.seats.find(x => !taken.has(x)); if (alt) slot = { name: alt, seat: true }; }
+        if (taken.has(slot.name)) { const alt = (wantSeat ? P.stands : [...P.stands, ...P.seats]).find(x => !taken.has(x)); if (alt) slot = { name: alt, seat: P.seats.includes(alt) }; }   // hết chỗ ngồi → đứng
         taken.add(slot.name);
         let cur = slot;
         const keys = beats.map((b, i) => {

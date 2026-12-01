@@ -414,7 +414,7 @@
     function drawCaption(text, k) {
       if (k <= 0.01 || !text) return;
       x.save(); x.globalAlpha = k;
-      x.font = 'italic ' + Math.round(44 * W / 1920) + 'px "DejaVu Serif", Georgia, serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+      x.font = 'italic ' + Math.round(44 * W / 1920) + 'px "LifeLora", "DejaVu Serif", Georgia, serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
       const lines = wrap(text, W * 0.78), lh = 58 * W / 1920, wmax = Math.max(...lines.map(s => x.measureText(s).width)), bh = 28 + lines.length * lh, by = H - 40 - bh;
       x.fillStyle = 'rgba(46,34,30,.62)'; x.beginPath(); x.roundRect(W / 2 - wmax / 2 - 44, by, wmax + 88, bh, 22); x.fill();
       x.fillStyle = '#fbf3e3'; lines.forEach((s, i) => x.fillText(s, W / 2, by + 14 + lh / 2 + i * lh));
@@ -428,7 +428,7 @@
         const bob = Math.sin(t * 6) * 3;
         x.save(); x.translate(hc[0] + 70, hc[1] - 110 + bob); x.scale(k, k); x.rotate(0.12);
         wash(blob(ellPts(0, 0, 40, 40, 9), 888, 2), kind === 'idea' ? '#fbe9a8' : '#f7efe0', { edge: 8 });
-        x.fillStyle = '#7a5a43'; x.font = 'bold 54px "DejaVu Serif", serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(kind === 'question' ? '?' : kind === 'exclaim' ? '!' : '*', 0, 3); x.restore();
+        x.fillStyle = '#7a5a43'; x.font = 'bold 54px "LifeLora", "DejaVu Serif", serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(kind === 'question' ? '?' : kind === 'exclaim' ? '!' : '*', 0, 3); x.restore();
       } else if (kind === 'sweat') {
         x.save(); x.globalAlpha = k; x.translate(hc[0] + 62, hc[1] - 40 + (1 - k) * 14);
         x.beginPath(); x.moveTo(0, -18); x.quadraticCurveTo(14, 4, 0, 14); x.quadraticCurveTo(-14, 4, 0, -18); x.fillStyle = '#9ccbe8'; x.fill(); x.strokeStyle = 'rgba(58,44,40,.6)'; x.lineWidth = 2; x.stroke(); x.restore();
@@ -529,7 +529,7 @@
     }
 
     function setTimeline(t) { tl = t; for (const k of Object.keys(places)) delete places[k]; }
-    return { setTimeline, drawFrame, sceneAt, helpers: G };
+    return { setTimeline, drawFrame, sceneAt, helpers: G, placeSlots: name => Object.assign({}, placeOf(name).slots) };
   }
 
   return { create, registerPlace, ROLES, FACES, POSES, roleOf, faceOf, poseOf, FLOOR, TRANS, vocabulary: () => ({ roles: Object.keys(ROLES), faces: Object.keys(FACES), poses: Object.keys(POSES), places: Object.keys(placeFactories) }) };

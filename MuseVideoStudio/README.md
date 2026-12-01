@@ -142,6 +142,17 @@ Node22 trở lên: `npm ci`, `npm test`, `npm run test:ui`, `npm run dist:win`. 
 
 Các test đơn vị kiểm tra import60 cảnh, mapping ảnh, hủy job đang chờ, xóa hàng loạt, vòng đời cửa sổ, phiên mã hóa, mở Muse không phụ thuộc IP, trial/key và QR. Test trình duyệt không gọi dịch vụ Muse hoặc ngân hàng. Bản Windows unsigned được build qua GitHub Actions, tải ở Releases.
 
+## Update 1.25.0
+
+**Tab mới «Truyện đời thường»: tool tự chọn đề tài, tự viết truyện, tự vẽ từng cảnh bằng canvas, đọc giọng và xuất MP4 hoàn chỉnh** (kênh «The Quiet Years»: truyện đời thường tiếng Anh, khán giả 50+/60+, 10–20 phút).
+
+- **Cách chạy:** để trống ô đề tài (hoặc chọn nhóm: già đi, gia đình, hàng xóm, bạn cũ…) → Muse lập dàn ý (tên truyện, nhân vật, 25–60 cảnh) rồi viết từng lượt 4 cảnh gồm lời kể và «đạo diễn» (ai đứng/ngồi ở đâu, tư thế, nét mặt, nhìn ai, máy quay) → giọng Microsoft miễn phí đọc từng cảnh → bộ vẽ canvas dựng từng khung hình → ffmpeg ghép hình + tiếng + nhạc nền (tự hạ nhỏ khi có lời) → `.mp4` kèm file tiêu đề, mô tả, chương, thẻ cho YouTube.
+- **Bộ vẽ tự làm, không dùng ảnh có sẵn:** nhân vật khớp tay chân (IK), nét mặt, tư thế, máy quay đẩy/kéo/lia, phụ đề theo câu; 7 bối cảnh: tàu điện, quán cà phê, trong nhà, văn phòng, triển lãm, phố, công viên.
+- **Sửa được trước khi dựng:** xem và sửa lời từng cảnh, đổi giọng/tốc độ/nhạc/số cửa sổ vẽ, tạo 10 tiêu đề khác nhau, dựng lại không cần viết lại; viết dở thì «Viết tiếp» giữ phần đã có; mở lại app giữa chừng vẫn làm tiếp được.
+- **Dùng chung hạ tầng «Bản đồ lịch sử»:** tài khoản Muse rảnh, cửa sổ vẽ ẩn song song, ghép ffmpeg; khóa theo gói giống các tab dài hạn. Truyện lưu ở `<thư mục lưu>/TruyenDoiThuong/<tên>/` (`kich-ban.json`, `ban-nhap.json`, video).
+- **Kiểm chứng:** 23 test mới (kế hoạch, từ vựng khớp bộ vẽ, vẽ thử mọi tư thế × nét mặt, bộ viết với Muse giả, dựng thật bằng ffmpeg: độ dài, số khung, giọng đặt đúng giây, dừng giữa chừng), bộ test đầy đủ 634/634 qua trên Linux; trang vẽ dựng 8 bối cảnh thật trong Chrome không lỗi.
+- **Chưa kiểm chứng:** Muse thật có luôn trả JSON đúng từ vựng hay không (tool tự hỏi lại kèm lời sửa tối đa 3 lần/lượt, nhưng chưa thử với Muse thật); cửa sổ ẩn Electron vẽ video dài đầy đủ (thời gian dựng video 10–20 phút chưa đo); giao diện tab chưa được người dùng thử. Hình vẽ phẳng, nhân vật đứng còn hơi lùn.
+
 ## Update 1.24.0
 
 **Bản chạy trên MacBook (macOS 12 trở lên): file `.dmg` cho chip Apple M1–M4 và cho Mac Intel.** Cùng một app, cùng tính năng; tải ở trang bản phát hành `muse-studio-v1.24.0`.

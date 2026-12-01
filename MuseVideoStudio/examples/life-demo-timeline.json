@@ -1,0 +1,28 @@
+{"W":1920,"H":1080,"fps":30,"total":30,"scenes":[
+ {"t0":0,"t1":13.5,"place":"train","tod":"morning","cam":{"mode":"push","focus":"me","amount":0.2},"extras":4,"noFadeIn":true,
+  "actors":[
+   {"id":"me","role":"elder_man","keys":[
+     {"f":0,"at":"stand2","pose":"stand_rail_cup","face":"neutral","look":"young"},
+     {"f":0.304,"at":"stand2","pose":"stand_rail_cup","face":"surprise","look":"young","fx":"question","fxDur":1.9},
+     {"f":0.444,"at":"stand2","pose":"wave_rail_cup","face":"grin","look":"young","fx":"sweat","fxDur":1.5},
+     {"f":0.615,"at":"stand2","pose":"stand_rail_cup","face":"stiff","look":"young"}]},
+   {"id":"young","role":"young_man","keys":[
+     {"f":0,"at":"seat5","pose":"sit_phone","face":"neutral","look":"me"},
+     {"f":0.259,"at":"seat5","pose":"offer","face":"smile","look":"me"},
+     {"f":0.467,"at":"seat5","pose":"stand","face":"neutral","look":"me"},
+     {"f":0.593,"at":"seat5","pose":"shrug","face":"neutral","look":"me"},
+     {"f":0.65,"at":"seat5","pose":"sit","face":"neutral","look":"me"},
+     {"f":0.72,"at":"seat5","pose":"sit_phone","face":"sleepy","look":"me","hp":"on"}]}],
+  "captions":[{"t0":0.4,"t1":3.4,"text":"It happened on an ordinary Tuesday morning, on an ordinary train."},{"t0":3.6,"t1":6.0,"text":"Then a young man stood up. “Would you like to sit?”"},{"t0":6.1,"t1":8.2,"text":"“No, no, I’m fine. Thank you.” A bit too quickly. A bit too brightly."},{"t0":8.4,"t1":10.6,"text":"He shrugged, sat back down, and put his headphones on."},{"t0":10.8,"t1":13.3,"text":"And I stood there for the next eleven stops, holding the rail a little tighter than before."}]},
+ {"t0":13.5,"t1":22,"place":"cafe","tod":"evening","cam":{"mode":"push","focus":"me","amount":0.14},
+  "actors":[
+   {"id":"me","role":"elder_man","keys":[{"f":0,"at":"seat2","pose":"hold_menu","face":"worried","look":"friend"},{"f":0.5,"at":"seat2","pose":"hold_menu","face":"stiff","look":"friend"},{"f":0.62,"at":"seat2","pose":"sit_table","face":"laugh","look":"friend"}]},
+   {"id":"friend","role":"friend","keys":[{"f":0,"at":"seat3","pose":"sit_table","face":"smile","look":"me"},{"f":0.35,"at":"seat3","pose":"sit_hold_up","hold":"glasses","face":"smile","look":"me"},{"f":0.62,"at":"seat3","pose":"sit_table","face":"laugh","look":"me"}]},
+   {"id":"a","role":"woman","keys":[{"f":0,"at":"seat1","pose":"sit_cup","face":"smile","look":"me"},{"f":0.62,"at":"seat1","pose":"sit_cup","face":"laugh","look":"me"}]},
+   {"id":"b","role":"man","keys":[{"f":0,"at":"seat4","pose":"sit_table","face":"neutral","look":"me"},{"f":0.62,"at":"seat4","pose":"sit_table","face":"laugh","look":"me"}]}],
+  "captions":[{"t0":14,"t1":18,"text":"A few months before the train, I was at a restaurant with old friends."},{"t0":18.2,"t1":21.6,"text":"“Here, try these.” Everybody laughed."}]},
+ {"t0":22,"t1":30,"place":"home","tod":"morning","cam":{"mode":"push","focus":"me","amount":0.12},
+  "actors":[
+   {"id":"me","role":"elder_man","keys":[{"f":0,"at":"stand1","pose":"stand","face":"neutral","look":"right"},{"f":0.35,"at":"stand1","pose":"chest","face":"surprise","look":"left","fx":"question","fxDur":1.8},{"f":0.6,"at":"stand3","pose":"hold_photo","hold":"photo","face":"think","look":"left","trans":2.2}]}],
+  "captions":[{"t0":22.6,"t1":26,"text":"You simply wake up one day in a new category."},{"t0":26.2,"t1":29.6,"text":"I was still carrying around an old picture of myself."}]}
+]}
