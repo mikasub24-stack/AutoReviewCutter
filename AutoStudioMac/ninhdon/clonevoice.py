@@ -1,0 +1,116 @@
+# -*- coding: utf-8 -*-
+"""GIONG CLONE cua «Trinh doc van ban»: them giong tu file mau (wav / mp3 / m4a / flac / ogg / video...), DAT TEN THEO Y MINH, luu lai de lan sau van con,
+doi ten, xoa. Khong import tkinter (test duoc ngay).
+
+ - Moi giong = 1 file WAV mono 24 kHz trong ref\\ (ten file lay tu ten giong) + 1 dong trong voices.json: {ten giong: ten file}.
+ - File mau dai qua max_sec duoc cat con max_sec giay dau (VieNeu chi can 3-8 giay giong sach); qua ngan (< 2 giay) thi bao loi.
+ - Khong ffmpeg: chi nhan file WAV (chep nguyen); dinh dang khac can ffmpeg de doi sang WAV."""
+import os, re, shutil, subprocess, wave
+
+BAD = re.compile(r'[\\/:*?"<>|\x00-\x1f]')
+MIN_SEC, MAX_SEC = 2.0, 12.0
+NOWIN = 0x08000000 if os.name == "nt" else 0
+
+
+def clean_name(name):
+    """Ten giong nguoi dung go -> ten hop le (bo ky tu cam trong ten tep, gop khoang trang, toi da 40 ky tu). Rong -> ''."""
+    n = BAD.sub(" ", str(name or ""))
+    n = " ".join(n.split()).strip(" .")
+    return n[:40].strip(" .")
+
+
+def file_for(name):
+    """Ten tep WAV tu ten giong (khac ten khac tep, giu duoc dau tieng Viet)."""
+    stem = clean_name(name).replace(" ", "_") or "giong"
+    return stem + ".wav"
+
+
+def wav_seconds(path):
+    try:
+        with wave.open(path, "rb") as w:
+            return w.getnframes() / float(w.getframerate() or 1)
+    except (wave.Error, EOFError, OSError):
+        return None
+
+
+def _convert(ffmpeg, src, dst, max_sec):
+    cmd = [ffmpeg, "-v", "error", "-nostdin", "-y", "-i", src, "-vn", "-t", "%g" % max_sec, "-ac", "1", "-ar", "24000", "-c:a", "pcm_s16le", dst]
+    r = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL, creationflags=NOWIN)
+    if r.returncode != 0 or not os.path.isfile(dst):
+        raise ValueError("Không đọc được file mẫu này (%s)." % (r.stderr.decode("utf-8", "replace").strip().splitlines() or ["định dạng lạ"])[-1][:120])
+
+
+def add(voices, ref_dir, src, name, ffmpeg=None, overwrite=False, max_sec=MAX_SEC):
+    """Them / ghi de 1 giong clone. voices: dict {ten: ten tep} (sua tai cho). -> (ten da luu, so giay mau). Loi -> ValueError voi cau tieng Viet de hien thang."""
+    nm = clean_name(name)
+    if not nm:
+        raise ValueError("Tên giọng đang trống.")
+    if not src or not os.path.isfile(src):
+        raise ValueError("Không thấy file mẫu.")
+    if nm in voices and not overwrite:
+        raise ValueError("Đã có giọng tên «%s»." % nm)
+    os.makedirs(ref_dir, exist_ok=True)
+    fn = file_for(nm)
+    for other, f in voices.items():                               # hai ten khac nhau nhung cung ra mot ten tep (vd 'A b' va 'A_b'): them hau to de khong ghi de giong kia
+        if other != nm and f == fn:
+            fn = os.path.splitext(fn)[0] + "_2.wav"
+    dst = os.path.join(ref_dir, fn)
+    tmp = dst + ".tmp.wav"
+    try:
+        if ffmpeg:
+            _convert(ffmpeg, src, tmp, max_sec)
+        elif os.path.splitext(src)[1].lower() == ".wav":
+            shutil.copyfile(src, tmp)
+        else:
+            raise ValueError("Cần ffmpeg để đổi file này sang WAV (Auto Studio tự tải ffmpeg khi bạn đọc / nghe thử lần đầu). Hoặc chọn file .wav.")
+        sec = wav_seconds(tmp)
+        if sec is not None and sec < MIN_SEC:
+            raise ValueError("File mẫu quá ngắn (%.1f giây). Cần khoảng 3–8 giây giọng sạch, một người nói." % sec)
+        if sec is not None and sec > max_sec + 0.5:
+            raise ValueError("File WAV dài %.0f giây. Hãy chọn đoạn 3–8 giây (hoặc file mp3 / m4a để app tự cắt)." % sec)
+        os.replace(tmp, dst)
+    finally:
+        if os.path.exists(tmp):
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+    voices[nm] = fn
+    return nm, (sec if sec is not None else 0.0)
+
+
+def rename(voices, ref_dir, old, new):
+    """Doi ten giong (doi ca ten tep cho khop). -> ten moi da luu. Ten moi trung giong khac -> ValueError."""
+    nm = clean_name(new)
+    if old not in voices:
+        raise ValueError("Không thấy giọng «%s»." % old)
+    if not nm:
+        raise ValueError("Tên giọng đang trống.")
+    if nm == old:
+        return old
+    if nm in voices:
+        raise ValueError("Đã có giọng tên «%s»." % nm)
+    src = os.path.join(ref_dir, voices[old])
+    fn = file_for(nm)
+    if any(f == fn for o, f in voices.items() if o != old):
+        fn = os.path.splitext(fn)[0] + "_2.wav"
+    if os.path.isfile(src):
+        os.replace(src, os.path.join(ref_dir, fn))
+    voices[nm] = fn if os.path.isfile(os.path.join(ref_dir, fn)) else voices[old]
+    del voices[old]
+    return nm
+
+
+def remove(voices, ref_dir, name):
+    """Xoa giong (va tep mau neu khong giong nao khac dung chung tep do). -> True neu da xoa."""
+    fn = voices.pop(name, None)
+    if fn is None:
+        return False
+    if not any(f == fn for f in voices.values()):
+        try:
+            p = os.path.join(ref_dir, fn)
+            if os.path.isfile(p):
+                os.remove(p)
+        except OSError:
+            pass
+    return True

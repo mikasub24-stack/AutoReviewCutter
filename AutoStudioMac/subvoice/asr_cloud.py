@@ -1,0 +1,821 @@
+# -*- coding: utf-8 -*-
+"""LAY PHU DE BANG GIONG NOI: tach am thanh, gui len may chu nhan dang giong noi cua JIANYING (mac dinh) hoac CAPCUT (cung hang ByteDance, la chinh may chu ma
+phan mem CapCut / Jianying dung o chuc nang «Tu dong tao phu de»), nhan lai tung cau kem moc thoi gian -> .srt canh video, ten = ten video goc.
+
+ - QUYEN RIENG TU: AM THANH CUA VIDEO DUOC GUI LEN MAY CHU CUA BYTEDANCE. Giao dien hoi dong y 1 lan; khong dung cho video bi mat. Day la cach KHONG chinh thuc (nhu cac cong cu
+   ben thu ba), co the bi doi / chan bat cu luc nao: khi do app bao loi ro rang va ban van co che do quet chu tren hinh (OCR).
+ - Jianying: giao thuc tu cai lai (HTTP: upload_sign -> ApplyUploadInner (AWS SigV4) -> PUT -> audio_subtitle/submit -> query); cach hoat dong tham khao du an cong khai
+   «jianying-subtitle» (GPLv3) — KHONG sao chep ma nguon.  CapCut: dung thu vien capcut_tts_api co san trong app (CapCutClient.transcribe_file).
+ - Video dai duoc CHIA DOAN ~15 phut (cat o cho im lang gan nhat) de tung lan gui nho, khong het han; moc thoi gian cong don dung.
+ - Tien xu ly am thanh (mac dinh BAT): loc tieng u tram, giam on nen nhe, can bang am luong (keo giong nho/thi tham len) roi doi mono 16 kHz.
+ - 'Khong sot' (NHIEU LUOT): (1) luot 1 = cac doan ~15 phut; (2) luot 2 (mac dinh BAT) = quet lai TOAN BO video bang cac doan ngan ~4 phut, loc am khac, cat lech moc -> bo sung cau luot 1 bo sot;
+   (3) doi chieu voi nang luong tieng noi: cho nao co tieng ma chua co chu thi nghe lai rieng NHIEU LUOT (khuech dai manh / am goc khong loc / phat cham 0.8x), moi doan co them ngu canh,
+   khong gioi han so doan; cho nao van khong ra thi ghi vao bao cao.
+Khong import tkinter."""
+import hashlib, hmac, json, os, re, shutil, subprocess, tempfile, threading, time, uuid, zlib
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeout
+from datetime import datetime, timezone
+
+from . import ffmpeg_dl as fd
+from . import cuefix as CF, slowvideo as SV, srtio, store
+from .store import Cancelled, Fatal
+from .videoinfo import ffmpeg, probe, out_srt_path, _run
+
+NOWIN = fd.NOWIN
+
+# ---- may chu Jianying (la bien o muc module de kiem thu tro sang may chu gia)
+JY_API = "https://lv-pc-api-sinfonlinec.ulikecam.com"
+JY_VOD = "https://vod.bytedanceapi.com"
+JY_SCHEME = "https"                       # giao thuc cua may chu LUU TRU do upload_sign tra ve (kiem thu dung http)
+JY_APPVR, JY_PF = "6.6.0", "4"
+JY_UA = "Cronet/TTNetVersion:d4572e53 2024-06-12 QuicVersion:4bf243e0 2023-04-17"
+JY_UA_UP = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/81.0.4044.138 Safari/537.36 Thea/1.0.1"
+
+SERVERS = (("jianying", "Jianying (mặc định)"), ("capcut", "CapCut quốc tế"))
+LANGS = (("zh-CN", "Tiếng Trung (zh-CN)"), ("en-US", "Tiếng Anh (en-US)"), ("vi-VN", "Tiếng Việt (vi-VN)"), ("ja-JP", "Tiếng Nhật (ja-JP)"), ("ko-KR", "Tiếng Hàn (ko-KR)"))
+DEFAULTS = dict(server="jianying", fallback=True, language="zh-CN", clean=True, chunk=900.0, max_chars=16, speed=1.0, gap_check=True, gap_retry=True, deep=True, deep_long=False, deep_chunk=240.0, rounds=3, workers=4)
+
+# loc tieng u tram + giam on nen nhe + can bang am luong (tang toi da ~28 dB cho giong nho)
+CLEAN = "highpass=f=60,afftdn=nf=-28,dynaudnorm=f=150:g=15:m=25:p=0.95"
+CLEAN_HARD = "highpass=f=60,afftdn=nf=-25,dynaudnorm=f=100:g=11:m=50:p=0.97,volume=1.5"       # lan nghe lai cho cac doan nghi sot
+# cac luot NGHE LAI cho doan nghi sot: (ten, chuoi loc, he so thoi gian). Moi luot dung kieu am thanh KHAC de may chu co co hoi nhan ra; atempo<1 phat cham (cau noi nhanh de nhan hon),
+# thoi gian tra ve (theo am thanh da keo dai) nhan lai he so de ra dung moc cua video.
+RELISTEN = (("khuếch đại mạnh", CLEAN_HARD, 1.0),
+            ("âm thanh gốc, không lọc", "", 1.0),
+            ("phát chậm 0.8×", "highpass=f=60,dynaudnorm=f=100:g=11:m=50:p=0.97,atempo=0.8", 0.8))
+MAX_GAPS = 200                                                    # so doan nghi sot toi da nghe lai moi luot (uu tien doan dai nhat)
+DEEP_LONG_SEC = 3600.0                                            # video dai hon (giay): luot 2 toan bo bi bo (gui gap doi am thanh = lau gap doi), TRU KHI nguoi dung tick deep_long
+
+
+def effective_deep(deep, dur, o):
+    """Co chay luot 2 (quet lai ca video) khong? Video dai > 1 gio thi tat de nhanh, tru khi nguoi dung chu dong bat (deep_long). Doi chieu tieng thoai + nghe lai van chay."""
+    return bool(deep) and not (float(dur) > DEEP_LONG_SEC and not o.get("deep_long"))
+
+
+MIN_SPLIT = 150.0                                                 # doan loi mang/het gio dai >= 2 x so nay (giay) thi chia doi gui lai; ngan hon thi khong chia nua
+NET_WORDS = ("timed out", "timeout", "connection", "aborted", "reset by", "chưa trả kết quả", "read timed", "broken pipe", "ssl")
+
+
+def is_net_error(e):
+    """Loi do MANG / het gio cho (dang chia nho doan gui lai hoac giam so luong gui cung luc), khac voi loi may chu tu choi / sai chu ky."""
+    t = str(e).lower()
+    return any(w in t for w in NET_WORDS)
+
+
+def _sleep(sec, cancel):
+    end = time.time() + sec
+    while True:
+        left = end - time.time()
+        if left <= 0:
+            return
+        if cancel():
+            raise Cancelled("Đã dừng")
+        time.sleep(min(0.2, left))
+
+
+# =============================================================== Jianying
+def _tdid():
+    """Ma may kieu client chinh thuc: 390 + chu so cuoi cua nam, roi 13 chu so (nam le: co dinh, nam chan: theo dia chi MAC)."""
+    d = time.localtime().tm_year % 10
+    return "%d%s" % (390 + d, "3278516897751" if d % 2 else str(uuid.getnode()).zfill(13))
+
+
+def jy_sign(path, tdid, ts=None):
+    """Chu ky MD5 cua yeu cau: md5('9e2c|<7 ky tu cuoi cua duong dan>|<pf>|<appvr>|<ts>|<tdid>|11ac'). -> (sign, ts)."""
+    ts = str(int(ts if ts is not None else time.time()))
+    raw = "9e2c|%s|%s|%s|%s|%s|11ac" % (path[-7:], JY_PF, JY_APPVR, ts, tdid)
+    return hashlib.md5(raw.encode("utf-8")).hexdigest(), ts
+
+
+def aws_sigv4_get(ak, sk, token, query, now=None, region="cn", service="vod"):
+    """Chu ky AWS SigV4 cho GET '/?query' cua kho luu tru (chi ky 2 header x-amz-date + x-amz-security-token). -> dict header can gui."""
+    now = now or datetime.now(timezone.utc)
+    amz = now.strftime("%Y%m%dT%H%M%SZ")
+    ds = amz[:8]
+    hdr = {"x-amz-date": amz, "x-amz-security-token": token}
+    names = ["x-amz-date", "x-amz-security-token"]
+    canon = "\n".join(["GET", "/", query, "".join("%s:%s\n" % (k, hdr[k]) for k in names), ";".join(names), hashlib.sha256(b"").hexdigest()])
+    scope = "%s/%s/%s/aws4_request" % (ds, region, service)
+    sts = "\n".join(["AWS4-HMAC-SHA256", amz, scope, hashlib.sha256(canon.encode("utf-8")).hexdigest()])
+
+    def h(k, m):
+        return hmac.new(k, m.encode("utf-8"), hashlib.sha256).digest()
+    key = h(h(h(h(("AWS4" + sk).encode("utf-8"), ds), region), service), "aws4_request")
+    sig = hmac.new(key, sts.encode("utf-8"), hashlib.sha256).hexdigest()
+    hdr["authorization"] = "AWS4-HMAC-SHA256 Credential=%s/%s, SignedHeaders=%s, Signature=%s" % (ak, scope, ";".join(names), sig)
+    return hdr
+
+
+class _Body:
+    """Than yeu cau gui theo TUNG MANH NHO. Neu truyen nguyen khoi bytes thi Python gui bang 1 lenh sendall va gioi han cho (15 giay = thoi gian ket noi) tinh cho CA KHOI:
+    doan mp3 ~5 MB + mang/VPN upload cham, hoac 3 luong gui cung luc => 'The write operation timed out'. Gui tung manh thi moi manh co han rieng, chi het han khi mang dung hang that.
+    Co __len__ => requests tu dat Content-Length (khong chunked); lap lai duoc nen thu lai (tries) van gui lai tu dau."""
+
+    def __init__(self, data, size=32768, cancel=None):
+        self.data, self.size, self.cancel = data, int(size), cancel
+
+    def __len__(self):
+        return len(self.data)
+
+    def __iter__(self):
+        mv = memoryview(self.data)
+        for i in range(0, len(mv), self.size):
+            if self.cancel and self.cancel():
+                raise Cancelled("Đã dừng")
+            yield mv[i:i + self.size]
+
+
+class _Http:
+    """requests co thu lai + dich loi mang ra tieng Viet."""
+
+    def __init__(self, who, cancel, session=None):
+        try:
+            import requests
+        except ImportError:
+            raise Fatal("Thiếu thư viện «requests» (bản .exe đã kèm sẵn; chạy từ mã nguồn: pip install requests).")
+        self.rq = requests
+        self.s = session or requests.Session()
+        self.who, self.cancel = who, cancel
+
+    def call(self, method, url, what, timeout=(15, 90), tries=3, **kw):
+        last = ""
+        for k in range(tries):
+            if self.cancel():
+                raise Cancelled("Đã dừng")
+            try:
+                r = self.s.request(method, url, timeout=timeout, **kw)
+            except self.rq.RequestException as e:
+                last = "%s: %s" % (type(e).__name__, str(e)[:140])
+            else:
+                if r.status_code < 400:
+                    return r
+                last = "HTTP %d %s" % (r.status_code, (r.text or "")[:160].replace("\n", " "))
+                if r.status_code < 500 and r.status_code != 429:
+                    break
+            if k + 1 < tries:
+                _sleep(1.5 * (k + 1), self.cancel)
+        raise Fatal("%s — bước «%s» lỗi: %s (kiểm tra mạng / VPN / tường lửa)." % (self.who, what, last))
+
+
+class Jianying:
+    name = "Jianying"
+
+    def __init__(self, cancel=lambda: False, session=None, **_):
+        self.cancel = cancel
+        self.h = _Http("Jianying", cancel, session)
+        self.tdid = _tdid()
+
+    # -- goi API co ky
+    def _api(self, path, body, what, ctype=True):
+        sign, ts = jy_sign(path, self.tdid)
+        hd = {"User-Agent": JY_UA, "appvr": JY_APPVR, "device-time": ts, "pf": JY_PF, "sign": sign, "sign-ver": "1", "tdid": self.tdid}
+        if ctype:
+            hd["Content-Type"] = "application/json"
+        r = self.h.call("POST", JY_API + path, what, headers=hd, data=json.dumps(body, separators=(",", ":")).encode("utf-8") if body is not None else None)
+        try:
+            j = r.json()
+        except ValueError:
+            raise Fatal("Jianying — «%s» trả về dữ liệu lạ: %s" % (what, (r.text or "")[:160]))
+        if str(j.get("ret")) != "0":
+            raise Fatal("Jianying báo lỗi ở bước «%s» (mã %s): %s" % (what, j.get("ret"), str(j.get("errmsg") or "")[:160]))
+        return j
+
+    # -- tai tep len kho luu tru
+    def _upload(self, data, crc, progress):
+        j = self._api("/lv/v1/upload_sign", {"biz": "pc-recognition"}, "xin quyền tải lên", ctype=False)
+        c = j.get("data") or {}
+        if not (c.get("access_key_id") and c.get("secret_access_key") and c.get("session_token")):
+            raise Fatal("Jianying — không nhận được quyền tải lên: %s" % str(j)[:160])
+        query = "&".join(["Action=ApplyUploadInner", "FileSize=%d" % len(data), "FileType=object", "IsInner=1", "SpaceName=lv-mac-recognition", "Version=2020-11-19", "s=5y0udbjapi"])
+        hd = aws_sigv4_get(c["access_key_id"], c["secret_access_key"], c["session_token"], query)
+        r = self.h.call("GET", "%s/?%s" % (JY_VOD, query), "xin chỗ lưu", headers=hd)
+        try:
+            addr = r.json()["Result"]["UploadAddress"]
+            si, host = addr["StoreInfos"][0], addr["UploadHosts"][0]
+            self.dest = dict(uri=si["StoreUri"], auth=si["Auth"], uid=si["UploadID"], host=host, token=c["session_token"])
+        except (ValueError, KeyError, IndexError, TypeError):
+            raise Fatal("Jianying — chỗ lưu trả về dữ liệu lạ: %s" % (r.text or "")[:160])
+        d = self.dest
+        base = "%s://%s/%s" % (JY_SCHEME, d["host"], d["uri"])
+        hd = {"User-Agent": JY_UA_UP, "Authorization": d["auth"], "Content-CRC32": crc}
+        r = self.h.call("PUT", "%s?partNumber=1&uploadID=%s" % (base, d["uid"]), "tải âm thanh lên", timeout=(30, 600), tries=4, headers=hd, data=_Body(data, cancel=self.cancel))
+        try:
+            ok = int(r.json().get("success", -1)) == 0
+        except ValueError:
+            ok = False
+        if not ok:
+            raise Fatal("Jianying — tải âm thanh lên không thành công: %s" % (r.text or "")[:160])
+        self.h.call("POST", "%s?uploadID=%s" % (base, d["uid"]), "xác nhận tải lên", headers=hd, data=("1:%s" % crc).encode("utf-8"))
+
+    def _commit_put(self, data, crc):
+        """Mot so truong hop may chu doi them buoc nay (tai lai kem token); chi chay khi gui yeu cau nhan dang bi tu choi lan dau."""
+        d = self.dest
+        url = "%s://%s/%s?uploadID=%s&partNumber=1&x-amz-security-token=%s" % (JY_SCHEME, d["host"], d["uri"], d["uid"], d["token"])
+        try:
+            self.h.call("PUT", url, "chốt tải lên", timeout=(30, 600), tries=1, headers={"User-Agent": JY_UA_UP, "Authorization": d["auth"], "Content-CRC32": crc}, data=_Body(data, cancel=self.cancel))
+        except Fatal:
+            pass
+
+    def _submit(self, max_chars):
+        body = {"adjust_endtime": 200, "audio": self.dest["uri"], "caption_type": 2, "client_request_id": str(uuid.uuid4()), "max_lines": 1,
+                "songs_info": [{"end_time": 6000, "id": "", "start_time": 0}], "words_per_line": int(max_chars)}
+        j = self._api("/lv/v1/audio_subtitle/submit", body, "gửi yêu cầu nhận dạng")
+        tid = (j.get("data") or {}).get("id")
+        if not isinstance(tid, str) or not tid.strip():
+            raise Fatal("Jianying — không có mã tác vụ nhận dạng: %s" % str(j)[:160])
+        return tid
+
+    def transcribe(self, path, progress=lambda p, t: None, timeout=420.0, max_chars=16, **_):
+        """-> [dict(start_ms, end_ms, text)] theo thoi gian TRONG tep am thanh."""
+        with open(path, "rb") as f:
+            data = f.read()
+        crc = "%08x" % (zlib.crc32(data) & 0xFFFFFFFF)
+        progress(15, "tải âm thanh lên Jianying…")
+        self._upload(data, crc, progress)
+        progress(40, "gửi yêu cầu nhận dạng…")
+        try:
+            tid = self._submit(max_chars)
+        except Fatal:
+            self._commit_put(data, crc)                     # co the can buoc 'chot' -> thu lai 1 lan
+            tid = self._submit(max_chars)
+        progress(50, "chờ Jianying nhận dạng…")
+        deadline = time.time() + timeout
+        polls = 0
+        while time.time() < deadline:
+            j = self._api("/lv/v1/audio_subtitle/query", {"id": tid, "pack_options": {"need_attribute": True}}, "lấy kết quả")
+            d = j.get("data")
+            if d is not None:
+                utt = d.get("utterances")
+                if not isinstance(utt, list):
+                    raise Fatal("Jianying — kết quả không có danh sách câu: %s" % str(j)[:160])
+                return [dict(start_ms=float(u.get("start_time", 0)), end_ms=float(u.get("end_time", 0)), text=str(u.get("text", ""))) for u in utt if isinstance(u, dict)]
+            polls += 1
+            _sleep(0.8 if polls <= 8 else 2.0, self.cancel)                  # moi cho nhanh luc dau (cau ngan co ket qua som), sau do thua dan
+        raise Fatal("Jianying chưa trả kết quả sau %d giây (máy chủ bận?) — thử lại sau." % int(timeout))
+
+
+# =============================================================== CapCut quoc te (dung capcut_tts_api co san)
+def load_device(app_dir=None):
+    """Danh tinh thiet bi giong cach phan TTS dung (engine.Engine): 1) danh tinh THAT cua CapCut dang cai tren may nay
+    (doc nhat ky cuc bo, capcut_local) > 2) device.json > 3) None (thu vien dung ma mac dinh dung chung)."""
+    try:
+        from capcut_tts_api import DeviceConfig
+    except Exception:
+        return None
+    try:
+        import capcut_local
+        d = capcut_local.detect()
+        if d:
+            return DeviceConfig.from_dict(d)
+    except Exception:                                        # noqa
+        pass
+    for d in (store.DATA, app_dir or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))):
+        p = os.path.join(d or "", "device.json")
+        if os.path.isfile(p):
+            try:
+                return DeviceConfig.from_json_file(p)
+            except Exception:                                # noqa
+                continue
+    return None
+
+
+class CapCut:
+    name = "CapCut"
+
+    def __init__(self, cancel=lambda: False, language="zh-CN", device=None, client_factory=None, **_):
+        self.cancel, self.language = cancel, language
+        self.device = device if device is not None else load_device()
+        self._factory = client_factory
+
+    def transcribe(self, path, progress=lambda p, t: None, timeout=420.0, **_):
+        try:
+            if self._factory:
+                c = self._factory(self.device)
+            else:
+                from capcut_tts_api import CapCutClient
+                c = CapCutClient(device=self.device)
+        except Exception as e:                               # noqa
+            raise Fatal("CapCut — không khởi tạo được thư viện: %s" % str(e)[:160])
+        progress(20, "gửi âm thanh lên CapCut…")
+        try:
+            res = c.transcribe_file(path, language=self.language, wait=True, poll_interval=2.0, timeout=timeout)
+            sub = c.extract_subtitles(res)
+        except Cancelled:
+            raise
+        except Exception as e:                               # noqa
+            raise Fatal("CapCut báo lỗi: %s: %s" % (type(e).__name__, str(e)[:200]))
+        if self.cancel():
+            raise Cancelled("Đã dừng")
+        return [dict(start_ms=float(u.start_time), end_ms=float(u.end_time), text=str(u.text)) for u in sub.utterances]
+
+
+def make_server(key, cancel, opts):
+    if key == "capcut":
+        return CapCut(cancel=cancel, language=opts.get("language") or "zh-CN", device=opts.get("device"), client_factory=opts.get("capcut_factory"))
+    return Jianying(cancel=cancel, session=opts.get("session"))
+
+
+# =============================================================== tach / cat am thanh
+def detect_silences(video, cancel=None, noise_db=-35, dur=0.3):
+    """-> [(bat_dau, ket_thuc)] cac khoang im lang (giay), dung de chon cho cat video dai."""
+    cmd = [ffmpeg(), "-hide_banner", "-nostdin", "-i", video, "-vn", "-ac", "1", "-ar", "8000", "-af", "silencedetect=noise=%ddB:d=%g" % (noise_db, dur), "-f", "null", "-"]
+    rc, out, err = _run(cmd, cancel, timeout=7200)
+    t = err.decode("utf-8", "ignore")
+    st = [float(x) for x in re.findall(r"silence_start:\s*(-?[\d.]+)", t)]
+    en = [float(x) for x in re.findall(r"silence_end:\s*(-?[\d.]+)", t)]
+    return [(max(0.0, a), b) for a, b in zip(st, en) if b > a]
+
+
+def plan_chunks(duration, silences, max_len=900.0, search=60.0, min_len=120.0):
+    """Chia [0, duration] thanh cac doan <= ~max_len giay, moi diem cat chon o GIUA khoang im lang gan moc muc tieu nhat (trong +-search giay)."""
+    if duration <= max_len * 1.25:
+        return [(0.0, float(duration))]
+    cuts, pos = [], 0.0
+    mids = [(a + b) / 2.0 for a, b in silences]
+    while duration - pos > max_len * 1.25:
+        target = pos + max_len
+        cand = [(abs(m - target), m) for m in mids if abs(m - target) <= search and m - pos >= min_len]
+        cut = min(cand)[1] if cand else target
+        cuts.append(cut)
+        pos = cut
+    pts = [0.0] + cuts + [float(duration)]
+    return list(zip(pts[:-1], pts[1:]))
+
+
+def make_base(video, dst, cancel=None):
+    """Tach TOAN BO am thanh 1 lan thanh wav mono 16 kHz (khong loc): cac lan cat doan / do im lang / do tieng thoai sau do doc tep nho nay thay vi giai ma lai ca video."""
+    rc, out, err = _run([ffmpeg(), "-y", "-v", "error", "-nostdin", "-i", video, "-vn", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", dst], cancel, timeout=7200)
+    if rc != 0 or not os.path.isfile(dst) or os.path.getsize(dst) < 2000:
+        raise Fatal("ffmpeg không tách được âm thanh: %s" % err.decode("utf-8", "ignore")[-300:])
+    return dst
+
+
+def make_audio(video, a, b, dst_base, chain, cancel=None):
+    """Cat [a, b] giay cua video thanh am thanh mono 16 kHz (mp3, neu ffmpeg khong co mp3 thi wav). -> duong dan tep."""
+    af = ["-af", chain] if chain else []
+    last = ""
+    for ext, codec in ((".mp3", ["-c:a", "libmp3lame", "-b:a", "48k"]), (".wav", ["-c:a", "pcm_s16le"])):
+        dst = dst_base + ext
+        rc, out, err = _run([ffmpeg(), "-y", "-v", "error", "-nostdin", "-ss", "%.3f" % a, "-t", "%.3f" % max(0.3, b - a), "-i", video, "-vn", "-ac", "1", "-ar", "16000"] + af + codec + [dst],
+                            cancel, timeout=3600)
+        if rc == 0 and os.path.isfile(dst) and os.path.getsize(dst) > 200:
+            return dst
+        last = err.decode("utf-8", "ignore")[-300:]
+    raise Fatal("ffmpeg không tách được âm thanh: %s" % last)
+
+
+# =============================================================== ket qua -> dong sub
+def to_rows(utts, offset=0.0, scale=1.0):
+    """scale: he so doi thoi gian khi am thanh gui di da bi phat cham (0.8 -> moc tra ve nhan 0.8 de ve moc that)."""
+    rows = []
+    for u in utts:
+        tx = " ".join(str(u.get("text") or "").split())
+        if not tx or not re.search(r"\w", tx):                     # bo cau rong / chi toan dau cau
+            continue
+        s = float(u["start_ms"]) / 1000.0 * scale + offset
+        e = max(s, float(u["end_ms"]) / 1000.0 * scale + offset)
+        rows.append(dict(start=s, end=e, text=tx, conf=1.0, n=1))
+    return rows
+
+
+def is_new(r, rows, max_cov=0.5):
+    """Cau `r` (tu lan nghe lai) co phai la cau MOI khong: khong trung chu o ngay canh (+-1.5 giay) va chua bi cac cau da co phu >= max_cov thoi gian."""
+    dur = max(0.1, r["end"] - r["start"])
+    cov = sum(max(0.0, min(r["end"], o["end"]) - max(r["start"], o["start"])) for o in rows)
+    same = any(o["text"] == r["text"] and o["start"] - 1.5 <= r["start"] <= o["end"] + 1.5 for o in rows)
+    return not same and cov < max_cov * dur
+
+
+def relisten_windows(gaps, dur, ctx=4.0, min_len=16.0, join=5.0, max_len=90.0):
+    """Doan nghi sot -> cac cua so de gui nghe lai: them NGU CANH ctx giay moi ben, toi thieu min_len giay (doan qua ngan thi may chu hay tra rong), gop cac cua so gan nhau (<= join giay),
+    cat cua so qua dai (> ~max_len) thanh nhieu manh. -> [(a, b)] sap theo thoi gian."""
+    dur = float(dur)
+    w = []
+    for a, b in sorted(gaps):
+        a2, b2 = a - ctx, b + ctx
+        if b2 - a2 < min_len:
+            mid = (a + b) / 2.0
+            a2, b2 = mid - min_len / 2.0, mid + min_len / 2.0
+        if a2 < 0:
+            a2, b2 = 0.0, b2 - a2
+        if b2 > dur:
+            a2, b2 = max(0.0, a2 - (b2 - dur)), dur
+        if w and a2 - w[-1][1] <= join:
+            w[-1][1] = max(w[-1][1], b2)
+        else:
+            w.append([a2, b2])
+    out = []
+    for a, b in w:
+        while b - a > max_len * 1.25:
+            out.append((a, a + max_len))
+            a += max_len
+        if b - a > 0.3:
+            out.append((a, b))
+    return out
+
+
+def tidy(rows, min_dur=0.35):
+    """Sap theo gio, bo cau trung o cho noi hai doan, khong chong len nhau, moi cau it nhat min_dur giay."""
+    rows = sorted(rows, key=lambda r: (r["start"], r["end"]))
+    out = []
+    for r in rows:
+        if out and r["text"] == out[-1]["text"] and r["start"] <= out[-1]["end"] + 0.5:
+            out[-1]["end"] = max(out[-1]["end"], r["end"])
+            continue
+        out.append(dict(r))
+    for k, r in enumerate(out):
+        nxt = out[k + 1]["start"] if k + 1 < len(out) else None
+        e = max(r["end"], r["start"] + min_dur)
+        if nxt is not None:
+            e = min(e, nxt) if nxt - r["start"] >= 0.05 else e
+        r["end"] = e
+    return [r for r in out if r["end"] - r["start"] >= 0.05]
+
+
+def fmt_t(sec):
+    sec = max(0.0, sec)
+    return "%02d:%02d:%05.2f" % (int(sec // 3600), int(sec % 3600 // 60), sec % 60)
+
+
+def report_text(name, info, o, rows, gaps, server, nchunks, secs, speed=1.0, notes=()):
+    L = ["BÁO CÁO LẤY SUB BẰNG GIỌNG NÓI — %s" % name, "=" * 60, "",
+         "Máy chủ nhận dạng : %s    Số đoạn gửi: %d    Làm sạch âm thanh: %s" % (server, nchunks, "có" if o.get("clean") else "không"),
+         "Thời lượng video  : %s    Số dòng sub: %d    Thời gian xử lý: %.0f giây" % (fmt_t(info["duration"] / (speed or 1.0))[:8], len(rows), secs)]
+    if SV.active(speed):
+        L.append("Tốc độ video      : %s — MỌI mốc giờ trong SRT và báo cáo này là mốc của video đã đổi tốc độ." % SV.tag(speed))
+    for n in notes:
+        L.append(n)
+    L += ["", "1) ĐOẠN CÓ TIẾNG MÀ KHÔNG CÓ CHỮ (%d đoạn)" % len(gaps),
+          "   Có thể là giọng quá nhỏ/lẫn nhạc nên máy chủ không nhận ra, hoặc chỉ là nhạc/tiếng động. Hãy tua tới các mốc này để nghe."]
+    for a, b in gaps[:300]:
+        L.append("   %s → %s  (%.1f giây)" % (fmt_t(a)[:11], fmt_t(b)[:11], b - a))
+    if len(gaps) > 300:
+        L.append("   … và %d đoạn nữa" % (len(gaps) - 300))
+    L += ["", "Ghi chú: nhận dạng giọng nói không thể bảo đảm 100% (tên riêng, từ lóng, giọng nhỏ). Nên mở video cùng SRT để rà các mốc ở mục 1."]
+    return "\n".join(L) + "\n"
+
+
+# =============================================================== toan bo
+def transcribe_video(video, opts=None, log=lambda s: None, progress=lambda pct, text: None, cancel=lambda: False, out_dir=None):
+    """Lay phu de bang giong noi cho 1 video. Tra ve dict giong hardsub.extract: srt, report, entries, gaps_left, low, found_out, rescued, seconds, info, speech, complete, summary, speed, stats.
+    SRT luu CANH VIDEO, ten = ten video goc (du co doi toc do). Moc thoi gian nhan 1/toc do neu opts['speed'] != 1."""
+    t00 = time.time()
+    o = dict(DEFAULTS)
+    o.update({k: v for k, v in (opts or {}).items() if v is not None})
+    info = probe(video, cancel)
+    if not info["has_audio"]:
+        raise Fatal("Video này không có âm thanh nên không lấy phụ đề bằng giọng nói được — dùng chế độ quét chữ trên hình.")
+    dur = float(info["duration"])
+    if dur < 1.0:
+        raise Fatal("Không đọc được độ dài video.")
+    name = os.path.basename(video)
+    speed = SV.clamp_speed(o.get("speed") or 1.0)
+    order = [o["server"]] + ([k for k, _ in SERVERS if k != o["server"]] if o.get("fallback", True) else [])
+    log("Video: %s — %.1f phút. Nhận dạng giọng nói bằng %s." % (name, dur / 60.0, " → ".join(dict(SERVERS).get(k, k) for k in order[:1]) + (" (tự chuyển sang máy chủ kia nếu lỗi)" if len(order) > 1 else "")))
+    chain = CLEAN if o.get("clean", True) else ""
+    tmp = tempfile.mkdtemp(prefix="asr_")
+    try:
+        # ---- am thanh: tach 1 LAN ra tep wav, moi buoc sau doc tep nay (nhanh hon giai ma lai ca video nhieu lan)
+        base = video
+        if dur > 90:
+            progress(1, "Tách âm thanh (1 lần, dùng chung cho mọi lượt)…")
+            try:
+                base = make_base(video, os.path.join(tmp, "base.wav"), cancel)
+            except Cancelled:
+                raise
+            except Exception as e:                           # noqa
+                log("Không tách sẵn được âm thanh (%s) — cắt trực tiếp từ video." % str(e)[:80])
+                base = video
+        deep = bool(o.get("deep", True))
+        if deep and not effective_deep(deep, dur, o):
+            deep = False
+            log("Video dài %d phút → bỏ lượt 2 quét lại cả video để nhanh gấp đôi (vẫn đối chiếu tiếng thoại + nghe lại chỗ nghi sót). Muốn quét kỹ cả video dài: tick «Video dài trên 1 giờ vẫn quét lượt 2»." % int(dur // 60))
+        dchunk = float(o.get("deep_chunk") or 240.0)
+        speech_box, ts = {}, None
+        if o.get("gap_check", True):                          # phan tich tieng thoai chay NGAY, song song voi luc cho may chu (khong ton them thoi gian)
+            def speech_job():
+                try:
+                    from . import hardsub as H
+                    speech_box["v"] = H.speech_segments(base, cancel)
+                except Cancelled:
+                    pass
+                except Exception as e:                       # noqa
+                    speech_box["err"] = e
+            ts = threading.Thread(target=speech_job, daemon=True)
+            ts.start()
+        sil = []
+        if dur > min(float(o["chunk"]), dchunk if deep else 1e12) * 1.25:
+            progress(3, "Tìm chỗ im lặng để chia đoạn…")
+            try:
+                sil = detect_silences(base, cancel)
+            except Cancelled:
+                raise
+            except Exception as e:                           # noqa
+                log("Không dò được chỗ im lặng (%s) — chia đoạn theo mốc cố định." % str(e)[:80])
+        chunks = plan_chunks(dur, sil, float(o["chunk"]))
+        n = len(chunks)
+        ch2 = plan_chunks(dur, sil, dchunk) if deep else []
+        n2 = len(ch2)
+        workers = max(1, int(o.get("workers") or 3))
+        if n > 1:
+            log("Chia %d đoạn (mỗi đoạn tối đa ~%d phút)." % (n, int(float(o["chunk"]) // 60)))
+        if workers > 1 and n + n2 > 1:
+            log("Gửi song song %d luồng." % min(workers, n + n2))
+
+        tl = threading.local()
+        lock = threading.Lock()
+        state = {"i": 0, "used": None}                        # may chu dang dung (nho de khong thu lai may chu hong cho moi doan)
+        halt = {"v": False}                                  # 1 doan BAT BUOC (luot 1) loi that su -> ca lan chay vo nghia: dung het, khong gui them
+        par = {"cur": workers, "act": 0}                      # so yeu cau gui DONG THOI toi da; GIAM khi gap loi mang (mang yeu: gui lan luot thay vi 3 doan cung luc)
+        pcond = threading.Condition()
+
+        def stopper():
+            return cancel() or halt["v"]
+
+        def slow_down(why):
+            with pcond:
+                if par["cur"] > 1:
+                    par["cur"] -= 1
+                    log("Mạng có vẻ yếu (%s) — giảm còn %d yêu cầu gửi cùng lúc." % (why[:60], par["cur"]))
+                    pcond.notify_all()
+
+        def server_for(key):
+            d = getattr(tl, "d", None)
+            if d is None:
+                d = tl.d = {}
+            if key not in d:
+                d[key] = make_server(key, stopper, o)      # moi luong 1 may chu rieng (khong dung chung phien HTTP giua cac luong)
+            return d[key]
+
+        def gated(srv, f, prog, tmo):
+            with pcond:
+                while par["act"] >= par["cur"]:
+                    if stopper():
+                        raise Cancelled("Đã dừng")
+                    pcond.wait(0.3)
+                par["act"] += 1
+            try:
+                return srv.transcribe(f, progress=prog or (lambda p, t: None), timeout=tmo, max_chars=int(o["max_chars"]))
+            finally:
+                with pcond:
+                    par["act"] -= 1
+                    pcond.notify_all()
+
+        def run_chunk(a, b, chain_, tag, persist=True, prog=None, start=None):
+            """Gui 1 doan sang may chu; loi thi chuyen may chu tiep theo. -> [dict(start_ms, end_ms, text)] (thoi gian trong doan).
+            persist=False (luot 2 / nghe lai): loi cua RIENG doan nay khong lam doi may chu cho cac doan sau. start: thu tu may chu bat dau (None = may chu dang dung)."""
+            f = make_audio(base, a, b, os.path.join(tmp, tag), chain_, stopper)
+            errs = []
+            try:
+                with lock:
+                    k0 = state["i"] if start is None else start
+                for k in range(k0, len(order)):
+                    key = order[k]
+                    if stopper():
+                        raise Cancelled("Đã dừng")
+                    srv = server_for(key)
+                    try:
+                        res = gated(srv, f, prog, 150.0 + 0.3 * (b - a))
+                    except Cancelled:
+                        raise
+                    except Fatal as e:
+                        errs.append("%s: %s" % (srv.name, e))
+                        store.log("ASR %s loi: %s" % (srv.name, e))
+                        log("⚠ %s" % e)
+                        if is_net_error(e):
+                            slow_down(str(e))
+                        with lock:
+                            if persist and state["i"] == k and k + 1 < len(order):
+                                state["i"] = k + 1
+                                log("Chuyển sang máy chủ %s…" % dict(SERVERS).get(order[k + 1], order[k + 1]))
+                        continue
+                    with lock:
+                        state["used"] = srv.name
+                    return res
+                raise Fatal("Không máy chủ nhận dạng nào trả kết quả được.\n" + "\n".join(errs[-3:]))
+            finally:
+                try:
+                    os.remove(f)
+                except OSError:
+                    pass
+
+        def split_at(a, b):
+            """Diem chia doi doan [a, b]: giua cho im lang gan trung diem nhat (de khong cat ngang cau), khong co thi chinh giua."""
+            mid = (a + b) / 2.0
+            best = None
+            for x, y in sil:
+                m = (x + y) / 2.0
+                if a + 60.0 <= m <= b - 60.0 and abs(m - mid) <= 45.0 and (best is None or abs(m - mid) < abs(best - mid)):
+                    best = m
+            return best if best is not None else mid
+
+        def run_split(a, b, chain_, tag, persist=True, prog=None, depth=0, retry=False):
+            """run_chunk; neu loi do mang / het gio: doan con dai thi CHIA DOI, gui tung nua (thu lai tu may chu dau tien), ghep lai; doan ngan thi thu lai 1 lan
+            -> mang yeu / may chu ngat doan dai / 1 lan rot mang van lay duoc."""
+            try:
+                return run_chunk(a, b, chain_, tag, persist, prog, start=None if (depth == 0 and not retry) else 0)
+            except Fatal as e:
+                if depth >= 3 or stopper() or not is_net_error(e):
+                    raise
+                if b - a < 2 * MIN_SPLIT:
+                    if retry:
+                        raise
+                    log("Đoạn %s → %s lỗi mạng/hết giờ — thử gửi lại 1 lần." % (fmt_t(a)[:8], fmt_t(b)[:8]))
+                    _sleep(2.0, stopper)
+                    return run_split(a, b, chain_, tag + "r", persist, prog, depth, retry=True)
+                m = split_at(a, b)
+                log("Đoạn %s → %s lỗi mạng/hết giờ — chia đôi (%.0f s + %.0f s) rồi gửi lại từng nửa." % (fmt_t(a)[:8], fmt_t(b)[:8], m - a, b - m))
+                first = run_split(a, m, chain_, tag + "a", persist, prog, depth + 1)
+                second = run_split(m, b, chain_, tag + "b", persist, prog, depth + 1)
+                off = (m - a) * 1000.0
+                return first + [dict(u, start_ms=u["start_ms"] + off, end_ms=u["end_ms"] + off) for u in second]
+
+        def run_many(jobs, p0, p1, label, deadline=None, stop_fails=0):
+            """Gui cac doan SONG SONG (toi da `workers` luong). jobs = [(a, b, chain, tag, persist)].
+            -> danh sach cung thu tu: list ket qua | Fatal (loi) | None (bi bo qua: het gio / may chu hong lien tuc). stop_fails>0: ngay khi co ngan ay loi ma chua co lan nao thanh cong thi bo qua phan con lai."""
+            N = len(jobs)
+            out = [None] * N
+            if not N:
+                return out
+            pr, st, plk = [0.0] * N, {"ok": 0, "fail": 0, "stop": False}, threading.Lock()
+
+            def report(i, p):
+                with plk:
+                    pr[i] = float(p)
+                    tot, done = sum(pr) / (100.0 * N), st["ok"]
+                progress(p0 + (p1 - p0) * tot, "%s — xong %d/%d" % (label, done, N))
+
+            def job(i):
+                a, b, chain_, tag, persist = jobs[i]
+                if st["stop"] or (deadline and time.time() > deadline) or cancel():
+                    return
+                try:
+                    res = run_split(a, b, chain_, tag, persist, lambda p, t: report(i, min(99.0, p)))
+                except Cancelled:
+                    if halt["v"] and not cancel():                 # bi dung vi doan khac da loi that su -> bo qua doan nay
+                        return
+                    raise
+                except Fatal as e:
+                    with plk:
+                        st["fail"] += 1
+                        if stop_fails and not st["ok"] and st["fail"] >= stop_fails:
+                            st["stop"] = True
+                        if persist and not halt["v"]:             # doan BAT BUOC (luot 1) da het cach (da thu moi may chu + chia nho): tiep tuc chi phi cong
+                            st["stop"] = halt["v"] = True
+                            log("⛔ Một đoạn không nhận dạng được dù đã thử mọi máy chủ và chia nhỏ — dừng, không gửi tiếp các đoạn còn lại.")
+                    out[i] = e
+                    return
+                with plk:
+                    st["ok"] += 1
+                out[i] = res
+                report(i, 100)
+            ex = ThreadPoolExecutor(max_workers=max(1, min(workers, N)))
+            futs = [ex.submit(job, i) for i in range(N)]
+            try:
+                for f in futs:
+                    while True:
+                        try:
+                            f.result(timeout=0.3)
+                            break
+                        except FuturesTimeout:
+                            if cancel():
+                                raise Cancelled("Đã dừng")
+            except BaseException:
+                for f in futs:
+                    f.cancel()
+                raise
+            finally:
+                ex.shutdown(wait=True)
+            return out
+
+        # ---- luot 1 (doan ~15 phut) + luot 2 (doan ngan ~4 phut, loc am khac, cat lech moc) gui CUNG LUC
+        jobs = [(a, b, chain, "p%d" % i, True) for i, (a, b) in enumerate(chunks)] + [(a, b, CLEAN_HARD, "q%d" % i, False) for i, (a, b) in enumerate(ch2)]
+        progress(4, "Gửi âm thanh lên máy chủ…")
+        res_all = run_many(jobs, 4, 88, "Nhận dạng", stop_fails=3)
+        bad1 = [r for r in res_all[:n] if isinstance(r, Exception)]
+        if bad1:
+            hint = ("\n\nCả hai máy chủ đều không trả lời được từ mạng của bạn (hết giờ chờ). Hãy kiểm tra mạng / VPN / tường lửa (tốc độ UPLOAD), tắt tải khác đang chạy rồi thử lại; "
+                    "hoặc dùng chế độ quét chữ trên hình (OCR)." if is_net_error(bad1[0]) else "")
+            raise Fatal(str(bad1[0]) + hint)
+        if any(r is None for r in res_all[:n]):
+            raise Fatal("Không máy chủ nhận dạng nào trả kết quả được.")
+        rows, notes, rescued = [], [], 0
+        for i, ((a, b), r) in enumerate(zip(chunks, res_all[:n])):
+            got = to_rows(r, a)
+            rows += got
+            tag = "đoạn %d/%d" % (i + 1, n) if n > 1 else "âm thanh"
+            log("%s (%s → %s): %d câu." % (tag[0].upper() + tag[1:], fmt_t(a)[:8], fmt_t(b)[:8], len(got)))
+        used = state["used"] or dict(SERVERS).get(order[0], order[0])
+        rows = tidy(rows)
+        if deep:
+            got2, bad2 = 0, 0
+            for (a, b), r in zip(ch2, res_all[n:]):
+                if not isinstance(r, list):
+                    bad2 += 1
+                    continue
+                for rr in to_rows(r, a):
+                    if is_new(rr, rows, 0.25):
+                        rr["rescued"] = True
+                        rows.append(rr)
+                        got2 += 1
+            rows = tidy(rows)
+            rescued += got2
+            log("Lượt 2 (%d đoạn ngắn ~%d phút, lọc âm khác): thêm %d câu mà lượt 1 bỏ sót%s." % (n2, int(dchunk // 60), got2, (" — %d đoạn lỗi, bỏ qua" % bad2) if bad2 else ""))
+            notes.append("Lượt 2 (quét lại toàn bộ bằng %d đoạn ngắn, lọc âm khác): thêm %d câu%s." % (n2, got2, (", %d đoạn lỗi" % bad2) if bad2 else ""))
+
+        # ---- 'khong sot': doi chieu tieng thoai, nghe lai NHIEU LUOT cho nao co tieng ma chua co chu
+        gaps_left, speech_ok, n_wins = [], False, 0
+        if ts is not None:
+            progress(90, "Đối chiếu tiếng thoại…")
+            while ts.is_alive():
+                ts.join(0.2)
+                if cancel():
+                    raise Cancelled("Đã dừng")
+            try:
+                speech = speech_box.get("v")
+                if speech is None:
+                    raise RuntimeError(speech_box.get("err") or "không phân tích được âm thanh")
+                from . import hardsub as H
+                speech_ok = True
+                gaps = H.find_gaps(speech, rows, min_len=0.5, hole=1.0)
+                log("Đối chiếu tiếng thoại: %d đoạn có tiếng mà chưa có chữ." % len(gaps))
+                if gaps and o.get("gap_retry", True):
+                    variants = RELISTEN[:max(1, min(len(RELISTEN), int(o.get("rounds") or 3)))]
+                    abort = False
+                    for ri, (label, chain_, scale) in enumerate(variants):
+                        if not gaps or abort:
+                            break
+                        gsel = sorted(sorted(gaps, key=lambda g: g[0] - g[1])[:MAX_GAPS])             # toi da MAX_GAPS doan dai nhat, theo thoi gian
+                        wins = relisten_windows(gsel, dur)
+                        if not wins:
+                            break
+                        n_wins += len(wins)
+                        before = len(gaps)
+                        log("Nghe lại lượt %d/%d (%s): %d cửa sổ cho %d đoạn nghi sót." % (ri + 1, len(variants), label, len(wins), len(gsel)))
+                        deadline = time.time() + max(150.0, min(1500.0, 12.0 * len(wins) / max(1, workers) + 60.0))
+                        pa = 90.0 + 7.0 * ri / len(variants)
+                        res = run_many([(a, b, chain_, "g%d_%d" % (ri, k), False) for k, (a, b) in enumerate(wins)], pa, pa + 7.0 / len(variants),
+                                       "Nghe lại lượt %d/%d (%s)" % (ri + 1, len(variants), label), deadline=deadline, stop_fails=3)
+                        found = 0
+                        okc = sum(1 for r in res if isinstance(r, list))
+                        tried = sum(1 for r in res if r is not None)
+                        for (a, b), r in zip(wins, res):
+                            if not isinstance(r, list):
+                                continue
+                            for rr in to_rows(r, a, scale):
+                                if is_new(rr, rows, 0.25):
+                                    rr["rescued"] = True
+                                    rows.append(rr)
+                                    found += 1
+                        if tried and not okc:
+                            log("Nghe lại: mọi cửa sổ của lượt %d đều lỗi — máy chủ có vẻ đang hỏng, dừng các lượt nghe lại." % (ri + 1))
+                            abort = True
+                        elif any(r is None for r in res):
+                            log("Hết thời gian nghe lại lượt %d (đoạn còn lại ghi vào báo cáo)." % (ri + 1))
+                        rows = tidy(rows)
+                        rescued += found
+                        gaps = H.find_gaps(speech, rows, min_len=0.5, hole=1.0)
+                        log("Nghe lại lượt %d: thêm %d câu; còn %d đoạn có tiếng mà chưa có chữ (trước đó %d)." % (ri + 1, found, len(gaps), before))
+                        notes.append("Nghe lại lượt %d (%s): %d cửa sổ, thêm %d câu, còn %d đoạn nghi sót." % (ri + 1, label, len(wins), found, len(gaps)))
+                gaps_left = gaps
+            except Cancelled:
+                raise
+            except Exception as e:                           # noqa
+                store.log("ASR gap-check loi: %r" % e)
+                log("Không đối chiếu được tiếng thoại (%s)." % str(e)[:80])
+
+        rows, fx = CF.fix_cues(rows)                      # 2.5.11: khong de dong chong gio / trung sau nhieu luot nghe lai
+        fxmsg = CF.describe(fx)
+        if fxmsg:
+            log(fxmsg)
+        progress(98, "Ghi tệp SRT…")
+        if SV.active(speed):
+            SV.scale_entries(rows, speed)
+            gaps_left = [(a / speed, b / speed) for a, b in gaps_left]
+            log("Đã quy mọi mốc thời gian về video tốc độ %s (SRT khớp video đã đổi tốc độ)." % SV.tag(speed))
+        dst = out_srt_path(video)
+        if out_dir:
+            dst = os.path.join(out_dir, os.path.basename(dst))
+        os.makedirs(os.path.dirname(os.path.abspath(dst)), exist_ok=True)
+        srtio.write_srt([dict(start=r["start"], end=r["end"], text=r["text"], keep_lines=True) for r in rows], dst)
+        rp = os.path.splitext(dst)[0] + ".kiểm tra sub.txt"
+        rep = report_text(name, info, o, rows, gaps_left, used, n + n2, time.time() - t00, speed, notes=notes)
+        try:
+            with open(rp, "w", encoding="utf-8-sig", newline="") as f:
+                f.write(rep.replace("\n", "\r\n"))
+        except OSError:
+            rp = ""
+        progress(100, "Xong")
+        complete = bool(rows) and speech_ok and not gaps_left
+        if not rows:
+            summary = "Máy chủ không nhận ra câu nào — video có thể không có lời nói, hoặc giọng quá nhỏ. Thử chế độ quét chữ trên hình."
+        elif complete:
+            summary = "Đã lấy đủ sub bằng giọng nói: %d dòng, mọi đoạn có tiếng đều có chữ. Đã lưu: %s" % (len(rows), dst)
+        elif speech_ok:
+            summary = "Đã lưu %d dòng: %s. Còn %d đoạn có tiếng mà chưa có chữ — xem báo cáo để nghe lại." % (len(rows), dst, len(gaps_left))
+        else:
+            summary = "Đã lưu %d dòng: %s (chưa đối chiếu được với tiếng thoại)." % (len(rows), dst)
+        return dict(srt=dst, report=rp, entries=len(rows), gaps_left=gaps_left, low=0, found_out=[], rescued=rescued, seconds=time.time() - t00, info=info, speech=speech_ok,
+                    complete=complete, summary=summary, speed=speed, stats="Nhận dạng bằng %s, %d đoạn gửi%s%s." % (used or "?", n + n2, ", gồm lượt 2" if deep else "", (", nghe lại %d cửa sổ, bổ sung %d câu" % (n_wins, rescued)) if (n_wins or rescued) else ""))
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)

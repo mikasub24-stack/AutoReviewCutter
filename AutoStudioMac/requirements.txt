@@ -1,0 +1,15 @@
+requests
+numpy
+pillow
+pycapcut
+playwright
+rapidocr-onnxruntime
+onnxruntime
+opencv-python-headless<5
+yt-dlp[default]
+edge-tts>=7.0.0
+# playwright chi dieu khien Chrome/Edge CO SAN cua ban (tab Dich phu de) -> KHONG can chay 'playwright install'.
+# rapidocr-onnxruntime da kem mo hinh nhan dang chu (Trung/Anh) -> tab Lay sub chay offline, khong tai them.
+# Dung Python 3.11 hoac 3.12 (rapidocr-onnxruntime chua ho tro 3.13).
+# yt-dlp[default] (kem yt-dlp-ejs, pycryptodomex, websockets...) cho tab Tai video. YouTube hay doi co che: build lai bang build.bat se tu cap nhat yt-dlp ban moi nhat.
+# edge-tts: giong Microsoft online cua tab Trinh doc van ban (kem aiohttp, certifi). Thieu thi nguon Microsoft online bao thieu thu vien, cac nguon khac van chay.

@@ -1,0 +1,14 @@
+Thu muc capcut_tts_api\ va Voice.json lay tu github.com/K07VN/capcut-tts-api (pyproject khai bao giay phep MIT). Giu nguyen ma goc;
+phan engine/jobs/projects/align/theme/app la phan viet them de lam giao dien, chen vao project CapCut va tu can chinh video.
+
+Phan Dich phu de + Lay sub tu video (thu muc subvoice\) dung cac thu vien ma nguon mo sau (giu nguyen giay phep goc cua tung thu vien):
+ - RapidOCR / rapidocr-onnxruntime (Apache License 2.0) va mo hinh PP-OCR cua PaddlePaddle (Apache License 2.0)
+ - ONNX Runtime (MIT)            - OpenCV (Apache License 2.0)      - NumPy (BSD 3-Clause)
+ - Pillow (HPND)                 - Shapely (BSD 3-Clause)           - pyclipper (MIT)       - PyYAML (MIT)
+ - Playwright for Python (Apache License 2.0)                       - requests (Apache License 2.0)
+ - Python va Tcl/Tk (PSF License / Tcl License)
+ - Tab Trinh doc van ban: edge-tts (LGPL-3.0; thu vien giu nguyen, khong sua, nap rieng nen co the thay bang ban khac; co the duoc tu cap nhat tu PyPI), aiohttp (Apache License 2.0),
+   certifi (MPL-2.0), VieNeu-TTS (Apache License 2.0; chay trong moi truong Python rieng, khong nam trong goi nay).
+   Giong Microsoft online va Azure TTS la dich vu cua Microsoft: van ban duoc gui toi may chu Microsoft de doc; nguoi dung tu tuan thu dieu khoan su dung cua dich vu do.
+ - ffmpeg (LGPL/GPL, KHONG nam trong goi nay: tai 1 lan tu nguon chinh, dung chung)
+Khi phat hanh lai ban dong goi, hay giu tep nay di kem.

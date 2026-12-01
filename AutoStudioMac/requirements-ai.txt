@@ -1,0 +1,7 @@
+# Thu vien AI cho tab SmartCut (che do "Cat theo loi review": nghe giong + hieu y). TUY CHON - thieu thi tab van chay, chi mat che do do.
+# Ban build tu cai (loi cai khong lam dung build). Dung Python 3.12.
+faster-whisper
+fastembed
+# Chi can neu may co GPU NVIDIA (nghe giong nhanh hon nhieu):
+nvidia-cublas-cu12
+nvidia-cudnn-cu12==9.*

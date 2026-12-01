@@ -1,0 +1,4 @@
+# chi can khi build (build.bat tu cai):
+nuitka
+ordered-set
+zstandard
