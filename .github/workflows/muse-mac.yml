@@ -41,8 +41,11 @@ jobs:
         run: node --test test/mac-support.test.cjs test/mac-build.test.cjs test/story-voice.test.cjs
       - name: Run the wider unit suite on macOS (informational)
         continue-on-error: true
+        timeout-minutes: 17
         run: |
-          npm test > mac-unit.log 2>&1 || true
+          # Mac runners are slower; never let this informational step eat the build budget.
+          perl -e 'alarm shift; exec @ARGV' 840 npm test > mac-unit.log 2>&1 || echo "UNIT SUITE ENDED WITH A FAILURE OR TIMED OUT (14 min limit)" >> mac-unit.log
+          echo "--- last lines of the unit run ---"; tail -25 mac-unit.log | cut -c1-200
           grep -E "^# (tests|pass|fail|skipped|cancelled)" mac-unit.log
           grep -E -A14 "^not ok" mac-unit.log | grep -E "^not ok|error:|location:|^    [^ ]" | cut -c1-260 | head -400
       - name: Build macOS app (Apple Silicon + Intel)
