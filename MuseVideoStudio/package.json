@@ -1,14 +1,15 @@
 {
   "name": "muse-video-studio",
-  "version": "1.23.1",
+  "version": "1.24.0",
   "private": true,
-  "description": "Windows desktop queue for Muse image-to-video workflows",
+  "description": "Windows and macOS desktop queue for Muse image-to-video workflows",
   "main": "src/main.cjs",
   "author": "Muse Video Studio",
   "scripts": {
     "start": "electron .",
     "test": "node test/run.cjs",
     "dist:win": "electron-builder --win portable --x64",
+    "dist:mac": "electron-builder --mac dmg zip --arm64 --x64 --publish never",
     "test:ui": "node test/ui-smoke.cjs",
     "test:merge": "node test/merge.test.cjs",
     "test:package": "node test/edit-package.test.cjs",
@@ -32,11 +33,50 @@
       "src/**/*",
       "package.json"
     ],
+    "afterPack": "tools/mac-after-pack.cjs",
     "win": {
       "target": "portable",
       "artifactName": "MuseVideoStudio-${version}-Windows.exe",
       "signExecutable": false,
       "icon": "src/assets/muse-studio.ico"
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
+      "category": "public.app-category.video",
+      "icon": "src/assets/muse-studio.png",
+      "artifactName": "MuseVideoStudio-${version}-Mac-${arch}.${ext}",
+      "identity": null,
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false,
+      "extraResources": [
+        {
+          "from": "build/ffmpeg/${arch}",
+          "to": "ffmpeg",
+          "filter": [
+            "ffmpeg",
+            "ffprobe"
+          ]
+        }
+      ]
+    },
+    "dmg": {
+      "title": "Muse Video Studio ${version}",
+      "artifactName": "MuseVideoStudio-${version}-Mac-${arch}.${ext}"
     },
     "compression": "store"
   },

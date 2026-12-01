@@ -29,9 +29,9 @@ const safeStorage = {
   }
 };
 
-async function boot(userData, { initialCookies = {}, ownsLock = true, cookieReadGate, externalLauncher, browserResolver, networkProbe, licenseGate, longTerm, lifetime, wildWriterFactory, pairWriterFactory, pairHudFactory, voiceServiceFactory, domTimeoutMs=20000, logoutResponse=1,closeResponse=1,closeGate } = {}) {
+async function boot(userData, { initialCookies = {}, ownsLock = true, cookieReadGate, externalLauncher, browserResolver, networkProbe, licenseGate, longTerm, lifetime, wildWriterFactory, pairWriterFactory, pairHudFactory, voiceServiceFactory, domTimeoutMs=20000, logoutResponse=1,closeResponse=1,closeGate,fakePlatform,resourcesPath } = {}) {
   const handlers = new Map(), sessions = new Map(), windows = [], errors = [], notices = [], trashed = [], saveDialogs = [];
-  const lifecycle = [],updates=[];
+  const lifecycle = [],updates=[],menus=[],fakeProcess=fakePlatform?{platform:fakePlatform,env:{PATH:'/usr/bin:/bin'},resourcesPath}:undefined;
   let loaded, quit;
   const loadedPromise = new Promise(resolve => { loaded = resolve; });
   const quitPromise = new Promise(resolve => { quit = resolve; });
@@ -93,7 +93,7 @@ async function boot(userData, { initialCookies = {}, ownsLock = true, cookieRead
     showMessageBoxSync: options => { notices.push(options); return 1; },
     showSaveDialog: async (_parent, options) => { saveDialogs.push(options); return { canceled: false, filePath: path.join(userData, 'export.json') }; }
   };
-  const electron = { app, BrowserWindow, safeStorage, dialog,Menu:{setApplicationMenu:value=>{lifecycle.push(value===null?'menu-removed':'menu-set');}},
+  const electron = { app, BrowserWindow, safeStorage, dialog,Menu:{setApplicationMenu:value=>{lifecycle.push(value===null?'menu-removed':'menu-set');},buildFromTemplate:template=>{menus.push(template);return{template};}},
     session: { fromPartition: accountSession },
     shell: { showItemInFolder() {}, openPath: async () => '', openExternal: async()=>{}, trashItem: async target => { trashed.push(target); } },
     ipcMain: { handle: (name, handler) => handlers.set(name, handler) }
@@ -107,11 +107,13 @@ async function boot(userData, { initialCookies = {}, ownsLock = true, cookieRead
       if(name==='./pair-write.cjs' && pairWriterFactory)return{createPairWriter:pairWriterFactory};
       if(name==='./pair-hud-window.cjs' && pairHudFactory)return{createWindowHud:pairHudFactory};
       if(name==='./story-voice.cjs' && voiceServiceFactory){const real=localRequire(name);return{...real,createVoiceService:voiceServiceFactory};}
+      if(name === 'node:os' && fakePlatform) return {...os, platform: () => fakePlatform};
       if(name === './electron-network-check.cjs') return {checkElectronNetwork:networkProbe || (async()=>({ip:'203.0.113.9',countryCode:'US',countryName:'United States',observedAt:new Date().toISOString()}))};
       if(name === './external-browser.cjs' && externalLauncher) return {launchExternalBrowser:externalLauncher};
       if(name === './browser-discovery.cjs' && browserResolver) return {resolveBrowser:browserResolver};
       return localRequire(name);
     },
+    ...(fakeProcess ? { process: fakeProcess } : {}),
     __dirname: path.dirname(mainPath), Buffer, URL, console, setTimeout:(fn,ms,...args)=>setTimeout(fn,ms===20000?domTimeoutMs:ms,...args), clearTimeout, AbortController
   });
   vm.runInContext(await fs.readFile(mainPath, 'utf8'), context, { filename: mainPath });
@@ -119,7 +121,7 @@ async function boot(userData, { initialCookies = {}, ownsLock = true, cookieRead
   else await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(errors, []);
 
-  return { app,handlers, sessions, windows, lifecycle, notices, errors,updates,trashed,saveDialogs,
+  return { app,handlers, sessions, windows, lifecycle, notices, errors,updates,trashed,saveDialogs,menus,fakeProcess,
     invoke: (name, data, sender = windows[0]?.webContents) => {
       return handlers.get(`studio:${name}`)({ sender }, data);
     },
@@ -1587,4 +1589,34 @@ test('tab So sánh song song: Muse tự chọn chủ đề → kịch bản → 
     assert.equal(Object.keys(state.pair.stories).length, 0);
     await app.stop();
   } finally { if (app && !app.lifecycle.includes('quit')) await app.stop(); await fs.rm(dir, { recursive: true, force: true }); }
+});
+
+test('main on macOS: menu with Cmd+C/V, Homebrew PATH, bundled ffmpeg chosen by default; Windows/Linux keep no menu', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'muse-main-test-'));
+  const resources = await fs.mkdtemp(path.join(os.tmpdir(), 'muse-resources-'));
+  try {
+    await fs.mkdir(path.join(resources, 'ffmpeg'));
+    for (const name of ['ffmpeg', 'ffprobe']) await fs.writeFile(path.join(resources, 'ffmpeg', name), '#!/bin/sh\n');
+    const mac = await boot(dir, { fakePlatform: 'darwin', resourcesPath: resources });
+    assert.equal(mac.menus.length, 1);
+    const roles = mac.menus[0].flatMap(m => m.submenu.map(i => i.role)).filter(Boolean);
+    for (const role of ['copy', 'paste', 'selectAll', 'quit']) assert.ok(roles.includes(role), role);
+    assert.ok(mac.lifecycle.includes('menu-set') && !mac.lifecycle.includes('menu-removed'));
+    assert.match(mac.fakeProcess.env.PATH, /^\/opt\/homebrew\/bin:/);
+    assert.ok(mac.fakeProcess.env.PATH.split(':').includes('/usr/bin'));
+    assert.equal(mac.invoke('state').settings.ffmpeg, path.join(resources, 'ffmpeg', 'ffmpeg'));
+    await mac.invoke('settings', { ...mac.invoke('state').settings, finishAction: 'keep' });
+    await mac.stop();
+    const again = await boot(dir, { fakePlatform: 'darwin', resourcesPath: resources });
+    assert.equal(again.invoke('state').settings.ffmpeg, path.join(resources, 'ffmpeg', 'ffmpeg'), 'ffmpeg đã lưu vẫn là bản đi kèm');
+    await again.stop();
+  } finally { await fs.rm(dir, { recursive: true, force: true }); await fs.rm(resources, { recursive: true, force: true }); }
+  const other = await fs.mkdtemp(path.join(os.tmpdir(), 'muse-main-test-'));
+  try {
+    const plain = await boot(other);
+    assert.deepEqual(plain.menus, []);
+    assert.ok(plain.lifecycle.includes('menu-removed'));
+    assert.equal(plain.invoke('state').settings.ffmpeg, 'ffmpeg');
+    await plain.stop();
+  } finally { await fs.rm(other, { recursive: true, force: true }); }
 });

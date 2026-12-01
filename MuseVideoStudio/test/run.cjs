@@ -18,6 +18,8 @@ require('./story-plan.test.cjs');
 require('./ref-look.test.cjs');
 require('./story-render.test.cjs');
 require('./story-voice.test.cjs');
+require('./mac-support.test.cjs');
+require('./mac-build.test.cjs');
 require('./story-service.test.cjs');
 require('./restore-plan.test.cjs');
 require('./restore-render.test.cjs');

@@ -344,7 +344,7 @@ test('chưa cài giọng thì báo rõ; giọng Windows chỉ chạy trên Windo
   const svc = v.createVoiceService({ dataDir: dir, platform: 'linux' });
   await svc.load();
   await assert.rejects(() => svc.synth({ engine: 'clone', voice: 'x', items: [{ id: '1', text: 'a' }], dir }), /Bấm «Cài giọng miễn phí»/);
-  await assert.rejects(() => svc.synth({ engine: 'windows', voice: '', items: [{ id: '1', text: 'a' }], dir }), /chỉ có trên Windows/);
+  await assert.rejects(() => svc.synth({ engine: 'windows', voice: '', items: [{ id: '1', text: 'a' }], dir }), /chỉ dùng được trên Windows hoặc macOS/);
   await assert.rejects(() => svc.synth({ engine: 'none', items: [{ id: '1', text: 'a' }], dir }), /Chưa chọn giọng/);
   assert.deepEqual(await svc.listWindowsVoices(), []);
 });
@@ -406,4 +406,54 @@ test('giọng Microsoft bị «No audio was received»: làm sạch chữ, cản
     () => svc.synth({ engine: 'edge', voice: 'vi-VN-HoaiMyNeural', items: [{ id: 'g', label: '7', text: 'Bình thường' }, { id: 'h', label: '12', text: 'Chữ KHONG đọc được' }], dir: path.join(dir, 'bad') }),
     err => /Microsoft không trả giọng đọc cho cảnh 12 \(No audio was received/.test(err.message) && !/cảnh 7/.test(err.message) && /Giọng Việt có sẵn VieNeu/.test(err.message) && /đợi 1–2 phút/.test(err.message)
   );
+});
+
+test('macOS: liệt kê giọng bằng `say -v ?`, đọc từng cảnh bằng say rồi đổi sang wav bằng FFmpeg', { skip: !hasFfmpeg && 'cần ffmpeg + ffprobe' }, async t => {
+  const dir = await temp(t);
+  const calls = [];
+  const runner = async (file, args) => {
+    calls.push([file, ...args]);
+    if (file === 'say' && args[0] === '-v' && args[1] === '?') return { code: 0, out: 'Albert              en_US    # Hello! My name is Albert.\nLinh                vi_VN    # Xin chào, tên tôi là Linh.\n', err: '' };
+    if (file === 'say') {
+      const out = args[args.indexOf('-o') + 1], text = await fs.readFile(args[args.indexOf('-f') + 1], 'utf8');
+      assert.equal(text, 'Xin chào Việt Nam');
+      const r = spawnSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=0.5', '-f', 'aiff', out]);
+      assert.equal(r.status, 0, String(r.stderr));
+      return { code: 0, out: '', err: '' };
+    }
+    throw Error('không mong đợi: ' + file);
+  };
+  const progress = [];
+  const svc = v.createVoiceService({ dataDir: dir, platform: 'darwin', runner, getFfmpeg: () => 'ffmpeg' });
+  const voices = await svc.listWindowsVoices();
+  assert.deepEqual(voices.map(x => [x.name, x.culture]), [['Albert', 'en-US'], ['Linh', 'vi-VN']]);
+  assert.equal(svc.status().platform, 'darwin');
+  const out = await svc.synth({ engine: 'windows', voice: 'Linh', items: [{ id: '1', text: 'Xin chào Việt Nam' }, { id: '2', text: '…' }], dir: path.join(dir, 's'), onProgress: m => progress.push(m) });
+  assert.equal(out.length, 1, 'cảnh chỉ có dấu câu thì để im lặng');
+  assert.ok(out[0].seconds > 0.3 && out[0].seconds < 0.8, String(out[0].seconds));
+  assert.ok(calls.some(c => c[0] === 'say' && c[1] === '-v' && c[2] === 'Linh' && c.includes('-o') && c.includes('-f')));
+  assert.ok(progress.some(m => /Đã đọc 1\/2 cảnh/.test(m)));
+  const left = (await fs.readdir(path.join(dir, 's'))).filter(f => /\.(txt|aiff)$/.test(f));
+  assert.deepEqual(left, [], 'xóa file tạm');
+});
+
+test('macOS: say lỗi thì báo rõ; không có giọng nào thì danh sách rỗng; thiếu Python báo cách cài bằng brew / python.org', async t => {
+  const dir = await temp(t);
+  const failing = async (file, args) => file === 'say' && args[1] === '?' ? { code: 1, out: '', err: 'x' } : file === 'say' ? { code: 1, out: '', err: 'Voice Foo not found' } : { code: 1, out: '', err: 'no' };
+  const svc = v.createVoiceService({ dataDir: dir, platform: 'darwin', runner: failing, getFfmpeg: () => 'ffmpeg' });
+  assert.deepEqual(await svc.listWindowsVoices(), []);
+  await assert.rejects(() => svc.synth({ engine: 'windows', voice: 'Foo', items: [{ id: '1', text: 'Xin chào' }], dir: path.join(dir, 's') }), /Voice Foo not found/);
+  await assert.rejects(() => svc.setup(), /python\.org[\s\S]*brew install python@3\.12/);
+  assert.match(svc.status().setupError, /macOS/);
+  assert.ok(v.MISSING_PYTHON_MAC.includes('brew install python@3.12'));
+});
+
+test('macOS: tìm Python cả ở Homebrew (Apple Silicon, Intel) khi mở app từ Finder không có PATH', async t => {
+  const dir = await temp(t);
+  const tried = [];
+  const runner = async (file, args) => { tried.push(file); return file === '/opt/homebrew/bin/python3.12' ? { code: 0, out: 'Python 3.12.7', err: '' } : { code: 1, out: '', err: 'không có' }; };
+  const svc = v.createVoiceService({ dataDir: dir, platform: 'darwin', runner });
+  await svc.setup().catch(() => {});
+  assert.ok(tried.includes('/opt/homebrew/bin/python3.12'));
+  assert.ok(tried.indexOf('python3.12') < tried.indexOf('/opt/homebrew/bin/python3.12'), 'thử tên ngắn trước, đường dẫn đầy đủ sau');
 });

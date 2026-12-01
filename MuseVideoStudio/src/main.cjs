@@ -19,6 +19,9 @@ const {triggerDownload}=require('./download-trigger.cjs');
 const {createLicense,deviceCode}=require('./license.cjs');
 const {payment}=require('./payment.cjs');
 const {createVoiceService}=require('./story-voice.cjs');
+const macSupport=require('./mac-support.cjs');
+const hostPlatform=require('node:os').platform();   // không dùng `process` trực tiếp: test vòng đời chạy main.cjs trong sandbox không có nó
+if(hostPlatform==='darwin')process.env.PATH=macSupport.augmentPath(process.env.PATH,hostPlatform);
 const {createStoryService,storyFolder,freeStoryId}=require('./story-service.cjs');
 const {restoreFolder,extractLastFrame,frameSimilarity,assembleRestore,planAssembly,MUSIC_EXT}=require('./restore-render.cjs');
 const restorePlan=require('./restore-plan.js');
@@ -917,7 +920,7 @@ async function mapChecks(){
   if(mapState.busy||mapWriter?.busy||mapService?.busy)throw Error('Đang làm video bản đồ, chờ xong hoặc bấm Dừng.');
   await licenseManager.requireLongTerm();
   if(!settings.output)throw Error('Chọn thư mục lưu video trước.');
-  await checkTools(settings.ffmpeg).catch(()=>{throw Error('Tab «Bản đồ lịch sử» cần FFmpeg để dựng video. Chọn ffmpeg.exe (cùng thư mục ffprobe.exe) ở «Kết nối & cài đặt».');});
+  await checkTools(settings.ffmpeg).catch(()=>{throw Error('Tab «Bản đồ lịch sử» cần FFmpeg để dựng video. Chọn file ffmpeg (cùng thư mục với ffprobe) ở «Kết nối & cài đặt».');});
 }
 // Muse viết 10 tiêu đề YouTube (kèm nghĩa tiếng Việt, tiêu đề hút nhấp nhất và chính xác nhất) từ kịch bản đã lưu. Lưu ở meta.titleList (không nằm trong meta.publish vì «Dựng lại» làm mới publish).
 async function runMapTitles(runId){
@@ -1367,11 +1370,12 @@ async function packageProject() {
 app.whenReady().then(async () => {
   if (!ownsInstance) return;
   app.setAppUserModelId?.('local.musevideostudio.app');
-  Menu.setApplicationMenu(null);
+  Menu.setApplicationMenu(hostPlatform==='darwin'?Menu.buildFromTemplate(macSupport.menuTemplate(app.name||'Muse Video Studio')):null);
   stateFile = path.join(app.getPath('userData'), 'studio.json');
   let stored = {};
   try { stored = JSON.parse(await fs.readFile(stateFile, 'utf8')); } catch (e) { if (e.code !== 'ENOENT') throw e; }
   settings = { ...defaults, ...stored.settings };
+  if(hostPlatform==='darwin'&&(!settings.ffmpeg||settings.ffmpeg==='ffmpeg')){const found=macSupport.defaultFfmpeg({platform:hostPlatform,resourcesPath:process.resourcesPath});if(found)settings.ffmpeg=found;}
   // Upgrade the old sequential default once; later explicit choices persist.
   if(stored.dispatchRevision!==1)settings.dispatchMode='parallel';
   // Discard obsolete IP/VPN preferences from v0.5 so they cannot gate login.
@@ -1693,7 +1697,7 @@ app.whenReady().then(async () => {
       try {
         if(testing){probeController?.abort();await Promise.allSettled([...probeMutations]);await probeSettled;}
         if(epoch!==runEpoch || flushingQuit)return snapshot();
-        if(kind==='restore'||kind==='wild'||kind==='pair'){{const open=queue.jobs.filter(j=>j.kind===kind&&!['done','completed'].includes(j.status));if(kind==='wild'&&open.some(j=>isToonId(j.storyId)))await licenseManager.requireLifetime();else await pairGate(licenseManager,kind==='pair'&&open.length&&open.every(j=>j.mode==='gear')?'gear':'life');}await checkTools(settings.ffmpeg).catch(()=>{throw Error((kind==='wild'?'Tab «Động vật hoang dã»':kind==='pair'?'Tab «So sánh song song»':'Tab «Dọn nhà · Sinh tồn»')+' cần FFmpeg để nối cảnh và dựng video. Chọn ffmpeg.exe (cùng thư mục ffprobe.exe) ở «Kết nối & cài đặt».');});}
+        if(kind==='restore'||kind==='wild'||kind==='pair'){{const open=queue.jobs.filter(j=>j.kind===kind&&!['done','completed'].includes(j.status));if(kind==='wild'&&open.some(j=>isToonId(j.storyId)))await licenseManager.requireLifetime();else await pairGate(licenseManager,kind==='pair'&&open.length&&open.every(j=>j.mode==='gear')?'gear':'life');}await checkTools(settings.ffmpeg).catch(()=>{throw Error((kind==='wild'?'Tab «Động vật hoang dã»':kind==='pair'?'Tab «So sánh song song»':'Tab «Dọn nhà · Sinh tồn»')+' cần FFmpeg để nối cảnh và dựng video. Chọn file ffmpeg (cùng thư mục với ffprobe) ở «Kết nối & cài đặt».');});}
         else await licenseManager.ensureAllowed();
         if(epoch!==runEpoch || flushingQuit)return snapshot();
         const pendingRestore=kind==='restore'?queue.jobs.filter(j=>j.kind==='restore'&&j.status!=='completed'):[];
@@ -2034,7 +2038,7 @@ app.whenReady().then(async () => {
       await licenseManager.requireLongTerm();
       if(data?.genre==='toon'||settings.wildStories?.[String(data?.resumeId||'')]?.genre==='toon')await licenseManager.requireLifetime();   // hoạt hình hài vui: chỉ gói Vĩnh viễn
       if(!settings.output)throw Error('Chọn thư mục lưu video trước.');
-      await checkTools(settings.ffmpeg).catch(()=>{throw Error('Làm phim cần FFmpeg để ghép. Chọn ffmpeg.exe (cùng thư mục ffprobe.exe) ở «Kết nối & cài đặt».');});
+      await checkTools(settings.ffmpeg).catch(()=>{throw Error('Làm phim cần FFmpeg để ghép. Chọn file ffmpeg (cùng thư mục với ffprobe) ở «Kết nối & cài đặt».');});
       const all=settings.wildStories||(settings.wildStories={});
       const resumeId=String(data?.resumeId||'');
       let storyId,meta;
@@ -2115,7 +2119,7 @@ app.whenReady().then(async () => {
       if(queue.active||starting)throw Error('Hàng đợi đang chạy. Dừng hàng đợi trước khi làm video mới.');
       await pairGate(licenseManager,(data?.resumeId&&settings.pairStories?.[String(data.resumeId)]?.mode)||data?.mode);
       if(!settings.output)throw Error('Chọn thư mục lưu video trước.');
-      await checkTools(settings.ffmpeg).catch(()=>{throw Error('Tab «So sánh song song» cần FFmpeg để ghép video. Chọn ffmpeg.exe (cùng thư mục ffprobe.exe) ở «Kết nối & cài đặt».');});
+      await checkTools(settings.ffmpeg).catch(()=>{throw Error('Tab «So sánh song song» cần FFmpeg để ghép video. Chọn file ffmpeg (cùng thư mục với ffprobe) ở «Kết nối & cài đặt».');});
       const all=settings.pairStories||(settings.pairStories={});
       const resumeId=String(data?.resumeId||'');
       let storyId,meta;
@@ -2272,12 +2276,12 @@ app.whenReady().then(async () => {
     openPackage: () => { if(editPackageDir) return shell.openPath(editPackageDir); },
     revealMerged: () => { if(mergedOutput) shell.showItemInFolder(mergedOutput); },
     chooseBrowser: async () => {
-      const result=await dialog.showOpenDialog(main,{properties:['openFile'],title:ui('Chọn Chrome, Edge hoặc trình duyệt Chromium (.exe)','Choose Chrome, Edge or another Chromium executable')});
+      const result=await dialog.showOpenDialog(main,{properties:['openFile'],title:ui('Chọn Chrome, Edge hoặc trình duyệt Chromium','Choose Chrome, Edge or another Chromium executable')});
       return result.canceled ? '' : result.filePaths[0];
     },
     chooseFfmpeg: async () => {
       if(queue.active || merging || packaging) throw Error('Chờ xử lý hoàn tất trước khi đổi FFmpeg.');
-      const r=await dialog.showOpenDialog(main,{properties:['openFile'],title:ui('Chọn ffmpeg.exe (ffprobe.exe phải ở cùng thư mục)','Choose ffmpeg.exe (ffprobe.exe must be alongside it)')});
+      const r=await dialog.showOpenDialog(main,{properties:['openFile'],title:ui('Chọn file ffmpeg (ffprobe phải ở cùng thư mục)','Choose the ffmpeg executable (ffprobe must be alongside it)')});
       if(!r.canceled){await checkTools(r.filePaths[0]);settings.ffmpeg=r.filePaths[0];await save();notify();}return snapshot();
     },
     pause: stopAll,

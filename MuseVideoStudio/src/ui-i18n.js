@@ -630,7 +630,7 @@ Giữ clip riêng để edit|Keep separate clips for editing
 Tự xuất gói clip cho CapCut|Automatically export a CapCut clip package
 Tự nối thành video MP4|Automatically merge into MP4
 FFmpeg (cần ffprobe cùng thư mục hoặc trong PATH)|FFmpeg (ffprobe must be alongside it or in PATH)
-Chọn ffmpeg.exe…|Choose ffmpeg.exe…
+Chọn file ffmpeg…|Choose ffmpeg file…
 Cách chạy prompt|Prompt dispatch
 Song song — một prompt / tài khoản|Parallel — one prompt per account
 Lần lượt — chờ tải xong từng video|Sequential — wait until each video is saved
@@ -1008,7 +1008,7 @@ Sẵn sàng cho video dọn nhà / sinh tồn mới|Ready for a new house cleanu
 Đã kích hoạt key (gói Năm).|License activated (Year plan).
 Đã kích hoạt key (gói Vĩnh viễn).|License activated (Lifetime plan).
 Tab «Dọn nhà · Sinh tồn» chỉ dùng được với gói Năm hoặc Vĩnh viễn. Bản dùng thử và gói 30 ngày không dùng được tab này. Liên hệ chủ phần mềm để nâng cấp gói rồi nhập key mới.|The “House cleanup · Survival” tab is available with the Year or Lifetime plan only. The trial and the 30-day plan cannot use it. Contact the software owner to upgrade, then enter the new key.
-Tab «Dọn nhà · Sinh tồn» cần FFmpeg để nối cảnh và dựng video. Chọn ffmpeg.exe (cùng thư mục ffprobe.exe) ở «Kết nối & cài đặt».|The “House cleanup · Survival” tab needs FFmpeg to connect scenes and build the video. Choose ffmpeg.exe (with ffprobe.exe in the same folder) under “Connection & settings”.
+Tab «Dọn nhà · Sinh tồn» cần FFmpeg để nối cảnh và dựng video. Chọn file ffmpeg (cùng thư mục với ffprobe) ở «Kết nối & cài đặt».|The “House cleanup · Survival” tab needs FFmpeg to connect scenes and build the video. Choose the ffmpeg file (with ffprobe in the same folder) under “Connection & settings”.
 Chỉ dựng video khi mọi cảnh đã xong.|Build the video only when every scene is done.
 Không thấy thông tin video này.|Cannot find this video.
 Không có cảnh hợp lệ để thêm.|No valid scenes to add.
@@ -1144,7 +1144,7 @@ Video đã dựng xong|The video is built
 Đang làm video, chờ xong hoặc bấm Dừng.|A video is being made; wait for it to finish or click Stop.
 Chờ xử lý đầu ra xong trước khi làm video mới.|Wait for the current output to finish before making a new video.
 Hàng đợi đang chạy. Dừng hàng đợi trước khi làm video mới.|The queue is running. Stop the queue before making a new video.
-Tab «So sánh song song» cần FFmpeg để ghép video. Chọn ffmpeg.exe (cùng thư mục ffprobe.exe) ở «Kết nối & cài đặt».|The “Side-by-side” tab needs FFmpeg to assemble the video. Choose ffmpeg.exe (in the same folder as ffprobe.exe) under “Connection & settings”.
+Tab «So sánh song song» cần FFmpeg để ghép video. Chọn file ffmpeg (cùng thư mục với ffprobe) ở «Kết nối & cài đặt».|The “Side-by-side” tab needs FFmpeg to assemble the video. Choose the ffmpeg file (in the same folder as ffprobe) under “Connection & settings”.
 Chưa cài giọng Microsoft (miễn phí). Bấm «Cài giọng miễn phí» ở mục Giọng đọc, đợi cài xong rồi làm video.|Microsoft voices (free) are not installed. Click “Install free voices” in the Narration voice section, wait for the install to finish, then make the video.
 Không mở được file nhạc nền. Chọn lại file nhạc.|Cannot open the music file. Choose the music file again.
 Chờ xử lý hiện tại hoàn tất.|Wait for the current task to finish.

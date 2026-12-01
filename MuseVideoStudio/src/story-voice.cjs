@@ -7,6 +7,7 @@ const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { randomUUID, createHash } = require('node:crypto');
 const { command } = require('./merge.cjs');
+const { parseSayVoices } = require('./mac-support.cjs');
 
 const ENGINES = ['none', 'windows', 'edge', 'clone', 'preset'];
 const { LANGS, MULTI_LABEL, STATIC, VIENEU_PRESETS } = require('./voice-data.cjs');
@@ -83,6 +84,7 @@ const SAPI_LIST = `Add-Type -AssemblyName System.Speech
 (New-Object System.Speech.Synthesis.SpeechSynthesizer).GetInstalledVoices() | Where-Object { $_.Enabled } | ForEach-Object { $_.VoiceInfo.Name + '|' + $_.VoiceInfo.Culture.Name + '|' + $_.VoiceInfo.Gender }
 `;
 
+const MISSING_PYTHON_MAC = 'Chưa thấy Python 3.10–3.13 trên máy. Cài Python 3.12 (python.org/downloads, bản macOS) hoặc mở Terminal gõ «brew install python@3.12», rồi bấm Cài giọng miễn phí lại. Giọng có sẵn của máy vẫn dùng được không cần Python.';
 const MISSING_PYTHON = 'Chưa thấy Python 3.10–3.13 trên máy. Cài Python 3.12 (python.org/downloads), nhớ tick «Add python.exe to PATH», rồi bấm Cài giọng miễn phí lại. Giọng Windows có sẵn vẫn dùng được không cần Python.';
 
 function tail(text, n = 600) { return String(text || '').trim().slice(-n); }
@@ -133,7 +135,7 @@ function createVoiceService({ dataDir, getFfmpeg = () => 'ffmpeg', platform = pr
   const readyFile = path.join(dataDir, 'voice-ready.json');
   const catalogFile = path.join(dataDir, 'ms-voices.json');
   const cacheDir = path.join(dataDir, 'voice-cache');
-  const win = platform === 'win32';
+  const win = platform === 'win32', mac = platform === 'darwin';
   const venvPython = win ? path.join(envDir, 'Scripts', 'python.exe') : path.join(envDir, 'bin', 'python');
   const state = { setupBusy: false, setupMessage: '', setupError: '', ready: { edge: false, clone: false }, clones: [], windowsVoices: [], loadedModel: false, catalog: null, catalogBusy: false, catalogError: '' };
   let edgeCache = { source: null, list: EDGE_VOICES };
@@ -205,7 +207,8 @@ function createVoiceService({ dataDir, getFfmpeg = () => 'ffmpeg', platform = pr
   }
 
   async function findPython() {
-    const names = win ? [['py', '-3.12'], ['py', '-3.11'], ['py', '-3.10'], ['py', '-3.13'], ['python'], ['python3']] : [['python3.12'], ['python3.11'], ['python3.10'], ['python3.13'], ['python3'], ['python']];
+    const names = win ? [['py', '-3.12'], ['py', '-3.11'], ['py', '-3.10'], ['py', '-3.13'], ['python'], ['python3']] : [['python3.12'], ['python3.11'], ['python3.10'], ['python3.13'], ['python3'], ['python'],
+      ...(mac ? ['3.12', '3.11', '3.13', '3.10'].flatMap(v => [['/opt/homebrew/bin/python' + v], ['/usr/local/bin/python' + v], ['/Library/Frameworks/Python.framework/Versions/' + v + '/bin/python3']]) : [])];
     for (const [file, ...extra] of names) {
       try {
         const r = await runner(file, [...extra, '--version'], { timeout: 15000 });
@@ -226,7 +229,7 @@ function createVoiceService({ dataDir, getFfmpeg = () => 'ffmpeg', platform = pr
     try {
       say('Đang tìm Python…');
       const py = await findPython();
-      if (!py) throw Error(MISSING_PYTHON);
+      if (!py) throw Error(mac ? MISSING_PYTHON_MAC : MISSING_PYTHON);
       await fs.mkdir(dataDir, { recursive: true });
       await fs.writeFile(helperFile, await fs.readFile(helperSource, 'utf8'), 'utf8');
       const engines = { edge: false, clone: false };
@@ -263,6 +266,12 @@ function createVoiceService({ dataDir, getFfmpeg = () => 'ffmpeg', platform = pr
   function cancelSetup() { setupController?.abort(); }
 
   async function listWindowsVoices() {
+    if (mac) {   // giọng có sẵn của macOS: `say -v ?`
+      const r = await runner('say', ['-v', '?'], { timeout: 30000 }).catch(() => ({ code: 1, out: '' }));
+      state.windowsVoices = r.code === 0 ? parseSayVoices(r.out) : [];
+      notify();
+      return state.windowsVoices;
+    }
     if (!win) { state.windowsVoices = []; return []; }
     const file = path.join(dataDir, 'sapi-list.ps1');
     await fs.mkdir(dataDir, { recursive: true });
@@ -352,9 +361,11 @@ function createVoiceService({ dataDir, getFfmpeg = () => 'ffmpeg', platform = pr
     }
     const todo = jobs.filter(j => !cached.has(j.id));
     const jobFile = path.join(dir, `job-${randomUUID().slice(0, 6)}.json`);
-    let run, ref = '';
-    if (engine === 'windows') {
-      if (!win) throw Error('Giọng Windows chỉ có trên Windows.');
+    let run, ref = '', sayRun = false;
+    if (engine === 'windows' && mac) {
+      sayRun = true;   // giọng có sẵn của macOS (lệnh say), đọc từng cảnh rồi đổi sang wav bằng FFmpeg
+    } else if (engine === 'windows') {
+      if (!win) throw Error('Giọng có sẵn của máy chỉ dùng được trên Windows hoặc macOS.');
       await fs.writeFile(jobFile, JSON.stringify({ voice: voice || '', items: jobs }), 'utf8');
       const script = path.join(dataDir, 'sapi-speak.ps1');
       await fs.writeFile(script, SAPI_SCRIPT, 'utf8');
@@ -378,7 +389,22 @@ function createVoiceService({ dataDir, getFfmpeg = () => 'ffmpeg', platform = pr
       if (!cacheable) return;
       for (const job of todo) if (done.has(job.id)) await fs.copyFile(job.out, job.cache).catch(() => {});
     };
-    const result = todo.length ? await runner(run.file, run.args, {
+    const sayJobs = async list => {
+      for (const job of list) {
+        if (signal?.aborted) throw Object.assign(Error('Đã dừng.'), { name: 'AbortError' });
+        if (!/[\p{L}\p{N}]/u.test(job.text)) { skipped.add(job.id); continue; }
+        const txt = job.out + '.txt', aiff = job.out + '.aiff';
+        await fs.writeFile(txt, job.text, 'utf8');
+        const r = await runner('say', [...(voice ? ['-v', String(voice)] : []), '-o', aiff, '-f', txt], { timeout: 300000, signal }).catch(error => { if (error.name === 'AbortError') throw error; throw Error('Không chạy được giọng của máy: ' + error.message); });
+        await fs.rm(txt, { force: true });
+        if (r.code !== 0) throw Error('Giọng của máy không đọc được (' + r.code + '): ' + tail(r.err || r.out));
+        await command(getFfmpeg(), ['-hide_banner', '-loglevel', 'error', '-nostdin', '-y', '-i', aiff, job.out], 120000);
+        await fs.rm(aiff, { force: true });
+        done.add(job.id); onProgress(`Đã đọc ${done.size}/${jobs.length} cảnh`);
+      }
+      return { code: 0, out: '', err: '' };
+    };
+    const result = todo.length ? (sayRun ? await sayJobs(todo) : await runner(run.file, run.args, {
       timeout: 3600000, signal,
       env: { PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1', HF_HUB_DISABLE_XET: '1', HF_HUB_DISABLE_PROGRESS_BARS: '1', HF_HUB_DISABLE_TELEMETRY: '1', TOKENIZERS_PARALLELISM: 'false' },
       onLine: line => {
@@ -389,7 +415,7 @@ function createVoiceService({ dataDir, getFfmpeg = () => 'ffmpeg', platform = pr
         else if (msg.done !== undefined) { done.add(String(msg.done)); onProgress(`Đã đọc ${done.size}/${jobs.length} cảnh`); }
         else if (msg.skip !== undefined) { skipped.add(String(msg.skip)); onProgress(`Bỏ qua cảnh ${jobs.find(j => j.id === String(msg.skip))?.label || msg.skip}: lời đọc không có chữ để đọc`); }
       }
-    }).catch(error => { if (error.name === 'AbortError') throw error; throw Error('Không chạy được giọng đọc: ' + error.message); }).finally(saveCache) : { code: 0, out: '', err: '' };
+    }).catch(error => { if (error.name === 'AbortError') throw error; throw Error('Không chạy được giọng đọc: ' + error.message); }).finally(saveCache)) : { code: 0, out: '', err: '' };
     await fs.rm(jobFile, { force: true });
     if (failure) throw Error(failure);
     if (result.code !== 0) throw Error('Giọng đọc thất bại (' + result.code + '): ' + tail(result.err || result.out));
@@ -415,4 +441,4 @@ function createVoiceService({ dataDir, getFfmpeg = () => 'ffmpeg', platform = pr
   return { load, status, setup, cancelSetup, refreshCatalog, findPython, listWindowsVoices, addClone, removeClone, synth, preview, venvPython, helperFile };
 }
 
-module.exports = { createVoiceService, exec, parseVersion, inRange, slug, ENGINES, EDGE_VOICES, PRESETS, buildEdgeVoices, localeCode, TEMPOS, TEMPO_MIN, TEMPO_MAX, VOLUME_MAX, normTempo, normVolume, CLONE_SECONDS, MISSING_PYTHON };
+module.exports = { createVoiceService, exec, parseVersion, inRange, slug, ENGINES, EDGE_VOICES, PRESETS, buildEdgeVoices, localeCode, TEMPOS, TEMPO_MIN, TEMPO_MAX, VOLUME_MAX, normTempo, normVolume, CLONE_SECONDS, MISSING_PYTHON, MISSING_PYTHON_MAC };

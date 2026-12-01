@@ -142,6 +142,19 @@ Node22 trở lên: `npm ci`, `npm test`, `npm run test:ui`, `npm run dist:win`. 
 
 Các test đơn vị kiểm tra import60 cảnh, mapping ảnh, hủy job đang chờ, xóa hàng loạt, vòng đời cửa sổ, phiên mã hóa, mở Muse không phụ thuộc IP, trial/key và QR. Test trình duyệt không gọi dịch vụ Muse hoặc ngân hàng. Bản Windows unsigned được build qua GitHub Actions, tải ở Releases.
 
+## Update 1.24.0
+
+**Bản chạy trên MacBook (macOS 12 trở lên): file `.dmg` cho chip Apple M1–M4 và cho Mac Intel.** Cùng một app, cùng tính năng; tải ở trang bản phát hành `muse-studio-v1.24.0`.
+
+- **Cài và mở lần đầu:** mở `.dmg`, kéo «Muse Video Studio» vào Applications. App chưa có chữ ký Apple Developer (tốn phí hằng năm) nên macOS chặn lần đầu: vào **Cài đặt hệ thống → Quyền riêng tư & Bảo mật → kéo xuống bấm «Vẫn mở» (Open Anyway)** cho Muse Video Studio, hoặc mở Terminal gõ `xattr -cr "/Applications/Muse Video Studio.app"` rồi mở lại. Chỉ cần làm một lần.
+- **FFmpeg đã đi kèm trong app** (bản riêng cho chip M và Intel), tự nhận khi mở lần đầu; nếu máy đã có Homebrew ffmpeg thì cũng nhận. Vẫn chọn tay được ở «Kết nối & cài đặt».
+- **Menu và phím tắt macOS:** có menu ứng dụng nên Cmd+C / Cmd+V / Cmd+A / Cmd+Z chạy trong các ô nhập.
+- **PATH khi mở từ Dock/Finder** được bổ sung thư mục Homebrew và Python.org, nên «Cài giọng miễn phí» tìm thấy Python 3.10–3.13 dù app không mở từ Terminal. Chưa có Python thì thông báo chỉ cách cài (python.org hoặc `brew install python@3.12`).
+- **Giọng đọc có sẵn của Mac** (lệnh `say`, chạy offline) dùng được ở mục giọng «có sẵn của máy», không cần Python. Muốn tiếng Việt thì thêm giọng Linh trong Cài đặt hệ thống → Trợ năng → Nội dung được đọc. Giọng Microsoft (edge-tts), VieNeu và clone vẫn cần Python như bản Windows.
+- **Mã máy/giấy phép:** Mac dùng mã phần cứng riêng (IOPlatformUUID), nên key cấp cho máy Windows không dùng chung cho Mac; cần cấp key mới cho Mac.
+- Chữ hướng dẫn chọn file ffmpeg/trình duyệt không còn «.exe».
+- **Kiểm chứng:** CI chạy trên máy macOS thật của GitHub (Apple Silicon): test mã hỗ trợ Mac, dựng app, ký ad-hoc, mở app đã đóng gói và kiểm tra cửa sổ chính tải được, ffmpeg/ffprobe đi kèm chạy được. **Chưa thử trên MacBook của người dùng** (tạo video thật với Muse, nghe thử giọng, kéo thả file…); gặp lỗi gửi ảnh chụp màn hình kèm nội dung lỗi. Bản Intel chỉ kiểm tra được ở bước đóng gói, chưa chạy thử.
+
 ## Update 1.23.1
 
 **«Hoạt hình hài vui» · «Cà khịa – rượt đuổi»: sát video mẫu hơn (ếch – ốc sên – lươn điện – vịt – nhím – rái cá).** Phản hồi: hành động trong phim vô nghĩa. Xem lại từng cảnh của video mẫu và siết công thức:

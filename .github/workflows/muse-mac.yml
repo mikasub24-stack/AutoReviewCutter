@@ -1,0 +1,72 @@
+name: Build Muse Video Studio macOS
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, muse-video-studio]
+    paths:
+      - 'MuseVideoStudio/src/**'
+      - 'MuseVideoStudio/package.json'
+      - 'MuseVideoStudio/package-lock.json'
+      - 'MuseVideoStudio/tools/mac-after-pack.cjs'
+      - 'MuseVideoStudio/tools/fetch-mac-ffmpeg.sh'
+      - 'MuseVideoStudio/tools/test-mac-app.cjs'
+      - '.github/workflows/muse-mac.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  mac:
+    runs-on: macos-14
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: MuseVideoStudio
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: MuseVideoStudio/package-lock.json
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Test macOS support code
+        run: node --test test/mac-support.test.cjs test/mac-build.test.cjs test/story-voice.test.cjs
+      - name: Run the wider unit suite on macOS (informational)
+        continue-on-error: true
+        run: npm test 2>&1 | tail -60
+      - name: Fetch bundled FFmpeg
+        run: bash tools/fetch-mac-ffmpeg.sh
+      - name: Build macOS app (Apple Silicon + Intel)
+        run: npm run dist:mac 2>&1 | tee mac-build.log
+      - name: Launch the packaged app
+        run: node tools/test-mac-app.cjs "dist/mac-arm64/Muse Video Studio.app"
+      - name: List artifacts
+        run: ls -la dist/*.dmg dist/*.zip
+      - name: Upload macOS artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: MuseVideoStudio-macOS
+          path: |
+            MuseVideoStudio/dist/MuseVideoStudio-*-Mac-*.dmg
+            MuseVideoStudio/dist/MuseVideoStudio-*-Mac-*.zip
+          if-no-files-found: error
+          retention-days: 30
+      - name: Publish macOS downloads
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          if ! gh release view "muse-studio-v$version" > /dev/null 2>&1; then
+            gh release create "muse-studio-v$version" --target "$GITHUB_SHA" --title "Muse Video Studio V1 — $version" --notes "Muse Video Studio $version. Windows: Setup.exe. macOS: .dmg for Apple Silicon (arm64) and Intel (x64), ad-hoc signed, not notarized: on first open use System Settings > Privacy & Security > Open Anyway (or run: xattr -cr \"/Applications/Muse Video Studio.app\")." || gh release view "muse-studio-v$version" > /dev/null
+          fi
+          gh release upload "muse-studio-v$version" dist/MuseVideoStudio-*-Mac-*.dmg dist/MuseVideoStudio-*-Mac-*.zip --clobber
+      - name: Retain build log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mac-build-log
+          path: MuseVideoStudio/mac-build.log
+          if-no-files-found: ignore

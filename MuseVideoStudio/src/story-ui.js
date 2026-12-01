@@ -648,7 +648,7 @@
       voiceSignature = signature;
       const remembered = (saved.voices || {})[e];
       const nodes = []; let group = null, groupName;
-      for (const [value, label, , groupLabel] of (choices.length ? choices : [[ '', e === 'none' ? '—' : e === 'clone' ? 'Chưa có giọng clone' : e === 'windows' ? 'Không thấy giọng Windows' : 'Chưa có giọng' ]])) {
+      for (const [value, label, , groupLabel] of (choices.length ? choices : [[ '', e === 'none' ? '—' : e === 'clone' ? 'Chưa có giọng clone' : e === 'windows' ? (state?.story?.voice?.platform === 'darwin' ? 'Không thấy giọng của máy' : 'Không thấy giọng Windows') : 'Chưa có giọng' ]])) {
         const o = el('option', '', label); o.value = value;
         if (groupLabel) {
           if (!group || groupName !== groupLabel) { group = document.createElement('optgroup'); group.label = groupLabel; groupName = groupLabel; nodes.push(group); }
@@ -682,11 +682,12 @@
     else if (e === 'preset') info = '25 giọng Việt có sẵn của VieNeu: miễn phí, chạy offline trên máy, không cần file mẫu. Chỉ dành cho tiếng Việt (ngôn ngữ khác dùng giọng Microsoft). Lần nghe/xuất đầu tiên phải tải mô hình nên lâu.';
     else if (e === 'clone' && !ready.clone) info = 'Chưa cài giọng clone. Bấm «Cài giọng miễn phí» (cần Python 3.10–3.13 và mạng; lần đầu tải mô hình nên lâu).';
     else if (e === 'clone' && !choices.length) info = 'Chưa có giọng clone. Mở mục «Clone giọng của bạn» và thêm file ghi âm mẫu.';
-    else if (e === 'windows' && v.platform !== 'win32') info = 'Giọng có sẵn chỉ có trên Windows.';
+    else if (e === 'windows' && v.platform !== 'win32' && v.platform !== 'darwin') info = 'Giọng có sẵn chỉ có trên Windows và macOS.';
+    else if (e === 'windows' && !choices.length && v.platform === 'darwin') info = 'Mac chưa liệt kê được giọng đọc nào. Thêm giọng trong Cài đặt hệ thống → Trợ năng → Nội dung được đọc → Giọng nói hệ thống, hoặc dùng giọng Microsoft.';
     else if (e === 'windows' && !choices.length) info = 'Windows chưa có giọng đọc nào. Thêm giọng tiếng Việt trong Cài đặt Windows → Ngôn ngữ, hoặc dùng giọng Microsoft.';
     else if (e === 'clone') info = 'Giọng clone chạy ngay trên máy, miễn phí, dành cho tiếng Việt (ngôn ngữ khác dùng giọng Microsoft hoặc giọng Windows). Lần nghe/xuất đầu tiên phải tải mô hình nên lâu.';
     else if (e === 'edge') info = `Giọng Microsoft miễn phí: ${catalog.count || choices.length} giọng, nhiều ngôn ngữ (✓ = hợp ngôn ngữ kịch bản), cần có mạng khi đọc. ${catalog.error ? catalog.error : catalog.live ? 'Danh sách tải từ Microsoft.' : ready.edge ? 'Đang dùng danh sách có sẵn; bấm «Tải lại danh sách giọng» khi có mạng để có đủ giọng.' : ''}`.trim();
-    else info = 'Giọng Windows có sẵn, chạy offline. Chất lượng tiếng Việt tùy giọng bạn đã cài.';
+    else info = v.platform === 'darwin' ? 'Giọng có sẵn của Mac (lệnh say), chạy offline. Muốn tiếng Việt: thêm giọng Linh trong Cài đặt hệ thống → Trợ năng → Nội dung được đọc. Chất lượng tùy giọng bạn đã cài.' : 'Giọng Windows có sẵn, chạy offline. Chất lượng tiếng Việt tùy giọng bạn đã cài.';
     $('storyVoiceInfo').textContent = info;
     const box = $('storyClones');
     const clones = v.clones || [];
