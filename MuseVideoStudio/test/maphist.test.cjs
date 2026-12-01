@@ -1166,6 +1166,33 @@ test('tách nền chân dung: chỉ bỏ nền đen nối liền mép ảnh, gi�
   assert.equal(at(light, 3, 3), 255);
 });
 
+test('tách nền chân dung: tượng đá có bóng đen mịn nối ra vùng tối ngoài rìa thì hốc tối bên trong KHÔNG bị lủng (bản đồ không lộ qua mặt)', () => {
+  const { cutBackground } = require('../src/maphist-draw.js');
+  const N = 320, d = new Uint8ClampedArray(N * N * 4);
+  const inside = (x, y) => Math.hypot((x - 170) / 85, (y - 140) / 105) < 1 || (y > 230 && x > 60 && x < 300 + (y - 230) * 0.5);   // đầu + vai
+  const pockets = [[200, 78, 20], [205, 125, 11], [195, 170, 14]];   // mũ / hốc mắt / cổ áo: tối đen, kín bên trong
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const i = (y * N + x) * 4; let v = 7 + Math.round(8 * Math.hypot(x - 170, y - 140) / 200);
+    if (inside(x, y)) {
+      v = 14 + Math.round(206 * Math.min(1, Math.max(0, (x - 85) / 170)));   // sáng bên phải, tối MỊN dần sang trái (không có mép rõ với nền)
+      for (const [px, py, pr] of pockets) if (Math.hypot(x - px, y - py) < pr) v = 8;
+      if (y > 72 && y < 84 && x >= 105 && x <= 200) v = 8;     // kẽ tối hẹp nối từng hốc ra vùng tối bên trái
+      if (y > 120 && y < 130 && x >= 105 && x <= 205) v = 8;
+      if (y > 165 && y < 175 && x >= 105 && x <= 195) v = 8;
+    }
+    d[i] = d[i + 1] = d[i + 2] = v; d[i + 3] = 255;
+  }
+  const at = (x, y) => d[(y * N + x) * 4 + 3];
+  assert.equal(cutBackground(d, N, N, {}), true);
+  for (const [x, y] of pockets) assert.equal(at(x, y), 255, `hốc tối (${x},${y}) phải giữ đục, không bị lủng`);
+  assert.equal(at(3, 3), 0, 'góc nền trong suốt'); assert.equal(at(310, 20), 0);
+  assert.equal(at(100, 140), 0, 'vùng tối ngoài rìa (không phân biệt được với nền) vẫn bị bỏ');
+  assert.equal(at(240, 140), 255, 'phần sáng của mặt đục'); assert.equal(at(200, 260), 255, 'vai đục');
+  // nền xa nhân vật không còn quầng đục
+  let halo = 0; for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (!inside(x, y) && Math.hypot(x - 170, y - 140) > 130 && y < 225 && at(x, y) > 8) halo++;
+  assert.equal(halo, 0, 'không có quầng nền đục');
+});
+
 // ---------- khung dọc 9:16 (Shorts, TikTok, Reels) ----------
 test('khung dọc 9:16: tùy chọn, dòng thời gian 1080×1920, camera ôm đúng khung hẹp, hashtag #Shorts', () => {
   assert.equal(Plan.options({}).aspect, '16:9', 'mặc định vẫn là khung ngang');

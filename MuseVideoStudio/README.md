@@ -142,6 +142,23 @@ Node22 trở lên: `npm ci`, `npm test`, `npm run test:ui`, `npm run dist:win`. 
 
 Các test đơn vị kiểm tra import60 cảnh, mapping ảnh, hủy job đang chờ, xóa hàng loạt, vòng đời cửa sổ, phiên mã hóa, mở Muse không phụ thuộc IP, trial/key và QR. Test trình duyệt không gọi dịch vụ Muse hoặc ngân hàng. Bản Windows unsigned được build qua GitHub Actions, tải ở Releases.
 
+## Update 1.23.1
+
+**«Hoạt hình hài vui» · «Cà khịa – rượt đuổi»: sát video mẫu hơn (ếch – ốc sên – lươn điện – vịt – nhím – rái cá).** Phản hồi: hành động trong phim vô nghĩa. Xem lại từng cảnh của video mẫu và siết công thức:
+
+- **Đòn trả đũa đến từ sức mạnh ẩn của chính con vật bị trêu** (ốc sên lộ cơ bắp quăng ếch, lươn phóng điện, nhím xù gai, mật ong kéo đàn ong), không phải tai nạn ngẫu nhiên hay đồ vật từ đâu chui ra.
+- **Nguyên nhân hiện ra trước hậu quả:** cảnh ngay trước tai nạn phải gieo dấu hiệu (giọt mật nhỏ xuống đầu ếch, mắt lươn lấp ló trong khe đá) để tai nạn thấy hợp lý.
+- **Cảnh chuyển chỗ:** giữa hai nơi luôn có cảnh ngắn nhân vật bay hoặc lăn mờ chuyển động (cuộn tròn lăn dốc, chấm nhỏ giữa trời) rồi mới đáp xuống chỗ mới.
+- **Mọi hành động có lý do nhìn thấy được** (muốn đồ ăn, trả thù, trốn thoát, khoe khoang), kèm bảng biểu cảm hoạt hình để chọn thay vì bịa (lưỡi dãn như thun, phồng tròn, bẹp như bánh, lăn như quả bóng, cơ bắp nổi lên, bóng xương khi bị điện giật, mắt xoáy, cắm đầu xuống đất, lông dựng đứng).
+- **Bạn đồng hành không bị nhét vào mọi cảnh**, chỉ xuất hiện khi có việc làm (phản ứng, giúp, hoặc làm rối thêm); như video mẫu, nhân vật chính đi một mình phần lớn phim.
+- **Chưa kiểm chứng với Muse thật:** các sửa này nằm ở kịch bản và lời nhắc; chất lượng hình động (nhân vật giữ nguyên dáng, cử động có hồn) vẫn do mô hình video của Muse quyết định.
+
+**«Bản đồ lịch sử»: sửa tách nền chân dung bị lủng (thumbnail «Chiến dịch» và chibi).** Phản hồi: chân dung tượng đá trên thumbnail bị khoét lỗ, bản đồ đỏ/xanh lộ ra qua mặt, mũ và cổ áo.
+
+- **Nguyên nhân:** hàm tách nền cho vùng tối lan từ rìa ảnh vào trong theo bóng đen mịn; tượng đá có bóng đổ tối nối liền ra nền nên các hốc tối bên trong (mũ, hốc mắt, cổ áo) bị coi là nền và thành trong suốt.
+- **Cách sửa:** bịt các kẽ hẹp giữa các điểm sáng (≈7% cạnh ngắn của ảnh), cho nền lan lại từ mép nhưng không qua chỗ đã bịt; hốc tối chỉ nối với ngoài bằng kẽ hẹp thì giữ đục. Phần tối nằm hở rộng ra ngoài rìa (không phân biệt được với nền) vẫn bị bỏ như cũ. Test mới dựng lại đúng ca lỗi bằng ảnh giả (bản cũ lủng cả ba hốc, bản mới giữ đục).
+- **Lời nhắc vẽ tốt hơn:** chân dung dặn Muse giữ đá luôn xám nhạt kể cả chỗ bóng đổ (không đen) để cả hình người tách khỏi nền đen; chibi dặn không mặc đồ đen tuyền. Chân dung đã vẽ trước đây vẫn dùng được; muốn ảnh sạch hơn thì bấm «Tạo lại thumbnail» để Muse vẽ chân dung mới.
+
 ## Update 1.23.0
 
 **«Bản đồ lịch sử»: nhân vật chibi đứng trên bản đồ (bước 2) và ảnh thật chèn vào cảnh cắt (bước 3) của video ngắn kiểu mẫu.** Phản hồi: muốn video bản đồ có nhân vật hoạt hình nhỏ đứng trên lãnh thổ và có ảnh thật xen giữa như video mẫu.

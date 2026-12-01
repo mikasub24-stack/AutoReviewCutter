@@ -39,8 +39,23 @@
   const shade = (hex, k) => rgbHex(hexRgb(hex).map(v => k < 0 ? v * (1 + k) : v + (255 - v) * k));
 
   // Chia tiêu đề thành 1–3 dòng cân đối (ưu tiên ngắt sau : – — ,) rồi chọn cỡ chữ lớn nhất cho vừa maxW; dòng ít hơn được ưu tiên nếu chữ còn đủ to.
+  // Đóng hình nhị phân bằng ô vuông bán kính r (nở rồi co, dùng ảnh tích phân nên O(n)): lấp các khe hẹp hơn 2r giữa các điểm sáng.
+  function closeMask(mask, w, h, r) {
+    const W1 = w + 1, S = new Int32Array(W1 * (h + 1)), count = (x0, y0, x1, y1) => S[(y1 + 1) * W1 + x1 + 1] - S[y0 * W1 + x1 + 1] - S[(y1 + 1) * W1 + x0] + S[y0 * W1 + x0];
+    const integral = m => { for (let y = 0; y < h; y++) { let row = 0; for (let x = 0; x < w; x++) { row += m[y * w + x]; S[(y + 1) * W1 + x + 1] = S[y * W1 + x + 1] + row; } } };
+    const dil = new Uint8Array(w * h), out = new Uint8Array(w * h);
+    integral(mask);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) dil[y * w + x] = count(Math.max(0, x - r), Math.max(0, y - r), Math.min(w - 1, x + r), Math.min(h - 1, y + r)) > 0 ? 1 : 0;
+    integral(dil);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const x0 = Math.max(0, x - r), y0 = Math.max(0, y - r), x1 = Math.min(w - 1, x + r), y1 = Math.min(h - 1, y + r);
+      out[y * w + x] = count(x0, y0, x1, y1) === (x1 - x0 + 1) * (y1 - y0 + 1) ? 1 : 0;
+    }
+    return out;
+  }
   // Tách nền chân dung (Muse được dặn vẽ trên nền đen): chỉ bỏ vùng tối NỐI LIỀN với mép trên/trái của ảnh (rồi mép phải/dưới nếu ảnh không bị cắt ở đó).
   // Điểm tối nằm TRONG nhân vật (tóc, râu, hốc mắt, bóng áo) vẫn đục; sát mép nhân vật chuyển trong suốt mềm vài điểm ảnh để không để quầng đen. Trả về false nếu nền không tối (giữ nguyên ảnh).
+  // Chống «lủng»: tượng đá / áo tối có bóng đổ đen mịn nối sang vùng tối ngoài rìa; nền chỉ được lan qua kẽ giữa các điểm SÁNG khi kẽ rộng hơn 2r (r ≈ 7% cạnh ngắn). Hốc tối chỉ nối với ngoài bằng kẽ hẹp thì giữ đục.
   function cutBackground(d, w, h, edges) {
     const n = w * h; if (!(n > 0)) return false;
     const v = new Uint8Array(n); for (let i = 0, j = 0; i < n; i++, j += 4) v[i] = Math.max(d[j], d[j + 1], d[j + 2]);
@@ -63,6 +78,32 @@
       if (x < w - 1 && !bg[i + 1] && ok(i + 1, i)) { bg[i + 1] = 1; q[qt++] = i + 1; }
       if (i >= w && !bg[i - w] && ok(i - w, i)) { bg[i - w] = 1; q[qt++] = i - w; }
       if (i < n - w && !bg[i + w] && ok(i + w, i)) { bg[i + w] = 1; q[qt++] = i + w; }
+    }
+    // Chống lủng: «nền thô» ở trên có thể chui qua bóng đen mịn vào hốc tối bên trong nhân vật. Bịt các kẽ hẹp giữa điểm sáng, cho nền lan lại từ mép nhưng KHÔNG qua chỗ đã bịt,
+    // rồi nới thêm r+2 điểm ảnh để lấy lại các vịnh hẹp ở mép nhân vật. Hốc tối nằm sau kẽ hẹp thì không còn là nền.
+    const bgRaw = bg.slice(), r = clamp(Math.round(.07 * Math.min(w, h)), 4, 64), B = T2, bright = new Uint8Array(n);
+    let nb = 0; for (let i = 0; i < n; i++) if (v[i] >= B) { bright[i] = 1; nb++; }
+    if (nb > 0) {
+      const seal = closeMask(bright, w, h, r);
+      bg.fill(0); qh = 0; qt = 0;
+      for (const i of seeds) if (bgRaw[i] && !seal[i] && !bg[i]) { bg[i] = 1; q[qt++] = i; }
+      while (qh < qt) {
+        const i = q[qh++], x = i % w;
+        if (x > 0 && !bg[i - 1] && bgRaw[i - 1] && !seal[i - 1]) { bg[i - 1] = 1; q[qt++] = i - 1; }
+        if (x < w - 1 && !bg[i + 1] && bgRaw[i + 1] && !seal[i + 1]) { bg[i + 1] = 1; q[qt++] = i + 1; }
+        if (i >= w && !bg[i - w] && bgRaw[i - w] && !seal[i - w]) { bg[i - w] = 1; q[qt++] = i - w; }
+        if (i < n - w && !bg[i + w] && bgRaw[i + w] && !seal[i + w]) { bg[i + w] = 1; q[qt++] = i + w; }
+      }
+      const dist = new Uint8Array(n), reach = r + 2, edge = [];
+      for (let i = 0; i < qt; i++) { const k = q[i], x = k % w; if ((x > 0 && bgRaw[k - 1] && !bg[k - 1]) || (x < w - 1 && bgRaw[k + 1] && !bg[k + 1]) || (k >= w && bgRaw[k - w] && !bg[k - w]) || (k < n - w && bgRaw[k + w] && !bg[k + w])) edge.push(k); }
+      qh = 0; qt = 0; for (const k of edge) q[qt++] = k;
+      while (qh < qt) {
+        const i = q[qh++], x = i % w, dn = dist[i]; if (dn >= reach) continue;
+        if (x > 0 && !bg[i - 1] && bgRaw[i - 1]) { bg[i - 1] = 1; dist[i - 1] = dn + 1; q[qt++] = i - 1; }
+        if (x < w - 1 && !bg[i + 1] && bgRaw[i + 1]) { bg[i + 1] = 1; dist[i + 1] = dn + 1; q[qt++] = i + 1; }
+        if (i >= w && !bg[i - w] && bgRaw[i - w]) { bg[i - w] = 1; dist[i - w] = dn + 1; q[qt++] = i - w; }
+        if (i < n - w && !bg[i + w] && bgRaw[i + w]) { bg[i + w] = 1; dist[i + w] = dn + 1; q[qt++] = i + w; }
+      }
     }
     const band = new Uint8Array(n), ref = new Uint8Array(n);   // band 1..4 = cách nền 1..4 điểm ảnh; ref = độ sáng nền gần nhất
     for (let k = 1; k <= 4; k++) for (let i = 0; i < n; i++) {

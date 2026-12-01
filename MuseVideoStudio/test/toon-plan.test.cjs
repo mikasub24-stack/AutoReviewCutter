@@ -232,6 +232,18 @@ test('công thức cà khịa – rượt đuổi (rút từ video mẫu ếch):
   assert.ok(T.MAX_CAST >= 8, 'mỗi loài bị chọc là một nhân vật phụ có ảnh riêng');
 });
 
+test('cà khịa: đòn trả đũa đến từ sức mạnh ẩn của con vật bị trêu, nguyên nhân hiện trước hậu quả, có cảnh bay/lăn chuyển chỗ, bạn đồng hành chỉ vào cảnh khi có việc làm, hành động nào cũng có lý do nhìn thấy được (rút từ video mẫu ếch – ốc sên – lươn điện)', () => {
+  const bible = T.buildBibleInstruction({ story: 'satire', pace: 'fast', minutes: 8 }, { marker: 'z' });
+  for (const part of ["VICTIM'S HIDDEN POWER", 'flexes bodybuilder muscles', 'eel hiding in a rock crevice', 'CAUSE BEFORE THE EFFECT', 'TRANSIT scene', 'never a random accident']) assert.ok(bible.includes(part), 'bible thiếu ' + part);
+  assert.ok(!/in nearly EVERY scene/.test(bible), 'không còn ép bạn đồng hành vào gần mọi cảnh');
+  assert.match(bible, /optionally a tiny SIDEKICK[^.]*ONLY in the beats where it has a JOB/);
+  const config = T.options({ topic: 'x', genre: 'toon', minutes: 8, story: 'satire', pace: 'fast' });
+  const parsed = T.parseBible(require('./fixtures/toon-fake-muse.cjs').bibleText(120, 8), { minutes: 8, story: 'satire' }, { lenient: true });
+  const ch = parsed.chapters[2], txt = T.buildChapterInstruction(config, parsed, { marker: 'z', chapter: ch, range: [ch.from, ch.from + 3], previous: [] });
+  for (const part of ['HIDDEN POWER', 'planted visibly in the scene BEFORE it fires', 'TRANSIT scene of the hero in the air or rolling', 'EVERY ACTION HAS A VISIBLE MOTIVE', 'X-ray skeleton flash', 'bodybuilder muscles popping out', 'appears only in the beats where it has a JOB']) assert.ok(txt.includes(part), 'chương thiếu ' + part);
+  assert.ok(!/are in EVERY scene except WIDE scenes and CAST: NONE scenes, the sidekick visible ON/.test(txt), 'bạn đồng hành không còn bắt buộc có mặt ở mọi cảnh');
+});
+
 test('truyện cà khịa là MỘT chuỗi liên hoàn: cảnh sau là hệ quả của cảnh trước, cuối chương văng hero sang chỗ mới, vết tích mang theo, ảnh mốc của cảnh cắt vẽ đúng khoảnh khắc ngay sau', async () => {
   const bible = T.buildBibleInstruction({ story: 'satire', pace: 'fast', minutes: 8 }, { marker: 'z' });
   for (const part of ['UNBROKEN DOMINO CHAIN', 'the viewer never wonders how the hero got there']) assert.ok(bible.includes(part), 'thiếu ' + part);
