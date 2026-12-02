@@ -937,12 +937,13 @@
       sc._t = tt;
       x.setTransform(1, 0, 0, 1, 0, 0); x.globalAlpha = 1; x.globalCompositeOperation = 'source-over'; x.fillStyle = '#efe2c9'; x.fillRect(0, 0, W, H);
       const states = sc.actors.map(a => Object.assign({ id: a.id, a }, actorState(a, sc, lt, pl)));
-      const cam = cameraOf(sc, lt, dur, states);
+      const cam = forced ? thumbCam(forced, states) : cameraOf(sc, lt, dur, states);
+      view = { cam, states };
       const sway = Math.sin(tt * 2.1) * 2.4 + Math.sin(tt * 5.3) * 0.9, roll = Math.sin(tt * 2.1 + 0.6) * 0.0016;
       const tod = sc.tod || 'day';
       // người nói + độ mở miệng
       const cap = (sc.captions || []).find(c => tt >= c.t0 && tt <= c.t1);
-      let speaker = cap ? speakerOf(sc, cap) : null;
+      let speaker = cap && !forced ? speakerOf(sc, cap) : null;
       if (speaker) { const sp = quoteSpan(cap.text), pr = (tt - cap.t0) / Math.max(0.2, cap.t1 - cap.t0); if (sp && (pr < sp[0] - 0.03 || pr > sp[1] + 0.02)) speaker = null; }
       const amp = speaker ? talkAmp(sc, tt) : 0;
       const bf = style.boil ? Math.floor(tt * style.boil) : 0;
@@ -985,7 +986,7 @@
           return [pt[0] + ox, pt[1] + oy];
         };
         const o = { x: s.X + sway2, hipY: s.hipY, f: s.f, pal: a.pal, seed: a.seed, legs: s.legs, hl: hand(s.hl, -1, s.hlRest, s.lapL), hr: hand(s.hr, 1, s.hrRest, s.lapR), hold: s.hold, down: s.down, expr: s.expr,
-          look: [s.f * 0.4 + sacX, (s.down ? 0.9 : 0.1) + sacY], tilt: s.tilt + wander + Math.sin(tt * 9 + a.idx) * 0.03 * talking + nod * 0.04 - Math.max(0, pop) * 0.05, blink: blinkOf(a.seed, tt) && !s.expr.shut,
+          look: [s.f * 0.4 + sacX, (s.down ? 0.9 : 0.1) + sacY], tilt: s.tilt + wander + Math.sin(tt * 9 + a.idx) * 0.03 * talking + nod * 0.04 - Math.max(0, pop) * 0.05, blink: !forced && blinkOf(a.seed, tt) && !s.expr.shut,
           t: tt, shrug: s.shrug, cupTilt: s.cupTilt, slump: s.down * 8 - breath * 1.5, headDy: s.down * 24 + Math.sin(tt * 10 + a.idx) * 3 * talking + nod * 7 - breath * 1.1, headDx: -sway2 * 0.35 + Math.sin(tt * 1.1 + ph) * 2, hpOn: s.hpOn, photo: s.photo, talk: talking };
         o.hl = [o.hl[0] + sway2, o.hl[1]]; o.hr = [o.hr[0] + sway2, o.hr[1]];      // chân giữ nguyên chỗ; chỉ thân + tay đưa theo
         const jump = Math.max(0, pop) * 15 + Math.min(0, pop) * 6;
@@ -1053,8 +1054,106 @@
       if (!nxt) { const fo = seg(t, sc.t1 - 0.5, sc.t1); if (fo > 0.01) { x.save(); x.globalAlpha = fo; x.fillStyle = '#1b120c'; x.fillRect(0, 0, W, H); x.restore(); } }
     }
 
+    // ====================================================================== ẢNH BÌA YOUTUBE (16:9)
+    // Một khung hình tĩnh «dừng ở khoảnh khắc cảm xúc»: máy quay ép cận mặt (hoặc cảnh hai người), mặt lệch sang một bên, bên kia để chữ hook thật to có viền tối.
+    // Không có chuyển cảnh, chữ phụ đề, miệng nói hay chớp mắt; màu được đẩy đậm hơn video một chút để nổi bật khi thu nhỏ trong danh sách đề xuất.
+    let forced = null, view = null;
+    const THUMB_FONT = '"MapImpact", "LifeImpact", "Arial Black", "Segoe UI Black", Impact, "DejaVu Sans", sans-serif';
+    const THUMB_THEMES = [
+      { fill: '#ffffff', accent: '#ffd23f', stroke: '#1c0f08' },
+      { fill: '#ffd23f', accent: '#ffffff', stroke: '#1c0f08' },
+      { fill: '#ffffff', accent: '#ff6b4a', stroke: '#1c0f08' }
+    ];
+    function thumbCam(spec, states) {
+      const f = states.find(s => s.id === spec.focus) || states[0], o = states.find(s => s.id === spec.other && s.id !== f.id) || states.find(s => s.id !== f.id);
+      let S, cx, cy, ty = 0.47;
+      const headY = f.hipY - 268;
+      if (spec.type === 'two' && o) { const dx = Math.abs(f.X - o.X); S = clamp(1850 / (dx + 430), 1.5, 2.5); cx = (f.X + o.X) / 2; cy = (f.hipY + o.hipY) / 2 - 262; ty = 0.38; }
+      else if (spec.type === 'medium') { S = 2.0; cx = f.X; cy = headY; }
+      else {
+        S = spec.zoom || 3.0;
+        const wantX = (f.X > 960 ? 0.70 : 0.30) * 1920;       // mặt nằm phía nó đang đứng; chữ chiếm phía còn lại
+        cx = f.X - (wantX - 960) / S; cy = headY;
+      }
+      cy = cy - (ty * 1080 - 540) / S;      // đưa mặt lên đúng độ cao mong muốn trên màn hình
+      cx = clamp(cx, 960 / S, 1920 - 960 / S); cy = clamp(cy, 540 / S, 1080 - 540 / S);
+      return { S, cx, cy, vz: 0, mv: 'glide' };
+    }
+    function thumbLines(text, maxLines) {
+      const ws = String(text).toUpperCase().split(/\s+/).filter(Boolean);
+      if (!ws.length) return [];
+      let best = null;
+      const rec = (i, left, cur) => {
+        if (i === ws.length) { const w = Math.max(...cur.map(l => l.join(' ').length)); if (!best || w < best.w) best = { w, lines: cur.map(l => l.join(' ')) }; return; }
+        if (cur.length && cur[cur.length - 1].length < 99) { const c2 = cur.map((l, k) => k === cur.length - 1 ? [...l, ws[i]] : l); rec(i + 1, left, c2); }
+        if (cur.length < left) rec(i + 1, left, [...cur, [ws[i]]]);
+      };
+      rec(0, Math.min(maxLines, ws.length), []);
+      return best ? best.lines : [ws.join(' ')];
+    }
+    function drawThumb(spec) {
+      const sc = tl && tl.scenes[clamp(Math.round(spec.scene || 0), 0, tl.scenes.length - 1)];
+      if (!sc) throw Error('Không có cảnh để làm ảnh bìa.');
+      const dur = sc.t1 - sc.t0, lt = clamp(spec.lt == null ? dur * 0.45 : spec.lt, 0, dur);
+      forced = Object.assign({ type: 'close' }, spec);
+      try {
+        x.setTransform(1, 0, 0, 1, 0, 0); x.globalAlpha = 1; x.globalCompositeOperation = 'source-over';
+        renderScene(sc.t0 + lt, sc, lt);
+      } finally { forced = null; }
+      x.setTransform(1, 0, 0, 1, 0, 0); x.globalAlpha = 1; x.globalCompositeOperation = 'source-over';
+      // đẩy màu và tương phản
+      if (!snapA) { snapA = mk(); snapA.width = W; snapA.height = H; }
+      const g = snapA.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, W, H); g.drawImage(canvas, 0, 0);
+      x.save(); x.filter = 'saturate(1.3) contrast(1.1) brightness(1.04)'; x.drawImage(snapA, 0, 0); x.restore();
+      // mặt nằm ở đâu trên màn hình → chữ đặt phía còn lại
+      const fs = view && view.states.find(z => z.id === (spec.focus)) || (view && view.states[0]);
+      const cam = view.cam, sx = W / 1920, sy = H / 1080;
+      const face = fs ? [((fs.X - cam.cx) * cam.S + 960) * sx, ((fs.hipY - 268 - cam.cy) * cam.S + 540) * sy] : [W / 2, H / 2];
+      const bottom = spec.type === 'two' && view.states.length > 1;
+      const side = bottom ? 'bottom' : (face[0] < W / 2 ? 'right' : 'left');
+      // viền tối + lớp phủ phía có chữ cho chữ luôn đọc được
+      const vg = x.createRadialGradient(W / 2, H / 2, H * 0.5, W / 2, H / 2, H * 1.05); vg.addColorStop(0, 'rgba(20,8,2,0)'); vg.addColorStop(1, 'rgba(20,8,2,.5)');
+      x.fillStyle = vg; x.fillRect(0, 0, W, H);
+      let box;
+      if (bottom) { const gr = x.createLinearGradient(0, H * 0.58, 0, H); gr.addColorStop(0, 'rgba(18,8,3,0)'); gr.addColorStop(0.55, 'rgba(18,8,3,.62)'); gr.addColorStop(1, 'rgba(18,8,3,.8)'); x.fillStyle = gr; x.fillRect(0, H * 0.58, W, H * 0.42); box = { x0: W * 0.05, x1: W * 0.95, y0: H * 0.66, y1: H * 0.96, maxLines: 2 }; }
+      else {
+        const gr = x.createLinearGradient(side === 'left' ? 0 : W, 0, side === 'left' ? W * 0.62 : W * 0.38, 0); gr.addColorStop(0, 'rgba(18,8,3,.72)'); gr.addColorStop(1, 'rgba(18,8,3,0)'); x.fillStyle = gr; x.fillRect(0, 0, W, H);
+        box = side === 'left' ? { x0: W * 0.04, x1: W * 0.52, y0: H * 0.12, y1: H * 0.88, maxLines: 3 } : { x0: W * 0.48, x1: W * 0.96, y0: H * 0.12, y1: H * 0.88, maxLines: 3 };
+      }
+      const theme = THUMB_THEMES[((spec.theme || 0) % THUMB_THEMES.length + THUMB_THEMES.length) % THUMB_THEMES.length];
+      const lines = thumbLines(spec.text || '', box.maxLines);
+      let font = 0, lineH = 0;
+      if (lines.length) {
+        x.save(); x.font = '900 100px ' + THUMB_FONT;
+        const wmax = Math.max(...lines.map(l => x.measureText(l).width)); x.restore();
+        const bw = box.x1 - box.x0 - 40, bh = box.y1 - box.y0;
+        font = Math.floor(Math.min(bw / wmax * 100, bh / (lines.length * 1.04) , side === 'bottom' ? H * 0.2 : H * 0.3));
+        lineH = font * 1.04;
+        const cx = (box.x0 + box.x1) / 2, cyT = (box.y0 + box.y1) / 2, top = cyT - lines.length * lineH / 2 + lineH / 2;
+        x.save(); x.translate(cx, cyT); x.rotate(side === 'bottom' ? -0.012 : (side === 'left' ? -0.035 : 0.035)); x.translate(-cx, -cyT);
+        x.font = '900 ' + font + 'px ' + THUMB_FONT; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round'; x.miterLimit = 2;
+        const lastLine = lines.length - 1;
+        lines.forEach((ln, i) => {
+          const y = top + i * lineH;
+          // chữ cuối của dòng cuối đổi màu nhấn (một từ duy nhất thì cả chữ là màu nhấn)
+          const parts = ln.split(' '), accentLast = i === lastLine && (parts.length > 1 || lines.length === 1);
+          const tot = x.measureText(ln).width, sp = x.measureText(' ').width;
+          x.textAlign = 'left'; let px = cx - tot / 2;
+          parts.forEach((w, k) => {
+            const ww = x.measureText(w).width, isAcc = accentLast && k === parts.length - 1;
+            x.lineWidth = Math.max(10, font * 0.15); x.strokeStyle = theme.stroke; x.shadowColor = 'rgba(0,0,0,.55)'; x.shadowBlur = font * 0.12; x.shadowOffsetY = font * 0.06; x.strokeText(w, px, y);
+            x.shadowColor = 'transparent'; x.fillStyle = isAcc ? theme.accent : theme.fill; x.fillText(w, px, y);
+            px += ww + sp;
+          });
+        });
+        x.restore();
+      }
+      return { side, face: face.map(Math.round), font: Math.round(font), lines, scene: sc.n != null ? sc.n : Math.round(spec.scene || 0) };
+    }
+    function thumbFonts() { const d = canvas.ownerDocument; return d && d.fonts && d.fonts.load ? Promise.all(['900 100px MapImpact', '900 100px LifeImpact'].map(f => d.fonts.load(f).catch(() => null))) : Promise.resolve(); }
+
     function setTimeline(t) { tl = t; style = STYLES[t && t.style] || STYLES.flat; for (const k of Object.keys(places)) delete places[k]; }
-    return { setTimeline, drawFrame, sceneAt, helpers: G, placeSlots: name => Object.assign({}, placeOf(name).slots) };
+    return { setTimeline, drawFrame, drawThumb, thumbFonts, sceneAt, helpers: G, placeSlots: name => Object.assign({}, placeOf(name).slots) };
   }
 
   return { create, registerPlace, STYLES, ROLES, FACES, POSES, roleOf, faceOf, poseOf, FLOOR, TRANS, vocabulary: () => ({ roles: Object.keys(ROLES), faces: Object.keys(FACES), poses: Object.keys(POSES), places: Object.keys(placeFactories) }) };

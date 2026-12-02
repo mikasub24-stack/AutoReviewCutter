@@ -294,7 +294,8 @@
     return [
       'Bạn là chuyên gia đặt tiêu đề YouTube cho kênh «The Quiet Years» (truyện đời thường bằng tranh minh họa, khán giả 50–70 tuổi nói tiếng Anh). Dựa vào truyện ở dưới, viết 10 tiêu đề tiếng Anh khác nhau.',
       'QUY TẮC: 45–90 ký tự; cụ thể (nêu đúng khoảnh khắc/chi tiết của truyện), gợi tò mò nhưng KHÔNG đánh lừa, không viết hoa toàn bộ, không emoji; đa dạng khung câu.',
-      'Trả lời DUY NHẤT một khối JSON: {"titles":["...","..."],"best":<số thứ tự tiêu đề hút nhấp nhất, 1–10>,"safe":<số thứ tự tiêu đề trung thực nhất>,"reason":"<1–2 câu tiếng Việt vì sao>"}',
+      'Viết thêm 3 dòng chữ cho ẢNH BÌA (chữ in to trên hình): mỗi dòng 2–4 từ tiếng Anh, tối đa 24 ký tự, là khoảnh khắc/câu nói/lời hỏi gây tò mò hoặc đau lòng nhất của truyện (ví dụ: "SHE NEVER CALLED", "WHO WAS HE?", "I WAS WRONG"). Ba dòng phải khác góc nhìn nhau, KHÔNG chép lại tiêu đề, không emoji, không dấu chấm cuối.',
+      'Trả lời DUY NHẤT một khối JSON: {"titles":["...","..."],"best":<số thứ tự tiêu đề hút nhấp nhất, 1–10>,"safe":<số thứ tự tiêu đề trung thực nhất>,"reason":"<1–2 câu tiếng Việt vì sao>","thumbs":["<chữ ảnh bìa 1>","<chữ ảnh bìa 2>","<chữ ảnh bìa 3>"]}',
       ...tail(marker),
       ...(fix ? ['', 'SỬA LỖI:', fix] : []),
       '', `TÊN HIỆN TẠI: ${script.title}`, '', 'TRUYỆN:', story, marker ? `MSEND${marker}` : ''
@@ -422,7 +423,93 @@
     const titles = (Array.isArray(raw.titles) ? raw.titles : []).map(t => flat(t)).filter(t => t.length >= 25 && t.length <= 120);
     if (titles.length < 5) throw fixable('Muse viết quá ít tiêu đề.', `Chỉ có ${titles.length} tiêu đề hợp lệ (mỗi tiêu đề 25–120 ký tự). Viết lại đủ 10 tiêu đề.`);
     const pick = v => { const n = Math.round(num(v, 0)); return n >= 1 && n <= titles.length ? n : 0; };
-    return { titles, best: pick(raw.best) || 1, safe: pick(raw.safe), reason: flat(raw.reason).slice(0, 600) };
+    const thumbs = []; for (const t of Array.isArray(raw.thumbs) ? raw.thumbs : []) { const c = thumbTextOf(t); if (c && !thumbs.some(o => o.toLowerCase() === c.toLowerCase())) thumbs.push(c); }
+    return { titles, best: pick(raw.best) || 1, safe: pick(raw.safe), reason: flat(raw.reason).slice(0, 600), thumbs: thumbs.slice(0, 3) };
+  }
+
+  // ---------------------------------------------------------------- ảnh bìa YouTube
+  // Chữ trên ảnh bìa: 1–5 từ, ≤ 26 ký tự, không dấu chấm cuối, không ngoặc kép. Trả '' nếu không dùng được.
+  function thumbTextOf(text) {
+    let t = flat(text).replace(/^[“”"'‘’`\s]+|[“”"'‘’`\s]+$/g, '').replace(/[.。]+$/g, '').replace(/\s*[—–-]\s*$/, '');
+    if (!t || /[<>{}\[\]]/.test(t)) return '';
+    const n = words(t);
+    if (n < 1 || n > 5 || t.length > 26 || t.length < 3) return '';
+    if (!/[A-Za-zÀ-ỹ]/.test(t)) return '';
+    return t;
+  }
+  const STOP_LEAD = /^(the|a|an)\s+/i;
+  // 3 chữ ảnh bìa cho truyện: ưu tiên chữ Muse đã viết (list.thumbs), rồi câu thoại ngắn gay cấn trong truyện, rồi mệnh đề của tiêu đề / hook.
+  function thumbTexts(script, list = null, n = 3) {
+    const out = [], seen = new Set();
+    const add = (t, from) => { const c = thumbTextOf(t); if (!c) return; const k = c.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); if (!k || seen.has(k)) return; seen.add(k); out.push({ text: c, from }); };
+    for (const t of (list && Array.isArray(list.thumbs) ? list.thumbs : [])) add(t, 'muse');
+    // câu thoại ngắn trong ngoặc kép (2–5 từ), ưu tiên có ? hoặc ! và nằm ở nửa sau truyện (gần cao trào)
+    const quotes = [];
+    (script.scenes || []).forEach((sc, i) => {
+      for (const m of String(sc.narration || '').matchAll(/[“"]([^”"]{6,40}?)[”"]/g)) {
+        const q = flat(m[1]); if (words(q) < 2 || words(q) > 5) continue;
+        const late = (script.scenes.length > 1 ? i / (script.scenes.length - 1) : 0.5);
+        quotes.push({ q: q.replace(/[,;:]+$/, ''), w: (/[?!]$/.test(q) ? 2 : 0) + (late > 0.35 ? 1 : 0) + (late > 0.55 && late < 0.9 ? 1 : 0) + (/\b(you|never|why|who|please|sorry|mother|father|wife|husband|love)\b/i.test(q) ? 0.7 : 0) });
+      }
+    });
+    quotes.sort((a, b) => b.w - a.w);
+    for (const q of quotes) { if (out.length >= n) break; add(q.q.replace(/[,.]+$/, ''), 'quote'); }
+    // tiêu đề / hook: mệnh đề ngắn nguyên vẹn (cắt ở : — , | ?), không bắt đầu bằng từ nối
+    const clauses = [];
+    for (const src of [script.title, script.hook]) for (const part of flat(src).split(/\s*[:—–|]\s*|,\s+|(?<=[?!])\s+/)) { const c = flat(part).replace(STOP_LEAD, ''); if (c && !/^(and|but|so|then|or|because|which)\b/i.test(c)) clauses.push(c); }
+    for (const c of clauses) { if (out.length >= n) break; if (words(c) <= 5) add(c, 'title'); }
+    // câu dài: 4 từ đầu rồi «…» (không kết thúc bằng từ nối): «I waited forty years…»
+    const LINK_END = /\b(a|an|the|of|to|and|or|for|in|on|at|my|his|her|our|with|that|who|when|from|by|never|was|is)$/i;
+    for (const src of [script.hook && flat(script.hook).split(/(?<=[.!?])\s+/)[0], script.title]) {
+      if (out.length >= n) break;
+      const full = flat(src); if (words(full) <= 5) continue;
+      let w = full.split(' ').slice(0, 4).join(' ').replace(/[,;:.!?]+$/, '');
+      while (LINK_END.test(w) && w.includes(' ')) w = w.replace(/\s+\S+$/, '');
+      add(w + '…', 'title');
+    }
+    return out.slice(0, n);
+  }
+
+  const THUMB_FACE = { surprise: 3, sad: 2.8, laugh: 2.6, worried: 2.2, stiff: 2.2, grin: 1.2, smile: 0.7, think: 0.6 };
+  const THUMB_FX = { exclaim: 1.2, question: 1, sweat: 0.8, heart: 0.8, idea: 0.6, sparkle: 0.4 };
+  // Chọn n khoảnh khắc đáng làm ảnh bìa từ dòng thời gian đã dựng: nét mặt mạnh nhất (ngạc nhiên, buồn, cười phá, lo), có dấu !/?, gần cao trào ~60% truyện.
+  // Mỗi ảnh một cảnh khác nhau, khác nét mặt / nhân vật nếu được. Kết quả: [{ scene, lt, focus, other, face, fx, type }], type = close | two | medium.
+  function thumbMoments(timeline, n = 3) {
+    const scenes = (timeline && timeline.scenes) || [];
+    if (!scenes.length) return [];
+    const cands = [];
+    scenes.forEach((sc, si) => {
+      const dur = sc.t1 - sc.t0, pos = scenes.length > 1 ? si / (scenes.length - 1) : 0.5, peak = 1 - Math.min(1, Math.abs(pos - 0.62) * 1.25);
+      const ids = (sc.actors || []).map(a => a.id);
+      (sc.actors || []).forEach(a => (a.keys || []).forEach(k => {
+        const w = THUMB_FACE[k.face]; if (!w) return;
+        const lt = clamp(clamp(k.f || 0, 0, 1) * dur + 0.55, 0.9, Math.max(0.9, dur - 0.9));
+        const other = ids.find(i => i !== a.id) || '';
+        cands.push({ scene: si, lt: +lt.toFixed(2), focus: a.id, other, face: k.face, fx: k.fx || '', score: w + (k.fx ? (THUMB_FX[k.fx] || 0) : 0) + peak * 0.9 + (a.id === 'me' ? 0.3 : 0) + (other ? 0.25 : 0) });
+      }));
+    });
+    cands.sort((a, b) => b.score - a.score || a.scene - b.scene);
+    const picked = [];
+    // lượt 1: mỗi ảnh một cảnh, ưu tiên nét mặt / nhân vật chưa dùng (ứng viên trùng nét mặt phải điểm cao hơn hẳn mới lấy); lượt 2: bỏ ràng buộc nét mặt, vẫn mỗi cảnh một ảnh
+    for (const strict of [true, false]) {
+      for (const c of cands) {
+        if (picked.length >= n) break;
+        if (picked.some(p => p.scene === c.scene)) continue;
+        if (strict) { const sameFace = picked.filter(p => p.face === c.face).length, sameWho = picked.filter(p => p.focus === c.focus).length; if (sameFace && c.score - sameFace * 1.4 - sameWho * 0.5 < 1.2) continue; }
+        picked.push(c);
+      }
+    }
+    // thiếu khoảnh khắc cảm xúc: lấy cảnh ở 25% / 55% / 80% truyện, người chính, nét mặt đang có
+    for (const frac of [0.55, 0.25, 0.8, 0.4, 0.7]) {
+      if (picked.length >= n) break;
+      const si = clamp(Math.round(frac * (scenes.length - 1)), 0, scenes.length - 1);
+      if (picked.some(p => p.scene === si)) continue;
+      const sc = scenes[si], a = (sc.actors || []).find(z => z.id === 'me') || (sc.actors || [])[0]; if (!a) continue;
+      const dur = sc.t1 - sc.t0, other = (sc.actors || []).map(z => z.id).find(i => i !== a.id) || '';
+      picked.push({ scene: si, lt: +clamp(dur * 0.45, 0.9, Math.max(0.9, dur - 0.9)).toFixed(2), focus: a.id, other, face: '', fx: '', score: 0 });
+    }
+    picked.sort((a, b) => b.score - a.score);
+    return picked.slice(0, n).map((p, i) => ({ scene: p.scene, lt: p.lt, focus: p.focus, other: p.other, face: p.face, fx: p.fx, type: i === 1 && p.other ? 'two' : 'close' }));
   }
 
   // ---------------------------------------------------------------- chuẩn hóa kịch bản (thô → dùng được), kèm danh sách cảnh báo
@@ -565,6 +652,6 @@
     STYLE_IDS, options, problems, sceneCount, words, flat, splitSentences, sentenceTimes, captionPieces, estimateSpoken,
     placeOf, roleOf, poseOf, faceOf, camOf, todOf, slotFor,
     buildOutlineInstruction, buildScenesInstruction, buildTitlesInstruction, extractJson, parseOutline, parseScenes, checkScenes, fixText, assemble, parseTitles,
-    normalizeScript, compile, publishPack
+    normalizeScript, compile, publishPack, thumbTextOf, thumbTexts, thumbMoments
   };
 });

@@ -5,6 +5,7 @@ const Plan = require('./life-plan.js');
 const FOLDER = 'TruyenDoiThuong';
 const lifeFolder = (output, id) => require('node:path').join(output, FOLDER, String(id || 'Truyen').replace(/[^\w-]/g, '') || 'Truyen');
 const MUSIC_EXT = /\.(mp3|wav|m4a|aac|ogg|flac)$/i;
+const THUMBS = 3;   // số ảnh bìa mỗi truyện
 
 function createLifeFeature({ fs, path, getSettings, getVoice, notify, save, atomic, freeStoryId, trashSaved, dialog, shell, getMain, ui = (vi, en) => vi, guard, writer, service, checkFfmpeg = async () => {}, downloads = () => '' }) {
   let state = { busy: false, phase: '', progress: '', error: '', runId: '' };
@@ -44,7 +45,7 @@ function createLifeFeature({ fs, path, getSettings, getVoice, notify, save, atom
     if (!raw) throw Error(ui('Chưa có truyện.', 'There is no story yet.'));
     const { script } = Plan.normalizeScript(raw);
     const out = await writer.titles({ script });
-    meta.titleList = { titles: out.titles.map(t => ({ t })), best: out.best, safe: out.safe, reason: out.reason, at: Date.now() };
+    meta.titleList = { titles: out.titles.map(t => ({ t })), best: out.best, safe: out.safe, reason: out.reason, thumbs: Array.isArray(out.thumbs) ? out.thumbs : [], at: Date.now() };
     await save(); notify();
     return out;
   }
@@ -174,6 +175,37 @@ function createLifeFeature({ fs, path, getSettings, getVoice, notify, save, atom
       const id = String(data?.runId || ''), meta = runs()[id];
       if (!meta) throw Error(ui('Không thấy truyện này.', 'That story was not found.'));
       return runTitles(id);
+    },
+    // Ảnh bìa YouTube: giao diện vẽ ảnh JPEG (cùng bộ vẽ với video) rồi gửi về đây để lưu cạnh video: <thư mục truyện>/anh-bia/anh-bia-N.jpg.
+    lifeThumbSet: async data => {
+      const id = String(data?.runId || ''), meta = runs()[id];
+      if (!meta) throw Error(ui('Không thấy truyện này.', 'That story was not found.'));
+      const index = Math.round(Number(data?.index));
+      if (!(index >= 0 && index < THUMBS)) throw Error(ui('Số thứ tự ảnh bìa không hợp lệ.', 'Invalid thumbnail number.'));
+      const image = data?.image, buf = Buffer.isBuffer(image) ? image : image instanceof ArrayBuffer ? Buffer.from(image) : ArrayBuffer.isView(image) ? Buffer.from(image.buffer, image.byteOffset, image.byteLength) : null;
+      if (!buf || buf.length < 2000 || buf.length > 8 * 1024 * 1024 || buf[0] !== 0xff || buf[1] !== 0xd8) throw Error(ui('Ảnh bìa không hợp lệ (cần ảnh JPEG).', 'Invalid thumbnail (a JPEG image is required).'));
+      const dir = path.join(dirOf(id), 'anh-bia'), file = path.join(dir, `anh-bia-${index + 1}.jpg`);
+      await fs.mkdir(dir, { recursive: true });
+      await fs.writeFile(file + '.tmp', buf); await fs.rename(file + '.tmp', file);
+      const sp = data?.spec && typeof data.spec === 'object' ? data.spec : {}, id24 = v => String(v || '').replace(/[^\w-]/g, '').slice(0, 24);
+      const spec = { scene: Math.max(0, Math.min(999, Math.round(Number(sp.scene)) || 0)), lt: Math.max(0, Math.min(600, Number(sp.lt) || 0)), focus: id24(sp.focus), other: id24(sp.other), type: ['close', 'two', 'medium'].includes(sp.type) ? sp.type : 'close', theme: Math.max(0, Math.min(2, Math.round(Number(sp.theme)) || 0)) };
+      const list = Array.isArray(meta.thumbs) ? meta.thumbs.slice(0, THUMBS) : [];
+      list[index] = { file, text: String(data?.text == null ? '' : data.text).replace(/\s+/g, ' ').trim().slice(0, 40), spec, at: Date.now() };
+      meta.thumbs = Array.from({ length: Math.max(list.length, index + 1) }, (_, i) => list[i] || null);
+      await save(); notify();
+      return { file };
+    },
+    // «Lưu ảnh bìa…»: hộp «Lưu như…» để chép ảnh bìa ra nơi khác (tên mặc định theo tiêu đề đăng).
+    lifeThumbSave: async data => {
+      const id = String(data?.runId || ''), meta = runs()[id], t = meta && Array.isArray(meta.thumbs) ? meta.thumbs[Math.round(Number(data?.index))] : null;
+      if (!t || !(await isFile(t.file))) throw Error(ui('Chưa có ảnh bìa để lưu. Bấm «Tạo ảnh bìa» trước.', 'There is no thumbnail to save yet. Press “Create thumbnails” first.'));
+      const safeTitle = String((meta.publish && meta.publish.title) || meta.title || meta.name || 'thumbnail').replace(/[\\/:*?"<>|\x00-\x1f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 100) || 'thumbnail';
+      const picked = await dialog.showSaveDialog(getMain(), { title: ui('Lưu ảnh bìa về', 'Save thumbnail'), defaultPath: path.join(downloads(), `${safeTitle} - thumbnail ${Math.round(Number(data.index)) + 1}.jpg`), filters: [{ name: 'JPEG', extensions: ['jpg', 'jpeg'] }] });
+      if (picked.canceled || !picked.filePath) return false;
+      const dest = /\.jpe?g$/i.test(picked.filePath) ? picked.filePath : picked.filePath + '.jpg';
+      if (path.resolve(dest).toLowerCase() !== path.resolve(t.file).toLowerCase()) await fs.copyFile(t.file, dest);
+      shell.showItemInFolder(dest);
+      return { file: dest };
     },
     lifeRemove: async data => {
       const id = String(data?.runId || ''), meta = runs()[id];

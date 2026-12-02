@@ -142,6 +142,17 @@ Node22 trở lên: `npm ci`, `npm test`, `npm run test:ui`, `npm run dist:win`. 
 
 Các test đơn vị kiểm tra import60 cảnh, mapping ảnh, hủy job đang chờ, xóa hàng loạt, vòng đời cửa sổ, phiên mã hóa, mở Muse không phụ thuộc IP, trial/key và QR. Test trình duyệt không gọi dịch vụ Muse hoặc ngân hàng. Bản Windows unsigned được build qua GitHub Actions, tải ở Releases.
 
+## Update 1.26.1
+
+**Tab «Truyện đời thường» có thêm nút «Tạo 3 ảnh bìa»: tool tự vẽ 3 ảnh bìa YouTube 16:9 từ chính truyện (mặt cận ở khoảnh khắc cảm xúc + chữ hook to có viền).**
+
+- **Cách chạy:** bấm «Tạo 3 ảnh bìa» ở thẻ truyện (làm được ngay khi truyện đã viết xong, không cần dựng video). Tool chọn 3 khoảnh khắc ở 3 cảnh khác nhau có nét mặt mạnh nhất (ngạc nhiên, buồn, cười phá, lo lắng, gượng gạo), ưu tiên có dấu !/? và gần cao trào truyện; ảnh 1 và 3 phóng cận mặt, ảnh 2 là cảnh hai người (chữ nằm dải dưới). Mặt nằm về phía nhân vật đang đứng, chữ chiếm phía còn lại; không có chữ phụ đề, miệng nói hay chớp mắt; màu đẩy đậm hơn video một chút để nổi bật khi thu nhỏ.
+- **Chữ trên ảnh:** Muse viết 3 dòng 2–4 từ cùng lúc với 10 tiêu đề (truyện mới, hoặc bấm «Viết lại 10 tiêu đề»). Truyện cũ chưa có thì tool lấy câu thoại ngắn gay cấn trong truyện, rồi mệnh đề của tiêu đề / hook. Ô chữ dưới mỗi ảnh sửa được: gõ chữ mới rồi bấm «Vẽ lại chữ» (giữ nguyên khoảnh khắc).
+- **Lưu:** ảnh JPEG 1920×1080 (dưới 2 MB, đúng giới hạn YouTube) lưu cạnh video trong `<thư mục truyện>/anh-bia/anh-bia-1.jpg … 3.jpg`; nút «Lưu…» chép ra nơi khác, tên mặc định theo tiêu đề đăng.
+- **Kỹ thuật:** vẽ ngay trong giao diện bằng đúng bộ vẽ của video (theo kiểu vẽ đã chọn cho truyện, cả 7 kiểu), không mở cửa sổ ẩn nên bấm là ra sau vài giây.
+- **Kiểm chứng:** 6 test đơn vị mới (chọn chữ, chọn khoảnh khắc, bộ vẽ, lưu ảnh và từ chối ảnh hỏng, nối giao diện) + bài thử giao diện thật `life-thumb-smoke` (Chrome/Edge: bấm nút → 3 JPEG 1920×1080 → sửa chữ → lưu, cả bản tiếng Anh); đã xem bằng mắt ảnh mẫu ở cả 7 kiểu vẽ (mỗi ảnh vẽ khoảng 0,1 giây trong Chrome).
+- **Chưa kiểm chứng:** ảnh bìa có tăng tỉ lệ nhấp thật không (cần đăng thử và so sánh trong YouTube Studio); Muse thật có trả đúng 3 dòng chữ ảnh bìa không (thiếu thì tool dùng chữ dự phòng, không báo lỗi); ảnh mẫu dùng nhân vật và bối cảnh của bộ vẽ hiện tại, mặt người que nhỏ nên vẫn nên xem lại ảnh trước khi đăng.
+
 ## Update 1.26.0
 
 **Ba thay đổi: tab «Truyện đời thường» có chọn kiểu vẽ và nhân vật liền khối; «Hoạt hình hài vui» viết gag cụ thể và nối cảnh chặt hơn; cảnh chờ Muse quá 10 phút tự chuyển sang tài khoản khác.**

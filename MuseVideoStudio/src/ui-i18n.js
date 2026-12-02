@@ -1209,6 +1209,18 @@ Muse đang viết truyện…|Muse is writing the story…
 Truyện chưa viết xong. Bấm «Viết tiếp» để Muse làm tiếp từ chỗ dở (phần đã viết được giữ lại).|The story is not finished. Press “Continue writing” and Muse carries on from where it stopped (what is written is kept).
 Truyện đã sẵn sàng. Bấm «Xem và sửa truyện» để kiểm tra, hoặc «Dựng video» để làm luôn.|The story is ready. Press “Read and edit story” to check it, or “Build video” to go straight on.
 Xem và sửa truyện|Read and edit story
+Tạo 3 ảnh bìa|Create 3 thumbnails
+Vẽ lại 3 ảnh bìa|Redraw the 3 thumbnails
+Đang vẽ ảnh bìa…|Drawing thumbnails…
+Vẽ lại chữ|Redraw text
+Lưu…|Save…
+Chưa có truyện để làm ảnh bìa.|There is no story to make thumbnails from yet.
+Ảnh bìa YouTube 1920×1080 (dưới 2 MB), lưu cạnh video trong thư mục anh-bia. Sửa chữ rồi bấm «Vẽ lại chữ» nếu muốn đổi.|YouTube thumbnails, 1920×1080 (under 2 MB), saved next to the video in the anh-bia folder. Edit the text and press “Redraw text” to change it.
+Chưa có ảnh bìa để lưu. Bấm «Tạo ảnh bìa» trước.|There is no thumbnail to save yet. Press “Create thumbnails” first.
+Lưu ảnh bìa về|Save thumbnail
+Số thứ tự ảnh bìa không hợp lệ.|Invalid thumbnail number.
+Ảnh bìa không hợp lệ (cần ảnh JPEG).|Invalid thumbnail (a JPEG image is required).
+Không mã hóa được ảnh bìa.|Could not encode the thumbnail.
 Xóa truyện này?|Delete this story?
 Muse đang chọn truyện và viết. Tên truyện hiện ở danh sách ngay khi có dàn ý.|Muse is choosing and writing a story. Its title appears in the list as soon as there is an outline.
 Muse đang viết truyện. Các bước vẽ, đọc, ghép nhạc sẽ tự chạy tiếp.|Muse is writing the story. Drawing, narrating and adding music will follow automatically.
@@ -1261,6 +1273,13 @@ Video truyện đã dựng xong|The story video is ready
       [/^(Đang viết truyện|Truyện chưa viết xong|Truyện đã sẵn sàng|Đang dựng video|Đã dựng xong)(?: · (\d+) cảnh)?(?: · (\d+:\d+))?$/,m=>t(m[1])+(m[2]?' · '+m[2]+' scenes':'')+(m[3]?' · '+m[3]:'')],
       [/^Video hoàn chỉnh: (.+)\.$/,m=>'Finished video: '+m[1]+'.'],
       [/^Đã lưu video: (.+)$/,m=>'Video saved: '+m[1]],
+      [/^Đã vẽ (\d+) ảnh bìa\. Xem trong thẻ truyện, bấm «Lưu…» để chép ra nơi khác\.$/,m=>'Drew '+m[1]+' thumbnail(s). See them in the story card; press “Save…” to copy one elsewhere.'],
+      [/^Đã vẽ lại ảnh bìa (\d+)\.$/,m=>'Redrew thumbnail '+m[1]+'.'],
+      [/^Đã lưu ảnh bìa: (.+)$/,m=>'Thumbnail saved: '+m[1]],
+      [/^Không vẽ được ảnh bìa: (.+)$/,m=>'Could not draw the thumbnails: '+m[1]],
+      [/^Không vẽ lại được ảnh bìa: (.+)$/,m=>'Could not redraw the thumbnail: '+m[1]],
+      [/^Ảnh bìa (\d+): (.*)$/,m=>'Thumbnail '+m[1]+': '+m[2]],
+      [/^Chữ trên ảnh bìa (\d+)$/,m=>'Text on thumbnail '+m[1]],
       [/^«(.+)» sẽ bị bỏ khỏi danh sách\.$/,m=>'“'+m[1]+'” will be removed from the list.'],
       [/^Xóa luôn file đã lưu về máy \(thư mục TruyenDoiThuong\/(.+): truyện, lời đọc, video\)$/,m=>'Also delete the files saved on this computer (folder TruyenDoiThuong/'+m[1]+': story, narration, video)'],
       [/^(\d+)\. (.+) · (train|cafe|home|office|museum|street|park)$/,m=>m[1]+'. '+m[2]+' · '+m[3]],
@@ -1322,6 +1341,13 @@ Video truyện đã dựng xong|The story video is ready
       [/^Đã gỡ câu khóa hình dạng nhân vật khỏi (\d+) cảnh \(không còn ảnh tham chiếu\)\.$/,m=>'Removed the character shape lock from '+m[1]+' scene(s) (no reference image any more).'],
       [/^Đã gắn khóa vào (\d+) cảnh\.$/,m=>'Added the lock to '+m[1]+' scene(s).'],
       [/^Đã lưu video: (.+)$/,m=>'Video saved: '+m[1]],
+      [/^Đã vẽ (\d+) ảnh bìa\. Xem trong thẻ truyện, bấm «Lưu…» để chép ra nơi khác\.$/,m=>'Drew '+m[1]+' thumbnail(s). See them in the story card; press “Save…” to copy one elsewhere.'],
+      [/^Đã vẽ lại ảnh bìa (\d+)\.$/,m=>'Redrew thumbnail '+m[1]+'.'],
+      [/^Đã lưu ảnh bìa: (.+)$/,m=>'Thumbnail saved: '+m[1]],
+      [/^Không vẽ được ảnh bìa: (.+)$/,m=>'Could not draw the thumbnails: '+m[1]],
+      [/^Không vẽ lại được ảnh bìa: (.+)$/,m=>'Could not redraw the thumbnail: '+m[1]],
+      [/^Ảnh bìa (\d+): (.*)$/,m=>'Thumbnail '+m[1]+': '+m[2]],
+      [/^Chữ trên ảnh bìa (\d+)$/,m=>'Text on thumbnail '+m[1]],
       [/^Đã tạo thumbnail 1920×1080 kiểu «Trước \/ Sau»\.$/,()=>'Created the 1920×1080 "Before / After" thumbnail.'],
       [/^Đã lưu thumbnail: (.+)$/,m=>'Thumbnail saved: '+m[1]],
       [/^Không hiển thị đầy đủ được thẻ video này(?: \((.+)\))?\. Các nút bên dưới vẫn dùng được\.$/,m=>'This video card could not be shown in full'+(m[1]?' ('+m[1]+')':'')+'. The buttons below still work.'],

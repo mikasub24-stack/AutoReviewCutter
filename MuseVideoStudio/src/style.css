@@ -531,3 +531,8 @@ nav #navTasksCount.hasOpen { background: #e8a24a; color: #2b1a05; }
 
 /* Tab Động vật hoang dã: các ô riêng của từng thể loại ẩn/hiện bằng thuộc tính hidden (không bị display:grid của .storyOptions đè). */
 #wildPanel [hidden] { display: none !important; }
+.lifeThumbs { margin: 10px 0 4px; display: grid; gap: 6px; }
+.lifeThumbGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.lifeThumb { display: grid; gap: 6px; align-content: start; }
+.lifeThumb img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border: 1px solid var(--line); border-radius: 8px; background: #0c2133; }
+.lifeThumb input { width: 100%; box-sizing: border-box; font-size: 14px; font-weight: 600; }

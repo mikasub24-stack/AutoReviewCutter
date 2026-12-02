@@ -11,7 +11,7 @@
   const node = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
   const button = (text, cls, onclick, disabled) => { const b = node('button', cls, text); b.type = 'button'; b.disabled = Boolean(disabled); b.onclick = onclick; return b; };
   const live = Object.assign(document.createElement('img'), { className: 'restoreLive', alt: 'Khung hình đang vẽ' });
-  let liveAt = 0, category = Plan.categoryOf(saved.category) ? saved.category : '', music = saved.music || '', titlesBusy = '', runsKey = '', shownVoiceKey = '', listening = false, audio = null, lastState = null, advancedShown = false;
+  let liveAt = 0, category = Plan.categoryOf(saved.category) ? saved.category : '', music = saved.music || '', titlesBusy = '', thumbBusy = '', thumbDrawer = null, runsKey = '', shownVoiceKey = '', listening = false, audio = null, lastState = null, advancedShown = false;
   const refresh = async () => { runsKey = ''; const st = await call('state'); if (st) render(st); };
   const remember = () => { saved = { ...saved, topic: $('lifeTopic').value, category, minutes: $('lifeMinutes').value, narrator: $('lifeNarrator').value, style: $('lifeStyle').value, tempo: tempo(), musicVolume: musicVolume(), workers: $('lifeWorkers').value, music, auto: $('lifeAuto').checked }; try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch { /* không lưu được thì thôi */ } };
   const tempo = () => Math.min(1.2, Math.max(0.8, Number($('lifeTempo').value) || 1));
@@ -116,10 +116,76 @@
     }
     return box;
   }
+  // ---- ảnh bìa YouTube: vẽ ngay trong giao diện bằng cùng bộ vẽ với video (mặt cận + chữ hook to), 3 ảnh khác nhau, lưu cạnh video
+  const THUMB_N = 3;
+  async function thumbJpeg(canvas) {
+    let bytes = null;
+    for (const q of [0.92, 0.85, 0.78, 0.7]) {
+      const blob = await new Promise(r => canvas.toBlob(r, 'image/jpeg', q));
+      if (!blob) throw Error('Không mã hóa được ảnh bìa.');
+      bytes = new Uint8Array(await blob.arrayBuffer());
+      if (bytes.length <= 1900000) break;      // YouTube nhận ảnh bìa tối đa 2 MB
+    }
+    return bytes;
+  }
+  async function thumbPrepare(id, meta) {
+    const r = await call('lifeScript', { runId: id });
+    if (!r || !r.script) { toast('Chưa có truyện để làm ảnh bìa.'); return null; }
+    const { script } = Plan.normalizeScript(r.script);
+    const tl = Plan.compile(script, { style: meta.style });
+    if (!thumbDrawer) { const canvas = document.createElement('canvas'); thumbDrawer = { canvas, R: window.lifeDraw.create({ canvas, W: 1920, H: 1080 }) }; }
+    thumbDrawer.R.setTimeline(tl);
+    await thumbDrawer.R.thumbFonts();
+    return { script, tl, R: thumbDrawer.R, canvas: thumbDrawer.canvas };
+  }
+  const freshMeta = (id, meta) => (((lastState || {}).life || {}).runs || {})[id] || meta;
+  async function makeThumbs(id, meta) {
+    thumbBusy = id; runsKey = ''; render(lastState);
+    try {
+      const m = freshMeta(id, meta), ctx = await thumbPrepare(id, m);
+      if (!ctx) return;
+      const moments = Plan.thumbMoments(ctx.tl, THUMB_N), texts = Plan.thumbTexts(ctx.script, m.titleList);
+      for (let i = 0; i < moments.length; i++) {
+        const spec = { ...moments[i], theme: i }, text = texts.length ? texts[i % texts.length].text : '';
+        ctx.R.drawThumb({ ...spec, text });
+        await call('lifeThumbSet', { runId: id, index: i, image: await thumbJpeg(ctx.canvas), text, spec });
+        await new Promise(r => setTimeout(r, 0));          // nhường giao diện giữa các ảnh
+      }
+      toast(`Đã vẽ ${moments.length} ảnh bìa. Xem trong thẻ truyện, bấm «Lưu…» để chép ra nơi khác.`);
+    } catch (e) { toast('Không vẽ được ảnh bìa: ' + e.message); }
+    finally { thumbBusy = ''; await refresh(); }
+  }
+  async function redrawThumb(id, meta, index, text) {
+    const m = freshMeta(id, meta), t = m.thumbs && m.thumbs[index];
+    if (!t) return;
+    thumbBusy = id; runsKey = ''; render(lastState);
+    try {
+      const ctx = await thumbPrepare(id, m);
+      if (!ctx) return;
+      ctx.R.drawThumb({ ...t.spec, text });
+      await call('lifeThumbSet', { runId: id, index, image: await thumbJpeg(ctx.canvas), text, spec: t.spec });
+      toast(`Đã vẽ lại ảnh bìa ${index + 1}.`);
+    } catch (e) { toast('Không vẽ lại được ảnh bìa: ' + e.message); }
+    finally { thumbBusy = ''; await refresh(); }
+  }
+  function thumbBox(meta, id) {
+    const box = node('div', 'lifeThumbs'), grid = node('div', 'lifeThumbGrid');
+    box.append(node('small', 'hint', thumbBusy === id ? 'Đang vẽ ảnh bìa…' : 'Ảnh bìa YouTube 1920×1080 (dưới 2 MB), lưu cạnh video trong thư mục anh-bia. Sửa chữ rồi bấm «Vẽ lại chữ» nếu muốn đổi.'));
+    (meta.thumbs || []).forEach((t, i) => {
+      if (!t) return;
+      const fig = node('div', 'lifeThumb'), img = node('img'), input = node('input'), row = node('div', 'publishRow');
+      img.src = localFileUrl(t.file) + '?v=' + (t.at || 0); img.alt = `Ảnh bìa ${i + 1}: ${t.text || ''}`;
+      input.type = 'text'; input.maxLength = 40; input.value = t.text || ''; input.setAttribute('aria-label', `Chữ trên ảnh bìa ${i + 1}`);
+      row.append(button('Vẽ lại chữ', 'secondary', () => redrawThumb(id, meta, i, input.value), Boolean(thumbBusy)), button('Lưu…', 'primary', async () => { const r = await call('lifeThumbSave', { runId: id, index: i }); if (r && r.file) toast('Đã lưu ảnh bìa: ' + r.file); }));
+      fig.append(img, input, row); grid.append(fig);
+    });
+    box.append(grid);
+    return box;
+  }
   function renderRuns(s) {
     const info = s.life || {}, runs = runsOf(s), write = info.write || {}, build = info.build || {};
-    const key = JSON.stringify([Boolean(s.active), Boolean(s.starting), Boolean(s.merging), info.busy, info.phase, info.progress, info.error, info.runId, write.progress, write.done, write.total, build.progress, build.done, build.total, build.previewAt, titlesBusy,
-      runs.map(r => [r.id, r.meta.status || '', r.meta.output || '', r.meta.builtAt || 0, r.meta.error || '', r.meta.name || '', r.meta.publish ? 1 : 0, r.meta.titleList ? r.meta.titleList.at : 0])]);
+    const key = JSON.stringify([Boolean(s.active), Boolean(s.starting), Boolean(s.merging), info.busy, info.phase, info.progress, info.error, info.runId, write.progress, write.done, write.total, build.progress, build.done, build.total, build.previewAt, titlesBusy, thumbBusy,
+      runs.map(r => [r.id, r.meta.status || '', r.meta.output || '', r.meta.builtAt || 0, r.meta.error || '', r.meta.name || '', r.meta.publish ? 1 : 0, r.meta.titleList ? r.meta.titleList.at : 0, (r.meta.thumbs || []).map(t => (t ? t.at : 0)).join(',')])]);
     if (key === runsKey) return;
     runsKey = key;
     const hint = $('lifeRunHint');
@@ -146,6 +212,7 @@
       const extra = [];
       if (building && build.preview) { if (liveAt !== build.previewAt) { live.src = localFileUrl(build.preview); liveAt = build.previewAt; } extra.push(live); } else liveAt = 0;
       if (meta.output && meta.status === 'done' && !building) extra.push(publishBox(meta, id));
+      if (!building && !writing && ((meta.thumbs || []).some(Boolean) || thumbBusy === id)) extra.push(thumbBox(meta, id));
       if (meta.output && meta.status === 'done' && !building) { const video = node('video', 'restoreVideo'); video.controls = true; video.preload = 'metadata'; video.src = localFileUrl(meta.output); extra.push(video); }
       const actions = node('div', 'restoreRunActions');
       const busy = Boolean(info.busy || s.active || s.starting || s.merging || s.packaging);
@@ -158,6 +225,7 @@
             if (r) await refresh();
           }, busy));
           actions.append(button('Xem và sửa truyện', 'secondary', () => openEditor(id), busy));
+          actions.append(button(thumbBusy === id ? 'Đang vẽ ảnh bìa…' : (meta.thumbs || []).some(Boolean) ? 'Vẽ lại 3 ảnh bìa' : 'Tạo 3 ảnh bìa', 'secondary', () => makeThumbs(id, meta), Boolean(thumbBusy)));
         }
         if (meta.status === 'done') {
           actions.append(button('Lưu video…', 'primary', async () => { const r = await call('lifeSave', { runId: id }); if (r && r.file) toast('Đã lưu video: ' + r.file); }));

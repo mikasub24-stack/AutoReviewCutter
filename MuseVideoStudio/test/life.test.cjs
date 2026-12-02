@@ -466,7 +466,7 @@ test('nối vào main.cjs: dùng cùng bộ cửa sổ vẽ nhưng trang và kê
   assert.match(main, /lifeWriter\?\.cancel\(\);lifeService\?\.cancel\(\)/, 'thoát app thì dừng việc đang làm');
   assert.match(main, /lifeFeature\.recover\(\)/);
   const { createLifeFeature } = require('../src/life-main.cjs');
-  const names = ['lifeMake', 'lifeCancel', 'lifeScript', 'lifeSaveScript', 'lifeRender', 'lifeTitles', 'lifeRemove', 'lifeReveal', 'lifeSave'];
+  const names = ['lifeMake', 'lifeCancel', 'lifeScript', 'lifeSaveScript', 'lifeRender', 'lifeTitles', 'lifeRemove', 'lifeReveal', 'lifeSave', 'lifeThumbSet', 'lifeThumbSave'];
   const feature = createLifeFeature({ fs: fs.promises, path, getSettings: () => ({}), getVoice: () => null, notify() {}, save: async () => {}, atomic: async () => {}, freeStoryId: async () => 'x', trashSaved: async () => 0, dialog: {}, shell: {}, getMain: () => null, guard: async () => {}, writer: { busy: false, status: () => ({}), cancel() {} }, service: { busy: false, status: () => ({}), cancel() {} } });
   assert.deepEqual(Object.keys(feature.handlers).sort(), names.slice().sort());
   const allowed = /\['language'[^\]]*\]/.exec(preload)[0];
@@ -616,4 +616,126 @@ test('đường lớn-nhỏ của lời đọc: đo từ file giọng thật b�
   assert.equal(await envelope('ffmpeg', path.join(dir, 'khong-co.wav')), null);
   assert.equal(await envelope('ffmpeg', ''), null);
   fs.rmSync(dir, { recursive: true, force: true });
+});
+
+// ---------- ảnh bìa YouTube ----------
+function storyScript(n = 12) {       // dàn ý phải đủ cảnh cho 6 phút; cắt bớt cảnh sau khi đã chuẩn hóa
+  const script = Plan.normalizeScript(Plan.assemble(Plan.parseOutline(fakeOutline(12), Plan.options({ minutes: 6 })), new Map(Array.from({ length: 12 }, (_, i) => [i + 1, fakeScene(i + 1, PLACE_ORDER[i % 8])])))).script;
+  script.scenes = script.scenes.slice(0, n);
+  return script;
+}
+
+test('ảnh bìa: chữ hook 1–5 từ ≤ 26 ký tự; Muse viết thì dùng, không thì lấy câu thoại gay cấn, rồi tiêu đề; không trùng', () => {
+  assert.equal(Plan.thumbTextOf('“Who was he?”'), 'Who was he?');
+  assert.equal(Plan.thumbTextOf('She never called.'), 'She never called');
+  for (const bad of ['', 'No', 'This sentence has far too many words in it', 'A'.repeat(30), '12345', '<b>x</b> y']) assert.equal(Plan.thumbTextOf(bad), '', JSON.stringify(bad));
+  const script = { title: 'The Letter My Husband Never Sent Me: What I Found at the Station', hook: 'I waited forty years for an answer, and it was in my coat pocket.', scenes: [
+    { narration: 'He said, “Why did you never tell me?” and left.' }, { narration: 'I whispered “I was wrong, Anna.” into the dark.' }, { narration: 'Nothing.' }] };
+  const withMuse = Plan.thumbTexts(script, { thumbs: ['SHE NEVER CALLED', 'she never called!', 'who was he?'] });
+  assert.deepEqual(withMuse.slice(0, 2).map(t => t.text), ['SHE NEVER CALLED', 'who was he?'], 'chữ Muse trước, bỏ chữ trùng');
+  assert.equal(withMuse[0].from, 'muse');
+  const local = Plan.thumbTexts(script);
+  assert.ok(local.length >= 2 && local.every(t => Plan.thumbTextOf(t.text) && t.text.split(' ').length <= 5), JSON.stringify(local));
+  assert.ok(local.some(t => t.from === 'quote'), 'có câu thoại trong truyện');
+  assert.equal(new Set(local.map(t => t.text.toLowerCase())).size, local.length);
+  assert.deepEqual(Plan.thumbTexts({ title: 'Final Goodbye', hook: '', scenes: [] }).map(t => t.text), ['Final Goodbye']);
+  assert.deepEqual(Plan.thumbTexts({ title: '', hook: '', scenes: [] }), []);
+});
+
+test('ảnh bìa: Muse được xin 3 chữ ảnh bìa cùng 10 tiêu đề; thiếu hoặc hỏng thì bỏ qua chứ không báo lỗi', () => {
+  const ask = Plan.buildTitlesInstruction(storyScript(), { marker: 'ab12' });
+  assert.match(ask, /ẢNH BÌA/); assert.match(ask, /"thumbs":\[/);
+  const titles = Array.from({ length: 10 }, (_, i) => `The Day a Stranger Gave Me His Seat, Part ${i + 1}`);
+  const ok = Plan.parseTitles(JSON.stringify({ titles, best: 2, safe: 4, reason: 'r', thumbs: ['SHE NEVER CALLED', 'WHO WAS HE?', 'I WAS WRONG', 'FOURTH ONE HERE'] }));
+  assert.deepEqual(ok.thumbs, ['SHE NEVER CALLED', 'WHO WAS HE?', 'I WAS WRONG'], 'tối đa 3 chữ');
+  assert.deepEqual(Plan.parseTitles(JSON.stringify({ titles, best: 2 })).thumbs, [], 'không có thumbs vẫn đọc được');
+  assert.deepEqual(Plan.parseTitles(JSON.stringify({ titles, thumbs: ['x', 'this one has way too many words to be a hook', 'Okay hook'] })).thumbs, ['Okay hook'], 'chữ không hợp lệ bị bỏ');
+});
+
+test('ảnh bìa: chọn khoảnh khắc cảm xúc, mỗi ảnh một cảnh, thời điểm nằm trong cảnh; thiếu cảm xúc vẫn đủ 3 ảnh', () => {
+  const mk = faces => {
+    const script = storyScript(8);
+    script.scenes.forEach((sc, i) => sc.actors.forEach(a => a.keys.forEach(k => { k.face = faces(i, a.id, k); })));
+    return Plan.compile(script, { durations: script.scenes.map(() => 14) });
+  };
+  const tl = mk((i, id) => id !== 'me' ? 'neutral' : ['neutral', 'worried', 'surprise', 'neutral', 'sad', 'laugh', 'smile', 'neutral'][i]);
+  const m = Plan.thumbMoments(tl, 3);
+  assert.equal(m.length, 3); assert.equal(new Set(m.map(x => x.scene)).size, 3, 'mỗi ảnh một cảnh');
+  for (const x of m) {
+    const sc = tl.scenes[x.scene];
+    assert.ok(x.lt >= 0.9 - 1e-9 && x.lt <= sc.t1 - sc.t0 - 0.9 + 1e-9, 'giây trong cảnh: ' + x.lt);
+    assert.ok(sc.actors.some(a => a.id === x.focus), 'nhân vật có trong cảnh');
+    assert.ok(['surprise', 'sad', 'laugh', 'worried'].includes(x.face), 'nét mặt mạnh: ' + x.face);
+  }
+  assert.equal(m[0].type, 'close'); assert.ok(['two', 'close'].includes(m[1].type)); assert.equal(m[2].type, 'close');
+  assert.equal(m[1].type, m[1].other ? 'two' : 'close');
+  const calm = Plan.thumbMoments(mk(() => 'neutral'), 3);
+  assert.equal(calm.length, 3, 'không có cảm xúc nào vẫn lấy đủ 3 cảnh'); assert.equal(new Set(calm.map(x => x.scene)).size, 3);
+  const same = Plan.thumbMoments(mk((i, id) => id === 'me' ? 'stiff' : 'neutral'), 3);
+  assert.equal(same.length, 3); assert.ok(same.every(x => x.face === 'stiff'), 'cùng một nét mặt vẫn dùng được');
+  assert.deepEqual(Plan.thumbMoments({ scenes: [] }, 3), []); assert.deepEqual(Plan.thumbMoments(null), []);
+  const one = Plan.thumbMoments(Plan.compile(storyScript(1), {}), 3);
+  assert.equal(one.length, 1, 'truyện một cảnh chỉ có một ảnh');
+});
+
+test('ảnh bìa: bộ vẽ ép máy quay cận mặt, chữ nằm phía đối diện mặt (hoặc dải dưới cho cảnh hai người); lỗi thì báo rõ', () => {
+  const script = storyScript(8), tl = Plan.compile(script, { durations: script.scenes.map(() => 14) });
+  const R = lifeDraw.create({ canvas: fakeCanvas() });
+  assert.throws(() => R.drawThumb({ scene: 0, text: 'X' }), /Không có cảnh/, 'chưa nạp dòng thời gian');
+  R.setTimeline(tl);
+  const m = Plan.thumbMoments(tl, 3);
+  const a = R.drawThumb({ ...m[0], theme: 0, text: 'She never called' });
+  assert.ok(['left', 'right'].includes(a.side)); assert.deepEqual(a.lines.join(' '), 'SHE NEVER CALLED'); assert.ok(a.font > 60);
+  assert.equal(a.side, a.face[0] < 960 ? 'right' : 'left', 'chữ ở phía bên kia mặt');
+  assert.ok(a.face[0] >= 0 && a.face[0] <= 1920 && a.face[1] >= 0 && a.face[1] <= 1080, 'mặt nằm trong khung: ' + a.face);
+  const two = R.drawThumb({ ...m[1], type: 'two', theme: 1, text: 'Why did you hide it?' });
+  assert.equal(two.side, 'bottom'); assert.ok(two.lines.length <= 2);
+  for (let i = 0; i < 3; i++) for (const type of ['close', 'two', 'medium']) assert.doesNotThrow(() => R.drawThumb({ scene: i, lt: 3 + i, focus: 'me', other: 'young', type, theme: i, text: 'A B C D E' }), type);
+  assert.doesNotThrow(() => R.drawThumb({ scene: 999, lt: 99999, focus: 'nobody', text: '' }), 'cảnh/giây/nhân vật ngoài phạm vi được kẹp lại');
+  assert.deepEqual(R.drawThumb({ scene: 0, lt: 2, focus: 'me', text: '' }).lines, [], 'không chữ vẫn vẽ được ảnh');
+  for (const style of Plan.STYLE_IDS) { const Rs = lifeDraw.create({ canvas: fakeCanvas() }); Rs.setTimeline(Plan.compile(script, { durations: script.scenes.map(() => 14), style })); assert.doesNotThrow(() => Rs.drawThumb({ ...m[0], text: 'SHE NEVER CALLED' }), 'kiểu vẽ ' + style); }
+  const after = R.drawFrame(3); assert.equal(after, undefined, 'vẽ ảnh bìa xong vẫn vẽ khung video bình thường');
+});
+
+test('ảnh bìa: lifeThumbSet lưu JPEG cạnh video và ghi nhớ chữ + khoảnh khắc; từ chối ảnh hỏng; lifeThumbSave chép ra nơi khác', async () => {
+  const { createLifeFeature, lifeFolder } = require('../src/life-main.cjs');
+  const out = tmp(), settings = { output: out, lifeRuns: { s1: { name: 'Story', publish: { title: 'A/B: the title?' } } } }, saved = [];
+  const picks = []; const dialog = { async showSaveDialog(_w, o) { picks.push(o); return picks.length === 1 ? { canceled: false, filePath: path.join(out, 'copy') } : { canceled: true }; } };
+  const shown = [];
+  const f = createLifeFeature({ fs: fs.promises, path, getSettings: () => settings, getVoice: () => null, notify() {}, save: async () => { saved.push(1); }, atomic: async () => {}, freeStoryId: async () => 'x', trashSaved: async () => 0, dialog, shell: { showItemInFolder: p => shown.push(p) }, getMain: () => null, guard: async () => {}, writer: { busy: false, status: () => ({}), cancel() {} }, service: { busy: false, status: () => ({}), cancel() {} }, downloads: () => out });
+  const jpeg = n => { const b = Buffer.alloc(n, 7); b[0] = 0xff; b[1] = 0xd8; return b; };
+  const spec = { scene: 4, lt: 7.1, focus: 'me', other: 'anna', type: 'two', theme: 2, face: 'x', evil: '../..' };
+  const r = await f.handlers.lifeThumbSet({ runId: 's1', index: 1, image: new Uint8Array(jpeg(5000)), text: '  She   never called  ', spec });
+  assert.equal(r.file, path.join(lifeFolder(out, 's1'), 'anh-bia', 'anh-bia-2.jpg')); assert.equal(fs.readFileSync(r.file).length, 5000);
+  assert.ok(!fs.existsSync(r.file + '.tmp'), 'không để lại file tạm');
+  const t = settings.lifeRuns.s1.thumbs;
+  assert.equal(t.length, 2); assert.equal(t[0], null); assert.equal(t[1].text, 'She never called');
+  assert.deepEqual(t[1].spec, { scene: 4, lt: 7.1, focus: 'me', other: 'anna', type: 'two', theme: 2 }, 'chỉ giữ các trường hợp lệ của khoảnh khắc');
+  assert.ok(saved.length >= 1);
+  await f.handlers.lifeThumbSet({ runId: 's1', index: 0, image: jpeg(3000), text: 'First', spec: { type: 'weird', theme: 9, scene: -5 } });
+  assert.equal(settings.lifeRuns.s1.thumbs.length, 2); assert.deepEqual(settings.lifeRuns.s1.thumbs[0].spec, { scene: 0, lt: 0, focus: '', other: '', type: 'close', theme: 2 });
+  await assert.rejects(f.handlers.lifeThumbSet({ runId: 's1', index: 3, image: jpeg(3000) }), /Số thứ tự/);
+  await assert.rejects(f.handlers.lifeThumbSet({ runId: 's1', index: -1, image: jpeg(3000) }), /Số thứ tự/);
+  await assert.rejects(f.handlers.lifeThumbSet({ runId: 'nope', index: 0, image: jpeg(3000) }), /Không thấy/);
+  await assert.rejects(f.handlers.lifeThumbSet({ runId: 's1', index: 0, image: Buffer.alloc(5000) }), /JPEG/, 'không phải JPEG');
+  await assert.rejects(f.handlers.lifeThumbSet({ runId: 's1', index: 0, image: jpeg(500) }), /JPEG/, 'quá nhỏ');
+  await assert.rejects(f.handlers.lifeThumbSet({ runId: 's1', index: 0 }), /JPEG/);
+  assert.equal(fs.readFileSync(path.join(lifeFolder(out, 's1'), 'anh-bia', 'anh-bia-1.jpg')).length, 3000, 'ảnh hỏng không ghi đè ảnh cũ');
+  // lưu ra nơi khác
+  const sv = await f.handlers.lifeThumbSave({ runId: 's1', index: 1 });
+  assert.equal(sv.file, path.join(out, 'copy.jpg'), 'tự thêm đuôi .jpg'); assert.equal(fs.readFileSync(sv.file).length, 5000); assert.deepEqual(shown, [sv.file]);
+  assert.match(path.basename(picks[0].defaultPath), /^A B the title\? - thumbnail 2\.jpg$|^A B the title - thumbnail 2\.jpg$|thumbnail 2\.jpg$/, 'tên mặc định theo tiêu đề đăng');
+  assert.ok(!/[\\/:*"<>|]/.test(path.basename(picks[0].defaultPath)));
+  assert.equal(await f.handlers.lifeThumbSave({ runId: 's1', index: 1 }), false, 'hủy hộp lưu thì không chép');
+  await assert.rejects(f.handlers.lifeThumbSave({ runId: 's1', index: 2 }), /Chưa có ảnh bìa/);
+  await assert.rejects(f.handlers.lifeThumbSave({ runId: 'nope', index: 0 }), /Chưa có ảnh bìa/);
+  fs.rmSync(out, { recursive: true, force: true });
+});
+
+test('ảnh bìa: nút và thư viện ảnh nằm trong giao diện, gọi đúng lệnh IPC, có bản tiếng Anh', () => {
+  const ui = fs.readFileSync(path.join(__dirname, '../src/life-ui.js'), 'utf8'), i18n = fs.readFileSync(path.join(__dirname, '../src/ui-i18n.js'), 'utf8'), css = fs.readFileSync(path.join(__dirname, '../src/style.css'), 'utf8');
+  for (const w of ["'lifeThumbSet'", "'lifeThumbSave'", 'thumbMoments', 'thumbTexts', 'drawThumb', 'thumbFonts', 'Tạo 3 ảnh bìa', 'Vẽ lại chữ', 'toBlob', '1900000']) assert.ok(ui.includes(w), 'life-ui.js có ' + w);
+  for (const w of ['Tạo 3 ảnh bìa|', 'Vẽ lại 3 ảnh bìa|', 'Vẽ lại chữ|']) assert.ok(i18n.includes(w), 'có bản dịch: ' + w);
+  for (const c of ['.lifeThumbs', '.lifeThumbGrid', '.lifeThumb img']) assert.ok(css.includes(c), 'CSS ' + c);
+  assert.match(i18n, /Đã vẽ \(\\d\+\) ảnh bìa/);
 });
