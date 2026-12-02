@@ -2210,6 +2210,9 @@ class App(tk.Tk):
             if want_audio:
                 vmain, voices = self.duo_plan()
                 used = set(speakers.voices_for(cues, vmain, voices))
+                odd = speakers.leftover(cues)
+                if odd and not messagebox.askyesno("Còn thẻ người nói lạ", "Các dòng %s còn thẻ người nói viết lạ ở đầu dòng (ví dụ [Nam 1], [Nam - Hùng]) mà app không nhận ra,\nnên thẻ đó sẽ bị ĐỌC THÀNH TIẾNG và dòng dùng giọng chính.\n\nChỉ nhận: [Nam] [Nữ] (Nam) {Nữ} Nam: Nữ: [F] [M].\nSửa lại SRT cho đúng rồi chạy lại?  Bấm «Không» = vẫn chạy như hiện tại." % jobs.cjk_ranges(odd)[:200], parent=self):
+                    return
                 if not spk[speakers.NAM] and not spk[speakers.NU] and not messagebox.askyesno(
                         "SRT chưa có thẻ [Nam] / [Nữ]", "Đang bật «Lồng tiếng hai người» nhưng tệp SRT không có dòng nào gắn thẻ [Nam] hoặc [Nữ] ở đầu dòng,\nnên TẤT CẢ các dòng sẽ đọc bằng giọng chính.\n\nVẫn tiếp tục?", parent=self):
                     return

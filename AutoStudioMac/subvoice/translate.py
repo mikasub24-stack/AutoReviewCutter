@@ -233,7 +233,16 @@ def save_output(entries, cache, src_path, label, out_dir="", path=None):
                 miss += 1
             t = e["text"]
         # moc gio + so thu tu = NGUYEN VAN tu file goc (ts, idx); chi phan loi thoai bi thay
-        rows.append({"start": e["start"], "end": e["end"], "ts": e.get("ts"), "idx": e.get("idx"), "text": t, "keep_lines": t is e["text"]})
+        keep = t is e["text"]
+        if e.get("tag"):                                  # the [Nam]/[Nu] da tach truoc khi dich (speakers.split_tags) -> gan lai dung dong, ca dong da dich lan dong giu chu goc
+            try:
+                import speakers
+                had = bool(speakers.parse(t)[0])          # nguoi dung tu go the vao o dich -> khong them lan nua
+            except ImportError:
+                had = False
+            if not had:
+                t = "%s %s" % (e["tag"], t)
+        rows.append({"start": e["start"], "end": e["end"], "ts": e.get("ts"), "idx": e.get("idx"), "text": t, "keep_lines": keep})
     p = path or out_path(src_path, label, complete=(miss == 0), out_dir=out_dir)
     if same_file(p, src_path):
         raise Fatal("Không lưu đè lên tệp gốc: %s" % src_path)

@@ -33,7 +33,8 @@ def fmt_ts(sec):
 
 
 def read_text(path):
-    raw = open(path, "rb").read()
+    with open(path, "rb") as f:
+        raw = f.read()
     for enc in ("utf-8-sig", "utf-16", "gb18030", "cp1258", "cp1252"):
         try:
             return raw.decode(enc)

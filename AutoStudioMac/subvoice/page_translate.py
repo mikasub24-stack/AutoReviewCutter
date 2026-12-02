@@ -822,11 +822,17 @@ class TranslatePage(Page):
             return False
         if self.dirty and self.entries and not self.ask_save_first():
             return False
+        try:
+            import speakers
+            ntag = speakers.split_tags(ents)                       # the [Nam]/[Nu] khong gui cho AI, luu lai se gan lai dung dong
+        except ImportError:
+            ntag = 0
         self.entries, self.loaded, self.dirty = ents, path, False
         self.v_srt.set(path)
         self.provider_changed(force=True)
         done = sum(1 for e in ents if self.cache.is_done(e["n"]) and not self.cache.blank(e["n"]))
-        self.say("Đã mở %s: %d dòng%s." % (os.path.basename(path), len(ents), (" — đã có sẵn %d dòng dịch của nguồn '%s' từ lần trước" % (done, self.label)) if done else ""), GREEN)
+        self.say("Đã mở %s: %d dòng%s%s." % (os.path.basename(path), len(ents), (" — đã có sẵn %d dòng dịch của nguồn '%s' từ lần trước" % (done, self.label)) if done else "",
+                                              (" — %d dòng có thẻ Nam/Nữ: thẻ được giữ riêng, KHÔNG gửi cho AI, lưu bản dịch sẽ gắn lại đúng dòng" % ntag) if ntag else ""), GREEN)
         return True
 
     # ------------------------------------------------------------------ bang xem tam
@@ -859,7 +865,7 @@ class TranslatePage(Page):
         self.update_stats()
 
     def row_values(self, e, txt, st):
-        return (e["n"], srtio.fmt_ts(e["start"])[:-4], e["text"].replace("\n", " ⏎ "), txt, ICON.get(st, ""))
+        return (e["n"], srtio.fmt_ts(e["start"])[:-4], ((e["tag"] + " ") if e.get("tag") else "") + e["text"].replace("\n", " ⏎ "), txt, ICON.get(st, ""))
 
     def set_row(self, n):
         iid = str(n)

@@ -658,6 +658,20 @@ def run(app_class=None):
         return "chỉ còn SAMI / Cách cũ; «auto» cũ → SAMI"
     chk("Cách đọc: SAMI / Cũ, không còn Tự động (2.5.34)", _ttsmode)
 
+    def _gender():
+        import numpy as np, gender as GD, speakers as SP
+        t = np.arange(GD.SR * 2) / GD.SR
+        def tone(f0):
+            return sum((1.0 / h) * np.sin(2 * np.pi * h * f0 * t) for h in range(1, 12)).astype(np.float32) * 0.2
+        r = GD.estimate([dict(n=1, start=0.0, end=2.0)], tone(110))[0], GD.estimate([dict(n=1, start=0.0, end=2.0)], tone(230))[0]
+        if (r[0]["gender"], r[1]["gender"]) != (GD.NAM, GD.NU):
+            raise RuntimeError("đo cao độ sai: %s / %s" % (r[0], r[1]))
+        ents = [{"text": "[Nam] xin chào"}, {"text": "không thẻ"}]
+        if SP.split_tags(ents) != 1 or ents[0]["tag"] != "[Nam]" or ents[0]["text"] != "xin chào":
+            raise RuntimeError("tách thẻ sai: %s" % ents)
+        return "đo cao độ giọng 110 Hz → Nam, 230 Hz → Nữ; tách / gắn thẻ Nam-Nữ"
+    chk("Nam/Nữ: đo giọng gốc + thẻ (2.5.64)", _gender)
+
     def _stage():
         import json, tempfile, shutil
         import projects as PJ

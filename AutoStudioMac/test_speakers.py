@@ -48,6 +48,13 @@ class Parse(unittest.TestCase):
         out, st = S.prepare([dict(n=1, start=0, end=1, text="[Nam]")])
         self.assertEqual((out[0]["speaker"], out[0]["text"]), (None, "")); self.assertEqual(st["none"], 1)
 
+    def test_leftover_odd_tags(self):
+        cues = [dict(n=1, text="[Nam 1] Chào"), dict(n=2, text="[Nam] Chào"), dict(n=3, text="(cười) ừ"), dict(n=4, text="[Tiếng đóng cửa] Rầm"), dict(n=5, text="[Nam - Hùng] Đi thôi"),
+                dict(n=6, text="Nam đi học"), dict(n=7, text="Dòng một\n(Nữ trẻ) dòng hai"), dict(n=8, text="[Người 2] ơi"), dict(n=9, text="[NỮ] ok")]
+        prepared, _ = S.prepare(cues)
+        self.assertEqual(S.leftover(prepared), [1, 5, 7, 8], "chỉ những dòng còn thẻ người nói viết lạ; thẻ đúng đã được bỏ, tiếng động / chữ thường thì không tính")
+        self.assertEqual(S.leftover([dict(n=1, text="Xin chào")]), [])
+
     def test_voice_choice(self):
         out, _ = S.prepare(CUES)
         v = S.voices_for(out, "MAIN", {S.NAM: "V_NAM", S.NU: S.spec_of_clone("Chị Hoa")})

@@ -93,3 +93,34 @@ def summary(stats):
     if t.get("mixed"):
         s += "; %d dòng có hai người nói trong cùng một mốc SRT (đọc bằng giọng người đầu)" % t["mixed"]
     return s
+
+_ODD = re.compile(r"^[ \t]*(?:[-–—][ \t]*)?" + _OPEN + r"([^\]\)\}）】\n]{1,24})" + _CLOSE, re.U)
+_ODD_WORDS = {"nam", "nu", "male", "female", "man", "woman", "boy", "girl", "nguoi", "speaker", "nhan", "vat"}
+
+
+def leftover(cues):
+    """Cac dong (so thu tu `n`) con the NGUOI NOI viet la o dau dong ('[Nam 1]', '[Nam - Hung]', '[Nu tre]') ma prepare() khong nhan ra -> se bi DOC THANH TIENG.
+    Chi coi la the khi trong ngoac co tu chi nguoi noi (nam / nu / male / female / nguoi / speaker...); '(cuoi)', '[Tieng dong cua]' khong tinh."""
+    out = []
+    for c in cues:
+        for ln in str(c.get("text", "")).replace("\r", "").split("\n"):
+            m = _ODD.match(ln)
+            if m and any(w in _ODD_WORDS for w in re.findall(r"[a-z]+", _fold(m.group(1)))):
+                out.append(c.get("n"))
+                break
+    return out
+
+
+def split_tags(entries):
+    """Truoc khi DICH: tach the [Nam]/[Nu] dau dong ra khoi loi thoai -> e['text'] sach (AI khong thay the, khong dich, khong lam rot), e['tag'] = '[Nam]' / '[Nữ]'.
+    Khi luu ban dich, translate.save_output gan lai dung the vao dung dong. Dong co 2 nguoi noi (nhieu 'the' trong 1 dong) hoac chi co the khong co chu -> de nguyen.
+    Sua tai cho, tra ve so dong da tach the."""
+    n = 0
+    for e in entries:
+        who, clean, extra = parse(e.get("text", ""))
+        if who and not extra and clean.strip():
+            e["tag"] = "[%s]" % LABEL[who]
+            e["text"] = clean
+            n += 1
+    return n
+

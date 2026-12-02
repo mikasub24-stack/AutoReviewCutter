@@ -8,6 +8,7 @@ import base64, os, queue, re, subprocess, threading, time, traceback
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 
+import gender as GD
 from . import ffmpeg_dl as fd
 from . import asr_cloud as A, slowvideo as SV, srtio, store, videoinfo as VI
 from .ui import *
@@ -165,6 +166,10 @@ class ExtractPage(Page):
 
         # ---- 3) chay
         g = section(left, "3. Lấy phụ đề")
+        self.v_gender = tk.BooleanVar(value=bool(c.get("gender", False)))
+        check(g, "Gắn thẻ [Nam] / [Nữ] đầu mỗi dòng theo GIỌNG GỐC (để Lồng tiếng hai người dùng; có bước dịch vẫn giữ thẻ)", self.v_gender).pack(anchor="w")
+        lbl(g, "Đo cao độ giọng của từng dòng trong video rồi gắn thẻ; dòng nào không chắc (giọng ở giữa, nhạc to, dòng quá ngắn) được ghi vào tệp «….nam-nu.txt» để bạn nghe lại và sửa.",
+            MUTED, FONTS, anchor="w", justify="left", wraplength=520).pack(anchor="w", padx=(22, 0), pady=(0, 6))
         r = tk.Frame(g, bg=PANEL)
         r.pack(fill="x")
         self.btn_go = mkbtn(r, "▶  Lấy phụ đề", self.start, bg=ACCENT, padx=18, pady=6)
@@ -347,7 +352,8 @@ class ExtractPage(Page):
                                          thorough=bool(self.v_thorough.get()), hw=bool(self.v_hw.get()),
                                          pos=int(self.v_pos.get()), last_dir=self._last_dir, mode=self.MODE, server=self._server_key(), language=self._lang_key(),
                                          clean=bool(self.v_clean.get()), fallback=bool(self.v_fb.get()), gap=bool(self.v_gap.get()), deep=bool(self.v_deep.get()), deep_long=bool(self.v_deepl.get()), speed=self._speed() or 1.0,
-                                         slow_export=bool(self.v_slowexp.get()), slow_fps=SV.parse_fps(self.v_sfps.get()), speed_pitch=bool(self.v_spitch.get()), asr_ok=bool(self._asr_ok))
+                                         slow_export=bool(self.v_slowexp.get()), slow_fps=SV.parse_fps(self.v_sfps.get()), speed_pitch=bool(self.v_spitch.get()), asr_ok=bool(self._asr_ok),
+                                         gender=bool(self.v_gender.get()))
 
     def can_close(self):
         if self._busy:
@@ -653,7 +659,7 @@ class ExtractPage(Page):
             self._asr_ok = True
         if not self.need_ffmpeg(self.start):
             return
-        opts = dict(mode=mode, speed=speed, slow_export=bool(self.v_slowexp.get()), speed_pitch=bool(self.v_spitch.get()), speed_fps=SV.parse_fps(self.v_sfps.get()))
+        opts = dict(mode=mode, speed=speed, slow_export=bool(self.v_slowexp.get()), speed_pitch=bool(self.v_spitch.get()), speed_fps=SV.parse_fps(self.v_sfps.get()), gender=bool(self.v_gender.get()))
         if mode == "ocr":
             opts.update(region=self.region, fps=fps, coverage=bool(self.v_cov.get()), rescan=bool(self.v_cov.get()), only_cjk=bool(self.v_cjk.get()), outline=not self.v_nooutline.get(),
                         thorough=bool(self.v_thorough.get()), hw=bool(self.v_hw.get()))
@@ -762,6 +768,13 @@ class ExtractPage(Page):
                 if isinstance(e, store.Fatal) and "ffmpeg" in str(e).lower():
                     break
                 continue
+            if opts.get("gender") and r.get("srt") and r.get("entries"):
+                self.q.put(("status", "Đang đo giọng Nam/Nữ từng dòng…"))
+                try:
+                    r["gender"] = GD.tag_srt_file(r["srt"], it["path"], speed, fd.find_ffmpeg() or "", self.cancel.is_set, lambda s: self.q.put(("log", s)))
+                except Exception as e:                             # SRT da luu xong tu truoc -> chi bao, khong lam hong ket qua
+                    store.log("Gan the Nam/Nu loi: " + traceback.format_exc())
+                    self.q.put(("log", "⚠ Không gắn được thẻ Nam/Nữ (%s). SRT vẫn đã lưu, chưa có thẻ." % str(e)[:100]))
             if sv is not None:
                 self.q.put(("status", "Đang xuất video tốc độ %s…" % SV.tag(speed)))
                 while sv[0].is_alive():
@@ -771,6 +784,9 @@ class ExtractPage(Page):
                 r["slow_video"], r["slow_err"] = sv[1]["path"], sv[1]["err"]
             self.results.append(dict(path=it["path"], **r))
             extra = " · đã xuất video %s" % SV.tag(speed) if r.get("slow_video") else (" · ⚠ chưa xuất được video đổi tốc độ" if sv is not None else "")
+            if r.get("gender"):
+                g = r["gender"]
+                extra += " · thẻ Nam/Nữ: %d/%d%s" % (g["nam"], g["nu"], (" (⚠ %d dòng cần nghe lại)" % (g["unsure"] + g["none"])) if (g["unsure"] + g["none"]) else "")
             if r["complete"]:
                 self.q.put(("row", iid, "✓ Đã lấy đủ · %d dòng · đã lưu%s" % (r["entries"], extra)))
             elif r["entries"] == 0:
