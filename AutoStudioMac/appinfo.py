@@ -7,7 +7,7 @@ NAME = "Auto Studio"
 SLUG = "AutoStudio"                           # ten tep / thu muc / exe (khong dau cach)
 TAGLINE = "Dịch · Lồng tiếng · Khớp hình"
 SUBTITLE = "Giọng CapCut theo tệp SRT, chèn thẳng vào project, tự căn chỉnh video theo lời đọc"
-VERSION = "2.5.63"
+VERSION = "2.5.64"
 OLD_NAMES = ("CapCutTTS",)                    # ten cu: thu muc du lieu cu duoc chuyen sang ten moi lan dau chay
 TRACK = "TTS_CapCut"                          # ten track audio trong CapCut (giu nguyen de project cu van nhan ra)
 BAK_TAG = ".bak_autostudio_"                     # duoi ban sao luu draft_content.json
@@ -40,6 +40,12 @@ def self_cmd(args=()):
 
 # Lich su phien ban (moi nhat truoc). Hien trong hop thoai 'Có gì mới' va ghi vao README.
 CHANGELOG = [
+    ("2.5.64", [
+        "MỚI (Lồng tiếng theo SRT): LỒNG TIẾNG HAI NGƯỜI. Gắn thẻ [Nam] hoặc [Nữ] ở ĐẦU dòng SRT (ví dụ «[Nữ] Em về nhà.»; cũng nhận (Nam), {Nữ}, Nam:, [F], [M]) rồi bật ô «Lồng tiếng hai người · giọng ★ clone» ở mục 1: mỗi người một giọng (chọn «Giọng [Nam]», «Giọng [Nữ]»; dòng không gắn thẻ dùng «Giọng chính»). Thẻ được BỎ khỏi chữ đọc và khỏi phụ đề. Mọi câu vẫn nằm đúng mốc SRT; ra một project CapCut như bình thường.",
+        "MỚI (Lồng tiếng theo SRT): dùng được GIỌNG ★ CLONE (giọng bạn thêm ở tab «Trình đọc văn bản») làm giọng chính hoặc riêng cho Nam / Nữ. Giọng ★ đọc OFFLINE bằng VieNeu (cần đã bấm «Cài đặt» ở tab Trình đọc văn bản; lần đầu tải model; chậm hơn giọng CapCut; model được nạp thêm vào RAM trong lúc đọc rồi giải phóng khi xong). Tốc độ / cao độ / «Đổi cao độ» áp lên giọng ★ bằng ffmpeg. Có thể trộn giọng CapCut và giọng ★ trong cùng một tệp SRT.",
+        "Bản quyền: không phải giọng clone TRONG TÀI KHOẢN CapCut của bạn (Auto Studio gọi máy chủ giọng CapCut bằng mã thiết bị, không đăng nhập tài khoản nên không lấy được các giọng đó). Chỉ dùng giọng ★ khi bạn có quyền sử dụng giọng mẫu.",
+        "Nói thẳng: phần xử lý (tách thẻ, chọn giọng theo người nói, gọi giọng ★, ghép đúng mốc, báo cáo) đã chạy thử bằng 14 bài test với giọng CapCut và giọng ★ GIẢ LẬP + ffmpeg thật. CHƯA thử: giọng ★ đọc câu thật bằng VieNeu thật (chất lượng, tốc độ), giọng CapCut thật trong chế độ hai người, và giao diện Tk (vị trí ô chọn, hộp thoại) — môi trường dựng không có màn hình. Gặp lỗi: gửi ảnh chụp + nhật ký.",
+    ]),
     ("2.5.63", [
         "SỬA (Tạo giọng, SAMI): log của bạn cho thấy 4 giây cuối có hơn 700 yêu cầu LIÊN TIẾP bị máy chủ từ chối hết (không câu nào thành công): lỗi 40200011 ExceededQPSQuota (vượt hạn mức số yêu cầu mỗi giây) và 50700000 (máy chủ ngắt kết nối khi quá tải). Câu bình thường (trung bình 32 ký tự), nên không phải do câu. Nguyên nhân: tool bắn tới 2000 luồng cố định, bị từ chối thì mỗi câu thử lại ngay 3 lần → càng dồn càng bị từ chối, và 3 lần là hết nên câu bị bỏ sót.",
         "Nay: (1) bắt đầu ở 256 luồng rồi TĂNG NHANH tới mức máy chủ chịu được; (2) máy chủ từ chối (ExceededQPSQuota / ngắt kết nối) thì TẤT CẢ luồng nghỉ chung 1 → 2 → 4 → 8 → 15 giây (nâng dần nếu vẫn bị từ chối, hạ dần khi thành công trở lại) và số luồng tự hạ; (3) câu bị từ chối vì quá nhanh KHÔNG bị tính là lỗi: tự gửi lại sau (tối đa 40 lần hoặc 5 phút mỗi câu); (4) các lượt gửi lại cuối chạy ít luồng hơn (60 → 24 → 8 → 3) và chờ lâu hơn giữa các lượt; (5) lỗi do quá tải không còn bị tính là «SAMI hỏng» (không còn tự chuyển sang đường khác 5 phút). Nhật ký ghi MỘT dòng mỗi lần nghỉ («máy chủ từ chối vì gửi quá nhanh … nghỉ N giây, cổng hạ còn M») thay vì hàng nghìn dòng, và dòng tiến độ 15 giây ghi số lần bị giới hạn.",

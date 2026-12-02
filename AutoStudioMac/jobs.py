@@ -201,6 +201,71 @@ def render_groups(engine, groups, voice, rate, limit, trim, cancel, pitch=0.0, l
     return res, errs
 
 
+def _clone_af(rate, pitch, link):
+    """Bo loc ffmpeg cho giong ★ (VieNeu offline khong co tham so toc do): toc do = atempo (giu cao do) hoac lay mau lai khi 'doi cao do theo toc do'; roi cao do ban cung."""
+    try:
+        rate = max(0.5, min(2.0, float(rate)))
+    except (TypeError, ValueError):
+        rate = 1.0
+    if abs(rate - 1.0) < 0.005:
+        sp = None
+    elif link:
+        sp = audio.speed_af(rate)
+    else:
+        sp = "atempo=%.4f" % rate
+    return audio.join_af(sp, audio.pitch_af(pitch))
+
+
+def render_cues(engine, cues, voice, rate, limit, trim, cancel, pitch=0.0, link=False, progress=None, o=None):
+    """Nhu render_groups nhung MOI DONG co the dung giong rieng: cue['speaker'] ('nam' / 'nu') -> o['voices'][speaker], khong co thi dung `voice`.
+    Giong la ma giong CapCut hoac 'clone:<ten>' (giong ★, doc bang VieNeu offline qua o['clone'] = ninhdon.cloneproxy.CloneVoices).
+    Mot giong duy nhat kieu CapCut -> chay y nhu cu. Tra ve (res{k: PCM}, errs{k: Exception}) theo thu tu dong; progress(da_xong, tong, 'net')."""
+    import speakers
+    o = o or {}
+    texts = [c["text"] for c in cues]
+    specs = speakers.voices_for(cues, voice, o.get("voices"))
+    uniq = list(dict.fromkeys(specs))
+    if len(uniq) == 1 and not speakers.is_clone(uniq[0]):
+        return render_groups(engine, texts, uniq[0], rate, limit, trim, cancel, pitch=pitch, link=link, progress=progress)
+    clone = o.get("clone")
+    names = [speakers.clone_name(sp) for sp in uniq if speakers.is_clone(sp)]
+    if names:
+        why = clone.check(names) if clone is not None else "Giọng ★ chưa sẵn sàng (không có bộ đọc giọng clone)."
+        if why:
+            raise TtsError(why)
+    res, errs = {}, {}
+    total, base = len(cues), 0
+    for sp in uniq:
+        idx = [k for k, x in enumerate(specs) if x == sp]
+        sub = [texts[k] for k in idx]
+
+        def prog(d, n, phase="net", _b=base, _m=len(idx)):
+            f = (0.5 * d / max(1, n)) if phase == "net" else (0.5 + 0.5 * d / max(1, n))
+            if progress:
+                progress(_b + int(_m * f), total, "net")
+        if speakers.is_clone(sp):
+            try:
+                r, e = clone.synth_many(sub, speakers.clone_name(sp), cancel, audio.decode, progress=lambda d, n, _p=prog: _p(d, n, "net"), log=log,
+                                        af=_clone_af(rate, pitch, link), trim=trim)
+            except Cancelled:
+                raise
+            except Exception as ex:
+                if cancel():
+                    raise Cancelled("Đã dừng")
+                raise TtsError("Giọng ★ %s: %s" % (speakers.clone_name(sp), ex))
+        else:
+            r, e = render_groups(engine, sub, sp, rate, limit, trim, cancel, pitch=pitch, link=link, progress=prog)
+        for j, k in enumerate(idx):
+            if j in r:
+                res[k] = r[j]
+            elif j in e:
+                errs[k] = e[j]
+            else:
+                errs[k] = TtsError("không tạo được câu này")
+        base += len(idx)
+    return res, errs
+
+
 # ------------------------------------------------------------------ van ban -> audio
 def run_text(engine, text, voice, rate, sgap, pgap, limit, out_dir, base, fmt, workers, trim, progress, cancel, say, preview=False, pitch=0.0, link=False):
     """Tra ve (duong dan file, thong bao)."""
@@ -277,6 +342,15 @@ def cjk_console_text(hits, color=True):
     return "\n".join(lines)
 
 
+def _voice_report(voice, o):
+    import speakers
+    vm = o.get("voices") or {}
+    if not any(vm.values()):
+        return speakers.clone_name(voice) and ("★ " + speakers.clone_name(voice)) or voice
+    nice = lambda v: ("★ " + speakers.clone_name(v)) if speakers.is_clone(v) else v
+    return "giọng chính %s; Nam %s; Nữ %s" % (nice(voice), nice(vm.get(speakers.NAM) or voice), nice(vm.get(speakers.NU) or voice))
+
+
 def run_srt(engine, cues, voice, rate, out_dir, base, o, progress, cancel, say):
     """cues -> thu muc out_dir/base/ gom: base.<fmt> (ca bai khop moc), clips/0001.mp3... (tung cau), bao_cao.txt.
     o: limit, trim, workers, max_speed, min_gap, fmt, clips(bool), pitch(ban cung), link(cao do doi theo toc do),
@@ -309,7 +383,7 @@ def run_srt(engine, cues, voice, rate, out_dir, base, o, progress, cancel, say):
         el = time.time() - t0
         tp(d / max(1, n) * (70 if phase == "net" else 80), "%s %d/%d câu • đã %s • còn ~%s%s" % ("Tạo giọng" if phase == "net" else "Giải mã", d, n, fmt_t(el),
                                                                                            fmt_t(eta.left(d, n, el)), eta.rate_text()))
-    res, errs = render_groups(engine, [c["text"] for c in cues], voice, r_rate, limit, trim, cancel, pitch=o.get("pitch", 0.0), link=r_link, progress=on_prog)
+    res, errs = render_cues(engine, cues, voice, r_rate, limit, trim, cancel, pitch=o.get("pitch", 0.0), link=r_link, progress=on_prog, o=o)
     t_net = time.time() - t0
     failed = [(cues[k]["n"], str(e)[:160]) for k, e in sorted(errs.items())]
     # ---- xep len dong thoi gian (luot 1: quyet dinh cau nao phai tang toc theo do dai DU DOAN; luot 2: xep lai theo do dai THAT sau khi tang toc song song)
@@ -351,7 +425,7 @@ def run_srt(engine, cues, voice, rate, out_dir, base, o, progress, cancel, say):
         d = raw / cs                                                  # do dai tren timeline (clip chay toc do cs)
         if nxt is not None and pos + d > nxt + 0.02:                  # giong doc dai hon khung -> chong len cau sau
             nover += 1
-        place.append(dict(n=c["n"], pos=pos, dur=d, raw=raw, start=c["start"], end=c["end"], text=c["text"], speed=rate_of[k], clip_speed=cs, pcm=a))
+        place.append(dict(n=c["n"], pos=pos, dur=d, raw=raw, start=c["start"], end=c["end"], text=c["text"], speed=rate_of[k], clip_speed=cs, speaker=c.get("speaker"), pcm=a))
     if not place:
         raise TtsError("không tạo được câu nào. Lỗi đầu tiên: " + (failed[0][1] if failed else "?"))
     total = max(p["pos"] + p["dur"] for p in place)
@@ -386,7 +460,7 @@ def run_srt(engine, cues, voice, rate, out_dir, base, o, progress, cancel, say):
                  net_sec=t_net, mode=getattr(engine, "mode_text", lambda: "")())
     rep = [
         "TTS tệp SRT - CapCut",
-        "Giọng: %s · tốc độ %s · %s" % (voice,
+        "Giọng: %s · tốc độ %s · %s" % (_voice_report(voice, o),
                                        ("%g đặt trên từng clip trong CapCut%s (file giọng giữ tốc độ gốc)" % (cs, " + đổi cao độ theo tốc độ" if o.get("clip_pitch") else "")) if native else
                                        "%g%s" % (rate, " (cao độ đổi theo tốc độ)" if o.get("link") and abs(rate - 1.0) >= 0.005 else ""),
                                        "giữ nguyên tốc độ đọc (không tăng tốc audio)" if max_speed <= 1.0 else "tối đa tăng tốc khi vượt khung %.2fx" % max_speed),
@@ -404,7 +478,7 @@ def run_srt(engine, cues, voice, rate, out_dir, base, o, progress, cancel, say):
     except Exception:
         pass
     try:                                                   # mốc gốc của từng câu: 'Tự căn chỉnh' dùng để biết câu nào đè nhau
-        side = [dict(n=p["n"], pos=p["pos"], dur=p["dur"], start=p["start"], end=p["end"], text=p["text"], speed=p["speed"], clip_speed=p["clip_speed"], file=os.path.basename(p.get("file", "")))
+        side = [dict(n=p["n"], pos=p["pos"], dur=p["dur"], start=p["start"], end=p["end"], text=p["text"], speed=p["speed"], clip_speed=p["clip_speed"], speaker=p.get("speaker"), file=os.path.basename(p.get("file", "")))
                 for p in place]
         with open(os.path.join(root, "placements.json"), "w", encoding="utf-8") as f:
             json.dump(side, f, ensure_ascii=False, indent=1)

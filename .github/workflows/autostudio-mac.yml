@@ -40,6 +40,7 @@ jobs:
           python test_net_retry.py
           python test_youtube_fallback.py
           python test_sami_throttle.py
+          python test_speakers.py
       - name: Build AutoStudio.app and dmg
         run: |
           set -o pipefail

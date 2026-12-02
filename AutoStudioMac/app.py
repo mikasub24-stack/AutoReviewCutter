@@ -45,7 +45,7 @@ def _boot(pct, text):
 
 
 _boot(6, "Đang nạp thư viện…")
-import appinfo, suite, tabs, audio, textplan, jobs, projects, conwin, align, gop, tools, voicefx, blurfx, blurui, engine as eng
+import appinfo, suite, tabs, audio, textplan, jobs, projects, conwin, align, gop, tools, voicefx, blurfx, blurui, speakers, engine as eng
 _boot(22, "Đang nạp công cụ…")
 import looks as L, substyle, donate, licensing, licensepage, themepage      # licensepage: tab Ban quyen (nap qua tabs.py) - import tinh de Nuitka dong goi
 import exitdlg, procutil                                          # hop thoai «Thoat han» khi bam X + tat het tien trinh con
@@ -55,6 +55,7 @@ from engine import Cancelled, DATA
 from theme import *
 import theme
 from ninhdon import rounded as RF                                # o chon / o nhap / o so bo tron (dung chung voi tab Trinh doc van ban)
+from ninhdon import cloneproxy as CLONEP                         # doc giong ★ (clone) cho Long tieng SRT
 _boot(40, "Đang chuẩn bị cửa sổ…")
 
 APP_DIR = audio.APP_DIR
@@ -652,6 +653,111 @@ class App(tk.Tk):
         self.strips["text"].pack(fill="x", pady=(12, 0))
 
 
+    # ------------------------------------------------------------ long tieng HAI NGUOI ([Nam] / [Nữ]) + giong ★ clone
+    DUO_AUTO = "(giọng CapCut đã chọn ở mục Giọng đọc)"
+    DUO_MAIN = "(giọng chính)"
+
+    def clone_voices(self):
+        """Bo doc giong ★ (clone) dung chung du lieu tab «Trinh doc van ban»: thu muc du lieu ninhdon, moi truong VieNeu da cai o do."""
+        return CLONEP.CloneVoices(tabs.data_dir("ninhdon"), app_dir=APP_DIR, find_ffmpeg=lambda: tools.find_ffmpeg(APP_DIR), tools_dir=tools.TOOLS)
+
+    def build_duo(self, p):
+        box = tk.Frame(p, bg=PANEL)
+        box.pack(fill="x", pady=(10, 0))
+        r = tk.Frame(box, bg=PANEL)
+        r.pack(fill="x")
+        self.v_duo = tk.BooleanVar(value=bool(self.cfg.get("duo", False)))
+        self.check(r, "Lồng tiếng hai người · giọng ★ clone", self.v_duo).pack(side="left")
+        self.l_duo_hint = label(r, "", MUTED, FONTS)
+        self.l_duo_hint.pack(side="left", padx=12)
+        self.duo_body = tk.Frame(box, bg=PANEL)
+        self._duo_spec_of = {}
+        self.v_dmain, self.v_dnam, self.v_dnu = tk.StringVar(), tk.StringVar(), tk.StringVar()
+        r = tk.Frame(self.duo_body, bg=PANEL)
+        r.pack(fill="x", pady=(8, 0))
+        label(r, "Giọng chính", MUTED, width=11, anchor="w").pack(side="left")
+        self.c_dmain = self.rcombo(r, self.v_dmain, width=44)
+        self.c_dmain.pack(side="left", padx=(0, 8))
+        label(r, "cho dòng không gắn thẻ", MUTED, FONTS).pack(side="left")
+        Btn(r, "↻", self.duo_refresh, kind="soft", pady=3, padx=10, font=FONTS).pack(side="left", padx=10)
+        r = tk.Frame(self.duo_body, bg=PANEL)
+        r.pack(fill="x", pady=(6, 0))
+        label(r, "Giọng [Nam]", MUTED, width=11, anchor="w").pack(side="left")
+        self.c_dnam = self.rcombo(r, self.v_dnam, width=44)
+        self.c_dnam.pack(side="left", padx=(0, 8))
+        r = tk.Frame(self.duo_body, bg=PANEL)
+        r.pack(fill="x", pady=(6, 0))
+        label(r, "Giọng [Nữ]", MUTED, width=11, anchor="w").pack(side="left")
+        self.c_dnu = self.rcombo(r, self.v_dnu, width=44)
+        self.c_dnu.pack(side="left", padx=(0, 8))
+        label(self.duo_body, "Gắn thẻ [Nam] hoặc [Nữ] ở ĐẦU dòng SRT (ví dụ «[Nữ] Em về nhà.»; cũng nhận (Nam), Nam:, [F], [M]). Dòng không có thẻ đọc bằng giọng chính; thẻ được bỏ khỏi chữ đọc và phụ đề. "
+                                "Giọng ★ là giọng clone bạn đã thêm ở tab «Trình đọc văn bản» — đọc OFFLINE bằng VieNeu (cần đã bấm «Cài đặt» ở tab đó; chậm hơn giọng CapCut, và nạp thêm model vào RAM trong lúc đọc). "
+                                "Có thể chọn giọng ★ làm giọng chính hoặc cho riêng Nam / Nữ.",
+              MUTED, FONTS, wraplength=980, justify="left").pack(anchor="w", pady=(6, 0))
+        self.v_duo.trace_add("write", lambda *a: self.duo_toggle())
+        self.duo_refresh()
+        self.duo_toggle()
+
+    def duo_toggle(self):
+        if self.v_duo.get():
+            self.duo_body.pack(fill="x")
+            self.duo_refresh()
+        else:
+            self.duo_body.pack_forget()
+        self.duo_hint()
+
+    def duo_refresh(self, *a):
+        """Lam moi danh sach giong cho 3 o chon: giong CapCut cua ngon ngu dang chon + cac giong ★ dang co tren may. Giu lua chon dang co (neu con)."""
+        if not hasattr(self, "c_dmain"):
+            return
+        old = {w: self._duo_spec_of.get(v.get()) for w, v in (("main", self.v_dmain), ("nam", self.v_dnam), ("nu", self.v_dnu))}
+        saved = {w: self.cfg.get("duo_" + w, "") for w in ("main", "nam", "nu")}
+        spec_of, stars = {}, []
+        try:
+            for n in self.clone_voices().names():
+                spec_of["★ " + n] = speakers.spec_of_clone(n)
+                stars.append("★ " + n)
+        except Exception as e:
+            eng.log("duo_refresh: %r" % e)
+        caps = []
+        for lab, v in getattr(self, "_voice_by_label", {}).items():
+            spec_of[lab] = v.voice_type
+            caps.append(lab)
+        self._duo_spec_of = spec_of
+        self.c_dmain.configure(values=[self.DUO_AUTO] + stars)
+        self.c_dnam.configure(values=[self.DUO_MAIN] + stars + caps)
+        self.c_dnu.configure(values=[self.DUO_MAIN] + stars + caps)
+        by_spec = {sp: lab for lab, sp in spec_of.items()}
+        for w, var, dflt in (("main", self.v_dmain, self.DUO_AUTO), ("nam", self.v_dnam, self.DUO_MAIN), ("nu", self.v_dnu, self.DUO_MAIN)):
+            want = old.get(w) or saved.get(w) or ""
+            var.set(by_spec.get(want, dflt))
+
+    def duo_on(self):
+        return hasattr(self, "v_duo") and bool(self.v_duo.get())
+
+    def duo_plan(self):
+        """-> (giong chinh, {'nam': giong, 'nu': giong}); giong la ma CapCut hoac 'clone:<ten>'; '' = dung giong chinh."""
+        so = self._duo_spec_of
+        return (so.get(self.v_dmain.get()) or self.cur_voice(),
+                {speakers.NAM: so.get(self.v_dnam.get()) or "", speakers.NU: so.get(self.v_dnu.get()) or ""})
+
+    def duo_spec(self, which):
+        return self._duo_spec_of.get({"main": self.v_dmain, "nam": self.v_dnam, "nu": self.v_dnu}[which].get(), "") if hasattr(self, "v_dmain") else ""
+
+    def duo_hint(self):
+        if not hasattr(self, "l_duo_hint"):
+            return
+        cues = getattr(self, "cues", None) or []
+        if not cues or not speakers.has_tags(cues):
+            self.l_duo_hint.configure(text="", fg=MUTED)
+            return
+        _, st = speakers.prepare(cues)
+        txt = "SRT có thẻ: %d dòng [Nam], %d dòng [Nữ]" % (st[speakers.NAM], st[speakers.NU])
+        if self.v_duo.get():
+            self.l_duo_hint.configure(text=txt, fg=GREEN)
+        else:
+            self.l_duo_hint.configure(text=txt + " — bật ô này để đọc theo giọng riêng (đang tắt thì chữ [Nam]/[Nữ] bị đọc thành tiếng)", fg=ORANGE)
+
     def build_page_srt(self, pg):
         # ---- 1: tep SRT + project
         p = card(pg, 1, "Tệp SRT & project CapCut", "chọn tệp SRT → bấm ảnh bìa project để chọn")
@@ -663,6 +769,7 @@ class App(tk.Tk):
         Btn(r, "📂  Chọn SRT", self.pick_srt, kind="soft", pady=5).pack(side="left")
         self.srt_info = label(p, "", MUTED, FONTS)
         self.srt_info.pack(anchor="w", pady=(4, 0))
+        self.build_duo(p)
 
         r = tk.Frame(p, bg=PANEL)
         r.pack(fill="x", pady=(10, 0))
@@ -1023,6 +1130,7 @@ class App(tk.Tk):
             return
         want = self.cfg.get("voice", "") if first else (prev if keep else "")
         self.v_voice.set(next((l for l, v in self._voice_by_label.items() if v.voice_type == want), labels[0]))
+        self.duo_refresh()
 
     def cur_voice(self):
         v = getattr(self, "_voice_by_label", {}).get(self.v_voice.get())
@@ -1408,7 +1516,7 @@ class App(tk.Tk):
                             trim=bool(self.v_trim.get()), sgap=self.v_sgap.get(), gap=self.v_gap.get(), fmt=self.v_fmt.get(),
                             folder=self.v_folder.get(), name=self.v_name.get(), auto=bool(self.v_auto.get()), srt=self.v_srt.get(), mode=self.v_mode.get(),
                             db_tts="%.1f" % self.audio_params()[1], db_src="%.1f" % self.audio_params()[2], split=bool(self.v_split.get()), subs=self.v_xl.get() in ("both", "text"), xlmode=self.v_xl.get(), srtfolder=self.v_sfolder.get(),
-                            ttsmode=self.tts_mode_key(),
+                            ttsmode=self.tts_mode_key(), duo=self.duo_on(), duo_main=self.duo_spec("main"), duo_nam=self.duo_spec("nam"), duo_nu=self.duo_spec("nu"),
                             subfont=m or "", subsize=self.v_subsize.get(), minvspeed=self.v_minv.get(), alignlate=self.v_late.get(),
                             ptab=self.v_ptab.get(), look=self.v_look.get(), looks=self.tiles.looks, subx="%.4f" % self.pos_n["x"], suby="%.4f" % self.pos_n["y"], cover=self.cover_dict(), covertype=self.v_ctype.get())
         except Exception as e:
@@ -1877,9 +1985,11 @@ class App(tk.Tk):
         except Exception as e:
             self.cues = []
             self.srt_info.configure(text="Không đọc được SRT: %s" % str(e)[:120], fg=RED)
+            self.duo_hint()
             return
         if not self.cues:
             self.srt_info.configure(text="Tệp SRT không có dòng nào đọc được.", fg=RED)
+            self.duo_hint()
             return
         chars = sum(len(c["text"]) for c in self.cues)
         info, color = "%d dòng · %d ký tự · mốc cuối %s" % (len(self.cues), chars, textplan.fmt_t(self.cues[-1]["end"])), MUTED
@@ -1889,6 +1999,7 @@ class App(tk.Tk):
         if hits:
             self.srt_info.configure(text="⛔ Còn sót chữ Trung ở %d dòng (đoạn: %s) — chưa thể tạo giọng. Dịch hết rồi thêm lại tệp SRT (danh sách ở cửa sổ console)." %
                                     (len(hits), jobs.cjk_ranges([h["n"] for h in hits])), fg=RED)
+        self.duo_hint()
 
     def audit_srt_file(self, path, info, color):
         """Soi SRT ngay khi them tep: bao SO DONG cu the cua dong trong chen giua chu / dong khong co chu hay chi co dau ('...') / gio sai / chong gio.
@@ -2092,7 +2203,26 @@ class App(tk.Tk):
                                  "Danh sách từng dòng (1:, 2:, …) đã in ở cửa sổ console. Hãy dịch hết rồi thêm lại tệp SRT.\n(Muốn chỉ thêm chữ thì chọn “Xử lý: Chỉ chữ”.)" %
                                  (len(hits), jobs.cjk_ranges([h["n"] for h in hits])[:300]), parent=self)
             return
-        if want_audio and not self.voice_ready():
+        cues = list(self.cues)
+        vmain, voices, spk, clone = None, None, None, None
+        if self.duo_on():                                    # hai nguoi: bo the [Nam]/[Nu] khoi chu doc + phu de, chon giong theo nguoi noi
+            cues, spk = speakers.prepare(cues)
+            if want_audio:
+                vmain, voices = self.duo_plan()
+                used = set(speakers.voices_for(cues, vmain, voices))
+                if not spk[speakers.NAM] and not spk[speakers.NU] and not messagebox.askyesno(
+                        "SRT chưa có thẻ [Nam] / [Nữ]", "Đang bật «Lồng tiếng hai người» nhưng tệp SRT không có dòng nào gắn thẻ [Nam] hoặc [Nữ] ở đầu dòng,\nnên TẤT CẢ các dòng sẽ đọc bằng giọng chính.\n\nVẫn tiếp tục?", parent=self):
+                    return
+                if "" in used and not self.voice_ready():
+                    return
+                names = [speakers.clone_name(x) for x in used if speakers.is_clone(x)]
+                if names:
+                    clone = self.clone_voices()
+                    why = clone.check(names)
+                    if why:
+                        messagebox.showwarning("Chưa đọc được giọng ★", why, parent=self)
+                        return
+        elif want_audio and not self.voice_ready():
             return
         proj = self.sel_proj
         if mode == "insert":
@@ -2116,6 +2246,10 @@ class App(tk.Tk):
         native = o["clips"] and mode in ("insert", "new") and abs(spd - 1.0) >= 0.005
         if native:                                           # toc do dat THANG tren tung clip trong CapCut (file giong giu toc do goc)
             o["clip_speed"], o["clip_pitch"] = spd, bool(c["link"])
+        if voices is not None:
+            o["voices"] = voices
+            if clone is not None:
+                o["clone"] = clone
         subs = mode != "none" and xl in ("both", "text")
         cover_on = mode != "none" and self.cover_mode() != "off"
         sub_style = None
@@ -2126,7 +2260,6 @@ class App(tk.Tk):
         out_dir = self.v_sfolder.get().strip() or os.path.dirname(os.path.abspath(srt))
         os.makedirs(out_dir, exist_ok=True)
         base = textplan.unique_base(out_dir, textplan.BAD_FN.sub("", os.path.splitext(os.path.basename(srt))[0]).strip() + " (%s)" % appinfo.NAME, (".mp3", ".wav", ".m4a"))
-        cues = list(self.cues)
         drafts = self.cfg["drafts"]
         srt_name = os.path.splitext(os.path.basename(srt))[0]
         vol_t = projects.db_to_vol(db_t)                                            # am luong giong doc (dB nhu CapCut; 0 dB = giu nguyen)
@@ -2167,10 +2300,15 @@ class App(tk.Tk):
 
         def fn(job):
             try:
-                r = jobs.run_srt(job.engine, cues, c["voice"], c["rate"], out_dir, base, o, job.prog, job.cancel, None)
+                if spk is not None:
+                    job.log("Lồng tiếng hai người: " + speakers.summary(spk))
+                r = jobs.run_srt(job.engine, cues, vmain or c["voice"], c["rate"], out_dir, base, o, job.prog, job.cancel, None)
             except BaseException:
                 projects.drop_unfinished_dir(os.path.join(out_dir, base))       # huy/loi giua chung -> khong de lai thu muc rong / do dang chiem may
                 raise
+            finally:
+                if clone is not None:
+                    clone.close()                                                # tha model giong ★ khoi RAM
             st = r["stats"]
             job.log("Tạo giọng + giải mã %d câu mất %.1f giây (cả tác vụ %.1f giây) • %s" % (st["cues"], st.get("net_sec", 0.0), st.get("sec", 0.0), st.get("mode", "")))
             if st.get("clip_speed", 1.0) != 1.0:
