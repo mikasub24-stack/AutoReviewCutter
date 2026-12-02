@@ -5,6 +5,7 @@ import os, sys, wave, tempfile, shutil, unittest
 import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import audio
 import gender as G
 import speakers as S
 from subvoice import srtio
@@ -217,6 +218,9 @@ class TranslateKeepsTags(unittest.TestCase):
         self.assertEqual(srtio.load_srt(p)[0]["text"], "Hello")
 
 
+NEED_FF = unittest.skipUnless(audio.have_ffmpeg() or shutil.which("ffmpeg"), "cần ffmpeg")      # runner Mac của CI chưa có ffmpeg ở bước test
+
+
 def write_wav(path, x, sr):
     with wave.open(path, "wb") as w:
         w.setnchannels(1)
@@ -246,6 +250,7 @@ class SrtFile(unittest.TestCase):
         r = G.tag_srt_file(srt, self.wav, speed=speed, log=logs.append)
         return srt, r, logs
 
+    @NEED_FF
     def test_real_ffmpeg_end_to_end(self):
         srt, r, logs = self.run_tag(self.cues)
         got = srtio.load_srt(srt)
@@ -260,6 +265,7 @@ class SrtFile(unittest.TestCase):
         self.assertNotIn("Dòng 1 ", rep)
         self.assertTrue(any("Gắn thẻ Nam/Nữ" in s for s in logs))
 
+    @NEED_FF
     def test_speed_scaled_srt_measures_original_video(self):
         # SRT cua video da tang toc x2 -> moc gio = goc / 2; phai do tren video goc o start*2
         half = [dict(start=c["start"] / 2, end=c["end"] / 2, text=c["text"]) for c in self.cues]
@@ -267,6 +273,7 @@ class SrtFile(unittest.TestCase):
         got = [c["text"] for c in srtio.load_srt(srt)]
         self.assertEqual(got[:2], ["[Nam] Anh đi đâu đấy?", "[Nữ] Em về nhà."])
 
+    @NEED_FF
     def test_already_tagged_lines_are_kept_and_rerun_is_stable(self):
         cues = [dict(c) for c in self.cues]
         cues[0]["text"] = "[Nữ] Anh đi đâu đấy?"                              # nguoi dung da tu sua the -> khong ghi de
@@ -277,6 +284,7 @@ class SrtFile(unittest.TestCase):
         again = [c["text"] for c in srtio.load_srt(srt)]
         self.assertEqual(first, again)
 
+    @NEED_FF
     def test_keeps_original_timestamp_line_idx_and_crlf(self):
         srt = os.path.join(self.d, "clip.srt")
         with open(srt, "w", encoding="utf-8-sig", newline="") as f:
