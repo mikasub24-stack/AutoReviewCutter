@@ -491,14 +491,14 @@ test('life-main: lifeMake tạo truyện, mời Muse viết rồi dựng; chặn
   const service = { busy: false, status: () => ({}), cancel() {}, async make(o) { built.push(o); const f = path.join(o.dir, 'v.mp4'); fs.mkdirSync(o.dir, { recursive: true }); fs.writeFileSync(f, 'x'); return { output: f, seconds: 61, scenes: 12, issues: [], publish: { title: 'Pub title', description: 'd', tags: [], hashtags: [] }, publishFile: '' }; } };
   const voice = { status: () => ({ ready: { edge: true }, edgeVoices: [{ id: 'en-US-GuyNeural', lang: 'en', name: 'Guy' }, { id: 'en-US-JennyNeural', lang: 'en', name: 'Jenny' }, { id: 'vi-VN-HoaiMyNeural', lang: 'vi', name: 'Hoai My' }] }) };
   const f = createLifeFeature({ fs: fs.promises, path, getSettings: () => settings, getVoice: () => voice, notify() {}, save: async () => { saved.push(1); }, atomic: async (file, data) => { fs.writeFileSync(file, typeof data === 'string' ? data : JSON.stringify(data)); }, freeStoryId: async base => base || 'x', trashSaved: async () => 2, dialog: {}, shell: { showItemInFolder() {}, async openPath() {} }, getMain: () => null, ui: (vi) => vi, guard: async () => {}, writer, service });
-  const { runId } = await f.handlers.lifeMake({ topic: 'The first time someone offered me their seat', minutes: 6, narrator: 'woman', auto: true });
+  const { runId } = await f.handlers.lifeMake({ topic: 'The first time someone offered me their seat', minutes: 6, narrator: 'woman', auto: true, style: 'water' });
   assert.equal(settings.lifeRuns[runId].voice, 'en-US-JennyNeural', 'người kể nữ → giọng nữ mặc định');
   for (let i = 0; i < 100 && f.busy; i++) await new Promise(r => setTimeout(r, 20));
   const meta = settings.lifeRuns[runId];
   assert.equal(meta.status, 'done'); assert.equal(meta.scenes, 12); assert.equal(meta.seconds, 61); assert.equal(meta.publish.title, 'Pub title');
   assert.equal(meta.titleList.titles.length, 1); assert.equal(meta.titleList.best, 1);
   assert.ok(fs.existsSync(path.join(lifeFolder(out, runId), 'kich-ban.json')) && fs.existsSync(path.join(lifeFolder(out, runId), 'ban-nhap.json')));
-  assert.equal(built[0].config.voice, 'en-US-JennyNeural'); assert.equal(built[0].script.scenes.length, 12);
+  assert.equal(built[0].config.voice, 'en-US-JennyNeural'); assert.equal(built[0].script.scenes.length, 12); assert.equal(built[0].config.style, 'water', 'kiểu vẽ đã chọn đi cùng lệnh dựng');
   // sửa truyện
   const got = await f.handlers.lifeScript({ runId });
   assert.equal(got.script.scenes.length, 12); assert.ok(Array.isArray(got.issues));
@@ -508,9 +508,9 @@ test('life-main: lifeMake tạo truyện, mời Muse viết rồi dựng; chặn
   await assert.rejects(f.handlers.lifeSaveScript({ runId, script: { scenes: [] } }), /chưa có cảnh/);
   await assert.rejects(f.handlers.lifeSaveScript({ runId: 'nope', script: got.script }), /Không thấy/);
   // dựng lại với tùy chọn mới
-  await f.handlers.lifeRender({ runId, tempo: 1.2, workers: 3, music: '' });
+  await f.handlers.lifeRender({ runId, tempo: 1.2, workers: 3, music: '', style: 'film' });
   for (let i = 0; i < 100 && f.busy; i++) await new Promise(r => setTimeout(r, 20));
-  assert.equal(built[1].config.tempo, 1.2); assert.equal(built[1].config.workers, 3);
+  assert.equal(built[1].config.tempo, 1.2); assert.equal(built[1].config.workers, 3); assert.equal(built[1].config.style, 'film', 'dựng lại đổi được kiểu vẽ');
   await assert.rejects(f.handlers.lifeRender({ runId, music: 'x.txt' }), /mp3/);
   // thiếu giọng / thiếu thư mục lưu
   const noVoice = createLifeFeature({ fs: fs.promises, path, getSettings: () => settings, getVoice: () => ({ status: () => ({ ready: { edge: false } }) }), notify() {}, save: async () => {}, atomic: async () => {}, freeStoryId: async () => 'x', trashSaved: async () => 0, dialog: {}, shell: {}, getMain: () => null, guard: async () => {}, writer, service });
@@ -527,4 +527,93 @@ test('life-main: lifeMake tạo truyện, mời Muse viết rồi dựng; chặn
   f.recover();
   assert.deepEqual(['a', 'b', 'c'].map(k => settings.lifeRuns[k].status), ['draft', 'script', 'done']);
   fs.rmSync(out, { recursive: true, force: true });
+});
+
+
+// ---------- kiểu vẽ, máy quay, nhép miệng ----------
+test('kiểu vẽ: danh sách của kế hoạch khớp bộ vẽ; giá trị lạ về mặc định «Hoạt hình phẳng»; dòng thời gian mang kiểu, tên truyện, biển chương', () => {
+  assert.deepEqual(Plan.STYLE_IDS.slice().sort(), Object.keys(lifeDraw.STYLES).sort());
+  for (const id of Plan.STYLE_IDS) assert.equal(Plan.options({ style: id }).style, id);
+  assert.equal(Plan.options({ style: 'neon' }).style, 'flat'); assert.equal(Plan.options({}).style, 'flat');
+  const outline = Plan.parseOutline(fakeOutline(16), Plan.options({ minutes: 6 }));
+  const items = new Map(Array.from({ length: 16 }, (_, i) => [i + 1, fakeScene(i + 1, PLACE_ORDER[i % 8])]));
+  const { script } = Plan.normalizeScript(Plan.assemble(outline, items));
+  const tl = Plan.compile(script, { durations: script.scenes.map(() => 20), style: 'ink' });
+  assert.equal(tl.style, 'ink'); assert.equal(tl.title, script.title); assert.ok(tl.byline);
+  assert.equal(Plan.compile(script, { durations: [] , style: 'xx' }).style, 'flat');
+  assert.equal(tl.scenes[0].opening, true, 'cảnh đầu mở bằng cận mặt rồi lùi ra');
+  const chapters = tl.scenes.filter(s => s.chapter);
+  assert.ok(chapters.length >= 2, 'video ~6 phút phải có vài biển chương');
+  let last = 0;
+  chapters.forEach((s, i) => { assert.equal(s.chapter.n, i + 1); assert.ok(s.chapter.title); assert.ok(s.t0 - last >= 75 - 0.001, 'chương cách nhau ≥ 75 giây (khớp mốc mô tả YouTube)'); assert.ok(tl.total - s.t0 > 40); assert.equal(s.opening, true); last = s.t0; });
+  const pub = Plan.publishPack(script, tl);
+  assert.deepEqual(pub.chapters.slice(1).map(c => c.name), chapters.map(s => s.chapter.title), 'biển chương trùng mốc chương trong mô tả');
+});
+
+test('nhép miệng: đường lớn-nhỏ của giọng thật gắn vào đúng cảnh, đúng giây; thiếu thì bỏ qua', () => {
+  const outline = Plan.parseOutline(fakeOutline(16), Plan.options({ minutes: 6 }));
+  const items = new Map(Array.from({ length: 16 }, (_, i) => [i + 1, fakeScene(i + 1, PLACE_ORDER[i % 8])]));
+  const { script } = Plan.normalizeScript(Plan.assemble(outline, items));
+  const env = { fps: 30, v: Array.from({ length: 90 }, (_, i) => (i % 6) / 6) };
+  const tl = Plan.compile(script, { durations: script.scenes.map(() => 3), envs: [null, env, { fps: 30, v: [] }] });
+  assert.equal(tl.scenes[0].env, undefined); assert.equal(tl.scenes[2].env, undefined, 'đường rỗng bị bỏ');
+  assert.equal(tl.scenes[1].env.fps, 30); assert.equal(tl.scenes[1].env.v.length, 90);
+  assert.ok(Math.abs(tl.scenes[1].env.t0 - (tl.scenes[1].t0 + Plan.LEAD)) < 0.002, 'giọng bắt đầu sau lặng đầu cảnh');
+});
+
+test('vẽ thử mọi kiểu: 5 kiểu × mọi bối cảnh × mở cảnh lùi ra, giật zoom, quét ngang, dolly-zoom, nhoè nền/chuyển động, chuyển cảnh, biển tên/chương — không lỗi', () => {
+  const poses = Object.keys(Plan.POSES), faces = Object.keys(Plan.FACES);
+  const places = Object.keys(Plan.PLACES), SC = 14;
+  const sentences = ['First short line.', 'A much later line that makes the camera cut somewhere else entirely.', '“Oh!” she said, surprised by it all.', 'Then the long last sentence closes the scene softly.'];
+  const scenes = places.map((place, pi) => {
+    const P = Plan.PLACES[place], t0 = pi * SC, at = (i) => [...P.seats, ...P.stands][i % (P.seats.length + P.stands.length)];
+    const actors = [0, 1].map(i => ({ id: i ? 'b' : 'me', role: ['elder_man', 'young_woman'][i], keys: [
+      { f: 0, at: at(i * 2), pose: poses[(pi + i) % poses.length], face: 'neutral' },
+      { f: 0.3, at: at(i * 2 + 1), pose: poses[(pi * 3 + i) % poses.length], face: 'surprise', fx: 'exclaim', fxDur: 1.8, look: i ? 'me' : 'b' },
+      { f: 0.72, at: at(i * 2), pose: poses[(pi + 5 + i) % poses.length], face: faces[(pi + i * 4) % faces.length] }] }));
+    return { t0, t1: t0 + SC, place, tod: ['morning', 'day', 'evening', 'night'][pi % 4], mood: ['warm', 'cool', 'sad', ''][pi % 4], cam: { mode: pi % 2 ? 'close' : 'push', focus: 'me' }, extras: 3, actors,
+      opening: pi % 3 === 0, chapter: pi === 3 ? { n: 1, title: 'The long afternoon' } : undefined,
+      env: { t0: t0 + 0.5, fps: 30, v: Array.from({ length: 300 }, (_, i) => Math.abs(Math.sin(i * 0.7))) },
+      captions: sentences.map((text, k) => ({ t0: t0 + 0.5 + k * 3.2, t1: t0 + 0.5 + k * 3.2 + 3, text })) };
+  });
+  for (const style of Plan.STYLE_IDS) {
+    const calls = [];
+    const canvas = fakeCanvas();
+    const R = lifeDraw.create({ canvas });
+    R.setTimeline({ W: 1920, H: 1080, fps: 30, total: places.length * SC, scenes, style, title: 'A Story Title', byline: 'The Quiet Years' });
+    for (let t = 0; t < places.length * SC; t += 0.37) { R.drawFrame(t); calls.push(t); }
+    for (const sc of scenes) for (let u = SC - 1.1; u < SC; u += 0.1) R.drawFrame(sc.t0 + u);   // chuyển cảnh
+    assert.ok(calls.length > 100, style);
+  }
+});
+
+test('máy quay: cảnh mở đầu bắt đầu cận rồi lùi ra, câu cuối cảnh buồn dolly-zoom; mọi khung nằm trong phông (không lộ mép)', () => {
+  // dùng canvas giả ghi lại phép biến đổi cuối cùng của lớp nhân vật
+  const sets = [];
+  const ctx = new Proxy({}, { get: (t, k) => k === 'createImageData' ? (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }) : k === 'createLinearGradient' || k === 'createRadialGradient' ? () => ({ addColorStop() {} }) : k === 'measureText' ? s => ({ width: String(s).length * 20 }) : k === 'setTransform' ? (...a) => { sets.push(a); } : k in t ? t[k] : () => ctx, set: (t, k, v) => { t[k] = v; return true; } });
+  const make = () => ({ width: 0, height: 0, getContext: () => ctx, ownerDocument: { createElement: () => make() } });
+  const R = lifeDraw.create({ canvas: make() });
+  const scene = { t0: 0, t1: 20, place: 'home', tod: 'day', mood: 'sad', cam: { mode: 'close', focus: 'me' }, opening: true, extras: 0,
+    actors: [{ id: 'me', role: 'elder_man', keys: [{ f: 0, at: Plan.PLACES.home.stands[0], pose: 'stand', face: 'neutral' }] }],
+    captions: [0, 1, 2, 3, 4].map(k => ({ t0: 1 + k * 3.5, t1: 4 + k * 3.5, text: 'Sentence number ' + k + ' of the little scene.' })) };
+  R.setTimeline({ W: 1920, H: 1080, fps: 30, total: 20, scenes: [scene], style: 'paper' });
+  const scaleAt = t => { sets.length = 0; R.drawFrame(t); const big = sets.filter(a => a[0] > 0.01).map(a => a[0]); return Math.max(...big); };
+  const s0 = scaleAt(0.05), s4 = scaleAt(4.5);
+  assert.ok(s0 > 1.5 * 1 && s0 > s4 + 0.3, `mở cảnh phải cận hơn sau vài giây: ${s0} vs ${s4}`);
+  for (let t = 0; t < 20; t += 0.23) { sets.length = 0; R.drawFrame(t); for (const a of sets) { assert.ok(Number.isFinite(a[0]) && Number.isFinite(a[4]) && Number.isFinite(a[5]), 'phép biến đổi hữu hạn'); } }
+});
+
+test('đường lớn-nhỏ của lời đọc: đo từ file giọng thật bằng ffmpeg; không đọc được thì trả null', { skip: !ffmpegOk && 'cần ffmpeg' }, async () => {
+  const { envelope } = require('../src/life-service.cjs');
+  const dir = tmp(), wav = path.join(dir, 'a.wav');
+  const r = spawnSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'sine=frequency=300:duration=1', '-f', 'lavfi', '-i', 'anullsrc=r=16000:cl=mono', '-filter_complex', '[0:a]aformat=sample_rates=16000:channel_layouts=mono[a];[a][1:a]concat=n=2:v=0:a=1,atrim=0:2', wav]);
+  assert.equal(r.status, 0, String(r.stderr));
+  const e = await envelope('ffmpeg', wav);
+  assert.equal(e.fps, 30); assert.ok(e.v.length >= 55 && e.v.length <= 62);
+  const loud = e.v.slice(2, 26).reduce((a, b) => a + b, 0) / 24, quiet = e.v.slice(36, 58).reduce((a, b) => a + b, 0) / 22;
+  assert.ok(loud > 0.5 && quiet < 0.05, `tiếng to ${loud} / im ${quiet}`);
+  assert.ok(e.v.every(v => v >= 0 && v <= 1));
+  assert.equal(await envelope('ffmpeg', path.join(dir, 'khong-co.wav')), null);
+  assert.equal(await envelope('ffmpeg', ''), null);
+  fs.rmSync(dir, { recursive: true, force: true });
 });

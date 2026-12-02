@@ -99,6 +99,22 @@
   const flat = s => String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
   const count = s => Array.from(String(s || '')).length;
   const num1 = n => Math.round(n * 100) / 100;
+  const wordCount = s => (String(s || '').match(/[A-Za-z\u00C0-\u1EF9']+/g) || []).length;
+  // Cách gây cười của từng cảnh: Muse chọn MỘT thẻ và viết đúng một câu nói trò đùa là gì. Thẻ giúp trộn nhiều kiểu hài, câu trò đùa giúp tránh «gag nhạt» kiểu «có chuyện buồn cười xảy ra».
+  const LAUGH_TAGS = ['REVERSAL', 'DOMINO', 'ESCALATE', 'MISDIRECT', 'SCALE', 'LITERAL', 'DEADPAN', 'CALLBACK', 'KARMA'];
+  const LAUGH_ALIAS = { ESCALATION: 'ESCALATE', ESCALATES: 'ESCALATE', CHAIN: 'DOMINO', MISDIRECTION: 'MISDIRECT', LITERALISM: 'LITERAL', CALLBACKS: 'CALLBACK', REVERSE: 'REVERSAL', REVERSALS: 'REVERSAL' };
+  function parseLaugh(text) {
+    const t = flat(text);
+    if (!t) return { tag: '', joke: '' };
+    const head = /^[\s(\["]*([A-Za-z]+)\b[\s|:\-–—.,)\]]*/.exec(t);
+    const word = head ? head[1].toUpperCase() : '', tag = LAUGH_ALIAS[word] || word;
+    if (head && (LAUGH_TAGS.includes(tag) || tag === 'NONE')) return { tag, joke: t.slice(head[0].length).trim() };
+    return { tag: '', joke: t };
+  }
+  // So khung cuối cảnh trước với đầu cảnh sau: các từ nội dung chung (nhân vật, vật, nơi chốn). Không có từ nào chung nghĩa là hai cảnh rời nhau.
+  const STOP_WORDS = new Set('the and with that this then from into onto over under while still same only just very each both back down away their there they them what when where which whose will would could should about after before again also because than more most some such like make makes made take takes took its his her hers him she was were been being have has had are for not but out off all any one two shot camera scene moment frame close wide medium angle slowly quickly suddenly now next first last final end start starts begins looks looking while across toward towards through'.split(' '));
+  const contentStems = text => new Set((String(text || '').toLowerCase().match(/[a-z]{4,}/g) || []).filter(w => !STOP_WORDS.has(w)).map(w => w.slice(0, 5)));
+  const overlapOf = (a, b) => { const x = contentStems(a), y = contentStems(b); let n = 0; for (const w of x) if (y.has(w)) n++; return n; };
 
   // ---------- Tùy chọn ----------
   const sceneCount = (minutes, seconds = SECONDS) => Math.round(minutes * 60 / seconds);
@@ -134,6 +150,7 @@
     `ORIGINAL AND GRIPPING (the film is worthless if it feels generic or like a string of unconnected scenes): before writing anything, think up THREE different story ideas and keep the MOST UNUSUAL one. Not "an animal steals a fruit and runs", but a fresh situation with its own twist: a prize with a SECRET that changes what everybody wants; an unexpected relationship (the scary enemy is secretly the one who needs help, or is the hero's lost relative); a RULE of this little world that the audience learns early and the ending turns upside down; a goal with a DEADLINE that makes every chapter urgent. Know the ONE-SENTENCE HOOK that makes a stranger click, the CENTRAL QUESTION that keeps them watching (for example "will he get the egg home before the sun sets?") and ONE SURPRISE that nobody sees coming but that, looking back, was planted from the first minutes. CAUSE AND EFFECT: every chapter follows from the previous one with "but" or "therefore", never "and then": what the hero did, won, lost, broke or promised in one chapter is the reason for the next one; props, injuries, debts and enemies from earlier chapters COME BACK; every character returns at least once and matters again at the end. A viewer who sees only chapters 3 and 4 must feel they are in the middle of one story.`,
     `PULL (the story must grip in the first ten seconds and never let go; this matters more than any sound or effect): (1) HOOK: scene 1 is already in motion, the prize in sight and trouble coming; no slow introduction. (2) SET PIECE: every chapter has ONE spectacular, original action sequence that people want to rewatch (a chase over a collapsing log bridge, a run from a rolling boulder, a swing across a canyon on vines, a ride down a waterfall on a leaf...), staged with a clear route and obstacles, bigger than the one before; the last chapter has the biggest. (3) CLIFFHANGER: the last scene of every chapter leaves a question (who is coming? what did the hero just drop? what does that shadow want?) that the first scenes of the next chapter answer. (4) STAKES GO UP every chapter, and at the low point the viewer must believe the prize is lost for good. (5) Every scene ends on something the viewer wants to see next.`,
     `GAG CRAFT (this is what makes people laugh; follow it in every chapter): (1) every chapter has ONE signature trick that is DIFFERENT from every earlier chapter and is built from the sidekick's transformation or the PROP won earlier (rope, spring, slingshot, parachute, slide, boat, ladder, balloon, disguise...). (2) SET IT UP: the viewer sees the terrain or the object in the first scenes of the chapter, so when the trick fires it feels clever, not random. (3) RULE OF THREE: the first try is stopped, the second nearly works and the hero is in REAL DANGER (grabbed by the tail, cornered, about to be squashed or swallowed), the third works in a way nobody expected. (4) KARMA comes from the big animal's OWN trait (greed, pride, speed, size, temper) and is a DIFFERENT kind of mishap in every chapter; never the same fall-and-spiral-eyes twice in a row, and spiral eyes or circling stars appear at most TWICE in the whole film. (5) In every chapter the hero's plan BACKFIRES on the hero once, so the viewer worries before laughing. (6) The PRIZE is in real danger at least twice before the low point (snatched, dropped, about to be swallowed), so the viewer fears losing it. (7) Keep it MOVING: no scene only poses or stares; every scene changes something (a position, a gain, a loss, a plan).`,
+    `FUNNY FIRST (a script that is merely cute has failed; every chapter needs a joke a stranger would retell tomorrow): (1) THE ENGINE: the hero's FLAW is a joke machine: the hero wants something -> uses a trick that comes from the flaw -> one specific physical thing goes wrong -> it gets worse in a way the viewer half expected -> a bigger payoff. Write every chapter's gag as 3-4 linked cause -> effect steps, never "and then". (2) MIX THE KINDS OF JOKE across the film: REVERSAL (the trick or trap hits the one who made it), DOMINO (a tiny act sets off a chain reaction), ESCALATE (the same trick again, bigger and sillier), MISDIRECT (the viewer expects one thing and gets another, for example the scary shadow turns out to be something tiny), SCALE (a huge reaction to a tiny cause, or a giant terrified by something small), LITERAL (a character takes something too literally or uses an object the wrong way), DEADPAN (one character stays calm or smug while chaos grows around it), CALLBACK (an earlier object, mark or habit returns with a new meaning), KARMA (the animal's own trait punishes it). No two neighbouring chapters use the same kind as their main joke. (3) BE SPECIFIC: always name the exact object, the body part, the sound and the consequence ("the goose's beak clamps the hero's bow tie and spins him like a lasso"), never "something funny happens", "he trips", "she gets scared". (4) BANNED unless given a surprising twist: slipping on a banana peel, falling in a mud puddle, a rake to the face, a falling anvil or piano, a pie in the face, simply running away screaming. (5) THE BEAT AFTER THE CRASH: the laugh often lands on the quiet frame after the chaos (a deadpan stare at the camera, one feather drifting down, a tiny squeak), so every big gag is followed by a reaction beat. (6) ESCALATION LADDER: each chapter's gag is bigger, sillier or drags in more characters than the one before; the last big gag pays off the whole film. (7) ONE RUNNING GAG: a small visual gag (a habit, a prop, a sound) that comes back in at least four chapters, each time with a twist, and flips on its last appearance.`,
     `TELL IT WITH PICTURES: there is no narration, subtitle or dialogue, so a viewer with the SOUND OFF must still understand who wants what, who is winning, who is angry and why. Every scene moves the story one step (someone gains, loses, understands or changes their mind). Teasing, mocking, showing off, gloating, resentment and gratitude are all played with faces, posture, glances and clear actions.`,
     `MANY PLACES, MANY RHYTHMS: the story travels through at least 4-6 DIFFERENT locations (pond bank, meadow, tree trunk, stream bed, cave, garden...). Each chapter gets a PLACE with a FIXED description (which object is where, the light direction) so that every scene of the chapter is drawn in exactly the same spot. Mix fast beats (chases, collisions) with slow beats (looks, faces, a silent wait for the punchline).`,
     `CAST (3-${MAX_CAST} characters: the main character, a sidekick, and EVERY species they tease or obstruct is a supporting character with its own number; all cute 3D cartoon animals, each with a clear comic personality: greedy, arrogant, clumsy, sly, timid...). Describe each character in the CAST section very concretely so that every scene draws the same character: species, size, skin / fur colour, distinctive features (hat, scar, spots, teeth, eyes) and posture. Give EVERY character ONE fixed accessory or marking with its exact colour and pattern (for example "a plain red cap", "a plain pink bow, no dots") that is worn in every shot.`
@@ -169,13 +186,14 @@
       'DESIRE: <what the main character WANTS (something visible) and WHY it matters to them>',
       'FLAW: <the bad habit or fear that ruins their plans>',
       'SYMBOL: <one concrete object, with its shape and colours described, that appears at the start, the middle and the end of the film; in a ROAST AND CHASE film it is the thing the hero is greedy for or keeps swiping from the animals (a berry, a golden seed, a shiny shell...); it ends up in the final shared gag>',
+      'RUNNING GAG: <one small visual gag (a habit, a prop, a sound) that returns in at least four chapters, each time with a new twist, and flips at its last appearance; describe the first appearance and the final flip>',
       'MESSAGE: <one sentence: the takeaway; only the pictures say it, it is NEVER spoken in the film>',
       'PLOT: <4-6 sentences: the one-sentence HOOK, the CENTRAL QUESTION, the main character\'s goal, the obstacle, the rounds of attack and counter-attack (what each animal wants and how the hero pays it back), the SURPRISE (what is planted early and revealed late), the turn, the climax and the ending; name the BIGGEST opponent who is hinted at from chapter 1>',
       'SETUPS AND PAYOFFS:',
       '<setup chapter> > <payoff chapter> | <detail planted> -> <how it comes back and how its meaning flips>',
       '<...> (at least 3 lines; in a ROAST AND CHASE film the lines are the MARKS and PROPS that travel with the hero: a mark or prop picked up in one chapter (swollen lips, a bee sting, a stolen feather, a bent bow) that shows again or pays off in a later chapter; also say in the CHAPTER OUTLINE where each chapter\'s mishap LAUNCHES the hero into the next chapter\'s place)',
       'GAGS:',
-      '<chapter number> | <the chapter\'s situation: setup -> escalation -> punchline -> reaction; say clearly WHO does WHAT to WHOM and which object or action is funny; for the LOW POINT chapter, describe the quiet moment>',
+      '<chapter number> | <the chapter\'s gag as a CHAIN of cause -> effect steps joined with "->": who wants what -> the trick, naming the exact OBJECT -> what goes wrong, exactly how -> the bigger consequence -> the reaction; say which KIND of joke it is (REVERSAL, DOMINO, ESCALATE, MISDIRECT, SCALE, LITERAL, DEADPAN, CALLBACK or KARMA); for the LOW POINT chapter, describe the quiet moment>',
       '<chapter number> | ...   (one line per chapter; all different kinds of gag)',
       'CHAPTERS:',
       '1 | <chapter name> | <number of scenes> | <the NEW situation of this chapter: what the other animal WANTS or did wrong -> the hero\'s plan -> the payback -> what is handed to the next chapter> | <time of day> | <place: a FIXED description of which object is where> | <role: OPENING | ESCALATION | TURN | LOW POINT | PAYOFF | ENDING>',
@@ -201,7 +219,7 @@
     ['world', /^(?:boi canh|setting|world)$/], ['cover', /^(?:anh bia|cover|thumbnail|cover picture)$/], ['plot', /^(?:cot truyen|plot|story)$/],
     ['gags', /^(?:gag|gags|cac gag|cu gag|tinh huong hai|khoanh khac hai|dac sac|highlights?|set pieces?)$/], ['chapters', /^(?:chuong|cac chuong|chapters?|tap|episodes?)$/],
     ['kind', /^(?:kieu truyen|kieu phim|story type|story kind)$/], ['want', /^(?:khat vong|desire|want)$/], ['flaw', /^(?:diem yeu|flaw|weakness)$/],
-    ['symbol', /^(?:vat bieu tuong|bieu tuong|symbol|motif|symbol object)$/], ['moral', /^(?:thong diep|moral|message|theme|takeaway)$/], ['payoffs', /^(?:gieo gat|gieo va gat|callbacks?|payoffs?|setups? (?:and )?payoffs?)$/]
+    ['symbol', /^(?:vat bieu tuong|bieu tuong|symbol|motif|symbol object)$/], ['running', /^(?:running gag|gag chay|gag chay xuyen suot|gag lap lai|gag xuyen suot|runner)$/], ['moral', /^(?:thong diep|moral|message|theme|takeaway)$/], ['payoffs', /^(?:gieo gat|gieo va gat|callbacks?|payoffs?|setups? (?:and )?payoffs?)$/]
   ];
   function sectionsOf(reply, table) {
     const out = {};
@@ -264,6 +282,7 @@
     }
     const want = flat((sec.want || []).join(' ')).slice(0, 400), flaw = flat((sec.flaw || []).join(' ')).slice(0, 300);
     const symbol = flat((sec.symbol || []).join(' ')).slice(0, 300), moral = flat((sec.moral || []).join(' ')).slice(0, 300);
+    const running = flat((sec.running || []).join(' ')).slice(0, 400);
     const payoffs = (sec.payoffs || []).map(l => flat(l).replace(/^\d+\s*[.)]\s+(?=\d)/, '')).filter(l => count(l) >= 14).slice(0, 8);
     const kindText = norm((sec.kind || [])[0] || '');
     const kindHit = KIND_WORDS.map(([k, re]) => [k, kindText.search(re)]).filter(([, i]) => i >= 0).sort((x, y) => x[1] - y[1])[0];
@@ -279,6 +298,11 @@
     // Sườn truyện bắt buộc ở các lượt đầu; lượt cuối (lenient) thì bỏ qua phần thiếu để không mất cả phim.
     const spine = errors2 => { if (!opts.lenient) errors.push(...errors2); };
     spine([count(want) < 15 && 'missing DESIRE (what the main character wants and why it matters to them)', count(flaw) < 8 && 'missing FLAW of the main character', count(symbol) < 12 && 'missing SYMBOL (one object, with its shape and colours described)', count(moral) < 12 && 'missing MESSAGE (one sentence: the takeaway)'].filter(Boolean));
+    if (!opts.lenient && (storyKind === 'satire' || storyKind === 'twist') && wordCount(running) < 8) errors.push('missing RUNNING GAG (one small visual gag that returns in at least four chapters, each time with a twist, and flips at its last appearance)');
+    // GAGS: mỗi gag phải là một CHUỖI nhân quả có đồ vật cụ thể (có mũi tên), ít nhất nửa số chương; gag viết một dòng chung chung là nguyên nhân kịch bản nhạt.
+    const chainOf = t => (String(t).match(/->|→|=>/g) || []).length;
+    const rich = highlights.filter(h => wordCount(h.text) >= 12 && chainOf(h.text) >= 2).length, needRich = Math.ceil(rows.length * 0.5);
+    if (!opts.lenient && rows.length && rich < needRich) errors.push(`GAGS: only ${rich} of the chapter lines are a concrete CHAIN "who wants what -> the trick with a named object -> what goes wrong -> the bigger consequence -> the reaction" (at least ${needRich} needed, one line per chapter; vague one-line gags make a bland film)`);
     const needPayoffs = storyKind === 'satire' ? 3 : 2;   // truyện cà khịa: chuỗi đồ vật nối chương cần ít nhất 3 mối gieo-gặt, không thì các chương rời rạc như tập phim riêng
     if (!opts.lenient && payoffs.length < needPayoffs) errors.push(`SETUPS AND PAYOFFS has only ${payoffs.length} lines in the format "setup chapter > payoff chapter | detail planted -> how it comes back" (at least ${needPayoffs} needed${needPayoffs < 3 ? ', 3 is best' : ': the prop the hero wins in one chapter must come back in the trick of the next one, so the chapters form one chain'})`);
     if (cast.length < 2) errors.push('CAST needs at least 2 lines in the format "number | role | species, personality | visual identity"');
@@ -295,7 +319,7 @@
     let from = 1;
     const chapters = rows.map((r, i) => { const c = { n: i + 1, title: r.title, beats: r.beats, time: r.time, place: r.place, arc: arcs[i], highlights: highlights.filter(h => h.chapter === i + 1).map(h => h.text), from, to: from + counts[i] - 1 }; from += counts[i]; return c; });
     const plot = flat((sec.plot || []).join(' ')).slice(0, 900);
-    return { genre: GENRE, title, species: premise, premise, facts: [], cast: cast.slice(0, MAX_CAST), world, cover, plot, highlights, chapters, total: from - 1, storyKind, want, flaw, symbol, moral, payoffs };
+    return { genre: GENRE, title, species: premise, premise, facts: [], cast: cast.slice(0, MAX_CAST), world, cover, plot, highlights, chapters, total: from - 1, storyKind, want, flaw, symbol, running, moral, payoffs };
   }
 
   // ---------- Lời nhắc viết từng cảnh ----------
@@ -308,7 +332,9 @@
     const config = options(input);
     const marker = ctx.marker ? String(ctx.marker) : '';
     const [a, b] = ctx.range, chapter = ctx.chapter;
-    const prior = Array.isArray(ctx.previous) ? ctx.previous.slice(-3) : [];
+    const prior = Array.isArray(ctx.previous) ? ctx.previous.slice(-4) : [];
+    const jokes = Array.isArray(ctx.jokes) ? ctx.jokes.filter(Boolean).slice(-14) : [];
+    const before = bible.chapters.find(c => c.n === chapter.n - 1), after = bible.chapters.find(c => c.n === chapter.n + 1);
     const arc = arcOf(bible, chapter), kind = STORY_CHAPTER[bible.storyKind] ? bible.storyKind : (STORY_CHAPTER[config.story] ? config.story : 'satire');
     const opening = ctx.opening && (ctx.opening.frame || ctx.opening.action) ? flat(ctx.opening.frame || ctx.opening.action).slice(0, 260) : '';
     const ids = bible.cast.map(c => c.id).join(', ');
@@ -332,27 +358,33 @@
       bible.want ? `DESIRE of the main character: ${bible.want}` : null,
       bible.flaw ? `FLAW of the main character: ${bible.flaw}` : null,
       bible.symbol ? `SYMBOL OBJECT (draw it exactly the same every time it appears): ${bible.symbol}` : null,
+      bible.running ? `RUNNING GAG (a small visual gag that returns in many chapters, each time with a new twist): ${bible.running}` : null,
       bible.moral ? `MESSAGE (only the pictures say it, it is never spoken): ${bible.moral}` : null,
       ...(bible.payoffs && bible.payoffs.length ? ['SETUPS AND PAYOFFS:', ...bible.payoffs] : []),
       'CHAPTER OUTLINE (number | name | role | scenes from-to | situation | place):',
       ...bible.chapters.map(c => `${c.n}${c.n === chapter.n ? ' <- WRITING NOW' : ''} | ${c.title} | ${ARC_EN[arcOf(bible, c)]} | ${c.from}-${c.to} | ${c.beats}${c.place ? ' | ' + c.place : ''}`),
       '',
       `SITUATION OF THIS CHAPTER: ${chapter.beats}${chapter.time ? ` (time of day: ${chapter.time})` : ''}${chapter.place ? ` (place: ${chapter.place})` : ''}`,
+      before ? `THE CHAPTER BEFORE HANDS OVER (this chapter starts from here): ${flat(before.beats).slice(0, 300)}` : null,
+      after ? `THE NEXT CHAPTER BEGINS WITH (the LAST scene of this chapter must plant it: a hint, a sound, a shadow, or the spot where the hero lands): ${flat(after.beats).slice(0, 300)}${after.place ? ` (place: ${flat(after.place).slice(0, 160)})` : ''}` : null,
       `ROLE OF THIS CHAPTER IN THE STORY: ${ARC_GUIDE[arc]}`,
       arc === 'ĐÁY' ? 'This is the quiet LOW POINT chapter: IGNORE the gag / chase / silly-stunt formula of the story type here and follow the LOW POINT guidance above.' : STORY_CHAPTER[kind],
       ...(chapter.highlights && chapter.highlights.length ? [`GAGS OF THIS CHAPTER (must be told in full, split over consecutive scenes): ${chapter.highlights.join(' || ')}`] : []),
       prior.length ? 'THE SCENES RIGHT BEFORE (continue seamlessly, do NOT rewrite them; the first scene of this batch starts exactly from the final state of the previous scene):' : null,
-      ...prior.map(s => `Scene ${s.number}: ${s.action ? s.action.slice(0, 160) : '-'} | final state: ${s.end || '-'}${s.point ? ' | point: ' + s.point : ''}`),
+      ...prior.map(s => `Scene ${s.number}: ${s.action ? s.action.slice(0, 160) : '-'} | final state: ${s.end || '-'}${s.point ? ' | point: ' + s.point : ''}${s.joke ? ' | joke: ' + s.joke : ''}`),
+      jokes.length ? `JOKES ALREADY TOLD (never repeat one; a CALLBACK must give it a new meaning): ${jokes.join(' || ')}` : null,
       '',
       'RULES',
       `1. NO DIALOGUE: no speech, no narration, no on-screen text. Play it with actions, facial expressions, sound effects, yelps and laughter. Family-safe physical comedy: no blood, no real injury, no weapons.`,
-      `2. EACH SCENE IS ONE COMPLETE COMIC BEAT: ACTION is ONE continuous take of ${config.seconds} seconds with no cuts: start with the shot size and camera (close-up, medium shot, low angle, wide shot, tracking shot...), then tell the beats in order: ${BEATS} (in the LOW POINT chapter: slow rhythm, no gags). Describe only what can be SEEN. Refer to characters by their species or role (for example "the duckling", "the goose"), never by number. Exaggerated faces (bulging eyes, spiral eyes, a gaping mouth) are part of the gag.`,
+      `2. EACH SCENE IS ONE COMPLETE COMIC BEAT: ACTION is ONE continuous take of ${config.seconds} seconds with no cuts: start with the shot size and camera (close-up, medium shot, low angle, wide shot, tracking shot...), then tell the beats in order: ${BEATS} (in the LOW POINT chapter: slow rhythm, no gags). Describe only what can be SEEN. Refer to characters by their species or role (for example "the duckling", "the goose"), never by number. Exaggerated faces (bulging eyes, spiral eyes, a gaping mouth) are part of the gag. The object that makes the joke is VISIBLE in the frame BEFORE it is used, so the viewer sees it coming and enjoys it.`,
       `3. Every scene is the DIRECT CONSEQUENCE of the previous one: the same characters with the same marks (swelling, dirt, wet fur, a bent accessory, whatever the last scene did to them), the same moment flowing on; vary the shot size, the angle and the next beat of the action, but NEVER jump to an unrelated stunt or to a moment that does not follow from the last scene's END. Never repeat a gag (spiral eyes and circling stars at most twice in the whole film). The punchline of the chapter goes in a scene near the end of the chapter, followed by a REACTION scene.`,
       `4. JOIN: "CONTINUE" = this scene starts EXACTLY from the final frame of the previous scene (same place, same pose; use it for about ${chainShare}% of the scenes). "NEW" = a cut to another angle / place (FRAME is then required, and it must show the VERY NEXT MOMENT after the previous scene's END: the same characters with the same marks, only the camera or the place changes as the direct result, for example the landing after being flung away). Never more than ${chainMax - 1} CONTINUE scenes in a row. Scene ${a}${a === 1 ? ' (the first scene of the film) MUST be NEW' : ' may be CONTINUE or NEW'}.`,
       `5. END (English): describe the EXACT final frame of the scene: the position, pose, expression and gaze of every character and where they stand; the next CONTINUE scene starts exactly like that. FRAME (English, only when JOIN is NEW): describe a still image to serve as the first frame: composition, where the characters are, the background, the light, the camera.`,
       `6. CAST: list the numbers of the characters in the scene (from ${ids}), the lead character of the scene FIRST (for example "1,2"); at most 3 characters per scene; write NONE if the scene shows only scenery or objects. The main character (the first number of the cast) is in EVERY scene except WIDE scenes and CAST: NONE scenes, so that a viewer who joins at any second knows whose story it is. The sidekick (the second number) appears only in the beats where it has a JOB (it reacts, helps, or makes the problem worse); add the chapter's big animal next.`,
       `7. TYPE (one label per scene): GAG (the punchline), SETUP (a character puts a plan in motion), REACTION (a close-up of a funny reaction), CHASE (a chase, fast action), WIDE (a wide shot with tiny characters, a change of place; CAST: NONE, always a NEW scene with FRAME). In every 10 scenes at least 1 is REACTION or WIDE, to let the viewer breathe; keep these short and funny, never a pause.${kind === 'satire' ? ' In this roast chain prefer REACTION (the hero\'s face still wearing the marks of what just happened); use WIDE only for the landing in a new place right after a LAUNCH, never to interrupt a chase.' : ''}`,
       `8. SOUND (English): the real sounds that happen IN the scene, to be generated by the video model together with the clip, for example "boing spring, wet splat, frog gulp, duck quack, the characters gasp and giggle"; no speech, no music.`,
+      extra(`THE JOKE FIRST (a scene without a joke is cut): in LAUGH choose ONE kind, then "|" and write the joke itself in ONE concrete sentence (who does what with which object, and what goes wrong), and only then stage ACTION so the joke lands visibly. Kinds: REVERSAL (the trick or trap hits the one who made it), DOMINO (a tiny act sets off a chain reaction), ESCALATE (the same trick again, bigger and sillier), MISDIRECT (the viewer expects one thing and gets another, for example the scary shadow is something tiny), SCALE (a huge reaction to a tiny cause, or a giant terrified by something small), LITERAL (a character takes something too literally or uses an object the wrong way), DEADPAN (one character stays calm or smug while chaos grows), CALLBACK (an earlier object, mark or habit returns with a new meaning), KARMA (the animal's own trait punishes it). NONE only for WIDE scenes${arc === 'ĐÁY' ? ' and in this quiet chapter' : ''}. Mix the kinds: at least three different kinds in a chapter and never more than half of its scenes with the same one. BE SPECIFIC: name the exact object, body part and sound ("the goose's beak clamps the hero's bow tie and spins him like a lasso"), never "something funny happens", "he trips" or "she gets scared". Banned unless given a surprising twist: slipping on a banana peel, falling in mud, a rake to the face, a falling anvil or piano, a pie in the face, just running away screaming. The laugh often lands on the quiet frame AFTER the chaos (a deadpan stare at the camera, one feather drifting down), so follow a big gag with a short reaction.${bible.running && arc !== 'ĐÁY' ? ' The RUNNING GAG appears once in this chapter (in the background or in a close-up) with a new twist.' : ''}`),
+      extra(`CONTINUITY OF THE PICTURE (the viewer must never wonder where anything went): BECAUSE links this scene to the END of the previous one with "because" or "therefore", never "and then". Before writing ACTION, carry over from the previous END: who is where, which way everyone moves across the screen (a character running left to right keeps running left to right until a turn is shown), who is ahead and how close the chaser is, what each character holds or wears, every mark on them. A CONTINUE scene opens on a frame identical to that END and its first move is the very next movement; a NEW scene changes the camera or the place only as the direct result of that END. A prop never vanishes and never appears from nowhere: if it is used, an earlier scene showed it. A character that leaves the frame comes back from the side it left, within a scene or two. Every scene's lead character is the main character, so the thread never breaks.`),
       config.synth ? extra(`FX: extra sound-effect points placed by second within the scene (0-${config.seconds}), each written "second:tag", separated by commas, ${config.seconds <= 5 ? '1-3' : '2-6'} points per scene, at the exact second of the action. Use ONLY these tags: ${fxHelp()}. The audience group (${FX_AUDIENCE.join(', ')}) goes only AFTER a real punchline (about one scene in three), at most 1 audience tag per scene; giggle / gasp / scream are the characters' own voices.`) : null,
       arc === 'ĐÁY' ? extra(`LOW POINT CHAPTER (quiet): ${config.synth ? `FX may use ONLY the tags ${QUIET_FX.join(', ')} (0-2 points per scene); NO laugh, crowd, applause, whistle or giggle; ` : ''}TYPE may only be REACTION or WIDE.`) : null,
       extra(`TELL IT WITH PICTURES AND A POINT LINE: no narration, subtitle or dialogue, so a viewer with the SOUND OFF must still understand this scene: who wants what, who is winning or losing, who is angry, who is gloating. Every scene moves the story one step (someone gains, loses, understands or changes their mind). POINT is ONE English sentence naming that step (for example "The fox shows off the golden seed, the hamster seethes"). The SYMBOL OBJECT must appear (in a close-up or a glance) at least once in the chapter; if that does not fit, give the reason in the POINT line.`),
@@ -366,6 +398,8 @@
       'JOIN: <CONTINUE or NEW>',
       'TYPE: <GAG | SETUP | REACTION | CHASE | WIDE>',
       'CAST: <character numbers, or NONE>',
+      'BECAUSE: <one English sentence: because of how the previous scene ended, this scene begins like this (for scene 1 of the film write OPENING)>',
+      `LAUGH: <${LAUGH_TAGS.join(' | ')} | NONE> | <the joke of this scene in ONE concrete English sentence: who does what with which object and what goes wrong>`,
       'FRAME: <English, only when JOIN is NEW>',
       'ACTION: <English>',
       'END: <English>',
@@ -383,7 +417,8 @@
     ['join', /^(?:noi|lien ket|connect|join|link)$/], ['cast', /^(?:nv|nhan vat|cast|characters?)$/], ['kind', /^(?:loai|loai canh|kind|type|shot type)$/],
     ['frame', /^(?:khung|khung dau|frame|first frame|anh)$/], ['action', /^(?:hanh dong|chuyen dong|action|shot|motion)$/], ['end', /^(?:cuoi|khung cuoi|end|end state|trang thai cuoi)$/],
     ['sound', /^(?:am thanh|sound|audio|ambience)$/], ['fx', /^(?:hieu ung|hieu ung am thanh|fx|sfx|effects?)$/],
-    ['point', /^(?:y|y chinh|dieu thay doi|buoc truyen|point|beat|story beat)$/]
+    ['point', /^(?:y|y chinh|dieu thay doi|buoc truyen|point|beat|story beat)$/],
+    ['because', /^(?:because|cause|why|vi vay|ly do)$/], ['laugh', /^(?:laugh|joke|funny|tro hai|tro cuoi)$/]
   ];
   // «1.5:whoosh, 3:bonk 3.4 ding» → [{t, tag}] (chỉ giữ thẻ có trong danh sách, giây nằm trong clip, sắp theo giây)
   function parseFx(text, seconds = SECONDS) {
@@ -427,14 +462,15 @@
       seen.add(s.number);
       scenes.push({
         number: s.number, narration: '', join, cast, noCast, kind: flat(r.kind || '').slice(0, 40), frame: flat(r.frame || ''), action: flat(r.action || ''),
-        end: flat(r.end || ''), sound: flat(r.sound || '').slice(0, 300), fx: parseFx(r.fx, config.seconds), point: flat(r.point || '').slice(0, 200)
+        end: flat(r.end || ''), sound: flat(r.sound || '').slice(0, 300), fx: parseFx(r.fx, config.seconds), point: flat(r.point || '').slice(0, 200),
+        because: flat(r.because || '').slice(0, 260), laugh: parseLaugh(r.laugh).tag, joke: parseLaugh(r.laugh).joke.slice(0, 260)
       });
     }
     return scenes;
   }
   function fitNarration() { return ''; }
 
-  function checkScenes(scenes, range, input, { castIds = [] } = {}) {
+  function checkScenes(scenes, range, input, { castIds = [], arc = '', lenient = false } = {}) {
     const [a, b] = range, byNumber = new Map(scenes.map(s => [s.number, s]));
     const missing = [], bad = [], issues = [];
     for (let n = a; n <= b; n++) {
@@ -447,6 +483,12 @@
       if ((s.join === 'NEW' || n === 1) && count(s.frame) < 20) why.push('a NEW scene is missing FRAME');
       if (!s.cast.length && !s.noCast) why.push('missing CAST (write the character numbers, or NONE if the scene shows only scenery / objects)');
       if (castIds.length && s.cast.some(id => !castIds.includes(id))) why.push('CAST has a number that is not in the dossier');
+      // BECAUSE / LAUGH là phần nâng chất lượng kịch bản: lượt viết cuối (lenient) bỏ qua để thiếu hai dòng này không làm mất cả phim.
+      if (!lenient && n > 1 && wordCount(s.because) < 5) why.push('missing BECAUSE (one sentence: because of how the previous scene ended, this scene begins like this)');
+      if (!lenient && arc !== 'ĐÁY' && kindKey(s.kind) !== 'quang canh' && !(s.noCast && !s.kind)) {
+        if (!LAUGH_TAGS.includes(s.laugh)) why.push(`missing LAUGH (start with one kind: ${LAUGH_TAGS.join(', ')}, then "|" and the joke itself; NONE is only for WIDE scenes and the quiet low point)`);
+        else if (wordCount(s.joke) < 6) why.push('LAUGH needs the joke itself in one concrete sentence after the kind (who does what with which object and what goes wrong)');
+      }
       if (why.length) { bad.push(n); issues.push(`Scene ${n}: ${why.join(', ')}`); }
     }
     const seenAct = new Map();
@@ -454,7 +496,40 @@
     return { ok: !missing.length && !bad.length, missing, bad, issues, budget: 0 };
   }
   // Luật cấp chương (chỉ dùng ở các lượt đầu): cà khịa – rượt đuổi thì chương leo thang / đảo chiều / gặt phải có cảnh RƯỢT thật và các pha ngố thật.
-  function checkStructure(scenes, range, config, bible, chapter) {
+  // Mạch nối giữa các cảnh liền nhau: cảnh «nối» phải cùng nhân vật chính của cảnh trước, đầu cảnh sau phải nhặt lại thứ cuối cảnh trước để lại; nhân vật chính có mặt ở hầu hết cảnh.
+  const snippet = text => flat(text).split(' ').slice(0, 22).join(' ');
+  function continuityIssues(scenes, bible, before) {
+    const sorted = [...scenes].sort((x, y) => x.number - y.number), out = [];
+    let prev = before || null;
+    for (const s of sorted) {
+      if (prev && prev.number === s.number - 1 && prev.end && !s.noCast && !prev.noCast) {
+        if (s.join === 'CONTINUE' && s.cast.length && prev.cast.length && !prev.cast.includes(s.cast[0])) {
+          out.push(`Scene ${s.number}: JOIN is CONTINUE but its lead character was not in scene ${prev.number}; a CONTINUE scene starts from the same final frame with the same characters, so lead with a character of scene ${prev.number} or use NEW with a FRAME`);
+        } else if (overlapOf(prev.end, `${s.frame} ${s.action}`.slice(0, 420)) < (s.join === 'CONTINUE' ? 2 : 1)) {
+          out.push(`Scene ${s.number}: it does not pick up from the END of scene ${prev.number} (no character, object or place in common with: "${snippet(prev.end)}"); its first moment must be the direct result of that final frame, with the same characters, marks and props`);
+        }
+      }
+      prev = s;
+    }
+    const main = bible && bible.cast && bible.cast[0] ? bible.cast[0].id : null;
+    const shown = sorted.filter(s => !s.noCast && s.cast.length && kindKey(s.kind) !== 'quang canh');
+    if (main != null && shown.length >= 5) {
+      const absent = shown.filter(s => !s.cast.includes(main));
+      if (absent.length > Math.max(1, Math.floor(shown.length * 0.2))) out.push(`Scene ${absent[0].number}: the main character is missing from ${absent.length} of ${shown.length} scenes (scenes ${absent.map(s => s.number).slice(0, 6).join(', ')}); put the lead character (cast number ${main}) first in the CAST of every scene except WIDE ones, so the viewer always knows whose story it is`);
+    }
+    return out;
+  }
+  // Một chương toàn một kiểu đùa thì nhạt: cần ít nhất 3 kiểu, không kiểu nào quá nửa số cảnh.
+  function laughIssues(scenes, range) {
+    const tags = scenes.map(s => s.laugh).filter(t => LAUGH_TAGS.includes(t));
+    if (tags.length < 6) return [];
+    const by = new Map();
+    for (const t of tags) by.set(t, (by.get(t) || 0) + 1);
+    const top = [...by.entries()].sort((x, y) => y[1] - x[1])[0];
+    if (by.size >= 3 && top[1] <= Math.ceil(tags.length * 0.45)) return [];
+    return [`Scene ${range[0]}: the jokes of this chapter are too alike (${top[0]} in ${top[1]} of ${tags.length} scenes, only ${by.size} kind${by.size === 1 ? '' : 's'} of joke); mix at least 3 different LAUGH kinds and never more than half of the scenes with the same one`];
+  }
+  function checkStructure(scenes, range, config, bible, chapter, extra = {}) {
     const n = range[1] - range[0] + 1, kind = bible && STORY_CHAPTER[bible.storyKind] ? bible.storyKind : (STORY_CHAPTER[config.story] ? config.story : 'satire');
     const arc = chapter ? arcOf(bible, chapter) : '';
     const out = [];
@@ -464,6 +539,8 @@
       const gagsNeed = Math.ceil(n / 4), gags = scenes.filter(s => kindKey(s.kind) === 'gag').length;
       if (gags < gagsNeed) out.push(`Scene ${range[0]}: this whole chapter needs at least ${gagsNeed} scenes of TYPE = GAG (a real silly stunt or punchline; there are ${gags} now); make the characters do dumber, naughtier, more over-the-top things instead of just standing and looking at each other`);
     }
+    if (scenes.length >= 3) out.push(...continuityIssues(scenes, bible, extra && extra.before));
+    if (arc !== 'ĐÁY') out.push(...laughIssues(scenes, range));
     return out;
   }
   function fixText(check, range) {
@@ -556,14 +633,15 @@
       .replace(/\b(shot|scene|clip|frame)\s*(?:number|no\.?|#)?\s*\d+\b/gi, '$1')
       .replace(/\s{2,}/g, ' ').replace(/\s+([,.;:])/g, '$1').trim();
   }
-  function keyframePrompt(config, bible, scene, chapter, { hasRef = 0 } = {}) {
+  function keyframePrompt(config, bible, scene, chapter, { hasRef = 0, hasPrev = false } = {}) {
     const refs = Number(hasRef) || 0;
     return [
       IMG_RATIO[config.aspect],
       `First frame of a 3D animated comedy shot: ${plainTimes(scene.frame)}`,
       scene.after ? `CONTINUITY: this picture is the VERY NEXT MOMENT after the previous shot, which ended like this: ${plainTimes(scene.after)} The same characters must look exactly as they did at the end of that shot, including every mark on them (swelling, dirt, wet fur, a bent or missing accessory); only the place or the camera changes, as the direct result of that moment.` : '',
       castLocks(bible, scene), worldLine(bible), placeLine(chapter), timeLine(chapter), symbolLine(bible), moodLine(bible, chapter),
-      refs ? `The ${refs > 1 ? 'attached images show the characters in the same order as listed in CHARACTERS' : 'attached image shows the character'}: keep each character exactly the same (the same face, size, colors and markings). Take only the identity from them: the pose, place, light and camera are the new ones described above.` : '',
+      refs ? `The ${hasPrev ? 'first ' : ''}${refs > 1 ? 'attached images show the characters in the same order as listed in CHARACTERS' : 'attached image shows the character'}: keep each character exactly the same (the same face, size, colors and markings). Take only the identity from ${refs > 1 ? 'them' : 'it'}: the pose, place, light and camera are the new ones described above.` : '',
+      hasPrev ? `The LAST attached image is the FINAL FRAME of the previous shot. Keep from it the same place layout, props, light, and every mark on the characters (swelling, dirt, wet fur, a bent or missing accessory), and the same positions of everything that does not move; only the camera angle and framing change, as described above.` : '',
       styleOf(scene), SAFE, NO_TEXT
     ].filter(Boolean).join('\n');
   }
@@ -575,7 +653,7 @@
       scene.end ? `By the end of the clip: ${plainTimes(scene.end)}` : '',
       castLocks(bible, scene), worldLine(bible), placeLine(chapter), timeLine(chapter), symbolLine(bible), moodLine(bible, chapter),
       first ? '' : 'This clip continues directly from the previous clip without any jump: the same characters keep the same positions, poses and expressions as in the attached frame, and the action goes on from there.',
-      'Do not cut to another scene or angle; the camera stays in one continuous take.',
+      'Do not cut to another scene or angle; the camera stays in one continuous take. Keep the screen direction of the movement the story already established (a character running left to right keeps running left to right) and the same light.',
       scene.sound ? `Sound: ${scene.sound}.` : 'Sound: cartoon sound effects matching the action.',
       styleOf(scene), CONSIST, SAFE, NO_SPEECH, NO_TEXT
     ].filter(Boolean).join('\n');
@@ -605,14 +683,18 @@
     const portraits = bible.cast.slice(0, MAX_CAST);
     const portraitNo = id => { const i = portraits.findIndex(c => c.id === id); return i < 0 ? 0 : CAST_BASE + 1 + i; };
     portraits.forEach((c, i) => jobs.push({ ...base, phase: 'image', number: CAST_BASE + 1 + i, title: `Nhân vật ${c.id} · ${c.role}`, prompt: castImagePrompt(config, bible, c), references: [], needs: [], refList: [] }));
-    scenes.forEach(s => {
+    scenes.forEach((s, index) => {
       const chapter = chapterOf(bible, s.number), title = `Cảnh ${s.number} · ${chapter.title}`;
       const first = s.join === 'NEW';
-      const leads = s.noCast ? [] : [...new Set(castIdsOf(bible, s).map(portraitNo).filter(Boolean))].slice(0, MAX_REFS);
+      // Cảnh «cắt» nhưng cùng nhân vật với cảnh trước (s.after): đính kèm khung cuối THẬT của clip trước làm ảnh tham chiếu, để ảnh mốc giữ đúng nơi chốn, đồ vật và vết tích; chỉ còn chỗ cho ảnh nhân vật chính.
+      const prevScene = scenes[index - 1], chained = Boolean(first && s.after && prevScene && !s.noCast);
+      const leads = s.noCast ? [] : [...new Set(castIdsOf(bible, s).map(portraitNo).filter(Boolean))].slice(0, chained ? Math.max(1, MAX_REFS - 1) : MAX_REFS);
       if (first) {
+        const prevRef = chained ? [{ phase: 'clip', number: prevScene.number, part: 'lastFrame' }] : [];
         jobs.push({
-          ...base, phase: 'image', number: s.number, title: `${title} · ảnh mốc`, prompt: keyframePrompt(config, bible, s, chapter, { hasRef: leads.length }), references: [],
-          needs: leads.map(n => ({ phase: 'image', number: n })), refList: leads.map(n => ({ phase: 'image', number: n }))
+          ...base, phase: 'image', number: s.number, title: `${title} · ảnh mốc`, prompt: keyframePrompt(config, bible, s, chapter, { hasRef: leads.length, hasPrev: chained }), references: [],
+          needs: [...leads.map(n => ({ phase: 'image', number: n })), ...(chained ? [{ phase: 'clip', number: prevScene.number }] : [])],
+          refList: [...leads.map(n => ({ phase: 'image', number: n })), ...prevRef]
         });
       }
       jobs.push({

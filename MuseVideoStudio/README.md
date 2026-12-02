@@ -142,6 +142,17 @@ Node22 trở lên: `npm ci`, `npm test`, `npm run test:ui`, `npm run dist:win`. 
 
 Các test đơn vị kiểm tra import60 cảnh, mapping ảnh, hủy job đang chờ, xóa hàng loạt, vòng đời cửa sổ, phiên mã hóa, mở Muse không phụ thuộc IP, trial/key và QR. Test trình duyệt không gọi dịch vụ Muse hoặc ngân hàng. Bản Windows unsigned được build qua GitHub Actions, tải ở Releases.
 
+## Update 1.26.0
+
+**Ba thay đổi: tab «Truyện đời thường» có chọn kiểu vẽ và nhân vật liền khối; «Hoạt hình hài vui» viết gag cụ thể và nối cảnh chặt hơn; cảnh chờ Muse quá 10 phút tự chuyển sang tài khoản khác.**
+
+- **«Truyện đời thường» · Kiểu vẽ:** ô «Kiểu vẽ» chọn một trong 7 kiểu: Hoạt hình phẳng (mặc định), nỉ, giấy cắt, mực, màu nước, sáp màu, phim cũ. Nhân vật «Hoạt hình phẳng» vẽ liền khối (viền vẽ trước, màu tô sau nên không còn khớp tròn như robot), mặt mềm, bóng đổ nhiều lớp mỏng. Máy quay có đủ kiểu: cận, hai người, chèn chi tiết, lộ cảnh, đẩy vào, lia nhanh, trượt nhẹ, chóng mặt; nền mờ theo độ sâu và nhòe chuyển động khi lia nhanh. Có biển tên truyện và biển chương đầu cảnh. Nhân vật thở, đảo mắt, gật đầu, nhún, cử động tay theo lời; miệng mở theo đường âm lượng của giọng đọc.
+- **«Hoạt hình hài vui» · kịch bản bớt nhạt:** mỗi cảnh phải có dòng `LAUGH` (kiểu gag: đảo ngược, domino, leo thang, đánh lạc hướng, cực đoan, hiểu nghĩa đen, mặt lạnh, nhắc lại, quả báo, kèm một câu nói rõ ai làm gì với vật gì và hỏng thế nào). Cấm gag sáo (vỏ chuối, ngã bùn, cào vào mặt…), một chương phải trộn ít nhất 3 kiểu và không kiểu nào quá nửa số cảnh, trò đã kể được đưa vào các chương sau để không lặp. Hồ sơ phim có thêm «gag chạy xuyên suốt» (lặp lại qua nhiều chương, mỗi lần một biến tấu) và gag mỗi chương phải là chuỗi nhân quả có vật cụ thể.
+- **«Hoạt hình hài vui» · cảnh nối tiếp nhau:** mỗi cảnh có dòng `BECAUSE` (vì sao nó bắt đầu như vậy sau cảnh trước); lời nhắc bắt giữ hướng chạy trên màn hình, ai ở đâu, ai cầm gì, vết sưng bùn; chương sau nhận «chương trước bàn giao gì» và chương trước phải gieo mầm cho chương sau. Tool kiểm: cảnh «nối» đổi nhân vật chính, cảnh không nhặt lại gì từ khung cuối cảnh trước, nhân vật chính vắng mặt quá nhiều đều bị đòi viết lại kèm lý do (lượt thứ ba chấp nhận để không mất cả phim). Cảnh «cắt» cùng nhân vật dùng khung cuối thật của clip trước làm ảnh tham chiếu cho ảnh mốc, nên giữ đúng nơi chốn và vết tích (đổi lại ảnh mốc đó phải chờ clip trước xong).
+- **Tự chuyển tài khoản:** cảnh chờ Muse quá 10 phút mà chưa có kết quả thì tool tự làm như bấm «Thử TK khác»: bấm Dừng trong Muse ở tài khoản kẹt rồi gửi cảnh sang tài khoản khác, thẻ ghi lý do. Chỉ khi chạy song song từ 2 tài khoản; không đụng cảnh đã có kết quả hoặc đang tải; mỗi cảnh chuyển tối đa 5 lần.
+- **Kiểm chứng:** test đơn vị mới cho kiểu vẽ, kịch bản hài (Muse giả), kiểm mạch nối, hàng đợi tự chuyển tài khoản; toàn bộ bộ test chạy trên Linux và trên máy dựng Windows của CI.
+- **Chưa kiểm chứng:** Muse thật có tuân thủ khuôn mới (`LAUGH`, `BECAUSE`, gag chạy xuyên suốt) hay không, và kịch bản có thật sự hài hơn không (cần tạo thử một phim); cửa sổ ẩn Electron vẽ video dài đầy đủ; miệng nhép theo giọng thật; dáng đi / ngồi trong kiểu phẳng; mốc 10 phút tự chuyển tài khoản chưa thử với Muse thật (mốc cố định, chưa có ô cài đặt).
+
 ## Update 1.25.0
 
 **Tab mới «Truyện đời thường»: tool tự chọn đề tài, tự viết truyện, tự vẽ từng cảnh bằng canvas, đọc giọng và xuất MP4 hoàn chỉnh** (kênh «The Quiet Years»: truyện đời thường tiếng Anh, khán giả 50+/60+, 10–20 phút).

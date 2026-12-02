@@ -4,11 +4,29 @@
 // Dùng chung bộ ghép ffmpeg / trộn tiếng của tab «Bản đồ lịch sử» (maphist-service.cjs).
 const fs = require('node:fs/promises');
 const path = require('node:path');
+const { execFile } = require('node:child_process');
 const Plan = require('./life-plan.js');
 const { checkTools } = require('./merge.cjs');
 const { audioPlan, videoArgs, writeChunk, cleanName, run, num, FPS, MUSIC_EXT } = require('./maphist-service.cjs');
 
-const OUTRO = 1.5;   // lặng cuối video (giây): nhạc nền mờ dần ra
+const OUTRO = 1.5;
+const ENV_FPS = 30;
+
+// Đường lớn-nhỏ của lời đọc (0..1, ENV_FPS giá trị/giây) để nhân vật nhép miệng theo giọng thật. Lỗi/không có ffmpeg → null (bộ vẽ tự giả nhịp).
+function envelope(ffmpeg, file, signal) {
+  return new Promise(resolve => {
+    if (!file) return resolve(null);
+    execFile(ffmpeg, ['-v', 'error', '-nostdin', '-i', file, '-ac', '1', '-ar', '8000', '-f', 's16le', '-'], { encoding: 'buffer', maxBuffer: 64 * 1024 * 1024, signal }, (err, out) => {
+      if (err || !out || out.length < 3200) return resolve(null);
+      const step = Math.round(8000 / ENV_FPS), n = Math.floor(out.length / 2 / step), rms = new Array(n);
+      for (let i = 0; i < n; i++) { let sum = 0; for (let j = 0; j < step; j++) { const v = out.readInt16LE((i * step + j) * 2) / 32768; sum += v * v; } rms[i] = Math.sqrt(sum / step); }
+      const sorted = rms.slice().sort((a, b) => a - b), ref = sorted[Math.floor(sorted.length * 0.95)] || 0;
+      if (ref < 0.004) return resolve(null);
+      const v = rms.map((r, i) => { const a = (rms[i - 1] ?? r), b = (rms[i + 1] ?? r), sm = (a + 2 * r + b) / 4; return Math.min(1, Math.max(0, +(Math.pow(sm / ref, 0.8) * 0.85 - 0.04).toFixed(2))); });
+      resolve({ fps: ENV_FPS, v });
+    });
+  });
+}   // lặng cuối video (giây): nhạc nền mờ dần ra
 
 function createLifeService({ getSettings = () => ({}), voice = null, ensureAllowed = async () => {}, notify = () => {}, renderFrames } = {}) {
   const state = { busy: false, phase: '', progress: '', done: 0, total: 0, error: '', runId: '', preview: '', previewAt: 0 };
@@ -52,7 +70,11 @@ function createLifeService({ getSettings = () => ({}), voice = null, ensureAllow
       const spoken = await speak({ script, config, dir: path.join(dir, 'giong'), signal });
       if (signal.aborted) throw stopped();
       // 2. Dòng thời gian theo độ dài lời đọc thật
-      const timeline = Plan.compile(script, { durations: spoken.map(s => (s ? s.seconds : 0)), fps: FPS });
+      say('Đang đo nhịp lời đọc để nhép miệng…', { phase: 'voice' });
+      const envs = [];
+      for (const sp of spoken) envs.push(sp ? await envelope(t.ffmpeg, sp.file, signal) : null);
+      if (signal.aborted) throw stopped();
+      const timeline = Plan.compile(script, { durations: spoken.map(s => (s ? s.seconds : 0)), fps: FPS, style: config.style, envs });
       const frames = Math.ceil(timeline.total * FPS);
       // 3. Vẽ + mã hóa hình
       const silent = path.join(temp, 'hinh.mp4');
@@ -124,4 +146,4 @@ function createLifeService({ getSettings = () => ({}), voice = null, ensureAllow
   return { make, cancel, status, speak, get busy() { return state.busy; } };
 }
 
-module.exports = { createLifeService, OUTRO };
+module.exports = { createLifeService, OUTRO, envelope };

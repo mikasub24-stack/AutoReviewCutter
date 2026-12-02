@@ -1170,6 +1170,14 @@ Người kể chuyện|Narrator
 Muse tự chọn theo câu chuyện|Muse chooses to fit the story
 Ông lớn tuổi|Elderly man
 Bà lớn tuổi|Elderly woman
+Kiểu vẽ|Drawing style
+Hoạt hình phẳng (mặc định)|Flat cartoon (default)
+Vải nỉ khâu tay|Hand-stitched felt
+Rạp giấy cắt|Paper theatre
+Tranh mực phẳng|Flat ink
+Màu nước|Watercolor
+Bút sáp|Crayon
+Phim cũ (sepia)|Old film (sepia)
 Giọng đọc, nhạc nền (đã chọn sẵn, không cần chỉnh)|Voice and background music (already chosen, no need to adjust)
 Mỗi cửa sổ vẽ một đoạn video cùng lúc. Nhiều cửa sổ hơn chỉ nhanh hơn khi CPU và RAM còn rảnh.|Each window draws a part of the video at the same time. More windows are only faster while CPU and RAM are free.
 Tự động làm hết: viết truyện, vẽ, đọc, ghép nhạc, xuất video (bỏ tick để dừng ở truyện và xem, sửa trước khi dựng)|Do everything automatically: write the story, draw, narrate, add music, export the video (untick to stop at the story so you can read and edit it before building)
@@ -1341,6 +1349,7 @@ Video truyện đã dựng xong|The story video is ready
       [/^Chạy ở TK (\d+)( \(cũ\)| \(đang nghỉ\))?$/,m=>'Run on account '+m[1]+(m[2]===' (cũ)'?' (previous)':m[2]?' (resting)':'')],
       [/^(⚠ )?#(\d+)(?: · TK (\d+))? · (\d+:\d{2})$/,m=>(m[1]||'')+'#'+m[2]+(m[3]?' · Account '+m[3]:'')+' · '+m[4]],
       [/^Cảnh này chạy quá (\d+) phút \(ngưỡng báo chậm\)\. Bấm để mở thẻ, rồi chọn «Dừng cảnh này», «Tạo lại ngay» hoặc «Thử TK khác»\.$/,m=>'This scene has run for over '+m[1]+' minutes (slow-warning threshold). Click to open its card, then choose Stop this scene, Restart now or Try another account.'],
+      [/^Chờ quá (\d+) phút(?: ở TK (\d+))? chưa có kết quả: tự dừng ở Muse và chuyển cảnh này sang tài khoản khác \(lần (\d+)\/(\d+)\)\.$/,m=>'Waited over '+m[1]+' minutes'+(m[2]?' on account '+m[2]:'')+' with no result: automatically stopped on Muse and moved this scene to another account (attempt '+m[3]+'/'+m[4]+').'],
       [/^Bấm dừng cảnh này ở TK (\S+) rồi gửi lại prompt sang TK (\d+)\? Nếu Muse đang tạo dở thì phần đó bị bỏ\.$/,m=>'Stop this scene on account '+m[1]+' and resend the prompt on account '+m[2]+'? Anything Muse is still generating for it is discarded.'],
       [/^(\d+) đang làm$/,m=>m[1]+' processing'],[/^(\d+) đang chờ$/,m=>m[1]+' pending'],[/^(\d+) cảnh dở(?: \/ lỗi)?$/,m=>m[1]+' interrupted / failed'],
       [/^(\d+) trình duyệt · (\d+) ô$/,m=>m[1]+' browsers · '+m[2]+' slots'],

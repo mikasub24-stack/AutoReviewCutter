@@ -745,3 +745,49 @@ test('requeue khi cả lô đang chạy: cảnh đã xong / cảnh lỗi đượ
   assert.deepEqual(q.jobs.map(j => j.status), ['completed', 'completed', 'completed']);
   assert.equal(q.jobs[0].output, '001 (2).mp4'); assert.deepEqual(q.jobs[0].previousOutputs, ['001.mp4']);
 });
+
+test('chờ quá hạn thì tự «Thử TK khác»: cảnh kẹt ở TK 1 được dừng ở Muse và gửi sang TK 2, hiện lý do, xong thì xóa bộ đếm', async () => {
+  const calls = [], holds = [], done = [];
+  const q = new Queue({ ...base, concurrency: 2, autoSwitch: { ms: 60, pollMs: 10, max: 5, hold: j => { holds.push(j.account); return Promise.resolve(); }, done: (j, from) => done.push(from) }, run: async (j, slot, signal) => {
+    j.account = slot + 1; calls.push(slot);
+    if (slot === 0) return new Promise((_, rej) => signal.addEventListener('abort', () => rej(Object.assign(Error('x'), { name: 'AbortError' }))));
+    await new Promise(r => setTimeout(r, 5)); return j.prompt + '.mp4';
+  } });
+  await q.add([{ prompt: 'stuck' }]);
+  const running = q.start();
+  let seen = '';
+  const probe = setInterval(() => { if (q.jobs[0].status === 'pending' && q.jobs[0].stageMessage) seen = q.jobs[0].stageMessage; }, 1);
+  await running; clearInterval(probe);
+  const job = q.jobs[0];
+  assert.equal(job.status, 'completed'); assert.equal(job.output, 'stuck.mp4');
+  assert.deepEqual(calls, [0, 1], 'lần hai chạy ở TK 2');
+  assert.deepEqual(holds, [1], 'bấm Dừng trong Muse ở đúng TK đang kẹt trước khi chuyển');
+  assert.deepEqual(done, [1]);
+  assert.match(seen, /Chờ quá 0 phút ở TK 1 chưa có kết quả: tự dừng ở Muse và chuyển cảnh này sang tài khoản khác \(lần 1\/5\)\./);
+  assert.equal(job.autoSwitches, undefined, 'xong thì xóa bộ đếm'); assert.equal(job.avoidAccounts, undefined);
+  assert.equal(q.active, false);
+});
+
+test('tự chuyển TK: không đụng cảnh chưa quá hạn, đang tải kết quả, chạy 1 tài khoản, hoặc mọi TK khác đang nghỉ; mỗi cảnh chuyển tối đa max lần', async () => {
+  const mk = (opts, extra = {}) => new Queue({ ...base, concurrency: 2, autoSwitch: { ms: 40, pollMs: 8, max: 2, ...opts }, ...extra });
+  const hang = (log) => async (j, slot, signal) => { j.account = slot + 1; log.push(slot); return new Promise((_, rej) => signal.addEventListener('abort', () => rej(Object.assign(Error('x'), { name: 'AbortError' })))); };
+  // chưa quá hạn: xong trước khi tới hạn
+  const fast = mk({ ms: 5000 }, { run: async (j, slot) => { j.account = slot + 1; await new Promise(r => setTimeout(r, 30)); return 'a.mp4'; } });
+  await fast.add([{ prompt: 'a' }]); await fast.start(); assert.equal(fast.jobs[0].status, 'completed'); assert.equal(fast.jobs[0].autoSwitches, undefined);
+  // đang tải kết quả (resultReadyAt / downloading): không chuyển dù quá hạn
+  const dl = mk({}, { run: async (j, slot) => { j.account = slot + 1; j.stage = 'downloading'; j.resultReadyAt = new Date().toISOString(); await new Promise(r => setTimeout(r, 120)); return 'b.mp4'; } });
+  await dl.add([{ prompt: 'b' }]); await dl.start(); assert.equal(dl.jobs[0].status, 'completed'); assert.equal(dl.jobs[0].autoSwitches, undefined);
+  // 1 tài khoản: không chuyển
+  const one = new Queue({ ...base, concurrency: 1, autoSwitch: { ms: 30, pollMs: 8 }, run: async (j, slot) => { j.account = 1; await new Promise(r => setTimeout(r, 90)); return 'c.mp4'; } });
+  await one.add([{ prompt: 'c' }]); await one.start(); assert.equal(one.jobs[0].status, 'completed'); assert.equal(one.jobs[0].autoSwitches, undefined);
+  // tối đa max lần: cả hai TK đều kẹt → chuyển 2 lần (0→1→0), lần thứ ba ở lại chờ cho tới khi tự xong
+  const log = [];
+  const stuck = mk({}, { run: async (j, slot, signal) => { j.account = slot + 1; log.push(slot); if (log.length >= 3) { await new Promise(r => setTimeout(r, 120)); return 'd.mp4'; } return new Promise((_, rej) => signal.addEventListener('abort', () => rej(Object.assign(Error('x'), { name: 'AbortError' })))); } });
+  await stuck.add([{ prompt: 'd' }]); await stuck.start();
+  assert.equal(stuck.jobs[0].status, 'completed'); assert.equal(log.length, 3);
+  assert.notEqual(log[0], log[1], 'mỗi lần chuyển sang TK khác');
+  // chỉ còn TK khác đang nghỉ vì hết hạn mức → không chuyển (không có chỗ chạy)
+  const rest = mk({}, { accounts: 2, run: async (j, slot) => { j.account = slot + 1; await new Promise(r => setTimeout(r, 120)); return 'e.mp4'; } });
+  rest.exhausted.set(2, Date.now() + 60000); rest.exhausted.set(1, Date.now() + 60000);
+  await rest.add([{ prompt: 'e' }]); await rest.start(); assert.equal(rest.jobs[0].status, 'completed'); assert.equal(rest.jobs[0].autoSwitches, undefined);
+});

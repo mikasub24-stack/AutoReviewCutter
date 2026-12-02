@@ -13,7 +13,7 @@
   const live = Object.assign(document.createElement('img'), { className: 'restoreLive', alt: 'Khung hình đang vẽ' });
   let liveAt = 0, category = Plan.categoryOf(saved.category) ? saved.category : '', music = saved.music || '', titlesBusy = '', runsKey = '', shownVoiceKey = '', listening = false, audio = null, lastState = null, advancedShown = false;
   const refresh = async () => { runsKey = ''; const st = await call('state'); if (st) render(st); };
-  const remember = () => { saved = { ...saved, topic: $('lifeTopic').value, category, minutes: $('lifeMinutes').value, narrator: $('lifeNarrator').value, tempo: tempo(), musicVolume: musicVolume(), workers: $('lifeWorkers').value, music, auto: $('lifeAuto').checked }; try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch { /* không lưu được thì thôi */ } };
+  const remember = () => { saved = { ...saved, topic: $('lifeTopic').value, category, minutes: $('lifeMinutes').value, narrator: $('lifeNarrator').value, style: $('lifeStyle').value, tempo: tempo(), musicVolume: musicVolume(), workers: $('lifeWorkers').value, music, auto: $('lifeAuto').checked }; try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch { /* không lưu được thì thôi */ } };
   const tempo = () => Math.min(1.2, Math.max(0.8, Number($('lifeTempo').value) || 1));
   const musicVolume = () => Math.min(0.6, Math.max(0, Number($('lifeMusicVol').value) || 0.18));
   const workers = () => Math.min(16, Math.max(0, Math.round(Number($('lifeWorkers').value) || 0)));
@@ -154,7 +154,7 @@
         if (meta.status === 'draft') actions.append(button('Viết tiếp', 'primary', async () => { const r = await call('lifeMake', { resumeId: id, auto: $('lifeAuto').checked, voice: $('lifeVoice').value }); if (r) await refresh(); }, busy));
         if (['script', 'done'].includes(meta.status)) {
           actions.append(button(meta.status === 'done' ? 'Dựng lại' : 'Dựng video', meta.status === 'done' ? 'secondary' : 'primary', async () => {
-            const r = await call('lifeRender', { runId: id, voice: $('lifeVoice').value, tempo: tempo(), music, musicVolume: musicVolume(), workers: workers() });
+            const r = await call('lifeRender', { runId: id, voice: $('lifeVoice').value, style: $('lifeStyle').value, tempo: tempo(), music, musicVolume: musicVolume(), workers: workers() });
             if (r) await refresh();
           }, busy));
           actions.append(button('Xem và sửa truyện', 'secondary', () => openEditor(id), busy));
@@ -181,7 +181,7 @@
     if (bad.length) { toast(bad[0]); $('lifeTopic').focus(); return; }
     $('lifeCreate').disabled = true;
     try {
-      const fresh = await call('lifeMake', { topic: c.topic, category: c.category, minutes: c.minutes, narrator: c.narrator, voice: $('lifeVoice').value, tempo: tempo(), music, musicVolume: musicVolume(), workers: workers(), auto: $('lifeAuto').checked });
+      const fresh = await call('lifeMake', { topic: c.topic, category: c.category, minutes: c.minutes, narrator: c.narrator, style: $('lifeStyle').value, voice: $('lifeVoice').value, tempo: tempo(), music, musicVolume: musicVolume(), workers: workers(), auto: $('lifeAuto').checked });
       if (fresh) {
         $('lifeForm').open = false;
         toast(!c.topic ? 'Muse đang chọn truyện và viết. Tên truyện hiện ở danh sách ngay khi có dàn ý.' : $('lifeAuto').checked ? 'Muse đang viết truyện. Các bước vẽ, đọc, ghép nhạc sẽ tự chạy tiếp.' : 'Muse đang viết truyện. Viết xong bạn xem và sửa rồi bấm «Dựng video».');
@@ -246,7 +246,7 @@
   $('lifeEditBuild').onclick = async () => {
     if (!edit) return;
     if (!await saveEdit()) return;
-    const r = await call('lifeRender', { runId: edit.runId, voice: $('lifeVoice').value, tempo: tempo(), music, musicVolume: musicVolume(), workers: workers() });
+    const r = await call('lifeRender', { runId: edit.runId, voice: $('lifeVoice').value, style: $('lifeStyle').value, tempo: tempo(), music, musicVolume: musicVolume(), workers: workers() });
     if (r) { $('lifeEditor').close(); await refresh(); toast('Đang dựng video. Có thể theo dõi tiến độ ở danh sách.'); }
   };
 
@@ -263,6 +263,7 @@
   fillSelects();
   $('lifeTopic').value = saved.topic || '';
   $('lifeNarrator').value = ['man', 'woman'].includes(saved.narrator) ? saved.narrator : '';
+  $('lifeStyle').value = Plan.STYLE_IDS.includes(saved.style) ? saved.style : 'flat';
   $('lifeTempo').value = String(saved.tempo || 1);
   $('lifeMusicVol').value = String(saved.musicVolume == null ? 0.18 : saved.musicVolume);
   $('lifeWorkers').value = String(saved.workers || 0);
@@ -271,6 +272,7 @@
   showTempo(); renderMusic(); renderCount(); renderGroups();
   $('lifeMinutes').onchange = () => { remember(); renderCount(); };
   $('lifeNarrator').onchange = remember;
+  $('lifeStyle').onchange = remember;
   $('lifeTopic').oninput = () => { remember(); renderGroups(); };
   $('lifeTempo').oninput = () => { showTempo(); remember(); };
   $('lifeMusicVol').oninput = remember;

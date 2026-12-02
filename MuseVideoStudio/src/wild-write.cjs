@@ -58,15 +58,16 @@ function createWildWriter({ plan = defaultPlan, dom, openMuse, getMuse, getSetti
       const marker = newMarker();
       const before = [...have.values(), ...good.values()].filter(s => s.number < want[0]).sort((a, b) => a.number - b.number);
       say(`${label} · chuẩn bị yêu cầu…`, { phase: 'scenes' });
-      const instruction = plan.buildChapterInstruction(config, bible, { marker, chapter, range: want, previous: before.slice(-3), opening: have.get ? have.get(1) : undefined, fix });
+      const instruction = plan.buildChapterInstruction(config, bible, { marker, chapter, range: want, previous: before.slice(-4), jokes: before.map(s => s.joke).filter(Boolean), opening: have.get ? have.get(1) : undefined, fix });
       const reply = await askOnce(muse, instruction, marker, signal, label, attempt);
       if (reply == null) continue;
       const scenes = plan.parseScenes(reply, config).filter(s => s.number >= want[0] && s.number <= want[1]);
-      const result = plan.checkScenes(scenes, want, config, { castIds });
+      const arc = plan.arcOf ? plan.arcOf(bible, chapter) : '';
+      const result = plan.checkScenes(scenes, want, config, { castIds, arc, lenient: attempt === ATTEMPTS - 1 });   // lượt cuối: thiếu BECAUSE / LAUGH thì chấp nhận
       const bad = new Set([...result.missing, ...result.bad]);
       // Luật cấp chương (như cần cảnh RƯỢT): chỉ ở lượt đầu viết cả khoảng và chưa phải lượt cuối; lượt cuối chấp nhận để không mất cả phim.
       if (!bad.size && !good.size && attempt < ATTEMPTS - 1) {
-        const structure = plan.checkStructure ? plan.checkStructure(scenes, want, config, bible, chapter) : [];
+        const structure = plan.checkStructure ? plan.checkStructure(scenes, want, config, bible, chapter, { before: before[before.length - 1] }) : [];
         if (structure.length) { for (const s of scenes) bad.add(s.number); result.bad = [...bad]; result.issues = structure.map(x => /^(?:Cảnh|Scene) \d+/.test(x) ? x : `Cảnh ${want[0]}: ${x}`); }
       }
       for (const s of scenes) if (!bad.has(s.number) && !good.has(s.number)) good.set(s.number, s);

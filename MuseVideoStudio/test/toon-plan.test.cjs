@@ -409,3 +409,161 @@ test('hiệu ứng và tiếng cười tự tổng hợp mặc định TẮT: l�
   const off = T.buildBibleInstruction({ topic: 'x', minutes: 8 });
   assert.doesNotMatch(off, /sound-effect points/);
 });
+
+// ---------- Kịch bản nhạt và hình rời rạc: mỗi cảnh phải có trò đùa cụ thể và lý do nối từ cảnh trước ----------
+const { bibleText, sceneText } = require('./fixtures/toon-fake-muse.cjs');
+
+test('mỗi cảnh có BECAUSE (vì sao nối từ cảnh trước) và LAUGH (kiểu đùa + câu trò đùa): đọc đúng, thiếu thì checkScenes đòi viết lại, quang cảnh và chương ĐÁY được miễn LAUGH', () => {
+  const [s1, s2, s7] = T.parseScenes([1, 2, 7].map(n => sceneText(n)).join('\n\n'), { minutes: 8 });
+  assert.equal(s1.because, 'OPENING');
+  assert.match(s2.because, /^Because the previous scene ended/);
+  assert.equal(s2.laugh, 'ESCALATE');
+  assert.match(s2.joke, /squeaky shoe launches the frog/);
+  assert.equal(s7.laugh, 'NONE'); assert.equal(s7.joke, '');
+  const range = [1, 2], ok = T.checkScenes([s1, s2], range, { minutes: 8 }, { castIds: [1, 2] });
+  assert.equal(ok.ok, true, ok.issues.join('; '));
+  // thiếu BECAUSE ở cảnh không phải cảnh đầu phim, LAUGH sai kiểu, câu đùa quá ngắn
+  const noBecause = { ...s2, because: '' }, badKind = { ...s2, laugh: '' }, thin = { ...s2, joke: 'It is funny' };
+  assert.match(T.checkScenes([s1, noBecause], range, { minutes: 8 }).issues.join(), /Scene 2: missing BECAUSE/);
+  assert.match(T.checkScenes([s1, badKind], range, { minutes: 8 }).issues.join(), /Scene 2: missing LAUGH/);
+  assert.match(T.checkScenes([s1, thin], range, { minutes: 8 }).issues.join(), /Scene 2: LAUGH needs the joke itself/);
+  assert.equal(T.checkScenes([{ ...s1, because: '' }], [1, 1], { minutes: 8 }).ok, true, 'cảnh 1 của phim không có cảnh trước nên không cần BECAUSE');
+  assert.equal(T.checkScenes([{ ...s7, join: 'NEW', frame: 'Wide shot of the pond at noon with tiny figures in the distance.' }], [7, 7], { minutes: 8 }).ok, true, 'quang cảnh không cần LAUGH');
+  assert.equal(T.checkScenes([{ ...s2, laugh: 'NONE', joke: '' }], [2, 2], { minutes: 8 }, { arc: 'ĐÁY' }).ok, true, 'chương ĐÁY lặng không cần LAUGH');
+  assert.equal(T.checkScenes([{ ...s2, laugh: 'NONE', joke: '' }], [2, 2], { minutes: 8 }, { arc: 'LEO THANG' }).ok, false, 'chương thường không được ghi NONE');
+  // tên gọi gần đúng vẫn nhận
+  assert.deepEqual(T.parseScenes('SCENE 3\nLAUGH: Escalation - the goose honks even louder than before\n', { minutes: 8 }).map(s => [s.laugh, s.joke]), [['ESCALATE', 'the goose honks even louder than before']]);
+});
+
+test('writer: Muse cứ bỏ dòng BECAUSE / LAUGH thì hỏi lại 2 lần rồi chấp nhận ở lượt cuối (không mất cả phim)', async () => {
+  const bare = (n, attempt, text) => text.replace(/^(?:BECAUSE|LAUGH): .*\n/gm, '');
+  const fake = fakeToonMuse({ mutate: bare });
+  const result = await writer(fake).write({ options: { topic: 'x', genre: 'toon', minutes: 8 } });
+  assert.equal(result.scenes.length, 60);
+  assert.ok(fake.log.instructions.some(x => /FIX - the previous attempt[\s\S]*Scene 9: missing BECAUSE[^\n]*, missing LAUGH/.test(x)), 'lần sau được báo thiếu hai dòng');
+  assert.ok(result.scenes.every(s => s.because === '' && s.laugh === ''), 'lượt cuối nhận cảnh dù thiếu');
+  assert.equal(T.checkScenes([{ number: 5, join: 'CONTINUE', cast: [1], noCast: false, action: 'x '.repeat(20), end: 'y '.repeat(10), because: '', laugh: '', joke: '' }], [5, 5], { minutes: 8 }, { lenient: true }).ok, true);
+});
+
+test('mạch nối: checkStructure bắt cảnh CONTINUE đổi nhân vật chính, cảnh không nhặt lại END cảnh trước, nhân vật chính vắng mặt, chương toàn một kiểu đùa; cảnh liền mạch thì qua', () => {
+  const bible = T.parseBible(bibleText(60, 8), { minutes: 8 }), chapter = bible.chapters[1], config = T.options({ minutes: 8, story: 'satire' });
+  const mk = (n, o = {}) => ({ number: n, join: 'CONTINUE', kind: n % 2 ? 'GAG' : 'CHASE', cast: [1, 2], noCast: false, frame: '', action: 'Medium shot: the duckling waddles toward the cake while the frog springs out of the flower pot.', end: 'The duckling sits dazed on the grass beside the cake while the frog dangles from the fence.', laugh: LAUGH_CYCLE[n % LAUGH_CYCLE.length], ...o });
+  const good = Array.from({ length: 8 }, (_, i) => mk(9 + i));
+  assert.deepEqual(T.checkStructure(good, [9, 16], config, bible, chapter), [], 'chương liền mạch, đủ kiểu đùa thì không có lỗi');
+  // 1) cảnh nối nhưng nhân vật dẫn đầu không có mặt ở cảnh trước
+  const lead = good.map(s => s.number === 12 ? { ...s, cast: [3, 1] } : s);
+  assert.match(T.checkStructure(lead, [9, 16], config, bible, chapter).join('\n'), /Scene 12: JOIN is CONTINUE but its lead character was not in scene 11/);
+  // 2) cảnh sau không nhặt lại gì từ END cảnh trước
+  const jump = good.map(s => s.number === 13 ? { ...s, action: 'Close view of a purple hedgehog polishing a lantern inside a quiet mountain cave.' } : s);
+  const issues = T.checkStructure(jump, [9, 16], config, bible, chapter).join('\n');
+  assert.match(issues, /Scene 13: it does not pick up from the END of scene 12/);
+  assert.match(issues, /duckling sits dazed/, 'nêu rõ END cần nối vào');
+  // cảnh «cắt» có FRAME nhắc lại nhân vật và nơi chốn của END thì qua
+  assert.deepEqual(T.checkStructure(good.map(s => s.number === 13 ? { ...s, join: 'NEW', action: 'Close view of a purple hedgehog.', frame: 'The grass beside the cake, the duckling dazed, the frog on the fence, seen from above.' } : s), [9, 16], config, bible, chapter), []);
+  // cảnh đầu lượt phải nối với cảnh ngay trước nó (ngoài lượt này)
+  const before = { number: 8, noCast: false, cast: [1, 2], end: 'The goose stomps along the shoreline with a furious red face and steam rising from its beak.' };
+  assert.match(T.checkStructure(good, [9, 16], config, bible, chapter, { before }).join('\n'), /Scene 9: it does not pick up from the END of scene 8/);
+  assert.deepEqual(T.checkStructure(good.map(s => s.number === 9 ? { ...s, action: 'The goose stomps along the shoreline, steam rising from its beak, and the duckling tiptoes behind it.' } : s), [9, 16], config, bible, chapter, { before }), []);
+  // 3) nhân vật chính (số đầu tiên của CAST) vắng ở quá nhiều cảnh
+  const away = good.map((s, i) => i < 3 ? { ...s, join: 'NEW', cast: [2, 3] } : s);
+  assert.match(T.checkStructure(away, [9, 16], config, bible, chapter).join('\n'), /the main character is missing from 3 of 8 scenes/);
+  // 4) cả chương một kiểu đùa
+  const same = good.map(s => ({ ...s, laugh: 'KARMA' }));
+  assert.match(T.checkStructure(same, [9, 16], config, bible, chapter).join('\n'), /jokes of this chapter are too alike \(KARMA in 8 of 8 scenes/);
+  assert.deepEqual(T.checkStructure(same, [9, 16], config, bible, { ...chapter, arc: 'ĐÁY' }), [], 'chương lặng không xét kiểu đùa');
+});
+const LAUGH_CYCLE = ['REVERSAL', 'DOMINO', 'ESCALATE', 'MISDIRECT', 'SCALE', 'LITERAL', 'DEADPAN', 'CALLBACK', 'KARMA'];
+
+test('writer: chương có cảnh rời END cảnh trước thì bị đòi viết lại kèm lý do, lần sau liền mạch thì nhận; lượt cuối vẫn chấp nhận để không mất cả phim', async () => {
+  const jump = (n, attempt, text) => n === 11 && attempt === 1 ? text.replace(/^ACTION: .*$/m, 'ACTION: Close view of a purple hedgehog polishing a lantern inside a quiet mountain cave.') : text;
+  const fake = fakeToonMuse({ mutate: jump });
+  const result = await writer(fake).write({ options: { topic: 'x', genre: 'toon', minutes: 8 } });
+  assert.equal(result.scenes.length, 60);
+  assert.ok(fake.log.instructions.some(x => /FIX - the previous attempt[\s\S]*Scene 11: it does not pick up from the END of scene 10/.test(x)), 'lần sau Muse được báo đúng cảnh rời và END cần nối vào');
+  assert.ok(!result.scenes.find(s => s.number === 11).action.includes('hedgehog'), 'bản viết lại thay cảnh rời');
+  // luôn rời: lượt cuối chấp nhận (không báo lỗi, không mất phim)
+  const always = fakeToonMuse({ mutate: (n, attempt, text) => n === 11 ? jump(11, 1, text) : text });
+  const done = await writer(always).write({ options: { topic: 'x', genre: 'toon', minutes: 8 } });
+  assert.equal(done.scenes.length, 60);
+});
+
+test('writer đưa các trò đùa đã kể vào lời nhắc các chương sau để không lặp, và cảnh trước gần nhất kèm câu đùa', async () => {
+  const fake = fakeToonMuse();
+  await writer(fake).write({ options: { topic: 'x', genre: 'toon', minutes: 8 } });
+  const chapters = fake.log.instructions.filter(x => x.includes('FILM DOSSIER (final)'));
+  assert.ok(!/JOKES ALREADY TOLD/.test(chapters[0]), 'chương đầu chưa có trò đùa nào');
+  assert.match(chapters.at(-1), /JOKES ALREADY TOLD \(never repeat one[^\n]*squeaky shoe launches the frog/);
+  assert.match(chapters.at(-1), /final state: [^\n]*\| point: [^\n]*\| joke: The duckling's squeaky shoe/);
+  assert.equal((chapters.at(-1).match(/^Scene \d+: .*final state/gm) || []).length, 4, 'đưa 4 cảnh liền trước');
+});
+
+test('hồ sơ phim: RUNNING GAG bắt buộc với cà khịa / hài cú lật; gag mỗi chương phải là chuỗi nhân quả có mũi tên; lượt cuối chấp nhận', () => {
+  const text = bibleText(60, 8);
+  const noRun = text.replace(/\nRUNNING GAG:[^\n]*/, '');
+  assert.throws(() => T.parseBible(noRun, { minutes: 8, story: 'satire' }), e => e.fixable && /missing RUNNING GAG/.test(e.fix));
+  assert.throws(() => T.parseBible(noRun.replace('STORY TYPE: roast', 'STORY TYPE: twist'), { minutes: 8 }), e => /missing RUNNING GAG/.test(e.fix));
+  assert.equal(T.parseBible(noRun.replace('STORY TYPE: roast', 'STORY TYPE: heartfelt'), { minutes: 8 }).running, '', 'kiểu cảm động không bắt buộc');
+  assert.equal(T.parseBible(noRun, { minutes: 8 }, { lenient: true }).running, '');
+  assert.match(T.parseBible(text, { minutes: 8 }).running, /rubber squeak/);
+  // gag viết một dòng chung chung (không có chuỗi nhân quả) → bị đòi viết lại
+  const vague = text.replace(/\n\d+ \| The frog wants the cherry[^\n]*/g, (m, i) => m.replace(/ -> /g, ' and then ').replace(/\(variation/, 'a lot (variation'));
+  assert.throws(() => T.parseBible(vague, { minutes: 8, story: 'satire' }), e => e.fixable && /GAGS: only 0 of the chapter lines are a concrete CHAIN/.test(e.fix) && /at least 4 needed/.test(e.fix));
+  assert.equal(T.parseBible(vague, { minutes: 8 }, { lenient: true }).highlights.length, 8, 'lượt cuối vẫn nhận gag chung chung');
+  // đủ một nửa số chương có chuỗi nhân quả thì qua
+  let k = 0;
+  const half = text.replace(/\n\d+ \| The frog wants the cherry[^\n]*/g, m => ++k > 4 ? m.replace(/ -> /g, ' and then ') : m);
+  assert.equal(T.parseBible(half, { minutes: 8, story: 'satire' }).highlights.length, 8);
+});
+
+test('lời nhắc bible dạy cách gây cười cụ thể: động cơ gag, các kiểu đùa, cấm gag sáo, gag chạy xuyên suốt, khuôn GAGS dạng chuỗi nhân quả', () => {
+  const text = T.buildBibleInstruction({ story: 'satire', minutes: 8 }, { marker: 'z' });
+  for (const part of ['FUNNY FIRST', 'THE ENGINE', 'MIX THE KINDS OF JOKE', 'REVERSAL', 'MISDIRECT', 'DEADPAN', 'BE SPECIFIC', 'BANNED unless given a surprising twist', 'slipping on a banana peel', 'THE BEAT AFTER THE CRASH', 'ESCALATION LADDER', 'ONE RUNNING GAG', '\nRUNNING GAG: <', 'a CHAIN of cause -> effect steps joined with "->"']) assert.ok(text.includes(part), 'bible thiếu ' + part);
+  assert.ok(text.indexOf('FUNNY FIRST') < text.indexOf('TELL IT WITH PICTURES'));
+});
+
+test('lời nhắc chương: luật trò đùa trước, mạch nối của hình, gag chạy xuyên suốt, bàn giao giữa các chương, khuôn có BECAUSE và LAUGH; chương ĐÁY không bị ép gag', async () => {
+  const fake = fakeToonMuse();
+  const { bible, config } = await writer(fake).write({ options: { topic: 'x', genre: 'toon', minutes: 8, story: 'satire' } });
+  const ask = n => T.buildChapterInstruction(config, bible, { marker: 'z', chapter: bible.chapters[n - 1], range: [bible.chapters[n - 1].from, bible.chapters[n - 1].to], previous: [], jokes: [] });
+  const first = ask(1), mid = ask(3), low = ask(6), last = ask(8);
+  for (const text of [first, mid, low, last]) {
+    for (const part of ['THE JOKE FIRST', 'CONTINUITY OF THE PICTURE', 'BE SPECIFIC', 'BECAUSE links this scene to the END of the previous one', 'which way everyone moves across the screen', 'A prop never vanishes', '\nBECAUSE: <one English sentence', '\nLAUGH: <REVERSAL | DOMINO | ESCALATE | MISDIRECT | SCALE | LITERAL | DEADPAN | CALLBACK | KARMA | NONE> |', 'VISIBLE in the frame BEFORE it is used']) assert.ok(text.includes(part), 'thiếu ' + part);
+    assert.match(text, /RUNNING GAG \(a small visual gag that returns in many chapters[^\n]*rubber squeak/);
+  }
+  assert.match(mid, /The RUNNING GAG appears once in this chapter/);
+  assert.doesNotMatch(low, /The RUNNING GAG appears once in this chapter/);
+  assert.match(low, /NONE only for WIDE scenes and in this quiet chapter/);
+  assert.doesNotMatch(first, /THE CHAPTER BEFORE HANDS OVER/);
+  assert.match(mid, /THE CHAPTER BEFORE HANDS OVER[^\n]*new funny situation 2/);
+  assert.match(mid, /THE NEXT CHAPTER BEGINS WITH[^\n]*new funny situation 4[^\n]*Sunny garden corner 4/);
+  assert.doesNotMatch(last, /THE NEXT CHAPTER BEGINS WITH/);
+  assert.doesNotMatch(mid, /JOKES ALREADY TOLD/, 'không có trò đùa nào trước đó thì không in dòng này');
+  assert.doesNotMatch(mid.split('\nRULES\n')[1].split('\nReply in exactly')[0].replace(/FX: extra[^\n]*/, ''), /\b\d+(?:\.\d+)?\s*(?:-|–)\s*\d+(?:\.\d+)?\s*s\b/, 'luật mới không thêm mốc giây');
+});
+
+test('hàng đợi: ảnh mốc của cảnh «cắt» cùng nhân vật lấy khung cuối THẬT của clip trước làm ảnh tham chiếu (chờ clip đó xong); quang cảnh và cảnh khác nhân vật vẫn độc lập', async () => {
+  const fake = fakeToonMuse();
+  const result = await writer(fake).write({ options: { topic: 'x', genre: 'toon', minutes: 8, story: 'satire' } });
+  const scenes = T.assemble(result.bible, result.scenes), jobs = P.buildJobs(result.config, result.bible, result.scenes, { storyId: 'HH-x' });
+  const key = n => jobs.find(j => j.phase === 'image' && j.number === n);
+  const chainedScene = scenes.find(s => s.join === 'NEW' && s.after && !s.noCast);
+  assert.ok(chainedScene, 'có cảnh cắt cùng nhân vật');
+  const k = key(chainedScene.number), prev = chainedScene.number - 1;
+  assert.deepEqual(k.refList.at(-1), { phase: 'clip', number: prev, part: 'lastFrame' }, 'ảnh tham chiếu cuối là khung cuối clip trước');
+  assert.ok(k.needs.some(n => n.phase === 'clip' && n.number === prev), 'ảnh mốc chờ clip trước xong');
+  assert.equal(k.refList.filter(r => r.phase === 'image').length, 1, 'chỉ còn chỗ cho ảnh nhân vật chính (tổng 2 ảnh đính kèm)');
+  assert.ok(k.refList.length <= T.MAX_REFS);
+  assert.match(k.prompt, /The LAST attached image is the FINAL FRAME of the previous shot/);
+  assert.match(k.prompt, /The first attached image shows the character/);
+  // quang cảnh (không nhân vật) và ảnh mốc không có cảnh trước đều độc lập, vẫn gắn đủ ảnh nhân vật
+  const wides = scenes.filter(s => s.join === 'NEW' && s.noCast);
+  assert.ok(wides.length && wides.every(s => !key(s.number).refList.some(r => r.part === 'lastFrame') && !key(s.number).needs.some(n => n.phase === 'clip')));
+  const open = key(1);
+  assert.ok(!open.refList.some(r => r.part === 'lastFrame') && !/FINAL FRAME of the previous shot/.test(open.prompt));
+  // hai ảnh nhân vật vẫn đính kèm khi không có khung cuối trước (cảnh cắt khác nhân vật)
+  assert.equal(T.keyframePrompt(result.config, result.bible, scenes[0], result.bible.chapters[0], { hasRef: 2 }).includes('LAST attached image'), false);
+  // mọi clip giữ hướng di chuyển đã có
+  assert.ok(jobs.filter(j => j.phase === 'clip').every(j => /Keep the screen direction of the movement/.test(j.prompt)));
+  // mỗi việc chỉ phụ thuộc việc có trước nó (không vòng lặp): số cảnh của việc phụ thuộc luôn nhỏ hơn
+  for (const j of jobs.filter(x => x.phase === 'image' && x.number < 900)) for (const n of j.needs) if (n.phase === 'clip') assert.ok(n.number < j.number);
+});

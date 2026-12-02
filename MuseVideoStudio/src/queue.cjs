@@ -49,10 +49,30 @@ function applyPrompt(job,text){
   if(job.lockedInput)job.lockedInput={...job.lockedInput,prompt:text,promptHash:createHash('sha256').update(text).digest('hex')};
 }
 class Queue {
-  constructor({jobs=[],save,run,notify=()=>{},concurrency=1,accounts=null,gateWaitMs}){
+  constructor({jobs=[],save,run,notify=()=>{},concurrency=1,accounts=null,gateWaitMs,autoSwitch=null}){
     this.jobs=jobs.map((j,index)=>({...j,kind:kindOf(j.kind),order:Number.isSafeInteger(j.order)&&j.order>0?j.order:index+1,status:j.status==='running'?'interrupted':j.status}));
     this.save=save;this.run=run;this.notify=notify;this.active=false;this.paused=true;this.kind=null;this.concurrency=concurrency;this.writes=Promise.resolve();this.controllers=new Map();this.cancels=new Map();this.runningPromise=null;
     this.accounts=accounts;this.exhausted=new Map();if(gateWaitMs!==undefined)this.gateWaitMs=gateWaitMs;
+    this.autoSwitch=autoSwitch;   // {ms, max, pollMs, hold(job), done(job, fromAccount)}: cảnh chờ quá ms thì tự «Thử TK khác»
+  }
+  // Cảnh chờ Muse quá lâu (kẹt, hết lượt mà không báo, tài khoản treo) thì tự làm như bấm «Thử TK khác»: dừng ở Muse rồi gửi sang tài khoản khác,
+  // không cần ngồi canh. Chỉ khi chạy song song từ 2 tài khoản; không đụng cảnh đã có kết quả / đang tải; mỗi cảnh chuyển tối đa `max` lần.
+  watchSlow(job,controller){
+    const auto=this.autoSwitch;
+    if(!auto||!(auto.ms>0)||this.concurrency<2||job.provider==='flow')return null;
+    return setInterval(()=>{
+      if(controller.signal.aborted||this.cancels.has(job.id)||job.status!=='running')return;
+      if(Date.now()-(Date.parse(job.startedAt)||Date.now())<auto.ms)return;
+      if(job.resultReadyAt||job.downloadStartedAt||job.stage==='downloading')return;
+      if((job.autoSwitches||0)>=(auto.max??5))return;
+      const from=Number(job.account)||0,resting=this.exhaustedAccounts();
+      let free=false;for(let a=1;a<=this.concurrency;a++)if(a!==from&&!resting.includes(a))free=true;
+      if(!free)return;   // mọi tài khoản khác đang nghỉ vì hết hạn mức: chuyển cũng không có chỗ chạy
+      job.autoSwitches=(job.autoSwitches||0)+1;
+      const note=`Chờ quá ${Math.round(auto.ms/60000)} phút${from?' ở TK '+from:''} chưa có kết quả: tự dừng ở Muse và chuyển cảnh này sang tài khoản khác (lần ${job.autoSwitches}/${auto.max??5}).`;
+      let hold=null;try{hold=auto.hold?auto.hold(job):null;}catch{}
+      this.cancelJob(job.id,'other',hold,null,0,note).then(()=>auto.done?.(job,from)).catch(()=>{});
+    },auto.pollMs||5000);
   }
   // Tab «Dọn nhà · Sinh tồn»: tài khoản báo hết hạn mức tạo video thì nghỉ một lúc, cảnh đó tự chuyển sang tài khoản khác (không dừng hàng đợi, không bắt bấm tay).
   accountTotal(){return Math.max(1,Number(typeof this.accounts==='function'?this.accounts():this.accounts)||this.concurrency||1);}
@@ -183,12 +203,12 @@ class Queue {
   //                 Có account (1…n) thì gửi ĐÚNG tài khoản đó (job.wantAccount) thay vì để hàng đợi tự chọn.
   //   mode 'skip' : bỏ lượt chờ, cảnh thành «bị gián đoạn» (vẫn lấy lại video đã tạo được / gửi lại sau); các cảnh khác chạy tiếp.
   // hold: Promise (vd lệnh bấm Dừng trong Muse) phải xong trước khi trả chỗ cho cảnh kế tiếp. Xong khi cảnh đã rời trạng thái «đang chạy».
-  async cancelJob(id,mode='skip',hold=null,prompt=null,account=0){
+  async cancelJob(id,mode='skip',hold=null,prompt=null,account=0,note=''){
     const job=this.jobs.find(j=>j.id===id),controller=this.controllers.get(id);
     if(!job||job.status!=='running'||!controller)throw Error('Cảnh này không còn đang chạy.');
     if(this.cancels.has(id))return;
     const next=prompt===null||prompt===undefined?null:checkPrompt(prompt);
-    this.cancels.set(id,{mode:mode==='again'||mode==='other'?mode:'skip',hold:hold||Promise.resolve(),prompt:next,account:mode==='other'&&Number.isInteger(account)&&account>0?account:0});
+    this.cancels.set(id,{mode:mode==='again'||mode==='other'?mode:'skip',hold:hold||Promise.resolve(),prompt:next,note:String(note||''),account:mode==='other'&&Number.isInteger(account)&&account>0?account:0});
     controller.abort();
     while(this.controllers.has(id))await new Promise(r=>setTimeout(r,20));
   }
@@ -199,6 +219,7 @@ class Queue {
     if(fresh)resetRunFields(job,'starting');
     else Object.assign(job,{stage:'confirming',stageMessage:'',progress:null,downloadProgress:null,downloadStartedAt:null,downloadCompletedAt:null,error:'',output:'',lastFrame:''});
     job.status='running';job.startedAt=new Date().toISOString();job.finishedAt=null;
+    const slowTimer=this.watchSlow(job,controller);
     try {
       await this.publish();
       if(controller.signal.aborted)throw stoppedError();
@@ -206,7 +227,7 @@ class Queue {
       if(controller.signal.aborted)throw stoppedError();
       const photo=isPhoto(job);
       if(typeof output!=='string'||!output.trim())throw Error(photo?'Chưa xác nhận được tệp ảnh đã lưu.':'Chưa xác nhận được tệp video tải xuống.');
-      job.output=output;job.status='completed';delete job.avoidAccounts;delete job.wantAccount;job.stage='completed';job.stageMessage=photo?'Đã lưu ảnh về máy':'Đã tải và lưu video về máy';job.progress=100;
+      job.output=output;job.status='completed';delete job.avoidAccounts;delete job.wantAccount;delete job.autoSwitches;job.stage='completed';job.stageMessage=photo?'Đã lưu ảnh về máy':'Đã tải và lưu video về máy';job.progress=100;
     } catch(error) {
       const cancel=this.cancels.get(job.id);
       if(cancel){
@@ -221,6 +242,7 @@ class Queue {
           if(cancel.mode==='other'&&from)job.avoidAccounts=[...new Set([...(job.avoidAccounts||[]),from])];
           // Người dùng chọn đích danh tài khoản: chỉ worker của tài khoản đó nhặt cảnh này (và không bị «tránh» vì lần hỏng trước).
           if(cancel.mode==='other'&&cancel.account&&cancel.account!==from){job.wantAccount=cancel.account;job.avoidAccounts=(job.avoidAccounts||[]).filter(a=>a!==cancel.account);}
+          if(cancel.note)job.stageMessage=cancel.note;   // cảnh «đang chờ» hiện lý do vừa bị chuyển
         }
         else{job.status='interrupted';job.stage='interrupted';job.error='Đã dừng cảnh này. Bấm «Tìm / tải video đã tạo» để lấy kết quả nếu Muse đã làm xong, hoặc «Gửi lại prompt».';job.stageMessage=job.error;}
       }else if(chained(job)&&Number(job.account)>0&&!controller.signal.aborted&&error?.name!=='AbortError'&&QUOTA.test(error?.message||'')&&(job.quotaMoves||0)<QUOTA_MAX_MOVES){
@@ -236,7 +258,7 @@ class Queue {
         job.status=controller.signal.aborted||error?.name==='AbortError'?'interrupted':'failed';
         job.stage=job.status;job.error=error?.message||(isPhoto(job)?'Không xử lý được tác vụ ảnh.':'Không xử lý được tác vụ video.');job.stageMessage=job.error;this.paused=true;
       }
-    } finally {job.finishedAt=job.status==='pending'?null:new Date().toISOString();this.controllers.delete(job.id);this.cancels.delete(job.id);}
+    } finally {if(slowTimer)clearInterval(slowTimer);job.finishedAt=job.status==='pending'?null:new Date().toISOString();this.controllers.delete(job.id);this.cancels.delete(job.id);}
     await this.publish();
   }
   prepareResume(kind){

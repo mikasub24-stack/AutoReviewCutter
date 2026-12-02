@@ -89,6 +89,7 @@ const MAX_ACCOUNTS = 10;
 const accountTag = index => `TK${Number(index) + 1}`;
 const accountTitle = (index, pageTitle) => { const t = String(pageTitle || '').replace(/^TK\d+\s*[·\-—]\s*/, '').trim(); return `${accountTag(index)} · ${t || 'Muse'}`; };
 const resettingAccounts = new Set(), accountResets = new Map();
+const AUTO_SWITCH_MINUTES = 10;   // cảnh chờ Muse quá chừng này mà chưa có kết quả thì tự chuyển sang tài khoản khác (cần chạy song song từ 2 tài khoản)
 const defaults = { language:'en', accountSessionIds:{}, dispatchMode:'parallel', cooldownSeconds:3, messageSelector:'', stopSelector:'', attachmentReadySelector:'', browserChoice: 'builtin', browserPath: '', output: '', autoMerge: false, autoPackage: false, ffmpeg: 'ffmpeg', restoreStories: {}, accountCount: 2, composer: 'textarea, [contenteditable="true"][role="textbox"], [contenteditable="true"][data-placeholder]', fileInput: 'input[type="file"]', submit: '', video: 'video', image: 'img', timeoutMinutes: 15, flowProjectUrl: '', flowParallel: 3, flowModel: 'lite' };
 function ui(vi,en){return settings?.language==='vi'?vi:en;}
 async function atomic(file, data) { await fs.writeFile(file + '.tmp', typeof data === 'string' ? data : JSON.stringify(data, null, 2)); await fs.rename(file + '.tmp', file); }
@@ -1389,7 +1390,11 @@ app.whenReady().then(async () => {
   if (stored.configVersion !== 2) { settings.autoMerge = false; settings.autoPackage = false; }
   mergedOutput = stored.mergedOutput || ''; mergeError = stored.mergeError || '';
   editPackageDir = stored.editPackageDir || ''; packageError = stored.packageError || '';
-  queue = new Queue({ jobs: stored.jobs || [], save, run: runJob, notify, accounts: () => settings.accountCount });
+  queue = new Queue({ jobs: stored.jobs || [], save, run: runJob, notify, accounts: () => settings.accountCount, autoSwitch: {
+    ms: AUTO_SWITCH_MINUTES * 60000, max: 5,
+    hold: job => { if (job.kind === 'video') invalidateOutputs(); return remoteStopJob(job); },   // như nút «Thử TK khác»: bấm Dừng trong Muse để tài khoản đó rảnh
+    done: (job, from) => { if (from) browsers.get(from - 1)?.releasePage?.(job.id); }
+  } });
   voiceService=createVoiceService({dataDir:app.getPath('userData'),getFfmpeg:()=>settings.ffmpeg,notify});await voiceService.load();voiceService.refreshCatalog().catch(()=>{});
   storyService=createStoryService({getSettings:()=>settings,getJobs:()=>queue.jobs,voice:voiceService,ensureAllowed:()=>licenseManager.ensureAllowed(),notify,userDataDir:app.getPath('userData')});
   void pruneStoryRuns().catch(()=>{});

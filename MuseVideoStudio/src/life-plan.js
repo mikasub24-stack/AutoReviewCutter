@@ -85,6 +85,8 @@
   const slug = s => key(s).slice(0, 24);
   const fixable = (message, fix) => Object.assign(Error(message), { fixable: true, fix });
 
+  const STYLE_IDS = ['flat', 'felt', 'paper', 'ink', 'water', 'crayon', 'film'];     // khớp life-draw.js STYLES; flat = «Hoạt hình phẳng» (mặc định)
+  const BYLINE = 'The Quiet Years';
   const sceneCount = minutes => clamp(Math.round(clamp(num(minutes, DEFAULT_MINUTES), MIN_MINUTES, MAX_MINUTES) * 60 / SCENE_SECONDS), 8, 70);
 
   function options(input = {}) {
@@ -100,6 +102,7 @@
       music: String(input.music || '').slice(0, 600),
       musicVolume: clamp(num(input.musicVolume, .18), 0, 1),
       workers: clamp(Math.round(num(input.workers, 0)), 0, 16),
+      style: STYLE_IDS.includes(String(input.style || '')) ? String(input.style) : 'flat',
       language: 'en'
     };
   }
@@ -485,7 +488,8 @@
 
   // ---------------------------------------------------------------- dòng thời gian cho bộ vẽ
   // durations[i] = số giây lời đọc thật của cảnh i (giọng nói); thiếu thì ước lượng theo số từ. Mỗi cảnh = LEAD + lời đọc + TAIL.
-  function compile(script, { durations = [], fps = FPS } = {}) {
+  // envs[i] = đường lớn-nhỏ của lời đọc cảnh i ({ fps, v:[0..1] }, đo từ file giọng thật) để nhép miệng; thiếu thì bộ vẽ tự giả nhịp.
+  function compile(script, { durations = [], fps = FPS, style = 'flat', envs = [] } = {}) {
     const CAM_CYCLE = ['push', 'pan_r', 'pull', 'push', 'pan_l', 'pull'];
     const scenes = [], eras = [];
     let t = 0, auto = 0;
@@ -518,14 +522,25 @@
           return out;
         })
       }));
-      scenes.push({
+      const scene = {
         t0: +t.toFixed(3), t1: +(t + dur).toFixed(3), place: sc.place, tod: sc.tod, mood: sc.mood || '', cam: { mode: cam, focus, amount: cam === 'push' || cam === 'pull' ? 0.16 : 0 },
         extras: sc.extras || 0, actors, captions, noFadeIn: i === 0, noFadeOut: i === script.scenes.length - 1
-      });
+      };
+      if (i === 0) scene.opening = true;
+      const env = envs[i];
+      if (env && env.v && env.v.length > 4 && env.fps > 0) scene.env = { t0: +(t + LEAD).toFixed(3), fps: env.fps, v: env.v };
+      scenes.push(scene);
       eras.push({ t0: +t.toFixed(3), dur: +dur.toFixed(3), title: sc.title });
       t += dur;
     });
-    return { W: 1920, H: 1080, fps, total: +t.toFixed(3), scenes, eras, introEnd: 0.04, lead: LEAD };
+    // biển tên chương: giống mốc chương trong mô tả YouTube (≥ 75 giây một chương, không sát cuối video)
+    let last = 0, chap = 0;
+    scenes.forEach((sc, i) => {
+      const title = eras[i].title;
+      if (i === 0) { sc.opening = true; return; }
+      if (sc.t0 - last >= 75 && title && t - sc.t0 > 40) { last = sc.t0; sc.chapter = { n: ++chap, title }; sc.opening = true; }
+    });
+    return { W: 1920, H: 1080, fps, total: +t.toFixed(3), scenes, eras, introEnd: 0.04, lead: LEAD, style: STYLE_IDS.includes(style) ? style : 'flat', title: script.title, byline: BYLINE };
   }
 
   const mmss = s => { const m = Math.floor(s / 60); return `${m}:${String(Math.floor(s % 60)).padStart(2, '0')}`; };
@@ -547,7 +562,7 @@
   return {
     MIN_MINUTES, MAX_MINUTES, DEFAULT_MINUTES, SCENE_SECONDS, BATCH, NARRATION_MIN, NARRATION_MAX, LEAD, TAIL, FPS,
     ROLES, ROLE_ALIAS, FACES, FACE_ALIAS, POSES, POSE_ALIAS, PLACES, PLACE_ALIAS, FX, CAMS, TODS, CATEGORIES, categoryOf,
-    options, problems, sceneCount, words, flat, splitSentences, sentenceTimes, captionPieces, estimateSpoken,
+    STYLE_IDS, options, problems, sceneCount, words, flat, splitSentences, sentenceTimes, captionPieces, estimateSpoken,
     placeOf, roleOf, poseOf, faceOf, camOf, todOf, slotFor,
     buildOutlineInstruction, buildScenesInstruction, buildTitlesInstruction, extractJson, parseOutline, parseScenes, checkScenes, fixText, assemble, parseTitles,
     normalizeScript, compile, publishPack

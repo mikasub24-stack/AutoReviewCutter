@@ -58,7 +58,7 @@ function createLifeFeature({ fs, path, getSettings, getVoice, notify, save, atom
     try {
       const script = await readJson(scriptFile(id));
       if (!script) throw Error(ui('Chưa có truyện để dựng.', 'There is no story to build yet.'));
-      const result = await service.make({ runId: id, dir: dirOf(id), name: meta.name, config: { voice: meta.voice, tempo: meta.tempo, music: meta.music, musicVolume: meta.musicVolume, workers: meta.workers }, script });
+      const result = await service.make({ runId: id, dir: dirOf(id), name: meta.name, config: { voice: meta.voice, tempo: meta.tempo, music: meta.music, musicVolume: meta.musicVolume, workers: meta.workers, style: meta.style }, script });
       Object.assign(meta, { status: 'done', output: result.output, seconds: Math.round(result.seconds), scenes: result.scenes, builtAt: Date.now(), error: '', publish: result.publish || null, publishFile: result.publishFile || '' });
       set({ busy: false, phase: 'done', progress: ui('Video truyện đã dựng xong', 'The story video is ready'), error: '', runId: id });
     } catch (e) {
@@ -113,7 +113,7 @@ function createLifeFeature({ fs, path, getSettings, getVoice, notify, save, atom
       let runId;
       if (resumeId && all[resumeId] && ['draft', 'writing'].includes(all[resumeId].status)) {
         runId = resumeId;
-        Object.assign(all[runId], { voice: pickVoice(data?.voice || all[runId].voice, all[runId].narrator), workers: Plan.options({ workers: data?.workers }).workers, music: musicOf(data?.music ?? all[runId].music) });
+        Object.assign(all[runId], { voice: pickVoice(data?.voice || all[runId].voice, all[runId].narrator), workers: Plan.options({ workers: data?.workers }).workers, style: Plan.options({ style: data?.style ?? all[runId].style }).style, music: musicOf(data?.music ?? all[runId].music) });
       } else {
         const config = Plan.options(data);
         const bad = Plan.problems(config);
@@ -122,7 +122,7 @@ function createLifeFeature({ fs, path, getSettings, getVoice, notify, save, atom
         const base = (config.topic || 'Tu-chon').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/gi, 'd').replace(/[^A-Za-z0-9]+/g, '-').slice(0, 30);
         runId = await freeStoryId(base, { output: getSettings().output, jobs: [], folderOf: lifeFolder, fallback: 'Truyen' });
         const group = Plan.categoryOf(config.category);
-        all[runId] = { name: config.topic || (group ? 'Muse tự chọn: ' + group.label : 'Muse tự chọn đề tài'), topic: config.topic, category: config.topic ? '' : config.category, minutes: config.minutes, narrator: config.narrator, language: 'en', voice, tempo: config.tempo, music: musicOf(config.music), musicVolume: config.musicVolume, workers: config.workers, status: 'writing', createdAt: Date.now(), error: '' };
+        all[runId] = { name: config.topic || (group ? 'Muse tự chọn: ' + group.label : 'Muse tự chọn đề tài'), topic: config.topic, category: config.topic ? '' : config.category, minutes: config.minutes, narrator: config.narrator, language: 'en', voice, tempo: config.tempo, music: musicOf(config.music), musicVolume: config.musicVolume, workers: config.workers, style: config.style, status: 'writing', createdAt: Date.now(), error: '' };
         for (const k of Object.keys(all).slice(0, Math.max(0, Object.keys(all).length - 40))) delete all[k];
       }
       await fs.mkdir(dirOf(runId), { recursive: true });
@@ -142,6 +142,7 @@ function createLifeFeature({ fs, path, getSettings, getVoice, notify, save, atom
       if (data?.music !== undefined) meta.music = musicOf(data.music);
       if (data?.musicVolume !== undefined) meta.musicVolume = Plan.options({ musicVolume: data.musicVolume }).musicVolume;
       if (data?.workers !== undefined) meta.workers = Plan.options({ workers: data.workers }).workers;
+      if (data?.style !== undefined) meta.style = Plan.options({ style: data.style }).style;
       if (data?.name) meta.name = String(data.name).slice(0, 120);
       await save(); notify();
       void runBuild(id);
