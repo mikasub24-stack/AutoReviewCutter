@@ -29,96 +29,39 @@ function beatLength(clipSeconds, voiceSeconds) {
 const introLength = voiceSeconds => align(Math.max(INTRO_MIN, Number(voiceSeconds) > 0 ? Number(voiceSeconds) + 1.4 : 0));
 const outroLength = voiceSeconds => align(Math.max(OUTRO_MIN, Number(voiceSeconds) > 0 ? Number(voiceSeconds) + LEAD + OUTRO_TAIL + 0.4 : 0));
 
-// Hiệu ứng theo cảnh: đọc mô tả cảnh của từng bên (tiếng Anh, do kịch bản viết) và chọn tiếng hợp với việc đang xảy ra. Mỗi bên tối đa 2 tiếng,
-// đặt lệch về đúng bên đó (trái / phải), đứng sau tiếng vút + pop đầu mốc và trước lúc thanh pin chạy.
-const SCENE_SOUNDS = [
-  { kind: 'coin', gain: .5, re: /\b(coins?|cash|money|wallet|purse|bills?|price|prices|pays?|paying|paid|buys?|buying|bought|purchases?|shopping|shop|store|checkout|receipt|credit card|register|spends?|spending|salary|paycheck|rent|loan|debt|bank|atm)\b/ },
-  { kind: 'bam', gain: .45, re: /\b(yells?|yelling|shouts?|shouting|screams?|screaming|argues?|arguing|angry|anger|slams?|slamming|fights?|fighting|furious|scolds?|scolding|storms?)\b/ },
-  { kind: 'knock', gain: .5, re: /\b(door|knocks?|knocking|doorbell|enters?|entering|arrives?|arriving|leaves?|leaving)\b/ },
-  { kind: 'notify', gain: .4, re: /\b(phone|smartphone|calls?|calling|texts?|texting|messages?|notifications?|app|email)\b/ },
-  { kind: 'chime', gain: .4, re: /\b(smiles?|smiling|laughs?|laughing|celebrates?|celebrating|hugs?|hugging|happy|joy|proud|success|wins?|cheers?|cheering|party|gifts?|graduat\w+)\b/ },
-  { kind: 'swell', gain: .5, re: /\b(cries|cry|crying|tears|sad|lonely|alone|worr(?:y|ies|ied)|stress(?:ed)?|anxious|tired|exhausted|sighs?|panic(?:s|king)?)\b/ },
-  { kind: 'ding', gain: .32, re: /\b(saves?|saving|savings|piggy|deposits?|invests?|investing|interest|budget|grows?|growing|jar)\b/ },
-  { kind: 'steps', gain: .4, re: /\b(walks?|walking|runs?|running|rush(?:es|ing)?|hurr(?:y|ies|ying)|late|strolls?|steps)\b/ },
-  { kind: 'typing', gain: .35, re: /\b(types?|typing|keyboard|laptop|computer|desk|works?|working|office|studies|study|studying|homework)\b/ }
-];
-function sceneCues(beat, total) {
-  const cues = [];
-  const text = side => String((beat && beat[side]) || '').toLowerCase();
-  const sides = [['left', -.6, text('left')], ['right', .6, text('right')]];
-  const shared = String((beat && beat.frame) || '').toLowerCase();
-  sides.forEach(([, pan, own], si) => {
-    const found = SCENE_SOUNDS.filter(s => s.re.test(own) || (!own && s.re.test(shared))).slice(0, 2);
-    found.forEach((s, i) => cues.push({ t: 1.0 + i * .9 + si * .25, kind: s.kind, gain: s.gain, pan }));
-  });
-  return cues.filter(c => c.t < total - .3);
-}
-
-// Âm thanh tổng hợp cho một mốc (giây tính từ đầu mốc): vút khi chuyển mốc, pop khi phụ đề hiện, tiếng theo cảnh (sceneCues), tích tắc khi pin tụt, «bam» khi tụt mạnh, «ding» khi bên phải tăng.
-// Khí tài (row = hàng thông số của mốc): thanh dài ra thì có vài tiếng tích nhẹ, bên hơn có «ding» khi thanh dừng; không có tiếng tụt pin.
-function cuesFor(beat, prev, total, row = null) {
-  const cues = [{ t: .03, kind: 'whoosh', gain: .5 }, { t: .45, kind: 'pop', gain: .3 }, ...sceneCues(beat, total)];
-  const moveStart = Hud.METER_HOLD / Hud.METER_FPS, moveEnd = Hud.METER_FRAMES / Hud.METER_FPS;
-  if (row) {
-    if (row.bars) for (let i = 0; i < 5; i++) cues.push({ t: moveStart + .05 + i * (moveEnd - moveStart - .1) / 5, kind: 'tick', gain: .22 });
-    if (row.bars && (row.winner === 'L' || row.winner === 'R')) cues.push({ t: moveEnd, kind: 'ding', gain: .3, pan: row.winner === 'L' ? -.4 : .4 });
-    return cues.filter(c => c.t < total - .1);
-  }
-  const dL = Number(beat.leftScore) - Number(prev.left), dR = Number(beat.rightScore) - Number(prev.right);
-  if (dL <= -4) {
-    const n = Math.min(10, Math.max(3, Math.round(-dL / 4)));
-    for (let i = 0; i < n; i++) cues.push({ t: moveStart + .05 + i * (moveEnd - moveStart - .1) / n, kind: 'tick', gain: .45 });
-    if (dL <= -14) cues.push({ t: moveEnd, kind: 'sticker', gain: .3 });
-  }
-  if (dR >= 3) cues.push({ t: moveEnd, kind: 'ding', gain: .3 });
-  return cues.filter(c => c.t < total - .1);
-}
-
-const PHYSICAL_SOUNDS = [
-  ['notify',.55,/\b(?:phone|screen|tablet|smartwatch)\b.{0,28}\b(?:buzz(?:es)?|rings?|lights? up|vibrat\w+)|\b(?:buzz(?:es)?|rings?|vibrat\w+)\b.{0,24}\b(?:phone|tablet)\b/],
-  ['paper',.77,/\b(?:flips?|opens?|folds?|turns?|tears?|crumples?)\b.{0,24}\b(?:pages?|notebook|books?|letter|paper|envelopes?)\b/],
-  ['zip',.66,/\b(?:zips?|unzips?|zipper)\b/],
-  ['door',.72,/\b(?:closes?|shuts?|opens?)\b.{0,20}\bdoors?\b/],
-  ['knock',.72,/\b(?:knocks?|rapp?ing)\b/],
-  ['cup',.55,/\b(?:sets?|puts?|places?)\b.{0,24}\b(?:cup|mug|glass)\b/],
-  ['bell',.60,/\b(?:school bell|doorbell)\b.{0,18}\brings?\b/],
-  ['bicycle',.60,/\b(?:pedal\w*|rides?|cycles?)\b.{0,24}\b(?:bikes?|bicycles?)\b|\bpedal\w*\b/],
-  ['steps',.53,/\b(?:walks?|walks? away|strolls?|steps?|runs?)\b/],
-  ['typing',.51,/\b(?:types?|typing|taps?)\b.{0,24}\b(?:keyboard|laptop|keys?)\b|\btyping\b/],
-  ['splash',.47,/\b(?:splashes?|pours?)\b.{0,20}\b(?:water|juice|milk)\b/]
-];
-const FOLEY_GAINS = Object.fromEntries(PHYSICAL_SOUNDS.map(([kind,gain])=>[kind,gain]));
-function storyCuesFor(beat, previous, {total,durL=total,durR=total,index=0,count=1,layout='side'}){
-  const out=[], horizontal=layout!=='stack', age = b => b?.label?.match(/(?:\bage\s+|\btuổi\s+)(\d+)|(\d+)\s*(?:\byears?\b|\btuổi\b)/i)?.slice(1).find(Boolean);
-  for(const [side,duration,action,custom] of [[-1,durL,beat.left,beat.foleyL],[1,durR,beat.right,beat.foleyR]]){
-    const limit=Math.min(total,duration);
-    const pan = horizontal ? side*.77 : side*.24;
-    if(Array.isArray(custom)){
-      for(const e of custom.filter(e=>e&&Plan.LIFE_FOLEY.includes(e.kind)&&Number.isFinite(e.t)&&e.t>=.25&&e.t<limit-.22).slice(0,2)){
-        out.push({t:e.t,kind:e.kind,pan,gain:FOLEY_GAINS[e.kind]??.53});
+// UI/editing sounds only: no dialogue, prop sounds, keyword inference or age assumptions.
+const FX_TIMING = { cut:.045, caption:.45, moveStart:Hud.METER_HOLD/Hud.METER_FPS, settle:(Hud.METER_FRAMES-1)/Hud.METER_FPS };
+function cuesFor(beat,prev,total,row=null,{index=0,layout='side'}={}){
+  const cues=[], scale=layout==='stack'?.38:1;
+  const put=(t,kind,gain,pan=0)=>{if(t>=0&&t<total-.14)cues.push({t,kind,gain,pan:pan*scale});};
+  const {cut,caption,moveStart,settle}=FX_TIMING;
+  put(cut,row?'specOpen':index===0?'splitReveal':'sceneSwipe',index===0?.96:.75);
+  if(row){
+    if(!row.bars){
+      if(row.leftValue&&row.rightValue&&['L','R','='].includes(row.winner)){
+        put(caption+.14,row.winner==='='?'equalChime':'specConfirm',.61,row.winner==='L'?-.57:row.winner==='R'?.57:0);
       }
-      continue; // [] is deliberately silent; no automatic extra noise.
+      return cues;
     }
-    const shot=String(action||'').toLowerCase();
-    const events=PHYSICAL_SOUNDS.map(([kind,gain,re])=>({kind,gain,match:re.exec(shot)})).filter(e=>e.match).sort((a,b)=>a.match.index-b.match.index);
-    for(const [i,e] of events.slice(0,2).entries()){
-      // Old scripts have no timecodes. Infer a loose cue from action order, not object mentions.
-      const around=.16+.61*e.match.index/Math.max(1,shot.length);
-      const at=Math.max(.5,limit*around+i*.32);
-      if(at<limit-.26)out.push({t:at,kind:e.kind,pan,gain:e.gain*.78});
+    const d=settle-moveStart;
+    for(const [i,f] of [.06,.26,.49,.77].entries()){
+      put(moveStart+d*f,'scanTick',.73-i*.12);
     }
+    if(['L','R','='].includes(row.winner))put(settle,row.winner==='='?'equalChime':'specConfirm',.97,row.winner==='L'?-.64:row.winner==='R'?.64:0);
+    return cues;
   }
-  const ageChanged=age(beat)&&age(previous)&&age(beat)!==age(previous);
-  const jump = index===0 || (ageChanged && Number(age(beat))-Number(age(previous))>=2);
-  if(jump)out.push({t:.035,kind:'softCut',gain:.64,pan:0});
-  const d=[Number(beat.leftScore)-Number(previous?.leftScore),Number(beat.rightScore)-Number(previous?.rightScore)];
-  const p=Math.abs(d[0])>=Math.abs(d[1])?0:1;
-  const at=(Hud.METER_FRAMES-1)/Hud.METER_FPS;
-  if(Math.abs(d[p])>=12 && at<total-.4 && !out.some(x=>Math.abs(x.t-at)<.6)){
-    out.push({t:at,kind:'meterSoft',gain:.55,pan:(p?1:-1)*(horizontal?.5:.14)});
+  if(beat.caption)put(caption,'captionTap',.62);
+  const delta=(v,p)=>v==null||p==null?0:Number(v)-Number(p);
+  const changes=[[delta(beat.leftScore,prev?.left),-1],[delta(beat.rightScore,prev?.right),1]]
+    .filter(([n])=>Number.isFinite(n)&&Math.abs(n)>=5);
+  if(changes.length){
+    // A quiet pulse follows the first section of the meter animation, not every few pixels.
+    put(moveStart+.43,'meterPulse',.7,changes.length===1?changes[0][1]*.38:0);
+    if(changes.some(([n])=>Math.abs(n)>=14))put(moveStart+1.05,'meterPulse',.48);
+    const [impact,side]=changes.reduce((a,b)=>Math.abs(b[0])>Math.abs(a[0])?b:a);
+    put(settle,impact<0?'meterDrop':'meterRise',Math.abs(impact)>=18?1:.75,side*.63);
   }
-  if(index===count-1&&total>2&&!out.some(x=>x.t>total-1.05))out.push({t:total-.97,kind:'resolution',gain:.48,pan:0});
-  return out.filter(c=>c.t<total-.13).sort((a,b)=>a.t-b.t);
+  return cues.sort((a,b)=>a.t-b.t);
 }
 
 // Chế độ khí tài (geo.focus): ảnh vuông có CẢ HAI khí tài đứng hai bên nên mỗi nửa màn hình chỉ lấy phần của bên mình
@@ -147,8 +90,8 @@ function beatVideoArgs({ clipL, clipR, geo, durL, durR, total, layers, threads =
   f.push(`[l][r]${stackName(geo)}=inputs=2,format=yuv420p[m0]`);
   f.push('[2:v]format=yuva420p[base]', '[m0][base]overlay=0:0:format=yuv420[m1]');
   f.push(`[3:v]format=yuva420p,fade=t=in:st=0:d=0.3:alpha=1,fade=t=out:st=${num(Math.max(0, total - 0.4))}:d=0.3:alpha=1[tag]`, `[m1][tag]overlay=${geo.tag.x}:${geo.tag.y}:format=yuv420[m2]`);
-  const rise = `min(1\\,max(0\\,(t-0.45)/0.35))`;
-  f.push(`[4:v]format=yuva420p,fade=t=in:st=0.45:d=0.35:alpha=1,fade=t=out:st=${num(Math.max(0.8, total - 0.5))}:d=0.3:alpha=1[cap]`, `[m2][cap]overlay=x=${c.x}:y='${c.y}+18*(1-${rise})':format=yuv420[m3]`);
+  const rise = `min(1\\,max(0\\,(t-${num(FX_TIMING.caption)})/0.35))`;
+  f.push(`[4:v]format=yuva420p,fade=t=in:st=${num(FX_TIMING.caption)}:d=0.35:alpha=1,fade=t=out:st=${num(Math.max(0.8, total - 0.5))}:d=0.3:alpha=1[cap]`, `[m2][cap]overlay=x=${c.x}:y='${c.y}+18*(1-${rise})':format=yuv420[m3]`);
   f.push('[5:v]format=yuva420p[ml]', `[m3][ml]overlay=${geo.meter.L.x}:${geo.meter.L.y}:format=yuv420[m4]`);
   f.push('[6:v]format=yuva420p[mr]', `[m4][mr]overlay=${geo.meter.R.x}:${geo.meter.R.y}:format=yuv420[m5]`);
   f.push(`[m5]fade=t=in:st=0:d=0.22,fade=t=out:st=${num(Math.max(0, total - 0.2))}:d=0.2,format=yuv420p[vout]`);
@@ -304,7 +247,7 @@ async function assemblePair({ script, config = {}, clips, hud, voice = null, dir
     const voiceSeconds = async id => { const v = spoken.get(id); return v ? (v.seconds > 0 ? v.seconds : (await probe(t.ffprobe, v.file)).duration) : 0; };
     const introVoice = await voiceSeconds('intro'), outroVoice = await voiceSeconds('outro');
     // 3. Dựng từng mốc (nhiều mốc cùng lúc): vẽ lớp chữ, ghép hình, trộn tiếng.
-    const language = Plan.langOf(config.lang), gearMode = script.mode === 'gear', storyMix = !gearMode, gearSpec = gearMode ? Plan.specRows({ beats }, language.id) : null;
+    const language = Plan.langOf(config.lang), gearMode = script.mode === 'gear', storyMix = true, gearSpec = gearMode ? Plan.specRows({ beats }, language.id) : null;
     await hud.init({ mode: script.mode === 'gear' ? 'gear' : 'life', layout: geo.layout, title: script.title, left: script.left, right: script.right, meter: script.meter, verdict: Plan.verdictOf(beats, script.mode), total: beats.length, lang: language.id, tagline: Plan.taglineOf(language.id, script.mode), lessonsTitle: Plan.lessonsTitleOf(language.id, script.mode), ...(gearMode ? { tally: gearSpec.tally, wonLabel: gearSpec.won } : {}) });
     const base = path.join(temp, 'base.png');
     await fs.writeFile(base, decode(await hud.base()));
@@ -325,13 +268,13 @@ async function assemblePair({ script, config = {}, clips, hud, voice = null, dir
       }
       const video = path.join(temp, `v-${id}.mp4`), audio = path.join(temp, `a-${id}.wav`);
       let sfx = null;
-      if (sfxEnabled) { sfx = path.join(temp, `fx-${id}.wav`); await fs.writeFile(sfx, Sfx.synth(storyMix ? storyCuesFor(b, beats[i-1], {total:info.total,durL:info.l.duration,durR:info.r.duration,index:i,count:beats.length,layout:geo.layout}) : cuesFor(b, prev, info.total, gearSpec.rows[i]), info.total)); }
+      if (sfxEnabled) { sfx = path.join(temp, `fx-${id}.wav`); await fs.writeFile(sfx, Sfx.synth(cuesFor(b, prev, info.total, gearMode ? (gearSpec.rows[i] || {}) : null, {index:i,layout:geo.layout}), info.total)); }
       await Promise.all([
         run(t.ffmpeg, beatVideoArgs({
           clipL: c.left, clipR: c.right, geo, durL: info.l.duration, durR: info.r.duration, total: info.total, threads,
           layers: { ...files, meterL: path.join(temp, `mL-${id}-%03d.png`), meterR: path.join(temp, `mR-${id}-%03d.png`) }, out: video
         }), { signal: stop }),
-        run(t.ffmpeg, audioArgs({ clipL: c.left, clipR: c.right, hasL: info.l.hasAudio, hasR: info.r.hasAudio, voice: info.voice, sfx, ambience: storyMix ? (config.ambience ?? .45)*.5 : (config.ambience ?? .45), voiceVolume, storyMix, total: info.total, out: audio }), { signal: stop })
+        run(t.ffmpeg, audioArgs({ voice: info.voice, sfx, ambience: 0, voiceVolume, storyMix, total: info.total, out: audio }), { signal: stop })
       ]);
       pieces[i] = { video, audio, total: info.total };
       // đã ghép xong thì xóa ảnh lớp của mốc này cho đỡ tốn ổ đĩa
@@ -356,8 +299,9 @@ async function assemblePair({ script, config = {}, clips, hud, voice = null, dir
     const outroVideo = path.join(temp, 'v-outro.mp4'), outroAudio = path.join(temp, 'a-outro.wav');
     const introSfx = path.join(temp, 'fx-intro.wav'), outroSfx = path.join(temp, 'fx-outro.wav');
     if (sfxEnabled) {
-      await fs.writeFile(introSfx, Sfx.synth(storyMix ? [{t:.07,kind:'softCut',gain:.58}] : [{ t: .05, kind: 'whoosh', gain: .6 }, { t: .7, kind: 'pop', gain: .4 }], introTotal));
-      await fs.writeFile(outroSfx, Sfx.synth(storyMix ? [{t:.23,kind:'softCut',gain:.48},{t:Math.max(1,outroTotal-1.25),kind:'resolution',gain:.66}] : [{ t: .2, kind: 'whoosh', gain: .5 }, ...outroLayers.slice(1).map(l => ({ t: l.start + .05, kind: 'pop', gain: .35 })), { t: outroLayers.length > 1 ? outroLayers[outroLayers.length - 1].start : 1, kind: 'tada', gain: .5 }], outroTotal));
+      await fs.writeFile(introSfx, Sfx.synth([{t:.3,kind:gearMode?'specOpen':'splitReveal',gain:.90}], introTotal));
+      const outroHit=outroLayers.length>1 ? outroLayers[outroLayers.length-1].start : .78;
+      await fs.writeFile(outroSfx, Sfx.synth([{t:.2,kind:'sceneSwipe',gain:.72},{t:outroHit,kind:'resolveCard',gain:.88}],outroTotal));
     }
     const infoOf = (n, k) => infos[beats.findIndex(b => b.number === n)][k];
     await Promise.all([
@@ -474,4 +418,4 @@ async function makePairThumbnail({ script, config = {}, clips, hud, dir, variant
   }
 }
 
-module.exports = { fit, makePairThumbnail, thumbBeat, LEAD, TAIL, MUSIC_EXT, beatLength, introLength, outroLength, cuesFor, storyCuesFor, sceneCues, SCENE_SOUNDS, beatVideoArgs, introVideoArgs, outroVideoArgs, audioArgs, finalArgs, assemblePair, decode };
+module.exports = { fit, makePairThumbnail, thumbBeat, LEAD, TAIL, MUSIC_EXT, beatLength, introLength, outroLength, cuesFor, FX_TIMING, beatVideoArgs, introVideoArgs, outroVideoArgs, audioArgs, finalArgs, assemblePair, decode };

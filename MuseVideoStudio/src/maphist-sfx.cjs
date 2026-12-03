@@ -28,16 +28,18 @@ function createVoice(rate) {
     chime: () => ({ dur: 1.6, gain: .55, pan: 0, fn: t => { let v = 0; [[523.25, 0], [659.25, .11], [783.99, .22], [1046.5, .33]].forEach(([f, at]) => { const x = t - at; if (x < 0) return; v += (sin(TAU * f * x) + .3 * sin(TAU * 2 * f * x)) * exp(-x * 3.2) * Math.min(1, x / .004); }); return v * .45; } }),
     steps: () => { const st = { low: 0, band: 0 }; return { dur: 1.5, gain: .6, pan: 0, fn: t => { let v = 0; for (let i = 0; i < 4; i++) { const x = t - i * .36; if (x >= 0) v += (bandNoise(.06, 90, 420, .6, st) * 2.2 + sin(TAU * 78 * x) * .6) * exp(-x * 26) * Math.min(1, x / .003) * (i % 2 ? .8 : 1); } return v; } }; },
     typing: () => ({ dur: 1.3, gain: .45, pan: 0, fn: t => { let v = 0; [0, .13, .21, .38, .47, .55, .74, .83, .98, 1.07].forEach((at, i) => { const x = t - at; if (x >= 0) v += sin(TAU * (1900 + (i % 3) * 260) * x) * exp(-x * 380); }); return v; } }),
-    // Quiet physical sounds for split-screen life stories; no samples or outside sounds.
-    paper: () => { const st={low:0,band:0}; return {dur:.64,gain:.32,pan:0,fn:(t,u)=>bandNoise(.3+u*.45,580,5400,.66,st)*(sin(Math.PI*u)**2)*(.65+.35*sin(TAU*(23-u*12)*t))*2}; },
-    zip: () => { const st={low:0,band:0}; return {dur:.43,gain:.30,pan:0,fn:(t,u)=>bandNoise(.55,1100,5400,.75,st)*sin(Math.PI*u)**1.3*(.65+.35*sin(TAU*(52-27*u)*t))*2}; },
-    door: () => { const st={low:0,band:0};return {dur:.5,gain:.42,pan:0,fn:t=>{const x=Math.max(0,t-.055);return bandNoise(.09,110,780,.8,st)*exp(-t*14)*1.7+sin(TAU*120*x)*exp(-x*19)*Math.min(1,x/.004)*.7;}}; },
-    cup: () => ({dur:.72,gain:.24,pan:0,fn:t=>(sin(TAU*1437*t)+.43*sin(TAU*2430*t))*exp(-t*14)*Math.min(1,t/.0015)}),
-    bell: () => ({dur:1.25,gain:.22,pan:0,fn:t=>(sin(TAU*690*t)+.36*sin(TAU*1460*t)+.24*sin(TAU*1960*t))*exp(-t*4.9)*Math.min(1,t/.005)}),
-    bicycle: () => { const st={low:0,band:0};return {dur:1.2,gain:.23,pan:0,fn:(t,u)=>bandNoise(.49,600,4000,.6,st)*sin(Math.PI*u)**2*Math.max(0,sin(TAU*(23-u*8)*t))**3*2.1}; },
-    softCut: () => { const st={low:0,band:0};return {dur:.36,gain:.19,pan:0,fn:(t,u)=>bandNoise(u,190,1900,.75,st)*sin(Math.PI*u)**2*2.3}; },
-    meterSoft: () => ({dur:.18,gain:.22,pan:0,fn:t=>sin(TAU*(650*t-140*t*t))*exp(-t*36)*Math.min(1,t/.004)}),
-    resolution: () => ({dur:1.3,gain:.25,pan:0,fn:t=>[261.63,392,523.25].reduce((y,f,i)=>{const x=t-i*.12;return x<0?y:y+sin(TAU*f*x)*exp(-x*4.8)*Math.min(1,x/.011)*.32;},0)}),
+    // Editing marks for the split-screen UI. Original synth voices, no recorded effects.
+    splitReveal: () => { const st={low:0,band:0}; return {dur:.46,gain:.26,pan:u=>(2*u-1)*.48,fn:(t,u)=>bandNoise(u,240,3900,.63,st)*sin(Math.PI*u)**1.6*2.2}; },
+    sceneSwipe: () => { const st={low:0,band:0}; return {dur:.31,gain:.23,pan:0,fn:(t,u)=>bandNoise(u,240,2200,.74,st)*sin(Math.PI*u)**1.6*2.0}; },
+    captionTap: () => ({dur:.16,gain:.20,pan:0,fn:t=>sin(TAU*(485*t+580*t*t))*exp(-t*45)*Math.min(1,t/.003)}),
+    meterPulse: () => ({dur:.13,gain:.21,pan:0,fn:t=>(sin(TAU*600*t)+.24*sin(TAU*1140*t))*exp(-t*47)*Math.min(1,t/.004)}),
+    meterRise: () => ({dur:.43,gain:.27,pan:0,fn:t=>{const x=Math.max(0,t-.085);return sin(TAU*520*t)*Math.min(1,t/.005)*exp(-t*14)+.6*sin(TAU*740*x)*Math.min(1,x/.008)*exp(-x*10);}}),
+    meterDrop: () => ({dur:.38,gain:.32,pan:0,fn:t=>(sin(TAU*(395*t-250*t*t))+.5*sin(TAU*(160*t-75*t*t)))*exp(-t*8)*Math.min(1,t/.006)}),
+    specOpen: () => { const st={low:0,band:0}; return {dur:.34,gain:.27,pan:0,fn:(t,u)=>{const x=Math.max(0,t-.08);return bandNoise(u,370,2900,.66,st)*sin(Math.PI*u)**2*1.65+sin(TAU*845*x)*Math.min(1,x/.008)*exp(-x*14)*.35;}}; },
+    scanTick: () => ({dur:.10,gain:.20,pan:0,fn:t=>(sin(TAU*1220*t)+.24*sin(TAU*1810*t))*exp(-t*58)*Math.min(1,t/.0025)}),
+    specConfirm: () => ({dur:.57,gain:.29,pan:0,fn:t=>{const x=Math.max(0,t-.09);return (.58*sin(TAU*640*t)*Math.min(1,t/.004)*exp(-t*11)+sin(TAU*1015*x)*Math.min(1,x/.005)*exp(-x*8)*.55);}}),
+    equalChime: () => ({dur:.41,gain:.23,pan:0,fn:t=>(sin(TAU*550*t)+.40*sin(TAU*825*t))*Math.min(1,t/.006)*exp(-t*12)*.62}),
+    resolveCard: () => ({dur:1.0,gain:.25,pan:0,fn:t=>[349.23,523.25,698.46].reduce((y,f,i)=>{const x=t-i*.1;return x<0?y:y+sin(TAU*f*x)*exp(-x*5.5)*Math.min(1,x/.011)*.36;},0)}),
     tada: () => ({ dur: 1.9, gain: .87, pan: 0, fn: t => {
       let v = 0;
       [[523.25, 0], [659.25, .1], [783.99, .2], [1046.5, .3]].forEach(([f, at], i) => { const x = t - at; if (x < 0) return; const e = exp(-x * (i === 3 ? 1.6 : 4.5)); v += (sin(TAU * f * x) + .5 * sin(TAU * f * 2 * x) + .2 * sin(TAU * f * 3 * x)) * e * .45; });

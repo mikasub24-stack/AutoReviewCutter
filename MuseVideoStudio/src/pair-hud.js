@@ -295,7 +295,7 @@
     return m ? { pre: m[1].trim(), num: m[2].trim(), suf: m[3].trim() } : { pre: '', num: String(text).trim(), suf: '' };
   }
   function drawSpec(side, row, t) {
-    const W0 = geo.meter[side].w, H0 = geo.meter[side].h, { c, ctx } = canvas(W0, H0), w = W0 - 2 * PAD, h = H0 - 2 * PAD, col = SIDE[side], info = sideInfo(side, row), win = info.state === 'win';
+    const W0 = geo.meter[side].w, H0 = geo.meter[side].h, { c, ctx } = canvas(W0, H0), w = W0 - 2 * PAD, h = H0 - 2 * PAD, col = SIDE[side], info = sideInfo(side, row), settled = !row?.bars || t>=.999, win = settled && info.state === 'win';
     ctx.translate(PAD, PAD);
     flatPanel(ctx, 0, 0, w, h, { alpha: .88, edge: win ? col.a : INK.line, lineWidth: win ? 2.5 : 1.5 });
     ctx.fillStyle = col.a; ctx.fillRect(0, 0, 8, h);
@@ -308,7 +308,7 @@
     // dấu bên hơn (▲) hoặc ngang nhau (=)
     ctx.fillStyle = col.a; ctx.strokeStyle = col.a;
     if (win) { ctx.beginPath(); ctx.moveTo(right - 8, 12); ctx.lineTo(right - 18, 28); ctx.lineTo(right + 2, 28); ctx.closePath(); ctx.fill(); }
-    else if (info.state === 'tie') { ctx.lineWidth = 3; ctx.lineCap = 'butt'; ctx.beginPath(); ctx.moveTo(right - 18, 15); ctx.lineTo(right + 2, 15); ctx.moveTo(right - 18, 23); ctx.lineTo(right + 2, 23); ctx.stroke(); }
+    else if (settled && info.state === 'tie') { ctx.lineWidth = 3; ctx.lineCap = 'butt'; ctx.beginPath(); ctx.moveTo(right - 18, 15); ctx.lineTo(right + 2, 15); ctx.moveTo(right - 18, 23); ctx.lineTo(right + 2, 23); ctx.stroke(); }
     // giá trị: số to, đơn vị nhỏ
     const hasBar = info.ratio != null, base = hasBar ? h - 30 : h - 22, v = splitValue(info.value), avail = right - x0;
     let size = 46;
@@ -317,14 +317,14 @@
     let x = x0;
     ctx.textAlign = 'left';
     if (v.pre) { ctx.font = font(700, size * .5); ctx.fillStyle = INK.dim; ctx.fillText(v.pre, x, base); x += ctx.measureText(v.pre).width + size * .2; }
-    ctx.font = font(800, size); ctx.fillStyle = info.state === 'lose' ? '#b5bfcb' : INK.text; ctx.fillText(v.num, x, base); x += ctx.measureText(v.num).width + size * .2;
+    ctx.font = font(800, size); ctx.fillStyle = settled && info.state === 'lose' ? '#b5bfcb' : INK.text; ctx.fillText(v.num, x, base); x += ctx.measureText(v.num).width + size * .2;
     if (v.suf) { ctx.font = font(700, size * .5); ctx.fillStyle = INK.dim; ctx.fillText(v.suf, x, base); }
     // thanh so sánh
     if (hasBar) {
       const by = h - 22, bh = 8, bw = right - x0;
       ctx.fillStyle = INK.track; ctx.fillRect(x0, by, bw, bh);
       const fw = Math.max(0, Math.round(bw * info.ratio * clamp(t, 0, 1)));
-      if (fw > 0) { ctx.fillStyle = info.state === 'lose' ? INK.lose : col.a; ctx.fillRect(x0, by, fw, bh); }
+      if (fw > 0) { ctx.fillStyle = settled && info.state === 'lose' ? INK.lose : col.a; ctx.fillRect(x0, by, fw, bh); }
     }
     return png(c);
   }

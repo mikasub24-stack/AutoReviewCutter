@@ -452,7 +452,6 @@
       `3. LỜI ĐỌC là lời người dẫn truyện đọc trong mốc, bằng ${LANG_VI[config.lang]}, văn nói tự nhiên, ≤ ${config.budget} ký tự (đọc vừa trong ~${config.seconds - 1} giây), kể điều xảy ra ở BÊN TRÁI rồi BÊN PHẢI; không lặp nguyên văn phụ đề, không số thứ tự, không ký hiệu; các mốc kế nhau không mở đầu giống nhau.`,
       '4. Mỗi mốc có hành vi khác biệt rõ giữa TRÁI và PHẢI; thân hình nhân vật thể hiện hệ quả (co người / thoải mái…).',
       'Đa dạng góc qua các mốc: cảnh rộng để nhận ra nơi chốn, trung cảnh để thấy cử chỉ, cận để đọc ánh mắt hoặc đạo cụ đúng lúc. Hai bên bắt đầu cùng góc máy ở mỗi mốc. Khi tả hành động, cho thấy HỆ QUẢ bằng một nét mặt và cử chỉ cụ thể, không viết chung chung.',
-      '5. Hai cột ÂM TRÁI và ÂM PHẢI: đặt tối đa hai tiếng thực sự phát ra từ hành động nhìn thấy đúng bên. Viết tên@giây từ đầu clip, ví dụ paper@2.2,steps@4.5, hoặc - nếu không có tiếng. Tên hợp lệ: steps, door, knock, notify, paper, zip, cup, bell, bicycle, typing, coin, splash. Cùng thời điểm ghi trong mô tả chuyển động (ví dụ: at 2.2 seconds the child flips the page). Chừa khoảng lặng ở cảnh cảm xúc, không rải tiếng tít ở mọi cảnh. Không dùng nguồn âm thanh có bản quyền.',
       '',
       `NHÃN TRÁI: ${bible.left} · NHÃN PHẢI: ${bible.right} · CHỈ SỐ: ${bible.meter}`,
       `NHÂN VẬT (cố định): ${bible.cast}`,
@@ -462,25 +461,11 @@
       '',
       'Trả lời đúng khuôn sau, mỗi mốc MỘT dòng, KHÔNG viết thêm câu dẫn hay giải thích:',
       'MỐC:',
-      '<số> | <NHÃN MỐC> | <PHỤ ĐỀ> | <LỜI ĐỌC> | <KHUNG: ENGLISH> | <TRÁI: ENGLISH> | <PHẢI: ENGLISH> | <chỉ số trái 0-100> | <chỉ số phải 0-100> | <ÂM TRÁI: tên@giây hoặc -> | <ÂM PHẢI: tên@giây hoặc ->',
+      '<số> | <NHÃN MỐC> | <PHỤ ĐỀ> | <LỜI ĐỌC> | <KHUNG: ENGLISH> | <TRÁI: ENGLISH> | <PHẢI: ENGLISH> | <chỉ số trái 0-100> | <chỉ số phải 0-100>',
       `(đủ ${b - a + 1} dòng, số từ ${a} đến ${b})`,
       ...tail(ctx),
       marker ? `MSEND${marker}` : ''
     ].filter((line, index, all) => line !== '' || (index > 0 && all[index - 1] !== '' && index < all.length - 1)).join('\n');
-  }
-
-  const LIFE_FOLEY = ['steps','door','knock','notify','paper','zip','cup','bell','bicycle','typing','coin','splash'];
-  function foleyOf(val) {
-    if (String(val || '').trim() === '-') return [];
-    if (!val) return null;
-    const out = [], seen = new Set();
-    for (const entry of String(val).toLowerCase().slice(0,180).split(/[,;]/)) {
-      const m = entry.trim().match(/^([a-z]+)@([0-7](?:\.\d{1,2})?)$/);
-      if (!m || !LIFE_FOLEY.includes(m[1]) || seen.has(m[1])) continue;
-      const t=Number(m[2]); if(t < .25 || t > 7.65) continue;
-      seen.add(m[1]);out.push({kind:m[1],t});
-    }
-    return out.length ? out.sort((a,b)=>a.t-b.t).slice(0,2) : null;
   }
 
   function parseBeats(reply, input) {
@@ -491,7 +476,7 @@
       if (c.length < 6) { out.push({ number: r.number, bad: true }); continue; }
       out.push({
         number: r.number, label: cut(upper(c[0]), lim.tag), caption: cut(c[1], lim.caption + 22), narration: flat(c[2]).slice(0, 400), frame: flat(c[3]), left: flat(c[4]), right: flat(c[5]),
-        ...(config.mode === 'gear' ? {} : { leftScore: score(c[6], NaN), rightScore: score(c[7], NaN), foleyL:foleyOf(c[8]), foleyR:foleyOf(c[9]) })   // khí tài: giá trị và bên hơn lấy từ dàn ý
+        ...(config.mode === 'gear' ? {} : { leftScore: score(c[6], NaN), rightScore: score(c[7], NaN) })   // khí tài: giá trị và bên hơn lấy từ dàn ý
       });
     }
     return out.filter(b => b.number >= 1 && b.number <= config.beats);
@@ -564,13 +549,10 @@
         `EQUIPMENT (identical in every shot, never change): ${script.cast}`, GEAR_KEEP, GEAR_STYLE, NO_SPLIT, GEAR_AUDIO, GEAR_NO_TEXT
       ].join('\n');
     }
-    const foley=side==='R'?beat.foleyR:beat.foleyL;
-    const timing=(Array.isArray(foley)?foley:[]).filter(e=>e&&LIFE_FOLEY.includes(e.kind)&&Number.isFinite(e.t)&&e.t>=.25&&e.t<=7.65).slice(0,2);
     return [
       'Square 1:1 video.',
       `Create an ${config.seconds}-second animated video clip (one single continuous shot, no cuts), aspect ratio 1:1, that starts EXACTLY from the attached image (it is the first frame of the video).`,
       `ACTION: ${side === 'R' ? beat.right : beat.left}`,
-      ...(timing.length?[`TIME VISIBLE ACTIONS: ${timing.map(e=>e.kind+' at '+e.t+' seconds').join('; ')}. These are editing cues for the visible action; do not add music or voices.`]:[]),
       castOf(script), KEEP, STYLE, NO_SPLIT, AUDIO, NO_TEXT
     ].join('\n');
   }
@@ -778,6 +760,6 @@
   return {
     KIND, MODES, GEAR_TOPICS, gearPreset, taglineOf, lessonsTitleOf, meterOf, LAYOUTS, MINUTES, SECONDS, PART_BEATS, LANGS, LANGUAGES, langOf, limits, RATES, TOPICS, topicPreset, budgetChars, beatsFor, MAX_CAPTION, MAX_LABEL, MAX_TAG, MAX_LESSONS,
     options, problems, slug, storyIdBase, buildBibleInstruction, parseBible, buildPartInstruction, parseBeats, checkBeats, fixText, assemble,
-    LIFE_FOLEY, foleyOf, anchorPrompt, clipPrompt, isPolicyError, safeRetryPrompt, buildJobs, hudScript, notesText, publishPack, clockOf, uniqueTitle, verdictOf, specRows, numberOf, barsOf, winnerOf
+    anchorPrompt, clipPrompt, isPolicyError, safeRetryPrompt, buildJobs, hudScript, notesText, publishPack, clockOf, uniqueTitle, verdictOf, specRows, numberOf, barsOf, winnerOf
   };
 });

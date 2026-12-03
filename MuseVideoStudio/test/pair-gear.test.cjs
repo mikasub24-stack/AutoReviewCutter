@@ -244,15 +244,15 @@ test('khí tài: chạy ffmpeg thật, nửa trái chỉ thấy phần của bê
   }
 });
 
-test('khí tài: âm thanh theo thanh thông số (tích nhẹ khi thanh chạy, «ding» cho bên hơn), mốc không thanh thì yên; chế độ đời sống giữ tiếng pin', () => {
+test('khí tài: hiệu ứng chạy thanh riêng và chốt bên hơn khi thanh dừng', () => {
   const beat = { leftScore: 79, rightScore: 100, left: 'a jet taxis', right: 'a jet taxis' };
   const gear = Render.cuesFor(beat, { left: 100, right: 100 }, 8, { bars: [79, 100], winner: 'R' });
-  assert.equal(gear.filter(c => c.kind === 'tick').length, 5); assert.ok(gear.some(c => c.kind === 'ding' && c.pan > 0), 'bên phải hơn → ding lệch phải');
-  assert.ok(!gear.some(c => c.kind === 'sticker'));
+  assert.equal(gear.filter(c => c.kind === 'scanTick').length, 4); assert.ok(gear.some(c => c.kind === 'specConfirm' && c.pan > 0 && c.t===Render.FX_TIMING.settle), 'bên phải hơn → ding lệch phải');
+  assert.ok(!gear.some(c => c.kind === 'meterDrop'));
   const quiet = Render.cuesFor(beat, { left: 100, right: 100 }, 8, { bars: null, winner: '-' });
-  assert.ok(!quiet.some(c => c.kind === 'tick' || c.kind === 'ding'));
+  assert.ok(!quiet.some(c => c.kind === 'scanTick' || c.kind === 'specConfirm'));
   const life = Render.cuesFor({ leftScore: 40, rightScore: 100 }, { left: 100, right: 100 }, 8);
-  assert.ok(life.some(c => c.kind === 'tick') && life.some(c => c.kind === 'sticker'));
+  assert.ok(life.some(c => c.kind === 'meterPulse') && life.some(c => c.kind === 'meterDrop'));
 });
 
 test('khí tài: ảnh bìa lấy hạng mục có thông số hai bên chênh nhau nhiều nhất (bỏ mốc giới thiệu và tổng kết); kiểu «Điểm cuối» lấy mốc tổng kết', () => {
