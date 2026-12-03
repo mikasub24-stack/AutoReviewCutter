@@ -1268,7 +1268,15 @@
       const cut = st.era && st.era.cut;
       if (!cut || !Scenes) return;
       const u = (st.local - cut.at) / cut.dur;
-      const ph = photos[st.index], art = ph ? (cc, w, h) => cc.drawImage(ph.cv, 0, 0, w, h) : null;   // có ảnh thật cho giai đoạn này thì thay cảnh vẽ tay
+      const ph = photos[st.index], art = ph ? (cc,w,h)=>{
+        const k=Math.max(w/ph.w,h/ph.h);
+        cc.drawImage(ph.cv,(w-ph.w*k)*.5,(h-ph.h*k)*.5,ph.w*k,ph.h*k);
+      } : null;   // có ảnh thật cho giai đoạn này thì thay cảnh vẽ tay
+      if (cut.editorial) {
+        const label=({en:'ILLUSTRATION',fr:'ILLUSTRATION',de:'ILLUSTRATION',ru:'ИЛЛЮСТРАЦИЯ'})[tl.lang] || 'ILLUSTRATION';
+        Scenes.featurePanel(c,{kind:cut.kind,u,t,screenW:width,screenH:height,style:tl.theme,label,art,inset:cut.inset,layout:cut.layout});
+        return;
+      }
       if (u > 0 && u < 1) Scenes.panel(c, { kind: cut.kind, u, t, shout: cut.shout, cx: width / 2, cy: tall ? 960 : 618, w: tall ? width - 110 : 1400, h: tall ? 760 : 540, screenW: width, screenH: height, art });
     }
     // Chữ dán «BOOM!» / «LAND HO!» bật ra cạnh ký hiệu trận đánh / tàu đến (tín hiệu lấy từ Plan.cuesOf).
@@ -1489,7 +1497,10 @@
       lap('compose', ctx);
       if (docu) Docu.finish(ctx, width, height, grain); else if (!cartoon) finish(ctx);
       if (opts.bare) { stats.frames++; stats.ms += (typeof performance !== 'undefined' ? performance.now() : Date.now()) - started; return st; }
-      if (cartoon && st.era && st.phase === 'era') { toonStickers(ctx, st, pr, t); toonCutaway(ctx, st, t); }
+      if (st.era && st.phase === 'era') {
+        if(cartoon) toonStickers(ctx,st,pr,t);
+        if(cartoon || st.era.cut?.editorial) toonCutaway(ctx,st,t);
+      }
       if (st.phase === 'intro') { if (docu) docuIntro(ctx, st, t); else if (cartoon) toonIntro(ctx, st, t); else drawIntro(ctx, st, t); }
       else if (st.era && docu) { if (st.phase === 'outro') docuOutro(ctx, st); else docuHud(ctx, st, t); }
       else if (st.era && cartoon) toonHud(ctx, st, t);

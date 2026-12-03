@@ -325,6 +325,26 @@
     const count = node('small', 'hint', ''), showCount = () => { count.textContent = `${Plan.words(nar.value)} từ · khoảng ${Math.round(Plan.speakSeconds(nar.value))} giây khi đọc`; };
     nar.oninput = () => { era.narration = nar.value; showCount(); }; showCount();
     card.append(field('Lời đọc (giọng kể chuyện)', nar), count);
+    const illuRow=node('div','mapRow'), illu=node('select');
+    illu.append(Object.assign(node('option','', 'Tự chọn theo lời kể'),{value:''}));
+    for(const [id,label] of Object.entries(Plan.ILLUSTRATIONS))illu.append(Object.assign(node('option','',label),{value:id}));
+    illu.value=era.illustration?.kind||'';
+    const illuCue=textInput(era.illustration?.cue||'','Dán đoạn nhắc tới hình (tùy chọn)',updateIllu);
+    illuCue.maxLength=120;
+    const illuHint=node('small','hint','');
+    function updateIllu(){
+      const value=illuCue.value.trim();
+      era.illustration=illu.value ? {kind:illu.value,cue:value} : null;
+      illuCue.disabled=!illu.value;
+      illuHint.textContent=illu.value && value && (value.length<5 || !nar.value.toLocaleLowerCase().includes(value.toLocaleLowerCase()))
+        ? 'Cụm từ chưa khớp lời; chương trình sẽ tự chọn lúc chèn hình.'
+        : 'Hình minh họa là tranh mô phỏng, không phải tư liệu gốc.';
+    }
+    illu.onchange=()=>{if(illu.value&&era.scene==='none'){era.scene='';scene.value='';}updateIllu();};
+    nar.addEventListener('input',updateIllu); updateIllu();
+    illuRow.append(field('Hình minh họa chuyển động',illu),field('Cụm lời khớp hình',illuCue));
+    card.append(illuRow,illuHint);
+
     const visualRow=node('div','mapRow'), visual=node('select');
     const visualChoices=[['','Tự chọn từ kịch bản'],...(era.markers||[]).map((m,j)=>['place:'+ (j+1),'Đánh dấu: '+m.name]),
       ...(era.routes||[]).map((_,j)=>['route:'+(j+1),'Chạy tuyến '+(j+1)]),['compare','So sánh với mốc trước']];
@@ -407,11 +427,12 @@
       previewEra=i;
       const seek=$('mapPreviewTime'),play=$('mapPreviewPlay');
       seek.max=String(Math.floor((e.dur-.06)*20)/20);
-      seek.value=String(e.proof ? e.proof.at+e.proof.dur*.46 : Math.min(e.dur-1.2,7));
+      seek.value=String(e.cut?.editorial ? e.cut.at+e.cut.dur*.43 : e.proof ? e.proof.at+e.proof.dur*.46 : Math.min(e.dur-1.2,7));
       const label='Phát thử (không tiếng)';
       const stop=()=>{if(previewRAF)cancelAnimationFrame(previewRAF); previewRAF=0; play.textContent=label;};
       const draw=()=>{const at=+seek.value;previewDraw.lib.drawFrame(e.start+at);
-        status.textContent=`Hình xem thử: giai đoạn ${i+1} (${e.label}) · ${at.toFixed(1)} s · ${Plan.STORY_MODES[tl.storyMode].label}`;
+        const art=e.cut?.editorial && at>=e.cut.at && at<e.cut.at+e.cut.dur ? ' · '+Plan.ILLUSTRATIONS[e.cut.kind] : '';
+        status.textContent=`Hình xem thử: giai đoạn ${i+1} (${e.label}) · ${at.toFixed(1)} s · ${Plan.STORY_MODES[tl.storyMode].label}`+art;
         return at;};
       seek.oninput=()=>{stop();draw();};
       play.onclick=()=>{

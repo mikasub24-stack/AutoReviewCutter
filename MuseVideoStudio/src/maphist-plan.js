@@ -315,6 +315,82 @@
     }
   }
 
+  const ILLUSTRATIONS = {
+    harbor:'Cảng và tàu dỡ hàng', caravan:'Đoàn buôn trên bộ', treaty:'Cận cảnh văn kiện', railway:'Tàu hỏa và đường sắt',
+    market:'Chợ, trao đổi hàng hóa', voyage:'Tàu buồm trên biển'
+  };
+  const ILLUSTRATION_RULES = {
+    treaty: /(?<![\p{L}\p{N}])(?:signed (?:the |a )?(?:peace )?(?:treaty|agreement)|treaty was signed|friedensvertrag|traité (?:de paix|fut signé)|подписал\p{L}* договор)(?![\p{L}\p{N}])/iu,
+    railway: /(?<![\p{L}\p{N}])(?:railway|railroad|steam train|locomotive|eisenbahn\p{L}*|chemin de fer|voie ferrée|железн\p{L}+ дорог\p{L}*)(?![\p{L}\p{N}])/iu,
+    caravan: /(?<![\p{L}\p{N}])(?:camel caravans?|trade caravans?|caravans?|pack animals|karawan\p{L}*|caravanes?|караван\p{L}*)(?![\p{L}\p{N}])/iu,
+    harbor: /(?<![\p{L}\p{N}])(?:unload(?:ed|ing)? (?:the |their )?cargo|docked|came ashore|port where|harbou?r|quayside|ferry|hafen|débarqu\p{L}*|quai|гаван\p{L}+|пристан\p{L}+)(?![\p{L}\p{N}])/iu,
+    market: /(?<![\p{L}\p{N}])(?:markets?|merchants? (?:traded|sold)|marketplace|marktplatz|marché|рын\p{L}+)(?![\p{L}\p{N}])/iu,
+    voyage: /(?<![\p{L}\p{N}])(?:set sail|sailed|sailing ship|voyage|segelte|segelroute|prit la mer|navire à voiles|отплы\p{L}*)(?![\p{L}\p{N}])/iu
+  };
+  function illustrationOf(raw, narration) {
+    if (!raw || !Object.hasOwn(ILLUSTRATIONS,raw.kind)) return null;
+    const cue=flat(raw.cue).slice(0,120);
+    return {kind:raw.kind,cue:cue.length>=5 && narration.toLocaleLowerCase().includes(cue.toLocaleLowerCase()) ? cue : ''};
+  }
+  function artCandidate(e, mode = 'turning') {
+    const nar=String(e.narration||'');
+    if (e.scene==='none') return null;
+    // Chi tiết tưởng tượng, phủ định hay ẩn dụ không nên được vẽ như sự kiện thật.
+    const clean = nar.replace(/[^.!?…]*(?:\b(?:never|did not|without|imagined|might have)\b)[^.!?…]*/giu,m=>' '.repeat(m.length));
+    const auto=Object.entries(ILLUSTRATION_RULES).map(([kind,re]) => {
+      const m=re.exec(clean);
+      return m?{kind,cue:nar.slice(m.index,m.index+m[0].length),pos:m.index}:null;
+    }).filter(Boolean).filter(x=>{
+      if(x.kind==='railway')return e.year>=1800 && e.year<1950;
+      if(x.kind==='voyage')return e.year<1850;
+      return true;
+    });
+    const explicit=illustrationOf(e.illustration,nar);
+    if(explicit && (explicit.kind!=='railway'||e.year>=1800&&e.year<1950)) {
+      return {...explicit,cue:explicit.cue || auto.find(a=>a.kind===explicit.kind)?.cue || '',chosen:true};
+    }
+    const order = {
+      turning:['treaty','harbor','railway','market','caravan','voyage'],
+      journey:['harbor','caravan','railway','voyage','market'],
+      compare:['treaty','railway','harbor']
+    }[mode] || Object.keys(ILLUSTRATIONS);
+    return order.map(k=>auto.find(a=>a.kind===k)).find(Boolean) || null;
+  }
+  function artCut(e, prev, mode) {
+    const art=artCandidate(e,mode);
+    if(!art || (!art.chosen && prev?.cut?.kind===art.kind)) return null;
+    const voice=LEAD+e.voice;
+    const pos=art.cue ? e.narration.toLocaleLowerCase().indexOf(art.cue.toLocaleLowerCase()) : -1;
+    const spokenAt=pos>=0 ? LEAD+e.voice*pos/Math.max(1,e.narration.length) : LEAD+e.voice*.42;
+    let at=Math.max(TIMING.growDelay+TIMING.grow+.20,spokenAt-.18);
+    const end=Math.min(e.dur-.85,voice+.10), max=3.65, min=2.4;
+    let dur=Math.min(max,end-at);
+    const b=e.proof;
+    // Hành trình: cảnh di chuyển chạy cạnh tuyến trên bản đồ thay vì cắt mất tuyến.
+    if(mode==='journey' && b?.action==='route' && ['harbor','caravan','railway','voyage'].includes(art.kind)){
+      const near = Math.abs(at-b.at) < 3.2;
+      if(near)at=Math.max(at,b.at+.25);
+      dur=Math.min(max,end-at);
+      if(dur>=min)return {kind:art.kind,at,dur,cue:art.cue,chosen:!!art.chosen,editorial:true,inset:true,layout:'journey',shout:''};
+    }
+    if(b && at<b.at+b.dur+.18 && at+dur>b.at-.18) {
+      const before=b.at-.18-at, after=b.at+b.dur+.18;
+      if(before>=min) dur=Math.min(dur,before);
+      else if(after-at<=1.8 && end-after>=min) {at=after;dur=Math.min(max,end-at);}
+      else if (b.action!=='compare' && b.at+2.15+.18<end-min && at>=b.at-.2) {
+        // Cho địa danh / tuyến có tối thiểu 2,15 giây hiện riêng trước khi lên ảnh.
+        const afterSmall=b.at+2.15+.18;
+        e.proof={...b,dur:2.15};
+        at=afterSmall;dur=Math.min(max,end-at);
+      } else {
+        const insetDur=Math.min(max,end-at);
+        if(insetDur>=min) return {kind:art.kind, at,dur:insetDur, cue:art.cue, chosen:!!art.chosen, editorial:true, inset:true, shout:''};
+        return null;
+      }
+    }
+    return dur>=min ? {kind:art.kind,at,dur,cue:art.cue,chosen:!!art.chosen,editorial:true,layout:mode,shout:''} : null;
+  }
+
   function visualOf(raw, narration, markers, routes) {
     const b = raw && typeof raw === 'object' ? raw : {};
     const action = String(b.action || '');
@@ -421,7 +497,7 @@
         icon: ICONS.includes(String(e.icon)) ? String(e.icon) : '',
         scene: SCENES.includes(String(e.scene)) ? String(e.scene) : String(e.scene) === 'none' ? 'none' : '',
         shout: flat(e.shout).slice(0, 22),
-        realms, markers, routes, visual: visualOf(e.visual, narration, markers, routes),
+        realms, markers, routes, visual: visualOf(e.visual, narration, markers, routes), illustration: illustrationOf(e.illustration,narration),
         view: view && view.lon != null && view.lat != null && view.span > 0 ? { lon: clamp(view.lon, -180, 180), lat: clamp(view.lat, -80, 80), span: clamp(view.span, 3, 340) } : null
       });
     });
@@ -547,8 +623,8 @@
     eras.forEach((e, i) => {
       const prev = eras[i-1] || null;
       e.proof = mapProof(e, prev, storyMode);
-      e.cut = storyMode === 'classic' ? cutOf(e, prev, lang, KINDS.includes(script.kind) ? script.kind : '') :
-        !e.proof && SCENES.includes(e.scene) && e.scene !== prev?.cut?.kind ? cutOf(e, prev, lang, script.kind) : null;
+      e.cut = (storyMode !== 'classic' || e.illustration ? artCut(e,prev,storyMode) : null) || (storyMode === 'classic' ? cutOf(e, prev, lang, KINDS.includes(script.kind) ? script.kind : '') :
+        !e.proof && SCENES.includes(e.scene) && e.scene !== prev?.cut?.kind ? cutOf(e, prev, lang, script.kind) : null);
     });
     let t = INTRO;
     for (const e of eras) { e.start = t; e.end = t + e.dur; t = e.end; e.userView = Boolean(e.view); if (geo) e.view = viewFor(e, geo, mainHit, KINDS.includes(script.kind) ? script.kind : '', script.theme, lay); else e.view = e.view || { ...WORLD_VIEW }; }
@@ -604,8 +680,8 @@
         const a = s + e.cut.at, k = e.cut.kind;
         out.push({ t: a, kind: 'whoosh', gain: .75 }, { t: a + e.cut.dur - .25, kind: 'whoosh', gain: .5 });
         if (k === 'battle' || k === 'volcano') out.push({ t: a + .5, kind: 'boom', gain: .8 }, { t: a + 1.4, kind: 'bam', gain: .7 });
-        else if (k === 'voyage' || k === 'arrival') out.push({ t: a + .4, kind: 'splash' }, { t: a + 1.3, kind: 'splash', gain: .7 });
-        else if (k === 'court') out.push({ t: a + .45, kind: 'ding' });
+        else if (k === 'voyage' || k === 'arrival' || k === 'harbor') out.push({ t: a + .4, kind: 'splash' }, { t: a + 1.3, kind: 'splash', gain: .7 });
+        else if (k === 'court' || k === 'treaty') out.push({ t: a + .45, kind: 'ding' });
         else if (k === 'market') out.push({ t: a + .4, kind: 'coin' }, { t: a + 1.2, kind: 'coin', gain: .8 });
         else if (k === 'build') out.push({ t: a + .5, kind: 'bam' }, { t: a + 1.2, kind: 'bam' }, { t: a + 1.9, kind: 'bam' });
       }
@@ -737,18 +813,24 @@
   function photoCast(script, max = 4) {
     const eras = (script && script.eras) || [], kind = KINDS.includes(script && script.kind) ? script.kind : '';
     const cand = [];
-    eras.forEach((e, i) => { if (sceneKindOf(e, i ? eras[i - 1] : null, kind)) cand.push(i); });
+    const arts = new Map();
+    eras.forEach((e, i) => {
+      const a=storyModeOf(script.storyMode)!=='classic'||e.illustration ? artCandidate(e,storyModeOf(script.storyMode)) : null;
+      if(a) arts.set(i,a);
+      if(a || sceneKindOf(e, i ? eras[i - 1] : null, kind)) cand.push(i);
+    });
     const n = Math.max(0, Math.min(Math.floor(max), cand.length)), pick = [];
     for (let k = 0; k < n; k++) pick.push(cand[n === 1 ? Math.floor(cand.length / 2) : Math.round(k * (cand.length - 1) / (n - 1))]);
     return [...new Set(pick)].map(i => {
-      const e = eras[i];
-      return { era: i, title: flat(e.title).slice(0, 100), year: Number.isFinite(Number(e.year)) ? Number(e.year) : null, place: flat(script && script.country).slice(0, 60), scene: flat(flat(e.narration).split(/(?<=[.!?])\s/)[0]).slice(0, 220), topic: flat(script && script.title).slice(0, 100) };
+      const e = eras[i], art=arts.get(i);
+      const sentence=art?.cue ? flat(e.narration).split(/(?<=[.!?…])\s+/).find(s=>s.toLocaleLowerCase().includes(art.cue.toLocaleLowerCase())) : '';
+      return { era: i, title: flat(e.title).slice(0, 100), year: Number.isFinite(Number(e.year)) ? Number(e.year) : null, place: flat(script && script.country).slice(0, 60), scene: flat(sentence || flat(e.narration).split(/(?<=[.!?])\s/)[0]).slice(0, 220), topic: flat(script && script.title).slice(0, 100) };
     });
   }
   function photoPrompt(p, { aspect = '16:9' } = {}) {
     const when = p.year != null ? `, around the year ${Math.abs(p.year)}${p.year < 0 ? ' BC' : ''}` : '';
     const frame = aspect === '9:16' ? 'Composition about 4:3, subject centered.' : 'Wide cinematic panoramic composition (about 21:9), the main subject in the middle band so the top and bottom edges can be cropped.';
-    return `A realistic, museum-quality historical reconstruction photograph, as if taken on location in a documentary film: ${p.title}${p.place ? ` (${p.place})` : ''}${when}. ${p.scene ? `Scene: ${p.scene} ` : ''}Historically accurate clothing, architecture, tools and weapons, natural dramatic light, sharp detail, true-to-life colors. ${frame} No text, no letters, no numbers, no captions, no watermark, no logo, no frame or border, no modern objects, no gore or injuries.`;
+    return `A realistic, museum-quality historical reconstruction photograph, as if taken on location in a documentary film: ${p.title}${p.place ? ` (${p.place})` : ''}${when}. ${p.scene ? `Scene: ${p.scene} ` : ''}Historically accurate clothing, architecture, and tools appropriate to the scene, natural dramatic light, sharp detail, true-to-life colors. ${frame} No text, no letters, no numbers, no captions, no watermark, no logo, no frame or border, no modern objects, no gore or injuries.`;
   }
   // NHÂN VẬT CHÍNH để Muse vẽ chân dung lên ảnh bìa «Chiến dịch». Kịch bản mới do Muse tự ghi «figure»; kịch bản CŨ (chưa có) thì đoán từ chủ đề bằng bảng dưới (tên tiếng Anh + mô tả để vẽ đúng người).
   // Không có trong bảng thì trả '' (ảnh bìa vẫn ra, chỉ không có chân dung): thà không vẽ còn hơn vẽ sai người. Cố ý không có nhân vật cho hai cuộc thế chiến.
@@ -883,9 +965,11 @@
       '8. icon: một trong sail, crown, swords, star, flag, person, rocket, scroll, castle (huy hiệu trên thanh thời gian).',
       `9. scene (không bắt buộc): cảnh hoạt hình có người chèn giữa giai đoạn, chọn cảnh hợp với sự kiện chính: voyage (tàu ra khơi, thám hiểm), arrival (tàu cập bến, khám phá), battle (trận đánh, chiến tranh), court (vua và triều đình, đăng quang, hiệp ước), market (chợ, thương mại), build (xây dựng, kim tự tháp, thành quách), volcano (thiên tai, núi lửa). Không dùng cùng một cảnh cho hai giai đoạn liền nhau; để "none" nếu không hợp. shout (không bắt buộc): tiếng hô ngắn hiện trên cảnh, tối đa 18 ký tự, viết bằng ${L.vi}, VIẾT HOA, ví dụ "CHARGE!".`,
       ...(eraGuide ? [eraGuide] : []),
+      'Để minh hoạ chuyển động khớp lời, có thể thêm "illustration":{"kind":"harbor|caravan|treaty|railway|market|voyage","cue":"chép nguyên cụm 5–120 ký tự trong narration"}. Chọn cụ thể: harbor = bến dỡ hàng; caravan = đoàn buôn đi bộ; treaty = cận văn kiện; railway = đoàn tàu hơi nước thời kỳ 1800–1949; market = trao đổi hàng; voyage = tàu buồm. Đừng vẽ lại một cảnh nhiều lần. Nếu dùng illustration, KHÔNG đặt scene thành none. Không thêm sự kiện chỉ để có hình.',
+
       ...(STORY_BRIEFS[mode] ? [
         STORY_BRIEFS[mode],
-        'Mở đoạn bằng kết quả câu chuyện đang bỏ dở, một quyết định hay một hình ảnh cụ thể; không nhắc lại tiêu đề và mốc năm trong mọi câu. Mỗi đoạn chỉ có MỘT điều chính người xem cần nhìn thấy. Không ép phải có cảnh hoạt hình minh hoạ: "scene":"none" nếu bản đồ đủ để kể.',
+        'Mở đoạn bằng kết quả câu chuyện đang bỏ dở, một quyết định hay một hình ảnh cụ thể; không nhắc lại tiêu đề và mốc năm trong mọi câu. Mỗi đoạn chỉ có MỘT điều chính người xem cần nhìn thấy. Có thể xen hình minh hoạ và điểm địa lý trong cùng đoạn; chỉ dùng "scene":"none" khi cần chủ động tắt minh họa.',
         'visual (tùy chọn) chọn đúng một hình khớp lời: {"action":"place|route|compare","index":1,"cue":"cụm từ 5–120 ký tự chép NGUYÊN VĂN từ narration"}. place trỏ số thứ tự địa danh trong markers (từ 1); route trỏ tuyến trong routes (từ 1); compare dùng dữ liệu lãnh thổ hai mốc liên tiếp và không cần index. Đừng ghi visual nếu không có dữ liệu chứng minh. Không nghĩ ra địa danh hay tuyến mới chỉ để điền visual.'
       ] : []),
       `10. Mỗi giai đoạn phải có đúng số thứ tự "n" như dàn ý. Chỉ trả lời DUY NHẤT một khối JSON, không giải thích, đúng khuôn:`,
@@ -1108,7 +1192,7 @@
 
   return {
     W, H, CY, LAYOUTS, layoutOf, INTRO, OUTRO, LEAD, TAIL, MIN_ERA, ERA_SECONDS, MIN_MINUTES, MAX_MINUTES, DEFAULT_MINUTES, LENGTHS, MAX_ERAS, CATEGORIES, categoryOf, KINDS, inferKind, kindOf, MOODS, FLAGS, THEMES, MARKERS, ICONS, PALETTE,
-    STORY_MODES, storyModeOf, SCENES, TIMING, cuesOf, BATCH, NARRATION_MIN, NARRATION_MAX, buildOutlineInstruction, buildErasInstruction, extractJson, parseOutline, parseEras, checkEras, fixText, assemble,
+    STORY_MODES, storyModeOf, ILLUSTRATIONS, SCENES, TIMING, cuesOf, BATCH, NARRATION_MIN, NARRATION_MAX, buildOutlineInstruction, buildErasInstruction, extractJson, parseOutline, parseEras, checkEras, fixText, assemble,
     eraCount, options, problems, yearLabel, publishPack, hookOf, headlineOf, figureOf, chibiCast, chibiPrompt, photoCast, photoPrompt, CAMPAIGN_KINDS, buildTitlesInstruction, parseTitles, clock, LANGUAGES, langOf, strings, normalizeScript, compile, stateAt, counterAt, chunksOf, subtitleAt, flyCam, fit, speakSeconds, bigRingsBox, easeInOut, clamp, lerp, mer, unmerLat, hex, num, words, flat, WORLD_VIEW
   };
 });
