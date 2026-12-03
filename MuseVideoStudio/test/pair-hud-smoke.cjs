@@ -53,7 +53,7 @@ const http = require('http'), fs = require('fs/promises'), path = require('path'
     for (const text of ['', '<b>x</b>'.repeat(50), 'A'.repeat(600), '\u0000‮\n\t' + 'مرحبا']) assert.deepEqual(size(await page.evaluate(t => PairHud.caption(t), text)), rect(require('../src/pair-hud.js').geometry('side').caption));
     await page.evaluate(() => PairHud.intro());
     assert.equal(await page.evaluate(() => window.pwned), undefined, 'không chạy mã trong dữ liệu');
-    // ---- Thumbnail 16:9: 4 kiểu, JPEG 1920×1080 ≤ 1,9 MB (kể cả khung hình nhiễu nặng), nhiều ngôn ngữ, dữ liệu lạ, ảnh hỏng
+    // ---- Thumbnail 16:9: 5 kiểu, JPEG 1920×1080 ≤ 1,9 MB (kể cả khung hình nhiễu nặng), nhiều ngôn ngữ, dữ liệu lạ, ảnh hỏng
     const Hud = require('../src/pair-hud.js');
     const jpegSize = url => {
       assert.match(url, /^data:image\/jpeg;base64,/);
@@ -79,7 +79,11 @@ const http = require('http'), fs = require('fs/promises'), path = require('path'
     });
     const thumbOpts = (extra = {}) => ({ variant: 0, leftImage: frames.l, rightImage: frames.r, title: 'The Same Child, Two Fathers: Yelling vs Listening', left: 'RAISED WITH YELLING', right: 'RAISED WITH LISTENING', meter: 'CONFIDENCE', leftScore: 22, rightScore: 90, lang: 'en', ...extra });
     const thumb = o => page.evaluate(o => PairHud.thumb(o), o);
-    assert.deepEqual([Hud.THUMB.W, Hud.THUMB.H, Hud.THUMB.STYLES], [1920, 1080, 4]);
+    assert.deepEqual([Hud.THUMB.W, Hud.THUMB.H, Hud.THUMB.STYLES], [1920, 1080, 5]);
+    assert.equal(Hud.thumbCount('gear'),4);
+    assert.equal(Hud.thumbCount('life'),5);
+    assert.deepEqual(Hud.featuredLabels('Raised with yelling','Raised with listening','en'),['YELLING','LISTENING']);
+    assert.equal(Hud.featuredHook('The Same Kid','Age 13',['YELLING','LISTENING'],'en'),'AGE 13');
     const styleHashes = new Set();
     for (let v = 0; v < Hud.THUMB.STYLES; v++) {
       const url = await thumb(thumbOpts({ variant: v }));
@@ -89,10 +93,10 @@ const http = require('http'), fs = require('fs/promises'), path = require('path'
       styleHashes.add(hash(url));
       if (process.env.THUMB_OUT) await fs.writeFile(path.join(process.env.THUMB_OUT, `thumb-${v}.jpg`), Buffer.from(url.split(',')[1], 'base64'));
     }
-    assert.equal(styleHashes.size, 4, '4 kiểu cho 4 hình khác nhau');
-    assert.equal(hash(await thumb(thumbOpts({ variant: 0 }))), hash(await thumb(thumbOpts({ variant: 4 }))), 'kiểu 5 vòng lại kiểu 1');
-    assert.equal(hash(await thumb(thumbOpts({ variant: 1 }))), hash(await thumb(thumbOpts({ variant: -3 }))), 'số âm vẫn về đúng kiểu');
-    for (let v = 0; v < 4; v++) {
+    assert.equal(styleHashes.size, 5, '5 kiểu cho 5 hình khác nhau');
+    assert.equal(hash(await thumb(thumbOpts({ variant: 0 }))), hash(await thumb(thumbOpts({ variant: 5 }))), 'kiểu 6 vòng lại kiểu 1');
+    assert.equal(hash(await thumb(thumbOpts({ variant: 1 }))), hash(await thumb(thumbOpts({ variant: -4 }))), 'số âm vẫn về đúng kiểu');
+    for (let v = 0; v < Hud.THUMB.STYLES; v++) {
       const info = jpegSize(await thumb(thumbOpts({ variant: v, leftImage: frames.noisyL, rightImage: frames.noisyR })));
       assert.ok(info.bytes <= Hud.THUMB.MAX_BYTES, `nhiễu nặng kiểu ${v}: ${info.bytes} byte`);
       assert.deepEqual([info.w, info.h], [1920, 1080]);
@@ -121,6 +125,11 @@ const http = require('http'), fs = require('fs/promises'), path = require('path'
     const isRed = ([r, g, b]) => r > 150 && r > g + 70 && r > b + 60, isGreen = ([r, g, b]) => g > 110 && g > r + 60 && g > b + 20;
     for (let v = 0; v < Hud.THUMB.STYLES; v++) {
       const right = await thumb(thumbOpts({ variant: v, verdict: 'R' })), left = await thumb(thumbOpts({ variant: v, verdict: 'L' })), none = await thumb(thumbOpts({ variant: v })), junk = await thumb(thumbOpts({ variant: v, verdict: 'X' }));
+      if (v===Hud.THUMB.FEATURED) {
+        assert.equal(hash(right),hash(left),'thumbnail nổi bật để khuôn mặt kể chuyện thay cho chấm ✓ ✗');
+        assert.notEqual(hash(await thumb(thumbOpts({variant:v,beatLabel:'AGE 13'}))), hash(none),'mốc tuổi xuất hiện khi có dữ liệu');
+        continue;
+      }
       assert.equal(new Set([hash(right), hash(left), hash(none)]).size, 3, `kiểu ${v}: có dấu, đổi bên, không dấu đều khác nhau`);
       assert.equal(hash(junk), hash(none), `kiểu ${v}: kết luận lạ bị bỏ qua`);
       assert.ok(isRed(await pixel(right, 118, 37)) && isGreen(await pixel(right, 1920 - 118, 37)), `kiểu ${v}: bên phải đúng thì ✗ đỏ ở góc trái, ✓ xanh ở góc phải`);

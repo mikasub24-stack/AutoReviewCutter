@@ -267,11 +267,18 @@
         const r = await call('pairBuild', { storyId: id, voice: { voice: $('pairVoice').value || (meta.voice && meta.voice.voice) || '', tempo: tempo(), volume: Number($('pairVoiceVol').value) }, music, musicVolume: Number($('pairMusicVol').value) });
         if (r) { runsKey = ''; render(r); }
       }, anyBusy));
-      if (allClips && !building) actions.append(button(thumbBusy === id ? 'Đang tạo thumbnail…' : meta.thumb ? 'Tạo thumbnail khác' : 'Tạo thumbnail 16:9', 'secondary', async () => {
-        thumbBusy = id; runsKey = ''; render(lastState);
-        try { const r = await call('pairThumb', { storyId: id }); if (r) toast(`Đã tạo thumbnail 1920×1080 (ảnh ${r.variant}/${r.count}). Bấm lại để đổi sang kiểu khác.`); }
-        finally { thumbBusy = ''; runsKey = ''; const st = await call('state'); if (st) render(st); }
-      }, anyBusy || Boolean(thumbBusy)));
+      if (allClips && !building) {
+        const createThumb = async featured => {
+          thumbBusy = id; runsKey = ''; render(lastState);
+          try {
+            const r = await call('pairThumb', { storyId: id, ...(featured ? { featured: true } : {}) });
+            if (r) toast(r.featured ? 'Đã tạo thumbnail Nổi bật 1920×1080.' : `Đã tạo thumbnail 1920×1080 (ảnh ${r.variant}/${r.count}). Bấm lại để đổi sang kiểu khác.`);
+          } finally { thumbBusy = ''; runsKey = ''; const st = await call('state'); if (st) render(st); }
+        };
+        const busy = anyBusy || Boolean(thumbBusy);
+        if (meta.mode !== 'gear' && meta.thumb) actions.append(button('Thumbnail nổi bật', 'secondary', () => createThumb(true), busy));
+        actions.append(button(thumbBusy === id ? 'Đang tạo thumbnail…' : meta.thumb ? 'Tạo thumbnail khác' : 'Tạo thumbnail 16:9', 'secondary', () => createThumb(false), busy));
+      }
       if (meta.thumb) actions.append(button('Lưu thumbnail…', 'primary', async () => { const r = await call('pairSave', { storyId: id, thumb: true }); if (r && r.file) toast('Đã lưu thumbnail: ' + r.file); }), button('Mở thumbnail', 'secondary', () => call('pairReveal', { storyId: id, thumb: true })));
       if (meta.output) actions.append(button('Lưu video…', 'primary', async () => { const r = await call('pairSave', { storyId: id }); if (r && r.file) toast('Đã lưu video: ' + r.file); }));
       if (meta.output) actions.append(button('Mở video', 'secondary', () => call('pairReveal', { storyId: id })));

@@ -2218,7 +2218,7 @@ app.whenReady().then(async () => {
       void buildPairStory(storyId).catch(e=>{pairState={busy:false,phase:'',progress:'',error:e.message,storyId};notify();});
       return snapshot();
     },
-    // «Tạo thumbnail 16:9»: ghép khung hình clip trái / phải + chữ canvas (1920×1080 JPEG ≤ 2 MB). Làm được ngay khi mọi clip xong, không cần chờ dựng video; mỗi lần bấm đổi sang kiểu khác (4 kiểu).
+    // «Tạo thumbnail 16:9»: ghép khung hình clip trái / phải + chữ canvas (1920×1080 JPEG ≤ 2 MB). Làm được ngay khi mọi clip xong, không cần chờ dựng video; mỗi lần bấm đổi sang kiểu khác, hoặc chọn thẳng mẫu nổi bật.
     pairThumb: async data => {
       if(pairState.busy||pairWriter?.busy)throw Error(ui('Đang làm video, chờ xong hoặc bấm Dừng.','A video is being made. Wait for it or press Stop.'));
       await recoverPairStories().catch(()=>{});
@@ -2232,10 +2232,12 @@ app.whenReady().then(async () => {
       await pairGate(licenseManager,meta.mode);
       pairState={busy:true,phase:'thumb',progress:ui('Đang tạo thumbnail…','Creating the thumbnail…'),error:'',storyId};notify();
       try{
-        const r=await makePairThumbnail({script:draft.script,config:{lang:meta.lang},clips:pairBeatClips(clips),hud:pairHud,dir:pairFolder(settings.output,storyId),variant:Number(meta.thumbVariant)||0,ffmpeg:settings.ffmpeg||'ffmpeg'});
+        const focused=draft.script.mode!=='gear'&&data?.featured===true;
+        const variant=draft.script.mode==='gear'?(Number(meta.thumbVariant)||0):focused||meta.thumbVariant==null?4:Number(meta.thumbVariant)||0;
+        const r=await makePairThumbnail({script:draft.script,config:{lang:meta.lang},clips:pairBeatClips(clips),hud:pairHud,dir:pairFolder(settings.output,storyId),variant,ffmpeg:settings.ffmpeg||'ffmpeg'});
         meta.thumb=r.file;meta.thumbAt=Date.now();meta.thumbVariant=(r.variant+1)%r.count;
         await save();
-        return {file:r.file,variant:r.variant+1,count:r.count};
+        return {file:r.file,variant:r.variant+1,count:r.count,featured:r.variant===4};
       }finally{pairState={busy:false,phase:'',progress:'',error:'',storyId};pairHud?.close();notify();}
     },
     // Gói đăng YouTube của video: tiêu đề, mô tả (có chương nếu video dựng bằng bản mới), hashtag, thẻ tag. Video dựng bằng bản cũ: lập từ kịch bản, chưa có chương (dựng lại để có chương đúng giờ).

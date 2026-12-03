@@ -155,7 +155,7 @@
   const storyIdBase = config => 'SS-' + (slug(config.topic) || 'phim');
 
   // ---------- Hình ảnh: phong cách cố định cho cả hai bên ----------
-  const STYLE = 'Look: clean 3D-rendered animation (like a stylised Blender render) of simple white stick-figure characters: smooth round white head with NO face, thin rounded limbs, no skin or hair; a detailed cozy 3D-rendered room with soft cinematic lighting and gentle depth of field. Not photorealistic people, no real faces.';
+  const STYLE = 'Look: clean 3D-rendered animation (like a stylised Blender render) of simple white stick-figure characters: smooth round matte white head with two simple dark eyes, soft curved eyebrows and one small readable mouth; rounded limbs; no realistic skin, nose, lips or teeth. Keep the same identity on both paths, with a consistent eye spacing, head shape and wardrobe accent as the character grows. Use eyebrows, eyelids and a small mouth shape to express the specific emotion in the action. Render a story-specific setting, soft cinematic lighting and gentle depth of field. No photorealistic faces.';
   const NO_TEXT = 'No text, lettering, numbers, speech bubbles, logos, watermarks, captions or user-interface overlays anywhere.';
   const NO_SPLIT = 'One single scene only: no split screen, no collage, no borders, no panels.';
   const AUDIO = 'Audio: only soft room tone and subtle everyday sounds. No speech, no voices, no singing, no music.';
@@ -194,7 +194,7 @@
     return rows;
   };
   const fail = (message, fix) => Object.assign(Error(message), { fixable: true, fix });
-  const castOf = script => `CHARACTERS (identical in every shot, never change): ${script.cast}`;
+  const castOf = script => `CHARACTERS (same identity in every scene; faces can change expression): ${String(script.cast||'').replace(/\b(?:with\s+)?no faces?\b|\bfaceless\b|\bwithout (?:a )?faces?\b|\bno facial features\b/gi,'with simple expressive eyes, eyebrows and mouth')}`;
 
   // ---------- Khí tài: thông số, bên hơn, hạng mục thắng ----------
   // Ô giá trị là chữ do Muse viết (số + đơn vị theo quy ước của ngôn ngữ video); số trong đó chỉ để đo độ dài thanh so sánh.
@@ -346,7 +346,7 @@
       '2. Chuỗi mốc tiến triển rõ theo thời gian (ví dụ tuổi 0, 3, 6, 9, 12, 16, 25, 30; mỗi tuổi / giai đoạn có vài mốc liên tiếp, mỗi mốc là một tình huống KHÁC nhau), từ khởi đầu đến hệ quả dài hạn của mỗi con đường. Căn phòng đổi theo giai đoạn, nhưng trong MỘT mốc thì hai bên cùng căn phòng.',
       `3. Chữ trên màn hình do phần mềm tự vẽ, bạn chỉ viết nội dung. Nhãn mốc ≤ ${lim.tag} ký tự, in hoa (nếu ngôn ngữ có chữ hoa), bằng ${L} (ví dụ AGE 3, YEAR 2, DAY 30 — hãy viết đúng ${L}), không giảm theo thời gian.`,
       `4. CHỈ SỐ là một thước đo 0–100 thể hiện hệ quả lên nhân vật chính (ví dụ CONFIDENCE, HEALTH, HAPPINESS, MONEY — hãy viết đúng ${L}); tên bằng ${L}, in hoa, ≤ ${lim.tag} ký tự. Mốc 1 cả hai bên đều 100. Bên «tệ» giảm dần theo các mốc (đến khoảng 10–30 ở mốc cuối), bên «tốt» giữ ở 85–100; số phải khớp nội dung mốc.`,
-      '5. NHÂN VẬT viết bằng TIẾNG ANH, rất cụ thể để mọi khung vẽ ra cùng một nhóm nhân vật: số người que, chiều cao tương đối, màu áo hay chi tiết phân biệt (đầu luôn tròn trắng không mặt); nếu nhân vật lớn lên theo mốc thì ghi rõ cách thay đổi (nhỏ → cao dần) nhưng áo giữ màu.',
+      '5. NHÂN VẬT viết bằng TIẾNG ANH, rất cụ thể để mọi khung vẽ ra cùng một nhóm nhân vật: số người que, chiều cao tương đối, màu áo hay chi tiết phân biệt (đầu tròn trắng, mắt, lông mày và miệng đơn giản; mặt hai bên cùng cấu trúc, khác biểu cảm); nếu nhân vật lớn lên theo mốc thì ghi rõ cách thay đổi (nhỏ → cao dần) nhưng áo giữ màu.',
       `6. KẾT LUẬN gồm 3–${MAX_LESSONS} bài học / việc nên làm, mỗi dòng ≤ ${lim.lesson - 4} ký tự bằng ${L}; CÂU CUỐI ≤ ${lim.closing - 20} ký tự bằng ${L}, là lời chốt nhân văn, không hạ thấp ai.`,
       `7. Nhãn hai bên (NHÃN TRÁI, NHÃN PHẢI) in hoa, ≤ ${lim.label} ký tự, bằng ${L}, nói rõ hai con đường (ví dụ RAISED WITH YELLING / RAISED WITH LISTENING — hãy viết đúng ${L}).`
     ];
@@ -371,7 +371,7 @@
     const marker = ctx.marker ? String(ctx.marker) : '';
     return [
       'Bạn là biên kịch cho một video SO SÁNH SONG SONG kiểu «cùng một nhân vật, hai con đường»: màn hình chia đôi TRÁI và PHẢI; ở mỗi mốc thời gian, hai bên bắt đầu từ MỘT khung hình giống hệt nhau rồi diễn ra HAI kết cục khác nhau chỉ vì hai cách ứng xử / lựa chọn khác nhau. Đầu tiên bạn lập HỒ SƠ và DÀN Ý cho cả phim (chưa viết chi tiết từng mốc).',
-      `Phim dài khoảng ${config.minutes} phút, gồm ${config.beats} mốc nối tiếp theo thời gian; mỗi mốc là hai clip ${config.seconds} giây (một cú máy liền, không thoại, không chữ) bằng hoạt hình 3D người que trắng (đầu tròn trắng, KHÔNG có mặt) và một đoạn lời dẫn truyện bằng ${LANG_VI[config.lang]}.`,
+      `Phim dài khoảng ${config.minutes} phút, gồm ${config.beats} mốc nối tiếp theo thời gian; mỗi mốc là hai clip ${config.seconds} giây (một cú máy liền, không thoại, không chữ) bằng hoạt hình 3D người que trắng (đầu tròn trắng, nét mặt đơn giản nhưng có biểu cảm) và một đoạn lời dẫn truyện bằng ${LANG_VI[config.lang]}.`,
       '',
       'QUY TẮC',
       ...RULES(config),
@@ -451,6 +451,8 @@
       `2. PHỤ ĐỀ bằng ${LANG_VI[config.lang]}, ≤ ${limits(config.lang).caption} ký tự, một câu súc tích; không emoji, không hashtag.`,
       `3. LỜI ĐỌC là lời người dẫn truyện đọc trong mốc, bằng ${LANG_VI[config.lang]}, văn nói tự nhiên, ≤ ${config.budget} ký tự (đọc vừa trong ~${config.seconds - 1} giây), kể điều xảy ra ở BÊN TRÁI rồi BÊN PHẢI; không lặp nguyên văn phụ đề, không số thứ tự, không ký hiệu; các mốc kế nhau không mở đầu giống nhau.`,
       '4. Mỗi mốc có hành vi khác biệt rõ giữa TRÁI và PHẢI; thân hình nhân vật thể hiện hệ quả (co người / thoải mái…).',
+      'Đa dạng góc qua các mốc: cảnh rộng để nhận ra nơi chốn, trung cảnh để thấy cử chỉ, cận để đọc ánh mắt hoặc đạo cụ đúng lúc. Hai bên bắt đầu cùng góc máy ở mỗi mốc. Khi tả hành động, cho thấy HỆ QUẢ bằng một nét mặt và cử chỉ cụ thể, không viết chung chung.',
+      '5. Hai cột ÂM TRÁI và ÂM PHẢI: đặt tối đa hai tiếng thực sự phát ra từ hành động nhìn thấy đúng bên. Viết tên@giây từ đầu clip, ví dụ paper@2.2,steps@4.5, hoặc - nếu không có tiếng. Tên hợp lệ: steps, door, knock, notify, paper, zip, cup, bell, bicycle, typing, coin, splash. Cùng thời điểm ghi trong mô tả chuyển động (ví dụ: at 2.2 seconds the child flips the page). Chừa khoảng lặng ở cảnh cảm xúc, không rải tiếng tít ở mọi cảnh. Không dùng nguồn âm thanh có bản quyền.',
       '',
       `NHÃN TRÁI: ${bible.left} · NHÃN PHẢI: ${bible.right} · CHỈ SỐ: ${bible.meter}`,
       `NHÂN VẬT (cố định): ${bible.cast}`,
@@ -460,11 +462,25 @@
       '',
       'Trả lời đúng khuôn sau, mỗi mốc MỘT dòng, KHÔNG viết thêm câu dẫn hay giải thích:',
       'MỐC:',
-      '<số> | <NHÃN MỐC> | <PHỤ ĐỀ> | <LỜI ĐỌC> | <KHUNG: ENGLISH> | <TRÁI: ENGLISH> | <PHẢI: ENGLISH> | <chỉ số trái 0-100> | <chỉ số phải 0-100>',
+      '<số> | <NHÃN MỐC> | <PHỤ ĐỀ> | <LỜI ĐỌC> | <KHUNG: ENGLISH> | <TRÁI: ENGLISH> | <PHẢI: ENGLISH> | <chỉ số trái 0-100> | <chỉ số phải 0-100> | <ÂM TRÁI: tên@giây hoặc -> | <ÂM PHẢI: tên@giây hoặc ->',
       `(đủ ${b - a + 1} dòng, số từ ${a} đến ${b})`,
       ...tail(ctx),
       marker ? `MSEND${marker}` : ''
     ].filter((line, index, all) => line !== '' || (index > 0 && all[index - 1] !== '' && index < all.length - 1)).join('\n');
+  }
+
+  const LIFE_FOLEY = ['steps','door','knock','notify','paper','zip','cup','bell','bicycle','typing','coin','splash'];
+  function foleyOf(val) {
+    if (String(val || '').trim() === '-') return [];
+    if (!val) return null;
+    const out = [], seen = new Set();
+    for (const entry of String(val).toLowerCase().slice(0,180).split(/[,;]/)) {
+      const m = entry.trim().match(/^([a-z]+)@([0-7](?:\.\d{1,2})?)$/);
+      if (!m || !LIFE_FOLEY.includes(m[1]) || seen.has(m[1])) continue;
+      const t=Number(m[2]); if(t < .25 || t > 7.65) continue;
+      seen.add(m[1]);out.push({kind:m[1],t});
+    }
+    return out.length ? out.sort((a,b)=>a.t-b.t).slice(0,2) : null;
   }
 
   function parseBeats(reply, input) {
@@ -475,7 +491,7 @@
       if (c.length < 6) { out.push({ number: r.number, bad: true }); continue; }
       out.push({
         number: r.number, label: cut(upper(c[0]), lim.tag), caption: cut(c[1], lim.caption + 22), narration: flat(c[2]).slice(0, 400), frame: flat(c[3]), left: flat(c[4]), right: flat(c[5]),
-        ...(config.mode === 'gear' ? {} : { leftScore: score(c[6], NaN), rightScore: score(c[7], NaN) })   // khí tài: giá trị và bên hơn lấy từ dàn ý
+        ...(config.mode === 'gear' ? {} : { leftScore: score(c[6], NaN), rightScore: score(c[7], NaN), foleyL:foleyOf(c[8]), foleyR:foleyOf(c[9]) })   // khí tài: giá trị và bên hơn lấy từ dàn ý
       });
     }
     return out.filter(b => b.number >= 1 && b.number <= config.beats);
@@ -548,10 +564,13 @@
         `EQUIPMENT (identical in every shot, never change): ${script.cast}`, GEAR_KEEP, GEAR_STYLE, NO_SPLIT, GEAR_AUDIO, GEAR_NO_TEXT
       ].join('\n');
     }
+    const foley=side==='R'?beat.foleyR:beat.foleyL;
+    const timing=(Array.isArray(foley)?foley:[]).filter(e=>e&&LIFE_FOLEY.includes(e.kind)&&Number.isFinite(e.t)&&e.t>=.25&&e.t<=7.65).slice(0,2);
     return [
       'Square 1:1 video.',
       `Create an ${config.seconds}-second animated video clip (one single continuous shot, no cuts), aspect ratio 1:1, that starts EXACTLY from the attached image (it is the first frame of the video).`,
       `ACTION: ${side === 'R' ? beat.right : beat.left}`,
+      ...(timing.length?[`TIME VISIBLE ACTIONS: ${timing.map(e=>e.kind+' at '+e.t+' seconds').join('; ')}. These are editing cues for the visible action; do not add music or voices.`]:[]),
       castOf(script), KEEP, STYLE, NO_SPLIT, AUDIO, NO_TEXT
     ].join('\n');
   }
@@ -759,6 +778,6 @@
   return {
     KIND, MODES, GEAR_TOPICS, gearPreset, taglineOf, lessonsTitleOf, meterOf, LAYOUTS, MINUTES, SECONDS, PART_BEATS, LANGS, LANGUAGES, langOf, limits, RATES, TOPICS, topicPreset, budgetChars, beatsFor, MAX_CAPTION, MAX_LABEL, MAX_TAG, MAX_LESSONS,
     options, problems, slug, storyIdBase, buildBibleInstruction, parseBible, buildPartInstruction, parseBeats, checkBeats, fixText, assemble,
-    anchorPrompt, clipPrompt, isPolicyError, safeRetryPrompt, buildJobs, hudScript, notesText, publishPack, clockOf, uniqueTitle, verdictOf, specRows, numberOf, barsOf, winnerOf
+    LIFE_FOLEY, foleyOf, anchorPrompt, clipPrompt, isPolicyError, safeRetryPrompt, buildJobs, hudScript, notesText, publishPack, clockOf, uniqueTitle, verdictOf, specRows, numberOf, barsOf, winnerOf
   };
 });

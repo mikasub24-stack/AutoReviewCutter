@@ -189,7 +189,7 @@ test('việc trong hàng đợi: mỗi mốc 1 ảnh nền + clip TRÁI (2n-1) +
   assert.match(clips[0].prompt, /starts EXACTLY from the attached image/);
   assert.match(clips[0].prompt, /ACTION: The parent leans toward the child/, 'clip trái dùng hành động bên trái');
   assert.match(clips[1].prompt, /ACTION: The parent kneels beside the chair/, 'clip phải dùng hành động bên phải');
-  assert.match(clips[0].prompt, /CHARACTERS \(identical in every shot/);
+  assert.match(clips[0].prompt, /CHARACTERS \(same identity in every scene/);
   assert.match(clips[0].prompt, /No text, lettering/);
   const image = jobs.find(j => j.phase === 'image');
   assert.match(image.prompt, /First frame of a video scene, "AGE 1"/);

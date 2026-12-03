@@ -74,6 +74,53 @@ function cuesFor(beat, prev, total, row = null) {
   return cues.filter(c => c.t < total - .1);
 }
 
+const PHYSICAL_SOUNDS = [
+  ['notify',.55,/\b(?:phone|screen|tablet|smartwatch)\b.{0,28}\b(?:buzz(?:es)?|rings?|lights? up|vibrat\w+)|\b(?:buzz(?:es)?|rings?|vibrat\w+)\b.{0,24}\b(?:phone|tablet)\b/],
+  ['paper',.77,/\b(?:flips?|opens?|folds?|turns?|tears?|crumples?)\b.{0,24}\b(?:pages?|notebook|books?|letter|paper|envelopes?)\b/],
+  ['zip',.66,/\b(?:zips?|unzips?|zipper)\b/],
+  ['door',.72,/\b(?:closes?|shuts?|opens?)\b.{0,20}\bdoors?\b/],
+  ['knock',.72,/\b(?:knocks?|rapp?ing)\b/],
+  ['cup',.55,/\b(?:sets?|puts?|places?)\b.{0,24}\b(?:cup|mug|glass)\b/],
+  ['bell',.60,/\b(?:school bell|doorbell)\b.{0,18}\brings?\b/],
+  ['bicycle',.60,/\b(?:pedal\w*|rides?|cycles?)\b.{0,24}\b(?:bikes?|bicycles?)\b|\bpedal\w*\b/],
+  ['steps',.53,/\b(?:walks?|walks? away|strolls?|steps?|runs?)\b/],
+  ['typing',.51,/\b(?:types?|typing|taps?)\b.{0,24}\b(?:keyboard|laptop|keys?)\b|\btyping\b/],
+  ['splash',.47,/\b(?:splashes?|pours?)\b.{0,20}\b(?:water|juice|milk)\b/]
+];
+const FOLEY_GAINS = Object.fromEntries(PHYSICAL_SOUNDS.map(([kind,gain])=>[kind,gain]));
+function storyCuesFor(beat, previous, {total,durL=total,durR=total,index=0,count=1,layout='side'}){
+  const out=[], horizontal=layout!=='stack', age = b => b?.label?.match(/(?:\bage\s+|\btuổi\s+)(\d+)|(\d+)\s*(?:\byears?\b|\btuổi\b)/i)?.slice(1).find(Boolean);
+  for(const [side,duration,action,custom] of [[-1,durL,beat.left,beat.foleyL],[1,durR,beat.right,beat.foleyR]]){
+    const limit=Math.min(total,duration);
+    const pan = horizontal ? side*.77 : side*.24;
+    if(Array.isArray(custom)){
+      for(const e of custom.filter(e=>e&&Plan.LIFE_FOLEY.includes(e.kind)&&Number.isFinite(e.t)&&e.t>=.25&&e.t<limit-.22).slice(0,2)){
+        out.push({t:e.t,kind:e.kind,pan,gain:FOLEY_GAINS[e.kind]??.53});
+      }
+      continue; // [] is deliberately silent; no automatic extra noise.
+    }
+    const shot=String(action||'').toLowerCase();
+    const events=PHYSICAL_SOUNDS.map(([kind,gain,re])=>({kind,gain,match:re.exec(shot)})).filter(e=>e.match).sort((a,b)=>a.match.index-b.match.index);
+    for(const [i,e] of events.slice(0,2).entries()){
+      // Old scripts have no timecodes. Infer a loose cue from action order, not object mentions.
+      const around=.16+.61*e.match.index/Math.max(1,shot.length);
+      const at=Math.max(.5,limit*around+i*.32);
+      if(at<limit-.26)out.push({t:at,kind:e.kind,pan,gain:e.gain*.78});
+    }
+  }
+  const ageChanged=age(beat)&&age(previous)&&age(beat)!==age(previous);
+  const jump = index===0 || (ageChanged && Number(age(beat))-Number(age(previous))>=2);
+  if(jump)out.push({t:.035,kind:'softCut',gain:.64,pan:0});
+  const d=[Number(beat.leftScore)-Number(previous?.leftScore),Number(beat.rightScore)-Number(previous?.rightScore)];
+  const p=Math.abs(d[0])>=Math.abs(d[1])?0:1;
+  const at=(Hud.METER_FRAMES-1)/Hud.METER_FPS;
+  if(Math.abs(d[p])>=12 && at<total-.4 && !out.some(x=>Math.abs(x.t-at)<.6)){
+    out.push({t:at,kind:'meterSoft',gain:.55,pan:(p?1:-1)*(horizontal?.5:.14)});
+  }
+  if(index===count-1&&total>2&&!out.some(x=>x.t>total-1.05))out.push({t:total-.97,kind:'resolution',gain:.48,pan:0});
+  return out.filter(c=>c.t<total-.13).sort((a,b)=>a.t-b.t);
+}
+
 // Chế độ khí tài (geo.focus): ảnh vuông có CẢ HAI khí tài đứng hai bên nên mỗi nửa màn hình chỉ lấy phần của bên mình
 // (trái: 0–60% chiều ngang, phải: 40–100%), nếu không nửa nào cũng thấy cả hai khí tài. Các chế độ khác: cắt giữa như cũ.
 const FOCUS_SHARE = 0.6, FOCUS_LOW = 0.62;
@@ -142,7 +189,7 @@ function outroVideoArgs({ clipL, clipR, geo, total, layers, threads = 2, out }) 
 
 // Tiếng của một đoạn, PCM đúng `total` giây: giọng đọc (giữa) + tiếng nền hai clip (trái / phải, nhỏ lại khi có giọng) + hiệu ứng.
 // ambience = âm lượng tiếng nền (0 = tắt). voiceLead = giây đợi trước khi giọng vào.
-function audioArgs({ clipL = null, clipR = null, hasL = false, hasR = false, voice = null, sfx = null, ambience = 0.45, voiceLead = LEAD, voiceVolume = 1, total, out }) {
+function audioArgs({ clipL = null, clipR = null, hasL = false, hasR = false, voice = null, sfx = null, ambience = 0.45, voiceLead = LEAD, voiceVolume = 1, storyMix = false, total, out }) {
   const args = ['-hide_banner', '-loglevel', 'error', '-nostdin', '-y'];
   let next = 0;
   const idx = {};
@@ -160,6 +207,21 @@ function audioArgs({ clipL = null, clipR = null, hasL = false, hasR = false, voi
   let amb = '';
   if (ambient.length === 2) { f.push(`${ambient.join('')}amix=inputs=2:duration=longest:dropout_transition=0,volume=2[amb]`); amb = '[amb]'; }
   else if (ambient.length === 1) { f.push(`${ambient[0]}anull[amb]`); amb = '[amb]'; }
+  if(storyMix){
+    const bed=amb?[amb]:[];
+    if(idx.sfx!=null){f.push(`[${idx.sfx}:a]${stereo},highpass=f=85,apad[sx]`);bed.push('[sx]');}
+    const sources=bed.length>1?'[bed]':bed[0];
+    if(bed.length>1)f.push(`${bed.join('')}amix=inputs=2:duration=longest:normalize=0[bed]`);
+    if(idx.voice!=null){
+      const lead=Math.round(Math.max(0,voiceLead)*1000);
+      f.push(`[${idx.voice}:a]${mono},highpass=f=75,acompressor=threshold=0.14:ratio=2:attack=12:release=170,pan=stereo|c0=c0|c1=c0,adelay=${lead}|${lead},volume=${num(voiceVolume)},apad[vo]`);
+      if(sources){
+        f.push('[vo]asplit=2[vside][vout]',`${sources}[vside]sidechaincompress=threshold=0.036:ratio=4:attack=18:release=245[bedDucked]`);
+        mix.push('[bedDucked]','[vout]');
+      }else mix.push('[vo]');
+    }else if(sources)mix.push(sources);
+    if(idx.silence!=null){f.push(`[${idx.silence}:a]${stereo},apad[sil]`);mix.push('[sil]');}
+  }else{
   if (idx.voice != null) {
     const lead = Math.round(Math.max(0, voiceLead) * 1000);
     f.push(`[${idx.voice}:a]${mono},pan=stereo|c0=c0|c1=c0,adelay=${lead}|${lead},volume=${num(voiceVolume)},apad[vo]`);
@@ -170,22 +232,24 @@ function audioArgs({ clipL = null, clipR = null, hasL = false, hasR = false, voi
   } else if (amb) mix.push(amb);
   if (idx.sfx != null) { f.push(`[${idx.sfx}:a]${stereo},apad[sx]`); mix.push('[sx]'); }
   if (idx.silence != null) f.push(`[${idx.silence}:a]${stereo},apad[sil]`), mix.push('[sil]');
+  }
   const fade = `afade=t=in:st=0:d=0.05,afade=t=out:st=${num(Math.max(0, total - 0.15))}:d=0.15`;
-  if (mix.length === 1) f.push(`${mix[0]}alimiter=limit=0.95,${fade}[aout]`);
+  if(storyMix && mix.length>1) f.push(`${mix.join('')}amix=inputs=${mix.length}:duration=longest:normalize=0,alimiter=limit=0.92:level=false:latency=true,${fade}[aout]`);
+  else if (mix.length === 1) f.push(`${mix[0]}alimiter=limit=0.95,${fade}[aout]`);
   else f.push(`${mix.join('')}amix=inputs=${mix.length}:duration=longest:dropout_transition=0,volume=${mix.length},alimiter=limit=0.95,${fade}[aout]`);
   args.push('-filter_complex', f.join(';'), '-map', '[aout]', '-t', num(total), '-c:a', 'pcm_s16le', '-ar', '48000', '-ac', '2', out);
   return args;
 }
 
 // Nối: hình giữ nguyên, tiếng nối liền; có nhạc nền thì nhạc tự nhỏ đi khi có giọng / hiệu ứng.
-function finalArgs({ videoList, audioList, music = '', musicVolume = 0.14, total, out }) {
+function finalArgs({ videoList, audioList, music = '', musicVolume = 0.14, storyMix = false, total, out }) {
   const args = ['-hide_banner', '-loglevel', 'error', '-nostdin', '-y', '-f', 'concat', '-safe', '1', '-i', videoList, '-f', 'concat', '-safe', '1', '-i', audioList];
   if (!music) return [...args, '-map', '0:v', '-map', '1:a', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-movflags', '+faststart', out];
   args.push('-stream_loop', '-1', '-i', music);
   const norm = 'aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,asetpts=PTS-STARTPTS';
   const f = ['[1:a]asplit=2[n1][n2]',
     `[2:a]${norm},volume=${num(musicVolume)},atrim=0:${num(total)},afade=t=in:d=2,afade=t=out:st=${num(Math.max(0, total - 3))}:d=3,asetpts=PTS-STARTPTS[mus]`,
-    '[mus][n1]sidechaincompress=threshold=0.05:ratio=5:attack=60:release=1400[duck]',
+    storyMix ? '[mus][n1]sidechaincompress=threshold=0.028:ratio=6:attack=32:release=720[duck]' : '[mus][n1]sidechaincompress=threshold=0.05:ratio=5:attack=60:release=1400[duck]',
     '[duck][n2]amix=inputs=2:duration=longest:dropout_transition=0,volume=2,alimiter=limit=0.95[aout]'];
   return [...args, '-filter_complex', f.join(';'), '-map', '0:v', '-map', '[aout]', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-t', num(total), '-movflags', '+faststart', out];
 }
@@ -240,7 +304,7 @@ async function assemblePair({ script, config = {}, clips, hud, voice = null, dir
     const voiceSeconds = async id => { const v = spoken.get(id); return v ? (v.seconds > 0 ? v.seconds : (await probe(t.ffprobe, v.file)).duration) : 0; };
     const introVoice = await voiceSeconds('intro'), outroVoice = await voiceSeconds('outro');
     // 3. Dựng từng mốc (nhiều mốc cùng lúc): vẽ lớp chữ, ghép hình, trộn tiếng.
-    const language = Plan.langOf(config.lang), gearMode = script.mode === 'gear', gearSpec = gearMode ? Plan.specRows({ beats }, language.id) : null;
+    const language = Plan.langOf(config.lang), gearMode = script.mode === 'gear', storyMix = !gearMode, gearSpec = gearMode ? Plan.specRows({ beats }, language.id) : null;
     await hud.init({ mode: script.mode === 'gear' ? 'gear' : 'life', layout: geo.layout, title: script.title, left: script.left, right: script.right, meter: script.meter, verdict: Plan.verdictOf(beats, script.mode), total: beats.length, lang: language.id, tagline: Plan.taglineOf(language.id, script.mode), lessonsTitle: Plan.lessonsTitleOf(language.id, script.mode), ...(gearMode ? { tally: gearSpec.tally, wonLabel: gearSpec.won } : {}) });
     const base = path.join(temp, 'base.png');
     await fs.writeFile(base, decode(await hud.base()));
@@ -261,13 +325,13 @@ async function assemblePair({ script, config = {}, clips, hud, voice = null, dir
       }
       const video = path.join(temp, `v-${id}.mp4`), audio = path.join(temp, `a-${id}.wav`);
       let sfx = null;
-      if (sfxEnabled) { sfx = path.join(temp, `fx-${id}.wav`); await fs.writeFile(sfx, Sfx.synth(cuesFor(b, prev, info.total, gearMode ? gearSpec.rows[i] : null), info.total)); }
+      if (sfxEnabled) { sfx = path.join(temp, `fx-${id}.wav`); await fs.writeFile(sfx, Sfx.synth(storyMix ? storyCuesFor(b, beats[i-1], {total:info.total,durL:info.l.duration,durR:info.r.duration,index:i,count:beats.length,layout:geo.layout}) : cuesFor(b, prev, info.total, gearSpec.rows[i]), info.total)); }
       await Promise.all([
         run(t.ffmpeg, beatVideoArgs({
           clipL: c.left, clipR: c.right, geo, durL: info.l.duration, durR: info.r.duration, total: info.total, threads,
           layers: { ...files, meterL: path.join(temp, `mL-${id}-%03d.png`), meterR: path.join(temp, `mR-${id}-%03d.png`) }, out: video
         }), { signal: stop }),
-        run(t.ffmpeg, audioArgs({ clipL: c.left, clipR: c.right, hasL: info.l.hasAudio, hasR: info.r.hasAudio, voice: info.voice, sfx, ambience: config.ambience == null ? 0.45 : config.ambience, voiceVolume, total: info.total, out: audio }), { signal: stop })
+        run(t.ffmpeg, audioArgs({ clipL: c.left, clipR: c.right, hasL: info.l.hasAudio, hasR: info.r.hasAudio, voice: info.voice, sfx, ambience: storyMix ? (config.ambience ?? .45)*.5 : (config.ambience ?? .45), voiceVolume, storyMix, total: info.total, out: audio }), { signal: stop })
       ]);
       pieces[i] = { video, audio, total: info.total };
       // đã ghép xong thì xóa ảnh lớp của mốc này cho đỡ tốn ổ đĩa
@@ -292,15 +356,15 @@ async function assemblePair({ script, config = {}, clips, hud, voice = null, dir
     const outroVideo = path.join(temp, 'v-outro.mp4'), outroAudio = path.join(temp, 'a-outro.wav');
     const introSfx = path.join(temp, 'fx-intro.wav'), outroSfx = path.join(temp, 'fx-outro.wav');
     if (sfxEnabled) {
-      await fs.writeFile(introSfx, Sfx.synth([{ t: .05, kind: 'whoosh', gain: .6 }, { t: .7, kind: 'pop', gain: .4 }], introTotal));
-      await fs.writeFile(outroSfx, Sfx.synth([{ t: .2, kind: 'whoosh', gain: .5 }, ...outroLayers.slice(1).map(l => ({ t: l.start + .05, kind: 'pop', gain: .35 })), { t: outroLayers.length > 1 ? outroLayers[outroLayers.length - 1].start : 1, kind: 'tada', gain: .5 }], outroTotal));
+      await fs.writeFile(introSfx, Sfx.synth(storyMix ? [{t:.07,kind:'softCut',gain:.58}] : [{ t: .05, kind: 'whoosh', gain: .6 }, { t: .7, kind: 'pop', gain: .4 }], introTotal));
+      await fs.writeFile(outroSfx, Sfx.synth(storyMix ? [{t:.23,kind:'softCut',gain:.48},{t:Math.max(1,outroTotal-1.25),kind:'resolution',gain:.66}] : [{ t: .2, kind: 'whoosh', gain: .5 }, ...outroLayers.slice(1).map(l => ({ t: l.start + .05, kind: 'pop', gain: .35 })), { t: outroLayers.length > 1 ? outroLayers[outroLayers.length - 1].start : 1, kind: 'tada', gain: .5 }], outroTotal));
     }
     const infoOf = (n, k) => infos[beats.findIndex(b => b.number === n)][k];
     await Promise.all([
       run(t.ffmpeg, introVideoArgs({ clipL: first.left, clipR: first.right, geo, durL: infoOf(beats[0].number, 'l').duration, durR: infoOf(beats[0].number, 'r').duration, total: introTotal, layer: introPng, threads, out: introVideo }), { signal }),
-      run(t.ffmpeg, audioArgs({ voice: spoken.get('intro')?.file || null, sfx: sfxEnabled ? introSfx : null, voiceLead: 0.8, ambience: 0, voiceVolume, total: introTotal, out: introAudio }), { signal }),
+      run(t.ffmpeg, audioArgs({ voice: spoken.get('intro')?.file || null, sfx: sfxEnabled ? introSfx : null, voiceLead: 0.8, ambience: 0, voiceVolume, storyMix, total: introTotal, out: introAudio }), { signal }),
       run(t.ffmpeg, outroVideoArgs({ clipL: last.left, clipR: last.right, geo, total: outroTotal, layers: outroLayers, threads, out: outroVideo }), { signal }),
-      run(t.ffmpeg, audioArgs({ voice: spoken.get('outro')?.file || null, sfx: sfxEnabled ? outroSfx : null, voiceLead: 0.5, ambience: 0, voiceVolume, total: outroTotal, out: outroAudio }), { signal })
+      run(t.ffmpeg, audioArgs({ voice: spoken.get('outro')?.file || null, sfx: sfxEnabled ? outroSfx : null, voiceLead: 0.5, ambience: 0, voiceVolume, storyMix, total: outroTotal, out: outroAudio }), { signal })
     ]);
     // 5. Nối.
     const order = [{ video: introVideo, audio: introAudio, total: introTotal }, ...pieces, { video: outroVideo, audio: outroAudio, total: outroTotal }];
@@ -314,18 +378,27 @@ async function assemblePair({ script, config = {}, clips, hud, voice = null, dir
     await fs.writeFile(path.join(temp, 'audio.txt'), order.map(p => `file '${path.basename(p.audio)}'`).join('\n'));
     onProgress('Đang nối các mốc thành video…');
     const staging = path.join(temp, 'final.mp4');
-    await run(t.ffmpeg, finalArgs({ videoList: path.join(temp, 'video.txt'), audioList: path.join(temp, 'audio.txt'), music: config.music || '', musicVolume: config.musicVolume == null ? 0.14 : config.musicVolume, total, out: staging }), { signal });
+    await run(t.ffmpeg, finalArgs({ videoList: path.join(temp, 'video.txt'), audioList: path.join(temp, 'audio.txt'), music: config.music || '', musicVolume: config.musicVolume == null ? 0.14 : config.musicVolume, storyMix, total, out: staging }), { signal });
     const result = await probe(t.ffprobe, staging);
     if (!result.hasVideo || !(result.duration > 0)) throw Error('Video ghép chưa hợp lệ.');
     const safe = String(name).replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || 'So-sanh-song-song';
     const output = await freeName(dir, safe, '.mp4');
     await fs.rename(staging, output);
-    // Ảnh bìa: khung thẻ mở đầu khi tiêu đề đã hiện rõ.
-    let cover = '';
-    try {
-      cover = output.replace(/\.mp4$/i, '.jpg');
-      await run(t.ffmpeg, ['-hide_banner', '-loglevel', 'error', '-nostdin', '-y', '-ss', num(Math.min(1.6, introTotal - 0.7)), '-i', output, '-frames:v', '1', '-q:v', '3', cover], { signal });
-    } catch (e) { if (signal?.aborted) throw e; cover = ''; }
+    // So sánh đời sống: poster Nổi bật thay cho khung intro mờ. Nếu không vẽ được,
+    // vẫn giữ video hoàn chỉnh và dùng khung bìa cũ (cũng là mặc định của Khí tài).
+    let cover = '', poster = output.replace(/\.mp4$/i, '.jpg');
+    if (script.mode !== 'gear' && typeof hud.thumb === 'function') {
+      try {
+        onProgress('Đang làm ảnh bìa nổi bật…');
+        cover = (await makePairThumbnail({script,config,clips,hud,dir,variant:Hud.THUMB.FEATURED,ffmpeg:t.ffmpeg,signal,outFile:poster})).file;
+      } catch(e) { if(signal?.aborted)throw e; }
+    }
+    if(!cover) {
+      try {
+        await run(t.ffmpeg, ['-hide_banner', '-loglevel', 'error', '-nostdin', '-y', '-ss', num(Math.min(1.6, introTotal - 0.7)), '-i', output, '-frames:v', '1', '-q:v', '3', poster], { signal });
+        cover = poster;
+      } catch (e) { if (signal?.aborted) throw e; }
+    }
     return { output, cover, seconds: result.duration, expected: total, beats: beats.length, intro: introTotal, outro: outroTotal, timeline, outroStart };
   } finally {
     await fs.rm(temp, { recursive: true, force: true });
@@ -348,7 +421,7 @@ function thumbBeat(beats, style, mode) {
   const verdict = Plan.verdictOf(beats, mode), leads = b => Number(b.rightScore) > Number(b.leftScore) ? 'R' : Number(b.leftScore) > Number(b.rightScore) ? 'L' : '';
   const same = verdict ? beats.filter(b => leads(b) === verdict) : [];
   const ranked = (same.length ? same : beats).map(b => ({ b, i: beats.indexOf(b), g: gap(b) })).sort((x, y) => y.g - x.g || y.i - x.i);
-  const rank = style === 0 ? 0 : style === 2 ? 1 : 2;
+  const rank = style === 0 || style === Hud.THUMB.FEATURED ? 0 : style === 2 ? 1 : 2;
   return ranked[Math.min(rank, ranked.length - 1)].b;
 }
 const decodeJpeg = data => {
@@ -359,9 +432,10 @@ const decodeJpeg = data => {
   return buffer;
 };
 // Lấy một khung hình giữa clip (đủ nét, tránh khung đầu còn mờ) thành JPEG ≤ 1280 px.
-async function grabFrame({ ffmpeg, ffprobe, clip, out, signal }) {
+async function grabFrame({ ffmpeg, ffprobe, clip, out, signal, featured = false }) {
   const { duration } = await probe(ffprobe, clip);
-  const at = duration > 0 ? Math.min(3, duration * 0.45) : 0;
+  // A shared first image seeds both branches; later frames show more of the two distinct actions.
+  const at = duration > 0 ? (featured ? Math.min(5.6, duration * .68) : Math.min(3, duration * .45)) : 0;
   await run(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-nostdin', '-y', '-ss', num(at), '-i', clip, '-frames:v', '1', '-vf', "scale='min(1280,iw)':-2", '-q:v', '2', out], { signal });
   const buffer = await fs.readFile(out).catch(() => null);
   if (!buffer || !buffer.length) throw Error(`Không lấy được khung hình từ clip ${path.basename(clip)}.`);
@@ -369,9 +443,9 @@ async function grabFrame({ ffmpeg, ffprobe, clip, out, signal }) {
 }
 // Ảnh bìa 16:9 (1920×1080 JPEG ≤ 1,9 MB) của video đã có kịch bản + đủ clip. `variant` chọn kiểu (xoay vòng qua Hud.THUMB.STYLES kiểu).
 // clips: [{ number, left, right }] theo số mốc (như assemblePair). Không cần video đã dựng xong.
-async function makePairThumbnail({ script, config = {}, clips, hud, dir, variant = 0, ffmpeg = 'ffmpeg', signal }) {
+async function makePairThumbnail({ script, config = {}, clips, hud, dir, variant = 0, ffmpeg = 'ffmpeg', signal, outFile }) {
   if (!script || !Array.isArray(script.beats) || !script.beats.length) throw Error('Chưa có kịch bản để làm thumbnail.');
-  const count = Hud.THUMB.STYLES, k = ((Math.round(Number(variant)) || 0) % count + count) % count;
+  const count = Hud.thumbCount(script.mode), k = ((Math.round(Number(variant)) || 0) % count + count) % count;
   const byNumber = new Map((clips || []).map(c => [c.number, c]));
   const beat = thumbBeat(script.beats, k, script.mode), c = byNumber.get(beat.number);
   if (!c || !c.left || !c.right) throw Error(`Mốc ${beat.number} chưa có đủ hai clip để làm thumbnail.`);
@@ -380,18 +454,18 @@ async function makePairThumbnail({ script, config = {}, clips, hud, dir, variant
   const temp = await fs.mkdtemp(path.join(dir, '.thumb-'));
   try {
     const [leftImage, rightImage] = await Promise.all([
-      grabFrame({ ffmpeg: t.ffmpeg, ffprobe: t.ffprobe, clip: c.left, out: path.join(temp, 'l.jpg'), signal }),
-      grabFrame({ ffmpeg: t.ffmpeg, ffprobe: t.ffprobe, clip: c.right, out: path.join(temp, 'r.jpg'), signal })
+      grabFrame({ ffmpeg: t.ffmpeg, ffprobe: t.ffprobe, clip: c.left, out: path.join(temp, 'l.jpg'), signal, featured: k === Hud.THUMB.FEATURED }),
+      grabFrame({ ffmpeg: t.ffmpeg, ffprobe: t.ffprobe, clip: c.right, out: path.join(temp, 'r.jpg'), signal, featured: k === Hud.THUMB.FEATURED })
     ]);
     const last = script.beats[script.beats.length - 1], shown = k === 1 ? last : beat;
     const lang = Plan.langOf(config.lang).id, gearSpec = script.mode === 'gear' ? Plan.specRows(script, lang) : null, row = gearSpec && gearSpec.rows[script.beats.indexOf(beat)];
     const jpeg = decodeJpeg(await hud.thumb({
-      variant: k, leftImage, rightImage, title: script.title, left: script.left, right: script.right, meter: script.meter,
+      variant: k, leftImage, rightImage, title: script.title, beatLabel: beat.label, left: script.left, right: script.right, meter: script.meter,
       mode: script.mode === 'gear' ? 'gear' : 'life', leftScore: shown.leftScore, rightScore: shown.rightScore, verdict: Plan.verdictOf(script.beats, script.mode), lang,
       ...(gearSpec ? { spec: row ? { label: beat.label, leftValue: row.leftValue, rightValue: row.rightValue, winner: row.winner } : null, tally: gearSpec.tally, wonLabel: gearSpec.won } : {})
     }));
     if (jpeg.length > Hud.THUMB.MAX_BYTES + 5e4) throw Error('Ảnh thumbnail quá nặng (hơn 2 MB). Bấm tạo lại để thử kiểu khác.');
-    const file = path.join(dir, `thumbnail-${k + 1}.jpg`), part = path.join(temp, 'out.jpg');
+    const file = outFile || path.join(dir, `thumbnail-${k + 1}.jpg`), part = path.join(temp, 'out.jpg');
     await fs.writeFile(part, jpeg);
     await fs.rename(part, file);
     return { file, variant: k, count, beat: beat.number, bytes: jpeg.length };
@@ -400,4 +474,4 @@ async function makePairThumbnail({ script, config = {}, clips, hud, dir, variant
   }
 }
 
-module.exports = { fit, makePairThumbnail, thumbBeat, LEAD, TAIL, MUSIC_EXT, beatLength, introLength, outroLength, cuesFor, sceneCues, SCENE_SOUNDS, beatVideoArgs, introVideoArgs, outroVideoArgs, audioArgs, finalArgs, assemblePair, decode };
+module.exports = { fit, makePairThumbnail, thumbBeat, LEAD, TAIL, MUSIC_EXT, beatLength, introLength, outroLength, cuesFor, storyCuesFor, sceneCues, SCENE_SOUNDS, beatVideoArgs, introVideoArgs, outroVideoArgs, audioArgs, finalArgs, assemblePair, decode };

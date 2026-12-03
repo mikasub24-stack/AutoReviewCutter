@@ -117,8 +117,10 @@ for (const layout of ['side', 'stack']) {
     const { dir, clips, voice } = await workspace();
     try {
       const log = [], progress = [];
-      const out = path.join(dir, 'out');
-      const result = await R.assemblePair({ script, config: { voice: 'en-US-GuyNeural', layout, lang: 'en', tempo: 1 }, clips, hud: fakeHud(log), voice, dir: out, name: 'Thử: / một video?', onProgress: t => progress.push(t) });
+      const out = path.join(dir, 'out'), hud = fakeHud(log), jpeg = layout === 'side' ? await jpegUrl(dir) : '';
+      if (jpeg) hud.thumb = async o => { assert.equal(o.variant, 4); return jpeg; };
+      const result = await R.assemblePair({ script, config: { voice: 'en-US-GuyNeural', layout, lang: 'en', tempo: 1 }, clips, hud, voice, dir: out, name: 'Thử: / một video?', onProgress: t => progress.push(t) });
+      if (jpeg) assert.deepEqual(await fs.readFile(result.cover), Buffer.from(jpeg.split(',')[1],'base64'), 'bìa tự tạo chọn preset Nổi bật');
       assert.equal(path.basename(result.output), 'Thử một video.mp4', 'tên tệp an toàn');
       assert.equal(result.beats, 2);
       const info = probe(result.output);
@@ -144,7 +146,8 @@ for (const layout of ['side', 'stack']) {
       assert.equal(log.find(x => x[0] === 'init')[1].lang, 'en');
       assert.deepEqual(log.filter(x => x[0] === 'meter').map(x => x.slice(1)).sort(), [['L', 100, 100], ['L', 100, 60], ['R', 100, 100], ['R', 100, 98]].sort());
       assert.ok(progress.some(t => /Đang dựng 2\/2 mốc/.test(t)));
-      assert.ok(progress.at(-1).includes('nối'));
+      assert.ok(progress.some(t => t.includes('nối')));
+      if(jpeg)assert.match(progress.at(-1), /ảnh bìa nổi bật/);
       // dọn sạch thư mục tạm
       assert.deepEqual((await fs.readdir(out)).filter(f => f.startsWith('.pair-')), []);
       // không có tiếng đọc: vẫn dựng được (chỉ âm thanh clip và hiệu ứng)
@@ -204,6 +207,7 @@ test('thumbnail: mốc được chọn theo kiểu (chênh điểm nhiều nhấ
   assert.equal(pick(1), 5, 'mốc cuối');
   assert.equal(pick(2), 5, 'chênh 62');
   assert.equal(pick(3), 2, 'chênh 25');
+  assert.equal(pick(4), 3, 'thumbnail nổi bật lấy mốc chênh rõ nhất');
   assert.equal(R.thumbBeat([thumbScript.beats[0]], 3).number, 1, 'chỉ một mốc vẫn chọn được');
   assert.equal(R.thumbBeat([{ number: 1 }, { number: 2 }], 0).number, 2, 'thiếu điểm: mốc sau cùng');
 });
@@ -218,7 +222,7 @@ test('thumbnail: lấy khung hình thật từ clip trái / phải, gọi bộ v
     const hud = { thumb: async o => { seen.push(o); return jpeg; } };
     const out = path.join(dir, 'out');
     const a = await R.makePairThumbnail({ script: thumbScript, config: { lang: 'vi' }, clips, hud, dir: out, variant: 0 });
-    assert.deepEqual([a.variant, a.count, a.beat], [0, 4, 3]);
+    assert.deepEqual([a.variant, a.count, a.beat], [0, 5, 3]);
     assert.equal(path.basename(a.file), 'thumbnail-1.jpg');
     assert.equal(a.bytes, (await fs.stat(a.file)).size);
     const o = seen[0];
@@ -228,11 +232,13 @@ test('thumbnail: lấy khung hình thật từ clip trái / phải, gọi bộ v
     const b = await R.makePairThumbnail({ script: thumbScript, config: { lang: 'en' }, clips, hud, dir: out, variant: 1 });
     assert.equal(path.basename(b.file), 'thumbnail-2.jpg');
     assert.deepEqual([seen[1].leftScore, seen[1].rightScore], [30, 92], 'kiểu «Điểm cuối»: điểm của mốc cuối');
-    const c = await R.makePairThumbnail({ script: thumbScript, config: {}, clips, hud, dir: out, variant: 6 });
-    assert.deepEqual([c.variant, path.basename(c.file)], [2, 'thumbnail-3.jpg'], 'vòng lại sau 4 kiểu');
+    const c = await R.makePairThumbnail({ script: thumbScript, config: {}, clips, hud, dir: out, variant: 7 });
+    assert.deepEqual([c.variant, path.basename(c.file)], [2, 'thumbnail-3.jpg'], 'vòng lại sau 5 kiểu');
     const d = await R.makePairThumbnail({ script: thumbScript, config: {}, clips, hud, dir: out, variant: -1 });
-    assert.equal(d.variant, 3, 'số âm cũng không lỗi');
-    assert.deepEqual((await fs.readdir(out)).sort(), ['thumbnail-1.jpg', 'thumbnail-2.jpg', 'thumbnail-3.jpg', 'thumbnail-4.jpg'], 'không để lại thư mục tạm');
+    assert.equal(d.variant, 4, 'số âm cũng không lỗi');
+    assert.equal(seen[3].beatLabel, 'AGE 3', 'mốc thật dùng cho mẫu nổi bật');
+    assert.notEqual(seen[3].leftImage, seen[0].leftImage, 'lấy khung muộn hơn khi hành động đã diễn ra');
+    assert.deepEqual((await fs.readdir(out)).sort(), ['thumbnail-1.jpg', 'thumbnail-2.jpg', 'thumbnail-3.jpg', 'thumbnail-5.jpg'], 'không để lại thư mục tạm');
     const body = await fs.readFile(a.file);
     assert.deepEqual([body[0], body[1]], [0xff, 0xd8]);
   } finally { await fs.rm(dir, { recursive: true, force: true }); }

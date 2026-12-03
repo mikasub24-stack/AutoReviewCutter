@@ -61,6 +61,12 @@ const http = require('http'), fs = require('fs/promises'), path = require('path'
             return { publish };
           }
           if (name === 'pairThumb') {
+            if(data.featured){
+              const file = 'C:\\Videos\\SoSanh\\' + data.storyId + '\\thumbnail-5.jpg';
+              Object.assign(s.pair.stories[data.storyId], { thumb: file, thumbAt: 5 });
+              window.push();
+              return { file, variant: 5, count: 5, featured: true };
+            }
             window.thumbN = (window.thumbN || 0) + 1;
             const file = 'C:\\Videos\\SoSanh\\' + data.storyId + '\\thumbnail-' + window.thumbN + '.jpg';
             Object.assign(s.pair.stories[data.storyId], { thumb: file, thumbAt: window.thumbN });
@@ -339,6 +345,10 @@ const http = require('http'), fs = require('fs/promises'), path = require('path'
     await page.click('#pairRuns button:has-text("Tạo thumbnail khác")');
     await page.waitForFunction(() => /thumbnail-2\.jpg/.test(document.querySelector('#pairRuns img.restoreThumb')?.getAttribute('src') || ''));
     assert.equal((await calls('pairThumb')).length, 2);
+    await page.click('#pairRuns button:has-text("Thumbnail nổi bật")');
+    await page.waitForFunction(() => /thumbnail-5\.jpg/.test(document.querySelector('#pairRuns img.restoreThumb')?.getAttribute('src') || ''));
+    assert.deepEqual((await calls('pairThumb')).at(-1).data, { storyId:'SS-Raised-with-Yelling', featured:true });
+    assert.match(await page.locator('#toast').textContent(), /Đã tạo thumbnail Nổi bật/);
     await page.click('#pairRuns button:has-text("Lưu thumbnail…")');
     await flush();
     assert.deepEqual((await calls('pairSave')).at(-1).data, { storyId: 'SS-Raised-with-Yelling', thumb: true });

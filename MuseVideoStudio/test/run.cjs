@@ -32,6 +32,7 @@ require('./pair-write.test.cjs');
 require('./pair-gear.test.cjs');
 require('./pair-render.test.cjs');
 require('./pair-verdict.test.cjs');
+require('./pair-story-sound.test.cjs');
 require('./account-lease.test.cjs');
 require('./repeat-prompt.test.cjs');
 require('./notify-gate.test.cjs');

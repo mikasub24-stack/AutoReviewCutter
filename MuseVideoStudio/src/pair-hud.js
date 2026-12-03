@@ -415,7 +415,8 @@
   // Ghép khung hình của clip trái và clip phải + chữ RẤT TO bằng canvas, xuất JPEG 1920×1080 ≤ 1,9 MB (giới hạn của YouTube là 2 MB).
   // 4 kiểu xoay vòng: 0 «Đối đầu» (hai nửa, tiêu đề dưới, huy hiệu VS) · 1 «Điểm cuối» (cuộc sống: mũi tên + thanh pin to của hai bên, không số; khí tài: số hạng mục thắng) ·
   // 2 «Tiêu đề to» (chữ khổng lồ chạy ngang cả hai nửa) · 3 «Chéo» (đường chia nghiêng, VS ở giữa).
-  const THUMB = { W: 1920, H: 1080, STYLES: 4, MAX_BYTES: 1.9e6 };
+  const THUMB = { W: 1920, H: 1080, STYLES: 5, FEATURED: 4, MAX_BYTES: 1.9e6 };
+  const thumbCount = mode => mode === 'gear' ? THUMB.FEATURED : THUMB.STYLES;
   const THUMB_QUALITY = [.92, .86, .8, .72, .64, .5];
   function loadImage(src) {
     return new Promise((resolve, reject) => {
@@ -547,10 +548,79 @@
     if (Math.abs(gap) < MOOD_GAP) return PUNCH;
     return (side === 'R') === (gap > 0) ? 'saturate(1.5) contrast(1.12) brightness(1.1)' : 'saturate(.72) contrast(1.15) brightness(.88)';
   };
+  // Compact paired labels without dropping a meaningful qualifier like "no phone".
+  function featuredLabels(left, right, lang) {
+    const clean = s => upper(String(s || '').replace(/\s+/g, ' ').trim(), lang);
+    const full = [clean(left), clean(right)];
+    const parts=full.map(x=>x.split(/\s+/));
+    while(parts.every(x=>x.length>=2) && parts[0][0]===parts[1][0] && /^(RAISED|WITH|DƯỠNG|NUÔI|BẰNG|DẠY|LỚN|LÊN|CÙNG|SI|MIT|AVEC)$/u.test(parts[0][0])){
+      parts.forEach(x=>x.shift());
+    }
+    return parts.map((x,i)=>x.join(' ') || full[i]);
+  }
+  function featuredHook(title, ageLabel, sideLabels, lang) {
+    const compact=s=>String(s||'').replace(/\s+/g,' ').trim();
+    const limit=s=>s && Array.from(s).length<=34 && s.split(/\s+/).length<=6;
+    const age=compact(ageLabel);
+    if (limit(age) && /(?:\bage\s*\d|\d\s*(?:tuổi|歳|세|岁|años|ans|anni|лет)|\btuổi\s*\d)/iu.test(age)) return upper(age,lang);
+    const options=compact(title).split(/[:—–|]/).map(compact).filter(limit);
+    return options.reverse().map(x=>upper(x,lang)).find(x=>!sideLabels.some(l=>l.length>2 && x.includes(l)) && !/^(?:THE SAME (?:CHILD|KID)|CÙNG MỘT (?:ĐỨA TRẺ|ĐỨA BÉ)|TWO PATHS)$/u.test(x)) || '';
+  }
+  function featuredArt(ctx, image, x, filter, accent, tint) {
+    const w=THUMB.W/2,h=THUMB.H;
+    // Push in but keep vertical headroom for centered character faces in square Muse clips.
+    const scale=Math.max(w/image.width,h/image.height)*1.23, sw=w/scale, sh=h/scale;
+    const sy=Math.max(0,Math.min(image.height-sh,image.height*.44-sh/2));
+    ctx.save();
+    ctx.filter=filter;
+    ctx.drawImage(image,(image.width-sw)/2,sy,sw,sh,x,0,w,h);
+    ctx.filter='none';
+    const glow=ctx.createRadialGradient(x+w*.5,h*.45,120,x+w*.5,h*.45,w*.68);
+    glow.addColorStop(0,'transparent');glow.addColorStop(.64,'transparent');glow.addColorStop(1,tint);
+    ctx.fillStyle=glow;ctx.fillRect(x,0,w,h);
+    const edges=ctx.createLinearGradient(x,0,x+w,0);
+    edges.addColorStop(0,tint);edges.addColorStop(.17,'transparent');edges.addColorStop(.84,'transparent');edges.addColorStop(1,tint);
+    ctx.fillStyle=edges;ctx.fillRect(x,0,w,h);
+    ctx.fillStyle=accent;ctx.fillRect(x,0,w,12);
+    ctx.restore();
+  }
+  function featuredPoster(ctx, imgL, imgR, opts, lang) {
+    const W=THUMB.W,H=THUMB.H;
+    featuredArt(ctx,imgL,0,'saturate(.99) contrast(1.16) brightness(1.05)','#ffa55c','rgba(100,42,17,.64)');
+    featuredArt(ctx,imgR,W/2,'saturate(1.20) contrast(1.14) brightness(1.1)','#5fe6f4','rgba(8,63,105,.64)');
+    shade(ctx,12,302,.78,0);shade(ctx,H-210,H,0,.76);
+    const [l,r]=featuredLabels(opts.left,opts.right,lang);
+    for(const [label,cx,ink] of [[l,W/4,'#ffd29b'],[r,W*.75,'#b5f8ff']]){
+      if(!label)continue;
+      const sz=fitSize(ctx,label,900,94,806,43);
+      ctx.font=font(900,sz);
+      const measured=ctx.measureText(label).width;
+      if(measured<=810) bigText(ctx,[label],sz,cx,161,0,ink);
+      else {
+        const block=wrapText(ctx,label,900,65,795,2,43);
+        bigText(ctx,block.lines,block.size,cx,119,block.size*1.08,ink);
+      }
+    }
+    ctx.save();ctx.strokeStyle='#172633';ctx.lineWidth=20;
+    ctx.beginPath();ctx.moveTo(W/2,8);ctx.lineTo(W/2,H);ctx.stroke();
+    ctx.strokeStyle='#e8f7f6';ctx.lineWidth=5;ctx.stroke();ctx.restore();
+    const hook=featuredHook(opts.title,opts.beatLabel,[l,r],lang);
+    const pivot=H-(hook?210:110);
+    ctx.save();
+    ctx.translate(W/2,pivot);ctx.rotate(-Math.PI/15);
+    ctx.fillStyle='#070f16';ctx.fillRect(-62,-36,124,72);
+    ctx.fillStyle='#f4f3c6';ctx.fillRect(-57,-31,114,62);
+    ctx.font=font(900,50);ctx.fillStyle='#1e252d';ctx.textAlign='center';ctx.fillText('VS',0,17);
+    ctx.restore();
+    if(hook){
+      const s=fitSize(ctx,hook,900,128,W-290,70);
+      bigText(ctx,[hook],s,W/2,H-67,0,'#fff5c8');
+    }
+  }
   // opts: { variant, leftImage, rightImage (data URL), title, left, right, meter, leftScore, rightScore, lang }
   // Trả về JPEG (data URL) nhỏ hơn MAX_BYTES; ảnh khung hình hỏng thì báo lỗi rõ ràng.
   async function drawThumbnail(opts = {}) {
-    const W = THUMB.W, H = THUMB.H, style = ((Math.round(Number(opts.variant)) || 0) % THUMB.STYLES + THUMB.STYLES) % THUMB.STYLES;
+    const W = THUMB.W, H = THUMB.H, n = thumbCount(opts.mode), style = ((Math.round(Number(opts.variant)) || 0) % n + n) % n;
     const lang = String(opts.lang || 'en'), left = String(opts.left || ''), right = String(opts.right || '');
     setTheme(opts.mode); trackLang = lang;
     const [rawL, rawR] = await Promise.all([loadImage(opts.leftImage), loadImage(opts.rightImage)]);
@@ -581,7 +651,9 @@
       if (withChips && hasScores) { gaugeChip(ctx, 570, 226, scoreL, scoreR); gaugeChip(ctx, 1350, 226, scoreR, scoreL); }
       if (withChips && sp) { specChip(ctx, 570, 226, sp.leftValue, 'L', sp.winner === 'L'); specChip(ctx, 1350, 226, sp.rightValue, 'R', sp.winner === 'R'); specLabel(ctx, W / 2, 226, String(sp.label || '')); }
     };
-    if (style === 3) {
+    if (style === THUMB.FEATURED) {
+      featuredPoster(ctx, imgL, imgR, opts, lang);
+    } else if (style === 3) {
       // Chéo: đường chia nghiêng từ (1180,0) xuống (740,1080); mỗi ảnh phủ rộng hơn nửa khung để thấy nhiều cảnh hơn.
       ctx.save(); ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(1180, 0); ctx.lineTo(740, H); ctx.lineTo(0, H); ctx.closePath(); ctx.clip();
       drawCover(ctx, imgL, 0, 0, 1180, H, fL); loserTint(0, 1180, 'L'); ctx.restore();
@@ -669,7 +741,7 @@
   }
 
   return {
-    METER_FPS, METER_HOLD, METER_FRAMES, SIDE, THUMB, geometry, hookOf, init, ready,
+    METER_FPS, METER_HOLD, METER_FRAMES, SIDE, THUMB, geometry, hookOf, featuredHook, featuredLabels, thumbCount, init, ready,
     base: drawBase, tag: drawTag, caption: drawCaption, meter: drawMeter, meterSeq, spec: drawSpec, specSeq, intro: drawIntro, outro: drawOutro, thumb: drawThumbnail
   };
 });
