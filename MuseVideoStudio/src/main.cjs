@@ -1,6 +1,7 @@
 const { app, BrowserWindow, ipcMain, dialog, shell, session, safeStorage, Menu, nativeImage } = require('electron');
 const fs = require('node:fs/promises');
 const path = require('node:path');
+const MUSE_WINDOW_ICON = path.join(__dirname, 'assets', process.platform === 'win32' ? 'muse-studio.ico' : 'muse-studio.png');
 const { Queue,stoppedError,abortable } = require('./queue.cjs');
 const {saveOrderedOutput}=require('./ordered-output.cjs');
 const {lockInput}=require('./locked-input.cjs');
@@ -184,7 +185,7 @@ async function openMuse(index = 0) {
       const profile=await prepareNativeProfile(index);
       if(flushingQuit) return;
       if(flushingQuit) return;
-      const muse=new BrowserWindow({icon:path.join(__dirname,'assets','muse-studio.png'),width:1250,height:850,title:`${accountTag(index)} · Muse`,webPreferences:{session:profile.session,backgroundThrottling:false,nodeIntegration:false,contextIsolation:true,sandbox:true}});
+      const muse=new BrowserWindow({icon:MUSE_WINDOW_ICON,width:1250,height:850,title:`${accountTag(index)} · Muse`,webPreferences:{session:profile.session,backgroundThrottling:false,nodeIntegration:false,contextIsolation:true,sandbox:true}});
       muse.setMenu(null);muse.setMenuBarVisibility(false);
       // Trang muse.ai tự đổi tiêu đề thành «Chat — Muse» nên mọi cửa sổ giống nhau: luôn đặt «TK1 · …» … «TK10 · …» ở đầu để nhìn thanh tiêu đề / thanh tác vụ là biết tài khoản nào.
       const tag=accountTag(index);
@@ -1456,7 +1457,7 @@ app.whenReady().then(async () => {
   for(const m of Object.values(settings.pairStories||{}))if(m.status==='building')m.status='queued';   // app tắt giữa lúc dựng: dựng lại được
   for(const run of Object.values(settings.mapRuns||{}))if(run.status==='writing'||run.status==='building')run.status=run.status==='writing'?'draft':'script';   // app tắt giữa chừng: cho làm tiếp
   await save();
-  main = new BrowserWindow({ icon:path.join(__dirname,'assets','muse-studio.png'), width: 1450, height: 950, minWidth: 1000, minHeight: 700, backgroundColor: '#101114', webPreferences: { preload: path.join(__dirname, 'preload.cjs'), nodeIntegration: false, contextIsolation: true, sandbox: true } });
+  main = new BrowserWindow({ icon:MUSE_WINDOW_ICON, width: 1450, height: 950, minWidth: 1000, minHeight: 700, backgroundColor: '#101114', webPreferences: { preload: path.join(__dirname, 'preload.cjs'), nodeIntegration: false, contextIsolation: true, sandbox: true } });
   main.setMenu(null);main.setMenuBarVisibility(false);
   main.on('close',event=>{
     if(quitAllowed)return;

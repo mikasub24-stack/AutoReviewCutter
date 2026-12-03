@@ -49,9 +49,9 @@ function writeChunk(stream, chunk) {
   });
 }
 
-function videoArgs({ fps = FPS, out, threads = 0 }) {
+function videoArgs({ fps = FPS, out, threads = 0, crf = 20, preset = 'veryfast' }) {
   return ['-hide_banner', '-loglevel', 'error', '-nostdin', '-y', '-f', 'image2pipe', '-framerate', String(fps), '-c:v', 'mjpeg', '-i', 'pipe:0',
-    '-an', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p', '-r', String(fps), '-threads', String(threads), '-movflags', '+faststart', out];
+    '-an', '-c:v', 'libx264', '-preset', preset, '-crf', String(crf), '-pix_fmt', 'yuv420p', '-r', String(fps), '-threads', String(threads), '-movflags', '+faststart', out];
 }
 
 // Bộ lọc âm thanh: lời đọc đặt đúng giây, nhạc nền lặp + mờ vào/ra và tự nhỏ đi khi có lời.

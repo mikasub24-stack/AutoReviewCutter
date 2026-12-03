@@ -18,3 +18,11 @@ test('12/16 renderer choices are accepted and sip poses are shared',()=>{
  for(const workers of [12,16,22])a.equal(P.options({workers}).workers,Math.min(16,workers));
  for(const key of ['sit_sip','stand_sip']){a.ok(P.POSES[key]);a.ok(D.POSES[key].sip)}
 });
+
+test('clear preset is Full HD and disables intentional image softening',()=>{
+ const style=D.STYLES.clear;
+ a.equal(P.options({style:'clear'}).style,'clear');
+ a.equal(style.dof,0);a.equal(style.tooth,0);a.equal(style.dust,0);a.equal(style.clear,true);
+ const {videoArgs}=require('../src/maphist-service.cjs'),q=videoArgs({out:'sample.mp4',crf:15,preset:'medium'});
+ a.equal(q[q.indexOf('-crf')+1],'15');a.equal(q[q.indexOf('-preset')+1],'medium');
+});

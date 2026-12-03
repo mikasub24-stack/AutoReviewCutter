@@ -1,6 +1,6 @@
 {
   "name": "muse-video-studio",
-  "version": "1.26.15",
+  "version": "1.26.16",
   "private": true,
   "description": "Windows and macOS desktop queue for Muse image-to-video workflows",
   "main": "src/main.cjs",
@@ -8,7 +8,8 @@
   "scripts": {
     "start": "electron .",
     "test": "node test/run.cjs",
-    "dist:win": "electron-builder --win portable --x64",
+    "dist:win": "electron-builder --win nsis --x64",
+    "dist:win:portable": "electron-builder --win portable --x64",
     "dist:mac": "electron-builder --mac dmg zip --arm64 --x64 --publish never",
     "test:ui": "node test/ui-smoke.cjs",
     "test:merge": "node test/merge.test.cjs",
@@ -35,10 +36,23 @@
     ],
     "afterPack": "tools/mac-after-pack.cjs",
     "win": {
-      "target": "portable",
+      "target": "nsis",
       "artifactName": "MuseVideoStudio-${version}-Windows.exe",
       "signExecutable": false,
       "icon": "src/assets/muse-studio.ico"
+    },
+    "nsis": {
+      "artifactName": "MuseVideoStudio-${version}-Setup.exe",
+      "oneClick": false,
+      "perMachine": false,
+      "selectPerMachineByDefault": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "deleteAppDataOnUninstall": false,
+      "installerIcon": "src/assets/muse-studio.ico",
+      "uninstallerIcon": "src/assets/muse-studio.ico",
+      "installerHeaderIcon": "src/assets/muse-studio.ico"
     },
     "mac": {
       "target": [

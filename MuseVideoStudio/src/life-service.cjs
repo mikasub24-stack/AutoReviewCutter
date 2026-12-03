@@ -82,7 +82,7 @@ function createLifeService({ getSettings = () => ({}), voice = null, ensureAllow
       say(`Đang vẽ khung hình 0/${frames}…`);
       const started = Date.now();
       let written = 0, windows = 0, restarts = 0;
-      await run(t.ffmpeg, videoArgs({ out: silent }), {
+      await run(t.ffmpeg, videoArgs({ out: silent, ...(config.style === 'clear' ? { crf:15, preset:'medium' } : {}) }), {
         signal,
         feed: async stdin => {
           await renderFrames({

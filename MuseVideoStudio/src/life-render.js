@@ -26,7 +26,7 @@
       for (let k = 0; k < list.length; k++) {
         const i = list[k];
         R.drawFrame(i / fps);
-        const encoded = encode(quality);
+        const encoded = encode(tl.style === 'clear' ? Math.max(quality,.98) : quality);
         if (inflight) { const r = await inflight; if (r && r.stop) return { frames: k, stopped: true }; }
         inflight = encoded.then(buf => bridge ? bridge.frame(i, buf) : (out.push(buf), null));
       }

@@ -1172,6 +1172,7 @@ Muse tự chọn theo câu chuyện|Muse chooses to fit the story
 Bà lớn tuổi|Elderly woman
 Kiểu vẽ|Drawing style
 Hoạt hình phẳng (mặc định)|Flat cartoon (default)
+Nét rõ Full HD|Sharp Full HD
 Vải nỉ khâu tay|Hand-stitched felt
 Rạp giấy cắt|Paper theatre
 Tranh mực phẳng|Flat ink

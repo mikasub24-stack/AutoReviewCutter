@@ -96,7 +96,7 @@
   const slug = s => key(s).slice(0, 24);
   const fixable = (message, fix) => Object.assign(Error(message), { fixable: true, fix });
 
-  const STYLE_IDS = ['flat', 'felt', 'paper', 'ink', 'water', 'crayon', 'film'];     // khớp life-draw.js STYLES; flat = «Hoạt hình phẳng» (mặc định)
+  const STYLE_IDS = ['clear', 'flat', 'felt', 'paper', 'ink', 'water', 'crayon', 'film'];     // khớp life-draw.js STYLES; flat = «Hoạt hình phẳng» (mặc định)
   const BYLINE = 'The Quiet Years';
   const sceneCount = minutes => clamp(Math.round(clamp(num(minutes, DEFAULT_MINUTES), MIN_MINUTES, MAX_MINUTES) * 60 / SCENE_SECONDS), 8, 70);
 

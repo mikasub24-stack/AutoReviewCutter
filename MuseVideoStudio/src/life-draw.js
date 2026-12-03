@@ -49,6 +49,7 @@
   // ------------------------------------------------------------------ KIỂU VẼ (chọn ở tab; timeline.style)
   // wash: cách tô từng mảnh; boil: số lần/giây nét vẽ «sôi» nhẹ (0 = đứng yên, mượt); brads: đinh khớp; light/dust/tooth: độ đậm ánh sáng, bụi, hạt giấy; sepia: phim cũ.
   const STYLES = {
+    clear: { label: 'Nét rõ Full HD', wash: 'flat', boil: 0, brads: false, soft: true, volume: true, light: .12, dust: 0, tooth: 0, dof: 0, clear: true },
     paper: { label: 'Rạp giấy cắt', wash: 'paper', boil: 0, brads: true, light: 1, dust: 1, tooth: 0.9, dof: 1 },
     ink: { label: 'Tranh mực phẳng', wash: 'ink', boil: 0, brads: false, light: 0.65, dust: 0.6, tooth: 0.75, dof: 0 },
     water: { label: 'Màu nước', wash: 'water', boil: 5, brads: false, soft: true, volume: true, light: 0.85, dust: 0.9, tooth: 0.87, dof: 1 },
@@ -298,7 +299,7 @@
       g.addColorStop(0,shade(col,-lift)); g.addColorStop(.28,shade(col,-lift*.38));
       g.addColorStop(.64,col); g.addColorStop(1,shade(col,dark));
       x.save(); x.fillStyle=g; x.fill(path);
-      if (rim) { x.globalAlpha=edge; x.strokeStyle=shade(col,.48); x.lineWidth=rim; x.lineJoin='round'; x.stroke(path); }
+      if (rim) { x.globalAlpha=style.clear?Math.min(.93,edge+.31):edge; x.strokeStyle=shade(col,style.clear?.59:.48); x.lineWidth=style.clear?rim+.65:rim; x.lineJoin='round'; x.stroke(path); }
       if (style.wash==='water') { x.clip(path); x.globalAlpha=.14; x.fillStyle=toothPat; x.fill(path); }
       x.restore();
     }
@@ -1014,7 +1015,7 @@
       const ls = Math.min(1, style.light + 0.1); g.addColorStop(0, 'rgba(' + k[0] + ',' + k[1] + ',' + k[2] + ',' + (k[3] * flick * ls) + ')'); g.addColorStop(0.55, 'rgba(' + k[0] + ',' + k[1] + ',' + k[2] + ',' + (k[3] * 0.32 * flick * ls) + ')'); g.addColorStop(1, 'rgba(' + k[0] + ',' + k[1] + ',' + k[2] + ',0)');
       x.fillStyle = g; x.fillRect(0, 0, W, H);
       // tia sáng xiên (sáng/chiều)
-      if (L.shafts > 0) {
+      if (L.shafts > 0 && !style.clear) {
         const sw = Math.sin(t * 0.35) * 24;
         for (let i = 0; i < 3; i++) {
           const x0 = W * (0.12 + i * 0.2) + sw * (i + 1) * 0.4, wdt = 120 + i * 46;
@@ -1041,6 +1042,7 @@
       x.restore();
     }
     function drawGrade(t) {
+      if(!style.tooth && !style.sepia)return;
       const gi = Math.floor(t * 12), ox = Math.abs((Math.sin(gi * 12.9898) * 43758.5) % 512), oy = Math.abs((Math.sin(gi * 78.233) * 12543.7) % 512);
       x.save(); x.globalCompositeOperation = 'source-over'; x.globalAlpha = Math.min(1, style.tooth); x.translate(ox - 512, oy - 512); x.fillStyle = toothPat; x.fillRect(0, 0, W + 512, H + 512); x.restore();
       if (style.sepia) drawSepia(t, gi);
@@ -1330,7 +1332,7 @@
         x.drawImage(snapB, ox, oy);
         x.restore();
       } else {
-        const nb = blurSubframes(compileScene(sc), clamp(t - sc.t0, 0, sc.t1 - sc.t0));
+        const nb = style.clear ? 0 : blurSubframes(compileScene(sc), clamp(t - sc.t0, 0, sc.t1 - sc.t0));
         if (nb > 1) {
           // nhoè chuyển động: dựng nhiều khung con trong «cửa chập» ~1/2 khung rồi lấy trung bình
           if (!mbAcc) { mbAcc = mk(); mbAcc.width = W; mbAcc.height = H; }
