@@ -432,6 +432,30 @@
       }), button('+ Thêm thế lực', 'secondary', () => { era.realms.push({ name: 'New realm', regions: [], circles: [], color: Plan.PALETTE[era.realms.length % Plan.PALETTE.length], colors: [Plan.PALETTE[era.realms.length % Plan.PALETTE.length]], flag: 'solid', mood: 'calm', face: false }); drawRealms(); }));
     };
     drawRealms(); card.append(realms);
+    if(edit.script.storyMode==='city'){
+      const box=node('section','mapRealms'), rows=node('div','mapRealms');
+      const siteNames={'':'Chỉ đánh dấu địa danh',bridge:'Cầu',port:'Cảng',rail:'Ga',district:'Khu phố'};
+      const forms={unknown:'Không rõ · hình trung tính',wood:'Gỗ',stone:'Đá',iron:'Sắt / thép',modern:'Hiện đại'};
+      function drawSites(){
+        rows.replaceChildren(...(era.markers||[]).map((m,j)=>{
+          const entry=node('details','mapHistoryBanner');entry.open=true;
+          const form=node('div','mapRow'), coords=node('div','mapRow');
+          form.append(field('Tên địa điểm',textInput(m.name,'Ví dụ: bến phía đông',v=>{m.name=v;})),
+            field('Loại công trình',historySelect(siteNames,m.site||'',v=>{m.site=v;})),
+            field('Chất liệu / thời kỳ',historySelect(forms,m.form||'unknown',v=>{m.form=v;})));
+          const coordinate=(i,label)=>field(label,textInput(m.at?.[i],'Tọa độ thập phân',v=>{m.at=m.at||['',''];m.at[i]=v;}));
+          coords.append(coordinate(0,'Kinh độ'),coordinate(1,'Vĩ độ'),
+            field('Chi tiết có căn cứ',textInput(m.context,'Ví dụ: ga dọc khu công nghiệp',v=>{m.context=v;})),
+            field('Cụm lời nhắc tới công trình',textInput(m.cue,'Dán cụm có trong lời đọc',v=>{m.cue=v;})));
+          entry.append(node('summary','','Địa điểm '+(j+1)),form,coords,
+            button('Xóa địa điểm','secondary',()=>{era.markers.splice(j,1);era.visual=null;drawEditor();}));
+          return entry;
+        }));
+      }
+      box.append(node('strong','','Cầu, cảng, ga và khu phố'),node('small','hint','Chọn loại công trình để bật cảnh minh họa. Chỉ điền chất liệu nếu có căn cứ.'),
+        rows,button('+ Thêm địa điểm thành phố','secondary',()=>{era.markers=era.markers||[];if(era.markers.length>=6)return toast('Mỗi giai đoạn có tối đa 6 địa điểm.');era.markers.push({name:'',type:'city',at:['',''],site:'',form:'unknown'});drawEditor();}));
+      drawSites();card.append(box);
+    }else
     if (era.markers && era.markers.length) {
       const marks = node('div', 'mapRealms'), drawMarks = () => {
         marks.replaceChildren(node('strong', '', 'Địa danh'), ...era.markers.map((m, k) => { const line = node('div', 'mapRealm'); const site=node('select');
@@ -490,6 +514,26 @@
       flows.append(node('strong','','Đoàn người & tuyến di cư'),field('Cần tuyến di chuyển ở giai đoạn này',needed),status,rows,
         button('+ Thêm chặng di cư','secondary',()=>{era.routes=era.routes||[];if(era.routes.length>=3)return toast('Mỗi giai đoạn có tối đa 3 chặng.');era.routes.push({points:[],transport:'land',ship:false});era.routesNeeded=true;needed.checked=true;drawLegs();}));
       drawLegs();card.append(flows);
+    }else if(edit.script.storyMode==='trade'){
+      const flows=node('section','mapRealms'), rows=node('div','mapRealms');
+      const transports={land:'Đường bộ',sea:'Đường biển',rail:'Đường sắt',unknown:'Chưa rõ · chỉ hiện tuyến'};
+      function drawTrade(){
+        rows.replaceChildren(...(era.routes||[]).map((r,j)=>{
+          const box=node('details','mapHistoryBanner');box.open=true;
+          const fields=node('div','mapRow');
+          fields.append(field('Tên hàng / tuyến',textInput(r.label,'Ví dụ: vải, gia vị, gạo',v=>{r.label=v;})),
+            field('Phương tiện',historySelect(transports,r.transport||(r.ship===true?'sea':r.ship===false?'land':'unknown'),v=>{r.transport=v;r.ship=v==='sea';})),
+            field('Điểm gửi',textInput(r.from,'Tên địa danh',v=>{r.from=v;})),field('Điểm nhận',textInput(r.to,'Tên địa danh',v=>{r.to=v;})));
+          const coords=node('div','mapRow');
+          const points=textInput((r.points||[]).map(p=>p.join(', ')).join('; '),'Kinh độ, vĩ độ; kinh độ, vĩ độ',v=>{r.points=v.trim().split(';').filter(x=>x.trim()).map(x=>x.split(',').map(y=>y.trim()));});
+          points.maxLength=700;
+          coords.append(field('Tọa độ đi theo thứ tự',points),field('Cụm lời về chuyến hàng',textInput(r.cue,'Dán cụm trong lời đọc',v=>{r.cue=v;})));
+          box.append(node('summary','','Tuyến '+(j+1)),fields,coords,button('Xóa tuyến','secondary',()=>{era.routes.splice(j,1);era.visual=null;drawEditor();}));return box;
+        }));
+      }
+      flows.append(node('strong','','Tuyến thương mại & hàng hóa'),node('small','hint','Tuyến phải có hai điểm thật. Không rõ phương tiện thì chỉ vẽ tuyến, không dựng chặng vận chuyển suy đoán.'),rows,
+        button('+ Thêm tuyến thương mại','secondary',()=>{era.routes=era.routes||[];if(era.routes.length>=3)return toast('Mỗi giai đoạn có tối đa 3 tuyến.');era.routes.push({points:[],transport:'unknown'});drawEditor();}));
+      drawTrade();card.append(flows);
     }else if(era.routes?.length){
       const flows=node('div','mapRealms');flows.append(node('strong','','Tuyến di chuyển / hàng hóa'));
       for(const [j,r] of era.routes.entries()){
@@ -541,13 +585,17 @@
       previewEra=i;
       const seek=$('mapPreviewTime'),play=$('mapPreviewPlay');
       seek.max=String(Math.floor((e.dur-.06)*20)/20);
-      seek.value=String(tl.storyMode==='migration'&&e.migrationLegs?.length ? e.migrationLegs[0].at : e.cut?.editorial ? e.cut.at+e.cut.dur*.43 : e.proof ? e.proof.at+e.proof.dur*.46 : e.historyAt!=null ? Math.min(e.dur-.1,e.historyAt+.4) : Math.min(e.dur-1.2,7));
+      seek.value=String(tl.storyMode==='migration'&&e.migrationLegs?.length ? e.migrationLegs[0].at : e.spotlights?.length ? e.spotlights[0].at+e.spotlights[0].dur*.39 : e.cut?.editorial ? e.cut.at+e.cut.dur*.43 : e.proof ? e.proof.at+e.proof.dur*.46 : e.historyAt!=null ? Math.min(e.dur-.1,e.historyAt+.4) : Math.min(e.dur-1.2,7));
       const label='Phát thử (không tiếng)';
       const stop=()=>{if(previewRAF)cancelAnimationFrame(previewRAF); previewRAF=0; play.textContent=label;};
       const draw=()=>{const at=+seek.value;previewDraw.lib.drawFrame(e.start+at);
         const art=e.cut?.editorial && at>=e.cut.at && at<e.cut.at+e.cut.dur ? ' · '+Plan.ILLUSTRATIONS[e.cut.kind] : '';
+        const spot=(e.spotlights||[]).find(f=>at>=f.at&&at<f.at+f.dur);
+        const storyNote=spot?' · '+[Plan.SPOTLIGHT_LABELS[spot.variant],spot.title].filter(Boolean).join(': '):
+          tl.storyMode==='city'&&!e.spotlights?.length&&e.scene!=='none'?' · Chưa có cầu, cảng, ga hoặc khu phố đủ dữ liệu để minh họa.':
+          tl.storyMode==='trade'&&!e.spotlights?.length&&e.scene!=='none'?' · Chưa có tuyến biết phương tiện hoặc cảnh chợ theo lời kể.':'';
         const routeNote=tl.storyMode==='migration'&&!e.migrationLegs?.length && e.routesNeeded!==false?' · Thiếu điểm đi/đến để vẽ đoàn người.':'';
-        status.textContent=`Hình xem thử: giai đoạn ${i+1} (${e.label}) · ${at.toFixed(1)} s · ${Plan.STORY_MODES[tl.storyMode].label}`+art+routeNote;
+        status.textContent=`Hình xem thử: giai đoạn ${i+1} (${e.label}) · ${at.toFixed(1)} s · ${Plan.STORY_MODES[tl.storyMode].label}`+art+routeNote+storyNote;
         return at;};
       seek.oninput=()=>{stop();draw();};
       play.onclick=()=>{

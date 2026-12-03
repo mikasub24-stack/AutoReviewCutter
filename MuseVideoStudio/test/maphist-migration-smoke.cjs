@@ -11,7 +11,7 @@ const base={title:'Đoàn người qua hai thời kỳ · Minh họa',lang:'vi',
 (async()=>{
   const server=http.createServer(async(req,res)=>{
     try{const name=decodeURIComponent(req.url.split('?')[0]).replace(/^\//,'')||'maphist-render.html', f=path.resolve(src,name);
-      if(!f.startsWith(src+'/')||!/^(maphist-[a-z]+\.(js|html)|assets\/maphist\/fonts\/[\w.-]+\.(ttf|otf))$/.test(name)){res.writeHead(404);return res.end();}
+      if(!f.startsWith(src+'/')||!/^(maphist-[a-z-]+\.(js|html)|assets\/maphist\/fonts\/[\w.-]+\.(ttf|otf))$/.test(name)){res.writeHead(404);return res.end();}
       res.setHeader('Content-Type',name.endsWith('.js')?'application/javascript':name.endsWith('.html')?'text/html':'application/octet-stream');res.end(await fs.readFile(f));
     }catch{res.writeHead(404);res.end();}
   });

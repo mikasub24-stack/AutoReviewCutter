@@ -43,6 +43,7 @@ require('./maphist.test.cjs');
 require('./maphist-frames.test.cjs');
 require('./maphist-scenes.test.cjs');
 require('./maphist-migration.test.cjs');
+require('./maphist-spotlights.test.cjs');
 require('./life.test.cjs');
 require('./flow-runner.test.cjs');
 require('./flow-driver.test.cjs');

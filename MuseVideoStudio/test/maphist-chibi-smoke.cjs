@@ -10,7 +10,7 @@ const http = require('http'), fs = require('fs/promises'), zlib = require('zlib'
   const server = http.createServer(async (req, res) => {
     if (req.url === '/world.json') { res.setHeader('Content-Type', 'application/json'); return res.end(world); }
     const name = req.url === '/' ? 'maphist-render.html' : req.url.slice(1);
-    if (!/^(maphist-[a-z]+\.(js|html)|assets\/maphist\/fonts\/[\w.-]+\.(ttf|otf))$/.test(name)) { res.writeHead(404); return res.end(); }
+    if (!/^(maphist-[a-z-]+\.(js|html)|assets\/maphist\/fonts\/[\w.-]+\.(ttf|otf))$/.test(name)) { res.writeHead(404); return res.end(); }
     res.setHeader('Content-Type', type(name)); res.end(await fs.readFile(path.join(src, name)));
   });
   await new Promise(r => server.listen(0, '127.0.0.1', r));

@@ -3,9 +3,9 @@
    Nhận diện: nền giấy da có thớ, biển xanh mực với đường nước kẻ như bản khắc, lãnh thổ lan ra như MỰC LOANG rồi cắm cờ gợn sóng,
    viền vàng dập nổi, năm hiện bằng đồng hồ số cơ học, lời đọc hiện thành thẻ ghi chép sáng từng từ theo giọng, địa cầu nhỏ chỉ vùng đang xem. */
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./maphist-plan.js'), require('./maphist-geo.js'), require('./maphist-cartoon.js'), require('./maphist-scenes.js'), require('./maphist-docu.js'));
-  else root.maphistDraw = factory(root.maphistPlan, root.maphistGeo, root.maphistCartoon, root.maphistScenes, root.maphistDocu);
-})(typeof window !== 'undefined' ? window : globalThis, function (Plan, Geo, Cart, Scenes, Docu) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./maphist-plan.js'), require('./maphist-geo.js'), require('./maphist-cartoon.js'), require('./maphist-scenes.js'), require('./maphist-docu.js'), { trade:require('./maphist-trade-art.js'), borders:require('./maphist-borders-art.js'), city:require('./maphist-city-art.js') });
+  else root.maphistDraw = factory(root.maphistPlan, root.maphistGeo, root.maphistCartoon, root.maphistScenes, root.maphistDocu, {trade:root.maphistTradeArt,borders:root.maphistBordersArt,city:root.maphistCityArt});
+})(typeof window !== 'undefined' ? window : globalThis, function (Plan, Geo, Cart, Scenes, Docu, details) {
   'use strict';
   const { W, H, CY } = Plan;
   const TAU = Math.PI * 2, DEG = Math.PI / 180;
@@ -919,14 +919,15 @@
     function mobility(c,route,pr,st,t,i){
       const g=routeGeometry(route,pr); if(!g)return;
       const cue=st.era.proof?.action==='route'?st.era.proof:null;
-      const at=(cue?.at??1.1)+i*.52, age=st.local-at;
+      const beat=st.era.spotlights?.find(f=>f.routeIndex===i);
+      const at=beat?.at??((cue?.at??1.1)+i*.52), age=st.local-at;
       if(age<-.45)return;
       const f=clamp(age/3.5,0,1),color=['#f4bd61','#80ded1','#d3a5f0'][i%3],a=g.at(0),z=g.at(1);
       c.save();c.lineCap='round';c.lineJoin='round';
       c.strokeStyle='rgba(14,35,45,.72)';c.lineWidth=8;c.stroke(g.pathTo(1));
       c.globalAlpha=.57;c.strokeStyle=color;c.lineWidth=2.7;c.setLineDash([6,11]);c.stroke(g.pathTo(1));
       c.globalAlpha=1;c.setLineDash([]);c.lineWidth=4;c.stroke(g.pathTo(f));pinRing(c,a[0],a[1],color,9);pinRing(c,z[0],z[1],color,11);
-      for(let j=0;j<4;j++){const q=age*.30-j*.19;if(q<0)continue;const p=g.at((q%1)*f);boxSprite(c,p[0],p[1],color);}
+      for(let j=0;j<4 && route.transport!=='unknown';j++){const q=age*.30-j*.19;if(q<0)continue;const p=g.at((q%1)*f);boxSprite(c,p[0],p[1],color);}
       if(route.label)tag(c,route.label,z[0],z[1]+22,1,19);
       c.restore();
     }
@@ -934,11 +935,12 @@
       const previous=new Set((st.prev?.markers||[]).map(m=>m.name.toLocaleLowerCase()));
       const used=[];
       for(const [i,m] of st.era.markers.entries()){
-        const base=st.era.proof?.action==='place'&&st.era.proof.index===i? st.era.proof.at : 1.4+i*.85;
+        const beat=st.era.spotlights?.find(f=>f.markerIndex===i);
+        const base=beat?.at??(st.era.proof?.action==='place'&&st.era.proof.index===i?st.era.proof.at:1.4+i*.85);
         const age=st.local-base,k=easeInOut(clamp(age/.52,0,1));if(k<=0)continue;
         const [x,y]=pr.P(m.at[0],m.at[1]);
         if(x<12||x>width-12||y<100||y>height-170)continue;
-        const site=m.site||'district', fresh=!previous.has(m.name.toLocaleLowerCase());
+        const site=m.site||'place', fresh=!previous.has(m.name.toLocaleLowerCase());
         const offsets=[[0,0],[-150,-22],[155,-76],[-148,85],[158,78],[5,-140],[6,142]];
         let [xx,yy]=[x,y];
         for(const [dx,dy] of offsets){
@@ -958,7 +960,8 @@
         if(site==='bridge'){c.moveTo(-16,-23);c.lineTo(16,-23);c.moveTo(-13,-23);c.quadraticCurveTo(0,-48,13,-23);c.moveTo(-10,-23);c.lineTo(-10,-17);c.moveTo(10,-23);c.lineTo(10,-17);}
         else if(site==='port'){c.moveTo(-15,-23);c.lineTo(15,-23);c.moveTo(1,-23);c.lineTo(1,-43);c.lineTo(15,-43);c.lineTo(15,-32);c.moveTo(-12,-18);c.lineTo(12,-18);}
         else if(site==='rail'){c.roundRect(-17,-43,34,19,4);c.moveTo(-11,-24);c.lineTo(-15,-17);c.moveTo(11,-24);c.lineTo(15,-17);c.moveTo(-10,-19);c.lineTo(10,-19);}
-        else {c.rect(-15,-36,10,17);c.rect(-3,-44,10,25);c.rect(9,-32,8,13);}
+        else if(site==='district'){c.rect(-15,-36,10,17);c.rect(-3,-44,10,25);c.rect(9,-32,8,13);}
+        else {c.arc(0,-32,7,0,TAU);}
         c.stroke();pinRing(c,0,0,'#e9c084',7);
         if(m.name)tag(c,m.name,0,28,1,21);c.restore();
       }
@@ -1559,7 +1562,7 @@
       return { div, f };
     }
     function overlayCompare(c, st, div, strength) {
-      const L={en:['BEFORE','AFTER'],de:['VORHER','NACHHER'],fr:['AVANT','APRÈS'],ru:['ДО','ПОСЛЕ']}[tl.lang] || ['BEFORE','AFTER'];
+      const L={vi:['TRƯỚC','SAU'],en:['BEFORE','AFTER'],de:['VORHER','NACHHER'],fr:['AVANT','APRÈS'],ru:['ДО','ПОСЛЕ']}[tl.lang] || ['BEFORE','AFTER'];
       c.save(); c.globalAlpha=strength;
       c.strokeStyle='#fff1bf'; c.lineWidth=tall?4:5; c.shadowColor='#282738';c.shadowBlur=12;
       c.beginPath(); c.moveTo(div,0);c.lineTo(div,height);c.stroke(); c.shadowBlur=0;
@@ -1672,6 +1675,48 @@
       text(c,empire?(vn?'Trang phục dân sự · hình minh họa':'Illustrative civilian clothing'):(vn?'Trang phục minh họa · ? = chưa có mẫu cờ':'Illustrative clothing · ? = flag undocumented'),16,panelH-12,{align:'left',size:12.5,fill:'#ded7cc'});
       c.restore();
     }
+    function spotlightOf(st, forced){
+      const list=st.era?.spotlights||[];
+      if(Number.isInteger(forced))return list[forced]||null;
+      return list.find(f=>st.local>=f.at&&st.local<f.at+f.dur)||null;
+    }
+    function drawSpotlight(c, st, pr, t, item, opening=false){
+      if(!item)return false;
+      const art=details[tl.storyMode];
+      if(!art?.draw)return false;
+      const u=clamp((st.local-item.at)/item.dur,0,1);
+      const ramp=opening?1:Math.min(easeOut(u/.09),easeOut((1-u)/.14));
+      if(ramp<=.01)return false;
+      const border=tl.storyMode==='borders';
+      const w=Math.round(width*(tall?.86:border?.39:.40));
+      const h=Math.round(w*(tall?.57:border?.53:.55));
+      const a=item.anchor&&pr.P(item.anchor[0],item.anchor[1]);
+      // Put the inset on the other side of the landmark/route end. The border
+      // evidence remains on one side of the wipe instead of hiding its center.
+      const pos=tall?(width-w)/2:(!border&&a&&a[0]>width*.56 ? 44 : width-w-48);
+      const y=(tall ? height*(a&&a[1]<height*.48?.51:.23) : height*(border?.27:.22))+(1-ramp)*20;
+      const ctxDetail={x:pos,y,w,h,variant:item.variant,t,u,title:item.title,label:tl.lang==='vi'?'HÌNH MINH HỌA':'ILLUSTRATION',theme:tl.theme,year:st.era.year,lang:tl.lang,detail:item.detail};
+      c.save();c.globalAlpha=ramp;
+      const rendered=art.draw(c,ctxDetail);
+      if(rendered){
+        c.beginPath();c.roundRect(pos+.7,y+.7,w-1.4,h-1.4,13);c.strokeStyle='#f3d9a4a8';c.lineWidth=tall?2:2.7;c.stroke();
+        if(!border){
+          const french=tl.lang==='fr', vi=tl.lang==='vi';
+          const defaults={sea:'Sea corridor',land:'Overland trade',market:'Market exchange',rail:'Railway',bridge:'Bridge',port:'Harbor',district:'District'};
+          const title=item.title||(vi?Plan.SPOTLIGHT_LABELS[item.variant]:defaults[item.variant])||'';
+          c.save();c.beginPath();c.roundRect(pos+1,y+1,w-2,h-2,13);c.clip();
+          const shade=c.createLinearGradient(0,y,0,y+h*.31);shade.addColorStop(0,'#0b141deb');shade.addColorStop(1,'#121a2300');c.fillStyle=shade;c.fillRect(pos,y,w,h*.31);
+          const left=pos+w*.045, fs=Math.max(16,w*.047), tagSize=Math.max(12,w*.024);
+          c.font=`700 ${fs}px system-ui`;let txt=title;
+          while(c.measureText(txt).width>w*.87 && txt.length>1)txt=txt.slice(0,-1);
+          text(c,(txt===title?txt:txt.slice(0,-1)+'…'),left,y+h*.19,{size:fs,weight:700,align:'left',fill:'#fff5d6'});
+          text(c,vi?'HÌNH MINH HỌA':french?'ILLUSTRATION':'ILLUSTRATION',left,y+h*.075,{size:tagSize,weight:700,align:'left',fill:'#ecc58d'});
+          c.restore();
+        }
+      }
+      c.restore();return Boolean(rendered);
+    }
+
     function drawFrame(t, opts = {}) {
       const started = typeof performance !== 'undefined' ? performance.now() : Date.now();
       if (profile) lapAt = performance.now();
@@ -1777,6 +1822,7 @@
         if(migration)migrationKey(ctx,st);
         if(empire)historyPanel(ctx,st,t,true);
         if(compare)overlayCompare(ctx,st,compare.div,compare.f);
+        if(!opts.noMarkers)drawSpotlight(ctx,st,pr,t,spotlightOf(st,signature.spotlightIndex),true);
         stats.frames++;stats.ms+=(typeof performance!=='undefined'?performance.now():Date.now())-started;return st;
       }
       if (st.era && st.phase === 'era') {
@@ -1801,6 +1847,7 @@
       if(migration&&st.phase==='era'&&!opts.clean)migrationKey(ctx,st);
       if(empire&&st.phase==='era'&&!opts.clean)historyPanel(ctx,st,t,true);
       if(compare) overlayCompare(ctx,st,compare.div,compare.f);
+      if(st.phase==='era'&&!opts.clean&&!opts.noMarkers)drawSpotlight(ctx,st,pr,t,spotlightOf(st));
       lap('hud', ctx);
       const done = typeof performance !== 'undefined' ? performance.now() : Date.now();
       stats.frames++; stats.ms += done - started;

@@ -8,6 +8,7 @@ const http = require('http'), fs = require('fs/promises'), zlib = require('zlib'
     '/assets/muse-studio.svg': 'assets/muse-studio.svg', '/assets/zalo-qr.jpg': 'assets/zalo-qr.jpg', '/': 'index.html', '/style.css': 'style.css', '/renderer.js': 'renderer.js', '/ui-i18n.js': 'ui-i18n.js',
     '/script-planner.js': 'script-planner.js', '/prompt-import.js': 'prompt-import.js', '/reference-map.js': 'reference-map.js', '/story-plan.js': 'story-plan.js', '/story-ui.js': 'story-ui.js',
     '/restore-plan.js': 'restore-plan.js', '/restore-ui.js': 'restore-ui.js', '/toon-plan.js': 'toon-plan.js', '/wild-plan.js': 'wild-plan.js', '/wild-ui.js': 'wild-ui.js',
+    '/maphist-city-art.js':'maphist-city-art.js', '/maphist-borders-art.js':'maphist-borders-art.js', '/maphist-trade-art.js':'maphist-trade-art.js',
     '/maphist-geo.js': 'maphist-geo.js', '/maphist-plan.js': 'maphist-plan.js', '/maphist-cartoon.js': 'maphist-cartoon.js', '/maphist-scenes.js': 'maphist-scenes.js', '/maphist-docu.js': 'maphist-docu.js', '/maphist-draw.js': 'maphist-draw.js', '/maphist-ui.js': 'maphist-ui.js',
     '/assets/maphist/fonts/Lora-Variable.ttf': 'assets/maphist/fonts/Lora-Variable.ttf', '/assets/maphist/fonts/Inter-Black.otf': 'assets/maphist/fonts/Inter-Black.otf', '/assets/maphist/fonts/EricaOne-Regular.ttf': 'assets/maphist/fonts/EricaOne-Regular.ttf', '/assets/maphist/fonts/BricolageGrotesque-Bold.ttf': 'assets/maphist/fonts/BricolageGrotesque-Bold.ttf', '/assets/maphist/fonts/Lora-Italic-Variable.ttf': 'assets/maphist/fonts/Lora-Italic-Variable.ttf'
   };
@@ -248,6 +249,40 @@ const http = require('http'), fs = require('fs/promises'), zlib = require('zlib'
     await page.click('#mapPreviewPlay');
     const px = await page.evaluate(() => { const c = document.getElementById('mapPreview'), d = c.getContext('2d').getImageData(0, 0, 1920, 1080).data; let lit = 0, colors = new Set(); for (let i = 0; i < d.length; i += 4 * 997) { if (d[i] + d[i + 1] + d[i + 2] > 60) lit++; colors.add((d[i] >> 5) * 64 + (d[i + 1] >> 5) * 8 + (d[i + 2] >> 5)); } return { lit, colors: colors.size }; });
     assert.ok(px.lit > 100 && px.colors > 15, 'hình xem thử được vẽ thật: ' + JSON.stringify(px));
+    await page.selectOption('#mapEditStoryMode','city');
+    assert.equal(await page.evaluate(()=>['maphistCityArt','maphistBordersArt','maphistTradeArt'].every(k=>typeof window[k]?.draw==='function')),true);
+    const trial=page.locator('#mapEras .mapEra').first();
+    await trial.locator(':scope > summary').click();
+    await trial.getByRole('button',{name:'Thêm địa điểm thành phố'}).click();
+    await trial.locator(':scope > summary').click();
+    const nodeCity=trial.locator('.mapHistoryBanner').last();
+    await nodeCity.getByLabel('Tên địa điểm').fill('Ga kiểm thử');
+    await nodeCity.getByLabel('Loại công trình').selectOption('rail');
+    await nodeCity.getByLabel('Kinh độ').fill('106.8');
+    await nodeCity.getByLabel('Vĩ độ').fill('-6.2');
+    await trial.getByRole('button',{name:'Xem thử hình'}).click();
+    await page.waitForFunction(()=>document.querySelector('#mapPreviewNote').textContent.includes('Ga kiểm thử'));
+    await nodeCity.getByRole('button',{name:'Xóa địa điểm'}).click();
+    await page.selectOption('#mapEditStoryMode','trade');
+    await trial.locator(':scope > summary').click();
+    await trial.getByRole('button',{name:'Thêm tuyến thương mại'}).click();
+    await trial.locator(':scope > summary').click();
+    const nodeTrade=trial.locator('.mapHistoryBanner').last();
+    await nodeTrade.getByLabel('Tên hàng / tuyến').fill('Tơ lụa');
+    await nodeTrade.getByLabel('Phương tiện').selectOption('sea');
+    await nodeTrade.getByLabel('Tọa độ đi theo thứ tự').fill('106.8, -6.2; 108.55, -6.74');
+    await trial.getByRole('button',{name:'Xem thử hình'}).click();
+    await page.waitForFunction(()=>document.querySelector('#mapPreviewNote').textContent.includes('Thương mại'));
+    const foundTrade=await page.evaluate(()=>{
+      const s=document.getElementById('mapPreviewTime'),note=document.getElementById('mapPreviewNote');
+      for(let v=Number(s.value);v<Number(s.max);v+=.5){
+        s.value=String(v);s.dispatchEvent(new Event('input',{bubbles:true}));
+        if(note.textContent.includes('Tơ lụa'))return true;
+      }
+      return false;
+    });
+    assert.equal(foundTrade,true,'xem thử được cảnh của tuyến thương mại vừa thêm');
+    await nodeTrade.getByRole('button',{name:'Xóa tuyến'}).click();
     await page.selectOption('#mapEditStoryMode','migration');
     const trip = page.locator('#mapEras .mapEra').first();
     await trip.locator(':scope > summary').click();

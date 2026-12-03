@@ -14,7 +14,7 @@ const sample={
   const raw=JSON.parse(z.gunzipSync(await fs.readFile(path.join(src,'assets/maphist/world.json.gz'))));
   const server=http.createServer(async(req,res)=>{
     const file=req.url==='/'?'maphist-render.html':req.url.slice(1);
-    if(!/^(maphist-[a-z]+\.(js|html)|assets\/maphist\/fonts\/[\w.-]+\.(ttf|otf))$/.test(file)){res.writeHead(404);return res.end();}
+    if(!/^(maphist-[a-z-]+\.(js|html)|assets\/maphist\/fonts\/[\w.-]+\.(ttf|otf))$/.test(file)){res.writeHead(404);return res.end();}
     try{res.setHeader('Content-Type',file.endsWith('.js')?'application/javascript':file.endsWith('.html')?'text/html':'application/octet-stream');
       res.end(await fs.readFile(path.join(src,file)));}catch{res.writeHead(404);res.end();}
   });

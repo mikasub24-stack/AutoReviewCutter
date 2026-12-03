@@ -6,7 +6,7 @@ const {fixture}=require('./maphist-story-modes.test.cjs');
   const raw=JSON.parse(z.gunzipSync(await fs.readFile(path.join(root,'assets/maphist/world.json.gz'))));
   const server=http.createServer(async(req,res)=>{
     const name=req.url==='/'?'maphist-render.html':req.url.slice(1);
-    if(!/^(maphist-[a-z]+\.(js|html)|assets\/maphist\/fonts\/[\w.-]+\.(ttf|otf))$/.test(name)){res.writeHead(404);return res.end();}
+    if(!/^(maphist-[a-z-]+\.(js|html)|assets\/maphist\/fonts\/[\w.-]+\.(ttf|otf))$/.test(name)){res.writeHead(404);return res.end();}
     try{res.setHeader('Content-Type',name.endsWith('.js')?'application/javascript':name.endsWith('.html')?'text/html':'application/octet-stream');
       res.end(await fs.readFile(path.join(root,name)));}catch{res.writeHead(404);res.end();}
   });
