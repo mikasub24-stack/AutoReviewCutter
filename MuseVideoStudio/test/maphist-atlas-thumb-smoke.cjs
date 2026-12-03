@@ -1,0 +1,61 @@
+const pw = (() => { try { return require('playwright-core'); } catch { return require('playwright'); } })();
+const output=process.env.ATLAS_SAMPLE_DIR;
+const http = require('http'), fs = require('fs/promises'), zlib = require('zlib'), path = require('path'), assert = require('assert/strict');
+(async () => {
+  const src = path.join(__dirname, '../src');
+  const world = zlib.gunzipSync(await fs.readFile(path.join(src, 'assets/maphist/world.json.gz')));
+  const categories = JSON.parse(await fs.readFile(path.join(__dirname, '../tools/maphist-categories.json'), 'utf8'));
+  const type = n => n.endsWith('.ttf') ? 'font/ttf' : n.endsWith('.otf') ? 'font/otf' : n.endsWith('.js') ? 'application/javascript' : 'text/html';
+  const server = http.createServer(async (req, res) => {
+    if (req.url === '/world.json') { res.setHeader('Content-Type', 'application/json'); return res.end(world); }
+    const name = req.url === '/' ? 'maphist-render.html' : req.url.slice(1);
+    if (!/^(maphist-[a-z-]+\.(js|html)|assets\/maphist\/fonts\/[\w.-]+\.(ttf|otf))$/.test(name)) { res.writeHead(404); return res.end(); }
+    res.setHeader('Content-Type', type(name));
+    res.end(await fs.readFile(path.join(src, name)));
+  });
+  await new Promise(r => server.listen(0, '127.0.0.1', r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await pw.chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, headless: true, args: ['--no-sandbox'] });
+  try {
+    const rawWorld = JSON.parse(world.toString('utf8'));
+    const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
+    const errors = []; page.on('pageerror', e => errors.push(e.message));
+    await page.goto(base + '/');
+    await page.waitForFunction('window.__mapRenderReady===true');
+    // Trả về { kind, size, sig }: sig = ảnh thu nhỏ 48x27 để so khác biệt giữa các kiểu.
+    const shoot = (script, kind, portrait = false, variant = 0) => page.evaluate(async ({ raw, script, kind, portrait, variant }) => {
+      const geo = maphistGeo.build(raw), n = maphistPlan.normalizeScript(script, geo);
+      if (kind) n.script.kind = kind;
+      const tl = maphistPlan.compile(n.script, geo, { durations: [], fps: 30 });
+      tl.thumbStyle = 'atlas';
+      let portraitUrl = '';
+      if (portrait) {   // chân dung giả (nền đen, đầu sáng) để thử ghép: nền đen phải trong suốt, đầu nằm bên phải
+        const oc = new OffscreenCanvas(512, 512), g0 = oc.getContext('2d'); g0.fillStyle = '#000'; g0.fillRect(0, 0, 512, 512); g0.fillStyle = '#d8cdb8'; g0.beginPath(); g0.arc(256, 210, 130, 0, 7); g0.fill(); g0.fillRect(190, 300, 130, 120); g0.beginPath(); g0.arc(256, 560, 260, 0, 7); g0.fill();
+        const blob = await oc.convertToBlob({ type: 'image/png' }); portraitUrl = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(blob); });
+      }
+      const b64 = await MapRender.thumbnail({ raw, timeline: tl, quality: .9, portrait: portraitUrl, variant });
+      const bin = atob(b64), bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const bmp = await createImageBitmap(new Blob([bytes], { type: 'image/jpeg' })), g = new OffscreenCanvas(48, 27).getContext('2d'); g.drawImage(bmp, 0, 0, 48, 27);
+      return { b64, kind: tl.kind, style: MapRender.lastStyle, size: bytes.length, head: [bytes[0], bytes[1]], sig: Array.from(g.getImageData(0, 0, 48, 27).data) };
+    }, { raw: rawWorld, script, kind, portrait, variant });
+    const diff = (a, b) => { let t = 0; for (let i = 0; i < a.length; i++) t += Math.abs(a[i] - b[i]); return t / a.length; };
+
+    const emp=structuredClone(categories.find(c=>c.id==='empire').sample.script);
+    const gotRange=await shoot(emp, 'empire', true);
+    const bright=structuredClone(categories.find(c=>c.id==='explore').sample.script);
+    bright.storyMode='trade';
+    bright.headline='WHERE DID THEY GO?';
+    bright.eras[0].routes=[{points:[[-8.73,38.5],[-18,28],[-33,16],[-55,4],[-58,-10]],transport:'sea',from:'Example port',to:'Example market',cue:'crosses the ocean'}];
+    const gotTrip=await shoot(bright,undefined,false,1);
+    for(const r of [gotRange,gotTrip]){
+      assert.equal(r.style,'atlas');
+      assert.deepEqual(r.head,[0xff,0xd8]);assert.ok(r.size>=20000&&r.size<1900000);
+    }
+    const cover=await shoot(emp,'empire',false);
+    assert.ok(diff(cover.sig,gotRange.sig)>7,'The fully mapped fallback differs from the portrait layout');
+    assert.ok(diff(gotRange.sig,gotTrip.sig)>12,'Date and civilian-route covers use distinct layouts');
+    if(output){ await fs.mkdir(output,{recursive:true});for(const [name,data] of Object.entries({'moc-nam':cover,'tuyen-bien':gotTrip})) await fs.writeFile(path.join(output,name+'.jpg'),Buffer.from(data.b64,'base64'));}
+    assert.deepEqual(errors,[]);
+    console.log('Atlas thumbnail: dated territory change, civilian route, portrait and map-only fallback rendered.');
+  } finally { await browser.close(); server.close(); }
+})().catch(e=>{console.error(e);process.exit(1);});

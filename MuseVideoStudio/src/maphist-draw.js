@@ -2204,12 +2204,140 @@
       headlineBlock(c, tl.headline || (Plan.headlineOf ? Plan.headlineOf({ lang: tl.lang, title: tl.title, subtitle: tl.subtitle, hook: tl.hook, country: tl.country }) : ''), left ? W2 * .4 : 60, H2 - 52, left ? W2 * .56 : W2 * .62, 3);
       return true;
     }
+    // Editorial atlas cover: actual scripted route OR a comparison of mapped
+    // extents, never synthetic arrows between political regions.
+    function drawAtlas(portrait, variant) {
+      const eras=tl.eras||[], W=width,H=height,c=ctx;
+      const places= e=>(e.realms||[]).filter(r=>r.units?.length);
+      const civil=['migration','trade','journey'].includes(tl.storyMode);
+      const travel=civil?eras.flatMap(e=>{
+        const routes=tl.storyMode==='migration'?(e.migrationLegs||[]):(e.routes||[]);
+        return routes.filter(r=>r.points?.length>1 && r.transport!=='unknown' &&
+          r.points.slice(1).every((p,i)=>Math.abs(p[0]-r.points[i][0])<180))
+          .map(r=>({e,r,score:Number(Boolean(r.cue))*4+Number(Boolean(r.from&&r.to))*3+Math.min(3,r.points.length)}));
+      }).sort((a,b)=>b.score-a.score||a.e.index-b.e.index):[];
+      const cand=eras.filter(e=>places(e).length);
+      const signature=e=>new Set(places(e).flatMap(r=>r.units.map(k=>r.name+'\0'+k)));
+      const comparisons=cand.slice(1).map((e,i)=>{
+        const old=cand[i],a=signature(old),b=signature(e);
+        return {e,old,diff:[...a].filter(k=>!b.has(k)).length+[...b].filter(k=>!a.has(k)).length};
+      }).filter(p=>p.diff&&p.e.year!==p.old.year).sort((a,b)=>b.diff-a.diff||a.e.index-b.e.index);
+      const take=items=>items.length?items[variant%Math.min(4,items.length)]:null;
+      const trip=take(travel), pair=trip?null:take(comparisons), main=trip?.e||pair?.e||take(cand);
+      if(!main)return false;
+      const withFace=Boolean(portrait?.width), range=Boolean(pair), mapX=W*(withFace?.40:.51);
+      const heading=String(tl.headline||tl.hook||tl.title||'').trim().split(/\s+/).slice(0,9).join(' ').toLocaleUpperCase(tl.lang);
+      // Let a strong dated change or labeled route tell the story without also
+      // cramming a full sentence across the same mobile-sized composition.
+      const showHeading=Boolean(heading)&&(!range&&!trip||variant%3===1);
+      const mapY=H*(range?.55:.48), mapW=W*(withFace?.69:.87), mapH=H*(showHeading?.58:range?.68:.73);
+      const t=stillTime(main.index), base={...Plan.stateAt(tl,t).cam};
+      const groupKeys=e=>places(e).flatMap(r=>coreKeys(r.units));
+      const keys=[...new Set([...groupKeys(main),...(pair?groupKeys(pair.old):[])])];
+      let cam=keys.length?fitCam(base,keys,mapX,mapY,mapW,mapH,4,6):base;
+      if(trip){
+        const lons=trip.r.points.map(p=>p[0]), lats=trip.r.points.map(p=>merY(p[1])), lo=Math.min(...lons),hi=Math.max(...lons), y0=Math.min(...lats),y1=Math.max(...lats);
+        if(hi-lo<180) {
+          const span=clamp(Math.max((hi-lo)*W/mapW,(y1-y0)/DEG*W/mapH)*1.28,5,340), S=W/span/DEG;
+          cam={...base,span,lon:(hi+lo)/2+(W*.5-mapX)/S/DEG,lat:unMer((y0+y1)*.5+(mapY-CY)/S)};
+        }
+      }
+      const pr=projector(cam);
+      drawFrame(t,{bare:true,clean:true,cam,noFace:true,noMarkers:true});
+      // Reuse the elevation tile from the renderer but choose a stronger palette
+      // for the cover. Painted regions below keep only the data in the script.
+      c.save();
+      const sea=c.createLinearGradient(0,0,W,H);
+      sea.addColorStop(0,'#143260');sea.addColorStop(.5,'#0e2f4a');sea.addColorStop(1,'#0a182b');
+      c.fillStyle=sea;c.fillRect(0,0,W,H);
+      const land=cache.landAll||coarse(pr);
+      c.fillStyle='#5c6b78';c.strokeStyle='#b8c9d7';c.lineWidth=3.5;c.stroke(land);c.fill(land);
+      const tile=(reliefOf(),reliefTile);
+      c.save();c.clip(land);Docu.paintRelief(c,tile,reliefPat,viewOf(pr),{alpha:.65,fast:false,box:FULL()});
+      c.strokeStyle='#a7bbcb6e';c.lineWidth=2;c.stroke(coarse(pr));c.restore();
+      const palette=trip?['#2994dd','#efaf38','#74c963','#d5698d']:range?['#ef5036','#e3af4d','#56a4df','#a889d9']:['#e19428','#755bd2','#4bb6b7','#e36158'];
+      const regions=places(main).slice().sort((a,b)=>b.units.length-a.units.length);
+      const tags=[];
+      for(const [i,r] of regions.entries()){
+        const path=new Path2D();for(const k of r.units)path.addPath(unitPath(k,pr));
+        const color=palette[i%palette.length], oldKeys=new Set(pair?(places(pair.old).find(z=>z.name===r.name)?.units||[]):[]);
+        const g=c.createLinearGradient(0,95,W*.8,H*.88);g.addColorStop(0,Docu.mix(color,'#ffffff',.20));g.addColorStop(.64,color);g.addColorStop(1,Docu.mix(color,'#152638',.27));
+        c.save();c.clip(land);c.shadowColor='#101628';c.shadowBlur=14;c.shadowOffsetY=5;
+        c.strokeStyle='#15263c';c.lineWidth=14;c.stroke(path);c.shadowBlur=0;c.shadowOffsetY=0;
+        c.fillStyle=r.hatch&&r.colors?.length>1?Docu.hatchPattern(c,mkSize,Docu.flat(r.colors[0]),Docu.flat(r.colors[1])):g;
+        c.fill(path); c.strokeStyle='#fff0c2';c.lineWidth=5.5;c.stroke(path);
+        c.save();c.clip(path);Docu.paintRelief(c,tile,reliefPat,viewOf(pr),{alpha:.28,fast:false,box:FULL()});c.restore();
+        if(oldKeys.size&&r.units.some(k=>!oldKeys.has(k))){
+          const older=new Path2D();for(const k of r.units)if(oldKeys.has(k))older.addPath(unitPath(k,pr));
+          c.fillStyle='#5e1639c0';c.fill(older);c.strokeStyle='#ffdc8d';c.lineWidth=3;c.stroke(older);
+        }
+        c.restore();
+        const core=bigUnit(r.units), loc=core&&centroidOf(core);
+        if(loc)tags.push({r,pt:pr.P(loc[0],loc[1])});
+      }
+      const vign=c.createRadialGradient(mapX,mapY,420,mapX,mapY,W*.8);vign.addColorStop(0,'#07172800');vign.addColorStop(1,'#070d1bcd');
+      c.fillStyle=vign;c.fillRect(0,0,W,H);
+      const bottom=c.createLinearGradient(0,H*.63,0,H);bottom.addColorStop(0,'#09162400');bottom.addColorStop(1,showHeading?'#071321f3':'#0713218e');c.fillStyle=bottom;c.fillRect(0,H*.63,W,H*.37);
+
+      if(trip){
+        const points=trip.r.points.map(([x,y])=>pr.P(x,y)), A=points[0],B=points.at(-1);
+        if(points.length===2&&Math.hypot(B[0]-A[0],B[1]-A[1])>50)
+          arrowTo(c,A,B,variant%2?-.13:.13,21);
+        else if(points.length>2){
+          // Smooth corners locally. Keep the itinerary's waypoints rather than
+          // replacing it with a fictitious route to a few faraway countries.
+          c.beginPath();c.moveTo(...A);
+          for(let i=1;i<points.length-1;i++){
+            const a=points[i-1],b=points[i],d=points[i+1];
+            c.lineTo(lerp(a[0],b[0],.79),lerp(a[1],b[1],.79));c.quadraticCurveTo(...b,lerp(b[0],d[0],.21),lerp(b[1],d[1],.21));
+          }
+          const p=points.at(-2), f=Math.max(.56,1-95/(Math.hypot(B[0]-p[0],B[1]-p[1])||1)), head=[lerp(p[0],B[0],f),lerp(p[1],B[1],f)];
+          c.lineTo(...head);c.lineCap='round';c.strokeStyle='#122236';c.lineWidth=32;c.stroke();c.strokeStyle='#fff9e8';c.lineWidth=18;c.stroke();
+          if(Math.hypot(B[0]-head[0],B[1]-head[1])>13)arrowTo(c,head,B,0,23);
+        }
+        pinRing(c,A[0],A[1],'#ffdc83',16);pinRing(c,B[0],B[1],'#ffdc83',22);
+        if(trip.r.from)tag(c,trip.r.from,A[0],A[1]+45,1.1,34);
+        if(trip.r.to)tag(c,trip.r.to,B[0],B[1]+45,1.1,34);
+      }else{
+        for(const [i,{r,pt:[x,y]}] of tags.slice(0,3).entries()){
+          if(x<175||y<H*.24||x>W*(withFace?.63:.89)||y>H*.77)continue;
+          const label=String(r.name||'').trim().slice(0,28).toLocaleUpperCase(tl.lang);
+          if(label)bigWord(c,label,x,y+22,{maxW:W*.22,maxSize:i?42:55});
+        }
+      }
+      if(range){
+        const markX=W*(withFace?.27:.30), endX=W*(withFace?.54:.69);
+        bigYear(c,pair.old.year,markX,H*.21,{maxW:W*.28,maxSize:169,rot:-.055});
+        bigYear(c,main.year,endX,H*.22,{maxW:W*.28,maxSize:182,gold:true,rot:.025});
+        bigWord(c,'→',(markX+endX)/2,H*.184,{maxW:90,maxSize:69});
+      }else{
+        bigYear(c,main.year,W*.145,H*.155,{maxW:W*.25,maxSize:136,gold:!!trip,rot:-.035});
+      }
+      if(withFace){
+        const scale=Math.max(H*1.00/portrait.height,W*.31/portrait.width),pw=portrait.width*scale,ph=portrait.height*scale;
+        const px=W-pw*.83,py=-H*.025;
+        thumbCv2=thumbCv2||mkSize(W,H);
+        const pc=thumbCv2.getContext('2d');pc.clearRect(0,0,W,H);pc.imageSmoothingQuality='high';pc.drawImage(portrait,px,py,pw,ph);
+        try{
+          const gx=Math.max(0,Math.floor(px)),gw=W-gx;
+          const img=pc.getImageData(gx,0,gw,H);
+          if(cutBackground(img.data,gw,H,{top:true,left:true,right:false,bottom:false}))pc.putImageData(img,gx,0);
+        }catch{ /* leave pixels if the browser can't read them */ }
+        const fade=pc.createLinearGradient(px,0,px+pw*.31,0);fade.addColorStop(0,'#0000');fade.addColorStop(1,'#000');
+        pc.globalCompositeOperation='destination-in';pc.fillStyle=fade;pc.fillRect(0,0,W,H);pc.globalCompositeOperation='source-over';
+        c.save();c.shadowColor='#e2bd81a0';c.shadowBlur=30;c.drawImage(thumbCv2,0,0);c.restore();
+      }
+      if(showHeading)headlineBlock(c,heading,68,H-56,W*(withFace?.57:.88),2);
+      c.restore();
+      return true;
+    }
     // Ảnh bìa theo dạng chủ đề: chiến tranh / đế chế / triều đại / lịch sử quốc gia → «Chiến dịch» (bản đồ tối, mũi tên to, câu hỏi How/Why, chân dung nếu có);
     // chiến tranh không vẽ được «Chiến dịch» → «Đối đầu» (hai phe, «VS»); độc lập / cổ đại / khám phá hoặc không có chỗ vẽ mũi tên → «Trước / Sau». Trả về tên kiểu đã vẽ.
     const CAMPAIGN = ['war', 'empire', 'dynasty', 'country'];
     // opts.variant (số lần đã bấm «Tạo lại thumbnail», 0 = lần đầu): đổi kiểu (Chiến dịch → [Đối đầu] → Trước / Sau), rồi trong từng kiểu đổi giai đoạn, bên đặt chân dung, tông màu.
     function drawThumbnail(opts = {}) {
       const kind = tl && tl.kind, n = Math.max(0, Math.floor(Number(opts.variant) || 0));
+      if(tl?.thumbStyle==='atlas' && drawAtlas(opts.portrait,n))return 'atlas';
       const tries = [];
       if (CAMPAIGN.includes(kind)) tries.push(['campaign', v => drawCampaign(opts.portrait, v)]);
       if (kind === 'war') tries.push(['clash', () => drawClash()]);

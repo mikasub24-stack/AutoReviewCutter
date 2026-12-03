@@ -2027,9 +2027,10 @@ app.whenReady().then(async () => {
       // Lỗi hay hàng đợi đang bận thì vẫn ra ảnh bìa (không chân dung) và báo rõ, không bắt làm lại từ đầu.
       // «Tạo lại thumbnail» (đã có ảnh): đếm lần bấm để mỗi lần ra kiểu / giai đoạn / bên đặt chân dung / tông màu khác, và bắt Muse vẽ chân dung MỚI (hỏng hay hàng đợi bận thì dùng lại chân dung cũ và nói rõ).
       const again=Boolean(meta.thumb),variant=again?(Number(meta.thumbN)||0)+1:0,portraitBefore=meta.portraitAt||0;
+      const thumbStyle=data?.style==='atlas'?'atlas':'';
       let portrait='',note='',figure='';
       const kind=mapPlan.kindOf({kind:raw.kind,title:raw.title,subtitle:raw.subtitle,topic:meta.topic||meta.name}),kindOk=mapPlan.CAMPAIGN_KINDS.includes(kind);
-      if(kindOk){
+      if(kindOk||thumbStyle){
         figure=mapPlan.figureOf({figure:raw.figure,title:raw.title,subtitle:raw.subtitle,country:raw.country,topic:meta.topic||meta.name,eras:raw.eras});
         if(figure){
           try{portrait=await mapPortrait(id,figure,again);}
@@ -2040,7 +2041,7 @@ app.whenReady().then(async () => {
           if(!portrait&&!note)note='Chưa có chân dung.';
         }else note='Chưa biết nhân vật chính của chủ đề này nên chưa vẽ chân dung.';
       }
-      const r=await mapService.thumbnail({dir:mapFolder(settings.output,id),name:meta.name,script:raw,portrait,variant});
+      const r=await mapService.thumbnail({dir:mapFolder(settings.output,id),name:meta.name,script:raw,portrait,variant,thumbStyle});
       meta.thumb=r.file;meta.thumbAt=Date.now();meta.thumbN=variant;
       await save();notify();
       return {file:r.file,portrait:Boolean(portrait),newPortrait:Boolean(portrait)&&(meta.portraitAt||0)!==portraitBefore,again,variant,note,style:r.style||'',figure:portrait?figure:''};

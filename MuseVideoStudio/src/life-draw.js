@@ -15,6 +15,26 @@
   const lerp = (a, b, t) => a + (b - a) * t;
   const seg = (t, a, b) => ease((t - a) / (b - a));
   const lerp2 = (p, q, t) => [lerp(p[0], q[0], t), lerp(p[1], q[1], t)];
+  // Per-foot contacts based on path progress (not the wall clock). The planted
+  // foot stays at the same world coordinate, even when frames render out of order.
+  function plantedGait(from,to,progress,scale=1,elder=false){
+    const u=clamp(progress), dist=Math.abs(to-from), count=Math.max(2,Math.ceil(dist/((elder?53:66)*scale)));
+    const tick=u*(count+1), facing=to<from?-1:1, feet=[];
+    let support=-1, swing=0;
+    for(let foot=0;foot<2;foot++){
+      let p=from, lift=0;
+      for(let j=0;j<=count;j++){
+        if(j%2!==foot || tick<j)continue;
+        // Last step brings the back foot under the hip instead of sliding in.
+        const goal=lerp(from,to,Math.min(1,(j+1)/count));
+        const k=clamp(tick-j);
+        if(k<1){p=lerp(p,goal,ease(k));lift=Math.sin(Math.PI*k)*(elder?18:25)*scale;support=1-foot;swing=lift;}
+        else p=goal;
+      }
+      feet.push([p+(foot?32:-27)*scale+facing*5,FLOOR-4-lift]);
+    }
+    return {feet, support, swing, facing};
+  }
   function rng(s) { return function () { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
   function jit(seed, i) { const v = Math.sin(seed * 127.1 + i * 311.7) * 43758.5453; return (v - Math.floor(v)) * 2 - 1; }
   function hashStr(s) { let h = 2166136261; for (const c of String(s)) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return (h >>> 0) % 100000; }
@@ -31,7 +51,7 @@
   const STYLES = {
     paper: { label: 'Rạp giấy cắt', wash: 'paper', boil: 0, brads: true, light: 1, dust: 1, tooth: 0.9, dof: 1 },
     ink: { label: 'Tranh mực phẳng', wash: 'ink', boil: 0, brads: false, light: 0.65, dust: 0.6, tooth: 0.75, dof: 0 },
-    water: { label: 'Màu nước', wash: 'water', boil: 5, brads: false, soft: true, volume: true, light: 0.85, dust: 0.9, tooth: 1.15, dof: 1 },
+    water: { label: 'Màu nước', wash: 'water', boil: 5, brads: false, soft: true, volume: true, light: 0.85, dust: 0.9, tooth: 0.87, dof: 1 },
     crayon: { label: 'Bút sáp', wash: 'crayon', boil: 6, brads: false, light: 0.8, dust: 0.5, tooth: 1.1, dof: 0 },
     flat: { label: 'Hoạt hình phẳng', wash: 'flat', boil: 0, brads: false, soft: true, volume: true, light: 0.4, dust: 0.45, tooth: 0.1, dof: 1 },
     felt: { label: 'Vải nỉ khâu tay', wash: 'felt', boil: 0, brads: false, button: true, light: 0.92, dust: 0.8, tooth: 0.5, dof: 1 },
@@ -79,7 +99,13 @@
     const h = hashStr(id + '/' + p.key + '/' + seed);
     if (!variants) return p;
     const [top, legs, shoe] = variants[h % variants.length];
-    return { ...p, top, legs, shoe, satchel:false, scarf: h % 5 === 1 && p.key === 'friend' ? '#c1846b' : '',
+    const n=(h>>>4)%4, isMan=p.key==='elder_man';
+    const style=isMan?['sweep','crop','crest','temple'][n]:['bob','waves','knot','sweepbob'][n];
+    const base=PROFILE[p.key]||PROFILE.default;
+    const profile={...base,face:base.face+[-4,2,5,0][n],jaw:base.jaw+[-5,4,1,-2][n],chin:base.chin+[2,-1,4,-2][n],
+      shoulder:base.shoulder+[-2,4,0,-1][n],waist:base.waist+[2,4,-2,1][n]};
+    return { ...p, top, legs, shoe, profile, elderStyle:style, eyeColor:['#59423b','#67514b','#58605b','#4a3a36'][(h>>>3)%4],
+      glasses:p.glasses||n===3, cardigan:n<2||p.key==='friend', satchel:false, scarf: h % 5 === 1 && p.key === 'friend' ? '#c1846b' : '',
       skin: ['#e9bd9c','#d9aa8b','#e1b799','#edc7a8'][h % 4], hair: ['#b9b4ad','#cecbc4','#b5b2b8','#c5bdba'][(h>>2) % 4] || p.hair };
   }
 
@@ -99,6 +125,8 @@
     stand: { sit: 0, hl: 'rest', hr: 'rest' },
     stand_rail: { sit: 0, hl: 'rail', hr: 'rest' },
     stand_cup: { sit: 0, hl: 'rest', hr: 'cup', hold: 'cup' },
+    stand_sip: { sit: 0, hl: 'rest', hr: 'sip', hold: 'cup', sip: true },
+    sit_sip: { sit: 1, hl: 'lap', hr: 'sip', hold: 'cup', sip: true },
     stand_rail_cup: { sit: 0, hl: 'rail', hr: 'cup', hold: 'cup' },
     stand_phone: { sit: 0, hl: 'phone_s', hr: 'phone_s', down: 1, hold: 'phone' },
     sit: { sit: 1, hl: 'lap', hr: 'lap' },
@@ -108,7 +136,7 @@
     offer: { sit: 0, hl: 'offer', hr: 'rest' },
     offer_seated: { sit: 1, hl: 'reach', hr: 'table' },
     wave: { sit: 0, hl: 'rest', hr: 'wave' },
-    wave_rail_cup: { sit: 0, hl: 'rail', hr: 'wave', hold: 'cup' },
+    wave_rail_cup: { sit: 0, hl: 'carry_cup', hr: 'wave', hold: 'cup', cupLeft: true },
     shrug: { sit: 0, hl: 'shrug', hr: 'shrug', shrug: 1 },
     point: { sit: 0, hl: 'rest', hr: 'point' },
     chest: { sit: 0, hl: 'rest', hr: 'chest' },
@@ -124,7 +152,7 @@
     hug_self: { sit: 0, hl: 'chest', hr: 'chest' },
     sit_slump: { sit: 1, hl: 'lap', hr: 'lap', down: 0.6 }
   };
-  const POSE_ALIAS = { standing: 'stand', sitting: 'sit', holding_rail: 'stand_rail', hold_rail: 'stand_rail', hold_cup: 'stand_cup', coffee: 'stand_cup', phone: 'sit_phone', look_phone: 'stand_phone', offer_seat: 'offer', gesture: 'offer', refuse: 'wave', say_no: 'wave', shake: 'wave', walking: 'walk', cane: 'walk_cane', talk: 'point', eat: 'sit_table', drink: 'sit_cup', read_menu: 'hold_menu', show: 'hold_up', photo: 'hold_photo', hand_on_chest: 'chest' };
+  const POSE_ALIAS = { standing: 'stand', sitting: 'sit', holding_rail: 'stand_rail', hold_rail: 'stand_rail', hold_cup: 'stand_cup', coffee: 'stand_cup', phone: 'sit_phone', look_phone: 'stand_phone', offer_seat: 'offer', gesture: 'offer', refuse: 'wave', say_no: 'wave', shake: 'wave', walking: 'walk', cane: 'walk_cane', talk: 'point', eat: 'sit_table', drink: 'sit_sip', read_menu: 'hold_menu', show: 'hold_up', photo: 'hold_photo', hand_on_chest: 'chest' };
   const poseOf = name => POSES[name] || POSES[POSE_ALIAS[name]] || POSES.stand;
 
   // ------------------------------------------------------------------ nguồn bối cảnh (đăng ký ở life-places.js)
@@ -384,33 +412,52 @@
 
     // ---------- đầu + mặt
     function head(o, hc) {
-      const P = o.pal, e = o.expr, fx = o.f * 7, pr=PROFILE[P.key] || PROFILE.default;
+      const P=o.pal,e=o.expr,turn=style.volume?clamp(o.f,-1,1):0,fx=o.f*(style.volume?11:7),pr=P.profile||PROFILE[P.key]||PROFILE.default;
       x.save(); x.translate(hc[0], hc[1]); x.rotate(o.tilt || 0);
-      const hs = P.hairStyle;
+      const hs=P.hairStyle, elder=P.elderStyle;
+      const paintD=(d,col,opts,coords=[-58,-69,55,65])=>volumePaint(new Path2D(d),col,...coords,opts);
+      const cheek=px=>{
+        const g=x.createRadialGradient(px,24,1,px,25,23);
+        g.addColorStop(0,'rgba(199,92,77,.35)');g.addColorStop(1,'rgba(199,92,77,0)');
+        x.fillStyle=g;x.fillRect(px-23,2,46,46);
+      };
       if (style.volume) {
         if(hs==='ponytail') volumePaint(blob([[-57,-34],[-95,-9],[-103,54],[-87,108],[-57,81],[-57,39],[-44,16]],166,0),P.hair,-99,-24,-50,74,{lift:.27});
-        if(hs==='long'||hs==='bob'){
-          const end=hs==='long'?141:76, h=pr.face+15;
+        if(elder==='knot'){
+          paintD('M -31 -50 Q -75 -71 -68 -28 Q -87 -2 -55 17 L -48 -11 Z',P.hair,{lift:.29,dark:.31});
+        }else if(hs==='long'||hs==='bob'){
+          const end=hs==='long'?141:elder==='waves'?73:elder==='sweepbob'?58:62,h=pr.face+14;
           volumePaint(blob([[-h,-18],[-h+4,-64],[-23,-84],[32,-82],[h-5,-56],[h,10],[h-1,end],[25,end-7],[-22,end-13],[-h+5,end]],163,0),
             P.hair,-67,-57,68,76,{lift:.37,dark:.26});
         }
         for(const side of [-1,1]) {
-          if ((hs==='bob'||hs==='long') && side !== o.f) continue;
-          const px=side*(pr.face-2);
+          if ((hs==='bob'||hs==='long')&&elder!=='knot'&&(side*turn<-.35||Math.abs(turn)<.35)) continue;
+          const px=side*(pr.face-2)-(style.volume?turn*6:0);
           volumePaint(blob(ellPts(px,12,11,17,9),193+side,0),shade(P.skin,.10),px-8,1,px+9,27,{rim:1.8});
           line([[px-side*3,9],[px+side*1,13],[px-side*2,19]],shade(P.skin,.37),2.5,.39);
         }
         const j=pr.jaw,h=pr.face,chin=pr.chin;
         volumePaint(blob([[-h,-16],[-h+9,-49],[-30,-66],[14,-69],[h-8,-48],[h,-9],[h-4,25],[j,49],
           [fx+16,chin],[fx-12,chin+2],[-j,51],[-h+6,26]],195,0),P.skin,-47,-37,55,68,{edge:.27,rim:2.5,lift:.25,dark:.28});
-        const hair= hs==='short' && P.old
-          ? [[-65,19],[-68,-39],[-44,-69],[-12,-76],[15,-83],[54,-67],[66,-34],[59,9],[47,-25],[24,-48],[-7,-44],[-30,-31],[-49,-17]]
-          : [[-62,13],[-65,-38],[-40,-70],[-7,-81],[29,-76],[58,-58],[66,-19],[55,8],[45,-27],[14,-43],[-17,-34],[-47,-17]];
-        volumePaint(blob(hair,198,0),P.hair,-50,-73,57,-10,{lift:.47,dark:.27});
-        if (P.old) {
-          for(let i=0;i<5;i++)line([[-49+i*5,-42-i*3],[-35+i*10,-56-i*2],[-3+i*11,-61-i*1.5],[21+i*6,-58+i*2]],
-            shade(P.hair,-.47),2.6,.55);
-          line([[12,-58],[33,-51],[50,-31]],shade(P.hair,.30),2,.34);
+        const cut={
+          sweep:'M -61 17 C -74 -11 -64 -50 -42 -67 C -26 -81 8 -88 33 -78 C 59 -71 67 -45 61 -18 L 52 9 L 43 -25 C 25 -26 19 -50 1 -52 C -25 -49 -46 -27 -53 -10 Z',
+          crop:'M -61 12 Q -68 -28 -55 -49 Q -29 -80 18 -75 Q 59 -76 62 -42 L 60 -8 L 49 -23 Q 46 -46 21 -48 Q -19 -40 -45 -29 L -54 2 Z',
+          crest:'M -63 13 Q -72 -23 -54 -54 Q -43 -69 -29 -69 Q -8 -89 17 -77 Q 40 -82 55 -57 Q 68 -43 62 -11 L 53 6 Q 48 -27 37 -32 Q 1 -28 -17 -49 Q -26 -31 -44 -24 L -53 7 Z',
+          temple:'M -62 15 Q -73 -32 -53 -54 Q -30 -76 23 -74 Q 61 -65 64 -28 L 54 14 L 47 -10 Q 32 -26 25 -45 Q -8 -40 -31 -49 Q -46 -29 -52 6 Z',
+          bob:'M -63 26 C -75 9 -78 -37 -54 -62 Q -21 -88 15 -77 C 57 -82 72 -49 67 -13 L 62 30 Q 52 17 48 -10 L 38 -32 Q 6 -31 -7 -50 Q -19 -18 -52 -14 Q -59 0 -63 26 Z',
+          waves:'M -62 31 Q -77 25 -70 9 Q -83 -9 -68 -24 Q -74 -44 -56 -53 Q -51 -73 -27 -72 Q -11 -85 11 -75 Q 38 -83 51 -62 Q 72 -53 65 -31 Q 80 -10 66 8 Q 73 25 62 44 L 52 40 Q 52 4 43 -14 Q 31 -27 17 -28 Q -5 -33 -13 -51 Q -18 -26 -45 -9 Z',
+          knot:'M -60 15 Q -70 -37 -43 -63 Q -22 -88 20 -77 Q 64 -72 65 -24 L 57 23 L 49 9 Q 54 -21 35 -36 Q 5 -37 -3 -52 Q -20 -28 -50 -19 Z',
+          sweepbob:'M -64 33 Q -76 12 -69 -17 Q -74 -59 -40 -72 Q -13 -88 30 -73 Q 63 -66 68 -33 Q 73 0 64 30 L 53 44 L 48 3 Q 46 -14 35 -29 Q 12 -32 -4 -53 Q -16 -29 -49 -10 L -53 23 Z'
+        }[elder]||'M -61 13 Q -69 -32 -53 -54 Q -28 -81 12 -79 Q 46 -81 61 -51 Q 68 -28 55 8 L 45 -27 Q 18 -31 14 -43 Q -28 -22 -47 -17 Z';
+        paintD(cut,P.hair,{lift:.34,dark:.26,edge:.38});
+        if(P.old){
+          x.save();x.clip(new Path2D(cut));
+          for(let i=0;i<11;i++){
+            const off=i*3.5,dx=i*2.75;
+            line([[-61+dx,-12-off],[-41+dx,-44-off*.60],[-8+dx,-59-off*.30],[31+dx*.33,-61+off*.17]],
+              i%2?shade(P.hair,-.53):shade(P.hair,.30),i%2?2.15:1.28,i%2?.42:.27);
+          }
+          x.restore();
         }
       } else {
         if (hs === 'long' || hs === 'bob') { const dn = hs === 'long' ? 138 : 72; for (const sx of [-1, 1]) wash(blob([[sx * 54, -14], [sx * 76, 40], [sx * 74, dn - 10], [sx * 56, dn], [sx * 44, dn - 40], [sx * 46, 10]], o.seed + 1 + sx, 2), P.hair, { edge: 9 }); }
@@ -424,18 +471,23 @@
       if (hs === 'bun') wash(blob(ellPts(8, -92, 24, 22, 7), o.seed + 8, 1), P.hair, { edge: 6 });
       const br = clamp(e.brow), es = e.eye, down = o.down;
       for (const sx of [-1, 1]) {
-        const bx = sx * 22 + fx, by = -22 - br * 12 - down * 2;
+        const bx = sx * (style.volume?22+sx*turn*3:22) + fx, by = -22 - br * 12 - down * 2;
         line([[bx - 13, by + 4 - br * 3 * sx * -1 + (e.worry ? sx * 3 : 0)], [bx, by - 4 - br * 4], [bx + 13, by + 3 + br * 3 * sx * -1 - (e.worry ? sx * 3 : 0)]], P.brow || shade(P.hair, 0.25), style.soft ? 3.1 : 4.6, style.soft ? 0.8 : 0.9);
       }
-      const shut = e.shut || down > 0.5 || o.blink;
+      const shut = e.shut || (!style.volume&&down>.5) || o.blink;
       for (const sx of [-1, 1]) {
         const ex = sx * 22 + fx + o.look[0] * 3, ey = 4 + o.look[1] * 3 + down * 6;
         if (shut) line([[ex - 9, ey - 1], [ex, ey + (e.shut ? 5 : 3)], [ex + 9, ey - 1]], '#2b2623', 4);
-        else if (style.soft) {          // mắt đen bóng có điểm sáng + mí trên, không lòng trắng trừng trừng
-          const px = ex + o.look[0] * 2, py = ey + 1 + o.look[1] * 1.5, rx = (P.old?5.3:6.2)*es, ry=(P.old?6.6:7.8)*es;
-          x.fillStyle = '#2b2321'; x.beginPath(); x.ellipse(px, py, rx, ry, 0, 0, 6.283); x.fill();
-          x.fillStyle = 'rgba(255,255,255,.95)'; x.beginPath(); x.arc(px - rx * 0.32, py - ry * 0.38, rx * 0.36, 0, 6.283); x.fill(); x.beginPath(); x.arc(px + rx * 0.34, py + ry * 0.34, rx * 0.17, 0, 6.283); x.fill();
-          x.strokeStyle = 'rgba(43,35,33,.85)'; x.lineWidth = 2.6; x.lineCap = 'round'; x.beginPath(); x.moveTo(px - rx - 2, py - ry * 0.55); x.quadraticCurveTo(px, py - ry - 4.5, px + rx + 2, py - ry * 0.55); x.stroke();
+        else if(style.volume){
+          const small=1+.24*sx*turn, w=(P.old?9.1:10.1)*small*es, h=(P.old?4.7:5.8)*es*(1-.42*down),
+            px=ex+o.look[0]*2.7,py=ey+o.look[1]*1.2;
+          const eye=new Path2D();eye.moveTo(ex-w,ey);eye.quadraticCurveTo(ex-1,ey-h*1.48,ex+w,ey-1);eye.quadraticCurveTo(ex+.5,ey+h*.94,ex-w,ey);eye.closePath();
+          x.save();x.fillStyle='#fbede1';x.fill(eye);x.clip(eye);
+          x.fillStyle=P.eyeColor||'#594641';x.beginPath();x.ellipse(px,py,3.9*small,h*.95,0,0,6.29);x.fill();
+          x.fillStyle='#2e2423';x.beginPath();x.ellipse(px,py,2,3.6,0,0,6.29);x.fill();
+          x.fillStyle='#fff5e3';x.beginPath();x.arc(px-1.05,py-1.2,1.15,0,6.29);x.fill();x.restore();
+          x.strokeStyle='rgba(60,44,41,.86)';x.lineWidth=2.1;x.lineCap='round';x.beginPath();x.moveTo(ex-w,ey);x.quadraticCurveTo(ex-1,ey-h*1.48,ex+w,ey-1);x.stroke();
+          if(P.old)line([[ex-w*.80,ey+7],[ex,ey+9],[ex+w*.78,ey+7]],shade(P.skin,.35),1.7,.49);
         }
         else {
           x.fillStyle = '#fffdf6'; x.beginPath(); x.ellipse(ex - o.look[0] * 2, ey, 9 * es, 10 * es, 0, 0, 6.283); x.fill();
@@ -443,22 +495,25 @@
           x.lineWidth = 1.6; x.strokeStyle = 'rgba(58,44,40,.6)'; x.beginPath(); x.ellipse(ex - o.look[0] * 2, ey, 9 * es, 10 * es, 0, 0, 6.283); x.stroke();
         }
       }
+      if(style.volume){cheek(-37+fx*.65);cheek(37+fx*.65);}
       if (P.old) {
-        for (const sx of [-1, 1]) { line([[sx * 38 + fx, -2], [sx * 46 + fx, -6]], shade(P.skin, 0.45), 2.4, 0.7); line([[sx * 38 + fx, 6], [sx * 47 + fx, 8]], shade(P.skin, 0.45), 2.4, 0.7); line([[sx * 16 + fx, 26], [sx * 24 + fx, 44]], shade(P.skin, 0.4), 2.4, 0.6); }
+        for (const sx of [-1, 1]) { line([[sx * 38 + fx, -2], [sx * 46 + fx, -6]], shade(P.skin, 0.39), 1.8, style.volume?.48:.7); line([[sx * 38 + fx, 6], [sx * 47 + fx, 8]], shade(P.skin, 0.39), 1.8, style.volume?.48:.7); line([[sx * 16 + fx, 26], [sx * 24 + fx, 44]], shade(P.skin, 0.4), 2.4, 0.6); }
         line([[-22 + fx, -42], [0 + fx, -46], [22 + fx, -42]], shade(P.skin, 0.4), 2.4, 0.5);
         if (P.key === 'elder_man') { x.globalAlpha = 0.16; x.fillStyle = '#7d7468'; for (let i = 0; i < 26; i++) { x.beginPath(); x.arc(-30 + (i % 9) * 7.5 + fx * 0.4, 38 + Math.floor(i / 9) * 7 + (i % 2) * 2, 1.7, 0, 6.28); x.fill(); } x.globalAlpha = 1; }
       }
       if (P.glasses) { x.save(); x.strokeStyle = '#5a4636'; x.lineWidth = 3.2; for (const sx of [-1, 1]) { x.beginPath(); x.ellipse(sx * 22 + fx, 4, 17, 15, 0, 0, 6.283); x.stroke(); } x.beginPath(); x.moveTo(-5 + fx, 3); x.lineTo(5 + fx, 3); x.stroke(); x.restore(); }
       if (style.soft) line([[fx - 2, 11], [fx + 4, 22], [fx + 1, 29], [fx - 5, 26]], shade(P.skin, 0.36), 2.2, 0.53); else line([[fx + 1, 12], [fx + 7, 26], [fx - 1, 29]], shade(P.skin, 0.4), 3, 0.8);
-      if (style.soft) { for (const sx of [-1, 1]) { const cx0 = sx * 37 + fx, g = x.createRadialGradient(cx0, 30, 1, cx0, 30, 18); g.addColorStop(0, 'rgba(238,120,112,.50)'); g.addColorStop(1, 'rgba(238,120,112,0)'); x.fillStyle = g; x.fillRect(cx0 - 20, 10, 40, 40); } }
+      if(style.volume){
+        line([[fx-2,12+down*3],[fx+turn*3,19],[fx+5+turn*2,27],[fx-2,29]],shade(P.skin,.36),2.3,.55);
+      } else if (style.soft) { for (const sx of [-1, 1]) { const cx0 = sx * 37 + fx, g = x.createRadialGradient(cx0, 30, 1, cx0, 30, 18); g.addColorStop(0, 'rgba(238,120,112,.50)'); g.addColorStop(1, 'rgba(238,120,112,0)'); x.fillStyle = g; x.fillRect(cx0 - 20, 10, 40, 40); } }
       else { x.globalAlpha = 0.28; x.fillStyle = '#e48a7e'; for (const sx of [-1, 1]) { x.beginPath(); x.ellipse(sx * 37 + fx, 28, 12, 8, 0, 0, 6.283); x.fill(); } x.globalAlpha = 1; }
       const m = e.mouth, my = (style.volume?42:44) + down * 4;
       x.lineCap = 'round'; x.strokeStyle = '#6b3a34'; x.lineWidth = style.volume ? 3 : 4;
       if (o.talk > 0.06) {                                              // nhép miệng theo giọng: mở theo độ lớn của tiếng, hơi rộng khi cười
         const tk = o.talk, wide = (m === 'smile' || m === 'grin') ? 1.25 : 1;
-        x.beginPath(); x.ellipse(fx, my + 3 + tk * 4, (9 + tk * 8) * wide, 3 + tk * 13, 0, 0, 6.2832); x.fillStyle = '#7a2f2c'; x.fill(); x.stroke();
-        if (tk > 0.35) { x.fillStyle = '#e07b72'; x.beginPath(); x.ellipse(fx, my + 3 + tk * 9, 5 + tk * 3, 2 + tk * 3, 0, 0, 6.2832); x.fill(); }
-        if (tk > 0.5) { x.fillStyle = '#fffdf6'; x.fillRect(fx - 7 * wide, my + 3 - tk * 6, 14 * wide, 4); }
+        x.beginPath(); x.ellipse(fx, my + 3 + tk * 4, (9 + tk * 8) * wide, 3 + tk * (style.volume?8.8:13), 0, 0, 6.2832); x.fillStyle = '#7a2f2c'; x.fill(); x.stroke();
+        if (tk > (style.volume?.54:.35)) { x.fillStyle = '#e07b72'; x.beginPath(); x.ellipse(fx, my + 3 + tk * 9, 5 + tk * 3, 2 + tk * 3, 0, 0, 6.2832); x.fill(); }
+        if (tk > .5) { x.fillStyle = '#fffdf6'; x.fillRect(fx - 7 * wide, my + 3 - tk * 4, 14 * wide, style.volume?2.5:4); }
       }
       else if (m === 'flat') { x.beginPath(); x.moveTo(fx - 12, my); x.quadraticCurveTo(fx, my + 2, fx + 12, my); x.stroke(); }
       else if (m === 'smile') { x.beginPath(); x.moveTo(fx - 16, my - 5); x.quadraticCurveTo(fx, my + 14, fx + 16, my - 5); x.stroke(); }
@@ -520,8 +575,9 @@
 
     // ---------- một người
     function drawPerson(o) {
-      const P = o.pal, f = o.f, X = o.x, hipY = o.hipY, sc = P.scale || 1, pr=PROFILE[P.key] || PROFILE.default;
+      const P=o.pal,f=o.f,X=o.x,hipY=o.hipY,sc=P.scale||1,pr=P.profile||PROFILE[P.key]||PROFILE.default;
       const S = hipY - 210 * sc + (o.slump || 0);
+      const lead=style.volume?(o.lean||0):0;
       const hips = [[X - 30 * sc, hipY], [X + 30 * sc, hipY]];
       if (P.backpack) wash(blob(rectPts(X - f * 80 - 44, S - 10, X - f * 80 + 44, S + 200 * sc, 4), o.seed + 30, 3), P.backpack, { edge: 12 });
       const L = o.legs;
@@ -544,9 +600,18 @@
       }
       const hem = (P.hem ?? 20) * sc, sh = o.shrug || 0, br = Math.sin(o.t * 1.9 + o.seed) * 1.6;
       const SW=style.volume ? (pr.shoulder-6) : 62;
-      const sL = [X - SW * sc, S + 8 - sh], sR = [X + SW * sc, S + 8 - sh], AL = (style.volume ? (P.old ? [131,116] : [125,112]) : (P.armL || [128,118])).map(v => v * sc), arms = [];
+      const sL = [X + lead - SW * sc, S + 8 - sh - lead*.22], sR = [X + lead + SW * sc, S + 8 - sh + lead*.22], AL = (style.volume ? (P.old ? [131,116] : [125,112]) : (P.armL || [128,118])).map(v => v * sc), arms = [];
       for (const [side, sp, tgt] of [[-1, sL, o.hl], [1, sR, o.hr]]) {
-        const r = ik(sp, tgt, AL[0], AL[1], e => (e[1] - (sp[1] + tgt[1]) / 2) * 0.95 + side * (e[0] - X) * 0.3);
+        const r = ik(sp, tgt, AL[0], AL[1], e => (e[1] - (sp[1] + tgt[1]) / 2) * .95 + side * (e[0] - X) * .3);
+        if(style.volume){
+          // Forearm foreshortening in a front-facing shot. In a resting/sitting
+          // pose this keeps the elbows near the hips, not flared like a puppet.
+          const vertical=clamp((tgt[1]-sp[1]-62*sc)/(86*sc));
+          const centered=1-clamp((Math.abs(tgt[0]-X)-48*sc)/(88*sc));
+          const near=vertical*centered*.80;
+          const relaxed=[lerp(sp[0],tgt[0],.35)+side*16*sc,Math.min(tgt[1]-6*sc,sp[1]+106*sc)];
+          r.e=lerp2(r.e,relaxed,near);
+        }
         arms.push({ sp, r, side });
       }
       const nearArm = f >= 0 ? arms[1] : arms[0], farArm = nearArm===arms[0]?arms[1]:arms[0];
@@ -558,7 +623,7 @@
       }
       if (style.volume) {
         const sw=pr.shoulder*sc, wa=pr.waist*sc, hi=pr.hip*sc, bot=hipY+hem;
-        const hcX=X+(o.headDx||0), hcY=S-86+(o.headDy||0)+br*.5;
+        const hcX=X+lead+(o.headDx||0), hcY=S-86+(o.headDy||0)+br*.5;
         fullArm(farArm,true);
         fullArm(nearArm,false);
         // Vai áo ôm thân, không để hở tam giác giữa tay và cổ áo khi gập tay.
@@ -566,19 +631,24 @@
           const edge=X+a.side*(sw+11*sc), inX=X+a.side*21*sc;
           volumePaint(blob([[inX,S-14],[edge,S+4-sh],[edge+a.side*5*sc,S+23-sh],
             [X+a.side*(sw-8*sc),S+43],[inX,S+44]],241+a.side,0),
-            P.top,X-sw,S-16,X+sw,S+24,{rim:0,lift:.22,dark:.26});
+            P.top,X-sw,S-16,X+sw,S+24,{rim:0,lift:.08,dark:.16});
         }
         volumePaint(blob([[hcX-17*sc,hcY+44],[hcX+22*sc,hcY+43],[X+24*sc,S+19],[X-20*sc,S+20]],245,0),
           shade(P.skin,.10),X-24,S-43,X+23,S+22,{edge:.20,lift:.20});
-        const body=blob([[X-25*sc,S-21],[X+24*sc,S-21],[X+sw,S-1-sh],[X+sw+6*sc,S+72*sc],
-          [X+wa,S+132*sc],[X+hi,bot-4],[X+12*sc,bot+10],[X-hi,bot],[X-wa,S+130*sc],[X-sw-7*sc,S+71*sc],[X-sw,S-1-sh]],246,0);
+        const body=blob([[X+lead-25*sc,S-21],[X+lead+24*sc,S-21],[X+lead+sw,S-1-sh],[X+lead*.66+sw+6*sc,S+72*sc],
+          [X+wa,S+132*sc],[X+hi,bot-4],[X+12*sc,bot+10],[X-hi,bot],[X-wa,S+130*sc],[X+lead*.66-sw-7*sc,S+71*sc],[X+lead-sw,S-1-sh]],246,0);
         volumePaint(body,P.top,X-sw,S+6,X+sw,bot*.18+S*.82,{edge:.40,rim:2.7,lift:.29,dark:.35});
         const fold=shade(P.top,.37), lite=shade(P.top,-.43);
+        if(P.cardigan){
+          const jersey=blob([[X+lead-21*sc,S-13],[X+lead+19*sc,S-13],[X+lead+32*sc,S+3],[X+lead*.44+13*sc,S+116*sc],[X+lead*.44-10*sc,S+119*sc],[X+lead-30*sc,S+3]],256,0);
+          volumePaint(jersey,'#c7b49f',X+lead-29,S-4,X+lead+27,S+96,{edge:.18,lift:.17,dark:.28});
+          line([[X+lead-33*sc,S-4],[X+lead-20*sc,S+29],[X+lead*.48-10*sc,S+109]],fold,3*sc,.46);
+        }
         line([[X-29*sc,S-10],[X-5*sc,S+17],[X+27*sc,S-10]],lite,4.7*sc,.52);
         line([[X-27*sc,S-4],[X-5*sc,S+30],[X+27*sc,S-4]],fold,2.5*sc,.48);
         if(P.old) {
           line([[X-5*sc,S+29],[X-2*sc,S+102],[X+4*sc,bot-8]],fold,3.2*sc,.42);
-          if (pr.lapel) {
+          if (pr.lapel || P.cardigan) {
             for(let i=0;i<3;i++) {
               const yy=S+56*sc+i*40*sc;
               volumePaint(blob(ellPts(X-3*sc,yy,4.6*sc,4.1*sc,7),252+i,0),shade(P.top,-.24),X-9,yy-5,X+3,yy+6,{rim:0});
@@ -600,7 +670,7 @@
         wash(blob([[X - 52, S - 16 - sh], [X, S + 10], [X + 52, S - 16 - sh], [X + 42, S - 38], [X - 42, S - 38]], o.seed + 60, 2), P.scarf, { edge: 10 });
         wash(blob([[X + f * 6, S + 4], [X + f * 36, S + 14], [X + f * 30, S + 116], [X - f * 2, S + 104]], o.seed + 61, 2), P.scarf, { edge: 9 });
       }
-      const hc = [X + (o.headDx || 0), S - 86 + (o.headDy || 0) + br * 0.5];
+      const hc = [X + lead + (o.headDx || 0), S - 86 + (o.headDy || 0) + br * 0.5];
       if (style.volume) {
         // Vẽ gốc tay sau thân, chỉ phủ lại phần vươn ra trước. Dải chuyển
         // trong suốt giấu mép tròn ở vai và giữ tay nối với cùng màu áo.
@@ -640,7 +710,7 @@
       }
       // vật cầm tay
       const hR = arms[1].r.h, hL = arms[0].r.h;
-      if (o.hold === 'cup') propCup(hR, o.cupTilt || 0, o.t);
+      if (o.hold === 'cup') propCup(o.cupLeft ? hL : hR, o.cupTilt || 0, o.t);
       else if (o.hold === 'phone') propPhone(hL, hR);
       else if (o.hold === 'menu') propMenu(hL, hR);
       else if (o.hold === 'cane') propCane(hR, f);
@@ -652,14 +722,14 @@
 
     // ---------- chân
     const seatLegs = (X, hipSit, f) => ({ k: [[X - 38, hipSit + 56], [X + 38, hipSit + 56]], f: [[X - 40 + f * 4, FLOOR - 6], [X + 40 + f * 4, FLOOR - 6]] });
-    function standLegs(X, hipY, f, walkPh, stride, sc = 1) {
+    function standLegs(X, hipY, f, walkPh, stride, sc = 1, planted = null) {
       const out = { k: [], f: [] };
       for (let i = 0; i < 2; i++) {
         const hp = [X + (i ? 30 : -30) * sc, hipY], ph = walkPh + i * Math.PI;
-        const ft = [X + (i ? 34 : -26) * sc + f * 6 + Math.sin(ph) * stride, FLOOR - 4 - Math.max(0, Math.cos(ph)) * stride * 0.45];
+        const ft = planted?.[i] || [X + (i ? 34 : -26) * sc + f * 6 + Math.sin(ph) * stride, FLOOR - 4 - Math.max(0, Math.cos(ph)) * stride * 0.45];
         const r = ik(hp, ft, 140 * sc, 132 * sc, e => f * e[0]);
         const natural=lerp2(hp,ft,.51);
-        const knee = style.volume ? lerp2([natural[0]+f*5*sc,natural[1]],r.e,clamp(stride/48)) : r.e;
+        const knee = style.volume ? lerp2([natural[0]+f*5*sc,natural[1]],r.e,clamp(planted?.[i] ? .32 + Math.abs(FLOOR-4-ft[1])/42 : stride/48)) : r.e;
         out.k.push(knee); out.f.push(ft);
       }
       return out;
@@ -688,16 +758,18 @@
       const { X, hipY, S, f, place, t } = c;
       switch (spec) {
         case 'rest': return [X + side * 62, hipY + 40];
-        case 'lap': return [X + side * 40, hipY - 36];
+        case 'lap': return [X + side * 43, hipY - 19];
         case 'phone': return [X + side * 22, hipY - 74];
         case 'phone_s': return [X + side * 24 + f * 20, S + 130];
         case 'table': return [X + f * 36 + side * 40, (place.tableY || 800) - 8];
         case 'rail': return [X - 56 + (side > 0 ? 112 : 0), (place.railY || 240) + 8];
         case 'cup': return [X + f * 78, hipY - 35];
+        case 'sip': return [X + f * 44, S + 1];
+        case 'carry_cup': return [X - 64, hipY - 40];
         case 'cup_t': return [X + f * 70 + 20, (place.tableY || 800) - 30];
-        case 'offer': return [X + f * 165, hipY + 50];
+        case 'offer': return [X + f * 157, S + 155];
         case 'reach': return [X + f * 150, (place.tableY || 800) - 30];
-        case 'wave': return [X + f * 112 + Math.sin(t * 13) * 24, S + 55];
+        case 'wave': return [X + f * 105 + Math.sin(t * 8.2) * 18 * (c.motion ?? 1), S + 39 + Math.sin(t * 4.1) * 5];
         case 'shrug': return [X + side * 140, hipY - 110];
         case 'point': return [X + f * 190, S + 40];
         case 'chest': return [X + f * 40 + side * (side > 0 ? 0 : 30), S + 118];
@@ -716,7 +788,6 @@
       const keys = a.keys;
       let i = 0; for (let k = 0; k < keys.length; k++) if (keys[k].t <= lt) i = k;
       const cur = keys[i], prev = keys[Math.max(0, i - 1)];
-      const kk = i === 0 ? 1 : ease((lt - cur.t) / Math.max(0.05, cur.trans ?? TRANS));
       const ev = key => {
         const pose = poseOf(key.pose), slot = slotOf(placeObj, key.at, a.idx);
         const X0 = slot.x + (key.dx || 0);
@@ -724,30 +795,63 @@
         return { pose, X: X0, sitK: pose.sit && seat ? 1 : 0, key, slot };
       };
       const A = ev(prev), B = ev(cur);
-      const X = lerp(A.X, B.X, kk), sitK = lerp(A.sitK, B.sitK, kk);
-      const moving = Math.abs(B.X - A.X) > 8 && kk < 1;
-      // hướng nhìn: tới người được nhắc, hoặc hướng di chuyển
-      // quay đầu mượt: lấy trung bình hướng nhìn trong ~0.28 giây vừa qua (hàm thuần của t) thay vì lật tức thời
-      const keyAt = tq => { let j = 0; for (let k = 0; k < keys.length; k++) if (keys[k].t <= tq) j = k; return keys[j]; };
-      let fAcc = 0; for (let m = 0; m < 5; m++) { const t2 = Math.max(0, lt - m * 0.07); fAcc += a.faceSign(t2, keyAt(t2), X); }
-      const f = fAcc / 5;
-      const hipSit = placeObj.hipSit || 846, hipStand = FLOOR - 264 * (a.pal.scale || 1);
-      const hipY = lerp(hipStand, hipSit, sitK);
-      const ctx = { X, hipY, S: hipY - 210 * (a.pal.scale || 1), f, place: placeObj, t: scene._t };
-      const A_hl = handAt(A.pose.hl, ctx, -1), A_hr = handAt(A.pose.hr, ctx, 1), B_hl = handAt(B.pose.hl, ctx, -1), B_hr = handAt(B.pose.hr, ctx, 1);
-      // tay vọt nhẹ qua đích rồi về (chuẩn bị – vọt – hãm) cho đỡ đơ; chỉ áp cho tay, không cho vị trí thân
-      const pr = clamp((lt - cur.t) / Math.max(0.05, cur.trans ?? TRANS)), kkH = i === 0 || pr >= 1 ? kk : 1 + 1.7 * Math.pow(pr - 1, 3) + 0.7 * Math.pow(pr - 1, 2);
-      const hl = lerp2(A_hl, B_hl, kkH), hr = lerp2(A_hr, B_hr, kkH);
-      const down = lerp(A.pose.down || 0, B.pose.down || 0, kk), shrugK = lerp(A.pose.shrug ? 1 : 0, B.pose.shrug ? 1 : 0, kk);
-      const walking = (A.pose.walk || B.pose.walk) ? 1 : 0;
-      const speed = moving ? 1 : 0.35;
-      const legsStand = standLegs(X, hipY, f, moving || B.pose.walk ? scene._t * 7 : 0, (moving || B.pose.walk) ? 34 * speed + 8 : 0, a.pal.scale || 1);
-      const legs = mixLegs(legsStand, seatLegs(X, hipY, f), sitK);
+      const advanced=style.volume, distance=Math.abs(A.X-B.X);
+      const relocating=advanced&&distance>=36;
+      const remaining=(keys[i+1]?.t??dur)-cur.t;
+      const seconds=relocating?Math.min(Math.max(.08,remaining),clamp(distance/(a.pal.old?171:221)+.32,.70,3.5)):(cur.trans??TRANS);
+      const progress=i===0?1:clamp((lt-cur.t)/Math.max(.05,seconds)), kk=ease(progress);
+      const up=relocating&&A.sitK>B.sitK, sit=relocating&&B.sitK>A.sitK;
+      const travel=up?seg(progress,.26,1):sit?seg(progress,0,.76):kk;
+      const settleSit=sit?seg(progress,.69,1):up?seg(progress,0,.34):kk;
+      const X=lerp(A.X,B.X,travel),sitK=lerp(A.sitK,B.sitK,settleSit);
+      // Quay đầu theo bạn diễn hoặc nhìn về phía bước kế tiếp.
+      const keyAt=tq=>{let j=0;for(let k=0;k<keys.length;k++)if(keys[k].t<=tq)j=k;return keys[j];};
+      let fAcc=0;for(let m=0;m<5;m++){const t2=Math.max(0,lt-m*.07);fAcc+=a.faceSign(t2,keyAt(t2),X);}
+      const f=relocating&&progress<1&&!cur.look?lerp(fAcc/5,Math.sign(B.X-A.X),Math.sin(progress*Math.PI)):fAcc/5;
+      const sc=a.pal.scale||1, hipSit=placeObj.hipSit||846,hipStand=FLOOR-264*sc;
+      const gait=relocating?plantedGait(A.X,B.X,travel,sc,a.pal.old):null;
+      const walkK=gait?Math.sin(travel*Math.PI):0;
+      const swayLean=gait?gait.facing*walkK*9:0;
+      const weight=advanced?Math.sin(Math.PI*settleSit)*((up||sit||A.sitK!==B.sitK)?19:0):0;
+      const hipY=lerp(hipStand-(gait?.swing||0)*.22,hipSit,sitK);
+      const ctx={X,hipY,S:hipY-210*sc,f,place:placeObj,t:scene._t,motion:advanced?seg(progress,0,.42):1};
+      const A_hl=handAt(A.pose.hl,ctx,-1),A_hr=handAt(A.pose.hr,ctx,1),B_hl=handAt(B.pose.hl,ctx,-1),B_hr=handAt(B.pose.hr,ctx,1);
+      const kkH=advanced?ease(progress):i===0||progress>=1?kk:1+1.7*Math.pow(progress-1,3)+.7*Math.pow(progress-1,2);
+      const wrist=(p,q,side)=>{
+        const h=lerp2(p,q,kkH);
+        if(advanced){
+          const separation=Math.hypot(q[0]-p[0],q[1]-p[1]);
+          const arc=Math.sin(Math.PI*progress)*Math.min(24,separation*.19);
+          h[0]+=side*arc*.26;h[1]-=arc;
+          if(gait&&B.pose.walk&&((side<0?B.pose.hl:B.pose.hr)==='swing')){
+            h[0]=X+side*61+gait.facing*(gait.feet[side<0?1:0][0]-X)*.37*walkK;
+            h[1]=hipY+33-(gait.swing||0)*.36;
+          }
+        }
+        return h;
+      };
+      const hl=wrist(A_hl,B_hl,-1),hr=wrist(A_hr,B_hr,1);
+      // A sip is a complete lift/pause/lower action, not a hand left fixed at
+      // the mouth until the next caption. For a very short beat, scale to it.
+      const sipTime=clamp(Math.min(remaining,1.85),.35,1.85);
+      const q=clamp((lt-cur.t)/sipTime);
+      const sip=B.pose.sip?seg(q,0,.32)*(1-seg(q,.66,1)):0;
+      if(B.pose.sip){
+        const carry=handAt(B.sitK?(placeObj.tableY?'cup_t':'cup'):'cup',ctx,1);
+        const h=lerp2(carry,B_hr,sip);hr[0]=h[0];hr[1]=h[1];
+      }
+      const down=lerp(A.pose.down||0,B.pose.down||0,kk),shrugK=lerp(A.pose.shrug?1:0,B.pose.shrug?1:0,kk);
+      const moving=Math.abs(B.X-A.X)>8&&kk<1;
+      const stride=gait?0:(moving||B.pose.walk)?(moving?42:20)*(advanced&&moving?Math.sin(Math.PI*progress):1):0;
+      const legsStand=standLegs(X,hipY,f,stride?scene._t*7:0,stride,sc,gait?.feet);
+      const seated=seatLegs(X,hipY,f);
+      const legs=mixLegs(legsStand,seated,sitK);
       const face = cur.face ? faceOf(cur.face) : FACES.neutral, pface = prev.face ? faceOf(prev.face) : FACES.neutral;
       const expr = { mouth: kk > 0.4 ? face.mouth : pface.mouth, brow: lerp(pface.brow, face.brow, kk), eye: lerp(pface.eye, face.eye, kk), worry: kk > 0.4 ? face.worry : pface.worry, shut: kk > 0.4 ? face.shut : pface.shut };
       const hold = kk > 0.3 ? (B.key.hold || B.pose.hold) : (A.key.hold || A.pose.hold);
-      const wave = (B.pose.hr === 'wave' ? kk : 0);
-      return { X, hipY, f, legs, hl, hr, down, shrug: shrugK * 12, expr, hold, sitK, tilt: (cur.tilt ?? 0) * kk + (prev.tilt ?? 0) * (1 - kk) + (down * 0.16) + Math.sin(scene._t * 13) * 0.05 * wave, cupTilt: wave * Math.sin(scene._t * 13) * 0.25, hrRest: A.pose.hr === 'rest' && B.pose.hr === 'rest', hlRest: A.pose.hl === 'rest' && B.pose.hl === 'rest', lapL: A.pose.hl === 'lap' && B.pose.hl === 'lap', lapR: A.pose.hr === 'lap' && B.pose.hr === 'lap', photo: B.key.hold === 'photo', hpOn: lerp(A.key.hp === 'on' ? 1 : 0, B.key.hp === 'on' ? 1 : 0, kk), key: cur };
+      const wave=(B.pose.hr==='wave'?kk:0);
+      const active=kk>.30?B:A;
+      return { X, hipY, f, legs, hl, hr, down, swayLean, weight, walkK, cupLeft:active.pose.cupLeft, shrug: shrugK * 12, expr, hold, sitK, tilt: (cur.tilt ?? 0) * kk + (prev.tilt ?? 0) * (1 - kk) + (down * 0.16) + Math.sin(scene._t * 13) * 0.05 * wave, cupTilt: B.pose.sip ? -f*sip*.32 : wave * Math.sin(scene._t * 9) * 0.12, hrRest: A.pose.hr === 'rest' && B.pose.hr === 'rest', hlRest: A.pose.hl === 'rest' && B.pose.hl === 'rest', lapL: A.pose.hl === 'lap' && B.pose.hl === 'lap', lapR: A.pose.hr === 'lap' && B.pose.hr === 'lap', photo: B.key.hold === 'photo', hpOn: lerp(A.key.hp === 'on' ? 1 : 0, B.key.hp === 'on' ? 1 : 0, kk), key: cur };
     }
 
     // ---------- hiệu ứng nhỏ trên đầu (dấu hỏi, mồ hôi…)
@@ -800,7 +904,7 @@
     const inOutCubic = t => { t = clamp(t); return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; };
     // các kiểu chuyển cú máy: lướt êm · giật zoom (đẩy nhanh, hơi vọt rồi hãm) · quét ngang nhanh · «dolly zoom» (nền co giãn ngược người) cho khoảnh khắc xúc động
     const MOVES = { glide: [0.9, smoother], punch: [0.34, outBack], whip: [0.42, inOutCubic], vertigo: [1.9, smoother] };
-    const PROP_POSES = new Set(['hold_up', 'sit_hold_up', 'hold_photo', 'hold_menu', 'stand_cup', 'sit_cup', 'stand_phone', 'sit_phone', 'stand_rail_cup', 'wave_rail_cup']);
+    const PROP_POSES = new Set(['stand_sip','sit_sip','hold_up', 'sit_hold_up', 'hold_photo', 'hold_menu', 'stand_cup', 'sit_cup', 'stand_phone', 'sit_phone', 'stand_rail_cup', 'wave_rail_cup']);
     const EMO_FACES = new Set(['surprise', 'sad', 'laugh', 'worried', 'stiff', 'think']);
     // người đang nói câu thoại trong khoảng [a,b] (giây trong cảnh): caption.says nếu dòng thời gian có ghi, không thì đoán: lời trong ngoặc kép → người kể («me») trừ khi có «he/she said».
     const QUOTE_RE = /[“"‘][^”"’]{2,}[”"’]/;
@@ -1118,11 +1222,11 @@
           const oy = -lift - Math.abs(Math.sin(tt * 3.1 + ph * 1.3 + side)) * 34 * gest + Math.sin(tt * 1.3 + ph * 2 + side) * 3 * (1 - spk);
           return [pt[0] + ox, pt[1] + oy];
         };
-        const o = { x: s.X + sway2, hipY: s.hipY, f: s.f, pal: a.pal, seed: a.seed, legs: s.legs, hl: hand(s.hl, -1, s.hlRest, s.lapL), hr: hand(s.hr, 1, s.hrRest, s.lapR), hold: s.hold, down: s.down, expr: s.expr,
+        const o = { x: s.X + sway2, hipY: s.hipY, f: s.f, pal: a.pal, seed: a.seed, legs: s.legs, hl: hand(s.hl, -1, s.hlRest, s.lapL), hr: hand(s.hr, 1, s.hrRest, s.lapR), hold: s.hold, cupLeft:s.cupLeft, lean:(s.swayLean||0)+s.f*(s.weight||0)+spk*s.f*5, down: s.down, expr: s.expr,
           look: [s.f * 0.4 + sacX, (s.down ? 0.9 : 0.1) + sacY], tilt: s.tilt + wander + Math.sin(tt * 9 + a.idx) * 0.03 * talking + nod * 0.04 - Math.max(0, pop) * 0.05, blink: !forced && blinkOf(a.seed, tt) && !s.expr.shut,
-          t: tt, shrug: s.shrug, cupTilt: s.cupTilt, slump: s.down * 8 - breath * 1.5, headDy: s.down * 24 + Math.sin(tt * 10 + a.idx) * 3 * talking + nod * 7 - breath * 1.1, headDx: -sway2 * 0.35 + Math.sin(tt * 1.1 + ph) * 2, hpOn: s.hpOn, photo: s.photo, talk: talking };
+          t: tt, shrug: s.shrug, cupTilt: s.cupTilt, slump: s.down * 8 - breath * 1.5+(s.weight||0)*.53, headDy: s.down * 24 + Math.sin(tt * 10 + a.idx) * 3 * talking + nod * 7 - breath * 1.1, headDx: -sway2 * 0.35 + Math.sin(tt * 1.1 + ph) * 2, hpOn: s.hpOn, photo: s.photo, talk: talking };
         o.hl = [o.hl[0] + sway2, o.hl[1]]; o.hr = [o.hr[0] + sway2, o.hr[1]];      // chân giữ nguyên chỗ; chỉ thân + tay đưa theo
-        const jump = Math.max(0, pop) * 15 + Math.min(0, pop) * 6;
+        const jump = style.volume ? 0 : Math.max(0, pop) * 15 + Math.min(0, pop) * 6;
         x.save(); x.translate(0, -jump); s.res = drawPerson(o); x.restore();
         if (jump) s.res = Object.assign({}, s.res, { hc: [s.res.hc[0], s.res.hc[1] - jump] });
         if (key.fx) {
@@ -1354,5 +1458,5 @@
     return { setTimeline, drawFrame, drawThumb, thumbFonts, sceneAt, helpers: G, placeSlots: name => Object.assign({}, placeOf(name).slots) };
   }
 
-  return { create, registerPlace, STYLES, ROLES, FACES, POSES, roleOf, faceOf, poseOf, FLOOR, TRANS, vocabulary: () => ({ roles: Object.keys(ROLES), faces: Object.keys(FACES), poses: Object.keys(POSES), places: Object.keys(placeFactories) }) };
+  return { create, registerPlace, plantedGait, STYLES, ROLES, FACES, POSES, roleOf, faceOf, poseOf, FLOOR, TRANS, vocabulary: () => ({ roles: Object.keys(ROLES), faces: Object.keys(FACES), poses: Object.keys(POSES), places: Object.keys(placeFactories) }) };
 });

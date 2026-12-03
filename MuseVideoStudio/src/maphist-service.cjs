@@ -221,7 +221,7 @@ function createMapService({ getSettings = () => ({}), voice = null, ensureAllowe
 
   // Ảnh bìa 16:9 (1920×1080 JPEG ≤ 2 MB, đúng giới hạn YouTube) của video đã có kịch bản: MỘT kiểu duy nhất «Trước / Sau» (giai đoạn đầu | giai đoạn cuối,
   // bản đồ phóng to vào lãnh thổ chính, hai năm RẤT TO, vết nứt tia sét ở giữa). Các kiểu cũ (đối đầu, nhân vật lớn, hoảng loạn) đã bỏ.
-  async function thumbnail({ dir, name, script: rawScript, portrait = '', variant = 0 }) {
+  async function thumbnail({ dir, name, script: rawScript, portrait = '', variant = 0, thumbStyle = '' }) {
     if (state.busy) throw Error('Đang dựng một video bản đồ. Chờ dựng xong rồi tạo thumbnail.');
     await ensureAllowed();
     if (!renderStill) throw Error('Chưa có bộ vẽ ảnh bìa.');
@@ -229,6 +229,7 @@ function createMapService({ getSettings = () => ({}), voice = null, ensureAllowe
     const { script } = Plan.normalizeScript(rawScript, g);
     if (!script.eras.length) throw Error('Kịch bản chưa có giai đoạn nào.');
     const timeline = Plan.compile(script, g, { durations: [], fps: FPS });
+    if(thumbStyle==='atlas')timeline.thumbStyle='atlas';
     let buffer = null, style = '';
     for (const quality of [.92, .86, .8, .72, .64]) {
       const shot = await renderStill({ timeline, raw: await raw(), quality, portrait, variant });

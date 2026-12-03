@@ -37,15 +37,16 @@
   // sit = tư thế ngồi; rail = cần tay vịn (chỉ tàu); table = cần mặt bàn (chỉ quán ăn, văn phòng)
   const POSES = {
     stand: { d: 'đứng thả lỏng' }, stand_rail: { d: 'đứng, một tay nắm tay vịn', rail: 1 }, stand_cup: { d: 'đứng cầm cốc cà phê' }, stand_rail_cup: { d: 'đứng nắm tay vịn, tay kia cầm cốc', rail: 1 },
+    stand_sip: {d:'đứng nhấp một ngụm rồi hạ cốc'}, sit_sip: {sit:1,d:'ngồi nhấc cốc, nhấp một ngụm rồi hạ tay'},
     stand_phone: { d: 'đứng cúi nhìn điện thoại' }, sit: { d: 'ngồi, tay đặt lên đùi', sit: 1 }, sit_phone: { d: 'ngồi cúi nhìn điện thoại', sit: 1 }, sit_table: { d: 'ngồi, hai tay đặt lên bàn', sit: 1, table: 1 },
     sit_cup: { d: 'ngồi cầm cốc trên bàn', sit: 1, table: 1 }, offer: { d: 'đưa tay mời («mời bác ngồi», «đây ạ»)' }, offer_seated: { d: 'ngồi, với tay ra phía trước', sit: 1, table: 1 }, wave: { d: 'vẫy tay (chào, hoặc «không cần đâu»)' },
-    wave_rail_cup: { d: 'vẫy tay trong khi tay kia nắm tay vịn/cầm cốc', rail: 1 }, shrug: { d: 'nhún vai, xòe hai tay' }, point: { d: 'giơ tay chỉ / đang giải thích' }, chest: { d: 'đặt tay lên ngực (xúc động, chân thành)' },
+    wave_rail_cup: { d: 'vẫy tay bằng tay rảnh, tay kia giữ cốc', rail: 1 }, shrug: { d: 'nhún vai, xòe hai tay' }, point: { d: 'giơ tay chỉ / đang giải thích' }, chest: { d: 'đặt tay lên ngực (xúc động, chân thành)' },
     hold_up: { d: 'giơ một vật lên cho người khác xem' }, sit_hold_up: { d: 'ngồi, giơ một vật lên', sit: 1, table: 1 }, hold_photo: { d: 'hai tay cầm tấm ảnh' }, walk: { d: 'đi bộ' }, walk_cane: { d: 'đi bộ chống gậy' },
     stand_cane: { d: 'đứng chống gậy' }, walk_bag: { d: 'đi bộ xách túi' }, stand_bag: { d: 'đứng xách túi' }, hold_menu: { d: 'ngồi cầm thực đơn', sit: 1, table: 1 }, hug_self: { d: 'tự ôm vai (lạnh, cô đơn)' }, sit_slump: { d: 'ngồi gục xuống, mệt mỏi', sit: 1 }
   };
-  const POSE_ALIAS = { standing: 'stand', sitting: 'sit', holding_rail: 'stand_rail', hold_rail: 'stand_rail', hold_cup: 'stand_cup', coffee: 'stand_cup', phone: 'sit_phone', look_phone: 'stand_phone', offer_seat: 'offer', gesture: 'offer', refuse: 'wave', say_no: 'wave', shake: 'wave', walking: 'walk', cane: 'walk_cane', talk: 'point', eat: 'sit_table', drink: 'sit_cup', read_menu: 'hold_menu', show: 'hold_up', photo: 'hold_photo', hand_on_chest: 'chest' };
+  const POSE_ALIAS = { standing: 'stand', sitting: 'sit', holding_rail: 'stand_rail', hold_rail: 'stand_rail', hold_cup: 'stand_cup', coffee: 'stand_cup', phone: 'sit_phone', look_phone: 'stand_phone', offer_seat: 'offer', gesture: 'offer', refuse: 'wave', say_no: 'wave', shake: 'wave', walking: 'walk', cane: 'walk_cane', talk: 'point', eat: 'sit_table', drink: 'sit_sip', read_menu: 'hold_menu', show: 'hold_up', photo: 'hold_photo', hand_on_chest: 'chest' };
   // Tư thế đứng tương đương khi tư thế ngồi không có chỗ ngồi; tư thế thay thế khi bối cảnh không có tay vịn / mặt bàn.
-  const STAND_OF = { sit: 'stand', sit_phone: 'stand_phone', sit_table: 'stand', sit_cup: 'stand_cup', offer_seated: 'offer', sit_hold_up: 'hold_up', hold_menu: 'stand', sit_slump: 'hug_self' };
+  const STAND_OF = { sit: 'stand', sit_phone: 'stand_phone', sit_table: 'stand', sit_cup: 'stand_cup', sit_sip:'stand_sip', offer_seated: 'offer', sit_hold_up: 'hold_up', hold_menu: 'stand', sit_slump: 'hug_self' };
   const NO_RAIL = { stand_rail: 'stand', stand_rail_cup: 'stand_cup', wave_rail_cup: 'wave' };
   const NO_TABLE = { sit_table: 'sit', sit_cup: 'sit', offer_seated: 'sit', sit_hold_up: 'sit', hold_menu: 'sit' };
 
@@ -355,7 +356,7 @@
       `4. «pose» CHỌN TRONG: ${poseList()}.`,
       `5. «face» CHỌN TRONG: ${faceList()}.`,
       '6. «look» (tùy chọn): id người mà nhân vật đang nhìn, hoặc left / right. «fx» (tùy chọn, dùng ít): question, exclaim, idea, sweat, heart, sparkle (hiện trên đầu một lúc). «hp»:"on" (tùy chọn, chỉ young_man) = đeo tai nghe.',
-      `7. «at» CHỌN ĐÚNG TÊN chỗ của bối cảnh cảnh đó (người ngồi dùng chỗ ngồi, người đứng dùng chỗ đứng; hai người không dùng chung một chỗ). Muốn người đi chỗ khác trong cảnh thì beat sau có «at» mới (kèm pose walk).\n   ${used.map(vocabText).join('\n   ')}`,
+      `7. Đừng lặp pose «stand» ở mọi câu: dùng 2–4 nhịp hành động khác nhau bám lời kể, ví dụ đi rồi dừng lại, quay sang người bên cạnh, đưa tay mời hoặc nhấp một ngụm. Chỉ thêm đạo cụ thực sự có trong lời. «at» CHỌN ĐÚNG TÊN chỗ của bối cảnh cảnh đó (người ngồi dùng chỗ ngồi, người đứng dùng chỗ đứng; hai người không dùng chung một chỗ). Muốn người đi chỗ khác trong cảnh thì beat sau có «at» mới (kèm pose walk).\n   ${used.map(vocabText).join('\n   ')}`,
       `8. «cam»: một trong ${Object.keys(CAMS).join(', ')} (${Object.entries(CAMS).map(([k, v]) => `${k} = ${v}`).join('; ')}). Xen kẽ cho đỡ đơn điệu; «close» chỉ dùng cho khoảnh khắc xúc động nhất. «mood» (tùy chọn): warm, cool, sad. «extras» (chỉ cảnh train): số hành khách phụ 0–6.`,
       '9. Giữ đúng bối cảnh, giờ trong ngày và diễn biến của dàn ý; chỉ viết các cảnh được yêu cầu.',
       '10. Chỉ trả lời DUY NHẤT một khối JSON, không viết thêm câu dẫn hay giải thích, đúng khuôn:',

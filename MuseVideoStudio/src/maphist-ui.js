@@ -11,7 +11,7 @@
   const base = file => String(file || '').split(/[\\/]/).pop();
   // Thông báo sau khi tạo thumbnail: nói rõ ra kiểu nào và có chân dung hay không để người dùng biết ngay bản đang chạy có kiểu mới.
   const thumbMessage = r => {
-    const style = { campaign: '«Chiến dịch» (bản đồ + mũi tên + câu hỏi)', clash: '«Đối đầu» (hai phe)', beforeafter: '«Trước / Sau»' }[r.style] || '';
+    const style = { atlas:'«Bản đồ nổi bật»', campaign: '«Chiến dịch» (bản đồ + mũi tên + câu hỏi)', clash: '«Đối đầu» (hai phe)', beforeafter: '«Trước / Sau»' }[r.style] || '';
     const head = (r.again ? 'Đã tạo lại thumbnail (lần ' + ((r.variant || 0) + 1) + ')' : 'Đã tạo thumbnail') + ' 1920×1080' + (style ? ' kiểu ' + style : '');
     const who = r.figure ? String(r.figure).split(',')[0] : 'nhân vật';
     if (r.portrait && r.again && !r.newPortrait) return head + ', chân dung ' + who + (r.note ? '. ' + r.note : ' (dùng lại ảnh cũ).');
@@ -251,12 +251,14 @@
         if (meta.status === 'done') {
           actions.append(button('Lưu video…', 'primary', async () => { const r = await call('mapSave', { runId: id }); if (r && r.file) toast('Đã lưu video: ' + r.file); }));
           actions.append(button('Mở video', 'secondary', () => call('mapReveal', { runId: id })));
-          actions.append(button(thumbBusy === id ? 'Đang tạo thumbnail…' : meta.thumb ? 'Tạo lại thumbnail' : 'Tạo thumbnail 16:9', 'secondary', async () => {
+          const makeThumb = (style='') => async () => {
             thumbBusy = id; runsKey = ''; render(lastState);
-            if (meta.thumb) toast('Đang tạo lại thumbnail: đổi kiểu và nhờ Muse vẽ chân dung mới, mất khoảng 1–3 phút. Ảnh cũ giữ nguyên tới khi xong.');
-            try { const r = await call('mapThumb', { runId: id }); if (r) toast(thumbMessage(r)); }
+            if (meta.thumb) toast('Đang tạo lại thumbnail: đổi bố cục và thử vẽ chân dung mới nếu có nhân vật. Ảnh cũ giữ nguyên tới khi xong.');
+            try { const r = await call('mapThumb', { runId: id, ...(style ? { style } : {}) }); if (r) toast(thumbMessage(r)); }
             finally { thumbBusy = ''; await refresh(); }
-          }, busy || Boolean(thumbBusy)));
+          };
+          actions.append(button(thumbBusy === id ? 'Đang tạo thumbnail…' : meta.thumb ? 'Tạo lại thumbnail' : 'Tạo thumbnail 16:9', 'secondary', makeThumb(), busy || Boolean(thumbBusy)),
+            button('Thumb bản đồ nổi bật', 'secondary', makeThumb('atlas'), busy || Boolean(thumbBusy)));
           if (meta.thumb) actions.append(button('Lưu thumbnail…', 'primary', async () => { const r = await call('mapSave', { runId: id, thumb: true }); if (r && r.file) toast('Đã lưu thumbnail: ' + r.file); }), button('Mở thumbnail', 'secondary', () => call('mapReveal', { runId: id, thumb: true })));
         } else actions.append(button('Mở thư mục', 'secondary', () => call('mapReveal', { runId: id })));
         const del = button('Xóa', 'secondary', async () => {

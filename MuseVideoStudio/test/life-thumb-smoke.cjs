@@ -79,6 +79,12 @@ function sampleScript() {
     const calls = name => page.evaluate(n => window.calls.filter(c => c.name === n), name);
     await page.waitForSelector('#lifeRuns .restoreRun');
     assert.equal(await page.locator('#lifePanel').isVisible(), true);
+    const workers=page.locator('#lifeWorkers');
+    assert.deepEqual(await workers.locator('option').evaluateAll(x=>x.slice(-2).map(v=>v.value)),['12','16']);
+    await workers.selectOption('16', {force:true});
+    await page.locator('#lifeRuns button:has-text("Dựng lại")').click();
+    assert.equal((await calls('lifeRender')).at(-1).data.workers,16);
+
     assert.equal(await page.locator('#lifeRuns .lifeThumbs').count(), 0, 'chưa vẽ thì chưa có thư viện ảnh bìa');
     const make = page.locator('#lifeRuns button:has-text("Tạo 3 ảnh bìa")');
     assert.equal(await make.count(), 1, 'có nút tạo ảnh bìa trên thẻ truyện');
