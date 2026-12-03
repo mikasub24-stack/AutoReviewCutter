@@ -1553,6 +1553,85 @@
       c.beginPath();c.arc(x,y,r+8+5*Math.sin(age*3),0,TAU);c.stroke();
       c.restore();
     }
+    // These are illustrative civilians, not portraits, uniforms or a reenactment.
+    function periodPerson(c,x,y,s,body,variant,t){
+      const compact=variant===1, walk=body==='civilian', stride=walk?Math.sin(t*5+variant*1.5)*5:0;
+      const coat=variant===2?'#8d523f':variant===1?'#49717b':'#8d6d49', dark='#26323a', skin=['#d8a179','#bc886d','#e6b08b'][variant];
+      const shape=(pts,color,outline=dark)=>{c.beginPath();c.moveTo(...pts[0]);for(const p of pts.slice(1))c.lineTo(...p);c.closePath();c.fillStyle=color;c.fill();if(outline){c.strokeStyle=outline;c.lineWidth=1.4;c.stroke();}};
+      const oval=(x,y,a,b,color)=>{c.fillStyle=color;c.beginPath();c.ellipse(x,y,a,b,0,0,TAU);c.fill();};
+      c.save();c.translate(x,y+Math.sin(t*2+variant)*1.3);c.scale(s*(compact?.88:1),s);c.lineJoin='round';
+      oval(0,0,23,3,'rgba(12,21,26,.4)');
+      c.strokeStyle='#393431';c.lineWidth=8;c.lineCap='round';
+      for(const d of [-1,1]){c.beginPath();c.moveTo(d*7,-27);c.lineTo(d*9+d*stride,-5);c.lineTo(d*9+d*stride+4,-5);c.stroke();}
+      if(body==='draped'){
+        shape([[-9,-70],[-23,-56],[-27,-15],[15,-9],[17,-48],[9,-67]],coat);
+        shape([[-12,-69],[12,-64],[10,-50],[-7,-42],[-22,-49]],'#dcc99d');
+        shape([[-15,-49],[-20,-19],[-8,-16],[1,-44]],'#ffffff28',null);
+      } else if(body==='longrobe'){
+        shape([[-10,-70],[-23,-56],[-17,-41],[-12,-46],[-24,-7],[24,-7],[13,-43],[22,-39],[26,-54],[10,-69]],coat);
+        shape([[-10,-70],[6,-66],[18,-12],[7,-12],[-3,-57]],'#d8b17c');
+        shape([[-13,-47],[14,-47],[16,-42],[-14,-42]],dark);
+      } else if(body==='fitted'){
+        shape([[-13,-69],[-23,-52],[-14,-43],[-18,-24],[-3,-26],[1,-37],[11,-24],[20,-27],[13,-52],[23,-44],[18,-64],[10,-69]],coat);
+        shape([[-11,-68],[-2,-60],[2,-51],[8,-67]],'#e2d5a9');
+        for(let i=0;i<3;i++)oval(5,-56+i*5,1.6,1.6,'#edbd72');
+      } else {
+        shape([[-12,-70],[-20,-62],[-25,-40],[-16,-37],[-12,-43],[-15,-28],[16,-27],[14,-42],[18,-37],[25,-42],[18,-64],[10,-70]],coat);
+        shape([[-6,-69],[4,-67],[10,-33],[-7,-31]],'#d4b795');
+        if(walk){shape([[-15,-60],[-12,-61],[16,-40],[13,-36]],'#493c34');shape([[9,-46],[24,-45],[25,-28],[9,-28]],'#a08055');}
+      }
+      oval(0,-80,12,15,skin);
+      oval(4,-82,1.35,1.4,dark);oval(-4,-82,1.35,1.4,dark);
+      c.strokeStyle='#805746';c.lineWidth=1.2;c.beginPath();c.moveTo(-3,-75);c.quadraticCurveTo(0,-73,3,-75);c.stroke();
+      if(body==='longrobe'){oval(0,-92,16,7,'#d1c09e');oval(0,-87,15,3,'#eee0bf');}
+      else if(body==='fitted'){shape([[-20,-89],[-13,-93],[-9,-102],[8,-102],[12,-93],[20,-89]],dark);}
+      else if(body==='civilian'){shape([[-14,-88],[-11,-98],[6,-98],[13,-92],[19,-89],[12,-87]],variant===2?'#b3956e':dark);}
+      else {c.fillStyle='#493a32';c.beginPath();c.ellipse(0,-86,12,10,0,Math.PI,TAU);c.fill();}
+      c.restore();
+    }
+    function periodBanner(c,b,x,y,w,h,t){
+      c.save();c.translate(x,y);
+      if(!b){
+        c.fillStyle='#5c6b72';c.fillRect(0,0,w,h);c.setLineDash([5,4]);
+        c.strokeStyle='#d7dee0';c.lineWidth=2;c.strokeRect(0,0,w,h);c.setLineDash([]);
+        text(c,'?',w/2,h*.69,{size:h*.8,weight:700,fill:'#f3ece1'});c.restore();return;
+      }
+      const bob=2*Math.sin(t*2.1);c.transform(1,bob/w,0,1,0,0);
+      const colors=b.colors;c.fillStyle=colors[0];c.fillRect(0,0,w,h);
+      c.fillStyle=colors[1]||colors[0];
+      if(b.pattern==='h'||b.pattern==='v'){
+        const n=colors.length;colors.forEach((col,i)=>{c.fillStyle=col;if(b.pattern==='h')c.fillRect(0,h*i/n,w,h/n+.3);else c.fillRect(w*i/n,0,w/n+.3,h);});
+      } else if(b.pattern==='disc'){c.beginPath();c.arc(w/2,h/2,h*.28,0,TAU);c.fill();}
+      else if(b.pattern==='cross'){c.fillRect(0,h*.42,w,h*.16);c.fillRect(w*.45,0,w*.1,h);}
+      else if(b.pattern==='saltire'){c.save();c.beginPath();c.rect(0,0,w,h);c.clip();c.strokeStyle=colors[1];c.lineWidth=h*.18;c.beginPath();c.moveTo(0,0);c.lineTo(w,h);c.moveTo(w,0);c.lineTo(0,h);c.stroke();c.restore();}
+      else if(b.pattern==='quartered'){c.fillRect(w/2,0,w/2,h/2);c.fillRect(0,h/2,w/2,h/2);}
+      else if(b.pattern==='star'){
+        c.beginPath();for(let i=0;i<10;i++){const a=i*Math.PI/5-Math.PI/2,r=h*(i%2?.15:.34);c.lineTo(w*.5+Math.cos(a)*r,h*.5+Math.sin(a)*r);}c.closePath();c.fill();
+      }
+      c.strokeStyle='#e9dac1';c.lineWidth=1.4;c.strokeRect(0,0,w,h);c.restore();
+    }
+    function historyPanel(c,st,t){
+      const current=st.prev&&st.local<st.era.historyAt?st.prev:st.era, look=current.historyLook||{};
+      const parties=current.realms.filter(r=>r.units.length).slice(0,3);
+      if(!parties.length)return;
+      const u=Math.min(width/1300,1.3), panelW=336, panelH=210, vn=tl.lang==='vi';
+      c.save();c.translate(width-(panelW+36)*u,height*(tall?.24:.24));c.scale(u,u);
+      const gradient=c.createLinearGradient(0,0,330,210);gradient.addColorStop(0,'#273746');gradient.addColorStop(1,'#19252f');
+      c.fillStyle=gradient;c.beginPath();c.roundRect(0,0,panelW,panelH,17);c.fill();c.strokeStyle='#c6a46c';c.lineWidth=1.5;c.stroke();
+      text(c,current.label,15,33,{align:'left',size:24,weight:900,fill:'#f4d598'});
+      const variant=look.cast==='delegates'?2:0;
+      periodPerson(c,238,162,.97,look.body,variant,t);
+      periodPerson(c,288,162,look.cast==='family'?.64:.83,look.body,look.cast==='delegates'?0:1,t+.6);
+      for(const [i,r] of parties.entries()){
+        const y=49+36*i;
+        periodBanner(c,r.banner,16,y,39,24,t+i);
+        c.save();c.beginPath();c.rect(61,y-4,148,29);c.clip();
+        text(c,r.name,62,y+18,{size:15,align:'left',weight:700,fill:'#f4ebd9'});c.restore();
+      }
+      c.strokeStyle='#7a7165';c.beginPath();c.moveTo(16,170);c.lineTo(319,170);c.stroke();
+      text(c,vn?'Trang phục minh họa • ? = chưa có mẫu cờ':'Illustrative clothing • ? = flag undocumented',16,193,{align:'left',size:12.5,fill:'#ded7cc'});
+      c.restore();
+    }
     function drawFrame(t, opts = {}) {
       const started = typeof performance !== 'undefined' ? performance.now() : Date.now();
       if (profile) lapAt = performance.now();
@@ -1560,6 +1639,10 @@
       const opening=open ? tl.eras.find(e=>e.proof && (tl.storyMode==='borders'?e.proof.action==='compare':tl.storyMode==='conflict'?e.proof.action==='control':true)) : null;
       const st = Plan.stateAt(tl, opening ? opening.start+opening.proof.at+opening.proof.dur*(.24+.29*t/tl.introEnd) : t);
       if (opts.cam) st.cam = opts.cam;
+      const conflict = tl.storyMode==='conflict', waitHistory=conflict&&st.prev&&st.local<st.era.historyAt;
+      const mapState = !conflict ? st : waitHistory
+        ? {...st,era:st.prev,prev:st.prev,local:st.prev.dur}
+        : {...st,local:Math.max(0,st.local-(st.era?.historyAt||0))};
       const compare = compareAt(st,opts);
       if (opts.shift || opts.spanMul) { const span = st.cam.span * (opts.spanMul || 1); st.cam = { ...st.cam, span, lon: st.cam.lon - span * (opts.shift || 0) }; }
       const cam = st.cam, pr = projector(cam);
@@ -1577,8 +1660,8 @@
       sc.drawImage(land, 0, 0, width, height); lap('landBlit', sc);
       if (cartoon) Cart.clouds(sc, width, height, t, .38);
       if (st.era) {
-        const local = st.local, parts = tl.storyMode==='city'&&!opts.bare ? {removed:[],stable:[],added:[]} : partsFor(st);
-        const g = clamp((local - GROW_DELAY) / GROW, 0, 1), grow = easeOut(g);
+        const local = st.local, partLocal=mapState.local, parts = tl.storyMode==='city'&&!opts.bare ? {removed:[],stable:[],added:[]} : partsFor(mapState);
+        const g = conflict && st.era.historyAt ? clamp(partLocal / Math.min(GROW,st.era.dur-st.era.historyAt),0,1) : clamp((partLocal - GROW_DELAY) / GROW, 0, 1), grow = easeOut(g);
         const group = docu ? docuGroup : cartoon ? toonGroup : drawGroup;
         if (compare) {
           if (!compareCanvas) compareCanvas=mkSize(width,height);
@@ -1587,7 +1670,7 @@
           for (const r of st.prev.realms) if(r.units?.length) group(before,r.units,r,pr);
         }
         const popOf = realm => opts.pops ? (opts.pops[realm && realm.name] || null) : opts.pop;   // ảnh bìa «Đối đầu»: mỗi phe một nhân vật riêng
-        for (const p of parts.removed) group(sc, p.keys, p.realm, pr, { alpha: 1 - clamp(local / 1.1, 0, 1), rise: 1 - clamp(local / .9, 0, 1), pop: popOf(p.realm) });
+        for (const p of parts.removed) group(sc, p.keys, p.realm, pr, { alpha: 1 - clamp(partLocal / 1.1, 0, 1), rise: 1 - clamp(partLocal / .9, 0, 1), pop: popOf(p.realm) });
         for (const p of parts.stable) group(sc, p.keys, p.realm, pr, { pop: popOf(p.realm) });
         for (const p of parts.added) {
           const b = boxOf(p.keys, pr);
@@ -1600,9 +1683,9 @@
         if (!opts.noMarkers && !['conflict','borders','city'].includes(tl.storyMode)) st.era.routes.forEach((r,i)=>
           ['migration','trade'].includes(tl.storyMode) ? mobility(sc,r,pr,st,t,i) : drawRoute(sc,r,pr,local,t, !opts.bare && st.era.proof?.action==='route' && st.era.proof.index===i ? st.era.proof : null));   // noMarkers: ảnh bìa «Chiến dịch» tự vẽ mũi tên, không lẫn tuyến / biểu tượng của kịch bản
         if (tl.storyMode==='city' && !opts.bare && !opts.noMarkers) citySites(sc,st,pr,t);
-        else if (!opts.noMarkers) st.era.markers.forEach((m, i) => drawMarker(sc, opts.clean ? { ...m, name: '' } : m, pr, local, i, t, !opts.bare && st.era.proof?.action==='place' && st.era.proof.index===i ? st.era.proof.at : null));
+        else if (!opts.noMarkers && !waitHistory) st.era.markers.forEach((m, i) => drawMarker(sc, opts.clean ? { ...m, name: '' } : m, pr, local, i, t, !opts.bare && st.era.proof?.action==='place' && st.era.proof.index===i ? st.era.proof.at : null));
         const spots = st.era.markers.map(m => pr.P(m.at[0], m.at[1]));
-        if (!compare && tl.storyMode!=='city') st.era.realms.forEach((r, ri) => {
+        if (!compare && !conflict && tl.storyMode!=='city') st.era.realms.forEach((r, ri) => {
           if (docu) { if (!opts.clean) docuRealm(sc, r, pr, local, st); return; }
           if (cartoon) { toonRealm(sc, r, pr, spots, local, t, opts, st.index); return; }
           if ((opts.pop || opts.pops) && opts.clean) { if (!opts.noFace) popFace(sc, r, pr, spots, t, opts); return; }
@@ -1620,7 +1703,7 @@
           if(u>0&&u<1)markChange(sc,[...parts.added,...parts.removed].flatMap(g=>g.keys),pr,Math.min(1,u*8,(1-u)*7));
         }
         if (!opts.clean && !opts.bare) {
-          drawChibis(sc, st, pr, spots, local, t, key);
+          if(!conflict) drawChibis(sc, st, pr, spots, local, t, key);
           spotBeat(sc,st,pr);
         }
       }
@@ -1647,6 +1730,7 @@
         ctx.save();ctx.fillStyle='rgba(16,28,36,.9)';ctx.beginPath();
         ctx.roundRect(38,35,Math.min(width-76,len+52),fs+28,10);ctx.fill();
         text(ctx,title,60,fs+39,{size:fs,weight:700,align:'left',fill:'#fff0cc'});ctx.restore();
+        if(conflict)historyPanel(ctx,st,t);
         if(compare)overlayCompare(ctx,st,compare.div,compare.f);
         stats.frames++;stats.ms+=(typeof performance!=='undefined'?performance.now():Date.now())-started;return st;
       }
@@ -1668,6 +1752,7 @@
         if (st.phase !== 'outro') captionCard(ctx, st.era, Plan.subtitleAt(st.era, local), easeOut((local - .3) / .6) * easeOut(clamp((st.era.dur - local) / .35, 0, 1)));
         else drawOutro(ctx, st);
       }
+      if(conflict && st.phase==='era' && !opts.clean) historyPanel(ctx,st,t);
       if(compare) overlayCompare(ctx,st,compare.div,compare.f);
       lap('hud', ctx);
       const done = typeof performance !== 'undefined' ? performance.now() : Date.now();

@@ -361,6 +361,24 @@
     visual.onchange=updateProof; nar.addEventListener('input',updateProof);updateProof();
     visualRow.append(field('Điểm nhấn trên bản đồ',visual),field('Lúc lời kể nhắc đến',cue));
     card.append(visualRow,tip);
+    const conflict=edit.script.storyMode==='conflict';
+    const historySelect=(options,value,change)=>{
+      const select=node('select');
+      for(const [id,label] of Object.entries(options))select.append(Object.assign(node('option','',label),{value:id}));
+      select.value=value;select.onchange=()=>change(select.value);return select;
+    };
+    if(conflict){
+      const row=node('div','mapRow');
+      const patch=change=>{era.historyLook={...era.historyLook,...change};};
+      const cue=textInput(era.historyCue,'Dán đúng cụm trong lời đọc',v=>{era.historyCue=v;refreshCue();});cue.maxLength=120;
+      const hint=node('small','hint','');
+      const refreshCue=()=>{const v=cue.value.trim();hint.textContent=v && (v.length<5||!nar.value.toLocaleLowerCase().includes(v.toLocaleLowerCase()))?'Cụm từ chưa khớp lời đọc. Cờ sẽ đổi gần đầu giai đoạn.':'Cờ, năm và dáng người đổi cùng lúc. Trang phục chỉ là minh họa.';};nar.addEventListener('input',refreshCue);refreshCue();
+      row.append(field('Trang phục thời kỳ',historySelect(Plan.HISTORY_LOOKS,era.historyLook?.body||'plain',body=>patch({body}))),
+        field('Dáng nhân vật',historySelect({residents:'Người dân',family:'Gia đình',delegates:'Đại diện'},era.historyLook?.cast||'residents',cast=>patch({cast}))),
+        field('Cụm lời đổi sang mốc mới',cue));
+      card.append(row,hint);
+    }
+
 
     // thế lực + vùng tô
     const realms = node('div', 'mapRealms'), drawRealms = () => {
@@ -370,10 +388,26 @@
         const mood = node('select'); for (const m of Plan.MOODS) { const o = document.createElement('option'); o.value = m; o.textContent = { happy: 'Vui', proud: 'Tự hào', tired: 'Mệt', angry: 'Giận', sad: 'Buồn', calm: 'Bình thản' }[m]; mood.append(o); }
         mood.value = r.mood || 'happy'; mood.onchange = () => { r.mood = mood.value; };
         const color = node('input'); color.type = 'color'; color.value = r.colors && r.colors[0] && /^#[0-9a-f]{6}$/i.test(r.colors[0]) ? r.colors[0] : (r.color || '#b5412f'); color.oninput = () => { r.color = color.value; r.colors = [color.value]; r.flag = 'solid'; };
+        if(conflict)color.title='Màu vùng trên bản đồ, không phải màu cờ';
         const face = node('input'); face.type = 'checkbox'; face.checked = r.face !== false; face.onchange = () => { r.face = face.checked; };
         const faceLabel = node('label', 'checkLine'); faceLabel.append(face, node('span', '', 'Lá cờ có mặt'));
         const rm = button('✕', 'secondary', () => { era.realms.splice(k, 1); drawRealms(); });
         line.append(textInput(r.name, 'Tên', v => { r.name = v; }, 'mapRealmName'), regions, mood, color, faceLabel, rm);
+        if(conflict){
+          const details=node('details','mapHistoryBanner'), summary=node('summary','','Cờ của '+r.name+' tại mốc này');details.append(summary);
+          line.querySelector('.mapRealmName').addEventListener('input',()=>{summary.textContent='Cờ của '+r.name+' tại mốc này';});
+          const years=node('div','mapRow');
+          const changes=patch=>{r.banner={...r.banner,...patch};};
+          const patterns={'':'Không có mẫu cờ',solid:'Một màu',h:'Sọc ngang',v:'Sọc dọc',disc:'Hình tròn giữa',cross:'Chữ thập',saltire:'Chữ thập chéo',star:'Sao',quartered:'Chia bốn ô'};
+          const pattern=historySelect(patterns,r.banner?.pattern||'',value=>changes({pattern:value}));
+          const palette=textInput((r.banner?.colors||[]).join(', '),'#RRGGBB, #RRGGBB',v=>changes({colors:v.split(',').map(x=>x.trim()).filter(Boolean)}));
+          const from=textInput(r.banner?.from??'','Ví dụ: 1800',from=>changes({from}));
+          const through=textInput(r.banner?.through??'','Ví dụ: 1850',through=>changes({through}));
+          const source=textInput(r.banner?.source||'','Bỏ trống nếu không chắc',source=>changes({source}));source.maxLength=180;
+          years.append(field('Mẫu',pattern),field('Màu cờ (khác màu bản đồ)',palette),field('Dùng từ năm',from),field('Dùng đến năm',through));
+          details.append(years,field('Tài liệu tham chiếu',source),node('small','hint','Nếu thiếu tham chiếu, mẫu màu hợp lệ hoặc năm nằm ngoài khoảng trên, video hiển thị “?” thay cho cờ.'));
+          line.append(details);
+        }
         if (r.unknown && r.unknown.length) line.append(node('p', 'restoreRunText warn', 'Không tìm thấy trên bản đồ: ' + r.unknown.join(', ') + '. Sửa tên cho khớp tên nước/tỉnh trong dữ liệu (tên tiếng Anh hoặc tên bản địa).'));
         return line;
       }), button('+ Thêm thế lực', 'secondary', () => { era.realms.push({ name: 'New realm', regions: [], circles: [], color: Plan.PALETTE[era.realms.length % Plan.PALETTE.length], colors: [Plan.PALETTE[era.realms.length % Plan.PALETTE.length]], flag: 'solid', mood: 'calm', face: false }); drawRealms(); }));
@@ -440,7 +474,7 @@
       previewEra=i;
       const seek=$('mapPreviewTime'),play=$('mapPreviewPlay');
       seek.max=String(Math.floor((e.dur-.06)*20)/20);
-      seek.value=String(e.cut?.editorial ? e.cut.at+e.cut.dur*.43 : e.proof ? e.proof.at+e.proof.dur*.46 : Math.min(e.dur-1.2,7));
+      seek.value=String(e.cut?.editorial ? e.cut.at+e.cut.dur*.43 : e.proof ? e.proof.at+e.proof.dur*.46 : e.historyAt!=null ? Math.min(e.dur-.1,e.historyAt+.4) : Math.min(e.dur-1.2,7));
       const label='Phát thử (không tiếng)';
       const stop=()=>{if(previewRAF)cancelAnimationFrame(previewRAF); previewRAF=0; play.textContent=label;};
       const draw=()=>{const at=+seek.value;previewDraw.lib.drawFrame(e.start+at);

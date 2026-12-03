@@ -34,6 +34,12 @@ const base={title:'The Shores of Alder Bay',country:'Portugal',lang:'en',theme:'
   for(const [mode,label,action] of fmt){
     const r=await page.evaluate(async({raw,base,mode,label,exportVideo})=>{
       const g=maphistGeo.build(raw),f=structuredClone(base);f.storyMode=mode;
+      if(mode==='conflict'){
+        f.eras[0].historyLook={body:'longrobe',cast:'delegates'};
+        f.eras[1].historyLook={body:'civilian',cast:'family'};
+        f.eras[1].historyCue='Two towns establish a connection';
+        for(let i=0;i<2;i++)f.eras[i].realms[0].banner={pattern:i?'v':'cross',colors:i?['#e7c467','#4275af']:['#b43e45','#fce9ad'],from:f.eras[i].year,through:f.eras[i].year,source:'Synthetic test only'};
+      }
       if(mode==='migration')f.eras[1].routes=f.eras[1].routes.slice(0,1);
       const {script}=maphistPlan.normalizeScript(f,g);
       const tl=maphistPlan.compile(script,g,{durations:[12,24]});const e=tl.eras[1],b=e.proof;
@@ -54,12 +60,29 @@ const base={title:'The Shores of Alder Bay',country:'Portugal',lang:'en',theme:'
         const at=mode==='city'?e.start+1.05+i/28*5.7:e.start+b.at+.05+i/28*b.dur;
         events.push(await draw(at));
       }
+      let before,after,history;
+      if(mode==='conflict'){
+        before=await draw(e.start+b.at-.5);after=await draw(e.start+b.at+.5);
+        const past=maphistPlan.stateAt(tl,e.start+b.at-.02), now=maphistPlan.stateAt(tl,e.start+b.at+.02);
+        history=[maphistPlan.counterAt(past).year,maphistPlan.counterAt(now).year,b.cue];
+        if(exportVideo){
+          for(let i=0;i<48;i++){
+            const at=e.start+b.at-1.7+i/8;
+            events[i]=await draw(at);
+          }
+        }
+      }
       await MapRender.frame(.91,.8);
-      return {proof:b.action,routes:e.routes,city:e.view,mode:tl.storyMode,intro:tl.introEnd,cover,events};
+      return {proof:b.action,routes:e.routes,city:e.view,mode:tl.storyMode,intro:tl.introEnd,cover,events,before,after,history};
     },{raw,base,mode,label,exportVideo:Boolean(out)});
     assert.equal(r.mode,mode);assert.equal(r.proof,action);assert.ok(r.intro<2);
     if(mode==='migration')assert.equal(r.routes[0].cart,true);
-    if(mode==='conflict')assert.equal(r.routes.length,0);
+    if(mode==='conflict'){
+      assert.equal(r.routes.length,0);
+      assert.deepEqual(r.history,[1810,1850,'Two towns establish a connection']);
+      assert.notEqual(r.before,r.after);
+      if(out)for(const [i,frame] of r.events.entries())await fs.writeFile(path.join(out,'period-'+String(i).padStart(3,'0')+'.jpg'),Buffer.from(frame,'base64'));
+    }
     if(mode==='city')assert.ok(r.city.span<10);
     assert.ok(!seen.has(r.cover));seen.add(r.cover);
     if(out){await fs.writeFile(path.join(out,mode+'.jpg'),Buffer.from(r.cover,'base64'));

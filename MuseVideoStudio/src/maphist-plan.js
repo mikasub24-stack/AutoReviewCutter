@@ -179,11 +179,28 @@
   };
   const MOODS = ['happy', 'proud', 'tired', 'angry', 'sad', 'calm', 'shock'];   // shock: mặt choáng (do bản vẽ tự suy ra khi thế lực mất đất; kịch bản cũng có thể viết)
   const FLAGS = ['solid', 'h', 'v', 'disc', 'cross'];
+  const HISTORY_LOOKS = {plain:'Trung tính', draped:'Áo vải choàng', longrobe:'Áo dài và khăn đội', fitted:'Áo khoác ôm và mũ', civilian:'Áo khoác, quần và túi vải'};
+  const BANNER_PATTERNS = {solid:1,h:2,v:2,disc:2,cross:2,saltire:2,star:2,quartered:2};
+  // Map colors are editorial; historical banners are separate and never inferred from them.
+  function historyBanner(raw, year) {
+    if (!raw || !Object.hasOwn(BANNER_PATTERNS,raw.pattern)) return null;
+    const bound = v => /^-?\d{1,5}$/.test(String(v ?? '').trim()) ? Number(v) : null;
+    const from = bound(raw.from), through = bound(raw.through), source = flat(raw.source).slice(0,180);
+    if (!source || from == null || through == null || year < from || year > through) return null;
+    const colors = (Array.isArray(raw.colors)?raw.colors:[]).slice(0,3).map(c=>hex(c,''));
+    if (colors.length < BANNER_PATTERNS[raw.pattern] || colors.some(c=>!c) || (colors.length>1 && new Set(colors).size<2)) return null;
+    return { pattern:raw.pattern, colors, from, through, source };
+  }
+  function historyLook(raw) {
+    const b = Object.hasOwn(HISTORY_LOOKS,raw?.body) ? raw.body : 'plain';
+    const cast = ['family','residents','delegates'].includes(raw?.cast) ? raw.cast : 'residents';
+    return {body:b,cast};
+  }
   const THEMES = ['cartoon', 'classic', 'docu'];   // kiểu hình video: hoạt hình sáng (mặc định), atlas cổ, tài liệu tối
   // Video formats describe what the viewer sees, separately from the subject.
   const VIDEO_FORMATS = {
     migration:{label:'Di cư',kind:'explore',hint:'Đoàn người đi theo tuyến và đến từng nơi định cư.',topics:['The Austronesian Migrations','The Great Migration to Northern US Cities','How Polynesian Voyagers Settled the Pacific','The Irish Diaspora']},
-    conflict:{label:'Chiến tranh',kind:'war',hint:'Thay đổi vùng kiểm soát, các mốc và hệ quả với người dân.',topics:["The Hundred Years’ War: How Borders Changed",'The End of the Thirty Years’ War','The Cost of War: Displacement and Reconstruction','The Congress of Vienna and Postwar Europe']},
+    conflict:{label:'Chiến tranh',kind:'war',hint:'Cờ và tạo hình nhân vật theo từng mốc, cùng thay đổi vùng kiểm soát.',topics:["The Hundred Years’ War: How Borders Changed",'The End of the Thirty Years’ War','The Cost of War: Displacement and Reconstruction','The Congress of Vienna and Postwar Europe']},
     trade:{label:'Thương mại',kind:'explore',hint:'Nhiều cảng và chợ nối thành mạng; kiện hàng đi qua từng tuyến.',topics:['Silk Road Trade Networks','The Spice Trade Across the Indian Ocean','The Hanseatic Trading Cities','Salt and Gold Across the Sahara']},
     borders:{label:'Biên giới',kind:'country',hint:'Gạt trước/sau cùng góc nhìn, viền rõ phần đất đổi chủ.',topics:['The Rise and Fall of the Khmer Empire','How the Italian States Unified','The Borders of the Byzantine Empire','The Changing Borders of Vietnam']},
     city:{label:'Thành phố',kind:'country',hint:'Zoom vào một đô thị; cảng, cầu, ga và khu phố xuất hiện qua từng mốc.',topics:['How Amsterdam Grew Around Its Canals','From a Port to a City: Singapore','How London Grew Along the Thames','How Paris Changed With Its Railway Stations']}
@@ -200,7 +217,7 @@
   const storyModeOf = v => Object.hasOwn(STORY_MODES,v) ? v : 'classic';
   const STORY_BRIEFS = {
     migration:'DI CƯ: kể theo nhóm dân cư cụ thể, vì sao rời đi, đi qua đâu và tạo cộng đồng mới ở đâu. Mỗi chặng dùng route chỉ khi có căn cứ địa lý; ship:false cho tuyến bộ, true cho tuyến biển; cart:true chỉ nếu thực sự có xe chở đồ. Đặt settled:true ở route chỉ khi nơi đến thực sự trở thành nơi định cư, không phải ghé qua. Không tô vùng như một cuộc chinh phục.',
-    conflict:'CHIẾN TRANH: dùng các mốc đủ rộng để thấy ai quản lý vùng nào và hệ quả đối với dân cư; giữ nhất quán màu các bên. Chỉ mô tả ở cấp vùng và mốc lịch sử, tập trung thay đổi quyền kiểm soát, sơ tán, ngoại giao và hậu quả. Không mô tả đường hành quân, chiến thuật hay tái hiện tấn công. routes để rỗng. Không bịa ranh giới hay tô hành lang để ngụ ý kiểm soát.',
+    conflict:'CHIẾN TRANH: dùng các mốc đủ rộng để thấy ai quản lý vùng nào và hệ quả đối với dân cư; giữ nhất quán màu các bên. Chỉ mô tả ở cấp vùng và mốc lịch sử, tập trung thay đổi quyền kiểm soát, sơ tán, ngoại giao và hậu quả. Không mô tả đường hành quân, chiến thuật hay tái hiện tấn công. routes để rỗng. Không bịa ranh giới hay tô hành lang để ngụ ý kiểm soát. Dùng "historyCue" chép nguyên cụm lời khi chuyển sang mốc mới. Ghi "historyLook":{"body":"plain|draped|longrobe|fitted|civilian","cast":"family|residents|delegates"} theo trang phục dân sự, đúng nơi và thời; nếu không chắc ghi plain. Mỗi realm có thể thêm "banner":{"pattern":"solid|h|v|disc|cross|saltire|star|quartered","colors":["#hex","#hex"],"from":năm,"through":năm,"source":"tên tài liệu hoặc trang lưu trữ thật"}. Kiểm tra cờ theo từng phe và đúng năm. Không suy ra cờ từ màu bản đồ, không lấy cờ hiện tại để gán ngược. Nếu không chắc về hình, niên đại hoặc nguồn, bỏ banner. Màu bản đồ "color" hay "colors" chỉ để phân biệt phe.',
     trade:'MẠNG THƯƠNG MẠI: xoay quanh một hàng hóa hay hệ thống trao đổi cụ thể. Đưa các cảng/chợ vào markers và các nhánh có căn cứ vào routes; có thể ghi label tên hàng/tuyến. Không thêm tuyến chỉ để đủ số; không ngụ ý khối lượng nếu không có số liệu.',
     borders:'BIÊN GIỚI: chọn mốc trước và sau một thay đổi lãnh thổ có thật. Ghi đầy đủ vùng của từng bên và giữ name, màu nhất quán qua các mốc. Không dùng đường di chuyển, không biến chỗ đổi tên thành đất đổi chủ. Khu vực tranh chấp phải diễn đạt thận trọng.',
     city:'THÀNH PHỐ: chỉ chọn một đô thị và khu vực lân cận. Địa danh cần đúng khu vực; mốc trước không được có công trình chưa xây. Với marker của công trình, thêm site: bridge (cầu), port (cảng), rail (ga), district (khu phố); vẫn ghi đúng label và tọa độ thực. Không dùng biên giới quốc gia thay cho phạm vi đô thị, không bịa hình dạng thành phố.',
@@ -421,7 +438,7 @@
   }
   function mapProof(era, prev, mode) {
     if (mode === 'classic') return null;
-    const keys = e => new Map((e?.realms || []).flatMap(r => (r.units || []).map(k => [k, r.name + '|' + r.color])));
+    const keys = e => new Map((e?.realms || []).flatMap(r => (r.units || []).map(k => [k, mode==='conflict' ? r.name : r.name + '|' + r.color])));
     let differ = false;
     if (prev) {
       const a=keys(prev), b=keys(era);
@@ -440,10 +457,7 @@
         .filter(m => m.pos >= 0).sort((a,b) => a.pos - b.pos || b.cue.length - a.cue.length);
       v = candidates[0] || (differ && mode === 'turning' ? {action:'compare',cue:''} : null);
     }
-    if(mode==='conflict'){
-      if(!differ)return null;
-      v={action:'control',cue:''};
-    }
+    if(mode==='conflict') return differ ? {action:'control', index:0, cue:era.historyCue, at:era.historyAt, dur:Math.min(3.1,era.dur-era.historyAt)} : null;
     if(mode==='city' && era.markers.length && v?.action!=='place'){
       v={action:'place',index:1,cue:era.markers[0].name};
     }
@@ -478,6 +492,7 @@
       const narration = flat(e.narration).slice(0, 900);
       if (year == null) { issues.push({ era: n, text: `Giai đoạn ${n}: thiếu năm.` }); }
       if (words(narration) < 8) issues.push({ era: n, text: `Giai đoạn ${n}: lời đọc quá ngắn.` });
+      const markerYear = year == null ? (eras.length ? eras.at(-1).year + 10 : 0) : Math.round(year);
       const realms = [];
       (Array.isArray(e.realms) ? e.realms : []).slice(0, src.theme === 'docu' ? 10 : 6).forEach((r, ri) => {   // tài liệu tối tô cả khu vực nhiều nước nên cho tới 10 thế lực
         if (!r || typeof r !== 'object') return;
@@ -502,7 +517,8 @@
           if (unknown.length) issues.push({ era: n, text: `Giai đoạn ${n} · «${name}»: không tìm thấy vùng ${unknown.slice(0, 6).join(', ')}${unknown.length > 6 ? '…' : ''}.` });
           if (!units.length) issues.push({ era: n, text: `Giai đoạn ${n} · «${name}»: chưa có vùng nào để tô.` });
         }
-        realms.push({ name, regions, circles, color, colors: colors.length ? colors : [color], flag, mood: MOODS.includes(String(r.mood)) ? String(r.mood) : 'happy', face: r.face === true || r.face === 'true' || (r.face == null && ri === 0), hatch: (r.hatch === true || r.hatch === 'true') && colors.length > 1, units, unknown });   // hatch: vùng tranh chấp / chiếm đóng, kiểu tài liệu tối tô gạch chéo hai màu
+        const banner = mode==='conflict' ? historyBanner(r.banner,markerYear) : null;
+        realms.push({ ...(mode==='conflict'?{banner}:{}), name, regions, circles, color, colors: colors.length ? colors : [color], flag, mood: MOODS.includes(String(r.mood)) ? String(r.mood) : 'happy', face: r.face === true || r.face === 'true' || (r.face == null && ri === 0), hatch: (r.hatch === true || r.hatch === 'true') && colors.length > 1, units, unknown });   // hatch: vùng tranh chấp / chiếm đóng, kiểu tài liệu tối tô gạch chéo hai màu
       });
       const markers = (Array.isArray(e.markers) ? e.markers : []).slice(0, 6).map(m => {
         if (!m || typeof m !== 'object') return null;
@@ -517,7 +533,8 @@
       }).filter(Boolean);
       const view = e.view && typeof e.view === 'object' ? { lon: num(e.view.lon), lat: num(e.view.lat), span: num(e.view.span) } : null;
       eras.push({
-        year: year == null ? (eras.length ? eras[eras.length - 1].year + 10 : 0) : Math.round(year),
+        year: markerYear,
+        ...(mode==='conflict'?{historyLook:historyLook(e.historyLook), historyCue:flat(e.historyCue).slice(0,120)}:{}),
         title: flat(e.title).slice(0, 48) || `Era ${n}`,
         caption: flat(e.caption).slice(0, 150) || flat(narration).split(/(?<=[.!?])\s/)[0].slice(0, 150),
         narration,
@@ -650,6 +667,11 @@
     const storyMode = storyModeOf(script.storyMode);
     eras.forEach((e, i) => {
       const prev = eras[i-1] || null;
+      if(storyMode==='conflict'){
+        const q=e.narration.toLocaleLowerCase(), cue=(e.historyCue||'').toLocaleLowerCase();
+        const i=cue.length>=5?q.indexOf(cue):-1;
+        e.historyAt=prev ? (i>=0 ? clamp(LEAD+e.voice*i/Math.max(1,q.length),LEAD,e.dur-.65) : 1.05) : 0;
+      }
       e.proof = mapProof(e, prev, storyMode);
       e.cut = (storyMode !== 'classic' || e.illustration ? artCut(e,prev,storyMode) : null) || (storyMode === 'classic' ? cutOf(e, prev, lang, KINDS.includes(script.kind) ? script.kind : '') :
         storyMode!=='conflict' && !e.proof && SCENES.includes(e.scene) && e.scene !== prev?.cut?.kind ? cutOf(e, prev, lang, script.kind) : null);
@@ -762,6 +784,7 @@
   function counterAt(state) {
     const { era, prev, local } = state;
     if (!era) return { year: null, pop: 0 };
+    if (era.historyAt!=null) { const year=prev && local<era.historyAt ? prev.year : era.year; return {year,yearF:year,pop:0}; }
     const e = clamp(local / 1.5, 0, 1), k = 1 - Math.pow(1 - e, 3);
     const from = prev ? prev.year : era.year - (Math.abs(era.year) > 200 ? 90 : 25);
     const popFrom = prev && prev.population ? prev.population : era.population * .4;
@@ -1232,7 +1255,7 @@
 
   return {
     W, H, CY, LAYOUTS, layoutOf, INTRO, OUTRO, LEAD, TAIL, MIN_ERA, ERA_SECONDS, MIN_MINUTES, MAX_MINUTES, DEFAULT_MINUTES, LENGTHS, MAX_ERAS, CATEGORIES, categoryOf, KINDS, inferKind, kindOf, MOODS, FLAGS, THEMES, MARKERS, ICONS, PALETTE,
-    STORY_MODES, storyModeOf, VIDEO_FORMATS, isVideoFormat, CITY_SITES, ILLUSTRATIONS, SCENES, TIMING, cuesOf, BATCH, NARRATION_MIN, NARRATION_MAX, buildOutlineInstruction, buildErasInstruction, extractJson, parseOutline, parseEras, checkEras, fixText, assemble,
+    HISTORY_LOOKS, BANNER_PATTERNS, STORY_MODES, storyModeOf, VIDEO_FORMATS, isVideoFormat, CITY_SITES, ILLUSTRATIONS, SCENES, TIMING, cuesOf, BATCH, NARRATION_MIN, NARRATION_MAX, buildOutlineInstruction, buildErasInstruction, extractJson, parseOutline, parseEras, checkEras, fixText, assemble,
     eraCount, options, problems, yearLabel, publishPack, hookOf, headlineOf, figureOf, chibiCast, chibiPrompt, photoCast, photoPrompt, CAMPAIGN_KINDS, buildTitlesInstruction, parseTitles, clock, LANGUAGES, langOf, strings, normalizeScript, compile, stateAt, counterAt, chunksOf, subtitleAt, flyCam, fit, speakSeconds, bigRingsBox, easeInOut, clamp, lerp, mer, unmerLat, hex, num, words, flat, WORLD_VIEW
   };
 });

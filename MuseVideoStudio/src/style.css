@@ -462,6 +462,10 @@ dialog::backdrop { background: #03070dcc; backdrop-filter: blur(3px); }
 .mapRealms { display: grid; gap: 6px; margin: 10px 0; }
 .mapRealm { display: grid; grid-template-columns: 160px 1fr 110px 44px auto auto; gap: 8px; align-items: center; }
 .mapRealm > .restoreRunText { grid-column: 1 / -1; margin: 0; }
+.mapRealm > .mapHistoryBanner { grid-column: 1 / -1; padding: 6px 10px; border: 1px solid #8583a04d; border-radius: 8px; }
+.mapHistoryBanner > summary { cursor: pointer; }
+.mapHistoryBanner > .mapRow { margin: 8px 0; }
+
 .mapPreviewBox { margin: 10px 0; }
 .mapPreviewBox canvas { display: block; width: 100%; max-width: 760px; aspect-ratio: 16 / 9; border-radius: 8px; border: 1px solid var(--line); background: #000; }
 .mapPreviewBox canvas.tall { max-width: 340px; aspect-ratio: 9 / 16; }
