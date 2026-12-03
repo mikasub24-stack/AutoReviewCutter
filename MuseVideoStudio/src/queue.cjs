@@ -9,7 +9,7 @@ function abortable(promise,signal){
     Promise.resolve(promise).then(v=>{cleanup();resolve(v);},e=>{cleanup();reject(e);});
   });
 }
-const kindOf=k=>k==='image'?'image':k==='story'?'story':k==='restore'?'restore':k==='wild'?'wild':k==='pair'?'pair':'video';
+const kindOf=k=>k==='image'?'image':k==='story'?'story':k==='restore'?'restore':k==='wild'?'wild':k==='pair'?'pair':k==='crew'?'crew':'video';
 // Ba tab chạy việc phụ thuộc nhau (Dọn nhà · Sinh tồn và Động vật hoang dã nối khung cuối; So sánh song song: ảnh nền chung → hai clip) dùng chung luật hết hạn mức / chạy song song.
 const chained=j=>j.kind==='restore'||j.kind==='wild'||j.kind==='pair';
 // Tab «Dọn nhà · Sinh tồn» (kind 'restore'): cảnh k chỉ chạy sau cảnh k-1, và ảnh đầu của nó là KHUNG CUỐI THẬT của cảnh k-1.
@@ -261,9 +261,9 @@ class Queue {
     } finally {if(slowTimer)clearInterval(slowTimer);job.finishedAt=job.status==='pending'?null:new Date().toISOString();this.controllers.delete(job.id);this.cancels.delete(job.id);}
     await this.publish();
   }
-  prepareResume(kind){
+  prepareResume(kind,{storyId=''}={}){
     if(this.active)throw Error('Hàng đợi vẫn đang chạy.');
-    for(const j of this.jobs)if((!kind||j.kind===kind)&&(['failed','interrupted'].includes(j.status)||(j.status==='pending'&&j.resumeMode))){
+    for(const j of this.jobs)if((!kind||j.kind===kind)&&(!storyId||j.storyId===storyId)&&(['failed','interrupted'].includes(j.status)||(j.status==='pending'&&j.resumeMode))){
       // Continue explicitly starts a new attempt for unfinished scenes. Only
       // the separate Recover video action may reuse a previous result.
       j.resumeMode='resubmit';
@@ -277,9 +277,9 @@ class Queue {
     for(let account=1;account<=this.concurrency;account++)if(!list.includes(account))return list.includes(slot+1);
     return false;
   }
-  start(kind){
+  start(kind,{storyId=''}={}){
     if(this.active)return Promise.resolve();
-    this.kind=kind==='image'||kind==='video'||kind==='story'||kind==='restore'||kind==='wild'||kind==='pair'?kind:null;
+    this.kind=kind==='image'||kind==='video'||kind==='story'||kind==='restore'||kind==='wild'||kind==='pair'||kind==='crew'?kind:null;
     if(!Number.isInteger(this.concurrency)||this.concurrency<1)throw Error('Số tác vụ chạy đồng thời phải là số nguyên dương.');
     this.paused=false;this.active=true;
     this.runningPromise=(async()=>{
@@ -287,7 +287,7 @@ class Queue {
         while(!this.paused){
           let job=null,waiting=false,resting=false;
           for(const x of this.jobs){
-            if(x.status!=='pending'||(this.kind&&x.kind!==this.kind)||!(!x.resumeMode||this.concurrency===1||x.account===slot+1||!x.account||(chained(x)&&this.isExhausted(x.account)))||this.avoids(x,slot))continue;
+            if(x.status!=='pending'||(this.kind&&x.kind!==this.kind)||(storyId&&x.storyId!==storyId)||!(!x.resumeMode||this.concurrency===1||x.account===slot+1||!x.account||(chained(x)&&this.isExhausted(x.account)))||this.avoids(x,slot))continue;
             if(x.wantAccount&&this.concurrency>1&&x.wantAccount<=this.concurrency&&x.wantAccount!==slot+1)continue;   // cảnh đã chọn đích danh tài khoản khác
             if(chained(x)&&this.concurrency>1&&this.isExhausted(slot+1)&&!this.allExhausted()){resting=true;continue;}
             const gate=this.gate(x);
@@ -296,7 +296,7 @@ class Queue {
           }
           // Worker rảnh không thoát khi tài khoản khác còn đang chạy cảnh: cảnh đó có thể bị chuyển sang tài khoản này («Thử tài khoản khác»).
           if(!job){
-            const busy=this.concurrency>1&&this.jobs.some(x=>x.status==='running'&&(!this.kind||x.kind===this.kind));
+            const busy=this.concurrency>1&&this.jobs.some(x=>x.status==='running'&&(!this.kind||x.kind===this.kind)&&(!storyId||x.storyId===storyId));
             if((waiting||busy||(resting&&busy))&&!this.paused){await new Promise(r=>setTimeout(r,this.gateWaitMs??300));continue;}
             break;
           }

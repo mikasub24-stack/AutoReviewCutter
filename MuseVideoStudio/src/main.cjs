@@ -1,7 +1,7 @@
 const { app, BrowserWindow, ipcMain, dialog, shell, session, safeStorage, Menu, nativeImage } = require('electron');
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const MUSE_WINDOW_ICON = path.join(__dirname, 'assets', process.platform === 'win32' ? 'muse-studio.ico' : 'muse-studio.png');
+const MUSE_WINDOW_ICON = path.join(__dirname, 'assets', require('node:os').platform() === 'win32' ? 'muse-studio.ico' : 'muse-studio.png');
 const { Queue,stoppedError,abortable } = require('./queue.cjs');
 const {saveOrderedOutput}=require('./ordered-output.cjs');
 const {lockInput}=require('./locked-input.cjs');
@@ -62,6 +62,8 @@ const mapFolder=(output,id)=>path.join(output,'BanDo',String(id||'BanDo').replac
 let licenseManager,paymentDetails,voiceService,storyService,storyAnalyzer,wildBuilder,wildWriter,mapWriter,mapService,pairWriter,pairHud,lifeWriter,lifeService,lifeFeature;
 let handlers;   // các lệnh IPC; khai báo ngoài hàm khởi tạo để các hàm chạy nền (tự chạy lại sau hết hạn mức, tab Động vật) gọi được handlers.start
 const { mergeVideos, checkTools } = require('./merge.cjs');
+let crewProgramInFlight=false,crewProgramStopRequested=false;
+const crewFolder=(id)=>path.join(settings.output,'KipLai',String(id).replace(/[^a-zA-Z0-9-]/g,''));
 const { exportEditPackage } = require('./edit-package.cjs');
 const { createSessionStore } = require('./session-store.cjs');
 const { resolveBrowser } = require('./browser-discovery.cjs');
@@ -96,7 +98,7 @@ function ui(vi,en){return settings?.language==='vi'?vi:en;}
 async function atomic(file, data) { await fs.writeFile(file + '.tmp', typeof data === 'string' ? data : JSON.stringify(data, null, 2)); await fs.rename(file + '.tmp', file); }
 function snapshot() {
   return {version:app.getVersion?.()||require('../package.json').version,jobs:queue.jobs,resting:queue.exhaustedAccounts().sort((a,b)=>a-b),restingUntil:queue.exhausted.size?queue.nextExhaustedAt():0,settings,license:licenseManager?.status(),payment:paymentDetails,starting,stopping,testing,startError,browserTests:Array.from({length:settings.accountCount},(_,index)=>{const t=browserTests.get(index),live=Boolean(t?.browser&&t.browser===browsers.get(index)&&!t.browser.isDestroyed()),status=t?.status==='ready'&&!live?'stale':t?.status||'not-tested';return {index,status,message:status==='stale'?'Trình duyệt đã đóng hoặc đổi · Test lại':t?.message||'Câu bắt đầu: tùy chọn',echoSeen:live&&Boolean(t?.echoSeen),replySeen:live&&Boolean(t?.replySeen)};}),resettingAccounts:[...resettingAccounts],active:queue.active,paused:queue.paused,merging,mergeProgress,mergedOutput,mergeError,packaging,packageProgress,editPackageDir,packageError,restore:{...restoreState,stories:settings.restoreStories||{}},wild:{...wildState,stories:settings.wildStories||{},write:wildWriter?.status()||{},build:wildBuilder?.status()||{}},pair:{...pairState,stories:settings.pairStories||{},write:pairWriter?.status()||{}},maphist:{...mapState,runs:settings.mapRuns||{},write:mapWriter?.status()||{},build:mapService?.status()||{}},life:lifeFeature?.status()||{runs:{}},story:{...(storyService?.status()||{}),analyze:storyAnalyzer?.status()||{},voice:voiceService?.status()||{}},
-    flow:{open:Boolean(flowBrowser&&!flowBrowser.isClosed()),opening:Boolean(flowLaunch)},
+    crewProgram:crewProgramStatus(),flow:{open:Boolean(flowBrowser&&!flowBrowser.isClosed()),opening:Boolean(flowLaunch)},
     accounts:Array.from({length:Math.max(settings.accountCount,MAX_ACCOUNTS)},(_,index)=>{
       const browser=browsers.get(index),external=settings.browserChoice !== 'builtin';
       return {index,opened:Boolean(browser && !browser.isDestroyed()),rememberSession:external ? Boolean(browser?.external && browser.isSessionEnabled()) : profiles.get(index)?.store.isEnabled() || false,warning:external ? browserWarnings.get(index) || '' : profiles.get(index)?.warning || ''};
@@ -110,6 +112,123 @@ const notifyGate = createGate(() => { if (main && !main.isDestroyed()) main.webC
 function notify() { notifyGate(); }
 let stateWrites = Promise.resolve();
 async function save() { const data = JSON.stringify({ jobs: queue.jobs, settings, mergedOutput, mergeError, editPackageDir, packageError, configVersion: 2, dispatchRevision: 1 }); const write = stateWrites.then(() => atomic(stateFile, data)); stateWrites = write.catch(() => {}); await write; }
+function crewPrompt(id,number,attempt=0){
+  const base=require('./contest-broadcast.js').numberedShot(Number(number))?.prompt;
+  if(!base||!/^KL-[a-f0-9-]{36}$/i.test(id))return '';
+  const variation=Number.parseInt(createHash('sha256').update(id).digest('hex').slice(0,7),16)+Math.max(0,Number(attempt)||0)+1;
+  return variantPrompt(base,variation);
+}
+function crewProgramStatus(){
+  const p=settings?.crewProgram;
+  if(!p)return {phase:'idle'};
+  const own=queue?.jobs.filter(j=>j.kind==='crew'&&j.storyId===p.id)||[];
+  const totalClips=p.total||own.length||8,completedClips=own.filter(j=>j.status==='completed'&&j.output).length;
+  let {phase,message,progress,outputFile,error}=p;
+  if(phase==='clips'&&crewProgramInFlight){
+    message='Muse đã tạo '+completedClips+'/'+own.length+' cảnh đã gửi · mục tiêu '+(p.targetSeconds/60)+' phút';
+    const completedSeconds=(p.seconds||0)+Math.max(0,completedClips-(p.measuredClips||0))*(p.average||8);
+    progress=.06+.68*Math.min(1,completedSeconds/p.targetSeconds);
+  }
+  if(!crewProgramInFlight&&['queue','clips','montage'].includes(phase)){
+    phase='error';error='Lượt trước bị gián đoạn. Bấm Tạo chương trình với thông tin cũ để tiếp tục.';
+  }
+  return {phase,message,progress,outputFile,error,completedClips,totalClips};
+}
+async function crewAdd(p,numbers){
+  const pack=require('./contest-broadcast.js');
+  const compiled=numbers.map(n=>{
+    const scene=pack.numberedShot(n);
+    if(!scene)throw Error('Không lập được cảnh '+n+'.');
+    return {kind:'crew',storyId:p.id,title:scene.label,number:n,prompt:crewPrompt(p.id,n),aspect:'16:9'};
+  });
+  await queue.add(compiled);
+  const list=queue.jobs.filter(j=>j.kind==='crew'&&j.storyId===p.id).sort((a,b)=>a.number-b.number).map(({number,title,prompt})=>({number,title,prompt}));
+  await atomic(path.join(crewFolder(p.id),'kich-ban.json'),{form:p.form,targetMinutes:p.targetSeconds/60,scenes:list});
+}
+async function crewFinish(id){
+  const p=settings.crewProgram;
+  if(p?.id!==id||!crewProgramInFlight||flushingQuit)return;
+  let continuing=false;
+  try{
+    const jobs=queue.jobs.filter(j=>j.kind==='crew'&&j.storyId===id).sort((a,b)=>a.number-b.number);
+    if(jobs.length<4||jobs.some(j=>j.status!=='completed'||!j.output)){
+      const fail=jobs.find(j=>j.error);
+      throw Error(fail?.error||'Chưa đủ cảnh Muse. Bấm lại để tiếp tục, tool giữ các clip đã xong.');
+    }
+    const {command}=require('./merge.cjs');
+    const {assembleCrew,renderScorecard}=require('./crew-program.cjs');
+    const {overlay}=require('./contest-broadcast.js'),t=await checkTools(settings.ffmpeg);
+    p.durations=p.durations||{};
+    for(const j of jobs){
+      const cached=p.durations[j.id];
+      if(!cached||cached.file!==j.output){
+        const info=JSON.parse(await command(t.ffprobe,['-v','error','-show_entries','format=duration','-of','json',j.output]));
+        const value=Number(info.format?.duration);
+        if(!Number.isFinite(value)||value<.3||value>120)throw Error('Cảnh '+j.title+' có độ dài không hợp lệ.');
+        p.durations[j.id]={file:j.output,value};
+      }
+      j.actualSeconds=p.durations[j.id].value;
+    }
+    if(crewProgramStopRequested||flushingQuit)throw Error('Đã dừng. Bấm Tạo chương trình để tiếp tục các cảnh còn thiếu.');
+    p.seconds=jobs.reduce((n,j)=>n+j.actualSeconds,0);p.measuredClips=jobs.length;p.average=p.seconds/jobs.length;
+    await save();notify();
+    if(p.seconds<p.targetSeconds+.10){
+      if(queue.paused||stopping||flushingQuit||crewProgramStopRequested)throw Error('Đã dừng. Bấm Tạo chương trình để tiếp tục các cảnh còn thiếu.');
+      const left=p.cap-jobs.length;
+      if(left<=0)throw Error('Đã đạt giới hạn '+p.cap+' clip nhưng nguồn vẫn thiếu thời lượng. Không dựng lặp cảnh hoặc gửi thêm tự động.');
+      const count=Math.min(left,Math.min(90,Math.max(1,Math.ceil((p.targetSeconds + .12-p.seconds)/p.average))));
+      const last=Math.max(...jobs.filter(j=>j.number!==999).map(j=>j.number));
+      await crewAdd(p,Array.from({length:count},(_,i)=>last+i+1));p.total=jobs.length+count;
+      await save();notify();
+      if(queue.active||starting||crewProgramStopRequested)throw Error('Đã dừng hoặc Muse đang thực hiện việc khác. Bấm Tạo chương trình để tiếp tục.');
+      continuing=true;
+      try{await handlers.start({kind:'crew',storyId:id,auto:true});}catch(e){continuing=false;throw e;}
+      return;
+    }
+    p.phase='montage';p.progress=.77;p.message='Đang dựng chương trình';merging=true;await save();notify();
+    try{
+      p.outputFile=await assembleCrew({jobs,ffmpeg:settings.ffmpeg,dir:crewFolder(id),title:p.form.title,targetSeconds:p.targetSeconds,scoreSvg:overlay(p.form),renderCard:(svg,png)=>renderScorecard(BrowserWindow,svg,png),
+        onProgress:(message,progress)=>{Object.assign(p,{message,progress});notify();}});
+    }finally{merging=false;}
+    Object.assign(p,{phase:'done',progress:1,message:'Đã xuất chương trình MP4 1920 × 1080',error:''});
+  }catch(e){Object.assign(p,{phase:'error',error:e.message,message:'Chưa xuất xong.'});}
+  finally{if(!continuing)crewProgramInFlight=false;await save();notify();}
+}
+async function crewProgramStart(raw){
+  if(crewProgramInFlight||accountOperationBusy()||museLeases.size||resettingAccounts.size)throw Error('Chờ tác vụ Muse đang chạy xong.');
+  if(!settings.output)throw Error('Chọn thư mục lưu video trước.');
+  const pack=require('./contest-broadcast.js'),r=raw&&typeof raw==='object'?raw:{};
+  const base=pack.model(r);
+  const minutes=pack.durationOf(r.durationMinutes);
+  const input={title:String(r.title||'').trim().slice(0,66),teamA:String(r.teamA||'').trim().slice(0,26),teamB:String(r.teamB||'').trim().slice(0,26),
+    scoreA:base.podium[0],scoreB:base.podium[1],note:base.note,durationMinutes:minutes};
+  if(r.acceptClipBudget!==true)throw Error('Cần xác nhận số clip Muse dự kiến của chương trình.');
+  crewProgramInFlight=true;crewProgramStopRequested=false;
+  let p=null;
+  try{
+    await licenseManager.ensureAllowed();
+    await checkTools(settings.ffmpeg);
+    if(accountOperationBusy()||museLeases.size||resettingAccounts.size)throw Error('Muse đang xử lý việc khác. Chờ xong rồi thử lại.');
+    const previous=settings.crewProgram;
+    const oldJobs=previous?queue.jobs.filter(j=>j.kind==='crew'&&j.storyId===previous.id):[];
+    if(previous&&previous.phase!=='done'&&JSON.stringify(previous.input)===JSON.stringify(input)&&oldJobs.length>=8){
+      p=previous;Object.assign(p,{phase:'queue',progress:.04,error:'',message:'Đang tiếp tục chương trình'});
+    }else{
+      const id='KL-'+randomUUID(),seed=Number.parseInt(id.slice(3,10),16),targetSeconds=minutes*60;
+      const made=pack.model(pack.autopick(input,seed));
+      const form={title:made.title,teamA:made.teams[0],teamB:made.teams[1],scoreA:made.podium[0],scoreB:made.podium[1],note:made.note};
+      p=settings.crewProgram={id,input,form,targetSeconds,total:8,cap:Math.ceil(targetSeconds/4),phase:'queue',progress:.04,error:'',message:'Đã lập kịch bản mở màn và các phần của chương trình'};
+      await fs.mkdir(crewFolder(id),{recursive:true});
+      await crewAdd(p,[1,2,3,4,5,6,7,999]);
+    }
+    p.phase='clips';await save();notify();
+    return await handlers.start({kind:'crew',storyId:p.id});
+  }catch(e){
+    crewProgramInFlight=false;
+    if(p){Object.assign(p,{phase:'error',error:e.message});await save().catch(()=>{});notify();}
+    throw e;
+  }
+}
 function assertMuse(muse) {
   if (!muse || muse.isDestroyed()) throw Error('Mở Muse và đăng nhập trước khi chạy.');
   const u = new URL(muse.external ? muse.url() : muse.webContents.getURL());
@@ -304,7 +423,7 @@ function triggerTrackedDownload(muse,id,signal,extra={}) {
   return triggerDownload({id,signal,delay,stopped:stoppedError,abortable,call:arg=>dom(muse,downloadAction,arg),rightClick:(x,y)=>rightClickAt(muse,x,y),...extra});
 }
 // Thư mục lưu clip: kể chuyện → KeChuyen/<truyện>, dọn nhà → DonNha/<truyện>, còn lại → thư mục lưu chung.
-const jobFolder=job=>job.kind==='story'?storyFolder(settings.output,job.storyId):isChained(job)?chainFolder(job):settings.output;
+const jobFolder=job=>job.kind==='crew'?crewFolder(job.storyId):job.kind==='story'?storyFolder(settings.output,job.storyId):isChained(job)?chainFolder(job):settings.output;
 // Tab Kể chuyện: xóa cảnh / truyện khỏi danh sách thì file của nó trong KeChuyen/<truyện> cũng được chuyển vào THÙNG RÁC (khôi phục được), không để thư mục mồ côi.
 // Chỉ đụng tới thư mục nằm TRONG <thư mục lưu>/KeChuyen và file nằm trong thư mục của chính truyện đó; không bao giờ xóa vĩnh viễn.
 const inside=(parent,child)=>{const rel=path.relative(parent,child);return Boolean(rel)&&!rel.startsWith('..')&&!path.isAbsolute(rel);};
@@ -510,7 +629,7 @@ async function runJob(job,worker,signal,options={}) {
   const {recover=false}=options;
   const vary=()=>{
     job.repeatVariants=(job.repeatVariants||0)+1;
-    const text=variantPrompt(job.prompt,job.repeatVariants);
+    const text=job.kind==='crew'?crewPrompt(job.storyId,job.number,job.repeatVariants):variantPrompt(job.prompt,job.repeatVariants);
     job.prompt=text;
     if(job.lockedInput)job.lockedInput={...job.lockedInput,prompt:text,promptHash:createHash('sha256').update(text).digest('hex')};
   };
@@ -530,6 +649,11 @@ async function runJob(job,worker,signal,options={}) {
   }
 }
 async function runJobOnce(job,worker,signal,{recover=false}={}) {
+  if(job.kind==='crew'){
+    const allowed=crewPrompt(job.storyId,job.number,job.repeatVariants);
+    if(!allowed || job.prompt!==allowed || (job.lockedInput&&job.lockedInput.prompt!==allowed) || job.references?.length || job.provider==='flow')
+      throw Error('Cảnh chương trình không còn khớp mẫu Muse an toàn. Hãy tạo chương trình mới.');
+  }
   if(job.provider==='flow')return runFlowJob(job,worker,signal,{recover});
   const pinned=recover||Boolean(job.resumeMode);
   const rest=isChained(job)?queue.exhaustedAccounts():[];   // tài khoản đang nghỉ vì hết hạn mức thì bỏ qua (nếu còn tài khoản khác)
@@ -1712,8 +1836,14 @@ app.whenReady().then(async () => {
       shell.showItemInFolder?.(result.filePath);return true;
     },
     logoutAccount: async index => {await logoutAccount(Number(index??0));return snapshot();},
+    crewProgramStart,
+    crewProgramOpen: async()=>{const out=settings.crewProgram?.outputFile;if(!out)throw Error('Chưa có video MP4.');await fs.access(out);shell.showItemInFolder(out);return true;},
+    crewProgramStop: async()=>{if(crewProgramInFlight&&settings.crewProgram?.phase==='clips'){crewProgramStopRequested=true;if(queue.kind==='crew'&&queue.active)await stopAll();}return snapshot();},
     start: async data => {
-      const kind=data?.kind==='image'?'image':data?.kind==='story'?'story':data?.kind==='restore'?'restore':data?.kind==='wild'?'wild':data?.kind==='pair'?'pair':'video';
+      const kind=data?.kind==='image'?'image':data?.kind==='story'?'story':data?.kind==='restore'?'restore':data?.kind==='wild'?'wild':data?.kind==='pair'?'pair':data?.kind==='crew'?'crew':'video';
+      const scope=kind==='crew'?String(data?.storyId||''):'';
+      if(kind==='crew'&&(!crewProgramInFlight||!scope||scope!==settings.crewProgram?.id))throw Error('Mở mục Kíp lái & bảng điểm để tạo chương trình.');
+      if(crewProgramInFlight&&kind!=='crew')throw Error('Đang làm chương trình kíp lái.');
       if(merging || packaging) throw Error('Đang xử lý đầu ra video.');
       if(storyAnalyzer?.busy) throw Error('Muse đang phân tích câu chuyện. Chờ xong hoặc bấm Dừng phân tích.');
       if(wildWriter?.busy||pairWriter?.busy) throw Error('Muse đang viết kịch bản phim. Chờ xong hoặc bấm Dừng.');
@@ -1740,9 +1870,9 @@ app.whenReady().then(async () => {
         if(epoch!==runEpoch||flushingQuit)return snapshot();
         if(settings.autoMerge&&kind==='video') await checkTools(settings.ffmpeg);
         if(epoch!==runEpoch || flushingQuit || queue.active || merging || packaging || resettingAccounts.size) return snapshot();
-        const unavailable=queue.jobs.find(j=>j.kind===kind&&j.account>settings.accountCount&&(['failed','interrupted'].includes(j.status)||j.resumeMode));
+        const unavailable=queue.jobs.find(j=>j.kind===kind&&(!scope||j.storyId===scope)&&j.account>settings.accountCount&&(['failed','interrupted'].includes(j.status)||j.resumeMode));
         if(unavailable)throw Error('Cảnh đang dở gắn với tài khoản '+unavailable.account+'. Chọn đủ tài khoản trước khi Tiếp tục.');
-        queue.prepareResume(kind);
+        queue.prepareResume(kind,{storyId:scope});
         if(!data?.auto)queue.exhausted.clear();   // người dùng bấm chạy tay: thử lại mọi tài khoản, kể cả tài khoản đang nghỉ
         queue.concurrency=flowMode?settings.flowParallel:thumbOnly?1:settings.dispatchMode==='parallel'?settings.accountCount:1;
         if(kind==='restore'&&queue.concurrency>1){try{const n=await resegmentRestore(queue.concurrency);if(n)notify();}catch{}}
@@ -1761,19 +1891,26 @@ app.whenReady().then(async () => {
           };
           rebalanceTimer=setTimeout(tick,15000);
         }
-        queue.start(kind).then(async()=>{
+        queue.start(kind,{storyId:scope}).then(async()=>{
           clearTimeout(rebalanceTimer);rebalanceTimer=null;if(rebalanceNow===rebalanceEpoch)rebalanceEpoch++;
           const videos=queue.jobs.filter(j=>j.kind==='video');
           if(kind==='video' && !queue.paused && videos.length && videos.every(j=>j.status==='completed')) {
             if(settings.autoMerge) await mergeProject();else if(settings.autoPackage) await packageProject();
           }
+          if(kind==='crew') await crewFinish(scope);
           if(kind==='restore' && !queue.paused && !flushingQuit) await buildRestoreStories({auto:true});
           if(kind==='restore' && queue.paused && !flushingQuit){ void restoreAutoRetry({retry:id=>handlers.retry(id),start:()=>handlers.start({kind:'restore',auto:true})}); restoreQuotaResume(); }
           if(kind==='wild' && !queue.paused && !flushingQuit) await buildWildStories({auto:true});
           if(kind==='wild' && queue.paused && !flushingQuit){ void restoreAutoRetry({kind:'wild',retry:id=>handlers.retry(id),start:()=>handlers.start({kind:'wild',auto:true})}); restoreQuotaResume('wild'); }
           if(kind==='pair' && !queue.paused && !flushingQuit) await buildPairStories({auto:true});
           if(kind==='pair' && queue.paused && !flushingQuit){ void restoreAutoRetry({kind:'pair',retry:id=>handlers.retry(id),start:()=>handlers.start({kind:'pair',auto:true})}); restoreQuotaResume('pair'); }
-        }).catch(e=>dialog.showErrorBox(ui('Lỗi xử lý hàng đợi','Queue processing error'),e.message)).finally(notify);
+        }).catch(async e=>{
+          if(kind==='crew'){
+            crewProgramInFlight=false;
+            if(settings.crewProgram?.id===scope){Object.assign(settings.crewProgram,{phase:'error',error:e.message});await save().catch(()=>{});}
+          }
+          dialog.showErrorBox(ui('Lỗi xử lý hàng đợi','Queue processing error'),e.message);
+        }).finally(notify);
         return snapshot();
       } catch(e){startError=e.message;throw e;} finally {if(epoch===runEpoch)starting=false;notify();}
     },

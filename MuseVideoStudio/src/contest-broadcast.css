@@ -1,0 +1,8 @@
+.broadcastScoreboard{margin-block:16px;background:#0d1929;border:1px solid #445875;border-radius:14px;padding:16px;color:#f9fafc;max-width:780px}
+.broadcastScoreboard>strong{display:block;font-size:1.15rem;margin-bottom:12px}
+.broadcastScorePair{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px}
+.broadcastScorePair>div{min-width:0;display:flex;justify-content:space-between;align-items:center;gap:10px;border-radius:10px;padding:12px;background:#153850;color:#a9f3ff;overflow-wrap:anywhere}
+.broadcastScorePair>div+div{background:#4d3229;color:#ffd69a}
+.broadcastScorePair b{font-size:1.5rem;flex-shrink:0}
+#broadcastCards{padding-inline-start:20px}
+#broadcastCards li{margin-block:.4rem;color:var(--muted,#abb9c9)}

@@ -1125,6 +1125,9 @@ Dừng viết|Stop writing
 Tạo tiếp|Continue making
 Tác vụ|Tasks
 Tác vụ đã tạo|Created tasks
+Kíp lái & bảng điểm|Crew & Scoreboard
+Muse làm clip kiểu quay thật · không dựng cảnh bắn|Photoreal Muse clips · no firing scenes
+Muse tạo clip và app tự ghép với bảng điểm anh nhập.|Muse makes the clips, and the app assembles them with the scores you enter.
 Mọi video đã tạo ở các tab, xong hay còn dở|Every video made in any tab, finished or not
 Danh sách này chỉ đọc từ dữ liệu đã lưu: mở lại app vẫn thấy mọi video đã tạo, dù xong hay còn dở.|This list is read from saved data: reopen the app and every video you made is still here, finished or not.
 Chạy|Run

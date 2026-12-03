@@ -43,6 +43,7 @@ async function mergeVideos(jobs, { output, ffmpeg = 'ffmpeg', width = 1920, heig
         '-vf',`scale=${width}:${height}:force_original_aspect_ratio=decrease,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30,format=yuv420p,setpts=PTS-STARTPTS`,
         '-af','asetpts=PTS-STARTPTS,apad','-c:v','libx264','-threads','2','-preset','fast','-crf','20','-c:a','aac','-ar','48000','-ac','2','-b:a','192k','-shortest',
         path.join(temp, `clip-${i}.mp4`));
+      if(Number.isFinite(jobs[i].trimSeconds)&&jobs[i].trimSeconds>0)args.splice(-1,0,'-t',String(jobs[i].trimSeconds));
       await command(t.ffmpeg, args);
     }
     // Relative generated filenames avoid concat-list path escaping and keep prompt order.

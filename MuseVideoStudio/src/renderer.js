@@ -1,7 +1,7 @@
 const $=id=>document.getElementById(id);
 // Three tabs share one queue, one login and one set of accounts. Each job carries its
 // own kind; a tab only shows and runs jobs of its kind.
-let mode='video';try{const saved=localStorage.getItem('museStudio.mode');if(saved==='image'||saved==='story'||saved==='restore'||saved==='wild'||saved==='pair'||saved==='maphist'||saved==='life'||saved==='tasks')mode=saved;}catch{}
+let mode='video';try{const saved=localStorage.getItem('museStudio.mode');if(saved==='image'||saved==='story'||saved==='restore'||saved==='wild'||saved==='pair'||saved==='maphist'||saved==='life'||saved==='broadcast'||saved==='tasks')mode=saved;}catch{}
 const isImage=()=>mode==='image';
 const isStory=()=>mode==='story';
 const isRestore=()=>mode==='restore';
@@ -10,6 +10,7 @@ const isPair=()=>mode==='pair';
 const isMap=()=>mode==='maphist';
 const isLife=()=>mode==='life';
 const isTasks=()=>mode==='tasks';
+const isBroadcast=()=>mode==='broadcast';
 const kindOfJob=j=>j.kind==='image'?'image':j.kind==='story'?'story':j.kind==='restore'?'restore':j.kind==='wild'?'wild':j.kind==='pair'?'pair':'video';
 // Việc «ảnh» của chế độ Mẹo vặt nằm trong danh sách kể chuyện nhưng hiện như tác vụ ảnh.
 const isPhotoJob=j=>j.kind==='image'||j.phase==='image';
@@ -360,12 +361,12 @@ function renderRunning(jobs){
 }
 
 function applyMode(){
-  const image=isImage(),restore=isRestore(),story=isStory(),wild=isWild(),pair=isPair(),map=isMap(),life=isLife(),tasks=isTasks(),folderTab=story||restore||wild||pair||map||life||tasks;
-  text($('headingText'),tasks?'Tác vụ đã tạo':life?'Video truyện đời thường':map?'Video bản đồ lịch sử':pair?'Danh sách clip video so sánh song song':wild?'Danh sách cảnh phim động vật hoang dã':restore?'Danh sách cảnh dọn nhà · sinh tồn':story?'Danh sách clip kể chuyện':image?'Danh sách tạo ảnh':'Danh sách tạo video');
-  for(const [id,on] of [['navTasks',tasks],['navQueue',!image&&!story&&!restore&&!wild&&!pair&&!map&&!life&&!tasks],['navImage',image],['navStory',story],['navRestore',restore],['navWild',wild],['navPair',pair],['navMap',map],['navLife',life]]){$(id).classList.toggle('selected',on);$(id).setAttribute('aria-pressed',String(on));}
+  const image=isImage(),restore=isRestore(),story=isStory(),wild=isWild(),pair=isPair(),map=isMap(),life=isLife(),tasks=isTasks(),broadcast=isBroadcast(),folderTab=story||restore||wild||pair||map||life||tasks||broadcast;
+  text($('headingText'),tasks?'Tác vụ đã tạo':broadcast?'Kíp lái & bảng điểm':life?'Video truyện đời thường':map?'Video bản đồ lịch sử':pair?'Danh sách clip video so sánh song song':wild?'Danh sách cảnh phim động vật hoang dã':restore?'Danh sách cảnh dọn nhà · sinh tồn':story?'Danh sách clip kể chuyện':image?'Danh sách tạo ảnh':'Danh sách tạo video');
+  for(const [id,on] of [['navTasks',tasks],['navQueue',!image&&!story&&!restore&&!wild&&!pair&&!map&&!life&&!tasks&&!broadcast],['navImage',image],['navStory',story],['navRestore',restore],['navWild',wild],['navPair',pair],['navMap',map],['navLife',life],['navBroadcast',broadcast]]){$(id).classList.toggle('selected',on);$(id).setAttribute('aria-pressed',String(on));}
   $('outputTools').hidden=image||folderTab;$('imagePrefixControl').hidden=!image;
-  $('editorPanel').hidden=folderTab;$('toggleEditor').hidden=folderTab;$('storyPanel').hidden=!story;$('storyOutput').hidden=!story;$('restorePanel').hidden=!restore;$('wildPanel').hidden=!wild;$('pairPanel').hidden=!pair;$('mapPanel').hidden=!map;$('lifePanel').hidden=!life;$('tasksPanel').hidden=!tasks;$('queueWorkspace').hidden=map||life||tasks;
-  text($('footNote'),tasks?'Danh sách này chỉ đọc từ dữ liệu đã lưu: mở lại app vẫn thấy mọi video đã tạo, dù xong hay còn dở.':life?'Video lưu trong thư mục «TruyenDoiThuong» theo từng truyện: truyện, lời đọc và file MP4 hoàn chỉnh.':map?'Video lưu trong thư mục «BanDo» theo từng video: kịch bản, lời đọc và file MP4 hoàn chỉnh.':pair?'Ảnh nền và clip lưu trong thư mục «SoSanh» theo từng video; video hoàn chỉnh được lồng tiếng, thêm chữ và âm thanh rồi dựng tự động ở cuối.':wild?'Ảnh và clip lưu trong thư mục «DongVat» (phim tài liệu) hoặc «HoatHinh» (hoạt hình) theo từng phim; phim hoàn chỉnh được dựng tự động ở cuối.':restore?'Cảnh lưu trong thư mục «DonNha» theo từng video; video hoàn chỉnh được dựng tự động ở cuối.':story?'Clip kể chuyện lưu trong thư mục «KeChuyen» theo từng truyện, đánh số cảnh 001, 002, 003…':image?'Ảnh lưu vào thư mục «Anh» theo số prompt: 001, 002, 003…':'Video lưu theo số prompt: 001, 002, 003…');
+  $('editorPanel').hidden=folderTab;$('toggleEditor').hidden=folderTab;$('storyPanel').hidden=!story;$('storyOutput').hidden=!story;$('restorePanel').hidden=!restore;$('wildPanel').hidden=!wild;$('pairPanel').hidden=!pair;$('mapPanel').hidden=!map;$('lifePanel').hidden=!life;$('tasksPanel').hidden=!tasks;$('broadcastPanel').hidden=!broadcast;$('queueWorkspace').hidden=map||life||tasks||broadcast;
+  text($('footNote'),tasks?'Danh sách này chỉ đọc từ dữ liệu đã lưu: mở lại app vẫn thấy mọi video đã tạo, dù xong hay còn dở.':broadcast?'Muse tạo clip và app tự ghép với bảng điểm anh nhập.':life?'Video lưu trong thư mục «TruyenDoiThuong» theo từng truyện: truyện, lời đọc và file MP4 hoàn chỉnh.':map?'Video lưu trong thư mục «BanDo» theo từng video: kịch bản, lời đọc và file MP4 hoàn chỉnh.':pair?'Ảnh nền và clip lưu trong thư mục «SoSanh» theo từng video; video hoàn chỉnh được lồng tiếng, thêm chữ và âm thanh rồi dựng tự động ở cuối.':wild?'Ảnh và clip lưu trong thư mục «DongVat» (phim tài liệu) hoặc «HoatHinh» (hoạt hình) theo từng phim; phim hoàn chỉnh được dựng tự động ở cuối.':restore?'Cảnh lưu trong thư mục «DonNha» theo từng video; video hoàn chỉnh được dựng tự động ở cuối.':story?'Clip kể chuyện lưu trong thư mục «KeChuyen» theo từng truyện, đánh số cảnh 001, 002, 003…':image?'Ảnh lưu vào thư mục «Anh» theo số prompt: 001, 002, 003…':'Video lưu theo số prompt: 001, 002, 003…');
   text($('emptyTitle'),pair?'Sẵn sàng cho video so sánh song song mới':wild?'Sẵn sàng cho phim động vật hoang dã mới':restore?'Sẵn sàng cho video dọn nhà / sinh tồn mới':story?'Sẵn sàng cho câu chuyện mới':image?'Sẵn sàng cho ảnh mới':'Sẵn sàng cho video mới');
   text($('quickCreate'),image?'▶ Tạo ảnh':'▶ Tạo video');text($('createDrafts'),image?'▶ Tạo ảnh':'▶ Tạo video');
   const script=$('importMode').querySelector('option[value="script"]');script.disabled=image;
@@ -429,7 +430,7 @@ function render(next){
   renderJobs(jobs);renderRunning(jobs);
   // Tab đang xem vẽ ngay mỗi lần; tab đang ẩn (hàng trăm cảnh) chỉ cần cập nhật thưa, tối đa 2 giây một lần. Bấm sang tab khác vẽ ngay (setMode).
   const nowMs=performance.now();let deferred=false;
-  for(const [name,key] of [['story','storyUi'],['restore','restoreUi'],['wild','wildUi'],['pair','pairUi'],['maphist','mapUi'],['life','lifeUi'],['tasks','tasksUi']]){
+  for(const [name,key] of [['story','storyUi'],['restore','restoreUi'],['wild','wildUi'],['pair','pairUi'],['maphist','mapUi'],['life','lifeUi'],['broadcast','contestBroadcastUi'],['tasks','tasksUi']]){
     if(mode!==name){if(nowMs-(hiddenRenderedAt[key]??-1e9)<HIDDEN_RENDER_MS){deferred=true;continue;}hiddenRenderedAt[key]=nowMs;}
     try{window[key]?.render(state);}catch(e){console.error(e);}
   }
@@ -469,7 +470,7 @@ $('closeSettings').onclick=()=>$('settingsDialog').close();$('settingsForm').ons
 for(const[id,method,name]of[['chooseBrowser','chooseBrowser','browserPath']])$(id).onclick=async()=>{const file=await call(method);if(file){$('settingsForm').elements.namedItem(name).value=file;if(id==='chooseBrowser')$('settingsForm').elements.namedItem('browserChoice').value='custom';}};
 $('chooseFfmpeg').onclick=async()=>{const result=await call('chooseFfmpeg');if(result){render(result);$('settingsForm').elements.namedItem('ffmpeg').value=result.settings.ffmpeg;}};
 $('mergeNow').onclick=async()=>render(await call('merge'));$('revealMerged').onclick=()=>call('revealMerged');$('packageClips').onclick=async()=>render(await call('packageClips'));$('openPackage').onclick=()=>call('openPackage');
-document.querySelectorAll('[data-filter]').forEach(b=>b.onclick=()=>{filter=b.dataset.filter;document.querySelectorAll('[data-filter]').forEach(x=>x.classList.toggle('active',x===b));render(state);});$('navQueue').onclick=()=>setMode('video');$('navImage').onclick=()=>setMode('image');$('navStory').onclick=()=>setMode('story');$('navRestore').onclick=()=>setMode('restore');$('navWild').onclick=()=>setMode('wild');$('navPair').onclick=()=>setMode('pair');$('navMap').onclick=()=>setMode('maphist');$('navLife').onclick=()=>setMode('life');$('navTasks').onclick=()=>setMode('tasks');
+document.querySelectorAll('[data-filter]').forEach(b=>b.onclick=()=>{filter=b.dataset.filter;document.querySelectorAll('[data-filter]').forEach(x=>x.classList.toggle('active',x===b));render(state);});$('navQueue').onclick=()=>setMode('video');$('navImage').onclick=()=>setMode('image');$('navStory').onclick=()=>setMode('story');$('navRestore').onclick=()=>setMode('restore');$('navWild').onclick=()=>setMode('wild');$('navPair').onclick=()=>setMode('pair');$('navMap').onclick=()=>setMode('maphist');$('navLife').onclick=()=>setMode('life');$('navTasks').onclick=()=>setMode('tasks');$('navBroadcast').onclick=()=>setMode('broadcast');
 window.studio.onUpdate(render);call('state').then(render);renderDrafts();mappingInfo();
 
 $('contactButton').onclick=()=>$('contactDialog').showModal();$('closeContact').onclick=()=>$('contactDialog').close();$('contactDialog').onclick=e=>{if(e.target===$('contactDialog'))$('contactDialog').close();};$('licenseButton').onclick=()=>$('licenseDialog').showModal();$('closeLicense').onclick=()=>$('licenseDialog').close();$('copyDevice').onclick=async()=>{try{await navigator.clipboard.writeText($('deviceCode').value);toast('Đã sao chép mã máy.');}catch{$('deviceCode').select();toast('Nhấn Ctrl+C để sao chép mã máy.');}};$('activateKey').onclick=async()=>{const result=await call('activateKey',$('activationKey').value.trim());if(result){render(result);toast('Đã kích hoạt key.');}};
