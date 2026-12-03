@@ -266,7 +266,7 @@
   const storyModeOf = v => Object.hasOwn(STORY_MODES,v) ? v : 'classic';
   const STORY_BRIEFS = {
     migration:'DI CƯ: kể theo nhóm dân cư cụ thể. Khi lời kể có một chặng di chuyển có căn cứ, PHẢI có routes với điểm đi và đến thật. Tọa độ kinh độ trước, vĩ độ sau. Mỗi tuyến: {"points":[[kinh độ,vĩ độ],[kinh độ,vĩ độ]],"from":"tên điểm đi","to":"tên điểm đến","transport":"land|sea|rail|unknown","cue":"cụm có thật trong narration","people":{"group":"tên cộng đồng","context":"địa phương, thời kỳ và cơ sở chọn trang phục","body":"plain|draped|longrobe|fitted|civilian","headwear":"auto|none|cloth|cap|brim","carry":"none|bundle|basket|case","cast":"family|residents|delegates"}}. Nếu không rõ đường cụ thể, không vẽ đường vòng bịa; chỉ ghi các điểm được biết và cho biết đây là sơ đồ. Chỉ thêm ga/đường bộ/đường biển và hành lý đúng với mô tả. Nếu không chắc về trang phục dùng plain. Không áp một mẫu cho mọi dân tộc. Không tự suy đoán dân tộc dựa trên khuôn mặt. Đặt settled:true chỉ khi thực sự định cư, cart:true chỉ khi có xe chở đồ. Giai đoạn bối cảnh hoặc ổn định không có di chuyển thì để routes:[] và routesNeeded:false.',
-    empire:'ĐẾ CHẾ: kể theo các mốc hình thành, vận hành, trao đổi văn hóa và biến đổi lãnh thổ; ưu tiên đời sống, kiến trúc, thị trường, triều đình và hệ quả thay vì dựng cảnh đánh nhau. routes để rỗng. Phân biệt nhóm dân sự và thời đại qua trang phục có căn cứ địa phương, không suy đoán khuôn mặt.',
+    empire:'ĐẾ CHẾ: kể theo các mốc hình thành, vận hành, trao đổi văn hóa và biến đổi lãnh thổ; ưu tiên đời sống, kiến trúc, thị trường, triều đình và hệ quả thay vì dựng cảnh đánh nhau. Chỉ nhập routes với ship:true cho tuyến biển dân sự có điểm đi và bến đến có căn cứ, và lời kể có đoạn cập cảng; nếu thiếu dữ kiện, để rỗng. Không dùng routes cho hành quân. Phân biệt nhóm dân sự và thời đại qua trang phục có căn cứ địa phương, không suy đoán khuôn mặt.',
     conflict:'CHIẾN TRANH: dùng các mốc đủ rộng để thấy ai quản lý vùng nào và hệ quả đối với dân cư; giữ nhất quán màu các bên. Chỉ mô tả ở cấp vùng và mốc lịch sử, tập trung thay đổi quyền kiểm soát, sơ tán, ngoại giao và hậu quả. Không mô tả đường hành quân, chiến thuật hay tái hiện tấn công. routes để rỗng. Không bịa ranh giới hay tô hành lang để ngụ ý kiểm soát. Dùng "historyCue" chép nguyên cụm lời khi chuyển sang mốc mới. Ghi "historyLook":{"body":"plain|draped|longrobe|fitted|civilian","cast":"family|residents|delegates"} theo trang phục dân sự, đúng nơi và thời; nếu không chắc ghi plain. Mỗi realm có thể thêm "banner":{"pattern":"solid|h|v|disc|cross|saltire|star|quartered","colors":["#hex","#hex"],"from":năm,"through":năm,"source":"tên tài liệu hoặc trang lưu trữ thật"}. Kiểm tra cờ theo từng phe và đúng năm. Không suy ra cờ từ màu bản đồ, không lấy cờ hiện tại để gán ngược. Nếu không chắc về hình, niên đại hoặc nguồn, bỏ banner. Màu bản đồ "color" hay "colors" chỉ để phân biệt phe.',
     trade:'MẠNG THƯƠNG MẠI: xoay quanh một hàng hóa hay hệ thống trao đổi cụ thể. Đưa các cảng/chợ vào markers và các nhánh có căn cứ vào routes; ghi label tên hàng/tuyến, from và to là tên điểm, transport là land|sea|rail|unknown; cue chép nguyên cụm lời về chuyến hàng. Chỉ ghi rail khi thời kỳ có đường sắt thật. Không thêm tuyến chỉ để đủ số; không ngụ ý khối lượng nếu không có số liệu.',
     borders:'BIÊN GIỚI: chọn mốc trước và sau một thay đổi lãnh thổ có thật. Ghi đầy đủ vùng của từng bên và giữ name, màu nhất quán qua các mốc. Không dùng đường di chuyển, không biến chỗ đổi tên thành đất đổi chủ. Khu vực tranh chấp phải diễn đạt thận trọng. Chỉ dùng illustration.kind=treaty với cue chép thật khi lời kể có văn kiện cụ thể.',
@@ -402,13 +402,14 @@
 
   const ILLUSTRATIONS = {
     harbor:'Cảng và tàu dỡ hàng', caravan:'Đoàn buôn trên bộ', treaty:'Cận cảnh văn kiện', railway:'Tàu hỏa và đường sắt',
-    market:'Chợ, trao đổi hàng hóa', voyage:'Tàu buồm trên biển'
+    market:'Chợ, trao đổi hàng hóa', voyage:'Tàu buồm trên biển', audience:'Buổi tiếp tại triều đình'
   };
   const ILLUSTRATION_RULES = {
+    audience: /(?:\b(?:king|queen|emperor|ruler|monarch|court) (?:welcom(?:ed|es)|receiv(?:ed|es)|grant(?:ed|s) an audience to)|\b(?:welcomed|received) (?:them|the envoys|the delegation|the merchants) (?:at|in|to) (?:the|his|her) court|(?:nhà vua|hoàng đế|quốc vương|triều đình) (?:tiếp đón|tiếp kiến|đón tiếp|tiếp sứ))/iu,
     treaty: /(?<![\p{L}\p{N}])(?:signed (?:the |a )?(?:peace )?(?:treaty|agreement)|treaty was signed|friedensvertrag|traité (?:de paix|fut signé)|подписал\p{L}* договор)(?![\p{L}\p{N}])/iu,
     railway: /(?<![\p{L}\p{N}])(?:railway|railroad|steam train|locomotive|eisenbahn\p{L}*|chemin de fer|voie ferrée|железн\p{L}+ дорог\p{L}*)(?![\p{L}\p{N}])/iu,
     caravan: /(?<![\p{L}\p{N}])(?:camel caravans?|trade caravans?|caravans?|pack animals|karawan\p{L}*|caravanes?|караван\p{L}*)(?![\p{L}\p{N}])/iu,
-    harbor: /(?<![\p{L}\p{N}])(?:unload(?:ed|ing)? (?:the |their )?cargo|docked|came ashore|port where|harbou?r|quayside|ferry|hafen|débarqu\p{L}*|quai|гаван\p{L}+|пристан\p{L}+)(?![\p{L}\p{N}])/iu,
+    harbor: /(?<![\p{L}\p{N}])(?:unload(?:ed|ing)? (?:the |their )?cargo|docked|came ashore|(?:traders|merchants|envoys|ships?) arriv(?:ed|es|e) (?:at|in)|cập (?:bến|cảng)|port where|harbou?r|quayside|ferry|hafen|débarqu\p{L}*|quai|гаван\p{L}+|пристан\p{L}+)(?![\p{L}\p{N}])/iu,
     market: /(?<![\p{L}\p{N}])(?:markets?|merchants? (?:traded|sold)|marketplace|marktplatz|marché|рын\p{L}+)(?![\p{L}\p{N}])/iu,
     voyage: /(?<![\p{L}\p{N}])(?:set sail|sailed|sailing ship|voyage|segelte|segelroute|prit la mer|navire à voiles|отплы\p{L}*)(?![\p{L}\p{N}])/iu
   };
@@ -432,12 +433,13 @@
     });
     const explicit=illustrationOf(e.illustration,nar);
     if(explicit && (mode!=='conflict'||explicit.kind==='treaty') && (explicit.kind!=='railway'||e.year>=1800&&e.year<1950)) {
-      return {...explicit,cue:explicit.cue || auto.find(a=>a.kind===explicit.kind)?.cue || '',chosen:true};
+      const verified=auto.find(a=>a.kind===explicit.kind);
+      if(explicit.kind!=='audience'||verified)return {...explicit,cue:explicit.kind==='audience'?verified.cue:explicit.cue || verified?.cue || '',chosen:true};
     }
     const order = {
-      migration:['caravan','voyage','harbor','railway'], empire:['market','treaty','harbor'], conflict:['treaty'], trade:['market','harbor','caravan','railway','voyage'], borders:['treaty'], city:['railway','harbor','market','treaty'],
-      turning:['treaty','harbor','railway','market','caravan','voyage'],
-      journey:['harbor','caravan','railway','voyage','market'],
+      migration:['caravan','voyage','harbor','railway'], empire:['audience','market','treaty','harbor','voyage'], conflict:['treaty'], trade:['market','harbor','caravan','railway','voyage'], borders:['treaty'], city:['railway','harbor','market','treaty'],
+      turning:['treaty','audience','harbor','railway','market','caravan','voyage'],
+      journey:['audience','harbor','caravan','railway','voyage','market'], classic:['audience','harbor','voyage','market'],
       compare:['treaty','railway','harbor']
     }[mode] || Object.keys(ILLUSTRATIONS);
     return order.map(k=>auto.find(a=>a.kind===k)).find(Boolean) || null;
@@ -449,6 +451,33 @@
     const voice=LEAD+e.voice;
     const pos=art.cue ? e.narration.toLocaleLowerCase().indexOf(art.cue.toLocaleLowerCase()) : -1;
     const spokenAt=pos>=0 ? LEAD+e.voice*pos/Math.max(1,e.narration.length) : LEAD+e.voice*.42;
+    if(art.kind==='audience'){
+      // Position follows the actual line about the reception; don't reuse a stock
+      // sea card chosen by old scripts. A ship is shown only on a supplied route.
+      const sea=e.routes.map((r,index)=>({r,index})).filter(x=>x.r.ship);
+      const picked=e.visual?.action==='route' ? sea.find(x=>x.index===e.visual.index-1) : sea.length===1 ? sea[0] : null;
+      const dockCue=/\b(?:traders|merchants|envoys|ships?) arriv\w*|\bdocked\b|cập (?:cảng|bến)/iu.exec(e.narration);
+      const route=picked&&dockCue&&dockCue.index<pos?picked:null;
+      const dock=route?route.r.points.at(-1):null;
+      const at=clamp(spokenAt-.16,1.15,Math.max(1.15,e.dur-2.65));
+      const dur=Math.min(3.9,e.dur-at-.26);
+      if(dur<2.35)return null;
+      if(route && (!e.proof||e.proof.action==='route'||e.proof.action==='place')){
+        const routeAt=Math.max(.62,LEAD+e.voice*dockCue.index/Math.max(1,e.narration.length)-1.35);
+        if(at-routeAt>=1.28)e.proof={action:'route',index:route.index,cue:dockCue[0],at:routeAt,dur:Math.min(3.65,at-routeAt),dock};
+      }
+      if(!route && e.proof?.action==='place' && dockCue&&dockCue.index<pos){
+        const marker=e.markers[e.proof.index];
+        const prior=e.narration.slice(dockCue.index,pos).toLocaleLowerCase();
+        if(marker&&(marker.site==='port'||(marker.name.length>=5&&prior.includes(marker.name.toLocaleLowerCase())))){
+          const atPlace=Math.max(.62, LEAD+e.voice*dockCue.index/Math.max(1,e.narration.length)-.16);
+          if(at-atPlace>=1.23) e.proof={...e.proof,at:atPlace,dur:Math.min(3.1,at-atPlace),dock:marker.at};
+        }
+      }
+      const line=e.narration.slice(Math.max(0,pos),pos+235).split(/[.!?…]/u)[0];
+      return {kind:art.kind,at,dur,cue:art.cue,chosen:!!art.chosen,editorial:true,layout:mode,shout:'',
+        gift:/\b(?:gifts?|tributes?|offerings?)\b|lễ vật|quà biếu/iu.test(line)&&!/\b(?:no|not|without)\b|không/iu.test(line)};
+    }
     let at=Math.max(TIMING.growDelay+TIMING.grow+.20,spokenAt-.18);
     const end=Math.min(e.dur-.85,voice+.10), max=3.65, min=2.4;
     let dur=Math.min(max,end-at);
@@ -586,6 +615,12 @@
         const rawPts=Array.isArray(r&&r.points)?r.points.slice(0,12):[];
         const pts=rawPts.map(p=>Array.isArray(p)&&p.length===2?p.map(coord):null).filter(p=>p&&p.every(v=>v!=null));
         if(pts.length<2)return null;
+        if(mode==='empire'){
+          if(r.ship!==true || pts.length!==rawPts.length || pts.some(([x,y])=>Math.abs(x)>180||Math.abs(y)>85) ||
+             pts.some((p,i)=>i>0&&Math.abs(p[0]-pts[i-1][0])>180) ||
+             !pts.some(p=>p[0]!==pts[0][0]||p[1]!==pts[0][1]))return null;
+          return {points:pts,ship:true,label:flat(r.label).slice(0,42)};
+        }
         if(mode==='trade'){
           if(pts.length!==rawPts.length||pts.some(p=>Math.abs(p[0])>180||Math.abs(p[1])>85)||
              !pts.some(p=>p[0]!==pts[0][0]||p[1]!==pts[0][1])||
@@ -613,7 +648,7 @@
         icon: ['conflict','empire'].includes(mode)&&e.icon==='swords' ? 'flag' : ICONS.includes(String(e.icon)) ? String(e.icon) : '',
         scene: ['conflict','empire'].includes(mode) && e.scene==='battle' ? '' : SCENES.includes(String(e.scene)) ? String(e.scene) : String(e.scene) === 'none' ? 'none' : '',
         shout: flat(e.shout).slice(0, 22),
-        realms, markers, routes:['conflict','empire'].includes(mode)?[]:routes, visual: visualOf(e.visual, narration, markers, routes), illustration: illustrationOf(e.illustration,narration),
+        realms, markers, routes:mode==='conflict'?[]:routes, visual: visualOf(e.visual, narration, markers, routes), illustration: illustrationOf(e.illustration,narration),
         view: view && view.lon != null && view.lat != null && view.span > 0 ? { lon: clamp(view.lon, -180, 180), lat: clamp(view.lat, -80, 80), span: clamp(view.span, 3, 340) } : null
       });
     });
@@ -832,7 +867,7 @@
       }
       if(!p)continue;
       if((mode==='conflict'&&p.action!=='control')||(mode==='borders'&&p.action!=='compare'))continue;
-      candidates.push({index,kind:p.action,at:p.at,dur:p.dur,score:10+(p.cue?3:0)-index*1.5});
+      candidates.push({index,kind:p.action,at:p.at,dur:p.dur,score:10+(p.cue?3:0)+(p.dock?5:0)-index*1.5});
     }
     return candidates.sort((a,b)=>b.score-a.score||a.index-b.index)[0]||null;
   }
@@ -856,8 +891,13 @@
         e.proof=e.visual;
         e.migrationLegs=migrationLegs(e);
       }
+      if(storyMode==='empire'){
+        const clean=e.narration.replace(/[^.!?…]*(?:\b(?:never|did not|without|imagined|might have)\b)[^.!?…]*/giu,m=>' '.repeat(m.length));
+        if(!/\b(?:merchants|traders|envoys|delegation|ferry|trade ship)\b|thương nhân|sứ đoàn|tàu buôn/iu.test(clean) ||
+           !/\b(?:arriv\w*|dock\w*|came ashore|sailed)\b|cập (?:cảng|bến)|đến cảng/iu.test(clean))e.routes=[];
+      }
       e.proof = mapProof(e, prev, storyMode);
-      e.cut = (storyMode !== 'classic' || e.illustration ? artCut(e,prev,storyMode) : null) || (storyMode === 'classic' ? cutOf(e, prev, lang, KINDS.includes(script.kind) ? script.kind : '') :
+      e.cut = (storyMode !== 'classic' || e.illustration || script.kind==='empire' ? artCut(e,prev,storyMode) : null) || (storyMode === 'classic' ? cutOf(e, prev, lang, KINDS.includes(script.kind) ? script.kind : '') :
         storyMode!=='conflict' && !e.proof && SCENES.includes(e.scene) && e.scene !== prev?.cut?.kind ? cutOf(e, prev, lang, script.kind) : null);
       if(['trade','borders','city'].includes(storyMode)){
         e.spotlights=spotlightsOf(e,prev,storyMode,geo);
@@ -1222,7 +1262,7 @@
       '8. icon: một trong sail, crown, swords, star, flag, person, rocket, scroll, castle (huy hiệu trên thanh thời gian).',
       `9. scene (không bắt buộc): cảnh hoạt hình có người chèn giữa giai đoạn, chọn cảnh hợp với sự kiện chính: voyage (tàu ra khơi, thám hiểm), arrival (tàu cập bến, khám phá), battle (trận đánh, chiến tranh), court (vua và triều đình, đăng quang, hiệp ước), market (chợ, thương mại), build (xây dựng, kim tự tháp, thành quách), volcano (thiên tai, núi lửa). Không dùng cùng một cảnh cho hai giai đoạn liền nhau; để "none" nếu không hợp. shout (không bắt buộc): tiếng hô ngắn hiện trên cảnh, tối đa 18 ký tự, viết bằng ${L.vi}, VIẾT HOA, ví dụ "CHARGE!".`,
       ...(eraGuide && !isVideoFormat(mode) ? [eraGuide] : []),
-      'Để minh hoạ chuyển động khớp lời, có thể thêm "illustration":{"kind":"harbor|caravan|treaty|railway|market|voyage","cue":"chép nguyên cụm 5–120 ký tự trong narration"}. Chọn cụ thể: harbor = bến dỡ hàng; caravan = đoàn buôn đi bộ; treaty = cận văn kiện; railway = đoàn tàu hơi nước thời kỳ 1800–1949; market = trao đổi hàng; voyage = tàu buồm. Đừng vẽ lại một cảnh nhiều lần. Nếu dùng illustration, KHÔNG đặt scene thành none. Không thêm sự kiện chỉ để có hình.',
+      'Để minh hoạ chuyển động khớp lời, có thể thêm "illustration":{"kind":"harbor|caravan|treaty|railway|market|voyage|audience","cue":"chép nguyên cụm 5–120 ký tự trong narration"}. Chọn cụ thể: harbor = bến dỡ hàng; caravan = đoàn buôn đi bộ; treaty = cận văn kiện; railway = đoàn tàu hơi nước thời kỳ 1800–1949; market = trao đổi hàng; voyage = tàu buồm; audience = buổi tiếp tại triều đình chỉ khi lời kể có cuộc tiếp kiến. Đừng vẽ lại một cảnh nhiều lần. Nếu dùng illustration, KHÔNG đặt scene thành none. Không thêm sự kiện chỉ để có hình.',
 
       ...(STORY_BRIEFS[mode] ? [
         STORY_BRIEFS[mode],

@@ -534,6 +534,19 @@
       flows.append(node('strong','','Tuyến thương mại & hàng hóa'),node('small','hint','Tuyến phải có hai điểm thật. Không rõ phương tiện thì chỉ vẽ tuyến, không dựng chặng vận chuyển suy đoán.'),rows,
         button('+ Thêm tuyến thương mại','secondary',()=>{era.routes=era.routes||[];if(era.routes.length>=3)return toast('Mỗi giai đoạn có tối đa 3 tuyến.');era.routes.push({points:[],transport:'unknown'});drawEditor();}));
       drawTrade();card.append(flows);
+    }else if(edit.script.storyMode==='empire'){
+      const flows=node('section','mapRealms');
+      flows.append(node('strong','','Tuyến biển dân sự'));
+      flows.append(node('small','hint','Chỉ thêm khi có căn cứ về điểm đi và bến đến. Lời kể cần nhắc thương nhân hoặc sứ đoàn cập bến.'));
+      for(const [j,r] of (era.routes||[]).entries()){
+        const f=node('div','mapRow');
+        f.append(field('Tên tuyến '+(j+1),textInput(r.label,'Tên tuyến hoặc tên cảng',v=>{r.label=v.slice(0,42);})),
+          field('Tọa độ từ điểm đi tới bến',textInput((r.points||[]).map(p=>p.join(', ')).join('; '),'Kinh độ, vĩ độ; kinh độ, vĩ độ',v=>{r.points=v.trim().split(';').filter(x=>x.trim()).map(x=>x.split(',').map(y=>y.trim()));})),
+          button('Xóa tuyến','secondary',()=>{era.routes.splice(j,1);era.visual=null;drawEditor();}));
+        flows.append(f);
+      }
+      flows.append(button('+ Thêm tuyến biển','secondary',()=>{era.routes=era.routes||[];if(era.routes.length>=3)return toast('Mỗi giai đoạn có tối đa 3 tuyến.');era.routes.push({ship:true,points:[]});drawEditor();}));
+      card.append(flows);
     }else if(era.routes?.length){
       const flows=node('div','mapRealms');flows.append(node('strong','','Tuyến di chuyển / hàng hóa'));
       for(const [j,r] of era.routes.entries()){

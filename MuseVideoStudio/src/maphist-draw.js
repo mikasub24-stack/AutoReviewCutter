@@ -990,7 +990,15 @@
         if (need >= d) { path.lineTo(pts[i][0], pts[i][1]); need -= d; head = pts[i]; heading = Math.sign(pts[i][0] - pts[i - 1][0]) || heading; angle = ang; }
         else { const f = need / d; head = [lerp(pts[i - 1][0], pts[i][0], f), lerp(pts[i - 1][1], pts[i][1], f)]; heading = Math.sign(pts[i][0] - pts[i - 1][0]) || heading; angle = ang; path.lineTo(head[0], head[1]); break; }
       }
-      if (docuOn()) { Docu.routeLine(c, path, head, angle, { ship: route.ship, t }); if (route.ship) Docu.shipIcon(c, head[0], head[1] - 4, 19, heading < 0 ? -1 : 1); return; }
+      if (docuOn()) {
+        Docu.routeLine(c,path,head,angle,{ship:route.ship,t,color:cue?.dock?'#bfe4ed':'#fff'});
+        if(route.ship)Docu.shipIcon(c,head[0],head[1]-(cue?.dock?12:4),cue?.dock?27:19,heading<0?-1:1);
+        if(cue?.dock && grow>.56){
+          const z=pts.at(-1);
+          pinRing(c,z[0],z[1],'#e6c68e',11+2*Math.sin(t*4));
+        }
+        return;
+      }
       if (toon()) {
         c.save(); c.lineCap = 'round'; c.lineJoin = 'round';
         if (arrow) {
@@ -1445,8 +1453,11 @@
         cc.drawImage(ph.cv,(w-ph.w*k)*.5,(h-ph.h*k)*.5,ph.w*k,ph.h*k);
       } : null;   // có ảnh thật cho giai đoạn này thì thay cảnh vẽ tay
       if (cut.editorial) {
-        const label=({en:'ILLUSTRATION',fr:'ILLUSTRATION',de:'ILLUSTRATION',ru:'ИЛЛЮСТРАЦИЯ'})[tl.lang] || 'ILLUSTRATION';
-        Scenes.featurePanel(c,{kind:cut.kind,u,t,screenW:width,screenH:height,style:tl.theme,label,art,inset:cut.inset,layout:cut.layout});
+        const label=({vi:'HÌNH MINH HỌA',en:'ILLUSTRATION',fr:'ILLUSTRATION',de:'ILLUSTRATION',ru:'ИЛЛЮСТРАЦИЯ'})[tl.lang] || 'ILLUSTRATION';
+        const seed=Array.from(st.era.title||'').reduce((n,ch)=>(n*31+ch.codePointAt(0))%32761,0);
+        const look=st.era.historyLook?.body;
+        return Scenes.featurePanel(c,{kind:cut.kind,u,t,screenW:width,screenH:height,style:tl.theme,label,art,inset:cut.inset,layout:cut.layout,
+          info:{seed,gift:cut.gift,style:look==='fitted'?'coat':look==='longrobe'?'robe':look==='draped'?'draped':undefined}});
         return;
       }
       if (u > 0 && u < 1) Scenes.panel(c, { kind: cut.kind, u, t, shout: cut.shout, cx: width / 2, cy: tall ? 960 : 618, w: tall ? width - 110 : 1400, h: tall ? 760 : 540, screenW: width, screenH: height, art });
@@ -1592,43 +1603,12 @@
     }
     // These are illustrative civilians, not portraits, uniforms or a reenactment.
     function periodPerson(c,x,y,s,body,variant,t,look={}){
-      const compact=variant===1, walk=look.walking===true, stride=walk?Math.sin(t*9+variant*2.1)*10:0;
-      const coat=variant===2?'#8d523f':variant===1?'#49717b':'#8d6d49', dark='#26323a', skin=['#d8a179','#bc886d','#e6b08b'][variant];
-      const shape=(pts,color,outline=dark)=>{c.beginPath();c.moveTo(...pts[0]);for(const p of pts.slice(1))c.lineTo(...p);c.closePath();c.fillStyle=color;c.fill();if(outline){c.strokeStyle=outline;c.lineWidth=1.4;c.stroke();}};
-      const oval=(x,y,a,b,color)=>{c.fillStyle=color;c.beginPath();c.ellipse(x,y,a,b,0,0,TAU);c.fill();};
-      c.save();c.translate(x,y+(walk?Math.abs(Math.sin(t*9+variant*2.1))*3.3:0));c.scale(s*(compact?.88:1),s);c.lineJoin='round';
-      oval(0,0,23,3,'rgba(12,21,26,.4)');
-      c.strokeStyle='#393431';c.lineWidth=8;c.lineCap='round';
-      for(const d of [-1,1]){c.beginPath();c.moveTo(d*7,-27);c.lineTo(d*9+d*stride,-5);c.lineTo(d*9+d*stride+4,-5);c.stroke();}
-      if(body==='draped'){
-        shape([[-9,-70],[-23,-56],[-27,-15],[15,-9],[17,-48],[9,-67]],coat);
-        shape([[-12,-69],[12,-64],[10,-50],[-7,-42],[-22,-49]],'#dcc99d');
-        shape([[-15,-49],[-20,-19],[-8,-16],[1,-44]],'#ffffff28',null);
-      } else if(body==='longrobe'){
-        shape([[-10,-70],[-23,-56],[-17,-41],[-12,-46],[-24,-7],[24,-7],[13,-43],[22,-39],[26,-54],[10,-69]],coat);
-        shape([[-10,-70],[6,-66],[18,-12],[7,-12],[-3,-57]],'#d8b17c');
-        shape([[-13,-47],[14,-47],[16,-42],[-14,-42]],dark);
-      } else if(body==='fitted'){
-        shape([[-13,-69],[-23,-52],[-14,-43],[-18,-24],[-3,-26],[1,-37],[11,-24],[20,-27],[13,-52],[23,-44],[18,-64],[10,-69]],coat);
-        shape([[-11,-68],[-2,-60],[2,-51],[8,-67]],'#e2d5a9');
-        for(let i=0;i<3;i++)oval(5,-56+i*5,1.6,1.6,'#edbd72');
-      } else {
-        shape([[-12,-70],[-20,-62],[-25,-40],[-16,-37],[-12,-43],[-15,-28],[16,-27],[14,-42],[18,-37],[25,-42],[18,-64],[10,-70]],coat);
-        shape([[-6,-69],[4,-67],[10,-33],[-7,-31]],'#d4b795');
-        if(body==='civilian'){shape([[-14,-62],[-6,-56],[-7,-45],[-15,-48]],'#493c34');}
-      }
-      oval(0,-80,12,15,skin);
-      oval(4,-82,1.35,1.4,dark);oval(-4,-82,1.35,1.4,dark);
-      c.strokeStyle='#805746';c.lineWidth=1.2;c.beginPath();c.moveTo(-3,-75);c.quadraticCurveTo(0,-73,3,-75);c.stroke();
-      const head=look.headwear||'auto';
-      if(head==='cloth'||head==='auto'&&body==='longrobe'){oval(0,-92,16,7,'#d1c09e');oval(0,-87,15,3,'#eee0bf');}
-      else if(head==='brim'||head==='auto'&&body==='fitted'){shape([[-20,-89],[-13,-93],[-9,-102],[8,-102],[12,-93],[20,-89]],dark);}
-      else if(head==='cap'||head==='auto'&&body==='civilian'){shape([[-14,-88],[-11,-98],[6,-98],[13,-92],[19,-89],[12,-87]],variant===2?'#b3956e':dark);}
-      else {c.fillStyle='#493a32';c.beginPath();c.ellipse(0,-86,12,10,0,Math.PI,TAU);c.fill();}
-      if(look.carry==='bundle'){shape([[12,-56],[24,-56],[30,-43],[17,-38],[8,-47]],'#d7ae87');}
-      else if(look.carry==='basket'){shape([[8,-42],[29,-42],[23,-27],[13,-27]],'#d3a865');c.strokeStyle='#887047';c.beginPath();c.arc(18,-43,8,Math.PI,TAU);c.stroke();}
-      else if(look.carry==='case'){shape([[13,-40],[18,-40],[18,-35],[26,-34],[27,-21],[10,-21],[9,-34],[13,-35]],'#884d35');}
-      c.restore();
+      if(!Scenes?.portraitActor)return;
+      const compact=variant===1,walk=look.walking===true;
+      const style=body==='draped'?'draped':body==='longrobe'?'robe':body==='fitted'?'coat':'work';
+      const defaultHead=body==='longrobe'?'cloth':body==='fitted'?'brim':body==='civilian'?'cap':'auto';
+      Scenes.portraitActor(c,x,y,s*(compact?.92:1),{variant,style,headwear:!look.headwear||look.headwear==='auto'?defaultHead:look.headwear,
+        step:t*9+variant*2.1,motion:walk?.88:0,t,gesture:look.carry&&look.carry!=='none'?.25:0,object:look.carry||''});
     }
     function periodBanner(c,b,x,y,w,h,t){
       c.save();c.translate(x,y);
@@ -1731,6 +1711,14 @@
         : {...st,local:Math.max(0,st.local-(st.era?.historyAt||0))};
       const compare = compareAt(st,opts);
       if (opts.shift || opts.spanMul) { const span = st.cam.span * (opts.spanMul || 1); st.cam = { ...st.cam, span, lon: st.cam.lon - span * (opts.shift || 0) }; }
+      const hint=st.era?.proof;
+      if(!opts.cam&&!opts.clean&&!opts.bare&&!compare&&hint?.dock&&!st.era.userView){
+        const age=st.local-hint.at, inK=easeInOut(clamp((age-hint.dur*.59)/Math.max(.6,hint.dur*.49),0,1));
+        const outK=1-easeInOut(clamp((st.local-(st.era.cut.at+st.era.cut.dur-.30))/.9,0,1));
+        const k=inK*outK*.82;
+        st.cam={...st.cam,lon:lerp(st.cam.lon,hint.dock[0],k),lat:lerp(st.cam.lat,hint.dock[1],k),span:lerp(st.cam.span,Math.min(st.cam.span,Math.max(8,st.cam.span*.61)),k)};
+        if(k>0&&k<.82)st.moving=true;
+      }
       const cam = st.cam, pr = projector(cam);
       const key = [cam.lon, cam.lat, cam.span].join(',');   // khóa chính xác (không làm tròn): khung vẽ không phụ thuộc khung nào được vẽ trước nó, nên chia khung cho nhiều cửa sổ vẫn ra đúng một hình
       if (cache.key !== key) { cache.key = key; cache.paths.clear(); cache.landKey = ''; }
@@ -1766,8 +1754,11 @@
           group(sc, p.keys, p.realm, pr, { pop: popOf(p.realm), rise: easeOut(clamp(g * 1.25, 0, 1)), reveal: { cx: c0[0], cy: c0[1], r: R * (cartoon ? Cart.easeBack(g) : grow), p: g, seed: (st.index + 1) * 1.7 } });
         }
         if (!cartoon && !docu && !opts.noMarkers) clouds(sc, t);
-        if (!opts.noMarkers && !['conflict','borders','city','migration','empire'].includes(tl.storyMode)) st.era.routes.forEach((r,i)=>
-          tl.storyMode==='trade' ? mobility(sc,r,pr,st,t,i) : drawRoute(sc,r,pr,local,t, !opts.bare && st.era.proof?.action==='route' && st.era.proof.index===i ? st.era.proof : null));   // noMarkers: ảnh bìa «Chiến dịch» tự vẽ mũi tên, không lẫn tuyến / biểu tượng của kịch bản
+        if (!opts.noMarkers && !['conflict','borders','city','migration'].includes(tl.storyMode)) st.era.routes.forEach((r,i)=>{
+          if(tl.storyMode==='empire'&&(!st.era.proof?.dock||st.era.proof.action!=='route'||st.era.proof.index!==i))return;
+          if(tl.storyMode==='trade')mobility(sc,r,pr,st,t,i);
+          else drawRoute(sc,r,pr,local,t,!opts.bare&&st.era.proof?.action==='route'&&st.era.proof.index===i?st.era.proof:null);
+        });   // noMarkers: ảnh bìa «Chiến dịch» tự vẽ mũi tên, không lẫn tuyến / biểu tượng của kịch bản
         if (tl.storyMode==='city' && !opts.bare && !opts.noMarkers) citySites(sc,st,pr,t);
         else if (!opts.noMarkers && !waitHistory) st.era.markers.forEach((m, i) => drawMarker(sc, opts.clean ? { ...m, name: '' } : m, pr, local, i, t, !opts.bare && st.era.proof?.action==='place' && st.era.proof.index===i ? st.era.proof.at : null));
         const spots = st.era.markers.map(m => pr.P(m.at[0], m.at[1]));
@@ -1811,7 +1802,7 @@
       if (docu) Docu.finish(ctx, width, height, grain); else if (!cartoon) finish(ctx);
       if (opts.bare) { stats.frames++; stats.ms += (typeof performance !== 'undefined' ? performance.now() : Date.now()) - started; return st; }
       if(opening){
-        if(signature.kind==='illustration')toonCutaway(ctx,st,t);
+        const cutOpen=signature.kind==='illustration'&&toonCutaway(ctx,st,t);
         const title=String(tl.title||'').slice(0,89);
         const fs=width<1200?33:43;
         ctx.font=`700 ${fs}px system-ui, sans-serif`; const len=ctx.measureText(title).width;
@@ -1820,14 +1811,15 @@
         text(ctx,title,60,fs+39,{size:fs,weight:700,align:'left',fill:'#fff0cc'});ctx.restore();
         if(conflict)historyPanel(ctx,st,t);
         if(migration)migrationKey(ctx,st);
-        if(empire)historyPanel(ctx,st,t,true);
+        if(empire&&!cutOpen)historyPanel(ctx,st,t,true);
         if(compare)overlayCompare(ctx,st,compare.div,compare.f);
         if(!opts.noMarkers)drawSpotlight(ctx,st,pr,t,spotlightOf(st,signature.spotlightIndex),true);
         stats.frames++;stats.ms+=(typeof performance!=='undefined'?performance.now():Date.now())-started;return st;
       }
-      if (st.era && st.phase === 'era') {
+      let cutOn=false;
+      if (st.era && st.phase === 'era' && !opts.clean) {
         if(cartoon) toonStickers(ctx,st,pr,t);
-        if(cartoon || st.era.cut?.editorial) toonCutaway(ctx,st,t);
+        if(cartoon || st.era.cut?.editorial) cutOn=toonCutaway(ctx,st,t);
       }
       if (st.phase === 'intro') { if (docu) docuIntro(ctx, st, t); else if (cartoon) toonIntro(ctx, st, t); else drawIntro(ctx, st, t); }
       else if (st.era && docu) { if (st.phase === 'outro') docuOutro(ctx, st); else docuHud(ctx, st, t); }
@@ -1845,7 +1837,7 @@
       }
       if(conflict && st.phase==='era' && !opts.clean) historyPanel(ctx,st,t);
       if(migration&&st.phase==='era'&&!opts.clean)migrationKey(ctx,st);
-      if(empire&&st.phase==='era'&&!opts.clean)historyPanel(ctx,st,t,true);
+      if(empire&&st.phase==='era'&&!opts.clean&&!cutOn)historyPanel(ctx,st,t,true);
       if(compare) overlayCompare(ctx,st,compare.div,compare.f);
       if(st.phase==='era'&&!opts.clean&&!opts.noMarkers)drawSpotlight(ctx,st,pr,t,spotlightOf(st));
       lap('hud', ctx);
