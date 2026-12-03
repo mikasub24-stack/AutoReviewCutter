@@ -198,6 +198,54 @@
   }
   const estimateSpoken = text => Math.max(3, words(text) / 2.55 + 0.4);
 
+  // Cận cảnh đạo cụ theo câu đang đọc. Không suy diễn có bánh chỉ vì nhắc ngày sinh nhật.
+  const DETAIL_PATTERNS = {
+    cake: /\b(?:birthday cake|cake|candles?)\b/gi,
+    phone: /\b(?:phone|cellphone|mobile phone|smartphone|missed calls?|voicemail)\b/gi,
+    letter: /\b(?:envelope|handwritten (?:letter|note)|(?:opened|unfolded|read|mailed|posted|wrote) (?:a|the|my|his|her) letter)\b/gi
+  };
+  function birthdayAge(text) {
+    const match = text.match(/\b(?:I\s+(?:had\s+)?turned|my)\s+(\d{2,3}(?:st|nd|rd|th)?|(?:sixty|seventy|eighty|ninety)(?:[- ][a-z]+)?)\b/i);
+    if (!match) return null;
+    const value = match[1].toLowerCase().split(/[- ]/);
+    const tens = { sixty: 60, seventy: 70, eighty: 80, ninety: 90 };
+    const ones = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
+    const n = tens[value[0]] ? tens[value[0]] + (ones.indexOf(value[1]) + 1) : parseInt(value[0], 10);
+    return n >= 60 && n <= 119 ? n : null;
+  }
+  function detailShots(sentences, times, t, spoken, title) {
+    const sceneText = sentences.join(' ');
+    const birthday = /\bbirthday\b/i.test(sceneText + ' ' + title);
+    const age = birthday ? (birthdayAge(sceneText) ?? birthdayAge(title)) : null;
+    const out = [];
+    sentences.forEach((sen, i) => {
+      const window = times[i], span = window.t1 - window.t0;
+      if (out.length >= 2 || span < 1.25) return;
+      const items = [];
+      for (const [kind, pattern] of Object.entries(DETAIL_PATTERNS)) {
+        for (const m of sen.matchAll(pattern)) {
+          if (kind === 'cake' && /^candles?$/i.test(m[0]) && !birthday && !/\bcake\b/i.test(sen)) continue;
+          // Bỏ qua đạo cụ được nói rõ là không có; «phone never rang» vẫn có điện thoại.
+          if (/\b(?:no|without|not (?:even )?a|never (?:had|bought|opened))\s+(?:(?:a|the|my|any)\s+)?$/i.test(sen.slice(0, m.index))) continue;
+          items.push({ kind, index: m.index });
+          break;
+        }
+      }
+      items.sort((a, b) => a.index - b.index);
+      const item = items.find(o => !out.some(d => d.kind === o.kind));
+      if (!item) return;
+      const end = t + LEAD + Math.min(spoken, window.t1);
+      const fraction = words(sen.slice(0, item.index)) / Math.max(1, words(sen));
+      const start = t + LEAD + window.t0 + Math.min(span - 1.05, span * fraction);
+      const prev = out[out.length - 1];
+      if (prev && start - prev.t1 < 0.45) return;
+      const d = { kind: item.kind, t0: +start.toFixed(3), t1: +Math.min(end, start + 2.6).toFixed(3) };
+      if (item.kind === 'cake' && age && (birthday || /\bcandles?\b/i.test(sen))) d.age = age;
+      out.push(d);
+    });
+    return out;
+  }
+
   // ---------------------------------------------------------------- Muse: soạn lời
   const tail = marker => marker ? [`(dòng cuối cùng của trả lời chỉ gồm đúng một từ: MSDONE${marker})`] : [];
   const vocabText = place => {
@@ -613,6 +661,8 @@
         t0: +t.toFixed(3), t1: +(t + dur).toFixed(3), place: sc.place, tod: sc.tod, mood: sc.mood || '', cam: { mode: cam, focus, amount: cam === 'push' || cam === 'pull' ? 0.16 : 0 },
         extras: sc.extras || 0, actors, captions, noFadeIn: i === 0, noFadeOut: i === script.scenes.length - 1
       };
+      const details = detailShots(sentences, times, t, spoken, script.title);
+      if (details.length) scene.details = details;
       if (i === 0) scene.opening = true;
       const env = envs[i];
       if (env && env.v && env.v.length > 4 && env.fps > 0) scene.env = { t0: +(t + LEAD).toFixed(3), fps: env.fps, v: env.v };

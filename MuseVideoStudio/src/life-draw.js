@@ -1009,6 +1009,65 @@
       drawGrade(tt);
     }
 
+    // Cú máy cận vật: vẽ cùng chất liệu Canvas, chèn vào khung hình trước lớp phụ đề.
+    function drawDetail(detail, t, sc) {
+      const u = t - detail.t0, d = detail.t1 - detail.t0;
+      const a = Math.min(ease(u / 0.20), ease((d - u) / 0.16));
+      if (a <= 0) return;
+      x.save();
+      x.globalAlpha = a;
+      const bg = x.createLinearGradient(0, 0, W, H);
+      const night = sc.tod === 'night' || sc.tod === 'evening';
+      bg.addColorStop(0, night ? '#82656d' : '#e1bd94');
+      bg.addColorStop(0.62, night ? '#b49387' : '#f4dfbc');
+      bg.addColorStop(1, night ? '#493e56' : '#b98a6d');
+      x.fillStyle = bg; x.fillRect(0, 0, W, H);
+      x.translate(W * 0.5, H * 0.46);
+      x.scale(W / 1920 * (1 + 0.04 * u / d), H / 1080 * (1 + 0.04 * u / d));
+      const old = G.boil, oldSh = G.sh;
+      G.boil = 0; G.sh = 0.8;
+      const oval = (cx, cy, rx, ry, seed, color) => wash(blob(ellPts(cx, cy, rx, ry, 16), seed, 2), color);
+      const box = (x0, y0, x1, y1, seed, color) => wash(blob(rectPts(x0, y0, x1, y1, 2), seed, 2), color);
+      oval(30, 205, 350, 56, 1, night ? '#66505a' : '#ba9073');
+      if (detail.kind === 'cake') {
+        oval(0, 164, 325, 66, 2, '#ece3dd');
+        oval(0, 150, 280, 53, 3, '#fff3dd');
+        box(-228, -35, 228, 145, 4, '#c38267');
+        oval(0, 135, 228, 45, 5, '#ca8d6d');
+        box(-228, -35, 228, 46, 6, '#efb6ac');
+        oval(0, -32, 230, 68, 7, '#f8d9c8');
+        for (let i = 0; i < 9; i++) oval((i - 4) * 51, 42 + Math.sin(i * Math.PI / 8) * 15, 18, 12, 20 + i, '#f5c5ba');
+        const digits = detail.age ? String(detail.age).split('') : ['', '', ''];
+        digits.forEach((digit, i) => {
+          const px = (i - (digits.length - 1) / 2) * 68;
+          box(px - 21, -154, px + 21, -47, 40 + i, '#fff0bd');
+          if (digit) {
+            x.textAlign = 'center'; x.font = 'bold 59px Georgia, serif'; x.fillStyle = '#903047'; x.fillText(digit, px, -82);
+          } else line([[px - 15, -121], [px + 16, -106]], '#b65a6e', 6, 1);
+          line([[px, -153], [px, -170]], '#6b3d39', 4, 1);
+          oval(px + Math.sin(t * 13 + i) * 3, -184, 11, 23 + Math.sin(t * 9 + i) * 3, 50 + i, '#ffbc65');
+        });
+      } else if (detail.kind === 'phone') {
+        x.save(); x.rotate(-0.18);
+        box(-116, -240, 116, 231, 61, '#404956');
+        box(-97, -215, 97, 189, 62, '#253241');
+        box(-85, -188, 85, 178, 63, '#354656');
+        line([[-58, -162], [30, -162]], '#8495a3', 8, .55);
+        line([[-62, -114], [-25, -114]], '#b2a1ad', 6, .65);
+        oval(0, 210, 15, 10, 64, '#798a92');
+        x.restore();
+      } else if (detail.kind === 'letter') {
+        x.save(); x.rotate(-0.12);
+        box(-265, -139, 265, 164, 71, '#ecdbb8');
+        line([[-251, 147], [-18, -1], [250, 148]], '#b89a74', 7, .9);
+        wash(blob([[-261, -136], [261, -136], [0, 45]], 72, 2), '#fff0cc');
+        oval(0, 40, 28, 24, 73, '#a5555c');
+        x.restore();
+      }
+      G.boil = old; G.sh = oldSh;
+      x.restore();
+    }
+
     const TRANS_SEC = 0.8;
     let snapA = null, snapB = null, mbAcc = null;
     function drawFrame(t) {
@@ -1047,6 +1106,8 @@
         } else renderScene(t, sc);
       }
       x.setTransform(1, 0, 0, 1, 0, 0); x.globalAlpha = 1; x.globalCompositeOperation = 'source-over';
+      const detail = (sc.details || []).find(d => t >= d.t0 && t < d.t1);
+      if (detail && (!nxt || toEnd >= TRANS_SEC)) drawDetail(detail, t, sc);
       // biển treo: tên truyện (đầu video) / tên chương
       if (tl.title && idx === 0) drawBanner('title', tl.title, tl.byline || '', t, 0.35);
       for (const s of tl.scenes) if (s.chapter && t >= s.t0 + 0.3 && t < s.t0 + 4) drawBanner('chapter', s.chapter.title, s.chapter.n ? 'Chapter ' + s.chapter.n : '', t, s.t0 + 0.3);

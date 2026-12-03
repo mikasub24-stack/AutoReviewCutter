@@ -132,6 +132,29 @@ function sampleScript() {
     assert.ok(old.some(c => /Why did you never tell me|Letter/i.test(c.data.text)), 'lấy từ câu thoại hoặc tiêu đề: ' + old.map(c => c.data.text).join(' | '));
     await page.close();
 
+    // Mở trình sửa thật, xem thử đạo cụ và tua trước/sau cùng kiểu màu nước.
+    const pv = await openPage('vi');
+    await pv.locator('#lifeStyle').selectOption('water');
+    await pv.locator('#lifeRuns button').filter({ hasText: /Xem.*sửa/i }).first().click();
+    await pv.waitForSelector('#lifeEditor[open]');
+    const card = pv.locator('#lifeScenes details').first();
+    await card.locator('summary').click();
+    await card.locator('textarea').fill('I watched the rain from the kitchen for a long time. I turned seventy, and I sat beside my birthday cake. I checked my phone again, still waiting for my daughter to call.');
+    await card.getByRole('button', { name: 'Xem thử hình' }).click();
+    await pv.waitForSelector('#lifePreviewTime');
+    assert.match(await pv.locator('#lifePreviewNote').textContent(), /Màu nước/);
+    const frames = await pv.evaluate(() => {
+      const c = document.getElementById('lifePreview'), range = document.getElementById('lifePreviewTime');
+      const frame = () => c.toDataURL('image/png');
+      const detail = frame();
+      range.value = '0.2'; range.dispatchEvent(new Event('input'));
+      return [detail, frame()];
+    });
+    assert.notEqual(frames[0], frames[1], 'tua cảnh thực sự đổi khung Canvas');
+    if (process.env.THUMB_OUT) await fs.writeFile(path.join(process.env.THUMB_OUT, 'life-70-water.png'), Buffer.from(frames[0].split(',')[1], 'base64'));
+    assert.deepEqual(pv.errors, []);
+    await pv.close();
+
     // 5) Bản tiếng Anh.
     const en = await openPage('en');
     await en.waitForSelector('#lifeRuns .restoreRun');

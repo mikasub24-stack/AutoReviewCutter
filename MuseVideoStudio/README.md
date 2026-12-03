@@ -142,6 +142,12 @@ Node22 trở lên: `npm ci`, `npm test`, `npm run test:ui`, `npm run dist:win`. 
 
 Các test đơn vị kiểm tra import60 cảnh, mapping ảnh, hủy job đang chờ, xóa hàng loạt, vòng đời cửa sổ, phiên mã hóa, mở Muse không phụ thuộc IP, trial/key và QR. Test trình duyệt không gọi dịch vụ Muse hoặc ngân hàng. Bản Windows unsigned được build qua GitHub Actions, tải ở Releases.
 
+## Update 1.26.2
+
+- **Truyện đời thường:** xem thử cảnh giữ đúng kiểu vẽ đã chọn. Có thanh tua để kiểm tra khung hình ở bất kỳ thời điểm nào trong cảnh trước khi xuất.
+- Canvas tự chèn các cú cận cảnh bánh sinh nhật, điện thoại và phong thư theo câu kể tiếng Anh. Tuổi chỉ hiện trên nến khi truyện có thông tin. Không đổi thời lượng, lời đọc hay phụ đề.
+- Kiểm tra bằng câu chuyện sinh nhật tuổi 70, FFmpeg với dữ liệu mẫu và giao diện Chromium dùng phản hồi Muse mẫu.
+
 ## Update 1.26.1
 
 **Tab «Truyện đời thường» có thêm nút «Tạo 3 ảnh bìa»: tool tự vẽ 3 ảnh bìa YouTube 16:9 từ chính truyện (mặt cận ở khoảnh khắc cảm xúc + chữ hook to có viền).**

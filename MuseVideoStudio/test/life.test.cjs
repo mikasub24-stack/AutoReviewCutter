@@ -739,3 +739,24 @@ test('ảnh bìa: nút và thư viện ảnh nằm trong giao diện, gọi đú
   for (const c of ['.lifeThumbs', '.lifeThumbGrid', '.lifeThumb img']) assert.ok(css.includes(c), 'CSS ' + c);
   assert.match(i18n, /Đã vẽ \(\\d\+\) ảnh bìa/);
 });
+
+test('chi tiết sinh nhật: bánh có số 70, điện thoại ở đúng câu, cảnh cũ không bắt buộc có đạo cụ', () => {
+  const title = 'I Turned 70 and Nobody Remembered My Birthday';
+  const sc = { place: 'home', actors: [{ id: 'me', at: 'sofa1', beats: [{ s: 0, pose: 'sit' }] }] };
+  const script = Plan.normalizeScript({ title, scenes: [
+    { ...sc, narration: 'I sat alone by the window and watched the rain for a long time. The little birthday cake waited on the table, still untouched. I checked my phone again, hoping my daughter would call before the night ended.' },
+    { ...sc, narration: 'There was no birthday cake. I sat by the window and watched the rain pour steadily into the garden.' }
+  ] }).script;
+  const tl = Plan.compile(script, { durations: [20, 8], style: 'water' });
+  const [cake, phone] = tl.scenes[0].details;
+  assert.deepEqual([cake.kind, cake.age, phone.kind], ['cake', 70, 'phone']);
+  for (const [d, re] of [[cake, /birthday cake/], [phone, /my phone/]]) {
+    const cap = tl.scenes[0].captions.find(c => re.test(c.text));
+    assert.ok(d.t0 >= cap.t0 && d.t1 <= cap.t1);
+  }
+  assert.equal(tl.scenes[1].details, undefined);
+  assert.equal(tl.total, 30.4);
+  const edited = structuredClone(script);
+  edited.scenes[0].narration = 'I opened the envelope and looked at the handwriting. This was the first letter she had sent from her new home.';
+  assert.equal(Plan.compile(edited).scenes[0].details[0].kind, 'letter');
+});

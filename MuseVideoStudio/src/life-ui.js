@@ -285,15 +285,33 @@
     const status = $('lifePreviewNote');
     try {
       const { script } = Plan.normalizeScript(collect());
-      const tl = Plan.compile(script, {});
+      const tl = Plan.compile(script, { style: $('lifeStyle').value });
       if (!preview) preview = window.lifeDraw.create({ canvas: $('lifePreview') });
       preview.setTimeline(tl);
       const sc = tl.scenes[Math.min(i, tl.scenes.length - 1)];
-      preview.drawFrame(sc.t0 + Math.min((sc.t1 - sc.t0) * 0.5, 8));
-      status.textContent = `Hình xem thử: cảnh ${i + 1} (${sc.place}).`;
+      if (!sc) throw new Error('Cảnh chưa có lời đọc.');
+      let seek = $('lifePreviewTime');
+      if (!seek) {
+        seek = node('input');
+        seek.id = 'lifePreviewTime'; seek.type = 'range'; seek.step = '0.05'; seek.min = '0';
+        seek.style.display = 'block'; seek.style.width = 'min(100%, 760px)';
+        seek.setAttribute('aria-label', 'Thời điểm xem thử cảnh / Scene preview time');
+        status.before(seek);
+      }
+      const dur = sc.t1 - sc.t0;
+      const first = (sc.details || [])[0];
+      seek.max = String(Math.max(0, dur - 0.05));
+      seek.value = String(first ? (first.t0 + first.t1) * 0.5 - sc.t0 : Math.min(dur * 0.5, 8));
+      const redraw = () => {
+        const at = Number(seek.value);
+        preview.drawFrame(sc.t0 + at);
+        status.textContent = `Cảnh ${i + 1} (${sc.place}) · ${at.toFixed(1)} / ${dur.toFixed(1)} s · ${$('lifeStyle').selectedOptions[0].textContent}`;
+      };
+      seek.oninput = redraw;
+      redraw();
       $('lifePreviewBox').hidden = false;
       $('lifePreviewBox').scrollIntoView({ block: 'nearest' });
-    } catch (error) { status.textContent = 'Không dựng được hình xem thử: ' + error.message; $('lifePreviewBox').hidden = false; }
+    } catch (error) { if ($('lifePreviewTime')) $('lifePreviewTime').remove(); status.textContent = 'Không dựng được hình xem thử: ' + error.message; $('lifePreviewBox').hidden = false; }
   }
   function collect() { edit.script.title = $('lifeEditTitle').value; edit.script.hook = $('lifeEditHook').value.trim(); return edit.script; }
   async function saveEdit() {
