@@ -18,6 +18,7 @@ const http = require('http'), fs = require('fs/promises'), zlib = require('zlib'
     if (req.url === '/world.json') { res.setHeader('Content-Type', 'application/json'); return res.end(world); }
     if (req.url === '/sample.json') { res.setHeader('Content-Type', 'application/json'); return res.end(sample); }
     if (/^\/assets\/maphist\/categories\/[\w.-]+\.jpg$/.test(req.url)) { res.setHeader('Content-Type', 'image/jpeg'); return res.end(await fs.readFile(path.join(src, req.url.slice(1)))); }
+    if (/^\/assets\/maphist\/formats\/[a-z]+\.svg$/.test(req.url)) { res.setHeader('Content-Type','image/svg+xml'); return res.end(await fs.readFile(path.join(src,req.url.slice(1)))); }
     const name = files[req.url];
     if (!name) { res.writeHead(404); return res.end(); }
     res.setHeader('Content-Type', type(name));
@@ -125,34 +126,24 @@ const http = require('http'), fs = require('fs/promises'), zlib = require('zlib'
     assert.match(await page.locator('#mapMusicName').textContent(), /epic\.mp3/);
     await page.click('#mapAdvanced summary');
 
-    // 3) Chủ đề theo NHÓM: 7 thẻ, mỗi thẻ một khung video mẫu thật; chọn nhóm thì Muse tự chọn đề tài trong nhóm.
-    const groups = await page.locator('#mapGroups button.groupCard').count();
-    assert.equal(groups, 7, 'bảy nhóm chủ đề');
-    const ids = ['country', 'empire', 'dynasty', 'war', 'explore', 'ancient', 'independence'];
-    for (const id of ids) {
-      const img = page.locator(`#mapGroups button[data-group="${id}"] img`);
-      assert.equal(await img.getAttribute('src'), `assets/maphist/categories/${id}.jpg`);
-      assert.ok(await img.evaluate(el => el.complete && el.naturalWidth >= 400 && el.naturalHeight >= 225), `hình mẫu nhóm ${id} tải được`);
+    // Chọn kiểu video, không đồng nhất với tên một thời kỳ lịch sử.
+    const formatCards=page.locator('#mapGroups button.groupCard');
+    assert.equal(await formatCards.count(),5);
+    for(const id of ['migration','conflict','trade','borders','city']){
+      const img=page.locator(`#mapGroups button[data-group="${id}"] img`);
+      assert.equal(await img.getAttribute('src'),`assets/maphist/formats/${id}.svg`);
+      await img.evaluate(el=>el.decode());
     }
-    assert.match(await page.locator('#mapGroups button[data-group="empire"]').textContent(), /Đế chế/);
-    assert.equal(await page.locator('#mapGroups button.active').count(), 0, 'chưa chọn nhóm nào');
-    const topicCount = await page.locator('#mapTopicList option').count();
-    assert.ok(topicCount >= 40, 'danh sách đề tài ghi sẵn đủ dài: ' + topicCount);
-    assert.equal(await page.locator('#mapTopic').getAttribute('list'), 'mapTopicList', 'bấm vào ô đề tài cũng xổ danh sách');
-    assert.equal(await page.locator('#mapTopics button').count(), 0, 'chưa chọn nhóm thì chưa có chữ gợi ý');
-    assert.match(await page.locator('#mapCreate').textContent(), /Muse tự chọn chủ đề và làm video/);
-    await page.click('#mapGroups button[data-group="empire"]');
-    assert.equal(await page.locator('#mapGroups button.active').count(), 1);
-    assert.equal(await page.locator('#mapGroups button[data-group="empire"]').getAttribute('aria-pressed'), 'true');
-    assert.match(await page.locator('#mapCreate').textContent(), /Muse chọn đề tài «Đế chế» và làm video/);
-    assert.ok(await page.locator('#mapTopics button.topicChip').count() >= 10, 'nhóm Đế chế có nhiều đề tài gợi ý');
-    await page.click('#mapTopics button:has-text("The Mongol Empire")');
-    assert.equal(await page.locator('#mapTopic').inputValue(), 'The Mongol Empire');
-    assert.match(await page.locator('#mapTopics button.active').textContent(), /Mongol/);
-    assert.equal((await page.locator('#mapCreate').textContent()).trim(), 'Làm video bản đồ');
-    await page.click('#mapGroups button[data-group="war"]');
-    assert.equal(await page.locator('#mapTopic').inputValue(), '', 'đổi sang nhóm khác thì bỏ đề tài của nhóm cũ');
-    assert.match(await page.locator('#mapCreate').textContent(), /«Chiến tranh»/);
+    assert.equal(await page.locator('#mapGroups button.active').getAttribute('data-group'),'borders');
+    assert.ok(await page.locator('#mapTopicList option').count()>=40);
+    await page.click('#mapGroups button[data-group="migration"]');
+    assert.match(await page.locator('#mapCreate').textContent(),/«Di cư»/);
+    await page.click('#mapTopics button:has-text("The Austronesian Migrations")');
+    assert.equal(await page.locator('#mapTopic').inputValue(),'The Austronesian Migrations');
+    await page.click('#mapGroups button[data-group="conflict"]');
+    assert.equal(await page.locator('#mapTopic').inputValue(),'The Austronesian Migrations','đổi kiểu không xóa nội dung đã nhập');
+    await page.fill('#mapTopic','');
+    assert.match(await page.locator('#mapCreate').textContent(),/«Chiến tranh»/);
     // Ngôn ngữ video: 4 lựa chọn (có nghĩa tiếng Việt), mặc định tiếng Anh; đổi ngôn ngữ thì danh sách giọng + giọng mặc định + lời giải thích đổi theo.
     assert.deepEqual(await page.locator('#mapLang option').allTextContents(), ['English (tiếng Anh)', 'Deutsch (tiếng Đức)', 'Français (tiếng Pháp)', 'Русский (tiếng Nga)']);
     assert.equal(await page.locator('#mapLang').inputValue(), 'en');
@@ -179,15 +170,14 @@ const http = require('http'), fs = require('fs/promises'), zlib = require('zlib'
     const auto = await calls('mapMake');
     assert.equal(auto.length, 1);
     assert.equal(auto[0].data.topic, '', 'đề tài trống = Muse tự chọn trong nhóm');
+    assert.equal(auto[0].data.storyMode, 'conflict');
     assert.equal(auto[0].data.category, 'war', 'gửi đúng nhóm đã chọn');
     assert.equal(auto[0].data.minutes, 6);
     assert.equal(auto[0].data.language, 'de', 'gửi đúng ngôn ngữ video'); assert.equal(auto[0].data.voice, 'de-DE-ConradNeural', 'giọng đúng ngôn ngữ');
     assert.match(await page.locator('#mapRuns .restoreRun').first().textContent(), /Muse tự chọn: war/);
-    // Bấm lại thẻ đang chọn thì bỏ chọn (về «Muse tự chọn hoàn toàn»).
     await page.evaluate(() => { document.querySelector('#mapForm').open = true; });
-    await page.click('#mapGroups button[data-group="war"]');
-    assert.equal(await page.locator('#mapGroups button.active').count(), 0);
-    assert.match(await page.locator('#mapCreate').textContent(), /Muse tự chọn chủ đề và làm video/);
+    await page.click('#mapGroups button[data-group="migration"]');
+    assert.equal(await page.locator('#mapGroups button.active').getAttribute('data-group'),'migration');
     await page.selectOption('#mapLang', 'en');
     await page.evaluate(() => { window.calls.length = 0; window.s.maphist.runs = {}; Object.assign(window.s.maphist, { busy: false, phase: '', runId: '', progress: '', error: '' }); window.s.maphist.write = {}; window.push(); });
     await page.waitForFunction(() => !document.querySelector('#mapRuns .restoreRun') && !document.querySelector('#mapCreate').disabled);
@@ -211,12 +201,12 @@ const http = require('http'), fs = require('fs/promises'), zlib = require('zlib'
     await page.selectOption('#mapChibi', '1');
     await page.selectOption('#mapPhotos', '1');
     await page.selectOption('#mapTheme', 'classic');
-    await page.selectOption('#mapStoryMode', 'journey');
+    await page.click('#mapGroups button[data-group="migration"]');
     await page.click('#mapCreate');
     await page.waitForSelector('#mapRuns .restoreRun');
     const made = await calls('mapMake');
     assert.equal(made.length, 1);
-    assert.deepEqual(made[0].data, { topic: 'History of Testland', category: '', country: 'Indonesia', minutes: 6, language: 'en', theme: 'classic', storyMode: 'journey', aspect: '9:16', chibi: true, photos: true, voice: 'en-US-GuyNeural', tempo: 1, music: 'C:\\Music\\epic.mp3', musicVolume: 0.2, workers: 0, auto: true });
+    assert.deepEqual(made[0].data, { topic: 'History of Testland', category: 'explore', country: 'Indonesia', minutes: 6, language: 'en', theme: 'classic', storyMode: 'migration', aspect: '9:16', chibi: true, photos: true, voice: 'en-US-GuyNeural', tempo: 1, music: 'C:\\Music\\epic.mp3', musicVolume: 0.2, workers: 0, auto: true });
     assert.match(await page.locator('#mapRuns .restoreRunText').first().textContent(), /Soạn kịch bản 2\/3/);
     assert.match(await page.locator('#mapRunHint').textContent(), /Đang soạn kịch bản · 5\/12 giai đoạn/);
     assert.equal(await page.locator('#mapCreate').isDisabled(), true);

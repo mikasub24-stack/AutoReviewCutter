@@ -25,10 +25,11 @@
   };
   const themeOf = v => (Plan.THEMES || []).includes(v) ? v : 'cartoon';   // kiểu hình video: cartoon | classic | docu
   const CATS = Plan.CATEGORIES;
-  const ALL_VALID = id => (CATS.some(c => c.id === id) ? id : '');
-  const ALL_TOPICS = [...new Set(CATS.flatMap(c => c.topics))];
+  const FORMATS = Plan.VIDEO_FORMATS;
+  const activeFormat = () => Plan.isVideoFormat($('mapStoryMode').value) ? $('mapStoryMode').value : 'borders';
+  const ALL_TOPICS = [...new Set([...CATS.flatMap(c=>c.topics), ...Object.values(FORMATS).flatMap(c=>c.topics)])];
   const live = Object.assign(document.createElement('img'), { className: 'restoreLive', alt: 'Khung hình đang vẽ' });
-  let liveAt = 0, category = ALL_VALID(saved.category), thumbBusy = '', titlesBusy = '', advancedShown = false, shownVoiceKey = '', runsKey = '', listening = false, audio = null, lastState = null, music = saved.music || '';
+  let liveAt = 0, thumbBusy = '', titlesBusy = '', advancedShown = false, shownVoiceKey = '', runsKey = '', listening = false, audio = null, lastState = null, music = saved.music || '';
   const node = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
   const button = (text, cls, onclick, disabled) => { const b = node('button', cls, text); b.type = 'button'; b.disabled = Boolean(disabled); b.onclick = onclick; return b; };
   const refresh = async () => { runsKey = ''; const st = await call('state'); if (st) render(st); };
@@ -51,41 +52,37 @@
   const tempo = () => Math.min(1.2, Math.max(0.8, Number($('mapTempo').value) || 1));
   const musicVolume = () => Math.min(0.6, Math.max(0, Number($('mapMusicVol').value) || 0.2));
   const workers = () => Math.min(16, Math.max(0, Math.round(Number($('mapWorkers').value) || 0)));
-  const config = () => Plan.options({ topic: $('mapTopic').value, category, country: $('mapCountry').value, minutes: $('mapMinutes').value, language: lang(), theme: $('mapTheme').value, storyMode: $('mapStoryMode').value, aspect: $('mapAspect').value, chibi: $('mapChibi').value, photos: $('mapPhotos').value });
+  const config = () => Plan.options({ topic: $('mapTopic').value, category: FORMATS[activeFormat()].kind, country: $('mapCountry').value, minutes: $('mapMinutes').value, language: lang(), theme: $('mapTheme').value, storyMode: $('mapStoryMode').value, aspect: $('mapAspect').value, chibi: $('mapChibi').value, photos: $('mapPhotos').value });
   function renderCount() {
     const c = config(), n = Plan.eraCount(c.minutes);
     $('mapModeHint').textContent = Plan.STORY_MODES[c.storyMode].hint;
     $('mapCount').textContent = `Video khoảng ${c.minutes} phút = khoảng ${n} giai đoạn (mỗi giai đoạn ~${Plan.ERA_SECONDS} giây). Dựng trên máy bạn: khoảng ${Math.max(2, Math.round(c.minutes * 1.8))}–${Math.max(4, Math.round(c.minutes * 3.5))} phút tùy cấu hình máy (có card đồ họa thì nhanh hơn).`;
   }
   // ---- nhóm chủ đề (thẻ có khung video mẫu) + đề tài gợi ý bằng chữ của nhóm đang chọn
-  function groupOf(topic) { return CATS.find(c => c.topics.includes(topic)) || null; }
   function renderGroups() {
     const box = $('mapGroups');
     if (!box.childElementCount) {
-      box.append(...CATS.map(c => {
-        const card = button('', 'groupCard', () => pickGroup(c.id)), img = document.createElement('img');
-        card.dataset.group = c.id; img.src = 'assets/maphist/categories/' + c.id + '.jpg'; img.alt = ''; img.width = 400; img.height = 225;
-        card.append(img, node('strong', 'groupName', c.label), node('span', 'groupDesc', c.desc));
+      box.append(...Object.entries(FORMATS).map(([id,c]) => {
+        const card = button('', 'groupCard', () => pickGroup(id)), img = document.createElement('img');
+        card.dataset.group = id; img.src = 'assets/maphist/formats/' + id + '.svg'; img.alt = ''; img.width = 400; img.height = 225;
+        card.append(img, node('strong', 'groupName', c.label), node('span', 'groupDesc', c.hint));
         return card;
       }));
     }
-    for (const card of box.children) { const on = card.dataset.group === category; card.classList.toggle('active', on); card.setAttribute('aria-pressed', String(on)); }
+    for (const card of box.children) { const on = card.dataset.group === activeFormat(); card.classList.toggle('active', on); card.setAttribute('aria-pressed', String(on)); }
   }
   function renderTopics() {
-    const box = $('mapTopics'), cur = $('mapTopic').value.trim(), group = CATS.find(c => c.id === category);
+    const box = $('mapTopics'), cur = $('mapTopic').value.trim(), group = FORMATS[activeFormat()];
     const list = $('mapTopicList');
-    if (!list.childElementCount) list.replaceChildren(...ALL_TOPICS.map(t => { const o = document.createElement('option'); o.value = t; return o; }));
-    if (!group) box.replaceChildren(node('span', 'hint', 'Chọn một nhóm ở trên để xem các đề tài gợi ý, hoặc gõ đề tài của riêng bạn.'));
-    else {
-      const chips = group.topics.map(t => { const b = button(t, 'topicChip' + (t === cur ? ' active' : ''), () => pickTopic(t)); b.dataset.topic = t; return b; });
-      box.replaceChildren(node('span', 'hint', `Đề tài gợi ý của nhóm «${group.label}» (bấm để chọn):`), ...chips);
-    }
-    $('mapCreate').textContent = cur ? 'Làm video bản đồ' : group ? `Muse chọn đề tài «${group.label}» và làm video` : 'Muse tự chọn chủ đề và làm video';
+    if (!list.childElementCount) list.replaceChildren(...ALL_TOPICS.map(t => Object.assign(node('option'),{value:t})));
+    const chips = group.topics.map(t => {
+      const b = button(t, 'topicChip' + (t === cur ? ' active' : ''), () => pickTopic(t)); b.dataset.topic = t;return b;
+    });
+    box.replaceChildren(node('span', 'hint', `Gợi ý đề tài cho «${group.label}»:`), ...chips);
+    $('mapCreate').textContent = cur ? 'Làm video bản đồ' : `Muse chọn đề tài «${group.label}» và làm video`;
   }
   function pickGroup(id) {
-    category = category === id ? '' : id;
-    const cur = $('mapTopic').value.trim(), own = groupOf(cur);
-    if (own && own.id !== category) $('mapTopic').value = '';     // đề tài của nhóm khác thì bỏ, tránh nhầm
+    $('mapStoryMode').value = id;
     remember(); renderGroups(); renderTopics(); renderCount();
   }
   function pickTopic(t) { $('mapTopic').value = t; remember(); renderTopics(); renderCount(); }
@@ -384,9 +381,25 @@
     drawRealms(); card.append(realms);
     if (era.markers && era.markers.length) {
       const marks = node('div', 'mapRealms'), drawMarks = () => {
-        marks.replaceChildren(node('strong', '', 'Địa danh'), ...era.markers.map((m, k) => { const line = node('div', 'mapRealm'); line.append(textInput(m.name, 'Tên địa danh', v => { m.name = v; }), node('small', 'hint', m.type), button('✕', 'secondary', () => { era.markers.splice(k, 1); drawMarks(); })); return line; }));
+        marks.replaceChildren(node('strong', '', 'Địa danh'), ...era.markers.map((m, k) => { const line = node('div', 'mapRealm'); const site=node('select');
+          site.append(Object.assign(node('option','','Ký hiệu thường'),{value:''}));
+          for(const k of Plan.CITY_SITES)site.append(Object.assign(node('option','',{bridge:'Cầu',port:'Cảng',rail:'Ga',district:'Khu phố'}[k]),{value:k}));
+          site.value=m.site||'';site.onchange=()=>{if(site.value)m.site=site.value;else delete m.site;};
+          line.append(textInput(m.name, 'Tên địa danh', v => { m.name = v; }), site, button('✕', 'secondary', () => { era.markers.splice(k, 1); drawMarks(); })); return line; }));
       };
       drawMarks(); card.append(marks);
+    }
+    if(era.routes?.length){
+      const flows=node('div','mapRealms');flows.append(node('strong','','Tuyến di chuyển / hàng hóa'));
+      for(const [j,r] of era.routes.entries()){
+        const row=node('div','mapRow'), vessel=node('select'), end=node('input'), cart=node('input');end.type='checkbox';end.checked=r.settled===true;cart.type='checkbox';cart.checked=r.cart===true;
+        vessel.append(Object.assign(node('option','','Đường bộ'),{value:'land'}),Object.assign(node('option','','Đường biển'),{value:'sea'}));
+        vessel.value=r.ship?'sea':'land';vessel.onchange=()=>{r.ship=vessel.value==='sea';};
+        end.onchange=()=>{r.settled=end.checked;};cart.onchange=()=>{r.cart=cart.checked;};
+        row.append(field('Tên hàng / tuyến '+(j+1),textInput(r.label,'Bỏ trống nếu chưa biết',v=>{r.label=v.slice(0,42);})),field('Đường đi',vessel),field('Có định cư ở điểm đến',end),field('Có xe chở đồ',cart));
+        flows.append(row);
+      }
+      card.append(flows);
     }
     const acts = node('div', 'restoreRunActions');
     acts.append(button('Xem thử hình', 'secondary', () => preview(i)), button('Xóa giai đoạn này', 'secondary', () => { if (edit.script.eras.length <= 1) return toast('Kịch bản cần ít nhất một giai đoạn.'); edit.script.eras.splice(i, 1); drawEditor(); }));
@@ -497,14 +510,15 @@
   $('mapMusicVol').value = String(saved.musicVolume == null ? 0.2 : saved.musicVolume);
   $('mapWorkers').value = String(saved.workers || 0);
   $('mapTheme').value = themeOf(saved.theme);
-  fillMode($('mapStoryMode'),saved.storyMode || 'turning');
+  const rememberedFormat=Plan.isVideoFormat(saved.storyMode) ? saved.storyMode : saved.storyMode==='journey'?'migration':saved.category==='war'?'conflict':saved.category==='explore'?'trade':'borders';
+  fillMode($('mapStoryMode'),rememberedFormat);
   $('mapAspect').value = saved.aspect === '9:16' ? '9:16' : '16:9';
   $('mapChibi').value = saved.chibi === '1' ? '1' : '0';
   $('mapPhotos').value = saved.photos === '1' ? '1' : '0';
   $('mapAuto').checked = saved.auto !== false;
   const showTempo = () => { $('mapTempoOut').textContent = tempo().toFixed(2) + '×'; };
   showTempo(); renderMusic(); renderCount(); renderGroups(); renderTopics();
-  const remember = () => { saved = { ...saved, topic: $('mapTopic').value, category, country: $('mapCountry').value, minutes: $('mapMinutes').value, tempo: tempo(), musicVolume: musicVolume(), workers: workers(), music, language: lang(), theme: $('mapTheme').value, storyMode: $('mapStoryMode').value, aspect: $('mapAspect').value, chibi: $('mapChibi').value, photos: $('mapPhotos').value, auto: $('mapAuto').checked }; persist(); };
+  const remember = () => { saved = { ...saved, topic: $('mapTopic').value, category: FORMATS[activeFormat()].kind, country: $('mapCountry').value, minutes: $('mapMinutes').value, tempo: tempo(), musicVolume: musicVolume(), workers: workers(), music, language: lang(), theme: $('mapTheme').value, storyMode: $('mapStoryMode').value, aspect: $('mapAspect').value, chibi: $('mapChibi').value, photos: $('mapPhotos').value, auto: $('mapAuto').checked }; persist(); };
   $('mapMinutes').onchange = () => { remember(); renderCount(); };
   $('mapTopic').oninput = () => { remember(); renderCount(); renderTopics(); };
   $('mapCountry').oninput = remember;
@@ -512,7 +526,7 @@
   $('mapMusicVol').oninput = remember;
   $('mapWorkers').onchange = remember;
   $('mapTheme').onchange = remember;
-  $('mapStoryMode').onchange = () => { remember(); renderCount(); };
+  $('mapStoryMode').onchange = () => { remember(); renderGroups(); renderTopics(); renderCount(); };
   $('mapAspect').onchange = remember;
   $('mapChibi').onchange = remember;
   $('mapPhotos').onchange = remember;

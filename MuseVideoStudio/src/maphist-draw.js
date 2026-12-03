@@ -804,6 +804,141 @@
       else if (m.type === 'ship') Cart.boat(c, x, y, .95 * s, 1, t);
       else { Cart.townDot(c, x, y, s); lab(38); }
     }
+    // The two transport formats read differently: one walking group versus many linked goods nodes.
+    function routeGeometry(route,pr){
+      const pts=route.points.map(p=>pr.P(p[0],p[1])), parts=[]; let sum=0;
+      for(let i=1;i<pts.length;i++){
+        // Never draw a single long screen chord across the date line.
+        if(Math.abs(route.points[i][0]-route.points[i-1][0])>180)continue;
+        const d=Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]);
+        if(d<.03)continue;
+        parts.push({a:pts[i-1],b:pts[i],d,offset:sum});sum+=d;
+      }
+      if(!sum)return null;
+      const at=f=>{
+        const x=clamp(f,0,1)*sum,s=parts.find(z=>x<=z.offset+z.d)||parts.at(-1), k=clamp((x-s.offset)/s.d,0,1);
+        return [lerp(s.a[0],s.b[0],k),lerp(s.a[1],s.b[1],k),s.b[0]>=s.a[0]?1:-1];
+      };
+      const pathTo=f=>{
+        const p=new Path2D(), stop=clamp(f,0,1)*sum;
+        for(const s of parts){if(stop<=s.offset)break;const k=Math.min(1,(stop-s.offset)/s.d);
+          p.moveTo(...s.a);p.lineTo(lerp(s.a[0],s.b[0],k),lerp(s.a[1],s.b[1],k));}
+        return p;
+      };
+      return {at,pathTo,pts};
+    }
+    function pinRing(c,x,y,color='#fae7a8',r=12){
+      c.beginPath();c.arc(x,y,r,0,TAU);c.fillStyle='#18343f';c.fill();c.lineWidth=3;c.strokeStyle=color;c.stroke();
+      c.beginPath();c.arc(x,y,r*.32,0,TAU);c.fillStyle=color;c.fill();
+    }
+    function boxSprite(c,x,y,color){
+      c.save();c.translate(x,y);c.beginPath();c.roundRect(-9,-8,18,16,3);
+      c.fillStyle=color;c.strokeStyle='#182b38';c.lineWidth=2.5;c.fill();c.stroke();
+      c.strokeStyle='#503d32';c.lineWidth=1.2;c.beginPath();c.moveTo(-7,-5);c.lineTo(7,5);c.moveTo(7,-5);c.lineTo(-7,5);c.stroke();c.restore();
+    }
+    function migrants(c,p,phase,stopped,cart){
+      c.save();c.translate(p[0],p[1]);c.scale(p[2],1);
+      c.scale(1.16,1.16);
+      if(cart){
+        c.save();c.translate(-54,1);
+        c.strokeStyle='#272931';c.lineWidth=3;c.beginPath();c.moveTo(-4,-11);c.lineTo(19,-10);c.stroke();
+        c.fillStyle='#966e4e';c.beginPath();c.roundRect(-16,-19,27,13,3);c.fill();c.stroke();
+        boxSprite(c,-6,-21,'#e6bd86');
+        c.beginPath();c.arc(0,0,7,0,TAU);c.fillStyle='#303540';c.fill();c.strokeStyle='#ecc58b';c.lineWidth=2;c.stroke();
+        const a=stopped?0:phase*4;c.beginPath();c.moveTo(-6*Math.cos(a),-6*Math.sin(a));c.lineTo(6*Math.cos(a),6*Math.sin(a));c.stroke();c.restore();
+      }
+      const step=stopped?0:Math.sin(phase*7.5)*5;
+      for(const [dx,dy,color,age] of [[-29,-4,'#f4a875',.80],[-7,4,'#83d7c8',1],[15,0,'#ffe1a0',.83]]){
+        c.save();c.translate(dx,dy);c.scale(age,age);
+        c.fillStyle='rgba(12,20,28,.48)';c.beginPath();c.ellipse(0,0,9,4,0,0,TAU);c.fill();
+        const swing=step*(dx<0?-1:1);
+        c.strokeStyle='#1d2733';c.lineWidth=6;c.lineCap='round';c.beginPath();c.moveTo(0,-14);c.lineTo(-5+swing,0);c.moveTo(0,-14);c.lineTo(5-swing,0);c.stroke();
+        c.fillStyle=color;c.beginPath();c.roundRect(-6,-31,12,21,5);c.fill();
+        c.fillStyle='#9f735d';c.beginPath();c.roundRect(-10,-28,6,12,3);c.fill();
+        c.fillStyle='#f5c6a2';c.beginPath();c.arc(0,-38,6,0,TAU);c.fill();
+        c.restore();
+      }
+      c.restore();
+    }
+    function settlement(c,x,y,t){
+      c.save();c.translate(x,y);pinRing(c,0,0,'#9de0c3',15);
+      for(const [a,b] of [[-18,-12],[5,-19],[18,-7]]){
+        c.beginPath();c.moveTo(a-7,b);c.lineTo(a,b-8);c.lineTo(a+7,b);c.lineTo(a+7,b+7);c.lineTo(a-7,b+7);c.closePath();
+        c.fillStyle='#ffdaa4';c.fill();c.strokeStyle='#354338';c.lineWidth=2;c.stroke();
+      }c.restore();
+    }
+    function mobility(c,route,pr,st,t,i){
+      const mode=tl.storyMode, g=routeGeometry(route,pr);
+      if(!g) return;
+      const cue=st.era.proof?.action==='route'?st.era.proof:null;
+      const at=(cue?.at??1.1)+i*(mode==='trade'?.52:1.25);
+      const age=st.local-at;
+      if(age<-.45)return;
+      const f=clamp(age/(mode==='trade'?3.5:Math.max(4.15,(cue?.dur||6)*.88)),0,1);
+      const p=g.at(mode==='trade'?f:easeInOut(f)), color=(mode==='trade'?['#f4bd61','#80ded1','#d3a5f0'][i%3]:'#86e3c6');
+      c.save();c.lineCap='round';c.lineJoin='round';
+      c.strokeStyle='rgba(14,35,45,.72)';c.lineWidth=8;c.stroke(g.pathTo(1));
+      c.globalAlpha=.57;c.strokeStyle=color;c.lineWidth=2.7;c.setLineDash([6,11]);c.stroke(g.pathTo(1));
+      c.globalAlpha=1;c.setLineDash([]);c.strokeStyle=color;c.lineWidth=4;c.stroke(g.pathTo(mode==='trade'?f:easeInOut(f)));
+      const a=g.at(0),z=g.at(1);pinRing(c,a[0],a[1],color,9);
+      if(mode==='trade'){
+        pinRing(c,z[0],z[1],color,11);
+        for(let j=0;j<4;j++){
+          const q=age*.30-j*.19;if(q<0)continue;const w=g.at((q%1)*f);
+          boxSprite(c,w[0],w[1],color);
+        }
+        if(route.label)tag(c,route.label,z[0],z[1]+22,1,19);
+      }else{
+        if(f>=.97 && route.settled)settlement(c,z[0],z[1],t);
+        else pinRing(c,z[0],z[1],color,10);
+        if(route.ship){if(toon())Cart.boat(c,p[0],p[1]-9,.75,p[2],t);else Docu.shipIcon(c,p[0],p[1]-13,20,p[2]);}
+        else migrants(c,f>=.97?[p[0]-25*p[2],p[1]+8,p[2]]:p,t,f>=.98,route.cart);
+      }
+      c.restore();
+    }
+    function citySites(c,st,pr,t){
+      const previous=new Set((st.prev?.markers||[]).map(m=>m.name.toLocaleLowerCase()));
+      const used=[];
+      for(const [i,m] of st.era.markers.entries()){
+        const base=st.era.proof?.action==='place'&&st.era.proof.index===i? st.era.proof.at : 1.4+i*.85;
+        const age=st.local-base,k=easeInOut(clamp(age/.52,0,1));if(k<=0)continue;
+        const [x,y]=pr.P(m.at[0],m.at[1]);
+        if(x<12||x>width-12||y<100||y>height-170)continue;
+        const site=m.site||'district', fresh=!previous.has(m.name.toLocaleLowerCase());
+        const offsets=[[0,0],[-150,-22],[155,-76],[-148,85],[158,78],[5,-140],[6,142]];
+        let [xx,yy]=[x,y];
+        for(const [dx,dy] of offsets){
+          xx=clamp(x+dx,120,width-120);yy=clamp(y+dy,200,height-230);
+          if(used.every(([a,b])=>Math.abs(xx-a)>180||Math.abs(yy-b)>75))break;
+        }
+        used.push([xx,yy]);
+        if(Math.abs(xx-x)+Math.abs(yy-y)>2) {
+          c.save();c.strokeStyle='#dbc295';c.lineWidth=2.3;c.globalAlpha=k*.66;
+          c.beginPath();c.moveTo(x,y);c.lineTo(xx,y);c.lineTo(xx,yy);c.stroke();pinRing(c,x,y,'#e8cb99',5);c.restore();
+        }
+        c.save();c.translate(xx,yy);c.scale(k,k);
+        if(fresh && age<2.15){c.strokeStyle='#edcf92';c.globalAlpha=(1-age/2.15)*.63;c.lineWidth=3;c.beginPath();c.arc(0,0,22+age*14,0,TAU);c.stroke();c.globalAlpha=1;}
+        c.fillStyle='#142c3b';c.strokeStyle='#f7d493';c.lineWidth=2;
+        c.beginPath();c.roundRect(-25,-53,50,42,9);c.fill();c.stroke();
+        c.strokeStyle='#f2cf8f';c.lineWidth=3.2;c.lineCap='round';c.beginPath();
+        if(site==='bridge'){c.moveTo(-16,-23);c.lineTo(16,-23);c.moveTo(-13,-23);c.quadraticCurveTo(0,-48,13,-23);c.moveTo(-10,-23);c.lineTo(-10,-17);c.moveTo(10,-23);c.lineTo(10,-17);}
+        else if(site==='port'){c.moveTo(-15,-23);c.lineTo(15,-23);c.moveTo(1,-23);c.lineTo(1,-43);c.lineTo(15,-43);c.lineTo(15,-32);c.moveTo(-12,-18);c.lineTo(12,-18);}
+        else if(site==='rail'){c.roundRect(-17,-43,34,19,4);c.moveTo(-11,-24);c.lineTo(-15,-17);c.moveTo(11,-24);c.lineTo(15,-17);c.moveTo(-10,-19);c.lineTo(10,-19);}
+        else {c.rect(-15,-36,10,17);c.rect(-3,-44,10,25);c.rect(9,-32,8,13);}
+        c.stroke();pinRing(c,0,0,'#e9c084',7);
+        if(m.name)tag(c,m.name,0,28,1,21);c.restore();
+      }
+    }
+    function markChange(c,keys,pr,alpha){
+      if(!keys.length||alpha<=0)return;
+      const p=new Path2D();
+      for(const k of new Set(keys))p.addPath(unitPath(k,pr));
+      c.save();c.globalAlpha=alpha;
+      c.strokeStyle='rgba(33,30,46,.64)';c.lineWidth=9;c.stroke(p);
+      c.strokeStyle='#ffe7a2';c.lineWidth=3.5;c.setLineDash([12,7]);c.stroke(p);
+      c.restore();
+    }
+
     function drawRoute(c, route, pr, local, t, cue) {
       const start = cue?.at ?? 1.4, grow = clamp((local - start) / (cue ? cue.dur * .84 : 3.2), 0, 1);
       if (grow <= 0) return;
@@ -1421,7 +1556,9 @@
     function drawFrame(t, opts = {}) {
       const started = typeof performance !== 'undefined' ? performance.now() : Date.now();
       if (profile) lapAt = performance.now();
-      const st = Plan.stateAt(tl, t);
+      const open=Plan.isVideoFormat(tl.storyMode)&&t<tl.introEnd;
+      const opening=open ? tl.eras.find(e=>e.proof && (tl.storyMode==='borders'?e.proof.action==='compare':tl.storyMode==='conflict'?e.proof.action==='control':true)) : null;
+      const st = Plan.stateAt(tl, opening ? opening.start+opening.proof.at+opening.proof.dur*(.24+.29*t/tl.introEnd) : t);
       if (opts.cam) st.cam = opts.cam;
       const compare = compareAt(st,opts);
       if (opts.shift || opts.spanMul) { const span = st.cam.span * (opts.spanMul || 1); st.cam = { ...st.cam, span, lon: st.cam.lon - span * (opts.shift || 0) }; }
@@ -1440,7 +1577,7 @@
       sc.drawImage(land, 0, 0, width, height); lap('landBlit', sc);
       if (cartoon) Cart.clouds(sc, width, height, t, .38);
       if (st.era) {
-        const local = st.local, parts = partsFor(st);
+        const local = st.local, parts = tl.storyMode==='city'&&!opts.bare ? {removed:[],stable:[],added:[]} : partsFor(st);
         const g = clamp((local - GROW_DELAY) / GROW, 0, 1), grow = easeOut(g);
         const group = docu ? docuGroup : cartoon ? toonGroup : drawGroup;
         if (compare) {
@@ -1460,10 +1597,12 @@
           group(sc, p.keys, p.realm, pr, { pop: popOf(p.realm), rise: easeOut(clamp(g * 1.25, 0, 1)), reveal: { cx: c0[0], cy: c0[1], r: R * (cartoon ? Cart.easeBack(g) : grow), p: g, seed: (st.index + 1) * 1.7 } });
         }
         if (!cartoon && !docu && !opts.noMarkers) clouds(sc, t);
-        if (!opts.noMarkers) st.era.routes.forEach((r,i)=>drawRoute(sc,r,pr,local,t, !opts.bare && st.era.proof?.action==='route' && st.era.proof.index===i ? st.era.proof : null));   // noMarkers: ảnh bìa «Chiến dịch» tự vẽ mũi tên, không lẫn tuyến / biểu tượng của kịch bản
-        if (!opts.noMarkers) st.era.markers.forEach((m, i) => drawMarker(sc, opts.clean ? { ...m, name: '' } : m, pr, local, i, t, !opts.bare && st.era.proof?.action==='place' && st.era.proof.index===i ? st.era.proof.at : null));
+        if (!opts.noMarkers && !['conflict','borders','city'].includes(tl.storyMode)) st.era.routes.forEach((r,i)=>
+          ['migration','trade'].includes(tl.storyMode) ? mobility(sc,r,pr,st,t,i) : drawRoute(sc,r,pr,local,t, !opts.bare && st.era.proof?.action==='route' && st.era.proof.index===i ? st.era.proof : null));   // noMarkers: ảnh bìa «Chiến dịch» tự vẽ mũi tên, không lẫn tuyến / biểu tượng của kịch bản
+        if (tl.storyMode==='city' && !opts.bare && !opts.noMarkers) citySites(sc,st,pr,t);
+        else if (!opts.noMarkers) st.era.markers.forEach((m, i) => drawMarker(sc, opts.clean ? { ...m, name: '' } : m, pr, local, i, t, !opts.bare && st.era.proof?.action==='place' && st.era.proof.index===i ? st.era.proof.at : null));
         const spots = st.era.markers.map(m => pr.P(m.at[0], m.at[1]));
-        if (!compare) st.era.realms.forEach((r, ri) => {
+        if (!compare && tl.storyMode!=='city') st.era.realms.forEach((r, ri) => {
           if (docu) { if (!opts.clean) docuRealm(sc, r, pr, local, st); return; }
           if (cartoon) { toonRealm(sc, r, pr, spots, local, t, opts, st.index); return; }
           if ((opts.pop || opts.pops) && opts.clean) { if (!opts.noFace) popFace(sc, r, pr, spots, t, opts); return; }
@@ -1476,6 +1615,10 @@
           if (r.face && !opts.clean) flagAt(sc, ax, ay + 24 * fs, fs, r, t, k);
           if (r.name && !opts.clean && Math.min(b.w, b.h) > 60 && k > .5) tag(sc, r.name, ax, ay + 24 * fs + (r.face ? 34 * fs + 8 : 0), clamp(easeOut((k - .5) / .5), 0, 1) * clamp(fs + .35, .8, 1.15), clamp(Math.min(b.w, b.h) / 11, 17, 26));
         });
+        if(!opts.bare && (!opts.clean) && (tl.storyMode==='conflict'&&st.era.proof?.action==='control'||tl.storyMode==='borders'&&compare)){
+          const b=st.era.proof, u=b?(local-b.at)/b.dur:1;
+          if(u>0&&u<1)markChange(sc,[...parts.added,...parts.removed].flatMap(g=>g.keys),pr,Math.min(1,u*8,(1-u)*7));
+        }
         if (!opts.clean && !opts.bare) {
           drawChibis(sc, st, pr, spots, local, t, key);
           spotBeat(sc,st,pr);
@@ -1497,6 +1640,16 @@
       lap('compose', ctx);
       if (docu) Docu.finish(ctx, width, height, grain); else if (!cartoon) finish(ctx);
       if (opts.bare) { stats.frames++; stats.ms += (typeof performance !== 'undefined' ? performance.now() : Date.now()) - started; return st; }
+      if(opening){
+        const title=String(tl.title||'').slice(0,89);
+        const fs=width<1200?33:43;
+        ctx.font=`700 ${fs}px system-ui, sans-serif`; const len=ctx.measureText(title).width;
+        ctx.save();ctx.fillStyle='rgba(16,28,36,.9)';ctx.beginPath();
+        ctx.roundRect(38,35,Math.min(width-76,len+52),fs+28,10);ctx.fill();
+        text(ctx,title,60,fs+39,{size:fs,weight:700,align:'left',fill:'#fff0cc'});ctx.restore();
+        if(compare)overlayCompare(ctx,st,compare.div,compare.f);
+        stats.frames++;stats.ms+=(typeof performance!=='undefined'?performance.now():Date.now())-started;return st;
+      }
       if (st.era && st.phase === 'era') {
         if(cartoon) toonStickers(ctx,st,pr,t);
         if(cartoon || st.era.cut?.editorial) toonCutaway(ctx,st,t);

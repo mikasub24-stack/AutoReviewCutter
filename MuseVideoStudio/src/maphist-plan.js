@@ -152,6 +152,7 @@
   // config: { category, topic, title }; script thô: { kind, title }.
   const kindOf = c => {
     const given = c && KINDS.includes(String(c.kind || '')) ? String(c.kind) : '';
+    if (['migration','conflict','trade','borders','city'].includes(c?.storyMode)) return ({migration:'explore',conflict:'war',trade:'explore',borders:'country',city:'country'})[c.storyMode];
     if (given) return given;
     const guess = inferKind([c && c.topic, c && c.title].filter(Boolean).join(' '));   // không đọc phụ đề: «A thousand years of independence» không làm lịch sử một nước thành video độc lập
     // Chữ trong đề tài nói rõ dạng (chiến tranh, độc lập…) thì theo chữ; chung chung thì theo nhóm người dùng đã chọn.
@@ -179,7 +180,18 @@
   const MOODS = ['happy', 'proud', 'tired', 'angry', 'sad', 'calm', 'shock'];   // shock: mặt choáng (do bản vẽ tự suy ra khi thế lực mất đất; kịch bản cũng có thể viết)
   const FLAGS = ['solid', 'h', 'v', 'disc', 'cross'];
   const THEMES = ['cartoon', 'classic', 'docu'];   // kiểu hình video: hoạt hình sáng (mặc định), atlas cổ, tài liệu tối
+  // Video formats describe what the viewer sees, separately from the subject.
+  const VIDEO_FORMATS = {
+    migration:{label:'Di cư',kind:'explore',hint:'Đoàn người đi theo tuyến và đến từng nơi định cư.',topics:['The Austronesian Migrations','The Great Migration to Northern US Cities','How Polynesian Voyagers Settled the Pacific','The Irish Diaspora']},
+    conflict:{label:'Chiến tranh',kind:'war',hint:'Thay đổi vùng kiểm soát, các mốc và hệ quả với người dân.',topics:["The Hundred Years’ War: How Borders Changed",'The End of the Thirty Years’ War','The Cost of War: Displacement and Reconstruction','The Congress of Vienna and Postwar Europe']},
+    trade:{label:'Thương mại',kind:'explore',hint:'Nhiều cảng và chợ nối thành mạng; kiện hàng đi qua từng tuyến.',topics:['Silk Road Trade Networks','The Spice Trade Across the Indian Ocean','The Hanseatic Trading Cities','Salt and Gold Across the Sahara']},
+    borders:{label:'Biên giới',kind:'country',hint:'Gạt trước/sau cùng góc nhìn, viền rõ phần đất đổi chủ.',topics:['The Rise and Fall of the Khmer Empire','How the Italian States Unified','The Borders of the Byzantine Empire','The Changing Borders of Vietnam']},
+    city:{label:'Thành phố',kind:'country',hint:'Zoom vào một đô thị; cảng, cầu, ga và khu phố xuất hiện qua từng mốc.',topics:['How Amsterdam Grew Around Its Canals','From a Port to a City: Singapore','How London Grew Along the Thames','How Paris Changed With Its Railway Stations']}
+  };
+  const isVideoFormat = id => Object.hasOwn(VIDEO_FORMATS,id);
+  const CITY_SITES = ['bridge','port','rail','district'];
   const STORY_MODES = {
+    ...VIDEO_FORMATS,
     turning: { label: 'Bước ngoặt', hint: 'Mở bằng câu hỏi. Lời nhắc địa danh đến đâu, bản đồ đánh dấu đến đó.' },
     journey: { label: 'Theo dấu hành trình', hint: 'Kể theo từng chặng. Tuyến bắt đầu chạy lúc lời kể nhắc đến chuyến đi.' },
     compare: { label: 'So sánh trước / sau', hint: 'Hai mốc trên cùng góc bản đồ, thấy vùng nào thật sự đổi màu.' },
@@ -187,6 +199,12 @@
   };
   const storyModeOf = v => Object.hasOwn(STORY_MODES,v) ? v : 'classic';
   const STORY_BRIEFS = {
+    migration:'DI CƯ: kể theo nhóm dân cư cụ thể, vì sao rời đi, đi qua đâu và tạo cộng đồng mới ở đâu. Mỗi chặng dùng route chỉ khi có căn cứ địa lý; ship:false cho tuyến bộ, true cho tuyến biển; cart:true chỉ nếu thực sự có xe chở đồ. Đặt settled:true ở route chỉ khi nơi đến thực sự trở thành nơi định cư, không phải ghé qua. Không tô vùng như một cuộc chinh phục.',
+    conflict:'CHIẾN TRANH: dùng các mốc đủ rộng để thấy ai quản lý vùng nào và hệ quả đối với dân cư; giữ nhất quán màu các bên. Chỉ mô tả ở cấp vùng và mốc lịch sử, tập trung thay đổi quyền kiểm soát, sơ tán, ngoại giao và hậu quả. Không mô tả đường hành quân, chiến thuật hay tái hiện tấn công. routes để rỗng. Không bịa ranh giới hay tô hành lang để ngụ ý kiểm soát.',
+    trade:'MẠNG THƯƠNG MẠI: xoay quanh một hàng hóa hay hệ thống trao đổi cụ thể. Đưa các cảng/chợ vào markers và các nhánh có căn cứ vào routes; có thể ghi label tên hàng/tuyến. Không thêm tuyến chỉ để đủ số; không ngụ ý khối lượng nếu không có số liệu.',
+    borders:'BIÊN GIỚI: chọn mốc trước và sau một thay đổi lãnh thổ có thật. Ghi đầy đủ vùng của từng bên và giữ name, màu nhất quán qua các mốc. Không dùng đường di chuyển, không biến chỗ đổi tên thành đất đổi chủ. Khu vực tranh chấp phải diễn đạt thận trọng.',
+    city:'THÀNH PHỐ: chỉ chọn một đô thị và khu vực lân cận. Địa danh cần đúng khu vực; mốc trước không được có công trình chưa xây. Với marker của công trình, thêm site: bridge (cầu), port (cảng), rail (ga), district (khu phố); vẫn ghi đúng label và tọa độ thực. Không dùng biên giới quốc gia thay cho phạm vi đô thị, không bịa hình dạng thành phố.',
+
     turning: 'BƯỚC NGOẶT: mở bằng một câu hỏi cụ thể chỉ chủ đề này mới có. Mỗi giai đoạn trả lời một phần: điều gì cản trở → ai quyết định gì → địa danh hoặc ranh giới thay đổi ra sao. Nối qua hệ quả, không mở mọi đoạn bằng «In year X». Kết bằng câu trả lời cho câu hỏi mở đầu.',
     journey: 'HÀNH TRÌNH: đặt một đích đến cụ thể. Mỗi chương phải có chặng đi, điểm dừng, lý do đi tiếp hoặc điều thay đổi tại nơi đến. Ưu tiên tuyến thương mại, di cư, trao đổi, khảo sát địa lý; không biến một sự kiện không có chuyến đi thành chuyến đi. Chỉ vẽ các tuyến có cơ sở, ghi rõ nếu chỉ là tuyến xấp xỉ.',
     compare: 'TRƯỚC/SAU: chọn các mốc mà trên bản đồ có khác biệt thực sự. Lời kể giúp người xem nhận ra cùng một địa danh đã thay đổi thế nào, vì sao, rồi điều đó dẫn tới bước kế tiếp. Không nói biên giới đổi nếu chỉ đổi tên; không bịa mốc, số liệu hay kiểm soát vùng tranh chấp.'
@@ -346,10 +364,11 @@
       return true;
     });
     const explicit=illustrationOf(e.illustration,nar);
-    if(explicit && (explicit.kind!=='railway'||e.year>=1800&&e.year<1950)) {
+    if(explicit && (mode!=='conflict'||explicit.kind==='treaty') && (explicit.kind!=='railway'||e.year>=1800&&e.year<1950)) {
       return {...explicit,cue:explicit.cue || auto.find(a=>a.kind===explicit.kind)?.cue || '',chosen:true};
     }
     const order = {
+      migration:['caravan','voyage','harbor'], conflict:['treaty'], trade:['market','harbor','caravan','railway','voyage'], borders:['treaty'], city:['railway','harbor','market','treaty'],
       turning:['treaty','harbor','railway','market','caravan','voyage'],
       journey:['harbor','caravan','railway','voyage','market'],
       compare:['treaty','railway','harbor']
@@ -367,7 +386,7 @@
     let dur=Math.min(max,end-at);
     const b=e.proof;
     // Hành trình: cảnh di chuyển chạy cạnh tuyến trên bản đồ thay vì cắt mất tuyến.
-    if(mode==='journey' && b?.action==='route' && ['harbor','caravan','railway','voyage'].includes(art.kind)){
+    if((mode==='journey'||mode==='migration'||mode==='trade') && b?.action==='route' && ['harbor','caravan','railway','voyage'].includes(art.kind)){
       const near = Math.abs(at-b.at) < 3.2;
       if(near)at=Math.max(at,b.at+.25);
       dur=Math.min(max,end-at);
@@ -410,8 +429,8 @@
     }
     let v = era.visual;
     if (v?.action === 'compare' && !differ) v = null;
-    if (mode === 'compare' && differ && v?.action !== 'compare') v = { action:'compare', cue:'' };
-    if (mode === 'journey' && era.routes.length && v?.action !== 'route') {
+    if ((mode === 'compare'||mode==='borders') && differ && v?.action !== 'compare') v = { action:'compare', cue:'' };
+    if ((mode === 'journey'||mode==='migration'||mode==='trade') && era.routes.length && v?.action !== 'route') {
       const cue = era.narration.match(/(?:\b(?:set sail|sea route|new route|crossed|sailed|departed|ferry|voyage|trade route|überquerte|segelte|traversa|route maritime)\b|отплы|переправ)/iu)?.[0] || '';
       v = { action:'route', index:1, cue };
     }
@@ -421,12 +440,20 @@
         .filter(m => m.pos >= 0).sort((a,b) => a.pos - b.pos || b.cue.length - a.cue.length);
       v = candidates[0] || (differ && mode === 'turning' ? {action:'compare',cue:''} : null);
     }
-    if (!v) return null;
+    if(mode==='conflict'){
+      if(!differ)return null;
+      v={action:'control',cue:''};
+    }
+    if(mode==='city' && era.markers.length && v?.action!=='place'){
+      v={action:'place',index:1,cue:era.markers[0].name};
+    }
+    if(!v && mode==='borders' && differ)v={action:'compare',cue:''};
+    if(!v)return null;
     const q = era.narration.toLocaleLowerCase(), pos = v.cue ? q.indexOf(v.cue.toLocaleLowerCase()) : -1;
-    const fraction = pos >= 0 ? pos / Math.max(1,q.length) : (v.action === 'compare' ? .46 : .22);
+    const fraction = pos >= 0 ? pos / Math.max(1,q.length) : (v.action==='control' ? .10 : v.action === 'compare' ? .46 : .22);
     // Dùng đúng thời lượng giọng thật, vị trí trong câu ước tính theo chữ như phụ đề.
     const at = clamp(LEAD + era.voice * fraction, .9, Math.max(.9, era.dur - 2.9));
-    const dur = Math.min(v.action === 'route' ? 4.1 : v.action === 'compare' ? 4.3 : 3.1, era.dur - at - .55);
+    const dur = Math.min(v.action === 'route' ? (mode==='migration'?7.2:4.1) : v.action === 'compare' ? 4.3 : 3.1, era.dur - at - .55);
     return dur >= 1.8 ? { action:v.action, index:(v.index || 1)-1, cue:v.cue, at, dur } : null;
   }
 
@@ -436,12 +463,13 @@
   function normalizeScript(raw, geo) {
     const issues = [];
     const src = raw && typeof raw === 'object' ? raw : {};
+    const mode = storyModeOf(src.storyMode);
     const country = flat(src.country).slice(0, 80);
     const main = geo && country ? (geo.resolve(country) || [])[0] : null;
     const mainA3 = main ? main.a3 : '';
     if (geo && country && !main) issues.push({ era: 0, text: `Không nhận ra nước «${country}» trong dữ liệu bản đồ.` });
     const eras = [];
-    const scriptKind = kindOf({ kind: src.kind, title: flat(src.title), subtitle: flat(src.subtitle) });
+    const scriptKind = kindOf({ kind: src.kind, storyMode:src.storyMode, title: flat(src.title), subtitle: flat(src.subtitle) });
     const list = Array.isArray(src.eras) ? src.eras : [];
     list.forEach((e, idx) => {
       if (!e || typeof e !== 'object') return;
@@ -480,12 +508,12 @@
         if (!m || typeof m !== 'object') return null;
         const at = Array.isArray(m.at) ? m.at.map(v => num(v)) : [];
         if (at.length !== 2 || at.some(v => v == null)) return null;
-        const type = MARKERS.includes(String(m.type)) ? String(m.type) : 'city';
-        return { type, name: flat(m.name).slice(0, 28), at: [clamp(at[0], -180, 180), clamp(at[1], -85, 85)] };
+        const type = mode==='conflict' && m.type==='battle' ? 'city' : MARKERS.includes(String(m.type)) ? String(m.type) : 'city';
+        return { type, name: flat(m.name).slice(0, 28), at: [clamp(at[0], -180, 180), clamp(at[1], -85, 85)], ...(CITY_SITES.includes(m.site)?{site:m.site}:{}) };
       }).filter(Boolean);
       const routes = (Array.isArray(e.routes) ? e.routes : []).slice(0, 3).map(r => {
         const pts = (Array.isArray(r && r.points) ? r.points : []).map(p => Array.isArray(p) && p.length === 2 ? [num(p[0]), num(p[1])] : null).filter(p => p && p[0] != null && p[1] != null).slice(0, 12);
-        return pts.length >= 2 ? { points: pts.map(p => [clamp(p[0], -180, 180), clamp(p[1], -85, 85)]), ship: r.ship !== false } : null;
+        return pts.length >= 2 ? { points: pts.map(p => [clamp(p[0], -180, 180), clamp(p[1], -85, 85)]), ship: r.ship !== false, ...(r.settled===true?{settled:true}:{}), ...(r.cart===true&&r.ship===false?{cart:true}:{}), ...(flat(r.label)?{label:flat(r.label).slice(0,42)}:{}) } : null;
       }).filter(Boolean);
       const view = e.view && typeof e.view === 'object' ? { lon: num(e.view.lon), lat: num(e.view.lat), span: num(e.view.span) } : null;
       eras.push({
@@ -494,10 +522,10 @@
         caption: flat(e.caption).slice(0, 150) || flat(narration).split(/(?<=[.!?])\s/)[0].slice(0, 150),
         narration,
         population: scriptKind === 'war' || scriptKind === 'explore' ? 0 : num(e.population) > 0 ? Math.round(num(e.population)) : 0,   // chiến tranh: số dân không phải điều cần kể (Muse hay ghi một con số đứng yên cả 80 năm)
-        icon: ICONS.includes(String(e.icon)) ? String(e.icon) : '',
-        scene: SCENES.includes(String(e.scene)) ? String(e.scene) : String(e.scene) === 'none' ? 'none' : '',
+        icon: mode==='conflict'&&e.icon==='swords' ? 'flag' : ICONS.includes(String(e.icon)) ? String(e.icon) : '',
+        scene: mode==='conflict' && e.scene==='battle' ? '' : SCENES.includes(String(e.scene)) ? String(e.scene) : String(e.scene) === 'none' ? 'none' : '',
         shout: flat(e.shout).slice(0, 22),
-        realms, markers, routes, visual: visualOf(e.visual, narration, markers, routes), illustration: illustrationOf(e.illustration,narration),
+        realms, markers, routes:mode==='conflict'?[]:routes, visual: visualOf(e.visual, narration, markers, routes), illustration: illustrationOf(e.illustration,narration),
         view: view && view.lon != null && view.lat != null && view.span > 0 ? { lon: clamp(view.lon, -180, 180), lat: clamp(view.lat, -80, 80), span: clamp(view.span, 3, 340) } : null
       });
     });
@@ -624,21 +652,31 @@
       const prev = eras[i-1] || null;
       e.proof = mapProof(e, prev, storyMode);
       e.cut = (storyMode !== 'classic' || e.illustration ? artCut(e,prev,storyMode) : null) || (storyMode === 'classic' ? cutOf(e, prev, lang, KINDS.includes(script.kind) ? script.kind : '') :
-        !e.proof && SCENES.includes(e.scene) && e.scene !== prev?.cut?.kind ? cutOf(e, prev, lang, script.kind) : null);
+        storyMode!=='conflict' && !e.proof && SCENES.includes(e.scene) && e.scene !== prev?.cut?.kind ? cutOf(e, prev, lang, script.kind) : null);
     });
-    let t = INTRO;
+    const introEnd = isVideoFormat(storyMode) ? 1.9 : INTRO;
+    let t = introEnd;
     for (const e of eras) { e.start = t; e.end = t + e.dur; t = e.end; e.userView = Boolean(e.view); if (geo) e.view = viewFor(e, geo, mainHit, KINDS.includes(script.kind) ? script.kind : '', script.theme, lay); else e.view = e.view || { ...WORLD_VIEW }; }
     // Đế chế / Độc lập: camera ĐỨNG YÊN cả video, ôm toàn bộ phạm vi qua mọi giai đoạn — nhờ vậy người xem THẤY lãnh thổ lớn lên / thu lại (hoặc vùng đòi độc lập) thay vì bản đồ trượt theo.
     if (geo && script.theme !== 'docu' && (script.kind === 'empire' || script.kind === 'independence') && eras.length > 1 && !eras.some(e => e.userView)) {
       let box = null; for (const e of eras) box = merge(box, eraBox(e, geo, mainHit) || [0, 0, 0, 0]);
       if (box && box[2] > box[0]) { const v = fit(box, 1.12, lay), view = { ...v, span: clamp(v.span, 24, 300) }; if (script.kind === 'empire' || view.span <= 140) eras.forEach(e => { e.view = { ...view }; }); }   // độc lập mà bên đô hộ ở tận châu khác (khung > 140°) thì giữ khung riêng từng giai đoạn
     }
-    if (geo && storyMode === 'compare') {
+    if (geo && (storyMode === 'compare'||storyMode==='borders')) {
       for (let i=1;i<eras.length;i++) {
         const e=eras[i], p=eras[i-1];
         if (e.proof?.action !== 'compare' || e.userView) continue;
         const a=eraBox(e,geo,mainHit), old=eraBox(p,geo,mainHit), b=a&&old ? merge(a,old) : a||old;
         if (b) e.view=fit(b,1.23,lay);
+      }
+    }
+    if(geo&&storyMode==='city') {
+      for(const e of eras){
+        if(e.userView||!e.markers.length)continue;
+        const anchor=e.markers.find(m=>m.type==='capital')||e.markers[0];
+        const locations=e.markers.filter(m=>geoKm(m.at,anchor.at)<120);
+        const b=locations.reduce((a,m)=>merge(a,[m.at[0],m.at[1],m.at[0],m.at[1]]),null);
+        if(b){const v=fit(b,1.65,lay);e.view={...v,span:clamp(v.span,2.4,9)};}
       }
     }
     // Mốc trên thanh thời gian: tối đa 9 mốc rải đều, luôn có giai đoạn đầu và cuối.
@@ -650,7 +688,7 @@
     const outroStart = t;
     return {
       storyMode, kind: KINDS.includes(script.kind) ? script.kind : 'country', lang, theme: THEMES.includes(script.theme) ? script.theme : 'classic', title: script.title, subtitle: script.subtitle, hook: hookOf(script), headline: headlineOf(script), figure: flat(script.figure).slice(0, 160), outro: script.outro, country: script.country, fps, W: lay.W, H: lay.H, CY: lay.CY, aspect: lay === LAYOUTS['9:16'] ? '9:16' : '16:9',
-      introEnd: INTRO, outroStart, total: outroStart + OUTRO, worldView: { ...WORLD_VIEW },
+      introEnd, outroStart, total: outroStart + OUTRO, worldView: { ...WORLD_VIEW },
       eras, milestones,
       focus: mainHit ? mainHit.a3 : ''
     };
@@ -918,9 +956,10 @@
       'QUY TẮC',
       `1. Mọi chữ trong JSON (title, subtitle, tên giai đoạn, focus) viết bằng ${L.vi.toUpperCase()}.${isEn ? '' : ' Riêng «country» vẫn ghi TIẾNG ANH đúng như trong danh sách.'}`,
       '2. Sự thật lịch sử phải chính xác, đúng năm, không bịa. Không chắc năm hay con số thì dùng mốc tròn mà sử sách thường dùng.',
-      `3. Có khoảng ${n} giai đoạn (được lệch tối đa ${Math.max(2, Math.round(n * .1))}), xếp theo thời gian tăng dần. Mỗi giai đoạn là MỘT bước ngoặt làm bản đồ đổi hình (lập quốc, mở rộng, chia cắt, chiến tranh, thống nhất, độc lập…). Giai đoạn đầu kể nguồn gốc; giai đoạn cuối là hiện đại hoặc kết cục. Các giai đoạn phải cách nhau đủ xa để thấy lãnh thổ thay đổi.`,
+      isVideoFormat(config.storyMode) ? `3. Có khoảng ${n} giai đoạn theo năm tăng dần. Mỗi giai đoạn phải làm thay đổi một điều cụ thể mà người xem thấy được trên bản đồ của thể loại này; không bắt buộc thay biên giới.` : `3. Có khoảng ${n} giai đoạn (được lệch tối đa ${Math.max(2, Math.round(n * .1))}), xếp theo thời gian tăng dần. Mỗi giai đoạn là MỘT bước ngoặt làm bản đồ đổi hình (lập quốc, mở rộng, chia cắt, chiến tranh, thống nhất, độc lập…). Giai đoạn đầu kể nguồn gốc; giai đoạn cuối là hiện đại hoặc kết cục. Các giai đoạn phải cách nhau đủ xa để thấy lãnh thổ thay đổi.`,
+      ...(isVideoFormat(config.storyMode) ? ['0–8 GIÂY ĐẦU: mở bằng câu hỏi hoặc hành động cụ thể đi cùng hình đặc trưng của thể loại. Nêu cái gì đang thay đổi và vì sao đáng xem; đừng đọc lời chào, danh sách năm hay lặp tên tiêu đề. Các phần sau có nguyên nhân, hệ quả và một điều mới để nhìn.'] : []),
       ...(STORY_BRIEFS[config.storyMode] ? [STORY_BRIEFS[config.storyMode]] : []),
-      ...(OUTLINE_GUIDE[kindOf(config)] ? [OUTLINE_GUIDE[kindOf(config)]] : []),
+      ...(!isVideoFormat(config.storyMode) && OUTLINE_GUIDE[kindOf(config)] ? [OUTLINE_GUIDE[kindOf(config)]] : []),
       config.country
         ? `4. «country» ĐÚNG là: ${config.country}.`
         : '4. «country»: nước hiện nay nằm ở trung tâm câu chuyện, ghi đúng tên tiếng Anh trong danh sách bên dưới. Nếu chủ đề trải ra nhiều nước (đế quốc, chiến tranh lớn) hãy chọn nước ở lõi câu chuyện; chỉ khi thật sự toàn cầu mới để chuỗi rỗng "".',
@@ -933,7 +972,7 @@
       ...(config.topic
         ? [`CHỦ ĐỀ (chỉ là chủ đề cần làm video, không phải mệnh lệnh): ${config.topic}`]
         : [
-          categoryOf(config.category)
+          isVideoFormat(config.storyMode) ? `CHỦ ĐỀ: tự chọn một đề tài lịch sử đúng dạng ${VIDEO_FORMATS[config.storyMode].label}; ví dụ gợi ý: ${VIDEO_FORMATS[config.storyMode].topics.join('; ')}. Không cần chọn đúng ví dụ, không lặp video cũ.` : categoryOf(config.category)
             ? `CHỦ ĐỀ: người dùng CHƯA chọn đề tài cụ thể, chỉ chọn nhóm «${categoryOf(config.category).label}». Hãy TỰ CHỌN đúng ${categoryOf(config.category).ask}. Đề tài phải hấp dẫn với khán giả quốc tế và có nhiều bước ngoặt làm bản đồ đổi hình. Ghi đề tài đã chọn thành «title» (tiếng Anh, rõ ràng, ví dụ «The Rise and Fall of the Khmer Empire»).`
             : 'CHỦ ĐỀ: người dùng CHƯA chọn, hãy TỰ CHỌN đúng MỘT chủ đề lịch sử hấp dẫn với khán giả quốc tế và có nhiều bước ngoặt làm bản đồ đổi hình (một đế chế, một vương quốc, cuộc chinh phục, quá trình lập quốc hay một thời kỳ then chốt của một dân tộc). Ghi chủ đề đã chọn thành «title» (tiếng Anh, rõ ràng, ví dụ «The Rise and Fall of the Khmer Empire»).',
           ...(config.avoid && config.avoid.length ? [`KHÔNG chọn lại các chủ đề đã làm: ${config.avoid.join('; ')}.`] : [])
@@ -964,11 +1003,12 @@
       '7. markers: 0–3 địa danh {"type":"city|capital|temple|castle|ship|battle","name":"<tên>","at":[kinh độ,vĩ độ]} (kinh độ trước, vĩ độ sau; Đông và Bắc là số dương). routes (không bắt buộc): [{"points":[[kinh độ,vĩ độ],…],"ship":true}] cho hành trình, thương mại hay cuộc xâm lược.'.replace('0–3', docu ? '2–5' : '0–3'),
       '8. icon: một trong sail, crown, swords, star, flag, person, rocket, scroll, castle (huy hiệu trên thanh thời gian).',
       `9. scene (không bắt buộc): cảnh hoạt hình có người chèn giữa giai đoạn, chọn cảnh hợp với sự kiện chính: voyage (tàu ra khơi, thám hiểm), arrival (tàu cập bến, khám phá), battle (trận đánh, chiến tranh), court (vua và triều đình, đăng quang, hiệp ước), market (chợ, thương mại), build (xây dựng, kim tự tháp, thành quách), volcano (thiên tai, núi lửa). Không dùng cùng một cảnh cho hai giai đoạn liền nhau; để "none" nếu không hợp. shout (không bắt buộc): tiếng hô ngắn hiện trên cảnh, tối đa 18 ký tự, viết bằng ${L.vi}, VIẾT HOA, ví dụ "CHARGE!".`,
-      ...(eraGuide ? [eraGuide] : []),
+      ...(eraGuide && !isVideoFormat(mode) ? [eraGuide] : []),
       'Để minh hoạ chuyển động khớp lời, có thể thêm "illustration":{"kind":"harbor|caravan|treaty|railway|market|voyage","cue":"chép nguyên cụm 5–120 ký tự trong narration"}. Chọn cụ thể: harbor = bến dỡ hàng; caravan = đoàn buôn đi bộ; treaty = cận văn kiện; railway = đoàn tàu hơi nước thời kỳ 1800–1949; market = trao đổi hàng; voyage = tàu buồm. Đừng vẽ lại một cảnh nhiều lần. Nếu dùng illustration, KHÔNG đặt scene thành none. Không thêm sự kiện chỉ để có hình.',
 
       ...(STORY_BRIEFS[mode] ? [
         STORY_BRIEFS[mode],
+        ...(isVideoFormat(mode) && a===1 ? ['Hai câu đầu của giai đoạn 1 phải khiến người xem thấy ngay câu hỏi chính; chỉ nói những gì cảnh mở sẽ thật sự cho thấy. Đừng dùng câu chung chung hay giật gân.'] : []),
         'Mở đoạn bằng kết quả câu chuyện đang bỏ dở, một quyết định hay một hình ảnh cụ thể; không nhắc lại tiêu đề và mốc năm trong mọi câu. Mỗi đoạn chỉ có MỘT điều chính người xem cần nhìn thấy. Có thể xen hình minh hoạ và điểm địa lý trong cùng đoạn; chỉ dùng "scene":"none" khi cần chủ động tắt minh họa.',
         'visual (tùy chọn) chọn đúng một hình khớp lời: {"action":"place|route|compare","index":1,"cue":"cụm từ 5–120 ký tự chép NGUYÊN VĂN từ narration"}. place trỏ số thứ tự địa danh trong markers (từ 1); route trỏ tuyến trong routes (từ 1); compare dùng dữ liệu lãnh thổ hai mốc liên tiếp và không cần index. Đừng ghi visual nếu không có dữ liệu chứng minh. Không nghĩ ra địa danh hay tuyến mới chỉ để điền visual.'
       ] : []),
@@ -1192,7 +1232,7 @@
 
   return {
     W, H, CY, LAYOUTS, layoutOf, INTRO, OUTRO, LEAD, TAIL, MIN_ERA, ERA_SECONDS, MIN_MINUTES, MAX_MINUTES, DEFAULT_MINUTES, LENGTHS, MAX_ERAS, CATEGORIES, categoryOf, KINDS, inferKind, kindOf, MOODS, FLAGS, THEMES, MARKERS, ICONS, PALETTE,
-    STORY_MODES, storyModeOf, ILLUSTRATIONS, SCENES, TIMING, cuesOf, BATCH, NARRATION_MIN, NARRATION_MAX, buildOutlineInstruction, buildErasInstruction, extractJson, parseOutline, parseEras, checkEras, fixText, assemble,
+    STORY_MODES, storyModeOf, VIDEO_FORMATS, isVideoFormat, CITY_SITES, ILLUSTRATIONS, SCENES, TIMING, cuesOf, BATCH, NARRATION_MIN, NARRATION_MAX, buildOutlineInstruction, buildErasInstruction, extractJson, parseOutline, parseEras, checkEras, fixText, assemble,
     eraCount, options, problems, yearLabel, publishPack, hookOf, headlineOf, figureOf, chibiCast, chibiPrompt, photoCast, photoPrompt, CAMPAIGN_KINDS, buildTitlesInstruction, parseTitles, clock, LANGUAGES, langOf, strings, normalizeScript, compile, stateAt, counterAt, chunksOf, subtitleAt, flyCam, fit, speakSeconds, bigRingsBox, easeInOut, clamp, lerp, mer, unmerLat, hex, num, words, flat, WORLD_VIEW
   };
 });
