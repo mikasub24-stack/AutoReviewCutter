@@ -56,6 +56,11 @@ function sampleScript() {
         onUpdate: fn => listener = fn,
         invoke: async (name, data) => {
           window.calls.push({ name, data: name === 'lifeThumbSet' ? { ...data, image: undefined, bytes: data.image.length } : JSON.parse(JSON.stringify(data ?? null)) });
+          if (name === 'lifeMake') {
+            s.life.runs.fresh = { name: 'My Family Tried to Sell The House', storyRecipe: 'house', status: 'script', createdAt: 2, scenes: 12 };
+            setTimeout(window.push, 0);
+            return { runId: 'fresh' };
+          }
           if (name === 'lifeScript') return { script, issues: [], meta: s.life.runs[data.runId] };
           if (name === 'lifeThumbSet') {
             window.thumbs[data.index] = b64(data.image);
@@ -173,6 +178,16 @@ function sampleScript() {
     assert.equal(seen.size, 10, 'mỗi bối cảnh phải thật sự vẽ khung khác nhau');
     assert.deepEqual(pv.errors, []);
     await pv.close();
+
+    const auto = await openPage('vi');
+    assert.equal(await auto.locator('#lifeTopic').inputValue(), '');
+    assert.equal(await auto.locator('#lifeAuto').isChecked(), true);
+    await auto.locator('#lifeCreate').click();
+    await auto.locator('#lifeRuns').getByText('Kiểu kể: Gia đình: ai được quyền quyết định?', { exact: true }).waitFor();
+    const autoData = await auto.evaluate(() => window.calls.find(x => x.name === 'lifeMake').data);
+    assert.equal(autoData.topic, ''); assert.equal(autoData.category, ''); assert.equal(autoData.auto, true);
+    assert.deepEqual(auto.errors, []);
+    await auto.close();
 
     // 5) Bản tiếng Anh.
     const en = await openPage('en');

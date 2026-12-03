@@ -238,7 +238,8 @@
           if (r) { await refresh(); toast(pick.files ? 'Đã xóa truyện và chuyển file đã lưu vào Thùng rác.' : 'Đã xóa truyện khỏi danh sách (file vẫn còn trong thư mục).'); }
         }));
       }
-      box.append(top, bar, text, ...extra, actions);
+      const recipe = Plan.recipeOf(meta.storyRecipe);
+      box.append(top, ...(recipe ? [node('p', 'hint', 'Kiểu kể: ' + recipe.label)] : []), bar, text, ...extra, actions);
       return box;
     }));
   }

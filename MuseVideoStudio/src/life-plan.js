@@ -79,13 +79,97 @@
 
   const CATEGORIES = [
     { id: 'kindness', label: 'Lòng tốt giữa người lạ', ask: 'một khoảnh khắc tử tế nhỏ giữa hai người xa lạ khiến người kể nghĩ mãi' },
-    { id: 'aging', label: 'Cảm giác già đi', ask: 'lần đầu tiên người kể nhận ra mình đã già (ai đó nhường chỗ, gọi bằng «ông/bà», không theo kịp công nghệ…)' },
-    { id: 'family', label: 'Gia đình & con cháu', ask: 'một chuyện gia đình lặng lẽ (cháu, con trưởng thành, bố mẹ già, bữa cơm)' },
-    { id: 'friends', label: 'Bạn cũ', ask: 'tình bạn lâu năm: gặp lại bạn cũ, một lời hẹn, một lá thư' },
-    { id: 'work', label: 'Công việc & nghỉ hưu', ask: 'chuyện đi làm, ngày cuối đi làm, hoặc những tháng đầu nghỉ hưu' },
-    { id: 'memory', label: 'Kỷ vật & ký ức', ask: 'một món đồ cũ hoặc một nơi chốn đánh thức ký ức' }
+    { id: 'aging', label: 'Cảm giác già đi', ask: 'quyền tự quyết, niềm vui mới, thay đổi thói quen hoặc một giới hạn thực tế sau 60' },
+    { id: 'family', label: 'Gia đình & con cháu', ask: 'quan hệ gia đình hôm nay: kỳ vọng, việc nhà, ranh giới, tiền nong, chăm sóc, hoặc một niềm vui chung' },
+    { id: 'friends', label: 'Bạn cũ', ask: 'tình bạn lâu năm đang tiếp diễn: làm chung, bất đồng, san sẻ, hoặc thử điều mới cùng nhau' },
+    { id: 'work', label: 'Công việc & nghỉ hưu', ask: 'việc làm, nghề tay trái, tình nguyện hoặc một vai trò mới sau nghỉ hưu' },
+    { id: 'memory', label: 'Kỷ vật & ký ức', ask: 'một vật, nơi hoặc thói quen có quá khứ nhưng làm thay đổi một việc cụ thể trong hiện tại' }
   ];
   const categoryOf = id => CATEGORIES.find(c => c.id === String(id || '')) || null;
+
+  // Mỗi thẻ thay đổi cả tình huống, nhịp kể và bố cục cảnh. Hạt giống là gợi ý, không phải tiêu đề cố định.
+  const STORY_DECK = [
+    ['house','Gia đình: ai được quyền quyết định?', 'family aging', 'kitchen porch', 'đối thoại', 'Căng nhưng công bằng. Mở bằng một quyết định đã được người khác sắp sẵn. Hai bên đều có lý. Một đề nghị mới đổi cuộc nói chuyện; kết bằng hành động cụ thể, không hòa giải một cách dễ dãi.'],
+    ['market','Hài đời thường ở chợ', 'kindness aging', 'market street', 'leo thang hài', 'Bắt đầu bằng việc rất đơn giản bất ngờ đi sai hướng. Ba lần xử lý, mỗi lần tự tạo rắc rối mới. Người kể tự thấy mình buồn cười. Kết bằng cú gọi lại một chi tiết ở đầu, không giảng bài.'],
+    ['class','Thử học một thứ hoàn toàn mới', 'aging work', 'classroom workshop', 'thử rồi sửa', 'Mở ngay lúc lần thử đầu tiên hỏng trước mặt người khác. Cho thấy lần thử thứ hai khác gì. Đích đến là một tiến bộ nhỏ nhìn thấy được, không phải chiến thắng phi thường.'],
+    ['rain','Hai người lạ chung một việc', 'kindness friends', 'street cafe', 'đồng hành', 'Đặt hai người không quen vào một phiền toái trong hiện tại. Mỗi người giải được một nửa vấn đề. Đổi khoảng cách bằng việc họ cùng làm thay vì dùng lời cảm động.'],
+    ['repair','Một ngày sửa đồ có chuyện', 'work memory kindness', 'workshop home', 'lần theo manh mối', 'Mở bằng hỏng hóc hoặc chi tiết không khớp. Các dấu hiệu vật lý dẫn tới việc hiểu sai rồi hiểu lại. Kết bằng một vật dùng được hoặc một quyết định không sửa, không có người mất tích bất ngờ trở về.'],
+    ['route','Đi một mình lần đầu', 'aging kindness', 'train lakeside', 'chuyến đi', 'Kể tiến theo chặng. Một lựa chọn nhỏ đổi đường đi; người kể chủ động chọn bước tiếp theo. Đích đến không cần lớn. Kết bằng một hình ảnh ở nơi đến, không phải cảnh nhớ người cũ.'],
+    ['table','Bữa ăn nói chuyện khó', 'family friends', 'kitchen cafe', 'chờ nói ra', 'Mọi chuyện tiến triển trong một bữa ăn; dùng những khoảng ngừng, việc dọn món, một câu bị ngắt. Đến lúc nhân vật tự nói điều đã né tránh. Kết có thể để lại chút ngượng hoặc khoảng cách.'],
+    ['garden','Hai người muốn hai cách làm', 'family friends work', 'garden porch', 'đổi vai', 'Mở bằng một việc hai người tranh nhau làm theo hai cách. Để người tưởng mạnh nhất gặp khó và người ít được nghe tìm ra cách khác. Kết bằng vật họ làm cùng nhau.'],
+    ['counter','Một ranh giới ở nơi làm việc', 'work aging', 'office street', 'một ca làm', 'Mở ở một việc sắp đến hạn. Dùng diễn biến theo đồng hồ trong một ca làm hoặc buổi tình nguyện. Nhân vật phải chọn điều mình nhận và điều mình từ chối. Kết bằng thay đổi nhỏ, đo được.'],
+    ['library','Bí ẩn nhỏ ở thư viện', 'memory kindness', 'library museum', 'tìm hiểu', 'Mở với câu hỏi từ một sự việc hiện tại, không dùng lá thư hay sách tự quay về. Manh mối sau chỉnh lại cách hiểu manh mối trước. Kết sáng tỏ bằng một việc có thể vẽ.'],
+    ['bench','Tình bạn vẫn diễn ra hôm nay', 'friends aging', 'park lakeside', 'lời qua tiếng lại', 'Hai người bạn vẫn gặp đều nhưng bất đồng về một việc đang xảy ra. Một cuộc đi bộ hay việc chung cho mỗi người thời gian đổi ý. Không dùng cú gặp lại sau nhiều năm.'],
+    ['shift','Một vai trò mới sau nghỉ hưu', 'work kindness', 'museum office', 'thay vai trong nhóm', 'Người kể định giúp một việc nhỏ nhưng thử làm theo cách cũ và fail. Một người ít được để ý góp phần giải quyết. Kết bằng việc người kể nhận một vai trò khác, nhẹ đi chứ không phải được ca ngợi.'],
+    ['clinic','Muốn được tự lên tiếng', 'aging family kindness', 'clinic street', 'căng thẳng yên lặng', 'Người khác liên tục trả lời thay nhân vật. Cho thấy họ có lý do chứ không biến họ thành phản diện. Nhân vật lấy lại quyền lên tiếng bằng một câu cụ thể. Không đưa lời khuyên y khoa.'],
+    ['passing','Một món đồ đi tiếp', 'memory family', 'bedroom workshop', 'hai mốc thời gian', 'Một món đồ đang được dùng, cho đi hoặc giữ lại. Có thể đối chiếu đúng một ký ức ngắn nếu giúp thay đổi việc làm hôm nay. Kết bằng vật đổi công dụng hoặc đổi chủ, không bằng việc tìm lại tình cũ.'],
+    ['performance','Việc nhỏ có khán giả', 'friends family work', 'classroom park', 'tập dượt rồi ứng biến', 'Mở khi một việc đã tập kỹ bất ngờ không diễn ra như dự tính. Để mỗi người góp một tay thật khác. Kết bằng khoảnh khắc đứng chung, vui mà không sến.'],
+    ['prices','Tiền bạc không phải điều duy nhất', 'family work aging', 'market office', 'ngã giá đời thường', 'Cho một con số hoặc giới hạn rõ ràng ngay đầu. Hai giải pháp đều có cái mất. Để nhân vật đổi điều kiện của cuộc mặc cả thay vì tìm tiền bất ngờ. Không đưa lời khuyên tài chính.'],
+    ['empty','Chỗ trống được dùng khác đi', 'memory friends aging', 'porch garden', 'một ngày đổi thói quen', 'Mở với việc thường ngày bỗng không còn cần làm. Theo các mốc trong cùng một ngày khi nhân vật thử thay đổi. Có thể kết bằng sự nhẹ nhõm hoặc niềm vui nhỏ, không bắt buộc buồn.'],
+    ['turnabout','Nhờ giúp mà thành giúp lại', 'kindness memory family', 'home street', 'đổi chiều', 'Mở khi người kể được nhờ một việc nhỏ, sau đó lộ ra họ cũng đang cần giúp. Người kia giúp theo cách không báo trước nhưng hợp lý. Hai người thay đổi bằng hành động, không kết bằng diễn văn.']
+  ].map(([id, label, groups, places, rhythm, direction]) => Object.freeze({ id, label, groups: groups.split(' '), places: places.split(' '), rhythm, direction }));
+  const recipeOf = id => STORY_DECK.find(r => r.id === id) || null;
+
+  function storyHistory(runs) {
+    return (Array.isArray(runs) ? runs : []).filter(r => r && (r.storyRecipe || r.id || r.title || r.topic || r.premise || r.hook || r.opening || r.turn))
+      .map(r => ({
+        id: recipeOf(r.storyRecipe || r.id)?.id || '',
+        title: flat(r.title || r.topic).slice(0, 140), hook: flat(r.hook).slice(0, 160),
+        premise: flat(r.premise).slice(0, 220), turn: flat(r.turn).slice(0, 180),
+        opening: Object.hasOwn(PLACES, r.opening) ? r.opening : '',
+        createdAt: Number(r.createdAt) || 0
+      })).sort((a,b) => b.createdAt - a.createdAt).slice(0, 36);
+  }
+
+  function selectRecipe({ category = '', history = [] } = {}) {
+    const pool = STORY_DECK.filter(r => !categoryOf(category) || r.groups.includes(category));
+    const last = r => { const i = history.findIndex(h => h.id === r.id); return i < 0 ? Infinity : i; };
+    const visualCost = r => {
+      const recent = history.slice(0, 3);
+      return recent.reduce((cost, h, i) => {
+        const old = recipeOf(h.id);
+        return cost + (3-i) * ((r.places.includes(h.opening) ? 3 : 0) + (old?.places.some(p => r.places.includes(p)) ? 2 : 0));
+      }, 0);
+    };
+    return [...pool].sort((a,b) => {
+      const x = last(a), y = last(b);
+      if (x < 2 || y < 2) return y === x ? 0 : y > x ? 1 : -1;
+      if (Number.isFinite(x) !== Number.isFinite(y)) return Number.isFinite(x) ? 1 : -1;
+      return visualCost(a) - visualCost(b) || (Number.isFinite(x) ? y-x : 0);
+    })[0];
+  }
+
+  const ignored = new Set('the and this that when with from have been had after before years later old thing day they their said will there some could would never first about again into her his she him what were story than while how out life'.split(' '));
+  const subjectWords = value => new Set((flat(value).toLowerCase().match(/[a-z0-9]+/g) || []).filter(x => x.length >= 3 && !ignored.has(x)));
+  const sameSubject = (a, b) => {
+    if (!a || !b) return false;
+    const normal = t => flat(t).toLowerCase().replace(/[^a-z0-9 ]/g,'').replace(/ +/g,' ').trim();
+    if (normal(a) && normal(a) === normal(b)) return true;
+    const aa = subjectWords(a), bb = subjectWords(b);
+    const matches = [...aa].filter(w => bb.has(w)).length;
+    return matches >= 3 && matches / Math.max(aa.size, bb.size) >= .65;
+  };
+  const reunion = text => /(?:\b(?:letter|book|promise|train)\b.{0,44}\b(?:returned|came back|had not seen|after|years|decades)\b|\b(?:reunit\w*|met again|saw (?:him|her) again|old flame|long.lost)\b)/i.test(text);
+
+  function outlineFreshness(outline, config) {
+    const recipe = recipeOf(config.storyRecipe);
+    if (!recipe || config.topic) return '';
+    const history = config.history || [];
+    if (history.some(r => sameSubject(r.title, outline.title) || sameSubject(r.hook, outline.hook) || sameSubject(r.premise, outline.premise) || sameSubject(r.turn, outline.turn)))
+      return 'Ý tưởng, cú chuyển hoặc cách mở này quá giống tập đã làm. Đổi tình huống gốc và hệ quả, không chỉ đổi tên hoặc năm.';
+    const start = [outline.title, outline.hook, outline.premise, ...outline.scenes.slice(0, 2).map(s => s.summary)].join(' ');
+    if (reunion(start) && (recipe.id !== 'passing' || history.slice(0,5).some(h => reunion(h.title + ' ' + h.premise))))
+      return 'Không lặp mô-típ vật cũ / người cũ quay lại sau nhiều năm. Mở bằng việc đang xảy ra và một việc nhân vật tự làm ngay hôm nay.';
+    if (history.length >= 2 && history.slice(0,2).every(h => h.opening && h.opening === outline.scenes[0]?.place))
+      return 'Đổi địa điểm mở: hai truyện gần nhất đã mở ở cùng nơi này. Chọn nơi cụ thể khác phù hợp tình huống.';
+    if ([outline.premise, outline.turn, outline.payoff].some(t => words(t) < 6))
+      return 'Bổ sung premise, turn và payoff bằng ba câu tiếng Anh khác nhau, nêu việc gì xảy ra, điều gì đổi hướng và việc nhân vật thật sự làm ở cuối.';
+    if (new Set([outline.premise, outline.turn, outline.payoff].map(t => t.toLowerCase())).size !== 3)
+      return 'premise, turn và payoff không thể là cùng một câu. Cho thấy hành động và hậu quả khác nhau.';
+    if (words(outline.hook) < 5 || /^(?:hello|hi everyone|welcome back|life is |as i get older)/i.test(outline.hook))
+      return 'Viết hook bằng câu nói hoặc hành động cụ thể ở cảnh 1. Không chào, không mở bằng triết lý chung.';
+    return '';
+  }
 
   // ---------------------------------------------------------------- tiện ích
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -104,6 +188,8 @@
     return {
       topic: flat(input.topic).slice(0, 300),               // để trống = Muse tự chọn đề tài
       category: categoryOf(input.category) ? String(input.category) : '',
+      storyRecipe: !flat(input.topic) ? recipeOf(input.storyRecipe)?.id || '' : '',
+      history: storyHistory(input.history),
       minutes: clamp(Math.round(num(input.minutes, DEFAULT_MINUTES)), MIN_MINUTES, MAX_MINUTES),
       narrator: ['man', 'woman'].includes(String(input.narrator || '')) ? String(input.narrator) : '',   // giới tính người kể; để trống = Muse chọn
       avoid: (Array.isArray(input.avoid) ? input.avoid : []).map(x => flat(x).slice(0, 120)).filter(Boolean).slice(0, 30),
@@ -295,18 +381,19 @@
 
   const STYLE_GUIDE = [
     'PHONG CÁCH KÊNH «The Quiet Years» (khán giả 50–70 tuổi nói tiếng Anh, xem trên TV/điện thoại, thích chuyện đời thường chân thật):',
-    '- Người kể xưng «I», giọng ấm, chậm rãi, hơi tự giễu mình, như đang kể cho một người bạn bên tách trà. Câu ngắn, từ dễ, không từ lóng, không chửi thề, không chính trị.',
-    '- Mở bằng một chi tiết cụ thể (giờ, nơi, một câu nói) khiến người xem muốn nghe tiếp; KHÔNG mở bằng «Hello everyone» hay lời chào.',
+    '- Người kể xưng «I», tự nhiên như kể cho một người bạn; đổi nhịp theo cảnh: đối thoại nhanh, khoảng lặng đúng chỗ, hài hoặc căng khi hợp chuyện. Câu ngắn, từ dễ, không từ lóng, không chửi thề, không chính trị.',
+    '- Mở thẳng bằng câu nói hoặc hành động đang diễn ra và điều có thể mất; không dùng công thức “It was an ordinary Tuesday” hay mở mãi bằng giờ giấc; KHÔNG mở bằng «Hello everyone» hay lời chào.',
     '- Chuyện nhỏ nhưng chạm: một khoảnh khắc ngượng ngùng / xúc động / buồn cười, có chuyển biến trong lòng người kể. Không kịch tính giả, không phản diện, không nhân vật phải chết.',
-    '- Cảnh nào cũng có chi tiết giác quan (mùi cà phê, tiếng tàu, ánh nắng…) và ít nhất một câu thoại hoặc một suy nghĩ thật của người kể.',
-    '- Đoạn cuối: một nhận ra nhẹ nhàng (không giảng đạo), rồi MỘT câu hỏi mời khán giả kể lại chuyện của họ trong phần bình luận.'
+    '- Mỗi cảnh phải đổi ít nhất một thứ: thông tin, quan hệ hoặc việc nhân vật chọn làm. Dùng chi tiết nhìn thấy được khi có ích; không lặp mùi cà phê, ánh nắng, câu tự sự hoặc suy nghĩ chỉ để kéo dài.',
+    '- Kết bằng hình ảnh, hành động, câu đáp hoặc tiếng cười tùy câu chuyện. Không chốt bằng bài học chung hoặc câu hỏi bình luận rập khuôn trong lời kể.'
   ];
 
   function buildOutlineInstruction(config, { marker = '', fix = '' } = {}) {
     const n = sceneCount(config.minutes);
     const places = Object.keys(PLACES).map(p => `   ${vocabText(p)}`);
     const narrator = config.narrator === 'woman' ? 'Người kể «me» là PHỤ NỮ lớn tuổi (role elder_woman).' : config.narrator === 'man' ? 'Người kể «me» là ĐÀN ÔNG lớn tuổi (role elder_man).' : 'Người kể «me» là một người lớn tuổi: role elder_man hoặc elder_woman, chọn theo câu chuyện.';
-    const cat = categoryOf(config.category);
+    const cat = categoryOf(config.category), recipe = recipeOf(config.storyRecipe);
+    const history = (config.history || []).filter(r => r.title || r.premise).slice(0, 10);
     return [
       'Bạn là biên kịch cho kênh YouTube «The Quiet Years»: truyện đời thường kể bằng tranh minh họa động, lời đọc TIẾNG ANH. Hãy lập DÀN Ý một truyện ngắn về đề tài ở cuối tin nhắn này.',
       '',
@@ -319,9 +406,9 @@
       `4. «tod» là một trong: ${Object.keys(TODS).join(', ')}.`,
       `5. Nhân vật (cast): tối đa 5 người, mỗi người có «id» ngắn không dấu (ví dụ me, young, clerk) và «role» CHỌN TRONG:\n   ${roleList()}`,
       `   ${narrator} Người kể có id đúng là «me» và có mặt ở hầu hết các cảnh.`,
-      '6. Dàn ý phải có: mở truyện cuốn hút (cảnh 1), tình huống nhỏ dần lớn lên, khoảnh khắc chạm (khoảng 2/3 truyện), và kết nhẹ nhàng.',
+      '6. Cảnh 1 cho thấy chuyện đang xảy ra cùng điều đáng quan tâm. Giữa truyện phải có việc làm thay đổi tình hình, không phải hồi tưởng kéo dài. Không ép cùng một loại cao trào, cùng một mốc twist hoặc cùng kiểu kết cho mọi tập.',
       '7. Chỉ trả lời DUY NHẤT một khối JSON, không viết thêm câu dẫn hay giải thích, đúng khuôn:',
-      '{"title":"<tiêu đề YouTube tiếng Anh, 45–85 ký tự, cụ thể và gợi tò mò, kiểu «The First Time Someone Offered Me Their Seat»>","hook":"<1 câu mở đầu hút người xem>","cast":[{"id":"me","role":"elder_man","note":"<tên, tuổi, nghề, tính cách — tiếng Việt cũng được>"}],"scenes":[{"n":1,"place":"train","tod":"morning","title":"<tên cảnh, 2–6 từ>","summary":"<chuyện gì xảy ra, ai làm gì, 1–2 câu>"}]}',
+      '{"title":"<tiêu đề YouTube tiếng Anh, 45–85 ký tự, cụ thể và gợi tò mò, không theo mẫu câu cố định>","hook":"<1 câu mở đầu hút người xem>","premise":"<ai đang muốn gì và vướng gì>","turn":"<việc hiện tại làm đổi hướng>","payoff":"<hành động cuối và hệ quả>","cast":[{"id":"me","role":"elder_man","note":"<tên, tuổi, nghề, tính cách — tiếng Việt cũng được>"}],"scenes":[{"n":1,"place":"train","tod":"morning","title":"<tên cảnh, 2–6 từ>","summary":"<chuyện gì xảy ra, ai làm gì, 1–2 câu>"}]}',
       ...tail(marker),
       ...(fix ? ['', 'SỬA LỖI – lần trước còn lỗi sau; viết lại ĐỦ toàn bộ khối JSON:', fix] : []),
       '',
@@ -333,6 +420,12 @@
           'Đề tài phải cụ thể (một ngày, một cuộc gặp, một lời nói), không chung chung kiểu «a life lesson».',
           ...(config.avoid.length ? [`KHÔNG chọn lại các đề tài đã làm: ${config.avoid.join('; ')}.`] : [])
         ]),
+      ...(recipe ? [
+        `HƯỚNG TẬP DO TOOL CHỌN: ${recipe.label}. Kiểu kể: ${recipe.rhythm}. ${recipe.direction}`,
+        `Gợi ý hai bối cảnh phù hợp: ${recipe.places.join(', ')}. Có thể chọn nơi khác nếu hợp hành động hơn; ưu tiên bối cảnh và bố cục khác tập mới đây, không ép nhân vật đi vô cớ.`,
+        'Tự nghĩ một tình huống bằng tiếng Anh, không chép nguyên tên thẻ. Thầm cân nhắc ba tình huống khác cơ chế, bỏ hai tình huống giống tập cũ hoặc không có diễn biến nhìn thấy được; chỉ xuất dàn ý của ý mạnh nhất.',
+        ...history.map(h => `TẬP ĐÃ CÓ (chỉ để tránh lặp): ${h.title} | mở: ${h.opening || 'không rõ'} | ${h.premise || h.hook} | chuyển: ${h.turn}`)
+      ] : []),
       ...(config.titles.length ? [`TIÊU ĐỀ CÁC VIDEO TRƯỚC (tiêu đề mới phải KHÁC hẳn khung câu): ${config.titles.join(' | ')}.`] : []),
       marker ? `MSEND${marker}` : ''
     ].filter((line, index, all) => line !== '' || (index > 0 && all[index - 1] !== '' && index < all.length - 1)).join('\n');
@@ -366,6 +459,9 @@
       '',
       `TÊN TRUYỆN: ${outline.title}`,
       `CÂU MỞ: ${outline.hook}`,
+      ...(a === 1 ? ['Cảnh 1: lời đầu tiên phải giao ngay điều câu mở hứa. Không chào, không kể tiểu sử trước biến cố.'] : []),
+      ...(outline.premise ? [`TRỤC TẬP: ${outline.premise} | Điểm đổi hướng: ${outline.turn} | Hệ quả cuối: ${outline.payoff}. Giữ bí mật đúng chỗ; không nhắc lại tóm tắt ở đầu mỗi lượt.`] : []),
+      ...(recipeOf(outline.storyRecipe) ? [`NHỊP KỂ RIÊNG: ${recipeOf(outline.storyRecipe).direction}`] : []),
       'NHÂN VẬT:', ...cast.map(c => '   ' + c),
       'DÀN Ý (số | bối cảnh | giờ | tên cảnh | diễn biến):', ...rows,
       ...(prev ? ['', prev] : []),
@@ -379,7 +475,7 @@
     return [
       'Bạn là chuyên gia đặt tiêu đề YouTube cho kênh «The Quiet Years» (truyện đời thường bằng tranh minh họa, khán giả 50–70 tuổi nói tiếng Anh). Dựa vào truyện ở dưới, viết 10 tiêu đề tiếng Anh khác nhau.',
       'QUY TẮC: 45–90 ký tự; cụ thể (nêu đúng khoảnh khắc/chi tiết của truyện), gợi tò mò nhưng KHÔNG đánh lừa, không viết hoa toàn bộ, không emoji; đa dạng khung câu.',
-      'Viết thêm 3 dòng chữ cho ẢNH BÌA (chữ in to trên hình): mỗi dòng 2–4 từ tiếng Anh, tối đa 24 ký tự, là khoảnh khắc/câu nói/lời hỏi gây tò mò hoặc đau lòng nhất của truyện (ví dụ: "SHE NEVER CALLED", "WHO WAS HE?", "I WAS WRONG"). Ba dòng phải khác góc nhìn nhau, KHÔNG chép lại tiêu đề, không emoji, không dấu chấm cuối.',
+      'Viết thêm 3 dòng chữ cho ẢNH BÌA (chữ in to trên hình): mỗi dòng 2–4 từ tiếng Anh, tối đa 24 ký tự, lấy từ quyết định, đồ vật hoặc hành động chính của riêng tập này. Tránh câu dùng được cho bất kỳ video nào như "DO YOU REMEMBER ME?" / "DO I KNOW YOU?". Ba dòng phải khác góc nhìn nhau, KHÔNG chép lại tiêu đề, không emoji, không dấu chấm cuối.',
       'Trả lời DUY NHẤT một khối JSON: {"titles":["...","..."],"best":<số thứ tự tiêu đề hút nhấp nhất, 1–10>,"safe":<số thứ tự tiêu đề trung thực nhất>,"reason":"<1–2 câu tiếng Việt vì sao>","thumbs":["<chữ ảnh bìa 1>","<chữ ảnh bìa 2>","<chữ ảnh bìa 3>"]}',
       ...tail(marker),
       ...(fix ? ['', 'SỬA LỖI:', fix] : []),
@@ -443,11 +539,16 @@
     if (!cast.some(c => c.id === 'me')) cast[0].id = 'me';
     if (!['elder_man', 'elder_woman'].includes(cast.find(c => c.id === 'me').role)) cast.find(c => c.id === 'me').role = config.narrator === 'woman' ? 'elder_woman' : 'elder_man';
     if (config.narrator) cast.find(c => c.id === 'me').role = config.narrator === 'woman' ? 'elder_woman' : 'elder_man';
-    return {
+    const outline = {
+      storyRecipe: recipeOf(config.storyRecipe)?.id || '',
+      premise: flat(raw.premise).slice(0, 230), turn: flat(raw.turn).slice(0, 190), payoff: flat(raw.payoff).slice(0, 190),
       title: flat(raw.title).slice(0, 120) || config.topic, hook: flat(raw.hook).slice(0, 260),
       cast: cast.map(({ id, role, note }) => ({ id, role, note })),
       scenes: scenes.map(({ place, tod, title, summary }) => ({ place, tod, title, summary }))
     };
+    const stale = outlineFreshness(outline, config);
+    if (stale) throw fixable('Dàn ý tự chọn chưa đủ khác hoặc chưa có diễn biến rõ.', stale);
+    return outline;
   }
 
   // Lượt «chi tiết cảnh»: Map số thứ tự → cảnh thô.
@@ -499,6 +600,7 @@
   function assemble(outline, items) {
     return {
       title: outline.title, hook: outline.hook, cast: outline.cast,
+      ...(outline.storyRecipe ? { storyRecipe: outline.storyRecipe, premise: outline.premise, turn: outline.turn, payoff: outline.payoff } : {}),
       scenes: outline.scenes.map((s, i) => Object.assign({}, items.get ? items.get(i + 1) : items[i + 1], { n: i + 1, place: s.place, tod: s.tod, title: s.title })).filter((s, i) => (items.get ? items.get(i + 1) : items[i + 1]))
     };
   }
@@ -737,6 +839,7 @@
   return {
     MIN_MINUTES, MAX_MINUTES, DEFAULT_MINUTES, SCENE_SECONDS, BATCH, NARRATION_MIN, NARRATION_MAX, LEAD, TAIL, FPS,
     ROLES, ROLE_ALIAS, FACES, FACE_ALIAS, POSES, POSE_ALIAS, PLACES, PLACE_ALIAS, FX, CAMS, TODS, CATEGORIES, categoryOf,
+    STORY_DECK, recipeOf, storyHistory, selectRecipe,
     STYLE_IDS, options, problems, sceneCount, words, flat, splitSentences, sentenceTimes, captionPieces, estimateSpoken,
     placeOf, roleOf, poseOf, faceOf, camOf, todOf, slotFor,
     buildOutlineInstruction, buildScenesInstruction, buildTitlesInstruction, extractJson, parseOutline, parseScenes, checkScenes, fixText, assemble, parseTitles,

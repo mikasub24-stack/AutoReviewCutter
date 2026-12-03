@@ -30,7 +30,7 @@ function createLifeWriter({ plan = defaultPlan, dom, openMuse, getMuse, getSetti
     for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
       check(signal);
       const marker = newMarker();
-      say('Lập dàn ý · chuẩn bị yêu cầu…', { phase: 'outline' });
+      say(attempt && fix ? 'Đang sửa dàn ý cho khác và rõ chuyện hơn…' : 'Lập dàn ý · chuẩn bị yêu cầu…', { phase: 'outline' });
       const reply = await askOnce(muse, plan.buildOutlineInstruction(config, { marker, fix }), marker, signal, 'Lập dàn ý', attempt);
       if (reply == null) continue;
       try { return plan.parseOutline(reply, config); }

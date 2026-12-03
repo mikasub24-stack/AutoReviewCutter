@@ -469,7 +469,7 @@ test('nối vào main.cjs: dùng cùng bộ cửa sổ vẽ nhưng trang và kê
   const names = ['lifeMake', 'lifeCancel', 'lifeScript', 'lifeSaveScript', 'lifeRender', 'lifeTitles', 'lifeRemove', 'lifeReveal', 'lifeSave', 'lifeThumbSet', 'lifeThumbSave'];
   const feature = createLifeFeature({ fs: fs.promises, path, getSettings: () => ({}), getVoice: () => null, notify() {}, save: async () => {}, atomic: async () => {}, freeStoryId: async () => 'x', trashSaved: async () => 0, dialog: {}, shell: {}, getMain: () => null, guard: async () => {}, writer: { busy: false, status: () => ({}), cancel() {} }, service: { busy: false, status: () => ({}), cancel() {} } });
   assert.deepEqual(Object.keys(feature.handlers).sort(), names.slice().sort());
-  const allowed = /\['language'[^\]]*\]/.exec(preload)[0];
+  const allowed = /\[('[A-Za-z]+',)*'language'[^\]]*\]\.includes\(name\)/.exec(preload)[0];
   for (const n of names) assert.ok(allowed.includes(`'${n}'`), 'preload cho phép ' + n);
   for (const id of ['navLife', 'navLifeCount', 'lifePanel', 'lifeRuns', 'lifeCreate', 'lifeTopic', 'lifeEditor', 'lifeScenes', 'lifePreview']) assert.ok(html.includes(`id="${id}"`), 'giao diện có #' + id);
   for (const f of ['life-plan.js', 'life-draw.js', 'life-places.js', 'life-ui.js']) assert.ok(html.includes(`<script src="${f}">`), 'nạp ' + f);
@@ -787,4 +787,83 @@ test('nhân vật liền khối chỉ áp dụng cho Màu nước / Hoạt hình
   assert.equal(lifeDraw.STYLES.water.brads, false);
   assert.equal(lifeDraw.STYLES.flat.brads, false);
   assert.ok(!lifeDraw.STYLES.paper.volume && lifeDraw.STYLES.paper.brads);
+});
+
+test('18 hướng kể: tự xoay qua đủ thẻ, tránh lặp ngay và tôn trọng nhóm đã chọn', () => {
+  for (const category of ['', ...Plan.CATEGORIES.map(c => c.id)]) {
+    const pool = Plan.STORY_DECK.filter(r => !category || r.groups.includes(category));
+    assert.ok(pool.length >= 4);
+    const history = [];
+    for (let i = 0; i < pool.length + 8; i++) {
+      const recipe = Plan.selectRecipe({ category, history });
+      assert.ok(pool.includes(recipe));
+      assert.ok(!history.slice(0, 2).some(h => h.id === recipe.id));
+      if (i < pool.length) assert.ok(!history.some(h => h.id === recipe.id));
+      history.unshift({ id: recipe.id, opening: recipe.places[0] });
+    }
+  }
+});
+
+test('lọc dàn ý tự chọn trùng tiêu đề, trùng tình huống, hoài niệm rập khuôn, thiếu hành động cuối; đề tài tay không bị ép', () => {
+  const raw = JSON.parse(fakeOutline(14));
+  raw.premise = 'I have to make a choice about my kitchen lease today.';
+  raw.turn = 'The buyer asks whether the kitchen can reopen next month.';
+  raw.payoff = 'I return the unsigned papers and call my former assistant.';
+  const config = extra => Plan.options({ minutes: 6, storyRecipe: 'house', ...extra });
+  const read = (o, c) => Plan.parseOutline(JSON.stringify(o), c);
+  assert.equal(read(raw, config()).storyRecipe, 'house');
+  assert.throws(() => read(raw, config({ history: [{ title: raw.title.toLowerCase() + '!' }] })), e => e.fixable && /quá giống/.test(e.fix));
+  assert.throws(() => read({ ...raw, title: 'A New Title About the Kitchen' }, config({ history: [{ premise: raw.premise }] })), e => /quá giống/.test(e.fix));
+  assert.throws(() => read({ ...raw, title: 'The Old Letter Came Back After 54 Years' }, config()), e => /người cũ quay lại/.test(e.fix));
+  assert.throws(() => read({ ...raw, payoff: '' }, config()), e => /payoff/.test(e.fix));
+  assert.throws(() => read(raw, config({ history: [{ opening: 'train' }, { opening: 'train' }] })), e => /Đổi địa điểm mở/.test(e.fix));
+  assert.equal(read({ ...raw, title: 'The Old Letter Came Back After 54 Years', payoff: '' }, config({ topic: 'The old letter' })).storyRecipe, '');
+});
+
+test('lifeMake một nút: đọc lịch sử, viết lại dàn ý trùng, tự dựng hai truyện với thẻ khác, giữ nguyên lựa chọn tay', async () => {
+  const { createLifeFeature } = require('../src/life-main.cjs');
+  const output = fs.mkdtempSync(path.join(os.tmpdir(), 'life-fresh-'));
+  const baseOutline = JSON.parse(fakeOutline(12));
+  const stories = [
+    { title: 'My Daughter Had Already Called the House Buyer', hook: 'I caught my daughter giving the buyer our porch code.', premise: 'An unapproved sale leaves me negotiating with my own daughter.', turn: 'We discover the porch repair would make staying possible.', payoff: 'I return the unsigned papers and call a carpenter.' },
+    { title: 'The Farmers Market Put Me in Charge of Wrong Stall', hook: 'I had sold six cabbages before noticing my stall number.', premise: 'I take money at the wrong stall on my first market shift.', turn: 'The stall owner accepts my price but asks me to announce the mix-up.', payoff: 'I take my own change box back to the correct stall.' }
+  ];
+  const settings = { output, lifeRuns: { old: { title: baseOutline.title, createdAt: 1 } } };
+  const prompts = [], made = [];
+  const fake = fakeMuse({ count: 12 });
+  let attempt = 0, nextId = 0;
+  const writer = createLifeWriter({ delay: async () => {}, ask: async (...args) => {
+    const [, instruction] = args;
+    if (!instruction.includes('lập DÀN Ý')) return fake.ask(...args);
+    prompts.push(instruction);
+    let row = { ...baseOutline, ...stories[Math.max(0, Math.min(1, attempt-1))] };
+    if (!attempt) row.title = baseOutline.title;
+    attempt++;
+    return JSON.stringify(row);
+  } });
+  const voice = { status: () => ({ ready: { edge: true }, edgeVoices: [{ id: 'en-US-GuyNeural', lang: 'en' }] }) };
+  const service = { busy: false, status: () => ({}), cancel() {}, async make(o) {
+    made.push(o);
+    return { output: path.join(o.dir, 'sample.mp4'), seconds: 360, scenes: o.script.scenes.length };
+  } };
+  const f = createLifeFeature({ fs: fs.promises, path, getSettings: () => settings, getVoice: () => voice, notify() {}, save: async () => {}, atomic: async (file, data) => fs.promises.writeFile(file, JSON.stringify(data)), freeStoryId: async () => 's' + ++nextId, guard: async () => {}, writer, service });
+  async function run(data) {
+    const { runId } = await f.handlers.lifeMake(data);
+    for (let i = 0; i < 400 && (f.busy || ['writing','script','building'].includes(settings.lifeRuns[runId].status)); i++)
+      await new Promise(r => setTimeout(r, 5));
+    assert.equal(settings.lifeRuns[runId].status, 'done', settings.lifeRuns[runId].error);
+    return settings.lifeRuns[runId];
+  }
+  try {
+    const a = await run({ minutes: 6, auto: true }), b = await run({ minutes: 6, auto: true });
+    assert.equal(a.title, stories[0].title); assert.equal(b.title, stories[1].title);
+    assert.equal(a.storyRecipe, 'house'); assert.notEqual(a.storyRecipe, b.storyRecipe);
+    assert.equal(made.length, 2); assert.equal(made[1].script.scenes.length, 12);
+    assert.match(prompts[1], /quá giống tập đã làm/);
+    assert.ok(prompts[2].includes(stories[0].premise) && prompts[2].includes(stories[0].turn));
+    assert.ok(fake.log.some(l => l.instruction.includes(stories[0].payoff) && l.instruction.includes('NHỊP KỂ RIÊNG')));
+    const own = await run({ topic: 'Making a kite with my neighbor', minutes: 6, auto: true });
+    assert.equal(own.topic, 'Making a kite with my neighbor');
+    assert.ok(!own.storyRecipe && !prompts[3].includes('HƯỚNG TẬP DO TOOL CHỌN'));
+  } finally { fs.rmSync(output, { recursive: true, force: true }); }
 });
