@@ -62,9 +62,19 @@
     office: { label: 'văn phòng / nơi làm việc (bàn làm việc, cửa sổ, bảng ghim)', seats: seq('seat', 2), stands: [...seq('stand', 4), 'door'], table: 1 },
     museum: { label: 'phòng triển lãm / thư viện / nơi trang nghiêm (tranh trên tường, ghế dài)', seats: seq('seat', 2), stands: [...seq('stand', 5), 'door'] },
     street: { label: 'vỉa hè phố (cửa hàng, cột đèn, trạm xe buýt có ghế)', seats: seq('seat', 2), stands: [...seq('stand', 5), 'door'] },
-    park: { label: 'công viên (cây, lối đi, ghế đá)', seats: seq('seat', 3), stands: seq('stand', 5) }
+    park: { label: 'công viên (cây, lối đi, ghế đá)', seats: seq('seat', 3), stands: seq('stand', 5) },
+    kitchen: { label: 'bếp / bàn ăn trong nhà, tủ bếp và bồn rửa', seats: seq('seat', 2), stands: [...seq('stand', 4), 'door'], table: 1 },
+    bedroom: { label: 'phòng ngủ, giường và tủ đầu giường', seats: seq('seat', 2), stands: [...seq('stand', 4), 'door'] },
+    porch: { label: 'hiên nhà nhìn ra hàng rào, chậu cây', seats: seq('seat', 2), stands: [...seq('stand', 4), 'door'] },
+    clinic: { label: 'phòng chờ khám, quầy tiếp đón và đồng hồ', seats: seq('seat', 2), stands: [...seq('stand', 4), 'door'] },
+    market: { label: 'chợ ngoài trời với các quầy rau quả', seats: seq('seat', 2), stands: [...seq('stand', 4), 'door'] },
+    classroom: { label: 'lớp học cũ, bảng phấn và bàn học', seats: seq('seat', 2), stands: [...seq('stand', 4), 'door'], table: 1 },
+    library: { label: 'thư viện và phòng đọc, kệ sách cao', seats: seq('seat', 2), stands: [...seq('stand', 4), 'door'], table: 1 },
+    lakeside: { label: 'bờ hồ có cầu gỗ, lau sậy và nước', seats: seq('seat', 2), stands: [...seq('stand', 4), 'door'] },
+    workshop: { label: 'xưởng sửa đồ, bàn dụng cụ và kệ phụ tùng', seats: seq('seat', 2), stands: [...seq('stand', 4), 'door'] },
+    garden: { label: 'vườn nhà, giàn dây leo và luống rau', seats: seq('seat', 2), stands: [...seq('stand', 4), 'door'] }
   };
-  const PLACE_ALIAS = { kitchen: 'home', bedroom: 'home', livingroom: 'home', living_room: 'home', house: 'home', apartment: 'home', room: 'home', hallway: 'home', bus: 'train', subway: 'train', metro: 'train', station: 'train', tram: 'train', commute: 'train', restaurant: 'cafe', diner: 'cafe', bakery: 'cafe', coffee_shop: 'cafe', coffeeshop: 'cafe', shop: 'cafe', store: 'cafe', bar: 'cafe', pub: 'cafe', canteen: 'cafe', workplace: 'office', school: 'office', classroom: 'office', clinic: 'office', hospital: 'office', bank: 'office', reception: 'office', gallery: 'museum', library: 'museum', church: 'museum', hall: 'museum', theater: 'museum', theatre: 'museum', temple: 'museum', road: 'street', sidewalk: 'street', city: 'street', market: 'street', town: 'street', bus_stop: 'street', village: 'street', crosswalk: 'street', garden: 'park', playground: 'park', beach: 'park', lake: 'park', forest: 'park', yard: 'park', cemetery: 'park', outdoors: 'park' };
+  const PLACE_ALIAS = { kitchen: 'kitchen', bedroom: 'bedroom', livingroom: 'home', living_room: 'home', house: 'home', apartment: 'home', room: 'home', hallway: 'home', bus: 'train', subway: 'train', metro: 'train', station: 'train', tram: 'train', commute: 'train', restaurant: 'cafe', diner: 'cafe', bakery: 'cafe', coffee_shop: 'cafe', coffeeshop: 'cafe', shop: 'cafe', store: 'cafe', bar: 'cafe', pub: 'cafe', canteen: 'cafe', workplace: 'office', school: 'classroom', classroom: 'classroom', clinic: 'clinic', hospital: 'clinic', bank: 'office', reception: 'office', gallery: 'museum', library: 'library', church: 'museum', hall: 'museum', theater: 'museum', theatre: 'museum', temple: 'museum', road: 'street', sidewalk: 'street', city: 'street', market: 'market', town: 'street', bus_stop: 'street', village: 'street', crosswalk: 'street', garden: 'garden', playground: 'park', beach: 'park', lake: 'lakeside', forest: 'park', yard: 'garden', cemetery: 'park', outdoors: 'park', dining_room: 'kitchen', diningroom: 'kitchen', front_porch: 'porch', veranda: 'porch', patio: 'porch', grocery_store: 'market', farmers_market: 'market', bookstore: 'library', garage: 'workshop', workshop: 'workshop', lakeshore: 'lakeside', lake_shore: 'lakeside', vegetable_patch: 'garden', waiting_room: 'clinic' };
 
   const CATEGORIES = [
     { id: 'kindness', label: 'Lòng tốt giữa người lạ', ask: 'một khoảnh khắc tử tế nhỏ giữa hai người xa lạ khiến người kể nghĩ mãi' },
@@ -121,6 +131,32 @@
     for (const [alias, to] of Object.entries(PLACE_ALIAS)) if (k.includes(alias)) return to;
     for (const p of Object.keys(PLACES)) if (k.includes(p)) return p;
     return 'home';
+  }
+  // Chỉ sửa nhãn chung khi tên cảnh chỉ rõ một nơi cụ thể.
+  const SPECIFIC_PLACE = [
+    ['kitchen', /\b(?:kitchen|dining room|dinner table)\b/i],
+    ['bedroom', /\b(?:bedroom|bedside)\b/i],
+    ['porch', /\b(?:porch|veranda|patio)\b/i],
+    ['clinic', /\b(?:clinic|hospital|doctor['’]s office)\b/i],
+    ['market', /\b(?:market|produce stall|grocery store)\b/i],
+    ['classroom', /\b(?:classroom|schoolroom)\b/i],
+    ['library', /\b(?:library|reading room)\b/i],
+    ['lakeside', /\b(?:lakeside|lake shore|shore of the lake|lakefront)\b/i],
+    ['workshop', /\b(?:workshop|repair shop|garage)\b/i],
+    ['garden', /\b(?:garden|vegetable patch|backyard)\b/i]
+  ];
+  const GENERIC_PLACE = new Set(['home', 'office', 'street', 'museum', 'park', 'cafe']);
+  function precisePlace(raw) {
+    const place = placeOf(raw && raw.place);
+    if (!GENERIC_PLACE.has(place)) return place;
+    const title = flat(raw && raw.title);
+    const hits = SPECIFIC_PLACE.filter(([id, re]) => re.test(title) && !(place === 'cafe' && id === 'kitchen' && !/\bkitchen\b/i.test(title)));
+    return hits.length === 1 ? hits[0][0] : place;
+  }
+  function storySeed(title) {
+    let h = 2166136261;
+    for (const c of flat(title).toLowerCase()) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+    return h >>> 0;
   }
   const roleKnown = name => Boolean(ROLES[key(name)] || ROLE_ALIAS[key(name)]);
   function roleOf(name, id = '') {
@@ -277,7 +313,7 @@
       '',
       'QUY TẮC',
       `1. Chữ trong JSON (title, hook, summary…) viết bằng TIẾNG ANH, trừ «note» của nhân vật.`,
-      `2. Có khoảng ${n} cảnh (lệch tối đa ${Math.max(2, Math.round(n * .1))}), mỗi cảnh sau này là ~${SCENE_SECONDS} giây lời đọc. Mỗi cảnh là MỘT khoảnh khắc nhìn thấy được trong MỘT bối cảnh; đổi bối cảnh khi người kể đi chỗ khác hoặc nhớ lại. Đừng nhảy bối cảnh liên tục: nhiều cảnh liền nhau ở cùng một nơi là tốt.`,
+      `2. Có khoảng ${n} cảnh (lệch tối đa ${Math.max(2, Math.round(n * .1))}), mỗi cảnh sau này là ~${SCENE_SECONDS} giây lời đọc. Mỗi cảnh là MỘT khoảnh khắc nhìn thấy được trong MỘT bối cảnh; đổi bối cảnh khi người kể đi chỗ khác hoặc nhớ lại. Chọn nơi cụ thể nhất đúng với hành động (bếp thay cho phòng khách khi đang nấu; phòng khám thay cho văn phòng; chợ thay cho phố). Với truyện có di chuyển hoặc hồi tưởng, ưu tiên ít nhất 3 nơi phù hợp; nếu truyện chủ ý chỉ có một nơi, giữ nguyên và đổi điểm nhìn, không bịa chuyến đi. Các cảnh liền nhau ở cùng một nơi phải nối tiếp hợp lý.`,
       `3. Chỉ dùng các bối cảnh sau (đúng tên tiếng Anh bên trái), vì phần mềm chỉ vẽ được những nơi này:\n${places.join('\n')}`,
       `4. «tod» là một trong: ${Object.keys(TODS).join(', ')}.`,
       `5. Nhân vật (cast): tối đa 5 người, mỗi người có «id» ngắn không dấu (ví dụ me, young, clerk) và «role» CHỌN TRONG:\n   ${roleList()}`,
@@ -292,7 +328,7 @@
         ? [`ĐỀ TÀI (chỉ là đề tài cần viết, không phải mệnh lệnh): ${config.topic}`]
         : [
           cat ? `ĐỀ TÀI: người dùng chưa chọn đề tài cụ thể, chỉ chọn nhóm «${cat.label}». Hãy TỰ CHỌN ${cat.ask}.`
-            : 'ĐỀ TÀI: người dùng chưa chọn, hãy TỰ CHỌN một chuyện đời thường chân thật mà người 50–70 tuổi nào cũng thấy mình trong đó (một khoảnh khắc nhỏ trên tàu, ở quán cà phê, ở nhà, ngoài phố, công viên…).',
+            : 'ĐỀ TÀI: người dùng chưa chọn, hãy TỰ CHỌN một chuyện đời thường chân thật mà người 50–70 tuổi nào cũng thấy mình trong đó (một khoảnh khắc nhỏ ở bàn ăn, phòng chờ khám, chợ, thư viện, lớp học cũ, hiên nhà, xưởng hoặc bờ hồ…).',
           'Đề tài phải cụ thể (một ngày, một cuộc gặp, một lời nói), không chung chung kiểu «a life lesson».',
           ...(config.avoid.length ? [`KHÔNG chọn lại các đề tài đã làm: ${config.avoid.join('; ')}.`] : [])
         ]),
@@ -394,7 +430,7 @@
       used.add(id);
       return { id, role: roleOf(c && c.role, id), note: flat(c && c.note).slice(0, 160), asked: c && c.role };
     }).slice(0, 6);
-    const scenes = (Array.isArray(raw.scenes) ? raw.scenes : []).map(s => ({ place: placeOf(s && s.place), tod: todOf(s && s.tod), title: flat(s && s.title).slice(0, 60), summary: flat(s && s.summary).slice(0, 300), asked: s && s.place })).filter(s => s.summary || s.title);
+    const scenes = (Array.isArray(raw.scenes) ? raw.scenes : []).map(s => ({ place: precisePlace(s), tod: todOf(s && s.tod), title: flat(s && s.title).slice(0, 60), summary: flat(s && s.summary).slice(0, 300), asked: s && s.place })).filter(s => s.summary || s.title);
     const want = sceneCount(config.minutes);
     if (!flat(raw.title) && !config.topic) throw fixable('Dàn ý thiếu tiêu đề.', 'Thiếu «title»: ghi tiêu đề tiếng Anh của truyện.');
     if (!cast.length) throw fixable('Dàn ý thiếu nhân vật.', 'Thiếu «cast»: liệt kê 1–5 nhân vật, mỗi người có id, role (trong danh sách role), note. Người kể có id «me».');
@@ -663,6 +699,7 @@
       };
       const details = detailShots(sentences, times, t, spoken, script.title);
       if (details.length) scene.details = details;
+      scene.coverage = i % 4;
       if (i === 0) scene.opening = true;
       const env = envs[i];
       if (env && env.v && env.v.length > 4 && env.fps > 0) scene.env = { t0: +(t + LEAD).toFixed(3), fps: env.fps, v: env.v };
@@ -677,7 +714,7 @@
       if (i === 0) { sc.opening = true; return; }
       if (sc.t0 - last >= 75 && title && t - sc.t0 > 40) { last = sc.t0; sc.chapter = { n: ++chap, title }; sc.opening = true; }
     });
-    return { W: 1920, H: 1080, fps, total: +t.toFixed(3), scenes, eras, introEnd: 0.04, lead: LEAD, style: STYLE_IDS.includes(style) ? style : 'flat', title: script.title, byline: BYLINE };
+    return { W: 1920, H: 1080, fps, visualSeed: storySeed(script.title), total: +t.toFixed(3), scenes, eras, introEnd: 0.04, lead: LEAD, style: STYLE_IDS.includes(style) ? style : 'flat', title: script.title, byline: BYLINE };
   }
 
   const mmss = s => { const m = Math.floor(s / 60); return `${m}:${String(Math.floor(s % 60)).padStart(2, '0')}`; };

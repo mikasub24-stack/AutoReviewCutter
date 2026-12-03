@@ -539,7 +539,7 @@
     function placeOf(name) {
       if (!places[name]) {
         const fac = placeFactories[name] || placeFactories.street || placeFactories.home;
-        places[name] = fac(G);
+        places[name] = fac(G, Number(tl?.visualSeed) >>> 0);
       }
       return places[name];
     }
@@ -690,10 +690,12 @@
       const caps = (sc.captions || []).filter(c => c.t1 > c.t0).map(c => Object.assign({}, c, { a: c.t0 - sc.t0, b: c.t1 - sc.t0 }));
       const others = id => ids.find(i => i !== id) || id;
       const opening = sc._opening;      // cảnh mở đầu / đầu chương: bắt đầu bằng cận mặt rồi lùi ra hé lộ cả cảnh (móc giữ người xem)
-      const shots = [{ t: 0, type: opening ? 'reveal' : mode === 'close' ? 'medium' : 'wide', focus: main, other: others(main), dir: mode === 'pull' ? -1 : 1, pan: mode === 'pan_l' ? -1 : mode === 'pan_r' ? 1 : 0, mv: 'glide', vz: 0 }];
+      const layouts = ['wide', 'medium', 'wide', ids.length > 1 ? 'two' : 'medium'];
+      const coverage = (Number(sc.coverage) || 0) & 3;
+      const shots = [{ t: 0, type: opening ? 'reveal' : mode === 'close' ? 'medium' : layouts[coverage], focus: main, other: others(main), dir: mode === 'pull' ? -1 : 1, pan: mode === 'pan_l' ? -1 : mode === 'pan_r' ? 1 : 0, mv: 'glide', vz: 0 }];
       const minGap = mode === 'hold' ? 5.2 : 2.5, maxShots = mode === 'hold' ? 3 : 9;
       const cycle = ['medium', 'two', 'wide', 'medium', 'insert'];
-      let k = 0, lastT = opening ? 0.7 : 0;
+      let k = coverage, lastT = opening ? 0.7 : 0;
       const xOf = id => { const ac = sc.actors.find(a => a.id === id); return ac && ac.keys && ac.keys[0] ? (slotOf(sc._place, ac.keys[0].at, ac.idx) || { x: 960 }).x : 960; };
       const emoAt = (a, b) => {
         for (const ac of sc.actors) for (const key of ac.keys || []) { const kt = key.t != null ? key.t : key.f * dur; if (kt >= a - 0.4 && kt <= b) { if (EMO_FACES.has(key.face) && key.face !== 'think') return { id: ac.id, kind: 'close' }; } }

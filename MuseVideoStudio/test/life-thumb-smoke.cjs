@@ -152,6 +152,17 @@ function sampleScript() {
     });
     assert.notEqual(frames[0], frames[1], 'tua cảnh thực sự đổi khung Canvas');
     if (process.env.THUMB_OUT) await fs.writeFile(path.join(process.env.THUMB_OUT, 'life-70-water.png'), Buffer.from(frames[0].split(',')[1], 'base64'));
+    const seen = new Set();
+    for (const place of ['kitchen','bedroom','porch','clinic','market','classroom','library','lakeside','workshop','garden']) {
+      await card.locator('select').nth(0).selectOption(place);
+      await card.locator('select').nth(1).selectOption('evening');
+      await pv.locator('#lifePreviewTime').fill('2.25');
+      const png = await pv.locator('#lifePreview').evaluate(c => c.toDataURL());
+      seen.add(require('node:crypto').createHash('sha256').update(png).digest('hex'));
+      assert.match(await pv.locator('#lifePreviewNote').textContent(), new RegExp(place));
+      if (process.env.THUMB_OUT) await fs.writeFile(path.join(process.env.THUMB_OUT, 'life-setting-'+place+'.png'), Buffer.from(png.split(',')[1], 'base64'));
+    }
+    assert.equal(seen.size, 10, 'mỗi bối cảnh phải thật sự vẽ khung khác nhau');
     assert.deepEqual(pv.errors, []);
     await pv.close();
 

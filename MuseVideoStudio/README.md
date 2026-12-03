@@ -142,6 +142,12 @@ Node22 trở lên: `npm ci`, `npm test`, `npm run test:ui`, `npm run dist:win`. 
 
 Các test đơn vị kiểm tra import60 cảnh, mapping ảnh, hủy job đang chờ, xóa hàng loạt, vòng đời cửa sổ, phiên mã hóa, mở Muse không phụ thuộc IP, trial/key và QR. Test trình duyệt không gọi dịch vụ Muse hoặc ngân hàng. Bản Windows unsigned được build qua GitHub Actions, tải ở Releases.
 
+## Update 1.26.3
+
+- **Truyện đời thường:** 17 bối cảnh Canvas, thêm bếp, phòng ngủ, hiên, phòng chờ khám, chợ, lớp học, thư viện, bờ hồ, xưởng và vườn. Tên cảnh rõ ràng được ưu tiên hơn nhãn chung (ví dụ «Back in the Classroom» không dùng văn phòng).
+- Đổi bố cục máy quay giữa các cảnh, và thay phối màu phòng khách/các bối cảnh mới giữa các truyện, nhưng giữ phối màu ổn định trong cùng truyện.
+- Trình sửa cho chọn bối cảnh và giờ trong ngày ngay trên từng cảnh. Bản vẽ tích hợp sẵn, không gọi AI ảnh và không dùng thêm lượt tạo ảnh Muse.
+
 ## Update 1.26.2
 
 - **Truyện đời thường:** xem thử cảnh giữ đúng kiểu vẽ đã chọn. Có thanh tua để kiểm tra khung hình ở bất kỳ thời điểm nào trong cảnh trước khi xuất.

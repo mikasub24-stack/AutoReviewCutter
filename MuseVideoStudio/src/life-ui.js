@@ -270,7 +270,22 @@
     const nar = node('textarea'); nar.value = sc.narration || ''; nar.maxLength = 1400; nar.rows = 5;
     const count = node('small', 'hint', ''), showCount = () => { count.textContent = `${Plan.words(nar.value)} từ · ${Plan.splitSentences(nar.value).length} câu · khoảng ${Math.round(Plan.estimateSpoken(nar.value))} giây khi đọc`; };
     nar.oninput = () => { sc.narration = nar.value; showCount(); }; showCount();
-    card.append(field('Lời đọc (tiếng Anh)', nar), count);
+    const place = node('select'), time = node('select');
+    const choice = (id, label) => { const o = node('option', '', label); o.value = id; return o; };
+    place.replaceChildren(...Object.entries(Plan.PLACES).map(([id, v]) => choice(id, v.label)));
+    place.value = Plan.placeOf(sc.place);
+    time.replaceChildren(...Object.entries(Plan.TODS).map(([id, v]) => choice(id, v)));
+    time.value = Plan.todOf(sc.tod);
+    const info = card.querySelector('small');
+    const change = () => {
+      sc.place = place.value; sc.tod = time.value;
+      info.textContent = `Bối cảnh: ${sc.place} · ${sc.tod}`;
+      showHead();
+      if (!$('lifePreviewBox').hidden) showPreview(i, { keepTime: true });
+    };
+    place.onchange = time.onchange = change;
+    const opts = node('div', 'mapRow'); opts.append(field('Bối cảnh', place), field('Giờ trong ngày', time));
+    card.append(opts, field('Lời đọc (tiếng Anh)', nar), count);
     card.append(button('Xem thử hình', 'secondary', () => showPreview(i)));
     return card;
   }
@@ -281,7 +296,7 @@
     box.replaceChildren(...(edit.issues.length ? [node('strong', '', 'Cần kiểm tra'), ...edit.issues.slice(0, 8).map(x => node('span', '', x.text || String(x)))] : []));
     $('lifeScenes').replaceChildren(...edit.script.scenes.map(sceneCard));
   }
-  async function showPreview(i) {
+  async function showPreview(i, { keepTime = false } = {}) {
     const status = $('lifePreviewNote');
     try {
       const { script } = Plan.normalizeScript(collect());
@@ -300,8 +315,10 @@
       }
       const dur = sc.t1 - sc.t0;
       const first = (sc.details || [])[0];
+      const previousTime = keepTime && seek.dataset.scene === String(i) ? Number(seek.value) : null;
+      seek.dataset.scene = String(i);
       seek.max = String(Math.max(0, dur - 0.05));
-      seek.value = String(first ? (first.t0 + first.t1) * 0.5 - sc.t0 : Math.min(dur * 0.5, 8));
+      seek.value = String(previousTime ?? (first ? (first.t0 + first.t1) * 0.5 - sc.t0 : Math.min(dur * 0.5, 8)));
       const redraw = () => {
         const at = Number(seek.value);
         preview.drawFrame(sc.t0 + at);

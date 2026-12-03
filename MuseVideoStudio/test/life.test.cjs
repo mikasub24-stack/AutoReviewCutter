@@ -135,7 +135,7 @@ test('đọc dàn ý: sửa tên vai/bối cảnh theo từ điển, bắt lỗi
   assert.equal(ok.scenes.length, 14); assert.equal(ok.cast[0].id, 'me'); assert.equal(ok.title, 'The First Time Someone Offered Me Their Seat');
   const alias = JSON.parse(fakeOutline(14)); alias.cast[1].role = 'grandma'; alias.scenes[0].place = 'subway'; alias.scenes[1].place = 'Kitchen';
   const a = Plan.parseOutline(JSON.stringify(alias), Plan.options({ minutes: 6 }));
-  assert.equal(a.cast[1].role, 'elder_woman'); assert.equal(a.scenes[0].place, 'train'); assert.equal(a.scenes[1].place, 'home');
+  assert.equal(a.cast[1].role, 'elder_woman'); assert.equal(a.scenes[0].place, 'train'); assert.equal(a.scenes[1].place, 'kitchen');
   const forced = Plan.parseOutline(fakeOutline(14), Plan.options({ minutes: 6, narrator: 'woman' }));
   assert.equal(forced.cast.find(c => c.id === 'me').role, 'elder_woman');
   const young = JSON.parse(fakeOutline(14)); young.cast[0].role = 'young_man';
@@ -759,4 +759,24 @@ test('chi tiết sinh nhật: bánh có số 70, điện thoại ở đúng câu
   const edited = structuredClone(script);
   edited.scenes[0].narration = 'I opened the envelope and looked at the handwriting. This was the first letter she had sent from her new home.';
   assert.equal(Plan.compile(edited).scenes[0].details[0].kind, 'letter');
+});
+
+test('bối cảnh riêng theo tên cảnh, không đổi phòng chỉ vì lời kể nhắc lại', () => {
+  const input = JSON.parse(fakeOutline(14));
+  input.scenes[0] = {place:'office', title:'Back in the Classroom', summary:'He sees his old desk.'};
+  input.scenes[1] = {place:'office', title:'At the Clinic', summary:'He waits for his name.'};
+  input.scenes[2] = {place:'home', title:'At the Kitchen Window', summary:'She opens the curtains.'};
+  input.scenes[3] = {place:'home', title:'An Old Memory', summary:'She remembers the time she went to the clinic.'};
+  const outline = Plan.parseOutline(JSON.stringify(input), Plan.options({minutes:6}));
+  assert.deepEqual(outline.scenes.slice(0,4).map(s=>s.place), ['classroom','clinic','kitchen','home']);
+  assert.equal(Plan.placeOf('farmers market'), 'market');
+  assert.equal(Plan.placeOf('front porch'), 'porch');
+  const prompt = Plan.buildOutlineInstruction(Plan.options({minutes:6}));
+  assert.match(prompt,/không bịa chuyến đi/);
+  const scenes = outline.scenes.slice(0,4).map((s,i)=>({...s,narration:`In this place I thought about the familiar desk and the quiet of the afternoon. This was moment ${i+1}.`}));
+  const {script}=Plan.normalizeScript({title:'Different days',scenes});
+  const first=Plan.compile(script), again=Plan.compile(script), another=Plan.compile({...script,title:'A room I remembered'});
+  assert.equal(first.visualSeed,again.visualSeed);
+  assert.notEqual(first.visualSeed,another.visualSeed);
+  assert.deepEqual(first.scenes.map(s=>s.coverage),[0,1,2,3]);
 });
