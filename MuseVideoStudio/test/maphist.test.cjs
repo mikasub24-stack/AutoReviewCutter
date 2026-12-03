@@ -800,7 +800,7 @@ test('«Tạo lại thumbnail»: lần bấm thứ hai trở đi vẽ chân dung
   assert.match(thumb, /const again=Boolean\(meta\.thumb\),variant=again\?\(Number\(meta\.thumbN\)\|\|0\)\+1:0/, 'đã có ảnh thì đây là lần tạo lại, tăng số lần');
   assert.match(thumb, /mapPortrait\(id,figure,again\)/, 'tạo lại thì bắt Muse vẽ chân dung mới');
   assert.match(thumb, /if\(again\)\{const old=await mapPortrait\(id,figure,false\)/, 'Muse lỗi hay hàng đợi bận thì dùng lại chân dung cũ');
-  assert.match(thumb, /mapService\.thumbnail\(\{[^}]*variant\}\)/, 'số lần bấm tới bộ vẽ ảnh bìa');
+  assert.match(thumb, /mapService\.thumbnail\(\{[^}]*\bvariant\b[^}]*\}\)/, 'số lần bấm tới bộ vẽ ảnh bìa');
   assert.match(thumb, /meta\.thumbN=variant/, 'nhớ số lần bấm để lần sau đổi tiếp');
   assert.match(thumb, /newPortrait:/, 'báo cho giao diện biết chân dung có mới không');
   const j = main.indexOf('async function mapPortrait'), portrait = main.slice(j, main.indexOf('mapService=createMapService', j));
