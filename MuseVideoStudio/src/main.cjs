@@ -1078,7 +1078,7 @@ async function runMapWrite(runId,{auto}){
     const draft=await readJsonFile(mapDraftFile(runId));
     const avoid=Object.entries(mapRuns()).filter(([id,r])=>id!==runId&&r&&(r.topic||r.title)).map(([,r])=>r.topic||r.title);
     const titles=Object.entries(mapRuns()).filter(([id,r])=>id!==runId&&r&&(r.publish?.title||r.title)).map(([,r])=>r.publish?.title||r.title);   // tiêu đề các video trước: tiêu đề mới không lặp khung câu
-    const result=await mapWriter.write({options:{topic:meta.topic,category:meta.category,minutes:meta.minutes,country:meta.country,language:meta.language,avoid,titles},resume:draft&&draft.outline?draft:null,onDraft:d=>{void saveMapDraft(runId,d);},onOutline:o=>{
+    const result=await mapWriter.write({options:{topic:meta.topic,category:meta.category,minutes:meta.minutes,country:meta.country,language:meta.language,theme:meta.theme,storyMode:meta.storyMode,avoid,titles},resume:draft&&draft.outline?draft:null,onDraft:d=>{void saveMapDraft(runId,d);},onOutline:o=>{
       // Chủ đề do Muse tự chọn: đặt tên video theo tiêu đề dàn ý ngay để danh sách hiện đúng tên.
       if(!meta.topic&&o&&o.title){meta.topic=o.title;meta.name=o.title;meta.auto=true;void save();notify();}
     }});
@@ -1913,7 +1913,7 @@ app.whenReady().then(async () => {
         const base=(config.topic||'Tu-chon').normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/đ/gi,'d').replace(/[^A-Za-z0-9]+/g,'-').slice(0,30);
         runId=await freeStoryId(base,{output:settings.output,jobs:[],folderOf:mapFolder,fallback:'BanDo'});
         const group=mapPlan.categoryOf(config.category);
-        all[runId]={name:config.topic||(group?'Muse tự chọn: '+group.label:'Muse tự chọn chủ đề'),topic:config.topic,category:config.topic?'':config.category,minutes:config.minutes,country:config.country,language:config.language,theme:config.theme,voice,tempo:config.tempo,music:mapMusicOf(config.music),musicVolume:config.musicVolume,workers:config.workers,aspect:config.aspect,chibi:config.chibi,photos:config.photos,status:'writing',createdAt:Date.now(),error:''};
+        all[runId]={name:config.topic||(group?'Muse tự chọn: '+group.label:'Muse tự chọn chủ đề'),topic:config.topic,category:config.topic?'':config.category,minutes:config.minutes,country:config.country,language:config.language,theme:config.theme,storyMode:config.storyMode,voice,tempo:config.tempo,music:mapMusicOf(config.music),musicVolume:config.musicVolume,workers:config.workers,aspect:config.aspect,chibi:config.chibi,photos:config.photos,status:'writing',createdAt:Date.now(),error:''};
         for(const id of Object.keys(all).slice(0,Math.max(0,Object.keys(all).length-40)))delete all[id];
       }
       await fs.mkdir(mapFolder(settings.output,runId),{recursive:true});
@@ -1971,7 +1971,7 @@ app.whenReady().then(async () => {
       if(!script.eras.length)throw Error('Kịch bản cần ít nhất một giai đoạn.');
       await fs.mkdir(mapFolder(settings.output,id),{recursive:true});
       await atomic(mapScriptFile(id),data.script);
-      meta.eras=script.eras.length;meta.title=script.title||meta.title;if(meta.status==='draft')meta.status='script';
+      meta.eras=script.eras.length;meta.title=script.title||meta.title;meta.storyMode=script.storyMode;if(meta.status==='draft')meta.status='script';
       await save();notify();
       return {issues:issues.map(x=>String(x.text||x))};
     },

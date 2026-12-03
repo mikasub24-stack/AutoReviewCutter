@@ -720,7 +720,7 @@ test('ngôn ngữ video: Anh, Đức, Pháp, Nga — kịch bản, nhãn năm, c
   assert.match(draw, /Plan\.strings\(tl\.lang\)\.thanks/); assert.match(draw, /Plan\.strings\(tl\.lang\)\.people\(n\)/); assert.match(draw, /Plan\.strings\(tl\.lang\)\[yearF < 0 \? 'bcTag' : 'adTag'\]/);
   assert.doesNotMatch(draw, /'Thanks for watching'|\$\{people\(n\)\} people/);
   const main = fs.readFileSync(path.join(__dirname, '..', 'src', 'main.cjs'), 'utf8');
-  assert.match(main, /function pickMapVoice\(wanted,language\)/); assert.match(main, /language:config\.language,theme:config\.theme,voice/); assert.match(main, /language:meta\.language,avoid/);
+  assert.match(main, /function pickMapVoice\(wanted,language\)/); assert.match(main, /language:config\.language,theme:config\.theme,storyMode:config\.storyMode,voice/); assert.match(main, /language:meta\.language,theme:meta\.theme,storyMode:meta\.storyMode,avoid/);
 });
 
 test('chữ to trên ảnh bìa (hook): Muse viết hoặc lấy từ tiêu đề, 1–5 từ VIẾT HOA, bỏ mạo từ, theo ngôn ngữ', () => {

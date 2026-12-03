@@ -782,8 +782,8 @@
       c.fillStyle = '#9d2b1f'; c.beginPath(); c.moveTo(-3, -48); c.quadraticCurveTo(-26, -32, -22, -6); c.lineTo(-3, -6); c.closePath(); c.fill(); c.stroke();
       c.restore();
     }
-    function drawMarker(c, m, pr, local, i, t) {
-      const delay = Plan.TIMING.marker0 + i * Plan.TIMING.markerStep, k = (local - delay) / .5;
+    function drawMarker(c, m, pr, local, i, t, cue) {
+      const delay = cue ?? Plan.TIMING.marker0 + i * Plan.TIMING.markerStep, k = (local - delay) / .5;
       if (k <= 0) return;
       const s = easeBack(k), [x, y] = pr.P(m.at[0], m.at[1]);
       if (docuOn()) { docuMarker(c, m, x, y, s, t, k); return; }
@@ -804,8 +804,8 @@
       else if (m.type === 'ship') Cart.boat(c, x, y, .95 * s, 1, t);
       else { Cart.townDot(c, x, y, s); lab(38); }
     }
-    function drawRoute(c, route, pr, local, t) {
-      const start = 1.4, grow = clamp((local - start) / 3.2, 0, 1);
+    function drawRoute(c, route, pr, local, t, cue) {
+      const start = cue?.at ?? 1.4, grow = clamp((local - start) / (cue ? cue.dur * .84 : 3.2), 0, 1);
       if (grow <= 0) return;
       const pts = route.points.map(p => pr.P(p[0], p[1]));
       const seg = []; let total = 0;
@@ -1371,11 +1371,51 @@
         c.restore();
       });
     }
+    let compareCanvas;
+    function compareAt(st, opts) {
+      const p=st.era?.proof;
+      if (opts.bare || opts.clean || st.phase!=='era' || p?.action!=='compare' || !st.prev) return null;
+      const u=(st.local-p.at)/p.dur;
+      if (u<=0 || u>=1) return null;
+      const f=easeInOut(u/.19)*(1-easeInOut((u-.78)/.22));
+      const div=width*(u<.2 ? lerp(.96,.50,easeInOut(u/.2)) : u>.78 ? lerp(.50,.04,easeInOut((u-.78)/.22)) : .5);
+      return { div, f };
+    }
+    function overlayCompare(c, st, div, strength) {
+      const L={en:['BEFORE','AFTER'],de:['VORHER','NACHHER'],fr:['AVANT','APRÈS'],ru:['ДО','ПОСЛЕ']}[tl.lang] || ['BEFORE','AFTER'];
+      c.save(); c.globalAlpha=strength;
+      c.strokeStyle='#fff1bf'; c.lineWidth=tall?4:5; c.shadowColor='#282738';c.shadowBlur=12;
+      c.beginPath(); c.moveTo(div,0);c.lineTo(div,height);c.stroke(); c.shadowBlur=0;
+      const w=tall?218:245,y=tall?410:216, fs=tall?27:26;
+      [st.prev,st.era].forEach((era,i)=>{
+        const x=i ? Math.min(width-w-16,div+24) : Math.max(16,div-w-24);
+        c.fillStyle=i?'#144446':'#3e3656';
+        c.beginPath();c.roundRect(x,y,w,47,12);c.fill();
+        c.strokeStyle=i?'#76e6d7':'#cfb7f4';c.lineWidth=2;c.stroke();
+        text(c,L[i]+' · '+era.label,x+w/2,y+30,{size:fs,fill:'#fff8e2'});
+      });
+      c.restore();
+    }
+    function spotBeat(c, st, pr) {
+      const b=st.era.proof;
+      if (b?.action!=='place') return;
+      const mark=st.era.markers[b.index], age=st.local-b.at;
+      if (!mark || age<0 || age>b.dur) return;
+      const [x,y]=pr.P(mark.at[0],mark.at[1]);
+      const a=easeOut(age/.25)*easeOut((b.dur-age)/.45);
+      c.save();c.globalAlpha=a;c.strokeStyle='#fff0ac';c.lineWidth=4;c.shadowColor='#472633';c.shadowBlur=8;
+      const r=29+14*easeOut(age/1.15);
+      c.beginPath();c.arc(x,y,r,0,TAU);c.stroke();
+      c.globalAlpha=a*.6; c.lineWidth=2;
+      c.beginPath();c.arc(x,y,r+8+5*Math.sin(age*3),0,TAU);c.stroke();
+      c.restore();
+    }
     function drawFrame(t, opts = {}) {
       const started = typeof performance !== 'undefined' ? performance.now() : Date.now();
       if (profile) lapAt = performance.now();
       const st = Plan.stateAt(tl, t);
       if (opts.cam) st.cam = opts.cam;
+      const compare = compareAt(st,opts);
       if (opts.shift || opts.spanMul) { const span = st.cam.span * (opts.spanMul || 1); st.cam = { ...st.cam, span, lon: st.cam.lon - span * (opts.shift || 0) }; }
       const cam = st.cam, pr = projector(cam);
       const key = [cam.lon, cam.lat, cam.span].join(',');   // khóa chính xác (không làm tròn): khung vẽ không phụ thuộc khung nào được vẽ trước nó, nên chia khung cho nhiều cửa sổ vẫn ra đúng một hình
@@ -1395,6 +1435,12 @@
         const local = st.local, parts = partsFor(st);
         const g = clamp((local - GROW_DELAY) / GROW, 0, 1), grow = easeOut(g);
         const group = docu ? docuGroup : cartoon ? toonGroup : drawGroup;
+        if (compare) {
+          if (!compareCanvas) compareCanvas=mkSize(width,height);
+          const before=compareCanvas.getContext('2d');
+          before.clearRect(0,0,width,height); before.drawImage(sceneCv,0,0);
+          for (const r of st.prev.realms) if(r.units?.length) group(before,r.units,r,pr);
+        }
         const popOf = realm => opts.pops ? (opts.pops[realm && realm.name] || null) : opts.pop;   // ảnh bìa «Đối đầu»: mỗi phe một nhân vật riêng
         for (const p of parts.removed) group(sc, p.keys, p.realm, pr, { alpha: 1 - clamp(local / 1.1, 0, 1), rise: 1 - clamp(local / .9, 0, 1), pop: popOf(p.realm) });
         for (const p of parts.stable) group(sc, p.keys, p.realm, pr, { pop: popOf(p.realm) });
@@ -1406,10 +1452,10 @@
           group(sc, p.keys, p.realm, pr, { pop: popOf(p.realm), rise: easeOut(clamp(g * 1.25, 0, 1)), reveal: { cx: c0[0], cy: c0[1], r: R * (cartoon ? Cart.easeBack(g) : grow), p: g, seed: (st.index + 1) * 1.7 } });
         }
         if (!cartoon && !docu && !opts.noMarkers) clouds(sc, t);
-        if (!opts.noMarkers) for (const r of st.era.routes) drawRoute(sc, r, pr, local, t);   // noMarkers: ảnh bìa «Chiến dịch» tự vẽ mũi tên, không lẫn tuyến / biểu tượng của kịch bản
-        if (!opts.noMarkers) st.era.markers.forEach((m, i) => drawMarker(sc, opts.clean ? { ...m, name: '' } : m, pr, local, i, t));
+        if (!opts.noMarkers) st.era.routes.forEach((r,i)=>drawRoute(sc,r,pr,local,t, !opts.bare && st.era.proof?.action==='route' && st.era.proof.index===i ? st.era.proof : null));   // noMarkers: ảnh bìa «Chiến dịch» tự vẽ mũi tên, không lẫn tuyến / biểu tượng của kịch bản
+        if (!opts.noMarkers) st.era.markers.forEach((m, i) => drawMarker(sc, opts.clean ? { ...m, name: '' } : m, pr, local, i, t, !opts.bare && st.era.proof?.action==='place' && st.era.proof.index===i ? st.era.proof.at : null));
         const spots = st.era.markers.map(m => pr.P(m.at[0], m.at[1]));
-        st.era.realms.forEach((r, ri) => {
+        if (!compare) st.era.realms.forEach((r, ri) => {
           if (docu) { if (!opts.clean) docuRealm(sc, r, pr, local, st); return; }
           if (cartoon) { toonRealm(sc, r, pr, spots, local, t, opts, st.index); return; }
           if ((opts.pop || opts.pops) && opts.clean) { if (!opts.noFace) popFace(sc, r, pr, spots, t, opts); return; }
@@ -1422,13 +1468,20 @@
           if (r.face && !opts.clean) flagAt(sc, ax, ay + 24 * fs, fs, r, t, k);
           if (r.name && !opts.clean && Math.min(b.w, b.h) > 60 && k > .5) tag(sc, r.name, ax, ay + 24 * fs + (r.face ? 34 * fs + 8 : 0), clamp(easeOut((k - .5) / .5), 0, 1) * clamp(fs + .35, .8, 1.15), clamp(Math.min(b.w, b.h) / 11, 17, 26));
         });
-        if (!opts.clean && !opts.bare) drawChibis(sc, st, pr, spots, local, t, key);
+        if (!opts.clean && !opts.bare) {
+          drawChibis(sc, st, pr, spots, local, t, key);
+          spotBeat(sc,st,pr);
+        }
       }
       if (!opts.clean && !opts.bare && st.era && !docu) kindLook(sc, st, pr, t);
+      if(compare) {
+        sc.save();sc.beginPath();sc.rect(0,0,compare.div,height);sc.clip();
+        sc.drawImage(compareCanvas,0,0);sc.restore();
+      }
       lap('realms+markers', sc);
       // ghép lên khung ra: thu phóng nhẹ (Ken Burns) rồi vẽ giao diện
       ctx.save();
-      const zoom = opts.bare ? 1 : docu ? (st.phase === 'era' ? 1 + .06 * easeInOut(st.p) : st.phase === 'outro' ? 1.06 : 1) : st.phase === 'era' ? 1 + .035 * easeInOut(st.p) : st.phase === 'outro' ? 1.035 : 1;
+      const zoom = opts.bare || compare ? 1 : docu ? (st.phase === 'era' ? 1 + .06 * easeInOut(st.p) : st.phase === 'outro' ? 1.06 : 1) : st.phase === 'era' ? 1 + .035 * easeInOut(st.p) : st.phase === 'outro' ? 1.035 : 1;
       ctx.fillStyle = '#000'; ctx.fillRect(0, 0, width, height);
       ctx.translate(width / 2, CY); ctx.scale(zoom, zoom); ctx.translate(-width / 2, -CY);
       ctx.drawImage(sceneCv, 0, 0);
@@ -1451,6 +1504,7 @@
         if (st.phase !== 'outro') captionCard(ctx, st.era, Plan.subtitleAt(st.era, local), easeOut((local - .3) / .6) * easeOut(clamp((st.era.dur - local) / .35, 0, 1)));
         else drawOutro(ctx, st);
       }
+      if(compare) overlayCompare(ctx,st,compare.div,compare.f);
       lap('hud', ctx);
       const done = typeof performance !== 'undefined' ? performance.now() : Date.now();
       stats.frames++; stats.ms += done - started;

@@ -19,6 +19,10 @@
     return head + (r.note ? '. ' + r.note : '.');
   };
   const MINUTES = Plan.LENGTHS;
+  const fillMode = (select, val) => {
+    select.replaceChildren(...Object.entries(Plan.STORY_MODES).map(([id,m]) => Object.assign(document.createElement('option'),{value:id,textContent:m.label})));
+    select.value=Plan.storyModeOf(val);
+  };
   const themeOf = v => (Plan.THEMES || []).includes(v) ? v : 'cartoon';   // kiểu hình video: cartoon | classic | docu
   const CATS = Plan.CATEGORIES;
   const ALL_VALID = id => (CATS.some(c => c.id === id) ? id : '');
@@ -47,9 +51,10 @@
   const tempo = () => Math.min(1.2, Math.max(0.8, Number($('mapTempo').value) || 1));
   const musicVolume = () => Math.min(0.6, Math.max(0, Number($('mapMusicVol').value) || 0.2));
   const workers = () => Math.min(16, Math.max(0, Math.round(Number($('mapWorkers').value) || 0)));
-  const config = () => Plan.options({ topic: $('mapTopic').value, category, country: $('mapCountry').value, minutes: $('mapMinutes').value, language: lang(), theme: $('mapTheme').value, aspect: $('mapAspect').value, chibi: $('mapChibi').value, photos: $('mapPhotos').value });
+  const config = () => Plan.options({ topic: $('mapTopic').value, category, country: $('mapCountry').value, minutes: $('mapMinutes').value, language: lang(), theme: $('mapTheme').value, storyMode: $('mapStoryMode').value, aspect: $('mapAspect').value, chibi: $('mapChibi').value, photos: $('mapPhotos').value });
   function renderCount() {
     const c = config(), n = Plan.eraCount(c.minutes);
+    $('mapModeHint').textContent = Plan.STORY_MODES[c.storyMode].hint;
     $('mapCount').textContent = `Video khoảng ${c.minutes} phút = khoảng ${n} giai đoạn (mỗi giai đoạn ~${Plan.ERA_SECONDS} giây). Dựng trên máy bạn: khoảng ${Math.max(2, Math.round(c.minutes * 1.8))}–${Math.max(4, Math.round(c.minutes * 3.5))} phút tùy cấu hình máy (có card đồ họa thì nhanh hơn).`;
   }
   // ---- nhóm chủ đề (thẻ có khung video mẫu) + đề tài gợi ý bằng chữ của nhóm đang chọn
@@ -282,7 +287,7 @@
     if (bad.length) { toast(bad[0]); $('mapTopic').focus(); return; }
     $('mapCreate').disabled = true;
     try {
-      const fresh = await call('mapMake', { topic: c.topic, category: c.category, country: c.country, minutes: c.minutes, language: c.language, theme: c.theme, aspect: c.aspect, chibi: c.chibi, photos: c.photos, voice: $('mapVoice').value, tempo: tempo(), music, musicVolume: musicVolume(), workers: workers(), auto: $('mapAuto').checked });
+      const fresh = await call('mapMake', { topic: c.topic, category: c.category, country: c.country, minutes: c.minutes, language: c.language, theme: c.theme, storyMode: c.storyMode, aspect: c.aspect, chibi: c.chibi, photos: c.photos, voice: $('mapVoice').value, tempo: tempo(), music, musicVolume: musicVolume(), workers: workers(), auto: $('mapAuto').checked });
       if (fresh) {
         $('mapForm').open = false;
         toast(!c.topic ? 'Muse đang chọn chủ đề và soạn kịch bản. Tên video sẽ hiện ở danh sách ngay khi có dàn ý.' : $('mapAuto').checked ? 'Muse đang soạn kịch bản. Các bước sau (vẽ bản đồ, giọng đọc, nhạc) tự chạy, bạn không cần bấm gì thêm.' : 'Muse đang soạn kịch bản. Xong bạn bấm «Xem và sửa kịch bản» để kiểm tra rồi mới dựng.');
@@ -292,7 +297,7 @@
   }
 
   // ---- trình xem và sửa kịch bản
-  let edit = null, geoCache = null, previewDraw = null;
+  let edit = null, geoCache = null, previewDraw = null, previewRAF = 0, previewToken = 0, previewEra = -1;
   async function loadGeo() {
     if (geoCache) return geoCache;
     const raw = await call('mapGeo');
@@ -320,6 +325,26 @@
     const count = node('small', 'hint', ''), showCount = () => { count.textContent = `${Plan.words(nar.value)} từ · khoảng ${Math.round(Plan.speakSeconds(nar.value))} giây khi đọc`; };
     nar.oninput = () => { era.narration = nar.value; showCount(); }; showCount();
     card.append(field('Lời đọc (giọng kể chuyện)', nar), count);
+    const visualRow=node('div','mapRow'), visual=node('select');
+    const visualChoices=[['','Tự chọn từ kịch bản'],...(era.markers||[]).map((m,j)=>['place:'+ (j+1),'Đánh dấu: '+m.name]),
+      ...(era.routes||[]).map((_,j)=>['route:'+(j+1),'Chạy tuyến '+(j+1)]),['compare','So sánh với mốc trước']];
+    for(const [value,text] of visualChoices)visual.append(Object.assign(node('option','',text),{value}));
+    const current=era.visual;
+    visual.value=current ? current.action+(current.action==='compare'?'':':'+current.index) : '';
+    const cue=textInput(current?.cue||'','Dán 5–120 ký tự nguyên văn trong lời đọc',updateProof);
+    cue.maxLength=120;
+    const tip=node('small','hint','');
+    function updateProof(){
+      const [action,index]=visual.value.split(':');
+      era.visual=action ? {action,cue:cue.value.trim(),...(index?{index:+index}:{})} : null;
+      cue.disabled=!action;
+      tip.textContent=action && (cue.value.trim().length<5 || !nar.value.toLocaleLowerCase().includes(cue.value.trim().toLocaleLowerCase())) ?
+        'Cụm từ chưa khớp lời đọc; bản đồ sẽ tự chọn điểm nhấn.' : '';
+    }
+    visual.onchange=updateProof; nar.addEventListener('input',updateProof);updateProof();
+    visualRow.append(field('Điểm nhấn trên bản đồ',visual),field('Lúc lời kể nhắc đến',cue));
+    card.append(visualRow,tip);
+
     // thế lực + vùng tô
     const realms = node('div', 'mapRealms'), drawRealms = () => {
       realms.replaceChildren(node('strong', '', 'Thế lực hiện trên bản đồ'), ...era.realms.map((r, k) => {
@@ -354,13 +379,18 @@
   function drawEditor() {
     const s = edit.script;
     $('mapEditTitle').value = s.title || ''; $('mapEditSubtitle').value = s.subtitle || ''; $('mapEditHook').value = s.hook || Plan.hookOf(s).toLowerCase(); $('mapEditTheme').value = themeOf(s.theme);
+    const sel=$('mapEditStoryMode');
+    fillMode(sel,s.storyMode);
+    sel.onchange=()=>{s.storyMode=sel.value;if(!$('mapPreviewBox').hidden&&previewEra>=0)void preview(previewEra);};
     const issues = $('mapIssues'); issues.hidden = !edit.issues.length;
     issues.replaceChildren(node('strong', '', `Cần kiểm tra (${edit.issues.length})`), ...edit.issues.slice(0, 40).map(x => node('div', '', x)));
     $('mapEras').replaceChildren(...s.eras.map(eraCard), button('+ Thêm giai đoạn cuối', 'secondary', () => { s.eras.push(eraTemplate(s.eras[s.eras.length - 1])); drawEditor(); }));
   }
   async function preview(i) {
+    const token=++previewToken;
+    if(previewRAF)cancelAnimationFrame(previewRAF); previewRAF=0;
     const geo = await loadGeo();
-    if (!geo || !edit) return;
+    if (!geo || !edit || token!==previewToken) return;
     const status = $('mapPreviewNote');
     try {
       edit.script.theme = themeOf($('mapEditTheme').value);
@@ -373,9 +403,31 @@
       previewDraw.lib.setTimeline(tl);
       await Promise.all(['700 40px MapLora', '900 40px MapImpact', '400 40px MapDisplay', '700 40px MapLabel'].map(f => document.fonts.load(f)));
       const e = tl.eras[Math.min(i, tl.eras.length - 1)];
-      const t = e.start + Math.min(e.dur - 1.2, 7);
-      previewDraw.lib.drawFrame(t);
-      status.textContent = `Hình xem thử: giai đoạn ${i + 1} (${e.label}).`;
+      if(token!==previewToken || !$('mapEditor').open) return;
+      previewEra=i;
+      const seek=$('mapPreviewTime'),play=$('mapPreviewPlay');
+      seek.max=String(Math.floor((e.dur-.06)*20)/20);
+      seek.value=String(e.proof ? e.proof.at+e.proof.dur*.46 : Math.min(e.dur-1.2,7));
+      const label='Phát thử (không tiếng)';
+      const stop=()=>{if(previewRAF)cancelAnimationFrame(previewRAF); previewRAF=0; play.textContent=label;};
+      const draw=()=>{const at=+seek.value;previewDraw.lib.drawFrame(e.start+at);
+        status.textContent=`Hình xem thử: giai đoạn ${i+1} (${e.label}) · ${at.toFixed(1)} s · ${Plan.STORY_MODES[tl.storyMode].label}`;
+        return at;};
+      seek.oninput=()=>{stop();draw();};
+      play.onclick=()=>{
+        if(previewRAF){stop();return;}
+        const wall=performance.now(), initial=+seek.max-+seek.value<.15?0:+seek.value;
+        play.textContent='Dừng xem thử';
+        const tick=now=>{
+          if(token!==previewToken||!$('mapEditor').open||$('mapPreviewBox').hidden){stop();return;}
+          const at=Math.min(+seek.max,initial+(now-wall)/1000);
+          seek.value=String(at);
+          if(tick.last!==+seek.value)tick.last=draw();
+          if(at>=+seek.max)stop();else previewRAF=requestAnimationFrame(tick);
+        };
+        previewRAF=requestAnimationFrame(tick);
+      };
+      stop();draw();
       $('mapPreviewBox').hidden = false;
       $('mapPreviewBox').scrollIntoView({ block: 'nearest' });
     } catch (error) { status.textContent = 'Không dựng được hình xem thử: ' + error.message; $('mapPreviewBox').hidden = false; }
@@ -391,7 +443,7 @@
     if (!r || !r.script) { if (r) toast('Chưa có kịch bản để sửa.'); return; }
     edit = { runId, script: r.script, issues: r.issues || [], aspect: r.meta && r.meta.aspect === '9:16' ? '9:16' : '16:9' };
     for (const era of edit.script.eras) for (const realm of era.realms) delete realm.units;
-    $('mapPreviewBox').hidden = true;
+    $('mapPreviewBox').hidden = true; previewEra=-1;
     drawEditor();
     $('mapEditor').showModal();
   }
@@ -424,13 +476,14 @@
   $('mapMusicVol').value = String(saved.musicVolume == null ? 0.2 : saved.musicVolume);
   $('mapWorkers').value = String(saved.workers || 0);
   $('mapTheme').value = themeOf(saved.theme);
+  fillMode($('mapStoryMode'),saved.storyMode || 'turning');
   $('mapAspect').value = saved.aspect === '9:16' ? '9:16' : '16:9';
   $('mapChibi').value = saved.chibi === '1' ? '1' : '0';
   $('mapPhotos').value = saved.photos === '1' ? '1' : '0';
   $('mapAuto').checked = saved.auto !== false;
   const showTempo = () => { $('mapTempoOut').textContent = tempo().toFixed(2) + '×'; };
   showTempo(); renderMusic(); renderCount(); renderGroups(); renderTopics();
-  const remember = () => { saved = { ...saved, topic: $('mapTopic').value, category, country: $('mapCountry').value, minutes: $('mapMinutes').value, tempo: tempo(), musicVolume: musicVolume(), workers: workers(), music, language: lang(), theme: $('mapTheme').value, aspect: $('mapAspect').value, chibi: $('mapChibi').value, photos: $('mapPhotos').value, auto: $('mapAuto').checked }; persist(); };
+  const remember = () => { saved = { ...saved, topic: $('mapTopic').value, category, country: $('mapCountry').value, minutes: $('mapMinutes').value, tempo: tempo(), musicVolume: musicVolume(), workers: workers(), music, language: lang(), theme: $('mapTheme').value, storyMode: $('mapStoryMode').value, aspect: $('mapAspect').value, chibi: $('mapChibi').value, photos: $('mapPhotos').value, auto: $('mapAuto').checked }; persist(); };
   $('mapMinutes').onchange = () => { remember(); renderCount(); };
   $('mapTopic').oninput = () => { remember(); renderCount(); renderTopics(); };
   $('mapCountry').oninput = remember;
@@ -438,6 +491,7 @@
   $('mapMusicVol').oninput = remember;
   $('mapWorkers').onchange = remember;
   $('mapTheme').onchange = remember;
+  $('mapStoryMode').onchange = () => { remember(); renderCount(); };
   $('mapAspect').onchange = remember;
   $('mapChibi').onchange = remember;
   $('mapPhotos').onchange = remember;

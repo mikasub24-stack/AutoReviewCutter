@@ -179,6 +179,18 @@
   const MOODS = ['happy', 'proud', 'tired', 'angry', 'sad', 'calm', 'shock'];   // shock: mặt choáng (do bản vẽ tự suy ra khi thế lực mất đất; kịch bản cũng có thể viết)
   const FLAGS = ['solid', 'h', 'v', 'disc', 'cross'];
   const THEMES = ['cartoon', 'classic', 'docu'];   // kiểu hình video: hoạt hình sáng (mặc định), atlas cổ, tài liệu tối
+  const STORY_MODES = {
+    turning: { label: 'Bước ngoặt', hint: 'Mở bằng câu hỏi. Lời nhắc địa danh đến đâu, bản đồ đánh dấu đến đó.' },
+    journey: { label: 'Theo dấu hành trình', hint: 'Kể theo từng chặng. Tuyến bắt đầu chạy lúc lời kể nhắc đến chuyến đi.' },
+    compare: { label: 'So sánh trước / sau', hint: 'Hai mốc trên cùng góc bản đồ, thấy vùng nào thật sự đổi màu.' },
+    classic: { label: 'Theo niên đại (kiểu cũ)', hint: 'Giữ nguyên nhịp dựng và chuyển cảnh cũ.' }
+  };
+  const storyModeOf = v => Object.hasOwn(STORY_MODES,v) ? v : 'classic';
+  const STORY_BRIEFS = {
+    turning: 'BƯỚC NGOẶT: mở bằng một câu hỏi cụ thể chỉ chủ đề này mới có. Mỗi giai đoạn trả lời một phần: điều gì cản trở → ai quyết định gì → địa danh hoặc ranh giới thay đổi ra sao. Nối qua hệ quả, không mở mọi đoạn bằng «In year X». Kết bằng câu trả lời cho câu hỏi mở đầu.',
+    journey: 'HÀNH TRÌNH: đặt một đích đến cụ thể. Mỗi chương phải có chặng đi, điểm dừng, lý do đi tiếp hoặc điều thay đổi tại nơi đến. Ưu tiên tuyến thương mại, di cư, trao đổi, khảo sát địa lý; không biến một sự kiện không có chuyến đi thành chuyến đi. Chỉ vẽ các tuyến có cơ sở, ghi rõ nếu chỉ là tuyến xấp xỉ.',
+    compare: 'TRƯỚC/SAU: chọn các mốc mà trên bản đồ có khác biệt thực sự. Lời kể giúp người xem nhận ra cùng một địa danh đã thay đổi thế nào, vì sao, rồi điều đó dẫn tới bước kế tiếp. Không nói biên giới đổi nếu chỉ đổi tên; không bịa mốc, số liệu hay kiểm soát vùng tranh chấp.'
+  };
   const MARKERS = ['city', 'capital', 'temple', 'castle', 'ship', 'battle'];
   const ICONS = ['sail', 'crown', 'swords', 'star', 'flag', 'person', 'rocket', 'scroll', 'castle'];
   const SCENES = ['voyage', 'arrival', 'battle', 'court', 'market', 'build', 'volcano'];   // cảnh minh hoạ có người (maphist-scenes.js); 'none' = không chèn cảnh
@@ -208,6 +220,7 @@
       musicVolume: clamp(num(input.musicVolume, .2), 0, 1),
       workers: clamp(Math.round(num(input.workers, 0)), 0, 16),   // số cửa sổ vẽ song song; 0 = tự chọn theo máy
       language: LANGUAGES.some(l => l.id === String(input.language || '')) ? String(input.language) : 'en',
+      storyMode: storyModeOf(input.storyMode),
       theme: THEMES.includes(String(input.theme || '')) ? String(input.theme) : 'cartoon',   // kiểu hình video: hoạt hình sáng (mặc định) hoặc atlas cổ
       aspect: String(input.aspect || '') === '9:16' ? '9:16' : '16:9',   // khung hình: ngang 16:9 (YouTube) hoặc dọc 9:16 (Shorts, TikTok, Reels)
       chibi: input.chibi === true || input.chibi === 1 || /^(?:1|true|on|yes)$/i.test(String(input.chibi == null ? '' : input.chibi))   // nhân vật chibi (Muse vẽ) đứng trên bản đồ; tắt mặc định vì mỗi nhân vật cần một lượt vẽ ảnh
@@ -302,6 +315,45 @@
     }
   }
 
+  function visualOf(raw, narration, markers, routes) {
+    const b = raw && typeof raw === 'object' ? raw : {};
+    const action = String(b.action || '');
+    if (!['place','route','compare'].includes(action)) return null;
+    const cue = flat(b.cue).slice(0,120), i = Number(b.index);
+    if (cue.length < 5 || !narration.toLocaleLowerCase().includes(cue.toLocaleLowerCase())) return null;
+    if (action !== 'compare' && (!Number.isInteger(i) || i < 1 || i > (action === 'place' ? markers.length : routes.length))) return null;
+    return { action, cue, ...(action === 'compare' ? {} : { index:i }) };
+  }
+  function mapProof(era, prev, mode) {
+    if (mode === 'classic') return null;
+    const keys = e => new Map((e?.realms || []).flatMap(r => (r.units || []).map(k => [k, r.name + '|' + r.color])));
+    let differ = false;
+    if (prev) {
+      const a=keys(prev), b=keys(era);
+      differ = [...a].some(([k,v]) => b.get(k) !== v) || [...b].some(([k,v]) => a.get(k) !== v);
+    }
+    let v = era.visual;
+    if (v?.action === 'compare' && !differ) v = null;
+    if (mode === 'compare' && differ && v?.action !== 'compare') v = { action:'compare', cue:'' };
+    if (mode === 'journey' && era.routes.length && v?.action !== 'route') {
+      const cue = era.narration.match(/(?:\b(?:set sail|sea route|new route|crossed|sailed|departed|ferry|voyage|trade route|überquerte|segelte|traversa|route maritime)\b|отплы|переправ)/iu)?.[0] || '';
+      v = { action:'route', index:1, cue };
+    }
+    if (!v) {
+      const low = era.narration.toLocaleLowerCase();
+      const candidates = era.markers.map((m,i) => ({ action:'place', index:i+1, cue:m.name, pos:m.name.length >= 4 ? low.indexOf(m.name.toLocaleLowerCase()) : -1 }))
+        .filter(m => m.pos >= 0).sort((a,b) => a.pos - b.pos || b.cue.length - a.cue.length);
+      v = candidates[0] || (differ && mode === 'turning' ? {action:'compare',cue:''} : null);
+    }
+    if (!v) return null;
+    const q = era.narration.toLocaleLowerCase(), pos = v.cue ? q.indexOf(v.cue.toLocaleLowerCase()) : -1;
+    const fraction = pos >= 0 ? pos / Math.max(1,q.length) : (v.action === 'compare' ? .46 : .22);
+    // Dùng đúng thời lượng giọng thật, vị trí trong câu ước tính theo chữ như phụ đề.
+    const at = clamp(LEAD + era.voice * fraction, .9, Math.max(.9, era.dur - 2.9));
+    const dur = Math.min(v.action === 'route' ? 4.1 : v.action === 'compare' ? 4.3 : 3.1, era.dur - at - .55);
+    return dur >= 1.8 ? { action:v.action, index:(v.index || 1)-1, cue:v.cue, at, dur } : null;
+  }
+
   // ---------- Chuẩn hóa kịch bản ----------
   // raw: object kịch bản (do Muse viết hoặc người dùng sửa). geo: chỉ mục từ maphist-geo (có thể null khi chỉ cần kiểm tra chữ).
   // Trả về { script, issues:[{era, text}] }: script đã sạch (luôn dựng được), issues là cảnh báo cho người dùng sửa.
@@ -369,7 +421,7 @@
         icon: ICONS.includes(String(e.icon)) ? String(e.icon) : '',
         scene: SCENES.includes(String(e.scene)) ? String(e.scene) : String(e.scene) === 'none' ? 'none' : '',
         shout: flat(e.shout).slice(0, 22),
-        realms, markers, routes,
+        realms, markers, routes, visual: visualOf(e.visual, narration, markers, routes),
         view: view && view.lon != null && view.lat != null && view.span > 0 ? { lon: clamp(view.lon, -180, 180), lat: clamp(view.lat, -80, 80), span: clamp(view.span, 3, 340) } : null
       });
     });
@@ -377,7 +429,7 @@
     if (geo && scriptKind === 'war') tidyWar(eras, geo);
     if (eras.length >= 3 && eras[0].population && eras.every(e => e.population === eras[0].population)) eras.forEach(e => { e.population = 0; });   // cùng một con số ở mọi giai đoạn = Muse không có số liệu thật: không hiện
     return {
-      script: { kind: scriptKind, lang: langOf(src.lang).id, theme: THEMES.includes(src.theme) ? src.theme : 'cartoon', title: flat(src.title).slice(0, 120) || 'History', subtitle: flat(src.subtitle).slice(0, 120), hook: flat(src.hook).slice(0, 60), headline: flat(src.headline).slice(0, 100), figure: flat(src.figure).slice(0, 160), country, outro: flat(src.outro).slice(0, 120), eras },
+      script: { kind: scriptKind, storyMode: storyModeOf(src.storyMode), lang: langOf(src.lang).id, theme: THEMES.includes(src.theme) ? src.theme : 'cartoon', title: flat(src.title).slice(0, 120) || 'History', subtitle: flat(src.subtitle).slice(0, 120), hook: flat(src.hook).slice(0, 60), headline: flat(src.headline).slice(0, 100), figure: flat(src.figure).slice(0, 160), country, outro: flat(src.outro).slice(0, 120), eras },
       issues
     };
   }
@@ -491,13 +543,27 @@
       const voice = num(durations[i]) > 0 ? num(durations[i]) : speakSeconds(e.narration);
       return { ...e, index: i, voice, dur: Math.max(minEra, LEAD + voice + TAIL), label: yearLabel(e.year, lang) };
     });
-    eras.forEach((e, i) => { e.cut = cutOf(e, i ? eras[i - 1] : null, lang, KINDS.includes(script.kind) ? script.kind : ''); });
+    const storyMode = storyModeOf(script.storyMode);
+    eras.forEach((e, i) => {
+      const prev = eras[i-1] || null;
+      e.proof = mapProof(e, prev, storyMode);
+      e.cut = storyMode === 'classic' ? cutOf(e, prev, lang, KINDS.includes(script.kind) ? script.kind : '') :
+        !e.proof && SCENES.includes(e.scene) && e.scene !== prev?.cut?.kind ? cutOf(e, prev, lang, script.kind) : null;
+    });
     let t = INTRO;
     for (const e of eras) { e.start = t; e.end = t + e.dur; t = e.end; e.userView = Boolean(e.view); if (geo) e.view = viewFor(e, geo, mainHit, KINDS.includes(script.kind) ? script.kind : '', script.theme, lay); else e.view = e.view || { ...WORLD_VIEW }; }
     // Đế chế / Độc lập: camera ĐỨNG YÊN cả video, ôm toàn bộ phạm vi qua mọi giai đoạn — nhờ vậy người xem THẤY lãnh thổ lớn lên / thu lại (hoặc vùng đòi độc lập) thay vì bản đồ trượt theo.
     if (geo && script.theme !== 'docu' && (script.kind === 'empire' || script.kind === 'independence') && eras.length > 1 && !eras.some(e => e.userView)) {
       let box = null; for (const e of eras) box = merge(box, eraBox(e, geo, mainHit) || [0, 0, 0, 0]);
       if (box && box[2] > box[0]) { const v = fit(box, 1.12, lay), view = { ...v, span: clamp(v.span, 24, 300) }; if (script.kind === 'empire' || view.span <= 140) eras.forEach(e => { e.view = { ...view }; }); }   // độc lập mà bên đô hộ ở tận châu khác (khung > 140°) thì giữ khung riêng từng giai đoạn
+    }
+    if (geo && storyMode === 'compare') {
+      for (let i=1;i<eras.length;i++) {
+        const e=eras[i], p=eras[i-1];
+        if (e.proof?.action !== 'compare' || e.userView) continue;
+        const a=eraBox(e,geo,mainHit), old=eraBox(p,geo,mainHit), b=a&&old ? merge(a,old) : a||old;
+        if (b) e.view=fit(b,1.23,lay);
+      }
     }
     // Mốc trên thanh thời gian: tối đa 9 mốc rải đều, luôn có giai đoạn đầu và cuối.
     const pick = [];
@@ -507,7 +573,7 @@
     const milestones = order.map((idx, k) => ({ era: idx, year: eras[idx].year, label: eras[idx].label, icon: eras[idx].icon || icons[k % icons.length] }));
     const outroStart = t;
     return {
-      kind: KINDS.includes(script.kind) ? script.kind : 'country', lang, theme: THEMES.includes(script.theme) ? script.theme : 'classic', title: script.title, subtitle: script.subtitle, hook: hookOf(script), headline: headlineOf(script), figure: flat(script.figure).slice(0, 160), outro: script.outro, country: script.country, fps, W: lay.W, H: lay.H, CY: lay.CY, aspect: lay === LAYOUTS['9:16'] ? '9:16' : '16:9',
+      storyMode, kind: KINDS.includes(script.kind) ? script.kind : 'country', lang, theme: THEMES.includes(script.theme) ? script.theme : 'classic', title: script.title, subtitle: script.subtitle, hook: hookOf(script), headline: headlineOf(script), figure: flat(script.figure).slice(0, 160), outro: script.outro, country: script.country, fps, W: lay.W, H: lay.H, CY: lay.CY, aspect: lay === LAYOUTS['9:16'] ? '9:16' : '16:9',
       introEnd: INTRO, outroStart, total: outroStart + OUTRO, worldView: { ...WORLD_VIEW },
       eras, milestones,
       focus: mainHit ? mainHit.a3 : ''
@@ -529,11 +595,11 @@
       if (faces.some(r => r.face)) out.push({ t: s + TIMING.growDelay + TIMING.grow * .45 + .25, kind: 'pop' });
       let stuck = false;
       e.markers.forEach((m, k) => {
-        const t = s + TIMING.marker0 + k * TIMING.markerStep + .1;
+        const t = s + (e.proof?.action === 'place' && e.proof.index === k ? e.proof.at : TIMING.marker0 + k * TIMING.markerStep) + .1;
         out.push({ t, kind: m.type === 'battle' ? 'boom' : m.type === 'capital' ? 'ding' : m.type === 'ship' ? 'splash' : 'pop' });
         if (!stuck && stick[m.type]) { stuck = true; out.push({ t: t + .05, kind: 'sticker', era: i, marker: k, text: stick[m.type], dur: 1.8 }); }
       });
-      if (e.routes.length) out.push({ t: s + TIMING.route, kind: 'whoosh', gain: .6 });
+      if (e.routes.length) out.push({ t: s + (e.proof?.action === 'route' ? e.proof.at : TIMING.route), kind: 'whoosh', gain: .6 });
       if (e.cut) {
         const a = s + e.cut.at, k = e.cut.kind;
         out.push({ t: a, kind: 'whoosh', gain: .75 }, { t: a + e.cut.dur - .25, kind: 'whoosh', gain: .5 });
@@ -771,6 +837,7 @@
       `1. Mọi chữ trong JSON (title, subtitle, tên giai đoạn, focus) viết bằng ${L.vi.toUpperCase()}.${isEn ? '' : ' Riêng «country» vẫn ghi TIẾNG ANH đúng như trong danh sách.'}`,
       '2. Sự thật lịch sử phải chính xác, đúng năm, không bịa. Không chắc năm hay con số thì dùng mốc tròn mà sử sách thường dùng.',
       `3. Có khoảng ${n} giai đoạn (được lệch tối đa ${Math.max(2, Math.round(n * .1))}), xếp theo thời gian tăng dần. Mỗi giai đoạn là MỘT bước ngoặt làm bản đồ đổi hình (lập quốc, mở rộng, chia cắt, chiến tranh, thống nhất, độc lập…). Giai đoạn đầu kể nguồn gốc; giai đoạn cuối là hiện đại hoặc kết cục. Các giai đoạn phải cách nhau đủ xa để thấy lãnh thổ thay đổi.`,
+      ...(STORY_BRIEFS[config.storyMode] ? [STORY_BRIEFS[config.storyMode]] : []),
       ...(OUTLINE_GUIDE[kindOf(config)] ? [OUTLINE_GUIDE[kindOf(config)]] : []),
       config.country
         ? `4. «country» ĐÚNG là: ${config.country}.`
@@ -796,14 +863,14 @@
 
   function buildErasInstruction(config, outline, { marker = '', range, previous = null, provinces = [], countryNames = [], fix = '' } = {}) {
     const [a, b] = range, L = langOf(config.language || outline.lang), isEn = L.id === 'en';
-    const docu = config.theme === 'docu';
+    const docu = config.theme === 'docu', mode = storyModeOf(outline.storyMode || config.storyMode);
     const rows = outline.eras.map((e, i) => `${i + 1} | ${e.year} | ${e.title} | ${e.focus}`), eraGuide = ERAS_GUIDE[kindOf({ ...config, title: outline.title, subtitle: outline.subtitle, kind: outline.kind })] || '';
     return [
       `Bạn đang viết kịch bản video bản đồ lịch sử hoạt hình «${outline.title}» cho khán giả nước ngoài. Hãy viết CHI TIẾT các giai đoạn từ ${a} đến ${b} (tổng cộng ${outline.eras.length} giai đoạn).`,
       '',
       'DÀN Ý ĐẦY ĐỦ (số | năm | tên | nội dung):',
       ...rows,
-      ...(previous ? ['', `GIAI ĐOẠN NGAY TRƯỚC (để nối mạch và giữ nguyên tên + màu các thế lực còn tồn tại): ${JSON.stringify({ year: previous.year, title: previous.title, realms: previous.realms.map(r => ({ name: r.name, colors: r.colors, flag: r.flag })) })}`] : []),
+      ...(previous ? ['', `GIAI ĐOẠN NGAY TRƯỚC (để nối mạch và giữ nguyên tên + màu các thế lực còn tồn tại): ${JSON.stringify({ year: previous.year, title: previous.title, ...(mode === 'classic' ? {} : { lastWords: previous.narration.split(/\s+/).slice(-32).join(' ') }), realms: previous.realms.map(r => ({ name: r.name, colors: r.colors, flag: r.flag })) })}`] : []),
       '',
       'QUY TẮC',
       `1. Mọi chữ trong JSON (title, caption, narration, tên thế lực, tên địa danh) viết bằng ${L.vi.toUpperCase()}${isEn ? '' : ', tự nhiên như người bản ngữ'}. Sự thật phải chính xác, đúng năm, không bịa.`,
@@ -816,6 +883,11 @@
       '8. icon: một trong sail, crown, swords, star, flag, person, rocket, scroll, castle (huy hiệu trên thanh thời gian).',
       `9. scene (không bắt buộc): cảnh hoạt hình có người chèn giữa giai đoạn, chọn cảnh hợp với sự kiện chính: voyage (tàu ra khơi, thám hiểm), arrival (tàu cập bến, khám phá), battle (trận đánh, chiến tranh), court (vua và triều đình, đăng quang, hiệp ước), market (chợ, thương mại), build (xây dựng, kim tự tháp, thành quách), volcano (thiên tai, núi lửa). Không dùng cùng một cảnh cho hai giai đoạn liền nhau; để "none" nếu không hợp. shout (không bắt buộc): tiếng hô ngắn hiện trên cảnh, tối đa 18 ký tự, viết bằng ${L.vi}, VIẾT HOA, ví dụ "CHARGE!".`,
       ...(eraGuide ? [eraGuide] : []),
+      ...(STORY_BRIEFS[mode] ? [
+        STORY_BRIEFS[mode],
+        'Mở đoạn bằng kết quả câu chuyện đang bỏ dở, một quyết định hay một hình ảnh cụ thể; không nhắc lại tiêu đề và mốc năm trong mọi câu. Mỗi đoạn chỉ có MỘT điều chính người xem cần nhìn thấy. Không ép phải có cảnh hoạt hình minh hoạ: "scene":"none" nếu bản đồ đủ để kể.',
+        'visual (tùy chọn) chọn đúng một hình khớp lời: {"action":"place|route|compare","index":1,"cue":"cụm từ 5–120 ký tự chép NGUYÊN VĂN từ narration"}. place trỏ số thứ tự địa danh trong markers (từ 1); route trỏ tuyến trong routes (từ 1); compare dùng dữ liệu lãnh thổ hai mốc liên tiếp và không cần index. Đừng ghi visual nếu không có dữ liệu chứng minh. Không nghĩ ra địa danh hay tuyến mới chỉ để điền visual.'
+      ] : []),
       `10. Mỗi giai đoạn phải có đúng số thứ tự "n" như dàn ý. Chỉ trả lời DUY NHẤT một khối JSON, không giải thích, đúng khuôn:`,
       '{"eras":[{"n":1,"year":-2879,"title":"…","caption":"…","narration":"…","population":0,"icon":"crown","scene":"court","shout":"…","realms":[{"name":"…","regions":["…"],"circles":[],"colors":["#c0392b"],"flag":"solid","mood":"happy","face":true}],"markers":[{"type":"capital","name":"…","at":[105.8,21.0]}],"routes":[]}]}'.replace('"face":true}],"markers"', docu ? '"face":true},{"name":"…","regions":["…"],"colors":["#2f6fd6"],"flag":"solid","mood":"calm","face":false},{"name":"…","circles":[{"at":[30.3,59.9],"km":120}],"colors":["#d92d45","#2f6fd6"],"flag":"h","hatch":true,"face":false}],"markers"' : '"face":true}],"markers"'),
       ...tail(marker),
@@ -909,7 +981,7 @@
     if (!config.topic && !flat(raw.title)) throw Object.assign(Error('Dàn ý thiếu tiêu đề.'), { fixable: true, fix: `Thiếu «title»: ghi chủ đề bạn đã chọn thành «title» (${langOf(config.language).vi}).` });
     if (eras.length < Math.max(3, Math.floor(want * .6))) throw Object.assign(Error('Dàn ý có quá ít giai đoạn.'), { fixable: true, fix: `Dàn ý chỉ có ${eras.length} giai đoạn hợp lệ (cần khoảng ${want}, mỗi giai đoạn đủ "year" là số và "title"). Viết lại ĐỦ.` });
     for (let i = 1; i < eras.length; i++) if (eras[i].year <= eras[i - 1].year) throw Object.assign(Error('Năm không tăng dần.'), { fixable: true, fix: `Các giai đoạn phải xếp theo năm TĂNG DẦN; giai đoạn ${i + 1} (năm ${eras[i].year}) không lớn hơn giai đoạn ${i} (năm ${eras[i - 1].year}). Sửa rồi viết lại ĐỦ.` });
-    return { kind: kindOf({ ...config, title: flat(raw.title), subtitle: flat(raw.subtitle) }), lang: langOf(config.language).id, title: flat(raw.title).slice(0, 120) || config.topic, subtitle: flat(raw.subtitle).slice(0, 120), hook: flat(raw.hook).slice(0, 60), headline: flat(raw.headline).slice(0, 100), figure: flat(raw.figure).slice(0, 160), country: config.country || flat(raw.country).slice(0, 80), eras: eras.slice(0, MAX_ERAS) };
+    return { storyMode: storyModeOf(config.storyMode), kind: kindOf({ ...config, title: flat(raw.title), subtitle: flat(raw.subtitle) }), lang: langOf(config.language).id, title: flat(raw.title).slice(0, 120) || config.topic, subtitle: flat(raw.subtitle).slice(0, 120), hook: flat(raw.hook).slice(0, 60), headline: flat(raw.headline).slice(0, 100), figure: flat(raw.figure).slice(0, 160), country: config.country || flat(raw.country).slice(0, 80), eras: eras.slice(0, MAX_ERAS) };
   }
 
   // Đọc lượt «chi tiết giai đoạn»: trả về Map số thứ tự → giai đoạn thô (chưa chuẩn hóa).
@@ -950,7 +1022,7 @@
       if (!raw) return;
       eras.push({ ...raw, year: raw.year != null ? raw.year : o.year, title: raw.title || o.title });
     });
-    return { kind: outline.kind || '', lang, title: outline.title, subtitle: outline.subtitle, hook: outline.hook || '', headline: outline.headline || '', figure: outline.figure || '', country: outline.country, outro: strings(lang).subscribe, eras };
+    return { kind: outline.kind || '', storyMode: storyModeOf(outline.storyMode), lang, title: outline.title, subtitle: outline.subtitle, hook: outline.hook || '', headline: outline.headline || '', figure: outline.figure || '', country: outline.country, outro: strings(lang).subscribe, eras };
   }
 
 
@@ -1036,7 +1108,7 @@
 
   return {
     W, H, CY, LAYOUTS, layoutOf, INTRO, OUTRO, LEAD, TAIL, MIN_ERA, ERA_SECONDS, MIN_MINUTES, MAX_MINUTES, DEFAULT_MINUTES, LENGTHS, MAX_ERAS, CATEGORIES, categoryOf, KINDS, inferKind, kindOf, MOODS, FLAGS, THEMES, MARKERS, ICONS, PALETTE,
-    SCENES, TIMING, cuesOf, BATCH, NARRATION_MIN, NARRATION_MAX, buildOutlineInstruction, buildErasInstruction, extractJson, parseOutline, parseEras, checkEras, fixText, assemble,
+    STORY_MODES, storyModeOf, SCENES, TIMING, cuesOf, BATCH, NARRATION_MIN, NARRATION_MAX, buildOutlineInstruction, buildErasInstruction, extractJson, parseOutline, parseEras, checkEras, fixText, assemble,
     eraCount, options, problems, yearLabel, publishPack, hookOf, headlineOf, figureOf, chibiCast, chibiPrompt, photoCast, photoPrompt, CAMPAIGN_KINDS, buildTitlesInstruction, parseTitles, clock, LANGUAGES, langOf, strings, normalizeScript, compile, stateAt, counterAt, chunksOf, subtitleAt, flyCam, fit, speakSeconds, bigRingsBox, easeInOut, clamp, lerp, mer, unmerLat, hex, num, words, flat, WORLD_VIEW
   };
 });

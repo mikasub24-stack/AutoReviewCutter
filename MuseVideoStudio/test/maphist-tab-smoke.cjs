@@ -211,11 +211,12 @@ const http = require('http'), fs = require('fs/promises'), zlib = require('zlib'
     await page.selectOption('#mapChibi', '1');
     await page.selectOption('#mapPhotos', '1');
     await page.selectOption('#mapTheme', 'classic');
+    await page.selectOption('#mapStoryMode', 'journey');
     await page.click('#mapCreate');
     await page.waitForSelector('#mapRuns .restoreRun');
     const made = await calls('mapMake');
     assert.equal(made.length, 1);
-    assert.deepEqual(made[0].data, { topic: 'History of Testland', category: '', country: 'Indonesia', minutes: 6, language: 'en', theme: 'classic', aspect: '9:16', chibi: true, photos: true, voice: 'en-US-GuyNeural', tempo: 1, music: 'C:\\Music\\epic.mp3', musicVolume: 0.2, workers: 0, auto: true });
+    assert.deepEqual(made[0].data, { topic: 'History of Testland', category: '', country: 'Indonesia', minutes: 6, language: 'en', theme: 'classic', storyMode: 'journey', aspect: '9:16', chibi: true, photos: true, voice: 'en-US-GuyNeural', tempo: 1, music: 'C:\\Music\\epic.mp3', musicVolume: 0.2, workers: 0, auto: true });
     assert.match(await page.locator('#mapRuns .restoreRunText').first().textContent(), /Soạn kịch bản 2\/3/);
     assert.match(await page.locator('#mapRunHint').textContent(), /Đang soạn kịch bản · 5\/12 giai đoạn/);
     assert.equal(await page.locator('#mapCreate').isDisabled(), true);
@@ -250,6 +251,11 @@ const http = require('http'), fs = require('fs/promises'), zlib = require('zlib'
     await era2.locator('button', { hasText: 'Xem thử hình' }).click();
     await page.waitForSelector('#mapPreviewBox:not([hidden])');
     await page.waitForFunction(() => /Hình xem thử: giai đoạn 2/.test(document.querySelector('#mapPreviewNote').textContent));
+    assert.equal(await page.locator('#mapPreviewTime').isVisible(),true);
+    const tm=Number(await page.locator('#mapPreviewTime').inputValue());
+    await page.click('#mapPreviewPlay');
+    await page.waitForFunction(x=>Number(document.querySelector('#mapPreviewTime').value)>x+.15,tm);
+    await page.click('#mapPreviewPlay');
     const px = await page.evaluate(() => { const c = document.getElementById('mapPreview'), d = c.getContext('2d').getImageData(0, 0, 1920, 1080).data; let lit = 0, colors = new Set(); for (let i = 0; i < d.length; i += 4 * 997) { if (d[i] + d[i + 1] + d[i + 2] > 60) lit++; colors.add((d[i] >> 5) * 64 + (d[i + 1] >> 5) * 8 + (d[i + 2] >> 5)); } return { lit, colors: colors.size }; });
     assert.ok(px.lit > 100 && px.colors > 15, 'hình xem thử được vẽ thật: ' + JSON.stringify(px));
     await page.click('#mapEditBuild'); await flush();
