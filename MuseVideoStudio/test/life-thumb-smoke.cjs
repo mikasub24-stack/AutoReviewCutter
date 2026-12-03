@@ -186,6 +186,7 @@ function sampleScript() {
     await auto.locator('#lifeRuns').getByText('Kiểu kể: Gia đình: ai được quyền quyết định?', { exact: true }).waitFor();
     const autoData = await auto.evaluate(() => window.calls.find(x => x.name === 'lifeMake').data);
     assert.equal(autoData.topic, ''); assert.equal(autoData.category, ''); assert.equal(autoData.auto, true);
+    if (!(await auto.locator('#lifeForm').evaluate(el=>el.open))) await auto.locator('#lifeForm > summary').click();
     await auto.locator('#lifeMode').selectOption('film2d');
     assert.deepEqual(await auto.locator('#lifeMinutes option').evaluateAll(x=>x.map(o=>o.value)),['15','20']);
     await auto.locator('#lifeMinutes').selectOption('20');
