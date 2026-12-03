@@ -10,8 +10,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 let seed = Number(process.env.MUSE_TEST_SEED) || 7; const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
 
 // Bộ giả: mỗi BrowserWindow giả chạy đúng danh sách khung của MapRender.framesOf, mỗi khung vẽ mất thời gian ngẫu nhiên rồi gửi qua ipc giả.
-function fakeElectron({ frames = 400, drawMs = () => rnd() * 4, crashAt = -1, hangAt = -1, goneAt = -1 } = {}) {
-  let hung = false, gone = false;
+function fakeElectron({ frames = 400, drawMs = () => rnd() * 4, crashAt = -1, hangAt = -1, goneAt = -1, encodeAt = -1, persistentEncode = false } = {}) {
+  let hung = false, gone = false, failedEncode = false;
   const handlers = new Map(), windows = [];
   class BrowserWindow {
     constructor(options) {
@@ -25,7 +25,7 @@ function fakeElectron({ frames = 400, drawMs = () => rnd() * 4, crashAt = -1, ha
     async loadFile() {}
     async exec(code) {
       if (code === 'window.__mapRenderReady === true') return true;
-      if (code.startsWith('MapRender.init(')) return { frames };
+      if (code.startsWith('MapRender.init(')) { this.software = JSON.parse(code.slice('MapRender.init('.length,-1)).software === true; return { frames }; }
       const args = JSON.parse(code.slice('MapRender.run('.length, -1));
       const list = MapRender.framesOf(Math.ceil(frames / 30 * args.fps), args.worker, args.workers, args.chunk, args.from || 0);
       for (let k = 0; k < list.length; k++) {
@@ -33,6 +33,7 @@ function fakeElectron({ frames = 400, drawMs = () => rnd() * 4, crashAt = -1, ha
         await sleep(drawMs(list[k]));
         if (list[k] === hangAt && !hung) { hung = true; await new Promise(() => {}); }   // cửa sổ treo: không bao giờ trả lời
         if (list[k] === goneAt && !gone) { gone = true; this.listeners['render-process-gone']({}, { reason: 'oom' }); await new Promise(() => {}); }
+        if (list[k] === encodeAt && (!failedEncode || persistentEncode)) { failedEncode = true; throw Error('Uncaught Error: MAP_FRAME_ENCODE: Không mã hóa được khung hình số ' + (list[k]+1) + '.'); }
         if (list[k] === crashAt) throw Error('Cửa sổ vẽ bị sập');
         const r = await handlers.get('maphist:frame')({ sender: this.webContents }, list[k], Buffer.from([list[k] & 255, list[k] >> 8]));
         this.sent.push(list[k]);
@@ -214,4 +215,23 @@ test('bộ ghi (ffmpeg) không nhận khung: báo lỗi về ffmpeg, không mở
   let calls = 0;
   await assert.rejects(f.renderFrames({ timeline: timelineOf(300), raw: {}, fps: 30, onFrame: async () => { calls++; if (calls === 5) await new Promise(() => {}); return { stop: false }; } }), e => /ffmpeg/.test(e.message) && e.stalledWriter === true);
   assert.equal(electron.windows.length, 2, 'không mở lại cửa sổ');
+});
+
+
+test('lỗi JPEG giữa chừng: giảm số cửa sổ, dùng bộ vẽ tương thích, không mất/trùng khung',async()=>{
+ const frames=317, electron=fakeElectron({frames,encodeAt:38,drawMs:i=>i<24?3:1});
+ const infos=[], seen=[];
+ const f=createWindowFrames({BrowserWindow:electron.BrowserWindow,ipcMain:electron.ipcMain,workers:8});
+ const out=await f.renderFrames({timeline:timelineOf(frames),raw:{},fps:30,onInfo:x=>infos.push(x),onFrame:async(buf,i)=>{seen.push(i);assert.equal(buf[0]|(buf[1]<<8),i);}});
+ assert.equal(out.restarts,1);
+ assert.deepEqual(infos.map(x=>[x.workers,x.software,x.restartReason]),[[8,false,''],[4,true,'encoding']]);
+ assert.ok(electron.windows.slice(8).every(w=>w.software));
+ assert.deepEqual(seen,Array.from({length:frames},(_,i)=>i));
+ assert.ok(electron.windows.every(w=>w.destroyed));
+});
+
+test('JPEG lỗi cố định: giới hạn số lần thử và cho biết số khung thực tế',async()=>{
+ const frames=100,electron=fakeElectron({frames,encodeAt:16,persistentEncode:true,drawMs:()=>1});
+ await assert.rejects(run({frames,electron,watch:{maxRestarts:1}}),/khung hình số 17.*mã hóa dự phòng/s);
+ assert.ok(electron.windows.every(w=>w.destroyed));
 });

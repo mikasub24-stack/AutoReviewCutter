@@ -160,7 +160,7 @@ function createMapService({ getSettings = () => ({}), voice = null, ensureAllowe
         signal,
         feed: async stdin => {
           await renderFrames({
-            timeline, raw: await raw(), fps: FPS, signal, workers: config.workers, chibis, photos, onInfo: info => { windows = Number(info && info.workers) || 0; restarts = Number(info && info.restarts) || 0; if (restarts) say(`Một cửa sổ vẽ bị treo hoặc bị tắt: đã mở lại ${windows} cửa sổ vẽ và vẽ tiếp từ khung ${written} (lần ${restarts}).`); },
+            timeline, raw: await raw(), fps: FPS, signal, workers: config.workers, chibis, photos, onInfo: info => { windows = Number(info && info.workers) || 0; restarts = Number(info && info.restarts) || 0; if (restarts) say(info.restartReason === 'encoding' ? 'Mã hóa khung hình bị gián đoạn. Đã chuyển sang chế độ tương thích với ' + windows + ' cửa sổ và vẽ tiếp từ khung ' + (written + 1) + '.' : 'Đã mở lại ' + windows + ' cửa sổ vẽ và vẽ tiếp từ khung ' + (written + 1) + ' (lần ' + restarts + ').'); },
             onFrame: async buffer => {
               if (signal.aborted) return { stop: true };
               await writeChunk(stdin, Buffer.from(buffer));

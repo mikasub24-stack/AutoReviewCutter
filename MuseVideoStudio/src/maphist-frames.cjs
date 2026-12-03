@@ -48,7 +48,15 @@ function orderedSink({ onFrame, limit }) {
     return loop;
   }
   return {
-    push(index, buffer) { return new Promise(ack => { held.set(index, { buffer, ack, acked: false }); release(); pump(); }); },
+    push(index, buffer) {
+      if (stopped || failure) return Promise.resolve({ stop: true });
+      if (index < next || held.has(index)) return Promise.resolve({ stop: false });
+      return new Promise(ack => { held.set(index, { buffer, ack, acked: false }); release(); pump(); });
+    },
+    dropUnwritten() {
+      for (const h of held.values()) if (!h.acked) h.ack({ stop: true });
+      held.clear();
+    },
     // Các cửa sổ báo xong khi khung cuối vừa được nhận (chưa chắc đã ghi): đợi ghi nốt các khung còn giữ lại.
     async flush() { await pump(); },
     get stopped() { return stopped; },
@@ -62,6 +70,7 @@ function orderedSink({ onFrame, limit }) {
 // Canh cửa sổ vẽ: không có khung mới nào được ghi trong STALL_MS (sau khung đầu tiên) hoặc FIRST_STALL_MS (lúc đang nạp bản đồ) thì coi là cửa sổ bị treo; cửa sổ bị hệ điều hành tắt (hết RAM) cũng vậy.
 // Hai trường hợp này đóng hết cửa sổ, mở lại ÍT cửa sổ hơn và vẽ tiếp từ khung đang dở (tối đa MAX_RESTARTS lần). Nếu chính bộ ghi (ffmpeg) không nhận thêm khung thì khởi động lại cửa sổ cũng vô ích: báo lỗi rõ.
 const STALL_MS = 90000, FIRST_STALL_MS = 240000, MAX_RESTARTS = 3;
+const isEncodingFailure = error => /MAP_FRAME_ENCODE:|Không mã hóa được khung hình/i.test(String(error?.message||error||''));
 const recoverable = error => Object.assign(error, { recoverable: true });
 
 // Mặc định vẽ bản đồ lịch sử; tab «Truyện đời thường» dùng cùng bộ máy (nhiều cửa sổ ẩn, sắp lại thứ tự khung, tự mở lại khi treo) với trang, cầu nối, kênh IPC và tên đối tượng riêng.
@@ -89,18 +98,18 @@ function createWindowFrames({ BrowserWindow, ipcMain, quality = .92, workers = 0
     register();
     const total = Math.ceil(timeline.total * fps);
     let count = Math.max(1, Math.min(Math.min(MAX_WORKERS, Math.round(Number(wanted)) || workers || defaultWorkers()), Math.ceil(total / CHUNK)));
-    const sink = orderedSink({ onFrame, limit: CHUNK * count });
+    const sink = orderedSink({ onFrame, limit: CHUNK * Math.min(count, 4) });
     let wins = [];
     const stopAll = () => wins.forEach(destroy);
     signal?.addEventListener('abort', stopAll, { once: true });
     const aborted = () => Object.assign(Error('Đã dừng.'), { name: 'AbortError' });
     const init = initOf ? initOf({ raw, timeline, chibis, photos }) : JSON.stringify({ raw, timeline, chibis: chibis && Object.keys(chibis).length ? chibis : null, photos: photos && Object.keys(photos).length ? photos : null });
     // Một lượt: mở `n` cửa sổ, vẽ các khung từ `from`; xong khi mọi cửa sổ xong, hỏng khi một cửa sổ lỗi / bị tắt / không ra khung mới.
-    const pass = (n, from, restarts) => new Promise((resolve, reject) => {
+    const pass = (n, from, restarts, software, restartReason) => new Promise((resolve, reject) => {
       const mine = Array.from({ length: n }, () => makeWindow(timeline));
       wins = mine;
       current = { senders: new Set(mine.map(w => w.webContents)), push: (index, buffer) => sink.push(index, buffer) };
-      onInfo({ workers: n, restarts });
+      onInfo({ workers: n, restarts, software, restartReason });
       let settled = false, timer = null;
       const finish = (error) => { if (settled) return; settled = true; clearInterval(timer); error ? reject(error) : resolve(); };
       for (const w of mine) {
@@ -122,20 +131,33 @@ function createWindowFrames({ BrowserWindow, ipcMain, quality = .92, workers = 0
         await win.loadFile(path.join(__dirname, page));
         const wc = win.webContents;
         await wc.executeJavaScript(`window.${ready} === true`);
-        await wc.executeJavaScript(`${api}.init(${init})`);
+        const config = software && api === 'MapRender' ? init.slice(0, -1) + ',"software":true}' : init;
+        await wc.executeJavaScript(api + '.init(' + config + ')');
         return wc.executeJavaScript(`${api}.run(${JSON.stringify({ fps, quality, worker: k, workers: n, chunk: CHUNK, from })})`);
       })).then(() => finish(), finish);
     });
     try {
-      let restarts = 0, from = 0;
+      let restarts = 0, from = 0, software = false, restartReason = '';
       for (;;) {
-        try { await pass(count, from, restarts); break; }
+        try { await pass(count, from, restarts, software, restartReason); break; }
         catch (error) {
+          current = null;
           stopAll();
           if (signal?.aborted) throw aborted();
           if (sink.failure) throw sink.failure;
-          if (!error.recoverable || restarts >= maxRestarts) throw error;
-          restarts++; from = sink.written; count = Math.max(1, Math.floor(count / 2));   // mở lại ít cửa sổ hơn, vẽ tiếp từ khung đang dở
+          const encoding = isEncodingFailure(error);
+          if ((!error.recoverable && !encoding) || restarts >= maxRestarts) {
+            if (encoding) throw Error(String(error.message || error).replace(/^.*?MAP_FRAME_ENCODE:\s*/i, '') + ' Tool đã thử mã hóa dự phòng. Thử lại với 1 cửa sổ vẽ; kịch bản vẫn được giữ.');
+            throw error;
+          }
+          // Ghi hết khung liền kề đã nhận, bỏ buffer cũ còn lệch thứ tự.
+          await sink.flush();
+          if (sink.failure) throw sink.failure;
+          sink.dropUnwritten();
+          if (signal?.aborted) throw aborted();
+          restarts++; from = sink.written; count = Math.max(1, Math.floor(count / 2));
+          restartReason = encoding ? 'encoding' : 'window';
+          software = software || (encoding && api === 'MapRender');
         }
       }
       await sink.flush();
@@ -148,6 +170,7 @@ function createWindowFrames({ BrowserWindow, ipcMain, quality = .92, workers = 0
     } finally {
       signal?.removeEventListener('abort', stopAll);
       current = null;
+      sink.dropUnwritten();
       stopAll();
     }
   }
