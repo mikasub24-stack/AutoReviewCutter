@@ -57,7 +57,7 @@ function sampleScript() {
         invoke: async (name, data) => {
           window.calls.push({ name, data: name === 'lifeThumbSet' ? { ...data, image: undefined, bytes: data.image.length } : JSON.parse(JSON.stringify(data ?? null)) });
           if (name === 'lifeMake') {
-            s.life.runs.fresh = { name: 'My Family Tried to Sell The House', storyRecipe: 'house', status: 'script', createdAt: 2, scenes: 12 };
+            s.life.runs.fresh = { name: 'My Family Tried to Sell The House', storyRecipe: 'house', mode:data.mode, minutes:data.minutes, status: 'script', createdAt: 2, scenes: 12 };
             setTimeout(window.push, 0);
             return { runId: 'fresh' };
           }
@@ -186,6 +186,13 @@ function sampleScript() {
     await auto.locator('#lifeRuns').getByText('Kiểu kể: Gia đình: ai được quyền quyết định?', { exact: true }).waitFor();
     const autoData = await auto.evaluate(() => window.calls.find(x => x.name === 'lifeMake').data);
     assert.equal(autoData.topic, ''); assert.equal(autoData.category, ''); assert.equal(autoData.auto, true);
+    await auto.locator('#lifeMode').selectOption('film2d');
+    assert.deepEqual(await auto.locator('#lifeMinutes option').evaluateAll(x=>x.map(o=>o.value)),['15','20']);
+    await auto.locator('#lifeMinutes').selectOption('20');
+    await auto.locator('#lifeCreate').click();
+    const filmData = await auto.evaluate(() => window.calls.filter(x=>x.name==='lifeMake').at(-1).data);
+    assert.equal(filmData.mode,'film2d'); assert.equal(filmData.minutes,20);
+    await auto.locator('#lifeRuns').getByText('Phim 2D · 20 phút', { exact:true }).waitFor();
     assert.deepEqual(auto.errors, []);
     await auto.close();
 

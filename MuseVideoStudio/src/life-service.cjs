@@ -6,10 +6,24 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const { execFile } = require('node:child_process');
 const Plan = require('./life-plan.js');
+const Sfx = require('./maphist-sfx.cjs');
 const { checkTools } = require('./merge.cjs');
 const { audioPlan, videoArgs, writeChunk, cleanName, run, num, FPS, MUSIC_EXT } = require('./maphist-service.cjs');
 
 const OUTRO = 1.5;
+const filmCues = timeline => timeline.scenes.flatMap((sc,i)=>{
+  const dur=timeline.eras[i].dur, out=[{t:sc.t0,kind:'room',place:sc.place,seconds:dur}];
+  const hasWalking=sc.actors.some(a=>a.keys.some(k=>/^walk/.test(k.pose)));
+  const hasCup=sc.actors.some(a=>a.keys.some(k=>/cup|sip/.test(k.pose)));
+  const explicit = (sc.sounds || []).filter(k=> (k.kind!=='steps'||hasWalking) && (k.kind!=='cup'||hasCup));
+  for (const k of explicit) out.push({t:sc.t0+dur*k.p/100,kind:k.kind,gain:.56});
+  if (hasWalking && !explicit.some(k=>k.kind==='steps')) {
+    let earliest=1;
+    for(const a of sc.actors) for(const k of a.keys) if(/^walk/.test(k.pose))earliest=Math.min(earliest,k.f);
+    if(earliest<.92)out.push({t:sc.t0+dur*earliest,kind:'steps',gain:.48});
+  }
+  return out;
+});
 const ENV_FPS = 30;
 
 // Đường lớn-nhỏ của lời đọc (0..1, ENV_FPS giá trị/giây) để nhân vật nhép miệng theo giọng thật. Lỗi/không có ffmpeg → null (bộ vẽ tự giả nhịp).
@@ -39,7 +53,28 @@ function createLifeService({ getSettings = () => ({}), voice = null, ensureAllow
     if (!config.voice) return script.scenes.map(() => null);
     if (!voice) throw Error('Chưa có bộ làm giọng.');
     const items = script.scenes.map((s, i) => ({ id: `s${i + 1}`, label: String(i + 1), text: s.narration }));
-    const done = await voice.synth({ engine: 'edge', voice: config.voice, items, tempo: config.tempo, volume: 1, dir, signal, onProgress: text => say(text, { phase: 'voice' }) });
+    const jobs = Plan.isFilm(script) ? items.filter(x=>x.text) : items;
+    if (!jobs.length) return items.map(()=>null);
+    const groups = new Map();
+    const installed = Plan.isFilm(script) ? (voice.status?.()?.edgeVoices || []).filter(v=>v.lang==='en'||v.lang==='*') : [];
+    const assigned = new Map([['me',config.voice]]), taken = new Set([config.voice]);
+    for (const a of script.cast) {
+      if (assigned.has(a.id)) continue;
+      const female = /woman|friend|colleague/.test(a.role);
+      const choices = female ? ['Jenny','Aria','Sonia'] : ['Guy','Christopher','Ryan'];
+      const match = choices.map(name=>installed.find(v=>v.id.includes(name)&&!taken.has(v.id))).find(Boolean) || installed.find(v=>!taken.has(v.id));
+      const id = match?.id || config.voice; assigned.set(a.id,id); taken.add(id);
+    }
+    for (const job of jobs) {
+      const actor = script.scenes[Number(job.id.slice(1))-1]?.speaker;
+      const id = assigned.get(actor) || config.voice;
+      const list = groups.get(id) || []; list.push(job); groups.set(id,list);
+    }
+    const done = [];
+    for (const [id,list] of groups) {
+      const generated = await voice.synth({ engine: 'edge', voice: id, items:list, tempo: config.tempo, volume: 1, dir, signal, onProgress: text => say(text, { phase: 'voice' }) });
+      done.push(...generated);
+    }
     const byId = new Map(done.map(d => [d.id, d]));
     return items.map(item => byId.get(item.id) || null);
   }
@@ -69,6 +104,8 @@ function createLifeService({ getSettings = () => ({}), voice = null, ensureAllow
       say('Đang đọc lời kể…', { phase: 'voice' });
       const spoken = await speak({ script, config, dir: path.join(dir, 'giong'), signal });
       if (signal.aborted) throw stopped();
+      const film = Plan.isFilm(script);
+      if (film && config.voice && script.scenes.some((sc,i)=>sc.narration && !spoken[i]?.file)) throw Error('Có cảnh phim chưa tạo được lời thoại. Bấm Dựng video để thử lại; kịch bản được giữ nguyên.');
       // 2. Dòng thời gian theo độ dài lời đọc thật
       say('Đang đo nhịp lời đọc để nhép miệng…', { phase: 'voice' });
       const envs = [];
@@ -82,11 +119,11 @@ function createLifeService({ getSettings = () => ({}), voice = null, ensureAllow
       say(`Đang vẽ khung hình 0/${frames}…`);
       const started = Date.now();
       let written = 0, windows = 0, restarts = 0;
-      await run(t.ffmpeg, videoArgs({ out: silent, ...(config.style === 'clear' ? { crf:15, preset:'medium' } : {}) }), {
+      await run(t.ffmpeg, videoArgs({ out: silent, ...(config.style === 'clear' ? { crf:15, preset:'medium' } : {}), ...(film ? {threads:2,inputThreads:1,filterThreads:1,preset:'veryfast',crf:17} : {}) }), {
         signal,
-        feed: async stdin => {
+        feed: async (stdin, inputSignal) => {
           await renderFrames({
-            timeline, fps: FPS, signal, workers: config.workers, onInfo: info => { windows = Number(info && info.workers) || 0; restarts = Number(info && info.restarts) || 0; if (restarts) say(`Một cửa sổ vẽ bị treo, đã mở lại với ${windows} cửa sổ (lần ${restarts})…`); },
+            timeline, fps: FPS, signal: inputSignal, workers: config.workers, onInfo: info => { windows = Number(info && info.workers) || 0; restarts = Number(info && info.restarts) || 0; if (restarts) say(`Một cửa sổ vẽ bị treo, đã mở lại với ${windows} cửa sổ (lần ${restarts})…`); },
             onFrame: async buffer => {
               if (signal.aborted) return { stop: true };
               await writeChunk(stdin, Buffer.from(buffer));
@@ -112,10 +149,15 @@ function createLifeService({ getSettings = () => ({}), voice = null, ensureAllow
       // 4. Ghép tiếng
       say('Đang ghép lời đọc và nhạc nền…', { phase: 'mux' });
       const output = path.join(dir, `${cleanName(name || script.title, 'Truyen-doi-thuong')}.mp4`);
-      const voices = timeline.eras.map((e, i) => spoken[i] ? { file: spoken[i].file, lead: Plan.LEAD, dur: e.dur } : null).filter(Boolean);
-      // Mỗi đoạn lời chiếm đúng độ dài cảnh (khi có cảnh không có giọng thì dồn lệch nên chỉ dùng khi đủ giọng cho mọi cảnh).
-      const full = voices.length === timeline.eras.length;
-      const audio = audioPlan({ voices: full ? voices : [], music: config.music, musicVolume: config.musicVolume, total: timeline.total, introEnd: timeline.introEnd, outroSeconds: OUTRO, firstInput: 1 });
+      const voices = timeline.eras.map((e, i) => ({ file: spoken[i]?.file || '', lead: film ? e.lead : Plan.LEAD, dur: e.dur }));
+      const full = voices.every(v=>v.file);
+      let sfx = '';
+      if (film) {
+        say('Đang ghép tiếng động và lời thoại từng cảnh…', { phase:'mux' });
+        sfx = path.join(temp,'khong-gian-va-tieng-dong.wav');
+        await fs.writeFile(sfx, Sfx.synth(filmCues(timeline), timeline.total, {rate:16000}));
+      }
+      const audio = audioPlan({ voices: (film ? voices.some(v=>v.file) : full) ? voices : [], music: config.music, musicVolume: config.musicVolume, total: timeline.total, introEnd: timeline.introEnd, outroSeconds: film ? 0 : OUTRO, firstInput: 1, sfx });
       if (audio.hasAudio) {
         const args = ['-hide_banner', '-loglevel', 'error', '-nostdin', '-y', '-i', silent];
         for (const group of audio.inputs) args.push(...group);
@@ -146,4 +188,4 @@ function createLifeService({ getSettings = () => ({}), voice = null, ensureAllow
   return { make, cancel, status, speak, get busy() { return state.busy; } };
 }
 
-module.exports = { createLifeService, OUTRO, envelope };
+module.exports = { createLifeService, OUTRO, envelope, filmCues };

@@ -28,6 +28,17 @@ function createVoice(rate) {
     chime: () => ({ dur: 1.6, gain: .55, pan: 0, fn: t => { let v = 0; [[523.25, 0], [659.25, .11], [783.99, .22], [1046.5, .33]].forEach(([f, at]) => { const x = t - at; if (x < 0) return; v += (sin(TAU * f * x) + .3 * sin(TAU * 2 * f * x)) * exp(-x * 3.2) * Math.min(1, x / .004); }); return v * .45; } }),
     steps: () => { const st = { low: 0, band: 0 }; return { dur: 1.5, gain: .6, pan: 0, fn: t => { let v = 0; for (let i = 0; i < 4; i++) { const x = t - i * .36; if (x >= 0) v += (bandNoise(.06, 90, 420, .6, st) * 2.2 + sin(TAU * 78 * x) * .6) * exp(-x * 26) * Math.min(1, x / .003) * (i % 2 ? .8 : 1); } return v; } }; },
     typing: () => ({ dur: 1.3, gain: .45, pan: 0, fn: t => { let v = 0; [0, .13, .21, .38, .47, .55, .74, .83, .98, 1.07].forEach((at, i) => { const x = t - at; if (x >= 0) v += sin(TAU * (1900 + (i % 3) * 260) * x) * exp(-x * 380); }); return v; } }),
+    cup: () => ({dur:.24,gain:.30,pan:0,fn:t=>(sin(TAU*753*t)*exp(-30*t)+.48*sin(TAU*1592*t)*exp(-27*t))*Math.min(1,t/.005)}),
+    setdown: () => { const st={low:0,band:0}; return {dur:.25,gain:.25,pan:0,fn:t=>(sin(TAU*97*t)*.55+bandNoise(.1,100,650,.65,st))*exp(-t*34)*Math.min(1,t/.004)}; },
+    room: cue => {
+      const st={low:0,band:0}, loc=cue.place, dur=Math.min(42,Math.max(1,Number(cue.seconds)||1));
+      const outside=['porch','park','street','lakeside','garden','market'].includes(loc);
+      const busy=['market','street','train'].includes(loc);
+      return {dur,gain:outside?.068:.053,pan:0,fn:(t,u)=>{
+        const amp=Math.min(1,t/.35,(dur-t)/.42), drift=.84+.16*sin(TAU*.29*t);
+        return amp * ((1.2*bandNoise(.3,busy?145:70,outside?680:280,.66,st))*drift + (busy?.096*sin(TAU*(loc==='train'?45:57)*t):0));
+      }};
+    },
     // Editing marks for the split-screen UI. Original synth voices, no recorded effects.
     splitReveal: () => { const st={low:0,band:0}; return {dur:.46,gain:.26,pan:u=>(2*u-1)*.48,fn:(t,u)=>bandNoise(u,240,3900,.63,st)*sin(Math.PI*u)**1.6*2.2}; },
     sceneSwipe: () => { const st={low:0,band:0}; return {dur:.31,gain:.23,pan:0,fn:(t,u)=>bandNoise(u,240,2200,.74,st)*sin(Math.PI*u)**1.6*2.0}; },
@@ -56,7 +67,7 @@ function synth(cues, total, { rate = RATE } = {}) {
     const kind=Object.hasOwn(kinds,cue.kind)?kinds[cue.kind]:cue.kind;
     const make = Object.hasOwn(voices,kind)?voices[kind]:null;
     if (!make || !(cue.t >= 0)) continue;
-    const v = make(), i0 = Math.floor(cue.t * rate), len = Math.floor(v.dur * rate), gain = v.gain * (cue.gain == null ? 1 : cue.gain);
+    const v = make(cue), i0 = Math.floor(cue.t * rate), len = Math.floor(v.dur * rate), gain = v.gain * (cue.gain == null ? 1 : cue.gain);
     for (let i = 0; i < len && i0 + i < n; i++) {
       const u = i / len, s = v.fn(i / rate, u) * gain, p = cue.pan != null ? cue.pan : typeof v.pan === 'function' ? v.pan(u) : v.pan, a = (p + 1) * Math.PI / 4;
       L[i0 + i] += s * Math.cos(a) * 1.414; R[i0 + i] += s * Math.sin(a) * 1.414;

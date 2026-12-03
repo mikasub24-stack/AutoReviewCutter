@@ -82,18 +82,29 @@ function audioPlan({ voices, music, musicVolume = .2, total, introEnd, outroSeco
   if (voices.length) {
     // Mỗi giai đoạn thành một đoạn đúng độ dài (lời đọc + khoảng lặng) rồi nối liền.
     const labels = [];
-    inputs.push(['-f', 'lavfi', '-t', num(introEnd), '-i', 'anullsrc=r=48000:cl=stereo']);
-    labels.push(`[${firstInput + inputs.length - 1}:a]${norm}[s0]`);
-    const parts = ['[s0]'];
+    const parts = [];
+    const silence = (dur,label) => {
+      if (!(dur > 0)) return;
+      labels.push(`anullsrc=r=48000:cl=stereo:d=${num(dur)},${norm}[${label}]`);
+      parts.push(`[${label}]`);
+    };
+    if (introEnd > 0) {
+      inputs.push(['-f', 'lavfi', '-t', num(introEnd), '-i', 'anullsrc=r=48000:cl=stereo']);
+      labels.push(`[${firstInput + inputs.length - 1}:a]${norm}[s0]`);
+      parts.push('[s0]');
+    }
     voices.forEach((v, i) => {
+      if (!v.file) { silence(v.dur, 'quiet'+i); return; }
       inputs.push(['-i', v.file]);
       const k = firstInput + inputs.length - 1, lead = Math.max(0, v.lead || 0);
       labels.push(`[${k}:a]${norm},adelay=${Math.round(lead * 1000)}|${Math.round(lead * 1000)},apad=whole_dur=${num(v.dur)},atrim=0:${num(v.dur)},asetpts=PTS-STARTPTS[v${i}]`);
       parts.push(`[v${i}]`);
     });
-    inputs.push(['-f', 'lavfi', '-t', num(outroSeconds), '-i', 'anullsrc=r=48000:cl=stereo']);
-    labels.push(`[${firstInput + inputs.length - 1}:a]${norm}[s1]`);
-    parts.push('[s1]');
+    if (outroSeconds > 0) {
+      inputs.push(['-f', 'lavfi', '-t', num(outroSeconds), '-i', 'anullsrc=r=48000:cl=stereo']);
+      labels.push(`[${firstInput + inputs.length - 1}:a]${norm}[s1]`);
+      parts.push('[s1]');
+    }
     filters.push(...labels, `${parts.join('')}concat=n=${parts.length}:v=0:a=1[nar]`);
     narration = '[nar]';
   }

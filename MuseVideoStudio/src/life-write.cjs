@@ -60,7 +60,7 @@ function createLifeWriter({ plan = defaultPlan, dom, openMuse, getMuse, getSetti
       const left = [];
       for (let n = range[0]; n <= range[1]; n++) if (!good.has(n)) left.push(n);
       // Lượt cuối: nhận bản còn lỗi nhỏ (tên pose lạ, chỗ ngồi sai… sẽ được chuẩn hóa) miễn là có lời đọc đủ dài.
-      if (left.length && attempt === ATTEMPTS - 1) {
+      if (left.length && attempt === ATTEMPTS - 1 && !plan.isFilm(outline)) {
         for (const n of left) { const raw = items.get(n); if (raw && plan.words(raw.narration) >= 20) good.set(n, raw); }
       }
       const rest = [];
@@ -125,7 +125,8 @@ function createLifeWriter({ plan = defaultPlan, dom, openMuse, getMuse, getSetti
         const complete = Array.from({ length: range[1] - range[0] + 1 }, (_, k) => range[0] + k).every(n => items.has(n));
         if (complete) { state.done = Math.max(state.done, range[1]); continue; }
         const label = `Viết cảnh ${range[0]}–${range[1]} (lượt ${i + 1}/${batches.length})`;
-        const previous = range[0] > 1 && items.get(range[0] - 1) ? { narration: String(items.get(range[0] - 1).narration || '') } : null;
+        const last = items.get(range[0] - 1);
+        const previous = last ? { narration: String(last.narration || ''), actors: last.actors } : null;
         try {
           const got = await writeRange({ muse, config, outline, range, previous, signal, label, have: items });
           for (const [n, raw] of got) items.set(n, raw);

@@ -90,7 +90,7 @@ function createLifeFeature({ fs, path, getSettings, getVoice, notify, save, atom
       const avoid = history.map(r => r.title).filter(Boolean);
       const titles = avoid.slice(0, 12);
       const result = await writer.write({
-        options: { topic: automatic ? '' : meta.topic, storyRecipe: meta.storyRecipe, history, category: meta.category, minutes: meta.minutes, narrator: meta.narrator, avoid, titles },
+        options: { topic: automatic ? '' : meta.topic, storyRecipe: meta.storyRecipe, history, category: meta.category, mode: meta.mode, minutes: meta.minutes, narrator: meta.narrator, avoid, titles },
         resume: draft && draft.outline ? draft : null,
         onDraft: d => { void saveDraft(id, d); },
         onOutline: o => {
@@ -135,7 +135,7 @@ function createLifeFeature({ fs, path, getSettings, getVoice, notify, save, atom
         const base = (config.topic || 'Tu-chon').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/gi, 'd').replace(/[^A-Za-z0-9]+/g, '-').slice(0, 30);
         runId = await freeStoryId(base, { output: getSettings().output, jobs: [], folderOf: lifeFolder, fallback: 'Truyen' });
         const group = Plan.categoryOf(config.category), recipe = config.topic ? null : Plan.selectRecipe({ category: config.category, history: historyOf(runId) });
-        all[runId] = { name: config.topic || (group ? 'Muse tự chọn: ' + group.label : 'Muse tự chọn đề tài'), topic: config.topic, autoTopic: !config.topic, storyRecipe: recipe?.id || '', category: config.topic ? '' : config.category, minutes: config.minutes, narrator: config.narrator, language: 'en', voice, tempo: config.tempo, music: musicOf(config.music), musicVolume: config.musicVolume, workers: config.workers, style: config.style, status: 'writing', createdAt: Date.now(), error: '' };
+        all[runId] = { name: config.topic || (group ? 'Muse tự chọn: ' + group.label : 'Muse tự chọn đề tài'), topic: config.topic, autoTopic: !config.topic, storyRecipe: recipe?.id || '', mode: config.mode, category: config.topic ? '' : config.category, minutes: config.minutes, narrator: config.narrator, language: 'en', voice, tempo: config.tempo, music: musicOf(config.music), musicVolume: config.musicVolume, workers: config.workers, style: config.style, status: 'writing', createdAt: Date.now(), error: '' };
         for (const k of Object.keys(all).slice(0, Math.max(0, Object.keys(all).length - 40))) delete all[k];
       }
       await fs.mkdir(dirOf(runId), { recursive: true });

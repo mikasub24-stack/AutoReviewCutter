@@ -13,20 +13,22 @@
   const live = Object.assign(document.createElement('img'), { className: 'restoreLive', alt: 'Khung hình đang vẽ' });
   let liveAt = 0, category = Plan.categoryOf(saved.category) ? saved.category : '', music = saved.music || '', titlesBusy = '', thumbBusy = '', thumbDrawer = null, runsKey = '', shownVoiceKey = '', listening = false, audio = null, lastState = null, advancedShown = false;
   const refresh = async () => { runsKey = ''; const st = await call('state'); if (st) render(st); };
-  const remember = () => { saved = { ...saved, topic: $('lifeTopic').value, category, minutes: $('lifeMinutes').value, narrator: $('lifeNarrator').value, style: $('lifeStyle').value, tempo: tempo(), musicVolume: musicVolume(), workers: $('lifeWorkers').value, music, auto: $('lifeAuto').checked }; try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch { /* không lưu được thì thôi */ } };
+  const remember = () => { saved = { ...saved, topic: $('lifeTopic').value, category, mode: $('lifeMode').value, minutes: $('lifeMinutes').value, narrator: $('lifeNarrator').value, style: $('lifeStyle').value, tempo: tempo(), musicVolume: musicVolume(), workers: $('lifeWorkers').value, music, auto: $('lifeAuto').checked }; try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch { /* không lưu được thì thôi */ } };
   const tempo = () => Math.min(1.2, Math.max(0.8, Number($('lifeTempo').value) || 1));
   const musicVolume = () => Math.min(0.6, Math.max(0, Number($('lifeMusicVol').value) || 0.18));
   const workers = () => Math.min(16, Math.max(0, Math.round(Number($('lifeWorkers').value) || 0)));
-  const config = () => Plan.options({ topic: $('lifeTopic').value, category, minutes: $('lifeMinutes').value, narrator: $('lifeNarrator').value });
+  const config = () => Plan.options({ topic: $('lifeTopic').value, category, mode: $('lifeMode').value, minutes: $('lifeMinutes').value, narrator: $('lifeNarrator').value });
 
   // ---- form
   const MINUTES = [8, 10, 12, 15, 18, 20];
-  function fillSelects() {
-    $('lifeMinutes').replaceChildren(...MINUTES.map(m => { const o = document.createElement('option'); o.value = String(m); o.textContent = `${m} phút`; return o; }));
-    $('lifeMinutes').value = MINUTES.includes(Number(saved.minutes)) ? String(saved.minutes) : String(Plan.DEFAULT_MINUTES);
+  function fillSelects(value = saved.minutes) {
+    const list = $('lifeMode').value === 'film2d' ? [15,20] : MINUTES;
+    $('lifeMinutes').replaceChildren(...list.map(m => { const o = document.createElement('option'); o.value = String(m); o.textContent = `${m} phút`; return o; }));
+    $('lifeMinutes').value = list.includes(Number(value)) ? String(value) : String($('lifeMode').value === 'film2d' ? 15 : Plan.DEFAULT_MINUTES);
   }
   function renderCount() {
     const c = config(), n = Plan.sceneCount(c.minutes);
+    if (Plan.isFilm(c)) { $('lifeCount').textContent = `Phim ${c.minutes} phút · khoảng ${Plan.filmCount(c.minutes)} cảnh, mỗi cảnh có các góc quay riêng. Ít lời thoại, có đoạn chỉ nghe tiếng động theo cảnh.`; return; }
     $('lifeCount').textContent = `Video khoảng ${c.minutes} phút = khoảng ${n} cảnh (mỗi cảnh ~${Plan.SCENE_SECONDS} giây lời đọc). Dựng trên máy bạn: khoảng ${Math.max(3, Math.round(c.minutes * 1.6))}–${Math.max(5, Math.round(c.minutes * 3.2))} phút (nhiều cửa sổ vẽ song song thì nhanh hơn).`;
   }
   function renderGroups() {
@@ -34,6 +36,7 @@
     if (!box.childElementCount) box.append(...Plan.CATEGORIES.map(c => { const b = button(c.label, 'topicChip', () => pickGroup(c.id)); b.dataset.group = c.id; return b; }));
     for (const b of box.children) { const on = b.dataset.group === category; b.classList.toggle('active', on); b.setAttribute('aria-pressed', String(on)); }
     const cur = $('lifeTopic').value.trim(), group = Plan.categoryOf(category);
+    if ($('lifeMode').value === 'film2d') { $('lifeCreate').textContent = cur ? 'Làm phim 2D theo đề tài này' : 'Muse tự chọn và làm phim 2D'; return; }
     $('lifeCreate').textContent = cur ? 'Viết truyện này và làm video' : group ? `Muse chọn truyện «${group.label}» và làm video` : 'Muse tự chọn truyện và làm video';
   }
   function pickGroup(id) { category = category === id ? '' : id; remember(); renderGroups(); }
@@ -239,7 +242,7 @@
         }));
       }
       const recipe = Plan.recipeOf(meta.storyRecipe);
-      box.append(top, ...(recipe ? [node('p', 'hint', 'Kiểu kể: ' + recipe.label)] : []), bar, text, ...extra, actions);
+      box.append(top, ...(Plan.isFilm(meta) ? [node('p', 'hint', `Phim 2D · ${meta.minutes} phút`)] : []), ...(recipe ? [node('p', 'hint', 'Kiểu kể: ' + recipe.label)] : []), bar, text, ...extra, actions);
       return box;
     }));
   }
@@ -250,7 +253,7 @@
     if (bad.length) { toast(bad[0]); $('lifeTopic').focus(); return; }
     $('lifeCreate').disabled = true;
     try {
-      const fresh = await call('lifeMake', { topic: c.topic, category: c.category, minutes: c.minutes, narrator: c.narrator, style: $('lifeStyle').value, voice: $('lifeVoice').value, tempo: tempo(), music, musicVolume: musicVolume(), workers: workers(), auto: $('lifeAuto').checked });
+      const fresh = await call('lifeMake', { topic: c.topic, category: c.category, mode: c.mode, minutes: c.minutes, narrator: c.narrator, style: $('lifeStyle').value, voice: $('lifeVoice').value, tempo: tempo(), music, musicVolume: musicVolume(), workers: workers(), auto: $('lifeAuto').checked });
       if (fresh) {
         $('lifeForm').open = false;
         toast(!c.topic ? 'Muse đang chọn truyện và viết. Tên truyện hiện ở danh sách ngay khi có dàn ý.' : $('lifeAuto').checked ? 'Muse đang viết truyện. Các bước vẽ, đọc, ghép nhạc sẽ tự chạy tiếp.' : 'Muse đang viết truyện. Viết xong bạn xem và sửa rồi bấm «Dựng video».');
@@ -286,7 +289,8 @@
     };
     place.onchange = time.onchange = change;
     const opts = node('div', 'mapRow'); opts.append(field('Bối cảnh', place), field('Giờ trong ngày', time));
-    card.append(opts, field('Lời đọc (tiếng Anh)', nar), count);
+    if (Plan.isFilm(edit?.script)) card.append(node('p', 'hint', sc.action || ''), opts, field('Lời thoại tiếng Anh (để trống nếu cảnh im lặng)', nar), count);
+    else card.append(opts, field('Lời đọc (tiếng Anh)', nar), count);
     card.append(button('Xem thử hình', 'secondary', () => showPreview(i)));
     return card;
   }
@@ -364,6 +368,7 @@
   }
 
   // ---- khởi tạo
+  $('lifeMode').value = saved.mode === 'film2d' ? 'film2d' : 'story';
   fillSelects();
   $('lifeTopic').value = saved.topic || '';
   $('lifeNarrator').value = ['man', 'woman'].includes(saved.narrator) ? saved.narrator : '';
@@ -374,6 +379,7 @@
   $('lifeAuto').checked = saved.auto !== false;
   const showTempo = () => { $('lifeTempoOut').textContent = tempo().toFixed(2) + '×'; };
   showTempo(); renderMusic(); renderCount(); renderGroups();
+  $('lifeMode').onchange = () => { fillSelects($('lifeMinutes').value); remember(); renderCount(); renderGroups(); };
   $('lifeMinutes').onchange = () => { remember(); renderCount(); };
   $('lifeNarrator').onchange = remember;
   $('lifeStyle').onchange = remember;

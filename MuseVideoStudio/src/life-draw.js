@@ -925,6 +925,15 @@
       const main = (sc.cam && ids.includes(sc.cam.focus)) ? sc.cam.focus : (ids.includes('me') ? 'me' : ids[0]);
       const caps = (sc.captions || []).filter(c => c.t1 > c.t0).map(c => Object.assign({}, c, { a: c.t0 - sc.t0, b: c.t1 - sc.t0 }));
       const others = id => ids.find(i => i !== id) || id;
+      if (sc.film) {
+        const plan = (Array.isArray(sc.shotPlan) && sc.shotPlan.length >= 2 ? sc.shotPlan : [{p:0,type:'wide',focus:main},{p:52,type:'medium',focus:main}]).slice().sort((a,b)=>a.p-b.p);
+        const chosen = plan.map((sh,i) => {
+          const focus = ids.includes(sh.focus) ? sh.focus : main;
+          return { t:i ? dur*sh.p/100 : 0, type:sh.type === 'two' && ids.length < 2 ? 'medium' : sh.type, focus, other:others(focus), dir:i%2 ? -1 : 1, pan:0, mv:'cut', vz:0 };
+        });
+        chosen.forEach((sh,i)=>{sh.end=chosen[i+1]?.t ?? dur;});
+        return (sc._shots = chosen);
+      }
       const opening = sc._opening;      // cảnh mở đầu / đầu chương: bắt đầu bằng cận mặt rồi lùi ra hé lộ cả cảnh (móc giữ người xem)
       const layouts = ['wide', 'medium', 'wide', ids.length > 1 ? 'two' : 'medium'];
       const coverage = (Number(sc.coverage) || 0) & 3;
@@ -979,7 +988,7 @@
       let i = 0; for (let k = 0; k < shots.length; k++) if (shots[k].t <= lt) i = k;
       const cur = shots[i], prev = shots[Math.max(0, i - 1)], B = frameOf(cur, states, lt);
       let cam;
-      if (i === 0) cam = { S: B.S, cx: B.cx, cy: B.cy, vz: cur.vz || 0, mv: 'glide' };
+      if (i === 0 || cur.mv === 'cut') cam = { S: B.S, cx: B.cx, cy: B.cy, vz: cur.vz || 0, mv: 'glide', shot:cur.type };
       else {
         const [md, fn] = MOVES[cur.mv] || MOVES.glide, mr = (lt - cur.t) / md, m = fn(mr), A = frameOf(prev, states, lt);
         cam = { S: Math.exp(lerp(Math.log(A.S), Math.log(B.S), m)), cx: lerp(A.cx, B.cx, m), cy: lerp(A.cy, B.cy, m), vz: lerp(prev.vz || 0, cur.vz || 0, smoother(mr)), mv: cur.mv, shot: cur.type };

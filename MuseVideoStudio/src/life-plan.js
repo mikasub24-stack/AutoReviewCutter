@@ -184,13 +184,22 @@
   const BYLINE = 'The Quiet Years';
   const sceneCount = minutes => clamp(Math.round(clamp(num(minutes, DEFAULT_MINUTES), MIN_MINUTES, MAX_MINUTES) * 60 / SCENE_SECONDS), 8, 70);
 
+  const FILM_SHOTS = ['wide', 'medium', 'close', 'two', 'insert'];
+  const FILM_SOUNDS = ['steps', 'knock', 'notify', 'cup', 'setdown'];
+  const filmMinutes = v => Number(v) === 20 ? 20 : 15;
+  const filmCount = v => filmMinutes(v) === 20 ? 55 : 41;
+  const isFilm = x => x?.mode === 'film2d';
+  const filmPct = v => clamp(num(v, 0), 0, 100);
+  const paceOf = v => ['quick','normal','linger'].includes(v) ? v : 'normal';
+
   function options(input = {}) {
     return {
       topic: flat(input.topic).slice(0, 300),               // để trống = Muse tự chọn đề tài
       category: categoryOf(input.category) ? String(input.category) : '',
       storyRecipe: !flat(input.topic) ? recipeOf(input.storyRecipe)?.id || '' : '',
       history: storyHistory(input.history),
-      minutes: clamp(Math.round(num(input.minutes, DEFAULT_MINUTES)), MIN_MINUTES, MAX_MINUTES),
+      mode: isFilm(input) ? 'film2d' : 'story',
+      minutes: isFilm(input) ? filmMinutes(input.minutes) : clamp(Math.round(num(input.minutes, DEFAULT_MINUTES)), MIN_MINUTES, MAX_MINUTES),
       narrator: ['man', 'woman'].includes(String(input.narrator || '')) ? String(input.narrator) : '',   // giới tính người kể; để trống = Muse chọn
       avoid: (Array.isArray(input.avoid) ? input.avoid : []).map(x => flat(x).slice(0, 120)).filter(Boolean).slice(0, 30),
       titles: (Array.isArray(input.titles) ? input.titles : []).map(x => flat(x).slice(0, 120)).filter(Boolean).slice(-12),
@@ -389,7 +398,7 @@
   ];
 
   function buildOutlineInstruction(config, { marker = '', fix = '' } = {}) {
-    const n = sceneCount(config.minutes);
+    const film = isFilm(config), n = film ? filmCount(config.minutes) : sceneCount(config.minutes);
     const places = Object.keys(PLACES).map(p => `   ${vocabText(p)}`);
     const narrator = config.narrator === 'woman' ? 'Người kể «me» là PHỤ NỮ lớn tuổi (role elder_woman).' : config.narrator === 'man' ? 'Người kể «me» là ĐÀN ÔNG lớn tuổi (role elder_man).' : 'Người kể «me» là một người lớn tuổi: role elder_man hoặc elder_woman, chọn theo câu chuyện.';
     const cat = categoryOf(config.category), recipe = recipeOf(config.storyRecipe);
@@ -397,18 +406,22 @@
     return [
       'Bạn là biên kịch cho kênh YouTube «The Quiet Years»: truyện đời thường kể bằng tranh minh họa động, lời đọc TIẾNG ANH. Hãy lập DÀN Ý một truyện ngắn về đề tài ở cuối tin nhắn này.',
       '',
-      ...STYLE_GUIDE,
+      ...(film ? [
+        'CHẾ ĐỘ PHIM HOẠT HÌNH 2D. Đây là phim kể bằng hành động nhìn thấy được, không phải audiobook. Nhân vật chính khoảng 60 tuổi trở lên.',
+        'Mở thẳng bằng hành động. Tạo nhiều diễn biến có nguyên nhân/hệ quả, không kéo dài bằng hồi tưởng, lặp cảnh, độc thoại hoặc lời dạy đời. Đổi nhịp: cảnh hành động ngắn, cảnh căng hoặc xúc động có chỗ thở. Mỗi cảnh ghi hành động cụ thể mà bộ vẽ làm được: bước đi/đổi chỗ, mời, từ chối, giữ đồ vật, đưa đồ lên, nhìn sang người khác, nhấc cốc, dừng lại và phản ứng.',
+        'Mỗi cảnh thêm silent:true nếu không có lời nói, hoặc silent:false nếu có một câu thoại ngắn. Tối thiểu một phần ba và tối đa hai phần ba số cảnh không lời, phân bố từ đầu tới cuối. pace là quick / normal / linger (nhịp nhanh / vừa / lắng). Giữ liên tục vị trí, đạo cụ, giờ và dáng giữa các cảnh liền nhau cùng nơi.'
+      ] : STYLE_GUIDE),
       '',
       'QUY TẮC',
       `1. Chữ trong JSON (title, hook, summary…) viết bằng TIẾNG ANH, trừ «note» của nhân vật.`,
-      `2. Có khoảng ${n} cảnh (lệch tối đa ${Math.max(2, Math.round(n * .1))}), mỗi cảnh sau này là ~${SCENE_SECONDS} giây lời đọc. Mỗi cảnh là MỘT khoảnh khắc nhìn thấy được trong MỘT bối cảnh; đổi bối cảnh khi người kể đi chỗ khác hoặc nhớ lại. Chọn nơi cụ thể nhất đúng với hành động (bếp thay cho phòng khách khi đang nấu; phòng khám thay cho văn phòng; chợ thay cho phố). Với truyện có di chuyển hoặc hồi tưởng, ưu tiên ít nhất 3 nơi phù hợp; nếu truyện chủ ý chỉ có một nơi, giữ nguyên và đổi điểm nhìn, không bịa chuyến đi. Các cảnh liền nhau ở cùng một nơi phải nối tiếp hợp lý.`,
+      film ? `2. Viết đúng ${n} cảnh, gồm vài biến cố liên kết qua cả phim ${config.minutes} phút. Mỗi cảnh có một việc có thể diễn. Ghi silent và pace cho TỪNG cảnh, không ghi thoại trong summary.` : `2. Có khoảng ${n} cảnh (lệch tối đa ${Math.max(2, Math.round(n * .1))}), mỗi cảnh sau này là ~${SCENE_SECONDS} giây lời đọc. Mỗi cảnh là MỘT khoảnh khắc nhìn thấy được trong MỘT bối cảnh; đổi bối cảnh khi người kể đi chỗ khác hoặc nhớ lại. Chọn nơi cụ thể nhất đúng với hành động (bếp thay cho phòng khách khi đang nấu; phòng khám thay cho văn phòng; chợ thay cho phố). Với truyện có di chuyển hoặc hồi tưởng, ưu tiên ít nhất 3 nơi phù hợp; nếu truyện chủ ý chỉ có một nơi, giữ nguyên và đổi điểm nhìn, không bịa chuyến đi. Các cảnh liền nhau ở cùng một nơi phải nối tiếp hợp lý.`,
       `3. Chỉ dùng các bối cảnh sau (đúng tên tiếng Anh bên trái), vì phần mềm chỉ vẽ được những nơi này:\n${places.join('\n')}`,
       `4. «tod» là một trong: ${Object.keys(TODS).join(', ')}.`,
       `5. Nhân vật (cast): tối đa 5 người, mỗi người có «id» ngắn không dấu (ví dụ me, young, clerk) và «role» CHỌN TRONG:\n   ${roleList()}`,
       `   ${narrator} Người kể có id đúng là «me» và có mặt ở hầu hết các cảnh.`,
       '6. Cảnh 1 cho thấy chuyện đang xảy ra cùng điều đáng quan tâm. Giữa truyện phải có việc làm thay đổi tình hình, không phải hồi tưởng kéo dài. Không ép cùng một loại cao trào, cùng một mốc twist hoặc cùng kiểu kết cho mọi tập.',
       '7. Chỉ trả lời DUY NHẤT một khối JSON, không viết thêm câu dẫn hay giải thích, đúng khuôn:',
-      '{"title":"<tiêu đề YouTube tiếng Anh, 45–85 ký tự, cụ thể và gợi tò mò, không theo mẫu câu cố định>","hook":"<1 câu mở đầu hút người xem>","premise":"<ai đang muốn gì và vướng gì>","turn":"<việc hiện tại làm đổi hướng>","payoff":"<hành động cuối và hệ quả>","cast":[{"id":"me","role":"elder_man","note":"<tên, tuổi, nghề, tính cách — tiếng Việt cũng được>"}],"scenes":[{"n":1,"place":"train","tod":"morning","title":"<tên cảnh, 2–6 từ>","summary":"<chuyện gì xảy ra, ai làm gì, 1–2 câu>"}]}',
+      '{"title":"<tiêu đề YouTube tiếng Anh, 45–85 ký tự, cụ thể và gợi tò mò, không theo mẫu câu cố định>","hook":"<1 câu mở đầu hút người xem>","premise":"<ai đang muốn gì và vướng gì>","turn":"<việc hiện tại làm đổi hướng>","payoff":"<hành động cuối và hệ quả>","cast":[{"id":"me","role":"elder_man","note":"<tên, tuổi, nghề, tính cách — tiếng Việt cũng được>"}],"scenes":[{"n":1,"place":"train","tod":"morning","title":"<tên cảnh, 2–6 từ>"' + (film ? ',"silent":true,"pace":"quick"' : '') + ',"summary":"<chuyện gì xảy ra, ai làm gì, 1–2 câu>"}]}',
       ...tail(marker),
       ...(fix ? ['', 'SỬA LỖI – lần trước còn lỗi sau; viết lại ĐỦ toàn bộ khối JSON:', fix] : []),
       '',
@@ -431,7 +444,34 @@
     ].filter((line, index, all) => line !== '' || (index > 0 && all[index - 1] !== '' && index < all.length - 1)).join('\n');
   }
 
+  function filmSceneInstruction(config, outline, { marker = '', range, previous = null, fix = '' }) {
+    const [a,b] = range, seq = outline.scenes.slice(a-1,b);
+    const cast = outline.cast.map(c => c.id + ' / ' + c.role + ' / ' + c.note).join('; ');
+    const prompt = [
+      `Đạo diễn cảnh ${a}–${b} của phim 2D «${outline.title}». Nhân vật: ${cast}.`,
+      `Trục phim: ${outline.premise}; biến cố: ${outline.turn}; hệ quả cuối: ${outline.payoff}. ${recipeOf(outline.storyRecipe)?.direction || ''}`,
+      'Từng cảnh được dàn dựng bằng hành động và góc quay. Chọn góc rộng để thấy việc đang xảy ra, cận tay khi có đạo cụ, cận mặt sau một hành động có hệ quả. Cho nhân vật phản ứng trước khi chuyển góc. Không dùng biểu tượng nổi trên đầu.',
+      'Cảnh im: narration và speaker đều là chuỗi rỗng. Cảnh có lời: một nhân vật đang hiện trong hình nói một câu tiếng Anh 3–24 từ, ghi id trong speaker; ghi narration là câu nói thuần, không có tên, dấu trích hoặc chỉ dẫn sân khấu.',
+      'actor có id, at và 2–5 beats; p là phần trăm thời gian cảnh (0–100), beat đầu p:0. Cho thấy ít nhất một người đổi nét mặt, tư thế hoặc vị trí. Dùng pose walk/walk_bag/walk_cane và at mới khi nhân vật đi. Giữ đồ, chỗ và hướng nhìn giữa các cảnh liền nhau nếu hành động chưa đổi.',
+      `Pose: ${poseList()}. Face: ${faceList()}.`,
+      'Các góc shots: 2–4 góc, p đầu bằng 0, p tăng và cách nhau ít nhất 10, type chọn wide/medium/close/two/insert, focus là id nhân vật. insert chỉ khi có tay/vật đáng nhìn; two cần có hai người.',
+      'sounds: 0–3 hiệu ứng chỉ khi nhìn thấy được hành động, với p khớp hình: steps (đang đi), knock (gõ cửa), notify (điện thoại), cup (đặt cốc), setdown (đặt vật). Không thêm hiệu ứng cho tiện. speechAt là % thời điểm bắt đầu nói, trong 8–48; để khoảng lặng trước và sau lời.',
+      ...[...new Set(seq.map(s => s.place))].map(vocabText),
+      'Trả duy nhất JSON, đúng khuôn:',
+      '{"scenes":[{"n":'+a+',"narration":"","speaker":"","speechAt":20,"actors":[{"id":"me","at":"stand1","beats":[{"p":0,"pose":"stand","face":"think"},{"p":35,"pose":"walk","at":"stand2","face":"neutral"}]}],"shots":[{"p":0,"type":"wide","focus":"me"},{"p":60,"type":"close","focus":"me"}],"sounds":[{"p":40,"kind":"steps"}]}]}',
+      ...tail(marker),
+      ...(previous ? [`NỐI CẢNH LIỀN TRƯỚC: ${JSON.stringify({ place: outline.scenes[a-2]?.place, actors: (previous.actors || []).slice(0,5).map(p => ({ id:p.id, at:p.at, last:p.beats?.at(-1) })) })}`] : []),
+      ...(fix ? ['SỬA: '+fix] : []),
+      'CÁC CẢNH ĐÃ LÊN KẾ HOẠCH:',
+      ...seq.map((s,i)=> `${a+i} | ${s.place} | ${s.tod} | ${s.silent ? 'IM LẶNG' : 'CÓ MỘT CÂU THOẠI'} | ${s.pace} | ${s.summary}`),
+      `CÁC CẢNH CẦN VIẾT BÂY GIỜ: ${a}–${b}.`,
+      marker ? `MSEND${marker}` : ''
+    ];
+    return prompt.filter(Boolean).join('\n');
+  }
+
   function buildScenesInstruction(config, outline, { marker = '', range, previous = null, fix = '' } = {}) {
+    if (isFilm(outline)) return filmSceneInstruction(config, outline, { marker, range, previous, fix });
     const [a, b] = range;
     const cast = outline.cast.map(c => `${c.id} = ${c.role}${c.note ? ` (${c.note})` : ''}`);
     const rows = outline.scenes.map((s, i) => `${i + 1} | ${s.place} | ${s.tod} | ${s.title} | ${s.summary}`);
@@ -471,7 +511,7 @@
   }
 
   function buildTitlesInstruction(script, { marker = '', fix = '' } = {}) {
-    const story = script.scenes.map((s, i) => `${i + 1}. ${s.title || ''}: ${flat(s.narration).slice(0, 110)}`).join('\n');
+    const story = script.scenes.map((s, i) => `${i + 1}. ${s.title || ''}: ${flat(s.action || s.narration).slice(0, 110)}`).join('\n');
     return [
       'Bạn là chuyên gia đặt tiêu đề YouTube cho kênh «The Quiet Years» (truyện đời thường bằng tranh minh họa, khán giả 50–70 tuổi nói tiếng Anh). Dựa vào truyện ở dưới, viết 10 tiêu đề tiếng Anh khác nhau.',
       'QUY TẮC: 45–90 ký tự; cụ thể (nêu đúng khoảnh khắc/chi tiết của truyện), gợi tò mò nhưng KHÔNG đánh lừa, không viết hoa toàn bộ, không emoji; đa dạng khung câu.',
@@ -527,8 +567,14 @@
       used.add(id);
       return { id, role: roleOf(c && c.role, id), note: flat(c && c.note).slice(0, 160), asked: c && c.role };
     }).slice(0, 6);
-    const scenes = (Array.isArray(raw.scenes) ? raw.scenes : []).map(s => ({ place: precisePlace(s), tod: todOf(s && s.tod), title: flat(s && s.title).slice(0, 60), summary: flat(s && s.summary).slice(0, 300), asked: s && s.place })).filter(s => s.summary || s.title);
-    const want = sceneCount(config.minutes);
+    const scenes = (Array.isArray(raw.scenes) ? raw.scenes : []).map(s => ({ place: precisePlace(s), tod: todOf(s && s.tod), title: flat(s && s.title).slice(0, 60), summary: flat(s && s.summary).slice(0, 300), silent: s?.silent, pace: paceOf(s?.pace), asked: s && s.place })).filter(s => s.summary || s.title);
+    const film = isFilm(config), want = film ? filmCount(config.minutes) : sceneCount(config.minutes);
+    if (film) {
+      if (Math.abs(scenes.length-want) > 2) throw fixable('Dàn ý phim có số cảnh không phù hợp.', `Viết đủ ${want} cảnh, hiện có ${scenes.length}. Không lược phần giữa và cuối.`);
+      const quiet = scenes.filter(s => s.silent === true).length;
+      if (scenes.some(s => typeof s.silent !== 'boolean' || words(s.summary) < 5) || quiet < Math.ceil(scenes.length/3) || quiet > Math.floor(scenes.length*2/3))
+        throw fixable('Dàn ý phim thiếu cảnh diễn hoặc chưa cân bằng lời thoại.', 'Mỗi cảnh ghi silent (true/false) và summary có hành động cụ thể. Khoảng một nửa số cảnh không thoại.');
+    }
     if (!flat(raw.title) && !config.topic) throw fixable('Dàn ý thiếu tiêu đề.', 'Thiếu «title»: ghi tiêu đề tiếng Anh của truyện.');
     if (!cast.length) throw fixable('Dàn ý thiếu nhân vật.', 'Thiếu «cast»: liệt kê 1–5 nhân vật, mỗi người có id, role (trong danh sách role), note. Người kể có id «me».');
     const badRole = cast.filter(c => !roleKnown(c.asked));
@@ -540,11 +586,12 @@
     if (!['elder_man', 'elder_woman'].includes(cast.find(c => c.id === 'me').role)) cast.find(c => c.id === 'me').role = config.narrator === 'woman' ? 'elder_woman' : 'elder_man';
     if (config.narrator) cast.find(c => c.id === 'me').role = config.narrator === 'woman' ? 'elder_woman' : 'elder_man';
     const outline = {
+      ...(film ? { mode: 'film2d', minutes: filmMinutes(config.minutes) } : {}),
       storyRecipe: recipeOf(config.storyRecipe)?.id || '',
       premise: flat(raw.premise).slice(0, 230), turn: flat(raw.turn).slice(0, 190), payoff: flat(raw.payoff).slice(0, 190),
       title: flat(raw.title).slice(0, 120) || config.topic, hook: flat(raw.hook).slice(0, 260),
       cast: cast.map(({ id, role, note }) => ({ id, role, note })),
-      scenes: scenes.map(({ place, tod, title, summary }) => ({ place, tod, title, summary }))
+      scenes: scenes.map(({ place, tod, title, summary, silent, pace }) => ({ place, tod, title, summary, ...(film ? {silent,pace} : {}) }))
     };
     const stale = outlineFreshness(outline, config);
     if (stale) throw fixable('Dàn ý tự chọn chưa đủ khác hoặc chưa có diễn biến rõ.', stale);
@@ -567,8 +614,17 @@
       const raw = items.get(n), text = [];
       if (!raw) { missing.push(n); continue; }
       const place = outline.scenes[n - 1] ? outline.scenes[n - 1].place : 'home', P = PLACES[place] || PLACES.home, slots = new Set([...P.seats, ...P.stands]);
+      const film = isFilm(outline), quiet = outline.scenes[n-1]?.silent;
       const w = words(raw.narration);
-      if (w < NARRATION_MIN || w > NARRATION_MAX) text.push(`Cảnh ${n}: lời đọc có ${w} từ, cần ${NARRATION_MIN + 7}–${NARRATION_MAX - 20} từ.`);
+      if (film) {
+        const who = new Set((Array.isArray(raw.actors) ? raw.actors : []).map(a => a?.id));
+        if (quiet ? w !== 0 : w < 3 || w > 24 || !who.has(raw.speaker)) text.push(`Cảnh ${n}: ${quiet ? 'cảnh không thoại phải để narration rỗng' : 'cần một câu 3–24 từ và speaker là người đang có mặt'}.`);
+        const shots = Array.isArray(raw.shots) ? raw.shots : [];
+        if (shots.length < 2 || shots.length > 4 || shots[0]?.p !== 0 || shots.some((sh,i) => !FILM_SHOTS.includes(sh?.type) || !who.has(sh.focus) || !Number.isFinite(sh.p) || sh.p > 90 || (i && sh.p-shots[i-1].p < 10) || (sh.type === 'two' && who.size < 2)) || new Set(shots.map(sh=>sh?.type+'/'+sh?.focus)).size < 2)
+          text.push(`Cảnh ${n}: cần hai góc khác nhau, đúng focus và thời điểm.`);
+        if (!(Array.isArray(raw.actors) ? raw.actors : []).some(a => {const beats = a?.beats; return Array.isArray(beats) && beats.length > 1 && beats.some((k,i) => i > 0 && k && (k.pose !== beats[0]?.pose || k.face !== beats[0]?.face || (k.at && k.at !== (beats[0]?.at || a.at))));}))
+          text.push(`Cảnh ${n}: ít nhất một người phải diễn một hành động hoặc đổi nét mặt.`);
+      } else if (w < NARRATION_MIN || w > NARRATION_MAX) text.push(`Cảnh ${n}: lời đọc có ${w} từ, cần ${NARRATION_MIN + 7}–${NARRATION_MAX - 20} từ.`);
       const actors = Array.isArray(raw.actors) ? raw.actors : [];
       if (!actors.length) text.push(`Cảnh ${n}: thiếu «actors» (ít nhất người kể «me» hoặc một nhân vật có mặt).`);
       const sentences = splitSentences(raw.narration || '').length;
@@ -576,13 +632,16 @@
         const id = slug(a && a.id);
         if (!ids.has(id)) { text.push(`Cảnh ${n}: nhân vật «${a && a.id}» không có trong danh sách (id hợp lệ: ${[...ids].join(', ')}).`); continue; }
         const beats = Array.isArray(a.beats) && a.beats.length ? a.beats : [];
+        if (film && beats.length && beats[0]?.p !== 0) text.push(`Cảnh ${n}: beat đầu của ${id} phải có p:0.`);
         if (!beats.length) text.push(`Cảnh ${n}: ${id} thiếu «beats».`);
         const at = a.at || (beats[0] && beats[0].at);
         if (at && !slots.has(key(at)) && !/^(seat|sofa|chair|bench|stand|door)/.test(key(at))) text.push(`Cảnh ${n}: «at» «${at}» không có trong bối cảnh ${place} (chỗ hợp lệ: ${[...slots].join(', ')}).`);
         for (const bt of beats) {
+          if (!bt || typeof bt !== 'object') { text.push(`Cảnh ${n}: beat không hợp lệ.`); continue; }
+          if (film && (!Number.isFinite(bt.p) || bt.p < 0 || bt.p > 95)) text.push(`Cảnh ${n}: p của beat phải từ 0 tới 95.`);
           if (bt.pose && !poseKnown(bt.pose)) text.push(`Cảnh ${n}: pose «${bt.pose}» không có trong danh sách.`);
           if (bt.face && !faceKnown(bt.face)) text.push(`Cảnh ${n}: face «${bt.face}» không có trong danh sách.`);
-          if (num(bt.s, 0) >= sentences + 1) text.push(`Cảnh ${n}: beat có «s» = ${bt.s} nhưng lời đọc chỉ có ${sentences} câu (đánh số từ 0).`);
+          if (!film && num(bt.s, 0) >= sentences + 1) text.push(`Cảnh ${n}: beat có «s» = ${bt.s} nhưng lời đọc chỉ có ${sentences} câu (đánh số từ 0).`);
         }
       }
       if (text.length) { bad.push(n); issues.push(...text); }
@@ -600,8 +659,9 @@
   function assemble(outline, items) {
     return {
       title: outline.title, hook: outline.hook, cast: outline.cast,
+      ...(isFilm(outline) ? { mode: 'film2d', minutes: outline.minutes } : {}),
       ...(outline.storyRecipe ? { storyRecipe: outline.storyRecipe, premise: outline.premise, turn: outline.turn, payoff: outline.payoff } : {}),
-      scenes: outline.scenes.map((s, i) => Object.assign({}, items.get ? items.get(i + 1) : items[i + 1], { n: i + 1, place: s.place, tod: s.tod, title: s.title })).filter((s, i) => (items.get ? items.get(i + 1) : items[i + 1]))
+      scenes: outline.scenes.map((s, i) => Object.assign({}, items.get ? items.get(i + 1) : items[i + 1], { n: i + 1, place: s.place, tod: s.tod, title: s.title, ...(isFilm(outline) ? { action: s.summary, pace: s.pace } : {}) })).filter((s, i) => (items.get ? items.get(i + 1) : items[i + 1]))
     };
   }
 
@@ -702,7 +762,7 @@
   // ---------------------------------------------------------------- chuẩn hóa kịch bản (thô → dùng được), kèm danh sách cảnh báo
   function normalizeScript(rawScript) {
     const raw = rawScript && typeof rawScript === 'object' ? rawScript : {};
-    const issues = [];
+    const issues = [], film = isFilm(raw);
     const castList = (Array.isArray(raw.cast) ? raw.cast : []).map(c => ({ id: slug(c && c.id), role: roleOf(c && c.role, c && c.id), note: flat(c && c.note) })).filter(c => c.id);
     if (!castList.some(c => c.id === 'me')) castList.unshift({ id: 'me', role: 'elder_man', note: '' });
     const roleById = new Map(castList.map(c => [c.id, c.role]));
@@ -710,7 +770,7 @@
     for (const s of Array.isArray(raw.scenes) ? raw.scenes : []) {
       const n = scenes.length + 1;
       const narration = flat(s && s.narration);
-      if (!narration) { issues.push({ n, text: `Cảnh ${n}: chưa có lời đọc, bỏ qua cảnh này.` }); continue; }
+      if (!s || (!film && !narration)) { issues.push({ n, text: `Cảnh ${n}: chưa có lời đọc, bỏ qua cảnh này.` }); continue; }
       const place = placeOf(s.place), P = PLACES[place];
       const sentences = splitSentences(narration);
       const taken = new Set(), actors = [];
@@ -720,7 +780,7 @@
         if (actors.some(x => x.id === id)) continue;
         let beats = (Array.isArray(a.beats) ? a.beats : []).filter(b => b && typeof b === 'object');
         if (!beats.length) beats = [{ s: 0, pose: a.pose, face: a.face, look: a.look }];
-        beats = beats.slice(0, 8).map(b => ({ s: clamp(Math.round(num(b.s, 0)), 0, sentences.length - 1), at: b.at, pose: poseOf(b.pose || 'stand'), face: faceOf(b.face || 'neutral'), look: b.look ? slug(b.look) : '', fx: fxOf(b.fx), hp: key(b.hp) === 'on' ? 'on' : '' }));
+        beats = beats.slice(0, 8).map(b => ({ s: film ? filmPct(b.p) : clamp(Math.round(num(b.s, 0)), 0, sentences.length - 1), at: b.at, pose: poseOf(b.pose || 'stand'), face: faceOf(b.face || 'neutral'), look: b.look ? slug(b.look) : '', fx: fxOf(b.fx), hp: key(b.hp) === 'on' ? 'on' : '' }));
         beats.sort((p, q) => p.s - q.s);
         const seen = new Set(); beats = beats.filter(b => !seen.has(b.s) && seen.add(b.s));
         beats[0].s = 0;
@@ -740,7 +800,7 @@
           if (POSES[pose].sit && !cur.seat) pose = STAND_OF[pose] || 'stand';
           const out = { s: b.s, at: cur.name, pose, face: b.face };
           if (b.look && b.look !== slug(id)) out.look = b.look;
-          if (b.fx) out.fx = b.fx;
+          if (b.fx && !film) out.fx = b.fx;
           if (b.hp) out.hp = 'on';
           if (pose === 'hold_photo') out.hold = 'photo';
           return out;
@@ -750,27 +810,51 @@
       if (!actors.length) { actors.push({ id: 'me', role: roleById.get('me'), keys: [{ s: 0, at: slotFor(place, 'stand2').name, pose: 'stand', face: 'neutral' }] }); issues.push({ n, text: `Cảnh ${n}: chưa có nhân vật nào, thêm người kể đứng yên.` }); }
       const fixedLook = actors.map(x => ({ ...x, keys: x.keys.map(k => (k.look && !actors.some(o => o.id === k.look) && k.look !== 'left' && k.look !== 'right') ? (({ look, ...rest }) => rest)(k) : k) }));
       const w = words(narration);
-      if (w < NARRATION_MIN - 12) issues.push({ n, text: `Cảnh ${n}: lời đọc chỉ ${w} từ (hơi ngắn).` });
+      if (!film && w < NARRATION_MIN - 12) issues.push({ n, text: `Cảnh ${n}: lời đọc chỉ ${w} từ (hơi ngắn).` });
       scenes.push({
         n, place, tod: todOf(s.tod), title: flat(s.title).slice(0, 60), narration, cam: camOf(s.cam), mood: moodOf(s.mood),
-        extras: place === 'train' ? clamp(Math.round(num(s.extras, 3)), 0, 6) : 0, actors: fixedLook
+        extras: place === 'train' ? clamp(Math.round(num(s.extras, film ? 0 : 3)), 0, 6) : 0, actors: fixedLook,
+        ...(film ? {
+          action: flat(s.action).slice(0, 300), pace: paceOf(s.pace), speaker: fixedLook.some(a=>a.id===s.speaker) ? s.speaker : '',
+          speechAt: clamp(num(s.speechAt, 20), 8, 48),
+          shots: (Array.isArray(s.shots) ? s.shots : []).filter(x=>x && FILM_SHOTS.includes(x.type)).slice(0,4).map(x=>({p:clamp(filmPct(x.p),0,90),type:x.type,focus:slug(x.focus)})),
+          sounds: (Array.isArray(s.sounds) ? s.sounds : []).filter(x=>x && FILM_SOUNDS.includes(x.kind)).slice(0,3).map(x=>({p:clamp(filmPct(x.p),0,95),kind:x.kind}))
+        } : {})
       });
     }
-    const script = { title: flat(raw.title).slice(0, 120) || 'Untitled story', hook: flat(raw.hook).slice(0, 260), lang: 'en', cast: castList, scenes };
+    const script = { title: flat(raw.title).slice(0, 120) || 'Untitled story', hook: flat(raw.hook).slice(0, 260), lang: 'en', cast: castList, scenes, ...(film ? { mode: 'film2d', minutes: filmMinutes(raw.minutes) } : {}) };
     return { script, issues };
   }
 
   // ---------------------------------------------------------------- dòng thời gian cho bộ vẽ
   // durations[i] = số giây lời đọc thật của cảnh i (giọng nói); thiếu thì ước lượng theo số từ. Mỗi cảnh = LEAD + lời đọc + TAIL.
   // envs[i] = đường lớn-nhỏ của lời đọc cảnh i ({ fps, v:[0..1] }, đo từ file giọng thật) để nhép miệng; thiếu thì bộ vẽ tự giả nhịp.
+  function filmTiming(scenes, durations, fps, minutes) {
+    const target = filmMinutes(minutes) * 60 * fps;
+    const plans = scenes.map((sc,i)=>{
+      const spoken = sc.narration ? (durations[i] > 0 ? durations[i] : estimateSpoken(sc.narration)) : 0;
+      const leadPct = (sc.speechAt || 20) / 100;
+      const floor = Math.ceil(fps * Math.max(4, (spoken + .8)/(1 - leadPct)));
+      return { spoken, leadPct, floor, weight: sc.pace === 'quick' ? .66 : sc.pace === 'linger' ? 1.34 : 1 };
+    });
+    const extra = Math.max(0,target-plans.reduce((a,x)=>a+x.floor,0));
+    const weight = plans.reduce((a,x)=>a+x.weight,0);
+    let cum = 0, used = 0;
+    return plans.map(x=>{
+      cum += x.weight; const end = Math.round(extra*cum/weight);
+      const dur = (x.floor + end-used)/fps; used=end;
+      return { dur, spoken:x.spoken, lead:x.spoken ? dur*x.leadPct : 0 };
+    });
+  }
   function compile(script, { durations = [], fps = FPS, style = 'flat', envs = [] } = {}) {
     const CAM_CYCLE = ['push', 'pan_r', 'pull', 'push', 'pan_l', 'pull'];
     const scenes = [], eras = [];
+    const film = isFilm(script), timing = film ? filmTiming(script.scenes, durations, fps, script.minutes) : [];
     let t = 0, auto = 0;
     script.scenes.forEach((sc, i) => {
-      const spoken = durations[i] > 0 ? durations[i] : estimateSpoken(sc.narration);
-      const dur = LEAD + spoken + TAIL;
-      const sentences = splitSentences(sc.narration), times = sentenceTimes(sentences, spoken);
+      const spoken = film ? timing[i].spoken : durations[i] > 0 ? durations[i] : estimateSpoken(sc.narration);
+      const dur = film ? timing[i].dur : LEAD + spoken + TAIL, lead = film ? timing[i].lead : LEAD;
+      const sentences = film && !sc.narration ? [] : splitSentences(sc.narration), times = sentenceTimes(sentences, spoken);
       const captions = [];
       sentences.forEach((sen, k) => {
         const pieces = captionPieces(sen), tot = pieces.reduce((a, p) => a + p.length, 0) || 1;
@@ -779,7 +863,7 @@
           const p = pieces[pi], last = k === sentences.length - 1 && pi === pieces.length - 1;
           const a0 = times[k].t0 + (times[k].t1 - times[k].t0) * acc / tot; acc += p.length;
           const a1 = times[k].t0 + (times[k].t1 - times[k].t0) * acc / tot;
-          captions.push({ t0: +(t + LEAD + a0).toFixed(3), t1: +(Math.min(t + dur - .1, t + LEAD + a1 + (last ? .5 : 0))).toFixed(3), text: p });
+          captions.push({ t0: +(t + lead + a0).toFixed(3), t1: +(Math.min(t + dur - .1, t + lead + a1 + (last ? .5 : 0))).toFixed(3), text: p, ...(film && sc.speaker ? {says:sc.speaker,quote:true} : {}) });
         }
       });
       const focus = (sc.actors.find(a => a.id === 'me') || sc.actors[0] || {}).id;
@@ -787,7 +871,7 @@
       const actors = sc.actors.map(a => ({
         id: a.id, role: a.role,
         keys: a.keys.map((k, j) => {
-          const start = j === 0 ? 0 : Math.max(0, LEAD + times[Math.min(k.s, times.length - 1)].t0 - 0.2);
+          const start = j === 0 ? 0 : film ? dur*k.s/100 : Math.max(0, LEAD + times[Math.min(k.s, times.length - 1)].t0 - 0.2);
           const out = { f: +clamp(start / dur, 0, .98).toFixed(4), at: k.at, pose: k.pose, face: k.face };
           if (k.look) out.look = k.look;
           if (k.fx) { out.fx = k.fx; out.fxDur = 1.9; }
@@ -800,24 +884,30 @@
         t0: +t.toFixed(3), t1: +(t + dur).toFixed(3), place: sc.place, tod: sc.tod, mood: sc.mood || '', cam: { mode: cam, focus, amount: cam === 'push' || cam === 'pull' ? 0.16 : 0 },
         extras: sc.extras || 0, actors, captions, noFadeIn: i === 0, noFadeOut: i === script.scenes.length - 1
       };
-      const details = detailShots(sentences, times, t, spoken, script.title);
+      if (film) {
+        scene.noFadeIn = scene.noFadeOut = true;
+        scene.film = true;
+        scene.shotPlan = sc.shots;
+        scene.sounds = sc.sounds;
+      }
+      const details = film ? [] : detailShots(sentences, times, t, spoken, script.title);
       if (details.length) scene.details = details;
       scene.coverage = i % 4;
-      if (i === 0) scene.opening = true;
+      if (!film && i === 0) scene.opening = true;
       const env = envs[i];
-      if (env && env.v && env.v.length > 4 && env.fps > 0) scene.env = { t0: +(t + LEAD).toFixed(3), fps: env.fps, v: env.v };
+      if (env && env.v && env.v.length > 4 && env.fps > 0) scene.env = { t0: +(t + lead).toFixed(3), fps: env.fps, v: env.v };
       scenes.push(scene);
-      eras.push({ t0: +t.toFixed(3), dur: +dur.toFixed(3), title: sc.title });
+      eras.push({ t0: +t.toFixed(3), dur: film ? dur : +dur.toFixed(3), title: sc.title, ...(film ? {lead,place:sc.place} : {}) });
       t += dur;
     });
     // biển tên chương: giống mốc chương trong mô tả YouTube (≥ 75 giây một chương, không sát cuối video)
     let last = 0, chap = 0;
-    scenes.forEach((sc, i) => {
+    if (!film) scenes.forEach((sc, i) => {
       const title = eras[i].title;
       if (i === 0) { sc.opening = true; return; }
       if (sc.t0 - last >= 75 && title && t - sc.t0 > 40) { last = sc.t0; sc.chapter = { n: ++chap, title }; sc.opening = true; }
     });
-    return { W: 1920, H: 1080, fps, visualSeed: storySeed(script.title), total: +t.toFixed(3), scenes, eras, introEnd: 0.04, lead: LEAD, style: STYLE_IDS.includes(style) ? style : 'flat', title: script.title, byline: BYLINE };
+    return { W: 1920, H: 1080, fps, visualSeed: storySeed(script.title), total: +t.toFixed(3), scenes, eras, introEnd: film ? 0 : 0.04, lead: LEAD, ...(film ? {mode:'film2d'} : {}), style: STYLE_IDS.includes(style) ? style : 'flat', title: script.title, byline: BYLINE };
   }
 
   const mmss = s => { const m = Math.floor(s / 60); return `${m}:${String(Math.floor(s % 60)).padStart(2, '0')}`; };
@@ -840,6 +930,7 @@
     MIN_MINUTES, MAX_MINUTES, DEFAULT_MINUTES, SCENE_SECONDS, BATCH, NARRATION_MIN, NARRATION_MAX, LEAD, TAIL, FPS,
     ROLES, ROLE_ALIAS, FACES, FACE_ALIAS, POSES, POSE_ALIAS, PLACES, PLACE_ALIAS, FX, CAMS, TODS, CATEGORIES, categoryOf,
     STORY_DECK, recipeOf, storyHistory, selectRecipe,
+    FILM_SHOTS, FILM_SOUNDS, filmMinutes, filmCount, filmTiming, isFilm,
     STYLE_IDS, options, problems, sceneCount, words, flat, splitSentences, sentenceTimes, captionPieces, estimateSpoken,
     placeOf, roleOf, poseOf, faceOf, camOf, todOf, slotFor,
     buildOutlineInstruction, buildScenesInstruction, buildTitlesInstruction, extractJson, parseOutline, parseScenes, checkScenes, fixText, assemble, parseTitles,
