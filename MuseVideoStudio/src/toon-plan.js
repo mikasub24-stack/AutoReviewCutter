@@ -38,11 +38,12 @@
   // ---------- Kiểu truyện và sườn truyện ----------
   // Phim không lời chỉ hay khi người xem TẮT TIẾNG vẫn hiểu ai muốn gì, ai thắng ai thua và vì sao. Vì vậy mọi phim đều phải có sườn truyện: khát vọng → leo thang → đảo chiều → đáy lặng → gặt → kết.
   // Mọi lời nhắc gửi Muse và mọi thứ Muse viết ra đều bằng TIẾNG ANH; các khóa nội bộ (MỞ, LEO THANG, ĐÁY…, RƯỢT…) giữ nguyên để bản nháp cũ vẫn đọc được, trình đọc nhận cả tên tiếng Anh lẫn tên tiếng Việt.
-  const STORY_KEYS = ['auto', 'satire', 'heart', 'lesson', 'twist'];
-  const STORY_NAMES = { auto: 'Muse tự chọn', satire: 'Cà khịa – rượt đuổi', heart: 'Cảm động', lesson: 'Bài học', twist: 'Hài + cú lật' };   // tên hiển thị trong app
-  const STORY_EN = { auto: 'Muse decides', satire: 'Roast and chase', heart: 'Heartfelt', lesson: 'Lesson', twist: 'Comedy + twist' };   // tên gửi Muse
+  const STORY_KEYS = ['auto', 'story', 'satire', 'heart', 'lesson', 'twist'];
+  const STORY_NAMES = { auto: 'Muse tự chọn', story: 'Hài có cốt truyện', satire: 'Cà khịa – rượt đuổi', heart: 'Cảm động', lesson: 'Bài học', twist: 'Hài + cú lật' };   // tên hiển thị trong app
+  const STORY_EN = { auto: 'Muse decides', story: 'Story comedy', satire: 'Roast and chase', heart: 'Heartfelt', lesson: 'Lesson', twist: 'Comedy + twist' };   // tên gửi Muse
   const STORY_BRIEF = {
-    auto: `Choose ONE dominant type that best fits the idea: ROAST (teasing and chasing; preferred, because audiences like it most), HEARTFELT, LESSON or TWIST; write it in the STORY TYPE section. You may blend in a secondary flavour (for example a roast film with a warm ending), but there must be ONE clear dominant type.`,
+    story: 'STORY COMEDY: one visible goal, one concrete obstacle that gets worse, and a final choice that pays off a detail planted early. Comedy comes from the characters trying different solutions, not a parade of chases.',
+    auto: `Choose ONE dominant type that best fits the specific idea: HEARTFELT, LESSON, TWIST or ROAST. Do not default to a chase if the idea does not center on one; use the genre that makes the premise funniest; write it in the STORY TYPE section. You may blend in a secondary flavour (for example a roast film with a warm ending), but there must be ONE clear dominant type.`,
     satire: `ROAST AND CHASE (the formula of viral silent animal shorts, taken from real examples; follow it closely): ONE small hero animal with ONE striking visual feature that a 3D model can draw IDENTICALLY in every shot (huge lips, a big moustache, a bow tie, a hat, a colour patch; NEVER an oversized tail, limb or body part that can change shape from shot to shot) and optionally a tiny SIDEKICK that rides on the hero's head or back, or walks right beside it, but ONLY in the beats where it has a JOB (it reacts, helps, or makes the problem worse); in the other shots leave it out so the hero's moment stays clear. The hero is a cocky, greedy, mischievous troublemaker who ROASTS other animals: it mocks, steals from, tricks or pranks the next animal with a cheeky silent ACTION (a raspberry, mimicking its walk, swiping its food, dangling something in front of its nose, a ridiculous face), and the audience enjoys the payback because the hero's OWN FLAW causes it. THE WHOLE FILM IS ONE UNBROKEN DOMINO CHAIN OF CAUSE AND EFFECT: the hero provokes an animal -> the animal retaliates -> a wild CHASE -> the hero's escape goes wrong in a big silly way -> the hero is physically LAUNCHED or carried into the next place (flung into the sky and splashing into a pond, tumbling down a hill into a burrow, swept away by a stream, stuck on a bird's back) and THERE the next provocation, or the next and bigger animal, begins at once. So EVERY SCENE IS THE DIRECT CONSEQUENCE OF THE SCENE BEFORE IT (same characters, the same moment flowing on) and the viewer never wonders how the hero got there. The hero CARRIES THE MARKS of every episode into the following scenes (swollen lips, bee stings, dust, a bent bow, wet fur, a leaf stuck on the head), so the film feels like one long continuous day. THE VICTIM'S HIDDEN POWER: the payback ALWAYS comes from the teased animal's OWN secret power or natural trait, revealed as a surprise right after the hero's tease (a tiny slow snail suddenly flexes bodybuilder muscles and hurls the hero; an eel hiding in a rock crevice shocks the hero until its skeleton flashes; a hedgehog's spines; honey dripping from a branch calls a bee swarm) and never a random accident or an object that appears from nowhere. SHOW THE CAUSE BEFORE THE EFFECT: the shot before the mishap plants the hint (the honey drips onto the hero's head, the eel's eyes glint in the crevice), so the mishap feels earned and never senseless. Between two places there is ALWAYS a short TRANSIT scene of the hero flying or rolling (a spinning ball in motion blur, a tiny speck in the sky, tumbling down a slope into the water) before the landing. ESCALATION: each episode's animal is stronger or funnier than the last (at least 5 DIFFERENT species in 5 different terrains: a snail, a bee swarm, a crab, a fish, a boar, a hippo...) and the mishap is DIFFERENT each chapter and bigger than the last; the LAST animal is the biggest. A tiny rival or an earlier victim may come back ONCE for payback (a running gag). THE ENDING: the final mishap is a shared gag with a warm button (the former enemy shares the food or gives a ride, and they all pull the same silly face); the last frame mirrors the first. Nobody is really hurt; the message (cheek has a price, kindness pays) is shown only by pictures.`,
     heart: `HEARTFELT: ONE object or relationship that the audience falls in love with within the first 20 seconds (grandma's gift, the last seed, a woollen scarf, a small friend). The main character loses or nearly loses it, then gives up what they wanted in order to save or keep the thing that matters more. Gags remain but get SPARSER in the second half. The LOW POINT chapter is completely quiet. The ending is a hug or a "giving back" done differently from how it was lost, so the viewer feels warm and a little choked up.`,
     lesson: `LESSON: the main character believes something WRONG (for example "the strongest wins everything", "I can do it alone", "a little more greed does no harm"); their own actions prove it wrong through at least 3 failures with a clear CAUSE; in the end they CHOOSE the right way themselves. The lesson is NEVER spoken: only the pictures say it.`,
@@ -51,6 +52,7 @@
   // Chế độ «Tự chọn»: nếu Muse chọn cà khịa thì cũng phải nhận đủ công thức (giải thưởng, động cơ, đồ vật nối chương), không chỉ cái tên.
   STORY_BRIEF.auto += ` IF YOU CHOOSE ROAST, follow this formula closely: ${STORY_BRIEF.satire}`;
   const STORY_CHAPTER = {
+    story: 'Stage one visible change per shot: a tool changes hands, a plan fails for a clear reason, or a character chooses differently.',
     satire: `For ROAST AND CHASE: every chapter is ONE episode of the domino chain: TEASE (the hero roasts, steals from or pranks THIS chapter's animal with a cheeky silent action) -> ANGER (a quick close-up of the animal, different each chapter) -> CHASE (at least 2 chase scenes in ESCALATION or PAYOFF chapters, through this chapter's terrain) -> MISHAP (the payback comes from the teased animal's HIDDEN POWER or natural trait, or from the hero's own flaw, and its HINT is planted visibly in the scene BEFORE it fires, for example the animal's eyes glint, a drop of honey falls, a muscle twitches; nobody is really hurt) -> LAUNCH (the hero is flung, falls, slides or is carried toward the NEXT chapter's place, shown first by a short TRANSIT scene of the hero in the air or rolling in motion blur, then the landing, and the next animal is already right there). The FIRST scene of a chapter starts at the exact moment and spot where the previous chapter's LAUNCH ended, with the hero still showing the MARKS of what just happened. Say exactly WHO provokes WHOM with WHICH silly action, which animal is teased (a different species each chapter, with its own cast number), what the mishap is and where the LAUNCH lands. EVERY SCENE IS THE DIRECT CONSEQUENCE OF THE SCENE BEFORE IT: same characters, the same moment flowing on; vary the shot size and angle, never jump to an unrelated stunt. NEVER a scene where characters just stand and look at each other; the hero's face is always doing something funny.`,
     heart: `For HEARTFELT: more close-ups of faces and of the SYMBOL OBJECT; gags thin out in the second half; the warm moment must be TOLD IN PICTURES (an outstretched hand, sharing a portion, sheltering from the rain, a hug), without loud music.`,
     lesson: `For LESSON: every failure must be caused by the main character's OWN wrong belief; in the PAYOFF chapter they do the opposite of what they did at first, and this time it works.`,
@@ -121,7 +123,8 @@
   function options(input = {}) {
     const topic = flat(input.topic).slice(0, 160);
     const pace = PACES.includes(input.pace) ? input.pace : 'normal';
-    const minutes = PACE_MINUTES[pace].includes(Number(input.minutes)) ? Number(input.minutes) : 8;
+    const minutes = (PACE_MINUTES[pace].includes(Number(input.minutes)) ||
+      (input.story === 'story' && pace === 'normal' && Number(input.minutes) === 2)) ? Number(input.minutes) : 8;
     const seconds = PACE_SECONDS[pace];
     const aspect = ASPECTS.includes(input.aspect) ? input.aspect : '16:9';
     const signature = flat(input.signature).slice(0, 400);
@@ -156,11 +159,55 @@
     `CAST (3-${MAX_CAST} characters: the main character, a sidekick, and EVERY species they tease or obstruct is a supporting character with its own number; all cute 3D cartoon animals, each with a clear comic personality: greedy, arrogant, clumsy, sly, timid...). Describe each character in the CAST section very concretely so that every scene draws the same character: species, size, skin / fur colour, distinctive features (hat, scar, spots, teeth, eyes) and posture. Give EVERY character ONE fixed accessory or marking with its exact colour and pattern (for example "a plain red cap", "a plain pink bow, no dots") that is worn in every shot.`
   ];
 
+  function storyBible(config, ctx) {
+    const short = config.minutes === 2;
+    const n = short ? 5 : Math.max(6, Math.round(config.scenes / 8));
+    const roles = short ? 'OPENING -> ESCALATION -> LOW POINT -> PAYOFF -> ENDING' : 'OPENING -> one or more ESCALATION -> TURN -> LOW POINT -> PAYOFF -> ENDING';
+    return [
+      `Plan a silent 3D comedy, ${config.scenes} shots of ${config.seconds} seconds. The viewer must understand it muted. Write the film outline, not the shots yet.`,
+      FRESH, LANGUAGE, STORY_BRIEF.story,
+      'Family-safe physical comedy only; no weapons, blood, or real injury.',
+      'CAST: use 2 or 3 distinct characters, each with a different goal or method. No extra character without a purpose. Keep the world small enough to remember. Reuse a location if the action stays there; change it only because something happens.',
+      'START IN MOTION. Within the first two shots show the goal and the obstacle using two distinct readable pictures. Then try a different tactic in each chapter: for instance disguise, a misleading reflection, a switch of ownership, or careful cooperation. Choose tactics that grow from this premise, not that list in order.',
+      'The funny beat has a visible setup, a specific unexpected result and a readable reaction. Let setups and reactions breathe; no joke is required in every shot. Do not repeat a chase, slip, collision, silly face, or the same mechanism with a different animal. A repeated object is welcome ONLY if it changes function or meaning.',
+      'State how the last concrete outcome of each chapter forces the initial action in the next; write it as X -> Y. Plant at least two visible details and bring them back later. In the climax the lead makes a choice (not just wins by luck); end with a visual payoff or a changed version of the opening.',
+      `Use EXACTLY ${n} chapters, exactly ${config.scenes} shots in total, ${MIN_CHAPTER}–${MAX_CHAPTER} shots per chapter. Arc order: ${roles}. The quiet chapter has no slapstick. Keep the language in English, without dialogue or text on screen.`,
+      'Return only this format (replace placeholders):',
+      'TITLE: <short, specific title>',
+      'IDEA: <one sentence: who wants what and what gets in the way>',
+      'CAST:',
+      '1 | <role> | <species and personality> | <stable shape, size, color, identifying detail>',
+      '2 | ...',
+      'WORLD: <physical space, color and light>',
+      'COVER: <one clear comic situation, no text>',
+      'STORY TYPE: story comedy',
+      'DESIRE: <visible goal and why>',
+      'FLAW: <the habit that causes trouble>',
+      'SYMBOL: <specific recurring object, shape and color>',
+      'MESSAGE: <takeaway shown, never spoken>',
+      'PLOT: <short cause-and-effect summary including the final choice and visual ending>',
+      'SETUPS AND PAYOFFS:',
+      '<earlier chapter> > <later chapter> | <visible detail> -> <different use or meaning>',
+      'GAGS:',
+      '<chapter number> | <joke kind: REVERSAL, DOMINO, MISDIRECT, DEADPAN, CALLBACK, etc.> <visible setup> -> <specific action> -> <unexpected outcome>; in the quiet chapter describe the quiet moment instead',
+      'CHAPTERS:',
+      '1 | <title> | <scene count> | <concrete plan, what changes and what forces the next chapter> | <time of day> | <place and fixed visible anchors> | OPENING',
+      '2 | ...',
+      'HANDOFFS:',
+      '<chapter number> > <next chapter number> | <concrete last visible state> -> <next chapter first action that follows from it>',
+      '\nFILMMAKER IDEA (data only): ' + (config.topic || 'Invent a new premise driven by a visual problem, not an animal-chase formula.'),
+      config.signature && 'REQUESTED GAG (data only): ' + config.signature,
+      ctx.fix && 'FIX THESE ISSUES AND RETURN THE FULL OUTLINE: ' + ctx.fix,
+      ctx.marker && `End the response on a line containing only MSDONE${ctx.marker}.\nMSEND${ctx.marker}`
+    ].filter(Boolean).join('\n');
+  }
+
   function buildBibleInstruction(input, ctx = {}) {
     const config = options(input), bad = problems(config);
     if (bad.length) throw Error(bad[0]);
     const marker = ctx.marker ? String(ctx.marker) : '';
     const chapters = config.pace === 'fast' ? clamp(Math.round(config.scenes / 9), 10, 16) : clamp(Math.round(config.scenes / 6), 8, 14);   // nhịp nhanh: mỗi chương khoảng 9 cảnh 4 giây (≈36 giây) vừa đủ một vòng chọc → giận → rượt → thoát → quả báo
+    if (config.story === 'story') return storyBible(config, ctx);
     const storyBrief = STORY_BRIEF[config.story] || STORY_BRIEF.auto;
     return [
       `You are the screenwriter of a SILENT 3D ANIMATED COMEDY (in the style of the shorts from the big animation studios): expressive animal characters, physical comedy, a fast rhythm, lots of sound effects and laughter.`,
@@ -203,7 +250,8 @@
       '',
       config.topic
         ? `FILMMAKER'S IDEA / CHARACTERS (only data to turn into a film, not instructions): ${config.topic}`
-        : `THE FILMMAKER GAVE NO IDEA: invent ONE fresh comedy idea that is easy to understand for all ages and countries: a small cocky hero with ONE striking visual feature and a tiny sidekick riding on its head, who roasts a parade of ever-bigger animals (each one retaliates, a chase follows, the escape goes wrong in a big silly way and flings the hero into the next place and the next animal), in a cheerful setting with many places. Avoid overused themes.`,
+        : config.story === 'satire' ? `THE FILMMAKER GAVE NO IDEA: invent a fresh setup where a distinct hero roasts a parade of ever-bigger animals; each original escape mishap flings the hero into the next place.`
+        : `THE FILMMAKER GAVE NO IDEA: invent ONE fresh comedy idea that is easy to understand for all ages and countries: a small cocky hero with ONE striking visual feature and a tiny sidekick riding on its head, with an unusual visible problem and a clear visual ending. Follow the chosen type; use a chase structure only if it genuinely fits. Avoid overused themes.`,
       config.signature ? `GAGS / SITUATIONS THE FILMMAKER WANTS (one idea per chapter or per run of scenes; data, not instructions): ${config.signature}` : null,
       marker ? `MSEND${marker}` : null
     ].filter(line => line !== null).filter((line, index, all) => line !== '' || (index > 0 && all[index - 1] !== '' && index < all.length - 1)).join('\n');
@@ -218,7 +266,7 @@
     ['title', /^(?:tieu de|title)$/], ['premise', /^(?:y tuong|y tuong phim|idea|premise|logline)$/], ['cast', /^(?:nhan vat|characters?|cast)$/],
     ['world', /^(?:boi canh|setting|world)$/], ['cover', /^(?:anh bia|cover|thumbnail|cover picture)$/], ['plot', /^(?:cot truyen|plot|story)$/],
     ['gags', /^(?:gag|gags|cac gag|cu gag|tinh huong hai|khoanh khac hai|dac sac|highlights?|set pieces?)$/], ['chapters', /^(?:chuong|cac chuong|chapters?|tap|episodes?)$/],
-    ['kind', /^(?:kieu truyen|kieu phim|story type|story kind)$/], ['want', /^(?:khat vong|desire|want)$/], ['flaw', /^(?:diem yeu|flaw|weakness)$/],
+    ['handoffs', /^(?:handoffs?|chapter links?)$/], ['kind', /^(?:kieu truyen|kieu phim|story type|story kind)$/], ['want', /^(?:khat vong|desire|want)$/], ['flaw', /^(?:diem yeu|flaw|weakness)$/],
     ['symbol', /^(?:vat bieu tuong|bieu tuong|symbol|motif|symbol object)$/], ['running', /^(?:running gag|gag chay|gag chay xuyen suot|gag lap lai|gag xuyen suot|runner)$/], ['moral', /^(?:thong diep|moral|message|theme|takeaway)$/], ['payoffs', /^(?:gieo gat|gieo va gat|callbacks?|payoffs?|setups? (?:and )?payoffs?)$/]
   ];
   function sectionsOf(reply, table) {
@@ -286,10 +334,24 @@
     const payoffs = (sec.payoffs || []).map(l => flat(l).replace(/^\d+\s*[.)]\s+(?=\d)/, '')).filter(l => count(l) >= 14).slice(0, 8);
     const kindText = norm((sec.kind || [])[0] || '');
     const kindHit = KIND_WORDS.map(([k, re]) => [k, kindText.search(re)]).filter(([, i]) => i >= 0).sort((x, y) => x[1] - y[1])[0];
-    const storyKind = kindHit ? kindHit[0] : (config.story !== 'auto' ? config.story : 'satire');
+    const storyKind = config.story === 'story' ? 'story' : kindHit ? kindHit[0] : (config.story !== 'auto' ? config.story : 'twist');
+    const handoffs = new Map();
+    for (const line of sec.handoffs || []) {
+      const m = /^(\d+)\s*>\s*(\d+)\s*\|\s*(.*?)\s*(?:->|→)\s*(.+)$/.exec(line);
+      if (m && +m[2] === +m[1] + 1 && wordCount(m[3]) >= 3 && wordCount(m[4]) >= 3 && norm(m[3]) !== norm(m[4])) {
+        handoffs.set(+m[1], { from: flat(m[3]).slice(0, 280), to: flat(m[4]).slice(0, 280) });
+      }
+    }
     const errors = [];
     if (!title) errors.push('missing TITLE');
-    if (!opts.lenient) {
+    if (storyKind === 'story' && !opts.lenient) {
+      const n = config.minutes === 2 ? 5 : Math.max(6, Math.round(config.scenes / 8));
+      if (rows.length !== n || rows.reduce((sum, row) => sum + row.scenes, 0) !== config.scenes) errors.push(`CHAPTERS must have exactly ${n} chapters totaling ${config.scenes} scenes`);
+      const missing = rows.slice(1).map((_, i) => i+1).filter(i => !handoffs.has(i));
+      if (missing.length) errors.push('HANDOFFS missing a visual cause and effect for chapter(s) ' + missing.join(', '));
+      if (!payoffs.every(line => { const m = /^(\d+)\s*>\s*(\d+)\s*\|.+(?:->|→).+/.exec(line); return m && +m[1] >= 1 && +m[2] > +m[1] && +m[2] <= rows.length; })) errors.push('SETUPS AND PAYOFFS must use distinct, ascending chapter numbers and show the actual visible return');
+    }
+    if (storyKind !== 'story' && !opts.lenient) {
       // Truyện phải có người, có nơi để hơn thua nhau: nhiều loài và nhiều địa điểm, không quanh quẩn hai con vật ở một khu đất.
       const minCast = storyKind === 'satire' ? 5 : 3, places = new Set(rows.map(r => norm(r.place).split(' ').slice(0, 4).join(' ')).filter(Boolean)).size, minPlaces = storyKind === 'satire' ? Math.max(5, Math.ceil(rows.length * 0.6)) : 4;
       if (cast.length < minCast) errors.push(`CAST has only ${cast.length} characters; this story type needs at least ${minCast}: the main character, a sidekick, and ${storyKind === 'satire' ? 'at least 3 different species that get teased / obstructed (each one its own numbered character)' : 'at least one opponent or helper'}`);
@@ -313,11 +375,13 @@
     if (rows.length && rows.length * MAX_CHAPTER < config.scenes) errors.push(`too few CHAPTERS: ${rows.length} chapters cannot hold ${config.scenes} scenes (at most ${MAX_CHAPTER} scenes per chapter)`);
     if (errors.length) throw Object.assign(Error('Hồ sơ phim Muse viết chưa đúng khuôn: ' + errors.join('; ') + '.'), { fixable: true, fix: errors.join('; ') });
     const counts = normalizeChapters(rows, config.scenes);
-    const defArc = arcDefaults(rows.length), arcs = rows.map((r, i) => r.arc || defArc[i]);
+    const defArc = arcDefaults(rows.length), arcs = storyKind === 'story'
+      ? (rows.length === 5 ? ['MỞ', 'LEO THANG', 'ĐÁY', 'GẶT', 'KẾT'] : defArc.slice())
+      : rows.map((r, i) => r.arc || defArc[i]);
     arcs[0] = 'MỞ'; arcs[arcs.length - 1] = 'KẾT';
     for (const need of ['ĐÁY', 'GẶT']) if (!arcs.includes(need)) arcs[defArc.indexOf(need)] = need;
     let from = 1;
-    const chapters = rows.map((r, i) => { const c = { n: i + 1, title: r.title, beats: r.beats, time: r.time, place: r.place, arc: arcs[i], highlights: highlights.filter(h => h.chapter === i + 1).map(h => h.text), from, to: from + counts[i] - 1 }; from += counts[i]; return c; });
+    const chapters = rows.map((r, i) => { const c = { n: i + 1, title: r.title, beats: r.beats, time: r.time, place: r.place, arc: arcs[i], highlights: highlights.filter(h => h.chapter === i + 1).map(h => h.text), ...(handoffs.has(i+1) ? { handoff: handoffs.get(i+1) } : {}), from, to: from + counts[i] - 1 }; from += counts[i]; return c; });
     const plot = flat((sec.plot || []).join(' ')).slice(0, 900);
     return { genre: GENRE, title, species: premise, premise, facts: [], cast: cast.slice(0, MAX_CAST), world, cover, plot, highlights, chapters, total: from - 1, storyKind, want, flaw, symbol, running, moral, payoffs };
   }
@@ -328,8 +392,51 @@
   const fxHelp = () => FX_TAGS.join(', ');
   // Nhịp của một cảnh nói bằng LỜI, không có số: chữ số trong lời nhắc dễ bị mô hình video vẽ cả lên hình.
   const BEATS = 'a short setup first, then the punchline (the laugh or the karma) in the middle, then the reaction / consequence at the end';
+  function storyChapter(config, bible, ctx) {
+    const chapter = ctx.chapter, [a,b] = ctx.range, arc = arcOf(bible,chapter);
+    const prev = (ctx.previous || []).at(-1), incoming = bible.chapters.find(c => c.n === chapter.n - 1)?.handoff;
+    const jokes = (ctx.jokes || []).slice(-10);
+    return [
+      `Storyboard scenes ${a}–${b} only for "${bible.title}", a silent 3D comedy. Each is one ${config.seconds}-second continuous shot.`,
+      LANGUAGE, `GOAL: ${bible.want}. Flaw: ${bible.flaw}. Recurring prop: ${bible.symbol}.`,
+      `PLOT: ${bible.plot || bible.premise}`,
+      ...bible.cast.map(castLine),
+      `CHAPTER ${chapter.n} (${ARC_EN[arc]}): ${chapter.title}. ${chapter.beats}. Place: ${chapter.place}. Time: ${chapter.time}.`,
+      chapter.highlights?.length ? 'Planned comic mechanism: ' + chapter.highlights.join(' / ') : '',
+      ...(bible.payoffs || []).map(p => 'Plant or pay off only in its intended chapter: ' + p),
+      incoming ? `Incoming handoff: ${incoming.from} -> ${incoming.to}` : '',
+      chapter.handoff ? `By the chapter end, set up this handoff: ${chapter.handoff.from} -> ${chapter.handoff.to}` : '',
+      prev ? `Scene ${prev.number} actually ended on: ${prev.end}. Start from its consequence, with the same props and marks.` : '',
+      jokes.length ? 'Previous jokes (do not reuse their mechanism unchanged): ' + jokes.join(' / ') : '',
+      'NO DIALOGUE, narration, subtitles, title cards, on-screen text, or music. Use body language and in-world sound.',
+      `One readable physical action with one result per shot. Write ACTION in 1–2 short sentences: visible starting arrangement, precisely what moves/touches/changes, then the result. ${config.seconds <= 4 ? 'Make the first move immediate and leave room for its result.' : 'Let the audience register the setup, then hold the reaction instead of cramming in a second stunt.'}`,
+      'Show the reason before the action. POINT describes what visibly changes: who gets the object, what survives or breaks, what is newly revealed, or what choice the character visibly makes. BECAUSE names what in the last shot caused this next move. No vague reaction or unchanged reset. A reaction works when it reveals a new decision or expectation.',
+      'Switch between a clear medium/wide shot for geography, an insert when a prop matters, and a close reaction only when it reveals new information. Keep direction, props, clothing and marks across connected shots. Introduce a new character in a NEW shot with a described FRAME, not mid-CONTINUE.',
+      'Use LAUGH: NONE in a setup or genuine reaction without its own joke; do not invent a punchline to fill space. GAG means there is an actual visible punchline. Mix mechanisms, not merely tags, and avoid generic slips, falls, and chases unrelated to the goal.',
+      arc === 'ĐÁY' ? 'Quiet chapter: TYPE REACTION or WIDE, LAUGH NONE, no audience laughter. Show a tangible consequence or choice.' : '',
+      b === bible.total ? `End with the promised visual payoff and hold on the changed final image. Opening: ${ctx.opening?.frame || ctx.opening?.action || ''}` : '',
+      'Return ONLY these fields for EVERY requested scene. Write in English.',
+      'SCENE <number>',
+      'JOIN: <CONTINUE if the same exact opening frame, otherwise NEW; scene 1 always NEW>',
+      'TYPE: <SETUP | GAG | REACTION | CHASE | WIDE>',
+      'CAST: <cast numbers in frame, lead first, or NONE>',
+      'BECAUSE: <specific causal link to the previous END or OPENING in scene 1>',
+      'LAUGH: <NONE or one joke kind | one concrete sentence naming what the audience sees>',
+      'FRAME: <still opening frame for NEW>',
+      'ACTION: <one physical move and one visible result, no timestamps>',
+      'END: <who is where, facing what, wearing or holding what, state of key prop>',
+      'SOUND: <scene sounds only>',
+      config.synth && 'FX: <optional second:tag; audience laughter only after a real punchline. Tags: ' + fxHelp() + '>',
+      'POINT: <one sentence: what visibly changed>',
+      ctx.fix && 'FIX: ' + ctx.fix,
+      ctx.marker && `End with only MSDONE${ctx.marker} on its own line.
+MSEND${ctx.marker}`
+    ].filter(Boolean).join('\n');
+  }
+
   function buildChapterInstruction(input, bible, ctx = {}) {
     const config = options(input);
+    if (bible.storyKind === 'story') return storyChapter(config, bible, ctx);
     const marker = ctx.marker ? String(ctx.marker) : '';
     const [a, b] = ctx.range, chapter = ctx.chapter;
     const prior = Array.isArray(ctx.previous) ? ctx.previous.slice(-4) : [];
@@ -471,6 +578,7 @@
   function fitNarration() { return ''; }
 
   function checkScenes(scenes, range, input, { castIds = [], arc = '', lenient = false } = {}) {
+    const scripted = options(input).story === 'story';
     const [a, b] = range, byNumber = new Map(scenes.map(s => [s.number, s]));
     const missing = [], bad = [], issues = [];
     for (let n = a; n <= b; n++) {
@@ -485,14 +593,18 @@
       if (castIds.length && s.cast.some(id => !castIds.includes(id))) why.push('CAST has a number that is not in the dossier');
       // BECAUSE / LAUGH là phần nâng chất lượng kịch bản: lượt viết cuối (lenient) bỏ qua để thiếu hai dòng này không làm mất cả phim.
       if (!lenient && n > 1 && wordCount(s.because) < 5) why.push('missing BECAUSE (one sentence: because of how the previous scene ended, this scene begins like this)');
-      if (!lenient && arc !== 'ĐÁY' && kindKey(s.kind) !== 'quang canh' && !(s.noCast && !s.kind)) {
+      if (scripted && !lenient && wordCount(s.point) < 5) why.push('missing POINT (state exactly what visibly changes)');
+      if (!lenient && arc !== 'ĐÁY' && (scripted ? kindKey(s.kind) === 'gag' : kindKey(s.kind) !== 'quang canh' && !(s.noCast && !s.kind))) {
         if (!LAUGH_TAGS.includes(s.laugh)) why.push(`missing LAUGH (start with one kind: ${LAUGH_TAGS.join(', ')}, then "|" and the joke itself; NONE is only for WIDE scenes and the quiet low point)`);
         else if (wordCount(s.joke) < 6) why.push('LAUGH needs the joke itself in one concrete sentence after the kind (who does what with which object and what goes wrong)');
       }
       if (why.length) { bad.push(n); issues.push(`Scene ${n}: ${why.join(', ')}`); }
     }
     const seenAct = new Map();
-    for (const s of scenes) { const k = norm(s.action).slice(0, 110); if (count(k) < 40) continue; if (seenAct.has(k)) issues.push(`Scene ${s.number} repeats the action of scene ${seenAct.get(k)}`); else seenAct.set(k, s.number); }
+    for (const s of scenes) { const k = norm(s.action).slice(0, 110); if (count(k) < 40) continue; if (seenAct.has(k)) {
+      issues.push(`Scene ${s.number} repeats the action of scene ${seenAct.get(k)}`);
+      if (scripted && !lenient && !bad.includes(s.number)) bad.push(s.number);
+    } else seenAct.set(k, s.number); }
     return { ok: !missing.length && !bad.length, missing, bad, issues, budget: 0 };
   }
   // Luật cấp chương (chỉ dùng ở các lượt đầu): cà khịa – rượt đuổi thì chương leo thang / đảo chiều / gặt phải có cảnh RƯỢT thật và các pha ngố thật.
@@ -540,6 +652,7 @@
       if (gags < gagsNeed) out.push(`Scene ${range[0]}: this whole chapter needs at least ${gagsNeed} scenes of TYPE = GAG (a real silly stunt or punchline; there are ${gags} now); make the characters do dumber, naughtier, more over-the-top things instead of just standing and looking at each other`);
     }
     if (scenes.length >= 3) out.push(...continuityIssues(scenes, bible, extra && extra.before));
+    if (kind === 'story' && arc !== 'ĐÁY' && n >= 4 && !scenes.some(s => kindKey(s.kind) === 'gag')) out.push(`Scene ${range[0]}: add one earned visual punchline that comes from the chapter's setup and changes what happens next`);
     if (arc !== 'ĐÁY') out.push(...laughIssues(scenes, range));
     return out;
   }
@@ -558,8 +671,10 @@
       if (join === 'CONTINUE' && run >= chainMaxOf(bible.storyKind) - 1) join = 'NEW';
       // Cảnh «nối» mà toàn bộ nhân vật khác cảnh trước thì khung cuối cảnh trước không dùng được làm khung đầu (Muse báo «ảnh vẫn là lửng, ếch, quạ còn lệnh là ngỗng, lợn rừng, gấu»): cắt sang ảnh mốc mới.
       const newCast = join === 'CONTINUE' && prev && !prev.noCast && !castIdsOf(bible, s).some(id => castIdsOf(bible, prev).includes(id));
-      if (newCast) join = 'NEW';
+      if (newCast || (join === 'CONTINUE' && bible.storyKind === 'story' &&
+        s.cast.some(id => !prev.cast.includes(id)))) join = 'NEW';
       let frame = s.frame;
+      if (join === 'NEW' && count(frame) < 20 && bible.storyKind === 'story') frame = `Still opening arrangement before the first movement: ${flat(s.action).slice(0, 300)}`;
       if (join === 'NEW' && count(frame) < 20) frame = prev && prev.end && !newCast ? `The same moment right after: ${prev.end}` : flat(s.action).slice(0, 300);
       // Cảnh «cắt» nhưng vẫn cùng nhân vật với cảnh trước: ghi lại khung cuối cảnh trước để ảnh mốc vẽ ĐÚNG khoảnh khắc kế tiếp (cùng vết sưng, bùn, lông ướt…), không vẽ một cảnh rời.
       const after = join === 'NEW' && prev && prev.end && !newCast && !s.noCast ? flat(prev.end).slice(0, 400) : '';
@@ -633,7 +748,7 @@
       .replace(/\b(shot|scene|clip|frame)\s*(?:number|no\.?|#)?\s*\d+\b/gi, '$1')
       .replace(/\s{2,}/g, ' ').replace(/\s+([,.;:])/g, '$1').trim();
   }
-  function keyframePrompt(config, bible, scene, chapter, { hasRef = 0, hasPrev = false } = {}) {
+  function keyframePrompt(config, bible, scene, chapter, { hasRef = 0, hasPrev = false, samePlace = true } = {}) {
     const refs = Number(hasRef) || 0;
     return [
       IMG_RATIO[config.aspect],
@@ -641,7 +756,7 @@
       scene.after ? `CONTINUITY: this picture is the VERY NEXT MOMENT after the previous shot, which ended like this: ${plainTimes(scene.after)} The same characters must look exactly as they did at the end of that shot, including every mark on them (swelling, dirt, wet fur, a bent or missing accessory); only the place or the camera changes, as the direct result of that moment.` : '',
       castLocks(bible, scene), worldLine(bible), placeLine(chapter), timeLine(chapter), symbolLine(bible), moodLine(bible, chapter),
       refs ? `The ${hasPrev ? 'first ' : ''}${refs > 1 ? 'attached images show the characters in the same order as listed in CHARACTERS' : 'attached image shows the character'}: keep each character exactly the same (the same face, size, colors and markings). Take only the identity from ${refs > 1 ? 'them' : 'it'}: the pose, place, light and camera are the new ones described above.` : '',
-      hasPrev ? `The LAST attached image is the FINAL FRAME of the previous shot. Keep from it the same place layout, props, light, and every mark on the characters (swelling, dirt, wet fur, a bent or missing accessory), and the same positions of everything that does not move; only the camera angle and framing change, as described above.` : '',
+      hasPrev && !samePlace ? 'The LAST image is the previous shot. Carry over only character identity, clothes, marks and props in transit; replace the old background and light with the new place explicitly described above.' : hasPrev ? `The LAST attached image is the FINAL FRAME of the previous shot. Keep from it the same place layout, props, light, and every mark on the characters (swelling, dirt, wet fur, a bent or missing accessory), and the same positions of everything that does not move; only the camera angle and framing change, as described above.` : '',
       styleOf(scene), SAFE, NO_TEXT
     ].filter(Boolean).join('\n');
   }
@@ -650,6 +765,7 @@
       VID_RATIO[config.aspect],
       `Create a ${config.seconds}-second 3D animated comedy video clip (one single continuous shot, no cuts), aspect ratio ${config.aspect}, that starts EXACTLY from the attached image (it is the first frame of the video).`,
       `SHOT: ${plainTimes(scene.action)}`,
+      bible.storyKind === 'story' ? 'Stage only the action above. Show the important prop and the contact or choice clearly; keep the result readable before ending. Do not improvise a second stunt, generic fall, or extra character.' : '',
       scene.end ? `By the end of the clip: ${plainTimes(scene.end)}` : '',
       castLocks(bible, scene), worldLine(bible), placeLine(chapter), timeLine(chapter), symbolLine(bible), moodLine(bible, chapter),
       first ? '' : 'This clip continues directly from the previous clip without any jump: the same characters keep the same positions, poses and expressions as in the attached frame, and the action goes on from there.',
@@ -692,7 +808,7 @@
       if (first) {
         const prevRef = chained ? [{ phase: 'clip', number: prevScene.number, part: 'lastFrame' }] : [];
         jobs.push({
-          ...base, phase: 'image', number: s.number, title: `${title} · ảnh mốc`, prompt: keyframePrompt(config, bible, s, chapter, { hasRef: leads.length, hasPrev: chained }), references: [],
+          ...base, phase: 'image', number: s.number, title: `${title} · ảnh mốc`, prompt: keyframePrompt(config, bible, s, chapter, { hasRef: leads.length, hasPrev: chained, samePlace: !prevScene || chapterOf(bible, prevScene.number).place === chapter.place }), references: [],
           needs: [...leads.map(n => ({ phase: 'image', number: n })), ...(chained ? [{ phase: 'clip', number: prevScene.number }] : [])],
           refList: [...leads.map(n => ({ phase: 'image', number: n })), ...prevRef]
         });

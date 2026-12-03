@@ -43,6 +43,8 @@ const http = require('http'), fs = require('fs/promises'), path = require('path'
             setTimeout(window.push, 0);
             return { storyId };
           }
+          if (name === 'wildStoryScript') return { title:'The Bakery Bell', plot:'The frog helps the baker', chapters:[{n:1,title:'Bell',from:1,to:1}], scenes:[{number:1,action:'The loaf slides onto his foot.',point:'The tray is empty.'}] };
+          if (name === 'wildQueueScript') {s.wild.stories[data.storyId].status='queued'; setTimeout(window.push,0);return structuredClone(s);}
           if (name === 'wildCancel') { Object.assign(s.wild, { busy: false, phase: '', error: 'Đã dừng viết kịch bản. Bấm «Viết tiếp» để làm tiếp từ chỗ dở.' }); s.wild.write = { busy: false }; setTimeout(window.push, 0); return structuredClone(s); }
           if (name === 'storyListen') return 'C:\\Temp\\nghe-thu.mp3';
           return structuredClone(s);
@@ -213,16 +215,18 @@ const http = require('http'), fs = require('fs/promises'), path = require('path'
     for (const id of ['#wildLangBox', '#wildSfxBox', '#wildVoiceRow', '#wildVoiceInfo', '#wildIntroDocu']) assert.equal(await page.locator(id).isVisible(), false, id + ' phải ẩn');
     for (const id of ['#wildToonAudio', '#wildToonInfo', '#wildIntroToon']) assert.equal(await page.locator(id).isVisible(), true, id + ' phải hiện');
     assert.equal(await page.locator('#wildTopicLabel').textContent(), 'Ý tưởng và nhân vật (để trống: Muse tự nghĩ)');
-    assert.match(await page.locator('#wildCreate').textContent(), /hoạt hình/);
+    assert.match(await page.locator('#wildCreate').textContent(), /Viết kịch bản trước/);
     assert.match(await page.locator('#wildCount').textContent(), /khoảng 120 cảnh \(mỗi cảnh 4 giây/);
     await page.selectOption('#wildMinutes', '10');
     assert.match(await page.locator('#wildCount').textContent(), /khoảng 150 cảnh/);
     assert.equal(await page.locator('#wildMusicPick').isVisible(), false);
     await page.selectOption('#wildMusic', 'file');
     assert.equal(await page.locator('#wildMusicPick').isVisible(), true, 'chọn «file nhạc» thì hiện nút chọn file');
+    await page.uncheck('#wildReview');
     await page.click('#wildCreate');
     await flush();
     assert.match(await page.locator('#toast').textContent(), /Chọn file nhạc/);
+    await page.check('#wildReview');
     await page.selectOption('#wildMusic', 'off');
     await page.selectOption('#wildLaugh', 'low');
     await page.selectOption('#wildClipSound', 'high');
@@ -230,8 +234,13 @@ const http = require('http'), fs = require('fs/promises'), path = require('path'
     await page.dispatchEvent('#wildMusicVol', 'input');
     assert.equal(await page.locator('#wildMusicVolOut').textContent(), '50%');
     assert.equal(await page.locator('#wildStoryBox').isVisible(), true, 'hoạt hình có ô kiểu truyện');
-    assert.equal(await page.locator('#wildStory').inputValue(), 'satire', 'mặc định: cà khịa – rượt đuổi');
+    assert.equal(await page.locator('#wildStory').inputValue(), 'story', 'mặc định: hài có cốt truyện');
+    await page.selectOption('#wildPace', 'normal');
+    await page.selectOption('#wildMinutes', '2');
+    assert.match(await page.locator('#wildCount').innerText(), /15 cảnh/);
+    assert.equal(await page.locator('#wildReview').isChecked(), true);
     await page.selectOption('#wildStory', 'heart');
+    await page.selectOption('#wildPace', 'fast');
     assert.equal(await page.locator('#wildPaceBox').isVisible(), true, 'hoạt hình có ô nhịp phim');
     assert.equal(await page.locator('#wildPace').inputValue(), 'fast', 'mặc định: nhịp nhanh kiểu video viral');
     assert.deepEqual(await page.locator('#wildMinutes option').evaluateAll(o => o.map(x => x.value)), ['8', '9', '10'], 'nhịp nhanh: phim 8–10 phút');
@@ -247,8 +256,20 @@ const http = require('http'), fs = require('fs/promises'), path = require('path'
     await page.click('#wildCreate');
     await page.waitForSelector('#wildRuns .restoreRun');
     const toonMade = (await calls('wildMake')).at(-1).data;
-    assert.deepEqual(toonMade, { genre: 'toon', topic: 'Vịt con và ếch tranh bánh', signature: 'vấp vỏ chuối', story: 'heart', pace: 'normal', minutes: 10, aspect: '16:9', clipSound: 'high', laugh: 'low', synth: false, music: 'off', musicVolume: 0.5 });
+    assert.deepEqual(toonMade, { genre: 'toon', topic: 'Vịt con và ếch tranh bánh', signature: 'vấp vỏ chuối', story: 'heart', pace: 'normal', minutes: 10, aspect: '16:9', review: true, clipSound: 'high', laugh: 'low', synth: false, music: 'off', musicVolume: 0.5 });
     assert.equal(Object.hasOwn(toonMade, 'voice'), false, 'hoạt hình không gửi giọng thuyết minh');
+    await page.evaluate(() => {
+      Object.assign(window.s.wild,{busy:false,phase:'',error:'',write:{}});
+      Object.assign(window.s.wild.stories['HH-Vit-con'],{status:'script',sceneCount:15});
+      window.s.jobs=[]; window.push();
+    });
+    await page.click('#wildRuns button:has-text("Xem kịch bản")');
+    assert.match(await page.locator('#wildScriptViewer').innerText(), /The loaf slides onto his foot/);
+    assert.equal((await calls('wildQueueScript')).length,0,'opening the script does not queue generation');
+    await page.click('#wildScriptViewer button:has-text("Đóng")');
+    await page.click('#wildRuns button:has-text("Đưa phim vào hàng đợi")');
+    assert.equal((await calls('wildQueueScript')).length,1);
+
     await page.evaluate(() => {
       Object.assign(window.s.wild, { busy: false, phase: '', error: '' }); window.s.wild.write = {};
       const jobs = []; let n = 0;

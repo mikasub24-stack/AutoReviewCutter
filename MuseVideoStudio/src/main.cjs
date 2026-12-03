@@ -1117,7 +1117,7 @@ function saveWildDraft(storyId,draft){
 function pruneWildStories(){
   const ids=new Set(queue.jobs.filter(j=>j.kind==='wild').map(j=>j.storyId));
   const all=settings.wildStories||(settings.wildStories={});
-  for(const [id,meta] of Object.entries(all))if(!ids.has(id)&&meta.status!=='writing')delete all[id];
+  for(const [id,meta] of Object.entries(all))if(!ids.has(id)&&!['writing','script'].includes(meta.status))delete all[id];
 }
 async function writeWildNotes(storyId,meta){
   const draft=await readWildDraft(storyId);
@@ -1193,9 +1193,17 @@ async function runWild(storyId){
   wildState={busy:true,phase:'write',progress:'Muse đang lập kịch bản…',error:'',storyId};notify();
   try{
     const draft=await readWildDraft(storyId);
-    const result=await wildWriter.write({options:input,resume:draft&&!draft.final?draft:null,onDraft:d=>{void saveWildDraft(storyId,d);}});
-    const jobs=wildPlan.buildJobs(result.config,result.bible,result.scenes,{storyId});
+    const result=draft?.final && draft.bible && draft.scenes?.length===draft.bible.total
+      ? {bible:draft.bible,scenes:draft.scenes,config:wildPlan.options(input)}
+      : await wildWriter.write({options:input,resume:draft&&!draft.final?draft:null,onDraft:d=>{void saveWildDraft(storyId,d);}});
     await saveWildDraft(storyId,{bible:result.bible,scenes:result.scenes,final:true});
+    if(meta.genre==='toon'&&meta.review){
+      const saved=await readWildDraft(storyId);
+      if(!saved?.final||saved.scenes?.length!==result.scenes.length)throw Error('Không lưu được kịch bản vào thư mục phim.');
+      Object.assign(meta,{name:result.bible.title,status:'script',sceneCount:result.scenes.length});
+      wildState={busy:false,phase:'',progress:'',error:'',storyId};return;
+    }
+    const jobs=wildPlan.buildJobs(result.config,result.bible,result.scenes,{storyId});
     if(!queue.jobs.some(j=>j.kind==='wild'&&j.storyId===storyId))await queue.add(jobs);
     Object.assign(meta,{name:result.bible.title,status:'queued',sceneCount:result.scenes.length});
     await save();
@@ -2054,7 +2062,8 @@ app.whenReady().then(async () => {
       await licenseManager.requireLongTerm();
       if(data?.genre==='toon'||settings.wildStories?.[String(data?.resumeId||'')]?.genre==='toon')await licenseManager.requireLifetime();   // hoạt hình hài vui: chỉ gói Vĩnh viễn
       if(!settings.output)throw Error('Chọn thư mục lưu video trước.');
-      await checkTools(settings.ffmpeg).catch(()=>{throw Error('Làm phim cần FFmpeg để ghép. Chọn file ffmpeg (cùng thư mục với ffprobe) ở «Kết nối & cài đặt».');});
+      const review=(data?.genre==='toon'&&data?.review===true)||settings.wildStories?.[String(data?.resumeId||'')]?.review===true;
+      if(!review)await checkTools(settings.ffmpeg).catch(()=>{throw Error('Làm phim cần FFmpeg để ghép. Chọn file ffmpeg (cùng thư mục với ffprobe) ở «Kết nối & cài đặt».');});
       const all=settings.wildStories||(settings.wildStories={});
       const resumeId=String(data?.resumeId||'');
       let storyId,meta;
@@ -2066,10 +2075,10 @@ app.whenReady().then(async () => {
         if(config.genre==='toon'){
           storyId=await freeStoryId(wildPlan.storyIdBase(config),{output:settings.output,jobs:queue.jobs,folderOf:wildFolder,fallback:'HH-phim'});
           const music=toonMusicChoice(data?.music);
-          if(music!=='auto'&&music!=='off'&&!await fs.stat(music).then(st=>st.isFile(),()=>false))throw Error('Không thấy file nhạc nền đã chọn.');
+          if(!review&&music!=='auto'&&music!=='off'&&!await fs.stat(music).then(st=>st.isFile(),()=>false))throw Error('Không thấy file nhạc nền đã chọn.');
           meta=all[storyId]={genre:'toon',topic:config.topic,signature:config.signature,story:config.story,pace:config.pace,minutes:config.minutes,lang:'vi',aspect:config.aspect,voice:{engine:'none',voice:'',tempo:1,volume:1},
             clipSound:['off','low','mid','high'].includes(data?.clipSound)?data.clipSound:'mid',laugh:['off','low','high'].includes(data?.laugh)?data.laugh:'high',synth:data?.synth===true,music,musicVolume:toonVolume(data?.musicVolume),
-            auto:true,status:'writing',name:config.topic||'Muse tự nghĩ ý tưởng',createdAt:Date.now()};
+            auto:true,review,status:'writing',name:config.topic||'Muse tự nghĩ ý tưởng',createdAt:Date.now()};
           for(const id of Object.keys(all).slice(0,Math.max(0,Object.keys(all).length-40)))delete all[id];
         }else{
         const engine=['none','edge','windows','preset','clone'].includes(data?.voice?.engine)?data.voice.engine:'edge';
@@ -2086,6 +2095,30 @@ app.whenReady().then(async () => {
       await save();notify();
       void runWild(storyId);
       return {storyId};
+    },
+    wildStoryScript: async data => {
+      const id=String(data?.storyId||''),meta=settings.wildStories?.[id];
+      if(!meta||meta.genre!=='toon')throw Error('Không thấy phim hoạt hình này.');
+      const draft=await readWildDraft(id);
+      if(!draft?.bible||!Array.isArray(draft.scenes))throw Error('Chưa có kịch bản để xem.');
+      return {title:draft.bible.title,plot:draft.bible.plot||draft.bible.premise,chapters:draft.bible.chapters,
+        scenes:draft.scenes.map(s=>({number:s.number,kind:s.kind,action:s.action,point:s.point}))};
+    },
+    wildQueueScript: async data => {
+      if(queue.active||starting||merging||packaging||wildState.busy||wildWriter?.busy)throw Error('Chờ xử lý hiện tại hoàn tất.');
+      const id=String(data?.storyId||''),meta=settings.wildStories?.[id];
+      if(!meta||meta.genre!=='toon'||meta.status!=='script')throw Error('Kịch bản này không ở trạng thái chờ duyệt.');
+      wildState={busy:true,phase:'queue',progress:'Đang thêm cảnh…',error:'',storyId:id};notify();
+      try{
+        await licenseManager.requireLifetime();
+        const draft=await readWildDraft(id);
+        if(!draft?.final||!draft.bible||draft.scenes?.length!==draft.bible.total)throw Error('Kịch bản chưa có đủ cảnh.');
+        if(!queue.jobs.some(j=>j.kind==='wild'&&j.storyId===id)){
+          await queue.add(wildPlan.buildJobs(meta,draft.bible,draft.scenes,{storyId:id}));
+        }
+        meta.status='queued';await save();
+      }finally{wildState={busy:false,phase:'',progress:'',error:'',storyId:id};notify();}
+      return snapshot();
     },
     wildCancel: async()=>{wildWriter?.cancel();toonController?.abort();return snapshot();},
     // Dựng (lại) phim từ các cảnh đã xong, ví dụ sau khi «Tạo lại» một cảnh hoặc đổi giọng.

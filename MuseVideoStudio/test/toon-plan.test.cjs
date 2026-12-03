@@ -249,7 +249,7 @@ test('truyện cà khịa là MỘT chuỗi liên hoàn: cảnh sau là hệ qu�
   for (const part of ['UNBROKEN DOMINO CHAIN', 'the viewer never wonders how the hero got there']) assert.ok(bible.includes(part), 'thiếu ' + part);
   const auto = T.buildBibleInstruction({ minutes: 8 }, { marker: 'z' });
   for (const part of ['IF YOU CHOOSE ROAST', 'DOMINO CHAIN', 'LAUNCHED']) assert.ok(auto.includes(part), 'chế độ tự chọn thiếu công thức: ' + part);
-  assert.match(T.buildBibleInstruction({ topic: '', minutes: 8 }, { marker: 'z' }), /roasts a parade of ever-bigger animals[^`]*flings the hero into the next place/, 'để trống ý tưởng vẫn bắt Muse nghĩ ra chuỗi chọc → rượt → văng sang chỗ mới');
+  assert.match(T.buildBibleInstruction({ topic: '', story: 'satire', minutes: 8 }, { marker: 'z' }), /roasts a parade of ever-bigger animals[^`]*flings the hero into the next place/, 'để trống ý tưởng vẫn bắt Muse nghĩ ra chuỗi chọc → rượt → văng sang chỗ mới');
   const fake = fakeToonMuse({ total: 120, chapters: 13 });
   const { bible: b, config } = await writer(fake).write({ options: { topic: 'x', genre: 'toon', pace: 'fast', minutes: 8, story: 'satire' } });
   const ask = n => T.buildChapterInstruction(config, b, { marker: 'z', chapter: b.chapters[n - 1], range: [b.chapters[n - 1].from, b.chapters[n - 1].to], previous: [] });

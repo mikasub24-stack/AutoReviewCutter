@@ -32,8 +32,9 @@
   function fillSelects() {
     const min = $('wildMinutes'), lang = $('wildLang'), genre = genreOf();
     const fast = genre === 'toon' && paceOf() === 'fast';
-    const list = fast && P.GENRES.toon.minutesFast.length ? P.GENRES.toon.minutesFast : (P.GENRES && P.GENRES[genre] && P.GENRES[genre].minutes.length) ? P.GENRES[genre].minutes : P.MINUTES;
-    min.replaceChildren(...list.map(m => { const o = document.createElement('option'); o.value = String(m); o.textContent = `${m} phút`; return o; }));
+    let list = fast && P.GENRES.toon.minutesFast.length ? P.GENRES.toon.minutesFast : (P.GENRES && P.GENRES[genre] && P.GENRES[genre].minutes.length) ? P.GENRES[genre].minutes : P.MINUTES;
+    if (genre === 'toon' && !fast && $('wildStory').value === 'story') list = [2, ...list];
+    min.replaceChildren(...list.map(m => { const o = document.createElement('option'); o.value = String(m); o.textContent = m === 2 ? '2 phút (thử kịch bản)' : `${m} phút`; return o; }));
     const order = ['vi', 'en', ...Object.keys(P.LANGS).filter(c => c !== 'vi' && c !== 'en')];
     lang.replaceChildren(...order.map(code => { const o = document.createElement('option'); o.value = code; o.textContent = P.LANGS[code][0].toUpperCase() + P.LANGS[code].slice(1); return o; }));
     const want = Number(genre === 'toon' ? (fast ? saved.minutesToonFast : saved.minutesToon) : saved.minutes);
@@ -50,7 +51,8 @@
     const toon = genreOf() === 'toon', t = GENRE_TEXT[toon ? 'toon' : 'docu'];
     $('wildTopicLabel').textContent = t.topic; $('wildSignatureLabel').textContent = t.sig;
     $('wildTopic').placeholder = t.topicHint; $('wildSignature').placeholder = t.sigHint;
-    $('wildCreate').textContent = t.create;
+    $('wildReviewBox').hidden = !toon;
+    $('wildCreate').textContent = toon && $('wildReview').checked ? 'Viết kịch bản trước' : t.create;
     for (const id of ['wildIntroDocu', 'wildLangBox', 'wildSfxBox', 'wildVoiceRow', 'wildVoiceInfo', 'wildDocuNote']) $(id).hidden = toon;
     for (const id of ['wildIntroToon']) $(id).hidden = !toon;
     $('wildStoryBox').hidden = !toon; $('wildPaceBox').hidden = !toon;
@@ -101,14 +103,14 @@
   async function create() {
     const c = config();
     if (!c.topic && c.genre !== 'toon') { toast('Nhập tên con vật hoặc chủ đề (ví dụ: Cầy mangut và rắn hổ mang).'); $('wildTopic').focus(); return; }   // hoạt hình hài vui: để trống thì Muse tự nghĩ ý tưởng
-    if (c.genre === 'toon' && $('wildMusic').value === 'file' && !saved.musicFile) { toast('Bấm «Chọn file nhạc…» để chọn nhạc nền, hoặc đổi sang «Tự động».'); return; }
+    if (c.genre === 'toon' && !$('wildReview').checked && $('wildMusic').value === 'file' && !saved.musicFile) { toast('Bấm «Chọn file nhạc…» để chọn nhạc nền, hoặc đổi sang «Tự động».'); return; }
     $('wildCreate').disabled = true;
     try {
       const payload = c.genre === 'toon'
-        ? { genre: 'toon', topic: c.topic, signature: c.signature, story: c.story, pace: c.pace, minutes: c.minutes, aspect: c.aspect, ...toonAudio() }
+        ? { genre: 'toon', topic: c.topic, signature: c.signature, story: c.story, pace: c.pace, minutes: c.minutes, aspect: c.aspect, review: $('wildReview').checked, ...toonAudio() }
         : { topic: c.topic, signature: c.signature, minutes: c.minutes, lang: c.lang, aspect: c.aspect, sfx: $('wildSfx').value, voice: { engine: 'edge', voice: $('wildVoice').value, tempo: tempo(), volume: 1 } };
       const fresh = await call('wildMake', payload);
-      if (fresh) { $('wildForm').open = false; toast(c.genre === 'toon' ? 'Muse đang viết kịch bản phim hoạt hình. Các bước sau tự chạy, bạn không cần bấm gì thêm.' : 'Muse đang viết kịch bản phim. Các bước sau tự chạy, bạn không cần bấm gì thêm.'); runsKey = ''; const state = await call('state'); if (state) render(state); }
+      if (fresh) { $('wildForm').open = false; toast(c.genre === 'toon' ? ($('wildReview').checked ? 'Muse đang viết kịch bản. Xong anh xem trước, chưa tạo ảnh hay clip.' : 'Muse đang viết kịch bản phim hoạt hình. Các bước sau tự chạy, bạn không cần bấm gì thêm.') : 'Muse đang viết kịch bản phim. Các bước sau tự chạy, bạn không cần bấm gì thêm.'); runsKey = ''; const state = await call('state'); if (state) render(state); }
     } finally { $('wildCreate').disabled = Boolean(lastState && createBlocked(lastState)); }   // không bật lại nút khi Muse đã bắt đầu viết (trước đây bật lại ngay sau khi vừa khóa, đến lần cập nhật sau mới khóa lại)
   }
 
@@ -120,6 +122,31 @@
       .sort((a, b) => (b.meta.createdAt || 0) - (a.meta.createdAt || 0));
   }
   const button = (text, cls, onclick, disabled) => { const b = document.createElement('button'); b.type = 'button'; b.className = cls; b.textContent = text; b.disabled = Boolean(disabled); b.onclick = onclick; return b; };
+
+  async function showScript(id) {
+    const data = await call('wildStoryScript', {storyId:id});
+    if (!data) return;
+    let dialog = $('wildScriptViewer');
+    if (!dialog) {
+      dialog = document.createElement('dialog'); dialog.id = 'wildScriptViewer';
+      Object.assign(dialog.style, {width:'min(94vw, 900px)',maxHeight:'82vh',padding:'20px',color:'var(--text, #eee)',background:'#152236'});
+      document.body.append(dialog);
+    }
+    const el = (tag, text) => Object.assign(document.createElement(tag), {textContent:text || ''});
+    dialog.replaceChildren(button('Đóng','secondary',()=>dialog.close()),el('h2',data.title),el('p',data.plot));
+    for (const c of data.chapters || []) {
+      const section = el('details'), body = el('ol');
+      section.open = c.n === 1; body.start = c.from;
+      section.append(el('summary',`${c.n}. ${c.title} · Cảnh ${c.from}–${c.to}`),el('p',c.beats),body);
+      for (const sc of (data.scenes || []).filter(s=>s.number>=c.from&&s.number<=c.to)) {
+        const li = el('li', sc.action);
+        if (sc.point) li.append(el('p', '→ ' + sc.point));
+        body.append(li);
+      }
+      dialog.append(section);
+    }
+    if (!dialog.open) dialog.showModal();
+  }
 
   function renderRuns(s) {
     const info = s.wild || {}, runs = runsOf(s), write = info.write || {}, build = info.build || {};
@@ -145,7 +172,7 @@
       const top = document.createElement('div'); top.className = 'restoreRunTop';
       const title = document.createElement('strong'); title.textContent = meta.name || id;
       const count = document.createElement('span');
-      count.textContent = clips.length ? `${doneClips}/${clips.length} cảnh` : meta.status === 'writing' ? 'Đang lập kịch bản' : '';
+      count.textContent = clips.length ? `${doneClips}/${clips.length} cảnh` : meta.status === 'writing' ? 'Đang lập kịch bản' : meta.status === 'script' ? 'Kịch bản chờ xem' : '';
       top.append(title, count);
       const bar = document.createElement('div'); bar.className = 'autoBar'; bar.setAttribute('role', 'progressbar');
       const fill = document.createElement('i');
@@ -156,6 +183,7 @@
       else if (err) { text.textContent = err; text.classList.add('warn'); }
       else if (meta.output) text.textContent = 'Phim hoàn chỉnh: ' + base(meta.output) + (toon ? '. Muốn đổi nhạc hoặc mức tiếng cười: chỉnh ở mục «Làm phim mới» rồi bấm «Dựng lại phim». Có file ghi chú trong cùng thư mục.' : '. Xem file ghi chú đăng video (ghi-chu-dang-video.txt) trong cùng thư mục.');
       else if (meta.status === 'writing') { text.textContent = 'Kịch bản chưa viết xong. Bấm «Viết tiếp» để Muse làm tiếp từ chỗ dở (phần đã viết được giữ lại).'; text.classList.add('warn'); }
+      else if (meta.status === 'script') text.textContent = `Đã viết ${meta.sceneCount || ''} cảnh. Chưa tạo ảnh hoặc clip.`;
       else if (failed) { text.textContent = 'Có cảnh dở hoặc lỗi. Tool tự thử lại vài lần; nếu vẫn lỗi hãy sửa rồi bấm «Tạo tiếp»: các cảnh nối tiếp chỉ chạy khi cảnh trước đã xong.'; text.classList.add('warn'); }
       else if (running || s.active || s.starting) text.textContent = 'Đang tạo ảnh và các cảnh nối tiếp nhau trên Muse…';
       else if (allClips) text.textContent = toon ? 'Đã đủ cảnh. Bấm «Dựng phim» để tự dựng với nhạc, hiệu ứng và tiếng cười.' : 'Đã đủ cảnh. Bấm «Dựng phim» để lồng tiếng và dựng.';
@@ -171,6 +199,11 @@
         const started = list.some(j => j.startedAt || ['interrupted', 'failed', 'completed'].includes(j.status));
         actions.append(button(started ? 'Tạo tiếp' : 'Chạy', 'primary', async () => { const r = await call('start', { kind: 'wild' }); if (r) { runsKey = ''; render(r); } }, anyBusy));
       }
+      if (toon && (meta.status === 'script' || clips.length)) actions.append(button('Xem kịch bản','secondary',()=>showScript(id),writing));
+      if (toon && meta.status === 'script') actions.append(button('Đưa phim vào hàng đợi','primary',async()=>{
+        const r=await call('wildQueueScript',{storyId:id});
+        if(r) { runsKey=''; render(r); }
+      },anyBusy));
       if (allClips && !queueBusy) actions.append(button(meta.output ? 'Dựng lại phim' : 'Dựng phim', meta.output ? 'secondary' : 'primary', async () => {
         const r = await call('wildBuild', toon ? { storyId: id, ...toonAudio() } : { storyId: id, sfx: $('wildSfx').value, voice: { engine: 'edge', voice: $('wildVoice').value || (meta.voice && meta.voice.voice) || '', tempo: tempo(), volume: 1 } });
         if (r) { runsKey = ''; render(r); }
@@ -210,10 +243,11 @@
   // ---- khởi tạo
   $('wildGenre').value = saved.genre === 'toon' ? 'toon' : 'docu';
   $('wildPace').value = saved.pace === 'normal' ? 'normal' : 'fast';   // mặc định nhịp nhanh kiểu video viral (giống video mẫu)
-  fillSelects();
   $('wildTopic').value = saved.topic || '';
   $('wildSignature').value = saved.signature || '';
-  $('wildStory').value = ['auto', 'satire', 'heart', 'lesson', 'twist'].includes(saved.story) ? saved.story : 'satire';   // mặc định cà khịa – rượt đuổi
+  $('wildStory').value = ['auto', 'story', 'satire', 'heart', 'lesson', 'twist'].includes(saved.story) ? saved.story : 'story';
+  $('wildReview').checked = saved.review !== false;
+  fillSelects();
   $('wildAspect').value = P.ASPECTS.includes(saved.aspect) ? saved.aspect : '16:9';
   $('wildSfx').value = saved.sfx === 'low' ? 'low' : 'mid';
   $('wildTempo').value = String(saved.tempo || 1);
@@ -222,6 +256,8 @@
   $('wildSynth').value = saved.synth === true ? 'on' : 'off';
   $('wildMusic').value = saved.music === 'off' ? 'off' : saved.music === 'file' && saved.musicFile ? 'file' : 'auto';
   $('wildMusicVol').value = String(Math.round(100 * Math.min(1, Math.max(0.05, Number(saved.musicVolume) || 0.35))));
+  $('wildReview').onchange = () => { saved.review = $('wildReview').checked; persist(); applyGenre(); };
+  $('wildStory').addEventListener('change', () => { fillSelects(); renderCount(); });
   const showMusicFile = () => { $('wildMusicPick').textContent = saved.musicFile ? 'Nhạc: ' + base(saved.musicFile) + ' (đổi…)' : 'Chọn file nhạc…'; };
   showMusicFile();
   const showTempo = () => { $('wildTempoOut').textContent = tempo().toFixed(2) + '×'; };
