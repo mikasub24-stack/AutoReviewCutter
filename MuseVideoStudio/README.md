@@ -142,6 +142,11 @@ Node22 trở lên: `npm ci`, `npm test`, `npm run test:ui`, `npm run dist:win`. 
 
 Các test đơn vị kiểm tra import60 cảnh, mapping ảnh, hủy job đang chờ, xóa hàng loạt, vòng đời cửa sổ, phiên mã hóa, mở Muse không phụ thuộc IP, trial/key và QR. Test trình duyệt không gọi dịch vụ Muse hoặc ngân hàng. Bản Windows unsigned được build qua GitHub Actions, tải ở Releases.
 
+## Update 1.26.4
+
+- **Truyện đời thường:** hai kiểu Màu nước và Hoạt hình phẳng dùng nhân vật liền khối mới. Một nét bao liên tục từ bắp đến cẳng, vai áo nối thân; mảng sáng, bóng, cổ áo và nếp vải tạo chiều sâu.
+- Ông/bà có dáng mặt, kiểu tóc và quần áo riêng. Nhân vật giữ diện mạo trong cùng truyện, với phối đồ khác giữa các truyện. Các kiểu vẽ còn lại và 17 bối cảnh được giữ nguyên.
+
 ## Update 1.26.3
 
 - **Truyện đời thường:** 17 bối cảnh Canvas, thêm bếp, phòng ngủ, hiên, phòng chờ khám, chợ, lớp học, thư viện, bờ hồ, xưởng và vườn. Tên cảnh rõ ràng được ưu tiên hơn nhãn chung (ví dụ «Back in the Classroom» không dùng văn phòng).

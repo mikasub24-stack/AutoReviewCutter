@@ -780,3 +780,11 @@ test('bối cảnh riêng theo tên cảnh, không đổi phòng chỉ vì lời
   assert.notEqual(first.visualSeed,another.visualSeed);
   assert.deepEqual(first.scenes.map(s=>s.coverage),[0,1,2,3]);
 });
+
+test('nhân vật liền khối chỉ áp dụng cho Màu nước / Hoạt hình phẳng', () => {
+  assert.equal(lifeDraw.STYLES.water.volume, true);
+  assert.equal(lifeDraw.STYLES.flat.volume, true);
+  assert.equal(lifeDraw.STYLES.water.brads, false);
+  assert.equal(lifeDraw.STYLES.flat.brads, false);
+  assert.ok(!lifeDraw.STYLES.paper.volume && lifeDraw.STYLES.paper.brads);
+});

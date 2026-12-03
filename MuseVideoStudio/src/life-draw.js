@@ -31,9 +31,9 @@
   const STYLES = {
     paper: { label: 'Rạp giấy cắt', wash: 'paper', boil: 0, brads: true, light: 1, dust: 1, tooth: 0.9, dof: 1 },
     ink: { label: 'Tranh mực phẳng', wash: 'ink', boil: 0, brads: false, light: 0.65, dust: 0.6, tooth: 0.75, dof: 0 },
-    water: { label: 'Màu nước', wash: 'water', boil: 5, brads: false, light: 0.85, dust: 0.9, tooth: 1.15, dof: 1 },
+    water: { label: 'Màu nước', wash: 'water', boil: 5, brads: false, soft: true, volume: true, light: 0.85, dust: 0.9, tooth: 1.15, dof: 1 },
     crayon: { label: 'Bút sáp', wash: 'crayon', boil: 6, brads: false, light: 0.8, dust: 0.5, tooth: 1.1, dof: 0 },
-    flat: { label: 'Hoạt hình phẳng', wash: 'flat', boil: 0, brads: false, soft: true, fuse: true, light: 0.4, dust: 0.45, tooth: 0.1, dof: 1 },
+    flat: { label: 'Hoạt hình phẳng', wash: 'flat', boil: 0, brads: false, soft: true, volume: true, light: 0.4, dust: 0.45, tooth: 0.1, dof: 1 },
     felt: { label: 'Vải nỉ khâu tay', wash: 'felt', boil: 0, brads: false, button: true, light: 0.92, dust: 0.8, tooth: 0.5, dof: 1 },
     film: { label: 'Phim cũ (sepia)', wash: 'paper', boil: 0, brads: true, light: 0.9, dust: 1.3, tooth: 1.2, dof: 1, sepia: 1 }
   };
@@ -59,6 +59,28 @@
     const base = ROLES[key], h = hashStr(id + key), out = Object.assign({}, base);
     if (!base.fixed && (key === 'man' || key === 'woman')) { out.top = TOPS[h % TOPS.length]; out.skin = SKINS[(h >> 3) % SKINS.length]; }
     return Object.assign({ key }, out);
+  }
+
+  // Tạo dáng và phối đồ theo nhân vật; không đổi giữa các cảnh trong cùng truyện.
+  const CLOTHES = {
+    elder_man: [['#345a60','#51505c','#6b4a36'],['#596479','#4d4e58','#543e38'],['#7b594d','#514a51','#5b422f'],['#566e58','#454e56','#5a4430']],
+    elder_woman: [['#885f72','#505361','#674c42'],['#487b75','#5f5b6b','#58443e'],['#a07483','#5d5862','#5d4540'],['#706183','#515867','#5e4744']],
+    friend: [['#a45f57','#505865','#5b493f'],['#557772','#665b66','#584137'],['#86697c','#525965','#5a4640']]
+  };
+  const PROFILE = {
+    elder_man:{ face:61,jaw:44,chin:68,shoulder:70,waist:71,hip:73, lapel:0 },
+    elder_woman:{ face:56,jaw:38,chin:62,shoulder:63,waist:59,hip:72, lapel:1 },
+    friend:{ face:55,jaw:39,chin:63,shoulder:64,waist:61,hip:73, lapel:1 },
+    child:{ face:56,jaw:43,chin:58,shoulder:58,waist:63,hip:66, lapel:0 },
+    default:{ face:57,jaw:39,chin:65,shoulder:65,waist:62,hip:70, lapel:0 }
+  };
+  function portraitPalette(role, id, seed) {
+    const p = roleOf(role,id), variants = CLOTHES[p.key];
+    const h = hashStr(id + '/' + p.key + '/' + seed);
+    if (!variants) return p;
+    const [top, legs, shoe] = variants[h % variants.length];
+    return { ...p, top, legs, shoe, satchel:false, scarf: h % 5 === 1 && p.key === 'friend' ? '#c1846b' : '',
+      skin: ['#e9bd9c','#d9aa8b','#e1b799','#edc7a8'][h % 4], hair: ['#b9b4ad','#cecbc4','#b5b2b8','#c5bdba'][(h>>2) % 4] || p.hair };
   }
 
   // ------------------------------------------------------------------ nét mặt
@@ -230,12 +252,33 @@
       if (solid) return;
       x.save(); x.lineJoin = 'round'; x.lineCap = 'round'; x.strokeStyle = o.inkc || shade(col, 0.5); x.globalAlpha = 0.62; x.lineWidth = o.lw ?? 2.4; x.stroke(path); x.restore();
     }
-    // Nhiều mảnh LIỀN KHỐI (cánh tay = bắp + cẳng, chân = đùi + cẳng, đầu + cổ): vẽ nét viền của TẤT CẢ trước rồi tô màu TẤT CẢ lên trên → chỉ còn viền ngoài, không có đường ngăn ở khớp (hết cảm giác robot lắp ghép)
-    function flatOutline(paths, col, o = {}) {
-      shadowOf(paths, o.shadow === false ? 0 : G.sh * (o.sh ?? 1));
-      x.save(); x.lineJoin = 'round'; x.lineCap = 'round'; x.strokeStyle = o.inkc || shade(col, 0.5); x.lineWidth = (o.lw ?? 2.4) * 2; x.globalAlpha = 0.9; for (const p of paths) x.stroke(p); x.restore();
+    // Một nét bao suốt bắp/cẳng. Ánh sáng chạy ngang qua cả chi, không đánh bóng riêng từng khớp.
+    const unit = (a,b) => { const u=b[0]-a[0], v=b[1]-a[1], l=Math.hypot(u,v)||1; return [u/l,v/l]; };
+    const shift = (p,d,r) => [p[0]+d[0]*r,p[1]+d[1]*r];
+    function curvedLimb(a,b,c,r0,r1,r2) {
+      const u=unit(a,b), v=unit(b,c), n=[-u[1],u[0]], m=[-v[1],v[0]];
+      const span=Math.min(23,Math.hypot(b[0]-a[0],b[1]-a[1])*.28,Math.hypot(c[0]-b[0],c[1]-b[1])*.28);
+      const before=shift(b,u,-span), after=shift(b,v,span);
+      const bis=[(n[0]+m[0])*.73,(n[1]+m[1])*.73];
+      const end=shift(c,v,r2*.38), cap=shift(a,u,-r0*.40);
+      const edge=q=>[shift(cap,n,q*r0*.76),shift(a,n,q*r0),shift(before,n,q*r1),shift(b,bis,q*r1),
+        shift(after,m,q*r1*.90),shift(c,m,q*r2),shift(end,m,q*r2*.70)];
+      return blob([...edge(1),shift(end,v,r2*.22),...edge(-1).reverse(),shift(cap,u,-r0*.17)],481,0);
     }
-    function flatGroup(paths, col, o = {}) { flatOutline(paths, col, o); for (const p of paths) flatFill(p, col, o.a ?? 1, false); }
+    function volumePaint(path,col,ax,ay,bx,by,{edge=.30,rim=2.2,lift=.24,dark=.32}={}) {
+      const g=x.createLinearGradient(ax,ay,bx,by);
+      g.addColorStop(0,shade(col,-lift)); g.addColorStop(.28,shade(col,-lift*.38));
+      g.addColorStop(.64,col); g.addColorStop(1,shade(col,dark));
+      x.save(); x.fillStyle=g; x.fill(path);
+      if (rim) { x.globalAlpha=edge; x.strokeStyle=shade(col,.48); x.lineWidth=rim; x.lineJoin='round'; x.stroke(path); }
+      if (style.wash==='water') { x.clip(path); x.globalAlpha=.14; x.fillStyle=toothPat; x.fill(path); }
+      x.restore();
+    }
+    function sleeve(path,col,a,b,c,r,back=false) {
+      const cx=(a[0]+b[0]+c[0])/3, cy=(a[1]+b[1]+c[1])/3, v=unit(a,c);
+      let m=[v[1],-v[0]]; if(m[0]<0 || (Math.abs(m[0])<.03 && m[1]<0))m=[-m[0],-m[1]];
+      volumePaint(path,back?shade(col,.11):col,cx-m[0]*r*1.9,cy-m[1]*r*1.9,cx+m[0]*r*1.9,cy+m[1]*r*1.9,{edge:.31,rim:2.4,lift:.22,dark:.35});
+    }
     // Vải nỉ khâu tay: miếng nỉ dày, mép phồng, sợi vải xù, đường chỉ khâu chạy vòng bên trong mép
     function washFelt(path, col, o) {
       const solid = o.ink === false, k = (solid || o.shadow === false) ? 0 : G.sh * (o.sh ?? 1);
@@ -341,18 +384,42 @@
 
     // ---------- đầu + mặt
     function head(o, hc) {
-      const P = o.pal, e = o.expr, fx = o.f * 9;
+      const P = o.pal, e = o.expr, fx = o.f * 7, pr=PROFILE[P.key] || PROFILE.default;
       x.save(); x.translate(hc[0], hc[1]); x.rotate(o.tilt || 0);
       const hs = P.hairStyle;
-      if (hs === 'long' || hs === 'bob') { const dn = hs === 'long' ? 138 : 72; for (const sx of [-1, 1]) wash(blob([[sx * 54, -14], [sx * 76, 40], [sx * 74, dn - 10], [sx * 56, dn], [sx * 44, dn - 40], [sx * 46, 10]], o.seed + 1 + sx, 2), P.hair, { edge: 9 }); }
-      if (hs === 'ponytail') wash(blob([[-56, -20], [-96, 20], [-92, 100], [-62, 70], [-50, 10]], o.seed + 1, 2), P.hair, { edge: 8 });
-      for (const sx of [-1, 1]) wash(blob(ellPts(sx * 60, 8, 11, 14, 6), o.seed + 4 + sx, 1), shade(P.skin, 0.08), { edge: 5, lw: 2 });
-      if (style.fuse) flatGroup([blob(limbPts([0, 36], [0, 90], 42, 44), o.seed + 62, 1), blob(ellPts(0, 0, 58, 66, 10), o.seed + 2, 1.6)], P.skin);
-      else wash(blob(ellPts(0, 0, 58, 66, 10), o.seed + 2, 1.6), P.skin, { edge: 12 });
-      if (o.hold === 'phone' && o.down > 0.3) { x.save(); x.globalAlpha = 0.22; const g = x.createRadialGradient(0, 70, 5, 0, 60, 90); g.addColorStop(0, '#cfe6ff'); g.addColorStop(1, 'rgba(207,230,255,0)'); x.fillStyle = g; x.fillRect(-80, -20, 160, 160); x.restore(); }
-      wash(blob([[-62, 8], [-60, -36], [-34, -68], [8, -78], [46, -62], [63, -14], [60, 14], [44, -26], [4, -44], [-30, -34], [-46, -8]], o.seed + 3, 2), P.hair, { edge: 10 });
-      if (style.soft) line([[-42, -50], [-14, -66], [20, -62], [40, -44]], shade(P.hair, -0.3), 5.5, 0.32);
-      if (P.old) for (let i = 0; i < 6; i++) line([[-44 + i * 17, -62 + Math.abs(i - 2.5) * 5], [-40 + i * 17, -40], [-36 + i * 17, style.soft ? -36 : -14 + (i % 2) * 6]], shade(P.hair, 0.22), 2.4, style.soft ? 0.4 : 0.55);
+      if (style.volume) {
+        if(hs==='ponytail') volumePaint(blob([[-57,-34],[-95,-9],[-103,54],[-87,108],[-57,81],[-57,39],[-44,16]],166,0),P.hair,-99,-24,-50,74,{lift:.27});
+        if(hs==='long'||hs==='bob'){
+          const end=hs==='long'?141:76, h=pr.face+15;
+          volumePaint(blob([[-h,-18],[-h+4,-64],[-23,-84],[32,-82],[h-5,-56],[h,10],[h-1,end],[25,end-7],[-22,end-13],[-h+5,end]],163,0),
+            P.hair,-67,-57,68,76,{lift:.37,dark:.26});
+        }
+        for(const side of [-1,1]) {
+          if ((hs==='bob'||hs==='long') && side !== o.f) continue;
+          const px=side*(pr.face-2);
+          volumePaint(blob(ellPts(px,12,11,17,9),193+side,0),shade(P.skin,.10),px-8,1,px+9,27,{rim:1.8});
+          line([[px-side*3,9],[px+side*1,13],[px-side*2,19]],shade(P.skin,.37),2.5,.39);
+        }
+        const j=pr.jaw,h=pr.face,chin=pr.chin;
+        volumePaint(blob([[-h,-16],[-h+9,-49],[-30,-66],[14,-69],[h-8,-48],[h,-9],[h-4,25],[j,49],
+          [fx+16,chin],[fx-12,chin+2],[-j,51],[-h+6,26]],195,0),P.skin,-47,-37,55,68,{edge:.27,rim:2.5,lift:.25,dark:.28});
+        const hair= hs==='short' && P.old
+          ? [[-65,19],[-68,-39],[-44,-69],[-12,-76],[15,-83],[54,-67],[66,-34],[59,9],[47,-25],[24,-48],[-7,-44],[-30,-31],[-49,-17]]
+          : [[-62,13],[-65,-38],[-40,-70],[-7,-81],[29,-76],[58,-58],[66,-19],[55,8],[45,-27],[14,-43],[-17,-34],[-47,-17]];
+        volumePaint(blob(hair,198,0),P.hair,-50,-73,57,-10,{lift:.47,dark:.27});
+        if (P.old) {
+          for(let i=0;i<5;i++)line([[-49+i*5,-42-i*3],[-35+i*10,-56-i*2],[-3+i*11,-61-i*1.5],[21+i*6,-58+i*2]],
+            shade(P.hair,-.47),2.6,.55);
+          line([[12,-58],[33,-51],[50,-31]],shade(P.hair,.30),2,.34);
+        }
+      } else {
+        if (hs === 'long' || hs === 'bob') { const dn = hs === 'long' ? 138 : 72; for (const sx of [-1, 1]) wash(blob([[sx * 54, -14], [sx * 76, 40], [sx * 74, dn - 10], [sx * 56, dn], [sx * 44, dn - 40], [sx * 46, 10]], o.seed + 1 + sx, 2), P.hair, { edge: 9 }); }
+        if (hs === 'ponytail') wash(blob([[-56, -20], [-96, 20], [-92, 100], [-62, 70], [-50, 10]], o.seed + 1, 2), P.hair, { edge: 8 });
+        for (const sx of [-1, 1]) wash(blob(ellPts(sx * 60, 8, 11, 14, 6), o.seed + 4 + sx, 1), shade(P.skin, 0.08), { edge: 5, lw: 2 });
+        wash(blob(ellPts(0, 0, 58, 66, 10), o.seed + 2, 1.6), P.skin, { edge: 12 });
+        wash(blob([[-62, 8], [-60, -36], [-34, -68], [8, -78], [46, -62], [63, -14], [60, 14], [44, -26], [4, -44], [-30, -34], [-46, -8]], o.seed + 3, 2), P.hair, { edge: 10 });
+        if (P.old) for (let i = 0; i < 6; i++) line([[-44 + i * 17, -62 + Math.abs(i - 2.5) * 5], [-40 + i * 17, -40], [-36 + i * 17, -14 + (i % 2) * 6]], shade(P.hair, 0.22), 2.4, .55);
+      }
       if (hs === 'messy') for (let i = 0; i < 4; i++) wash(blob([[-40 + i * 26, -62], [-34 + i * 26, -92 - (i % 2) * 8], [-24 + i * 26, -60]], o.seed + 9 + i, 1), P.hair, { edge: 4, lw: 2 });
       if (hs === 'bun') wash(blob(ellPts(8, -92, 24, 22, 7), o.seed + 8, 1), P.hair, { edge: 6 });
       const br = clamp(e.brow), es = e.eye, down = o.down;
@@ -365,7 +432,7 @@
         const ex = sx * 22 + fx + o.look[0] * 3, ey = 4 + o.look[1] * 3 + down * 6;
         if (shut) line([[ex - 9, ey - 1], [ex, ey + (e.shut ? 5 : 3)], [ex + 9, ey - 1]], '#2b2623', 4);
         else if (style.soft) {          // mắt đen bóng có điểm sáng + mí trên, không lòng trắng trừng trừng
-          const px = ex + o.look[0] * 2, py = ey + 1 + o.look[1] * 1.5, rx = 6.4 * es, ry = 8.2 * es;
+          const px = ex + o.look[0] * 2, py = ey + 1 + o.look[1] * 1.5, rx = (P.old?5.3:6.2)*es, ry=(P.old?6.6:7.8)*es;
           x.fillStyle = '#2b2321'; x.beginPath(); x.ellipse(px, py, rx, ry, 0, 0, 6.283); x.fill();
           x.fillStyle = 'rgba(255,255,255,.95)'; x.beginPath(); x.arc(px - rx * 0.32, py - ry * 0.38, rx * 0.36, 0, 6.283); x.fill(); x.beginPath(); x.arc(px + rx * 0.34, py + ry * 0.34, rx * 0.17, 0, 6.283); x.fill();
           x.strokeStyle = 'rgba(43,35,33,.85)'; x.lineWidth = 2.6; x.lineCap = 'round'; x.beginPath(); x.moveTo(px - rx - 2, py - ry * 0.55); x.quadraticCurveTo(px, py - ry - 4.5, px + rx + 2, py - ry * 0.55); x.stroke();
@@ -382,11 +449,11 @@
         if (P.key === 'elder_man') { x.globalAlpha = 0.16; x.fillStyle = '#7d7468'; for (let i = 0; i < 26; i++) { x.beginPath(); x.arc(-30 + (i % 9) * 7.5 + fx * 0.4, 38 + Math.floor(i / 9) * 7 + (i % 2) * 2, 1.7, 0, 6.28); x.fill(); } x.globalAlpha = 1; }
       }
       if (P.glasses) { x.save(); x.strokeStyle = '#5a4636'; x.lineWidth = 3.2; for (const sx of [-1, 1]) { x.beginPath(); x.ellipse(sx * 22 + fx, 4, 17, 15, 0, 0, 6.283); x.stroke(); } x.beginPath(); x.moveTo(-5 + fx, 3); x.lineTo(5 + fx, 3); x.stroke(); x.restore(); }
-      if (style.soft) line([[fx - 4, 25], [fx + 1, 28.5], [fx + 6, 25]], shade(P.skin, 0.38), 2.6, 0.6); else line([[fx + 1, 12], [fx + 7, 26], [fx - 1, 29]], shade(P.skin, 0.4), 3, 0.8);
+      if (style.soft) line([[fx - 2, 11], [fx + 4, 22], [fx + 1, 29], [fx - 5, 26]], shade(P.skin, 0.36), 2.2, 0.53); else line([[fx + 1, 12], [fx + 7, 26], [fx - 1, 29]], shade(P.skin, 0.4), 3, 0.8);
       if (style.soft) { for (const sx of [-1, 1]) { const cx0 = sx * 37 + fx, g = x.createRadialGradient(cx0, 30, 1, cx0, 30, 18); g.addColorStop(0, 'rgba(238,120,112,.50)'); g.addColorStop(1, 'rgba(238,120,112,0)'); x.fillStyle = g; x.fillRect(cx0 - 20, 10, 40, 40); } }
       else { x.globalAlpha = 0.28; x.fillStyle = '#e48a7e'; for (const sx of [-1, 1]) { x.beginPath(); x.ellipse(sx * 37 + fx, 28, 12, 8, 0, 0, 6.283); x.fill(); } x.globalAlpha = 1; }
-      const m = e.mouth, my = 44 + down * 4;
-      x.lineCap = 'round'; x.strokeStyle = '#6b3a34'; x.lineWidth = 4;
+      const m = e.mouth, my = (style.volume?42:44) + down * 4;
+      x.lineCap = 'round'; x.strokeStyle = '#6b3a34'; x.lineWidth = style.volume ? 3 : 4;
       if (o.talk > 0.06) {                                              // nhép miệng theo giọng: mở theo độ lớn của tiếng, hơi rộng khi cười
         const tk = o.talk, wide = (m === 'smile' || m === 'grin') ? 1.25 : 1;
         x.beginPath(); x.ellipse(fx, my + 3 + tk * 4, (9 + tk * 8) * wide, 3 + tk * 13, 0, 0, 6.2832); x.fillStyle = '#7a2f2c'; x.fill(); x.stroke();
@@ -453,7 +520,7 @@
 
     // ---------- một người
     function drawPerson(o) {
-      const P = o.pal, f = o.f, X = o.x, hipY = o.hipY, sc = P.scale || 1;
+      const P = o.pal, f = o.f, X = o.x, hipY = o.hipY, sc = P.scale || 1, pr=PROFILE[P.key] || PROFILE.default;
       const S = hipY - 210 * sc + (o.slump || 0);
       const hips = [[X - 30 * sc, hipY], [X + 30 * sc, hipY]];
       if (P.backpack) wash(blob(rectPts(X - f * 80 - 44, S - 10, X - f * 80 + 44, S + 200 * sc, 4), o.seed + 30, 3), P.backpack, { edge: 12 });
@@ -462,23 +529,67 @@
         x.globalAlpha = 0.10; x.beginPath(); x.ellipse(fx0 + 8, fl, 118 * sc, 20 * sc, 0, 0, 6.2832); x.fill();
         x.globalAlpha = 0.16; x.beginPath(); x.ellipse(fx0 + 4, fl - 1, 78 * sc, 12 * sc, 0, 0, 6.2832); x.fill(); x.restore(); }
       for (let i = 0; i < 2; i++) {
-        if (style.fuse) flatGroup([blob(limbPts(hips[i], L.k[i], 58 * sc, 50 * sc), o.seed + 40 + i, 2), blob(limbPts(L.k[i], L.f[i], 50 * sc, 40 * sc), o.seed + 44 + i, 2)], P.legs);
+        if (style.volume) sleeve(curvedLimb(hips[i],L.k[i],L.f[i],32*sc,26*sc,17*sc),P.legs,hips[i],L.k[i],L.f[i],30*sc,i===0);
         else {
           wash(blob(limbPts(hips[i], L.k[i], 58 * sc, 50 * sc), o.seed + 40 + i, 2), P.legs, { edge: 10 });
           wash(blob(limbPts(L.k[i], L.f[i], 50 * sc, 40 * sc), o.seed + 44 + i, 2), P.legs, { edge: 10 });
         }
-        wash(blob([[L.f[i][0] - 24, L.f[i][1] - 18], [L.f[i][0] + 6 + f * 14, L.f[i][1] - 22], [L.f[i][0] + 12 + f * 30, L.f[i][1] + 2], [L.f[i][0] - 24, L.f[i][1] + 6]], o.seed + 48 + i, 1.2), P.shoe, { edge: 6, lw: 2.2 });
+        if (style.volume) {
+          const [px,py]=L.f[i], e=f*(P.old?39:32)*sc;
+          volumePaint(blob([[px-21*sc,py-15*sc],[px+21*sc,py-17*sc],[px+e,py-9*sc],[px+e*1.25,py+2*sc],[px+16*sc,py+9*sc],[px-23*sc,py+7*sc]],220+i,0),
+            P.shoe,px-26*sc,py-25*sc,px+28*sc,py+10*sc,{lift:.23,dark:.36});
+          line([[px-20*sc,py+5*sc],[px+e*.94,py+4*sc]],shade(P.shoe,.38),3.2*sc,.75);
+        } else wash(blob([[L.f[i][0] - 24, L.f[i][1] - 18], [L.f[i][0] + 6 + f * 14, L.f[i][1] - 22], [L.f[i][0] + 12 + f * 30, L.f[i][1] + 2], [L.f[i][0] - 24, L.f[i][1] + 6]], o.seed + 48 + i, 1.2), P.shoe, { edge: 6, lw: 2.2 });
         brad(L.k[i], 8 * sc);
       }
       const hem = (P.hem ?? 20) * sc, sh = o.shrug || 0, br = Math.sin(o.t * 1.9 + o.seed) * 1.6;
-      const sL = [X - 62 * sc, S + 8 - sh], sR = [X + 62 * sc, S + 8 - sh], AL = (P.armL || [128, 118]).map(v => v * sc), arms = [];
+      const SW=style.volume ? (pr.shoulder-6) : 62;
+      const sL = [X - SW * sc, S + 8 - sh], sR = [X + SW * sc, S + 8 - sh], AL = (style.volume ? (P.old ? [131,116] : [125,112]) : (P.armL || [128,118])).map(v => v * sc), arms = [];
       for (const [side, sp, tgt] of [[-1, sL, o.hl], [1, sR, o.hr]]) {
         const r = ik(sp, tgt, AL[0], AL[1], e => (e[1] - (sp[1] + tgt[1]) / 2) * 0.95 + side * (e[0] - X) * 0.3);
         arms.push({ sp, r, side });
       }
-      if (style.fuse) for (const a of arms) { a.paths = [blob(limbPts(a.sp, a.r.e, 50 * sc, 40 * sc), o.seed + 70 + a.side, 2), blob(limbPts(a.r.e, a.r.h, 40 * sc, 30 * sc), o.seed + 72 + a.side, 2)]; flatOutline(a.paths, P.top); }
-      wash(blob([[X - 66 * sc, S - 6 - sh], [X - 28 * sc, S - 20], [X + 28 * sc, S - 20], [X + 66 * sc, S - 6 - sh], [X + 74 * sc, S + 80 * sc], [X + 70 * sc, hipY + hem], [X, hipY + hem + 6], [X - 70 * sc, hipY + hem], [X - 74 * sc, S + 80 * sc - br]], o.seed + 50, 2.4), P.top, { edge: 18 });
-      line([[X, S - 8], [X + 2, hipY + hem - 10]], shade(P.top, 0.35), 3.5, 0.6);
+      const nearArm = f >= 0 ? arms[1] : arms[0], farArm = nearArm===arms[0]?arms[1]:arms[0];
+      function fullArm(a,back) {
+        const r=a.r;
+        sleeve(curvedLimb(a.sp,r.e,r.h,28*sc,22*sc,13.5*sc),P.top,a.sp,r.e,r.h,27*sc,back);
+        const v=unit(r.e,r.h), m=[-v[1],v[0]], mid=shift(r.h,v,-7*sc);
+        line([shift(mid,m,-11*sc),shift(mid,m,11*sc)],shade(P.top,.38),2.8*sc,.36);
+      }
+      if (style.volume) {
+        const sw=pr.shoulder*sc, wa=pr.waist*sc, hi=pr.hip*sc, bot=hipY+hem;
+        const hcX=X+(o.headDx||0), hcY=S-86+(o.headDy||0)+br*.5;
+        fullArm(farArm,true);
+        fullArm(nearArm,false);
+        // Vai áo ôm thân, không để hở tam giác giữa tay và cổ áo khi gập tay.
+        for (const a of arms) {
+          const edge=X+a.side*(sw+11*sc), inX=X+a.side*21*sc;
+          volumePaint(blob([[inX,S-14],[edge,S+4-sh],[edge+a.side*5*sc,S+23-sh],
+            [X+a.side*(sw-8*sc),S+43],[inX,S+44]],241+a.side,0),
+            P.top,X-sw,S-16,X+sw,S+24,{rim:0,lift:.22,dark:.26});
+        }
+        volumePaint(blob([[hcX-17*sc,hcY+44],[hcX+22*sc,hcY+43],[X+24*sc,S+19],[X-20*sc,S+20]],245,0),
+          shade(P.skin,.10),X-24,S-43,X+23,S+22,{edge:.20,lift:.20});
+        const body=blob([[X-25*sc,S-21],[X+24*sc,S-21],[X+sw,S-1-sh],[X+sw+6*sc,S+72*sc],
+          [X+wa,S+132*sc],[X+hi,bot-4],[X+12*sc,bot+10],[X-hi,bot],[X-wa,S+130*sc],[X-sw-7*sc,S+71*sc],[X-sw,S-1-sh]],246,0);
+        volumePaint(body,P.top,X-sw,S+6,X+sw,bot*.18+S*.82,{edge:.40,rim:2.7,lift:.29,dark:.35});
+        const fold=shade(P.top,.37), lite=shade(P.top,-.43);
+        line([[X-29*sc,S-10],[X-5*sc,S+17],[X+27*sc,S-10]],lite,4.7*sc,.52);
+        line([[X-27*sc,S-4],[X-5*sc,S+30],[X+27*sc,S-4]],fold,2.5*sc,.48);
+        if(P.old) {
+          line([[X-5*sc,S+29],[X-2*sc,S+102],[X+4*sc,bot-8]],fold,3.2*sc,.42);
+          if (pr.lapel) {
+            for(let i=0;i<3;i++) {
+              const yy=S+56*sc+i*40*sc;
+              volumePaint(blob(ellPts(X-3*sc,yy,4.6*sc,4.1*sc,7),252+i,0),shade(P.top,-.24),X-9,yy-5,X+3,yy+6,{rim:0});
+            }
+          } else if (!P.scarf) line([[X-47*sc,S+87],[X-32*sc,S+92],[X-16*sc,S+90]],lite,3.8*sc,.44);
+        }
+        line([[X-hi*.72,bot-13],[X-hi*.24,bot-6],[X+hi*.48,bot-9]],fold,3*sc,.27);
+      } else {
+        wash(blob([[X - 66 * sc, S - 6 - sh], [X - 28 * sc, S - 20], [X + 28 * sc, S - 20], [X + 66 * sc, S - 6 - sh], [X + 74 * sc, S + 80 * sc], [X + 70 * sc, hipY + hem], [X, hipY + hem + 6], [X - 70 * sc, hipY + hem], [X - 74 * sc, S + 80 * sc - br]], o.seed + 50, 2.4), P.top, { edge: 18 });
+        line([[X, S - 8], [X + 2, hipY + hem - 10]], shade(P.top, 0.35), 3.5, 0.6);
+      }
       if (P.lanyard) { line([[X - 20, S - 12], [X, S + 110], [X + 20, S - 12]], P.lanyard, 5, 0.9); wash(blob(rectPts(X - 17, S + 108, X + 17, S + 150, 1), o.seed + 33, 1), '#f4f4f4', { edge: 3, lw: 2 }); }
       if (P.satchel) {
         line([[X + f * 44, S - 14], [X - f * 52, hipY - 6]], '#6b4528', 9, 0.9);
@@ -490,13 +601,22 @@
         wash(blob([[X + f * 6, S + 4], [X + f * 36, S + 14], [X + f * 30, S + 116], [X - f * 2, S + 104]], o.seed + 61, 2), P.scarf, { edge: 9 });
       }
       const hc = [X + (o.headDx || 0), S - 86 + (o.headDy || 0) + br * 0.5];
-      if (!style.fuse) wash(blob(limbPts([X, S - 8], [hc[0], hc[1] + 36], 40, 36), o.seed + 62, 1), shade(P.skin, 0.06), { edge: 6, lw: 2 });
-      for (const a of arms) {
-        if (style.fuse) {
-          for (const q of a.paths) flatFill(q, P.top, 1, false);      // tô tay lên trên thân (nét viền đã vẽ trước thân nên phần trong áo bị che → vai liền với thân)
-        } else {
-          wash(blob(limbPts(a.sp, a.r.e, 50 * sc, 40 * sc), o.seed + 70 + a.side, 2), P.top, { edge: 10 });
-          wash(blob(limbPts(a.r.e, a.r.h, 40 * sc, 30 * sc), o.seed + 72 + a.side, 2), P.top, { edge: 9 });
+      if (style.volume) {
+        // Vẽ gốc tay sau thân, chỉ phủ lại phần vươn ra trước. Dải chuyển
+        // trong suốt giấu mép tròn ở vai và giữ tay nối với cùng màu áo.
+        const a=nearArm, r=a.r, u=unit(a.sp,r.e), root=shift(a.sp,u,14*sc), end=shift(a.sp,u,63*sc);
+        if(Math.abs(r.h[0]-X)<(pr.hip+26)*sc || r.h[1]<S+98*sc) {
+          const g=x.createLinearGradient(root[0],root[1],end[0],end[1]);
+          const c=shade(P.top,.10), rgb=c.slice(4,-1);
+          g.addColorStop(0,'rgba('+rgb+',0)'); g.addColorStop(.42,'rgba('+rgb+',.35)');
+          g.addColorStop(1,shade(P.top,.10));
+          x.save(); x.fillStyle=g; x.fill(curvedLimb(a.sp,r.e,r.h,27*sc,21*sc,13*sc)); x.restore();
+        }
+      } else {
+        wash(blob(limbPts([X,S-8],[hc[0],hc[1]+36],40,36),o.seed+62,1),shade(P.skin,.06),{edge:6,lw:2});
+        for (const a of arms) {
+          wash(blob(limbPts(a.sp,a.r.e,50*sc,40*sc),o.seed+70+a.side,2),P.top,{edge:10});
+          wash(blob(limbPts(a.r.e,a.r.h,40*sc,30*sc),o.seed+72+a.side,2),P.top,{edge:9});
         }
       }
       for (const a of arms) { brad(a.r.e, 7 * sc); brad(a.sp, 8 * sc); }
@@ -509,7 +629,15 @@
         wash(blob(ellPts(cl[0], cl[1], 17, 24, 7), 91, 1), '#c9564a', { edge: 7, lw: 2.2 }); wash(blob(ellPts(cr[0], cr[1], 17, 24, 7), 92, 1), '#c9564a', { edge: 7, lw: 2.2 });
         x.restore();
       }
-      for (const a of arms) wash(blob(ellPts(a.r.h[0], a.r.h[1], 19 * sc, 20 * sc, 7), o.seed + 80 + a.side, 1), P.skin, { edge: 6, lw: 2.2 });
+      for (const a of arms) {
+        const h=a.r.h;
+        if (style.volume) {
+          const u=unit(a.r.e,h), m=[-u[1],u[0]], tip=shift(h,u,24*sc), g=shift(h,u,-6*sc);
+          const hand=blob([shift(g,m,-11*sc),shift(g,m,10*sc),shift(h,m,17*sc),shift(tip,m,10*sc),
+            shift(tip,m,-8*sc),shift(h,m,-13*sc),shift(shift(h,u,-4*sc),m,-16*sc)],261+a.side,0);
+          volumePaint(hand,P.skin,h[0]-19*sc,h[1]-18*sc,h[0]+17*sc,h[1]+20*sc,{edge:.30,rim:2.2,lift:.22});
+        } else wash(blob(ellPts(h[0],h[1],19*sc,20*sc,7),o.seed+80+a.side,1),P.skin,{edge:6,lw:2.2});
+      }
       // vật cầm tay
       const hR = arms[1].r.h, hL = arms[0].r.h;
       if (o.hold === 'cup') propCup(hR, o.cupTilt || 0, o.t);
@@ -529,7 +657,10 @@
       for (let i = 0; i < 2; i++) {
         const hp = [X + (i ? 30 : -30) * sc, hipY], ph = walkPh + i * Math.PI;
         const ft = [X + (i ? 34 : -26) * sc + f * 6 + Math.sin(ph) * stride, FLOOR - 4 - Math.max(0, Math.cos(ph)) * stride * 0.45];
-        const r = ik(hp, ft, 140 * sc, 132 * sc, e => f * e[0]); out.k.push(r.e); out.f.push(ft);
+        const r = ik(hp, ft, 140 * sc, 132 * sc, e => f * e[0]);
+        const natural=lerp2(hp,ft,.51);
+        const knee = style.volume ? lerp2([natural[0]+f*5*sc,natural[1]],r.e,clamp(stride/48)) : r.e;
+        out.k.push(knee); out.f.push(ft);
       }
       return out;
     }
@@ -645,7 +776,7 @@
       sc._ok = true;
       const pl = placeOf(sc.place || 'home'); sc._place = pl; sc._opening = !!sc.opening;
       sc.actors.forEach((a, i) => {
-        a.idx = i; a.pal = roleOf(a.role, a.id); a.seed = hashStr(a.id) % 900 + 100;
+        a.idx = i; a.pal = style.volume ? portraitPalette(a.role,a.id,tl?.visualSeed||0) : roleOf(a.role,a.id); a.seed = hashStr(a.id) % 900 + 100;
         a.keys = (a.keys || [{ f: 0, pose: 'stand', face: 'neutral' }]).slice().sort((p, q) => p.f - q.f).map(k => Object.assign({}, k, { t: clamp(k.f) * (sc.t1 - sc.t0) }));
         if (a.keys[0].t > 0) a.keys.unshift(Object.assign({}, a.keys[0], { t: 0, fx: null }));
         a.faceSign = (lt, cur, X) => {
@@ -1215,7 +1346,11 @@
     }
     function thumbFonts() { const d = canvas.ownerDocument; return d && d.fonts && d.fonts.load ? Promise.all(['900 100px MapImpact', '900 100px LifeImpact'].map(f => d.fonts.load(f).catch(() => null))) : Promise.resolve(); }
 
-    function setTimeline(t) { tl = t; style = STYLES[t && t.style] || STYLES.flat; for (const k of Object.keys(places)) delete places[k]; }
+    function setTimeline(t) {
+      tl = t && { ...t, scenes:t.scenes.map(sc => ({ ...sc, actors:sc.actors.map(a=>({...a})) })) };
+      style = STYLES[t && t.style] || STYLES.flat;
+      for (const k of Object.keys(places)) delete places[k];
+    }
     return { setTimeline, drawFrame, drawThumb, thumbFonts, sceneAt, helpers: G, placeSlots: name => Object.assign({}, placeOf(name).slots) };
   }
 
