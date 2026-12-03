@@ -21,37 +21,56 @@ function run(file, args, { signal, timeout = 3 * 3600000, feed = null } = {}) {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(Object.assign(Error('Đã dừng.'), { name: 'AbortError' }));
     const child = spawn(file, args, { windowsHide: true, shell: false, stdio: [feed ? 'pipe' : 'ignore', 'ignore', 'pipe'] });
-    let err = '', timedOut = false, feedError = null;
-    const stop = () => child.kill();
+    let err = '', first = '', timedOut = false, feedError = null, spawnError = null, feeding;
+    const input = new AbortController();
+    const stop = () => { input.abort(); child.kill(); };
     const timer = setTimeout(() => { timedOut = true; stop(); }, timeout);
     signal?.addEventListener('abort', stop, { once: true });
-    child.stderr.on('data', b => { err = (err + b).slice(-16000); });
-    child.once('error', e => { clearTimeout(timer); reject(Error(`Không mở được ${path.basename(file)}: ${e.message}. Chọn FFmpeg và ffprobe trong Cài đặt.`)); });
-    child.stdin?.on('error', () => { /* ffmpeg đã đóng đầu vào; lỗi thật báo ở lúc đóng tiến trình */ });
-    child.once('close', code => {
+    child.stderr.on('data', b => { first = (first + b).slice(0, 3000); err = (err + b).slice(-16000); });
+    child.once('error', e => { spawnError = e; });
+    child.stdin?.on('error', () => { /* lỗi tiến trình báo lúc close */ });
+    child.once('close', async (code, exitSignal) => {
       clearTimeout(timer); signal?.removeEventListener('abort', stop);
+      const inputError = feedError;
+      input.abort();
+      await feeding;
       if (signal?.aborted) reject(Object.assign(Error('Đã dừng.'), { name: 'AbortError' }));
+      else if (spawnError) reject(Error(`Không mở được ${path.basename(file)}: ${spawnError.message}. Chọn FFmpeg và ffprobe trong Cài đặt.`));
       else if (timedOut) reject(Error('FFmpeg vượt thời gian xử lý.'));
-      else if (feedError && !err.trim()) reject(feedError);
-      else if (code !== 0 || feedError) reject(Error(`${path.basename(file)} thất bại (${code}): ${err.trim().split('\n').slice(-4).join(' ')}`));
-      else resolve({ err });
+      else if (inputError && !err.trim() && !inputError.pipeClosed) reject(inputError);
+      else if (code !== 0 || inputError) {
+        const stderr = (err.startsWith(first) ? err : first + '\n…\n' + err).trim();
+        const details = stderr.split('\n').filter(l => !/Task finished with error code|Terminating thread with return code/i.test(l)).slice(0, 4).join(' ');
+        reject(Object.assign(Error(`${path.basename(file)} thất bại (${code ?? exitSignal}): ${details || 'Đã đóng bộ mã hóa trước khi ghi xong.'}`), { ffmpegExit: code ?? exitSignal, stderr }));
+      } else resolve({ err });
     });
-    if (feed) Promise.resolve().then(() => feed(child.stdin)).catch(e => { feedError = e; child.kill(); });
+    if (feed) feeding = Promise.resolve().then(() => feed(child.stdin, input.signal)).catch(e => { feedError = e; child.kill(); });
   });
 }
 
-// Ghi một khối vào stdin của ffmpeg, đợi khi ống đầy (không để RAM phình ra khi vẽ nhanh hơn mã hóa).
+// Chờ chính callback ghi, kể cả khi EPIPE/close xảy ra trước lúc có drain.
 function writeChunk(stream, chunk) {
   return new Promise((resolve, reject) => {
-    if (stream.destroyed) return reject(Error('FFmpeg đã dừng nhận khung hình.'));
-    const ok = stream.write(chunk, err => err && reject(err));
-    if (ok) resolve(); else stream.once('drain', resolve);
+    const error = err => Object.assign(Error('FFmpeg đã dừng nhận khung hình.'), { pipeClosed: true, cause: err });
+    if (stream.destroyed || stream.writableEnded) return reject(error());
+    stream.write(chunk, err => err ? reject(error(err)) : resolve());
   });
 }
 
-function videoArgs({ fps = FPS, out, threads = 0, crf = 20, preset = 'veryfast' }) {
-  return ['-hide_banner', '-loglevel', 'error', '-nostdin', '-y', '-f', 'image2pipe', '-framerate', String(fps), '-c:v', 'mjpeg', '-i', 'pipe:0',
-    '-an', '-c:v', 'libx264', '-preset', preset, '-crf', String(crf), '-pix_fmt', 'yuv420p', '-r', String(fps), '-threads', String(threads), '-movflags', '+faststart', out];
+function videoArgs({ fps = FPS, out, threads = 0, crf = 20, preset = 'veryfast', inputThreads = 0, filterThreads = 0, lowMemory = false }) {
+  return ['-hide_banner', '-loglevel', 'error', '-nostdin', '-y',
+    ...(filterThreads ? ['-filter_threads', String(filterThreads)] : []),
+    '-f', 'image2pipe', '-framerate', String(fps), '-c:v', 'mjpeg',
+    ...(inputThreads ? ['-threads:v', String(inputThreads)] : []), '-i', 'pipe:0',
+    '-an', '-c:v', 'libx264', '-preset', preset, '-crf', String(crf), '-pix_fmt', 'yuv420p', '-r', String(fps), '-threads:v', String(threads),
+    ...(lowMemory ? ['-tune', 'zerolatency'] : []), '-movflags', '+faststart', out];
+}
+
+function retryEncoder(error) {
+  if (!error || error.name === 'AbortError' || !('ffmpegExit' in error)) return false;
+  const msg = error.stderr || '';
+  if (/no space left|disk full|not enough space|permission denied|read-only file|unknown encoder/i.test(msg)) return false;
+  return /libx264|submitting video frame to the encoder|error encoding a frame|cannot allocate memory|not enough memory|resource temporarily unavailable/i.test(msg) || !msg.trim();
 }
 
 // Bộ lọc âm thanh: lời đọc đặt đúng giây, nhạc nền lặp + mờ vào/ra và tự nhỏ đi khi có lời.
@@ -153,37 +172,58 @@ function createMapService({ getSettings = () => ({}), voice = null, ensureAllowe
       // 3. Vẽ + mã hóa hình
       const silent = path.join(temp, 'hinh.mp4');
       Object.assign(state, { phase: 'render', done: 0, total: frames });
-      say(`Đang vẽ khung hình 0/${frames}…`);
-      const started = Date.now();
-      let written = 0, windows = 0, restarts = 0;
-      await run(t.ffmpeg, videoArgs({ out: silent }), {
-        signal,
-        feed: async stdin => {
-          await renderFrames({
-            timeline, raw: await raw(), fps: FPS, signal, workers: config.workers, chibis, photos, onInfo: info => { windows = Number(info && info.workers) || 0; restarts = Number(info && info.restarts) || 0; if (restarts) say(info.restartReason === 'encoding' ? 'Mã hóa khung hình bị gián đoạn. Đã chuyển sang chế độ tương thích với ' + windows + ' cửa sổ và vẽ tiếp từ khung ' + (written + 1) + '.' : 'Đã mở lại ' + windows + ' cửa sổ vẽ và vẽ tiếp từ khung ' + (written + 1) + ' (lần ' + restarts + ').'); },
-            onFrame: async buffer => {
-              if (signal.aborted) return { stop: true };
-              await writeChunk(stdin, Buffer.from(buffer));
-              written++;
-              if (written % 15 === 0 || written === frames) {
-                const speed = written / Math.max(1, (Date.now() - started) / 1000), left = Math.max(0, Math.round((frames - written) / Math.max(speed, .1)));
-                const extra = { done: written };
-                // Khung xem trước: ghi luân phiên hai file (file đang hiện không bị ghi đè), lỗi ghi thì bỏ qua.
-                try {
-                  const file = path.join(temp, `xem-truoc-${Math.floor(written / 15) % 2}.jpg`);
-                  await fs.writeFile(file, Buffer.from(buffer));
-                  Object.assign(extra, { preview: file, previewAt: Date.now() });
-                } catch { /* không có xem trước thì thôi */ }
-                say(`Đang vẽ khung hình ${written}/${frames} · ${speed.toFixed(1)} khung/giây${windows > 1 ? ` (${windows} cửa sổ vẽ song song${restarts ? `, đã tự mở lại ${restarts} lần` : ''})` : ''} · còn khoảng ${left >= 90 ? Math.round(left / 60) + ' phút' : left + ' giây'}`, extra);
-              }
-              return { stop: false };
+      const log = path.join(dir, 'loi-ma-hoa-ban-do.txt');
+      await fs.rm(log, { force: true }).catch(() => {});
+      for (const fallback of [false, true]) {
+        const label = fallback ? 'Mã hóa tương thích' : 'Đang vẽ khung hình';
+        say(`${label} 0/${frames}…`, { done: 0, preview: '', previewAt: 0 });
+        const started = Date.now();
+        let written = 0, windows = 0, restarts = 0;
+        const opts = fallback
+          ? { threads: 1, inputThreads: 1, filterThreads: 1, lowMemory: true, preset: 'ultrafast', crf: 18 }
+          : { threads: 2, inputThreads: 1, filterThreads: 1 };
+        try {
+          await run(t.ffmpeg, videoArgs({ out: silent, ...opts }), {
+            signal,
+            feed: async (stdin, inputSignal) => {
+              await renderFrames({
+                timeline, raw: await raw(), fps: FPS, signal: inputSignal, workers: fallback ? 1 : config.workers, chibis, photos, onInfo: info => { windows = Number(info && info.workers) || 0; restarts = Number(info && info.restarts) || 0; if (restarts) say(info.restartReason === 'encoding' ? 'Mã hóa khung hình bị gián đoạn. Đã chuyển sang chế độ tương thích với ' + windows + ' cửa sổ và vẽ tiếp từ khung ' + (written + 1) + '.' : 'Đã mở lại ' + windows + ' cửa sổ vẽ và vẽ tiếp từ khung ' + (written + 1) + ' (lần ' + restarts + ').'); },
+                onFrame: async buffer => {
+                  if (inputSignal.aborted || signal.aborted) return { stop: true };
+                  await writeChunk(stdin, Buffer.from(buffer));
+                  written++;
+                  if (written % 15 === 0 || written === frames) {
+                    const speed = written / Math.max(1, (Date.now() - started) / 1000), left = Math.max(0, Math.round((frames - written) / Math.max(speed, .1)));
+                    const extra = { done: written };
+                    // Khung xem trước: ghi luân phiên hai file (file đang hiện không bị ghi đè), lỗi ghi thì bỏ qua.
+                    try {
+                      const file = path.join(temp, `xem-truoc-${Math.floor(written / 15) % 2}.jpg`);
+                      await fs.writeFile(file, Buffer.from(buffer));
+                      Object.assign(extra, { preview: file, previewAt: Date.now() });
+                    } catch { /* không có xem trước thì thôi */ }
+                    say(`${label} ${written}/${frames} · ${speed.toFixed(1)} khung/giây${windows > 1 ? ` (${windows} cửa sổ vẽ song song${restarts ? `, đã tự mở lại ${restarts} lần` : ''})` : ''} · còn khoảng ${left >= 90 ? Math.round(left / 60) + ' phút' : left + ' giây'}`, extra);
+                  }
+                  return { stop: false };
+                }
+              });
+              stdin.end();
             }
           });
-          stdin.end();
+          if (signal.aborted) throw Object.assign(Error('Đã dừng.'), { name: 'AbortError' });
+          if (written < frames) throw Error(`Chỉ vẽ được ${written}/${frames} khung hình. Thử dựng lại.`);
+          break;
+        } catch (error) {
+          if (signal.aborted || error.name === 'AbortError' || !('ffmpegExit' in error)) throw error;
+          const date = new Date().toISOString();
+          await fs.appendFile(log, `${date} · ${label} · ${written}/${frames} khung · exit=${error.ffmpegExit}\n${error.stderr || error.message}\n\n`, 'utf8').catch(() => {});
+          if (fallback || !retryEncoder(error)) {
+            error.message = `Không xuất được H.264 ở bước dựng hình (${written}/${frames} khung). ${error.message}`;
+            throw error;
+          }
+          await fs.rm(silent, { force: true });
+          say('FFmpeg lỗi H.264. Đang thử lại với 1 cửa sổ vẽ, giữ nguyên độ phân giải…');
         }
-      });
-      if (signal.aborted) throw Object.assign(Error('Đã dừng.'), { name: 'AbortError' });
-      if (written < frames) throw Error(`Chỉ vẽ được ${written}/${frames} khung hình. Thử dựng lại.`);
+      }
       // 4. Ghép tiếng
       say('Đang ghép lời đọc và nhạc nền…', { phase: 'mux' });
       const output = path.join(dir, `${cleanName(name || script.title)}.mp4`);

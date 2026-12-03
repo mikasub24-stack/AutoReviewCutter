@@ -1213,3 +1213,55 @@ test('khung dọc 9:16: tùy chọn, dòng thời gian 1080×1920, camera ôm đ
   assert.equal(packTall.hashtags[0], '#Shorts');
   assert.ok(!packWide.hashtags.includes('#Shorts'));
 });
+
+for (const mode of ['recover', 'persistent', 'disk']) {
+  test(`lỗi tiến trình libx264: ${mode}, không chồng cửa sổ hoặc xuất MP4 thiếu`, { skip: (!ffmpegOk || process.platform === 'win32') && 'cần FFmpeg + trình bao POSIX' }, async () => {
+    const dir = tmp();
+    try {
+      const ff = path.join(dir, 'ffmpeg');
+      fs.writeFileSync(ff, `#!/bin/sh
+if [ "$1" != "-version" ]; then
+  case " $* " in
+    *" -c:v libx264 "*)
+      case " $* " in
+        *" -tune zerolatency "*) echo fallback >> "${dir}/attempts"; ${mode === 'recover' ? 'exec ffmpeg "$@"' : 'true'} ;;
+        *) echo regular >> "${dir}/attempts" ;;
+      esac
+      dd bs=4096 count=4 of=/dev/null status=none
+      >&2 echo '${mode === 'disk' ? 'No space left on device' : '[enc:libx264] Error submitting video frame to the encoder: Generic error in an external library'}'
+      exit 1 ;;
+  esac
+fi
+exec ffmpeg "$@"
+`, { mode: 0o755 });
+      fs.writeFileSync(path.join(dir,'ffprobe'), '#!/bin/sh\nexec ffprobe "$@"\n', { mode: 0o755 });
+      const voice = fakeVoice();
+      const frame = spawnSync('ffmpeg', ['-v','error','-f','lavfi','-i','color=c=blue:s=1920x1080','-frames:v','1','-c:v','mjpeg','-threads:v','1','-f','image2','pipe:1']).stdout;
+      assert.ok(frame.length > 4000);
+      const workersSeen = [];
+      let active = 0, total = 0;
+      const service = createMapService({ getSettings: () => ({ ffmpeg: ff }), voice, renderFrames: async ({ timeline, fps, signal, workers, onFrame }) => {
+        assert.equal(++active, 1);
+        workersSeen.push(workers);
+        total = Math.ceil(timeline.total * fps);
+        try { for (let i = 0; i < total && !signal.aborted; i++) { if ((await onFrame(frame)).stop) break; } }
+        finally { active--; }
+      } });
+      const result = service.make({ dir, name: 'Report', config: { voice: 'en-US-GuyNeural', workers: 8 }, script: oneEra() });
+      if (mode === 'recover') {
+        const { output } = await result;
+        const info = JSON.parse(spawnSync('ffprobe', ['-v','error','-select_streams','v:0','-show_entries','stream=codec_name,width,height,nb_frames,r_frame_rate','-of','json',output]).stdout).streams[0];
+        assert.deepEqual(info, {codec_name:'h264', width:1920, height:1080, r_frame_rate:'30/1', nb_frames:String(total)});
+        assert.equal(probe(output).streams.length, 2);
+      } else {
+        await assert.rejects(result, /Không xuất được H\.264/);
+        assert.equal(fs.existsSync(path.join(dir, 'Report.mp4')), false);
+      }
+      assert.equal(voice.calls.length, 1);
+      assert.deepEqual(workersSeen, mode === 'disk' ? [8] : [8,1]);
+      assert.equal(active, 0);
+      assert.equal(fs.readFileSync(path.join(dir, 'attempts'), 'utf8'), mode === 'disk' ? 'regular\n' : 'regular\nfallback\n');
+      assert.match(fs.readFileSync(path.join(dir,'loi-ma-hoa-ban-do.txt'),'utf8'), mode === 'disk' ? /No space/ : /Error submitting/);
+    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  });
+}
