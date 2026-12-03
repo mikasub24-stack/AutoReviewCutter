@@ -128,8 +128,8 @@ const http = require('http'), fs = require('fs/promises'), zlib = require('zlib'
 
     // Chọn kiểu video, không đồng nhất với tên một thời kỳ lịch sử.
     const formatCards=page.locator('#mapGroups button.groupCard');
-    assert.equal(await formatCards.count(),5);
-    for(const id of ['migration','conflict','trade','borders','city']){
+    assert.equal(await formatCards.count(),6);
+    for(const id of ['migration','conflict','trade','borders','city','empire']){
       const img=page.locator(`#mapGroups button[data-group="${id}"] img`);
       assert.equal(await img.getAttribute('src'),`assets/maphist/formats/${id}.svg`);
       await img.evaluate(el=>el.decode());
@@ -248,10 +248,32 @@ const http = require('http'), fs = require('fs/promises'), zlib = require('zlib'
     await page.click('#mapPreviewPlay');
     const px = await page.evaluate(() => { const c = document.getElementById('mapPreview'), d = c.getContext('2d').getImageData(0, 0, 1920, 1080).data; let lit = 0, colors = new Set(); for (let i = 0; i < d.length; i += 4 * 997) { if (d[i] + d[i + 1] + d[i + 2] > 60) lit++; colors.add((d[i] >> 5) * 64 + (d[i + 1] >> 5) * 8 + (d[i + 2] >> 5)); } return { lit, colors: colors.size }; });
     assert.ok(px.lit > 100 && px.colors > 15, 'hình xem thử được vẽ thật: ' + JSON.stringify(px));
+    await page.selectOption('#mapEditStoryMode','migration');
+    const trip = page.locator('#mapEras .mapEra').first();
+    await trip.locator(':scope > summary').click();
+    if(await trip.getByRole('button',{name:'Xóa chặng'}).count()){
+      await trip.getByRole('button',{name:'Xóa chặng'}).first().click();
+      await trip.locator(':scope > summary').click();
+    }
+    assert.match(await trip.textContent(),/Chưa có tuyến hợp lệ/);
+    await trip.getByRole('button',{name:'Thêm chặng di cư'}).click();
+    await trip.locator('[data-migration-points="0"]').fill('106.8, -6.2; 108.55, -6.74');
+    await trip.getByLabel('Tên điểm đi').fill('Tây Java');
+    await trip.getByLabel('Tên điểm đến').fill('Cirebon');
+    await trip.getByLabel('Tên cộng đồng / nhóm').fill('Đoàn gia đình');
+    await trip.getByLabel('Bối cảnh trang phục').fill('Minh họa kiểm thử tại Java');
+    await trip.getByLabel('Dáng trang phục').selectOption('draped');
+    assert.match(await trip.textContent(),/1 tuyến sẵn sàng/);
+    await trip.locator('button',{hasText:'Xem thử hình'}).click();
+    await page.waitForFunction(()=>document.querySelector('#mapPreviewNote').textContent.includes('Di cư'));
     await page.click('#mapEditBuild'); await flush();
     const saveCall = (await calls('mapSaveScript'))[0];
     assert.equal(saveCall.data.runId, 'History-of-Testland');
     assert.equal(await page.locator('#mapEditTheme').inputValue(), 'cartoon', 'kịch bản mới mặc định kiểu hoạt hình');
+    assert.equal(saveCall.data.script.storyMode,'migration');
+    assert.equal(saveCall.data.script.eras[0].routes[0].transport,'land');
+    assert.deepEqual(saveCall.data.script.eras[0].routes[0].points,[['106.8','-6.2'],['108.55','-6.74']]);
+    assert.equal(saveCall.data.script.eras[0].routes[0].people.body,'draped');
     assert.equal(saveCall.data.script.theme, 'cartoon', 'kiểu hình được lưu cùng kịch bản');
     assert.equal(saveCall.data.script.eras[1].narration.startsWith('In sixteen hundred and two the Dutch East India Company arrived at Java'), true);
     assert.deepEqual(saveCall.data.script.eras[1].realms[0].regions, ['Banten', 'Jakarta Raya', 'Jawa Barat']);

@@ -371,10 +371,11 @@ const http = require('http'), fs = require('fs/promises'), path = require('path'
     assert.equal(await page.locator('#pairRuns button', { hasText: 'Dừng dựng' }).count(), 1);
     await page.evaluate(() => {
       Object.assign(window.s.pair, { busy: false, phase: 'done', progress: '' });
-      Object.assign(window.s.pair.stories['SS-Raised-with-Yelling'], { output: 'C:\\Videos\\SoSanh\\SS-Raised-with-Yelling\\Raised with Yelling.mp4', cover: 'C:\\Videos\\SoSanh\\SS-Raised-with-Yelling\\cover.jpg', seconds: 543, builtAt: 5 });
+      Object.assign(window.s.pair.stories['SS-Raised-with-Yelling'], { output: 'C:\\Videos\\SoSanh\\SS-Raised-with-Yelling\\Raised with Yelling.mp4', cover: 'C:\\Videos\\SoSanh\\SS-Raised-with-Yelling\\cover.jpg', seconds: 543, builtAt: 5, sceneAudio:{total:4,present:3,missing:1,silent:0,unknown:0,needsAudio:[{beat:2,side:'L'}]} });
       window.push();
     });
     await page.waitForSelector('#pairRuns video');
+    assert.match((await page.locator('#pairRuns .restoreRunText').allTextContents()).join(' '), /Tiếng cảnh Muse: 3\/4 clip.*mốc 2 trái/);
     assert.match(await page.locator('#pairRuns .restoreRunText').first().textContent(), /Video hoàn chỉnh \(9 phút 3 giây\): Raised with Yelling\.mp4.*ghi-chu-dang-video\.txt/);
     await page.click('#pairRuns button:has-text("Lưu video…")');
     await flush();

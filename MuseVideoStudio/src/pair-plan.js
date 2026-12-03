@@ -156,9 +156,31 @@
 
   // ---------- Hình ảnh: phong cách cố định cho cả hai bên ----------
   const STYLE = 'Look: clean 3D-rendered animation (like a stylised Blender render) of simple white stick-figure characters: smooth round matte white head with two simple dark eyes, soft curved eyebrows and one small readable mouth; rounded limbs; no realistic skin, nose, lips or teeth. Keep the same identity on both paths, with a consistent eye spacing, head shape and wardrobe accent as the character grows. Use eyebrows, eyelids and a small mouth shape to express the specific emotion in the action. Render a story-specific setting, soft cinematic lighting and gentle depth of field. No photorealistic faces.';
+  function refreshSceneAudio(job) {
+    const value=job?.prompt;
+    if(typeof value!=='string' || job.kind!=='pair' || job.phase!=='clip' || job.mode==='gear')return value;
+    const old='Audio: only soft room tone and subtle everyday sounds. No speech, no voices, no singing, no music.';
+    if(!value.includes(old))return value;
+    const action=value.match(/^ACTION:\s*(.*)$/m)?.[1]||'';
+    return value.replace(old,/^SAFETY REWRITE:/m.test(value)?QUIET_AUDIO:lifeAudioOf(action));
+  }
   const NO_TEXT = 'No text, lettering, numbers, speech bubbles, logos, watermarks, captions or user-interface overlays anywhere.';
   const NO_SPLIT = 'One single scene only: no split screen, no collage, no borders, no panels.';
-  const AUDIO = 'Audio: only soft room tone and subtle everyday sounds. No speech, no voices, no singing, no music.';
+  const AUDIO = 'Generate a native audio track synced to this shot. Soft room tone; only natural nonverbal human reactions when actually performed on screen. No dialogue, spoken words, voice-over, singing, background music, stock sound effects or exaggerated effects. A silent facial expression should stay silent.';
+  const QUIET_AUDIO = 'Generate quiet room tone only. No dialogue, emotional vocal reactions, singing, music or dramatic sound effects.';
+  function lifeAudioOf(action) {
+    const text=String(action||'').toLowerCase();
+    const rx=[
+      [/\b(?:laugh(?:s|ing|ed)?|chuckl(?:es?|ing|ed)|giggl(?:es?|ing|ed))\b/g,'soft natural laugh, timed with the visible smile and breath'],
+      [/\b(?:sobs?|sobbing|sobbed|cr(?:y|ies|ying|ied)|whimpers?|whimpering)\b/g,'quiet, brief sob or shaky breathing timed with the visible reaction'],
+      [/\b(?:sighs?|sighing|exhales?|exhaling|gasps?|gasping)\b/g,'subtle sigh, gasp or exhale timed with the visible breath']
+    ];
+    const cues=rx.flatMap(([pattern,cue])=>{
+      const positive=[...text.matchAll(pattern)].some(m=>!/(?:no|not|without|stops?|holds? back|trying not to)\s+(?:any |to )?$/.test(text.slice(Math.max(0,m.index-28),m.index)));
+      return positive?[cue]:[];
+    });
+    return AUDIO+(cues.length?' Match the scripted reaction: '+cues.join('; ')+'.':'');
+  }
   const KEEP = 'The camera is LOCKED in exactly the same position, angle and framing as the attached image; the room, furniture, objects and light stay exactly the same; the characters keep exactly the same look, size and clothes; no morphing, nothing appears or disappears by itself.';
 
   // ---------- Đọc trả lời (dùng chung) ----------
@@ -452,6 +474,7 @@
       `3. LỜI ĐỌC là lời người dẫn truyện đọc trong mốc, bằng ${LANG_VI[config.lang]}, văn nói tự nhiên, ≤ ${config.budget} ký tự (đọc vừa trong ~${config.seconds - 1} giây), kể điều xảy ra ở BÊN TRÁI rồi BÊN PHẢI; không lặp nguyên văn phụ đề, không số thứ tự, không ký hiệu; các mốc kế nhau không mở đầu giống nhau.`,
       '4. Mỗi mốc có hành vi khác biệt rõ giữa TRÁI và PHẢI; thân hình nhân vật thể hiện hệ quả (co người / thoải mái…).',
       'Đa dạng góc qua các mốc: cảnh rộng để nhận ra nơi chốn, trung cảnh để thấy cử chỉ, cận để đọc ánh mắt hoặc đạo cụ đúng lúc. Hai bên bắt đầu cùng góc máy ở mỗi mốc. Khi tả hành động, cho thấy HỆ QUẢ bằng một nét mặt và cử chỉ cụ thể, không viết chung chung.',
+      'Nếu nội dung có phản ứng bằng giọng không lời, mô tả hành động rõ trong đúng bên: chuckles softly, lets out a quiet sob, sighs or gasps; nói thời điểm trong hành động nếu biết. Đừng thêm cười/khóc khi câu chuyện không có, giữ im lặng ở những cảnh chỉ đổi nét mặt.',
       '',
       `NHÃN TRÁI: ${bible.left} · NHÃN PHẢI: ${bible.right} · CHỈ SỐ: ${bible.meter}`,
       `NHÂN VẬT (cố định): ${bible.cast}`,
@@ -549,11 +572,12 @@
         `EQUIPMENT (identical in every shot, never change): ${script.cast}`, GEAR_KEEP, GEAR_STYLE, NO_SPLIT, GEAR_AUDIO, GEAR_NO_TEXT
       ].join('\n');
     }
+    const action=side==='R'?beat.right:beat.left;
     return [
       'Square 1:1 video.',
       `Create an ${config.seconds}-second animated video clip (one single continuous shot, no cuts), aspect ratio 1:1, that starts EXACTLY from the attached image (it is the first frame of the video).`,
-      `ACTION: ${side === 'R' ? beat.right : beat.left}`,
-      castOf(script), KEEP, STYLE, NO_SPLIT, AUDIO, NO_TEXT
+      `ACTION: ${action}`,
+      castOf(script), KEEP, STYLE, NO_SPLIT, lifeAudioOf(action), NO_TEXT
     ].join('\n');
   }
 
@@ -580,7 +604,8 @@
     const kept = text.split('\n').filter(l => !l.startsWith('SAFETY REWRITE:'));
     const rules = gear ? GEAR_SOFTEN : SOFTEN;
     const soft = kept.map(l => /^(?:ACTION|First frame)/.test(l) ? rules.reduce((t, [re, to]) => t.replace(re, to), l).replace(/ {2,}/g, ' ') : l);
-    return soft.join('\n').trim() + '\n' + (gear ? (Number(attempt) >= 2 ? GEAR_SAFE_2 : GEAR_SAFE_1) : (Number(attempt) >= 2 ? SAFE_2 : SAFE_1));
+    const adjusted=gear?soft:soft.map(l=>l.startsWith('Generate a native audio track')?QUIET_AUDIO:l);
+    return adjusted.join('\n').trim() + '\n' + (gear ? (Number(attempt) >= 2 ? GEAR_SAFE_2 : GEAR_SAFE_1) : (Number(attempt) >= 2 ? SAFE_2 : SAFE_1));
   }
 
   // ---------- Hàng đợi việc ----------
@@ -760,6 +785,6 @@
   return {
     KIND, MODES, GEAR_TOPICS, gearPreset, taglineOf, lessonsTitleOf, meterOf, LAYOUTS, MINUTES, SECONDS, PART_BEATS, LANGS, LANGUAGES, langOf, limits, RATES, TOPICS, topicPreset, budgetChars, beatsFor, MAX_CAPTION, MAX_LABEL, MAX_TAG, MAX_LESSONS,
     options, problems, slug, storyIdBase, buildBibleInstruction, parseBible, buildPartInstruction, parseBeats, checkBeats, fixText, assemble,
-    anchorPrompt, clipPrompt, isPolicyError, safeRetryPrompt, buildJobs, hudScript, notesText, publishPack, clockOf, uniqueTitle, verdictOf, specRows, numberOf, barsOf, winnerOf
+    anchorPrompt, clipPrompt, refreshSceneAudio, isPolicyError, safeRetryPrompt, buildJobs, hudScript, notesText, publishPack, clockOf, uniqueTitle, verdictOf, specRows, numberOf, barsOf, winnerOf
   };
 });

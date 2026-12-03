@@ -543,6 +543,7 @@ async function runJobOnce(job,worker,signal,{recover=false}={}) {
   if(!recover)await step(isChained(job)?chainGate(licenseManager,job):licenseManager.ensureAllowed());
   if(!settings.output)throw Error('Chọn thư mục lưu video trước.');
   const stage=(value,message)=>{check();job.stage=value;job.stageMessage=message;notify();};
+  if(!pinned&&job.kind==='pair'&&job.phase==='clip')job.prompt=pairPlan.refreshSceneAudio(job);
   const input=recover?(job.lockedInput||{prompt:job.prompt,references:[]}):await step(lockInput(job,path.join(app.getPath('userData'),'locked-references')));
   const prompt=input.prompt,references=input.references.map(r=>r.path);
   const receipt=job.submissionReceipt;
@@ -1319,11 +1320,11 @@ async function buildPairStory(storyId){
     const voiceName=(v.engine==='edge'&&v.voice)||pairPlan.langOf(meta.lang).voice;
     if(!(voiceService?.status()?.ready||{}).edge)throw Error('Chưa cài giọng Microsoft (miễn phí) nên video sẽ không có tiếng đọc. Bấm «Cài giọng miễn phí» ở mục Giọng đọc, đợi cài xong rồi dựng lại.');
     const result=await assemblePair({
-      script:draft.script,config:{voice:voiceName,voiceVolume:v.volume,tempo:v.tempo||1,music:await pairMusicFile(meta,storyId),musicVolume:meta.musicVolume,ambience:meta.ambience,layout:meta.layout,lang:meta.lang},
+      script:draft.script,config:{voice:voiceName,voiceVolume:v.volume,tempo:v.tempo||1,music:await pairMusicFile(meta,storyId),musicVolume:meta.musicVolume,ambience:(meta.ambience==null||meta.ambience===.45) ? .65 : meta.ambience,layout:meta.layout,lang:meta.lang},
       clips:pairBeatClips(clips),hud:pairHud,voice:voiceService,dir:pairFolder(settings.output,storyId),name:meta.name||storyId,ffmpeg:settings.ffmpeg||'ffmpeg',signal:pairController.signal,
       onProgress:text=>{pairState.progress=text;notify();}
     });
-    Object.assign(meta,{output:result.output,cover:result.cover,seconds:result.seconds,builtAt:Date.now(),clipSig:clips.map(j=>j.output).join('|'),timeline:result.timeline,outroStart:result.outroStart,videoTitle:draft.script.title});
+    Object.assign(meta,{output:result.output,cover:result.cover,seconds:result.seconds,sceneAudio:result.sceneAudio,builtAt:Date.now(),clipSig:clips.map(j=>j.output).join('|'),timeline:result.timeline,outroStart:result.outroStart,videoTitle:draft.script.title});
     await writePairNotes(storyId,meta,draft);
     await makePairPublish(storyId,meta,draft.script,{force:true});
     meta.status='built';

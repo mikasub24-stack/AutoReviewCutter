@@ -132,7 +132,7 @@ function outroVideoArgs({ clipL, clipR, geo, total, layers, threads = 2, out }) 
 
 // Tiếng của một đoạn, PCM đúng `total` giây: giọng đọc (giữa) + tiếng nền hai clip (trái / phải, nhỏ lại khi có giọng) + hiệu ứng.
 // ambience = âm lượng tiếng nền (0 = tắt). voiceLead = giây đợi trước khi giọng vào.
-function audioArgs({ clipL = null, clipR = null, hasL = false, hasR = false, voice = null, sfx = null, ambience = 0.45, voiceLead = LEAD, voiceVolume = 1, storyMix = false, total, out }) {
+function audioArgs({ clipL = null, clipR = null, hasL = false, hasR = false, voice = null, sfx = null, ambience = 0.45, voiceLead = LEAD, voiceVolume = 1, storyMix = false, panScene = 'side', total, out }) {
   const args = ['-hide_banner', '-loglevel', 'error', '-nostdin', '-y'];
   let next = 0;
   const idx = {};
@@ -145,10 +145,16 @@ function audioArgs({ clipL = null, clipR = null, hasL = false, hasR = false, voi
   const mono = 'aresample=48000,aformat=sample_fmts=fltp:channel_layouts=mono,asetpts=PTS-STARTPTS';
   const f = [], mix = [];
   const ambient = [];
-  if (idx.L != null) { f.push(`[${idx.L}:a]${mono},pan=stereo|c0=c0|c1=0.2*c0,volume=${num(ambience)},apad[aL]`); ambient.push('[aL]'); }
-  if (idx.R != null) { f.push(`[${idx.R}:a]${mono},pan=stereo|c0=0.2*c0|c1=c0,volume=${num(ambience)},apad[aR]`); ambient.push('[aR]'); }
+  const far=panScene==='stack'?.62:.33;
+  const near=panScene==='stack'?.78:.90;
+  const native=storyMix?',highpass=f=85,acompressor=threshold=.22:ratio=2:attack=20:release=160':'';
+  for(const side of ['L','R'])if(idx[side]!=null){
+    const pan=side==='L'?`c0=${num(near)}*c0|c1=${num(far)}*c0`:`c0=${num(far)}*c0|c1=${num(near)}*c0`;
+    f.push(`[${idx[side]}:a]${mono}${native},pan=stereo|${pan},volume=${num(ambience)},apad[a${side}]`);
+    ambient.push(`[a${side}]`);
+  }
   let amb = '';
-  if (ambient.length === 2) { f.push(`${ambient.join('')}amix=inputs=2:duration=longest:dropout_transition=0,volume=2[amb]`); amb = '[amb]'; }
+  if (ambient.length === 2) { f.push(`${ambient.join('')}amix=inputs=2:duration=longest:dropout_transition=0:normalize=0[amb]`); amb = '[amb]'; }
   else if (ambient.length === 1) { f.push(`${ambient[0]}anull[amb]`); amb = '[amb]'; }
   if(storyMix){
     const bed=amb?[amb]:[];
@@ -178,7 +184,7 @@ function audioArgs({ clipL = null, clipR = null, hasL = false, hasR = false, voi
   }
   const fade = `afade=t=in:st=0:d=0.05,afade=t=out:st=${num(Math.max(0, total - 0.15))}:d=0.15`;
   if(storyMix && mix.length>1) f.push(`${mix.join('')}amix=inputs=${mix.length}:duration=longest:normalize=0,alimiter=limit=0.92:level=false:latency=true,${fade}[aout]`);
-  else if (mix.length === 1) f.push(`${mix[0]}alimiter=limit=0.95,${fade}[aout]`);
+  else if (mix.length === 1) f.push(`${mix[0]}alimiter=limit=0.95:level=false:latency=true,${fade}[aout]`);
   else f.push(`${mix.join('')}amix=inputs=${mix.length}:duration=longest:dropout_transition=0,volume=${mix.length},alimiter=limit=0.95,${fade}[aout]`);
   args.push('-filter_complex', f.join(';'), '-map', '[aout]', '-t', num(total), '-c:a', 'pcm_s16le', '-ar', '48000', '-ac', '2', out);
   return args;
@@ -197,6 +203,16 @@ function finalArgs({ videoList, audioList, music = '', musicVolume = 0.14, story
   return [...args, '-filter_complex', f.join(';'), '-map', '0:v', '-map', '[aout]', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-t', num(total), '-movflags', '+faststart', out];
 }
 
+// Some Muse exports have an encoded audio track consisting only of silence.
+async function sceneAudioStatus(ffmpeg,file,hasAudio,signal){
+  if(!hasAudio)return 'missing';
+  try{
+    const {err}=await run(ffmpeg,['-hide_banner','-nostats','-nostdin','-t','24','-i',file,'-map','0:a:0','-af','volumedetect','-vn','-sn','-f','null','-'],{signal,timeout:30000});
+    const match=String(err).match(/max_volume:\s*(-?[\d.]+|[-]?inf)\s*dB/i);
+    if(!match)return 'unknown';
+    return Number(match[1]) < -50 || match[1].toLowerCase()==='-inf' ? 'silent' : 'present';
+  }catch(e){if(signal?.aborted)throw e;return 'unknown';}
+}
 const decode = data => {
   const text = String(data || '');
   const i = text.indexOf(',');
@@ -217,6 +233,7 @@ async function assemblePair({ script, config = {}, clips, hud, voice = null, dir
   // Âm lượng giọng đọc (thanh kéo): 0.3–1.6 lần mức gốc.
   const voiceVolume = Math.min(1.6, Math.max(0.3, Number(config.voiceVolume) || 1));
   const t = await checkTools(ffmpeg);
+  const sceneGain=Number.isFinite(config.ambience)?Math.min(1,Math.max(0,config.ambience)):.65;
   const geo = { ...Hud.geometry(config.layout === 'stack' ? 'stack' : 'side'), focus: script.mode === 'gear' };
   await fs.mkdir(dir, { recursive: true });
   const temp = await fs.mkdtemp(path.join(dir, '.pair-'));
@@ -242,8 +259,14 @@ async function assemblePair({ script, config = {}, clips, hud, voice = null, dir
       if (!l.hasVideo || !r.hasVideo) throw Error(`Mốc ${b.number} thiếu luồng video.`);
       const v = spoken.get(`b${b.number}`);
       const seconds = v ? (v.seconds > 0 ? v.seconds : (await probe(t.ffprobe, v.file)).duration) : 0;
-      return { l, r, voice: v ? v.file : null, voiceSeconds: seconds, total: beatLength(Math.max(l.duration, r.duration), seconds) };
+      const [soundL,soundR]=await Promise.all([sceneAudioStatus(t.ffmpeg,c.left,l.hasAudio,signal),sceneAudioStatus(t.ffmpeg,c.right,r.hasAudio,signal)]);
+      return { l, r, soundL, soundR, voice: v ? v.file : null, voiceSeconds: seconds, total: beatLength(Math.max(l.duration, r.duration), seconds) };
     }, signal);
+    const sceneAudio={total:infos.length*2,present:0,missing:0,silent:0,unknown:0,needsAudio:[]};
+    for(const [i,info] of infos.entries())for(const [side,status] of [['L',info.soundL],['R',info.soundR]]){
+      sceneAudio[status]++;
+      if((status==='missing'||status==='silent')&&sceneAudio.needsAudio.length<8)sceneAudio.needsAudio.push({beat:beats[i].number,side});
+    }
     const voiceSeconds = async id => { const v = spoken.get(id); return v ? (v.seconds > 0 ? v.seconds : (await probe(t.ffprobe, v.file)).duration) : 0; };
     const introVoice = await voiceSeconds('intro'), outroVoice = await voiceSeconds('outro');
     // 3. Dựng từng mốc (nhiều mốc cùng lúc): vẽ lớp chữ, ghép hình, trộn tiếng.
@@ -274,7 +297,7 @@ async function assemblePair({ script, config = {}, clips, hud, voice = null, dir
           clipL: c.left, clipR: c.right, geo, durL: info.l.duration, durR: info.r.duration, total: info.total, threads,
           layers: { ...files, meterL: path.join(temp, `mL-${id}-%03d.png`), meterR: path.join(temp, `mR-${id}-%03d.png`) }, out: video
         }), { signal: stop }),
-        run(t.ffmpeg, audioArgs({ voice: info.voice, sfx, ambience: 0, voiceVolume, storyMix, total: info.total, out: audio }), { signal: stop })
+        run(t.ffmpeg, audioArgs({clipL:c.left,clipR:c.right,hasL:info.l.hasAudio&&info.soundL!=='silent',hasR:info.r.hasAudio&&info.soundR!=='silent',voice:info.voice,sfx,ambience:sceneGain,panScene:geo.layout,voiceVolume,storyMix,total:info.total, out: audio }), { signal: stop })
       ]);
       pieces[i] = { video, audio, total: info.total };
       // đã ghép xong thì xóa ảnh lớp của mốc này cho đỡ tốn ổ đĩa
@@ -343,7 +366,7 @@ async function assemblePair({ script, config = {}, clips, hud, voice = null, dir
         cover = poster;
       } catch (e) { if (signal?.aborted) throw e; }
     }
-    return { output, cover, seconds: result.duration, expected: total, beats: beats.length, intro: introTotal, outro: outroTotal, timeline, outroStart };
+    return { output, cover, seconds: result.duration, expected: total, beats: beats.length, sceneAudio, intro: introTotal, outro: outroTotal, timeline, outroStart };
   } finally {
     await fs.rm(temp, { recursive: true, force: true });
   }
@@ -418,4 +441,4 @@ async function makePairThumbnail({ script, config = {}, clips, hud, dir, variant
   }
 }
 
-module.exports = { fit, makePairThumbnail, thumbBeat, LEAD, TAIL, MUSIC_EXT, beatLength, introLength, outroLength, cuesFor, FX_TIMING, beatVideoArgs, introVideoArgs, outroVideoArgs, audioArgs, finalArgs, assemblePair, decode };
+module.exports = { fit, makePairThumbnail, thumbBeat, LEAD, TAIL, MUSIC_EXT, beatLength, introLength, outroLength, cuesFor, FX_TIMING, beatVideoArgs, introVideoArgs, outroVideoArgs, audioArgs, sceneAudioStatus, finalArgs, assemblePair, decode };

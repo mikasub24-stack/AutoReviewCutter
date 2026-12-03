@@ -119,6 +119,7 @@ for (const layout of ['side', 'stack']) {
       if (jpeg) assert.deepEqual(await fs.readFile(result.cover), Buffer.from(jpeg.split(',')[1],'base64'), 'bìa tự tạo chọn preset Nổi bật');
       assert.equal(path.basename(result.output), 'Thử một video.mp4', 'tên tệp an toàn');
       assert.equal(result.beats, 2);
+      assert.deepEqual(result.sceneAudio,{total:4,present:2,missing:2,silent:0,unknown:0,needsAudio:[{beat:1,side:'R'},{beat:2,side:'R'}]});
       const info = probe(result.output);
       const v = info.streams.find(s => s.codec_type === 'video'), a = info.streams.find(s => s.codec_type === 'audio');
       assert.deepEqual([v.width, v.height], layout === 'stack' ? [1080, 1920] : [1920, 1080]);

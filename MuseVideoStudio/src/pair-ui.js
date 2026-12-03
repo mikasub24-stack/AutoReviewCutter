@@ -248,6 +248,13 @@
         const video = document.createElement('video'); video.className = 'restoreVideo'; video.controls = true; video.preload = 'metadata';
         if (meta.cover) video.poster = localFileUrl(meta.cover);
         video.src = localFileUrl(meta.output); extra.push(video);
+        const sa=meta.sceneAudio;
+        if(sa?.total){
+          const missing=(sa.missing||0)+(sa.silent||0);
+          const listAudio=(sa.needsAudio||[]).map(x=>`mốc ${x.beat} ${x.side==='R'?'phải':'trái'}`).join(', ');
+          const note=missing ? `Tiếng cảnh Muse: ${sa.present||0}/${sa.total} clip có tín hiệu. ${missing} clip thiếu tiếng hoặc gần như im lặng${listAudio ? ' ('+listAudio+(missing>(sa.needsAudio||[]).length?'…':'')+')':''}. Tạo lại đúng clip đó nếu muốn Muse tạo tiếng.` : `Tiếng cảnh Muse: ${sa.present||0}/${sa.total} clip có tín hiệu âm thanh.`;
+          extra.push(node('small', missing?'restoreRunText warn':'hint',note+(sa.unknown?` Chưa đo được ${sa.unknown} clip.`:'')));
+        }
       }
       if (meta.thumb && !building) {
         const img = document.createElement('img'); img.className = 'restoreThumb'; img.alt = 'Thumbnail 16:9';

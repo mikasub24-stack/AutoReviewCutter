@@ -367,6 +367,19 @@
       for(const [id,label] of Object.entries(options))select.append(Object.assign(node('option','',label),{value:id}));
       select.value=value;select.onchange=()=>change(select.value);return select;
     };
+    function peopleFields(owner,key='people'){
+      const fields=node('div','mapRow'), now=owner[key]||{};
+      const change=(key2,value)=>{owner[key]={...owner[key],[key2]:value};};
+      fields.append(field('Tên cộng đồng / nhóm',textInput(now.group,'Tên nhóm trong lời kể',v=>change('group',v))),
+        field('Bối cảnh trang phục',textInput(now.context,'Khu vực, thời kỳ, hoặc nguồn tư liệu',v=>change('context',v))),
+        field('Dáng trang phục',historySelect(Plan.HISTORY_LOOKS,now.body||'plain',v=>change('body',v))),
+        field('Đồ đội đầu',historySelect(Plan.MIGRATION_HEADWEAR,now.headwear||'auto',v=>change('headwear',v))),
+        field('Vật mang theo',historySelect(Plan.MIGRATION_CARRIES,now.carry||'none',v=>change('carry',v))),
+        field('Dáng nhóm',historySelect({residents:'Người dân',family:'Gia đình',delegates:'Đại diện'},now.cast||'residents',v=>change('cast',v))),
+        field('Trang phục dùng từ năm',textInput(now.from,'Không giới hạn nếu bỏ trống',v=>change('from',v))),
+        field('Trang phục dùng đến năm',textInput(now.through,'Không giới hạn nếu bỏ trống',v=>change('through',v))));
+      return fields;
+    }
     if(conflict){
       const row=node('div','mapRow');
       const patch=change=>{era.historyLook={...era.historyLook,...change};};
@@ -408,6 +421,12 @@
           details.append(years,field('Tài liệu tham chiếu',source),node('small','hint','Nếu thiếu tham chiếu, mẫu màu hợp lệ hoặc năm nằm ngoài khoảng trên, video hiển thị “?” thay cho cờ.'));
           line.append(details);
         }
+        if(conflict||edit.script.kind==='empire'||edit.script.storyMode==='empire'){
+          const looks=node('details','mapHistoryBanner');
+          looks.append(node('summary','','Tạo hình riêng · '+r.name),peopleFields(r),
+            node('small','hint','Chỉ chọn trang phục khi biết bối cảnh. Khi thiếu bối cảnh hoặc sai khoảng năm, chương trình chỉ dùng dáng trung tính.'));
+          line.append(looks);
+        }
         if (r.unknown && r.unknown.length) line.append(node('p', 'restoreRunText warn', 'Không tìm thấy trên bản đồ: ' + r.unknown.join(', ') + '. Sửa tên cho khớp tên nước/tỉnh trong dữ liệu (tên tiếng Anh hoặc tên bản địa).'));
         return line;
       }), button('+ Thêm thế lực', 'secondary', () => { era.realms.push({ name: 'New realm', regions: [], circles: [], color: Plan.PALETTE[era.realms.length % Plan.PALETTE.length], colors: [Plan.PALETTE[era.realms.length % Plan.PALETTE.length]], flag: 'solid', mood: 'calm', face: false }); drawRealms(); }));
@@ -423,7 +442,55 @@
       };
       drawMarks(); card.append(marks);
     }
-    if(era.routes?.length){
+    if(edit.script.storyMode==='migration'){
+      const flows=node('section','mapRealms'), status=node('small','hint',''), rows=node('div','mapRealms');
+      const needed=node('input');needed.type='checkbox';needed.checked=era.routesNeeded!==false;
+      const update=()=>{
+        const legs=(era.routes||[]).map(r=>Plan.migrationRoute(r,era.year));
+        const good=legs.filter(Boolean);
+        status.textContent=!good.length?(needed.checked?'Chưa có tuyến hợp lệ: nhập điểm đi và điểm đến để nhân vật xuất hiện.':'Giai đoạn này chỉ kể bối cảnh: không cần tuyến.'):
+          good.length<(era.routes||[]).length?'Có tuyến chưa đủ tọa độ hoặc chưa chia ở đường đổi ngày.':
+          good.some(r=>r.transport==='unknown')?'Chưa chọn phương tiện cho một số tuyến; chỉ hiện đường đi.':
+          good.length+' tuyến sẵn sàng. Chỉ nhập các điểm có căn cứ; hình vẽ là sơ đồ.';
+      };
+      needed.onchange=()=>{era.routesNeeded=needed.checked;update();}; year.addEventListener('input',update);
+      function drawLegs(){
+        rows.replaceChildren(...(era.routes||[]).map((r,j)=>{
+          const box=node('details','mapHistoryBanner');box.open=true;
+          const row=node('div','mapRow');
+          const choice=historySelect(Plan.MIGRATION_TRANSPORTS,r.transport||(r.ship===false?'land':r.ship===true?'sea':'unknown'),v=>{r.transport=v;r.ship=v==='sea';update();});
+          const title=(label,key)=>field(label,textInput(r[key],'Nhập tên điểm',v=>{r[key]=v;}));
+          row.append(field('Phương tiện',choice),title('Tên điểm đi','from'),title('Tên điểm đến','to'),field('Lúc lời kể nói đến tuyến',textInput(r.cue,'Dán nguyên cụm lời đọc',v=>{r.cue=v;})));
+          const place=node('div','mapRow');
+          const points=textInput((r.points||[]).map(p=>p.join(', ')).join('; '),'Kinh độ, vĩ độ; kinh độ, vĩ độ; …',v=>{r.points=v.trim().split(';').filter(p=>p.trim()).map(p=>p.split(',').map(x=>x.trim()));update();});
+          points.maxLength=700;points.dataset.migrationPoints=String(j);
+          place.append(field('Tọa độ theo thứ tự đi',points));
+          for(const [fieldName,key] of [['Chọn điểm đi đã có','from'],['Chọn điểm đến đã có','to']]){
+            if(!(era.markers||[]).length)break;
+            const options={'':'Chọn một địa danh…',...Object.fromEntries(era.markers.map((m,k)=>[String(k),m.name]))};
+            const select=historySelect(options,'',v=>{
+              if(v==='')return;
+              const m=era.markers[+v], old=(r.points||[]).slice();
+              if(!m||!m.at)return;
+              if(key==='from')r.points=old.length>=2?[m.at,...old.slice(1)]:old.length&&r.to?[m.at,old[0]]:[m.at];
+              else r.points=old.length>=2?[...old.slice(0,-1),m.at]:old.length&&r.from?[old[0],m.at]:[m.at];
+              r[key]=m.name;drawLegs();
+            });
+            place.append(field(fieldName,select));
+          }
+          const flags=node('div','mapRow');
+          for(const [k,l] of [['settled','Có định cư ở điểm đến'],['cart','Có xe chở đồ (đường bộ)']]){
+            const check=node('input');check.type='checkbox';check.checked=r[k]===true;check.onchange=()=>{r[k]=check.checked;};flags.append(field(l,check));
+          }
+          box.append(node('summary','','Chặng '+(j+1)),row,place,peopleFields(r),flags,
+            button('Xóa chặng', 'secondary',()=>{era.routes.splice(j,1);era.visual=null;drawEditor();}));
+          return box;
+        }));update();
+      }
+      flows.append(node('strong','','Đoàn người & tuyến di cư'),field('Cần tuyến di chuyển ở giai đoạn này',needed),status,rows,
+        button('+ Thêm chặng di cư','secondary',()=>{era.routes=era.routes||[];if(era.routes.length>=3)return toast('Mỗi giai đoạn có tối đa 3 chặng.');era.routes.push({points:[],transport:'land',ship:false});era.routesNeeded=true;needed.checked=true;drawLegs();}));
+      drawLegs();card.append(flows);
+    }else if(era.routes?.length){
       const flows=node('div','mapRealms');flows.append(node('strong','','Tuyến di chuyển / hàng hóa'));
       for(const [j,r] of era.routes.entries()){
         const row=node('div','mapRow'), vessel=node('select'), end=node('input'), cart=node('input');end.type='checkbox';end.checked=r.settled===true;cart.type='checkbox';cart.checked=r.cart===true;
@@ -448,7 +515,7 @@
     $('mapEditTitle').value = s.title || ''; $('mapEditSubtitle').value = s.subtitle || ''; $('mapEditHook').value = s.hook || Plan.hookOf(s).toLowerCase(); $('mapEditTheme').value = themeOf(s.theme);
     const sel=$('mapEditStoryMode');
     fillMode(sel,s.storyMode);
-    sel.onchange=()=>{s.storyMode=sel.value;if(!$('mapPreviewBox').hidden&&previewEra>=0)void preview(previewEra);};
+    sel.onchange=()=>{s.title=$('mapEditTitle').value;s.subtitle=$('mapEditSubtitle').value;s.hook=$('mapEditHook').value;s.theme=themeOf($('mapEditTheme').value);s.storyMode=sel.value;drawEditor();if(!$('mapPreviewBox').hidden&&previewEra>=0)void preview(previewEra);};
     const issues = $('mapIssues'); issues.hidden = !edit.issues.length;
     issues.replaceChildren(node('strong', '', `Cần kiểm tra (${edit.issues.length})`), ...edit.issues.slice(0, 40).map(x => node('div', '', x)));
     $('mapEras').replaceChildren(...s.eras.map(eraCard), button('+ Thêm giai đoạn cuối', 'secondary', () => { s.eras.push(eraTemplate(s.eras[s.eras.length - 1])); drawEditor(); }));
@@ -474,12 +541,13 @@
       previewEra=i;
       const seek=$('mapPreviewTime'),play=$('mapPreviewPlay');
       seek.max=String(Math.floor((e.dur-.06)*20)/20);
-      seek.value=String(e.cut?.editorial ? e.cut.at+e.cut.dur*.43 : e.proof ? e.proof.at+e.proof.dur*.46 : e.historyAt!=null ? Math.min(e.dur-.1,e.historyAt+.4) : Math.min(e.dur-1.2,7));
+      seek.value=String(tl.storyMode==='migration'&&e.migrationLegs?.length ? e.migrationLegs[0].at : e.cut?.editorial ? e.cut.at+e.cut.dur*.43 : e.proof ? e.proof.at+e.proof.dur*.46 : e.historyAt!=null ? Math.min(e.dur-.1,e.historyAt+.4) : Math.min(e.dur-1.2,7));
       const label='Phát thử (không tiếng)';
       const stop=()=>{if(previewRAF)cancelAnimationFrame(previewRAF); previewRAF=0; play.textContent=label;};
       const draw=()=>{const at=+seek.value;previewDraw.lib.drawFrame(e.start+at);
         const art=e.cut?.editorial && at>=e.cut.at && at<e.cut.at+e.cut.dur ? ' · '+Plan.ILLUSTRATIONS[e.cut.kind] : '';
-        status.textContent=`Hình xem thử: giai đoạn ${i+1} (${e.label}) · ${at.toFixed(1)} s · ${Plan.STORY_MODES[tl.storyMode].label}`+art;
+        const routeNote=tl.storyMode==='migration'&&!e.migrationLegs?.length && e.routesNeeded!==false?' · Thiếu điểm đi/đến để vẽ đoàn người.':'';
+        status.textContent=`Hình xem thử: giai đoạn ${i+1} (${e.label}) · ${at.toFixed(1)} s · ${Plan.STORY_MODES[tl.storyMode].label}`+art+routeNote;
         return at;};
       seek.oninput=()=>{stop();draw();};
       play.onclick=()=>{
@@ -544,7 +612,7 @@
   $('mapMusicVol').value = String(saved.musicVolume == null ? 0.2 : saved.musicVolume);
   $('mapWorkers').value = String(saved.workers || 0);
   $('mapTheme').value = themeOf(saved.theme);
-  const rememberedFormat=Plan.isVideoFormat(saved.storyMode) ? saved.storyMode : saved.storyMode==='journey'?'migration':saved.category==='war'?'conflict':saved.category==='explore'?'trade':'borders';
+  const rememberedFormat=Plan.isVideoFormat(saved.storyMode) ? saved.storyMode : saved.storyMode==='journey'?'migration':saved.category==='war'?'conflict':saved.category==='explore'?'trade':saved.category==='empire'?'empire':'borders';
   fillMode($('mapStoryMode'),rememberedFormat);
   $('mapAspect').value = saved.aspect === '9:16' ? '9:16' : '16:9';
   $('mapChibi').value = saved.chibi === '1' ? '1' : '0';
