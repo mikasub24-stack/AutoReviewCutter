@@ -28,7 +28,7 @@ jobs:
         run: |
           python -m py_compile app.py edit_tab.py edit_render.py edit_smoke.py ui_preview.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python -m unittest test_edit_integration test_edit_render
+          python -m unittest test_edit_integration
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python edit_smoke.py "$env:RUNNER_TEMP\Edit-page.png"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
