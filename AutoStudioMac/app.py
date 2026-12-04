@@ -4,6 +4,11 @@ import os, sys, re, json, time, copy, shutil, queue, threading, tempfile, subpro
 import osx
 osx.install()                                   # macOS: PATH Homebrew + os.startfile (Windows giu nguyen)
 
+if __name__ == "__main__" and len(sys.argv) == 3 and sys.argv[1] == "--edit-smoke":
+    from edit_smoke import main as edit_smoke_main
+    edit_smoke_main(sys.argv[2])
+    sys.exit(0)
+
 if sys.stdout is None:
     sys.stdout = open(os.devnull, "w")
 if sys.stderr is None:
@@ -2662,4 +2667,5 @@ if __name__ == "__main__":
         import selftest
         sys.exit(selftest.run(App))
     App().mainloop()
+
 

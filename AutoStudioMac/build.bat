@@ -88,7 +88,7 @@ python -m PyInstaller --noconfirm --clean --noconsole --icon autostudio.ico --di
   --collect-all pycapcut --collect-all pymediainfo --collect-all rapidocr_onnxruntime --collect-all onnxruntime --collect-all playwright ^
   --collect-submodules capcut_tts_api --collect-submodules subvoice --collect-submodules smartcut --collect-submodules ninhdon ^
   --collect-submodules datahub --collect-submodules selfupdate --collect-submodules ytdl ^
-  --add-data "ninhdon/ref;ninhdon/ref" ^
+  --add-data "ninhdon/ref;ninhdon/ref" --add-data "edit_assets;edit_assets" ^
   --hidden-import cv2 --hidden-import yaml --hidden-import shapely --hidden-import pyclipper ^
   %EXTRA_PI% ^
   app.py
@@ -160,3 +160,4 @@ echo [LOI] PyInstaller khong tao duoc dist_pi\%APPSLUG%\%APPSLUG%.exe. Xem thong
 echo       Neu bao thieu module: gui cho minh dong loi do.
 pause
 exit /b 1
+

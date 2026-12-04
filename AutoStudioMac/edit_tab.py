@@ -3,13 +3,13 @@ import copy, io, json, math, os, queue, threading, time
 import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, simpledialog, ttk, font
-from PIL import Image, ImageTk, ImageFilter, ImageOps
+from PIL import Image, ImageTk, ImageFilter, ImageOps, ImageDraw, ImageFont
 
 import edit_render as core
 import edit_ocr
 import tools
 
-BG="#171c25"; PANEL="#222938"; WHITE="#eef3ff"; MUTED="#9eaec7"; MINT="#49dbc0"
+BG="#111620"; PANEL="#1a2331"; WHITE="#eef3ff"; MUTED="#a5b4c9"; MINT="#49dbc0"; BORDER="#2c3d55"
 KINDS={"blur":"Che mờ","image":"Ảnh / logo","text":"Chữ / SRT","audio":"Âm thanh"}
 
 def timeline_window(total,left,zoom,anchor,factor=1.):
@@ -37,10 +37,19 @@ class Page(tk.Frame):
         self.scale=tk.DoubleVar(value=0)
         self.fields={n:tk.StringVar() for n in ("text","font","look","start","end","speed","gain","strength")}
         self.pitch=tk.BooleanVar()
-        head=tk.Frame(self,bg=BG);head.pack(fill="x",padx=10,pady=(8,4))
+        style=ttk.Style(self)
+        style.configure("Edit.TButton",padding=(8,5),font=("Segoe UI",9))
+        style.configure("Edit.Primary.TButton",padding=(12,5),font=("Segoe UI",10,"bold"))
+        style.configure("Edit.Media.Treeview",background=PANEL,fieldbackground=PANEL,foreground=WHITE,rowheight=27,borderwidth=0)
+        style.map("Edit.Media.Treeview",background=[("selected","#157d76")],foreground=[("selected","white")])
+        title=tk.Frame(self,bg=BG);title.pack(fill="x",padx=12,pady=(10,4))
+        tk.Label(title,text="EDIT STUDIO",font=("Segoe UI",15,"bold"),bg=BG,fg=WHITE).pack(side="left")
+        tk.Label(title,text="DỰNG VIDEO   •   TTS   •   PHỤ ĐỀ",font=("Segoe UI",9,"bold"),bg=BG,fg=MINT).pack(side="left",padx=14)
+        tk.Label(title,text="XUẤT MP4 NỘI BỘ",font=("Segoe UI",8,"bold"),bg=PANEL,fg=MUTED,padx=9,pady=4).pack(side="right")
+        head=tk.Frame(self,bg=BG);head.pack(fill="x",padx=10,pady=(4,3))
         for name,func in (("＋ Video",self.add_video),("＋ Ảnh/logo",self.add_image),("＋ Chữ",self.add_text),("＋ Che mờ",self.add_blur),("＋ Âm thanh",self.add_audio),("Nhập SRT",self.add_srt),("↶ Hoàn tác",self.do_undo)):
             ttk.Button(head,text=name,command=func).pack(side="left",padx=2)
-        ttk.Button(head,text="Thiết lập MP4…",command=self.export).pack(side="right",padx=2)
+        ttk.Button(head,text="Xuất MP4",command=self.export,style="Edit.Primary.TButton").pack(side="right",padx=2)
         self.stop_btn=ttk.Button(head,text="Dừng xuất",command=self.stop,state="disabled");self.stop_btn.pack(side="right",padx=2)
         project=tk.Frame(self,bg=BG);project.pack(fill="x",padx=10)
         for name,func in (("Mở bản dựng",self.load),("Lưu bản dựng",self.save),("Âm lượng video…",self.source_gain)):
@@ -81,23 +90,64 @@ class Page(tk.Frame):
         self.clock()
     def make_workarea(self):
         main=tk.Frame(self,bg=BG);main.pack(fill="both",expand=True,padx=10,pady=(6,0))
-        pane=tk.Frame(main,bg=PANEL,width=230);pane.pack(fill="y",side="right",padx=(5,0))
-        self.preview=tk.Canvas(main,bg="#10141d",highlightthickness=0,width=520,height=290)
+        self.media=tk.Frame(main,bg=PANEL,width=165,highlightbackground=BORDER,highlightthickness=1)
+        self.media.pack(side="left",fill="y",padx=(0,6));self.media.pack_propagate(False)
+        tk.Label(self.media,text="THƯ VIỆN DỰNG",font=("Segoe UI",9,"bold"),anchor="w",bg=PANEL,fg=MINT).pack(fill="x",padx=10,pady=(11,4))
+        self.media_hint=tk.Label(self.media,text="",anchor="w",bg=PANEL,fg=MUTED,font=("Segoe UI",8))
+        self.media_hint.pack(fill="x",padx=10,pady=(0,5))
+        self.media_list=ttk.Treeview(self.media,show="tree",style="Edit.Media.Treeview",height=6,selectmode="browse")
+        self.media_list.column("#0",width=146,minwidth=120,stretch=True)
+        self.media_list.pack(fill="both",expand=True,padx=(4,3),pady=(2,4))
+        self.media_list.bind("<<TreeviewSelect>>",self.choose_media)
+        self.media_stamp=None
+        tk.Label(self.media,text="Z / X  Giãn / thu timeline\nS   Tách clip\nCtrl+Z   Hoàn tác",justify="left",anchor="w",bg=PANEL,fg=MUTED,font=("Segoe UI",8)).pack(fill="x",padx=10,pady=(5,8))
+        pane=tk.Frame(main,bg=PANEL,width=250,highlightbackground=BORDER,highlightthickness=1);pane.pack(fill="y",side="right",padx=(6,0))
+        tk.Label(pane,text="THUỘC TÍNH LỚP",bg=PANEL,fg=MINT,anchor="w",font=("Segoe UI",9,"bold")).pack(fill="x",padx=9,pady=(8,0))
+        writer=tk.Frame(main,bg="#0d121c",highlightbackground=BORDER,highlightthickness=1)
+        writer.pack(side="left",fill="both",expand=True)
+        tk.Label(writer,text="KHUNG XEM   •   bấm vào lớp để kéo và đổi cỡ",bg=PANEL,fg=MUTED,anchor="w",font=("Segoe UI",8),padx=9,pady=5).pack(fill="x")
+        self.preview=tk.Canvas(writer,bg="#0d121c",highlightthickness=0,width=392,height=250)
         self.preview.pack(fill="both",expand=True)
         for event,callback in (("<Configure>",lambda e:self.draw()),("<ButtonPress-1>",self.p_press),("<B1-Motion>",self.p_motion),("<ButtonRelease-1>",self.release)):
             self.preview.bind(event,callback)
         self.ins=tk.StringVar(value="Chọn lớp trên timeline")
         tk.Label(pane,textvariable=self.ins,bg=PANEL,fg=WHITE,anchor="w").pack(fill="x",padx=9,pady=(8,6))
+        self.inspect_rows={}
         for name,caption in (("text","Nội dung chữ"),("font","Font cài trên máy"),("look","Hiệu ứng chữ"),("start","Bắt đầu (giây)"),("end","Kết thúc (giây)"),("speed","Tốc độ giọng (×)"),("gain","Âm lượng giọng (×)"),("strength","Độ mờ (1–35)")):
             r=tk.Frame(pane,bg=PANEL); r.pack(fill="x",padx=8,pady=2)
+            self.inspect_rows[name]=r
             tk.Label(r,text=caption,bg=PANEL,fg=MUTED,anchor="w",width=17).pack(side="left")
-            options=sorted(set(font.families(self))) if name=="font" else core.LOOKS if name=="look" else None
+            bundle=list(core.bundled_fonts())
+            options=bundle+sorted(set(font.families(self))-set(bundle)) if name=="font" else core.LOOKS if name=="look" else None
             obj=ttk.Combobox(r,textvariable=self.fields[name],values=options,width=14,state="readonly" if name=="look" else "normal") if options is not None else ttk.Entry(r,textvariable=self.fields[name],width=16)
             obj.pack(side="right");obj.bind("<Return>",lambda e:self.apply())
             if options is not None:obj.bind("<<ComboboxSelected>>",lambda e:self.apply())
-        tk.Checkbutton(pane,text="Đổi cao độ theo tốc độ",variable=self.pitch,bg=PANEL,fg=WHITE,selectcolor=BG,activebackground=PANEL,activeforeground=WHITE,command=self.apply).pack(anchor="w",padx=6,pady=4)
+        self.pitch_control=tk.Checkbutton(pane,text="Đổi cao độ theo tốc độ",variable=self.pitch,bg=PANEL,fg=WHITE,selectcolor=BG,activebackground=PANEL,activeforeground=WHITE,command=self.apply)
+        self.pitch_control.pack(anchor="w",padx=6,pady=4)
         for caption,action in (("Áp dụng",self.apply),("Thêm font TTF/OTF…",self.custom_font),("Chữ này cho tất cả phụ đề",self.style_all),("Xóa lớp/clip",self.remove),("Đưa clip trước",lambda:self.reorder(-1)),("Đưa clip sau",lambda:self.reorder(1))):
             ttk.Button(pane,text=caption,command=action).pack(fill="x",padx=8,pady=2)
+    def draw_media(self):
+        axes=("clips","layers","audio")
+        def title(group,o):
+            if group=="clips":return "VIDEO  "+Path(o["path"]).name
+            if group=="audio":return "GIỌNG  "+Path(o["path"]).name
+            if o["kind"]=="text":return "CHỮ  "+o["text"].replace("\n"," ")
+            if o["kind"]=="image":return "ẢNH  "+Path(o["path"]).name
+            return "MỜ  "+f"{o['start']:.1f}s → {o['end']:.1f}s"
+        rows=tuple((f"{g}:{i}",title(g,o)[:28]) for g in axes for i,o in enumerate(self.p[g]))
+        if rows==self.media_stamp:return
+        self.media_list.delete(*self.media_list.get_children())
+        for iid,t in rows:self.media_list.insert("","end",iid=iid,text=t)
+        self.media_hint.configure(text=f"{len(self.p['clips'])} nguồn · {len(self.p['layers'])+len(self.p['audio'])} lớp")
+        self.media_stamp=rows
+    def choose_media(self,event=None):
+        choice=self.media_list.selection()
+        if not choice:return
+        g,i=choice[0].split(":");i=int(i)
+        if i>=len(self.p[g]):return
+        self.sel=(g,i);o=self.current()
+        self.t=sum(core.amount(c) for c in self.p["clips"][:i]) if g=="clips" else o["start"]
+        self.reveal_playhead();self.refresh()
     def ff(self):
         f=tools.find_ffmpeg(app_dir=getattr(self.app,"APP_DIR",None))
         if not f: raise ValueError("Chưa có FFmpeg. Vào Tải dữ liệu cần thiết để cài.")
@@ -143,7 +193,7 @@ class Page(tk.Frame):
             except Exception as e:self.err(e)
     def add_text(self):
         s=simpledialog.askstring("Chữ mới","Nhập chữ cần hiển thị:",parent=self)
-        if s:self.layer("text",dict(text=s,font="Arial",look=core.LOOKS[0],x=.5,y=.86,size=.06))
+        if s:self.layer("text",dict(text=s,font="Be Vietnam Pro",font_file="@Be Vietnam Pro",look=core.LOOKS[0],x=.5,y=.86,size=.06))
     def add_blur(self):
         self.layer("blur",dict(x=.5,y=.88,w=.85,h=.12,strength=16))
     def add_audio(self):
@@ -161,7 +211,7 @@ class Page(tk.Frame):
         if cues:self.cue_layers(cues)
         self.refresh();self.message.set("Đã thêm giọng"+(" và phụ đề" if cues else "")+"; chọn clip video nếu chưa có hình.")
     def cue_layers(self,cues):
-        self.p["layers"].extend(dict(kind="text",text=c["text"],start=c["start"],end=c["end"],x=.5,y=.86,font="Arial",look=core.LOOKS[0],size=.048) for c in cues)
+        self.p["layers"].extend(dict(kind="text",text=c["text"],start=c["start"],end=c["end"],x=.5,y=.86,font="Be Vietnam Pro",font_file="@Be Vietnam Pro",look=core.LOOKS[0],size=.048) for c in cues)
     def add_srt(self):
         p=self.ask_paths("Chọn phụ đề",{".srt"})
         if p:
@@ -236,6 +286,15 @@ class Page(tk.Frame):
         else:
             self.ins.set(KINDS[o["kind"]]+(" · "+Path(o["path"]).name[:19] if "path" in o else ""))
             data=o
+        allowed={"start","end"} if self.sel and self.sel[0]=="clips" else {
+            "text":{"text","font","look","start","end"},
+            "image":{"start","end"},"blur":{"start","end","strength"},
+            "audio":{"start","end","speed","gain"}}.get(data.get("kind"),set())
+        for k,r in self.inspect_rows.items():
+            if k in allowed:r.pack(fill="x",padx=8,pady=2,before=self.pitch_control) if not r.winfo_ismapped() else None
+            else:r.pack_forget()
+        if data.get("kind")=="audio":self.pitch_control.configure(state="normal")
+        else:self.pitch_control.configure(state="disabled")
         for k,v in self.fields.items():
             value=data.get(k,"")
             v.set(round(value,3) if isinstance(value,float) else value)
@@ -255,7 +314,9 @@ class Page(tk.Frame):
                 o.update(start=a,end=b)
                 if o["kind"]=="text":
                     o.update(text=self.fields["text"].get(),font=self.fields["font"].get() or "Arial",look=self.fields["look"].get() or core.LOOKS[0])
-                    if o["font"]!=old["font"]:o.pop("font_file",None)
+                    if o["font"]!=old["font"]:
+                        o.pop("font_file",None)
+                        if o["font"] in core.bundled_fonts():o["font_file"]="@"+o["font"]
                 if o["kind"]=="audio":
                     speed=float(self.fields["speed"].get());gain=float(self.fields["gain"].get())
                     if not .5<=speed<=2 or not 0<=gain<=2:raise ValueError("Tốc độ 0,5–2×; âm lượng 0–2×.")
@@ -322,7 +383,7 @@ class Page(tk.Frame):
         d=max(.1,core.length(self.p),max((o["end"] for o in self.p["layers"]),default=0))
         self.t=min(self.t,d);self.seek.configure(to=d);self.scale.set(self.t)
         if inspect:self.inspect()
-        self.draw();self.draw_timeline()
+        self.draw_media();self.draw();self.draw_timeline()
     def _t_window(self):
         d=max(.1,float(self.seek.cget("to")))
         span=max(min(.8,d),d/max(1,self.tzoom))
@@ -452,20 +513,40 @@ class Page(tk.Frame):
             boxes.append((j,(x+a,y+b,x+a+ww,y+b+hh)))
         self.photo=ImageTk.PhotoImage(im);c.create_image(x,y,image=self.photo,anchor="nw")
         if not self.p["clips"]:c.create_text(x+w/2,y+22,text="Thêm video để xuất MP4",fill=MUTED)
+        self.caption_photos=[]
         for j,layer in enumerate(self.p["layers"]):
             if layer["kind"]!="text" or not show(j,layer):continue
-            xx=x+layer["x"]*w;yy=y+layer["y"]*h;size=-max(9,round(h*layer["size"]))
-            args=dict(text=layer["text"],font=(layer["font"],size),justify="center")
-            look=layer["look"]
-            if look=="Bóng đổ":c.create_text(xx+3,yy+3,fill="black",**args)
-            if look in ("Vàng nổi","Viền đen"):
-                for dx,dy in ((-2,0),(2,0),(0,-2),(0,2)):c.create_text(xx+dx,yy+dy,fill="black",**args)
-            item=c.create_text(xx,yy,fill="#ffd752" if look=="Vàng nổi" else "white",**args)
+            xx=x+layer["x"]*w;yy=y+layer["y"]*h;size=max(9,round(h*layer["size"]))
+            fg,outline,bg,shadow=core.palette(layer.get("look"))
+            token=layer.get("font_file")
+            if token:
+                try:
+                    face=ImageFont.truetype(str(core.resolve_font(token)),size)
+                    test=ImageDraw.Draw(Image.new("RGBA",(1,1)))
+                    sw=2 if outline else 0
+                    l,t,r,b=test.multiline_textbbox((0,0),layer["text"],font=face,align="center",stroke_width=sw)
+                    tile=Image.new("RGBA",(max(1,r-l+14),max(1,b-t+12)))
+                    g=ImageDraw.Draw(tile)
+                    if bg:g.rounded_rectangle((0,0,tile.width-1,tile.height-1),radius=3,fill=bg)
+                    if shadow:g.multiline_text((9-l,8-t),layer["text"],font=face,align="center",fill="#080910")
+                    g.multiline_text((7-l,6-t),layer["text"],font=face,align="center",fill=fg,stroke_width=sw,stroke_fill=outline)
+                    pic=ImageTk.PhotoImage(tile);self.caption_photos.append(pic)
+                    item=c.create_image(xx,yy,image=pic)
+                    bb=c.bbox(item)
+                    if bb:boxes.append((j,bb))
+                    continue
+                except (OSError,ValueError):
+                    pass
+            args=dict(text=layer["text"],font=(layer["font"],-size),justify="center")
+            if shadow:c.create_text(xx+3,yy+3,fill="black",**args)
+            if outline:
+                for dx,dy in ((-2,0),(2,0),(0,-2),(0,2)):c.create_text(xx+dx,yy+dy,fill=outline,**args)
+            item=c.create_text(xx,yy,fill=fg,**args)
             bb=c.bbox(item)
             if bb:
-                if look=="Nền tối":
-                    bg=c.create_rectangle(bb[0]-5,bb[1]-2,bb[2]+5,bb[3]+2,fill="#333333",outline="")
-                    c.tag_lower(bg,item)
+                if bg:
+                    background=c.create_rectangle(bb[0]-5,bb[1]-2,bb[2]+5,bb[3]+2,fill=bg,outline="")
+                    c.tag_lower(background,item)
                 boxes.append((j,bb))
         self.boxes=boxes
         for o in self.suggestions:

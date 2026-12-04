@@ -7,15 +7,15 @@ NAME = "Auto Studio"
 SLUG = "AutoStudio"                           # ten tep / thu muc / exe (khong dau cach)
 TAGLINE = "Dịch · Lồng tiếng · Khớp hình"
 SUBTITLE = "Giọng CapCut theo tệp SRT, chèn thẳng vào project, tự căn chỉnh video theo lời đọc"
-VERSION = "2.5.65"
+VERSION = "2.5.66"
 OLD_NAMES = ("CapCutTTS",)                    # ten cu: thu muc du lieu cu duoc chuyen sang ten moi lan dau chay
 TRACK = "TTS_CapCut"                          # ten track audio trong CapCut (giu nguyen de project cu van nhan ra)
 BAK_TAG = ".bak_autostudio_"                     # duoi ban sao luu draft_content.json
 TMP_TAG = ".tmp_autostudio"
-DATA_DIR = SLUG + "Data"                      # ~/AutoStudioData
+DATA_DIR = SLUG + "EditPreviewData"                      # ~/AutoStudioData
 CONTACT = ""                                  # cach lien he de mua / gia han key (vd "Zalo 09xx xxx xxx") - hien o tab Ban quyen; de trong = khong hien
 PRICE_TEXT = ""                               # bang gia hien o tab Ban quyen (vd "Tháng 99.000đ · Năm 799.000đ · Vĩnh viễn 1.499.000đ"); de trong = khong hien
-UPDATE_URL = "" if sys.platform == "darwin" else "https://pub-d42e62095b934ba6901a857b1b96e6f4.r2.dev/autostudio/update.json"     # tep update.json tren Cloudflare R2 (tu cap nhat). De trong = tat; nguoi dung van tu dat duoc trong tab 'Cap nhat phan mem'.
+UPDATE_URL = ""  # beta preview does not update the production installation
 UPDATE_REQUIRE_SIG = True                     # update.json PHAI co chu ky Ed25519 cua tac gia (ky bang ky_update.py trong KeyTool) - khong co / sai chu ky thi app tu choi cap nhat
 
 # Dang chay tu ma nguon (python app.py), tu PyInstaller (sys.frozen) hay tu ban bien dich Nuitka (__compiled__)? -> APP_DIR = thu muc chua chuong trinh
@@ -522,3 +522,4 @@ CHANGELOG = [
         "Chèn giọng TTS vào project CapCut (track riêng, có sao lưu), tạo project mới, hoặc chỉ xuất audio.",
     ]),
 ]
+

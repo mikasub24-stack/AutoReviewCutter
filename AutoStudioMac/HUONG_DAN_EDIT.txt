@@ -1,4 +1,4 @@
-AUTOSTUDIO 2.5.65 — TAB EDIT VIDEO (BẢN THỬ MÃ NGUỒN)
+AUTOSTUDIO 2.5.66 — TAB EDIT VIDEO (BẢN THỬ MÃ NGUỒN)
 
 Mở trên Windows từ mã nguồn: run_dev.bat (hoặc build.bat để đóng gói nếu đã cài các công cụ trong hướng dẫn gốc).
 Mục CÔNG CỤ → Edit video.
@@ -7,7 +7,7 @@ Mục CÔNG CỤ → Edit video.
 - Thêm clip video / ảnh nền; vào khung xem để kéo chữ, logo, vùng mờ. Kéo ô vuông ở góc để đổi cỡ.
 - Kéo một lớp trên timeline để đổi mốc bắt đầu; kéo mép phải để đổi độ dài.
 - Clip nền nối theo thứ tự. Chọn clip để cắt đầu/cuối bằng mốc giây, hoặc dùng Đưa clip trước/sau.
-- Chữ có viền, bóng, nền tối, vàng nổi hoặc chữ thường; chọn font hệ thống hoặc TTF/OTF riêng. Font riêng có thể hiện bằng font thay thế trong preview nhưng được đưa vào bộ render.
+- Chữ có viền, bóng, nền tối, vàng nổi hoặc chữ thường; chọn font hệ thống hoặc TTF/OTF riêng. Các font tích hợp và TTF/OTF riêng được dùng trong cả khung xem và khi xuất. Font thiếu dấu tiếng Việt có thể thiếu chữ.
 - Tốc độ/cao độ đã chọn lúc tạo TTS được áp vào file giọng trước khi chuyển sang Edit. Trong Edit cũng có tốc độ/cao độ cho track tiếng.
 - Bấm Lưu bản dựng để lưu dự án AutoStudio. Giữ lại các file nguồn. Không mở và ghi đè bản nháp CapCut.
 - Thiết lập MP4 → Có để thử NVIDIA NVENC, lỗi driver/GPU sẽ dùng CPU. Xuất H.264/AAC một lần, giữ độ phân giải chọn trong tab.
@@ -23,3 +23,6 @@ PHÓNG TIMELINE: Bấm vào hàng timeline để lấy tiêu điểm → Z giãn
 CẮT CLIP: Đặt vạch phát trong clip ở hàng Video. «Cắt đầu» bỏ phần trước vạch, «Cắt cuối» bỏ phần sau vạch, «Tách tại vạch» (S khi focus timeline) chia clip làm hai. Để bỏ đoạn giữa: tách ở hai đầu, chọn miếng giữa và bấm Xóa lớp/clip. Thao tác chỉ đổi hàng Video; các lớp giọng, chữ/logo/mờ giữ mốc cũ để anh chủ động căn lại.
 
 HOÀN TÁC: Ctrl+Z ở timeline hoặc khung xem, hoặc bấm nút Hoàn tác. Phím tắt không can thiệp vào ô nhập chữ.
+
+BẢN DÙNG THỬ WINDOWS: Auto Studio Edit Preview được cài riêng; không ghi đè bản Auto Studio đang dùng.
+FONT CÓ SẴN: Bangers, Be Vietnam Pro, Anton, Montserrat, Lato, Open Sans, Barlow, Lora, Lexend, Nunito và Oswald. Giấy phép OFL đi kèm.

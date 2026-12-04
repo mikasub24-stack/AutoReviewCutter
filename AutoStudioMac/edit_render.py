@@ -6,7 +6,34 @@ NOWIN = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 VIDEO = {".mp4",".mov",".mkv",".m4v",".avi",".webm",".mts"}
 PICTURE = {".png",".jpg",".jpeg",".webp",".bmp"}
 SIZES = {"1920 × 1080": (1920,1080), "1080 × 1920": (1080,1920), "1080 × 1080": (1080,1080), "1280 × 720": (1280,720)}
-LOOKS = ("Viền đen", "Bóng đổ", "Nền tối", "Vàng nổi", "Chữ thường")
+LOOKS = ("Viền đen", "Bóng đổ", "Nền tối", "Vàng nổi", "Chữ thường",
+         "Đỏ · viền trắng", "Cam · viền trắng", "Xanh · viền trắng", "Lục · viền đen",
+         "Trắng · nền tím", "Đen · nền vàng", "Trắng · nền đỏ")
+BUNDLED_FONTS = {"Bangers":"Bangers-Regular.ttf","Be Vietnam Pro":"bevietnampro.ttf","Anton":"anton.ttf",
+                 "Montserrat":"montserrat.ttf","Lato":"lato.ttf","Open Sans":"opensans.ttf","Barlow":"barlow.ttf",
+                 "Lora":"lora.ttf","Lexend":"lexend.ttf","Nunito":"nunito.ttf","Oswald":"oswald.ttf"}
+PALETTES = (
+    ("#ffffff","#05070a",None,False),("#ffffff",None,None,True),
+    ("#ffffff",None,"#222633",False),("#ffd752","#05070a",None,False),
+    ("#ffffff",None,None,False),("#ff393a","#ffffff",None,False),
+    ("#ff881e","#ffffff",None,False),("#24aaff","#ffffff",None,False),
+    ("#26e67a","#07110b",None,False),("#ffffff",None,"#743ee0",False),
+    ("#151515",None,"#ffda34",False),("#ffffff",None,"#db2751",False),
+)
+def palette(name):
+    return PALETTES[LOOKS.index(name)] if name in LOOKS else PALETTES[0]
+
+def bundled_fonts():
+    folder=Path(__file__).resolve().parent/"edit_assets"
+    return {k:v for k,f in BUNDLED_FONTS.items() if (v:=folder/f).is_file()}
+
+def resolve_font(token):
+    if str(token).startswith("@"):return bundled_fonts().get(str(token)[1:],Path("missing-bundled-font.ttf"))
+    return Path(token)
+
+def ass_colour(rgb,alpha="00"):
+    hx=(rgb or "#000000")[1:]
+    return "&H"+alpha+hx[4:6]+hx[2:4]+hx[0:2]
 
 def clamp(v,lo,hi):
     try: v=float(v)
@@ -47,9 +74,7 @@ ScaledBorderAndShadow: yes
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
 """
-    opts=[("&H00FFFFFF","&H00000000",1,3,0),("&H00FFFFFF","&H80000000",1,1,5),
-          ("&H00FFFFFF","&H50000000",3,7,0),("&H0000D7FF","&H00000000",1,4,0),
-          ("&H00FFFFFF","&H00000000",1,0,0)]
+
     # Dedupe native styles by font and look; only one subtitles pass even for thousands of cues.
     styles,events={},[]
     for o in items:
@@ -65,8 +90,10 @@ Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour,
         events.append(f"Dialogue: 0,{timestamp(st)},{timestamp(en)},{styles[key]},,0,0,0,,{tags}{safe_ass(o['text'])}")
     # generate headers after gathering style keys
     for (font,i),name in styles.items():
-        fill,back,border,outline,shadow=opts[i]
-        outcolour=back if border==3 else "&H00000000"
+        fg,stroke,bg,has_shadow=PALETTES[i]
+        fill=ass_colour(fg);back=ass_colour("#000000","55" if has_shadow else "00")
+        border,outline,shadow=(3 if bg else 1,7 if bg else (3 if stroke else 0),5 if has_shadow else 0)
+        outcolour=ass_colour(bg or stroke)
         head+=f"Style: {name},{font},48,{fill},&H00FFFFFF,{outcolour},{back},0,0,0,0,100,100,0,0,{border},{outline},{shadow},5,0,0,0,1\n"
     return head+"\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"+"\n".join(events)+"\n"
 
@@ -174,7 +201,7 @@ def build(ff,p,tmp,encoder,output):
         if fontfiles:
             (tmp/"fonts").mkdir(exist_ok=True)
             for j,name in enumerate(fontfiles):
-                src=Path(name)
+                src=resolve_font(name)
                 if src.suffix.lower() not in (".ttf",".otf") or not src.is_file():raise ValueError("Không tìm thấy tệp font: "+src.name)
                 shutil.copyfile(src,tmp/"fonts"/(str(j)+src.suffix.lower()))
         f.append(f"[{last}]ass=text.ass"+(":fontsdir=fonts" if fontfiles else "")+"[outv]");last="outv"
@@ -189,7 +216,7 @@ def build(ff,p,tmp,encoder,output):
         tags.append(f"[voice{j}]");idx+=1
     f.append("".join(tags)+f"amix=inputs={len(tags)}:duration=longest:normalize=0,alimiter=limit=0.95:level=0:latency=1,apad[outa]")
     (tmp/"graph.txt").write_text(";\n".join(f),encoding="ascii")
-    enc=["-c:v","h264_nvenc","-preset","p4","-rc","vbr","-cq","20","-b:v","0"] if encoder=="nvenc" else ["-c:v","libx264","-preset","veryfast","-crf","20"]
+    enc=["-c:v","h264_nvenc","-preset","p3","-rc","vbr","-cq","20","-b:v","0"] if encoder=="nvenc" else ["-c:v","libx264","-preset","veryfast","-crf","20"]
     return cmd+["-filter_complex_script","graph.txt","-map",f"[{last}]","-map","[outa]","-t",f"{dur:.6f}",
                 *enc,"-threads","4","-pix_fmt","yuv420p","-c:a","aac","-b:a","192k","-movflags","+faststart","-progress","pipe:1",str(output)]
 
