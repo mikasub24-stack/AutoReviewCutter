@@ -85,11 +85,44 @@ def no_dialogs(log):
         setattr(mb, name, (lambda n, r: lambda *a, **k: (log.append("DIALOG %s: %s" % (n, " | ".join(str(x)[:160] for x in a))), r)[1])(name, ret))
 
 
+def set_resolution(log, max_w=1920, max_h=1080):
+    """May chu CI mac dinh 1024x768: doi sang do phan giai lon nhat <= 1920x1080 ma man hinh ao cho phep (de thay du bo cuc)."""
+    try:
+        import ctypes
+        from ctypes import wintypes as W
+
+        class DM(ctypes.Structure):
+            _fields_ = [("n", ctypes.c_wchar * 32), ("sv", W.WORD), ("dv", W.WORD), ("size", W.WORD), ("extra", W.WORD), ("fields", W.DWORD), ("px", W.LONG), ("py", W.LONG), ("ori", W.DWORD), ("fo", W.DWORD),
+                        ("color", ctypes.c_short), ("duplex", ctypes.c_short), ("yres", ctypes.c_short), ("tt", ctypes.c_short), ("collate", ctypes.c_short), ("form", ctypes.c_wchar * 32), ("logpix", W.WORD),
+                        ("bpp", W.DWORD), ("w", W.DWORD), ("h", W.DWORD), ("flags", W.DWORD), ("freq", W.DWORD), ("a", W.DWORD), ("b", W.DWORD), ("c", W.DWORD), ("d", W.DWORD), ("e", W.DWORD), ("f", W.DWORD),
+                        ("g", W.DWORD), ("hh", W.DWORD)]
+        u = ctypes.windll.user32
+        dm = DM()
+        dm.size = ctypes.sizeof(DM)
+        modes, i = set(), 0
+        while u.EnumDisplaySettingsW(None, i, ctypes.byref(dm)):
+            modes.add((dm.w, dm.h))
+            i += 1
+        log.append("modes: %s" % sorted(modes)[-8:])
+        ok = [m for m in modes if m[0] <= max_w and m[1] <= max_h]
+        if not ok:
+            return
+        w, h = max(ok, key=lambda m: m[0] * m[1])
+        u.EnumDisplaySettingsW(None, -1, ctypes.byref(dm))
+        dm.w, dm.h, dm.fields = w, h, 0x80000 | 0x100000
+        r = u.ChangeDisplaySettingsW(ctypes.byref(dm), 0)
+        log.append("set resolution %dx%d -> %s" % (w, h, r))
+        time.sleep(2)
+    except Exception:
+        log.append("set_resolution failed\n" + traceback.format_exc())
+
+
 def main(out):
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     log = []
     no_dialogs(log)
+    set_resolution(log)
     root = A.App()
     sw, sh = root.winfo_screenwidth(), root.winfo_screenheight()
     log.append("screen %dx%d" % (sw, sh))
@@ -114,17 +147,6 @@ def main(out):
                     page.sel = ("layers", 2)
                     page.refresh()
                 grab(root, out / ("%s.png" % key))
-                if key == "edit":                                            # ban rong 1440x900 de thay du bo cuc nhu tren man hinh lon
-                    root.geometry("1440x900+0+0")
-                    root.update()
-                    time.sleep(.5)
-                    root.update()
-                    page = root.views["edit"].page
-                    page.refresh()
-                    root.update()
-                    grab_full(root, out / "edit_1440.png")
-                    root.geometry("%dx%d+0+0" % (sw - 4, sh - 56))
-                    root.update()
                 log.append("%s ok" % key)
             except Exception:
                 log.append("%s FAIL\n%s" % (key, traceback.format_exc()))
