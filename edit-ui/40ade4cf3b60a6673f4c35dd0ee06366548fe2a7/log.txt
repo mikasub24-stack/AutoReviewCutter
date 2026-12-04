@@ -1,0 +1,14 @@
+modes: [(1280, 800), (1280, 1024), (1366, 768), (1440, 900), (1600, 900), (1600, 1200), (1680, 1050), (1920, 1080)]
+set resolution 1920x1080 -> 0
+screen 1920x1080
+edit ok
+DIALOG askyesno: Cần tải dữ liệu | Máy này chưa có dữ liệu cần thiết (ffmpeg, mô hình AI...).
+
+Mở trang «Tải dữ liệu cần thiết» để tải ngay?
+(Tải một lần, dùng chung cho mọi tab. Bạn cũng có thể 
+smartcut ok
+tts ok
+modes: [(1280, 800), (1280, 1024), (1366, 768), (1440, 900), (1600, 900), (1600, 1200), (1680, 1050), (1920, 1080)]
+set resolution 1366x768 -> 0
+screen now 1366x768
+edit_1366 ok
