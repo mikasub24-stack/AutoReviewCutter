@@ -46,9 +46,9 @@ class Page(tk.Frame):
         style=ttk.Style(self)
         style.configure("Edit.Horizontal.TScale",background=T.ACCENT,troughcolor=INPUT,bordercolor=BORDER,lightcolor=T.ACCENT,darkcolor=T.ACCENT,gripcount=0)
         style.map("Edit.Horizontal.TScale",background=[("active",T.ACCENT_H)])
-        title=tk.Frame(self,bg=BG);title.pack(fill="x",padx=12,pady=(10,4))
-        tk.Label(title,text="Edit video",font=(UI,14,"bold"),bg=BG,fg=WHITE).pack(side="left")
-        tk.Label(title,text="Dựng video · giọng TTS · phụ đề · logo, xuất MP4 ngay trong Auto Studio",font=FONTS,bg=BG,fg=MUTED).pack(side="left",padx=12)
+        title=tk.Frame(self,bg=BG);title.pack(fill="x",padx=12,pady=(8,2))
+        tk.Label(title,text="Edit video",font=T.FONTH,bg=BG,fg=WHITE).pack(side="left")
+        tk.Label(title,text="giọng TTS · phụ đề · logo · xuất MP4 ngay trong Auto Studio",font=FONTS,bg=BG,fg=MUTED).pack(side="left",padx=14,pady=(7,0))
         self.frame_info=tk.Label(title,bg=BG,fg=MUTED,font=FONTS);self.frame_info.pack(side="right")
         bar=tk.Frame(self,bg=PANEL,highlightbackground=BORDER,highlightthickness=1);bar.pack(fill="x",padx=10,pady=(2,6))
         head=tk.Frame(bar,bg=PANEL);head.pack(fill="x",padx=8,pady=6)
@@ -102,7 +102,7 @@ class Page(tk.Frame):
         self.inspect()
         self.clock()
     def _button(self,parent,label,action,accent=False):
-        return T.Btn(parent,label,action,kind="primary" if accent else "soft",padx=11 if accent else 9,pady=4,font=T.FONTB if accent else FONT)
+        return T.Btn(parent,label,action,kind="primary" if accent else "soft",padx=11 if accent else 9,pady=4,font=T.FONTB if accent else FONTB)
     def _popup(self,menu,button):
         try:menu.tk_popup(button.winfo_rootx(),button.winfo_rooty()+button.winfo_height()+2)
         finally:menu.grab_release()
@@ -111,7 +111,7 @@ class Page(tk.Frame):
     def _menu(self,parent,label,items):
         m=self._new_menu()
         for n,action in items:m.add_command(label=n,command=action)
-        w=T.Btn(parent,label+"  ▾",None,kind="soft",padx=10,pady=4,font=FONT)
+        w=T.Btn(parent,label+"  ▾",None,kind="soft",padx=10,pady=4,font=FONTB)
         w.configure(command=lambda:self._popup(m,w))
         return w
     def toggle_side(self,which):
@@ -173,7 +173,7 @@ class Page(tk.Frame):
         self.preview.pack(fill="both",expand=True)
         for event,callback in (("<Configure>",lambda e:self.draw()),("<ButtonPress-1>",self.p_press),("<B1-Motion>",self.p_motion),("<ButtonRelease-1>",self.release)):
             self.preview.bind(event,callback)
-        self.ins=tk.StringVar(value="Chọn lớp trên timeline")
+        self.ins=tk.StringVar(value="Chọn một lớp trên timeline để chỉnh")
         tk.Label(pane,textvariable=self.ins,bg=PANEL,fg=WHITE,font=FONTB,anchor="w").pack(fill="x",padx=12,pady=(7,8))
         self.inspect_rows={}
         for name,caption in (("text","Nội dung"),("font","Font chữ"),("start","Bắt đầu (giây)"),("end","Kết thúc (giây)"),("speed","Tốc độ giọng (×)"),("gain","Âm lượng giọng (×)"),("strength","Độ mờ (1–35)")):
@@ -701,6 +701,8 @@ class Page(tk.Frame):
         origin=self.tleft;edge=82+width
         px=lambda seconds:82+(seconds-origin)*self.tscale
         lanes=(("Video",T.BTN_BLUE),("Ảnh / logo",T.mix(T.BG,T.ORANGE,.55)),("Che mờ",T.mix(T.BG,T.PURPLE,.55)),("Chữ / SRT",T.mix(T.BG,T.VIOLET,.78)),("Âm thanh",T.mix(T.BG,T.GREEN,.5)))
+        for r in range(5):
+            yy=13+r*26;q.create_rectangle(0,yy-1,Wd,yy+25,fill=INPUT if r%2==0 else PANEL,outline="")
         q.create_rectangle(0,0,Wd,13,fill=PANEL2,outline="")
         tick=max(.1,10**math.floor(math.log10(span/5)))
         for m in (1,2,5,10):
@@ -710,13 +712,12 @@ class Page(tk.Frame):
         while a<origin+span:
             xx=px(a)
             if 82<=xx<=edge:
-                q.create_line(xx,8,xx,13,fill=T.BORDER_HI)
+                q.create_line(xx,8,xx,13,fill=T.BORDER_HI);q.create_line(xx,13,xx,143,fill=BORDER)
                 if xx<=edge-30:q.create_text(xx+3,6,anchor="w",text=(f"{a:.2f}".rstrip("0").rstrip(".")+"s"),fill=MUTED,font=FONTS)
             a+=tick
         self.tboxes=[]
         for r,(label,colour) in enumerate(lanes):
             yy=13+r*26
-            q.create_rectangle(0,yy-1,Wd,yy+25,fill=INPUT if r%2==0 else PANEL,outline="")
             q.create_rectangle(0,yy-1,80,yy+25,fill=PANEL2,outline="")
             q.create_rectangle(7,yy+6,13,yy+16,fill=colour,outline="")
             q.create_text(19,yy+11,text=label,anchor="w",fill=WHITE,font=FONTS)

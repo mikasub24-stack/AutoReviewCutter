@@ -40,6 +40,34 @@ def fill(page, img, lp):
     page.refresh()
 
 
+def grab_full(root, path):
+    """Chup TOAN BO cua so ke ca phan nam ngoai man hinh (PrintWindow); loi thi bo qua."""
+    try:
+        import ctypes
+        from ctypes import wintypes
+        u, g = ctypes.windll.user32, ctypes.windll.gdi32
+        hwnd = u.GetParent(root.winfo_id())
+        rc = wintypes.RECT()
+        u.GetWindowRect(hwnd, ctypes.byref(rc))
+        w, h = rc.right - rc.left, rc.bottom - rc.top
+        dc = u.GetWindowDC(hwnd)
+        mem = g.CreateCompatibleDC(dc)
+        bmp = g.CreateCompatibleBitmap(dc, w, h)
+        g.SelectObject(mem, bmp)
+        u.PrintWindow(hwnd, mem, 2)
+
+        class BI(ctypes.Structure):
+            _fields_ = [("biSize", wintypes.DWORD), ("biWidth", wintypes.LONG), ("biHeight", wintypes.LONG), ("biPlanes", wintypes.WORD), ("biBitCount", wintypes.WORD),
+                        ("biCompression", wintypes.DWORD), ("biSizeImage", wintypes.DWORD), ("x", wintypes.LONG), ("y", wintypes.LONG), ("c", wintypes.DWORD), ("i", wintypes.DWORD)]
+        bi = BI(ctypes.sizeof(BI), w, -h, 1, 32, 0, 0, 0, 0, 0, 0)
+        buf = ctypes.create_string_buffer(w * h * 4)
+        g.GetDIBits(mem, bmp, 0, h, buf, ctypes.byref(bi), 0)
+        Image.frombuffer("RGBA", (w, h), buf, "raw", "BGRA", 0, 1).convert("RGB").save(path)
+        g.DeleteObject(bmp); g.DeleteDC(mem); u.ReleaseDC(hwnd, dc)
+    except Exception:
+        Path(str(path) + ".err").write_text(traceback.format_exc(), encoding="utf-8")
+
+
 def grab(root, path):
     root.update_idletasks()
     root.lift()
@@ -63,7 +91,9 @@ def main(out):
     log = []
     no_dialogs(log)
     root = A.App()
-    root.geometry("1360x860+8+8")
+    sw, sh = root.winfo_screenwidth(), root.winfo_screenheight()
+    log.append("screen %dx%d" % (sw, sh))
+    root.geometry("%dx%d+0+0" % (sw - 4, sh - 56))                        # vua man hinh may chu CI (thanh tac vu chiem ~48 px)
     root.update()
     with tempfile.TemporaryDirectory() as t:
         d = Path(t)
@@ -84,6 +114,17 @@ def main(out):
                     page.sel = ("layers", 2)
                     page.refresh()
                 grab(root, out / ("%s.png" % key))
+                if key == "edit":                                            # ban rong 1440x900 de thay du bo cuc nhu tren man hinh lon
+                    root.geometry("1440x900+0+0")
+                    root.update()
+                    time.sleep(.5)
+                    root.update()
+                    page = root.views["edit"].page
+                    page.refresh()
+                    root.update()
+                    grab_full(root, out / "edit_1440.png")
+                    root.geometry("%dx%d+0+0" % (sw - 4, sh - 56))
+                    root.update()
                 log.append("%s ok" % key)
             except Exception:
                 log.append("%s FAIL\n%s" % (key, traceback.format_exc()))
