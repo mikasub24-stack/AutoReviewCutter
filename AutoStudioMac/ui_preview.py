@@ -50,10 +50,18 @@ def grab(root, path):
     ImageGrab.grab(bbox=(x, y, x + root.winfo_width(), y + root.winfo_height())).save(path)
 
 
+def no_dialogs(log):
+    """Hop thoai modal se treo CI: ghi lai noi dung va tra loi mac dinh."""
+    import tkinter.messagebox as mb
+    for name, ret in (("showinfo", "ok"), ("showwarning", "ok"), ("showerror", "ok"), ("askyesno", False), ("askokcancel", False), ("askyesnocancel", None), ("askretrycancel", False)):
+        setattr(mb, name, (lambda n, r: lambda *a, **k: (log.append("DIALOG %s: %s" % (n, " | ".join(str(x)[:160] for x in a))), r)[1])(name, ret))
+
+
 def main(out):
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     log = []
+    no_dialogs(log)
     root = A.App()
     root.geometry("1360x860+8+8")
     root.update()

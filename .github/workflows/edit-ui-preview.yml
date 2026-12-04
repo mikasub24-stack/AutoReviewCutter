@@ -32,12 +32,19 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python edit_smoke.py "$env:RUNNER_TEMP\Edit-page.png"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Real app screenshots
-        continue-on-error: true
+      - name: Page screenshot
         run: |
           $o = "$env:RUNNER_TEMP\shots"
-          python ui_preview.py $o
+          New-Item -ItemType Directory -Force $o | Out-Null
           Copy-Item "$env:RUNNER_TEMP\Edit-page.png" $o -ErrorAction SilentlyContinue
+      - name: Real app screenshots
+        continue-on-error: true
+        timeout-minutes: 6
+        run: |
+          $env:AUTOSTUDIO_NOSPLASH = '1'
+          $o = "$env:RUNNER_TEMP\shots"
+          $p = Start-Process -PassThru -FilePath python -ArgumentList @("ui_preview.py", $o) -RedirectStandardOutput "$o\ui_out.txt" -RedirectStandardError "$o\ui_err.txt"
+          if (!$p.WaitForExit(240000)) { $p.Kill(); "TIMEOUT after 240 s" | Out-File "$o\ui_timeout.txt" }
       - name: Publish screenshots to ci-logs
         if: always()
         working-directory: ${{ github.workspace }}
