@@ -117,7 +117,7 @@ def build(ff,p,tmp,encoder,output):
         enable=f"enable='between(t,{st:.6f},{en:.6f})'"
         if en<=st: continue
         if kind=="blur":
-            rad=min(max(1,int(o.get("strength",16))),max(1,min(ww,hh)//4))
+            rad=min(max(1,int(o.get("strength",16))),max(1,min(ww,hh)//4-1))
             f.extend((f"[{last}]split[keep{j}][patch{j}]",f"[patch{j}]crop={ww}:{hh}:{x}:{y},boxblur={rad}:2[patchout{j}]",
                       f"[keep{j}][patchout{j}]overlay={x}:{y}:{enable}[over{j}]"))
         else:

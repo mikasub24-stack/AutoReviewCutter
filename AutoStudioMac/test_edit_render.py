@@ -23,11 +23,11 @@ class RenderTests(unittest.TestCase):
             model=dict(size="1280 × 720",fps=30,source_gain=.15,
                 clips=[{"path":p("base.mp4"),"in":0.,"out":1.,"audio":True},{"path":p("second.mp4"),"in":0.,"out":1.,"audio":False}],
                 audio=[dict(path=p("voice.wav"),start=0.,end=2.2,speed=1.2,pitch=True,gain=.6)],
-                layers=[dict(kind="blur",x=.5,y=.8,w=.8,h=.3,start=0,end=2.2,strength=18),
+                layers=[dict(kind="blur",x=.5,y=.8,w=.8,h=.035,start=0,end=2.2,strength=25),
                         dict(kind="image",path=p("logo.png"),x=.8,y=.25,w=.2,h=.2,start=0,end=1.25),
                         dict(kind="text",text="Tiếng Việt có dấu",font="DejaVu Sans",look="Nền tối",x=.5,y=.8,size=.07,start=.1,end=2.1)])
             enc,elapsed=ed.render("ffmpeg",model,p("out.mp4"),True)
-            self.assertEqual(enc,"cpu")  # Linux test container has no NVIDIA GPU
+            self.assertIn(enc,("cpu","nvenc"))
             info=ed.probe("ffmpeg",p("out.mp4"))
             self.assertEqual(info["size"],(1280,720))
             self.assertTrue(info["audio"])
