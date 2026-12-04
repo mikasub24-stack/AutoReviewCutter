@@ -78,7 +78,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $setup = (Resolve-Path "dist\AutoStudio_Setup_2.5.68.exe").Path
           $target = (Get-Content "$env:RUNNER_TEMP\autostudio-upgrade-target.txt" -Raw).Trim()
-          $installed = Start-Process -Wait -PassThru -FilePath $setup -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART"
+          $installed = Start-Process -PassThru -FilePath $setup -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART"
+          if (!$installed.WaitForExit(180000)) { $installed.Kill(); throw "Upgrade installer timed out" }
           if ($installed.ExitCode -ne 0) { throw "Setup returned $($installed.ExitCode)" }
           $data = Join-Path $env:USERPROFILE 'AutoStudioData'
           if ((Get-Content "$data\upgrade-keep.txt" -Raw).Trim() -ne 'retain-user-data') { throw "Previous user data was changed" }
