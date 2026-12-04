@@ -184,7 +184,7 @@ class Page(tk.Frame):
             bundle=list(core.bundled_fonts())
             options=bundle+sorted(set(font.families(self))-set(bundle)) if name=="font" else None
             obj=ttk.Combobox(r,textvariable=self.fields[name],values=options,width=13) if options is not None else T.entry(r,self.fields[name],width=15,font=FONT)
-            obj.pack(side="right");obj.bind("<Return>",lambda e:self.apply())
+            obj.pack(side="right",fill="x",expand=True,padx=(4,0));obj.bind("<Return>",lambda e:self.apply())
             if options is not None:obj.bind("<<ComboboxSelected>>",lambda e:self.apply())
         self.pitch_control=T.Switch(pane,"Đổi cao độ theo tốc độ",self.pitch,font=FONTS)
         for w_ in (self.pitch_control.cv,self.pitch_control.lb):w_.bind("<ButtonRelease-1>",lambda e:self.after(30,self.apply),add="+")
