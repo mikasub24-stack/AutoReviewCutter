@@ -7,7 +7,7 @@ NAME = "Auto Studio"
 SLUG = "AutoStudio"                           # ten tep / thu muc / exe (khong dau cach)
 TAGLINE = "Dịch · Lồng tiếng · Khớp hình"
 SUBTITLE = "Giọng CapCut theo tệp SRT, chèn thẳng vào project, tự căn chỉnh video theo lời đọc"
-VERSION = "2.5.64"
+VERSION = "2.5.65"
 OLD_NAMES = ("CapCutTTS",)                    # ten cu: thu muc du lieu cu duoc chuyen sang ten moi lan dau chay
 TRACK = "TTS_CapCut"                          # ten track audio trong CapCut (giu nguyen de project cu van nhan ra)
 BAK_TAG = ".bak_autostudio_"                     # duoi ban sao luu draft_content.json
@@ -40,6 +40,12 @@ def self_cmd(args=()):
 
 # Lich su phien ban (moi nhat truoc). Hien trong hop thoai 'Có gì mới' va ghi vao README.
 CHANGELOG = [
+    ("2.5.65", [
+        "SỬA (SmartCut «Cắt theo lời review»): MỌI CẢNH lấy từ video gốc dài 2–4 giây, KHÔNG BAO GIỜ tới 5 giây (đoạn liền dài dễ bị quét bản quyền). Cả ba mức «Nhịp cắt» đều nằm trong 2–4 giây: Nhanh hay ~2,4 giây, Vừa ~3 giây, Chậm ~3,6 giây. Trước đây Nhanh 0,8–3,2, Vừa 1,2–4,2, Chậm 2,0–5,0 giây, và đoạn cuối audio có thể bị gộp thành một cảnh dài tới 5,2 giây — nay đoạn cuối được chia lại để vẫn trong 2–4 giây. Chỗ cắt vẫn rơi vào chỗ người đọc ngắt hơi / dấu câu; chỗ không có ngắt hơi thì chia đều.",
+        "SỬA (SmartCut, kiểu cũ «Đều theo thời lượng»): ô «Mỗi cảnh tối đa» hạ trần từ 5 xuống 4 giây (file cài đặt cũ đang lưu 5 giây tự hạ về 4).",
+        "Cần biết: (1) cảnh ngắn nhất nay là 2 giây nên cùng một audio ra ÍT cảnh hơn kiểu «Nhanh» cũ (trung bình khoảng 2,8 giây một cảnh ở mức Nhanh trên audio thử), đổi lại cần ÍT đoạn video hơn; (2) lần chạy đầu sau khi lên bản này tool hỏi PHÂN TÍCH LẠI video vì độ dài cửa sổ ứng viên đã đổi; (3) audio ngắn hơn 2 giây thì chỉ có một cảnh; (4) 2–4 giây là cách giảm rủi ro, KHÔNG phải bảo đảm: YouTube vẫn có thể nhận ra hình ảnh hoặc âm thanh của đoạn gốc và gắn claim.",
+        "Kiểm chứng: 4.500 ca ngẫu nhiên (độ dài audio, chỗ ngắt hơi, khoảng lặng dài, mốc cắt bắt buộc, cả ba mức nhịp) không ca nào có cảnh ngoài 2–4 giây; bài tự kiểm tra mới trong selftest.py. Giao diện Tk, Whisper thật, CapCut thật CHƯA kiểm chứng ở đây.",
+    ]),
     ("2.5.64", [
         "MỚI (Lồng tiếng theo SRT): LỒNG TIẾNG HAI NGƯỜI. Gắn thẻ [Nam] hoặc [Nữ] ở ĐẦU dòng SRT (ví dụ «[Nữ] Em về nhà.»; cũng nhận (Nam), {Nữ}, Nam:, [F], [M]) rồi bật ô «Lồng tiếng hai người · giọng ★ clone» ở mục 1: mỗi người một giọng (chọn «Giọng [Nam]», «Giọng [Nữ]»; dòng không gắn thẻ dùng «Giọng chính»). Thẻ được BỎ khỏi chữ đọc và khỏi phụ đề. Mọi câu vẫn nằm đúng mốc SRT; ra một project CapCut như bình thường.",
         "MỚI (Lồng tiếng theo SRT): dùng được GIỌNG ★ CLONE (giọng bạn thêm ở tab «Trình đọc văn bản») làm giọng chính hoặc riêng cho Nam / Nữ. Giọng ★ đọc OFFLINE bằng VieNeu (cần đã bấm «Cài đặt» ở tab Trình đọc văn bản; lần đầu tải model; chậm hơn giọng CapCut; model được nạp thêm vào RAM trong lúc đọc rồi giải phóng khi xong). Tốc độ / cao độ / «Đổi cao độ» áp lên giọng ★ bằng ffmpeg. Có thể trộn giọng CapCut và giọng ★ trong cùng một tệp SRT.",

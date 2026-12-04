@@ -344,6 +344,33 @@ def run(app_class=None):
         return "; ".join(out)
     chk("SmartCut: cắt theo nhịp lời (2.5.56)", _phrase_cut)
 
+    def _phrase_24():
+        import random
+        from smartcut import story
+        if (story.SCENE_MIN, story.SCENE_MAX) != (2.0, 4.0) or any(v[0] < 2.0 or v[2] > 4.0 for v in story.PACES.values()):
+            raise RuntimeError("PACES ngoài 2–4 giây: %s" % story.PACES)
+        rnd = random.Random(11)
+        n = 0
+        for trial in range(300):
+            words, t = [], 0.4
+            for ph in range(rnd.randint(1, 40)):
+                for k in range(rnd.randint(3, 9)):
+                    d = rnd.uniform(0.12, 0.35)
+                    words.append(dict(w=rnd.choice(["tu", "tu,", "tu."]), s=t, e=t + d))
+                    t += d + (rnd.uniform(0.25, 0.6) if k % 5 == 4 else rnd.uniform(0.0, 0.06))
+                if trial % 3 == 0 and ph % 7 == 3:
+                    t += rnd.uniform(3, 9)                       # khoảng lặng / nhạc dài
+            total = t + rnd.uniform(0.0, 2.0)
+            for pace, (lo, tg, hi) in story.PACES.items():
+                hard = sorted(set(round(rnd.uniform(0.5, total - 0.5), 2) for _ in range(rnd.randint(0, 6)))) if trial % 2 else []
+                cuts = story.phrase_cuts(words, total, lo, tg, hi, hard)
+                ls = [cuts[i + 1] - cuts[i] for i in range(len(cuts) - 1)]
+                n += 1
+                if abs(cuts[-1] - total) > 0.02 or (total >= lo and (min(ls) < lo - 0.01 or max(ls) > hi + 0.01)) or (total < lo and len(ls) != 1):
+                    raise RuntimeError("%s: cảnh ngoài 2–4 giây (audio %.2fs: %.2f–%.2f)" % (pace, total, min(ls), max(ls)))
+        return "%d ca ngẫu nhiên, mọi cảnh trong 2–4 giây" % n
+    chk("SmartCut: mọi cảnh 2–4 giây, không tới 5 giây (2.5.65)", _phrase_24)
+
     def _bgm_check():
         import numpy as np
         from smartcut import bgm

@@ -12,7 +12,7 @@ BG, PANEL, LINE, FG, MUTED, ACC, OK, BAD = T.BG, T.PANEL, T.BORDER, T.TEXT, T.MU
 AEXT = (".mp3", ".wav", ".m4a", ".aac", ".flac", ".ogg", ".wma", ".opus", ".mp4")
 ROLE = dict(hook="Mở đầu", emotion="Cảm xúc", transition="Dẫn/chuyển", person="Nhân vật", outro="Kết/kêu gọi", info="Thông tin")
 RHYTHMS = {"Theo nhịp lời (cắt đúng chỗ ngắt, cảnh dài ngắn khác nhau)": "phrase", "Đều theo thời lượng (kiểu cũ: mỗi cảnh bằng nhau)": "grid"}
-PACES_UI = {"Nhanh (kiểu vlog, cảnh ~2 giây)": "fast", "Vừa (cảnh ~2,5 giây)": "mid", "Chậm (cảnh ~3,5 giây)": "slow"}
+PACES_UI = {"Nhanh (cảnh 2–4 giây, hay ~2,4)": "fast", "Vừa (cảnh 2–4 giây, hay ~3)": "mid", "Chậm (cảnh 2–4 giây, hay ~3,6)": "slow"}
 BGMS_UI = dict([("Không có nhạc nền", ""), ("Tự chọn (hợp tin tức)", "auto")] + [(v, k) for k, v in bgm.LABELS.items()])
 MODELS = {"Nhanh (small)": "small", "Cân bằng (medium)": "medium", "Chính xác (large-v3)": "large-v3"}
 LANGS = {"Tiếng Việt": "vi", "Tiếng Anh": "en", "Tự nhận": ""}
@@ -99,7 +99,7 @@ class StoryView(tk.Frame):
         self.v_bgmv = tk.StringVar(value="12")
         row(11, "Âm lượng nhạc nền (% — nên 10–15)", ttk.Spinbox(g, from_=3, to=30, increment=1, width=6, textvariable=self.v_bgmv))
         self.v_L = tk.StringVar(value="4")
-        self.sp_L = ttk.Spinbox(g, from_=2, to=5, increment=0.5, width=6, textvariable=self.v_L)
+        self.sp_L = ttk.Spinbox(g, from_=2, to=4, increment=0.5, width=6, textvariable=self.v_L)
         row(0, "Mỗi cảnh tối đa (giây; chỉ dùng khi cắt đều)", self.sp_L)
         self.v_gap = tk.StringVar(value="15")
         row(1, "Hai đoạn cùng video cách nhau (giây, mong muốn)", ttk.Spinbox(g, from_=10, to=60, increment=1, width=6, textvariable=self.v_gap))
@@ -357,7 +357,7 @@ class StoryView(tk.Frame):
         c = self.S.cfg
         c["rhythm"] = RHYTHMS.get(self.v_rhythm.get(), "phrase")
         c["pace"] = PACES_UI.get(self.v_pace.get(), "fast")
-        c["Lmax"] = max(2.0, min(5.0, float(str(self.v_L.get()).replace(",", ".") or 4)))
+        c["Lmax"] = max(2.0, min(4.0, float(str(self.v_L.get()).replace(",", ".") or 4)))      # tối đa 4 giây một cảnh (dài hơn dễ bị quét bản quyền)
         c["gap"] = max(10.0, float(str(self.v_gap.get()).replace(",", ".") or 15))
         c["model"] = MODELS.get(self.v_model.get(), "medium")
         c["lang"] = LANGS.get(self.v_lang.get(), "vi")

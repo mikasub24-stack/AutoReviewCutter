@@ -393,9 +393,10 @@ def make_slots(sents, Lmax, total=None):
 
 
 # ------------------------------------------------------------------ cat theo NHIP LOI (cum tu)
-PACES = {"fast": (0.8, 1.8, 3.2),        # (ngan nhat, mong muon, dai nhat) giay mot canh
-         "mid": (1.2, 2.6, 4.2),
-         "slow": (2.0, 3.6, 5.0)}
+SCENE_MIN, SCENE_MAX = 2.0, 4.0            # MOI canh lay tu video goc dai 2-4 giay (khong bao gio toi 5 giay: doan lien tuc dai de bi quet ban quyen)
+PACES = {"fast": (SCENE_MIN, 2.4, SCENE_MAX),        # (ngan nhat, mong muon, dai nhat) giay mot canh
+         "mid": (SCENE_MIN, 3.0, SCENE_MAX),
+         "slow": (SCENE_MIN, 3.6, SCENE_MAX)}
 _STRONG = re.compile(r"[.?!…]+[\"”')\]]*$")
 _WEAK = re.compile(r"[,;:–—]+[\"”')\]]*$")
 
@@ -465,19 +466,53 @@ def phrase_cuts(words, total, lo, target, hi, hard=()):
             c = best[i] + ((L - target) / target) ** 2 + (0.0 if last else 1.2 * (1.0 - cand.get(pts[j], 0.0)))
             if c < best[j]:
                 best[j], back[j] = c, i
-        if best[j] >= INF and last:               # doan cuoi qua ngan: gop vao canh truoc
+        if best[j] >= INF and last:               # doan cuoi qua ngan: cho phep ngan hon `lo`, _fit_range() ben duoi se don lai de moi canh van trong lo..hi
             for i in range(j - 1, -1, -1):
-                if best[i] < INF and pts[j] - pts[i] <= hi * 1.3 + 1e-6:
+                if best[i] < INF and pts[j] - pts[i] <= hi + 1e-6:
                     best[j], back[j] = best[i], i
                     break
-    if best[-1] >= INF:                           # khong chia duoc theo y muon: chia deu
-        k = max(1, int(round(total / target)))
-        return [round(total * x / k, 3) for x in range(k + 1)]
+    if best[-1] >= INF:                           # khong chia duoc theo y muon: chia deu thanh k canh, k chon sao cho moi canh nam trong lo..hi
+        return _even_cuts(total, lo, target, hi)
     out, j = [], n - 1
     while j >= 0:
         out.append(pts[j])
         j = back[j]
-    return sorted(set(round(x, 3) for x in out))
+    return _fit_range(sorted(set(round(x, 3) for x in out)), lo, hi)
+
+
+def _even_cuts(total, lo, target, hi):
+    """Chia deu `total` giay thanh k canh, chon k gan total/target nhat sao cho moi canh nam trong lo..hi (neu total < lo: mot canh duy nhat)."""
+    if total <= hi + 1e-6:
+        return [0.0, round(total, 3)]
+    kmin, kmax = int(math.ceil(total / hi - 1e-9)), int(math.floor(total / lo + 1e-9))
+    if kmax < kmin:
+        kmax = kmin
+    k = min(range(kmin, kmax + 1), key=lambda x: abs(total / x - target))
+    return [round(total * x / k, 3) for x in range(k + 1)]
+
+
+def _fit_range(cuts, lo, hi):
+    """Dua moi canh (khoang giua 2 moc cat lien tiep) ve trong lo..hi: canh ngan hon `lo` muon bot tu canh ke ben canh, hoac gop voi no neu tong chua qua `hi`;
+    canh dai hon `hi` chia deu. Tong thoi luong khong doi. (Neu ca doan audio ngan hon `lo` thi chi con 1 canh.)"""
+    cuts = list(cuts)
+    for _ in range(4 * len(cuts) + 8):
+        ls = [cuts[i + 1] - cuts[i] for i in range(len(cuts) - 1)]
+        bad = next((i for i, L in enumerate(ls) if L > hi + 1e-6 or L < lo - 1e-6), None)
+        if bad is None or len(ls) == 1:
+            break
+        L = ls[bad]
+        if L > hi + 1e-6:                          # qua dai: chia deu thanh k phan <= hi
+            k = int(math.ceil(L / hi - 1e-9))
+            cuts[bad + 1:bad + 1] = [round(cuts[bad] + L * x / k, 3) for x in range(1, k)]
+            continue
+        nb = bad + 1 if bad + 1 < len(ls) else bad - 1      # canh ke ben (uu tien canh sau; canh cuoi thi lay canh truoc)
+        a, b = min(bad, nb), max(bad, nb)
+        tot = ls[a] + ls[b]
+        if tot <= hi + 1e-6:                       # gop 2 canh thanh 1
+            del cuts[b]
+        else:                                      # chia lai tong 2 canh thanh 2 phan deu nhau (moi phan >= lo vi tot > hi >= 2*lo)
+            cuts[b] = round(cuts[a] + tot / 2.0, 3)
+    return cuts
 
 
 def make_slots_phrase(sents, words, total, pace="fast"):
@@ -679,8 +714,8 @@ def _place_cameos(sents, slots, chosen, vids, sim_of, every, gap_used, locked, b
 def select(sents, assign, vids, cfg, emb, banned=(), progress=lambda f: None, cancel=lambda: False):
     """cfg: Lmax, gap (khoang cach mong muon), fill (True: video khong du cho thi tu ha khoang cach de PHU KIN giong), floor (khong ha thap hon).
     Tra ve (clips, info). clip: v,start,end,t,l,si,role,kind,sim,q,relaxed."""
-    Lmax, gap0 = cfg.get("Lmax", 4.0), cfg.get("gap", 15.0)
-    phrase = cfg.get("rhythm") == "phrase"                # cat theo nhip loi: canh dai 0,8-5 giay theo cum tu
+    Lmax, gap0 = min(float(cfg.get("Lmax", 4.0)), SCENE_MAX), cfg.get("gap", 15.0)     # ca kieu cu cung khong qua 4 giay mot canh
+    phrase = cfg.get("rhythm") == "phrase"                # cat theo nhip loi: canh dai 2-4 giay theo cum tu
     if phrase:
         Lmax = PACES.get(cfg.get("pace"), PACES["fast"])[2]
     fill = bool(cfg.get("fill", True))
