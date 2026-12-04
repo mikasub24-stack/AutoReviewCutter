@@ -72,6 +72,22 @@ Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour,
 
 def amount(clip):
     return float(clip["out"])-float(clip.get("in",0))
+def cut_clip(clips,index,t,mode,fps=30):
+    """Return a new sequential video track; audio and overlays are separate."""
+    if not 0<=index<len(clips):raise ValueError("Chọn một clip trên hàng Video.")
+    before=sum(amount(c) for c in clips[:index])
+    old=clips[index]
+    delta=round((t-before)*fps)/fps
+    a,b=old["in"],old["out"]
+    cut=a+delta
+    if min(cut-a,b-cut)<.04:raise ValueError("Đặt vạch phát vào bên trong clip, không sát mép.")
+    left=dict(old,**{"out":cut});right=dict(old,**{"in":cut})
+    if mode=="head":pieces=[right];selected=index;playhead=before
+    elif mode=="tail":pieces=[left];selected=index;playhead=before+delta
+    elif mode=="split":pieces=[left,right];selected=index+1;playhead=before+delta
+    else:raise ValueError("Lệnh cắt không hợp lệ.")
+    return clips[:index]+pieces+clips[index+1:],selected,playhead
+
 def base_length(p):
     return sum(amount(c) for c in p.get("clips",[]))
 def length(p):
@@ -83,6 +99,33 @@ def rect(o,w,h):
     x=int(clamp(o.get("x",.5)*w-ww/2,0,w-ww))//2*2
     y=int(clamp(o.get("y",.88)*h-hh/2,0,h-hh))//2*2
     return x,y,ww,hh
+
+def overlay_ops(layers,w,h,duration):
+    """Reuse the identical blur filter for consecutive auto masks with shared geometry."""
+    pending={}
+    def merge_spans(v):
+        spans=[]
+        for a,b in sorted(v):
+            if spans and spans[-1][1]>=a:
+                spans[-1][1]=max(spans[-1][1],b)
+            else:spans.append([a,b])
+        return spans
+    def flush():
+        for spec,spans in pending.values():
+            for n in range(0,len(spans),72):  # Bound expression size for very long projects.
+                yield spec,merge_spans(spans[n:n+72])
+        pending.clear()
+    for o in layers:
+        start=clamp(o.get("start",0),0,duration)
+        end=clamp(o.get("end",duration),start,duration)
+        if end<=start:continue
+        if o["kind"]=="blur" and o.get("ocr"):
+            key=(*rect(o,w,h),o.get("strength",16))
+            pending.setdefault(key,(o,[]))[1].append((start,end))
+        else:
+            yield from flush()
+            yield o,[(start,end)]
+    yield from flush()
 
 def build(ff,p,tmp,encoder,output):
     w,h=SIZES[p["size"]]; fps=int(p.get("fps",30))
@@ -110,12 +153,11 @@ def build(ff,p,tmp,encoder,output):
     last="vsum"
     if dur-base>.02:
         f.append(f"[vsum]tpad=stop_mode=clone:stop_duration={dur-base:.6f}[extended]");last="extended"
-    for j,o in enumerate(p["layers"]):
+    for j,(o,times) in enumerate(overlay_ops(p["layers"],w,h,dur)):
         kind=o["kind"]
         if kind not in ("blur","image"): continue
-        x,y,ww,hh=rect(o,w,h); st=clamp(o.get("start",0),0,dur); en=clamp(o.get("end",dur),st,dur)
-        enable=f"enable='between(t,{st:.6f},{en:.6f})'"
-        if en<=st: continue
+        x,y,ww,hh=rect(o,w,h)
+        enable="enable='"+"+".join(f"between(t,{st:.6f},{en:.6f})" for st,en in times)+"'"
         if kind=="blur":
             rad=min(max(1,int(o.get("strength",16))),max(1,min(ww,hh)//4-1))
             f.extend((f"[{last}]split[keep{j}][patch{j}]",f"[patch{j}]crop={ww}:{hh}:{x}:{y},boxblur={rad}:2[patchout{j}]",
@@ -191,3 +233,4 @@ def render(ff,p,dest,auto=True,notify=lambda s:None,cancel=None):
                 errors.append(enc+": "+log.read()[-1800:].decode("utf-8","replace"))
         if result is None: raise RuntimeError("Không xuất được video.\n"+"\n".join(errors))
     return result
+

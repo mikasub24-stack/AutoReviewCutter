@@ -14,3 +14,12 @@ Mục CÔNG CỤ → Edit video.
 - Khung xem tua hình nhanh, chưa phát tiếng trong tab. MP4 xuất có tiếng. Các hiệu ứng chữ/che mờ trong Edit là hiệu ứng của AutoStudio, không phải kho hiệu ứng CapCut. Vẫn dùng luồng xuất CapCut cũ nếu cần preset độc quyền.
 
 Đã kiểm tra FFmpeg trên Linux bằng tệp mẫu thật, bao gồm ghép hai clip, PNG nền trong, tiếng, blur và chữ có dấu. Chưa kiểm chứng trình cài, render GPU hoặc TTS trực tiếp trên Windows. Không có kết quả so sánh tốc độ với CapCut.
+
+
+DÒ SUB CỨNG: Chọn clip ở hàng Video → Dò sub cứng. OCR chạy trên máy, chỉ dò chữ gần giữa, ở phần dưới. Viền vàng báo vị trí dự kiến. Tua kiểm tra → Áp dụng vùng mờ, hoặc Bỏ đề xuất. Sau khi áp dụng, mỗi đoạn mờ vẫn kéo và đổi cỡ được. Chữ đứng lâu, lệch góc hoặc chỉ lướt qua rất ngắn có thể bị bỏ qua. Vẫn có thể dùng nút + Che mờ bằng tay.
+
+PHÓNG TIMELINE: Bấm vào hàng timeline để lấy tiêu điểm → Z giãn, X thu. Mũi tên hoặc lăn chuột trên timeline để sang trái/phải, «Vừa timeline» để trở về toàn bài. Độ phóng không ảnh hưởng hình xuất, vị trí clip hay thời lượng.
+
+CẮT CLIP: Đặt vạch phát trong clip ở hàng Video. «Cắt đầu» bỏ phần trước vạch, «Cắt cuối» bỏ phần sau vạch, «Tách tại vạch» (S khi focus timeline) chia clip làm hai. Để bỏ đoạn giữa: tách ở hai đầu, chọn miếng giữa và bấm Xóa lớp/clip. Thao tác chỉ đổi hàng Video; các lớp giọng, chữ/logo/mờ giữ mốc cũ để anh chủ động căn lại.
+
+HOÀN TÁC: Ctrl+Z ở timeline hoặc khung xem, hoặc bấm nút Hoàn tác. Phím tắt không can thiệp vào ô nhập chữ.

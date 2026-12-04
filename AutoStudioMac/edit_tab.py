@@ -1,15 +1,26 @@
 """AutoStudio local editor: original media and CapCut projects stay untouched."""
-import copy, io, json, os, queue, threading, time
+import copy, io, json, math, os, queue, threading, time
 import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, simpledialog, ttk, font
 from PIL import Image, ImageTk, ImageFilter, ImageOps
 
 import edit_render as core
+import edit_ocr
 import tools
 
 BG="#171c25"; PANEL="#222938"; WHITE="#eef3ff"; MUTED="#9eaec7"; MINT="#49dbc0"
 KINDS={"blur":"Che mờ","image":"Ảnh / logo","text":"Chữ / SRT","audio":"Âm thanh"}
+
+def timeline_window(total,left,zoom,anchor,factor=1.):
+    """Return new viewport with the playhead anchored at the same fraction."""
+    total=max(.1,float(total))
+    old=max(min(.8,total),total/max(1.,zoom))
+    left=core.clamp(left,0,max(0,total-old))
+    u=core.clamp((anchor-left)/old,0,1)
+    zoom=core.clamp(zoom*factor,1,max(1,total/.8))
+    span=max(min(.8,total),total/zoom)
+    return zoom,core.clamp(anchor-u*span,0,max(0,total-span)),span
 
 class Page(tk.Frame):
     def __init__(self,parent,app):
@@ -18,6 +29,8 @@ class Page(tk.Frame):
         self.sel=None; self.t=0.; self.drag=None; self.undo=[]; self.dirty=False
         self.frame=None;self.photo=None;self.frame_key=None;self.q=queue.Queue();self.busy_frame=False
         self.play_start=None;self.play_from=0.;self.cancel=None;self.rendering=False
+        self.scan_token=None;self.suggestions=[];self.suggest_source=None
+        self.tzoom=1.;self.tleft=0.
         self.message=tk.StringVar(value="Thêm video hoặc chuyển giọng từ tab Lồng tiếng CapCut.")
         self.res=tk.StringVar(value=self.p["size"])
         self.fps=tk.StringVar(value="30")
@@ -35,12 +48,33 @@ class Page(tk.Frame):
         for var,values,width in ((self.res,list(core.SIZES),14),(self.fps,[24,25,30,60],4)):
             c=ttk.Combobox(project,textvariable=var,values=values,width=width,state="readonly");c.pack(side="left",padx=3)
             c.bind("<<ComboboxSelected>>",self.set_canvas)
+        ocr=tk.Frame(self,bg=BG);ocr.pack(fill="x",padx=10,pady=(3,1))
+        self.scan_button=ttk.Button(ocr,text="Dò sub cứng",command=self.scan_subs);self.scan_button.pack(side="left",padx=2)
+        self.accept_button=ttk.Button(ocr,text="Áp dụng vùng mờ",command=self.accept_suggestions,state="disabled");self.accept_button.pack(side="left",padx=2)
+        self.drop_button=ttk.Button(ocr,text="Bỏ đề xuất",command=self.drop_suggestions,state="disabled");self.drop_button.pack(side="left",padx=2)
+        for label, action in (("←",lambda:self.pan_timeline(-.55)),("→",lambda:self.pan_timeline(.55)),
+                              ("Vừa timeline",self.reset_timeline),("− X",lambda:self.zoom_timeline(1/1.35)),
+                              ("+ Z",lambda:self.zoom_timeline(1.35))):
+            ttk.Button(ocr,text=label,command=action).pack(side="right",padx=1)
         self.make_workarea()
         scr=tk.Frame(self,bg=BG);scr.pack(fill="x",padx=10,pady=(5,0))
         self.play=ttk.Button(scr,text="▶ Xem hình",command=self.toggle_play);self.play.pack(side="left")
+        for label,mode in (("Cắt đầu","head"),("Tách tại vạch","split"),("Cắt cuối","tail")):
+            ttk.Button(scr,text=label,command=lambda m=mode:self.cut_at_playhead(m)).pack(side="left",padx=2)
         self.seek=ttk.Scale(scr,from_=0,to=1,variable=self.scale,command=self.scrub);self.seek.pack(side="left",fill="x",expand=True,padx=8)
         self.tc=tk.Label(scr,bg=BG,fg=WHITE,width=23,anchor="e");self.tc.pack(side="right")
-        self.timeline=tk.Canvas(self,bg=PANEL,height=148,highlightthickness=0);self.timeline.pack(fill="x",padx=10,pady=(3,0))
+        self.timeline=tk.Canvas(self,bg=PANEL,height=148,highlightthickness=0,takefocus=True);self.timeline.pack(fill="x",padx=10,pady=(3,0))
+        # Bind only the timeline, never a font/text field.
+        for key,factor in (("z",1.35),("Z",1.35),("x",1/1.35),("X",1/1.35)):
+            self.timeline.bind("<KeyPress-"+key+">",lambda e,f=factor:self.zoom_timeline(f))
+        for key in ("s","S"):
+            self.timeline.bind("<KeyPress-"+key+">",lambda e:self.cut_at_playhead("split"))
+        for canvas in (self.preview,self.timeline):
+            for key in ("z","Z"):
+                canvas.bind("<Control-KeyPress-"+key+">",self.undo_key)
+        self.timeline.bind("<MouseWheel>",lambda e:self.pan_timeline(-.2 if e.delta>0 else .2))
+        self.timeline.bind("<Button-4>",lambda e:self.pan_timeline(-.2))
+        self.timeline.bind("<Button-5>",lambda e:self.pan_timeline(.2))
         for event,callback in (("<Configure>",lambda e:self.draw_timeline()),("<ButtonPress-1>",self.t_press),("<B1-Motion>",self.t_motion),("<ButtonRelease-1>",self.release)):
             self.timeline.bind(event,callback)
         tk.Label(self,textvariable=self.message,bg=BG,fg=MUTED,anchor="w",justify="left",wraplength=980).pack(fill="x",padx=12,pady=4)
@@ -72,10 +106,14 @@ class Page(tk.Frame):
         self.undo.append(copy.deepcopy(self.p))
         if len(self.undo)>25:self.undo.pop(0)
         self.dirty=True
+    def undo_key(self,event=None):
+        self.do_undo()
+        return "break"
     def do_undo(self):
         if self.undo:
             self.p=self.undo.pop();self.sel=None;self.dirty=True
             self.res.set(self.p["size"]);self.fps.set(str(self.p["fps"]));self.refresh()
+            self.message.set("Đã hoàn tác lần chỉnh gần nhất.")
     def set_canvas(self,e=None):
         self.checkpoint();self.p.update(size=self.res.get(),fps=int(self.fps.get()));self.refresh()
     def ask_paths(self,title,exts,multiple=False):
@@ -133,6 +171,57 @@ class Page(tk.Frame):
                 if not cs:raise ValueError("Không có dòng phụ đề hợp lệ.")
                 self.checkpoint();self.cue_layers(cs);self.sel=("layers",len(self.p["layers"])-len(cs));self.refresh()
             except Exception as e:self.err(e)
+    def _source_key(self):
+        return (self.p["size"],tuple((c["path"],c["in"],c["out"]) for c in self.p["clips"]))
+    def scan_subs(self):
+        if self.rendering:return self.err("Chờ xuất MP4 xong trước khi dò sub.")
+        if self.scan_token:
+            self.scan_token.set()
+            return
+        if not self.p["clips"]:return self.err("Thêm video rồi chọn clip cần dò sub cứng.")
+        if self.sel and self.sel[0]=="clips":
+            i=self.sel[1]
+        else:
+            i=0;t=self.t
+            for n,c in enumerate(self.p["clips"]):
+                i=n;d=core.amount(c)
+                if t<d:break
+                t-=d
+        c=self.p["clips"][i]
+        if Path(c["path"]).suffix.lower() in core.PICTURE:
+            return self.err("Chọn clip video, không phải ảnh tĩnh.")
+        try:ff=self.ff()
+        except Exception as exc:return self.err(exc)
+        self.on_hide(); self.drop_suggestions(reset_message=False)
+        self.scan_token=token=threading.Event()
+        self.scan_button.configure(text="Dừng dò sub")
+        self.message.set("Đang chuẩn bị OCR trên máy…")
+        key=self._source_key();w,h=core.SIZES[self.p["size"]]
+        args=(ff,c["path"],c["in"],core.amount(c),w/h,sum(core.amount(q) for q in self.p["clips"][:i]))
+        def work():
+            try:
+                result=edit_ocr.scan(*args,notify=lambda m:self.q.put(("ocr_msg",(token,m))),cancel=token)
+            except Exception as e:result=e
+            self.q.put(("ocr_done",(token,key,result)))
+        threading.Thread(target=work,daemon=True).start()
+    def drop_suggestions(self,reset_message=True):
+        self.suggestions=[];self.suggest_source=None
+        self.accept_button.configure(state="disabled");self.drop_button.configure(state="disabled")
+        if reset_message:self.message.set("Đã bỏ đề xuất. Bản dựng không thay đổi.")
+        self.draw(request=False);self.draw_timeline()
+    def accept_suggestions(self):
+        if not self.suggestions:return
+        if self.suggest_source!=self._source_key():
+            self.drop_suggestions(reset_message=False)
+            return self.err("Clip hoặc khung hình đã đổi. Hãy dò lại.")
+        count=len(self.suggestions)
+        self.checkpoint(); first=len(self.p["layers"])
+        self.p["layers"].extend(self.suggestions)
+        self.suggestions=[];self.suggest_source=None
+        self.accept_button.configure(state="disabled");self.drop_button.configure(state="disabled")
+        self.sel=("layers",first)
+        self.refresh()
+        self.message.set(f"Đã thêm {count} đoạn mờ. Kéo chỉnh từng vùng hoặc bấm Hoàn tác.")
     def source_gain(self):
         f=simpledialog.askfloat("Âm gốc","Âm lượng video (0 tắt; 1 nguyên gốc; tối đa 2):",minvalue=0,maxvalue=2,initialvalue=self.p["source_gain"],parent=self)
         if f is not None:self.checkpoint();self.p["source_gain"]=f
@@ -196,6 +285,29 @@ class Page(tk.Frame):
                     if o.get("font_file"):x["font_file"]=o["font_file"]
                     else:x.pop("font_file",None)
             self.refresh()
+    def cut_at_playhead(self,mode):
+        self.on_hide()
+        if self.sel and self.sel[0]=="clips":
+            index=self.sel[1]
+        else:
+            index=-1
+            start=0.
+            for i,c in enumerate(self.p["clips"]):
+                if start<=self.t<start+core.amount(c):
+                    index=i
+                    break
+                start+=core.amount(c)
+        try:
+            clips,selected,self_t=core.cut_clip(self.p["clips"],index,self.t,mode,self.p["fps"])
+            if len(clips)>100:raise ValueError("Tối đa 100 đoạn video.")
+        except ValueError as exc:
+            self.message.set(str(exc))
+            return "break"
+        self.checkpoint();self.p["clips"]=clips;self.sel=("clips",selected);self.t=self_t
+        self.refresh()
+        self.message.set("Đã cắt video. Mốc của giọng, ảnh và phụ đề vẫn giữ nguyên.")
+        self.timeline.focus_set()
+        return "break"
     def remove(self):
         if self.sel:
             self.checkpoint();self.p[self.sel[0]].pop(self.sel[1]);self.sel=None;self.refresh()
@@ -205,12 +317,34 @@ class Page(tk.Frame):
             if 0<=i<len(q):
                 self.checkpoint();q[n],q[i]=q[i],q[n];self.sel=("clips",i);self.refresh()
     def refresh(self,inspect=True):
+        if self.suggestions and self.suggest_source!=self._source_key():
+            self.drop_suggestions(reset_message=False)
         d=max(.1,core.length(self.p),max((o["end"] for o in self.p["layers"]),default=0))
         self.t=min(self.t,d);self.seek.configure(to=d);self.scale.set(self.t)
         if inspect:self.inspect()
         self.draw();self.draw_timeline()
+    def _t_window(self):
+        d=max(.1,float(self.seek.cget("to")))
+        span=max(min(.8,d),d/max(1,self.tzoom))
+        self.tleft=core.clamp(self.tleft,0,max(0,d-span))
+        return d,span
+    def zoom_timeline(self,factor):
+        d,_=self._t_window()
+        self.tzoom,self.tleft,_=timeline_window(d,self.tleft,self.tzoom,self.t,factor)
+        self.draw_timeline();self.timeline.focus_set()
+        return "break"
+    def reset_timeline(self):
+        self.tzoom=1.;self.tleft=0.;self.draw_timeline();self.timeline.focus_set()
+    def pan_timeline(self,fraction):
+        d,span=self._t_window()
+        self.tleft=core.clamp(self.tleft+span*fraction,0,max(0,d-span));self.draw_timeline()
+        return "break"
+    def reveal_playhead(self):
+        d,span=self._t_window()
+        if self.t<self.tleft or self.t>self.tleft+span:
+            self.tleft=core.clamp(self.t-span*.33,0,max(0,d-span))
     def scrub(self,x):
-        self.t=float(x);self.draw_timeline();self.draw()
+        self.t=float(x);self.reveal_playhead();self.draw_timeline();self.draw()
     def toggle_play(self):
         if self.play_start is None:
             if not self.p["clips"]:return
@@ -223,7 +357,7 @@ class Page(tk.Frame):
     def clock(self):
         if self.play_start is not None:
             self.t=min(self.play_from+time.monotonic()-self.play_start,core.length(self.p))
-            self.scale.set(self.t);self.draw_timeline();self.draw()
+            self.scale.set(self.t);self.reveal_playhead();self.draw_timeline();self.draw()
             if self.t>=core.length(self.p):self.on_hide()
         while not self.q.empty():
             k,data=self.q.get_nowait()
@@ -232,6 +366,26 @@ class Page(tk.Frame):
                 if pic is not None:self.frame_key=key;self.frame=pic
                 elif error:self.frame_key=key;self.frame=None;self.message.set(error)
                 self.draw(request=False)
+            elif k=="ocr_msg":
+                token,msg=data
+                if token is self.scan_token and not token.is_set():self.message.set(msg)
+            elif k=="ocr_done":
+                token,key,result=data
+                if token is not self.scan_token:continue
+                self.scan_token=None;self.scan_button.configure(text="Dò sub cứng")
+                if token.is_set():
+                    self.message.set("Đã dừng dò; bản dựng không đổi.")
+                elif isinstance(result,Exception):
+                    self.message.set("Không dò được sub.");self.err(result)
+                elif key!=self._source_key():
+                    self.message.set("Video/thứ tự/khung hình đã đổi trong lúc dò. Bấm dò lại.")
+                elif not result:
+                    self.message.set("Chưa nhận ra sub đổi câu ở vùng dưới. Có thể thêm vùng mờ bằng tay.")
+                else:
+                    self.suggestions=result;self.suggest_source=key
+                    self.accept_button.configure(state="normal");self.drop_button.configure(state="normal")
+                    self.t=(result[0]["start"]+result[0]["end"])/2;self.sel=None;self.refresh()
+                    self.message.set(f"Đề xuất {len(result)} đoạn che mờ (viền vàng). Tua xem rồi bấm Áp dụng vùng mờ.")
             elif k=="status":self.message.set(data)
             elif k=="finish":
                 self.rendering=False;self.stop_btn.configure(state="disabled")
@@ -314,12 +468,28 @@ class Page(tk.Frame):
                     c.tag_lower(bg,item)
                 boxes.append((j,bb))
         self.boxes=boxes
+        for o in self.suggestions:
+            if o["start"]<=self.t<o["end"]:
+                a,b,ww,hh=core.rect(o,w,h)
+                c.create_rectangle(x+a,y+b,x+a+ww,y+b+hh,outline="#ffd752",width=2,dash=(5,4))
         for j,bb in boxes:
             if self.sel==("layers",j):
                 a,b,d,e=bb;c.create_rectangle(a,b,d,e,outline=MINT,width=2);c.create_rectangle(d-6,e-6,d+6,e+6,fill=MINT,outline="")
     def draw_timeline(self):
         q=self.timeline; q.delete("all")
-        span=max(.1,float(self.seek.cget("to"))); width=max(50,q.winfo_width()-92);self.tscale=width/span
+        total,span=self._t_window()
+        width=max(50,q.winfo_width()-92);self.tscale=width/span
+        origin=self.tleft;edge=82+width
+        px=lambda seconds:82+(seconds-origin)*self.tscale
+        tick=max(.1,10**math.floor(math.log10(span/5)))
+        for m in (1,2,5,10):
+            if tick*m>=span/7:
+                tick*=m;break
+        a=math.ceil((origin-1e-8)/tick)*tick
+        while a<origin+span:
+            xx=px(a)
+            if 82<=xx<=edge-30:q.create_text(xx+2,6,anchor="w",text=(f"{a:.2f}".rstrip("0").rstrip(".")+"s"),fill=MUTED,font=("Arial",8))
+            a+=tick
         self.tboxes=[]
         for r,(label,colour) in enumerate((("Video","#287b85"),("Ảnh / logo","#6075b6"),("Che mờ","#8657a4"),("Chữ / SRT","#b56545"),("Âm thanh","#348370"))):
             yy=13+r*26
@@ -333,25 +503,31 @@ class Page(tk.Frame):
             else:
                 values=[(("layers",i),o["start"],o["end"],o.get("text",Path(o.get("path","Che mờ")).name)) for i,o in enumerate(self.p["layers"]) if o["kind"]==("image","blur","text")[r-1]]
             for key,a,b,s in values:
-                x=82+a*self.tscale;y=max(x+2,82+b*self.tscale)
+                if b<=origin or a>=origin+span:continue
+                x=max(82,px(a));y=min(edge,max(x+2,px(b)))
                 q.create_rectangle(x,yy,y,yy+21,fill=colour,outline=MINT if key==self.sel else colour,width=2)
                 count=max(0,int((y-x-8)/7))
                 if count:q.create_text(x+4,yy+10,text=s.replace("\n"," ")[:count],anchor="w",fill=WHITE)
-                self.tboxes.append((key,x,yy,y,yy+21))
-        xx=82+self.t*self.tscale;q.create_line(xx,2,xx,145,fill=MINT,width=2)
-        self.tc.configure(text=f"{self.t:.2f} s  /  {span:.2f} s")
+                self.tboxes.append((key,x,yy,y,yy+21,px(b)<=edge+1))
+        for o in self.suggestions:
+            if o["end"]>origin and o["start"]<origin+span:
+                q.create_rectangle(max(82,px(o["start"])),65,min(edge,px(o["end"])),85,outline="#ffd752",dash=(4,3))
+        xx=px(self.t)
+        if 82<=xx<=edge:q.create_line(xx,2,xx,145,fill=MINT,width=2)
+        self.tc.configure(text=f"{self.t:.2f}s / {total:.2f}s · {self.tzoom:.1f}×")
     def t_press(self,e):
-        self.on_hide()
-        for key,x,y,x2,y2 in reversed(self.tboxes):
+        self.on_hide();self.timeline.focus_set()
+        for key,x,y,x2,y2,has_end in reversed(self.tboxes):
             if x<=e.x<=x2 and y<=e.y<=y2:
                 self.sel=key;self.inspect();o=self.current()
                 if key[0]!="clips":
-                    self.drag=("timeline",e.x,e.y,copy.copy(o),abs(e.x-x2)<7)
+                    self.drag=("timeline",e.x,e.y,copy.copy(o),has_end and abs(e.x-x2)<7)
                     self.t=o["start"];self.scale.set(self.t)
                 else:
-                    self.t=max(0,(x-82)/self.tscale);self.scale.set(self.t)
+                    a=sum(core.amount(c) for c in self.p["clips"][:key[1]])
+                    self.t=core.clamp(self.tleft+(e.x-82)/self.tscale,a,a+core.amount(o));self.scale.set(self.t)
                 self.draw_timeline();self.draw();return
-        self.t=core.clamp((e.x-82)/self.tscale,0,float(self.seek.cget("to")));self.scale.set(self.t);self.draw_timeline();self.draw()
+        self.t=core.clamp(self.tleft+(e.x-82)/self.tscale,0,float(self.seek.cget("to")));self.scale.set(self.t);self.draw_timeline();self.draw()
     def t_motion(self,e):
         if not self.drag or self.drag[0]!="timeline":return
         _,x,y,orig,resize=self.drag;delta=(e.x-x)/max(.01,self.tscale)
@@ -362,7 +538,7 @@ class Page(tk.Frame):
             r["start"]=max(0,orig["start"]+delta);r["end"]=r["start"]+orig["end"]-orig["start"]
         self.inspect();self.draw_timeline();self.draw()
     def p_press(self,e):
-        self.on_hide()
+        self.on_hide();self.preview.focus_set()
         for j,(x,y,x2,y2) in reversed(getattr(self,"boxes",[])):
             if x-6<=e.x<=x2+6 and y-6<=e.y<=y2+6:
                 self.sel=("layers",j);self.inspect();self.draw_timeline()
@@ -400,10 +576,12 @@ class Page(tk.Frame):
             try:
                 d=json.loads(Path(p).read_text(encoding="utf-8"))
                 if d.get("version")!=1 or d.get("size") not in core.SIZES or not all(isinstance(d.get(k),list) for k in ("audio","clips","layers")):raise ValueError("Bản dựng không đúng định dạng.")
-                self.p=d;self.undo=[];self.dirty=False;self.t=0.;self.sel=None;self.res.set(d["size"]);self.fps.set(str(d["fps"]));self.refresh()
+                self.p=d;self.undo=[];self.dirty=False;self.t=0.;self.tzoom=1.;self.tleft=0.;self.sel=None;self.res.set(d["size"]);self.fps.set(str(d["fps"]));self.refresh()
             except Exception as e:self.err(e)
     def export(self):
         if self.rendering:return
+        if self.scan_token is not None:return self.err("Chờ dò sub xong hoặc dừng dò trước khi xuất.")
+        if self.suggestions:return self.err("Áp dụng hoặc bỏ đề xuất vùng mờ trước khi xuất.")
         if not self.p["clips"]:return self.err("Cần ít nhất một video hoặc ảnh nền.")
         end=core.length(self.p)
         if max((o["end"] for o in self.p["layers"]),default=0)>end+.05:
@@ -431,8 +609,10 @@ class Page(tk.Frame):
     def stop(self):
         if self.cancel:self.cancel.set()
     def is_busy(self):
-        return self.rendering
+        return self.rendering or self.scan_token is not None
     def can_close(self):
+        if self.scan_token is not None:
+            messagebox.showinfo("Đang dò sub","Dừng dò hoặc đợi quét xong trước khi đóng.",parent=self);return False
         if self.rendering:
             messagebox.showinfo("Đang xuất video","Dừng xuất hoặc chờ MP4 xong trước khi đóng.",parent=self);return False
         if not self.dirty:return True
@@ -440,3 +620,4 @@ class Page(tk.Frame):
         return (self.save() if a else a is False)
     def err(self,e):
         messagebox.showerror("AutoStudio Edit",str(e)[:3000],parent=self)
+
