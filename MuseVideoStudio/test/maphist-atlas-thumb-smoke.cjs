@@ -33,10 +33,16 @@ const http = require('http'), fs = require('fs/promises'), zlib = require('zlib'
         const oc = new OffscreenCanvas(512, 512), g0 = oc.getContext('2d'); g0.fillStyle = '#000'; g0.fillRect(0, 0, 512, 512); g0.fillStyle = '#d8cdb8'; g0.beginPath(); g0.arc(256, 210, 130, 0, 7); g0.fill(); g0.fillRect(190, 300, 130, 120); g0.beginPath(); g0.arc(256, 560, 260, 0, 7); g0.fill();
         const blob = await oc.convertToBlob({ type: 'image/png' }); portraitUrl = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(blob); });
       }
-      const b64 = await MapRender.thumbnail({ raw, timeline: tl, quality: .9, portrait: portraitUrl, variant });
+      let pointers=0, guards=0;
+      const proto=CanvasRenderingContext2D.prototype, stroke=proto.stroke, ellipse=proto.ellipse;
+      proto.stroke=function(...args){ if(this.strokeStyle==='#ffffff' && [1920*.016,1920*.021].some(w=>Math.abs(this.lineWidth-w)<.01))pointers++; return stroke.apply(this,args);};
+      proto.ellipse=function(...args){if (args[2]===26&&args[3]===6)guards++;return ellipse.apply(this,args);};
+      let b64;
+      try { b64=await MapRender.thumbnail({ raw, timeline: tl, quality: .9, portrait: portraitUrl, variant }); }
+      finally { proto.stroke=stroke;proto.ellipse=ellipse; }
       const bin = atob(b64), bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
       const bmp = await createImageBitmap(new Blob([bytes], { type: 'image/jpeg' })), g = new OffscreenCanvas(48, 27).getContext('2d'); g.drawImage(bmp, 0, 0, 48, 27);
-      return { b64, w:bmp.width,h:bmp.height, kind: tl.kind, style: MapRender.lastStyle, size: bytes.length, head: [bytes[0], bytes[1]], sig: Array.from(g.getImageData(0, 0, 48, 27).data) };
+      return { b64,pointers,guards, w:bmp.width,h:bmp.height, kind: tl.kind, style: MapRender.lastStyle, size: bytes.length, head: [bytes[0], bytes[1]], sig: Array.from(g.getImageData(0, 0, 48, 27).data) };
     }, { raw: rawWorld, script, kind, portrait, variant, atlas });
     const diff = (a, b) => { let t = 0; for (let i = 0; i < a.length; i++) t += Math.abs(a[i] - b[i]); return t / a.length; };
 
@@ -56,6 +62,15 @@ const http = require('http'), fs = require('fs/promises'), zlib = require('zlib'
     ]};
     const gotCampaign=await shoot(khmer,'empire',true,2,'zoom');
     const noFace=await shoot(khmer,'empire',false,0,'zoom');
+    const expansion=structuredClone(khmer);
+    expansion.headline='HOW DID THE MAP GROW?';
+    expansion.eras[1].realms[0].regions=['Cambodia','Thailand','Laos','Vietnam','Myanmar'];
+    const expanding=await shoot(expansion,'empire',true,0,'zoom');
+    const mapDetail=await shoot(expansion,'empire',false,0,'zoom');
+    assert.ok(expanding.pointers>=2, 'the cover with portrait needs at least two separate arrows; got '+expanding.pointers);
+    assert.ok(expanding.guards>=2, 'historical figures should be visible');
+    assert.equal(noFace.pointers,1);
+    assert.equal(expanding.style,'zoom');
     assert.equal(gotCampaign.style,'zoom');
     for(const r of [gotRange,gotTrip,gotNear]){
       assert.equal(r.style,'atlas');
@@ -64,7 +79,7 @@ const http = require('http'), fs = require('fs/promises'), zlib = require('zlib'
     const cover=await shoot(emp,'empire',false);
     assert.ok(diff(cover.sig,gotRange.sig)>7,'The fully mapped fallback differs from the portrait layout');
     assert.ok(diff(gotRange.sig,gotTrip.sig)>12,'Date and civilian-route covers use distinct layouts');
-    if(output){ await fs.mkdir(output,{recursive:true});for(const [name,data] of Object.entries({'moc-nam':cover,'tuyen-bien':gotTrip,'tuyen-ngan':gotNear,'angkor-mau':gotCampaign,'angkor-khong-chan-dung':noFace})) await fs.writeFile(path.join(output,name+'.jpg'),Buffer.from(data.b64,'base64'));}
+    if(output){ await fs.mkdir(output,{recursive:true});for(const [name,data] of Object.entries({'moc-nam':cover,'tuyen-bien':gotTrip,'tuyen-ngan':gotNear,'angkor-mau':gotCampaign,'angkor-khong-chan-dung':noFace,'mo-rong-thu':expanding,'mo-rong-map':mapDetail})) await fs.writeFile(path.join(output,name+'.jpg'),Buffer.from(data.b64,'base64'));}
     assert.deepEqual(errors,[]);
     console.log('Atlas thumbnail: dated territory change, civilian route, portrait and map-only fallback rendered.');
   } finally { await browser.close(); server.close(); }

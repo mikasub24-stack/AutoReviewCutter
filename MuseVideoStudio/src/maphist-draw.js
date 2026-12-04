@@ -29,6 +29,62 @@
     return {span,lon,lat,left,right,top,bottom};
   }
 
+  // A change on the cover is a comparison between snapshots, not a route.
+  function thumbnailGrowth(eras) {
+    const out=[];
+    for(let i=1;i<eras.length;i++){
+      const before=eras[i-1], after=eras[i];
+      if(!(after.year>before.year))continue;
+      for(const realm of after.realms||[]){
+        if(!realm.name)continue;
+        const old=(before.realms||[]).find(x=>x.name===realm.name);
+        const earlier=new Set((old?.units||[]).filter(k=>!String(k).startsWith('B:')));
+        const later=new Set((realm.units||[]).filter(k=>!String(k).startsWith('B:')));
+        if(!earlier.size || later.size<=earlier.size)continue;
+        const held=[...earlier].filter(k=>later.has(k)).length;
+        if(held<earlier.size*.75)continue;
+        const added=[...later].filter(k=>!earlier.has(k));
+        if(added.length>=2)out.push({i,realm,added});
+      }
+    }
+    return out.sort((a,b)=>b.added.length-a.added.length||a.i-b.i);
+  }
+
+  function growthPointers(anchors, {left,right,top,bottom}, height) {
+    const distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+    const minGap=height*.174, minLength=height*.262;
+    const targets=anchors.filter(a=>a.p[0]>=left+46&&a.p[0]<=right-46&&a.p[1]>=top+46&&a.p[1]<=bottom-46);
+    if(targets.length<2)return [];
+    const kept=[];
+    for(const a of targets)if(kept.length<3&&kept.every(b=>distance(a.p,b.p)>=minGap))kept.push(a);
+    if(kept.length<2)return [];
+    const w=right-left,h=bottom-top;
+    const tails=[[.04,.25],[.04,.84],[.28,.07],[.63,.06],[.96,.18],[.96,.82],[.45,.94]]
+      .map(([x,y])=>[left+x*w,top+y*h]);
+    const orient=(a,b,c)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
+    const cross=(a,b)=>orient(a.a,a.p,b.a)*orient(a.a,a.p,b.p)<0&&orient(b.a,b.p,a.a)*orient(b.a,b.p,a.p)<0;
+    const lineGap=(p,a,b)=>{
+      const vx=b[0]-a[0],vy=b[1]-a[1],f=clamp(((p[0]-a[0])*vx+(p[1]-a[1])*vy)/(vx*vx+vy*vy||1),0,1);
+      return distance(p,[a[0]+vx*f,a[1]+vy*f]);
+    };
+    let best=null,bestCost=Infinity;
+    const place=(j, plan, cost)=>{
+      if(j>=kept.length){if(cost<bestCost){best=plan;bestCost=cost;}return;}
+      for(const [n,start] of tails.entries()){
+        const p=kept[j].p,len=distance(start,p);
+        if(len<minLength||plan.some(z=>z.n===n||distance(z.a,start)<height*.12))continue;
+        if(kept.some((z,k)=>k!==j&&lineGap(z.p,start,p)<height*.088))continue;
+        const next={...kept[j],a:start,n,len};
+        if(plan.some(z=>cross(next,z)))continue;
+        const lengths=plan.reduce((sum,z)=>sum+Math.abs(z.len-len),0);
+        place(j+1,[...plan,next],cost+Math.abs(len-height*.35)+.10*lengths);
+      }
+    };
+    place(0,[],0);
+    if(!best&&kept.length===3)return growthPointers(kept.slice(0,2),{left,right,top,bottom},height);
+    return best||[];
+  }
+
   const SERIF = '"MapLora", "Lora", Georgia, "DejaVu Serif", serif';
   const INK = '#2a1c10', PAPER = '#f1e6c8', GOLD = '#e6c36a', GOLD_DEEP = '#a47a2c', NAVY = '#10324c';
   const GROW = Plan.TIMING.grow, GROW_DELAY = Plan.TIMING.growDelay;          // thời gian mực loang ra và độ trễ sau khi sang giai đoạn mới
@@ -2136,7 +2192,55 @@
       });
       c.restore();
     }
-    function drawCampaign(portrait, v = 0) {
+    // Editorial troop illustration: generic historical dress, not unit
+    // positions or strength. The outline reads at small thumbnail sizes.
+    function atlasGuard(c,x,y,s,tint,look=1) {
+      c.save();c.translate(x,y);c.scale(s*look,s);
+      const poly=(pts,fill,stroke='#121a25',lw=3)=>{c.beginPath();for(let i=0;i<pts.length;i++)i?c.lineTo(...pts[i]):c.moveTo(...pts[i]);c.closePath();c.fillStyle=fill;c.fill();c.strokeStyle=stroke;c.lineWidth=lw;c.lineJoin='round';c.stroke();};
+      c.fillStyle='#10172493';c.beginPath();c.ellipse(0,0,26,6,0,0,TAU);c.fill();
+      poly([[-13,-31],[12,-31],[16,-5],[8,0],[0,-17],[-5,0],[-16,-1]],'#2d313b','#111722',4);
+      poly([[-11,-82],[10,-82],[20,-65],[17,-40],[14,-22],[-16,-22],[-20,-59]],'rgba(8,13,22,.73)','#f6e8bc',3);
+      poly([[-9,-81],[10,-81],[17,-67],[11,-36],[-13,-36],[-16,-65]],tint,'#171d26',3);
+      poly([[-14,-66],[-21,-49],[-16,-34],[-8,-40],[-9,-60]],'#8e7967');
+      poly([[12,-65],[20,-51],[15,-36],[10,-40],[11,-60]],'#8e7967');
+      c.strokeStyle='#eccc81';c.lineWidth=3;c.beginPath();c.moveTo(-10,-47);c.lineTo(11,-43);c.stroke();
+      c.fillStyle='#dcc4a6';c.beginPath();c.ellipse(1,-83,10,11,0,0,TAU);c.fill();c.strokeStyle='#121a25';c.lineWidth=3;c.stroke();
+      poly([[-13,-86],[-9,-98],[-3,-102],[8,-99],[14,-88],[11,-84],[-13,-84]],'#aa915a','#171d26',3);
+      c.strokeStyle='#e7cca0';c.lineWidth=2;c.beginPath();c.moveTo(-10,-94);c.lineTo(-4,-99);c.lineTo(5,-98);c.stroke();
+      c.restore();
+    }
+
+    function thumbnailGuards(c, pr, keys, arrows, bounds, color) {
+      const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+      const clean=(p,edge)=>{
+        const a=edge.a,b=edge.p,v=[b[0]-a[0],b[1]-a[1]],d=v[0]*v[0]+v[1]*v[1]||1;
+        const q=clamp(((p[0]-a[0])*v[0]+(p[1]-a[1])*v[1])/d,0,1);
+        return dist(p,[a[0]+v[0]*q,a[1]+v[1]*q])>90 && dist(p,b)>125;
+      };
+      const anchors=keys.map(k=>centroidOf(k)).filter(Boolean).map(p=>pr.P(...p));
+      const offsets=[[0,0],[38,68],[-38,64],[54,-56],[-58,-54],[90,75],[-92,74],[150,12],[-150,12],[0,142],[0,-110]];
+      const positions=anchors.flatMap(p=>offsets.map(([dx,dy])=>[p[0]+dx,p[1]+dy]));
+      // When the exact region anchor is next to an arrow, move the vignette
+      // to free space in the map panel. It isn't a position on an order of battle.
+      const free=[];
+      for(let x=bounds.left+86;x<=bounds.right-65;x+=52)for(let y=bounds.top+125;y<=bounds.bottom-4;y+=47)free.push([x,y]);
+      const near=p=>anchors.length?Math.min(...anchors.map(a=>dist(a,p))):dist(p,[(bounds.left+bounds.right)/2,(bounds.top+bounds.bottom)/2]);
+      free.sort((a,b)=>near(a)-near(b));
+      positions.push(...free);
+      const placed=[];
+      for(const p of positions){
+        if(placed.length===2)break;
+        if(p[0]<bounds.left+73||p[0]>bounds.right-64||p[1]<bounds.top+118||p[1]>bounds.bottom||!arrows.every(x=>clean([p[0],p[1]-48],x))||placed.some(x=>dist(p,x)<139))continue;
+        placed.push(p);
+      }
+      for(const [j,[x,y]] of placed.entries()){
+        atlasGuard(c,x-18,y-8,.83,Docu.mix(color,'#e9be72',.28),1);
+        atlasGuard(c,x+13,y,1.02,Docu.mix(color,'#d8b77c',.12),-1);
+      }
+      return placed.length;
+    }
+
+    function drawCampaign(portrait, v = 0, highlightGrowth = false) {
       const c = ctx, W2 = width, H2 = height, eras = tl.eras || [];
       const left = Boolean(portrait) && v % 2 === 1;   // «Tạo lại thumbnail»: lần lẻ đặt chân dung bên TRÁI, bản đồ bên phải
       const headlineWords=String(tl.title||'')+' '+String(tl.headline||'');
@@ -2152,13 +2256,29 @@
         return focal ? [{i,main,focal,score:Math.min(main.units.length,14)+(match?18:keyPlace?5:0)+i*.001}] : [];
       }).sort((a,b)=>b.score-a.score);
       if(!cands.length) return false;
-      const {i,main,focal}=cands[Math.floor(v/2)%Math.min(cands.length,3)];
+      let {i,main,focal}=cands[Math.floor(v/2)%Math.min(cands.length,3)];
+      let expansion=[];
+      if(highlightGrowth&&['empire','dynasty','country'].includes(tl.kind)){
+        for(const item of thumbnailGrowth(eras)){
+          const leftEdge=W2*.034,rightEdge=W2*(portrait?.644:.952),top=H2*.055,bottom=H2*.685;
+          const atX=(leftEdge+rightEdge)/2, atY=(top+bottom)/2;
+          const significant=coreKeys(item.added).filter(k=>centroidOf(k)).sort((a,b)=>{
+            const size=k=>{const u=geo.units.get(k),b=u?.bb;return b?(b[2]-b[0])*(b[3]-b[1]):0;};return size(b)-size(a);
+          }).slice(0,24);
+          if(significant.length<2)continue;
+          const base=Plan.stateAt(tl,stillTime(item.i)).cam;
+          const next=fitCam(base,significant,atX,atY,(rightEdge-leftEdge)*.81,(bottom-top)*.72,3.8,6);
+          const pr=projector(next);
+          const arrows=growthPointers(significant.map(k=>({key:k,p:pr.P(...centroidOf(k))})),{left:leftEdge,right:rightEdge,top,bottom},H2);
+          if(arrows.length>=2){i=item.i;main=item.realm;expansion=arrows;expansion.cam=next;break;}
+        }
+      }
       const t=stillTime(i),base=Plan.stateAt(tl,t).cam;
       const tx=W2*(portrait?(left?.70:.385):.60),ty=H2*.38;
       const keys=coreKeys(main.units);
       const fitted=fitCam(base,keys,tx,ty,W2*(portrait?.53:.77),H2*.62,4,6);
       const span=clamp(fitted.span*.83,3.8,130), S0=W2/(span*DEG);
-      const cam={ ...base,span,lon:focal[0]+(W2/2-tx)/S0/DEG,lat:unMer(merY(focal[1])+(ty-CY)/S0) };
+      const cam=expansion.cam || { ...base,span,lon:focal[0]+(W2/2-tx)/S0/DEG,lat:unMer(merY(focal[1])+(ty-CY)/S0) };
       const pops = {};   // không có chân dung thì bản đồ nằm giữa khung; không vẽ mặt hoạt hình thay cho nhân vật thật của chủ đề
       starSpot = null;
       drawFrame(t, { bare: true, clean: true, cam, pops, noFace: true, noMarkers: true });
@@ -2172,17 +2292,38 @@
       const vg = c.createRadialGradient(W2 * (left ? .6 : .4), H2 * .45, H2 * .3, W2 * .5, H2 * .5, W2 * .72); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(6,4,10,.62)'); c.fillStyle = vg; c.fillRect(0, 0, W2, H2);
       const bt = c.createLinearGradient(0, H2 * .5, 0, H2); bt.addColorStop(0, 'rgba(6,4,10,0)'); bt.addColorStop(1, 'rgba(6,4,10,.86)'); c.fillStyle = bt; c.fillRect(0, H2 * .5, W2, H2 * .5);
       c.restore();
-      // One long editorial pointer to the highlighted place. The tail is
-      // placed in the composition and does not imply a geographical origin.
-      const pr=projector(cam), P=pr.P(focal[0],focal[1]);
-      const A=[W2*(left?.91:.086),H2*.55];
-      const len=Math.hypot(P[0]-A[0],P[1]-A[1])||1;
-      const B=[lerp(P[0],A[0],21/len),lerp(P[1],A[1],21/len)];
-      pinRing(c,P[0],P[1],'#ffcf66',25);
-      arrowTo(c,A,B,left?.15:-.16,W2*.021);
+      const pr=projector(cam);
+      const storyPin=pr.P(focal[0],focal[1]);
+      const pointerStart=[W2*(left?.91:.086),H2*.55];
+      if(expansion.length){
+        // Each arrow is an annotation from an independent margin, toward a
+        // different new area. It does not imply a point of origin on the map.
+        for(const edge of expansion){
+          c.save();c.fillStyle='#f5b64573';c.strokeStyle='#ffe59e';c.lineWidth=4;
+          const shape=unitPath(edge.key,pr);c.fill(shape);c.stroke(shape);c.restore();
+        }
+        for(const edge of expansion){
+          pinRing(c,edge.p[0],edge.p[1],'#ffcf66',22);
+          const B=[lerp(edge.p[0],edge.a[0],19/edge.len),lerp(edge.p[1],edge.a[1],19/edge.len)];
+          arrowTo(c,edge.a,B,0,W2*.016);
+        }
+      }else{
+        // Single mapped subject: one pointer. Don't add arrows just for effect.
+        const P=storyPin,A=pointerStart;
+        const len=Math.hypot(P[0]-A[0],P[1]-A[1])||1;
+        const B=[lerp(P[0],A[0],21/len),lerp(P[1],A[1],21/len)];
+        pinRing(c,P[0],P[1],'#ffcf66',25);
+        arrowTo(c,A,B,left?.15:-.16,W2*.021);
+      }
+      if(highlightGrowth && ['war','empire','dynasty'].includes(tl.kind)){
+        const regions=(eras[i]?.realms||[]).slice().sort((a,b)=>(b.units?.length||0)-(a.units?.length||0));
+        const units=[...new Set(regions.slice(0,2).flatMap(r=>coreKeys(r.units||[])))].slice(0,24);
+        const bounds={left:W2*.035,right:W2*(portrait?(expansion.length?.59:.53):.93),top:H2*.055,bottom:H2*.60};
+        thumbnailGuards(c,pr,units,expansion.length?expansion:[{a:pointerStart,p:storyPin}],main.color||'#af6351');
+      }
       // chân dung bên phải (viền mờ dần để hòa vào bản đồ) hoặc mặt hoạt hình của thế lực chính
       if (portrait && portrait.width) {
-        const ph = H2 * 1.0, pw = portrait.width / portrait.height * ph, px = left ? -pw * .06 : W2 - pw * .94, py = H2 - ph + H2 * .02;
+        const ph = expansion.length ? Math.min(H2*.94, W2*.40*portrait.height/portrait.width) : H2, pw = portrait.width / portrait.height * ph, px = left ? -pw * .06 : W2 - pw * .94, py = H2 - ph + H2 * .02;
         thumbCv2 = thumbCv2 || mkSize(W2, H2);
         const x2 = thumbCv2.getContext('2d'); x2.clearRect(0, 0, W2, H2); x2.imageSmoothingQuality = 'high'; x2.save(); if (left) { x2.translate(2 * px + pw, 0); x2.scale(-1, 1); } x2.drawImage(portrait, px, py, pw, ph); x2.restore();   // bên trái thì lật ngang để nhân vật vẫn nhìn vào bản đồ
         // Nền đen của ảnh chân dung → trong suốt bằng cutBackground (chỉ vùng nền nối liền mép ảnh; phần tối bên trong nhân vật giữ nguyên).
@@ -2198,7 +2339,7 @@
         x2.globalCompositeOperation = 'source-over';
         c.save(); c.shadowColor = 'rgba(255,190,110,.55)'; c.shadowBlur = 40; c.drawImage(thumbCv2, 0, 0); c.restore();
       }
-      headlineBlock(c, tl.headline || (Plan.headlineOf ? Plan.headlineOf({ lang: tl.lang, title: tl.title, subtitle: tl.subtitle, hook: tl.hook, country: tl.country }) : ''), left ? W2 * .4 : 60, H2 - 52, left ? W2 * .56 : W2 * .62, 3);
+      headlineBlock(c, tl.headline || (Plan.headlineOf ? Plan.headlineOf({ lang: tl.lang, title: tl.title, subtitle: tl.subtitle, hook: tl.hook, country: tl.country }) : ''), left ? W2 * .4 : 60, H2 - 52, left ? W2 * .56 : W2 * .62, expansion.length ? 2 : 3);
       return true;
     }
     // Editorial atlas cover: actual scripted route OR a comparison of mapped
@@ -2376,7 +2517,7 @@
       const kind = tl && tl.kind, n = Math.max(0, Math.floor(Number(opts.variant) || 0));
       if(tl?.thumbStyle==='zoom'){
         const routeMode=['migration','trade','journey'].includes(tl.storyMode);
-        if(!routeMode && CAMPAIGN.includes(kind) && drawCampaign(opts.portrait,0))return 'zoom';
+        if(!routeMode && CAMPAIGN.includes(kind) && drawCampaign(opts.portrait,0,true))return 'zoom';
         if(drawAtlas(opts.portrait,n))return 'atlas';
       }
       if(tl?.thumbStyle==='atlas' && drawAtlas(opts.portrait,n))return 'atlas';
@@ -2390,5 +2531,5 @@
     }
     return { setTimeline, setChibis, setPhotos, drawFrame, drawStill, drawThumbnail, stillTime, stats, projector, moodOf: (r, idx) => reaction(r, idx), profile: p => { profile = p; }, get timeline() { return tl; } };
   }
-  return { create, FONT: SERIF, GROW, FINE_SPAN, pigment, titleLayout, cutBackground, atlasRouteFit };
+  return { create, FONT: SERIF, GROW, FINE_SPAN, pigment, titleLayout, cutBackground, atlasRouteFit, thumbnailGrowth, growthPointers };
 });
