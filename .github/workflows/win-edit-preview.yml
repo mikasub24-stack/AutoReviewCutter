@@ -47,7 +47,7 @@ jobs:
           }
           & $iscc /Qp edit_preview_setup.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $setup = (Resolve-Path "dist\AutoStudio-Edit-2.5.66-Setup-x64.exe").Path
+          $setup = (Resolve-Path "dist\AutoStudio-Edit-2.5.67-Setup-x64.exe").Path
           $target = "$env:RUNNER_TEMP\InstallSmoke"
           $installed = Start-Process -Wait -PassThru -FilePath $setup -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/DIR=$target"
           if ($installed.ExitCode -ne 0) { throw "Setup returned $($installed.ExitCode)" }
@@ -59,9 +59,9 @@ jobs:
       - name: Upload Windows installer and verified screenshot
         uses: actions/upload-artifact@v4
         with:
-          name: AutoStudio-Edit-2.5.66-Windows
+          name: AutoStudio-Edit-2.5.67-Windows
           if-no-files-found: error
           path: |
-            AutoStudioMac/dist/AutoStudio-Edit-2.5.66-Setup-x64.exe
+            AutoStudioMac/dist/AutoStudio-Edit-2.5.67-Setup-x64.exe
             ${{ runner.temp }}/Edit-studio-installed.png
             ${{ runner.temp }}/Edit-studio-installed.png.ok

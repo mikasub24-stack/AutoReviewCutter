@@ -1,4 +1,4 @@
-AUTOSTUDIO 2.5.66 — TAB EDIT VIDEO (BẢN THỬ MÃ NGUỒN)
+AUTOSTUDIO 2.5.67 — TAB EDIT VIDEO (BẢN THỬ MÃ NGUỒN)
 
 Mở trên Windows từ mã nguồn: run_dev.bat (hoặc build.bat để đóng gói nếu đã cài các công cụ trong hướng dẫn gốc).
 Mục CÔNG CỤ → Edit video.
@@ -26,3 +26,8 @@ HOÀN TÁC: Ctrl+Z ở timeline hoặc khung xem, hoặc bấm nút Hoàn tác. 
 
 BẢN DÙNG THỬ WINDOWS: Auto Studio Edit Preview được cài riêng; không ghi đè bản Auto Studio đang dùng.
 FONT CÓ SẴN: Bangers, Be Vietnam Pro, Anton, Montserrat, Lato, Open Sans, Barlow, Lora, Lexend, Nunito và Oswald. Giấy phép OFL đi kèm.
+
+BẢN 2.5.67 — BỐ CỤC GỌN:
+- Thanh trên giữ Video, Ảnh/logo, Lớp, Dò sub, Bố cục và Xuất MP4. Khung hình, FPS và âm lượng video nằm trong menu Tệp.
+- Kéo hai vách dọc sát khung xem để chỉnh chiều rộng. Kéo thanh ngăn ngang phía trên timeline để chỉnh chiều cao. Bố cục → Khung xem lớn để ẩn hai bảng cạnh; «Khôi phục bố cục» đưa về mặc định.
+- Chọn phụ đề: 12 ô Aa hiện bên phải. Bấm một ô để thử ngay trên câu đang chọn; «Áp cả bài» chỉ đổi kiểu chữ, không đổi font, vị trí, thời lượng của mỗi câu. Mở ⋯ để thêm font TTF/OTF hoặc áp luôn font/cỡ/vị trí.

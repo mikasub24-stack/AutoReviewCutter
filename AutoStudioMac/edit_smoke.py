@@ -31,9 +31,9 @@ def main(target):
         g.polygon([(48,34),(93,64),(48,94)],fill="#163349")
         lp=d/"Logo-kenh.png";logo.save(lp)
         root=tk.Tk()
-        root.title("Auto Studio Edit Preview 2.5.66  |  Bản dựng mẫu")
+        root.title("Auto Studio Edit Preview 2.5.67  |  Bản dựng mẫu")
         W=max(910,min(1420,root.winfo_screenwidth()-36))
-        H=max(700,min(870,root.winfo_screenheight()-68))
+        H=max(560,min(820,root.winfo_screenheight()-107))
         root.geometry(f"{W}x{H}+15+15");root.configure(bg=edit_tab.BG)
         page=edit_tab.Page(root,SimpleNamespace());page.pack(fill="both",expand=True)
         page.p["clips"]=[dict(path=str(img),**{"in":0.,"out":11.},max=3600.,audio=False),
@@ -58,13 +58,41 @@ def main(target):
         page.zoom_timeline(1.35)
         assert page.tzoom>1
         page.reset_timeline();root.update()
+        assert len(page.tiles)==12
+        assert len(page.dock.panes())==2 and len(page.sides.panes())==3
+        before=page.preview.winfo_width(); x,_=page.sides.sash_coord(0)
+        page.sides.sash_place(0,x+30,0);root.update()
+        assert page.preview.winfo_width()!=before,"Horizontal splitter failed"
+        before=page.preview.winfo_height(); _,y=page.dock.sash_coord(0)
+        page.dock.sash_place(0,0,y-34);root.update()
+        assert page.preview.winfo_height()!=before,"Vertical splitter failed"
+        page.focus_layout();root.update()
+        assert len(page.sides.panes())==1
+        page.reset_layout();root.update()
+        assert len(page.sides.panes())==3
+        choice=page.p["layers"][2];other=page.p["layers"][3]
+        remembered=(other["font"],other["start"],other["end"],other["x"],other["y"])
+        page.choose_preset("Đỏ · viền trắng")
+        assert choice["look"]=="Đỏ · viền trắng" and other["look"]=="Vàng nổi"
+        page.preset_all()
+        assert all(layer["look"]=="Đỏ · viền trắng" for layer in page.p["layers"] if layer["kind"]=="text")
+        assert (other["font"],other["start"],other["end"],other["x"],other["y"])==remembered
+        page.do_undo();page.do_undo()
+        page.sel=("layers",2);page.refresh();root.update()
+        assert page.palette_box.winfo_ismapped()
+        assert page.timeline.winfo_height()>=130, page.timeline.winfo_height()
+        assert page.timeline.winfo_rooty()+page.timeline.winfo_height()<=root.winfo_rooty()+root.winfo_height()
+        page.sel=("layers",0);page.refresh();root.update()
+        assert not page.palette_box.winfo_ismapped()
+        page.sel=("layers",2);page.refresh();root.update()
+        W=root.winfo_width();H=root.winfo_height()
         try:
             x,y=root.winfo_rootx(),root.winfo_rooty()
             ImageGrab.grab(bbox=(x,y,x+W,y+H)).save(dst)
         except OSError:
             # A non-interactive runner can smoke-test Tk even if screenshots are disabled.
             pass
-        dst.with_suffix(dst.suffix+".ok").write_text(json.dumps({"media":7,"duration":18,"fonts":list(installed)},ensure_ascii=False),encoding="utf-8")
+        dst.with_suffix(dst.suffix+".ok").write_text(json.dumps({"media":7,"duration":18,"fonts":list(installed),"presets":12,"side_split":True,"timeline_split":True,"window":[W,H]},ensure_ascii=False),encoding="utf-8")
         root.destroy()
 
 if __name__=="__main__":

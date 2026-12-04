@@ -1,7 +1,7 @@
 [Setup]
 AppId=AutoStudioEditPreview.Sandbox
 AppName=Auto Studio Edit Preview
-AppVersion=2.5.66
+AppVersion=2.5.67
 DefaultDirName={localappdata}\Programs\AutoStudioEditPreview
 DefaultGroupName=Auto Studio Edit Preview
 PrivilegesRequired=lowest
@@ -9,7 +9,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 DisableProgramGroupPage=yes
 OutputDir=dist
-OutputBaseFilename=AutoStudio-Edit-2.5.66-Setup-x64
+OutputBaseFilename=AutoStudio-Edit-2.5.67-Setup-x64
 SetupIconFile=autostudio.ico
 UninstallDisplayIcon={app}\AutoStudio.exe
 Compression=lzma2/fast

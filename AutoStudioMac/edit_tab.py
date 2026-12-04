@@ -42,37 +42,41 @@ class Page(tk.Frame):
         style.configure("Edit.Primary.TButton",padding=(12,5),font=("Segoe UI",10,"bold"))
         style.configure("Edit.Media.Treeview",background=PANEL,fieldbackground=PANEL,foreground=WHITE,rowheight=27,borderwidth=0)
         style.map("Edit.Media.Treeview",background=[("selected","#157d76")],foreground=[("selected","white")])
-        title=tk.Frame(self,bg=BG);title.pack(fill="x",padx=12,pady=(10,4))
-        tk.Label(title,text="EDIT STUDIO",font=("Segoe UI",15,"bold"),bg=BG,fg=WHITE).pack(side="left")
-        tk.Label(title,text="DỰNG VIDEO   •   TTS   •   PHỤ ĐỀ",font=("Segoe UI",9,"bold"),bg=BG,fg=MINT).pack(side="left",padx=14)
-        tk.Label(title,text="XUẤT MP4 NỘI BỘ",font=("Segoe UI",8,"bold"),bg=PANEL,fg=MUTED,padx=9,pady=4).pack(side="right")
-        head=tk.Frame(self,bg=BG);head.pack(fill="x",padx=10,pady=(4,3))
-        for name,func in (("＋ Video",self.add_video),("＋ Ảnh/logo",self.add_image),("＋ Chữ",self.add_text),("＋ Che mờ",self.add_blur),("＋ Âm thanh",self.add_audio),("Nhập SRT",self.add_srt),("↶ Hoàn tác",self.do_undo)):
-            ttk.Button(head,text=name,command=func).pack(side="left",padx=2)
-        ttk.Button(head,text="Xuất MP4",command=self.export,style="Edit.Primary.TButton").pack(side="right",padx=2)
-        self.stop_btn=ttk.Button(head,text="Dừng xuất",command=self.stop,state="disabled");self.stop_btn.pack(side="right",padx=2)
-        project=tk.Frame(self,bg=BG);project.pack(fill="x",padx=10)
-        for name,func in (("Mở bản dựng",self.load),("Lưu bản dựng",self.save),("Âm lượng video…",self.source_gain)):
-            ttk.Button(project,text=name,command=func).pack(side="left",padx=2)
-        for var,values,width in ((self.res,list(core.SIZES),14),(self.fps,[24,25,30,60],4)):
-            c=ttk.Combobox(project,textvariable=var,values=values,width=width,state="readonly");c.pack(side="left",padx=3)
-            c.bind("<<ComboboxSelected>>",self.set_canvas)
-        ocr=tk.Frame(self,bg=BG);ocr.pack(fill="x",padx=10,pady=(3,1))
-        self.scan_button=ttk.Button(ocr,text="Dò sub cứng",command=self.scan_subs);self.scan_button.pack(side="left",padx=2)
-        self.accept_button=ttk.Button(ocr,text="Áp dụng vùng mờ",command=self.accept_suggestions,state="disabled");self.accept_button.pack(side="left",padx=2)
-        self.drop_button=ttk.Button(ocr,text="Bỏ đề xuất",command=self.drop_suggestions,state="disabled");self.drop_button.pack(side="left",padx=2)
-        for label, action in (("←",lambda:self.pan_timeline(-.55)),("→",lambda:self.pan_timeline(.55)),
-                              ("Vừa timeline",self.reset_timeline),("− X",lambda:self.zoom_timeline(1/1.35)),
-                              ("+ Z",lambda:self.zoom_timeline(1.35))):
-            ttk.Button(ocr,text=label,command=action).pack(side="right",padx=1)
+        title=tk.Frame(self,bg=BG);title.pack(fill="x",padx=10,pady=(5,2))
+        tk.Label(title,text="EDIT STUDIO",font=("Segoe UI",13,"bold"),bg=BG,fg=WHITE).pack(side="left")
+        tk.Label(title,text="VIDEO  ·  TTS  ·  PHỤ ĐỀ",font=("Segoe UI",8,"bold"),bg=BG,fg=MINT).pack(side="left",padx=11)
+        self.frame_info=tk.Label(title,bg=BG,fg=MUTED,font=("Segoe UI",8));self.frame_info.pack(side="right")
+        head=tk.Frame(self,bg=BG);head.pack(fill="x",padx=9,pady=(2,4))
+        self._menu(head,"Tệp ▾",[("Mở bản dựng…",self.load),("Lưu bản dựng…",self.save),("Khung hình và FPS…",self.canvas_settings),("Âm lượng video…",self.source_gain)]).pack(side="left",padx=2)
+        self._button(head,"+ Video",self.add_video).pack(side="left",padx=2)
+        self._button(head,"+ Ảnh/logo",self.add_image).pack(side="left",padx=2)
+        self._menu(head,"+ Lớp ▾",[("Thêm chữ",self.add_text),("Thêm vùng che mờ",self.add_blur),("Thêm âm thanh",self.add_audio),("Nhập phụ đề SRT",self.add_srt)]).pack(side="left",padx=2)
+        self.scan_button=self._button(head,"Dò sub",self.scan_subs);self.scan_button.pack(side="left",padx=2)
+        self._button(head,"↶",self.do_undo).pack(side="left",padx=2)
+        self._menu(head,"Bố cục ▾",[("Ẩn/hiện thư viện",lambda:self.toggle_side("media")),("Ẩn/hiện thuộc tính",lambda:self.toggle_side("inspector")),("Khung xem lớn",self.focus_layout),("Khôi phục bố cục",self.reset_layout)]).pack(side="left",padx=2)
+        self._button(head,"Xuất MP4",self.export,accent=True).pack(side="right",padx=2)
+        self.stop_btn=self._button(head,"Dừng xuất",self.stop);self.stop_btn.configure(state="disabled")
+        self.ocrbar=tk.Frame(self,bg=PANEL)
+        tk.Label(self.ocrbar,text="Đề xuất che mờ",bg=PANEL,fg=MINT,padx=7).pack(side="left")
+        self.accept_button=self._button(self.ocrbar,"Áp dụng",self.accept_suggestions);self.accept_button.pack(side="left",padx=2)
+        self.drop_button=self._button(self.ocrbar,"Bỏ",self.drop_suggestions);self.drop_button.pack(side="left",padx=2)
+        tk.Label(self,textvariable=self.message,bg=BG,fg=MUTED,anchor="w",justify="left").pack(side="bottom",fill="x",padx=10,pady=(2,3))
+        self.dock=tk.PanedWindow(self,orient=tk.VERTICAL,bd=0,bg=BORDER,sashwidth=6,sashrelief="flat",opaqueresize=True)
+        self.dock.pack(fill="both",expand=True,padx=9,pady=(1,1))
         self.make_workarea()
-        scr=tk.Frame(self,bg=BG);scr.pack(fill="x",padx=10,pady=(5,0))
-        self.play=ttk.Button(scr,text="▶ Xem hình",command=self.toggle_play);self.play.pack(side="left")
+        timeline_bay=tk.Frame(self.dock,bg=BG)
+        self.dock.add(timeline_bay,height=182,minsize=176,stretch="never")
+        scr=tk.Frame(timeline_bay,bg=BG);scr.pack(fill="x",pady=(3,2))
+        self.play=self._button(scr,"▶ Xem",self.toggle_play);self.play.pack(side="left")
         for label,mode in (("Cắt đầu","head"),("Tách tại vạch","split"),("Cắt cuối","tail")):
-            ttk.Button(scr,text=label,command=lambda m=mode:self.cut_at_playhead(m)).pack(side="left",padx=2)
-        self.seek=ttk.Scale(scr,from_=0,to=1,variable=self.scale,command=self.scrub);self.seek.pack(side="left",fill="x",expand=True,padx=8)
-        self.tc=tk.Label(scr,bg=BG,fg=WHITE,width=23,anchor="e");self.tc.pack(side="right")
-        self.timeline=tk.Canvas(self,bg=PANEL,height=148,highlightthickness=0,takefocus=True);self.timeline.pack(fill="x",padx=10,pady=(3,0))
+            self._button(scr,label,lambda m=mode:self.cut_at_playhead(m)).pack(side="left",padx=1)
+        self.tc=tk.Label(scr,bg=BG,fg=WHITE,width=19,anchor="e");self.tc.pack(side="right")
+        for label,action in (("+ Z",lambda:self.zoom_timeline(1.35)),("− X",lambda:self.zoom_timeline(1/1.35))):
+            self._button(scr,label,action).pack(side="right",padx=1)
+        self._menu(scr,"Thước ▾",[("Dịch trái",lambda:self.pan_timeline(-.55)),("Dịch phải",lambda:self.pan_timeline(.55)),("Vừa timeline",self.reset_timeline)]).pack(side="right",padx=2)
+        self.seek=ttk.Scale(scr,from_=0,to=1,variable=self.scale,command=self.scrub);self.seek.pack(side="left",fill="x",expand=True,padx=6)
+        self.timeline=tk.Canvas(timeline_bay,bg=PANEL,height=148,highlightthickness=0,takefocus=True)
+        self.timeline.pack(fill="both",expand=True)
         # Bind only the timeline, never a font/text field.
         for key,factor in (("z",1.35),("Z",1.35),("x",1/1.35),("X",1/1.35)):
             self.timeline.bind("<KeyPress-"+key+">",lambda e,f=factor:self.zoom_timeline(f))
@@ -86,12 +90,58 @@ class Page(tk.Frame):
         self.timeline.bind("<Button-5>",lambda e:self.pan_timeline(.2))
         for event,callback in (("<Configure>",lambda e:self.draw_timeline()),("<ButtonPress-1>",self.t_press),("<B1-Motion>",self.t_motion),("<ButtonRelease-1>",self.release)):
             self.timeline.bind(event,callback)
-        tk.Label(self,textvariable=self.message,bg=BG,fg=MUTED,anchor="w",justify="left",wraplength=980).pack(fill="x",padx=12,pady=4)
+        self.frame_info.configure(text=f"{self.p['size']} · {self.p['fps']} fps")
+        self.inspect()
         self.clock()
+    def _button(self,parent,label,action,accent=False):
+        bg=MINT if accent else "#26364b";fg="#10202a" if accent else WHITE
+        return tk.Button(parent,text=label,command=action,relief="flat",bd=0,bg=bg,fg=fg,activebackground="#43617c",
+                         activeforeground=WHITE,disabledforeground=MUTED,font=("Segoe UI",9,"bold" if accent else "normal"),
+                         cursor="hand2",padx=8,pady=4)
+    def _menu(self,parent,label,items):
+        w=tk.Menubutton(parent,text=label,relief="flat")
+        w.configure(bd=0,bg="#26364b",fg=WHITE,activebackground="#43617c",activeforeground=WHITE,
+                    font=("Segoe UI",9),padx=8,pady=4,indicatoron=False,takefocus=True)
+        m=tk.Menu(w,tearoff=False)
+        for n,action in items:m.add_command(label=n,command=action)
+        w.configure(menu=m)
+        return w
+    def toggle_side(self,which):
+        item=self.media if which=="media" else self.inspector
+        if str(item) in tuple(map(str,self.sides.panes())):
+            self.sides.forget(item)
+        elif which=="media":
+            self.sides.add(item,minsize=110,width=157,stretch="never",before=self.writer)
+        else:
+            self.sides.add(item,minsize=200,width=234,stretch="never",after=self.writer)
+    def focus_layout(self):
+        for item in (self.media,self.inspector):
+            if str(item) in tuple(map(str,self.sides.panes())):self.sides.forget(item)
+    def reset_layout(self):
+        if str(self.media) not in tuple(map(str,self.sides.panes())):self.toggle_side("media")
+        if str(self.inspector) not in tuple(map(str,self.sides.panes())):self.toggle_side("inspector")
+        self.update_idletasks()
+        self.dock.sash_place(0,0,max(120,self.dock.winfo_height()-182))
+        total=self.sides.winfo_width()
+        if total>580:
+            self.sides.sash_place(0,157,0)
+            self.sides.sash_place(1,max(385,total-240),0)
+    def canvas_settings(self):
+        w=tk.Toplevel(self);w.title("Khung hình và FPS");w.transient(self.winfo_toplevel())
+        a=tk.StringVar(w,self.p["size"]);b=tk.StringVar(w,str(self.p["fps"]))
+        for label,var,values in (("Độ phân giải",a,list(core.SIZES)),("Tốc độ khung hình",b,[24,25,30,60])):
+            row=tk.Frame(w);row.pack(fill="x",padx=12,pady=6)
+            tk.Label(row,text=label,width=18,anchor="w").pack(side="left")
+            ttk.Combobox(row,textvariable=var,values=values,state="readonly",width=18).pack(side="right")
+        def apply():
+            self.res.set(a.get());self.fps.set(b.get());self.set_canvas();w.destroy()
+        self._button(w,"Áp dụng",apply,accent=True).pack(side="right",padx=12,pady=(4,10))
     def make_workarea(self):
-        main=tk.Frame(self,bg=BG);main.pack(fill="both",expand=True,padx=10,pady=(6,0))
-        self.media=tk.Frame(main,bg=PANEL,width=165,highlightbackground=BORDER,highlightthickness=1)
-        self.media.pack(side="left",fill="y",padx=(0,6));self.media.pack_propagate(False)
+        main=self.sides=tk.PanedWindow(self.dock,orient=tk.HORIZONTAL,bd=0,bg=BORDER,sashwidth=6,sashrelief="flat",opaqueresize=True)
+        self.dock.add(main,minsize=155,stretch="always")
+        self.media=tk.Frame(main,bg=PANEL,width=156,highlightbackground=BORDER,highlightthickness=1)
+        self.media.pack_propagate(False)
+        main.add(self.media,minsize=110,width=156,stretch="never")
         tk.Label(self.media,text="THƯ VIỆN DỰNG",font=("Segoe UI",9,"bold"),anchor="w",bg=PANEL,fg=MINT).pack(fill="x",padx=10,pady=(11,4))
         self.media_hint=tk.Label(self.media,text="",anchor="w",bg=PANEL,fg=MUTED,font=("Segoe UI",8))
         self.media_hint.pack(fill="x",padx=10,pady=(0,5))
@@ -101,31 +151,84 @@ class Page(tk.Frame):
         self.media_list.bind("<<TreeviewSelect>>",self.choose_media)
         self.media_stamp=None
         tk.Label(self.media,text="Z / X  Giãn / thu timeline\nS   Tách clip\nCtrl+Z   Hoàn tác",justify="left",anchor="w",bg=PANEL,fg=MUTED,font=("Segoe UI",8)).pack(fill="x",padx=10,pady=(5,8))
-        pane=tk.Frame(main,bg=PANEL,width=250,highlightbackground=BORDER,highlightthickness=1);pane.pack(fill="y",side="right",padx=(6,0))
+        pane=self.inspector=tk.Frame(main,bg=PANEL,width=234,highlightbackground=BORDER,highlightthickness=1)
         tk.Label(pane,text="THUỘC TÍNH LỚP",bg=PANEL,fg=MINT,anchor="w",font=("Segoe UI",9,"bold")).pack(fill="x",padx=9,pady=(8,0))
-        writer=tk.Frame(main,bg="#0d121c",highlightbackground=BORDER,highlightthickness=1)
-        writer.pack(side="left",fill="both",expand=True)
-        tk.Label(writer,text="KHUNG XEM   •   bấm vào lớp để kéo và đổi cỡ",bg=PANEL,fg=MUTED,anchor="w",font=("Segoe UI",8),padx=9,pady=5).pack(fill="x")
-        self.preview=tk.Canvas(writer,bg="#0d121c",highlightthickness=0,width=392,height=250)
+        writer=self.writer=tk.Frame(main,bg="#0d121c",highlightbackground=BORDER,highlightthickness=1)
+        main.add(writer,minsize=215,stretch="always")
+        main.add(pane,minsize=200,width=234,stretch="never")
+        tk.Label(writer,text="KHUNG XEM   •   kéo vách để nới khung",bg=PANEL,fg=MUTED,anchor="w",font=("Segoe UI",8),padx=9,pady=5).pack(fill="x")
+        self.preview=tk.Canvas(writer,bg="#0d121c",highlightthickness=0,width=325,height=188)
         self.preview.pack(fill="both",expand=True)
         for event,callback in (("<Configure>",lambda e:self.draw()),("<ButtonPress-1>",self.p_press),("<B1-Motion>",self.p_motion),("<ButtonRelease-1>",self.release)):
             self.preview.bind(event,callback)
         self.ins=tk.StringVar(value="Chọn lớp trên timeline")
         tk.Label(pane,textvariable=self.ins,bg=PANEL,fg=WHITE,anchor="w").pack(fill="x",padx=9,pady=(8,6))
         self.inspect_rows={}
-        for name,caption in (("text","Nội dung chữ"),("font","Font cài trên máy"),("look","Hiệu ứng chữ"),("start","Bắt đầu (giây)"),("end","Kết thúc (giây)"),("speed","Tốc độ giọng (×)"),("gain","Âm lượng giọng (×)"),("strength","Độ mờ (1–35)")):
+        for name,caption in (("text","Nội dung"),("font","Font chữ"),("start","Bắt đầu (giây)"),("end","Kết thúc (giây)"),("speed","Tốc độ giọng (×)"),("gain","Âm lượng giọng (×)"),("strength","Độ mờ (1–35)")):
             r=tk.Frame(pane,bg=PANEL); r.pack(fill="x",padx=8,pady=2)
             self.inspect_rows[name]=r
-            tk.Label(r,text=caption,bg=PANEL,fg=MUTED,anchor="w",width=17).pack(side="left")
+            tk.Label(r,text=caption,bg=PANEL,fg=MUTED,anchor="w",width=13,font=("Segoe UI",8)).pack(side="left")
             bundle=list(core.bundled_fonts())
-            options=bundle+sorted(set(font.families(self))-set(bundle)) if name=="font" else core.LOOKS if name=="look" else None
-            obj=ttk.Combobox(r,textvariable=self.fields[name],values=options,width=14,state="readonly" if name=="look" else "normal") if options is not None else ttk.Entry(r,textvariable=self.fields[name],width=16)
+            options=bundle+sorted(set(font.families(self))-set(bundle)) if name=="font" else None
+            obj=ttk.Combobox(r,textvariable=self.fields[name],values=options,width=13) if options is not None else tk.Entry(r,textvariable=self.fields[name],width=14,relief="flat",bg="#243247",fg=WHITE,insertbackground=WHITE)
             obj.pack(side="right");obj.bind("<Return>",lambda e:self.apply())
             if options is not None:obj.bind("<<ComboboxSelected>>",lambda e:self.apply())
         self.pitch_control=tk.Checkbutton(pane,text="Đổi cao độ theo tốc độ",variable=self.pitch,bg=PANEL,fg=WHITE,selectcolor=BG,activebackground=PANEL,activeforeground=WHITE,command=self.apply)
-        self.pitch_control.pack(anchor="w",padx=6,pady=4)
-        for caption,action in (("Áp dụng",self.apply),("Thêm font TTF/OTF…",self.custom_font),("Chữ này cho tất cả phụ đề",self.style_all),("Xóa lớp/clip",self.remove),("Đưa clip trước",lambda:self.reorder(-1)),("Đưa clip sau",lambda:self.reorder(1))):
-            ttk.Button(pane,text=caption,command=action).pack(fill="x",padx=8,pady=2)
+        self.palette_box=tk.Frame(pane,bg=PANEL)
+        self.preset_caption=tk.Label(self.palette_box,text="KIỂU CHỮ",bg=PANEL,fg=MUTED,anchor="w",font=("Segoe UI",8,"bold"))
+        self.preset_caption.pack(fill="x",padx=2,pady=(1,3))
+        tilegrid=tk.Frame(self.palette_box,bg=PANEL);tilegrid.pack(fill="x")
+        self.tiles=[]
+        for i,look in enumerate(core.LOOKS):
+            tile=tk.Canvas(tilegrid,height=27,width=27,bg=PANEL,highlightthickness=0,bd=0,cursor="hand2",takefocus=True)
+            tile.grid(row=i//6,column=i%6,padx=1,pady=1,sticky="ew")
+            tilegrid.grid_columnconfigure(i%6,weight=1)
+            tile.bind("<Configure>",lambda e:self.draw_tiles())
+            tile.bind("<Button-1>",lambda e,k=look:self.choose_preset(k))
+            tile.bind("<Return>",lambda e,k=look:self.choose_preset(k))
+            tile.bind("<space>",lambda e,k=look:self.choose_preset(k))
+            tile.bind("<Enter>",lambda e,k=look:self.preset_caption.configure(text=k))
+            tile.bind("<Leave>",lambda e:self.show_preset_name())
+            self.tiles.append((look,tile))
+        self.inspect_actions=tk.Frame(pane,bg=PANEL);self.inspect_actions.pack(fill="x",padx=7,pady=(4,4))
+        self.apply_button=self._button(self.inspect_actions,"Lưu",self.apply);self.apply_button.pack(side="left",padx=1)
+        self.all_button=self._button(self.inspect_actions,"Áp cả bài",self.preset_all,accent=True)
+        self.more=tk.Menubutton(self.inspect_actions,text="⋯",relief="flat",bg="#26364b",fg=WHITE,activebackground="#43617c",activeforeground=WHITE,padx=7,pady=4,takefocus=True)
+        self.more.pack(side="right",padx=1)
+    def show_preset_name(self):
+        self.preset_caption.configure(text=self.fields["look"].get() or "KIỂU CHỮ")
+    def draw_tiles(self):
+        current=self.fields["look"].get()
+        for look,c in self.tiles:
+            c.delete("all")
+            w=max(27,c.winfo_width());h=max(27,c.winfo_height())
+            fg,outline,bg,shadow=core.palette(look)
+            c.create_rectangle(1,1,w-1,h-1,fill=bg or "#303b50",outline=MINT if look==current else "#414e65",width=2 if look==current else 1)
+            kwargs=dict(text="Aa",font=("Segoe UI",11,"bold"))
+            if shadow:c.create_text(w/2+1.4,h/2+1.4,fill="#080910",**kwargs)
+            if outline:
+                for dx,dy in ((-1,0),(1,0),(0,-1),(0,1)):
+                    c.create_text(w/2+dx,h/2+dy,fill=outline,**kwargs)
+            c.create_text(w/2,h/2,fill=fg,**kwargs)
+    def choose_preset(self,look):
+        o=self.current()
+        if not o or o.get("kind")!="text" or look not in core.LOOKS:return "break"
+        if o.get("look")!=look:
+            self.checkpoint()
+            o["look"]=look
+        self.fields["look"].set(look)
+        self.show_preset_name();self.draw_tiles();self.draw()
+        return "break"
+    def preset_all(self):
+        o=self.current()
+        if not o or o.get("kind")!="text":return
+        look=o.get("look",core.LOOKS[0])
+        changes=[x for x in self.p["layers"] if x["kind"]=="text" and x.get("look")!=look]
+        if not changes:return
+        self.checkpoint()
+        for x in changes:x["look"]=look
+        self.refresh()
+        self.message.set(f"Đã áp kiểu {look} cho cả bài; giữ font, vị trí và thời lượng từng câu.")
     def draw_media(self):
         axes=("clips","layers","audio")
         def title(group,o):
@@ -256,7 +359,7 @@ class Page(tk.Frame):
         threading.Thread(target=work,daemon=True).start()
     def drop_suggestions(self,reset_message=True):
         self.suggestions=[];self.suggest_source=None
-        self.accept_button.configure(state="disabled");self.drop_button.configure(state="disabled")
+        self.ocrbar.pack_forget()
         if reset_message:self.message.set("Đã bỏ đề xuất. Bản dựng không thay đổi.")
         self.draw(request=False);self.draw_timeline()
     def accept_suggestions(self):
@@ -268,7 +371,7 @@ class Page(tk.Frame):
         self.checkpoint(); first=len(self.p["layers"])
         self.p["layers"].extend(self.suggestions)
         self.suggestions=[];self.suggest_source=None
-        self.accept_button.configure(state="disabled");self.drop_button.configure(state="disabled")
+        self.ocrbar.pack_forget()
         self.sel=("layers",first)
         self.refresh()
         self.message.set(f"Đã thêm {count} đoạn mờ. Kéo chỉnh từng vùng hoặc bấm Hoàn tác.")
@@ -287,18 +390,37 @@ class Page(tk.Frame):
             self.ins.set(KINDS[o["kind"]]+(" · "+Path(o["path"]).name[:19] if "path" in o else ""))
             data=o
         allowed={"start","end"} if self.sel and self.sel[0]=="clips" else {
-            "text":{"text","font","look","start","end"},
+            "text":{"text","font","start","end"},
             "image":{"start","end"},"blur":{"start","end","strength"},
             "audio":{"start","end","speed","gain"}}.get(data.get("kind"),set())
         for k,r in self.inspect_rows.items():
-            if k in allowed:r.pack(fill="x",padx=8,pady=2,before=self.pitch_control) if not r.winfo_ismapped() else None
+            if k in allowed:r.pack(fill="x",padx=7,pady=(1,2),before=self.inspect_actions)
             else:r.pack_forget()
-        if data.get("kind")=="audio":self.pitch_control.configure(state="normal")
-        else:self.pitch_control.configure(state="disabled")
+        if data.get("kind")=="audio":
+            self.pitch_control.pack(anchor="w",padx=7,pady=2,before=self.inspect_actions)
+        else:self.pitch_control.pack_forget()
+        if data.get("kind")=="text":
+            self.palette_box.pack(fill="x",padx=7,pady=(2,0),before=self.inspect_actions)
+            self.all_button.pack(side="left",padx=2,before=self.more)
+        else:
+            self.palette_box.pack_forget();self.all_button.pack_forget()
+        self.apply_button.configure(state="normal" if o else "disabled")
+        m=tk.Menu(self.more,tearoff=False)
+        if data.get("kind")=="text":
+            m.add_command(label="Thêm font TTF/OTF…",command=self.custom_font)
+            m.add_command(label="Áp cả font, vị trí và cỡ chữ",command=self.style_all)
+        if self.sel and self.sel[0]=="clips":
+            m.add_command(label="Đưa clip trước",command=lambda:self.reorder(-1))
+            m.add_command(label="Đưa clip sau",command=lambda:self.reorder(1))
+        if o:m.add_command(label="Xóa lớp/clip",command=self.remove)
+        self.more.configure(menu=m,state="normal" if o else "disabled",indicatoron=False)
+        previous=getattr(self,"_active_menu",None);self._active_menu=m
+        if previous:previous.destroy()
         for k,v in self.fields.items():
             value=data.get(k,"")
             v.set(round(value,3) if isinstance(value,float) else value)
         self.pitch.set(bool(data.get("pitch")))
+        self.show_preset_name();self.draw_tiles()
     def apply(self):
         old=self.current()
         if old is None:return False
@@ -383,6 +505,7 @@ class Page(tk.Frame):
         d=max(.1,core.length(self.p),max((o["end"] for o in self.p["layers"]),default=0))
         self.t=min(self.t,d);self.seek.configure(to=d);self.scale.set(self.t)
         if inspect:self.inspect()
+        self.frame_info.configure(text=f"{self.p['size']} · {self.p['fps']} fps")
         self.draw_media();self.draw();self.draw_timeline()
     def _t_window(self):
         d=max(.1,float(self.seek.cget("to")))
@@ -444,12 +567,12 @@ class Page(tk.Frame):
                     self.message.set("Chưa nhận ra sub đổi câu ở vùng dưới. Có thể thêm vùng mờ bằng tay.")
                 else:
                     self.suggestions=result;self.suggest_source=key
-                    self.accept_button.configure(state="normal");self.drop_button.configure(state="normal")
+                    self.ocrbar.pack(fill="x",padx=9,pady=(0,2),before=self.dock)
                     self.t=(result[0]["start"]+result[0]["end"])/2;self.sel=None;self.refresh()
                     self.message.set(f"Đề xuất {len(result)} đoạn che mờ (viền vàng). Tua xem rồi bấm Áp dụng vùng mờ.")
             elif k=="status":self.message.set(data)
             elif k=="finish":
-                self.rendering=False;self.stop_btn.configure(state="disabled")
+                self.rendering=False;self.stop_btn.pack_forget()
                 if isinstance(data,Exception):
                     self.message.set(str(data).splitlines()[0])
                     if not isinstance(data,InterruptedError):self.err(data)
@@ -674,7 +797,7 @@ class Page(tk.Frame):
         try: ff=self.ff()
         except Exception as e:return self.err(e)
         self.on_hide()
-        p=copy.deepcopy(self.p);self.rendering=True;self.cancel=threading.Event();self.stop_btn.configure(state="normal")
+        p=copy.deepcopy(self.p);self.rendering=True;self.cancel=threading.Event();self.stop_btn.configure(state="normal");self.stop_btn.pack(side="right",padx=2)
         def work():
             try:
                 enc,sec=core.render(ff,p,dest,opt,lambda s:self.q.put(("status",s)),self.cancel)
