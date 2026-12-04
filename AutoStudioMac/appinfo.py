@@ -7,15 +7,15 @@ NAME = "Auto Studio"
 SLUG = "AutoStudio"                           # ten tep / thu muc / exe (khong dau cach)
 TAGLINE = "Dịch · Lồng tiếng · Khớp hình"
 SUBTITLE = "Giọng CapCut theo tệp SRT, chèn thẳng vào project, tự căn chỉnh video theo lời đọc"
-VERSION = "2.5.67"
+VERSION = "2.5.68"
 OLD_NAMES = ("CapCutTTS",)                    # ten cu: thu muc du lieu cu duoc chuyen sang ten moi lan dau chay
 TRACK = "TTS_CapCut"                          # ten track audio trong CapCut (giu nguyen de project cu van nhan ra)
 BAK_TAG = ".bak_autostudio_"                     # duoi ban sao luu draft_content.json
 TMP_TAG = ".tmp_autostudio"
-DATA_DIR = SLUG + "EditPreviewData"                      # ~/AutoStudioData
+DATA_DIR = SLUG + "Data"                      # ~/AutoStudioData
 CONTACT = ""                                  # cach lien he de mua / gia han key (vd "Zalo 09xx xxx xxx") - hien o tab Ban quyen; de trong = khong hien
 PRICE_TEXT = ""                               # bang gia hien o tab Ban quyen (vd "Tháng 99.000đ · Năm 799.000đ · Vĩnh viễn 1.499.000đ"); de trong = khong hien
-UPDATE_URL = ""  # beta preview does not update the production installation
+UPDATE_URL = "" if sys.platform == "darwin" else "https://pub-d42e62095b934ba6901a857b1b96e6f4.r2.dev/autostudio/update.json"     # tep update.json tren Cloudflare R2 (tu cap nhat). De trong = tat; nguoi dung van tu dat duoc trong tab 'Cap nhat phan mem'.
 UPDATE_REQUIRE_SIG = True                     # update.json PHAI co chu ky Ed25519 cua tac gia (ky bang ky_update.py trong KeyTool) - khong co / sai chu ky thi app tu choi cap nhat
 
 # Dang chay tu ma nguon (python app.py), tu PyInstaller (sys.frozen) hay tu ban bien dich Nuitka (__compiled__)? -> APP_DIR = thu muc chua chuong trinh
@@ -40,6 +40,7 @@ def self_cmd(args=()):
 
 # Lich su phien ban (moi nhat truoc). Hien trong hop thoai 'Có gì mới' va ghi vao README.
 CHANGELOG = [
+    ("2.5.68", ["MỚI: Tab Edit dựng video ngay trong Auto Studio, nhận trực tiếp giọng và phụ đề từ Lồng tiếng CapCut.", "Bộ cài cập nhật tại chỗ, giữ thư mục AutoStudioData và thiết lập hiện có."]),
     ("2.5.65", [
         "SỬA (SmartCut «Cắt theo lời review»): MỌI CẢNH lấy từ video gốc dài 2–4 giây, KHÔNG BAO GIỜ tới 5 giây (đoạn liền dài dễ bị quét bản quyền). Cả ba mức «Nhịp cắt» đều nằm trong 2–4 giây: Nhanh hay ~2,4 giây, Vừa ~3 giây, Chậm ~3,6 giây. Trước đây Nhanh 0,8–3,2, Vừa 1,2–4,2, Chậm 2,0–5,0 giây, và đoạn cuối audio có thể bị gộp thành một cảnh dài tới 5,2 giây — nay đoạn cuối được chia lại để vẫn trong 2–4 giây. Chỗ cắt vẫn rơi vào chỗ người đọc ngắt hơi / dấu câu; chỗ không có ngắt hơi thì chia đều.",
         "SỬA (SmartCut, kiểu cũ «Đều theo thời lượng»): ô «Mỗi cảnh tối đa» hạ trần từ 5 xuống 4 giây (file cài đặt cũ đang lưu 5 giây tự hạ về 4).",
@@ -522,5 +523,3 @@ CHANGELOG = [
         "Chèn giọng TTS vào project CapCut (track riêng, có sao lưu), tạo project mới, hoặc chỉ xuất audio.",
     ]),
 ]
-
-

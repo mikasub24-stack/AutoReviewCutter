@@ -1,33 +1,10 @@
-AUTOSTUDIO 2.5.67 — TAB EDIT VIDEO (BẢN THỬ MÃ NGUỒN)
-
-Mở trên Windows từ mã nguồn: run_dev.bat (hoặc build.bat để đóng gói nếu đã cài các công cụ trong hướng dẫn gốc).
-Mục CÔNG CỤ → Edit video.
-- Lồng tiếng CapCut, từ văn bản: «Tạo giọng → Edit».
-- Lồng tiếng theo SRT: «Cách làm → Chuyển sang Edit video», chọn «Chữ + giọng» để chuyển cả lớp phụ đề, rồi tạo giọng.
-- Thêm clip video / ảnh nền; vào khung xem để kéo chữ, logo, vùng mờ. Kéo ô vuông ở góc để đổi cỡ.
-- Kéo một lớp trên timeline để đổi mốc bắt đầu; kéo mép phải để đổi độ dài.
-- Clip nền nối theo thứ tự. Chọn clip để cắt đầu/cuối bằng mốc giây, hoặc dùng Đưa clip trước/sau.
-- Chữ có viền, bóng, nền tối, vàng nổi hoặc chữ thường; chọn font hệ thống hoặc TTF/OTF riêng. Các font tích hợp và TTF/OTF riêng được dùng trong cả khung xem và khi xuất. Font thiếu dấu tiếng Việt có thể thiếu chữ.
-- Tốc độ/cao độ đã chọn lúc tạo TTS được áp vào file giọng trước khi chuyển sang Edit. Trong Edit cũng có tốc độ/cao độ cho track tiếng.
-- Bấm Lưu bản dựng để lưu dự án AutoStudio. Giữ lại các file nguồn. Không mở và ghi đè bản nháp CapCut.
-- Thiết lập MP4 → Có để thử NVIDIA NVENC, lỗi driver/GPU sẽ dùng CPU. Xuất H.264/AAC một lần, giữ độ phân giải chọn trong tab.
-- Khung xem tua hình nhanh, chưa phát tiếng trong tab. MP4 xuất có tiếng. Các hiệu ứng chữ/che mờ trong Edit là hiệu ứng của AutoStudio, không phải kho hiệu ứng CapCut. Vẫn dùng luồng xuất CapCut cũ nếu cần preset độc quyền.
-
-Đã kiểm tra FFmpeg trên Linux bằng tệp mẫu thật, bao gồm ghép hai clip, PNG nền trong, tiếng, blur và chữ có dấu. Chưa kiểm chứng trình cài, render GPU hoặc TTS trực tiếp trên Windows. Không có kết quả so sánh tốc độ với CapCut.
-
-
-DÒ SUB CỨNG: Chọn clip ở hàng Video → Dò sub cứng. OCR chạy trên máy, chỉ dò chữ gần giữa, ở phần dưới. Viền vàng báo vị trí dự kiến. Tua kiểm tra → Áp dụng vùng mờ, hoặc Bỏ đề xuất. Sau khi áp dụng, mỗi đoạn mờ vẫn kéo và đổi cỡ được. Chữ đứng lâu, lệch góc hoặc chỉ lướt qua rất ngắn có thể bị bỏ qua. Vẫn có thể dùng nút + Che mờ bằng tay.
-
-PHÓNG TIMELINE: Bấm vào hàng timeline để lấy tiêu điểm → Z giãn, X thu. Mũi tên hoặc lăn chuột trên timeline để sang trái/phải, «Vừa timeline» để trở về toàn bài. Độ phóng không ảnh hưởng hình xuất, vị trí clip hay thời lượng.
-
-CẮT CLIP: Đặt vạch phát trong clip ở hàng Video. «Cắt đầu» bỏ phần trước vạch, «Cắt cuối» bỏ phần sau vạch, «Tách tại vạch» (S khi focus timeline) chia clip làm hai. Để bỏ đoạn giữa: tách ở hai đầu, chọn miếng giữa và bấm Xóa lớp/clip. Thao tác chỉ đổi hàng Video; các lớp giọng, chữ/logo/mờ giữ mốc cũ để anh chủ động căn lại.
-
-HOÀN TÁC: Ctrl+Z ở timeline hoặc khung xem, hoặc bấm nút Hoàn tác. Phím tắt không can thiệp vào ô nhập chữ.
-
-BẢN DÙNG THỬ WINDOWS: Auto Studio Edit Preview được cài riêng; không ghi đè bản Auto Studio đang dùng.
-FONT CÓ SẴN: Bangers, Be Vietnam Pro, Anton, Montserrat, Lato, Open Sans, Barlow, Lora, Lexend, Nunito và Oswald. Giấy phép OFL đi kèm.
-
-BẢN 2.5.67 — BỐ CỤC GỌN:
-- Thanh trên giữ Video, Ảnh/logo, Lớp, Dò sub, Bố cục và Xuất MP4. Khung hình, FPS và âm lượng video nằm trong menu Tệp.
-- Kéo hai vách dọc sát khung xem để chỉnh chiều rộng. Kéo thanh ngăn ngang phía trên timeline để chỉnh chiều cao. Bố cục → Khung xem lớn để ẩn hai bảng cạnh; «Khôi phục bố cục» đưa về mặc định.
-- Chọn phụ đề: 12 ô Aa hiện bên phải. Bấm một ô để thử ngay trên câu đang chọn; «Áp cả bài» chỉ đổi kiểu chữ, không đổi font, vị trí, thời lượng của mỗi câu. Mở ⋯ để thêm font TTF/OTF hoặc áp luôn font/cỡ/vị trí.
+AUTO STUDIO 2.5.68 — TAB EDIT
+Chạy AutoStudio_Setup_2.5.68.exe để cập nhật tại chỗ từ bộ cài Auto Studio chính.
+Lưu công việc và thoát bản đang chạy trước khi cập nhật.
+Giữ nguyên thư mục cài đặt đã dùng, các thiết lập và dữ liệu AutoStudioData.
+Mở Auto Studio từ Start Menu. Tab Edit nằm ngay trong cửa sổ chính.
+Lồng tiếng CapCut: Tạo giọng → Edit hoặc Chuyển sang Edit video với SRT.
+Trong Edit: + Video, + Ảnh/logo, chọn lớp trên timeline rồi chỉnh ngay trên khung xem.
+Chỉnh âm video gốc tại Tệp → Âm lượng video; chỉnh âm giọng ở lớp âm thanh.
+Bấm Xuất MP4 khi đã dựng xong.
+Không thay thế hay gỡ riêng bản Edit Preview nếu đã cài bản đó.
