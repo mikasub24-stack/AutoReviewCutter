@@ -1539,10 +1539,11 @@ app.whenReady().then(async () => {
   pairWriter=createPairWriter({dom,openMuse,getMuse:index=>browsers.get(index),getSettings:()=>settings,delay,notify,isBusy:()=>accountOperationBusy()||resettingAccounts.size>0,leaseAccount:owner=>leaseMuseAccount(owner),ensureAllowed:()=>licenseManager.requireLongTerm()});
   // Chân dung nhân vật cho ảnh bìa bản đồ: dùng lại ảnh đã vẽ nếu đúng tên nhân vật (trừ khi fresh = true: «Tạo lại thumbnail» bắt vẽ bức MỚI); chưa có thì gửi MỘT việc tạo ảnh (kind image) cho Muse, đợi xong (tối đa 8 phút) rồi chép về thư mục video.
   // Trả về data URL PNG/JPEG, hoặc '' nếu Muse không vẽ được; ném lỗi (có chữ giải thích) nếu hàng đợi đang bận.
-  async function mapPortrait(id,figure,fresh=false){
+  async function mapPortrait(id,figure,fresh=false,cachedOnly=false){
     const dir=mapFolder(settings.output,id),meta=mapRuns()[id]||{};
     const readUrl=async f=>{const b=await fs.readFile(f);return 'data:'+(/\.jpe?g$/i.test(f)?'image/jpeg':'image/png')+';base64,'+b.toString('base64');};
     if(!fresh&&meta.portrait&&meta.portraitFor===figure&&await fs.stat(meta.portrait).then(s=>s.isFile()&&s.size>2000,()=>false))return readUrl(meta.portrait);
+    if(cachedOnly)return '';
     if(queue.active||starting)throw Error('Hàng đợi Muse đang chạy nên chưa vẽ được chân dung nhân vật. Chờ hàng đợi xong rồi bấm «Tạo thumbnail 16:9» lại.');
     const prompt=`A dramatic museum-quality sculpted marble bust portrait of ${figure}, a real historical figure: accurate period-appropriate face, headgear and clothing, head and shoulders, turned slightly three-quarters to the left, stern powerful expression, strong warm rim light from the right, highly detailed realistic stone texture. Even in the shadows the marble stays visibly pale grey and never turns black, so the whole silhouette (hat, hair, face, shoulders) is clearly separated from the black background. Square 1:1 composition. The subject is isolated on a PURE SOLID BLACK background with nothing else in the picture. No text, no letters, no numbers, no frame, no border, no watermark.`+(fresh?[' Different artistic take: heroic low-angle view, dramatic side lighting.',' Different artistic take: solemn, slightly raised gaze, cool moonlight rim light.',' Different artistic take: battle-worn, determined gaze, warm firelight.',' Different artistic take: calm regal dignity, soft museum spotlight.'][(Number(meta.portraitN)||0)%4]:'');
     await queue.add([{kind:'image',prompt,references:[],image:''}]);
@@ -2165,13 +2166,13 @@ app.whenReady().then(async () => {
       // Lỗi hay hàng đợi đang bận thì vẫn ra ảnh bìa (không chân dung) và báo rõ, không bắt làm lại từ đầu.
       // «Tạo lại thumbnail» (đã có ảnh): đếm lần bấm để mỗi lần ra kiểu / giai đoạn / bên đặt chân dung / tông màu khác, và bắt Muse vẽ chân dung MỚI (hỏng hay hàng đợi bận thì dùng lại chân dung cũ và nói rõ).
       const again=Boolean(meta.thumb),variant=again?(Number(meta.thumbN)||0)+1:0,portraitBefore=meta.portraitAt||0;
-      const thumbStyle=data?.style==='atlas'?'atlas':'';
+      const thumbStyle=['atlas','zoom'].includes(data?.style)?data.style:'';
       let portrait='',note='',figure='';
       const kind=mapPlan.kindOf({kind:raw.kind,title:raw.title,subtitle:raw.subtitle,topic:meta.topic||meta.name}),kindOk=mapPlan.CAMPAIGN_KINDS.includes(kind);
       if(kindOk||thumbStyle){
         figure=mapPlan.figureOf({figure:raw.figure,title:raw.title,subtitle:raw.subtitle,country:raw.country,topic:meta.topic||meta.name,eras:raw.eras});
         if(figure){
-          try{portrait=await mapPortrait(id,figure,again);}
+          try{portrait=thumbStyle==='zoom'?await mapPortrait(id,figure,false,true):await mapPortrait(id,figure,again);}
           catch(e){
             note=e.message;
             if(again){const old=await mapPortrait(id,figure,false).catch(()=>'');if(old){portrait=old;note='Chưa vẽ được chân dung mới ('+String(e.message).replace(/\. .*$/,'').slice(0,110)+'), dùng lại chân dung cũ.';}}

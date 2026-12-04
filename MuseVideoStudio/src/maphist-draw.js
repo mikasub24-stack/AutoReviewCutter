@@ -13,6 +13,22 @@
   const easeOut = t => 1 - Math.pow(1 - clamp(t, 0, 1), 3);
   const easeBack = t => { t = clamp(t, 0, 1); const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); };
   const merY = lat => Math.log(Math.tan(Math.PI / 4 + clamp(lat, -82, 82) * Math.PI / 360));
+  // Fit the drawn itinerary, not the enclosing countries. Tiny or perfectly
+  // horizontal/vertical routes still fill the available dimension.
+  function atlasRouteFit(points, width, height, cy, { portrait=false, heading=false } = {}) {
+    if (!Array.isArray(points) || points.length < 2 || points.some((p,i)=>!Array.isArray(p)||!p.every(Number.isFinite)||p.length<2 || (i&&Math.abs(p[0]-points[i-1][0])>=180))) return null;
+    const lons=points.map(p=>p[0]), ys=points.map(p=>merY(p[1]));
+    const lo=Math.min(...lons),hi=Math.max(...lons),y0=Math.min(...ys),y1=Math.max(...ys);
+    if (hi-lo>=180 || (!(hi-lo>1e-6) && !(y1-y0>1e-8))) return null;
+    const left=width*.10, right=width*(portrait?.67:.90);
+    const top=height*.255, bottom=height*(heading?.675:.855);
+    const span=clamp(Math.max((hi-lo)*width/(right-left),(y1-y0)/DEG*width/(bottom-top)),.025,335);
+    const scale=width/span/DEG, x=(left+right)/2, y=(top+bottom)/2;
+    const lon=(hi+lo)/2+(width*.5-x)/scale/DEG;
+    const lat=(2*Math.atan(Math.exp((y0+y1)*.5+(y-cy)/scale))-Math.PI/2)/DEG;
+    return {span,lon,lat,left,right,top,bottom};
+  }
+
   const SERIF = '"MapLora", "Lora", Georgia, "DejaVu Serif", serif';
   const INK = '#2a1c10', PAPER = '#f1e6c8', GOLD = '#e6c36a', GOLD_DEEP = '#a47a2c', NAVY = '#10324c';
   const GROW = Plan.TIMING.grow, GROW_DELAY = Plan.TIMING.growDelay;          // thời gian mực loang ra và độ trễ sau khi sang giai đoạn mới
@@ -2123,53 +2139,29 @@
     function drawCampaign(portrait, v = 0) {
       const c = ctx, W2 = width, H2 = height, eras = tl.eras || [];
       const left = Boolean(portrait) && v % 2 === 1;   // «Tạo lại thumbnail»: lần lẻ đặt chân dung bên TRÁI, bản đồ bên phải
-      const cen = k => { if (String(k).startsWith('B:')) return null; try { return centroidOf(k) || null; } catch { return null; } };
-      const cands = [];
-      eras.forEach((e, i) => {
-        const rs = (e.realms || []).filter(r => r.units && r.units.length).sort((a, b) => b.units.length - a.units.length);
-        if (!rs.length) return;
-        const two = rs.length >= 2 ? Math.min(rs[0].units.length, rs[1].units.length) : 0;
-        cands.push({ i, rs, score: two * 10 + rs[0].units.length * (tl.kind === 'war' ? .1 : 1) + (i + 1) * .001 });
-      });
-      cands.sort((a, b) => b.score - a.score);
-      const km = (a, b) => { const p = Math.PI / 180, dLat = (b[1] - a[1]) * p, dLon = (b[0] - a[0]) * p, h = Math.sin(dLat / 2) ** 2 + Math.cos(a[1] * p) * Math.cos(b[1] * p) * Math.sin(dLon / 2) ** 2; return 12742 * Math.asin(Math.min(1, Math.sqrt(h))); };
-      const attempt = best => {
-        const main = best.rs[0], other = best.rs[1] || null;
-        const mp = main.units.map(k => ({ k, c: cen(k) })).filter(x => x.c), op = other ? other.units.map(k => ({ k, c: cen(k) })).filter(x => x.c) : [];
-        if (!mp.length) return null;
-        // Điểm xuất phát: đơn vị lớn nhất của thế lực chính ở giai đoạn ĐẦU có nó (nơi bắt đầu); đích: đơn vị của phe kia, hoặc (một thế lực) các đơn vị xa điểm xuất phát nhất.
-        const avg = list => [list.reduce((a, x) => a + x.c[0], 0) / list.length, list.reduce((a, x) => a + x.c[1], 0) / list.length];
-        let first = null; for (const e of eras) { const r = (e.realms || []).find(x => x.name === main.name && x.units && x.units.length); if (r) { first = r.units.map(k => ({ k, c: cen(k) })).filter(x => x.c); if (first.length) break; } }
-        const origin = avg(first && first.length ? first : mp);   // trọng tâm lãnh thổ lúc mới có (nơi xuất phát), không phải đơn vị to nhất (Nga / Canada kéo mũi tên lệch xa)
-        // đích: các đơn vị của phe kia (hoặc, một thế lực, các đơn vị chiếm sau), chọn lần lượt cái XA những cái đã chọn nhất để các mũi tên tỏa ra nhiều hướng
-        const pool = (op.length ? op : mp).filter(x => km(x.c, origin) > 250);
-        const targets = [];
-        while (pool.length && targets.length < 3) {
-          let bi = 0, bd = -1;
-          pool.forEach((x, i) => { const d = Math.min(km(x.c, origin) * .6, ...targets.map(tg => km(x.c, tg))); if (d > bd) { bd = d; bi = i; } });
-          targets.push(pool.splice(bi, 1)[0].c);
-        }
-        if (!targets.length) return null;
-        // Quốc gia / triều đại nhỏ (lãnh thổ chính trải chưa tới ~600 km) thì mũi tên chỉ là hai nét chồng lên nhau: để kiểu «Trước / Sau». Chiến tranh luôn thử «Chiến dịch» vì còn có phe kia.
-        if (tl.kind !== 'war' && !op.length && Math.max(0, ...mp.flatMap(a => mp.map(b => km(a.c, b.c)))) < 600) return null;
-        return { best, mp, op, origin, targets };
-      };
-      // v = 0: giai đoạn đẹp nhất; bấm tạo lại thì lần lượt giai đoạn đẹp thứ hai, thứ ba (giai đoạn nào không vẽ được mũi tên thì bỏ qua, thử giai đoạn kế)
-      const start = cands.length ? Math.floor(v / 2) % Math.min(cands.length, 3) : 0;
-      let got = null;
-      for (let k = 0; k < cands.length && !got; k++) got = attempt(cands[(start + k) % cands.length]);
-      if (!got) return false;
-      const { best, mp, op, origin, targets } = got;
-      const all = [origin, ...targets, ...mp.map(x => x.c), ...op.map(x => x.c)];
-      const pickNear = all.filter(x => km(x, origin) <= 9000);
-      const pts = pickNear.length >= 2 ? pickNear : all;
-      const lo = pts.map(q => q[0]), la = pts.map(q => q[1]), lo0 = Math.min(...lo), lo1 = Math.max(...lo), la0 = Math.min(...la), la1 = Math.max(...la), lat0 = (la0 + la1) / 2, lon0 = (lo0 + lo1) / 2;
-      const t = stillTime(best.i), base = Plan.stateAt(tl, t).cam;
-      const span = clamp(Math.max((lo1 - lo0) / (portrait ? .5 : .7) + 6, (merY(la1) - merY(la0)) / DEG / (.46 * H2 / W2) + 6, 32), 32, 130);
-      const S0 = W2 / (span * DEG), cam = { ...base, lon: lon0 + (W2 / 2 - W2 * (portrait ? (left ? .64 : .36) : .5)) / S0 / DEG, lat: unMer(merY(lat0) - (CY - H2 * .4) / S0), span };
+      const headlineWords=String(tl.title||'')+' '+String(tl.headline||'');
+      const cands = eras.flatMap((e,i) => {
+        const realms=(e.realms||[]).filter(r=>r.units?.length).sort((a,b)=>b.units.length-a.units.length);
+        const main=realms[0];
+        if(!main)return [];
+        // Cover art highlights a mapped subject, not an inferred movement.
+        const named=(e.markers||[]).filter(m=>['capital','city','temple'].includes(m.type)&&m.at?.length===2&&m.at.every(Number.isFinite));
+        const match=named.find(m=>m.name?.length>2&&headlineWords.toLowerCase().includes(m.name.toLowerCase()));
+        const keyPlace=match||named.find(m=>m.type==='capital');
+        const lead=bigUnit(coreKeys(main.units)), focal=keyPlace?.at || (lead&&centroidOf(lead));
+        return focal ? [{i,main,focal,score:Math.min(main.units.length,14)+(match?18:keyPlace?5:0)+i*.001}] : [];
+      }).sort((a,b)=>b.score-a.score);
+      if(!cands.length) return false;
+      const {i,main,focal}=cands[Math.floor(v/2)%Math.min(cands.length,3)];
+      const t=stillTime(i),base=Plan.stateAt(tl,t).cam;
+      const tx=W2*(portrait?(left?.70:.385):.60),ty=H2*.38;
+      const keys=coreKeys(main.units);
+      const fitted=fitCam(base,keys,tx,ty,W2*(portrait?.53:.77),H2*.62,4,6);
+      const span=clamp(fitted.span*.83,3.8,130), S0=W2/(span*DEG);
+      const cam={ ...base,span,lon:focal[0]+(W2/2-tx)/S0/DEG,lat:unMer(merY(focal[1])+(ty-CY)/S0) };
       const pops = {};   // không có chân dung thì bản đồ nằm giữa khung; không vẽ mặt hoạt hình thay cho nhân vật thật của chủ đề
       starSpot = null;
-      const st = drawFrame(t, { bare: true, clean: true, cam, pops, noFace: true, noMarkers: true });
+      drawFrame(t, { bare: true, clean: true, cam, pops, noFace: true, noMarkers: true });
       thumbCv = thumbCv || mkSize(W2, H2);
       { const x = thumbCv.getContext('2d'); x.clearRect(0, 0, W2, H2); x.drawImage(canvas, 0, 0); }
       c.save(); c.filter = 'saturate(.95) contrast(1.12) brightness(.86)'; c.drawImage(thumbCv, 0, 0); c.filter = 'none';
@@ -2180,9 +2172,14 @@
       const vg = c.createRadialGradient(W2 * (left ? .6 : .4), H2 * .45, H2 * .3, W2 * .5, H2 * .5, W2 * .72); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(6,4,10,.62)'); c.fillStyle = vg; c.fillRect(0, 0, W2, H2);
       const bt = c.createLinearGradient(0, H2 * .5, 0, H2); bt.addColorStop(0, 'rgba(6,4,10,0)'); bt.addColorStop(1, 'rgba(6,4,10,.86)'); c.fillStyle = bt; c.fillRect(0, H2 * .5, W2, H2 * .5);
       c.restore();
-      // mũi tên tiến quân: từ điểm xuất phát tới từng đích, cong về hai phía cho đỡ chồng nhau
-      const pr = projector(cam), A = pr.P(origin[0], origin[1]);
-      targets.forEach((tg, i) => { const B = pr.P(tg[0], tg[1]); const len = Math.hypot(B[0] - A[0], B[1] - A[1]); if (len > 90) arrowTo(c, A, B, ((i - (targets.length - 1) / 2) * .22 + .1) * (v % 3 === 2 ? -1 : 1), clamp(len * .12, 30, 54)); });
+      // One long editorial pointer to the highlighted place. The tail is
+      // placed in the composition and does not imply a geographical origin.
+      const pr=projector(cam), P=pr.P(focal[0],focal[1]);
+      const A=[W2*(left?.91:.086),H2*.55];
+      const len=Math.hypot(P[0]-A[0],P[1]-A[1])||1;
+      const B=[lerp(P[0],A[0],21/len),lerp(P[1],A[1],21/len)];
+      pinRing(c,P[0],P[1],'#ffcf66',25);
+      arrowTo(c,A,B,left?.15:-.16,W2*.021);
       // chân dung bên phải (viền mờ dần để hòa vào bản đồ) hoặc mặt hoạt hình của thế lực chính
       if (portrait && portrait.width) {
         const ph = H2 * 1.0, pw = portrait.width / portrait.height * ph, px = left ? -pw * .06 : W2 - pw * .94, py = H2 - ph + H2 * .02;
@@ -2213,7 +2210,7 @@
       const travel=civil?eras.flatMap(e=>{
         const routes=tl.storyMode==='migration'?(e.migrationLegs||[]):(e.routes||[]);
         return routes.filter(r=>r.points?.length>1 && r.transport!=='unknown' &&
-          r.points.slice(1).every((p,i)=>Math.abs(p[0]-r.points[i][0])<180))
+          atlasRouteFit(r.points,W,H,CY))
           .map(r=>({e,r,score:Number(Boolean(r.cue))*4+Number(Boolean(r.from&&r.to))*3+Math.min(3,r.points.length)}));
       }).sort((a,b)=>b.score-a.score||a.e.index-b.e.index):[];
       const cand=eras.filter(e=>places(e).length);
@@ -2230,18 +2227,19 @@
       // Let a strong dated change or labeled route tell the story without also
       // cramming a full sentence across the same mobile-sized composition.
       const showHeading=Boolean(heading)&&(!range&&!trip||variant%3===1);
-      const mapY=H*(range?.55:.48), mapW=W*(withFace?.69:.87), mapH=H*(showHeading?.58:range?.68:.73);
+      const mapY=H*(range?.56:.52), mapW=W*(withFace?.76:.97), mapH=H*(showHeading?.60:range?.76:.80);
       const t=stillTime(main.index), base={...Plan.stateAt(tl,t).cam};
       const groupKeys=e=>places(e).flatMap(r=>coreKeys(r.units));
       const keys=[...new Set([...groupKeys(main),...(pair?groupKeys(pair.old):[])])];
       let cam=keys.length?fitCam(base,keys,mapX,mapY,mapW,mapH,4,6):base;
-      if(trip){
-        const lons=trip.r.points.map(p=>p[0]), lats=trip.r.points.map(p=>merY(p[1])), lo=Math.min(...lons),hi=Math.max(...lons), y0=Math.min(...lats),y1=Math.max(...lats);
-        if(hi-lo<180) {
-          const span=clamp(Math.max((hi-lo)*W/mapW,(y1-y0)/DEG*W/mapH)*1.28,5,340), S=W/span/DEG;
-          cam={...base,span,lon:(hi+lo)/2+(W*.5-mapX)/S/DEG,lat:unMer((y0+y1)*.5+(mapY-CY)/S)};
-        }
+      const compared = pair && keys.length > 3 ? keys.filter(k=>places(main).find(r=>r.units.includes(k))?.name !== places(pair.old).find(r=>r.units.includes(k))?.name) : [];
+      if (compared.length) {
+        const focus=fitCam(base,compared,mapX,mapY,mapW,mapH,4,6);
+        // Tight crop on the changed region, retaining context if isolated.
+        if(focus.span < cam.span*.82) cam=fitCam({...focus,span:Math.max(focus.span*1.16,cam.span*.54)},compared,mapX,mapY,mapW*.84,mapH*.82,Math.max(4,cam.span*.54),6);
       }
+      const routeFit = trip && atlasRouteFit(trip.r.points,W,H,CY,{portrait:withFace,heading:showHeading});
+      if (routeFit) cam={...base,span:routeFit.span,lon:routeFit.lon,lat:routeFit.lat};
       const pr=projector(cam);
       drawFrame(t,{bare:true,clean:true,cam,noFace:true,noMarkers:true});
       // Reuse the elevation tile from the renderer but choose a stronger palette
@@ -2280,24 +2278,62 @@
       const bottom=c.createLinearGradient(0,H*.63,0,H);bottom.addColorStop(0,'#09162400');bottom.addColorStop(1,showHeading?'#071321f3':'#0713218e');c.fillStyle=bottom;c.fillRect(0,H*.63,W,H*.37);
 
       if(trip){
-        const points=trip.r.points.map(([x,y])=>pr.P(x,y)), A=points[0],B=points.at(-1);
-        if(points.length===2&&Math.hypot(B[0]-A[0],B[1]-A[1])>50)
-          arrowTo(c,A,B,variant%2?-.13:.13,21);
-        else if(points.length>2){
-          // Smooth corners locally. Keep the itinerary's waypoints rather than
-          // replacing it with a fictitious route to a few faraway countries.
-          c.beginPath();c.moveTo(...A);
+        const points=trip.r.points.map(([x,y])=>pr.P(x,y)), A=points[0], B=points.at(-1);
+        // A continuous, contrasted shaft with a head sized for the whole route,
+        // not for just the final (sometimes very short) hop.
+        const long=Math.hypot(B[0]-A[0],B[1]-A[1]), stroke=W*.014;
+        const clampY=y=>clamp(y,H*.23,H*(showHeading?.72:.88));
+        const samples=points.slice();
+        pinRing(c,A[0],A[1],'#ffdc83',17);
+        if(long>3&&points.length===2) {
+          const dx=B[0]-A[0],dy=B[1]-A[1],bx=(A[0]+B[0])/2,by=(A[1]+B[1])/2;
+          const sign=variant%2?-1:1, q=[clamp(bx-sign*dy*.22,W*.075,W*(withFace?.686:.93)),clampY(by+sign*dx*.22)];
+          const bend=((q[0]-bx)*(-dy)+(q[1]-by)*dx)/(long*long);
+          arrowTo(c,A,B,bend,stroke);
+          for(let i=1;i<8;i++){const t=i/8,u=1-t;samples.push([u*u*A[0]+2*u*t*q[0]+t*t*B[0],u*u*A[1]+2*u*t*q[1]+t*t*B[1]]);}
+        }else if(points.length>2){
+          c.save();c.beginPath();c.moveTo(...A);
           for(let i=1;i<points.length-1;i++){
             const a=points[i-1],b=points[i],d=points[i+1];
-            c.lineTo(lerp(a[0],b[0],.79),lerp(a[1],b[1],.79));c.quadraticCurveTo(...b,lerp(b[0],d[0],.21),lerp(b[1],d[1],.21));
+            c.lineTo(lerp(a[0],b[0],.80),lerp(a[1],b[1],.80));c.quadraticCurveTo(...b,lerp(b[0],d[0],.20),lerp(b[1],d[1],.20));
           }
-          const p=points.at(-2), f=Math.max(.56,1-95/(Math.hypot(B[0]-p[0],B[1]-p[1])||1)), head=[lerp(p[0],B[0],f),lerp(p[1],B[1],f)];
-          c.lineTo(...head);c.lineCap='round';c.strokeStyle='#122236';c.lineWidth=32;c.stroke();c.strokeStyle='#fff9e8';c.lineWidth=18;c.stroke();
-          if(Math.hypot(B[0]-head[0],B[1]-head[1])>13)arrowTo(c,head,B,0,23);
+          c.lineTo(...B);c.lineJoin='round';c.lineCap='round';
+          c.strokeStyle='#091829';c.lineWidth=stroke+18;c.stroke();c.strokeStyle='#fff9e8';c.lineWidth=stroke;c.stroke();
+          let k=points.length-2;while(k>0&&Math.hypot(B[0]-points[k][0],B[1]-points[k][1])<stroke*2.6)k--;
+          const p=points[k],len=Math.hypot(B[0]-p[0],B[1]-p[1]);
+          if(len>5){
+            const ux=(B[0]-p[0])/len,uy=(B[1]-p[1])/len,sz=Math.min(stroke*2.7,len+stroke*.7);
+            const v=[B[0]-ux*sz,B[1]-uy*sz],r=stroke*1.19;
+            c.beginPath();c.moveTo(B[0]+ux*stroke*.4,B[1]+uy*stroke*.4);
+            c.lineTo(v[0]-uy*r,v[1]+ux*r);c.lineTo(v[0]+uy*r,v[1]-ux*r);c.closePath();
+            c.strokeStyle='#091829';c.lineWidth=13;c.stroke();c.fillStyle='#fff9e8';c.fill();
+          }
+          c.restore();
+          for(let i=1;i<points.length;i++)for(let f=.25;f<1;f+=.25)samples.push([lerp(points[i-1][0],points[i][0],f),lerp(points[i-1][1],points[i][1],f)]);
         }
-        pinRing(c,A[0],A[1],'#ffdc83',16);pinRing(c,B[0],B[1],'#ffdc83',22);
-        if(trip.r.from)tag(c,trip.r.from,A[0],A[1]+45,1.1,34);
-        if(trip.r.to)tag(c,trip.r.to,B[0],B[1]+45,1.1,34);
+        const occupied=[];
+        const routeLabel=(name,pt)=>{
+          if(!name)return;
+          const label=String(name).trim().slice(0,31), size=36;
+          c.save();c.font=`700 ${size}px ${SERIF}`;const w=c.measureText(label.toUpperCase()).width+34;c.restore();
+          const boxW=w/2, maxX=W*(withFace?.72:.97), loY=H*.255,hiY=H*(showHeading?.748:.956);
+          const positions=[[0,69],[0,-69],[-(boxW+42),0],[boxW+42,0],[0,115],[0,-115]].map(([dx,dy])=>[clamp(pt[0]+dx,W*.025+boxW,maxX-boxW),clamp(pt[1]+dy,loY,hiY)]);
+          const dBox=([x,y],[a,b])=>Math.hypot(Math.max(0,Math.abs(x-a)-boxW),Math.max(0,Math.abs(y-b)-29));
+          const cost=p=>samples.reduce((sum,u)=>sum+Math.max(0,47-dBox(p,u)),0)+occupied.reduce((sum,[x,y,w2])=>sum+(Math.abs(p[0]-x)<boxW+w2+14&&Math.abs(p[1]-y)<70?1600:0),0)+Math.hypot(p[0]-pt[0],p[1]-pt[1])*.12;
+          positions.sort((a,b)=>cost(a)-cost(b));const [x,y]=positions[0];occupied.push([x,y,boxW]);tag(c,label,x,y,1,size);
+        };
+        if(!withFace&&routeFit?.span<1.2){
+          const ww=W*.185,hh=ww*H/W, ox=W*.78, oy=H*.04;
+          const center=trip.r.points[Math.floor(trip.r.points.length/2)];
+          const p2=projector({span:17,lon:center[0],lat:center[1]});
+          const pin=p2.P(center[0],center[1]);
+          c.save();c.translate(ox,oy);c.scale(ww/W,hh/H);
+          c.beginPath();c.rect(0,0,W,H);c.clip();c.fillStyle='#102641';c.fillRect(0,0,W,H);
+          c.fillStyle='#8496a4';c.fill(coarse(p2));c.strokeStyle='#c4d2dc';c.lineWidth=10;c.stroke(coarse(p2));
+          c.fillStyle='#ffdb72';c.strokeStyle='#102641';c.lineWidth=11;c.beginPath();c.arc(pin[0],pin[1],33,0,TAU);c.fill();c.stroke();
+          c.restore();c.strokeStyle='#bdd0dd';c.lineWidth=4;c.strokeRect(ox,oy,ww,hh);
+        }
+        routeLabel(trip.r.from,A);routeLabel(trip.r.to,B);
       }else{
         for(const [i,{r,pt:[x,y]}] of tags.slice(0,3).entries()){
           if(x<175||y<H*.24||x>W*(withFace?.63:.89)||y>H*.77)continue;
@@ -2306,10 +2342,11 @@
         }
       }
       if(range){
-        const markX=W*(withFace?.27:.30), endX=W*(withFace?.54:.69);
-        bigYear(c,pair.old.year,markX,H*.21,{maxW:W*.28,maxSize:169,rot:-.055});
-        bigYear(c,main.year,endX,H*.22,{maxW:W*.28,maxSize:182,gold:true,rot:.025});
-        bigWord(c,'→',(markX+endX)/2,H*.184,{maxW:90,maxSize:69});
+        const markX=W*(withFace?.186:.23), endX=W*(withFace?.61:.78), mid=(markX+endX)/2;
+        const gap=W*(withFace?.068:.115);
+        arrowTo(c,[mid-gap,H*.132],[mid+gap,H*.132],0,W*.013);
+        bigYear(c,pair.old.year,markX,H*.21,{maxW:W*.25,maxSize:169,rot:-.045});
+        bigYear(c,main.year,endX,H*.21,{maxW:W*.25,maxSize:182,gold:true,rot:.025});
       }else{
         bigYear(c,main.year,W*.145,H*.155,{maxW:W*.25,maxSize:136,gold:!!trip,rot:-.035});
       }
@@ -2331,12 +2368,17 @@
       c.restore();
       return true;
     }
-    // Ảnh bìa theo dạng chủ đề: chiến tranh / đế chế / triều đại / lịch sử quốc gia → «Chiến dịch» (bản đồ tối, mũi tên to, câu hỏi How/Why, chân dung nếu có);
+    // Ảnh bìa theo dạng chủ đề: chiến tranh / đế chế / triều đại / lịch sử quốc gia → «Chiến dịch» (bản đồ tối, mũi tên chỉ vùng chính, câu hỏi How/Why, chân dung nếu có);
     // chiến tranh không vẽ được «Chiến dịch» → «Đối đầu» (hai phe, «VS»); độc lập / cổ đại / khám phá hoặc không có chỗ vẽ mũi tên → «Trước / Sau». Trả về tên kiểu đã vẽ.
     const CAMPAIGN = ['war', 'empire', 'dynasty', 'country'];
     // opts.variant (số lần đã bấm «Tạo lại thumbnail», 0 = lần đầu): đổi kiểu (Chiến dịch → [Đối đầu] → Trước / Sau), rồi trong từng kiểu đổi giai đoạn, bên đặt chân dung, tông màu.
     function drawThumbnail(opts = {}) {
       const kind = tl && tl.kind, n = Math.max(0, Math.floor(Number(opts.variant) || 0));
+      if(tl?.thumbStyle==='zoom'){
+        const routeMode=['migration','trade','journey'].includes(tl.storyMode);
+        if(!routeMode && CAMPAIGN.includes(kind) && drawCampaign(opts.portrait,0))return 'zoom';
+        if(drawAtlas(opts.portrait,n))return 'atlas';
+      }
       if(tl?.thumbStyle==='atlas' && drawAtlas(opts.portrait,n))return 'atlas';
       const tries = [];
       if (CAMPAIGN.includes(kind)) tries.push(['campaign', v => drawCampaign(opts.portrait, v)]);
@@ -2348,5 +2390,5 @@
     }
     return { setTimeline, setChibis, setPhotos, drawFrame, drawStill, drawThumbnail, stillTime, stats, projector, moodOf: (r, idx) => reaction(r, idx), profile: p => { profile = p; }, get timeline() { return tl; } };
   }
-  return { create, FONT: SERIF, GROW, FINE_SPAN, pigment, titleLayout, cutBackground };
+  return { create, FONT: SERIF, GROW, FINE_SPAN, pigment, titleLayout, cutBackground, atlasRouteFit };
 });

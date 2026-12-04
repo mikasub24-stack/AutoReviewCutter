@@ -280,7 +280,7 @@ function createMapService({ getSettings = () => ({}), voice = null, ensureAllowe
     const { script } = Plan.normalizeScript(rawScript, g);
     if (!script.eras.length) throw Error('Kịch bản chưa có giai đoạn nào.');
     const timeline = Plan.compile(script, g, { durations: [], fps: FPS });
-    if(thumbStyle==='atlas')timeline.thumbStyle='atlas';
+    if(['atlas','zoom'].includes(thumbStyle)) timeline.thumbStyle=thumbStyle;
     let buffer = null, style = '';
     for (const quality of [.92, .86, .8, .72, .64]) {
       const shot = await renderStill({ timeline, raw: await raw(), quality, portrait, variant });
