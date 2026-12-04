@@ -68,6 +68,10 @@ english.GetData=Tải luôn dữ liệu cần thiết ngay khi cài (khoảng 3�
 Name: "getdata"; Description: "{cm:GetData}"; GroupDescription: "{cm:DataGroup}"
 Name: "desktopicon"; Description: "{cm:DesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
 
+[InstallDelete]
+; Remove only the broken optional namespace left by 2.5.68, never user data.
+Type: filesandordirs; Name: "{app}\_internal\backports\zstd"
+
 [Files]
 Source: "dist\{#AppSlug}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 

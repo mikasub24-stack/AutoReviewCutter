@@ -60,10 +60,14 @@ jobs:
           $data = Join-Path $env:USERPROFILE 'AutoStudioData'
           New-Item -ItemType Directory -Force $data | Out-Null
           Set-Content -Encoding ascii -Path "$data\upgrade-keep.txt" -Value 'retain-user-data'
+          '{"rate":1.17,"update_auto":false}' | Set-Content -Encoding utf8NoBOM "$data\settings.json"
+          $stale = Join-Path $target '_internal\backports\zstd'
+          New-Item -ItemType Directory -Force $stale | Out-Null
+          Set-Content -Encoding ascii -Path "$stale\stale-package-fixture.txt" -Value 'old incomplete dependency'
           $target | Out-File -FilePath "$env:RUNNER_TEMP\autostudio-upgrade-target.txt" -Encoding ascii
       - name: Package Windows app
         run: |
-          python -m PyInstaller --noconfirm --clean --noconsole --icon autostudio.ico --distpath dist --name AutoStudio --add-data "edit_assets;edit_assets" --add-data "ninhdon/ref;ninhdon/ref" --collect-all pycapcut --collect-all pymediainfo --collect-all rapidocr_onnxruntime --collect-all onnxruntime --collect-all faster_whisper --collect-all ctranslate2 --collect-all av --collect-all huggingface_hub --collect-all tokenizers --collect-all fastembed --collect-all yt_dlp_ejs --collect-all Cryptodome --collect-all playwright --collect-all edge_tts --collect-all certifi --collect-submodules capcut_tts_api --collect-submodules subvoice --collect-submodules smartcut --collect-submodules ninhdon --collect-submodules datahub --collect-submodules selfupdate --collect-submodules ytdl --collect-submodules yt_dlp --hidden-import cv2 --hidden-import yaml --hidden-import shapely --hidden-import pyclipper app.py
+          python -m PyInstaller --noconfirm --clean --noconsole --exclude-module backports.zstd --icon autostudio.ico --distpath dist --name AutoStudio --add-data "edit_assets;edit_assets" --add-data "ninhdon/ref;ninhdon/ref" --collect-all pycapcut --collect-all pymediainfo --collect-all rapidocr_onnxruntime --collect-all onnxruntime --collect-all faster_whisper --collect-all ctranslate2 --collect-all av --collect-all huggingface_hub --collect-all tokenizers --collect-all fastembed --collect-all yt_dlp_ejs --collect-all Cryptodome --collect-all playwright --collect-all edge_tts --collect-all certifi --collect-submodules capcut_tts_api --collect-submodules subvoice --collect-submodules smartcut --collect-submodules ninhdon --collect-submodules datahub --collect-submodules selfupdate --collect-submodules ytdl --collect-submodules yt_dlp --hidden-import cv2 --hidden-import yaml --hidden-import shapely --hidden-import pyclipper app.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Copy-Item Voice.json,device.json.example,autostudio.ico,NOTICE.txt,README.txt,HUONG_DAN_EDIT.txt dist/AutoStudio/
           if (-not (Test-Path dist/AutoStudio/AutoStudio.exe)) { throw "Missing packaged app" }
@@ -74,9 +78,9 @@ jobs:
             choco install innosetup -y --no-progress
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
-          & $iscc /Qp "/DAppVer=2.5.68" installer.iss
+          & $iscc /Qp "/DAppVer=2.5.69" installer.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $setup = (Resolve-Path "dist\AutoStudio_Setup_2.5.68.exe").Path
+          $setup = (Resolve-Path "dist\AutoStudio_Setup_2.5.69.exe").Path
           $target = (Get-Content "$env:RUNNER_TEMP\autostudio-upgrade-target.txt" -Raw).Trim()
           $installed = Start-Process -PassThru -FilePath $setup -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART"
           if (!$installed.WaitForExit(180000)) { $installed.Kill(); throw "Upgrade installer timed out" }
@@ -86,8 +90,16 @@ jobs:
           if (!(Test-Path "$target\_internal\edit_assets")) { throw "Setup did not upgrade the previous install path" }
           $uninstallKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{4637A9DB-628F-4B48-9409-E1B4174241BE}_is1'
           $version = (Get-ItemProperty -LiteralPath $uninstallKey -Name DisplayVersion).DisplayVersion
-          if ($version -ne '2.5.68') { throw "Existing uninstall registration was not upgraded" }
+          if ($version -ne '2.5.69') { throw "Existing uninstall registration was not upgraded" }
           Get-Process -Name AutoStudio -ErrorAction SilentlyContinue | Stop-Process -Force
+          if (Test-Path "$target\_internal\backports\zstd") { throw "Incomplete optional zstd package still present" }
+          $env:AUTOSTUDIO_NOSPLASH = '1'
+          $boot = "$env:RUNNER_TEMP\AutoStudio-startup.ok"
+          $real = Start-Process -PassThru -FilePath "$target\AutoStudio.exe" -ArgumentList @("--startup-smoke",$boot)
+          if (!$real.WaitForExit(90000)) { $real.Kill(); throw "Installed main app did not reach Edit" }
+          if ($real.ExitCode -ne 0 -or !(Test-Path $boot)) { throw "Installed main app failed at startup" }
+          Get-Content $boot
+
           $smoke = "$env:RUNNER_TEMP\Edit-studio-installed.png"
           $app = Start-Process -PassThru -FilePath "$target\AutoStudio.exe" -ArgumentList @("--edit-smoke",$smoke)
           if (!$app.WaitForExit(120000)) { $app.Kill(); throw "Installed Edit smoke timed out" }
@@ -96,9 +108,10 @@ jobs:
       - name: Upload Windows installer and verified screenshot
         uses: actions/upload-artifact@v4
         with:
-          name: AutoStudio-2.5.68-Windows-Upgrade
+          name: AutoStudio-2.5.69-Windows-Upgrade
           if-no-files-found: error
           path: |
-            AutoStudioMac/dist/AutoStudio_Setup_2.5.68.exe
+            AutoStudioMac/dist/AutoStudio_Setup_2.5.69.exe
             ${{ runner.temp }}/Edit-studio-installed.png
             ${{ runner.temp }}/Edit-studio-installed.png.ok
+            ${{ runner.temp }}/AutoStudio-startup.ok

@@ -1,5 +1,5 @@
-AUTO STUDIO 2.5.68 — TAB EDIT
-Chạy AutoStudio_Setup_2.5.68.exe để cập nhật tại chỗ từ bộ cài Auto Studio chính.
+AUTO STUDIO 2.5.69 — TAB EDIT
+Chạy AutoStudio_Setup_2.5.69.exe để cập nhật tại chỗ từ bộ cài Auto Studio chính.
 Lưu công việc và thoát bản đang chạy trước khi cập nhật.
 Giữ nguyên thư mục cài đặt đã dùng, các thiết lập và dữ liệu AutoStudioData.
 Mở Auto Studio từ Start Menu. Tab Edit nằm ngay trong cửa sổ chính.

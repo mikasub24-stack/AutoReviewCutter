@@ -19,7 +19,7 @@ if __name__ == "__main__" and "--hub-task" in sys.argv:           # tien trinh c
 if __name__ == "__main__" and "--hub-install-all" in sys.argv:    # Setup.exe goi luc cai: tai het du lieu can thiet, khong mo giao dien, ghi tien do ra tep
     import datahub.installall
     sys.exit(datahub.installall.main(sys.argv))
-if __name__ == "__main__" and "--selftest" not in sys.argv:       # CHI MO MOT cua so: mo lan nua thi bao 'da mo roi' roi thoat (xem singleinst.py)
+if __name__ == "__main__" and "--selftest" not in sys.argv and "--startup-smoke" not in sys.argv:  # CHI MO MOT cua so: mo lan nua thi bao 'da mo roi' roi thoat (xem singleinst.py)
     import singleinst
     singleinst.guard(wait=20.0 if "--after-restart" in sys.argv else 1.5)
 try:
@@ -2666,6 +2666,23 @@ if __name__ == "__main__":
     if "--selftest" in sys.argv:                       # kiem tra ban dong goi/bien dich (xem selftest.py)
         import selftest
         sys.exit(selftest.run(App))
+    if len(sys.argv) == 3 and sys.argv[1] == "--startup-smoke":
+        # Verify the real App constructor (including eng.Engine and settings)
+        # and the normal sidebar route from Lồng tiếng to Edit on installed Windows.
+        root = App()
+        try:
+            root.update_idletasks()
+            assert root.tab == "tts" and "edit" in root.nav
+            assert abs(float(root.cfg["rate"]) - 1.17) < 1e-9
+            root.show_tab("edit")
+            root.update_idletasks()
+            assert root.tab == "edit" and len(root.views["edit"].page.tiles) == 12
+            with open(sys.argv[2], "w", encoding="utf-8") as report:
+                json.dump({"version": appinfo.VERSION, "tab": root.tab,
+                           "retained_rate": root.cfg["rate"], "window": root.title()}, report)
+        finally:
+            root.destroy()
+        sys.exit(0)
     App().mainloop()
 
 

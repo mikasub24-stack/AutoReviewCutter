@@ -84,7 +84,7 @@ if exist dist_pi rmdir /s /q dist_pi
 if exist %APPSLUG%.spec del /q %APPSLUG%.spec
 echo.
 echo ===== Dong goi bang PyInstaller - vai phut =====
-python -m PyInstaller --noconfirm --clean --noconsole --icon autostudio.ico --distpath dist_pi --workpath build_pi --name %APPSLUG% ^
+python -m PyInstaller --noconfirm --clean --noconsole --exclude-module backports.zstd --icon autostudio.ico --distpath dist_pi --workpath build_pi --name %APPSLUG% ^
   --collect-all pycapcut --collect-all pymediainfo --collect-all rapidocr_onnxruntime --collect-all onnxruntime --collect-all playwright ^
   --collect-submodules capcut_tts_api --collect-submodules subvoice --collect-submodules smartcut --collect-submodules ninhdon ^
   --collect-submodules datahub --collect-submodules selfupdate --collect-submodules ytdl ^

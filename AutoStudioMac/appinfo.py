@@ -7,7 +7,7 @@ NAME = "Auto Studio"
 SLUG = "AutoStudio"                           # ten tep / thu muc / exe (khong dau cach)
 TAGLINE = "Dịch · Lồng tiếng · Khớp hình"
 SUBTITLE = "Giọng CapCut theo tệp SRT, chèn thẳng vào project, tự căn chỉnh video theo lời đọc"
-VERSION = "2.5.68"
+VERSION = "2.5.69"
 OLD_NAMES = ("CapCutTTS",)                    # ten cu: thu muc du lieu cu duoc chuyen sang ten moi lan dau chay
 TRACK = "TTS_CapCut"                          # ten track audio trong CapCut (giu nguyen de project cu van nhan ra)
 BAK_TAG = ".bak_autostudio_"                     # duoi ban sao luu draft_content.json
@@ -40,6 +40,7 @@ def self_cmd(args=()):
 
 # Lich su phien ban (moi nhat truoc). Hien trong hop thoai 'Có gì mới' va ghi vao README.
 CHANGELOG = [
+    ("2.5.69", ["SỬA: Bộ cài Windows không còn dừng lúc mở do thư viện giải nén HTTP được đóng gói thiếu. Giữ nguyên cấu hình, dự án và tab Edit."]),
     ("2.5.68", ["MỚI: Tab Edit dựng video ngay trong Auto Studio, nhận trực tiếp giọng và phụ đề từ Lồng tiếng CapCut.", "Bộ cài cập nhật tại chỗ, giữ thư mục AutoStudioData và thiết lập hiện có."]),
     ("2.5.65", [
         "SỬA (SmartCut «Cắt theo lời review»): MỌI CẢNH lấy từ video gốc dài 2–4 giây, KHÔNG BAO GIỜ tới 5 giây (đoạn liền dài dễ bị quét bản quyền). Cả ba mức «Nhịp cắt» đều nằm trong 2–4 giây: Nhanh hay ~2,4 giây, Vừa ~3 giây, Chậm ~3,6 giây. Trước đây Nhanh 0,8–3,2, Vừa 1,2–4,2, Chậm 2,0–5,0 giây, và đoạn cuối audio có thể bị gộp thành một cảnh dài tới 5,2 giây — nay đoạn cuối được chia lại để vẫn trong 2–4 giây. Chỗ cắt vẫn rơi vào chỗ người đọc ngắt hơi / dấu câu; chỗ không có ngắt hơi thì chia đều.",
