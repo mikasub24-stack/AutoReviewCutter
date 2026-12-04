@@ -62,7 +62,7 @@ APP_DIR = audio.APP_DIR
 SETTINGS = os.path.join(DATA, "settings.json")
 LANG_NAMES = {"vi-VN": "Tiếng Việt", "en-US": "Tiếng Anh (Mỹ)", "ja-JP": "Tiếng Nhật", "zh-CN": "Tiếng Trung", "es-ES": "Tiếng Tây Ban Nha", "th-TH": "Tiếng Thái",
               "id-ID": "Tiếng Indonesia", "pt-BR": "Tiếng Bồ Đào Nha (Brazil)", "fr-FR": "Tiếng Pháp", "de-DE": "Tiếng Đức", "ko-KR": "Tiếng Hàn"}
-MODES = [("insert", "Chèn vào project đã chọn"), ("new", "Tạo project mới"), ("none", "Chỉ xuất file audio")]
+MODES = [("insert", "Chèn vào project đã chọn"), ("new", "Tạo project mới"), ("none", "Chỉ xuất file audio"), ("edit", "Chuyển sang Edit video")]
 XL_MODES = [("both", "Chữ + giọng"), ("audio", "Chỉ giọng"), ("text", "Chỉ chữ")]
 XL_HINT = {"both": "Đọc giọng và thêm phụ đề (chữ) từ SRT vào project.", "audio": "Chỉ đọc giọng, không thêm chữ.",
            "text": "Chỉ thêm phụ đề (chữ) từ SRT — KHÔNG đọc giọng, không cần mạng / ffmpeg."}
@@ -648,7 +648,9 @@ class App(tk.Tk):
         self.go1 = Btn(r, "▶   Chuyển thành giọng nói", lambda: self.start_text(False), kind="primary", padx=24, pady=9)
         self.go1.pack(side="left")
         Btn(r, "📂  Mở thư mục", lambda: self.open_dir(self.v_folder.get()), kind="soft", pady=9).pack(side="left", padx=10)
-        self.lane_btns["text"] = [self.go1]
+        editgo = Btn(r, "Tạo giọng → Edit", lambda: self.start_text(False, to_edit=True), kind="soft", pady=9)
+        editgo.pack(side="left", padx=5)
+        self.lane_btns["text"] = [self.go1, editgo]
         self.strips["text"] = Strip(p, ST_TEXT, LANES["text"][1], lambda: self.stop_lane("text"))
         self.strips["text"].pack(fill="x", pady=(12, 0))
 
@@ -1946,7 +1948,17 @@ class App(tk.Tk):
         self.launch("voice", "Kiểm tra kết nối", fn, need_engine=True, start_text="Đang thử các giọng CapCut…")
 
     # ------------------------------------------------------------ muc 1
-    def start_text(self, preview=False):
+    def send_to_edit(self, audio_path, cues=None, source_gain=None, gain=1.0):
+        self.show_tab("edit")
+        view = self.views.get("edit")
+        if self.tab != "edit" or not view or not view.page:
+            return
+        try:
+            view.page.import_tts(audio_path, cues, source_gain, gain=gain)
+        except Exception as exc:
+            messagebox.showerror("Edit video", "Không thêm được giọng đã tạo vào Edit:\n%s" % exc, parent=self)
+
+    def start_text(self, preview=False, to_edit=False):
         text = self.txt.get("1.0", "end").strip()
         if not text:
             messagebox.showinfo("Trống", "Hãy nhập hoặc dán văn bản.")
@@ -1969,6 +1981,8 @@ class App(tk.Tk):
         def fn(job):
             out, msg = jobs.run_text(job.engine, text, c["voice"], c["rate"], sgap, gap, c["limit"], out_dir, base, fmt, c["workers"], c["trim"], job.prog, job.cancel, None, pitch=c["pitch"], link=c["link"])
             job.done(out, msg)
+            if to_edit and out and os.path.isfile(out):
+                job.call(lambda: self.send_to_edit(out))
         self.launch("text", "Đọc văn bản", fn, ST_TEXT, need_engine=True, start_text="Đang chuẩn bị đọc…")
 
     # ------------------------------------------------------------ muc 2: SRT + project
@@ -2187,7 +2201,7 @@ class App(tk.Tk):
             return
         mode, xl = self.v_mode.get(), self.v_xl.get()
         want_audio = xl in ("both", "audio")                 # "Chi chu" = khong doc giong
-        if not want_audio and mode == "none":
+        if not want_audio and mode in ("none", "edit"):
             messagebox.showinfo("“Chỉ chữ” cần project", "“Chỉ chữ” thêm phụ đề vào project CapCut nên cần chọn “Chèn vào project đã chọn” hoặc “Tạo project mới”.\n"
                                 "(“Chỉ xuất file audio” không có chữ để thêm.)")
             return
@@ -2242,7 +2256,9 @@ class App(tk.Tk):
         c = self.common()
         o = dict(limit=c["limit"], trim=c["trim"], workers=c["workers"], max_speed=1.0, min_gap=0.0,
                  fmt=(self.v_fmt.get() or "mp3"), pitch=c["pitch"], link=c["link"])
-        o["clips"] = mode != "none" and bool(self.v_split.get())
+        o["clips"] = mode in ("insert", "new") and bool(self.v_split.get())
+        if mode == "edit":
+            o["mix_fmt"] = "wav"  # Consistent cue timing; speed/pitch baked by the existing voice engine.
         if mode in ("insert", "new") and not o["clips"]:      # ca bai la MOT file dai chen vao CapCut: dung WAV (mp3 VBR dai bi CapCut tua lech, thoai chay som hon song am / phu de)
             o["mix_fmt"] = "wav"
         spd, db_t, db_s = self.audio_params()
@@ -2253,8 +2269,8 @@ class App(tk.Tk):
             o["voices"] = voices
             if clone is not None:
                 o["clone"] = clone
-        subs = mode != "none" and xl in ("both", "text")
-        cover_on = mode != "none" and self.cover_mode() != "off"
+        subs = mode in ("insert", "new") and xl in ("both", "text")
+        cover_on = mode in ("insert", "new") and self.cover_mode() != "off"
         sub_style = None
         if subs or cover_on:                                 # kieu chu / vi tri / vung che chi can khi co chu hoac co lop che
             sub_style = self.sub_style()
@@ -2336,7 +2352,12 @@ class App(tk.Tk):
                 else:
                     pth = projects.create_project(drafts, srt_name + " TTS", pieces, srt_norm, subs, log=job.log, sub=sub_style, vfx=c.get("vfx"), tvol=vol_t, issues=issues)
                     msg += "\nĐã tạo project mới: %s. KHÔNG xóa thư mục: %s" % (os.path.basename(pth), r["dir"])
-            if mode == "none" and c.get("vfx"):
+            if mode == "edit":
+                edit_cues = [dict(start=x["start"], end=x["end"], text=x["text"]) for x in cues] if xl == "both" else None
+                # No manipulation of CapCut drafts, and no CapCut-only filter is claimed in local export.
+                job.call(lambda: self.send_to_edit(r["mix"], edit_cues, svol, vol_t))
+                msg += "\nĐã gửi giọng và phần chữ đã chọn sang Edit video."
+            if mode in ("none", "edit") and c.get("vfx"):
                 msg += "\n(Hiệu ứng giọng chỉ áp khi chèn vào project CapCut — file audio này là giọng gốc.)"
             if st["failed"]:
                 msg += "\n⚠ %d câu lỗi (xem bao_cao.txt)." % st["failed"]
@@ -2641,3 +2662,4 @@ if __name__ == "__main__":
         import selftest
         sys.exit(selftest.run(App))
     App().mainloop()
+

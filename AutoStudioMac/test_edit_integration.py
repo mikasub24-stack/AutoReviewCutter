@@ -1,0 +1,30 @@
+import ast
+from pathlib import Path
+from types import SimpleNamespace
+import unittest
+
+ROOT=Path(__file__).parent
+class RouteTests(unittest.TestCase):
+    def test_handoff_sets_edit_and_passes_all_fields(self):
+        tree=ast.parse((ROOT/"app.py").read_text(encoding="utf8"))
+        fn=next(f for f in ast.walk(tree) if isinstance(f,ast.FunctionDef) and f.name=="send_to_edit")
+        ns={"messagebox":SimpleNamespace(showerror=lambda *a,**kw:self.fail(str(a)))}
+        exec(compile(ast.Module(body=[fn],type_ignores=[]),"app.py","exec"),ns)
+        calls=[]; page=SimpleNamespace(import_tts=lambda *a,**kw:calls.append((a,kw)))
+        app=SimpleNamespace(tab="tts",views={"edit":SimpleNamespace(page=page)})
+        app.show_tab=lambda key:setattr(app,"tab",key)
+        cue=[dict(start=1,end=3,text="Tiếng Việt")]
+        ns["send_to_edit"](app,"voice.wav",cue,.3,1.2)
+        self.assertEqual(app.tab,"edit")
+        self.assertEqual(calls,[(("voice.wav",cue,.3),dict(gain=1.2))])
+    def test_tab_and_both_tts_routes_and_no_draft_write(self):
+        app=(ROOT/"app.py").read_text(encoding="utf8")
+        tabs=(ROOT/"tabs.py").read_text(encoding="utf8")
+        self.assertIn('Tool("edit",',tabs)
+        self.assertIn('self.start_text(False, to_edit=True)',app)
+        self.assertIn('self.send_to_edit(r["mix"], edit_cues, svol, vol_t)',app)
+        self.assertIn('o["clips"] = mode in ("insert", "new")',app)
+        for f in ("edit_tab.py","edit_render.py"):
+            code=(ROOT/f).read_text(encoding="utf8")
+            ast.parse(code)
+            self.assertNotIn("draft_content.json",code)

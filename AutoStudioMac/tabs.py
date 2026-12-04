@@ -24,6 +24,7 @@ import importlib, os, re, traceback
 from collections import namedtuple
 
 import tools
+import edit_tab  # Includes the lazy Editor page in Windows builds.
 
 Tool = namedtuple("Tool", "key label group source")      # source: "builtin" | "suite" (trang SubVoice) | ten module cua tab (vd "smartcut.tab")
 
@@ -34,6 +35,7 @@ TOOLS = [
     Tool("extract", "🎞  Quét hardsub (OCR)", "CÔNG CỤ", "suite"),
     Tool("ninhdon", "🗣  Trình đọc văn bản", "CÔNG CỤ", "ninhdon.tab"),
     Tool("smartcut", "✂  SmartCut", "CÔNG CỤ", "smartcut.tab"),
+    Tool("edit", "🎞  Edit video", "CÔNG CỤ", "edit_tab"),
     Tool("ytdl", "📥  Tải video", "CÔNG CỤ", "ytdl.hub"),
     Tool("data", "⬇  Tải dữ liệu cần thiết", "HỆ THỐNG", "datahub.tab"),
     Tool("update", "🔄  Cập nhật phần mềm", "HỆ THỐNG", "selfupdate.tab"),
@@ -150,3 +152,4 @@ class PluginView:
                     engine.log("%s.%s loi:\n%s" % (self.tool.key, name, traceback.format_exc()))
                 except Exception:
                     pass
+
