@@ -126,7 +126,7 @@ def main(out):
     root = A.App()
     sw, sh = root.winfo_screenwidth(), root.winfo_screenheight()
     log.append("screen %dx%d" % (sw, sh))
-    root.geometry("%dx%d+0+0" % (sw - 4, sh - 56))                        # vua man hinh may chu CI (thanh tac vu chiem ~48 px)
+    root.geometry("%dx%d+0+0" % (sw - 4, sh - 100))                        # vua man hinh may chu CI (thanh tac vu chiem ~48 px)
     root.update()
     with tempfile.TemporaryDirectory() as t:
         d = Path(t)
@@ -150,6 +150,21 @@ def main(out):
                 log.append("%s ok" % key)
             except Exception:
                 log.append("%s FAIL\n%s" % (key, traceback.format_exc()))
+        try:                                                                 # may tinh xach 1366x768: kiem tra trang Edit con vua khong
+            set_resolution(log, 1366, 768)
+            root.update()
+            sw, sh = root.winfo_screenwidth(), root.winfo_screenheight()
+            log.append("screen now %dx%d" % (sw, sh))
+            root.geometry("%dx%d+0+0" % (sw - 4, sh - 100))
+            root.show_tab("edit")
+            for _ in range(12):
+                root.update(); time.sleep(.1)
+            root.views["edit"].page.refresh()
+            root.update()
+            grab(root, out / "edit_1366.png")
+            log.append("edit_1366 ok")
+        except Exception:
+            log.append("edit_1366 FAIL\n" + traceback.format_exc())
     (out / "log.txt").write_text("\n".join(log), encoding="utf-8")
     root.destroy()
 

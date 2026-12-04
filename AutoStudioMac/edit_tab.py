@@ -14,7 +14,7 @@ import theme as T
 # Mau + chu lay tu theme.py (dung chung voi cac tab khac, doi o tab «Giao dien» la Edit doi theo)
 BG=T.BG; PANEL=T.PANEL; PANEL2=T.PANEL2; INPUT=T.INPUT; WHITE=T.TEXT; MUTED=T.MUTED; MINT=T.ACCENT; BORDER=T.BORDER
 UI=osx.UI
-FONT=(UI,9); FONTB=(UI,9,"bold"); FONTS=(UI,8); CAPTION=(UI,10,"bold")
+FONT=T.FONT; FONTB=T.FONTB; FONTS=T.FONTS; CAPTION=(UI,10,"bold")
 KINDS={"blur":"Che mờ","image":"Ảnh / logo","text":"Chữ / SRT","audio":"Âm thanh"}
 
 def timeline_window(total,left,zoom,anchor,factor=1.):
@@ -47,12 +47,14 @@ class Page(tk.Frame):
         style.configure("Edit.Horizontal.TScale",background=T.ACCENT,troughcolor=INPUT,bordercolor=BORDER,lightcolor=T.ACCENT,darkcolor=T.ACCENT,gripcount=0)
         style.map("Edit.Horizontal.TScale",background=[("active",T.ACCENT_H)])
         title=tk.Frame(self,bg=BG);title.pack(fill="x",padx=12,pady=(8,2))
-        tk.Label(title,text="Edit video",font=T.FONTH,bg=BG,fg=WHITE).pack(side="left")
-        tk.Label(title,text="giọng TTS · phụ đề · logo · xuất MP4 ngay trong Auto Studio",font=FONTS,bg=BG,fg=MUTED).pack(side="left",padx=14,pady=(7,0))
-        self.frame_info=tk.Label(title,bg=BG,fg=MUTED,font=FONTS);self.frame_info.pack(side="right")
+        titles=tk.Frame(title,bg=BG);titles.pack(side="left")
+        tk.Label(titles,text="Edit video",font=T.FONTH,bg=BG,fg=WHITE,anchor="w").pack(anchor="w")
+        tk.Label(titles,text="giọng TTS · phụ đề · logo · xuất MP4 ngay trong Auto Studio",font=FONTS,bg=BG,fg=MUTED,anchor="w").pack(anchor="w")
+        self.frame_info=tk.Label(title,bg=BG,fg=MUTED,font=FONTS);self.frame_info.pack(side="right",anchor="s",pady=(0,3))
         bar=tk.Frame(self,bg=PANEL,highlightbackground=BORDER,highlightthickness=1);bar.pack(fill="x",padx=10,pady=(2,6))
         head=tk.Frame(bar,bg=PANEL);head.pack(fill="x",padx=8,pady=6)
         sep=lambda:tk.Frame(head,bg=BORDER,width=1).pack(side="left",fill="y",padx=7,pady=2)
+        self._button(head,"⚡ Xuất MP4",self.export,accent=True).pack(side="right",padx=2)
         self._menu(head,"Tệp",[("Mở bản dựng…",self.load),("Lưu bản dựng…",self.save),("Khung hình và FPS…",self.canvas_settings),("Âm lượng video…",self.source_gain)]).pack(side="left",padx=2)
         sep()
         self._button(head,"＋ Video",self.add_video).pack(side="left",padx=2)
@@ -62,7 +64,6 @@ class Page(tk.Frame):
         self.scan_button=self._button(head,"Dò sub",self.scan_subs);self.scan_button.pack(side="left",padx=2)
         self._button(head,"↶ Hoàn tác",self.do_undo).pack(side="left",padx=2)
         self._menu(head,"Bố cục",[("Ẩn/hiện thư viện",lambda:self.toggle_side("media")),("Ẩn/hiện thuộc tính",lambda:self.toggle_side("inspector")),("Khung xem lớn",self.focus_layout),("Khôi phục bố cục",self.reset_layout)]).pack(side="left",padx=2)
-        self._button(head,"⚡ Xuất MP4",self.export,accent=True).pack(side="right",padx=2)
         self.stop_btn=self._button(head,"Dừng xuất",self.stop);self.stop_btn.configure(state="disabled")
         self.ocrbar=tk.Frame(self,bg=PANEL,highlightbackground=BORDER,highlightthickness=1)
         tk.Label(self.ocrbar,text="Đề xuất che mờ",bg=PANEL,fg=MINT,font=FONTB,padx=9,pady=3).pack(side="left")
@@ -102,7 +103,7 @@ class Page(tk.Frame):
         self.inspect()
         self.clock()
     def _button(self,parent,label,action,accent=False):
-        return T.Btn(parent,label,action,kind="primary" if accent else "soft",padx=11 if accent else 9,pady=4,font=T.FONTB if accent else FONTB)
+        return T.Btn(parent,label,action,kind="primary" if accent else "soft",padx=12 if accent else 10,pady=5,font=T.FONTB)
     def _popup(self,menu,button):
         try:menu.tk_popup(button.winfo_rootx(),button.winfo_rooty()+button.winfo_height()+2)
         finally:menu.grab_release()
@@ -111,7 +112,7 @@ class Page(tk.Frame):
     def _menu(self,parent,label,items):
         m=self._new_menu()
         for n,action in items:m.add_command(label=n,command=action)
-        w=T.Btn(parent,label+"  ▾",None,kind="soft",padx=10,pady=4,font=FONTB)
+        w=T.Btn(parent,label+"  ▾",None,kind="soft",padx=11,pady=5,font=FONTB)
         w.configure(command=lambda:self._popup(m,w))
         return w
     def toggle_side(self,which):
@@ -119,9 +120,9 @@ class Page(tk.Frame):
         if str(item) in tuple(map(str,self.sides.panes())):
             self.sides.forget(item)
         elif which=="media":
-            self.sides.add(item,minsize=110,width=168,stretch="never",before=self.writer)
+            self.sides.add(item,minsize=120,width=200,stretch="never",before=self.writer)
         else:
-            self.sides.add(item,minsize=200,width=244,stretch="never",after=self.writer)
+            self.sides.add(item,minsize=240,width=300,stretch="never",after=self.writer)
     def focus_layout(self):
         for item in (self.media,self.inspector):
             if str(item) in tuple(map(str,self.sides.panes())):self.sides.forget(item)
@@ -131,9 +132,9 @@ class Page(tk.Frame):
         self.update_idletasks()
         self.dock.sash_place(0,0,max(120,self.dock.winfo_height()-182))
         total=self.sides.winfo_width()
-        if total>580:
-            self.sides.sash_place(0,168,0)
-            self.sides.sash_place(1,max(395,total-250),0)
+        if total>700:
+            self.sides.sash_place(0,200,0)
+            self.sides.sash_place(1,max(470,total-308),0)
     def canvas_settings(self):
         w=tk.Toplevel(self);w.title("Khung hình và FPS");w.transient(self.winfo_toplevel());w.configure(bg=BG)
         a=tk.StringVar(w,self.p["size"]);b=tk.StringVar(w,str(self.p["fps"]))
@@ -147,25 +148,25 @@ class Page(tk.Frame):
     def make_workarea(self):
         main=self.sides=tk.PanedWindow(self.dock,orient=tk.HORIZONTAL,bd=0,bg=BG,sashwidth=8,sashrelief="flat",opaqueresize=True)
         self.dock.add(main,minsize=155,stretch="always")
-        self.media=tk.Frame(main,bg=PANEL,width=168,highlightbackground=BORDER,highlightthickness=1)
+        self.media=tk.Frame(main,bg=PANEL,width=200,highlightbackground=BORDER,highlightthickness=1)
         self.media.pack_propagate(False)
-        main.add(self.media,minsize=110,width=168,stretch="never")
+        main.add(self.media,minsize=120,width=200,stretch="never")
         tk.Label(self.media,text="THƯ VIỆN DỰNG",font=CAPTION,anchor="w",bg=PANEL,fg=MINT).pack(fill="x",padx=12,pady=(11,1))
         self.media_hint=tk.Label(self.media,text="",anchor="w",bg=PANEL,fg=MUTED,font=FONTS)
         self.media_hint.pack(fill="x",padx=12,pady=(0,6))
         lw=tk.Frame(self.media,bg=PANEL);lw.pack(fill="both",expand=True,padx=(6,4),pady=(0,4))
         self.media_list=ttk.Treeview(lw,show="tree",style="Tool.Treeview",height=6,selectmode="browse")
-        self.media_list.column("#0",width=146,minwidth=120,stretch=True)
+        self.media_list.column("#0",width=178,minwidth=120,stretch=True)
         msb=ttk.Scrollbar(lw,orient="vertical",command=self.media_list.yview);self.media_list.configure(yscrollcommand=msb.set)
         msb.pack(side="right",fill="y");self.media_list.pack(side="left",fill="both",expand=True)
         self.media_list.bind("<<TreeviewSelect>>",self.choose_media)
         self.media_stamp=None
         tk.Label(self.media,text="Z / X   Giãn / thu timeline\nS   Tách clip\nCtrl+Z   Hoàn tác",justify="left",anchor="w",bg=PANEL,fg=MUTED,font=FONTS).pack(fill="x",padx=12,pady=(5,9))
-        pane=self.inspector=tk.Frame(main,bg=PANEL,width=244,highlightbackground=BORDER,highlightthickness=1)
+        pane=self.inspector=tk.Frame(main,bg=PANEL,width=300,highlightbackground=BORDER,highlightthickness=1)
         tk.Label(pane,text="THUỘC TÍNH LỚP",bg=PANEL,fg=MINT,anchor="w",font=CAPTION).pack(fill="x",padx=12,pady=(11,0))
         writer=self.writer=tk.Frame(main,bg=PANEL,highlightbackground=BORDER,highlightthickness=1)
         main.add(writer,minsize=215,stretch="always")
-        main.add(pane,minsize=200,width=244,stretch="never")
+        main.add(pane,minsize=240,width=300,stretch="never")
         hd=tk.Frame(writer,bg=PANEL);hd.pack(fill="x")
         tk.Label(hd,text="KHUNG XEM",bg=PANEL,fg=MINT,font=CAPTION,padx=12,pady=8).pack(side="left")
         tk.Label(hd,text="kéo lớp trực tiếp trong khung · kéo vách để nới khung",bg=PANEL,fg=MUTED,font=FONTS).pack(side="left")
@@ -179,7 +180,7 @@ class Page(tk.Frame):
         for name,caption in (("text","Nội dung"),("font","Font chữ"),("start","Bắt đầu (giây)"),("end","Kết thúc (giây)"),("speed","Tốc độ giọng (×)"),("gain","Âm lượng giọng (×)"),("strength","Độ mờ (1–35)")):
             r=tk.Frame(pane,bg=PANEL); r.pack(fill="x",padx=10,pady=2)
             self.inspect_rows[name]=r
-            tk.Label(r,text=caption,bg=PANEL,fg=MUTED,anchor="w",width=13,font=FONTS).pack(side="left")
+            tk.Label(r,text=caption,bg=PANEL,fg=MUTED,anchor="w",width=14,font=FONTS).pack(side="left")
             bundle=list(core.bundled_fonts())
             options=bundle+sorted(set(font.families(self))-set(bundle)) if name=="font" else None
             obj=ttk.Combobox(r,textvariable=self.fields[name],values=options,width=13) if options is not None else T.entry(r,self.fields[name],width=15,font=FONT)
