@@ -1247,7 +1247,7 @@ class Page(tk.Frame):
             q.create_polygon(xx-6,0,xx+6,0,xx,9,fill=T.ACCENT_H,outline="")
         self.tc.configure(text=f"{self.tzoom:.1f}×")
         self.tc_now.configure(text=self._tcfmt(self.t));self.tc_total.configure(text="/ "+self._tcfmt(total))
-        short=bottom+3-q.winfo_height()
+        short=min(60,TLm.min_height(audio_rows,image_rows)+2-q.winfo_height())       # thieu bao nhieu so voi muc TOI THIEU (khong phai so voi hang da gian ra)
         if short>0 and q.winfo_height()>60 and not getattr(self,"_grow_wait",False):    # nhieu lop chong nhau: tu nang timeline len cho du cho
             self._grow_wait=True;self.after_idle(lambda:self._grow_timeline(short))
     @staticmethod

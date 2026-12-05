@@ -120,6 +120,7 @@ def main(target):
             assert len(page._tl_photos)>=2, ("timeline thumbnails missing",len(page._tl_photos))
             assert wave_items(), "timeline waveform missing"
             assert any(b[0]==("clips",1) for b in page.tboxes) and any(b[0]==("audio",0) for b in page.tboxes)
+            h0=page.preview.winfo_height()
             # xem co tieng: bam xem -> tron tieng -> chay; bam lan nua -> dung va don tep tam
             page.t=2.0;page.toggle_play()
             deadline=time.monotonic()+25
@@ -139,6 +140,8 @@ def main(target):
             assert page.inspect_rows["gain"].winfo_ismapped() and not page.inspect_rows["anim_in"].winfo_ismapped()
             page.do_undo();root.update()
             assert len(page.p["layers"])==n
+            for _ in range(20):root.update();page.draw_timeline()
+            assert page.preview.winfo_height()>=h0-70,("timeline kept growing, preview shrank",h0,page.preview.winfo_height())
         assert page.timeline.winfo_rooty()+page.timeline.winfo_height()<=root.winfo_rooty()+root.winfo_height()
         page.sel=("layers",0);page.refresh();root.update()
         assert not page.palette_box.winfo_ismapped()

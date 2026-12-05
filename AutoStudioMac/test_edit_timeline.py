@@ -146,6 +146,11 @@ class StackRows(unittest.TestCase):
         self.assertEqual(n, 2)
         self.assertTrue(set(rows) <= {0, 1})
 
+    def test_min_height_only_grows_with_extra_rows(self):
+        self.assertLess(TL.min_height(), 148)                      # man 768: canvas 148 du cho 1 hang moi loai, khong tu nang
+        self.assertGreater(TL.min_height(3, 3), TL.min_height(1, 1))
+        self.assertLessEqual(TL.lane_layout(TL.min_height(3, 3), 3, 3)[-1][0] + TL.lane_layout(TL.min_height(3, 3), 3, 3)[-1][1], TL.min_height(3, 3))
+
     def test_audio_rows_make_lane_taller_within_canvas(self):
         one, three = TL.lane_layout(148, 1), TL.lane_layout(148, 3)
         self.assertGreater(three[4][1], one[4][1])

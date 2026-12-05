@@ -41,6 +41,14 @@ def lane_layout(height, audio_rows=1, image_rows=1):
     return out
 
 
+def min_height(audio_rows=1, image_rows=1):
+    """Chieu cao canvas toi thieu de du cho cac hang (khong tinh phan gian ra)."""
+    mins = list(MINS)
+    mins[4] += 12 * (max(1, int(audio_rows)) - 1)
+    mins[1] += 11 * (max(1, int(image_rows)) - 1)
+    return RULER + 1 + sum(mins)
+
+
 def stack_rows(spans, max_rows=2):
     """Xep cac doan [(a, b), ...] chong nhau vao toi da max_rows hang (hang dau con trong thi vao hang dau).
     Tra ve (list chi so hang theo thu tu dau vao, so hang da dung). Het hang thi doan vao hang ket thuc som nhat."""
