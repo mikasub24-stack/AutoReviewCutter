@@ -368,6 +368,16 @@ class IconBtn(Btn):
             self.create_rectangle(cx - 11, cy - 6, cx - 2, cy + 6, outline=fg, width=2)
             self.create_rectangle(cx + 2, cy - 6, cx + 11, cy + 6, outline=fg, width=2)
             self.create_line(cx, cy - 10, cx, cy + 10, fill=fg, width=2)
+        elif k in ("undo", "redo"):
+            self.create_arc(cx - 8, cy - 6, cx + 8, cy + 10, start=0, extent=180, style="arc", outline=fg, width=2)   # nua vong tron phia tren
+            sx = -1 if k == "undo" else 1                                                                         # mui ten o dau trai (hoan tac) / phai (lam lai)
+            self.create_polygon(cx + sx * 12, cy + 1, cx + sx * 4, cy + 1, cx + sx * 8, cy + 8, fill=fg, outline=fg)
+        elif k == "delete":
+            self.create_rectangle(cx - 6, cy - 3, cx + 6, cy + 9, outline=fg, width=2)
+            self.create_line(cx - 9, cy - 5, cx + 9, cy - 5, fill=fg, width=2)
+            self.create_line(cx - 3, cy - 8, cx + 3, cy - 8, fill=fg, width=2)
+            self.create_line(cx - 2, cy, cx - 2, cy + 6, fill=fg)
+            self.create_line(cx + 2, cy, cx + 2, cy + 6, fill=fg)
         elif k in ("head", "tail"):
             sign = -1 if k == "head" else 1
             a, b = (cx - 11, cx) if k == "head" else (cx, cx + 11)
@@ -408,6 +418,36 @@ class IconBtn(Btn):
             except tk.TclError:
                 pass
             self._tipwin = None
+
+
+def lane_icon(cv, kind, cx, cy, size, on, fg, hot):
+    """Ve tay icon dau hang timeline (khong dung emoji de Windows / Mac / Linux deu dep nhu nhau): kind = hide (mat) | lock (khoa) | mute (loa).
+    on = nut dang BAT (dang an / dang khoa / dang tat tieng) -> ve mau `hot` va co dau gach / khoa dong / loa co dau x; tat -> mau `fg` nhat."""
+    s = float(size)
+    col = hot if on else fg
+    w = 1.4 if s < 13 else 1.8
+    if kind == "hide":
+        cv.create_oval(cx - s * .5, cy - s * .32, cx + s * .5, cy + s * .32, outline=col, width=w)
+        if on:
+            cv.create_line(cx - s * .5, cy + s * .5, cx + s * .5, cy - s * .5, fill=col, width=w + .4)
+        else:
+            cv.create_oval(cx - s * .14, cy - s * .14, cx + s * .14, cy + s * .14, fill=col, outline=col)
+    elif kind == "lock":
+        top = cy - s * .02
+        cv.create_rectangle(cx - s * .36, top, cx + s * .36, cy + s * .46, outline=col, width=w, fill=col if on else "")
+        if on:
+            cv.create_arc(cx - s * .24, cy - s * .5, cx + s * .24, cy + s * .22, start=0, extent=180, style="arc", outline=col, width=w)
+        else:
+            cv.create_arc(cx - s * .24 + s * .26, cy - s * .5, cx + s * .24 + s * .26, cy + s * .22, start=0, extent=180, style="arc", outline=col, width=w)
+    elif kind == "mute":
+        cv.create_polygon(cx - s * .5, cy - s * .16, cx - s * .24, cy - s * .16, cx + s * .06, cy - s * .42, cx + s * .06, cy + s * .42, cx - s * .24, cy + s * .16, cx - s * .5, cy + s * .16,
+                          fill=col, outline=col)
+        if on:
+            cv.create_line(cx + s * .18, cy - s * .22, cx + s * .5, cy + s * .22, fill=col, width=w)
+            cv.create_line(cx + s * .18, cy + s * .22, cx + s * .5, cy - s * .22, fill=col, width=w)
+        else:
+            cv.create_arc(cx - s * .12, cy - s * .26, cx + s * .26, cy + s * .26, start=-50, extent=100, style="arc", outline=col, width=w)
+            cv.create_arc(cx - s * .12, cy - s * .46, cx + s * .5, cy + s * .46, start=-50, extent=100, style="arc", outline=col, width=w)
 
 
 class Switch(tk.Frame):

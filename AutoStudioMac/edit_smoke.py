@@ -120,6 +120,22 @@ def main(target):
             assert len(page._tl_photos)>=2, ("timeline thumbnails missing",len(page._tl_photos))
             assert wave_items(), "timeline waveform missing"
             assert any(b[0]==("clips",1) for b in page.tboxes) and any(b[0]==("audio",0) for b in page.tboxes)
+            # khung timeline kieu CapCut: icon dau hang bam duoc (an / khoa / tat tieng), hoan tac / lam lai, phim tat
+            page.draw_timeline();root.update()
+            assert len(page.tlheads)==12,len(page.tlheads)
+            def press_head(r,f):
+                h=[h for h in page.tlheads if h[0]==r and h[1]==f][0]
+                page.t_press(SimpleNamespace(x=(h[2]+h[4])/2,y=(h[3]+h[5])/2));root.update()
+            press_head(3,"hide");assert ec.lane_flag(page.p,3,"hide"),page.p.get("lanes")
+            press_head(4,"mute");press_head(0,"lock");assert ec.lane_flag(page.p,4,"mute") and ec.lane_flag(page.p,0,"lock")
+            assert ec.visible_project(page.p) is not page.p and not any(l["kind"]=="text" for l in ec.visible_project(page.p)["layers"])
+            page.draw();page.draw_timeline();root.update()
+            page.do_undo();page.do_undo();page.do_undo();root.update()
+            assert "lanes" not in page.p,page.p.get("lanes")
+            page.do_redo();root.update();assert ec.lane_flag(page.p,3,"hide")
+            page.do_undo();root.update()
+            for key in ("<KeyPress-Delete>","<KeyPress-q>","<KeyPress-w>","<KeyPress-s>","<Control-KeyPress-z>","<Control-KeyPress-y>"):
+                assert page.timeline.bind(key) and page.preview.bind(key),key
             h0=page.preview.winfo_height()
             # xem co tieng: bam xem -> tron tieng -> chay; bam lan nua -> dung va don tep tam
             page.t=2.0;page.toggle_play()

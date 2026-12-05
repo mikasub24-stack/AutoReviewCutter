@@ -144,7 +144,7 @@ def premix(ff, layers, dur, out_wav, cancel=None, notify=lambda s: None):
     for a in layers:
         st = R.clamp(a.get("start", 0), 0, dur)
         te = R.clamp(a["end"], st, dur) - st
-        if te > 0:
+        if te > 0 and R.clamp(a.get("gain", 1), 0, 2) > 0:     # lop tat tieng (am luong 0) khong can giai ma
             items.append((st, te, a))
     items.sort(key=lambda x: x[0])
     part = str(out_wav) + ".part"

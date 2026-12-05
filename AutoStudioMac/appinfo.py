@@ -41,6 +41,8 @@ def self_cmd(args=()):
 # Lich su phien ban (moi nhat truoc). Hien trong hop thoai 'Có gì mới' va ghi vao README.
 CHANGELOG = [
     ("2.5.73", [
+        "Edit → khung timeline kiểu CapCut: đầu mỗi hàng (Video, Ảnh/video, Che mờ, Chữ/SRT, Âm thanh) có nút 👁 ẩn, 🔒 khóa, 🔊 tắt tiếng. Ẩn / tắt tiếng áp dụng thật cho khung xem, nghe thử và video xuất (hàng Video ẩn → hình đen, vẫn có tiếng; hàng Âm thanh tắt tiếng → độ dài video không đổi); hàng khóa không chọn / kéo / cắt / xóa được. Lưu cùng bản dựng, hoàn tác được.",
+        "Edit → thanh công cụ timeline: Hoàn tác, Làm lại (Ctrl+Y / Ctrl+Shift+Z), Cắt đầu (Q), Tách (S), Cắt đuôi (W), Xóa (Delete) — dùng được cho cả chữ, ảnh, video chồng, che mờ và tiếng (cắt đầu tiếng thì phần còn lại giữ nguyên chỗ). Màu hàng giống CapCut: video xanh ngọc, ảnh / video chồng cam, che mờ tím, chữ đỏ gạch, tiếng xanh dương (giọng đọc xanh ngọc).",
         "Edit → timeline có hai nút bật / tắt như CapCut: «Tự động gắn · N» (hút vào vạch phát và mép các lớp khác) và «Hút đoạn chính · P» (hút vào ranh giới giữa các đoạn trên hàng Video, đầu và cuối video); phím N / P. Bấm vào chỗ trống trên timeline rồi kéo = lướt xem, vạch phát hút vào ranh giới đoạn.",
         "Edit → timeline kéo như CapCut: kéo mép trái / mép phải / cả thanh của chữ, ảnh, video chồng, che mờ, âm thanh; hút vào vạch phát, mép clip và hết video (vạch cam báo); thanh quá nhỏ vẫn đủ rộng để bấm; con trỏ đổi mũi tên ngang ở mép. Chữ mới mặc định dài 5 giây, kéo mép phải cho dài ra.",
         "Edit → logo / ảnh / video chồng kéo được sát và ra ngoài mép khung (giữ lại ≥ 20% trong khung), xuất ra đúng vị trí đó.",

@@ -64,12 +64,22 @@ def voice_shift(clip):
     return (f"asetrate={round(48000*f)}","aresample=48000",f"atempo={1/f:.6f}")
 
 
+def voice_in(clip):
+    """Giay dau cua tep nguon bi bo (cat dau bang phim Q); 0 neu khong co hoac sai."""
+    try:
+        return max(0.,float(clip.get("in",0) or 0))
+    except (TypeError,ValueError):
+        return 0.
+
+
 def voice_filters(clip):
     rate=voice_rate(clip)
     speed=f"asetrate={round(48000*rate)},aresample=48000" if clip.get("pitch") else f"atempo={rate:.6f}"
     preset=clip.get("voice_fx")
     preset=preset if isinstance(preset,str) else "Không"
-    return ",".join(("aresample=48000","aformat=channel_layouts=stereo",speed,*voice_shift(clip),*VOICE_PRESETS.get(preset,())))
+    head=voice_in(clip)
+    skip=(f"atrim=start={head:.6f}","asetpts=PTS-STARTPTS") if head>.001 else ()      # cat dau: bo `in` giay dau cua tep nguon, phan con lai van dung cho cu tren timeline
+    return ",".join((*skip,"aresample=48000","aformat=channel_layouts=stereo",speed,*voice_shift(clip),*VOICE_PRESETS.get(preset,())))
 
 
 def voice_sample(ff, clip, dest, at, seconds=6.0):
@@ -333,6 +343,36 @@ def base_length(p):
 def length(p):
     return max(base_length(p),*( [float(m["end"]) for m in p.get("audio",[])] or [0] ))
 
+LANE_FLAGS={0:("hide","lock","mute"),1:("hide","lock","mute"),2:("hide","lock"),3:("hide","lock"),4:("lock","mute")}   # hang timeline: 0 Video, 1 Anh/video chong, 2 Che mo, 3 Chu, 4 Am thanh -> cac nut dau hang (an / khoa / tat tieng) nhu CapCut
+
+
+def lane_flag(p,r,flag):
+    """Hang `r` (0..4) co dang bat `flag` (hide | lock | mute) khong. Cac nut khong co o hang do luon la False."""
+    return bool(flag in LANE_FLAGS.get(r,()) and ((p.get("lanes") or {}).get(str(r)) or {}).get(flag))
+
+
+def visible_project(p):
+    """Ban dung da ap dung nut an / tat tieng cua tung hang, DUNG CHUNG cho xem thu, phat co tieng va xuat (khong sua `p`; khong co nut nao bat thi tra chinh `p`).
+    - Hang Video an: hinh clip thanh den (tieng giu nguyen). Tat tieng: am goc = 0.
+    - Hang Anh/video chong / Che mo / Chu an: bo han cac lop do (video chong bi an thi mat luon tieng). Tat tieng hang Anh/video: tieng video chong = 0.
+    - Hang Am thanh tat tieng: moi cau giong / nhac nen giu nguyen cho (am luong 0) nen do dai ban dung khong doi.
+    Hang bi khoa khong anh huong dau ra (chi chan sua tren timeline)."""
+    if not any(lane_flag(p,r,f) for r in range(5) for f in ("hide","mute")):return p
+    q=dict(p)
+    if lane_flag(p,0,"hide"):q["clips"]=[dict(c,blank=True) for c in p.get("clips",[])]
+    if lane_flag(p,0,"mute"):q["source_gain"]=0
+    hide={"image":lane_flag(p,1,"hide"),"video":lane_flag(p,1,"hide"),"blur":lane_flag(p,2,"hide"),"text":lane_flag(p,3,"hide")}
+    mute1=lane_flag(p,1,"mute")
+    layers=[]
+    for o in p.get("layers",[]):
+        if hide.get(o.get("kind")):continue
+        if mute1 and o.get("kind")=="video":o=dict(o,gain=0)
+        layers.append(o)
+    q["layers"]=layers
+    if lane_flag(p,4,"mute"):q["audio"]=[dict(a,gain=0) for a in p.get("audio",[])]
+    return q
+
+
 SUB_X, SUB_Y = .5, .86           # vi tri mac dinh cua mot dong phu de (cung la tam vung che mo mac dinh)
 
 
@@ -452,7 +492,7 @@ def build(ff,p,tmp,encoder,output,opts=None):
         else:
             cmd+=["-ss",f"{c.get('in',0):.6f}"]
         cmd+=["-t",f"{amount(c):.6f}","-i",c["path"]]
-        f.append(f"[{idx}:v]scale={w}:{h}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps={fps},format=yuv420p,setpts=PTS-STARTPTS[v{i}]")
+        f.append(f"[{idx}:v]scale={w}:{h}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1{",drawbox=x=0:y=0:w=iw:h=ih:color=black:t=fill" if c.get("blank") else ""},fps={fps},format=yuv420p,setpts=PTS-STARTPTS[v{i}]")
         gain=clamp(p.get("source_gain",.25),0,2)
         if silent:pass
         elif c.get("audio") and gain>0:
@@ -600,7 +640,7 @@ def mix_audio(ff,p,dest,start=0.,span=600.,cancel=None):
             tags.append(f"[b{i}]");idx+=1;real=True
     for j,a in enumerate(p["audio"]):
         st=clamp(a.get("start",0),0,total);te=clamp(a["end"],st,total)-st
-        if te<=0 or st+te<=start or st>=end:continue
+        if te<=0 or st+te<=start or st>=end or clamp(a.get("gain",1),0,2)<=0:continue
         a0,a1=max(st,start),min(st+te,end)
         cmd.extend(("-i",a["path"]))
         f.append(f"[{idx}:a]{voice_filters(a)},atrim=start={a0-st:.6f}:duration={max(.01,a1-a0):.6f},asetpts=PTS-STARTPTS,volume={clamp(a.get('gain',1),0,2):.4f},adelay={round((a0-start)*1000)}:all=1[voice{j}]")

@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Timeline cua Edit kieu CapCut: dai hinh thu nho tren clip video, song am tren audio, hinh xem truoc cho anh / nhan dan.
 Phan tinh toan nam o day (khong dung Tk) de kiem thu duoc; edit_tab.draw_timeline chi ve ket qua."""
+import copy
 import io
 import math
 import os
@@ -405,3 +406,89 @@ def bgm_layers(path, loop_len, total, vol, label=None, min_tail=.25):
                         speed=1., pitch=False, role="bgm", label=name))
         t += length
     return out
+
+
+# ---- Khung timeline kieu CapCut: nut an / khoa / tat tieng o dau moi hang, mau hang ----
+LANE_NAMES = ("Video", "Ảnh/video", "Che mờ", "Chữ/SRT", "Âm thanh")
+LANE_COLOURS = ("#2fb8a9", "#f08a3c", "#8a63d2", "#c4543e", "#3b82f6")      # teal / cam / tim / do gach / xanh duong (CapCut: video chinh xanh ngoc, lop chong cam, chu do, tieng xanh)
+VOICE_COLOUR = "#19b6c4"                                                    # tieng doc (TTS) xanh ngoc nhu CapCut
+
+
+def lane_of(group, o):
+    """Hang timeline cua mot phan tu: clips -> 0, audio -> 4, layers: image/video -> 1, blur -> 2, text -> 3."""
+    if group == "clips":
+        return 0
+    if group == "audio":
+        return 4
+    k = (o or {}).get("kind")
+    return 1 if k in ("image", "video") else 2 if k == "blur" else 3
+
+
+def lane_buttons(r):
+    """Cac nut co o dau hang r, theo thu tu co dinh (an, khoa, tat tieng) de cac hang thang cot voi nhau."""
+    return tuple(f for f in ("hide", "lock", "mute") if f in R.LANE_FLAGS.get(r, ()))
+
+
+def toggle_lane(project, r, flag):
+    """Bat / tat mot nut cua hang r trong du an (luu o project['lanes']). Tra ve gia tri moi, hoac None neu hang do khong co nut nay."""
+    if flag not in R.LANE_FLAGS.get(r, ()):
+        return None
+    lanes = project.setdefault("lanes", {})
+    row = lanes.setdefault(str(r), {})
+    row[flag] = not row.get(flag, False)
+    if not row[flag]:
+        row.pop(flag)
+    if not row:
+        lanes.pop(str(r))
+    if not lanes:
+        project.pop("lanes", None)
+    return bool(R.lane_flag(project, r, flag))
+
+
+def is_locked(project, group, o):
+    return R.lane_flag(project, lane_of(group, o), "lock")
+
+
+def is_hidden(project, group, o):
+    return R.lane_flag(project, lane_of(group, o), "hide")
+
+
+def lane_state(project, r):
+    """{'hide': bool, 'lock': bool, 'mute': bool} chi gom nut hang r co."""
+    return {f: R.lane_flag(project, r, f) for f in lane_buttons(r)}
+
+
+def trim_to(o, t, side, min_len=.1):
+    """Cat dau / duoi mot lop (khong phai clip) tai vach phat `t`, nhu phim Q / W cua CapCut. side: 'head' (bo phan truoc t) | 'tail' (bo phan sau t).
+    Tra ve True neu da cat; False neu t nam ngoai lop hoac se de lai doan ngan hon min_len. Video chong / tieng: doi diem bat dau trong tep nguon (tieng tinh theo toc do) de phan con lai giu nguyen cho."""
+    s, e = float(o["start"]), float(o["end"])
+    if not (s + min_len <= t <= e - min_len):
+        return False
+    if side == "head":
+        cut = t - s
+        if o.get("kind") == "audio":
+            o["in"] = round(R.voice_in(o) + cut * R.voice_rate(o), 6)      # tieng: bo phan dau cua tep nguon, phan con lai giu nguyen cho
+        elif o.get("kind") == "video":
+            o["in"] = round(float(o.get("in", 0)) + cut, 6)
+        o["start"] = t
+    elif side == "tail":
+        o["end"] = t
+    else:
+        raise ValueError(side)
+    return True
+
+
+def can_cut(o, t, min_len=.1):
+    """Vach phat `t` co nam trong lop `o` (cach hai dau it nhat min_len giay) de tach / cat dau / cat duoi khong."""
+    return float(o["start"]) + min_len <= t <= float(o["end"]) - min_len
+
+
+def split_at(o, t, min_len=.1):
+    """Tach lop (khong phai clip hinh) tai vach phat `t`, nhu phim S cua CapCut: `o` giu phan truoc, tra ve ban sao la phan sau (chua chen vao danh sach).
+    Tieng / video chong: phan sau bat dau tu dung cho da cat trong tep nguon. Khong tach duoc thi tra None va khong sua gi."""
+    if not can_cut(o, t, min_len):
+        return None
+    right = copy.deepcopy(o)
+    trim_to(right, t, "head", min_len)
+    o["end"] = t
+    return right
