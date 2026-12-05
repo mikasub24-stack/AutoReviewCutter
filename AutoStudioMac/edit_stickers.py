@@ -10,6 +10,7 @@ from pathlib import Path
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 
 import edit_render as R
+import edit_sticker_motion as M
 
 VERSION = "v1"
 S = 4                                                   # sieu mau: ve gap 4 roi thu nho cho mem canh
@@ -1511,10 +1512,11 @@ def _cat():
         ("rays_y", "Tia nắng vàng", lambda: d_sunburst("#ffe566")), ("rays_w", "Tia nắng trắng", lambda: d_sunburst("#ffffff")), ("rays_r", "Tia đỏ", lambda: d_sunburst("#ff4b4b", rays=18)),
     ]
     numbers = [("num%d" % i, "Số %d" % i, (lambda i=i: _num_badge(str(i), [RED, ORANGE, YELLOW, GREEN, BLUE, PURPLE, PINK, DARK, RED, BLUE][i - 1]))) for i in range(1, 11)]
-    return [("Mạng xã hội", social), ("Nhấn mạnh", emph), ("Cảm xúc", emo), ("Đồ vật", things), ("Phim & review", movie), ("Chỉ trỏ", arrows), ("Khung chữ", frames), ("Trang trí", decor), ("Số đếm", numbers)]
+    return [("Mạng xã hội", social), ("Nhấn mạnh", emph), ("Cảm xúc", emo), ("Đồ vật", things), ("Phim & review", movie), ("Chỉ trỏ", arrows), ("Khung chữ", frames), ("Trang trí", decor), ("Số đếm", numbers), ("Nhãn động", [(sid, name, lambda sid=sid: M.poster(sid)) for sid, name in M.ITEMS])]
 
 
 CATALOG = _cat()
+MOTION_IDS = frozenset(sid for sid, _ in M.ITEMS)
 _BY_ID = {sid: (cat, name, fn) for cat, rows in CATALOG for sid, name, fn in rows}
 
 
@@ -1545,24 +1547,37 @@ def build(dest=None, only=None, log=print):
     dest = Path(dest) if dest else bundled_folder()
     dest.mkdir(parents=True, exist_ok=True)
     for sid in only or ids():
-        out = dest / (sid + ".png")
-        tmp = out.with_suffix(".tmp.png")
-        render(sid).save(tmp, "PNG", optimize=True)
-        os.replace(tmp, out)
+        _write(sid, dest / asset_name(sid), optimize=True)
     log("Da ve %d nhan dan vao %s" % (len(only or ids()), dest))
+
+
+def asset_name(sid):
+    return sid + (".apng" if sid in MOTION_IDS else ".png")
+
+
+def _write(sid, out, optimize=False):
+    from tempfile import NamedTemporaryFile
+    with NamedTemporaryFile(dir=out.parent, suffix=".tmp", delete=False) as f:
+        tmp = Path(f.name)
+    try:
+        if sid in MOTION_IDS:
+            M.save(sid,tmp)
+        else:
+            render(sid).save(tmp, "PNG", optimize=optimize)
+        os.replace(tmp,out)
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 def path(sid):
     if sid not in _BY_ID:
         raise KeyError(sid)
-    pre = bundled_folder() / (sid + ".png")
+    pre = bundled_folder() / asset_name(sid)
     if pre.is_file() and pre.stat().st_size > 200:
         return pre
-    p = built_folder() / (sid + ".png")
+    p = built_folder() / asset_name(sid)
     if not p.is_file() or p.stat().st_size < 200:
-        tmp = p.with_suffix(".tmp.png")
-        render(sid).save(tmp, "PNG")
-        os.replace(tmp, p)
+        _write(sid,p)
     return p
 
 
@@ -1593,6 +1608,10 @@ def import_user(src):
 
 
 def thumb(sid_or_path, box=(88, 64)):
+    if sid_or_path in MOTION_IDS:
+        im = render(sid_or_path)
+        im.thumbnail(box, Image.LANCZOS)
+        return im
     p = path(sid_or_path) if sid_or_path in _BY_ID else Path(sid_or_path)
     with Image.open(p) as im:
         im = im.convert("RGBA")
@@ -1604,3 +1623,4 @@ if __name__ == "__main__":
     import sys
     if len(sys.argv) > 1 and sys.argv[1] == "build":
         build(sys.argv[2] if len(sys.argv) > 2 else None)
+
