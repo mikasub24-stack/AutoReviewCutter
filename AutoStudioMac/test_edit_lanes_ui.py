@@ -19,7 +19,7 @@ class Runner(unittest.TestCase):
     @unittest.skipIf(CHILD, "dang chay trong tien trinh con")
     def test_headless_page_logic(self):
         env = dict(os.environ, AUTOSTUDIO_FAKE_TK="1")
-        r = subprocess.run([sys.executable, "-m", "unittest", "test_edit_lanes_ui.Headless", "test_edit_lanes_ui.KeysAndZoom", "test_edit_lanes_ui.TimelineTailAndWheel", "test_edit_lanes_ui.PreviewFrames", "test_edit_lanes_ui.PreviewGuidesAndLink", "-v"], cwd=HERE, env=env, capture_output=True, text=True, timeout=300)
+        r = subprocess.run([sys.executable, "-m", "unittest", "test_edit_lanes_ui.Headless", "test_edit_lanes_ui.KeysAndZoom", "test_edit_lanes_ui.TimelineTailAndWheel", "test_edit_lanes_ui.PreviewFrames", "test_edit_lanes_ui.PreviewGuidesAndLink", "test_edit_lanes_ui.ImeSwitch", "-v"], cwd=HERE, env=env, capture_output=True, text=True, timeout=300)
         self.assertEqual(r.returncode, 0, r.stdout[-3000:] + r.stderr[-3000:])
 
 
@@ -752,6 +752,63 @@ if CHILD:
             pg.t = 2.
             pg.draw(False)
             self.assertIn(5, [j for j, _ in pg.boxes])                      # anh / logo dang chon van hien de chinh khi vach phat o ngoai
+
+
+    class ImeSwitch(unittest.TestCase):
+        """Windows: bo go Telex nuot Z / X -> tat bo go khi tieu diem o timeline / khung xem, bat khi go chu vao o nhap."""
+        def page(self, focus, viewable=True):
+            pg = make()
+            pg.winfo_viewable = lambda: viewable
+            pg.winfo_toplevel = lambda: "root"
+            pg.focus_get = lambda: focus
+            return pg
+
+        def sync(self, pg, aware=True):
+            calls = []
+            with mock.patch.object(edit_tab, "IME_AWARE", aware), mock.patch.object(edit_tab, "ime_enable", lambda w, on: calls.append(on) or True):
+                pg._ime_sync()
+            return calls
+
+        def test_off_on_canvas_and_buttons_on_in_entries(self):
+            for cls in ("Canvas", "Button", "TScale", "Frame"):
+                self.assertEqual(self.sync(self.page(W(cls))), [False], cls)
+            for cls in ("Entry", "TEntry", "Text", "Spinbox"):
+                self.assertEqual(self.sync(self.page(W(cls))), [True], cls)
+            self.assertEqual(self.sync(self.page(W("TCombobox", state="normal"))), [True])
+            self.assertEqual(self.sync(self.page(W("TCombobox", state="readonly"))), [False])      # o chon san khong go chu
+
+        def test_stale_hidden_entry_counts_as_not_typing(self):
+            self.assertEqual(self.sync(self.page(W("Entry", viewable=False))), [False])
+
+        def test_only_calls_the_system_when_the_state_changes(self):
+            pg = self.page(W("Canvas"))
+            self.assertEqual(self.sync(pg), [False])
+            self.assertEqual(self.sync(pg), [])
+            pg.focus_get = lambda: W("Entry")
+            self.assertEqual(self.sync(pg), [True])
+            self.assertEqual(self.sync(pg), [])
+            pg.focus_get = lambda: W("Canvas")
+            self.assertEqual(self.sync(pg), [False])
+
+        def test_other_dialog_and_no_focus_are_left_alone(self):
+            self.assertEqual(self.sync(self.page(W("Entry", top="dialog"))), [])
+            self.assertEqual(self.sync(self.page(None)), [])
+
+        def test_leaving_the_edit_page_gives_the_ime_back(self):
+            pg = self.page(W("Canvas"))
+            self.assertEqual(self.sync(pg), [False])
+            pg.winfo_viewable = lambda: False                           # chuyen sang trang khac
+            self.assertEqual(self.sync(pg), [True])
+
+        def test_not_windows_does_nothing(self):
+            self.assertEqual(self.sync(self.page(W("Canvas")), aware=False), [])
+            if os.name != "nt":
+                self.assertFalse(edit_tab.ime_enable(self.page(W()), False))
+
+        def test_tcl_errors_are_survived(self):
+            pg = self.page(W())
+            pg.focus_get = mock.Mock(side_effect=KeyError("popdown"))
+            self.assertEqual(self.sync(pg), [])
 
 
 if __name__ == "__main__":

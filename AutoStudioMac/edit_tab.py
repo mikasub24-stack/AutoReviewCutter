@@ -32,6 +32,34 @@ def timeline_window(total,left,zoom,anchor,factor=1.):
     return zoom,core.clamp(anchor-u*span,0,max(0,total-span)),span
 
 WHEEL_STEP=1.3       # moi nac Ctrl + lan chuot phong / thu bay nhieu lan (nho hon phim Z / X cho de can)
+IME_AWARE=os.name=="nt"      # chi Windows moi co bo go (Telex / VNI) chen vao giua ban phim va ung dung
+
+
+def ime_enable(widget,on):
+    """Windows: bat / tat bo go (IME) cho cua so chinh. Bo go tieng Viet Telex (ban phim TSF cua Windows) nuot cac phim chu — ke ca Z X S Q W N P — vao hop
+    «zzzz» o goc tren trai man hinh, ung dung khong nhan duoc phim tat. Tat bo go khi tieu diem o timeline / khung xem, bat lai khi go chu vao o nhap.
+    Tra ve True neu goi he thong thanh cong (cua so chinh, cua so boc ngoai cua Tk va moi cua so con), False neu loi hoac khong phai Windows."""
+    if os.name!="nt":return False
+    try:
+        import ctypes
+        from ctypes import c_void_p,c_uint,c_int
+        u=ctypes.WinDLL("user32");m=ctypes.WinDLL("imm32")                     # ban rieng, khong doi kieu tham so cua cac module khac
+        u.GetParent.argtypes=[c_void_p];u.GetParent.restype=c_void_p
+        m.ImmAssociateContext.argtypes=[c_void_p,c_void_p];m.ImmAssociateContext.restype=c_void_p
+        m.ImmAssociateContextEx.argtypes=[c_void_p,c_void_p,c_uint];m.ImmAssociateContextEx.restype=c_int
+        inner=widget.winfo_toplevel().winfo_id();outer=u.GetParent(inner) or inner
+        ok=True
+        for hwnd in dict.fromkeys((inner,outer)):
+            if on:
+                done=m.ImmAssociateContextEx(hwnd,None,0x11) or m.ImmAssociateContextEx(hwnd,None,0x10)      # IACE_DEFAULT (+ IACE_CHILDREN): tra bo go mac dinh
+            else:
+                done=m.ImmAssociateContextEx(hwnd,None,0x01)                                               # IACE_CHILDREN: bo go = rong cho cua so va moi cua so con
+                if not done:m.ImmAssociateContext(hwnd,None);done=1
+            ok=ok and bool(done)
+        return ok
+    except Exception:return False
+
+
 TRACK_STEP=26        # moi nac lan chuot cuon cac hang bay nhieu pixel
 ZOOM_STEP=1.5        # moi lan bam + Z / − X (hoac phim Z / X)
 TINY_PX=2.6          # hop hep hon nay ve gop thanh dai (nhanh, giong CapCut khi thu nho het co); phong to de thay tung cau
@@ -46,7 +74,7 @@ class Page(tk.Frame):
         self.frame=None;self.photo=None;self.frame_key=None;self.q=queue.Queue();self.busy_frame=False
         self.play_start=None;self.play_token=None;self.play_end=None;self.play_next=None;self.play_mixing=False;self.play_proj=None;self.play_ff=None;self._audio=None;self._audio_file=None;self.play_from=0.;self.cancel=None;self.rendering=False
         self.scan_token=None;self.suggestions=[];self.suggest_source=None;self.aligning=False
-        self.tzoom=1.;self.tleft=0.;self.tvy=0;self._max_vy=0
+        self.tzoom=1.;self.tleft=0.;self.tvy=0;self._max_vy=0;self._ime_on=None;self._ime_ok=None
         self.message=tk.StringVar(value="Thêm video hoặc chuyển giọng từ tab Lồng tiếng CapCut.")
         self.res=tk.StringVar(value=self.p["size"])
         self.fps=tk.StringVar(value="30")
@@ -121,6 +149,7 @@ class Page(tk.Frame):
         self.timeline=tk.Canvas(timeline_bay,bg=PANEL,height=180 if tall else 148,highlightthickness=0,takefocus=True)
         self.timeline.pack(fill="both",expand=True)
         # Bind only the timeline, never a font/text field.
+        self.bind_all("<FocusIn>",lambda e:self.after_idle(self._ime_sync),add="+")             # doi tieu diem: bat / tat bo go (xem _ime_sync)
         self.bind_all("<KeyPress>",self._global_key,add="+")          # Z / X (hoac + / −) phong / thu timeline o BAT KY dau trong trang Edit, tru khi dang go chu
         self.timeline.bind("<Control-MouseWheel>",self._wheel_zoom)
         self.timeline.bind("<Control-Button-4>",lambda e:self._wheel_zoom(e,1))
@@ -1071,9 +1100,21 @@ class Page(tk.Frame):
         elif act=="snap_main":self.toggle_snap("main")
         elif act=="link":self.toggle_snap("link")
         return "break"
+    def _ime_sync(self):
+        """Tieu diem o timeline / khung xem / nut -> TAT bo go de Z X S Q W N P ... den thang ung dung; o nhap cua trang nay (hoac dang roi trang Edit) -> BAT lai."""
+        if not IME_AWARE:return
+        try:
+            viewable=self.winfo_viewable()
+            w=self.focus_get() if viewable else None
+            if viewable and w is None:return
+            if viewable and w.winfo_toplevel() is not self.winfo_toplevel():return          # hop thoai khac: de nguyen
+            want=(not viewable) or self._typing_in_field(w)
+        except (tk.TclError,KeyError):return
+        if want!=self._ime_on:
+            self._ime_ok=ime_enable(self,want);self._ime_on=want
     def on_show(self):
         """Mo trang Edit: dua tieu diem ban phim ve timeline neu dang nam o o nhap cua trang khac da an (khi do Z / X khong an)."""
-        self.after(30,self._take_focus)
+        self.after(30,self._take_focus);self.after(120,self._ime_sync)
     def _take_focus(self):
         try:
             w=self.focus_get()
@@ -1235,6 +1276,9 @@ class Page(tk.Frame):
             try:os.unlink(f)
             except OSError:pass
     def on_hide(self):
+        try:
+            if IME_AWARE and not self.winfo_viewable():self._ime_sync()                    # roi trang Edit: tra bo go cho cac trang khac
+        except tk.TclError:pass
         if self.play_token is not None:self.play_token.set()
         self.play_token=None;self.play_start=None;self._stop_audio()
         nxt=getattr(self,"play_next",None)

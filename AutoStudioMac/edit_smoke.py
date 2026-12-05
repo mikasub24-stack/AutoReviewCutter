@@ -32,7 +32,7 @@ def main(target):
         g.polygon([(48,34),(93,64),(48,94)],fill="#163349")
         lp=d/"Logo-kenh.png";logo.save(lp)
         root=tk.Tk()
-        root.title("Auto Studio 2.5.76 · Edit  |  Bản dựng mẫu")
+        root.title("Auto Studio 2.5.77 · Edit  |  Bản dựng mẫu")
         W=max(910,min(1420,root.winfo_screenwidth()-36))
         H=max(560,min(820,root.winfo_screenheight()-107))
         root.geometry(f"{W}x{H}+15+15");root.configure(bg=edit_tab.BG)
@@ -155,6 +155,14 @@ def main(target):
             ghost=_tk.Entry(root);ghost.pack();root.update();ghost.focus_force();root.update();ghost.pack_forget();root.update()    # o nhap cua trang khac vua bi an nhung con giu tieu diem
             page.on_show();root.update();time.sleep(.1);root.update()
             page.timeline.event_generate("<KeyPress>",keysym="z");root.update();assert page.tzoom>z0*1.4,("Z sau khi o nhap an",page.tzoom,root.focus_get())
+            # Bo go (IME) tren Windows that: goi he thong phai thanh cong; tieu diem o timeline -> tat, o o nhap -> bat, roi trang khac -> bat
+            _et=edit_tab
+            if sys.platform=="win32":
+                assert _et.ime_enable(root,False) is True,"ImmAssociateContextEx (tat)";assert _et.ime_enable(root,True) is True,"ImmAssociateContextEx (bat)"
+                page._ime_on=None;page.timeline.focus_force();root.update();page._ime_sync();assert page._ime_on is False and page._ime_ok is True,("tat bo go o timeline",page._ime_on,page._ime_ok)
+                ent=_tk.Entry(root);ent.pack();root.update();ent.focus_force();root.update();time.sleep(.05);root.update();page._ime_sync()
+                assert page._ime_on is True,("bat bo go o o nhap",page._ime_on,root.focus_get());ent.destroy();page.timeline.focus_force();root.update();page._ime_sync();assert page._ime_on is False
+                _et.ime_enable(root,True);page._ime_on=True
             page.reset_timeline();root.update()
             page.draw_timeline();root.update()
             total,span=page._t_window();assert span>=float(page.seek.cget("to"))*1.05,(total,span)         # cuoi timeline con cho trong
