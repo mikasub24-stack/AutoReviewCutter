@@ -87,7 +87,13 @@ def main(target):
         page.do_undo();page.do_undo()
         page.sel=("layers",2);page.refresh();root.update()
         assert page.palette_box.winfo_ismapped()
-        assert page.inspect_actions.winfo_ismapped()
+        assert page.inspect_actions.winfo_ismapped() and page.apply_button.winfo_ismapped()
+        need,have=page.inspector_body.winfo_reqheight(),page.scroll_view.winfo_height()           # bang chinh dai hon khung thi phai co thanh cuon
+        assert page.scroll_bar.winfo_ismapped()==(need>have+1),(need,have,page.scroll_bar.winfo_ismapped())
+        page.scroll_view.yview_moveto(1.);root.update()
+        last=page.inspect_rows["anim_out"]
+        assert last.winfo_ismapped() and last.winfo_rooty()+last.winfo_height()<=page.scroll_view.winfo_rooty()+page.scroll_view.winfo_height()+3,"last inspector row is not reachable"
+        page.scroll_view.yview_moveto(0.);root.update()
         assert page.inspect_rows["size"].winfo_ismapped() and page.pair_halves["size"][0].winfo_ismapped() and page.pair_halves["opacity"][0].winfo_ismapped()
         layer=page.p["layers"][2];keep=dict(layer)
         page.fields["size"].set("9");page.fields["opacity"].set("50")

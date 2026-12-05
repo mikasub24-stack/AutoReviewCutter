@@ -77,7 +77,8 @@ class Page(tk.Frame):
         self.make_workarea()
         timeline_bay=tk.Frame(self.dock,bg=BG)
         tall=self.winfo_screenheight()>=900                       # man cao: timeline cao hon de thay ro hinh / song am
-        self.dock.add(timeline_bay,height=214 if tall else 182,minsize=176,stretch="never")
+        self.bay_h=214 if tall else 182
+        self.dock.add(timeline_bay,height=self.bay_h,minsize=176,stretch="never")
         scr=tk.Frame(timeline_bay,bg=BG);scr.pack(fill="x",pady=(3,2))
         self.play=self._button(scr,"▶ Xem",self.toggle_play);self.play.pack(side="left")
         for label,mode in (("Cắt đầu","head"),("Tách tại vạch","split"),("Cắt cuối","tail")):
@@ -133,7 +134,7 @@ class Page(tk.Frame):
         if str(self.media) not in tuple(map(str,self.sides.panes())):self.toggle_side("media")
         if str(self.inspector) not in tuple(map(str,self.sides.panes())):self.toggle_side("inspector")
         self.update_idletasks()
-        self.dock.sash_place(0,0,max(120,self.dock.winfo_height()-182))
+        self.dock.sash_place(0,0,max(120,self.dock.winfo_height()-self.bay_h))
         total=self.sides.winfo_width()
         if total>700:
             self.sides.sash_place(0,200,0)
@@ -165,11 +166,11 @@ class Page(tk.Frame):
         self.media_list.bind("<<TreeviewSelect>>",self.choose_media)
         self.media_stamp=None
         tk.Label(self.media,text="Z / X   Giãn / thu timeline\nS   Tách clip\nCtrl+Z   Hoàn tác",justify="left",anchor="w",bg=PANEL,fg=MUTED,font=FONTS).pack(fill="x",padx=12,pady=(5,9))
-        pane=self.inspector=tk.Frame(main,bg=PANEL,width=300,highlightbackground=BORDER,highlightthickness=1)
-        tk.Label(pane,text="THUỘC TÍNH LỚP",bg=PANEL,fg=MINT,anchor="w",font=CAPTION).pack(fill="x",padx=12,pady=(11,0))
+        shell=self.inspector=tk.Frame(main,bg=PANEL,width=300,highlightbackground=BORDER,highlightthickness=1)
+        tk.Label(shell,text="THUỘC TÍNH LỚP",bg=PANEL,fg=MINT,anchor="w",font=CAPTION).pack(fill="x",padx=12,pady=(11,0))
         writer=self.writer=tk.Frame(main,bg=PANEL,highlightbackground=BORDER,highlightthickness=1)
         main.add(writer,minsize=215,stretch="always")
-        main.add(pane,minsize=240,width=300,stretch="never")
+        main.add(shell,minsize=240,width=300,stretch="never")
         hd=tk.Frame(writer,bg=PANEL);hd.pack(fill="x")
         tk.Label(hd,text="KHUNG XEM",bg=PANEL,fg=MINT,font=CAPTION,padx=12,pady=8).pack(side="left")
         tk.Label(hd,text="kéo lớp trực tiếp trong khung · kéo vách để nới khung",bg=PANEL,fg=MUTED,font=FONTS).pack(side="left")
@@ -178,7 +179,14 @@ class Page(tk.Frame):
         for event,callback in (("<Configure>",lambda e:self.draw()),("<ButtonPress-1>",self.p_press),("<B1-Motion>",self.p_motion),("<ButtonRelease-1>",self.release)):
             self.preview.bind(event,callback)
         self.ins=tk.StringVar(value="Chọn một lớp trên timeline để chỉnh")
-        tk.Label(pane,textvariable=self.ins,bg=PANEL,fg=WHITE,font=FONTB,anchor="w").pack(fill="x",padx=12,pady=(7,8))
+        tk.Label(shell,textvariable=self.ins,bg=PANEL,fg=WHITE,font=FONTB,anchor="w").pack(fill="x",padx=12,pady=(7,8))
+        # Phan hang chinh sua nam trong vung cuon: man hinh thap (laptop 768px) van cuon toi o cuoi, nut Luu / Ap ca bai / ⋯ luon hien o chan.
+        self.scroll_view=tk.Canvas(shell,bg=PANEL,highlightthickness=0,bd=0,width=270,height=120,yscrollincrement=24)
+        self.scroll_bar=ttk.Scrollbar(shell,orient="vertical",command=self.scroll_view.yview)
+        self.scroll_view.configure(yscrollcommand=self.scroll_bar.set)
+        pane=self.inspector_body=tk.Frame(self.scroll_view,bg=PANEL)
+        self.scroll_window=self.scroll_view.create_window(0,0,anchor="nw",window=pane)
+        self.scroll_view.bind("<Configure>",self.fit_inspector);pane.bind("<Configure>",self.fit_inspector)
         self.inspect_rows={}
         # Hai o gon tren mot hang de bang chinh du cho man hinh thap (laptop 1366x768): thoi gian, co chu + do mo, toc do + am luong.
         PAIRS={"start":("end","Bắt đầu (s)","Kết thúc (s)"),"size":("opacity","Cỡ chữ","Độ mờ %"),"speed":("gain","Tốc độ ×","Âm lượng ×")}
@@ -204,6 +212,7 @@ class Page(tk.Frame):
             obj=ttk.Combobox(r,textvariable=self.fields[name],values=options,width=13,state="readonly" if name.startswith("anim_") or name=="voice_fx" else "normal") if options is not None else T.entry(r,self.fields[name],width=15,font=FONT)
             obj.pack(side="right",fill="x",expand=True,padx=(4,0));obj.bind("<Return>",lambda e:self.apply())
             if options is not None:obj.bind("<<ComboboxSelected>>",lambda e:self.apply())
+        self.rows_end=tk.Frame(pane,bg=PANEL,height=1);self.rows_end.pack(fill="x")      # moc: cac hang duoc pack `before` no
         self.voice_buttons=tk.Frame(pane,bg=PANEL)
         self.voice_listen=T.Btn(self.voice_buttons,"▶ Nghe thử",self.listen_voice,kind="soft",padx=8,pady=4,font=FONTS)
         self.voice_listen.pack(side="left")
@@ -228,12 +237,34 @@ class Page(tk.Frame):
             tile.bind("<Enter>",lambda e,k=look:self.preset_caption.configure(text=k))
             tile.bind("<Leave>",lambda e:self.show_preset_name())
             self.tiles.append((look,tile))
-        self.inspect_actions=tk.Frame(pane,bg=PANEL);self.inspect_actions.pack(fill="x",padx=9,pady=(6,8))
+        self.inspect_actions=tk.Frame(shell,bg=PANEL);self.inspect_actions.pack(side="bottom",fill="x",padx=9,pady=(6,8))
+        self.scroll_view.pack(side="left",fill="both",expand=True)
         self.apply_button=self._button(self.inspect_actions,"Lưu",self.apply);self.apply_button.pack(side="left",padx=1)
         self.all_button=self._button(self.inspect_actions,"Áp cả bài",self.preset_all,accent=True)
         self._more_menu=self._new_menu()
         self.more=T.Btn(self.inspect_actions,"⋯",lambda:self._popup(self._more_menu,self.more),kind="soft",padx=10,pady=4,font=FONT)
         self.more.pack(side="right",padx=1)
+        self.bind_inspector_wheel(self.scroll_view)
+    def fit_inspector(self,event=None):
+        view,body=self.scroll_view,self.inspector_body
+        need,have,wide=body.winfo_reqheight(),view.winfo_height(),view.winfo_width()
+        if have<=1 or wide<=1:return
+        view.itemconfigure(self.scroll_window,width=wide)
+        view.configure(scrollregion=(0,0,wide,max(need,have)))
+        if need>have+1:
+            if not self.scroll_bar.winfo_ismapped():self.scroll_bar.pack(side="right",fill="y",before=self.scroll_view)
+        elif self.scroll_bar.winfo_ismapped():
+            self.scroll_bar.pack_forget();view.yview_moveto(0)
+    def wheel_inspector(self,e):
+        if self.scroll_bar.winfo_ismapped():
+            step=-1 if (getattr(e,"delta",0)>0 or e.num==4) else 1
+            self.scroll_view.yview_scroll(step,"units")
+        return "break"
+    def bind_inspector_wheel(self,widget):
+        """Cuon bang con lan chuot tren nen / nhan; khong gan cho o nhap, hop chon (con lan doi gia tri) hay o kieu chu."""
+        if isinstance(widget,(tk.Frame,tk.Label,tk.Canvas)) and not (isinstance(widget,tk.Canvas) and widget is not self.scroll_view):
+            for ev in ("<MouseWheel>","<Button-4>","<Button-5>"):widget.bind(ev,self.wheel_inspector,add="+")
+        for child in widget.winfo_children():self.bind_inspector_wheel(child)
     def show_preset_name(self):
         self.preset_caption.configure(text=self.fields["look"].get() or "KIỂU CHỮ")
     def draw_tiles(self):
@@ -582,18 +613,18 @@ class Page(tk.Frame):
             "image":{"start","end","opacity","anim_in","anim_loop","anim_out"},"blur":{"start","end","strength"},
             "audio":{"start","end","speed","gain","semitones","voice_fx"}}.get(data.get("kind"),set())
         for k,r in self.inspect_rows.items():
-            if k in allowed:r.pack(fill="x",padx=7,pady=(1,2),before=self.inspect_actions)
+            if k in allowed:r.pack(fill="x",padx=7,pady=(1,2),before=self.rows_end)
             else:r.pack_forget()
         for key,(half,side) in self.pair_halves.items():
             if key in allowed:half.pack(side=side)
             else:half.pack_forget()
         if data.get("kind")=="audio":
-            self.pitch_control.pack(anchor="w",padx=7,pady=2,before=self.inspect_actions)
-            self.voice_buttons.pack(anchor="w",padx=7,pady=(2,4),before=self.inspect_actions)
+            self.pitch_control.pack(anchor="w",padx=7,pady=2,before=self.rows_end)
+            self.voice_buttons.pack(anchor="w",padx=7,pady=(2,4),before=self.rows_end)
         else:
             self.pitch_control.pack_forget();self.voice_buttons.pack_forget()
         if data.get("kind")=="text":
-            self.palette_box.pack(fill="x",padx=7,pady=(2,0),before=self.inspect_actions)
+            self.palette_box.pack(fill="x",padx=7,pady=(2,0),before=self.rows_end)
             self.all_button.pack(side="left",padx=2,before=self.more)
         else:
             self.palette_box.pack_forget();self.all_button.pack_forget()

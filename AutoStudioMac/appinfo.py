@@ -51,6 +51,7 @@ CHANGELOG = [
         "SmartCut: nút «🎞 Mở trong Edit» ở cả hai chế độ. Cắt đều: các cảnh đã chọn vào Edit không cần xuất file, kèm phụ đề tự động nếu bật. Theo lời review: các cảnh cùng giọng review (tắt tiếng video gốc) và phụ đề lấy luôn từ các câu đã nghe.",
         "Font: thêm Montserrat Bold, Montserrat ExtraBold, Oswald Bold, Paytone One, Baloo 2 ExtraBold, Grandstander ExtraBold (đủ dấu tiếng Việt). Sửa Montserrat và Nunito bị ra nét mỏng nhất.",
         "Edit → timeline kiểu CapCut: clip video hiện dải hình thu nhỏ, âm thanh hiện sóng âm, ảnh / nhãn dán hiện hình xem trước, chữ có thẻ «T», vùng che mờ kẻ sọc chéo. Các hàng cao hơn và tự co giãn theo chiều cao timeline (kéo thanh chia để to nhỏ). Hình nạp ngầm nên video dài không làm đơ.",
+        "Edit: bảng «Thuộc tính lớp» cuộn được khi màn hình thấp (laptop 768px); nút Lưu / Áp cả bài / ⋯ luôn hiện ở chân bảng, không còn bị cắt mất.",
     ]),
     ("2.5.72", [
         "Edit: Chọn lớp giọng → Bộ lọc giọng: Ngọt ngào, Ấm áp hoặc Rõ lời. Có Nghe thử và công tắc Không để giữ nguyên tiếng. Hiệu ứng cục bộ, không gọi CapCut, không đổi mốc canh lời.",
