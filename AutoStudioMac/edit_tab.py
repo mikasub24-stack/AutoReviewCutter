@@ -127,7 +127,7 @@ class Page(tk.Frame):
         self.bar=tk.Frame(self,bg=PANEL,highlightbackground=BORDER,highlightthickness=1)      # thanh tien trinh: hien khi xuat video / tu can / phu de tu dong
         self.bar_title=tk.Label(self.bar,text="",bg=PANEL,fg=WHITE,font=FONTB,padx=10,pady=5,anchor="w");self.bar_title.pack(side="left")
         self.bar_info=tk.Label(self.bar,text="",bg=PANEL,fg=MINT,font=FONTB,padx=10,anchor="e",width=32);self.bar_info.pack(side="right")
-        self.bar_pb=ttk.Progressbar(self.bar,style="Edit.Horizontal.TProgressbar",maximum=100,mode="determinate");self.bar_pb.pack(side="left",fill="x",expand=True,pady=6)
+        self.bar_pb=T.GradBar(self.bar,height=14);self.bar_pb.pack(side="left",fill="x",expand=True,pady=7)           # bo tron, chuyen mau ngoc -> xanh troi -> tim
         self.bar_t0=None
         self.dock=tk.PanedWindow(self,orient=tk.VERTICAL,bd=0,bg=BG,sashwidth=8,sashrelief="flat",opaqueresize=True)
         self.dock.pack(fill="both",expand=True,padx=10,pady=(1,1))

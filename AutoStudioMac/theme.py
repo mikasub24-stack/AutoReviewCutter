@@ -604,6 +604,117 @@ class Bar(tk.Canvas):
                 rrect(self, 2, 1, fw - 2, h / 2, h / 4, fill=mix(self._color, "#ffffff", 0.22), outline="")
 
 
+def grad_image(w, h, stops=("#2dd4bf", "#38bdf8", "#8b5cf6"), gloss=True):
+    """Anh RGBA w x h: thanh bo tron (nua vong 2 dau), to mau chuyen dan qua `stops` tu trai sang phai, co vet sang nhe o nua tren. Vien khu rang cua (lay mau 4x)."""
+    from PIL import Image, ImageDraw
+    w, h = max(2, int(w)), max(2, int(h))
+    cols = []
+    for x in range(w):
+        t = x / max(1, w - 1) * (len(stops) - 1)
+        i = min(len(stops) - 2, int(t)) if len(stops) > 1 else 0
+        f = t - i if len(stops) > 1 else 0.0
+        c1, c2 = stops[i], stops[min(len(stops) - 1, i + 1)]
+        a, b = [int(c1[k:k + 2], 16) for k in (1, 3, 5)], [int(c2[k:k + 2], 16) for k in (1, 3, 5)]
+        cols.append(tuple(int(round(a[k] + (b[k] - a[k]) * f)) for k in range(3)))
+    row = Image.new("RGB", (w, 1))
+    row.putdata(cols)
+    img = row.resize((w, h))
+    if gloss:
+        ramp = Image.linear_gradient("L").resize((w, h))                       # tren 0 -> duoi 255
+        img = Image.composite(Image.new("RGB", (w, h), "#ffffff"), img, ramp.point(lambda v: max(0, 74 - v // 2)))
+    S = 4
+    mask = Image.new("L", (w * S, h * S), 0)
+    ImageDraw.Draw(mask).rounded_rectangle([0, 0, w * S - 1, h * S - 1], radius=min(w, h) * S / 2, fill=255)
+    out = img.convert("RGBA")
+    out.putalpha(mask.resize((w, h), Image.LANCZOS))
+    return out
+
+
+class GradBar(tk.Canvas):
+    """Thanh tien do BO TRON, to mau chuyen sac (ngoc -> xanh troi -> tim) co vet sang. Dung thay ttk.Progressbar:
+    bar["value"] = 40, configure(mode="determinate" / "indeterminate"), cget("mode"), start(ms), stop(). Chua biet % thi vet mau chay qua lai."""
+    STOPS = ("#2dd4bf", "#38bdf8", "#8b5cf6")
+
+    def __init__(self, parent, height=14, stops=None, track=None):
+        super().__init__(parent, height=height, bg=_parent_bg(parent), highlightthickness=0, bd=0)
+        self._v, self._h, self._mode = 0.0, int(height), "determinate"
+        self._stops, self._track = tuple(stops or self.STOPS), track or BAR_TRACK
+        self._job, self._pos, self._dir, self._img = None, 0.0, 1, None
+        self.bind("<Configure>", lambda e: self._draw())
+
+    def __setitem__(self, key, value):
+        if key == "value":
+            self._v = max(0.0, min(100.0, float(value or 0)))
+            self._draw()
+        else:
+            super().__setitem__(key, value)
+
+    def configure(self, cnf=None, **kw):
+        if "mode" in kw:
+            self._mode = "indeterminate" if str(kw.pop("mode")) == "indeterminate" else "determinate"
+            if self._mode == "determinate":
+                self.stop()
+            self._draw()
+        kw.pop("maximum", None)
+        if cnf or kw:
+            return super().configure(cnf, **kw)
+
+    config = configure
+
+    def cget(self, key):
+        return self._mode if key == "mode" else super().cget(key)
+
+    def start(self, interval=None):
+        self.stop()
+        self._mode = "indeterminate"
+        self._tick()
+
+    def stop(self):
+        job, self._job = self._job, None
+        if job is not None:
+            try:
+                self.after_cancel(job)
+            except Exception:
+                pass
+
+    def _tick(self):
+        try:
+            if not self.winfo_exists():
+                self._job = None
+                return
+            self._pos += 0.018 * self._dir
+            if self._pos >= 1.0 or self._pos <= 0.0:
+                self._pos, self._dir = max(0.0, min(1.0, self._pos)), -self._dir
+            self._draw()
+            self._job = self.after(30, self._tick)
+        except tk.TclError:
+            self._job = None
+
+    def _draw(self):
+        try:
+            w, h = int(self.winfo_width()), self._h
+        except (TypeError, ValueError, tk.TclError):
+            return
+        if w < 4:
+            return
+        self.delete("all")
+        rrect(self, 0, 0, w, h, h / 2, fill=self._track, outline="")
+        if self._mode == "indeterminate":
+            seg = max(h * 3, int(w * 0.28))
+            e = self._pos * self._pos * (3 - 2 * self._pos)                       # chay cham o hai dau
+            x, fw = int(e * (w - seg)), seg
+        else:
+            if self._v <= 0:
+                return
+            x, fw = 0, int(max(h, w * self._v / 100.0))
+        try:
+            from PIL import ImageTk
+            self._img = ImageTk.PhotoImage(grad_image(fw, h, self._stops))
+            self.create_image(x, 0, anchor="nw", image=self._img)
+        except Exception:                                                         # khong co PIL / loi anh: ve to phang
+            rrect(self, x, 0, x + fw, h, h / 2, fill=self._stops[1], outline="")
+
+
 class Strip(tk.Frame):
     """Dai tien do rieng cua MOT tac vu (de nhieu tac vu chay cung luc): ten tac vu, cac chang (chip), thanh %, dong trang thai, nut Dung.
     Gom ca ket qua cuoi (xanh / cam / do)."""

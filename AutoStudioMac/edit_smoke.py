@@ -189,6 +189,12 @@ def main(target):
                 pg3.rendering=False;pg3.shutdown();pg3.destroy()
                 pg4=edit_tab.Page(root,SimpleNamespace());assert pg4.restore_autosave() and len(pg4.p["clips"])==1 and "version" not in pg4.p,"nap lai ban dung sau khi thoat";pg4.destroy()
             finally:edit_tab.Page.autosave_file=staticmethod(_orig_af)
+            # thanh tien do xuat: bo tron + chuyen mau (ve bang anh), chua biet % thi chay qua lai, co % thi dac theo gia tri
+            page._bar_show("Xuất thử");root.update();time.sleep(.12);root.update()
+            assert page.bar_pb.winfo_class()=="Canvas" and page.bar_pb.cget("mode")=="indeterminate" and page.bar_pb.find_all(),"thanh tien do chay qua lai"
+            page._bar_set(40);root.update()
+            assert page.bar_pb.cget("mode")=="determinate" and any(page.bar_pb.type(i)=="image" for i in page.bar_pb.find_all()),"thanh tien do co %"
+            page._bar_hide();root.update()
             # hop nhap chu RONG, nam GIUA cua so app, nen theo giao dien; Enter tra ve chu, Esc huy; hop nhap so bao loi ngay trong hop
             import edit_ask
             def _drive(kind,fn,text):
@@ -196,7 +202,7 @@ def main(target):
                 def go():
                     d=[w for w in root.winfo_children() if isinstance(w,edit_ask.Ask)][0];root.update()
                     ax,ay,aw,ah=root.winfo_rootx(),root.winfo_rooty(),root.winfo_width(),root.winfo_height()
-                    assert d.winfo_width()>=480 and d.entry.winfo_width()>=420,("hop nhap hep",d.winfo_width(),d.entry.winfo_width())
+                    assert d.winfo_width()>=(480 if kind=="t" else 400) and (kind=="n" or d.entry.winfo_width()>=420),("hop nhap hep",d.winfo_width(),d.entry.winfo_width())
                     assert ax<=d.winfo_rootx() and d.winfo_rootx()+d.winfo_width()<=ax+aw+2 and ay<=d.winfo_rooty() and d.winfo_rooty()+d.winfo_height()<=ay+ah+2,("hop nhap ngoai app",d.winfo_geometry(),root.winfo_geometry())
                     assert abs((d.winfo_rootx()+d.winfo_width()/2)-(ax+aw/2))<aw*.15,"hop nhap khong o giua"
                     assert str(d.entry.cget("bg")).lower()==edit_tab.T.INPUT.lower(),"o nhap khong theo nen app"

@@ -410,6 +410,7 @@ class TranslatePage(Page):
         self.btn_save = mkbtn(r2, "💾 Lưu SRT", self.save_srt, padx=14, pady=5)
         self.btn_save.pack(side="left", padx=6)
         mkbtn(r2, "Lưu thành…", self.save_as, padx=12, pady=5).pack(side="left")
+        mkbtn(r2, "Nạp bản dịch dở…", self.on_import_partial, padx=12, pady=5).pack(side="left", padx=(6, 0))
         mkbtn(r2, "Xóa Log", self.clear_log, padx=14, pady=5).pack(side="left", padx=6)
         mkbtn(r2, "Lưu cấu hình", self.save_cfg_now, padx=14, pady=5).pack(side="left")
         self.btn_stop.configure(state="disabled")
@@ -601,8 +602,12 @@ class TranslatePage(Page):
         if force or label != self.label or (self.entries and self.cache is None):
             self.label = label
             if self.entries:
-                self.cache = T.Cache(self.entries, label)
+                self.cache = T.Cache(self.entries, label, share=True)            # chung ban dich giua cac AI: doi AI chi dich phan con thieu
                 self.fill_table()
+                if not force and not self._loading:
+                    left = len(T.pending_lines(self.entries, self.cache))
+                    self.say("Đổi sang '%s': giữ %d dòng đã dịch, còn %d dòng chưa dịch — bấm «Bắt đầu dịch» chỉ dịch phần còn thiếu, không dịch lại từ đầu."
+                             % (label, len(self.entries) - left, left), MUTED)
         self.update_out_label()
 
     def _sites_mtime(self):
@@ -1246,28 +1251,19 @@ class TranslatePage(Page):
         self.log_txt.configure(state="disabled")
 
     def clear_log(self):
-        """Xoa log (man hinh + log.txt) VA bo nho ban dich cua tep dang mo: bam Dich sau do se dich lai tu dau (khong con bao 'da co san')."""
-        if self.cache and self.entries and not self._busy:
-            edited = len(self.cache.edited)
-            kept = sum(1 for e in self.entries if self.cache.text(e["n"]))
-            if edited and not messagebox.askyesno("SubVoice", "Có %d dòng bạn đã sửa tay. Xoá log sẽ xoá CẢ bản dịch đã nhớ (kể cả %d dòng sửa tay) để dịch lại từ đầu.\n\nVẫn xoá?" % (edited, edited)):
-                return
-            self.end_edit(False)
-            self.cache.clear()
-            self.fill_table()
-            self.dirty = False
-            self.update_stats()
-            self.shell.set_dirty(False)
-            msg = "Đã xoá log và xoá bản dịch đã nhớ (%d dòng) của tệp này — bấm «Bắt đầu dịch» để dịch lại từ đầu." % kept
-        elif self._busy:
-            msg = "Đang dịch nên chỉ xoá log (bản dịch đã nhớ được giữ). Dừng dịch rồi bấm «Xóa Log» lần nữa để xoá cả bản dịch đã nhớ."
-        else:
-            msg = "Đã xoá log (cả trên màn hình lẫn tệp log.txt)."
+        """Chi xoa log (man hinh + log.txt). Bo nho ban dich KHONG bi xoa: thoat app, mai mo lai van dich tiep phan con thieu.
+        Muon dich lai tu dau thi bat 'Dich lai tu dau (giu dong da sua)' roi bam Bat dau dich."""
+        remembered = 0
+        if self.cache and self.entries:
+            remembered = sum(1 for e in self.entries if self.cache.is_done(e["n"]) and not self.cache.blank(e["n"]))
         self.log_txt.configure(state="normal")
         self.log_txt.delete("1.0", "end")
         self.log_txt.configure(state="disabled")
         store.clear_log()
-        self.lb_status.configure(text=msg, fg=GREEN if "bản dịch đã nhớ (" in msg else MUTED)
+        if remembered:
+            self.lb_status.configure(text="Đã xoá log. Bản dịch đã nhớ (%d dòng) được GIỮ — thoát app, mai mở lại vẫn dịch tiếp phần còn thiếu. Muốn dịch lại từ đầu: bật «Dịch lại từ đầu»." % remembered, fg=GREEN)
+        else:
+            self.lb_status.configure(text="Đã xoá log (cả trên màn hình lẫn tệp log.txt).", fg=MUTED)
 
     def set_busy(self, b):
         self._busy = b
@@ -1322,7 +1318,7 @@ class TranslatePage(Page):
         self.shell.save_cfg_now()
         self.label = T.provider_label(cfg)
         if not self.cache or self.cache.label != self.label:
-            self.cache = T.Cache(self.entries, self.label)
+            self.cache = T.Cache(self.entries, self.label, share=True)
         prompt = self.prompt_text()
         self.cancel.clear()
         self.set_busy(True)
@@ -1376,6 +1372,36 @@ class TranslatePage(Page):
         if not self.entries or not self.cache:
             return None
         return T.leftover(self.entries, self.cache)
+
+    def on_import_partial(self):
+        """Nap SRT da dich mot phan (vd 'dich do' luu truoc do): dong nao da la tieng Viet thi giu, bam Dich chi dich tiep cac dong con tieng Trung."""
+        if self._busy:
+            return
+        if not self.entries or not self.cache:
+            messagebox.showinfo("SubVoice", "Hãy mở tệp SRT gốc (tiếng Trung) trước, rồi nạp bản dịch dở vào.", parent=self.winfo_toplevel())
+            return
+        path = filedialog.askopenfilename(parent=self.winfo_toplevel(), title="Chọn bản dịch dở (SRT đã dịch một phần, cùng mốc giờ với tệp gốc)",
+                                          initialdir=os.path.dirname(self.loaded) or None, filetypes=[("Phụ đề SRT", "*.srt"), ("Tất cả", "*.*")])
+        if not path:
+            return
+        try:
+            other = srtio.load_srt(path)
+            try:
+                import speakers
+                speakers.split_tags(other)
+            except ImportError:
+                pass
+            taken, skipped = T.merge_partial(self.entries, self.cache, other)
+        except Exception as e:
+            messagebox.showerror("SubVoice", "Không nạp được bản dịch dở:\n%s" % e, parent=self.winfo_toplevel())
+            return
+        self.dirty = True
+        self.shell.set_dirty(True)
+        self.fill_table()
+        self.refresh_rest()
+        left = len(T.pending_lines(self.entries, self.cache))
+        self.say("Đã nạp bản dịch dở: nhận %d dòng đã là tiếng Việt, bỏ qua %d dòng còn chữ Trung / trống. Còn %d dòng chưa dịch — bấm «Bắt Đầu Dịch» chỉ dịch phần này, không dịch lại từ đầu."
+                 % (taken, skipped, left), GREEN if left or taken else ORANGE)
 
     def on_leftover(self):
         """Tu quet cac cau con sot (con chu Trung / chua co ban dich / chua dat), tich chon chung trong bang va chi gui dich lai dung nhung cau do."""
@@ -1511,6 +1537,9 @@ class TranslatePage(Page):
         leftover_run = self.run_info.get("kind") == "leftover"
         lines = [("Dịch lại câu sót: đã sạch %d/%d câu (nguồn: %s)." if leftover_run else "Đã dịch sạch %d/%d dòng (nguồn: %s).") % (done, total, self.label)]
         left, left_cjk = res.get("left", []), res.get("left_cjk", 0)
+        if res.get("refused"):
+            lines.append("⚠ %d dòng AI '%s' TỪ CHỐI dịch (thường do nội dung bạo lực / nhạy cảm): dòng %s%s. Đổi nguồn sang AI khác (ChatGPT / Claude / DeepSeek…) rồi bấm «Dịch lại câu còn sót» — chỉ gửi đúng các dòng này, phần đã dịch được giữ nguyên."
+                         % (len(res["refused"]), self.label, ", ".join(str(n) for n in res["refused"][:12]), "…" if len(res["refused"]) > 12 else ""))
         rem = T.leftover(self.entries, self.cache) if leftover_run else None
         self.refresh_rest()
         if leftover_run:
@@ -1531,6 +1560,10 @@ class TranslatePage(Page):
             self.dirty = False
             self.shell.set_dirty(False)
             lines.append("Đã lưu bản dịch thành tệp riêng:\n%s%s\n(Tệp gốc không bị sửa.)" % (saved[0], "" if not saved[1] else "\n⚠ Còn %d dòng chưa dịch giữ nguyên chữ gốc nên tệp tên 'dịch dở'." % saved[1]))
+            if saved[1]:
+                rp = T.remaining_path(self.loaded, self.label, self.v_out.get().strip())
+                if os.path.exists(rp):
+                    lines.append("Phần CÒN LẠI (%d dòng chưa dịch) đã lưu riêng:\n%s\nĐưa tệp này cho AI khác dịch, xong bấm «Nạp bản dịch dở…» để ghép vào." % (saved[1], rp))
         elif not full:
             lines.append("Đây là lần dịch một phần — bấm 'Lưu SRT' để ghi ra tệp khi hài lòng.")
         self.update_stats()

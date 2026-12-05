@@ -68,6 +68,7 @@ class Ask(tk.Toplevel):
         self.result = None
         self._number, self._lo, self._hi = number, lo, hi
         wrap = max(380, min(640, (app.winfo_width() or 700) - 120))
+        tk.Frame(self, bg=T.BG, width=wrap, height=1).pack()                                  # be rong toi thieu: hop nhap so khong bi co hep theo loi nhac ngan
         tk.Label(self, text=prompt, bg=T.BG, fg=T.TEXT, font=T.FONT, justify="left", anchor="w", wraplength=wrap).pack(fill="x", padx=18, pady=(16, 8))
         self.var = tk.StringVar(self, value="" if initial is None else (("%g" % initial) if number else str(initial)))
         self.entry = tk.Entry(self, textvariable=self.var, width=14 if number else width, bg=T.INPUT, fg=T.TEXT, insertbackground=T.TEXT, relief="flat",

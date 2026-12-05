@@ -20,7 +20,7 @@ class Runner(unittest.TestCase):
     @unittest.skipIf(CHILD, "dang chay trong tien trinh con")
     def test_headless_page_logic(self):
         env = dict(os.environ, AUTOSTUDIO_FAKE_TK="1")
-        r = subprocess.run([sys.executable, "-m", "unittest", "test_edit_lanes_ui.Headless", "test_edit_lanes_ui.KeysAndZoom", "test_edit_lanes_ui.TimelineTailAndWheel", "test_edit_lanes_ui.PreviewFrames", "test_edit_lanes_ui.PreviewGuidesAndLink", "test_edit_lanes_ui.ImeSwitch", "test_edit_lanes_ui.ArrowsAndStart", "test_edit_lanes_ui.ClearAndImport", "test_edit_lanes_ui.AutosaveAndExit", "test_edit_lanes_ui.UiBits", "-v"], cwd=HERE, env=env, capture_output=True, text=True, timeout=300)
+        r = subprocess.run([sys.executable, "-m", "unittest", "test_edit_lanes_ui.Headless", "test_edit_lanes_ui.KeysAndZoom", "test_edit_lanes_ui.TimelineTailAndWheel", "test_edit_lanes_ui.PreviewFrames", "test_edit_lanes_ui.PreviewGuidesAndLink", "test_edit_lanes_ui.ImeSwitch", "test_edit_lanes_ui.ArrowsAndStart", "test_edit_lanes_ui.ClearAndImport", "test_edit_lanes_ui.AutosaveAndExit", "test_edit_lanes_ui.ProgressBar", "test_edit_lanes_ui.UiBits", "-v"], cwd=HERE, env=env, capture_output=True, text=True, timeout=300)
         self.assertEqual(r.returncode, 0, r.stdout[-3000:] + r.stderr[-3000:])
 
 
@@ -903,6 +903,40 @@ if CHILD:
                                  ("Left", 4, None), ("c", 0, "to_start"), ("C", 0, "to_start"), ("c", 4, None)):
                 self.assertEqual(TLm.key_action(ks, "", st, True), want, (ks, st))
 
+
+    class ProgressBar(unittest.TestCase):
+        """Thanh tien do xuat: bo tron, chuyen mau ngoc -> xanh troi -> tim, giu giao dien cua ttk.Progressbar de code cu dung lai."""
+        def test_image_is_a_rounded_pill_with_a_colour_sweep_and_gloss(self):
+            T = edit_tab.T
+            im = T.grad_image(240, 14)
+            self.assertEqual((im.size, im.mode), ((240, 14), "RGBA"))
+            self.assertLess(im.getpixel((0, 0))[3], 60)                      # goc bo tron: gan nhu trong suot
+            self.assertLess(im.getpixel((239, 13))[3], 60)
+            self.assertEqual(im.getpixel((120, 7))[3], 255)                  # giua thanh dac
+            left, mid, right = im.getpixel((9, 9))[:3], im.getpixel((120, 9))[:3], im.getpixel((230, 9))[:3]
+            near = lambda c, h: all(abs(c[k] - int(h[1 + 2 * k:3 + 2 * k], 16)) < 40 for k in range(3))
+            self.assertTrue(near(left, "#2dd4bf") and near(right, "#8b5cf6"), (left, right))
+            self.assertTrue(left != mid != right)
+            self.assertGreater(sum(im.getpixel((120, 3))[:3]), sum(im.getpixel((120, 11))[:3]))          # vet sang o nua tren
+            self.assertEqual(T.grad_image(1, 1).size, (2, 2))               # be tinh gioi han van khong loi
+
+        def test_bar_keeps_the_ttk_progressbar_calls_used_by_the_page(self):
+            T = edit_tab.T
+            bar = T.GradBar(mock.MagicMock(), height=14)
+            bar["value"] = 40
+            self.assertEqual(bar._v, 40)
+            bar["value"] = 250
+            self.assertEqual(bar._v, 100)
+            bar["value"] = -3
+            self.assertEqual(bar._v, 0)
+            bar.configure(mode="indeterminate")
+            self.assertEqual(bar.cget("mode"), "indeterminate")
+            bar.stop()
+            bar.configure(mode="determinate", maximum=100)
+            self.assertEqual(bar.cget("mode"), "determinate")
+            bar.start(14)
+            self.assertEqual(bar.cget("mode"), "indeterminate")
+            bar.stop()
 
     class AutosaveAndExit(unittest.TestCase):
         """Thoat app luc dang xuat / chua luu khong mat ban dung: tu luu, nap lai khi mo app, hop thoai thoat khong chan."""
