@@ -144,6 +144,96 @@ class OverlayEdge(unittest.TestCase):
         self.assertLess(r2, 60)
 
 
+class FreeDrag(unittest.TestCase):
+    """Chu / anh / nhan dan / logo keo tu do ra sat va ra ngoai mep khung nhu CapCut (hop bam sat con tro toi tan gioi han)."""
+
+    def test_center_range_matches_how_much_stays_visible(self):
+        import edit_render as R
+        lo, hi = R.center_range(.2)
+        self.assertAlmostEqual(lo, -.06)
+        self.assertAlmostEqual(hi, 1.06)
+        lo, hi = R.center_range(.2, inside=True)
+        self.assertAlmostEqual(lo, .1)
+        self.assertAlmostEqual(hi, .9)
+        self.assertEqual(R.center_range(0), (0., 1.))
+        self.assertEqual(R.center_range(1.4, inside=True), (.5, .5))            # to hon khung: ket o giua
+
+    def test_rect_at_range_limit_is_not_pushed_back(self):
+        """Dat tam o dung gioi han keo: hop ve ra khong bi rect() day them (neu day them la con tro va hop lech nhau = cam giac 'ket mep')."""
+        import edit_render as R
+        for ext in (.05, .2, .5, .9):
+            lo, hi = R.center_range(ext)
+            o = dict(x=lo, y=hi, w=ext, h=ext)
+            x, y, ww, hh = R.rect(o, 1920, 1080, False)
+            self.assertAlmostEqual(x, lo * 1920 - ww / 2, delta=3)
+            self.assertAlmostEqual(y, hi * 1080 - hh / 2, delta=3 + 1080 * ext * .0)
+            self.assertGreaterEqual(x + ww, ww * R.OUT_VISIBLE - 3)             # con >= 20 % trong khung
+            self.assertGreaterEqual(1920 - x - 0, ww * R.OUT_VISIBLE - 3)
+            lo2, hi2 = R.center_range(ext, True)
+            bx, by, bw, bh = R.rect(dict(x=lo2, y=hi2, w=ext, h=ext), 1920, 1080, True)
+            self.assertAlmostEqual(bx, lo2 * 1920 - bw / 2, delta=3)
+            self.assertAlmostEqual(by + bh, hi2 * 1080 + bh / 2 - bh, delta=3 + bh)
+
+    def test_text_position_is_not_clamped_to_frame_in_export(self):
+        import edit_render as R
+        o = dict(kind="text", text="Xin chao", font="Be Vietnam Pro", look=R.LOOKS[0], x=1.04, y=-.03, size=.06, start=0., end=2.)
+        ass = R.make_ass([o], 1920, 1080)
+        import re
+        m = re.search(r"\\pos\((-?\d+),(-?\d+)\)", ass)
+        self.assertIsNotNone(m, ass[-400:])
+        self.assertEqual((int(m.group(1)), int(m.group(2))), (round(1.04 * 1920), round(-.03 * 1080)))
+        far = R.make_ass([dict(o, x=9, y=-9)], 1920, 1080)
+        m = re.search(r"\\pos\((-?\d+),(-?\d+)\)", far)
+        self.assertEqual((int(m.group(1)), int(m.group(2))), (round(1.6 * 1920), round(-.6 * 1080)))      # gia tri hong van co gioi han
+
+    def test_export_text_and_sticker_reach_every_edge(self):
+        import shutil, subprocess, tempfile
+        from pathlib import Path
+        from PIL import Image
+        import edit_render as R
+        ff = shutil.which("ffmpeg")
+        if not ff:
+            self.skipTest("can ffmpeg")
+        d = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, d, True)
+        subprocess.run([ff, "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=0x101010:s=320x180:r=25:d=2", "-c:v", "libx264", "-pix_fmt", "yuv420p", str(d / "v.mp4")], check=True)
+        subprocess.run([ff, "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=red:s=64x64", "-frames:v", "1", str(d / "s.png")], check=True)
+        opts = dict(res="720P", fps=25, codec="H.264", quality="Được đề xuất", audio="Không âm thanh", encoder="Chỉ CPU")
+
+        def frame(layers, name):
+            p = dict(size="1920 × 1080", fps=25, source_gain=0., clips=[dict(path=str(d / "v.mp4"), **{"in": 0., "out": 2.})], audio=[], layers=layers)
+            out = d / (name + ".mp4")
+            R.render(ff, p, out, auto=False, opts=opts)
+            subprocess.run([ff, "-v", "error", "-y", "-ss", "0.5", "-i", str(out), "-frames:v", "1", str(d / (name + ".png"))], check=True)
+            return Image.open(d / (name + ".png")).convert("RGB")
+
+        def red(im, x, y):
+            r, g, b = im.getpixel((x, y))
+            return r > 150 and g < 80 and b < 80
+        # nhan dan / anh vuong 144x144 px (hop vua khit hinh nhu khi them anh that): tam o gioi han keo -> sat mep ngoai cung o ca 4 phia
+        wf, hf = 144 / 1280, .2
+        lox, hix = R.center_range(wf)
+        loy, hiy = R.center_range(hf)
+        for name, x, y, probe, off in (("left", lox, .5, (2, 360), (200, 360)), ("right", hix, .5, (1277, 360), (1080, 360)), ("top", .5, loy, (640, 2), (640, 200)), ("bottom", .5, hiy, (640, 717), (640, 520))):
+            im = frame([dict(kind="image", path=str(d / "s.png"), start=0., end=2., x=x, y=y, w=wf, h=hf)], name)
+            self.assertTrue(red(im, *probe), (name, im.getpixel(probe)))      # mep ngoai cung co hinh
+            self.assertFalse(red(im, *off), name)
+        # chu keo ra mep phai va ra ngoai: phan trong khung van co chu, khong bi day lai vao
+        txt = dict(kind="text", text="HELLO WORLD", font="Be Vietnam Pro", font_file="@Be Vietnam Pro", look=R.LOOKS[0], y=.5, size=.2, start=0., end=2.)
+        from PIL import ImageChops, ImageStat
+        base = frame([], "plain")
+
+        def changed(im, box):
+            return ImageStat.Stat(ImageChops.difference(im.crop(box), base.crop(box))).mean[0]
+        inside = frame([dict(txt, x=.5)], "t_in")
+        self.assertGreater(changed(inside, (300, 250, 980, 470)), 2)
+        right = frame([dict(txt, x=1.02)], "t_right")
+        self.assertGreater(changed(right, (1100, 250, 1280, 470)), 2)          # chu den sat mep phai (nua chu nam ngoai bi cat)
+        self.assertLess(changed(right, (0, 0, 500, 720)), .5)                  # ... nhung khong con chu o ben trai
+        left = frame([dict(txt, x=-.02)], "t_left")
+        self.assertGreater(changed(left, (0, 250, 180, 470)), 2)
+
+
 class SnapSwitches(unittest.TestCase):
     P = dict(clips=[dict(path="a", out=10., **{"in": 0.}), dict(path="b", out=25., **{"in": 5.})],
              layers=[dict(start=3., end=4.)], audio=[dict(start=6., end=7.)])

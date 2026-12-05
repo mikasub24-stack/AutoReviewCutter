@@ -263,6 +263,79 @@ if CHILD:
             pg.p_press(mock.Mock(x=(x + x2) / 2, y=(y + y2) / 2))
             self.assertNotEqual(pg.sel, ("layers", 1))
 
+        def single(self, layer):
+            pg = make(True)
+            pg.p["layers"] = [layer]
+            pg.draw = edit_tab.Page.draw.__get__(pg)
+            pg.frame_request = lambda w, h: None
+            pg.frame = Image.new("RGB", (320, 180), (200, 200, 200))
+            pg.caption_photos = []
+            pg.preview.focus_set = lambda: None
+            pg.t = 2.
+            pg.draw(False)
+            return pg
+
+        def drag(self, pg, dx, dy):
+            j, (x, y, x2, y2) = pg.boxes[0]
+            cx, cy = (x + x2) / 2, (y + y2) / 2
+            pg.p_press(mock.Mock(x=cx, y=cy))
+            self.assertEqual(pg.sel, ("layers", 0))
+            pg.p_motion(mock.Mock(x=cx + dx, y=cy + dy))
+            pg.release(mock.Mock())
+            return pg.p["layers"][0]
+
+        def test_text_drags_out_of_frame_but_keeps_a_visible_part(self):
+            txt = dict(kind="text", text="Việt Nam Văn Minh", start=0, end=5, x=.5, y=.5, size=.08, font="Be Vietnam Pro")
+            pg = self.single(txt)
+            _, _, fw, fh = pg.geom()
+            ew, eh = 50 / fw, 20 / fh                                    # hop chu gia (10,10,60,30) cua Tk gia
+            o = self.drag(pg, 99999, 99999)
+            self.assertAlmostEqual(o["x"], 1 + .3 * ew, places=4)
+            self.assertAlmostEqual(o["y"], 1 + .3 * eh, places=4)
+            self.assertGreater(o["x"], 1.0)                                # that su ra ngoai mep (truoc day dung o 1.0)
+            pg = self.single(dict(txt))
+            o = self.drag(pg, -99999, -99999)
+            self.assertAlmostEqual(o["x"], -.3 * ew, places=4)
+            self.assertAlmostEqual(o["y"], -.3 * eh, places=4)
+            self.assertLess(o["x"], 0)
+
+        def test_dragging_follows_cursor_exactly_inside_the_range(self):
+            pg = self.single(dict(kind="text", text="abc", start=0, end=5, x=.5, y=.5, size=.08, font="Be Vietnam Pro"))
+            _, _, fw, fh = pg.geom()
+            o = self.drag(pg, fw * .25, -fh * .1)
+            self.assertAlmostEqual(o["x"], .75, places=3)
+            self.assertAlmostEqual(o["y"], .4, places=3)
+
+        def test_image_and_sticker_reach_and_pass_the_frame_edge(self):
+            for kind_extra in (dict(), dict(anim_in="Bật nảy")):                      # anh / logo va nhan dan co hieu ung
+                img = dict(kind="image", path="/x/logo.png", start=0, end=5, x=.5, y=.5, w=.2, h=.12, **kind_extra)
+                pg = self.single(img)
+                o = self.drag(pg, 99999, 99999)
+                self.assertAlmostEqual(o["x"], 1 + .3 * .2, delta=.003)       # bien do do tren khung xem (lam tron chan pixel)
+                self.assertAlmostEqual(o["y"], 1 + .3 * .12, delta=.003)
+                x, y, ww, hh = core.rect(o, 1920, 1080, False)
+                self.assertEqual(x + ww * .2 - 1920 <= 2, True)                   # con >= 20 % trong khung
+                pg = self.single(dict(img))
+                o = self.drag(pg, -99999, -99999)
+                x, y, ww, hh = core.rect(o, 1920, 1080, False)
+                self.assertLessEqual(x, 0)                                         # mep trai cua hop da ra toi mep khung / ngoai
+                self.assertGreaterEqual(x + ww, ww * .2 - 3)
+
+        def test_blur_stays_inside_the_frame(self):
+            pg = self.single(dict(kind="blur", start=0, end=5, x=.5, y=.5, w=.5, h=.2, strength=16))
+            o = self.drag(pg, 99999, 99999)
+            self.assertAlmostEqual(o["x"], .75, delta=.003)
+            self.assertAlmostEqual(o["y"], .9, delta=.003)
+            x, y, ww, hh = core.rect(o, 1920, 1080)
+            self.assertLessEqual(1920 - (x + ww), 8)                                 # sat mep phai / duoi nhung khong ra ngoai
+            self.assertLessEqual(1080 - (y + hh), 8)
+            self.assertGreaterEqual(1920, x + ww)
+
+        def test_text_outside_the_frame_is_masked_in_preview(self):
+            pg = self.single(dict(kind="text", text="abc", start=0, end=5, x=1.02, y=.5, size=.08, font="Be Vietnam Pro"))
+            names = [(n, a, k) for n, a, k in pg.preview.calls if n == "create_rectangle" and k.get("fill") == edit_tab.INPUT]
+            self.assertGreaterEqual(len(names), 4)                                 # 4 tam che quanh khung cat phan chu thua ra ngoai
+
 
 if __name__ == "__main__":
     unittest.main()

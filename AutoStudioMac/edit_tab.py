@@ -1407,6 +1407,8 @@ class Page(tk.Frame):
                     background=c.create_rectangle(bb[0]-5,bb[1]-2,bb[2]+5,bb[3]+2,fill=bg,outline="")
                     c.tag_lower(background,item)
                 boxes.append((j,bb))
+        for rx0,ry0,rx1,ry1 in ((-9,-9,x+w+4000,y),(-9,y+h,x+w+4000,y+h+4000),(-9,y,x,y+h),(x+w,y,x+w+4000,y+h)):      # chu keo ra ngoai khung bi cat o mep khung (xuat video cung cat), khung chon ben duoi van ve het
+            c.create_rectangle(rx0,ry0,rx1,ry1,fill=INPUT,outline="")
         self.boxes=boxes
         for o in self.suggestions:
             if o["start"]<=self.t<o["end"]:
@@ -1666,6 +1668,7 @@ class Page(tk.Frame):
             if x-6<=e.x<=x2+6 and y-6<=e.y<=y2+6:
                 if self._locked(("layers",j)):return                # hang khoa: khong chon / keo lop trong khung xem
                 self.sel=("layers",j);self.inspect();self.draw_timeline()
+                _,_,fw,fh=self.geom();self._view_ext=((x2-x)/max(1,fw),(y2-y)/max(1,fh))
                 self.drag=("view",e.x,e.y,copy.copy(self.current()),abs(e.x-x2)<10 and abs(e.y-y2)<10)
                 self.draw();return
     def p_motion(self,e):
@@ -1678,7 +1681,10 @@ class Page(tk.Frame):
             else:
                 r["w"]=core.clamp(orig["w"]+2*dx,.02,1);r["h"]=core.clamp(orig["h"]+2*dy,.02,1)
         else:
-            lo,hi=((-.6,1.6) if r["kind"] in ("image","video") else (0,1));r["x"]=core.clamp(orig["x"]+dx,lo,hi);r["y"]=core.clamp(orig["y"]+dy,lo,hi)      # logo / anh / video chong keo duoc ra sat va ra ngoai mep
+            ew,eh=getattr(self,"_view_ext",(0.,0.))                 # kich thuoc that cua hop dang keo (ti le khung): chu / anh / nhan dan / logo / video chong keo ra sat va ra ngoai mep, che mo giu trong khung
+            blur=r["kind"]=="blur"
+            (lox,hix),(loy,hiy)=core.center_range(ew,blur),core.center_range(eh,blur)
+            r["x"]=core.clamp(orig["x"]+dx,lox,hix);r["y"]=core.clamp(orig["y"]+dy,loy,hiy)
         self.draw()
     def drag_checkpoint(self,orig):
         if not getattr(self,"drag_recorded",False):self.checkpoint();self.drag_recorded=True

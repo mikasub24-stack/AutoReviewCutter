@@ -270,7 +270,7 @@ Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour,
         key=font,i
         if key not in styles: styles[key]=f"L{len(styles)}"
         size=round(clamp(o.get("size",.048),.01,.32)*h)
-        x=round(clamp(o.get("x",.5),0,1)*w); y=round(clamp(o.get("y",.87),0,1)*h)
+        x=round(clamp(o.get("x",.5),*TEXT_CENTER)*w); y=round(clamp(o.get("y",.87),*TEXT_CENTER)*h)      # chu keo ra sat / ra ngoai mep khung nhu CapCut (phan ra ngoai bi cat)
         st=clamp(o.get("start",0),0,86400); en=clamp(o.get("end",st),st+.01,86401)
         tags=text_tags(o,x,y,size,w,h,st,en,ass_alphas(o,0x55 if PALETTES[i][3] else 0))
         events.append(f"Dialogue: 0,{timestamp(st)},{timestamp(en)},{styles[key]},,0,0,0,,{tags}{safe_ass(o['text'])}")
@@ -419,6 +419,20 @@ def share_sub_style(layers, src, keys):
 
 
 OUT_VISIBLE=.2        # anh / logo / video chong keo ra ngoai khung: it nhat bay nhieu phan thanh (dung 20 %) con nam trong khung
+
+TEXT_CENTER=(-.6,1.6)    # tam chu keo ra ngoai khung toi da bay nhieu (ti le khung); giao dien con gioi han them theo kich thuoc that cua chu (xem center_range)
+
+
+def center_range(extent,inside=False):
+    """Khoang toa do TAM (ti le khung 0..1) ma mot hop rong / cao `extent` (ti le khung) keo duoc ma van hop le.
+    inside=False (chu, anh, nhan dan, logo, video chong): ra sat va ra ngoai mep, con it nhat OUT_VISIBLE cua hop trong khung -> hop theo sat con tro toi tan gioi han
+    (khong co doan 'ket' phai keo qua moi bat dau di nguoc lai). inside=True (che mo): luon nam tron trong khung."""
+    e=max(0.,float(extent))
+    if inside:
+        return min(.5,e/2),max(.5,1-e/2)
+    k=(.5-OUT_VISIBLE)*e
+    return -k,1+k
+
 
 def rect(o,w,h,inside=True):
     """Hop cua lop. inside=True (che mo): luon nam trong khung. inside=False (anh / logo / video chong): duoc keo ra sat va ra ngoai mep
