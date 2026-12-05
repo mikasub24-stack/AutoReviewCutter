@@ -42,10 +42,18 @@ jobs:
           python test_sami_throttle.py
           python test_speakers.py
           python test_gender.py
+          python -m unittest test_asr_capcut test_edit_integration -v
       - name: Build AutoStudio.app and dmg
         run: |
           set -o pipefail
           ARCH=${{ matrix.arch }} bash build_mac.sh 2>&1 | tee mac-build.log
+      - name: Edit render tests with the bundled ffmpeg
+        continue-on-error: true
+        run: |
+          export PATH="$PWD/build/ffmpeg:$PATH"
+          ffmpeg -version | head -1
+          ffmpeg -hide_banner -filters 2>/dev/null | grep -E " (ass|subtitles|overlay|anullsrc) " || echo "WARNING: bundled ffmpeg is missing a filter Edit needs"
+          AUTOSTUDIO_REQUIRE_FFMPEG=1 python -m unittest test_edit_effects test_edit_export -v 2>&1 | tail -40
       - name: Self-test and launch the packaged app
         continue-on-error: true
         timeout-minutes: 8

@@ -7,7 +7,7 @@ NAME = "Auto Studio"
 SLUG = "AutoStudio"                           # ten tep / thu muc / exe (khong dau cach)
 TAGLINE = "Dịch · Lồng tiếng · Khớp hình"
 SUBTITLE = "Giọng CapCut theo tệp SRT, chèn thẳng vào project, tự căn chỉnh video theo lời đọc"
-VERSION = "2.5.69"
+VERSION = "2.5.70"
 OLD_NAMES = ("CapCutTTS",)                    # ten cu: thu muc du lieu cu duoc chuyen sang ten moi lan dau chay
 TRACK = "TTS_CapCut"                          # ten track audio trong CapCut (giu nguyen de project cu van nhan ra)
 BAK_TAG = ".bak_autostudio_"                     # duoi ban sao luu draft_content.json
@@ -40,6 +40,14 @@ def self_cmd(args=()):
 
 # Lich su phien ban (moi nhat truoc). Hien trong hop thoai 'Có gì mới' va ghi vao README.
 CHANGELOG = [
+    ("2.5.70", [
+        "MỚI (Edit): NHÃN DÁN và HIỆU ỨNG. Nút «✨ Nhãn dán» mở bảng 249 nhãn dán dựng sẵn chia 9 nhóm (Mạng xã hội: Like / Đăng ký / Chuông / Chia sẻ…, Nhấn mạnh, Cảm xúc, Đồ vật, Phim & review, Chỉ trỏ, Khung chữ, Trang trí, Số đếm), có ô tìm kiếm tiếng Việt, nút «＋ Cụm Like · Đăng ký · Chuông» (3 lớp vào lần lượt) và mục «Của tôi» để thêm ảnh/GIF riêng. Mỗi lớp ảnh và lớp chữ có 3 ô hiệu ứng: VÀO (Mờ dần, Bật nảy, Phóng to, Xoay vào, Trượt từ trái/phải/dưới, Rơi từ trên), LẶP (Nhịp đập, Lắc lư, Nảy lên xuống, Bồng bềnh, Xoay chậm, Nhấp nháy) và RA (Mờ dần, Thu nhỏ, Trượt xuống). Ảnh/logo nhận PNG, JPG/JPEG, WEBP, BMP, TIFF, GIF và APNG động.",
+        "MỚI (Edit): hộp thoại XUẤT VIDEO kiểu CapCut — tên, thư mục, độ phân giải (480P → 4K), tốc độ bit (thấp / đề xuất / cao / tùy chỉnh Mbps), bộ mã hóa H.264 hoặc HEVC, chọn phần cứng (NVENC / Quick Sync / AMF / chỉ CPU), định dạng MP4 / MOV, 24–60 khung/giây, âm thanh AAC 128/192/320 hoặc không âm thanh, ước tính dung lượng, và tệp đi kèm: ảnh bìa JPG, phụ đề SRT từ các lớp chữ, âm thanh MP3. Nhớ lựa chọn lần trước.",
+        "SỬA (Edit): xuất video không còn lỗi «Option not found» với ffmpeg mới. FFmpeg 8 trở lên đã bỏ tùy chọn -filter_complex_script mà Edit đang dùng nên bản ffmpeg mới tải về không xuất được; nay app tự nhận phiên bản ffmpeg (6, 7, 8, 9…) và dùng đúng tùy chọn. Cũng sửa: «Không âm thanh» làm ffmpeg 7+ báo lỗi, và nhãn dán «Mờ dần» + xoay/phóng bị lỗi trên ffmpeg mới. Đã chạy thử trên ffmpeg 6.1, 7.0 và bản master mới nhất.",
+        "TÁCH tab «Lấy sub Jianying / CapCut» thành HAI tab riêng: «Lấy sub Jianying» (máy chủ Jianying) và «Lấy sub CapCut» (máy chủ CapCut quốc tế). Mỗi tab dùng ĐÚNG một máy chủ, không tự chuyển sang máy chủ kia nữa, có cấu hình riêng (tab CapCut có ô chọn ngôn ngữ trong video). Cả hai đều cần bản quyền như trước.",
+        "SỬA / TĂNG ĐỘ BỀN (Lấy sub CapCut): gửi âm thanh theo từng khối nhỏ (mạng yếu / VPN không còn «write operation timed out»), tự thử lại khi máy chủ báo lỗi 5xx hoặc rớt mạng, thử máy chủ CapCut dự phòng khi không kết nối được, đọc được cả kết quả CapCut trả về dạng lồng nhau. Khi máy chủ từ chối, thông báo nêu đúng mã và lời của máy chủ, đồng thời ghi tệp chẩn đoán capcut_asr_debug.txt (trong thư mục dữ liệu, đã che khóa / token) để biết chính xác nguyên nhân.",
+        "Lưu ý trung thực: (1) phần CapCut / Jianying được thử với máy chủ GIẢ chạy trong máy (đúng các bước tải lên, xin tác vụ, hỏi kết quả, lỗi 403, lỗi mã, thử lại) — CHƯA thử với máy chủ CapCut thật nên chưa chắc đã lấy được sub; nếu vẫn lỗi hãy gửi tệp capcut_asr_debug.txt. (2) Jianying thiếu nhiều câu là do máy chủ nhận dạng, app chỉ bù được bằng các lượt quét lại. (3) Edit: NVENC / Quick Sync / AMF chưa thử trên card thật (không có thì tự chuyển sang CPU); xem trước trong Edit hiện nhãn dán đứng yên, hiệu ứng chỉ thấy khi xuất video.",
+    ]),
     ("2.5.69", ["SỬA: Bộ cài Windows không còn dừng lúc mở do thư viện giải nén HTTP được đóng gói thiếu. Giữ nguyên cấu hình, dự án và tab Edit."]),
     ("2.5.68", ["MỚI: Tab Edit dựng video ngay trong Auto Studio, nhận trực tiếp giọng và phụ đề từ Lồng tiếng CapCut.", "Bộ cài cập nhật tại chỗ, giữ thư mục AutoStudioData và thiết lập hiện có."]),
     ("2.5.65", [

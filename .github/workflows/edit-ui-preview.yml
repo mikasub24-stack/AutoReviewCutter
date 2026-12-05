@@ -38,9 +38,9 @@ jobs:
         env:
           AUTOSTUDIO_REQUIRE_FFMPEG: '1'
         run: |
-          python -m py_compile app.py edit_tab.py edit_render.py edit_smoke.py ui_preview.py edit_stickers.py edit_sticker_ui.py edit_export_ui.py
+          python -m py_compile app.py edit_tab.py edit_render.py edit_smoke.py ui_preview.py edit_stickers.py edit_sticker_ui.py edit_export_ui.py subvoice/asr_cloud.py subvoice/page_extract.py suite.py tabs.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python -m unittest test_edit_integration test_edit_effects test_edit_export
+          python -m unittest test_edit_integration test_edit_effects test_edit_export test_asr_capcut
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python edit_smoke.py "$env:RUNNER_TEMP\Edit-page.png"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

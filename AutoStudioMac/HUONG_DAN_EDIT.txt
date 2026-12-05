@@ -1,10 +1,12 @@
-AUTO STUDIO 2.5.69 — TAB EDIT
-Chạy AutoStudio_Setup_2.5.69.exe để cập nhật tại chỗ từ bộ cài Auto Studio chính.
+AUTO STUDIO 2.5.70 — TAB EDIT
+Chạy AutoStudio_Setup_2.5.70.exe để cập nhật tại chỗ từ bộ cài Auto Studio chính.
 Lưu công việc và thoát bản đang chạy trước khi cập nhật.
 Giữ nguyên thư mục cài đặt đã dùng, các thiết lập và dữ liệu AutoStudioData.
 Mở Auto Studio từ Start Menu. Tab Edit nằm ngay trong cửa sổ chính.
 Lồng tiếng CapCut: Tạo giọng → Edit hoặc Chuyển sang Edit video với SRT.
 Trong Edit: + Video, + Ảnh/logo, chọn lớp trên timeline rồi chỉnh ngay trên khung xem.
 Chỉnh âm video gốc tại Tệp → Âm lượng video; chỉnh âm giọng ở lớp âm thanh.
-Bấm Xuất MP4 khi đã dựng xong.
+Nút ✨ Nhãn dán: thêm nhãn dán (Like, Đăng ký, mũi tên, khung chữ…) kèm hiệu ứng vào / lặp / ra; chọn lớp để đổi hiệu ứng.
+Bấm Xuất MP4 khi đã dựng xong: hộp thoại cho chọn độ phân giải, tốc độ bit, H.264/HEVC, MP4/MOV, khung/giây, âm thanh và tệp đi kèm (ảnh bìa, SRT, MP3).
+Lấy phụ đề bằng giọng nói: tab «Lấy sub Jianying» và «Lấy sub CapCut» (hai máy chủ riêng).
 Không thay thế hay gỡ riêng bản Edit Preview nếu đã cài bản đó.

@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """HAI TRANG RIENG (cung 1 khung giao dien, khac che do):
   - HardsubPage  (tab «Quét hardsub (OCR)»)            : quet chu CUNG (in tren hinh) bang OCR (hardsub.py), chay hoan toan tren may; hoac tach phu de MEM co san.
-  - AsrPage      (tab «Lấy sub Jianying / CapCut»)      : NGHE GIONG NOI bang may chu nhan dang cua Jianying / CapCut (asr_cloud.py), gui AM THANH len ByteDance.
+  - AsrPage      (tab «Lấy sub Jianying» va «Lấy sub CapCut»)      : NGHE GIONG NOI bang may chu nhan dang cua Jianying / CapCut (asr_cloud.py), moi tab 1 may chu, gui AM THANH len ByteDance.
 Ca hai luu .srt CANH video, ten = ten video goc; deu co o ĐỔI TỐC ĐỘ video (giam/tang): moc gio SRT khop video da doi, tuy chon xuat luon video do (slowvideo.py).
 Phan thuat toan nam o hardsub.py / asr_cloud.py (nap muon: chi khi bam chay, nen trang mo nhanh)."""
 import base64, os, queue, re, subprocess, threading, time, traceback
@@ -50,6 +50,8 @@ class ExtractPage(Page):
     """Khung chung. Lop con dat MODE ('ocr' | 'voice'), CFG (khoa cau hinh), key, title."""
     key, title = "extract", "Quét hardsub (OCR)"
     MODE, CFG = "ocr", "extract"
+    SERVER = ""                                       # tab giong noi: 'jianying' | 'capcut' (moi tab 1 may chu rieng, khong tu chuyen sang may chu kia)
+    SERVER_NAME = ""
 
     def __init__(self, master, shell):
         super().__init__(master, shell)
@@ -57,6 +59,10 @@ class ExtractPage(Page):
         if self.MODE == "voice" and not c:                          # nang tu 2.1.6 (mot tab chung): ke thua cai dat giong noi da luu o khoa 'extract'
             old = shell.cfg.get("extract") or {}
             c = {k: old[k] for k in ("server", "language", "clean", "fallback", "gap", "deep", "deep_long", "asr_ok", "speed", "slow_export", "slow_fps", "speed_pitch", "last_dir") if k in old}
+        if self.MODE == "voice" and self.SERVER == "capcut" and not shell.cfg.get(self.CFG):
+            old = shell.cfg.get("asr") or {}                          # tab CapCut moi: lay tuy chon chung (lam sach, luot 2, toc do...) tu tab Jianying, KHONG lay may chu / ngon ngu
+            c = {k: old[k] for k in ("clean", "gap", "deep", "deep_long", "asr_ok", "speed", "slow_export", "slow_fps", "speed_pitch", "last_dir", "gender") if k in old}
+            c["language"] = "vi-VN" if not old.get("language") else old["language"]
         self.q = queue.Queue()
         self.cancel = threading.Event()
         self._busy = False
@@ -71,11 +77,12 @@ class ExtractPage(Page):
         self._asr_ok = bool(c.get("asr_ok", False))                # da dong y gui am thanh len may chu ByteDance
 
         voice = self.MODE == "voice"
-        tk.Label(self, text="Lấy phụ đề từ video bằng Jianying / CapCut" if voice else "Quét hardsub — lấy chữ in sẵn trên hình", bg=BG, fg=TEXT, font=FONTH).pack(anchor="w", padx=22, pady=(16, 2))
-        lbl(self, ("NGHE GIỌNG NÓI của video bằng máy chủ nhận dạng của Jianying / CapCut (chuẩn nhất, rất nhanh), rồi lưu thành .srt NGAY CẠNH video, tên trùng tên video gốc. "
-                   "Muốn lấy chữ in trên hình thì dùng tab «Quét hardsub (OCR)». Dịch thì sang tab «Dịch phụ đề SRT».") if voice else
+        tk.Label(self, text=("Lấy phụ đề từ video bằng %s" % self.SERVER_NAME) if voice else "Quét hardsub — lấy chữ in sẵn trên hình", bg=BG, fg=TEXT, font=FONTH).pack(anchor="w", padx=22, pady=(16, 2))
+        lbl(self, ("NGHE GIỌNG NÓI của video bằng máy chủ nhận dạng của %s, rồi lưu thành .srt NGAY CẠNH video, tên trùng tên video gốc. "
+                   "Tab này CHỈ dùng máy chủ %s (không tự chuyển sang máy chủ kia — muốn thử máy chủ còn lại thì mở tab «%s»). "
+                   "Muốn lấy chữ in trên hình thì dùng tab «Quét hardsub (OCR)». Dịch thì sang tab «Dịch phụ đề SRT».") % (self.SERVER_NAME, self.SERVER_NAME, "Lấy sub CapCut" if self.SERVER == "jianying" else "Lấy sub Jianying") if voice else
             ("Quét chữ CỨNG (in sẵn trên hình) bằng OCR chạy ngay trên máy — không gửi gì đi đâu — rồi lưu thành .srt NGAY CẠNH video, tên trùng tên video gốc. "
-             "Muốn lấy theo giọng nói thì dùng tab «Lấy sub Jianying / CapCut». Dịch thì sang tab «Dịch phụ đề SRT»."), MUTED, FONTS,
+             "Muốn lấy theo giọng nói thì dùng tab «Lấy sub Jianying» hoặc «Lấy sub CapCut». Dịch thì sang tab «Dịch phụ đề SRT»."), MUTED, FONTS,
             wraplength=900, justify="left").pack(anchor="w", padx=22, pady=(0, 6))
         body = tk.Frame(self, bg=BG)
         body.pack(fill="both", expand=True, padx=22)
@@ -118,13 +125,16 @@ class ExtractPage(Page):
         r = tk.Frame(fv, bg=PANEL)
         r.pack(fill="x", pady=(8, 0))
         lbl(r, "Máy chủ:", MUTED).pack(side="left")
-        self.v_srv = tk.StringVar(value=dict(A.SERVERS).get(c.get("server"), A.SERVERS[0][1]))
-        combo(r, self.v_srv, [v for _, v in A.SERVERS], width=22).pack(side="left", padx=(6, 12))
-        lbl(r, "Ngôn ngữ (chỉ CapCut):", MUTED).pack(side="left")
+        self.v_srv = tk.StringVar(value=dict(A.SERVERS).get(self.SERVER, A.SERVERS[0][1]))
+        lbl(r, dict(A.SERVERS).get(self.SERVER, ""), GREEN, FONTB).pack(side="left", padx=(6, 12))
         self.v_lang = tk.StringVar(value=dict(A.LANGS).get(c.get("language"), A.LANGS[0][1]))
-        combo(r, self.v_lang, [v for _, v in A.LANGS], width=20).pack(side="left", padx=6)
+        if self.SERVER == "capcut":
+            lbl(r, "Ngôn ngữ trong video:", MUTED).pack(side="left")
+            combo(r, self.v_lang, [v for _, v in A.LANGS], width=20).pack(side="left", padx=6)
+        else:
+            lbl(r, "Jianying tự nhận ngôn ngữ", MUTED, FONTS).pack(side="left")
         self.v_clean = tk.BooleanVar(value=bool(c.get("clean", True)))
-        self.v_fb = tk.BooleanVar(value=bool(c.get("fallback", True)))
+        self.v_fb = tk.BooleanVar(value=False)                        # moi tab 1 may chu: khong tu chuyen sang may chu kia
         self.v_gap = tk.BooleanVar(value=bool(c.get("gap", True)))
         self.v_deep = tk.BooleanVar(value=bool(c.get("deep", True)))
         self.v_deepl = tk.BooleanVar(value=bool(c.get("deep_long", False)))
@@ -132,8 +142,7 @@ class ExtractPage(Page):
         check(fv, "Quét thêm lượt 2: cả video bằng đoạn ngắn + lọc âm khác (bắt câu lượt 1 bỏ sót; lâu gần gấp đôi) — khuyên dùng", self.v_deep).pack(anchor="w")
         check(fv, "Video dài trên 1 giờ vẫn quét lượt 2 (mặc định bỏ để nhanh gấp đôi; chỗ sót vẫn được đối chiếu + nghe lại ở dưới)", self.v_deepl).pack(anchor="w", padx=(22, 0))
         check(fv, "Đối chiếu tiếng thoại, NGHE LẠI NHIỀU LƯỢT (3 kiểu âm thanh) chỗ có tiếng mà chưa có chữ — khuyên dùng, để không sót", self.v_gap).pack(anchor="w")
-        check(fv, "Máy chủ này lỗi thì tự thử máy chủ còn lại", self.v_fb).pack(anchor="w")
-        lbl(fv, "Âm thanh của video được gửi lên máy chủ của ByteDance (Jianying/CapCut): đừng dùng cho video bí mật. Jianying tự nhận ngôn ngữ; CapCut dùng ngôn ngữ chọn ở trên. "
+        lbl(fv, "Âm thanh của video được gửi lên máy chủ của ByteDance (%s): đừng dùng cho video bí mật. " % self.SERVER_NAME + ("CapCut dùng ngôn ngữ chọn ở trên. " if self.SERVER == "capcut" else "Jianying tự nhận ngôn ngữ. ") +
                 "Video dài được chia đoạn ~15 phút tự động; lượt 2 chia lại thành đoạn ~4 phút.", MUTED, FONTS, anchor="w", justify="left", wraplength=520).pack(anchor="w", pady=(4, 0))
 
         # -- tuy chon che do OCR
@@ -295,8 +304,7 @@ class ExtractPage(Page):
                 br.pack(fill="y", pady=(0, 8), before=bs)
 
     def _server_key(self):
-        v = self.v_srv.get()
-        return next((k for k, lab in A.SERVERS if lab == v), A.SERVERS[0][0])
+        return self.SERVER or A.SERVERS[0][0]
 
     def _lang_key(self):
         v = self.v_lang.get()
@@ -351,7 +359,7 @@ class ExtractPage(Page):
         self.shell.cfg[self.CFG] = dict(region=list(self.region), fps=fps, cov=bool(self.v_cov.get()), only_cjk=bool(self.v_cjk.get()), nooutline=bool(self.v_nooutline.get()),
                                          thorough=bool(self.v_thorough.get()), hw=bool(self.v_hw.get()),
                                          pos=int(self.v_pos.get()), last_dir=self._last_dir, mode=self.MODE, server=self._server_key(), language=self._lang_key(),
-                                         clean=bool(self.v_clean.get()), fallback=bool(self.v_fb.get()), gap=bool(self.v_gap.get()), deep=bool(self.v_deep.get()), deep_long=bool(self.v_deepl.get()), speed=self._speed() or 1.0,
+                                         clean=bool(self.v_clean.get()), fallback=False, gap=bool(self.v_gap.get()), deep=bool(self.v_deep.get()), deep_long=bool(self.v_deepl.get()), speed=self._speed() or 1.0,
                                          slow_export=bool(self.v_slowexp.get()), slow_fps=SV.parse_fps(self.v_sfps.get()), speed_pitch=bool(self.v_spitch.get()), asr_ok=bool(self._asr_ok),
                                          gender=bool(self.v_gender.get()))
 
@@ -652,9 +660,9 @@ class ExtractPage(Page):
                 return
             self.v_q.set(fps_label(fps))
         elif not self._asr_ok:
-            if not messagebox.askyesno("Gửi âm thanh lên máy chủ?", "Tab này gửi ÂM THANH của video lên máy chủ của ByteDance (Jianying / CapCut) để nhận dạng.\n\n"
+            if not messagebox.askyesno("Gửi âm thanh lên máy chủ?", ("Tab này gửi ÂM THANH của video lên máy chủ của ByteDance (%s) để nhận dạng.\n\n"
                                        "• Đừng dùng cho video bí mật hoặc có thông tin riêng tư.\n• Đây là cách KHÔNG chính thức, có thể bị đổi hoặc chặn bất cứ lúc nào "
-                                       "(khi đó dùng tab «Quét hardsub (OCR)»).\n\nĐồng ý gửi âm thanh?", parent=self.winfo_toplevel()):
+                                       "(khi đó dùng tab «Quét hardsub (OCR)»).\n\nĐồng ý gửi âm thanh?") % self.SERVER_NAME, parent=self.winfo_toplevel()):
                 return
             self._asr_ok = True
         if not self.need_ffmpeg(self.start):
@@ -664,7 +672,7 @@ class ExtractPage(Page):
             opts.update(region=self.region, fps=fps, coverage=bool(self.v_cov.get()), rescan=bool(self.v_cov.get()), only_cjk=bool(self.v_cjk.get()), outline=not self.v_nooutline.get(),
                         thorough=bool(self.v_thorough.get()), hw=bool(self.v_hw.get()))
         else:
-            opts.update(server=self._server_key(), language=self._lang_key(), clean=bool(self.v_clean.get()), fallback=bool(self.v_fb.get()), gap_check=bool(self.v_gap.get()),
+            opts.update(server=self._server_key(), language=self._lang_key(), clean=bool(self.v_clean.get()), fallback=False, gap_check=bool(self.v_gap.get()),
                         gap_retry=bool(self.v_gap.get()), deep=bool(self.v_deep.get()), deep_long=bool(self.v_deepl.get()))
         self._busy = True
         self.cancel.clear()
@@ -957,6 +965,14 @@ class HardsubPage(ExtractPage):
 
 
 class AsrPage(ExtractPage):
-    """Tab «Lấy sub Jianying / CapCut»: nghe giong noi qua may chu (mac dinh Jianying)."""
-    key, title = "asr", "Lấy sub Jianying / CapCut"
+    """Tab «Lấy sub Jianying»: nghe giong noi qua may chu Jianying (khong tu chuyen sang CapCut)."""
+    key, title = "asr", "Lấy sub Jianying"
     MODE, CFG = "voice", "asr"
+    SERVER, SERVER_NAME = "jianying", "Jianying"
+
+
+class AsrCapCutPage(ExtractPage):
+    """Tab «Lấy sub CapCut»: nghe giong noi qua may chu CapCut quoc te (rieng, cau hinh rieng)."""
+    key, title = "asrcc", "Lấy sub CapCut"
+    MODE, CFG = "voice", "asrcc"
+    SERVER, SERVER_NAME = "capcut", "CapCut"

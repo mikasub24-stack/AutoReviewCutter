@@ -31,7 +31,8 @@ Tool = namedtuple("Tool", "key label group source")      # source: "builtin" | "
 TOOLS = [
     Tool("tts", "🎙  Lồng tiếng CapCut", "CÔNG CỤ", "builtin"),
     Tool("translate", "🌐  Dịch phụ đề SRT", "CÔNG CỤ", "suite"),
-    Tool("asr", "🎧  Lấy sub Jianying / CapCut", "CÔNG CỤ", "suite"),
+    Tool("asr", "🎧  Lấy sub Jianying", "CÔNG CỤ", "suite"),
+    Tool("asrcc", "🎧  Lấy sub CapCut", "CÔNG CỤ", "suite"),
     Tool("extract", "🎞  Quét hardsub (OCR)", "CÔNG CỤ", "suite"),
     Tool("ninhdon", "🗣  Trình đọc văn bản", "CÔNG CỤ", "ninhdon.tab"),
     Tool("smartcut", "✂  SmartCut", "CÔNG CỤ", "smartcut.tab"),

@@ -430,7 +430,7 @@ class App(tk.Tk):
         try:
             self.nav["tts"].set_busy(bool(self.running or self.waiting))
             if self.sub is not None:
-                for k in ("translate", "asr", "extract"):
+                for k in ("translate", "asr", "asrcc", "extract"):
                     self.nav[k].set_busy(self.sub.busy(k))
             for k, v in self.views.items():
                 self.nav[k].set_busy(v.busy())
@@ -2552,7 +2552,7 @@ class App(tk.Tk):
         out = [j.title for j in self.running.values()] + [w["title"] for w in self.waiting.values()]
         names = {t.key: re.sub(r"^[^\w]+", "", t.label) for t in tabs.TOOLS}
         if self.sub is not None:
-            for k in ("translate", "asr", "extract"):
+            for k in ("translate", "asr", "asrcc", "extract"):
                 try:
                     if self.sub.busy(k):
                         out.append(names.get(k, k))

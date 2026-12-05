@@ -279,39 +279,231 @@ def load_device(app_dir=None):
     return None
 
 
+CC_HOSTS = ("editor-api-sg.capcutapi.com", "edit-api-sg.capcut.com")      # may chu CapCut: dung dau tien, mat ket noi / khong phan giai ten thi thu cai sau
+CC_OK = ("success", "succeed", "succeeded", "finished", "done", "completed", "complete", "ok")
+CC_BAD = ("failed", "fail", "error", "canceled", "cancelled", "timeout", "expired", "rejected")
+CC_SECRET = re.compile(r"(?i)(x-amz-security-token|access_key_id|secret_access_key|session_token|authorization|auth|sign|token)([\"'=:\s]+)([A-Za-z0-9+/=_\-%.]{4,})")
+
+
+def cc_redact(text):
+    """Che khoa / token trong noi dung ghi vao tep chan doan (tep nay nguoi dung co the gui lai cho nguoi ho tro)."""
+    return CC_SECRET.sub(lambda m: m.group(1) + m.group(2) + "***", str(text))
+
+
+class _CcSession:
+    """Boc requests.Session cho thu vien CapCut: (1) thu lai khi rot mang / loi 5xx / 429, (2) than yeu cau lon gui theo TUNG MANH NHO (mang yeu / VPN khong con
+    'write operation timed out'), (3) mat ket noi toi may chu dau thi thu may chu du phong, (4) ghi lai vet cac yeu cau gan nhat de bao dung nguyen nhan khi loi."""
+
+    def __init__(self, cancel, session=None, hosts=CC_HOSTS):
+        import requests
+        self.rq = requests
+        self.s = session or requests.Session()
+        self.cancel, self.hosts = cancel, tuple(hosts)
+        self.host = 0                                   # may chu dang dung (nho de cac buoc sau khong thu lai may chu hong)
+        self.trace = []
+
+    def _note(self, method, url, status, body):
+        path = url.split("?", 1)[0].split("://", 1)[-1]
+        self.trace.append("%s %s -> %s %s" % (method, path, status, cc_redact(body)[:400].replace("\n", " ")))
+        del self.trace[:-8]
+
+    def _swap(self, url, k):
+        for h in self.hosts:
+            if "://" + h in url:
+                return url.replace("://" + h, "://" + self.hosts[k], 1)
+        return url
+
+    def _do(self, method, url, **kw):
+        data = kw.get("data")
+        if isinstance(data, (bytes, bytearray)) and len(data) > 65536:
+            kw["data"] = _Body(bytes(data), cancel=self.cancel)
+            kw["timeout"] = (20, 600)
+        else:
+            kw.setdefault("timeout", (15, 90))
+        last = None
+        for k in range(4):
+            if self.cancel():
+                raise Cancelled("Đã dừng")
+            u = self._swap(url, self.host)
+            try:
+                r = self.s.request(method, u, **kw)
+            except self.rq.RequestException as e:
+                last = e
+                self._note(method, u, type(e).__name__, str(e)[:160])
+                if isinstance(e, (self.rq.ConnectionError,)) and "Max retries" in str(e) and self.host + 1 < len(self.hosts):
+                    self.host += 1                        # may chu dau khong toi duoc -> thu may chu du phong cho cac buoc con lai
+                _sleep(1.2 * (k + 1), self.cancel)
+                continue
+            self._note(method, u, r.status_code, (r.text or "")[:400])
+            if r.status_code in (429,) or r.status_code >= 500:
+                last = Fatal("HTTP %d" % r.status_code)
+                _sleep(1.5 * (k + 1), self.cancel)
+                continue
+            return r
+        if isinstance(last, Exception) and not isinstance(last, Fatal):
+            raise last
+        raise self.rq.RequestException("%s" % (last or "không có phản hồi"))
+
+    def post(self, url, **kw):
+        return self._do("POST", url, **kw)
+
+    def get(self, url, **kw):
+        return self._do("GET", url, **kw)
+
+    def request(self, method, url, **kw):
+        return self._do(method, url, **kw)
+
+
+def cc_find_utterances(payload, depth=0):
+    """Tim danh sach cau trong phan hoi CapCut (payload co the la chuoi JSON, hoac cau nam long trong result/data...). -> list dict hoac None."""
+    if isinstance(payload, str):
+        try:
+            payload = json.loads(payload)
+        except ValueError:
+            return None
+    if isinstance(payload, dict):
+        u = payload.get("utterances")
+        if isinstance(u, list):
+            return u
+        if depth < 3:
+            for v in payload.values():
+                if isinstance(v, (dict, str)) and (not isinstance(v, str) or v[:1] in "{["):
+                    r = cc_find_utterances(v, depth + 1)
+                    if r is not None:
+                        return r
+    elif isinstance(payload, list) and depth < 3:
+        for v in payload:
+            r = cc_find_utterances(v, depth + 1)
+            if r is not None:
+                return r
+    return None
+
+
+def cc_server_error(j):
+    """Phan hoi cua may chu CapCut co bao loi khong? -> chuoi mo ta ('' neu khong)."""
+    if not isinstance(j, dict):
+        return ""
+    ret = j.get("ret", j.get("code", j.get("status_code")))
+    if ret is not None and str(ret) not in ("0", "", "None", "200"):
+        return "mã %s: %s" % (ret, str(j.get("errmsg") or j.get("message") or j.get("msg") or j.get("error") or "")[:200])
+    return ""
+
+
 class CapCut:
+    """CapCut quoc te: dung thu vien capcut_tts_api (ky yeu cau + tai len kho luu tru) nhung tu lam buoc cho ket qua de bao loi chinh xac va gui file theo manh nho."""
     name = "CapCut"
 
-    def __init__(self, cancel=lambda: False, language="zh-CN", device=None, client_factory=None, **_):
+    def __init__(self, cancel=lambda: False, language="zh-CN", device=None, client_factory=None, session=None, debug_dir=None, **_):
         self.cancel, self.language = cancel, language
         self.device = device if device is not None else load_device()
-        self._factory = client_factory
+        self._factory, self._session, self._debug_dir = client_factory, session, debug_dir
+        self.trace = []
 
-    def transcribe(self, path, progress=lambda p, t: None, timeout=420.0, **_):
+    def _client(self):
         try:
             if self._factory:
                 c = self._factory(self.device)
-            else:
-                from capcut_tts_api import CapCutClient
-                c = CapCutClient(device=self.device)
+                self.sess = getattr(c, "session", None)
+                return c
+            from capcut_tts_api import CapCutClient
+            self.sess = _CcSession(self.cancel, self._session)
+            return CapCutClient(device=self.device, session=self.sess)
         except Exception as e:                               # noqa
             raise Fatal("CapCut — không khởi tạo được thư viện: %s" % str(e)[:160])
-        progress(20, "gửi âm thanh lên CapCut…")
+
+    def _dump(self, why):
+        """Ghi tep chan doan (khong co khoa/token) de biet CHINH XAC may chu CapCut tra ve gi. -> duong dan tep hoac ''."""
         try:
-            res = c.transcribe_file(path, language=self.language, wait=True, poll_interval=2.0, timeout=timeout)
-            sub = c.extract_subtitles(res)
+            d = self._debug_dir or store.DATA
+            os.makedirs(d, exist_ok=True)
+            dev = {}
+            try:
+                dv = self.device
+                if dv is None:
+                    from capcut_tts_api import DeviceConfig
+                    dv = DeviceConfig()
+                dev = {k: v for k, v in (dv.to_dict() if hasattr(dv, "to_dict") else {}).items() if k in ("appvr", "version_name", "device_platform", "pf", "region", "loc", "lan", "channel", "aid")}
+            except Exception:                                # noqa
+                pass
+            p = os.path.join(d, "capcut_asr_debug.txt")
+            with open(p, "w", encoding="utf-8") as f:
+                f.write("Thời điểm: %s\nNgôn ngữ: %s\nLý do: %s\nThiết bị (không gồm mã máy): %s\nCác yêu cầu gần nhất:\n  %s\n" % (
+                    time.strftime("%Y-%m-%d %H:%M:%S"), self.language, cc_redact(why)[:600], json.dumps(dev, ensure_ascii=False), "\n  ".join(getattr(getattr(self, "sess", None), "trace", []) or ["(không có)"])))
+            return p
+        except Exception:                                    # noqa
+            return ""
+
+    def _fail(self, msg):
+        p = self._dump(msg)
+        raise Fatal("CapCut báo lỗi: %s%s" % (msg, ("  (chi tiết ghi ở: %s)" % p) if p else ""))
+
+    def transcribe(self, path, progress=lambda p, t: None, timeout=420.0, **_):
+        c = self._client()
+        try:
+            progress(15, "tải âm thanh lên CapCut…")
+            up = c.upload_audio(path)
+            if self.cancel():
+                raise Cancelled("Đã dừng")
+            progress(40, "gửi yêu cầu nhận dạng…")
+            dur = int(getattr(up, "duration_ms", 0) or 0) or 10000
+            new = c.create_stt_task(audio_vid=up.vid, audio_md5=up.md5, duration_ms=dur, language=self.language)
         except Cancelled:
             raise
+        except Fatal:
+            raise
         except Exception as e:                               # noqa
-            raise Fatal("CapCut báo lỗi: %s: %s" % (type(e).__name__, str(e)[:200]))
-        if self.cancel():
-            raise Cancelled("Đã dừng")
-        return [dict(start_ms=float(u.start_time), end_ms=float(u.end_time), text=str(u.text)) for u in sub.utterances]
+            self._fail("%s: %s" % (type(e).__name__, str(e)[:300]))
+        err = cc_server_error(new)
+        tasks = (new.get("data") or {}).get("tasks") if isinstance(new, dict) else None
+        if err or not tasks:
+            self._fail("máy chủ không nhận yêu cầu nhận dạng — %s | %s" % (err or "không có tác vụ", str(new)[:300]))
+        t0 = tasks[0]
+        tid, token, bind = t0.get("id"), t0.get("token"), (t0.get("bind_id") or "")
+        if not tid or not token:
+            self._fail("tác vụ thiếu mã (id/token): %s" % str(t0)[:300])
+        progress(50, "chờ CapCut nhận dạng…")
+        deadline, polls, last = time.time() + timeout, 0, None
+        while time.time() < deadline:
+            if self.cancel():
+                raise Cancelled("Đã dừng")
+            try:
+                q = c.query_stt_task(tid, token, bind_id=bind) if bind else c.query_stt_task(tid, token)
+            except Cancelled:
+                raise
+            except Exception as e:                           # noqa
+                if is_net_error(e) or "HTTP 5" in str(e):
+                    polls += 1
+                    _sleep(2.0, self.cancel)
+                    continue
+                self._fail("%s khi hỏi kết quả: %s" % (type(e).__name__, str(e)[:300]))
+            err = cc_server_error(q)
+            if err:
+                self._fail("hỏi kết quả bị từ chối — %s" % err)
+            qt = ((q.get("data") or {}).get("tasks") or []) if isinstance(q, dict) else []
+            if qt:
+                last = qt[0]
+                st = str(last.get("status", "")).strip().lower()
+                if st in CC_BAD:
+                    self._fail("tác vụ nhận dạng thất bại (%s): %s" % (st, str(last)[:300]))
+                utt = cc_find_utterances(last.get("payload"))
+                if st in CC_OK or (utt is not None and st not in ("pending", "running", "queued", "processing", "waiting")):
+                    if utt is None:
+                        self._fail("tác vụ xong nhưng kết quả không có danh sách câu: %s" % str(last)[:300])
+                    if self.cancel():
+                        raise Cancelled("Đã dừng")
+                    out = []
+                    for u in utt:
+                        if isinstance(u, dict) and str(u.get("text", "")).strip():
+                            out.append(dict(start_ms=float(u.get("start_time", 0) or 0), end_ms=float(u.get("end_time", 0) or 0), text=str(u.get("text", ""))))
+                    return out
+            polls += 1
+            _sleep(1.5 if polls <= 8 else 2.5, self.cancel)
+        self._fail("CapCut chưa trả kết quả sau %d giây (trạng thái cuối: %s)" % (int(timeout), str((last or {}).get("status")) if last else "chưa có"))
 
 
 def make_server(key, cancel, opts):
     if key == "capcut":
-        return CapCut(cancel=cancel, language=opts.get("language") or "zh-CN", device=opts.get("device"), client_factory=opts.get("capcut_factory"))
+        return CapCut(cancel=cancel, language=opts.get("language") or "zh-CN", device=opts.get("device"), client_factory=opts.get("capcut_factory"), session=opts.get("capcut_session"))
     return Jianying(cancel=cancel, session=opts.get("session"))
 
 

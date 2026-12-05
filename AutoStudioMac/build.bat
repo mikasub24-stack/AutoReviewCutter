@@ -83,6 +83,9 @@ if exist build_pi rmdir /s /q build_pi
 if exist dist_pi rmdir /s /q dist_pi
 if exist %APPSLUG%.spec del /q %APPSLUG%.spec
 echo.
+echo ===== Ve san nhan dan cho tab Edit =====
+python edit_stickers.py build
+if errorlevel 1 goto pifail
 echo ===== Dong goi bang PyInstaller - vai phut =====
 python -m PyInstaller --noconfirm --clean --noconsole --exclude-module backports.zstd --icon autostudio.ico --distpath dist_pi --workpath build_pi --name %APPSLUG% ^
   --collect-all pycapcut --collect-all pymediainfo --collect-all rapidocr_onnxruntime --collect-all onnxruntime --collect-all playwright ^
