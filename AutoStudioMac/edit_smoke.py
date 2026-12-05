@@ -94,7 +94,7 @@ def main(target):
         last=page.inspect_rows["anim_out"]
         assert last.winfo_ismapped() and last.winfo_rooty()+last.winfo_height()<=page.scroll_view.winfo_rooty()+page.scroll_view.winfo_height()+3,"last inspector row is not reachable"
         page.scroll_view.yview_moveto(0.);root.update()
-        assert page.inspect_rows["size"].winfo_ismapped() and page.pair_halves["size"][0].winfo_ismapped() and page.pair_halves["opacity"][0].winfo_ismapped()
+        assert page.inspect_rows["size"].winfo_ismapped() and page.inspect_rows["opacity"].winfo_ismapped() and page.pair_halves["start"][0].winfo_ismapped()
         layer=page.p["layers"][2];keep=dict(layer)
         page.fields["size"].set("9");page.fields["opacity"].set("50")
         assert page.apply()
