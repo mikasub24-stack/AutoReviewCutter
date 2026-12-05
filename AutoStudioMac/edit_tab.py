@@ -1652,7 +1652,7 @@ class Page(tk.Frame):
             q.create_line(xx,0,xx,H,fill=T.ACCENT_H,width=2)                 # vach phat chay sat tren cung toi sat day khung, nhu CapCut
             q.create_polygon(xx-7,0,xx+7,0,xx+7,RU-8,xx,RU-1,xx-7,RU-8,fill=T.ACCENT_H,outline="")
         self.tc.configure(text=f"{self.tzoom:.1f}×")
-        self.tc_now.configure(text=self._tcfmt(self.t));self.tc_total.configure(text="/ "+self._tcfmt(total))
+        self.tc_now.configure(text=self._tcfmt(self.t));self.tc_total.configure(text="/ "+self._tcfmt(float(self.seek.cget("to"))))                # thoi luong that cua ban dung (khong tinh cho trong cuoi thuoc)
         short=min(60,TLm.min_height(audio_rows,image_rows)+bar_h+2-q.winfo_height())       # thieu bao nhieu so voi muc TOI THIEU (khong phai so voi hang da gian ra)
         if short>0 and q.winfo_height()>60 and not getattr(self,"_grow_wait",False):    # nhieu lop chong nhau: tu nang timeline len cho du cho
             self._grow_wait=True;self.after_idle(lambda:self._grow_timeline(short))

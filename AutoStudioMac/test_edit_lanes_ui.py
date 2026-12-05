@@ -519,6 +519,7 @@ if CHILD:
             self.assertEqual(len(lines), 1)                                # vach ranh gioi diem cuoi ban dung
             veil = [a for n, a, k in pg.timeline.calls if n == "create_rectangle" and abs(a[0] - xe) < .01 and a[2] == 1000]
             self.assertEqual(len(veil), 5)                                 # moi hang toi hon di sau diem cuoi
+            pg.tc_total.configure.assert_called_with(text="/ " + pg._tcfmt(16.))          # tong thoi gian van la do dai that, khong cong cho trong
 
         def test_zoom_and_scrollbar_reach_the_empty_space(self):
             pg = make()
