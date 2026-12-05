@@ -492,7 +492,8 @@ def build(ff,p,tmp,encoder,output,opts=None):
         else:
             cmd+=["-ss",f"{c.get('in',0):.6f}"]
         cmd+=["-t",f"{amount(c):.6f}","-i",c["path"]]
-        f.append(f"[{idx}:v]scale={w}:{h}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1{",drawbox=x=0:y=0:w=iw:h=ih:color=black:t=fill" if c.get("blank") else ""},fps={fps},format=yuv420p,setpts=PTS-STARTPTS[v{i}]")
+        blank=",drawbox=x=0:y=0:w=iw:h=ih:color=black:t=fill" if c.get("blank") else ""      # hang Video bi an: hinh den (tieng giu nguyen)
+        f.append(f"[{idx}:v]scale={w}:{h}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1{blank},fps={fps},format=yuv420p,setpts=PTS-STARTPTS[v{i}]")
         gain=clamp(p.get("source_gain",.25),0,2)
         if silent:pass
         elif c.get("audio") and gain>0:
