@@ -106,6 +106,9 @@ def est_size_mb(p,opts):
     w,h=out_size(p,opts);dur=length(p)
     aud=0 if opts.get("audio")=="Không âm thanh" else int(re.search(r"(\d+)",opts.get("audio","192")).group(1))/1000
     return (est_mbps(w,h,int(opts.get("fps",30)),opts.get("codec","H.264"),opts.get("quality"),opts.get("custom_mbps",10))+aud)*dur/8
+def encoder_threads():
+    """So luong cho bo ma hoa CPU: dung het nhan (toi da 12) thay vi co dinh 4; may it nhan van it nhat 4 nhu truoc."""
+    return min(12,max(4,os.cpu_count() or 4))
 def video_args(encoder,codec,quality,custom,hevc_tag=True):
     hevc=codec.startswith("HEVC");q=QUALITY.index(quality) if quality in QUALITY[:3] else 1
     key={"cpu":"x265" if hevc else "x264"}.get(encoder,encoder)
@@ -459,7 +462,7 @@ def build(ff,p,tmp,encoder,output,opts=None):
     else:
         kb=re.search(r"(\d+)",audio_opt);aud=["-c:a","aac","-b:a",f"{kb.group(1) if kb else 192}k"];amap=["-map","[outa]"]
     return cmd+[filter_file_option(ff),"graph.txt","-map",f"[{last}]",*amap,"-t",f"{dur:.6f}","-r",str(fps),
-                *enc,"-threads","4","-pix_fmt","yuv420p",*aud,"-movflags","+faststart","-progress","pipe:1",str(output)]
+                *enc,"-threads",str(encoder_threads()),"-pix_fmt","yuv420p",*aud,"-movflags","+faststart","-progress","pipe:1",str(output)]
 
 def render(ff,p,dest,auto=True,notify=lambda s:None,cancel=None,opts=None):
     dest=Path(dest).resolve()
