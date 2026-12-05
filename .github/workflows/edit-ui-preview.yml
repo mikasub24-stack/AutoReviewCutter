@@ -35,15 +35,19 @@ jobs:
           ffmpeg -version | Select-Object -First 1
           ffprobe -version | Select-Object -First 1
       - name: Edit unit tests and page smoke
+        timeout-minutes: 25
         env:
           AUTOSTUDIO_REQUIRE_FFMPEG: '1'
         run: |
           python -m py_compile app.py edit_tab.py edit_render.py edit_smoke.py ui_preview.py edit_stickers.py edit_sticker_ui.py edit_sticker_motion.py video_stickers.py edit_align.py local_align.py edit_export_ui.py subvoice/asr_cloud.py subvoice/page_extract.py suite.py tabs.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python -m unittest test_edit_integration test_edit_effects test_edit_export test_asr_capcut test_edit_sticker_motion test_edit_userstickers test_edit_align test_local_align
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python edit_smoke.py "$env:RUNNER_TEMP\Edit-page.png"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python ci_tests.py test_edit_integration test_edit_effects test_edit_export test_asr_capcut test_edit_sticker_motion test_edit_userstickers test_edit_align test_local_align
+          $tests = $LASTEXITCODE
+          $so = "$env:RUNNER_TEMP\smoke_out.txt"; $se = "$env:RUNNER_TEMP\smoke_err.txt"
+          $sp = Start-Process -PassThru -FilePath python -ArgumentList @("-X","faulthandler","edit_smoke.py","$env:RUNNER_TEMP\Edit-page.png") -RedirectStandardOutput $so -RedirectStandardError $se
+          if (!$sp.WaitForExit(300000)) { taskkill /F /T /PID $sp.Id | Out-Null; "SMOKE TREO sau 300 giay"; $smoke = 99 } else { $smoke = $sp.ExitCode }
+          Get-Content $so, $se -ErrorAction SilentlyContinue | Select-Object -Last 40
+          if ($tests -ne 0 -or $smoke -ne 0) { exit 1 }
       - name: Page screenshot
         run: |
           $o = "$env:RUNNER_TEMP\shots"
