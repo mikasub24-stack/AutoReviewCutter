@@ -41,6 +41,7 @@ def self_cmd(args=()):
 # Lich su phien ban (moi nhat truoc). Hien trong hop thoai 'Có gì mới' va ghi vao README.
 CHANGELOG = [
     ("2.5.73", [
+        "Lấy sub (CapCut / Jianying): máy chủ cắt dòng theo 15–16 ký tự (hợp tiếng Trung) nên tiếng Anh / Việt bị băm thành cụm 1–3 từ, dịch rất rời. Giờ tự gộp các dòng liền nhau thành câu tới ~42 ký tự (giữ chỗ nghỉ giữa câu, không gộp qua dấu chấm, chữ Trung / Nhật / Hàn giữ nguyên). Muốn tắt: regroup=False.",
         "Lấy sub → xuất video đổi tốc độ: khi phải nén lại hình (tăng tốc hoặc chọn số khung/giây) giờ tự thử card đồ họa NVIDIA / Intel / AMD trước rồi mới về CPU, giống tab Edit. Giảm tốc để «Nhanh» vẫn không nén lại. Mac dùng CPU.",
         "Edit → «🎯 Tự căn audio»: căn lại giọng theo hình ngay trong Edit. Giọng dài hơn khung thì hình được làm chậm đúng chỗ, giọng không đè nhau, chữ và các lớp khác dịch theo. Video gốc không bị sửa.",
         "Edit → ＋ Lớp → «Nhập giọng từng câu…»: nạp thư mục kết quả của Lồng tiếng (có placements.json). Bản «Tạo giọng, tự căn → Edit» giờ để mỗi câu một lớp giọng riêng nên căn lại được.",

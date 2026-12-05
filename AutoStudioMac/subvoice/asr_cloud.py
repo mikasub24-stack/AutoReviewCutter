@@ -33,7 +33,7 @@ JY_UA_UP = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML,
 
 SERVERS = (("jianying", "Jianying (mặc định)"), ("capcut", "CapCut quốc tế"))
 LANGS = (("zh-CN", "Tiếng Trung (zh-CN)"), ("en-US", "Tiếng Anh (en-US)"), ("vi-VN", "Tiếng Việt (vi-VN)"), ("ja-JP", "Tiếng Nhật (ja-JP)"), ("ko-KR", "Tiếng Hàn (ko-KR)"))
-DEFAULTS = dict(server="jianying", fallback=True, language="zh-CN", clean=True, chunk=900.0, max_chars=16, speed=1.0, gap_check=True, gap_retry=True, deep=True, deep_long=False, deep_chunk=240.0, rounds=3, workers=4)
+DEFAULTS = dict(server="jianying", fallback=True, language="zh-CN", clean=True, chunk=900.0, max_chars=16, regroup=True, line_chars=42, speed=1.0, gap_check=True, gap_retry=True, deep=True, deep_long=False, deep_chunk=240.0, rounds=3, workers=4)
 
 # loc tieng u tram + giam on nen nhe + can bang am luong (tang toi da ~28 dB cho giong nho)
 CLEAN = "highpass=f=60,afftdn=nf=-28,dynaudnorm=f=150:g=15:m=25:p=0.95"
@@ -980,6 +980,11 @@ def transcribe_video(video, opts=None, log=lambda s: None, progress=lambda pct, 
         fxmsg = CF.describe(fx)
         if fxmsg:
             log(fxmsg)
+        if o.get("regroup", True):                        # may chu cat dong theo 15-16 ky tu (cho tieng Trung) -> tieng Anh / Viet thanh cum 1-3 tu; gop lai thanh cau
+            n_in = len(rows)
+            rows, n_m = CF.regroup_phrases(rows, max_chars=int(o.get("line_chars", 42) or 42))
+            if n_m:
+                log("Gộp các dòng quá ngắn của máy chủ thành câu dài hơn: %d → %d dòng." % (n_in, len(rows)))
         progress(98, "Ghi tệp SRT…")
         if SV.active(speed):
             SV.scale_entries(rows, speed)

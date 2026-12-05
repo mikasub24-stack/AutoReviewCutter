@@ -219,3 +219,47 @@ def describe(st, dropped_ghost=0, cut_ghost=0):
     if st.get("dropped"):
         parts.append("bỏ %d dòng hỏng giờ" % st["dropped"])
     return ("Làm sạch giờ sub: " + ", ".join(parts) + ".") if parts else None
+
+
+# ---------------------------------------------------------------- gop dong ngan thanh cau dai (chi cho «Lay sub» bang giong noi)
+_CJK = re.compile(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]")
+_STOP = re.compile(r"[.!?\u2026\u3002\uff01\uff1f][\"')\]]*$")
+
+
+def _spaced(text):
+    """Chu viet cach tung tu (Anh, Viet...) - khac chu Trung / Nhat / Han (dong ngan 16 ky tu la hop ly)."""
+    letters = sum(c.isalpha() for c in text)
+    return letters > 0 and len(_CJK.findall(text)) * 3 < letters
+
+
+def regroup_phrases(rows, max_chars=42, max_gap=0.4, soft_gap=0.25, max_dur=7.0):
+    """May chu CapCut / Jianying cat dong theo SO KY TU (mac dinh 15-16, dung cho tieng Trung) nen tieng Anh / Viet bi bam thanh cum 1-3 tu (~0.5 giay),
+    dich xong rat roi. Ham nay noi cac dong LIEN NHAU thanh dong dai hon, chi khi:
+      - khe hai dong <= max_gap giay (nghi giua cau thi giu nguyen), va dong gop khong qua max_chars ky tu / max_dur giay;
+      - dong truoc chua ket thuc bang dau cham / hoi / than;
+      - khe >= soft_gap giay thi chi gop tiep khi dong truoc con ngan (< 60% max_chars): cho nghi tu nhien thi ngat dong.
+    Khong dong nao mat chu, khong doi gio bat dau cua dong dau nhom, gio ket thuc la cua dong cuoi nhom. Chu Trung / Nhat / Han giu nguyen.
+    -> (rows moi, so dong da gop). Khong sua rows dau vao."""
+    items = sorted((dict(r) for r in rows or []), key=lambda d: (d["start"], d["end"]))
+    out, merged = [], 0
+    for d in items:
+        a = out[-1] if out else None
+        if a is not None:
+            gap = d["start"] - a["end"]
+            ta, tb = str(a["text"]).strip(), str(d["text"]).strip()
+            ok = (gap <= max_gap and _spaced(ta) and _spaced(tb) and not _STOP.search(ta)
+                  and len(ta) + 1 + len(tb) <= max_chars and max(d["end"], a["end"]) - a["start"] <= max_dur
+                  and (gap < soft_gap or len(ta) < 0.6 * max_chars))
+            if ok:
+                a["text"] = ta + " " + tb
+                a["end"] = max(a["end"], d["end"])
+                if "n" in a or "n" in d:
+                    a["n"] = int(a.get("n", 1) or 1) + int(d.get("n", 1) or 1)
+                if "conf" in a or "conf" in d:
+                    a["conf"] = min(float(a.get("conf", 1.0) or 0), float(d.get("conf", 1.0) or 0))
+                if not d.get("rescued"):
+                    a.pop("rescued", None)
+                merged += 1
+                continue
+        out.append(d)
+    return out, merged
