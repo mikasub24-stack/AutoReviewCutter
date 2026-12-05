@@ -26,8 +26,27 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Install ffmpeg
         run: |
+          function Get-FfmpegFromGithub {
+            $zip = "$env:RUNNER_TEMP\ffmpeg.zip"
+            Invoke-WebRequest -Uri 'https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip' -OutFile $zip -MaximumRetryCount 3 -RetryIntervalSec 10
+            Expand-Archive $zip "$env:RUNNER_TEMP\ffmpeg-dl" -Force
+            return (Get-ChildItem "$env:RUNNER_TEMP\ffmpeg-dl" -Directory | Select-Object -First 1).FullName + '\bin'
+          }
+          function Install-ChocoRetry($name) {
+            for ($i = 1; $i -le 3; $i++) {
+              choco install $name --no-progress -y
+              if ($LASTEXITCODE -eq 0) { return $true }
+              Start-Sleep -Seconds (20 * $i)
+            }
+            return $false
+          }
           if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
-            choco install ffmpeg --no-progress -y
+            if (-not (Install-ChocoRetry 'ffmpeg')) {
+              # Chocolatey (community.chocolatey.org) bi 503: lay ffmpeg tu GitHub
+              $bin = Get-FfmpegFromGithub
+              $bin | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+              $env:Path += ';' + $bin
+            }
           }
           $shim = 'C:\ProgramData\chocolatey\bin'
           $shim | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
