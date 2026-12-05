@@ -41,6 +41,7 @@ def self_cmd(args=()):
 # Lich su phien ban (moi nhat truoc). Hien trong hop thoai 'Có gì mới' va ghi vao README.
 CHANGELOG = [
     ("2.5.73", [
+        "Lấy sub → xuất video đổi tốc độ: khi phải nén lại hình (tăng tốc hoặc chọn số khung/giây) giờ tự thử card đồ họa NVIDIA / Intel / AMD trước rồi mới về CPU, giống tab Edit. Giảm tốc để «Nhanh» vẫn không nén lại. Mac dùng CPU.",
         "Edit → «🎯 Tự căn audio»: căn lại giọng theo hình ngay trong Edit. Giọng dài hơn khung thì hình được làm chậm đúng chỗ, giọng không đè nhau, chữ và các lớp khác dịch theo. Video gốc không bị sửa.",
         "Edit → ＋ Lớp → «Nhập giọng từng câu…»: nạp thư mục kết quả của Lồng tiếng (có placements.json). Bản «Tạo giọng, tự căn → Edit» giờ để mỗi câu một lớp giọng riêng nên căn lại được.",
         "Edit → Nhãn dán → Của tôi: liên kết cả thư mục nhãn dán (chia nhóm theo thư mục con, không chép file) và nút «Tách từ video…» biến video nhãn dán nền đen thành nhãn dán động trong suốt, giữ nguyên chuyển động.",

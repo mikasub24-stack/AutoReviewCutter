@@ -6,7 +6,7 @@
  - TANG toc: nen lai bang x264 (bo bot khung de giu so khung/giay cu, nhieu trinh phat moi chay tron) — cham hon giam toc.
  - Moc thoi gian cua SRT cung nhan 1/toc do de khop video da giam (scale_entries / scale_t).
 Khong import tkinter."""
-import os, re, subprocess, threading, time
+import os, re, subprocess, sys, threading, time
 
 from . import ffmpeg_dl as fd
 from .store import Cancelled, Fatal
@@ -205,6 +205,23 @@ def sample_video(video, speed, pitch=False, fps="orig", info=None, cancel=None, 
     return dst, st, length
 
 
+# Bo ma hoa hinh khi PHAI nen lai (tang toc / chon fps). Thu card do hoa truoc roi ve CPU - giong tab Edit: card do hoa nen nhanh gap nhieu lan, loi/khong co card -> x264 nhu cu.
+# Chat luong dat gan x264 CRF 20. Mac khong thu NVENC/QSV/AMF (khong co tren Mac) nen di thang CPU.
+GPU_ENCODERS = (
+    ("NVIDIA NVENC", ["-c:v", "h264_nvenc", "-preset", "p3", "-rc", "vbr", "-cq", "21", "-b:v", "0"]),
+    ("Intel Quick Sync", ["-c:v", "h264_qsv", "-preset", "veryfast", "-global_quality", "21"]),
+    ("AMD AMF", ["-c:v", "h264_amf", "-quality", "speed", "-rc", "cqp", "-qp_i", "21", "-qp_p", "23"]),
+)
+CPU_ENCODER = ("CPU (x264)", ["-c:v", "libx264", "-preset", "veryfast", "-crf", "20"])
+
+
+def encoders():
+    """Thu tu thu bo ma hoa: card do hoa (neu duoc phep) roi CPU. Dat AUTOSTUDIO_CPU_ONLY=1 de chi dung CPU."""
+    if sys.platform == "darwin" or os.environ.get("AUTOSTUDIO_CPU_ONLY"):
+        return [CPU_ENCODER]
+    return list(GPU_ENCODERS) + [CPU_ENCODER]
+
+
 def slow_video(video, speed, log=lambda s: None, progress=lambda p: None, cancel=None, info=None, pitch=False, fps="fast"):
     """Xuat video doi toc do (giam / tang) canh video goc. -> duong dan tep. Ghi de neu da co. Loi -> Fatal (SRT van duoc luu o noi goi).
     pitch=False (mac dinh, nhu CapCut): giu nguyen cao do tieng; pitch=True: cao do doi theo toc do.
@@ -228,11 +245,13 @@ def slow_video(video, speed, log=lambda s: None, progress=lambda p: None, cancel
         tfps = max(1.0, float(fps)) if fps not in ("fast", "orig", None) else max(1.0, float(info.get("fps") or 25.0))
     except (TypeError, ValueError):
         tfps = max(1.0, float(info.get("fps") or 25.0))
-    attempts = [("giữ nguyên hình, chỉ kéo giãn thời gian (rất nhanh)", base + ["-c:v", "copy", "-bsf:v", "setts=ts=TS/%s:duration=DURATION/%s" % (s, s)] + audio + ["-movflags", "+faststart", tmp]),
-                ("nén lại hình bằng x264, %g khung/giây (chậm hơn)" % tfps, base + ["-vf", "setpts=PTS/%s,fps=%g" % (s, tfps), "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p"]
-                 + audio + ["-movflags", "+faststart", tmp])]
+    copy_try = [("giữ nguyên hình, chỉ kéo giãn thời gian (rất nhanh)", base + ["-c:v", "copy", "-bsf:v", "setts=ts=TS/%s:duration=DURATION/%s" % (s, s)] + audio + ["-movflags", "+faststart", tmp])]
+    vf = ["-vf", "setpts=PTS/%s,fps=%g" % (s, tfps)]
+    enc_try = [("nén lại hình bằng %s, %g khung/giây" % (name, tfps), base + vf + enc + ["-pix_fmt", "yuv420p"] + audio + ["-movflags", "+faststart", tmp])
+               for name, enc in encoders()]
+    attempts = copy_try + enc_try
     if speed > 1.0 or fps != "fast":
-        attempts = attempts[1:]                                    # tang toc: chi nen lai (copy se ra luong >25 khung/giay, nhieu trinh phat khong chay tron); chon fps: luon nen lai
+        attempts = enc_try                                         # tang toc: chi nen lai (copy se ra luong >25 khung/giay, nhieu trinh phat khong chay tron); chon fps: luon nen lai
     last = ""
     for k, (how, cmd) in enumerate(attempts):
         _remove(tmp)
@@ -258,6 +277,7 @@ def slow_video(video, speed, log=lambda s: None, progress=lambda p: None, cancel
             log("Đã xuất video tốc độ %s (%.0f giây): %s" % (tag(speed), time.time() - t0, dst))
             return dst
         _remove(tmp)
-        if k == 0 and len(attempts) > 1:
-            log("Cách nhanh không dùng được với tệp này (%s) — chuyển sang nén lại hình." % last)
+        if k < len(attempts) - 1:
+            log("Cách nhanh không dùng được với tệp này (%s) — chuyển sang nén lại hình." % last if how.startswith("giữ nguyên")
+                else "Không dùng được %s (%s) — thử cách khác." % (how.split(" bằng ")[1].split(",")[0], last[:80]))
     raise Fatal("Không đổi được tốc độ video: %s" % last)
