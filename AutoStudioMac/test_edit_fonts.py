@@ -16,7 +16,7 @@ try:
 except ImportError:
     HAS_FT = False
 
-NEW = ("Montserrat Bold", "Montserrat ExtraBold", "Oswald Bold")
+NEW = ("Montserrat Bold", "Montserrat ExtraBold", "Oswald Bold", "Paytone One", "Baloo 2 ExtraBold", "Grandstander ExtraBold")
 TEXT = "Xin chào các bạn ếữặỗờƠơƯưĐđẳẵ ẤẬỆỔỜỨỰ"
 
 
@@ -29,7 +29,7 @@ class FontFiles(unittest.TestCase):
     @unittest.skipUnless(HAS_FT, "can fonttools")
     def test_vietnamese_coverage(self):
         from fontTools.ttLib import TTFont
-        for n in ("Montserrat", "Montserrat Bold", "Montserrat ExtraBold", "Oswald", "Oswald Bold", "Anton", "Bangers", "Nunito"):
+        for n in ("Montserrat", "Montserrat Bold", "Montserrat ExtraBold", "Oswald", "Oswald Bold", "Anton", "Bangers", "Nunito", "Paytone One", "Baloo 2 ExtraBold", "Grandstander ExtraBold"):
             cmap = TTFont(str(R.bundled_fonts()[n])).getBestCmap()
             miss = [c for c in set(TEXT) if c != " " and ord(c) not in cmap]
             if n == "Bangers":
@@ -39,7 +39,7 @@ class FontFiles(unittest.TestCase):
     @unittest.skipUnless(HAS_FT, "can fonttools")
     def test_static_files_are_not_variable_and_weights_match(self):
         from fontTools.ttLib import TTFont
-        want = {"Montserrat": 400, "Montserrat Bold": 700, "Montserrat ExtraBold": 800, "Oswald Bold": 700, "Nunito": 400}
+        want = {"Montserrat": 400, "Montserrat Bold": 700, "Montserrat ExtraBold": 800, "Oswald Bold": 700, "Nunito": 400, "Baloo 2 ExtraBold": 800, "Grandstander ExtraBold": 800}
         for n, w in want.items():
             f = TTFont(str(R.bundled_fonts()[n]))
             self.assertNotIn("fvar", f, n)
