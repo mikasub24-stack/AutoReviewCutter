@@ -272,6 +272,25 @@ def overlay_ops(layers,w,h,duration):
             yield o,[(start,end)]
     yield from flush()
 
+_FF_MAJOR={}
+def ffmpeg_major(ff):
+    """So phien ban chinh cua ffmpeg (6, 7, 8...). Ban dung tu git (N-xxxx) coi nhu moi. Khong doc duoc -> 0."""
+    key=os.fspath(ff)
+    if key not in _FF_MAJOR:
+        major=0
+        try:
+            out=subprocess.run([key,"-version"],stdin=subprocess.DEVNULL,capture_output=True,text=True,timeout=20,creationflags=NOWIN).stdout
+            m=re.search(r"ffmpeg version\s+n?(\d+)\.",out,re.I)
+            major=int(m.group(1)) if m else (99 if re.search(r"ffmpeg version\s+\S",out,re.I) else 0)
+        except Exception:
+            pass
+        _FF_MAJOR[key]=major
+    return _FF_MAJOR[key]
+
+def graph_option(ff):
+    """FFmpeg 8 bo -filter_complex_script; tu ban 7 dung -/filter_complex <tep>. Ban cu hon van dung ten cu."""
+    return ["-/filter_complex"] if ffmpeg_major(ff)>=7 else ["-filter_complex_script"]
+
 def build(ff,p,tmp,encoder,output,opts=None):
     opts=dict(opts or {})
     w,h=out_size(p,opts) if opts else SIZES[p["size"]]
@@ -281,6 +300,7 @@ def build(ff,p,tmp,encoder,output,opts=None):
     if not 0<base<=dur<=86400: raise ValueError("Thêm ít nhất một clip hình có thời lượng hợp lệ.")
     if len(p["clips"])>100 or len(p["audio"])>32: raise ValueError("Tối đa 100 clip hình và 32 lớp tiếng trong bản này.")
     if any(amount(c)<.04 or c.get("in",0)<0 for c in p["clips"]): raise ValueError("Có đoạn cắt không hợp lệ.")
+    silent=opts.get("audio")=="Không âm thanh"
     cmd=[ff,"-hide_banner","-nostdin","-y","-loglevel","error","-filter_complex_threads","2"]
     f=[]; idx=0
     for i,c in enumerate(p["clips"]):
@@ -291,12 +311,14 @@ def build(ff,p,tmp,encoder,output,opts=None):
         cmd+=["-t",f"{amount(c):.6f}","-i",c["path"]]
         f.append(f"[{idx}:v]scale={w}:{h}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps={fps},format=yuv420p,setpts=PTS-STARTPTS[v{i}]")
         gain=clamp(p.get("source_gain",.25),0,2)
-        if c.get("audio") and gain>0:
+        if silent:pass
+        elif c.get("audio") and gain>0:
             f.append(f"[{idx}:a]aresample=48000,aformat=channel_layouts=stereo,asetpts=PTS-STARTPTS,volume={gain:.4f},apad,atrim=duration={amount(c):.6f}[b{i}]")
         else:
             f.append(f"anullsrc=r=48000:cl=stereo,atrim=duration={amount(c):.6f}[b{i}]")
         idx+=1
-    f.append("".join(f"[v{i}][b{i}]" for i in range(len(p["clips"])))+f"concat=n={len(p['clips'])}:v=1:a=1[vsum][bsum]")
+    if silent:f.append("".join(f"[v{i}]" for i in range(len(p["clips"])))+f"concat=n={len(p['clips'])}:v=1:a=0[vsum]")
+    else:f.append("".join(f"[v{i}][b{i}]" for i in range(len(p["clips"])))+f"concat=n={len(p['clips'])}:v=1:a=1[vsum][bsum]")
     last="vsum"
     if dur-base>.02:
         f.append(f"[vsum]tpad=stop_mode=clone:stop_duration={dur-base:.6f}[extended]");last="extended"
@@ -334,6 +356,7 @@ def build(ff,p,tmp,encoder,output,opts=None):
         f.append(f"[{last}]ass=text.ass"+(":fontsdir=fonts" if fontfiles else "")+"[outv]");last="outv"
     tags=["[bsum]"]
     for j,a in enumerate(p["audio"]):
+        if silent:break
         cmd.extend(("-i",a["path"]))
         st=clamp(a.get("start",0),0,dur); te=clamp(a["end"],st,dur)-st
         delay=round(st*1000)
@@ -341,9 +364,8 @@ def build(ff,p,tmp,encoder,output,opts=None):
         speed=f"asetrate={round(48000*rate)},aresample=48000" if a.get("pitch") else f"atempo={rate:.6f}"
         f.append(f"[{idx}:a]aresample=48000,aformat=channel_layouts=stereo,{speed},atrim=duration={max(.01,te):.6f},asetpts=PTS-STARTPTS,volume={clamp(a.get('gain',1),0,2):.4f},adelay={delay}:all=1[voice{j}]")
         tags.append(f"[voice{j}]");idx+=1
-    silent=opts.get("audio")=="Không âm thanh"
-    f.append("".join(tags)+f"amix=inputs={len(tags)}:duration=longest:normalize=0,alimiter=limit=0.95:level=0:latency=1"+("" if silent else ",apad")+"[outa]")
-    if silent:f.append("[outa]anullsink")             # khong apad: apad vo han se khien anullsink chay mai
+    if not silent:                                      # khong am thanh: bo han day chuyen am (anullsink/apad de treo hoac loi o ffmpeg 7+)
+        f.append("".join(tags)+f"amix=inputs={len(tags)}:duration=longest:normalize=0,alimiter=limit=0.95:level=0:latency=1,apad[outa]")
     (tmp/"graph.txt").write_text(";\n".join(f),encoding="ascii")
     if opts:enc=video_args(encoder,opts.get("codec","H.264"),opts.get("quality","Được đề xuất"),opts.get("custom_mbps",10))
     else:enc=["-c:v","h264_nvenc","-preset","p3","-rc","vbr","-cq","20","-b:v","0"] if encoder=="nvenc" else ["-c:v","libx264","-preset","veryfast","-crf","20"]
@@ -351,7 +373,7 @@ def build(ff,p,tmp,encoder,output,opts=None):
     if audio_opt=="Không âm thanh":aud=["-an"];amap=[]
     else:
         kb=re.search(r"(\d+)",audio_opt);aud=["-c:a","aac","-b:a",f"{kb.group(1) if kb else 192}k"];amap=["-map","[outa]"]
-    return cmd+["-filter_complex_script","graph.txt","-map",f"[{last}]",*amap,"-t",f"{dur:.6f}",
+    return cmd+[*graph_option(ff),"graph.txt","-map",f"[{last}]",*amap,"-t",f"{dur:.6f}","-r",str(fps),
                 *enc,"-threads","4","-pix_fmt","yuv420p",*aud,"-movflags","+faststart","-progress","pipe:1",str(output)]
 
 def render(ff,p,dest,auto=True,notify=lambda s:None,cancel=None,opts=None):
