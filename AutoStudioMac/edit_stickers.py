@@ -1572,12 +1572,88 @@ def aspect(sid_or_path):
         return im.width / max(1, im.height)
 
 
-def user_stickers():
+IMG_EXT = (".png", ".apng", ".webp", ".gif", ".jpg", ".jpeg", ".bmp")
+MAX_USER = 4000                                          # tran so anh doc tu cac thu muc lien ket (de bang chon khong dung may)
+
+
+def _roots_file():
+    return user_folder() / "_folders.json"
+
+
+def user_roots():
+    """Cac thu muc nguoi dung da lien ket (khong chep file, doc truc tiep tu o dia)."""
+    import json
+    try:
+        d = json.loads(_roots_file().read_text(encoding="utf8"))
+    except Exception:
+        return []
+    return [x for x in d if isinstance(x, str) and os.path.isdir(x)] if isinstance(d, list) else []
+
+
+def _save_roots(rows):
+    import json
+    f = _roots_file()
+    tmp = f.with_suffix(".part")
+    tmp.write_text(json.dumps(rows, ensure_ascii=False, indent=1), encoding="utf8")
+    os.replace(tmp, f)
+
+
+def add_user_root(folder):
+    """Lien ket 1 thu muc (gom thu muc con). Tra ve so anh doc duoc trong do."""
+    d = os.path.abspath(folder)
+    if not os.path.isdir(d):
+        raise ValueError("Không phải thư mục: %s" % folder)
+    rows = user_roots()
+    if d not in rows:
+        _save_roots(rows + [d])
+    return len(_scan(d))
+
+
+def remove_user_root(folder):
+    _save_roots([x for x in user_roots() if x != folder])
+
+
+def _scan(root):
     out = []
-    for p in sorted(user_folder().iterdir(), key=lambda x: x.name.lower()):
-        if p.is_file() and p.suffix.lower() in (".png", ".apng", ".webp", ".gif", ".jpg", ".jpeg", ".bmp"):
-            out.append(p)
+    for cur, dirs, files in os.walk(root):
+        dirs[:] = sorted(x for x in dirs if not x.startswith((".", "_")))
+        for n in sorted(files, key=str.lower):
+            if n.lower().endswith(IMG_EXT) and not n.startswith((".", "_")):
+                out.append(Path(cur) / n)
+                if len(out) >= MAX_USER:
+                    return out
     return out
+
+
+def video_folder():
+    """Noi luu nhan dan dong tach tu video (video_stickers.py): moi video 1 thu muc con."""
+    d = user_folder() / "tach-tu-video"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def user_entries():
+    """[(duong dan, nhom)] — nhom la ten thu muc con (hoac thu muc lien ket) de loc."""
+    rows = []
+    base = user_folder()
+    for p in sorted(base.iterdir(), key=lambda x: x.name.lower()):
+        if p.is_file() and p.suffix.lower() in IMG_EXT and not p.name.startswith((".", "_")):
+            rows.append((p, "Đã chép"))
+    vf = video_folder()
+    for p in _scan(str(vf)):
+        rel = p.parent.relative_to(vf)
+        rows.append((p, "Từ video / " + " / ".join(rel.parts) if rel.parts else "Từ video"))
+    for root in user_roots():
+        for p in _scan(root):
+            rel = p.parent.relative_to(root)
+            rows.append((p, " / ".join(rel.parts) if rel.parts else (os.path.basename(root.rstrip("\\/")) or root)))
+        if len(rows) >= MAX_USER:
+            break
+    return rows[:MAX_USER]
+
+
+def user_stickers():
+    return [p for p, _ in user_entries()]
 
 
 def import_user(src):
@@ -1590,6 +1666,35 @@ def import_user(src):
         k += 1
     shutil.copyfile(src, dst)
     return dst
+
+
+def ready(src):
+    """Duong dan dung duoc cho ffmpeg: WebP dong -> APNG (ffmpeg khong doc WebP dong), con lai giu nguyen."""
+    p = Path(src)
+    if p.suffix.lower() != ".webp":
+        return str(p)
+    try:
+        with Image.open(p) as im:
+            n = getattr(im, "n_frames", 1)
+            if n <= 1:
+                return str(p)
+            import hashlib
+            key = hashlib.sha1(("%s|%s|%s" % (p.resolve(), p.stat().st_size, p.stat().st_mtime_ns)).encode("utf8", "replace")).hexdigest()[:16]
+            out = user_folder() / "_conv" / (key + ".apng")
+            if out.exists():
+                return str(out)
+            out.parent.mkdir(parents=True, exist_ok=True)
+            frames, durs = [], []
+            for i in range(n):
+                im.seek(i)
+                frames.append(im.convert("RGBA").copy())
+                durs.append(max(20, int(im.info.get("duration", 40) or 40)))
+            tmp = out.with_suffix(".part")
+            frames[0].save(tmp, format="PNG", save_all=True, append_images=frames[1:], duration=durs, loop=0, disposal=1)
+            os.replace(tmp, out)
+            return str(out)
+    except Exception:
+        return str(p)
 
 
 def thumb(sid_or_path, box=(88, 64)):

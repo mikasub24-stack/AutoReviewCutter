@@ -10,6 +10,8 @@ import edit_stickers as E
 import theme as T
 
 COLS = 6
+PAGE = 90                                              # so nhan dan hien moi lan (thu muc cua toi co the co hang tram anh)
+ALL = "Tất cả"
 CELL_W, CELL_H = 118, 100
 THUMB = (100, 66)
 AUTO = "Tự động"
@@ -40,6 +42,9 @@ class StickerPanel(tk.Toplevel):
         self.v_dur = tk.StringVar(value="3.5")
         self.status = tk.StringVar(value="Bấm vào nhãn dán để thêm vào vạch phát hiện tại. Kéo trong khung xem để đổi chỗ và cỡ.")
         self.photos = []
+        self.limit = PAGE
+        self.v_group = tk.StringVar(value=ALL)
+        self._thumbs = {}
         self._build()
         self.show()
         self.bind("<Escape>", lambda e: self.destroy())
@@ -60,6 +65,14 @@ class StickerPanel(tk.Toplevel):
             b = T.Btn(bar, c, lambda c=c: self.pick_cat(c), kind="soft", padx=10, pady=4, font=T.FONTS)
             b.grid(row=i // 5, column=i % 5, padx=2, pady=2, sticky="w")
             self.catbtn[c] = b
+        self.groupbar = tk.Frame(self, bg=T.BG)
+        tk.Label(self.groupbar, text="Nhóm", bg=T.BG, fg=T.MUTED, font=T.FONTS).pack(side="left", padx=(0, 4))
+        self.groupbox = ttk.Combobox(self.groupbar, textvariable=self.v_group, values=(ALL,), state="readonly", width=34)
+        self.groupbox.pack(side="left", padx=(0, 10))
+        self.groupbox.bind("<<ComboboxSelected>>", lambda e: self.show())
+        T.Btn(self.groupbar, "Bỏ liên kết thư mục ▾", self.unlink_menu, kind="soft", padx=10, pady=3, font=T.FONTS).pack(side="left")
+        self.groupnote = tk.Label(self.groupbar, text="", bg=T.BG, fg=T.MUTED, font=T.FONTS)
+        self.groupnote.pack(side="left", padx=10)
         mid = tk.Frame(self, bg=T.PANEL, highlightbackground=T.BORDER, highlightthickness=1)
         mid.pack(fill="both", expand=True, padx=14, pady=4)
         self.cv = tk.Canvas(mid, bg=T.PANEL, highlightthickness=0)
@@ -93,6 +106,9 @@ class StickerPanel(tk.Toplevel):
         T.Btn(foot, "Đóng", self.destroy, kind="soft", padx=18, pady=6, font=T.FONTB).pack(side="right")
         T.Btn(foot, "＋ Cụm Like · Đăng ký · Chuông", self.combo_subscribe, kind="primary", padx=14, pady=6, font=T.FONTB).pack(side="left")
         T.Btn(foot, "＋ Ảnh / GIF của tôi…", self.import_mine, kind="soft", padx=14, pady=6, font=T.FONTB).pack(side="left", padx=8)
+        T.Btn(foot, "📁 Thư mục của tôi…", self.link_folder, kind="soft", padx=14, pady=6, font=T.FONTB).pack(side="left")
+        self.vbtn = T.Btn(foot, "🎞 Tách từ video…", self.from_video, kind="violet", padx=14, pady=6, font=T.FONTB)
+        self.vbtn.pack(side="left", padx=8)
 
     def _wheel(self, e):
         self.cv.yview_scroll(-1 * (e.delta // 120) * 3, "units")
@@ -100,6 +116,8 @@ class StickerPanel(tk.Toplevel):
     def pick_cat(self, c):
         self.cat.set(c)
         self.search.set("")
+        self.limit = PAGE
+        self.v_group.set(ALL)
         self.show()
 
     # ------------------------------------------------------------ luoi nhan dan
@@ -109,14 +127,26 @@ class StickerPanel(tk.Toplevel):
         if q:
             for cat, rows in E.catalog():
                 out += [(sid, name) for sid, name in rows if q in name.lower() or q in sid.lower()]
-            out += [(str(p), p.stem) for p in E.user_stickers() if q in p.stem.lower()]
+            out += [(str(p), p.stem) for p, g in self.mine if q in p.stem.lower() or q in g.lower()]
             return out
         c = self.cat.get()
         if c == "Của tôi":
-            return [(str(p), p.stem) for p in E.user_stickers()]
+            g = self.v_group.get()
+            return [(str(p), p.stem) for p, grp in self.mine if g == ALL or grp == g]
         return dict(E.catalog()).get(c, [])
 
-    def show(self):
+    def show(self, keep=None):
+        self.mine = E.user_entries() if (self.cat.get() == "Của tôi" or self.search.get().strip()) else []
+        if self.cat.get() == "Của tôi" and not self.search.get().strip():
+            groups = sorted({g for _, g in self.mine}, key=str.lower)
+            self.groupbox.configure(values=(ALL,) + tuple(groups))
+            if self.v_group.get() not in groups:
+                self.v_group.set(ALL)
+            self.groupnote.configure(text="%d ảnh · %d thư mục liên kết" % (len(self.mine), len(E.user_roots())))
+            if not self.groupbar.winfo_ismapped():
+                self.groupbar.pack(fill="x", padx=14, pady=(0, 4), before=self.cv.master)
+        else:
+            self.groupbar.pack_forget()
         for b in self.catbtn.values():
             b.configure(kind="soft")
         if not self.search.get().strip() and self.cat.get() in self.catbtn:
@@ -125,11 +155,16 @@ class StickerPanel(tk.Toplevel):
             w.destroy()
         self.photos = []
         items = self.items()
+        total = len(items)
+        items = items[:self.limit]
         if not items:
-            tk.Label(self.inner, text="Chưa có gì ở đây." + ("  Bấm «＋ Ảnh / GIF của tôi…» để thêm." if self.cat.get() == "Của tôi" else ""), bg=T.PANEL, fg=T.MUTED, font=T.FONT).grid(padx=20, pady=30)
+            tk.Label(self.inner, text="Chưa có gì ở đây." + ("  Bấm «📁 Thư mục của tôi…» để liên kết thư mục, «🎞 Tách từ video…» để tách nhãn dán động, hoặc «＋ Ảnh / GIF của tôi…»." if self.cat.get() == "Của tôi" else ""), bg=T.PANEL, fg=T.MUTED, font=T.FONT).grid(padx=20, pady=30)
         for i, (sid, name) in enumerate(items):
             try:
-                ph = ImageTk.PhotoImage(E.thumb(sid, THUMB))
+                im = self._thumbs.get(sid)
+                if im is None:
+                    im = self._thumbs[sid] = E.thumb(sid, THUMB)
+                ph = ImageTk.PhotoImage(im)
             except Exception:
                 continue
             self.photos.append(ph)
@@ -145,7 +180,15 @@ class StickerPanel(tk.Toplevel):
                 w.bind("<Enter>", lambda e, p=pic: p.configure(bg=T.SOFT_H))
                 w.bind("<Leave>", lambda e, p=pic: p.configure(bg=T.PANEL2))
                 w.bind("<MouseWheel>", self._wheel)
-        self.cv.yview_moveto(0)
+        if total > len(items):
+            more = tk.Frame(self.inner, bg=T.PANEL)
+            more.grid(row=(len(items) + COLS - 1) // COLS, column=0, columnspan=COLS, pady=8)
+            T.Btn(more, "Xem thêm (%d ảnh nữa)" % (total - len(items)), self.more, kind="soft", padx=16, pady=5, font=T.FONTS).pack()
+        if keep is None:
+            self.cv.yview_moveto(0)
+        else:
+            self.update_idletasks()
+            self.cv.yview_moveto(keep)
 
     # ------------------------------------------------------------ them vao timeline
     def anim(self, sid):
@@ -176,6 +219,103 @@ class StickerPanel(tk.Toplevel):
             self.status.set("Đã thêm cụm Like → Đăng ký → Chuông (3 lớp, mỗi cái vào cách nhau chút).")
         except Exception as e:
             messagebox.showerror("Nhãn dán", str(e)[:1500], parent=self)
+
+    def from_video(self):
+        if getattr(self, "_job", None):
+            return
+        paths = filedialog.askopenfilenames(parent=self, title="Chọn video nhãn dán nền đen (hoặc nền trong suốt)",
+                                            filetypes=[("Video", "*.mp4 *.mov *.mkv *.m4v *.webm *.avi"), ("Tất cả", "*.*")])
+        if not paths:
+            return
+        try:
+            ff = self.page.ff()
+        except Exception as e:
+            messagebox.showerror("Nhãn dán", str(e)[:1500], parent=self)
+            return
+        import queue
+        import threading
+        import video_stickers as V
+        q = queue.Queue()
+        self._job = q
+        self.vbtn.configure(state="disabled")
+
+        def work():
+            made, errs = 0, []
+            for i, v in enumerate(paths):
+                stem = os.path.splitext(os.path.basename(v))[0]
+                out = E.video_folder() / (stem or "video")
+                k = 2
+                while out.exists():
+                    out = E.video_folder() / ("%s (%d)" % (stem, k))
+                    k += 1
+                try:
+                    r = V.extract(v, out, ff, progress=lambda p, m, i=i: q.put(("p", "[%d/%d] %s" % (i + 1, len(paths), m))))
+                    made += len(r)
+                except Exception as e:
+                    errs.append("%s: %s" % (os.path.basename(v), e))
+                    if out.exists() and not any(out.iterdir()):
+                        out.rmdir()
+            q.put(("done", (made, errs)))
+        threading.Thread(target=work, daemon=True).start()
+        self.status.set("Đang tách nhãn dán… (có thể mất vài chục giây mỗi video)")
+
+        def poll():
+            try:
+                while True:
+                    kind, val = q.get_nowait()
+                    if kind == "p":
+                        self.status.set(val)
+                    else:
+                        self._job = None
+                        self.vbtn.configure(state="normal")
+                        made, errs = val
+                        if made:
+                            self.pick_cat("Của tôi")
+                        msg = "Đã tách %d nhãn dán động vào «Của tôi» (lưu ở %s)." % (made, E.video_folder())
+                        if errs:
+                            msg += "\n⚠ " + "\n⚠ ".join(errs)
+                        self.status.set(msg)
+                        if errs and not made:
+                            messagebox.showerror("Nhãn dán", "\n".join(errs)[:1500], parent=self)
+                        return
+            except queue.Empty:
+                pass
+            except tk.TclError:
+                return
+            self.after(150, poll)
+        poll()
+
+    def more(self):
+        top = self.cv.yview()[0]
+        self.limit += PAGE
+        self.show(keep=top)
+
+    def link_folder(self):
+        d = filedialog.askdirectory(parent=self, title="Chọn thư mục nhãn dán (gồm cả thư mục con)")
+        if not d:
+            return
+        try:
+            n = E.add_user_root(d)
+        except Exception as e:
+            messagebox.showerror("Nhãn dán", str(e)[:1500], parent=self)
+            return
+        self.pick_cat("Của tôi")
+        self.status.set(("Đã liên kết «%s»: %d ảnh/GIF/WebP. File vẫn nằm ở thư mục đó (không chép), thêm file mới vào đó thì mở lại bảng này là thấy." % (d, n))
+                        if n else ("Thư mục «%s» chưa có ảnh PNG/GIF/WebP/JPG nào. Vẫn đã liên kết; thêm ảnh vào rồi mở lại bảng." % d))
+
+    def unlink_menu(self):
+        roots = E.user_roots()
+        m = tk.Menu(self, tearoff=0)
+        if not roots:
+            m.add_command(label="(chưa liên kết thư mục nào)", state="disabled")
+        for r in roots:
+            m.add_command(label="Bỏ: " + r, command=lambda r=r: self.unlink(r))
+        m.tk_popup(self.winfo_pointerx(), self.winfo_pointery())
+
+    def unlink(self, root):
+        E.remove_user_root(root)
+        self.pick_cat("Của tôi")
+        self.status.set("Đã bỏ liên kết «%s». File trong thư mục đó không bị xóa." % root)
 
     def import_mine(self):
         paths = filedialog.askopenfilenames(parent=self, title="Chọn ảnh hoặc GIF làm nhãn dán",

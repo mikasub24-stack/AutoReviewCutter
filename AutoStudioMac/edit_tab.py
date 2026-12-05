@@ -309,7 +309,8 @@ class Page(tk.Frame):
             try:
                 with Image.open(path) as im:
                     im.verify()
-                self.layer("image",dict(path=path,x=.85,y=.16,w=.23,h=.23))
+                import edit_stickers as E
+                self.layer("image",dict(path=E.ready(path),x=.85,y=.16,w=.23,h=.23))
             except Exception as e:self.err(e)
     def open_stickers(self):
         import edit_sticker_ui
@@ -322,7 +323,7 @@ class Page(tk.Frame):
     def add_sticker(self,src,mult=1.,anim=None,dur=3.5,x=None,y=None,start=None):
         """src: ma nhan dan dung san hoac duong dan anh/GIF. Them thanh lop anh tai vach phat, kem hieu ung."""
         import edit_stickers as E
-        path=str(E.path(src)) if src in E.ids() else str(src)
+        path=str(E.path(src)) if src in E.ids() else E.ready(src)
         asp=max(.05,E.aspect(path))
         w0,h0=core.SIZES[self.p["size"]];m=min(w0,h0)
         tw=m*(.62 if asp>2.4 else .5 if asp>1.5 else .34 if asp>1.1 else .25)*mult
