@@ -7,7 +7,7 @@ NAME = "Auto Studio"
 SLUG = "AutoStudio"                           # ten tep / thu muc / exe (khong dau cach)
 TAGLINE = "Dịch · Lồng tiếng · Khớp hình"
 SUBTITLE = "Giọng CapCut theo tệp SRT, chèn thẳng vào project, tự căn chỉnh video theo lời đọc"
-VERSION = "2.5.73"
+VERSION = "2.5.74"
 OLD_NAMES = ("CapCutTTS",)                    # ten cu: thu muc du lieu cu duoc chuyen sang ten moi lan dau chay
 TRACK = "TTS_CapCut"                          # ten track audio trong CapCut (giu nguyen de project cu van nhan ra)
 BAK_TAG = ".bak_autostudio_"                     # duoi ban sao luu draft_content.json
@@ -40,10 +40,12 @@ def self_cmd(args=()):
 
 # Lich su phien ban (moi nhat truoc). Hien trong hop thoai 'Có gì mới' va ghi vao README.
 CHANGELOG = [
-    ("2.5.73", [
+    ("2.5.74", [
         "Edit → chữ, ảnh / logo, nhãn dán, video chồng kéo tự do trong khung xem như CapCut: kéo ra sát mép và ra ngoài khung (còn lại ≥ 20% trong khung để còn kéo lại), hộp bám sát con trỏ tới tận giới hạn (không còn đoạn «kẹt» ở mép). Phần chữ ra ngoài khung bị cắt ở mép, xuất video cũng đúng vị trí đó (trước đây chữ chỉ kéo tới giữa mép). Che mờ vẫn nằm trọn trong khung.",
         "Edit → khung timeline kiểu CapCut: đầu mỗi hàng (Video, Ảnh/video, Che mờ, Chữ/SRT, Âm thanh) có nút 👁 ẩn, 🔒 khóa, 🔊 tắt tiếng. Ẩn / tắt tiếng áp dụng thật cho khung xem, nghe thử và video xuất (hàng Video ẩn → hình đen, vẫn có tiếng; hàng Âm thanh tắt tiếng → độ dài video không đổi); hàng khóa không chọn / kéo / cắt / xóa được. Lưu cùng bản dựng, hoàn tác được.",
         "Edit → thanh công cụ timeline: Hoàn tác, Làm lại (Ctrl+Y / Ctrl+Shift+Z), Cắt đầu (Q), Tách (S), Cắt đuôi (W), Xóa (Delete) — dùng được cho cả chữ, ảnh, video chồng, che mờ và tiếng (cắt đầu tiếng thì phần còn lại giữ nguyên chỗ). Màu hàng giống CapCut: video xanh ngọc, ảnh / video chồng cam, che mờ tím, chữ đỏ gạch, tiếng xanh dương (giọng đọc xanh ngọc).",
+    ]),
+    ("2.5.73", [
         "Edit → timeline có hai nút bật / tắt như CapCut: «Tự động gắn · N» (hút vào vạch phát và mép các lớp khác) và «Hút đoạn chính · P» (hút vào ranh giới giữa các đoạn trên hàng Video, đầu và cuối video); phím N / P. Bấm vào chỗ trống trên timeline rồi kéo = lướt xem, vạch phát hút vào ranh giới đoạn.",
         "Edit → timeline kéo như CapCut: kéo mép trái / mép phải / cả thanh của chữ, ảnh, video chồng, che mờ, âm thanh; hút vào vạch phát, mép clip và hết video (vạch cam báo); thanh quá nhỏ vẫn đủ rộng để bấm; con trỏ đổi mũi tên ngang ở mép. Chữ mới mặc định dài 5 giây, kéo mép phải cho dài ra.",
         "Edit → logo / ảnh / video chồng kéo được sát và ra ngoài mép khung (giữ lại ≥ 20% trong khung), xuất ra đúng vị trí đó.",
