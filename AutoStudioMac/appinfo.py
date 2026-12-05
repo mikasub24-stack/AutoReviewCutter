@@ -51,6 +51,10 @@ CHANGELOG = [
         "SmartCut: nút «🎞 Mở trong Edit» ở cả hai chế độ. Cắt đều: các cảnh đã chọn vào Edit không cần xuất file, kèm phụ đề tự động nếu bật. Theo lời review: các cảnh cùng giọng review (tắt tiếng video gốc) và phụ đề lấy luôn từ các câu đã nghe.",
         "Font: thêm Montserrat Bold, Montserrat ExtraBold, Oswald Bold, Paytone One, Baloo 2 ExtraBold, Grandstander ExtraBold (đủ dấu tiếng Việt). Sửa Montserrat và Nunito bị ra nét mỏng nhất.",
         "Edit → timeline kiểu CapCut: clip video hiện dải hình thu nhỏ, âm thanh hiện sóng âm, ảnh / nhãn dán hiện hình xem trước, chữ có thẻ «T», vùng che mờ kẻ sọc chéo. Các hàng cao hơn và tự co giãn theo chiều cao timeline (kéo thanh chia để to nhỏ). Hình nạp ngầm nên video dài không làm đơ.",
+        "Edit → xem thử có tiếng: nút ▶ / ■ dạng icon dưới khung xem (hoặc phím cách), hiện giờ hiện tại / tổng, thanh kéo tới chỗ bất kỳ. Tiếng clip, giọng và video chồng được trộn và phát cùng lúc với hình; bấm lại để dừng. Nút cắt đầu / tách / cắt cuối cũng là icon.",
+        "Edit → xuất xong tự kiểm tra video (đọc được, đúng thời lượng, có hình, có tiếng, tiếng không im lặng) và báo ngay nếu có vấn đề.",
+        "Edit → chồng video lên video (hình trong hình): ＋ Lớp → «Thêm video chồng», hoặc ＋ Ảnh / logo chọn nhiều ảnh và video cùng lúc, tất cả vào cùng một chỗ. Có độ mờ, kéo to nhỏ, tiếng mặc định tắt (chỉnh Âm lượng). Các lớp chồng nhau xếp thành nhiều hàng trên timeline.",
+        "Edit → phụ đề: chữ SRT / phụ đề tự động tự nằm trên vùng che mờ sub cứng (menu ＋ Lớp → «Đặt chữ phụ đề lên vùng che mờ»). Đổi font hoặc hiệu ứng một dòng phụ đề thì cả các dòng phụ đề khác đổi theo; chữ thêm tay sau đó chỉnh riêng.",
         "Edit: bảng «Thuộc tính lớp» cuộn được khi màn hình thấp (laptop 768px); nút Lưu / Áp cả bài / Thêm luôn hiện ở chân bảng, không còn bị cắt mất.",
     ]),
     ("2.5.72", [

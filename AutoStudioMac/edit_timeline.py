@@ -23,11 +23,12 @@ BUCKET = .5                                   # giay: cac khung gan nhau dung ch
 MAX_THUMBS = 900
 
 
-def lane_layout(height, audio_rows=1):
+def lane_layout(height, audio_rows=1, image_rows=1):
     """[(y, cao)] cho 5 hang, chia deu phan con lai theo ti le; hang video va am thanh cao hon de thay hinh / song am.
     audio_rows > 1 (cac cau giong chong nhau xep nhieu hang) thi hang am thanh cao them cho vua."""
     mins = list(MINS)
     mins[4] += 12 * (max(1, int(audio_rows)) - 1)
+    mins[1] += 11 * (max(1, int(image_rows)) - 1)
     avail = max(sum(mins), int(height) - RULER - 1)
     extra = avail - sum(mins)
     total = sum(WEIGHTS)
@@ -107,8 +108,8 @@ class Store:
         self.last_notify = 0.
 
     # ----- lay du lieu (khong chan): None neu chua co, dong thoi xep hang nap
-    def thumb(self, path, t, picture=False):
-        key = ("p", path) if picture else ("t", path, math.floor(max(0., t) / BUCKET) * BUCKET)
+    def thumb(self, path, t, picture=False, height=THUMB_H):
+        key = ("p", path) if picture else ("t", path, math.floor(max(0., t) / BUCKET) * BUCKET, int(height))
         return self._get(self.pics if picture else self.thumbs, key, ("pic" if picture else "thumb", key))
 
     def peaks(self, path):
@@ -166,9 +167,9 @@ class Store:
 
     # ----- nap that (chay trong luong nen; kiem thu goi truc tiep)
     def _load_thumb(self, key):
-        _, path, t = key
+        _, path, t, height = key
         for at in (t, max(0., t - BUCKET)):                  # sat cuoi video co the khong ra khung: lui 0,5 giay thu lai
-            p = R.shell(self.ff, ["-v", "error", "-ss", "%.2f" % at, "-i", path, "-frames:v", "1", "-vf", "scale=-2:%d" % THUMB_H,
+            p = R.shell(self.ff, ["-v", "error", "-ss", "%.2f" % at, "-i", path, "-frames:v", "1", "-vf", "scale=-2:%d" % height,
                                   "-c:v", "mjpeg", "-q:v", "5", "-f", "image2pipe", "-"], timeout=12)
             if p.stdout:
                 return Image.open(io.BytesIO(p.stdout)).convert("RGB")

@@ -331,6 +331,85 @@ class Btn(tk.Canvas):
 
 
 # ------------------------------------------------------------------ cong tac bat/tat
+class IconBtn(Btn):
+    """Nut icon ve bang net (xem / dung / cat dau / tach / cat cuoi) kieu CapCut, co chu goi y khi re chuot vao.
+    icon: play | stop | head | split | tail."""
+
+    def __init__(self, parent, icon, command=None, tip="", kind="soft", size=34, radius=8):
+        self._icon, self._tip, self._tipwin, self._tipjob, self._size = icon, tip, None, None, size
+        super().__init__(parent, "", command, kind=kind, padx=0, pady=0, radius=radius, minwidth=size)
+        self.bind("<Enter>", self._tip_later, add="+")
+        self.bind("<Leave>", self._tip_hide, add="+")
+        self.bind("<ButtonPress-1>", self._tip_hide, add="+")
+
+    def _fit(self):
+        tk.Canvas.configure(self, width=self._size, height=self._size)
+
+    def set_icon(self, icon, tip=None):
+        self._icon = icon
+        if tip is not None:
+            self._tip = tip
+        self._draw()
+
+    def _draw(self):
+        self.delete("all")
+        w, h = max(self.winfo_width(), self._size), max(self.winfo_height(), self._size)
+        bg, fg, bd = self._colors()
+        rrect(self, 1, 1, w - 1, h - 1, self._r, fill=bd, outline="")
+        rrect(self, 2, 2, w - 2, h - 2, max(1, self._r - 1), fill=bg, outline="")
+        cx, cy = w / 2, h / 2 + (1 if self._down else 0)
+        dim = mix(bg, fg, .45)
+        k = self._icon
+        if k == "play":
+            self.create_polygon(cx - 4, cy - 8, cx - 4, cy + 8, cx + 8, cy, fill=fg, outline=fg, joinstyle="round")
+        elif k == "stop":
+            self.create_rectangle(cx - 6, cy - 6, cx + 6, cy + 6, fill=fg, outline=fg)
+        elif k == "split":
+            self.create_rectangle(cx - 11, cy - 6, cx - 2, cy + 6, outline=fg, width=2)
+            self.create_rectangle(cx + 2, cy - 6, cx + 11, cy + 6, outline=fg, width=2)
+            self.create_line(cx, cy - 10, cx, cy + 10, fill=fg, width=2)
+        elif k in ("head", "tail"):
+            sign = -1 if k == "head" else 1
+            a, b = (cx - 11, cx) if k == "head" else (cx, cx + 11)
+            self.create_rectangle(a, cy - 6, b, cy + 6, fill=dim, outline=dim)         # phan bi cat bo
+            self.create_rectangle(cx - 11, cy - 6, cx + 11, cy + 6, outline=fg, width=2)
+            self.create_line(cx, cy - 10, cx, cy + 10, fill=fg, width=2)
+            self.create_line(cx + sign * 4, cy - 2, cx + sign * 8, cy + 2, fill=fg, width=2)
+            self.create_line(cx + sign * 4, cy + 2, cx + sign * 8, cy - 2, fill=fg, width=2)
+
+    def _tip_later(self, e=None):
+        self._tip_hide()
+        if self._tip:
+            self._tipjob = self.after(450, self._tip_show)
+
+    def _tip_show(self):
+        self._tipjob = None
+        if not self._tip or self._tipwin is not None:
+            return
+        try:
+            tw = tk.Toplevel(self)
+            tw.wm_overrideredirect(True)
+            tw.wm_geometry("+%d+%d" % (self.winfo_rootx(), self.winfo_rooty() + self.winfo_height() + 4))
+            tk.Label(tw, text=self._tip, bg=PANEL2, fg=TEXT, font=FONTS, padx=8, pady=3, highlightthickness=1, highlightbackground=BORDER_HI).pack()
+            self._tipwin = tw
+        except tk.TclError:
+            self._tipwin = None
+
+    def _tip_hide(self, e=None):
+        if self._tipjob is not None:
+            try:
+                self.after_cancel(self._tipjob)
+            except tk.TclError:
+                pass
+            self._tipjob = None
+        if self._tipwin is not None:
+            try:
+                self._tipwin.destroy()
+            except tk.TclError:
+                pass
+            self._tipwin = None
+
+
 class Switch(tk.Frame):
     def __init__(self, parent, text, var, font=FONT, fg=TEXT):
         bg = _parent_bg(parent)

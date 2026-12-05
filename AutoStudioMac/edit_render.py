@@ -355,6 +355,29 @@ def place_on_blur(layers, targets=None):
     return len(texts)
 
 
+SHARED_STYLE = ("font", "font_file", "anim_in", "anim_loop", "anim_out")
+
+
+def share_sub_style(layers, src, keys):
+    """Mot dong phu de vua doi font / hieu ung -> ap dung cho moi dong phu de khac (lop chu co danh dau `sub`).
+    Chu them tay sau do khong co `sub` nen chinh rieng. Tra ve so dong khac da doi."""
+    keys = [k for k in keys if k in SHARED_STYLE]
+    if not keys or not src.get("sub"):
+        return 0
+    n = 0
+    for l in layers:
+        if l is src or l.get("kind") != "text" or not l.get("sub"):
+            continue
+        before = dict(l)
+        for k in keys:
+            if k in src:
+                l[k] = src[k]
+            else:
+                l.pop(k, None)
+        n += l != before
+    return n
+
+
 def rect(o,w,h):
     ww=max(2,int(clamp(o.get("w",.8),.02,1)*w)//2*2)
     hh=max(2,int(clamp(o.get("h",.12),.02,1)*h)//2*2)
@@ -434,15 +457,24 @@ def build(ff,p,tmp,encoder,output,opts=None):
     last="vsum"
     if dur-base>.02:
         f.append(f"[vsum]tpad=stop_mode=clone:stop_duration={dur-base:.6f}[extended]");last="extended"
+    vsrc={}                                              # lop video chong -> chi so dau vao (de lay tieng cua no)
     for j,(o,times) in enumerate(overlay_ops(p["layers"],w,h,dur)):
         kind=o["kind"]
-        if kind not in ("blur","image"): continue
+        if kind not in ("blur","image","video"): continue
         x,y,ww,hh=rect(o,w,h)
         enable="enable='"+"+".join(f"between(t,{st:.6f},{en:.6f})" for st,en in times)+"'"
         if kind=="blur":
             rad=min(max(1,int(o.get("strength",16))),max(1,min(ww,hh)//4-1))
             f.extend((f"[{last}]split[keep{j}][patch{j}]",f"[patch{j}]crop={ww}:{hh}:{x}:{y},boxblur={rad}:2[patchout{j}]",
                       f"[keep{j}][patchout{j}]overlay={x}:{y}:{enable}[over{j}]"))
+        elif kind=="video":                              # video chong (hinh trong hinh): doc tu diem `in`, hien tu `start` den `end`
+            st,en=times[0]
+            cmd.extend(("-ss",f"{max(0.,float(o.get('in',0))):.3f}","-t",f"{en-st:.3f}","-i",o["path"]))
+            mix=f",colorchannelmixer=aa={opacity(o):.3f}" if opacity(o)<.999 else ""
+            f.extend((f"[{idx}:v]setpts=PTS-STARTPTS+{st:.6f}/TB,scale={ww}:{hh}:force_original_aspect_ratio=decrease,format=rgba{mix}[asset{j}]",
+                      f"[{last}][asset{j}]overlay=x={x}+({ww}-overlay_w)/2:y={y}+({hh}-overlay_h)/2:eof_action=pass:{enable}[over{j}]"))
+            vsrc[id(o)]=idx
+            idx+=1
         elif has_anim(o) or o["path"].lower().endswith((".gif",".apng")):
             st,en=times[0]
             pre,chain,xe,ye=anim_image(o,idx,w,h,fps,ww,hh,x,y,st,en)
@@ -475,6 +507,12 @@ def build(ff,p,tmp,encoder,output,opts=None):
         delay=round(st*1000)
         f.append(f"[{idx}:a]{voice_filters(a)},atrim=duration={max(.01,te):.6f},asetpts=PTS-STARTPTS,volume={clamp(a.get('gain',1),0,2):.4f},adelay={delay}:all=1[voice{j}]")
         tags.append(f"[voice{j}]");idx+=1
+    for j,o in enumerate(p["layers"]):                   # tieng cua video chong (mac dinh tat; dat Am luong > 0 de nghe)
+        g=clamp(o.get("gain",0),0,2)
+        if silent or o["kind"]!="video" or not o.get("audio") or g<=.001 or id(o) not in vsrc:continue
+        st=clamp(o.get("start",0),0,dur)
+        f.append(f"[{vsrc[id(o)]}:a]aresample=48000,aformat=channel_layouts=stereo,asetpts=PTS-STARTPTS,volume={g:.4f},adelay={round(st*1000)}:all=1[vox{j}]")
+        tags.append(f"[vox{j}]")
     if not silent:                                      # khong am thanh: bo han day chuyen am (anullsink/apad de treo hoac loi o ffmpeg 7+)
         f.append("".join(tags)+f"amix=inputs={len(tags)}:duration=longest:normalize=0,alimiter=limit=0.95:level=0:latency=1,apad[outa]")
     (tmp/"graph.txt").write_text(";\n".join(f),encoding="ascii")
@@ -491,7 +529,7 @@ def render(ff,p,dest,auto=True,notify=lambda s:None,cancel=None,opts=None):
     dest=Path(dest).resolve()
     if dest.suffix.lower() not in (".mp4",".mov"): raise ValueError("Tệp xuất cần có đuôi .mp4 hoặc .mov.")
     if opts and "Chỉ CPU" in str(opts.get("encoder","")):auto=False
-    all_inputs=[Path(x["path"]).resolve() for x in [*p.get("clips",[]),*p.get("audio",[]),*(l for l in p.get("layers",[]) if l["kind"]=="image")]]
+    all_inputs=[Path(x["path"]).resolve() for x in [*p.get("clips",[]),*p.get("audio",[]),*(l for l in p.get("layers",[]) if l["kind"] in ("image","video"))]]
     for path in all_inputs:
         if path==dest: raise ValueError("Không thể ghi đè lên tệp nguồn.")
         if not path.is_file(): raise ValueError("Thiếu tệp: "+path.name)
@@ -530,6 +568,89 @@ def render(ff,p,dest,auto=True,notify=lambda s:None,cancel=None,opts=None):
         if result is None: raise RuntimeError("Không xuất được video.\n"+"\n".join(errors))
     if opts:extras(ff,p,dest,opts,notify)
     return result
+
+def mix_audio(ff,p,dest,start=0.,span=600.,cancel=None):
+    """Tron rieng phan tieng cua ban dung (tieng clip + giong + video chong) tu giay `start`, dai toi da `span` giay,
+    ra WAV de nghe thu trong khung xem. Chi mo cac nguon cat vao khoang can nghe nen nhanh du video dai."""
+    total=length(p)
+    if total<=0:raise ValueError("Chưa có gì để nghe.")
+    start=clamp(start,0,max(0,total-.05));span=max(.2,min(span,total-start));end=start+span
+    cmd=[ff,"-hide_banner","-nostdin","-y","-loglevel","error"]
+    f=[];idx=0;pos=0.;real=False
+    g=clamp(p.get("source_gain",.25),0,2);n=len(p["clips"])
+    for i,c in enumerate(p["clips"]):
+        d=amount(c);c0,c1=pos,pos+d;pos=c1
+        if c.get("audio") and g>0 and Path(c["path"]).suffix.lower() not in PICTURE and c1>start and c0<end:
+            cmd+=["-ss",f"{c.get('in',0):.6f}","-t",f"{d:.6f}","-i",c["path"]]
+            f.append(f"[{idx}:a]aresample=48000,aformat=channel_layouts=stereo,asetpts=PTS-STARTPTS,volume={g:.4f},apad,atrim=duration={d:.6f}[b{i}]");idx+=1;real=True
+        else:
+            f.append(f"anullsrc=r=48000:cl=stereo,atrim=duration={d:.6f}[b{i}]")
+    tags=[]
+    if n:
+        f.append("".join(f"[b{i}]" for i in range(n))+f"concat=n={n}:v=0:a=1[bsum]");tags.append("[bsum]")
+    for j,a in enumerate(p["audio"]):
+        st=clamp(a.get("start",0),0,total);te=clamp(a["end"],st,total)-st
+        if te<=0 or st+te<=start or st>=end:continue
+        cmd.extend(("-i",a["path"]))
+        f.append(f"[{idx}:a]{voice_filters(a)},atrim=duration={max(.01,te):.6f},asetpts=PTS-STARTPTS,volume={clamp(a.get('gain',1),0,2):.4f},adelay={round(st*1000)}:all=1[voice{j}]")
+        tags.append(f"[voice{j}]");idx+=1;real=True
+    for j,o in enumerate(p["layers"]):
+        vg=clamp(o.get("gain",0),0,2)
+        if o["kind"]!="video" or not o.get("audio") or vg<=.001:continue
+        st=clamp(o.get("start",0),0,total);en=clamp(o.get("end",total),st,total)
+        if en<=st or en<=start or st>=end:continue
+        cmd.extend(("-ss",f"{max(0.,float(o.get('in',0))):.3f}","-t",f"{en-st:.3f}","-i",o["path"]))
+        f.append(f"[{idx}:a]aresample=48000,aformat=channel_layouts=stereo,asetpts=PTS-STARTPTS,volume={vg:.4f},adelay={round(st*1000)}:all=1[vox{j}]");idx+=1
+        tags.append(f"[vox{j}]");real=True
+    if not real:raise ValueError("Bản dựng chưa có tiếng nào để nghe.")
+    f.append("".join(tags)+f"amix=inputs={len(tags)}:duration=longest:normalize=0,alimiter=limit=0.95:level=0:latency=1,apad,atrim=start={start:.6f}:duration={span:.6f},asetpts=PTS-STARTPTS[outa]")
+    folder=Path(dest).parent
+    script=folder/(Path(dest).stem+".graph.txt");script.write_text(";\n".join(f),encoding="ascii")
+    try:
+        cmd+=[filter_file_option(ff),os.fspath(script),"-map","[outa]","-ac","2","-ar","44100","-c:a","pcm_s16le",os.fspath(dest)]
+        proc=subprocess.Popen(cmd,stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.PIPE,creationflags=NOWIN)
+        while True:
+            try:
+                _,err=proc.communicate(timeout=.3);break
+            except subprocess.TimeoutExpired:
+                if cancel and cancel.is_set():
+                    proc.kill();proc.wait();raise InterruptedError("Đã dừng.")
+        if proc.returncode!=0 or not Path(dest).is_file():
+            raise RuntimeError("Không trộn được tiếng xem thử: "+(err or b"").decode("utf-8","replace")[-600:])
+    finally:
+        script.unlink(missing_ok=True)
+    return end
+
+
+def expected_audible(p,opts=None):
+    """Ban dung nay co tieng nao duoc ky vong khi xuat khong (clip co tieng va am luong goc > 0, giong, video chong co tieng)."""
+    if opts and opts.get("audio")=="Không âm thanh":return False
+    if clamp(p.get("source_gain",.25),0,2)>0 and any(c.get("audio") and Path(c["path"]).suffix.lower() not in PICTURE for c in p.get("clips",[])):return True
+    if any(clamp(a.get("gain",1),0,2)>0 and a.get("end",0)>a.get("start",0) for a in p.get("audio",[])):return True
+    return any(l.get("kind")=="video" and l.get("audio") and clamp(l.get("gain",0),0,2)>0 for l in p.get("layers",[]))
+
+
+def check_output(ff,p,dest,opts=None):
+    """Kiem tra tep vua xuat: doc duoc, dung thoi luong, co hinh, co tieng (neu ban dung co tieng) va tieng khong im lang.
+    Tra ve danh sach van de (rong = on) de bao nguoi dung thay vi de ho mo ra moi biet video hong / mat tieng."""
+    dest=Path(dest);problems=[]
+    if not dest.is_file() or dest.stat().st_size<=0:return ["Tệp xuất không tồn tại hoặc rỗng."]
+    try:info=probe(ff,dest)
+    except Exception as e:return ["Không đọc được video vừa xuất: "+str(e).splitlines()[0]]
+    exp=length(p)
+    if not info["size"]:problems.append("Video xuất ra không có luồng hình.")
+    if info["dur"] and abs(info["dur"]-exp)>max(.6,exp*.02):problems.append(f"Thời lượng xuất {info['dur']:.1f}s khác dự kiến {exp:.1f}s.")
+    if expected_audible(p,opts):
+        if not info["audio"]:problems.append("Video xuất ra không có luồng âm thanh dù bản dựng có tiếng.")
+        else:
+            try:
+                q=shell(ff,["-hide_banner","-nostdin","-i",os.fspath(dest),"-t","600","-vn","-af","volumedetect","-f","null","-"],timeout=300)
+                m=re.search(r"max_volume:\s*(-?[\d.]+|-inf) dB",q.stderr.decode("utf-8","replace"))
+                if m and (m.group(1)=="-inf" or float(m.group(1))<=-70):
+                    problems.append("Âm thanh xuất ra im lặng (kiểm tra âm lượng gốc, giọng và bộ lọc).")
+            except Exception:pass
+    return problems
+
 
 def extras(ff,p,dest,opts,notify=lambda s:None):
     """Tep di kem: anh bia JPG, phu de SRT, am thanh MP3 (lam sau khi video xong)."""

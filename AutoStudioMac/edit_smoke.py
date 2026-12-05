@@ -120,6 +120,25 @@ def main(target):
             assert len(page._tl_photos)>=2, ("timeline thumbnails missing",len(page._tl_photos))
             assert wave_items(), "timeline waveform missing"
             assert any(b[0]==("clips",1) for b in page.tboxes) and any(b[0]==("audio",0) for b in page.tboxes)
+            # xem co tieng: bam xem -> tron tieng -> chay; bam lan nua -> dung va don tep tam
+            page.t=2.0;page.toggle_play()
+            deadline=time.monotonic()+25
+            while page.play_start is None and time.monotonic()<deadline:
+                root.update();time.sleep(.05)
+            assert page.play_start is not None,"play did not start"
+            assert page.tc_now.cget("text")[:2]=="00" and page.tc_total.cget("text").startswith("/ 00:18"),(page.tc_now.cget("text"),page.tc_total.cget("text"))
+            page.toggle_play();root.update()
+            assert page.play_start is None and page.play_token is None and page._audio is None
+            # nhieu anh / video chong cung mot cho: them 2 tep cung luc, hoan tac tron mot lan
+            n=len(page.p["layers"]);page.add_overlays([str(vid),str(lp)]);root.update()
+            assert [l["kind"] for l in page.p["layers"][n:]]==["video","image"],[l["kind"] for l in page.p["layers"][n:]]
+            assert page.p["layers"][n]["audio"] is False and page.p["layers"][n]["gain"]==0
+            for _ in range(10):
+                root.update();page.draw(request=False);page.draw_timeline();time.sleep(.15)
+            page.sel=("layers",n);page.refresh();root.update()
+            assert page.inspect_rows["gain"].winfo_ismapped() and not page.inspect_rows["anim_in"].winfo_ismapped()
+            page.do_undo();root.update()
+            assert len(page.p["layers"])==n
         assert page.timeline.winfo_rooty()+page.timeline.winfo_height()<=root.winfo_rooty()+root.winfo_height()
         page.sel=("layers",0);page.refresh();root.update()
         assert not page.palette_box.winfo_ismapped()

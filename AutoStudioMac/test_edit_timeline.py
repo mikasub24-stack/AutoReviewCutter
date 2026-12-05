@@ -73,8 +73,8 @@ class Media(unittest.TestCase):
 
     def test_thumb_colors_follow_time(self):
         st = TL.Store(FF)
-        a = st._load_thumb(("t", str(self.d / "v.mp4"), 1.0))
-        b = st._load_thumb(("t", str(self.d / "v.mp4"), 4.5))
+        a = st._load_thumb(("t", str(self.d / "v.mp4"), 1.0, TL.THUMB_H))
+        b = st._load_thumb(("t", str(self.d / "v.mp4"), 4.5, TL.THUMB_H))
         self.assertEqual(a.height, TL.THUMB_H)
         ra, rb = a.getpixel((a.width // 2, a.height // 2)), b.getpixel((b.width // 2, b.height // 2))
         self.assertGreater(ra[0], 150); self.assertLess(ra[2], 100)          # do
@@ -116,7 +116,7 @@ class Media(unittest.TestCase):
             if ("t", bad, 0.0) in st.failed:
                 break
             time.sleep(.1)
-        self.assertIn(("t", bad, 0.0), st.failed)
+        self.assertIn(("t", bad, 0.0, TL.THUMB_H), st.failed)
         self.assertIsNone(st.thumb(bad, 0.))
         self.assertEqual(st.jobs.qsize(), 0)
 

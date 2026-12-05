@@ -52,6 +52,42 @@ class PlaceOnBlur(unittest.TestCase):
         self.assertEqual((t1["x"], t1["y"]), (R.SUB_X, R.SUB_Y))
         self.assertEqual((t2["x"], t2["y"]), (.4, .8))
 
+class ShareSubStyle(unittest.TestCase):
+    def layers(self):
+        a = text(0, 1, sub=True, font="Be Vietnam Pro", font_file="@Be Vietnam Pro")
+        b = text(1, 2, sub=True, font="Be Vietnam Pro", font_file="@Be Vietnam Pro", anim_in="Bật nảy")
+        manual = text(2, 3, font="Bangers", font_file="@Bangers")
+        return a, b, manual, [a, b, manual, blur(0, 3, .5, .86)]
+
+    def test_font_and_effects_copy_to_other_subtitles_only(self):
+        a, b, manual, layers = self.layers()
+        a["font"], a["font_file"], a["anim_loop"] = "Anton", "@Anton", "Nhịp đập"
+        n = R.share_sub_style(layers, a, ["font", "font_file", "anim_loop"])
+        self.assertEqual(n, 1)
+        self.assertEqual((b["font"], b["font_file"], b["anim_loop"]), ("Anton", "@Anton", "Nhịp đập"))
+        self.assertEqual(b["anim_in"], "Bật nảy")          # khoa khong doi thi giu nguyen
+        self.assertEqual((manual["font"], "anim_loop" in manual), ("Bangers", False))
+
+    def test_removing_an_effect_removes_it_everywhere(self):
+        a, b, manual, layers = self.layers()
+        a["anim_in"] = "Bật nảy"
+        a.pop("anim_in")
+        R.share_sub_style(layers, a, ["anim_in"])
+        self.assertNotIn("anim_in", b)
+
+    def test_manual_text_edits_stay_individual(self):
+        a, b, manual, layers = self.layers()
+        manual["font"] = "Lato"
+        self.assertEqual(R.share_sub_style(layers, manual, ["font"]), 0)
+        self.assertEqual(a["font"], "Be Vietnam Pro")
+
+    def test_unrelated_keys_are_not_shared(self):
+        a, b, manual, layers = self.layers()
+        a["size"] = .09
+        self.assertEqual(R.share_sub_style(layers, a, ["size"]), 0)
+        self.assertNotIn("size", b)
+
+
 
 if __name__ == "__main__":
     unittest.main()
