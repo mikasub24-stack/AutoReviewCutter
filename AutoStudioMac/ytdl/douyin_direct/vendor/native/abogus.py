@@ -443,12 +443,9 @@ def _expand_noise(body: bytes, rng: random.Random) -> bytes:
     for offset in range(0, len(body), 3):
         group = body[offset : offset + 3]
         if len(group) < 3:
-            # The SDK's tail branch. Unreachable for the bodies this builds -
-            # they are always a multiple of three - and reproduced so that a
-            # future field change does not silently diverge here.
-            out.append(group[0])
-            if len(group) > 1 and group[1]:
-                out.append(group[1])
+            # The raw final group can contain a zero-valued checksum byte.
+            # Keep every byte: declared lengths include the checksum.
+            out.extend(group)
             continue
         noise = int(rng.random() * 1000) & 0xFF
         out.extend(

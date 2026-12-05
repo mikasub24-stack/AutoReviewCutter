@@ -93,6 +93,11 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(c.signer.native.aid,6383)
         self.assertEqual(signed[2],UA)
 
+    def test_native_frame_preserves_zero_checksum_in_two_byte_tail(self):
+        from ytdl.douyin_direct.vendor.native.abogus import _collapse_noise, _expand_noise
+        for data in (bytes((0x7D, 0)), bytes((1, 2, 3, 0x7D, 0))):
+            self.assertEqual(_collapse_noise(_expand_noise(data, random.Random(0))), data)
+
     def test_existing_session_fingerprint_reused_not_generated(self):
         with self.cookies.open('a') as f:
             f.write('.douyin.com\tTRUE\t/\tTRUE\t0\ts_v_web_id\tverify_TEST_ONLY\n')

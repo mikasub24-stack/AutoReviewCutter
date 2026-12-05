@@ -17,7 +17,7 @@ This static SDK payload is versioned and may need updating; server acceptance is
 Native abogus.py: Evil0ctal / Douyin_TikTok_Download_API
 Source: https://raw.githubusercontent.com/Evil0ctal/Douyin_TikTok_Download_API/3c045e11aecd58ab076562f1246931b9dd5d909b/src/dtk/signing/native/abogus.py
 Original SHA-256: 59e0cd823175cd77dd83b8edc3d7deed985276c7056acd80fe9666cfa0f3a488
-Apache-2.0; only abogus SM3 import changed to package-relative. No other source changes.
+Apache-2.0; SM3 import changed to package-relative and the final frame group now preserves a zero checksum byte.
 
 Native websign.py: Evil0ctal / Douyin_TikTok_Download_API
 Source: https://raw.githubusercontent.com/Evil0ctal/Douyin_TikTok_Download_API/3c045e11aecd58ab076562f1246931b9dd5d909b/src/dtk/signing/native/websign.py
