@@ -1,0 +1,97 @@
+import json, shutil, subprocess, tempfile, unittest, wave
+from pathlib import Path
+from unittest.mock import patch, Mock
+
+import numpy as np
+
+import audio
+import edit_render
+import jobs
+import local_align
+
+
+def entry(n, start, end, dur):
+    return dict(n=n,start=start,end=end,dur=dur,text="Câu %d bằng tiếng Việt"%n)
+
+
+class LocalAlign(unittest.TestCase):
+    def test_stretch_and_subtitles(self):
+        p=local_align.plan([entry(1,1,1.8,2.1),entry(2,2,3,1.)],6.)
+        self.assertGreater(p["duration"], 7)
+        self.assertEqual(p["positions"][1],1.)
+        self.assertGreaterEqual(p["positions"][2],3.15-1e-6)
+        self.assertEqual(p["cues"][1]["start"], p["positions"][2])
+        self.assertLessEqual(p["cues"][0]["end"],p["cues"][1]["start"])
+        self.assertEqual(p["items"][0],(0,1000000,1.))
+        self.assertTrue(any(s<1 for a,b,s in p["items"]))
+
+    def test_no_overrun_and_last_cue(self):
+        p=local_align.plan([entry(1,1,1.8,.6),entry(2,2.2,3,1)],6.)
+        self.assertEqual(p["stretched"],0)
+        p=local_align.plan([entry(1,3,3.8,3.5)],5.)
+        self.assertGreater(p["duration"],6.5)
+        self.assertEqual(p["positions"][1],3.)
+        cap=local_align.plan([entry(1,1,1.8,3),entry(2,2,3,.6)],6.,.9)
+        self.assertGreater(cap["pushed"],0)
+        self.assertGreaterEqual(min(s for a,b,s in cap["items"]),.9-1e-6)
+
+    def test_reject_mismatched_video(self):
+        with self.assertRaisesRegex(Exception,"ngoài thời lượng"):
+            local_align.plan([entry(1,9,10,1)],6)
+
+    def test_source_tts_and_export_end_to_end(self):
+        ff=shutil.which("ffmpeg")
+        self.assertIsNotNone(ff, "CI requires FFmpeg")
+        with tempfile.TemporaryDirectory() as folder, patch("audio.ffmpeg", return_value=ff):
+            folder=Path(folder)
+            src=folder/"Video gốc.mp4"
+            subprocess.run([ff,"-y","-v","error","-f","lavfi","-i","testsrc2=s=320x180:r=25",
+                            "-f","lavfi","-i","sine=frequency=300:sample_rate=48000",
+                            "-t","6","-c:v","libx264","-pix_fmt","yuv420p","-c:a","aac",str(src)],check=True,timeout=30)
+            before=src.read_bytes()
+            cues=[entry(1,1,1.8,2.1),entry(2,2,3,1.)]
+            media=local_align.probe(str(src))
+            pcm={k:np.full(round(audio.SR*c["dur"]),1000*(k+1),dtype="<i2") for k,c in enumerate(cues)}
+            o=dict(clips=False,mix_fmt="wav",local_layout=lambda p:local_align.plan(p,media["dur"]))
+            progress=lambda p,t:None
+            cancel=lambda:False
+            with patch("jobs.render_cues", return_value=(pcm,{})):
+                result=jobs.run_srt(Mock(),cues,"fixture",1.,str(folder),"voice",o,progress,cancel,None)
+            timing=result["local"]
+            self.assertEqual(result["stats"]["over"],0)
+            with wave.open(result["mix"],"rb") as f:
+                samples=np.frombuffer(f.readframes(f.getnframes()),"<i2")
+            first_end=round(3.1*audio.SR)
+            second_start=round(timing["positions"][2]*audio.SR)
+            self.assertTrue(np.all(samples[first_end:second_start]==0))
+            self.assertEqual(int(samples[second_start+audio.SR//10]),2000)
+            picture, info=local_align.finish(str(src),media,timing,result["dir"],progress,cancel)
+            draft=local_align.write_draft(result["dir"],picture,info,result["mix"],timing["voice_end"],timing["cues"],.25,1.)
+            doc=json.loads(Path(draft).read_text("utf8"))
+            self.assertEqual(len(doc["layers"]),2)
+            self.assertEqual(len(doc["audio"]),1)
+            self.assertAlmostEqual(doc["clips"][0]["out"],timing["duration"],delta=.1)
+            self.assertTrue(doc["clips"][0]["audio"])
+            out=folder/"edited.mp4"
+            edit_render.render(ff,doc,out,auto=False)
+            final=local_align.probe(str(out))
+            self.assertTrue(final["audio"])
+            self.assertAlmostEqual(final["dur"],timing["duration"],delta=.15)
+            self.assertEqual(src.read_bytes(),before)
+            self.assertFalse(list(folder.rglob("draft_content.json")))
+
+
+import subprocess
+from unittest.mock import patch
+from edit_render import filter_file_option
+
+class FilterFileFlags(unittest.TestCase):
+    def test_legacy_and_new_ffmpeg(self):
+        for binary, options, expected in (
+            ("ffmpeg-old",b"-filter_complex_script <filename>","-filter_complex_script"),
+            ("ffmpeg-new",b"-filter_complex <graph>","-/filter_complex"),
+        ):
+            filter_file_option.cache_clear()
+            with patch("edit_render.shell", return_value=subprocess.CompletedProcess([],0,options,b"")):
+                self.assertEqual(filter_file_option(binary),expected)
+        filter_file_option.cache_clear()

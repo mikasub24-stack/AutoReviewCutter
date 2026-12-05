@@ -35,7 +35,15 @@ jobs:
         run: |
           python -m py_compile app.py edit_tab.py edit_render.py edit_ocr.py edit_smoke.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python -m unittest test_edit_integration
+          if (!(Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
+            choco install ffmpeg --no-progress -y
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $env:Path += ";$env:ChocolateyInstall\bin"
+          }
+          python -m unittest test_edit_integration test_local_align
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $localVideo = "$env:RUNNER_TEMP\Local-cue-fixture.mp4"
+          ffmpeg -y -v error -f lavfi -i testsrc2=s=320x180:r=25 -t 4 -c:v libx264 -pix_fmt yuv420p $localVideo
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python edit_smoke.py "$env:RUNNER_TEMP\Edit-studio.png"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -96,6 +104,7 @@ jobs:
           Get-Process -Name AutoStudio -ErrorAction SilentlyContinue | Stop-Process -Force
           if (Test-Path "$target\_internal\backports\zstd") { throw "Incomplete optional zstd package still present" }
           $env:AUTOSTUDIO_NOSPLASH = '1'
+          $env:AUTOSTUDIO_SMOKE_LOCAL_VIDEO = "$env:RUNNER_TEMP\Local-cue-fixture.mp4"
           $boot = "$env:RUNNER_TEMP\AutoStudio-startup.ok"
           $real = Start-Process -PassThru -FilePath "$target\AutoStudio.exe" -ArgumentList @("--startup-smoke",$boot)
           if (!$real.WaitForExit(90000)) { $real.Kill(); throw "Installed main app did not reach Edit" }

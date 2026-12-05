@@ -1,5 +1,6 @@
 """Render the AutoStudio Edit timeline without opening or changing CapCut."""
 import math, os, re, shutil, subprocess, tempfile, time
+from functools import lru_cache
 from pathlib import Path
 
 NOWIN = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -272,24 +273,19 @@ def overlay_ops(layers,w,h,duration):
             yield o,[(start,end)]
     yield from flush()
 
-_FF_MAJOR={}
-def ffmpeg_major(ff):
-    """So phien ban chinh cua ffmpeg (6, 7, 8...). Ban dung tu git (N-xxxx) coi nhu moi. Khong doc duoc -> 0."""
-    key=os.fspath(ff)
-    if key not in _FF_MAJOR:
-        major=0
-        try:
-            out=subprocess.run([key,"-version"],stdin=subprocess.DEVNULL,capture_output=True,text=True,timeout=20,creationflags=NOWIN).stdout
-            m=re.search(r"ffmpeg version\s+n?(\d+)\.",out,re.I)
-            major=int(m.group(1)) if m else (99 if re.search(r"ffmpeg version\s+\S",out,re.I) else 0)
-        except Exception:
-            pass
-        _FF_MAJOR[key]=major
-    return _FF_MAJOR[key]
+@lru_cache(maxsize=8)
+def filter_file_option(ff):
+    # The legacy flag was removed in FFmpeg 9. Older bundled releases do not
+    # support the generic option-from-file syntax.
+    try:
+        q=shell(ff,["-hide_banner","-h","full"],timeout=8)
+        options=q.stdout+q.stderr
+        if b"-filter_complex_script" not in options and b"-filter_complex" in options:
+            return "-/filter_complex"
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    return "-filter_complex_script"
 
-def graph_option(ff):
-    """FFmpeg 8 bo -filter_complex_script; tu ban 7 dung -/filter_complex <tep>. Ban cu hon van dung ten cu."""
-    return ["-/filter_complex"] if ffmpeg_major(ff)>=7 else ["-filter_complex_script"]
 
 def build(ff,p,tmp,encoder,output,opts=None):
     opts=dict(opts or {})
@@ -373,7 +369,7 @@ def build(ff,p,tmp,encoder,output,opts=None):
     if audio_opt=="Không âm thanh":aud=["-an"];amap=[]
     else:
         kb=re.search(r"(\d+)",audio_opt);aud=["-c:a","aac","-b:a",f"{kb.group(1) if kb else 192}k"];amap=["-map","[outa]"]
-    return cmd+[*graph_option(ff),"graph.txt","-map",f"[{last}]",*amap,"-t",f"{dur:.6f}","-r",str(fps),
+    return cmd+[filter_file_option(ff),"graph.txt","-map",f"[{last}]",*amap,"-t",f"{dur:.6f}","-r",str(fps),
                 *enc,"-threads","4","-pix_fmt","yuv420p",*aud,"-movflags","+faststart","-progress","pipe:1",str(output)]
 
 def render(ff,p,dest,auto=True,notify=lambda s:None,cancel=None,opts=None):
