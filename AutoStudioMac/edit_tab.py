@@ -179,19 +179,36 @@ class Page(tk.Frame):
         self.ins=tk.StringVar(value="Chọn một lớp trên timeline để chỉnh")
         tk.Label(pane,textvariable=self.ins,bg=PANEL,fg=WHITE,font=FONTB,anchor="w").pack(fill="x",padx=12,pady=(7,8))
         self.inspect_rows={}
-        for name,caption in (("text","Nội dung"),("font","Font chữ"),("size","Cỡ chữ (1–28)"),("start","Bắt đầu (giây)"),("end","Kết thúc (giây)"),("opacity","Độ mờ (100=rõ)"),("speed","Tốc độ giọng (×)"),("gain","Âm lượng giọng (×)"),("semitones","Cao độ (nửa cung)"),("voice_fx","Bộ lọc giọng"),("strength","Độ mờ (1–35)"),
+        # Hai o gon tren mot hang de bang chinh du cho man hinh thap (laptop 1366x768): thoi gian, co chu + do mo, toc do + am luong.
+        PAIRS={"start":("end","Bắt đầu (s)","Kết thúc (s)"),"size":("opacity","Cỡ chữ","Độ mờ %"),"speed":("gain","Tốc độ ×","Âm lượng ×")}
+        SECOND={v[0] for v in PAIRS.values()}
+        self.pair_halves={}
+        for name,caption in (("text","Nội dung"),("font","Font chữ"),("size",""),("start",""),("end",""),("opacity",""),("speed",""),("gain",""),("semitones","Cao độ (nửa cung)"),("voice_fx","Bộ lọc giọng"),("strength","Độ mờ (1–35)"),
                              ("anim_in","Hiệu ứng vào"),("anim_loop","Hiệu ứng lặp"),("anim_out","Hiệu ứng ra")):
+            if name in SECOND:continue
             r=tk.Frame(pane,bg=PANEL); r.pack(fill="x",padx=10,pady=2)
             self.inspect_rows[name]=r
+            if name in PAIRS:
+                other,c1,c2=PAIRS[name]
+                self.inspect_rows[other]=r
+                for key,cap,side in ((name,c1,"left"),(other,c2,"right")):
+                    half=tk.Frame(r,bg=PANEL);half.pack(side=side)
+                    tk.Label(half,text=cap,bg=PANEL,fg=MUTED,anchor="w",width=9,font=FONTS).pack(side="left")
+                    box=T.entry(half,self.fields[key],width=6,font=FONT);box.pack(side="left",padx=(2,0));box.bind("<Return>",lambda e:self.apply())
+                    self.pair_halves[key]=(half,side)
+                continue
             tk.Label(r,text=caption,bg=PANEL,fg=MUTED,anchor="w",width=14,font=FONTS).pack(side="left")
             bundle=list(core.bundled_fonts())
             options=bundle+sorted(set(font.families(self))-set(bundle)) if name=="font" else {"anim_in":core.ENTER,"anim_loop":core.LOOP,"anim_out":core.EXIT,"voice_fx":core.VOICE_CHOICES}.get(name)
             obj=ttk.Combobox(r,textvariable=self.fields[name],values=options,width=13,state="readonly" if name.startswith("anim_") or name=="voice_fx" else "normal") if options is not None else T.entry(r,self.fields[name],width=15,font=FONT)
             obj.pack(side="right",fill="x",expand=True,padx=(4,0));obj.bind("<Return>",lambda e:self.apply())
             if options is not None:obj.bind("<<ComboboxSelected>>",lambda e:self.apply())
-        self.voice_listen=T.Btn(pane,"▶ Nghe thử giọng",self.listen_voice,kind="soft",padx=8,pady=4,font=FONTS)
+        self.voice_buttons=tk.Frame(pane,bg=PANEL)
+        self.voice_listen=T.Btn(self.voice_buttons,"▶ Nghe thử",self.listen_voice,kind="soft",padx=8,pady=4,font=FONTS)
+        self.voice_listen.pack(side="left")
         self.voice_listening=False
-        self.voice_all=T.Btn(pane,"⇉ Áp cho tất cả giọng",self.apply_voice_all,kind="soft",padx=8,pady=4,font=FONTS)
+        self.voice_all=T.Btn(self.voice_buttons,"⇉ Áp cho tất cả giọng",self.apply_voice_all,kind="soft",padx=8,pady=4,font=FONTS)
+        self.voice_all.pack(side="left",padx=(6,0))
         self.pitch_control=T.Switch(pane,"Đổi cao độ theo tốc độ",self.pitch,font=FONTS)
         for w_ in (self.pitch_control.cv,self.pitch_control.lb):w_.bind("<ButtonRelease-1>",lambda e:self.after(30,self.apply),add="+")
         self.palette_box=tk.Frame(pane,bg=PANEL)
@@ -566,12 +583,14 @@ class Page(tk.Frame):
         for k,r in self.inspect_rows.items():
             if k in allowed:r.pack(fill="x",padx=7,pady=(1,2),before=self.inspect_actions)
             else:r.pack_forget()
+        for key,(half,side) in self.pair_halves.items():
+            if key in allowed:half.pack(side=side)
+            else:half.pack_forget()
         if data.get("kind")=="audio":
             self.pitch_control.pack(anchor="w",padx=7,pady=2,before=self.inspect_actions)
-            self.voice_listen.pack(anchor="w",padx=7,pady=(2,2),before=self.inspect_actions)
-            self.voice_all.pack(anchor="w",padx=7,pady=(0,4),before=self.inspect_actions)
+            self.voice_buttons.pack(anchor="w",padx=7,pady=(2,4),before=self.inspect_actions)
         else:
-            self.pitch_control.pack_forget();self.voice_listen.pack_forget();self.voice_all.pack_forget()
+            self.pitch_control.pack_forget();self.voice_buttons.pack_forget()
         if data.get("kind")=="text":
             self.palette_box.pack(fill="x",padx=7,pady=(2,0),before=self.inspect_actions)
             self.all_button.pack(side="left",padx=2,before=self.more)

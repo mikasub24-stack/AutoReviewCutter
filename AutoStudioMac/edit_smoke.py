@@ -80,6 +80,22 @@ def main(target):
         page.do_undo();page.do_undo()
         page.sel=("layers",2);page.refresh();root.update()
         assert page.palette_box.winfo_ismapped()
+        assert page.inspect_actions.winfo_ismapped()
+        assert page.inspect_rows["size"].winfo_ismapped() and page.pair_halves["size"][0].winfo_ismapped() and page.pair_halves["opacity"][0].winfo_ismapped()
+        layer=page.p["layers"][2];keep=dict(layer)
+        page.fields["size"].set("9");page.fields["opacity"].set("50")
+        assert page.apply()
+        assert abs(page.p["layers"][2]["size"]-.09)<1e-6 and page.p["layers"][2]["opacity"]==.5, page.p["layers"][2]
+        page.fields["opacity"].set("100");assert page.apply()
+        assert "opacity" not in page.p["layers"][2]
+        page.fields["opacity"].set("5")
+        try:
+            page.err=lambda e:None
+            assert not page.apply()
+        finally:
+            del page.err
+        page.do_undo();page.do_undo();page.refresh();root.update()
+        assert page.p["layers"][2]==keep, (page.p["layers"][2],keep)
         assert page.timeline.winfo_height()>=130, page.timeline.winfo_height()
         assert page.timeline.winfo_rooty()+page.timeline.winfo_height()<=root.winfo_rooty()+root.winfo_height()
         page.sel=("layers",0);page.refresh();root.update()
@@ -94,7 +110,8 @@ def main(target):
             pass
         page.sel=("audio",0);page.refresh();root.update()
         assert page.inspect_rows["voice_fx"].winfo_ismapped()
-        assert page.voice_listen.winfo_ismapped()
+        assert page.voice_listen.winfo_ismapped() and page.voice_all.winfo_ismapped()
+        assert page.inspect_rows["semitones"].winfo_ismapped() and page.inspect_actions.winfo_ismapped()
         assert page.fields["voice_fx"].get()=="Không"
         before=dict(page.p["audio"][0])
         for key in ec.VOICE_CHOICES[1:]:
