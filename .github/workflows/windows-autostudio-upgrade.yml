@@ -40,7 +40,7 @@ jobs:
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
             $env:Path += ";$env:ChocolateyInstall\bin"
           }
-          python -m unittest test_edit_integration test_local_align test_edit_sticker_motion test_edit_userstickers
+          python -m unittest test_edit_integration test_local_align test_edit_sticker_motion test_edit_userstickers test_edit_align
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $localVideo = "$env:RUNNER_TEMP\Local-cue-fixture.mp4"
           ffmpeg -y -v error -f lavfi -i testsrc2=s=320x180:r=25 -t 4 -c:v libx264 -pix_fmt yuv420p $localVideo

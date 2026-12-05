@@ -14,3 +14,7 @@ Nhãn dán của tôi: bấm ✨ Nhãn dán → mục Của tôi. «📁 Thư m�
 «🎞 Tách từ video…»: chọn video nhãn dán nền đen (hoặc có nền trong suốt), app tách từng nhãn dán thành file động trong suốt rồi xếp vào Của tôi.
 Nền đen của video được bỏ bằng cách lấy độ sáng làm độ trong, nên nhãn dán có vùng tối gần đen ở rìa có thể hơi mờ. Vùng đen nằm kín trong hình (viền đen, chữ đen) vẫn giữ nguyên.
 Chỉ dùng nhãn dán bạn có quyền sử dụng; file tách ra nằm trong máy bạn, không đi kèm bản cài.
+Tự căn audio ngay trong Edit: cần đúng 1 video và các đoạn giọng, mỗi câu một lớp âm thanh (kèm chữ từng câu thì căn chính xác hơn).
+Nạp giọng từng câu: ＋ Lớp → Nhập giọng từng câu… → chọn thư mục kết quả của Lồng tiếng (có placements.json; tick «Mỗi câu 1 đoạn riêng»). Bản dựng từ «Tạo giọng, tự căn → Edit» đã có sẵn từng câu.
+Bấm 🎯 Tự căn audio: hình chỉ bị làm chậm ở chỗ giọng dài hơn khung, giọng giữ nguyên tốc độ và không đè nhau, chữ và ảnh/nhãn dán dịch theo hình. Hình đã căn lưu ở thư mục SmartCutData/edit_aligned, video gốc không bị sửa; Hoàn tác để quay lại.
+Đoạn âm thanh dài hơn 40 giây (nhạc nền, cả bài) không bị coi là giọng từng câu; một file giọng ghép dài thì chưa căn được vì không biết điểm tách từng câu.

@@ -34,7 +34,7 @@ class Page(tk.Frame):
         self.sel=None; self.t=0.; self.drag=None; self.undo=[]; self.dirty=False
         self.frame=None;self.photo=None;self.frame_key=None;self.q=queue.Queue();self.busy_frame=False
         self.play_start=None;self.play_from=0.;self.cancel=None;self.rendering=False
-        self.scan_token=None;self.suggestions=[];self.suggest_source=None
+        self.scan_token=None;self.suggestions=[];self.suggest_source=None;self.aligning=False
         self.tzoom=1.;self.tleft=0.
         self.message=tk.StringVar(value="Thêm video hoặc chuyển giọng từ tab Lồng tiếng CapCut.")
         self.res=tk.StringVar(value=self.p["size"])
@@ -60,9 +60,10 @@ class Page(tk.Frame):
         self._button(head,"＋ Video",self.add_video).pack(side="left",padx=2)
         self._button(head,"＋ Ảnh / logo",self.add_image).pack(side="left",padx=2)
         T.Btn(head,"✨ Nhãn dán",self.open_stickers,kind="violet",padx=12,pady=5,font=T.FONTB).pack(side="left",padx=2)
-        self._menu(head,"＋ Lớp",[("Thêm chữ",self.add_text),("Thêm vùng che mờ",self.add_blur),("Thêm âm thanh",self.add_audio),("Nhập phụ đề SRT",self.add_srt)]).pack(side="left",padx=2)
+        self._menu(head,"＋ Lớp",[("Thêm chữ",self.add_text),("Thêm vùng che mờ",self.add_blur),("Thêm âm thanh",self.add_audio),("Nhập giọng từng câu (thư mục Lồng tiếng)…",self.import_pieces),("Nhập phụ đề SRT",self.add_srt)]).pack(side="left",padx=2)
         sep()
         self.scan_button=self._button(head,"Dò sub",self.scan_subs);self.scan_button.pack(side="left",padx=2)
+        self.align_button=self._button(head,"🎯 Tự căn audio",self.auto_align);self.align_button.pack(side="left",padx=2)
         self._button(head,"↶ Hoàn tác",self.do_undo).pack(side="left",padx=2)
         self._menu(head,"Bố cục",[("Ẩn/hiện thư viện",lambda:self.toggle_side("media")),("Ẩn/hiện thuộc tính",lambda:self.toggle_side("inspector")),("Khung xem lớn",self.focus_layout),("Khôi phục bố cục",self.reset_layout)]).pack(side="left",padx=2)
         self.stop_btn=self._button(head,"Dừng xuất",self.stop);self.stop_btn.configure(state="disabled")
@@ -376,10 +377,65 @@ class Page(tk.Frame):
                 if not cs:raise ValueError("Không có dòng phụ đề hợp lệ.")
                 self.checkpoint();self.cue_layers(cs);self.sel=("layers",len(self.p["layers"])-len(cs));self.refresh()
             except Exception as e:self.err(e)
+    def import_pieces(self):
+        d=filedialog.askdirectory(parent=self,title="Chọn thư mục kết quả của Lồng tiếng (có placements.json và clips/)")
+        if not d:return
+        try:
+            import edit_align
+            a,t=edit_align.load_pieces(d)
+        except Exception as e:return self.err(e)
+        self.checkpoint();self.p["audio"].extend(a);self.p["layers"].extend(t);self.sel=("audio",len(self.p["audio"])-len(a));self.refresh()
+        self.message.set(f"Đã nhập {len(a)} đoạn giọng và chữ từng câu. Thêm video nếu chưa có rồi bấm 🎯 Tự căn audio.")
+    def _sig(self):
+        return json.dumps(self.p,sort_keys=True,default=str)
+    def auto_align(self):
+        if self.rendering or self.scan_token or self.aligning:return self.err("Chờ việc đang chạy xong rồi căn.")
+        import edit_align
+        try:
+            ff=self.ff();info=edit_align.describe(self.p)
+        except Exception as e:return self.err(e)
+        speed=simpledialog.askfloat("Tự căn audio",
+            f"Căn {info['pieces']} đoạn giọng ({info['paired']} đoạn ghép với chữ) theo video dài {info['duration']:.1f} giây.\n\n"
+            "Hình chỉ bị làm chậm ở chỗ giọng dài hơn khung; giọng không đè nhau và giữ nguyên tốc độ. "
+            "Video gốc không bị sửa, hình đã căn được dựng thành file mới (có thể mất vài phút nếu video dài).\n\n"
+            "Tốc độ hình chậm nhất (0.1 đến 0.95; số lớn = ít làm chậm, đẩy giọng lùi nhiều hơn):",
+            initialvalue=.1,minvalue=.1,maxvalue=.95,parent=self)
+        if speed is None:return
+        self.on_hide()
+        self.aligning=True;sig=self._sig();p=copy.deepcopy(self.p)
+        folder=str(Path.home()/"SmartCutData"/"edit_aligned")
+        self.cancel=threading.Event();self.stop_btn.configure(state="normal",text="Dừng căn");self.stop_btn.pack(side="right",padx=2)
+        self.align_button.configure(state="disabled")
+        self.message.set("Tự căn: đang tính…")
+        token=self.cancel
+        def work():
+            try:
+                res=edit_align.align(p,ff,folder,speed,0.,lambda pct,msg:self.q.put(("status","Tự căn: %s %d%%"%(msg.rstrip("… ."),pct))),token.is_set)
+            except Exception as e:res=e
+            self.q.put(("align_done",(sig,token,res)))
+        threading.Thread(target=work,daemon=True).start()
+    def _align_done(self,sig,token,res):
+        self.aligning=False;self.stop_btn.pack_forget();self.stop_btn.configure(text="Dừng xuất");self.align_button.configure(state="normal")
+        if token.is_set():
+            return self.message.set("Đã dừng căn; bản dựng không đổi.")
+        if isinstance(res,Exception):
+            self.message.set("Chưa căn được: "+str(res).splitlines()[0])
+            return self.err(res)
+        if sig!=self._sig():
+            return self.message.set("Bản dựng đã đổi trong lúc căn nên chưa áp dụng. Bấm 🎯 Tự căn audio để căn lại.")
+        new,rep=res
+        self.checkpoint();self.p=new;self.sel=None;self.t=0.;self.refresh()
+        if rep["stretched"]:
+            msg=f"Đã căn {rep['pieces']} đoạn giọng: làm chậm hình ở {rep['stretched']} chỗ, video dài {rep['old']:.1f} → {rep['new']:.1f} giây. Hình đã căn lưu ở {Path(rep['video']).parent}."
+        else:
+            msg=f"Giọng đã khớp sẵn, hình không cần làm chậm ({rep['pieces']} đoạn)."
+        if rep["pushed"]:msg+=f" ⚠ {rep['pushed']} câu phải lùi thêm do chạm giới hạn làm chậm."
+        if rep["other_audio"]:msg+=f" {rep['other_audio']} lớp âm thanh khác giữ nguyên vị trí."
+        self.message.set(msg+" Bấm Hoàn tác để quay lại.")
     def _source_key(self):
         return (self.p["size"],tuple((c["path"],c["in"],c["out"]) for c in self.p["clips"]))
     def scan_subs(self):
-        if self.rendering:return self.err("Chờ xuất MP4 xong trước khi dò sub.")
+        if self.rendering or self.aligning:return self.err("Chờ xuất MP4 / căn audio xong trước khi dò sub.")
         if self.scan_token:
             self.scan_token.set()
             return
@@ -629,6 +685,7 @@ class Page(tk.Frame):
                     self.t=(result[0]["start"]+result[0]["end"])/2;self.sel=None;self.refresh()
                     self.message.set(f"Đề xuất {len(result)} đoạn che mờ (viền vàng). Tua xem rồi bấm Áp dụng vùng mờ.")
             elif k=="status":self.message.set(data)
+            elif k=="align_done":self._align_done(*data)
             elif k=="finish":
                 self.rendering=False;self.stop_btn.pack_forget()
                 if isinstance(data,Exception):
@@ -866,7 +923,7 @@ class Page(tk.Frame):
         self.res.set(d["size"]);self.fps.set(str(d["fps"]));self.refresh()
 
     def open_aligned_draft(self, path):
-        if self.rendering or self.scan_token or (self.dirty and not messagebox.askyesno(
+        if self.rendering or self.aligning or self.scan_token or (self.dirty and not messagebox.askyesno(
                 "Bản dựng chưa lưu", "Mở bản vừa căn và bỏ thay đổi chưa lưu của bản đang mở?\nBấm Không nếu muốn lưu bản cũ trước.", parent=self)):
             self.message.set("Bản dựng đã căn được lưu riêng: "+str(path))
             return False
@@ -879,7 +936,7 @@ class Page(tk.Frame):
             return False
 
     def load(self):
-        if self.rendering or self.scan_token:
+        if self.rendering or self.aligning or self.scan_token:
             return self.err("Chờ xong việc đang chạy trước khi mở bản dựng khác.")
         if self.dirty and not messagebox.askyesno("Bản dựng chưa lưu","Bỏ thay đổi chưa lưu và mở bản khác?",parent=self):return
         p=self.ask_paths("Mở bản dựng",{".autoedit.json"})
@@ -888,6 +945,7 @@ class Page(tk.Frame):
             except Exception as e:self.err(e)
     def export(self):
         if self.rendering:return
+        if self.aligning:return self.err("Chờ căn audio xong trước khi xuất.")
         if self.scan_token is not None:return self.err("Chờ dò sub xong hoặc dừng dò trước khi xuất.")
         if self.suggestions:return self.err("Áp dụng hoặc bỏ đề xuất vùng mờ trước khi xuất.")
         if not self.p["clips"]:return self.err("Cần ít nhất một video hoặc ảnh nền.")
@@ -922,12 +980,12 @@ class Page(tk.Frame):
     def stop(self):
         if self.cancel:self.cancel.set()
     def is_busy(self):
-        return self.rendering or self.scan_token is not None
+        return self.rendering or self.aligning or self.scan_token is not None
     def can_close(self):
         if self.scan_token is not None:
             messagebox.showinfo("Đang dò sub","Dừng dò hoặc đợi quét xong trước khi đóng.",parent=self);return False
-        if self.rendering:
-            messagebox.showinfo("Đang xuất video","Dừng xuất hoặc chờ MP4 xong trước khi đóng.",parent=self);return False
+        if self.rendering or self.aligning:
+            messagebox.showinfo("Đang xuất / căn video","Dừng hoặc chờ xong trước khi đóng.",parent=self);return False
         if not self.dirty:return True
         a=messagebox.askyesnocancel("Bản dựng chưa lưu","Lưu bản dựng trước khi thoát?",parent=self)
         return (self.save() if a else a is False)

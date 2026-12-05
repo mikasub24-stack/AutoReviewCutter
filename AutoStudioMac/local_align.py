@@ -69,7 +69,7 @@ def plan(placements, duration, min_speed=.1, late=0.):
         pushed += start-mapped > late+.05
         end = start+p["dur"]
         pos[p["n"]] = start
-    cues = [dict(start=pos[p["n"]],
+    cues = [dict(n=p["n"], start=pos[p["n"]],
                  end=min(max(pos[p["n"]]+p["dur"],tmap(round(min(p["end"],duration)*US))/US),
                          pos[c[k+1]["n"]] if k+1<len(c) else max(end,tmap(clip_end)/US)),
                  text=p["text"]) for k,p in enumerate(c)]
@@ -77,15 +77,17 @@ def plan(placements, duration, min_speed=.1, late=0.):
                 duration=tmap(clip_end)/US,voice_end=end,pushed=pushed)
 
 
-def finish(source, info, plan, folder, progress, cancel):
-    """Produce a local aligned picture asset only when any video timing changed."""
+def finish(source, info, plan, folder, progress, cancel, offset=0., name="Video-da-can.mp4"):
+    """Produce a local aligned picture asset only when any video timing changed.
+    offset: seconds into `source` where the plan's time 0 starts (a trimmed clip in Edit)."""
     w,h=info["size"]
     if not plan["stretched"]:
         return source, info
     fps=info["fps"]
     w,h=w-w%2,h-h%2
-    target=os.path.join(folder,"Video-da-can.mp4")
-    items=[dict(path=source,ss=a,sd=b-a,ts=round(start*US),te=round((start+(b-a)/US/speed)*US),
+    target=os.path.join(folder,name)
+    off=round(offset*US)
+    items=[dict(path=source,ss=a+off,sd=b-a,ts=round(start*US),te=round((start+(b-a)/US/speed)*US),
                 eff=speed,tone=False,vol=1.) 
            for (a,b,speed),start in _at(plan["items"])]
     progress(90,"Đang căn hình theo lời…")
@@ -101,17 +103,22 @@ def _at(items):
         t+=(b-a)/US/speed
 
 
-def write_draft(folder, video, info, voice, voice_end, cues, source_gain, gain):
+def write_draft(folder, video, info, voice, voice_end, cues, source_gain, gain, pieces=None):
+    """pieces: [dict(file, pos, dur, n)] -> moi cau 1 lop giong rieng (Edit co the tu can lai); khong co thi 1 file giong dai."""
     import json
     w,h=info["size"]
     size="1080 × 1920" if h>w else ("1080 × 1080" if w==h else "1920 × 1080")
     fps=min((24,25,30,60),key=lambda x:abs(x-info.get("fps",30.)))
     doc=dict(version=1,size=size,fps=fps,source_gain=edit_render.clamp(source_gain,0,2),
              clips=[dict(path=os.path.abspath(video),**{"in":0.,"out":info["dur"]},max=info["dur"],audio=info["audio"])],
-             audio=[dict(kind="audio",path=os.path.abspath(voice),start=0.,end=voice_end,raw=voice_end,
-                         gain=edit_render.clamp(gain,0,2),speed=1.,pitch=False)],
+             audio=([dict(kind="audio",path=os.path.abspath(q["file"]),start=q["pos"],end=q["pos"]+q["dur"],raw=q["dur"],
+                          gain=edit_render.clamp(gain,0,2),speed=1.,pitch=False,cue=q["n"]) for q in pieces]
+                    if pieces else
+                    [dict(kind="audio",path=os.path.abspath(voice),start=0.,end=voice_end,raw=voice_end,
+                          gain=edit_render.clamp(gain,0,2),speed=1.,pitch=False)]),
              layers=[dict(kind="text",text=c["text"],start=c["start"],end=c["end"],x=.5,y=.86,font="Be Vietnam Pro",
-                          font_file="@Be Vietnam Pro",look=edit_render.LOOKS[0],size=.048) for c in cues])
+                          font_file="@Be Vietnam Pro",look=edit_render.LOOKS[0],size=.048,
+                          **({"cue":c["n"]} if c.get("n") is not None else {})) for c in cues])
     f=Path(folder)/"Ban-dung-da-can.autoedit.json"
     tmp=f.with_suffix(".part")
     tmp.write_text(json.dumps(doc,ensure_ascii=False,indent=1),encoding="utf8")

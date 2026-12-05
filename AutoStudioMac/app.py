@@ -2305,6 +2305,7 @@ class App(tk.Tk):
         o["clips"] = mode in ("insert", "new") and bool(self.v_split.get())
         if mode == "edit":
             o["mix_fmt"] = "wav"  # Consistent cue timing; speed/pitch baked by the existing voice engine.
+            o["clips"] = True     # moi cau 1 file rieng -> ban dung trong Edit co tung lop giong, Edit tu can lai duoc
         if mode in ("insert", "new") and not o["clips"]:      # ca bai la MOT file dai chen vao CapCut: dung WAV (mp3 VBR dai bi CapCut tua lech, thoai chay som hon song am / phu de)
             o["mix_fmt"] = "wav"
         spd, db_t, db_s = self.audio_params()
@@ -2407,7 +2408,8 @@ class App(tk.Tk):
                 timing = r["local"]
                 picture, info = local_align.finish(source, media, timing, r["dir"], job.prog, job.cancel)
                 draft = local_align.write_draft(r["dir"], picture, info, r["mix"], timing["voice_end"],
-                                                timing["cues"] if xl == "both" else [], projects.db_to_vol(db_s), vol_t)
+                                                timing["cues"] if xl == "both" else [], projects.db_to_vol(db_s), vol_t,
+                                                pieces=[q for q in r["placements"] if q.get("file")] or None)
                 job.prog(99, "Đang mở bản dựng trong Edit…")
                 job.call(lambda: self.open_local_draft(draft))
                 msg += "\nĐã căn %d đoạn hình; câu đọc không đè nhau. Video gốc giữ nguyên.\nBản dựng: %s" % (timing["stretched"], draft)

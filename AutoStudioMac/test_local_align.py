@@ -80,6 +80,37 @@ class LocalAlign(unittest.TestCase):
             self.assertEqual(src.read_bytes(),before)
             self.assertFalse(list(folder.rglob("draft_content.json")))
 
+    def test_per_cue_draft_realigns_inside_edit(self):
+        """Ban dung tu Long tieng co tung lop giong rieng -> Edit tu can lai khong lam gi them (da khop), va xuat duoc."""
+        import edit_align
+        ff=shutil.which("ffmpeg")
+        self.assertIsNotNone(ff, "CI requires FFmpeg")
+        with tempfile.TemporaryDirectory() as folder, patch("audio.ffmpeg", return_value=ff):
+            folder=Path(folder)
+            src=folder/"goc.mp4"
+            subprocess.run([ff,"-y","-v","error","-f","lavfi","-i","testsrc2=s=320x180:r=25","-f","lavfi","-i","sine=frequency=300:sample_rate=48000",
+                            "-t","6","-c:v","libx264","-pix_fmt","yuv420p","-c:a","aac",str(src)],check=True,timeout=30)
+            cues=[entry(1,1,1.8,2.1),entry(2,2,3,1.)]
+            media=local_align.probe(str(src))
+            pcm={k:np.full(round(audio.SR*c["dur"]),1000*(k+1),dtype="<i2") for k,c in enumerate(cues)}
+            o=dict(clips=True,mix_fmt="wav",fmt="wav",local_layout=lambda p:local_align.plan(p,media["dur"]))
+            with patch("jobs.render_cues", return_value=(pcm,{})):
+                result=jobs.run_srt(Mock(),cues,"fixture",1.,str(folder),"voice",o,lambda p,t:None,lambda:False,None)
+            timing=result["local"]
+            pieces=[q for q in result["placements"] if q.get("file")]
+            self.assertEqual(len(pieces),2)
+            picture,info=local_align.finish(str(src),media,timing,result["dir"],lambda p,t:None,lambda:False)
+            draft=local_align.write_draft(result["dir"],picture,info,result["mix"],timing["voice_end"],timing["cues"],.25,1.,pieces=pieces)
+            doc=json.loads(Path(draft).read_text("utf8"))
+            self.assertEqual(len(doc["audio"]),2)
+            self.assertEqual([a["cue"] for a in doc["audio"]],[1,2])
+            new,rep=edit_align.align(doc,ff,str(folder/"again"))
+            self.assertEqual(rep["stretched"],0)
+            self.assertFalse(rep["rendered"])
+            self.assertEqual(rep["paired"],2)
+            for x,y in zip(doc["audio"],new["audio"]):
+                self.assertAlmostEqual(x["start"],y["start"],places=3)
+
 
 import subprocess
 from unittest.mock import patch
