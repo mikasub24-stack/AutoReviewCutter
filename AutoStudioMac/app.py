@@ -2191,6 +2191,8 @@ class App(tk.Tk):
     def select_project(self, p):
         self.sel_proj = p
         self.cfg["project"] = p["folder"]
+        if self.v_mode.get() == "edit":                      # chon project CapCut = muon lam vao CapCut, khong phai Tu can
+            self.v_mode.set("insert")
         self.paint_selected()
         self.update_sel_label()
 
@@ -2230,8 +2232,8 @@ class App(tk.Tk):
             self.v_local_video.set(path)
 
     def start_srt_local(self):
-        self.v_mode.set("edit")
-        self.start_srt()
+        # Nut 🎯 chi lam MOT lan theo kieu Tu can, KHONG doi o «Cach lam» (truoc day doi luon nen lan sau bam ▶ van bi doi chon video)
+        self.start_srt(force_mode="edit")
 
     def open_local_draft(self, path):
         self.show_tab("edit")
@@ -2239,7 +2241,7 @@ class App(tk.Tk):
         if self.tab == "edit" and view and view.page:
             view.page.open_aligned_draft(path)
 
-    def start_srt(self):
+    def start_srt(self, force_mode=None):
         srt = self.v_srt.get().strip()
         if not srt or not os.path.isfile(srt):
             messagebox.showinfo("Thiếu SRT", "Chọn tệp SRT trước.")
@@ -2248,8 +2250,17 @@ class App(tk.Tk):
         if not self.cues:
             messagebox.showinfo("SRT trống", "Tệp SRT không có dòng nào đọc được.")
             return
-        mode, xl = self.v_mode.get(), self.v_xl.get()
+        mode, xl = force_mode or self.v_mode.get(), self.v_xl.get()
         source = self.v_local_video.get().strip() if mode == "edit" else ""
+        if mode == "edit" and not force_mode and not os.path.isfile(source):
+            # Bam ▶ ma o «Cach lam» dang la Tu can -> neu da chon project CapCut thi hoi chuyen sang chen vao project (khong tu y ghi vao project)
+            p = self.sel_proj
+            if p and p.get("state") == "ok" and messagebox.askyesno(
+                    "Đang ở cách làm «Tự căn → Edit video»",
+                    "Chưa chọn video gốc nên không tự căn được.\n\nBạn đã chọn project CapCut «%s». Chuyển sang «Chèn vào project đã chọn» và tạo giọng vào project này?" % p["name"], parent=self):
+                self.v_mode.set("insert")
+                mode = "insert"
+                source = ""
         if mode == "edit":
             if not os.path.isfile(source):
                 messagebox.showinfo("Chưa chọn video", "Bấm «Chọn video» ở mục 1 để tự căn trong AutoStudio.", parent=self)

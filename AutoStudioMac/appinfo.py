@@ -41,6 +41,9 @@ def self_cmd(args=()):
 # Lich su phien ban (moi nhat truoc). Hien trong hop thoai 'Có gì mới' va ghi vao README.
 CHANGELOG = [
     ("2.5.73", [
+        "Lồng tiếng: nút «🎯 Tạo giọng, tự căn → Edit» không còn đổi luôn ô «Cách làm» (trước đó lần sau bấm ▶ vào project CapCut vẫn bị đòi chọn video). Bấm ảnh bìa project CapCut thì tự về «Chèn vào project đã chọn».",
+        "Edit → timeline: thanh kéo phóng to / thu nhỏ mượt, phím Z / X chạy ở mọi chỗ trong trang Edit, Ctrl + lăn chuột phóng đúng chỗ con trỏ; mở bản dựng dài thì tự phóng sẵn ~60 giây để thấy từng câu. Hàng có hàng nghìn câu vẽ gộp khi thu nhỏ, phóng lên thì bấm chọn được từng câu.",
+        "Edit → xem thử: bắt đầu phát nhanh hơn (chỉ trộn tiếng đoạn ~90 giây quanh vạch, đoạn kế trộn sẵn nên phát liền mạch) và sửa lỗi bản dựng dài bị kẹt «Đang chuẩn bị tiếng».",
         "Tự căn → dựng lại hình theo lời: máy nhiều nhân chạy song song nhiều đoạn hình và cả phần âm thanh (trước chỉ 2 đoạn hình, âm thanh tuần tự). Kết quả giống hệt chạy tuần tự (đã kiểm từng mẫu âm). Máy ≤ 4 nhân giữ như cũ.",
         "Lấy sub (CapCut / Jianying): máy chủ cắt dòng theo 15–16 ký tự (hợp tiếng Trung) nên tiếng Anh / Việt bị băm thành cụm 1–3 từ, dịch rất rời. Giờ tự gộp các dòng liền nhau thành câu tới ~42 ký tự (giữ chỗ nghỉ giữa câu, không gộp qua dấu chấm, chữ Trung / Nhật / Hàn giữ nguyên). Muốn tắt: regroup=False.",
         "Lấy sub → xuất video đổi tốc độ: khi phải nén lại hình (tăng tốc hoặc chọn số khung/giây) giờ tự thử card đồ họa NVIDIA / Intel / AMD trước rồi mới về CPU, giống tab Edit. Giảm tốc để «Nhanh» vẫn không nén lại. Mac dùng CPU.",

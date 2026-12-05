@@ -28,13 +28,18 @@ def timeline_window(total,left,zoom,anchor,factor=1.):
     span=max(min(.8,total),total/zoom)
     return zoom,core.clamp(anchor-u*span,0,max(0,total-span)),span
 
+ZOOM_STEP=1.8        # moi lan bam + Z / − X (hoac phim Z / X)
+TINY_PX=2.6          # hop hep hon nay ve gop thanh dai (nhanh, giong CapCut khi thu nho het co); phong to de thay tung cau
+PLAY_SPAN=90.        # giay tieng tron moi lan (tron nhanh ~2-3 giay du dat vach o dau hay cuoi video dai); het doan thi tu tron doan ke tiep
+PLAY_AHEAD=14.       # bat dau tron doan ke tiep truoc khi het doan hien tai chung nay giay
+
 class Page(tk.Frame):
     def __init__(self,parent,app):
         super().__init__(parent,bg=BG)
         self.app=app; self.p={"clips":[],"audio":[],"layers":[],"size":next(iter(core.SIZES)),"fps":30,"source_gain":.25}
         self.sel=None; self.t=0.; self.drag=None; self.undo=[]; self.dirty=False
         self.frame=None;self.photo=None;self.frame_key=None;self.q=queue.Queue();self.busy_frame=False
-        self.play_start=None;self.play_token=None;self._audio=None;self._audio_file=None;self.play_from=0.;self.cancel=None;self.rendering=False
+        self.play_start=None;self.play_token=None;self.play_end=None;self.play_next=None;self.play_mixing=False;self.play_proj=None;self.play_ff=None;self._audio=None;self._audio_file=None;self.play_from=0.;self.cancel=None;self.rendering=False
         self.scan_token=None;self.suggestions=[];self.suggest_source=None;self.aligning=False
         self.tzoom=1.;self.tleft=0.
         self.message=tk.StringVar(value="Thêm video hoặc chuyển giọng từ tab Lồng tiếng CapCut.")
@@ -85,14 +90,20 @@ class Page(tk.Frame):
         for icon,mode,tip in (("head","head","Cắt bỏ phần đầu đến vạch"),("split","split","Tách clip tại vạch · phím S"),("tail","tail","Cắt bỏ phần cuối từ vạch")):
             T.IconBtn(scr,icon,lambda m=mode:self.cut_at_playhead(m),tip=tip,size=32).pack(side="left",padx=1)
         self.tc=tk.Label(scr,bg=BG,fg=MUTED,font=FONTB,width=6,anchor="e");self.tc.pack(side="right",padx=(6,0))
-        for label,action in (("+ Z",lambda:self.zoom_timeline(1.35)),("− X",lambda:self.zoom_timeline(1/1.35))):
-            self._button(scr,label,action).pack(side="right",padx=1)
-        self._menu(scr,"Thước ▾",[("Dịch trái",lambda:self.pan_timeline(-.55)),("Dịch phải",lambda:self.pan_timeline(.55)),("Vừa timeline",self.reset_timeline)]).pack(side="right",padx=2)
+        self._button(scr,"+ Z",lambda:self.zoom_timeline(ZOOM_STEP)).pack(side="right",padx=1)
+        self.zoomvar=tk.DoubleVar(value=0.)
+        self.zoomscale=ttk.Scale(scr,from_=0,to=1,variable=self.zoomvar,command=self._zoom_slider,style="Edit.Horizontal.TScale",length=150)
+        self.zoomscale.pack(side="right",padx=4)
+        self._button(scr,"− X",lambda:self.zoom_timeline(1/ZOOM_STEP)).pack(side="right",padx=1)
+        self._menu(scr,"Thước ▾",[("Xem ~10 giây quanh vạch",lambda:self.zoom_span(10.)),("Xem ~30 giây quanh vạch",lambda:self.zoom_span(30.)),("Xem ~2 phút quanh vạch",lambda:self.zoom_span(120.)),
+                                 ("Dịch trái",lambda:self.pan_timeline(-.55)),("Dịch phải",lambda:self.pan_timeline(.55)),("Vừa timeline",self.reset_timeline)]).pack(side="right",padx=2)
         self.timeline=tk.Canvas(timeline_bay,bg=PANEL,height=180 if tall else 148,highlightthickness=1,highlightbackground=BORDER,takefocus=True)
         self.timeline.pack(fill="both",expand=True)
         # Bind only the timeline, never a font/text field.
-        for key,factor in (("z",1.35),("Z",1.35),("x",1/1.35),("X",1/1.35)):
-            self.timeline.bind("<KeyPress-"+key+">",lambda e,f=factor:self.zoom_timeline(f))
+        self.bind_all("<KeyPress>",self._global_key,add="+")          # Z / X (hoac + / −) phong / thu timeline o BAT KY dau trong trang Edit, tru khi dang go chu
+        self.timeline.bind("<Control-MouseWheel>",self._wheel_zoom)
+        self.timeline.bind("<Control-Button-4>",lambda e:self._wheel_zoom(e,1))
+        self.timeline.bind("<Control-Button-5>",lambda e:self._wheel_zoom(e,-1))
         for key in ("s","S"):
             self.timeline.bind("<KeyPress-"+key+">",lambda e:self.cut_at_playhead("split"))
         for canvas in (self.preview,self.timeline):
@@ -848,19 +859,63 @@ class Page(tk.Frame):
         self.t=min(self.t,d);self.seek.configure(to=d);self.scale.set(self.t)
         if inspect:self.inspect()
         self.frame_info.configure(text=f"{self.p['size']} · {self.p['fps']} fps")
-        self.draw_media();self.draw();self.draw_timeline()
+        self.draw_media();self.draw();self.draw_timeline();self._sync_zoom()
     def _t_window(self):
         d=max(.1,float(self.seek.cget("to")))
         span=max(min(.8,d),d/max(1,self.tzoom))
         self.tleft=core.clamp(self.tleft,0,max(0,d-span))
         return d,span
-    def zoom_timeline(self,factor):
+    def _zmax(self):
+        return max(1.,max(.1,float(self.seek.cget("to")))/.8)
+    def _sync_zoom(self):
+        if getattr(self,"zoomvar",None) is None:return
+        zm=self._zmax();v=math.log(max(1.,self.tzoom))/math.log(zm) if zm>1.0001 else 0.
+        self._zoom_busy=True
+        try:self.zoomvar.set(min(1.,max(0.,v)))
+        finally:self._zoom_busy=False
+    def _tl_soon(self):
+        """Gom nhieu lan ve timeline (keo thanh phong) thanh 1 lan moi ~16 ms cho muot."""
+        if getattr(self,"_tl_job",None):return
+        def run():
+            self._tl_job=None;self.draw_timeline()
+        self._tl_job=self.after(16,run)
+    def _zoom_slider(self,value):
+        if getattr(self,"_zoom_busy",False):return
+        d,_=self._t_window();target=self._zmax()**float(value)
+        self.tzoom,self.tleft,_=timeline_window(d,self.tleft,self.tzoom,self.t,target/max(1.,self.tzoom))
+        self._tl_soon()
+    def zoom_timeline(self,factor,anchor=None):
         d,_=self._t_window()
-        self.tzoom,self.tleft,_=timeline_window(d,self.tleft,self.tzoom,self.t,factor)
-        self.draw_timeline();self.timeline.focus_set()
+        self.tzoom,self.tleft,_=timeline_window(d,self.tleft,self.tzoom,self.t if anchor is None else anchor,factor)
+        self._sync_zoom();self.draw_timeline();self.timeline.focus_set()
         return "break"
+    def _wheel_zoom(self,e,direction=None):
+        d=direction if direction is not None else (1 if getattr(e,"delta",0)>0 else -1)
+        at=self.tleft+(e.x-TL_X)/max(.01,self.tscale)
+        return self.zoom_timeline(1.6**d,anchor=core.clamp(at,0,float(self.seek.cget("to"))))
+    def zoom_span(self,seconds):
+        """Phong tu dong de thay khoang `seconds` giay quanh vach phat."""
+        d,_=self._t_window();self.tzoom=core.clamp(d/max(.8,seconds),1,self._zmax())
+        span=max(min(.8,d),d/self.tzoom);self.tleft=core.clamp(self.t-span/2,0,max(0,d-span))
+        self._sync_zoom();self.draw_timeline();self.timeline.focus_set()
+    def _global_key(self,e):
+        try:
+            if not self.winfo_viewable():return
+            w=self.focus_get()
+        except tk.TclError:return
+        if w is not None and w.winfo_class() in ("Entry","TEntry","Text","TCombobox","Spinbox","TSpinbox"):return
+        if e.state&(0x4|(0x20000 if os.name=="nt" else 0x8)):return   # Ctrl / Alt (Windows) hoac Ctrl / Mod1 (Mac, Linux)
+        k=(e.keysym or "").lower()
+        if k in ("z","equal","plus","kp_add"):self.zoom_timeline(ZOOM_STEP)
+        elif k in ("x","minus","kp_subtract"):self.zoom_timeline(1/ZOOM_STEP)
     def reset_timeline(self):
-        self.tzoom=1.;self.tleft=0.;self.draw_timeline();self.timeline.focus_set()
+        self.tzoom=1.;self.tleft=0.;self._sync_zoom();self.draw_timeline();self.timeline.focus_set()
+    def _auto_zoom(self):
+        """Ban dung dai co hang tram cau: mo ra la phong san de thay tung cau (~60 giay), thu nho bang thanh keo / phim X."""
+        n=len(self.p["layers"])+len(self.p["audio"]);d=max(.1,float(self.seek.cget("to")))
+        if n>=120 and d>150:
+            self.tzoom=core.clamp(d/60.,1,self._zmax());self.tleft=0.
+        self._sync_zoom();self.draw_timeline()
     def pan_timeline(self,fraction):
         d,span=self._t_window()
         self.tleft=core.clamp(self.tleft+span*fraction,0,max(0,d-span));self.draw_timeline()
@@ -879,26 +934,27 @@ class Page(tk.Frame):
         if not self.p["clips"]:return "break"
         if self.t>=core.length(self.p)-.05:self.t=0
         t0=self.t;token=self.play_token=threading.Event();self.play.set_icon("stop",tip="Dừng xem")
-        p=copy.deepcopy(self.p)
+        p=copy.deepcopy(self.p);self.play_proj=p
         if not core.expected_audible(p):
             self.message.set("Đang xem hình (bản dựng chưa có tiếng nào).");self.q.put(("play_ready",(token,t0,None,None)));return "break"
         try:ff=self.ff()
         except Exception as e:
             self.q.put(("play_ready",(token,t0,None,e)));return "break"
+        self.play_ff=ff
         self.message.set("Đang chuẩn bị tiếng xem thử…")
         def work():
             import tempfile
             fd,name=tempfile.mkstemp(prefix="autostudio_xem_",suffix=".wav");os.close(fd)
             try:
-                core.mix_audio(ff,p,name,t0,600,token)
-                self.q.put(("play_ready",(token,t0,name,None)))
+                end=core.mix_audio(ff,p,name,t0,PLAY_SPAN,token)
+                self.q.put(("play_ready",(token,t0,name,None,end)))
             except Exception as e:
                 try:os.unlink(name)
                 except OSError:pass
                 self.q.put(("play_ready",(token,t0,None,e)))
         threading.Thread(target=work,daemon=True).start()
         return "break"
-    def _play_ready(self,token,t0,wav,error):
+    def _play_ready(self,token,t0,wav,error,end=None):
         if token is not self.play_token or token.is_set():
             if wav:
                 try:os.unlink(wav)
@@ -908,11 +964,62 @@ class Page(tk.Frame):
         if wav:
             try:
                 self._audio=self._start_audio(wav);self._audio_file=wav
+                self.play_end=end;self.play_next=None;self.play_mixing=False
                 self.message.set("Đang xem có tiếng. Bấm ■ để dừng; bấm vào thanh thời gian để nhảy tới chỗ bất kỳ.")
             except Exception as e:
                 self.message.set("Xem hình, chưa phát được tiếng: "+str(e).splitlines()[0][:160])
         elif error is not None and not isinstance(error,InterruptedError):
             self.message.set("Xem hình, không có tiếng xem thử: "+str(error).splitlines()[0][:160])
+    def _chain_audio(self):
+        """Het doan tieng da tron thi phat tiep doan ke: tron truoc PLAY_AHEAD giay, den dung moc thi doi file."""
+        end=getattr(self,"play_end",None)
+        if end is None or end>=core.length(self.p)-.05:return
+        nxt=getattr(self,"play_next",None)
+        if nxt is None:
+            if getattr(self,"play_mixing",False) or self.t<end-PLAY_AHEAD:return
+            self.play_mixing=True;token=self.play_token;proj=self.play_proj;ff=self.play_ff
+            def work():
+                import tempfile
+                fd,name=tempfile.mkstemp(prefix="autostudio_xem_",suffix=".wav");os.close(fd)
+                try:
+                    stop=core.mix_audio(ff,proj,name,end,PLAY_SPAN,token)
+                    self.q.put(("play_next",(token,end,name,stop,None)))
+                except Exception as e:
+                    try:os.unlink(name)
+                    except OSError:pass
+                    self.q.put(("play_next",(token,end,None,None,e)))
+            threading.Thread(target=work,daemon=True).start()
+        elif self.t>=nxt[0]-.02:
+            self.play_next=None
+            begin,wav,stop=nxt
+            if self.t-begin>1.5:                                  # tron cham hon du kien: bo, tron lai tu vach hien tai (hinh dung cho den khi co tieng)
+                try:os.unlink(wav)
+                except OSError:pass
+                t=self.t;self.on_hide();self.t=t;self.toggle_play();return
+            old=self._audio;oldfile=self._audio_file
+            try:new=self._start_audio(wav)
+            except Exception as e:
+                try:os.unlink(wav)
+                except OSError:pass
+                self.play_end=None;self.message.set("Hết tiếng xem thử: "+str(e).splitlines()[0][:120]);return
+            if old and old[0]=="proc":
+                try:old[1].terminate()
+                except Exception:pass
+            self._audio=new;self._audio_file=wav;self.play_end=stop
+            if oldfile:
+                try:os.unlink(oldfile)
+                except OSError:pass
+    def _play_next_ready(self,token,begin,wav,stop,error):
+        if token is not self.play_token or token.is_set():
+            if wav:
+                try:os.unlink(wav)
+                except OSError:pass
+            return
+        self.play_mixing=False
+        if wav:self.play_next=(begin,wav,stop)
+        else:
+            self.play_end=None
+            if error is not None and not isinstance(error,InterruptedError):self.message.set("Hết tiếng xem thử: "+str(error).splitlines()[0][:140])
     def _start_audio(self,path):
         import subprocess,sys,shutil
         if os.name=="nt":
@@ -942,12 +1049,18 @@ class Page(tk.Frame):
     def on_hide(self):
         if self.play_token is not None:self.play_token.set()
         self.play_token=None;self.play_start=None;self._stop_audio()
+        nxt=getattr(self,"play_next",None)
+        if nxt:
+            try:os.unlink(nxt[1])
+            except OSError:pass
+        self.play_end=None;self.play_next=None;self.play_mixing=False
         self.play.set_icon("play",tip="Xem có tiếng · phím cách")
     def clock(self):
         if self.play_start is not None:
             self.t=min(self.play_from+time.monotonic()-self.play_start,core.length(self.p))
             self.scale.set(self.t);self.reveal_playhead();self.draw_timeline();self.draw()
             if self.t>=core.length(self.p):self.on_hide()
+            else:self._chain_audio()
         while not self.q.empty():
             k,data=self.q.get_nowait()
             if k=="frame":
@@ -989,6 +1102,7 @@ class Page(tk.Frame):
             elif k=="align_done":self._align_done(*data)
             elif k=="subs_done":self._subs_done(*data)
             elif k=="play_ready":self._play_ready(*data)
+            elif k=="play_next":self._play_next_ready(*data)
             elif k=="finish":
                 self.rendering=False;self.stop_btn.pack_forget()
                 if isinstance(data,Exception):
@@ -1166,7 +1280,7 @@ class Page(tk.Frame):
                 q.create_line(xx,8,xx,13,fill=T.BORDER_HI);q.create_line(xx,13,xx,bottom,fill=BORDER)
                 if xx<=edge-30:q.create_text(xx+3,6,anchor="w",text=(f"{a:.2f}".rstrip("0").rstrip(".")+"s"),fill=MUTED,font=FONTS)
             a+=tick
-        self.tboxes=[]
+        self.tboxes=[];tiny_runs=[]
         t_at=lambda x:origin+(x-TL_X)/self.tscale
         for r,(label,colour) in enumerate(lanes):
             yy,hh=lay[r]
@@ -1188,6 +1302,19 @@ class Page(tk.Frame):
                 rowmap={v[0]:ids[n] for n,v in enumerate(values)}
             dual=nsub>1
             rh=max(7,(hh-4-(nsub-1))//nsub)
+            if r in (1,2,3,4) and len(values)>40:               # rat nhieu doan: doan hep hon TINY_PX gop thanh dai lien (nhanh, giong CapCut thu nho het co); co khe thi van tach rieng
+                big=[];run=None
+                for v in sorted((v for v in values if v[2]>origin and v[1]<origin+span),key=lambda v:v[1]):
+                    if (v[2]-v[1])*self.tscale<TINY_PX and v[0]!=self.sel:
+                        x0=max(TL_X,px(v[1]));x1=min(edge,px(v[2]))
+                        if run and x0-run[1]<=1.0:run[1]=max(run[1],x1)
+                        else:
+                            run=[x0,max(x1,x0+1)]
+                            tiny_runs.append((r,run))
+                    else:big.append(v)
+                for rr,(x0,x1) in tiny_runs:
+                    if rr==r:q.create_rectangle(x0,yy+3,max(x1,x0+1),yy+hh-3,fill=T.mix(colour,"#000000",.12),outline="")
+                values=big
             for key,a,b,s in values:
                 if b<=origin or a>=origin+span:continue
                 x=max(TL_X,px(a));y=min(edge,max(x+2,px(b)))
@@ -1322,7 +1449,7 @@ class Page(tk.Frame):
         self.on_hide()
         self.suggestions=[];self.suggest_source=None;self.frame_key=None;self.frame=None
         self.p=d;self.undo=[];self.dirty=False;self.t=0.;self.tzoom=1.;self.tleft=0.;self.sel=None
-        self.res.set(d["size"]);self.fps.set(str(d["fps"]));self.refresh()
+        self.res.set(d["size"]);self.fps.set(str(d["fps"]));self.refresh();self._auto_zoom()
 
     def open_aligned_draft(self, path):
         if self.rendering or self.aligning or self.scan_token or (self.dirty and not messagebox.askyesno(

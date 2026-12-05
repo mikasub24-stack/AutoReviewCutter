@@ -17,6 +17,18 @@ class RouteTests(unittest.TestCase):
         ns["send_to_edit"](app,"voice.wav",cue,.3,1.2)
         self.assertEqual(app.tab,"edit")
         self.assertEqual(calls,[(("voice.wav",cue,.3),dict(gain=1.2))])
+    def test_local_button_does_not_stick_edit_mode(self):
+        # 🎯 chi chay Tu can mot lan; neu doi luon o «Cach lam» thi nut ▶ (vao project CapCut) lan sau bi doi chon video
+        app=(ROOT/"app.py").read_text(encoding="utf8")
+        a=app.index("def start_srt_local")
+        body=app[a:app.index("def open_local_draft",a) if app.find("def open_local_draft",a)>a else a+400]
+        self.assertIn('force_mode="edit"',body)
+        self.assertNotIn('v_mode.set',body)
+        i=app.index("def select_project"); j=app.index("def paint_selected",i)
+        self.assertIn('self.v_mode.set("insert")',app[i:j])
+        k=app.index("def start_srt(self"); m=app.index('mode, xl = force_mode or self.v_mode.get()',k)
+        self.assertGreater(m,k)
+
     def test_tab_and_both_tts_routes_and_no_draft_write(self):
         app=(ROOT/"app.py").read_text(encoding="utf8")
         tabs=(ROOT/"tabs.py").read_text(encoding="utf8")

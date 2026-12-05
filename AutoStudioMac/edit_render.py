@@ -571,39 +571,39 @@ def render(ff,p,dest,auto=True,notify=lambda s:None,cancel=None,opts=None):
 
 def mix_audio(ff,p,dest,start=0.,span=600.,cancel=None):
     """Tron rieng phan tieng cua ban dung (tieng clip + giong + video chong) tu giay `start`, dai toi da `span` giay,
-    ra WAV de nghe thu trong khung xem. Chi mo cac nguon cat vao khoang can nghe nen nhanh du video dai."""
+    ra WAV de nghe thu trong khung xem. Chi mo cac nguon cat vao khoang can nghe, MOI NGUON DAT THEO GOC `start` (khong dem im lang tu giay 0):
+    video dai nhieu gio va hang nghin cau giong van tron nhanh du dat vach o cuoi video."""
     total=length(p)
     if total<=0:raise ValueError("Chưa có gì để nghe.")
     start=clamp(start,0,max(0,total-.05));span=max(.2,min(span,total-start));end=start+span
     cmd=[ff,"-hide_banner","-nostdin","-y","-loglevel","error"]
-    f=[];idx=0;pos=0.;real=False
-    g=clamp(p.get("source_gain",.25),0,2);n=len(p["clips"])
+    f=[];idx=0;pos=0.;real=False;tags=[]
+    g=clamp(p.get("source_gain",.25),0,2)
     for i,c in enumerate(p["clips"]):
         d=amount(c);c0,c1=pos,pos+d;pos=c1
         if c.get("audio") and g>0 and Path(c["path"]).suffix.lower() not in PICTURE and c1>start and c0<end:
-            cmd+=["-ss",f"{c.get('in',0):.6f}","-t",f"{d:.6f}","-i",c["path"]]
-            f.append(f"[{idx}:a]aresample=48000,aformat=channel_layouts=stereo,asetpts=PTS-STARTPTS,volume={g:.4f},apad,atrim=duration={d:.6f}[b{i}]");idx+=1;real=True
-        else:
-            f.append(f"anullsrc=r=48000:cl=stereo,atrim=duration={d:.6f}[b{i}]")
-    tags=[]
-    if n:
-        f.append("".join(f"[b{i}]" for i in range(n))+f"concat=n={n}:v=0:a=1[bsum]");tags.append("[bsum]")
+            a0,a1=max(c0,start),min(c1,end)                      # doan cua clip nam trong cua so nghe
+            cmd+=["-ss",f"{float(c.get('in',0))+a0-c0:.6f}","-t",f"{a1-a0:.6f}","-i",c["path"]]
+            f.append(f"[{idx}:a]aresample=48000,aformat=channel_layouts=stereo,asetpts=PTS-STARTPTS,volume={g:.4f},atrim=duration={a1-a0:.6f},adelay={round((a0-start)*1000)}:all=1[b{i}]")
+            tags.append(f"[b{i}]");idx+=1;real=True
     for j,a in enumerate(p["audio"]):
         st=clamp(a.get("start",0),0,total);te=clamp(a["end"],st,total)-st
         if te<=0 or st+te<=start or st>=end:continue
+        a0,a1=max(st,start),min(st+te,end)
         cmd.extend(("-i",a["path"]))
-        f.append(f"[{idx}:a]{voice_filters(a)},atrim=duration={max(.01,te):.6f},asetpts=PTS-STARTPTS,volume={clamp(a.get('gain',1),0,2):.4f},adelay={round(st*1000)}:all=1[voice{j}]")
+        f.append(f"[{idx}:a]{voice_filters(a)},atrim=start={a0-st:.6f}:duration={max(.01,a1-a0):.6f},asetpts=PTS-STARTPTS,volume={clamp(a.get('gain',1),0,2):.4f},adelay={round((a0-start)*1000)}:all=1[voice{j}]")
         tags.append(f"[voice{j}]");idx+=1;real=True
     for j,o in enumerate(p["layers"]):
         vg=clamp(o.get("gain",0),0,2)
         if o["kind"]!="video" or not o.get("audio") or vg<=.001:continue
         st=clamp(o.get("start",0),0,total);en=clamp(o.get("end",total),st,total)
         if en<=st or en<=start or st>=end:continue
-        cmd.extend(("-ss",f"{max(0.,float(o.get('in',0))):.3f}","-t",f"{en-st:.3f}","-i",o["path"]))
-        f.append(f"[{idx}:a]aresample=48000,aformat=channel_layouts=stereo,asetpts=PTS-STARTPTS,volume={vg:.4f},adelay={round(st*1000)}:all=1[vox{j}]");idx+=1
+        a0,a1=max(st,start),min(en,end)
+        cmd.extend(("-ss",f"{max(0.,float(o.get('in',0))+a0-st):.3f}","-t",f"{a1-a0:.3f}","-i",o["path"]))
+        f.append(f"[{idx}:a]aresample=48000,aformat=channel_layouts=stereo,asetpts=PTS-STARTPTS,volume={vg:.4f},adelay={round((a0-start)*1000)}:all=1[vox{j}]");idx+=1
         tags.append(f"[vox{j}]");real=True
     if not real:raise ValueError("Bản dựng chưa có tiếng nào để nghe.")
-    f.append("".join(tags)+f"amix=inputs={len(tags)}:duration=longest:normalize=0,alimiter=limit=0.95:level=0:latency=1,apad,atrim=start={start:.6f}:duration={span:.6f},asetpts=PTS-STARTPTS[outa]")
+    f.append("".join(tags)+f"amix=inputs={len(tags)}:duration=longest:normalize=0,alimiter=limit=0.95:level=0:latency=1,apad,atrim=duration={span:.6f},asetpts=PTS-STARTPTS[outa]")
     folder=Path(dest).parent
     script=folder/(Path(dest).stem+".graph.txt");script.write_text(";\n".join(f),encoding="ascii")
     try:
