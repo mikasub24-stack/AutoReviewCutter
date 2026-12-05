@@ -160,7 +160,7 @@ def main(target):
             if sys.platform=="win32":
                 assert _et.ime_enable(root,False) is True,"ImmAssociateContextEx (tat)";assert _et.ime_enable(root,True) is True,"ImmAssociateContextEx (bat)"
                 page._ime_on=None;page.timeline.focus_force();root.update();page._ime_sync();assert page._ime_on is False and page._ime_ok is True,("tat bo go o timeline",page._ime_on,page._ime_ok)
-                ent=_tk.Entry(root);ent.pack();root.update();ent.focus_force();root.update();time.sleep(.05);root.update();page._ime_sync()
+                ent=_tk.Entry(root);ent.place(x=2,y=2,width=160,height=26);ent.lift();root.update();ent.focus_force();root.update();time.sleep(.05);root.update();page._ime_sync()
                 assert page._ime_on is True,("bat bo go o o nhap",page._ime_on,root.focus_get());ent.destroy();page.timeline.focus_force();root.update();page._ime_sync();assert page._ime_on is False
                 _et.ime_enable(root,True);page._ime_on=True
             page.reset_timeline();root.update()
