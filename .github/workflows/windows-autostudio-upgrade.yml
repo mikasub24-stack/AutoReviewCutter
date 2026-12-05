@@ -40,7 +40,7 @@ jobs:
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
             $env:Path += ";$env:ChocolateyInstall\bin"
           }
-          python -m unittest test_edit_integration test_local_align test_edit_sticker_motion
+          python -m unittest test_edit_integration test_local_align test_edit_sticker_motion test_edit_voice_presets
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $localVideo = "$env:RUNNER_TEMP\Local-cue-fixture.mp4"
           ffmpeg -y -v error -f lavfi -i testsrc2=s=320x180:r=25 -t 4 -c:v libx264 -pix_fmt yuv420p $localVideo
@@ -88,9 +88,9 @@ jobs:
             choco install innosetup -y --no-progress
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
-          & $iscc /Qp "/DAppVer=2.5.71" installer.iss
+          & $iscc /Qp "/DAppVer=2.5.72" installer.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $setup = (Resolve-Path "dist\AutoStudio_Setup_2.5.71.exe").Path
+          $setup = (Resolve-Path "dist\AutoStudio_Setup_2.5.72.exe").Path
           $target = (Get-Content "$env:RUNNER_TEMP\autostudio-upgrade-target.txt" -Raw).Trim()
           $installed = Start-Process -PassThru -FilePath $setup -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART"
           if (!$installed.WaitForExit(180000)) { $installed.Kill(); throw "Upgrade installer timed out" }
@@ -100,7 +100,7 @@ jobs:
           if (!(Test-Path "$target\_internal\edit_assets")) { throw "Setup did not upgrade the previous install path" }
           $uninstallKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{4637A9DB-628F-4B48-9409-E1B4174241BE}_is1'
           $version = (Get-ItemProperty -LiteralPath $uninstallKey -Name DisplayVersion).DisplayVersion
-          if ($version -ne '2.5.71') { throw "Existing uninstall registration was not upgraded" }
+          if ($version -ne '2.5.72') { throw "Existing uninstall registration was not upgraded" }
           Get-Process -Name AutoStudio -ErrorAction SilentlyContinue | Stop-Process -Force
           if (Test-Path "$target\_internal\backports\zstd") { throw "Incomplete optional zstd package still present" }
           $env:AUTOSTUDIO_NOSPLASH = '1'
@@ -119,12 +119,14 @@ jobs:
       - name: Upload Windows installer and verified screenshot
         uses: actions/upload-artifact@v4
         with:
-          name: AutoStudio-2.5.71-Windows-Upgrade
+          name: AutoStudio-2.5.72-Windows-Upgrade
           if-no-files-found: error
           path: |
-            AutoStudioMac/dist/AutoStudio_Setup_2.5.71.exe
+            AutoStudioMac/dist/AutoStudio_Setup_2.5.72.exe
             ${{ runner.temp }}/Edit-studio-installed.png
             ${{ runner.temp }}/Edit-studio-installed.png.ok
             ${{ runner.temp }}/Edit-motion-stickers.png
+            ${{ runner.temp }}/Edit-voice-presets.png
             ${{ runner.temp }}/AutoStudio-startup.ok
+
 

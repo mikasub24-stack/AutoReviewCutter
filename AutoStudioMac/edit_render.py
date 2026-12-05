@@ -21,6 +21,58 @@ ENCODERS = ("Tự động (GPU rồi CPU)","Chỉ CPU")
 EXPORT_DEFAULTS = {"res":"1080P","quality":"Được đề xuất","custom_mbps":10.0,"codec":"H.264","fmt":"mp4","fps":30,"encoder":ENCODERS[0],"audio":"AAC 192 kbps",
                    "cover":False,"srt":False,"mp3":False}
 _CRF = {"x264":(26,21,17),"x265":(29,24,20),"nvenc":(28,23,19),"qsv":(28,23,19),"amf":(30,25,21)}
+# Original, local presets: only EQ/dynamics, no tempo, pitch, delay or tail.
+VOICE_PRESETS = {
+    "Không": (),
+    "Ngọt ngào": (
+        "highpass=f=72", "equalizer=f=260:t=o:w=1.25:g=1.5",
+        "equalizer=f=3100:t=o:w=1.15:g=-1.6", "treble=f=7100:g=-3",
+        "acompressor=threshold=0.16:ratio=1.75:attack=14:release=145:makeup=1.10",
+    ),
+    "Ấm áp": (
+        "highpass=f=58", "bass=f=175:g=3.2",
+        "equalizer=f=420:t=o:w=0.9:g=-1.1", "treble=f=5000:g=-1.8",
+        "acompressor=threshold=0.18:ratio=1.8:attack=20:release=135:makeup=1.05",
+    ),
+    "Rõ lời": (
+        "highpass=f=98", "equalizer=f=300:t=o:w=1.3:g=-2.6",
+        "equalizer=f=2750:t=o:w=1.1:g=3", "equalizer=f=7600:t=o:w=0.85:g=-1.2",
+        "acompressor=threshold=0.13:ratio=2.2:attack=8:release=115:makeup=1.12",
+    ),
+}
+VOICE_CHOICES = tuple(VOICE_PRESETS)
+
+
+def voice_rate(clip):
+    return clamp(clip.get("speed",1),.5,2)
+
+
+def voice_filters(clip):
+    rate=voice_rate(clip)
+    speed=f"asetrate={round(48000*rate)},aresample=48000" if clip.get("pitch") else f"atempo={rate:.6f}"
+    preset=clip.get("voice_fx")
+    preset=preset if isinstance(preset,str) else "Không"
+    return ",".join(("aresample=48000","aformat=channel_layouts=stereo",speed,*VOICE_PRESETS.get(preset,())))
+
+
+def voice_sample(ff, clip, dest, at, seconds=6.0):
+    """Export the selected voice only, using exactly the Edit export filter chain."""
+    length=float(clip["end"])-float(clip["start"])
+    offset=max(0.,float(at)-float(clip["start"]))
+    # Reset to the clip start if selected outside it or too close to its end.
+    if offset>=max(0.,length-.2):
+        offset=0.
+    seek=max(0.,offset*voice_rate(clip))
+    duration=min(max(.05,length-offset),max(.05,min(float(seconds),8.0)))
+    gain=clamp(clip.get("gain",1),0,2)
+    af=voice_filters(clip)+f",volume={gain:.4f},alimiter=limit=0.95:level=0:latency=1"
+    proc=subprocess.run([str(ff),"-y","-nostdin","-loglevel","error","-ss",f"{seek:.5f}","-i",str(clip["path"]),
+                         "-vn","-af",af,"-t",f"{duration:.5f}","-map","0:a:0","-c:a","pcm_s16le",str(dest)],
+                        stdout=subprocess.DEVNULL,stderr=subprocess.PIPE,creationflags=NOWIN,timeout=30)
+    if proc.returncode:
+        raise RuntimeError("Không nghe thử được: "+proc.stderr.decode("utf-8","replace").strip()[-500:])
+
+
 def out_size(p,opts):
     """Kich thuoc anh ra: giu ti le cua khung, canh ngan = do phan giai chon (chan, chia het cho 2)."""
     w0,h0=SIZES[p["size"]]
@@ -356,9 +408,7 @@ def build(ff,p,tmp,encoder,output,opts=None):
         cmd.extend(("-i",a["path"]))
         st=clamp(a.get("start",0),0,dur); te=clamp(a["end"],st,dur)-st
         delay=round(st*1000)
-        rate=clamp(a.get("speed",1),.5,2)
-        speed=f"asetrate={round(48000*rate)},aresample=48000" if a.get("pitch") else f"atempo={rate:.6f}"
-        f.append(f"[{idx}:a]aresample=48000,aformat=channel_layouts=stereo,{speed},atrim=duration={max(.01,te):.6f},asetpts=PTS-STARTPTS,volume={clamp(a.get('gain',1),0,2):.4f},adelay={delay}:all=1[voice{j}]")
+        f.append(f"[{idx}:a]{voice_filters(a)},atrim=duration={max(.01,te):.6f},asetpts=PTS-STARTPTS,volume={clamp(a.get('gain',1),0,2):.4f},adelay={delay}:all=1[voice{j}]")
         tags.append(f"[voice{j}]");idx+=1
     if not silent:                                      # khong am thanh: bo han day chuyen am (anullsink/apad de treo hoac loi o ffmpeg 7+)
         f.append("".join(tags)+f"amix=inputs={len(tags)}:duration=longest:normalize=0,alimiter=limit=0.95:level=0:latency=1,apad[outa]")
@@ -429,4 +479,5 @@ def extras(ff,p,dest,opts,notify=lambda s:None):
     if opts.get("mp3") and opts.get("audio")!="Không âm thanh":
         notify("Đang tách âm thanh MP3…")
         shell(ff,["-hide_banner","-nostdin","-y","-loglevel","error","-i",os.fspath(dest),"-vn","-c:a","libmp3lame","-b:a","192k",os.fspath(stem)+".mp3"],timeout=600)
+
 
