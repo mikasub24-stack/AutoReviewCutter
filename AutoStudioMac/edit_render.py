@@ -501,7 +501,20 @@ def filter_file_option(ff):
     return "-filter_complex_script"
 
 
-def build(ff,p,tmp,encoder,output,opts=None):
+def slice_clips(clips,a,b):
+    """Cac clip hang Video cat vao khoang [a,b) cua ban dung (giay): clip nam tron / mot phan trong khoang, `in` / `out` tinh lai. Dung de xuat tung doan song song."""
+    out=[];pos=0.
+    for c in clips:
+        d=amount(c);c0,c1=pos,pos+d;pos=c1
+        lo,hi=max(a,c0),min(b,c1)
+        if hi-lo<.001:continue
+        i0=float(c.get("in",0))+(lo-c0)
+        out.append(dict(c,**{"in":i0,"out":i0+(hi-lo)}))
+    return out
+
+def build(ff,p,tmp,encoder,output,opts=None,part="all",window=None,tag=""):
+    """part: "all" (hinh + tieng, nhu cu) | "video" (chi hinh) | "audio" (chi tieng). window=(a,b): chi khoang [a,b) cua ban dung — thoi gian cac lop giu nguyen
+    (tuyet doi): dong hinh duoc doi +a truoc khi chong lop / ghi chu, roi ve 0 truoc khi ma hoa. tag: hau to ten tep graph / phu de (nhieu lenh chay cung thu muc)."""
     opts=dict(opts or {})
     w,h=out_size(p,opts) if opts else SIZES[p["size"]]
     fps=int(opts.get("fps") or p.get("fps",30))
@@ -510,17 +523,27 @@ def build(ff,p,tmp,encoder,output,opts=None):
     if not 0<base<=dur<=86400: raise ValueError("Thêm ít nhất một clip hình có thời lượng hợp lệ.")
     if len(p["clips"])>100 or len(p["audio"])>32: raise ValueError("Tối đa 100 clip hình và 32 lớp tiếng trong bản này.")
     if any(amount(c)<.04 or c.get("in",0)<0 for c in p["clips"]): raise ValueError("Có đoạn cắt không hợp lệ.")
-    silent=opts.get("audio")=="Không âm thanh"
+    full=dur                                              # do dai ca ban dung (cac lop tinh theo thoi gian nay)
+    t0=0.
+    clips=p["clips"];layers=p["layers"]
+    if window:
+        t0,t1=float(window[0]),float(window[1])
+        if part=="audio" or not 0<=t0<t1<=base+.001 or dur-base>.02:raise ValueError("Khoảng xuất song song không hợp lệ.")
+        clips=slice_clips(p["clips"],t0,t1);dur=base=t1-t0
+        layers=[o for o in p["layers"] if float(o.get("end",full))>t0-.05 and float(o.get("start",0))<t1+.05]
+        if not clips:raise ValueError("Khoảng xuất song song không có hình.")
+    want_v=part!="audio"
+    silent=opts.get("audio")=="Không âm thanh" or part=="video"      # silent: khong tao day tieng (hoac chi xuat hinh)
     cmd=[ff,"-hide_banner","-nostdin","-y","-loglevel","error","-filter_complex_threads","2"]
     f=[]; idx=0
-    for i,c in enumerate(p["clips"]):
+    for i,c in enumerate(clips):
         if Path(c["path"]).suffix.lower() in PICTURE:
             cmd+=["-loop","1","-framerate",str(fps)]
         else:
-            cmd+=["-ss",f"{c.get('in',0):.6f}"]
+            cmd+=["-ss",f"{max(0.,float(c.get('in',0))-(.0005 if window else 0)):.6f}"]     # khoang xuat song song: lui nua mili giay de khung hinh dung o ranh gioi khong bi bo (lam tron 6 chu so)
         cmd+=["-t",f"{amount(c):.6f}","-i",c["path"]]
         blank=",drawbox=x=0:y=0:w=iw:h=ih:color=black:t=fill" if c.get("blank") else ""      # hang Video bi an: hinh den (tieng giu nguyen)
-        f.append(f"[{idx}:v]scale={w}:{h}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1{blank},fps={fps},format=yuv420p,setpts=PTS-STARTPTS[v{i}]")
+        if want_v:f.append(f"[{idx}:v]scale={w}:{h}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1{blank},fps={fps},format=yuv420p,setpts=PTS-STARTPTS[v{i}]")
         gain=clamp(p.get("source_gain",.25),0,2)
         if silent:pass
         elif c.get("audio") and gain>0:
@@ -528,13 +551,17 @@ def build(ff,p,tmp,encoder,output,opts=None):
         else:
             f.append(f"anullsrc=r=48000:cl=stereo,atrim=duration={amount(c):.6f}[b{i}]")
         idx+=1
-    if silent:f.append("".join(f"[v{i}]" for i in range(len(p["clips"])))+f"concat=n={len(p['clips'])}:v=1:a=0[vsum]")
-    else:f.append("".join(f"[v{i}][b{i}]" for i in range(len(p["clips"])))+f"concat=n={len(p['clips'])}:v=1:a=1[vsum][bsum]")
+    nc=len(clips)
+    if not want_v:f.append("".join(f"[b{i}]" for i in range(nc))+f"concat=n={nc}:v=0:a=1[bsum]")             # chi tieng (xuat song song)
+    elif silent:f.append("".join(f"[v{i}]" for i in range(nc))+f"concat=n={nc}:v=1:a=0[vsum]")
+    else:f.append("".join(f"[v{i}][b{i}]" for i in range(nc))+f"concat=n={nc}:v=1:a=1[vsum][bsum]")
     last="vsum"
-    if dur-base>.02:
-        f.append(f"[vsum]tpad=stop_mode=clone:stop_duration={dur-base:.6f}[extended]");last="extended"
+    if want_v and t0>0:                                   # xuat tung khoang: thoi gian tuyet doi de enable / phu de ASS khop dung
+        f.append(f"[vsum]setpts=PTS+{t0:.6f}/TB[vabs]");last="vabs"
+    if want_v and dur-base>.02:
+        f.append(f"[{last}]tpad=stop_mode=clone:stop_duration={dur-base:.6f}[extended]");last="extended"
     vsrc={}                                              # lop video chong -> chi so dau vao (de lay tieng cua no)
-    for j,(o,times) in enumerate(overlay_ops(p["layers"],w,h,dur)):
+    for j,(o,times) in enumerate(overlay_ops(layers,w,h,full) if want_v else ()):
         kind=o["kind"]
         if kind not in ("blur","image","video"): continue
         x,y,ww,hh=rect(o,w,h,kind=="blur")
@@ -565,16 +592,17 @@ def build(ff,p,tmp,encoder,output,opts=None):
                       f"[{last}][asset{j}]overlay=x={x}+({ww}-overlay_w)/2:y={y}+({hh}-overlay_h)/2:{enable}[over{j}]"))
             idx+=1
         last=f"over{j}"
-    if any(o["kind"]=="text" for o in p["layers"]):
-        (tmp/"text.ass").write_text(make_ass(p["layers"],w,h),encoding="utf-8")
-        fontfiles=list(dict.fromkeys(o["font_file"] for o in p["layers"] if o.get("font_file")))
+    if want_v and any(o["kind"]=="text" for o in layers):
+        (tmp/f"text{tag}.ass").write_text(make_ass(layers,w,h),encoding="utf-8")
+        fontfiles=list(dict.fromkeys(o["font_file"] for o in layers if o.get("font_file")))
         if fontfiles:
             (tmp/"fonts").mkdir(exist_ok=True)
             for j,name in enumerate(fontfiles):
                 src=resolve_font(name)
                 if src.suffix.lower() not in (".ttf",".otf") or not src.is_file():raise ValueError("Không tìm thấy tệp font: "+src.name)
                 shutil.copyfile(src,tmp/"fonts"/(str(j)+src.suffix.lower()))
-        f.append(f"[{last}]ass=text.ass"+(":fontsdir=fonts" if fontfiles else "")+"[outv]");last="outv"
+        f.append(f"[{last}]ass=text{tag}.ass"+(":fontsdir=fonts" if fontfiles else "")+"[outv]");last="outv"
+    if want_v and t0>0:f.append(f"[{last}]setpts=PTS-STARTPTS[outt]");last="outt"             # ve 0 truoc khi ma hoa (khong de bo ma hoa chen khung de lap cho trong dau doan)
     tags=["[bsum]"]
     for j,a in enumerate(p["audio"]):
         if silent:break
@@ -591,14 +619,19 @@ def build(ff,p,tmp,encoder,output,opts=None):
         tags.append(f"[vox{j}]")
     if not silent:                                      # khong am thanh: bo han day chuyen am (anullsink/apad de treo hoac loi o ffmpeg 7+)
         f.append("".join(tags)+f"amix=inputs={len(tags)}:duration=longest:normalize=0,alimiter=limit=0.95:level=0:latency=1,apad[outa]")
-    (tmp/"graph.txt").write_text(";\n".join(f),encoding="ascii")
+    (tmp/f"graph{tag}.txt").write_text(";\n".join(f),encoding="ascii")
+    if part=="audio":                                    # chi tieng (xuat song song): AAC theo lua chon, khong co hinh
+        kb=re.search(r"(\d+)",opts.get("audio","AAC 192 kbps"));return cmd+[filter_file_option(ff),f"graph{tag}.txt","-map","[outa]","-t",f"{dur:.6f}","-c:a","aac","-b:a",f"{kb.group(1) if kb else 192}k","-progress","pipe:1",str(output)]
     if opts:enc=video_args(encoder,opts.get("codec","H.264"),opts.get("quality","Được đề xuất"),opts.get("custom_mbps",10))
     else:enc=["-c:v","h264_nvenc","-preset","p3","-rc","vbr","-cq","20","-b:v","0"] if encoder=="nvenc" else ["-c:v","libx264","-preset","veryfast","-crf","20"]
     audio_opt=opts.get("audio","AAC 192 kbps")
     if audio_opt=="Không âm thanh":aud=["-an"];amap=[]
     else:
         kb=re.search(r"(\d+)",audio_opt);aud=["-c:a","aac","-b:a",f"{kb.group(1) if kb else 192}k"];amap=["-map","[outa]"]
-    return cmd+[filter_file_option(ff),"graph.txt","-map",f"[{last}]",*amap,"-t",f"{dur:.6f}","-r",str(fps),
+    if part=="video":                                    # mot khoang hinh (khong tieng) -> .mp4 rieng, ghep lai bang -c copy (mkv lam tron moc thoi gian ve mili giay -> lech khung)
+        return cmd+[filter_file_option(ff),f"graph{tag}.txt","-map",f"[{last}]","-an","-t",f"{dur:.6f}","-r",str(fps),
+                    *enc,"-threads",str(encoder_threads()),"-pix_fmt","yuv420p","-progress","pipe:1",str(output)]
+    return cmd+[filter_file_option(ff),f"graph{tag}.txt","-map",f"[{last}]",*amap,"-t",f"{dur:.6f}","-r",str(fps),
                 *enc,"-threads",str(encoder_threads()),"-pix_fmt","yuv420p",*aud,"-movflags","+faststart","-progress","pipe:1",str(output)]
 
 def render(ff,p,dest,auto=True,notify=lambda s:None,cancel=None,opts=None):
@@ -613,14 +646,32 @@ def render(ff,p,dest,auto=True,notify=lambda s:None,cancel=None,opts=None):
     result,errors=None,[]
     with tempfile.TemporaryDirectory(prefix=".autoedit-",dir=dest.parent) as dirname:
         folder=Path(dirname); out=folder/("video"+dest.suffix.lower())
-        pr=p
-        import edit_premix
-        if edit_premix.needed(p,opts):                   # hang tram / nghin lop giong: tron san thanh 1 lop (lenh ffmpeg khong mo noi ngan dau vao)
-            pr=edit_premix.premixed_project(ff,p,folder,cancel,notify)
+        import edit_premix,edit_parallel
+        cache={}
+        def premixed(note=notify,gate=cancel):
+            """Hang tram / nghin lop giong: tron san thanh 1 lop (lenh ffmpeg khong mo noi ngan dau vao). Chi lam mot lan (xuat song song roi quay ve cach cu dung lai)."""
+            if "pr" not in cache:
+                cache["pr"]=edit_premix.premixed_project(ff,p,folder,gate,note) if edit_premix.needed(p,opts) else p
+            return cache["pr"]
         for enc in (("nvenc","qsv","amf","cpu") if (auto and opts) else ("nvenc","cpu") if auto else ("cpu",)):
             if cancel and cancel.is_set(): raise InterruptedError("Đã dừng xuất.")
             started=time.monotonic()
             out.unlink(missing_ok=True)
+            try:free=shutil.disk_usage(folder).free
+            except OSError:free=None
+            n=edit_parallel.plan(p,opts,enc,free=free) if opts else 1
+            if n>1:                                      # video dai + card do hoa: chia khoang xuat song song (loi bat ky -> thu lai cach cu)
+                try:
+                    edit_parallel.render(ff,p,folder,out,enc,opts,notify,cancel,premixed,n)
+                    if cancel and cancel.is_set(): raise InterruptedError("Đã dừng xuất.")
+                    result=enc,time.monotonic()-started
+                    os.replace(out,dest)
+                    break
+                except InterruptedError:raise
+                except edit_parallel.ParallelFailed as e:
+                    errors.append(enc+" (song song): "+str(e)[-900:])
+                    started=time.monotonic();out.unlink(missing_ok=True);edit_parallel.cleanup(folder)
+            pr=premixed()
             cmd=build(ff,pr,folder,enc,out,opts)
             hev="HEVC" if opts and str(opts.get("codec","")).startswith("HEVC") else "H.264"
             notify({"nvenc":"Đang xuất bằng NVIDIA NVENC…","qsv":"Đang thử Intel Quick Sync…","amf":"Đang thử AMD AMF…"}.get(enc,f"Đang xuất bằng CPU ({hev})…"))

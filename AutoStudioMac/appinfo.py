@@ -7,7 +7,7 @@ NAME = "Auto Studio"
 SLUG = "AutoStudio"                           # ten tep / thu muc / exe (khong dau cach)
 TAGLINE = "Dịch · Lồng tiếng · Khớp hình"
 SUBTITLE = "Giọng CapCut theo tệp SRT, chèn thẳng vào project, tự căn chỉnh video theo lời đọc"
-VERSION = "2.5.77"
+VERSION = "2.5.78"
 OLD_NAMES = ("CapCutTTS",)                    # ten cu: thu muc du lieu cu duoc chuyen sang ten moi lan dau chay
 TRACK = "TTS_CapCut"                          # ten track audio trong CapCut (giu nguyen de project cu van nhan ra)
 BAK_TAG = ".bak_autostudio_"                     # duoi ban sao luu draft_content.json
@@ -40,6 +40,10 @@ def self_cmd(args=()):
 
 # Lich su phien ban (moi nhat truoc). Hien trong hop thoai 'Có gì mới' va ghi vao README.
 CHANGELOG = [
+    ("2.5.78", [
+        "Edit → xuất video nhanh hơn nhiều với video dài: máy có card NVIDIA (NVENC) / Intel (Quick Sync) / AMD thì bản dựng được chia thành 2–3 đoạn xuất SONG SONG rồi ghép lại không nén lại, trước đây cả video đi qua một lệnh ffmpeg đơn luồng nên card đồ họa phải chờ. Việc trộn hàng nghìn câu giọng và làm tiếng giờ chạy cùng lúc với phần hình thay vì xong rồi mới xuất hình. Thanh tiến độ ghi rõ «NVENC ×3» và bước đang trộn giọng / làm tiếng.",
+        "Chỉ chia khi an toàn: video từ 2 phút, máy từ 4 nhân, bản dựng chỉ có chữ / che mờ / ảnh tĩnh (không hiệu ứng động, GIF, video chồng) và còn đủ chỗ ổ đĩa. Khác đi thì tự dùng cách xuất cũ; đang xuất song song mà có lỗi cũng tự quay về cách cũ. Hình, tiếng và phụ đề ở chỗ nối khớp với cách cũ (có test so từng khung hình).",
+    ]),
     ("2.5.77", [
         "Edit → sửa lỗi phím Z / X (và S, Q, W, N, P, ~) không ăn trên Windows khi đang bật bộ gõ tiếng Việt Telex: bộ gõ nuốt phím chữ và hiện chuỗi «zzzz» ở góc trên trái màn hình. Giờ app tự tắt bộ gõ khi tiêu điểm ở timeline / khung xem / nút và tự bật lại khi anh gõ chữ vào ô nhập (tìm kiếm, nội dung chữ, tên...), rời trang Edit cũng trả lại bộ gõ. Vẫn dùng được phím = / − (Ctrl+ = / −) để phóng / thu nếu bộ gõ lạ nào đó còn chặn.",
     ]),
