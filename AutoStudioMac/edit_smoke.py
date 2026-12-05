@@ -1,10 +1,11 @@
 """Render the actual Tk Editor page with synthetic assets and capture its window."""
-import json,sys,tempfile,time,tkinter as tk
+import json,subprocess,sys,tempfile,time,tkinter as tk
 from pathlib import Path
 from types import SimpleNamespace
 from PIL import Image,ImageDraw,ImageFont,ImageGrab
 import edit_tab
 import edit_render as ec
+import tools
 
 def main(target):
     dst=Path(target)
@@ -36,9 +37,15 @@ def main(target):
         H=max(560,min(820,root.winfo_screenheight()-107))
         root.geometry(f"{W}x{H}+15+15");root.configure(bg=edit_tab.BG)
         page=edit_tab.Page(root,SimpleNamespace());page.pack(fill="both",expand=True)
+        # Phuong tien that (neu co ffmpeg) de timeline ve dai hinh thu nho va song am nhu nguoi dung thay.
+        ff=tools.find_ffmpeg();vid=None;wav=d/"Giong-doc-TTS.wav"
+        if ff:
+            vid=d/"Clip-quay-thu.mp4"
+            subprocess.run([ff,"-v","error","-y","-f","lavfi","-i","testsrc2=duration=12:size=480x270:rate=15","-pix_fmt","yuv420p","-c:v","libx264",str(vid)],check=True)
+            subprocess.run([ff,"-v","error","-y","-f","lavfi","-i","aevalsrc=sin(2*PI*220*t)*abs(sin(2*PI*1.3*t))*(0.55+0.45*sin(2*PI*0.23*t)):d=17.4:s=16000","-c:a","pcm_s16le",str(wav)],check=True)
         page.p["clips"]=[dict(path=str(img),**{"in":0.,"out":11.},max=3600.,audio=False),
-                         dict(path=str(img),**{"in":0.,"out":7.},max=3600.,audio=False)]
-        page.p["audio"]=[dict(kind="audio",path=str(d/"Giong-doc-TTS.wav"),start=.2,end=17.6,raw=17.4,gain=1,speed=1,pitch=False)]
+                         dict(path=str(vid or img),**{"in":0.,"out":7.},max=12. if vid else 3600.,audio=False)]
+        page.p["audio"]=[dict(kind="audio",path=str(wav),start=.2,end=17.6,raw=17.4,gain=1,speed=1,pitch=False)]
         page.p["layers"]=[
             dict(kind="image",path=str(lp),start=0,end=18,x=.89,y=.18,w=.15,h=.17),
             dict(kind="blur",start=0,end=12,x=.5,y=.78,w=.39,h=.12,strength=21),
@@ -97,6 +104,16 @@ def main(target):
         page.do_undo();page.do_undo();page.refresh();root.update()
         assert page.p["layers"][2]==keep, (page.p["layers"][2],keep)
         assert page.timeline.winfo_height()>=130, page.timeline.winfo_height()
+        if vid:                                                    # timeline kieu CapCut: hinh thu nho cho clip, song am cho audio
+            deadline=time.monotonic()+25
+            def wave_items():return [i for i in page.timeline.find_all() if page.timeline.type(i)=="polygon" and len(page.timeline.coords(i))>=100]
+            while time.monotonic()<deadline:
+                root.update();page.draw_timeline()
+                if len(page._tl_photos)>=2 and wave_items():break
+                time.sleep(.2)
+            assert len(page._tl_photos)>=2, ("timeline thumbnails missing",len(page._tl_photos))
+            assert wave_items(), "timeline waveform missing"
+            assert any(b[0]==("clips",1) for b in page.tboxes) and any(b[0]==("audio",0) for b in page.tboxes)
         assert page.timeline.winfo_rooty()+page.timeline.winfo_height()<=root.winfo_rooty()+root.winfo_height()
         page.sel=("layers",0);page.refresh();root.update()
         assert not page.palette_box.winfo_ismapped()

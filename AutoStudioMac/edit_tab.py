@@ -76,7 +76,8 @@ class Page(tk.Frame):
         self.dock.pack(fill="both",expand=True,padx=10,pady=(1,1))
         self.make_workarea()
         timeline_bay=tk.Frame(self.dock,bg=BG)
-        self.dock.add(timeline_bay,height=182,minsize=176,stretch="never")
+        tall=self.winfo_screenheight()>=900                       # man cao: timeline cao hon de thay ro hinh / song am
+        self.dock.add(timeline_bay,height=214 if tall else 182,minsize=176,stretch="never")
         scr=tk.Frame(timeline_bay,bg=BG);scr.pack(fill="x",pady=(3,2))
         self.play=self._button(scr,"▶ Xem",self.toggle_play);self.play.pack(side="left")
         for label,mode in (("Cắt đầu","head"),("Tách tại vạch","split"),("Cắt cuối","tail")):
@@ -86,7 +87,7 @@ class Page(tk.Frame):
             self._button(scr,label,action).pack(side="right",padx=1)
         self._menu(scr,"Thước ▾",[("Dịch trái",lambda:self.pan_timeline(-.55)),("Dịch phải",lambda:self.pan_timeline(.55)),("Vừa timeline",self.reset_timeline)]).pack(side="right",padx=2)
         self.seek=ttk.Scale(scr,from_=0,to=1,variable=self.scale,command=self.scrub,style="Edit.Horizontal.TScale");self.seek.pack(side="left",fill="x",expand=True,padx=6)
-        self.timeline=tk.Canvas(timeline_bay,bg=PANEL,height=148,highlightthickness=1,highlightbackground=BORDER,takefocus=True)
+        self.timeline=tk.Canvas(timeline_bay,bg=PANEL,height=180 if tall else 148,highlightthickness=1,highlightbackground=BORDER,takefocus=True)
         self.timeline.pack(fill="both",expand=True)
         # Bind only the timeline, never a font/text field.
         for key,factor in (("z",1.35),("Z",1.35),("x",1/1.35),("X",1/1.35)):
@@ -838,6 +839,10 @@ class Page(tk.Frame):
                 preset,error=data
                 if error:self.message.set("Không phát được đoạn nghe thử: "+str(error).splitlines()[0])
                 else:self.message.set("Đã nghe thử: "+preset+". Bộ lọc sẽ áp dụng khi xuất video.")
+            elif k=="timeline":
+                if not getattr(self,"_tl_wait",False):
+                    self._tl_wait=True
+                    self.after(150,self._tl_redraw)
             elif k=="status":self.message.set(data)
             elif k=="align_done":self._align_done(*data)
             elif k=="subs_done":self._subs_done(*data)
@@ -968,16 +973,31 @@ class Page(tk.Frame):
         for j,bb in boxes:
             if self.sel==("layers",j):
                 a,b,d,e=bb;c.create_rectangle(a,b,d,e,outline=MINT,width=2);c.create_rectangle(d-6,e-6,d+6,e+6,fill=MINT,outline="")
+    def _tl_store(self):
+        """Kho hinh thu nho / song am cua timeline (nap bang luong nen). Chua co ffmpeg thi tra None va ve thanh phang nhu truoc."""
+        if getattr(self,"_tlstore",None) is None:
+            f=tools.find_ffmpeg(app_dir=getattr(self.app,"APP_DIR",None))
+            if not f:return None
+            import edit_timeline
+            self._tlstore=edit_timeline.Store(f,lambda:self.q.put(("timeline",None)))
+        return self._tlstore
+    def _tl_redraw(self):
+        self._tl_wait=False
+        try:self.draw_timeline()
+        except tk.TclError:pass
     def draw_timeline(self):
-        q=self.timeline; q.delete("all")
+        import edit_timeline as TLm
+        q=self.timeline; q.delete("all");self._tl_photos=[]
         total,span=self._t_window()
         Wd=max(q.winfo_width(),200)
+        lay=TLm.lane_layout(max(q.winfo_height(),120));bottom=lay[-1][0]+lay[-1][1]
         width=max(50,Wd-92);self.tscale=width/span
         origin=self.tleft;edge=82+width
         px=lambda seconds:82+(seconds-origin)*self.tscale
-        lanes=(("Video",T.BTN_BLUE),("Ảnh / logo",T.mix(T.BG,T.ORANGE,.55)),("Che mờ",T.mix(T.BG,T.PURPLE,.55)),("Chữ / SRT",T.mix(T.BG,T.VIOLET,.78)),("Âm thanh",T.mix(T.BG,T.GREEN,.5)))
-        for r in range(5):
-            yy=13+r*26;q.create_rectangle(0,yy-1,Wd,yy+25,fill=INPUT if r%2==0 else PANEL,outline="")
+        store=self._tl_store()
+        lanes=(("▶  Video",T.BTN_BLUE),("▣  Ảnh / logo",T.mix(T.BG,T.ORANGE,.55)),("◌  Che mờ",T.mix(T.BG,T.PURPLE,.55)),("T   Chữ / SRT",T.mix(T.BG,T.VIOLET,.78)),("♪  Âm thanh",T.mix(T.BG,T.GREEN,.5)))
+        for r,(yy,hh) in enumerate(lay):
+            q.create_rectangle(0,yy-1,Wd,yy+hh,fill=INPUT if r%2==0 else PANEL,outline="")
         q.create_rectangle(0,0,Wd,13,fill=PANEL2,outline="")
         tick=max(.1,10**math.floor(math.log10(span/5)))
         for m in (1,2,5,10):
@@ -987,16 +1007,17 @@ class Page(tk.Frame):
         while a<origin+span:
             xx=px(a)
             if 82<=xx<=edge:
-                q.create_line(xx,8,xx,13,fill=T.BORDER_HI);q.create_line(xx,13,xx,143,fill=BORDER)
+                q.create_line(xx,8,xx,13,fill=T.BORDER_HI);q.create_line(xx,13,xx,bottom,fill=BORDER)
                 if xx<=edge-30:q.create_text(xx+3,6,anchor="w",text=(f"{a:.2f}".rstrip("0").rstrip(".")+"s"),fill=MUTED,font=FONTS)
             a+=tick
         self.tboxes=[]
+        t_at=lambda x:origin+(x-82)/self.tscale
         for r,(label,colour) in enumerate(lanes):
-            yy=13+r*26
-            q.create_rectangle(0,yy-1,80,yy+25,fill=PANEL2,outline="")
-            q.create_rectangle(7,yy+6,13,yy+16,fill=colour,outline="")
-            q.create_text(19,yy+11,text=label,anchor="w",fill=WHITE,font=FONTS)
-            q.create_line(80,yy+25,Wd,yy+25,fill=BORDER)
+            yy,hh=lay[r]
+            q.create_rectangle(0,yy-1,80,yy+hh,fill=PANEL2,outline="")
+            q.create_rectangle(0,yy,4,yy+hh-1,fill=colour,outline="")
+            q.create_text(12,yy+hh/2,text=label,anchor="w",fill=WHITE,font=FONTS)
+            q.create_line(80,yy+hh,Wd,yy+hh,fill=BORDER)
             values=[];pos=0
             if r==0:
                 for i,o in enumerate(self.p["clips"]):
@@ -1012,21 +1033,63 @@ class Page(tk.Frame):
                     row=0 if a>=ends[0]-1e-6 else 1
                     ends[row]=max(ends[row],b);rowmap[key]=row
             dual=any(rowmap.values())
+            rh=max(8,(hh-5)//2)
             for key,a,b,s in values:
                 if b<=origin or a>=origin+span:continue
                 x=max(82,px(a));y=min(edge,max(x+2,px(b)))
                 sel=key==self.sel
-                top=yy+(rowmap.get(key,0)*11 if dual else 0);bot=top+(10 if dual else 21)
-                T.rrect(q,x,top,y,bot,4 if dual else 5,fill=T.mix(colour,"#ffffff",.12) if sel else colour,outline="#ffffff" if sel else T.mix(colour,"#ffffff",.22),width=2 if sel else 1)
-                count=max(0,int((y-x-10)/6))
-                if count and not dual:q.create_text(x+6,yy+11,text=s.replace("\n"," ")[:count],anchor="w",fill="#ffffff",font=FONTS)
+                top=yy+2+(rowmap.get(key,0)*(rh+1) if dual else 0);bot=top+rh if dual else yy+hh-2
+                edge_col="#ffffff" if sel else T.mix(colour,"#ffffff",.22)
+                body=colour
+                if r==4:body=T.mix(T.BG,T.GREEN,.28)               # nen toi de song am noi len
+                if sel:body=T.mix(body,"#ffffff",.12)
+                T.rrect(q,x,top,y,bot,3 if dual else 5,fill=body,outline=edge_col,width=2 if sel else 1)
+                text_x=x+6
+                if not dual and y-x>8:
+                    o=(self.p["clips"][key[1]] if r==0 else self.p["audio"][key[1]] if r==4 else self.p["layers"][key[1]])
+                    if r==0 and store:                              # dai hinh thu nho cua clip
+                        pic=Path(o["path"]).suffix.lower() in core.PICTURE
+                        strip=TLm.compose_strip(store,o["path"],pic,o["in"]+(t_at(x)-a),1/self.tscale,y-x-2,bot-top-2,dur=None if pic else o.get("max"),base=(24,36,66))
+                        photo=ImageTk.PhotoImage(strip);self._tl_photos.append(photo)
+                        q.create_image(x+1,top+1,image=photo,anchor="nw")
+                        T.rrect(q,x,top,y,bot,5,fill="",outline=edge_col,width=2 if sel else 1)
+                    elif r==4 and store and y-x>10:                 # song am
+                        pk=store.peaks(o["path"])
+                        if pk is not None:
+                            sp=max(.01,float(o.get("speed",1) or 1));cols=max(1,int((y-x-2)/2))
+                            vals=TLm.wave_columns(pk,TLm.PEAK_RATE,max(0.,(t_at(x)-a)*sp),max(.01,(t_at(y)-a)*sp),cols)
+                            pts=TLm.wave_polygon(vals,x+1,(top+bot)/2+4,max(3,(bot-top)/2-8),2)
+                            if len(pts)>=6:q.create_polygon(pts,fill=T.mix(T.GREEN,"#ffffff",.25),outline="")
+                    elif r==1 and store and y-x>26:                 # anh / nhan dan: hinh xem truoc
+                        im=store.thumb(o["path"],0,True)
+                        if im is not None:
+                            side=max(8,bot-top-4);ph=ImageTk.PhotoImage(ImageOps.contain(im,(side,side)));self._tl_photos.append(ph)
+                            q.create_image(x+4,(top+bot)/2,image=ph,anchor="w");text_x=x+8+side
+                if not dual and r==2 and y-x>12:                    # che mo: soc cheo de khac han cac thanh khac
+                    hatch=T.mix(colour,"#ffffff",.30);k=x-(bot-top)+8
+                    while k<y-2:
+                        x1,y1,x2,y2=k,bot-2,k+(bot-top-4),top+2
+                        if x1<x+2:y1-=x+2-x1;x1=x+2
+                        if x2>y-2:y2+=x2-(y-2);x2=y-2
+                        if x2>x1 and y1>y2:q.create_line(x1,y1,x2,y2,fill=hatch)
+                        k+=9
+                if not dual and r==3 and y-x>20:                    # chu: the "T" o dau thanh
+                    T.rrect(q,x+3,top+3,x+3+(bot-top-6),bot-3,3,fill=T.mix(colour,"#000000",.35),outline="")
+                    q.create_text(x+3+(bot-top-6)/2,(top+bot)/2,text="T",fill="#ffffff",font=FONTB)
+                    text_x=x+8+(bot-top-6)
+                count=max(0,int((y-text_x-4)/6))
+                if count and not dual:
+                    txt=s.replace("\n"," ")[:count]
+                    cy=top+9 if r in (0,4) else (top+bot)/2
+                    if r==0:q.create_text(text_x+1,cy+1,text=txt,anchor="w",fill="#000000",font=FONTS)
+                    q.create_text(text_x,cy,text=txt,anchor="w",fill="#ffffff",font=FONTS)
                 self.tboxes.append((key,x,top,y,bot,px(b)<=edge+1))
         for o in self.suggestions:
             if o["end"]>origin and o["start"]<origin+span:
-                q.create_rectangle(max(82,px(o["start"])),65,min(edge,px(o["end"])),85,outline=T.ORANGE,dash=(4,3))
+                q.create_rectangle(max(82,px(o["start"])),lay[2][0],min(edge,px(o["end"])),lay[2][0]+lay[2][1],outline=T.ORANGE,dash=(4,3))
         xx=px(self.t)
         if 82<=xx<=edge:
-            q.create_line(xx,2,xx,145,fill=T.ACCENT_H,width=2)
+            q.create_line(xx,2,xx,bottom+2,fill=T.ACCENT_H,width=2)
             q.create_polygon(xx-6,0,xx+6,0,xx,9,fill=T.ACCENT_H,outline="")
         self.tc.configure(text=f"{self.t:.2f}s / {total:.2f}s · {self.tzoom:.1f}×")
     def t_press(self,e):

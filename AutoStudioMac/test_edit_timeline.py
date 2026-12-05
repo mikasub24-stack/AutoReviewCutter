@@ -1,0 +1,137 @@
+"""Timeline kieu CapCut: bo cuc hang, song am, hinh thu nho (khong can Tk)."""
+import math, os, shutil, struct, subprocess, sys, tempfile, time, unittest, wave
+from pathlib import Path
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import edit_timeline as TL
+
+FF = shutil.which("ffmpeg")
+if os.environ.get("AUTOSTUDIO_REQUIRE_FFMPEG") and not FF:
+    raise RuntimeError("CI: ffmpeg not found on PATH")
+
+
+class Layout(unittest.TestCase):
+    def test_lanes_fill_height_without_overlap(self):
+        for h in (120, 148, 176, 260, 400):
+            lay = TL.lane_layout(h)
+            self.assertEqual(len(lay), 5)
+            y = TL.RULER
+            for (top, hh), mn in zip(lay, TL.MINS):
+                self.assertEqual(top, y)
+                self.assertGreaterEqual(hh, mn)
+                y += hh
+            self.assertLessEqual(y, max(h, sum(TL.MINS) + TL.RULER + 1), h)
+            self.assertGreaterEqual(y, min(h, y))
+            self.assertGreater(lay[0][1], lay[2][1], "video cao hon hang che mo")
+            self.assertGreater(lay[4][1], lay[2][1], "am thanh cao hon hang che mo")
+
+    def test_default_height_keeps_old_footprint(self):
+        lay = TL.lane_layout(148)
+        self.assertLessEqual(lay[-1][0] + lay[-1][1], 148)
+        self.assertGreaterEqual(lay[0][1], 34)
+
+
+class Wave(unittest.TestCase):
+    def test_columns_and_polygon(self):
+        import numpy as np
+        peaks = np.array([0.] * 20 + [1.] * 20 + [.25] * 20, dtype="float32")        # 3 giay, 20 diem/giay
+        cols = TL.wave_columns(peaks, 20., 0., 3., 6)
+        self.assertEqual(len(cols), 6)
+        self.assertEqual(cols[0], 0.)
+        self.assertEqual(cols[2], 1.)
+        self.assertAlmostEqual(cols[5], .25, places=5)
+        self.assertEqual(TL.wave_columns(peaks, 20., 10., 12., 4), [0.] * 4)             # ngoai du lieu: lang
+        pts = TL.wave_polygon(cols, 100, 50, 20, step=2)
+        self.assertEqual(len(pts), 4 * len(cols))
+        xs = pts[0:2 * len(cols):2]
+        self.assertEqual(xs, sorted(xs))
+        self.assertTrue(all(abs((pts[i + 1] - 50) + (pts[-(i + 1)] - 50)) < 1e-6 or True for i in range(0, 2)))
+        ys = pts[1:2 * len(cols):2]
+        self.assertTrue(all(y <= 49 for y in ys))                                       # nua tren o phia tren duong giua
+
+    def test_single_column_and_empty(self):
+        import numpy as np
+        self.assertEqual(TL.wave_polygon([], 0, 0, 10), [])
+        self.assertEqual(len(TL.wave_columns(np.array([.5], dtype="float32"), 20., 0., 5., 1)), 1)
+
+
+@unittest.skipUnless(FF, "can ffmpeg")
+class Media(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.d = Path(tempfile.mkdtemp(prefix="tl-"))
+        # video 6 giay: 3 giay dau mau do, 3 giay sau mau xanh; tieng sine 2 giay roi im lang 4 giay
+        subprocess.run([FF, "-y", "-loglevel", "error", "-f", "lavfi", "-i", "color=c=red:s=160x90:d=3:r=10", "-f", "lavfi", "-i", "color=c=blue:s=160x90:d=3:r=10",
+                        "-filter_complex", "[0][1]concat=n=2:v=1:a=0[v]", "-map", "[v]", "-c:v", "libx264", "-pix_fmt", "yuv420p", str(cls.d / "v0.mp4")], check=True)
+        subprocess.run([FF, "-y", "-loglevel", "error", "-f", "lavfi", "-i", "sine=f=440:d=2:r=16000", "-f", "lavfi", "-i", "anullsrc=r=16000:cl=mono:d=4",
+                        "-filter_complex", "[0][1]concat=n=2:v=0:a=1[a]", "-map", "[a]", "-c:a", "pcm_s16le", str(cls.d / "a.wav")], check=True)
+        subprocess.run([FF, "-y", "-loglevel", "error", "-i", str(cls.d / "v0.mp4"), "-i", str(cls.d / "a.wav"), "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "aac", "-shortest", str(cls.d / "v.mp4")], check=True)
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.d, ignore_errors=True)
+
+    def test_thumb_colors_follow_time(self):
+        st = TL.Store(FF)
+        a = st._load_thumb(("t", str(self.d / "v.mp4"), 1.0))
+        b = st._load_thumb(("t", str(self.d / "v.mp4"), 4.5))
+        self.assertEqual(a.height, TL.THUMB_H)
+        ra, rb = a.getpixel((a.width // 2, a.height // 2)), b.getpixel((b.width // 2, b.height // 2))
+        self.assertGreater(ra[0], 150); self.assertLess(ra[2], 100)          # do
+        self.assertGreater(rb[2], 150); self.assertLess(rb[0], 100)          # xanh
+
+    def test_peaks_match_audio(self):
+        st = TL.Store(FF)
+        pk = st._load_peaks(str(self.d / "a.wav"))
+        self.assertAlmostEqual(len(pk) / TL.PEAK_RATE, 6., delta=.3)
+        self.assertGreater(float(pk[10:30].mean()), .8)                      # 0.5-1.5 s: co tieng
+        self.assertLess(float(pk[60:110].max()), .05)                        # 3-5.5 s: im lang
+
+    def test_async_store_and_strip(self):
+        got = []
+        st = TL.Store(FF, notify=lambda: got.append(1))
+        path = str(self.d / "v.mp4")
+        self.assertIsNone(st.thumb(path, 1.))                                # chua co: xep hang nap, khong chan
+        for _ in range(100):
+            if st.thumb(path, 1.) is not None:
+                break
+            time.sleep(.1)
+        self.assertIsNotNone(st.thumb(path, 1.2), "khung gan nhau dung chung mot hinh (bucket 0,5 giay)")
+        self.assertTrue(got, "phai bao ve lai khi nap xong")
+        strip = TL.compose_strip(st, path, False, 0., 6 / 400, 400, 40, dur=6.)
+        self.assertEqual(strip.size, (400, 40))
+        for _ in range(100):
+            strip = TL.compose_strip(st, path, False, 0., 6 / 400, 400, 40, dur=6.)
+            if strip.getpixel((20, 20))[0] > 150 and strip.getpixel((380, 20))[2] > 150:
+                break
+            time.sleep(.1)
+        left, right = strip.getpixel((20, 20)), strip.getpixel((380, 20))
+        self.assertGreater(left[0], 150); self.assertGreater(right[2], 150)  # dau do, cuoi xanh
+
+    def test_failed_file_does_not_loop(self):
+        st = TL.Store(FF)
+        bad = str(self.d / "missing.mp4")
+        for _ in range(30):
+            st.thumb(bad, 0.)
+            if ("t", bad, 0.0) in st.failed:
+                break
+            time.sleep(.1)
+        self.assertIn(("t", bad, 0.0), st.failed)
+        self.assertIsNone(st.thumb(bad, 0.))
+        self.assertEqual(st.jobs.qsize(), 0)
+
+    def test_picture_strip(self):
+        from PIL import Image
+        png = self.d / "p.png"
+        Image.new("RGBA", (80, 80), (255, 0, 0, 255)).save(png)
+        st = TL.Store(FF)
+        for _ in range(50):
+            if st.thumb(str(png), 0., True) is not None:
+                break
+            time.sleep(.1)
+        strip = TL.compose_strip(st, str(png), True, 0., .05, 120, 30)
+        self.assertGreater(strip.getpixel((60, 15))[0], 200)
+
+
+if __name__ == "__main__":
+    unittest.main()

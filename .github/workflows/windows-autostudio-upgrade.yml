@@ -33,7 +33,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Check source and start the Edit page
         run: |
-          python -m py_compile app.py edit_tab.py edit_render.py edit_ocr.py edit_smoke.py edit_align.py edit_autosub.py
+          python -m py_compile app.py edit_tab.py edit_render.py edit_ocr.py edit_smoke.py edit_align.py edit_autosub.py edit_timeline.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           function Get-FfmpegFromGithub {
             $zip = "$env:RUNNER_TEMP\ffmpeg.zip"
@@ -56,7 +56,7 @@ jobs:
               $env:Path += ";" + (Get-FfmpegFromGithub)
             }
           }
-          python -m unittest test_edit_integration test_local_align test_edit_sticker_motion test_edit_voice_presets test_edit_userstickers test_edit_align test_edit_pitch test_edit_opacity test_edit_autosub test_edit_fonts
+          python -m unittest test_edit_integration test_local_align test_edit_sticker_motion test_edit_voice_presets test_edit_userstickers test_edit_align test_edit_pitch test_edit_opacity test_edit_autosub test_edit_timeline test_edit_fonts
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $localVideo = "$env:RUNNER_TEMP\Local-cue-fixture.mp4"
           ffmpeg -y -v error -f lavfi -i testsrc2=s=320x180:r=25 -t 4 -c:v libx264 -pix_fmt yuv420p $localVideo
