@@ -4,7 +4,62 @@ from pathlib import Path
 
 NOWIN = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 VIDEO = {".mp4",".mov",".mkv",".m4v",".avi",".webm",".mts"}
-PICTURE = {".png",".jpg",".jpeg",".webp",".bmp"}
+PICTURE = {".png",".jpg",".jpeg",".jfif",".webp",".bmp",".tif",".tiff"}
+ANIMATED = {".gif",".apng"}  # chi dung lam lop dan (nhan dan dong), khong lam clip nen
+LAYER_PICTURE = PICTURE | ANIMATED
+ENTER = ("Không","Mờ dần","Bật nảy","Phóng to","Xoay vào","Trượt từ trái","Trượt từ phải","Trượt từ dưới","Rơi từ trên")
+LOOP = ("Không","Nhịp đập","Lắc lư","Nảy lên xuống","Bồng bềnh","Xoay chậm","Nhấp nháy")
+EXIT = ("Không","Mờ dần","Thu nhỏ","Trượt xuống")
+RES_SHORT = {"480P":480,"720P":720,"1080P":1080,"2K":1440,"4K":2160,"Theo khung hình":0}
+QUALITY = ("Thấp","Được đề xuất","Cao","Tùy chỉnh")
+CODECS = ("H.264","HEVC (H.265)")
+FORMATS = ("mp4","mov")
+FPS_CHOICES = (24,25,30,50,60)
+AUDIO_CHOICES = ("AAC 128 kbps","AAC 192 kbps","AAC 320 kbps","Không âm thanh")
+ENCODERS = ("Tự động (GPU rồi CPU)","Chỉ CPU")
+EXPORT_DEFAULTS = {"res":"1080P","quality":"Được đề xuất","custom_mbps":10.0,"codec":"H.264","fmt":"mp4","fps":30,"encoder":ENCODERS[0],"audio":"AAC 192 kbps",
+                   "cover":False,"srt":False,"mp3":False}
+_CRF = {"x264":(26,21,17),"x265":(29,24,20),"nvenc":(28,23,19),"qsv":(28,23,19),"amf":(30,25,21)}
+def out_size(p,opts):
+    """Kich thuoc anh ra: giu ti le cua khung, canh ngan = do phan giai chon (chan, chia het cho 2)."""
+    w0,h0=SIZES[p["size"]]
+    short=RES_SHORT.get((opts or {}).get("res","Theo khung hình"),0)
+    if not short:return w0,h0
+    k=short/min(w0,h0)
+    return max(2,round(w0*k/2)*2),max(2,round(h0*k/2)*2)
+def est_mbps(w,h,fps,codec,quality,custom=10.0):
+    """Uoc luong toc do bit video (Mbps) de bao dung luong; 'Duoc de xuat' ~ 8 Mbps cho 1080p30 H.264."""
+    if quality=="Tùy chỉnh":return max(.2,float(custom))
+    base=(8.0 if codec.startswith("H.264") else 5.2)*((w*h)/(1920*1080))**.9*(fps/30)**.6
+    return base*{"Thấp":.5,"Được đề xuất":1.0,"Cao":1.8}.get(quality,1.0)
+def est_size_mb(p,opts):
+    w,h=out_size(p,opts);dur=length(p)
+    aud=0 if opts.get("audio")=="Không âm thanh" else int(re.search(r"(\d+)",opts.get("audio","192")).group(1))/1000
+    return (est_mbps(w,h,int(opts.get("fps",30)),opts.get("codec","H.264"),opts.get("quality"),opts.get("custom_mbps",10))+aud)*dur/8
+def video_args(encoder,codec,quality,custom,hevc_tag=True):
+    hevc=codec.startswith("HEVC");q=QUALITY.index(quality) if quality in QUALITY[:3] else 1
+    key={"cpu":"x265" if hevc else "x264"}.get(encoder,encoder)
+    crf=_CRF[key][q]
+    br=[] if quality!="Tùy chỉnh" else ["-b:v",f"{float(custom):.2f}M","-maxrate",f"{float(custom)*1.25:.2f}M","-bufsize",f"{float(custom)*2:.2f}M"]
+    if encoder=="cpu":
+        a=["-c:v","libx265" if hevc else "libx264","-preset","veryfast"]+(br if br else ["-crf",str(crf)])
+        if hevc:a+=["-x265-params","log-level=error"]
+    elif encoder=="nvenc":
+        a=["-c:v","hevc_nvenc" if hevc else "h264_nvenc","-preset","p3","-rc","vbr"]+(br if br else ["-cq",str(crf),"-b:v","0"])
+    elif encoder=="qsv":
+        a=["-c:v","hevc_qsv" if hevc else "h264_qsv","-preset","veryfast"]+(br if br else ["-global_quality",str(crf)])
+    else:
+        a=["-c:v","hevc_amf" if hevc else "h264_amf","-quality","speed"]+(br if br else ["-rc","cqp","-qp_i",str(crf),"-qp_p",str(crf+2)])
+    if hevc and hevc_tag:a+=["-tag:v","hvc1"]
+    return a
+def srt_text(layers):
+    rows=sorted((o for o in layers if o.get("kind")=="text" and str(o.get("text","")).strip()),key=lambda o:o.get("start",0))
+    def ts(t):
+        ms=max(0,round(float(t)*1000));return f"{ms//3600000:02}:{ms//60000%60:02}:{ms//1000%60:02},{ms%1000:03}"
+    return "".join(f"{i}\n{ts(o['start'])} --> {ts(o['end'])}\n{str(o['text']).strip()}\n\n" for i,o in enumerate(rows,1))
+
+def has_anim(o):
+    return any(o.get(k) not in (None,"","Không") for k in ("anim_in","anim_loop","anim_out"))
 SIZES = {"1920 × 1080": (1920,1080), "1080 × 1920": (1080,1920), "1080 × 1080": (1080,1080), "1280 × 720": (1280,720)}
 LOOKS = ("Viền đen", "Bóng đổ", "Nền tối", "Vàng nổi", "Chữ thường",
          "Đỏ · viền trắng", "Cam · viền trắng", "Xanh · viền trắng", "Lục · viền đen",
@@ -63,6 +118,34 @@ def safe_ass(text):
     # Disarm user override syntax without affecting Vietnamese and line breaks.
     return str(text).replace("\\","＼").replace("{","｛").replace("}","｝").replace("\r","").replace("\n",r"\N")
 
+def text_tags(o,x,y,size,w,h,st,en):
+    """Cac the ghi de ASS cho chu: vao / lap / ra (chu khong co nay nhu nhan dan: khong lap nay hay truot xuong)."""
+    D=max(.1,en-st)
+    ti=min(clamp(o.get("anim_dur_in",.5),.1,3),D*.6); to=min(clamp(o.get("anim_dur_out",.4),.1,3),D*.5)
+    a_in,a_loop,a_out=(o.get(k) or "Không" for k in ("anim_in","anim_loop","anim_out"))
+    ms=lambda v:int(round(v*1000))
+    pos=r"\pos(%d,%d)"%(x,y)
+    extra=[];fin=fout=0
+    if a_in=="Mờ dần":fin=ms(ti)
+    elif a_in=="Bật nảy":extra.append(r"\fscx1\fscy1\t(0,%d,\fscx118\fscy118)\t(%d,%d,\fscx100\fscy100)"%(ms(ti*.7),ms(ti*.7),ms(ti)))
+    elif a_in=="Phóng to":extra.append(r"\fscx1\fscy1\t(0,%d,\fscx100\fscy100)"%ms(ti))
+    elif a_in=="Xoay vào":extra.append(r"\fscx1\fscy1\frz-360\t(0,%d,\fscx100\fscy100\frz0)"%ms(ti))
+    elif a_in in ("Trượt từ trái","Trượt từ phải","Trượt từ dưới","Rơi từ trên"):
+        x0,y0={"Trượt từ trái":(x-int(w*.5),y),"Trượt từ phải":(x+int(w*.5),y),"Trượt từ dưới":(x,y+int(h*.25)),"Rơi từ trên":(x,y-int(h*.25))}[a_in]
+        pos=r"\move(%d,%d,%d,%d,0,%d)"%(x0,y0,x,y,ms(ti));fin=ms(ti*.6)
+    if a_out in ("Mờ dần","Trượt xuống"):fout=ms(to)
+    elif a_out=="Thu nhỏ":extra.append(r"\t(%d,%d,\fscx1\fscy1)"%(ms(D-to),ms(D)))
+    t0=ms(ti) if a_in!="Không" else 0
+    cycles=lambda step:range(t0,min(ms(D)-step,t0+60*step),step)
+    if a_loop in ("Nhịp đập","Nảy lên xuống"):
+        for a in cycles(700):extra.append(r"\t(%d,%d,\fscx108\fscy108)\t(%d,%d,\fscx100\fscy100)"%(a,a+350,a+350,a+700))
+    elif a_loop in ("Lắc lư","Bồng bềnh"):
+        for a in cycles(1000):extra.append(r"\t(%d,%d,\frz5)\t(%d,%d,\frz-5)\t(%d,%d,\frz0)"%(a,a+250,a+250,a+750,a+750,a+1000))
+    elif a_loop=="Xoay chậm":extra.append(r"\t(0,%d,\frz%d)"%(ms(D),int(D*70)))
+    elif a_loop=="Nhấp nháy":
+        for a in cycles(700):extra.append(r"\t(%d,%d,\alpha&HFF&)\t(%d,%d,\alpha&H00&)"%(a+200,a+350,a+350,a+500))
+    return r"{\an5"+pos+r"\fs%d"%size+(r"\fad(%d,%d)"%(fin,fout) if fin or fout else "")+"".join(extra)+"}"
+
 def make_ass(items,w,h):
     head=f"""[Script Info]
 ScriptType: v4.00+
@@ -86,7 +169,7 @@ Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour,
         size=round(clamp(o.get("size",.048),.01,.32)*h)
         x=round(clamp(o.get("x",.5),0,1)*w); y=round(clamp(o.get("y",.87),0,1)*h)
         st=clamp(o.get("start",0),0,86400); en=clamp(o.get("end",st),st+.01,86401)
-        tags=r"{\an5\pos(%d,%d)\fs%d}"%(x,y,size)
+        tags=text_tags(o,x,y,size,w,h,st,en)
         events.append(f"Dialogue: 0,{timestamp(st)},{timestamp(en)},{styles[key]},,0,0,0,,{tags}{safe_ass(o['text'])}")
     # generate headers after gathering style keys
     for (font,i),name in styles.items():
@@ -96,6 +179,41 @@ Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour,
         outcolour=ass_colour(bg or stroke)
         head+=f"Style: {name},{font},48,{fill},&H00FFFFFF,{outcolour},{back},0,0,0,0,100,100,0,0,{border},{outline},{shadow},5,0,0,0,1\n"
     return head+"\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"+"\n".join(events)+"\n"
+
+def anim_image(o,idx,w,h,fps,ww,hh,x,y,s,e):
+    """Nhan dan co hieu ung: tra ve (tham so dau vao ffmpeg, chuoi loc tao [assetX], bieu thuc x, bieu thuc y)."""
+    D=max(.2,e-s)
+    ti=min(clamp(o.get("anim_dur_in",.5),.1,3),D*.6); to=min(clamp(o.get("anim_dur_out",.4),.1,3),D*.5)
+    a_in,a_loop,a_out=(o.get(k) or "Không" for k in ("anim_in","anim_loop","anim_out"))
+    sc,ang,xo,yo,fades=[],[],[],[],[]
+    L="(t-%.4f)"%s                                  # thoi gian cuc bo trong ngu canh overlay (t la thoi gian video)
+    def ease(T,d):return "(1-pow(1-min(1,max(0,%s/%.4f)),3))"%(T,d)
+    if a_in=="Mờ dần":fades.append("fade=t=in:st=0:d=%.4f:alpha=1"%ti)
+    elif a_in=="Bật nảy":sc.append("if(lt(t,%.4f),1+2.70158*pow(t/%.4f-1,3)+1.70158*pow(t/%.4f-1,2),1)"%(ti,ti,ti))
+    elif a_in=="Phóng to":sc.append("min(1,t/%.4f)"%ti)
+    elif a_in=="Xoay vào":
+        sc.append("min(1,t/%.4f)"%ti);ang.append("0-6.2832*pow(1-min(1,t/%.4f),2)"%ti)
+    elif a_in=="Trượt từ trái":xo.append("0-(1-%s)*(%d+%d)"%(ease(L,ti),x,ww))
+    elif a_in=="Trượt từ phải":xo.append("(1-%s)*(%d-%d)"%(ease(L,ti),w,x))
+    elif a_in=="Trượt từ dưới":yo.append("(1-%s)*(%d-%d)"%(ease(L,ti),h,y))
+    elif a_in=="Rơi từ trên":yo.append("0-(1-%s)*(%d+%d)"%(ease(L,ti),y,hh))
+    if a_out=="Mờ dần":fades.append("fade=t=out:st=%.4f:d=%.4f:alpha=1"%(D-to,to))
+    elif a_out=="Thu nhỏ":sc.append("if(gt(t,%.4f),max(.02,(%.4f-t)/%.4f),1)"%(D-to,D,to))
+    elif a_out=="Trượt xuống":yo.append("pow(min(1,max(0,(%s-%.4f)/%.4f)),2)*(%d-%d)"%(L,D-to,to,h,y))
+    if a_loop=="Nhịp đập":sc.append("(1+.09*sin(10.5*t))")
+    elif a_loop=="Lắc lư":ang.append(".22*sin(7.5*t)")
+    elif a_loop=="Nảy lên xuống":yo.append("0-abs(sin(4.2*%s))*.14*%d"%(L,hh))
+    elif a_loop=="Bồng bềnh":yo.append(".05*%d*sin(3.2*%s)"%(hh,L));xo.append(".02*%d*sin(1.7*%s)"%(ww,L))
+    elif a_loop=="Xoay chậm":ang.append("1.4*t")
+    chain=[f"fps={fps}",f"scale={ww}:{hh}:force_original_aspect_ratio=decrease","format=rgba"]
+    if ang:chain.append("rotate=a='%s':c=black@0:ow='ceil(hypot(iw,ih))':oh='ceil(hypot(iw,ih))'"%"+".join(ang))
+    if sc:chain.append("scale=w='max(2,trunc(iw*(%s)/2)*2)':h='max(2,trunc(ih*(%s)/2)*2)':eval=frame"%("*".join(sc),"*".join(sc)))
+    chain.extend(fades)
+    if a_loop=="Nhấp nháy":chain.append("colorchannelmixer=aa=.12:enable='lt(mod(t,.7),.3)'")
+    chain.append("setpts=PTS+%.4f/TB"%s)
+    pre=["-stream_loop","-1","-t","%.4f"%(D+.1),"-i"] if o["path"].lower().endswith((".gif",".apng")) else ["-loop","1","-framerate",str(fps),"-t","%.4f"%(D+.1),"-i"]
+    ex=lambda terms:("+"+"+".join(terms)) if terms else ""
+    return pre,",".join(chain),f"{x}+({ww}-overlay_w)/2"+ex(xo),f"{y}+({hh}-overlay_h)/2"+ex(yo)
 
 def amount(clip):
     return float(clip["out"])-float(clip.get("in",0))
@@ -154,9 +272,11 @@ def overlay_ops(layers,w,h,duration):
             yield o,[(start,end)]
     yield from flush()
 
-def build(ff,p,tmp,encoder,output):
-    w,h=SIZES[p["size"]]; fps=int(p.get("fps",30))
-    if fps not in (24,25,30,60): raise ValueError("FPS không hợp lệ.")
+def build(ff,p,tmp,encoder,output,opts=None):
+    opts=dict(opts or {})
+    w,h=out_size(p,opts) if opts else SIZES[p["size"]]
+    fps=int(opts.get("fps") or p.get("fps",30))
+    if fps not in (24,25,30,50,60): raise ValueError("FPS không hợp lệ.")
     dur=length(p); base=base_length(p)
     if not 0<base<=dur<=86400: raise ValueError("Thêm ít nhất một clip hình có thời lượng hợp lệ.")
     if len(p["clips"])>100 or len(p["audio"])>32: raise ValueError("Tối đa 100 clip hình và 32 lớp tiếng trong bản này.")
@@ -189,6 +309,13 @@ def build(ff,p,tmp,encoder,output):
             rad=min(max(1,int(o.get("strength",16))),max(1,min(ww,hh)//4-1))
             f.extend((f"[{last}]split[keep{j}][patch{j}]",f"[patch{j}]crop={ww}:{hh}:{x}:{y},boxblur={rad}:2[patchout{j}]",
                       f"[keep{j}][patchout{j}]overlay={x}:{y}:{enable}[over{j}]"))
+        elif has_anim(o) or o["path"].lower().endswith((".gif",".apng")):
+            st,en=times[0]
+            pre,chain,xe,ye=anim_image(o,idx,w,h,fps,ww,hh,x,y,st,en)
+            cmd.extend((*pre,o["path"]))
+            f.extend((f"[{idx}:v]{chain}[asset{j}]",
+                      f"[{last}][asset{j}]overlay=x='{xe}':y='{ye}':{enable}[over{j}]"))
+            idx+=1
         else:
             cmd.extend(("-i",o["path"]))
             f.extend((f"[{idx}:v]scale={ww}:{hh}:force_original_aspect_ratio=decrease,format=rgba[asset{j}]",
@@ -214,15 +341,23 @@ def build(ff,p,tmp,encoder,output):
         speed=f"asetrate={round(48000*rate)},aresample=48000" if a.get("pitch") else f"atempo={rate:.6f}"
         f.append(f"[{idx}:a]aresample=48000,aformat=channel_layouts=stereo,{speed},atrim=duration={max(.01,te):.6f},asetpts=PTS-STARTPTS,volume={clamp(a.get('gain',1),0,2):.4f},adelay={delay}:all=1[voice{j}]")
         tags.append(f"[voice{j}]");idx+=1
-    f.append("".join(tags)+f"amix=inputs={len(tags)}:duration=longest:normalize=0,alimiter=limit=0.95:level=0:latency=1,apad[outa]")
+    silent=opts.get("audio")=="Không âm thanh"
+    f.append("".join(tags)+f"amix=inputs={len(tags)}:duration=longest:normalize=0,alimiter=limit=0.95:level=0:latency=1"+("" if silent else ",apad")+"[outa]")
+    if silent:f.append("[outa]anullsink")             # khong apad: apad vo han se khien anullsink chay mai
     (tmp/"graph.txt").write_text(";\n".join(f),encoding="ascii")
-    enc=["-c:v","h264_nvenc","-preset","p3","-rc","vbr","-cq","20","-b:v","0"] if encoder=="nvenc" else ["-c:v","libx264","-preset","veryfast","-crf","20"]
-    return cmd+["-filter_complex_script","graph.txt","-map",f"[{last}]","-map","[outa]","-t",f"{dur:.6f}",
-                *enc,"-threads","4","-pix_fmt","yuv420p","-c:a","aac","-b:a","192k","-movflags","+faststart","-progress","pipe:1",str(output)]
+    if opts:enc=video_args(encoder,opts.get("codec","H.264"),opts.get("quality","Được đề xuất"),opts.get("custom_mbps",10))
+    else:enc=["-c:v","h264_nvenc","-preset","p3","-rc","vbr","-cq","20","-b:v","0"] if encoder=="nvenc" else ["-c:v","libx264","-preset","veryfast","-crf","20"]
+    audio_opt=opts.get("audio","AAC 192 kbps")
+    if audio_opt=="Không âm thanh":aud=["-an"];amap=[]
+    else:
+        kb=re.search(r"(\d+)",audio_opt);aud=["-c:a","aac","-b:a",f"{kb.group(1) if kb else 192}k"];amap=["-map","[outa]"]
+    return cmd+["-filter_complex_script","graph.txt","-map",f"[{last}]",*amap,"-t",f"{dur:.6f}",
+                *enc,"-threads","4","-pix_fmt","yuv420p",*aud,"-movflags","+faststart","-progress","pipe:1",str(output)]
 
-def render(ff,p,dest,auto=True,notify=lambda s:None,cancel=None):
+def render(ff,p,dest,auto=True,notify=lambda s:None,cancel=None,opts=None):
     dest=Path(dest).resolve()
-    if dest.suffix.lower()!=".mp4": raise ValueError("Tệp xuất cần có đuôi .mp4.")
+    if dest.suffix.lower() not in (".mp4",".mov"): raise ValueError("Tệp xuất cần có đuôi .mp4 hoặc .mov.")
+    if opts and "Chỉ CPU" in str(opts.get("encoder","")):auto=False
     all_inputs=[Path(x["path"]).resolve() for x in [*p.get("clips",[]),*p.get("audio",[]),*(l for l in p.get("layers",[]) if l["kind"]=="image")]]
     for path in all_inputs:
         if path==dest: raise ValueError("Không thể ghi đè lên tệp nguồn.")
@@ -230,13 +365,14 @@ def render(ff,p,dest,auto=True,notify=lambda s:None,cancel=None):
     if os.name=="nt": ff=os.path.abspath(ff) if os.path.isfile(ff) else ff
     result,errors=None,[]
     with tempfile.TemporaryDirectory(prefix=".autoedit-",dir=dest.parent) as dirname:
-        folder=Path(dirname); out=folder/"video.mp4"
-        for enc in (("nvenc","cpu") if auto else ("cpu",)):
+        folder=Path(dirname); out=folder/("video"+dest.suffix.lower())
+        for enc in (("nvenc","qsv","amf","cpu") if (auto and opts) else ("nvenc","cpu") if auto else ("cpu",)):
             if cancel and cancel.is_set(): raise InterruptedError("Đã dừng xuất.")
             started=time.monotonic()
             out.unlink(missing_ok=True)
-            cmd=build(ff,p,folder,enc,out)
-            notify("Đang xuất bằng NVIDIA NVENC…" if enc=="nvenc" else "Đang xuất bằng CPU (H.264)…")
+            cmd=build(ff,p,folder,enc,out,opts)
+            hev="HEVC" if opts and str(opts.get("codec","")).startswith("HEVC") else "H.264"
+            notify({"nvenc":"Đang xuất bằng NVIDIA NVENC…","qsv":"Đang thử Intel Quick Sync…","amf":"Đang thử AMD AMF…"}.get(enc,f"Đang xuất bằng CPU ({hev})…"))
             with open(folder/"log.txt","w+b") as log:
                 proc=subprocess.Popen(cmd,cwd=folder,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=log,creationflags=NOWIN,text=True)
                 try:
@@ -259,5 +395,20 @@ def render(ff,p,dest,auto=True,notify=lambda s:None,cancel=None):
                 log.seek(0)
                 errors.append(enc+": "+log.read()[-1800:].decode("utf-8","replace"))
         if result is None: raise RuntimeError("Không xuất được video.\n"+"\n".join(errors))
+    if opts:extras(ff,p,dest,opts,notify)
     return result
+
+def extras(ff,p,dest,opts,notify=lambda s:None):
+    """Tep di kem: anh bia JPG, phu de SRT, am thanh MP3 (lam sau khi video xong)."""
+    stem=dest.with_suffix("")
+    if opts.get("cover"):
+        notify("Đang lưu ảnh bìa…")
+        t=clamp(opts.get("cover_t",0),0,max(0,length(p)-.05))
+        shell(ff,["-hide_banner","-nostdin","-y","-loglevel","error","-ss",f"{t:.3f}","-i",os.fspath(dest),"-frames:v","1","-q:v","2",os.fspath(stem)+"_bia.jpg"],timeout=120)
+    if opts.get("srt"):
+        text=srt_text(p.get("layers",[]))
+        if text:Path(os.fspath(stem)+".srt").write_text(text,encoding="utf-8-sig")
+    if opts.get("mp3") and opts.get("audio")!="Không âm thanh":
+        notify("Đang tách âm thanh MP3…")
+        shell(ff,["-hide_banner","-nostdin","-y","-loglevel","error","-i",os.fspath(dest),"-vn","-c:a","libmp3lame","-b:a","192k",os.fspath(stem)+".mp3"],timeout=600)
 

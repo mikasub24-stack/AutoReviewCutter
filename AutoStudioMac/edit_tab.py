@@ -40,7 +40,7 @@ class Page(tk.Frame):
         self.res=tk.StringVar(value=self.p["size"])
         self.fps=tk.StringVar(value="30")
         self.scale=tk.DoubleVar(value=0)
-        self.fields={n:tk.StringVar() for n in ("text","font","look","start","end","speed","gain","strength")}
+        self.fields={n:tk.StringVar() for n in ("text","font","look","start","end","speed","gain","strength","anim_in","anim_loop","anim_out")}
         self.pitch=tk.BooleanVar()
         T.setup_style(self)
         style=ttk.Style(self)
@@ -59,6 +59,7 @@ class Page(tk.Frame):
         sep()
         self._button(head,"＋ Video",self.add_video).pack(side="left",padx=2)
         self._button(head,"＋ Ảnh / logo",self.add_image).pack(side="left",padx=2)
+        T.Btn(head,"✨ Nhãn dán",self.open_stickers,kind="violet",padx=12,pady=5,font=T.FONTB).pack(side="left",padx=2)
         self._menu(head,"＋ Lớp",[("Thêm chữ",self.add_text),("Thêm vùng che mờ",self.add_blur),("Thêm âm thanh",self.add_audio),("Nhập phụ đề SRT",self.add_srt)]).pack(side="left",padx=2)
         sep()
         self.scan_button=self._button(head,"Dò sub",self.scan_subs);self.scan_button.pack(side="left",padx=2)
@@ -177,13 +178,14 @@ class Page(tk.Frame):
         self.ins=tk.StringVar(value="Chọn một lớp trên timeline để chỉnh")
         tk.Label(pane,textvariable=self.ins,bg=PANEL,fg=WHITE,font=FONTB,anchor="w").pack(fill="x",padx=12,pady=(7,8))
         self.inspect_rows={}
-        for name,caption in (("text","Nội dung"),("font","Font chữ"),("start","Bắt đầu (giây)"),("end","Kết thúc (giây)"),("speed","Tốc độ giọng (×)"),("gain","Âm lượng giọng (×)"),("strength","Độ mờ (1–35)")):
+        for name,caption in (("text","Nội dung"),("font","Font chữ"),("start","Bắt đầu (giây)"),("end","Kết thúc (giây)"),("speed","Tốc độ giọng (×)"),("gain","Âm lượng giọng (×)"),("strength","Độ mờ (1–35)"),
+                             ("anim_in","Hiệu ứng vào"),("anim_loop","Hiệu ứng lặp"),("anim_out","Hiệu ứng ra")):
             r=tk.Frame(pane,bg=PANEL); r.pack(fill="x",padx=10,pady=2)
             self.inspect_rows[name]=r
             tk.Label(r,text=caption,bg=PANEL,fg=MUTED,anchor="w",width=14,font=FONTS).pack(side="left")
             bundle=list(core.bundled_fonts())
-            options=bundle+sorted(set(font.families(self))-set(bundle)) if name=="font" else None
-            obj=ttk.Combobox(r,textvariable=self.fields[name],values=options,width=13) if options is not None else T.entry(r,self.fields[name],width=15,font=FONT)
+            options=bundle+sorted(set(font.families(self))-set(bundle)) if name=="font" else {"anim_in":core.ENTER,"anim_loop":core.LOOP,"anim_out":core.EXIT}.get(name)
+            obj=ttk.Combobox(r,textvariable=self.fields[name],values=options,width=13,state="readonly" if name.startswith("anim_") else "normal") if options is not None else T.entry(r,self.fields[name],width=15,font=FONT)
             obj.pack(side="right",fill="x",expand=True,padx=(4,0));obj.bind("<Return>",lambda e:self.apply())
             if options is not None:obj.bind("<<ComboboxSelected>>",lambda e:self.apply())
         self.pitch_control=T.Switch(pane,"Đổi cao độ theo tốc độ",self.pitch,font=FONTS)
@@ -302,13 +304,47 @@ class Page(tk.Frame):
         self.checkpoint();self.p["layers"].append(dict(kind=kind,start=self.t,end=max(self.t+.2,core.base_length(self.p)),**record))
         self.sel=("layers",len(self.p["layers"])-1);self.refresh()
     def add_image(self):
-        path=self.ask_paths("Chọn ảnh hoặc logo PNG nền trong",core.PICTURE)
+        path=self.ask_paths("Chọn ảnh, logo hoặc nhãn dán (PNG, JPG, WEBP, GIF…)",core.LAYER_PICTURE)
         if path:
             try:
                 with Image.open(path) as im:
                     im.verify()
                 self.layer("image",dict(path=path,x=.85,y=.16,w=.23,h=.23))
             except Exception as e:self.err(e)
+    def open_stickers(self):
+        import edit_sticker_ui
+        w=getattr(self,"_sticker_panel",None)
+        if w is not None:
+            try:
+                if w.winfo_exists():w.deiconify();w.lift();return
+            except Exception:pass
+        self._sticker_panel=edit_sticker_ui.StickerPanel(self)
+    def add_sticker(self,src,mult=1.,anim=None,dur=3.5,x=None,y=None,start=None):
+        """src: ma nhan dan dung san hoac duong dan anh/GIF. Them thanh lop anh tai vach phat, kem hieu ung."""
+        import edit_stickers as E
+        path=str(E.path(src)) if src in E.ids() else str(src)
+        asp=max(.05,E.aspect(path))
+        w0,h0=core.SIZES[self.p["size"]];m=min(w0,h0)
+        tw=m*(.62 if asp>2.4 else .5 if asp>1.5 else .34 if asp>1.1 else .25)*mult
+        wf=core.clamp(tw/w0,.03,1);hf=core.clamp(tw/asp/h0,.03,1)
+        n=sum(1 for l in self.p["layers"] if l["kind"]=="image")
+        st=self.t if start is None else start;total=core.length(self.p)
+        en=st+dur if total<=0 else min(total,st+dur)
+        if en-st<.3:st=max(0,en-dur);en=max(en,st+.3)
+        rec=dict(kind="image",path=path,start=st,end=en,x=x if x is not None else .5+(n%5)*.03,y=y if y is not None else .4+(n%5)*.03,w=wf,h=hf)
+        for k,v in (anim or {}).items():
+            if v and v!="Không":rec[k]=v
+        self.checkpoint();self.p["layers"].append(rec)
+        self.sel=("layers",len(self.p["layers"])-1);self.refresh()
+        self.message.set("Đã thêm nhãn dán — kéo trong khung xem để đổi chỗ, chọn lớp để đổi hiệu ứng.")
+    def add_subscribe_combo(self,dur=4.):
+        """Cum Like -> Dang ky -> Chuong o goc duoi trai, moi cai vao cach nhau 0,35 giay."""
+        steps=(("sub_like",.17,.70,0.,"Trượt từ trái","Không",.75),("sub_dangky",.19,.82,.35,"Bật nảy","Không",.75),("sub_bell",.34,.82,.7,"Bật nảy","Lắc lư",.6))
+        self.checkpoint()
+        keep=self.undo[:]
+        for sid,x,y,delay,a_in,a_loop,mult in steps:
+            self.add_sticker(sid,mult,dict(anim_in=a_in,anim_loop=a_loop,anim_out="Mờ dần"),max(1.5,dur-delay),x=x,y=y,start=self.t+delay)
+        self.undo=keep
     def add_text(self):
         s=simpledialog.askstring("Chữ mới","Nhập chữ cần hiển thị:",parent=self)
         if s:self.layer("text",dict(text=s,font="Be Vietnam Pro",font_file="@Be Vietnam Pro",look=core.LOOKS[0],x=.5,y=.86,size=.06))
@@ -405,8 +441,8 @@ class Page(tk.Frame):
             self.ins.set(KINDS[o["kind"]]+(" · "+Path(o["path"]).name[:19] if "path" in o else ""))
             data=o
         allowed={"start","end"} if self.sel and self.sel[0]=="clips" else {
-            "text":{"text","font","start","end"},
-            "image":{"start","end"},"blur":{"start","end","strength"},
+            "text":{"text","font","start","end","anim_in","anim_loop","anim_out"},
+            "image":{"start","end","anim_in","anim_loop","anim_out"},"blur":{"start","end","strength"},
             "audio":{"start","end","speed","gain"}}.get(data.get("kind"),set())
         for k,r in self.inspect_rows.items():
             if k in allowed:r.pack(fill="x",padx=7,pady=(1,2),before=self.inspect_actions)
@@ -434,6 +470,7 @@ class Page(tk.Frame):
         for k,v in self.fields.items():
             value=data.get(k,"")
             v.set(round(value,3) if isinstance(value,float) else value)
+            if k.startswith("anim_") and not v.get():v.set("Không")
         self.pitch.set(bool(data.get("pitch")))
         self.show_preset_name();self.draw_tiles()
     def apply(self):
@@ -449,6 +486,11 @@ class Page(tk.Frame):
                 a=float(self.fields["start"].get());b=float(self.fields["end"].get())
                 if not 0<=a<b<=86400:raise ValueError("Mốc kết thúc phải lớn hơn mốc bắt đầu.")
                 o.update(start=a,end=b)
+                if o["kind"] in ("text","image"):
+                    for k in ("anim_in","anim_loop","anim_out"):
+                        v=self.fields[k].get() or "Không"
+                        if v=="Không":o.pop(k,None)
+                        else:o[k]=v
                 if o["kind"]=="text":
                     o.update(text=self.fields["text"].get(),font=self.fields["font"].get() or "Arial",look=self.fields["look"].get() or core.LOOKS[0])
                     if o["font"]!=old["font"]:
@@ -592,9 +634,10 @@ class Page(tk.Frame):
                     self.message.set(str(data).splitlines()[0])
                     if not isinstance(data,InterruptedError):self.err(data)
                 else:
-                    target,enc,sec=data
-                    self.message.set(f"Đã lưu {Path(target).name} · {enc.upper()} · {sec:.1f} giây.")
-                    if messagebox.askyesno("Đã xuất MP4",f"Đã lưu video ({enc.upper()}, {sec:.1f} giây). Mở video để xem?",parent=self):
+                    target,enc,sec=data[:3];extra=data[3] if len(data)>3 else []
+                    more=(" Kèm: "+", ".join(extra)+".") if extra else ""
+                    self.message.set(f"Đã lưu {Path(target).name} · {enc.upper()} · {sec:.1f} giây.{more}")
+                    if messagebox.askyesno("Đã xuất video",f"Đã lưu video ({enc.upper()}, {sec:.1f} giây).{more}\nMở video để xem?",parent=self):
                         try:self.open_file(target)
                         except Exception as e:self.err(e)
         self.after(45,self.clock)
@@ -731,14 +774,22 @@ class Page(tk.Frame):
                 values=[(("audio",i),o["start"],o["end"],Path(o["path"]).name) for i,o in enumerate(self.p["audio"])]
             else:
                 values=[(("layers",i),o["start"],o["end"],o.get("text",Path(o.get("path","Che mờ")).name)) for i,o in enumerate(self.p["layers"]) if o["kind"]==("image","blur","text")[r-1]]
+            rowmap={}
+            if r in (1,2,3) and len(values)>1:               # lop chong nhau -> chia 2 hang nho trong cung mot lan
+                ends=[-1e9,-1e9]
+                for key,a,b,s in sorted(values,key=lambda v:v[1]):
+                    row=0 if a>=ends[0]-1e-6 else 1
+                    ends[row]=max(ends[row],b);rowmap[key]=row
+            dual=any(rowmap.values())
             for key,a,b,s in values:
                 if b<=origin or a>=origin+span:continue
                 x=max(82,px(a));y=min(edge,max(x+2,px(b)))
                 sel=key==self.sel
-                T.rrect(q,x,yy,y,yy+21,5,fill=T.mix(colour,"#ffffff",.12) if sel else colour,outline="#ffffff" if sel else T.mix(colour,"#ffffff",.22),width=2 if sel else 1)
+                top=yy+(rowmap.get(key,0)*11 if dual else 0);bot=top+(10 if dual else 21)
+                T.rrect(q,x,top,y,bot,4 if dual else 5,fill=T.mix(colour,"#ffffff",.12) if sel else colour,outline="#ffffff" if sel else T.mix(colour,"#ffffff",.22),width=2 if sel else 1)
                 count=max(0,int((y-x-10)/6))
-                if count:q.create_text(x+6,yy+11,text=s.replace("\n"," ")[:count],anchor="w",fill="#ffffff",font=FONTS)
-                self.tboxes.append((key,x,yy,y,yy+21,px(b)<=edge+1))
+                if count and not dual:q.create_text(x+6,yy+11,text=s.replace("\n"," ")[:count],anchor="w",fill="#ffffff",font=FONTS)
+                self.tboxes.append((key,x,top,y,bot,px(b)<=edge+1))
         for o in self.suggestions:
             if o["end"]>origin and o["start"]<origin+span:
                 q.create_rectangle(max(82,px(o["start"])),65,min(edge,px(o["end"])),85,outline=T.ORANGE,dash=(4,3))
@@ -818,18 +869,23 @@ class Page(tk.Frame):
         end=core.length(self.p)
         if max((o["end"] for o in self.p["layers"]),default=0)>end+.05:
             if not messagebox.askyesno("Lớp nằm ngoài thời lượng","Một số lớp chữ/ảnh nằm sau điểm kết thúc video và âm thanh, sẽ không xuất phần đó. Tiếp tục?",parent=self):return
-        opt=messagebox.askyesnocancel("Bộ mã hóa","Thử NVIDIA NVENC trước?\nCó: thử GPU, lỗi sẽ tự chuyển CPU.\nKhông: dùng CPU.\nHủy: không xuất.",parent=self)
-        if opt is None:return
-        dest=filedialog.asksaveasfilename(parent=self,defaultextension=".mp4",filetypes=[("Video MP4","*.mp4")])
-        if not dest:return
+        try: self.ff()
+        except Exception as e:return self.err(e)
+        import edit_export_ui
+        edit_export_ui.ExportDialog(self,copy.deepcopy(self.p),self.frame,self.t,self.run_export,default_name=time.strftime("Edit_%Y%m%d_%H%M"))
+    def run_export(self,dest,opts):
+        if self.rendering:return
         try: ff=self.ff()
         except Exception as e:return self.err(e)
         self.on_hide()
         p=copy.deepcopy(self.p);self.rendering=True;self.cancel=threading.Event();self.stop_btn.configure(state="normal");self.stop_btn.pack(side="right",padx=2)
+        auto="Chỉ CPU" not in str(opts.get("encoder",""))
         def work():
             try:
-                enc,sec=core.render(ff,p,dest,opt,lambda s:self.q.put(("status",s)),self.cancel)
-                self.q.put(("finish",(dest,enc,sec)))
+                enc,sec=core.render(ff,p,dest,auto,lambda s:self.q.put(("status",s)),self.cancel,opts)
+                stem=os.path.splitext(dest)[0]
+                extra=[os.path.basename(stem+e) for e in ("_bia.jpg",".srt",".mp3") if os.path.isfile(stem+e)]
+                self.q.put(("finish",(str(dest),enc,sec,extra)))
             except Exception as e:self.q.put(("finish",e))
         threading.Thread(target=work,daemon=True).start()
     @staticmethod

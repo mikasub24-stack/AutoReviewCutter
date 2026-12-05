@@ -24,11 +24,23 @@ jobs:
         run: |
           python -m pip install -r requirements.txt
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Edit unit tests and page smoke
+      - name: Install ffmpeg
         run: |
-          python -m py_compile app.py edit_tab.py edit_render.py edit_smoke.py ui_preview.py
+          if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
+            choco install ffmpeg --no-progress -y
+          }
+          $shim = 'C:\ProgramData\chocolatey\bin'
+          $shim | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+          $env:Path += ';' + $shim
+          ffmpeg -version | Select-Object -First 1
+          ffprobe -version | Select-Object -First 1
+      - name: Edit unit tests and page smoke
+        env:
+          AUTOSTUDIO_REQUIRE_FFMPEG: '1'
+        run: |
+          python -m py_compile app.py edit_tab.py edit_render.py edit_smoke.py ui_preview.py edit_stickers.py edit_sticker_ui.py edit_export_ui.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python -m unittest test_edit_integration
+          python -m unittest test_edit_integration test_edit_effects test_edit_export
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python edit_smoke.py "$env:RUNNER_TEMP\Edit-page.png"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

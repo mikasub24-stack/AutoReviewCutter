@@ -92,8 +92,114 @@ def main(target):
         except OSError:
             # A non-interactive runner can smoke-test Tk even if screenshots are disabled.
             pass
-        dst.with_suffix(dst.suffix+".ok").write_text(json.dumps({"media":7,"duration":18,"fonts":list(installed),"presets":12,"side_split":True,"timeline_split":True,"window":[W,H]},ensure_ascii=False),encoding="utf-8")
+        extra=check_stickers_and_export(root,page,dst,d)
+        dst.with_suffix(dst.suffix+".ok").write_text(json.dumps({"media":7,"duration":18,"fonts":list(installed),"presets":12,"side_split":True,"timeline_split":True,"window":[W,H],**extra},ensure_ascii=False),encoding="utf-8")
         root.destroy()
+
+def shot(win,path):
+    """Chup mot cua so con (bang nhan dan, hop thoai xuat); may khong chup duoc thi bo qua."""
+    try:
+        win.update_idletasks();win.lift();win.update();time.sleep(.25);win.update()
+        x,y=win.winfo_rootx(),win.winfo_rooty()
+        ImageGrab.grab(bbox=(x,y,x+win.winfo_width(),y+win.winfo_height())).save(path)
+        return True
+    except Exception:
+        return False
+
+def check_stickers_and_export(root,page,dst,d):
+    """Bang nhan dan, them nhan dan + hieu ung, cum Like-Dang ky-Chuong, hop thoai Xuat video kieu CapCut."""
+    import copy
+    import edit_export_ui,edit_stickers as E
+    out={}
+    # ---- bang nhan dan
+    assert len(E.ids())>=200,len(E.ids())
+    page.t=2.0
+    page.open_stickers();root.update()
+    panel=page._sticker_panel
+    assert panel.winfo_exists()
+    assert len(panel.inner.winfo_children())>=20,"Sticker grid is empty"
+    for cat in panel.cats[:-1]:
+        panel.pick_cat(cat);root.update()
+        assert panel.items(),cat
+        assert len(panel.inner.winfo_children())==len(panel.items()),cat
+    panel.pick_cat("Mạng xã hội");root.update()
+    panel.search.set("đăng ký");root.update()
+    assert panel.items(),"Vietnamese search finds nothing"
+    panel.search.set("")
+    panel.pick_cat("Mạng xã hội");root.update()
+    shot(panel,dst.with_name("Edit-stickers.png"))
+    out["stickers"]=len(E.ids())
+    # ---- them nhan dan bang bang chon
+    n0=len(page.p["layers"]);depth=len(page.undo)
+    panel.v_in.set("Phóng to");panel.v_loop.set("Nhịp đập");panel.v_out.set("Thu nhỏ");panel.v_dur.set("2,5")
+    panel.add("sub_dangky");root.update()
+    assert len(page.p["layers"])==n0+1 and len(page.undo)==depth+1
+    rec=page.p["layers"][-1]
+    assert rec["kind"]=="image" and rec["anim_in"]=="Phóng to" and rec["anim_loop"]=="Nhịp đập" and rec["anim_out"]=="Thu nhỏ"
+    assert abs((rec["end"]-rec["start"])-2.5)<.05 and Path(rec["path"]).is_file()
+    assert page.sel==("layers",len(page.p["layers"])-1)
+    assert page.fields["anim_in"].get()=="Phóng to" and page.fields["anim_out"].get()=="Thu nhỏ"
+    page.do_undo();root.update()
+    assert len(page.p["layers"])==n0
+    # ---- cum Like -> Dang ky -> Chuong: 3 lop, mot lan hoan tac go het
+    depth=len(page.undo)
+    panel.combo_subscribe();root.update()
+    combo=page.p["layers"][n0:]
+    assert len(combo)==3 and all(c["kind"]=="image" for c in combo)
+    assert [c["start"] for c in combo]==sorted(c["start"] for c in combo) and combo[0]["start"]<combo[2]["start"]
+    assert len(page.undo)==depth+1
+    page.do_undo();root.update()
+    assert len(page.p["layers"])==n0
+    # ---- nhan dan cua toi: chep vao thu muc rieng, hien trong tab "Cua toi"
+    mine=d/"Anh-cua-toi.jpg"
+    Image.new("RGB",(200,120),"#c33").save(mine)
+    old_user=E.user_folder
+    E.user_folder=lambda:d/"my-stickers"
+    try:
+        (d/"my-stickers").mkdir(exist_ok=True)
+        E.import_user(str(mine))
+        panel.pick_cat("Của tôi");root.update()
+        assert len(panel.items())==1,panel.items()
+        panel.add(panel.items()[0][0]);root.update()
+        assert page.p["layers"][-1]["path"].endswith(".jpg")
+        page.do_undo()
+    finally:
+        E.user_folder=old_user
+    panel.destroy();root.update()
+    # ---- hop thoai Xuat video
+    saved=edit_export_ui.SETTINGS
+    edit_export_ui.SETTINGS=d/"edit_export.json"
+    got=[]
+    try:
+        dlg=edit_export_ui.ExportDialog(page,copy.deepcopy(page.p),page.frame,page.t,lambda dest,o:got.append((dest,o)),default_name="Video thu")
+        root.update()
+        info0=dlg.info.get();assert "1080" in info0 and "MB" in info0,info0
+        dlg.v["res"].set("720P");root.update()
+        assert "1280" in dlg.info.get() or "720" in dlg.info.get(),dlg.info.get()
+        dlg.v["quality"].set("Tùy chỉnh");dlg.v["custom_mbps"].set("20");root.update()
+        assert dlg.custom_entry.winfo_ismapped()
+        o=dlg.options();assert o["res"]=="720P" and o["custom_mbps"]==20 and o["fps"]==30
+        dlg.v["quality"].set(core_quality(1));root.update()
+        assert not dlg.custom_entry.winfo_ismapped()
+        dlg.v["fmt"].set("mov");dlg.v["fps"].set("50fps");dlg.flags["cover"].set(True);dlg.flags["srt"].set(True);dlg.flags["mp3"].set(True);root.update()
+        shot(dlg,dst.with_name("Edit-export.png"))
+        dlg.v["folder"].set(str(d/"xuat"))
+        dlg.ok();root.update()
+        assert got and got[0][0].name=="Video thu.mov" and got[0][0].parent==d/"xuat",got
+        assert got[0][1]["fps"]==50 and got[0][1]["fmt"]=="mov" and got[0][1]["srt"] and got[0][1]["mp3"] and got[0][1]["cover"]
+        assert (d/"edit_export.json").is_file()
+        # lan sau mo lai: nho cai dat da luu
+        dlg2=edit_export_ui.ExportDialog(page,copy.deepcopy(page.p),page.frame,page.t,lambda *a:None)
+        assert dlg2.v["res"].get()=="720P" and dlg2.v["fmt"].get()=="mov" and dlg2.v["folder"].get()==str(d/"xuat")
+        dlg2.destroy()
+    finally:
+        edit_export_ui.SETTINGS=saved
+    out["export_dialog"]=True
+    root.update()
+    return out
+
+def core_quality(i):
+    return ec.QUALITY[i]
 
 if __name__=="__main__":
     main(sys.argv[1])

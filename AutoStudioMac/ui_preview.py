@@ -78,6 +78,40 @@ def grab(root, path):
     ImageGrab.grab(bbox=(x, y, x + root.winfo_width(), y + root.winfo_height())).save(path)
 
 
+def grab_win(win, path):
+    """Chup mot cua so con (bang nhan dan, hop thoai xuat)."""
+    win.update_idletasks()
+    win.lift()
+    win.update()
+    time.sleep(.3)
+    win.update()
+    x, y = win.winfo_rootx(), win.winfo_rooty()
+    ImageGrab.grab(bbox=(x, y, x + win.winfo_width(), y + win.winfo_height())).save(path)
+
+
+def popups(root, page, out, tag, log):
+    """Mo bang nhan dan va hop thoai Xuat video that tren trang Edit, chup roi dong."""
+    try:
+        page.add_sticker("sub_dangky", 1., {"anim_in": "Bật nảy", "anim_loop": "Nhịp đập", "anim_out": "Mờ dần"}, 3.)
+        page.open_stickers()
+        root.update()
+        grab_win(page._sticker_panel, out / ("stickers%s.png" % tag))
+        log.append("stickers%s ok (panel %dx%d)" % (tag, page._sticker_panel.winfo_width(), page._sticker_panel.winfo_height()))
+        page._sticker_panel.destroy()
+    except Exception:
+        log.append("stickers%s FAIL\n%s" % (tag, traceback.format_exc()))
+    try:
+        import copy
+        import edit_export_ui
+        dlg = edit_export_ui.ExportDialog(page, copy.deepcopy(page.p), page.frame, page.t, lambda *a: None, default_name="Video-mau")
+        root.update()
+        grab_win(dlg, out / ("export%s.png" % tag))
+        log.append("export%s ok (dialog %dx%d)" % (tag, dlg.winfo_width(), dlg.winfo_height()))
+        dlg.destroy()
+    except Exception:
+        log.append("export%s FAIL\n%s" % (tag, traceback.format_exc()))
+
+
 def no_dialogs(log):
     """Hop thoai modal se treo CI: ghi lai noi dung va tra loi mac dinh."""
     import tkinter.messagebox as mb
@@ -148,6 +182,8 @@ def main(out):
                     page.refresh()
                 grab(root, out / ("%s.png" % key))
                 log.append("%s ok" % key)
+                if key == "edit":
+                    popups(root, page, out, "", log)
             except Exception:
                 log.append("%s FAIL\n%s" % (key, traceback.format_exc()))
         try:                                                                 # may tinh xach 1366x768: kiem tra trang Edit con vua khong
@@ -163,6 +199,7 @@ def main(out):
             root.update()
             grab(root, out / "edit_1366.png")
             log.append("edit_1366 ok")
+            popups(root, root.views["edit"].page, out, "_1366", log)
         except Exception:
             log.append("edit_1366 FAIL\n" + traceback.format_exc())
     (out / "log.txt").write_text("\n".join(log), encoding="utf-8")
