@@ -79,32 +79,55 @@ class UserStickers(unittest.TestCase):
         st = self.d / "st.webp"
         solid(st, (255, 255, 255, 255))
         self.assertEqual(E.ready(st), str(st))
-        frames = [Image.new("RGBA", (64, 64), c) for c in ((255, 255, 255, 255), (0, 0, 0, 255), (255, 0, 0, 255))]
+        frames = [Image.new("RGBA", (64, 64), c) for c in ((255, 255, 255, 255), (0, 0, 0, 255), (255, 0, 0, 255), (0, 255, 0, 255))]
         an = self.d / "an.webp"
         frames[0].save(an, save_all=True, append_images=frames[1:], duration=100, loop=0)
         out = E.ready(an)
         self.assertTrue(out.endswith(".apng"), out)
         with Image.open(out) as im:
-            self.assertEqual(getattr(im, "n_frames", 1), 3)
+            self.assertEqual(getattr(im, "n_frames", 1), 4)
         self.assertEqual(E.ready(an), out)                   # lan 2 dung lai ban da doi
-        self.assertEqual(E.ready(self.d / "x.png"), str(self.d / "x.png"))
+        self.assertEqual(E.ready(self.d / "x.jpg"), str(self.d / "x.jpg"))
+
+    def test_ready_animated_png_and_short_cycles(self):
+        two = [Image.new("RGBA", (64, 64), c) for c in ((255, 255, 255, 255), (0, 0, 0, 255))]
+        for name, kw in (("two.webp", {}), ("two.png", {}), ("two.apng", {"format": "PNG"})):
+            f = self.d / name
+            two[0].save(f, save_all=True, append_images=two[1:], duration=200, loop=0, **kw)
+            out = E.ready(f)
+            self.assertTrue(out.endswith(".apng"), (name, out))
+            with Image.open(out) as im:
+                self.assertEqual(im.n_frames, 6, name)       # vong 2 khung duoc lap lai cho du 6 khung
+                self.assertEqual(im.info.get("duration"), 200)
+        many = [Image.new("RGBA", (64, 64), (i * 40, 0, 0, 255)) for i in range(5)]
+        keep = self.d / "five.apng"
+        many[0].save(keep, format="PNG", save_all=True, append_images=many[1:], duration=100, loop=0)
+        self.assertEqual(E.ready(keep), str(keep))           # APNG du khung: giu nguyen
+        still = self.d / "still.png"
+        solid(still, (1, 2, 3, 255))
+        self.assertEqual(E.ready(still), str(still))
 
     @unittest.skipUnless(FF, "can ffmpeg tren PATH")
     def test_animated_webp_sticker_renders_as_moving(self):
+        self.render_moving("blink.webp", 2)                  # 2 khung: truoc day ffmpeg 6.1 dung hinh, Windows treo
+        self.render_moving("cycle.webp", 4)
+
+    def render_moving(self, name, n):
         subprocess.run([FF, "-y", "-loglevel", "error", "-f", "lavfi", "-i", "color=c=0x101010:s=1280x720:d=4:r=30", "-t", "4", "-pix_fmt", "yuv420p", str(self.d / "bg.mp4")], check=True)
-        frames = [Image.new("RGBA", (120, 120), c) for c in ((255, 255, 255, 255), (16, 16, 16, 255))]
-        an = self.d / "blink.webp"
+        cols = ((255, 255, 255, 255), (16, 16, 16, 255), (255, 255, 255, 255), (16, 16, 16, 255))
+        frames = [Image.new("RGBA", (120, 120), cols[i]) for i in range(n)]
+        an = self.d / name
         frames[0].save(an, save_all=True, append_images=frames[1:], duration=200, loop=0)
         p = dict(clips=[dict(path=str(self.d / "bg.mp4"), **{"in": 0., "out": 4.}, max=4., audio=False)], audio=[], size="1280 × 720", fps=30, source_gain=0,
                  layers=[dict(kind="image", path=E.ready(an), start=1., end=3., x=.5, y=.5, w=.2, h=.2)])
-        out = self.d / "webp.mp4"
+        out = self.d / (name + ".mp4")
         R.render(FF, p, out, auto=False)
         vals = []
-        for t in (1.1, 1.3, 1.5, 1.7, 1.9, 2.1):
-            f = self.d / ("f%s.png" % t)
+        for t in (1.1, 1.3, 1.5, 1.7, 1.9, 2.1, 2.3):
+            f = self.d / ("f%s%s.png" % (name, t))
             subprocess.run([FF, "-y", "-loglevel", "error", "-ss", str(t), "-i", str(out), "-frames:v", "1", str(f)], check=True)
             vals.append(Image.open(f).convert("L").getpixel((640, 360)))
-        self.assertGreater(max(vals) - min(vals), 100, vals)
+        self.assertGreater(max(vals) - min(vals), 100, (name, vals))
 
 
 @unittest.skipUnless(FF, "can ffmpeg tren PATH")

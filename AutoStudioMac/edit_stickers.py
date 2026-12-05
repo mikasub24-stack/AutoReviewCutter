@@ -1684,28 +1684,37 @@ def import_user(src):
 
 
 def ready(src):
-    """Duong dan dung duoc cho ffmpeg: WebP dong -> APNG (ffmpeg khong doc WebP dong), con lai giu nguyen."""
+    """Duong dan dung duoc cho ffmpeg.
+    - WebP dong / PNG dong (APNG luu duoi .png) -> APNG (ffmpeg khong doc WebP dong; Edit chi coi .gif/.apng la hinh dong)
+    - vong qua ngan (1-2 khung) -> lap lai cho du >= 6 khung: ffmpeg <= 6.1 dung hinh o APNG 2 khung, mot so ban ffmpeg moi con treo
+    Con lai giu nguyen."""
     p = Path(src)
-    if p.suffix.lower() != ".webp":
+    ext = p.suffix.lower()
+    if ext not in (".webp", ".png", ".apng"):
         return str(p)
     try:
         with Image.open(p) as im:
             n = getattr(im, "n_frames", 1)
-            if n <= 1:
+            if n <= 1 or (ext == ".apng" and n >= 3):
+                return str(p)
+            if n * im.width * im.height * 4 > (600 << 20):         # qua nang de doi trong bo nho: de nguyen
                 return str(p)
             import hashlib
-            key = hashlib.sha1(("%s|%s|%s" % (p.resolve(), p.stat().st_size, p.stat().st_mtime_ns)).encode("utf8", "replace")).hexdigest()[:16]
+            st = p.stat()
+            key = hashlib.sha1(("%s|%s|%s|v2" % (p.resolve(), st.st_size, st.st_mtime_ns)).encode("utf8", "replace")).hexdigest()[:16]
             out = user_folder() / "_conv" / (key + ".apng")
             if out.exists():
                 return str(out)
             out.parent.mkdir(parents=True, exist_ok=True)
+            reps = 1 if n >= 3 else (6 + n - 1) // n
             frames, durs = [], []
             for i in range(n):
                 im.seek(i)
                 frames.append(im.convert("RGBA").copy())
                 durs.append(max(20, int(im.info.get("duration", 40) or 40)))
+            frames, durs = frames * reps, durs * reps
             tmp = out.with_suffix(".part")
-            frames[0].save(tmp, format="PNG", save_all=True, append_images=frames[1:], duration=durs, loop=0, disposal=1)
+            frames[0].save(tmp, format="PNG", save_all=True, append_images=frames[1:], duration=durs, loop=0, disposal=0, blend=0)
             os.replace(tmp, out)
             return str(out)
     except Exception:
