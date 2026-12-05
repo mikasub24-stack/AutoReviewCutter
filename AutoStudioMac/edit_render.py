@@ -206,10 +206,10 @@ def anim_image(o,idx,w,h,fps,ww,hh,x,y,s,e):
     elif a_loop=="Bồng bềnh":yo.append(".05*%d*sin(3.2*%s)"%(hh,L));xo.append(".02*%d*sin(1.7*%s)"%(ww,L))
     elif a_loop=="Xoay chậm":ang.append("1.4*t")
     chain=[f"fps={fps}",f"scale={ww}:{hh}:force_original_aspect_ratio=decrease","format=rgba"]
+    chain.extend(fades)                                  # mo dan / nhap nhay dat TRUOC buoc doi kich thuoc: ffmpeg moi cam bo loc nao (ngoai scale) nhan khung doi kich thuoc giua chung
+    if a_loop=="Nhấp nháy":chain.append("colorchannelmixer=aa=.12:enable='lt(mod(t,.7),.3)'")
     if ang:chain.append("rotate=a='%s':c=black@0:ow='ceil(hypot(iw,ih))':oh='ceil(hypot(iw,ih))'"%"+".join(ang))
     if sc:chain.append("scale=w='max(2,trunc(iw*(%s)/2)*2)':h='max(2,trunc(ih*(%s)/2)*2)':eval=frame"%("*".join(sc),"*".join(sc)))
-    chain.extend(fades)
-    if a_loop=="Nhấp nháy":chain.append("colorchannelmixer=aa=.12:enable='lt(mod(t,.7),.3)'")
     chain.append("setpts=PTS+%.4f/TB"%s)
     pre=["-stream_loop","-1","-t","%.4f"%(D+.1),"-i"] if o["path"].lower().endswith((".gif",".apng")) else ["-loop","1","-framerate",str(fps),"-t","%.4f"%(D+.1),"-i"]
     ex=lambda terms:("+"+"+".join(terms)) if terms else ""
