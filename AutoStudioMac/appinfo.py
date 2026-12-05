@@ -7,7 +7,7 @@ NAME = "Auto Studio"
 SLUG = "AutoStudio"                           # ten tep / thu muc / exe (khong dau cach)
 TAGLINE = "Dịch · Lồng tiếng · Khớp hình"
 SUBTITLE = "Giọng CapCut theo tệp SRT, chèn thẳng vào project, tự căn chỉnh video theo lời đọc"
-VERSION = "2.5.75"
+VERSION = "2.5.76"
 OLD_NAMES = ("CapCutTTS",)                    # ten cu: thu muc du lieu cu duoc chuyen sang ten moi lan dau chay
 TRACK = "TTS_CapCut"                          # ten track audio trong CapCut (giu nguyen de project cu van nhan ra)
 BAK_TAG = ".bak_autostudio_"                     # duoi ban sao luu draft_content.json
@@ -40,6 +40,9 @@ def self_cmd(args=()):
 
 # Lich su phien ban (moi nhat truoc). Hien trong hop thoai 'Có gì mới' va ghi vao README.
 CHANGELOG = [
+    ("2.5.76", [
+        "Edit → dòng hướng dẫn phím tắt ở thư viện được rút gọn, không còn bị cắt chữ (Z / X · Ctrl+lăn, Lăn chuột cuộn hàng, ~ liên kết cả dòng sub).",
+    ]),
     ("2.5.75", [
         "Edit → phím Z / X (hoặc + / −, Ctrl + / Ctrl −) phóng / thu timeline ăn ở mọi chỗ trong trang Edit: không còn chết khi tiêu điểm bàn phím nằm ở ô nhập của trang khác đã ẩn hoặc ở ô chọn sẵn (Độ phân giải, FPS); nhận cả ký tự thật nên bộ gõ tiếng Việt không làm lệch. Mỗi lần bấm Z / X ×1,5, mỗi nấc Ctrl+lăn ×1,3.",
         "Edit → cuối timeline có chỗ trống (khoảng 12% độ dài, tối thiểu 2 giây) tối hơn và có vạch ranh giới điểm cuối của bản dựng: vạch phát, lớp và thanh cuộn kéo ra được thoải mái như CapCut, không còn dính mép phải. Lăn chuột = cuộn các hàng lên / xuống như CapCut (không còn trôi ngang như kéo thanh dưới); Ctrl+lăn = phóng / thu; thước thời gian luôn nằm trên cùng.",
