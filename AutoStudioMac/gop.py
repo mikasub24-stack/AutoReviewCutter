@@ -425,54 +425,94 @@ def _gap_cmd(n, W, H, FR, out):
             "-c:v", "libx264", "-preset", "ultrafast", "-crf", "22", "-bf", "0", "-pix_fmt", "yuv420p", "-f", "h264", out]
 
 
-def _render_video_audio(pieces, F, out_path, has_audio, cancel):
-    """Tieng cua video: tung manh (toc do, am luong da nuong) -> PCM stereo 48 kHz dai DUNG so mau cua so khung hinh cua manh do -> AAC."""
+PCM_MEM = 8 << 20                                     # manh tieng <= 8 MB (~40 giay) giai ma song song vao RAM; manh dai hon van ghi thang tung khoi nhu cu
+
+
+def plan_workers(cpu=None):
+    """-> (so ffmpeg hinh chay cung luc, so ffmpeg tieng chay cung luc). May <= 4 nhan: (1|2, 1) nhu truoc; nhieu nhan hon thi tang theo nhan.
+    AUTOSTUDIO_GOP_WORKERS=so de ep (kiem thu / may yeu)."""
+    env = os.environ.get("AUTOSTUDIO_GOP_WORKERS")
+    if env and env.isdigit() and int(env) >= 1:
+        v = int(env)
+        return v, max(1, min(4, v - 1))
+    c = cpu if cpu is not None else (os.cpu_count() or 2)
+    v = 1 if c < 4 else min(8, max(2, c // 2))
+    return v, max(1, min(4, v - 1))
+
+
+def _audio_piece(it, want, has_audio, write, cancel):
+    """Tieng cua 1 manh -> write(buf) dung `want` byte (PCM stereo s16): giai ma + doi toc do / am luong, thieu thi chen im lang."""
+    got = 0
+    if it is not None and has_audio.get(it["path"]):
+        af = ["aresample=%d" % VSR]
+        f = speed_filter(it["eff"], it["tone"], VSR)
+        if f:
+            af.append(f)
+        cmd = [audio.ffmpeg(), "-v", "error", "-nostdin", "-ss", "%.6f" % (it["ss"] / float(US)), "-t", "%.6f" % (it["sd"] / float(US)), "-i", it["path"], "-map", "0:a:0", "-vn",
+               "-af", ",".join(af), "-ac", "2", "-ar", str(VSR), "-f", "s16le", "-"]
+        p = audio._popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
+        try:
+            while got < want:
+                _chk(cancel)
+                buf = p.stdout.read(min(1 << 20, want - got))
+                if not buf:
+                    break
+                buf = buf[:len(buf) // 4 * 4]
+                if abs(it["vol"] - 1.0) > 0.003:
+                    buf = _s16(np.frombuffer(buf, "<i2").astype(np.float32) * float(it["vol"]))
+                write(buf)
+                got += len(buf)
+        finally:
+            try:
+                p.kill()
+            except Exception:
+                pass
+            p.wait()
+    while got < want:                                                         # thieu (manh het tieng / ngan hon) -> im lang cho du
+        k = min(1 << 20, want - got)
+        write(bytes(k))
+        got += k
+
+
+def _audio_bytes(it, want, has_audio, cancel):
+    parts = []
+    _audio_piece(it, want, has_audio, parts.append, cancel)
+    return b"".join(parts)
+
+
+def _render_video_audio(pieces, F, out_path, has_audio, cancel, workers=1):
+    """Tieng cua video: tung manh (toc do, am luong da nuong) -> PCM stereo 48 kHz dai DUNG so mau cua so khung hinh cua manh do -> AAC.
+    workers > 1: cac manh ngan (<= PCM_MEM) duoc giai ma song song nhung van GHI THEO DUNG THU TU -> ket qua giong het chay tuan tu."""
     part = out_path + appinfo.TMP_TAG
     sink = _Sink([audio.ffmpeg(), "-y", "-v", "error", "-f", "s16le", "-ar", str(VSR), "-ac", "2", "-i", "-", "-c:a", "aac", "-b:a", "192k", "-f", "mp4", part])
+    pool = ThreadPoolExecutor(max_workers=workers) if workers > 1 else None
     try:
-        done = 0
+        wants, done = [], 0
         for pc in pieces:
-            _chk(cancel)
             a0 = int(round(done * VSR / F))
             done += pc["n"]
-            want = (int(round(done * VSR / F)) - a0) * 4                              # byte stereo s16
+            wants.append((int(round(done * VSR / F)) - a0) * 4)               # byte stereo s16
+        futs, nxt = {}, 0
+        for k, pc in enumerate(pieces):
+            _chk(cancel)
             it = pc["item"]
-            got = 0
-            if it is not None and has_audio.get(it["path"]):
-                af = ["aresample=%d" % VSR]
-                f = speed_filter(it["eff"], it["tone"], VSR)
-                if f:
-                    af.append(f)
-                cmd = [audio.ffmpeg(), "-v", "error", "-nostdin", "-ss", "%.6f" % (it["ss"] / float(US)), "-t", "%.6f" % (it["sd"] / float(US)), "-i", it["path"], "-map", "0:a:0", "-vn",
-                       "-af", ",".join(af), "-ac", "2", "-ar", str(VSR), "-f", "s16le", "-"]
-                p = audio._popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
-                try:
-                    while got < want:
-                        _chk(cancel)
-                        buf = p.stdout.read(min(1 << 20, want - got))
-                        if not buf:
-                            break
-                        buf = buf[:len(buf) // 4 * 4]
-                        if abs(it["vol"] - 1.0) > 0.003:
-                            buf = _s16(np.frombuffer(buf, "<i2").astype(np.float32) * float(it["vol"]))
-                        sink.write(buf)
-                        got += len(buf)
-                finally:
-                    try:
-                        p.kill()
-                    except Exception:
-                        pass
-                    p.wait()
-            while got < want:                                                         # thieu (manh het tieng / ngan hon) -> im lang cho du
-                k = min(1 << 20, want - got)
-                sink.write(bytes(k))
-                got += k
+            while pool and nxt < len(pieces) and nxt < k + workers + 2:        # giai ma truoc vai manh (RAM <= (workers + 2) x PCM_MEM)
+                if pieces[nxt]["item"] is not None and has_audio.get(pieces[nxt]["item"]["path"]) and wants[nxt] <= PCM_MEM:
+                    futs[nxt] = pool.submit(_audio_bytes, pieces[nxt]["item"], wants[nxt], has_audio, cancel)
+                nxt += 1
+            if k in futs:
+                sink.write(_wait(futs.pop(k), cancel))
+            else:
+                _audio_piece(it, wants[k], has_audio, sink.write, cancel)
         sink.close()
         os.replace(part, out_path)
     except BaseException:
         sink.abort()
         _remove(part)
         raise
+    finally:
+        if pool:
+            pool.shutdown(wait=True, cancel_futures=True)
 
 
 def _wait(fut, cancel):
@@ -510,10 +550,10 @@ def render_video(items, out_path, W, H, fps, has_audio, progress=lambda p: None,
             st["frames"] += pc["n"]
             progress(min(98.0, 98.0 * st["frames"] / float(total)))
         return o
-    workers = 2 if audio.CPU >= 4 else 1
+    workers, aworkers = plan_workers()
     vpool, apool = ThreadPoolExecutor(max_workers=workers), ThreadPoolExecutor(max_workers=1)
     try:
-        afut = apool.submit(_render_video_audio, pieces, F, apath, has_audio, cx) if any_audio else None
+        afut = apool.submit(_render_video_audio, pieces, F, apath, has_audio, cx, aworkers) if any_audio else None
         futs, nxt = {}, 0
         with open(all_h264, "wb") as dst:
             for k in range(len(pieces)):
