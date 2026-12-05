@@ -1,6 +1,7 @@
 """Chay thu logic Edit (bam icon dau hang, khoa chan sua, tach / cat / xoa, hoan tac / lam lai, ve timeline + khung xem co hang bi an) khong can man hinh:
 Tk duoc thay bang ban gia (fake_tk) va canvas ghi lai cac lenh ve. Chay trong tien trinh con de khong lam hong tkinter that cua cac test khac."""
-import copy, os, subprocess, sys, unittest
+import copy, json, os, shutil, subprocess, sys, unittest
+from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -19,7 +20,7 @@ class Runner(unittest.TestCase):
     @unittest.skipIf(CHILD, "dang chay trong tien trinh con")
     def test_headless_page_logic(self):
         env = dict(os.environ, AUTOSTUDIO_FAKE_TK="1")
-        r = subprocess.run([sys.executable, "-m", "unittest", "test_edit_lanes_ui.Headless", "test_edit_lanes_ui.KeysAndZoom", "test_edit_lanes_ui.TimelineTailAndWheel", "test_edit_lanes_ui.PreviewFrames", "test_edit_lanes_ui.PreviewGuidesAndLink", "test_edit_lanes_ui.ImeSwitch", "test_edit_lanes_ui.ArrowsAndStart", "test_edit_lanes_ui.ClearAndImport", "-v"], cwd=HERE, env=env, capture_output=True, text=True, timeout=300)
+        r = subprocess.run([sys.executable, "-m", "unittest", "test_edit_lanes_ui.Headless", "test_edit_lanes_ui.KeysAndZoom", "test_edit_lanes_ui.TimelineTailAndWheel", "test_edit_lanes_ui.PreviewFrames", "test_edit_lanes_ui.PreviewGuidesAndLink", "test_edit_lanes_ui.ImeSwitch", "test_edit_lanes_ui.ArrowsAndStart", "test_edit_lanes_ui.ClearAndImport", "test_edit_lanes_ui.AutosaveAndExit", "test_edit_lanes_ui.UiBits", "-v"], cwd=HERE, env=env, capture_output=True, text=True, timeout=300)
         self.assertEqual(r.returncode, 0, r.stdout[-3000:] + r.stderr[-3000:])
 
 
@@ -812,7 +813,7 @@ if CHILD:
 
 
     class ArrowsAndStart(unittest.TestCase):
-        """← → dich vach phat tung khung (Shift: 1 giay), C ve dau ban dung."""
+        """← → dich vach phat 10 khung (nhu CapCut; Shift: dung 1 khung), C ve dau ban dung."""
         def page(self, focus=None, t=1.5):
             pg = make()
             pg.t = t
@@ -823,37 +824,45 @@ if CHILD:
             pg.play_start = pg.play_token = None
             return pg
 
-        def test_left_right_move_one_frame_and_stay_on_the_frame_grid(self):
+        def test_plain_arrow_moves_ten_frames_and_stays_on_the_frame_grid(self):
             for focus in (None, W("Canvas"), W("Button"), W("Tk")):
                 pg = self.page(focus, 1.5)
                 self.assertEqual(pg._global_key(key("Right", "", 0)), "break")
-                self.assertAlmostEqual(pg.t, 1.5 + 1 / 30, places=6)
+                self.assertAlmostEqual(pg.t, 1.5 + 10 / 30, places=6)
                 pg._global_key(key("Left", "", 0))
                 pg._global_key(key("Left", "", 0))
-                self.assertAlmostEqual(pg.t, 1.5 - 1 / 30, places=6)
+                self.assertAlmostEqual(pg.t, 1.5 - 10 / 30, places=6)
                 self.assertEqual(pg.scale.get(), pg.t)
             pg = self.page(W(), 1.512)                                       # lech luoi -> roi dung len khung
             pg._global_key(key("Right", "", 0))
             self.assertAlmostEqual(pg.t * 30, round(pg.t * 30), places=6)
 
-        def test_shift_moves_a_second_and_edges_clamp(self):
+        def test_shift_nudges_exactly_one_frame_and_edges_clamp(self):
             pg = self.page(W(), 5.)
             pg._global_key(key("Right", "", 1))
-            self.assertAlmostEqual(pg.t, 6.)
+            self.assertAlmostEqual(pg.t, 5. + 1 / 30, places=6)
             pg._global_key(key("Left", "", 1))
             pg._global_key(key("Left", "", 1))
-            self.assertAlmostEqual(pg.t, 4.)
+            self.assertAlmostEqual(pg.t, 5. - 1 / 30, places=6)
+            pg.jump_frames = 25                                              # chinh trong "Khung hinh va FPS"
+            pg._global_key(key("Right", "", 0))
+            self.assertAlmostEqual(pg.t, 5. - 1 / 30 + 25 / 30, places=6)
+            self.assertEqual(pg.jump_frames_now(), 25)
+            pg.jump_frames = "rac"
+            self.assertEqual(pg.jump_frames_now(), 10)
+            pg.jump_frames = 99999
+            self.assertEqual(pg.jump_frames_now(), pg.JUMP_MAX)
             pg = self.page(W(), .01)
             pg._global_key(key("Left", "", 0))
             self.assertEqual(pg.t, 0.)
             pg = self.page(W(), 119.99)
-            pg._global_key(key("Right", "", 1))
+            pg._global_key(key("Right", "", 0))
             self.assertEqual(pg.t, 120.)
 
         def test_holding_the_key_keeps_stepping(self):
             pg = self.page(W(), 0.)
             for _ in range(45):
-                pg._global_key(key("Right", "", 0))
+                pg._global_key(key("Right", "", 1))
             self.assertAlmostEqual(pg.t, 1.5, places=6)
 
         def test_fields_sliders_and_modifiers_keep_their_own_arrows(self):
@@ -894,6 +903,150 @@ if CHILD:
                                  ("Left", 4, None), ("c", 0, "to_start"), ("C", 0, "to_start"), ("c", 4, None)):
                 self.assertEqual(TLm.key_action(ks, "", st, True), want, (ks, st))
 
+
+    class AutosaveAndExit(unittest.TestCase):
+        """Thoat app luc dang xuat / chua luu khong mat ban dung: tu luu, nap lai khi mo app, hop thoai thoat khong chan."""
+        def setUp(self):
+            import tempfile
+            self.home = Path(tempfile.mkdtemp())
+            self.old_home = os.environ.get("HOME"), os.environ.get("USERPROFILE")
+            os.environ["HOME"] = os.environ["USERPROFILE"] = str(self.home)
+            self.addCleanup(self.restore_env)
+            self.addCleanup(shutil.rmtree, str(self.home), True)
+
+        def restore_env(self):
+            for k, v in zip(("HOME", "USERPROFILE"), self.old_home):
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
+
+        def page(self, ready=True):
+            pg = make()
+            pg.rendering, pg.aligning, pg.scan_token = False, False, None
+            pg.src_path = "/old/file.autoedit.json"
+            pg._auto_zoom = lambda: None
+            pg.winfo_viewable = lambda: True
+            pg._auto_ready, pg._auto_sig, pg._restored = ready, None, False
+            pg.cancel = None
+            return pg
+
+        def test_writes_only_when_changed_and_roundtrips(self):
+            pg = self.page()
+            f = pg.autosave_file()
+            self.assertTrue(pg.autosave_now())
+            self.assertTrue(f.is_file())
+            self.assertFalse(pg.autosave_now())                              # khong doi -> khong ghi lai
+            d = json.loads(f.read_text(encoding="utf-8"))
+            self.assertEqual((d["version"], d["src"], len(d["clips"]), len(d["layers"])), (1, "/old/file.autoedit.json", 2, 4))
+            pg.p["layers"].append(dict(kind="text", text="moi", start=0, end=1, x=.5, y=.5, size=.05, font="Be Vietnam Pro"))
+            self.assertTrue(pg.autosave_now())
+            self.assertEqual(len(json.loads(f.read_text(encoding="utf-8"))["layers"]), 5)
+
+        def test_restore_after_restart_brings_the_project_back_even_if_never_saved(self):
+            first = self.page()
+            first.autosave_now()
+            second = self.page(ready=False)
+            second.p = {"clips": [], "audio": [], "layers": [], "size": first.p["size"], "fps": 30, "source_gain": .25}
+            second.message = Var("")
+            self.assertTrue(second.restore_autosave())
+            self.assertEqual(second.p["clips"], first.p["clips"])
+            self.assertEqual(second.p["layers"], first.p["layers"])
+            self.assertNotIn("version", second.p)                            # khong de «version» lot vao ban dung (se vo luu / sao luu)
+            self.assertNotIn("src", second.p)
+            self.assertEqual(second.src_path, "/old/file.autoedit.json")
+            self.assertTrue(second.dirty)
+            self.assertIn("đang làm dở", second.message.get())
+            self.assertEqual(second._doc()["version"], 1)
+
+        def test_restore_does_not_overwrite_a_project_already_open_and_archives_the_old_one(self):
+            first = self.page()
+            first.autosave_now()
+            other = self.page()                                              # app mo ra da co ban dung khac (vd gui tu SmartCut)
+            other._auto_ready, other._restored, other._auto_sig = True, False, None
+            other.p["clips"] = other.p["clips"][:1]
+            self.assertFalse(other.restore_autosave())
+            self.assertTrue(other.autosave_now())
+            import appinfo
+            kept = list((self.home / appinfo.DATA_DIR / "edit_backups").glob("Ban-dung-truoc-*.autoedit.json"))
+            self.assertEqual(len(kept), 1)
+            self.assertEqual(len(json.loads(kept[0].read_text(encoding="utf-8"))["clips"]), 2)
+            self.assertEqual(len(json.loads(other.autosave_file().read_text(encoding="utf-8"))["clips"]), 1)
+
+        def test_an_emptied_project_is_not_resurrected(self):
+            pg = self.page()
+            pg.autosave_now()
+            self.assertTrue(pg.autosave_file().is_file())
+            pg.p["clips"], pg.p["audio"], pg.p["layers"] = [], [], []
+            self.assertFalse(pg.autosave_now())
+            self.assertFalse(pg.autosave_file().exists())
+            fresh = self.page(ready=False)
+            fresh.p["clips"], fresh.p["audio"], fresh.p["layers"] = [], [], []
+            self.assertFalse(fresh.restore_autosave())
+
+        def test_empty_page_before_restore_never_deletes_the_saved_project(self):
+            pg = self.page()
+            pg.autosave_now()
+            blank = self.page(ready=False)
+            blank.p["clips"], blank.p["audio"], blank.p["layers"] = [], [], []
+            blank.autosave_now()                                             # chua nap lai ma da goi (vd dong som): khong duoc xoa
+            self.assertTrue(blank.autosave_file().is_file())
+
+        def test_corrupt_or_foreign_autosave_is_ignored(self):
+            pg = self.page(ready=False)
+            pg.p["clips"], pg.p["audio"], pg.p["layers"] = [], [], []
+            f = pg.autosave_file()
+            f.parent.mkdir(parents=True)
+            f.write_text("{hong", encoding="utf-8")
+            with self.assertRaises(Exception):
+                pg.restore_autosave()
+            f.write_text(json.dumps({"version": 1, "size": "khong co", "clips": [], "audio": [], "layers": []}), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                pg.restore_autosave()
+
+        def test_closing_while_rendering_saves_first_and_only_asks_to_stop(self):
+            pg = self.page()
+            pg.rendering = True
+            with mock.patch.object(edit_tab.messagebox, "askyesno", return_value=False) as ask:
+                self.assertFalse(pg.can_close())
+                self.assertEqual(ask.call_count, 1)
+            self.assertTrue(pg.autosave_file().is_file())                    # dang xuat ma thoat: ban dung da nam tren o dia
+            with mock.patch.object(edit_tab.messagebox, "askyesno", return_value=True):
+                self.assertTrue(pg.can_close())
+
+        def test_closing_an_unsaved_project_does_not_nag_and_keeps_it(self):
+            pg = self.page()
+            pg.dirty = True
+            with mock.patch.object(edit_tab.messagebox, "askyesno") as ask, mock.patch.object(edit_tab.messagebox, "askyesnocancel") as ask2, mock.patch.object(edit_tab.messagebox, "showinfo") as info:
+                self.assertTrue(pg.can_close())
+            self.assertEqual((ask.call_count, ask2.call_count, info.call_count), (0, 0, 0))
+            self.assertTrue(pg.autosave_file().is_file())
+
+        def test_shutdown_saves_and_stops_running_work(self):
+            import threading
+            pg = self.page()
+            pg.cancel, pg.scan_token = threading.Event(), threading.Event()
+            pg.shutdown()
+            self.assertTrue(pg.cancel.is_set() and pg.scan_token.is_set())
+            self.assertTrue(pg.autosave_file().is_file())
+
+        def test_export_start_saves_the_project(self):
+            pg = self.page()
+            pg.ff = lambda: "ffmpeg"
+            pg.stop_btn = mock.MagicMock()
+            pg._bar_show = lambda *a: None
+            with mock.patch.object(edit_tab.threading, "Thread"):
+                pg.run_export("/tmp/out.mp4", {"encoder": "Chỉ CPU"})
+            self.assertTrue(pg.autosave_file().is_file())
+
+        def test_a_loaded_project_can_be_saved_and_backed_up_again(self):
+            pg = self.page()
+            f = self.home / "x.autoedit.json"
+            f.write_text(json.dumps(pg._doc()), encoding="utf-8")
+            pg._load_path(f)
+            self.assertNotIn("version", pg.p)
+            self.assertEqual(pg._doc()["version"], 1)
+            self.assertIsNotNone(pg._backup_project())                       # truoc day loi am tham sau khi mo ban da luu (version bi nhan doi)
 
     class ClearAndImport(unittest.TestCase):
         def page(self):
@@ -950,96 +1103,253 @@ if CHILD:
             self.assertEqual(ask.call_count, 0)
             self.assertTrue(pg.p["clips"])
 
-        def cuts(self, pg, mode, **kw):
+        def home(self):
+            import tempfile
+            d = tempfile.mkdtemp(prefix="home-")
+            self.addCleanup(shutil.rmtree, d, True)
+            patcher = mock.patch.dict(os.environ, {"HOME": d, "USERPROFILE": d})
+            patcher.start()
+            self.addCleanup(patcher.stop)
+            return Path(d)
+
+        def backups(self, home):
+            import appinfo
+            return sorted((home / appinfo.DATA_DIR / "edit_backups").glob("Ban-dung-truoc-*.autoedit.json")) if (home / appinfo.DATA_DIR / "edit_backups").is_dir() else []
+
+        def cuts(self, pg):
             new = [dict(path="/y/c1.mp4", **{"in": 0., "out": 10.}, max=30., audio=True), dict(path="/y/c2.mp4", **{"in": 5., "out": 15.}, max=30., audio=True)]
             import edit_align
             with mock.patch.object(edit_align, "cuts_to_clips", return_value=new), mock.patch.object(core, "probe", return_value=dict(audio=True, dur=20., size=None)):
-                return pg.import_cuts([("a", 0, 10)], "/y/n.wav", [dict(text="moi", start=0., end=2.)], None, mode=mode, **kw)
+                return pg.import_cuts([("a", 0, 10)], "/y/n.wav", [dict(text="moi", start=0., end=2.)], None)
 
-        def test_cuts_append_moves_voice_and_subs_to_the_join(self):
-            pg = self.voiced()                                                  # 2 clip = 16 giay
-            self.assertTrue(self.cuts(pg, "append"))
-            self.assertEqual(len(pg.p["clips"]), 4)
-            nar = [a for a in pg.p["audio"] if a["path"] == "/y/n.wav"][0]
-            self.assertEqual((nar["start"], nar["end"]), (16., 36.))            # truoc day: tu giay 0 chong len giong cu
-            sub = [l for l in pg.p["layers"] if l.get("text") == "moi"][0]
-            self.assertEqual((sub["start"], sub["end"]), (16., 18.))
-            old = [a for a in pg.p["audio"] if a["path"] == "/x/v1.wav"][0]
-            self.assertEqual((old["start"], old["end"]), (0., 20.))
-            self.assertEqual(pg.p["source_gain"], 0.)
-
-        def test_cuts_replace_starts_over_and_keeps_canvas(self):
+        def test_second_cuts_import_is_a_new_project_not_appended_or_overlapped(self):
+            home = self.home()
             pg = self.voiced()
             pg.p["fps"] = 24
-            self.assertTrue(self.cuts(pg, "replace"))
-            self.assertEqual([c["path"] for c in pg.p["clips"]], ["/y/c1.mp4", "/y/c2.mp4"])
+            self.assertTrue(self.cuts(pg))
+            self.assertEqual([c["path"] for c in pg.p["clips"]], ["/y/c1.mp4", "/y/c2.mp4"])           # khong con clip cu
             self.assertEqual([a["path"] for a in pg.p["audio"]], ["/y/n.wav"])
-            self.assertEqual(pg.p["audio"][0]["start"], 0.)
-            self.assertEqual([l["text"] for l in pg.p["layers"]], ["moi"])
+            self.assertEqual((pg.p["audio"][0]["start"], pg.p["audio"][0]["end"]), (0., 20.))
+            self.assertEqual([l["text"] for l in pg.p["layers"]], ["moi"])                                # khong con anh / chu cu
             self.assertEqual(pg.p["fps"], 24)
-            pg.do_undo()                                                        # lo tay: Ctrl+Z lay lai ban cu
-            self.assertEqual(len(pg.p["clips"]), 2)
-            self.assertEqual(pg.p["clips"][0]["path"], "/x/a.mp4")
+            self.assertEqual(pg.p["source_gain"], 0.)
+            self.assertIn("MỚI", pg.message.get())
+            saved = self.backups(home)
+            self.assertEqual(len(saved), 1)                                                                # ban cu duoc luu tu dong
+            old = json.loads(saved[0].read_text(encoding="utf-8"))
+            self.assertEqual([c["path"] for c in old["clips"]], ["/x/a.mp4", "/x/b.mp4"])
+            self.assertEqual(old["audio"][0]["path"], "/x/v1.wav")
+            pg.do_undo()                                                                                   # va Ctrl+Z lay lai
+            self.assertEqual([c["path"] for c in pg.p["clips"]], ["/x/a.mp4", "/x/b.mp4"])
 
-        def test_cuts_ask_only_when_there_is_already_video(self):
-            pg = self.voiced()
-            with mock.patch.object(pg, "_ask_import_mode", return_value=None, create=True) as ask:
-                pg._ask_import_mode = ask
-                self.assertFalse(self.cuts(pg, None))
-            self.assertEqual(ask.call_count, 1)
-            self.assertEqual(len(pg.p["clips"]), 2)                             # Huy -> khong doi gi
-            self.assertEqual(pg.undo, [])
+        def test_cuts_into_an_empty_page_makes_no_backup(self):
+            home = self.home()
             pg = self.page()
-            pg.p["clips"] = []
-            pg._ask_import_mode = mock.Mock(return_value="append")
-            self.assertTrue(self.cuts(pg, None))
-            self.assertEqual(pg._ask_import_mode.call_count, 0)                 # ban dung chua co video: khong hoi
+            pg.p["clips"], pg.p["audio"], pg.p["layers"] = [], [], []
+            self.assertTrue(self.cuts(pg))
+            self.assertEqual(self.backups(home), [])
+            self.assertEqual(len(pg.p["clips"]), 2)
+            self.assertNotIn("MỚI", pg.message.get())
 
-        def voice(self, pg, mode, cues=True):
+        def test_backups_keep_only_the_latest_twelve(self):
+            home = self.home()
+            import appinfo
+            folder = home / appinfo.DATA_DIR / "edit_backups"
+            folder.mkdir(parents=True)
+            for i in range(15):
+                (folder / ("Ban-dung-truoc-20200101-0000%02d.autoedit.json" % i)).write_text("{}")
+            pg = self.voiced()
+            self.assertIsNotNone(pg._backup_project())
+            names = [f.name for f in self.backups(home)]
+            self.assertEqual(len(names), 12)
+            self.assertNotIn("Ban-dung-truoc-20200101-000000.autoedit.json", names)
+
+        def test_backup_failure_does_not_block_the_import(self):
+            pg = self.voiced()
+            with mock.patch.object(os, "replace", side_effect=OSError("disk day")):
+                self.assertTrue(self.cuts(pg))
+            self.assertEqual(len(pg.p["clips"]), 2)
+
+        def voice(self, pg, cues=True):
             with mock.patch.object(core, "probe", return_value=dict(audio=True, dur=8., size=None)):
-                return pg.import_tts("/y/t.wav", [dict(text="moi", start=0., end=3.)] if cues else None, None, mode=mode)
+                return pg.import_tts("/y/t.wav", [dict(text="moi", start=0., end=3.)] if cues else None, None)
 
-        def test_tts_second_import_asks_and_append_goes_after_the_old_voice(self):
+        def test_second_voice_replaces_old_voice_and_subs_but_keeps_video_and_manual_layers(self):
+            home = self.home()
             pg = self.voiced()
-            pg._ask_import_mode = mock.Mock(return_value="append")
-            self.assertTrue(self.voice(pg, None))
-            self.assertEqual(pg._ask_import_mode.call_count, 1)
-            new = [a for a in pg.p["audio"] if a["path"] == "/y/t.wav"][0]
-            self.assertEqual((new["start"], new["end"]), (20., 28.))
-            sub = [l for l in pg.p["layers"] if l.get("text") == "moi"][0]
-            self.assertEqual((sub["start"], sub["end"]), (20., 23.))
-            self.assertEqual(len(pg.p["clips"]), 2)
-
-        def test_tts_replace_drops_old_voice_and_subs_but_keeps_video_and_other_layers(self):
-            pg = self.voiced()
-            self.assertTrue(self.voice(pg, "replace"))
-            self.assertEqual([a["path"] for a in pg.p["audio"]], ["/y/t.wav"])
-            self.assertEqual(pg.p["audio"][0]["start"], 0.)
+            self.assertTrue(self.voice(pg))
+            self.assertEqual([a["path"] for a in pg.p["audio"]], ["/y/t.wav"])                             # khong noi tiep, khong chong
+            self.assertEqual((pg.p["audio"][0]["start"], pg.p["audio"][0]["end"]), (0., 8.))
             kinds = sorted((l["kind"], l.get("text")) for l in pg.p["layers"])
-            self.assertEqual(kinds, [("image", None), ("text", "moi"), ("text", "tay")])       # chu them tay + anh van con
+            self.assertEqual(kinds, [("image", None), ("text", "moi"), ("text", "tay")])                  # chu them tay + anh van con
             self.assertEqual(len(pg.p["clips"]), 2)
+            self.assertEqual(len(self.backups(home)), 1)
+            pg.do_undo()
+            self.assertEqual(pg.p["audio"][0]["path"], "/x/v1.wav")
 
-        def test_tts_first_voice_into_a_video_only_project_does_not_ask(self):
+        def test_first_voice_into_a_video_only_project_is_just_added(self):
+            home = self.home()
             pg = self.page()
             pg.p["audio"] = [a for a in pg.p["audio"] if a.get("role") != "voice"]
-            pg._ask_import_mode = mock.Mock(return_value=None)
-            self.assertTrue(self.voice(pg, None))
-            self.assertEqual(pg._ask_import_mode.call_count, 0)
+            self.assertTrue(self.voice(pg))
             self.assertEqual(pg.p["audio"][-1]["start"], 0.)
-
-        def test_tts_cancel_changes_nothing(self):
-            pg = self.voiced()
-            before = copy.deepcopy(pg.p)
-            pg._ask_import_mode = mock.Mock(return_value=None)
-            self.assertFalse(self.voice(pg, None))
-            self.assertEqual(pg.p, before)
-            self.assertEqual(pg.undo, [])
+            self.assertEqual(self.backups(home), [])
+            self.assertEqual(len(pg.p["audio"]), 3)                                                         # 2 lop san co + giong moi
 
         def test_toolbar_and_menu_have_the_clear_button(self):
             with open(edit_tab.__file__, encoding="utf-8") as fh:
                 src = fh.read()
             self.assertIn('"✕ Xóa bản dựng",self.clear_project', src)
             self.assertIn('("Bản dựng mới (xóa hết)…",self.clear_project)', src)
+
+
+    class UiBits(unittest.TestCase):
+        """Chu moi mac dinh NGUYEN, thanh keo Do mo (mot buoc Ctrl+Z), khung chu kieu CapCut co nut o 4 goc, lop chong nhau co hang rieng thoang."""
+        def page(self):
+            pg = make(True)
+            pg.fields = {n: Var("") for n in ("opacity", "strength", "size", "text", "font", "look")}
+            pg.slide_vars = {"opacity": Var(100.), "strength": Var(16.)}
+            pg.draw = mock.MagicMock()
+            pg.refresh = mock.MagicMock()
+            return pg
+
+        def test_new_text_is_plain_white_without_outline_shadow_or_box(self):
+            self.assertEqual(core.PLAIN_LOOK, "Chữ thường")
+            self.assertEqual(core.palette(core.PLAIN_LOOK), ("#ffffff", None, None, False))
+            pg = make()
+            pg.layer = mock.MagicMock()
+            with mock.patch.object(edit_tab.edit_ask, "ask_text", return_value="Xin chào"):
+                pg.add_text()
+            kind, data = pg.layer.call_args.args[:2]
+            self.assertEqual((kind, data["text"], data["look"]), ("text", "Xin chào", core.PLAIN_LOOK))
+            pg.layer.reset_mock()
+            with mock.patch.object(edit_tab.edit_ask, "ask_text", return_value=None):
+                pg.add_text()
+            pg.layer.assert_not_called()
+
+        def test_opacity_slider_applies_live_and_one_drag_is_one_undo_step(self):
+            pg = self.page()
+            pg.sel = ("layers", 0)
+            o = pg.p["layers"][0]
+            for v in (90., 70., 55.):
+                pg.slide_vars["opacity"].set(v)
+                pg.slider_live("opacity")
+            self.assertEqual(o["opacity"], .55)
+            self.assertEqual(pg.fields["opacity"].get(), "55")
+            self.assertEqual(len(pg.undo), 1)
+            self.assertTrue(pg.draw.called)
+            pg.refresh.assert_not_called()
+            pg.slider_done("opacity")
+            pg.refresh.assert_called_once()
+            pg.slide_vars["opacity"].set(40.)
+            pg.slider_live("opacity")
+            self.assertEqual(len(pg.undo), 2)                                              # lan keo thu hai: buoc hoan tac rieng
+            pg.do_undo()
+            self.assertEqual(pg.p["layers"][0]["opacity"], .55)
+            pg.do_undo()
+            self.assertNotIn("opacity", pg.p["layers"][0])
+
+        def test_slider_back_to_100_removes_opacity_and_unchanged_value_does_nothing(self):
+            pg = self.page()
+            pg.sel = ("layers", 0)
+            pg.p["layers"][0]["opacity"] = .5
+            pg.slide_vars["opacity"].set(50.)
+            pg.slider_live("opacity")
+            self.assertEqual(pg.undo, [])
+            pg.slide_vars["opacity"].set(100.)
+            pg.slider_live("opacity")
+            self.assertNotIn("opacity", pg.p["layers"][0])
+
+        def test_filling_the_inspector_does_not_count_as_a_drag(self):
+            pg = self.page()
+            pg.sel = ("layers", 0)
+            pg._filling = True
+            pg.slide_vars["opacity"].set(30.)
+            pg.slider_live("opacity")
+            self.assertEqual(pg.undo, [])
+            self.assertNotIn("opacity", pg.p["layers"][0])
+
+        def test_blur_strength_slider_and_wrong_kind_ignored(self):
+            pg = self.page()
+            pg.sel = ("layers", 2)
+            pg.slide_vars["strength"].set(30.)
+            pg.slider_live("strength")
+            self.assertEqual(pg.p["layers"][2]["strength"], 30)
+            pg.sel = ("layers", 2)
+            pg.slide_vars["opacity"].set(50.)
+            pg.slider_live("opacity")                                                      # che mo khong co do mo lop
+            self.assertNotIn("opacity", pg.p["layers"][2])
+            pg.sel = ("clips", 0)
+            pg.slide_vars["strength"].set(5.)
+            pg.slider_live("strength")
+            self.assertEqual(pg.p["layers"][2]["strength"], 30)
+
+        def test_selected_text_frame_has_a_thin_white_line_and_round_handles_on_four_corners(self):
+            pg = PreviewGuidesAndLink().subs(True)
+            pg.sel = ("layers", 3)
+            pg.draw(False)
+            calls = pg.preview.calls
+            frame = [c for c in calls if c[0] == "create_rectangle" and c[2].get("outline") == "#ffffff"]
+            self.assertTrue(frame)
+            self.assertEqual(frame[-1][2].get("width"), 1)
+            dots = [c for c in calls if c[0] == "create_oval" and c[2].get("fill") == "#ffffff"]
+            self.assertEqual(len(dots), 4)
+
+        def test_dragging_any_corner_outwards_makes_the_text_bigger_and_inwards_smaller(self):
+            helper = PreviewGuidesAndLink()
+            for sx, sy in ((1, 1), (-1, -1), (1, -1), (-1, 1)):
+                pg = helper.subs(False)
+                pg.sel = ("layers", 3)                                                    # da chon san: ba goc con lai moi la nut
+                j, (x, y, x2, y2) = pg.boxes[-1]
+                cx, cy = (x2 if sx > 0 else x), (y2 if sy > 0 else y)
+                before = pg.p["layers"][3]["size"]
+                pg.p_press(mock.Mock(x=cx, y=cy))
+                self.assertEqual(pg.drag[4], (sx, sy), (sx, sy))
+                pg.p_motion(mock.Mock(x=cx + sx * 10, y=cy + sy * 10))
+                self.assertGreater(pg.p["layers"][3]["size"], before, (sx, sy))
+                pg.p_motion(mock.Mock(x=cx - sx * 10, y=cy - sy * 10))
+                self.assertLess(pg.p["layers"][3]["size"], before, (sx, sy))
+                pg.release(mock.Mock())
+
+        def test_only_bottom_right_corner_is_a_handle_until_the_layer_is_selected(self):
+            helper = PreviewGuidesAndLink()
+            pg = helper.subs(False)
+            pg.sel = ("layers", 0)                                                         # dang chon lop khac
+            j, (x, y, x2, y2) = pg.boxes[-1]
+            pg.p_press(mock.Mock(x=x, y=y))
+            self.assertFalse(pg.drag[4])                                                   # bam goc tren-trai cua lop chua chon: de di chuyen
+            pg.release(mock.Mock())
+            pg.sel = ("layers", 3)
+            pg.p_press(mock.Mock(x=x2, y=y2))
+            self.assertEqual(pg.drag[4], (1, 1))                                           # goc duoi-phai luon la nut doi kich thuoc nhu cu
+
+        def test_overlapping_layers_get_their_own_roomy_rows(self):
+            lay1 = TLm.lane_layout(400)
+            for kw in (dict(audio_rows=3), dict(image_rows=3), dict(blur_rows=2), dict(text_rows=3)):
+                lay = TLm.lane_layout(TLm.min_height(**kw), **kw)
+                i = {"audio_rows": 4, "image_rows": 1, "blur_rows": 2, "text_rows": 3}[next(iter(kw))]
+                rows = next(iter(kw.values()))
+                self.assertGreaterEqual(lay[i][1], TLm.MINS[i] + TLm.ROW_STEP * (rows - 1))
+            self.assertGreaterEqual(TLm.ROW_STEP, 22)
+            pg = make()
+            pg.p["layers"] += [dict(kind="text", text="chong %d" % k, start=1, end=4, x=.5, y=.8, size=.05, font="Be Vietnam Pro") for k in range(2)]
+            pg.draw_timeline()
+            tb = [b for b in pg.tboxes if b[0][0] == "layers" and pg.p["layers"][b[0][1]]["kind"] == "text"]
+            heights = sorted(set(round(b[4] - b[2]) for b in tb))
+            self.assertTrue(min(heights) >= 16, heights)                                   # thanh cua hang con cao >= 16 px (khong con 7 px dinh sat)
+            tops = sorted(set(b[2] for b in tb))
+            self.assertGreaterEqual(len(tops), 2)
+            self.assertGreaterEqual(min(b - a for a, b in zip(tops, tops[1:])) - heights[0], 2)      # co khe giua hai hang con
+
+        def test_font_picker_picks_by_click_and_calls_apply(self):
+            import edit_fontpick
+            var = Var("Anton")
+            calls = []
+            fp = edit_fontpick.FontPicker(mock.MagicMock(), var, ["Anton", "Oswald", "Arial"], files={"Anton": "/x/anton.ttf"}, command=lambda: calls.append(var.get()))
+            fp.pop = mock.MagicMock()
+            fp.pick("Oswald")
+            self.assertEqual((var.get(), calls), ("Oswald", ["Oswald"]))
+            self.assertIsNone(fp.pop)
 
 
 if __name__ == "__main__":

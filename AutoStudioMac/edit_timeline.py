@@ -24,12 +24,23 @@ BUCKET = .5                                   # giay: cac khung gan nhau dung ch
 MAX_THUMBS = 900
 
 
-def lane_layout(height, audio_rows=1, image_rows=1):
-    """[(y, cao)] cho 5 hang, chia deu phan con lai theo ti le; hang video va am thanh cao hon de thay hinh / song am.
-    audio_rows > 1 (cac cau giong chong nhau xep nhieu hang) thi hang am thanh cao them cho vua."""
+ROW_STEP = 24                                 # moi hang con them vao mot lan: cao them chung nay (than thanh ~20 px + khe 3 px) -> lop chong nhau tach thanh hang RIENG thoang, de bam / keo / chon (kieu CapCut)
+MAX_ROWS = 3                                  # toi da bay nhieu hang con trong mot lan (qua nua thi doan vao hang ket thuc som nhat)
+
+
+def _lane_mins(audio_rows, image_rows, blur_rows, text_rows):
     mins = list(MINS)
-    mins[4] += 12 * (max(1, int(audio_rows)) - 1)
-    mins[1] += 11 * (max(1, int(image_rows)) - 1)
+    mins[1] += ROW_STEP * (max(1, int(image_rows)) - 1)
+    mins[2] += ROW_STEP * (max(1, int(blur_rows)) - 1)
+    mins[3] += ROW_STEP * (max(1, int(text_rows)) - 1)
+    mins[4] += ROW_STEP * (max(1, int(audio_rows)) - 1)
+    return mins
+
+
+def lane_layout(height, audio_rows=1, image_rows=1, blur_rows=1, text_rows=1):
+    """[(y, cao)] cho 5 hang, chia deu phan con lai theo ti le; hang video va am thanh cao hon de thay hinh / song am.
+    Lop chong nhau xep nhieu hang con (am thanh, anh / video chong, che mo, chu) thi hang do cao them cho moi hang con (ROW_STEP)."""
+    mins = _lane_mins(audio_rows, image_rows, blur_rows, text_rows)
     avail = max(sum(mins), int(height) - RULER - 1)
     extra = avail - sum(mins)
     total = sum(WEIGHTS)
@@ -42,12 +53,9 @@ def lane_layout(height, audio_rows=1, image_rows=1):
     return out
 
 
-def min_height(audio_rows=1, image_rows=1):
+def min_height(audio_rows=1, image_rows=1, blur_rows=1, text_rows=1):
     """Chieu cao canvas toi thieu de du cho cac hang (khong tinh phan gian ra)."""
-    mins = list(MINS)
-    mins[4] += 12 * (max(1, int(audio_rows)) - 1)
-    mins[1] += 11 * (max(1, int(image_rows)) - 1)
-    return RULER + 1 + sum(mins)
+    return RULER + 1 + sum(_lane_mins(audio_rows, image_rows, blur_rows, text_rows))
 
 
 def stack_rows(spans, max_rows=2):

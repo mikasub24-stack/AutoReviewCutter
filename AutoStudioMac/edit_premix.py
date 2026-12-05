@@ -12,6 +12,7 @@ import subprocess
 import tempfile
 import threading
 import time
+import struct
 import uuid
 import wave
 from concurrent.futures import ThreadPoolExecutor
@@ -99,6 +100,35 @@ def _decode_group(ff, paths, chain, td, cancel):
     return res
 
 
+WAV_BIG = 3_800_000_000       # tu ngan nay tro len ghi RF64: tep WAV thuong chi toi 4 GB (~6,2 gio stereo 48 kHz)
+
+
+class _Wav64:
+    """WAV RF64 (kich thuoc 64 bit) cho ban tron voice dai hon ~6 gio; ffmpeg doc RF64 binh thuong. Cung giao dien `wave` du dung o day."""
+
+    def __init__(self, path):
+        self.f, self.n = open(path, "wb"), 0
+        self.f.write(self.header(0))
+
+    @staticmethod
+    def header(n):
+        h = b"RF64" + struct.pack("<I", 0xFFFFFFFF) + b"WAVE"
+        h += b"ds64" + struct.pack("<IQQQI", 28, 72 + n, n, n // 4, 0)
+        h += b"fmt " + struct.pack("<IHHIIHH", 16, 1, 2, SR, SR * 4, 4, 16)
+        return h + b"data" + struct.pack("<I", 0xFFFFFFFF)
+
+    def writeframesraw(self, data):
+        self.f.write(data)
+        self.n += len(data)
+
+    def close(self):
+        if self.f.closed:
+            return
+        self.f.seek(0)
+        self.f.write(self.header(self.n))
+        self.f.close()
+
+
 class _Mix:
     """Cong don (float32, xen ke L/R) theo gio bat dau; day phan da xong xuong WAV."""
 
@@ -148,10 +178,13 @@ def premix(ff, layers, dur, out_wav, cancel=None, notify=lambda s: None):
             items.append((st, te, a))
     items.sort(key=lambda x: x[0])
     part = str(out_wav) + ".part"
-    w = wave.open(part, "wb")
-    w.setnchannels(2)
-    w.setsampwidth(2)
-    w.setframerate(SR)
+    if need >= WAV_BIG:
+        w = _Wav64(part)
+    else:
+        w = wave.open(part, "wb")
+        w.setnchannels(2)
+        w.setsampwidth(2)
+        w.setframerate(SR)
     mix = _Mix(w)
     pool = ThreadPoolExecutor(max_workers=max(1, min(8, os.cpu_count() or 2)))
     td = tempfile.mkdtemp(prefix="premix_", dir=os.path.dirname(os.path.abspath(out_wav)))

@@ -22,15 +22,16 @@ HW = ("nvenc", "qsv", "amf")
 MIN_DURATION = 120.                   # ngan hon thi khong dang chia (chi phi ghep + khoi dong)
 SEG_MIN = 60.                         # moi khoang it nhat bay nhieu giay
 SIMPLE = {"text", "blur", "image"}    # cac loai lop khong co trang thai theo thoi gian
+CHUNK_AT = 100                        # nhieu hon bay nhieu clip hinh thi MOT lenh ffmpeg khong chiu noi (mo het cung luc, dong lenh Windows <= ~32k ky tu) -> chia theo cum clip
+CHUNK_CLIPS = 30                      # moi cum toi da bay nhieu clip
 
 
 class ParallelFailed(RuntimeError):
     """Xuat song song khong thanh -> quay ve cach cu (mot lenh)."""
 
 
-def eligible(p, opts):
-    if not opts:
-        return False
+def layers_ok(p):
+    """Cac lop chi la chu / che mo / anh tinh va khong co doan duoi keo dai qua video: cat o bat ky moc nao cung khong lech."""
     if R.length(p) - R.base_length(p) > .02:                     # co doan duoi keo dai qua video (tpad)
         return False
     for o in p.get("layers", []):
@@ -40,6 +41,39 @@ def eligible(p, opts):
         if k == "image" and (R.has_anim(o) or str(o.get("path", "")).lower().endswith((".gif", ".apng"))):
             return False
     return True
+
+
+def eligible(p, opts):
+    return bool(opts) and layers_ok(p)
+
+
+def need_chunks(p, opts=None):
+    """Ban dung co nhieu clip hinh hon gioi han mot lenh -> bat buoc xuat theo cum clip."""
+    return len(p.get("clips", [])) > int((opts or {}).get("chunk_at") or CHUNK_AT)
+
+
+def clip_windows(p, per=CHUNK_CLIPS):
+    """Cac khoang [a, b) cat DUNG tai ranh gioi clip, moi khoang toi da `per` clip. Thoi gian cong don y het edit_render.slice_clips nen khong clip nao bi cat doi."""
+    out, pos, first, count = [], 0., 0., 0
+    for c in p.get("clips", []):
+        if count == 0:
+            first = pos
+        pos = pos + R.amount(c)
+        count += 1
+        if count >= per:
+            out.append((first, pos))
+            count = 0
+    if count:
+        out.append((first, pos))
+    return out
+
+
+def chunk_jobs(enc, cores=None):
+    """So lenh chay cung luc khi xuat theo cum: card do hoa chay 2-3 lenh, CPU (da chiem het nhan) chay lan luot."""
+    if enc not in HW:
+        return 1
+    cores = cores or os.cpu_count() or 2
+    return 3 if cores >= 8 else 2 if cores >= 4 else 1
 
 
 def plan(p, opts, enc, cores=None, free=None):
@@ -69,7 +103,7 @@ def plan(p, opts, enc, cores=None, free=None):
 def cleanup(folder):
     """Xoa cac tep tam cua lan xuat song song (de nhuong cho cach xuat cu khi phai quay lai)."""
     folder = Path(folder)
-    for pat in ("seg*.mp4", "audio.m4a", "segs.txt"):
+    for pat in ("seg*.mp4", "aud*.wav", "audio.m4a", "segs.txt", "auds.txt", "base*.mov", "bases.txt"):
         for f in folder.glob(pat):
             try:
                 f.unlink()
@@ -160,8 +194,10 @@ class Job:
 class _Progress:
     """Gop tien do cac nhanh thanh MOT dong «Xuat NN% · NVENC ×3 · tron giong 40%» (thanh tien do cua Edit doc so % dau tien)."""
 
-    def __init__(self, n, dur, audio_on, enc, notify):
+    def __init__(self, n, dur, audio_on, enc, notify, total=None):
         self.n, self.dur, self.audio_on, self.enc, self.notify = n, dur, audio_on, enc, notify
+        self.total = total or n                                   # tong so khoang (nhieu hon n khi xuat theo cum clip: n lenh chay cung luc)
+        self.fin = 0
         self.pre = 0.                                             # tron giong 0..1
         self.aud = 0.                                             # lam tieng 0..1
         self.stage = "pre"
@@ -194,51 +230,85 @@ class _Progress:
                 pct = .96 * vf
                 tail = ""
         self.top = max(self.top, min(97, int(pct * 100)))
-        self.notify("Xuất %d%% · %s ×%d%s" % (self.top, self.enc.upper(), self.n, tail))
+        part = " · đoạn %d/%d" % (min(self.total, self.fin + 1), self.total) if self.total > self.n else ""
+        self.notify("Xuất %d%% · %s%s%s%s" % (self.top, self.enc.upper(), " ×%d" % self.n if self.n > 1 else "", part, tail))
 
     def audio_done(self):
         with self.lock:
             self.stage = "done"
 
 
-def render(ff, p, folder, out, enc, opts, notify, cancel, premixed, n):
-    """Xuat `p` thanh `out` bang n lenh song song roi ghep. premixed(note) -> du an da tron san giong (cache). Tra ve None; loi -> ParallelFailed
-    (hoac ValueError / OSError cua buoc tron giong: loi do nguoi dung, giu nguyen de bao)."""
+def render(ff, p, folder, out, enc, opts, notify, cancel, premixed, n, windows=None):
+    """Xuat `p` thanh `out` bang cac lenh ffmpeg theo khoang roi ghep. n = so lenh chay CUNG LUC. windows=None: chia dung n khoang theo thoi gian (video dai);
+    windows=[(a, b), ...]: cac khoang cho san (cum clip, xem clip_windows) — nhieu khoang hon n thi chay lan luot, ca phan tieng cung chia khoang (WAV roi ma hoa AAC mot lan).
+    premixed(note, gate) -> du an da tron san giong (cache). Tra ve None; loi -> ParallelFailed (hoac ValueError / OSError cua buoc tron giong: loi do nguoi dung, giu nguyen de bao)."""
     folder = Path(folder)
+    opts = opts or {}
     dur = R.length(p)
     fps = int(opts.get("fps") or p.get("fps", 30))
     audio_on = opts.get("audio") != "Không âm thanh"
-    segs = bounds(dur, fps, n)
-    if len(segs) < 2:
+    chunk = windows is not None
+    segs = [(float(a), float(b)) for a, b in windows] if chunk else bounds(dur, fps, n)
+    if not segs or (not chunk and len(segs) < 2):
         raise ParallelFailed("Ban dung qua ngan de chia.")
-    n = len(segs)
-    prog = _Progress(n, dur, audio_on, enc, notify)
+    jobs = max(1, min(int(n), len(segs)))
+    prog = _Progress(jobs, dur, audio_on, enc, notify, total=len(segs))
     stop = threading.Event()
     gate = _Either(cancel, stop)
     vjobs, ajob, errs = [], [None], []
+    apos = [None]                                                  # giay da lam xong cua phan tieng (None: chua bat dau)
     audio_state = {"done": not audio_on}
 
     for k, (a, b) in enumerate(segs):
         cmd = R.build(ff, p, folder, enc, folder / ("seg%d.mp4" % k), opts, part="video", window=(a, b), tag="_%d" % k)
         vjobs.append(Job(cmd, folder, "v%d" % k, b - a))
 
+    def run_audio(cmd, name, total, base):
+        j = Job(cmd, folder, name, total)
+        ajob[0] = j
+        j.start()
+        try:
+            while j.poll() is None:
+                if gate.is_set():
+                    j.kill()
+                    return False
+                apos[0] = base + j.sec
+                time.sleep(.1)
+            if j.poll() != 0:
+                errs.append(ParallelFailed("Làm tiếng lỗi: " + j.tail()))
+                return False
+            apos[0] = base + total
+            return True
+        finally:
+            j.close()
+
     def audio_branch():
         try:
             pr = premixed(prog.premix_msg, gate)
             if gate.is_set():
                 return
-            cmd = R.build(ff, pr, folder, enc, folder / "audio.m4a", opts, part="audio", tag="_a")
-            j = Job(cmd, folder, "a", dur)
-            ajob[0] = j
-            j.start()
-            while j.poll() is None:
-                if gate.is_set():
-                    j.kill()
+            apos[0] = 0.
+            if not chunk:
+                if not run_audio(R.build(ff, pr, folder, enc, folder / "audio.m4a", opts, part="audio", tag="_a"), "a", dur, 0.):
                     return
-                time.sleep(.1)
-            if j.poll() != 0:
-                errs.append(ParallelFailed("Làm tiếng lỗi: " + j.tail()))
-                return
+            else:
+                base = 0.
+                for k, (a, b) in enumerate(segs):
+                    cmd = R.build(ff, pr, folder, enc, folder / ("aud%d.wav" % k), opts, part="audio", window=(a, b), tag="_a%d" % k)
+                    if not run_audio(cmd, "a%d" % k, b - a, base):
+                        return
+                    base += b - a
+                (folder / "auds.txt").write_text("".join("file 'aud%d.wav'\n" % k for k in range(len(segs))), encoding="ascii")
+                kb = re.search(r"(\d+)", opts.get("audio", "AAC 192 kbps"))
+                cmd = [ff, "-hide_banner", "-nostdin", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", "auds.txt",
+                       "-c:a", "aac", "-b:a", "%sk" % (kb.group(1) if kb else 192), "-progress", "pipe:1", "audio.m4a"]
+                if not run_audio(cmd, "amux", dur, 0.):
+                    return
+                for k in range(len(segs)):                          # giai phong o dia: WAV tung khoang khong con can
+                    try:
+                        (folder / ("aud%d.wav" % k)).unlink()
+                    except OSError:
+                        pass
             prog.audio_done()
             audio_state["done"] = True
         except BaseException as e:                                # noqa: BLE001 - chuyen sang luong chinh
@@ -246,8 +316,6 @@ def render(ff, p, folder, out, enc, opts, notify, cancel, premixed, n):
 
     th = None
     try:
-        for j in vjobs:
-            j.start()
         if audio_on:
             th = threading.Thread(target=audio_branch, daemon=True)
             th.start()
@@ -259,18 +327,32 @@ def render(ff, p, folder, out, enc, opts, notify, cancel, premixed, n):
                 if isinstance(e, (InterruptedError, ValueError, OSError, ParallelFailed)):
                     raise e
                 raise ParallelFailed("%s: %s" % (type(e).__name__, e))
+            running = 0
             for j in vjobs:
+                if j.proc is None:
+                    continue
                 rc = j.poll()
                 if rc not in (None, 0):
                     raise ParallelFailed("Khoảng %s lỗi (mã %s): %s" % (j.name, rc, j.tail()))
-            prog.flush([j.sec for j in vjobs], ajob[0].sec if ajob[0] is not None else None)
-            if all(j.poll() == 0 for j in vjobs) and audio_state["done"]:
+                if rc is None:
+                    running += 1
+                else:
+                    j.sec = j.total
+            for j in vjobs:                                        # chay toi da `jobs` lenh cung luc, xong lenh nao thi mo lenh ke tiep
+                if running >= jobs:
+                    break
+                if j.proc is None:
+                    j.start()
+                    running += 1
+            prog.fin = sum(1 for j in vjobs if j.proc is not None and j.poll() == 0)
+            prog.flush([j.sec for j in vjobs], apos[0])
+            if prog.fin == len(vjobs) and audio_state["done"]:
                 break
             time.sleep(.2)
         prog.top = max(prog.top, 97)
         notify("Xuất %d%% · %s · đang ghép các đoạn…" % (prog.top, enc.upper()))
         lst = folder / "segs.txt"
-        lst.write_text("".join("file 'seg%d.mp4'\n" % k for k in range(n)), encoding="ascii")
+        lst.write_text("".join("file 'seg%d.mp4'\n" % k for k in range(len(segs))), encoding="ascii")
         mux = [ff, "-hide_banner", "-nostdin", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", "segs.txt"]
         if audio_on:
             mux += ["-i", "audio.m4a"]
@@ -305,3 +387,82 @@ def render(ff, p, folder, out, enc, opts, notify, cancel, premixed, n):
                 j.close()
         if th is not None:
             th.join(15)
+
+
+def render_base(ff, p, folder, enc, opts, notify, cancel, jobs, windows, floor_pct=45):
+    """Hai buoc cho ban dung CO video chong / anh dong / GIF / doan duoi (khong cat doi duoc theo khoang): buoc 1 ghep CHI cac clip hinh + tieng clip thanh mot
+    tep trung gian (H.264 chat luong cao + PCM, chia theo cum clip, `jobs` lenh chay cung luc); buoc 2 do edit_render.render lam nhu cu voi MOT clip duy nhat
+    (moi lop, giong, hieu ung ap dung dung nhu mot lenh). Tra ve (duong dan tep, thoi luong that). Tien do 0..floor_pct%."""
+    folder = Path(folder)
+    p0 = dict(p, layers=[], audio=[])
+    o1 = dict(opts or {}, inter=True)
+    segs = [(float(a), float(b)) for a, b in windows]
+    if not segs:
+        raise ParallelFailed("Khong co clip de ghep.")
+    total = sum(b - a for a, b in segs)
+    vjobs = []
+    for k, (a, b) in enumerate(segs):
+        cmd = R.build(ff, p0, folder, enc, folder / ("base%d.mov" % k), o1, part="all", window=(a, b), tag="_b%d" % k)
+        vjobs.append(Job(cmd, folder, "b%d" % k, b - a))
+    jobs = max(1, min(int(jobs), len(segs)))
+    last = 0.
+    try:
+        while True:
+            if cancel and cancel.is_set():
+                raise InterruptedError("Đã dừng xuất.")
+            running = 0
+            for j in vjobs:
+                if j.proc is None:
+                    continue
+                rc = j.poll()
+                if rc not in (None, 0):
+                    raise ParallelFailed("Dựng hình đoạn %s lỗi (mã %s): %s" % (j.name, rc, j.tail()))
+                if rc is None:
+                    running += 1
+                else:
+                    j.sec = j.total
+            for j in vjobs:
+                if running >= jobs:
+                    break
+                if j.proc is None:
+                    j.start()
+                    running += 1
+            fin = sum(1 for j in vjobs if j.proc is not None and j.poll() == 0)
+            now = time.monotonic()
+            if now - last >= .4:
+                last = now
+                frac = min(1., sum(j.sec for j in vjobs) / max(.001, total))
+                notify("Xuất %d%% · %s · dựng hình đoạn %d/%d" % (int(frac * floor_pct), enc.upper(), min(len(vjobs), fin + 1), len(vjobs)))
+            if fin == len(vjobs):
+                break
+            time.sleep(.2)
+        lst = folder / "bases.txt"
+        lst.write_text("".join("file 'base%d.mov'\n" % k for k in range(len(segs))), encoding="ascii")
+        out = folder / "base.mov"
+        mux = [ff, "-hide_banner", "-nostdin", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", "bases.txt", "-c", "copy", "-progress", "pipe:1", str(out)]
+        mj = Job(mux, folder, "basemux", total)
+        mj.start()
+        try:
+            while mj.poll() is None:
+                if cancel and cancel.is_set():
+                    raise InterruptedError("Đã dừng xuất.")
+                time.sleep(.2)
+            if mj.poll() != 0:
+                raise ParallelFailed("Ghép tệp trung gian lỗi: " + mj.tail())
+        finally:
+            mj.kill()
+            mj.close()
+        info = R.probe(ff, out)
+        if not info.get("size") or abs(info["dur"] - total) > max(1., total * .01):
+            raise ParallelFailed("Tệp trung gian dài %.1fs, lệch dự kiến %.1fs." % (info.get("dur", 0), total))
+        for k in range(len(segs)):                                   # giai phong o dia: cac doan khong con can
+            try:
+                (folder / ("base%d.mov" % k)).unlink()
+            except OSError:
+                pass
+        return out, info["dur"]
+    finally:
+        for j in vjobs:
+            j.kill()
+        for j in vjobs:
+            j.close()

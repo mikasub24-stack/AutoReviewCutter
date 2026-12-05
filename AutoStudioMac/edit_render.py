@@ -163,6 +163,7 @@ SIZES = {"1920 × 1080": (1920,1080), "1080 × 1920": (1080,1920), "1080 × 1080
 LOOKS = ("Viền đen", "Bóng đổ", "Nền tối", "Vàng nổi", "Chữ thường",
          "Đỏ · viền trắng", "Cam · viền trắng", "Xanh · viền trắng", "Lục · viền đen",
          "Trắng · nền tím", "Đen · nền vàng", "Trắng · nền đỏ")
+PLAIN_LOOK = LOOKS[4]        # "Chữ thường": chu trang nguyen, khong vien / bong / nen -> kieu mac dinh cua chu them tay
 BUNDLED_FONTS = {"Bangers":"Bangers-Regular.ttf","Be Vietnam Pro":"bevietnampro.ttf","Anton":"anton.ttf",
                  "Montserrat":"montserrat.ttf","Lato":"lato.ttf","Open Sans":"opensans.ttf","Barlow":"barlow.ttf",
                  "Lora":"lora.ttf","Lexend":"lexend.ttf","Nunito":"nunito.ttf","Oswald":"oswald.ttf",
@@ -271,7 +272,7 @@ Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour,
         if key not in styles: styles[key]=f"L{len(styles)}"
         size=round(clamp(o.get("size",.048),.01,.32)*h)
         x=round(clamp(o.get("x",.5),*TEXT_CENTER)*w); y=round(clamp(o.get("y",.87),*TEXT_CENTER)*h)      # chu keo ra sat / ra ngoai mep khung nhu CapCut (phan ra ngoai bi cat)
-        st=clamp(o.get("start",0),0,86400); en=clamp(o.get("end",st),st+.01,86401)
+        st=clamp(o.get("start",0),0,1e7); en=clamp(o.get("end",st),st+.01,1e7+1)
         tags=text_tags(o,x,y,size,w,h,st,en,ass_alphas(o,0x55 if PALETTES[i][3] else 0))
         events.append(f"Dialogue: 0,{timestamp(st)},{timestamp(en)},{styles[key]},,0,0,0,,{tags}{safe_ass(o['text'])}")
     # generate headers after gathering style keys
@@ -512,6 +513,8 @@ def slice_clips(clips,a,b):
         out.append(dict(c,**{"in":i0,"out":i0+(hi-lo)}))
     return out
 
+CLIP_MAX=100       # toi da bay nhieu clip hinh trong MOT lenh ffmpeg (mo het cung luc, dong lenh Windows <= ~32k ky tu); nhieu hon thi edit_parallel chia theo cum clip
+AUDIO_MAX=32       # toi da bay nhieu lop tieng truc tiep trong mot lenh; nhieu hon thi edit_premix tron san
 def build(ff,p,tmp,encoder,output,opts=None,part="all",window=None,tag=""):
     """part: "all" (hinh + tieng, nhu cu) | "video" (chi hinh) | "audio" (chi tieng). window=(a,b): chi khoang [a,b) cua ban dung — thoi gian cac lop giu nguyen
     (tuyet doi): dong hinh duoc doi +a truoc khi chong lop / ghi chu, roi ve 0 truoc khi ma hoa. tag: hau to ten tep graph / phu de (nhieu lenh chay cung thu muc)."""
@@ -520,20 +523,21 @@ def build(ff,p,tmp,encoder,output,opts=None,part="all",window=None,tag=""):
     fps=int(opts.get("fps") or p.get("fps",30))
     if fps not in (24,25,30,50,60): raise ValueError("FPS không hợp lệ.")
     dur=length(p); base=base_length(p)
-    if not 0<base<=dur<=86400: raise ValueError("Thêm ít nhất một clip hình có thời lượng hợp lệ.")
-    if len(p["clips"])>100 or len(p["audio"])>32: raise ValueError("Tối đa 100 clip hình và 32 lớp tiếng trong bản này.")
+    if not 0<base<=dur: raise ValueError("Thêm ít nhất một clip hình có thời lượng hợp lệ.")
+    if not window and len(p["clips"])>CLIP_MAX: raise ValueError("Quá nhiều clip hình cho một lệnh xuất; Edit tự chia theo cụm clip khi xuất, hãy xuất lại từ nút Xuất MP4.")
     if any(amount(c)<.04 or c.get("in",0)<0 for c in p["clips"]): raise ValueError("Có đoạn cắt không hợp lệ.")
     full=dur                                              # do dai ca ban dung (cac lop tinh theo thoi gian nay)
     t0=0.
     clips=p["clips"];layers=p["layers"]
     if window:
         t0,t1=float(window[0]),float(window[1])
-        if part=="audio" or not 0<=t0<t1<=base+.001 or dur-base>.02:raise ValueError("Khoảng xuất song song không hợp lệ.")
+        if not 0<=t0<t1<=base+.001 or dur-base>.02:raise ValueError("Khoảng xuất song song không hợp lệ.")
         clips=slice_clips(p["clips"],t0,t1);dur=base=t1-t0
         layers=[o for o in p["layers"] if float(o.get("end",full))>t0-.05 and float(o.get("start",0))<t1+.05]
         if not clips:raise ValueError("Khoảng xuất song song không có hình.")
     want_v=part!="audio"
     silent=opts.get("audio")=="Không âm thanh" or part=="video"      # silent: khong tao day tieng (hoac chi xuat hinh)
+    if not silent and len(p["audio"])>AUDIO_MAX: raise ValueError("Quá nhiều lớp tiếng cho một lệnh xuất (tối đa %d); Edit tự trộn sẵn giọng khi xuất, hãy xuất lại."%AUDIO_MAX)
     cmd=[ff,"-hide_banner","-nostdin","-y","-loglevel","error","-filter_complex_threads","2"]
     f=[]; idx=0
     for i,c in enumerate(clips):
@@ -606,10 +610,13 @@ def build(ff,p,tmp,encoder,output,opts=None,part="all",window=None,tag=""):
     tags=["[bsum]"]
     for j,a in enumerate(p["audio"]):
         if silent:break
+        st=clamp(a.get("start",0),0,full); te=clamp(a["end"],st,full)-st
+        if window and (st+te<=t0+.001 or st>=t0+dur-.001):continue            # xuat tung khoang: lop tieng khong cham toi khoang nay
         cmd.extend(("-i",a["path"]))
-        st=clamp(a.get("start",0),0,dur); te=clamp(a["end"],st,dur)-st
-        delay=round(st*1000)
-        f.append(f"[{idx}:a]{voice_filters(a)},atrim=duration={max(.01,te):.6f},asetpts=PTS-STARTPTS,volume={clamp(a.get('gain',1),0,2):.4f},adelay={delay}:all=1[voice{j}]")
+        delay=round((st-t0)*1000) if window else round(st*1000)
+        chain=f"[{idx}:a]{voice_filters(a)},atrim=duration={max(.01,te):.6f},asetpts=PTS-STARTPTS"
+        if window and st<t0:chain+=f",atrim=start={t0-st:.6f},asetpts=PTS-STARTPTS";delay=0      # lop bat dau truoc khoang: bo phan truoc moc t0 (tinh theo dong thoi gian da dua toc do / cao do)
+        f.append(f"{chain},volume={clamp(a.get('gain',1),0,2):.4f},adelay={max(0,delay)}:all=1[voice{j}]")
         tags.append(f"[voice{j}]");idx+=1
     for j,o in enumerate(p["layers"]):                   # tieng cua video chong (mac dinh tat; dat Am luong > 0 de nghe)
         g=clamp(o.get("gain",0),0,2)
@@ -620,14 +627,21 @@ def build(ff,p,tmp,encoder,output,opts=None,part="all",window=None,tag=""):
     if not silent:                                      # khong am thanh: bo han day chuyen am (anullsink/apad de treo hoac loi o ffmpeg 7+)
         f.append("".join(tags)+f"amix=inputs={len(tags)}:duration=longest:normalize=0,alimiter=limit=0.95:level=0:latency=1,apad[outa]")
     (tmp/f"graph{tag}.txt").write_text(";\n".join(f),encoding="ascii")
-    if part=="audio":                                    # chi tieng (xuat song song): AAC theo lua chon, khong co hinh
-        kb=re.search(r"(\d+)",opts.get("audio","AAC 192 kbps"));return cmd+[filter_file_option(ff),f"graph{tag}.txt","-map","[outa]","-t",f"{dur:.6f}","-c:a","aac","-b:a",f"{kb.group(1) if kb else 192}k","-progress","pipe:1",str(output)]
+    if part=="audio":                                    # chi tieng (xuat song song): AAC theo lua chon, khong co hinh; tung khoang cua ban dung dai thi ra WAV roi ghep + ma hoa AAC mot lan
+        if str(output).lower().endswith(".wav"):codec=["-c:a","pcm_s16le"]
+        else:
+            kb=re.search(r"(\d+)",opts.get("audio","AAC 192 kbps"));codec=["-c:a","aac","-b:a",f"{kb.group(1) if kb else 192}k"]
+        return cmd+[filter_file_option(ff),f"graph{tag}.txt","-map","[outa]","-t",f"{dur:.6f}",*codec,"-progress","pipe:1",str(output)]
     if opts:enc=video_args(encoder,opts.get("codec","H.264"),opts.get("quality","Được đề xuất"),opts.get("custom_mbps",10))
     else:enc=["-c:v","h264_nvenc","-preset","p3","-rc","vbr","-cq","20","-b:v","0"] if encoder=="nvenc" else ["-c:v","libx264","-preset","veryfast","-crf","20"]
     audio_opt=opts.get("audio","AAC 192 kbps")
     if audio_opt=="Không âm thanh":aud=["-an"];amap=[]
     else:
         kb=re.search(r"(\d+)",audio_opt);aud=["-c:a","aac","-b:a",f"{kb.group(1) if kb else 192}k"];amap=["-map","[outa]"]
+    if opts.get("inter"):                                # tep trung gian cua xuat 2 buoc (ban dung nhieu clip + lop dong): H.264 chat luong cao + PCM, khong nen lai tieng
+        enc={"nvenc":["-c:v","h264_nvenc","-preset","p4","-rc","vbr","-cq","15","-b:v","0"],"qsv":["-c:v","h264_qsv","-preset","veryfast","-global_quality","15"],
+             "amf":["-c:v","h264_amf","-quality","speed","-rc","cqp","-qp_i","16","-qp_p","16","-qp_b","16"]}.get(encoder,["-c:v","libx264","-preset","veryfast","-crf","14"])
+        if amap:aud=["-c:a","pcm_s16le"]
     if part=="video":                                    # mot khoang hinh (khong tieng) -> .mp4 rieng, ghep lai bang -c copy (mkv lam tron moc thoi gian ve mili giay -> lech khung)
         return cmd+[filter_file_option(ff),f"graph{tag}.txt","-map",f"[{last}]","-an","-t",f"{dur:.6f}","-r",str(fps),
                     *enc,"-threads",str(encoder_threads()),"-pix_fmt","yuv420p","-progress","pipe:1",str(output)]
@@ -647,11 +661,19 @@ def render(ff,p,dest,auto=True,notify=lambda s:None,cancel=None,opts=None):
     with tempfile.TemporaryDirectory(prefix=".autoedit-",dir=dest.parent) as dirname:
         folder=Path(dirname); out=folder/("video"+dest.suffix.lower())
         import edit_premix,edit_parallel
+        chunked=edit_parallel.need_chunks(p,opts)
+        windows=None;two_pass=False;floor=0
+        if chunked:
+            two_pass=not edit_parallel.layers_ok(p)         # co video chong / anh dong / GIF / doan duoi: ghep clip truoc (tep trung gian), roi MOT lenh cho moi lop
+            windows=edit_parallel.clip_windows(p,int((opts or {}).get("chunk_clips") or edit_parallel.CHUNK_CLIPS))
+            opts=dict(opts or {})
+        need_bytes=int(est_size_mb(p,opts)*2.2*1024*1024+(length(p)*192000 if opts.get("audio")!="Không âm thanh" else 0)+(200<<20)) if chunked and opts else 0
         cache={}
+        cur={"p":p}                                          # ban dung dang xuat (xuat 2 buoc: thay clip bang tep trung gian)
         def premixed(note=notify,gate=cancel):
             """Hang tram / nghin lop giong: tron san thanh 1 lop (lenh ffmpeg khong mo noi ngan dau vao). Chi lam mot lan (xuat song song roi quay ve cach cu dung lai)."""
             if "pr" not in cache:
-                cache["pr"]=edit_premix.premixed_project(ff,p,folder,gate,note) if edit_premix.needed(p,opts) else p
+                cache["pr"]=edit_premix.premixed_project(ff,cur["p"],folder,gate,note) if edit_premix.needed(cur["p"],opts) else cur["p"]
             return cache["pr"]
         for enc in (("nvenc","qsv","amf","cpu") if (auto and opts) else ("nvenc","cpu") if auto else ("cpu",)):
             if cancel and cancel.is_set(): raise InterruptedError("Đã dừng xuất.")
@@ -660,17 +682,29 @@ def render(ff,p,dest,auto=True,notify=lambda s:None,cancel=None,opts=None):
             try:free=shutil.disk_usage(folder).free
             except OSError:free=None
             n=edit_parallel.plan(p,opts,enc,free=free) if opts else 1
-            if n>1:                                      # video dai + card do hoa: chia khoang xuat song song (loi bat ky -> thu lai cach cu)
+            if chunked:                                  # qua nhieu clip hinh cho mot lenh: xuat theo cum clip (khong co cach cu de quay ve)
+                n=int((opts or {}).get("jobs") or 0) or edit_parallel.chunk_jobs(enc)
+                if free is not None and free<need_bytes:raise ValueError("Ổ đĩa tạm không đủ chỗ để xuất theo cụm clip (cần khoảng %d MB trống)."%(need_bytes>>20))
+            if two_pass:                                 # buoc 1: ghep clip -> tep trung gian (theo cum); buoc 2 la lenh don binh thuong ben duoi voi MOT clip
                 try:
-                    edit_parallel.render(ff,p,folder,out,enc,opts,notify,cancel,premixed,n)
+                    cache.clear();cur["p"]=p
+                    base,bdur=edit_parallel.render_base(ff,p,folder,enc,opts,notify,cancel,n,windows)
+                    cur["p"]=dict(p,clips=[{"path":str(base),"in":0.,"out":float(bdur),"max":float(bdur),"audio":True}],source_gain=1.0)
+                    floor=45
+                except edit_parallel.ParallelFailed as e:
+                    errors.append(enc+" (ghép clip): "+str(e)[-900:]);edit_parallel.cleanup(folder);continue
+            elif n>1 or chunked:                           # video dai + card do hoa: chia khoang xuat song song (loi bat ky -> thu lai cach cu)
+                try:
+                    edit_parallel.render(ff,p,folder,out,enc,opts,notify,cancel,premixed,n,windows=windows)
                     if cancel and cancel.is_set(): raise InterruptedError("Đã dừng xuất.")
                     result=enc,time.monotonic()-started
                     os.replace(out,dest)
                     break
                 except InterruptedError:raise
                 except edit_parallel.ParallelFailed as e:
-                    errors.append(enc+" (song song): "+str(e)[-900:])
+                    errors.append(enc+(" (theo cụm clip): " if chunked else " (song song): ")+str(e)[-900:])
                     started=time.monotonic();out.unlink(missing_ok=True);edit_parallel.cleanup(folder)
+                    if chunked:continue                  # thu bo ma hoa ke tiep (CPU)
             pr=premixed()
             cmd=build(ff,pr,folder,enc,out,opts)
             hev="HEVC" if opts and str(opts.get("codec","")).startswith("HEVC") else "H.264"
@@ -683,7 +717,7 @@ def render(ff,p,dest,auto=True,notify=lambda s:None,cancel=None,opts=None):
                             proc.kill()
                             raise InterruptedError("Đã dừng xuất.")
                         if row.startswith("out_time_us="):
-                            try: notify(f"Xuất {min(99,int(int(row[12:])/1e6/length(p)*100))}% · {enc.upper()}")
+                            try: notify(f"Xuất {min(99,floor+int(int(row[12:])/1e6/length(p)*(99-floor)))}% · {enc.upper()}")
                             except ValueError: pass
                     ret=proc.wait()
                 finally:
@@ -795,7 +829,7 @@ def extras(ff,p,dest,opts,notify=lambda s:None):
         if text:Path(os.fspath(stem)+".srt").write_text(text,encoding="utf-8-sig")
     if opts.get("mp3") and opts.get("audio")!="Không âm thanh":
         notify("Đang tách âm thanh MP3…")
-        shell(ff,["-hide_banner","-nostdin","-y","-loglevel","error","-i",os.fspath(dest),"-vn","-c:a","libmp3lame","-b:a","192k",os.fspath(stem)+".mp3"],timeout=600)
+        shell(ff,["-hide_banner","-nostdin","-y","-loglevel","error","-i",os.fspath(dest),"-vn","-c:a","libmp3lame","-b:a","192k",os.fspath(stem)+".mp3"])      # video dai bao nhieu cung tach du: khong dat han gio
 
 
 

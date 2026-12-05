@@ -59,7 +59,7 @@ jobs:
           if (!(Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
             $env:Path += ";" + (Get-FfmpegFromGithub)
           }
-          python -m unittest test_edit_integration test_local_align test_edit_sticker_motion test_edit_voice_presets test_edit_userstickers test_edit_align test_edit_pitch test_edit_opacity test_edit_autosub test_edit_timeline test_edit_blurtext test_edit_overlay test_slowvideo_encoders test_asr_regroup test_gop_parallel test_edit_mixwindow test_edit_style test_workdir test_edit_premix test_edit_parallel test_edit_drag test_edit_lanes test_edit_lanes_ui test_edit_fonts test_edit_montserrat
+          python -m unittest test_edit_integration test_local_align test_edit_sticker_motion test_edit_voice_presets test_edit_userstickers test_edit_align test_edit_pitch test_edit_opacity test_edit_autosub test_edit_timeline test_edit_blurtext test_edit_overlay test_slowvideo_encoders test_asr_regroup test_gop_parallel test_edit_mixwindow test_edit_style test_workdir test_edit_premix test_edit_parallel test_edit_ask test_edit_drag test_edit_lanes test_edit_lanes_ui test_edit_fonts test_edit_montserrat
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $localVideo = "$env:RUNNER_TEMP\Local-cue-fixture.mp4"
           ffmpeg -y -v error -f lavfi -i testsrc2=s=320x180:r=25 -t 4 -c:v libx264 -pix_fmt yuv420p $localVideo

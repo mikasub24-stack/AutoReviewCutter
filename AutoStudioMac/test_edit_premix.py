@@ -74,6 +74,28 @@ class Premix(unittest.TestCase):
         self.assertEqual((w.getnchannels(), w.getframerate(), w.getnframes()), (2, 48000, int(round(9.25 * 48000))))
         w.close()
 
+    def test_rf64_for_very_long_mix(self):
+        # tren ~6 gio WAV thuong (4 GB) khong ghi duoc: premix ghi RF64. Ep nguong xuong de tep nho cung di duong RF64 va ffmpeg doc nhu WAV thuong.
+        normal, big = self.d / "n.wav", self.d / "big.wav"
+        lay = self.layers(8)
+        PM.premix(FF, lay, 6.0, normal)
+        old = PM.WAV_BIG
+        PM.WAV_BIG = 1000
+        try:
+            PM.premix(FF, lay, 6.0, big)
+        finally:
+            PM.WAV_BIG = old
+        self.assertEqual(big.read_bytes()[:4], b"RF64")
+        self.assertEqual(normal.read_bytes()[:4], b"RIFF")
+        self.assertEqual(big.stat().st_size, 80 + int(round(6.0 * 48000)) * 4)
+        a, b = pcm(normal), pcm(big)
+        self.assertEqual(len(a), len(b))
+        self.assertEqual(len(b), int(round(6.0 * 48000)) * 2)
+        self.assertLess(float(np.abs(a - b).max()), 2)
+        # va dua vao mot lop tieng nhu bai that: ffmpeg phai thay dung 6 giay
+        r = subprocess.run([FF, "-hide_banner", "-i", str(big)], capture_output=True)
+        self.assertIn(b"Duration: 00:00:06.00", r.stderr)
+
     def test_speed_and_gain_follow_layer(self):
         lay = self.layers(1)
         lay[0].update(speed=1.25, gain=.5, end=.32)

@@ -393,10 +393,10 @@ def make_slots(sents, Lmax, total=None):
 
 
 # ------------------------------------------------------------------ cat theo NHIP LOI (cum tu)
-SCENE_MIN, SCENE_MAX = 2.0, 4.0            # MOI canh lay tu video goc dai 2-4 giay (khong bao gio toi 5 giay: doan lien tuc dai de bi quet ban quyen)
-PACES = {"fast": (SCENE_MIN, 2.4, SCENE_MAX),        # (ngan nhat, mong muon, dai nhat) giay mot canh
-         "mid": (SCENE_MIN, 3.0, SCENE_MAX),
-         "slow": (SCENE_MIN, 3.6, SCENE_MAX)}
+SCENE_MAX = 4.0                            # tran cung: KHONG canh nao toi 5 giay (doan lien tuc dai de bi quet ban quyen)
+PACES = {"fast": (0.8, 1.8, 3.2),          # (ngan nhat, mong muon, dai nhat) giay mot canh — Nhanh y het 2.5.64 (canh ngan, hay ~1,8 giay: nhieu canh dep)
+         "mid": (1.2, 2.6, SCENE_MAX),     # Vua nhu 2.5.64 nhung tran 4 giay (truoc 4,2)
+         "slow": (2.0, 3.6, SCENE_MAX)}    # Cham nhu 2.5.64 nhung tran 4 giay (truoc 5,0)
 _STRONG = re.compile(r"[.?!…]+[\"”')\]]*$")
 _WEAK = re.compile(r"[,;:–—]+[\"”')\]]*$")
 
@@ -715,7 +715,7 @@ def select(sents, assign, vids, cfg, emb, banned=(), progress=lambda f: None, ca
     """cfg: Lmax, gap (khoang cach mong muon), fill (True: video khong du cho thi tu ha khoang cach de PHU KIN giong), floor (khong ha thap hon).
     Tra ve (clips, info). clip: v,start,end,t,l,si,role,kind,sim,q,relaxed."""
     Lmax, gap0 = min(float(cfg.get("Lmax", 4.0)), SCENE_MAX), cfg.get("gap", 15.0)     # ca kieu cu cung khong qua 4 giay mot canh
-    phrase = cfg.get("rhythm") == "phrase"                # cat theo nhip loi: canh dai 2-4 giay theo cum tu
+    phrase = cfg.get("rhythm") == "phrase"                # cat theo nhip loi: canh dai theo cum tu, trong khoang cua muc Nhip cat (toi da 4 giay)
     if phrase:
         Lmax = PACES.get(cfg.get("pace"), PACES["fast"])[2]
     fill = bool(cfg.get("fill", True))

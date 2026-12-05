@@ -11,6 +11,7 @@ class Var:
     def __init__(self,*a,value=None,**k):self.v=value
     def get(self):return self.v
     def set(self,v):self.v=v
+    def trace_add(self,*a,**k):return "trace"
 class TclError(Exception):pass
 tk=types.ModuleType("tkinter")
 for n in ("Frame","Canvas","Label","Button","Toplevel","Entry","Text","Scrollbar","Listbox","Checkbutton","Radiobutton","Menu","Menubutton","PanedWindow","LabelFrame","Scale","Spinbox","Misc","Tk"):

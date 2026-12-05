@@ -163,13 +163,13 @@ def main(target):
                 ent=_tk.Entry(root);ent.place(x=2,y=2,width=160,height=26);ent.lift();root.update();ent.focus_force();root.update();time.sleep(.05);root.update();page._ime_sync()
                 assert page._ime_on is True,("bat bo go o o nhap",page._ime_on,root.focus_get());ent.destroy();page.timeline.focus_force();root.update();page._ime_sync();assert page._ime_on is False
                 _et.ime_enable(root,True);page._ime_on=True
-            # ← → dich vach phat tung khung, Shift 1 giay, C ve dau (phim THAT qua he thong su kien cua Tk)
-            page.reset_timeline();root.update();page.t=3.;page.timeline.focus_force();root.update();fps=int(page.p.get("fps",30))
-            page.timeline.event_generate("<KeyPress>",keysym="Right");root.update();assert abs(page.t-(3+1/fps))<1e-6,("mui ten phai",page.t)
-            page.timeline.event_generate("<KeyPress>",keysym="Left");page.timeline.event_generate("<KeyPress>",keysym="Left");root.update();assert abs(page.t-(3-1/fps))<1e-6,("mui ten trai",page.t)
-            page.preview.focus_force();root.update();page.preview.event_generate("<KeyPress>",keysym="Right",state=1);root.update();assert abs(page.t-(3-1/fps+1))<1e-6,("Shift + mui ten",page.t)
+            # ← → dich vach phat 10 khung (nhu CapCut), Shift + ← → nhich 1 khung, C ve dau (phim THAT qua he thong su kien cua Tk)
+            page.reset_timeline();root.update();page.t=3.;page.timeline.focus_force();root.update();fps=int(page.p.get("fps",30));jf=page.jump_frames_now()
+            page.timeline.event_generate("<KeyPress>",keysym="Right");root.update();assert abs(page.t-(3+jf/fps))<1e-6,("mui ten phai",page.t)
+            page.timeline.event_generate("<KeyPress>",keysym="Left");page.timeline.event_generate("<KeyPress>",keysym="Left");root.update();assert abs(page.t-(3-jf/fps))<1e-6,("mui ten trai",page.t)
+            page.preview.focus_force();root.update();page.preview.event_generate("<KeyPress>",keysym="Right",state=1);root.update();assert abs(page.t-(3-jf/fps+1/fps))<1e-6,("Shift + mui ten",page.t,jf)
             page.preview.event_generate("<KeyPress>",keysym="c");root.update();assert page.t==0.,("phim C ve dau",page.t)
-            # nut «Xoa ban dung» + hop thoai Thay / Noi / Huy tren Tk that (trang phu, khong dong vao ban dung dang thu)
+            # nut «Xoa ban dung» tren Tk that (trang phu, khong dong vao ban dung dang thu)
             import copy as _copy
             from unittest import mock as _mock
             pg2=edit_tab.Page(root,SimpleNamespace());pg2.p["clips"].append(dict(path="/x/a.mp4",**{"in":0.,"out":9.},max=30.,audio=True));pg2.p["layers"].append(dict(kind="text",text="a",start=0,end=2,x=.5,y=.8,size=.05,font="Be Vietnam Pro"))
@@ -177,14 +177,52 @@ def main(target):
             with _mock.patch.object(edit_tab.messagebox,"askyesno",return_value=True):pg2.clear_project()
             assert not pg2.p["clips"] and not pg2.p["layers"] and pg2.p["size"]==keep["size"],pg2.p
             pg2.do_undo();assert pg2.p==keep,"Hoan tac sau khi xoa ban dung"
-            def _press(label):
-                for top in [w for w in root.winfo_children() if isinstance(w,_tk.Toplevel)]:
-                    for w in top.winfo_children()[1].winfo_children():
-                        if getattr(w,"_text","")==label:w._cmd();return
-                raise AssertionError("khong thay nut "+label)
-            for label,want in (("Nối vào cuối","append"),("Thay cả bản dựng","replace"),("Hủy",None)):
-                root.after(350,lambda l=label:_press(l));got=pg2._ask_import_mode("Thử","Nội dung thử",  "Thay cả bản dựng");assert got==want,(label,got)
             pg2.destroy()
+            # thoat luc dang xuat / chua luu: ban dung tu luu ra o dia, dong app khong chan, mo lai nap lai dung ban dung
+            import tempfile as _tf
+            _af=Path(_tf.mkdtemp())/"auto.autoedit.json";_orig_af=edit_tab.Page.autosave_file;edit_tab.Page.autosave_file=staticmethod(lambda:_af)
+            try:
+                pg3=edit_tab.Page(root,SimpleNamespace());pg3._auto_ready=True;pg3.p["clips"].append(dict(path="/x/a.mp4",**{"in":0.,"out":9.},max=30.,audio=True))
+                assert pg3.autosave_now() and _af.is_file(),"tu luu ban dung"
+                pg3.rendering=True
+                with _mock.patch.object(edit_tab.messagebox,"askyesno",return_value=True):assert pg3.can_close() is True,"dong app luc dang xuat"
+                pg3.rendering=False;pg3.shutdown();pg3.destroy()
+                pg4=edit_tab.Page(root,SimpleNamespace());assert pg4.restore_autosave() and len(pg4.p["clips"])==1 and "version" not in pg4.p,"nap lai ban dung sau khi thoat";pg4.destroy()
+            finally:edit_tab.Page.autosave_file=staticmethod(_orig_af)
+            # hop nhap chu RONG, nam GIUA cua so app, nen theo giao dien; Enter tra ve chu, Esc huy; hop nhap so bao loi ngay trong hop
+            import edit_ask
+            def _drive(kind,fn,text):
+                box=[]
+                def go():
+                    d=[w for w in root.winfo_children() if isinstance(w,edit_ask.Ask)][0];root.update()
+                    ax,ay,aw,ah=root.winfo_rootx(),root.winfo_rooty(),root.winfo_width(),root.winfo_height()
+                    assert d.winfo_width()>=480 and d.entry.winfo_width()>=420,("hop nhap hep",d.winfo_width(),d.entry.winfo_width())
+                    assert ax<=d.winfo_rootx() and d.winfo_rootx()+d.winfo_width()<=ax+aw+2 and ay<=d.winfo_rooty() and d.winfo_rooty()+d.winfo_height()<=ay+ah+2,("hop nhap ngoai app",d.winfo_geometry(),root.winfo_geometry())
+                    assert abs((d.winfo_rootx()+d.winfo_width()/2)-(ax+aw/2))<aw*.15,"hop nhap khong o giua"
+                    assert str(d.entry.cget("bg")).lower()==edit_tab.T.INPUT.lower(),"o nhap khong theo nen app"
+                    d.var.set(text);root.update();d.cancel() if text=="@esc" else d.ok()
+                root.after(200,go);box.append(fn());return box[0]
+            assert _drive("t",lambda:edit_ask.ask_text(page,"Chữ mới","Nhập chữ cần hiển thị:"),"Xin chào việt nam")=="Xin chào việt nam"
+            assert _drive("t",lambda:edit_ask.ask_text(page,"Chữ mới","Nhập chữ cần hiển thị:"),"@esc") is None
+            assert _drive("n",lambda:edit_ask.ask_number(page,"Âm gốc","Âm lượng:",.25,0,2),"0,75")==.75
+            # o chon font kieu CapCut: bam vao o hien danh sach (khong mui ten), tim kiem, bam font la chon + ap vao lop chu
+            n_txt=len(page.p["layers"]);page.t=1.;page.layer("text",dict(text="font thu",font="Be Vietnam Pro",font_file="@Be Vietnam Pro",look=ec.PLAIN_LOOK,x=.5,y=.8,size=.06),length=3.);root.update()
+            assert page.p["layers"][-1]["look"]==ec.PLAIN_LOOK and page.sel==("layers",len(page.p["layers"])-1),page.sel
+            fp=page.font_picker;page.inspect();root.update()
+            assert fp.winfo_ismapped() and fp.winfo_class()=="Frame",fp.winfo_class()
+            fp.label.event_generate("<Button-1>");root.update();assert fp.pop is not None and fp.pop.winfo_viewable(),"danh sach font khong mo"
+            fp.search.focus_force();root.update();fp.query.set("anton");root.update();assert fp.items==["Anton"],fp.items
+            fp.query.set("");root.update();assert len(fp.items)>=5 and "Anton" in fp.items
+            fp.hover=fp.items.index("Anton");fp.top=edit_fontpick_first(fp);fp._draw();root.update()
+            fp.cv.event_generate("<Button-1>",x=60,y=(fp.hover-fp.top)*34+12);root.update()
+            assert fp.pop is None and page.p["layers"][-1]["font"]=="Anton" and page.p["layers"][-1].get("font_file")=="@Anton",(page.p["layers"][-1],fp.var.get())
+            fp.label.event_generate("<Button-1>");root.update();fp.label.event_generate("<Button-1>");root.update();assert fp.pop is None,"bam lan hai khong dong danh sach"
+            # thanh keo Do mo: keo la ap ngay, mot lan keo = mot buoc Ctrl+Z
+            sl=page.slide_vars["opacity"];bar=[w for w in page.inspect_rows["opacity"].winfo_children() if w.winfo_class()=="Canvas"][0];root.update()
+            u0=len(page.undo);w_=bar.winfo_width();bar.event_generate("<Button-1>",x=int(w_*.55),y=12);bar.event_generate("<B1-Motion>",x=int(w_*.75),y=12);root.update()
+            assert page.p["layers"][-1].get("opacity",1)<.95 and len(page.undo)==u0+1,(page.p["layers"][-1].get("opacity"),len(page.undo)-u0)
+            bar.event_generate("<ButtonRelease-1>",x=int(w_*.75),y=12);root.update();page.do_undo();root.update();assert "opacity" not in page.p["layers"][-1],"Ctrl+Z thanh keo"
+            page.remove();root.update()
             page.reset_timeline();root.update()
             page.draw_timeline();root.update()
             total,span=page._t_window();assert span>=float(page.seek.cget("to"))*1.05,(total,span)         # cuoi timeline con cho trong
@@ -366,6 +404,10 @@ def check_stickers_and_export(root,page,dst,d):
     out["export_dialog"]=True
     root.update()
     return out
+
+def edit_fontpick_first(fp):
+    import edit_fontpick
+    return edit_fontpick.first_row(len(fp.items),fp.hover)
 
 def core_quality(i):
     return ec.QUALITY[i]
