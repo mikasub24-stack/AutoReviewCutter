@@ -41,6 +41,7 @@ def self_cmd(args=()):
 # Lich su phien ban (moi nhat truoc). Hien trong hop thoai 'Có gì mới' va ghi vao README.
 CHANGELOG = [
     ("2.5.74", [
+        "Edit → timeline giống CapCut hơn: thước thời gian cao hơn, các hàng và ô bấm 👁🔒🔊 lớn hơn; vạch phát chạy suốt từ trên cùng đến sát đáy; phóng to thì có thanh cuộn ngang ở đáy (kéo con trượt hoặc bấm vào dải để lia); thanh trên timeline sát hàng, không còn viền thừa.",
         "Edit → chữ, ảnh / logo, nhãn dán, video chồng kéo tự do trong khung xem như CapCut: kéo ra sát mép và ra ngoài khung (còn lại ≥ 20% trong khung để còn kéo lại), hộp bám sát con trỏ tới tận giới hạn (không còn đoạn «kẹt» ở mép). Phần chữ ra ngoài khung bị cắt ở mép, xuất video cũng đúng vị trí đó (trước đây chữ chỉ kéo tới giữa mép). Che mờ vẫn nằm trọn trong khung.",
         "Edit → khung timeline kiểu CapCut: đầu mỗi hàng (Video, Ảnh/video, Che mờ, Chữ/SRT, Âm thanh) có nút 👁 ẩn, 🔒 khóa, 🔊 tắt tiếng. Ẩn / tắt tiếng áp dụng thật cho khung xem, nghe thử và video xuất (hàng Video ẩn → hình đen, vẫn có tiếng; hàng Âm thanh tắt tiếng → độ dài video không đổi); hàng khóa không chọn / kéo / cắt / xóa được. Lưu cùng bản dựng, hoàn tác được.",
         "Edit → thanh công cụ timeline: Hoàn tác, Làm lại (Ctrl+Y / Ctrl+Shift+Z), Cắt đầu (Q), Tách (S), Cắt đuôi (W), Xóa (Delete) — dùng được cho cả chữ, ảnh, video chồng, che mờ và tiếng (cắt đầu tiếng thì phần còn lại giữ nguyên chỗ). Màu hàng giống CapCut: video xanh ngọc, ảnh / video chồng cam, che mờ tím, chữ đỏ gạch, tiếng xanh dương (giọng đọc xanh ngọc).",

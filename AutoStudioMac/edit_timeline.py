@@ -15,9 +15,9 @@ from PIL import Image, ImageOps
 
 import edit_render as R
 
-RULER = 13
+RULER = 22                                    # thuoc thoi gian cao nhu CapCut: de bam vao de nhay / luot vach phat
 WEIGHTS = (1.5, 1.0, .8, 1.0, 1.3)          # Video, Anh/logo, Che mo, Chu/SRT, Am thanh
-MINS = (30, 17, 15, 17, 26)
+MINS = (30, 21, 19, 21, 27)
 PEAK_RATE = 20.0                              # diem bien do / giay (50 ms mot diem)
 THUMB_H = 64
 BUCKET = .5                                   # giay: cac khung gan nhau dung chung mot hinh thu nho
@@ -492,3 +492,31 @@ def split_at(o, t, min_len=.1):
     trim_to(right, t, "head", min_len)
     o["end"] = t
     return right
+
+
+# ---- Thanh cuon ngang o day timeline (CapCut: hien khi phong to, keo de lia di) ----
+HBAR_H = 12            # chieu cao dai danh cho thanh cuon duoi cac hang (px)
+HBAR_MIN = 28          # con truot khong hep hon the nay (px)
+
+
+def hbar_geometry(total, span, left, width, min_thumb=HBAR_MIN):
+    """Con truot cua thanh cuon ngang: (x trai, rong) trong [0, width]; None khi dang thay het ban dung (khong can thanh cuon).
+    Con truot toi sat dau phai dung luc `left` cham muc lia toi da (total - span)."""
+    if total <= 0 or span >= total - 1e-6 or width <= 0:
+        return None
+    w = min(float(width), max(float(min_thumb), width * span / total))
+    room = width - w
+    maxleft = total - span
+    x = 0.0 if maxleft <= 0 else room * min(max(left, 0.0), maxleft) / maxleft
+    return x, w
+
+
+def hbar_left(total, span, width, thumb_x, min_thumb=HBAR_MIN):
+    """Nguoc lai: x trai cua con truot (trong [0, width]) -> giay bat dau cua cua so nhin (`left`), luon trong [0, total - span]."""
+    g = hbar_geometry(total, span, 0.0, width, min_thumb)
+    if g is None:
+        return 0.0
+    room = width - g[1]
+    if room <= 0:
+        return 0.0
+    return min(max(thumb_x / room, 0.0), 1.0) * (total - span)

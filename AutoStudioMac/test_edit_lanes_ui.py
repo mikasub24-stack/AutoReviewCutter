@@ -88,6 +88,7 @@ if CHILD:
         pg._tl_store = (lambda: Store()) if store else (lambda: None)
         pg._grow_wait = True
         pg.snap_main = pg.snap_auto = True
+        pg._snap_t = pg._hbar = pg._hover_cur = None            # Tk that bao AttributeError cho thuoc tinh chua co; ban gia tra MagicMock nen khoi tao san
         pg.on_hide = lambda: None
         pg.inspect = lambda: None
         pg.refresh = lambda inspect=True: pg.draw_timeline()
@@ -335,6 +336,58 @@ if CHILD:
             pg = self.single(dict(kind="text", text="abc", start=0, end=5, x=1.02, y=.5, size=.08, font="Be Vietnam Pro"))
             names = [(n, a, k) for n, a, k in pg.preview.calls if n == "create_rectangle" and k.get("fill") == edit_tab.INPUT]
             self.assertGreaterEqual(len(names), 4)                                 # 4 tam che quanh khung cat phan chu thua ra ngoai
+
+        def zoomed(self):
+            pg = make(True)
+            pg.seek.cget = lambda k: 120.
+            pg.tzoom, pg.tleft, pg.t = 4., 10., 20.
+            pg.draw_timeline()
+            return pg
+
+        def test_scrollbar_appears_only_when_zoomed_in_and_drag_pans(self):
+            pg = make()
+            pg.draw_timeline()
+            self.assertIsNone(pg._hbar)                                  # thay het ban dung: khong co thanh cuon
+            pg = self.zoomed()
+            self.assertIsNotNone(pg._hbar)
+            x0, y0, x1, y1, tx0, tx1 = pg._hbar
+            self.assertEqual(y1, 240)
+            self.assertGreater(y1 - y0, 6)                               # dai co do cao de bam
+            self.assertLessEqual(pg.timeline.n, pg.timeline.n)
+            left0 = pg.tleft
+            pg.t_press(mock.Mock(x=(tx0 + tx1) / 2, y=(y0 + y1) / 2 + 2))     # bam vao con truot roi keo sang phai 100 px
+            self.assertEqual(pg.drag[0], "hbar")
+            pg.t_motion(mock.Mock(x=(tx0 + tx1) / 2 + 100, y=y0 + 4))
+            pg.draw_timeline()
+            self.assertGreater(pg.tleft, left0)
+            pg.t_motion(mock.Mock(x=(tx0 + tx1) / 2 - 9999, y=y0 + 4))
+            pg.draw_timeline()
+            self.assertEqual(pg.tleft, 0.0)                              # keo lo ra ngoai: dung o dau
+            pg.release(mock.Mock())
+            self.assertIsNone(pg.drag)
+
+        def test_click_on_scrollbar_track_centres_thumb_there(self):
+            pg = self.zoomed()
+            x0, y0, x1, y1, tx0, tx1 = pg._hbar
+            pg.t_press(mock.Mock(x=x1 - 3, y=(y0 + y1) / 2 + 2))         # bam o tan cung ben phai cua dai
+            pg.draw_timeline()
+            self.assertAlmostEqual(pg.tleft, 120. - 30., delta=.01)       # toi cuoi ban dung (tong 120 s, cua so 30 s)
+            self.assertEqual(pg.drag[0], "hbar")
+
+        def test_playhead_line_runs_from_the_very_top_to_the_very_bottom(self):
+            pg = make()
+            pg.draw_timeline()
+            vert = [(a[1], a[3]) for n, a, k in pg.timeline.calls if n == "create_line" and a[0] == a[2] and k.get("width") == 2 and k.get("fill") == edit_tab.T.ACCENT_H]
+            self.assertEqual(vert, [(0, 240)])
+            pg = self.zoomed()
+            vert = [(a[1], a[3]) for n, a, k in pg.timeline.calls if n == "create_line" and a[0] == a[2] and k.get("width") == 2 and k.get("fill") == edit_tab.T.ACCENT_H]
+            self.assertEqual(vert, [(0, 240)])                           # cung chay xuyen qua dai thanh cuon
+
+        def test_lanes_leave_room_for_the_scrollbar(self):
+            pg = self.zoomed()
+            bottom = pg._hbar[1]
+            self.assertLessEqual(bottom + 12, 240)
+            self.assertEqual(bottom, 240 - 12 - 1)                       # cac hang dung ngay tren dai thanh cuon
 
 
 if __name__ == "__main__":

@@ -16,8 +16,8 @@ import edit_timeline as TLm
 # Mau + chu lay tu theme.py (dung chung voi cac tab khac, doi o tab «Giao dien» la Edit doi theo)
 BG=T.BG; PANEL=T.PANEL; PANEL2=T.PANEL2; INPUT=T.INPUT; WHITE=T.TEXT; MUTED=T.MUTED; MINT=T.ACCENT; BORDER=T.BORDER
 UI=osx.UI
-HEAD_SLOT=17                    # be rong moi o nut (an / khoa / tat tieng) o dau hang
-TL_X=136                       # be rong cot dau hang cua timeline (px): ten hang + nut an / khoa / tat tieng
+HEAD_SLOT=22                    # be rong moi o nut (an / khoa / tat tieng) o dau hang
+TL_X=148                       # be rong cot dau hang cua timeline (px): ten hang + nut an / khoa / tat tieng
 FONT=T.FONT; FONTB=T.FONTB; FONTS=T.FONTS; CAPTION=(UI,10,"bold")
 KINDS={"blur":"Che mờ","image":"Ảnh / logo","video":"Video chồng","text":"Chữ / SRT","audio":"Âm thanh"}
 
@@ -116,7 +116,7 @@ class Page(tk.Frame):
         self._paint_snap()
         self._menu(scr,"Thước ▾",[("Xem ~10 giây quanh vạch",lambda:self.zoom_span(10.)),("Xem ~30 giây quanh vạch",lambda:self.zoom_span(30.)),("Xem ~2 phút quanh vạch",lambda:self.zoom_span(120.)),
                                  ("Dịch trái",lambda:self.pan_timeline(-.55)),("Dịch phải",lambda:self.pan_timeline(.55)),("Vừa timeline",self.reset_timeline)]).pack(side="right",padx=2)
-        self.timeline=tk.Canvas(timeline_bay,bg=PANEL,height=180 if tall else 148,highlightthickness=1,highlightbackground=BORDER,takefocus=True)
+        self.timeline=tk.Canvas(timeline_bay,bg=PANEL,height=180 if tall else 148,highlightthickness=0,takefocus=True)
         self.timeline.pack(fill="both",expand=True)
         # Bind only the timeline, never a font/text field.
         self.bind_all("<KeyPress>",self._global_key,add="+")          # Z / X (hoac + / −) phong / thu timeline o BAT KY dau trong trang Edit, tru khi dang go chu
@@ -1435,10 +1435,13 @@ class Page(tk.Frame):
         q=self.timeline; q.delete("all");self._tl_photos=[]
         total,span=self._t_window()
         Wd=max(q.winfo_width(),200)
+        width=max(50,Wd-TL_X-10)
+        hb=TLm.hbar_geometry(total,span,self.tleft,width);bar_h=TLm.HBAR_H if hb else 0     # phong to thi co thanh cuon ngang o day (keo de lia), thu nho het thi thoi
+        H=max(q.winfo_height(),120)
         _,audio_rows=TLm.stack_rows([(o["start"],o["end"]) for o in self.p["audio"]],3)
         _,image_rows=TLm.stack_rows([(o["start"],o["end"]) for o in self.p["layers"] if o["kind"] in ("image","video")],3)
-        lay=TLm.lane_layout(max(q.winfo_height(),120),audio_rows,image_rows);bottom=lay[-1][0]+lay[-1][1]
-        width=max(50,Wd-TL_X-10);self.tscale=width/span
+        lay=TLm.lane_layout(H-bar_h,audio_rows,image_rows);bottom=lay[-1][0]+lay[-1][1]
+        self.tscale=width/span
         origin=self.tleft;edge=TL_X+width
         px=lambda seconds:TL_X+(seconds-origin)*self.tscale
         store=self._tl_store()
@@ -1446,7 +1449,8 @@ class Page(tk.Frame):
         BODY_MIX=(.58,.6,.58,.7,.4)                              # do dam cua than thanh so voi nen (hang 0..4)
         for r,(yy,hh) in enumerate(lay):
             q.create_rectangle(0,yy-1,Wd,yy+hh,fill=INPUT if r%2==0 else PANEL,outline="")
-        q.create_rectangle(0,0,Wd,13,fill=PANEL2,outline="")
+        RU=TLm.RULER
+        q.create_rectangle(0,0,Wd,RU,fill=PANEL2,outline="")
         tick=max(.1,10**math.floor(math.log10(span/5)))
         for m in (1,2,5,10):
             if tick*m>=span/7:
@@ -1455,8 +1459,8 @@ class Page(tk.Frame):
         while a<origin+span:
             xx=px(a)
             if TL_X<=xx<=edge:
-                q.create_line(xx,8,xx,13,fill=T.BORDER_HI);q.create_line(xx,13,xx,bottom,fill=BORDER)
-                if xx<=edge-30:q.create_text(xx+3,6,anchor="w",text=(f"{a:.2f}".rstrip("0").rstrip(".")+"s"),fill=MUTED,font=FONTS)
+                q.create_line(xx,RU-6,xx,RU,fill=T.BORDER_HI);q.create_line(xx,RU,xx,bottom,fill=BORDER)
+                if xx<=edge-30:q.create_text(xx+3,RU/2-1,anchor="w",text=(f"{a:.2f}".rstrip("0").rstrip(".")+"s"),fill=MUTED,font=FONTS)
             a+=tick
         self.tboxes=[];tiny_runs=[];self.tlheads=[]
         t_at=lambda x:origin+(x-TL_X)/self.tscale
@@ -1470,7 +1474,7 @@ class Page(tk.Frame):
             for n,flag in enumerate(("hide","lock","mute")):                    # nut dau hang: an (mat) / khoa / tat tieng (loa), co dinh cot nen cac hang thang hang nhau
                 if flag not in state:continue
                 cx=TL_X-6-HEAD_SLOT*(3-n)+HEAD_SLOT/2
-                T.lane_icon(q,flag,cx,yy+hh/2,max(9,min(12,hh-6)),state[flag],T.mix(PANEL2,"#ffffff",.5),T.ORANGE)
+                T.lane_icon(q,flag,cx,yy+hh/2,max(10,min(14,hh-6)),state[flag],T.mix(PANEL2,"#ffffff",.5),T.ORANGE)
                 self.tlheads.append((r,flag,cx-HEAD_SLOT/2,yy,cx+HEAD_SLOT/2,yy+hh))
             if state.get("lock"):                                                # hang khoa: soc cheo mo duoi cac thanh (khong bam sua duoc)
                 tint=T.mix(INPUT if r%2==0 else PANEL,"#ffffff",.07);k=TL_X
@@ -1492,7 +1496,7 @@ class Page(tk.Frame):
                 ids,nsub=TLm.stack_rows([(v[1],v[2]) for v in values],3 if r in (1,4) else 2)
                 rowmap={v[0]:ids[n] for n,v in enumerate(values)}
             dual=nsub>1
-            rh=max(7,(hh-4-(nsub-1))//nsub)
+            rh=max(7,(hh-2-(nsub-1))//nsub)
             few=len(values)<=40                                   # it thanh (chu / anh / hieu ung them tay): thanh nho van ve rong toi thieu de bam keo duoc
             if r in (1,2,3,4) and len(values)>40:               # rat nhieu doan: doan hep hon TINY_PX gop thanh dai lien (nhanh, giong CapCut thu nho het co); co khe thi van tach rieng
                 big=[];run=None
@@ -1511,7 +1515,7 @@ class Page(tk.Frame):
             for key,a,b,s in values:
                 if b<=origin or a>=origin+span:continue
                 x=max(TL_X,px(a));sel=key==self.sel;y=min(edge,max(x+(TLm.MIN_BOX_PX if (few or sel) and r!=0 else 2),px(b)))
-                top=yy+2+(rowmap.get(key,0)*(rh+1) if dual else 0);bot=top+rh if dual else yy+hh-2
+                top=yy+1+(rowmap.get(key,0)*(rh+1) if dual else 0);bot=top+rh if dual else yy+hh-1
                 o=(self.p["clips"][key[1]] if r==0 else self.p["audio"][key[1]] if r==4 else self.p["layers"][key[1]])
                 shade=colour
                 if r==4 and TLm.audio_role(o)=="voice":shade=TLm.VOICE_COLOUR      # tieng doc (TTS) xanh ngoc, nhac nen / tieng khac xanh duong
@@ -1568,12 +1572,19 @@ class Page(tk.Frame):
         if snap_t is not None and self.drag and TL_X<=px(snap_t)<=edge:             # dang keo va dinh bam vao moc: ke vach nhu CapCut
             q.create_line(px(snap_t),2,px(snap_t),bottom+2,fill=T.ORANGE,width=1,dash=(3,2))
         xx=px(self.t)
+        if hb:                                                              # thanh cuon ngang: dai moc + con truot, keo con truot / bam vao dai de lia nhu CapCut
+            tx0,tw=hb;by0=bottom+3;by1=H-3
+            q.create_rectangle(TL_X,by0,edge,by1,fill=T.mix(PANEL,"#ffffff",.05),outline="")
+            hot=bool(self.drag and self.drag[0]=="hbar")
+            T.rrect(q,TL_X+tx0,by0,TL_X+tx0+tw,by1,3,fill=T.mix(PANEL,"#ffffff",.42 if hot else .26),outline="")
+            self._hbar=(TL_X,bottom,edge,H,TL_X+tx0,TL_X+tx0+tw)
+        else:self._hbar=None
         if TL_X<=xx<=edge:
-            q.create_line(xx,2,xx,bottom+2,fill=T.ACCENT_H,width=2)
-            q.create_polygon(xx-6,0,xx+6,0,xx,9,fill=T.ACCENT_H,outline="")
+            q.create_line(xx,0,xx,H,fill=T.ACCENT_H,width=2)                 # vach phat chay sat tren cung toi sat day khung, nhu CapCut
+            q.create_polygon(xx-7,0,xx+7,0,xx+7,RU-8,xx,RU-1,xx-7,RU-8,fill=T.ACCENT_H,outline="")
         self.tc.configure(text=f"{self.tzoom:.1f}×")
         self.tc_now.configure(text=self._tcfmt(self.t));self.tc_total.configure(text="/ "+self._tcfmt(total))
-        short=min(60,TLm.min_height(audio_rows,image_rows)+2-q.winfo_height())       # thieu bao nhieu so voi muc TOI THIEU (khong phai so voi hang da gian ra)
+        short=min(60,TLm.min_height(audio_rows,image_rows)+bar_h+2-q.winfo_height())       # thieu bao nhieu so voi muc TOI THIEU (khong phai so voi hang da gian ra)
         if short>0 and q.winfo_height()>60 and not getattr(self,"_grow_wait",False):    # nhieu lop chong nhau: tu nang timeline len cho du cho
             self._grow_wait=True;self.after_idle(lambda:self._grow_timeline(short))
     @staticmethod
@@ -1608,6 +1619,10 @@ class Page(tk.Frame):
         self.on_hide();self.timeline.focus_set()
         if e.x<TL_X-2:                                              # cot dau hang: bam nut an / khoa / tat tieng, khong lam nhay vach phat
             self._head_press(e);return
+        bar=getattr(self,"_hbar",None)
+        if bar and e.y>=bar[1]:                                     # thanh cuon ngang o day: keo con truot, hoac bam vao dai de dua con truot toi do
+            grab=e.x-bar[4] if bar[4]<=e.x<=bar[5] else (bar[5]-bar[4])/2
+            self.drag=("hbar",grab,None,None,None,None);self._hbar_to(e.x);return
         for key,x,y,x2,y2,has_end in reversed(self.tboxes):
             if x<=e.x<=x2 and y<=e.y<=y2:
                 if self._locked(key):continue                       # hang khoa: bam xuyen qua nhu bam cho trong (luot xem)
@@ -1623,6 +1638,11 @@ class Page(tk.Frame):
                 self.draw_timeline();self.draw();return
         self.drag=("scrub",e.x,e.y,None,None,TLm.snap_points(self.p,None,main=self.snap_main,auto=self.snap_auto))     # bam vao cho trong va keo = luot xem (vach phat chay theo chuot), hut vao ranh gioi
         self._scrub_to(e.x)
+    def _hbar_to(self,x):
+        total,span=self._t_window();bar=self._hbar
+        if not bar:return
+        self.tleft=TLm.hbar_left(total,span,bar[2]-bar[0],x-self.drag[1]-bar[0])
+        self._tl_soon()
     def _scrub_to(self,x):
         total=float(self.seek.cget("to"))
         t=core.clamp(self.tleft+(x-TL_X)/self.tscale,0,total)
@@ -1630,6 +1650,7 @@ class Page(tk.Frame):
         self.t=core.clamp(t,0,total);self._snap_t=self.t if hit else None;self.scale.set(self.t)
         self._drag_soon()
     def t_motion(self,e):
+        if self.drag and self.drag[0]=="hbar":return self._hbar_to(e.x)
         if self.drag and self.drag[0]=="scrub":return self._scrub_to(e.x)
         if not self.drag or self.drag[0]!="timeline":return
         _,x,y,orig,zone,points=self.drag;delta=(e.x-x)/max(.01,self.tscale)

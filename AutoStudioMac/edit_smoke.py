@@ -134,6 +134,12 @@ def main(target):
             assert "lanes" not in page.p,page.p.get("lanes")
             page.do_redo();root.update();assert ec.lane_flag(page.p,3,"hide")
             page.do_undo();root.update()
+            page.zoom_timeline(3.0);page.draw_timeline();root.update()          # phong to: co thanh cuon ngang o day, keo de lia
+            assert page._hbar is not None and page._hbar[3]-page._hbar[1]>=8,page._hbar
+            l0=page.tleft;bx0,by0,bx1,by1,tx0,tx1=page._hbar
+            page.t_press(SimpleNamespace(x=(tx0+tx1)/2,y=by0+6));page.t_motion(SimpleNamespace(x=(tx0+tx1)/2+60,y=by0+6));page.release(SimpleNamespace());root.update()
+            assert page.tleft>l0,(l0,page.tleft)
+            page.reset_timeline();root.update();assert page._hbar is None
             for key in ("<KeyPress-Delete>","<KeyPress-q>","<KeyPress-w>","<KeyPress-s>","<Control-KeyPress-z>","<Control-KeyPress-y>"):
                 assert page.timeline.bind(key) and page.preview.bind(key),key
             h0=page.preview.winfo_height()

@@ -28,7 +28,8 @@ class Layout(unittest.TestCase):
     def test_default_height_keeps_old_footprint(self):
         lay = TL.lane_layout(148)
         self.assertLessEqual(lay[-1][0] + lay[-1][1], 148)
-        self.assertGreaterEqual(lay[0][1], 34)
+        self.assertGreaterEqual(lay[0][1], 30)                      # thuoc cao 22 px + hang cao hon de bam (kieu CapCut) -> hang video van du cho dai hinh
+        self.assertGreaterEqual(min(h for _, h in lay[1:4]), 19)    # hang anh / che mo / chu du cao de bam nut an / khoa va keo thanh
 
 
 class Wave(unittest.TestCase):
@@ -152,10 +153,45 @@ class StackRows(unittest.TestCase):
         self.assertLessEqual(TL.lane_layout(TL.min_height(3, 3), 3, 3)[-1][0] + TL.lane_layout(TL.min_height(3, 3), 3, 3)[-1][1], TL.min_height(3, 3))
 
     def test_audio_rows_make_lane_taller_within_canvas(self):
-        one, three = TL.lane_layout(148, 1), TL.lane_layout(148, 3)
+        height = max(148, TL.min_height(3, 3))                      # nhieu hang chong nhau thi timeline tu nang len (edit_tab._grow_timeline)
+        one, three = TL.lane_layout(height, 1), TL.lane_layout(height, 3)
         self.assertGreater(three[4][1], one[4][1])
-        self.assertLessEqual(three[-1][0] + three[-1][1], 148)
+        self.assertLessEqual(three[-1][0] + three[-1][1], height)
 
+
+
+class HBar(unittest.TestCase):
+    """Thanh cuon ngang o day timeline (phong to thi lia bang cach keo con truot, nhu CapCut)."""
+
+    def test_no_bar_when_everything_is_visible(self):
+        self.assertIsNone(TL.hbar_geometry(100., 100., 0., 800.))
+        self.assertIsNone(TL.hbar_geometry(100., 120., 0., 800.))
+        self.assertIsNone(TL.hbar_geometry(0., 10., 0., 800.))
+
+    def test_thumb_width_matches_visible_fraction_and_min(self):
+        x, w = TL.hbar_geometry(100., 25., 0., 800.)
+        self.assertEqual((x, w), (0.0, 200.0))
+        _, w = TL.hbar_geometry(100000., 1., 0., 800.)
+        self.assertEqual(w, TL.HBAR_MIN)                                 # video rat dai: con truot van du to de nam
+
+    def test_thumb_reaches_both_ends_exactly(self):
+        total, span, width = 3600., 60., 900.
+        x0, w = TL.hbar_geometry(total, span, 0., width)
+        x1, _ = TL.hbar_geometry(total, span, total - span, width)
+        self.assertEqual(x0, 0.0)
+        self.assertAlmostEqual(x1 + w, width)
+        x2, _ = TL.hbar_geometry(total, span, total * 9, width)          # lech qua cuoi: giu o cuoi
+        self.assertAlmostEqual(x2 + w, width)
+        self.assertEqual(TL.hbar_geometry(total, span, -5., width)[0], 0.0)
+
+    def test_drag_inverts_geometry(self):
+        total, span, width = 1800., 90., 1000.
+        for left in (0., 12.5, 400., 900., total - span):
+            x, _ = TL.hbar_geometry(total, span, left, width)
+            self.assertAlmostEqual(TL.hbar_left(total, span, width, x), left, places=6)
+        self.assertEqual(TL.hbar_left(total, span, width, -50), 0.0)
+        self.assertAlmostEqual(TL.hbar_left(total, span, width, 99999), total - span)
+        self.assertEqual(TL.hbar_left(100., 100., width, 300), 0.0)
 
 
 class Progress(unittest.TestCase):
