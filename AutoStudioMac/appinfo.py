@@ -41,6 +41,7 @@ def self_cmd(args=()):
 # Lich su phien ban (moi nhat truoc). Hien trong hop thoai 'Có gì mới' va ghi vao README.
 CHANGELOG = [
     ("2.5.76", [
+        "Tải video → Quét bộ Douyin qua API: quét danh sách bộ của kênh hoặc link một bộ bằng cookie Douyin đã nạp. Giữ nguyên thẻ quét bằng tiện ích trình duyệt; nếu gặp xác minh hoặc giới hạn, API dừng và báo rõ.",
         "Edit → dòng hướng dẫn phím tắt ở thư viện được rút gọn, không còn bị cắt chữ (Z / X · Ctrl+lăn, Lăn chuột cuộn hàng, ~ liên kết cả dòng sub).",
     ]),
     ("2.5.75", [

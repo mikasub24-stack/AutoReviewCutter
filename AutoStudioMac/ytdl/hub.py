@@ -1,22 +1,23 @@
 # -*- coding: utf-8 -*-
-"""Trang của mục «Tải video»: một dải thẻ nhỏ ở trên cùng — «📥 Tải video» | «🔎 Quét bộ Douyin» (thẻ quét nằm bên phải).
+"""Trang của mục «Tải video»: một dải thẻ nhỏ ở trên cùng — «📥 Tải video» | «🔎 Quét bộ Douyin» | «Quét bộ Douyin qua API».
  - Thẻ «Tải video»  : ytdl/tab.py (danh sách tải, tiến trình...).
  - Thẻ «Quét bộ Douyin»: ytdl/scantab.py (dán link kênh / bộ sưu tập → danh sách bộ → lấy link → chuyển sang thẻ Tải).
-Auto Studio chỉ thấy 1 trang này (key "ytdl"); mọi lời gọi (is_busy, can_close, shutdown, on_wheel...) được chuyển cho cả hai thẻ."""
+ - Thẻ API: ytdl/scantab_api.py (dùng phiên cookie Douyin, không mở tiện ích).
+Auto Studio chỉ thấy 1 trang này (key "ytdl"); mọi lời gọi (is_busy, can_close, shutdown, on_wheel...) được chuyển cho thẻ tương ứng."""
 import tkinter as tk
 import osx
 
 import theme as T
 
 from . import tab as dltab
-from . import scantab
+from . import scantab, scantab_api
 
 BG, PANEL, BORDER = T.BG, T.PANEL, T.BORDER
 TEXT, MUTED, ACCENT = T.TEXT, T.MUTED, T.ACCENT
 
 prepare = dltab.prepare                                   # kiểm tra yt-dlp + đưa deno / aria2c vào PATH (PluginView gọi trước khi tạo trang)
 
-TABS = (("dl", "📥  Tải video"), ("scan", "🔎  Quét bộ Douyin"))
+TABS = (("dl", "📥  Tải video"), ("scan", "🔎  Quét bộ Douyin"), ("scan_api", "Quét bộ Douyin qua API"))
 
 
 class Page(tk.Frame):
@@ -34,7 +35,8 @@ class Page(tk.Frame):
         self.body.pack(side="top", fill="both", expand=True)
         self.dl = dltab.Page(self.body, app)
         self.scan = scantab.Page(self.body, app, self)
-        self.pages = {"dl": self.dl, "scan": self.scan}
+        self.scan_api = scantab_api.Page(self.body, app, self)
+        self.pages = {"dl": self.dl, "scan": self.scan, "scan_api": self.scan_api}
         self.select("dl")
 
     # ------------------------------------------------------------ dải thẻ
@@ -92,7 +94,7 @@ class Page(tk.Frame):
     # ------------------------------------------------------------ khung Auto Studio
     @property
     def is_busy(self):
-        return bool(self.dl.is_busy) or bool(self.scan.is_busy)
+        return any(page.is_busy for page in self.pages.values())
 
     def on_show(self):
         self._call(self.pages[self.cur], "on_show")
@@ -106,8 +108,8 @@ class Page(tk.Frame):
             f(e)
 
     def can_close(self):
-        return bool(self.dl.can_close()) and bool(self.scan.can_close())
+        return all(page.can_close() for page in self.pages.values())
 
     def shutdown(self):
-        for p in (self.scan, self.dl):
+        for p in reversed(tuple(self.pages.values())):
             self._call(p, "shutdown")

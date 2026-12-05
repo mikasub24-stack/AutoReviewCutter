@@ -36,6 +36,7 @@ jobs:
           python -c "import tkinter; print('Tk', tkinter.TkVersion)"
       - name: Unit tests (macOS support layer + existing tests)
         run: |
+          python -m unittest discover -s tests_ytdl -p test_direct_api.py -q
           python -m unittest test_osx -v
           python test_net_retry.py
           python test_youtube_fallback.py

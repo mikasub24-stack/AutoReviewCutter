@@ -2781,9 +2781,21 @@ if __name__ == "__main__":
                 page = root.views["edit"].page
                 assert len(page.p["clips"]) == len(page.p["audio"]) == len(page.p["layers"]) == 1
                 assert page.p["layers"][0]["text"] == "Câu thử"
+            from ytdl import hub as download_hub
+            downloads = download_hub.Page(root, root)
+            try:
+                downloads.select("scan_api")
+                root.update_idletasks()
+                assert downloads.cur == "scan_api" and downloads.scan_api.winfo_manager() == "pack"
+                assert downloads.scan_api.direct.cookie_file == downloads.dl.cookie_file
+                downloads.select("scan")
+                assert downloads.scan.winfo_manager() == "pack"
+            finally:
+                downloads.shutdown()
+                downloads.destroy()
             with open(sys.argv[2], "w", encoding="utf-8") as report:
                 json.dump({"version": appinfo.VERSION, "tab": root.tab,
-                           "retained_rate": root.cfg["rate"], "local_video": bool(fixture), "window": root.title()}, report)
+                           "retained_rate": root.cfg["rate"], "local_video": bool(fixture), "douyin_api_tab": True, "window": root.title()}, report)
         finally:
             root.destroy()
         sys.exit(0)

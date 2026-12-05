@@ -28,6 +28,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Preserve the SmartCut runtime from the main Windows build
         run: |
+          python -m unittest discover -s tests_ytdl -p test_direct_api.py -q
           python -m pip install faster-whisper fastembed
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m pip uninstall -y onnxruntime onnxruntime-directml onnxruntime-gpu
@@ -99,7 +100,7 @@ jobs:
         run: |
           python edit_stickers.py build
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python -m PyInstaller --noconfirm --clean --noconsole --exclude-module backports.zstd --icon autostudio.ico --distpath dist --name AutoStudio --add-data "edit_assets;edit_assets" --add-data "ninhdon/ref;ninhdon/ref" --collect-all pycapcut --collect-all pymediainfo --collect-all rapidocr_onnxruntime --collect-all onnxruntime --collect-all faster_whisper --collect-all ctranslate2 --collect-all av --collect-all huggingface_hub --collect-all tokenizers --collect-all fastembed --collect-all yt_dlp_ejs --collect-all Cryptodome --collect-all playwright --collect-all edge_tts --collect-all certifi --collect-submodules capcut_tts_api --collect-submodules subvoice --collect-submodules smartcut --collect-submodules ninhdon --collect-submodules datahub --collect-submodules selfupdate --collect-submodules ytdl --collect-submodules yt_dlp --hidden-import cv2 --hidden-import yaml --hidden-import shapely --hidden-import pyclipper app.py
+          python -m PyInstaller --noconfirm --clean --noconsole --exclude-module backports.zstd --icon autostudio.ico --distpath dist --name AutoStudio --add-data "edit_assets;edit_assets" --add-data "ninhdon/ref;ninhdon/ref" --collect-all pycapcut --collect-all pymediainfo --collect-all rapidocr_onnxruntime --collect-all onnxruntime --collect-all faster_whisper --collect-all ctranslate2 --collect-all av --collect-all huggingface_hub --collect-all tokenizers --collect-all fastembed --collect-all yt_dlp_ejs --collect-all Cryptodome --collect-all playwright --collect-all edge_tts --collect-all certifi --collect-submodules capcut_tts_api --collect-submodules subvoice --collect-submodules smartcut --collect-submodules ninhdon --collect-submodules datahub --collect-submodules selfupdate --collect-submodules ytdl --collect-data ytdl --collect-submodules yt_dlp --hidden-import cv2 --hidden-import yaml --hidden-import shapely --hidden-import pyclipper app.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Copy-Item Voice.json,device.json.example,autostudio.ico,NOTICE.txt,README.txt,HUONG_DAN_EDIT.txt dist/AutoStudio/
           if (-not (Test-Path dist/AutoStudio/AutoStudio.exe)) { throw "Missing packaged app" }
