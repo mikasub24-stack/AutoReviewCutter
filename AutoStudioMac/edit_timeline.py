@@ -121,6 +121,16 @@ class Store:
         key = ("p", path) if picture else ("t", path, math.floor(max(0., t) / BUCKET) * BUCKET, int(height))
         return self._get(self.pics if picture else self.thumbs, key, ("pic" if picture else "thumb", key))
 
+    def peek(self, path, t, height=THUMB_H):
+        """Hinh thu nho GAN `t` nhat da co san (khong xep hang nap): dung lam hinh tam cho khung xem luc keo vach phat, con khung that thi dang giai ma. None neu chua co."""
+        base = math.floor(max(0., t) / BUCKET) * BUCKET
+        with self.lock:
+            for k in (base, base - BUCKET, base + BUCKET, base - 2 * BUCKET, base + 2 * BUCKET):
+                im = self.thumbs.get(("t", path, k, int(height)))
+                if im is not None:
+                    return im
+        return None
+
     def peaks(self, path):
         return self._get(self.peaks_, path, ("peaks", path))
 
@@ -520,3 +530,56 @@ def hbar_left(total, span, width, thumb_x, min_thumb=HBAR_MIN):
     if room <= 0:
         return 0.0
     return min(max(thumb_x / room, 0.0), 1.0) * (total - span)
+
+
+# ---- cho trong sau diem cuoi + phim tat (thuan tinh toan, kiem thu khong can Tk) ----
+TAIL_FRAC = 0.12      # sau diem cuoi ban dung con chua san ~12% do dai de keo lop ra ngoai / dat vach phat, nhu CapCut
+TAIL_MIN = 2.0        # it nhat ngan nay (giay)
+
+
+def tail_pad(d):
+    """Do dai (giay) cho trong ve ben phai diem cuoi `d` cua ban dung."""
+    return max(TAIL_MIN, max(0.0, float(d)) * TAIL_FRAC)
+
+
+def window_total(d):
+    """Tong do dai thuoc timeline = ban dung + cho trong phia sau (thanh cuon, phong to, cuon deu tinh tren so nay)."""
+    d = max(0.1, float(d))
+    return d + tail_pad(d)
+
+
+CENTRE_SNAP_PX = 7      # keo trong khung xem: cach giua khung bay nhieu pixel thi hut vao giua
+
+
+def centre_snap(x, y, w, h, tol=CENTRE_SNAP_PX):
+    """Tam (x, y) (ti le khung) -> hut ve giua (0,5) khi cach giua <= tol pixel; tra (x, y, (hut_x, hut_y)) de ve vach can giua."""
+    sx = abs(x - .5) * w <= tol
+    sy = abs(y - .5) * h <= tol
+    return (.5 if sx else x), (.5 if sy else y), (sx, sy)
+
+
+def key_action(keysym, char, state, windows=True):
+    """Phim tat trang Edit khong can o dang go chu: 'zoom_in' | 'zoom_out' | 'snap_auto' | 'snap_main' | None.
+    Z / X (cung + / − , Ctrl + / Ctrl −) phong / thu; N tu dong gan; P hut doan chinh. Xet ca ky tu that (`char`) de khong lech khi bo go tieng Viet
+    doi ma phim (keysym), Caps Lock khong anh huong; Ctrl / Alt (Windows) hoac Ctrl / Mod1 (Mac, Linux) chan cac chu cai de khong dung Ctrl+Z, Ctrl+X..."""
+    k = (keysym or "").lower()
+    ch = (char or "").lower()
+    ctrl = bool(state & 0x4)
+    alt = bool(state & (0x20000 if windows else 0x8))
+    if k in ("equal", "plus", "kp_add") or ch in ("+", "="):
+        return None if (windows and alt) else "zoom_in"
+    if k in ("minus", "kp_subtract", "underscore") or ch in ("-", "_"):
+        return None if (windows and alt) else "zoom_out"
+    if ctrl or alt:
+        return None
+    if k == "z" or ch == "z":
+        return "zoom_in"
+    if k == "x" or ch == "x":
+        return "zoom_out"
+    if k == "n" or ch == "n":
+        return "snap_auto"
+    if k == "p" or ch == "p":
+        return "snap_main"
+    if k in ("asciitilde", "grave", "quoteleft") or ch in ("~", "`"):
+        return "link"
+    return None

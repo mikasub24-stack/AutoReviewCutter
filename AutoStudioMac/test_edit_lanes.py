@@ -276,5 +276,78 @@ class PremixSkipsMuted(unittest.TestCase):
         self.assertEqual(abs(x).max(), 0)
 
 
+class KeysTailLinkPure(unittest.TestCase):
+    def test_zoom_keys_by_keysym_char_and_ime(self):
+        A = TL.key_action
+        self.assertEqual(A("z", "z", 0), "zoom_in")
+        self.assertEqual(A("Z", "Z", 2), "zoom_in")                    # Caps Lock
+        self.assertEqual(A("x", "x", 8), "zoom_out")                   # NumLock tren Windows = 0x8
+        self.assertEqual(A("??", "z", 0), "zoom_in")                   # bo go lam doi ma phim: van doc ky tu that
+        self.assertEqual(A("", "X", 0), "zoom_out")
+        self.assertEqual(A("equal", "=", 0), "zoom_in")
+        self.assertEqual(A("minus", "-", 0), "zoom_out")
+        self.assertEqual(A("equal", "=", 4), "zoom_in")                # Ctrl + (nhu CapCut)
+        self.assertEqual(A("minus", "-", 4), "zoom_out")
+        self.assertEqual(A("n", "n", 0), "snap_auto")
+        self.assertEqual(A("p", "p", 0), "snap_main")
+        self.assertEqual(A("grave", "`", 0), "link")
+        self.assertEqual(A("asciitilde", "~", 1), "link")
+
+    def test_zoom_keys_ignore_ctrl_and_alt_letters(self):
+        A = TL.key_action
+        self.assertIsNone(A("z", "\x1a", 4))                           # Ctrl+Z la hoan tac, khong phai phong
+        self.assertIsNone(A("x", "\x18", 4))
+        self.assertIsNone(A("z", "z", 0x20000, True))                  # Alt (Windows)
+        self.assertIsNone(A("z", "z", 0x8, False))                     # Mod1 (Mac / Linux)
+        self.assertIsNone(A("minus", "-", 0x20000, True))
+        self.assertIsNone(A("a", "a", 0))
+        self.assertIsNone(A("Shift_L", "", 1))
+
+    def test_tail_pad_and_window_total(self):
+        self.assertAlmostEqual(TL.tail_pad(16), 2.0)                   # toi thieu 2 giay
+        self.assertAlmostEqual(TL.tail_pad(10753), 10753 * TL.TAIL_FRAC)
+        self.assertAlmostEqual(TL.window_total(100), 100 + 12.0)
+        self.assertGreater(TL.window_total(0), .1)
+        # chua cho trong thi diem cuoi nam trong cua so, khong sat mep
+        d = 120.
+        self.assertLess(d / TL.window_total(d), .95)
+
+    def test_centre_snap(self):
+        x, y, g = TL.centre_snap(.5 + 5 / 1000, .8, 1000, 560)
+        self.assertEqual((x, y, g), (.5, .8, (True, False)))
+        x, y, g = TL.centre_snap(.6, .5 - 3 / 560, 1000, 560)
+        self.assertEqual((x, y, g), (.6, .5, (False, True)))
+        self.assertEqual(TL.centre_snap(.7, .2, 1000, 560)[2], (False, False))
+
+    def test_store_peek_returns_nearest_cached_thumb_without_queueing(self):
+        st = TL.Store(None)
+        im = object()
+        st.thumbs[("t", "v.mp4", 3.5, TL.THUMB_H)] = im
+        self.assertIs(st.peek("v.mp4", 3.7), im)
+        self.assertIs(st.peek("v.mp4", 4.3), im)                       # lech 1 nac van lay
+        self.assertIsNone(st.peek("v.mp4", 9.0))
+        self.assertIsNone(st.peek("other.mp4", 3.5))
+        self.assertEqual(len(st.pending), 0)                            # chi doc, khong xep hang nap
+
+    def test_linked_subs_and_shared_style(self):
+        sub = lambda i, **k: dict(kind="text", text="c%d" % i, start=i, end=i + 1, x=.5, y=.86, size=.048, look="A", font="F", sub=True, **k)
+        a, b, c = sub(0), sub(1), sub(2)
+        cue = dict(kind="text", text="cue", start=3, end=4, cue=0, size=.048, look="A", font="F")        # tu can giong (cue) cung la dong phu de
+        manual = dict(kind="text", text="tay", start=5, end=6, size=.07, look="B", font="G")
+        img = dict(kind="image", path="x.png", start=0, end=9)
+        layers = [a, b, c, cue, manual, img]
+        self.assertEqual([id(x) for x in R.linked_subs(layers, a)], [id(a), id(b), id(c), id(cue)])
+        self.assertEqual(R.linked_subs(layers, manual), [manual])
+        a["size"], a["look"], a["font"] = .09, "Z", "Anton"
+        n = R.share_sub_style(layers, a, ["size", "look", "font"], R.LINKED_STYLE)
+        self.assertEqual(n, 3)
+        for x in (b, c, cue):
+            self.assertEqual((x["size"], x["look"], x["font"]), (.09, "Z", "Anton"))
+        self.assertEqual((manual["size"], manual["look"], manual["font"]), (.07, "B", "G"))   # chu them tay giu rieng
+        a["size"] = .03                                                  # mac dinh (khong bat lien ket) chi chia se font / hieu ung
+        self.assertEqual(R.share_sub_style(layers, a, ["size"]), 0)
+        self.assertEqual(b["size"], .09)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -396,17 +396,30 @@ def place_on_blur(layers, targets=None):
 
 
 SHARED_STYLE = ("font", "font_file", "anim_in", "anim_loop", "anim_out")
+LINKED_STYLE = SHARED_STYLE + ("size", "look")      # «Liên kết» bat: doi them co chu / kieu chu o mot dong thi ca bai doi theo
 
 
-def share_sub_style(layers, src, keys):
-    """Mot dong phu de vua doi font / hieu ung -> ap dung cho moi dong phu de khac (lop chu co danh dau `sub`).
-    Chu them tay sau do khong co `sub` nen chinh rieng. Tra ve so dong khac da doi."""
-    keys = [k for k in keys if k in SHARED_STYLE]
-    if not keys or not src.get("sub"):
+def is_sub_line(l):
+    """Lop chu la mot dong phu de (tu SRT / do sub / can giong: co `sub` hoac `cue`), khac chu them tay."""
+    return l.get("kind") == "text" and bool(l.get("sub") or l.get("cue") is not None)
+
+
+def linked_subs(layers, src):
+    """Cac dong phu de di cung `src` khi «Liên kết» bat (gom ca `src`); chu them tay thi chi minh no."""
+    if not is_sub_line(src):
+        return [src]
+    return [l for l in layers if l is src or is_sub_line(l)]
+
+
+def share_sub_style(layers, src, keys, allowed=SHARED_STYLE):
+    """Mot dong phu de vua doi font / hieu ung (+ co chu, kieu khi «Liên kết» bat: allowed=LINKED_STYLE) -> ap dung cho moi dong phu de khac.
+    Chu them tay sau do khong co `sub` / `cue` nen chinh rieng. Tra ve so dong khac da doi."""
+    keys = [k for k in keys if k in allowed]
+    if not keys or not is_sub_line(src):
         return 0
     n = 0
     for l in layers:
-        if l is src or l.get("kind") != "text" or not l.get("sub"):
+        if l is src or not is_sub_line(l):
             continue
         before = dict(l)
         for k in keys:

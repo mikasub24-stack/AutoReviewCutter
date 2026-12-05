@@ -1,6 +1,6 @@
 """Chay thu logic Edit (bam icon dau hang, khoa chan sua, tach / cat / xoa, hoan tac / lam lai, ve timeline + khung xem co hang bi an) khong can man hinh:
 Tk duoc thay bang ban gia (fake_tk) va canvas ghi lai cac lenh ve. Chay trong tien trinh con de khong lam hong tkinter that cua cac test khac."""
-import os, subprocess, sys, unittest
+import copy, os, subprocess, sys, unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -19,7 +19,7 @@ class Runner(unittest.TestCase):
     @unittest.skipIf(CHILD, "dang chay trong tien trinh con")
     def test_headless_page_logic(self):
         env = dict(os.environ, AUTOSTUDIO_FAKE_TK="1")
-        r = subprocess.run([sys.executable, "-m", "unittest", "test_edit_lanes_ui.Headless", "-v"], cwd=HERE, env=env, capture_output=True, text=True, timeout=300)
+        r = subprocess.run([sys.executable, "-m", "unittest", "test_edit_lanes_ui.Headless", "test_edit_lanes_ui.KeysAndZoom", "test_edit_lanes_ui.TimelineTailAndWheel", "test_edit_lanes_ui.PreviewFrames", "test_edit_lanes_ui.PreviewGuidesAndLink", "-v"], cwd=HERE, env=env, capture_output=True, text=True, timeout=300)
         self.assertEqual(r.returncode, 0, r.stdout[-3000:] + r.stderr[-3000:])
 
 
@@ -88,7 +88,8 @@ if CHILD:
         pg._tl_store = (lambda: Store()) if store else (lambda: None)
         pg._grow_wait = True
         pg.snap_main = pg.snap_auto = True
-        pg._snap_t = pg._hbar = pg._hover_cur = None            # Tk that bao AttributeError cho thuoc tinh chua co; ban gia tra MagicMock nen khoi tao san
+        pg._snap_t = pg._hbar = pg._hover_cur = pg._guides = pg._link = None            # Tk that bao AttributeError cho thuoc tinh chua co; ban gia tra MagicMock nen khoi tao san
+        pg.snap_link, pg.tvy, pg._max_vy, pg.drag_recorded = True, 0, 0, False
         pg.on_hide = lambda: None
         pg.inspect = lambda: None
         pg.refresh = lambda inspect=True: pg.draw_timeline()
@@ -371,7 +372,8 @@ if CHILD:
             x0, y0, x1, y1, tx0, tx1 = pg._hbar
             pg.t_press(mock.Mock(x=x1 - 3, y=(y0 + y1) / 2 + 2))         # bam o tan cung ben phai cua dai
             pg.draw_timeline()
-            self.assertAlmostEqual(pg.tleft, 120. - 30., delta=.01)       # toi cuoi ban dung (tong 120 s, cua so 30 s)
+            total = TLm.window_total(120.)                                # ban dung 120 s + cho trong phia sau
+            self.assertAlmostEqual(pg.tleft, total - total / 4., delta=.01)       # toi cuoi thuoc (cua so = 1/4 tong)
             self.assertEqual(pg.drag[0], "hbar")
 
         def test_playhead_line_runs_from_the_very_top_to_the_very_bottom(self):
@@ -388,6 +390,367 @@ if CHILD:
             bottom = pg._hbar[1]
             self.assertLessEqual(bottom + 12, 240)
             self.assertEqual(bottom, 240 - 12 - 1)                       # cac hang dung ngay tren dai thanh cuon
+
+    class W:
+        """Widget gia cho focus_get(): chi du cac ham ma _global_key hoi."""
+        def __init__(self, cls="Canvas", viewable=True, state="normal", top="root"):
+            self.cls, self.viewable, self.state, self.top = cls, viewable, state, top
+
+        def winfo_class(self):
+            return self.cls
+
+        def winfo_viewable(self):
+            return self.viewable
+
+        def cget(self, k):
+            return self.state
+
+        def winfo_toplevel(self):
+            return self.top
+
+    def key(keysym="z", char=None, state=0):
+        return mock.Mock(keysym=keysym, char=keysym if char is None else char, state=state)
+
+    class KeysAndZoom(unittest.TestCase):
+        def page(self, focus=None):
+            pg = make()
+            pg.seek.cget = lambda k: 120.
+            pg.winfo_viewable = lambda: True
+            pg.winfo_toplevel = lambda: "root"
+            pg.focus_get = lambda: focus
+            return pg
+
+        def test_z_zooms_in_and_x_zooms_out_with_any_focus_widget(self):
+            for focus in (None, W("Canvas"), W("Button"), W("Tk"), W("TScale")):
+                pg = self.page(focus)
+                self.assertEqual(pg._global_key(key("z")), "break")
+                self.assertAlmostEqual(pg.tzoom, edit_tab.ZOOM_STEP)
+                self.assertEqual(pg._global_key(key("x")), "break")
+                self.assertAlmostEqual(pg.tzoom, 1.0)
+            pg = self.page(W())
+            pg._global_key(key("Z", state=2))                           # Caps Lock
+            self.assertGreater(pg.tzoom, 1.4)
+            pg._global_key(key("equal", "=", state=4))                   # Ctrl + =
+            self.assertGreater(pg.tzoom, 2.0)
+            pg._global_key(key("minus", "-", state=4))
+            pg._global_key(key("minus", "-"))
+            self.assertAlmostEqual(pg.tzoom, 1.0, places=3)                # 1,5 x 1,5 / 1,5 / 1,5 = 1
+
+        def test_keys_still_work_when_the_ime_changes_the_keysym(self):
+            pg = self.page(W())
+            pg._global_key(key("Unidentified", "z"))
+            self.assertAlmostEqual(pg.tzoom, edit_tab.ZOOM_STEP)
+
+        def test_typing_in_a_visible_field_is_left_alone(self):
+            for cls in ("Entry", "TEntry", "Text", "Spinbox"):
+                pg = self.page(W(cls))
+                self.assertIsNone(pg._global_key(key("z")))
+                self.assertEqual(pg.tzoom, 1.0)
+            pg = self.page(W("TCombobox", state="normal"))
+            self.assertIsNone(pg._global_key(key("x")))                  # o chon co the go chu
+            self.assertEqual(pg.tzoom, 1.0)
+
+        def test_stale_focus_in_a_hidden_or_readonly_field_does_not_block(self):
+            # Tieu diem con nam o o nhap cua trang khac da bi an (vd. o chu cua Long tieng): truoc day Z / X chet vi vay
+            pg = self.page(W("Entry", viewable=False))
+            self.assertEqual(pg._global_key(key("z")), "break")
+            self.assertAlmostEqual(pg.tzoom, edit_tab.ZOOM_STEP)
+            pg = self.page(W("TCombobox", state="readonly"))             # o chon san (Do phan giai / FPS): khong go chu
+            self.assertEqual(pg._global_key(key("z")), "break")
+            self.assertAlmostEqual(pg.tzoom, edit_tab.ZOOM_STEP)
+
+        def test_other_dialog_and_ctrl_combos_are_ignored(self):
+            pg = self.page(W("Canvas", top="dialog"))
+            self.assertIsNone(pg._global_key(key("z")))
+            self.assertEqual(pg.tzoom, 1.0)
+            pg = self.page(W())
+            pg._global_key(key("z", "\x1a", state=4))                    # Ctrl+Z = hoan tac, khong phong
+            pg._global_key(key("x", "\x18", state=4))
+            self.assertEqual(pg.tzoom, 1.0)
+            pg.winfo_viewable = lambda: False                            # trang Edit dang an
+            self.assertIsNone(pg._global_key(key("z")))
+            self.assertEqual(pg.tzoom, 1.0)
+
+        def test_popdown_keyerror_is_survived(self):
+            pg = self.page()
+            def boom():
+                raise KeyError("popdown")
+            pg.focus_get = boom
+            self.assertIsNone(pg._global_key(key("z")))
+
+        def test_n_p_and_tilde_toggle_switches(self):
+            pg = self.page(W())
+            pg.snap_btns = {}
+            pg._paint_snap = lambda: None
+            pg._global_key(key("n"));pg._global_key(key("p"))
+            self.assertFalse(pg.snap_auto)
+            self.assertFalse(pg.snap_main)
+            self.assertTrue(pg.snap_link)
+            pg._global_key(key("grave", "`"))
+            self.assertFalse(pg.snap_link)
+            self.assertIn("TẮT", pg.message.get())
+            pg._global_key(key("asciitilde", "~", state=1))
+            self.assertTrue(pg.snap_link)
+            self.assertIn("BẬT", pg.message.get())
+
+        def test_keys_are_bound_on_the_canvases_too_and_page_takes_focus_when_shown(self):
+            from pathlib import Path
+            src = (Path(edit_tab.__file__)).read_text(encoding="utf8")
+            self.assertIn('self.bind_all("<KeyPress>",self._global_key,add="+")', src)
+            self.assertIn('canvas.bind("<KeyPress>",self._global_key)', src)
+            pg = self.page(W("Entry", viewable=False))
+            calls = []
+            pg.timeline.focus_set = lambda: calls.append(1)
+            pg._take_focus()
+            self.assertEqual(calls, [1])                                  # tieu diem o o nhap da an -> keo ve timeline
+
+    class TimelineTailAndWheel(unittest.TestCase):
+        def test_free_space_after_the_end_with_border_line(self):
+            pg = make()
+            pg.seek.cget = lambda k: 16.
+            pg.draw_timeline()
+            total, span = pg._t_window()
+            self.assertAlmostEqual(total, TLm.window_total(16.))
+            self.assertAlmostEqual(span, total)                            # thu het co van thay ca cho trong
+            xe = edit_tab.TL_X + 16. * pg.tscale
+            edge = edit_tab.TL_X + 1000 - edit_tab.TL_X - 10
+            self.assertLess(xe, edge - 40)                                 # diem cuoi khong con sat mep phai
+            lines = [a for n, a, k in pg.timeline.calls if n == "create_line" and k.get("dash") == (4, 3) and abs(a[0] - xe) < .01 and a[0] == a[2]]
+            self.assertEqual(len(lines), 1)                                # vach ranh gioi diem cuoi ban dung
+            veil = [a for n, a, k in pg.timeline.calls if n == "create_rectangle" and abs(a[0] - xe) < .01 and a[2] == 1000]
+            self.assertEqual(len(veil), 5)                                 # moi hang toi hon di sau diem cuoi
+
+        def test_zoom_and_scrollbar_reach_the_empty_space(self):
+            pg = make()
+            pg.seek.cget = lambda k: 120.
+            pg.tzoom, pg.tleft = 4., 0.
+            pg.draw_timeline()
+            self.assertIsNotNone(pg._hbar)
+            pg.pan_timeline(5.)
+            total, span = pg._t_window()
+            self.assertAlmostEqual(pg.tleft, total - span)
+            self.assertGreater(pg.tleft + span, 120.)                      # cuon toi cuoi la thay khoang trong sau diem cuoi
+
+        def test_wheel_scrolls_rows_when_they_do_not_fit_and_ruler_stays_on_top(self):
+            pg = make()
+            pg.timeline = Canvas(1000, 100)                                # thap hon tong cac hang -> co hang bi khuat
+            pg.draw_timeline()
+            self.assertGreater(pg._max_vy, 0)
+            y_before = [h[3] for h in pg.tlheads]
+            self.assertEqual(pg.scroll_tracks(1), "break")
+            self.assertEqual(pg.tvy, edit_tab.TRACK_STEP)
+            self.assertEqual([h[3] for h in pg.tlheads], [y - edit_tab.TRACK_STEP for y in y_before])
+            rulers = [a for n, a, k in pg.timeline.calls if n == "create_rectangle" and a[:2] == (0, 0) and a[3] == TLm.RULER]
+            self.assertEqual(len(rulers), 2)                               # thuoc ve lai de len tren cung
+            for _ in range(10):
+                pg.scroll_tracks(1)
+            self.assertEqual(pg.tvy, pg._max_vy)                           # dung o hang cuoi
+            pg.scroll_tracks(-1)
+            self.assertEqual(pg.tvy, pg._max_vy - edit_tab.TRACK_STEP)
+            for _ in range(10):
+                pg.scroll_tracks(-1)
+            self.assertEqual(pg.tvy, 0)
+
+        def test_wheel_does_nothing_when_all_rows_fit_and_never_pans_sideways(self):
+            pg = make()
+            pg.seek.cget = lambda k: 120.
+            pg.tzoom, pg.tleft = 4., 10.
+            pg.draw_timeline()
+            self.assertEqual(pg._max_vy, 0)
+            self.assertEqual(pg.scroll_tracks(1), "break")
+            self.assertEqual((pg.tvy, pg.tleft), (0, 10.))                 # lan chuot khong troi ngang nhu keo thanh duoi
+
+        def test_click_on_ruler_scrubs_even_when_a_scrolled_bar_sits_under_it(self):
+            pg = make()
+            pg.timeline = Canvas(1000, 100)
+            pg.draw_timeline()
+            pg.scroll_tracks(1)
+            pg.draw_timeline()
+            x = 300
+            pg.t_press(mock.Mock(x=x, y=5))
+            self.assertEqual(pg.drag[0], "scrub")
+
+    class PreviewFrames(unittest.TestCase):
+        def page(self):
+            import queue
+            pg = make()
+            pg.p["clips"] = [dict(path="/x/a.mp4", **{"in": 0., "out": 10.}, max=30., audio=True)]
+            pg.frame, pg.frame_key, pg.busy_frame, pg.q = None, None, False, queue.Queue()
+            pg.play_start = None
+            pg._tlstore = None
+            pg.ff = lambda: "ffmpeg"
+            return pg
+
+        def test_busy_decoder_does_not_start_another_but_shows_a_placeholder(self):
+            pg = self.page()
+            started = []
+            ph = Image.new("RGB", (10, 6), (9, 9, 9))
+            pg._tlstore = mock.Mock(peek=lambda path, pos: ph)
+            pg.busy_frame = True
+            pg.t = 3.
+            with mock.patch.object(edit_tab.threading, "Thread", lambda **k: mock.Mock(start=lambda: started.append(1))):
+                pg.frame_request(640, 360)
+            self.assertEqual(started, [])
+            self.assertIs(pg.frame, ph)                                    # khong dung nguyen hinh cu trong khi cho
+
+        def test_cached_frame_is_shown_immediately(self):
+            pg = self.page()
+            hit = Image.new("RGB", (4, 4), (1, 2, 3))
+            pg._fcache = {("/x/a.mp4", 3.0, 640, 360): hit}
+            started = []
+            pg.t = 3.04
+            with mock.patch.object(edit_tab.threading, "Thread", lambda **k: mock.Mock(start=lambda: started.append(1))):
+                pg.frame_request(640, 360)
+            self.assertEqual(started, [])
+            self.assertIs(pg.frame, hit)
+            self.assertEqual(pg.frame_key, ("/x/a.mp4", 3.0, 640, 360))
+
+        def test_new_frame_arrival_requests_the_latest_position_and_is_cached(self):
+            pg = self.page()
+            old = ("/x/a.mp4", 3.0, 640, 360)
+            img = Image.new("RGB", (4, 4), (5, 5, 5))
+            pg.busy_frame = True
+            pg.q.put(("frame", (old, img, None)))
+            pg.t = 7.                                                      # trong luc giai ma, vach phat da chuyen cho khac
+            pg.draw = mock.Mock()
+            pg.clock()
+            self.assertFalse(pg.busy_frame)
+            self.assertIs(pg._fcache[old], img)
+            pg.draw.assert_called_once_with()                              # draw() co yeu cau khung -> lay khung cua cho moi
+
+        def test_failed_frame_is_not_retried_forever(self):
+            pg = self.page()
+            key = ("/x/a.mp4", 3.0, 640, 360)
+            pg.busy_frame = True
+            pg.q.put(("frame", (key, None, "")))
+            pg.draw = mock.Mock()
+            pg.clock()
+            self.assertEqual(pg.frame_key, key)                            # danh dau da thu -> khong lap vo han khi loi khong co thong bao
+            started = []
+            pg.t = 3.
+            with mock.patch.object(edit_tab.threading, "Thread", lambda **k: mock.Mock(start=lambda: started.append(1))):
+                pg.frame_request(640, 360)
+            self.assertEqual(started, [])
+
+    class PreviewGuidesAndLink(unittest.TestCase):
+        def subs(self, link=True, extra=()):
+            pg = make(True)
+            mk = lambda i, **k: dict(kind="text", text="c%d" % i, start=0, end=5, x=.5, y=.8, size=.05, font="Be Vietnam Pro", **k)
+            manual = dict(mk(9), x=.3, y=.2)                                # chu them tay (khong co sub / cue), nam truoc: dong phu de cuoi cung nam tren cung
+            pg.p["layers"] = [manual, mk(0, sub=True), mk(1, sub=True), mk(2, cue=2), *extra]
+            pg.snap_link = link
+            pg.draw = edit_tab.Page.draw.__get__(pg)
+            pg.frame_request = lambda w, h: None
+            pg.frame = Image.new("RGB", (320, 180), (200, 200, 200))
+            pg.caption_photos = []
+            pg.preview.focus_set = lambda: None
+            pg.t = 2.
+            pg.draw(False)
+            return pg
+
+        def press_motion(self, pg, dx, dy, corner=False):
+            j, (x, y, x2, y2) = pg.boxes[-1]
+            cx, cy = (x2, y2) if corner else ((x + x2) / 2, (y + y2) / 2)
+            pg.p_press(mock.Mock(x=cx, y=cy))
+            pg.p_motion(mock.Mock(x=cx + dx, y=cy + dy))
+            return j
+
+        def test_link_on_moves_every_subtitle_line_together(self):
+            pg = self.subs(True)
+            _, _, fw, fh = pg.geom()
+            j = self.press_motion(pg, fw * .1, -fh * .05)
+            self.assertEqual(j, 3)
+            L = pg.p["layers"]
+            for o in L[1:]:
+                self.assertAlmostEqual(o["x"], .6, places=3)
+                self.assertAlmostEqual(o["y"], .75, places=3)
+            self.assertEqual((L[0]["x"], L[0]["y"]), (.3, .2))              # chu them tay giu nguyen
+            self.assertIn("Liên kết BẬT", pg.message.get())
+            self.assertIn("3", pg.message.get())
+            pg.release(mock.Mock())
+            self.assertIsNone(pg._link)
+
+        def test_link_off_moves_only_the_dragged_line(self):
+            pg = self.subs(False)
+            _, _, fw, fh = pg.geom()
+            self.press_motion(pg, fw * .1, 0)
+            L = pg.p["layers"]
+            self.assertAlmostEqual(L[3]["x"], .6, places=3)
+            self.assertEqual([o["x"] for o in L[:3]], [.3, .5, .5])
+            self.assertNotIn("Liên kết BẬT", pg.message.get())
+
+        def test_link_resize_shares_the_font_size_and_manual_text_keeps_its_own(self):
+            pg = self.subs(True)
+            _, _, fw, fh = pg.geom()
+            self.press_motion(pg, 0, fh * .03, corner=True)
+            L = pg.p["layers"]
+            self.assertGreater(L[3]["size"], .05)
+            self.assertEqual(L[1]["size"], L[3]["size"])
+            self.assertEqual(L[2]["size"], L[3]["size"])
+            self.assertEqual(L[0]["size"], .05)
+
+        def test_link_drag_is_one_undo_step(self):
+            pg = self.subs(True)
+            _, _, fw, fh = pg.geom()
+            before = copy.deepcopy(pg.p)
+            self.press_motion(pg, fw * .1, 0)
+            self.press_motion_again = None
+            pg.release(mock.Mock())
+            pg.do_undo()
+            self.assertEqual(pg.p["layers"], before["layers"])
+
+        def test_centre_snap_and_guide_lines(self):
+            pg = self.subs(False)
+            _, _, fw, fh = pg.geom()
+            L = pg.p["layers"]
+            j, (x, y, x2, y2) = pg.boxes[-1]
+            cx, cy = (x + x2) / 2, (y + y2) / 2
+            pg.p_press(mock.Mock(x=cx, y=cy))
+            pg.p_motion(mock.Mock(x=cx + 4, y=cy))                         # lech 4 px quanh giua ngang
+            self.assertEqual(L[3]["x"], .5)
+            self.assertEqual(pg._guides, (True, False))
+            gx, gy, w, h = pg.geom()
+            guides = [a for n, a, k in pg.preview.calls if n == "create_line" and k.get("fill") == edit_tab.T.GUIDE]
+            self.assertEqual(len(guides), 1)
+            self.assertEqual((guides[0][0], guides[0][2]), (gx + w / 2, gx + w / 2))          # vach dung chinh giua khung
+            pg.p_motion(mock.Mock(x=cx + 60, y=cy))                         # keo xa ra: het hut, het vach
+            self.assertNotEqual(L[3]["x"], .5)
+            self.assertEqual(pg._guides, (False, False))
+            self.assertFalse([1 for n, a, k in pg.preview.calls if n == "create_line" and k.get("fill") == edit_tab.T.GUIDE])
+            pg.p_motion(mock.Mock(x=cx + 3, y=cy + 2))
+            pg.release(mock.Mock())
+            self.assertIsNone(pg._guides)
+            pg.draw(False)
+            self.assertFalse([1 for n, a, k in pg.preview.calls if n == "create_line" and k.get("fill") == edit_tab.T.GUIDE])
+
+        def test_centre_snap_vertical_too(self):
+            pg = self.subs(False, extra=())
+            pg.p["layers"][3]["y"] = .5
+            pg.draw(False)
+            _, _, fw, fh = pg.geom()
+            j, (x, y, x2, y2) = pg.boxes[-1]
+            cx, cy = (x + x2) / 2, (y + y2) / 2
+            pg.p_press(mock.Mock(x=cx, y=cy))
+            pg.p_motion(mock.Mock(x=cx + fw * .2, y=cy + 3))
+            self.assertEqual(pg.p["layers"][3]["y"], .5)
+            self.assertEqual(pg._guides, (False, True))
+
+        def test_selected_sub_outside_its_time_is_not_drawn_over_the_running_one(self):
+            pg = self.subs(False)
+            pg.p["layers"].append(dict(kind="text", text="xa", start=50, end=52, x=.5, y=.8, size=.05, font="Be Vietnam Pro", sub=True))
+            pg.sel = ("layers", 4)
+            pg.t = 2.
+            pg.draw(False)
+            self.assertNotIn(4, [j for j, _ in pg.boxes])
+            pg.t = 51.
+            pg.draw(False)
+            self.assertIn(4, [j for j, _ in pg.boxes])
+            img = dict(kind="image", path="/x/none.png", start=60, end=70, x=.5, y=.5, w=.2, h=.2)
+            pg.p["layers"].append(img)
+            pg.sel = ("layers", 5)
+            pg.t = 2.
+            pg.draw(False)
+            self.assertIn(5, [j for j, _ in pg.boxes])                      # anh / logo dang chon van hien de chinh khi vach phat o ngoai
 
 
 if __name__ == "__main__":

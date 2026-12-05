@@ -32,7 +32,7 @@ def main(target):
         g.polygon([(48,34),(93,64),(48,94)],fill="#163349")
         lp=d/"Logo-kenh.png";logo.save(lp)
         root=tk.Tk()
-        root.title("Auto Studio 2.5.74 · Edit  |  Bản dựng mẫu")
+        root.title("Auto Studio 2.5.75 · Edit  |  Bản dựng mẫu")
         W=max(910,min(1420,root.winfo_screenwidth()-36))
         H=max(560,min(820,root.winfo_screenheight()-107))
         root.geometry(f"{W}x{H}+15+15");root.configure(bg=edit_tab.BG)
@@ -140,8 +140,26 @@ def main(target):
             page.t_press(SimpleNamespace(x=(tx0+tx1)/2,y=by0+6));page.t_motion(SimpleNamespace(x=(tx0+tx1)/2+60,y=by0+6));page.release(SimpleNamespace());root.update()
             assert page.tleft>l0,(l0,page.tleft)
             page.reset_timeline();root.update();assert page._hbar is None
-            for key in ("<KeyPress-Delete>","<KeyPress-q>","<KeyPress-w>","<KeyPress-s>","<Control-KeyPress-z>","<Control-KeyPress-y>"):
+            for key in ("<KeyPress-Delete>","<KeyPress-q>","<KeyPress-w>","<KeyPress-s>","<Control-KeyPress-z>","<Control-KeyPress-y>","<KeyPress>"):
                 assert page.timeline.bind(key) and page.preview.bind(key),key
+            # Z / X THAT qua he thong su kien cua Tk (khong goi ham truc tiep): trong timeline, trong khung xem, va khi tieu diem dang o o chon san
+            import tkinter as _tk
+            page.reset_timeline();root.update();z0=page.tzoom
+            page.timeline.focus_force();root.update()
+            page.timeline.event_generate("<KeyPress>",keysym="z");root.update();assert page.tzoom>z0*1.4,("Z trong timeline",z0,page.tzoom)
+            page.timeline.event_generate("<KeyPress>",keysym="x");root.update();assert abs(page.tzoom-z0)<1e-6,("X trong timeline",page.tzoom)
+            page.preview.focus_force();root.update()
+            page.preview.event_generate("<KeyPress>",keysym="z");root.update();assert page.tzoom>z0*1.4,("Z trong khung xem",page.tzoom)
+            page.preview.event_generate("<KeyPress>",keysym="X");root.update();assert abs(page.tzoom-z0)<1e-6,("X hoa",page.tzoom)
+            page.timeline.event_generate("<KeyPress>",keysym="asciitilde");root.update();assert page.snap_link is False;page.toggle_snap("link");assert page.snap_link is True
+            ghost=_tk.Entry(root);ghost.pack();root.update();ghost.focus_force();root.update();ghost.pack_forget();root.update()    # o nhap cua trang khac vua bi an nhung con giu tieu diem
+            page.on_show();root.update();time.sleep(.1);root.update()
+            page.timeline.event_generate("<KeyPress>",keysym="z");root.update();assert page.tzoom>z0*1.4,("Z sau khi o nhap an",page.tzoom,root.focus_get())
+            page.reset_timeline();root.update()
+            page.draw_timeline();root.update()
+            total,span=page._t_window();assert span>=float(page.seek.cget("to"))*1.05,(total,span)         # cuoi timeline con cho trong
+            page.timeline.event_generate("<MouseWheel>",delta=-120,x=400,y=60);page.timeline.event_generate("<Control-MouseWheel>",delta=120,x=400,y=60);root.update()
+            page.reset_timeline();root.update()
             h0=page.preview.winfo_height()
             # xem co tieng: bam xem -> tron tieng -> chay; bam lan nua -> dung va don tep tam
             page.t=2.0;page.toggle_play()

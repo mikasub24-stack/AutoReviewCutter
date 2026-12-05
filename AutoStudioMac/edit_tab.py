@@ -31,7 +31,9 @@ def timeline_window(total,left,zoom,anchor,factor=1.):
     span=max(min(.8,total),total/zoom)
     return zoom,core.clamp(anchor-u*span,0,max(0,total-span)),span
 
-ZOOM_STEP=1.8        # moi lan bam + Z / − X (hoac phim Z / X)
+WHEEL_STEP=1.3       # moi nac Ctrl + lan chuot phong / thu bay nhieu lan (nho hon phim Z / X cho de can)
+TRACK_STEP=26        # moi nac lan chuot cuon cac hang bay nhieu pixel
+ZOOM_STEP=1.5        # moi lan bam + Z / − X (hoac phim Z / X)
 TINY_PX=2.6          # hop hep hon nay ve gop thanh dai (nhanh, giong CapCut khi thu nho het co); phong to de thay tung cau
 PLAY_SPAN=90.        # giay tieng tron moi lan (tron nhanh ~2-3 giay du dat vach o dau hay cuoi video dai); het doan thi tu tron doan ke tiep
 PLAY_AHEAD=14.       # bat dau tron doan ke tiep truoc khi het doan hien tai chung nay giay
@@ -44,7 +46,7 @@ class Page(tk.Frame):
         self.frame=None;self.photo=None;self.frame_key=None;self.q=queue.Queue();self.busy_frame=False
         self.play_start=None;self.play_token=None;self.play_end=None;self.play_next=None;self.play_mixing=False;self.play_proj=None;self.play_ff=None;self._audio=None;self._audio_file=None;self.play_from=0.;self.cancel=None;self.rendering=False
         self.scan_token=None;self.suggestions=[];self.suggest_source=None;self.aligning=False
-        self.tzoom=1.;self.tleft=0.
+        self.tzoom=1.;self.tleft=0.;self.tvy=0;self._max_vy=0
         self.message=tk.StringVar(value="Thêm video hoặc chuyển giọng từ tab Lồng tiếng CapCut.")
         self.res=tk.StringVar(value=self.p["size"])
         self.fps=tk.StringVar(value="30")
@@ -109,8 +111,8 @@ class Page(tk.Frame):
         self.zoomscale=ttk.Scale(scr,from_=0,to=1,variable=self.zoomvar,command=self._zoom_slider,style="Edit.Horizontal.TScale",length=150)
         self.zoomscale.pack(side="right",padx=4)
         self._button(scr,"− X",lambda:self.zoom_timeline(1/ZOOM_STEP)).pack(side="right",padx=1)
-        self.snap_auto=True;self.snap_main=True;self.snap_btns={}
-        for key,text in (("main","Hút đoạn chính · P"),("auto","Tự động gắn · N")):
+        self.snap_auto=True;self.snap_main=True;self.snap_link=True;self.snap_btns={}
+        for key,text in (("link","Liên kết · ~"),("main","Hút đoạn chính · P"),("auto","Tự động gắn · N")):
             lb=tk.Label(scr,text=text,font=FONTS,padx=9,pady=5,cursor="hand2",bd=0)
             lb.pack(side="right",padx=2);lb.bind("<Button-1>",lambda e,k=key:self.toggle_snap(k));self.snap_btns[key]=lb
         self._paint_snap()
@@ -130,9 +132,13 @@ class Page(tk.Frame):
             canvas.bind("<Control-KeyPress-z>",self.ctrl_z);canvas.bind("<Control-KeyPress-Z>",self.ctrl_z)
             canvas.bind("<Control-KeyPress-y>",self.redo_key);canvas.bind("<Control-KeyPress-Y>",self.redo_key)
             canvas.bind("<space>",self.toggle_play)
-        self.timeline.bind("<MouseWheel>",lambda e:self.pan_timeline(-.2 if e.delta>0 else .2))
-        self.timeline.bind("<Button-4>",lambda e:self.pan_timeline(-.2))
-        self.timeline.bind("<Button-5>",lambda e:self.pan_timeline(.2))
+            canvas.bind("<KeyPress>",self._global_key)                                              # chac an: bam trong khung xem / timeline thi Z / X dung o day, khong phu thuoc bind_all
+        self.timeline.bind("<MouseWheel>",lambda e:self.scroll_tracks(-1 if e.delta>0 else 1))          # lan chuot: cuon cac hang len / xuong (nhu CapCut); Ctrl + lan: phong / thu; Shift + lan chi de tam cho bang cam ung ngang (khong ghi trong huong dan)
+        self.timeline.bind("<Button-4>",lambda e:self.scroll_tracks(-1))
+        self.timeline.bind("<Button-5>",lambda e:self.scroll_tracks(1))
+        self.timeline.bind("<Shift-MouseWheel>",lambda e:self.pan_timeline(-.2 if e.delta>0 else .2))
+        self.timeline.bind("<Shift-Button-4>",lambda e:self.pan_timeline(-.2))
+        self.timeline.bind("<Shift-Button-5>",lambda e:self.pan_timeline(.2))
         for event,callback in (("<Configure>",lambda e:self.draw_timeline()),("<ButtonPress-1>",self.t_press),("<B1-Motion>",self.t_motion),("<ButtonRelease-1>",self.release),("<Motion>",self.t_hover)):
             self.timeline.bind(event,callback)
         self.frame_info.configure(text=f"{self.p['size']} · {self.p['fps']} fps")
@@ -197,7 +203,7 @@ class Page(tk.Frame):
         msb.pack(side="right",fill="y");self.media_list.pack(side="left",fill="both",expand=True)
         self.media_list.bind("<<TreeviewSelect>>",self.choose_media)
         self.media_stamp=None
-        tk.Label(self.media,text="Z / X   Giãn / thu timeline\nS / Q / W   Tách / cắt đầu / đuôi\nDelete   Xóa lớp đang chọn\nCtrl+Z / Y   Hoàn tác / làm lại\nN / P   Hút gắn / hút đoạn chính",justify="left",anchor="w",bg=PANEL,fg=MUTED,font=FONTS).pack(fill="x",padx=12,pady=(5,9))
+        tk.Label(self.media,text="Z / X   Giãn / thu timeline\nLăn chuột   Cuộn các hàng · Ctrl+lăn: phóng / thu\nS / Q / W   Tách / cắt đầu / đuôi\nDelete   Xóa lớp đang chọn\nCtrl+Z / Y   Hoàn tác / làm lại\nN / P   Hút gắn / hút đoạn chính\n~   Bật / tắt liên kết cả dòng phụ đề",justify="left",anchor="w",bg=PANEL,fg=MUTED,font=FONTS).pack(fill="x",padx=12,pady=(5,9))
         shell=self.inspector=tk.Frame(main,bg=PANEL,width=self.insp_w,highlightbackground=BORDER,highlightthickness=1)
         tk.Label(shell,text="THUỘC TÍNH LỚP",bg=PANEL,fg=MINT,anchor="w",font=CAPTION).pack(fill="x",padx=12,pady=(11,0))
         writer=self.writer=tk.Frame(main,bg=PANEL,highlightbackground=BORDER,highlightthickness=1)
@@ -864,9 +870,9 @@ class Page(tk.Frame):
             if o!=old:
                 self.checkpoint();self.p[self.sel[0]][self.sel[1]]=o
                 # phu de: doi font / hieu ung mot dong thi ca cac dong phu de con lai doi theo (chu them tay sau do chinh rieng)
-                shared=core.share_sub_style(self.p["layers"],o,[k for k in core.SHARED_STYLE if o.get(k)!=old.get(k)]) if self.sel[0]=="layers" and o.get("kind")=="text" else 0
+                shared=core.share_sub_style(self.p["layers"],o,[k for k in core.LINKED_STYLE if o.get(k)!=old.get(k)],core.LINKED_STYLE) if self.__dict__.get("snap_link",True) and self.sel[0]=="layers" and o.get("kind")=="text" else 0
                 self.refresh()
-                if shared:self.message.set(f"Đã áp font / hiệu ứng cho cả {shared+1} dòng phụ đề. Chữ thêm sau đó vẫn chỉnh riêng.")
+                if shared:self.message.set(f"Liên kết BẬT: đã áp font / cỡ chữ / hiệu ứng / kiểu cho cả {shared+1} dòng phụ đề. Bấm ~ để tắt; chữ thêm tay vẫn chỉnh riêng.")
             return True
         except Exception as e:self.err(e);return False
     def apply_voice_all(self):
@@ -1000,12 +1006,13 @@ class Page(tk.Frame):
         self.frame_info.configure(text=f"{self.p['size']} · {self.p['fps']} fps")
         self.draw_media();self.draw();self.draw_timeline();self._sync_zoom()
     def _t_window(self):
-        d=max(.1,float(self.seek.cget("to")))
+        """(tong do dai thuoc, rong cua so nhin) tinh bang giay. Tong = ban dung + cho trong sau diem cuoi (nhu CapCut: keo lop ra khoang trong thoai mai)."""
+        d=TLm.window_total(float(self.seek.cget("to")))
         span=max(min(.8,d),d/max(1,self.tzoom))
         self.tleft=core.clamp(self.tleft,0,max(0,d-span))
         return d,span
     def _zmax(self):
-        return max(1.,max(.1,float(self.seek.cget("to")))/.8)
+        return max(1.,TLm.window_total(float(self.seek.cget("to")))/.8)
     def _sync_zoom(self):
         if getattr(self,"zoomvar",None) is None:return
         zm=self._zmax();v=math.log(max(1.,self.tzoom))/math.log(zm) if zm>1.0001 else 0.
@@ -1031,24 +1038,48 @@ class Page(tk.Frame):
     def _wheel_zoom(self,e,direction=None):
         d=direction if direction is not None else (1 if getattr(e,"delta",0)>0 else -1)
         at=self.tleft+(e.x-TL_X)/max(.01,self.tscale)
-        return self.zoom_timeline(1.6**d,anchor=core.clamp(at,0,float(self.seek.cget("to"))))
+        return self.zoom_timeline(WHEEL_STEP**d,anchor=core.clamp(at,0,float(self.seek.cget("to"))))
     def zoom_span(self,seconds):
         """Phong tu dong de thay khoang `seconds` giay quanh vach phat."""
         d,_=self._t_window();self.tzoom=core.clamp(d/max(.8,seconds),1,self._zmax())
         span=max(min(.8,d),d/self.tzoom);self.tleft=core.clamp(self.t-span/2,0,max(0,d-span))
         self._sync_zoom();self.draw_timeline();self.timeline.focus_set()
+    def _typing_in_field(self,w):
+        """Dang go chu trong mot o nhap CUA TRANG NAY (luc do Z / X... la chu, khong phai phim tat). Khong tinh: o nhap cua trang khac da bi an (con giu tieu diem tu truoc), o chon san (readonly)."""
+        try:
+            cls=w.winfo_class() if w is not None else ""
+            if cls not in ("Entry","TEntry","Text","TCombobox","Spinbox","TSpinbox"):return False
+            if cls=="TCombobox" and str(w.cget("state"))=="readonly":return False
+            return bool(w.winfo_viewable())
+        except (tk.TclError,KeyError,AttributeError):return False
     def _global_key(self,e):
+        """Phim tat khong can bam vao timeline truoc: Z / X (hoac + / − , Ctrl + / Ctrl −) phong / thu timeline, N / P hut."""
         try:
             if not self.winfo_viewable():return
             w=self.focus_get()
-        except tk.TclError:return
-        if w is not None and w.winfo_class() in ("Entry","TEntry","Text","TCombobox","Spinbox","TSpinbox"):return
-        if e.state&(0x4|(0x20000 if os.name=="nt" else 0x8)):return   # Ctrl / Alt (Windows) hoac Ctrl / Mod1 (Mac, Linux)
-        k=(e.keysym or "").lower()
-        if k in ("z","equal","plus","kp_add"):self.zoom_timeline(ZOOM_STEP)
-        elif k in ("x","minus","kp_subtract"):self.zoom_timeline(1/ZOOM_STEP)
-        elif k=="n":self.toggle_snap("auto")
-        elif k=="p":self.toggle_snap("main")
+            if w is not None and w.winfo_toplevel() is not self.winfo_toplevel():return          # dang o hop thoai khac
+        except (tk.TclError,KeyError):return                                                      # (KeyError: danh sach tha xuong cua o chon dang mo)
+        if self._typing_in_field(w):return
+        act=TLm.key_action(getattr(e,"keysym",""),getattr(e,"char",""),int(getattr(e,"state",0) or 0),os.name=="nt")
+        if act is None:return
+        try:
+            if w is not None and w.winfo_class() in ("Entry","TEntry","Text","Spinbox","TSpinbox") and not w.winfo_viewable():self.timeline.focus_set()
+        except (tk.TclError,KeyError):pass
+        if act=="zoom_in":self.zoom_timeline(ZOOM_STEP)
+        elif act=="zoom_out":self.zoom_timeline(1/ZOOM_STEP)
+        elif act=="snap_auto":self.toggle_snap("auto")
+        elif act=="snap_main":self.toggle_snap("main")
+        elif act=="link":self.toggle_snap("link")
+        return "break"
+    def on_show(self):
+        """Mo trang Edit: dua tieu diem ban phim ve timeline neu dang nam o o nhap cua trang khac da an (khi do Z / X khong an)."""
+        self.after(30,self._take_focus)
+    def _take_focus(self):
+        try:
+            w=self.focus_get()
+            if w is not None and w.winfo_viewable() and str(w).startswith(str(self)+"."):return
+            self.timeline.focus_set()
+        except (tk.TclError,KeyError):pass
     def _paint_snap(self):
         for key,lb in self.snap_btns.items():
             on=getattr(self,"snap_"+key)
@@ -1056,16 +1087,23 @@ class Page(tk.Frame):
     def toggle_snap(self,key):
         """N: tự động gắn (hút vào vạch phát, mép lớp khác). P: hút vào đoạn chính (ranh giới các đoạn trên hàng Video, đầu / cuối video). Như CapCut."""
         setattr(self,"snap_"+key,not getattr(self,"snap_"+key));self._paint_snap()
-        if key=="main":self.message.set("Hút vào đoạn chính: "+("BẬT — kéo lớp gần ranh giới giữa hai đoạn trên hàng Video, đầu hoặc cuối video thì hút vào." if self.snap_main else "TẮT."))
+        if key=="link":self.message.set("Liên kết: "+("BẬT — chỉnh vị trí / cỡ chữ / font / hiệu ứng / kiểu một dòng phụ đề là cả bài đổi theo. Chữ thêm tay vẫn chỉnh riêng." if self.snap_link else "TẮT — mỗi dòng phụ đề chỉnh riêng."))
+        elif key=="main":self.message.set("Hút vào đoạn chính: "+("BẬT — kéo lớp gần ranh giới giữa hai đoạn trên hàng Video, đầu hoặc cuối video thì hút vào." if self.snap_main else "TẮT."))
         else:self.message.set("Tự động gắn: "+("BẬT — kéo lớp gần vạch phát hoặc mép lớp khác thì hút vào." if self.snap_auto else "TẮT."))
     def reset_timeline(self):
         self.tzoom=1.;self.tleft=0.;self._sync_zoom();self.draw_timeline();self.timeline.focus_set()
     def _auto_zoom(self):
         """Ban dung dai co hang tram cau: mo ra la phong san de thay tung cau (~60 giay), thu nho bang thanh keo / phim X."""
-        n=len(self.p["layers"])+len(self.p["audio"]);d=max(.1,float(self.seek.cget("to")))
+        n=len(self.p["layers"])+len(self.p["audio"]);d=TLm.window_total(float(self.seek.cget("to")))
         if n>=120 and d>150:
             self.tzoom=core.clamp(d/60.,1,self._zmax());self.tleft=0.
         self._sync_zoom();self.draw_timeline()
+    def scroll_tracks(self,direction):
+        """Lan chuot tren timeline = cuon cac hang len / xuong (khi co hang bi khuat), khong troi ngang nhu keo thanh duoi."""
+        before=int(self.__dict__.get("tvy",0))
+        self.tvy=int(core.clamp(before+direction*TRACK_STEP,0,self.__dict__.get("_max_vy",0)))
+        if self.tvy!=before:self.draw_timeline()
+        return "break"
     def pan_timeline(self,fraction):
         d,span=self._t_window()
         self.tleft=core.clamp(self.tleft+span*fraction,0,max(0,d-span));self.draw_timeline()
@@ -1215,9 +1253,14 @@ class Page(tk.Frame):
             k,data=self.q.get_nowait()
             if k=="frame":
                 self.busy_frame=False;key,pic,error=data
-                if pic is not None:self.frame_key=key;self.frame=pic
-                elif error:self.frame_key=key;self.frame=None;self.message.set(error)
-                self.draw(request=False)
+                if pic is not None:
+                    self.frame_key=key;self.frame=pic
+                    cache=self.__dict__.setdefault("_fcache",{});cache[key]=pic
+                    while len(cache)>48:cache.pop(next(iter(cache)))
+                else:
+                    self.frame_key=key;self.frame=None
+                    if error:self.message.set(error)
+                self.draw()                                    # vach phat co the da sang cho khac trong luc giai ma: yeu cau khung cua cho hien tai
             elif k=="ocr_msg":
                 token,msg=data
                 if token is self.scan_token and not token.is_set():self.message.set(msg)
@@ -1308,12 +1351,21 @@ class Page(tk.Frame):
         video=Path(c["path"]).suffix.lower() not in core.PICTURE
         pos=max(0,c["in"]+dt)
         key=c["path"],int(pos*8)/8 if video else 0,w,h
-        if self.busy_frame or key==self.frame_key:return
+        cache=self.__dict__.setdefault("_fcache",{})
+        hit=cache.get(key)
+        if hit is not None:                                   # da giai ma khung nay roi (quay lai cho cu): hien ngay, khong goi ffmpeg
+            cache[key]=cache.pop(key);self.frame=hit;self.frame_key=key;return
+        if key==self.frame_key:return
+        if video:                                              # chua co khung that: hien tam hinh thu nho gan nhat da co (nhu CapCut hien ban nhap truoc) de khung xem khong dung nguyen hinh cu
+            store=getattr(self,"_tlstore",None)
+            ph=store.peek(key[0],key[1]) if store is not None else None
+            if ph is not None:self.frame=ph
+        if self.busy_frame:return                              # dang giai ma khung truoc: xong se tu yeu cau khung moi nhat (xem clock)
         self.busy_frame=True
         def work():
             try:
                 if video:
-                    p=core.shell(self.ff(),["-v","error","-ss",str(key[1]),"-i",key[0],"-vf",f"scale={w}:{h}:force_original_aspect_ratio=decrease","-frames:v","1","-c:v","mjpeg","-f","image2pipe","-"],timeout=7)
+                    p=core.shell(self.ff(),["-v","error","-ss",str(key[1]),"-i",key[0],"-an","-sn","-dn","-vf",f"scale={w}:{h}:force_original_aspect_ratio=decrease","-frames:v","1","-q:v","4","-c:v","mjpeg","-f","image2pipe","-"],timeout=7)
                     if not p.stdout:raise ValueError("Không đọc được khung video: "+Path(key[0]).name)
                     im=Image.open(io.BytesIO(p.stdout)).convert("RGB")
                 else:
@@ -1332,7 +1384,7 @@ class Page(tk.Frame):
         if not self.p["clips"]:
             c.create_text(x+w/2,y+h/2,text="Thêm video để bắt đầu",fill=MUTED,font=(UI,14))
             if not self.p["layers"]:return
-        show=lambda j,o:o["start"]<=self.t<o["end"] or self.sel==("layers",j)
+        show=lambda j,o:o["start"]<=self.t<o["end"] or (self.sel==("layers",j) and o["kind"]!="text")      # chu dang chon ma vach phat nam ngoai thoi gian cua no thi KHONG ve (khong de len cau sub dang chay, nhu CapCut)
         for j,l in enumerate(self.p["layers"]):
             if l["kind"]=="text" or l["kind"] in hidden or not show(j,l):continue
             a,b,ww,hh=core.rect(l,w,h,l["kind"]=="blur")
@@ -1417,6 +1469,9 @@ class Page(tk.Frame):
         for j,bb in boxes:
             if self.sel==("layers",j):
                 a,b,d,e=bb;c.create_rectangle(a,b,d,e,outline=MINT,width=2);c.create_rectangle(d-6,e-6,d+6,e+6,fill=MINT,outline="")
+        gx,gy=(self.__dict__.get("_guides") or (False,False)) if self.drag else (False,False)
+        if gx:c.create_line(x+w/2,y,x+w/2,y+h,fill=T.GUIDE,width=1)       # vach can giua (nhu CapCut) khi hop dang keo da hut vao giua khung
+        if gy:c.create_line(x,y+h/2,x+w,y+h/2,fill=T.GUIDE,width=1)
     def _tl_store(self):
         """Kho hinh thu nho / song am cua timeline (nap bang luong nen). Chua co ffmpeg thi tra None va ve thanh phang nhu truoc."""
         if getattr(self,"_tlstore",None) is None:
@@ -1440,7 +1495,12 @@ class Page(tk.Frame):
         H=max(q.winfo_height(),120)
         _,audio_rows=TLm.stack_rows([(o["start"],o["end"]) for o in self.p["audio"]],3)
         _,image_rows=TLm.stack_rows([(o["start"],o["end"]) for o in self.p["layers"] if o["kind"] in ("image","video")],3)
-        lay=TLm.lane_layout(H-bar_h,audio_rows,image_rows);bottom=lay[-1][0]+lay[-1][1]
+        lay=TLm.lane_layout(H-bar_h,audio_rows,image_rows)
+        self._max_vy=max(0,lay[-1][0]+lay[-1][1]-(H-bar_h))             # hang nhieu qua khung timeline: lan chuot cuon cac hang len / xuong nhu CapCut
+        self.tvy=int(core.clamp(self.__dict__.get("tvy",0),0,self._max_vy))
+        if self.tvy:lay=[(yy-self.tvy,hh) for yy,hh in lay]
+        bottom=lay[-1][0]+lay[-1][1]
+        if self.tvy:bottom=max(bottom,H-bar_h)
         self.tscale=width/span
         origin=self.tleft;edge=TL_X+width
         px=lambda seconds:TL_X+(seconds-origin)*self.tscale
@@ -1449,19 +1509,27 @@ class Page(tk.Frame):
         BODY_MIX=(.58,.6,.58,.7,.4)                              # do dam cua than thanh so voi nen (hang 0..4)
         for r,(yy,hh) in enumerate(lay):
             q.create_rectangle(0,yy-1,Wd,yy+hh,fill=INPUT if r%2==0 else PANEL,outline="")
+        xe=px(float(self.seek.cget("to")))                          # diem cuoi ban dung: phia sau la cho trong (toi hon + vach ranh gioi) de keo lop / vach phat ra thoai mai nhu CapCut
+        if xe<edge:
+            for r,(yy,hh) in enumerate(lay):
+                q.create_rectangle(max(TL_X,xe),yy-1,Wd,yy+hh,fill=T.mix(INPUT if r%2==0 else PANEL,"#000000",.3),outline="")
+            if xe>=TL_X:q.create_line(xe,TLm.RULER,xe,bottom,fill=T.BORDER_HI,dash=(4,3))
         RU=TLm.RULER
-        q.create_rectangle(0,0,Wd,RU,fill=PANEL2,outline="")
-        tick=max(.1,10**math.floor(math.log10(span/5)))
-        for m in (1,2,5,10):
-            if tick*m>=span/7:
-                tick*=m;break
-        a=math.ceil((origin-1e-8)/tick)*tick
-        while a<origin+span:
-            xx=px(a)
-            if TL_X<=xx<=edge:
-                q.create_line(xx,RU-6,xx,RU,fill=T.BORDER_HI);q.create_line(xx,RU,xx,bottom,fill=BORDER)
-                if xx<=edge-30:q.create_text(xx+3,RU/2-1,anchor="w",text=(f"{a:.2f}".rstrip("0").rstrip(".")+"s"),fill=MUTED,font=FONTS)
-            a+=tick
+        def draw_ruler(grid):
+            q.create_rectangle(0,0,Wd,RU,fill=PANEL2,outline="")
+            tick=max(.1,10**math.floor(math.log10(span/5)))
+            for m in (1,2,5,10):
+                if tick*m>=span/7:
+                    tick*=m;break
+            a=math.ceil((origin-1e-8)/tick)*tick
+            while a<origin+span:
+                xx=px(a)
+                if TL_X<=xx<=edge:
+                    q.create_line(xx,RU-6,xx,RU,fill=T.BORDER_HI)
+                    if grid:q.create_line(xx,RU,xx,bottom,fill=BORDER)
+                    if xx<=edge-30:q.create_text(xx+3,RU/2-1,anchor="w",text=(f"{a:.2f}".rstrip("0").rstrip(".")+"s"),fill=MUTED,font=FONTS)
+                a+=tick
+        draw_ruler(True)
         self.tboxes=[];tiny_runs=[];self.tlheads=[]
         t_at=lambda x:origin+(x-TL_X)/self.tscale
         for r,(label,colour) in enumerate(lanes):
@@ -1565,6 +1633,7 @@ class Page(tk.Frame):
                     if r==0:q.create_text(text_x+1,cy+1,text=txt,anchor="w",fill="#000000",font=FONTS)
                     q.create_text(text_x,cy,text=txt,anchor="w",fill=T.mix("#ffffff",T.BG,.5) if dimmed else "#ffffff",font=FONTS)
                 self.tboxes.append((key,x,top,y,bot,px(b)<=edge+1))
+        if self.tvy:draw_ruler(False)                                         # hang da cuon len: thuoc thoi gian ve de len tren cung de khong bi hang che
         for o in self.suggestions:
             if o["end"]>origin and o["start"]<origin+span:
                 q.create_rectangle(max(TL_X,px(o["start"])),lay[2][0],min(edge,px(o["end"])),lay[2][0]+lay[2][1],outline=T.ORANGE,dash=(4,3))
@@ -1624,7 +1693,7 @@ class Page(tk.Frame):
             grab=e.x-bar[4] if bar[4]<=e.x<=bar[5] else (bar[5]-bar[4])/2
             self.drag=("hbar",grab,None,None,None,None);self._hbar_to(e.x);return
         for key,x,y,x2,y2,has_end in reversed(self.tboxes):
-            if x<=e.x<=x2 and y<=e.y<=y2:
+            if x<=e.x<=x2 and y<=e.y<=y2 and e.y>=TLm.RULER:        # (thuoc thoi gian ve de len tren khi cac hang da cuon len: bam vao do la luot xem)
                 if self._locked(key):continue                       # hang khoa: bam xuyen qua nhu bam cho trong (luot xem)
                 self.sel=key;self.inspect();o=self.current()
                 if key[0]!="clips":
@@ -1691,12 +1760,18 @@ class Page(tk.Frame):
                 self.sel=("layers",j);self.inspect();self.draw_timeline()
                 _,_,fw,fh=self.geom();self._view_ext=((x2-x)/max(1,fw),(y2-y)/max(1,fh))
                 self.drag=("view",e.x,e.y,copy.copy(self.current()),abs(e.x-x2)<10 and abs(e.y-y2)<10)
+                self._link=None
+                if self.__dict__.get("snap_link",True) and self.p["layers"][j]["kind"]=="text":     # «Liên kết» bat + dang keo mot dong phu de: cac dong phu de con lai di theo cung luc
+                    group=core.linked_subs(self.p["layers"],self.p["layers"][j])
+                    if len(group)>1:self._link=[(l,l.get("x",core.SUB_X),l.get("y",core.SUB_Y),l.get("size",.048)) for l in group if l is not self.p["layers"][j]]
                 self.draw();return
     def p_motion(self,e):
         if not self.drag or self.drag[0]!="view":return
         _,x,y,orig,resize=self.drag;_,_,w,h=self.geom()
         dx=(e.x-x)/w;dy=(e.y-y)/h
+        first=not self.__dict__.get("drag_recorded",False)
         self.drag_checkpoint(orig);r=self.current()
+        guides=(False,False)
         if resize:
             if r["kind"]=="text":r["size"]=core.clamp(orig["size"]+dy+dx/3,.012,.28)
             else:
@@ -1705,12 +1780,21 @@ class Page(tk.Frame):
             ew,eh=getattr(self,"_view_ext",(0.,0.))                 # kich thuoc that cua hop dang keo (ti le khung): chu / anh / nhan dan / logo / video chong keo ra sat va ra ngoai mep, che mo giu trong khung
             blur=r["kind"]=="blur"
             (lox,hix),(loy,hiy)=core.center_range(ew,blur),core.center_range(eh,blur)
-            r["x"]=core.clamp(orig["x"]+dx,lox,hix);r["y"]=core.clamp(orig["y"]+dy,loy,hiy)
+            nx=core.clamp(orig["x"]+dx,lox,hix);ny=core.clamp(orig["y"]+dy,loy,hiy)
+            nx,ny,guides=TLm.centre_snap(nx,ny,w,h)                   # gan gan giua khung thi hut vao giua + ke vach ngoc lam (nhu CapCut) de biet da can
+            r["x"]=nx;r["y"]=ny
+        self._guides=guides
+        link=self.__dict__.get("_link")
+        if link:
+            for l,ox,oy,osz in link:
+                if resize:l["size"]=r["size"]
+                else:l["x"]=core.clamp(ox+(r["x"]-orig["x"]),*core.TEXT_CENTER);l["y"]=core.clamp(oy+(r["y"]-orig["y"]),*core.TEXT_CENTER)
+            if first:self.message.set(f"Liên kết BẬT: chỉnh vị trí / cỡ chữ cả {len(link)+1} dòng phụ đề cùng lúc. Bấm ~ (hoặc nút Liên kết) để tắt và chỉnh riêng từng dòng.")
         self.draw()
     def drag_checkpoint(self,orig):
         if not getattr(self,"drag_recorded",False):self.checkpoint();self.drag_recorded=True
     def release(self,e):
-        had=self.drag;self.drag=None;self.drag_recorded=False;self._snap_t=None;self.refresh()
+        had=self.drag;self.drag=None;self.drag_recorded=False;self._snap_t=None;self._guides=None;self._link=None;self.refresh()
     def save(self):
         p=filedialog.asksaveasfilename(parent=self,defaultextension=".autoedit.json",filetypes=[("Bản dựng AutoStudio","*.autoedit.json")])
         if p:

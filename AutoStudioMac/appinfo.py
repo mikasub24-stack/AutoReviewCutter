@@ -7,7 +7,7 @@ NAME = "Auto Studio"
 SLUG = "AutoStudio"                           # ten tep / thu muc / exe (khong dau cach)
 TAGLINE = "Dịch · Lồng tiếng · Khớp hình"
 SUBTITLE = "Giọng CapCut theo tệp SRT, chèn thẳng vào project, tự căn chỉnh video theo lời đọc"
-VERSION = "2.5.74"
+VERSION = "2.5.75"
 OLD_NAMES = ("CapCutTTS",)                    # ten cu: thu muc du lieu cu duoc chuyen sang ten moi lan dau chay
 TRACK = "TTS_CapCut"                          # ten track audio trong CapCut (giu nguyen de project cu van nhan ra)
 BAK_TAG = ".bak_autostudio_"                     # duoi ban sao luu draft_content.json
@@ -40,6 +40,12 @@ def self_cmd(args=()):
 
 # Lich su phien ban (moi nhat truoc). Hien trong hop thoai 'Có gì mới' va ghi vao README.
 CHANGELOG = [
+    ("2.5.75", [
+        "Edit → phím Z / X (hoặc + / −, Ctrl + / Ctrl −) phóng / thu timeline ăn ở mọi chỗ trong trang Edit: không còn chết khi tiêu điểm bàn phím nằm ở ô nhập của trang khác đã ẩn hoặc ở ô chọn sẵn (Độ phân giải, FPS); nhận cả ký tự thật nên bộ gõ tiếng Việt không làm lệch. Mỗi lần bấm Z / X ×1,5, mỗi nấc Ctrl+lăn ×1,3.",
+        "Edit → cuối timeline có chỗ trống (khoảng 12% độ dài, tối thiểu 2 giây) tối hơn và có vạch ranh giới điểm cuối của bản dựng: vạch phát, lớp và thanh cuộn kéo ra được thoải mái như CapCut, không còn dính mép phải. Lăn chuột = cuộn các hàng lên / xuống như CapCut (không còn trôi ngang như kéo thanh dưới); Ctrl+lăn = phóng / thu; thước thời gian luôn nằm trên cùng.",
+        "Edit → nút «Liên kết · ~» (phím ~) như CapCut: bật thì kéo vị trí, kéo đổi cỡ chữ, đổi font / hiệu ứng / kiểu chữ của MỘT dòng phụ đề là cả bài đổi theo (chữ thêm tay vẫn chỉnh riêng); tắt thì chỉnh riêng từng dòng. Kéo chữ trong khung xem hút vào giữa khung và hiện vạch căn giữa màu ngọc lam khi đã cân.",
+        "Edit → khung xem hiện đúng hình ở chỗ vừa bấm / kéo trên timeline: không còn bỏ yêu cầu khi đang giải mã (xong là lấy ngay khung của chỗ hiện tại), nhớ 48 khung gần nhất, hiện tạm hình thu nhỏ gần nhất trong lúc chờ. Câu sub đang chọn không còn vẽ đè lên câu đang chạy khi vạch phát nằm ngoài thời gian của nó.",
+    ]),
     ("2.5.74", [
         "Edit → timeline giống CapCut hơn: thước thời gian cao hơn, các hàng và ô bấm 👁🔒🔊 lớn hơn; vạch phát chạy suốt từ trên cùng đến sát đáy; phóng to thì có thanh cuộn ngang ở đáy (kéo con trượt hoặc bấm vào dải để lia); thanh trên timeline sát hàng, không còn viền thừa.",
         "Edit → chữ, ảnh / logo, nhãn dán, video chồng kéo tự do trong khung xem như CapCut: kéo ra sát mép và ra ngoài khung (còn lại ≥ 20% trong khung để còn kéo lại), hộp bám sát con trỏ tới tận giới hạn (không còn đoạn «kẹt» ở mép). Phần chữ ra ngoài khung bị cắt ở mép, xuất video cũng đúng vị trí đó (trước đây chữ chỉ kéo tới giữa mép). Che mờ vẫn nằm trọn trong khung.",

@@ -171,6 +171,7 @@ ACCENT, ACCENT_H, ACCENT_P = _P["ACCENT"], _P["ACCENT_H"], _P["ACCENT_P"]
 BTN_BLUE, BTN_VIOLET = _P["BTN_BLUE"], "#7646e4"          # nen nut co chu trang: do tuong phan >= 4.5
 VIOLET, VIOLET_H, VIOLET_P = "#8b5cf6", "#9b73f8", "#7647e4"
 GREEN, ORANGE, RED, PURPLE = "#34d399", "#fbbf24", "#f87171", "#a78bfa"
+GUIDE = "#2fe0d0"                         # vach can giua khi keo trong khung xem (ngoc lam, giong CapCut)
 SOFT, SOFT_H, SOFT_P, SOFT_B = _P["SOFT"], _P["SOFT_H"], _P["SOFT_P"], _P["SOFT_B"]
 BTN_H, BTN_P = _P["BTN_H"], _P["BTN_P"]
 NAV_ACTIVE, NAV_HOVER, BAR_TRACK = _P["NAV_ACTIVE"], _P["NAV_HOVER"], _P["BAR_TRACK"]
