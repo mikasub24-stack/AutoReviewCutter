@@ -85,12 +85,32 @@ def delete(folder, keep=()):
     folder = Path(folder).resolve()
     if not is_work_folder(folder):
         raise ValueError("Đây không phải thư mục bản dựng tạm do Auto Studio tạo nên không xóa.")
-    keep = {os.path.normcase(os.path.abspath(k)) for k in keep}
+    keep = [str(k) for k in keep if os.path.exists(str(k))]
+    keep_real = {os.path.normcase(os.path.realpath(k)) for k in keep}
+
+    def is_kept(p):
+        # Windows co the dua duong dan ngan (RUNNER~1) va dai cho cung mot tep -> so theo realpath, roi theo samefile
+        if os.path.normcase(os.path.realpath(p)) in keep_real:
+            return True
+        for k in keep:
+            try:
+                if os.path.samefile(p, k):
+                    return True
+            except OSError:
+                pass
+        return False
+
+    if keep:                                              # an toan: moi tep can giu nam trong thu muc phai nhan ra duoc TRUOC khi xoa bat cu thu gi
+        fr = os.path.normcase(os.path.realpath(folder))
+        inside = [k for k in keep if os.path.normcase(os.path.realpath(k)).startswith(fr + os.sep)]
+        seen = sum(1 for root, _, names in os.walk(folder) for n in names if is_kept(os.path.join(root, n)))
+        if seen < len(inside):
+            raise ValueError("Không nhận ra tệp cần giữ lại trong thư mục này nên hủy xóa để an toàn (chưa xóa gì).")
     files = freed = kept = 0
     for root, dirs, names in os.walk(folder, topdown=False):
         for n in names:
             p = os.path.join(root, n)
-            if os.path.normcase(os.path.abspath(p)) in keep:
+            if keep and is_kept(p):
                 kept += 1
                 continue
             s = 0

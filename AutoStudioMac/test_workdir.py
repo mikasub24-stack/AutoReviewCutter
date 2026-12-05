@@ -63,6 +63,14 @@ class WorkDir(unittest.TestCase):
         self.assertFalse((f / "clips").exists())
         self.assertFalse((f / W.PICTURE).exists())
 
+    def test_keep_given_with_different_spelling_still_kept(self):
+        f = make(self.t)
+        out = f / "video.mp4"
+        out.write_bytes(b"v")
+        odd = os.path.join(str(f), "clips", "..", "video.mp4")      # cung tep, cach viet khac
+        W.delete(f, keep=[odd])
+        self.assertTrue(out.exists())
+
     def test_sibling_files_untouched(self):
         f = make(self.t)
         srt = Path(self.t) / "phim.srt"
