@@ -79,3 +79,19 @@ class LocalAlign(unittest.TestCase):
             self.assertAlmostEqual(final["dur"],timing["duration"],delta=.15)
             self.assertEqual(src.read_bytes(),before)
             self.assertFalse(list(folder.rglob("draft_content.json")))
+
+
+import subprocess
+from unittest.mock import patch
+from edit_render import filter_file_option
+
+class FilterFileFlags(unittest.TestCase):
+    def test_legacy_and_new_ffmpeg(self):
+        for binary, options, expected in (
+            ("ffmpeg-old",b"-filter_complex_script <filename>","-filter_complex_script"),
+            ("ffmpeg-new",b"-filter_complex <graph>","-/filter_complex"),
+        ):
+            filter_file_option.cache_clear()
+            with patch("edit_render.shell", return_value=subprocess.CompletedProcess([],0,options,b"")):
+                self.assertEqual(filter_file_option(binary),expected)
+        filter_file_option.cache_clear()

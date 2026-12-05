@@ -1,5 +1,6 @@
 """Render the AutoStudio Edit timeline without opening or changing CapCut."""
 import math, os, re, shutil, subprocess, tempfile, time
+from functools import lru_cache
 from pathlib import Path
 
 NOWIN = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -154,6 +155,20 @@ def overlay_ops(layers,w,h,duration):
             yield o,[(start,end)]
     yield from flush()
 
+@lru_cache(maxsize=8)
+def filter_file_option(ff):
+    # The legacy flag was removed in FFmpeg 9. Older bundled releases do not
+    # support the generic option-from-file syntax.
+    try:
+        q=shell(ff,["-hide_banner","-h","full"],timeout=8)
+        options=q.stdout+q.stderr
+        if b"-filter_complex_script" not in options and b"-filter_complex" in options:
+            return "-/filter_complex"
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    return "-filter_complex_script"
+
+
 def build(ff,p,tmp,encoder,output):
     w,h=SIZES[p["size"]]; fps=int(p.get("fps",30))
     if fps not in (24,25,30,60): raise ValueError("FPS không hợp lệ.")
@@ -217,7 +232,7 @@ def build(ff,p,tmp,encoder,output):
     f.append("".join(tags)+f"amix=inputs={len(tags)}:duration=longest:normalize=0,alimiter=limit=0.95:level=0:latency=1,apad[outa]")
     (tmp/"graph.txt").write_text(";\n".join(f),encoding="ascii")
     enc=["-c:v","h264_nvenc","-preset","p3","-rc","vbr","-cq","20","-b:v","0"] if encoder=="nvenc" else ["-c:v","libx264","-preset","veryfast","-crf","20"]
-    return cmd+["-filter_complex_script","graph.txt","-map",f"[{last}]","-map","[outa]","-t",f"{dur:.6f}",
+    return cmd+[filter_file_option(ff),"graph.txt","-map",f"[{last}]","-map","[outa]","-t",f"{dur:.6f}",
                 *enc,"-threads","4","-pix_fmt","yuv420p","-c:a","aac","-b:a","192k","-movflags","+faststart","-progress","pipe:1",str(output)]
 
 def render(ff,p,dest,auto=True,notify=lambda s:None,cancel=None):
