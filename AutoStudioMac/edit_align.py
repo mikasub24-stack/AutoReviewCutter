@@ -29,6 +29,47 @@ def voice_pieces(p):
     return [(i, a) for i, a in rows if float(a["end"]) - float(a["start"]) <= PIECE_MAX]
 
 
+def apply_voice_all(p, fx="Không", semitones=0., gain=1., extra=(), pitch=None):
+    """Ap bo loc giong, cao do, am luong (va cong tac 'doi cao do theo toc do' neu pitch khong phai None) cho moi doan giong va cac lop audio trong 'extra'.
+    Khong dung toc do / moc thoi gian (moi doan giu toc do rieng). Tra ve so lop da doi."""
+    idx = {i for i, _ in voice_pieces(p)} | set(extra)
+    for i in idx:
+        a = p["audio"][i]
+        a["gain"] = float(gain)
+        if pitch is not None:
+            a["pitch"] = bool(pitch)
+        if fx and fx != "Không":
+            a["voice_fx"] = fx
+        else:
+            a.pop("voice_fx", None)
+        if abs(float(semitones)) >= .01:
+            a["semitones"] = round(float(semitones), 2)
+        else:
+            a.pop("semitones", None)
+    return len(idx)
+
+
+def cuts_to_clips(ff, cuts):
+    """[(duong dan, bat dau, do dai giay)] -> clip cho hang Video cua Edit. Khong cat/ma hoa lai: chi ghi diem vao/ra, video goc khong doi.
+    Canh vuot qua do dai video bi cat bot, canh ngan hon 0,05 giay bi bo. Moi file chi do 1 lan."""
+    info, out = {}, []
+    for path, start, length in cuts:
+        path = os.fspath(path)
+        if path not in info:
+            info[path] = R.probe(ff, path)
+            if not info[path]["size"]:
+                raise ValueError("Không phải video: " + Path(path).name)
+        mx = info[path]["dur"] or 3600.
+        a = max(0., float(start))
+        b = min(mx, a + max(0., float(length)))
+        if b - a < .05:
+            continue
+        out.append(dict(path=path, **{"in": a, "out": b}, max=mx, audio=info[path]["audio"]))
+    if not out:
+        raise ValueError("Không có cảnh nào dùng được (đều ngoài độ dài video hoặc quá ngắn).")
+    return out
+
+
 def text_layers(p):
     return [(j, l) for j, l in enumerate(p.get("layers", [])) if l.get("kind") == "text"]
 

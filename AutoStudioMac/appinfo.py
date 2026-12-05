@@ -45,6 +45,11 @@ CHANGELOG = [
         "Edit → ＋ Lớp → «Nhập giọng từng câu…»: nạp thư mục kết quả của Lồng tiếng (có placements.json). Bản «Tạo giọng, tự căn → Edit» giờ để mỗi câu một lớp giọng riêng nên căn lại được.",
         "Edit → Nhãn dán → Của tôi: liên kết cả thư mục nhãn dán (chia nhóm theo thư mục con, không chép file) và nút «Tách từ video…» biến video nhãn dán nền đen thành nhãn dán động trong suốt, giữ nguyên chuyển động.",
         "WebP động tự đổi sang APNG khi thêm vào video để xuất ra vẫn chuyển động.",
+        "Edit → chữ: thêm ô «Cỡ chữ» (gõ số) và «Độ mờ» (100 = rõ hẳn). Nhãn dán và ảnh cũng chỉnh được độ mờ. Xem trước và xuất MP4 đều ăn theo; kéo ô xanh ở góc để to nhỏ như trước.",
+        "Edit → giọng: ô «Cao độ (nửa cung, −12…+12)» đổi cao độ mà không đổi tốc độ; nút «⇉ Áp cho tất cả giọng» áp cao độ, bộ lọc giọng, âm lượng và công tắc «Đổi cao độ theo tốc độ» cho cả loạt câu (tốc độ và mốc thời gian từng câu giữ nguyên).",
+        "Edit → ＋ Lớp → «Phụ đề tự động từ lời nói»: nghe lời trong video hoặc trong lớp audio đang chọn rồi thêm thành các lớp chữ (chỉnh được font, cỡ chữ, độ mờ). Cần mô hình nghe giọng (tải lần đầu).",
+        "SmartCut: nút «🎞 Mở trong Edit» ở cả hai chế độ. Cắt đều: các cảnh đã chọn vào Edit không cần xuất file, kèm phụ đề tự động nếu bật. Theo lời review: các cảnh cùng giọng review (tắt tiếng video gốc) và phụ đề lấy luôn từ các câu đã nghe.",
+        "Font: thêm Montserrat Bold, Montserrat ExtraBold, Oswald Bold. Sửa Montserrat và Nunito bị ra nét mỏng nhất.",
     ]),
     ("2.5.72", [
         "Edit: Chọn lớp giọng → Bộ lọc giọng: Ngọt ngào, Ấm áp hoặc Rõ lời. Có Nghe thử và công tắc Không để giữ nguyên tiếng. Hiệu ứng cục bộ, không gọi CapCut, không đổi mốc canh lời.",

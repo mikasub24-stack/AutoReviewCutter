@@ -1979,6 +1979,17 @@ class App(tk.Tk):
         except Exception as exc:
             messagebox.showerror("Edit video", "Không thêm được giọng đã tạo vào Edit:\n%s" % exc, parent=self)
 
+    def open_cuts_in_edit(self, cuts, narration=None, cues=None):
+        """SmartCut -> Edit: cac canh [(video, bat dau, do dai)] (+ giong review) mo thang trong Edit, khong can xuat file hay project CapCut."""
+        self.show_tab("edit")
+        view = self.views.get("edit")
+        if self.tab != "edit" or not view or not view.page:
+            return
+        try:
+            view.page.import_cuts(cuts, narration, cues)
+        except Exception as exc:
+            messagebox.showerror("Edit video", "Không mở được các cảnh SmartCut trong Edit:\n%s" % exc, parent=self)
+
     def start_text(self, preview=False, to_edit=False):
         text = self.txt.get("1.0", "end").strip()
         if not text:

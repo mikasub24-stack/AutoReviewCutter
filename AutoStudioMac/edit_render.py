@@ -47,12 +47,29 @@ def voice_rate(clip):
     return clamp(clip.get("speed",1),.5,2)
 
 
+def voice_semitones(clip):
+    """Cao do rieng (nua cung, -12..+12), khong doi toc do; 0 neu thieu hoac sai."""
+    try:
+        return clamp(float(clip.get("semitones",0) or 0),-12,12)
+    except (TypeError,ValueError):
+        return 0.
+
+
+def voice_shift(clip):
+    """asetrate doi cao do, atempo tra lai do dai cu: do dai giong khong doi nen Tu can audio khong lech."""
+    st=voice_semitones(clip)
+    if abs(st)<.01:
+        return ()
+    f=2**(st/12)
+    return (f"asetrate={round(48000*f)}","aresample=48000",f"atempo={1/f:.6f}")
+
+
 def voice_filters(clip):
     rate=voice_rate(clip)
     speed=f"asetrate={round(48000*rate)},aresample=48000" if clip.get("pitch") else f"atempo={rate:.6f}"
     preset=clip.get("voice_fx")
     preset=preset if isinstance(preset,str) else "Không"
-    return ",".join(("aresample=48000","aformat=channel_layouts=stereo",speed,*VOICE_PRESETS.get(preset,())))
+    return ",".join(("aresample=48000","aformat=channel_layouts=stereo",speed,*voice_shift(clip),*VOICE_PRESETS.get(preset,())))
 
 
 def voice_sample(ff, clip, dest, at, seconds=6.0):
@@ -111,6 +128,22 @@ def srt_text(layers):
         ms=max(0,round(float(t)*1000));return f"{ms//3600000:02}:{ms//60000%60:02}:{ms//1000%60:02},{ms%1000:03}"
     return "".join(f"{i}\n{ts(o['start'])} --> {ts(o['end'])}\n{str(o['text']).strip()}\n\n" for i,o in enumerate(rows,1))
 
+def opacity(o):
+    """Do ro cua chu / nhan dan / anh: 0,1 (gan trong suot) .. 1 (ro han, mac dinh). Sai kieu thi coi nhu 1."""
+    try:
+        return clamp(float(o.get("opacity",1)),.1,1)
+    except (TypeError,ValueError):
+        return 1.
+
+
+def ass_alphas(o,base_shadow=0):
+    """(alpha chu+vien, alpha bong) dang ASS cho do ro cua lop; None neu ro han. Bong giu muc 'mo san' cua kieu chu roi nhan them do ro."""
+    op=opacity(o)
+    if op>=.999:
+        return None
+    return round((1-op)*255),round(255-(255-base_shadow)*op)
+
+
 def has_anim(o):
     return any(o.get(k) not in (None,"","Không") for k in ("anim_in","anim_loop","anim_out"))
 SIZES = {"1920 × 1080": (1920,1080), "1080 × 1920": (1080,1920), "1080 × 1080": (1080,1080), "1280 × 720": (1280,720)}
@@ -119,7 +152,8 @@ LOOKS = ("Viền đen", "Bóng đổ", "Nền tối", "Vàng nổi", "Chữ thư
          "Trắng · nền tím", "Đen · nền vàng", "Trắng · nền đỏ")
 BUNDLED_FONTS = {"Bangers":"Bangers-Regular.ttf","Be Vietnam Pro":"bevietnampro.ttf","Anton":"anton.ttf",
                  "Montserrat":"montserrat.ttf","Lato":"lato.ttf","Open Sans":"opensans.ttf","Barlow":"barlow.ttf",
-                 "Lora":"lora.ttf","Lexend":"lexend.ttf","Nunito":"nunito.ttf","Oswald":"oswald.ttf"}
+                 "Lora":"lora.ttf","Lexend":"lexend.ttf","Nunito":"nunito.ttf","Oswald":"oswald.ttf",
+                 "Montserrat Bold":"montserrat-bold.ttf","Montserrat ExtraBold":"montserrat-extrabold.ttf","Oswald Bold":"oswald-bold.ttf"}
 PALETTES = (
     ("#ffffff","#05070a",None,False),("#ffffff",None,None,True),
     ("#ffffff",None,"#222633",False),("#ffd752","#05070a",None,False),
@@ -171,7 +205,7 @@ def safe_ass(text):
     # Disarm user override syntax without affecting Vietnamese and line breaks.
     return str(text).replace("\\","＼").replace("{","｛").replace("}","｝").replace("\r","").replace("\n",r"\N")
 
-def text_tags(o,x,y,size,w,h,st,en):
+def text_tags(o,x,y,size,w,h,st,en,alphas=None):
     """Cac the ghi de ASS cho chu: vao / lap / ra (chu khong co nay nhu nhan dan: khong lap nay hay truot xuong)."""
     D=max(.1,en-st)
     ti=min(clamp(o.get("anim_dur_in",.5),.1,3),D*.6); to=min(clamp(o.get("anim_dur_out",.4),.1,3),D*.5)
@@ -196,8 +230,10 @@ def text_tags(o,x,y,size,w,h,st,en):
         for a in cycles(1000):extra.append(r"\t(%d,%d,\frz5)\t(%d,%d,\frz-5)\t(%d,%d,\frz0)"%(a,a+250,a+250,a+750,a+750,a+1000))
     elif a_loop=="Xoay chậm":extra.append(r"\t(0,%d,\frz%d)"%(ms(D),int(D*70)))
     elif a_loop=="Nhấp nháy":
-        for a in cycles(700):extra.append(r"\t(%d,%d,\alpha&HFF&)\t(%d,%d,\alpha&H00&)"%(a+200,a+350,a+350,a+500))
-    return r"{\an5"+pos+r"\fs%d"%size+(r"\fad(%d,%d)"%(fin,fout) if fin or fout else "")+"".join(extra)+"}"
+        back=r"\alpha&H00&" if not alphas else r"\1a&H%02X&\3a&H%02X&\4a&H%02X&"%(alphas[0],alphas[0],alphas[1])
+        for a in cycles(700):extra.append(r"\t(%d,%d,\alpha&HFF&)\t(%d,%d,%s)"%(a+200,a+350,a+350,a+500,back))
+    level=(r"\1a&H%02X&\3a&H%02X&\4a&H%02X&"%(alphas[0],alphas[0],alphas[1])) if alphas else ""
+    return r"{\an5"+pos+r"\fs%d"%size+level+(r"\fad(%d,%d)"%(fin,fout) if fin or fout else "")+"".join(extra)+"}"
 
 def make_ass(items,w,h):
     head=f"""[Script Info]
@@ -222,7 +258,7 @@ Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour,
         size=round(clamp(o.get("size",.048),.01,.32)*h)
         x=round(clamp(o.get("x",.5),0,1)*w); y=round(clamp(o.get("y",.87),0,1)*h)
         st=clamp(o.get("start",0),0,86400); en=clamp(o.get("end",st),st+.01,86401)
-        tags=text_tags(o,x,y,size,w,h,st,en)
+        tags=text_tags(o,x,y,size,w,h,st,en,ass_alphas(o,0x55 if PALETTES[i][3] else 0))
         events.append(f"Dialogue: 0,{timestamp(st)},{timestamp(en)},{styles[key]},,0,0,0,,{tags}{safe_ass(o['text'])}")
     # generate headers after gathering style keys
     for (font,i),name in styles.items():
@@ -259,7 +295,9 @@ def anim_image(o,idx,w,h,fps,ww,hh,x,y,s,e):
     elif a_loop=="Bồng bềnh":yo.append(".05*%d*sin(3.2*%s)"%(hh,L));xo.append(".02*%d*sin(1.7*%s)"%(ww,L))
     elif a_loop=="Xoay chậm":ang.append("1.4*t")
     chain=[f"fps={fps}",f"scale={ww}:{hh}:force_original_aspect_ratio=decrease","format=rgba"]
+    op=opacity(o)
     chain.extend(fades)                                  # mo dan / nhap nhay dat TRUOC buoc doi kich thuoc: ffmpeg moi cam bo loc nao (ngoai scale) nhan khung doi kich thuoc giua chung
+    if op<.999:chain.append("colorchannelmixer=aa=%.3f"%op)      # do ro rieng cua lop, nhan voi cac hieu ung ben duoi
     if a_loop=="Nhấp nháy":chain.append("colorchannelmixer=aa=.12:enable='lt(mod(t,.7),.3)'")
     if ang:chain.append("rotate=a='%s':c=black@0:ow='ceil(hypot(iw,ih))':oh='ceil(hypot(iw,ih))'"%"+".join(ang))
     if sc:chain.append("scale=w='max(2,trunc(iw*(%s)/2)*2)':h='max(2,trunc(ih*(%s)/2)*2)':eval=frame"%("*".join(sc),"*".join(sc)))
@@ -388,7 +426,8 @@ def build(ff,p,tmp,encoder,output,opts=None):
             idx+=1
         else:
             cmd.extend(("-i",o["path"]))
-            f.extend((f"[{idx}:v]scale={ww}:{hh}:force_original_aspect_ratio=decrease,format=rgba[asset{j}]",
+            mix=f",colorchannelmixer=aa={opacity(o):.3f}" if opacity(o)<.999 else ""
+            f.extend((f"[{idx}:v]scale={ww}:{hh}:force_original_aspect_ratio=decrease,format=rgba{mix}[asset{j}]",
                       f"[{last}][asset{j}]overlay=x={x}+({ww}-overlay_w)/2:y={y}+({hh}-overlay_h)/2:{enable}[over{j}]"))
             idx+=1
         last=f"over{j}"

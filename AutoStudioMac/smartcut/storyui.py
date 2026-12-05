@@ -129,6 +129,10 @@ class StoryView(tk.Frame):
         self.b6.pack(side="left")
         self.b3 = self.btn(act, "🎬 ③ Tạo project CapCut", self.start_export, True)
         self.b3.pack(side="left", padx=8)
+        self.b7 = self.btn(act, "🎞 Mở trong Edit", self.open_edit)
+        self.b7.pack(side="left")
+        self.v_subs = tk.BooleanVar(value=True)
+        Switch(act, "kèm phụ đề theo lời review", self.v_subs).pack(side="left", padx=(8, 0))
         act2 = tk.Frame(self, bg=BG)
         act2.pack(fill="x", pady=(8, 4))
         self.b5 = self.btn(act2, "🗑 Làm lại từ đầu", self.reset_all)
@@ -227,7 +231,7 @@ class StoryView(tk.Frame):
     def busy_(self, b):
         self.busy = b
         self.page.on_busy()
-        for w in (self.b1, self.b2, self.b3, self.b4, self.b5, self.b6):
+        for w in (self.b1, self.b2, self.b3, self.b4, self.b5, self.b6, self.b7):
             w.config(state="disabled" if b else "normal")
         for w in getattr(self, "scene_btns", []):
             w.config(state="disabled" if b else "normal")
@@ -825,6 +829,20 @@ class StoryView(tk.Frame):
         threading.Thread(target=job, daemon=True).start()
 
     # ------------------------------------------------------------ buoc 3
+    def open_edit(self):
+        if self.files_changed():
+            messagebox.showinfo("SmartCut", "Danh sách video đã thay đổi. Bấm ② để phân tích lại và chọn cảnh mới trước khi mở trong Edit.", parent=self)
+            return
+        if not self.S.clips or not self.S.audio_path:
+            messagebox.showinfo("SmartCut", "Bấm ② chọn cảnh trước.", parent=self)
+            return
+        cuts = [(self.S.files[c["v"]], c["start"], c["l"]) for c in sorted(self.S.clips, key=lambda c: c["t"])]
+        cues = None
+        if self.v_subs.get():
+            import edit_autosub
+            cues = edit_autosub.story_cues(self.S.sents, self.S.total) or None      # lay thang cac cau da nghe tu audio review cua ban: khong nghe lai
+        self.app.app.open_cuts_in_edit(cuts, self.S.audio_path, cues)
+
     def start_export(self):
         if self.files_changed():
             messagebox.showinfo("SmartCut", "Danh sách video đã thay đổi. Bấm ② để phân tích lại và chọn cảnh mới trước khi tạo project.", parent=self)

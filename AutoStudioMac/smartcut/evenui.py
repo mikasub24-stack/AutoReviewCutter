@@ -55,6 +55,10 @@ class EvenView(tk.Frame):
         self.b_ex.pack(side="left")
         self.b_op = self.btn(act, "📂 Mở thư mục đã xuất", self.open_out)
         self.b_op.pack(side="left", padx=8)
+        self.b_ed = self.btn(act, "🎞 Mở trong Edit", self.open_edit)
+        self.b_ed.pack(side="left")
+        self.v_subs = tk.BooleanVar(value=True)
+        Switch(act, "kèm phụ đề tự động", self.v_subs).pack(side="left", padx=(8, 0))
         body = tk.Frame(self, bg=BG)
         body.pack(fill="x")
         body.columnconfigure(0, weight=3, uniform="c")
@@ -159,7 +163,7 @@ class EvenView(tk.Frame):
 
     def set_busy(self, b):
         self.busy = b
-        for w in (self.b_an, self.b_ex, self.b_cc):
+        for w in (self.b_an, self.b_ex, self.b_cc, self.b_ed):
             w.config(state="disabled" if b else "normal")
         self.page.on_busy()
 
@@ -200,6 +204,53 @@ class EvenView(tk.Frame):
         d = filedialog.askdirectory(title="Chọn thư mục com.lveditor.draft của CapCut", parent=self)
         if d:
             self.page.v_cc.set(d)
+
+    def open_edit(self):
+        if self.busy:
+            return
+        if not self.clips:
+            messagebox.showinfo("SmartCut", "Bấm 'Phân tích & chọn cảnh' trước.", parent=self)
+            return
+        files = self.page.files
+        cuts = [(files[c["v"]], c["start"], c["end"] - c["start"]) for c in self.clips]
+        if not self.v_subs.get():
+            self.page.app.open_cuts_in_edit(cuts)
+            return
+        from . import asr
+        import edit_autosub
+        if not asr.have():
+            if messagebox.askyesno("SmartCut", "Chưa có thư viện nghe giọng (faster-whisper) nên chưa tạo được phụ đề tự động.\n\nMở các cảnh trong Edit không kèm phụ đề?", parent=self):
+                self.page.app.open_cuts_in_edit(cuts)
+            return
+        model, ready = edit_autosub.pick_model(asr, self.model_name())
+        if not ready and not messagebox.askyesno("SmartCut", "Chưa tải mô hình nghe giọng «%s» (vài trăm MB đến ~1,5 GB, cần internet, chỉ tải lần đầu).\n\nTải rồi tạo phụ đề?" % model, parent=self):
+            return
+        self.cancel = False
+        self.set_busy(True)
+        threading.Thread(target=self.work_open_edit, args=(cuts, model), daemon=True).start()
+
+    def work_open_edit(self, cuts, model):
+        """Nghe tieng cua cac canh da chon (noi lien tiep dung thu tu) -> dong phu de -> mo trong Edit. Nghe loi thi van mo canh, khong kem phu de."""
+        cues = None
+        try:
+            from . import asr
+            import edit_align, edit_autosub
+            self.page.need_ffmpeg(self.say, lambda: self.cancel)
+            ff = core.ffmpeg()
+            clips = edit_align.cuts_to_clips(ff, cuts)
+            self.say("Đang nghe lời nói của %d cảnh để tạo phụ đề…" % len(clips), 3)
+            tr = edit_autosub.make_transcriber(asr, model, lambda f: self.say("Đang nghe lời nói để tạo phụ đề… %d%%" % int(f * 100), 3 + 95 * f), lambda: self.cancel)
+            cues, _ = edit_autosub.auto_cues(ff, clips, tr, lambda: self.cancel)
+            self.say("Xong! %d dòng phụ đề — đang mở trong Edit." % len(cues) if cues else "Không nghe thấy lời nói nào trong các cảnh — mở trong Edit không kèm phụ đề.", 100)
+        except Exception as e:
+            if self.cancel:
+                self.say("Đã dừng.", 0)
+                self.q.put(("done", None))
+                return
+            self.say("Không tạo được phụ đề (%s) — vẫn mở các cảnh trong Edit." % str(e).splitlines()[0][:160], 100)
+            cues = None
+        self.q.put(("call", lambda: self.page.app.open_cuts_in_edit(cuts, None, cues or None)))
+        self.q.put(("done", None))
 
     def open_out(self):
         p = getattr(self, "last_out", None) or self.v_out.get()

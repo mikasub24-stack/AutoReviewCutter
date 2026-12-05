@@ -40,7 +40,7 @@ class Page(tk.Frame):
         self.res=tk.StringVar(value=self.p["size"])
         self.fps=tk.StringVar(value="30")
         self.scale=tk.DoubleVar(value=0)
-        self.fields={n:tk.StringVar() for n in ("text","font","look","start","end","speed","gain","voice_fx","strength","anim_in","anim_loop","anim_out")}
+        self.fields={n:tk.StringVar() for n in ("text","font","look","start","end","speed","gain","semitones","voice_fx","size","opacity","strength","anim_in","anim_loop","anim_out")}
         self.pitch=tk.BooleanVar()
         T.setup_style(self)
         style=ttk.Style(self)
@@ -60,7 +60,7 @@ class Page(tk.Frame):
         self._button(head,"＋ Video",self.add_video).pack(side="left",padx=2)
         self._button(head,"＋ Ảnh / logo",self.add_image).pack(side="left",padx=2)
         T.Btn(head,"✨ Nhãn dán",self.open_stickers,kind="violet",padx=12,pady=5,font=T.FONTB).pack(side="left",padx=2)
-        self._menu(head,"＋ Lớp",[("Thêm chữ",self.add_text),("Thêm vùng che mờ",self.add_blur),("Thêm âm thanh",self.add_audio),("Nhập giọng từng câu (thư mục Lồng tiếng)…",self.import_pieces),("Nhập phụ đề SRT",self.add_srt)]).pack(side="left",padx=2)
+        self._menu(head,"＋ Lớp",[("Thêm chữ",self.add_text),("Thêm vùng che mờ",self.add_blur),("Thêm âm thanh",self.add_audio),("Nhập giọng từng câu (thư mục Lồng tiếng)…",self.import_pieces),("Nhập phụ đề SRT",self.add_srt),("Phụ đề tự động từ lời nói (video / audio đang chọn)…",self.auto_subs)]).pack(side="left",padx=2)
         sep()
         self.scan_button=self._button(head,"Dò sub",self.scan_subs);self.scan_button.pack(side="left",padx=2)
         self.align_button=self._button(head,"🎯 Tự căn audio",self.auto_align);self.align_button.pack(side="left",padx=2)
@@ -179,7 +179,7 @@ class Page(tk.Frame):
         self.ins=tk.StringVar(value="Chọn một lớp trên timeline để chỉnh")
         tk.Label(pane,textvariable=self.ins,bg=PANEL,fg=WHITE,font=FONTB,anchor="w").pack(fill="x",padx=12,pady=(7,8))
         self.inspect_rows={}
-        for name,caption in (("text","Nội dung"),("font","Font chữ"),("start","Bắt đầu (giây)"),("end","Kết thúc (giây)"),("speed","Tốc độ giọng (×)"),("gain","Âm lượng giọng (×)"),("voice_fx","Bộ lọc giọng"),("strength","Độ mờ (1–35)"),
+        for name,caption in (("text","Nội dung"),("font","Font chữ"),("size","Cỡ chữ (1–28)"),("start","Bắt đầu (giây)"),("end","Kết thúc (giây)"),("opacity","Độ mờ (100=rõ)"),("speed","Tốc độ giọng (×)"),("gain","Âm lượng giọng (×)"),("semitones","Cao độ (nửa cung)"),("voice_fx","Bộ lọc giọng"),("strength","Độ mờ (1–35)"),
                              ("anim_in","Hiệu ứng vào"),("anim_loop","Hiệu ứng lặp"),("anim_out","Hiệu ứng ra")):
             r=tk.Frame(pane,bg=PANEL); r.pack(fill="x",padx=10,pady=2)
             self.inspect_rows[name]=r
@@ -191,6 +191,7 @@ class Page(tk.Frame):
             if options is not None:obj.bind("<<ComboboxSelected>>",lambda e:self.apply())
         self.voice_listen=T.Btn(pane,"▶ Nghe thử giọng",self.listen_voice,kind="soft",padx=8,pady=4,font=FONTS)
         self.voice_listening=False
+        self.voice_all=T.Btn(pane,"⇉ Áp cho tất cả giọng",self.apply_voice_all,kind="soft",padx=8,pady=4,font=FONTS)
         self.pitch_control=T.Switch(pane,"Đổi cao độ theo tốc độ",self.pitch,font=FONTS)
         for w_ in (self.pitch_control.cv,self.pitch_control.lb):w_.bind("<ButtonRelease-1>",lambda e:self.after(30,self.apply),add="+")
         self.palette_box=tk.Frame(pane,bg=PANEL)
@@ -388,6 +389,65 @@ class Page(tk.Frame):
         except Exception as e:return self.err(e)
         self.checkpoint();self.p["audio"].extend(a);self.p["layers"].extend(t);self.sel=("audio",len(self.p["audio"])-len(a));self.refresh()
         self.message.set(f"Đã nhập {len(a)} đoạn giọng và chữ từng câu. Thêm video nếu chưa có rồi bấm 🎯 Tự căn audio.")
+    def import_cuts(self,cuts,narration=None,cues=None):
+        """Nhan cac canh tu SmartCut: noi tiep tren hang Video (video goc khong bi cat lai); co narration thi them giong review va tat tieng video goc."""
+        if self.rendering or self.aligning or self.scan_token:raise ValueError("Chờ việc đang chạy xong rồi mở cảnh SmartCut.")
+        import edit_align
+        ff=self.ff()
+        clips=edit_align.cuts_to_clips(ff,cuts)
+        nar=None
+        if narration:
+            info=core.probe(ff,narration)
+            if not info["audio"] or not info["dur"]:raise ValueError("Không đọc được file giọng review.")
+            nar=dict(kind="audio",path=str(narration),start=0.,end=info["dur"],raw=info["dur"],gain=1.,speed=1.,pitch=False)
+        self.checkpoint()
+        self.p["clips"].extend(clips)
+        if nar:
+            self.p["audio"].append(nar);self.p["source_gain"]=0.
+        if cues:self.cue_layers(cues)
+        self.sel=("clips",len(self.p["clips"])-len(clips));self.refresh()
+        self.message.set(f"Đã nhận {len(clips)} cảnh từ SmartCut"+(" cùng giọng review (tiếng video gốc đã tắt)" if nar else "")+(f" và {len(cues)} dòng phụ đề tự động" if cues else "")+". Video gốc không bị cắt lại; chỉnh tiếp (cỡ chữ, độ mờ, vị trí) hoặc bấm Xuất MP4.")
+    def auto_subs(self):
+        """Nghe loi noi -> lop chu. Dang chon mot lop audio thi lay theo audio do (giong cua ban); khong thi lay tieng cua cac clip tren hang Video.
+        Dung co 'aligning' lam co 'dang co viec nen' de khoa xuat / dong / mo ban khac trong luc nghe."""
+        if self.rendering or self.scan_token or self.aligning:return self.err("Chờ việc đang chạy xong rồi tạo phụ đề.")
+        layer=None
+        if self.sel and self.sel[0]=="audio":layer=dict(self.p["audio"][self.sel[1]])
+        elif not self.p["clips"]:return self.err("Thêm video (hoặc chọn một lớp audio) trước rồi tạo phụ đề.")
+        try:
+            ff=self.ff()
+            from smartcut import asr
+            import edit_autosub
+        except Exception as e:return self.err(e)
+        if not asr.have():return self.err("Chưa có thư viện nghe giọng (faster-whisper) trong bản cài này nên chưa tạo được phụ đề tự động.")
+        model,ready=edit_autosub.pick_model(asr,"medium")
+        what=f"audio «{Path(layer['path']).name}»" if layer else f"tiếng của {len(self.p['clips'])} clip trên hàng Video"
+        if not messagebox.askyesno("Phụ đề tự động",f"Nghe lời nói trong {what} và thêm thành các lớp chữ.\n"
+                +("" if ready else f"\nChưa tải mô hình nghe giọng «{model}» (cần internet, chỉ tải lần đầu, có thể vài trăm MB đến ~1,5 GB).\n")
+                +"\nKết quả là lớp chữ thường: chỉnh được font, cỡ chữ, độ mờ, vị trí; Hoàn tác (Ctrl+Z) bỏ được. Tiếp tục?",parent=self):return
+        self.on_hide()
+        self.aligning=True;clips=copy.deepcopy(self.p["clips"])
+        self.cancel=threading.Event();token=self.cancel
+        self.stop_btn.configure(state="normal",text="Dừng phụ đề");self.stop_btn.pack(side="right",padx=2);self.align_button.configure(state="disabled")
+        self.message.set("Phụ đề tự động: đang chuẩn bị…")
+        def work():
+            try:
+                tr=edit_autosub.make_transcriber(asr,model,lambda f:self.q.put(("status","Phụ đề tự động: đang nghe %d%%"%int(f*100))),token.is_set)
+                if layer:cues=edit_autosub.layer_cues(ff,layer,tr,token.is_set)
+                else:cues,_=edit_autosub.auto_cues(ff,clips,tr,token.is_set)
+                res=cues
+            except Exception as e:res=e
+            self.q.put(("subs_done",(token,res)))
+        threading.Thread(target=work,daemon=True).start()
+    def _subs_done(self,token,res):
+        self.aligning=False;self.stop_btn.pack_forget();self.stop_btn.configure(text="Dừng xuất");self.align_button.configure(state="normal")
+        if token.is_set():return self.message.set("Đã dừng tạo phụ đề; bản dựng không đổi.")
+        if isinstance(res,Exception):
+            self.message.set("Chưa tạo được phụ đề: "+str(res).splitlines()[0][:200]);return self.err(res)
+        if not res:return self.message.set("Không nghe thấy lời nói nào để làm phụ đề (im lặng hoặc chỉ có nhạc).")
+        self.checkpoint();first=len(self.p["layers"]);self.cue_layers(res)
+        self.sel=("layers",first);self.refresh()
+        self.message.set(f"Đã thêm {len(res)} dòng phụ đề tự động. Chọn một dòng để chỉnh chữ, font, cỡ chữ, độ mờ; kéo ô xanh góc dưới để to nhỏ.")
     def _sig(self):
         return json.dumps(self.p,sort_keys=True,default=str)
     def auto_align(self):
@@ -500,17 +560,18 @@ class Page(tk.Frame):
             self.ins.set(KINDS[o["kind"]]+(" · "+Path(o["path"]).name[:19] if "path" in o else ""))
             data=o
         allowed={"start","end"} if self.sel and self.sel[0]=="clips" else {
-            "text":{"text","font","start","end","anim_in","anim_loop","anim_out"},
-            "image":{"start","end","anim_in","anim_loop","anim_out"},"blur":{"start","end","strength"},
-            "audio":{"start","end","speed","gain","voice_fx"}}.get(data.get("kind"),set())
+            "text":{"text","font","size","start","end","opacity","anim_in","anim_loop","anim_out"},
+            "image":{"start","end","opacity","anim_in","anim_loop","anim_out"},"blur":{"start","end","strength"},
+            "audio":{"start","end","speed","gain","semitones","voice_fx"}}.get(data.get("kind"),set())
         for k,r in self.inspect_rows.items():
             if k in allowed:r.pack(fill="x",padx=7,pady=(1,2),before=self.inspect_actions)
             else:r.pack_forget()
         if data.get("kind")=="audio":
             self.pitch_control.pack(anchor="w",padx=7,pady=2,before=self.inspect_actions)
-            self.voice_listen.pack(anchor="w",padx=7,pady=(2,4),before=self.inspect_actions)
+            self.voice_listen.pack(anchor="w",padx=7,pady=(2,2),before=self.inspect_actions)
+            self.voice_all.pack(anchor="w",padx=7,pady=(0,4),before=self.inspect_actions)
         else:
-            self.pitch_control.pack_forget();self.voice_listen.pack_forget()
+            self.pitch_control.pack_forget();self.voice_listen.pack_forget();self.voice_all.pack_forget()
         if data.get("kind")=="text":
             self.palette_box.pack(fill="x",padx=7,pady=(2,0),before=self.inspect_actions)
             self.all_button.pack(side="left",padx=2,before=self.more)
@@ -533,6 +594,9 @@ class Page(tk.Frame):
             v.set(round(value,3) if isinstance(value,float) else value)
             if k.startswith("anim_") and not v.get():v.set("Không")
             if k=="voice_fx" and v.get() not in core.VOICE_CHOICES:v.set("Không")
+            if k=="size":v.set(f"{float(value)*100:g}" if isinstance(value,(int,float)) else "")
+            if k=="opacity":v.set(f"{core.opacity(data)*100:g}")
+            if k=="semitones":v.set(str(round(float(value or 0),2)).rstrip("0").rstrip(".") if value not in ("",None) else "0")
         self.pitch.set(bool(data.get("pitch")))
         self.show_preset_name();self.draw_tiles()
     def apply(self):
@@ -553,7 +617,15 @@ class Page(tk.Frame):
                         v=self.fields[k].get() or "Không"
                         if v=="Không":o.pop(k,None)
                         else:o[k]=v
+                if o["kind"] in ("text","image"):
+                    op=float(str(self.fields["opacity"].get() or "100").replace(",","."))
+                    if not 10<=op<=100:raise ValueError("Độ mờ từ 10 đến 100 (100 = rõ hẳn, 10 = gần trong suốt).")
+                    if op>=99.5:o.pop("opacity",None)
+                    elif abs(op/100-core.opacity(old))>.004:o["opacity"]=round(op/100,3)
                 if o["kind"]=="text":
+                    sz=float(str(self.fields["size"].get() or "4.8").replace(",","."))
+                    if not 1<=sz<=28:raise ValueError("Cỡ chữ từ 1 đến 28 (% chiều cao khung hình).")
+                    if abs(sz-old.get("size",.048)*100)>.05:o["size"]=round(sz/100,4)
                     o.update(text=self.fields["text"].get(),font=self.fields["font"].get() or "Arial",look=self.fields["look"].get() or core.LOOKS[0])
                     if o["font"]!=old["font"]:
                         o.pop("font_file",None)
@@ -563,6 +635,10 @@ class Page(tk.Frame):
                     if not .5<=speed<=2 or not 0<=gain<=2:raise ValueError("Tốc độ 0,5–2×; âm lượng 0–2×.")
                     if speed!=o["speed"] and abs(b-a-o["raw"]/o["speed"])<.04:o["end"]=a+o["raw"]/speed
                     o.update(speed=speed,gain=gain,pitch=self.pitch.get())
+                    st=float(str(self.fields["semitones"].get() or "0").replace(",","."))
+                    if not -12<=st<=12:raise ValueError("Cao độ từ −12 đến +12 nửa cung (0 = giữ nguyên).")
+                    if abs(st)>=.01:o["semitones"]=round(st,2)
+                    else:o.pop("semitones",None)
                     fx=self.fields["voice_fx"].get()
                     if fx in core.VOICE_CHOICES[1:]:o["voice_fx"]=fx
                     else:o.pop("voice_fx",None)
@@ -572,6 +648,15 @@ class Page(tk.Frame):
                 self.checkpoint();self.p[self.sel[0]][self.sel[1]]=o;self.refresh()
             return True
         except Exception as e:self.err(e);return False
+    def apply_voice_all(self):
+        if self.rendering or self.aligning or not self.sel or self.sel[0]!="audio":return
+        if not self.apply():return
+        import edit_align
+        cur=self.p["audio"][self.sel[1]]
+        self.checkpoint()
+        n=edit_align.apply_voice_all(self.p,cur.get("voice_fx","Không"),cur.get("semitones",0.),cur.get("gain",1.),extra=(self.sel[1],),pitch=cur.get("pitch",False))
+        self.refresh()
+        self.message.set(f"Đã áp cho {n} đoạn giọng: bộ lọc «{cur.get('voice_fx','Không')}», cao độ {cur.get('semitones',0):+g} nửa cung, đổi cao độ theo tốc độ {'bật' if cur.get('pitch') else 'tắt'}, âm lượng {cur.get('gain',1):g}×. Tốc độ từng đoạn giữ nguyên; thời gian lệch thì bấm 🎯 Tự căn audio.")
     def listen_voice(self):
         if self.voice_listening or self.rendering or not self.sel or self.sel[0]!="audio":
             return
@@ -736,6 +821,7 @@ class Page(tk.Frame):
                 else:self.message.set("Đã nghe thử: "+preset+". Bộ lọc sẽ áp dụng khi xuất video.")
             elif k=="status":self.message.set(data)
             elif k=="align_done":self._align_done(*data)
+            elif k=="subs_done":self._subs_done(*data)
             elif k=="finish":
                 self.rendering=False;self.stop_btn.pack_forget()
                 if isinstance(data,Exception):
@@ -800,7 +886,10 @@ class Page(tk.Frame):
                         if getattr(img,"is_animated",False) and Path(l["path"]).name.startswith("motion_") and Path(l["path"]).suffix.lower()==".apng":
                             from edit_sticker_motion import frame_index
                             img.seek(frame_index(l["path"],self.t-l["start"]))
-                        p=ImageOps.contain(img.convert("RGBA"),(ww,hh));im.paste(p,(a+(ww-p.width)//2,b+(hh-p.height)//2),p)
+                        p=ImageOps.contain(img.convert("RGBA"),(ww,hh))
+                        op=core.opacity(l)
+                        if op<1:p.putalpha(p.getchannel("A").point(lambda v,op=op:int(v*op)))
+                        im.paste(p,(a+(ww-p.width)//2,b+(hh-p.height)//2),p)
                 except (OSError,ValueError):pass
             boxes.append((j,(x+a,y+b,x+a+ww,y+b+hh)))
         self.photo=ImageTk.PhotoImage(im);c.create_image(x,y,image=self.photo,anchor="nw")
@@ -822,6 +911,8 @@ class Page(tk.Frame):
                     if bg:g.rounded_rectangle((0,0,tile.width-1,tile.height-1),radius=3,fill=bg)
                     if shadow:g.multiline_text((9-l,8-t),layer["text"],font=face,align="center",fill="#080910")
                     g.multiline_text((7-l,6-t),layer["text"],font=face,align="center",fill=fg,stroke_width=sw,stroke_fill=outline)
+                    op=core.opacity(layer)
+                    if op<1:tile.putalpha(tile.getchannel("A").point(lambda v,op=op:int(v*op)))
                     pic=ImageTk.PhotoImage(tile);self.caption_photos.append(pic)
                     item=c.create_image(xx,yy,image=pic)
                     bb=c.bbox(item)
@@ -830,7 +921,17 @@ class Page(tk.Frame):
                 except (OSError,ValueError):
                     pass
             args=dict(text=layer["text"],font=(layer["font"],-size),justify="center")
-            if shadow:c.create_text(xx+3,yy+3,fill="black",**args)
+            op=core.opacity(layer)
+            if op<1:   # Tk khong co do trong suot: tron mau chu voi mau hinh nen phia sau (xem truoc gan dung; xuat MP4 dung do mo that)
+                try:
+                    px=im.crop((int(xx-x-size*2),int(yy-y-size),int(xx-x+size*2),int(yy-y+size))).resize((1,1)).getpixel((0,0))
+                    under="#%02x%02x%02x"%tuple(px[:3])
+                except (ValueError,OSError):under="#000000"
+                mixc=lambda c:T.mix(under,c if str(c).startswith("#") and len(str(c))==7 else "#ffffff",op)
+                fg=mixc(fg);outline=mixc(outline) if outline else outline;bg=mixc(bg) if bg else bg
+                shadow_fill=T.mix(under,"#000000",op)
+            else:shadow_fill="black"
+            if shadow:c.create_text(xx+3,yy+3,fill=shadow_fill,**args)
             if outline:
                 for dx,dy in ((-2,0),(2,0),(0,-2),(0,2)):c.create_text(xx+dx,yy+dy,fill=outline,**args)
             item=c.create_text(xx,yy,fill=fg,**args)
