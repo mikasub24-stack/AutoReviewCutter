@@ -31,7 +31,7 @@ def main(target):
         g.polygon([(48,34),(93,64),(48,94)],fill="#163349")
         lp=d/"Logo-kenh.png";logo.save(lp)
         root=tk.Tk()
-        root.title("Auto Studio 2.5.71 · Edit  |  Bản dựng mẫu")
+        root.title("Auto Studio 2.5.73 · Edit  |  Bản dựng mẫu")
         W=max(910,min(1420,root.winfo_screenwidth()-36))
         H=max(560,min(820,root.winfo_screenheight()-107))
         root.geometry(f"{W}x{H}+15+15");root.configure(bg=edit_tab.BG)
@@ -92,7 +92,24 @@ def main(target):
         except OSError:
             # A non-interactive runner can smoke-test Tk even if screenshots are disabled.
             pass
+        page.sel=("audio",0);page.refresh();root.update()
+        assert page.inspect_rows["voice_fx"].winfo_ismapped()
+        assert page.voice_listen.winfo_ismapped()
+        assert page.fields["voice_fx"].get()=="Không"
+        before=dict(page.p["audio"][0])
+        for key in ec.VOICE_CHOICES[1:]:
+            page.fields["voice_fx"].set(key)
+            assert page.apply()
+            rec=page.p["audio"][0]
+            assert rec["voice_fx"]==key
+            assert {k:v for k,v in rec.items() if k!="voice_fx"}==before
+        page.fields["voice_fx"].set("Ngọt ngào")
+        assert page.apply()
+        shot(root,dst.with_name("Edit-voice-presets.png"))
+        page.fields["voice_fx"].set("Không")
+        assert page.apply() and page.p["audio"][0]==before
         extra=check_stickers_and_export(root,page,dst,d)
+        extra["voice_presets"]=list(ec.VOICE_CHOICES[1:])
         dst.with_suffix(dst.suffix+".ok").write_text(json.dumps({"media":7,"duration":18,"fonts":list(installed),"presets":12,"side_split":True,"timeline_split":True,"window":[W,H],**extra},ensure_ascii=False),encoding="utf-8")
         root.destroy()
 
@@ -217,4 +234,5 @@ def core_quality(i):
 
 if __name__=="__main__":
     main(sys.argv[1])
+
 

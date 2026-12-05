@@ -40,7 +40,7 @@ class Page(tk.Frame):
         self.res=tk.StringVar(value=self.p["size"])
         self.fps=tk.StringVar(value="30")
         self.scale=tk.DoubleVar(value=0)
-        self.fields={n:tk.StringVar() for n in ("text","font","look","start","end","speed","gain","strength","anim_in","anim_loop","anim_out")}
+        self.fields={n:tk.StringVar() for n in ("text","font","look","start","end","speed","gain","voice_fx","strength","anim_in","anim_loop","anim_out")}
         self.pitch=tk.BooleanVar()
         T.setup_style(self)
         style=ttk.Style(self)
@@ -179,16 +179,18 @@ class Page(tk.Frame):
         self.ins=tk.StringVar(value="Chọn một lớp trên timeline để chỉnh")
         tk.Label(pane,textvariable=self.ins,bg=PANEL,fg=WHITE,font=FONTB,anchor="w").pack(fill="x",padx=12,pady=(7,8))
         self.inspect_rows={}
-        for name,caption in (("text","Nội dung"),("font","Font chữ"),("start","Bắt đầu (giây)"),("end","Kết thúc (giây)"),("speed","Tốc độ giọng (×)"),("gain","Âm lượng giọng (×)"),("strength","Độ mờ (1–35)"),
+        for name,caption in (("text","Nội dung"),("font","Font chữ"),("start","Bắt đầu (giây)"),("end","Kết thúc (giây)"),("speed","Tốc độ giọng (×)"),("gain","Âm lượng giọng (×)"),("voice_fx","Bộ lọc giọng"),("strength","Độ mờ (1–35)"),
                              ("anim_in","Hiệu ứng vào"),("anim_loop","Hiệu ứng lặp"),("anim_out","Hiệu ứng ra")):
             r=tk.Frame(pane,bg=PANEL); r.pack(fill="x",padx=10,pady=2)
             self.inspect_rows[name]=r
             tk.Label(r,text=caption,bg=PANEL,fg=MUTED,anchor="w",width=14,font=FONTS).pack(side="left")
             bundle=list(core.bundled_fonts())
-            options=bundle+sorted(set(font.families(self))-set(bundle)) if name=="font" else {"anim_in":core.ENTER,"anim_loop":core.LOOP,"anim_out":core.EXIT}.get(name)
-            obj=ttk.Combobox(r,textvariable=self.fields[name],values=options,width=13,state="readonly" if name.startswith("anim_") else "normal") if options is not None else T.entry(r,self.fields[name],width=15,font=FONT)
+            options=bundle+sorted(set(font.families(self))-set(bundle)) if name=="font" else {"anim_in":core.ENTER,"anim_loop":core.LOOP,"anim_out":core.EXIT,"voice_fx":core.VOICE_CHOICES}.get(name)
+            obj=ttk.Combobox(r,textvariable=self.fields[name],values=options,width=13,state="readonly" if name.startswith("anim_") or name=="voice_fx" else "normal") if options is not None else T.entry(r,self.fields[name],width=15,font=FONT)
             obj.pack(side="right",fill="x",expand=True,padx=(4,0));obj.bind("<Return>",lambda e:self.apply())
             if options is not None:obj.bind("<<ComboboxSelected>>",lambda e:self.apply())
+        self.voice_listen=T.Btn(pane,"▶ Nghe thử giọng",self.listen_voice,kind="soft",padx=8,pady=4,font=FONTS)
+        self.voice_listening=False
         self.pitch_control=T.Switch(pane,"Đổi cao độ theo tốc độ",self.pitch,font=FONTS)
         for w_ in (self.pitch_control.cv,self.pitch_control.lb):w_.bind("<ButtonRelease-1>",lambda e:self.after(30,self.apply),add="+")
         self.palette_box=tk.Frame(pane,bg=PANEL)
@@ -500,13 +502,15 @@ class Page(tk.Frame):
         allowed={"start","end"} if self.sel and self.sel[0]=="clips" else {
             "text":{"text","font","start","end","anim_in","anim_loop","anim_out"},
             "image":{"start","end","anim_in","anim_loop","anim_out"},"blur":{"start","end","strength"},
-            "audio":{"start","end","speed","gain"}}.get(data.get("kind"),set())
+            "audio":{"start","end","speed","gain","voice_fx"}}.get(data.get("kind"),set())
         for k,r in self.inspect_rows.items():
             if k in allowed:r.pack(fill="x",padx=7,pady=(1,2),before=self.inspect_actions)
             else:r.pack_forget()
         if data.get("kind")=="audio":
             self.pitch_control.pack(anchor="w",padx=7,pady=2,before=self.inspect_actions)
-        else:self.pitch_control.pack_forget()
+            self.voice_listen.pack(anchor="w",padx=7,pady=(2,4),before=self.inspect_actions)
+        else:
+            self.pitch_control.pack_forget();self.voice_listen.pack_forget()
         if data.get("kind")=="text":
             self.palette_box.pack(fill="x",padx=7,pady=(2,0),before=self.inspect_actions)
             self.all_button.pack(side="left",padx=2,before=self.more)
@@ -528,6 +532,7 @@ class Page(tk.Frame):
             value=data.get(k,"")
             v.set(round(value,3) if isinstance(value,float) else value)
             if k.startswith("anim_") and not v.get():v.set("Không")
+            if k=="voice_fx" and v.get() not in core.VOICE_CHOICES:v.set("Không")
         self.pitch.set(bool(data.get("pitch")))
         self.show_preset_name();self.draw_tiles()
     def apply(self):
@@ -558,12 +563,51 @@ class Page(tk.Frame):
                     if not .5<=speed<=2 or not 0<=gain<=2:raise ValueError("Tốc độ 0,5–2×; âm lượng 0–2×.")
                     if speed!=o["speed"] and abs(b-a-o["raw"]/o["speed"])<.04:o["end"]=a+o["raw"]/speed
                     o.update(speed=speed,gain=gain,pitch=self.pitch.get())
+                    fx=self.fields["voice_fx"].get()
+                    if fx in core.VOICE_CHOICES[1:]:o["voice_fx"]=fx
+                    else:o.pop("voice_fx",None)
                 if o["kind"]=="blur":
                     o["strength"]=round(core.clamp(int(self.fields["strength"].get()),1,35))
             if o!=old:
                 self.checkpoint();self.p[self.sel[0]][self.sel[1]]=o;self.refresh()
             return True
         except Exception as e:self.err(e);return False
+    def listen_voice(self):
+        if self.voice_listening or self.rendering or not self.sel or self.sel[0]!="audio":
+            return
+        try:
+            ff=self.ff()
+        except Exception as e:
+            return self.err(e)
+        if not self.apply():
+            return
+        clip=dict(self.current())
+        at=self.t
+        preset=clip.get("voice_fx","Không")
+        self.on_hide()
+        self.voice_listening=True
+        self.voice_listen.configure(state="disabled")
+        self.message.set("Đang nghe thử: "+preset+" (tối đa 6 giây)")
+        def work():
+            import shutil,subprocess,sys,tempfile
+            error=None
+            try:
+                with tempfile.TemporaryDirectory(prefix="autostudio-voice-") as d:
+                    path=Path(d)/"preview.wav"
+                    core.voice_sample(ff,clip,path,at)
+                    if sys.platform=="win32":
+                        import winsound
+                        winsound.PlaySound(str(path),winsound.SND_FILENAME|winsound.SND_NODEFAULT)
+                    elif sys.platform=="darwin":
+                        subprocess.run(["afplay",str(path)],check=True,timeout=15)
+                    else:
+                        player=shutil.which("ffplay")
+                        if not player:raise RuntimeError("Chưa có trình phát ffplay để nghe thử.")
+                        subprocess.run([player,"-nodisp","-autoexit","-loglevel","error",str(path)],check=True,timeout=15)
+            except Exception as e:error=e
+            self.q.put(("voice_listened",(preset,error)))
+        threading.Thread(target=work,daemon=True).start()
+
     def custom_font(self):
         if not self.sel or self.sel[0]!="layers" or self.current()["kind"]!="text":return self.err("Chọn lớp chữ trước.")
         p=self.ask_paths("Chọn font có quyền sử dụng",{".ttf",".otf"})
@@ -684,6 +728,12 @@ class Page(tk.Frame):
                     self.ocrbar.pack(fill="x",padx=9,pady=(0,2),before=self.dock)
                     self.t=(result[0]["start"]+result[0]["end"])/2;self.sel=None;self.refresh()
                     self.message.set(f"Đề xuất {len(result)} đoạn che mờ (viền vàng). Tua xem rồi bấm Áp dụng vùng mờ.")
+            elif k=="voice_listened":
+                self.voice_listening=False
+                self.voice_listen.configure(state="normal")
+                preset,error=data
+                if error:self.message.set("Không phát được đoạn nghe thử: "+str(error).splitlines()[0])
+                else:self.message.set("Đã nghe thử: "+preset+". Bộ lọc sẽ áp dụng khi xuất video.")
             elif k=="status":self.message.set(data)
             elif k=="align_done":self._align_done(*data)
             elif k=="finish":
@@ -991,5 +1041,6 @@ class Page(tk.Frame):
         return (self.save() if a else a is False)
     def err(self,e):
         messagebox.showerror("AutoStudio Edit",str(e)[:3000],parent=self)
+
 
 
