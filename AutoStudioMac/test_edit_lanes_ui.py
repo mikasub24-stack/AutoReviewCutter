@@ -19,7 +19,7 @@ class Runner(unittest.TestCase):
     @unittest.skipIf(CHILD, "dang chay trong tien trinh con")
     def test_headless_page_logic(self):
         env = dict(os.environ, AUTOSTUDIO_FAKE_TK="1")
-        r = subprocess.run([sys.executable, "-m", "unittest", "test_edit_lanes_ui.Headless", "test_edit_lanes_ui.KeysAndZoom", "test_edit_lanes_ui.TimelineTailAndWheel", "test_edit_lanes_ui.PreviewFrames", "test_edit_lanes_ui.PreviewGuidesAndLink", "test_edit_lanes_ui.ImeSwitch", "-v"], cwd=HERE, env=env, capture_output=True, text=True, timeout=300)
+        r = subprocess.run([sys.executable, "-m", "unittest", "test_edit_lanes_ui.Headless", "test_edit_lanes_ui.KeysAndZoom", "test_edit_lanes_ui.TimelineTailAndWheel", "test_edit_lanes_ui.PreviewFrames", "test_edit_lanes_ui.PreviewGuidesAndLink", "test_edit_lanes_ui.ImeSwitch", "test_edit_lanes_ui.ArrowsAndStart", "test_edit_lanes_ui.ClearAndImport", "-v"], cwd=HERE, env=env, capture_output=True, text=True, timeout=300)
         self.assertEqual(r.returncode, 0, r.stdout[-3000:] + r.stderr[-3000:])
 
 
@@ -809,6 +809,237 @@ if CHILD:
             pg = self.page(W())
             pg.focus_get = mock.Mock(side_effect=KeyError("popdown"))
             self.assertEqual(self.sync(pg), [])
+
+
+    class ArrowsAndStart(unittest.TestCase):
+        """← → dich vach phat tung khung (Shift: 1 giay), C ve dau ban dung."""
+        def page(self, focus=None, t=1.5):
+            pg = make()
+            pg.t = t
+            pg.seek.cget = lambda k: 120.
+            pg.winfo_viewable = lambda: True
+            pg.winfo_toplevel = lambda: "root"
+            pg.focus_get = lambda: focus
+            pg.play_start = pg.play_token = None
+            return pg
+
+        def test_left_right_move_one_frame_and_stay_on_the_frame_grid(self):
+            for focus in (None, W("Canvas"), W("Button"), W("Tk")):
+                pg = self.page(focus, 1.5)
+                self.assertEqual(pg._global_key(key("Right", "", 0)), "break")
+                self.assertAlmostEqual(pg.t, 1.5 + 1 / 30, places=6)
+                pg._global_key(key("Left", "", 0))
+                pg._global_key(key("Left", "", 0))
+                self.assertAlmostEqual(pg.t, 1.5 - 1 / 30, places=6)
+                self.assertEqual(pg.scale.get(), pg.t)
+            pg = self.page(W(), 1.512)                                       # lech luoi -> roi dung len khung
+            pg._global_key(key("Right", "", 0))
+            self.assertAlmostEqual(pg.t * 30, round(pg.t * 30), places=6)
+
+        def test_shift_moves_a_second_and_edges_clamp(self):
+            pg = self.page(W(), 5.)
+            pg._global_key(key("Right", "", 1))
+            self.assertAlmostEqual(pg.t, 6.)
+            pg._global_key(key("Left", "", 1))
+            pg._global_key(key("Left", "", 1))
+            self.assertAlmostEqual(pg.t, 4.)
+            pg = self.page(W(), .01)
+            pg._global_key(key("Left", "", 0))
+            self.assertEqual(pg.t, 0.)
+            pg = self.page(W(), 119.99)
+            pg._global_key(key("Right", "", 1))
+            self.assertEqual(pg.t, 120.)
+
+        def test_holding_the_key_keeps_stepping(self):
+            pg = self.page(W(), 0.)
+            for _ in range(45):
+                pg._global_key(key("Right", "", 0))
+            self.assertAlmostEqual(pg.t, 1.5, places=6)
+
+        def test_fields_sliders_and_modifiers_keep_their_own_arrows(self):
+            for focus in (W("Entry"), W("Text"), W("TScale"), W("TCombobox", state="readonly"), W("Listbox"), W("TSpinbox")):
+                pg = self.page(focus, 3.)
+                self.assertIsNone(pg._global_key(key("Right", "", 0)), focus.cls)
+                self.assertEqual(pg.t, 3.)
+            pg = self.page(W(), 3.)
+            self.assertIsNone(pg._global_key(key("Left", "", 4)))             # Ctrl + mui ten
+            self.assertEqual(pg.t, 3.)
+
+        def test_playing_stops_when_stepping(self):
+            pg = self.page(W(), 3.)
+            stopped = []
+            pg.on_hide = lambda: stopped.append(1)
+            pg.play_start = 10.
+            pg._global_key(key("Right", "", 0))
+            self.assertEqual(stopped, [1])
+
+        def test_c_goes_back_to_the_start(self):
+            pg = self.page(W(), 77.)
+            pg.tleft = 60.
+            self.assertEqual(pg._global_key(key("c")), "break")
+            self.assertEqual(pg.t, 0.)
+            self.assertEqual(pg.tleft, 0.)
+            pg = self.page(W(), 5.)
+            pg._global_key(key("C", "C", 2))                                 # Caps Lock
+            self.assertEqual(pg.t, 0.)
+            pg = self.page(W("Entry"), 5.)
+            self.assertIsNone(pg._global_key(key("c")))                      # dang go chu
+            self.assertEqual(pg.t, 5.)
+            pg = self.page(W(), 5.)
+            self.assertIsNone(pg._global_key(key("c", "\x03", 4)))           # Ctrl+C
+            self.assertEqual(pg.t, 5.)
+
+        def test_pure_key_actions(self):
+            for ks, st, want in (("Left", 0, "step_left"), ("Right", 0, "step_right"), ("Left", 1, "step_left_big"), ("Right", 1, "step_right_big"), ("KP_Left", 0, "step_left"),
+                                 ("Left", 4, None), ("c", 0, "to_start"), ("C", 0, "to_start"), ("c", 4, None)):
+                self.assertEqual(TLm.key_action(ks, "", st, True), want, (ks, st))
+
+
+    class ClearAndImport(unittest.TestCase):
+        def page(self):
+            pg = make()
+            pg.rendering, pg.aligning, pg.scan_token = False, False, None
+            pg.src_path = "/old/file.autoedit.json"
+            pg.ff = lambda: "ffmpeg"
+            pg._auto_zoom = lambda: None
+            pg.winfo_viewable = lambda: True
+            return pg
+
+        def voiced(self):
+            pg = self.page()
+            pg.p["audio"] = [dict(kind="audio", path="/x/v1.wav", start=0., end=20., raw=20., gain=1, speed=1, role="voice", label="v1")]
+            pg.p["layers"] = [dict(kind="text", text="cau 1", start=1, end=4, x=.5, y=.8, size=.05, font="Be Vietnam Pro", sub=True),
+                              dict(kind="text", text="tay", start=2, end=3, x=.5, y=.5, size=.05, font="Be Vietnam Pro"),
+                              dict(kind="image", path="/x/l.png", start=0, end=16, x=.8, y=.2, w=.2, h=.2)]
+            return pg
+
+        def clear(self, pg, yes=True):
+            with mock.patch.object(edit_tab.messagebox, "askyesno", return_value=yes) as ask:
+                pg.clear_project()
+            return ask
+
+        def test_clear_project_asks_then_empties_but_keeps_canvas_and_can_be_undone(self):
+            pg = self.voiced()
+            pg.p["size"] = list(core.SIZES)[1]
+            pg.p["fps"] = 25
+            before = copy.deepcopy(pg.p)
+            ask = self.clear(pg, False)
+            self.assertEqual(ask.call_count, 1)
+            self.assertEqual(pg.p, before)                                     # Khong -> khong doi gi
+            self.assertEqual(pg.undo, [])
+            self.clear(pg, True)
+            self.assertEqual((pg.p["clips"], pg.p["audio"], pg.p["layers"]), ([], [], []))
+            self.assertEqual((pg.p["size"], pg.p["fps"]), (list(core.SIZES)[1], 25))
+            self.assertIsNone(pg.src_path)
+            self.assertFalse(pg.dirty)
+            self.assertEqual(pg.t, 0.)
+            pg.do_undo()                                                        # Ctrl+Z lay lai ca ban dung
+            self.assertEqual(pg.p, before)
+            self.assertTrue(pg.dirty)
+
+        def test_clear_on_empty_or_busy_project_does_not_ask(self):
+            pg = self.page()
+            pg.p["clips"], pg.p["audio"], pg.p["layers"] = [], [], []
+            ask = self.clear(pg)
+            self.assertEqual(ask.call_count, 0)
+            self.assertIn("trống", pg.message.get())
+            pg = self.voiced()
+            pg.rendering = True
+            with mock.patch.object(edit_tab.messagebox, "showerror"), mock.patch.object(edit_tab.messagebox, "askyesno") as ask:
+                pg.clear_project()
+            self.assertEqual(ask.call_count, 0)
+            self.assertTrue(pg.p["clips"])
+
+        def cuts(self, pg, mode, **kw):
+            new = [dict(path="/y/c1.mp4", **{"in": 0., "out": 10.}, max=30., audio=True), dict(path="/y/c2.mp4", **{"in": 5., "out": 15.}, max=30., audio=True)]
+            import edit_align
+            with mock.patch.object(edit_align, "cuts_to_clips", return_value=new), mock.patch.object(core, "probe", return_value=dict(audio=True, dur=20., size=None)):
+                return pg.import_cuts([("a", 0, 10)], "/y/n.wav", [dict(text="moi", start=0., end=2.)], None, mode=mode, **kw)
+
+        def test_cuts_append_moves_voice_and_subs_to_the_join(self):
+            pg = self.voiced()                                                  # 2 clip = 16 giay
+            self.assertTrue(self.cuts(pg, "append"))
+            self.assertEqual(len(pg.p["clips"]), 4)
+            nar = [a for a in pg.p["audio"] if a["path"] == "/y/n.wav"][0]
+            self.assertEqual((nar["start"], nar["end"]), (16., 36.))            # truoc day: tu giay 0 chong len giong cu
+            sub = [l for l in pg.p["layers"] if l.get("text") == "moi"][0]
+            self.assertEqual((sub["start"], sub["end"]), (16., 18.))
+            old = [a for a in pg.p["audio"] if a["path"] == "/x/v1.wav"][0]
+            self.assertEqual((old["start"], old["end"]), (0., 20.))
+            self.assertEqual(pg.p["source_gain"], 0.)
+
+        def test_cuts_replace_starts_over_and_keeps_canvas(self):
+            pg = self.voiced()
+            pg.p["fps"] = 24
+            self.assertTrue(self.cuts(pg, "replace"))
+            self.assertEqual([c["path"] for c in pg.p["clips"]], ["/y/c1.mp4", "/y/c2.mp4"])
+            self.assertEqual([a["path"] for a in pg.p["audio"]], ["/y/n.wav"])
+            self.assertEqual(pg.p["audio"][0]["start"], 0.)
+            self.assertEqual([l["text"] for l in pg.p["layers"]], ["moi"])
+            self.assertEqual(pg.p["fps"], 24)
+            pg.do_undo()                                                        # lo tay: Ctrl+Z lay lai ban cu
+            self.assertEqual(len(pg.p["clips"]), 2)
+            self.assertEqual(pg.p["clips"][0]["path"], "/x/a.mp4")
+
+        def test_cuts_ask_only_when_there_is_already_video(self):
+            pg = self.voiced()
+            with mock.patch.object(pg, "_ask_import_mode", return_value=None, create=True) as ask:
+                pg._ask_import_mode = ask
+                self.assertFalse(self.cuts(pg, None))
+            self.assertEqual(ask.call_count, 1)
+            self.assertEqual(len(pg.p["clips"]), 2)                             # Huy -> khong doi gi
+            self.assertEqual(pg.undo, [])
+            pg = self.page()
+            pg.p["clips"] = []
+            pg._ask_import_mode = mock.Mock(return_value="append")
+            self.assertTrue(self.cuts(pg, None))
+            self.assertEqual(pg._ask_import_mode.call_count, 0)                 # ban dung chua co video: khong hoi
+
+        def voice(self, pg, mode, cues=True):
+            with mock.patch.object(core, "probe", return_value=dict(audio=True, dur=8., size=None)):
+                return pg.import_tts("/y/t.wav", [dict(text="moi", start=0., end=3.)] if cues else None, None, mode=mode)
+
+        def test_tts_second_import_asks_and_append_goes_after_the_old_voice(self):
+            pg = self.voiced()
+            pg._ask_import_mode = mock.Mock(return_value="append")
+            self.assertTrue(self.voice(pg, None))
+            self.assertEqual(pg._ask_import_mode.call_count, 1)
+            new = [a for a in pg.p["audio"] if a["path"] == "/y/t.wav"][0]
+            self.assertEqual((new["start"], new["end"]), (20., 28.))
+            sub = [l for l in pg.p["layers"] if l.get("text") == "moi"][0]
+            self.assertEqual((sub["start"], sub["end"]), (20., 23.))
+            self.assertEqual(len(pg.p["clips"]), 2)
+
+        def test_tts_replace_drops_old_voice_and_subs_but_keeps_video_and_other_layers(self):
+            pg = self.voiced()
+            self.assertTrue(self.voice(pg, "replace"))
+            self.assertEqual([a["path"] for a in pg.p["audio"]], ["/y/t.wav"])
+            self.assertEqual(pg.p["audio"][0]["start"], 0.)
+            kinds = sorted((l["kind"], l.get("text")) for l in pg.p["layers"])
+            self.assertEqual(kinds, [("image", None), ("text", "moi"), ("text", "tay")])       # chu them tay + anh van con
+            self.assertEqual(len(pg.p["clips"]), 2)
+
+        def test_tts_first_voice_into_a_video_only_project_does_not_ask(self):
+            pg = self.page()
+            pg.p["audio"] = [a for a in pg.p["audio"] if a.get("role") != "voice"]
+            pg._ask_import_mode = mock.Mock(return_value=None)
+            self.assertTrue(self.voice(pg, None))
+            self.assertEqual(pg._ask_import_mode.call_count, 0)
+            self.assertEqual(pg.p["audio"][-1]["start"], 0.)
+
+        def test_tts_cancel_changes_nothing(self):
+            pg = self.voiced()
+            before = copy.deepcopy(pg.p)
+            pg._ask_import_mode = mock.Mock(return_value=None)
+            self.assertFalse(self.voice(pg, None))
+            self.assertEqual(pg.p, before)
+            self.assertEqual(pg.undo, [])
+
+        def test_toolbar_and_menu_have_the_clear_button(self):
+            with open(edit_tab.__file__, encoding="utf-8") as fh:
+                src = fh.read()
+            self.assertIn('"✕ Xóa bản dựng",self.clear_project', src)
+            self.assertIn('("Bản dựng mới (xóa hết)…",self.clear_project)', src)
 
 
 if __name__ == "__main__":

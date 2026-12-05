@@ -32,7 +32,7 @@ def main(target):
         g.polygon([(48,34),(93,64),(48,94)],fill="#163349")
         lp=d/"Logo-kenh.png";logo.save(lp)
         root=tk.Tk()
-        root.title("Auto Studio 2.5.78 · Edit  |  Bản dựng mẫu")
+        root.title("Auto Studio 2.5.79 · Edit  |  Bản dựng mẫu")
         W=max(910,min(1420,root.winfo_screenwidth()-36))
         H=max(560,min(820,root.winfo_screenheight()-107))
         root.geometry(f"{W}x{H}+15+15");root.configure(bg=edit_tab.BG)
@@ -163,6 +163,28 @@ def main(target):
                 ent=_tk.Entry(root);ent.place(x=2,y=2,width=160,height=26);ent.lift();root.update();ent.focus_force();root.update();time.sleep(.05);root.update();page._ime_sync()
                 assert page._ime_on is True,("bat bo go o o nhap",page._ime_on,root.focus_get());ent.destroy();page.timeline.focus_force();root.update();page._ime_sync();assert page._ime_on is False
                 _et.ime_enable(root,True);page._ime_on=True
+            # ← → dich vach phat tung khung, Shift 1 giay, C ve dau (phim THAT qua he thong su kien cua Tk)
+            page.reset_timeline();root.update();page.t=3.;page.timeline.focus_force();root.update();fps=int(page.p.get("fps",30))
+            page.timeline.event_generate("<KeyPress>",keysym="Right");root.update();assert abs(page.t-(3+1/fps))<1e-6,("mui ten phai",page.t)
+            page.timeline.event_generate("<KeyPress>",keysym="Left");page.timeline.event_generate("<KeyPress>",keysym="Left");root.update();assert abs(page.t-(3-1/fps))<1e-6,("mui ten trai",page.t)
+            page.preview.focus_force();root.update();page.preview.event_generate("<KeyPress>",keysym="Right",state=1);root.update();assert abs(page.t-(3-1/fps+1))<1e-6,("Shift + mui ten",page.t)
+            page.preview.event_generate("<KeyPress>",keysym="c");root.update();assert page.t==0.,("phim C ve dau",page.t)
+            # nut «Xoa ban dung» + hop thoai Thay / Noi / Huy tren Tk that (trang phu, khong dong vao ban dung dang thu)
+            import copy as _copy
+            from unittest import mock as _mock
+            pg2=edit_tab.Page(root,SimpleNamespace());pg2.p["clips"].append(dict(path="/x/a.mp4",**{"in":0.,"out":9.},max=30.,audio=True));pg2.p["layers"].append(dict(kind="text",text="a",start=0,end=2,x=.5,y=.8,size=.05,font="Be Vietnam Pro"))
+            keep=_copy.deepcopy(pg2.p)
+            with _mock.patch.object(edit_tab.messagebox,"askyesno",return_value=True):pg2.clear_project()
+            assert not pg2.p["clips"] and not pg2.p["layers"] and pg2.p["size"]==keep["size"],pg2.p
+            pg2.do_undo();assert pg2.p==keep,"Hoan tac sau khi xoa ban dung"
+            def _press(label):
+                for top in [w for w in root.winfo_children() if isinstance(w,_tk.Toplevel)]:
+                    for w in top.winfo_children()[1].winfo_children():
+                        if getattr(w,"_text","")==label:w._cmd();return
+                raise AssertionError("khong thay nut "+label)
+            for label,want in (("Nối vào cuối","append"),("Thay cả bản dựng","replace"),("Hủy",None)):
+                root.after(350,lambda l=label:_press(l));got=pg2._ask_import_mode("Thử","Nội dung thử",  "Thay cả bản dựng");assert got==want,(label,got)
+            pg2.destroy()
             page.reset_timeline();root.update()
             page.draw_timeline();root.update()
             total,span=page._t_window();assert span>=float(page.seek.cget("to"))*1.05,(total,span)         # cuoi timeline con cho trong

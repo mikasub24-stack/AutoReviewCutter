@@ -62,6 +62,7 @@ def ime_enable(widget,on):
 
 TRACK_STEP=26        # moi nac lan chuot cuon cac hang bay nhieu pixel
 ZOOM_STEP=1.5        # moi lan bam + Z / − X (hoac phim Z / X)
+ARROW_OWN=("TScale","Scale","TCombobox","Listbox","Treeview","TSpinbox","Spinbox","TScrollbar","Scrollbar","TNotebook")      # cac o tu dung phim mui ten: de yen
 TINY_PX=2.6          # hop hep hon nay ve gop thanh dai (nhanh, giong CapCut khi thu nho het co); phong to de thay tung cau
 PLAY_SPAN=90.        # giay tieng tron moi lan (tron nhanh ~2-3 giay du dat vach o dau hay cuoi video dai); het doan thi tu tron doan ke tiep
 PLAY_AHEAD=14.       # bat dau tron doan ke tiep truoc khi het doan hien tai chung nay giay
@@ -96,7 +97,7 @@ class Page(tk.Frame):
         head=tk.Frame(bar,bg=PANEL);head.pack(fill="x",padx=8,pady=4)
         sep=lambda:tk.Frame(head,bg=BORDER,width=1).pack(side="left",fill="y",padx=7,pady=2)
         self._button(head,"⚡ Xuất MP4",self.export,accent=True).pack(side="right",padx=2)
-        self._menu(head,"Tệp",[("Mở bản dựng…",self.load),("Lưu bản dựng…",self.save),("Khung hình và FPS…",self.canvas_settings),("Âm lượng video…",self.open_mixer)]).pack(side="left",padx=2)
+        self._menu(head,"Tệp",[("Bản dựng mới (xóa hết)…",self.clear_project),("Mở bản dựng…",self.load),("Lưu bản dựng…",self.save),("Khung hình và FPS…",self.canvas_settings),("Âm lượng video…",self.open_mixer)]).pack(side="left",padx=2)
         sep()
         self._button(head,"＋ Video",self.add_video).pack(side="left",padx=2)
         self._button(head,"＋ Ảnh / logo",self.add_image).pack(side="left",padx=2)
@@ -106,6 +107,7 @@ class Page(tk.Frame):
         self.scan_button=self._button(head,"Dò sub",self.scan_subs);self.scan_button.pack(side="left",padx=2)
         self.align_button=self._button(head,"🎯 Tự căn audio",self.auto_align);self.align_button.pack(side="left",padx=2)
         self._button(head,"↶ Hoàn tác",self.do_undo).pack(side="left",padx=2)
+        self._button(head,"✕ Xóa bản dựng",self.clear_project).pack(side="left",padx=2)
         self._button(head,"🎚 Âm lượng",self.open_mixer).pack(side="left",padx=2)
         self._menu(head,"Bố cục",[("Ẩn/hiện thư viện",lambda:self.toggle_side("media")),("Ẩn/hiện thuộc tính",lambda:self.toggle_side("inspector")),("Khung xem lớn",self.focus_layout),("Khôi phục bố cục",self.reset_layout)]).pack(side="left",padx=2)
         self._menu(head,"🗑 Bản dựng tạm",[("Xóa bản dựng đang mở (sau khi xuất xong)…",self.delete_open_work),("Chọn bản dựng khác để xóa…",self.delete_other_work)]).pack(side="left",padx=2)
@@ -232,7 +234,7 @@ class Page(tk.Frame):
         msb.pack(side="right",fill="y");self.media_list.pack(side="left",fill="both",expand=True)
         self.media_list.bind("<<TreeviewSelect>>",self.choose_media)
         self.media_stamp=None
-        tk.Label(self.media,text="Z / X · Ctrl+lăn   Giãn / thu\nLăn chuột   Cuộn các hàng\nS / Q / W   Tách / cắt đầu / đuôi\nDelete   Xóa lớp đang chọn\nCtrl+Z / Y   Hoàn tác / làm lại\nN / P   Hút gắn / hút đoạn chính\n~   Liên kết cả dòng sub",justify="left",anchor="w",bg=PANEL,fg=MUTED,font=FONTS).pack(fill="x",padx=12,pady=(5,9))
+        tk.Label(self.media,text="Z / X · Ctrl+lăn   Giãn / thu\nLăn chuột   Cuộn các hàng\nS / Q / W   Tách / cắt đầu / đuôi\nDelete   Xóa lớp đang chọn\nCtrl+Z / Y   Hoàn tác / làm lại\nN / P   Hút gắn / hút đoạn chính\n~   Liên kết cả dòng sub\n← / →   Dịch vạch phát (Shift: 1s)\nC   Về đầu bản dựng",justify="left",anchor="w",bg=PANEL,fg=MUTED,font=FONTS).pack(fill="x",padx=12,pady=(5,9))
         shell=self.inspector=tk.Frame(main,bg=PANEL,width=self.insp_w,highlightbackground=BORDER,highlightthickness=1)
         tk.Label(shell,text="THUỘC TÍNH LỚP",bg=PANEL,fg=MINT,anchor="w",font=CAPTION).pack(fill="x",padx=12,pady=(11,0))
         writer=self.writer=tk.Frame(main,bg=PANEL,highlightbackground=BORDER,highlightthickness=1)
@@ -521,15 +523,67 @@ class Page(tk.Frame):
         if p:
             try:self.import_tts(p,start=self.t)
             except Exception as e:self.err(e)
-    def import_tts(self,path,cues=None,source_gain=None,start=0,gain=1.):
+    # ---- gui them giong / canh sang Edit khi da co noi dung: hoi Thay / Noi (khong de giong va phu de chong len nhau o giay 0), nut xoa ca ban dung
+    def has_content(self):
+        return bool(self.p["clips"] or self.p["audio"] or self.p["layers"])
+    def _voices(self):
+        return [a for a in self.p["audio"] if a.get("role")=="voice"]
+    def _subs(self):
+        return [l for l in self.p["layers"] if core.is_sub_line(l)]
+    def _voice_end(self):
+        """Giay cuoi cung cua giong + phu de da co (noi them thi dat tiep sau do)."""
+        return max([float(a["end"]) for a in self._voices()]+[float(l["end"]) for l in self._subs()]+[0.])
+    def _ask_import_mode(self,title,body,replace_label):
+        """Hop thoai 3 nut: Thay (xoa phan cu) / Noi vao cuoi / Huy. Tra ve 'replace' | 'append' | None."""
+        top=tk.Toplevel(self);top.title(title);top.configure(bg=BG);top.transient(self.winfo_toplevel());top.resizable(False,False)
+        out={"mode":None}
+        def pick(m):
+            out["mode"]=m
+            try:top.grab_release()
+            except tk.TclError:pass
+            top.destroy()
+        tk.Label(top,text=body,bg=BG,fg=WHITE,font=FONT,justify="left",anchor="w",wraplength=500).pack(padx=16,pady=(14,8),fill="x")
+        row=tk.Frame(top,bg=BG);row.pack(padx=16,pady=(4,14),anchor="e")
+        self._button(row,replace_label,lambda:pick("replace")).pack(side="left",padx=4)
+        self._button(row,"Nối vào cuối",lambda:pick("append"),accent=True).pack(side="left",padx=4)
+        self._button(row,"Hủy",lambda:pick(None)).pack(side="left",padx=4)
+        top.protocol("WM_DELETE_WINDOW",lambda:pick(None));top.bind("<Escape>",lambda e:pick(None))
+        top.update_idletasks()
+        try:top.geometry("+%d+%d"%(self.winfo_rootx()+max(20,(self.winfo_width()-top.winfo_reqwidth())//2),self.winfo_rooty()+120))
+        except tk.TclError:pass
+        top.grab_set();self.wait_window(top)
+        return out["mode"]
+    def _reset_data(self):
+        """Xoa het clip / giong / lop nhung giu khung hinh va FPS dang chon (khong tao diem hoan tac: noi goi lam)."""
+        self.suggestions=[];self.suggest_source=None;self.frame_key=None;self.frame=None
+        self.p={"clips":[],"audio":[],"layers":[],"size":self.p["size"],"fps":self.p["fps"],"source_gain":.25}
+        self.sel=None;self.t=0.;self.tzoom=1.;self.tleft=0.;self.tvy=0
+    def clear_project(self):
+        """«✕ Xóa bản dựng»: bỏ hết bản dựng đang mở để làm bản mới (hỏi trước; Ctrl+Z lấy lại được). Không xóa file video / giọng / ảnh nào trên ổ đĩa."""
+        if self._busy_msg():return
+        if not self.has_content():return self.message.set("Bản dựng đang trống.")
+        p=self.p
+        if not messagebox.askyesno("Xóa bản dựng",f"Xóa TOÀN BỘ bản dựng đang mở?\n\n{len(p['clips'])} clip hình, {len(p['audio'])} lớp tiếng, {len(p['layers'])} lớp chữ / ảnh / che mờ.\n\nVideo, giọng và ảnh gốc trên ổ đĩa KHÔNG bị xóa. Lỡ tay thì bấm Hoàn tác (Ctrl+Z) để lấy lại.",parent=self):return
+        self.on_hide();self.checkpoint();self._reset_data();self.src_path=None;self.dirty=False
+        self.res.set(self.p["size"]);self.fps.set(str(self.p["fps"]));self.refresh();self._auto_zoom()
+        self.message.set("Đã xóa bản dựng. Bấm Hoàn tác (Ctrl+Z) nếu muốn lấy lại.")
+    def import_tts(self,path,cues=None,source_gain=None,start=0,gain=1.,mode=None):
+        """Them giong (+ phu de) vao Edit. Da co giong / phu de thi hoi: Thay (bo giong + phu de cu, giu video va lop khac) hay Noi (dat ngay sau giong cu)."""
         info=core.probe(self.ff(),path)
         if not info["audio"] or not info["dur"]:raise ValueError("Không đọc được file giọng.")
-        self.checkpoint()
+        if mode is None and (self._voices() or self._subs()):
+            mode=self._ask_import_mode("Edit đang có giọng / phụ đề",f"Bản dựng này đã có {len(self._voices())} lớp giọng và {len(self._subs())} dòng phụ đề.\n\nThay: bỏ giọng và phụ đề cũ, giữ video và các lớp khác, rồi đặt giọng mới.\nNối: đặt giọng mới ngay SAU giọng và phụ đề đã có (không chồng lên nhau).","Thay giọng + phụ đề cũ")
+            if mode is None:return False
+        self.checkpoint();off=0.
+        if mode=="replace":
+            self.p["audio"]=[a for a in self.p["audio"] if a.get("role")!="voice"];self.p["layers"]=[l for l in self.p["layers"] if not core.is_sub_line(l)]
+        elif mode=="append":off=self._voice_end()
         if source_gain is not None:self.p["source_gain"]=core.clamp(source_gain,0,2)
-        self.p["audio"].append(dict(kind="audio",path=path,start=start,end=start+info["dur"],raw=info["dur"],gain=core.clamp(gain,0,2),speed=1.,pitch=False,role="voice",label=Path(path).name))
+        self.p["audio"].append(dict(kind="audio",path=path,start=start+off,end=start+off+info["dur"],raw=info["dur"],gain=core.clamp(gain,0,2),speed=1.,pitch=False,role="voice",label=Path(path).name))
         self.sel=("audio",len(self.p["audio"])-1)
-        if cues:self.cue_layers(cues)
-        self.refresh();self.message.set("Đã thêm giọng"+(" và phụ đề" if cues else "")+"; chọn clip video nếu chưa có hình.")
+        if cues:self.cue_layers([dict(c,start=c["start"]+off,end=c["end"]+off) for c in cues] if off else cues)
+        self.refresh();self.message.set("Đã "+("nối thêm" if mode=="append" else "thay bằng" if mode=="replace" else "thêm")+" giọng"+(" và phụ đề" if cues else "")+("; chọn clip video nếu chưa có hình." if not self.p["clips"] else "."))
+        return True
     def cue_layers(self,cues):
         new=[dict(kind="text",text=c["text"],start=c["start"],end=c["end"],x=core.SUB_X,y=core.SUB_Y,font="Be Vietnam Pro",font_file="@Be Vietnam Pro",look=core.LOOKS[0],size=.048,sub=True) for c in cues]
         self.p["layers"].extend(new)
@@ -558,11 +612,25 @@ class Page(tk.Frame):
             import edit_align
             a,t=edit_align.load_pieces(d)
         except Exception as e:return self.err(e)
-        self.checkpoint();self.p["audio"].extend(a);self.p["layers"].extend(t);self.sel=("audio",len(self.p["audio"])-len(a));self.refresh()
-        self.message.set(f"Đã nhập {len(a)} đoạn giọng và chữ từng câu. Thêm video nếu chưa có rồi bấm 🎯 Tự căn audio.")
-    def import_cuts(self,cuts,narration=None,cues=None,bgm=None):
-        """Nhan cac canh tu SmartCut: noi tiep tren hang Video (video goc khong bi cat lai); co narration thi them giong review va tat tieng video goc."""
+        mode=None
+        if self._voices() or self._subs():
+            mode=self._ask_import_mode("Edit đang có giọng / phụ đề",f"Bản dựng này đã có {len(self._voices())} lớp giọng và {len(self._subs())} dòng phụ đề.\n\nThay: bỏ giọng và phụ đề cũ, giữ video và các lớp khác, rồi nhập các đoạn mới.\nNối: đặt các đoạn mới ngay SAU giọng và phụ đề đã có.","Thay giọng + phụ đề cũ")
+            if mode is None:return
+        self.checkpoint();off=0.
+        if mode=="replace":
+            self.p["audio"]=[x for x in self.p["audio"] if x.get("role")!="voice"];self.p["layers"]=[l for l in self.p["layers"] if not core.is_sub_line(l)]
+        elif mode=="append":off=self._voice_end()
+        if off:
+            a=[dict(x,start=x["start"]+off,end=x["end"]+off) for x in a];t=[dict(x,start=x["start"]+off,end=x["end"]+off) for x in t]
+        self.p["audio"].extend(a);self.p["layers"].extend(t);self.sel=("audio",len(self.p["audio"])-len(a));self.refresh()
+        self.message.set(f"Đã nhập {len(a)} đoạn giọng và chữ từng câu"+(" (nối sau phần cũ)" if off else "")+". Thêm video nếu chưa có rồi bấm 🎯 Tự căn audio.")
+    def import_cuts(self,cuts,narration=None,cues=None,bgm=None,mode=None):
+        """Nhan cac canh tu SmartCut: noi tiep tren hang Video (video goc khong bi cat lai); co narration thi them giong review va tat tieng video goc.
+        Da co video thi hoi: Thay ca ban dung / Noi vao cuoi (giong, nhac nen, phu de cua lan nay doi theo dung cho noi, khong chong len ban cu)."""
         if self.rendering or self.aligning or self.scan_token:raise ValueError("Chờ việc đang chạy xong rồi mở cảnh SmartCut.")
+        if mode is None and self.p["clips"]:
+            mode=self._ask_import_mode("Edit đang có video",f"Bản dựng này đã có {len(self.p['clips'])} clip dài {self._tcfmt(core.base_length(self.p))}, {len(self._voices())} lớp giọng và {len(self._subs())} dòng phụ đề.\n\nThay: xóa cả bản dựng cũ rồi nhận các cảnh mới.\nNối: thêm các cảnh mới vào cuối video; giọng, nhạc nền và phụ đề mới tự dời theo đúng chỗ nối.","Thay cả bản dựng")
+            if mode is None:return False
         import edit_align
         ff=self.ff()
         clips=edit_align.cuts_to_clips(ff,cuts)
@@ -576,14 +644,22 @@ class Page(tk.Frame):
             binfo=core.probe(ff,bgm["path"])
             span=nar["end"] if nar else sum(core.amount(c) for c in clips)
             bgm_lay=TLm.bgm_layers(bgm["path"],binfo["dur"],span,bgm.get("vol",.12))
-        self.checkpoint()
+        self.checkpoint();off=0.
+        if mode=="replace":self._reset_data()
+        elif self.p["clips"]:off=core.base_length(self.p)          # noi vao cuoi: giong / nhac nen / phu de moi dat tu cho noi (khong tu giay 0 chong len ban cu)
+        if off:
+            if nar:nar=dict(nar,start=nar["start"]+off,end=nar["end"]+off)
+            bgm_lay=[dict(b,start=round(b["start"]+off,3),end=round(b["end"]+off,3)) for b in bgm_lay]
+            if cues:cues=[dict(c,start=c["start"]+off,end=c["end"]+off) for c in cues]
         self.p["clips"].extend(clips)
         if nar:
             self.p["audio"].append(nar);self.p["source_gain"]=0.
         self.p["audio"].extend(bgm_lay)
         if cues:self.cue_layers(cues)
         self.sel=("clips",len(self.p["clips"])-len(clips));self.refresh()
-        self.message.set(f"Đã nhận {len(clips)} cảnh từ SmartCut"+(" cùng giọng review (tiếng video gốc đã tắt)" if nar else "")+(f", nhạc nền ({len(bgm_lay)} đoạn lặp)" if bgm_lay else "")+(f" và {len(cues)} dòng phụ đề tự động" if cues else "")+". Video gốc không bị cắt lại; chỉnh tiếp (cỡ chữ, độ mờ, vị trí) hoặc bấm Xuất MP4.")
+        if mode=="replace":self.res.set(self.p["size"]);self.fps.set(str(self.p["fps"]));self._auto_zoom()
+        self.message.set(f"Đã nhận {len(clips)} cảnh từ SmartCut"+(" cùng giọng review (tiếng video gốc đã tắt)" if nar else "")+(f", nhạc nền ({len(bgm_lay)} đoạn lặp)" if bgm_lay else "")+(f" và {len(cues)} dòng phụ đề tự động" if cues else "")+". Video gốc không bị cắt lại; chỉnh tiếp (cỡ chữ, độ mờ, vị trí) hoặc bấm Xuất MP4."+(" Đã nối vào cuối bản dựng cũ." if off else ""))
+        return True
     def add_bgm(self):
         """＋ Lớp → Thêm nhạc nền tự tạo: chọn mẫu + âm lượng, lặp liền mạch hết bản dựng (từng đoạn một thanh, nghe / kéo được như CapCut)."""
         if self.rendering or self.aligning or self.scan_token is not None:return self.err("Chờ việc đang chạy xong rồi thêm nhạc nền.")
@@ -1091,15 +1167,32 @@ class Page(tk.Frame):
         if self._typing_in_field(w):return
         act=TLm.key_action(getattr(e,"keysym",""),getattr(e,"char",""),int(getattr(e,"state",0) or 0),os.name=="nt")
         if act is None:return
+        if act.startswith("step_"):
+            try:
+                if w is not None and w.winfo_class() in ARROW_OWN:return              # thanh keo / o chon / danh sach tu dung phim mui ten
+            except (tk.TclError,KeyError):return
         try:
             if w is not None and w.winfo_class() in ("Entry","TEntry","Text","Spinbox","TSpinbox") and not w.winfo_viewable():self.timeline.focus_set()
         except (tk.TclError,KeyError):pass
-        if act=="zoom_in":self.zoom_timeline(ZOOM_STEP)
+        if act.startswith("step_"):self.step_playhead(-1 if "left" in act else 1,act.endswith("_big"))
+        elif act=="to_start":self.goto_start()
+        elif act=="zoom_in":self.zoom_timeline(ZOOM_STEP)
         elif act=="zoom_out":self.zoom_timeline(1/ZOOM_STEP)
         elif act=="snap_auto":self.toggle_snap("auto")
         elif act=="snap_main":self.toggle_snap("main")
         elif act=="link":self.toggle_snap("link")
         return "break"
+    def goto_start(self):
+        """C: ve dau ban dung (vach phat ve 0, dang phat thi dung lai)."""
+        if self.__dict__.get("play_start") is not None or self.__dict__.get("play_token") is not None:self.on_hide()
+        self.t=0.;self.scale.set(0.);self.reveal_playhead();self.draw_timeline();self.draw()
+    def step_playhead(self,direction,big=False):
+        """← / →: dich vach phat lui (-1) / toi (+1) tung KHUNG HINH (big = Shift: tung giay), giu phim thi chay lien tuc nhu CapCut. Dang phat thi dung lai."""
+        if self.__dict__.get("play_start") is not None or self.__dict__.get("play_token") is not None:self.on_hide()
+        fps=max(1,int(self.p.get("fps",30) or 30))
+        total=float(self.seek.cget("to"))
+        n=round(self.t*fps)+direction*(fps if big else 1)                       # luon roi dung len luoi khung hinh
+        self.t=core.clamp(n/fps,0,total);self.scale.set(self.t);self.reveal_playhead();self.draw_timeline();self.draw()
     def _ime_sync(self):
         """Tieu diem o timeline / khung xem / nut -> TAT bo go de Z X S Q W N P ... den thang ung dung; o nhap cua trang nay (hoac dang roi trang Edit) -> BAT lai."""
         if not IME_AWARE:return

@@ -559,7 +559,7 @@ def centre_snap(x, y, w, h, tol=CENTRE_SNAP_PX):
 
 
 def key_action(keysym, char, state, windows=True):
-    """Phim tat trang Edit khong can o dang go chu: 'zoom_in' | 'zoom_out' | 'snap_auto' | 'snap_main' | None.
+    """Phim tat trang Edit khong can o dang go chu: 'zoom_in' | 'zoom_out' | 'snap_auto' | 'snap_main' | 'link' | 'to_start' | 'step_left' | 'step_right' (+ '_big' khi giu Shift) | None.
     Z / X (cung + / − , Ctrl + / Ctrl −) phong / thu; N tu dong gan; P hut doan chinh. Xet ca ky tu that (`char`) de khong lech khi bo go tieng Viet
     doi ma phim (keysym), Caps Lock khong anh huong; Ctrl / Alt (Windows) hoac Ctrl / Mod1 (Mac, Linux) chan cac chu cai de khong dung Ctrl+Z, Ctrl+X..."""
     k = (keysym or "").lower()
@@ -572,10 +572,14 @@ def key_action(keysym, char, state, windows=True):
         return None if (windows and alt) else "zoom_out"
     if ctrl or alt:
         return None
+    if k in ("left", "kp_left", "right", "kp_right"):                      # ← → dich vach phat tung khung (Shift: tung giay), giu phim thi chay lien tuc nhu CapCut
+        return ("step_" + ("left" if "left" in k else "right")) + ("_big" if state & 0x1 else "")
     if k == "z" or ch == "z":
         return "zoom_in"
     if k == "x" or ch == "x":
         return "zoom_out"
+    if k == "c" or ch == "c":
+        return "to_start"
     if k == "n" or ch == "n":
         return "snap_auto"
     if k == "p" or ch == "p":

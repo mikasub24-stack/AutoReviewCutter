@@ -7,7 +7,7 @@ NAME = "Auto Studio"
 SLUG = "AutoStudio"                           # ten tep / thu muc / exe (khong dau cach)
 TAGLINE = "Dịch · Lồng tiếng · Khớp hình"
 SUBTITLE = "Giọng CapCut theo tệp SRT, chèn thẳng vào project, tự căn chỉnh video theo lời đọc"
-VERSION = "2.5.78"
+VERSION = "2.5.79"
 OLD_NAMES = ("CapCutTTS",)                    # ten cu: thu muc du lieu cu duoc chuyen sang ten moi lan dau chay
 TRACK = "TTS_CapCut"                          # ten track audio trong CapCut (giu nguyen de project cu van nhan ra)
 BAK_TAG = ".bak_autostudio_"                     # duoi ban sao luu draft_content.json
@@ -40,6 +40,11 @@ def self_cmd(args=()):
 
 # Lich su phien ban (moi nhat truoc). Hien trong hop thoai 'Có gì mới' va ghi vao README.
 CHANGELOG = [
+    ("2.5.79", [
+        "Edit → nút «✕ Xóa bản dựng» (cũng có trong menu Tệp → «Bản dựng mới»): bỏ hết bản dựng đang mở để làm bản khác. Hỏi trước, giữ nguyên khung hình / FPS, không xóa file video hay giọng nào trên ổ đĩa, và Ctrl+Z lấy lại được.",
+        "Edit → gửi giọng / cảnh SmartCut sang Edit lần thứ hai không còn chồng lên bản cũ (trước đây video nối tiếp ở cuối còn giọng và phụ đề lại đặt từ giây 0 đè lên nhau). Giờ hỏi: «Thay» (SmartCut: thay cả bản dựng; giọng: thay giọng + phụ đề cũ, giữ video) hoặc «Nối vào cuối» (giọng, nhạc nền và phụ đề mới tự dời đúng chỗ nối) hoặc Hủy. Nhập từ thư mục Lồng tiếng cũng hỏi như vậy.",
+        "Edit → phím ← / → dịch vạch phát lùi / tới từng khung hình (giữ phím thì chạy liên tục như CapCut; Shift = 1 giây), phím C về đầu bản dựng. Không ăn khi đang gõ chữ hoặc kéo thanh trượt / chọn trong ô.",
+    ]),
     ("2.5.78", [
         "Edit → xuất video nhanh hơn nhiều với video dài: máy có card NVIDIA (NVENC) / Intel (Quick Sync) / AMD thì bản dựng được chia thành 2–3 đoạn xuất SONG SONG rồi ghép lại không nén lại, trước đây cả video đi qua một lệnh ffmpeg đơn luồng nên card đồ họa phải chờ. Việc trộn hàng nghìn câu giọng và làm tiếng giờ chạy cùng lúc với phần hình thay vì xong rồi mới xuất hình. Thanh tiến độ ghi rõ «NVENC ×3» và bước đang trộn giọng / làm tiếng.",
         "Chỉ chia khi an toàn: video từ 2 phút, máy từ 4 nhân, bản dựng chỉ có chữ / che mờ / ảnh tĩnh (không hiệu ứng động, GIF, video chồng) và còn đủ chỗ ổ đĩa. Khác đi thì tự dùng cách xuất cũ; đang xuất song song mà có lỗi cũng tự quay về cách cũ. Hình, tiếng và phụ đề ở chỗ nối khớp với cách cũ (có test so từng khung hình).",
