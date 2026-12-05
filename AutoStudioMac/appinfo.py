@@ -41,6 +41,10 @@ def self_cmd(args=()):
 # Lich su phien ban (moi nhat truoc). Hien trong hop thoai 'Có gì mới' va ghi vao README.
 CHANGELOG = [
     ("2.5.73", [
+        "Edit → xuất video: có thanh tiến trình thật (% + thời gian còn lại, kèm tên bước: trộn giọng, xuất, kiểm tra). Tự căn audio và phụ đề tự động cũng có thanh này.",
+        "Edit → xuất bản dựng có hàng nghìn câu giọng (từ «Tạo giọng, tự căn → Edit»): trước đây bị chặn ở 32 lớp tiếng. Giờ trộn sẵn các câu thành một file (qua đúng bộ lọc tốc độ / cao độ / hiệu ứng giọng của từng câu) rồi mới xuất; cần chỗ trống tạm ~700 MB cho mỗi giờ video.",
+        "Edit → «🗑 Bản dựng tạm»: xóa thư mục «… (Auto Studio)» (hình đã căn, từng file giọng) sau khi xuất xong (máy tự hỏi), hoặc chọn thư mục cũ khác để xóa. Chỉ xóa thư mục do máy tạo; video đã xuất, video gốc, SRT không bị xóa.",
+        "Tạo giọng, tự căn → Edit: chữ trong Edit lấy đúng phông / kiểu chữ / cỡ / vị trí đã chọn ở mục 2 của Lồng tiếng (Edit có 12 kiểu chữ nên chọn kiểu gần nhất; phông chưa có trong Edit thì báo trong log).",
         "Lồng tiếng: nút «🎯 Tạo giọng, tự căn → Edit» không còn đổi luôn ô «Cách làm» (trước đó lần sau bấm ▶ vào project CapCut vẫn bị đòi chọn video). Bấm ảnh bìa project CapCut thì tự về «Chèn vào project đã chọn».",
         "Edit → timeline: thanh kéo phóng to / thu nhỏ mượt, phím Z / X chạy ở mọi chỗ trong trang Edit, Ctrl + lăn chuột phóng đúng chỗ con trỏ; mở bản dựng dài thì tự phóng sẵn ~60 giây để thấy từng câu. Hàng có hàng nghìn câu vẽ gộp khi thu nhỏ, phóng lên thì bấm chọn được từng câu.",
         "Edit → xem thử: bắt đầu phát nhanh hơn (chỉ trộn tiếng đoạn ~90 giây quanh vạch, đoạn kế trộn sẵn nên phát liền mạch) và sửa lỗi bản dựng dài bị kẹt «Đang chuẩn bị tiếng».",

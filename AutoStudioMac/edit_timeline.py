@@ -240,3 +240,33 @@ def compose_strip(store, path, picture, s0, spp, width, height, dur=None, base=(
             im = bg
         strip.paste(ImageOps.fit(im, (tile_w, height), Image.BILINEAR), (i * tile_w, 0))
     return strip
+
+
+import re as _re
+
+
+def parse_pct(text):
+    """«Xuất 37% · NVENC» / «Tự căn: Cắt hình 12%» -> 37 / 12 (0..100), khong co % thi None."""
+    m = _re.search(r"(\d{1,3})\s*%", str(text or ""))
+    return min(100, int(m.group(1))) if m else None
+
+
+def eta_text(elapsed, pct):
+    """Thoi gian con lai uoc tinh tu toc do da chay ('còn ~2 phút 05 giây'); chua du du lieu thi ''."""
+    try:
+        elapsed, pct = float(elapsed), float(pct)
+    except (TypeError, ValueError):
+        return ""
+    if pct < 2 or pct >= 100 or elapsed < 3:
+        return ""
+    left = int(round(elapsed / pct * (100 - pct)))
+    if left < 60:
+        return "còn ~%d giây" % max(1, left)
+    if left < 3600:
+        return "còn ~%d phút %02d giây" % (left // 60, left % 60)
+    return "còn ~%d giờ %02d phút" % (left // 3600, left % 3600 // 60)
+
+
+def elapsed_text(sec):
+    sec = int(max(0, sec))
+    return "%d giây" % sec if sec < 60 else "%d phút %02d giây" % (sec // 60, sec % 60) if sec < 3600 else "%d giờ %02d phút" % (sec // 3600, sec % 3600 // 60)

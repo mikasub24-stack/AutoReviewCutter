@@ -52,7 +52,7 @@ def _boot(pct, text):
 _boot(6, "Đang nạp thư viện…")
 import appinfo, suite, tabs, audio, textplan, jobs, projects, conwin, align, gop, tools, voicefx, blurfx, blurui, speakers, engine as eng
 _boot(22, "Đang nạp công cụ…")
-import local_align
+import local_align, edit_style
 import looks as L, substyle, donate, licensing, licensepage, themepage      # licensepage: tab Ban quyen (nap qua tabs.py) - import tinh de Nuitka dong goi
 import exitdlg, procutil                                          # hop thoai «Thoat han» khi bam X + tat het tien trinh con
 import splash                                                     # thanh Loading (man hinh khoi dong, tam che «Dang tai…» khi mo tab, o bao tai model)
@@ -2341,6 +2341,13 @@ class App(tk.Tk):
         subs = mode in ("insert", "new") and xl in ("both", "text")
         cover_on = mode in ("insert", "new") and self.cover_mode() != "off"
         sub_style = None
+        edit_text = None
+        if mode == "edit" and xl in ("both", "text"):        # chu cua ban dung Edit lay dung phong / kieu / co / vi tri da chon o muc 2
+            edit_text, notes = edit_style.from_sub_style(
+                dict(size=fnum(self.v_subsize, 5.0, 1.0, 60.0), look=copy.deepcopy(self.tiles.selected()), pos=self.pos_dict(),
+                     font=self.font_member_of(self.v_font.get()) or None), self.v_font.get())
+            for n in notes:
+                self.log(n)
         if subs or cover_on:                                 # kieu chu / vi tri / vung che chi can khi co chu hoac co lop che
             sub_style = self.sub_style()
             if sub_style is None:
@@ -2431,7 +2438,7 @@ class App(tk.Tk):
                 picture, info = local_align.finish(source, media, timing, r["dir"], job.prog, job.cancel)
                 draft = local_align.write_draft(r["dir"], picture, info, r["mix"], timing["voice_end"],
                                                 timing["cues"] if xl == "both" else [], projects.db_to_vol(db_s), vol_t,
-                                                pieces=[q for q in r["placements"] if q.get("file")] or None)
+                                                pieces=[q for q in r["placements"] if q.get("file")] or None, style=edit_text)
                 job.prog(99, "Đang mở bản dựng trong Edit…")
                 job.call(lambda: self.open_local_draft(draft))
                 msg += "\nĐã căn %d đoạn hình; câu đọc không đè nhau. Video gốc giữ nguyên.\nBản dựng: %s" % (timing["stretched"], draft)

@@ -158,5 +158,31 @@ class StackRows(unittest.TestCase):
 
 
 
+class Progress(unittest.TestCase):
+    def test_parse_pct(self):
+        self.assertEqual(TL.parse_pct("Xuất 37% · NVENC"), 37)
+        self.assertEqual(TL.parse_pct("Tự căn: Cắt hình 12 %"), 12)
+        self.assertEqual(TL.parse_pct("Phụ đề tự động: đang nghe 100%"), 100)
+        self.assertEqual(TL.parse_pct("Xuất 250%"), 100)
+        self.assertIsNone(TL.parse_pct("Đang thử Intel Quick Sync…"))
+        self.assertIsNone(TL.parse_pct(None))
+
+    def test_eta(self):
+        self.assertEqual(TL.eta_text(30, 50), "còn ~30 giây")
+        self.assertEqual(TL.eta_text(60, 25), "còn ~3 phút 00 giây")
+        self.assertEqual(TL.eta_text(3600, 50), "còn ~1 giờ 00 phút")
+        self.assertEqual(TL.eta_text(1, 50), "")        # chua du du lieu
+        self.assertEqual(TL.eta_text(60, 1), "")
+        self.assertEqual(TL.eta_text(60, 100), "")
+        self.assertEqual(TL.eta_text("x", 5), "")
+
+    def test_edit_tab_wires_bar_to_export_align_and_subs(self):
+        tab = (Path(__file__).parent / "edit_tab.py").read_text(encoding="utf8")
+        for needle in ('self._bar_show("Xuất video', 'self._bar_show("Tự căn audio")', 'self._bar_show("Phụ đề tự động")',
+                       "self._bar_hide()", "TLm.parse_pct(data)", "Edit.Horizontal.TProgressbar"):
+            self.assertIn(needle, tab)
+        self.assertGreaterEqual(tab.count("self._bar_hide()"), 3)     # finish + align xong + phu de xong
+
+
 if __name__ == "__main__":
     unittest.main()

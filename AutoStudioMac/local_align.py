@@ -103,12 +103,15 @@ def _at(items):
         t+=(b-a)/US/speed
 
 
-def write_draft(folder, video, info, voice, voice_end, cues, source_gain, gain, pieces=None):
-    """pieces: [dict(file, pos, dur, n)] -> moi cau 1 lop giong rieng (Edit co the tu can lai); khong co thi 1 file giong dai."""
+def write_draft(folder, video, info, voice, voice_end, cues, source_gain, gain, pieces=None, style=None):
+    """pieces: [dict(file, pos, dur, n)] -> moi cau 1 lop giong rieng (Edit co the tu can lai); khong co thi 1 file giong dai.
+    style: dict(font, font_file, look, size, x, y) cho lop chu (edit_style.from_sub_style); khong co thi dung kieu mac dinh."""
     import json
     w,h=info["size"]
     size="1080 × 1920" if h>w else ("1080 × 1080" if w==h else "1920 × 1080")
     fps=min((24,25,30,60),key=lambda x:abs(x-info.get("fps",30.)))
+    look=dict(x=.5,y=.86,font="Be Vietnam Pro",font_file="@Be Vietnam Pro",look=edit_render.LOOKS[0],size=.048)
+    look.update({k:v for k,v in (style or {}).items() if k in look})
     doc=dict(version=1,size=size,fps=fps,source_gain=edit_render.clamp(source_gain,0,2),
              clips=[dict(path=os.path.abspath(video),**{"in":0.,"out":info["dur"]},max=info["dur"],audio=info["audio"])],
              audio=([dict(kind="audio",path=os.path.abspath(q["file"]),start=q["pos"],end=q["pos"]+q["dur"],raw=q["dur"],
@@ -116,10 +119,11 @@ def write_draft(folder, video, info, voice, voice_end, cues, source_gain, gain, 
                     if pieces else
                     [dict(kind="audio",path=os.path.abspath(voice),start=0.,end=voice_end,raw=voice_end,
                           gain=edit_render.clamp(gain,0,2),speed=1.,pitch=False)]),
-             layers=[dict(kind="text",text=c["text"],start=c["start"],end=c["end"],x=.5,y=.86,font="Be Vietnam Pro",
-                          font_file="@Be Vietnam Pro",look=edit_render.LOOKS[0],size=.048,
+             layers=[dict(kind="text",text=c["text"],start=c["start"],end=c["end"],**look,
                           **({"cue":c["n"]} if c.get("n") is not None else {})) for c in cues])
     f=Path(folder)/"Ban-dung-da-can.autoedit.json"
+    import workdir
+    workdir.mark(folder)                                  # danh dau thu muc do app tao -> Edit moi cho xoa sau khi xuat
     tmp=f.with_suffix(".part")
     tmp.write_text(json.dumps(doc,ensure_ascii=False,indent=1),encoding="utf8")
     os.replace(tmp,f)

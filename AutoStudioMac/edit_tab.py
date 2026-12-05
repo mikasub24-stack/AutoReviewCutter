@@ -7,6 +7,7 @@ from PIL import Image, ImageTk, ImageFilter, ImageOps, ImageDraw, ImageFont
 
 import edit_render as core
 import edit_ocr
+import workdir
 import tools
 import osx
 import theme as T
@@ -36,7 +37,7 @@ PLAY_AHEAD=14.       # bat dau tron doan ke tiep truoc khi het doan hien tai chu
 class Page(tk.Frame):
     def __init__(self,parent,app):
         super().__init__(parent,bg=BG)
-        self.app=app; self.p={"clips":[],"audio":[],"layers":[],"size":next(iter(core.SIZES)),"fps":30,"source_gain":.25}
+        self.app=app; self.src_path=None; self.p={"clips":[],"audio":[],"layers":[],"size":next(iter(core.SIZES)),"fps":30,"source_gain":.25}
         self.sel=None; self.t=0.; self.drag=None; self.undo=[]; self.dirty=False
         self.frame=None;self.photo=None;self.frame_key=None;self.q=queue.Queue();self.busy_frame=False
         self.play_start=None;self.play_token=None;self.play_end=None;self.play_next=None;self.play_mixing=False;self.play_proj=None;self.play_ff=None;self._audio=None;self._audio_file=None;self.play_from=0.;self.cancel=None;self.rendering=False
@@ -52,6 +53,7 @@ class Page(tk.Frame):
         style=ttk.Style(self)
         style.configure("Edit.Horizontal.TScale",background=T.ACCENT,troughcolor=INPUT,bordercolor=BORDER,lightcolor=T.ACCENT,darkcolor=T.ACCENT,gripcount=0)
         style.map("Edit.Horizontal.TScale",background=[("active",T.ACCENT_H)])
+        style.configure("Edit.Horizontal.TProgressbar",troughcolor=INPUT,background=T.ACCENT,lightcolor=T.ACCENT,darkcolor=T.ACCENT,bordercolor=BORDER,thickness=14)
         # Khung xem la thu quan trong nhat: tieu de + mo ta chung mot dong, lề gon, bot rong thu vien / thuoc tinh de khung xem to hon.
         self.lib_w,self.insp_w=(176,272) if self.winfo_screenheight()<900 else (200,300)
         title=tk.Frame(self,bg=BG);title.pack(fill="x",padx=12,pady=(5,1))
@@ -73,12 +75,18 @@ class Page(tk.Frame):
         self.align_button=self._button(head,"🎯 Tự căn audio",self.auto_align);self.align_button.pack(side="left",padx=2)
         self._button(head,"↶ Hoàn tác",self.do_undo).pack(side="left",padx=2)
         self._menu(head,"Bố cục",[("Ẩn/hiện thư viện",lambda:self.toggle_side("media")),("Ẩn/hiện thuộc tính",lambda:self.toggle_side("inspector")),("Khung xem lớn",self.focus_layout),("Khôi phục bố cục",self.reset_layout)]).pack(side="left",padx=2)
+        self._menu(head,"🗑 Bản dựng tạm",[("Xóa bản dựng đang mở (sau khi xuất xong)…",self.delete_open_work),("Chọn bản dựng khác để xóa…",self.delete_other_work)]).pack(side="left",padx=2)
         self.stop_btn=self._button(head,"Dừng xuất",self.stop);self.stop_btn.configure(state="disabled")
         self.ocrbar=tk.Frame(self,bg=PANEL,highlightbackground=BORDER,highlightthickness=1)
         tk.Label(self.ocrbar,text="Đề xuất che mờ",bg=PANEL,fg=MINT,font=FONTB,padx=9,pady=3).pack(side="left")
         self.accept_button=self._button(self.ocrbar,"Áp dụng",self.accept_suggestions);self.accept_button.pack(side="left",padx=2)
         self.drop_button=self._button(self.ocrbar,"Bỏ",self.drop_suggestions);self.drop_button.pack(side="left",padx=2)
         tk.Label(self,textvariable=self.message,bg=BG,fg=MUTED,font=FONTS,anchor="w",justify="left").pack(side="bottom",fill="x",padx=12,pady=(2,4))
+        self.bar=tk.Frame(self,bg=PANEL,highlightbackground=BORDER,highlightthickness=1)      # thanh tien trinh: hien khi xuat video / tu can / phu de tu dong
+        self.bar_title=tk.Label(self.bar,text="",bg=PANEL,fg=WHITE,font=FONTB,padx=10,pady=5,anchor="w");self.bar_title.pack(side="left")
+        self.bar_info=tk.Label(self.bar,text="",bg=PANEL,fg=MINT,font=FONTB,padx=10,anchor="e",width=32);self.bar_info.pack(side="right")
+        self.bar_pb=ttk.Progressbar(self.bar,style="Edit.Horizontal.TProgressbar",maximum=100,mode="determinate");self.bar_pb.pack(side="left",fill="x",expand=True,pady=6)
+        self.bar_t0=None
         self.dock=tk.PanedWindow(self,orient=tk.VERTICAL,bd=0,bg=BG,sashwidth=8,sashrelief="flat",opaqueresize=True)
         self.dock.pack(fill="both",expand=True,padx=10,pady=(1,1))
         self.make_workarea()
@@ -526,7 +534,7 @@ class Page(tk.Frame):
         self.aligning=True;clips=copy.deepcopy(self.p["clips"])
         self.cancel=threading.Event();token=self.cancel
         self.stop_btn.configure(state="normal",text="Dừng phụ đề");self.stop_btn.pack(side="right",padx=2);self.align_button.configure(state="disabled")
-        self.message.set("Phụ đề tự động: đang chuẩn bị…")
+        self.message.set("Phụ đề tự động: đang chuẩn bị…");self._bar_show("Phụ đề tự động")
         def work():
             try:
                 tr=edit_autosub.make_transcriber(asr,model,lambda f:self.q.put(("status","Phụ đề tự động: đang nghe %d%%"%int(f*100))),token.is_set)
@@ -537,7 +545,7 @@ class Page(tk.Frame):
             self.q.put(("subs_done",(token,res)))
         threading.Thread(target=work,daemon=True).start()
     def _subs_done(self,token,res):
-        self.aligning=False;self.stop_btn.pack_forget();self.stop_btn.configure(text="Dừng xuất");self.align_button.configure(state="normal")
+        self._bar_hide();self.aligning=False;self.stop_btn.pack_forget();self.stop_btn.configure(text="Dừng xuất");self.align_button.configure(state="normal")
         if token.is_set():return self.message.set("Đã dừng tạo phụ đề; bản dựng không đổi.")
         if isinstance(res,Exception):
             self.message.set("Chưa tạo được phụ đề: "+str(res).splitlines()[0][:200]);return self.err(res)
@@ -565,7 +573,7 @@ class Page(tk.Frame):
         folder=str(Path.home()/"SmartCutData"/"edit_aligned")
         self.cancel=threading.Event();self.stop_btn.configure(state="normal",text="Dừng căn");self.stop_btn.pack(side="right",padx=2)
         self.align_button.configure(state="disabled")
-        self.message.set("Tự căn: đang tính…")
+        self.message.set("Tự căn: đang tính…");self._bar_show("Tự căn audio")
         token=self.cancel
         def work():
             try:
@@ -574,7 +582,7 @@ class Page(tk.Frame):
             self.q.put(("align_done",(sig,token,res)))
         threading.Thread(target=work,daemon=True).start()
     def _align_done(self,sig,token,res):
-        self.aligning=False;self.stop_btn.pack_forget();self.stop_btn.configure(text="Dừng xuất");self.align_button.configure(state="normal")
+        self._bar_hide();self.aligning=False;self.stop_btn.pack_forget();self.stop_btn.configure(text="Dừng xuất");self.align_button.configure(state="normal")
         if token.is_set():
             return self.message.set("Đã dừng căn; bản dựng không đổi.")
         if isinstance(res,Exception):
@@ -1098,13 +1106,19 @@ class Page(tk.Frame):
                 if not getattr(self,"_tl_wait",False):
                     self._tl_wait=True
                     self.after(150,self._tl_redraw)
-            elif k=="status":self.message.set(data)
+            elif k=="status":
+                self.message.set(data)
+                if self.bar_t0 is not None:
+                    import edit_timeline as TLm
+                    pct=TLm.parse_pct(data)
+                    if pct is not None:self._bar_set(pct)
+                    else:self._bar_wait(data)
             elif k=="align_done":self._align_done(*data)
             elif k=="subs_done":self._subs_done(*data)
             elif k=="play_ready":self._play_ready(*data)
             elif k=="play_next":self._play_next_ready(*data)
             elif k=="finish":
-                self.rendering=False;self.stop_btn.pack_forget()
+                self.rendering=False;self.stop_btn.pack_forget();self._bar_hide()
                 if isinstance(data,Exception):
                     self.message.set(str(data).splitlines()[0])
                     if not isinstance(data,InterruptedError):self.err(data)
@@ -1117,7 +1131,28 @@ class Page(tk.Frame):
                     if messagebox.askyesno("Đã xuất video",f"Đã lưu video ({enc.upper()}, {sec:.1f} giây).{more}\nMở video để xem?",parent=self):
                         try:self.open_file(target)
                         except Exception as e:self.err(e)
+                    wd=workdir.find(self.src_path)
+                    if wd is not None and not problems:                    # xuất ổn rồi: hỏi xóa luôn thư mục tạm (nặng hàng GB)
+                        self._delete_folder(wd,self.p,keep=[target]+[os.path.splitext(target)[0]+e for e in ("_bia.jpg",".srt",".mp3")])
         self.after(45,self.clock)
+    def _bar_show(self,title):
+        self.bar_t0=time.monotonic();self.bar_title.configure(text=title);self.bar_info.configure(text="Đang chuẩn bị…")
+        self.bar_pb.stop();self.bar_pb.configure(mode="indeterminate");self.bar_pb["value"]=0;self.bar_pb.start(14)
+        if not self.bar.winfo_ismapped():self.bar.pack(side="bottom",fill="x",padx=10,pady=(2,2),before=self.dock)
+    def _bar_wait(self,text=""):
+        """Buoc chua biet % (doi may, kiem tra tep…): thanh chay qua lai, tinh lai thoi gian con lai tu dau."""
+        if self.bar_t0 is None:return
+        self.bar_t0=time.monotonic();self.bar_info.configure(text=text[:40])
+        self.bar_pb.stop();self.bar_pb.configure(mode="indeterminate");self.bar_pb.start(14)
+    def _bar_set(self,pct):
+        if self.bar_t0 is None:return
+        import edit_timeline as TLm
+        if str(self.bar_pb.cget("mode"))!="determinate":self.bar_pb.stop();self.bar_pb.configure(mode="determinate")
+        self.bar_pb["value"]=pct
+        eta=TLm.eta_text(time.monotonic()-self.bar_t0,pct)
+        self.bar_info.configure(text="%d%%"%pct+("  ·  "+eta if eta else ""))
+    def _bar_hide(self):
+        self.bar_t0=None;self.bar_pb.stop();self.bar.pack_forget()
     def geom(self):
         w,h=core.SIZES[self.p["size"]]
         c=self.preview; k=min(max(20,c.winfo_width()-12)/w,max(20,c.winfo_height()-12)/h)
@@ -1448,8 +1483,61 @@ class Page(tk.Frame):
             raise ValueError("Bản dựng không đúng định dạng.")
         self.on_hide()
         self.suggestions=[];self.suggest_source=None;self.frame_key=None;self.frame=None
-        self.p=d;self.undo=[];self.dirty=False;self.t=0.;self.tzoom=1.;self.tleft=0.;self.sel=None
+        self.p=d;self.undo=[];self.dirty=False;self.t=0.;self.tzoom=1.;self.tleft=0.;self.sel=None;self.src_path=str(path)
         self.res.set(d["size"]);self.fps.set(str(d["fps"]));self.refresh();self._auto_zoom()
+
+    def _blank(self):
+        """Bản dựng trống (sau khi xóa thư mục của bản đang mở, tránh giữ đường dẫn tới tệp đã mất)."""
+        self.on_hide()
+        self.suggestions=[];self.suggest_source=None;self.frame_key=None;self.frame=None
+        self.p={"clips":[],"audio":[],"layers":[],"size":next(iter(core.SIZES)),"fps":30,"source_gain":.25}
+        self.undo=[];self.dirty=False;self.t=0.;self.tzoom=1.;self.tleft=0.;self.sel=None;self.src_path=None
+        self.res.set(self.p["size"]);self.fps.set("30");self.refresh()
+    def _busy_msg(self):
+        if self.rendering or self.aligning or self.scan_token is not None:
+            self.err("Chờ xuất / căn / dò sub xong rồi hãy xóa.");return True
+        return False
+    def _delete_folder(self,folder,project=None,keep=()):
+        """Xóa hẳn một thư mục bản dựng tạm sau khi hỏi. True nếu đã xóa."""
+        folder=Path(folder)
+        if not workdir.is_work_folder(folder):
+            self.err("Thư mục này không phải bản dựng tạm do Auto Studio tạo («… (Auto Studio)» có «Ban-dung-da-can.autoedit.json»), nên không xóa.");return False
+        held=workdir.originals_inside(folder,project) if project else []
+        if held:
+            self.err("Trong thư mục này có tệp nguồn của bản dựng (%s), không phải do máy tạo ra. Chuyển tệp đó ra ngoài rồi xóa."%Path(held[0]).name);return False
+        size=workdir.fmt_size(workdir.size_of(folder))
+        if not messagebox.askyesno("Xóa bản dựng tạm",f"Xóa vĩnh viễn thư mục:\n{folder}\n\n({size}: hình đã căn, từng file giọng, file trộn…)\n\nKHÔNG bị xóa: video đã xuất, video gốc, tệp SRT.\nXóa xong không khôi phục được và không mở lại bản dựng này được.",icon="warning",default="no",parent=self):return False
+        cur=workdir.find(self.src_path)
+        if cur is not None and cur==folder.resolve():self._blank()
+        else:self.on_hide()
+        try:n,freed,kept=workdir.delete(folder,keep)
+        except Exception as e:
+            self.err(e);return False
+        self.message.set(f"Đã xóa bản dựng tạm: {n} tệp, giải phóng {workdir.fmt_size(freed)}."+(f" Giữ lại {kept} tệp xuất ra." if kept else ""))
+        return True
+    def delete_open_work(self):
+        if self._busy_msg():return
+        wd=workdir.find(self.src_path)
+        if wd is None:
+            return self.err("Bản dựng đang mở không nằm trong thư mục tạm của «Tạo giọng, tự căn → Edit» (hoặc chưa lưu ra tệp), nên không có gì để xóa.\nDùng «Chọn bản dựng khác để xóa…» nếu muốn xóa thư mục «… (Auto Studio)» cũ.")
+        self._delete_folder(wd,self.p)
+    def delete_other_work(self):
+        if self._busy_msg():return
+        cur=workdir.find(self.src_path)
+        init=str(cur.parent) if cur else str(Path.home())
+        d=filedialog.askdirectory(parent=self,initialdir=init,title="Chọn thư mục «… (Auto Studio)» cần xóa")
+        if not d:return
+        if not workdir.is_work_folder(d):
+            n=0
+            try:n=sum(1 for x in Path(d).iterdir() if x.is_dir() and workdir.is_work_folder(x))
+            except OSError:pass
+            return self.err("Thư mục này không phải bản dựng tạm."+(f"\nBên trong có {n} thư mục bản dựng tạm: hãy mở vào và chọn đúng một thư mục «… (Auto Studio)»." if n else "\nChọn đúng thư mục «… (Auto Studio)» do Tạo giọng, tự căn → Edit tạo ra."))
+        proj=None
+        try:
+            f=Path(d)/workdir.DRAFT
+            if f.is_file():proj=json.loads(f.read_text(encoding="utf-8"))
+        except Exception:proj=None
+        self._delete_folder(d,proj)
 
     def open_aligned_draft(self, path):
         if self.rendering or self.aligning or self.scan_token or (self.dirty and not messagebox.askyesno(
@@ -1491,6 +1579,7 @@ class Page(tk.Frame):
         except Exception as e:return self.err(e)
         self.on_hide()
         p=copy.deepcopy(self.p);self.rendering=True;self.cancel=threading.Event();self.stop_btn.configure(state="normal");self.stop_btn.pack(side="right",padx=2)
+        self._bar_show("Xuất video · "+Path(dest).name)
         auto="Chỉ CPU" not in str(opts.get("encoder",""))
         def work():
             try:

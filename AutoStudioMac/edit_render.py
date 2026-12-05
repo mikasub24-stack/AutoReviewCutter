@@ -537,11 +537,15 @@ def render(ff,p,dest,auto=True,notify=lambda s:None,cancel=None,opts=None):
     result,errors=None,[]
     with tempfile.TemporaryDirectory(prefix=".autoedit-",dir=dest.parent) as dirname:
         folder=Path(dirname); out=folder/("video"+dest.suffix.lower())
+        pr=p
+        import edit_premix
+        if edit_premix.needed(p,opts):                   # hang tram / nghin lop giong: tron san thanh 1 lop (lenh ffmpeg khong mo noi ngan dau vao)
+            pr=edit_premix.premixed_project(ff,p,folder,cancel,notify)
         for enc in (("nvenc","qsv","amf","cpu") if (auto and opts) else ("nvenc","cpu") if auto else ("cpu",)):
             if cancel and cancel.is_set(): raise InterruptedError("Đã dừng xuất.")
             started=time.monotonic()
             out.unlink(missing_ok=True)
-            cmd=build(ff,p,folder,enc,out,opts)
+            cmd=build(ff,pr,folder,enc,out,opts)
             hev="HEVC" if opts and str(opts.get("codec","")).startswith("HEVC") else "H.264"
             notify({"nvenc":"Đang xuất bằng NVIDIA NVENC…","qsv":"Đang thử Intel Quick Sync…","amf":"Đang thử AMD AMF…"}.get(enc,f"Đang xuất bằng CPU ({hev})…"))
             with open(folder/"log.txt","w+b") as log:
