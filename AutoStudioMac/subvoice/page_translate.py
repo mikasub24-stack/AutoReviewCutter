@@ -1251,19 +1251,28 @@ class TranslatePage(Page):
         self.log_txt.configure(state="disabled")
 
     def clear_log(self):
-        """Chi xoa log (man hinh + log.txt). Bo nho ban dich KHONG bi xoa: thoat app, mai mo lai van dich tiep phan con thieu.
-        Muon dich lai tu dau thi bat 'Dich lai tu dau (giu dong da sua)' roi bam Bat dau dich."""
-        remembered = 0
-        if self.cache and self.entries:
-            remembered = sum(1 for e in self.entries if self.cache.is_done(e["n"]) and not self.cache.blank(e["n"]))
+        """Xoa log (man hinh + log.txt) VA bo nho ban dich cua tep dang mo: bam Dich sau do se dich lai tu dau (khong con bao 'da co san')."""
+        if self.cache and self.entries and not self._busy:
+            edited = len(self.cache.edited)
+            kept = sum(1 for e in self.entries if self.cache.text(e["n"]))
+            if edited and not messagebox.askyesno("SubVoice", "Có %d dòng bạn đã sửa tay. Xoá log sẽ xoá CẢ bản dịch đã nhớ (kể cả %d dòng sửa tay) để dịch lại từ đầu.\n\nVẫn xoá?" % (edited, edited)):
+                return
+            self.end_edit(False)
+            self.cache.clear()
+            self.fill_table()
+            self.dirty = False
+            self.update_stats()
+            self.shell.set_dirty(False)
+            msg = "Đã xoá log và xoá bản dịch đã nhớ (%d dòng) của tệp này — bấm «Bắt đầu dịch» để dịch lại từ đầu." % kept
+        elif self._busy:
+            msg = "Đang dịch nên chỉ xoá log (bản dịch đã nhớ được giữ). Dừng dịch rồi bấm «Xóa Log» lần nữa để xoá cả bản dịch đã nhớ."
+        else:
+            msg = "Đã xoá log (cả trên màn hình lẫn tệp log.txt)."
         self.log_txt.configure(state="normal")
         self.log_txt.delete("1.0", "end")
         self.log_txt.configure(state="disabled")
         store.clear_log()
-        if remembered:
-            self.lb_status.configure(text="Đã xoá log. Bản dịch đã nhớ (%d dòng) được GIỮ — thoát app, mai mở lại vẫn dịch tiếp phần còn thiếu. Muốn dịch lại từ đầu: bật «Dịch lại từ đầu»." % remembered, fg=GREEN)
-        else:
-            self.lb_status.configure(text="Đã xoá log (cả trên màn hình lẫn tệp log.txt).", fg=MUTED)
+        self.lb_status.configure(text=msg, fg=GREEN if "bản dịch đã nhớ (" in msg else MUTED)
 
     def set_busy(self, b):
         self._busy = b

@@ -562,7 +562,7 @@ def translate(entries, prompt, cfg, cache, log=print, progress=lambda d, t: None
     if total - len(pending) > 0 and pending:
         log("Đã có sẵn %d/%d dòng (tiếp tục phần còn lại)." % (total - len(pending), total))
     if total and not pending:
-        log("Cả %d dòng đã có bản dịch nhớ từ lần trước nên không gửi gì cả. Muốn dịch lại từ đầu: bật «Dịch lại từ đầu (giữ dòng đã sửa)» rồi bấm Bắt Đầu Dịch." % total)
+        log("Cả %d dòng đã có bản dịch nhớ từ lần trước nên không gửi gì cả. Muốn dịch lại từ đầu (kể cả bằng AI khác): bấm «Xóa Log» (xoá cả bản dịch đã nhớ) rồi bấm Dịch." % total)
     progress(count(), total)
     sus_text = {}                                            # dong AI co tra loi nhung nghi sai dong / gop y: KHONG ghi nhu ban dat, chi giu de to vang neu het cach
     refused, splits = set(), [0]                             # dong AI tu choi dich (da chia nho van bi chan) / so lan gui them de khoanh vung

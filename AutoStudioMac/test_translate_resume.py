@@ -56,6 +56,18 @@ class SharedCache(Base):
         self.assertEqual(len(T.pending_lines(e, again)), 6)
         self.assertEqual(len(T.pending_lines(e, T.Cache(e, "gemini"))), 6)
 
+    def test_clear_log_style_reset_wipes_every_ai_so_another_ai_starts_from_scratch(self):
+        e = ents(5)
+        g = T.Cache(e, "gemini", share=True)
+        for n in range(1, 5):
+            g.put(n, "Xin chào %d" % n)
+        g.save()
+        gpt = T.Cache(e, "gpt", share=True)
+        self.assertEqual(len(T.pending_lines(e, gpt)), 1)                    # doi AI: giu phan da dich
+        gpt.clear()                                                          # «Xoa Log» = dich lai tu dau, bang AI nao cung vay
+        for lb in ("gpt", "gemini", "claude"):
+            self.assertEqual(len(T.pending_lines(e, T.Cache(e, lb, share=True))), 5, lb)
+
     def test_other_content_is_not_mixed_in(self):
         a = T.Cache(ents(5), "gemini", share=True)
         a.put(1, "Xin chào")
