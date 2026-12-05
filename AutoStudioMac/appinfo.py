@@ -7,7 +7,7 @@ NAME = "Auto Studio"
 SLUG = "AutoStudio"                           # ten tep / thu muc / exe (khong dau cach)
 TAGLINE = "Dịch · Lồng tiếng · Khớp hình"
 SUBTITLE = "Giọng CapCut theo tệp SRT, chèn thẳng vào project, tự căn chỉnh video theo lời đọc"
-VERSION = "2.5.71"
+VERSION = "2.5.72"
 OLD_NAMES = ("CapCutTTS",)                    # ten cu: thu muc du lieu cu duoc chuyen sang ten moi lan dau chay
 TRACK = "TTS_CapCut"                          # ten track audio trong CapCut (giu nguyen de project cu van nhan ra)
 BAK_TAG = ".bak_autostudio_"                     # duoi ban sao luu draft_content.json
@@ -40,6 +40,10 @@ def self_cmd(args=()):
 
 # Lich su phien ban (moi nhat truoc). Hien trong hop thoai 'Có gì mới' va ghi vao README.
 CHANGELOG = [
+    ("2.5.72", [
+        "Edit → Nhãn dán → Của tôi: liên kết cả thư mục nhãn dán (chia nhóm theo thư mục con, không chép file) và nút «Tách từ video…» biến video nhãn dán nền đen thành nhãn dán động trong suốt, giữ nguyên chuyển động.",
+        "WebP động tự đổi sang APNG khi thêm vào video để xuất ra vẫn chuyển động.",
+    ]),
     ("2.5.71", [
         "Edit → Nhãn dán → Nhãn động: 7 mẫu được dựng lại theo video tham chiếu, nền trong và có thể đặt lên video bất kỳ. Giữ nguyên 249 mẫu đã có.",
     ]),

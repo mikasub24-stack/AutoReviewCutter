@@ -100,6 +100,35 @@ def popups(root, page, out, tag, log):
         page._sticker_panel.destroy()
     except Exception:
         log.append("stickers%s FAIL\n%s" % (tag, traceback.format_exc()))
+    try:                                                     # muc «Cua toi»: thu muc lien ket + nhom + nut Tach tu video (anh gia, khong co file that cua ai)
+        import tempfile
+        from pathlib import Path
+        from PIL import Image, ImageDraw
+        import edit_stickers as E
+        d = Path(tempfile.mkdtemp(prefix="ui-mine-"))
+        (d / "mine").mkdir()
+        pack = d / "Goi nhan dan thu" / "Like"
+        pack.mkdir(parents=True)
+        for i, c in enumerate(((255, 60, 60), (60, 140, 255), (60, 200, 110), (255, 190, 40))):
+            im = Image.new("RGBA", (260, 120), (0, 0, 0, 0))
+            ImageDraw.Draw(im).rounded_rectangle((6, 6, 254, 114), 24, fill=c + (255,))
+            im.save(pack.parent / ("mau%d.png" % i))
+            im.save(pack / ("like%d.gif" % i), save_all=True, append_images=[im.rotate(4, expand=False)], duration=120, loop=0)
+        old = E.user_folder
+        E.user_folder = lambda: d / "mine"
+        try:
+            E.add_user_root(str(pack.parent))
+            page.open_stickers()
+            panel = page._sticker_panel
+            panel.pick_cat("Của tôi")
+            root.update()
+            grab_win(panel, out / ("mine%s.png" % tag))
+            log.append("mine%s ok (%d anh, panel %dx%d)" % (tag, len(panel.mine), panel.winfo_width(), panel.winfo_height()))
+            panel.destroy()
+        finally:
+            E.user_folder = old
+    except Exception:
+        log.append("mine%s FAIL\n%s" % (tag, traceback.format_exc()))
     try:
         import copy
         import edit_export_ui
