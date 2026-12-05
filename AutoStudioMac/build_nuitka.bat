@@ -135,7 +135,7 @@ python -m nuitka --standalone --assume-yes-for-downloads --jobs=%JOBS% ^
   --windows-console-mode=disable --windows-icon-from-ico=autostudio.ico ^
   --enable-plugin=tk-inter ^
   --include-package=capcut_tts_api --include-package=pycapcut --include-package-data=pycapcut --include-package=pymediainfo ^
-  --include-package=subvoice --include-package=smartcut --include-package=ninhdon --include-package=datahub --include-package=selfupdate --include-package=ytdl --include-data-dir=ninhdon/ref=ninhdon/ref ^
+  --include-package=subvoice --include-package=smartcut --include-package=ninhdon --include-package=datahub --include-package=selfupdate --include-package=ytdl --include-data-files=ytdl/douyin_direct/vendor/APACHE-2.0.txt=ytdl/douyin_direct/vendor/APACHE-2.0.txt --include-data-files=ytdl/douyin_direct/vendor/NOTICE.txt=ytdl/douyin_direct/vendor/NOTICE.txt --include-data-dir=ninhdon/ref=ninhdon/ref ^
   %EXTRA% %NOCACHE% %LTO% ^
   --include-package=playwright --include-package-data=playwright --nofollow-import-to=playwright.async_api ^
   --include-package=rapidocr_onnxruntime --include-package-data=rapidocr_onnxruntime ^
