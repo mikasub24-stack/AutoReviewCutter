@@ -690,6 +690,9 @@ class Page(tk.Frame):
             else:
                 try:
                     with Image.open(l["path"]) as img:
+                        if getattr(img,"is_animated",False) and Path(l["path"]).name.startswith("motion_") and Path(l["path"]).suffix.lower()==".apng":
+                            from edit_sticker_motion import frame_index
+                            img.seek(frame_index(l["path"],self.t-l["start"]))
                         p=ImageOps.contain(img.convert("RGBA"),(ww,hh));im.paste(p,(a+(ww-p.width)//2,b+(hh-p.height)//2),p)
                 except (OSError,ValueError):pass
             boxes.append((j,(x+a,y+b,x+a+ww,y+b+hh)))
@@ -930,4 +933,5 @@ class Page(tk.Frame):
         return (self.save() if a else a is False)
     def err(self,e):
         messagebox.showerror("AutoStudio Edit",str(e)[:3000],parent=self)
+
 

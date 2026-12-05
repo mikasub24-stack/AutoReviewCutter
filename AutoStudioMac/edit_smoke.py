@@ -31,7 +31,7 @@ def main(target):
         g.polygon([(48,34),(93,64),(48,94)],fill="#163349")
         lp=d/"Logo-kenh.png";logo.save(lp)
         root=tk.Tk()
-        root.title("Auto Studio 2.5.70 · Edit  |  Bản dựng mẫu")
+        root.title("Auto Studio 2.5.71 · Edit  |  Bản dựng mẫu")
         W=max(910,min(1420,root.winfo_screenwidth()-36))
         H=max(560,min(820,root.winfo_screenheight()-107))
         root.geometry(f"{W}x{H}+15+15");root.configure(bg=edit_tab.BG)
@@ -129,6 +129,20 @@ def check_stickers_and_export(root,page,dst,d):
     panel.pick_cat("Mạng xã hội");root.update()
     shot(panel,dst.with_name("Edit-stickers.png"))
     out["stickers"]=len(E.ids())
+    panel.pick_cat("Nhãn động");root.update()
+    assert len(panel.items())==7
+    assert len(panel.inner.winfo_children())==7
+    shot(panel,dst.with_name("Edit-motion-stickers.png"))
+    n=len(page.p["layers"])
+    panel.v_in.set("Không");panel.v_out.set("Không")
+    panel.add("motion_pink");root.update()
+    assert len(page.p["layers"])==n+1
+    apng=page.p["layers"][-1]["path"]
+    with Image.open(apng) as im:
+        assert im.is_animated and im.n_frames>10
+    page.do_undo();root.update()
+    assert len(page.p["layers"])==n
+    out["motion_stickers"]=7
     # ---- them nhan dan bang bang chon
     n0=len(page.p["layers"]);depth=len(page.undo)
     panel.v_in.set("Phóng to");panel.v_loop.set("Nhịp đập");panel.v_out.set("Thu nhỏ");panel.v_dur.set("2,5")
@@ -203,3 +217,4 @@ def core_quality(i):
 
 if __name__=="__main__":
     main(sys.argv[1])
+
