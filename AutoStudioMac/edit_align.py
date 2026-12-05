@@ -208,7 +208,8 @@ def load_pieces(folder):
         f = folder / "clips" / (r.get("file") or "")
         if not r.get("file") or not f.is_file():
             continue
-        audio.append(dict(kind="audio", path=str(f), start=float(r["pos"]), end=float(r["pos"]) + float(r["dur"]), raw=float(r["dur"]), gain=1., speed=1., pitch=False, cue=r["n"]))
+        audio.append(dict(kind="audio", path=str(f), start=float(r["pos"]), end=float(r["pos"]) + float(r["dur"]), raw=float(r["dur"]), gain=1., speed=1., pitch=False, cue=r["n"],
+                          **({"label": " ".join(str(r["text"]).split())[:300]} if r.get("text") else {})))
         texts.append(dict(kind="text", text=r.get("text", ""), start=float(r["start"]), end=float(r["end"]), x=.5, y=.86, font="Be Vietnam Pro", font_file="@Be Vietnam Pro",
                           look=R.LOOKS[0], size=.048, cue=r["n"]))
     if not audio:

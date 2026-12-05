@@ -270,3 +270,138 @@ def eta_text(elapsed, pct):
 def elapsed_text(sec):
     sec = int(max(0, sec))
     return "%d giây" % sec if sec < 60 else "%d phút %02d giây" % (sec // 60, sec % 60) if sec < 3600 else "%d giờ %02d phút" % (sec // 3600, sec % 3600 // 60)
+
+
+# ---------------------------------------------------------------- keo thanh tren timeline (giong CapCut): vung mep, hit-test, bam diem (snap)
+import bisect as _bisect
+
+EDGE_PX = 8          # vung nam o mep trai / phai cua thanh de keo doi thoi diem (thanh hep hon thi chia 3 phan)
+MIN_BOX_PX = 12      # thanh it nhat rong bay nhieu pixel khi ve (khong con la que 2 px khong keo duoc)
+SNAP_PX = 8          # cach diem bam bao nhieu pixel thi hut vao
+
+
+def hit_zone(x, x1, x2):
+    """Con tro o dau tren thanh [x1, x2] -> 'left' (keo mep trai), 'right' (mep phai) hoac 'move'."""
+    width = max(1.0, x2 - x1)
+    edge = min(EDGE_PX, max(3.0, width / 3.0))
+    if x >= x2 - edge:
+        return "right"
+    if x <= x1 + edge:
+        return "left"
+    return "move"
+
+
+def snap_points(project, playhead=0., exclude=None, main=True, auto=True):
+    """Cac moc thoi gian de bam. main («Hut vao doan chinh», P): 0, ranh gioi giua cac doan tren hang Video, het ban dung.
+    auto («Tu dong gan», N): vach phat (neu co) va mep cua moi lop / tieng khac. exclude=(nhom, chi so) bo qua chinh thanh dang keo.
+    Tat ca hai thi khong co moc nao (keo tu do)."""
+    pts = set()
+    if main:
+        pts.add(0.0)
+        pos = 0.0
+        for c in project.get("clips", []):
+            pos += float(c["out"]) - float(c.get("in", 0))
+            pts.add(pos)
+    if auto:
+        if playhead is not None:
+            pts.add(float(playhead))
+        for group in ("layers", "audio"):
+            for i, o in enumerate(project.get(group, [])):
+                if exclude == (group, i):
+                    continue
+                pts.add(float(o.get("start", 0)))
+                pts.add(float(o.get("end", 0)))
+    return sorted(pts)
+
+
+def snap(value, points, tol):
+    """Moc gan `value` nhat trong khoang `tol` giay; khong co thi tra ve (value, False)."""
+    if not points or tol <= 0:
+        return value, False
+    i = _bisect.bisect_left(points, value)
+    best = None
+    for j in (i - 1, i):
+        if 0 <= j < len(points) and abs(points[j] - value) <= tol and (best is None or abs(points[j] - value) < abs(best - value)):
+            best = points[j]
+    return (best, True) if best is not None else (value, False)
+
+
+def drag_times(mode, start, end, delta, points=(), tol=0., min_len=.1):
+    """Keo thanh [start, end] di `delta` giay theo che do 'move' | 'left' | 'right' -> (start, end, moc_da_bam | None).
+    move: giu nguyen do dai, bam theo dau hoac cuoi; left / right: doi mot dau, toi thieu min_len, khong am."""
+    length = end - start
+    if mode == "move":
+        s = max(0.0, start + delta)
+        a, hit_a = snap(s, points, tol)
+        b, hit_b = snap(s + length, points, tol)
+        if hit_a and (not hit_b or abs(a - s) <= abs(b - (s + length))):
+            return a, a + length, a
+        if hit_b:
+            return max(0.0, b - length), b, b
+        return s, s + length, None
+    if mode == "left":
+        s, hit = snap(start + delta, points, tol)
+        s = min(max(0.0, s), end - min_len)
+        return s, end, (s if hit and s == snap(start + delta, points, tol)[0] else None)
+    e, hit = snap(end + delta, points, tol)
+    e = max(start + min_len, e)
+    return start, e, (e if hit and e == snap(end + delta, points, tol)[0] else None)
+
+
+def audio_caption(o):
+    """Chu tren thanh am thanh: cau doc + ten giong (giong CapCut: «Van ban… · Giong x»); khong co thi ten tep."""
+    text = " ".join(str(o.get("label") or "").split())
+    if not text:
+        return os.path.basename(str(o.get("path", "")))
+    voice = " ".join(str(o.get("voice") or "").split())
+    return text + ("   ·   " + voice if voice else "")
+
+
+# ---------------------------------------------------------------- tron am luong theo nhom (video goc / giong / nhac nen / khac) + nhac nen lap lien mach
+ROLES = ("voice", "bgm", "other")
+
+
+def audio_role(o):
+    """Lop audio thuoc nhom nao: 'voice' (giong TTS / review), 'bgm' (nhac nen) hoac 'other'."""
+    r = o.get("role")
+    if r in ROLES:
+        return r
+    return "voice" if o.get("cue") is not None else "other"
+
+
+def group_indices(project, role):
+    return [i for i, o in enumerate(project.get("audio", [])) if audio_role(o) == role]
+
+
+def group_gain(project, role):
+    """Am luong trung binh cua nhom (None neu nhom rong)."""
+    idx = group_indices(project, role)
+    if not idx:
+        return None
+    return sum(float(project["audio"][i].get("gain", 1.)) for i in idx) / len(idx)
+
+
+def set_group_gain(project, role, gain):
+    """Dat chung am luong (0..2) cho ca nhom; tra ve so lop da doi."""
+    g = max(0.0, min(2.0, float(gain)))
+    idx = group_indices(project, role)
+    for i in idx:
+        project["audio"][i]["gain"] = g
+    return len(idx)
+
+
+def bgm_layers(path, loop_len, total, vol, label=None, min_tail=.25):
+    """Nhac nen lap lien mach phu [0, total] -> cac lop audio (moi doan lap mot thanh, giong track nhac nen cua CapCut)."""
+    loop_len = float(loop_len)
+    if loop_len <= 0 or total <= 0:
+        return []
+    out, t = [], 0.0
+    name = label or os.path.basename(str(path))
+    while t < total - 1e-6:
+        length = min(loop_len, total - t)
+        if length < min_tail and out:
+            break
+        out.append(dict(kind="audio", path=str(path), start=round(t, 3), end=round(t + length, 3), raw=loop_len, gain=max(0.0, min(2.0, float(vol))),
+                        speed=1., pitch=False, role="bgm", label=name))
+        t += length
+    return out

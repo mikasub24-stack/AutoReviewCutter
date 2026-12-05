@@ -41,6 +41,12 @@ def self_cmd(args=()):
 # Lich su phien ban (moi nhat truoc). Hien trong hop thoai 'Có gì mới' va ghi vao README.
 CHANGELOG = [
     ("2.5.73", [
+        "Edit → timeline có hai nút bật / tắt như CapCut: «Tự động gắn · N» (hút vào vạch phát và mép các lớp khác) và «Hút đoạn chính · P» (hút vào ranh giới giữa các đoạn trên hàng Video, đầu và cuối video); phím N / P. Bấm vào chỗ trống trên timeline rồi kéo = lướt xem, vạch phát hút vào ranh giới đoạn.",
+        "Edit → timeline kéo như CapCut: kéo mép trái / mép phải / cả thanh của chữ, ảnh, video chồng, che mờ, âm thanh; hút vào vạch phát, mép clip và hết video (vạch cam báo); thanh quá nhỏ vẫn đủ rộng để bấm; con trỏ đổi mũi tên ngang ở mép. Chữ mới mặc định dài 5 giây, kéo mép phải cho dài ra.",
+        "Edit → logo / ảnh / video chồng kéo được sát và ra ngoài mép khung (giữ lại ≥ 20% trong khung), xuất ra đúng vị trí đó.",
+        "Edit → nút «🎚 Âm lượng»: thanh kéo riêng cho tiếng video gốc, giọng TTS / review, nhạc nền, âm thanh khác (0–200%); đang phát thì nghe ngay.",
+        "Edit → nhạc nền: SmartCut «Mở trong Edit» mang theo nhạc nền đã chọn (lặp liền mạch, mỗi đoạn một thanh như CapCut); menu ＋ Lớp → «Thêm nhạc nền tự tạo (miễn bản quyền)…» thêm ngay trong Edit.",
+        "Edit → thanh âm thanh màu xanh ngọc như CapCut, ghi câu đọc + tên giọng trên từng thanh (từng câu vẫn một thanh riêng; SmartCut giọng review gộp thì vẫn một thanh).",
         "Edit → xuất video: có thanh tiến trình thật (% + thời gian còn lại, kèm tên bước: trộn giọng, xuất, kiểm tra). Tự căn audio và phụ đề tự động cũng có thanh này.",
         "Edit → xuất bản dựng có hàng nghìn câu giọng (từ «Tạo giọng, tự căn → Edit»): trước đây bị chặn ở 32 lớp tiếng. Giờ trộn sẵn các câu thành một file (qua đúng bộ lọc tốc độ / cao độ / hiệu ứng giọng của từng câu) rồi mới xuất; cần chỗ trống tạm ~700 MB cho mỗi giờ video.",
         "Edit → «🗑 Bản dựng tạm»: xóa thư mục «… (Auto Studio)» (hình đã căn, từng file giọng) sau khi xuất xong (máy tự hỏi), hoặc chọn thư mục cũ khác để xóa. Chỉ xóa thư mục do máy tạo; video đã xuất, video gốc, SRT không bị xóa.",

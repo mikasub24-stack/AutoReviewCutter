@@ -1979,14 +1979,14 @@ class App(tk.Tk):
         except Exception as exc:
             messagebox.showerror("Edit video", "Không thêm được giọng đã tạo vào Edit:\n%s" % exc, parent=self)
 
-    def open_cuts_in_edit(self, cuts, narration=None, cues=None):
+    def open_cuts_in_edit(self, cuts, narration=None, cues=None, bgm=None):
         """SmartCut -> Edit: cac canh [(video, bat dau, do dai)] (+ giong review) mo thang trong Edit, khong can xuat file hay project CapCut."""
         self.show_tab("edit")
         view = self.views.get("edit")
         if self.tab != "edit" or not view or not view.page:
             return
         try:
-            view.page.import_cuts(cuts, narration, cues)
+            view.page.import_cuts(cuts, narration, cues, bgm)
         except Exception as exc:
             messagebox.showerror("Edit video", "Không mở được các cảnh SmartCut trong Edit:\n%s" % exc, parent=self)
 
@@ -2342,6 +2342,7 @@ class App(tk.Tk):
         cover_on = mode in ("insert", "new") and self.cover_mode() != "off"
         sub_style = None
         edit_text = None
+        voice_label = (self.v_voice.get() or "").strip()
         if mode == "edit" and xl in ("both", "text"):        # chu cua ban dung Edit lay dung phong / kieu / co / vi tri da chon o muc 2
             edit_text, notes = edit_style.from_sub_style(
                 dict(size=fnum(self.v_subsize, 5.0, 1.0, 60.0), look=copy.deepcopy(self.tiles.selected()), pos=self.pos_dict(),
@@ -2438,7 +2439,8 @@ class App(tk.Tk):
                 picture, info = local_align.finish(source, media, timing, r["dir"], job.prog, job.cancel)
                 draft = local_align.write_draft(r["dir"], picture, info, r["mix"], timing["voice_end"],
                                                 timing["cues"] if xl == "both" else [], projects.db_to_vol(db_s), vol_t,
-                                                pieces=[q for q in r["placements"] if q.get("file")] or None, style=edit_text)
+                                                pieces=[q for q in r["placements"] if q.get("file")] or None, style=edit_text,
+                                                voice_name=voice_label)
                 job.prog(99, "Đang mở bản dựng trong Edit…")
                 job.call(lambda: self.open_local_draft(draft))
                 msg += "\nĐã căn %d đoạn hình; câu đọc không đè nhau. Video gốc giữ nguyên.\nBản dựng: %s" % (timing["stretched"], draft)

@@ -103,7 +103,7 @@ def _at(items):
         t+=(b-a)/US/speed
 
 
-def write_draft(folder, video, info, voice, voice_end, cues, source_gain, gain, pieces=None, style=None):
+def write_draft(folder, video, info, voice, voice_end, cues, source_gain, gain, pieces=None, style=None, voice_name=None):
     """pieces: [dict(file, pos, dur, n)] -> moi cau 1 lop giong rieng (Edit co the tu can lai); khong co thi 1 file giong dai.
     style: dict(font, font_file, look, size, x, y) cho lop chu (edit_style.from_sub_style); khong co thi dung kieu mac dinh."""
     import json
@@ -115,7 +115,9 @@ def write_draft(folder, video, info, voice, voice_end, cues, source_gain, gain, 
     doc=dict(version=1,size=size,fps=fps,source_gain=edit_render.clamp(source_gain,0,2),
              clips=[dict(path=os.path.abspath(video),**{"in":0.,"out":info["dur"]},max=info["dur"],audio=info["audio"])],
              audio=([dict(kind="audio",path=os.path.abspath(q["file"]),start=q["pos"],end=q["pos"]+q["dur"],raw=q["dur"],
-                          gain=edit_render.clamp(gain,0,2),speed=1.,pitch=False,cue=q["n"]) for q in pieces]
+                          gain=edit_render.clamp(gain,0,2),speed=1.,pitch=False,cue=q["n"],
+                          **({"label":" ".join(str(q["text"]).split())[:300]} if q.get("text") else {}),
+                          **({"voice":str(voice_name)[:60]} if voice_name else {})) for q in pieces]
                     if pieces else
                     [dict(kind="audio",path=os.path.abspath(voice),start=0.,end=voice_end,raw=voice_end,
                           gain=edit_render.clamp(gain,0,2),speed=1.,pitch=False)]),

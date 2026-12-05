@@ -841,7 +841,16 @@ class StoryView(tk.Frame):
         if self.v_subs.get():
             import edit_autosub
             cues = edit_autosub.story_cues(self.S.sents, self.S.total) or None      # lay thang cac cau da nghe tu audio review cua ban: khong nghe lai
-        self.app.app.open_cuts_in_edit(cuts, self.S.audio_path, cues)
+        bg = None
+        kind = BGMS_UI.get(self.v_bgm.get(), "auto")
+        if kind:                                               # nhac nen da chon cung duoc mang sang Edit (lap lien mach, am luong theo o «Am luong nhac nen»)
+            try:
+                if kind == "auto":
+                    kind = bgm.pick(os.path.basename(str(self.S.audio_path)))
+                bg = dict(path=bgm.make_file(kind, os.path.join(os.path.expanduser("~"), "SmartCutData", "bgm")), vol=self.bgm_volume())
+            except Exception as e:
+                messagebox.showwarning("SmartCut", "Không tạo được nhạc nền nên mở Edit không kèm nhạc: %s" % e, parent=self)
+        self.app.app.open_cuts_in_edit(cuts, self.S.audio_path, cues, bg)
 
     def start_export(self):
         if self.files_changed():

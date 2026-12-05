@@ -378,11 +378,19 @@ def share_sub_style(layers, src, keys):
     return n
 
 
-def rect(o,w,h):
+OUT_VISIBLE=.2        # anh / logo / video chong keo ra ngoai khung: it nhat bay nhieu phan thanh (dung 20 %) con nam trong khung
+
+def rect(o,w,h,inside=True):
+    """Hop cua lop. inside=True (che mo): luon nam trong khung. inside=False (anh / logo / video chong): duoc keo ra sat va ra ngoai mep
+    nhu CapCut (logo co vien trong suot van ap sat mep duoc), chi giu lai >= OUT_VISIBLE cua hop trong khung."""
     ww=max(2,int(clamp(o.get("w",.8),.02,1)*w)//2*2)
     hh=max(2,int(clamp(o.get("h",.12),.02,1)*h)//2*2)
-    x=int(clamp(o.get("x",.5)*w-ww/2,0,w-ww))//2*2
-    y=int(clamp(o.get("y",.88)*h-hh/2,0,h-hh))//2*2
+    if inside:
+        x=int(clamp(o.get("x",.5)*w-ww/2,0,w-ww))//2*2
+        y=int(clamp(o.get("y",.88)*h-hh/2,0,h-hh))//2*2
+    else:
+        x=int(clamp(o.get("x",.5)*w-ww/2,-ww*(1-OUT_VISIBLE),w-ww*OUT_VISIBLE))//2*2
+        y=int(clamp(o.get("y",.88)*h-hh/2,-hh*(1-OUT_VISIBLE),h-hh*OUT_VISIBLE))//2*2
     return x,y,ww,hh
 
 def overlay_ops(layers,w,h,duration):
@@ -461,7 +469,7 @@ def build(ff,p,tmp,encoder,output,opts=None):
     for j,(o,times) in enumerate(overlay_ops(p["layers"],w,h,dur)):
         kind=o["kind"]
         if kind not in ("blur","image","video"): continue
-        x,y,ww,hh=rect(o,w,h)
+        x,y,ww,hh=rect(o,w,h,kind=="blur")
         enable="enable='"+"+".join(f"between(t,{st:.6f},{en:.6f})" for st,en in times)+"'"
         if kind=="blur":
             rad=min(max(1,int(o.get("strength",16))),max(1,min(ww,hh)//4-1))
