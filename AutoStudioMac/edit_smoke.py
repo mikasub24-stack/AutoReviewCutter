@@ -17,7 +17,7 @@ def main(target):
         for i in range(0,720,60):pen.line((0,i,1280,i),fill="#213756",width=1)
         pen.rounded_rectangle((105,104,1175,604),radius=48,fill="#233b61",outline="#406286",width=3)
         installed=ec.bundled_fonts()
-        assert {"Bangers","Be Vietnam Pro","Anton","Montserrat"}<=set(installed),installed
+        assert {"Bangers","Be Vietnam Pro","Anton","Montserrat","Montserrat ExtraBold","Oswald"}<=set(installed),installed
         big=ImageFont.truetype(str(installed["Bangers"]),101)
         small=ImageFont.truetype(str(installed["Be Vietnam Pro"]),28)
         pen.text((640,280),"AUTOSTUDIO",anchor="mm",font=big,fill="#eaf5fa")
@@ -31,7 +31,7 @@ def main(target):
         g.polygon([(48,34),(93,64),(48,94)],fill="#163349")
         lp=d/"Logo-kenh.png";logo.save(lp)
         root=tk.Tk()
-        root.title("Auto Studio 2.5.72 · Edit  |  Bản dựng mẫu")
+        root.title("Auto Studio 2.5.73 · Edit  |  Bản dựng mẫu")
         W=max(910,min(1420,root.winfo_screenwidth()-36))
         H=max(560,min(820,root.winfo_screenheight()-107))
         root.geometry(f"{W}x{H}+15+15");root.configure(bg=edit_tab.BG)
@@ -92,6 +92,12 @@ def main(target):
         except OSError:
             # A non-interactive runner can smoke-test Tk even if screenshots are disabled.
             pass
+        page.sel=("layers",2);page.refresh();root.update()
+        page.fields["font"].set("Montserrat ExtraBold")
+        assert page.apply()
+        assert page.p["layers"][2].get("font_file")=="@Montserrat ExtraBold"
+        shot(root,dst.with_name("Edit-Montserrat-ExtraBold.png"))
+        page.do_undo();root.update()
         page.sel=("audio",0);page.refresh();root.update()
         assert page.inspect_rows["voice_fx"].winfo_ismapped()
         assert page.voice_listen.winfo_ismapped()
@@ -234,5 +240,6 @@ def core_quality(i):
 
 if __name__=="__main__":
     main(sys.argv[1])
+
 
 
