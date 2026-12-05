@@ -156,7 +156,7 @@ LOOKS = ("Viền đen", "Bóng đổ", "Nền tối", "Vàng nổi", "Chữ thư
 BUNDLED_FONTS = {"Bangers":"Bangers-Regular.ttf","Be Vietnam Pro":"bevietnampro.ttf","Anton":"anton.ttf",
                  "Montserrat":"montserrat.ttf","Lato":"lato.ttf","Open Sans":"opensans.ttf","Barlow":"barlow.ttf",
                  "Lora":"lora.ttf","Lexend":"lexend.ttf","Nunito":"nunito.ttf","Oswald":"oswald.ttf",
-                 "Montserrat Bold":"montserrat-bold.ttf","Montserrat ExtraBold":"montserrat-extrabold.ttf","Oswald Bold":"oswald-bold.ttf",
+                 "Montserrat Bold":"montserrat-bold.ttf","Montserrat ExtraBold":"Montserrat-ExtraBold.ttf","Oswald Bold":"oswald-bold.ttf",
                  "Paytone One":"paytoneone.ttf","Baloo 2 ExtraBold":"baloo2-extrabold.ttf","Grandstander ExtraBold":"grandstander-extrabold.ttf"}
 PALETTES = (
     ("#ffffff","#05070a",None,False),("#ffffff",None,None,True),
@@ -665,5 +665,6 @@ def extras(ff,p,dest,opts,notify=lambda s:None):
     if opts.get("mp3") and opts.get("audio")!="Không âm thanh":
         notify("Đang tách âm thanh MP3…")
         shell(ff,["-hide_banner","-nostdin","-y","-loglevel","error","-i",os.fspath(dest),"-vn","-c:a","libmp3lame","-b:a","192k",os.fspath(stem)+".mp3"],timeout=600)
+
 
 
