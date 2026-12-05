@@ -1,10 +1,9 @@
-AUTO STUDIO 2.5.69 — TAB EDIT
-Chạy AutoStudio_Setup_2.5.69.exe để cập nhật tại chỗ từ bộ cài Auto Studio chính.
-Lưu công việc và thoát bản đang chạy trước khi cập nhật.
-Giữ nguyên thư mục cài đặt đã dùng, các thiết lập và dữ liệu AutoStudioData.
-Mở Auto Studio từ Start Menu. Tab Edit nằm ngay trong cửa sổ chính.
-Lồng tiếng CapCut: Tạo giọng → Edit hoặc Chuyển sang Edit video với SRT.
-Trong Edit: + Video, + Ảnh/logo, chọn lớp trên timeline rồi chỉnh ngay trên khung xem.
-Chỉnh âm video gốc tại Tệp → Âm lượng video; chỉnh âm giọng ở lớp âm thanh.
-Bấm Xuất MP4 khi đã dựng xong.
-Không thay thế hay gỡ riêng bản Edit Preview nếu đã cài bản đó.
+AUTO STUDIO 2.5.70 — TỰ CĂN VÀ DỰNG NGAY TRONG APP
+Mở Lồng tiếng CapCut → tệp SRT. Chọn SRT của đúng video và chọn Video gốc.
+Chọn giọng, tốc độ, cao độ và hai mức âm lượng như cũ.
+Chọn Chữ + giọng nếu muốn cả phụ đề. Bấm Tạo giọng, tự căn → Edit.
+AutoStudio giữ tốc độ giọng đã chọn, chỉ làm chậm chỗ hình cần thêm thời gian.
+Nếu không có chỗ cần làm chậm, dùng lại video nguồn, không tạo file video trung gian.
+Bản dựng đã căn được lưu cạnh file giọng. Video gốc và SRT gốc không bị sửa.
+Trong Edit: chỉnh tiếp, kéo ảnh/logo, phụ đề hoặc bấm Xuất MP4.
+Không cần tạo hoặc mở project CapCut. Các luồng project cũ vẫn có.

@@ -428,6 +428,16 @@ def run_srt(engine, cues, voice, rate, out_dir, base, o, progress, cancel, say):
         place.append(dict(n=c["n"], pos=pos, dur=d, raw=raw, start=c["start"], end=c["end"], text=c["text"], speed=rate_of[k], clip_speed=cs, speaker=c.get("speaker"), pcm=a))
     if not place:
         raise TtsError("không tạo được câu nào. Lỗi đầu tiên: " + (failed[0][1] if failed else "?"))
+    local = None
+    if o.get("local_layout"):
+        if failed:
+            raise TtsError("Chưa căn video vì %d câu chưa tạo được giọng (dòng: %s). Thử tạo lại để tránh thiếu lời." %
+                           (len(failed), cjk_ranges([n for n, _ in failed])[:200]))
+        local = o["local_layout"](place)
+        for p in place:
+            p["pos"] = local["positions"][p["n"]]
+        nover = 0
+        maxshift = max(p["pos"] - p["start"] for p in place)
     total = max(p["pos"] + p["dur"] for p in place)
     mix = None
     if not native:                                                    # native: khong ghep file (clip chay toc do khac file) - CapCut ghep luc phat
@@ -468,6 +478,8 @@ def run_srt(engine, cues, voice, rate, out_dir, base, o, progress, cancel, say):
         "Phải tăng tốc %d câu (cao nhất %.2fx). Mọi câu giữ ĐÚNG mốc bắt đầu trong SRT (không đẩy lùi); %d câu đọc dài hơn khung nên chồng lên câu sau (trong CapCut nằm ở track phụ)." % (nfast, maxr, nover),
         "Thời gian: tạo giọng + giải mã %.1f giây, cả tác vụ %.1f giây • %s." % (t_net, stats["sec"], stats["mode"]),
     ]
+    if local is not None:
+        rep[3] = "Đã căn theo video gốc. Không đổi tốc độ giọng đã chọn; câu sau không chồng lên câu trước."
     if failed:
         rep.append("")
         rep.append("CÂU LỖI (để trống tiếng):")
@@ -484,5 +496,5 @@ def run_srt(engine, cues, voice, rate, out_dir, base, o, progress, cancel, say):
             json.dump(side, f, ensure_ascii=False, indent=1)
     except Exception:
         pass
-    progress(100, "Xong")
-    return dict(mix=mixp, dir=root, placements=place, failed=failed, stats=stats, report="\n".join(rep))
+    progress(87 if local is not None else 100, "Đã tạo xong giọng" if local is not None else "Xong")
+    return dict(mix=mixp, dir=root, placements=place, failed=failed, stats=stats, report="\n".join(rep), local=local)

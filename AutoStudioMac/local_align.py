@@ -1,0 +1,119 @@
+"""Align translated narration against a local video; never touch a CapCut project."""
+import math
+import os
+import re
+from pathlib import Path
+
+import align
+import audio
+import edit_render
+import gop
+from engine import TtsError
+
+US = align.US
+
+
+def probe(path):
+    if not os.path.isfile(path):
+        raise TtsError("Không tìm thấy video gốc.")
+    ff = audio.ffmpeg()
+    info = edit_render.probe(ff, path)
+    if not info["size"] or not 0.1 < info["dur"] < 86400:
+        raise TtsError("Không đọc được hình hoặc thời lượng video gốc.")
+    w,h=info["size"]
+    msg = edit_render.shell(ff,["-hide_banner","-i",path],timeout=20).stderr.decode("utf8","replace")
+    stream=re.search(r"Stream .*Video: [^\r\n]+",msg)
+    m=re.search(r"(\d+(?:\.\d+)?) fps",stream.group()) if stream else None
+    fps=float(m.group(1)) if m else 30.
+    rotation=re.search(r"rotation of (-?\d+(?:\.\d+)?) degrees",msg)
+    if rotation and abs(round(float(rotation.group(1))/90)) % 2:
+        w,h=h,w
+    info["fps"]=fps
+    info["size"]=(w,h)
+    return info
+
+
+def check_cues(cues, duration):
+    starts = [c["start"] for c in cues if c["start"] >= duration - .03]
+    if starts:
+        raise TtsError("SRT có %d câu bắt đầu ngoài thời lượng video %.2f giây. Chọn đúng video/SRT rồi thử lại." % (len(starts), duration))
+
+
+def plan(placements, duration, min_speed=.1, late=0.):
+    """Reuse the existing slowdown planner, with a sentinel for the last line."""
+    c = sorted(placements, key=lambda p: (p["start"], p["n"]))
+    check_cues(c, duration)
+    seq = [dict(vs=p["start"], ve=min(p["end"], duration), dur=p["dur"],
+                cue_start=p["start"], cue_end=min(p["end"], duration), snapped=False) for p in c]
+    seq.append(dict(vs=duration, ve=duration+.2, dur=0., cue_start=duration, cue_end=duration+.2, snapped=False))
+    align._settle(seq)
+    blocks, _ = align.plan_blocks(seq, min_speed, late)
+    edges = [(round(b["A"]*US), round(min(duration,b["B"])*US),
+              round((min(duration,b["B"])-b["A"])*b["f"]*US))
+             for b in blocks if min(duration,b["B"])-b["A"] >= .04]
+    tmap = align.TimeMap(*(list(v) for v in zip(*edges))) if edges else align.TimeMap([],[],[])
+    clip_end = round(duration*US)
+    cur = 0
+    items = []
+    for a,b,n in edges:
+        if a>cur:
+            items.append((cur,a,1.))
+        items.append((a,b,(b-a)/n))
+        cur=b
+    if cur<clip_end:
+        items.append((cur,clip_end,1.))
+    pos, end, pushed = {}, 0., 0
+    for p in c:
+        mapped = tmap(round(p["start"]*US))/US
+        start = max(mapped,end + align.GAP if pos else 0.)
+        pushed += start-mapped > late+.05
+        end = start+p["dur"]
+        pos[p["n"]] = start
+    cues = [dict(start=pos[p["n"]],
+                 end=min(max(pos[p["n"]]+p["dur"],tmap(round(min(p["end"],duration)*US))/US),
+                         pos[c[k+1]["n"]] if k+1<len(c) else max(end,tmap(clip_end)/US)),
+                 text=p["text"]) for k,p in enumerate(c)]
+    return dict(positions=pos,cues=cues,items=items,stretched=len(edges),
+                duration=tmap(clip_end)/US,voice_end=end,pushed=pushed)
+
+
+def finish(source, info, plan, folder, progress, cancel):
+    """Produce a local aligned picture asset only when any video timing changed."""
+    w,h=info["size"]
+    if not plan["stretched"]:
+        return source, info
+    fps=info["fps"]
+    w,h=w-w%2,h-h%2
+    target=os.path.join(folder,"Video-da-can.mp4")
+    items=[dict(path=source,ss=a,sd=b-a,ts=round(start*US),te=round((start+(b-a)/US/speed)*US),
+                eff=speed,tone=False,vol=1.) 
+           for (a,b,speed),start in _at(plan["items"])]
+    progress(90,"Đang căn hình theo lời…")
+    done=gop.render_video(items,target,w,h,fps,{source:info["audio"]},
+                          progress=lambda p: progress(90+.085*p,"Đang căn hình theo lời… %d%%" % p),cancel=cancel)
+    return target,{"size":(w,h),"dur":done["dur_us"]/US,"audio":done["audio"],"fps":fps}
+
+
+def _at(items):
+    t=0.
+    for a,b,speed in items:
+        yield (a,b,speed),t
+        t+=(b-a)/US/speed
+
+
+def write_draft(folder, video, info, voice, voice_end, cues, source_gain, gain):
+    import json
+    w,h=info["size"]
+    size="1080 × 1920" if h>w else ("1080 × 1080" if w==h else "1920 × 1080")
+    fps=min((24,25,30,60),key=lambda x:abs(x-info.get("fps",30.)))
+    doc=dict(version=1,size=size,fps=fps,source_gain=edit_render.clamp(source_gain,0,2),
+             clips=[dict(path=os.path.abspath(video),**{"in":0.,"out":info["dur"]},max=info["dur"],audio=info["audio"])],
+             audio=[dict(kind="audio",path=os.path.abspath(voice),start=0.,end=voice_end,raw=voice_end,
+                         gain=edit_render.clamp(gain,0,2),speed=1.,pitch=False)],
+             layers=[dict(kind="text",text=c["text"],start=c["start"],end=c["end"],x=.5,y=.86,font="Be Vietnam Pro",
+                          font_file="@Be Vietnam Pro",look=edit_render.LOOKS[0],size=.048) for c in cues])
+    f=Path(folder)/"Ban-dung-da-can.autoedit.json"
+    tmp=f.with_suffix(".part")
+    tmp.write_text(json.dumps(doc,ensure_ascii=False,indent=1),encoding="utf8")
+    os.replace(tmp,f)
+    return str(f)

@@ -801,14 +801,35 @@ class Page(tk.Frame):
                 os.replace(tmp,target);self.dirty=False;return True
             except Exception as e:self.err(e)
         return False
+    def _load_path(self, path):
+        d=json.loads(Path(path).read_text(encoding="utf-8"))
+        if d.get("version")!=1 or d.get("size") not in core.SIZES or not all(isinstance(d.get(k),list) for k in ("audio","clips","layers")):
+            raise ValueError("Bản dựng không đúng định dạng.")
+        self.play_start=None
+        self.suggestions=[];self.suggest_source=None;self.frame_key=None;self.frame=None
+        self.p=d;self.undo=[];self.dirty=False;self.t=0.;self.tzoom=1.;self.tleft=0.;self.sel=None
+        self.res.set(d["size"]);self.fps.set(str(d["fps"]));self.refresh()
+
+    def open_aligned_draft(self, path):
+        if self.rendering or self.scan_token or (self.dirty and not messagebox.askyesno(
+                "Bản dựng chưa lưu", "Mở bản vừa căn và bỏ thay đổi chưa lưu của bản đang mở?\nBấm Không nếu muốn lưu bản cũ trước.", parent=self)):
+            self.message.set("Bản dựng đã căn được lưu riêng: "+str(path))
+            return False
+        try:
+            self._load_path(path)
+            self.message.set("Đã mở video, giọng và phụ đề đã căn. Chỉnh tiếp hoặc bấm Xuất MP4.")
+            return True
+        except Exception as e:
+            self.err(e)
+            return False
+
     def load(self):
+        if self.rendering or self.scan_token:
+            return self.err("Chờ xong việc đang chạy trước khi mở bản dựng khác.")
         if self.dirty and not messagebox.askyesno("Bản dựng chưa lưu","Bỏ thay đổi chưa lưu và mở bản khác?",parent=self):return
         p=self.ask_paths("Mở bản dựng",{".autoedit.json"})
         if p:
-            try:
-                d=json.loads(Path(p).read_text(encoding="utf-8"))
-                if d.get("version")!=1 or d.get("size") not in core.SIZES or not all(isinstance(d.get(k),list) for k in ("audio","clips","layers")):raise ValueError("Bản dựng không đúng định dạng.")
-                self.p=d;self.undo=[];self.dirty=False;self.t=0.;self.tzoom=1.;self.tleft=0.;self.sel=None;self.res.set(d["size"]);self.fps.set(str(d["fps"]));self.refresh()
+            try:self._load_path(p)
             except Exception as e:self.err(e)
     def export(self):
         if self.rendering:return

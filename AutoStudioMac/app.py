@@ -52,6 +52,7 @@ def _boot(pct, text):
 _boot(6, "Đang nạp thư viện…")
 import appinfo, suite, tabs, audio, textplan, jobs, projects, conwin, align, gop, tools, voicefx, blurfx, blurui, speakers, engine as eng
 _boot(22, "Đang nạp công cụ…")
+import local_align
 import looks as L, substyle, donate, licensing, licensepage, themepage      # licensepage: tab Ban quyen (nap qua tabs.py) - import tinh de Nuitka dong goi
 import exitdlg, procutil                                          # hop thoai «Thoat han» khi bam X + tat het tien trinh con
 import splash                                                     # thanh Loading (man hinh khoi dong, tam che «Dang tai…» khi mo tab, o bao tai model)
@@ -67,7 +68,7 @@ APP_DIR = audio.APP_DIR
 SETTINGS = os.path.join(DATA, "settings.json")
 LANG_NAMES = {"vi-VN": "Tiếng Việt", "en-US": "Tiếng Anh (Mỹ)", "ja-JP": "Tiếng Nhật", "zh-CN": "Tiếng Trung", "es-ES": "Tiếng Tây Ban Nha", "th-TH": "Tiếng Thái",
               "id-ID": "Tiếng Indonesia", "pt-BR": "Tiếng Bồ Đào Nha (Brazil)", "fr-FR": "Tiếng Pháp", "de-DE": "Tiếng Đức", "ko-KR": "Tiếng Hàn"}
-MODES = [("insert", "Chèn vào project đã chọn"), ("new", "Tạo project mới"), ("none", "Chỉ xuất file audio"), ("edit", "Chuyển sang Edit video")]
+MODES = [("insert", "Chèn vào project đã chọn"), ("new", "Tạo project mới"), ("none", "Chỉ xuất file audio"), ("edit", "Tự căn → Edit video")]
 XL_MODES = [("both", "Chữ + giọng"), ("audio", "Chỉ giọng"), ("text", "Chỉ chữ")]
 XL_HINT = {"both": "Đọc giọng và thêm phụ đề (chữ) từ SRT vào project.", "audio": "Chỉ đọc giọng, không thêm chữ.",
            "text": "Chỉ thêm phụ đề (chữ) từ SRT — KHÔNG đọc giọng, không cần mạng / ffmpeg."}
@@ -767,7 +768,7 @@ class App(tk.Tk):
 
     def build_page_srt(self, pg):
         # ---- 1: tep SRT + project
-        p = card(pg, 1, "Tệp SRT & project CapCut", "chọn tệp SRT → bấm ảnh bìa project để chọn")
+        p = card(pg, 1, "Tệp SRT & video", "chọn SRT và video gốc để làm ngay trong AutoStudio")
         r = tk.Frame(p, bg=PANEL)
         r.pack(fill="x")
         label(r, "Tệp SRT", MUTED).pack(side="left")
@@ -776,6 +777,14 @@ class App(tk.Tk):
         Btn(r, "📂  Chọn SRT", self.pick_srt, kind="soft", pady=5).pack(side="left")
         self.srt_info = label(p, "", MUTED, FONTS)
         self.srt_info.pack(anchor="w", pady=(4, 0))
+        r = tk.Frame(p, bg=PANEL)
+        r.pack(fill="x", pady=(8, 0))
+        label(r, "Video gốc", MUTED).pack(side="left")
+        self.v_local_video = tk.StringVar()
+        self.rentry(r, self.v_local_video).pack(side="left", fill="x", expand=True, padx=8)
+        Btn(r, "📂  Chọn video", self.pick_local_video, kind="soft", pady=5).pack(side="left")
+        label(p, "Không qua project CapCut: chọn SRT + video → mục 3, bấm «Tạo giọng, tự căn → Edit».",
+              MUTED, FONTS).pack(anchor="w", pady=(4, 0))
         self.build_duo(p)
 
         r = tk.Frame(p, bg=PANEL)
@@ -883,7 +892,7 @@ class App(tk.Tk):
                  "Muốn bỏ lớp che: 🗑 Xóa text & audio TTS ở mục 4.", MUTED, FONTS, wraplength=980, justify="left").pack(anchor="w", pady=(6, 0))
 
         # ---- 3: tao giong + chen vao project
-        p = card(pg, 3, "Tạo giọng & chèn vào project", "chỉ THÊM audio / chữ — KHÔNG sửa video")
+        p = card(pg, 3, "Tạo giọng và chuẩn bị video", "tự căn trong AutoStudio hoặc dùng project CapCut như cũ")
         r = tk.Frame(p, bg=PANEL)
         r.pack(fill="x")
         label(r, "Cách làm", MUTED, width=10, anchor="w").pack(side="left")
@@ -897,6 +906,7 @@ class App(tk.Tk):
         self.lbl_xl = label(r, "", MUTED, FONTS)
         self.lbl_xl.pack(side="left", padx=12)
         self.v_xl.trace_add("write", lambda *a: self.update_xl())
+        self.v_mode.trace_add("write", lambda *a: self.update_xl())
         self.update_xl()
         r = tk.Frame(p, bg=PANEL)
         r.pack(fill="x", pady=(12, 0))
@@ -921,15 +931,16 @@ class App(tk.Tk):
         r.pack(fill="x", pady=(14, 0))
         self.go2 = Btn(r, "▶   Tạo giọng cho tệp SRT", self.start_srt, kind="primary", padx=22, pady=9)
         self.go2.pack(side="left")
-        label(r, "Chỉ thêm audio / chữ vào project, video giữ NGUYÊN như bạn đã đưa vào.", GREEN, FONTS).pack(side="left", padx=14)
+        self.go_local = Btn(r, "🎯  Tạo giọng, tự căn → Edit", self.start_srt_local, kind="violet", padx=14, pady=9)
+        self.go_local.pack(side="left", padx=8)
         Btn(r, "📂  Mở thư mục", self.open_srt_dir, kind="soft", pady=9).pack(side="right")
         Btn(r, "🧹  Xóa cache giọng + log", self.clear_tts_cache, kind="soft", pady=9).pack(side="right", padx=(0, 8))
-        self.lane_btns["srt"] = [self.go2]
+        self.lane_btns["srt"] = [self.go2, self.go_local]
         self.strips["srt"] = Strip(p, ST_SRT, LANES["srt"][1], lambda: self.stop_lane("srt"))
         self.strips["srt"].pack(fill="x", pady=(12, 0))
 
         # ---- 4: tu can chinh video (CHI khi bam nut)
-        p = card(pg, 4, "Tự căn chỉnh video theo lời đọc", "chỉ chạy khi BẠN bấm nút — “Tạo giọng” không tự căn chỉnh")
+        p = card(pg, 4, "Thiết lập căn chỉnh & thao tác project CapCut", "giới hạn tốc độ và độ trễ cũng dùng khi tự căn trong AutoStudio")
         r = tk.Frame(p, bg=PANEL)
         r.pack(fill="x")
         label(r, "Video chậm nhất (×)", MUTED).pack(side="left")
@@ -1456,7 +1467,12 @@ class App(tk.Tk):
         messagebox.showinfo("Kiểm tra «Thay đổi cao độ âm thanh»", "Project «%s»\n\n%s\n\n(Đọc từ file project trên đĩa. Nếu bạn vừa bật tay trong CapCut, hãy đóng/lưu project rồi kiểm tra lại.)" % (proj["name"], rep), parent=self)
 
     def update_xl(self):
-        self.lbl_xl.configure(text=XL_HINT.get(self.v_xl.get(), ""))
+        if self.v_mode.get() == "edit":
+            self.lbl_xl.configure(text={"both":"Đưa giọng + phụ đề đã căn sang Edit.",
+                                        "audio":"Đưa video + giọng, không thêm phụ đề.",
+                                        "text":"Tự căn cần tạo giọng. Chọn Chữ + giọng hoặc Chỉ giọng."}.get(self.v_xl.get(),""))
+        else:
+            self.lbl_xl.configure(text=XL_HINT.get(self.v_xl.get(), ""))
 
     # ------------------------------------------------------------ cau hinh: nho moi cai dat
     def load_cfg(self):
@@ -2195,6 +2211,23 @@ class App(tk.Tk):
             return None
         return proj
 
+    def pick_local_video(self):
+        path = filedialog.askopenfilename(parent=self, title="Chọn video gốc để tự căn",
+                                         filetypes=[("Video", "*.mp4 *.mov *.mkv *.m4v *.webm *.avi *.mts *.ts"),
+                                                    ("Tất cả tệp", "*.*")])
+        if path:
+            self.v_local_video.set(path)
+
+    def start_srt_local(self):
+        self.v_mode.set("edit")
+        self.start_srt()
+
+    def open_local_draft(self, path):
+        self.show_tab("edit")
+        view = self.views.get("edit")
+        if self.tab == "edit" and view and view.page:
+            view.page.open_aligned_draft(path)
+
     def start_srt(self):
         srt = self.v_srt.get().strip()
         if not srt or not os.path.isfile(srt):
@@ -2205,6 +2238,14 @@ class App(tk.Tk):
             messagebox.showinfo("SRT trống", "Tệp SRT không có dòng nào đọc được.")
             return
         mode, xl = self.v_mode.get(), self.v_xl.get()
+        source = self.v_local_video.get().strip() if mode == "edit" else ""
+        if mode == "edit":
+            if not os.path.isfile(source):
+                messagebox.showinfo("Chưa chọn video", "Bấm «Chọn video» ở mục 1 để tự căn trong AutoStudio.", parent=self)
+                return
+            source = os.path.abspath(source)
+            local_min = fnum(self.v_minv, .1, .1, .95)
+            local_late = fnum(self.v_late, 0., 0., 5.)
         want_audio = xl in ("both", "audio")                 # "Chi chu" = khong doc giong
         if not want_audio and mode in ("none", "edit"):
             messagebox.showinfo("“Chỉ chữ” cần project", "“Chỉ chữ” thêm phụ đề vào project CapCut nên cần chọn “Chèn vào project đã chọn” hoặc “Tạo project mới”.\n"
@@ -2324,6 +2365,11 @@ class App(tk.Tk):
 
         def fn(job):
             try:
+                if mode == "edit":
+                    job.prog(2, "Đang kiểm tra video gốc và mốc SRT…")
+                    media = local_align.probe(source)
+                    local_align.check_cues(cues, media["dur"])
+                    o["local_layout"] = lambda placements: local_align.plan(placements, media["dur"], local_min, local_late)
                 if spk is not None:
                     job.log("Lồng tiếng hai người: " + speakers.summary(spk))
                 r = jobs.run_srt(job.engine, cues, vmain or c["voice"], c["rate"], out_dir, base, o, job.prog, job.cancel, None)
@@ -2358,10 +2404,15 @@ class App(tk.Tk):
                     pth = projects.create_project(drafts, srt_name + " TTS", pieces, srt_norm, subs, log=job.log, sub=sub_style, vfx=c.get("vfx"), tvol=vol_t, issues=issues)
                     msg += "\nĐã tạo project mới: %s. KHÔNG xóa thư mục: %s" % (os.path.basename(pth), r["dir"])
             if mode == "edit":
-                edit_cues = [dict(start=x["start"], end=x["end"], text=x["text"]) for x in cues] if xl == "both" else None
-                # No manipulation of CapCut drafts, and no CapCut-only filter is claimed in local export.
-                job.call(lambda: self.send_to_edit(r["mix"], edit_cues, svol, vol_t))
-                msg += "\nĐã gửi giọng và phần chữ đã chọn sang Edit video."
+                timing = r["local"]
+                picture, info = local_align.finish(source, media, timing, r["dir"], job.prog, job.cancel)
+                draft = local_align.write_draft(r["dir"], picture, info, r["mix"], timing["voice_end"],
+                                                timing["cues"] if xl == "both" else [], projects.db_to_vol(db_s), vol_t)
+                job.prog(99, "Đang mở bản dựng trong Edit…")
+                job.call(lambda: self.open_local_draft(draft))
+                msg += "\nĐã căn %d đoạn hình; câu đọc không đè nhau. Video gốc giữ nguyên.\nBản dựng: %s" % (timing["stretched"], draft)
+                if timing["pushed"]:
+                    msg += "\n⚠ %d câu phải lùi thêm do chạm giới hạn làm chậm." % timing["pushed"]
             if mode in ("none", "edit") and c.get("vfx"):
                 msg += "\n(Hiệu ứng giọng chỉ áp khi chèn vào project CapCut — file audio này là giọng gốc.)"
             if st["failed"]:
@@ -2379,6 +2430,9 @@ class App(tk.Tk):
 
     # ------------------------------------------------------------ tu can chinh audio
     def start_align(self):
+        if self.v_mode.get() == "edit":
+            self.start_srt_local()
+            return
         """Bam la LAM LUON, khong hoi gi (project luon duoc sao luu; nut 🗑 tra video ve nhu cu)."""
         proj = self.need_project("căn chỉnh", ask_running=False)
         if proj is None or not self.proj_free(proj, "căn chỉnh"):
@@ -2673,13 +2727,30 @@ if __name__ == "__main__":
         try:
             root.update_idletasks()
             assert root.tab == "tts" and "edit" in root.nav
+            assert hasattr(root, "v_local_video") and hasattr(root, "go_local")
             assert abs(float(root.cfg["rate"]) - 1.17) < 1e-9
             root.show_tab("edit")
             root.update_idletasks()
             assert root.tab == "edit" and len(root.views["edit"].page.tiles) == 12
+            fixture = os.environ.get("AUTOSTUDIO_SMOKE_LOCAL_VIDEO")
+            if fixture:
+                assert os.path.isfile(fixture)
+                result_folder = os.path.dirname(sys.argv[2])
+                voice = os.path.join(result_folder, "voice-fixture.wav")
+                import wave
+                with wave.open(voice, "wb") as wf:
+                    wf.setparams((1, 2, 24000, 0, "NONE", "not compressed"))
+                    wf.writeframes(bytes(48000))
+                draft = local_align.write_draft(result_folder, fixture, {"size":(320,180),"dur":4.,"audio":False,"fps":25.},
+                                                voice, 1., [{"start":0.,"end":1.,"text":"Câu thử"}], .25, 1.)
+                root.open_local_draft(draft)
+                root.update_idletasks()
+                page = root.views["edit"].page
+                assert len(page.p["clips"]) == len(page.p["audio"]) == len(page.p["layers"]) == 1
+                assert page.p["layers"][0]["text"] == "Câu thử"
             with open(sys.argv[2], "w", encoding="utf-8") as report:
                 json.dump({"version": appinfo.VERSION, "tab": root.tab,
-                           "retained_rate": root.cfg["rate"], "window": root.title()}, report)
+                           "retained_rate": root.cfg["rate"], "local_video": bool(fixture), "window": root.title()}, report)
         finally:
             root.destroy()
         sys.exit(0)

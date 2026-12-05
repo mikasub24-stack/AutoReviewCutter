@@ -22,7 +22,9 @@ class RouteTests(unittest.TestCase):
         tabs=(ROOT/"tabs.py").read_text(encoding="utf8")
         self.assertIn('Tool("edit",',tabs)
         self.assertIn('self.start_text(False, to_edit=True)',app)
-        self.assertIn('self.send_to_edit(r["mix"], edit_cues, svol, vol_t)',app)
+        self.assertIn('self.open_local_draft(draft)',app)
+        self.assertIn('self.start_srt_local',app)
+        self.assertIn('local_align.finish(source, media, timing',app)
         self.assertIn('o["clips"] = mode in ("insert", "new")',app)
         for f in ("edit_tab.py","edit_render.py"):
             code=(ROOT/f).read_text(encoding="utf8")
