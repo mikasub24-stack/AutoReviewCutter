@@ -14,6 +14,7 @@ import theme as T
 # Mau + chu lay tu theme.py (dung chung voi cac tab khac, doi o tab «Giao dien» la Edit doi theo)
 BG=T.BG; PANEL=T.PANEL; PANEL2=T.PANEL2; INPUT=T.INPUT; WHITE=T.TEXT; MUTED=T.MUTED; MINT=T.ACCENT; BORDER=T.BORDER
 UI=osx.UI
+TL_X=96                        # be rong cot ten hang cua timeline (px)
 FONT=T.FONT; FONTB=T.FONTB; FONTS=T.FONTS; CAPTION=(UI,10,"bold")
 KINDS={"blur":"Che mờ","image":"Ảnh / logo","text":"Chữ / SRT","audio":"Âm thanh"}
 
@@ -46,13 +47,14 @@ class Page(tk.Frame):
         style=ttk.Style(self)
         style.configure("Edit.Horizontal.TScale",background=T.ACCENT,troughcolor=INPUT,bordercolor=BORDER,lightcolor=T.ACCENT,darkcolor=T.ACCENT,gripcount=0)
         style.map("Edit.Horizontal.TScale",background=[("active",T.ACCENT_H)])
-        title=tk.Frame(self,bg=BG);title.pack(fill="x",padx=12,pady=(8,2))
-        titles=tk.Frame(title,bg=BG);titles.pack(side="left")
-        tk.Label(titles,text="Edit video",font=T.FONTH,bg=BG,fg=WHITE,anchor="w").pack(anchor="w")
-        tk.Label(titles,text="giọng TTS · phụ đề · logo · xuất MP4 ngay trong Auto Studio",font=FONTS,bg=BG,fg=MUTED,anchor="w").pack(anchor="w")
+        # Khung xem la thu quan trong nhat: tieu de + mo ta chung mot dong, lề gon, bot rong thu vien / thuoc tinh de khung xem to hon.
+        self.lib_w,self.insp_w=(176,272) if self.winfo_screenheight()<900 else (200,300)
+        title=tk.Frame(self,bg=BG);title.pack(fill="x",padx=12,pady=(5,1))
+        tk.Label(title,text="Edit video",font=T.FONTH,bg=BG,fg=WHITE,anchor="w").pack(side="left")
+        tk.Label(title,text="giọng TTS · phụ đề · logo · xuất MP4 ngay trong Auto Studio",font=FONTS,bg=BG,fg=MUTED,anchor="w").pack(side="left",padx=(12,0),pady=(6,0))
         self.frame_info=tk.Label(title,bg=BG,fg=MUTED,font=FONTS);self.frame_info.pack(side="right",anchor="s",pady=(0,3))
-        bar=tk.Frame(self,bg=PANEL,highlightbackground=BORDER,highlightthickness=1);bar.pack(fill="x",padx=10,pady=(2,6))
-        head=tk.Frame(bar,bg=PANEL);head.pack(fill="x",padx=8,pady=6)
+        bar=tk.Frame(self,bg=PANEL,highlightbackground=BORDER,highlightthickness=1);bar.pack(fill="x",padx=10,pady=(1,4))
+        head=tk.Frame(bar,bg=PANEL);head.pack(fill="x",padx=8,pady=4)
         sep=lambda:tk.Frame(head,bg=BORDER,width=1).pack(side="left",fill="y",padx=7,pady=2)
         self._button(head,"⚡ Xuất MP4",self.export,accent=True).pack(side="right",padx=2)
         self._menu(head,"Tệp",[("Mở bản dựng…",self.load),("Lưu bản dựng…",self.save),("Khung hình và FPS…",self.canvas_settings),("Âm lượng video…",self.source_gain)]).pack(side="left",padx=2)
@@ -60,7 +62,7 @@ class Page(tk.Frame):
         self._button(head,"＋ Video",self.add_video).pack(side="left",padx=2)
         self._button(head,"＋ Ảnh / logo",self.add_image).pack(side="left",padx=2)
         T.Btn(head,"✨ Nhãn dán",self.open_stickers,kind="violet",padx=12,pady=5,font=T.FONTB).pack(side="left",padx=2)
-        self._menu(head,"＋ Lớp",[("Thêm chữ",self.add_text),("Thêm vùng che mờ",self.add_blur),("Thêm âm thanh",self.add_audio),("Nhập giọng từng câu (thư mục Lồng tiếng)…",self.import_pieces),("Nhập phụ đề SRT",self.add_srt),("Phụ đề tự động từ lời nói (video / audio đang chọn)…",self.auto_subs)]).pack(side="left",padx=2)
+        self._menu(head,"＋ Lớp",[("Thêm chữ",self.add_text),("Thêm vùng che mờ",self.add_blur),("Đặt chữ phụ đề lên vùng che mờ",self.subs_on_blur),("Thêm âm thanh",self.add_audio),("Nhập giọng từng câu (thư mục Lồng tiếng)…",self.import_pieces),("Nhập phụ đề SRT",self.add_srt),("Phụ đề tự động từ lời nói (video / audio đang chọn)…",self.auto_subs)]).pack(side="left",padx=2)
         sep()
         self.scan_button=self._button(head,"Dò sub",self.scan_subs);self.scan_button.pack(side="left",padx=2)
         self.align_button=self._button(head,"🎯 Tự căn audio",self.auto_align);self.align_button.pack(side="left",padx=2)
@@ -71,7 +73,7 @@ class Page(tk.Frame):
         tk.Label(self.ocrbar,text="Đề xuất che mờ",bg=PANEL,fg=MINT,font=FONTB,padx=9,pady=3).pack(side="left")
         self.accept_button=self._button(self.ocrbar,"Áp dụng",self.accept_suggestions);self.accept_button.pack(side="left",padx=2)
         self.drop_button=self._button(self.ocrbar,"Bỏ",self.drop_suggestions);self.drop_button.pack(side="left",padx=2)
-        tk.Label(self,textvariable=self.message,bg=BG,fg=MUTED,font=FONTS,anchor="w",justify="left").pack(side="bottom",fill="x",padx=12,pady=(3,6))
+        tk.Label(self,textvariable=self.message,bg=BG,fg=MUTED,font=FONTS,anchor="w",justify="left").pack(side="bottom",fill="x",padx=12,pady=(2,4))
         self.dock=tk.PanedWindow(self,orient=tk.VERTICAL,bd=0,bg=BG,sashwidth=8,sashrelief="flat",opaqueresize=True)
         self.dock.pack(fill="both",expand=True,padx=10,pady=(1,1))
         self.make_workarea()
@@ -124,9 +126,9 @@ class Page(tk.Frame):
         if str(item) in tuple(map(str,self.sides.panes())):
             self.sides.forget(item)
         elif which=="media":
-            self.sides.add(item,minsize=120,width=200,stretch="never",before=self.writer)
+            self.sides.add(item,minsize=120,width=self.lib_w,stretch="never",before=self.writer)
         else:
-            self.sides.add(item,minsize=240,width=300,stretch="never",after=self.writer)
+            self.sides.add(item,minsize=240,width=self.insp_w,stretch="never",after=self.writer)
     def focus_layout(self):
         for item in (self.media,self.inspector):
             if str(item) in tuple(map(str,self.sides.panes())):self.sides.forget(item)
@@ -137,8 +139,8 @@ class Page(tk.Frame):
         self.dock.sash_place(0,0,max(120,self.dock.winfo_height()-self.bay_h))
         total=self.sides.winfo_width()
         if total>700:
-            self.sides.sash_place(0,200,0)
-            self.sides.sash_place(1,max(470,total-308),0)
+            self.sides.sash_place(0,self.lib_w,0)
+            self.sides.sash_place(1,max(470,total-self.insp_w-8),0)
     def canvas_settings(self):
         w=tk.Toplevel(self);w.title("Khung hình và FPS");w.transient(self.winfo_toplevel());w.configure(bg=BG)
         a=tk.StringVar(w,self.p["size"]);b=tk.StringVar(w,str(self.p["fps"]))
@@ -152,9 +154,9 @@ class Page(tk.Frame):
     def make_workarea(self):
         main=self.sides=tk.PanedWindow(self.dock,orient=tk.HORIZONTAL,bd=0,bg=BG,sashwidth=8,sashrelief="flat",opaqueresize=True)
         self.dock.add(main,minsize=155,stretch="always")
-        self.media=tk.Frame(main,bg=PANEL,width=200,highlightbackground=BORDER,highlightthickness=1)
+        self.media=tk.Frame(main,bg=PANEL,width=self.lib_w,highlightbackground=BORDER,highlightthickness=1)
         self.media.pack_propagate(False)
-        main.add(self.media,minsize=120,width=200,stretch="never")
+        main.add(self.media,minsize=120,width=self.lib_w,stretch="never")
         tk.Label(self.media,text="THƯ VIỆN DỰNG",font=CAPTION,anchor="w",bg=PANEL,fg=MINT).pack(fill="x",padx=12,pady=(11,1))
         self.media_hint=tk.Label(self.media,text="",anchor="w",bg=PANEL,fg=MUTED,font=FONTS)
         self.media_hint.pack(fill="x",padx=12,pady=(0,6))
@@ -166,13 +168,13 @@ class Page(tk.Frame):
         self.media_list.bind("<<TreeviewSelect>>",self.choose_media)
         self.media_stamp=None
         tk.Label(self.media,text="Z / X   Giãn / thu timeline\nS   Tách clip\nCtrl+Z   Hoàn tác",justify="left",anchor="w",bg=PANEL,fg=MUTED,font=FONTS).pack(fill="x",padx=12,pady=(5,9))
-        shell=self.inspector=tk.Frame(main,bg=PANEL,width=300,highlightbackground=BORDER,highlightthickness=1)
+        shell=self.inspector=tk.Frame(main,bg=PANEL,width=self.insp_w,highlightbackground=BORDER,highlightthickness=1)
         tk.Label(shell,text="THUỘC TÍNH LỚP",bg=PANEL,fg=MINT,anchor="w",font=CAPTION).pack(fill="x",padx=12,pady=(11,0))
         writer=self.writer=tk.Frame(main,bg=PANEL,highlightbackground=BORDER,highlightthickness=1)
         main.add(writer,minsize=215,stretch="always")
-        main.add(shell,minsize=240,width=300,stretch="never")
+        main.add(shell,minsize=240,width=self.insp_w,stretch="never")
         hd=tk.Frame(writer,bg=PANEL);hd.pack(fill="x")
-        tk.Label(hd,text="KHUNG XEM",bg=PANEL,fg=MINT,font=CAPTION,padx=12,pady=8).pack(side="left")
+        tk.Label(hd,text="KHUNG XEM",bg=PANEL,fg=MINT,font=CAPTION,padx=12,pady=4).pack(side="left")
         tk.Label(hd,text="kéo lớp trực tiếp trong khung · kéo vách để nới khung",bg=PANEL,fg=MUTED,font=FONTS).pack(side="left")
         self.preview=tk.Canvas(writer,bg=INPUT,highlightthickness=0,width=325,height=188)
         self.preview.pack(fill="both",expand=True)
@@ -242,7 +244,7 @@ class Page(tk.Frame):
         self.apply_button=self._button(self.inspect_actions,"Lưu",self.apply);self.apply_button.pack(side="left",padx=1)
         self.all_button=self._button(self.inspect_actions,"Áp cả bài",self.preset_all,accent=True)
         self._more_menu=self._new_menu()
-        self.more=T.Btn(self.inspect_actions,"⋯",lambda:self._popup(self._more_menu,self.more),kind="soft",padx=10,pady=4,font=FONT)
+        self.more=self._button(self.inspect_actions,"Thêm ▾",lambda:self._popup(self._more_menu,self.more))
         self.more.pack(side="right",padx=1)
         self.bind_inspector_wheel(self.scroll_view)
     def fit_inspector(self,event=None):
@@ -403,7 +405,7 @@ class Page(tk.Frame):
         s=simpledialog.askstring("Chữ mới","Nhập chữ cần hiển thị:",parent=self)
         if s:self.layer("text",dict(text=s,font="Be Vietnam Pro",font_file="@Be Vietnam Pro",look=core.LOOKS[0],x=.5,y=.86,size=.06))
     def add_blur(self):
-        self.layer("blur",dict(x=.5,y=.88,w=.85,h=.12,strength=16))
+        self.layer("blur",dict(x=core.SUB_X,y=core.SUB_Y,w=.85,h=.12,strength=16))
     def add_audio(self):
         p=self.ask_paths("Chọn giọng hoặc nhạc",{".wav",".mp3",".aac",".m4a",".flac",".ogg"})
         if p:
@@ -419,7 +421,17 @@ class Page(tk.Frame):
         if cues:self.cue_layers(cues)
         self.refresh();self.message.set("Đã thêm giọng"+(" và phụ đề" if cues else "")+"; chọn clip video nếu chưa có hình.")
     def cue_layers(self,cues):
-        self.p["layers"].extend(dict(kind="text",text=c["text"],start=c["start"],end=c["end"],x=.5,y=.86,font="Be Vietnam Pro",font_file="@Be Vietnam Pro",look=core.LOOKS[0],size=.048) for c in cues)
+        new=[dict(kind="text",text=c["text"],start=c["start"],end=c["end"],x=core.SUB_X,y=core.SUB_Y,font="Be Vietnam Pro",font_file="@Be Vietnam Pro",look=core.LOOKS[0],size=.048,sub=True) for c in cues]
+        self.p["layers"].extend(new)
+        return core.place_on_blur(self.p["layers"],new)       # da co vung che mo thi phu de moi hien tren do
+    def subs_on_blur(self):
+        """＋ Lớp → «Đặt chữ phụ đề lên vùng che mờ»: SRT hiện đúng chỗ đã che sub cứng của video."""
+        if not any(l["kind"]=="blur" for l in self.p["layers"]):
+            return self.message.set("Chưa có vùng che mờ: bấm «Dò sub» hoặc ＋ Lớp → Thêm vùng che mờ, rồi đặt chữ lên đó.")
+        if not any(l["kind"]=="text" for l in self.p["layers"]):
+            return self.message.set("Chưa có chữ phụ đề: thêm SRT hoặc dùng phụ đề tự động trước.")
+        self.checkpoint();n=core.place_on_blur(self.p["layers"]);self.refresh()
+        self.message.set(f"Đã đặt {n} dòng chữ lên vùng che mờ. Chữ luôn nằm trên vùng mờ khi xem và xuất.")
     def add_srt(self):
         p=self.ask_paths("Chọn phụ đề",{".srt"})
         if p:
@@ -592,8 +604,11 @@ class Page(tk.Frame):
         self.suggestions=[];self.suggest_source=None
         self.ocrbar.pack_forget()
         self.sel=("layers",first)
+        # phu de da them truoc ma chua ai keo di (van o cho mac dinh) thi dat len vung che vua them
+        fresh=[t for t in self.p["layers"] if t["kind"]=="text" and t.get("sub") and (t.get("x"),t.get("y"))==(core.SUB_X,core.SUB_Y)]
+        moved=core.place_on_blur(self.p["layers"],fresh) if fresh else 0
         self.refresh()
-        self.message.set(f"Đã thêm {count} đoạn mờ. Kéo chỉnh từng vùng hoặc bấm Hoàn tác.")
+        self.message.set(f"Đã thêm {count} đoạn mờ"+(f" và đặt {moved} dòng phụ đề lên đó" if moved else "")+". Kéo chỉnh từng vùng hoặc bấm Hoàn tác.")
     def source_gain(self):
         f=simpledialog.askfloat("Âm gốc","Âm lượng video (0 tắt; 1 nguyên gốc; tối đa 2):",minvalue=0,maxvalue=2,initialvalue=self.p["source_gain"],parent=self)
         if f is not None:self.checkpoint();self.p["source_gain"]=f
@@ -1021,12 +1036,13 @@ class Page(tk.Frame):
         q=self.timeline; q.delete("all");self._tl_photos=[]
         total,span=self._t_window()
         Wd=max(q.winfo_width(),200)
-        lay=TLm.lane_layout(max(q.winfo_height(),120));bottom=lay[-1][0]+lay[-1][1]
-        width=max(50,Wd-92);self.tscale=width/span
-        origin=self.tleft;edge=82+width
-        px=lambda seconds:82+(seconds-origin)*self.tscale
+        _,audio_rows=TLm.stack_rows([(o["start"],o["end"]) for o in self.p["audio"]],3)
+        lay=TLm.lane_layout(max(q.winfo_height(),120),audio_rows);bottom=lay[-1][0]+lay[-1][1]
+        width=max(50,Wd-TL_X-10);self.tscale=width/span
+        origin=self.tleft;edge=TL_X+width
+        px=lambda seconds:TL_X+(seconds-origin)*self.tscale
         store=self._tl_store()
-        lanes=(("▶  Video",T.BTN_BLUE),("▣  Ảnh / logo",T.mix(T.BG,T.ORANGE,.55)),("◌  Che mờ",T.mix(T.BG,T.PURPLE,.55)),("T   Chữ / SRT",T.mix(T.BG,T.VIOLET,.78)),("♪  Âm thanh",T.mix(T.BG,T.GREEN,.5)))
+        lanes=(("▶  Video",T.BTN_BLUE),("▣  Ảnh/video",T.mix(T.BG,T.ORANGE,.55)),("◌  Che mờ",T.mix(T.BG,T.PURPLE,.55)),("T   Chữ/SRT",T.mix(T.BG,T.VIOLET,.78)),("♪  Âm thanh",T.mix(T.BG,T.GREEN,.5)))
         for r,(yy,hh) in enumerate(lay):
             q.create_rectangle(0,yy-1,Wd,yy+hh,fill=INPUT if r%2==0 else PANEL,outline="")
         q.create_rectangle(0,0,Wd,13,fill=PANEL2,outline="")
@@ -1037,18 +1053,18 @@ class Page(tk.Frame):
         a=math.ceil((origin-1e-8)/tick)*tick
         while a<origin+span:
             xx=px(a)
-            if 82<=xx<=edge:
+            if TL_X<=xx<=edge:
                 q.create_line(xx,8,xx,13,fill=T.BORDER_HI);q.create_line(xx,13,xx,bottom,fill=BORDER)
                 if xx<=edge-30:q.create_text(xx+3,6,anchor="w",text=(f"{a:.2f}".rstrip("0").rstrip(".")+"s"),fill=MUTED,font=FONTS)
             a+=tick
         self.tboxes=[]
-        t_at=lambda x:origin+(x-82)/self.tscale
+        t_at=lambda x:origin+(x-TL_X)/self.tscale
         for r,(label,colour) in enumerate(lanes):
             yy,hh=lay[r]
-            q.create_rectangle(0,yy-1,80,yy+hh,fill=PANEL2,outline="")
+            q.create_rectangle(0,yy-1,TL_X-2,yy+hh,fill=PANEL2,outline="")
             q.create_rectangle(0,yy,4,yy+hh-1,fill=colour,outline="")
             q.create_text(12,yy+hh/2,text=label,anchor="w",fill=WHITE,font=FONTS)
-            q.create_line(80,yy+hh,Wd,yy+hh,fill=BORDER)
+            q.create_line(TL_X-2,yy+hh,Wd,yy+hh,fill=BORDER)
             values=[];pos=0
             if r==0:
                 for i,o in enumerate(self.p["clips"]):
@@ -1057,17 +1073,15 @@ class Page(tk.Frame):
                 values=[(("audio",i),o["start"],o["end"],Path(o["path"]).name) for i,o in enumerate(self.p["audio"])]
             else:
                 values=[(("layers",i),o["start"],o["end"],o.get("text",Path(o.get("path","Che mờ")).name)) for i,o in enumerate(self.p["layers"]) if o["kind"]==("image","blur","text")[r-1]]
-            rowmap={}
-            if r in (1,2,3) and len(values)>1:               # lop chong nhau -> chia 2 hang nho trong cung mot lan
-                ends=[-1e9,-1e9]
-                for key,a,b,s in sorted(values,key=lambda v:v[1]):
-                    row=0 if a>=ends[0]-1e-6 else 1
-                    ends[row]=max(ends[row],b);rowmap[key]=row
-            dual=any(rowmap.values())
-            rh=max(8,(hh-5)//2)
+            rowmap={};nsub=1
+            if r in (1,2,3,4) and len(values)>1:               # lop chong nhau -> chia hang nho trong cung mot lan (am thanh toi da 3 hang)
+                ids,nsub=TLm.stack_rows([(v[1],v[2]) for v in values],3 if r==4 else 2)
+                rowmap={v[0]:ids[n] for n,v in enumerate(values)}
+            dual=nsub>1
+            rh=max(7,(hh-4-(nsub-1))//nsub)
             for key,a,b,s in values:
                 if b<=origin or a>=origin+span:continue
-                x=max(82,px(a));y=min(edge,max(x+2,px(b)))
+                x=max(TL_X,px(a));y=min(edge,max(x+2,px(b)))
                 sel=key==self.sel
                 top=yy+2+(rowmap.get(key,0)*(rh+1) if dual else 0);bot=top+rh if dual else yy+hh-2
                 edge_col="#ffffff" if sel else T.mix(colour,"#ffffff",.22)
@@ -1076,9 +1090,9 @@ class Page(tk.Frame):
                 if sel:body=T.mix(body,"#ffffff",.12)
                 T.rrect(q,x,top,y,bot,3 if dual else 5,fill=body,outline=edge_col,width=2 if sel else 1)
                 text_x=x+6
-                if not dual and y-x>8:
+                if y-x>8 and (not dual or r==4):
                     o=(self.p["clips"][key[1]] if r==0 else self.p["audio"][key[1]] if r==4 else self.p["layers"][key[1]])
-                    if r==0 and store:                              # dai hinh thu nho cua clip
+                    if r==0 and store and not dual:                 # dai hinh thu nho cua clip
                         pic=Path(o["path"]).suffix.lower() in core.PICTURE
                         strip=TLm.compose_strip(store,o["path"],pic,o["in"]+(t_at(x)-a),1/self.tscale,y-x-2,bot-top-2,dur=None if pic else o.get("max"),base=(24,36,66))
                         photo=ImageTk.PhotoImage(strip);self._tl_photos.append(photo)
@@ -1089,9 +1103,9 @@ class Page(tk.Frame):
                         if pk is not None:
                             sp=max(.01,float(o.get("speed",1) or 1));cols=max(1,int((y-x-2)/2))
                             vals=TLm.wave_columns(pk,TLm.PEAK_RATE,max(0.,(t_at(x)-a)*sp),max(.01,(t_at(y)-a)*sp),cols)
-                            pts=TLm.wave_polygon(vals,x+1,(top+bot)/2+4,max(3,(bot-top)/2-8),2)
+                            pts=TLm.wave_polygon(vals,x+1,(top+bot)/2+(0 if dual else 4),max(2,(bot-top)/2-(2 if dual else 8)),2)
                             if len(pts)>=6:q.create_polygon(pts,fill=T.mix(T.GREEN,"#ffffff",.25),outline="")
-                    elif r==1 and store and y-x>26:                 # anh / nhan dan: hinh xem truoc
+                    elif r==1 and store and not dual and y-x>26:                 # anh / nhan dan: hinh xem truoc
                         im=store.thumb(o["path"],0,True)
                         if im is not None:
                             side=max(8,bot-top-4);ph=ImageTk.PhotoImage(ImageOps.contain(im,(side,side)));self._tl_photos.append(ph)
@@ -1117,9 +1131,9 @@ class Page(tk.Frame):
                 self.tboxes.append((key,x,top,y,bot,px(b)<=edge+1))
         for o in self.suggestions:
             if o["end"]>origin and o["start"]<origin+span:
-                q.create_rectangle(max(82,px(o["start"])),lay[2][0],min(edge,px(o["end"])),lay[2][0]+lay[2][1],outline=T.ORANGE,dash=(4,3))
+                q.create_rectangle(max(TL_X,px(o["start"])),lay[2][0],min(edge,px(o["end"])),lay[2][0]+lay[2][1],outline=T.ORANGE,dash=(4,3))
         xx=px(self.t)
-        if 82<=xx<=edge:
+        if TL_X<=xx<=edge:
             q.create_line(xx,2,xx,bottom+2,fill=T.ACCENT_H,width=2)
             q.create_polygon(xx-6,0,xx+6,0,xx,9,fill=T.ACCENT_H,outline="")
         self.tc.configure(text=f"{self.t:.2f}s / {total:.2f}s · {self.tzoom:.1f}×")
@@ -1133,9 +1147,9 @@ class Page(tk.Frame):
                     self.t=o["start"];self.scale.set(self.t)
                 else:
                     a=sum(core.amount(c) for c in self.p["clips"][:key[1]])
-                    self.t=core.clamp(self.tleft+(e.x-82)/self.tscale,a,a+core.amount(o));self.scale.set(self.t)
+                    self.t=core.clamp(self.tleft+(e.x-TL_X)/self.tscale,a,a+core.amount(o));self.scale.set(self.t)
                 self.draw_timeline();self.draw();return
-        self.t=core.clamp(self.tleft+(e.x-82)/self.tscale,0,float(self.seek.cget("to")));self.scale.set(self.t);self.draw_timeline();self.draw()
+        self.t=core.clamp(self.tleft+(e.x-TL_X)/self.tscale,0,float(self.seek.cget("to")));self.scale.set(self.t);self.draw_timeline();self.draw()
     def t_motion(self,e):
         if not self.drag or self.drag[0]!="timeline":return
         _,x,y,orig,resize=self.drag;delta=(e.x-x)/max(.01,self.tscale)

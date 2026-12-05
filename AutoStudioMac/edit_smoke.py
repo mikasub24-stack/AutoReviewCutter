@@ -48,7 +48,7 @@ def main(target):
         page.p["audio"]=[dict(kind="audio",path=str(wav),start=.2,end=17.6,raw=17.4,gain=1,speed=1,pitch=False)]
         page.p["layers"]=[
             dict(kind="image",path=str(lp),start=0,end=18,x=.89,y=.18,w=.15,h=.17),
-            dict(kind="blur",start=0,end=12,x=.5,y=.78,w=.39,h=.12,strength=21),
+            dict(kind="blur",start=0,end=18,x=.5,y=.875,w=.62,h=.12,strength=21),
             dict(kind="text",text="Một timeline, một lần xuất",font="Be Vietnam Pro",font_file="@Be Vietnam Pro",look="Trắng · nền tím",start=1,end=8,x=.5,y=.88,size=.042),
             dict(kind="text",text="Kéo thả ảnh, chữ và vùng mờ",font="Bangers",font_file="@Bangers",look="Vàng nổi",start=8,end=17,x=.5,y=.87,size=.055)]
         page.sel=("layers",2);page.t=3.8

@@ -23,18 +23,44 @@ BUCKET = .5                                   # giay: cac khung gan nhau dung ch
 MAX_THUMBS = 900
 
 
-def lane_layout(height):
-    """[(y, cao)] cho 5 hang, chia deu phan con lai theo ti le; hang video va am thanh cao hon de thay hinh / song am."""
-    avail = max(sum(MINS), int(height) - RULER - 1)
-    extra = avail - sum(MINS)
+def lane_layout(height, audio_rows=1):
+    """[(y, cao)] cho 5 hang, chia deu phan con lai theo ti le; hang video va am thanh cao hon de thay hinh / song am.
+    audio_rows > 1 (cac cau giong chong nhau xep nhieu hang) thi hang am thanh cao them cho vua."""
+    mins = list(MINS)
+    mins[4] += 12 * (max(1, int(audio_rows)) - 1)
+    avail = max(sum(mins), int(height) - RULER - 1)
+    extra = avail - sum(mins)
     total = sum(WEIGHTS)
-    hs = [MINS[i] + int(extra * WEIGHTS[i] / total) for i in range(5)]
+    hs = [mins[i] + int(extra * WEIGHTS[i] / total) for i in range(5)]
     hs[0] += avail - sum(hs)
     out, y = [], RULER
     for h in hs:
         out.append((y, h))
         y += h
     return out
+
+
+def stack_rows(spans, max_rows=2):
+    """Xep cac doan [(a, b), ...] chong nhau vao toi da max_rows hang (hang dau con trong thi vao hang dau).
+    Tra ve (list chi so hang theo thu tu dau vao, so hang da dung). Het hang thi doan vao hang ket thuc som nhat."""
+    order = sorted(range(len(spans)), key=lambda i: spans[i][0])
+    ends, rows = [], [0] * len(spans)
+    for i in order:
+        a, b = spans[i]
+        for k, e in enumerate(ends):
+            if a >= e - 1e-6:
+                rows[i] = k
+                ends[k] = max(e, b)
+                break
+        else:
+            if len(ends) < max_rows:
+                ends.append(b)
+                rows[i] = len(ends) - 1
+            else:
+                k = min(range(len(ends)), key=lambda j: ends[j])
+                rows[i] = k
+                ends[k] = max(ends[k], b)
+    return rows, max(1, len(ends))
 
 
 def wave_columns(peaks, rate, s0, s1, columns):

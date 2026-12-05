@@ -333,6 +333,28 @@ def base_length(p):
 def length(p):
     return max(base_length(p),*( [float(m["end"]) for m in p.get("audio",[])] or [0] ))
 
+SUB_X, SUB_Y = .5, .86           # vi tri mac dinh cua mot dong phu de (cung la tam vung che mo mac dinh)
+
+
+def place_on_blur(layers, targets=None):
+    """Dat chu phu de len vung che mo (che sub cung cua video) de SRT moi hien ngay tren cho da che.
+    Moi dong chu lay vung che trung thoi gian nhieu nhat; khong trung thi lay vung gan nhat ve thoi gian.
+    targets: cac lop chu can dat (mac dinh: lop chu danh dau phu de `sub`, khong co thi tat ca lop chu). Tra ve so lop da dat."""
+    blurs = [b for b in layers if b.get("kind") == "blur"]
+    texts = [t for t in (layers if targets is None else targets) if t.get("kind") == "text"]
+    if targets is None and any(t.get("sub") for t in texts):
+        texts = [t for t in texts if t.get("sub")]
+    if not blurs or not texts:
+        return 0
+    for t in texts:
+        a, b = float(t.get("start", 0)), float(t.get("end", 0))
+        def overlap(z):
+            return min(b, float(z.get("end", 0))) - max(a, float(z.get("start", 0)))
+        best = max(blurs, key=lambda z: (overlap(z), -max(0., float(z.get("start", 0)) - b, a - float(z.get("end", 0)))))
+        t["x"], t["y"] = float(best.get("x", SUB_X)), float(best.get("y", SUB_Y))
+    return len(texts)
+
+
 def rect(o,w,h):
     ww=max(2,int(clamp(o.get("w",.8),.02,1)*w)//2*2)
     hh=max(2,int(clamp(o.get("h",.12),.02,1)*h)//2*2)

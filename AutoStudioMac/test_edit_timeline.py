@@ -132,6 +132,26 @@ class Media(unittest.TestCase):
         strip = TL.compose_strip(st, str(png), True, 0., .05, 120, 30)
         self.assertGreater(strip.getpixel((60, 15))[0], 200)
 
+class StackRows(unittest.TestCase):
+    def test_overlaps_get_separate_rows_and_free_rows_are_reused(self):
+        rows, n = TL.stack_rows([(0, 5), (1, 4), (5, 8), (4, 9)], 3)
+        self.assertEqual(n, 2)
+        self.assertEqual(rows[0], 0)
+        self.assertEqual(rows[1], 1)
+        self.assertEqual(rows[2], 0)               # (5,8) di vao hang 0 vi (0,5) da ket thuc
+        self.assertEqual(rows[3], 1)               # (4,9) vao hang 1 vi (1,4) da ket thuc
+
+    def test_limit_rows(self):
+        rows, n = TL.stack_rows([(0, 9)] * 5, 2)
+        self.assertEqual(n, 2)
+        self.assertTrue(set(rows) <= {0, 1})
+
+    def test_audio_rows_make_lane_taller_within_canvas(self):
+        one, three = TL.lane_layout(148, 1), TL.lane_layout(148, 3)
+        self.assertGreater(three[4][1], one[4][1])
+        self.assertLessEqual(three[-1][0] + three[-1][1], 148)
+
+
 
 if __name__ == "__main__":
     unittest.main()
