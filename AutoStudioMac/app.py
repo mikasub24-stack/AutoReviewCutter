@@ -552,7 +552,7 @@ class App(tk.Tk):
         self.step_entry(r, self.v_sdb, 0.5, -60, 15.9, "%.1f").pack(side="left", padx=(6, 14))
         label(p, "Giống bảng chỉnh của CapCut: Tốc độ + Vol (dB) đặt thẳng lên từng clip giọng đọc, «Đổi cao độ» = “Thay đổi cao độ âm thanh”. Gõ số hoặc bấm ↑ ↓ trong ô. "
                  "Video gốc (chỉ áp khi «Chèn vào project đã chọn» hoặc «Tự căn → Edit video»): Vol 0 = giữ nguyên, -60 = tắt tiếng gốc. Tốc độ 1.00 = không đụng tới video; khác 1.00 (0.10–4.00) = ĐẶT thẳng lên clip video "
-                 "như ô «Tốc độ» của CapCut, giọng đọc + phụ đề tự dời theo (SRT là mốc của video GỐC, 0.80 → mỗi mốc dài ra 1.25 lần).",
+                 "như ô «Tốc độ» của CapCut, mốc SRT GIỮ NGUYÊN (SRT lấy sau khi đã chỉnh tốc độ video thì khớp luôn; chỉ đặt tốc độ ở đây khi SRT đã theo tốc độ đó).",
               MUTED, FONTS, wraplength=980, justify="left").pack(anchor="w", pady=(6, 0))
         r = tk.Frame(p, bg=PANEL)
         r.pack(fill="x", pady=(12, 0))
@@ -2322,10 +2322,8 @@ class App(tk.Tk):
                         return
         elif want_audio and not self.voice_ready():
             return
-        vs = self.video_speed() if mode in ("insert", "edit") else 1.0                        # toc do video goc (1.0 = khong doi)
-        if vs != 1.0:
-            cues = [dict(c, start=c["start"] / vs, end=c["end"] / vs) for c in cues]          # SRT la moc cua video GOC → moc tren video da doi toc do
-        elif self.video_speed() != 1.0:
+        vs = self.video_speed() if mode in ("insert", "edit") else 1.0                        # toc do dat len VIDEO (1.0 = khong doi). Moc SRT giu nguyen: SRT lay sau khi da chinh toc do (tab Lay sub / Dich) da la moc cua video moi
+        if vs == 1.0 and self.video_speed() != 1.0:
             self.log("Tốc độ video gốc chỉ áp khi «Chèn vào project đã chọn» hoặc «Tự căn → Edit video» — lần này bỏ qua.")
         proj = self.sel_proj
         if mode == "insert":
@@ -2422,7 +2420,7 @@ class App(tk.Tk):
                     lmin = min(.95, max(local_min, .1 / vs)) if vs < 1.0 else local_min     # toc do thuc (he so keo x toc do) khong duoi 0.1x
                     o["local_layout"] = lambda placements: local_align.plan(placements, sdur, lmin, local_late)
                     if vs != 1.0:
-                        job.log("Tốc độ video gốc %.2fx: mốc SRT chia %.2f, video sau khi đổi dài %.1f giây." % (vs, vs, sdur))
+                        job.log("Tốc độ video gốc %.2fx: video sau khi đổi dài %.1f giây; mốc SRT giữ nguyên (SRT đã theo video đã đổi tốc độ)." % (vs, sdur))
                 if spk is not None:
                     job.log("Lồng tiếng hai người: " + speakers.summary(spk))
                 r = jobs.run_srt(job.engine, cues, vmain or c["voice"], c["rate"], out_dir, base, o, job.prog, job.cancel, None)

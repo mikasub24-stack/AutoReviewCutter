@@ -185,7 +185,7 @@ class LocalEdit(unittest.TestCase):
             media = local_align.probe(str(self.src))
             speed = .8
             sdur = media["dur"] / speed
-            cues = [dict(n=1, start=1. / speed, end=1.8 / speed, dur=2.1, text="a"), dict(n=2, start=2. / speed, end=3. / speed, dur=1., text="b")]
+            cues = [dict(n=1, start=1.25, end=2.25, dur=2.1, text="a"), dict(n=2, start=2.5, end=3.75, dur=1., text="b")]                 # mốc đã theo video đã chậm 0.8x (SRT lấy sau khi chỉnh tốc độ)
             timing = local_align.plan(cues, sdur)
             self.assertGreater(timing["stretched"], 0)
             self.assertGreater(timing["duration"], sdur)
@@ -244,7 +244,8 @@ class UiWiring(unittest.TestCase):
     def test_speed_reaches_both_flows_and_cues_are_rescaled_once(self):
         self.assertEqual(self.src.count("vspeed=vs if vs != 1.0 else None"), 2)                                    # chen giong + chi chu
         self.assertIn("local_align.finish(source, media, timing, r[\"dir\"], job.prog, job.cancel, speed=vs)", self.src)
-        self.assertEqual(self.src.count('dict(c, start=c["start"] / vs, end=c["end"] / vs)'), 1)
+        self.assertNotIn('start=c["start"] / vs', self.src)                                                       # SRT da theo video da doi toc do: KHONG chia them lan nua
+        self.assertNotIn('end=c["end"] / vs', self.src)
         self.assertIn('if mode in ("insert", "edit") else 1.0', self.src)
 
 

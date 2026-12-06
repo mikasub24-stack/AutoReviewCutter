@@ -7,7 +7,7 @@ NAME = "Auto Studio"
 SLUG = "AutoStudio"                           # ten tep / thu muc / exe (khong dau cach)
 TAGLINE = "Dịch · Lồng tiếng · Khớp hình"
 SUBTITLE = "Giọng CapCut theo tệp SRT, chèn thẳng vào project, tự căn chỉnh video theo lời đọc"
-VERSION = "2.5.82"
+VERSION = "2.5.83"
 OLD_NAMES = ("CapCutTTS",)                    # ten cu: thu muc du lieu cu duoc chuyen sang ten moi lan dau chay
 TRACK = "TTS_CapCut"                          # ten track audio trong CapCut (giu nguyen de project cu van nhan ra)
 BAK_TAG = ".bak_autostudio_"                     # duoi ban sao luu draft_content.json
@@ -40,8 +40,8 @@ def self_cmd(args=()):
 
 # Lich su phien ban (moi nhat truoc). Hien trong hop thoai 'Có gì mới' va ghi vao README.
 CHANGELOG = [
-    ("2.5.82", [
-        "MỚI (Lồng tiếng CapCut): ô «Video gốc → Tốc độ» nhập được rồi (0,10 – 4,00, gõ số hoặc bấm ↑ ↓ như bảng CapCut). 1,00 = không đụng tới video. Khác 1,00: «Chèn vào project đã chọn» ĐẶT thẳng tốc độ lên các clip video chính trong project (CapCut hiện đúng «0.80x», tệp nguồn không đổi), chữ / nhãn dán / hiệu ứng / lớp che đi theo hình; «Tự căn → Edit video» đặt tốc độ lên clip trong Edit (nếu phải làm chậm thêm chỗ giọng dài thì tốc độ đã nằm trong hình mới). SRT là mốc của video GỐC nên 0,80× thì mỗi mốc dài ra 1,25 lần: giọng đọc và phụ đề tự đặt đúng mốc mới. Chèn lại nhiều lần không làm chậm thêm (đặt giá trị tuyệt đối, không nhân dồn). Project luôn có bản sao lưu cạnh tệp nội dung (…bak_autostudio_…). Tốc độ này chỉ áp ở hai cách làm trên; «Tạo project mới» và «Chỉ xuất file audio» bỏ qua.",
+    ("2.5.83", [
+        "MỚI (Lồng tiếng CapCut): ô «Video gốc → Tốc độ» nhập được rồi (0,10 – 4,00, gõ số hoặc bấm ↑ ↓ như bảng CapCut). 1,00 = không đụng tới video. Khác 1,00: «Chèn vào project đã chọn» ĐẶT thẳng tốc độ lên các clip video chính trong project (CapCut hiện đúng «0.80x», tệp nguồn không đổi), chữ / nhãn dán / hiệu ứng / lớp che đi theo hình; «Tự căn → Edit video» đặt tốc độ lên clip trong Edit (nếu phải làm chậm thêm chỗ giọng dài thì tốc độ đã nằm trong hình mới). Mốc SRT GIỮ NGUYÊN: SRT lấy sau khi đã chỉnh tốc độ video (tab Lấy sub / Dịch phụ đề) vốn đã theo video mới, nên chỉ cần nhập đúng tốc độ đó ở đây là giọng đọc và phụ đề khớp hình. Chèn lại nhiều lần không làm chậm thêm (đặt giá trị tuyệt đối, không nhân dồn). Project luôn có bản sao lưu cạnh tệp nội dung (…bak_autostudio_…). Tốc độ này chỉ áp ở hai cách làm trên; «Tạo project mới» và «Chỉ xuất file audio» bỏ qua.",
         "MỚI (Edit): KÉO CLIP TRÊN TIMELINE để đổi chỗ — bấm giữ clip ở hàng Video rồi kéo sang trái / phải, clip đổi chỗ khi tâm của nó qua giữa clip bên cạnh (kéo xa thì vượt nhiều clip một lần). Cả lần kéo là MỘT bước Hoàn tác; kéo ra rồi thả về chỗ cũ thì không để lại bước nào. Bị khóa khi đang xuất và khi hàng Video đang khóa. Chuột phải → «Đưa clip trước / sau» vẫn dùng được. Chữ / nhãn dán / tiếng đọc giữ nguyên mốc thời gian, không đi theo clip.",
         "MỚI (Edit → Xuất MP4): xuất song song TỰ ĐỘNG từ ×3 đến ×6 lệnh: card NVIDIA dưới 16 luồng ×3, 16 luồng ×4, 24 luồng ×5, từ 32 luồng ×6; Intel / AMD ×3. Ô «Lệnh xuất song song» trong hộp Xuất video: Tự động hoặc tự chọn ×3 / ×4 / ×5 / ×6 (bỏ ×2). Nhãn dán GIF / APNG / có hiệu ứng (vào, lặp, ra) và video chồng KHÔNG lấy tiếng không còn làm tụt về 1 lệnh — nhiều bao nhiêu nhãn động cũng vẫn chạy song song; khoảng nào bắt đầu muộn thì tua thẳng tới đúng chỗ thay vì đọc từ đầu. Video từ 1 phút trở lên mới chia (mỗi khoảng ≥ 20 giây). Mỗi khoảng dùng ĐÚNG thông số chất lượng đã chọn (Được đề xuất / Cao nhất / Tùy chỉnh, H.264 / HEVC, mọi bộ mã hóa) rồi ghép không nén lại; card chỉ cho ít phiên mã hóa cùng lúc thì tool tự giảm; lỗi bất kỳ thì tự quay về xuất 1 lệnh. Vẫn dùng 2 bước khi có video chồng CÓ tiếng hoặc phần đuôi kéo dài quá video.",
     ]),

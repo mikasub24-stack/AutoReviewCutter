@@ -612,7 +612,7 @@ def insert_audio(project, pieces, track=appinfo.TRACK, srt_path=None, subs=False
     """Chen cac doan audio (pieces: [{file,pos,dur}], giay) thanh MOT track moi vao project co san. Sao luu truoc. -> danh sach file da sua.
     vfx: danh sach hieu ung giong gan vao moi doan (xem voicefx.py). tvol: am luong giong doc (1.0 = giu nguyen).
     svol: am luong video goc (None = khong dong vao video; so 0..2 = dat am luong cho cac doan video chinh).
-    vspeed: toc do video goc (None = khong dong vao; so khac = DAT toc do nay cho cac doan video chinh nhu o «Toc do» cua CapCut). pieces / SRT phai da tinh theo timeline moi (thoi gian / vspeed)."""
+    vspeed: toc do video goc (None = khong dong vao; so khac = DAT toc do nay cho cac doan video chinh nhu o «Toc do» cua CapCut). pieces / SRT giu nguyen moc (SRT lay sau khi da chinh toc do video thi da theo timeline moi)."""
     with project_lock(project, wait=600, who="chen TTS"):
         return _insert_audio(project, pieces, track, srt_path, subs, log, sub, vfx, tvol, svol, issues, replace, stats, vspeed)
 
@@ -660,7 +660,7 @@ def _insert_audio(project, pieces, track, srt_path, subs, log, sub=None, vfx=Non
         size = (int(cc.get("width") or 1920), int(cc.get("height") or 1080))
         if replace and not KEEP_OLD_TTS:
             _replace_old_tts(data, pieces, srt_path, subs, sub, log, issues, stats)       # trong bo nho; ban sao luu (backup_file) lay tu file goc tren dia ngay sau do
-        if vspeed is not None:                                                  # doi toc do video TRUOC khi them track moi (giong / phu de da tinh theo timeline moi)
+        if vspeed is not None:                                                  # doi toc do video TRUOC khi them track moi (giong / phu de dat theo moc SRT, SRT da theo timeline moi)
             import align
             r = align.set_main_speed(data, vspeed)
             log(("Đã đặt tốc độ video gốc = %.2fx cho %d đoạn video (timeline %s %.1f giây); chữ / nhãn dán / hiệu ứng đi theo hình." % (vspeed, r["segments"], "dài thêm" if r["added"] >= 0 else "ngắn đi", abs(r["added"])))
