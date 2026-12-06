@@ -24,19 +24,39 @@ READ_JS = """(cfg) => {
     let text = '';
     if (nodes.length) {
         const last = nodes[nodes.length - 1];
-        if (last.tagName === 'PRE') text = last.innerText;
+        // Cach 1: rieng cac khoi code (moi khoi MOT lan: lay <code> trong <pre>, khong lay ca <pre> lan <code> nhu truoc nen khong bi nhan doi dong).
+        let code = '';
+        if (last.tagName === 'PRE') code = last.innerText;
         else {
-            const codes = last.querySelectorAll('pre code, code-block pre, pre');
-            text = codes.length ? Array.from(codes).map(c => c.innerText).join('\\n') : last.innerText;
+            const parts = [];
+            for (const p of last.querySelectorAll('pre')) { const c = p.querySelector('code'); parts.push((c && c.innerText) ? c.innerText : p.innerText); }
+            code = parts.join('\\n');
         }
+        // Cach 2: ca khoi tra loi. Trang chat hay doi giao dien (khoi code dung bo soan thao rieng, chi ve phan dang nhin thay...) nen lay cach nao thay NHIEU dong dich hon.
+        const whole = last.innerText || '';
+        const score = t => (t.match(/^\\s*\\[\\s*\\d{1,6}/gm) || []).length + (t.match(/-->/g) || []).length;
+        let best = code, bs = score(code);
+        const sw = score(whole);
+        if (sw > bs || (!best.trim() && whole.trim())) { best = whole; bs = sw; }
+        // Cach 3: cac dong bi dinh lien thanh mot dong (moi dong nam trong mot <span> khong xuong dong...) hoac khong thay dong nao: doc textContent (khong phu thuoc CSS an / hien),
+        // tach dong truoc moi nhan [so]. Chi lam khi nhan [so] nhieu gap doi so dong bat dau bang nhan (de khong cat nham so trong ngoac nam giua mot cau dich).
+        const marks = t => (t.match(/\\[\\s*\\d{1,6}\\s*\\]/g) || []).length;
+        if (!bs || marks(best) > bs * 2 + 1) {
+            const src = bs ? best : (last.textContent || '');
+            const flat = src.replace(/\\s*(\\[\\s*\\d{1,6}\\s*\\])/g, '\\n$1');
+            if (score(flat) > bs) best = flat;
+        }
+        text = best || '';
     }
-    let busy = false;
-    for (const s of cfg.stop) { try { if (Array.from(document.querySelectorAll(s)).some(vis)) { busy = true; break; } } catch (e) {} }
-    if (!busy && cfg.stop_re) {
-        const re = new RegExp(cfg.stop_re, 'i');
-        busy = Array.from(document.querySelectorAll('button,[role="button"]')).some(b => vis(b) && (re.test(b.getAttribute('aria-label') || '') || re.test(norm(b.innerText))));
+    let busy_sel = false, busy_re = false;
+    for (const s of cfg.stop) { try { if (Array.from(document.querySelectorAll(s)).some(vis)) { busy_sel = true; break; } } catch (e) {} }
+    if (!busy_sel && cfg.stop_re) {
+        try {
+            const re = new RegExp(cfg.stop_re, 'i');
+            busy_re = Array.from(document.querySelectorAll('button,[role="button"]')).some(b => vis(b) && (re.test(b.getAttribute('aria-label') || '') || re.test(norm(b.innerText))));
+        } catch (e) {}
     }
-    return {n: nodes.length, text: text || '', busy: busy};
+    return {n: nodes.length, text: text || '', busy: busy_sel || busy_re, busy_sel: busy_sel};
 }"""
 
 
@@ -517,7 +537,9 @@ class WebChat:
     def _send(self, g, box, text):
         head = re.sub(r"\s+", " ", text).strip()[:60]
         cfg = self._cfg(head)
-        before = g.evaluate(READ_JS, cfg)["n"]
+        r0 = g.evaluate(READ_JS, cfg)
+        before = r0["n"]
+        self._last_base = r0.get("text") or ""                       # cau tra loi cuoi TRUOC khi gui: trang chat dai co the bo bot tin cu nen chi dem so khoi tra loi thi khong du de nhan ra cau tra loi moi
         box.click()
         self._sleep(0.3)
         try:
@@ -554,19 +576,35 @@ class WebChat:
 
     def _poll(self, job):
         g = job["g"]
+        sel_busy = False
         try:
             r = g.evaluate(READ_JS, job["cfg"])
-            cur = r["text"] if r["n"] > job["before"] else ""
+            txt = r.get("text") or ""
+            # Cau tra loi MOI = co THEM khoi tra loi, hoac khoi cuoi doi noi dung so voi luc truoc khi gui (trang chat dai tu bo bot tin cu thi so khoi khong tang)
+            fresh = r["n"] > job["before"] or (bool(txt.strip()) and txt != job.get("base", ""))
+            cur = txt if fresh else ""
             busy = bool(r["busy"])
-        except Exception:
+            sel_busy = bool(r.get("busy_sel"))
+            job["info"] = (r["n"], len(txt), busy, fresh)
+            job["err"] = ""
+        except Exception as e:
             cur, busy = "", True
+            msg = str(e).strip()
+            job["err"] = (msg.splitlines()[0][:160] if msg else e.__class__.__name__)
         if busy:
             job["saw_busy"] = True
         changed = cur != job["last"]
         job["last"] = cur
         if cur and changed:
             job["stable"] = 0
+            job["still"] = 0
             return cur, False
+        if cur:
+            job["still"] += 1
+        # 'Dang viet' co the do bang nut Dung theo TEN (chu 'Dung' / 'Stop' o mot nut nao do khong lien quan). Neu nut Dung THAT cua trang (theo selector) khong con
+        # ma noi dung da dung yen ~12 giay thi coi nhu AI viet xong, khong cho den het gio.
+        if busy and not sel_busy and cur and job["still"] >= 12 and self.site.get("stop"):
+            busy = False
         if cur and not busy:
             job["stable"] += 1
             if job["stable"] >= (2 if job["saw_busy"] else 4):
@@ -574,6 +612,27 @@ class WebChat:
         else:
             job["stable"] = 0
         return None, False
+
+    def _wait_note(self, job):
+        """Cho lau ma chua doc duoc chu nao: ghi ro tool thay gi tren trang (de biet loi o dau) va chup trang lai mot lan."""
+        now = time.time()
+        if now - job["t0"] < 25 or now - job["last_note"] < 30:
+            return
+        job["last_note"] = now
+        info = job.get("info")
+        if job.get("err"):
+            why = "không đọc được trang (%s)" % job["err"]
+        elif info:
+            n, ln, busy, fresh = info
+            why = "trang có %d khối trả lời, đọc được %d ký tự, %s, %s" % (n, ln, "đang viết" if busy else "không thấy nút Dừng",
+                                                                         "là câu trả lời mới" if fresh else "chưa thấy câu trả lời mới")
+        else:
+            why = "chưa đọc được gì"
+        self.log("  tab %d: đã chờ %d giây mà chưa nhận được chữ nào — %s" % (job.get("tab", 0) + 1, int(now - job["t0"]), why))
+        if not job.get("dumped"):
+            job["dumped"] = True
+            self._dump(job["g"], "wait%d" % job["idx"])
+            self.log("  (đã chụp trang và lưu mã trang vào thư mục %s để kiểm tra)" % store.DEBUG)
 
     def _dump(self, g, tag):
         try:
@@ -616,7 +675,8 @@ class WebChat:
                     before, cfg = self._send(g, box, texts[idx])
                     if self.gap:
                         self._sleep(self.gap)
-                    active[k] = dict(idx=idx, g=g, before=before, cfg=cfg, last="", stable=0, saw_busy=False, t0=time.time())
+                    active[k] = dict(idx=idx, g=g, before=before, base=getattr(self, "_last_base", ""), cfg=cfg, last="", stable=0, saw_busy=False, still=0, t0=time.time(),
+                                     seen_text=False, last_note=time.time(), dumped=False, err="", info=None, tab=k)
                 except (Cancelled, Fatal):
                     raise
                 except Exception as e:
@@ -631,6 +691,10 @@ class WebChat:
             self._sleep(poll_gap)
             for k, j in list(active.items()):
                 txt, done = self._poll(j)
+                if txt:
+                    j["seen_text"] = True
+                if not done and not j["seen_text"]:
+                    self._wait_note(j)
                 if txt and not done and on_partial:
                     try:
                         on_partial(j["idx"], txt)

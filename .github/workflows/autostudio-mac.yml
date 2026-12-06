@@ -44,6 +44,7 @@ jobs:
           python test_speakers.py
           python test_gender.py
           python test_translate_resume.py
+          python test_webchat_read.py
           python -m unittest test_asr_capcut test_edit_integration -v
       - name: Build AutoStudio.app and dmg
         run: |

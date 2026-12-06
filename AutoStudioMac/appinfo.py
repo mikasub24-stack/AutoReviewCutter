@@ -7,7 +7,7 @@ NAME = "Auto Studio"
 SLUG = "AutoStudio"                           # ten tep / thu muc / exe (khong dau cach)
 TAGLINE = "Dịch · Lồng tiếng · Khớp hình"
 SUBTITLE = "Giọng CapCut theo tệp SRT, chèn thẳng vào project, tự căn chỉnh video theo lời đọc"
-VERSION = "2.5.79"
+VERSION = "2.5.80"
 OLD_NAMES = ("CapCutTTS",)                    # ten cu: thu muc du lieu cu duoc chuyen sang ten moi lan dau chay
 TRACK = "TTS_CapCut"                          # ten track audio trong CapCut (giu nguyen de project cu van nhan ra)
 BAK_TAG = ".bak_autostudio_"                     # duoi ban sao luu draft_content.json
@@ -40,6 +40,10 @@ def self_cmd(args=()):
 
 # Lich su phien ban (moi nhat truoc). Hien trong hop thoai 'Có gì mới' va ghi vao README.
 CHANGELOG = [
+    ("2.5.80", [
+        "SỬA (Dịch phụ đề → «AI Web Translate»): đọc kết quả từ trang chat chắc hơn. Trước đây chỗ khối code bị đọc nhân đôi, và nếu trang chia dòng khác lạ (mỗi dòng một thẻ, dòng dính liền…) thì tool chỉ nhận được vài dòng hoặc không nhận gì dù AI đã trả lời xong. Nay đọc theo ba cách rồi lấy cách thấy nhiều dòng dịch nhất; nhận ra câu trả lời mới cả khi cuộc trò chuyện dài (trang tự bỏ bớt tin cũ nên số khối không tăng); không còn chờ mãi chỉ vì một nút nào đó trên trang có chữ «Dừng» / «Stop» không liên quan.",
+        "Dịch phụ đề → AI Web: chờ hơn 25 giây mà chưa nhận được chữ nào thì ghi vào Nhật ký lý do (trang có mấy khối trả lời, đọc được bao nhiêu ký tự, có đang viết không, có lỗi đọc trang không) và chụp ảnh + lưu mã trang vào thư mục SubVoiceData\\debug để kiểm tra. CHƯA xác nhận được nguyên nhân thật của trường hợp «ChatGPT trả lời rồi mà tool không nhận» trên máy bạn: nếu còn gặp, gửi dòng Nhật ký này và file trong thư mục debug.",
+    ]),
     ("2.5.79", [
         "SỬA (Edit → Xuất MP4): KHÔNG CÒN GIỚI HẠN số clip hình. Trước đây bản dựng hơn 100 clip (SmartCut hay ra vài trăm cảnh) báo «Tối đa 100 clip hình và 32 lớp tiếng». Nay tự chia thành các cụm khoảng 30 clip, xuất từng cụm (card đồ họa NVENC / Quick Sync / AMF chạy 2–3 cụm cùng lúc) rồi ghép lại không nén lại hình; tiếng làm riêng từng cụm rồi mã hóa AAC một lần. Bản dựng có video chồng / ảnh động / GIF thì ghép clip thành một tệp trung gian chất lượng cao trước rồi xuất một lệnh như cũ (chậm hơn một chút, đủ mọi lớp). Số lớp tiếng cũng không giới hạn (tự trộn sẵn giọng). Thanh tiến độ ghi «đoạn x/y».",
         "SỬA (SmartCut → Cắt theo lời review): trả nhịp cắt về như bản 2.5.64 — «Nhanh» cảnh 0,8–3,2 giây, hay ~1,8 giây (nhiều cảnh ngắn, cắt đúng chỗ ngắt hơi); «Vừa» 1,2–4 giây; «Chậm» 2–4 giây. Bản 2.5.65 ép mọi cảnh 2–4 giây làm cảnh dài hơn, ít cảnh hơn. Vẫn giữ trần 4 giây: không cảnh nào tới 5 giây. Lựa chọn «Nhịp cắt» đã lưu ở 2.5.65–2.5.78 tự đổi sang nhãn mới. Lần chạy đầu sau khi lên bản này tool có thể hỏi phân tích lại video vì độ dài cửa sổ cảnh đổi.",

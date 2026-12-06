@@ -61,7 +61,7 @@ BUILTIN = {
         "input": ["#prompt-textarea", "div#prompt-textarea", "textarea[name='prompt-textarea']"],
         "send": ["button[data-testid='send-button']"],
         "stop": ["button[data-testid='stop-button']"],
-        "resp": ["div[data-message-author-role='assistant']"],
+        "resp": ["div[data-message-author-role='assistant']", "[data-turn='assistant']", "article[data-testid^='conversation-turn'] .markdown"],
         "login_urls": ["auth.openai.com", "/auth/login", "/log-in"],
         "model_url": "https://chatgpt.com/?model={param}",
         "model_open": ["button[data-testid='model-switcher-dropdown-button']"],
