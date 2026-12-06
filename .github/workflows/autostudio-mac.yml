@@ -56,7 +56,7 @@ jobs:
           export PATH="$PWD/build/ffmpeg:$PATH"
           ffmpeg -version | head -1
           ffmpeg -hide_banner -filters 2>/dev/null | grep -E " (ass|subtitles|overlay|anullsrc) " || echo "WARNING: bundled ffmpeg is missing a filter Edit needs"
-          AUTOSTUDIO_REQUIRE_FFMPEG=1 python -m unittest test_edit_effects test_edit_export test_edit_userstickers test_edit_sticker_motion test_edit_align test_edit_voice_presets test_edit_pitch test_edit_opacity test_edit_autosub test_edit_timeline test_edit_blurtext test_edit_overlay test_slowvideo_encoders test_asr_regroup test_gop_parallel test_edit_mixwindow test_edit_style test_workdir test_edit_premix test_edit_parallel test_edit_ask test_edit_drag test_edit_lanes test_edit_lanes_ui test_edit_fonts -v 2>&1 | tail -40
+          AUTOSTUDIO_REQUIRE_FFMPEG=1 python -m unittest test_edit_effects test_edit_export test_edit_userstickers test_edit_sticker_motion test_edit_align test_edit_voice_presets test_edit_pitch test_edit_opacity test_edit_autosub test_edit_timeline test_edit_blurtext test_edit_overlay test_slowvideo_encoders test_asr_regroup test_gop_parallel test_edit_mixwindow test_edit_style test_workdir test_edit_premix test_edit_parallel test_edit_ask test_edit_drag test_edit_lanes test_edit_lanes_ui test_edit_fonts test_edit_speed test_edit_stream test_seekbar test_smartcut_cap -v 2>&1 | tail -40
       - name: Self-test and launch the packaged app
         continue-on-error: true
         timeout-minutes: 8

@@ -68,12 +68,142 @@ def clip_windows(p, per=CHUNK_CLIPS):
     return out
 
 
-def chunk_jobs(enc, cores=None):
-    """So lenh chay cung luc khi xuat theo cum: card do hoa chay 2-3 lenh, CPU (da chiem het nhan) chay lan luot."""
+def auto_jobs(enc, cores=None):
+    """«Tu dong theo may»: so lenh chay CUNG LUC. Card NVIDIA thi so lenh theo so luong CPU (moi lenh van giai ma hinh + chen chu bang CPU nen may nhieu nhan
+    chay nhieu lenh hon moi no card): 4 nhan -> 2, 8 -> 3, 16 -> 4, 24 -> 5. Intel Quick Sync / AMD AMF chi mot bo ma hoa tren chip nen giu toi da 3. CPU thuan: 1."""
     if enc not in HW:
         return 1
     cores = cores or os.cpu_count() or 2
+    if enc == "nvenc":
+        return 5 if cores >= 24 else 4 if cores >= 16 else 3 if cores >= 8 else 2 if cores >= 4 else 1
     return 3 if cores >= 8 else 2 if cores >= 4 else 1
+
+
+def chunk_jobs(enc, cores=None):
+    """So lenh chay cung luc khi xuat theo cum clip (xem auto_jobs)."""
+    return auto_jobs(enc, cores)
+
+
+SAFE_JOBS = 3                          # xua nay card nao cung chay duoc 3 lenh NVENC cung luc: chi can thu khi muon nhieu hon
+SESSION_CACHE_SEC = 600                # ket qua thu phien NVENC nho 10 phut (card / driver / app khac dang dung NVENC doi rat cham)
+_sessions = {}                         # (ffmpeg, bo ma hoa) -> (luc thu, so phien chay duoc cung luc)
+REFUSED = ("openencodesessionex", "out of memory", "no capable devices", "cannot init cuda", "initializeencoder failed", "incompatible client key",
+           "nv_enc_err", "hardware is lacking required capabilities", "device is busy", "resource temporarily unavailable", "failed locking bitstream",
+           "could not open encoder")
+_PROBE_ENCODER = {"nvenc": "h264_nvenc", "qsv": "h264_qsv", "amf": "h264_amf"}
+
+
+def session_refused(job):
+    """Lenh vua loi ngay luc khoi dong (chua ra duoc 1 giay nao) kem thong bao bo ma hoa tu choi mo them phien: card het so phien cung luc."""
+    if job.sec >= 1.0:
+        return False
+    text = job.tail(2500).lower()
+    return any(k in text for k in REFUSED)
+
+
+def probe_sessions(ff, enc, want, spawn=None, seconds=2.5, now=time.monotonic, patience=40.):
+    """Thu THAT xem card mo duoc bao nhieu phien ma hoa cung luc: mo `want` lenh ffmpeg nho cung luc (moi lenh ma hoa ~`seconds` giay theo thoi gian thuc de chung chay chong len nhau).
+    Tra ve so lenh thanh cong (0..want); None neu khong thu duoc (khong biet). Nho ket qua `SESSION_CACHE_SEC` giay."""
+    key = (str(ff), enc)
+    hit = _sessions.get(key)
+    if hit and now() - hit[0] < SESSION_CACHE_SEC and hit[1] is not None:
+        return min(want, hit[1])                                  # da thu gan day: it nhat bang ay (muon biet them thi doi het han)
+    codec = _PROBE_ENCODER.get(enc)
+    if not codec or want < 1:
+        return None
+    spawn = spawn or (lambda cmd: subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, creationflags=R.NOWIN))
+    cmd = [ff, "-hide_banner", "-nostdin", "-loglevel", "error", "-re", "-f", "lavfi", "-i", "color=c=0x303030:s=1280x720:r=30:d=%g" % seconds, "-c:v", codec, "-f", "null", "-"]
+    procs = []
+    try:
+        for _ in range(want):
+            procs.append(spawn(cmd))
+        ok = 0
+        end = time.monotonic() + patience
+        for pr in procs:
+            try:
+                rc = pr.wait(max(1., end - time.monotonic()))
+            except Exception:
+                rc = None
+            if rc == 0:
+                ok += 1
+    except OSError:
+        return None
+    finally:
+        for pr in procs:
+            try:
+                if pr.poll() is None:
+                    pr.kill()
+                pr.wait(3)
+            except Exception:
+                pass
+            for f in (getattr(pr, "stderr", None),):
+                try:
+                    if f:
+                        f.close()
+                except Exception:
+                    pass
+    res = ok if ok > 0 else None                      # 0 thanh cong: coi nhu khong thu duoc (khong ket luan 'card khong dung duoc' chi vi buoc thu nay)
+    _sessions[key] = (now(), res)
+    return res
+
+
+def safe_jobs(ff, enc, want, notify=None, spawn=None):
+    """Giam `want` ve so phien ma hoa card cho phep THAT (chi thu khi want > SAFE_JOBS; <= SAFE_JOBS thi giu nguyen nhu truoc). Khong thu duoc -> toi da SAFE_JOBS."""
+    if want <= SAFE_JOBS or enc != "nvenc":                    # chi NVENC co han muc phien theo driver; Quick Sync / AMF khong thu
+        return want
+    if notify:
+        notify("Đang thử xem card chạy được mấy lệnh %s cùng lúc…" % enc.upper())
+    got = probe_sessions(ff, enc, want, spawn=spawn)
+    if got is None:
+        return SAFE_JOBS
+    return max(1, min(want, got))
+
+
+def _restart_refused(vjobs, k, jobs, retries, prog=None):
+    """Lenh thu k vua bi bo ma hoa tu choi mo phien (xem session_refused): giam so lenh cung luc xuong so lenh dang chay + dat lai lenh k de chay sau.
+    Tra ve so lenh cung luc moi, hoac None neu khong phai loi nay / het luot thu lai."""
+    j = vjobs[k]
+    if jobs <= 1 or retries.get(j.name, 0) >= 3 or not session_refused(j):
+        return None
+    alive = sum(1 for x in vjobs if x is not j and x.proc is not None and x.poll() is None)
+    new = max(1, alive if alive < jobs else jobs - 1)          # so phien dang giu duoc chinh la tran cua card luc nay
+    retries[j.name] = retries.get(j.name, 0) + 1
+    j.close()
+    vjobs[k] = Job(j.cmd, j.cwd, j.name, j.total)
+    if prog is not None:
+        prog.n = new
+    return new
+
+
+LOG_FILE = Path(os.path.expanduser("~")) / "SmartCutData" / "edit_export_log.txt"
+
+
+def _hms(sec):
+    sec = int(round(sec))
+    return "%d:%02d:%02d" % (sec // 3600, sec // 60 % 60, sec % 60)
+
+
+def log_run(enc, jobs, dur, wall, vjobs, retries=None, cores=None, path=None):
+    """Ghi tom tat lan xuat vao SmartCutData/edit_export_log.txt (de lan sau biet nut that la CPU, card hay o dia): so lenh, thoi gian, toc do tung lenh."""
+    path = Path(path or LOG_FILE)
+    sp = [x for x in (j.speed() for j in vjobs) if x]
+    lines = ["[%s] %s ×%d · %s video · xong sau %s (%.1f× thời gian thật) · máy %d luồng CPU" % (time.strftime("%Y-%m-%d %H:%M:%S"), enc.upper(), jobs, _hms(dur), _hms(wall),
+                                                                                            dur / max(.001, wall), cores or os.cpu_count() or 0)]
+    if sp:
+        lines.append("    tốc độ từng lệnh (×thời gian thật): thấp nhất %.1f · trung bình %.1f · cao nhất %.1f · %d lệnh" % (min(sp), sum(sp) / len(sp), max(sp), len(sp)))
+    if retries:
+        lines.append("    card từ chối mở thêm phiên: %d lần, đã giảm số lệnh cùng lúc" % sum(retries.values()))
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        old = path.read_text(encoding="utf-8") if path.is_file() else ""
+        text = (old + "\n".join(lines) + "\n")
+        if len(text) > 200000:
+            text = text[-120000:]
+            text = text[text.index("\n[") + 1:] if "\n[" in text else text
+        path.write_text(text, encoding="utf-8")
+    except OSError:
+        pass
+    return lines
 
 
 def plan(p, opts, enc, cores=None, free=None):
@@ -88,8 +218,7 @@ def plan(p, opts, enc, cores=None, free=None):
     else:
         if enc not in HW or dur < MIN_DURATION:
             return 1
-        cores = cores or os.cpu_count() or 2
-        n = 3 if cores >= 8 else 2 if cores >= 4 else 1
+        n = auto_jobs(enc, cores)
         n = min(n, int(dur // SEG_MIN))
     if n <= 1:
         return 1
@@ -137,8 +266,10 @@ class Job:
         self.proc = None
         self.log = None
         self.t = None
+        self.t0 = self.t1 = None                                  # luc bat dau / luc thay xong (do toc do tung lenh)
 
     def start(self):
+        self.t0 = time.monotonic()
         self.log = open(self.cwd / ("log_%s.txt" % self.name), "w+b")
         self.proc = subprocess.Popen(self.cmd, cwd=self.cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=self.log, creationflags=R.NOWIN, text=True)
         self.t = threading.Thread(target=self._read, daemon=True)
@@ -156,7 +287,18 @@ class Job:
             pass
 
     def poll(self):
-        return None if self.proc is None else self.proc.poll()
+        if self.proc is None:
+            return None
+        rc = self.proc.poll()
+        if rc is not None and self.t1 is None:
+            self.t1 = time.monotonic()
+        return rc
+
+    def speed(self):
+        """Toc do cua lenh nay: giay video lam duoc / giay that (x thoi gian that); None neu chua xong."""
+        if self.t0 is None or self.t1 is None or self.t1 - self.t0 < .05:
+            return None
+        return self.total / (self.t1 - self.t0)
 
     def kill(self):
         if self.proc is not None and self.proc.poll() is None:
@@ -256,6 +398,8 @@ def render(ff, p, folder, out, enc, opts, notify, cancel, premixed, n, windows=N
     stop = threading.Event()
     gate = _Either(cancel, stop)
     vjobs, ajob, errs = [], [None], []
+    retries = {}
+    began = time.monotonic()
     apos = [None]                                                  # giay da lam xong cua phan tieng (None: chua bat dau)
     audio_state = {"done": not audio_on}
 
@@ -328,12 +472,19 @@ def render(ff, p, folder, out, enc, opts, notify, cancel, premixed, n, windows=N
                     raise e
                 raise ParallelFailed("%s: %s" % (type(e).__name__, e))
             running = 0
-            for j in vjobs:
+            jobs0 = jobs                                           # nhieu lenh bi tu choi CUNG LUC la mot su kien: tran = so lenh dang chay, khong tru them tung lenh
+            for k, j in enumerate(vjobs):
                 if j.proc is None:
                     continue
                 rc = j.poll()
                 if rc not in (None, 0):
-                    raise ParallelFailed("Khoảng %s lỗi (mã %s): %s" % (j.name, rc, j.tail()))
+                    cut = _restart_refused(vjobs, k, jobs0, retries, prog)
+                    if cut is None:
+                        raise ParallelFailed("Khoảng %s lỗi (mã %s): %s" % (j.name, rc, j.tail()))
+                    if cut < jobs:
+                        jobs = cut
+                        notify("Card chỉ cho %d lệnh %s chạy cùng lúc: giảm xuống ×%d rồi chạy tiếp." % (cut, enc.upper(), cut))
+                    continue
                 if rc is None:
                     running += 1
                 else:
@@ -377,6 +528,7 @@ def render(ff, p, folder, out, enc, opts, notify, cancel, premixed, n, windows=N
         info = R.probe(ff, out)
         if not info.get("size") or abs(info["dur"] - dur) > max(1., dur * .01):
             raise ParallelFailed("Thời lượng sau khi ghép %.1fs lệch dự kiến %.1fs." % (info.get("dur", 0), dur))
+        log_run(enc, jobs, dur, time.monotonic() - began, vjobs, retries)
     finally:
         stop.set()
         for j in [*vjobs, ajob[0]]:
@@ -405,18 +557,26 @@ def render_base(ff, p, folder, enc, opts, notify, cancel, jobs, windows, floor_p
         cmd = R.build(ff, p0, folder, enc, folder / ("base%d.mov" % k), o1, part="all", window=(a, b), tag="_b%d" % k)
         vjobs.append(Job(cmd, folder, "b%d" % k, b - a))
     jobs = max(1, min(int(jobs), len(segs)))
+    retries = {}
     last = 0.
     try:
         while True:
             if cancel and cancel.is_set():
                 raise InterruptedError("Đã dừng xuất.")
             running = 0
-            for j in vjobs:
+            jobs0 = jobs
+            for k, j in enumerate(vjobs):
                 if j.proc is None:
                     continue
                 rc = j.poll()
                 if rc not in (None, 0):
-                    raise ParallelFailed("Dựng hình đoạn %s lỗi (mã %s): %s" % (j.name, rc, j.tail()))
+                    cut = _restart_refused(vjobs, k, jobs0, retries)
+                    if cut is None:
+                        raise ParallelFailed("Dựng hình đoạn %s lỗi (mã %s): %s" % (j.name, rc, j.tail()))
+                    if cut < jobs:
+                        jobs = cut
+                        notify("Card chỉ cho %d lệnh %s chạy cùng lúc: giảm xuống ×%d rồi chạy tiếp." % (cut, enc.upper(), cut))
+                    continue
                 if rc is None:
                     running += 1
                 else:

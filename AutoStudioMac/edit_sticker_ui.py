@@ -76,7 +76,7 @@ class StickerPanel(tk.Toplevel):
         mid = tk.Frame(self, bg=T.PANEL, highlightbackground=T.BORDER, highlightthickness=1)
         mid.pack(fill="both", expand=True, padx=14, pady=4)
         self.cv = tk.Canvas(mid, bg=T.PANEL, highlightthickness=0)
-        sb = ttk.Scrollbar(mid, orient="vertical", command=self.cv.yview)
+        sb = T.RoundScroll(mid, command=self.cv.yview)
         self.cv.configure(yscrollcommand=sb.set)
         sb.pack(side="right", fill="y")
         self.cv.pack(side="left", fill="both", expand=True)

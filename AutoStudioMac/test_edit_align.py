@@ -123,10 +123,18 @@ class EndToEnd(unittest.TestCase):
 
     def check_result(self, new, rep, p):
         self.assertGreater(rep["stretched"], 0)
-        self.assertTrue(rep["rendered"])
+        self.assertFalse(rep["rendered"])                                     # khong dung lai hinh: chi ghi in / out / toc do
+        self.assertFalse((self.d / "out").exists() and any((self.d / "out").iterdir()))
         self.assertGreater(rep["new"], 8.5)
-        self.assertAlmostEqual(self.dur(new["clips"][0]["path"]), rep["new"], delta=.15)
+        self.assertAlmostEqual(sum(R.amount(c) for c in new["clips"]), rep["new"], delta=.01)       # tong thoi luong tren timeline = ke hoach
         self.assertEqual(Path(p["clips"][0]["path"]).name, "goc.mp4")        # video goc khong bi doi
+        self.assertTrue(all(Path(c["path"]).name == "goc.mp4" for c in new["clips"]))                # van cung tep nguon
+        self.assertGreater(len(new["clips"]), 1)
+        self.assertTrue(any(c.get("speed", 1) < 1 for c in new["clips"]))                            # co doan lam cham
+        for c0, c1 in zip(new["clips"], new["clips"][1:]):
+            self.assertAlmostEqual(c0["out"], c1["in"], places=5)                                    # nguon lien tuc: khong mat / lap hinh
+        self.assertAlmostEqual(new["clips"][0]["in"], 0., places=5)
+        self.assertAlmostEqual(new["clips"][-1]["out"], 8., places=5)
         a = sorted(new["audio"], key=lambda x: x["start"])
         for x, y in zip(a, a[1:]):
             self.assertLessEqual(x["end"], y["start"] + 1e-6, "giong khong duoc de nhau")
@@ -182,8 +190,10 @@ class EndToEnd(unittest.TestCase):
         for l, (s, e) in zip(trim["layers"][:3], ((0., 1.), (1., 2.), (4., 4.8))):
             l.update(start=s, end=e)
         new, rep = self.run_align(trim)
-        self.assertTrue(rep["rendered"])
-        self.assertAlmostEqual(self.dur(new["clips"][0]["path"]), rep["new"], delta=.15)
+        self.assertFalse(rep["rendered"])
+        self.assertAlmostEqual(sum(R.amount(c) for c in new["clips"]), rep["new"], delta=.01)
+        self.assertAlmostEqual(new["clips"][0]["in"], 1., places=5)                                  # clip da cat bot: diem vao / ra giu dung
+        self.assertAlmostEqual(new["clips"][-1]["out"], 7., places=5)
         self.assertGreater(rep["new"], 6.5)
 
     def test_cancel(self):

@@ -334,7 +334,7 @@ class Btn(tk.Canvas):
 # ------------------------------------------------------------------ cong tac bat/tat
 class IconBtn(Btn):
     """Nut icon ve bang net (xem / dung / cat dau / tach / cat cuoi) kieu CapCut, co chu goi y khi re chuot vao.
-    icon: play | stop | head | split | tail."""
+    icon: play | stop | head | split | tail | flip."""
 
     def __init__(self, parent, icon, command=None, tip="", kind="soft", size=34, radius=8):
         self._icon, self._tip, self._tipwin, self._tipjob, self._size = icon, tip, None, None, size
@@ -379,6 +379,11 @@ class IconBtn(Btn):
             self.create_line(cx - 3, cy - 8, cx + 3, cy - 8, fill=fg, width=2)
             self.create_line(cx - 2, cy, cx - 2, cy + 6, fill=fg)
             self.create_line(cx + 2, cy, cx + 2, cy + 6, fill=fg)
+        elif k == "flip":                                                       # lat ngang (soi guong): hai tam giac doi xung qua vach giua
+            self.create_polygon(cx - 3, cy - 8, cx - 3, cy + 8, cx - 11, cy + 8, fill=dim, outline=fg, width=2, joinstyle="round")
+            self.create_polygon(cx + 3, cy - 8, cx + 3, cy + 8, cx + 11, cy + 8, fill="", outline=fg, width=2, joinstyle="round")
+            for yy in range(-10, 11, 5):
+                self.create_line(cx, cy + yy, cx, cy + yy + 2, fill=fg, width=2)
         elif k in ("head", "tail"):
             sign = -1 if k == "head" else 1
             a, b = (cx - 11, cx) if k == "head" else (cx, cx + 11)
@@ -570,6 +575,277 @@ class Slider(tk.Canvas):
             pass
 
 
+# ------------------------------------------------------------------ thanh tua (phat / thu phong)
+SEEK_COLORS = ("#2f8cff", "#ff5fb0")          # mau thanh tua: xanh nuoc bien -> hong
+
+
+def seek_shapes(w, h, frac, bg, colors=SEEK_COLORS, hover=False, drag=False, trough=None, edge=None):
+    """Hinh cua thanh tua, tinh thuan (khong can Tk): [('rrect', x1, y1, x2, y2, r, fill, outline, width) | ('oval', x1, y1, x2, y2, fill, outline, width)].
+    Ong tron nho (nhu ong thuy tinh), phan da chay chuyen mau tu colors[0] -> colors[1] doc theo ca thanh, nut tron bong (qua cau co diem sang) lay mau tai cho no dung. frac 0..1.
+    Them ('rect', x1, y1, x2, y2, fill) cho cac lat cat chuyen mau."""
+    frac = min(1.0, max(0.0, float(frac)))
+    R = 10 if (hover or drag) else 9                      # ban kinh nut
+    pad = 13
+    x0, x1 = float(pad), max(float(pad) + 1.0, w - pad)
+    cy, th = h / 2.0, 4.0                                # nua be day ong
+    kx = x0 + frac * (x1 - x0)
+    trough = trough or mix(bg, "#000000", .35)
+    edge = edge or mix(bg, "#ffffff", .10)
+    out = [("rrect", x0 - 1, cy - th - 1, x1 + 1, cy + th + 1, th + 1, edge, "", 0),            # vien ngoai ong
+           ("rrect", x0, cy - th, x1, cy + th, th, trough, "", 0),                                # long ong (toi)
+           ("rrect", x0 + 1, cy - th + 1, x1 - 1, cy - 0.5, th - 1, mix(trough, "#000000", .35), "", 0)]   # bong toi trong long ong
+    c1, c2 = colors
+    g = lambda x: mix(c1, c2, min(1.0, max(0.0, (x - x0) / max(1.0, x1 - x0))))
+    accent = g(kx)
+    if kx - x0 > 2:
+        if kx - x0 < 2 * th + 1:                                                                     # moi chay duoc it: chi mot hat tron
+            out.append(("oval", x0, cy - th, x0 + 2 * th, cy + th, g(x0), "", 0))
+        else:
+            out.append(("oval", x0, cy - th, x0 + 2 * th, cy + th, mix(g(x0), "#000000", .0), "", 0))      # dau trai tron
+            out.append(("oval", kx - 2 * th, cy - th, kx, cy + th, g(kx), "", 0))                         # dau phai tron
+            step = max(2.0, (kx - x0) / 90.0)
+            x = x0 + th
+            while x < kx - th:
+                x2 = min(kx - th + 1, x + step + 1)
+                col = g(x)
+                out.append(("rect", x, cy - th, x2, cy + th, col))
+                out.append(("rect", x, cy + th - 1.6, x2, cy + th, mix(col, "#000000", .28)))             # bong toi day ong
+                out.append(("rect", x, cy - th + 1.2, x2, cy - .8, mix(col, "#ffffff", .38)))             # vet bong tren
+                x += step
+    # bong do nut (2 vong toi dan) + qua cau
+    out.append(("oval", kx - R - 2, cy - R, kx + R + 2, cy + R + 4, mix(bg, "#000000", .18), "", 0))
+    out.append(("oval", kx - R - 1, cy - R + 1, kx + R + 1, cy + R + 3, mix(bg, "#000000", .38), "", 0))
+    out.append(("oval", kx - R, cy - R, kx + R, cy + R, mix(accent, "#ffffff", .5 if drag else .36), accent if not drag else mix(accent, "#ffffff", .3), 2))
+    for i in range(1, 5):                                                                         # tu ria toi -> tam sang, tam doi len tren-trai: qua cau
+        r = R - 1.5 - i * 1.5
+        if r <= 1:
+            break
+        t = i / 4.0
+        out.append(("oval", kx - r - i * .5, cy - r - i * .9, kx + r - i * .5, cy + r - i * .9, mix(mix(accent, "#ffffff", .45), "#ffffff", .15 + .75 * t), "", 0))
+    out.append(("oval", kx - R * .52 - .8, cy - R * .78, kx + R * .05 - .8, cy - R * .28, "#ffffff", "", 0))          # diem sang
+    return out
+
+
+class SeekBar(tk.Canvas):
+    """Thanh tua phat video / thu phong: ong tron + nut tron bong, thay ttk.Scale (nut vuong xau). Cung cach dung:
+    SeekBar(parent, from_=0, to=1, variable=DoubleVar, command=f(str)); configure(to=...), cget('to'). Bam / keo la tua toi cho do; command chi goi khi nguoi dung keo."""
+
+    def __init__(self, parent, from_=0.0, to=1.0, variable=None, command=None, length=None, height=28, colors=SEEK_COLORS):
+        super().__init__(parent, height=height, width=length or 10, bg=_parent_bg(parent), highlightthickness=0, bd=0, cursor="hand2")
+        self._lo, self._hi, self._cmd, self._colors = float(from_), float(to), command, colors
+        self._var = variable if variable is not None else tk.DoubleVar(self, value=self._lo)
+        self._hover = self._drag = self._off = False
+        self._h = height
+        self.bind("<Button-1>", self._press)
+        self.bind("<B1-Motion>", self._move)
+        self.bind("<ButtonRelease-1>", lambda e: self._set_state(drag=False))
+        self.bind("<Enter>", lambda e: self._set_state(hover=True))
+        self.bind("<Leave>", lambda e: self._set_state(hover=False))
+        self.bind("<Configure>", lambda e: self._draw())
+        self._var.trace_add("write", lambda *a: self._draw())
+        self._draw()
+
+    def _set_state(self, hover=None, drag=None):
+        if hover is not None:
+            self._hover = hover
+        if drag is not None:
+            self._drag = drag
+        self._draw()
+
+    def configure(self, cnf=None, **kw):
+        if cnf:
+            kw = dict(cnf, **kw)
+        redraw = False
+        for k in ("to", "from_"):
+            if k in kw:
+                v = float(kw.pop(k))
+                if k == "to":
+                    self._hi = v
+                else:
+                    self._lo = v
+                redraw = True
+        if "command" in kw:
+            self._cmd = kw.pop("command")
+        if "variable" in kw:
+            self._var = kw.pop("variable")
+            self._var.trace_add("write", lambda *a: self._draw())
+            redraw = True
+        if kw:
+            super().configure(**kw)
+        if redraw:
+            self._draw()
+    config = configure
+
+    def cget(self, key):
+        if key == "to":
+            return self._hi
+        if key == "from_":
+            return self._lo
+        return super().cget(key)
+
+    def state(self, spec=None):
+        """Giong ttk: state(['disabled']) khoa (mo di, khong keo duoc), state(['!disabled']) mo lai; khong doi so thi tra ve trang thai."""
+        if spec is None:
+            return ("disabled",) if self._off else ()
+        for item in ([spec] if isinstance(spec, str) else spec):
+            if item == "disabled":
+                self._off = True
+            elif item == "!disabled":
+                self._off = False
+        self._draw()
+        return ("disabled",) if self._off else ()
+
+    def _frac(self):
+        try:
+            v = float(self._var.get())
+        except Exception:
+            v = self._lo
+        span = self._hi - self._lo
+        return 0.0 if span <= 0 else min(1.0, max(0.0, (v - self._lo) / span))
+
+    def _val_at(self, x):
+        w = max(self.winfo_width(), 24)
+        f = min(1.0, max(0.0, (x - 13) / max(1.0, w - 26)))
+        return self._lo + f * (self._hi - self._lo)
+
+    def _apply(self, x):
+        v = self._val_at(x)
+        self._var.set(v)
+        if self._cmd:
+            self._cmd(str(v))
+
+    def _press(self, e):
+        if self._off:
+            return
+        self._drag = True
+        self._apply(e.x)
+
+    def _move(self, e):
+        if self._drag and not self._off:
+            self._apply(e.x)
+
+    def _draw(self):
+        try:
+            self.delete("all")
+            w, h = max(self.winfo_width(), 24), max(self.winfo_height(), self._h)
+            bg = _parent_bg(self.master)
+            if not (isinstance(bg, str) and len(bg) == 7 and bg.startswith("#")):          # ten mau he thong (khong phai #rrggbb): dung mau nen panel
+                bg = PANEL
+            colors = tuple(mix(c, bg, .7) for c in self._colors) if self._off else self._colors      # bi khoa: mo di
+            for sh in seek_shapes(w, h, self._frac(), bg, colors, self._hover and not self._off, self._drag):
+                if sh[0] == "rect":
+                    self.create_rectangle(sh[1], sh[2], sh[3], sh[4], fill=sh[5], outline="")
+                elif sh[0] == "rrect":
+                    _, x1, y1, x2, y2, r, fill, out, wd = sh
+                    rrect(self, x1, y1, x2, y2, r, fill=fill, outline=out, width=wd)
+                else:
+                    _, x1, y1, x2, y2, fill, out, wd = sh
+                    self.create_oval(x1, y1, x2, y2, fill=fill, outline=out, width=wd)
+        except tk.TclError:
+            pass
+
+
+# ------------------------------------------------------------------ thanh cuon bo tron
+SCROLL_PAD, SCROLL_MIN = 2.0, 30.0
+
+
+def scroll_thumb(h, lo, hi, pad=SCROLL_PAD, min_len=SCROLL_MIN):
+    """(y_tren, y_duoi) cua nut keo trong thanh cuon cao h, khi nhin thay doan [lo, hi] (0..1) cua noi dung. Nut khong be hon min_len; None neu thay het (khong can cuon)."""
+    lo, hi = max(0.0, min(1.0, float(lo))), max(0.0, min(1.0, float(hi)))
+    span = hi - lo
+    if span >= 0.9999 or h <= 2 * pad + 4:
+        return None
+    track = h - 2 * pad
+    length = max(min(min_len, track), span * track)
+    y0 = pad + (lo / max(1e-9, 1.0 - span)) * (track - length)
+    return y0, y0 + length
+
+
+def scroll_fraction(h, y, grab, lo, hi, pad=SCROLL_PAD, min_len=SCROLL_MIN):
+    """Keo nut: con tro o y (nut dang duoc cam tai grab px ke tu dinh nut) -> vi tri dau (moveto 0..1) cua noi dung."""
+    span = max(0.0, min(1.0, float(hi) - float(lo)))
+    track = h - 2 * pad
+    length = max(min(min_len, track), span * track)
+    room = max(1e-9, track - length)
+    f = (y - grab - pad) / room
+    return max(0.0, min(1.0, f)) * (1.0 - span)
+
+
+class RoundScroll(tk.Canvas):
+    """Thanh cuon doc BO TRON thay ttk.Scrollbar (nut vuong, xam xit). Dung y het: RoundScroll(parent, command=view.yview); view.configure(yscrollcommand=sb.set);
+    sb.pack(side='right', fill='y'). Keo nut hoac bam vao rang de cuon tung trang; thay het noi dung thi chi con ranh mo."""
+
+    def __init__(self, parent, orient="vertical", command=None, width=12):
+        super().__init__(parent, width=width, bg=_parent_bg(parent), highlightthickness=0, bd=0)
+        self._cmd, self._lo, self._hi = command, 0.0, 1.0
+        self._hover = self._drag = False
+        self._grab = 0.0
+        self.bind("<Button-1>", self._press)
+        self.bind("<B1-Motion>", self._move)
+        self.bind("<ButtonRelease-1>", lambda e: self._state(drag=False))
+        self.bind("<Enter>", lambda e: self._state(hover=True))
+        self.bind("<Leave>", lambda e: self._state(hover=False))
+        self.bind("<Configure>", lambda e: self._draw())
+
+    def set(self, first, last):
+        self._lo, self._hi = float(first), float(last)
+        self._draw()
+
+    def get(self):
+        return self._lo, self._hi
+
+    def configure(self, cnf=None, **kw):
+        if cnf:
+            kw = dict(cnf, **kw)
+        if "command" in kw:
+            self._cmd = kw.pop("command")
+        if kw:
+            return super().configure(**kw)
+
+    config = configure
+
+    def _state(self, hover=None, drag=None):
+        if hover is not None:
+            self._hover = hover
+        if drag is not None:
+            self._drag = drag
+        self._draw()
+
+    def _press(self, e):
+        h = max(1, self.winfo_height())
+        th = scroll_thumb(h, self._lo, self._hi)
+        if th is None or not self._cmd:
+            return
+        if th[0] <= e.y <= th[1]:
+            self._drag, self._grab = True, e.y - th[0]
+            self._draw()
+        else:
+            self._cmd("scroll", -1 if e.y < th[0] else 1, "pages")
+
+    def _move(self, e):
+        if self._drag and self._cmd:
+            self._cmd("moveto", scroll_fraction(max(1, self.winfo_height()), e.y, self._grab, self._lo, self._hi))
+
+    def _draw(self):
+        try:
+            self.delete("all")
+            w, h = max(self.winfo_width(), 6), self.winfo_height()
+            bg = _parent_bg(self.master)
+            if not (isinstance(bg, str) and len(bg) == 7 and bg.startswith("#")):
+                bg = PANEL
+            x0, x1 = 2.0, w - 2.0
+            rrect(self, x0, 1, x1, h - 1, (x1 - x0) / 2.0, fill=mix(bg, "#000000", .28), outline="")             # ranh
+            th = scroll_thumb(h, self._lo, self._hi)
+            if th is None:
+                return
+            col = mix(bg, ACCENT, .85 if self._drag else .55 if self._hover else .30)
+            rrect(self, x0, th[0], x1, th[1], (x1 - x0) / 2.0, fill=col, outline="")
+            if x1 - x0 > 5 and th[1] - th[0] > 12:                                                                # vet sang nhe o canh tren: nut bong
+                rrect(self, x0 + 1.5, th[0] + 1.5, x0 + 1.5 + max(2.0, (x1 - x0) / 3.0), th[1] - 1.5, max(1.0, (x1 - x0) / 6.0), fill=mix(col, "#ffffff", .30), outline="")
+        except tk.TclError:
+            pass
+
+
 # ------------------------------------------------------------------ tien do
 class Bar(tk.Canvas):
     """Thanh tien do bo tron. set(pct, color=None)."""
@@ -630,16 +906,39 @@ def grad_image(w, h, stops=("#2dd4bf", "#38bdf8", "#8b5cf6"), gloss=True):
     return out
 
 
+def shine_image(base, phase, alpha=120):
+    """Anh `base` (RGBA, tu grad_image) co them MOT VET SANG mo chay ngang: phase 0 -> 1 la vet di tu ngoai mep trai qua het thanh toi ngoai mep phai.
+    Vet chi tren phan thanh dac (cat theo kenh alpha cua `base` nen khong tran ra goc bo tron). Mau cua thanh giu nguyen ngoai vet."""
+    from PIL import Image, ImageChops
+    fw, h = base.size
+    bw = max(h * 4, int(fw * 0.12))
+    prof = Image.new("L", (bw, 1))
+    prof.putdata([int(alpha * max(0.0, 1.0 - abs(i - (bw - 1) / 2.0) / (bw / 2.0)) ** 1.5) for i in range(bw)])
+    band = prof.resize((bw, h))
+    mask = Image.new("L", (fw, h), 0)
+    x = int(round(-bw + max(0.0, min(1.0, phase)) * (fw + bw)))
+    mask.paste(band, (x, 0))
+    a = base.getchannel("A")
+    mask = ImageChops.multiply(mask, a)
+    rgb = Image.composite(Image.new("RGB", (fw, h), "#ffffff"), base.convert("RGB"), mask)
+    out = rgb.convert("RGBA")
+    out.putalpha(a)
+    return out
+
+
 class GradBar(tk.Canvas):
     """Thanh tien do BO TRON, to mau chuyen sac (ngoc -> xanh troi -> tim) co vet sang. Dung thay ttk.Progressbar:
     bar["value"] = 40, configure(mode="determinate" / "indeterminate"), cget("mode"), start(ms), stop(). Chua biet % thi vet mau chay qua lai."""
     STOPS = ("#2dd4bf", "#38bdf8", "#8b5cf6")
 
-    def __init__(self, parent, height=14, stops=None, track=None):
+    SHINE_MS, SHINE_STEP = 1600, 40                                             # vet sang: chay het thanh mat 1,6 giay, ve lai moi 40 ms
+
+    def __init__(self, parent, height=14, stops=None, track=None, shine=False):
         super().__init__(parent, height=height, bg=_parent_bg(parent), highlightthickness=0, bd=0)
         self._v, self._h, self._mode = 0.0, int(height), "determinate"
         self._stops, self._track = tuple(stops or self.STOPS), track or BAR_TRACK
         self._job, self._pos, self._dir, self._img = None, 0.0, 1, None
+        self._shine, self._phase, self._sjob, self._base = bool(shine), 0.0, None, None
         self.bind("<Configure>", lambda e: self._draw())
 
     def __setitem__(self, key, value):
@@ -676,6 +975,29 @@ class GradBar(tk.Canvas):
                 self.after_cancel(job)
             except Exception:
                 pass
+        self._stop_shine()
+
+    def _shining(self):
+        """Co can vet sang luc nay khong: bat shine, che do co %, da co %, chua day (day roi thi dung im)."""
+        return self._shine and self._mode == "determinate" and 0 < self._v < 100
+
+    def _stop_shine(self):
+        job, self._sjob = self._sjob, None
+        if job is not None:
+            try:
+                self.after_cancel(job)
+            except Exception:
+                pass
+
+    def _shine_tick(self):
+        self._sjob = None
+        try:
+            if not self.winfo_exists() or not self._shining():
+                return
+            self._phase = (self._phase + self.SHINE_STEP / float(self.SHINE_MS)) % 1.0
+            self._draw()
+        except tk.TclError:
+            self._sjob = None
 
     def _tick(self):
         try:
@@ -709,8 +1031,19 @@ class GradBar(tk.Canvas):
             x, fw = 0, int(max(h, w * self._v / 100.0))
         try:
             from PIL import ImageTk
-            self._img = ImageTk.PhotoImage(grad_image(fw, h, self._stops))
+            shining = self._shining()
+            key = (fw, h, self._stops)
+            if self._mode == "determinate" and (self._base is None or self._base[0] != key):
+                self._base = (key, grad_image(fw, h, self._stops))                  # thanh chi doi khi % doi: giu anh nen, moi nhip chi them vet sang
+            im = self._base[1] if self._mode == "determinate" else grad_image(fw, h, self._stops)
+            if shining:
+                im = shine_image(im, self._phase)
+            self._img = ImageTk.PhotoImage(im)
             self.create_image(x, 0, anchor="nw", image=self._img)
+            if shining and self._sjob is None:
+                self._sjob = self.after(self.SHINE_STEP, self._shine_tick)
+            elif not shining:
+                self._stop_shine()
         except Exception:                                                         # khong co PIL / loi anh: ve to phang
             rrect(self, x, 0, x + fw, h, h / 2, fill=self._stops[1], outline="")
 
@@ -947,7 +1280,7 @@ class VScroll(tk.Frame):
         super().__init__(parent, bg=bg)
         self.fill_height = fill_height                     # True: noi dung KHONG thap hon khung nhin -> mot o con (pack expand) tu gian ra lap day cho trong; chi khi cua so qua thap moi hien thanh cuon trang
         self.cv = tk.Canvas(self, bg=bg, highlightthickness=0, bd=0)
-        self.sb = ttk.Scrollbar(self, orient="vertical", command=self.cv.yview)
+        self.sb = RoundScroll(self, command=self.cv.yview)
         self.cv.configure(yscrollcommand=self._on_scroll)
         self.sb.pack(side="right", fill="y")
         self.cv.pack(side="left", fill="both", expand=True)
@@ -995,7 +1328,7 @@ def tree(parent, cols, height, selectmode="extended"):
     for k, t, w, a, st in cols:
         tv.heading(k, text=t)
         tv.column(k, width=w, anchor=a, stretch=st)
-    sb = ttk.Scrollbar(parent, orient="vertical", command=tv.yview)
+    sb = RoundScroll(parent, command=tv.yview)
     tv.configure(yscrollcommand=sb.set)
     return tv, sb
 

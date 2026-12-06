@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Cat theo loi review: ghep tung cau voi video/canh phu hop, moi canh <= Lmax giay, cach nhau >= gap giay trong cung video."""
 import os, re, math, zlib, subprocess
+from functools import lru_cache
 import numpy as np
 from . import core
 from .embed import unaccent
@@ -393,10 +394,12 @@ def make_slots(sents, Lmax, total=None):
 
 
 # ------------------------------------------------------------------ cat theo NHIP LOI (cum tu)
-SCENE_MAX = 4.0                            # tran cung: KHONG canh nao toi 5 giay (doan lien tuc dai de bi quet ban quyen)
-PACES = {"fast": (0.8, 1.8, 3.2),          # (ngan nhat, mong muon, dai nhat) giay mot canh — Nhanh y het 2.5.64 (canh ngan, hay ~1,8 giay: nhieu canh dep)
-         "mid": (1.2, 2.6, SCENE_MAX),     # Vua nhu 2.5.64 nhung tran 4 giay (truoc 4,2)
-         "slow": (2.0, 3.6, SCENE_MAX)}    # Cham nhu 2.5.64 nhung tran 4 giay (truoc 5,0)
+SCENE_MAX = 4.0                         # tran CUNG: khong canh nao toi 5 giay (doan lien tuc dai de bi quet ban quyen), ap cho ca kieu cat theo nhip loi lan kieu deu
+SCENE_MIN = 2.0                         # canh khong ngan hon 2 giay (nhip cat theo loi)
+PACES = {"fast": (SCENE_MIN, 2.3, SCENE_MAX),       # min, target, max (seconds)
+         "mid": (SCENE_MIN, 2.9, SCENE_MAX),
+         "slow": (SCENE_MIN, 3.6, SCENE_MAX)}
+_US = 1_000_000
 _STRONG = re.compile(r"[.?!…]+[\"”')\]]*$")
 _WEAK = re.compile(r"[,;:–—]+[\"”')\]]*$")
 
@@ -419,100 +422,70 @@ def words_from_sents(sents):
 
 
 def phrase_cuts(words, total, lo, target, hi, hard=()):
-    """Cac moc cat (giay, tang dan, 0 ... total) de moi canh dai tu lo den hi giay, uu tien cat o CHO NGAT HOI / dau cau
-    va gan do dai `target`. Cat giua 2 tu chi khi het cach khac. `hard`: cac moc buoc phai la cho cat (het cau)."""
-    cand = {}                                     # thoi diem -> do manh 0..1
-    for i in range(len(words) - 1):
-        w, n = words[i], words[i + 1]
-        gap = max(0.0, n["s"] - w["e"])
+    """Tim moc ngat loi, giu GIOI HAN ca canh cuoi; chia theo micro giay cua CapCut."""
+    end, low, tgt, high = (round(x * _US) for x in (total, lo, target, hi))
+    if end < low:
+        raise RuntimeError("Audio review phải dài ít nhất 2 giây để cắt theo nhịp lời.")
+    nmin, nmax = (end + high - 1) // high, end // low
+    if nmin > nmax:
+        raise ValueError("Không thể chia audio theo giới hạn thời lượng đã chọn.")
+    n = min(nmax, max(nmin, round(end / tgt)))
+    cand = {}
+
+    def add(t, strength):
+        if low <= t <= end - low:
+            cand[t] = max(cand.get(t, 0.0), strength)
+
+    for w, nxt in zip(words, words[1:]):
+        gap = max(0.0, nxt["s"] - w["e"])
         txt = w["w"].strip()
-        st = min(1.0, gap / 0.45)
+        strength = min(1.0, gap / 0.45)
         if _STRONG.search(txt):
-            st = max(st, 1.0)
+            strength = 1.0
         elif _WEAK.search(txt):
-            st = max(st, 0.65)
-        t = round(w["e"] + gap / 2.0, 3)
-        if 0.2 < t < total - 0.2:
-            cand[t] = max(cand.get(t, 0.0), st)
+            strength = max(strength, 0.65)
+        add(round((w["e"] + gap / 2) * _US), strength)
     for h in hard:
-        if 0.2 < h < total - 0.2:
-            cand[round(h, 3)] = 1.0
-    ts = sorted(cand)
-    # khoang dai khong co tu nao (nhac, im lang): them moc phu de van chia duoc
-    pts, prev = [0.0], 0.0
-    for t in ts + [total]:
-        while t - prev > hi:
-            prev = round(prev + target, 3)
-            pts.append(prev)
-            cand.setdefault(prev, 0.0)
-        pts.append(t)
-        prev = t
-    pts = sorted(set(pts))
-    if pts[-1] < total - 1e-6:
-        pts.append(total)
-    n = len(pts)
-    INF = 1e18
-    best = [INF] * n
-    back = [-1] * n
-    best[0] = 0.0
-    for j in range(1, n):
-        last = j == n - 1
+        add(round(h * _US), 1.0)
+    # Them mot duong di chac chan hop le; moc nhan tao chi dung khi can.
+    for i in range(1, n):
+        add((i * end) // n, -0.45)
+    pts = [0, *sorted(cand), end]
+    best = [0.0] + [math.inf] * (len(pts) - 1)
+    back = [-1] * len(pts)
+    for j in range(1, len(pts)):
         for i in range(j - 1, -1, -1):
-            L = pts[j] - pts[i]
-            if L > hi + 1e-6:
+            length = pts[j] - pts[i]
+            if length > high:
                 break
-            if best[i] >= INF or (L < lo - 1e-6 and not (last and L >= 0.3)):
+            if length < low:
                 continue
-            c = best[i] + ((L - target) / target) ** 2 + (0.0 if last else 1.2 * (1.0 - cand.get(pts[j], 0.0)))
-            if c < best[j]:
-                best[j], back[j] = c, i
-        if best[j] >= INF and last:               # doan cuoi qua ngan: cho phep ngan hon `lo`, _fit_range() ben duoi se don lai de moi canh van trong lo..hi
-            for i in range(j - 1, -1, -1):
-                if best[i] < INF and pts[j] - pts[i] <= hi + 1e-6:
-                    best[j], back[j] = best[i], i
-                    break
-    if best[-1] >= INF:                           # khong chia duoc theo y muon: chia deu thanh k canh, k chon sao cho moi canh nam trong lo..hi
-        return _even_cuts(total, lo, target, hi)
-    out, j = [], n - 1
+            cost = best[i] + 2.5 * ((length - tgt) / tgt) ** 2
+            if j < len(pts) - 1:
+                cost += 1.2 * (1.0 - cand[pts[j]])
+            if cost < best[j]:
+                best[j], back[j] = cost, i
+    out, j = [], len(pts) - 1
     while j >= 0:
-        out.append(pts[j])
+        out.append(pts[j] / _US)
         j = back[j]
-    return _fit_range(sorted(set(round(x, 3) for x in out)), lo, hi)
+    return out[::-1]
 
 
-def _even_cuts(total, lo, target, hi):
-    """Chia deu `total` giay thanh k canh, chon k gan total/target nhat sao cho moi canh nam trong lo..hi (neu total < lo: mot canh duy nhat)."""
-    if total <= hi + 1e-6:
-        return [0.0, round(total, 3)]
-    kmin, kmax = int(math.ceil(total / hi - 1e-9)), int(math.floor(total / lo + 1e-9))
-    if kmax < kmin:
-        kmax = kmin
-    k = min(range(kmin, kmax + 1), key=lambda x: abs(total / x - target))
-    return [round(total * x / k, 3) for x in range(k + 1)]
-
-
-def _fit_range(cuts, lo, hi):
-    """Dua moi canh (khoang giua 2 moc cat lien tiep) ve trong lo..hi: canh ngan hon `lo` muon bot tu canh ke ben canh, hoac gop voi no neu tong chua qua `hi`;
-    canh dai hon `hi` chia deu. Tong thoi luong khong doi. (Neu ca doan audio ngan hon `lo` thi chi con 1 canh.)"""
-    cuts = list(cuts)
-    for _ in range(4 * len(cuts) + 8):
-        ls = [cuts[i + 1] - cuts[i] for i in range(len(cuts) - 1)]
-        bad = next((i for i, L in enumerate(ls) if L > hi + 1e-6 or L < lo - 1e-6), None)
-        if bad is None or len(ls) == 1:
-            break
-        L = ls[bad]
-        if L > hi + 1e-6:                          # qua dai: chia deu thanh k phan <= hi
-            k = int(math.ceil(L / hi - 1e-9))
-            cuts[bad + 1:bad + 1] = [round(cuts[bad] + L * x / k, 3) for x in range(1, k)]
-            continue
-        nb = bad + 1 if bad + 1 < len(ls) else bad - 1      # canh ke ben (uu tien canh sau; canh cuoi thi lay canh truoc)
-        a, b = min(bad, nb), max(bad, nb)
-        tot = ls[a] + ls[b]
-        if tot <= hi + 1e-6:                       # gop 2 canh thanh 1
-            del cuts[b]
-        else:                                      # chia lai tong 2 canh thanh 2 phan deu nhau (moi phan >= lo vi tot > hi >= 2*lo)
-            cuts[b] = round(cuts[a] + tot / 2.0, 3)
-    return cuts
+def build_phrases(sents, words, total, pace="fast"):
+    """Moi khung canh chi dung cum tu dang duoc doc trong chinh khung do."""
+    lo, target, hi = PACES.get(pace, PACES["fast"])
+    words = sorted(words or words_from_sents(sents), key=lambda w: w["s"])
+    cuts = phrase_cuts(words, total, lo, target, hi, [s["t1"] for s in sents[:-1]])
+    mids = sorted(((w["s"] + w["e"]) / 2, i, w["w"].strip()) for i, w in enumerate(words))
+    out, wi = [], 0
+    for a, b in zip(cuts, cuts[1:]):
+        tokens = []
+        while wi < len(mids) and (mids[wi][0] < b or b == cuts[-1]):
+            tokens.append(mids[wi][2])
+            wi += 1
+        out.append(dict(t0=a, t1=b, text=" ".join(t for t in tokens if t)))
+    return out
 
 
 def make_slots_phrase(sents, words, total, pace="fast"):
@@ -525,7 +498,7 @@ def make_slots_phrase(sents, words, total, pace="fast"):
         mid = (a + b) / 2
         while si + 1 < len(sents) and sents[si]["t1"] <= mid:
             si += 1
-        slots.append(dict(si=si, k=k, t0=a, l=round(b - a, 3)))
+        slots.append(dict(si=si, k=k, t0=a, l=round(b - a, 6)))
     return slots
 
 
@@ -630,7 +603,7 @@ CAMEO_MIN = 0.6          # do ro toi thieu cua nhan vat chinh trong canh (w["mai
 W_CLEAR = 0.5            # uu tien canh thay ro mat nhan vat
 
 
-def _place_cameos(sents, slots, chosen, vids, sim_of, every, gap_used, locked, banned_idx, variant, thr, floor=HARD_FLOOR):
+def _place_cameos(sents, slots, chosen, vids, sim_of, every, gap_used, locked, banned_idx, variant, thr, floor=HARD_FLOOR, phrase=False):
     """Thay mot so canh bang canh co NHAN VAT CHINH thay ro mat: canh dau gan phut dau, sau do moi `every` giay mot canh.
     Chi thay o cho it quan trong (khong thay canh da khop noi dung neu con cho khac), khong thay canh da khoa. Tra ve so canh da chen."""
     if every <= 0 or not slots:
@@ -659,6 +632,8 @@ def _place_cameos(sents, slots, chosen, vids, sim_of, every, gap_used, locked, b
         for i, sl in enumerate(slots):
             if i in taken or chosen[i] is None or chosen[i].get("cameo") or chosen[i].get("k") in locked:
                 continue
+            if phrase and chosen[i]["kind"] in ("noidung", "hinh"):
+                continue  # khong ghi de canh da khop noi dung dang doc
             mid = sl["t0"] + sl["l"] / 2.0
             if abs(mid - tg) > spread:
                 continue
@@ -669,7 +644,7 @@ def _place_cameos(sents, slots, chosen, vids, sim_of, every, gap_used, locked, b
                 bi = None
                 for v, ix in pool.items():
                     A = vids[v]["A"]
-                    ok = (A["en"][ix] - A["st"][ix]) >= l - 0.06
+                    ok = (A["en"][ix] - A["st"][ix]) >= l - (1e-6 if phrase else 0.06)
                     if v in banned_idx:
                         ok &= ~np.isin(A["key"][ix], list(banned_idx[v]))
                     st = A["st"][ix]
@@ -714,8 +689,8 @@ def _place_cameos(sents, slots, chosen, vids, sim_of, every, gap_used, locked, b
 def select(sents, assign, vids, cfg, emb, banned=(), progress=lambda f: None, cancel=lambda: False):
     """cfg: Lmax, gap (khoang cach mong muon), fill (True: video khong du cho thi tu ha khoang cach de PHU KIN giong), floor (khong ha thap hon).
     Tra ve (clips, info). clip: v,start,end,t,l,si,role,kind,sim,q,relaxed."""
-    Lmax, gap0 = min(float(cfg.get("Lmax", 4.0)), SCENE_MAX), cfg.get("gap", 15.0)     # ca kieu cu cung khong qua 4 giay mot canh
-    phrase = cfg.get("rhythm") == "phrase"                # cat theo nhip loi: canh dai theo cum tu, trong khoang cua muc Nhip cat (toi da 4 giay)
+    Lmax, gap0 = min(max(float(cfg.get("Lmax", 4.0)), SCENE_MIN), SCENE_MAX), cfg.get("gap", 15.0)     # kieu deu cung ngam trong 2..4 giay mot canh
+    phrase = cfg.get("rhythm") == "phrase"                # cat theo nhip loi: 2–4 giay
     if phrase:
         Lmax = PACES.get(cfg.get("pace"), PACES["fast"])[2]
     fill = bool(cfg.get("fill", True))
@@ -731,7 +706,12 @@ def select(sents, assign, vids, cfg, emb, banned=(), progress=lambda f: None, ca
     variant = int(cfg.get("variant", 0))                  # 0 = ket qua chuan; >0 = "tao lai": cung uu tien khop loi nhung lay cac canh KHAC
     locked = dict(cfg.get("locked") or {})                # {so thu tu canh: clip} cac canh da ung -> giu nguyen
     V = len(vids)
-    slots = make_slots_phrase(sents, cfg.get("words"), sents[-1]["t1"], cfg.get("pace", "fast")) if phrase else make_slots(sents, Lmax, sents[-1]["t1"])
+    if phrase and cfg.get("phrase_ready"):
+        slots = [dict(si=i, k=i, t0=s["t0"], l=round(s["t1"] - s["t0"], 6)) for i, s in enumerate(sents)]
+    else:
+        slots = make_slots_phrase(sents, cfg.get("words"), sents[-1]["t1"], cfg.get("pace", "fast")) if phrase else make_slots(sents, Lmax, sents[-1]["t1"])
+    tol = 1e-6 if phrase else 0.06
+    fixed = cfg.get("fixed") or {}
     sv = emb.encode([s["text"] for s in sents])
     for si, s in enumerate(sents):
         s["role"] = role_of(s["text"], si, len(sents))
@@ -739,7 +719,14 @@ def select(sents, assign, vids, cfg, emb, banned=(), progress=lambda f: None, ca
     for v in vids:
         _arrays(v)
 
+    @lru_cache(maxsize=256)
+    def phrase_sim(si, v):
+        M = vids[v]["M"]
+        return M @ sv[si] if len(M) else np.zeros(0)
+
     def sim_of(si, v):
+        if phrase:
+            return phrase_sim(si, v)
         if (si, v) not in sims:
             M = vids[v]["M"]
             sims[(si, v)] = (M @ sv[si]) if len(M) else np.zeros(0)
@@ -773,6 +760,8 @@ def select(sents, assign, vids, cfg, emb, banned=(), progress=lambda f: None, ca
         chosen = [None] * len(slots)
         for k_, c_ in {**locked, **(pre or {})}.items():   # canh da khoa / da chon o luot truoc: dat san, tinh la da dung (cac canh khac se tranh xa)
             if 0 <= k_ < len(slots):
+                if phrase and (abs(c_["l"] - slots[k_]["l"]) > tol or abs(c_["t"] - slots[k_]["t0"]) > tol):
+                    continue
                 chosen[k_] = dict(c_)
                 used[c_["v"]].append((c_["start"], c_["end"]))
                 used_t[c_["v"]].append((c_["start"], c_["end"], c_["t"]))
@@ -791,6 +780,7 @@ def select(sents, assign, vids, cfg, emb, banned=(), progress=lambda f: None, ca
             l = slot["l"]
             order = [assign[si]] + [x for d in range(1, V) for x in (assign[si] - d, assign[si] + d) if 0 <= x < V]
             for g in gaps:
+                best_gap = (None, None)
                 for v in order:
                     A = vids[v]["A"]
                     n = len(A["st"])
@@ -809,7 +799,7 @@ def select(sents, assign, vids, cfg, emb, banned=(), progress=lambda f: None, ca
                         for s0, e0, tt in used_t[v]:
                             if abs(tt - slot["t0"]) < reuse_t:
                                 blk |= (A["st"] < e0 + g) & (A["st"] + Lmax > s0 - g)
-                    ok = (~blk) & ((A["en"] - A["st"]) >= l - 0.06) & (A["tier"] <= tier)
+                    ok = (~blk) & ((A["en"] - A["st"]) >= l - tol) & (A["tier"] <= tier)
                     for c_ in nbr:
                         if c_["v"] == v:
                             ok &= np.maximum(A["st"] - c_["end"], c_["start"] - (A["st"] + l)) >= nb
@@ -837,6 +827,12 @@ def select(sents, assign, vids, cfg, emb, banned=(), progress=lambda f: None, ca
                         sc = _score_vec(s["role"], A, idx, simv, emb.thr, visv if vrow is not None else None, head_w, main_w)
                         if prev_start is not None and prev_start[0] == v:
                             sc = sc - 0.15 * (np.abs(prev_start[1] - st) < 60)
+                    if phrase:
+                        # Diem khop cum loi duoc uu tien hon hinh dep chung chung.
+                        sc = sc + 0.9 * np.where(simv >= emb.thr, simv, 0.0)
+                        sc = sc + 0.65 * np.where(visv >= VIS_GATE, visv, 0.0)
+                        if v == assign[si]:
+                            sc = sc + 0.10
                     if used[v]:
                         b_ = st + l
                         dn = np.full(len(idx), 1e9)
@@ -858,7 +854,13 @@ def select(sents, assign, vids, cfg, emb, banned=(), progress=lambda f: None, ca
                         if best is None or val > best[0]:
                             best = (val, int(idx[o]), float(simv[o]), float(visv[o]))
                     sc_, wi, sv_, vv_ = best
-                    return (sc_, v, vids[v]["wins"][wi], sv_, vv_), dict(gap=g, borrowed=(v != assign[si]))
+                    res = (sc_, v, vids[v]["wins"][wi], sv_, vv_), dict(gap=g, borrowed=(v != assign[si]))
+                    if not phrase or fixed.get(si) == v:
+                        return res
+                    if best_gap[0] is None or sc_ > best_gap[0][0]:
+                        best_gap = res
+                if best_gap[0] is not None:
+                    return best_gap
             return None, None
 
         def place(idx, res, relaxed):
@@ -871,7 +873,7 @@ def select(sents, assign, vids, cfg, emb, banned=(), progress=lambda f: None, ca
             for g in gaps:
                 blocked[g][v] |= _block_mask(A, a, b, g, Lmax, w.get("sc0") if scene_on else None, w.get("sc1"))
             s = sents[slot["si"]]
-            kind = "noidung" if (s["tanchor"] and simv >= emb.thr) else ("hinh" if (s.get("en") and visv >= VIS_OK) else "vaitro")
+            kind = "noidung" if ((phrase or s["tanchor"]) and simv >= emb.thr) else ("hinh" if (s.get("en") and visv >= VIS_OK) else "vaitro")
             chosen[idx] = dict(v=v, k=slot["k"], tier=int(w.get("tier", 2)), main=float(w.get("main", 0.0)), head=float(w.get("head", 0.0)), ppl=w.get("ppl"), start=a, end=b, t=slot["t0"], l=slot["l"], si=slot["si"], role=s["role"], kind=kind, sim=simv, vsim=visv, q=w["q"],
                                relaxed=bool(relaxed and (relaxed["gap"] < gap0 or relaxed["borrowed"])) or bool(tag), gapused=(-1.0 if (tag or "").startswith("reuse") else (relaxed["gap"] if relaxed else gap0)),
                                borrowed=bool(relaxed and relaxed["borrowed"]), score=sc, sc0=w.get("sc0"), sc1=w.get("sc1"), forced=tag)
@@ -975,7 +977,7 @@ def select(sents, assign, vids, cfg, emb, banned=(), progress=lambda f: None, ca
                 forced[c["forced"]] = forced.get(c["forced"], 0) + 1
     n_cameo = 0
     if cameo_every > 0:
-        n_cameo = _place_cameos(sents, slots, chosen, vids, sim_of, cameo_every, gap_used, locked, banned_idx, variant, emb.thr, floor)
+        n_cameo = _place_cameos(sents, slots, chosen, vids, sim_of, cameo_every, gap_used, locked, banned_idx, variant, emb.thr, floor, phrase=phrase)
     miss = [i for i, c in enumerate(chosen) if c is None]
     clips = [c for c in chosen if c]
     adj_near = same_scene = 0
@@ -1025,6 +1027,7 @@ def alternatives(sents, assign, vids, cfg, emb, clips, idx, skip, mode="best"):
     s = sents[c["si"]]
     sv = emb.encode([s["text"]])[0]
     l = c["l"]
+    phrase = cfg.get("rhythm") == "phrase"
     home = assign[c["si"]]
     V = len(vids)
     others = {v: [(x["start"], x["end"]) for j, x in enumerate(clips) if j != idx and x["v"] == v] for v in range(V)}
@@ -1046,7 +1049,7 @@ def alternatives(sents, assign, vids, cfg, emb, clips, idx, skip, mode="best"):
                 sm = (vids[v]["M"] @ sv) if len(vids[v]["M"]) else np.zeros(0)
                 vrow = vis_row(vids[v], c["si"]) if (use_vis and s.get("en")) else None
                 for i, w in enumerate(wins):
-                    if w["end"] - w["start"] < l - 0.06 or (v, round(w["start"], 1)) in skip:
+                    if w["end"] - w["start"] < l - (1e-6 if phrase else 0.06) or (v, round(w["start"], 1)) in skip:
                         continue
                     if mode == "main" and w.get("main", 0.0) < 0.5:
                         continue
@@ -1066,8 +1069,10 @@ def alternatives(sents, assign, vids, cfg, emb, clips, idx, skip, mode="best"):
                     sc = _role_score(s["role"], w, simv if simv >= emb.thr * 0.6 else 0.0, emb.thr, visw, head_w, main_w)
                     if cameo:
                         sc += W_CLEAR * min(1.0, max(0.0, (w.get("fa", 0.0) - 0.003) / 0.027))          # canh gioi thieu nhan vat: uu tien thay ro mat
+                    if phrase:
+                        sc += (0.9 * simv if simv >= emb.thr else 0.0) + (0.65 * visw if visw >= VIS_GATE else 0.0)
                     if v != home:
-                        sc -= 0.35                  # van uu tien video da gan cho cau nay
+                        sc -= 0.10 if phrase else 0.35                  # van uu tien video da gan cho cau nay
                     if avoid_head and w.get("head", 0.0) >= HEAD_BAN and s["role"] != "person":
                         if best_head is None or sc > best_head[0]:
                             best_head = (sc, v, w, simv, visw)

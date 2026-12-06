@@ -20,7 +20,7 @@ class Runner(unittest.TestCase):
     @unittest.skipIf(CHILD, "dang chay trong tien trinh con")
     def test_headless_page_logic(self):
         env = dict(os.environ, AUTOSTUDIO_FAKE_TK="1")
-        r = subprocess.run([sys.executable, "-m", "unittest", "test_edit_lanes_ui.Headless", "test_edit_lanes_ui.KeysAndZoom", "test_edit_lanes_ui.TimelineTailAndWheel", "test_edit_lanes_ui.PreviewFrames", "test_edit_lanes_ui.PreviewGuidesAndLink", "test_edit_lanes_ui.ImeSwitch", "test_edit_lanes_ui.ArrowsAndStart", "test_edit_lanes_ui.ClearAndImport", "test_edit_lanes_ui.AutosaveAndExit", "test_edit_lanes_ui.ProgressBar", "test_edit_lanes_ui.UiBits", "-v"], cwd=HERE, env=env, capture_output=True, text=True, timeout=300)
+        r = subprocess.run([sys.executable, "-m", "unittest", "test_edit_lanes_ui.Headless", "test_edit_lanes_ui.KeysAndZoom", "test_edit_lanes_ui.TimelineTailAndWheel", "test_edit_lanes_ui.PreviewFrames", "test_edit_lanes_ui.PreviewGuidesAndLink", "test_edit_lanes_ui.ImeSwitch", "test_edit_lanes_ui.ArrowsAndStart", "test_edit_lanes_ui.ClearAndImport", "test_edit_lanes_ui.AutosaveAndExit", "test_edit_lanes_ui.ProgressBar", "test_edit_lanes_ui.UiBits", "test_edit_lanes_ui.SmoothPlayback", "test_edit_lanes_ui.ExportBarShine", "test_edit_lanes_ui.ExportJobsChoice", "-v"], cwd=HERE, env=env, capture_output=True, text=True, timeout=300)
         self.assertEqual(r.returncode, 0, r.stdout[-3000:] + r.stderr[-3000:])
 
 
@@ -36,7 +36,10 @@ if CHILD:
             return self.h
 
         def delete(self, *a):
-            self.calls = []
+            if a and a[0] != "all":
+                self.calls = [c for c in self.calls if a[0] not in (c[2].get("tags") or ())]
+            else:
+                self.calls = []
 
         def bbox(self, *a):
             return (10, 10, 60, 30)
@@ -148,6 +151,37 @@ if CHILD:
             pg.sel = ("audio", 0)
             pg.cut_at_playhead("split")
             self.assertEqual(len(pg.p["audio"]), 3)
+
+        def test_flip_button_toggles_selected_clip_or_clip_at_playhead(self):
+            pg = make()
+            pg.flip_clip()                                              # khong chon gi: lat clip o vach phat (1,5 s -> clip dau)
+            self.assertEqual([c.get("flip") for c in pg.p["clips"]], ["h", None])
+            self.assertEqual(len(pg.undo), 1)
+            pg.sel = ("clips", 1)
+            pg.flip_clip()                                              # chon clip 2: lat dung clip do
+            self.assertEqual([c.get("flip") for c in pg.p["clips"]], ["h", "h"])
+            pg.flip_clip()                                              # bam lan nua: tra lai
+            self.assertEqual([c.get("flip") for c in pg.p["clips"]], ["h", None])
+            pg.do_undo()
+            self.assertEqual([c.get("flip") for c in pg.p["clips"]], ["h", "h"])
+            pg.sel = ("layers", 0)                                      # dang chon lop chu: khong lat gi, noi ro ly do
+            before = copy.deepcopy(pg.p["clips"])
+            pg.flip_clip()
+            self.assertEqual(pg.p["clips"], before)
+            self.assertIn("hàng «Video»", pg.message.get())
+            pg.sel = None
+            click(pg, 0, "lock")                                        # hang Video khoa: khong lat
+            pg.flip_clip()
+            self.assertEqual(pg.p["clips"], before)
+            self.assertIn("khóa", pg.message.get())
+
+        def test_flip_survives_cut_and_marks_the_timeline_caption(self):
+            pg = make()
+            pg.p["clips"][0]["flip"] = "h"
+            pg.t = 4.
+            pg.cut_at_playhead("split")
+            self.assertEqual([c.get("flip") for c in pg.p["clips"]], ["h", "h", None])
+            self.assertEqual(core.cut_clip(pg.p["clips"], 0, 2., "tail", 30)[0][0]["flip"], "h")
 
         def test_locking_the_row_of_the_selected_item_clears_selection(self):
             pg = make()
@@ -938,6 +972,121 @@ if CHILD:
             self.assertEqual(bar.cget("mode"), "indeterminate")
             bar.stop()
 
+    class ExportBarShine(unittest.TestCase):
+        """Thanh xuat: mau giu nguyen, them vet sang mo chay ngang de nhin thay dang chay lien tuc (chi thanh xuat cua Edit bat)."""
+
+        def bar(self, shine=True, w=400):
+            import PIL
+            T = edit_tab.T
+            bar = T.GradBar(mock.MagicMock(), height=14, shine=shine)
+            bar.winfo_width = lambda: w
+            bar.winfo_exists = lambda: True
+            bar.delete = lambda *a: None
+            bar.create_image = mock.Mock()
+            bar.after = mock.Mock(side_effect=lambda ms, fn=None: "job%d" % bar.after.call_count)
+            bar.after_cancel = mock.Mock()
+            fake = mock.MagicMock()
+            p = mock.patch.object(PIL, "ImageTk", fake, create=True)
+            p.start()
+            self.addCleanup(p.stop)
+            return bar, fake
+
+        def test_shine_image_keeps_colour_shape_and_adds_one_moving_band(self):
+            T = edit_tab.T
+            base = T.grad_image(300, 14)
+            same = lambda a, b: a.tobytes() == b.tobytes()
+            self.assertTrue(same(T.shine_image(base, 0.), base))                       # vet con ngoai mep trai: thanh nguyen
+            self.assertTrue(same(T.shine_image(base, 1.), base))                       # vet da ra ngoai mep phai
+            mid = T.shine_image(base, .5)
+            self.assertEqual(mid.size, base.size)
+            self.assertEqual(mid.getchannel("A").tobytes(), base.getchannel("A").tobytes())     # hinh bo tron khong doi (khong tran ra goc)
+            px = lambda im, x: sum(im.getpixel((x, 7))[:3])
+            brighter = [x for x in range(300) if px(mid, x) > px(base, x) + 12]
+            self.assertTrue(brighter and max(brighter) - min(brighter) > 20, brighter[:5])              # co mot dai sang
+            self.assertLess(max(brighter) - min(brighter), 150)                                          # dai hep, khong sang ca thanh
+            self.assertTrue(abs(sum(brighter) / len(brighter) - 150) < 40, sum(brighter) / len(brighter))   # phase 0,5 = giua thanh
+            early, late = T.shine_image(base, .25), T.shine_image(base, .75)
+            c = lambda im: (lambda xs: sum(xs) / len(xs))([x for x in range(300) if px(im, x) > px(base, x) + 12])
+            self.assertLess(c(early), c(mid))
+            self.assertLess(c(mid), c(late))                                                             # vet chay tu trai sang phai
+            left_end = [x for x in range(300) if px(mid, x) != px(base, x)]
+            self.assertTrue(all(5 <= x <= 295 for x in left_end))
+            self.assertGreater(base.getpixel((150, 7))[3], 250)
+
+        def test_runs_only_while_there_is_a_percentage_and_it_is_not_full(self):
+            bar, _ = self.bar()
+            bar["value"] = 0
+            self.assertEqual(bar.after.call_count, 0)                                   # chua co %: khong chay
+            bar["value"] = 37
+            self.assertEqual(bar.after.call_count, 1)                                   # co % : bat dau chay
+            bar["value"] = 38
+            self.assertEqual(bar.after.call_count, 1)                                   # doi % khong mo them bo dem gio
+            bar["value"] = 100
+            bar._shine_tick()                                                           # den nhip ke tiep thi dung (da day)
+            self.assertEqual(bar.after.call_count, 1)
+            self.assertIsNone(bar._sjob)
+            bar["value"] = 50
+            self.assertEqual(bar.after.call_count, 2)                                   # xuat lai: chay lai
+
+        def test_each_tick_advances_the_band_and_schedules_the_next(self):
+            bar, _ = self.bar()
+            bar["value"] = 40
+            p0 = bar._phase
+            bar._shine_tick()
+            self.assertGreater(bar._phase, p0)
+            self.assertEqual(bar.after.call_count, 2)
+            for _ in range(60):
+                bar._shine_tick()
+            self.assertTrue(0 <= bar._phase < 1)                                        # quay vong
+            self.assertAlmostEqual(bar.SHINE_STEP / bar.SHINE_MS * 40, 1., places=6)    # 40 nhip = 1 vong 1,6 giay
+
+        def test_stop_and_indeterminate_cancel_the_shine(self):
+            bar, _ = self.bar()
+            bar["value"] = 40
+            bar.stop()
+            self.assertIsNone(bar._sjob)
+            bar.after_cancel.assert_called()
+            bar._draw()
+            bar.configure(mode="indeterminate")
+            self.assertFalse(bar._shining())
+            bar.stop()
+
+        def test_other_bars_do_not_shine_by_default(self):
+            bar, _ = self.bar(shine=False)
+            bar["value"] = 40
+            self.assertEqual(bar.after.call_count, 0)
+
+        def test_the_edit_page_turns_it_on_for_the_export_bar_only(self):
+            src = Path(HERE, "edit_tab.py").read_text(encoding="utf-8")
+            self.assertIn("T.GradBar(self.bar,height=14,shine=True)", src)
+            self.assertEqual(src.count("shine=True"), 1)
+            self.assertEqual(Path(HERE, "theme.py").read_text(encoding="utf-8").count("shine=True"), 0)
+
+    class ExportJobsChoice(unittest.TestCase):
+        """Hop thoai Xuat video: o «Lenh xuat song song» (0 = tu dong theo may) di vao tuy chon xuat, «Chi CPU» thi bo qua."""
+
+        def dlg(self, jobs, encoder=None):
+            import edit_export_ui
+            d = edit_export_ui.ExportDialog.__new__(edit_export_ui.ExportDialog)
+            d.v = {"jobs": Var(jobs), "encoder": Var(encoder or core.ENCODERS[0])}
+            return d
+
+        def test_choices_and_values(self):
+            self.assertEqual(core.JOBS_CHOICES[0], core.JOBS_AUTO)
+            self.assertEqual(core.EXPORT_DEFAULTS["jobs"], 0)
+            self.assertEqual(self.dlg(core.JOBS_AUTO).jobs_value(), 0)
+            self.assertEqual([self.dlg(str(n)).jobs_value() for n in (2, 3, 4, 5, 6)], [2, 3, 4, 5, 6])
+            self.assertEqual(self.dlg("9").jobs_value(), 6)                         # ngoai khoang: kep lai
+            self.assertEqual(self.dlg("1").jobs_value(), 2)
+            self.assertEqual(self.dlg("abc").jobs_value(), 0)
+            self.assertEqual(self.dlg("5", core.ENCODERS[1]).jobs_value(), 0)       # Chi CPU: khong ep so lenh GPU
+
+        def test_dialog_source_wires_the_row_and_the_option(self):
+            src = Path(HERE, "edit_export_ui.py").read_text(encoding="utf-8")
+            self.assertIn('combo("jobs", core.JOBS_CHOICES, r)', src)
+            self.assertIn('"jobs": self.jobs_value()', src)
+            self.assertTrue(all(c in core.JOBS_CHOICES for c in ("2", "3", "4", "5", "6")))
+
     class AutosaveAndExit(unittest.TestCase):
         """Thoat app luc dang xuat / chua luu khong mat ban dung: tu luu, nap lai khi mo app, hop thoai thoat khong chan."""
         def setUp(self):
@@ -1384,6 +1533,209 @@ if CHILD:
             fp.pick("Oswald")
             self.assertEqual((var.get(), calls), ("Oswald", ["Oswald"]))
             self.assertIsNone(fp.pop)
+
+
+    class SmoothPlayback(unittest.TestCase):
+        """Phat video dai 11 gio khong giat: moi nhip dong ho chi doi vach phat (khong ve lai timeline hang chuc nghin thanh), bang clip tinh san,
+        va lay khung tu luong ffmpeg doc lien tuc thay vi mot lenh ffmpeg cho moi khung."""
+
+        def page(self, n=3):
+            import queue
+            pg = make()
+            pg.p["clips"] = [dict(path="/x/a%d.mp4" % i, **{"in": 10. * i, "out": 10. * i + 6.}, max=500., audio=True, **({"speed": 2.} if i == 1 else {})) for i in range(n)]
+            pg.p["audio"], pg.p["layers"] = [], []
+            pg.frame, pg.frame_key, pg.busy_frame, pg.q = None, None, False, queue.Queue()
+            pg._tlstore = None
+            pg.ff = lambda: "ffmpeg"
+            pg.seek.cget = lambda k: 40.
+            pg.draw_timeline = type(pg).draw_timeline.__get__(pg)
+            pg.draw_playhead = type(pg).draw_playhead.__get__(pg)
+            return pg
+
+        def test_clock_tick_moves_only_the_playhead(self):
+            pg = self.page()
+            pg.draw_timeline()
+            full = mock.Mock(wraps=pg.draw_timeline)
+            pg.draw_timeline = full
+            pg.t = 2.
+            pg.draw_playhead()
+            x1 = [c for c in pg.timeline.calls if c[0] == "create_line" and "ph" in (c[2].get("tags") or ())][0][1][0]
+            pg.t = 4.
+            pg.draw_playhead()
+            x2 = [c for c in pg.timeline.calls if c[0] == "create_line" and "ph" in (c[2].get("tags") or ())][0][1][0]
+            self.assertEqual(full.call_count, 0)                                   # khong ve lai ca timeline
+            self.assertGreater(x2, x1)
+            ph = [c for c in pg.timeline.calls if "ph" in (c[2].get("tags") or ())]
+            self.assertEqual([c[0] for c in ph], ["create_line", "create_polygon"])      # chi mot vach phat + mui ten (cai cu da xoa), phan con lai cua timeline nguyen
+            self.assertGreater(len(pg.timeline.calls), 50)
+            pg.tc_now.configure.assert_called_with(text=pg._tcfmt(4.))
+
+        def test_anything_that_changes_the_picture_redraws_the_whole_timeline(self):
+            for what in ("tleft", "tzoom", "sel", "clip", "layer", "audio", "width", "lane"):
+                pg = self.page()
+                pg.draw_timeline()
+                full = mock.Mock(wraps=pg.draw_timeline)
+                pg.draw_timeline = full
+                if what == "tleft":
+                    pg.tleft = 3.
+                elif what == "tzoom":
+                    pg.tzoom = 2.
+                elif what == "sel":
+                    pg.sel = ("clips", 1)
+                elif what == "clip":
+                    pg.p["clips"].append(dict(path="/x/z.mp4", **{"in": 0., "out": 3.}, max=9., audio=True))
+                elif what == "layer":
+                    pg.p["layers"].append(dict(kind="text", text="x", start=0, end=1, x=.5, y=.8, size=.05, font="Be Vietnam Pro"))
+                elif what == "audio":
+                    pg.p["audio"].append(dict(kind="audio", path="/x/1.wav", start=0, end=1, raw=1, gain=1, speed=1))
+                elif what == "width":
+                    pg.timeline.w = 800
+                elif what == "lane":
+                    pg.p["lanes"] = {"3": {"hide": True}}
+                pg.draw_playhead()
+                self.assertEqual(full.call_count, 1, what)
+
+        def test_playhead_before_any_full_draw_draws_everything_once(self):
+            pg = self.page()
+            full = mock.Mock(wraps=pg.draw_timeline)
+            pg.draw_timeline = full
+            pg.draw_playhead()
+            self.assertEqual(full.call_count, 1)
+
+        def test_clip_table_is_remembered_only_while_playing(self):
+            pg = self.page()
+            starts, base, total = pg._clip_table()
+            self.assertEqual(starts, [0., 6., 9.])                                 # clip 2 toc do 2x: 6 giay nguon = 3 giay ban dung
+            self.assertEqual((base, total), (15., 15.))
+            self.assertIsNone(pg._ctab)                                            # dung phat: khong nho (sua gi cung ve dung)
+            pg.play_start = 1.
+            pg._clip_table()
+            tab = pg._ctab
+            self.assertIsNotNone(tab)
+            pg.p["clips"][0]["out"] = 3.                                           # sua luc dang phat nhung chua goi refresh: bang cu con dung (refresh moi xoa)
+            self.assertEqual(pg._clip_table()[0], [0., 6., 9.])
+            pg._ctab = None
+            self.assertEqual(pg._clip_table()[0], [0., 3., 6.])
+            pg.p["clips"] = pg.p["clips"][:2]                                      # danh sach clip bi thay (hoan tac): tinh lai
+            self.assertEqual(pg._clip_table()[0], [0., 3.])
+
+        def test_length_includes_audio_that_runs_past_the_video(self):
+            pg = self.page()
+            pg.p["audio"] = [dict(kind="audio", path="/x/1.wav", start=0, end=20., raw=20., gain=1, speed=1)]
+            pg.play_start = 1.
+            self.assertEqual(pg._play_length(), 20.)
+
+        def test_frame_request_picks_the_clip_with_speed_and_never_starts_ffmpeg_while_streaming(self):
+            pg = self.page()
+            pg.play_start = 1.
+            seen = []
+
+            class Fake:
+                def __init__(self, ff):
+                    self.ff, self.cur = ff, object()
+
+                def frame(self, t, w, h, now, after):
+                    seen.append((t, w, h, now, after))
+                    return (7, bytes([10, 20, 30]) * (w * h))
+
+                def stop(self):
+                    seen.append("stop")
+
+            started = []
+            pg.t = 7.5                                                              # ban dung 7,5 = clip 2 (6..9) sau 1,5 giay, toc do 2x -> 3 giay nguon
+            with mock.patch.object(edit_tab.edit_stream, "StreamPlayer", Fake), mock.patch.object(edit_tab.threading, "Thread", lambda **k: mock.Mock(start=lambda: started.append(1))):
+                pg.frame_request(64, 36)
+            t, w, h, now, after = seen[0]
+            self.assertEqual((w, h), (64, 36))
+            self.assertEqual(now[0], "/x/a1.mp4")
+            self.assertAlmostEqual(now[1], 10. + 3.)                                # in 10 + 1,5 giay * 2
+            self.assertAlmostEqual(now[2], 16. - 13.)                               # con 3 giay nguon toi `out`
+            self.assertEqual((now[3], now[4], now[5]), (2., "", 6.))
+            self.assertEqual(after[0], "/x/a2.mp4")                                 # clip ke tiep (bat dau 9,0): con 1,5 giay <= LEAD nen bao mo san
+            self.assertEqual((after[1], after[3], after[5]), (20., 1., 9.))
+            self.assertEqual(started, [])                                           # khong ffmpeg rieng cho tung khung
+            self.assertEqual(pg.frame.size, (64, 36))
+            self.assertEqual(pg.frame.getpixel((3, 3)), (10, 20, 30))
+            frame = pg.frame
+            pg.frame_request(64, 36)                                                # cung khung (cung chi so): khong dung lai anh
+            self.assertIs(pg.frame, frame)
+
+        def test_flip_and_far_next_clip(self):
+            pg = self.page()
+            pg.p["clips"][0]["flip"] = "h"
+            pg.play_start = 1.
+            seen = []
+
+            class Fake:
+                def __init__(self, ff):
+                    self.cur = object()
+
+                def frame(self, t, w, h, now, after):
+                    seen.append((now, after))
+                    return None                                                     # luong chua ra khung: giu hinh cu
+
+                def stop(self):
+                    pass
+
+            pg.frame = "old"
+            pg.t = 1.
+            with mock.patch.object(edit_tab.edit_stream, "StreamPlayer", Fake):
+                pg.frame_request(64, 36)
+            now, after = seen[0]
+            self.assertEqual(now[4], "h")
+            self.assertIsNone(after)                                                # clip ke tiep con 5 giay > LEAD: chua mo
+            self.assertEqual(pg.frame, "old")
+
+        def test_a_failing_stream_falls_back_to_single_frames_and_stays_off(self):
+            pg = self.page()
+            pg.play_start = 1.
+            stopped = []
+
+            class Bad:
+                def __init__(self, ff):
+                    self.cur = None
+
+                def frame(self, *a):
+                    return "failed"
+
+                def stop(self):
+                    stopped.append(1)
+
+            started = []
+            pg.t = 1.
+            with mock.patch.object(edit_tab.edit_stream, "StreamPlayer", Bad), mock.patch.object(edit_tab.threading, "Thread", lambda **k: mock.Mock(start=lambda: started.append(1))):
+                pg.frame_request(64, 36)
+            self.assertTrue(pg._stream_off)
+            self.assertEqual(started, [1])                                          # da quay ve cach cu cho khung nay
+            self.assertEqual(stopped, [1])
+            pg.busy_frame = False
+            pg.t = 2.
+            with mock.patch.object(edit_tab.edit_stream, "StreamPlayer", Bad), mock.patch.object(edit_tab.threading, "Thread", lambda **k: mock.Mock(start=lambda: started.append(1))):
+                pg.frame_request(64, 36)
+            self.assertEqual(len(stopped), 1)                                       # khong thu luong lai trong luot phat nay
+
+        def test_stills_and_paused_preview_do_not_use_the_stream(self):
+            pg = self.page()
+            pg.p["clips"][0]["path"] = "/x/pic.png"
+            pg.play_start = 1.
+            pg.t = 1.
+            called = []
+            with mock.patch.object(edit_tab.edit_stream, "StreamPlayer", lambda ff: called.append(1)), mock.patch.object(edit_tab.threading, "Thread", lambda **k: mock.Mock(start=lambda: None)):
+                pg.frame_request(64, 36)
+                pg.play_start = None
+                pg.p["clips"][0]["path"] = "/x/a0.mp4"
+                pg.t = 2.
+                pg.frame_request(64, 36)
+            self.assertEqual(called, [])
+
+        def test_stop_streams_stops_the_player_and_forgets_the_table(self):
+            pg = self.page()
+            pl = mock.Mock()
+            pg._streams, pg._ctab = pl, (1,)
+            pg._stop_streams()
+            pl.stop.assert_called_once_with()
+            self.assertIsNone(pg._streams)
+            self.assertIsNone(pg._ctab)
 
 
 if __name__ == "__main__":

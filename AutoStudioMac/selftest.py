@@ -347,8 +347,8 @@ def run(app_class=None):
     def _phrase_24():
         import random
         from smartcut import story
-        if story.SCENE_MAX != 4.0 or any(v[2] > 4.0 or not v[0] < v[1] < v[2] for v in story.PACES.values()) or story.PACES["fast"] != (0.8, 1.8, 3.2):
-            raise RuntimeError("PACES sai (Nhanh phải như 2.5.64, mọi mức tối đa 4 giây): %s" % story.PACES)
+        if story.SCENE_MAX != 4.0 or story.SCENE_MIN != 2.0 or any(v[2] > 4.0 or v[0] < 2.0 or not v[0] < v[1] < v[2] for v in story.PACES.values()) or story.PACES != {"fast": (2.0, 2.3, 4.0), "mid": (2.0, 2.9, 4.0), "slow": (2.0, 3.6, 4.0)}:
+            raise RuntimeError("PACES sai (mọi nhịp cảnh 2–4 giây, hay 2,3 / 2,9 / 3,6): %s" % story.PACES)
         rnd = random.Random(11)
         n = 0
         for trial in range(300):
@@ -368,8 +368,8 @@ def run(app_class=None):
                 n += 1
                 if abs(cuts[-1] - total) > 0.02 or (total >= lo and (min(ls) < lo - 0.01 or max(ls) > hi + 0.01)) or (total < lo and len(ls) != 1):
                     raise RuntimeError("%s: cảnh ngoài khoảng của nhịp %.1f–%.1f (audio %.2fs: %.2f–%.2f)" % (pace, lo, hi, total, min(ls), max(ls)))
-        return "%d ca ngẫu nhiên, mọi cảnh trong khoảng của nhịp, không cảnh nào tới 5 giây" % n
-    chk("SmartCut: cảnh theo nhịp như 2.5.64, không cảnh nào tới 5 giây (2.5.79)", _phrase_24)
+        return "%d ca ngẫu nhiên, mọi cảnh 2–4 giây, không cảnh nào tới 5 giây" % n
+    chk("SmartCut: mọi cảnh 2–4 giây, không cảnh nào tới 5 giây (2.5.81)", _phrase_24)
 
     def _bgm_check():
         import numpy as np

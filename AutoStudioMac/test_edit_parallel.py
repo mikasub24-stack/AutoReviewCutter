@@ -49,21 +49,22 @@ class Pure(unittest.TestCase):
 
     def test_plan_only_for_safe_projects_on_gpu(self):
         p = self.proj()
-        self.assertEqual(P.plan(p, OPTS, "nvenc", cores=16), 3)
+        self.assertEqual(P.plan(p, OPTS, "nvenc", cores=8), 3)
+        self.assertEqual(P.plan(p, OPTS, "nvenc", cores=16), 4)                     # may nhieu nhan: nhieu lenh hon (xem auto_jobs)
         self.assertEqual(P.plan(p, OPTS, "nvenc", cores=6), 2)
         self.assertEqual(P.plan(p, OPTS, "nvenc", cores=2), 1)
         self.assertEqual(P.plan(p, OPTS, "cpu", cores=16), 1)                       # CPU da dung het nhan
         self.assertEqual(P.plan(self.proj(clips=[clip("/x/v.mp4", 0, 90)]), OPTS, "nvenc", cores=16), 1)   # qua ngan
         self.assertEqual(P.plan(p, None, "nvenc", cores=16), 1)
         base = [dict(kind="blur", start=0, end=300, x=.5, y=.9, w=.5, h=.1), text("a", 1, 2), dict(kind="image", path="/l.png", start=0, end=300, x=.5, y=.5, w=.1, h=.1)]
-        self.assertEqual(P.plan(self.proj(layers=base), OPTS, "nvenc", cores=16), 3)
+        self.assertEqual(P.plan(self.proj(layers=base), OPTS, "nvenc", cores=8), 3)
         for bad in (dict(kind="image", path="/l.png", start=0, end=300, x=.5, y=.5, w=.1, h=.1, anim_loop="Nhịp đập"),
                     dict(kind="image", path="/l.gif", start=0, end=300, x=.5, y=.5, w=.1, h=.1),
                     dict(kind="video", path="/v.mp4", start=0, end=30, x=.5, y=.5, w=.1, h=.1)):
             self.assertEqual(P.plan(self.proj(layers=base + [bad]), OPTS, "nvenc", cores=16), 1, bad)
         self.assertEqual(P.plan(self.proj(audio=[dict(path="/a.wav", start=0, end=400, gain=1)]), OPTS, "nvenc", cores=16), 1)      # duoi keo dai qua video
         self.assertEqual(P.plan(p, OPTS, "nvenc", cores=16, free=1 << 20), 1)                                           # thieu o dia
-        self.assertEqual(P.plan(p, OPTS, "nvenc", cores=16, free=1 << 40), 3)
+        self.assertEqual(P.plan(p, OPTS, "nvenc", cores=16, free=1 << 40), 4)
         self.assertEqual(P.plan(p, dict(OPTS, jobs=2), "cpu", cores=2), 2)                                              # ep so lenh (de thu)
 
     def test_clip_windows_cut_on_clip_edges_and_keep_every_clip_whole(self):
@@ -80,13 +81,140 @@ class Pure(unittest.TestCase):
         for (a, b), n in zip(w, (4, 4, 3)):                                   # moi cum la cac clip NGUYEN, khong clip nao bi cat doi
             self.assertAlmostEqual(sum(R.amount(c) for c in R.slice_clips(cs, a, b)), b - a, places=9)
 
+    def test_auto_jobs_scale_with_cpu_threads_on_nvenc_only(self):
+        got = {c: P.auto_jobs("nvenc", cores=c) for c in (1, 2, 4, 6, 8, 12, 16, 20, 24, 32)}
+        self.assertEqual(got, {1: 1, 2: 1, 4: 2, 6: 2, 8: 3, 12: 3, 16: 4, 20: 4, 24: 5, 32: 5})
+        self.assertEqual([P.auto_jobs("qsv", cores=c) for c in (2, 4, 8, 24)], [1, 2, 3, 3])          # chip Intel / AMD: mot bo ma hoa, giu toi da 3
+        self.assertEqual([P.auto_jobs("amf", cores=c) for c in (2, 4, 8, 24)], [1, 2, 3, 3])
+        self.assertEqual(P.auto_jobs("cpu", cores=64), 1)
+        self.assertEqual(P.plan(self.proj(clips=[clip("/x/v.mp4", 0, 300)]), dict(OPTS, jobs=5), "nvenc", cores=4), 5)   # nguoi dung ep: theo nguoi dung
+
+    def test_probe_counts_sessions_and_remembers(self):
+        class Proc:
+            def __init__(self, rc):
+                self.rc, self.stderr = rc, None
+
+            def wait(self, timeout=None):
+                return self.rc
+
+            def poll(self):
+                return self.rc
+
+            def kill(self):
+                pass
+        P._sessions.clear()
+        made = []
+
+        def spawn(limit):
+            def f(cmd):
+                made.append(cmd)
+                return Proc(0 if len(made) <= limit else 1)                          # card chi cho `limit` phien: lenh thu limit+1 tro di bi tu choi
+            return f
+        self.assertEqual(P.probe_sessions("ff", "nvenc", 5, spawn=spawn(3)), 3)
+        self.assertEqual(len(made), 5)
+        self.assertIn("h264_nvenc", made[0])
+        self.assertIn("-re", made[0])
+        self.assertEqual(P.probe_sessions("ff", "nvenc", 5, spawn=spawn(1)), 3)       # nho ket qua: khong thu lai
+        self.assertEqual(len(made), 5)
+        self.assertEqual(P.probe_sessions("ff", "nvenc", 2, spawn=spawn(9)), 2)       # muon it hon thi tra it hon
+        P._sessions.clear()
+        made.clear()
+        self.assertIsNone(P.probe_sessions("ff", "nvenc", 4, spawn=spawn(0)))         # khong lenh nao chay: khong ket luan
+        self.assertIsNone(P.probe_sessions("ff", "cpu", 4, spawn=spawn(9)))           # CPU khong co phien de thu
+
+    def test_safe_jobs_only_probes_when_asking_for_more_than_three(self):
+        P._sessions.clear()
+        calls = []
+        self.assertEqual(P.safe_jobs("ff", "nvenc", 3, spawn=lambda c: calls.append(c)), 3)
+        self.assertEqual(P.safe_jobs("ff", "qsv", 5, spawn=lambda c: calls.append(c)), 5)       # Quick Sync / AMF khong thu
+        self.assertEqual(calls, [])
+        msgs = []
+
+        class Proc:
+            def __init__(self, rc):
+                self.rc, self.stderr = rc, None
+
+            def wait(self, timeout=None):
+                return self.rc
+
+            def poll(self):
+                return self.rc
+
+            def kill(self):
+                pass
+        n = []
+        self.assertEqual(P.safe_jobs("ff", "nvenc", 5, notify=msgs.append, spawn=lambda c: (n.append(1), Proc(0 if len(n) <= 4 else 1))[1]), 4)
+        self.assertTrue(msgs and "NVENC" in msgs[0])
+        P._sessions.clear()
+        self.assertEqual(P.safe_jobs("ff", "nvenc", 5, spawn=lambda c: Proc(1)), 3)            # khong thu duoc: ve muc cu 3
+        P._sessions.clear()
+
+    def test_refused_session_is_told_apart_from_other_errors(self):
+        class J:
+            def __init__(self, sec, text):
+                self.sec, self.text = sec, text
+
+            def tail(self, n=900):
+                return self.text
+        self.assertTrue(P.session_refused(J(0., "[h264_nvenc @ 0x1] OpenEncodeSessionEx failed: out of memory (10)")))
+        self.assertTrue(P.session_refused(J(.2, "Error initializing output stream: Could not open encoder before EOF")))
+        self.assertFalse(P.session_refused(J(0., "Invalid data found when processing input")))        # loi tep: khong phai chuyen phien
+        self.assertFalse(P.session_refused(J(37., "OpenEncodeSessionEx failed")))                      # da chay duoc 37 giay roi: khong phai luc khoi dong
+
+    def test_refused_job_is_requeued_and_jobs_drop_to_what_is_running(self):
+        import tempfile as tf
+        with tf.TemporaryDirectory() as td:
+            def job(name, rc, text=""):
+                j = P.Job(["x"], td, name, 10.)
+                (Path(td) / ("log_%s.txt" % name)).write_text(text)
+                j.proc = mock.Mock(poll=mock.Mock(return_value=rc), wait=mock.Mock(), stdout=mock.Mock())
+                return j
+            jobs = [job("v0", None), job("v1", None), job("v2", 1, "OpenEncodeSessionEx failed"), job("v3", 1, "OpenEncodeSessionEx failed")]
+            retries = {}
+            self.assertEqual(P._restart_refused(jobs, 2, 4, retries), 2)                  # 2 lenh dang chay duoc -> toi da 2
+            self.assertIsNone(jobs[2].proc)                                               # lenh bi tu choi duoc dat lai de chay sau
+            self.assertEqual(retries, {"v2": 1})
+            self.assertEqual(P._restart_refused(jobs, 3, 4, retries), 2)                  # lenh thu hai bi tu choi CUNG LUC: van tran 2 (khong tru them)
+            jobs[3] = job("v3", 1, "OpenEncodeSessionEx failed")
+            self.assertEqual(P._restart_refused(jobs, 3, 2, retries), 1)                  # dang chay du 2 ma van bi tu choi: giam xuong 1
+            for _ in range(5):
+                jobs[3] = job("v3", 1, "OpenEncodeSessionEx failed")
+                P._restart_refused(jobs, 3, 2, retries)
+            self.assertLessEqual(retries["v3"], 3)                                        # het luot thu lai thi thoi
+            self.assertIsNone(P._restart_refused([job("v0", 1, "Invalid data")], 0, 3, {}))
+            self.assertIsNone(P._restart_refused([job("v0", 1, "OpenEncodeSessionEx failed")], 0, 1, {}))     # chi con 1 lenh: khong the giam them
+
+    def test_run_log_summarises_speed(self):
+        import tempfile as tf
+        with tf.TemporaryDirectory() as td:
+            def job(total, took):
+                j = P.Job(["x"], td, "j", total)
+                j.t0, j.t1 = 100., 100. + took
+                return j
+            path = Path(td) / "sub" / "log.txt"
+            lines = P.log_run("nvenc", 4, 3600., 300., [job(900., 100.), job(900., 75.)], {"v1": 2}, cores=24, path=path)
+            text = path.read_text(encoding="utf-8")
+            self.assertIn("NVENC ×4", text)
+            self.assertIn("1:00:00 video", text)
+            self.assertIn("xong sau 0:05:00", text)
+            self.assertIn("12.0× thời gian thật", text)
+            self.assertIn("thấp nhất 9.0 · trung bình 10.5 · cao nhất 12.0", text)
+            self.assertIn("card từ chối mở thêm phiên: 2 lần", text)
+            P.log_run("nvenc", 4, 60., 10., [], None, path=path)
+            self.assertEqual(path.read_text(encoding="utf-8").count("NVENC ×4"), 2)       # ghi noi tiep
+            big = Path(td) / "big.txt"
+            big.write_text(("[x] dong cu\n") * 40000, encoding="utf-8")
+            P.log_run("nvenc", 3, 60., 10., [], None, path=big)
+            self.assertLess(big.stat().st_size, 130000)                                   # tep nhat ky khong phinh mai
+            self.assertTrue(big.read_text(encoding="utf-8").rstrip().endswith("máy %d luồng CPU" % (os.cpu_count() or 0)))
+
     def test_need_chunks_only_above_the_limit(self):
         many = self.proj(clips=[clip("/c", 0, 1)] * 101)
         self.assertTrue(P.need_chunks(many))
         self.assertFalse(P.need_chunks(self.proj(clips=[clip("/c", 0, 1)] * 100)))
         self.assertTrue(P.need_chunks(self.proj(clips=[clip("/c", 0, 1)] * 5), dict(chunk_at=3)))
         self.assertEqual(P.chunk_jobs("cpu", cores=32), 1)
-        self.assertEqual(P.chunk_jobs("nvenc", cores=32), 3)
+        self.assertEqual(P.chunk_jobs("nvenc", cores=32), 5)
         self.assertEqual(P.chunk_jobs("qsv", cores=4), 2)
         self.assertEqual(P.chunk_jobs("amf", cores=2), 1)
 
@@ -310,6 +438,64 @@ class SameAsSingleCommand(unittest.TestCase):
         with self.assertRaises(InterruptedError):
             R.render(FF, self.many_clip_project(), self.d / "many_cancel.mp4", auto=False, cancel=ev, opts=dict(OPTS, chunk_at=3, chunk_clips=2))
         self.assertFalse((self.d / "many_cancel.mp4").exists())
+
+    def test_card_that_refuses_extra_sessions_reduces_jobs_and_still_finishes(self):
+        """Gia lap card chi cho 2 phien ma hoa cung luc: lenh thu 3, 4 bi tu choi ngay luc khoi dong. Phai giam xuong x2, chay tiep, ra video dung (khong quay ve xuat 1 lenh)."""
+        real = subprocess.Popen
+        live, peak, refused = [], [0], [0]
+
+        class Refused:
+            def __init__(self, log):
+                log.write(b"[h264_nvenc @ 0x1] OpenEncodeSessionEx failed: out of memory (10)\n")
+                log.flush()
+                self.stdout = __import__("io").StringIO("")
+
+            def poll(self):
+                return 1
+
+            def wait(self, timeout=None):
+                return 1
+
+            def kill(self):
+                pass
+
+        def popen(cmd, *a, **k):
+            running = [x for x in live if x.poll() is None]
+            if len(running) >= 2 and "seg" in " ".join(map(str, cmd)):
+                refused[0] += 1
+                return Refused(k["stderr"])
+            pr = real(cmd, *a, **k)
+            live.append(pr)
+            peak[0] = max(peak[0], len([x for x in live if x.poll() is None]))
+            return pr
+        msgs = []
+        out = self.d / "refuse.mp4"
+        p = self.project()
+        folder = self.d / "refuse_dir"
+        folder.mkdir(exist_ok=True)
+        with mock.patch.object(P.subprocess, "Popen", popen), mock.patch.object(P, "LOG_FILE", self.d / "run.log"):
+            P.render(FF, p, folder, out, "cpu", dict(OPTS), msgs.append, None, lambda note, gate: p, 4)
+        self.assertGreater(refused[0], 0)
+        self.assertTrue(any("giảm xuống ×" in m for m in msgs), msgs[-6:])
+        v, a, f = self.info(out)
+        self.assertAlmostEqual(float(f["duration"]), R.length(p), delta=.3)
+        self.assertTrue((self.d / "run.log").is_file())
+        self.assertIn("card từ chối mở thêm phiên", (self.d / "run.log").read_text(encoding="utf-8"))
+
+    def test_other_errors_still_fall_back_instead_of_retrying(self):
+        real = subprocess.Popen
+
+        def popen(cmd, *a, **k):
+            if "seg1" in " ".join(map(str, cmd)):
+                k["stderr"].write(b"Invalid data found when processing input\n")
+                k["stderr"].flush()
+                return real([sys.executable, "-c", "import sys; sys.exit(3)"], *a, **dict(k, stderr=k["stderr"]))
+            return real(cmd, *a, **k)
+        p = self.project()
+        folder = self.d / "other_dir"
+        folder.mkdir(exist_ok=True)
+        with mock.patch.object(P.subprocess, "Popen", popen), self.assertRaises(P.ParallelFailed):
+            P.render(FF, p, folder, self.d / "other.mp4", "cpu", dict(OPTS), lambda m: None, None, lambda note, gate: p, 2)
 
     def test_failure_falls_back_to_single_command(self):
         out = self.d / "fallback.mp4"

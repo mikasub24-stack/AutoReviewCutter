@@ -2,8 +2,9 @@
 
 Ban dung gom: 1 video, cac doan giong (lop audio, moi cau 1 doan), co the kem chu (lop text = khung cua tung cau).
 Doan giong dai hon khung cua no / de len cau sau -> keo cham hinh dung cho do, giong khong de len nhau.
-Dung lai bo tinh cua tab Long tieng (local_align.plan / finish), nen ket qua giong «Tao giong, tu can → Edit».
-Video goc khong bi sua: hinh da can duoc dung thanh file moi.
+Dung lai bo tinh cua tab Long tieng (local_align.plan), nen ket qua giong «Tao giong, tu can → Edit» / Tu can qua CapCut.
+KHONG dung lai hinh: cho nao phai lam cham thi clip hinh duoc tach ra va ghi TOC DO (nhu CapCut dat toc do cho doan) -> tinh ra trong vai giay;
+hinh chi duoc ma hoa mot lan luc bam Xuat MP4. Video goc khong bi sua.
 """
 import copy
 import json
@@ -157,6 +158,39 @@ def describe(p):
     return dict(pieces=len(place), paired=sum(1 for x in place if x["n"] in pairing), duration=duration, place=place, pairing=pairing)
 
 
+MIN_PIECE = .06      # doan hinh ngan hon (giay tren timeline) duoc gop vao doan ke ben: Edit khong nhan clip duoi 0,04 giay
+
+
+def stretch_clips(clip, items, min_piece=MIN_PIECE):
+    """Ke hoach lam cham local_align.plan()['items'] = [(a, b, toc do)] (micro giay TREN TIMELINE tinh tu dau clip, toc do <= 1: cham)
+    -> danh sach clip hang Video: moi doan la mot clip cung tep nguon voi diem vao / ra va toc do rieng. Tong thoi luong tren timeline giu NGUYEN VEN
+    (doan qua ngan gop vao doan ke ben, toc do tinh lai cho bu). clip co san toc do thi nhan them."""
+    sp0 = R.clip_speed(clip)
+    c_in = float(clip.get("in", 0))
+    rows = [[c_in + a / US * sp0, c_in + b / US * sp0, (float(sp) * sp0)] for a, b, sp in items if b > a]
+    if not rows:
+        raise ValueError("Không có đoạn hình nào để căn.")
+    tl = lambda r: (r[1] - r[0]) / r[2]
+    merged = []
+    for r in rows:
+        if merged and (tl(r) < min_piece or tl(merged[-1]) < min_piece):
+            m = merged[-1]
+            total = tl(m) + tl(r)
+            m[1] = r[1]
+            m[2] = (m[1] - m[0]) / total
+        else:
+            merged.append(r)
+    out = []
+    for a, b, sp in merged:
+        c = dict(clip, **{"in": round(a, 6), "out": round(b, 6)})
+        if abs(sp - 1.) < .0005:
+            c.pop("speed", None)
+        else:
+            c["speed"] = round(max(R.SPEED_MIN, min(R.SPEED_MAX, sp)), 6)
+        out.append(c)
+    return out
+
+
 def align(p, ff, folder, min_speed=.1, late=0., progress=None, cancel=None):
     """-> (ban dung moi, bao cao). p khong bi sua. Chi dung file hinh moi khi that su phai keo cham."""
     progress = progress or (lambda pct, msg: None)
@@ -168,15 +202,11 @@ def align(p, ff, folder, min_speed=.1, late=0., progress=None, cancel=None):
     plan = local_align.plan(place, duration, min_speed, late)
     src = os.fspath(clip["path"])
     new = copy.deepcopy(p)
-    rendered = False
     if plan["stretched"]:
-        media = local_align.probe(src)
-        os.makedirs(folder, exist_ok=True)
-        stem = re.sub(r"[^\w\- ]+", "", Path(src).stem).strip() or "video"
-        name = "%s-da-can-%s.mp4" % (stem, time.strftime("%Y%m%d-%H%M%S"))
-        target, done = local_align.finish(src, media, plan, folder, lambda pct, msg: progress(5 + max(0., pct - 90.) / 8.5 * 95., msg), cancel, offset=c_in, name=name)
-        new["clips"] = [dict(path=target, **{"in": 0., "out": done["dur"]}, max=done["dur"], audio=done["audio"])]
-        rendered = True
+        if cancel():
+            raise InterruptedError("Đã dừng căn.")
+        new["clips"] = stretch_clips(clip, plan["items"])                  # chi ghi diem vao / ra + toc do tung doan: khong dung lai hinh
+        progress(90, "Đang ghi tốc độ từng đoạn…")
     remap = remap_fn(plan["items"])
     ordered = sorted(place, key=lambda x: (x["start"], x["n"]))
     moved = set()
@@ -193,7 +223,7 @@ def align(p, ff, folder, min_speed=.1, late=0., progress=None, cancel=None):
     voice = {x["n"] for x in place}
     other = [a for i, a in enumerate(new.get("audio", [])) if i not in voice]
     return new, dict(pieces=len(place), paired=len(moved), stretched=plan["stretched"], pushed=plan["pushed"], old=duration, new=plan["duration"],
-                     rendered=rendered, video=new["clips"][0]["path"], other_audio=len(other))
+                     rendered=False, clips=len(new["clips"]), video=new["clips"][0]["path"], other_audio=len(other))
 
 
 def load_pieces(folder):

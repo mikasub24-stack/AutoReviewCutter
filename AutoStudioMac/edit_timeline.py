@@ -319,7 +319,7 @@ def snap_points(project, playhead=0., exclude=None, main=True, auto=True):
         pts.add(0.0)
         pos = 0.0
         for c in project.get("clips", []):
-            pos += float(c["out"]) - float(c.get("in", 0))
+            pos += R.amount(c)
             pts.add(pos)
     if auto:
         if playhead is not None:

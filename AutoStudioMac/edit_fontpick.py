@@ -118,7 +118,7 @@ class FontPicker(tk.Frame):
         wrap.pack(fill="both", expand=True, padx=(4, 4), pady=(0, 6))
         width = max(LIST_W, self.winfo_width())
         self.cv = tk.Canvas(wrap, bg=T.PANEL2, highlightthickness=0, bd=0, width=width, height=ROW_H * VISIBLE, cursor="hand2")
-        self.sb = ttk.Scrollbar(wrap, orient="vertical", command=self._scroll_cmd)
+        self.sb = T.RoundScroll(wrap, command=self._scroll_cmd)
         self.sb.pack(side="right", fill="y")
         self.cv.pack(side="left", fill="both", expand=True)
         self.cv.bind("<Motion>", self._motion)

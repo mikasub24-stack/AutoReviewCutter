@@ -162,6 +162,7 @@ class Session:
         self.audio_path = None
         self.total = 0.0
         self.words = []                  # moc tung tu cua giong review [{w, s, e}] (cat theo nhip loi)
+        self.phrase_ready = False
         self.prep_key = None             # (kieu cat, nhip, do dai cua so) luc phan tich; doi thi phai phan tich lai
         self.gap_used = None
         self.tier = 1
@@ -218,12 +219,19 @@ class Session:
         r = transcribe(self.audio_path, c["model"], c["lang"] or None, True, lambda f: progress(0.04 * f), cancel)
         # sau khi nghe review: GPU co the da loi giua chung -> chon lai mo hinh theo trang thai that (chi can khi con nghe tieng goc / dich de so voi hinh)
         fast_model = pick_fast_model(c, log) if (c["use_src"] or c.get("vis_on", True)) else c["model"]
+        previous = self.sents
+        was_phrase = self.phrase_ready
+        self.phrase_ready = c.get("rhythm") == "phrase"
         self.sents = story.build_sentences(r["segs"], self.total)
         self.words = list(r.get("words") or [])
-        if c.get("rhythm") == "phrase":
-            log("Cắt theo nhịp lời: %s." % (("có mốc %d từ của giọng review" % len(self.words)) if self.words else "chưa có mốc từng từ nên chia cụm theo độ dài chữ (kém chính xác hơn)"))
         if not self.sents:
             raise RuntimeError("Không nghe ra lời nào trong audio review.")
+        if self.phrase_ready:
+            self.sents = story.build_phrases(self.sents, self.words, self.total, c.get("pace", "fast"))
+            log("Cắt theo nhịp lời: %d cảnh, mỗi cảnh 2–4 giây; tìm hình theo từng cụm lời%s." %
+                (len(self.sents), "" if self.words else " (ước lượng nhịp vì chưa có mốc từng từ)"))
+        if (was_phrase or self.phrase_ready) and [(s["t0"], s["t1"]) for s in previous] != [(s["t0"], s["t1"]) for s in self.sents]:
+            self.fixed.clear()  # so thu tu cu khong con tro dung cum loi
         # hieu hinh anh: dich loi review sang tieng Anh (CLIP hieu tieng Anh) + nap mo hinh CLIP
         clip, T = None, None
         self.vis_note, self.vis_ready = "", False
@@ -424,6 +432,8 @@ class Session:
     def select(self, progress=lambda f: None, cancel=lambda: False, variant=0, keep_locked=False):
         """variant 0 = ket qua chuan. variant > 0 = "tao lai": van uu tien khop loi nhung lay cac canh khac; cac canh da khoa (self.locked) duoc giu nguyen."""
         c = self.cfg
+        if self.prep_key is not None and (self.phrase_ready or c.get("rhythm") == "phrase") and self.needs_reanalysis():
+            raise RuntimeError("Hãy phân tích lại sau khi đổi kiểu cắt hoặc nhịp cắt.")
         if self.faces is not None and self.fc is None and self.need_main():
             self.cluster_faces()                                      # bat 'nhan vat chinh' sau khi da quet: gom nguoi bay gio
         elif self.faces is not None and self.fc is not None:
@@ -434,7 +444,7 @@ class Session:
             locked = {cl["k"]: cl for cl in self.clips if cl.get("k") in self.locked}
         else:
             self.locked = {}
-        clips, info = story.select(self.sents, self.assign, self.vids, dict(Lmax=c["Lmax"], rhythm=c.get("rhythm", "grid"), pace=c.get("pace", "fast"), words=self.words, gap=c["gap"], fill=c.get("fill", True), floor=c.get("floor", 3.0),
+        clips, info = story.select(self.sents, self.assign, self.vids, dict(Lmax=c["Lmax"], rhythm=c.get("rhythm", "grid"), pace=c.get("pace", "fast"), words=self.words, phrase_ready=self.phrase_ready, fixed=self.fixed, gap=c["gap"], fill=c.get("fill", True), floor=c.get("floor", 3.0),
                                                                  ppl_strict=c.get("ppl_strict", False), main_strict=c.get("main_strict", False),
                                                                  vis_on=bool(c.get("vis_on", True)), avoid_head=bool(c.get("avoid_head", True)), main_on=bool(c.get("main_on", False)),
                                                                  cameo_every=(float(c.get("cameo_every", 60.0)) if c.get("cameo", True) else 0.0), variant=variant, locked=locked),
@@ -463,7 +473,7 @@ class Session:
         return True
 
     def swap(self, idx, skip, mode="best"):
-        n = story.alternatives(self.sents, self.assign, self.vids, dict(Lmax=self.cfg["Lmax"], gap=self.cfg["gap"], gap_used=getattr(self, "gap_used", None), vis_on=bool(self.cfg.get("vis_on", True)), avoid_head=bool(self.cfg.get("avoid_head", True)), main_on=bool(self.cfg.get("main_on", False))),
+        n = story.alternatives(self.sents, self.assign, self.vids, dict(Lmax=self.cfg["Lmax"], rhythm="phrase" if self.phrase_ready else "grid", gap=self.cfg["gap"], gap_used=getattr(self, "gap_used", None), vis_on=bool(self.cfg.get("vis_on", True)), avoid_head=bool(self.cfg.get("avoid_head", True)), main_on=bool(self.cfg.get("main_on", False))),
                                self.emb, self.clips, idx, skip, mode)
         if n:
             self.clips[idx] = n

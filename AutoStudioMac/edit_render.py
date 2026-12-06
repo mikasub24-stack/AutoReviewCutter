@@ -18,8 +18,10 @@ FORMATS = ("mp4","mov")
 FPS_CHOICES = (24,25,30,50,60)
 AUDIO_CHOICES = ("AAC 128 kbps","AAC 192 kbps","AAC 320 kbps","Không âm thanh")
 ENCODERS = ("Tự động (GPU rồi CPU)","Chỉ CPU")
+JOBS_AUTO = "Tự động theo máy"
+JOBS_CHOICES = (JOBS_AUTO,"2","3","4","5","6")       # so lenh ffmpeg chay CUNG LUC khi xuat bang card do hoa (0 = tu dong theo so nhan CPU, xem edit_parallel.auto_jobs)
 EXPORT_DEFAULTS = {"res":"1080P","quality":"Được đề xuất","custom_mbps":10.0,"codec":"H.264","fmt":"mp4","fps":30,"encoder":ENCODERS[0],"audio":"AAC 192 kbps",
-                   "cover":False,"srt":False,"mp3":False}
+                   "cover":False,"srt":False,"mp3":False,"jobs":0}
 _CRF = {"x264":(26,21,17),"x265":(29,24,20),"nvenc":(28,23,19),"qsv":(28,23,19),"amf":(30,25,21)}
 # Original, local presets: only EQ/dynamics, no tempo, pitch, delay or tail.
 VOICE_PRESETS = {
@@ -321,17 +323,36 @@ def anim_image(o,idx,w,h,fps,ww,hh,x,y,s,e):
     ex=lambda terms:("+"+"+".join(terms)) if terms else ""
     return pre,",".join(chain),f"{x}+({ww}-overlay_w)/2"+ex(xo),f"{y}+({hh}-overlay_h)/2"+ex(yo)
 
-def amount(clip):
+SPEED_MIN,SPEED_MAX=.1,4.        # toc do clip hinh (hang Video): 0,1x (cham) ... 4x. Anh tinh khong co toc do. Tu can giong dung muc cham toi da 0,1x nhu Tu can qua CapCut
+def clip_speed(c):
+    """Toc do phat cua clip hang Video (1 = nguyen goc). Anh tinh luon 1."""
+    if str(c.get("path","")).lower().endswith(tuple(PICTURE)):return 1.
+    return clamp(c.get("speed",1) or 1,SPEED_MIN,SPEED_MAX)
+def src_amount(clip):
+    """So giay cua TEP NGUON ma clip dung (out - in), khong tinh toc do."""
     return float(clip["out"])-float(clip.get("in",0))
+def amount(clip):
+    """Thoi luong cua clip tren TIMELINE = do dai nguon / toc do (toc do 0,5x -> dai gap doi)."""
+    return src_amount(clip)/clip_speed(clip)
+def tempo_chain(speed):
+    """Doi toc do tieng GIU cao do; atempo chi an toan trong 0,5..2 nen xich nhieu bo loc. '' neu ~1x."""
+    s=float(speed)
+    if abs(s-1.)<.0005:return ""
+    parts=[]
+    while s<.5-1e-9:parts.append("atempo=0.5");s/=.5
+    while s>2.+1e-9:parts.append("atempo=2.0");s/=2.
+    parts.append("atempo=%.6f"%s)
+    return ","+",".join(parts)
 def cut_clip(clips,index,t,mode,fps=30):
     """Return a new sequential video track; audio and overlays are separate."""
     if not 0<=index<len(clips):raise ValueError("Chọn một clip trên hàng Video.")
     before=sum(amount(c) for c in clips[:index])
     old=clips[index]
+    sp=clip_speed(old)
     delta=round((t-before)*fps)/fps
     a,b=old["in"],old["out"]
-    cut=a+delta
-    if min(cut-a,b-cut)<.04:raise ValueError("Đặt vạch phát vào bên trong clip, không sát mép.")
+    cut=a+delta*sp                                         # vach phat tinh theo TIMELINE -> doi sang giay nguon theo toc do
+    if min(cut-a,b-cut)/sp<.04:raise ValueError("Đặt vạch phát vào bên trong clip, không sát mép.")
     left=dict(old,**{"out":cut});right=dict(old,**{"in":cut})
     if mode=="head":pieces=[right];selected=index;playhead=before
     elif mode=="tail":pieces=[left];selected=index;playhead=before+delta
@@ -509,8 +530,9 @@ def slice_clips(clips,a,b):
         d=amount(c);c0,c1=pos,pos+d;pos=c1
         lo,hi=max(a,c0),min(b,c1)
         if hi-lo<.001:continue
-        i0=float(c.get("in",0))+(lo-c0)
-        out.append(dict(c,**{"in":i0,"out":i0+(hi-lo)}))
+        sp=clip_speed(c)
+        i0=float(c.get("in",0))+(lo-c0)*sp
+        out.append(dict(c,**{"in":i0,"out":i0+(hi-lo)*sp}))
     return out
 
 CLIP_MAX=100       # toi da bay nhieu clip hinh trong MOT lenh ffmpeg (mo het cung luc, dong lenh Windows <= ~32k ky tu); nhieu hon thi edit_parallel chia theo cum clip
@@ -545,13 +567,16 @@ def build(ff,p,tmp,encoder,output,opts=None,part="all",window=None,tag=""):
             cmd+=["-loop","1","-framerate",str(fps)]
         else:
             cmd+=["-ss",f"{max(0.,float(c.get('in',0))-(.0005 if window else 0)):.6f}"]     # khoang xuat song song: lui nua mili giay de khung hinh dung o ranh gioi khong bi bo (lam tron 6 chu so)
-        cmd+=["-t",f"{amount(c):.6f}","-i",c["path"]]
+        sp=clip_speed(c)
+        cmd+=["-t",f"{src_amount(c):.6f}","-i",c["path"]]
+        slow=f",setpts=(PTS-STARTPTS)/{sp:.6f}" if abs(sp-1.)>=.0005 else ""        # tocdo clip: keo gian / nen thoi gian hinh truoc khi lay mau lai theo fps
         blank=",drawbox=x=0:y=0:w=iw:h=ih:color=black:t=fill" if c.get("blank") else ""      # hang Video bi an: hinh den (tieng giu nguyen)
-        if want_v:f.append(f"[{idx}:v]scale={w}:{h}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1{blank},fps={fps},format=yuv420p,setpts=PTS-STARTPTS[v{i}]")
+        flip=("hflip," if "h" in str(c.get("flip") or "") else "")+("vflip," if "v" in str(c.get("flip") or "") else "")        # lat ngang / doc (soi guong) truoc khi co khung
+        if want_v:f.append(f"[{idx}:v]{flip}scale={w}:{h}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1{blank}{slow},fps={fps},format=yuv420p,setpts=PTS-STARTPTS[v{i}]")
         gain=clamp(p.get("source_gain",.25),0,2)
         if silent:pass
         elif c.get("audio") and gain>0:
-            f.append(f"[{idx}:a]aresample=48000,aformat=channel_layouts=stereo,asetpts=PTS-STARTPTS,volume={gain:.4f},apad,atrim=duration={amount(c):.6f}[b{i}]")
+            f.append(f"[{idx}:a]aresample=48000,aformat=channel_layouts=stereo,asetpts=PTS-STARTPTS{tempo_chain(sp)},volume={gain:.4f},apad,atrim=duration={amount(c):.6f}[b{i}]")
         else:
             f.append(f"anullsrc=r=48000:cl=stereo,atrim=duration={amount(c):.6f}[b{i}]")
         idx+=1
@@ -685,6 +710,7 @@ def render(ff,p,dest,auto=True,notify=lambda s:None,cancel=None,opts=None):
             if chunked:                                  # qua nhieu clip hinh cho mot lenh: xuat theo cum clip (khong co cach cu de quay ve)
                 n=int((opts or {}).get("jobs") or 0) or edit_parallel.chunk_jobs(enc)
                 if free is not None and free<need_bytes:raise ValueError("Ổ đĩa tạm không đủ chỗ để xuất theo cụm clip (cần khoảng %d MB trống)."%(need_bytes>>20))
+            if n>1 and enc=="nvenc":n=edit_parallel.safe_jobs(ff,enc,n,notify)         # muon chay nhieu hon 3 lenh: thu that xem card cho may phien cung luc
             if two_pass:                                 # buoc 1: ghep clip -> tep trung gian (theo cum); buoc 2 la lenh don binh thuong ben duoi voi MOT clip
                 try:
                     cache.clear();cur["p"]=p
@@ -748,8 +774,9 @@ def mix_audio(ff,p,dest,start=0.,span=600.,cancel=None):
         d=amount(c);c0,c1=pos,pos+d;pos=c1
         if c.get("audio") and g>0 and Path(c["path"]).suffix.lower() not in PICTURE and c1>start and c0<end:
             a0,a1=max(c0,start),min(c1,end)                      # doan cua clip nam trong cua so nghe
-            cmd+=["-ss",f"{float(c.get('in',0))+a0-c0:.6f}","-t",f"{a1-a0:.6f}","-i",c["path"]]
-            f.append(f"[{idx}:a]aresample=48000,aformat=channel_layouts=stereo,asetpts=PTS-STARTPTS,volume={g:.4f},atrim=duration={a1-a0:.6f},adelay={round((a0-start)*1000)}:all=1[b{i}]")
+            sp=clip_speed(c)
+            cmd+=["-ss",f"{float(c.get('in',0))+(a0-c0)*sp:.6f}","-t",f"{(a1-a0)*sp:.6f}","-i",c["path"]]
+            f.append(f"[{idx}:a]aresample=48000,aformat=channel_layouts=stereo,asetpts=PTS-STARTPTS{tempo_chain(sp)},volume={g:.4f},atrim=duration={a1-a0:.6f},adelay={round((a0-start)*1000)}:all=1[b{i}]")
             tags.append(f"[b{i}]");idx+=1;real=True
     for j,a in enumerate(p["audio"]):
         st=clamp(a.get("start",0),0,total);te=clamp(a["end"],st,total)-st

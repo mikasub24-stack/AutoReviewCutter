@@ -60,6 +60,7 @@ class ExportDialog(tk.Toplevel):
             "custom_mbps": tk.StringVar(value=str(o["custom_mbps"])),
             "codec": tk.StringVar(value=o["codec"] if o["codec"] in core.CODECS else core.CODECS[0]),
             "encoder": tk.StringVar(value=o["encoder"] if o["encoder"] in core.ENCODERS else core.ENCODERS[0]),
+            "jobs": tk.StringVar(value=str(o["jobs"]) if str(o.get("jobs")) in core.JOBS_CHOICES else core.JOBS_AUTO),
             "fmt": tk.StringVar(value=o["fmt"] if o["fmt"] in core.FORMATS else "mp4"),
             "fps": tk.StringVar(value="%dfps" % (o["fps"] if o["fps"] in core.FPS_CHOICES else 30)),
             "audio": tk.StringVar(value=o["audio"] if o["audio"] in core.AUDIO_CHOICES else core.AUDIO_CHOICES[1]),
@@ -143,6 +144,9 @@ class ExportDialog(tk.Toplevel):
         label("Phần cứng", r)
         combo("encoder", core.ENCODERS, r)
         r += 1
+        label("Lệnh xuất song song", r)
+        combo("jobs", core.JOBS_CHOICES, r)
+        r += 1
         label("Định dạng", r)
         combo("fmt", core.FORMATS, r)
         r += 1
@@ -186,8 +190,15 @@ class ExportDialog(tk.Toplevel):
             mbps = 10.0
         fps = int(re.sub(r"\D", "", self.v["fps"].get()) or 30)
         return {"res": self.v["res"].get(), "quality": self.v["quality"].get(), "custom_mbps": min(200.0, max(.5, mbps)), "codec": self.v["codec"].get(),
-                "encoder": self.v["encoder"].get(), "fmt": self.v["fmt"].get(), "fps": fps, "audio": self.v["audio"].get(),
+                "encoder": self.v["encoder"].get(), "fmt": self.v["fmt"].get(), "fps": fps, "audio": self.v["audio"].get(), "jobs": self.jobs_value(),
                 "cover": self.flags["cover"].get(), "srt": self.flags["srt"].get() and self.has_text, "mp3": self.flags["mp3"].get(), "cover_t": self.playhead}
+
+    def jobs_value(self):
+        """0 = tu dong theo may; 2..6 = so lenh ban chon (chi co nghia khi xuat bang card do hoa: «Chi CPU» thi bo qua)."""
+        text = str(self.v["jobs"].get())
+        if text == core.JOBS_AUTO or not text.isdigit() or self.v["encoder"].get() == core.ENCODERS[1]:
+            return 0
+        return max(2, min(6, int(text)))
 
     def refresh(self):
         custom = self.v["quality"].get() == "Tùy chỉnh"
