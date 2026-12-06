@@ -1,5 +1,5 @@
 """AutoStudio local editor: original media and CapCut projects stay untouched."""
-import bisect, copy, io, json, math, os, queue, shutil, threading, time
+import bisect, copy, io, json, math, os, queue, re, shutil, threading, time
 import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk, font
@@ -71,7 +71,7 @@ PLAY_SPAN=90.        # giay tieng tron moi lan (tron nhanh ~2-3 giay du dat vach
 PLAY_AHEAD=14.       # bat dau tron doan ke tiep truoc khi het doan hien tai chung nay giay
 
 class Page(tk.Frame):
-    play_start=None;_ctab=None;_streams=None;_stream_off=False;_stream_last=None;rendering=False;_lock_until=0.        # mac dinh (Tk that bao loi khi doc thuoc tinh chua co)
+    play_start=None;_ctab=None;_streams=None;_stream_off=False;_stream_last=None;rendering=False;_lock_until=0.;_export_jobs=1        # mac dinh (Tk that bao loi khi doc thuoc tinh chua co)
     JUMP_FRAMES=10                       # ← / → (khong Shift): nhay bay nhieu khung, mac dinh 10 nhu CapCut (Cai dat > Chinh sua > "Tien hoac lui nhieu khung hinh"); Shift + ← / → = nhich dung 1 khung
     JUMP_MAX=600
     AUTOSAVE_MS=8000                     # tu luu ban dung moi 8 giay (chi ghi khi co thay doi) - thoat app / sap nguon / dang xuat van khong mat ban dung
@@ -438,6 +438,16 @@ class Page(tk.Frame):
         if len(self.undo)>25:self.undo.pop(0)
         self.redo=[];self.dirty=True
     LOCK_MSG="🔒 Đang xuất video — bản dựng bị khóa, không sửa được (tránh kéo nhầm). Xem và tua vẫn được; bấm «Dừng xuất» nếu muốn sửa."
+    def _note_jobs(self,text):
+        """Doc dong tien do cua luc xuat de nho so lenh chay CUNG LUC («Xuất 40% · NVENC ×3 …»); cach cu (1 lenh) thi ve 1. Dong «Đã lưu…» cuoi cung noi ro so nay."""
+        t=str(text)
+        m=re.search(r"(?:NVENC|QSV|AMF|CPU)\s*×(\d+)",t)
+        if m:self._export_jobs=int(m.group(1))
+        elif t.startswith(("Đang xuất bằng","Đang thử")):self._export_jobs=1
+    @staticmethod
+    def jobs_text(enc,jobs):
+        """«NVENC ×3» (chay song song) hoac «NVENC · 1 lệnh» (khong chia khoang)."""
+        return f"{enc.upper()} ×{jobs}" if jobs>1 else f"{enc.upper()} · 1 lệnh"
     def _export_lock(self,say=True):
         """Đang xuất video: khóa MỌI thao tác sửa bản dựng (kéo / cắt / xóa / lật / thêm / hoàn tác / thuộc tính…) để không lỡ tay. Trả True = đang khóa, nơi gọi bỏ qua việc sửa. Chỉ xem và tua timeline là còn dùng được."""
         if not self.rendering:return False
@@ -1583,6 +1593,7 @@ class Page(tk.Frame):
                     self._tl_wait=True
                     self.after(150,self._tl_redraw)
             elif k=="status":
+                if self.rendering:self._note_jobs(data)
                 if not (self.rendering and time.time()<self._lock_until):self.message.set(data)      # vai giay dau sau khi bam nham thi giu cau «da khoa»
                 if self.bar_t0 is not None:
                     pct=TLm.parse_pct(data)
@@ -1600,10 +1611,11 @@ class Page(tk.Frame):
                 else:
                     target,enc,sec=data[:3];extra=data[3] if len(data)>3 else [];problems=data[4] if len(data)>4 else []
                     more=(" Kèm: "+", ".join(extra)+".") if extra else ""
-                    self.message.set(f"Đã lưu {Path(target).name} · {enc.upper()} · {sec:.1f} giây.{more}"+("  ⚠ Có vấn đề, xem hộp thoại." if problems else "  ✓ Đã kiểm tra: đủ hình, đủ tiếng."))
+                    how=self.jobs_text(enc,self._export_jobs)
+                    self.message.set(f"Đã lưu {Path(target).name} · {how} · {sec:.1f} giây.{more}"+("  ⚠ Có vấn đề, xem hộp thoại." if problems else "  ✓ Đã kiểm tra: đủ hình, đủ tiếng."))
                     if problems:
                         messagebox.showwarning("Video xuất ra có vấn đề","Đã lưu "+Path(target).name+" nhưng kiểm tra thấy:\n\n• "+"\n• ".join(problems)+"\n\nBạn nên xuất lại hoặc kiểm tra nguồn trước khi dùng.",parent=self)
-                    if messagebox.askyesno("Đã xuất video",f"Đã lưu video ({enc.upper()}, {sec:.1f} giây).{more}\nMở video để xem?",parent=self):
+                    if messagebox.askyesno("Đã xuất video",f"Đã lưu video ({how}, {sec:.1f} giây).{more}\nMở video để xem?",parent=self):
                         try:self.open_file(target)
                         except Exception as e:self.err(e)
                     wd=workdir.find(self.src_path)
@@ -2366,7 +2378,7 @@ class Page(tk.Frame):
         except Exception as e:return self.err(e)
         self.on_hide();self.autosave_now()                                          # chua kip xuat xong ma thoat / sap nguon: ban dung van con
         p=copy.deepcopy(core.visible_project(self.p));self.rendering=True;self.cancel=threading.Event();self.stop_btn.configure(state="normal");self.stop_btn.pack(side="right",padx=2)
-        self.drag=None;self.drag_recorded=False;self._lock_ui();self.message.set(self.LOCK_MSG);self._lock_until=time.time()+6.
+        self._export_jobs=1;self.drag=None;self.drag_recorded=False;self._lock_ui();self.message.set(self.LOCK_MSG);self._lock_until=time.time()+6.
         self._bar_show("Xuất video · "+Path(dest).name)
         auto="Chỉ CPU" not in str(opts.get("encoder",""))
         def work():

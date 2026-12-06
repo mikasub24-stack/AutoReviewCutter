@@ -20,7 +20,7 @@ class Runner(unittest.TestCase):
     @unittest.skipIf(CHILD, "dang chay trong tien trinh con")
     def test_headless_page_logic(self):
         env = dict(os.environ, AUTOSTUDIO_FAKE_TK="1")
-        r = subprocess.run([sys.executable, "-m", "unittest", "test_edit_lanes_ui.Headless", "test_edit_lanes_ui.KeysAndZoom", "test_edit_lanes_ui.TimelineTailAndWheel", "test_edit_lanes_ui.PreviewFrames", "test_edit_lanes_ui.PreviewGuidesAndLink", "test_edit_lanes_ui.ImeSwitch", "test_edit_lanes_ui.ArrowsAndStart", "test_edit_lanes_ui.ClearAndImport", "test_edit_lanes_ui.AutosaveAndExit", "test_edit_lanes_ui.ProgressBar", "test_edit_lanes_ui.UiBits", "test_edit_lanes_ui.SmoothPlayback", "test_edit_lanes_ui.ExportBarShine", "test_edit_lanes_ui.ExportJobsChoice", "test_edit_lanes_ui.ExportLock", "-v"], cwd=HERE, env=env, capture_output=True, text=True, timeout=300)
+        r = subprocess.run([sys.executable, "-m", "unittest", "test_edit_lanes_ui.Headless", "test_edit_lanes_ui.KeysAndZoom", "test_edit_lanes_ui.TimelineTailAndWheel", "test_edit_lanes_ui.PreviewFrames", "test_edit_lanes_ui.PreviewGuidesAndLink", "test_edit_lanes_ui.ImeSwitch", "test_edit_lanes_ui.ArrowsAndStart", "test_edit_lanes_ui.ClearAndImport", "test_edit_lanes_ui.AutosaveAndExit", "test_edit_lanes_ui.ProgressBar", "test_edit_lanes_ui.UiBits", "test_edit_lanes_ui.SmoothPlayback", "test_edit_lanes_ui.ExportBarShine", "test_edit_lanes_ui.ExportJobsChoice", "test_edit_lanes_ui.ExportLock", "test_edit_lanes_ui.ExportJobsShown", "-v"], cwd=HERE, env=env, capture_output=True, text=True, timeout=300)
         self.assertEqual(r.returncode, 0, r.stdout[-3000:] + r.stderr[-3000:])
 
 
@@ -1736,6 +1736,57 @@ if CHILD:
             pl.stop.assert_called_once_with()
             self.assertIsNone(pg._streams)
             self.assertIsNone(pg._ctab)
+
+    class ExportJobsShown(unittest.TestCase):
+        """Dong «Đã lưu…» cuoi cung noi ro so lenh xuat chay cung luc (NVENC ×3) hay 1 lenh, de khoi doan."""
+
+        def page(self):
+            pg = make()
+            pg.rendering = True
+            pg.apply_button = mock.Mock()
+            pg.aligning, pg.scan_token = False, None
+            pg.bar_t0 = None
+            import queue
+            pg.q = queue.Queue()
+            return pg
+
+        def run_events(self, pg, statuses, enc="nvenc"):
+            pg._export_jobs = 1
+            for s in statuses:
+                pg.q.put(("status", s))
+            pg.q.put(("finish", ("/x/tt103.mp4", enc, 169.7, [], [])))
+            with mock.patch.object(edit_tab.messagebox, "askyesno", return_value=False):
+                pg.clock()
+            return pg.message.get()
+
+        def test_parallel_run_says_how_many_commands(self):
+            msg = self.run_events(self.page(), ["Xuất 10% · NVENC ×3", "Xuất 55% · NVENC ×3 · trộn giọng 40%"])
+            self.assertIn("Đã lưu tt103.mp4 · NVENC ×3 · 169.7 giây.", msg)
+
+        def test_single_command_says_one(self):
+            msg = self.run_events(self.page(), ["Đang xuất bằng NVIDIA NVENC…", "Xuất 30% · NVENC"])
+            self.assertIn("Đã lưu tt103.mp4 · NVENC · 1 lệnh · 169.7 giây.", msg)
+
+        def test_card_cut_the_jobs_down_midway(self):
+            msg = self.run_events(self.page(), ["Xuất 5% · NVENC ×5", "Card chỉ cho 3 lệnh NVENC chạy cùng lúc: giảm xuống ×3 rồi chạy tiếp.", "Xuất 20% · NVENC ×3"])
+            self.assertIn("NVENC ×3 ·", msg)
+
+        def test_fallback_to_the_old_single_command_resets_it(self):
+            msg = self.run_events(self.page(), ["Xuất 50% · NVENC ×4", "Đang xuất bằng NVIDIA NVENC…", "Xuất 10% · NVENC"])
+            self.assertIn("NVENC · 1 lệnh", msg)
+            self.assertNotIn("×4", msg)
+
+        def test_cpu_run_names_cpu(self):
+            msg = self.run_events(self.page(), ["Xuất 10% · CPU ×2"], enc="cpu")
+            self.assertIn("CPU ×2", msg)
+
+        def test_status_lines_outside_an_export_do_not_touch_it(self):
+            pg = self.page()
+            pg.rendering = False
+            pg._export_jobs = 1
+            pg.q.put(("status", "Xuất 10% · NVENC ×9"))
+            pg.clock()
+            self.assertEqual(pg._export_jobs, 1)
 
     class ExportLock(unittest.TestCase):
         """Dang xuat video (rendering=True): MOI thao tac sua ban dung bi khoa (keo timeline / khung xem, cat, xoa, lat, them lop, hoan tac, thuoc tinh...) de khong lo tay;
