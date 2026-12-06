@@ -51,16 +51,26 @@ class Pure(unittest.TestCase):
         p = self.proj()
         self.assertEqual(P.plan(p, OPTS, "nvenc", cores=8), 3)
         self.assertEqual(P.plan(p, OPTS, "nvenc", cores=16), 4)                     # may nhieu nhan: nhieu lenh hon (xem auto_jobs)
-        self.assertEqual(P.plan(p, OPTS, "nvenc", cores=6), 2)
-        self.assertEqual(P.plan(p, OPTS, "nvenc", cores=2), 1)
+        self.assertEqual(P.plan(p, OPTS, "nvenc", cores=6), 3)                      # may it nhan van chay 3 lenh (thap nhat x3)
+        self.assertEqual(P.plan(p, OPTS, "nvenc", cores=2), 3)
+        self.assertEqual(P.plan(p, OPTS, "nvenc", cores=32), 6)                     # video 5 phut: khoang >= 20 giay → du cho muc cao nhat x6
+        self.assertEqual(P.plan(self.proj(clips=[clip("/x/v.mp4", 0, 400)]), OPTS, "nvenc", cores=32), 6)
+        self.assertEqual(P.plan(self.proj(clips=[clip("/x/v.mp4", 0, 100)]), OPTS, "nvenc", cores=32), 5)   # 100 giay / 20 = 5 khoang
+        self.assertEqual(P.plan(self.proj(clips=[clip("/x/v.mp4", 0, 70)]), OPTS, "nvenc", cores=32), 3)    # 70 giay / 20 = 3 khoang (van x3)
         self.assertEqual(P.plan(p, OPTS, "cpu", cores=16), 1)                       # CPU da dung het nhan
-        self.assertEqual(P.plan(self.proj(clips=[clip("/x/v.mp4", 0, 90)]), OPTS, "nvenc", cores=16), 1)   # qua ngan
+        self.assertEqual(P.plan(self.proj(clips=[clip("/x/v.mp4", 0, 40)]), OPTS, "nvenc", cores=16), 1)   # qua ngan (duoi 1 phut)
+        self.assertEqual(P.plan(self.proj(clips=[clip("/x/v.mp4", 0, 60)]), OPTS, "nvenc", cores=16), 3)   # tu 1 phut: du 3 khoang 20 giay
         self.assertEqual(P.plan(p, None, "nvenc", cores=16), 1)
         base = [dict(kind="blur", start=0, end=300, x=.5, y=.9, w=.5, h=.1), text("a", 1, 2), dict(kind="image", path="/l.png", start=0, end=300, x=.5, y=.5, w=.1, h=.1)]
         self.assertEqual(P.plan(self.proj(layers=base), OPTS, "nvenc", cores=8), 3)
-        for bad in (dict(kind="image", path="/l.png", start=0, end=300, x=.5, y=.5, w=.1, h=.1, anim_loop="Nhịp đập"),
-                    dict(kind="image", path="/l.gif", start=0, end=300, x=.5, y=.5, w=.1, h=.1),
-                    dict(kind="video", path="/v.mp4", start=0, end=30, x=.5, y=.5, w=.1, h=.1)):
+        for good in (dict(kind="image", path="/l.png", start=0, end=300, x=.5, y=.5, w=.1, h=.1, anim_loop="Nhịp đập"),       # nhan dan hieu ung, GIF, APNG dong van chay song song
+                     dict(kind="image", path="/l.gif", start=0, end=300, x=.5, y=.5, w=.1, h=.1),
+                     dict(kind="image", path="/motion_pink.apng", start=0, end=300, x=.5, y=.5, w=.1, h=.1, anim_in="Bật nảy", anim_out="Mờ dần")):
+            self.assertEqual(P.plan(self.proj(layers=base + [good]), OPTS, "nvenc", cores=8), 3, good)
+            self.assertEqual(P.plan(self.proj(layers=base + [good]), OPTS, "nvenc", cores=16), 4, good)
+        silent = dict(kind="video", path="/v.mp4", start=0, end=30, x=.5, y=.5, w=.1, h=.1, audio=True, gain=0.)                 # video chong khong lay tieng: chia khoang duoc
+        self.assertEqual(P.plan(self.proj(layers=base + [silent]), OPTS, "nvenc", cores=16), 4)
+        for bad in (dict(silent, gain=.6),):                                                                                  # video chong CO TIENG: tieng rieng -> hai buoc
             self.assertEqual(P.plan(self.proj(layers=base + [bad]), OPTS, "nvenc", cores=16), 1, bad)
         self.assertEqual(P.plan(self.proj(audio=[dict(path="/a.wav", start=0, end=400, gain=1)]), OPTS, "nvenc", cores=16), 1)      # duoi keo dai qua video
         self.assertEqual(P.plan(p, OPTS, "nvenc", cores=16, free=1 << 20), 1)                                           # thieu o dia
@@ -83,9 +93,11 @@ class Pure(unittest.TestCase):
 
     def test_auto_jobs_scale_with_cpu_threads_on_nvenc_only(self):
         got = {c: P.auto_jobs("nvenc", cores=c) for c in (1, 2, 4, 6, 8, 12, 16, 20, 24, 32)}
-        self.assertEqual(got, {1: 1, 2: 1, 4: 2, 6: 2, 8: 3, 12: 3, 16: 4, 20: 4, 24: 5, 32: 5})
-        self.assertEqual([P.auto_jobs("qsv", cores=c) for c in (2, 4, 8, 24)], [1, 2, 3, 3])          # chip Intel / AMD: mot bo ma hoa, giu toi da 3
-        self.assertEqual([P.auto_jobs("amf", cores=c) for c in (2, 4, 8, 24)], [1, 2, 3, 3])
+        self.assertEqual(got, {1: 3, 2: 3, 4: 3, 6: 3, 8: 3, 12: 3, 16: 4, 20: 4, 24: 5, 32: 6})      # thap nhat 3, cao nhat 6
+        self.assertEqual(min(got.values()), 3)
+        self.assertEqual(max(P.auto_jobs("nvenc", cores=c) for c in (48, 64, 128)), 6)
+        self.assertEqual([P.auto_jobs("qsv", cores=c) for c in (2, 4, 8, 24)], [3, 3, 3, 3])          # chip Intel / AMD: mot bo ma hoa, giu 3
+        self.assertEqual([P.auto_jobs("amf", cores=c) for c in (2, 4, 8, 24)], [3, 3, 3, 3])
         self.assertEqual(P.auto_jobs("cpu", cores=64), 1)
         self.assertEqual(P.plan(self.proj(clips=[clip("/x/v.mp4", 0, 300)]), dict(OPTS, jobs=5), "nvenc", cores=4), 5)   # nguoi dung ep: theo nguoi dung
 
@@ -214,9 +226,9 @@ class Pure(unittest.TestCase):
         self.assertFalse(P.need_chunks(self.proj(clips=[clip("/c", 0, 1)] * 100)))
         self.assertTrue(P.need_chunks(self.proj(clips=[clip("/c", 0, 1)] * 5), dict(chunk_at=3)))
         self.assertEqual(P.chunk_jobs("cpu", cores=32), 1)
-        self.assertEqual(P.chunk_jobs("nvenc", cores=32), 5)
-        self.assertEqual(P.chunk_jobs("qsv", cores=4), 2)
-        self.assertEqual(P.chunk_jobs("amf", cores=2), 1)
+        self.assertEqual(P.chunk_jobs("nvenc", cores=32), 6)
+        self.assertEqual(P.chunk_jobs("qsv", cores=4), 3)
+        self.assertEqual(P.chunk_jobs("amf", cores=2), 3)
 
     def test_single_command_still_refuses_but_windows_do_not(self):
         import tempfile as tf
@@ -364,6 +376,157 @@ class SameAsSingleCommand(unittest.TestCase):
             on, off = self.frame(single, 8.0), self.frame(single, 10.2)
             self.assertGreater(float(np.abs(on - off).mean()), 3.0)                               # phep do co phan biet duoc co chu / khong chu
 
+    def animated_project(self):
+        """GIF 1 giay (10 khung/s), APNG 2 giay, nhan dan co hieu ung vao / lap / ra: bat dau truoc, qua, va sau cac diem chia khoang."""
+        d = self.d
+        subprocess.run([FF, "-y", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc=s=96x96:d=1:r=10", "-loop", "0", str(d / "pulse.gif")], check=True)
+        subprocess.run([FF, "-y", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=s=120x120:d=2:r=25", "-plays", "0", "-f", "apng", str(d / "motion.apng")], check=True)
+        p = self.project()
+        p["layers"] += [dict(kind="image", path=str(d / "pulse.gif"), start=1, end=15.5, x=.15, y=.25, w=.18, h=.3),
+                        dict(kind="image", path=str(d / "motion.apng"), start=3.2, end=14, x=.85, y=.7, w=.2, h=.3),
+                        dict(kind="image", path=str(d / "logo.png"), start=0.5, end=15, x=.5, y=.2, w=.12, h=.2, anim_in="Bật nảy", anim_loop="Nhịp đập", anim_out="Mờ dần")]
+        return p
+
+    def test_animated_layers_run_in_parallel_and_match_single_command(self):
+        import numpy as np
+        p1, p2 = self.animated_project(), self.animated_project()
+        self.assertTrue(P.layers_ok(p1))
+        single, multi = self.d / "anim_single.mp4", self.d / "anim_multi.mp4"
+        R.render(FF, p1, single, auto=False, opts=dict(OPTS))
+        with mock.patch.object(P, "render", wraps=P.render) as par:
+            R.render(FF, p2, multi, auto=False, opts=dict(OPTS, jobs=3))
+        self.assertTrue(par.called)                                                   # that su xuat song song (khong roi ve mot lenh)
+        v1, a1, f1 = self.info(single)
+        v2, a2, f2 = self.info(multi)
+        self.assertEqual(v2["nb_read_frames"], v1["nb_read_frames"])
+        self.assertAlmostEqual(float(f2["duration"]), float(f1["duration"]), delta=.1)
+        marks = (.8, 1.9, 3.5, 5.1, 5.4, 7.7, 10.3, 10.6, 10.8, 11.35, 12.9, 13.6, 14.7, 15.4)       # truoc / sau 5.33 va 10.67 (ranh gioi khoang)
+        for t in marks:
+            diff = float(np.abs(self.frame(single, t) - self.frame(multi, t)).mean())
+            self.assertLess(diff, 2.5, (t, diff))                                     # GIF, APNG, nhan dan hieu ung dung nhip o moi khoang
+        a, b = self.frame(single, 12.0), self.frame(single, 12.3)
+        self.assertGreater(float(np.abs(a - b).mean()), .4)                           # phep do co phan biet duoc nhip chuyen dong
+
+    def spy_render(self):
+        """Boc P.render: ghi lai co ParallelFailed (roi ve mot lenh) hay chay song song tron ven."""
+        orig, seen = P.render, []
+
+        def spy(*a, **k):
+            try:
+                r = orig(*a, **k)
+            except Exception as e:
+                seen.append(e)
+                raise
+            seen.append(None)
+            return r
+        return spy, seen
+
+    def test_silent_video_overlay_runs_in_parallel_and_matches_single_command(self):
+        import numpy as np
+        d = self.d
+        extra = [dict(kind="video", path=str(d / "b.mp4"), start=3.0, end=14.0, x=.25, y=.3, w=.3, h=.3, audio=False, **{"in": 1.}),                       # chay qua ca hai ranh gioi khoang (5.33 / 10.67), cat tu giay 1 cua nguon
+                 dict(kind="video", path=str(d / "a.mp4"), start=7.0, end=9.5, x=.75, y=.6, w=.25, h=.25, audio=True, gain=0., **{"in": 2.})]            # co co audio nhung gain 0: van la video «cam»
+        p1, p2, p0 = self.project(), self.project(), self.project()
+        p1["layers"] += extra
+        p2["layers"] += extra
+        self.assertTrue(P.layers_ok(p2))
+        single, multi, plain = self.d / "vo_single.mp4", self.d / "vo_multi.mp4", self.d / "vo_plain.mp4"
+        R.render(FF, p1, single, auto=False, opts=dict(OPTS))
+        R.render(FF, p0, plain, auto=False, opts=dict(OPTS))
+        spy, seen = self.spy_render()
+        with mock.patch.object(P, "render", side_effect=spy) as par:
+            R.render(FF, p2, multi, auto=False, opts=dict(OPTS, jobs=3))
+        self.assertTrue(par.called and seen == [None], seen)                           # song song that, KHONG roi ve mot lenh
+        v1, a1, f1 = self.info(single)
+        v2, a2, f2 = self.info(multi)
+        self.assertEqual(v2["nb_read_frames"], v1["nb_read_frames"])
+        self.assertAlmostEqual(float(f2["duration"]), float(f1["duration"]), delta=.1)
+        for t in (3.4, 5.1, 5.6, 8.0, 10.3, 11.0, 13.5):                               # truoc / sau cac ranh gioi khoang, giua lop chong thu hai
+            diff = float(np.abs(self.frame(single, t) - self.frame(multi, t)).mean())
+            self.assertLess(diff, 3.0, (t, diff))
+        self.assertGreater(float(np.abs(self.frame(plain, 8.0) - self.frame(multi, 8.0)).mean()), 3.0)       # video chong co that tren hinh (phep do phan biet duoc)
+
+    def test_video_overlay_in_a_late_window_seeks_instead_of_decoding_from_its_start(self):
+        d = self.d
+        shutil.copy(d / "b.mp4", d / "ov.mp4")                                          # tep rieng: khong lan voi clip chinh khi tim lenh
+        p = self.project()
+        p["layers"].append(dict(kind="video", path=str(d / "ov.mp4"), start=3.0, end=14.0, x=.25, y=.3, w=.3, h=.3, audio=False, **{"in": 1.}))
+        with tempfile.TemporaryDirectory() as td:
+            td = Path(td)
+            early = R.build(FF, p, td, "cpu", td / "o.mp4", OPTS, part="video", window=(0., 5.), tag="_0")
+            late = R.build(FF, p, td, "cpu", td / "o.mp4", OPTS, part="video", window=(10.6667, 16.), tag="_2")
+
+        def args_before(cmd):
+            i = cmd.index(str(d / "ov.mp4"))
+            return cmd[max(0, i - 6):i]
+        pre0, pre2 = args_before(early), args_before(late)
+        self.assertAlmostEqual(float(pre0[pre0.index("-ss") + 1]), 1.0, delta=.01)       # khoang dau: dung diem vao cua video chong, khong tua them
+        ss = float(pre2[pre2.index("-ss") + 1])
+        self.assertAlmostEqual(ss, 1.0 + (10.6667 - 3.0 - 1.0), delta=.1)                # da chay ~7.67 giay: tua toi gan do (chua toi 1 giay de chinh khung)
+        self.assertLess(float(pre2[pre2.index("-t") + 1]), 7.)                          # chi doc phan can cho khoang, khong doc het 11 giay
+
+    def test_dozens_of_mixed_animated_stickers_still_export_in_parallel(self):
+        """Khach dan rat nhieu nhan dan dong (GIF / APNG / anh co hieu ung): khong bao gio roi ve mot lenh."""
+        import numpy as np
+        d = self.d
+        self.animated_project()                                                         # tao pulse.gif / motion.apng
+        files = ("pulse.gif", "motion.apng", "logo.png")
+        effects = [dict(), dict(anim_in="Bật nảy"), dict(anim_loop="Nhịp đập"), dict(anim_in="Mờ dần", anim_out="Mờ dần"), dict(anim_loop="Lắc lư", anim_out="Mờ dần")]
+
+        def stickers():
+            out = []
+            for n in range(40):
+                a = (n * 0.37) % 11.0
+                out.append(dict(kind="image", path=str(d / files[n % 3]), start=round(a, 2), end=round(min(15.8, a + 2.0 + (n % 7)), 2),
+                                x=.08 + (n % 10) * .09, y=.12 + (n // 10) * .2, w=.07, h=.1, **effects[n % len(effects)]))
+            return out
+        p1, p2 = self.project(), self.project()
+        p1["layers"] += stickers()
+        p2["layers"] += stickers()
+        self.assertTrue(P.layers_ok(p2))
+        long_p = dict(p2, clips=[clip(d / "a.mp4", 0, 10) for _ in range(40)])           # 400 giay, 40 nhan dan dong: tu dong van >= x3 (khong ve 1)
+        self.assertEqual(P.plan(long_p, dict(OPTS, encoder="NVIDIA NVENC"), "nvenc", cores=8, free=10 ** 12), 3)
+        self.assertEqual(P.plan(long_p, dict(OPTS, encoder="NVIDIA NVENC"), "nvenc", cores=32, free=10 ** 12), 6)
+        single, multi = self.d / "many_single.mp4", self.d / "many_multi.mp4"
+        R.render(FF, p1, single, auto=False, opts=dict(OPTS))
+        spy, seen = self.spy_render()
+        with mock.patch.object(P, "render", side_effect=spy):
+            R.render(FF, p2, multi, auto=False, opts=dict(OPTS, jobs=3))
+        self.assertEqual(seen, [None], seen)                                           # khong ParallelFailed → khong ve mot lenh
+        v1, a1, f1 = self.info(single)
+        v2, a2, f2 = self.info(multi)
+        self.assertEqual(v2["nb_read_frames"], v1["nb_read_frames"])
+        self.assertAlmostEqual(float(f2["duration"]), float(f1["duration"]), delta=.1)
+        for t in (1.0, 4.5, 5.2, 5.5, 8.0, 10.5, 10.9, 14.0):
+            diff = float(np.abs(self.frame(single, t) - self.frame(multi, t)).mean())
+            self.assertLess(diff, 3.0, (t, diff))
+
+    def test_late_windows_seek_inside_the_loop_instead_of_decoding_from_the_start(self):
+        p = self.animated_project()
+        with tempfile.TemporaryDirectory() as td:
+            td = Path(td)
+            early = R.build(FF, p, td, "cpu", td / "o.mp4", OPTS, part="video", window=(0., 5.), tag="_0")
+            late = R.build(FF, p, td, "cpu", td / "o.mp4", OPTS, part="video", window=(10.6667, 16.), tag="_2")
+            graph = (td / "graph_2.txt").read_text(encoding="ascii")
+
+        def args_before(cmd, name):
+            i = cmd.index(str(self.d / name))
+            return cmd[max(0, i - 6):i]
+        self.assertIn("-stream_loop", args_before(early, "pulse.gif"))
+        self.assertNotIn("-ss", args_before(early, "pulse.gif"))                       # khoang dau: nhan dan chay tu 0, khong tua
+        pre = args_before(late, "pulse.gif")
+        ph = float(pre[pre.index("-ss") + 1])                                          # GIF chay tu giay 1, khoang bat dau 10.67: da qua ~8.66 giay -> tua toi dung vi tri trong vong 1 giay
+        self.assertAlmostEqual(ph, 8.6667 % 1.0, delta=.1)
+        self.assertLess(float(pre[pre.index("-t") + 1]), 7.)                          # chi doc phan can cho khoang (khong doc het 14.5 giay)
+        self.assertIn("setpts=PTS+8.", graph)                                          # dong ho rieng cua nhan dan bat dau o ~8.66 giay: hieu ung vao khong chay lai
+
+    def test_loop_length_comes_from_ffmpeg_not_a_guess(self):
+        self.animated_project()
+        R._LOOPS.clear()
+        self.assertAlmostEqual(R.loop_length(FF, str(self.d / "pulse.gif")), 1.0, delta=.01)
+        self.assertAlmostEqual(R.loop_length(FF, str(self.d / "motion.apng")), 2.0, delta=.01)
+        self.assertIsNone(R.loop_length(FF, str(self.d / "missing.gif")))
+
     def many_clip_project(self, voices=2):
         d = self.d
         a, b = d / "a.mp4", d / "b.mp4"
@@ -409,7 +572,7 @@ class SameAsSingleCommand(unittest.TestCase):
         import numpy as np
         d = self.d
         subprocess.run([FF, "-y", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc=s=96x96:d=1:r=10", str(d / "pulse.gif")], check=True)
-        extra = [dict(kind="video", path=str(d / "a.mp4"), start=0.5, end=4.5, x=.5, y=.5, w=.3, h=.3, **{"in": 0.}),
+        extra = [dict(kind="video", path=str(d / "a.mp4"), start=0.5, end=4.5, x=.5, y=.5, w=.3, h=.3, audio=True, gain=.5, **{"in": 0.}),      # video chong CO TIENG -> hai buoc
                  dict(kind="image", path=str(d / "pulse.gif"), start=6, end=10, x=.2, y=.2, w=.15, h=.15)]
         p1, p2 = self.many_clip_project(), self.many_clip_project()
         p1["layers"] += extra
@@ -431,6 +594,30 @@ class SameAsSingleCommand(unittest.TestCase):
         self.assertTrue(any("dựng hình đoạn" in m for m in msgs), msgs[:6])
         pcts = [int(m.split("%")[0].split()[-1]) for m in msgs if m.startswith("Xuất ") and "%" in m]
         self.assertTrue(pcts and max(pcts) >= 46 and all(0 <= x <= 99 for x in pcts), pcts[-5:])
+
+    def test_many_clips_with_animated_layers_are_chunked_without_a_second_pass(self):
+        import numpy as np
+        d = self.d
+        self.animated_project()                                                         # tao pulse.gif / motion.apng
+        extra = [dict(kind="image", path=str(d / "pulse.gif"), start=0.5, end=15, x=.15, y=.25, w=.18, h=.3),
+                 dict(kind="image", path=str(d / "motion.apng"), start=3.0, end=14.5, x=.85, y=.7, w=.2, h=.3),
+                 dict(kind="image", path=str(d / "logo.png"), start=0.2, end=15.4, x=.5, y=.2, w=.12, h=.2, anim_in="Bật nảy", anim_loop="Lắc lư", anim_out="Mờ dần")]
+        p1, p2 = self.many_clip_project(), self.many_clip_project()
+        p1["layers"] += extra
+        p2["layers"] += extra
+        self.assertTrue(P.layers_ok(p2))
+        single, chunked = self.d / "anim_chunk_single.mp4", self.d / "anim_chunk_multi.mp4"
+        R.render(FF, p1, single, auto=False, opts=dict(OPTS))
+        msgs = []
+        R.render(FF, p2, chunked, auto=False, notify=msgs.append, opts=dict(OPTS, chunk_at=3, chunk_clips=2))
+        self.assertFalse(any("dựng hình đoạn" in m for m in msgs), msgs[:6])               # khong con buoc ghep clip truoc roi MOT lenh de lop dong
+        v1, a1, f1 = self.info(single)
+        v2, a2, f2 = self.info(chunked)
+        self.assertAlmostEqual(float(f2["duration"]), float(f1["duration"]), delta=.15)
+        self.assertAlmostEqual(int(v2["nb_read_frames"]), int(v1["nb_read_frames"]), delta=2)
+        for t in (.9, 2.5, 4.1, 5.9, 7.7, 9.4, 11.2, 13.3, 15.0):
+            diff = float(np.abs(self.frame(single, t) - self.frame(chunked, t)).mean())
+            self.assertLess(diff, 3.0, (t, diff))
 
     def test_many_clips_chunked_cancel(self):
         import threading

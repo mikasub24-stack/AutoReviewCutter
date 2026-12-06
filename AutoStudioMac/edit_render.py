@@ -286,8 +286,28 @@ Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour,
         head+=f"Style: {name},{font},48,{fill},&H00FFFFFF,{outcolour},{back},0,0,0,0,100,100,0,0,{border},{outline},{shadow},5,0,0,0,1\n"
     return head+"\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"+"\n".join(events)+"\n"
 
-def anim_image(o,idx,w,h,fps,ww,hh,x,y,s,e):
-    """Nhan dan co hieu ung: tra ve (tham so dau vao ffmpeg, chuoi loc tao [assetX], bieu thuc x, bieu thuc y)."""
+_LOOPS={}
+def loop_length(ff,path):
+    """Do dai MOT vong lap cua GIF / APNG (giay), do bang chinh ffmpeg: doc 2 vong (chi sao chep goi, khong giai ma) roi lay moc thoi gian goi dau vong 2 — dung y so ffmpeg dung khi lap (-stream_loop). None = khong do duoc."""
+    try:key=(str(path),os.path.getmtime(path))
+    except OSError:return None
+    if key in _LOOPS:return _LOOPS[key]
+    T=None
+    try:
+        r=subprocess.run([ff,"-hide_banner","-nostdin","-loglevel","error","-stream_loop","1","-i",str(path),"-map","0:v:0","-c","copy","-f","framecrc","-"],capture_output=True,text=True,timeout=60,creationflags=NOWIN)
+        tb=re.search(r"#tb 0: (\d+)/(\d+)",r.stdout)
+        pts=[int(l.split(",")[2]) for l in r.stdout.splitlines() if l and not l.startswith("#")]
+        n=len(pts)
+        if tb and r.returncode==0 and n>=2 and n%2==0 and pts[n//2]>pts[n//2-1]>=pts[0]:
+            T=(pts[n//2]-pts[0])*int(tb.group(1))/int(tb.group(2))
+    except (OSError,ValueError,subprocess.SubprocessError):T=None
+    _LOOPS[key]=T if T and T>.02 else None
+    return _LOOPS[key]
+LOOP_EXT=(".gif",".apng")
+def anim_image(o,idx,w,h,fps,ww,hh,x,y,s,e,skip=0.,ph=None,until=None):
+    """Nhan dan co hieu ung: tra ve (tham so dau vao ffmpeg, chuoi loc tao [assetX], bieu thuc x, bieu thuc y).
+    Xuat tung khoang (song song): skip = so giay cua DONG THOI GIAN RIENG cua nhan dan bo qua (nhan dan da chay tu truoc khoang nay; dong ho rieng van lien tuc nen hieu ung vao / lap / ra khong chay lai); ph = vi tri trong mot vong GIF/APNG de tua toi
+    (khong giai ma lai tu dau); until = moc tuyet doi het khoang xuat."""
     D=max(.2,e-s)
     ti=min(clamp(o.get("anim_dur_in",.5),.1,3),D*.6); to=min(clamp(o.get("anim_dur_out",.4),.1,3),D*.5)
     a_in,a_loop,a_out=(o.get(k) or "Không" for k in ("anim_in","anim_loop","anim_out"))
@@ -311,7 +331,9 @@ def anim_image(o,idx,w,h,fps,ww,hh,x,y,s,e):
     elif a_loop=="Nảy lên xuống":yo.append("0-abs(sin(4.2*%s))*.14*%d"%(L,hh))
     elif a_loop=="Bồng bềnh":yo.append(".05*%d*sin(3.2*%s)"%(hh,L));xo.append(".02*%d*sin(1.7*%s)"%(ww,L))
     elif a_loop=="Xoay chậm":ang.append("1.4*t")
-    chain=[f"fps={fps}",f"scale={ww}:{hh}:force_original_aspect_ratio=decrease","format=rgba"]
+    chain=[f"fps={fps}"]
+    if skip>0:chain.append("setpts=PTS+%.6f/TB"%skip)         # dong ho rieng cua nhan dan bat dau tu `skip` (truoc moi bo loc hieu ung dung t)
+    chain+=[f"scale={ww}:{hh}:force_original_aspect_ratio=decrease","format=rgba"]
     op=opacity(o)
     chain.extend(fades)                                  # mo dan / nhap nhay dat TRUOC buoc doi kich thuoc: ffmpeg moi cam bo loc nao (ngoai scale) nhan khung doi kich thuoc giua chung
     if op<.999:chain.append("colorchannelmixer=aa=%.3f"%op)      # do ro rieng cua lop, nhan voi cac hieu ung ben duoi
@@ -319,7 +341,10 @@ def anim_image(o,idx,w,h,fps,ww,hh,x,y,s,e):
     if ang:chain.append("rotate=a='%s':c=black@0:ow='ceil(hypot(iw,ih))':oh='ceil(hypot(iw,ih))'"%"+".join(ang))
     if sc:chain.append("scale=w='max(2,trunc(iw*(%s)/2)*2)':h='max(2,trunc(ih*(%s)/2)*2)':eval=frame"%("*".join(sc),"*".join(sc)))
     chain.append("setpts=PTS+%.4f/TB"%s)
-    pre=["-stream_loop","-1","-t","%.4f"%(D+.1),"-i"] if o["path"].lower().endswith((".gif",".apng")) else ["-loop","1","-framerate",str(fps),"-t","%.4f"%(D+.1),"-i"]
+    need=D+.1 if until is None else min(D+.1,max(.2,until-s)+.5)
+    length=max(.2,need-skip)
+    if o["path"].lower().endswith(LOOP_EXT):pre=["-stream_loop","-1",*(["-ss","%.6f"%ph] if skip>0 and ph is not None else []),"-t","%.4f"%length,"-i"]
+    else:pre=["-loop","1","-framerate",str(fps),"-t","%.4f"%length,"-i"]
     ex=lambda terms:("+"+"+".join(terms)) if terms else ""
     return pre,",".join(chain),f"{x}+({ww}-overlay_w)/2"+ex(xo),f"{y}+({hh}-overlay_h)/2"+ex(yo)
 
@@ -601,15 +626,24 @@ def build(ff,p,tmp,encoder,output,opts=None,part="all",window=None,tag=""):
                       f"[keep{j}][patchout{j}]overlay={x}:{y}:{enable}[over{j}]"))
         elif kind=="video":                              # video chong (hinh trong hinh): doc tu diem `in`, hien tu `start` den `end`
             st,en=times[0]
-            cmd.extend(("-ss",f"{max(0.,float(o.get('in',0))):.3f}","-t",f"{en-st:.3f}","-i",o["path"]))
+            skip=math.floor((t0-st-1.)*fps)/fps if window and t0-st>1. else 0.        # khoang xuat song song: video chong da chay tu truoc -> tua thang toi do (khong giai ma tu dau)
+            tail=min(en,t0+dur+.5)-st-skip if window else en-st
+            cmd.extend(("-ss",f"{max(0.,float(o.get('in',0))+skip):.3f}","-t",f"{tail:.3f}","-i",o["path"]))
             mix=f",colorchannelmixer=aa={opacity(o):.3f}" if opacity(o)<.999 else ""
-            f.extend((f"[{idx}:v]setpts=PTS-STARTPTS+{st:.6f}/TB,scale={ww}:{hh}:force_original_aspect_ratio=decrease,format=rgba{mix}[asset{j}]",
+            f.extend((f"[{idx}:v]setpts=PTS-STARTPTS+{st+skip:.6f}/TB,scale={ww}:{hh}:force_original_aspect_ratio=decrease,format=rgba{mix}[asset{j}]",
                       f"[{last}][asset{j}]overlay=x={x}+({ww}-overlay_w)/2:y={y}+({hh}-overlay_h)/2:eof_action=pass:{enable}[over{j}]"))
             vsrc[id(o)]=idx
             idx+=1
         elif has_anim(o) or o["path"].lower().endswith((".gif",".apng")):
             st,en=times[0]
-            pre,chain,xe,ye=anim_image(o,idx,w,h,fps,ww,hh,x,y,st,en)
+            skip,ph=0.,None
+            if window and t0-st>1.:                      # nhan dan chay tu truoc khoang nay: khong giai ma lai tu dau (GIF / APNG dai: hang chuc giay moi khoang), tua toi dung vi tri
+                skip=math.floor((t0-st-1.)*fps)/fps
+                if o["path"].lower().endswith(LOOP_EXT):
+                    T=loop_length(ff,o["path"])
+                    if T:ph=math.fmod(skip,T)
+                    else:skip=0.
+            pre,chain,xe,ye=anim_image(o,idx,w,h,fps,ww,hh,x,y,st,en,skip,ph,(t0+dur) if window else None)
             cmd.extend((*pre,o["path"]))
             f.extend((f"[{idx}:v]{chain}[asset{j}]",
                       f"[{last}][asset{j}]overlay=x='{xe}':y='{ye}':{enable}[over{j}]"))

@@ -220,5 +220,47 @@ class Progress(unittest.TestCase):
         self.assertGreaterEqual(tab.count("self._bar_hide()"), 3)     # finish + align xong + phu de xong
 
 
+class ClipDrop(unittest.TestCase):
+    def test_drop_index_follows_the_centre_and_never_flickers(self):
+        amounts = [10., 6., 4.]                       # a 0..10 (giua 5), b 10..16 (giua 13), c 16..20 (giua 18)
+        f = TL.clip_drop_index
+        self.assertEqual(f(amounts, 1, 13.), 1)       # dung cho bam ban dau: khong doi
+        self.assertEqual(f(amounts, 1, 5.), 1)        # dung giua a: chua qua
+        self.assertEqual(f(amounts, 1, 4.99), 0)
+        self.assertEqual(f(amounts, 1, 18.), 1)
+        self.assertEqual(f(amounts, 1, 18.01), 2)
+        self.assertEqual(f(amounts, 1, 999.), 2)
+        self.assertEqual(f(amounts, 1, -999.), 0)
+        self.assertEqual(f(amounts, 0, 0.), 0)
+        self.assertEqual(f(amounts, 0, 14.), 1)       # a keo qua b (giua 13) nhung chua toi giua c (18)
+        self.assertEqual(f(amounts, 0, 999.), 2)      # keo xa: vuot qua nhieu clip mot lan
+        self.assertEqual(f(amounts, 2, -999.), 0)
+        self.assertEqual(f([5.], 0, 3.), 0)
+
+    def test_a_clip_stays_put_wherever_it_is_pressed_when_the_pointer_does_not_move(self):
+        amounts = [3., 1., 7., 2., 5.]
+        pos = 0.
+        for i, a in enumerate(amounts):
+            self.assertEqual(TL.clip_drop_index(amounts, i, pos + a / 2.), i, i)       # tam clip o dung cho cua no (con tro khong nhuc nhich) → khong doi
+            pos += a
+
+    def test_no_back_and_forth_after_a_swap(self):
+        amounts = [10., 6., 4.]
+        # keo b sang trai qua giua a → [b, a, c]; cung diem do tren hang MOI khong duoc tra b ve cho cu
+        j = TL.clip_drop_index(amounts, 1, 4.9)
+        self.assertEqual(j, 0)
+        new = [6., 10., 4.]
+        self.assertEqual(TL.clip_drop_index(new, 0, 4.9), 0)
+        self.assertEqual(TL.clip_drop_index(new, 0, 11.0), 0)       # chua toi giua a o cho moi (giua 11)
+        self.assertEqual(TL.clip_drop_index(new, 0, 11.01), 1)
+
+    def test_every_position_is_reachable_and_the_order_is_monotonic(self):
+        amounts = [3., 1., 7., 2., 5.]
+        for i in range(len(amounts)):
+            seen = [TL.clip_drop_index(amounts, i, c / 10.) for c in range(-50, 400)]
+            self.assertEqual(seen, sorted(seen), i)
+            self.assertEqual(set(seen), set(range(len(amounts))), i)
+
+
 if __name__ == "__main__":
     unittest.main()

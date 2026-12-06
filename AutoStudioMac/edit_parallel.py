@@ -5,8 +5,8 @@ Vi sao nhanh hon: mot lenh ffmpeg duy nhat chi dung duoc 1-2 nhan CPU cho giai m
 Chia 3 khoang thi 3 lenh chay cung luc; cac khoang doc lap nhau nen khong lech hinh: thoi gian cac lop (che mo, anh, phu de) giu nguyen tuyet doi,
 dong hinh cua khoang duoc doi +a truoc khi chong lop roi ve 0 truoc khi ma hoa (xem edit_render.build, window=(a, b)).
 
-Chi dung khi AN TOAN: card do hoa, ban dung dai, cac lop chi la chu / che mo / anh tinh (khong hieu ung dong, GIF, video chong — chung co trang thai theo thoi gian
-nen cat giua se bi lech nhip), khong co doan duoi keo dai qua video, du o dia cho tep tam. Loi o bat ky buoc nao -> edit_render.render tu quay ve cach cu (mot lenh).
+Chi dung khi AN TOAN: card do hoa, ban dung dai, cac lop chi la chu / che mo / anh (ke ca nhan dan hieu ung va GIF / APNG dong: chung co dong ho rieng nen moi khoang tua
+thang toi dung nhip, xem edit_render.anim_image), ca video chong khi khong lay tieng cua no; khong co doan duoi keo dai qua video, du o dia cho tep tam. Loi o bat ky buoc nao -> edit_render.render tu quay ve cach cu (mot lenh).
 Khong import tkinter."""
 import os
 import re
@@ -19,9 +19,9 @@ from pathlib import Path
 import edit_render as R
 
 HW = ("nvenc", "qsv", "amf")
-MIN_DURATION = 120.                   # ngan hon thi khong dang chia (chi phi ghep + khoi dong)
-SEG_MIN = 60.                         # moi khoang it nhat bay nhieu giay
-SIMPLE = {"text", "blur", "image"}    # cac loai lop khong co trang thai theo thoi gian
+MIN_DURATION = 60.                    # ngan hon thi khong dang chia (chi phi ghep + khoi dong)
+SEG_MIN = 20.                         # moi khoang it nhat bay nhieu giay (video tu 1 phut tro len co du 3 khoang)
+SIMPLE = {"text", "blur", "image", "video"}    # cac loai lop chia khoang duoc (anh dong / GIF / video chong: moi khoang tua toi dung vi tri, xem edit_render.build); video chong CO TIENG thi khong (xem layers_ok)
 CHUNK_AT = 100                        # nhieu hon bay nhieu clip hinh thi MOT lenh ffmpeg khong chiu noi (mo het cung luc, dong lenh Windows <= ~32k ky tu) -> chia theo cum clip
 CHUNK_CLIPS = 30                      # moi cum toi da bay nhieu clip
 
@@ -31,14 +31,14 @@ class ParallelFailed(RuntimeError):
 
 
 def layers_ok(p):
-    """Cac lop chi la chu / che mo / anh tinh va khong co doan duoi keo dai qua video: cat o bat ky moc nao cung khong lech."""
+    """Cac lop chi la chu / che mo / anh (ke ca nhan dan co hieu ung va GIF / APNG dong: dong ho rieng cua chung chay lien tuc qua ranh gioi khoang, xem edit_render.anim_image) va khong co doan duoi keo dai qua video: cat o bat ky moc nao cung khong lech.
+    Video chong (hinh trong hinh) chia duoc khi khong lay tieng cua no (mac dinh tat); bat tieng thi tieng cua no tron rieng -> xuat 2 buoc."""
     if R.length(p) - R.base_length(p) > .02:                     # co doan duoi keo dai qua video (tpad)
         return False
     for o in p.get("layers", []):
-        k = o.get("kind")
-        if k not in SIMPLE:
+        if o.get("kind") not in SIMPLE:
             return False
-        if k == "image" and (R.has_anim(o) or str(o.get("path", "")).lower().endswith((".gif", ".apng"))):
+        if o.get("kind") == "video" and o.get("audio") and R.clamp(o.get("gain", 0), 0, 2) > .001:
             return False
     return True
 
@@ -69,14 +69,15 @@ def clip_windows(p, per=CHUNK_CLIPS):
 
 
 def auto_jobs(enc, cores=None):
-    """«Tu dong theo may»: so lenh chay CUNG LUC. Card NVIDIA thi so lenh theo so luong CPU (moi lenh van giai ma hinh + chen chu bang CPU nen may nhieu nhan
-    chay nhieu lenh hon moi no card): 4 nhan -> 2, 8 -> 3, 16 -> 4, 24 -> 5. Intel Quick Sync / AMD AMF chi mot bo ma hoa tren chip nen giu toi da 3. CPU thuan: 1."""
+    """«Tu dong theo may»: so lenh chay CUNG LUC, THAP NHAT 3, CAO NHAT 6 (card do hoa). Card NVIDIA thi them lenh theo so luong CPU (moi lenh van giai ma hinh + chen chu bang CPU nen may nhieu
+    nhan chay nhieu lenh hon moi no card): duoi 16 luong -> 3, 16 -> 4, 24 -> 5, 32 tro len -> 6. Intel Quick Sync / AMD AMF chi mot bo ma hoa tren chip nen giu 3. CPU thuan: 1.
+    Con bi han che boi: so phien ma hoa that cua card (edit_parallel.safe_jobs thu that), do dai video (moi khoang >= SEG_MIN giay) va o dia."""
     if enc not in HW:
         return 1
     cores = cores or os.cpu_count() or 2
     if enc == "nvenc":
-        return 5 if cores >= 24 else 4 if cores >= 16 else 3 if cores >= 8 else 2 if cores >= 4 else 1
-    return 3 if cores >= 8 else 2 if cores >= 4 else 1
+        return 6 if cores >= 32 else 5 if cores >= 24 else 4 if cores >= 16 else 3
+    return 3
 
 
 def chunk_jobs(enc, cores=None):

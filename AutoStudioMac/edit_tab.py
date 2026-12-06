@@ -2082,6 +2082,8 @@ class Page(tk.Frame):
                 else:
                     a=sum(core.amount(c) for c in self.p["clips"][:key[1]])
                     self.t=core.clamp(self.tleft+(e.x-TL_X)/self.tscale,a,a+core.amount(o));self.scale.set(self.t)
+                    if len(self.p["clips"])>1:                      # bam giu va keo clip sang trai / phai = doi cho (nhu CapCut); chua di chuot thi chi la chon + tua
+                        self.drag=("clip",e.x,e.y,{"off":self.t-a,"moved":False,"dirty":self.dirty,"redo":self.redo},None,None)
                 self.draw_timeline();self.draw();return
         if self.rendering:
             for key,x,y,x2,y2,has_end in self.tboxes:
@@ -2102,6 +2104,7 @@ class Page(tk.Frame):
     def t_motion(self,e):
         if self.drag and self.drag[0]=="hbar":return self._hbar_to(e.x)
         if self.drag and self.drag[0]=="scrub":return self._scrub_to(e.x)
+        if self.drag and self.drag[0]=="clip":return self._clip_drag(e)
         if not self.drag or self.drag[0]!="timeline":return
         if self._export_lock(say=False):self.drag=None;return
         _,x,y,orig,zone,points=self.drag;delta=(e.x-x)/max(.01,self.tscale)
@@ -2110,6 +2113,24 @@ class Page(tk.Frame):
         s0,e0,hit=TLm.drag_times(zone,orig["start"],orig["end"],delta,points,TLm.SNAP_PX/max(.01,self.tscale),.1)
         r["start"],r["end"]=s0,e0
         self._snap_t=hit
+        self._drag_soon()
+    def _clip_drag(self,e):
+        """Keo mot clip tren hang Video: clip doi cho NGAY khi tam no qua giua clip ben canh (cac clip van lien nhau, khong de lo trong).
+        Chi mot moc Hoan tac cho ca lan keo; keo xong ma ve lai cho cu thi bo moc do di."""
+        if self._export_lock(say=False):self.drag=None;return
+        _,x,y,st,_,_=self.drag;q=self.p["clips"]
+        if not st["moved"] and abs(e.x-x)<TLm.CLIP_DRAG_PX:return
+        st["moved"]=True
+        i=self.sel[1] if self.sel and self.sel[0]=="clips" else -1
+        if not 0<=i<len(q) or self._locked(self.sel,say=False):return
+        amounts=[core.amount(c) for c in q]
+        now=self.tleft+(e.x-TL_X)/self.tscale                       # thoi diem dang tro toi
+        j=TLm.clip_drop_index(amounts,i,now-st["off"]+amounts[i]/2.)
+        if j==i:return
+        self.drag_checkpoint(None)
+        q.insert(j,q.pop(i));self.sel=("clips",j);self._ctab=None
+        a=sum(amounts[:j]) if j<i else sum(amounts[:i])+sum(amounts[i+1:j+1])      # dau clip o cho moi
+        self.t=core.clamp(a+st["off"],a,a+amounts[i]);self.scale.set(self.t)       # vach phat di theo clip: khung xem van la clip dang keo
         self._drag_soon()
     def _drag_soon(self):
         """Keo thanh: gop cac lan ve lai (toi da ~60 lan/giay) de timeline dai hang nghin lop van muot."""
@@ -2129,6 +2150,7 @@ class Page(tk.Frame):
                 if key[0]!="clips":
                     z=TLm.hit_zone(e.x,x,x2)
                     cur="sb_h_double_arrow" if (z=="left" or (z=="right" and has_end)) else "hand2"
+                elif len(self.p["clips"])>1 and not self._locked(key,say=False):cur="hand2"          # clip keo doi cho duoc
                 break
         if cur!=getattr(self,"_hover_cur",None):
             self._hover_cur=cur
@@ -2191,7 +2213,10 @@ class Page(tk.Frame):
     def drag_checkpoint(self,orig):
         if not getattr(self,"drag_recorded",False):self.checkpoint();self.drag_recorded=True
     def release(self,e):
-        had=self.drag;self.drag=None;self.drag_recorded=False;self._snap_t=None;self._guides=None;self._link=None;self.refresh()
+        had=self.drag
+        if had and had[0]=="clip" and self.drag_recorded and self.undo and self.p["clips"]==self.undo[-1]["clips"]:
+            self.undo.pop();self.dirty=had[3]["dirty"];self.redo=had[3]["redo"]              # keo ra roi ve lai cho cu: khong de lai buoc Hoan tac rong
+        self.drag=None;self.drag_recorded=False;self._snap_t=None;self._guides=None;self._link=None;self.refresh()
     def save(self):
         p=filedialog.asksaveasfilename(parent=self,defaultextension=".autoedit.json",filetypes=[("Bản dựng AutoStudio","*.autoedit.json")])
         if p:

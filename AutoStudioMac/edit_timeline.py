@@ -345,6 +345,27 @@ def snap(value, points, tol):
     return (best, True) if best is not None else (value, False)
 
 
+CLIP_DRAG_PX = 5     # bam clip roi di chuot it nhat bay nhieu pixel moi tinh la KEO doi cho (it hon la bam chon / tua, khong doi gi)
+
+
+def clip_drop_index(amounts, i, centre):
+    """Keo clip so `i` (do dai cac clip = `amounts`, giay) sao cho TAM clip nam o `centre` giay tren hang Video -> vi tri moi 0..n-1.
+    Clip chi vuot qua clip ben canh khi tam cua no di qua GIUA clip do, tinh tren hang HIEN TAI (clip dang keo van nam o cho cu):
+    dat dung cho bam ban dau thi khong doi gi, va sau khi doi cho phai keo nguoc qua giua clip kia (o cho moi) moi doi lai
+    → khong nhay qua lai. Keo xa thi vuot qua nhieu clip mot lan."""
+    mids = []
+    pos = 0.0
+    for a in amounts:
+        mids.append(pos + a / 2.0)
+        pos += a
+    j = i
+    while j > 0 and centre < mids[j - 1]:
+        j -= 1
+    while j < len(amounts) - 1 and centre > mids[j + 1]:
+        j += 1
+    return j
+
+
 def drag_times(mode, start, end, delta, points=(), tol=0., min_len=.1):
     """Keo thanh [start, end] di `delta` giay theo che do 'move' | 'left' | 'right' -> (start, end, moc_da_bam | None).
     move: giu nguyen do dai, bam theo dau hoac cuoi; left / right: doi mot dau, toi thieu min_len, khong am."""

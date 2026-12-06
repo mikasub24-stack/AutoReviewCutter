@@ -20,7 +20,7 @@ class Runner(unittest.TestCase):
     @unittest.skipIf(CHILD, "dang chay trong tien trinh con")
     def test_headless_page_logic(self):
         env = dict(os.environ, AUTOSTUDIO_FAKE_TK="1")
-        r = subprocess.run([sys.executable, "-m", "unittest", "test_edit_lanes_ui.Headless", "test_edit_lanes_ui.KeysAndZoom", "test_edit_lanes_ui.TimelineTailAndWheel", "test_edit_lanes_ui.PreviewFrames", "test_edit_lanes_ui.PreviewGuidesAndLink", "test_edit_lanes_ui.ImeSwitch", "test_edit_lanes_ui.ArrowsAndStart", "test_edit_lanes_ui.ClearAndImport", "test_edit_lanes_ui.AutosaveAndExit", "test_edit_lanes_ui.ProgressBar", "test_edit_lanes_ui.UiBits", "test_edit_lanes_ui.SmoothPlayback", "test_edit_lanes_ui.ExportBarShine", "test_edit_lanes_ui.ExportJobsChoice", "test_edit_lanes_ui.ExportLock", "test_edit_lanes_ui.ExportJobsShown", "-v"], cwd=HERE, env=env, capture_output=True, text=True, timeout=300)
+        r = subprocess.run([sys.executable, "-m", "unittest", "test_edit_lanes_ui.Headless", "test_edit_lanes_ui.KeysAndZoom", "test_edit_lanes_ui.TimelineTailAndWheel", "test_edit_lanes_ui.PreviewFrames", "test_edit_lanes_ui.PreviewGuidesAndLink", "test_edit_lanes_ui.ImeSwitch", "test_edit_lanes_ui.ArrowsAndStart", "test_edit_lanes_ui.ClearAndImport", "test_edit_lanes_ui.AutosaveAndExit", "test_edit_lanes_ui.ProgressBar", "test_edit_lanes_ui.UiBits", "test_edit_lanes_ui.SmoothPlayback", "test_edit_lanes_ui.ExportBarShine", "test_edit_lanes_ui.ExportJobsChoice", "test_edit_lanes_ui.ExportLock", "test_edit_lanes_ui.ExportJobsShown", "test_edit_lanes_ui.ClipDrag", "-v"], cwd=HERE, env=env, capture_output=True, text=True, timeout=300)
         self.assertEqual(r.returncode, 0, r.stdout[-3000:] + r.stderr[-3000:])
 
 
@@ -2030,6 +2030,168 @@ if CHILD:
                     missing.append(name)
             # ham con (callback long ben trong) dung self.checkpoint: ham cha phai co chot
             self.assertEqual(missing, [], "cac ham sua ban dung chua co chot khoa khi xuat: %s" % missing)
+
+
+    class ClipDrag(unittest.TestCase):
+        """Keo clip tren hang Video de doi cho (truoc: chi doi duoc bang chuot phai → «Đưa clip trước/sau»)."""
+
+        def page(self):
+            pg = make()
+            pg.p["clips"] = [dict(path="/x/%s.mp4" % n, **{"in": 0., "out": d}, max=30., audio=True) for n, d in (("a", 10.), ("b", 6.), ("c", 4.))]
+            pg.draw_timeline()
+            return pg
+
+        def at(self, pg, t):
+            return edit_tab.TL_X + (t - pg.tleft) * pg.tscale
+
+        def box(self, pg, i):
+            return [b for b in pg.tboxes if b[0] == ("clips", i)][0]
+
+        def press(self, pg, i, frac=.5):
+            b = self.box(pg, i)
+            x, y = b[1] + (b[3] - b[1]) * frac, (b[2] + b[4]) / 2
+            pg.t_press(mock.Mock(x=x, y=y))
+            return x, y
+
+        def names(self, pg):
+            return [Path(c["path"]).stem for c in pg.p["clips"]]
+
+        def test_drag_past_the_neighbour_swaps_and_selection_follows(self):
+            pg = self.page()
+            x, y = self.press(pg, 1)
+            self.assertEqual(pg.drag[0], "clip")
+            self.assertEqual(pg.sel, ("clips", 1))
+            pg.t_motion(mock.Mock(x=x - 8 * pg.tscale, y=y))             # keo clip b (6 s) ve ben trai 8 s: tam b qua giua a
+            self.assertEqual(self.names(pg), ["b", "a", "c"])
+            self.assertEqual(pg.sel, ("clips", 0))
+            pg.release(mock.Mock())
+            self.assertEqual(len(pg.undo), 1)
+            self.assertTrue(pg.dirty)
+            pg.draw_timeline()
+            self.assertEqual([Path(pg.p["clips"][b[0][1]]["path"]).stem for b in pg.tboxes if b[0][0] == "clips"], ["b", "a", "c"])
+
+        def test_undo_and_redo_restore_the_order(self):
+            pg = self.page()
+            x, y = self.press(pg, 0)
+            pg.t_motion(mock.Mock(x=x + 15 * pg.tscale, y=y))
+            pg.release(mock.Mock())
+            self.assertEqual(self.names(pg), ["b", "c", "a"])
+            pg.do_undo()
+            self.assertEqual(self.names(pg), ["a", "b", "c"])
+            pg.do_redo()
+            self.assertEqual(self.names(pg), ["b", "c", "a"])
+
+        def test_a_whole_drag_is_one_undo_step_even_through_several_swaps(self):
+            pg = self.page()
+            x, y = self.press(pg, 0)
+            for dx in (4, 9, 14, 20):
+                pg.t_motion(mock.Mock(x=x + dx * pg.tscale, y=y))
+            pg.release(mock.Mock())
+            self.assertEqual(self.names(pg), ["b", "c", "a"])
+            self.assertEqual(len(pg.undo), 1)
+
+        def test_drag_then_back_to_the_start_leaves_no_undo_step_and_no_dirty_flag(self):
+            pg = self.page()
+            x, y = self.press(pg, 1)
+            pg.t_motion(mock.Mock(x=x - 8 * pg.tscale, y=y))
+            self.assertEqual(self.names(pg), ["b", "a", "c"])
+            pg.t_motion(mock.Mock(x=x, y=y))
+            self.assertEqual(self.names(pg), ["a", "b", "c"])
+            pg.release(mock.Mock())
+            self.assertEqual(pg.undo, [])
+            self.assertFalse(pg.dirty)
+
+        def test_click_or_tiny_move_only_selects_and_scrubs(self):
+            pg = self.page()
+            before = copy.deepcopy(pg.p)
+            x, y = self.press(pg, 1)
+            pg.t_motion(mock.Mock(x=x + TLm.CLIP_DRAG_PX - 1, y=y))
+            pg.release(mock.Mock())
+            self.assertEqual(pg.p, before)
+            self.assertEqual(pg.undo, [])
+            self.assertFalse(pg.dirty)
+            self.assertEqual(pg.sel, ("clips", 1))
+
+        def test_playhead_follows_the_dragged_clip(self):
+            pg = self.page()
+            x, y = self.press(pg, 2, .25)                              # c o 16..20 s (nhin thay den 18 s): vach phat nam trong c, cach dau clip `off` giay
+            off = pg.t - 16
+            self.assertTrue(0 < off < 2, off)
+            pg.t_motion(mock.Mock(x=x - 18 * pg.tscale, y=y))
+            self.assertEqual(self.names(pg), ["c", "a", "b"])
+            self.assertAlmostEqual(pg.t, off, delta=1e-6)              # c nam dau hang: vach phat van cach dau clip `off` giay
+            pg.release(mock.Mock())
+
+        def test_drag_to_the_far_end_and_far_start(self):
+            pg = self.page()
+            x, y = self.press(pg, 0)
+            pg.t_motion(mock.Mock(x=x + 500 * pg.tscale, y=y))
+            self.assertEqual(self.names(pg), ["b", "c", "a"])
+            pg.t_motion(mock.Mock(x=x - 500 * pg.tscale, y=y))
+            self.assertEqual(self.names(pg), ["a", "b", "c"])
+            pg.release(mock.Mock())
+
+        def test_total_length_and_clip_data_do_not_change(self):
+            pg = self.page()
+            total = core.length(pg.p)
+            before = sorted((c["path"], c["in"], c["out"]) for c in pg.p["clips"])
+            x, y = self.press(pg, 2)
+            pg.t_motion(mock.Mock(x=x - 12 * pg.tscale, y=y))
+            pg.release(mock.Mock())
+            self.assertEqual(sorted((c["path"], c["in"], c["out"]) for c in pg.p["clips"]), before)
+            self.assertAlmostEqual(core.length(pg.p), total)
+
+        def test_single_clip_has_nothing_to_drag(self):
+            pg = self.page()
+            pg.p["clips"] = pg.p["clips"][:1]
+            pg.draw_timeline()
+            self.press(pg, 0)
+            self.assertNotEqual((pg.drag or ("",))[0], "clip")
+
+        def test_locked_video_lane_does_not_start_a_drag(self):
+            pg = self.page()
+            click(pg, 0, "lock")
+            b = self.box(pg, 1)
+            pg.t_press(mock.Mock(x=(b[1] + b[3]) / 2, y=(b[2] + b[4]) / 2))
+            self.assertEqual(pg.drag[0], "scrub")
+            pg.drag = None
+
+        def test_nothing_moves_while_exporting(self):
+            pg = self.page()
+            pg.rendering = True
+            before = copy.deepcopy(pg.p)
+            b = self.box(pg, 1)
+            x, y = (b[1] + b[3]) / 2, (b[2] + b[4]) / 2
+            pg.t_press(mock.Mock(x=x, y=y))
+            self.assertEqual(pg.drag[0], "scrub")
+            pg.t_motion(mock.Mock(x=x - 200, y=y))
+            pg.release(mock.Mock())
+            self.assertEqual(pg.p, before)
+            self.assertEqual(pg.undo, [])
+
+        def test_a_drag_already_running_is_dropped_when_exporting_starts(self):
+            pg = self.page()
+            x, y = self.press(pg, 1)
+            pg.rendering = True
+            before = copy.deepcopy(pg.p)
+            pg.t_motion(mock.Mock(x=x - 8 * pg.tscale, y=y))
+            self.assertIsNone(pg.drag)
+            self.assertEqual(pg.p, before)
+            self.assertEqual(pg.undo, [])
+
+        def test_hover_shows_a_hand_over_a_draggable_clip(self):
+            pg = self.page()
+            b = self.box(pg, 1)
+            pg.t_hover(mock.Mock(x=(b[1] + b[3]) / 2, y=(b[2] + b[4]) / 2))
+            self.assertEqual(pg._hover_cur, "hand2")
+
+        def test_right_click_menu_reorder_still_works(self):
+            pg = self.page()
+            pg.sel = ("clips", 1)
+            pg.reorder(-1)
+            self.assertEqual(self.names(pg), ["b", "a", "c"])
+            self.assertEqual(pg.sel, ("clips", 0))
+            self.assertEqual(len(pg.undo), 1)
 
 
 if __name__ == "__main__":
