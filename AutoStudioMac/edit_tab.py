@@ -71,7 +71,7 @@ PLAY_SPAN=90.        # giay tieng tron moi lan (tron nhanh ~2-3 giay du dat vach
 PLAY_AHEAD=14.       # bat dau tron doan ke tiep truoc khi het doan hien tai chung nay giay
 
 class Page(tk.Frame):
-    play_start=None;_ctab=None;_streams=None;_stream_off=False;_stream_last=None        # mac dinh (Tk that bao loi khi doc thuoc tinh chua co)
+    play_start=None;_ctab=None;_streams=None;_stream_off=False;_stream_last=None;rendering=False;_lock_until=0.        # mac dinh (Tk that bao loi khi doc thuoc tinh chua co)
     JUMP_FRAMES=10                       # ← / → (khong Shift): nhay bay nhieu khung, mac dinh 10 nhu CapCut (Cai dat > Chinh sua > "Tien hoac lui nhieu khung hinh"); Shift + ← / → = nhich dung 1 khung
     JUMP_MAX=600
     AUTOSAVE_MS=8000                     # tu luu ban dung moi 8 giay (chi ghi khi co thay doi) - thoat app / sap nguon / dang xuat van khong mat ban dung
@@ -82,7 +82,7 @@ class Page(tk.Frame):
         self.sel=None; self.t=0.; self.drag=None; self.undo=[]; self.redo=[]; self.dirty=False
         self.jump_frames=self._load_jump()
         self.frame=None;self.photo=None;self.frame_key=None;self.q=queue.Queue();self.busy_frame=False
-        self.play_start=None;self.play_token=None;self.play_end=None;self.play_next=None;self.play_mixing=False;self.play_proj=None;self.play_ff=None;self._audio=None;self._audio_file=None;self.play_from=0.;self._ctab=None;self._streams=None;self._stream_off=False;self.cancel=None;self.rendering=False
+        self.play_start=None;self.play_token=None;self.play_end=None;self.play_next=None;self.play_mixing=False;self.play_proj=None;self.play_ff=None;self._audio=None;self._audio_file=None;self.play_from=0.;self._ctab=None;self._streams=None;self._stream_off=False;self.cancel=None;self.rendering=False;self._lock_until=0.
         self.scan_token=None;self.suggestions=[];self.suggest_source=None;self.aligning=False
         self.tzoom=1.;self.tleft=0.;self.tvy=0;self._max_vy=0;self._ime_on=None;self._ime_ok=None
         self.message=tk.StringVar(value="Thêm video hoặc chuyển giọng từ tab Lồng tiếng CapCut.")
@@ -386,6 +386,7 @@ class Page(tk.Frame):
                     c.create_text(w/2+dx,h/2+dy,fill=outline,**kwargs)
             c.create_text(w/2,h/2,fill=fg,**kwargs)
     def choose_preset(self,look):
+        if self._export_lock():return "break"
         o=self.current()
         if not o or o.get("kind")!="text" or look not in core.LOOKS:return "break"
         if o.get("look")!=look:
@@ -395,6 +396,7 @@ class Page(tk.Frame):
         self.show_preset_name();self.draw_tiles();self.draw()
         return "break"
     def preset_all(self):
+        if self._export_lock():return
         o=self.current()
         if not o or o.get("kind")!="text":return
         look=o.get("look",core.LOOKS[0])
@@ -435,6 +437,26 @@ class Page(tk.Frame):
         self.undo.append(copy.deepcopy(self.p))
         if len(self.undo)>25:self.undo.pop(0)
         self.redo=[];self.dirty=True
+    LOCK_MSG="🔒 Đang xuất video — bản dựng bị khóa, không sửa được (tránh kéo nhầm). Xem và tua vẫn được; bấm «Dừng xuất» nếu muốn sửa."
+    def _export_lock(self,say=True):
+        """Đang xuất video: khóa MỌI thao tác sửa bản dựng (kéo / cắt / xóa / lật / thêm / hoàn tác / thuộc tính…) để không lỡ tay. Trả True = đang khóa, nơi gọi bỏ qua việc sửa. Chỉ xem và tua timeline là còn dùng được."""
+        if not self.rendering:return False
+        if say:
+            self.message.set(self.LOCK_MSG);self._lock_until=time.time()+4.      # vai giay dau: dong tien trinh xuat khong de len cau bao khoa
+        return True
+    def _lock_ui(self):
+        """Bat / tat khoa tren giao dien: nut Ap dung, bang Am luong, con tro timeline."""
+        try:
+            if self.rendering:
+                self.apply_button.configure(state="disabled")
+                m=getattr(self,"_mixer",None)
+                if m is not None:
+                    try:m.destroy()
+                    except tk.TclError:pass
+                    self._mixer=None
+                self.timeline.configure(cursor="");self._hover_cur=""
+            else:self.inspect()
+        except tk.TclError:pass
     def undo_key(self,event=None):
         self.do_undo()
         return "break"
@@ -445,6 +467,7 @@ class Page(tk.Frame):
         self.remove()
         return "break"
     def do_undo(self):
+        if self._export_lock():return
         if self.undo:
             self.redo.append(copy.deepcopy(self.p))
             self.p=self.undo.pop();self.sel=None;self.dirty=True
@@ -455,6 +478,7 @@ class Page(tk.Frame):
         self.do_redo()
         return "break"
     def do_redo(self):
+        if self._export_lock():return
         if self.redo:
             self.undo.append(copy.deepcopy(self.p))
             self.p=self.redo.pop();self.sel=None;self.dirty=True
@@ -462,11 +486,14 @@ class Page(tk.Frame):
             self.message.set("Đã làm lại.")
         else:self.message.set("Không còn gì để làm lại.")
     def set_canvas(self,e=None):
+        if self._export_lock():
+            self.res.set(self.p["size"]);self.fps.set(str(self.p["fps"]));return      # tra o chon ve gia tri cu
         self.checkpoint();self.p.update(size=self.res.get(),fps=int(self.fps.get()));self.refresh()
     def ask_paths(self,title,exts,multiple=False):
         opts=dict(parent=self,title=title,filetypes=[("Tệp hỗ trợ"," ".join("*"+s for s in sorted(exts))),("Tất cả","*.*")])
         return filedialog.askopenfilenames(**opts) if multiple else filedialog.askopenfilename(**opts)
     def add_video(self):
+        if self._export_lock():return
         paths=self.ask_paths("Chọn video hoặc ảnh nền",core.VIDEO|core.PICTURE,True)
         if not paths:return
         try:
@@ -478,13 +505,16 @@ class Page(tk.Frame):
             self.checkpoint();self.p["clips"].extend(new);self.sel=("clips",len(self.p["clips"])-len(new));self.refresh()
         except Exception as e:self.err(e)
     def layer(self,kind,record,length=None):
+        if self._export_lock():return
         end=max(self.t+.2,core.base_length(self.p)) if length is None else self.t+length
         self.checkpoint();self.p["layers"].append(dict(kind=kind,start=self.t,end=end,**record))
         self.sel=("layers",len(self.p["layers"])-1);self.refresh()
     def add_image(self):
+        if self._export_lock():return
         paths=self.ask_paths("Chọn ảnh, logo, nhãn dán hoặc video chồng (chọn nhiều tệp cùng lúc được)",core.LAYER_PICTURE|core.VIDEO,True)
         if paths:self.add_overlays(paths)
     def add_video_overlay(self):
+        if self._export_lock():return
         paths=self.ask_paths("Chọn video chồng lên video chính (hình trong hình)",core.VIDEO,True)
         if paths:self.add_overlays(paths)
     def _video_layer(self,path,info):
@@ -497,6 +527,7 @@ class Page(tk.Frame):
         return dict(kind="video",path=str(path),start=st,end=max(en,st+.3),x=.8,y=.22,w=round(wf,3),h=round(hf,3),**{"in":0.},max=dur,audio=bool(info["audio"]),gain=0.)
     def add_overlays(self,paths):
         """Them anh / nhan dan / video chong len video chinh. Chon nhieu tep thi tat ca vao cung mot cho (keo / doi kich co tung lop sau)."""
+        if self._export_lock():return
         import edit_stickers as E
         new=[];ff=None
         try:
@@ -522,6 +553,7 @@ class Page(tk.Frame):
         self._sticker_panel=edit_sticker_ui.StickerPanel(self)
     def add_sticker(self,src,mult=1.,anim=None,dur=3.5,x=None,y=None,start=None):
         """src: ma nhan dan dung san hoac duong dan anh/GIF. Them thanh lop anh tai vach phat, kem hieu ung."""
+        if self._export_lock():return
         import edit_stickers as E
         path=str(E.path(src)) if src in E.ids() else E.ready(src)
         asp=max(.05,E.aspect(path))
@@ -540,6 +572,7 @@ class Page(tk.Frame):
         self.message.set("Đã thêm nhãn dán — kéo trong khung xem để đổi chỗ, chọn lớp để đổi hiệu ứng.")
     def add_subscribe_combo(self,dur=4.):
         """Cum Like -> Dang ky -> Chuong o goc duoi trai, moi cai vao cach nhau 0,35 giay."""
+        if self._export_lock():return
         steps=(("sub_like",.17,.70,0.,"Trượt từ trái","Không",.75),("sub_dangky",.19,.82,.35,"Bật nảy","Không",.75),("sub_bell",.34,.82,.7,"Bật nảy","Lắc lư",.6))
         self.checkpoint()
         keep=self.undo[:]
@@ -547,11 +580,13 @@ class Page(tk.Frame):
             self.add_sticker(sid,mult,dict(anim_in=a_in,anim_loop=a_loop,anim_out="Mờ dần"),max(1.5,dur-delay),x=x,y=y,start=self.t+delay)
         self.undo=keep
     def add_text(self):
+        if self._export_lock():return
         s=edit_ask.ask_text(self,"Chữ mới","Nhập chữ cần hiển thị:")
         if s:self.layer("text",dict(text=s,font="Be Vietnam Pro",font_file="@Be Vietnam Pro",look=core.PLAIN_LOOK,x=.5,y=.86,size=.06),length=5.)   # chu moi la chu NGUYEN (khong vien / bong / nen), chon kieu o bang thuoc tinh; mac dinh 5 giay nhu CapCut; keo mep phai de keo dai
     def add_blur(self):
         self.layer("blur",dict(x=core.SUB_X,y=core.SUB_Y,w=.85,h=.12,strength=16))
     def add_audio(self):
+        if self._export_lock():return
         p=self.ask_paths("Chọn giọng hoặc nhạc",{".wav",".mp3",".aac",".m4a",".flac",".ogg"})
         if p:
             try:self.import_tts(p,start=self.t)
@@ -583,6 +618,7 @@ class Page(tk.Frame):
         self.sel=None;self.t=0.;self.tzoom=1.;self.tleft=0.;self.tvy=0
     def clear_project(self):
         """«✕ Xóa bản dựng»: bỏ hết bản dựng đang mở để làm bản mới (hỏi trước; Ctrl+Z lấy lại được). Không xóa file video / giọng / ảnh nào trên ổ đĩa."""
+        if self._export_lock():return
         if self._busy_msg():return
         if not self.has_content():return self.message.set("Bản dựng đang trống.")
         p=self.p
@@ -593,6 +629,7 @@ class Page(tk.Frame):
     def import_tts(self,path,cues=None,source_gain=None,start=0,gain=1.):
         """Them giong (+ phu de) vao Edit. Lan dau: dat vao ban dung dang co (vd da them video). Da co giong / phu de tu lan truoc thi lan nay la GIONG MOI:
         bo giong + phu de cu (luu ban cu tu dong, Ctrl+Z lay lai), giu video va cac lop khac - khong noi tiep, khong chong len nhau o giay 0."""
+        if self.rendering:raise ValueError("Đang xuất video — bản dựng bị khóa. Chờ xuất xong (hoặc bấm Dừng xuất) rồi gửi giọng sang.")
         info=core.probe(self.ff(),path)
         if not info["audio"] or not info["dur"]:raise ValueError("Không đọc được file giọng.")
         fresh=bool(self._voices() or self._subs());bak=self._backup_project() if fresh else None
@@ -612,6 +649,7 @@ class Page(tk.Frame):
         return core.place_on_blur(self.p["layers"],new)       # da co vung che mo thi phu de moi hien tren do
     def subs_on_blur(self):
         """＋ Lớp → «Đặt chữ phụ đề lên vùng che mờ»: SRT hiện đúng chỗ đã che sub cứng của video."""
+        if self._export_lock():return
         if not any(l["kind"]=="blur" for l in self.p["layers"]):
             return self.message.set("Chưa có vùng che mờ: bấm «Dò sub» hoặc ＋ Lớp → Thêm vùng che mờ, rồi đặt chữ lên đó.")
         if not any(l["kind"]=="text" for l in self.p["layers"]):
@@ -619,6 +657,7 @@ class Page(tk.Frame):
         self.checkpoint();n=core.place_on_blur(self.p["layers"]);self.refresh()
         self.message.set(f"Đã đặt {n} dòng chữ lên vùng che mờ. Chữ luôn nằm trên vùng mờ khi xem và xuất.")
     def add_srt(self):
+        if self._export_lock():return
         p=self.ask_paths("Chọn phụ đề",{".srt"})
         if p:
             try:
@@ -628,6 +667,7 @@ class Page(tk.Frame):
                 self.checkpoint();self.cue_layers(cs);self.sel=("layers",len(self.p["layers"])-len(cs));self.refresh()
             except Exception as e:self.err(e)
     def import_pieces(self):
+        if self._export_lock():return
         d=filedialog.askdirectory(parent=self,title="Chọn thư mục kết quả của Lồng tiếng (có placements.json và clips/)")
         if not d:return
         try:
@@ -709,6 +749,7 @@ class Page(tk.Frame):
         else:TLm.set_group_gain(self.p,key,value)
     def open_mixer(self):
         """🎚 Âm lượng: thanh kéo riêng cho tiếng video gốc, giọng TTS / review, nhạc nền, âm thanh khác (0–200%). Đổi là nghe ngay khi đang phát."""
+        if self._export_lock():return
         old=getattr(self,"_mixer",None)
         if old is not None:
             try:
@@ -862,6 +903,7 @@ class Page(tk.Frame):
         if reset_message:self.message.set("Đã bỏ đề xuất. Bản dựng không thay đổi.")
         self.draw(request=False);self.draw_timeline()
     def accept_suggestions(self):
+        if self._export_lock():return
         if not self.suggestions:return
         if self.suggest_source!=self._source_key():
             self.drop_suggestions(reset_message=False)
@@ -878,6 +920,7 @@ class Page(tk.Frame):
         self.refresh()
         self.message.set(f"Đã thêm {count} đoạn mờ"+(f" và đặt {moved} dòng phụ đề lên đó" if moved else "")+". Kéo chỉnh từng vùng hoặc bấm Hoàn tác.")
     def source_gain(self):
+        if self._export_lock():return
         f=edit_ask.ask_number(self,"Âm gốc","Âm lượng video (0 tắt; 1 nguyên gốc; tối đa 2):",self.p["source_gain"],0,2)
         if f is not None:self.checkpoint();self.p["source_gain"]=f
     def current(self):
@@ -941,6 +984,11 @@ class Page(tk.Frame):
     def slider_live(self,name):
         """Keo thanh Độ mờ: áp ngay vào lớp và vẽ lại khung xem (cả lần kéo chỉ tính một bước Ctrl+Z); thả chuột mới dựng lại timeline."""
         if self.__dict__.get("_filling") or not self.sel or self.sel[0]!="layers":return
+        if self._export_lock():
+            self._filling=True
+            try:self.inspect()                                      # keo nham thanh luc dang xuat: tra thanh ve gia tri that cua lop
+            finally:self._filling=False
+            return
         o=self.current()
         if o is None:return
         try:value=int(round(float(self.slide_vars[name].get())))
@@ -960,6 +1008,7 @@ class Page(tk.Frame):
         if self.__dict__.get("_slide_undo"):
             self._slide_undo=False;self.refresh()
     def apply(self):
+        if self._export_lock():return False
         old=self.current()
         if old is None:return False
         o=copy.copy(old)
@@ -1068,6 +1117,7 @@ class Page(tk.Frame):
         threading.Thread(target=work,daemon=True).start()
 
     def custom_font(self):
+        if self._export_lock():return
         if not self.sel or self.sel[0]!="layers" or self.current()["kind"]!="text":return self.err("Chọn lớp chữ trước.")
         p=self.ask_paths("Chọn font có quyền sử dụng",{".ttf",".otf"})
         if not p:return
@@ -1077,6 +1127,7 @@ class Page(tk.Frame):
             self.checkpoint();self.current().update(font=family,font_file=p);self.refresh()
         except Exception as e:self.err(e)
     def style_all(self):
+        if self._export_lock():return
         if self.sel and self.sel[0]=="layers" and self.current()["kind"]=="text" and self.apply():
             self.checkpoint();o=self.current()
             for x in self.p["layers"]:
@@ -1087,6 +1138,7 @@ class Page(tk.Frame):
             self.refresh()
     def cut_layer(self,mode):
         """S / Q / W (và 3 nút trên thanh timeline) khi đang chọn một lớp không phải đoạn video: tách / cắt đầu / cắt đuôi tại vạch phát."""
+        if self._export_lock():return "break"
         group,i=self.sel
         if self._locked(self.sel):return "break"
         o=self.p[group][i]
@@ -1102,6 +1154,7 @@ class Page(tk.Frame):
         self.refresh();self.timeline.focus_set()
         return "break"
     def cut_at_playhead(self,mode):
+        if self._export_lock():return "break"
         self.on_hide()
         if self.sel and self.sel[0]!="clips":return self.cut_layer(mode)
         if TLm.lane_state(self.p,0).get("lock"):
@@ -1136,6 +1189,7 @@ class Page(tk.Frame):
         return len(self.p["clips"])-1 if self.p["clips"] and t>=start-.001 else -1
     def flip_clip(self,event=None):
         """Lat ngang (soi guong) clip tren hang Video: clip dang chon, khong chon thi clip o vach phat. Bam lan nua de tra lai. Ap dung ca luc xem lan luc xuat."""
+        if self._export_lock():return "break"
         self.on_hide()
         if self.sel and self.sel[0]!="clips":
             self.message.set("Nút lật áp dụng cho clip trên hàng «Video»: bấm chọn một clip ở hàng Video (hoặc đặt vạch phát lên clip) rồi lật.");return "break"
@@ -1154,6 +1208,7 @@ class Page(tk.Frame):
         self.message.set("Đã lật ngang clip (soi gương). Bấm F hoặc nút lật lần nữa để trả lại." if on else "Đã bỏ lật clip.")
         return "break"
     def remove(self):
+        if self._export_lock():return
         if not self.sel:
             self.message.set("Chọn một lớp hoặc đoạn trên timeline rồi mới xóa.");return
         if self._locked(self.sel):return
@@ -1166,6 +1221,7 @@ class Page(tk.Frame):
         if say:self.message.set(f"Hàng «{TLm.LANE_NAMES[TLm.lane_of(sel[0],o)]}» đang khóa — bấm biểu tượng khóa ở đầu hàng để mở.")
         return True
     def reorder(self,offset):
+        if self._export_lock():return
         if self.sel and self.sel[0]=="clips" and not self._locked(self.sel):
             n=self.sel[1];i=n+offset;q=self.p["clips"]
             if 0<=i<len(q):
@@ -1527,7 +1583,7 @@ class Page(tk.Frame):
                     self._tl_wait=True
                     self.after(150,self._tl_redraw)
             elif k=="status":
-                self.message.set(data)
+                if not (self.rendering and time.time()<self._lock_until):self.message.set(data)      # vai giay dau sau khi bam nham thi giu cau «da khoa»
                 if self.bar_t0 is not None:
                     pct=TLm.parse_pct(data)
                     if pct is not None:self._bar_set(pct)
@@ -1537,7 +1593,7 @@ class Page(tk.Frame):
             elif k=="play_ready":self._play_ready(*data)
             elif k=="play_next":self._play_next_ready(*data)
             elif k=="finish":
-                self.rendering=False;self.stop_btn.pack_forget();self._bar_hide()
+                self.rendering=False;self.stop_btn.pack_forget();self._bar_hide();self._lock_ui()
                 if isinstance(data,Exception):
                     self.message.set(str(data).splitlines()[0])
                     if not isinstance(data,InterruptedError):self.err(data)
@@ -1978,6 +2034,7 @@ class Page(tk.Frame):
     def toggle_lane(self,r,flag):
         """Bấm 👁 / 🔒 / 🔊 ở đầu hàng: ẩn hàng khỏi khung xem và bản xuất, khóa hàng (không chọn / kéo / xóa được), hoặc tắt tiếng hàng đó. Hoàn tác được."""
         if flag not in TLm.lane_buttons(r):return
+        if self._export_lock():return
         self.checkpoint()
         on=TLm.toggle_lane(self.p,r,flag)
         name=TLm.LANE_NAMES[r]
@@ -2001,6 +2058,7 @@ class Page(tk.Frame):
             grab=e.x-bar[4] if bar[4]<=e.x<=bar[5] else (bar[5]-bar[4])/2
             self.drag=("hbar",grab,None,None,None,None);self._hbar_to(e.x);return
         for key,x,y,x2,y2,has_end in reversed(self.tboxes):
+            if self.rendering:break                                 # dang xuat: bam len khoi chi la luot xem, khong chon / keo / doi mep duoc
             if x<=e.x<=x2 and y<=e.y<=y2 and e.y>=TLm.RULER:        # (thuoc thoi gian ve de len tren khi cac hang da cuon len: bam vao do la luot xem)
                 if self._locked(key):continue                       # hang khoa: bam xuyen qua nhu bam cho trong (luot xem)
                 self.sel=key;self.inspect();o=self.current()
@@ -2013,6 +2071,9 @@ class Page(tk.Frame):
                     a=sum(core.amount(c) for c in self.p["clips"][:key[1]])
                     self.t=core.clamp(self.tleft+(e.x-TL_X)/self.tscale,a,a+core.amount(o));self.scale.set(self.t)
                 self.draw_timeline();self.draw();return
+        if self.rendering:
+            for key,x,y,x2,y2,has_end in self.tboxes:
+                if x<=e.x<=x2 and y<=e.y<=y2 and e.y>=TLm.RULER:self._export_lock();break        # bam / keo vao khoi luc dang xuat: bao da khoa (van tua duoc)
         self.drag=("scrub",e.x,e.y,None,None,TLm.snap_points(self.p,None,main=self.snap_main,auto=self.snap_auto))     # bam vao cho trong va keo = luot xem (vach phat chay theo chuot), hut vao ranh gioi
         self._scrub_to(e.x)
     def _hbar_to(self,x):
@@ -2030,6 +2091,7 @@ class Page(tk.Frame):
         if self.drag and self.drag[0]=="hbar":return self._hbar_to(e.x)
         if self.drag and self.drag[0]=="scrub":return self._scrub_to(e.x)
         if not self.drag or self.drag[0]!="timeline":return
+        if self._export_lock(say=False):self.drag=None;return
         _,x,y,orig,zone,points=self.drag;delta=(e.x-x)/max(.01,self.tscale)
         self.drag_checkpoint(orig)
         r=self.current()
@@ -2050,7 +2112,7 @@ class Page(tk.Frame):
         """Con tro doi thanh mui ten ngang khi dung o mep thanh (bao la keo doi duoc thoi diem), nhu CapCut."""
         if self.drag:return
         cur=""
-        for key,x,y,x2,y2,has_end in reversed(self.tboxes):
+        for key,x,y,x2,y2,has_end in ([] if self.rendering else reversed(self.tboxes)):
             if x<=e.x<=x2 and y<=e.y<=y2:
                 if key[0]!="clips":
                     z=TLm.hit_zone(e.x,x,x2)
@@ -2062,6 +2124,10 @@ class Page(tk.Frame):
             except tk.TclError:pass
     def p_press(self,e):
         self.on_hide();self.preview.focus_set()
+        if self.rendering:
+            for j,(x,y,x2,y2) in getattr(self,"boxes",[]):
+                if x-6<=e.x<=x2+6 and y-6<=e.y<=y2+6:self._export_lock();break
+            return                                                  # dang xuat: khong chon / keo / doi co lop trong khung xem
         for j,(x,y,x2,y2) in reversed(getattr(self,"boxes",[])):
             if x-6<=e.x<=x2+6 and y-6<=e.y<=y2+6:
                 if self._locked(("layers",j)):return                # hang khoa: khong chon / keo lop trong khung xem
@@ -2084,6 +2150,7 @@ class Page(tk.Frame):
         return False
     def p_motion(self,e):
         if not self.drag or self.drag[0]!="view":return
+        if self._export_lock(say=False):self.drag=None;return
         _,x,y,orig,resize=self.drag;_,_,w,h=self.geom()
         dx=(e.x-x)/w;dy=(e.y-y)/h
         first=not self.__dict__.get("drag_recorded",False)
@@ -2299,6 +2366,7 @@ class Page(tk.Frame):
         except Exception as e:return self.err(e)
         self.on_hide();self.autosave_now()                                          # chua kip xuat xong ma thoat / sap nguon: ban dung van con
         p=copy.deepcopy(core.visible_project(self.p));self.rendering=True;self.cancel=threading.Event();self.stop_btn.configure(state="normal");self.stop_btn.pack(side="right",padx=2)
+        self.drag=None;self.drag_recorded=False;self._lock_ui();self.message.set(self.LOCK_MSG);self._lock_until=time.time()+6.
         self._bar_show("Xuất video · "+Path(dest).name)
         auto="Chỉ CPU" not in str(opts.get("encoder",""))
         def work():

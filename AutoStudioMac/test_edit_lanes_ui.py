@@ -20,7 +20,7 @@ class Runner(unittest.TestCase):
     @unittest.skipIf(CHILD, "dang chay trong tien trinh con")
     def test_headless_page_logic(self):
         env = dict(os.environ, AUTOSTUDIO_FAKE_TK="1")
-        r = subprocess.run([sys.executable, "-m", "unittest", "test_edit_lanes_ui.Headless", "test_edit_lanes_ui.KeysAndZoom", "test_edit_lanes_ui.TimelineTailAndWheel", "test_edit_lanes_ui.PreviewFrames", "test_edit_lanes_ui.PreviewGuidesAndLink", "test_edit_lanes_ui.ImeSwitch", "test_edit_lanes_ui.ArrowsAndStart", "test_edit_lanes_ui.ClearAndImport", "test_edit_lanes_ui.AutosaveAndExit", "test_edit_lanes_ui.ProgressBar", "test_edit_lanes_ui.UiBits", "test_edit_lanes_ui.SmoothPlayback", "test_edit_lanes_ui.ExportBarShine", "test_edit_lanes_ui.ExportJobsChoice", "-v"], cwd=HERE, env=env, capture_output=True, text=True, timeout=300)
+        r = subprocess.run([sys.executable, "-m", "unittest", "test_edit_lanes_ui.Headless", "test_edit_lanes_ui.KeysAndZoom", "test_edit_lanes_ui.TimelineTailAndWheel", "test_edit_lanes_ui.PreviewFrames", "test_edit_lanes_ui.PreviewGuidesAndLink", "test_edit_lanes_ui.ImeSwitch", "test_edit_lanes_ui.ArrowsAndStart", "test_edit_lanes_ui.ClearAndImport", "test_edit_lanes_ui.AutosaveAndExit", "test_edit_lanes_ui.ProgressBar", "test_edit_lanes_ui.UiBits", "test_edit_lanes_ui.SmoothPlayback", "test_edit_lanes_ui.ExportBarShine", "test_edit_lanes_ui.ExportJobsChoice", "test_edit_lanes_ui.ExportLock", "-v"], cwd=HERE, env=env, capture_output=True, text=True, timeout=300)
         self.assertEqual(r.returncode, 0, r.stdout[-3000:] + r.stderr[-3000:])
 
 
@@ -1736,6 +1736,249 @@ if CHILD:
             pl.stop.assert_called_once_with()
             self.assertIsNone(pg._streams)
             self.assertIsNone(pg._ctab)
+
+    class ExportLock(unittest.TestCase):
+        """Dang xuat video (rendering=True): MOI thao tac sua ban dung bi khoa (keo timeline / khung xem, cat, xoa, lat, them lop, hoan tac, thuoc tinh...) de khong lo tay;
+        xem va tua van duoc. Xuat xong (rendering=False) sua lai binh thuong."""
+
+        def page(self, rendering=True):
+            pg = make()
+            pg.rendering = rendering
+            pg.apply_button = mock.Mock()
+            pg.aligning, pg.scan_token = False, None
+            pg.res.set(pg.p["size"])
+            pg.fps.set(str(pg.p["fps"]))
+            pg.draw_timeline()
+            return pg
+
+        def no_dialogs(self, pg):
+            def boom(*a, **k):
+                self.fail("hop thoai mo ra luc dang khoa")
+            pg.ask_paths = boom
+            return mock.patch.multiple(edit_tab, edit_ask=mock.MagicMock(ask_text=boom, ask_number=boom), filedialog=mock.MagicMock(askdirectory=boom, askopenfilename=boom, askopenfilenames=boom), messagebox=mock.MagicMock(askyesno=boom, showerror=boom))
+
+        def test_every_edit_action_changes_nothing_while_exporting(self):
+            pg = self.page()
+            before = copy.deepcopy(pg.p)
+            pg.undo = [copy.deepcopy(pg.p)]
+            pg.redo = [copy.deepcopy(pg.p)]
+            pg.suggestions = [dict(kind="blur", start=0, end=1, x=.5, y=.5, w=.2, h=.1, strength=16)]
+            pg.sel = ("layers", 0)
+            self.assertTrue(pg.rendering)
+            actions = [
+                ("undo", pg.do_undo), ("redo", pg.do_redo), ("ctrl_z", lambda: pg.undo_key()), ("delete_key", lambda: pg.delete_key()),
+                ("remove", pg.remove), ("reorder", lambda: pg.reorder(1)),
+                ("cut_split", lambda: pg.cut_at_playhead("split")), ("cut_head", lambda: pg.cut_at_playhead("head")), ("cut_tail", lambda: pg.cut_at_playhead("tail")),
+                ("cut_layer", lambda: pg.cut_layer("split")), ("flip", pg.flip_clip),
+                ("layer", lambda: pg.layer("blur", dict(x=.5, y=.5, w=.5, h=.1, strength=16))),
+                ("add_text", pg.add_text), ("add_blur", pg.add_blur), ("add_audio", pg.add_audio), ("add_video", pg.add_video), ("add_image", pg.add_image),
+                ("add_video_overlay", pg.add_video_overlay), ("add_overlays", lambda: pg.add_overlays(["/x/q.png"])), ("add_sticker", lambda: pg.add_sticker("sub_like")),
+                ("combo", pg.add_subscribe_combo), ("srt", pg.add_srt), ("pieces", pg.import_pieces), ("subs_on_blur", pg.subs_on_blur),
+                ("set_canvas", pg.set_canvas), ("preset", lambda: pg.choose_preset(core.LOOKS[1])), ("preset_all", pg.preset_all),
+                ("apply", pg.apply), ("accept", pg.accept_suggestions), ("source_gain", pg.source_gain), ("custom_font", pg.custom_font), ("style_all", pg.style_all),
+                ("clear", pg.clear_project), ("mixer", pg.open_mixer),
+                ("lane_hide", lambda: pg.toggle_lane(3, "hide")), ("lane_lock", lambda: pg.toggle_lane(0, "lock")), ("lane_mute", lambda: pg.toggle_lane(4, "mute")),
+            ]
+            with self.no_dialogs(pg):
+                for name, act in actions:
+                    pg.message.set("")
+                    act()
+                    self.assertEqual(pg.p, before, name)
+                    self.assertEqual(len(pg.undo), 1, name)
+                    self.assertEqual(len(pg.redo), 1, name)
+                    self.assertEqual(len(pg.suggestions), 1, name)
+                    if name not in ("ctrl_z", "delete_key"):
+                        self.assertEqual(pg.message.get(), edit_tab.Page.LOCK_MSG, name)
+            self.assertFalse(pg.dirty)
+            self.assertEqual(pg.res.get(), before["size"])
+
+        def test_import_tts_refuses_while_exporting(self):
+            pg = self.page()
+            before = copy.deepcopy(pg.p)
+            with self.assertRaises(ValueError) as cm:
+                pg.import_tts("/x/v.wav", start=0)
+            self.assertIn("khóa", str(cm.exception))
+            self.assertEqual(pg.p, before)
+
+        def test_set_canvas_puts_the_boxes_back(self):
+            pg = self.page()
+            keep = pg.p["size"]
+            pg.res.set("khac")
+            pg.fps.set("99")
+            pg.set_canvas()
+            self.assertEqual((pg.res.get(), pg.fps.get(), pg.p["size"], pg.p["fps"]), (keep, "30", keep, 30))
+
+        def test_slider_drag_is_put_back_and_never_edits(self):
+            pg = self.page()
+            pg.sel = ("layers", 1)
+            pg.slide_vars = {"opacity": Var(40)}
+            pg.fields = {"opacity": Var("100")}
+            calls = []
+            pg.inspect = lambda: calls.append(1)
+            before = copy.deepcopy(pg.p)
+            pg.slider_live("opacity")
+            self.assertEqual(pg.p, before)
+            self.assertEqual(pg.undo, [])
+            self.assertTrue(calls and not pg.__dict__.get("_filling"))
+
+        def test_timeline_click_only_scrubs_never_selects_or_drags(self):
+            pg = self.page()
+            before = copy.deepcopy(pg.p)
+            for group in ("audio", "layers", "clips"):
+                box = [b for b in pg.tboxes if b[0][0] == group][0]
+                x, y = (box[1] + box[3]) / 2, (box[2] + box[4]) / 2
+                pg.sel = None
+                pg.message.set("")
+                pg.t_press(mock.Mock(x=x, y=y))
+                self.assertIsNone(pg.sel, group)
+                self.assertEqual(pg.drag[0], "scrub", group)
+                self.assertEqual(pg.message.get(), edit_tab.Page.LOCK_MSG, group)
+                pg.t_motion(mock.Mock(x=x + 80, y=y))
+                pg.release(mock.Mock())
+                self.assertEqual(pg.p, before, group)
+            self.assertEqual(pg.undo, [])
+
+        def test_scrub_on_empty_space_still_works_and_stays_quiet(self):
+            pg = self.page()
+            pg.t_press(mock.Mock(x=edit_tab.TL_X + 5, y=TLm.RULER - 4))
+            self.assertEqual(pg.drag[0], "scrub")
+            self.assertEqual(pg.message.get(), "")
+            t0 = pg.t
+            pg.t_motion(mock.Mock(x=edit_tab.TL_X + 300, y=TLm.RULER - 4))
+            self.assertNotEqual(pg.t, t0)
+
+        def test_a_drag_already_running_is_dropped_when_exporting_starts(self):
+            pg = self.page(False)
+            pg.sel = ("layers", 0)
+            o = pg.p["layers"][0]
+            pg.drag = ("timeline", 100, 50, copy.copy(o), "move", [])
+            pg.rendering = True
+            before = copy.deepcopy(pg.p)
+            pg.t_motion(mock.Mock(x=300, y=50))
+            self.assertIsNone(pg.drag)
+            self.assertEqual(pg.p, before)
+            pg.rendering = False
+            pg.drag = ("view", 100, 50, copy.copy(o), False)
+            pg.rendering = True
+            pg.p_motion(mock.Mock(x=300, y=90))
+            self.assertIsNone(pg.drag)
+            self.assertEqual(pg.p, before)
+
+        def test_header_icons_do_not_toggle_while_exporting(self):
+            pg = self.page()
+            click(pg, 3, "hide")
+            click(pg, 4, "lock")
+            self.assertNotIn("lanes", pg.p)
+            pg.rendering = False
+            click(pg, 3, "hide")
+            self.assertTrue(core.lane_flag(pg.p, 3, "hide"))
+
+        def test_preview_click_neither_selects_nor_drags_layers(self):
+            pg = self.page()
+            pg.boxes = [(0, (100, 100, 200, 160))]
+            pg.sel = None
+            pg.drag = None
+            pg.p_press(mock.Mock(x=150, y=130))
+            self.assertIsNone(pg.sel)
+            self.assertIsNone(pg.drag)
+            self.assertEqual(pg.message.get(), edit_tab.Page.LOCK_MSG)
+
+        def test_hover_cursor_is_plain_while_exporting(self):
+            pg = self.page()
+            box = [b for b in pg.tboxes if b[0][0] == "layers"][0]
+            pg._hover_cur = "x"
+            pg.t_hover(mock.Mock(x=box[1] + 2, y=(box[2] + box[4]) / 2))
+            self.assertEqual(pg._hover_cur, "")
+
+        def test_viewing_keys_still_work(self):
+            pg = self.page()
+            pg.tzoom = 1.
+            pg.zoom_timeline(2.)
+            self.assertGreater(pg.tzoom, 1.)
+            pg.goto_start()
+            self.assertEqual(pg.t, 0.)
+
+        def test_everything_works_again_after_the_export_ends(self):
+            pg = self.page(False)
+            n = len(pg.p["layers"])
+            pg.sel = ("layers", 0)
+            pg.remove()
+            self.assertEqual(len(pg.p["layers"]), n - 1)
+            pg.do_undo()
+            self.assertEqual(len(pg.p["layers"]), n)
+            pg.sel = ("clips", 0)
+            self.assertFalse(pg._export_lock())
+            pg.flip_clip()
+            self.assertEqual(pg.p["clips"][0].get("flip"), "h")
+
+        def test_lock_ui_disables_apply_closes_mixer_and_restores_after(self):
+            pg = self.page()
+            mixer = mock.Mock()
+            pg._mixer = mixer
+            calls = []
+            pg.inspect = lambda: calls.append(1)
+            pg._lock_ui()
+            pg.apply_button.configure.assert_called_with(state="disabled")
+            mixer.destroy.assert_called_once_with()
+            self.assertIsNone(pg._mixer)
+            self.assertEqual(calls, [])
+            pg.rendering = False
+            pg._lock_ui()
+            self.assertEqual(calls, [1])                                     # xuat xong: bang thuoc tinh dung lai theo lop dang chon
+
+        def test_lock_message_survives_the_first_status_lines(self):
+            src = Path(HERE, "edit_tab.py").read_text(encoding="utf-8")
+            self.assertIn("if not (self.rendering and time.time()<self._lock_until):self.message.set(data)", src)
+            pg = self.page()
+            pg._export_lock()
+            self.assertGreater(pg._lock_until, __import__("time").time() + 3)
+            run = src[src.index("    def run_export"):src.index("    def open_file")]
+            self.assertIn("self._lock_ui()", run)
+            self.assertIn("self.drag=None", run)
+            fin = src[src.index('elif k=="finish":'):]
+            self.assertIn("self.rendering=False;self.stop_btn.pack_forget();self._bar_hide();self._lock_ui()", fin[:400])
+
+        def test_export_refuses_to_start_during_background_jobs_so_they_never_land_mid_export(self):
+            src = Path(HERE, "edit_tab.py").read_text(encoding="utf-8")
+            exp = src[src.index("    def export(self):"):src.index("    def run_export")]
+            self.assertIn("if self.aligning:return self.err(", exp)
+            self.assertIn("if self.scan_token is not None:return self.err(", exp)
+            for name in ("auto_subs", "auto_align", "scan_subs"):
+                body = src[src.index("    def %s(self" % name):]
+                body = body[:body.index("\n    def ", 10)]
+                self.assertIn("self.rendering", body, name)
+
+        def test_stop_button_is_not_locked(self):
+            pg = self.page()
+            pg.cancel = mock.Mock()
+            pg.stop()
+            pg.cancel.set.assert_called_once_with()
+
+        def test_no_edit_method_forgets_the_lock(self):
+            """Moi ham goi self.checkpoint() (tru checkpoint / do_*) phai co chot khoa o dau ham hoac nam trong ham da chot."""
+            import ast
+            src = Path(HERE, "edit_tab.py").read_text(encoding="utf-8")
+            tree = ast.parse(src)
+            cls = [n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "Page"][0]
+            fns = {n.name: n for n in cls.body if isinstance(n, ast.FunctionDef)}
+
+            def calls(fn, what):
+                for n in ast.walk(fn):
+                    if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == what and isinstance(n.func.value, ast.Name) and n.func.value.id == "self":
+                        return True
+                return False
+
+            def guarded(fn):
+                seg = ast.get_source_segment(src, fn) or ""
+                return "_export_lock(" in seg or "self.rendering" in seg
+            missing = []
+            for name, fn in fns.items():
+                if name in ("checkpoint", "drag_checkpoint", "_subs_done", "_align_done"):       # drag_checkpoint: chi toi tu t_motion / p_motion (da chot); _subs_done / _align_done: ket qua viec nen, ma xuat tu choi chay khi dang co viec nen (aligning)
+                    continue
+                if calls(fn, "checkpoint") and not guarded(fn):
+                    missing.append(name)
+            # ham con (callback long ben trong) dung self.checkpoint: ham cha phai co chot
+            self.assertEqual(missing, [], "cac ham sua ban dung chua co chot khoa khi xuat: %s" % missing)
 
 
 if __name__ == "__main__":
