@@ -1,0 +1,18 @@
+modes: [(1280, 800), (1280, 1024), (1366, 768), (1440, 900), (1600, 900), (1600, 1200), (1680, 1050), (1920, 1080)]
+set resolution 1920x1080 -> 0
+screen 1920x1080
+edit ok
+stickers ok (panel 898x640)
+mine ok (8 anh, panel 898x640)
+export ok (dialog 693x686)
+smartcut ok
+tts ok
+asr ok
+asrcc ok
+modes: [(1280, 800), (1280, 1024), (1366, 768), (1440, 900), (1600, 900), (1600, 1200), (1680, 1050), (1920, 1080)]
+set resolution 1366x768 -> 0
+screen now 1366x768
+edit_1366 ok
+stickers_1366 ok (panel 898x548)
+mine_1366 ok (8 anh, panel 898x548)
+export_1366 ok (dialog 693x686)
