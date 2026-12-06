@@ -24,13 +24,15 @@ TL_X=148                       # be rong cot dau hang cua timeline (px): ten han
 FONT=T.FONT; FONTB=T.FONTB; FONTS=T.FONTS; CAPTION=(UI,10,"bold")
 KINDS={"blur":"Che mờ","image":"Ảnh / logo","video":"Video chồng","text":"Chữ / SRT","audio":"Âm thanh"}
 
+MIN_TL_ZOOM=.25  # Cho phép thu ra ngoài điểm kết thúc, không kéo giãn clip.
+
 def timeline_window(total,left,zoom,anchor,factor=1.):
     """Return new viewport with the playhead anchored at the same fraction."""
     total=max(.1,float(total))
-    old=max(min(.8,total),total/max(1.,zoom))
+    old=max(min(.8,total),total/max(MIN_TL_ZOOM,zoom))
     left=core.clamp(left,0,max(0,total-old))
     u=core.clamp((anchor-left)/old,0,1)
-    zoom=core.clamp(zoom*factor,1,max(1,total/.8))
+    zoom=core.clamp(zoom*factor,MIN_TL_ZOOM,max(1,total/.8))
     span=max(min(.8,total),total/zoom)
     return zoom,core.clamp(anchor-u*span,0,max(0,total-span)),span
 
@@ -157,7 +159,7 @@ class Page(tk.Frame):
             lb.pack(side="right",padx=2);lb.bind("<Button-1>",lambda e,k=key:self.toggle_snap(k));self.snap_btns[key]=lb
         self._paint_snap()
         self._menu(scr,"Thước ▾",[("Xem ~10 giây quanh vạch",lambda:self.zoom_span(10.)),("Xem ~30 giây quanh vạch",lambda:self.zoom_span(30.)),("Xem ~2 phút quanh vạch",lambda:self.zoom_span(120.)),
-                                 ("Dịch trái",lambda:self.pan_timeline(-.55)),("Dịch phải",lambda:self.pan_timeline(.55)),("Vừa timeline",self.reset_timeline)]).pack(side="right",padx=2)
+                                 ("Dịch trái",lambda:self.pan_timeline(-.55)),("Dịch phải",lambda:self.pan_timeline(.55)),("Vừa timeline",self.reset_timeline),("Nhìn rộng (25%)",self.overview_timeline)]).pack(side="right",padx=2)
         self.timeline=tk.Canvas(timeline_bay,bg=PANEL,height=180 if tall else 148,highlightthickness=0,takefocus=True)
         self.timeline.pack(fill="both",expand=True)
         # Bind only the timeline, never a font/text field.
@@ -1248,14 +1250,14 @@ class Page(tk.Frame):
     def _t_window(self):
         """(tong do dai thuoc, rong cua so nhin) tinh bang giay. Tong = ban dung + cho trong sau diem cuoi (nhu CapCut: keo lop ra khoang trong thoai mai)."""
         d=TLm.window_total(float(self.seek.cget("to")))
-        span=max(min(.8,d),d/max(1,self.tzoom))
+        span=max(min(.8,d),d/max(MIN_TL_ZOOM,self.tzoom))
         self.tleft=core.clamp(self.tleft,0,max(0,d-span))
         return d,span
     def _zmax(self):
         return max(1.,TLm.window_total(float(self.seek.cget("to")))/.8)
     def _sync_zoom(self):
         if getattr(self,"zoomvar",None) is None:return
-        zm=self._zmax();v=math.log(max(1.,self.tzoom))/math.log(zm) if zm>1.0001 else 0.
+        zm=self._zmax();v=math.log(max(MIN_TL_ZOOM,self.tzoom)/MIN_TL_ZOOM)/math.log(zm/MIN_TL_ZOOM)
         self._zoom_busy=True
         try:self.zoomvar.set(min(1.,max(0.,v)))
         finally:self._zoom_busy=False
@@ -1267,8 +1269,8 @@ class Page(tk.Frame):
         self._tl_job=self.after(16,run)
     def _zoom_slider(self,value):
         if getattr(self,"_zoom_busy",False):return
-        d,_=self._t_window();target=self._zmax()**float(value)
-        self.tzoom,self.tleft,_=timeline_window(d,self.tleft,self.tzoom,self.t,target/max(1.,self.tzoom))
+        d,_=self._t_window();target=MIN_TL_ZOOM*(self._zmax()/MIN_TL_ZOOM)**float(value)
+        self.tzoom,self.tleft,_=timeline_window(d,self.tleft,self.tzoom,self.t,target/max(MIN_TL_ZOOM,self.tzoom))
         self._tl_soon()
     def zoom_timeline(self,factor,anchor=None):
         d,_=self._t_window()
@@ -1281,7 +1283,7 @@ class Page(tk.Frame):
         return self.zoom_timeline(WHEEL_STEP**d,anchor=core.clamp(at,0,float(self.seek.cget("to"))))
     def zoom_span(self,seconds):
         """Phong tu dong de thay khoang `seconds` giay quanh vach phat."""
-        d,_=self._t_window();self.tzoom=core.clamp(d/max(.8,seconds),1,self._zmax())
+        d,_=self._t_window();self.tzoom=core.clamp(d/max(.8,seconds),MIN_TL_ZOOM,self._zmax())
         span=max(min(.8,d),d/self.tzoom);self.tleft=core.clamp(self.t-span/2,0,max(0,d-span))
         self._sync_zoom();self.draw_timeline();self.timeline.focus_set()
     def _typing_in_field(self,w):
@@ -1387,6 +1389,8 @@ class Page(tk.Frame):
         else:self.message.set("Tự động gắn: "+("BẬT — kéo lớp gần vạch phát hoặc mép lớp khác thì hút vào." if self.snap_auto else "TẮT."))
     def reset_timeline(self):
         self.tzoom=1.;self.tleft=0.;self._sync_zoom();self.draw_timeline();self.timeline.focus_set()
+    def overview_timeline(self):
+        self.tzoom=MIN_TL_ZOOM;self.tleft=0.;self._sync_zoom();self.draw_timeline();self.timeline.focus_set()
     def _auto_zoom(self):
         """Ban dung dai co hang tram cau: mo ra la phong san de thay tung cau (~60 giay), thu nho bang thanh keo / phim X."""
         n=len(self.p["layers"])+len(self.p["audio"]);d=TLm.window_total(float(self.seek.cget("to")))
@@ -1859,7 +1863,7 @@ class Page(tk.Frame):
         px=lambda seconds:TL_X+(seconds-origin)*self.tscale
         store=self._tl_store()
         lanes=tuple(zip(TLm.LANE_NAMES,TLm.LANE_COLOURS))        # mau hang giong CapCut: video xanh ngoc, anh / video chong cam, che mo tim, chu do gach, tieng xanh duong (giong doc: xanh ngoc)
-        BODY_MIX=(.58,.6,.58,.7,.4)                              # do dam cua than thanh so voi nen (hang 0..4)
+        BODY_MIX=(.51,.78,.50,.68,.33)                              # do dam cua than thanh so voi nen (hang 0..4)
         for r,(yy,hh) in enumerate(lay):
             q.create_rectangle(0,yy-1,Wd,yy+hh,fill=INPUT if r%2==0 else PANEL,outline="")
         xe=px(float(self.seek.cget("to")))                          # diem cuoi ban dung: phia sau la cho trong (toi hon + vach ranh gioi) de keo lop / vach phat ra thoai mai nhu CapCut
@@ -1880,12 +1884,13 @@ class Page(tk.Frame):
                 if TL_X<=xx<=edge:
                     q.create_line(xx,RU-6,xx,RU,fill=T.BORDER_HI)
                     if grid:q.create_line(xx,RU,xx,bottom,fill=BORDER)
-                    if xx<=edge-30:q.create_text(xx+3,RU/2-1,anchor="w",text=(f"{a:.2f}".rstrip("0").rstrip(".")+"s"),fill=MUTED,font=FONTS)
+                    if xx<=edge-30:q.create_text(xx+3,RU/2-1,anchor="w",text=TLm.ruler_label(a,tick),fill=MUTED,font=FONTS)
                 a+=tick
         draw_ruler(True)
         self.tboxes=[];tiny_runs=[];self.tlheads=[]
         t_at=lambda x:origin+(x-TL_X)/self.tscale
-        for r,(label,colour) in enumerate(lanes):
+        for r in TLm.LANE_ORDER:
+            label,colour=lanes[r]
             yy,hh=lay[r]
             q.create_rectangle(0,yy-1,TL_X-2,yy+hh,fill=PANEL2,outline="")
             q.create_rectangle(0,yy,4,yy+hh-1,fill=colour,outline="")
@@ -1964,8 +1969,8 @@ class Page(tk.Frame):
                         if pk is not None:
                             sp=max(.01,float(o.get("speed",1) or 1));cols=max(1,int((y-x-2)/2))
                             inn=core.voice_in(o);vals=TLm.wave_columns(pk,TLm.PEAK_RATE,inn+max(0.,(t_at(x)-a)*sp),inn+max(.01,(t_at(y)-a)*sp),cols)
-                            pts=TLm.wave_polygon(vals,x+1,(top+bot)/2+(0 if dual else 4),max(2,(bot-top)/2-(2 if dual else 8)),2)
-                            if len(pts)>=6:q.create_polygon(pts,fill=T.mix(T.mix(shade,"#ffffff",.28),T.BG,.6) if dimmed else T.mix(shade,"#ffffff",.28),outline="")
+                            pts=TLm.wave_bars(vals,x+1,bot-2,max(2,bot-top-(12 if not dual or bot-top>=16 else 4)),2)
+                            if len(pts)>=6:q.create_polygon(pts,fill=T.mix(T.mix(shade,"#b8edff",.47),T.BG,.6) if dimmed else T.mix(shade,"#b8edff",.47),outline="")
                     elif r==1 and store and not dual and y-x>26:                 # anh / nhan dan / video chong: hinh xem truoc
                         im=store.thumb(o["path"],o.get("in",0)) if o["kind"]=="video" else store.thumb(o["path"],0,True)
                         if im is not None:

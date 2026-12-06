@@ -113,11 +113,25 @@ if CHILD:
         def test_header_has_the_right_buttons_per_row(self):
             pg = make()
             pg.draw_timeline()
-            self.assertEqual([(r, f) for r, f, *_ in pg.tlheads],
+            self.assertEqual(sorted((r, f) for r, f, *_ in pg.tlheads),
                              [(0, "hide"), (0, "lock"), (0, "mute"), (1, "hide"), (1, "lock"), (1, "mute"), (2, "hide"), (2, "lock"), (3, "hide"), (3, "lock"), (4, "lock"), (4, "mute")])
+            self.assertEqual(list(dict.fromkeys(r for r, *_ in pg.tlheads)), list(TLm.LANE_ORDER))
             xs = {f: round(x0, 1) for r, f, x0, *_ in pg.tlheads}
             self.assertEqual(len({round(x0, 1) for r, f, x0, *_ in pg.tlheads if f == "lock"}), 1)      # cot nut thang hang giua cac hang
             self.assertTrue(all(0 < x0 < edit_tab.TL_X for r, f, x0, *_ in pg.tlheads), xs)
+
+        def test_zoom_out_to_four_project_spans_without_resizing_media(self):
+            pg = make()
+            pg.draw_timeline()
+            original = copy.deepcopy(pg.p)
+            total, _ = pg._t_window()
+            pg.zoom_timeline(.01)
+            self.assertEqual(pg.tzoom, edit_tab.MIN_TL_ZOOM)
+            self.assertAlmostEqual(pg._t_window()[1], 4 * total)
+            self.assertEqual(pg.tleft, 0.)
+            self.assertEqual(pg.p, original)
+            pg.reset_timeline()
+            self.assertEqual(pg._t_window()[1], total)
 
         def test_click_icon_toggles_and_undo_restores(self):
             pg = make()

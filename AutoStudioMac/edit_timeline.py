@@ -16,8 +16,10 @@ from PIL import Image, ImageOps
 import edit_render as R
 
 RULER = 22                                    # thuoc thoi gian cao nhu CapCut: de bam vao de nhay / luot vach phat
-WEIGHTS = (1.5, 1.0, .8, 1.0, 1.3)          # Video, Anh/logo, Che mo, Chu/SRT, Am thanh
+WEIGHTS = (2.0, 1.05, .45, .52, 1.55)          # Video, Anh/logo, Che mo, Chu/SRT, Am thanh
 MINS = (30, 21, 19, 21, 27)
+LANE_ORDER = (1, 3, 2, 0, 4)  # Lớp phủ ở trên video chính, tiếng ở dưới; ID của hàng giữ nguyên.
+LANE_GAP = 1
 PEAK_RATE = 20.0                              # diem bien do / giay (50 ms mot diem)
 THUMB_H = 64
 BUCKET = .5                                   # giay: cac khung gan nhau dung chung mot hinh thu nho
@@ -41,21 +43,21 @@ def lane_layout(height, audio_rows=1, image_rows=1, blur_rows=1, text_rows=1):
     """[(y, cao)] cho 5 hang, chia deu phan con lai theo ti le; hang video va am thanh cao hon de thay hinh / song am.
     Lop chong nhau xep nhieu hang con (am thanh, anh / video chong, che mo, chu) thi hang do cao them cho moi hang con (ROW_STEP)."""
     mins = _lane_mins(audio_rows, image_rows, blur_rows, text_rows)
-    avail = max(sum(mins), int(height) - RULER - 1)
+    avail = max(sum(mins), int(height) - RULER - 1 - LANE_GAP * (len(mins) - 1))
     extra = avail - sum(mins)
     total = sum(WEIGHTS)
     hs = [mins[i] + int(extra * WEIGHTS[i] / total) for i in range(5)]
     hs[0] += avail - sum(hs)
-    out, y = [], RULER
-    for h in hs:
-        out.append((y, h))
-        y += h
+    out, y = [(0, 0)] * len(hs), RULER
+    for i in LANE_ORDER:
+        out[i] = y, hs[i]
+        y += hs[i] + LANE_GAP
     return out
 
 
 def min_height(audio_rows=1, image_rows=1, blur_rows=1, text_rows=1):
     """Chieu cao canvas toi thieu de du cho cac hang (khong tinh phan gian ra)."""
-    return RULER + 1 + sum(_lane_mins(audio_rows, image_rows, blur_rows, text_rows))
+    return RULER + 1 + LANE_GAP * (len(LANE_ORDER) - 1) + sum(_lane_mins(audio_rows, image_rows, blur_rows, text_rows))
 
 
 def stack_rows(spans, max_rows=2):
@@ -110,6 +112,29 @@ def wave_polygon(values, x0, mid, amp, step=2):
     for i in range(len(bot) - 2, -1, -2):
         pts += [bot[i], bot[i + 1]]
     return pts
+
+
+def wave_bars(values, x0, baseline, amp, step=2):
+    """One canvas polygon for a whole strip of narrow peak bars; silence is flat."""
+    if not values:
+        return []
+    x = float(x0)
+    pts = [x, baseline]
+    for v in values:
+        h = max(0., min(1., float(v))) ** .62 * max(0., amp)
+        right = x + step * .52
+        pts.extend((x, baseline - h, right, baseline - h, right, baseline))
+        x += step
+    return pts
+
+
+def ruler_label(seconds, tick):
+    if tick < 1.:
+        return f"{seconds:.2f}".rstrip("0").rstrip(".") + "s"
+    sec = int(round(seconds))
+    h, tail = divmod(sec, 3600)
+    m, sec = divmod(tail, 60)
+    return f"{h:02d}:{m:02d}:{sec:02d}" if h else f"{m:02d}:{sec:02d}"
 
 
 class Store:
@@ -450,7 +475,7 @@ def bgm_layers(path, loop_len, total, vol, label=None, min_tail=.25):
 # ---- Khung timeline kieu CapCut: nut an / khoa / tat tieng o dau moi hang, mau hang ----
 LANE_NAMES = ("Video", "Ảnh/video", "Che mờ", "Chữ/SRT", "Âm thanh")
 LANE_COLOURS = ("#2fb8a9", "#f08a3c", "#8a63d2", "#c4543e", "#3b82f6")      # teal / cam / tim / do gach / xanh duong (CapCut: video chinh xanh ngoc, lop chong cam, chu do, tieng xanh)
-VOICE_COLOUR = "#19b6c4"                                                    # tieng doc (TTS) xanh ngoc nhu CapCut
+VOICE_COLOUR = "#258fd8"                                                    # tieng doc (TTS) xanh ngoc nhu CapCut
 
 
 def lane_of(group, o):

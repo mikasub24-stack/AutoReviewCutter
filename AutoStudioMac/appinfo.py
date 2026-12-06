@@ -7,7 +7,7 @@ NAME = "Auto Studio"
 SLUG = "AutoStudio"                           # ten tep / thu muc / exe (khong dau cach)
 TAGLINE = "Dịch · Lồng tiếng · Khớp hình"
 SUBTITLE = "Giọng CapCut theo tệp SRT, chèn thẳng vào project, tự căn chỉnh video theo lời đọc"
-VERSION = "2.5.83"
+VERSION = "2.5.84"
 OLD_NAMES = ("CapCutTTS",)                    # ten cu: thu muc du lieu cu duoc chuyen sang ten moi lan dau chay
 TRACK = "TTS_CapCut"                          # ten track audio trong CapCut (giu nguyen de project cu van nhan ra)
 BAK_TAG = ".bak_autostudio_"                     # duoi ban sao luu draft_content.json
@@ -40,6 +40,9 @@ def self_cmd(args=()):
 
 # Lich su phien ban (moi nhat truoc). Hien trong hop thoai 'Có gì mới' va ghi vao README.
 CHANGELOG = [
+    ("2.5.84", [
+        "Edit: hàng ảnh, chữ và lớp phủ nằm trên video chính; các hàng tiếng nằm dưới, sóng âm vẽ dạng cột xanh. Thước hiển thị phút:giây. Thu timeline tới 25% hoặc chọn «Thước → Nhìn rộng (25%)» để có khoảng trống sau bản dựng; «Vừa timeline» trở về chế độ xem vừa. Không đổi clip, tốc độ, vạch phát hay chất lượng xuất.",
+    ]),
     ("2.5.83", [
         "MỚI (Lồng tiếng CapCut): ô «Video gốc → Tốc độ» nhập được rồi (0,10 – 4,00, gõ số hoặc bấm ↑ ↓ như bảng CapCut). 1,00 = không đụng tới video. Khác 1,00: «Chèn vào project đã chọn» ĐẶT thẳng tốc độ lên các clip video chính trong project (CapCut hiện đúng «0.80x», tệp nguồn không đổi), chữ / nhãn dán / hiệu ứng / lớp che đi theo hình; «Tự căn → Edit video» đặt tốc độ lên clip trong Edit (nếu phải làm chậm thêm chỗ giọng dài thì tốc độ đã nằm trong hình mới). Mốc SRT GIỮ NGUYÊN: SRT lấy sau khi đã chỉnh tốc độ video (tab Lấy sub / Dịch phụ đề) vốn đã theo video mới, nên chỉ cần nhập đúng tốc độ đó ở đây là giọng đọc và phụ đề khớp hình. Chèn lại nhiều lần không làm chậm thêm (đặt giá trị tuyệt đối, không nhân dồn). Project luôn có bản sao lưu cạnh tệp nội dung (…bak_autostudio_…). Tốc độ này chỉ áp ở hai cách làm trên; «Tạo project mới» và «Chỉ xuất file audio» bỏ qua.",
         "MỚI (Edit): KÉO CLIP TRÊN TIMELINE để đổi chỗ — bấm giữ clip ở hàng Video rồi kéo sang trái / phải, clip đổi chỗ khi tâm của nó qua giữa clip bên cạnh (kéo xa thì vượt nhiều clip một lần). Cả lần kéo là MỘT bước Hoàn tác; kéo ra rồi thả về chỗ cũ thì không để lại bước nào. Bị khóa khi đang xuất và khi hàng Video đang khóa. Chuột phải → «Đưa clip trước / sau» vẫn dùng được. Chữ / nhãn dán / tiếng đọc giữ nguyên mốc thời gian, không đi theo clip.",

@@ -16,11 +16,12 @@ class Layout(unittest.TestCase):
             lay = TL.lane_layout(h)
             self.assertEqual(len(lay), 5)
             y = TL.RULER
-            for (top, hh), mn in zip(lay, TL.MINS):
+            for r in TL.LANE_ORDER:
+                top, hh = lay[r]
                 self.assertEqual(top, y)
-                self.assertGreaterEqual(hh, mn)
-                y += hh
-            self.assertLessEqual(y, max(h, sum(TL.MINS) + TL.RULER + 1), h)
+                self.assertGreaterEqual(hh, TL.MINS[r])
+                y += hh + TL.LANE_GAP
+            self.assertLessEqual(y - TL.LANE_GAP, max(h, TL.min_height()), h)
             self.assertGreaterEqual(y, min(h, y))
             self.assertGreater(lay[0][1], lay[2][1], "video cao hon hang che mo")
             self.assertGreater(lay[4][1], lay[2][1], "am thanh cao hon hang che mo")
@@ -33,6 +34,18 @@ class Layout(unittest.TestCase):
 
 
 class Wave(unittest.TestCase):
+    def test_bar_waveform_keeps_silence_flat_and_peaks_away_from_labels(self):
+        pts = TL.wave_bars([0., .25, 1., 0.], 10, 40, 15)
+        self.assertEqual(pts[1:8:2], [40, 40, 40, 40])
+        self.assertEqual(min(pts[1::2]), 25)
+        self.assertEqual(max(pts[1::2]), 40)
+        self.assertEqual(pts[-1], 40)
+
+    def test_ruler_time_separators_at_project_scale(self):
+        self.assertEqual(TL.ruler_label(.25, .25), "0.25s")
+        self.assertEqual(TL.ruler_label(600, 60), "10:00")
+        self.assertEqual(TL.ruler_label(3600, 600), "01:00:00")
+
     def test_columns_and_polygon(self):
         import numpy as np
         peaks = np.array([0.] * 20 + [1.] * 20 + [.25] * 20, dtype="float32")        # 3 giay, 20 diem/giay
