@@ -183,10 +183,19 @@ class Screen(unittest.TestCase):
     def test_labels_are_new_and_old_saved_labels_migrate(self):
         ui, old = self.consts["PACES_UI"], self.consts["PACES_OLD"]
         self.assertEqual(sorted(ui.values()), ["fast", "mid", "slow"])
-        self.assertEqual(sorted(old.values()), ["fast", "mid", "slow"])
+        self.assertEqual(set(old.values()), {"fast", "mid", "slow"})
+        self.assertEqual(len(old), 6)                                           # nhan 2.5.65-2.5.79 va nhan 2.5.80-2.5.81 deu doi sang nhan moi
+        self.assertIn("Vừa (cảnh ~2,5 giây)", old)
         self.assertFalse(set(old) & set(ui))                                  # nhan cu khong con la lua chon hop le, chi dung de doi
         self.assertIn("PACES_OLD.get(self.v_pace.get())", self.src)
         self.assertIn("self.v_pace.set(next(k for k, v in PACES_UI.items() if v == old_pace))", self.src)
+
+    def test_labels_tell_the_real_target_seconds(self):
+        ui = self.consts["PACES_UI"]
+        for label, pace in ui.items():
+            lo, target, hi = story.PACES[pace]
+            self.assertIn(("%.1f" % target).replace(".", ","), label, label)      # nhan phai noi dung so giay dich cua nhip do
+            self.assertEqual((lo, hi), (2.0, 4.0))
 
     def test_length_box_stops_at_four_seconds(self):
         self.assertIn("from_=2, to=4, increment=0.5", self.src)

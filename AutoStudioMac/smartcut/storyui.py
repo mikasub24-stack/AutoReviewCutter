@@ -12,8 +12,9 @@ BG, PANEL, LINE, FG, MUTED, ACC, OK, BAD = T.BG, T.PANEL, T.BORDER, T.TEXT, T.MU
 AEXT = (".mp3", ".wav", ".m4a", ".aac", ".flac", ".ogg", ".wma", ".opus", ".mp4")
 ROLE = dict(hook="Mở đầu", emotion="Cảm xúc", transition="Dẫn/chuyển", person="Nhân vật", outro="Kết/kêu gọi", info="Thông tin")
 RHYTHMS = {"Theo nhịp lời (cắt đúng chỗ ngắt, cảnh dài ngắn khác nhau)": "phrase", "Đều theo thời lượng (kiểu cũ: mỗi cảnh bằng nhau)": "grid"}
-PACES_UI = {"Nhanh (kiểu vlog, cảnh ~2 giây)": "fast", "Vừa (cảnh ~2,5 giây)": "mid", "Chậm (cảnh ~3,5 giây)": "slow"}
-PACES_OLD = {"Nhanh (cảnh 2–4 giây, hay ~2,4)": "fast", "Vừa (cảnh 2–4 giây, hay ~3)": "mid", "Chậm (cảnh 2–4 giây, hay ~3,6)": "slow"}      # nhãn đã lưu của bản 2.5.65–2.5.79: đổi sang nhãn mới
+PACES_UI = {"Nhanh (cảnh ~2,3 giây)": "fast", "Vừa (cảnh ~2,9 giây)": "mid", "Chậm (cảnh ~3,6 giây)": "slow"}      # đúng với story.PACES (đích 2,3 / 2,9 / 3,6 giây, mỗi cảnh luôn 2–4 giây)
+PACES_OLD = {"Nhanh (cảnh 2–4 giây, hay ~2,4)": "fast", "Vừa (cảnh 2–4 giây, hay ~3)": "mid", "Chậm (cảnh 2–4 giây, hay ~3,6)": "slow",      # nhãn đã lưu của bản 2.5.65–2.5.79
+             "Nhanh (kiểu vlog, cảnh ~2 giây)": "fast", "Vừa (cảnh ~2,5 giây)": "mid", "Chậm (cảnh ~3,5 giây)": "slow"}              # nhãn của bản 2.5.80–2.5.81 (ghi sai số giây): đổi sang nhãn mới
 BGMS_UI = dict([("Không có nhạc nền", ""), ("Tự chọn (hợp tin tức)", "auto")] + [(v, k) for k, v in bgm.LABELS.items()])
 MODELS = {"Nhanh (small)": "small", "Cân bằng (medium)": "medium", "Chính xác (large-v3)": "large-v3"}
 LANGS = {"Tiếng Việt": "vi", "Tiếng Anh": "en", "Tự nhận": ""}
