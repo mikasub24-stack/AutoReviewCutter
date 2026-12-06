@@ -208,6 +208,17 @@ def segments(entries, cache, size=250):
     return segs
 
 
+def all_segments(segs):
+    """Gop MOI doan chua dich (ke ca cac cho roi nhau, nam xa nhau) thanh mot khoi de copy MOT LAN. So thu tu dong giu nguyen (khong danh so lai) nen dan ket qua ve
+    van khop dung dong theo so. -> cung dang mot doan {lo, hi, lines, todo, cjk, part, parts, runs}; None neu khong con dong nao."""
+    lines = [e for g in segs for e in g["lines"]]
+    if not lines:
+        return None
+    todo = [n for g in segs for n in g["todo"]]
+    return {"lo": todo[0], "hi": todo[-1], "lines": lines, "todo": todo, "part": 1, "parts": 1, "cjk": sum(g["cjk"] for g in segs),
+            "runs": len({g["lo"] for g in segs if g["part"] == 1})}
+
+
 def segment_text(seg, prompt="", fmt="srt", with_prompt=False, echo=False):
     """Noi dung copy cua mot doan: so thu tu + moc gio goc + loi thoai (fmt='srt') hoac chi '[so] loi thoai' (fmt='lines'); co the kem prompt + quy tac tra ve."""
     if with_prompt and prompt.strip():

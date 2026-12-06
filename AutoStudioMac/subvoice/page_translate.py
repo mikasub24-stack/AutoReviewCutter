@@ -951,6 +951,8 @@ class TranslatePage(Page):
         bt.pack(fill="x", padx=10, pady=(6, 8))
         self.btn_copy = mkbtn(bt, "📋 Copy đoạn đã chọn", self.copy_seg, bg=ACCENT, padx=12, pady=4)
         self.btn_copy.pack(side="left")
+        self.btn_copy_all = mkbtn(bt, "📋 Copy TẤT CẢ chỗ còn sót", self.copy_all, bg=ACCENT, padx=12, pady=4)
+        self.btn_copy_all.pack(side="left", padx=(6, 0))
         self.btn_paste = mkbtn(bt, "📥 Dán bản dịch từ clipboard", self.paste_back, padx=12, pady=4)
         self.btn_paste.pack(side="left", padx=6)
         check(bt, "Kèm số thứ tự + mốc giờ", self.v_mtime, command=self.show_seg).pack(side="left", padx=(10, 0))
@@ -980,7 +982,7 @@ class TranslatePage(Page):
                 self.lb_rest.configure(text="✓ Không còn dòng nào chưa dịch — đã dịch hết (bấm 'Lưu SRT' nếu chưa lưu).", fg=GREEN)
             else:
                 runs = len({g["lo"] for g in self.segs if g["part"] == 1})
-                self.lb_rest.configure(text="⚠ Còn %d dòng chưa dịch xong%s — nằm ở %d đoạn không liền nhau. Chọn một đoạn → 'Copy đoạn đã chọn' → dán lên web dịch tay "
+                self.lb_rest.configure(text="⚠ Còn %d dòng chưa dịch xong%s — nằm ở %d đoạn không liền nhau. Chọn một đoạn → 'Copy đoạn đã chọn' (hoặc 'Copy TẤT CẢ chỗ còn sót' để lấy một lần mọi đoạn) → dán lên web dịch tay "
                                             "→ copy kết quả → 'Dán bản dịch từ clipboard'." %
                                        (left, (" (%d dòng còn tiếng Trung)" % cjk) if cjk else "", runs), fg=ORANGE)
                 for i, g in enumerate(self.segs):
@@ -990,6 +992,7 @@ class TranslatePage(Page):
                     self.tv_seg.insert("", "end", iid=str(i), values=(rng, len(g["todo"]), g["cjk"] or "—"))
                 self.tv_seg.selection_set(str(min(old, len(self.segs) - 1)))
         self.btn_copy.configure(state="normal" if self.segs else "disabled")
+        self.btn_copy_all.configure(state="normal" if self.segs else "disabled")
         self.show_seg()
 
     def seg_current(self):
@@ -1014,6 +1017,23 @@ class TranslatePage(Page):
         self.update()
         self.say("Đã copy đoạn dòng %d → %d (%d dòng%s). Dán lên web dịch; có kết quả thì copy lại rồi bấm 'Dán bản dịch từ clipboard'." %
                  (g["lo"], g["hi"], len(g["todo"]), ", kèm prompt" if self.v_mprompt.get() and self.prompt_text() else ""), GREEN)
+
+    def copy_all(self):
+        """Copy MOT LAN moi dong con sot (cac doan nam xa nhau cung duoc): dong nao cung giu so goc nen dan ket qua ve van khop theo so."""
+        g = T.all_segments(self.segs)
+        if not g:
+            return
+        fmt = "srt" if self.v_mtime.get() else "lines"
+        txt = T.segment_text(g, self.prompt_text(), fmt, bool(self.v_mprompt.get()))
+        self.clipboard_clear()
+        self.clipboard_append(txt)
+        self.update()
+        n, batch = len(g["todo"]), self.num(self.v_batch, 250, 1, 2000)
+        msg = "Đã copy TẤT CẢ %d dòng còn sót (rải ở %d đoạn, từ dòng %d đến dòng %d%s). Dán lên web dịch; có kết quả thì copy lại rồi bấm 'Dán bản dịch từ clipboard'." % (
+            n, g["runs"], g["lo"], g["hi"], ", kèm prompt" if self.v_mprompt.get() and self.prompt_text() else "")
+        if n > batch:
+            msg += " Nhiều hơn %d dòng/lần nên nếu web không nhận hết: dán phần đã trả về trước rồi bấm Copy TẤT CẢ lần nữa để lấy phần còn lại." % batch
+        self.say(msg, GREEN if n <= batch else ORANGE)
 
     def goto_seg(self):
         g = self.seg_current()

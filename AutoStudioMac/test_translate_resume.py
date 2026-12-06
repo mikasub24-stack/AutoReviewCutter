@@ -218,5 +218,48 @@ class RefusalSplitting(Base):
         self.assertTrue(res["refused"])
 
 
+class CopyAllLeftovers(Base):
+    """Nut 'Copy TAT CA cho con sot': cac dong sot nam xa nhau, o nhieu doan, van copy MOT LAN va dan ket qua ve van khop theo so."""
+    def setUp(self):
+        super().setUp()
+        self.e = ents(60)
+        self.cache = T.Cache(self.e, "gemini", share=True)
+        self.left = {5, 6, 12, 33, 34, 35, 59}
+        for n in range(1, 61):
+            if n not in self.left:
+                self.cache.put(n, "Xin chào %d" % n)
+        self.segs = T.segments(self.e, self.cache, 250)
+
+    def test_all_leftovers_in_one_block_keeping_original_numbers(self):
+        self.assertEqual(len(self.segs), 4)                                  # 4 doan roi nhau: 5-6, 12, 33-35, 59
+        g = T.all_segments(self.segs)
+        self.assertEqual(g["todo"], sorted(self.left))
+        self.assertEqual((g["lo"], g["hi"], g["runs"]), (5, 59, 4))
+        txt = T.segment_text(g, "Dich sang tieng Viet.", "lines", True, True)
+        got = [int(m) for m in re.findall(r"(?m)^\[(\d+)\] ", txt.split("[CẦN DỊCH]")[-1] if "[CẦN DỊCH]" in txt else txt.split("---")[-1])]
+        self.assertEqual(got, sorted(self.left))
+        self.assertIn("ĐÚNG %d dòng" % len(self.left), txt)
+
+    def test_srt_form_keeps_time_codes_and_numbers(self):
+        g = T.all_segments(self.segs)
+        txt = T.segment_text(g, "", "srt", False)
+        self.assertEqual(len(re.findall(r"-->", txt)), len(self.left))
+        for n in self.left:
+            self.assertIn("\n%d\n" % n, "\n" + txt)
+
+    def test_pasting_the_answer_fills_exactly_those_lines(self):
+        from subvoice import matching
+        g = T.all_segments(self.segs)
+        ai = FakeAI(set(), self.cache.src)
+        reply = ai.reply(T.segment_text(g, "Dich.", "lines", True, True))
+        got = matching.read_reply(reply, self.e, final=True)
+        self.assertEqual(sorted(got), sorted(self.left))
+        self.assertTrue(all(T.good(self.e[n - 1]["text"], got[n]) for n in got))
+        for n, t in got.items():
+            self.cache.put(n, t)
+        self.assertEqual(T.segments(self.e, self.cache, 250), [])
+        self.assertIsNone(T.all_segments([]))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
