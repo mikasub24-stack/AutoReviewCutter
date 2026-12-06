@@ -205,7 +205,7 @@ class Pure(unittest.TestCase):
             big = Path(td) / "big.txt"
             big.write_text(("[x] dong cu\n") * 40000, encoding="utf-8")
             P.log_run("nvenc", 3, 60., 10., [], None, path=big)
-            self.assertLess(big.stat().st_size, 130000)                                   # tep nhat ky khong phinh mai
+            self.assertLess(big.stat().st_size, 150000)                                   # tep nhat ky khong phinh mai (Windows them \r vao moi dong: 120000 ky tu + ~10000 dong van < 150000)
             self.assertTrue(big.read_text(encoding="utf-8").rstrip().endswith("máy %d luồng CPU" % (os.cpu_count() or 0)))
 
     def test_need_chunks_only_above_the_limit(self):
