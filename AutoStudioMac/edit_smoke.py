@@ -32,7 +32,7 @@ def main(target):
         g.polygon([(48,34),(93,64),(48,94)],fill="#163349")
         lp=d/"Logo-kenh.png";logo.save(lp)
         root=tk.Tk()
-        root.title("Auto Studio 2.5.79 · Edit  |  Bản dựng mẫu")
+        root.title("Auto Studio · Edit  |  Bản dựng mẫu")
         W=max(910,min(1420,root.winfo_screenwidth()-36))
         H=max(560,min(820,root.winfo_screenheight()-107))
         root.geometry(f"{W}x{H}+15+15");root.configure(bg=edit_tab.BG)
@@ -77,6 +77,23 @@ def main(target):
         assert len(page.sides.panes())==1
         page.reset_layout();root.update()
         assert len(page.sides.panes())==3
+        # Actual Tk smoke: undock, resize and dock without altering the draft or its timestamps.
+        inline=page.preview;orig=page.t
+        page.float_player();root.update()
+        floating=page.player_window
+        assert floating is not None and floating.winfo_ismapped() and page.preview is not inline
+        assert page.t==orig and float(page.seek.cget("to"))>=18
+        player_width=page.preview.winfo_width()
+        floating.geometry(f"{floating.winfo_width()-45}x{floating.winfo_height()-30}")
+        for _ in range(12):
+            root.update();time.sleep(.02)
+            if page.preview.winfo_width()!=player_width:break
+        assert page.preview.winfo_width()!=player_width, "Floating player did not resize"
+        page.scrub(5.0);root.update()
+        floating.tk.call(floating.protocol("WM_DELETE_WINDOW"))   # same action as the OS close button
+        root.update()
+        assert page.player_window is None and page.preview is inline and page.preview.winfo_ismapped() and page.t==5.
+        page.scrub(orig);root.update()
         choice=page.p["layers"][2];other=page.p["layers"][3]
         remembered=(other["font"],other["start"],other["end"],other["x"],other["y"])
         page.choose_preset("Đỏ · viền trắng")

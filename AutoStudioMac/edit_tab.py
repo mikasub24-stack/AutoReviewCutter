@@ -264,16 +264,13 @@ class Page(tk.Frame):
         writer=self.writer=tk.Frame(main,bg=PANEL,highlightbackground=BORDER,highlightthickness=1)
         main.add(writer,minsize=215,stretch="always")
         main.add(shell,minsize=240,width=self.insp_w,stretch="never")
-        # Thanh dieu khien duoi khung xem kieu CapCut: xem / dung, thoi gian hien tai / tong, thanh keo toi cho bat ky.
-        tr=tk.Frame(writer,bg=PANEL);tr.pack(side="bottom",fill="x",padx=8,pady=(3,5))
-        self.play=T.IconBtn(tr,"play",self.toggle_play,tip="Xem có tiếng · phím cách",size=32);self.play.pack(side="left")
-        self.tc_now=tk.Label(tr,text="00:00.00",bg=PANEL,fg=T.ACCENT_H,font=FONTB);self.tc_now.pack(side="left",padx=(10,0))
-        self.tc_total=tk.Label(tr,text="/ 00:00.00",bg=PANEL,fg=MUTED,font=FONTB);self.tc_total.pack(side="left",padx=(5,10))
-        self.seek=T.SeekBar(tr,from_=0,to=1,variable=self.scale,command=self.scrub);self.seek.pack(side="left",fill="x",expand=True)         # thanh tua tron bong (thay ttk.Scale vuong)
-        self.preview=tk.Canvas(writer,bg=INPUT,highlightthickness=0,width=325,height=188)
-        self.preview.pack(fill="both",expand=True)
-        for event,callback in (("<Configure>",lambda e:self.draw()),("<ButtonPress-1>",self.p_press),("<B1-Motion>",self.p_motion),("<ButtonRelease-1>",self.release)):
-            self.preview.bind(event,callback)
+        self.player_window=None;self.player_geometry=None
+        self.player_home=tk.Frame(writer,bg=PANEL);self.player_home.pack(fill="both",expand=True)
+        self.player_hint=tk.Frame(writer,bg=PANEL)
+        self._button(self.player_hint,"Gắn lại Trình phát",self.dock_player).pack(expand=True)
+        self._home_controls=self._player_controls(self.player_home)
+        self._use_player(self._home_controls)
+        self.bind("<Unmap>",self._player_page_unmap,add="+")
         self.ins=tk.StringVar(value="Chọn một lớp trên timeline để chỉnh")
         tk.Label(shell,textvariable=self.ins,bg=PANEL,fg=WHITE,font=FONTB,anchor="w").pack(fill="x",padx=12,pady=(7,8))
         # Phan hang chinh sua nam trong vung cuon: man hinh thap (laptop 768px) van cuon toi o cuoi, nut Luu / Ap ca bai / ⋯ luon hien o chan.
@@ -372,6 +369,79 @@ class Page(tk.Frame):
         if isinstance(widget,(tk.Frame,tk.Label,tk.Canvas)) and not (isinstance(widget,tk.Canvas) and widget is not self.scroll_view):
             for ev in ("<MouseWheel>","<Button-4>","<Button-5>"):widget.bind(ev,self.wheel_inspector,add="+")
         for child in widget.winfo_children():self.bind_inspector_wheel(child)
+    def _player_controls(self,parent,floating=False):
+        header=tk.Frame(parent,bg=PANEL2)
+        header.pack(side="top",fill="x")
+        tk.Label(header,text="TRÌNH PHÁT",bg=PANEL2,fg=MINT,font=CAPTION,anchor="w").pack(side="left",padx=10)
+        self._button(header,"Gắn lại" if floating else "Tách cửa sổ",self.dock_player if floating else self.float_player).pack(side="right",padx=5,pady=2)
+        tr=tk.Frame(parent,bg=PANEL);tr.pack(side="bottom",fill="x",padx=8,pady=(3,5))
+        play=T.IconBtn(tr,"play",self.toggle_play,tip="Xem có tiếng · phím cách",size=32);play.pack(side="left")
+        now=tk.Label(tr,text="00:00.00",bg=PANEL,fg=T.ACCENT_H,font=FONTB);now.pack(side="left",padx=(10,0))
+        total=tk.Label(tr,text="/ 00:00.00",bg=PANEL,fg=MUTED,font=FONTB);total.pack(side="left",padx=(5,10))
+        scale=tk.DoubleVar(parent,value=self.t) if floating else self.scale
+        seek=T.SeekBar(tr,from_=0,to=1,variable=scale,command=self.scrub);seek.pack(side="left",fill="x",expand=True)
+        canvas=tk.Canvas(parent,bg=INPUT,highlightthickness=0,width=325,height=188,takefocus=True);canvas.pack(fill="both",expand=True)
+        for event,callback in (("<Configure>",self._player_resize),("<ButtonPress-1>",self.p_press),("<B1-Motion>",self.p_motion),("<ButtonRelease-1>",self.release),("<KeyPress>",self._global_key)):
+            canvas.bind(event,callback)
+        return canvas,seek,play,now,total,scale
+
+    def _use_player(self,controls,duration=None):
+        self.preview,self.seek,self.play,self.tc_now,self.tc_total,self.scale=controls
+        if duration is not None:
+            self.seek.configure(to=duration)
+            self.scale.set(self.t)
+            self.tc_now.configure(text=self._tcfmt(self.t))
+            self.tc_total.configure(text="/ "+self._tcfmt(duration))
+            running=self.play_start is not None or self.play_token is not None
+            self.play.set_icon("stop" if running else "play",tip="Dừng · phím cách" if running else "Xem có tiếng · phím cách")
+
+    def _player_resize(self,event):
+        if event.widget is not getattr(self,"preview",None):return
+        pending=getattr(self,"_player_resize_after",None)
+        if pending is not None:self.after_cancel(pending)
+        def repaint():
+            self._player_resize_after=None
+            if self.preview.winfo_ismapped():self.draw()
+        self._player_resize_after=self.after(75,repaint)
+
+    def float_player(self):
+        if self.player_window is not None:
+            self.player_window.lift();return
+        length=float(self.seek.cget("to"))
+        win=tk.Toplevel(self,bg=PANEL)
+        win.withdraw()
+        win.title("AutoStudio · Trình phát")
+        win.minsize(440,270);win.resizable(True,True)
+        width=max(480,min(960,self.winfo_screenwidth()-80))
+        height=max(300,min(600,self.winfo_screenheight()-90))
+        win.geometry(self.player_geometry or f"{width}x{height}")
+        win.protocol("WM_DELETE_WINDOW",self.dock_player)
+        try:
+            controls=self._player_controls(win,True)
+        except Exception:
+            win.destroy();raise
+        self.player_window=win
+        self.player_home.pack_forget();self.player_hint.pack(fill="both",expand=True)
+        self._use_player(controls,length)
+        win.deiconify();win.lift()
+        self.preview.focus_set()
+
+    def dock_player(self):
+        win=self.player_window
+        if win is None:return
+        length=float(self.seek.cget("to"))
+        if win.winfo_ismapped():self.player_geometry=win.geometry()
+        self.player_window=None
+        self.player_hint.pack_forget();self.player_home.pack(fill="both",expand=True)
+        self._use_player(self._home_controls,length)
+        win.destroy()
+        if self.winfo_ismapped():self.preview.focus_set()
+
+    def _player_page_unmap(self,event):
+        # Khi sang tab khác thì gắn lại, không để cửa sổ video che tab mới.
+        if event.widget is self and self.player_window is not None:
+            self.dock_player()
+
     def show_preset_name(self):
         self.preset_caption.configure(text=self.fields["look"].get() or "KIỂU CHỮ")
     def draw_tiles(self):
