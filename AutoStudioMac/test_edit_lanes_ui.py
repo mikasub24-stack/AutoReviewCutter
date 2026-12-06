@@ -1075,9 +1075,11 @@ if CHILD:
             self.assertEqual(core.JOBS_CHOICES[0], core.JOBS_AUTO)
             self.assertEqual(core.EXPORT_DEFAULTS["jobs"], 0)
             self.assertEqual(self.dlg(core.JOBS_AUTO).jobs_value(), 0)
-            self.assertEqual([self.dlg(str(n)).jobs_value() for n in (2, 3, 4, 5, 6)], [2, 3, 4, 5, 6])
+            self.assertEqual(core.JOBS_CHOICES, (core.JOBS_AUTO, "3", "4", "5", "6"))   # tu chon: x3 den x6 (thap nhat x3)
+            self.assertEqual([self.dlg(str(n)).jobs_value() for n in (3, 4, 5, 6)], [3, 4, 5, 6])
             self.assertEqual(self.dlg("9").jobs_value(), 6)                         # ngoai khoang: kep lai
-            self.assertEqual(self.dlg("1").jobs_value(), 2)
+            self.assertEqual(self.dlg("1").jobs_value(), 3)
+            self.assertEqual(self.dlg("2").jobs_value(), 3)
             self.assertEqual(self.dlg("abc").jobs_value(), 0)
             self.assertEqual(self.dlg("5", core.ENCODERS[1]).jobs_value(), 0)       # Chi CPU: khong ep so lenh GPU
 
@@ -1085,7 +1087,8 @@ if CHILD:
             src = Path(HERE, "edit_export_ui.py").read_text(encoding="utf-8")
             self.assertIn('combo("jobs", core.JOBS_CHOICES, r)', src)
             self.assertIn('"jobs": self.jobs_value()', src)
-            self.assertTrue(all(c in core.JOBS_CHOICES for c in ("2", "3", "4", "5", "6")))
+            self.assertTrue(all(c in core.JOBS_CHOICES for c in ("3", "4", "5", "6")))
+            self.assertNotIn("2", core.JOBS_CHOICES)
 
     class AutosaveAndExit(unittest.TestCase):
         """Thoat app luc dang xuat / chua luu khong mat ban dung: tu luu, nap lai khi mo app, hop thoai thoat khong chan."""

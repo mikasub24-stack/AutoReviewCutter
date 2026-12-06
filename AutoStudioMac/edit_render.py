@@ -19,7 +19,7 @@ FPS_CHOICES = (24,25,30,50,60)
 AUDIO_CHOICES = ("AAC 128 kbps","AAC 192 kbps","AAC 320 kbps","Không âm thanh")
 ENCODERS = ("Tự động (GPU rồi CPU)","Chỉ CPU")
 JOBS_AUTO = "Tự động theo máy"
-JOBS_CHOICES = (JOBS_AUTO,"2","3","4","5","6")       # so lenh ffmpeg chay CUNG LUC khi xuat bang card do hoa (0 = tu dong theo so nhan CPU, xem edit_parallel.auto_jobs)
+JOBS_CHOICES = (JOBS_AUTO,"3","4","5","6")       # so lenh ffmpeg chay CUNG LUC khi xuat bang card do hoa: x3..x6 (0 = tu dong theo so nhan CPU, xem edit_parallel.auto_jobs)
 EXPORT_DEFAULTS = {"res":"1080P","quality":"Được đề xuất","custom_mbps":10.0,"codec":"H.264","fmt":"mp4","fps":30,"encoder":ENCODERS[0],"audio":"AAC 192 kbps",
                    "cover":False,"srt":False,"mp3":False,"jobs":0}
 _CRF = {"x264":(26,21,17),"x265":(29,24,20),"nvenc":(28,23,19),"qsv":(28,23,19),"amf":(30,25,21)}

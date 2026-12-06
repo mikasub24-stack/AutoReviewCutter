@@ -608,12 +608,13 @@ def backup_file(f, stamp):
     return b
 
 
-def insert_audio(project, pieces, track=appinfo.TRACK, srt_path=None, subs=False, log=lambda s: None, sub=None, vfx=None, tvol=1.0, svol=None, issues=None, replace=True, stats=None):
+def insert_audio(project, pieces, track=appinfo.TRACK, srt_path=None, subs=False, log=lambda s: None, sub=None, vfx=None, tvol=1.0, svol=None, issues=None, replace=True, stats=None, vspeed=None):
     """Chen cac doan audio (pieces: [{file,pos,dur}], giay) thanh MOT track moi vao project co san. Sao luu truoc. -> danh sach file da sua.
     vfx: danh sach hieu ung giong gan vao moi doan (xem voicefx.py). tvol: am luong giong doc (1.0 = giu nguyen).
-    svol: am luong video goc (None = khong dong vao video; so 0..2 = dat am luong cho cac doan video chinh)."""
+    svol: am luong video goc (None = khong dong vao video; so 0..2 = dat am luong cho cac doan video chinh).
+    vspeed: toc do video goc (None = khong dong vao; so khac = DAT toc do nay cho cac doan video chinh nhu o «Toc do» cua CapCut). pieces / SRT phai da tinh theo timeline moi (thoi gian / vspeed)."""
     with project_lock(project, wait=600, who="chen TTS"):
-        return _insert_audio(project, pieces, track, srt_path, subs, log, sub, vfx, tvol, svol, issues, replace, stats)
+        return _insert_audio(project, pieces, track, srt_path, subs, log, sub, vfx, tvol, svol, issues, replace, stats, vspeed)
 
 
 KEEP_OLD_TTS = os.environ.get("AUTOSTUDIO_KEEP_OLD_TTS") == "1"                  # =1: chen lan nua thi GIU track TTS cu (ban <= 2.5.60: moi lan chen them mot lop _2, _3...)
@@ -642,7 +643,7 @@ def _replace_old_tts(data, pieces, srt_path, subs, sub, log, issues, stats):
     log("Đã thay thế bản chèn cũ: bỏ %d track TTS (%d đoạn) lần trước rồi chèn bản mới — không bị ghi 2 lần." % (st["tracks"], st["segments"]))
 
 
-def _insert_audio(project, pieces, track, srt_path, subs, log, sub=None, vfx=None, tvol=1.0, svol=None, issues=None, replace=True, stats=None):
+def _insert_audio(project, pieces, track, srt_path, subs, log, sub=None, vfx=None, tvol=1.0, svol=None, issues=None, replace=True, stats=None, vspeed=None):
     loaded = {}
     files = content_files(project["path"], deep=True, keep=loaded)
     if not files:
@@ -659,6 +660,11 @@ def _insert_audio(project, pieces, track, srt_path, subs, log, sub=None, vfx=Non
         size = (int(cc.get("width") or 1920), int(cc.get("height") or 1080))
         if replace and not KEEP_OLD_TTS:
             _replace_old_tts(data, pieces, srt_path, subs, sub, log, issues, stats)       # trong bo nho; ban sao luu (backup_file) lay tu file goc tren dia ngay sau do
+        if vspeed is not None:                                                  # doi toc do video TRUOC khi them track moi (giong / phu de da tinh theo timeline moi)
+            import align
+            r = align.set_main_speed(data, vspeed)
+            log(("Đã đặt tốc độ video gốc = %.2fx cho %d đoạn video (timeline %s %.1f giây); chữ / nhãn dán / hiệu ứng đi theo hình." % (vspeed, r["segments"], "dài thêm" if r["added"] >= 0 else "ngắn đi", abs(r["added"])))
+                if r["changed"] else ("Video gốc đã ở tốc độ %.2fx — giữ nguyên." % vspeed if any(t.get("type") == "video" for t in data.get("tracks", [])) else "Không thấy đoạn video chính nào để đổi tốc độ."))
         names = {t.get("name") or "" for t in data.get("tracks", [])}
         nm, k = track, 2
         while any(n == nm or n.startswith(nm + "_") for n in names):          # trung ca track phu de (_phude) / che sub (_che) cua lan truoc thi doi ten

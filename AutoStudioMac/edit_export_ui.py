@@ -194,11 +194,11 @@ class ExportDialog(tk.Toplevel):
                 "cover": self.flags["cover"].get(), "srt": self.flags["srt"].get() and self.has_text, "mp3": self.flags["mp3"].get(), "cover_t": self.playhead}
 
     def jobs_value(self):
-        """0 = tu dong theo may; 2..6 = so lenh ban chon (chi co nghia khi xuat bang card do hoa: «Chi CPU» thi bo qua)."""
+        """0 = tu dong theo may; 3..6 = so lenh ban chon (chi co nghia khi xuat bang card do hoa: «Chi CPU» thi bo qua)."""
         text = str(self.v["jobs"].get())
         if text == core.JOBS_AUTO or not text.isdigit() or self.v["encoder"].get() == core.ENCODERS[1]:
             return 0
-        return max(2, min(6, int(text)))
+        return max(3, min(6, int(text)))
 
     def refresh(self):
         custom = self.v["quality"].get() == "Tùy chỉnh"

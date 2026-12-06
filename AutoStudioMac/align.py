@@ -772,6 +772,47 @@ def apply_plan(data, plan):
     return dict(cuts=cuts, keyframe_warn=kfw, text_followed=followed)
 
 
+def set_main_speed(data, speed):
+    """Dat toc do `speed` (x, TUYET DOI — nhu o «Toc do» cua CapCut: 0.8 = chay 0.8x) cho cac doan video cua track hinh CHINH. Ngay tren JSON, khong dung vao tep video.
+    Cac doan doi do dai (do dai tren timeline = do dai nguon / toc do), doan sau doi cho theo (khoang trong giu nguyen); chu / nhan dan / hieu ung / lop che
+    / video chong di theo hinh (cung ban do thoi gian voi tu can chinh). Doan da dung toc do nay thi bo qua → chay lai khong nhan doi.
+    -> dict(segments=so doan da doi, changed, added=giay timeline dai them (am = ngan lai))."""
+    speed = max(0.1, min(100.0, float(speed)))
+    idx = _index(data)
+    A, B, NL, n = [], [], [], 0
+    for seg, m, ts, te, ss, v in sorted(video_segments(data, idx), key=lambda x: x[2]):
+        if abs(v - speed) < 0.0005:
+            continue
+        a, b = int(round(ts * US)), int(round(te * US))
+        if b <= a or (A and a < B[-1]):
+            continue                                                             # doan chong len nhau tren cung track: bo qua doan sau (khong lam vo project)
+        A.append(a)
+        B.append(b)
+        NL.append(max(1, int(round((b - a) * v / speed))))
+        n += 1
+    if not n:
+        return dict(segments=0, changed=False, added=0.0)
+    tmap = TimeMap(A, B, NL)
+    for tr in data.get("tracks", []):
+        ty = tr.get("type")
+        if is_cover_track(tr):
+            _stretch_bar(data, idx, tr, tmap)
+        elif ty == "video":
+            _retime_video(data, idx, tr, tmap)
+        elif ty in TRACKS_MAP:
+            for s in tr.get("segments", []):
+                t = s["target_timerange"]
+                ns, ne = int(round(tmap(t["start"]))), int(round(tmap(t["start"] + t["duration"])))
+                t["start"], t["duration"] = ns, max(1, ne - ns)
+    old = int(data.get("duration") or 0)
+    end = 0
+    for tr in data.get("tracks", []):
+        for s in tr.get("segments", []):
+            end = max(end, s["target_timerange"]["start"] + s["target_timerange"]["duration"])
+    data["duration"] = max(end, 0)
+    return dict(segments=n, changed=True, added=(data["duration"] - old) / float(US))
+
+
 # ------------------------------------------------------------------ chay tren project that
 def _tc(t):
     t = max(0.0, t)

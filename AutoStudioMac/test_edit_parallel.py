@@ -77,6 +77,29 @@ class Pure(unittest.TestCase):
         self.assertEqual(P.plan(p, OPTS, "nvenc", cores=16, free=1 << 40), 4)
         self.assertEqual(P.plan(p, dict(OPTS, jobs=2), "cpu", cores=2), 2)                                              # ep so lenh (de thu)
 
+    def test_every_window_is_encoded_with_exactly_the_quality_of_the_single_command(self):
+        """Chat luong chon (Duoc de xuat / Cao nhat / Tuy chinh, H.264 / HEVC, moi bo ma hoa): lenh cua tung khoang co dung cac tham so ma hoa nhu lenh don."""
+        import tempfile
+        keys = ("-c:v", "-preset", "-crf", "-cq", "-qp", "-b:v", "-maxrate", "-bufsize", "-profile:v", "-pix_fmt", "-rc", "-global_quality", "-quality", "-g", "-bf", "-tag:v",
+                "-tune", "-rc-lookahead", "-spatial_aq", "-temporal_aq", "-look_ahead", "-usage", "-qmin", "-qmax", "-q:v")
+
+        def picked(cmd):
+            return [(x, cmd[i + 1]) for i, x in enumerate(cmd[:-1]) if x in keys]
+        p = self.proj(clips=[clip("/x/v.mp4", 0, 100)])
+        for quality in ("Được đề xuất", "Cao nhất", "Tùy chỉnh"):
+            for codec in ("H.264", "HEVC"):
+                for enc, label in (("cpu", "Chỉ CPU"), ("nvenc", "NVIDIA NVENC"), ("qsv", "Intel Quick Sync"), ("amf", "AMD AMF")):
+                    o = dict(OPTS, quality=quality, codec=codec if codec == "H.264" else "HEVC (H.265)", encoder=label)
+                    if quality == "Tùy chỉnh":
+                        o.update(bitrate=12, custom_mbps=12)
+                    with tempfile.TemporaryDirectory() as td:
+                        td = Path(td)
+                        full = R.build("ffmpeg", p, td, enc, td / "o.mp4", o)
+                        for k, win in enumerate(((0., 30.), (30., 60.), (60., 100.))):
+                            seg = R.build("ffmpeg", p, td, enc, td / "o.mp4", o, part="video", window=win, tag="_%d" % k)
+                            self.assertTrue(picked(full), (quality, codec, enc))
+                            self.assertEqual(picked(seg), picked(full), (quality, codec, enc, win))
+
     def test_clip_windows_cut_on_clip_edges_and_keep_every_clip_whole(self):
         cs = [clip("/c%d" % k, 0, 1.3 + k * .17) for k in range(11)]
         p = self.proj(clips=cs)

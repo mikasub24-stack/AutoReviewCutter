@@ -210,7 +210,7 @@ class App(tk.Tk):
         self.cfg = {"lang": "vi-VN", "voice": "", "rate": 1.0, "workers": 3, "trim": True, "sgap": "0.35", "gap": "0.8", "fmt": "mp3",
                     "folder": os.path.join(os.path.expanduser("~"), "Documents", appinfo.NAME), "name": "", "auto": True, "srt": "", "drafts": projects.default_drafts_dir(),
                     "project": "", "mode": "insert", "mingap": "0.05", "split": True, "subs": False, "srtfolder": "", "limit": "250",
-                    "pitch": 0.0, "pitchlink": True, "vfx_scene": "", "vfx_tone": "", "vol_tts": 100.0, "vol_src": 100.0, "db_tts": None, "db_src": None, "subfont": "", "subsize": "5", "minvspeed": "0.1", "alignlate": "0",
+                    "pitch": 0.0, "pitchlink": True, "vfx_scene": "", "vfx_tone": "", "vol_tts": 100.0, "vol_src": 100.0, "db_tts": None, "db_src": None, "vspeed": 1.0, "subfont": "", "subsize": "5", "minvspeed": "0.1", "alignlate": "0",
                     "ptab": "srt", "xlmode": "", "covertype": "blur", "looks": None, "look": "", "subx": "0.00", "suby": "-0.80", "cover": None,
                     "update_auto": True, "update_url": "", "update_asked": "", "ttsmode": "sami"}
         self.load_cfg()
@@ -545,12 +545,14 @@ class App(tk.Tk):
         r.pack(fill="x", pady=(8, 0))
         label(r, "Video gốc", TEXT, FONTB, width=15, anchor="w").pack(side="left")
         label(r, "Tốc độ", MUTED).pack(side="left")
-        label(r, "1.00", DIM).pack(side="left", padx=(6, 14))
+        self.v_vspd = tk.StringVar(value=("%.2f" % self.vspeed_cfg()))
+        self.step_entry(r, self.v_vspd, 0.05, 0.1, 4.0, "%.2f").pack(side="left", padx=(6, 14))
         label(r, "Vol (dB)", MUTED).pack(side="left")
         self.v_sdb = tk.StringVar(value=self.db_cfg("db_src"))
         self.step_entry(r, self.v_sdb, 0.5, -60, 15.9, "%.1f").pack(side="left", padx=(6, 14))
         label(p, "Giống bảng chỉnh của CapCut: Tốc độ + Vol (dB) đặt thẳng lên từng clip giọng đọc, «Đổi cao độ» = “Thay đổi cao độ âm thanh”. Gõ số hoặc bấm ↑ ↓ trong ô. "
-                 "Video gốc: 0 = giữ nguyên, -60 = tắt tiếng gốc (chỉ áp khi «Chèn vào project đã chọn»; tốc độ video không đổi).",
+                 "Video gốc (chỉ áp khi «Chèn vào project đã chọn» hoặc «Tự căn → Edit video»): Vol 0 = giữ nguyên, -60 = tắt tiếng gốc. Tốc độ 1.00 = không đụng tới video; khác 1.00 (0.10–4.00) = ĐẶT thẳng lên clip video "
+                 "như ô «Tốc độ» của CapCut, giọng đọc + phụ đề tự dời theo (SRT là mốc của video GỐC, 0.80 → mỗi mốc dài ra 1.25 lần).",
               MUTED, FONTS, wraplength=980, justify="left").pack(anchor="w", pady=(6, 0))
         r = tk.Frame(p, bg=PANEL)
         r.pack(fill="x", pady=(12, 0))
@@ -1302,6 +1304,17 @@ class App(tk.Tk):
         """O so kieu CapCut: go so, hoac bam NUT mui ten len / xuong (giu = lap) / phim ↑ ↓ de tang giam `step` (gioi han lo..hi). Chua nhap duoc thi giu so cu."""
         return RF.RStep(parent, var, step, lo, hi, fmt, width=6)
 
+    def vspeed_cfg(self):
+        try:
+            return max(0.1, min(4.0, float(str(self.cfg.get("vspeed", 1.0)).replace(",", "."))))
+        except (TypeError, ValueError):
+            return 1.0
+
+    def video_speed(self):
+        """Tốc độ video gốc (x) từ ô «Video gốc → Tốc độ»; 1.0 = không đổi."""
+        v = fnum(self.v_vspd, 1.0, 0.1, 4.0)
+        return 1.0 if abs(v - 1.0) < 0.005 else v
+
     def audio_params(self):
         """(toc do clip, dB giong, dB video) da lam sach tu 3 o nhap."""
         return fnum(self.v_rate, 1.0, 0.5, 2.5), fnum(self.v_adb, 0.0, -60.0, 15.9), fnum(self.v_sdb, 0.0, -60.0, 15.9)
@@ -1538,7 +1551,7 @@ class App(tk.Tk):
             self.cfg.update(lang=self._lang_by_name.get(self.v_lang.get(), "vi-VN"), voice=self.cur_voice() or self.cfg.get("voice", ""), rate=self.audio_params()[0], pitch=0.0, pitchlink=bool(self.v_plink.get()), vfx_scene=self.vfx_key("scene"), vfx_tone=self.vfx_key("tone"),
                             trim=bool(self.v_trim.get()), sgap=self.v_sgap.get(), gap=self.v_gap.get(), fmt=self.v_fmt.get(),
                             folder=self.v_folder.get(), name=self.v_name.get(), auto=bool(self.v_auto.get()), srt=self.v_srt.get(), mode=self.v_mode.get(),
-                            db_tts="%.1f" % self.audio_params()[1], db_src="%.1f" % self.audio_params()[2], split=bool(self.v_split.get()), subs=self.v_xl.get() in ("both", "text"), xlmode=self.v_xl.get(), srtfolder=self.v_sfolder.get(),
+                            db_tts="%.1f" % self.audio_params()[1], db_src="%.1f" % self.audio_params()[2], vspeed=self.video_speed(), split=bool(self.v_split.get()), subs=self.v_xl.get() in ("both", "text"), xlmode=self.v_xl.get(), srtfolder=self.v_sfolder.get(),
                             ttsmode=self.tts_mode_key(), duo=self.duo_on(), duo_main=self.duo_spec("main"), duo_nam=self.duo_spec("nam"), duo_nu=self.duo_spec("nu"),
                             subfont=m or "", subsize=self.v_subsize.get(), minvspeed=self.v_minv.get(), alignlate=self.v_late.get(),
                             ptab=self.v_ptab.get(), look=self.v_look.get(), looks=self.tiles.looks, subx="%.4f" % self.pos_n["x"], suby="%.4f" % self.pos_n["y"], cover=self.cover_dict(), covertype=self.v_ctype.get())
@@ -2309,6 +2322,11 @@ class App(tk.Tk):
                         return
         elif want_audio and not self.voice_ready():
             return
+        vs = self.video_speed() if mode in ("insert", "edit") else 1.0                        # toc do video goc (1.0 = khong doi)
+        if vs != 1.0:
+            cues = [dict(c, start=c["start"] / vs, end=c["end"] / vs) for c in cues]          # SRT la moc cua video GOC → moc tren video da doi toc do
+        elif self.video_speed() != 1.0:
+            self.log("Tốc độ video gốc chỉ áp khi «Chèn vào project đã chọn» hoặc «Tự căn → Edit video» — lần này bỏ qua.")
         proj = self.sel_proj
         if mode == "insert":
             if not proj:
@@ -2382,7 +2400,7 @@ class App(tk.Tk):
                 srt_norm = write_sub_srt(tmpd)
                 job.prog(30, "Đang chèn phụ đề vào project CapCut…")
                 if mode == "insert":
-                    projects.insert_audio(proj, [], appinfo.TRACK, srt_norm, True, job.log, sub_style, issues=issues)
+                    projects.insert_audio(proj, [], appinfo.TRACK, srt_norm, True, job.log, sub_style, issues=issues, vspeed=vs if vs != 1.0 else None)
                     msg = "Đã thêm %d dòng phụ đề vào project '%s' (không có giọng đọc). Video giữ nguyên.%s" % (len(cues), proj["name"], cover_note())
                 else:
                     pth = projects.create_project(drafts, srt_name + " phụ đề", [], srt_norm, True, log=job.log, sub=sub_style, issues=issues)
@@ -2399,8 +2417,12 @@ class App(tk.Tk):
                 if mode == "edit":
                     job.prog(2, "Đang kiểm tra video gốc và mốc SRT…")
                     media = local_align.probe(source)
-                    local_align.check_cues(cues, media["dur"])
-                    o["local_layout"] = lambda placements: local_align.plan(placements, media["dur"], local_min, local_late)
+                    sdur = media["dur"] / vs                                           # do dai video SAU khi doi toc do
+                    local_align.check_cues(cues, sdur)
+                    lmin = min(.95, max(local_min, .1 / vs)) if vs < 1.0 else local_min     # toc do thuc (he so keo x toc do) khong duoi 0.1x
+                    o["local_layout"] = lambda placements: local_align.plan(placements, sdur, lmin, local_late)
+                    if vs != 1.0:
+                        job.log("Tốc độ video gốc %.2fx: mốc SRT chia %.2f, video sau khi đổi dài %.1f giây." % (vs, vs, sdur))
                 if spk is not None:
                     job.log("Lồng tiếng hai người: " + speakers.summary(spk))
                 r = jobs.run_srt(job.engine, cues, vmain or c["voice"], c["rate"], out_dir, base, o, job.prog, job.cancel, None)
@@ -2424,7 +2446,7 @@ class App(tk.Tk):
                 job.prog(99, "Đang chèn vào project CapCut…")
                 if mode == "insert":
                     rep = {}
-                    projects.insert_audio(proj, pieces, appinfo.TRACK, srt_norm, subs, job.log, sub_style, vfx=c.get("vfx"), tvol=vol_t, svol=vol_s, issues=issues, stats=rep)
+                    projects.insert_audio(proj, pieces, appinfo.TRACK, srt_norm, subs, job.log, sub_style, vfx=c.get("vfx"), tvol=vol_t, svol=vol_s, issues=issues, stats=rep, vspeed=vs if vs != 1.0 else None)
                     msg += "\nĐã chèn vào project '%s'. Mở CapCut → project này → thấy track '%s'. KHÔNG xóa thư mục: %s" % (proj["name"], appinfo.TRACK, r["dir"])
                     if rep.get("tracks"):
                         msg += "\nProject đã có giọng/phụ đề chèn lần trước → đã THAY bằng bản mới (%d track cũ được bỏ), không bị ghi 2 lần." % rep["tracks"]
@@ -2436,14 +2458,16 @@ class App(tk.Tk):
                     msg += "\nĐã tạo project mới: %s. KHÔNG xóa thư mục: %s" % (os.path.basename(pth), r["dir"])
             if mode == "edit":
                 timing = r["local"]
-                picture, info = local_align.finish(source, media, timing, r["dir"], job.prog, job.cancel)
+                picture, info = local_align.finish(source, media, timing, r["dir"], job.prog, job.cancel, speed=vs)
                 draft = local_align.write_draft(r["dir"], picture, info, r["mix"], timing["voice_end"],
                                                 timing["cues"] if xl == "both" else [], projects.db_to_vol(db_s), vol_t,
                                                 pieces=[q for q in r["placements"] if q.get("file")] or None, style=edit_text,
-                                                voice_name=voice_label)
+                                                voice_name=voice_label, speed=vs if not timing["stretched"] else 1.0)     # co keo hinh thi toc do da nam trong tep hinh moi
                 job.prog(99, "Đang mở bản dựng trong Edit…")
                 job.call(lambda: self.open_local_draft(draft))
                 msg += "\nĐã căn %d đoạn hình; câu đọc không đè nhau. Video gốc giữ nguyên.\nBản dựng: %s" % (timing["stretched"], draft)
+                if vs != 1.0:
+                    msg += "\nTốc độ video %.2fx %s." % (vs, "đã nằm trong hình đã căn" if timing["stretched"] else "đặt trên clip trong Edit (sửa lại được ở ô Tốc độ của clip)")
                 if timing["pushed"]:
                     msg += "\n⚠ %d câu phải lùi thêm do chạm giới hạn làm chậm." % timing["pushed"]
             if mode in ("none", "edit") and c.get("vfx"):
