@@ -16,7 +16,7 @@ test('cấu hình đóng gói macOS: dmg + zip cho chip M và Intel, ffmpeg đi 
   assert.ok(mac.extraResources.some(r => r.from === 'build/ffmpeg/${arch}' && r.to === 'ffmpeg' && r.filter.includes('ffmpeg') && r.filter.includes('ffprobe')));
   assert.ok(fs.existsSync(path.join(root, mac.icon)));
   assert.equal(pkg.build.afterPack, 'tools/mac-after-pack.cjs');
-  assert.equal(pkg.build.win.target, 'portable', 'bản Windows giữ nguyên');
+  assert.equal(pkg.build.win.target, 'nsis', 'bản Windows là bộ cài nsis (đã đổi từ portable)');
   assert.match(pkg.scripts['dist:mac'], /--mac dmg zip --arm64 --x64/);
   assert.ok(pkg.build.files.includes('src/**/*'));
 });
