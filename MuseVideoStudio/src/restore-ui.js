@@ -71,7 +71,9 @@
     const t = P.themeOf(theme), text = P.text(t, lang());
     $('restoreHint').textContent = text.hint;
     $('restorePlace').placeholder = text.placeholder;
-    $('restorePlaceLabel').textContent = tr('Mô tả nơi chốn (không bắt buộc nếu đã có ảnh)', 'Describe the place (optional if you chose a photo)');
+    $('restorePlaceLabel').textContent = t.meal
+      ? tr('Mô tả bàn ăn và món ăn (không bắt buộc nếu đã có ảnh)', 'Describe the table and the food (optional if you chose a photo)')
+      : tr('Mô tả nơi chốn (không bắt buộc nếu đã có ảnh)', 'Describe the place (optional if you chose a photo)');
     const person = $('restorePerson');
     if (t.person) { person.checked = true; person.disabled = true; } else { person.disabled = false; person.checked = saved.person !== false; }
     $('restorePersonDesc').placeholder = P.personFor(t, $('restoreWho').value);
@@ -80,6 +82,12 @@
     $('restoreFacelessLine').hidden = !person.checked;
     const camera = $('restoreCamera');
     if (t.forceVaried) { camera.value = 'varied'; camera.disabled = true; } else { camera.disabled = false; camera.value = saved.camera === 'fixed' ? 'fixed' : 'varied'; }
+    // Mukbang: «xen kẽ» nghĩa là trung cảnh và cận miếng ăn (không có cảnh «ngoài xa · trong cố định» của dọn nhà).
+    const [optVaried, optFixed] = camera.options;
+    if (optVaried && optFixed) {
+      optVaried.textContent = t.meal ? tr('Xen kẽ trung cảnh và cận miếng ăn (cứ 3 cảnh cắt một lần)', 'Alternate medium shot and close-up of the bite (a cut every 3 scenes)') : tr('Ngoài xa · trong cố định (khuyên dùng)', 'Wide outside · fixed inside (recommended)');
+      optFixed.textContent = t.meal ? tr('Cố định một góc trung cảnh (khuyên dùng, giống nhau nhất)', 'One fixed medium shot (recommended, most consistent)') : tr('Cố định một góc (giống nhau nhất)', 'One fixed angle (most consistent)');
+    }
     $('restoreCustomLabel').hidden = t.id !== 'custom';
   }
   // Số tài khoản chạy song song thật sự (chế độ «Lần lượt» chỉ dùng 1).

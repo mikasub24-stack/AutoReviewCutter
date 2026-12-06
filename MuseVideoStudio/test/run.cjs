@@ -22,6 +22,7 @@ require('./mac-support.test.cjs');
 require('./mac-build.test.cjs');
 require('./story-service.test.cjs');
 require('./restore-plan.test.cjs');
+require('./mukbang-plan.test.cjs');
 require('./restore-render.test.cjs');
 require('./wild-plan.test.cjs');
 require('./wild-write.test.cjs');

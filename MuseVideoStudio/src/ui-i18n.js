@@ -919,6 +919,8 @@ Bước nào cũng cần prompt ảnh.|Every step needs an image prompt.
 ⚠ Prompt ảnh quá ngắn, dễ ra ảnh sai. Mô tả rõ vật gì, ở đâu, tay đang làm gì.|⚠ Image prompt too short; the picture may come out wrong. Say what object, where, and what the hands are doing.
 Dọn nhà · Sinh tồn|House cleanup · Survival
 Dọn nhà · Sinh tồn · Phục hồi|House cleanup · Survival · Restoration
+Dọn nhà · Sinh tồn · Mukbang|House cleanup · Survival · Mukbang
+Dọn nhà · Sinh tồn · Phục hồi · Mukbang|House cleanup · Survival · Restoration · Mukbang
 Động vật hoang dã|Wildlife
 Gõ tên con vật → tự viết kịch bản, quay, thuyết minh và dựng phim|Type an animal name → the tool writes, films, narrates and edits the movie
 Làm phim mới|New movie

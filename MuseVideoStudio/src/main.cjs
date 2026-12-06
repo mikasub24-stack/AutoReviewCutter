@@ -2021,7 +2021,7 @@ app.whenReady().then(async () => {
       if(!await exists(after))after=await extractLastFrame({ffmpeg:settings.ffmpeg,clip:last.output,out:path.join(restoreFolder(settings.output,storyId),'thumb-sau.png')});
       const old=queue.jobs.find(j=>j.kind==='restore'&&j.storyId===storyId&&j.phase==='image'&&j.number===restorePlan.THUMB_NUMBER);
       if(old)await queue.remove(old.id);
-      await queue.add([{kind:'restore',storyId,phase:'image',number:restorePlan.THUMB_NUMBER,title:'Thumbnail 16:9',prompt:restorePlan.thumbnailPrompt({title:meta.name,lang:settings.language==='en'?'en':'vi'}),references:[before,after],refList:[{file:before},{file:after}],needs:[]}]);
+      await queue.add([{kind:'restore',storyId,phase:'image',number:restorePlan.THUMB_NUMBER,title:'Thumbnail 16:9',prompt:restorePlan.thumbnailPrompt({title:meta.name,lang:settings.language==='en'?'en':'vi',meal:Boolean(restorePlan.themeOf(meta.theme).meal)}),references:[before,after],refList:[{file:before},{file:after}],needs:[]}]);
       await save();notify();
       await handlers.start({kind:'restore'});
       return snapshot();

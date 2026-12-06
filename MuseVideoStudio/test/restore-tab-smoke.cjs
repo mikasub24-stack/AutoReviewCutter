@@ -60,10 +60,10 @@ const http = require('http'), fs = require('fs/promises'), path = require('path'
     await page.waitForSelector('#restoreBody', { state: 'visible' });
     assert.equal(await page.locator('#restoreLock').isVisible(), false);
 
-    // Chủ đề: «cả ngôi nhà» đứng đầu và được chọn sẵn; có đủ 14 chủ đề (5 kiểu xây bếp nằm trước «Chủ đề khác»).
+    // Chủ đề: «cả ngôi nhà» đứng đầu và được chọn sẵn; có đủ 16 chủ đề (5 kiểu xây bếp rồi 2 kiểu mukbang nằm trước «Chủ đề khác»).
     const chips = await page.$$eval('#restoreTheme .chip', els => els.map(e => [e.dataset.theme, e.getAttribute('aria-pressed')]));
-    assert.equal(chips.length, 14);
-    assert.deepEqual(chips.map(c => c[0]).slice(-6), ['stove_clay', 'stove_brick', 'stove_ring', 'stove_oven', 'stove_stone', 'custom']);
+    assert.equal(chips.length, 16);
+    assert.deepEqual(chips.map(c => c[0]).slice(-8), ['stove_clay', 'stove_brick', 'stove_ring', 'stove_oven', 'stove_stone', 'mukbang_one', 'mukbang_feast', 'custom']);
     assert.deepEqual(chips[0], ['house_full', 'true']);
     assert.match(await page.locator('#restoreHint').textContent(), /TOÀN CẢNH/);
     // Nhà đi từ ngoài vào trong: không cho cố định một góc.
@@ -323,6 +323,45 @@ const http = require('http'), fs = require('fs/promises'), path = require('path'
     await page.selectOption('#restoreAspect', '16:9');
     await page.selectOption('#restoreMinutes', '10');
 
+    // Mukbang: chọn là tự đặt 5 phút (bàn tiệc 8 phút), người luôn có, mặc định cố định một góc; nhãn góc quay và nhãn mô tả đổi theo bữa ăn.
+    await page.evaluate(() => { document.getElementById('restoreMore').open = true; });
+    await page.click('#restoreTheme [data-theme="mukbang_one"]');
+    assert.equal(await page.locator('#restoreMinutes').inputValue(), '5', 'mukbang một món: 5 phút');
+    assert.equal(await page.locator('#restorePerson').isChecked(), true);
+    assert.equal(await page.locator('#restorePerson').isDisabled(), true, 'mukbang: luôn có người ăn');
+    assert.equal(await page.locator('#restoreCamera').inputValue(), 'fixed', 'mukbang: mặc định cố định một góc');
+    assert.equal(await page.locator('#restoreCamera').isDisabled(), false);
+    assert.deepEqual(await page.$$eval('#restoreCamera option', els => els.map(e => e.textContent)), ['Xen kẽ trung cảnh và cận miếng ăn (cứ 3 cảnh cắt một lần)', 'Cố định một góc trung cảnh (khuyên dùng, giống nhau nhất)']);
+    assert.match(await page.locator('#restorePlaceLabel').textContent(), /Mô tả bàn ăn và món ăn/);
+    assert.match(await page.locator('#restoreHint').textContent(), /ngồi vào bàn → miếng đầu tiên .* đĩa sạch bóng/);
+    assert.match(await page.locator('#restoreHint').textContent(), /tiếng nhai, tiếng đũa/);
+    assert.match(await page.locator('#restorePlace').getAttribute('placeholder'), /tô mì cay/);
+    assert.match(await page.locator('#restoreCount').textContent(), /38 cảnh × 8 giây/);
+    assert.match(await page.locator('#restorePersonDesc').getAttribute('placeholder'), /woman .* cream-colored top/);
+    await page.click('#restoreTheme [data-theme="mukbang_feast"]');
+    assert.equal(await page.locator('#restoreMinutes').inputValue(), '8', 'bàn tiệc: 8 phút');
+    assert.match(await page.locator('#restoreCount').textContent(), /60 cảnh × 8 giây/);
+    await page.click('#restoreTheme [data-theme="mukbang_one"]');
+    await page.selectOption('#restoreMinutes', '2');
+    await page.fill('#restorePlace', 'bàn gỗ sáng, tô phở bò, đũa tre');
+    await page.fill('#restoreName', 'Ăn phở bò');
+    await page.click('#restoreCreate');
+    await page.waitForFunction(() => window.calls.filter(c => c.name === 'restoreCreate').at(-1).data.meta.theme === 'mukbang_one');
+    const mk = (await calls('restoreCreate')).at(-1).data;
+    const mkClips = mk.jobs.filter(j => j.phase === 'clip');
+    assert.equal(mkClips.length, 15, '2 phút = 15 cảnh, mỗi bước một cảnh');
+    assert.ok(mkClips.every(j => /^MEAL SCENE \(identical in every clip\): bàn gỗ sáng, tô phở bò, đũa tre\.$/m.test(j.prompt) && /sounds of eating/.test(j.prompt) && !/hard hat|time-lapse/.test(j.prompt)), 'mọi cảnh là cảnh ăn');
+    assert.ok(mkClips.every(j => /woman/.test(j.prompt)), 'mặc định người nữ');
+    assert.equal(mk.meta.name, 'Ăn phở bò');
+    assert.match(mk.idBase, /^An-pho-bo/);
+    assert.equal(mk.meta.theme, 'mukbang_one');
+    await page.evaluate(() => { window.s.jobs.length = 0; window.s.restore.stories = {}; window.push(); });
+    await page.click('#restoreTheme [data-theme="house_full"]');
+    await page.selectOption('#restoreMinutes', '10');
+    assert.equal(await page.locator('#restoreCamera').isDisabled(), true, 'về nhà: lại ép xen kẽ góc');
+    assert.deepEqual(await page.$$eval('#restoreCamera option', els => els.map(e => e.textContent)), ['Ngoài xa · trong cố định (khuyên dùng)', 'Cố định một góc (giống nhau nhất)'], 'nhãn góc quay trả về như cũ');
+    assert.match(await page.locator('#restorePlaceLabel').textContent(), /Mô tả nơi chốn/);
+
     // Bố cục gọn: các ô chọn nằm cùng hàng (không mỗi ô một hàng dài), và khung nhập tự thu gọn khi bắt đầu chạy.
     const box = id => page.locator(id).evaluate(e => { const r = e.closest('label').getBoundingClientRect(); return { y: Math.round(r.top), w: Math.round(r.width) }; });
     const [bMin, bProv, bWho] = [await box('#restoreMinutes'), await box('#restoreProvider'), await box('#restoreWho')];
@@ -360,6 +399,13 @@ const http = require('http'), fs = require('fs/promises'), path = require('path'
     assert.match(await page.locator('#restoreCount').textContent(), /\d+ scenes × \d+ s/);
     assert.match(await page.locator('#restoreCreate').textContent(), /Create and run automatically/);
     assert.match(await page.locator('#restoreFacelessLine').textContent(), /Hide the face/);
+    assert.match(await page.locator('#navRestore').textContent(), /Mukbang/);
+    await page.click('#restoreTheme [data-theme="mukbang_feast"]');
+    assert.match(await page.locator('#restoreTheme [data-theme="mukbang_feast"]').textContent(), /^Mukbang · feast table/);
+    assert.match(await page.locator('#restoreHint').textContent(), /sounds of chewing and chopsticks are kept/);
+    assert.match(await page.locator('#restorePlaceLabel').textContent(), /Describe the table and the food/);
+    assert.deepEqual(await page.$$eval('#restoreCamera option', els => els.map(e => e.textContent)), ['Alternate medium shot and close-up of the bite (a cut every 3 scenes)', 'One fixed medium shot (recommended, most consistent)']);
+    assert.match(await page.locator('#restoreCount').textContent(), /60 scenes × 8 s/);
     assert.equal(errors.length, 0, errors.join('\n'));
     console.log('restore tab smoke ok');
   } finally { await browser.close(); server.close(); }

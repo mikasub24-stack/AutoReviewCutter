@@ -27,9 +27,12 @@
   const FACELESS = 'The person is always filmed from behind, from a distance or from the side, or only the hands and the body are shown; the face is never shown clearly and never in close-up.';
   const SAFE_RETRY_1 = 'SAFETY REWRITE: keep any person very small and far away or seen only from behind; no face, no portrait, no resemblance to any real person; focus the whole shot on the work, the tools and the changing place.';
   const SAFE_RETRY_2 = 'SAFETY REWRITE: no person is visible in this clip at all, not even hands or a silhouette. The work progresses step by step in smooth motion: tools, materials and the place change in front of the camera. No faces, no characters, no logos.';
+  const SAFE_RETRY_MEAL_1 = 'SAFETY REWRITE: show only the lower half of the face (the nose down to the chin and the mouth), the hands and the food; no whole face, no portrait, no resemblance to any real person; focus the whole shot on the food, the plates and the eating.';
+  const SAFE_RETRY_MEAL_2 = 'SAFETY REWRITE: no face and no person is visible at all: only the hands and the food on the table, with the sounds of eating. The food is eaten step by step in smooth motion. No faces, no characters, no logos.';
   // Lỗi Muse kiểu «bị chặn» (chính sách nội dung) khác lỗi mạng: thử lại y nguyên thì vẫn bị chặn, phải đổi prompt.
   const POLICY_ERROR = /polic|blocked|block(ed)? by|violat|not allowed|prohibit|can'?t (create|generate|make)|unable to (create|generate)|refus|public figure|celebrit|likeness|real people|real person|safety|inappropriate|sensitive|trademark|copyright|chính sách|vi phạm|từ chối|bị chặn|không thể tạo|không được phép|nhạy cảm|người nổi tiếng|người thật|bản quyền/i;
   const DEFAULT_LIGHT = 'soft natural daylight, the same time of day and the same weather in every clip';
+  const DEFAULT_LIGHT_MEAL = 'soft, even, warm indoor light that looks exactly the same in every clip';
   const SURVIVOR = 'a 35-year-old man with tanned skin, short dark brown hair, brown eyes, a short neat dark beard and an ordinary friendly face, wearing a green work jacket, brown cargo trousers, black boots and a grey beanie';
   const WORKER = 'a 30-year-old man with lightly tanned skin, short black hair, brown eyes, a clean-shaven ordinary friendly face, wearing a grey work shirt, blue jeans, brown work gloves, black boots and a yellow hard hat';
   // Người trong video: mặc định NỮ trẻ (người dùng chọn nữ nhưng bản cũ luôn ra nam). Chỉ mô tả người trưởng thành, quần áo lao động kín đáo.
@@ -40,11 +43,21 @@
   // Mô tả mặc định chỉ dùng khi ảnh không có người (ảnh chỉ có nơi chốn).
   const PHOTO_FIRST = 'the person already shown in the attached photo, kept exactly as in that photo (same face, hairstyle, hair color, skin tone, apparent age, gender, body shape and the very same clothes, hat and gloves: never change, add or remove any garment). Only if the attached photo shows no person at all, the person is ';
   const withPhoto = (config, photo) => (!photo || !config.person || config.who === 'photo' || config.personTyped) ? config : { ...config, personDesc: PHOTO_FIRST + config.personDesc };
+  // ---- Mukbang: người ngồi ăn trước máy quay, cảnh nối bằng khung cuối, đĩa thức ăn vơi dần; giữ tiếng nhai, tiếng đũa.
+  const DINER_F = 'a 27-year-old woman with fair light skin, long straight black hair worn loose, brown eyes and a pretty, youthful, friendly natural face, wearing a simple fitted cream-colored top';
+  const DINER_M = 'a 28-year-old man with lightly tanned skin, short neat black hair, brown eyes and a clean-shaven, friendly, ordinary face, wearing a simple fitted dark grey t-shirt';
+  const NO_SPEECH_MEAL = 'Audio: only the close, natural sounds of eating (chewing, crunching, slurping, chopsticks or cutlery touching the bowl and the plate, a drink being poured or sipped, light breathing); no speech, no dialogue, no singing, no narration, no music.';
+  const LOCKED_MEAL = 'LOCKED - these never change unless the current step is working on them: the table, the mat or tablecloth, the plates, bowls, glasses and sauces, the background, the light, and the person\'s face, hair and clothes; the food keeps exactly the same kind, color and look, and only HOW MUCH of it is left changes.';
+  const EATING = 'Eating: it must look like a real person really eating. The person takes real, natural bites, chews with the mouth closed, swallows, and food leaves the plate only by being lifted to the mouth with chopsticks, a fork, a spoon or the hands. The amount of food goes down gradually from clip to clip, never instantly and never by magic; no food appears from nowhere, the person never eats the plate, the bowl, the utensils or the table, and the hands and utensils keep a natural shape (five fingers on each hand).';
+  const FACELESS_MEAL = 'Only the lower half of the face (the nose down to the chin and the mouth), the hands and the food are shown; the eyes are never shown and the camera never frames the whole face.';
+  const MEAL_FIXED = 'a medium shot from the front of the table at eye level that shows the person from the chest up, the hands and the food in front of them, all clearly visible';
+  const MEAL_CLOSE = 'a closer, still shot of the mouth, the hands with the chopsticks or fork, and the food, so that the bite and the chewing are clearly readable';
+  const MEAL_HOLD = 'No zoom, no push-in, no pan, no tilt, no orbit and no handheld shake during the shot.';
   const WHO = ['female', 'male', 'photo'];
   // Người mặc định theo chủ đề và lựa chọn nữ / nam / giống ảnh gốc.
   const personFor = (theme, who) => {
     const t = typeof theme === 'string' ? themeOf(theme) : theme, survivor = t.personDefault === SURVIVOR;
-    return who === 'photo' ? PHOTO_PERSON : who === 'male' ? t.personDefault : survivor ? SURVIVOR_F : WORKER_F;
+    return who === 'photo' ? PHOTO_PERSON : who === 'male' ? t.personDefault : t.personFemale || (survivor ? SURVIVOR_F : WORKER_F);
   };
 
   // Cảnh quay bếp: gần hơn cảnh sinh tồn thường (thấy rõ tay làm gạch, đất, vữa), vẫn thấy cả cái bếp và cả người.
@@ -401,6 +414,54 @@
       ]
     },
     {
+      id: 'mukbang_one', label: 'Mukbang · ăn một món (đĩa vơi dần đến sạch bóng)', hint: 'Ảnh gốc: người ngồi trước bàn có món ăn còn nguyên, chụp rõ người, bàn và món (hoặc để Muse tạo từ mô tả). Video đi đúng thứ tự: ngồi vào bàn → miếng đầu tiên → ăn đều tay, đĩa vơi dần → những miếng cuối → đĩa sạch bóng. Giữ tiếng nhai, tiếng đũa. Bật «Không lộ mặt» thì chỉ quay nửa mặt dưới, tay và món ăn (Muse ít từ chối hơn). Gợi ý 5 phút.', person: true, personDefault: DINER_M, personFemale: DINER_F, meal: true, defaultCamera: 'fixed', defaultMinutes: 5,
+      weights: [0, 0, 1, 1, 2, 2, 1, 2, 2, 2, 1, 2, 2, 0, 0], eaten: [0, 0, 4, 10, 24, 34, 34, 44, 52, 64, 68, 86, 94, 100, 100],
+      place: 'a clean wooden dining table in a bright, tidy room with a plain wall behind it, with one large serving of a delicious, freshly cooked hot dish in front of the seated person, a glass of water and a small bowl of dipping sauce on the table',
+      placeholder: 'Ví dụ: bàn gỗ sáng, tô mì cay Hàn Quốc nhiều topping, đĩa kim chi, đũa kim loại, cốc nước lọc; hoặc: nồi lẩu nhỏ, đĩa thịt bò và rau',
+      base: 'the dish is freshly served, full, untouched and steaming, and the plate and the table around it are clean and tidy',
+      steps: [
+        ['Ngồi vào bàn', 'sits down at the table in front of the full, untouched, steaming dish, smiles warmly at the camera and looks over the food with delight'],
+        ['Chuẩn bị ăn', 'picks up the chopsticks or the fork, leans slightly toward the food, breathes in its smell with a pleased face and gets ready to eat'],
+        ['Miếng đầu tiên', 'takes the very first bite of the food and chews slowly with bright, delighted eyes; the food on the plate is only a little less than before'],
+        ['Nhai và thưởng thức', 'chews and swallows with a clearly delicious expression, nods happily, then picks up the next bite'],
+        ['Ăn đều tay', 'eats bite after bite at a steady, relaxed rhythm; the amount of food on the plate is now clearly smaller'],
+        ['Miếng lớn', 'takes a big, generous bite and chews happily with full cheeks and a satisfied expression'],
+        ['Uống nước', 'puts the utensil down for a moment, drinks from the glass, wipes the mouth lightly with a napkin and smiles'],
+        ['Chấm nước sốt', 'dips or mixes the food in the sauce on the table and eats the next bite, showing with the face how tasty it is'],
+        ['Ăn được một nửa', 'keeps eating at a good pace; about half of the food is now gone and the plate looks half empty'],
+        ['Phần lớn tiếp theo', 'picks up a bigger portion with the utensil and eats it with obvious enjoyment'],
+        ['Ăn chậm lại', 'slows down a little, chews, lets out a happy sigh and glances at the camera while still eating'],
+        ['Còn ít', 'keeps eating the remaining food and gathers the last pieces together; only a small amount is left'],
+        ['Những miếng cuối', 'eats the last bites with a pleased expression; the plate is almost empty'],
+        ['Miếng cuối cùng', 'swallows the very last bite, puts the chopsticks or fork down and takes a long drink with a satisfied smile'],
+        ['Đĩa sạch bóng', 'sits back relaxed and happy, with a clean empty plate in front, rubs the stomach gently and smiles at the camera, calm and still']
+      ]
+    },
+    {
+      id: 'mukbang_feast', label: 'Mukbang · bàn tiệc nhiều món (ăn lần lượt từng món)', hint: 'Ảnh gốc: người ngồi trước bàn đầy nhiều món còn nguyên (khoảng 3–5 món), chụp rõ người và cả bàn. Video ăn lần lượt từng món: món nào ăn xong thì đĩa trống và được đẩy sang bên, cuối cùng cả bàn sạch bóng. Giữ tiếng nhai, tiếng đũa. Bật «Không lộ mặt» thì chỉ quay nửa mặt dưới, tay và món ăn (Muse ít từ chối hơn). Gợi ý 8 phút.', person: true, personDefault: DINER_M, personFemale: DINER_F, meal: true, defaultCamera: 'fixed', defaultMinutes: 8,
+      weights: [0, 1, 2, 1, 0, 1, 2, 1, 1, 1, 1, 1, 1, 0, 0], eaten: [0, 3, 18, 25, 25, 28, 44, 50, 50, 60, 75, 88, 100, 100, 100],
+      place: 'a large clean wooden dining table in a bright, tidy room with a plain wall behind it, covered with several different delicious, freshly cooked dishes in separate plates and bowls, a glass of water and a small bowl of dipping sauce, with the person seated in front of them',
+      placeholder: 'Ví dụ: bàn gỗ lớn có 4 món: gà rán, mì xào, tôm chiên giòn, salad; thêm cốc nước cam và bát nước chấm',
+      base: 'all the dishes are freshly served, full, untouched and steaming, and the table around them is clean and tidy',
+      steps: [
+        ['Bàn tiệc đầy món', 'sits down at the table full of several different dishes, smiles at the camera and looks over all the food with delight'],
+        ['Món thứ nhất, miếng đầu', 'picks up the utensils and takes the first bite of the dish nearest to them, chewing with delighted eyes'],
+        ['Thưởng thức món thứ nhất', 'enjoys the first dish bite after bite; the first dish is clearly getting smaller while the other dishes stay untouched'],
+        ['Xong món thứ nhất', 'finishes the first dish; its plate is empty and is moved a little aside, and the other dishes are still full'],
+        ['Uống nước', 'drinks from the glass, wipes the mouth lightly with a napkin and smiles'],
+        ['Món thứ hai, miếng đầu', 'pulls the second dish closer and takes the first bite of it with a surprised, happy face'],
+        ['Thưởng thức món thứ hai', 'eats the second dish bite after bite at a relaxed pace; the second dish is clearly getting smaller'],
+        ['Xong món thứ hai', 'finishes the second dish; its plate is empty and is moved aside'],
+        ['Chấm nước sốt', 'dips a piece of food in the sauce and eats it, showing with the face how tasty it is'],
+        ['Món thứ ba', 'pulls the third dish closer and eats it with a big, generous bite and a satisfied expression'],
+        ['Xong món thứ ba', 'finishes the third dish; its plate is empty and only the last dish is still left with food on the table'],
+        ['Món cuối cùng', 'turns to the last dish on the table and eats it with obvious enjoyment'],
+        ['Những miếng cuối', 'eats the last bites of the last dish with a happy sigh'],
+        ['Uống để kết thúc', 'puts the utensils down and takes a long drink with a satisfied smile; every plate on the table is now empty'],
+        ['Bàn sạch bóng', 'sits back relaxed and happy, with all the plates empty and clean in front, rubs the stomach gently and smiles at the camera, calm and still']
+      ]
+    },
+    {
       id: 'custom', label: 'Chủ đề khác (tự nhập)', hint: 'Tự ghi nơi chốn và các bước (mỗi dòng một bước).', person: false, personDefault: WORKER,
       place: 'the location in the attached photo', placeholder: 'Ví dụ: hồ bơi bỏ hoang nước xanh rêu',
       base: 'in its original neglected condition', steps: []
@@ -434,6 +495,10 @@
       titles: ['Level the ground', 'Build the stone base', 'Insulating layer', 'Lay the oven floor', 'Mark the dome circle', 'Shape the sand form', 'Wet newspaper layer', 'Mix the cob', 'Build the inner dome', 'Cut the door', 'Dig out the sand', 'Insulate the dome', 'Entrance arch and chimney', 'Plaster smooth', 'Make the wooden door', 'First small fire', 'Bake a test pizza', 'Finished oven'] },
     stove_stone: { label: 'Build a stove · outdoor stone stove (stone arch, stone top)', hint: 'Start photo: flat open ground with a big pile of natural stones, bags of cement and sand, a shovel and a mixing tub. Choose 8–10 minutes.', placeholder: 'e.g. flat ground by a stream with a big pile of stones, cement and sand',
       titles: ['Level the ground', 'Sort the stones', 'Mix the mortar', 'Set the foundation', 'Lay the stone walls', 'Leave fire and wood openings', 'Set the arch form', 'Build the stone arch', 'Remove the form', 'Line the firebox', 'Lay the stone top', 'Build the chimney', 'Point the joints', 'Fit the wooden shelf', 'Stack the firewood', 'Cure with a small fire', 'Cook the first meal', 'Finished stove'] },
+    mukbang_one: { label: 'Mukbang · one dish (the plate slowly empties)', hint: 'Start photo: the person seated at a table with the dish still untouched, with the person, the table and the food clearly visible (or let Muse create it from the description). The video follows the real order: sit down → first bite → steady eating while the plate empties → last bites → spotless empty plate. The sounds of chewing and chopsticks are kept. “No face” shows only the lower half of the face, the hands and the food (Muse refuses less). Suggested: 5 minutes.', placeholder: 'e.g. bright wooden table, a big bowl of spicy ramen with toppings, a plate of kimchi, steel chopsticks, a glass of water',
+      titles: ['Sit down at the table', 'Get ready to eat', 'First bite', 'Chew and enjoy', 'Eat steadily', 'Big bite', 'Drink some water', 'Dip in the sauce', 'Half the food is gone', 'Next big portion', 'Slow down', 'Only a little left', 'The last bites', 'The very last bite', 'Spotless empty plate'] },
+    mukbang_feast: { label: 'Mukbang · feast table (dish after dish)', hint: 'Start photo: the person seated at a table full of untouched dishes (about 3–5), with the person and the whole table clearly visible. The video eats the dishes one by one: each finished dish leaves an empty plate that is moved aside, and in the end the whole table is empty. The sounds of chewing and chopsticks are kept. “No face” shows only the lower half of the face, the hands and the food (Muse refuses less). Suggested: 8 minutes.', placeholder: 'e.g. big wooden table with 4 dishes: fried chicken, stir-fried noodles, crispy shrimp, salad; an orange juice and a bowl of sauce',
+      titles: ['Table full of dishes', 'First dish, first bite', 'Enjoy the first dish', 'First dish finished', 'Drink some water', 'Second dish, first bite', 'Enjoy the second dish', 'Second dish finished', 'Dip in the sauce', 'Third dish', 'Third dish finished', 'The last dish', 'The last bites', 'Finish with a drink', 'Spotless table'] },
     custom: { label: 'Other topic (type your own)', hint: 'Write the place and the steps yourself (one step per line).', placeholder: 'e.g. abandoned swimming pool with green water', titles: [] }
   };
   const text = (theme, lang) => {
@@ -459,7 +524,7 @@
       person, who: WHO.includes(input.who) ? input.who : 'female', personDesc: clean(input.personDesc, 300) || personFor(theme, WHO.includes(input.who) ? input.who : 'female'),
       personTyped: Boolean(clean(input.personDesc, 300)),
       lang: input.lang === 'en' ? 'en' : 'vi',
-      light: clean(input.light, 200) || DEFAULT_LIGHT,
+      light: clean(input.light, 200) || (theme.meal ? DEFAULT_LIGHT_MEAL : DEFAULT_LIGHT),
       anchor: Boolean(input.anchor),
       parallel: input.parallel === 'auto' || input.parallel == null || input.parallel === '' ? 0 : Math.max(1, Math.min(MAX_PARALLEL, Math.round(Number(input.parallel)) || 1)),   // 0 = tự động theo số tài khoản
       camera: !theme.forceVaried && (input.camera || theme.defaultCamera) === 'fixed' ? 'fixed' : 'varied',   // nhà đi từ ngoài vào trong thì không thể cố định một góc      // xen kẽ cảnh xa / vừa / gần (như video làm nhà thật) hoặc một góc cố định
@@ -492,6 +557,16 @@
     if (n <= S) {
       const picked = n === S ? list.map((_, i) => i) : Array.from({ length: n }, (_, i) => Math.round(i * (S - 1) / (n - 1)));
       picked.forEach((idx, i) => out.push({ ...list[idx], index: i, step: idx + 1, steps: S, part: 1, parts: 1 }));
+    } else if (theme.weights) {
+      // Chủ đề có trọng số (mukbang): mỗi bước có ít nhất 1 cảnh, phần dư chia theo trọng số (mở đầu và kết thúc ngắn, đoạn ăn dài).
+      const W = theme.weights.reduce((a, b) => a + b, 0) || 1, extra = n - S;
+      let used = 0, acc = 0;
+      list.forEach((st, k) => {
+        acc += theme.weights[k] || 0;
+        const upto = (k + 1) + Math.round(acc * extra / W), parts = upto - used;
+        for (let p = 1; p <= parts; p++) out.push({ ...st, title: parts > 1 ? `${st.title} (${p}/${parts})` : st.title, index: used + p - 1, step: k + 1, steps: S, part: p, parts });
+        used = upto;
+      });
     } else {
       // n > S: mỗi việc nhận từ floor(n/S) đến ceil(n/S) cảnh; phần dư rải đều.
       let used = 0;
@@ -511,6 +586,7 @@
 
   // «Sổ cảnh» lặp NGUYÊN VĂN trong mọi prompt: địa điểm, kiểu máy quay, ánh sáng, người (nếu có) → giữ đồng nhất, trông như một lần quay.
   function sceneBible(config) {
+    if (themeOf(config.theme).meal) return mealSceneBible(config);
     const lines = [
       `SCENE (identical in every clip): ${placeOf(config)}.`,
       config.camera === 'fixed'
@@ -534,6 +610,7 @@
 
   function baseImagePrompt(config) {
     const theme = themeOf(config.theme);
+    if (theme.meal) return mealBaseImagePrompt(config, theme);
     const state = theme.id === 'custom' ? 'in its original neglected condition before any work starts' : `in its ORIGINAL condition before any work starts: ${theme.base}`;
     return [
       `Create a photorealistic photo: ${placeOf(config)}, ${state}.`,
@@ -544,6 +621,92 @@
       'Fixed eye-level camera view that shows the whole place clearly, wide enough to see all the work that will happen here.',
       `Light: ${config.light}.`,
       'Sharp, crisp, high-detail photograph look, natural colors and real textures; not animation, not a painting, not CGI.',
+      'No text, lettering, numbers, logos, watermarks or captions in the image.'
+    ].filter(Boolean).join('\n');
+  }
+
+  // ---- Mukbang: prompt riêng cho cảnh ăn (người ngồi bàn, thấy mặt, đĩa vơi dần từng cảnh, giữ tiếng nhai). Cấu trúc dòng «STEP n of m: …» giữ y như các chủ đề khác để chia lại đoạn song song còn đọc được.
+  const cap = t => t ? t[0].toUpperCase() + t.slice(1) : t;
+  function mealSceneBible(config) {
+    const lines = [
+      `MEAL SCENE (identical in every clip): ${placeOf(config)}.`,
+      config.camera === 'fixed'
+        ? 'Camera: one fixed camera on a tripod like in a real mukbang video, same position, same height, same angle and same lens in every clip; no zoom, no pan, no tilt, no cuts, no camera shake.'
+        : 'Camera: a still, tripod-mounted camera like in a real mukbang video: most of the time a fixed medium shot from the front of the table, now and then a clean cut to a closer still shot of the bite; the camera never moves during a shot (no zoom, no pan, no tilt, no shake) and the table, the light and the lens look stay the same.',
+      `Light: ${config.light}.`,
+      'Look: real-life footage filmed with a camera, photorealistic, natural colors, real textures and real food; not animation, not cartoon, not CGI, not a painting, not an illustration.',
+      'Quality: sharp, crisp, high-detail, clean and stable image; no blur, no flicker, no distortion, and no morphing of the food, the dishes or the person.',
+      LOCKED_MEAL
+    ];
+    if (config.person) {
+      lines.push(`PERSON (the same single person in every clip, same hair, body and the very same clothes with nothing added, removed or swapped${config.faceless ? '' : ', same face and facial features'}): ${config.personDesc}.`);
+      lines.push(config.faceless ? FACELESS_MEAL : 'The face is clearly visible and looks natural, ordinary and realistic, and stays exactly the same person in every clip.');
+    }
+    lines.push(SAFE_PEOPLE);
+    return lines.join('\n');
+  }
+  function mealBaseImagePrompt(config, theme) {
+    return [
+      `Create a photorealistic photo: ${placeOf(config)}; ${theme.base}.`,
+      IMG_RATIO[config.aspect],
+      config.person ? `${cap(config.personDesc)} sits at the table in front of the food, ready to start eating, ${config.faceless ? 'only the lower half of the face, the hands and the food in the frame' : 'smiling at the camera, with the face clearly visible'}.` : '',
+      config.person && config.faceless ? FACELESS_MEAL : '',
+      SAFE_PEOPLE_IMAGE,
+      `Fixed eye-level camera view: ${MEAL_FIXED}.`,
+      `Light: ${config.light}.`,
+      'Sharp, crisp, high-detail photograph look, natural colors and real food textures; not animation, not a painting, not CGI.',
+      'No text, lettering, numbers, logos, watermarks or captions in the image.'
+    ].filter(Boolean).join('\n');
+  }
+  function mealShotLines(config, number) {
+    const hold = MEAL_HOLD;
+    if (config.camera !== 'varied') return [`SHOT: the camera is completely still, locked on a tripod, keeping exactly the framing of the attached frame (same position, angle and distance) for the whole clip: ${MEAL_FIXED}. ${hold}`];
+    if (number === 1) return [`SHOT: keep exactly the framing of the attached frame (${MEAL_FIXED}). ${hold}`];
+    if (number % 3 === 0) return [`SHOT: a clean, clearly visible cut in the first second to ${MEAL_CLOSE}. After the cut the camera is completely still, locked on a tripod, for the rest of the clip. ${hold}`];
+    if (number % 3 === 1) return [`SHOT: a clean, clearly visible cut in the first second back to ${MEAL_FIXED}. After the cut the camera is completely still, locked on a tripod, for the rest of the clip. ${hold}`];
+    return [`SHOT: the camera is completely still, locked on a tripod, keeping exactly the framing of the attached frame (same position, angle and distance) for the whole clip. ${hold}`];
+  }
+  const CONT_MEAL = 'This clip continues directly from the previous clip without any jump: the person keeps the same pose, the same utensil in the hand and the same movement as in the attached frame, and goes on eating.';
+  // Phần trăm thức ăn đã ăn ở đầu và cuối cảnh: theo đường cong của chủ đề (cuối mỗi bước), không có thì chia đều theo số cảnh.
+  function mealEaten(config, step, number, total) {
+    const E = themeOf(config.theme).eaten;
+    if (!Array.isArray(E)) return [Math.round(100 * (number - 1) / total), Math.round(100 * number / total)];
+    const a = step.step >= 2 ? E[step.step - 2] : 0, b = E[step.step - 1];
+    return [Math.round(a + (b - a) * (step.part - 1) / step.parts), Math.round(a + (b - a) * step.part / step.parts)];
+  }
+  function mealClipPrompt(config, step, number, total, { first = false } = {}) {
+    const last = number === total, [from, to] = mealEaten(config, step, number, total);
+    return [
+      RATIO[config.aspect],
+      `Create ${config.seconds === 8 ? 'an' : 'a'} ${config.seconds}-second real-life video of a person eating a meal (real footage filmed with a camera, played at normal speed in real time, like a real mukbang video), aspect ratio ${config.aspect}, that starts EXACTLY from the attached image (it is the first frame of the video).`,
+      `${step.parts > 1 ? `STEP ${step.step} of ${step.steps}, part ${step.part} of ${step.parts}` : `STEP ${step.step} of ${step.steps}`}: the person ${step.en}.`,
+      step.parts > 1 && step.part < step.parts
+        ? 'Show this moment of the meal in one smooth, natural, continuous action, but do NOT finish this step yet: the person is still in the middle of it at the end, and the next clip continues exactly this movement.'
+        : `Show this moment of the meal in one smooth, natural, continuous action.${last ? ' End with the empty, clean plates and the happy, satisfied person calm and still for the last second.' : ''}`,
+      ...mealShotLines(config, number),
+      mealSceneBible(config),
+      `Progress of the meal: at the start of this clip about ${from}% of all the food is already eaten, and by the end of this clip about ${to}% is eaten; the food left on the plates always matches this.`,
+      EATING,
+      'Pace: a natural, relaxed eating pace in real time; never sped up, never slow motion, no jump cuts inside the shot.',
+      'Continuity: the attached image shows the exact current state. Keep the same table, the same dishes, the same viewpoint and the same lighting exactly as in the image. Do not add, remove, move or change anything except what this step does. Do not cut to another scene.',
+      first ? '' : CONT_MEAL,
+      NO_SPEECH_MEAL,
+      'No text, captions, logos or watermarks in the video.'
+    ].filter(Boolean).join('\n');
+  }
+  function mealKeyframePrompt(config, step, clipIndex, total) {
+    const list = fullSteps(config), done = list.slice(0, step.step - 1).map(x => 'the person ' + x.en), now = (list[step.step - 1] || { en: 'keeps eating' }).en;
+    const pct = Math.round(100 * (step.part - 1) / step.parts), eaten = Number.isFinite(config.eatenOverride) ? config.eatenOverride : mealEaten(config, step, clipIndex + 1, total)[0];
+    return [
+      'Edit the attached photo. Keep exactly the same table, the same plates, bowls and glasses, the same background, the same viewpoint and framing, the same light and the same person (same face, hair, body and clothes) as in the attached photo.',
+      config.person ? `The person in the picture is ${config.personDesc}, ${config.faceless ? 'only the lower half of the face, the hands and the food shown' : 'seen clearly'}, in the middle of the meal, relaxed and enjoying the food.` : '',
+      `Change only how much food is left so that the picture shows this moment of the meal: about ${eaten}% of all the food is already eaten and the rest is still on the plates. ${done.length ? `Already happened: ${done.join('; ')}. ` : ''}Currently happening: the person ${now}${pct ? ` (about ${pct}% of this moment is done)` : ' (just starting)'}.`,
+      'The food keeps exactly the same kind, color and look; dishes that are not being eaten from stay exactly as they were.',
+      IMG_RATIO[config.aspect],
+      `View: ${MEAL_FIXED}.`,
+      LOCKED_MEAL,
+      SAFE_PEOPLE_IMAGE,
+      'Sharp, crisp, high-detail photograph look, natural colors and real food textures; not animation, not a painting, not CGI.',
       'No text, lettering, numbers, logos, watermarks or captions in the image.'
     ].filter(Boolean).join('\n');
   }
@@ -649,6 +812,7 @@
     return lines;
   }
   function clipPrompt(config, step, number, total, { first = false } = {}) {
+    if (themeOf(config.theme).meal) return mealClipPrompt(config, step, number, total, { first });
     const last = number === total, sv = Boolean(themeOf(config.theme).survival), pace = sv ? paceOf(step) : '', lock = sv ? lockOf(config, step) : '';
     const fast = sv ? 'with clearly visible progress' : 'FAST with rapid, clearly visible progress';
     return [
@@ -722,9 +886,14 @@
   // Cảnh bị Muse chặn: thử lại y nguyên vẫn bị chặn nên đổi prompt. Lần 1: người nhỏ / quay từ sau lưng; từ lần 2: không có người nào trong hình.
   function safeRetryPrompt(prompt, attempt = 1, { image = false } = {}) {
     const kept = String(prompt || '').split('\n').filter(l => !l.startsWith('SAFETY REWRITE:')).join('\n').trim();
+    const meal = /^MEAL SCENE|ready to start eating|Change only how much food is left/m.test(kept);   // cảnh ăn: giữ món ăn và tiếng ăn, bỏ dần khuôn mặt
     const line = Number(attempt) >= 2
-      ? (image ? 'SAFETY REWRITE: show only the place, with no person visible at all. No faces, no characters, no logos.' : SAFE_RETRY_2)
-      : (image ? 'SAFETY REWRITE: any person is very small and far away or seen only from behind; no face, no resemblance to any real person.' : SAFE_RETRY_1);
+      ? (meal
+        ? (image ? 'SAFETY REWRITE: show only the table and the food, with no person visible at all. No faces, no characters, no logos.' : SAFE_RETRY_MEAL_2)
+        : image ? 'SAFETY REWRITE: show only the place, with no person visible at all. No faces, no characters, no logos.' : SAFE_RETRY_2)
+      : (meal
+        ? (image ? 'SAFETY REWRITE: only the lower half of the face (the nose down to the chin), the hands and the food are shown; no whole face, no resemblance to any real person.' : SAFE_RETRY_MEAL_1)
+        : image ? 'SAFETY REWRITE: any person is very small and far away or seen only from behind; no face, no resemblance to any real person.' : SAFE_RETRY_1);
     return kept + '\n' + line;
   }
 
@@ -763,6 +932,7 @@
   const SAME_BUILD = 'The thing being built keeps its exact shape, size, position, material and color in every picture; only how much of it is built changes, never a different object.';
   const SAME_HOUSE = 'The building keeps its exact architecture in every picture: the same number of floors, the same roof shape and size, the same footprint and the same door and window positions; only its condition changes (cleaner, repaired, repainted), never a different house.';
   function keyframePrompt(config, step, clipIndex, total) {
+    if (themeOf(config.theme).meal) return mealKeyframePrompt(config, step, clipIndex, total);
     const list = fullSteps(config), custom = themeOf(config.theme).id === 'custom' && !list.length;
     let progress;
     if (custom) progress = `the whole project is about ${Math.round(100 * clipIndex / total)}% complete, with clearly visible progress compared to the original photo`;
@@ -875,7 +1045,8 @@
     const aspect = Object.keys(RATIO).find(k => RATIO[k] === firstLine) || '16:9';
     const en = images.some(j => /^(Original photo|Part start)/.test(j.title || ''));
     const survival = /Pace: (FAST-FORWARD|REAL TIME|SLOW AND CAREFUL)/.test(String(clips[0].prompt));   // truyện sinh tồn: ảnh mốc dùng chữ sinh tồn
-    const cfg = { stepList, aspect, person: false, theme: survival ? 'cabin' : 'house_in' };
+    const meal = /^MEAL SCENE/m.test(String(clips[0].prompt));   // truyện mukbang: ảnh mốc dùng chữ mukbang
+    const cfg = { stepList, aspect, person: false, theme: meal ? 'mukbang_one' : survival ? 'cabin' : 'house_in' };
     const base = clips[0].refList && clips[0].refList[0];
     const flow = clips[0].provider === 'flow' ? { provider: 'flow', aspect: clips[0].aspect } : {};
     let nextImage = Math.max(1, ...images.map(j => j.number || 0)) + 1;
@@ -885,11 +1056,11 @@
       const step = { step: Number(m[1]), steps: Number(m[2]), part: Number(m[3] || 1), parts: Number(m[4] || 1) };
       result.images.push({
         kind: 'restore', storyId: c.storyId, phase: 'image', number: k, title: (en ? 'Part start ' : 'Mốc đoạn ') + k,
-        prompt: keyframePrompt({ ...cfg, lockText: (/^OBJECT LOCK[^\n]*/m.exec(String(c.prompt)) || [''])[0] }, step, at, clips.length), references: [],
+        prompt: keyframePrompt({ ...cfg, lockText: (/^OBJECT LOCK[^\n]*/m.exec(String(c.prompt)) || [''])[0], eatenOverride: meal ? Number((/at the start of this clip about (\d+)%/.exec(String(c.prompt)) || [])[1]) : undefined }, step, at, clips.length), references: [],
         needs: base && base.file ? [] : [{ phase: 'image', number: 1 }], refList: [base && base.file ? { file: base.file } : { phase: 'image', number: 1 }], ...flow
       });
       result.changes.push({ id: c.id, number: c.number, needs: [{ phase: 'image', number: k }], refList: [{ phase: 'image', number: k }],
-        prompt: String(c.prompt).replace('\n' + CONT_LINE, '').replace(/\nThe second attached image is only a reference[^\n]*/, '') });
+        prompt: String(c.prompt).replace('\n' + CONT_LINE, '').replace('\n' + CONT_MEAL, '').replace(/\nThe second attached image is only a reference[^\n]*/, '') });
     });
     // Mọi chỗ bắt đầu đoạn (chỉ số từ 0, không tính cảnh đầu) — dùng làm chỗ nối khi dựng video.
     result.seams = segs.map(seg => seg.from).filter(i => i > 0).sort((a, b) => a - b);
@@ -898,9 +1069,19 @@
 
   // ---- Ảnh thumbnail 16:9 của video (làm xong video mới tạo): Muse vẽ từ ảnh «trước» (ảnh gốc) và ảnh «sau» (khung cuối video).
   const THUMB_NUMBER = 900;                              // số của việc ảnh thumbnail trong hàng đợi (các ảnh mốc đánh số nhỏ hơn)
-  function thumbnailPrompt({ title = '', lang = 'vi' } = {}) {
-    const en = lang === 'en', label = en ? ['BEFORE', 'AFTER'] : ['TRƯỚC', 'SAU'];
+  function thumbnailPrompt({ title = '', lang = 'vi', meal = false } = {}) {
+    const en = lang === 'en', label = meal ? (en ? ['FULL', 'EMPTY'] : ['ĐẦY', 'SẠCH BÓNG']) : (en ? ['BEFORE', 'AFTER'] : ['TRƯỚC', 'SAU']);
     const text = String(title || '').replace(/[\r\n"]+/g, ' ').trim().slice(0, 60);
+    if (meal) return [
+      'Create a YouTube thumbnail: a horizontal 16:9 widescreen image (1920x1080).',
+      'The FIRST attached photo shows the meal BEFORE: the table with all the food full and untouched. The SECOND attached photo shows the very same table AFTER the meal: the plates are empty and clean.',
+      'Make a bold before-and-after thumbnail of this exact table: the left half shows the full table from the first photo, the right half shows the empty plates from the second photo, divided by one clean diagonal line. Keep the same table, the same dishes and the same viewpoint in both halves; the person looks happy and satisfied.',
+      'Make it eye-catching and appetizing: vivid saturated colors, strong contrast, warm bright light, sharp, crisp, high-detail photographic look.',
+      text ? `Add big bold title text at the top or bottom: white letters with a thick black outline, with exactly these words and nothing else: "${text}".` : '',
+      `Add two small labels: "${label[0]}" on the left half and "${label[1]}" on the right half.`,
+      'No other text, no numbers, no logos, no watermarks.',
+      SAFE_PEOPLE_IMAGE
+    ].filter(Boolean).join('\n');
     return [
       'Create a YouTube thumbnail: a horizontal 16:9 widescreen image (1920x1080).',
       'The FIRST attached photo shows the place BEFORE, in its original neglected state. The SECOND attached photo shows the very same place AFTER all the work is finished.',

@@ -241,7 +241,7 @@ test('tiêu đề tiếng Anh và tên chủ đề', () => {
   const vi = P.stepsOf(P.options({ theme: 'cabin', minutes: 2, lang: 'vi' }));
   assert.notEqual(vi[0].title, en[0].title);
   assert.equal(P.videoTitle(P.options({ theme: 'bunker', lang: 'en' })), 'Survival · dig an underground shelter');
-  assert.equal(P.THEMES.length, 14);
+  assert.equal(P.THEMES.length, 16, '13 chủ đề cũ + 2 mukbang + tự nhập');
   assert.ok(P.THEMES.every(t => t.id === 'custom' || t.steps.length === (t.id === 'house_full' ? 21 : t.id.startsWith('stove_') ? 18 : 15)));
   for (const t of P.THEMES) if (t.id !== 'custom') assert.equal(P.EN[t.id].titles.length, t.steps.length, t.id);
 });
