@@ -29,16 +29,35 @@ class RouteTests(unittest.TestCase):
         k=app.index("def start_srt(self"); m=app.index('mode, xl = force_mode or self.v_mode.get()',k)
         self.assertGreater(m,k)
 
+    def test_srt_handoff_routes_voice_without_rebuilding_video(self):
+        tree=ast.parse((ROOT/"app.py").read_text(encoding="utf8"))
+        fn=next(f for f in ast.walk(tree) if isinstance(f,ast.FunctionDef) and f.name=="send_srt_to_edit")
+        ns={"messagebox":SimpleNamespace(showerror=lambda *a,**kw:self.fail(str(a)))}
+        exec(compile(ast.Module(body=[fn],type_ignores=[]),"app.py","exec"),ns)
+        calls=[]
+        page=SimpleNamespace(import_srt_voice=lambda *args:calls.append(args))
+        app=SimpleNamespace(tab="tts",views={"edit":SimpleNamespace(page=page)})
+        app.show_tab=lambda key:setattr(app,"tab",key)
+        args=([dict(file="voice.wav",pos=1.,dur=2.,n=1)], [], "source.mp4", 0., 1.2, {}, "Giọng")
+        ns["send_srt_to_edit"](app,*args)
+        self.assertEqual(app.tab,"edit")
+        self.assertEqual(calls,[args])
+
     def test_tab_and_both_tts_routes_and_no_draft_write(self):
         app=(ROOT/"app.py").read_text(encoding="utf8")
         tabs=(ROOT/"tabs.py").read_text(encoding="utf8")
         self.assertIn('Tool("edit",',tabs)
         self.assertIn('self.start_text(False, to_edit=True)',app)
-        self.assertIn('self.open_local_draft(draft)',app)
         self.assertIn('self.start_srt_local',app)
-        self.assertIn('stretch=timing["items"] if timing["stretched"] else None',app)               # hinh khong ma hoa lai luc tao giong: chi ghi doan + toc do
-        self.assertNotIn('local_align.finish(',app)
-        self.assertIn('o["clips"] = mode in ("insert", "new")',app)
+        start=app.index("    def start_srt(self")
+        srt=app[start:app.index("    def start_align(self",start)]
+        self.assertIn('self.send_srt_to_edit(',srt)
+        self.assertIn('separate_only=True',srt)
+        self.assertNotIn('open_local_draft(',srt)
+        self.assertNotIn('local_align.plan(',srt)
+        self.assertNotIn('local_align.write_draft(',srt)
+        self.assertNotIn('local_align.finish(',srt)
+        self.assertIn('o["clips"] = mode in ("insert", "new")',srt)
         for f in ("edit_tab.py","edit_render.py"):
             code=(ROOT/f).read_text(encoding="utf8")
             ast.parse(code)
