@@ -155,7 +155,7 @@ def pick_fast_model(c, log, announce=True):
 class Session:
     def __init__(self):
         self.files, self.audios = [], []
-        self.cfg = dict(Lmax=4.0, rhythm="grid", pace="fast", gap=15.0, fill=True, floor=3.0, ppl_strict=False, ppl_on=True, main_on=False, main_strict=False, vis_on=True, avoid_head=True, cameo=True, cameo_every=60.0, model="medium", lang="vi", use_src=True, neural=True, trim=True)
+        self.cfg = dict(Lmax=4.0, rhythm="grid", pace="fast", gap=15.0, fill=True, floor=3.0, ppl_strict=False, ppl_on=True, main_on=False, main_strict=False, vis_on=True, avoid_head=True, keep_order=False, cameo=True, cameo_every=60.0, model="medium", lang="vi", use_src=True, neural=True, trim=True)
         self.emb = None
         self.vids, self.sents, self.assign, self.clips = [], [], [], []
         self.fixed = {}
@@ -446,7 +446,7 @@ class Session:
             self.locked = {}
         clips, info = story.select(self.sents, self.assign, self.vids, dict(Lmax=c["Lmax"], rhythm=c.get("rhythm", "grid"), pace=c.get("pace", "fast"), words=self.words, phrase_ready=self.phrase_ready, fixed=self.fixed, gap=c["gap"], fill=c.get("fill", True), floor=c.get("floor", 3.0),
                                                                  ppl_strict=c.get("ppl_strict", False), main_strict=c.get("main_strict", False),
-                                                                 vis_on=bool(c.get("vis_on", True)), avoid_head=bool(c.get("avoid_head", True)), main_on=bool(c.get("main_on", False)),
+                                                                 vis_on=bool(c.get("vis_on", True)), avoid_head=bool(c.get("avoid_head", True)), main_on=bool(c.get("main_on", False)), keep_order=bool(c.get("keep_order", False)),
                                                                  cameo_every=(float(c.get("cameo_every", 60.0)) if c.get("cameo", True) else 0.0), variant=variant, locked=locked),
                                    self.emb, progress=progress, cancel=cancel)
         self.clips = clips
@@ -473,7 +473,7 @@ class Session:
         return True
 
     def swap(self, idx, skip, mode="best"):
-        n = story.alternatives(self.sents, self.assign, self.vids, dict(Lmax=self.cfg["Lmax"], rhythm="phrase" if self.phrase_ready else "grid", gap=self.cfg["gap"], gap_used=getattr(self, "gap_used", None), vis_on=bool(self.cfg.get("vis_on", True)), avoid_head=bool(self.cfg.get("avoid_head", True)), main_on=bool(self.cfg.get("main_on", False))),
+        n = story.alternatives(self.sents, self.assign, self.vids, dict(Lmax=self.cfg["Lmax"], rhythm="phrase" if self.phrase_ready else "grid", gap=self.cfg["gap"], gap_used=getattr(self, "gap_used", None), vis_on=bool(self.cfg.get("vis_on", True)), avoid_head=bool(self.cfg.get("avoid_head", True)), main_on=bool(self.cfg.get("main_on", False)), keep_order=bool(self.cfg.get("keep_order", False))),
                                self.emb, self.clips, idx, skip, mode)
         if n:
             self.clips[idx] = n

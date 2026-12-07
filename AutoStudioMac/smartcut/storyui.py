@@ -95,11 +95,14 @@ class StoryView(tk.Frame):
         self.v_pace = tk.StringVar(value=list(PACES_UI)[0])
         self.cb_pace = ttk.Combobox(g, textvariable=self.v_pace, state="readonly", values=list(PACES_UI))
         row(9, "Nhịp cắt (khi cắt theo nhịp lời)", self.cb_pace)
+        self.v_order = tk.BooleanVar(value=True)               # chi hien khi chon nhip Cham: nhip nay can canh dai nen hay phai muon canh video khac
+        self.sw_order = self.sw(g, "Xếp đúng thứ tự video đầu vào (x1 → xn)", self.v_order)
+        self.sw_order.grid(row=10, column=0, columnspan=2, sticky="w", pady=2)
         self.v_bgm = tk.StringVar(value=list(BGMS_UI)[1])
         self.cb_bgm = ttk.Combobox(g, textvariable=self.v_bgm, state="readonly", values=list(BGMS_UI))
-        row(10, "Nhạc nền (tự tạo, miễn bản quyền)", self.cb_bgm)
+        row(11, "Nhạc nền (tự tạo, miễn bản quyền)", self.cb_bgm)
         self.v_bgmv = tk.StringVar(value="12")
-        row(11, "Âm lượng nhạc nền (% — nên 10–15)", ttk.Spinbox(g, from_=3, to=30, increment=1, width=6, textvariable=self.v_bgmv))
+        row(12, "Âm lượng nhạc nền (% — nên 10–15)", ttk.Spinbox(g, from_=3, to=30, increment=1, width=6, textvariable=self.v_bgmv))
         self.v_L = tk.StringVar(value="4")
         self.sp_L = ttk.Spinbox(g, from_=2, to=4, increment=0.5, width=6, textvariable=self.v_L)
         row(0, "Mỗi cảnh tối đa (giây; chỉ dùng khi cắt đều)", self.sp_L)
@@ -148,8 +151,9 @@ class StoryView(tk.Frame):
         tk.Label(act2, text="(trống = tự đặt)", bg=BG, fg=MUTED).pack(side="left", padx=4)
 
         self.cb_rhythm.bind("<<ComboboxSelected>>", lambda e: self.sync_rhythm())
+        self.cb_pace.bind("<<ComboboxSelected>>", lambda e: self.sync_rhythm())
         for k, v in (("L", self.v_L), ("rhythm", self.v_rhythm), ("pace", self.v_pace), ("bgm", self.v_bgm), ("bgmv", self.v_bgmv), ("gap", self.v_gap), ("model", self.v_model), ("lang", self.v_lang), ("src", self.v_src), ("neu", self.v_neu), ("trim", self.v_trim),
-                     ("cameo", self.v_cameo_s), ("pn", self.v_pn)):
+                     ("cameo", self.v_cameo_s), ("order", self.v_order), ("pn", self.v_pn)):
             self.page.reg("story_" + k, v)
         old_pace = PACES_OLD.get(self.v_pace.get())
         if old_pace:
@@ -361,6 +365,13 @@ class StoryView(tk.Frame):
             self.sp_L.config(state="disabled" if phrase else "normal")
         except Exception:
             pass
+        try:                                                     # o «xep dung thu tu video dau vao» chi hien o nhip Cham (cac nhip khac giu nhu cu)
+            if phrase and PACES_UI.get(self.v_pace.get()) == "slow":
+                self.sw_order.grid()
+            else:
+                self.sw_order.grid_remove()
+        except Exception:
+            pass
 
     def cfg(self):
         c = self.S.cfg
@@ -378,6 +389,7 @@ class StoryView(tk.Frame):
         c["main_on"] = bool(self.v_main.get())
         c["vis_on"] = bool(self.v_vis.get())
         c["avoid_head"] = bool(self.v_head.get())
+        c["keep_order"] = bool(self.v_order.get()) and c["rhythm"] == "phrase" and c["pace"] == "slow"      # bo tich / nhip khac = nhu ban 2.5.85
         try:
             ev = float(str(self.v_cameo_s.get()).replace(",", ".") or 0)
         except ValueError:
@@ -591,6 +603,11 @@ class StoryView(tk.Frame):
             base = "%s: %d cảnh phủ kín giọng review %s." % (title, n, fmt(self.S.total))
             if info.get("rhythm") == "phrase":
                 base += " Cắt theo nhịp lời: mỗi cảnh trung bình %.1f giây, điểm cắt đặt ở chỗ ngắt hơi / hết cụm." % info.get("avg_len", 0.0)
+                if info.get("keep_order"):
+                    off = int(info.get("off_order", 0))
+                    base += (" Bám thứ tự video nguồn: %d/%d cảnh nằm đúng video đã xếp cho câu đó." % (n - off, n)) if off else " Bám thứ tự video nguồn: mọi cảnh đều nằm đúng video đã xếp cho câu đó (x1 → xn)."
+                    if off:
+                        base += " %d cảnh phải mượn video kề bên vì video đó không còn đoạn đủ dài." % off
         if info.get("vis_on"):
             base += " %d cảnh khớp lời (tiếng gốc video), %d cảnh khớp hình ảnh với câu review, %d cảnh chọn theo vai trò câu." % (nm, nv, n - nm - nv)
         else:
@@ -662,7 +679,7 @@ class StoryView(tk.Frame):
             elif c.get("tier", 2) <= 1:
                 how += " · có người"
             if c.get("forced"):
-                how += " · BÙ (cùng cảnh gốc)" if c["forced"] == "same_scene" else " · BÙ (dùng lại đoạn)"
+                how += " · BÙ (cùng cảnh gốc)" if c["forced"] == "same_scene" else (" · mượn video kề bên" if c["forced"] == "borrow" else " · BÙ (dùng lại đoạn)")
             if c.get("nudged"):
                 how += " · đã dịch"
             lk = c.get("k") in self.S.locked

@@ -36,7 +36,8 @@ class RouteTests(unittest.TestCase):
         self.assertIn('self.start_text(False, to_edit=True)',app)
         self.assertIn('self.open_local_draft(draft)',app)
         self.assertIn('self.start_srt_local',app)
-        self.assertIn('local_align.finish(source, media, timing',app)
+        self.assertIn('stretch=timing["items"] if timing["stretched"] else None',app)               # hinh khong ma hoa lai luc tao giong: chi ghi doan + toc do
+        self.assertNotIn('local_align.finish(',app)
         self.assertIn('o["clips"] = mode in ("insert", "new")',app)
         for f in ("edit_tab.py","edit_render.py"):
             code=(ROOT/f).read_text(encoding="utf8")

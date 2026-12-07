@@ -693,6 +693,10 @@ def select(sents, assign, vids, cfg, emb, banned=(), progress=lambda f: None, ca
     phrase = cfg.get("rhythm") == "phrase"                # cat theo nhip loi: 2–4 giay
     if phrase:
         Lmax = PACES.get(cfg.get("pace"), PACES["fast"])[2]
+    # BAM THU TU VIDEO NGUON (chi kieu theo nhip loi): moi cau chi lay canh trong video da gan cho cau do (dau x1 ... cuoi xn). Chi khi video do het
+    # cach (kg con doan nao du dai, ke ca da ha khoang cach / dung lai) moi muon canh cua video ke ben. Tat = nhu cu (cham diem moi video).
+    keep_order = phrase and bool(cfg.get("keep_order", False))
+    home_only = [keep_order]                              # cau lenh 1 phan tu de closure doi duoc: True = chi video da gan
     fill = bool(cfg.get("fill", True))
     floor = max(float(cfg.get("floor", HARD_FLOOR)), HARD_FLOOR)          # khong bao gio ha khoang cach duoi 5s (2 doan sat nhau = ~8s lien tuc cua video goc)
     ppl_strict = bool(cfg.get("ppl_strict", False))
@@ -779,6 +783,8 @@ def select(sents, assign, vids, cfg, emb, banned=(), progress=lambda f: None, ca
             s = sents[si]
             l = slot["l"]
             order = [assign[si]] + [x for d in range(1, V) for x in (assign[si] - d, assign[si] + d) if 0 <= x < V]
+            if keep_order and home_only[0]:
+                order = order[:1]                       # chi video da gan cho cau nay: het cho thi ha khoang cach (solve) chu khong muon video khac
             for g in gaps:
                 best_gap = (None, None)
                 for v in order:
@@ -855,8 +861,8 @@ def select(sents, assign, vids, cfg, emb, banned=(), progress=lambda f: None, ca
                             best = (val, int(idx[o]), float(simv[o]), float(visv[o]))
                     sc_, wi, sv_, vv_ = best
                     res = (sc_, v, vids[v]["wins"][wi], sv_, vv_), dict(gap=g, borrowed=(v != assign[si]))
-                    if not phrase or fixed.get(si) == v:
-                        return res
+                    if not phrase or keep_order or fixed.get(si) == v:
+                        return res                      # (bam thu tu: video da gan di truoc, co canh la lay luon, khong so diem voi video khac)
                     if best_gap[0] is None or sc_ > best_gap[0][0]:
                         best_gap = res
                 if best_gap[0] is not None:
@@ -966,8 +972,13 @@ def select(sents, assign, vids, cfg, emb, banned=(), progress=lambda f: None, ca
     #   1) lay them doan CUNG CANH GOC (nhung cach >= 3s, khong lien tiep);  2-4) dung lai footage da lay, uu tien cho xa nhat tren dong thoi gian (60s -> 20s -> bat ky)
     forced = {}
     if nmiss(chosen) and fill:
-        for tag, kw in (("same_scene", dict(reuse_t=None, nbs=(NB_HARD,))), ("reuse60", dict(reuse_t=60.0, nbs=(NB_HARD,))),
-                        ("reuse20", dict(reuse_t=20.0, nbs=(NB_HARD,))), ("reuse0", dict(reuse_t=0.0, nbs=(0,)))):
+        chain = [("same_scene", dict(reuse_t=None, nbs=(NB_HARD,)))]
+        if keep_order:
+            chain.append(("borrow", dict(reuse_t=None, nbs=(NB_HARD,))))      # muon canh video KE BEN (khong lap footage) truoc khi phai dung lai
+        chain += [("reuse60", dict(reuse_t=60.0, nbs=(NB_HARD,))), ("reuse20", dict(reuse_t=20.0, nbs=(NB_HARD,))), ("reuse0", dict(reuse_t=0.0, nbs=(0,)))]
+        for tag, kw in chain:
+            if tag == "borrow":
+                home_only[0] = False
             pre = {k: dict(c) for k, c in enumerate(chosen) if c}
             chosen = run([floor], 0.95, 1.0, 2, True, pre, scene_on=False, tag=tag, **kw)
             if not nmiss(chosen):
@@ -1002,7 +1013,8 @@ def select(sents, assign, vids, cfg, emb, banned=(), progress=lambda f: None, ca
                 relaxed=sum(1 for c in clips if c["relaxed"]),
                 total=float(sum(c["l"] for c in clips)), gap_req=gap0, gap_used=float(gap_used), reused=bool(gap_used < 0), floor=floor, fill=fill,
                 have_s=have, need_req_s=Lsum + len(slots) * gap0, need_used_s=Lsum + len(slots) * max(gap_used, 0.0), need_min_s=Lsum,
-                rhythm="phrase" if phrase else "grid", pace=cfg.get("pace", "fast") if phrase else "", avg_len=(Lsum / len(slots)) if slots else 0.0,
+                rhythm="phrase" if phrase else "grid", keep_order=keep_order, off_order=sum(1 for c in clips if c["v"] != assign[c["si"]] and not c.get("cameo")),
+                pace=cfg.get("pace", "fast") if phrase else "", avg_len=(Lsum / len(slots)) if slots else 0.0,
                 ppl_strict=ppl_strict, have_ppl=have_ppl, have_main=have_main, main_strict=main_strict, tier_used=tier_used,
                 tier0=sum(1 for c in clips if c["tier"] <= 1), main_clips=sum(1 for c in clips if c.get("main", 0.0) >= 0.5),
                 avoid_head=avoid_head, have_head=any(v.get("has_ppl") or v.get("has_faces") for v in vids), head_wins=sum(x.get("head", 0) for x in st),
@@ -1028,6 +1040,7 @@ def alternatives(sents, assign, vids, cfg, emb, clips, idx, skip, mode="best"):
     sv = emb.encode([s["text"]])[0]
     l = c["l"]
     phrase = cfg.get("rhythm") == "phrase"
+    keep_order = phrase and bool(cfg.get("keep_order", False))
     home = assign[c["si"]]
     V = len(vids)
     others = {v: [(x["start"], x["end"]) for j, x in enumerate(clips) if j != idx and x["v"] == v] for v in range(V)}
@@ -1040,11 +1053,11 @@ def alternatives(sents, assign, vids, cfg, emb, clips, idx, skip, mode="best"):
     if mode != "best" and gs[-1] > HARD_FLOOR:
         gs.append(HARD_FLOOR)                          # nhan vat chinh / nguoi it canh: cho phep gan nhau hon (van >= 5s)
     order = [home] + [x for d in range(1, V) for x in (home - d, home + d) if 0 <= x < V]
-    def search(nbg):
+    def search(nbg, vorder):
         best = None
         best_head = None                                                   # canh mat to tot nhat: chi dung khi khong con canh nao khac
         for g in gs:
-            for v in order:
+            for v in vorder:
                 wins = vids[v]["wins"]
                 sm = (vids[v]["M"] @ sv) if len(vids[v]["M"]) else np.zeros(0)
                 vrow = vis_row(vids[v], c["si"]) if (use_vis and s.get("en")) else None
@@ -1083,9 +1096,19 @@ def alternatives(sents, assign, vids, cfg, emb, clips, idx, skip, mode="best"):
                 break
         return best, best_head
 
-    best, best_head = search(NB_GAP)
-    if not best and not best_head:
-        best, best_head = search(NB_HARD)                    # khong con cho nao xa >= 20s thi chap nhan >= 10s (khong bao gio sat nhau / cung canh goc)
+    best = best_head = None
+    if keep_order:                                           # bam thu tu video: doi canh khac nhung van TRONG video da gan; het cho moi sang video ke ben
+        for nbg in (NB_GAP, NB_HARD):
+            b_, h_ = search(nbg, [home])
+            best_head = best_head or h_
+            if b_:
+                best = b_
+                break
+    if not best:
+        best2, head2 = search(NB_GAP, order)
+        if not best2 and not head2 and not best_head:
+            best2, head2 = search(NB_HARD, order)            # khong con cho nao xa >= 20s thi chap nhan >= 10s (khong bao gio sat nhau / cung canh goc)
+        best, best_head = best2, (head2 or best_head)
     if not best:
         best = best_head
     if not best:

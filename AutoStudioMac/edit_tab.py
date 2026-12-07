@@ -2163,6 +2163,8 @@ class Page(tk.Frame):
         if self.rendering:
             for key,x,y,x2,y2,has_end in self.tboxes:
                 if x<=e.x<=x2 and y<=e.y<=y2 and e.y>=TLm.RULER:self._export_lock();break        # bam / keo vao khoi luc dang xuat: bao da khoa (van tua duoc)
+        if self.sel and not self.rendering and e.y>=TLm.RULER:        # bam vao cho trong tren cac hang = BO CHON (khung chon + tay nam tren man xem het hien, nhu CapCut); bam thuoc thoi gian thi giu nguyen lop dang chon
+            self.sel=None;self.inspect();self.draw_timeline();self.draw()
         self.drag=("scrub",e.x,e.y,None,None,TLm.snap_points(self.p,None,main=self.snap_main,auto=self.snap_auto))     # bam vao cho trong va keo = luot xem (vach phat chay theo chuot), hut vao ranh gioi
         self._scrub_to(e.x)
     def _hbar_to(self,x):
@@ -2248,6 +2250,8 @@ class Page(tk.Frame):
                     group=core.linked_subs(self.p["layers"],self.p["layers"][j])
                     if len(group)>1:self._link=[(l,l.get("x",core.SUB_X),l.get("y",core.SUB_Y),l.get("size",.048)) for l in group if l is not self.p["layers"][j]]
                 self.draw();return
+        if self.sel and self.sel[0]=="layers":                      # bam vao cho trong tren man xem: bo chon lop (khung chon bien mat), nhu CapCut
+            self.sel=None;self.inspect();self.draw_timeline();self.draw()
     def _corner_hit(self,px,py,box,selected):
         """Bam trung nut o goc khung chon -> (sx, sy) = huong goc (-1 trai/tren, +1 phai/duoi), khong thi False. Goc duoi-phai luon la nut doi kich thuoc; ba goc con lai chi khi lop dang duoc chon va khung du lon de van con cho keo di chuyen."""
         x,y,x2,y2=box

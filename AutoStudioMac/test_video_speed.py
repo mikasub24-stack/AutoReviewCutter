@@ -243,7 +243,7 @@ class UiWiring(unittest.TestCase):
 
     def test_speed_reaches_both_flows_and_cues_are_rescaled_once(self):
         self.assertEqual(self.src.count("vspeed=vs if vs != 1.0 else None"), 2)                                    # chen giong + chi chu
-        self.assertIn("local_align.finish(source, media, timing, r[\"dir\"], job.prog, job.cancel, speed=vs)", self.src)
+        self.assertIn('voice_name=voice_label, speed=vs, stretch=timing["items"] if timing["stretched"] else None)', self.src)
         self.assertNotIn('start=c["start"] / vs', self.src)                                                       # SRT da theo video da doi toc do: KHONG chia them lan nua
         self.assertNotIn('end=c["end"] / vs', self.src)
         self.assertIn('if mode in ("insert", "edit") else 1.0', self.src)

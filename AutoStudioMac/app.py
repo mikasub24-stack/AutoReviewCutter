@@ -2456,11 +2456,11 @@ class App(tk.Tk):
                     msg += "\nĐã tạo project mới: %s. KHÔNG xóa thư mục: %s" % (os.path.basename(pth), r["dir"])
             if mode == "edit":
                 timing = r["local"]
-                picture, info = local_align.finish(source, media, timing, r["dir"], job.prog, job.cancel, speed=vs)
-                draft = local_align.write_draft(r["dir"], picture, info, r["mix"], timing["voice_end"],
+                # KHONG ma hoa lai hinh o day (truoc la «Video-da-can.mp4», ton cung thoi gian voi luc xuat): ban dung ghi cac doan hinh + toc do tung doan, hinh chi ma hoa 1 lan khi bam Xuat MP4
+                draft = local_align.write_draft(r["dir"], source, media, r["mix"], timing["voice_end"],
                                                 timing["cues"] if xl == "both" else [], projects.db_to_vol(db_s), vol_t,
                                                 pieces=[q for q in r["placements"] if q.get("file")] or None, style=edit_text,
-                                                voice_name=voice_label, speed=vs if not timing["stretched"] else 1.0)     # co keo hinh thi toc do da nam trong tep hinh moi
+                                                voice_name=voice_label, speed=vs, stretch=timing["items"] if timing["stretched"] else None)
                 job.prog(99, "Đang mở bản dựng trong Edit…")
                 job.call(lambda: self.open_local_draft(draft))
                 msg += "\nĐã căn %d đoạn hình; câu đọc không đè nhau. Video gốc giữ nguyên.\nBản dựng: %s" % (timing["stretched"], draft)

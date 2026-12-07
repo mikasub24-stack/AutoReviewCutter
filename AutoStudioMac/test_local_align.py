@@ -80,6 +80,43 @@ class LocalAlign(unittest.TestCase):
             self.assertEqual(src.read_bytes(),before)
             self.assertFalse(list(folder.rglob("draft_content.json")))
 
+    def test_draft_without_reencoding_picture_has_same_timeline_and_exports_the_same_length(self):
+        """«Tao giong, tu can → Edit» khong ma hoa Video-da-can.mp4 nua: ban dung ghi cac doan hinh + toc do, hinh chi ma hoa 1 lan khi Xuat."""
+        ff=shutil.which("ffmpeg")
+        self.assertIsNotNone(ff, "CI requires FFmpeg")
+        for vs in (1.,.5):
+            with tempfile.TemporaryDirectory() as folder, patch("audio.ffmpeg", return_value=ff):
+                folder=Path(folder)
+                src=folder/"goc.mp4"
+                subprocess.run([ff,"-y","-v","error","-f","lavfi","-i","testsrc2=s=320x180:r=25","-f","lavfi","-i","sine=frequency=300:sample_rate=48000",
+                                "-t","12","-c:v","libx264","-pix_fmt","yuv420p","-c:a","aac",str(src)],check=True,timeout=30)
+                before=src.read_bytes()
+                cues=[entry(1,1,1.8,2.1),entry(2,2,3,1.)]
+                media=local_align.probe(str(src))
+                dur=media["dur"]/vs                                                  # SRT da theo video da doi toc do
+                pcm={k:np.full(round(audio.SR*c["dur"]),1000*(k+1),dtype="<i2") for k,c in enumerate(cues)}
+                o=dict(clips=True,mix_fmt="wav",fmt="wav",local_layout=lambda p:local_align.plan(p,dur))
+                with patch("jobs.render_cues", return_value=(pcm,{})):
+                    result=jobs.run_srt(Mock(),cues,"fixture",1.,str(folder),"voice",o,lambda p,t:None,lambda:False,None)
+                timing=result["local"]
+                self.assertGreater(timing["stretched"],0)
+                pieces=[q for q in result["placements"] if q.get("file")]
+                draft=local_align.write_draft(result["dir"],str(src),media,result["mix"],timing["voice_end"],timing["cues"],.25,1.,pieces=pieces,speed=vs,stretch=timing["items"])
+                doc=json.loads(Path(draft).read_text("utf8"))
+                self.assertFalse((Path(result["dir"])/"Video-da-can.mp4").exists(), "khong duoc ma hoa lai hinh luc tao giong")
+                self.assertGreater(len(doc["clips"]),1)
+                self.assertTrue(all(c["path"]==str(src) for c in doc["clips"]))
+                tl=sum(edit_render.amount(c) for c in doc["clips"])
+                self.assertAlmostEqual(tl,timing["duration"],delta=.12)                  # tong thoi luong tren timeline giu dung ke hoach
+                self.assertTrue(any(c.get("speed",1.)<.999*vs for c in doc["clips"]))     # doan bi lam cham mang toc do rieng (da nhan he so toc do video)
+                for a,b in zip(doc["clips"],doc["clips"][1:]):
+                    self.assertAlmostEqual(a["out"],b["in"],delta=1e-3)                  # cac doan noi lien nhau trong video goc: khong sot / khong lap hinh
+                out=folder/"edited.mp4"
+                edit_render.render(ff,doc,out,auto=False)
+                final=local_align.probe(str(out))
+                self.assertAlmostEqual(final["dur"],timing["duration"],delta=.25)
+                self.assertEqual(src.read_bytes(),before)
+
     def test_per_cue_draft_realigns_inside_edit(self):
         """Ban dung tu Long tieng co tung lop giong rieng -> Edit tu can lai khong lam gi them (da khop), va xuat duoc."""
         import edit_align

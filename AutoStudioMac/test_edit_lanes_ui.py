@@ -120,6 +120,60 @@ if CHILD:
             self.assertEqual(len({round(x0, 1) for r, f, x0, *_ in pg.tlheads if f == "lock"}), 1)      # cot nut thang hang giua cac hang
             self.assertTrue(all(0 < x0 < edit_tab.TL_X for r, f, x0, *_ in pg.tlheads), xs)
 
+        def test_click_on_empty_row_deselects_so_the_selection_box_leaves_the_preview(self):
+            pg = make()
+            pg.draw_timeline()
+            pg.sel = ("layers", 1)
+            sel_calls = []
+            pg.inspect = lambda: sel_calls.append(pg.sel)
+            row_y = [b for b in pg.tboxes if b[0][0] == "audio"][0][2] + 2                  # hang am thanh, cho khong co khoi (sau cuoi khoi)
+            empty_x = max(b[3] for b in pg.tboxes) + 40
+            self.assertFalse(any(x <= empty_x <= x2 and y <= row_y <= y2 for _, x, y, x2, y2, _ in pg.tboxes))
+            pg.t_press(mock.Mock(x=empty_x, y=row_y))
+            self.assertIsNone(pg.sel)
+            self.assertEqual(pg.drag[0], "scrub")                                           # van tua vach phat nhu cu
+            self.assertEqual(sel_calls[-1], None)                                           # bang thuoc tinh duoc cap nhat
+
+        def test_click_on_ruler_keeps_the_selection_so_you_can_split_at_the_playhead(self):
+            pg = make()
+            pg.draw_timeline()
+            pg.sel = ("layers", 0)
+            pg.t_press(mock.Mock(x=300, y=5))
+            self.assertEqual(pg.sel, ("layers", 0))
+            self.assertEqual(pg.drag[0], "scrub")
+
+        def test_click_on_a_bar_still_selects_it(self):
+            pg = make()
+            pg.draw_timeline()
+            pg.sel = ("layers", 1)
+            box = [b for b in pg.tboxes if b[0] == ("audio", 0)][0]
+            pg.t_press(mock.Mock(x=(box[1] + box[3]) / 2, y=(box[2] + box[4]) / 2))
+            self.assertEqual(pg.sel, ("audio", 0))
+
+        def test_click_on_empty_preview_deselects_the_layer_but_clicking_it_selects(self):
+            pg = make(True)
+            pg.draw = edit_tab.Page.draw.__get__(pg)
+            pg.frame_request = lambda w, h: None
+            pg.frame = Image.new("RGB", (320, 180), (200, 200, 200))
+            pg.caption_photos = []
+            pg.preview.focus_set = lambda: None
+            pg.t = 2.5
+            pg.draw(False)
+            j, (x, y, x2, y2) = [b for b in pg.boxes if b[0] == 1][0]
+            pg.p_press(mock.Mock(x=(x + x2) / 2, y=(y + y2) / 2))
+            self.assertEqual(pg.sel, ("layers", 1))
+            pg.drag = None
+            pg.p_press(mock.Mock(x=2, y=2))                                                 # goc tren-trai: khong co khoi nao
+            self.assertIsNone(pg.sel)
+
+        def test_deselect_is_ignored_while_exporting(self):
+            pg = make()
+            pg.draw_timeline()
+            pg.sel = ("layers", 1)
+            pg.rendering = True
+            pg.t_press(mock.Mock(x=max(b[3] for b in pg.tboxes) + 40, y=[b for b in pg.tboxes if b[0][0] == "audio"][0][2] + 2))
+            self.assertEqual(pg.sel, ("layers", 1))
+
         def test_zoom_out_to_four_project_spans_without_resizing_media(self):
             pg = make()
             pg.draw_timeline()
