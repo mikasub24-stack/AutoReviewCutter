@@ -126,6 +126,11 @@ class _Body:
             yield mv[i:i + self.size]
 
 
+class HttpFail(Fatal):
+    """Loi HTTP co ma trang thai (None = loi mang / khong co phan hoi) de noi goi quyet dinh thu lai (vd Bilibili 412 = chong quet tu dong)."""
+    status = None
+
+
 class _Http:
     """requests co thu lai + dich loi mang ra tieng Viet."""
 
@@ -139,7 +144,7 @@ class _Http:
         self.who, self.cancel = who, cancel
 
     def call(self, method, url, what, timeout=(15, 90), tries=3, **kw):
-        last = ""
+        last, status = "", None
         for k in range(tries):
             if self.cancel():
                 raise Cancelled("Đã dừng")
@@ -150,12 +155,15 @@ class _Http:
             else:
                 if r.status_code < 400:
                     return r
+                status = r.status_code
                 last = "HTTP %d %s" % (r.status_code, (r.text or "")[:160].replace("\n", " "))
                 if r.status_code < 500 and r.status_code != 429:
                     break
             if k + 1 < tries:
                 _sleep(1.5 * (k + 1), self.cancel)
-        raise Fatal("%s — bước «%s» lỗi: %s (kiểm tra mạng / VPN / tường lửa)." % (self.who, what, last))
+        err = HttpFail("%s — bước «%s» lỗi: %s (kiểm tra mạng / VPN / tường lửa)." % (self.who, what, last))
+        err.status = status
+        raise err
 
 
 class Jianying:
@@ -507,6 +515,26 @@ BC_API = "https://member.bilibili.com/x/bcut/rubick-interface"
 BC_MODEL = 7
 BC_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
 BC_HEAD = {"User-Agent": BC_UA, "Cache-Control": "no-cache"}        # thieu 2 dong nay thi may chu tra 412 (bao cao cua nhung nguoi dung cong cu tuong tu)
+BC_PROFILES = (                                                        # bi 412 (chong quet tu dong cua Bilibili) thi doi sang kieu tieu de khac o lan thu lai
+    BC_HEAD,
+    {"User-Agent": "Bilibili/1.0.0 (https://www.bilibili.com)", "Content-Type": "application/json"},          # giong thu vien bcut-asr
+    {"User-Agent": BC_UA, "Accept": "application/json, text/plain, */*", "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8", "Referer": "https://member.bilibili.com/",
+     "Origin": "https://member.bilibili.com", "Cache-Control": "no-cache"},
+)
+BC_TRIES = 6                                                           # so lan thu moi buoc khi bi chan (412 / 429); cho 4 8 16 32 45 giay giua cac lan
+BC_GAP = 0.4                                                           # giay toi thieu giua hai yeu cau toi Bilibili (ca tien trinh): hoi qua day de bi chan
+BC_WORKERS = 2                                                         # so doan gui cung luc toi da cho Bilibili (hang khac cho 3-4)
+_bc_lock = threading.Lock()
+_bc_last = [0.0]
+
+
+def _bc_pace(cancel):
+    """Giu khoang cach toi thieu giua cac yeu cau toi Bilibili (nhieu luong cung hoi ket qua se bi chan 412)."""
+    with _bc_lock:
+        wait = _bc_last[0] + BC_GAP - time.time()
+        if wait > 0:
+            _sleep(wait, cancel)
+        _bc_last[0] = time.time()
 BC_FORMATS = {".mp3": "mp3", ".wav": "wav", ".m4a": "m4a", ".aac": "aac", ".flac": "flac"}
 
 
@@ -548,9 +576,29 @@ class Bilibili:
     def __init__(self, cancel=lambda: False, session=None, **_):
         self.cancel = cancel
         self.http = _Http("Bilibili", cancel, session)
+        self.prof = 0                                    # kieu tieu de dang dung (chi so trong BC_PROFILES): nho kieu da qua duoc de cac yeu cau sau dung luon
+
+    def _call(self, method, url, what, **kw):
+        """Goi Bilibili: giu nhip; bi chan (412 / 429) thi cho lau dan va doi kieu tieu de roi thu lai, het BC_TRIES lan moi bao loi."""
+        k = 0
+        while True:
+            _bc_pace(self.cancel)
+            idx = (self.prof + k) % len(BC_PROFILES)
+            try:
+                r = self.http.call(method, url, what, headers=BC_PROFILES[idx], **kw)
+                self.prof = idx
+                return r
+            except HttpFail as e:
+                if e.status not in (412, 429):
+                    raise
+                k += 1
+                if k >= BC_TRIES:
+                    raise Fatal("Bilibili đang CHẶN yêu cầu (HTTP %s — chống quét tự động) ở bước «%s», đã thử %d lần với %d kiểu tiêu đề. "
+                                "Đợi vài phút rồi chạy lại, hoặc đổi mạng / bật tắt VPN. (%s)" % (e.status, what, k, len(BC_PROFILES), str(e)[:120]))
+                _sleep(min(45.0, 4.0 * 2 ** (k - 1)), self.cancel)
 
     def _api(self, method, path, what, **kw):
-        r = self.http.call(method, BC_API + path, what, headers=BC_HEAD, **kw)
+        r = self._call(method, BC_API + path, what, **kw)
         try:
             j = r.json()
         except ValueError:
@@ -577,7 +625,7 @@ class Bilibili:
         etags = []
         for i, u in enumerate(urls):
             progress(12 + int(25 * i / len(urls)), "tải âm thanh lên Bilibili (%d/%d)…" % (i + 1, len(urls)))
-            r = self.http.call("PUT", u, "tải phần %d/%d" % (i + 1, len(urls)), timeout=(15, 180), data=data[i * per:(i + 1) * per])
+            r = self.http.call("PUT", u, "tải phần %d/%d" % (i + 1, len(urls)), timeout=(15, 180), data=data[i * per:(i + 1) * per])      # kho luu tru (khong phai may chu Bilibili chinh): khong can giu nhip
             et = r.headers.get("Etag") or r.headers.get("ETag")
             if not et:
                 raise Fatal("Bilibili — phần %d tải lên không trả Etag." % (i + 1))
@@ -607,7 +655,7 @@ class Bilibili:
                     raise Fatal("Bilibili — kết quả không có danh sách câu: %s" % str(r)[:160])
                 return rows
             polls += 1
-            _sleep(1.0 if polls <= 6 else 2.5, self.cancel)
+            _sleep(2.5 if polls <= 6 else 4.0, self.cancel)
         raise Fatal("Bilibili chưa trả kết quả sau %d giây (trạng thái cuối: %s)." % (int(timeout), (last or {}).get("state", "chưa có")))
 
 
@@ -828,6 +876,8 @@ def transcribe_video(video, opts=None, log=lambda s: None, progress=lambda pct, 
         ch2 = plan_chunks(dur, sil, dchunk) if deep else []
         n2 = len(ch2)
         workers = max(1, int(o.get("workers") or 3))
+        if o.get("server") == "bilibili":
+            workers = min(workers, BC_WORKERS)               # gui nhieu doan cung luc la bi Bilibili chan 412
         if n > 1:
             log("Chia %d đoạn (mỗi đoạn tối đa ~%d phút)." % (n, int(float(o["chunk"]) // 60)))
         if workers > 1 and n + n2 > 1:

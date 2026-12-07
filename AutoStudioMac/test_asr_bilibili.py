@@ -19,6 +19,16 @@ class FakeBilibili(BaseAdapter):
         super().__init__()
         self.mode, self.parts, self.calls, self.poll = mode, parts, [], 0
         self.parts_got, self.headers_seen, self.commit, self.task = [], [], None, None
+        self.blocked, self.get_uas = 0, []
+
+    def html412(self, req):
+        """Trang chan that cua Bilibili (chong quet tu dong): HTML, khong phai JSON."""
+        r = requests.Response()
+        r.status_code = 412
+        r._content = b'<!DOCTYPE html><html lang="zh-cn"><head><meta http-equiv="Access-Control-Allow-Origin" content="*" /><meta http-equiv="Page-Enter" content="blendTrans(Duration=0.5)" /></head></html>'
+        r.url, r.request = req.url, req
+        r.headers["Content-Type"] = "text/html"
+        return r
 
     def close(self):
         pass
@@ -65,6 +75,14 @@ class FakeBilibili(BaseAdapter):
             self.task = json.loads(body.decode())
             return self.reply(req, 200, {"code": 0, "data": {"task_id": "task-1", "state": 0}})
         if u.path.endswith("/task/result"):
+            self.get_uas.append(h.get("user-agent", ""))
+            if self.mode == "block_get_2" and self.blocked < 2:
+                self.blocked += 1
+                return self.html412(req)
+            if self.mode == "block_get_forever":
+                return self.html412(req)
+            if self.mode == "get_needs_lib_ua" and not h.get("user-agent", "").startswith("Bilibili/1.0.0"):
+                return self.html412(req)
             self.poll += 1
             q = parse_qs(u.query)
             assert q["task_id"] == ["task-1"] and q["model_id"] == ["7"], q
@@ -121,6 +139,36 @@ class BilibiliFlow(unittest.TestCase):
         self.assertIn("Bilibili", msg)
         self.assertIn("412", msg)
         self.assertIn("xin tải lên", msg)
+
+    def test_blocked_result_poll_is_retried_not_fatal(self):
+        b, ad = self.run_flow("block_get_2")                         # y het loi that: lay ket qua bi 412 hai lan roi qua
+        got = b.transcribe(self.audio, timeout=30)
+        self.assertEqual(len(got), 2)
+        self.assertEqual(ad.blocked, 2)
+        self.assertGreater(len(set(ad.get_uas)), 1, "phai doi kieu tieu de khi bi chan")
+
+    def test_switches_header_style_when_only_another_one_is_accepted(self):
+        b, ad = self.run_flow("get_needs_lib_ua")
+        self.assertEqual(len(b.transcribe(self.audio, timeout=30)), 2)
+        self.assertTrue(ad.get_uas[-1].startswith("Bilibili/1.0.0"))
+        later = [c for c in ad.get_uas[1:]]
+        self.assertTrue(all(x.startswith("Bilibili/1.0.0") for x in later[-2:]), "nho kieu da qua duoc cho cac lan hoi tiep theo")
+
+    def test_permanent_block_gives_a_clear_message_after_bounded_tries(self):
+        b, ad = self.run_flow("block_get_forever")
+        with self.assertRaises(Fatal) as e:
+            b.transcribe(self.audio, timeout=30)
+        msg = str(e.exception)
+        self.assertIn("CHẶN", msg)
+        self.assertIn("412", msg)
+        self.assertIn("lấy kết quả", msg)
+        self.assertEqual(len(ad.get_uas), A.BC_TRIES)                 # khong thu mai: dung dung so lan da dinh
+
+    def test_requests_to_bilibili_are_paced_and_chunks_limited(self):
+        import inspect
+        self.assertEqual(A.BC_WORKERS, 2)
+        self.assertIn("_bc_pace(self.cancel)", inspect.getsource(A.Bilibili._call))
+        self.assertIn('o.get("server") == "bilibili"', inspect.getsource(A.transcribe_video))
 
     def test_api_error_code_shows_server_message(self):
         b, ad = self.run_flow("code_error")

@@ -6,7 +6,7 @@
  - TANG toc: nen lai bang x264 (bo bot khung de giu so khung/giay cu, nhieu trinh phat moi chay tron) — cham hon giam toc.
  - Moc thoi gian cua SRT cung nhan 1/toc do de khop video da giam (scale_entries / scale_t).
 Khong import tkinter."""
-import os, re, subprocess, sys, threading, time
+import os, re, shutil, subprocess, sys, tempfile, threading, time
 
 from . import ffmpeg_dl as fd
 from .store import Cancelled, Fatal
@@ -222,6 +222,107 @@ def encoders():
     return list(GPU_ENCODERS) + [CPU_ENCODER]
 
 
+HW_KEY = {"NVIDIA NVENC": "nvenc", "Intel Quick Sync": "qsv", "AMD AMF": "amf"}
+
+
+def parallel_plan(out_dur, key, fps, ff=None, log=lambda s: None, jobs=None, probe=True):
+    """[(bat_dau_ra, ket_thuc_ra)] cac khoang chia theo DAU RA (ranh gioi nam dung tren khung hinh), hoac None neu khong dang chia song song.
+    So luong theo «Tu dong theo may» cua Edit (edit_parallel.auto_jobs: card NVIDIA 3-6 tuy so luong CPU, Quick Sync / AMD 3, CPU thuan 1),
+    giam theo so phien ma hoa card cho phep that (safe_jobs), va moi khoang >= SEG_MIN giay; video ngan hon MIN_DURATION thi chay 1 lenh."""
+    try:
+        import edit_parallel as EP
+    except Exception:                                   # noqa — chay rieng khong co Edit: van chay 1 lenh nhu cu
+        return None
+    if jobs is None:
+        try:
+            jobs = int(os.environ.get("AUTOSTUDIO_SLOW_JOBS") or 0) or EP.auto_jobs(key)
+        except Exception:                                # noqa
+            jobs = EP.auto_jobs(key)
+        if jobs > 1 and ff and probe:
+            try:
+                jobs = EP.safe_jobs(ff, key, jobs, notify=log)
+            except Exception:                            # noqa
+                jobs = min(jobs, EP.SAFE_JOBS)
+    if out_dur < EP.MIN_DURATION:
+        return None
+    n = min(int(jobs), int(out_dur // EP.SEG_MIN))
+    if n < 2:
+        return None
+    return EP.bounds(out_dur, fps, n)
+
+
+def parallel_encode(video, speed, tfps, info, enc_name, enc_args, key, pitch, log, progress, cancel, dst_tmp, plan=None):
+    """Doi toc do bang NHIEU lenh ffmpeg cung luc (nhu xuat song song cua Edit): hinh chia thanh n khoang theo thoi gian ra, moi lenh nen mot khoang (chi hinh),
+    mot lenh rieng lam tieng (atempo) tren CA tep de khong bi vap o cho noi, roi ghep lai bang -c copy. -> (returncode, loi). Khoang thieu khung se nhan them khung cuoi, thua thi bi cat:
+    moi khoang dung SO KHUNG da tinh nen cac khoang khong bi lech / hut khung."""
+    import edit_parallel as EP
+    dur = float(info.get("duration") or 0.0)
+    out_dur = dur / speed
+    ff = ffmpeg()
+    segs = plan or parallel_plan(out_dur, key, tfps, ff, log)
+    if not segs:
+        return 1, "khong chia song song duoc"
+    has_a = bool(info.get("has_audio"))
+    folder = tempfile.mkdtemp(prefix=".slow-", dir=os.path.dirname(os.path.abspath(dst_tmp)) or ".")
+    s = "%.6f" % speed
+    jobs = []
+    try:
+        for k, (a, b) in enumerate(segs):
+            frames = max(1, int(round((b - a) * tfps)))
+            cmd = [ff, "-y", "-v", "error", "-nostdin", "-progress", "pipe:1", "-nostats", "-ss", "%.6f" % (a * speed), "-t", "%.6f" % ((b - a) * speed), "-i", video,
+                   "-map", "0:v:0", "-an", "-sn", "-dn", "-vf", "setpts=PTS/%s,fps=%g,tpad=stop_mode=clone:stop_duration=2" % (s, tfps), "-frames:v", str(frames)] \
+                  + list(enc_args) + ["-pix_fmt", "yuv420p", "seg_%03d.mp4" % k]
+            jobs.append(EP.Job(cmd, folder, "seg%03d" % k, b - a))
+        if has_a:
+            acmd = [ff, "-y", "-v", "error", "-nostdin", "-progress", "pipe:1", "-nostats", "-i", video, "-map", "0:a:0", "-vn", "-sn", "-dn",
+                    "-af", pitch_af(speed) if pitch else atempo_chain(speed), "-c:a", "aac", "-b:a", "192k", "audio.m4a"]
+            jobs.append(EP.Job(acmd, folder, "audio", out_dur))
+        log("Chạy song song %d luồng (%s)…" % (len(segs), enc_name))
+        for j in jobs:
+            j.start()
+        try:
+            while True:
+                if cancel and cancel():
+                    raise Cancelled("Đã dừng")
+                rcs = [j.poll() for j in jobs]
+                done = sum(min(j.sec, j.total) for j in jobs[:len(segs)])
+                if progress and out_dur > 0:
+                    progress(min(97.0, 97.0 * done / out_dur))
+                bad = next((j for j, rc in zip(jobs, rcs) if rc not in (None, 0)), None)
+                if bad is not None:
+                    return bad.poll() or 1, ("%s: %s" % (bad.name, bad.tail(300)))[-400:]
+                if all(rc == 0 for rc in rcs):
+                    break
+                time.sleep(0.25)
+        finally:
+            for j in jobs:
+                if j.poll() is None:
+                    j.kill()
+            for j in jobs:
+                j.close()
+        with open(os.path.join(folder, "list.txt"), "w", encoding="utf-8") as f:
+            for k in range(len(segs)):
+                f.write("file 'seg_%03d.mp4'\n" % k)
+        mux = [ff, "-y", "-v", "error", "-nostdin", "-f", "concat", "-safe", "0", "-i", "list.txt"] + (["-i", "audio.m4a"] if has_a else []) \
+              + ["-map", "0:v:0"] + (["-map", "1:a:0"] if has_a else []) + ["-c", "copy", "-movflags", "+faststart", os.path.abspath(dst_tmp)]
+        p = subprocess.run(mux, cwd=folder, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, creationflags=NOWIN)
+        if p.returncode != 0:
+            return p.returncode, "ghép các khoảng: " + p.stderr.decode("utf-8", "ignore")[-300:]
+        if progress:
+            progress(99.0)
+        return 0, ""
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+def _parallel_try(video, speed, tfps, info, name, enc, key, pitch, log, progress, cancel, tmp, want):
+    """Thu card that (so phien ma hoa dong thoi) roi moi chay song song; card chi cho 1 phien / that bai -> (1, ly do) de quay ve 1 lenh."""
+    plan = parallel_plan(want, key, tfps, ffmpeg(), log)
+    if not plan:
+        return 1, "máy chỉ chạy được 1 luồng"
+    return parallel_encode(video, speed, tfps, info, name, enc, key, pitch, log, progress, cancel, tmp, plan)
+
+
 def slow_video(video, speed, log=lambda s: None, progress=lambda p: None, cancel=None, info=None, pitch=False, fps="fast"):
     """Xuat video doi toc do (giam / tang) canh video goc. -> duong dan tep. Ghi de neu da co. Loi -> Fatal (SRT van duoc luu o noi goi).
     pitch=False (mac dinh, nhu CapCut): giu nguyen cao do tieng; pitch=True: cao do doi theo toc do.
@@ -252,12 +353,21 @@ def slow_video(video, speed, log=lambda s: None, progress=lambda p: None, cancel
     attempts = copy_try + enc_try
     if speed > 1.0 or fps != "fast":
         attempts = enc_try                                         # tang toc: chi nen lai (copy se ra luong >25 khung/giay, nhieu trinh phat khong chay tron); chon fps: luon nen lai
+        par = []                                                   # nen lai bang card do hoa: chia thanh nhieu lenh cung luc nhu xuat song song cua Edit (nhanh x3-x6); that bai thi quay ve 1 lenh
+        for name, enc in encoders():
+            key = HW_KEY.get(name)
+            plan = parallel_plan(want, key, tfps, probe=False) if key else None       # chua thu card (thu that o luc chay luot nay, de may khong co card khong mat thoi gian)
+            if plan:
+                par.append(("nén lại hình bằng %s, %g khung/giây, chia %d luồng song song" % (name, tfps, len(plan)),
+                            (lambda enc=enc, name=name, key=key: _parallel_try(video, speed, tfps, info, name, enc, key, pitch, log, progress, cancel, tmp, want))))
+            par.append(next(x for x in enc_try if x[0].startswith("nén lại hình bằng %s," % name)))
+        attempts = par
     last = ""
     for k, (how, cmd) in enumerate(attempts):
         _remove(tmp)
         log("Đổi tốc độ video thành %s: %s…" % (tag(speed), how))
         t0 = time.time()
-        rc, e = _run_ffmpeg(cmd, want, progress, cancel)
+        rc, e = cmd() if callable(cmd) else _run_ffmpeg(cmd, want, progress, cancel)
         ok = rc == 0 and os.path.isfile(tmp) and os.path.getsize(tmp) > 1024
         if ok and want > 1:
             try:
@@ -279,5 +389,6 @@ def slow_video(video, speed, log=lambda s: None, progress=lambda p: None, cancel
         _remove(tmp)
         if k < len(attempts) - 1:
             log("Cách nhanh không dùng được với tệp này (%s) — chuyển sang nén lại hình." % last if how.startswith("giữ nguyên")
+                else "Chạy song song không được (%s) — chạy 1 luồng." % last[:80] if how.endswith("song song")
                 else "Không dùng được %s (%s) — thử cách khác." % (how.split(" bằng ")[1].split(",")[0], last[:80]))
     raise Fatal("Không đổi được tốc độ video: %s" % last)
