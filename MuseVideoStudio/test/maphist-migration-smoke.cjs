@@ -4,7 +4,7 @@ const src=path.resolve(__dirname,'../src');
 const rawPromise=fs.readFile(path.resolve(src,'assets/maphist/world.json.gz')).then(x=>JSON.parse(z.gunzipSync(x)));
 const base={title:'Đoàn người qua hai thời kỳ · Minh họa',lang:'vi',country:'Portugal',theme:'docu',storyMode:'migration',
   eras:[
-    {year:1250,title:'Chuyến đi của nhóm A',narration:'Ở đây chỉ mô phỏng một đoàn người. Họ rời bờ sông, đi dọc các điểm đã nhập và đến một thị trấn trên cao.',scene:'none',routes:[{transport:'land',points:[[-8.85,40.25],[-8.2,40.56],[-7.25,40.91]],from:'Bờ sông',to:'Thị trấn trên cao',settled:true,people:{group:'Nhóm A',context:'Mẫu minh họa hư cấu',body:'draped',headwear:'cloth',carry:'basket',cast:'family'}}]},
+    {year:1250,title:'Chuyến đi của nhóm A',migrationStory:{phase:'departure',cue:'rời bờ sông'},narration:'Ở đây chỉ mô phỏng một đoàn người. Họ rời bờ sông, đi dọc các điểm đã nhập và đến một thị trấn trên cao.',scene:'none',routes:[{transport:'land',points:[[-8.85,40.25],[-8.2,40.56],[-7.25,40.91]],from:'Bờ sông',to:'Thị trấn trên cao',settled:true,people:{group:'Nhóm A',context:'Mẫu minh họa hư cấu',body:'draped',headwear:'cloth',carry:'basket',cast:'family'}}]},
     {year:1900,title:'Chuyến đi của nhóm B',narration:'Ví dụ thứ hai mô phỏng một đoàn khác. Họ rời thị trấn với áo khoác và va li, rồi hướng về một điểm đến ở xa hơn.',scene:'none',routes:[{transport:'land',points:[[-7.3,40.66],[-8.14,40.35],[-9.09,39.51]],from:'Thị trấn A',to:'Thị trấn B',people:{group:'Nhóm B',context:'Mẫu minh họa hư cấu',body:'fitted',headwear:'brim',carry:'case',cast:'residents'}}]},
     {year:1910,title:'Thử chặng qua biển',narration:'Ví dụ giả lập thứ ba minh họa một tuyến đường biển. Trên biển có biểu tượng tàu, không có người đi bộ.',scene:'none',routes:[{transport:'sea',points:[[-9.3,38.66],[-9.68,38.94],[-9.53,39.55]],from:'Bến A',to:'Bến B',people:{group:'Tuyến biển mẫu'}}]}
   ]};
@@ -44,9 +44,15 @@ const base={title:'Đoàn người qua hai thời kỳ · Minh họa',lang:'vi',
         }
         return {x:xs/n,n};
       };
-      return {issues,era:timeline.eras.map(e=>({body:e.routes[0]?.people?.body,transport:e.routes[0].transport,at:e.proof?.at})),a:await hit(0,.24),b:await hit(0,.77),c:await hit(1,.24),d:await hit(1,.77),boat:await hit(2,.51)};
+      const labels=[], original=CanvasRenderingContext2D.prototype.fillText;
+      CanvasRenderingContext2D.prototype.fillText=function(label,...args){labels.push(label);return original.call(this,label,...args);};
+      try{
+        const era=timeline.eras[0];await MapRender.frame(era.start+era.migrationStory.at+.2);
+        await MapRender.frame(era.start+era.dur-.4);
+      }finally{CanvasRenderingContext2D.prototype.fillText=original;}
+      return {issues,labels,era:timeline.eras.map(e=>({body:e.routes[0]?.people?.body,transport:e.routes[0].transport,at:e.proof?.at})),a:await hit(0,.24),b:await hit(0,.77),c:await hit(1,.24),d:await hit(1,.77),boat:await hit(2,.51)};
     },{raw,base});
-    A.equal(meta.issues.length,0);A.deepEqual(meta.era.map(e=>e.transport),['land','land','sea']);
+    A.equal(meta.issues.length,0);A.ok(meta.labels.includes('Bờ sông → Thị trấn trên cao'));A.ok(meta.labels.some(s=>['Rời đi · Đường bộ','Departure · Overland'].includes(s)),JSON.stringify(meta.labels));A.ok(meta.labels.some(s=>['Định cư · Đường bộ','Settlement · Overland'].includes(s)),JSON.stringify(meta.labels));A.deepEqual(meta.era.map(e=>e.transport),['land','land','sea']);
     A.deepEqual(meta.era.slice(0,2).map(e=>e.body),['draped','fitted']);
     A.ok(meta.a.n>18&&meta.b.n>18&&meta.b.x-meta.a.x>60,JSON.stringify(meta));
     A.ok(meta.d.n>18,JSON.stringify(meta));

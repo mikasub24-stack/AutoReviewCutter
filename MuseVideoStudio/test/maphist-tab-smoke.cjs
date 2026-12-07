@@ -268,7 +268,12 @@ const http = require('http'), fs = require('fs/promises'), zlib = require('zlib'
     await trial.getByRole('button',{name:'Thêm tuyến thương mại'}).click();
     await trial.locator(':scope > summary').click();
     const nodeTrade=trial.locator('.mapHistoryBanner').last();
-    await nodeTrade.getByLabel('Tên hàng / tuyến').fill('Tơ lụa');
+    await nodeTrade.getByLabel('Tên mặt hàng hoặc tuyến').fill('Tơ lụa');
+    await nodeTrade.getByLabel('Mặt hàng theo suốt tuyến').fill('Tơ lụa');
+    await nodeTrade.getByLabel('Điểm gửi').fill('Tây Java');
+    await nodeTrade.getByLabel('Điểm nhận').fill('Cirebon');
+    await nodeTrade.getByLabel('Thay đổi ở điểm đến').fill('Chợ dệt mở rộng');
+    await nodeTrade.getByLabel('Nguồn cho thay đổi').fill('Tài liệu mẫu kiểm thử');
     await nodeTrade.getByLabel('Phương tiện').selectOption('sea');
     await nodeTrade.getByLabel('Tọa độ đi theo thứ tự').fill('106.8, -6.2; 108.55, -6.74');
     await trial.getByRole('button',{name:'Xem thử hình'}).click();
@@ -298,6 +303,10 @@ const http = require('http'), fs = require('fs/promises'), zlib = require('zlib'
     await trip.getByLabel('Tên cộng đồng / nhóm').fill('Đoàn gia đình');
     await trip.getByLabel('Bối cảnh trang phục').fill('Minh họa kiểm thử tại Java');
     await trip.getByLabel('Dáng trang phục').selectOption('draped');
+    const migrationCue=(await trip.getByLabel('Lời đọc (giọng kể chuyện)').inputValue()).split(' ').slice(0,5).join(' ');
+    await trip.getByLabel('Nhịp kể ở mốc này').selectOption('departure');
+    await trip.getByLabel('Cụm lời bật thẻ hành trình').fill(migrationCue);
+    assert.equal(await trip.getByLabel('Cụm lời bật thẻ hành trình').getAttribute('aria-invalid'),'false');
     assert.match(await trip.textContent(),/1 tuyến sẵn sàng/);
     await trip.locator('button',{hasText:'Xem thử hình'}).click();
     await page.waitForFunction(()=>document.querySelector('#mapPreviewNote').textContent.includes('Di cư'));
@@ -312,6 +321,7 @@ const http = require('http'), fs = require('fs/promises'), zlib = require('zlib'
     assert.equal(saveCall.data.script.eras[0].routes[0].transport,'land');
     assert.deepEqual(saveCall.data.script.eras[0].routes[0].points,[['106.8','-6.2'],['108.55','-6.74']]);
     assert.equal(saveCall.data.script.eras[0].routes[0].people.body,'draped');
+    assert.deepEqual(saveCall.data.script.eras[0].migrationStory,{phase:'departure',cue:migrationCue});
     assert.equal(saveCall.data.script.theme, 'cartoon', 'kiểu hình được lưu cùng kịch bản');
     assert.equal(saveCall.data.script.eras[1].narration.startsWith('In sixteen hundred and two the Dutch East India Company arrived at Java'), true);
     assert.deepEqual(saveCall.data.script.eras[1].realms[0].regions, ['Banten', 'Jakarta Raya', 'Jawa Barat']);

@@ -55,7 +55,11 @@
   const config = () => Plan.options({ topic: $('mapTopic').value, category: FORMATS[activeFormat()].kind, country: $('mapCountry').value, minutes: $('mapMinutes').value, language: lang(), theme: $('mapTheme').value, storyMode: $('mapStoryMode').value, aspect: $('mapAspect').value, chibi: $('mapChibi').value, photos: $('mapPhotos').value });
   function renderCount() {
     const c = config(), n = Plan.eraCount(c.minutes);
-    $('mapModeHint').textContent = Plan.STORY_MODES[c.storyMode].hint;
+    const formatHint = {
+      migration:'Theo một cộng đồng: vì sao rời đi, đi qua đâu, đổi phương tiện lúc nào, rồi đến hoặc định cư ở đâu.',
+      trade:'Kể kinh tế qua một mặt hàng: nơi xuất phát, chỗ trung chuyển, chợ hoặc cảng nhận và điều thay đổi ở đó.'
+    };
+    $('mapModeHint').textContent = formatHint[c.storyMode] || Plan.STORY_MODES[c.storyMode].hint;
     $('mapCount').textContent = `Video khoảng ${c.minutes} phút = khoảng ${n} giai đoạn (mỗi giai đoạn ~${Plan.ERA_SECONDS} giây). Dựng trên máy bạn: khoảng ${Math.max(2, Math.round(c.minutes * 1.8))}–${Math.max(4, Math.round(c.minutes * 3.5))} phút tùy cấu hình máy (có card đồ họa thì nhanh hơn).`;
   }
   // ---- nhóm chủ đề (thẻ có khung video mẫu) + đề tài gợi ý bằng chữ của nhóm đang chọn
@@ -515,7 +519,19 @@
           return box;
         }));update();
       }
-      flows.append(node('strong','','Đoàn người & tuyến di cư'),field('Cần tuyến di chuyển ở giai đoạn này',needed),status,rows,
+      const storyFields=node('div','mapRow');
+      const phase=historySelect({'':'Tự theo tuyến',departure:'Rời quê',obstacle:'Trở ngại',transfer:'Đổi chặng / phương tiện',arrival:'Đến nơi',settlement:'Định cư'},era.migrationStory?.phase||'',v=>{
+        if(v)era.migrationStory={phase:v,cue:cue.value};else delete era.migrationStory;
+        cue.disabled=!v;
+      });
+      const cue=textInput(era.migrationStory?.cue,'Chép nguyên cụm trong lời đọc',v=>{if(era.migrationStory)era.migrationStory.cue=v;});
+      cue.maxLength=120;cue.disabled=!phase.value;
+      const syncStoryCue=()=>{const bad=!!phase.value && (cue.value.trim().length<5 || !nar.value.toLocaleLowerCase().includes(cue.value.trim().toLocaleLowerCase()));
+        cue.setAttribute('aria-invalid',String(bad));cue.title=bad?'Cụm này chưa khớp lời đọc; video sẽ dùng nhịp tự động.':'';};
+      storyFields.append(field('Nhịp kể ở mốc này',phase),field('Cụm lời bật thẻ hành trình',cue));
+      phase.addEventListener('change',syncStoryCue);cue.addEventListener('input',syncStoryCue);nar.addEventListener('input',syncStoryCue);syncStoryCue();
+      flows.append(node('strong','','Đoàn người & tuyến di cư'),
+        node('small','hint','Ghi tên cộng đồng và mốc xuất phát ở chặng đầu. Chặng nào đổi tàu, đi bộ hoặc tới nơi mới thì tách riêng; chỉ bật định cư khi có căn cứ.'),storyFields,field('Cần tuyến di chuyển ở giai đoạn này',needed),status,rows,
         button('+ Thêm chặng di cư','secondary',()=>{era.routes=era.routes||[];if(era.routes.length>=3)return toast('Mỗi giai đoạn có tối đa 3 chặng.');era.routes.push({points:[],transport:'land',ship:false});era.routesNeeded=true;needed.checked=true;drawLegs();}));
       drawLegs();card.append(flows);
     }else if(edit.script.storyMode==='trade'){
@@ -525,17 +541,22 @@
         rows.replaceChildren(...(era.routes||[]).map((r,j)=>{
           const box=node('details','mapHistoryBanner');box.open=true;
           const fields=node('div','mapRow');
-          fields.append(field('Tên hàng / tuyến',textInput(r.label,'Ví dụ: vải, gia vị, gạo',v=>{r.label=v;})),
+          fields.append(field('Tên mặt hàng hoặc tuyến',textInput(r.label,'Ví dụ: muối, vải, trà',v=>{r.label=v;})),
             field('Phương tiện',historySelect(transports,r.transport||(r.ship===true?'sea':r.ship===false?'land':'unknown'),v=>{r.transport=v;r.ship=v==='sea';})),
             field('Điểm gửi',textInput(r.from,'Tên địa danh',v=>{r.from=v;})),field('Điểm nhận',textInput(r.to,'Tên địa danh',v=>{r.to=v;})));
           const coords=node('div','mapRow');
           const points=textInput((r.points||[]).map(p=>p.join(', ')).join('; '),'Kinh độ, vĩ độ; kinh độ, vĩ độ',v=>{r.points=v.trim().split(';').filter(x=>x.trim()).map(x=>x.split(',').map(y=>y.trim()));});
           points.maxLength=700;
           coords.append(field('Tọa độ đi theo thứ tự',points),field('Cụm lời về chuyến hàng',textInput(r.cue,'Dán cụm trong lời đọc',v=>{r.cue=v;})));
-          box.append(node('summary','','Tuyến '+(j+1)),fields,coords,button('Xóa tuyến','secondary',()=>{era.routes.splice(j,1);era.visual=null;drawEditor();}));return box;
+          const story=node('div','mapRow');
+          const goods=textInput(r.goods,'Ví dụ: tơ lụa',v=>{r.goods=v;});goods.maxLength=48;
+          const effect=textInput(r.effect,'Ví dụ: hình thành chợ đầu mối',v=>{r.effect=v;});effect.maxLength=88;
+          const source=textInput(r.source,'Tên tài liệu hoặc kho lưu trữ',v=>{r.source=v;});source.maxLength=120;
+          story.append(field('Mặt hàng theo suốt tuyến',goods),field('Thay đổi ở điểm đến',effect),field('Nguồn cho thay đổi',source));
+          box.append(node('summary','','Tuyến '+(j+1)),fields,coords,story,button('Xóa tuyến','secondary',()=>{era.routes.splice(j,1);era.visual=null;drawEditor();}));return box;
         }));
       }
-      flows.append(node('strong','','Tuyến thương mại & hàng hóa'),node('small','hint','Tuyến phải có hai điểm thật. Không rõ phương tiện thì chỉ vẽ tuyến, không dựng chặng vận chuyển suy đoán.'),rows,
+      flows.append(node('strong','','Tuyến thương mại & hàng hóa'),node('small','hint','Tuyến phải có hai điểm thật. Kể rõ mặt hàng đi từ đâu, đổi tay ở đâu, tới chợ nào. Không suy đoán phương tiện hay số lượng khi chưa có tài liệu.'),rows,
         button('+ Thêm tuyến thương mại','secondary',()=>{era.routes=era.routes||[];if(era.routes.length>=3)return toast('Mỗi giai đoạn có tối đa 3 tuyến.');era.routes.push({points:[],transport:'unknown'});drawEditor();}));
       drawTrade();card.append(flows);
     }else if(edit.script.storyMode==='empire'){
@@ -602,7 +623,9 @@
       previewEra=i;
       const seek=$('mapPreviewTime'),play=$('mapPreviewPlay');
       seek.max=String(Math.floor((e.dur-.06)*20)/20);
-      seek.value=String(tl.storyMode==='migration'&&e.migrationLegs?.length ? e.migrationLegs[0].at : e.spotlights?.length ? e.spotlights[0].at+e.spotlights[0].dur*.39 : e.cut?.editorial ? e.cut.at+e.cut.dur*.43 : e.proof ? e.proof.at+e.proof.dur*.46 : e.historyAt!=null ? Math.min(e.dur-.1,e.historyAt+.4) : Math.min(e.dur-1.2,7));
+      const opening = tl.storyMode==='trade' && e.tradeFlow?.length ? e.tradeFlow[0].at+.4 :
+        tl.storyMode==='migration' && Number.isFinite(e.migrationStory?.at) ? e.migrationStory.at+.2 : null;
+      seek.value=String(opening??(tl.storyMode==='migration'&&e.migrationLegs?.length ? e.migrationLegs[0].at+.25 : e.spotlights?.length ? e.spotlights[0].at+e.spotlights[0].dur*.39 : e.cut?.editorial ? e.cut.at+e.cut.dur*.43 : e.proof ? e.proof.at+e.proof.dur*.46 : e.historyAt!=null ? Math.min(e.dur-.1,e.historyAt+.4) : Math.min(e.dur-1.2,7)));
       const label='Phát thử (không tiếng)';
       const stop=()=>{if(previewRAF)cancelAnimationFrame(previewRAF); previewRAF=0; play.textContent=label;};
       const draw=()=>{const at=+seek.value;previewDraw.lib.drawFrame(e.start+at);
@@ -611,8 +634,10 @@
         const storyNote=spot?' · '+[Plan.SPOTLIGHT_LABELS[spot.variant],spot.title].filter(Boolean).join(': '):
           tl.storyMode==='city'&&!e.spotlights?.length&&e.scene!=='none'?' · Chưa có cầu, cảng, ga hoặc khu phố đủ dữ liệu để minh họa.':
           tl.storyMode==='trade'&&!e.spotlights?.length&&e.scene!=='none'?' · Chưa có tuyến biết phương tiện hoặc cảnh chợ theo lời kể.':'';
+        const flow=(e.tradeFlow||[]).find(f=>at>=f.at&&at<=Math.min(e.dur,f.end+1.8));
+        const cargo=flow?' · '+flow.goods+': '+flow.from+' → '+flow.to:'';
         const routeNote=tl.storyMode==='migration'&&!e.migrationLegs?.length && e.routesNeeded!==false?' · Thiếu điểm đi/đến để vẽ đoàn người.':'';
-        status.textContent=`Hình xem thử: giai đoạn ${i+1} (${e.label}) · ${at.toFixed(1)} s · ${Plan.STORY_MODES[tl.storyMode].label}`+art+routeNote+storyNote;
+        status.textContent=`Hình xem thử: giai đoạn ${i+1} (${e.label}) · ${at.toFixed(1)} s · ${Plan.STORY_MODES[tl.storyMode].label}`+art+routeNote+(cargo||storyNote);
         return at;};
       seek.oninput=()=>{stop();draw();};
       play.onclick=()=>{

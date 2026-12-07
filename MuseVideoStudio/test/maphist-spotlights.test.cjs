@@ -36,3 +36,21 @@ test('territorial dossier refuses recolors, ambiguous ownership, circular shapes
  const switches=P.borderChanges(prior,{realms:[fresh]},geo);
  a.equal(switches.length,1);a.equal(switches[0].region,'East Shore');a.equal(switches[0].after,'Union');
 });
+
+test('trade follows the named good and reports only attributable qualitative outcomes',()=>{
+ const route=(from,to,cue,extra={})=>({points:[[0,0],[2,2]],transport:'sea',label:'Coastal line',goods:'Cotton',from,to,cue,...extra});
+ const f=e({narration:'Carried cotton from Origin through Junction. Local merchants forwarded it to the Market. Buyers arrived in the town.',routes:[
+  route('Origin','Junction','Carried cotton', {effect:'A new market formed'}),
+  route('Junction','Market','Local merchants forwarded', {effect:'Dockside workshops grew',source:'Local port archive'}),
+  route('Other','Port','Buyers arrived', {effect:'Sales rose 35%',source:'A register'})
+ ]});
+ const {script}=P.normalizeScript({storyMode:'trade',eras:[f]});
+ const z=P.compile(script,null,{durations:[24]}).eras[0];
+ a.deepEqual(z.tradeFlow.map(leg=>[leg.goods,leg.from,leg.to]),[['Cotton','Origin','Junction'],['Cotton','Junction','Market'],['Cotton','Other','Port']]);
+ a.deepEqual(z.tradeFlow.map(leg=>[leg.handoff,leg.effect,leg.source]),[[true,'',''],[false,'Dockside workshops grew','Local port archive'],[false,'','']]);
+ a.ok(z.tradeFlow.every(leg=>leg.end>leg.at&&leg.end<z.dur));
+ a.equal(z.spotlights.find(s=>s.routeIndex===0).detail.goods,'Cotton');
+ a.equal(P.normalizeScript(script).script.eras[0].routes[1].source,'Local port archive');
+ const old=e({routes:[{points:[[0,0],[2,2]],label:'Old line',transport:'land'}]});
+ a.deepEqual(P.compile(P.normalizeScript({storyMode:'trade',eras:[old]}).script,null).eras[0].tradeFlow,[]);
+});

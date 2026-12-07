@@ -42,3 +42,20 @@ test('the opening follows the story evidence, not the first generic marker or un
  a.equal(P.openingOf([place],'conflict'),null);
  a.equal(P.openingOf([place,{proof:{action:'control',at:2,dur:3}}],'conflict').kind,'control');
 });
+
+test('migration story cards are synchronized with verbatim narration, even on an era without a route',()=>{
+ const script=P.normalizeScript({storyMode:'migration',eras:[
+  era(1820,{routesNeeded:false,migrationStory:{phase:'departure',cue:'left the quay behind'}}),
+  era(1830,{routes:[land],migrationStory:{phase:'obstacle',cue:'walking inland'}}),
+  era(1840,{routes:[{...land,settled:true}],migrationStory:{phase:'settlement',cue:'an invented cue'}})
+ ]}).script;
+ a.equal(script.eras[2].migrationStory,null);
+ const [first,second,third]=P.compile(script,null,{durations:[8,10,12]}).eras;
+ const at=first.migrationStory.at;
+ a.equal(P.migrationBeatAt(first,at-.01),null);
+ a.deepEqual(P.migrationBeatAt(first,at+.1),{route:null,progress:0,phase:'departure',cue:'left the quay behind'});
+ a.equal(P.migrationBeatAt(second,second.migrationStory.at+.1).phase,'obstacle');
+ a.equal(P.migrationBeatAt(second,second.dur-.01).phase,'arrival');
+ a.equal(P.migrationBeatAt(third,third.dur-.01).phase,'settlement');
+ a.equal(P.migrationBeatAt(second,second.dur-.01).cue,'');
+});

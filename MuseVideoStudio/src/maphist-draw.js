@@ -936,7 +936,7 @@
       c.strokeStyle='#503d32';c.lineWidth=1.2;c.beginPath();c.moveTo(-7,-5);c.lineTo(7,5);c.moveTo(7,-5);c.lineTo(-7,5);c.stroke();c.restore();
     }
     function migrants(c,p,phase,stopped,cart,look) {
-      const s=tall?.91:1; c.save();c.translate(p[0],p[1]-16);c.scale(p[2]*s,s);
+      const s=tall?1:1.14; c.save();c.translate(p[0],p[1]-16);c.scale(p[2]*s,s);
       c.fillStyle='rgba(11,29,36,.84)';c.strokeStyle='#9cf4d2';c.lineWidth=2.5;
       c.beginPath();c.ellipse(0,-40,82,62,0,0,TAU);c.fill();c.stroke();
       if(cart){
@@ -976,6 +976,15 @@
     function migrationPaths(c,pr,st,t){
       const legs=st.era.migrationLegs||[], latest=legs.filter(r=>st.local>=r.at-.34).at(-1);
       if(!latest)return;
+      // Keep only the immediately preceding completed leg visible behind the current one.
+      const past=legs[latest.index-1];
+      if(past && st.local>=past.at+past.dur){
+        const trail=routeGeometry(past,pr);
+        if(trail){
+          c.save();c.strokeStyle='#78a69c';c.globalAlpha=.6;c.lineWidth=4;c.setLineDash([8,11]);
+          c.stroke(trail.pathTo(1));c.restore();
+        }
+      }
       const g=routeGeometry(latest,pr); if(!g)return;
       const f=clamp((st.local-latest.at)/latest.dur,0,1), pos=easeInOut(f), p=g.at(pos), a=g.at(0),z=g.at(1);
       const color=latest.transport==='unknown'?'#e6c786':'#91f0ca';
@@ -997,15 +1006,30 @@
       c.restore();
     }
     function migrationKey(c,st){
-      const r=(st.era.migrationLegs||[]).filter(p=>st.local>=p.at-.34).at(-1); if(!r)return;
-      const vn=tl.lang==='vi', kind=({land:vn?'Đường bộ':'Overland',sea:vn?'Đường biển':'By sea',rail:vn?'Đường sắt':'By rail',unknown:vn?'Chưa rõ phương tiện':'Transport uncertain'})[r.transport];
-      const head=r.people?.group ? r.people.group+' · '+kind : kind;
-      const note=vn?'Tuyến minh họa · không phải lộ trình chính xác':'Illustrative connection · not a precise itinerary';
-      const w=Math.min(width-70,440),x=width-w-35,y=tall?353:146;
-      c.save();c.fillStyle='rgba(17,34,44,.90)';c.strokeStyle='#8acdb5';c.lineWidth=1.5;c.beginPath();c.roundRect(x,y,w,66,9);c.fill();c.stroke();
-      c.beginPath();c.rect(x+10,y,w-20,66);c.clip();
-      text(c,head,x+13,y+26,{size:21,weight:700,align:'left',fill:'#b5f4da'});
-      text(c,note,x+13,y+49,{size:15,align:'left',fill:'#e8e1c6'});
+      const beat=Plan.migrationBeatAt(st.era,st.local);if(!beat)return;
+      const r=beat.route,vn=tl.lang==='vi';
+      const kinds=vn?{land:'Đường bộ',sea:'Đường biển',rail:'Đường sắt',unknown:'Chưa rõ phương tiện'}:
+        {land:'Overland',sea:'By sea',rail:'By rail',unknown:'Transport uncertain'};
+      const phases=vn?{departure:'Rời đi',travel:'Trên đường',obstacle:'Trở ngại',transfer:'Đổi phương tiện',arrival:'Đến nơi',settlement:'Định cư'}:
+        {departure:'Departure',travel:'On the journey',obstacle:'Obstacle',transfer:'Change of transport',arrival:'Arrival',settlement:'Settlement'};
+      const head=r?.people?.group||(vn?'Hành trình di cư':'Migration journey'), kind=r?kinds[r.transport]:'';
+      const stops=r?[r.from,r.to].filter(Boolean).join(' → '):'';
+      const w=Math.min(width-70,480),x=width-w-35,y=tall?353:146, extra=stops&&beat.cue?20:0, h=136+extra;
+      const steps=vn?['Rời đi','Hành trình','Đến nơi']:['Departure','Journey','Arrival'];
+      const active=beat.phase==='departure'?0:['arrival','settlement'].includes(beat.phase)?2:1;
+      c.save();c.fillStyle='rgba(17,34,44,.94)';c.strokeStyle='#8acdb5';c.lineWidth=1.5;c.beginPath();c.roundRect(x,y,w,h,12);c.fill();c.stroke();
+      c.beginPath();c.rect(x+12,y,w-24,h);c.clip();
+      text(c,head,x+15,y+27,{size:22,weight:800,align:'left',fill:'#b5f4da'});
+      text(c,[phases[beat.phase],kind].filter(Boolean).join(' · '),x+15,y+51,{size:18,weight:700,align:'left',fill:'#fff1c5'});
+      text(c,stops||beat.cue,x+15,y+72,{size:16,align:'left',fill:'#f3e9d3'});
+      if(extra)text(c,beat.cue,x+15,y+91,{size:13,align:'left',fill:'#decba5'});
+      steps.forEach((label,i)=>{
+        const sw=(w-32)/3,sx=x+15+i*sw;
+        c.fillStyle=i===active?'#7be0c1':'#546d76';c.fillRect(sx,y+92+extra,sw-8,3);
+        text(c,label,sx,y+111+extra,{size:13,align:'left',fill:i===active?'#b5f4da':'#b9c4c1'});
+      });
+      if(r)text(c,vn?'Tuyến minh họa · không phải lộ trình chính xác':'Illustrative connection · not a precise itinerary',
+        x+15,y+129+extra,{size:13,align:'left',fill:'#c9c7b4'});
       c.restore();
     }
     function settlement(c,x,y,t){
@@ -1019,15 +1043,44 @@
       const g=routeGeometry(route,pr); if(!g)return;
       const cue=st.era.proof?.action==='route'?st.era.proof:null;
       const beat=st.era.spotlights?.find(f=>f.routeIndex===i);
-      const at=beat?.at??((cue?.at??1.1)+i*.52), age=st.local-at;
+      const leg=st.era.tradeFlow?.find(f=>f.routeIndex===i);
+      const at=leg?.at??beat?.at??((cue?.at??1.1)+i*.52), age=st.local-at;
       if(age<-.45)return;
-      const f=clamp(age/3.5,0,1),color=['#f4bd61','#80ded1','#d3a5f0'][i%3],a=g.at(0),z=g.at(1);
+      const f=clamp(age/(leg?Math.max(.1,leg.end-leg.at):3.5),0,1),color=['#f4bd61','#80ded1','#d3a5f0'][i%3],a=g.at(0),z=g.at(1);
       c.save();c.lineCap='round';c.lineJoin='round';
       c.strokeStyle='rgba(14,35,45,.72)';c.lineWidth=8;c.stroke(g.pathTo(1));
       c.globalAlpha=.57;c.strokeStyle=color;c.lineWidth=2.7;c.setLineDash([6,11]);c.stroke(g.pathTo(1));
       c.globalAlpha=1;c.setLineDash([]);c.lineWidth=4;c.stroke(g.pathTo(f));pinRing(c,a[0],a[1],color,9);pinRing(c,z[0],z[1],color,11);
-      for(let j=0;j<4 && route.transport!=='unknown';j++){const q=age*.30-j*.19;if(q<0)continue;const p=g.at((q%1)*f);boxSprite(c,p[0],p[1],color);}
-      if(route.label)tag(c,route.label,z[0],z[1]+22,1,19);
+      if(leg){
+        const p=g.at(easeInOut(f));boxSprite(c,p[0],p[1],color); // one parcel symbol, not a volume estimate
+      }else for(let j=0;j<4 && route.transport!=='unknown';j++){const q=age*.30-j*.19;if(q<0)continue;const p=g.at((q%1)*f);boxSprite(c,p[0],p[1],color);}
+      if(route.label&&!leg)tag(c,route.label,z[0],z[1]+22,1,19);
+      c.restore();
+    }
+    function tradeLedger(c,st,pr){
+      const leg=(st.era.tradeFlow||[]).findLast(r=>st.local>=r.at-.3);
+      if(!leg || st.local>leg.end+5)return;
+      const vn=tl.lang==='vi', u=clamp((st.local-leg.at)/Math.max(.1,leg.end-leg.at),0,1);
+      const panelW=Math.min(tall?width*.83:width*.37,665), panelH=leg.effect&&u>=.99?162:128;
+      const anchor=spotlightOf(st)?.anchor, insetLeft=anchor&&pr.P(anchor[0],anchor[1])[0]>width*.56;
+      const x=tall?(width-panelW)/2:insetLeft?width-panelW-width*.042:width*.042, y=height*(tall?.137:.228);
+      const cap=(value,w)=>{let s=String(value||'');while(s.length>1&&c.measureText(s).width>w)s=s.slice(0,-1);return s===value?s:s.slice(0,-1)+'…';};
+      c.save();c.translate(x,y);
+      c.fillStyle='#142836f2';c.strokeStyle='#e5bd79';c.lineWidth=2;
+      c.beginPath();c.roundRect(0,0,panelW,panelH,14);c.fill();c.stroke();
+      text(c,vn?'HÀNH TRÌNH HÀNG HÓA':'COMMODITY JOURNEY',16,25,{align:'left',size:13,weight:800,fill:'#ffd491'});
+      c.font='800 27px system-ui';text(c,cap(leg.goods,panelW-32),16,56,{align:'left',size:27,weight:800,fill:'#fff8e7'});
+      const left=18,right=panelW-19,bar=83;
+      c.strokeStyle='#77929c';c.lineWidth=3;c.beginPath();c.moveTo(left,bar);c.lineTo(right,bar);c.stroke();
+      c.strokeStyle='#f5bd61';c.lineWidth=4;c.beginPath();c.moveTo(left,bar);c.lineTo(lerp(left,right,u),bar);c.stroke();
+      pinRing(c,left,bar,'#f5bd61',4);pinRing(c,right,bar,u>=.99?'#f5bd61':'#9bb3b9',4);boxSprite(c,lerp(left,right,u),bar, '#f5bd61');
+      c.font='600 16px system-ui';
+      text(c,cap(leg.from,(panelW-50)*.47),left,110,{align:'left',size:16,weight:600,fill:'#f7edde'});
+      text(c,cap(leg.to,(panelW-50)*.47),right,110,{align:'right',size:16,weight:600,fill:'#f7edde'});
+      if(u>=.99&&leg.effect){
+        c.font='600 15px system-ui';text(c,cap(leg.effect,panelW-34),16,133,{align:'left',size:15,weight:600,fill:'#f9dab2'});
+        c.font='400 12px system-ui';text(c,cap((vn?'Nguồn ghi: ':'Listed source: ')+leg.source,panelW-34),16,151,{align:'left',size:12,fill:'#aecdcd'});
+      }else if(u>=.99&&leg.handoff)text(c,vn?'Sang chặng kế tiếp':'Handoff to the next leg',panelW/2,121,{size:12,weight:600,fill:'#ffd491'});
       c.restore();
     }
     function citySites(c,st,pr,t){
@@ -1971,6 +2024,7 @@
       }
       if(conflict && st.phase==='era' && !opts.clean){if(!cutOn&&!opts.noMarkers)drawConflictDisplay(ctx,st,t);historyPanel(ctx,st,t);}
       if(migration&&st.phase==='era'&&!opts.clean)migrationKey(ctx,st);
+      if(tl.storyMode==='trade'&&st.phase==='era'&&!opts.clean&&!opts.noMarkers&&!cutOn)tradeLedger(ctx,st,pr);
       if(empire&&st.phase==='era'&&!opts.clean&&!cutOn)historyPanel(ctx,st,t,true);
       if(compare) overlayCompare(ctx,st,compare.div,compare.f);
       if(st.phase==='era'&&!opts.clean&&!opts.noMarkers)drawSpotlight(ctx,st,pr,t,spotlightOf(st));

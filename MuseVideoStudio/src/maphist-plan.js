@@ -229,6 +229,23 @@
     return {points,transport,ship:transport==='sea',cart:transport==='land'&&raw.cart===true,settled:raw.settled===true,
       label:flat(raw.label).slice(0,42),from,to,cue:flat(raw.cue).slice(0,120),people};
   }
+  const MIGRATION_BEATS = ['departure','obstacle','transfer','arrival','settlement'];
+  function migrationStory(raw,narration) {
+    if(!raw || !MIGRATION_BEATS.includes(raw.phase))return null;
+    const cue=flat(raw.cue).slice(0,120);
+    if(cue.length<5 || !narration.toLocaleLowerCase().includes(cue.toLocaleLowerCase()))return null;
+    return {phase:raw.phase,cue};
+  }
+  function migrationBeatAt(era,local) {
+    if(!era)return null;
+    const legs=era.migrationLegs||[], r=legs.filter(p=>local>=p.at-.34).at(-1);
+    const scripted=era.migrationStory;
+    if(!r && !scripted)return null;
+    const progress=r?clamp((local-r.at)/r.dur,0,1):0;
+    const active=scripted && local>=scripted.at && local<scripted.at+scripted.dur;
+    const phase=active?scripted.phase:!r?'':progress<.13?'departure':progress<.985?'travel':r.settled?'settlement':'arrival';
+    return !r&&!phase?null:{route:r||null,progress,phase,cue:active?scripted.cue:''};
+  }
   function migrationLegs(era){
     if(!era.routes.length)return [];
     const voice=era.narration.toLocaleLowerCase(), reserve=.75, count=era.routes.length;
@@ -265,10 +282,10 @@
   };
   const storyModeOf = v => Object.hasOwn(STORY_MODES,v) ? v : 'classic';
   const STORY_BRIEFS = {
-    migration:'DI CƯ: kể theo nhóm dân cư cụ thể. Khi lời kể có một chặng di chuyển có căn cứ, PHẢI có routes với điểm đi và đến thật. Tọa độ kinh độ trước, vĩ độ sau. Mỗi tuyến: {"points":[[kinh độ,vĩ độ],[kinh độ,vĩ độ]],"from":"tên điểm đi","to":"tên điểm đến","transport":"land|sea|rail|unknown","cue":"cụm có thật trong narration","people":{"group":"tên cộng đồng","context":"địa phương, thời kỳ và cơ sở chọn trang phục","body":"plain|draped|longrobe|fitted|civilian","headwear":"auto|none|cloth|cap|brim","carry":"none|bundle|basket|case","cast":"family|residents|delegates"}}. Nếu không rõ đường cụ thể, không vẽ đường vòng bịa; chỉ ghi các điểm được biết và cho biết đây là sơ đồ. Chỉ thêm ga/đường bộ/đường biển và hành lý đúng với mô tả. Nếu không chắc về trang phục dùng plain. Không áp một mẫu cho mọi dân tộc. Không tự suy đoán dân tộc dựa trên khuôn mặt. Đặt settled:true chỉ khi thực sự định cư, cart:true chỉ khi có xe chở đồ. Giai đoạn bối cảnh hoặc ổn định không có di chuyển thì để routes:[] và routesNeeded:false.',
+    migration:'DI CƯ: bám cùng một cộng đồng qua các mốc có liên hệ; nêu nguyên nhân rời đi, một trở ngại hoặc lần đổi phương tiện có bằng chứng, rồi điều thay đổi khi đến nơi. Không bắt mọi mốc đều đủ các bước; nếu hành trình tiếp tục hoặc người đi quay về, không bịa kết thúc định cư. Có thể thêm migrationStory với phase là departure|obstacle|transfer|arrival|settlement và cue là cụm 5–120 ký tự chép nguyên văn narration. Chỉ gắn nhịp mà lời kể xác nhận, không ghi định cư nếu chỉ đến hoặc dừng lại. Những giai đoạn không có tuyến vẫn dùng migrationStory khi có một nguyên nhân hoặc hệ quả xác thực. Không đổi cộng đồng chỉ để có hình mới. Khi lời kể có một chặng di chuyển có căn cứ, PHẢI có routes với điểm đi và đến thật. Tọa độ kinh độ trước, vĩ độ sau. Mỗi tuyến: {"points":[[kinh độ,vĩ độ],[kinh độ,vĩ độ]],"from":"tên điểm đi","to":"tên điểm đến","transport":"land|sea|rail|unknown","cue":"cụm có thật trong narration","people":{"group":"tên cộng đồng","context":"địa phương, thời kỳ và cơ sở chọn trang phục","body":"plain|draped|longrobe|fitted|civilian","headwear":"auto|none|cloth|cap|brim","carry":"none|bundle|basket|case","cast":"family|residents|delegates"}}. Nếu không rõ đường cụ thể, không vẽ đường vòng bịa; chỉ ghi các điểm được biết và cho biết đây là sơ đồ. Chỉ thêm ga/đường bộ/đường biển và hành lý đúng với mô tả. Nếu không chắc về trang phục dùng plain. Không áp một mẫu cho mọi dân tộc. Không tự suy đoán dân tộc dựa trên khuôn mặt. Đặt settled:true chỉ khi thực sự định cư, cart:true chỉ khi có xe chở đồ. Giai đoạn bối cảnh hoặc ổn định không có di chuyển thì để routes:[] và routesNeeded:false.',
     empire:'ĐẾ CHẾ: kể theo các mốc hình thành, vận hành, trao đổi văn hóa và biến đổi lãnh thổ; ưu tiên đời sống, kiến trúc, thị trường, triều đình và hệ quả thay vì dựng cảnh đánh nhau. Chỉ nhập routes với ship:true cho tuyến biển dân sự có điểm đi và bến đến có căn cứ, và lời kể có đoạn cập cảng; nếu thiếu dữ kiện, để rỗng. Không dùng routes cho hành quân. Phân biệt nhóm dân sự và thời đại qua trang phục có căn cứ địa phương, không suy đoán khuôn mặt.',
     conflict:'CHIẾN TRANH: nếu có hai bên đối lập được nhắc trong lời, ghi opponents là hai tên đúng như realms, theo đúng thứ tự giữa các mốc nếu hai bên không đổi. Nếu giai đoạn không có hai bên đối lập rõ, ghi opponents là mảng rỗng. Trong từng realm, dùng people để phân biệt tạo hình minh họa theo thời kỳ. Dùng các mốc đủ rộng để thấy ai quản lý vùng nào và hệ quả đối với dân cư; giữ nhất quán màu các bên. Chỉ mô tả ở cấp vùng và mốc lịch sử, tập trung thay đổi quyền kiểm soát, sơ tán, ngoại giao và hậu quả. Không mô tả đường hành quân, chiến thuật hay tái hiện tấn công. routes để rỗng. Không bịa ranh giới hay tô hành lang để ngụ ý kiểm soát. Dùng "historyCue" chép nguyên cụm lời khi chuyển sang mốc mới. Ghi "historyLook":{"body":"plain|draped|longrobe|fitted|civilian","cast":"family|residents|delegates"} theo trang phục dân sự, đúng nơi và thời; nếu không chắc ghi plain. Mỗi realm có thể thêm "banner":{"pattern":"solid|h|v|disc|cross|saltire|star|quartered","colors":["#hex","#hex"],"from":năm,"through":năm,"source":"tên tài liệu hoặc trang lưu trữ thật"}. Kiểm tra cờ theo từng phe và đúng năm. Không suy ra cờ từ màu bản đồ, không lấy cờ hiện tại để gán ngược. Nếu không chắc về hình, niên đại hoặc nguồn, bỏ banner. Màu bản đồ "color" hay "colors" chỉ để phân biệt phe.',
-    trade:'MẠNG THƯƠNG MẠI: xoay quanh một hàng hóa hay hệ thống trao đổi cụ thể. Đưa các cảng/chợ vào markers và các nhánh có căn cứ vào routes; ghi label tên hàng/tuyến, from và to là tên điểm, transport là land|sea|rail|unknown; cue chép nguyên cụm lời về chuyến hàng. Chỉ ghi rail khi thời kỳ có đường sắt thật. Không thêm tuyến chỉ để đủ số; không ngụ ý khối lượng nếu không có số liệu.',
+    trade:'MẠNG THƯƠNG MẠI: chọn một hàng hóa có căn cứ làm sợi chỉ xuyên suốt, đi từ nơi cung ứng đến điểm sang hàng rồi tới chợ đích. Ghi goods là đúng tên mặt hàng trên mỗi chặng liên quan (khác label là tên tuyến); dùng cùng tên hàng và nối tên to của chặng trước với from của chặng sau nếu có căn cứ. Nếu có chứng cứ, thêm effect (một hệ quả định tính giải thích vì sao bến/chợ lớn lên, chuyển nơi hay mất vai trò) và source (tên nguồn thực sự); không suy ra sản lượng, giá hay mức tăng nếu không có nguồn. Hãy để trống các trường chưa chắc.  Đưa các cảng/chợ vào markers và các nhánh có căn cứ vào routes; ghi label tên hàng/tuyến, from và to là tên điểm, transport là land|sea|rail|unknown; cue chép nguyên cụm lời về chuyến hàng. Chỉ ghi rail khi thời kỳ có đường sắt thật. Không thêm tuyến chỉ để đủ số; không ngụ ý khối lượng nếu không có số liệu.',
     borders:'BIÊN GIỚI: chọn mốc trước và sau một thay đổi lãnh thổ có thật. Ghi đầy đủ vùng của từng bên và giữ name, màu nhất quán qua các mốc. Không dùng đường di chuyển, không biến chỗ đổi tên thành đất đổi chủ. Khu vực tranh chấp phải diễn đạt thận trọng. Chỉ dùng illustration.kind=treaty với cue chép thật khi lời kể có văn kiện cụ thể.',
     city:'THÀNH PHỐ: chỉ chọn một đô thị và khu vực lân cận. Địa danh cần đúng khu vực; mốc trước không được có công trình chưa xây. Với marker của công trình, thêm site: bridge (cầu), port (cảng), rail (ga), district (khu phố); vẫn ghi đúng tên và tọa độ thực; cue là cụm lời tương ứng. context mô tả ngắn nét riêng của địa điểm; form chỉ chọn wood|stone|iron|modern nếu có căn cứ, nếu không ghi unknown. Không dùng biên giới quốc gia thay cho phạm vi đô thị, không bịa hình dạng thành phố.',
 
@@ -626,7 +643,9 @@
              !pts.some(p=>p[0]!==pts[0][0]||p[1]!==pts[0][1])||
              pts.some((p,i)=>i>0&&Math.abs(p[0]-pts[i-1][0])>180))return null;
           const transport=TRADE_TRANSPORTS.includes(r.transport)?r.transport:[true,'true'].includes(r.ship)?'sea':[false,'false'].includes(r.ship)?'land':'unknown';
-          return {points:pts,transport,ship:transport==='sea',label:flat(r.label).slice(0,42),from:flat(r.from).slice(0,48),to:flat(r.to).slice(0,48),cue:flat(r.cue).slice(0,120)};
+          const goods=flat(r.goods).slice(0,48), effect=flat(r.effect).slice(0,88), source=flat(r.source).slice(0,120);
+          return {points:pts,transport,ship:transport==='sea',label:flat(r.label).slice(0,42),from:flat(r.from).slice(0,48),to:flat(r.to).slice(0,48),cue:flat(r.cue).slice(0,120),
+            ...(goods?{goods}:{}), ...(effect?{effect}:{}), ...(source?{source}:{})};
         }
         return {points:pts.map(p=>[clamp(p[0],-180,180),clamp(p[1],-85,85)]),ship:r.ship!==false,...(r.settled===true?{settled:true}:{}),...(r.cart===true&&r.ship===false?{cart:true}:{}),...(flat(r.label)?{label:flat(r.label).slice(0,42)}:{})};
       }).filter(Boolean);
@@ -641,7 +660,7 @@
         year: markerYear,
         ...(mode==='conflict'?{historyLook:historyLook(e.historyLook), historyCue:flat(e.historyCue).slice(0,120),
           ...(Array.isArray(e.opponents)?{opponents:[...new Set(e.opponents.slice(0,2).map(name=>realms.find(r=>r.name===flat(name))?.name).filter(Boolean))]}:{})}:{}),
-        ...(mode==='migration'?{routesNeeded:e.routesNeeded!==false}:{}),
+        ...(mode==='migration'?{routesNeeded:e.routesNeeded!==false,migrationStory:migrationStory(e.migrationStory,narration)}:{}),
         title: flat(e.title).slice(0, 48) || `Era ${n}`,
         caption: flat(e.caption).slice(0, 150) || flat(narration).split(/(?<=[.!?])\s/)[0].slice(0, 150),
         narration,
@@ -791,6 +810,23 @@
       return [{key:k,region:unit.name,before:old.name,after:after.name,beforeColor:old.color,afterColor:after.color,area:unit.area||0}];
     }).sort((x,y)=>y.area-x.area||x.region.localeCompare(y.region)).slice(0,12).map(({area,...x})=>x);
   }
+  function tradeFlowOf(e) {
+    const q=e.narration.toLocaleLowerCase(), voice=Math.max(0,e.voice||0);
+    const flow=[];
+    for(const [routeIndex,r] of e.routes.entries()){
+      if(!r.goods||!r.from||!r.to||r.from.toLocaleLowerCase()===r.to.toLocaleLowerCase())continue;
+      const beat=e.spotlights?.find(f=>f.routeIndex===routeIndex);
+      const cue=(r.cue||'').toLocaleLowerCase(), p=cue.length>=4?q.indexOf(cue):-1;
+      const at=clamp(p>=0?LEAD+voice*p/Math.max(1,q.length):beat?.at??(1.1+.65*routeIndex),.25,Math.max(.25,e.dur-1.65));
+      const end=Math.min(at+3.5,e.dur-.30);
+      const effect=r.source&&r.effect&&!/[\p{N}%‰]/u.test(r.effect)?r.effect:'';
+      flow.push({routeIndex,goods:r.goods,from:r.from,to:r.to,transport:r.transport,at,end,effect,source:effect?r.source:''});
+    }
+    return flow.sort((a,b)=>a.at-b.at||a.routeIndex-b.routeIndex).map((leg,i,legs)=>{
+      const next=legs[i+1];
+      return {...leg,handoff:!!next&&next.from.toLocaleLowerCase()===leg.to.toLocaleLowerCase()&&next.goods.toLocaleLowerCase()===leg.goods.toLocaleLowerCase()};
+    });
+  }
   function spotlightsOf(e,prev,mode,geo){
     const q=e.narration.toLocaleLowerCase(), voice=Math.max(0,e.voice||0);
     const pos=cue=>cue?.length>=3 ? q.indexOf(cue.toLocaleLowerCase()) : -1;
@@ -800,8 +836,8 @@
       for(const [index,r] of e.routes.entries()){
         if(!['land','sea','rail'].includes(r.transport))continue;
         const cue=[r.cue,r.label,r.from,r.to].find(x=>pos(x)>=0)||'';
-        candidates.push({variant:r.transport,title:r.label||r.from||r.to||'',cue,want:wants(cue)??(e.proof?.action==='route'&&e.proof.index===index?e.proof.at:null),
-          routeIndex:index, anchor:r.points.at(-1),detail:{goods:r.label,from:r.from,to:r.to,transport:r.transport}});
+        candidates.push({variant:r.transport,title:r.goods||r.label||r.from||r.to||'',cue,want:wants(cue)??(e.proof?.action==='route'&&e.proof.index===index?e.proof.at:null),
+          routeIndex:index, anchor:r.points.at(-1),detail:{goods:r.goods||r.label,from:r.from,to:r.to,transport:r.transport}});
       }
       const cut=e.cut, explicit=cut?.kind==='market'&&cut?.cue&&pos(cut.cue)>=0;
       const rawMatch=!explicit&&TRADE_MARKET.exec(e.narration);
@@ -809,7 +845,8 @@
       if(explicit||m){
         const cue=explicit?cut.cue:m[0];
         const marked=e.markers.find(x=>pos(x.name)>=0);
-        candidates.push({variant:'market',title:marked?.name||'',cue,want:wants(cue),anchor:marked?.at,detail:{goods:'',from:'',to:'',transport:'market'}});
+        const goodsAtMarket=marked?.name ? e.routes.find(r=>r.goods&&r.to.toLocaleLowerCase()===marked.name.toLocaleLowerCase()) : null;
+        candidates.push({variant:'market',title:marked?.name||'',cue,want:wants(cue),anchor:marked?.at,detail:{goods:goodsAtMarket?.goods||'',from:goodsAtMarket?.from||'',to:goodsAtMarket?.to||'',transport:'market'}});
       }
     }else if(mode==='city'){
       for(const [index,m] of e.markers.entries()){
@@ -891,6 +928,14 @@
       if(storyMode==='migration'){
         e.proof=e.visual;
         e.migrationLegs=migrationLegs(e);
+        if(e.migrationStory){
+          const q=e.narration.toLocaleLowerCase(), cue=e.migrationStory.cue.toLocaleLowerCase(), idx=q.indexOf(cue);
+          if(idx<0)e.migrationStory=null;
+          else {
+            const at=clamp(LEAD+e.voice*idx/Math.max(1,q.length),LEAD,Math.max(LEAD,e.dur-.72));
+            e.migrationStory={...e.migrationStory,at,dur:Math.min(4.4,e.dur-at)};
+          }
+        }
       }
       if(storyMode==='empire'){
         const clean=e.narration.replace(/[^.!?…]*(?:\b(?:never|did not|without|imagined|might have)\b)[^.!?…]*/giu,m=>' '.repeat(m.length));
@@ -902,6 +947,7 @@
         storyMode!=='conflict' && !e.proof && SCENES.includes(e.scene) && e.scene !== prev?.cut?.kind ? cutOf(e, prev, lang, script.kind) : null);
       if(['trade','borders','city'].includes(storyMode)){
         e.spotlights=spotlightsOf(e,prev,storyMode,geo);
+        if(storyMode==='trade')e.tradeFlow=tradeFlowOf(e);
         if(e.spotlights.length)e.cut=null; // don't repeat the same generic illustration over the new scene
       }
     });
@@ -1493,7 +1539,7 @@
 
   return {
     W, H, CY, LAYOUTS, layoutOf, INTRO, OUTRO, LEAD, TAIL, MIN_ERA, ERA_SECONDS, MIN_MINUTES, MAX_MINUTES, DEFAULT_MINUTES, LENGTHS, MAX_ERAS, CATEGORIES, categoryOf, KINDS, inferKind, kindOf, MOODS, FLAGS, THEMES, MARKERS, ICONS, PALETTE,
-    HISTORY_LOOKS, MIGRATION_TRANSPORTS, MIGRATION_CARRIES, MIGRATION_HEADWEAR, migrationRoute, SPOTLIGHT_LABELS, SITE_FORMS, TRADE_TRANSPORTS, borderChanges, BANNER_PATTERNS, STORY_MODES, storyModeOf, VIDEO_FORMATS, isVideoFormat, CITY_SITES, ILLUSTRATIONS, SCENES, TIMING, cuesOf, BATCH, NARRATION_MIN, NARRATION_MAX, buildOutlineInstruction, buildErasInstruction, extractJson, parseOutline, parseEras, checkEras, fixText, assemble,
+    HISTORY_LOOKS, MIGRATION_TRANSPORTS, MIGRATION_CARRIES, MIGRATION_HEADWEAR, migrationRoute, migrationBeatAt, SPOTLIGHT_LABELS, SITE_FORMS, TRADE_TRANSPORTS, borderChanges, BANNER_PATTERNS, STORY_MODES, storyModeOf, VIDEO_FORMATS, isVideoFormat, CITY_SITES, ILLUSTRATIONS, SCENES, TIMING, cuesOf, BATCH, NARRATION_MIN, NARRATION_MAX, buildOutlineInstruction, buildErasInstruction, extractJson, parseOutline, parseEras, checkEras, fixText, assemble,
     eraCount, options, problems, yearLabel, publishPack, hookOf, headlineOf, figureOf, chibiCast, chibiPrompt, photoCast, photoPrompt, CAMPAIGN_KINDS, buildTitlesInstruction, parseTitles, clock, LANGUAGES, langOf, strings, normalizeScript, compile, openingOf, stateAt, counterAt, chunksOf, subtitleAt, flyCam, fit, speakSeconds, bigRingsBox, easeInOut, clamp, lerp, mer, unmerLat, hex, num, words, flat, WORLD_VIEW
   };
 });
