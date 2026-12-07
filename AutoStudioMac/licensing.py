@@ -17,7 +17,7 @@ PUBLIC_KEY = bytes.fromhex(PUBLIC_KEY_HEX)
 STORE_SECRET = b"AS-lic-store-502e8f51389323169eb66e0718ebf5a9"
 
 TRIAL_DAYS = 3                                    # so ngay dung thu (tinh tu lan mo dau tien)
-GATED = ("tts", "translate", "asr", "asrcc", "extract", "ninhdon", "smartcut", "ytdl")   # tab cong cu can key (het thoi gian dung thu thi khoa)
+GATED = ("tts", "translate", "asr", "asrbili", "extract", "ninhdon", "smartcut", "ytdl")   # tab cong cu can key (het thoi gian dung thu thi khoa)
 # Tab KHONG nam trong GATED luon mo duoc: data (Tai du lieu), update (Cap nhat), home (Du lieu & sao luu), license (Ban quyen)
 
 KEY_PREFIX = "AS1"

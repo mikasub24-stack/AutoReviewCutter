@@ -12,7 +12,7 @@ import appinfo, theme, tools
 
 DATA_SUB = os.path.join(tools.DATA, "subvoice")
 OLD_DATA = os.path.join(os.path.expanduser("~"), "SubVoiceData")
-PAGES = {"translate": ("page_translate", "TranslatePage"), "extract": ("page_extract", "HardsubPage"), "asr": ("page_extract", "AsrPage"), "asrcc": ("page_extract", "AsrCapCutPage"), "home": ("page_home", "HomePage")}
+PAGES = {"translate": ("page_translate", "TranslatePage"), "extract": ("page_extract", "HardsubPage"), "asr": ("page_extract", "AsrPage"), "asrbili": ("page_extract", "AsrBilibiliPage"), "home": ("page_home", "HomePage")}
 _READY = {"ok": False, "err": ""}
 os.environ["SUBVOICE_DATA"] = DATA_SUB            # dat ngay khi nap module: goi subvoice (neu co) luon doc/ghi dung thu muc cua Auto Studio
 
@@ -160,7 +160,7 @@ class Host:
                 tp.collect()
             else:
                 self.collect_shell(self.cfg)
-            for k in ("extract", "asr", "asrcc"):
+            for k in ("extract", "asr", "asrbili"):
                 ep = self.pages.get(k)
                 if ep is not None:
                     ep.collect()

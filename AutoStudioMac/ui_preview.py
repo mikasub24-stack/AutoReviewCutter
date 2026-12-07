@@ -197,7 +197,7 @@ def main(out):
         import wave
         with wave.open(str(d / "giong.wav"), "wb") as w:
             w.setnchannels(1); w.setsampwidth(2); w.setframerate(16000); w.writeframes(b"\0\0" * 16000)
-        for key in sys.argv[2:] or ["edit", "smartcut", "tts", "asr", "asrcc"]:
+        for key in sys.argv[2:] or ["edit", "smartcut", "tts", "asr", "asrbili"]:
             try:
                 root.show_tab(key)
                 root.update()

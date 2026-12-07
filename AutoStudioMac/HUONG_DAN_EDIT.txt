@@ -9,7 +9,7 @@ Trong Edit: chỉnh tiếp, kéo ảnh/logo, phụ đề hoặc bấm Xuất MP4
 Không cần tạo hoặc mở project CapCut. Các luồng project cũ vẫn có.
 Nút ✨ Nhãn dán: thêm nhãn dán (Like, Đăng ký, mũi tên, khung chữ…) kèm hiệu ứng vào / lặp / ra; chọn lớp để đổi hiệu ứng.
 Bấm Xuất MP4 khi đã dựng xong: hộp thoại cho chọn độ phân giải, tốc độ bit, H.264/HEVC, MP4/MOV, khung/giây, âm thanh và tệp đi kèm (ảnh bìa, SRT, MP3).
-Lấy phụ đề bằng giọng nói: tab «Lấy sub Jianying» và «Lấy sub CapCut» (hai máy chủ riêng).
+Lấy phụ đề bằng giọng nói: tab «Lấy sub Jianying / CapCut» (chọn máy chủ ở ô «Máy chủ») và tab «Lấy sub Bilibili» (máy chủ Bijian của Bilibili). Cả hai đều có ô đổi tốc độ video và xuất video theo tốc độ đó.
 Nhãn dán của tôi: bấm ✨ Nhãn dán → mục Của tôi. «📁 Thư mục của tôi…» liên kết cả thư mục (PNG, GIF, APNG, WebP, JPG; có thư mục con thì chia nhóm), file vẫn nằm ở chỗ cũ.
 «🎞 Tách từ video…»: chọn video nhãn dán nền đen (hoặc có nền trong suốt), app tách từng nhãn dán thành file động trong suốt rồi xếp vào Của tôi.
 Nền đen của video được bỏ bằng cách lấy độ sáng làm độ trong, nên nhãn dán có vùng tối gần đen ở rìa có thể hơi mờ. Vùng đen nằm kín trong hình (viền đen, chữ đen) vẫn giữ nguyên.
