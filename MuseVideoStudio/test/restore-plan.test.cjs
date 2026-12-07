@@ -723,3 +723,29 @@ test('có ảnh tham chiếu: người và quần áo trong ảnh được giữ
   }
   assert.doesNotMatch(all(P.buildJobs(P.options({ theme: 'house_full', minutes: 8, faceless: true }), { storyId: 's' })), /sweat-dark back and shirt/);
 });
+
+test('ảnh mặt riêng Sinh tồn: hai ảnh đầu vào đúng vai, không cắt sang người khác trong chuỗi',()=>{
+ const c=P.options({theme:'shelter',hasPortrait:true,minutes:5});
+ assert.equal(P.problems(c,{hasPortrait:true}).length,0);
+ const tasks=P.buildJobs(c,{storyId:'portrait',photo:'woods.jpg',portrait:'self.jpg',accounts:8});
+ const clips=tasks.filter(j=>j.phase==='clip');
+ const img=tasks[0];
+ assert.equal(img.phase,'image');
+ assert.deepEqual(img.refList,[{file:'woods.jpg'},{file:'self.jpg'}]);
+ assert.match(img.prompt,/FIRST attached image is the PLACE ONLY/);
+ assert.match(img.prompt,/SECOND attached image is the personal portrait/);
+ assert.deepEqual(clips[0].refList,[{phase:'image',number:1}]);
+ assert.deepEqual(clips[1].refList,[{phase:'clip',number:1,part:'lastFrame'},{phase:'image',number:1}]);
+ assert.equal(tasks.filter(j=>j.phase==='image').length,1,'Auto giữ một mạch có mặt riêng');
+ for(const clip of clips){
+  assert.match(clip.prompt,/One worker only/);
+  assert.match(clip.prompt,/No duplicates, clones/);
+  assert.doesNotMatch(clip.prompt,/not any real person/);
+ }
+ const faceOnly=P.buildJobs(c,{storyId:'portrait',portrait:'self.jpg'})[0];
+ assert.deepEqual(faceOnly.refList,[{file:'self.jpg'}]);
+ assert.match(faceOnly.prompt,/FIRST attached image is the personal portrait/);
+ assert.match(faceOnly.prompt,/not from the portrait background/);
+ assert.throws(()=>P.buildJobs({...c,provider:'flow'},{portrait:'self.jpg'}),/dùng Muse/);
+ assert.throws(()=>P.buildJobs(c,{portrait:'same.jpg',photo:'same.jpg'}),/khác ảnh bối cảnh/);
+});

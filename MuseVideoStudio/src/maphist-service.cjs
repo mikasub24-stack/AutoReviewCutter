@@ -114,7 +114,7 @@ function audioPlan({ voices, music, musicVolume = .2, total, introEnd, outroSeco
     filters.push(...labels, `${parts.join('')}concat=n=${parts.length}:v=0:a=1[nar]`);
     narration = '[nar]';
   }
-  if (music) {
+  if (music && Number(musicVolume) > 0) {
     inputs.push(['-stream_loop', '-1', '-i', music]);
     const k = firstInput + inputs.length - 1;
     filters.push(`[${k}:a]${norm},volume=${num(musicVolume)},atrim=0:${num(total)},afade=t=in:d=2,afade=t=out:st=${num(Math.max(0, total - 3))}:d=3,asetpts=PTS-STARTPTS[mus]`);
@@ -167,8 +167,9 @@ function createMapService({ getSettings = () => ({}), voice = null, ensureAllowe
     const { script, issues } = Plan.normalizeScript(rawScript, g);
     if (!script.eras.length) throw Error('Kịch bản chưa có giai đoạn nào để dựng.');
     if (script.eras.some(e => Plan.words(e.narration) < 3)) throw Error('Có giai đoạn chưa có lời đọc. Điền lời đọc rồi dựng lại.');
-    if (config.music && !MUSIC_EXT.includes(path.extname(config.music).toLowerCase())) throw Error(`Nhạc nền phải là ${MUSIC_EXT.join(', ')}.`);
-    if (config.music) await fs.access(config.music).catch(() => { throw Error('Không mở được file nhạc nền. Chọn lại file nhạc.'); });
+    const music = config.musicVolume > 0 ? config.music : '';
+    if (music && !MUSIC_EXT.includes(path.extname(music).toLowerCase())) throw Error(`Nhạc nền phải là ${MUSIC_EXT.join(', ')}.`);
+    if (music) await fs.access(music).catch(() => { throw Error('Không mở được file nhạc nền. Chọn lại file nhạc.'); });
     controller = new AbortController();
     const signal = controller.signal;
     Object.assign(state, { busy: true, phase: 'prepare', progress: 'Đang chuẩn bị…', done: 0, total: 0, error: '', runId, preview: '', previewAt: 0 });
@@ -244,11 +245,16 @@ function createMapService({ getSettings = () => ({}), voice = null, ensureAllowe
       // 4. Ghép tiếng
       say('Đang ghép lời đọc và nhạc nền…', { phase: 'mux' });
       const output = path.join(dir, `${cleanName(name || script.title)}.mp4`);
-      const voices = timeline.eras.map((e, i) => spoken[i] ? { file: spoken[i].file, lead: Plan.LEAD, dur: e.dur } : null).filter(Boolean);
+      // Preserve the timeline slot when TTS deliberately skips an era (e.g.
+      // notes-only text). Dropping the slot moves all later narration to the
+      // wrong map/year, even though the frames still keep that era.
+      const voices = spoken.some(s => s?.file)
+        ? timeline.eras.map((e, i) => ({ file: spoken[i]?.file, lead: Plan.LEAD, dur: e.dur }))
+        : [];
       // Hiệu ứng âm thanh: chỉ kiểu hoạt hình có (tự tổng hợp, nằm trong thư mục tạm).
       let sfx = '';
       if (timeline.theme === 'cartoon') { sfx = path.join(temp, 'hieu-ung.wav'); await fs.writeFile(sfx, Sfx.synth(Plan.cuesOf(timeline), timeline.total)); }
-      const audio = audioPlan({ voices, music: config.music, musicVolume: config.musicVolume, total: timeline.total, introEnd: timeline.introEnd, outroSeconds: Plan.OUTRO, firstInput: 1, sfx });   // đầu vào 0 là video đã vẽ
+      const audio = audioPlan({ voices, music, musicVolume: config.musicVolume, total: timeline.total, introEnd: timeline.introEnd, outroSeconds: Plan.OUTRO, firstInput: 1, sfx });   // đầu vào 0 là video đã vẽ
       if (audio.hasAudio) {
         const args = ['-hide_banner', '-loglevel', 'error', '-nostdin', '-y', '-i', silent];
         for (const group of audio.inputs) args.push(...group);

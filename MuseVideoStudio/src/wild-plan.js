@@ -19,6 +19,7 @@
   const MIN_CHAPTER = 3;
   const CAST_BASE = 900;               // ảnh chân dung nhân vật: 901, 902, … (giữ đúng MỘT cá thể xuyên phim)
   const MAX_CAST = 4;
+  const MAX_REFS = 2;                 // same image attachment cap used for toon keyframes
   const COVER_NUMBER = 950;            // ảnh bìa (thumbnail) không chữ
   const TAIL = 0.4;
 
@@ -142,6 +143,8 @@
   const DONE = /^\W*MSDONE[0-9a-f]+\W*$/i;
   const strip = s => String(s || '').replace(/\*\*|__/g, '').replace(/^[\s"“”'`]+|[\s"“”'`]+$/g, '').trim();
   const norm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+  // Scene content can be in any supported language, not only Latin script.
+  const fingerprint = s => String(s || '').normalize('NFC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim();
   const lineText = line => String(line || '').replace(/^[\t ]*(?:#{1,6}[\t ]*)?/, '').replace(/^[\t ]*(?:[-*•][\t ]+)/, '');
 
   const BIBLE_KEYS = [
@@ -343,7 +346,7 @@
       // «NV: KHÔNG» (hoặc 0 / —) = cảnh quang cảnh, môi trường hoặc loài khác: không đưa nhân vật chính vào khung.
       const noCast = !cast.length && (/^[-–—]+$/.test(castRaw) || /^(?:0|khong|none|no|n a|na|nothing|scenery|landscape|phong canh|quang canh|moi truong)\b/.test(norm(castRaw)));
       const scene = {
-        number: s.number, narration: SILENT.test(narrationRaw) ? '' : narrationRaw.replace(/^["“”'`]+|["“”'`]+$/g, ''), join, cast, noCast, kind: flat(r.kind || '').slice(0, 40),
+        number: s.number, narration: SILENT.test(narrationRaw.normalize('NFD').replace(/[̀-ͯ]/g, '')) ? '' : narrationRaw.replace(/^["“”'`]+|["“”'`]+$/g, ''), join, cast, noCast, kind: flat(r.kind || '').slice(0, 40),
         frame: flat(r.frame || ''), action: flat(r.action || ''), end: flat(r.end || ''), sound: flat(r.sound || ''), beat: flat(r.beat), hasVoiceLine: Boolean(narrationRaw)
       };
       seen.add(s.number); scenes.push(scene);
@@ -373,9 +376,9 @@
     const missing = [], bad = [], issues = [];
     const seenText = new Map(), seenAction = new Map(), seenBeat = new Map();
     for (const s of known) {
-      if (s.narration) seenText.set(norm(s.narration), s.number);
-      if (s.action) seenAction.set(norm(s.action), s.number);
-      if (s.beat) seenBeat.set(norm(s.beat), s.number);
+      if (s.narration) seenText.set(fingerprint(s.narration), s.number);
+      if (s.action) seenAction.set(fingerprint(s.action), s.number);
+      if (s.beat) seenBeat.set(fingerprint(s.beat), s.number);
     }
     for (let n = a; n <= b; n++) {
       const s = byNumber.get(n);
@@ -387,7 +390,7 @@
       if ((s.join === 'NEW' || n === 1) && count(s.frame) < 20) why.push('cảnh MỚI thiếu KHUNG');
       if (!s.cast.length && !s.noCast) why.push('thiếu NV (ghi số nhân vật, hoặc KHÔNG nếu cảnh chỉ có phong cảnh / môi trường)');
       if (castIds.length && s.cast.some(id => !castIds.includes(id))) why.push('NV có số không có trong hồ sơ');
-      const text = norm(s.narration), action = norm(s.action), beat = norm(s.beat), dup = text && seenText.get(text);
+      const text = fingerprint(s.narration), action = fingerprint(s.action), beat = fingerprint(s.beat), dup = text && seenText.get(text);
       if (editorial) {
         const prev = history.get(n - 1);
         const localeChange = chapter && bible && n === chapter.from && n > 1 && !sameSet(chapterOf(bible, n - 1), chapter);
@@ -480,12 +483,14 @@
       STYLE, NO_HUMANS, NO_GORE, NO_TEXT
     ].join('\n');
   }
-  function keyframePrompt(config, bible, scene, chapter, { hasRef = false } = {}) {
+  function keyframePrompt(config, bible, scene, chapter, { hasRef = false, referenceAnimals = [] } = {}) {
+    const ordered = referenceAnimals.map((c, index) => `Image ${index + 1}: [${c.role}] ${c.lock}.`);
     return [
       IMG_RATIO[config.aspect],
       `First frame of a wildlife documentary shot: ${scene.frame}`,
       castLocks(bible, scene), worldLine(bible), placeLine(chapter), timeLine(chapter),
-      hasRef ? 'The attached image shows the individual animal: keep exactly the same individual (the same size, colors, markings and scars). Take only the animal\'s identity from it: the pose, place, light and camera are the new ones described above.' : '',
+      ordered.length > 1 ? `ATTACHED PORTRAITS IN FILE ORDER (identity only; place every animal per the shot, not the portrait poses/backgrounds): ${ordered.join(' ')}` : '',
+      hasRef && ordered.length <= 1 ? 'The attached image shows the individual animal: keep exactly the same individual (the same size, colors, markings and scars). Take only the animal\'s identity from it: the pose, place, light and camera are the new ones described above.' : '',
       styleOf(scene), NO_HUMANS, NO_GORE, NO_TEXT
     ].filter(Boolean).join('\n');
   }
@@ -534,11 +539,13 @@
     scenes.forEach(s => {
       const chapter = chapterOf(bible, s.number), title = `Cảnh ${s.number} · ${chapter.title}`;
       const first = s.join === 'NEW';
-      const lead = s.noCast ? 0 : portraitNo((s.cast && s.cast[0]) || bible.cast[0].id);
+      const ids = s.noCast ? [] : (s.cast?.length ? s.cast : [bible.cast[0].id]);
+      const referenceAnimals = [...new Set(ids)].map(id => castById(bible, id)).filter(c => c && portraitNo(c.id)).slice(0, MAX_REFS);
+      const refs = referenceAnimals.map(c => ({ phase: 'image', number: portraitNo(c.id) }));
       if (first) {
         jobs.push({
-          ...base, phase: 'image', number: s.number, title: `${title} · ảnh mốc`, prompt: keyframePrompt(config, bible, s, chapter, { hasRef: Boolean(lead) }), references: [],
-          needs: lead ? [{ phase: 'image', number: lead }] : [], refList: lead ? [{ phase: 'image', number: lead }] : []
+          ...base, phase: 'image', number: s.number, title: `${title} · ảnh mốc`, prompt: keyframePrompt(config, bible, s, chapter, { hasRef: Boolean(refs.length), referenceAnimals }), references: [],
+          needs: refs, refList: refs
         });
       }
       jobs.push({

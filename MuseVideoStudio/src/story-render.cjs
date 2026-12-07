@@ -10,7 +10,7 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
-const { command, checkTools } = require('./merge.cjs');
+const { checkTools } = require('./merge.cjs');
 const { toSrt } = require('./story-plan.js');
 
 const SIZES = { '16:9': [1920, 1080], '9:16': [1080, 1920], '1:1': [1080, 1080] };
@@ -84,6 +84,7 @@ function sfxGain(level, voiceLufs, clipLufs) {
 
 // Chạy `task` cho từng phần tử, tối đa `limit` việc cùng lúc; một việc lỗi thì dừng các việc còn lại.
 async function pool(items, limit, task, signal) {
+  if (signal?.aborted) throw Error('Đã dừng.');
   const results = new Array(items.length);
   const controller = new AbortController();
   const outer = () => controller.abort();
@@ -111,8 +112,9 @@ function parallelism(cores = os.cpus().length) {
   return { workers, threads: Math.max(1, Math.floor(total / workers)) };
 }
 
-async function probe(ffprobe, file) {
-  const info = JSON.parse(await command(ffprobe, ['-v', 'error', '-show_streams', '-show_format', '-of', 'json', file], 60000));
+async function probe(ffprobe, file, signal) {
+  const { out } = await run(ffprobe, ['-v', 'error', '-show_streams', '-show_format', '-of', 'json', file], { signal, timeout: 60000 });
+  const info = JSON.parse(out);
   const duration = Number(info.format?.duration);
   return {
     duration: Number.isFinite(duration) && duration > 0 ? duration : 0,
@@ -122,9 +124,9 @@ async function probe(ffprobe, file) {
 }
 
 // Chỗ người đọc nghỉ (giây, tính từ đầu file giọng) — dùng để căn phụ đề đúng tiếng.
-async function voicePauses(ffmpeg, voice, seconds) {
+async function voicePauses(ffmpeg, voice, seconds, signal) {
   try {
-    const { err } = await run(ffmpeg, ['-hide_banner', '-nostdin', '-i', voice, '-af', 'silencedetect=noise=-35dB:d=0.12', '-f', 'null', '-'], { timeout: 60000 });
+    const { err } = await run(ffmpeg, ['-hide_banner', '-nostdin', '-i', voice, '-af', 'silencedetect=noise=-35dB:d=0.12', '-f', 'null', '-'], { signal, timeout: 60000 });
     const starts = [...err.matchAll(/silence_start:\s*(-?[\d.]+)/g)].map(m => Number(m[1]));
     const ends = [...err.matchAll(/silence_end:\s*(-?[\d.]+)/g)].map(m => Number(m[1]));
     const pauses = [];
@@ -133,7 +135,7 @@ async function voicePauses(ffmpeg, voice, seconds) {
       if (Number.isFinite(start) && Number.isFinite(end) && start > 0.15 && end < seconds - 0.1) pauses.push(Math.round((start + end) / 2 * 1000) / 1000);
     });
     return pauses;
-  } catch { return []; }
+  } catch (error) { if (signal?.aborted) throw error; return []; }
 }
 
 const num = n => String(Math.round(n * 1000) / 1000);
@@ -205,14 +207,14 @@ async function assembleStory({ scenes, dir, name = 'Ke-chuyen', ffmpeg = 'ffmpeg
     const { workers, threads } = parallelism(cores);
     onProgress('Đang đọc thông tin các cảnh…');
     // 1. Đo từng cảnh để biết độ dài chính xác (song song).
-    const plan = await pool(scenes, 8, async (scene, i) => {
+    const plan = await pool(scenes, 8, async (scene, i, stop) => {
       await fs.access(scene.clip);
-      const clipInfo = await probe(t.ffprobe, scene.clip);
+      const clipInfo = await probe(t.ffprobe, scene.clip, stop);
       if (!clipInfo.hasVideo) throw Error(`Cảnh ${i + 1} không có luồng video.`);
-      const voiceInfo = scene.voice ? await probe(t.ffprobe, scene.voice) : null;
+      const voiceInfo = scene.voice ? await probe(t.ffprobe, scene.voice, stop) : null;
       let gain = sfxVolume;
       if (scene.voice && clipInfo.hasAudio && sfxVolume > 0) {
-        const [voiceLufs, clipLufs] = await Promise.all([loudness(t.ffmpeg, scene.voice, signal), loudness(t.ffmpeg, scene.clip, signal)]);
+        const [voiceLufs, clipLufs] = await Promise.all([loudness(t.ffmpeg, scene.voice, stop), loudness(t.ffmpeg, scene.clip, stop)]);
         gain = sfxGain(sfx, voiceLufs, clipLufs);
       }
       return { clipInfo, voiceInfo, gain, total: sceneLength(clipInfo.duration, voiceInfo?.duration, { keepClip }) };
@@ -263,18 +265,19 @@ async function assembleStory({ scenes, dir, name = 'Ke-chuyen', ffmpeg = 'ffmpeg
 }
 
 // Đo thời lượng từng cảnh (clip + lời đọc) và chỗ nghỉ của giọng để chia phụ đề đúng giờ.
-async function measureScenes({ scenes, ffmpeg = 'ffmpeg' }) {
+async function measureScenes({ scenes, ffmpeg = 'ffmpeg', signal }) {
+  if (signal?.aborted) throw Error('Đã dừng.');
   const t = await checkTools(ffmpeg);
-  return pool(scenes, 6, async scene => {
+  return pool(scenes, 6, async (scene, _index, stop) => {
     await fs.access(scene.clip);
-    const clip = await probe(t.ffprobe, scene.clip);
-    const voice = scene.voice ? await probe(t.ffprobe, scene.voice) : null;
+    const clip = await probe(t.ffprobe, scene.clip, stop);
+    const voice = scene.voice ? await probe(t.ffprobe, scene.voice, stop) : null;
     const voiceSeconds = voice?.duration || 0;
     return {
       clipSeconds: clip.duration, voiceSeconds, seconds: sceneLength(clip.duration, voice?.duration),
-      pauses: voiceSeconds > 1 ? await voicePauses(t.ffmpeg, scene.voice, voiceSeconds) : []
+      pauses: voiceSeconds > 1 ? await voicePauses(t.ffmpeg, scene.voice, voiceSeconds, stop) : []
     };
-  });
+  }, signal);
 }
 
 module.exports = { SIZES, SFX, SFX_BELOW, loudness, sfxGain, TAIL, MIN_SCENE, FPS, dimensions, sceneLength, videoArgs, audioArgs, parallelism, voicePauses, assembleStory, measureScenes, probe, run, pool, freeName };

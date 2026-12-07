@@ -12,7 +12,7 @@
   const tr = (vi, en) => (lang() === 'vi' ? vi : en);
   const base = file => String(file || '').split(/[\\/]/).pop();
 
-  let theme = P.themeOf(saved.theme).id, photo = '', music = '', shownLang = '', runsKey = '', wasBusy = false, secsForced = false, secsBefore = '8';
+  let theme = P.themeOf(saved.theme).id, photo = '', portrait = '', music = '', shownLang = '', runsKey = '', wasBusy = false, secsForced = false, secsBefore = '8';
   const isThumb = j => j.phase === 'image' && j.number >= P.THUMB_NUMBER;   // việc tạo ảnh thumbnail 16:9 (không tính vào các cảnh)
   const builtSeen = new Map(), thumbSeen = new Map();
 
@@ -37,7 +37,7 @@
   // ---- cấu hình đang chọn
   function config() {
     return P.options({
-      theme, hasPhoto: Boolean(photo), name: $('restoreName').value, provider: $('restoreProvider').value, parallel: $('restoreParallel').value, minutes: $('restoreMinutes').value, seconds: $('restoreSecs').value, aspect: $('restoreAspect').value, camera: $('restoreCamera').value, place: $('restorePlace').value,
+      theme, hasPhoto: Boolean(photo), hasPortrait: Boolean(portrait), name: $('restoreName').value, provider: $('restoreProvider').value, parallel: $('restoreParallel').value, minutes: $('restoreMinutes').value, seconds: $('restoreSecs').value, aspect: $('restoreAspect').value, camera: $('restoreCamera').value, place: $('restorePlace').value,
       person: $('restorePerson').checked, who: $('restoreWho').value, personDesc: $('restorePersonDesc').value, light: $('restoreLight').value, anchor: $('restoreAnchor').checked, faceless: $('restoreFaceless').checked,
       customSteps: $('restoreCustom').value, lang: lang()
     });
@@ -51,6 +51,18 @@
     persist();
   }
 
+  // Bản nháp thuộc chủ đề đã chọn. Không lấy ảnh nhà làm ảnh bữa ăn khi người dùng chuyển chủ đề.
+  const themeDrafts = new Map();
+  const themeInputs = ['restoreName', 'restorePlace', 'restorePersonDesc', 'restoreLight', 'restoreCustom'];
+  function switchTheme(next) {
+    if (next === theme) return;
+    themeDrafts.set(theme, { photo, portrait, values: themeInputs.map(id => $(id).value) });
+    theme = next;
+    const draft = themeDrafts.get(next);
+    photo = draft?.photo || '';
+    portrait = draft?.portrait || '';
+    themeInputs.forEach((id, i) => { $(id).value = draft?.values[i] || ''; });
+  }
   // ---- chủ đề
   function renderThemes() {
     $('restoreTheme').replaceChildren(...P.THEMES.map(t => {
@@ -62,7 +74,7 @@
         if (t.defaultMinutes && t.id !== theme) $('restoreMinutes').value = String(t.defaultMinutes);
         // Cảnh bếp: mặc định cố định một góc quay (đổi góc giữa các cảnh làm bếp bị đổi hình dạng); vẫn đổi lại được ở «Tùy chọn thêm».
         if (t.defaultCamera && t.id !== theme) $('restoreCamera').value = t.defaultCamera;
-        theme = t.id; remember(); renderThemes(); syncTheme(); renderCount();
+        switchTheme(t.id); remember(); renderThemes(); syncTheme(); renderPhoto(); renderCount();
       };
       return b;
     }));
@@ -85,7 +97,7 @@
     // Mukbang: «xen kẽ» nghĩa là trung cảnh và cận miếng ăn (không có cảnh «ngoài xa · trong cố định» của dọn nhà).
     const [optVaried, optFixed] = camera.options;
     if (optVaried && optFixed) {
-      optVaried.textContent = t.meal ? tr('Xen kẽ trung cảnh và cận miếng ăn (cứ 3 cảnh cắt một lần)', 'Alternate medium shot and close-up of the bite (a cut every 3 scenes)') : tr('Ngoài xa · trong cố định (khuyên dùng)', 'Wide outside · fixed inside (recommended)');
+      optVaried.textContent = t.meal ? tr('Xen kẽ trung cảnh và cận miếng ăn (cứ 3 cảnh cắt một lần)', 'Alternate medium shot and close-up of the bite (a cut every 3 scenes)') : tr('Đổi góc theo công việc (khuyên dùng)', 'Task-based angles (recommended)');
       optFixed.textContent = t.meal ? tr('Cố định một góc trung cảnh (khuyên dùng, giống nhau nhất)', 'One fixed medium shot (recommended, most consistent)') : tr('Cố định một góc (giống nhau nhất)', 'One fixed angle (most consistent)');
     }
     $('restoreCustomLabel').hidden = t.id !== 'custom';
@@ -99,6 +111,7 @@
     return st.dispatchMode === 'parallel' ? Math.max(1, Number(st.accountCount) || 1) : 1;
   };
   function renderCount() {
+    renderPortrait();
     const flow = isFlow(), secs = $('restoreSecs'), long = !flow && Number($('restoreMinutes').value) >= P.LONG_MINUTES;
     // Từ 20 phút ép 10 giây (Flow luôn 8 giây); đổi lại thì trả về số giây người dùng đã chọn.
     const forced = flow ? '8' : long ? '10' : '';
@@ -127,7 +140,7 @@
       `Runs ${segs} parts in parallel on ${segs} ${flow ? 'Flow lanes' : 'accounts'} (about ${Math.ceil(n / segs)} chained scenes each), roughly ${segs}× faster. The joins between parts are built from key images made by ${flow ? 'Flow' : 'Muse'}, so the house and the person can look slightly different at a join (the tool fades the join). Choose “1 chain” if you need perfect consistency.`);
     else if (!flow && accountsNow() > 1 && n >= P.MIN_SEGMENT * 2) text += ' ' + tr('Đang chạy 1 chuỗi nên chỉ dùng 1 tài khoản mỗi lần: rất chậm với video dài.', 'Running a single chain, so only one account is used at a time: very slow for long videos.');
     const names = P.screenConfig(c);
-    if (names.length) text += ' ' + (P.problems(c, { hasPhoto: Boolean(photo) }).pop() || '');
+    if (names.length) text += ' ' + (P.problems(c, { hasPhoto: Boolean(photo), hasPortrait: Boolean(portrait) }).pop() || '');
     $('restoreCount').textContent = text;
     $('restorePersonDescLabel').hidden = !$('restorePerson').checked;
     $('restoreFacelessLine').hidden = !$('restorePerson').checked;
@@ -143,6 +156,18 @@
     if (photo && typeof localFileUrl === 'function') { img.src = localFileUrl(photo); img.hidden = false; } else { img.removeAttribute('src'); img.hidden = true; }
     $('restorePhoto').textContent = photo ? tr('Đổi ảnh gốc', 'Change photo') : tr('Chọn ảnh gốc', 'Choose photo');
   }
+  function renderPortrait() {
+    const box = $('restorePortraitBox');
+    box.hidden = P.themeOf(theme).meal;
+    $('restorePortraitLabel').textContent = tr('Ảnh mặt riêng (không bắt buộc)', 'Separate face reference (optional)');
+    $('restorePortrait').textContent = portrait ? tr('Đổi ảnh mặt', 'Change portrait') : tr('Chọn ảnh mặt', 'Choose portrait');
+    $('restorePortrait').disabled = isFlow();
+    $('restorePortraitClear').textContent = tr('Bỏ ảnh mặt', 'Remove portrait');
+    $('restorePortraitClear').hidden = !portrait;
+    $('restorePortraitHint').textContent = isFlow()
+      ? tr('Ảnh mặt riêng hiện dùng với Muse.', 'Separate face reference currently requires Muse.')
+      : (portrait ? base(portrait) + ' · ' : '') + tr('Chọn ảnh một người có quyền sử dụng. Ảnh gửi tới Muse khi tạo ảnh mở đầu; ảnh gốc bên trên chỉ giữ bối cảnh.', 'Use a single-person portrait you have permission to use. It goes to Muse to make the opening image; the source photo above only sets the place.');
+  }
   function renderMusic() {
     $('restoreMusicName').textContent = music ? base(music) : tr('Không nhạc nền (chỉ tiếng động gốc của clip).', 'No background music (only the clips’ own sounds).');
     $('restoreMusicClear').hidden = !music;
@@ -154,7 +179,8 @@
     const lic = state && state.license;
     if (!lic || !lic.longTerm) { toast(tr('Tab này chỉ dùng được với gói Năm hoặc Vĩnh viễn.', 'This tab is available with the Year or Lifetime plan only.')); return; }
     const c = config();
-    const problems = P.problems(c, { hasPhoto: Boolean(photo) });
+    if(portrait && portrait===photo){toast(tr('Ảnh mặt cần khác ảnh bối cảnh.', 'Choose a different file for the face and the setting.'));return;}
+    const problems = P.problems(c, { hasPhoto: Boolean(photo), hasPortrait: Boolean(portrait) });
     if (problems.length) { toast(problems[0]); return; }
     if (c.provider === 'flow') {
       if (!FLOW_URL_RE.test($('flowProject').value.trim())) { toast(tr('Dán đường dẫn dự án Flow vào ô «Đường dẫn dự án Flow» trước (tạo một dự án trống trong Flow rồi copy địa chỉ).', 'Paste your Flow project address first (create an empty project in Flow and copy its address).')); $('flowProject').focus(); return; }
@@ -162,10 +188,10 @@
     }
     remember();
     const accounts = accountsNow();
-    const jobs = P.buildJobs(c, { storyId: 'x', photo, accounts });
+    const jobs = P.buildJobs(c, { storyId: 'x', photo, portrait, accounts });
     $('restoreCreate').disabled = true;
     try {
-      const result = await call('restoreCreate', { jobs, idBase: P.storyIdBase(c), meta: { name: P.videoTitle(c), provider: c.provider, parallel: c.parallel || (c.mealPhoto ? 1 : 0), aspect: c.aspect, music, seams: P.seamsOf(c, accounts), auto: $('restoreAuto').checked, theme } });
+      const result = await call('restoreCreate', { jobs, idBase: P.storyIdBase(c), meta: { name: P.videoTitle(c), provider: c.provider, parallel: c.parallel || (c.mealPhoto || c.personalPortrait ? 1 : 0), aspect: c.aspect, music, seams: P.seamsOf(c, accounts), auto: $('restoreAuto').checked, theme } });
       if (result) {
         toast(result.startError
           ? tr('Đã thêm các cảnh nhưng chưa chạy được: ', 'Scenes added but could not start: ') + result.startError
@@ -409,7 +435,16 @@
     $('flowOpen').disabled = true;
     try { const fresh = await call('flowOpen'); if (fresh) render(fresh); } catch (e) { toast(String((e && e.message) || e)); } finally { renderFlowHint(); }
   };
-  $('restorePhoto').onclick = async () => { const list = await call('images', { multiple: false }); if (list && list[0]) { photo = list[0]; renderPhoto(); renderCount(); } };
+  $('restorePhoto').onclick = async () => { const sourceTheme = theme, list = await call('images', { multiple: false }); if (sourceTheme === theme && list && list[0]) { photo = list[0]; renderPhoto(); renderCount(); } };
+  $('restorePortrait').onclick = async () => {
+    const kind = theme, files = await call('images', { multiple: false });
+    if (theme !== kind || !files?.[0]) return;
+    portrait = files[0];
+    $('restorePerson').checked = true;
+    $('restoreFaceless').checked = false;
+    remember();syncTheme();renderCount();
+  };
+  $('restorePortraitClear').onclick = () => { portrait = ''; renderCount(); };
   $('restorePhotoClear').onclick = () => { photo = ''; renderPhoto(); renderCount(); };
   $('restoreMusic').onclick = async () => { const file = await call('chooseMusic'); if (file) { music = file; renderMusic(); } };
   $('restoreMusicClear').onclick = () => { music = ''; renderMusic(); };

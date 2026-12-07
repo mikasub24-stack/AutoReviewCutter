@@ -24,6 +24,10 @@
   const LOCKED_BUILD = 'LOCKED - these never change unless the current step is working on them: the shape, size, height, material and color of everything that is already built, the exact position of every finished part, the surroundings and the background, the ground (it stays bare packed earth, never a concrete slab or paving, unless this step works on it), the direction of the light and the weather, the colors of everything this step does not touch, the number and place of the tubs, buckets, tools and piles (nothing appears or disappears by itself; only the person moves things, with their own hands), and the person\'s face, hair, skin, body size, hat and clothes.';
   const SAFE_PEOPLE = 'People: every person in the video is an anonymous, generic, fictional individual - not any real person, not a celebrity, politician, athlete or public figure, not a lookalike of anyone, and not a known fictional, cartoon or movie character. No logos, brand names or trademarks are visible.';
   const SAFE_PEOPLE_IMAGE = SAFE_PEOPLE.replace('in the video', 'in the picture');
+  const PORTRAIT_PREFIX = 'PERSONAL PORTRAIT:';
+  const PORTRAIT_LOCK = PORTRAIT_PREFIX + ' Use the explicitly supplied personal portrait only to preserve this one person’s facial features and hair. The worker is the same individual in every shot; no additional people or lookalikes.';
+  const SINGLE_WORKER = 'One worker only: the main worker exists at exactly one place in each frame. No duplicates, clones, overlays, persistent ghost silhouettes or simultaneous copies. Tool and material changes follow that worker continuously, one position at a time.';
+  const WORKER_STYLE = 'one worker in simple practical clothes, work boots and gloves suited to this task; keep clothing and body consistent from the opening frame';
   const FACELESS = 'The person is always filmed from behind, from a distance or from the side, or only the hands and the body are shown; the face is never shown clearly and never in close-up.';
   const SAFE_RETRY_1 = 'SAFETY REWRITE: keep any person very small and far away or seen only from behind; no face, no portrait, no resemblance to any real person; focus the whole shot on the work, the tools and the changing place.';
   const SAFE_RETRY_2 = 'SAFETY REWRITE: no person is visible in this clip at all, not even hands or a silhouette. The work progresses step by step in smooth motion: tools, materials and the place change in front of the camera. No faces, no characters, no logos.';
@@ -516,7 +520,7 @@
     const person = theme.person ? true : input.person !== false;      // luôn có người làm việc (mặc định bật; sinh tồn không tắt được), nếu không việc dọn tự xảy ra nhìn rất giả
     const custom = String(input.customSteps == null ? '' : input.customSteps).split(/\r?\n/).map(s => clean(s, 200)).filter(Boolean).slice(0, MAX_CUSTOM);
     return {
-      theme: theme.id,
+      theme: theme.id, personalPortrait: Boolean(input.hasPortrait) && !theme.meal,
       mealPhoto: Boolean(theme.meal && input.hasPhoto),
       name: clean(input.name, 80),
       place: clean(input.place, 300),
@@ -605,7 +609,8 @@
       if (!config.faceless) lines.push('The face is clearly visible when naturally in frame and looks natural, ordinary and realistic, and stays exactly the same person in every clip.');
       if (config.faceless) lines.push(FACELESS);
     }
-    lines.push(SAFE_PEOPLE);
+    if (config.person) lines.push(SINGLE_WORKER);
+    lines.push(config.personalPortrait ? PORTRAIT_LOCK : SAFE_PEOPLE);
     return lines.join('\n');
   }
 
@@ -626,6 +631,15 @@
     ].filter(Boolean).join('\n');
   }
 
+  function portraitOpeningPrompt(config, hasPlacePhoto) {
+    const personOnly = hasPlacePhoto ? 'The SECOND attached image is the personal portrait.' : 'The FIRST attached image is the personal portrait.';
+    const placeOnly = hasPlacePhoto
+      ? 'The FIRST attached image is the PLACE ONLY: keep its layout, camera, lighting and unfinished work. Ignore any person in it. Do not bring the portrait background into this place.'
+      : `Generate this place from the written description, not from the portrait background: ${placeOf(config)}, before any work starts. Initial state: ${themeOf(config.theme).base || 'the task has not started'}.`;
+    return [IMG_RATIO[config.aspect], PORTRAIT_LOCK, placeOnly, personOnly,
+      'Make a realistic opening photograph of the actual worksite, not a headshot. Put this person in practical work clothes, at work distance with the face recognizable but small in the overall frame.',
+      SINGLE_WORKER, 'No text, logos or watermarks.'].join('\n');
+  }
   // ---- Mukbang: prompt riêng cho cảnh ăn (người ngồi bàn, thấy mặt, đĩa vơi dần từng cảnh, giữ tiếng nhai). Cấu trúc dòng «STEP n of m: …» giữ y như các chủ đề khác để chia lại đoạn song song còn đọc được.
   const cap = t => t ? t[0].toUpperCase() + t.slice(1) : t;
   function mealSceneBible(config) {
@@ -876,7 +890,7 @@
       lock,
       ...effortLines(config, step, number, total),
       ...itemLines(step, number),
-      sv ? PACE_TEXT[pace] : 'Pace: show tool contact and the visible result at readable speed. Only repetitive strokes may be slightly condensed. No accelerated arrival, teleporting objects or instant cleanup.',
+      sv ? PACE_TEXT[pace] : 'Pace: show tool contact and the visible result at readable speed. Condense repetitive strokes with ordinary time-lapse speed and brief natural movement blur if needed, never with long ghost trails or double exposure. No accelerated arrival, teleporting objects or instant cleanup.',
       'Realism: it must look like a real person really doing this job. Natural human movement, real weight and real physics. Every change in the scene is made visibly by the person with their own hands and real tools; nothing ever changes by itself, by magic or by a cut.',
       sv ? TECHNIQUE : '',
       sv ? amountLine(config.seconds) : '',
@@ -920,10 +934,13 @@
     return [...found].slice(0, 6);
   }
 
-  function problems(config, { hasPhoto = false } = {}) {
+  function problems(config, { hasPhoto = false, hasPortrait = false } = {}) {
     const out = [], en = config.lang === 'en';
     if (themeOf(config.theme).id === 'custom' && !hasPhoto && !config.place) out.push(en ? 'Custom topic: choose a photo or describe the place.' : 'Chủ đề tự nhập: chọn ảnh gốc hoặc mô tả nơi chốn.');
-    if (config.person && config.who === 'photo' && config.personDesc === PHOTO_PERSON && !hasPhoto) out.push(en ? 'You chose “Same person as in the photo”: pick a photo that shows the person, or choose female / male.' : 'Bạn chọn «Giống người trong ảnh gốc»: hãy chọn ảnh có người đó, hoặc chọn Nữ / Nam.');
+    if (config.person && config.who === 'photo' && config.personDesc === PHOTO_PERSON && !hasPhoto && !hasPortrait) out.push(en ? 'You chose “Same person as in the photo”: pick a photo that shows the person, or choose female / male.' : 'Bạn chọn «Giống người trong ảnh gốc»: hãy chọn ảnh có người đó, hoặc chọn Nữ / Nam.');
+    if (hasPortrait && (config.provider !== 'muse' || themeOf(config.theme).meal || !config.person || config.faceless)) {
+      out.push(en ? 'The separate personal portrait needs Muse and a visible worker in a non-Mukbang theme.' : 'Ảnh mặt riêng dùng với Muse ở chủ đề ngoài Mukbang. Hãy bật người làm và tắt «Không lộ mặt».');
+    }
     const names = screenConfig(config);
     if (names.length) out.push(en
       ? `Your text names a famous person or a copyrighted character (“${names.join('”, “')}”). Muse refuses this and the attempt costs a credit. Remove the name and describe an anonymous person (age, hair, clothes).`
@@ -949,7 +966,7 @@
   // Chia video thành các đoạn chạy SONG SONG (mỗi đoạn một chuỗi nối tiếp trên một tài khoản). Trả về chỉ số cảnh (từ 0) bắt đầu mỗi đoạn.
   // accounts = số tài khoản đang chạy song song; parallel = 0 (tự động) thì dùng hết số tài khoản.
   function segmentsOf(config, accounts = 1) {
-    const n = clipCount(config), want = config.parallel || (config.mealPhoto ? 1 : Math.max(1, Math.min(MAX_PARALLEL, Number(accounts) || 1)));
+    const n = clipCount(config), want = config.parallel || ((config.mealPhoto || config.personalPortrait) ? 1 : Math.max(1, Math.min(MAX_PARALLEL, Number(accounts) || 1)));
     const count = Math.max(1, Math.min(want, MAX_PARALLEL, Math.floor(n / MIN_SEGMENT)));
     return Array.from({ length: count }, (_, i) => Math.round(i * n / count));
   }
@@ -1004,22 +1021,25 @@
       IMG_RATIO[config.aspect],
       sv && themeOf(config.theme).shotOut ? `View: ${themeOf(config.theme).shotOut}.` : 'Wide shot that shows the whole place clearly.',
       sv ? LOCKED_BUILD : LOCKED,
-      SAFE_PEOPLE_IMAGE,
+      config.personalPortrait ? PORTRAIT_LOCK : SAFE_PEOPLE_IMAGE,
+      config.person ? SINGLE_WORKER : '',
       'Sharp, crisp, high-detail photograph look, natural colors and real textures; not animation, not a painting, not CGI.',
       'No text, lettering, numbers, logos, watermarks or captions in the image.'
     ].filter(Boolean).join('\n');
   }
 
   // Việc đưa vào hàng đợi. Cảnh 1 làm từ ảnh gốc (ảnh người dùng chọn, hoặc ảnh Muse tạo trước); cảnh k>1 làm từ KHUNG CUỐI THẬT của cảnh k-1 (tool tự cắt bằng FFmpeg).
-  function buildJobs(config, { storyId, photo = '', accounts = 1 } = {}) {
+  function buildJobs(config, { storyId, photo = '', portrait = '', accounts = 1 } = {}) {
+    if(portrait&&(config.provider !== 'muse' || themeOf(config.theme).meal || !config.person || config.faceless || portrait === photo))
+      throw Error(config.lang === 'en' ? 'Choose a separate portrait for a visible worker in Muse.' : 'Chọn một ảnh mặt riêng, khác ảnh bối cảnh, bật người làm và dùng Muse.');
     const mealPhoto = Boolean(photo && themeOf(config.theme).meal);
     const crop = mealPhoto && config.faceless;
-    config = mealPhoto ? { ...config, mealPhoto: true, personDesc: PHOTO_PERSON } : withPhoto(config, photo);
+    config = portrait ? { ...config, personalPortrait: true, anchor: true, personDesc: WORKER_STYLE } : mealPhoto ? { ...config, mealPhoto: true, personDesc: PHOTO_PERSON } : withPhoto(config, photo);
     const steps = stepsOf(config), total = steps.length, jobs = [];
     const starts = segmentsOf(config, accounts), startSet = new Set(starts.slice(1));
-    const localSource = Boolean(photo && !crop);
+    const localSource = Boolean(photo && !crop && !portrait);
     const source = localSource ? { file: photo } : { phase: 'image', number: 1 };
-    const base = localSource ? null : { kind: 'restore', storyId, phase: 'image', number: 1, title: config.lang === 'en' ? 'Original photo' : 'Ảnh gốc', prompt: crop ? privateMealStart(config) : baseImagePrompt(config), references: [], ...(crop ? { needs: [], refList: [{ file: photo }] } : {}), ...(config.provider === 'flow' ? { provider: 'flow', aspect: config.aspect } : {}) };
+    const base = localSource ? null : { kind: 'restore', storyId, phase: 'image', number: 1, title: config.lang === 'en' ? 'Original photo' : 'Ảnh gốc', prompt: portrait ? portraitOpeningPrompt(config, Boolean(photo)) : crop ? privateMealStart(config) : baseImagePrompt(config), references: [], ...(portrait ? { needs: [], refList: [photo, portrait].filter(Boolean).map(file => ({file})) } : crop ? { needs: [], refList: [{ file: photo }] } : {}), ...(config.provider === 'flow' ? { provider: 'flow', aspect: config.aspect } : {}) };
     if (base) jobs.push(base);
     steps.forEach((step, i) => {
       const number = i + 1;
@@ -1035,6 +1055,7 @@
       }
       let prompt = clipPrompt(config, step, number, total, { first: number === 1 || startSet.has(i), previousStep: steps[i - 1] });
       if (anchor && mealPhoto) prompt += '\n' + MEAL_ANCHOR;
+      else if (anchor && portrait) prompt += '\nThe second attached image is the generated opening frame, only for identity and worksite landmarks. Do not copy its pose, initial progress or camera. Start from the FIRST image. Keep exactly one worker.';
       else if (anchor) prompt += '\nThe second attached image is only a reference of the ORIGINAL place and person: keep the architecture, the viewpoint and the person\'s face and clothes consistent with it, but the video itself must start from the FIRST attached image and show the progress already made.';
       jobs.push({
         kind: 'restore', storyId, phase: 'clip', number, title: step.title, prompt, durationSeconds: config.seconds,

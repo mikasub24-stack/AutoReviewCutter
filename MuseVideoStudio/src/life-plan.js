@@ -452,7 +452,7 @@
       `Trục phim: ${outline.premise}; biến cố: ${outline.turn}; hệ quả cuối: ${outline.payoff}. ${recipeOf(outline.storyRecipe)?.direction || ''}`,
       'Từng cảnh được dàn dựng bằng hành động và góc quay. Chọn góc rộng để thấy việc đang xảy ra, cận tay khi có đạo cụ, cận mặt sau một hành động có hệ quả. Cho nhân vật phản ứng trước khi chuyển góc. Không dùng biểu tượng nổi trên đầu.',
       'Cảnh im: narration và speaker đều là chuỗi rỗng. Cảnh có lời: một nhân vật đang hiện trong hình nói một câu tiếng Anh 3–24 từ, ghi id trong speaker; ghi narration là câu nói thuần, không có tên, dấu trích hoặc chỉ dẫn sân khấu.',
-      'actor có id, at và 2–5 beats; p là phần trăm thời gian cảnh (0–100), beat đầu p:0. Cho thấy ít nhất một người đổi nét mặt, tư thế hoặc vị trí. Dùng pose walk/walk_bag/walk_cane và at mới khi nhân vật đi. Giữ đồ, chỗ và hướng nhìn giữa các cảnh liền nhau nếu hành động chưa đổi.',
+      'actor có id, at và 2–5 beats; p là phần trăm thời gian cảnh (0–100), beat đầu p:0. Cho thấy ít nhất một người đổi nét mặt, tư thế hoặc vị trí. Dùng pose walk/walk_bag/walk_cane và at mới khi nhân vật đi; không viết walk nếu vẫn đứng cùng chỗ. Các p phải tăng nghiêm ngặt, mỗi p chỉ một beat cho mỗi người; nếu đổi nét mặt cùng lúc với động tác thì ghi cùng một beat. Giữ đồ, chỗ và hướng nhìn giữa các cảnh liền nhau nếu hành động chưa đổi.',
       `Pose: ${poseList()}. Face: ${faceList()}.`,
       'Các góc shots: 2–4 góc, p đầu bằng 0, p tăng và cách nhau ít nhất 10, type chọn wide/medium/close/two/insert, focus là id nhân vật. insert chỉ khi có tay/vật đáng nhìn; two cần có hai người.',
       'sounds: 0–3 hiệu ứng chỉ khi nhìn thấy được hành động, với p khớp hình: steps (đang đi), knock (gõ cửa), notify (điện thoại), cup (đặt cốc), setdown (đặt vật). Không thêm hiệu ứng cho tiện. speechAt là % thời điểm bắt đầu nói, trong 8–48; để khoảng lặng trước và sau lời.',
@@ -460,7 +460,11 @@
       'Trả duy nhất JSON, đúng khuôn:',
       '{"scenes":[{"n":'+a+',"narration":"","speaker":"","speechAt":20,"actors":[{"id":"me","at":"stand1","beats":[{"p":0,"pose":"stand","face":"think"},{"p":35,"pose":"walk","at":"stand2","face":"neutral"}]}],"shots":[{"p":0,"type":"wide","focus":"me"},{"p":60,"type":"close","focus":"me"}],"sounds":[{"p":40,"kind":"steps"}]}]}',
       ...tail(marker),
-      ...(previous ? [`NỐI CẢNH LIỀN TRƯỚC: ${JSON.stringify({ place: outline.scenes[a-2]?.place, actors: (previous.actors || []).slice(0,5).map(p => ({ id:p.id, at:p.at, last:p.beats?.at(-1) })) })}`] : []),
+      ...(previous ? [`NỐI CẢNH LIỀN TRƯỚC: ${JSON.stringify({ place: outline.scenes[a-2]?.place, tod: outline.scenes[a-2]?.tod, actors: (previous.actors || []).slice(0,5).map(p => {
+        const beats = (p.beats || []).slice().sort((x,y)=>x.p-y.p);
+        const last = beats.at(-1), endSlot = beats.slice().reverse().find(k=>k.at)?.at || p.at;
+        return { id:p.id, at:endSlot, last };
+      }) })}`, 'Nếu tiếp cùng nơi/lúc, mở từ CHỖ CUỐI ở trên, không quay về chỗ ban đầu. Nếu cắt sang nơi/lúc khác, dùng góc rộng hoặc một dấu hiệu nhìn thấy để khán giả nhận ra bước chuyển. Không lặp một cử chỉ chỉ để lấp thời gian.'] : []),
       ...(fix ? ['SỬA: '+fix] : []),
       'CÁC CẢNH ĐÃ LÊN KẾ HOẠCH:',
       ...seq.map((s,i)=> `${a+i} | ${s.place} | ${s.tod} | ${s.silent ? 'IM LẶNG' : 'CÓ MỘT CÂU THOẠI'} | ${s.pace} | ${s.summary}`),
@@ -636,12 +640,16 @@
         if (!beats.length) text.push(`Cảnh ${n}: ${id} thiếu «beats».`);
         const at = a.at || (beats[0] && beats[0].at);
         if (at && !slots.has(key(at)) && !/^(seat|sofa|chair|bench|stand|door)/.test(key(at))) text.push(`Cảnh ${n}: «at» «${at}» không có trong bối cảnh ${place} (chỗ hợp lệ: ${[...slots].join(', ')}).`);
+        let priorPoint = -1;
         for (const bt of beats) {
           if (!bt || typeof bt !== 'object') { text.push(`Cảnh ${n}: beat không hợp lệ.`); continue; }
           if (film && (!Number.isFinite(bt.p) || bt.p < 0 || bt.p > 95)) text.push(`Cảnh ${n}: p của beat phải từ 0 tới 95.`);
           if (bt.pose && !poseKnown(bt.pose)) text.push(`Cảnh ${n}: pose «${bt.pose}» không có trong danh sách.`);
           if (bt.face && !faceKnown(bt.face)) text.push(`Cảnh ${n}: face «${bt.face}» không có trong danh sách.`);
-          if (!film && num(bt.s, 0) >= sentences + 1) text.push(`Cảnh ${n}: beat có «s» = ${bt.s} nhưng lời đọc chỉ có ${sentences} câu (đánh số từ 0).`);
+          const point = film ? bt.p : num(bt.s, NaN);
+          if (!film && (!Number.isInteger(point) || point < 0 || point >= sentences)) text.push(`Cảnh ${n}: beat có «s» = ${bt.s} nhưng lời đọc chỉ có ${sentences} câu (đánh số từ 0).`);
+          if (Number.isFinite(point) && point <= priorPoint) text.push(`Cảnh ${n}: các mốc của ${id} phải tăng dần; gộp động tác và nét mặt cùng mốc thành một beat.`);
+          if (Number.isFinite(point)) priorPoint = point;
         }
       }
       if (text.length) { bad.push(n); issues.push(...text); }

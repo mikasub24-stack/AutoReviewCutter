@@ -8,8 +8,8 @@
     const used=new Set(),missing=[];
     const mapped=items.map((item,index)=>{
       const n=Number.isInteger(item.number)&&item.number>0?item.number:index+1;
-      const refs=mode==='none'?[]:mode==='shared'?[...files]:[...(groups.get(n)||[])];
-      if(mode==='numbered'&&!refs.length)missing.push(n);for(const file of refs)used.add(file);
+      const own=item.referenceOverride===true,refs=own?[...(item.references||[])]:mode==='none'?[]:mode==='shared'?[...files]:[...(groups.get(n)||[])];
+      if(mode==='numbered'&&!own&&!refs.length)missing.push(n);for(const file of refs)used.add(file);
       return {...item,references:refs,image:refs[0]||''};
     });
     return {items:mapped,missing,unmatched:mode==='numbered'?files.filter(f=>!used.has(f)):[],mode};

@@ -1006,6 +1006,7 @@ async function restoreAutoRetry({retry,start,kind='restore'}){
     const why=job.error,t0=Date.now();
     // Muse chặn vì nội dung (người nổi tiếng, nhân vật, chính sách…): gửi lại y nguyên vẫn bị chặn, nên đổi sang prompt an toàn hơn (người nhỏ / sau lưng, rồi bỏ hẳn người).
     const blocked=planFor.isPolicyError(why);
+    if(blocked&&kind==='restore'&&/^PERSONAL PORTRAIT:/m.test(job.prompt)){job.autoRetries=RESTORE_RETRIES;job.stageMessage='Muse không nhận ảnh mặt cho cảnh này. Tool không tự thay khuôn mặt hoặc gửi lại.';await save();notify();return;}
     if(blocked)await queue.editPrompt(job.id,planFor.safeRetryPrompt(job.prompt,job.autoRetries,{image:job.phase==='image'})).catch(()=>{});
     job.stageMessage=blocked
       ?`Muse chặn cảnh này vì nội dung: tự đổi prompt an toàn hơn và thử lại lần ${job.autoRetries}/${RESTORE_RETRIES} sau ${RESTORE_RETRY_WAIT/1000} giây · ${why}`
@@ -1423,6 +1424,7 @@ async function recoverPairStories(){
 // Giọng đọc + chữ canvas + âm thanh + ghép MP4 (pair-render.cjs). Cửa sổ vẽ chữ chỉ mở trong lúc dựng.
 // Nhạc nền của video «So sánh song song»: file người dùng chọn, hoặc (mặc định) bản nhạc miễn bản quyền tự tổng hợp, chọn theo mã video.
 async function pairMusicFile(meta,storyId){
+  if(meta.musicVolume===0)return '';
   const own=String(meta.music||'');
   if(own)return own;
   return pairMusic.ensureTrack(pairFolder(settings.output,storyId),pairMusic.pickKind(storyId));
@@ -1929,13 +1931,15 @@ app.whenReady().then(async () => {
       for(const j of jobs)for(const r of j.refList||[])if(r?.file&&!photos.has(r.file)){
         if(typeof r.file!=='string'||!/\.(png|jpe?g|webp)$/i.test(r.file))throw Error('Ảnh gốc phải là PNG, JPG hoặc WEBP.');
         const stat=await fs.stat(r.file).catch(()=>null);
-        if(!stat?.isFile()||stat.size>62914560)throw Error('Không đọc được ảnh gốc (hoặc ảnh lớn hơn 60 MB).');
+        const limit=j.provider==='flow'?60:32;
+        if(!stat?.isFile()||stat.size>limit*1024*1024)throw Error('Không đọc được ảnh tham chiếu (hoặc ảnh lớn hơn '+limit+' MB).');
         await fs.mkdir(path.join(folder,'anh'),{recursive:true});
-        const copy=path.join(folder,'anh','000-goc'+path.extname(r.file).toLowerCase());
+        // The first source keeps its legacy filename; every additional source gets its own file.
+        const copy=path.join(folder,'anh',(photos.size?'000-tham-chieu-'+(photos.size+1):'000-goc')+path.extname(r.file).toLowerCase());
         await fs.copyFile(r.file,copy);photos.set(r.file,copy);
       }
       for(const j of jobs){j.storyId=storyId;for(const r of j.refList||[])if(r?.file)r.file=photos.get(r.file);}
-      for(const j of jobs){const first=(j.refList||[]).find(r=>r.file);if(first&&!j.needs?.length)j.references=[first.file];}
+      for(const j of jobs){const refs=(j.refList||[]).filter(r=>r.file).map(r=>r.file);if(refs.length&&!j.needs?.length)j.references=refs;}
       let music='';
       if(typeof meta.music==='string'&&meta.music){
         if(!MUSIC_EXT.has(path.extname(meta.music).toLowerCase())||!(await fs.stat(meta.music).catch(()=>null))?.isFile())throw Error('Không đọc được tệp nhạc nền.');

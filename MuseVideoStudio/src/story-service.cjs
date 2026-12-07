@@ -63,6 +63,7 @@ function createStoryService({ getSettings, getJobs, voice, ensureAllowed = async
       const jobs = pick(storyId);
       const settings = getSettings();
       if (!settings.output) throw Error('Chọn thư mục lưu video trước.');
+      prepared = null;   // the preceding preparation's temporary files are about to be replaced
       const dir = path.join(userDataDir, runName, randomUUID().slice(0, 8));
       await fs.rm(path.join(userDataDir, runName), { recursive: true, force: true }).catch(() => {});
       await fs.mkdir(dir, { recursive: true });
@@ -74,7 +75,7 @@ function createStoryService({ getSettings, getJobs, voice, ensureAllowed = async
       const byId = new Map(voices.map(v => [v.id, v.file]));
       const scenes = jobs.map(j => ({ id: j.id, number: j.number || j.order, clip: j.output, voice: byId.get(j.id) || null, text: j.voiceover || '' }));
       say('Đang đo độ dài từng cảnh…');
-      const lengths = await measureScenes({ scenes, ffmpeg: settings.ffmpeg });
+      const lengths = await measureScenes({ scenes, ffmpeg: settings.ffmpeg, signal });
       prepared = { runId: path.basename(dir), dir, storyId, scenes };
       say(`Đã chuẩn bị ${scenes.length} cảnh`);
       return { runId: prepared.runId, scenes: scenes.map((s, i) => ({ id: s.id, number: s.number, text: s.text, seconds: lengths[i].seconds, clipSeconds: lengths[i].clipSeconds, voiceSeconds: lengths[i].voiceSeconds, pauses: lengths[i].pauses })) };

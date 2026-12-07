@@ -323,11 +323,12 @@ const http = require('http'), fs = require('fs/promises'), path = require('path'
     await page.selectOption('#restoreAspect', '16:9');
     await page.selectOption('#restoreMinutes', '10');
 
-    if (await page.locator('#restorePhotoClear').isVisible()) await page.click('#restorePhotoClear'); // ảnh nhà của bài trước không làm tham chiếu cho bữa ăn nhập chữ
     // Mukbang: chọn là tự đặt 5 phút (bàn tiệc 8 phút), người luôn có, mặc định cố định một góc; nhãn góc quay và nhãn mô tả đổi theo bữa ăn.
     await page.evaluate(() => { document.getElementById('restoreMore').open = true; });
     await page.click('#restoreTheme [data-theme="mukbang_one"]');
     assert.equal(await page.locator('#restoreMinutes').inputValue(), '5', 'mukbang một món: 5 phút');
+    assert.equal(await page.locator('#restorePhotoClear').isVisible(), false, 'không mang ảnh nhà sang Mukbang');
+    assert.equal(await page.locator('#restorePlace').inputValue(), '', 'không mang mô tả căn nhà sang bữa ăn');
     assert.equal(await page.locator('#restorePerson').isChecked(), true);
     assert.equal(await page.locator('#restorePerson').isDisabled(), true, 'mukbang: luôn có người ăn');
     assert.equal(await page.locator('#restoreCamera').inputValue(), 'fixed', 'mukbang: mặc định cố định một góc');
@@ -374,8 +375,18 @@ const http = require('http'), fs = require('fs/promises'), path = require('path'
     await page.click('#restoreTheme [data-theme="house_full"]');
     await page.selectOption('#restoreMinutes', '10');
     assert.equal(await page.locator('#restoreCamera').isDisabled(), true, 'về nhà: lại ép xen kẽ góc');
-    assert.deepEqual(await page.$$eval('#restoreCamera option', els => els.map(e => e.textContent)), ['Ngoài xa · trong cố định (khuyên dùng)', 'Cố định một góc (giống nhau nhất)'], 'nhãn góc quay trả về như cũ');
+    assert.deepEqual(await page.$$eval('#restoreCamera option', els => els.map(e => e.textContent)), ['Đổi góc theo công việc (khuyên dùng)', 'Cố định một góc (giống nhau nhất)'], 'nhãn góc quay trả về như cũ');
     assert.match(await page.locator('#restorePlaceLabel').textContent(), /Mô tả nơi chốn/);
+    assert.match(await page.locator('#restorePhotoName').textContent(), /nha\.jpg/, 'về nhà khôi phục ảnh nhà');
+    assert.match(await page.locator('#restorePlace').inputValue(), /căn nhà gạch/, 'về nhà khôi phục mô tả');
+    await page.evaluate(() => { const original = window.studio.invoke; window.studio.invoke = async (n,d) => n === 'images' ? ['C:\\Refs\\portrait.jpg'] : original(n,d); });
+    await page.click('#restorePortrait');
+    await page.waitForFunction(() => /portrait\.jpg/.test(document.getElementById('restorePortraitHint').textContent));
+    assert.match(await page.locator('#restorePhotoName').textContent(), /nha\.jpg/, 'chọn ảnh mặt không thay ảnh bối cảnh');
+    assert.equal(await page.locator('#restoreFaceless').isChecked(), false);
+    await page.click('#restorePortraitClear');
+    assert.equal(await page.locator('#restorePortraitClear').isVisible(), false);
+
 
     // Bố cục gọn: các ô chọn nằm cùng hàng (không mỗi ô một hàng dài), và khung nhập tự thu gọn khi bắt đầu chạy.
     const box = id => page.locator(id).evaluate(e => { const r = e.closest('label').getBoundingClientRect(); return { y: Math.round(r.top), w: Math.round(r.width) }; });

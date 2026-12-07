@@ -101,3 +101,13 @@ test('xuất phim 15 phút: FFmpeg thật, tiếng thoại sau cảnh im không 
     assert.ok(pcm(output,step.t,.12)>pcm(output,1,.12)*1.15);
   } finally { await fs.rm(dir,{force:true,recursive:true}); }
 });
+
+test('nối lượt lấy vị trí đã đi tới; tiếng chân không phát khi đứng yên hay tới quá muộn',()=>{
+ const x=fixture(15);
+ const prompt=p.buildScenesInstruction(x.cfg,x.outline,{ range:[2,4], previous:{actors:[{id:'me',at:'stand1',beats:[{p:0,pose:'stand'},{p:30,pose:'walk',at:'stand3'},{p:70,pose:'stand'}]}]} });
+ assert.match(prompt,/"at":"stand3","last":\{"p":70/);
+ const cues=filmCues({eras:[{dur:20}],scenes:[{t0:0,place:'park',sounds:[{kind:'steps',p:90}],actors:[{keys:[{f:0,pose:'stand',at:'stand1'},{f:.25,pose:'walk',at:'stand2'},{f:.60,pose:'stand',at:'stand2'}]}]}]});
+ assert.equal(cues.find(c=>c.kind==='steps').t,5);
+ const stationary=filmCues({eras:[{dur:20}],scenes:[{t0:0,place:'park',sounds:[{kind:'steps',p:20}],actors:[{keys:[{f:0,pose:'stand',at:'stand1'},{f:.25,pose:'walk',at:'stand1'}]}]}]});
+ assert.ok(!stationary.some(c=>c.kind==='steps'));
+});

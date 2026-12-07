@@ -195,7 +195,7 @@ function audioArgs({ clipL = null, clipR = null, hasL = false, hasR = false, voi
 // Nối: hình giữ nguyên, tiếng nối liền; có nhạc nền thì nhạc tự nhỏ đi khi có giọng / hiệu ứng.
 function finalArgs({ videoList, audioList, music = '', musicVolume = 0.14, storyMix = false, total, out }) {
   const args = ['-hide_banner', '-loglevel', 'error', '-nostdin', '-y', '-f', 'concat', '-safe', '1', '-i', videoList, '-f', 'concat', '-safe', '1', '-i', audioList];
-  if (!music) return [...args, '-map', '0:v', '-map', '1:a', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-movflags', '+faststart', out];
+  if (!music || Number(musicVolume) === 0) return [...args, '-map', '0:v', '-map', '1:a', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-movflags', '+faststart', out];
   args.push('-stream_loop', '-1', '-i', music);
   const norm = 'aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,asetpts=PTS-STARTPTS';
   const f = ['[1:a]asplit=2[n1][n2]',
@@ -228,9 +228,11 @@ async function assemblePair({ script, config = {}, clips, hud, voice = null, dir
   const byNumber = new Map((clips || []).map(c => [c.number, c]));
   const missing = script.beats.filter(b => !byNumber.get(b.number) || !byNumber.get(b.number).left || !byNumber.get(b.number).right).map(b => b.number);
   if (missing.length) throw Error(`Còn mốc chưa có đủ hai clip (${missing.slice(0, 12).join(', ')}${missing.length > 12 ? '…' : ''}). Chạy hàng đợi cho xong rồi dựng.`);
-  if (config.music) {
-    if (!MUSIC_EXT.includes(path.extname(config.music).toLowerCase())) throw Error(`Nhạc nền phải là ${MUSIC_EXT.join(', ')}.`);
-    await fs.access(config.music).catch(() => { throw Error('Không mở được file nhạc nền. Chọn lại file nhạc.'); });
+  const musicVolume = config.musicVolume == null ? 0.14 : config.musicVolume;
+  const music = Number(musicVolume) === 0 ? '' : config.music || '';
+  if (music) {
+    if (!MUSIC_EXT.includes(path.extname(music).toLowerCase())) throw Error(`Nhạc nền phải là ${MUSIC_EXT.join(', ')}.`);
+    await fs.access(music).catch(() => { throw Error('Không mở được file nhạc nền. Chọn lại file nhạc.'); });
   }
   // Âm lượng giọng đọc (thanh kéo): 0.3–1.6 lần mức gốc.
   const voiceVolume = Math.min(1.6, Math.max(0.3, Number(config.voiceVolume) || 1));
@@ -282,14 +284,18 @@ async function assemblePair({ script, config = {}, clips, hud, voice = null, dir
     const prevOf = i => i ? { left: beats[i - 1].leftScore, right: beats[i - 1].rightScore } : { left: 100, right: 100 };
     await pool(beats, workers, async (b, i, stop) => {
       const info = infos[i], c = byNumber.get(b.number), prev = prevOf(i), id = String(b.number).padStart(3, '0');
+      // Every concurrent worker owns an isolated layer directory. A frame index like
+      // -001 is shared by many meters and must never be mistaken for beat 001.
+      const layerDir = path.join(temp, `layers-${i}`);
+      await fs.mkdir(layerDir);
       const files = {
-        base, tag: path.join(temp, `tag-${id}.png`), caption: path.join(temp, `cap-${id}.png`)
+        base, tag: path.join(layerDir, 'tag.png'), caption: path.join(layerDir, 'caption.png')
       };
       await fs.writeFile(files.tag, decode(await hud.tag(b.number, b.label)));
       await fs.writeFile(files.caption, decode(await hud.caption(b.caption)));
       for (const [side, from, to, other] of [['L', prev.left, b.leftScore, b.rightScore], ['R', prev.right, b.rightScore, b.leftScore]]) {
         const seq = gearMode ? await hud.specSeq(side, gearSpec.rows[i]) : await hud.meterSeq(side, from, to, other);
-        for (let k = 0; k < seq.length; k++) await fs.writeFile(path.join(temp, `m${side}-${id}-${String(k).padStart(3, '0')}.png`), decode(seq[k]));
+        for (let k = 0; k < seq.length; k++) await fs.writeFile(path.join(layerDir, `m${side}-${String(k).padStart(3, '0')}.png`), decode(seq[k]));
       }
       const video = path.join(temp, `v-${id}.mp4`), audio = path.join(temp, `a-${id}.wav`);
       let sfx = null;
@@ -297,13 +303,13 @@ async function assemblePair({ script, config = {}, clips, hud, voice = null, dir
       await Promise.all([
         run(t.ffmpeg, beatVideoArgs({
           clipL: c.left, clipR: c.right, geo, durL: info.l.duration, durR: info.r.duration, total: info.total, threads,
-          layers: { ...files, meterL: path.join(temp, `mL-${id}-%03d.png`), meterR: path.join(temp, `mR-${id}-%03d.png`) }, out: video
+          layers: { ...files, meterL: path.join(layerDir, 'mL-%03d.png'), meterR: path.join(layerDir, 'mR-%03d.png') }, out: video
         }), { signal: stop }),
         run(t.ffmpeg, audioArgs({clipL:c.left,clipR:c.right,hasL:info.l.hasAudio&&info.soundL!=='silent',hasR:info.r.hasAudio&&info.soundR!=='silent',voice:info.voice,sfx,ambience:sceneGain,panScene:geo.layout,voiceVolume,storyMix,total:info.total, out: audio }), { signal: stop })
       ]);
       pieces[i] = { video, audio, total: info.total };
       // đã ghép xong thì xóa ảnh lớp của mốc này cho đỡ tốn ổ đĩa
-      await Promise.all((await fs.readdir(temp)).filter(f => f.includes(`-${id}`) && f.endsWith('.png')).map(f => fs.rm(path.join(temp, f), { force: true })));
+      await fs.rm(layerDir, { recursive: true, force: true });
       onProgress(`Đang dựng ${++done}/${beats.length} mốc…`);
     }, signal);
     // 4. Thẻ mở đầu + thẻ kết.
@@ -347,7 +353,7 @@ async function assemblePair({ script, config = {}, clips, hud, voice = null, dir
     await fs.writeFile(path.join(temp, 'audio.txt'), order.map(p => `file '${path.basename(p.audio)}'`).join('\n'));
     onProgress('Đang nối các mốc thành video…');
     const staging = path.join(temp, 'final.mp4');
-    await run(t.ffmpeg, finalArgs({ videoList: path.join(temp, 'video.txt'), audioList: path.join(temp, 'audio.txt'), music: config.music || '', musicVolume: config.musicVolume == null ? 0.14 : config.musicVolume, storyMix, total, out: staging }), { signal });
+    await run(t.ffmpeg, finalArgs({ videoList: path.join(temp, 'video.txt'), audioList: path.join(temp, 'audio.txt'), music, musicVolume, storyMix, total, out: staging }), { signal });
     const result = await probe(t.ffprobe, staging);
     if (!result.hasVideo || !(result.duration > 0)) throw Error('Video ghép chưa hợp lệ.');
     const safe = String(name).replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || 'So-sanh-song-song';

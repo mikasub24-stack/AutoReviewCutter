@@ -4,6 +4,7 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const zlib = require('node:zlib');
+const { setTimeout: pause } = require('node:timers/promises');
 const { spawnSync } = require('node:child_process');
 const R = require('../src/pair-render.cjs');
 const Hud = require('../src/pair-hud.js');
@@ -95,6 +96,8 @@ test('lệnh ffmpeg: chia ngang dùng hstack, chia dọc dùng vstack; ảnh ch�
   assert.ok(withMusic.includes('m.mp3'));
   assert.match(withMusic.join(' '), /volume=0\.2/);
   assert.equal(withMusic.at(-1), 'f.mp4');
+  const muted = R.finalArgs({ videoList: 'v.txt', audioList: 'a.txt', music: 'missing.mp3', musicVolume: '0', total: 30, out: 'f.mp4' });
+  assert.deepEqual(muted, final, 'tắt nhạc thì không mở nhạc dù còn đường dẫn');
 });
 
 test('dựng kiểm tra đầu vào: thiếu kịch bản, thiếu clip, nhạc sai đuôi hay không mở được đều báo rõ trước khi chạy ffmpeg', async () => {
@@ -164,12 +167,48 @@ for (const layout of ['side', 'stack']) {
       // dọn sạch thư mục tạm
       assert.deepEqual((await fs.readdir(out)).filter(f => f.startsWith('.pair-')), []);
       // không có tiếng đọc: vẫn dựng được (chỉ âm thanh clip và hiệu ứng)
-      const silent = await R.assemblePair({ script, config: { layout, lang: 'en' }, clips, hud: fakeHud(), voice: null, dir: out, name: 'Không giọng', sfxEnabled: false });
+      const silent = await R.assemblePair({ script, config: { layout, lang: 'en', music: path.join(dir, 'missing.mp3'), musicVolume: 0 }, clips, hud: fakeHud(), voice: null, dir: out, name: 'Không giọng', sfxEnabled: false });
       assert.ok(probe(silent.output).streams.some(s => s.codec_type === 'video'));
       assert.notEqual(silent.output, result.output);
     } finally { await fs.rm(dir, { recursive: true, force: true }); }
   });
 }
+
+test('render song song: mốc xong trước không xóa frame 001 của đồng hồ mốc đang dựng', { ...opts, timeout: 45000 }, async () => {
+  const { dir, clips } = await workspace();
+  const out = path.join(dir, 'out');
+  try {
+    const hud = fakeHud(), meterSeq = hud.meterSeq;
+    let nearRight, doneFirst, remaining;
+    const waitingRight = new Promise(resolve => { nearRight = resolve; });
+    const firstFinished = new Promise(resolve => { doneFirst = resolve; });
+    const reach = (event, label) => Promise.race([event, pause(30000, null, { ref: false }).then(() => { throw Error(label + ' không tới'); })]);
+    hud.meterSeq = async (side, from, to) => {
+      // Mốc 2 đã viết chuỗi trái; chờ mốc 1 hoàn tất việc dọn ảnh rồi kiểm tra.
+      if (side === 'R' && to === 98) {
+        nearRight();
+        await reach(firstFinished, 'mốc một');
+        const work = path.join(out, (await fs.readdir(out)).find(x => x.startsWith('.pair-')));
+        const layers = path.join(work, 'layers-1');
+        // Also recognize the layout of an older renderer so this test proves the
+        // missing frame itself, not just a change of directory naming.
+        const names = await fs.readdir(layers).catch(async e => {
+          if (e.code !== 'ENOENT') throw e;
+          return (await fs.readdir(work)).filter(x => /^mL-002-/.test(x)).map(x => x.replace('mL-002-', 'mL-'));
+        });
+        remaining = names.filter(x => /^mL-/.test(x));
+        assert.ok(remaining.includes('mL-001.png'), 'frame của mốc 2 không biến mất khi dọn mốc 1');
+      } else if (side === 'R' && to === 100) {
+        await reach(waitingRight, 'mốc hai');
+      }
+      return meterSeq(side, from, to);
+    };
+    const result = await R.assemblePair({ script, clips, hud, dir: out, config: { lang: 'en' }, cores: 4, sfxEnabled: false,
+      onProgress: text => { if (/1\/2 mốc/.test(text)) doneFirst(); } });
+    assert.equal(result.beats, 2);
+    assert.equal(remaining.length, Hud.METER_FRAMES);
+  } finally { await fs.rm(dir, { recursive: true, force: true }); }
+});
 
 test('dựng thật chế độ khí tài: bảng thông số thay thanh pin (không gọi meterSeq), hud nhận tỉ số hạng mục thắng và chữ «hạng mục thắng» đúng ngôn ngữ', opts, async () => {
   const { dir, clips, voice } = await workspace();

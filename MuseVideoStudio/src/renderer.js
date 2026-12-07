@@ -11,13 +11,30 @@ const isMap=()=>mode==='maphist';
 const isLife=()=>mode==='life';
 const isTasks=()=>mode==='tasks';
 const isBroadcast=()=>mode==='broadcast';
-const kindOfJob=j=>j.kind==='image'?'image':j.kind==='story'?'story':j.kind==='restore'?'restore':j.kind==='wild'?'wild':j.kind==='pair'?'pair':'video';
+const kindOfJob=j=>j.kind==='image'?'image':j.kind==='story'?'story':j.kind==='restore'?'restore':j.kind==='wild'?'wild':j.kind==='pair'?'pair':j.kind==='crew'?'crew':'video';
 // Việc «ảnh» của chế độ Mẹo vặt nằm trong danh sách kể chuyện nhưng hiện như tác vụ ảnh.
 const isPhotoJob=j=>j.kind==='image'||j.phase==='image';
 const jobsOf=(list,kind=mode)=>(list||[]).filter(j=>kindOfJob(j)===kind);
 function imagePrefix(){return isImage()?String($('imagePrefix').value||'').replace(/^\s+/,''):'';}
 function withPrefix(prompt){const prefix=imagePrefix();return prefix&&!String(prompt).trimStart().startsWith(prefix.trim())?prefix+prompt:prompt;}
 let state,drafts=[],referenceFiles=[],filter='all',restoredQueue=false,firstSnapshot=true,manualScrollUntil=0,lastActiveIds=new Set(),dirty=true,committed=false,toastTimer;
+// Tạo ảnh và Tạo video dùng chung giao diện nhưng không được dùng chung bản nháp hoặc ảnh vừa chọn.
+const editorMemory=new Map();
+const genericEditor=kind=>kind==='video'||kind==='image';
+let editorEpoch=0;
+function saveEditor(kind){
+  if(!genericEditor(kind))return;
+  editorMemory.set(kind,{drafts,referenceFiles,dirty,committed,prompts:$('prompts').value,importMode:$('importMode').value,
+    referenceMode:$('referenceMode').value,importInfo:$('importInfo').textContent,open:$('editorPanel').open});
+}
+function loadEditor(kind){
+  const saved=editorMemory.get(kind);
+  drafts=saved?.drafts||[];referenceFiles=saved?.referenceFiles||[];dirty=saved?.dirty??true;committed=saved?.committed??false;
+  $('prompts').value=saved?.prompts||'';$('importMode').value=saved?.importMode||'auto';$('referenceMode').value=saved?.referenceMode||'shared';
+  $('rawOptions').hidden=$('importMode').value!=='script';
+  $('importInfo').textContent=saved?.importInfo||'';$('editorPanel').open=saved?.open??!restoredQueue;
+  mappingInfo(mapped(drafts));renderDrafts();
+}
 const labels={pending:'Đang chờ',running:'Đang xử lý',completed:'Đã xong',failed:'Cần kiểm tra',interrupted:'Đã dừng'};
 function toast(text){$('toast').textContent=text;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,10000);}
 async function call(name,data){try{return await window.studio.invoke(name,data);}catch(e){toast(e.message.replace(/^Error invoking remote method '[^']+': Error: /,''));return null;}}
@@ -42,7 +59,7 @@ function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className
 const refMode=()=>$('referenceMode').value;
 function mapped(items){return window.referenceMap.mapReferences(items,referenceFiles,{mode:refMode()});}
 function mappingInfo(result){
-  let text=refMode()==='none'?'Không dùng ảnh.':refMode()==='shared'?`${referenceFiles.length} ảnh chung cho toàn bộ prompt.`:`${referenceFiles.length} ảnh theo số thứ tự.`;
+  let text=refMode()==='none'?'Không tự gắn ảnh chung; ảnh riêng vẫn giữ.':refMode()==='shared'?`${referenceFiles.length} ảnh chung cho toàn bộ prompt.`:`${referenceFiles.length} ảnh theo số thứ tự.`;
   if(result?.missing.length)text+=` Chưa có ảnh cho prompt: ${result.missing.slice(0,20).join(', ')}${result.missing.length>20?'…':''}.`;
   if(result?.unmatched.length)text+=` ${result.unmatched.length} ảnh không khớp STT, không tự gán sang cảnh khác.`;
   $('referenceInfo').textContent=text;$('imageFolder').disabled=refMode()!=='numbered';
@@ -69,15 +86,21 @@ async function create(startNow,fromInput=false){
     if(!state.settings.output)return toast('Chọn thư mục lưu video trước.');
     if(!confirm(isImage()?`Thêm ${drafts.length} prompt ảnh và chạy toàn bộ tác vụ ảnh đang chờ? Tạo ảnh có thể dùng credit Muse. Tool gửi nguyên prompt đã xem, cùng ảnh tham chiếu của từng cảnh.`:`Thêm ${drafts.length} prompt và chạy toàn bộ tác vụ đang chờ? Tạo video có thể dùng credit Muse. Tool gửi nguyên prompt đã xem, cùng ảnh tham chiếu của từng cảnh.`))return;
   }
-  const result=await call('add',drafts.map(d=>({...d,kind:mode,prompt:withPrefix(d.prompt),image:d.references?.[0]||'',references:d.references||[]})));
-  if(result){$('editorPanel').open=false;drafts=[];committed=true;dirty=false;renderDrafts();render(result);if(startNow)render(await call('start',{kind:mode}));$('queueWorkspace').scrollIntoView({block:'start',behavior:'smooth'});}
+  const submittedKind=mode,submittedDrafts=drafts;
+  const result=await call('add',drafts.map(d=>({...d,kind:submittedKind,prompt:withPrefix(d.prompt),image:d.references?.[0]||'',references:d.references||[]})));
+  if(result){
+    if(mode===submittedKind&&drafts===submittedDrafts){$('editorPanel').open=false;drafts=[];committed=true;dirty=false;renderDrafts();}
+    else{const saved=editorMemory.get(submittedKind);if(saved?.drafts===submittedDrafts)Object.assign(saved,{drafts:[],committed:true,dirty:false,open:false});}
+    render(result);if(startNow)render(await call('start',{kind:submittedKind}));
+    if(mode===submittedKind)$('queueWorkspace').scrollIntoView({block:'start',behavior:'smooth'});
+  }
 }
 async function pasteImages(event,target){
   const files=[...(event.clipboardData?.files||event.dataTransfer?.files||[])].filter(f=>f.type.startsWith('image/'));
   if(!files.length)return;event.preventDefault();
-  const paths=[];for(const file of files){const saved=await call('pasteReference',{bytes:new Uint8Array(await file.arrayBuffer()),name:file.name});if(saved)paths.push(saved);}
-  if(!paths.length)return;
-  if(target){target.references=paths;target.image=paths[0];renderDrafts();}
+  const epoch=editorEpoch;const paths=[];for(const file of files){const saved=await call('pasteReference',{bytes:new Uint8Array(await file.arrayBuffer()),name:file.name});if(saved)paths.push(saved);}
+  if(!paths.length||epoch!==editorEpoch)return;
+  if(target){target.referenceOverride=true;target.references=paths;target.image=paths[0];renderDrafts();}
   else{$('referenceMode').value='shared';referenceFiles=[paths[0]];remapDrafts();}
 }
 function renderDrafts(){
@@ -88,8 +111,12 @@ function renderDrafts(){
     const input=el('textarea');input.value=draft.prompt;input.placeholder='Prompt hoàn chỉnh của cảnh này';input.oninput=()=>draft.prompt=input.value;
     const refs=el('div','referenceList');for(const file of draft.references||[])refs.append(el('span','referenceName',file.split(/[\\/]/).pop()));
     const actions=el('div','draftTools'),attach=el('button','secondary','Ảnh riêng'),clear=el('button','secondary','Bỏ ảnh dòng này'),remove=el('button','secondary','Xóa dòng');
-    attach.onclick=async()=>{const files=await call('images',{multiple:true});if(files?.length){draft.references=files;renderDrafts();}};
-    clear.onclick=()=>{draft.references=[];renderDrafts();};remove.onclick=()=>{drafts.splice(index,1);renderDrafts();};actions.append(attach,clear,remove);
+    attach.onclick=async()=>{const files=await call('images',{multiple:true});if(files?.length){draft.referenceOverride=true;draft.references=files;draft.image=files[0];renderDrafts();}};
+    clear.onclick=()=>{draft.referenceOverride=true;draft.references=[];draft.image='';renderDrafts();};remove.onclick=()=>{drafts.splice(index,1);renderDrafts();};actions.append(attach,clear,remove);
+    if(draft.referenceOverride){
+      const reset=el('button','secondary','Theo cách gắn chung');
+      reset.onclick=()=>{delete draft.referenceOverride;remapDrafts();};actions.insertBefore(reset,remove);
+    }
     const paste=el('div','pasteZone',`Dán ảnh tại đây cho ${draft.title||'prompt '+(index+1)}`);paste.tabIndex=0;paste.onpaste=e=>pasteImages(e,draft);row.onpaste=e=>{if(e.target!==paste)pasteImages(e,draft);};
     body.append(input,refs,actions,paste);row.append(body);$('draftRows').append(row);
   });
@@ -374,7 +401,7 @@ function applyMode(){
 }
 function setMode(next){
   if(next===mode)return;
-  mode=next;try{localStorage.setItem('museStudio.mode',mode);}catch{}
+  saveEditor(mode);editorEpoch++;mode=next;if(genericEditor(mode))loadEditor(mode);try{localStorage.setItem('museStudio.mode',mode);}catch{}
   filter='all';document.querySelectorAll('[data-filter]').forEach(x=>x.classList.toggle('active',x.dataset.filter==='all'));
   if(state)render(state);else applyMode();
 }
@@ -441,8 +468,8 @@ $('prompts').oninput=()=>{dirty=true;committed=false;};$('importMode').onchange=
 $('add').onclick=prepare;$('quickCreate').onclick=()=>create(true,true);$('commitDrafts').onclick=()=>create(false);$('createDrafts').onclick=()=>create(true);
 $('newDraft').onclick=()=>{drafts.push({prompt:'',references:[...referenceFiles]});renderDrafts();};
 $('referenceMode').onchange=remapDrafts;
-$('images').onclick=async()=>{const files=await call('images',{multiple:refMode()==='numbered'});if(files?.length){referenceFiles=files;remapDrafts();}};
-$('imageFolder').onclick=async()=>{const files=await call('imageFolder');if(files){referenceFiles=files;remapDrafts();}};
+$('images').onclick=async()=>{const epoch=editorEpoch,files=await call('images',{multiple:refMode()==='numbered'});if(epoch===editorEpoch&&files?.length){referenceFiles=files;remapDrafts();}};
+$('imageFolder').onclick=async()=>{const epoch=editorEpoch,files=await call('imageFolder');if(epoch===editorEpoch&&files){referenceFiles=files;remapDrafts();}};
 $('clearRefs').onclick=()=>{referenceFiles=[];remapDrafts();};
 $('applyRefs').onclick=async()=>{remapDrafts();const result=mapped(jobsOf(state.jobs).filter(j=>j.status==='pending'&&!j.lockedInput));mappingInfo(result);render(await call('applyReferences',{assignments:result.items.map(j=>({id:j.id,references:j.references}))}));};
 $('referencePaste').onpaste=e=>pasteImages(e);$('referencePaste').ondragover=e=>e.preventDefault();$('referencePaste').ondrop=e=>pasteImages(e);

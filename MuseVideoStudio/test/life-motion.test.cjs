@@ -26,3 +26,35 @@ test('clear preset is Full HD and disables intentional image softening',()=>{
  const {videoArgs}=require('../src/maphist-service.cjs'),q=videoArgs({out:'sample.mp4',crf:15,preset:'medium'});
  a.equal(q[q.indexOf('-crf')+1],'15');a.equal(q[q.indexOf('-preset')+1],'medium');
 });
+
+test('walking is a transition: feet/hands stop on arrival and keep bag or cane',()=>{
+ for(const [walk,stand] of [['walk','stand'],['walk_bag','stand_bag'],['walk_cane','stand_cane']]){
+   a.equal(D.walkPose(walk,240,.35),D.POSES[walk]);
+   a.equal(D.walkPose(walk,240,1),D.POSES[stand]);
+   a.equal(D.walkPose(walk,0,.35),D.POSES[stand]);
+ }
+});
+
+test('planner does not accept skipped sentence or duplicate motion timestamps',()=>{
+ const outline={cast:[{id:'me'}],scenes:[{place:'home'}]};
+ const actors=[{id:'me',at:'stand1',beats:[{s:0,pose:'stand'},{s:5,pose:'wave'},{s:5,pose:'chest'}]}];
+ const narration=('I stopped to watch my friend before I took the old coat down. ').repeat(5);
+ const out=P.checkScenes(new Map([[1,{n:1,narration,actors}]]),[1,1],outline);
+ a.deepEqual(out.bad,[1]);
+ a.ok(out.issues.some(e=>e.includes('«s» = 5')&&e.includes('5 câu')));
+ a.ok(out.issues.some(e=>e.includes('phải tăng dần')));
+ const film=P.checkScenes(new Map([[1,{n:1,narration:'',actors:[{id:'me',at:'stand1',beats:[{p:0,pose:'stand'},{p:40,pose:'walk',at:'stand2'},{p:40,pose:'wave'}]}],shots:[{p:0,type:'wide',focus:'me'},{p:60,type:'close',focus:'me'}]}]]),[1,1],{...outline,mode:'film2d',scenes:[{place:'home',silent:true}]});
+ a.ok(film.issues.some(e=>e.includes('phải tăng dần')));
+});
+
+test('supporting cast members do not reuse a single face/wardrobe for a role',()=>{
+ const form=x=>[x.top,x.elderStyle,x.profile.face,x.profile.jaw,x.profile.chin];
+ for(const role of ['woman','man','child','clerk','young_woman','young_man','colleague']){
+   const first=D.portraitPalette(role,'support-one',1357);
+   a.deepEqual(first,D.portraitPalette(role,'support-one',1357));
+   const faces=new Set(Array.from({length:12},(_,i)=>form(D.portraitPalette(role,'support-'+i,1357)).join('|')));
+   a.ok(faces.size>=4,role+' should present more than one face/clothing combination');
+   if(role==='clerk')a.ok(first.lanyard);
+   if(role==='child')a.equal(first.scale,.72);
+ }
+});

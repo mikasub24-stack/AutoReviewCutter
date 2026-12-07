@@ -411,6 +411,25 @@ test('dựng video: giọng → khung → MP4 có hình + tiếng, đúng độ 
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+test('giọng đọc bỏ qua một giai đoạn không kéo lời giai đoạn sau về nhầm năm', { skip: !ffmpegOk && 'cần ffmpeg + ffprobe' }, async () => {
+  const dir = tmp(), voice = fakeVoice(2);
+  const synth = voice.synth.bind(voice);
+  voice.synth = opts => synth({ ...opts, items: opts.items.filter(item => item.id !== 'e1') });
+  try {
+    const script = { ...copy(sample), theme: 'classic', eras: copy(sample.eras).slice(0, 2) };
+    const service = createMapService({ getSettings: () => ({ ffmpeg: 'ffmpeg' }), voice, renderFrames: fakeFrames() });
+    const result = await service.make({ runId: 'voice-gap', dir, config: { voice: 'v' }, script });
+    const tl = Plan.compile(Plan.normalizeScript(script, geo).script, geo, { durations: [0, 2], fps: FPS });
+    const peakAt = sec => {
+      const r = spawnSync('ffmpeg', ['-hide_banner', '-ss', String(sec), '-i', result.output, '-t', '0.3', '-vn', '-af', 'volumedetect', '-f', 'null', '-']);
+      assert.equal(r.status, 0, String(r.stderr));
+      return Number(/max_volume:\s*(-?[\d.]+) dB/.exec(String(r.stderr))?.[1]);
+    };
+    assert.ok(peakAt(tl.introEnd + Plan.LEAD + .3) < -55, 'giai đoạn 1 không có tiếng đọc');
+    assert.ok(peakAt(tl.introEnd + tl.eras[0].dur + Plan.LEAD + .3) > -35, 'giai đoạn 2 được nghe đúng mốc');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
 test('dựng video có nhạc nền: kiểm tra định dạng nhạc, tự hạ nhạc, vẫn ra MP4 hợp lệ', { skip: !ffmpegOk && 'cần ffmpeg + ffprobe' }, async () => {
   const dir = tmp(), song = path.join(dir, 'nhac.mp3');
   spawnSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'sine=frequency=220:duration=3', song]);
@@ -425,7 +444,7 @@ test('dựng video có nhạc nền: kiểm tra định dạng nhạc, tự hạ
 test('dựng không giọng đọc: kiểu hoạt hình có hiệu ứng âm thanh, kiểu cổ và tài liệu tối thì im lặng', { skip: !ffmpegOk && 'cần ffmpeg + ffprobe' }, async () => {
   const dir = tmp();
   const service = createMapService({ getSettings: () => ({ ffmpeg: 'ffmpeg' }), voice: null, renderFrames: fakeFrames() });
-  const classic = await service.make({ runId: 'r', dir, config: {}, script: { ...oneEra(), theme: 'classic' } });
+  const classic = await service.make({ runId: 'r', dir, config: { music: path.join(dir, 'missing.mp3'), musicVolume: 0 }, script: { ...oneEra(), theme: 'classic' } });
   assert.deepEqual(probe(classic.output).streams.map(s => s.codec_type), ['video']);
   const docu = await service.make({ runId: 'r3', dir, name: 'docu', config: {}, script: { ...oneEra(), theme: 'docu' } });
   assert.deepEqual(probe(docu.output).streams.map(s => s.codec_type), ['video'], 'kiểu tài liệu tối: không hiệu ứng âm thanh kiểu hoạt hình');

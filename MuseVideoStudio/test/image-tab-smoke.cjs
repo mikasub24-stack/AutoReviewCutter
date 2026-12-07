@@ -11,6 +11,7 @@ const{chromium}=require('playwright-core'),http=require('http'),fs=require('fs/p
    window.calls=[];let listener,id=100;
    window.studio={onUpdate:fn=>listener=fn,invoke:async(name,data)=>{
     window.calls.push({name,data});
+    if(name==='images')return ['C:\\Refs\\video-only.png'];
     if(name==='add')s.jobs.push(...data.map(j=>({...j,id:String(++id),status:'pending',stage:'pending'})));
     if(name==='start'){s.active=true;s.paused=false;}
     if(name==='stop'){s.active=false;s.paused=true;}
@@ -26,11 +27,20 @@ const{chromium}=require('playwright-core'),http=require('http'),fs=require('fs/p
   assert.equal(await page.locator('#navCount').textContent(),'2');assert.equal(await page.locator('#navImageCount').textContent(),'2');
   assert.equal(await page.locator('#imagePrefixControl').isVisible(),false);
   assert.match(await page.locator('#summary').textContent(),/^1 \/ 2 video đã lưu$/);
+  await page.locator('#toggleEditor').click();
+  await page.locator('#importMode').selectOption('lines');
+  await page.locator('#prompts').fill('Video draft must stay in its own tab');
+  await page.locator('#images').click();
+  await page.locator('#add').click();
+  assert.match(await page.locator('#draftRows .referenceList').textContent(),/video-only.png/);
+  await page.locator('#toggleEditor').click();
   // Image tab: its own jobs, summary, folder and result picture; no merge/CapCut tools.
   await page.locator('#navImage').click();
   assert.equal(await page.locator('#headingText').textContent(),'Danh sách tạo ảnh');
   assert.equal(await cards().count(),2);assert.equal(await page.locator('#outputTools').isVisible(),false);
   await page.locator('#toggleEditor').click();assert.equal(await page.locator('#imagePrefixControl').isVisible(),true);
+  assert.equal(await page.locator('#prompts').inputValue(),'');
+  assert.equal(await page.locator('#draftRows textarea').count(),0);
   assert.match(await page.locator('#summary').textContent(),/^1 \/ 2 ảnh đã lưu$/);
   assert.equal(await page.locator('#folderPath').textContent(),'C:\\Videos\\Anh');
   assert.match(await page.locator('#footNote').textContent(),/Anh/);
@@ -56,6 +66,10 @@ const{chromium}=require('playwright-core'),http=require('http'),fs=require('fs/p
   await page.locator('.queueMenu summary').click();await page.locator('#clearPending').click();
   assert.deepEqual(await page.evaluate(()=>window.calls.filter(c=>c.name==='clearPending').at(-1).data),{kind:'image'});
   await page.locator('#clearList').click();await page.locator('#deleteOk').click();await page.waitForFunction(()=>window.calls.some(c=>c.name==='clearList'));assert.deepEqual(await page.evaluate(()=>window.calls.filter(c=>c.name==='clearList').at(-1).data),{kind:'image',deleteFiles:false});
+  await page.locator('#navQueue').click();
+  assert.equal(await page.locator('#prompts').inputValue(),'Video draft must stay in its own tab');
+  assert.match(await page.locator('#draftRows .referenceList').textContent(),/video-only.png/);
+  await page.locator('#navImage').click();
   // The chosen tab survives a reload; switching back restores the video view.
   await page.reload();await page.waitForFunction(()=>document.querySelectorAll('.card').length>0);
   assert.equal(await page.locator('#headingText').textContent(),'Danh sách tạo ảnh');assert.equal(await page.locator('#imagePrefix').inputValue(),'Tạo ảnh: ');

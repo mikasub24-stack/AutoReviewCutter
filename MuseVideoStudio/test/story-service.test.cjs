@@ -118,3 +118,27 @@ test('mã truyện lấy theo tiêu đề: bỏ ký tự lạ, thêm -2, -3 khi 
     assert.equal(await freeStoryId('Cay-xoai', { jobs: [] }), 'Cay-xoai', 'chưa chọn thư mục lưu thì chỉ so với hàng đợi');
   } finally { await fs.rm(dir, { recursive: true, force: true }); }
 });
+
+test('Dừng ở bước đo cảnh không xuất bản kết quả Đã chuẩn bị hoặc cho dựng bằng mã cũ', { skip: !hasFfmpeg && 'cần ffmpeg + ffprobe' }, async t => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'muse-story-cancel-probe-'));
+  t.after(() => fs.rm(dir,{recursive:true,force:true}));
+  const clip=path.join(dir,'clip.mp4');
+  await ff('-f','lavfi','-i','color=c=black:s=64x64:d=1','-c:v','libx264',clip);
+  const jobs=[{id:'c1',kind:'story',storyId:'Q',number:1,status:'completed',output:clip}];
+  let cancelAtProbe=false, didCancel=false;
+  const svc=createStoryService({
+    getJobs:()=>jobs,getSettings:()=>({output:dir,ffmpeg:'ffmpeg'}),voice:{},userDataDir:path.join(dir,'user'),
+    notify:()=>{
+      if(cancelAtProbe&&svc.status().progress==='Đang đo độ dài từng cảnh…'){
+        didCancel=true;svc.cancel();
+      }
+    }
+  });
+  const before=await svc.prepare({storyId:'Q'});
+  cancelAtProbe=true;
+  await assert.rejects(svc.prepare({storyId:'Q'}),/Đã dừng/);
+  assert.ok(didCancel);
+  assert.equal(svc.status().busy,false);
+  assert.doesNotMatch(svc.status().progress,/Đã chuẩn bị/);
+  await assert.rejects(svc.build({runId:before.runId}),/hết hạn/);
+});

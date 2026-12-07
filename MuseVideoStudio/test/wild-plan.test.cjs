@@ -190,8 +190,9 @@ test('việc trong hàng đợi: ảnh nhân vật, ảnh mốc cho cảnh MỚI
   const portraits = jobs.filter(j => j.phase === 'image' && j.number > 900 && j.number < 950);
   assert.deepEqual(portraits.map(j => j.number), [901, 902, 903]);
   const key1 = jobs.find(j => j.phase === 'image' && j.number === 1);
-  assert.deepEqual(key1.refList, [{ phase: 'image', number: 901 }], 'ảnh mốc cảnh 1 giữ cá thể nhân vật 1');
-  assert.deepEqual(key1.needs, [{ phase: 'image', number: 901 }]);
+  assert.deepEqual(key1.refList, [{ phase: 'image', number: 901 }, { phase: 'image', number: 902 }], 'ảnh mốc cảnh 1 giữ cả hai cá thể');
+  assert.deepEqual(key1.needs, key1.refList);
+  assert.match(key1.prompt, /Image 1: \[nhân vật chính\].*Image 2: \[đối thủ\]/);
   const key3 = jobs.find(j => j.phase === 'image' && j.number === 3);
   assert.deepEqual(key3.refList, [{ phase: 'image', number: 902 }], 'cảnh 3 do nhân vật 2 (rắn) dẫn đầu');
   assert.equal(jobs.filter(j => j.phase === 'image' && j.number === 2).length, 0, 'cảnh TIẾP không có ảnh mốc');
@@ -332,4 +333,18 @@ test('khoảnh khắc đặc sắc: yêu cầu của người làm phim, bắt b
   for (const text of [P.keyframePrompt({ topic: 'x', minutes: 20, aspect: '16:9', seconds: 8 }, b, a, b.chapters[0]), P.clipPrompt({ topic: 'x', minutes: 20, aspect: '16:9', seconds: 8 }, b, a, b.chapters[0], { first: true })]) {
     assert.match(text, /SET of this part of the film \(the same place in every shot of this chapter[^)]*\): Termite mound clearing 1: the mound at the left/);
   }
+});
+
+
+test('documentary: localized silence is not narrated and CJK duplicate lines are rejected', () => {
+  const cfg={ topic: 'wildlife',lang:'zh' };
+  const silence=P.parseScenes(sceneBlock(1,{narration:'Không lời'}),cfg,{editorial:true})[0];
+  assert.equal(silence.narration,'');
+  assert.equal(silence.hasVoiceLine,true);
+  const common={kind:'CHÍNH',beat:'a different beat',join:'NEW',frame:FRAME,action:'The cobra rises and the mongoose steps aside.'};
+  const first={...P.parseScenes(sceneBlock(2,{...common,narration:'它悄悄靠近。'}),cfg,{editorial:true})[0],beat:'previous beat different',action:'previous action different'};
+  const second={...P.parseScenes(sceneBlock(3,{...common,narration:'它悄悄靠近！'}),cfg,{editorial:true})[0],beat:'different beat in this frame'};
+  const check=P.checkScenes([second],[3,3],cfg,{editorial:true,known:[first],castIds:[1,2]});
+  assert.ok(check.issues.some(x=>x.includes('lặp lời của cảnh 2')));
+  assert.equal(P.parseScenes(sceneBlock(1,{narration:'它悄悄靠近。'}),cfg)[0].narration,'它悄悄靠近。');
 });

@@ -98,7 +98,18 @@
   function portraitPalette(role, id, seed) {
     const p = roleOf(role,id), variants = CLOTHES[p.key];
     const h = hashStr(id + '/' + p.key + '/' + seed);
-    if (!variants) return p;
+    if (!variants) {
+      // Even two supporting characters in the same role need distinguishable
+      // silhouettes. Derive the look from character ID and film, not scene number.
+      const n=(h>>>4)%4, base=PROFILE[p.key]||PROFILE.default;
+      const profile={...base,face:base.face+[-4,0,3,6][n],jaw:base.jaw+[-3,3,5,0][n],
+        chin:base.chin+[2,-1,3,-3][n],shoulder:base.shoulder+[0,-2,4,2][n],waist:base.waist+[2,-1,0,3][n]};
+      const cuts={short:['crop','crest','temple','sweep'],messy:['crest','sweep','crop','temple'],
+        long:['waves','sweepbob','bob','sweep'],bun:['knot','knot','sweepbob','bob'],ponytail:['bob','sweepbob','sweep','crest']};
+      const trimTop=p.key==='clerk'?['#f1e8d6','#e2e7ed','#d7e5df','#eadfda'][h%4]:TOPS[h%TOPS.length];
+      return {...p,profile,top:trimTop,elderStyle:(cuts[p.hairStyle]||cuts.short)[n],
+        eyeColor:['#59423b','#67514b','#58605b','#4a3a36'][(h>>>3)%4]};
+    }
     const [top, legs, shoe] = variants[h % variants.length];
     const n=(h>>>4)%4, isMan=p.key==='elder_man';
     const style=isMan?['sweep','crop','crest','temple'][n]:['bob','waves','knot','sweepbob'][n];
@@ -155,6 +166,14 @@
   };
   const POSE_ALIAS = { standing: 'stand', sitting: 'sit', holding_rail: 'stand_rail', hold_rail: 'stand_rail', hold_cup: 'stand_cup', coffee: 'stand_cup', phone: 'sit_phone', look_phone: 'stand_phone', offer_seat: 'offer', gesture: 'offer', refuse: 'wave', say_no: 'wave', shake: 'wave', walking: 'walk', cane: 'walk_cane', talk: 'point', eat: 'sit_table', drink: 'sit_sip', read_menu: 'hold_menu', show: 'hold_up', photo: 'hold_photo', hand_on_chest: 'chest' };
   const poseOf = name => POSES[name] || POSES[POSE_ALIAS[name]] || POSES.stand;
+  const ARRIVED_POSE = { walk: 'stand', walk_cane: 'stand_cane', walk_bag: 'stand_bag' };
+  // A walk key describes the journey to the new slot, not an indefinite step
+  // cycle once the actor gets there. Retain bags/canes at the final position.
+  function walkPose(name, distance, progress) {
+    const k = POSE_ALIAS[name] || name;
+    return poseOf(distance >= 8 && progress < 1 ? k : ARRIVED_POSE[k] || k);
+  }
+
 
   // ------------------------------------------------------------------ nguồn bối cảnh (đăng ký ở life-places.js)
   const placeFactories = {};
@@ -801,6 +820,8 @@
       const remaining=(keys[i+1]?.t??dur)-cur.t;
       const seconds=relocating?Math.min(Math.max(.08,remaining),clamp(distance/(a.pal.old?171:221)+.32,.70,3.5)):(cur.trans??TRANS);
       const progress=i===0?1:clamp((lt-cur.t)/Math.max(.05,seconds)), kk=ease(progress);
+      A.pose = walkPose(prev.pose, 0, 1);
+      B.pose = walkPose(cur.pose, distance, progress);
       const up=relocating&&A.sitK>B.sitK, sit=relocating&&B.sitK>A.sitK;
       const travel=up?seg(progress,.26,1):sit?seg(progress,0,.76):kk;
       const settleSit=sit?seg(progress,.69,1):up?seg(progress,0,.34):kk;
@@ -808,7 +829,7 @@
       // Quay đầu theo bạn diễn hoặc nhìn về phía bước kế tiếp.
       const keyAt=tq=>{let j=0;for(let k=0;k<keys.length;k++)if(keys[k].t<=tq)j=k;return keys[j];};
       let fAcc=0;for(let m=0;m<5;m++){const t2=Math.max(0,lt-m*.07);fAcc+=a.faceSign(t2,keyAt(t2),X);}
-      const f=relocating&&progress<1&&!cur.look?lerp(fAcc/5,Math.sign(B.X-A.X),Math.sin(progress*Math.PI)):fAcc/5;
+      const f=distance>=8&&progress<1&&B.pose.walk ? lerp(fAcc/5,Math.sign(B.X-A.X),seg(progress,0,.24)) : fAcc/5;
       const sc=a.pal.scale||1, hipSit=placeObj.hipSit||846,hipStand=FLOOR-264*sc;
       const gait=relocating?plantedGait(A.X,B.X,travel,sc,a.pal.old):null;
       const walkK=gait?Math.sin(travel*Math.PI):0;
@@ -843,7 +864,7 @@
       }
       const down=lerp(A.pose.down||0,B.pose.down||0,kk),shrugK=lerp(A.pose.shrug?1:0,B.pose.shrug?1:0,kk);
       const moving=Math.abs(B.X-A.X)>8&&kk<1;
-      const stride=gait?0:(moving||B.pose.walk)?(moving?42:20)*(advanced&&moving?Math.sin(Math.PI*progress):1):0;
+      const stride=gait||!moving?0:(B.pose.walk?42:20)*Math.sin(Math.PI*progress);
       const legsStand=standLegs(X,hipY,f,stride?scene._t*7:0,stride,sc,gait?.feet);
       const seated=seatLegs(X,hipY,f);
       const legs=mixLegs(legsStand,seated,sitK);
@@ -884,12 +905,19 @@
         a.idx = i; a.pal = style.volume ? portraitPalette(a.role,a.id,tl?.visualSeed||0) : roleOf(a.role,a.id); a.seed = hashStr(a.id) % 900 + 100;
         a.keys = (a.keys || [{ f: 0, pose: 'stand', face: 'neutral' }]).slice().sort((p, q) => p.f - q.f).map(k => Object.assign({}, k, { t: clamp(k.f) * (sc.t1 - sc.t0) }));
         if (a.keys[0].t > 0) a.keys.unshift(Object.assign({}, a.keys[0], { t: 0, fx: null }));
+        let facing = slotOf(pl,a.keys[0].at,a.idx).x < 960 ? 1 : -1;
+        for (let j=0;j<a.keys.length;j++) {
+          const k=a.keys[j];
+          const dx=j ? slotOf(pl,k.at,a.idx).x-slotOf(pl,a.keys[j-1].at,a.idx).x : 0;
+          if (k.look==='left'||k.look==='right') facing=k.look==='left'?-1:1;
+          else if (Math.abs(dx)>=8 && poseOf(k.pose).walk) facing=Math.sign(dx);
+          k.defaultFacing=facing;
+        }
         a.faceSign = (lt, cur, X) => {
           const look = cur.look;
           if (look === 'left') return -1; if (look === 'right') return 1;
           if (look) { const o = sc.actors.find(z => z.id === look); if (o && o.keys) { const k2 = o.keys.filter(k => k.t <= lt).pop() || o.keys[0]; const sx = slotOf(pl, k2.at, o.idx).x; if (Math.abs(sx - X) > 4) return sx > X ? 1 : -1; } }
-          const base = a.keys[0]; if (a._f == null) a._f = (slotOf(pl, base.at, a.idx).x < 960) ? 1 : -1;
-          return cur.f2 ?? a._f;
+          return cur.f2 ?? cur.defaultFacing;
         };
       });
       return sc;
@@ -1469,5 +1497,5 @@
     return { setTimeline, drawFrame, drawThumb, thumbFonts, sceneAt, helpers: G, placeSlots: name => Object.assign({}, placeOf(name).slots) };
   }
 
-  return { create, registerPlace, plantedGait, STYLES, ROLES, FACES, POSES, roleOf, faceOf, poseOf, FLOOR, TRANS, vocabulary: () => ({ roles: Object.keys(ROLES), faces: Object.keys(FACES), poses: Object.keys(POSES), places: Object.keys(placeFactories) }) };
+  return { create, registerPlace, plantedGait, walkPose, portraitPalette, STYLES, ROLES, FACES, POSES, roleOf, faceOf, poseOf, FLOOR, TRANS, vocabulary: () => ({ roles: Object.keys(ROLES), faces: Object.keys(FACES), poses: Object.keys(POSES), places: Object.keys(placeFactories) }) };
 });

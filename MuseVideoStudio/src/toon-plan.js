@@ -670,14 +670,16 @@ MSEND${ctx.marker}`
       let join = s.join === 'NEW' || s.noCast || !prev || !prev.end && s.join !== 'CONTINUE' ? 'NEW' : 'CONTINUE';
       if (join === 'CONTINUE' && run >= chainMaxOf(bible.storyKind) - 1) join = 'NEW';
       // Cảnh «nối» mà toàn bộ nhân vật khác cảnh trước thì khung cuối cảnh trước không dùng được làm khung đầu (Muse báo «ảnh vẫn là lửng, ếch, quạ còn lệnh là ngỗng, lợn rừng, gấu»): cắt sang ảnh mốc mới.
-      const newCast = join === 'CONTINUE' && prev && !prev.noCast && !castIdsOf(bible, s).some(id => castIdsOf(bible, prev).includes(id));
-      if (newCast || (join === 'CONTINUE' && bible.storyKind === 'story' &&
-        s.cast.some(id => !prev.cast.includes(id)))) join = 'NEW';
+      const lastCast = prev && !prev.noCast ? castIdsOf(bible, prev) : [];
+      const currentCast = s.noCast ? [] : castIdsOf(bible, s);
+      const haveOverlap = currentCast.some(id => lastCast.includes(id));
+      const newCast = join === 'CONTINUE' && currentCast.some(id => !lastCast.includes(id));
+      if (newCast) join = 'NEW';
       let frame = s.frame;
-      if (join === 'NEW' && count(frame) < 20 && bible.storyKind === 'story') frame = `Still opening arrangement before the first movement: ${flat(s.action).slice(0, 300)}`;
+      if (join === 'NEW' && count(frame) < 20 && (bible.storyKind === 'story' || (newCast && haveOverlap))) frame = `Still opening arrangement before the first movement: ${flat(s.action).slice(0, 300)}`;
       if (join === 'NEW' && count(frame) < 20) frame = prev && prev.end && !newCast ? `The same moment right after: ${prev.end}` : flat(s.action).slice(0, 300);
       // Cảnh «cắt» nhưng vẫn cùng nhân vật với cảnh trước: ghi lại khung cuối cảnh trước để ảnh mốc vẽ ĐÚNG khoảnh khắc kế tiếp (cùng vết sưng, bùn, lông ướt…), không vẽ một cảnh rời.
-      const after = join === 'NEW' && prev && prev.end && !newCast && !s.noCast ? flat(prev.end).slice(0, 400) : '';
+      const after = join === 'NEW' && prev && prev.end && haveOverlap ? flat(prev.end).slice(0, 400) : '';
       run = join === 'CONTINUE' ? run + 1 : 0;
       let fx = Array.isArray(s.fx) ? s.fx : [];
       if (arcOf(bible, chapterOf(bible, s.number)) === 'ĐÁY') fx = fx.filter(e => QUIET_FX.includes(e.tag));   // chương lặng: không tiếng cười, vỗ tay
@@ -748,7 +750,7 @@ MSEND${ctx.marker}`
       .replace(/\b(shot|scene|clip|frame)\s*(?:number|no\.?|#)?\s*\d+\b/gi, '$1')
       .replace(/\s{2,}/g, ' ').replace(/\s+([,.;:])/g, '$1').trim();
   }
-  function keyframePrompt(config, bible, scene, chapter, { hasRef = 0, hasPrev = false, samePlace = true } = {}) {
+  function keyframePrompt(config, bible, scene, chapter, { hasRef = 0, hasPrev = false, samePlace = true, referenceActors = [] } = {}) {
     const refs = Number(hasRef) || 0;
     return [
       IMG_RATIO[config.aspect],
@@ -756,6 +758,7 @@ MSEND${ctx.marker}`
       scene.after ? `CONTINUITY: this picture is the VERY NEXT MOMENT after the previous shot, which ended like this: ${plainTimes(scene.after)} The same characters must look exactly as they did at the end of that shot, including every mark on them (swelling, dirt, wet fur, a bent or missing accessory); only the place or the camera changes, as the direct result of that moment.` : '',
       castLocks(bible, scene), worldLine(bible), placeLine(chapter), timeLine(chapter), symbolLine(bible), moodLine(bible, chapter),
       refs ? `The ${hasPrev ? 'first ' : ''}${refs > 1 ? 'attached images show the characters in the same order as listed in CHARACTERS' : 'attached image shows the character'}: keep each character exactly the same (the same face, size, colors and markings). Take only the identity from ${refs > 1 ? 'them' : 'it'}: the pose, place, light and camera are the new ones described above.` : '',
+      referenceActors.length === 1 && hasPrev ? `The first portrait identifies [${referenceActors[0].role}] only. Use the previous frame for the returning characters already visible there.` : '',
       hasPrev && !samePlace ? 'The LAST image is the previous shot. Carry over only character identity, clothes, marks and props in transit; replace the old background and light with the new place explicitly described above.' : hasPrev ? `The LAST attached image is the FINAL FRAME of the previous shot. Keep from it the same place layout, props, light, and every mark on the characters (swelling, dirt, wet fur, a bent or missing accessory), and the same positions of everything that does not move; only the camera angle and framing change, as described above.` : '',
       styleOf(scene), SAFE, NO_TEXT
     ].filter(Boolean).join('\n');
@@ -804,11 +807,17 @@ MSEND${ctx.marker}`
       const first = s.join === 'NEW';
       // Cảnh «cắt» nhưng cùng nhân vật với cảnh trước (s.after): đính kèm khung cuối THẬT của clip trước làm ảnh tham chiếu, để ảnh mốc giữ đúng nơi chốn, đồ vật và vết tích; chỉ còn chỗ cho ảnh nhân vật chính.
       const prevScene = scenes[index - 1], chained = Boolean(first && s.after && prevScene && !s.noCast);
-      const leads = s.noCast ? [] : [...new Set(castIdsOf(bible, s).map(portraitNo).filter(Boolean))].slice(0, chained ? Math.max(1, MAX_REFS - 1) : MAX_REFS);
+      const ids = s.noCast ? [] : castIdsOf(bible, s);
+      const prior = chained ? castIdsOf(bible, prevScene) : [];
+      // The previous frame already anchors returning characters, so use the remaining
+      // portrait slot for the actor entering the shot instead of attaching the lead twice.
+      const ordered = chained ? [...ids.filter(id => !prior.includes(id)), ...ids.filter(id => prior.includes(id))] : ids;
+      const referenceActors = [...new Set(ordered)].map(id => castById(bible, id)).filter(c => c && portraitNo(c.id)).slice(0, chained ? MAX_REFS - 1 : MAX_REFS);
+      const leads = referenceActors.map(c => portraitNo(c.id));
       if (first) {
         const prevRef = chained ? [{ phase: 'clip', number: prevScene.number, part: 'lastFrame' }] : [];
         jobs.push({
-          ...base, phase: 'image', number: s.number, title: `${title} · ảnh mốc`, prompt: keyframePrompt(config, bible, s, chapter, { hasRef: leads.length, hasPrev: chained, samePlace: !prevScene || chapterOf(bible, prevScene.number).place === chapter.place }), references: [],
+          ...base, phase: 'image', number: s.number, title: `${title} · ảnh mốc`, prompt: keyframePrompt(config, bible, s, chapter, { hasRef: leads.length, hasPrev: chained, referenceActors, samePlace: !prevScene || chapterOf(bible, prevScene.number).place === chapter.place }), references: [],
           needs: [...leads.map(n => ({ phase: 'image', number: n })), ...(chained ? [{ phase: 'clip', number: prevScene.number }] : [])],
           refList: [...leads.map(n => ({ phase: 'image', number: n })), ...prevRef]
         });

@@ -13,14 +13,14 @@ const { audioPlan, videoArgs, writeChunk, cleanName, run, num, FPS, MUSIC_EXT } 
 const OUTRO = 1.5;
 const filmCues = timeline => timeline.scenes.flatMap((sc,i)=>{
   const dur=timeline.eras[i].dur, out=[{t:sc.t0,kind:'room',place:sc.place,seconds:dur}];
-  const hasWalking=sc.actors.some(a=>a.keys.some(k=>/^walk/.test(k.pose)));
+  const walks=sc.actors.flatMap(a=>a.keys.flatMap((k,j)=>j && /^walk/.test(k.pose) && k.at !== a.keys[j-1].at
+    ? [{start:k.f*dur,end:Math.min((a.keys[j+1]?.f??1)*dur,k.f*dur+3.5)}] : []));
   const hasCup=sc.actors.some(a=>a.keys.some(k=>/cup|sip/.test(k.pose)));
-  const explicit = (sc.sounds || []).filter(k=> (k.kind!=='steps'||hasWalking) && (k.kind!=='cup'||hasCup));
+  const explicit = (sc.sounds || []).filter(k=> (k.kind!=='steps'||walks.some(w=>dur*k.p/100>=w.start&&dur*k.p/100<w.end)) && (k.kind!=='cup'||hasCup));
   for (const k of explicit) out.push({t:sc.t0+dur*k.p/100,kind:k.kind,gain:.56});
-  if (hasWalking && !explicit.some(k=>k.kind==='steps')) {
-    let earliest=1;
-    for(const a of sc.actors) for(const k of a.keys) if(/^walk/.test(k.pose))earliest=Math.min(earliest,k.f);
-    if(earliest<.92)out.push({t:sc.t0+dur*earliest,kind:'steps',gain:.48});
+  if (!explicit.some(k=>k.kind==='steps')) {
+    const first=walks.sort((a,b)=>a.start-b.start)[0];
+    if(first && first.start<dur*.92)out.push({t:sc.t0+first.start,kind:'steps',gain:.48});
   }
   return out;
 });

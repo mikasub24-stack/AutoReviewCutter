@@ -567,3 +567,17 @@ test('hàng đợi: ảnh mốc của cảnh «cắt» cùng nhân vật lấy k
   // mỗi việc chỉ phụ thuộc việc có trước nó (không vòng lặp): số cảnh của việc phụ thuộc luôn nhỏ hơn
   for (const j of jobs.filter(x => x.phase === 'image' && x.number < 900)) for (const n of j.needs) if (n.phase === 'clip') assert.ok(n.number < j.number);
 });
+
+test('roast/chase: same lead plus a new partner needs a new frame with the partner portrait first', async () => {
+  const result = await writer(fakeToonMuse()).write({ options: { topic: 'x', genre: 'toon', minutes: 8, story: 'satire' } });
+  const [hero, incoming] = result.bible.cast;
+  const [a,b] = result.scenes.slice(0,2).map(s => ({ ...s, noCast:false }));
+  a.cast=[hero.id]; a.join='NEW';
+  b.cast=[hero.id,incoming.id]; b.join='CONTINUE'; b.frame='';
+  const jobs = T.buildJobs(result.config,result.bible,[a,b],{storyId:'HH-test'});
+  const frame=jobs.find(j=>j.phase==='image'&&j.number===2);
+  assert.ok(frame);
+  assert.deepEqual(frame.refList,[{phase:'image',number:T.CAST_BASE+2},{phase:'clip',number:1,part:'lastFrame'}]);
+  assert.ok(frame.prompt.includes(`The first portrait identifies [${incoming.role}] only`));
+  assert.deepEqual(jobs.find(j=>j.phase==='clip'&&j.number===2).refList,[{phase:'image',number:2}]);
+});

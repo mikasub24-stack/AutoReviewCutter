@@ -1456,23 +1456,25 @@ test('tab So sánh song song: Muse tự chọn chủ đề → kịch bản → 
     await require('../src/merge.cjs').command('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=size=320x180:rate=30:duration=1', '-pix_fmt', 'yuv420p', sample], 60000);
     for (const job of clips) { const file = path.join(folder, String(job.number).padStart(3, '0') + '.mp4'); await fs.copyFile(sample, file); Object.assign(job, { status: 'completed', output: file }); }
     for (const job of images) Object.assign(job, { status: 'completed', output: sample });
-    // Thumbnail 16:9: làm được ngay khi đủ clip (chưa cần dựng video); mỗi lần bấm một kiểu khác, vòng lại sau 4 kiểu.
+    // Thumbnail 16:9: làm được ngay khi đủ clip (chưa cần dựng video); mẫu Nổi bật đầu tiên, sau đó xoay vòng đủ 5 kiểu.
     const jpegBytes = Buffer.from(jpegPixel.split(',')[1], 'base64');
     const t1 = await app.invoke('pairThumb', { storyId: 'SS-phim' });
-    assert.deepEqual([t1.variant, t1.count], [1, 4]);
-    assert.ok(t1.file.startsWith(folder) && /thumbnail-1\.jpg$/.test(t1.file), t1.file);
+    assert.deepEqual([t1.variant, t1.count, t1.featured], [5, 5, true]);
+    assert.ok(t1.file.startsWith(folder) && /thumbnail-5\.jpg$/.test(t1.file), t1.file);
     assert.deepEqual(await fs.readFile(t1.file), jpegBytes);
     const t2 = await app.invoke('pairThumb', { storyId: 'SS-phim' });
-    assert.deepEqual([t2.variant, t2.count], [2, 4]);
+    assert.deepEqual([t2.variant, t2.count, t2.featured], [1, 5, false]);
+    const t3 = await app.invoke('pairThumb', { storyId: 'SS-phim' });
+    assert.deepEqual([t3.variant, t3.count], [2, 5]);
     assert.notEqual(t2.file, t1.file);
     const thumbCalls = hudLog.filter(x => x[0] === 'thumb');
-    assert.deepEqual(thumbCalls.map(x => x[1]), [0, 1], 'kiểu 1 rồi kiểu 2');
+    assert.deepEqual(thumbCalls.map(x => x[1]), [4, 0, 1], 'Nổi bật rồi kiểu 1 và kiểu 2');
     assert.ok(thumbCalls.every(x => x[3] === 'data:image/jpeg;base64,' && x[4] === 'data:image/jpeg;base64,' && x[7] === 'en'), 'khung hình thật lấy từ clip trái / phải');
-    assert.equal(thumbCalls[1][5], draft.script.beats.at(-1).leftScore, 'kiểu «Điểm cuối» dùng điểm của mốc cuối');
+    assert.equal(thumbCalls[2][5], draft.script.beats.at(-1).leftScore, 'kiểu «Điểm cuối» dùng điểm của mốc cuối');
     assert.ok(thumbCalls[0][2] && thumbCalls[0][2] === draft.script.title);
     const afterThumb = (await app.invoke('state')).pair;
     assert.equal(afterThumb.busy, false);
-    assert.equal(afterThumb.stories['SS-phim'].thumb, t2.file);
+    assert.equal(afterThumb.stories['SS-phim'].thumb, t3.file);
     assert.ok(hudLog.filter(x => x[0] === 'close').length >= 2, 'đóng cửa sổ vẽ sau mỗi thumbnail');
     const savedThumb = await app.invoke('pairSave', { storyId: 'SS-phim', thumb: true });
     assert.equal(path.basename(app.saveDialogs.at(-1).defaultPath), (afterThumb.stories['SS-phim'].publish?.title || afterThumb.stories['SS-phim'].name).replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 100) + ' - thumbnail.jpg', 'thumbnail lưu mặc định theo tên video');
@@ -1480,7 +1482,7 @@ test('tab So sánh song song: Muse tự chọn chủ đề → kịch bản → 
     assert.deepEqual(await fs.readFile(savedThumb.file), jpegBytes);
     assert.equal(await app.invoke('pairReveal', { storyId: 'SS-phim', thumb: true }), true);
     for (let i = 0; i < 2; i++) await app.invoke('pairThumb', { storyId: 'SS-phim' });
-    assert.equal((await app.invoke('pairThumb', { storyId: 'SS-phim' })).variant, 1, 'xoay vòng sau 4 kiểu');
+    assert.equal((await app.invoke('pairThumb', { storyId: 'SS-phim' })).variant, 5, 'xoay vòng đủ 5 kiểu');
     assert.ok(await app.invoke('pairBuild', { storyId: 'SS-phim', voice: { voice: '' } }));
     await until(() => app.invoke('state').pair.stories['SS-phim']?.status === 'built', 180000);
     const done = (await app.invoke('state')).pair;
@@ -1621,4 +1623,22 @@ test('main on macOS: menu with Cmd+C/V, Homebrew PATH, bundled ffmpeg chosen by 
     assert.equal(plain.invoke('state').settings.ffmpeg, 'ffmpeg');
     await plain.stop();
   } finally { await fs.rm(other, { recursive: true, force: true }); }
+});
+
+test('Dọn nhà / Sinh tồn: hai ảnh cùng đuôi giữ đúng tệp và đúng thứ tự khi lưu dự án',async()=>{
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),'muse-portrait-inputs-'));
+ let app;
+ try{
+  const place=path.join(dir,'forest.jpg'),face=path.join(dir,'self.jpg');
+  await Promise.all([fs.writeFile(place,'forest fixture'),fs.writeFile(face,'face fixture')]);
+  await fs.writeFile(path.join(dir,'studio.json'),JSON.stringify({configVersion:2,settings:{output:dir,accountCount:1}}));
+  app=await boot(dir,{longTerm:true});
+  const p=require('../src/restore-plan.js'),config=p.options({theme:'shelter',hasPortrait:true});
+  const jobs=p.buildJobs(config,{storyId:'x',photo:place,portrait:face});
+  await app.invoke('restoreCreate',{idBase:'TestRef',jobs,meta:{theme:'shelter',auto:false}});
+  const saved=app.invoke('state').jobs[0];
+  assert.notEqual(saved.references[0],saved.references[1]);
+  assert.deepEqual(await Promise.all(saved.references.map(f=>fs.readFile(f,'utf8'))),['forest fixture','face fixture']);
+  assert.deepEqual([...saved.refList].map(r=>r.file),[...saved.references]);
+ }finally{if(app&&!app.lifecycle.includes('quit'))await app.stop();await fs.rm(dir,{recursive:true,force:true});}
 });

@@ -49,7 +49,8 @@ function createLifeWriter({ plan = defaultPlan, dom, openMuse, getMuse, getSetti
       check(signal);
       const marker = newMarker();
       say(`${label} · chuẩn bị yêu cầu…`, { phase: 'scenes' });
-      const reply = await askOnce(muse, plan.buildScenesInstruction(config, outline, { marker, range: want, previous, fix }), marker, signal, label, attempt);
+      const prior = good.get(want[0]-1) || have.get(want[0]-1) || previous;
+      const reply = await askOnce(muse, plan.buildScenesInstruction(config, outline, { marker, range: want, previous: prior, fix }), marker, signal, label, attempt);
       if (reply == null) continue;
       let items;
       try { items = plan.parseScenes(reply); }
