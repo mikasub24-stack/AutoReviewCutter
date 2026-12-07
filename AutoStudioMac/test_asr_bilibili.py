@@ -20,6 +20,7 @@ class FakeBilibili(BaseAdapter):
         self.mode, self.parts, self.calls, self.poll = mode, parts, [], 0
         self.parts_got, self.headers_seen, self.commit, self.task = [], [], None, None
         self.blocked, self.get_uas = 0, []
+        self.bad_ct, self.creates = 0, 0
 
     def html412(self, req):
         """Trang chan that cua Bilibili (chong quet tu dong): HTML, khong phai JSON."""
@@ -55,6 +56,17 @@ class FakeBilibili(BaseAdapter):
                 return self.reply(req, 412, {"code": -412, "message": "request blocked"})
             if self.mode == "http412":
                 return self.reply(req, 412, {"code": -412, "message": "request blocked"})
+        if u.netloc == "member.bilibili.com" and req.method == "POST" and not u.path.endswith("/task"):
+            if "json" in h.get("content-type", "").lower():                 # may chu that: khai bao JSON ma noi dung la form -> «请求错误» (code -400)
+                try:
+                    json.loads(body.decode())
+                except ValueError:
+                    self.bad_ct += 1
+                    return self.reply(req, 200, {"code": -400, "message": "请求错误", "data": None})
+            if u.path.endswith("/resource/create"):
+                self.creates += 1
+                if self.mode == "create_400_twice" and self.creates <= 2:
+                    return self.reply(req, 200, {"code": -400, "message": "请求错误", "data": None})
         if u.path.endswith("/resource/create"):
             form = {k: v[0] for k, v in parse_qs(body.decode()).items()}
             assert form["type"] == "2" and form["model_id"] == "7" and form["resource_file_type"] == "mp3" and int(form["size"]) > 0, form
@@ -174,7 +186,32 @@ class BilibiliFlow(unittest.TestCase):
         b, ad = self.run_flow("code_error")
         with self.assertRaises(Fatal) as e:
             b.transcribe(self.audio, timeout=30)
-        self.assertIn("ResourceFileType is required", str(e.exception))
+        msg = str(e.exception)
+        self.assertIn("ResourceFileType is required", msg)
+        self.assertIn("code -400", msg)
+        self.assertIn("xin tải lên", msg)
+        self.assertEqual(ad.creates, A.BC_CODE_TRIES)                     # thu lai co gioi han roi bao loi
+
+    def test_code_400_that_goes_away_is_retried(self):
+        b, ad = self.run_flow("create_400_twice")                          # 2 lan dau «请求错误» roi qua
+        self.assertEqual(len(b.transcribe(self.audio, timeout=30)), 2)
+        self.assertEqual(ad.creates, 3)
+
+    def test_no_header_profile_forces_a_content_type(self):
+        for p in A.BC_PROFILES:
+            self.assertNotIn("content-type", {k.lower() for k in p}, p)       # form / json do requests tu gan theo noi dung
+
+    def test_worker_that_was_blocked_once_still_creates_next_chunks(self):
+        """Loi that o ban 2.5.92: sau 1 lan bi chan (412) luong doi sang kieu tieu de #2 (khai bao JSON), cac doan SAU gui form voi tieu de JSON -> code -400."""
+        b, ad = self.run_flow("block_get_2")
+        self.assertEqual(len(b.transcribe(self.audio, timeout=30)), 2)       # lan 1: bi chan o buoc lay ket qua -> doi kieu tieu de
+        self.assertGreaterEqual(b.prof, 1)
+        ad.poll = 0
+        self.assertEqual(len(b.transcribe(self.audio, timeout=30)), 2)       # doan sau cung luong nay: van xin tai len duoc
+        self.assertEqual(ad.bad_ct, 0)
+        b.prof = 1
+        self.assertEqual(len(b.transcribe(self.audio, timeout=30)), 2)
+        self.assertEqual(ad.bad_ct, 0)
 
     def test_failed_task_reports_remark(self):
         b, ad = self.run_flow("task_failed")
