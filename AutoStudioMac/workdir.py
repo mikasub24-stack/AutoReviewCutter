@@ -60,6 +60,36 @@ def originals_inside(folder, project):
     return out
 
 
+VIDEO_EXT = (".mp4", ".mov", ".mkv", ".webm", ".avi", ".m4v")
+
+
+def list_work(parent):
+    """Cac thu muc tam «... (Auto Studio)» nam NGAY trong `parent` (khong tim sau hon), moi nhat truoc -> [(Path, bytes)]."""
+    out = []
+    try:
+        for x in Path(parent).iterdir():
+            if x.is_dir() and is_work_folder(x):
+                try:
+                    t = x.stat().st_mtime
+                except OSError:
+                    t = 0
+                out.append((t, x))
+    except OSError:
+        return []
+    out.sort(key=lambda a: -a[0])
+    return [(x, size_of(x)) for _, x in out]
+
+
+def keepers(folder):
+    """Tep KHONG duoc xoa khi don thu muc tam: video nguoi dung da xuat roi luu chung thu muc (moi video tru hinh da can do app tao)."""
+    keep = []
+    for root, _, names in os.walk(folder):
+        for n in names:
+            if n.lower().endswith(VIDEO_EXT) and n != PICTURE:
+                keep.append(os.path.join(root, n))
+    return keep
+
+
 def size_of(folder):
     total = 0
     for root, _, files in os.walk(folder):

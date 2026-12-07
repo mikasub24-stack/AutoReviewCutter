@@ -7,7 +7,7 @@ NAME = "Auto Studio"
 SLUG = "AutoStudio"                           # ten tep / thu muc / exe (khong dau cach)
 TAGLINE = "Dịch · Lồng tiếng · Khớp hình"
 SUBTITLE = "Giọng CapCut theo tệp SRT, chèn thẳng vào project, tự căn chỉnh video theo lời đọc"
-VERSION = "2.5.86"
+VERSION = "2.5.87"
 OLD_NAMES = ("CapCutTTS",)                    # ten cu: thu muc du lieu cu duoc chuyen sang ten moi lan dau chay
 TRACK = "TTS_CapCut"                          # ten track audio trong CapCut (giu nguyen de project cu van nhan ra)
 BAK_TAG = ".bak_autostudio_"                     # duoi ban sao luu draft_content.json
@@ -40,6 +40,9 @@ def self_cmd(args=()):
 
 # Lich su phien ban (moi nhat truoc). Hien trong hop thoai 'Có gì mới' va ghi vao README.
 CHANGELOG = [
+    ("2.5.87", [
+        "Lồng tiếng: nút MỚI «🗑 Xóa thư mục «… (Auto Studio)»» ở mục 3 (cạnh «Xóa cache giọng + log»). Quét thư mục kết quả, liệt kê các thư mục tạm sau «Tạo giọng, tự căn → Edit» kèm dung lượng rồi hỏi mới xóa. Không đụng tới video gốc, SRT, video đã xuất; thư mục có tệp nguồn của bản dựng bên trong thì bỏ qua; bản dựng đang mở trong Edit được đóng trước khi xóa.",
+    ]),
     ("2.5.86", [
         "SmartCut: cắt «Theo nhịp lời» ở nhịp Chậm có ô «Xếp đúng thứ tự video đầu vào (x1 → xn)» (mặc định bật). Mỗi cảnh chỉ lấy trong đúng video đã xếp cho câu đó; hết đoạn thì hạ khoảng cách, thiếu nữa mới mượn video kề bên (dòng tổng kết ghi số cảnh phải mượn). Bỏ tích = như 2.5.85. Nhịp Nhanh / Vừa và kiểu chia đều không đổi.",
         "Lồng tiếng → «Tạo giọng, tự căn → Edit»: không còn mã hóa lại cả video («Video-da-can.mp4») sau khi tạo giọng nên mở bản dựng ngay. Bản dựng ghi các đoạn hình và tốc độ từng đoạn, hình chỉ mã hóa một lần khi bấm Xuất MP4.",

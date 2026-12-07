@@ -52,7 +52,7 @@ def _boot(pct, text):
 _boot(6, "Đang nạp thư viện…")
 import appinfo, suite, tabs, audio, textplan, jobs, projects, conwin, align, gop, tools, voicefx, blurfx, blurui, speakers, engine as eng
 _boot(22, "Đang nạp công cụ…")
-import local_align, edit_style
+import local_align, edit_style, workdir
 import looks as L, substyle, donate, licensing, licensepage, themepage      # licensepage: tab Ban quyen (nap qua tabs.py) - import tinh de Nuitka dong goi
 import exitdlg, procutil                                          # hop thoai «Thoat han» khi bam X + tat het tien trinh con
 import splash                                                     # thanh Loading (man hinh khoi dong, tam che «Dang tai…» khi mo tab, o bao tai model)
@@ -937,6 +937,7 @@ class App(tk.Tk):
         self.go_local.pack(side="left", padx=8)
         Btn(r, "📂  Mở thư mục", self.open_srt_dir, kind="soft", pady=9).pack(side="right")
         Btn(r, "🧹  Xóa cache giọng + log", self.clear_tts_cache, kind="soft", pady=9).pack(side="right", padx=(0, 8))
+        Btn(r, "🗑  Xóa thư mục «… (Auto Studio)»", self.clear_work_folders, kind="soft", pady=9).pack(side="right", padx=(0, 8))
         self.lane_btns["srt"] = [self.go2, self.go_local]
         self.strips["srt"] = Strip(p, ST_SRT, LANES["srt"][1], lambda: self.stop_lane("srt"))
         self.strips["srt"].pack(fill="x", pady=(12, 0))
@@ -1044,6 +1045,64 @@ class App(tk.Tk):
             os.startfile(eng.LOGF)
         except AttributeError:
             messagebox.showinfo(appinfo.NAME, eng.LOGF)
+
+    def clear_work_folders(self):
+        """Xoa cac thu muc tam «<ten SRT> (Auto Studio)» (giong tung cau, file tron, ban dung) ma «Tao giong, tu can → Edit» de lai o thu muc ket qua. Khong dung toi video goc / SRT / video da xuat."""
+        if self.running or self.waiting:
+            messagebox.showinfo(appinfo.NAME, "Đang có việc chạy. Đợi xong (hoặc bấm ■ Dừng) rồi xóa.", parent=self)
+            return
+        srt = self.v_srt.get().strip()
+        out_dir = self.v_sfolder.get().strip() or (os.path.dirname(os.path.abspath(srt)) if srt else "")
+        if not out_dir or not os.path.isdir(out_dir):
+            messagebox.showinfo(appinfo.NAME, "Chưa có thư mục kết quả để quét. Chọn «Thư mục kết quả» (hoặc chọn tệp SRT) trước.", parent=self)
+            return
+        found = workdir.list_work(out_dir)
+        if not found:
+            messagebox.showinfo(appinfo.NAME, "Không có thư mục «… (Auto Studio)» nào trong:\n%s" % out_dir, parent=self)
+            return
+        view = self.views.get("edit")
+        page = view.page if view else None
+        if page is not None and (page.rendering or page.aligning):
+            messagebox.showinfo(appinfo.NAME, "Edit đang xuất / căn video. Đợi xong rồi hãy xóa.", parent=self)
+            return
+        total = sum(sz for _, sz in found)
+        names = "\n".join("• %s  (%s)" % (f.name, workdir.fmt_size(sz)) for f, sz in found[:10]) + ("\n• … và %d thư mục nữa" % (len(found) - 10) if len(found) > 10 else "")
+        if not messagebox.askyesno("Xóa thư mục «… (Auto Studio)»", "Xóa vĩnh viễn %d thư mục trong:\n%s\n\n%s\n\nTổng %s (giọng từng câu, file trộn, bản dựng…).\n\n"
+                                   "KHÔNG bị xóa: video gốc, tệp SRT, video đã xuất (nếu lỡ lưu trong thư mục này thì được giữ lại).\n"
+                                   "Bản dựng đang mở trong Edit (nếu nằm trong đó) sẽ được đóng. Không khôi phục được."
+                                   % (len(found), out_dir, names, workdir.fmt_size(total)), icon="warning", default="no", parent=self):
+            return
+        n_dirs = n_files = freed = 0
+        skipped, errors = [], []
+        for folder, _ in found:
+            project = None
+            try:
+                dj = folder / workdir.DRAFT
+                if dj.is_file():
+                    project = json.loads(dj.read_text(encoding="utf-8"))
+            except Exception:
+                project = None
+            held = workdir.originals_inside(folder, project) if project else []
+            if held:
+                skipped.append("%s (có tệp nguồn %s)" % (folder.name, os.path.basename(held[0])))
+                continue
+            try:
+                if page is not None and workdir.find(page.src_path) == folder.resolve():
+                    page._blank()                                    # dong ban dung dang mo de nha cac tep dang dung
+                nf, fb, kept = workdir.delete(folder, workdir.keepers(folder))
+            except Exception as e:
+                errors.append("%s: %s" % (folder.name, e))
+                continue
+            n_dirs += 0 if kept else 1
+            n_files += nf
+            freed += fb
+        msg = "Đã xóa %d thư mục (%d tệp), giải phóng %s." % (n_dirs, n_files, workdir.fmt_size(freed))
+        if skipped:
+            msg += "\nBỏ qua (có tệp nguồn nằm trong thư mục, chuyển ra ngoài rồi xóa): " + "; ".join(skipped)
+        if errors:
+            msg += "\nKhông xóa được:\n" + "\n".join(errors[:5])
+        self.log(msg.replace("\n", " · "))
+        (messagebox.showwarning if (skipped or errors) else messagebox.showinfo)(appinfo.NAME, msg, parent=self)
 
     def clear_tts_cache(self):
         """Xoa cache giong (AutoStudioData\\cache: moi cau da doc 1 tep) va log.txt -> lan tao giong sau gui lai TOAN BO cau (de do toc do that / de doc lai bang giong khac phien)."""

@@ -100,6 +100,44 @@ class WorkDir(unittest.TestCase):
         for needle in ("def delete_open_work", "def delete_other_work", "workdir.find(self.src_path)", "keep=[target]", "🗑 Bản dựng tạm"):
             self.assertIn(needle, tab)
 
+    def test_list_work_finds_only_direct_work_folders_newest_first(self):
+        a = make(self.t, "A (Auto Studio)")
+        b = make(self.t, "B (Auto Studio)")
+        os.utime(a, (1000, 1000))
+        os.utime(b, (2000, 2000))
+        make(self.t, "Tai lieu cua toi", marked=False)                      # co ban dung nhung khong phai cua app
+        (Path(self.t) / "video.mp4").write_bytes(b"v")
+        sub = Path(self.t) / "con"
+        sub.mkdir()
+        make(sub, "Sau hon (Auto Studio)")                                  # chi quet NGAY trong thu muc ket qua
+        got = W.list_work(self.t)
+        self.assertEqual([f.name for f, _ in got], ["B (Auto Studio)", "A (Auto Studio)"])
+        self.assertTrue(all(sz >= 7000 for _, sz in got))
+        self.assertEqual(W.list_work(Path(self.t) / "khong-co"), [])
+
+    def test_clearing_keeps_exported_video_saved_in_the_folder(self):
+        f = make(self.t)
+        out = f / "ket-qua.mp4"
+        out.write_bytes(b"x" * 100)
+        self.assertEqual(W.keepers(f), [str(out)])                         # hinh da can do app tao khong tinh la «video da xuat»
+        n, freed, kept = W.delete(f, W.keepers(f))
+        self.assertEqual(kept, 1)
+        self.assertTrue(out.is_file())
+        self.assertFalse((f / W.PICTURE).exists())
+        self.assertFalse((f / "clips").exists())
+
+    def test_clearing_everything_when_nothing_to_keep(self):
+        f = make(self.t)
+        self.assertEqual(W.keepers(f), [])
+        n, freed, kept = W.delete(f, W.keepers(f))
+        self.assertEqual(kept, 0)
+        self.assertFalse(f.exists())
+
+    def test_tts_tab_has_the_button_and_never_touches_unmarked_folders(self):
+        app = (Path(__file__).parent / "app.py").read_text(encoding="utf8")
+        for needle in ("def clear_work_folders", 'self.clear_work_folders, kind="soft"', "workdir.list_work(out_dir)", "workdir.keepers(folder)", "workdir.originals_inside(folder, project)", "page._blank()"):
+            self.assertIn(needle, app)
+
     def test_fmt_size(self):
         self.assertEqual(W.fmt_size(1 << 30), "1.0 GB")
         self.assertEqual(W.fmt_size(5 << 20), "5 MB")
