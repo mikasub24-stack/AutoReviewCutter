@@ -1293,7 +1293,7 @@ async function buildWildStory(storyId){
     wildState.progress='Đang làm giọng thuyết minh…';notify();
     const prep=await wildBuilder.prepare({storyId,engine:v.engine||'none',voice:v.voice||'',tempo:v.tempo||1,volume:v.volume||1});
     wildState.progress='Đang ghép phim…';notify();
-    const done=await wildBuilder.build({runId:prep.runId,name:meta.name||storyId,aspect:meta.aspect,subtitles:false,srt:false,sfx:meta.sfx==='low'?'low':'mid',scenes:[]});
+    const done=await wildBuilder.build({runId:prep.runId,name:meta.name||storyId,aspect:meta.aspect,subtitles:false,srt:false,sfx:meta.sfx==='low'?'low':'mid',keepClip:Boolean(meta.editorial),scenes:[]});
     Object.assign(meta,{output:done.output,builtAt:Date.now(),clipSig:clips.map(j=>j.output).join('|')});
     await writeWildNotes(storyId,meta);
     meta.status='built';   // sau khi ghi chú đã nằm trong thư mục (giao diện thấy «đã dựng» thì file ghi chú đã có)
@@ -1331,7 +1331,7 @@ async function runWild(storyId){
     }
     const jobs=wildPlan.buildJobs(result.config,result.bible,result.scenes,{storyId});
     if(!queue.jobs.some(j=>j.kind==='wild'&&j.storyId===storyId))await queue.add(jobs);
-    Object.assign(meta,{name:result.bible.title,status:'queued',sceneCount:result.scenes.length});
+    Object.assign(meta,{name:result.bible.title,status:'queued',sceneCount:result.scenes.length,editorial:result.bible.editorial||0});
     await save();
     wildState={busy:false,phase:'queued',progress:`Đã viết ${result.scenes.length} cảnh, bắt đầu tạo ảnh và clip…`,error:'',storyId};notify();
     if(!queue.active&&!starting){try{await handlers.start({kind:'wild'});}catch(e){wildState={...wildState,error:e.message};}}

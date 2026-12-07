@@ -82,7 +82,7 @@ function createStoryService({ getSettings, getJobs, voice, ensureAllowed = async
   }
 
   // Bước 2: nhận ảnh phụ đề từ giao diện rồi ghép MP4.
-  function build({ runId, name, aspect = '16:9', subtitles = true, srt = false, sfx = 'off', scenes = [] }) {
+  function build({ runId, name, aspect = '16:9', subtitles = true, srt = false, sfx = 'off', keepClip = false, scenes = [] }) {
     return guard(async signal => {
       await ensureAllowed();
       if (!prepared || prepared.runId !== runId) throw Error('Phiên chuẩn bị đã hết hạn. Bấm Xuất MP4 lại.');
@@ -108,7 +108,7 @@ function createStoryService({ getSettings, getJobs, voice, ensureAllowed = async
         parts.push({ clip: scene.clip, voice: scene.voice, chunks });
       }
       const folder = folderOf(settings.output, prepared.storyId);
-      const result = await assembleStory({ scenes: parts, dir: folder, name: String(name || prepared.storyId || 'Ke-chuyen'), ffmpeg: settings.ffmpeg, aspect, subtitles: Boolean(subtitles), srt: Boolean(srt), sfx, onProgress: say, signal });
+      const result = await assembleStory({ scenes: parts, dir: folder, name: String(name || prepared.storyId || 'Ke-chuyen'), ffmpeg: settings.ffmpeg, aspect, subtitles: Boolean(subtitles), srt: Boolean(srt), sfx, keepClip, onProgress: say, signal });
       Object.assign(state, { output: result.output, srt: result.srt, notes: result.notes, storyId: prepared.storyId });
       await fs.rm(prepared.dir, { recursive: true, force: true }).catch(() => {});
       prepared = null;

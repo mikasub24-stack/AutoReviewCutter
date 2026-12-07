@@ -34,7 +34,7 @@ function createWildWriter({ plan = defaultPlan, dom, openMuse, getMuse, getSetti
       say('Lập hồ sơ phim · chuẩn bị yêu cầu…', { phase: 'bible' });
       const reply = await askOnce(muse, plan.buildBibleInstruction(config, { marker, fix }), marker, signal, 'Lập hồ sơ phim', attempt);
       if (reply == null) continue;
-      try { return plan.parseBible(reply, config, { lenient: attempt === ATTEMPTS - 1 }); }   // lượt cuối: thiếu phần sườn truyện thì chấp nhận (tool vẫn gán vai trò chương) thay vì bỏ cả phim
+      try { return plan.parseBible(reply, config, { editorial: config.genre !== 'toon', lenient: attempt === ATTEMPTS - 1 }); }   // lượt cuối: thiếu phần sườn truyện thì chấp nhận (tool vẫn gán vai trò chương) thay vì bỏ cả phim
       catch (e) { if (!e.fixable) throw e; last = e; fix = e.fix; }
     }
     throw last || Error('Muse chưa lập được hồ sơ phim. Bấm Tạo phim lại.');
@@ -58,12 +58,15 @@ function createWildWriter({ plan = defaultPlan, dom, openMuse, getMuse, getSetti
       const marker = newMarker();
       const before = [...have.values(), ...good.values()].filter(s => s.number < want[0]).sort((a, b) => a.number - b.number);
       say(`${label} · chuẩn bị yêu cầu…`, { phase: 'scenes' });
-      const instruction = plan.buildChapterInstruction(config, bible, { marker, chapter, range: want, previous: before.slice(-4), jokes: before.map(s => s.joke).filter(Boolean), opening: have.get ? have.get(1) : undefined, fix });
+      const instruction = plan.buildChapterInstruction(config, bible, { marker, chapter, range: want, following: good.get(want[1] + 1) || have.get(want[1] + 1), previous: before.slice(-4), jokes: before.map(s => s.joke).filter(Boolean), opening: have.get ? have.get(1) : undefined, fix });
       const reply = await askOnce(muse, instruction, marker, signal, label, attempt);
       if (reply == null) continue;
-      const scenes = plan.parseScenes(reply, config).filter(s => s.number >= want[0] && s.number <= want[1]);
+      const scenes = plan.parseScenes(reply, config, { editorial: Boolean(bible.editorial) }).filter(s => s.number >= want[0] && s.number <= want[1]);
       const arc = plan.arcOf ? plan.arcOf(bible, chapter) : '';
-      const result = plan.checkScenes(scenes, want, config, { castIds, arc, lenient: attempt === ATTEMPTS - 1 });   // lượt cuối: thiếu BECAUSE / LAUGH thì chấp nhận
+      const accepted = new Map([...have, ...good]);
+      for (const s of scenes) if (good.has(s.number)) Object.assign(s, good.get(s.number));
+      const known = [...accepted.values()].filter(s => s.number < want[0] || s.number > want[1]);
+      const result = plan.checkScenes(scenes, want, config, { castIds, arc, editorial: Boolean(bible.editorial), known, bible, chapter, lenient: attempt === ATTEMPTS - 1 });   // lượt cuối: thiếu BECAUSE / LAUGH thì chấp nhận
       const bad = new Set([...result.missing, ...result.bad]);
       // Luật cấp chương (như cần cảnh RƯỢT): chỉ ở lượt đầu viết cả khoảng và chưa phải lượt cuối; lượt cuối chấp nhận để không mất cả phim.
       if (!bad.size && !good.size && attempt < ATTEMPTS - 1) {

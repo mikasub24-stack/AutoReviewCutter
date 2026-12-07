@@ -262,11 +262,11 @@ test('hồ sơ phim: cốt truyện và địa điểm từng chương được 
   assert.deepEqual(b.chapters.filter(c => c.highlights.length).map(c => c.n), [2, 4, 9 > b.chapters.length ? b.chapters.length : 9]);
   const cfg = { topic: 'Cầy mangut', minutes: 20 };
   const ask = P.buildBibleInstruction(cfg, { marker: 'x1' });
-  for (const part of ['CÂU CHUYỆN, KHÔNG PHẢI BÀI GIỚI THIỆU', 'ít nhất HAI BƯỚC NGOẶT', 'HÀNH TRÌNH QUA NHIỀU NƠI', 'SỢI CHỈ CHÍNH THEO LOÀI, KHÔNG CHỈ MỖI TẤN CÔNG', 'KHOẢNH KHẮC ĐẶC SẮC: phim tài liệu hay không chỉ có tấn công', 'Săn mồi chỉ là MỘT loại', 'NHỊP ĐIỆN ẢNH', 'CỐT TRUYỆN:', 'ĐẶC SẮC:', 'mô tả CỐ ĐỊNH vật nào ở đâu']) assert.ok(ask.includes(part), 'thiếu: ' + part);
+  for (const part of ['CÂU CHUYỆN, KHÔNG PHẢI BÀI GIỚI THIỆU', 'TRỤC KỂ RIÊNG THEO ĐỀ TÀI', 'ĐỊA ĐIỂM PHỤC VỤ TẬP TÍNH', 'SỢI CHỈ CHÍNH THEO LOÀI, KHÔNG CHỈ MỖI TẤN CÔNG', 'KHOẢNH KHẮC ĐẶC SẮC: phim tài liệu hay không chỉ có tấn công', 'Săn mồi chỉ là MỘT loại', 'NHỊP ĐIỆN ẢNH', 'CỐT TRUYỆN:', 'ĐẶC SẮC:', 'mô tả CỐ ĐỊNH vật nào ở đâu']) assert.ok(ask.includes(part), 'thiếu: ' + part);
   const text = P.buildChapterInstruction(cfg, b, { chapter: b.chapters[2], range: [b.chapters[2].from, b.chapters[2].from + 4] });
   assert.match(text, /CỐT TRUYỆN \(cả phim\): Mùa khô kéo dài/);
   assert.match(text, /\(địa điểm: Termite mound clearing 3:/);
-  for (const part of ['LOẠI: <CHÍNH | CẬN | XA | QUANG CẢNH | MÔI TRƯỜNG | THÚ PHỤ>', 'ÍT NHẤT 3 cảnh thuộc loại XA, QUANG CẢNH, MÔI TRƯỜNG hoặc THÚ PHỤ', 'không để quá 2 cảnh CHÍNH hoặc CẬN liên tiếp', 'ghi KHÔNG nếu cảnh chỉ có phong cảnh', 'đẩy câu chuyện đi tiếp']) assert.ok(text.includes(part), 'thiếu: ' + part);
+  for (const part of ['LOẠI: <CHÍNH | CẬN | XA | QUANG CẢNH | MÔI TRƯỜNG | THÚ PHỤ>', 'LỜI KHỚP HÌNH', 'không chèn phong cảnh ngẫu nhiên', 'ghi KHÔNG nếu cảnh chỉ có phong cảnh', 'đẩy câu chuyện đi tiếp']) assert.ok(text.includes(part), 'thiếu: ' + part);
 });
 
 test('cảnh quang cảnh: NV: KHÔNG hợp lệ, luôn là cảnh MỚI, không kéo nhân vật chính vào khung', () => {

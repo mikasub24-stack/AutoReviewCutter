@@ -33,9 +33,10 @@ const align = seconds => frames(seconds) / FPS;
 
 // Có lời đọc: cảnh dài đúng lời + 0,4 giây. Clip dài hơn thì CẮT phần thừa; ngắn hơn thì giữ khung cuối cho đọc hết.
 // Không có lời đọc: giữ nguyên độ dài clip. Luôn tròn số khung hình để hình và tiếng bằng nhau tuyệt đối.
-function sceneLength(clipSeconds, voiceSeconds) {
+function sceneLength(clipSeconds, voiceSeconds, { keepClip = false } = {}) {
   const clip = Number(clipSeconds) || 0;
   const voice = Number(voiceSeconds) || 0;
+  if (keepClip && clip > 0) return Math.max(Math.ceil(clip * FPS) / FPS, align(voice > 0 ? voice + TAIL : clip));
   return align(voice > 0 ? Math.max(MIN_SCENE, voice + TAIL) : clip);
 }
 
@@ -193,7 +194,7 @@ async function freeName(dir, base, extension) {
 }
 
 // scenes: [{ clip, voice|null, chunks:[{text,start,end,png|null}] }]
-async function assembleStory({ scenes, dir, name = 'Ke-chuyen', ffmpeg = 'ffmpeg', aspect = '16:9', subtitles = true, srt = false, sfx = 'off', onProgress = () => {}, signal, cores }) {
+async function assembleStory({ scenes, dir, name = 'Ke-chuyen', ffmpeg = 'ffmpeg', aspect = '16:9', subtitles = true, srt = false, sfx = 'off', keepClip = false, onProgress = () => {}, signal, cores }) {
   if (!Array.isArray(scenes) || !scenes.length) throw Error('Chưa có cảnh nào để ghép.');
   const { width, height } = dimensions(aspect);
   const t = await checkTools(ffmpeg);
@@ -214,7 +215,7 @@ async function assembleStory({ scenes, dir, name = 'Ke-chuyen', ffmpeg = 'ffmpeg
         const [voiceLufs, clipLufs] = await Promise.all([loudness(t.ffmpeg, scene.voice, signal), loudness(t.ffmpeg, scene.clip, signal)]);
         gain = sfxGain(sfx, voiceLufs, clipLufs);
       }
-      return { clipInfo, voiceInfo, gain, total: sceneLength(clipInfo.duration, voiceInfo?.duration) };
+      return { clipInfo, voiceInfo, gain, total: sceneLength(clipInfo.duration, voiceInfo?.duration, { keepClip }) };
     }, signal);
     const timeline = [], notes = [];
     let offset = 0;

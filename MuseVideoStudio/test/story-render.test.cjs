@@ -119,6 +119,14 @@ test('ghép thật bằng ffmpeg: cắt clip thừa, giữ khung cuối khi lờ
   const again = await r.assembleStory({ scenes: [{ clip: clipB, voice: null, chunks: [] }], dir: path.join(dir, 'out'), name: 'Truyện thử: 01', aspect: '16:9', subtitles: false, srt: false, sfx: 'off' });
   assert.equal(path.basename(again.output), 'Truyện thử 01 (2).mp4');
   assert.equal(again.srt, '');
+  // Phim động vật nối cảnh bằng khung cuối: không cắt phần hành động sau khi lời đọc ngắn đã hết.
+  const kept = await r.assembleStory({
+    scenes: [{ clip: clipA, voice: voiceA, chunks: [] }, { clip: clipB, voice: null, chunks: [] }],
+    dir: path.join(dir, 'out'), name: 'Wildlife cut', aspect: '1:1', subtitles: false, keepClip: true
+  });
+  const sourceLength = (await r.probe('ffprobe', clipA)).duration + (await r.probe('ffprobe', clipB)).duration;
+  assert.ok(Math.abs(kept.seconds - sourceLength) < 0.10, 'giữ hết clip với giọng đọc ngắn');
+  assert.ok(kept.notes.every(n => n.cut === 0));
 });
 
 const ffq = (...a) => command('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', ...a], 120000);

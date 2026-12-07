@@ -2,7 +2,7 @@ name: Build Muse Video Studio installer
 on:
   workflow_dispatch:
   push:
-    branches: [main, muse-video-studio]
+    branches: [main, muse-video-studio, muse-wildlife-doc]
     paths:
       - 'MuseVideoStudio/tools/build-installer.cjs'
       - 'MuseVideoStudio/tools/installer-shortcuts.nsh'
@@ -73,7 +73,11 @@ jobs:
           $version = (Get-Content package.json | ConvertFrom-Json).version
           gh release view "muse-studio-v$version" > $null 2>&1
           if ($LASTEXITCODE -ne 0) {
-            gh release create "muse-studio-v$version" --target $env:GITHUB_SHA --title "Muse Video Studio V1 — $version Windows" --notes "Windows setup installer with Desktop/Start menu shortcut repair and a checked Run Muse Video Studio option on the Finish page. Continue resubmits unfinished scenes using locked prompts and references with fresh attempt IDs; tentative send flags and stale receipts cannot skip submission. Completed clips and existing account/project data are preserved. A per-scene Regenerate button explicitly reruns only that scene, keeping previous videos and saving a new filename. The sidebar shows the actual version. Ten parallel sessions and exact clip menu downloads verified with Edge fixtures; shortcut repair, interactive Finish launch and uninstall verified on Windows."
+            if ($env:GITHUB_REF_NAME -eq 'muse-wildlife-doc') {
+              gh release create "muse-studio-v$version" --target $env:GITHUB_SHA --title "Muse Video Studio — $version" --notes "Windows Setup: Động vật hoang dã — kịch bản phim tài liệu theo tập tính của từng loài, soát lời lặp và cảnh nối; giữ đoạn cuối clip khi ghép để không hụt hành động. Áp dụng cho phim mới; giữ nguyên app và dữ liệu cũ. Kiểm thử tự động với dữ liệu mẫu."
+            } else {
+              gh release create "muse-studio-v$version" --target $env:GITHUB_SHA --title "Muse Video Studio V1 — $version Windows" --notes "Windows setup installer with Desktop/Start menu shortcut repair and a checked Run Muse Video Studio option on the Finish page. Continue resubmits unfinished scenes using locked prompts and references with fresh attempt IDs; tentative send flags and stale receipts cannot skip submission. Completed clips and existing account/project data are preserved. A per-scene Regenerate button explicitly reruns only that scene, keeping previous videos and saving a new filename. The sidebar shows the actual version. Ten parallel sessions and exact clip menu downloads verified with Edge fixtures; shortcut repair, interactive Finish launch and uninstall verified on Windows."
+            }
             if ($LASTEXITCODE -ne 0) {
               gh release view "muse-studio-v$version"
               if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

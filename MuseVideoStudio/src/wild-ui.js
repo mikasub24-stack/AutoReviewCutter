@@ -26,7 +26,7 @@
   const genreOf = () => ($('wildGenre') && $('wildGenre').value === 'toon' ? 'toon' : 'docu');
   const paceOf = () => ($('wildPace') && $('wildPace').value === 'fast' ? 'fast' : 'normal');
   const GENRE_TEXT = {
-    docu: { topic: 'Tên con vật hoặc chủ đề', topicHint: 'Ví dụ: Cầy mangut và rắn hổ mang', sig: 'Khoảnh khắc đặc sắc muốn có (không bắt buộc)', sigHint: 'Ví dụ: chim cổ rắn xòe cánh làm bóng dụ cá; điệu múa tán tỉnh; xây tổ. Chỉ ghi tập tính có thật', create: 'Làm phim tự động' },
+    docu: { topic: 'Tên con vật hoặc chủ đề', topicHint: 'Ví dụ: Chim bói cá canh cá dưới mặt nước; chim cánh cụt thay ca ấp trứng', sig: 'Khoảnh khắc đặc sắc muốn có (không bắt buộc)', sigHint: 'Ví dụ: cách con mồi phản ứng khi kẻ săn xuất hiện; lúc bố mẹ đổi ca bên tổ. Chỉ ghi tập tính có thật', create: 'Làm phim tự động' },
     toon: { topic: 'Ý tưởng và nhân vật (để trống: Muse tự nghĩ)', topicHint: 'Để trống thì Muse tự nghĩ ý tưởng. Hoặc gõ, ví dụ: Chú vịt vụng về và con ếch tinh nghịch tranh nhau cái bánh', sig: 'Pha gây cười muốn có (không bắt buộc)', sigHint: 'Ví dụ: vấp vỏ chuối rồi trượt qua cả sân; bị bóng đè bẹp; trốn mà đuôi lòi ra', create: 'Làm phim hoạt hình tự động' }
   };
   function fillSelects() {

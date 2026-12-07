@@ -94,3 +94,35 @@ test('chia chương thành các lượt đều nhau', () => {
   assert.deepEqual(w.rangesOf({ from: 1, to: 10 }), [[1, 10]]);
   assert.deepEqual(w.rangesOf({ from: 1, to: 11 }), [[1, 6], [7, 11]]);
 });
+
+test('phim tài liệu mới: đọc trục kể và bắt sửa cảnh lặp từ lượt trước, lời quá dài và nối nhầm bối cảnh', async () => {
+  const fake = fakeMuse();
+  let rewrites = 0;
+  const w = writer(fake, { ask: async (muse, prompt) => {
+    let reply = await fake.ask(muse, prompt);
+    if (/các cảnh 1–9/.test(prompt)) assert.match(prompt, /CÂU HỎI MỞ: Đàn cầy kiếm thức ăn/);
+    if (/các cảnh 10–18/.test(prompt) && !prompt.includes('SỬA LỖI')) {
+      assert.match(prompt, /ĐỔI NƠI HOẶC THỜI ĐIỂM/);
+      reply = reply.replace(/CẢNH 10\nLỜI:.*\nNỐI: MỚI/, 'CẢNH 10\nLỜI: Câu thuyết minh riêng của cảnh số 1.\nNỐI: TIẾP')
+        .replace('Câu thuyết minh riêng của cảnh số 11.', 'Lời dài '.repeat(40));
+    }
+    if (prompt.includes('SỬA LỖI')) {
+      rewrites++;
+      assert.match(prompt, /lặp lời của cảnh 1/);
+      assert.match(prompt, /đổi nơi, lúc hoặc cá thể/);
+      assert.match(prompt, /LỜI quá 180 ký tự/);
+      assert.match(prompt, /CẢNH 12 đã chốt phía sau/);
+    }
+    return reply;
+  } });
+  const out = await w.write({ options: { topic: 'Cầy mangut đi kiếm ăn', minutes: 20 } });
+  assert.equal(rewrites, 1);
+  assert.equal(out.scenes[9].join, 'NEW');
+  assert.equal(out.scenes[9].narration, '');
+  assert.equal(out.bible.editorial, 1);
+  assert.ok(out.bible.chapters.every(c => c.entry && c.exit));
+  assert.equal(out.scenes.length, 130);
+  const jobs = P.buildJobs(out.config, out.bible, out.scenes);
+  assert.deepEqual(jobs.find(j => j.number === 10 && j.phase === 'clip').refList, [{ phase: 'image', number: 10 }]);
+  assert.deepEqual(jobs.find(j => j.number === 11 && j.phase === 'clip').refList, [{ phase: 'clip', number: 10, part: 'lastFrame' }]);
+});
