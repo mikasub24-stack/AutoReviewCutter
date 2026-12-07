@@ -31,7 +31,8 @@ JY_APPVR, JY_PF = "6.6.0", "4"
 JY_UA = "Cronet/TTNetVersion:d4572e53 2024-06-12 QuicVersion:4bf243e0 2023-04-17"
 JY_UA_UP = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/81.0.4044.138 Safari/537.36 Thea/1.0.1"
 
-SERVERS = (("jianying", "Jianying (mặc định)"), ("capcut", "CapCut quốc tế"))
+SERVERS = (("jianying", "Jianying (mặc định)"), ("capcut", "CapCut quốc tế"), ("bilibili", "Bilibili (Bijian)"))
+NO_FALLBACK = ("bilibili",)                  # may chu cua Bilibili: khong nam trong chuoi tu chuyen (am thanh khong bi gui sang hang khac khi nguoi dung khong chon)
 LANGS = (("zh-CN", "Tiếng Trung (zh-CN)"), ("en-US", "Tiếng Anh (en-US)"), ("vi-VN", "Tiếng Việt (vi-VN)"), ("ja-JP", "Tiếng Nhật (ja-JP)"), ("ko-KR", "Tiếng Hàn (ko-KR)"))
 DEFAULTS = dict(server="jianying", fallback=True, language="zh-CN", clean=True, chunk=900.0, max_chars=16, regroup=True, line_chars=42, speed=1.0, gap_check=True, gap_retry=True, deep=True, deep_long=False, deep_chunk=240.0, rounds=3, workers=4)
 
@@ -501,7 +502,125 @@ class CapCut:
         self._fail("CapCut chưa trả kết quả sau %d giây (trạng thái cuối: %s)" % (int(timeout), str((last or {}).get("status")) if last else "chưa có"))
 
 
+# =============================================================== Bilibili (Bijian / 必剪)
+BC_API = "https://member.bilibili.com/x/bcut/rubick-interface"
+BC_MODEL = 7
+BC_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+BC_HEAD = {"User-Agent": BC_UA, "Cache-Control": "no-cache"}        # thieu 2 dong nay thi may chu tra 412 (bao cao cua nhung nguoi dung cong cu tuong tu)
+BC_FORMATS = {".mp3": "mp3", ".wav": "wav", ".m4a": "m4a", ".aac": "aac", ".flac": "flac"}
+
+
+def bc_utterances(payload):
+    """Phan hoi cua Bijian: 'result' la CHUOI JSON {"utterances":[{"transcript","start_time","end_time",...}]} (hoac da la dict). -> [dict(start_ms, end_ms, text)] hoac None neu chua co."""
+    if isinstance(payload, (str, bytes)):
+        if not payload:
+            return None
+        try:
+            payload = json.loads(payload)
+        except ValueError:
+            return None
+    if isinstance(payload, dict):
+        if isinstance(payload.get("result"), (str, dict)) and "utterances" not in payload:
+            return bc_utterances(payload["result"])
+        payload = payload.get("utterances")
+    if not isinstance(payload, list):
+        return None
+    out = []
+    for u in payload:
+        if not isinstance(u, dict):
+            continue
+        text = str(u.get("transcript", u.get("text", "")) or "").strip()
+        if not text:
+            continue
+        try:
+            a, b = float(u.get("start_time", 0)), float(u.get("end_time", 0))
+        except (TypeError, ValueError):
+            continue
+        out.append(dict(start_ms=a, end_ms=max(a, b), text=text))
+    return out
+
+
+class Bilibili:
+    """Bijian (必剪 — phan mem dung phim cua Bilibili) co chuc nang tao phu de tu giong noi (nhan dang tieng Trung / Anh, tu nhan ngon ngu). Giao thuc tham khao du an MIT
+    «bcut-asr» (SocialSisterYi): xin tai nguyen -> PUT tung phan len kho luu tru -> chot (etag) -> tao tac vu -> hoi ket qua. Khong can dang nhap. Cach KHONG chinh thuc: co the bi doi / chan."""
+    name = "Bilibili"
+
+    def __init__(self, cancel=lambda: False, session=None, **_):
+        self.cancel = cancel
+        self.http = _Http("Bilibili", cancel, session)
+
+    def _api(self, method, path, what, **kw):
+        r = self.http.call(method, BC_API + path, what, headers=BC_HEAD, **kw)
+        try:
+            j = r.json()
+        except ValueError:
+            raise Fatal("Bilibili — bước «%s»: máy chủ không trả JSON: %s" % (what, (r.text or "")[:140].replace("\n", " ")))
+        if not isinstance(j, dict) or j.get("code", 0) != 0:
+            raise Fatal("Bilibili báo lỗi ở bước «%s»: code %s %s" % (what, (j or {}).get("code") if isinstance(j, dict) else "?", str((j or {}).get("message", ""))[:140] if isinstance(j, dict) else ""))
+        d = j.get("data")
+        if not isinstance(d, dict):
+            raise Fatal("Bilibili — bước «%s» không trả dữ liệu: %s" % (what, str(j)[:160]))
+        return d
+
+    def transcribe(self, path, progress=lambda p, t: None, timeout=420.0, **_):
+        """-> [dict(start_ms, end_ms, text)] theo thoi gian TRONG tep am thanh."""
+        fmt = BC_FORMATS.get(os.path.splitext(path)[1].lower())
+        if not fmt:
+            raise Fatal("Bilibili chỉ nhận âm thanh mp3 / wav / m4a / aac / flac (tệp này là «%s»)." % os.path.splitext(path)[1])
+        with open(path, "rb") as f:
+            data = f.read()
+        progress(10, "xin chỗ tải lên Bilibili…")
+        d = self._api("POST", "/resource/create", "xin tải lên", data={"type": 2, "name": "audio." + fmt, "size": len(data), "resource_file_type": fmt, "model_id": BC_MODEL})
+        urls, per = d.get("upload_urls"), int(d.get("per_size") or 0)
+        if not isinstance(urls, list) or not urls or per <= 0 or not all(k in d for k in ("in_boss_key", "resource_id", "upload_id")):
+            raise Fatal("Bilibili — phản hồi «xin tải lên» thiếu thông tin: %s" % str(d)[:160])
+        etags = []
+        for i, u in enumerate(urls):
+            progress(12 + int(25 * i / len(urls)), "tải âm thanh lên Bilibili (%d/%d)…" % (i + 1, len(urls)))
+            r = self.http.call("PUT", u, "tải phần %d/%d" % (i + 1, len(urls)), timeout=(15, 180), data=data[i * per:(i + 1) * per])
+            et = r.headers.get("Etag") or r.headers.get("ETag")
+            if not et:
+                raise Fatal("Bilibili — phần %d tải lên không trả Etag." % (i + 1))
+            etags.append(et)
+        progress(38, "chốt tệp tải lên…")
+        d2 = self._api("POST", "/resource/create/complete", "chốt tải lên", data={"in_boss_key": d["in_boss_key"], "resource_id": d["resource_id"], "etags": ",".join(etags), "upload_id": d["upload_id"], "model_id": BC_MODEL})
+        link = d2.get("download_url")
+        if not link:
+            raise Fatal("Bilibili — chốt tải lên xong nhưng không có đường dẫn: %s" % str(d2)[:160])
+        progress(42, "gửi yêu cầu nhận dạng…")
+        d3 = self._api("POST", "/task", "tạo tác vụ", json={"resource": link, "model_id": str(BC_MODEL)})
+        tid = d3.get("task_id")
+        if not tid:
+            raise Fatal("Bilibili — không có mã tác vụ: %s" % str(d3)[:160])
+        progress(50, "chờ Bilibili nhận dạng…")
+        deadline = time.time() + timeout
+        polls = 0
+        last = None
+        while time.time() < deadline:
+            r = self._api("GET", "/task/result", "lấy kết quả", params={"model_id": BC_MODEL, "task_id": tid})
+            last, state = r, r.get("state")
+            if state == 3:
+                raise Fatal("Bilibili báo nhận dạng thất bại%s." % ((": " + str(r.get("remark"))[:120]) if r.get("remark") else ""))
+            if state == 4 or r.get("result"):
+                rows = bc_utterances(r.get("result"))
+                if rows is None:
+                    raise Fatal("Bilibili — kết quả không có danh sách câu: %s" % str(r)[:160])
+                return rows
+            polls += 1
+            _sleep(1.0 if polls <= 6 else 2.5, self.cancel)
+        raise Fatal("Bilibili chưa trả kết quả sau %d giây (trạng thái cuối: %s)." % (int(timeout), (last or {}).get("state", "chưa có")))
+
+
+def server_order(server, fallback=True):
+    """Thu tu may chu thu: may chu da chon, roi (neu cho phep chuyen) cac may chu con lai TRU Bilibili (khong tu y gui am thanh sang hang khac)."""
+    if not fallback or server in NO_FALLBACK:
+        return [server]
+    return [server] + [k for k, _ in SERVERS if k != server and k not in NO_FALLBACK]
+
+
 def make_server(key, cancel, opts):
+    if key == "bilibili":
+        return Bilibili(cancel=cancel, session=opts.get("bili_session"))
     if key == "capcut":
         return CapCut(cancel=cancel, language=opts.get("language") or "zh-CN", device=opts.get("device"), client_factory=opts.get("capcut_factory"), session=opts.get("capcut_session"))
     return Jianying(cancel=cancel, session=opts.get("session"))
@@ -662,7 +781,7 @@ def transcribe_video(video, opts=None, log=lambda s: None, progress=lambda pct, 
         raise Fatal("Không đọc được độ dài video.")
     name = os.path.basename(video)
     speed = SV.clamp_speed(o.get("speed") or 1.0)
-    order = [o["server"]] + ([k for k, _ in SERVERS if k != o["server"]] if o.get("fallback", True) else [])
+    order = server_order(o["server"], o.get("fallback", True))
     log("Video: %s — %.1f phút. Nhận dạng giọng nói bằng %s." % (name, dur / 60.0, " → ".join(dict(SERVERS).get(k, k) for k in order[:1]) + (" (tự chuyển sang máy chủ kia nếu lỗi)" if len(order) > 1 else "")))
     chain = CLEAN if o.get("clean", True) else ""
     tmp = tempfile.mkdtemp(prefix="asr_")

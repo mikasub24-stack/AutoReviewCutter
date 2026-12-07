@@ -1,0 +1,114 @@
+# -*- coding: utf-8 -*-
+"""Tab «Lấy sub Jianying / CapCut» là MỘT tab có ô chọn máy chủ (như trước 2.5.70); Bilibili là tab riêng.
+Chạy trong tiến trình con với Tk giả (không cần màn hình): dựng trang thật, kiểm tra chọn máy chủ, nâng cấp cài đặt cũ (2 tab riêng), cấu hình lưu lại."""
+import os, subprocess, sys, unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+CHILD = os.environ.get("AUTOSTUDIO_FAKE_TK") == "1"
+
+
+class Runner(unittest.TestCase):
+    @unittest.skipIf(CHILD, "dang chay trong tien trinh con")
+    def test_in_child(self):
+        r = subprocess.run([sys.executable, "-W", "ignore", "-m", "unittest", "test_asr_merged_tab.Headless"], cwd=HERE,
+                           env=dict(os.environ, AUTOSTUDIO_FAKE_TK="1"), capture_output=True, text=True, timeout=180)
+        self.assertEqual(r.returncode, 0, r.stdout[-3000:] + r.stderr[-3000:])
+
+
+class Wiring(unittest.TestCase):
+    @unittest.skipIf(CHILD, "khong can Tk")
+    def test_one_tab_for_jianying_and_capcut_and_one_for_bilibili(self):
+        rd = lambda *p: open(os.path.join(HERE, *p), encoding="utf8").read()          # doc ma nguon: khong nap giao dien (khong can Tk)
+        tabs, suite, lic, app = rd("tabs.py"), rd("suite.py"), rd("licensing.py"), rd("app.py")
+        self.assertIn('Tool("asr", "🎧  Lấy sub Jianying / CapCut"', tabs)
+        self.assertIn('Tool("asrbili", "🎧  Lấy sub Bilibili"', tabs)
+        for src in (tabs, suite, lic, app, rd("subvoice", "store.py")):
+            self.assertNotIn("asrcc", src)
+        self.assertIn('"asr": ("page_extract", "AsrPage")', suite)
+        self.assertIn('"asrbili": ("page_extract", "AsrBilibiliPage")', suite)
+        self.assertEqual(app.count('("translate", "asr", "asrbili", "extract")'), 2)
+        self.assertNotIn("class AsrCapCutPage", rd("subvoice", "page_extract.py"))
+
+
+if CHILD:
+    import fake_tk  # noqa: F401
+    from subvoice import asr_cloud as A, page_extract as PE
+
+    class Shell:
+        def __init__(self, cfg):
+            self.cfg = cfg
+
+    def page(cls, cfg):
+        PE.ExtractPage.draw_region = lambda *a, **k: None
+        return cls(None, Shell(cfg))
+
+    JY, CC = dict(A.SERVERS)["jianying"], dict(A.SERVERS)["capcut"]
+
+    class Headless(unittest.TestCase):
+        def test_fresh_install_starts_on_jianying_with_a_two_item_selector(self):
+            p = page(PE.AsrPage, {})
+            self.assertEqual((p.SERVER, p._server_key()), ("jianying", "jianying"))
+            self.assertEqual(p.CHOOSE, ("jianying", "capcut"))                  # chi hai may chu, Bilibili la tab rieng
+            self.assertEqual(p.v_srv.get(), JY)
+            self.assertEqual(p._speed(), 1.0)                                    # mac dinh 1.0 (giu nguyen toc do)
+
+        def test_switching_server_changes_name_language_row_and_privacy_text(self):
+            p = page(PE.AsrPage, {})
+            self.assertIn("Jianying", p._priv_text())
+            self.assertIn("Jianying tự nhận ngôn ngữ", p._priv_text())
+            p.v_srv.set(CC)
+            p._on_server()
+            self.assertEqual((p.SERVER, p.SERVER_NAME, p._server_key()), ("capcut", "CapCut", "capcut"))
+            self.assertIn("CapCut dùng ngôn ngữ chọn ở trên", p._priv_text())
+            self.assertNotIn("Jianying", p._priv_text())
+            p.v_srv.set(JY)
+            p._on_server()
+            self.assertEqual((p.SERVER, p.SERVER_NAME), ("jianying", "Jianying"))
+
+        def test_saved_choice_and_language_survive_a_restart(self):
+            p = page(PE.AsrPage, {})
+            p.v_srv.set(CC)
+            p._on_server()
+            p.v_lang.set(dict(A.LANGS)["vi-VN"])
+            p.collect()
+            saved = p.shell.cfg["asr"]
+            self.assertEqual((saved["server"], saved["language"], saved["merged"]), ("capcut", "vi-VN", True))
+            q = page(PE.AsrPage, {"asr": saved})
+            self.assertEqual((q.SERVER, q._lang_key()), ("capcut", "vi-VN"))
+
+        def test_old_cfg_with_only_the_capcut_tab_opens_on_capcut(self):
+            cc = dict(language="vi-VN", speed=0.8, slow_export=True, speed_pitch=True, asr_ok=True, clean=False)
+            p = page(PE.AsrPage, {"asrcc": cc})
+            self.assertEqual(p.SERVER, "capcut")
+            self.assertEqual(p._lang_key(), "vi-VN")
+            self.assertEqual(p._speed(), 0.8)
+            self.assertTrue(p._asr_ok)                                           # da dong y gui am thanh o tab CapCut cu -> khong hoi lai
+            self.assertFalse(p.v_clean.get())
+
+        def test_old_cfg_with_both_tabs_keeps_jianying_settings_and_takes_capcut_language(self):
+            jy = dict(server="jianying", language="zh-CN", speed=1.25, clean=True)
+            cc = dict(language="en-US", speed=0.5, asr_ok=True)
+            p = page(PE.AsrPage, {"asr": jy, "asrcc": cc})
+            self.assertEqual(p.SERVER, "jianying")                               # mo tab Jianying (tab dau) nhu cu
+            self.assertEqual(p._speed(), 1.25)                                   # toc do cua tab Jianying khong bi tab CapCut cu de len
+            self.assertEqual(p._lang_key(), "en-US")                             # ngon ngu (chi CapCut dung) lay tu tab CapCut cu
+            self.assertTrue(p._asr_ok)
+
+        def test_already_merged_cfg_is_not_migrated_again(self):
+            mine = dict(server="jianying", language="vi-VN", speed=2.0, merged=True)
+            p = page(PE.AsrPage, {"asr": mine, "asrcc": dict(language="en-US", speed=0.5, asr_ok=True)})
+            self.assertEqual((p._lang_key(), p._speed(), p._asr_ok), ("vi-VN", 2.0, False))
+
+        def test_bilibili_tab_stays_fixed_and_keeps_the_speed_options(self):
+            p = page(PE.AsrBilibiliPage, {"asr": dict(speed=0.9, slow_export=True, slow_fps="orig", speed_pitch=True, asr_ok=True)})
+            self.assertEqual((p.SERVER, p._server_key(), p.CHOOSE), ("bilibili", "bilibili", ()))
+            self.assertEqual(p._speed(), 0.9)
+            self.assertTrue(p.v_slowexp.get())
+            self.assertFalse(p._asr_ok)                                          # Bilibili la cong ty khac: phai hoi dong y rieng
+            self.assertFalse(p.v_deep.get())
+            self.assertIn("Bilibili", p._priv_text())
+
+
+if __name__ == "__main__":
+    unittest.main()
