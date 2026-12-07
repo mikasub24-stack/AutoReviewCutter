@@ -749,3 +749,23 @@ test('ảnh mặt riêng Sinh tồn: hai ảnh đầu vào đúng vai, không c�
  assert.throws(()=>P.buildJobs({...c,provider:'flow'},{portrait:'self.jpg'}),/dùng Muse/);
  assert.throws(()=>P.buildJobs(c,{portrait:'same.jpg',photo:'same.jpg'}),/khác ảnh bối cảnh/);
 });
+
+test('giới hạn prompt khi làm dài ở các chủ đề, ảnh tham chiếu và đoạn song song', () => {
+  const maximal = {
+    minutes: 120, anchor: true, parallel: 10, aspect: '9:16',
+    place: 'x'.repeat(300), personDesc: 'y'.repeat(300), light: 'z'.repeat(200),
+    customSteps: Array.from({length: 35}, (_, i) => `Step ${i + 1}: ` + 'w'.repeat(190)).join('\n'),
+  };
+  for (const theme of P.THEMES) {
+    const inputs = [
+      [{provider: 'muse'}, {}],
+      [{provider: 'muse'}, {photo: 'place.jpg'}],
+      [{provider: 'flow', faceless: true}, {photo: 'place.jpg'}],
+      ...(!theme.meal ? [[{provider: 'muse'}, {photo: 'place.jpg',portrait: 'face.jpg'}]] : []),
+    ];
+    for (const [override, refs] of inputs) {
+      const jobs = P.buildJobs(P.options({...maximal, ...override, theme: theme.id}), {storyId: 's', accounts: 10, ...refs});
+      for (const j of jobs) assert.ok(j.prompt.length < 6000, `${theme.id}: ${override.provider} ${j.phase} ${j.number} (${j.prompt.length})`);
+    }
+  }
+});

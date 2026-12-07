@@ -20,13 +20,13 @@
   const NO_SPEECH_FLOW = 'Audio: only the quiet natural sounds of the work itself (brushing, sweeping, water, tools, footsteps); no speech, no dialogue, no singing, no narration, no music.';
   // Muse từ chối video có người thật / người nổi tiếng / nhân vật có bản quyền («blocked by policy»). Mọi prompt đều nói rõ người trong cảnh là người vô danh, hư cấu.
   // Đồng nhất là điều quan trọng nhất: mọi prompt lặp nguyên văn danh sách «không được đổi».
-  const LOCKED = 'LOCKED - these never change unless the current step is working on them: the shape, size, height and style of the building or the room, the exact number of floors (storeys) of the building (a two-floor house always stays a two-floor house, never lower), the exact number and position of the windows and doors, the roof and the wall layout, the surroundings and the background, the direction of the light and the weather, the colors of everything this step does not touch, and the person\'s face, hair, skin, body size and clothes.';
-  const LOCKED_BUILD = 'LOCKED - these never change unless the current step is working on them: the shape, size, height, material and color of everything that is already built, the exact position of every finished part, the surroundings and the background, the ground (it stays bare packed earth, never a concrete slab or paving, unless this step works on it), the direction of the light and the weather, the colors of everything this step does not touch, the number and place of the tubs, buckets, tools and piles (nothing appears or disappears by itself; only the person moves things, with their own hands), and the person\'s face, hair, skin, body size, hat and clothes.';
+  const LOCKED = 'LOCKED - these never change unless the current step is working on them: the building shape, size and style; exact number of floors (storeys), never lower; window/door count and position, roof, layout, background, light and weather; untouched colors; and the person\'s face, hair, skin, body size and clothes.';
+  const LOCKED_BUILD = 'LOCKED - these never change unless the current step is working on them: shape, size, height, material, color and position of everything that is already built; surroundings, weather and light; bare packed earth (never paved unless this step does it); buckets, tools and piles stay unless moved by hand; and the person\'s face, hair, skin, body size, hat and clothes.';
   const SAFE_PEOPLE = 'People: every person in the video is an anonymous, generic, fictional individual - not any real person, not a celebrity, politician, athlete or public figure, not a lookalike of anyone, and not a known fictional, cartoon or movie character. No logos, brand names or trademarks are visible.';
   const SAFE_PEOPLE_IMAGE = SAFE_PEOPLE.replace('in the video', 'in the picture');
   const PORTRAIT_PREFIX = 'PERSONAL PORTRAIT:';
-  const PORTRAIT_LOCK = PORTRAIT_PREFIX + ' Use the explicitly supplied personal portrait only to preserve this one person’s facial features and hair. The worker is the same individual in every shot; no additional people or lookalikes.';
-  const SINGLE_WORKER = 'One worker only: the main worker exists at exactly one place in each frame. No duplicates, clones, overlays, persistent ghost silhouettes or simultaneous copies. Tool and material changes follow that worker continuously, one position at a time.';
+  const PORTRAIT_LOCK = PORTRAIT_PREFIX + ' Use the explicitly supplied personal portrait only to preserve this one person’s facial features and hair. Keep that worker alone in every shot.';
+  const SINGLE_WORKER = 'One worker only: the main worker exists at exactly one place in each frame. No duplicates, clones, overlays, persistent ghost silhouettes or double exposure.';
   const WORKER_STYLE = 'one worker in simple practical clothes, work boots and gloves suited to this task; keep clothing and body consistent from the opening frame';
   const FACELESS = 'The person is always filmed from behind, from a distance or from the side, or only the hands and the body are shown; the face is never shown clearly and never in close-up.';
   const SAFE_RETRY_1 = 'SAFETY REWRITE: keep any person very small and far away or seen only from behind; no face, no portrait, no resemblance to any real person; focus the whole shot on the work, the tools and the changing place.';
@@ -597,16 +597,16 @@
       config.camera === 'fixed'
         ? `Camera: one fixed camera on a tripod, same position, same height, same angle and same lens in every clip; no zoom, no pan, no tilt, no cuts, no camera shake.${themeOf(config.theme).survival && themeOf(config.theme).shotOut ? ` The framing never changes: ${themeOf(config.theme).shotOut}.` : ''}`
         : themeOf(config.theme).survival
-          ? `Camera: a still, tripod-mounted real camera like a documentary about building by hand: ${themeOf(config.theme).shotOut || SHOT_OUT} for establishers; use the specific SHOT framing when present. One stable work camera after any explicitly planned opening cut; do not move camera mid-action.`
-          : 'Camera: a stable documentary work camera. Follow SHOT for the task-specific composition; establish the full place only when it reveals layout or finished work. No cuts except the single declared angle change at the start when specified.',
+          ? `Camera: a still, tripod-mounted real camera like a documentary about building by hand: ${themeOf(config.theme).shotOut || SHOT_OUT} for establishers; follow SHOT and hold still after any opening cut.`
+          : 'Camera: stable documentary framing; follow SHOT. Only cut at the declared opening angle change.',
       `Light: ${config.light}.`,
-      'Look: real-life footage filmed with a camera, photorealistic, natural colors, real textures and real materials; not animation, not cartoon, not CGI, not a painting, not an illustration.',
-      'Quality: sharp, crisp, high-detail, clean and stable image; no blur, no flicker, no distortion, and no morphing of the building, the objects or the person.',
+      'Look: photorealistic footage with natural colors and real textures; no animation, painting or CGI.',
+      'Quality: sharp, crisp, high-detail, stable image; no flicker, warping or morphing.',
       themeOf(config.theme).survival ? LOCKED_BUILD : LOCKED
     ];
     if (config.person) {
       lines.push(`PERSON (the same single person in every clip, same hair, body and the very same clothes, hat and gloves with nothing added, removed or swapped${config.faceless ? '' : ', same face and facial features'}): ${config.personDesc}.`);
-      if (!config.faceless) lines.push('The face is clearly visible when naturally in frame and looks natural, ordinary and realistic, and stays exactly the same person in every clip.');
+      if (!config.faceless) lines.push('The face is clearly visible when naturally in frame; no face close-up.');
       if (config.faceless) lines.push(FACELESS);
     }
     if (config.person) lines.push(SINGLE_WORKER);
@@ -658,7 +658,7 @@
     ];
     if (config.person) {
       lines.push(`PERSON (the same single person in every clip, same hair, body and the very same clothes with nothing added, removed or swapped${config.faceless ? '' : ', same face and facial features'}): ${config.personDesc}.`);
-      lines.push(config.faceless ? FACELESS_MEAL : 'The face is clearly visible when naturally in frame and looks natural, ordinary and realistic, and stays exactly the same person in every clip.');
+      lines.push(config.faceless ? FACELESS_MEAL : 'The face is clearly visible when naturally in frame; no face close-up.');
     }
     lines.push(SAFE_PEOPLE);
     return lines.join('\n');
@@ -762,7 +762,7 @@
   }
   const SHOT_OUT = 'a WIDE, distant shot filmed from far away that shows the whole place and the person at work in it; the person is small in the frame but every action is readable';
   const SHOT_IN = 'ONE fixed angle chosen so the whole action is clearly visible: the person and the work area are both fully in frame, a medium-wide view, never an extreme close-up';
-  const HOLD = 'The camera never moves during a shot: no zoom, no push-in, no pull-out, no pan, no tilt, no orbit, no searching or sweeping movement, no camera move toward the person\'s face, and never a face close-up.';
+  const HOLD = 'The camera never moves during a shot: no zoom, no push-in, no pull-out, no pan, no tilt, no orbit; never a face close-up.';
   const PRECISION = /\b(?:sand(?:s|ed|ing)?|roll(?:s|ed|ing)?|paint(?:s|ed|ing)?|trowel\w*|lash\w*|knot\w*|smooth\w*|notch\w*|scrub\w*|seal\w*|hinge\w*|wire\w*|spread\w*|trim\w*|brick\w*|mortar|stitch\w*)\b/i;
   function workView(config, step, { overview = false } = {}) {
     const inside = placesOf(config)(step.step) === 'in';
@@ -778,8 +778,8 @@
     const where = placesOf(config), here = where(step.step), before = previousStep ? where(previousStep.step) : step.step > 1 ? where(step.step - 1) : here;
     const change = config.camera === 'varied' && number > 1 && step.part <= 1;
     const view = workView(config, step, { overview: here !== before || number === total });
-    const context = here === before ? 'This is the same instant and same worksite: preserve screen direction, pose, tool, and progress across the cut.'
-      : 'Show the opening movement at the established doorway or work boundary, then show the adjacent area, never a different building or site; preserve the time and what is already done.';
+    const context = here === before ? 'Same instant and site; keep screen direction, pose, tool and progress.'
+      : 'Start at the established doorway or work boundary, then the adjacent area, never a different building or site. Preserve time and progress.';
     return { change, view, context };
   }
   function shotLines(config, step, number, total, previousStep) {
@@ -792,7 +792,7 @@
   function workBeat(config, step, number, total) {
     if (number === total) return 'ACTION BEAT: show the completed result of THIS project; any final touch is small and visible. Hold the finished state in the final second.';
     if (step.part > 1) return 'ACTION BEAT: continue the single operation visible in the opening frame from its unfinished edge, on the next adjacent patch or piece. Do not redo a finished area or switch to another operation.';
-    return 'ACTION BEAT: select one representative operation from STEP. Show setup and real hand/tool contact, then a visible change only where that contact happened. End on a readable state for the next clip; do not finish the entire site in one shot.';
+    return 'ACTION BEAT: select one representative operation from STEP. Show setup, real tool contact and a visible change for the next clip. Do not finish the whole site.';
   }
 
 
@@ -805,15 +805,15 @@
   const wipesSurvival = number => number >= 8 && number % 15 === 8;
   function effortLinesSurvival(config, step, number, total) {
     const r = number / Math.max(1, total), wipe = wipesSurvival(number);
-    const work = 'The person works calmly and naturally like an experienced worker: a focused, relaxed face, steady breathing and ordinary relaxed shoulders. No grimacing, no clenched jaw, no frowning, no dramatic panting and no exaggerated acting.';
+    const work = 'The person works calmly and naturally like an experienced worker. No grimacing, no clenched jaw, no frowning, no dramatic panting.';
     const sweat = r < 0.5 ? 'At most a faint natural shine of sweat on the skin.' : r < 0.9 ? 'Slightly damp hair and a little sweat on the forehead, nothing dramatic.' : 'Visibly a little tired but calm, with a relaxed, relieved expression.';
     const rest = wipe
-      ? ' Once, in the middle of the clip, the person briefly wipes the forehead with the back of the hand, then simply goes on working.'
-      : ' In this clip the person does not wipe the face or the forehead at all and does not stop to rest: no wiping gesture of any kind.';
+      ? ' Once, the worker briefly wipes the forehead, then resumes.'
+      : ' No stopping to rest and no wiping gesture of any kind.';
     const how = config.faceless
       ? 'Show the effort with the body only: a steady posture and calm breathing.'
-      : 'The expression is natural and visible in the medium or wide view, and never shown by moving the camera to the face.';
-    return [`Acting (natural and calm, like a real worker, never theatrical): ${work} ${sweat}${rest} ${how}`];
+      : 'Show expression in medium or wide view, not a face close-up.';
+    return [`Acting: ${work} ${sweat}${rest} ${how}`];
   }
   function effortLines(config, step, number, total) {
     if (!config.person) return [];
@@ -840,9 +840,9 @@
 
   // Nhịp của cảnh sinh tồn: việc nặng, lặp đi lặp lại thì tua nhanh (f); việc thường chạy tốc độ thật (n); việc khéo tay thì chậm, tỉ mỉ (s). Chủ đề khác không dùng (vẫn «fast-motion» như cũ).
   const PACE_TEXT = {
-    f: 'Pace: BRISK. This is long, repetitive work, so the person works with a quick, efficient rhythm and repeats the same movement again and again (one repetition every second or two). The motion is smooth and natural at normal film speed: not a time-lapse, no jitter, no cartoon speed.',
-    n: 'Pace: REAL TIME. The footage plays at normal speed as if it was filmed live: a natural, steady working rhythm, not sped up and not slow motion.',
-    s: 'Pace: SLOW AND CAREFUL. This is careful detail work shown at normal or slightly slower speed, like a calm documentary shot of skilled hands: deliberate, precise movements, a short pause now and then to check the work, then adjust it. Never sped up.'
+    f: 'Pace: BRISK. Repeat smoothly and briskly at normal film speed, not a time-lapse.',
+    n: 'Pace: REAL TIME. Use a natural, steady rhythm at normal speed.',
+    s: 'Pace: SLOW AND CAREFUL. Use deliberate, precise movements at normal or slightly slower speed. Never sped up.'
   };
   const PACE_WORD = { f: 'normal film speed with a brisk working rhythm', n: 'played at normal speed in real time', s: 'played at normal or slightly slower speed' };
   function paceOf(step) {
@@ -858,13 +858,13 @@
     (themeOf(config.theme).locks || []).forEach(([from, text]) => { if (step.step >= from) desc = text; });
     return desc ? `OBJECT LOCK (identical in every clip from now on, never changes): ${desc}. It keeps this exact material, color and shape in every clip; it never turns into a different kind of object and never changes its material.` : '';
   }
-  const amountLine = seconds => `Amount of work: in these ${seconds} seconds only the small amount of work that one person can really do in that time appears (for example 3 or 4 bricks laid, a few trowels of mortar spread, one section of clay smoothed, or a few logs split). Everything already built in the first frame keeps exactly the same shape, size, position and material for the whole clip; only a little new work is added on top of it, and finished parts, tools, buckets and piles never appear, disappear or move by themselves.`;
-  const TECHNIQUE = 'Technique: the person uses the real, correct technique for this job, the way an experienced builder or bushcraft worker does: the right grip on the tool with both hands where needed, a stable stance, real weight and effort in each movement, and the materials react exactly as real materials do (clay squashes and smears, bricks sit on mortar, stones are lifted with effort, wood splits along the grain). No pretend or mimed actions, no tool working without touching the material, and no hands passing through objects.';
+  const amountLine = seconds => `Amount of work: in these ${seconds} seconds only the small amount of work that one person can really do in that time appears as one local addition. What is built keeps exactly the same shape, size, position and material for the whole clip; props never appear, disappear or move by themselves.`;
+  const TECHNIQUE = 'Technique: the person uses the real, correct technique for the job: firm grip, stable stance, visible weight and real material reaction. No pretend or mimed actions, no tool effect without contact, no hands passing through objects.';
 
   // Đồ cầm trên tay: AI hay «đổi đồ» giữa chừng (đang cầm chổi thì thành xẻng, tay tự mọc thêm đồ). Mỗi cảnh chỉ cầm MỘT dụng cụ đúng việc, giữ nguyên cả clip;
   // sang bước mới thì đặt dụng cụ cũ xuống thấy rõ rồi nhặt dụng cụ mới lên, không đổi tức thì.
-  const ITEMS = 'Hand items: the person holds ONLY the one tool or item that this step needs, and it is the same item for the entire clip. It never changes shape, size, color or type, never turns into another item, and no extra or new item ever appears in the hands (the other hand is empty or simply helps). The tool is clearly the right one for this job.';
-  const SWAP = 'Changing tools: the person first puts the previous tool down in plain view (on the ground or on a table), then visibly picks up the tool that this step needs. A tool is never swapped, vanishing or appearing instantly or in the middle of a motion.';
+  const ITEMS = 'Hand items: the person holds ONLY the one tool or item this step needs. Keep its shape, color, size and type unchanged; other hand only helps.';
+  const SWAP = 'Changing tools: the person first puts the previous tool down visibly, then picks up the new one. No instant swaps.';
   function itemLines(step, number) {
     const lines = [ITEMS];
     if (number > 1 && step.part <= 1 && step.step > 1) lines.push(SWAP);
@@ -882,7 +882,7 @@
         : `Create ${config.seconds === 8 ? 'an' : 'a'} ${config.seconds}-second FAST-MOTION real-life video of a person doing the work (real footage played sped-up, slightly condensed during repetitive work, but hands and tool contact stay readable), aspect ratio ${config.aspect}, that starts EXACTLY from the attached image (it is the first frame of the video).`,
       `${step.parts > 1 ? `STEP ${step.step} of ${step.steps}, part ${step.part} of ${step.parts}` : `STEP ${step.step} of ${step.steps}`}: ${themeOf(config.theme).person ? 'the person ' + step.en : step.en + (config.person && !/\bthe person\b/.test(step.en) ? ' (done by the person in the scene)' : '')}.`,
       step.parts > 1 && step.part < step.parts
-        ? `Show this work being done ${fast} in one smooth continuous action, but do NOT finish this step yet: the person is still in the middle of the work at the end, and the next clip continues exactly this movement.`
+        ? `Show this work being done ${fast} in one smooth action. Do NOT finish this step yet; end mid-work for the next clip.`
         : `Show this work being done ${fast} in one smooth continuous action. By the end, show the result of this operation in the visible work area, with the rest of the site unchanged.${last ? ' End with the finished result calm and still for the last second.' : ''}`,
       workBeat(config, step, number, total),
       ...shotLines(config, step, number, total, previousStep),
@@ -890,13 +890,13 @@
       lock,
       ...effortLines(config, step, number, total),
       ...itemLines(step, number),
-      sv ? PACE_TEXT[pace] : 'Pace: show tool contact and the visible result at readable speed. Condense repetitive strokes with ordinary time-lapse speed and brief natural movement blur if needed, never with long ghost trails or double exposure. No accelerated arrival, teleporting objects or instant cleanup.',
-      'Realism: it must look like a real person really doing this job. Natural human movement, real weight and real physics. Every change in the scene is made visibly by the person with their own hands and real tools; nothing ever changes by itself, by magic or by a cut.',
+      sv ? PACE_TEXT[pace] : 'Pace: show tool contact and results at readable speed. Only repetitive strokes may be slightly condensed, with brief natural blur, never ghost trails. No teleporting or instant cleanup.',
+      'Realism: natural motion and weight. Show every change by hand or tool; nothing ever changes by itself, by magic or by a cut.',
       sv ? TECHNIQUE : '',
       sv ? amountLine(config.seconds) : '',
       change
-        ? 'Continuity: begin with the attached frame, then only the one opening angle cut in SHOT. Keep the same project, lighting, landmarks and existing work. The cut cannot change how much is finished or swap the tool.'
-        : 'Continuity: the attached image shows the exact current state. Keep the same place, the same viewpoint, the same lighting and everything already done exactly as in the image. Do not add, remove, move or change anything except what this step does. Do not cut to another scene.',
+        ? 'Continuity: begin with the attached frame, then only the one opening angle cut in SHOT. Keep lighting, landmarks, progress and tool across the cut.'
+        : 'Continuity: keep the attached frame’s site, camera, light and completed work. Change only the current operation. No cuts.',
       first || change ? '' : 'This clip continues directly from the previous clip without any jump: the person keeps the same pose, the same tool in the hands and the same movement as in the attached frame, and goes on working.',
       NO_SPEECH_FLOW,   // Muse và Flow đều xin tiếng động tự nhiên của công việc (chổi, nước, dụng cụ); không lời, không nhạc. Trước 1.9.1 Muse bị dặn «hoàn toàn im lặng» nên video ra không có âm thanh.
       'No text, captions, logos or watermarks in the video.'
@@ -1005,7 +1005,8 @@
     else {
       const done = list.slice(0, step.step - 1).map(x => x.en), now = list[step.step - 1].en, pct = Math.round(100 * (step.part - 1) / step.parts);
       const guards = stateGuards(done);
-      progress = `${done.length ? `already finished: ${done.join('; ')}. ` : ''}${guards.length ? `So the place now looks like this, and it must stay this way in the picture: ${guards.join('; ')}. ` : ''}Currently in progress: ${now}${pct ? ` (about ${pct}% of this step is done)` : ' (just starting)'}`;
+      const shown = themeOf(config.theme).id === 'custom' ? done.slice(-8) : done;
+      progress = `${shown.length ? `already finished: ${shown.join('; ')}.${shown.length < done.length ? ' Preserve all earlier completed work as well.' : ''} ` : ''}${guards.length ? `So the place now looks like this, and it must stay this way in the picture: ${guards.join('; ')}. ` : ''}Currently in progress: ${now}${pct ? ` (about ${pct}% of this step is done)` : ' (just starting)'}`;
     }
     const sv = Boolean(themeOf(config.theme).survival), r = clipIndex / total, lock = sv ? lockOf(config, step) : '';
     const mood = sv
@@ -1056,7 +1057,7 @@
       let prompt = clipPrompt(config, step, number, total, { first: number === 1 || startSet.has(i), previousStep: steps[i - 1] });
       if (anchor && mealPhoto) prompt += '\n' + MEAL_ANCHOR;
       else if (anchor && portrait) prompt += '\nThe second attached image is the generated opening frame, only for identity and worksite landmarks. Do not copy its pose, initial progress or camera. Start from the FIRST image. Keep exactly one worker.';
-      else if (anchor) prompt += '\nThe second attached image is only a reference of the ORIGINAL place and person: keep the architecture, the viewpoint and the person\'s face and clothes consistent with it, but the video itself must start from the FIRST attached image and show the progress already made.';
+      else if (anchor) prompt += '\nThe second attached image is only a reference of the ORIGINAL place and person. Start from the FIRST image and keep current progress.';
       jobs.push({
         kind: 'restore', storyId, phase: 'clip', number, title: step.title, prompt, durationSeconds: config.seconds,
         references: [], needs, refList, ...(config.provider === 'flow' ? { provider: 'flow', aspect: config.aspect } : {})
