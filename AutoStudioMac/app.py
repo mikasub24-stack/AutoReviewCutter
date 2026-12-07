@@ -194,7 +194,12 @@ class App(tk.Tk):
         self.title("%s %s — %s" % (appinfo.NAME, appinfo.VERSION, appinfo.TAGLINE))
         _sw = self.winfo_screenwidth()
         _w = min(1330, _sw - 30) if osx.IS_MAC else 1330
-        self.geometry("%dx%d" % (_w, max(640, min(960, self.winfo_screenheight() - 90))))
+        _h = max(640, min(960, self.winfo_screenheight() - 90))
+        if osx.IS_MAC:
+            self.geometry("%dx%d" % (_w, _h))
+        else:                                                     # Windows: tu dat o GIUA vung lam viec (khong de he dieu hanh xep lech xuong duoi, tran khoi man hinh)
+            _w, _h, _x, _y = osx.fit_window(_w, _h, osx.work_area(_sw, self.winfo_screenheight()))
+            self.geometry("%dx%d+%d+%d" % (_w, _h, _x, _y))
         self.minsize(min(1200, _w), 620)
         self.configure(bg=BG)
         ico = os.path.join(APP_DIR, appinfo.SLUG.lower() + ".ico")

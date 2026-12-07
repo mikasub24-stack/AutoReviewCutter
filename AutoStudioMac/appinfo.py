@@ -43,6 +43,9 @@ CHANGELOG = [
     ("2.5.91", [
         "Edit: có khoảng hở trên/dưới vùng clip và thước tách riêng. Kéo khung từ vùng trống hoặc Ctrl+bấm để chọn nhiều đoạn; Delete xóa một lần, Ctrl+Z khôi phục cả cụm.",
         "Edit: bảng Nhãn dán đóng sau khi chèn thành công. Kéo góc chữ/logo/nhãn dán bớt nhạy. Hai tay nắm ngang của chữ đổi bề rộng và xuống dòng mà không đổi cỡ chữ. Lồng tiếng → Edit hiện đúng tốc độ giọng đã áp; tốc độ video từ Lồng tiếng truyền vào Edit. Tự căn chỉ chạy khi chọn chế độ tự căn; không tạo file video trung gian.",
+        "MỚI: tab «Lấy sub Bilibili» (máy chủ nhận dạng Bijian của Bilibili, tự nhận tiếng Trung / tiếng Anh). Có đủ ô đổi tốc độ video, xuất video theo tốc độ và FPS như tab Jianying / CapCut; không tự chuyển sang máy chủ khác. Tab nằm ngay dưới «Lấy sub Jianying / CapCut».",
+        "«Lấy sub Jianying / CapCut» trở lại thành MỘT tab có ô chọn máy chủ (Jianying hoặc CapCut, không tự chuyển). Cài đặt của hai tab riêng ở bản trước được gộp lại khi mở lần đầu.",
+        "Cửa sổ chính mở ở GIỮA vùng làm việc của màn hình, không còn bị lệch xuống làm tràn mép dưới.",
     ]),
     ("2.5.90", [
         "TTS → Edit: tinh chỉnh Ngọt ngào theo mẫu CapCut ở 1,20×. Nâng tông riêng của bộ lọc nhưng giữ nhịp câu; nút Đổi cao độ vẫn độc lập. Không tự căn hay nối lại video.",

@@ -100,6 +100,41 @@ def install():
         os.startfile = _startfile_shim                # type: ignore[attr-defined]
 
 
+TITLE_H = 32                                       # thanh tieu de + vien cua so (Windows ~31 px o 100%)
+
+
+def work_area(screen_w, screen_h, query=None):
+    """Vung lam viec cua man hinh chinh = (trai, tren, rong, cao), TRU thanh tac vu. Windows hoi he thong; noi khac hoac khi loi thi dung ca man hinh.
+    query: ham tra (trai, tren, phai, duoi) hoac None (de thu nghiem)."""
+    full = (0, 0, int(screen_w), int(screen_h))
+    try:
+        if query is None and IS_WIN:
+            import ctypes
+            from ctypes import wintypes
+            r = wintypes.RECT()
+            if not ctypes.windll.user32.SystemParametersInfoW(48, 0, ctypes.byref(r), 0):       # SPI_GETWORKAREA
+                return full
+            box = (r.left, r.top, r.right, r.bottom)
+        elif query is not None:
+            box = query()
+        else:
+            return full
+        l, t, rr, b = (int(v) for v in box)
+        if rr - l < 400 or b - t < 300:
+            return full
+        return l, t, rr - l, b - t
+    except Exception:
+        return full
+
+
+def fit_window(w, h, area, title_h=TITLE_H):
+    """Kich thuoc + vi tri de cua so nam GON trong vung lam viec `area` (trai, tren, rong, cao) va o GIUA. Tra ve (rong, cao, x, y); cao la phan noi dung (chua tinh thanh tieu de)."""
+    l, t, aw, ah = area
+    w = max(1, min(int(w), int(aw)))
+    h = max(1, min(int(h), int(ah) - title_h))
+    return w, h, int(l + (aw - w) // 2), int(t + max(0, (ah - h - title_h) // 2))
+
+
 def tk_scaling(root):
     """macOS: Tk tinh co chu theo 72 dpi (Windows 96 dpi) nen chu nho hon ~25%: dat lai 96/72 cho giong ban Windows. Goi ngay sau khi tao cua so goc."""
     if not IS_MAC:
