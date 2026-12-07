@@ -517,10 +517,12 @@ BC_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, li
 BC_HEAD = {"User-Agent": BC_UA, "Cache-Control": "no-cache"}        # thieu 2 dong nay thi may chu tra 412 (bao cao cua nhung nguoi dung cong cu tuong tu)
 BC_PROFILES = (                                                        # bi 412 (chong quet tu dong cua Bilibili) thi doi sang kieu tieu de khac o lan thu lai
     BC_HEAD,
-    {"User-Agent": "Bilibili/1.0.0 (https://www.bilibili.com)", "Content-Type": "application/json"},          # giong thu vien bcut-asr
+    {"User-Agent": "Bilibili/1.0.0 (https://www.bilibili.com)"},          # giong thu vien bcut-asr. KHONG dat Content-Type o day: noi dung dang form / json do requests tu gan dung kieu (dat sai -> Bilibili tra code -400)
     {"User-Agent": BC_UA, "Accept": "application/json, text/plain, */*", "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8", "Referer": "https://member.bilibili.com/",
      "Origin": "https://member.bilibili.com", "Cache-Control": "no-cache"},
 )
+BC_CODE_TRIES = 4                                                      # ma loi trong JSON kieu «yeu cau loi / bi chan» (HTTP 200 nhung code khac 0): thu toi da bay nhieu lan, cho 3 6 12 giay
+BC_RETRY_CODES = (-400, -352, -412, -429, -509, -799)
 BC_TRIES = 6                                                           # so lan thu moi buoc khi bi chan (412 / 429); cho 4 8 16 32 45 giay giua cac lan
 BC_GAP = 0.4                                                           # giay toi thieu giua hai yeu cau toi Bilibili (ca tien trinh): hoi qua day de bi chan
 BC_WORKERS = 2                                                         # so doan gui cung luc toi da cho Bilibili (hang khac cho 3-4)
@@ -598,13 +600,26 @@ class Bilibili:
                 _sleep(min(45.0, 4.0 * 2 ** (k - 1)), self.cancel)
 
     def _api(self, method, path, what, **kw):
-        r = self._call(method, BC_API + path, what, **kw)
-        try:
-            j = r.json()
-        except ValueError:
-            raise Fatal("Bilibili — bước «%s»: máy chủ không trả JSON: %s" % (what, (r.text or "")[:140].replace("\n", " ")))
-        if not isinstance(j, dict) or j.get("code", 0) != 0:
-            raise Fatal("Bilibili báo lỗi ở bước «%s»: code %s %s" % (what, (j or {}).get("code") if isinstance(j, dict) else "?", str((j or {}).get("message", ""))[:140] if isinstance(j, dict) else ""))
+        k = 0
+        while True:
+            r = self._call(method, BC_API + path, what, **kw)
+            try:
+                j = r.json()
+            except ValueError:
+                raise Fatal("Bilibili — bước «%s»: máy chủ không trả JSON: %s" % (what, (r.text or "")[:140].replace("\n", " ")))
+            code = j.get("code", 0) if isinstance(j, dict) else None
+            if code == 0:
+                break
+            msg = str((j or {}).get("message", ""))[:140] if isinstance(j, dict) else ""
+            if code in BC_RETRY_CODES and k + 1 < BC_CODE_TRIES:       # hay gap khi Bilibili tam chan / han che toc do: cho roi thu lai bang kieu tieu de khac
+                k += 1
+                self.prof = (self.prof + 1) % len(BC_PROFILES)
+                _sleep(min(30.0, 3.0 * 2 ** (k - 1)), self.cancel)
+                continue
+            if code in BC_RETRY_CODES:
+                raise Fatal("Bilibili báo lỗi ở bước «%s»: code %s %s — đã thử %d lần. Thường do Bilibili tạm chặn / hạn chế tốc độ; đợi vài phút rồi chạy lại "
+                            "hoặc đổi mạng / bật tắt VPN." % (what, code, msg, k + 1))
+            raise Fatal("Bilibili báo lỗi ở bước «%s»: code %s %s" % (what, code if isinstance(j, dict) else "?", msg))
         d = j.get("data")
         if not isinstance(d, dict):
             raise Fatal("Bilibili — bước «%s» không trả dữ liệu: %s" % (what, str(j)[:160]))
