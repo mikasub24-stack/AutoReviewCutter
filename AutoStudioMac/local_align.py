@@ -128,15 +128,15 @@ def write_draft(folder, video, info, voice, voice_end, cues, source_gain, gain, 
         clips=edit_align.stretch_clips(base,stretch)
     else:
         clips=[base]
-    doc=dict(version=1,size=size,fps=fps,source_gain=edit_render.clamp(source_gain,0,2),
+    doc=dict(version=1,size=size,fps=fps,source_gain=edit_render.clamp(source_gain,0,edit_render.VOICE_GAIN_MAX),
              clips=clips,
              audio=([dict(kind="audio",path=os.path.abspath(q["file"]),start=q["pos"],end=q["pos"]+q["dur"],raw=q["dur"],
-                          gain=edit_render.clamp(gain,0,2),speed=1.,pitch=False,cue=q["n"],
+                          gain=edit_render.clamp(gain,0,edit_render.VOICE_GAIN_MAX),speed=1.,pitch=False,cue=q["n"],
                           **({"label":" ".join(str(q["text"]).split())[:300]} if q.get("text") else {}),
                           **({"voice":str(voice_name)[:60]} if voice_name else {})) for q in pieces]
                     if pieces else
                     [dict(kind="audio",path=os.path.abspath(voice),start=0.,end=voice_end,raw=voice_end,
-                          gain=edit_render.clamp(gain,0,2),speed=1.,pitch=False)]),
+                          gain=edit_render.clamp(gain,0,edit_render.VOICE_GAIN_MAX),speed=1.,pitch=False)]),
              layers=[dict(kind="text",text=c["text"],start=c["start"],end=c["end"],**look,
                           **({"cue":c["n"]} if c.get("n") is not None else {})) for c in cues])
     f=Path(folder)/"Ban-dung-da-can.autoedit.json"

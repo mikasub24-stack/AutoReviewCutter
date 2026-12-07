@@ -174,7 +174,7 @@ def premix(ff, layers, dur, out_wav, cancel=None, notify=lambda s: None):
     for a in layers:
         st = R.clamp(a.get("start", 0), 0, dur)
         te = R.clamp(a["end"], st, dur) - st
-        if te > 0 and R.clamp(a.get("gain", 1), 0, 2) > 0:     # lop tat tieng (am luong 0) khong can giai ma
+        if te > 0 and R.clamp(a.get("gain", 1), 0, R.VOICE_GAIN_MAX) > 0:     # lop tat tieng (am luong 0) khong can giai ma
             items.append((st, te, a))
     items.sort(key=lambda x: x[0])
     part = str(out_wav) + ".part"
@@ -208,7 +208,7 @@ def premix(ff, layers, dur, out_wav, cancel=None, notify=lambda s: None):
                 arr = decoded[k]
                 if arr is None:
                     raise ValueError("Không đọc được file giọng: " + Path(a["path"]).name)
-                arr = arr[:int(round(te * SR)) * 2] * np.float32(R.clamp(a.get("gain", 1), 0, 2))
+                arr = arr[:int(round(te * SR)) * 2] * np.float32(R.clamp(a.get("gain", 1), 0, R.VOICE_GAIN_MAX))
                 mix.add(int(round(st * SR)) * 2, arr)
             nxt = items[b + BATCH][0] if b + BATCH < len(items) else None
             mix.flush((int(round(nxt * SR)) if nxt is not None else total) * 2)

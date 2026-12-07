@@ -113,10 +113,23 @@ def pitch_af(semitones):
 def speed_af(rate):
     """Bo loc ffmpeg TANG/GIAM TOC bang cach lay mau lai: giong NHANH HON va CAO HON cung ty le (rate=1.2 -> do dai /1.2, cao do x1.2 ~ +3.2 ban cung).
     Day chinh la CapCut khi chinh toc do clip va BAT 'Thay doi cao do am thanh'. None neu ~1.0."""
-    f = max(0.5, min(2.0, float(rate or 1.0)))
+    f = max(0.5, min(2.5, float(rate or 1.0)))
     if abs(f - 1.0) < 0.005:
         return None
     return "asetrate=%d,aresample=%d" % (int(round(SR * f)), SR)
+
+
+def tts_speed_af(rate, link=False):
+    """Local voice rate follows the TTS UI (0.5–2.5x), regardless of the provider."""
+    rate = max(0.5, min(2.5, float(rate)))
+    if abs(rate - 1.0) < .005:
+        return None
+    if link:
+        return speed_af(rate)
+    if rate > 2.0:
+        # Keep each stage <= 2 to avoid sample skipping at larger factors.
+        return "atempo=2.0,atempo=%.6f" % (rate / 2.0)
+    return "atempo=%.6f" % rate
 
 
 def join_af(*afs):

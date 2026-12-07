@@ -43,6 +43,7 @@ VOICE_PRESETS = {
     ),
 }
 VOICE_CHOICES = tuple(VOICE_PRESETS)
+VOICE_GAIN_MAX = 6.3  # TTS input allows up to +15.9 dB
 
 
 def voice_rate(clip):
@@ -93,7 +94,7 @@ def voice_sample(ff, clip, dest, at, seconds=6.0):
         offset=0.
     seek=max(0.,offset*voice_rate(clip))
     duration=min(max(.05,length-offset),max(.05,min(float(seconds),8.0)))
-    gain=clamp(clip.get("gain",1),0,2)
+    gain=clamp(clip.get("gain",1),0,VOICE_GAIN_MAX)
     af=voice_filters(clip)+f",volume={gain:.4f},alimiter=limit=0.95:level=0:latency=1"
     proc=subprocess.run([str(ff),"-y","-nostdin","-loglevel","error","-ss",f"{seek:.5f}","-i",str(clip["path"]),
                          "-vn","-af",af,"-t",f"{duration:.5f}","-map","0:a:0","-c:a","pcm_s16le",str(dest)],
@@ -598,7 +599,7 @@ def build(ff,p,tmp,encoder,output,opts=None,part="all",window=None,tag=""):
         blank=",drawbox=x=0:y=0:w=iw:h=ih:color=black:t=fill" if c.get("blank") else ""      # hang Video bi an: hinh den (tieng giu nguyen)
         flip=("hflip," if "h" in str(c.get("flip") or "") else "")+("vflip," if "v" in str(c.get("flip") or "") else "")        # lat ngang / doc (soi guong) truoc khi co khung
         if want_v:f.append(f"[{idx}:v]{flip}scale={w}:{h}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1{blank}{slow},fps={fps},format=yuv420p,setpts=PTS-STARTPTS[v{i}]")
-        gain=clamp(p.get("source_gain",.25),0,2)
+        gain=clamp(p.get("source_gain",.25),0,VOICE_GAIN_MAX)
         if silent:pass
         elif c.get("audio") and gain>0:
             f.append(f"[{idx}:a]aresample=48000,aformat=channel_layouts=stereo,asetpts=PTS-STARTPTS{tempo_chain(sp)},volume={gain:.4f},apad,atrim=duration={amount(c):.6f}[b{i}]")
@@ -675,7 +676,7 @@ def build(ff,p,tmp,encoder,output,opts=None,part="all",window=None,tag=""):
         delay=round((st-t0)*1000) if window else round(st*1000)
         chain=f"[{idx}:a]{voice_filters(a)},atrim=duration={max(.01,te):.6f},asetpts=PTS-STARTPTS"
         if window and st<t0:chain+=f",atrim=start={t0-st:.6f},asetpts=PTS-STARTPTS";delay=0      # lop bat dau truoc khoang: bo phan truoc moc t0 (tinh theo dong thoi gian da dua toc do / cao do)
-        f.append(f"{chain},volume={clamp(a.get('gain',1),0,2):.4f},adelay={max(0,delay)}:all=1[voice{j}]")
+        f.append(f"{chain},volume={clamp(a.get('gain',1),0,VOICE_GAIN_MAX):.4f},adelay={max(0,delay)}:all=1[voice{j}]")
         tags.append(f"[voice{j}]");idx+=1
     for j,o in enumerate(p["layers"]):                   # tieng cua video chong (mac dinh tat; dat Am luong > 0 de nghe)
         g=clamp(o.get("gain",0),0,2)
@@ -803,7 +804,7 @@ def mix_audio(ff,p,dest,start=0.,span=600.,cancel=None):
     start=clamp(start,0,max(0,total-.05));span=max(.2,min(span,total-start));end=start+span
     cmd=[ff,"-hide_banner","-nostdin","-y","-loglevel","error"]
     f=[];idx=0;pos=0.;real=False;tags=[]
-    g=clamp(p.get("source_gain",.25),0,2)
+    g=clamp(p.get("source_gain",.25),0,VOICE_GAIN_MAX)
     for i,c in enumerate(p["clips"]):
         d=amount(c);c0,c1=pos,pos+d;pos=c1
         if c.get("audio") and g>0 and Path(c["path"]).suffix.lower() not in PICTURE and c1>start and c0<end:
@@ -814,10 +815,10 @@ def mix_audio(ff,p,dest,start=0.,span=600.,cancel=None):
             tags.append(f"[b{i}]");idx+=1;real=True
     for j,a in enumerate(p["audio"]):
         st=clamp(a.get("start",0),0,total);te=clamp(a["end"],st,total)-st
-        if te<=0 or st+te<=start or st>=end or clamp(a.get("gain",1),0,2)<=0:continue
+        if te<=0 or st+te<=start or st>=end or clamp(a.get("gain",1),0,VOICE_GAIN_MAX)<=0:continue
         a0,a1=max(st,start),min(st+te,end)
         cmd.extend(("-i",a["path"]))
-        f.append(f"[{idx}:a]{voice_filters(a)},atrim=start={a0-st:.6f}:duration={max(.01,a1-a0):.6f},asetpts=PTS-STARTPTS,volume={clamp(a.get('gain',1),0,2):.4f},adelay={round((a0-start)*1000)}:all=1[voice{j}]")
+        f.append(f"[{idx}:a]{voice_filters(a)},atrim=start={a0-st:.6f}:duration={max(.01,a1-a0):.6f},asetpts=PTS-STARTPTS,volume={clamp(a.get('gain',1),0,VOICE_GAIN_MAX):.4f},adelay={round((a0-start)*1000)}:all=1[voice{j}]")
         tags.append(f"[voice{j}]");idx+=1;real=True
     for j,o in enumerate(p["layers"]):
         vg=clamp(o.get("gain",0),0,2)
@@ -851,8 +852,8 @@ def mix_audio(ff,p,dest,start=0.,span=600.,cancel=None):
 def expected_audible(p,opts=None):
     """Ban dung nay co tieng nao duoc ky vong khi xuat khong (clip co tieng va am luong goc > 0, giong, video chong co tieng)."""
     if opts and opts.get("audio")=="Không âm thanh":return False
-    if clamp(p.get("source_gain",.25),0,2)>0 and any(c.get("audio") and Path(c["path"]).suffix.lower() not in PICTURE for c in p.get("clips",[])):return True
-    if any(clamp(a.get("gain",1),0,2)>0 and a.get("end",0)>a.get("start",0) for a in p.get("audio",[])):return True
+    if clamp(p.get("source_gain",.25),0,VOICE_GAIN_MAX)>0 and any(c.get("audio") and Path(c["path"]).suffix.lower() not in PICTURE for c in p.get("clips",[])):return True
+    if any(clamp(a.get("gain",1),0,VOICE_GAIN_MAX)>0 and a.get("end",0)>a.get("start",0) for a in p.get("audio",[])):return True
     return any(l.get("kind")=="video" and l.get("audio") and clamp(l.get("gain",0),0,2)>0 for l in p.get("layers",[]))
 
 

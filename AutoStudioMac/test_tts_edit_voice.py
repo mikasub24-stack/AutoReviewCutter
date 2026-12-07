@@ -1,0 +1,89 @@
+"""Local TTS/Edit integration with a provider that deliberately ignores tempo."""
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+import numpy as np
+
+import audio
+import jobs
+import local_align
+import voicefx
+import projects
+
+
+class FixedWavEngine:
+    def __init__(self, path):
+        self.path, self.rates = path, []
+
+    def synth(self, text, voice, rate):
+        self.rates.append(rate)
+        return self.path
+
+    def synth_many(self, texts, voice, rate, on_item):
+        for text in texts:
+            on_item(text, self.synth(text, voice, rate))
+
+
+class TtsEditVoice(unittest.TestCase):
+    def test_sweet_routes_once(self):
+        native = dict(key="scene:source", rid=voicefx.SWEET_RID, group="tone", name="a")
+        items = voicefx.with_local([native])
+        self.assertEqual(items[0]["disp"], "Ngọt ngào")
+        self.assertEqual(voicefx.for_output(items, ["scene:source"]), ("Ngọt ngào", []))
+        self.assertEqual(voicefx.for_output(items, ["scene:source"], capcut=True), ("", ["scene:source"]))
+        self.assertEqual(voicefx.for_output(voicefx.with_local([]), [voicefx.LOCAL_SWEET], capcut=True), ("Ngọt ngào", []))
+
+    def test_speed_options_and_legacy_capcut(self):
+        self.assertEqual(jobs.voice_params(1.3, local_rate=False), (1.3, None))
+        self.assertIn("asetrate=", jobs.voice_params(1.3, link=True)[1])
+        self.assertIn("atempo=1.300000", jobs.voice_params(1.3)[1])
+        self.assertIn("atempo=2.0,atempo=1.250000", jobs.voice_params(2.5)[1])
+
+    @unittest.skipUnless(audio.have_ffmpeg(), "FFmpeg required")
+    def test_preview_and_srt_handoff_render_rate_pitch_and_sweet_once(self):
+        with tempfile.TemporaryDirectory() as td:
+            sr = audio.SR
+            t = np.arange(sr * 3) / sr
+            src = Path(td, "provider.wav")
+            audio.write_wav(str(src), np.round(6500 * np.sin(2 * np.pi * 220 * t) + 4000 * np.sin(2 * np.pi * 5400 * t)).astype("<i2"))
+            engine = FixedWavEngine(str(src))
+            stop = lambda: False
+            preview = lambda rate, link, fx: jobs.text_pcm(engine, "Câu thử cho bảng lồng tiếng.", "voice", rate, 250, False, stop, link=link, voice_fx=fx)
+            off, sweet, linked = preview(1.2, False, ""), preview(1.2, False, "Ngọt ngào"), preview(1.2, True, "")
+            hz = lambda pcm: np.argmax(abs(np.fft.rfft(pcm))) * sr / len(pcm)
+            self.assertAlmostEqual(len(off) / sr, 3 / 1.2, delta=.06)
+            self.assertAlmostEqual(len(sweet), len(off), delta=sr * .02)
+            self.assertGreater(np.mean(abs(sweet.astype(float) - off.astype(float))), 10)
+            self.assertAlmostEqual(hz(off), 220, delta=2)
+            self.assertAlmostEqual(hz(linked), 264, delta=2)
+            cues = [dict(n=1,start=0.,end=3.,text="Thử đọc câu đầu tiên."),
+                    dict(n=2,start=3.,end=6.,text="Thử đọc câu tiếp theo.")]
+            for speed in (1.2, 1.3):
+                out = jobs.run_srt(engine, cues, "voice", speed, td, f"take-{speed}",
+                                   dict(clips=True, fmt="wav", mix_fmt="wav", trim=False,
+                                        voice_fx="Ngọt ngào", local_layout=lambda p: local_align.plan(p, 6.)),
+                                   lambda *x: None, stop, None)
+                result = out["local"]
+                draft = local_align.write_draft(out["dir"], "video.mp4", dict(size=(1920,1080),fps=30.,dur=6.,audio=True),
+                                               out["mix"], result["voice_end"], result["cues"], projects.db_to_vol(-60), projects.db_to_vol(9),
+                                               pieces=out["placements"], stretch=result["items"] if result["stretched"] else None)
+                doc = json.loads(Path(draft).read_text(encoding="utf8"))
+                self.assertEqual(len(doc["audio"]), 2)
+                self.assertEqual(doc["source_gain"], 0.)
+                for clip in doc["audio"]:
+                    self.assertAlmostEqual(clip["gain"], 10**.45, places=6)
+                    self.assertEqual(clip["speed"], 1., "Do not apply the already baked rate a second time")
+                    self.assertAlmostEqual(audio.probe_duration(clip["path"]), 3/speed, delta=.06)
+                    self.assertAlmostEqual(clip["end"]-clip["start"], 3/speed, delta=.06)
+                    dry = preview(speed, False, "")
+                    wet = audio.decode(clip["path"], trim=False)
+                    self.assertGreater(np.mean(abs(wet[:min(len(dry), len(wet))].astype(float) - dry[:min(len(dry), len(wet))])), 10)
+                self.assertGreaterEqual(doc["audio"][1]["start"], doc["audio"][0]["end"])
+                self.assertEqual(doc["clips"][0].get("speed", 1.), 1.)
+            self.assertEqual(set(engine.rates), {1.})
+
+
+if __name__ == "__main__":
+    unittest.main()

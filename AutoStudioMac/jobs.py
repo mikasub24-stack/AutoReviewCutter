@@ -3,7 +3,7 @@
 import json, os, re, time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import numpy as np
-import audio, textplan
+import audio, textplan, voicefx
 from engine import Cancelled, InvalidVoice, TtsBlocked, TtsError, log
 from textplan import clean_line, speakable, fmt_t
 
@@ -57,24 +57,21 @@ def synth_paths(engine, text, voice, rate, depth=0):
         return synth_paths(engine, a, voice, rate, depth + 1) + synth_paths(engine, b, voice, rate, depth + 1)
 
 
-def voice_params(rate, pitch=0.0, link=False):
-    """(toc do gui len API CapCut, bo loc ffmpeg ap sau khi tai giong).
-    link=False: toc do do chinh API tinh (cao do giu nguyen) + cao do ban cung (neu co).
-    link=True : giong tai o toc do 1.0 (dung chung cache), toc do chon duoc ap bang lay mau lai -> cao do DOI THEO toc do
-                (giong CapCut khi chinh toc do clip va bat 'Thay doi cao do am thanh'), roi moi cong them cao do ban cung (neu co)."""
+def voice_params(rate, pitch=0.0, link=False, voice_fx="", local_rate=True):
+    """Local output renders tempo/pitch/effect once; legacy CapCut insertion can keep server tempo."""
     try:
         rate = float(rate)
     except (TypeError, ValueError):
         rate = 1.0
-    if link and abs(rate - 1.0) >= 0.005:
-        return 1.0, audio.join_af(audio.speed_af(rate), audio.pitch_af(pitch))
-    return rate, audio.pitch_af(pitch)
+    if not local_rate and not link:
+        return rate, audio.join_af(audio.pitch_af(pitch), voicefx.local_chain(voice_fx))
+    return 1.0, audio.join_af(audio.tts_speed_af(rate, link), audio.pitch_af(pitch), voicefx.local_chain(voice_fx))
 
 
-def text_pcm(engine, text, voice, rate, limit, trim, cancel, join=0.12, pitch=0.0, link=False):
+def text_pcm(engine, text, voice, rate, limit, trim, cancel, join=0.12, pitch=0.0, link=False, voice_fx="", local_rate=True):
     """Chu bat ky -> PCM (gom nhieu doan neu dai). pitch: doi cao do (ban cung), xu ly bang ffmpeg sau khi tai giong (cache giong khong doi).
     link: cao do doi theo toc do (xem voice_params)."""
-    api_rate, paf = voice_params(rate, pitch, link)
+    api_rate, paf = voice_params(rate, pitch, link, voice_fx, local_rate)
     parts = [c for c in textplan.split_text(clean_line(text), limit) if speakable(c)]
     arrs = []
     for p in parts:
@@ -132,12 +129,12 @@ def _norm(t):
     return re.sub(r"\s+", " ", t or "").strip()
 
 
-def render_groups(engine, groups, voice, rate, limit, trim, cancel, pitch=0.0, link=False, progress=None):
+def render_groups(engine, groups, voice, rate, limit, trim, cancel, pitch=0.0, link=False, progress=None, voice_fx="", local_rate=True):
     """groups: danh sach chu (moi phan tu = mot cau / mot doan van). -> (res{k: PCM}, errs{k: Exception}).
     Moi cau duoc chia thanh cac doan <= limit ky tu; TAT CA doan cua TAT CA cau duoc gui MOT LUOT (engine.synth_many tu chon gui theo lo hay tung cau song song, tu chinh
     so luong), audio duoc giai ma ngam song song ngay khi tai ve. Cau nao co doan loi thi thu lai bang cach cu (chia doi doan chu).
     progress(da_xong, tong, giai_doan)  giai_doan: 'net' | 'dec'  - chi goi tren luong goi ham."""
-    api_rate, paf = voice_params(rate, pitch, link)
+    api_rate, paf = voice_params(rate, pitch, link, voice_fx, local_rate)
     parts = [[_norm(c) for c in textplan.split_text(clean_line(g), limit) if speakable(c)] for g in groups]
     texts = list(dict.fromkeys(t for ps in parts for t in ps))
     total = len(texts)
@@ -191,7 +188,7 @@ def render_groups(engine, groups, voice, rate, limit, trim, cancel, pitch=0.0, l
         log("Thu lai %d cau loi bang cach cu (chia doi doan chu)" % len(redo))
 
         def again(k):
-            return text_pcm(engine, groups[k], voice, rate, limit, trim, cancel, pitch=pitch, link=link)
+            return text_pcm(engine, groups[k], voice, rate, limit, trim, cancel, pitch=pitch, link=link, voice_fx=voice_fx, local_rate=local_rate)
         r2, e2 = _parallel(redo, again, 8, cancel, abort_after=10 ** 9)
         for j, k in enumerate(redo):
             if j in r2:
@@ -201,19 +198,8 @@ def render_groups(engine, groups, voice, rate, limit, trim, cancel, pitch=0.0, l
     return res, errs
 
 
-def _clone_af(rate, pitch, link):
-    """Bo loc ffmpeg cho giong ★ (VieNeu offline khong co tham so toc do): toc do = atempo (giu cao do) hoac lay mau lai khi 'doi cao do theo toc do'; roi cao do ban cung."""
-    try:
-        rate = max(0.5, min(2.0, float(rate)))
-    except (TypeError, ValueError):
-        rate = 1.0
-    if abs(rate - 1.0) < 0.005:
-        sp = None
-    elif link:
-        sp = audio.speed_af(rate)
-    else:
-        sp = "atempo=%.4f" % rate
-    return audio.join_af(sp, audio.pitch_af(pitch))
+def _clone_af(rate, pitch, link, voice_fx=""):
+    return voice_params(rate, pitch, link, voice_fx)[1]
 
 
 def render_cues(engine, cues, voice, rate, limit, trim, cancel, pitch=0.0, link=False, progress=None, o=None):
@@ -222,11 +208,13 @@ def render_cues(engine, cues, voice, rate, limit, trim, cancel, pitch=0.0, link=
     Mot giong duy nhat kieu CapCut -> chay y nhu cu. Tra ve (res{k: PCM}, errs{k: Exception}) theo thu tu dong; progress(da_xong, tong, 'net')."""
     import speakers
     o = o or {}
+    voice_fx = o.get("voice_fx", "")
+    local_rate = not o.get("capcut_output")
     texts = [c["text"] for c in cues]
     specs = speakers.voices_for(cues, voice, o.get("voices"))
     uniq = list(dict.fromkeys(specs))
     if len(uniq) == 1 and not speakers.is_clone(uniq[0]):
-        return render_groups(engine, texts, uniq[0], rate, limit, trim, cancel, pitch=pitch, link=link, progress=progress)
+        return render_groups(engine, texts, uniq[0], rate, limit, trim, cancel, pitch=pitch, link=link, progress=progress, voice_fx=voice_fx, local_rate=local_rate)
     clone = o.get("clone")
     names = [speakers.clone_name(sp) for sp in uniq if speakers.is_clone(sp)]
     if names:
@@ -246,7 +234,7 @@ def render_cues(engine, cues, voice, rate, limit, trim, cancel, pitch=0.0, link=
         if speakers.is_clone(sp):
             try:
                 r, e = clone.synth_many(sub, speakers.clone_name(sp), cancel, audio.decode, progress=lambda d, n, _p=prog: _p(d, n, "net"), log=log,
-                                        af=_clone_af(rate, pitch, link), trim=trim)
+                                        af=_clone_af(rate, pitch, link, voice_fx), trim=trim)
             except Cancelled:
                 raise
             except Exception as ex:
@@ -254,7 +242,7 @@ def render_cues(engine, cues, voice, rate, limit, trim, cancel, pitch=0.0, link=
                     raise Cancelled("Đã dừng")
                 raise TtsError("Giọng ★ %s: %s" % (speakers.clone_name(sp), ex))
         else:
-            r, e = render_groups(engine, sub, sp, rate, limit, trim, cancel, pitch=pitch, link=link, progress=prog)
+            r, e = render_groups(engine, sub, sp, rate, limit, trim, cancel, pitch=pitch, link=link, progress=prog, voice_fx=voice_fx, local_rate=local_rate)
         for j, k in enumerate(idx):
             if j in r:
                 res[k] = r[j]
@@ -267,7 +255,7 @@ def render_cues(engine, cues, voice, rate, limit, trim, cancel, pitch=0.0, link=
 
 
 # ------------------------------------------------------------------ van ban -> audio
-def run_text(engine, text, voice, rate, sgap, pgap, limit, out_dir, base, fmt, workers, trim, progress, cancel, say, preview=False, pitch=0.0, link=False):
+def run_text(engine, text, voice, rate, sgap, pgap, limit, out_dir, base, fmt, workers, trim, progress, cancel, say, preview=False, pitch=0.0, link=False, voice_fx=""):
     """Tra ve (duong dan file, thong bao)."""
     plan = textplan.build_plan(text, sgap, pgap, limit)
     idx = [i for i, (t, _) in enumerate(plan) if t == "text"]
@@ -281,7 +269,7 @@ def run_text(engine, text, voice, rate, sgap, pgap, limit, out_dir, base, fmt, w
         el = time.time() - t0
         tp(d / max(1, n) * (85 if phase == "net" else 95), "%s %d/%d đoạn • đã %s • còn ~%s" % ("Tạo giọng" if phase == "net" else "Giải mã", d, n, fmt_t(el),
                                                                                            fmt_t(eta.left(d, n, el))))
-    res, errs = render_groups(engine, [plan[i][1] for i in idx], voice, rate, limit, trim, cancel, pitch=pitch, link=link, progress=on_prog)
+    res, errs = render_groups(engine, [plan[i][1] for i in idx], voice, rate, limit, trim, cancel, pitch=pitch, link=link, progress=on_prog, voice_fx=voice_fx)
     if errs:
         k = min(errs)
         raise TtsError("Lỗi ở đoạn %d/%d: %s" % (k + 1, len(idx), str(errs[k])[:250]))
@@ -473,7 +461,7 @@ def run_srt(engine, cues, voice, rate, out_dir, base, o, progress, cancel, say):
         "Giọng: %s · tốc độ %s · %s" % (_voice_report(voice, o),
                                        ("%g đặt trên từng clip trong CapCut%s (file giọng giữ tốc độ gốc)" % (cs, " + đổi cao độ theo tốc độ" if o.get("clip_pitch") else "")) if native else
                                        "%g%s" % (rate, " (cao độ đổi theo tốc độ)" if o.get("link") and abs(rate - 1.0) >= 0.005 else ""),
-                                       "giữ nguyên tốc độ đọc (không tăng tốc audio)" if max_speed <= 1.0 else "tối đa tăng tốc khi vượt khung %.2fx" % max_speed),
+                                       "không tự tăng tốc thêm để ép vừa câu" if max_speed <= 1.0 else "tối đa tăng tốc khi vượt khung %.2fx" % max_speed),
         "Tổng %d câu: %d xong, %d lỗi. Độ dài file %s." % (stats["cues"], stats["ok"], stats["failed"], fmt_t(total)),
         "Phải tăng tốc %d câu (cao nhất %.2fx). Mọi câu giữ ĐÚNG mốc bắt đầu trong SRT (không đẩy lùi); %d câu đọc dài hơn khung nên chồng lên câu sau (trong CapCut nằm ở track phụ)." % (nfast, maxr, nover),
         "Thời gian: tạo giọng + giải mã %.1f giây, cả tác vụ %.1f giây • %s." % (t_net, stats["sec"], stats["mode"]),

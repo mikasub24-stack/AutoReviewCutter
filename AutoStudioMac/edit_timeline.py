@@ -447,8 +447,8 @@ def group_gain(project, role):
 
 
 def set_group_gain(project, role, gain):
-    """Dat chung am luong (0..2) cho ca nhom; tra ve so lop da doi."""
-    g = max(0.0, min(2.0, float(gain)))
+    """Dat chung am luong cho ca nhom; tra ve so lop da doi."""
+    g = max(0.0, min(R.VOICE_GAIN_MAX if role == "voice" else 2.0, float(gain)))
     idx = group_indices(project, role)
     for i in idx:
         project["audio"][i]["gain"] = g

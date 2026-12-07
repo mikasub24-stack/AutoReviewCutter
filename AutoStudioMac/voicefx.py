@@ -14,6 +14,32 @@ GROUPS = (("scene", "Bộ lọc giọng", ("AudioSceneEffectType", "AudioSceneEf
           ("tone", "Giọng đọc", ("ToneEffectType", "ToneEffect", "VoiceCharacterType")))
 GROUP_NAME = {g: n for g, n, _ in GROUPS}                  # ten 2 o chon tren giao dien (group giao dien: 'scene' = Bo loc, 'tone' = Giong doc)
 NONE_LABEL = "Không (giọng gốc)"
+SWEET_RID = "7320193577613529602"  # Resource identifier in the supplied CapCut project
+LOCAL_SWEET = "local:sweet"
+
+def is_sweet(item):
+    return bool(item and (item.get("rid") == SWEET_RID or item.get("name") == "小甜甜" or item.get("key") == LOCAL_SWEET))
+
+def with_local(items):
+    items = [dict(it, group="scene", gname=GROUP_NAME["scene"], vi="Ngọt ngào", disp="Ngọt ngào") if is_sweet(it) else it for it in items]
+    if not any(is_sweet(it) for it in items):
+        items.insert(0, dict(key=LOCAL_SWEET, cat="local", group="scene", gname=GROUP_NAME["scene"],
+                             name="Ngọt ngào", vi="Ngọt ngào", disp="Ngọt ngào", vip=False, rid=""))
+    return items
+
+def for_output(items, keys, capcut=False):
+    """Choose native CapCut metadata OR baked local audio, never both for one effect."""
+    by_key = {it["key"]: it for it in items}
+    sweet = any(is_sweet(by_key.get(key)) and (not capcut or key == LOCAL_SWEET) for key in keys)
+    native = [key for key in keys if capcut and key != LOCAL_SWEET]
+    return ("Ngọt ngào" if sweet else ""), native
+
+def local_chain(preset):
+    if preset != "Ngọt ngào":
+        return None
+    import edit_render
+    return ",".join(edit_render.VOICE_PRESETS[preset])
+
 
 
 def fold(s):

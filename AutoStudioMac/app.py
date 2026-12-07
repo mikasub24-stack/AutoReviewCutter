@@ -550,7 +550,7 @@ class App(tk.Tk):
         label(r, "Vol (dB)", MUTED).pack(side="left")
         self.v_sdb = tk.StringVar(value=self.db_cfg("db_src"))
         self.step_entry(r, self.v_sdb, 0.5, -60, 15.9, "%.1f").pack(side="left", padx=(6, 14))
-        label(p, "Giống bảng chỉnh của CapCut: Tốc độ + Vol (dB) đặt thẳng lên từng clip giọng đọc, «Đổi cao độ» = “Thay đổi cao độ âm thanh”. Gõ số hoặc bấm ↑ ↓ trong ô. "
+        label(p, "Tốc độ giọng áp ngay khi Nghe thử, xuất audio và chuyển sang Edit. «Đổi cao độ» bật thì cao độ thay theo tốc độ; tắt thì giữ tông giọng. Gõ số hoặc bấm ↑ ↓ trong ô. "
                  "Video gốc (chỉ áp khi «Chèn vào project đã chọn» hoặc «Tự căn → Edit video»): Vol 0 = giữ nguyên, -60 = tắt tiếng gốc. Tốc độ 1.00 = không đụng tới video; khác 1.00 (0.10–4.00) = ĐẶT thẳng lên clip video "
                  "như ô «Tốc độ» của CapCut, mốc SRT GIỮ NGUYÊN (SRT lấy sau khi đã chỉnh tốc độ video thì khớp luôn; chỉ đặt tốc độ ở đây khi SRT đã theo tốc độ đó).",
               MUTED, FONTS, wraplength=980, justify="left").pack(anchor="w", pady=(6, 0))
@@ -559,7 +559,7 @@ class App(tk.Tk):
         self.v_trim = tk.BooleanVar(value=bool(self.cfg["trim"]))
         self.check(r, "Cắt lặng đầu/cuối mỗi câu", self.v_trim).pack(side="left")
         # ---- hieu ung giong CapCut (bo loc giong + nhan vat giong): quet tu pycapcut, gan vao audio khi chen vao project
-        self.vfx_items = projects.list_voice_effects()
+        self.vfx_items = voicefx.with_local(projects.list_voice_effects())
         r = tk.Frame(p, bg=PANEL)
         r.pack(fill="x", pady=(12, 0))
         if self.vfx_items:
@@ -577,7 +577,7 @@ class App(tk.Tk):
                 self.c_vfx[g] = cb
             nsc = sum(1 for x in self.vfx_items if x["group"] == "scene")
             label(r, "%d bộ lọc · %d giọng (gõ để lọc, ★ = cần CapCut Pro)" % (nsc, len(self.vfx_items) - nsc), MUTED, FONTS).pack(side="left", padx=14)
-            label(p, "Đây là hiệu ứng áp lên audio ĐÃ ĐỌC XONG (không phải chọn giọng để đọc — giọng đọc chọn ở trên). CapCut áp hiệu ứng khi mở project (cần mạng lần đầu) — chỉ có khi chèn vào project hoặc tạo project mới; «Nghe thử» và xuất file audio ở đây chưa có hiệu ứng. Chọn «Không» để giữ nguyên.",
+            label(p, "Ngọt ngào có bản xử lý cục bộ cho Nghe thử, xuất audio và chuyển sang Edit (tương tự, không phải bộ lọc gốc CapCut). Các hiệu ứng CapCut khác chỉ áp khi mở project CapCut. Chọn «Không» để giữ nguyên.",
                   MUTED, FONTS, wraplength=980, justify="left").pack(anchor="w", pady=(2, 0))
             self.l_vfxwarn = label(p, "", ORANGE, FONTS, wraplength=980, justify="left")
             self.l_vfxwarn.pack(anchor="w")
@@ -1994,11 +1994,12 @@ class App(tk.Tk):
         if not self.voice_ready():
             return
         c = self.common()
+        local_vfx, _ = voicefx.for_output(self.vfx_items, c["vfx"])
         sample = self.txt.get("1.0", "end").strip()[:150] or "Xin chào, đây là giọng đọc thử của CapCut."
 
         def fn(job):
             job.prog(10, "Đang tạo giọng thử…")
-            pcm = jobs.text_pcm(job.engine, sample, c["voice"], c["rate"], c["limit"], c["trim"], job.cancel, pitch=c["pitch"], link=c["link"])
+            pcm = jobs.text_pcm(job.engine, sample, c["voice"], c["rate"], c["limit"], c["trim"], job.cancel, pitch=c["pitch"], link=c["link"], voice_fx=local_vfx)
             out = os.path.join(tempfile.gettempdir(), "autostudio_preview.wav")
             audio.write_wav(out, pcm)
             self.q.put(("api", "API CapCut · hoạt động", GREEN))
@@ -2070,6 +2071,8 @@ class App(tk.Tk):
         if not self.voice_ready():
             return
         c = self.common()
+        local_vfx, _ = voicefx.for_output(self.vfx_items, c["vfx"])
+        _, db_t, db_s = self.audio_params()
         sgap, gap = fnum(self.v_sgap, 0.35, 0, 30), fnum(self.v_gap, 0.8, 0, 30)
         out_dir = self.v_folder.get().strip()
         if not out_dir:
@@ -2083,10 +2086,10 @@ class App(tk.Tk):
         base = textplan.unique_base(out_dir, base, (".wav", ".mp3", ".m4a"))
 
         def fn(job):
-            out, msg = jobs.run_text(job.engine, text, c["voice"], c["rate"], sgap, gap, c["limit"], out_dir, base, fmt, c["workers"], c["trim"], job.prog, job.cancel, None, pitch=c["pitch"], link=c["link"])
+            out, msg = jobs.run_text(job.engine, text, c["voice"], c["rate"], sgap, gap, c["limit"], out_dir, base, fmt, c["workers"], c["trim"], job.prog, job.cancel, None, pitch=c["pitch"], link=c["link"], voice_fx=local_vfx)
             job.done(out, msg)
             if to_edit and out and os.path.isfile(out):
-                job.call(lambda: self.send_to_edit(out))
+                job.call(lambda: self.send_to_edit(out, source_gain=projects.db_to_vol(db_s), gain=projects.db_to_vol(db_t)))
         self.launch("text", "Đọc văn bản", fn, ST_TEXT, need_engine=True, start_text="Đang chuẩn bị đọc…")
 
     # ------------------------------------------------------------ muc 2: SRT + project
@@ -2399,6 +2402,8 @@ class App(tk.Tk):
         c = self.common()
         o = dict(limit=c["limit"], trim=c["trim"], workers=c["workers"], max_speed=1.0, min_gap=0.0,
                  fmt=(self.v_fmt.get() or "mp3"), pitch=c["pitch"], link=c["link"])
+        o["capcut_output"] = mode in ("insert", "new")
+        o["voice_fx"], native_vfx = voicefx.for_output(self.vfx_items, c["vfx"], capcut=o["capcut_output"])
         o["clips"] = mode in ("insert", "new") and bool(self.v_split.get())
         if mode == "edit":
             o["mix_fmt"] = "wav"  # Consistent cue timing; speed/pitch baked by the existing voice engine.
@@ -2503,7 +2508,7 @@ class App(tk.Tk):
                 job.prog(99, "Đang chèn vào project CapCut…")
                 if mode == "insert":
                     rep = {}
-                    projects.insert_audio(proj, pieces, appinfo.TRACK, srt_norm, subs, job.log, sub_style, vfx=c.get("vfx"), tvol=vol_t, svol=vol_s, issues=issues, stats=rep, vspeed=vs if vs != 1.0 else None)
+                    projects.insert_audio(proj, pieces, appinfo.TRACK, srt_norm, subs, job.log, sub_style, vfx=native_vfx, tvol=vol_t, svol=vol_s, issues=issues, stats=rep, vspeed=vs if vs != 1.0 else None)
                     msg += "\nĐã chèn vào project '%s'. Mở CapCut → project này → thấy track '%s'. KHÔNG xóa thư mục: %s" % (proj["name"], appinfo.TRACK, r["dir"])
                     if rep.get("tracks"):
                         msg += "\nProject đã có giọng/phụ đề chèn lần trước → đã THAY bằng bản mới (%d track cũ được bỏ), không bị ghi 2 lần." % rep["tracks"]
@@ -2511,7 +2516,7 @@ class App(tk.Tk):
                     if o["clips"]:
                         msg += "\nVideo chưa bị đụng tới. Nếu có câu đọc đè lên nhau và muốn video khớp lời đọc: đóng CapCut rồi bấm 🎯 Tự Căn Chỉnh Audio (mục 4)."
                 else:
-                    pth = projects.create_project(drafts, srt_name + " TTS", pieces, srt_norm, subs, log=job.log, sub=sub_style, vfx=c.get("vfx"), tvol=vol_t, issues=issues)
+                    pth = projects.create_project(drafts, srt_name + " TTS", pieces, srt_norm, subs, log=job.log, sub=sub_style, vfx=native_vfx, tvol=vol_t, issues=issues)
                     msg += "\nĐã tạo project mới: %s. KHÔNG xóa thư mục: %s" % (os.path.basename(pth), r["dir"])
             if mode == "edit":
                 timing = r["local"]
@@ -2527,8 +2532,12 @@ class App(tk.Tk):
                     msg += "\nTốc độ video %.2fx %s." % (vs, "đã nằm trong hình đã căn" if timing["stretched"] else "đặt trên clip trong Edit (sửa lại được ở ô Tốc độ của clip)")
                 if timing["pushed"]:
                     msg += "\n⚠ %d câu phải lùi thêm do chạm giới hạn làm chậm." % timing["pushed"]
-            if mode in ("none", "edit") and c.get("vfx"):
-                msg += "\n(Hiệu ứng giọng chỉ áp khi chèn vào project CapCut — file audio này là giọng gốc.)"
+            if o["voice_fx"]:
+                msg += "\nĐã áp bộ lọc Ngọt ngào cục bộ lên file giọng."
+            if mode not in ("insert", "new") and any(not voicefx.is_sweet(next((it for it in self.vfx_items if it["key"] == key), None)) for key in c["vfx"]):
+                msg += "\nHiệu ứng CapCut khác chỉ áp khi mở project CapCut."
+            if mode == "edit":
+                msg += "\nTốc độ giọng %.2f× đã áp trước khi căn lời, không bị áp lần hai trong Edit." % spd
             if st["failed"]:
                 msg += "\n⚠ %d câu lỗi (xem bao_cao.txt)." % st["failed"]
             if st["over"]:

@@ -718,8 +718,8 @@ class Page(tk.Frame):
         self.checkpoint()
         if fresh:
             self.p["audio"]=[a for a in self.p["audio"] if a.get("role")!="voice"];self.p["layers"]=[l for l in self.p["layers"] if not core.is_sub_line(l)]
-        if source_gain is not None:self.p["source_gain"]=core.clamp(source_gain,0,2)
-        self.p["audio"].append(dict(kind="audio",path=path,start=start,end=start+info["dur"],raw=info["dur"],gain=core.clamp(gain,0,2),speed=1.,pitch=False,role="voice",label=Path(path).name))
+        if source_gain is not None:self.p["source_gain"]=core.clamp(source_gain,0,core.VOICE_GAIN_MAX)
+        self.p["audio"].append(dict(kind="audio",path=path,start=start,end=start+info["dur"],raw=info["dur"],gain=core.clamp(gain,0,core.VOICE_GAIN_MAX),speed=1.,pitch=False,role="voice",label=Path(path).name))
         self.sel=("audio",len(self.p["audio"])-1)
         if cues:self.cue_layers(cues)
         self.refresh()
@@ -827,10 +827,10 @@ class Page(tk.Frame):
     def _mix_get(self,key):
         return self.p.get("source_gain",.25) if key=="source" else TLm.group_gain(self.p,key)
     def _mix_set(self,key,value):
-        if key=="source":self.p["source_gain"]=core.clamp(value,0,2)
+        if key=="source":self.p["source_gain"]=core.clamp(value,0,core.VOICE_GAIN_MAX)
         else:TLm.set_group_gain(self.p,key,value)
     def open_mixer(self):
-        """🎚 Âm lượng: thanh kéo riêng cho tiếng video gốc, giọng TTS / review, nhạc nền, âm thanh khác (0–200%). Đổi là nghe ngay khi đang phát."""
+        """🎚 Âm lượng: thanh kéo riêng cho tiếng video gốc, giọng TTS / review, nhạc nền, âm thanh khác (đến 630% với tiếng gốc và giọng đọc). Đổi là nghe ngay khi đang phát."""
         if self._export_lock():return
         old=getattr(self,"_mixer",None)
         if old is not None:
@@ -853,7 +853,7 @@ class Page(tk.Frame):
                 x=round(float(v));lab.configure(text=f"{x}%");self._mix_set(key,x/100)
                 if state["job"]:self.after_cancel(state["job"])
                 state["job"]=self.after(300,restart)
-            sc=T.SeekBar(top,from_=0,to=200,variable=var,command=change,length=230,height=28)
+            sc=T.SeekBar(top,from_=0,to=round(100 * core.VOICE_GAIN_MAX) if key in ("source","voice") else 200,variable=var,command=change,length=230,height=28)
             sc.grid(row=n,column=1,padx=4,pady=5);lab.grid(row=n,column=2,padx=(4,14),pady=5)
             if cur is None:sc.state(["disabled"])
             sc.bind("<ButtonRelease-1>",lambda e:state.update(cp=False),add="+")
@@ -1003,7 +1003,7 @@ class Page(tk.Frame):
         self.message.set(f"Đã thêm {count} đoạn mờ"+(f" và đặt {moved} dòng phụ đề lên đó" if moved else "")+". Kéo chỉnh từng vùng hoặc bấm Hoàn tác.")
     def source_gain(self):
         if self._export_lock():return
-        f=edit_ask.ask_number(self,"Âm gốc","Âm lượng video (0 tắt; 1 nguyên gốc; tối đa 2):",self.p["source_gain"],0,2)
+        f=edit_ask.ask_number(self,"Âm gốc","Âm lượng video (0 tắt; 1 nguyên gốc; tối đa 6,3):",self.p["source_gain"],0,core.VOICE_GAIN_MAX)
         if f is not None:self.checkpoint();self.p["source_gain"]=f
     def current(self):
         return self.p[self.sel[0]][self.sel[1]] if self.sel else None
@@ -1129,7 +1129,7 @@ class Page(tk.Frame):
                         if o["font"] in core.bundled_fonts():o["font_file"]="@"+o["font"]
                 if o["kind"]=="audio":
                     speed=float(self.fields["speed"].get());gain=float(self.fields["gain"].get())
-                    if not .5<=speed<=2 or not 0<=gain<=2:raise ValueError("Tốc độ 0,5–2×; âm lượng 0–2×.")
+                    if not .5<=speed<=2 or not 0<=gain<=core.VOICE_GAIN_MAX:raise ValueError("Tốc độ 0,5–2×; âm lượng 0–6,3×.")
                     if speed!=o["speed"] and abs(b-a-o["raw"]/o["speed"])<.04:o["end"]=a+o["raw"]/speed
                     o.update(speed=speed,gain=gain,pitch=self.pitch.get())
                     st=float(str(self.fields["semitones"].get() or "0").replace(",","."))
