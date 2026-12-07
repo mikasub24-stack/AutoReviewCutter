@@ -129,7 +129,7 @@ test('nối cảnh: cảnh sau lấy KHUNG CUỐI cảnh trước, ảnh gốc c
   assert.ok(withPhoto.every(j => j.phase === 'clip'), 'có ảnh thì không tạo ảnh gốc');
   const clips = clipsOf(withPhoto);
   assert.deepEqual(clips[0].refList, [{ file: '/me.jpg' }]);
-  assert.deepEqual(clips[1].refList, [{ phase: 'clip', number: 1, part: 'lastFrame' }]);
+  assert.deepEqual(clips[1].refList, [{ phase: 'clip', number: 1, part: 'lastFrame' }, { file: '/me.jpg' }]);
   assert.deepEqual(clips[1].needs, [{ phase: 'clip', number: 1 }]);
   assert.ok(clips.every(j => j.kind === 'restore' && j.durationSeconds === 8));
   const noPhoto = P.buildJobs(c, { storyId: 'M', photo: '', accounts: 1 });
@@ -142,14 +142,14 @@ test('góc quay: cố định một góc trung cảnh; «xen kẽ» thì cứ 3 
   assert.ok(fixed.every(j => /^SHOT: the camera is completely still, locked on a tripod, keeping exactly the framing of the attached frame/m.test(j.prompt) && !/clean, clearly visible cut/.test(j.prompt)));
   const varied = clipsOf(P.buildJobs(P.options({ theme: 'mukbang_one', minutes: 5, place: 'x', camera: 'varied' }), { storyId: 'M', photo: '/p.jpg', accounts: 1 }));
   const shot = n => /^SHOT: .*$/m.exec(varied[n - 1].prompt)[0];
-  assert.match(shot(1), /keep exactly the framing of the attached frame/);
+  assert.match(shot(1), /keeping exactly the framing of the attached frame/);
   assert.match(shot(2), /completely still/);
   assert.match(shot(3), /cut in the first second to a closer, still shot of the mouth/);
-  assert.match(shot(4), /cut in the first second back to a medium shot from the front of the table/);
+  assert.match(shot(4), /cut in the first second back to the original uploaded photo framing/);
   assert.match(shot(5), /completely still/);
   assert.match(shot(6), /closer, still shot/);
   assert.ok(varied.every(j => /No zoom, no push-in, no pan, no tilt, no orbit and no handheld shake/.test(j.prompt)));
-  assert.match(varied[0].prompt, /one still shot at a time|Camera: a still, tripod-mounted camera like in a real mukbang video/);
+  assert.match(varied[0].prompt, /Camera: match the uploaded reference framing by default/);
 });
 
 test('«không lộ mặt»: chỉ hiện nửa mặt dưới, tay và món ăn; không có câu «mặt rõ»', () => {
@@ -206,10 +206,12 @@ test('chia lại truyện mukbang đang chạy: ảnh mốc mới dùng chữ mu
     for (const im of plan.images) {
       assert.match(im.prompt, /Edit the attached photo\. Keep exactly the same table/);
       assert.match(im.prompt, /Change only how much food is left/);
+      assert.match(im.prompt, /SOURCE MEAL LOCK/);
       assert.doesNotMatch(im.prompt, /already finished: |sweat|hard hat|\bwork\b|\btools?\b/i, 'không dùng chữ dọn nhà');
       assert.deepEqual(im.refList, [{ file: '/p.jpg' }]);
     }
     for (const ch of plan.changes) {
+      assert.doesNotMatch(ch.prompt, /only a consistency reference/);
       assert.ok(!ch.prompt.includes('goes on eating'), 'đầu đoạn mới không còn dòng nối cảnh trước');
       const clip = clips.find(c => c.id === ch.id);
       const im = plan.images.find(x => x.number === ch.needs[0].number);
@@ -253,4 +255,59 @@ test('Muse chặn cảnh ăn vì nội dung: thử lại bằng prompt an toàn 
   const old = P.buildJobs(P.options({ theme: 'house_in', minutes: 2, place: 'x' }), { storyId: 'H', photo: '', accounts: 1 });
   assert.match(P.safeRetryPrompt(clipsOf(old)[0].prompt, 1), /focus the whole shot on the work, the tools and the changing place/);
   assert.match(P.safeRetryPrompt(clipsOf(old)[0].prompt, 2), /tools, materials and the place change in front of the camera/);
+});
+
+test('ảnh người dùng là nguồn ưu tiên; Auto giữ một chuỗi, còn tách chủ động vẫn lấy ảnh gốc', () => {
+  const cfg = P.options({ theme: 'mukbang_feast', minutes: 5, place: 'another table', light: 'cold harsh light', personDesc: 'replacement diner' });
+  const photo = '/sample-driven-meal.png';
+  const jobs = P.buildJobs(cfg, { storyId: 'MEAL', photo, accounts: 4 });
+  assert.equal(jobs.some(j => j.phase === 'image'), false, 'ảnh có sẵn và chọn tự động: không dựng mốc độc lập');
+  const clips = clipsOf(jobs);
+  assert.match(clips[0].prompt, /SOURCE MEAL LOCK.*food, utensils, table, background, light and camera/);
+  assert.match(clips[0].prompt, /settles gently in the seated pose already shown/);
+  assert.match(clips[0].prompt, /Source photo note \(ignore if it conflicts with the photo\): another table/);
+  assert.doesNotMatch(clips[0].prompt, /cold harsh light|replacement diner|front of the table/);
+  assert.match(clips[1].prompt, /FIRST attached image is the exact starting frame.*SECOND attached image.*Do not copy its earlier portions/);
+  assert.match(clips.find(x => /drinks from the glass/.test(x.prompt)).prompt, /If the described object is absent.*natural pause/);
+  assert.match(clips.find(x => /third dish/.test(x.prompt)).prompt, /do not invent another dish to match an ordinal/);
+  const parallel = P.buildJobs({ ...cfg, parallel: 3 }, { storyId: 'MP', photo, accounts: 4 });
+  const partImages = parallel.filter(j => j.phase === 'image');
+  assert.equal(partImages.length, 2);
+  assert.ok(partImages.every(j => j.refList[0].file === photo && /SOURCE MEAL LOCK/.test(j.prompt)));
+  assert.equal(P.segmentsOf(P.options({ ...cfg, hasPhoto: true }), 4).length, 1);
+});
+
+test('ủy quyền khung đầu và khóa ảnh gốc đúng thứ tự khi hàng đợi chuẩn bị clip, luôn giữ một ảnh cho Flow', async () => {
+  const { Queue } = require('../src/queue.cjs');
+  const c = P.options({ theme: 'mukbang_one', minutes: 2 });
+  const photo = '/reference.png';
+  const jobs = P.buildJobs(c, { storyId: 'ORDER', photo });
+  const calls = [];
+  const q = new Queue({ save: async () => {}, run: async j => {
+    calls.push([...j.references]);
+    j.lastFrame = '/last-' + j.number + '.png';
+    return '/clip-' + j.number + '.mp4';
+  } });
+  await q.add(jobs);
+  await q.start('restore');
+  assert.deepEqual(calls[0], [photo]);
+  assert.deepEqual(calls[1], ['/last-1.png', photo]);
+  assert.deepEqual(calls[2], ['/last-2.png', photo]);
+  const flow = clipsOf(P.buildJobs({ ...c, provider: 'flow' }, { storyId: 'F', photo }));
+  assert.deepEqual(flow[1].refList, [{ phase: 'clip', number: 1, part: 'lastFrame' }]);
+  assert.doesNotMatch(flow[1].prompt, /only a consistency reference/);
+});
+
+test('ảnh có mặt + Không lộ mặt: không dùng ảnh toàn mặt trực tiếp làm frame đầu hoặc neo cho clip sau', () => {
+  const cfg = P.options({ theme: 'mukbang_one', minutes: 2, faceless: true });
+  const jobs = P.buildJobs(cfg, { storyId: 'PRIVATE', photo: '/portrait.png' });
+  const crop = jobs[0];
+  const clips = clipsOf(jobs);
+  assert.equal(crop.phase, 'image');
+  assert.match(crop.prompt, /MUKBANG CROP.*Keep the original visible food/);
+  assert.match(crop.prompt, /eyes are never shown/);
+  assert.deepEqual(crop.refList, [{ file: '/portrait.png' }]);
+  assert.deepEqual(clips[0].refList, [{ phase: 'image', number: 1 }]);
+  assert.deepEqual(clips[1].refList, [{ phase: 'clip', number: 1, part: 'lastFrame' }, { phase: 'image', number: 1 }]);
+  assert.ok(clips.every(j => j.refList.every(ref => !ref.file)));
 });

@@ -8,7 +8,7 @@ const { spawnSync } = require('node:child_process');
 const Geo = require('../src/maphist-geo.js');
 const Plan = require('../src/maphist-plan.js');
 const { createMapWriter } = require('../src/maphist-write.cjs');
-const { createMapService, audioPlan, videoArgs, cleanName, FPS } = require('../src/maphist-service.cjs');
+const { createMapService, artFingerprint, matchingArtFile, audioPlan, videoArgs, cleanName, FPS } = require('../src/maphist-service.cjs');
 const { fakeMapMuse } = require('./fixtures/maphist-fake-muse.cjs');
 
 const raw = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(__dirname, '../src/assets/maphist/world.json.gz'))));
@@ -841,7 +841,7 @@ test('nhân vật chibi: nối vào app — vẽ qua hàng đợi Muse từng �
   const main = fs.readFileSync(path.join(__dirname, '../src/main.cjs'), 'utf8');
   const i = main.indexOf('async function mapChibis'), fn = main.slice(i, main.indexOf('async function mapPhotos'));
   assert.match(fn, /mapPlan\.chibiCast\(\{\.\.\.raw,figure\},3\)/, 'tối đa 3 nhân vật, nhân vật chính lấy từ chủ đề');
-  assert.match(fn, /if\(await good\(have\[c\.realm\]\)\)\{urls\[c\.realm\]=await dataUrl/, 'ảnh đã vẽ thì dùng lại, không tốn thêm lượt');
+  assert.match(fn, /cached=matchingArtFile\(have\[c\.realm\],fingerprint\);\s*if\(await good\(cached\)\)\{urls\[c\.realm\]=await dataUrl/, 'ảnh đã vẽ thì dùng lại, không tốn thêm lượt');
   assert.match(fn, /if\(queue\.active\|\|starting\)\{notes\.push/, 'hàng đợi đang bận thì bỏ qua, không chặn việc dựng');
   assert.match(fn, /catch\(e\)\{\s*if\(e\.name==='AbortError'\)throw e;\s*notes\.push/, 'Muse lỗi thì ghi chú rồi làm tiếp ảnh sau');
   assert.match(fn, /signal\?\.aborted/, 'bấm Dừng được giữa lúc chờ Muse vẽ');
@@ -865,7 +865,7 @@ test('nhân vật chibi: chạy thật hàm vẽ nhân vật của app với hà
     const jobs = [], asked = [];
     const queue = { jobs, active: busy, async add(list) { for (const j of list) { asked.push(j.prompt); jobs.push({ id: 'j' + asked.length, status: 'pending', ...j }); } }, async remove(id) { const k = jobs.findIndex(j => j.id === id); if (k >= 0) jobs.splice(k, 1); } };
     const handlers = { async start() { for (const j of jobs) { if (fail) Object.assign(j, { status: 'failed', error: 'Muse từ chối' }); else { const f = path.join(out, 'muse-' + j.id + '.png'); fs.writeFileSync(f, png); Object.assign(j, { status: 'completed', output: f }); } } } };
-    const ctx = vm.createContext({ fs: fs.promises, path, settings: { output: out }, mapRuns: () => ({ r1: run }), mapFolder: (o, id) => path.join(o, 'BanDo', id), mapPlan: Plan, queue, handlers, starting: false, save: async () => { saved.push(1); }, setTimeout: (fn) => setTimeout(fn, 1), Date, Promise, Error, Object, String, Array });
+    const ctx = vm.createContext({ fs: fs.promises, path, settings: { output: out }, mapRuns: () => ({ r1: run }), mapFolder: (o, id) => path.join(o, 'BanDo', id), mapPlan: Plan, artFingerprint, matchingArtFile, queue, handlers, starting: false, save: async () => { saved.push(1); }, setTimeout: (fn) => setTimeout(fn, 1), Date, Promise, Error, Object, String, Array });
     vm.runInContext(src + '\nthis.mapChibis = mapChibis;', ctx);
     return { fn: ctx.mapChibis, asked, queue };
   };
@@ -876,13 +876,17 @@ test('nhân vật chibi: chạy thật hàm vẽ nhân vật của app với hà
   assert.match(r1.urls.Mongols, /^data:image\/png;base64,/);
   assert.equal(a.asked.length, 2, 'mỗi nhân vật đúng một lượt vẽ');
   assert.match(a.asked[0], /Genghis Khan/);
-  assert.ok(fs.existsSync(path.join(out, 'BanDo', 'r1', 'chibi-1.png')) && fs.existsSync(path.join(out, 'BanDo', 'r1', 'chibi-2.png')), 'ảnh được chép về thư mục video');
+  for (const prompt of a.asked) assert.ok(fs.existsSync(path.join(out, 'BanDo', 'r1', `chibi-${artFingerprint(prompt)}.png`)), 'ảnh được chép về thư mục video');
   assert.equal(r1.notes.length, 0);
   assert.ok(progress.some(t => /nhân vật chibi 1\/2/.test(t)), 'báo tiến độ từng nhân vật');
   assert.equal(a.queue.jobs.length, 0, 'dọn việc vẽ khỏi hàng đợi sau khi xong');
   // dựng lại: dùng ảnh đã lưu, không tốn thêm lượt vẽ
   const b = make(); const r2 = await b.fn('r1', raw);
   assert.equal(b.asked.length, 0); assert.deepEqual(Object.keys(r2.urls).sort(), ['Jin', 'Mongols']);
+  const edited = make();
+  await edited.fn('r1', { ...raw, figure: 'Ögedei Khan' });
+  assert.equal(edited.asked.length, 1, 'đổi người cùng một thế lực chỉ yêu cầu vẽ lại người tương ứng');
+  assert.match(edited.asked[0], /Ögedei Khan/);
   // hàng đợi đang bận: bỏ qua, có ghi chú, không ném lỗi
   delete run.chibis;
   const c = make({ busy: true }); const r3 = await c.fn('r1', raw);
@@ -931,7 +935,7 @@ test('ảnh thật: nối vào app — vẽ qua hàng đợi Muse, dùng lại �
   const i = main.indexOf('async function mapPhotos'), fn = main.slice(i, main.indexOf('async function runMapBuild'));
   assert.match(fn, /mapPlan\.photoCast\(script,4\)/, 'tối đa 4 ảnh');
   assert.match(fn, /script\.theme!=='cartoon'\)\{notes\.push/, 'kiểu khác không có khung cắt cảnh nên không tốn lượt vẽ');
-  assert.match(fn, /old\.title===c\.title&&await good\(old\.file\)/, 'ảnh đã vẽ cho đúng giai đoạn đó thì dùng lại, đổi kịch bản thì vẽ lại');
+  assert.match(fn, /cached=matchingArtFile\(have\[key\],fingerprint\);\s*if\(await good\(cached\)\)/, 'ảnh đã vẽ cho đúng giai đoạn đó thì dùng lại, đổi kịch bản thì vẽ lại');
   assert.match(fn, /if\(queue\.active\|\|starting\)\{notes\.push/, 'hàng đợi đang bận thì bỏ qua, không chặn việc dựng');
   assert.match(fn, /catch\(e\)\{\s*if\(e\.name==='AbortError'\)throw e;\s*notes\.push/, 'Muse lỗi thì ghi chú rồi làm tiếp ảnh sau');
   assert.match(fn, /signal\?\.aborted/);
@@ -958,7 +962,7 @@ test('ảnh thật: chạy thật hàm vẽ ảnh của app với hàng đợi g
     const jobs = [], asked = [];
     const queue = { jobs, active: busy, async add(list) { for (const j of list) { asked.push(j.prompt); jobs.push({ id: 'j' + asked.length, status: 'pending', ...j }); } }, async remove(id) { const k = jobs.findIndex(j => j.id === id); if (k >= 0) jobs.splice(k, 1); } };
     const handlers = { async start() { for (const j of jobs) { if (fail) Object.assign(j, { status: 'failed', error: 'Muse từ chối' }); else { const f = path.join(out, 'muse-' + j.id + '.png'); fs.writeFileSync(f, png); Object.assign(j, { status: 'completed', output: f }); } } } };
-    const ctx = vm.createContext({ fs: fs.promises, path, settings: { output: out }, mapRuns: () => ({ r1: run }), mapFolder: (o, id) => path.join(o, 'BanDo', id), mapPlan: Plan, ensureMapGeo: async () => geo, queue, handlers, starting: false, save: async () => {}, setTimeout: (fn) => setTimeout(fn, 1), Date, Promise, Error, Object, String, Array });
+    const ctx = vm.createContext({ fs: fs.promises, path, settings: { output: out }, mapRuns: () => ({ r1: run }), mapFolder: (o, id) => path.join(o, 'BanDo', id), mapPlan: Plan, artFingerprint, matchingArtFile, ensureMapGeo: async () => geo, queue, handlers, starting: false, save: async () => {}, setTimeout: (fn) => setTimeout(fn, 1), Date, Promise, Error, Object, String, Array });
     vm.runInContext(src + '\nthis.mapPhotos = mapPhotos;', ctx);
     return { fn: ctx.mapPhotos, asked, queue };
   };
@@ -969,16 +973,17 @@ test('ảnh thật: chạy thật hàm vẽ ảnh của app với hàng đợi g
   assert.match(Object.values(r1.urls)[0], /^data:image\/png;base64,/);
   assert.equal(a.asked.length, want.length, 'mỗi ảnh đúng một lượt vẽ');
   assert.match(a.asked[0], /realistic/); assert.match(a.asked[0], /21:9/, 'video ngang xin khung rộng');
-  for (let k = 1; k <= want.length; k++) assert.ok(fs.existsSync(path.join(out, 'BanDo', 'r1', `anh-that-${k}.png`)), 'ảnh được chép về thư mục video');
+  for (const prompt of a.asked) assert.ok(fs.existsSync(path.join(out, 'BanDo', 'r1', `anh-that-${artFingerprint(prompt)}.png`)), 'ảnh được chép về thư mục video');
   assert.equal(r1.notes.length, 0);
   assert.ok(progress.some(t => new RegExp(`ảnh thật 1/${want.length}`).test(t)), 'báo tiến độ từng ảnh');
   assert.equal(a.queue.jobs.length, 0, 'dọn việc vẽ khỏi hàng đợi sau khi xong');
   // dựng lại: dùng ảnh đã lưu, không tốn thêm lượt vẽ
   const b = make(); const r2 = await b.fn('r1', copy(sample));
   assert.equal(b.asked.length, 0); assert.equal(Object.keys(r2.urls).length, want.length);
-  // kịch bản đổi tiêu đề một giai đoạn: chỉ vẽ lại ảnh của giai đoạn đó
-  run.photoFiles[String(want[0].era)].title = 'tiêu đề cũ';
-  const b2 = make(); await b2.fn('r1', copy(sample));
+  // Đổi mốc trong kịch bản nhưng giữ nguyên tiêu đề: vẽ lại đúng ảnh.
+  const changed = copy(sample);
+  changed.eras[want[0].era].year += 1;
+  const b2 = make(); await b2.fn('r1', changed);
   assert.equal(b2.asked.length, 1, 'chỉ vẽ lại giai đoạn đã đổi');
   // video dọc: lời nhắc xin khung 4:3
   delete run.photoFiles; run.aspect = '9:16';
@@ -1265,3 +1270,17 @@ exec ffmpeg "$@"
     } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   });
 }
+
+test('map artwork reuses only identical visual directions, not an old era image with the same title', () => {
+  const { artFingerprint, matchingArtFile } = require('../src/maphist-service.cjs');
+  const pointed = { title: 'A port', year: 1200, place: 'Example bay', scene: 'A market opens.' };
+  const key = (p, aspect = '16:9') => artFingerprint(Plan.photoPrompt(p, { aspect }));
+  const entry = { file: 'anh-that-original.png', fingerprint: key(pointed) };
+  assert.equal(matchingArtFile(entry, key({ ...pointed })), entry.file);
+  assert.equal(matchingArtFile(entry, key({ ...pointed, year: 1260 })), '');
+  assert.equal(matchingArtFile(entry, key({ ...pointed, scene: 'A tidal flood reaches the harbor.' })), '');
+  assert.equal(matchingArtFile(entry, key(pointed, '9:16')), '');
+  assert.equal(matchingArtFile({ file: entry.file, title: pointed.title }, key(pointed)), '', 'không có bằng chứng ảnh cũ đúng với cảnh hiện tại');
+  const chibi = { realm: 'Court', year: 1200, who: 'First sovereign' };
+  assert.notEqual(artFingerprint(Plan.chibiPrompt(chibi)), artFingerprint(Plan.chibiPrompt({ ...chibi, who: 'Second sovereign' })));
+});

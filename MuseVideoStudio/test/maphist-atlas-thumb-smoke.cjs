@@ -67,6 +67,11 @@ const http = require('http'), fs = require('fs/promises'), zlib = require('zlib'
     expansion.eras[1].realms[0].regions=['Cambodia','Thailand','Laos','Vietnam','Myanmar'];
     const expanding=await shoot(expansion,'empire',true,0,'zoom');
     const mapDetail=await shoot(expansion,'empire',false,0,'zoom');
+    const expandingAgain=await shoot(expansion,'empire',true,1,'zoom');
+    assert.equal(expandingAgain.style,'zoom');
+    assert.ok(diff(expanding.sig,expandingAgain.sig)>5,'zoom regeneration must really change the composition');
+    assert.ok(expandingAgain.pointers>=2,'zoom regeneration must keep long distinct pointers with a left portrait');
+    assert.ok(expandingAgain.guards>=2,'zoom regeneration must keep the figures visible');
     assert.ok(expanding.pointers>=2, 'the cover with portrait needs at least two separate arrows; got '+expanding.pointers);
     assert.ok(expanding.guards>=2, 'historical figures should be visible');
     assert.equal(noFace.pointers,1);

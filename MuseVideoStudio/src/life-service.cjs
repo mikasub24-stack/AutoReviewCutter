@@ -87,8 +87,10 @@ function createLifeService({ getSettings = () => ({}), voice = null, ensureAllow
     const config = Plan.options(input);
     const { script, issues } = Plan.normalizeScript(rawScript);
     if (!script.scenes.length) throw Error('Kịch bản chưa có cảnh nào để dựng.');
-    if (config.music && !MUSIC_EXT.includes(path.extname(config.music).toLowerCase())) throw Error(`Nhạc nền phải là ${MUSIC_EXT.join(', ')}.`);
-    if (config.music) await fs.access(config.music).catch(() => { throw Error('Không mở được file nhạc nền. Chọn lại file nhạc.'); });
+    // 0% tắt nhạc chứ không bỏ chọn bài: không mở file nhạc khi xuất ở mức này.
+    const music = config.musicVolume > 0 ? config.music : '';
+    if (music && !MUSIC_EXT.includes(path.extname(music).toLowerCase())) throw Error(`Nhạc nền phải là ${MUSIC_EXT.join(', ')}.`);
+    if (music) await fs.access(music).catch(() => { throw Error('Không mở được file nhạc nền. Chọn lại file nhạc.'); });
     controller = new AbortController();
     const signal = controller.signal;
     Object.assign(state, { busy: true, phase: 'prepare', progress: 'Đang chuẩn bị…', done: 0, total: 0, error: '', runId, preview: '', previewAt: 0 });
@@ -157,7 +159,7 @@ function createLifeService({ getSettings = () => ({}), voice = null, ensureAllow
         sfx = path.join(temp,'khong-gian-va-tieng-dong.wav');
         await fs.writeFile(sfx, Sfx.synth(filmCues(timeline), timeline.total, {rate:16000}));
       }
-      const audio = audioPlan({ voices: (film ? voices.some(v=>v.file) : full) ? voices : [], music: config.music, musicVolume: config.musicVolume, total: timeline.total, introEnd: timeline.introEnd, outroSeconds: film ? 0 : OUTRO, firstInput: 1, sfx });
+      const audio = audioPlan({ voices: (film ? voices.some(v=>v.file) : full) ? voices : [], music, musicVolume: config.musicVolume, total: timeline.total, introEnd: timeline.introEnd, outroSeconds: film ? 0 : OUTRO, firstInput: 1, sfx });
       if (audio.hasAudio) {
         const args = ['-hide_banner', '-loglevel', 'error', '-nostdin', '-y', '-i', silent];
         for (const group of audio.inputs) args.push(...group);

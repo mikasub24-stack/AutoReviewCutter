@@ -323,6 +323,7 @@ const http = require('http'), fs = require('fs/promises'), path = require('path'
     await page.selectOption('#restoreAspect', '16:9');
     await page.selectOption('#restoreMinutes', '10');
 
+    if (await page.locator('#restorePhotoClear').isVisible()) await page.click('#restorePhotoClear'); // ảnh nhà của bài trước không làm tham chiếu cho bữa ăn nhập chữ
     // Mukbang: chọn là tự đặt 5 phút (bàn tiệc 8 phút), người luôn có, mặc định cố định một góc; nhãn góc quay và nhãn mô tả đổi theo bữa ăn.
     await page.evaluate(() => { document.getElementById('restoreMore').open = true; });
     await page.click('#restoreTheme [data-theme="mukbang_one"]');
@@ -355,6 +356,20 @@ const http = require('http'), fs = require('fs/promises'), path = require('path'
     assert.equal(mk.meta.name, 'Ăn phở bò');
     assert.match(mk.idBase, /^An-pho-bo/);
     assert.equal(mk.meta.theme, 'mukbang_one');
+    await page.click('#restorePhoto');
+    await page.waitForFunction(() => /Ảnh đã chọn là mẫu chính/.test(document.getElementById('restoreCount').textContent));
+    await page.selectOption('#restoreParallel', 'auto');
+    const beforeMealRef = (await calls('restoreCreate')).length;
+    await page.click('#restoreCreate');
+    await page.waitForFunction(n => window.calls.filter(c => c.name === 'restoreCreate').length > n, beforeMealRef);
+    const mr = (await calls('restoreCreate')).at(-1).data;
+    assert.equal(mr.meta.parallel, 1, 'ảnh tham chiếu + tự động khóa thành một chuỗi; main không tách');
+    assert.deepEqual(mr.meta.seams, []);
+    assert.equal(mr.jobs[0].phase, 'clip');
+    assert.match(mr.jobs[0].prompt, /^SOURCE MEAL LOCK:/m);
+    assert.deepEqual(mr.jobs[0].refList, [{ file: 'C:\\Refs\\nha.jpg' }]);
+    assert.deepEqual(mr.jobs[1].refList, [{ phase: 'clip', number: 1, part: 'lastFrame' }, { file: 'C:\\Refs\\nha.jpg' }]);
+    await page.click('#restorePhotoClear');
     await page.evaluate(() => { window.s.jobs.length = 0; window.s.restore.stories = {}; window.push(); });
     await page.click('#restoreTheme [data-theme="house_full"]');
     await page.selectOption('#restoreMinutes', '10');

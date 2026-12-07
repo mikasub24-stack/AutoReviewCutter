@@ -414,7 +414,7 @@ test('dựng video truyện: giọng đọc đặt đúng giây trong từng c�
   assert.ok(info.streams.some(s => s.codec_type === 'audio'));
   // quãng lặng đầu cảnh 2 (đúng LEAD) rồi tới lời: kiểm bằng silencedetect trên kênh tiếng khi không có nhạc
   const quiet = createLifeService({ getSettings: () => ({ ffmpeg: 'ffmpeg' }), voice: fakeVoice(2), renderFrames: fakeFrames() });
-  const r2 = await quiet.make({ runId: 'q', dir: path.join(dir, 'q'), name: 'Khong nhac', config: { voice: 'v' }, script: smallStory() });
+  const r2 = await quiet.make({ runId: 'q', dir: path.join(dir, 'q'), name: 'Khong nhac', config: { voice: 'v', music: path.join(dir, 'moved-away.mp3'), musicVolume: 0 }, script: smallStory() });
   const sd = spawnSync('ffmpeg', ['-i', r2.output, '-af', 'silencedetect=noise=-40dB:d=0.3', '-f', 'null', '-'], { encoding: 'utf8' }).stderr;
   const starts = [...sd.matchAll(/silence_start: ([\d.]+)/g)].map(m => Number(m[1]));
   const lead = Plan.LEAD, scene = Plan.LEAD + 2 + Plan.TAIL;

@@ -5,6 +5,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const zlib = require('node:zlib');
 const { spawn } = require('node:child_process');
+const { createHash } = require('node:crypto');
 const Geo = require('./maphist-geo.js');
 const Plan = require('./maphist-plan.js');
 const { checkTools } = require('./merge.cjs');
@@ -15,6 +16,11 @@ const MUSIC_EXT = ['.mp3', '.wav', '.m4a', '.aac', '.ogg', '.flac'];
 const WORLD_FILE = path.join(__dirname, 'assets', 'maphist', 'world.json.gz');
 const cleanName = (name, fallback = 'Ban-do-lich-su') => String(name || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').replace(/[^\w-]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || fallback;
 const num = n => (Math.round(n * 1000) / 1000).toString();
+// Match the actual art instruction, not a realm/title that can survive edits.
+// The fingerprint is also in the filename so reordered entries cannot overwrite each other.
+const artFingerprint = prompt => createHash('sha256').update(prompt).digest('hex').slice(0, 24);
+const matchingArtFile = (entry, fingerprint) => entry?.fingerprint === fingerprint && typeof entry.file === 'string' ? entry.file : '';
+
 
 // Chạy ffmpeg; `feed(stdin)` đẩy dữ liệu vào đầu vào (khung hình). Dừng được ngay khi bấm Dừng.
 function run(file, args, { signal, timeout = 3 * 3600000, feed = null } = {}) {
@@ -299,4 +305,4 @@ function createMapService({ getSettings = () => ({}), voice = null, ensureAllowe
   return { make, thumbnail, cancel, status, geo, raw, speak, get busy() { return state.busy; } };
 }
 
-module.exports = { createMapService, audioPlan, videoArgs, writeChunk, cleanName, run, num, FPS, MUSIC_EXT, WORLD_FILE };
+module.exports = { createMapService, artFingerprint, matchingArtFile, audioPlan, videoArgs, writeChunk, cleanName, run, num, FPS, MUSIC_EXT, WORLD_FILE };

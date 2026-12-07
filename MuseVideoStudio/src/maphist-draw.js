@@ -50,6 +50,15 @@
     return out.sort((a,b)=>b.added.length-a.added.length||a.i-b.i);
   }
 
+  // Keep annotations wholly on the map side, even when the portrait moves.
+  function campaignMapBounds(width, height, { portrait = false, portraitLeft = false, guards = false, expansion = false } = {}) {
+    const left = width * (guards ? .035 : .034);
+    const right = width * (portrait ? (guards ? (expansion ? .59 : .53) : .644) : (guards ? .93 : .952));
+    return { left: portrait && portraitLeft ? width - right : left,
+      right: portrait && portraitLeft ? width - left : right,
+      top: height * .055, bottom: height * (guards ? .60 : .685) };
+  }
+
   function growthPointers(anchors, {left,right,top,bottom}, height) {
     const distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
     const minGap=height*.174, minLength=height*.262;
@@ -2259,8 +2268,11 @@
       let {i,main,focal}=cands[Math.floor(v/2)%Math.min(cands.length,3)];
       let expansion=[];
       if(highlightGrowth&&['empire','dynasty','country'].includes(tl.kind)){
-        for(const item of thumbnailGrowth(eras)){
-          const leftEdge=W2*.034,rightEdge=W2*(portrait?.644:.952),top=H2*.055,bottom=H2*.685;
+        const candidates=thumbnailGrowth(eras);
+        const offset=Math.floor(v/2)%Math.max(1,Math.min(candidates.length,3));
+        for(const item of [...candidates.slice(offset),...candidates.slice(0,offset)]){
+          const bounds=campaignMapBounds(W2,H2,{portrait:Boolean(portrait),portraitLeft:left});
+          const {left:leftEdge,right:rightEdge,top,bottom}=bounds;
           const atX=(leftEdge+rightEdge)/2, atY=(top+bottom)/2;
           const significant=coreKeys(item.added).filter(k=>centroidOf(k)).sort((a,b)=>{
             const size=k=>{const u=geo.units.get(k),b=u?.bb;return b?(b[2]-b[0])*(b[3]-b[1]):0;};return size(b)-size(a);
@@ -2269,7 +2281,7 @@
           const base=Plan.stateAt(tl,stillTime(item.i)).cam;
           const next=fitCam(base,significant,atX,atY,(rightEdge-leftEdge)*.81,(bottom-top)*.72,3.8,6);
           const pr=projector(next);
-          const arrows=growthPointers(significant.map(k=>({key:k,p:pr.P(...centroidOf(k))})),{left:leftEdge,right:rightEdge,top,bottom},H2);
+          const arrows=growthPointers(significant.map(k=>({key:k,p:pr.P(...centroidOf(k))})),bounds,H2);
           if(arrows.length>=2){i=item.i;main=item.realm;expansion=arrows;expansion.cam=next;break;}
         }
       }
@@ -2318,7 +2330,7 @@
       if(highlightGrowth && ['war','empire','dynasty'].includes(tl.kind)){
         const regions=(eras[i]?.realms||[]).slice().sort((a,b)=>(b.units?.length||0)-(a.units?.length||0));
         const units=[...new Set(regions.slice(0,2).flatMap(r=>coreKeys(r.units||[])))].slice(0,24);
-        const bounds={left:W2*.035,right:W2*(portrait?(expansion.length?.59:.53):.93),top:H2*.055,bottom:H2*.60};
+        const bounds=campaignMapBounds(W2,H2,{portrait:Boolean(portrait),portraitLeft:left,guards:true,expansion:Boolean(expansion.length)});
         thumbnailGuards(c,pr,units,expansion.length?expansion:[{a:pointerStart,p:storyPin}],main.color||'#af6351');
       }
       // chân dung bên phải (viền mờ dần để hòa vào bản đồ) hoặc mặt hoạt hình của thế lực chính
@@ -2517,7 +2529,7 @@
       const kind = tl && tl.kind, n = Math.max(0, Math.floor(Number(opts.variant) || 0));
       if(tl?.thumbStyle==='zoom'){
         const routeMode=['migration','trade','journey'].includes(tl.storyMode);
-        if(!routeMode && CAMPAIGN.includes(kind) && drawCampaign(opts.portrait,0,true))return 'zoom';
+        if(!routeMode && CAMPAIGN.includes(kind) && drawCampaign(opts.portrait,n,true))return 'zoom';
         if(drawAtlas(opts.portrait,n))return 'atlas';
       }
       if(tl?.thumbStyle==='atlas' && drawAtlas(opts.portrait,n))return 'atlas';
@@ -2531,5 +2543,5 @@
     }
     return { setTimeline, setChibis, setPhotos, drawFrame, drawStill, drawThumbnail, stillTime, stats, projector, moodOf: (r, idx) => reaction(r, idx), profile: p => { profile = p; }, get timeline() { return tl; } };
   }
-  return { create, FONT: SERIF, GROW, FINE_SPAN, pigment, titleLayout, cutBackground, atlasRouteFit, thumbnailGrowth, growthPointers };
+  return { create, FONT: SERIF, GROW, FINE_SPAN, pigment, titleLayout, cutBackground, atlasRouteFit, thumbnailGrowth, growthPointers, campaignMapBounds };
 });

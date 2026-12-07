@@ -88,9 +88,12 @@ function sampleScript() {
     assert.deepEqual(await workers.locator('option').evaluateAll(x=>x.slice(-2).map(v=>v.value)),['12','16']);
     await workers.selectOption('16', {force:true});
     await page.locator('#lifeStyle').selectOption('clear');
+    await page.locator('#lifeMusicVol').evaluate(el => { el.value = '0'; el.dispatchEvent(new Event('input', { bubbles: true })); });
     await page.locator('#lifeRuns button:has-text("Dựng lại")').click();
     assert.equal((await calls('lifeRender')).at(-1).data.workers,16);
     assert.equal((await calls('lifeRender')).at(-1).data.style,'clear');
+    assert.equal((await calls('lifeRender')).at(-1).data.musicVolume, 0, '0% phải tắt nhạc, không quay về 18%');
+    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('museStudio.life')).musicVolume), 0, 'lưu đúng 0% cho lần mở app sau');
 
     assert.equal(await page.locator('#lifeRuns .lifeThumbs').count(), 0, 'chưa vẽ thì chưa có thư viện ảnh bìa');
     const make = page.locator('#lifeRuns button:has-text("Tạo 3 ảnh bìa")');

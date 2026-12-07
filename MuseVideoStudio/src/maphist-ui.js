@@ -50,7 +50,7 @@
     ru: 'Lời đọc và chữ trên video bằng tiếng Nga (làm cho khán giả nói tiếng Nga). Cần có mạng lúc đọc.',
   };
   const tempo = () => Math.min(1.2, Math.max(0.8, Number($('mapTempo').value) || 1));
-  const musicVolume = () => Math.min(0.6, Math.max(0, Number($('mapMusicVol').value) || 0.2));
+  const musicVolume = () => Plan.options({ musicVolume: $('mapMusicVol').value }).musicVolume;
   const workers = () => Math.min(16, Math.max(0, Math.round(Number($('mapWorkers').value) || 0)));
   const config = () => Plan.options({ topic: $('mapTopic').value, category: FORMATS[activeFormat()].kind, country: $('mapCountry').value, minutes: $('mapMinutes').value, language: lang(), theme: $('mapTheme').value, storyMode: $('mapStoryMode').value, aspect: $('mapAspect').value, chibi: $('mapChibi').value, photos: $('mapPhotos').value });
   function renderCount() {

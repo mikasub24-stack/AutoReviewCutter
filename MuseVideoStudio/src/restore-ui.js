@@ -37,7 +37,7 @@
   // ---- cấu hình đang chọn
   function config() {
     return P.options({
-      theme, name: $('restoreName').value, provider: $('restoreProvider').value, parallel: $('restoreParallel').value, minutes: $('restoreMinutes').value, seconds: $('restoreSecs').value, aspect: $('restoreAspect').value, camera: $('restoreCamera').value, place: $('restorePlace').value,
+      theme, hasPhoto: Boolean(photo), name: $('restoreName').value, provider: $('restoreProvider').value, parallel: $('restoreParallel').value, minutes: $('restoreMinutes').value, seconds: $('restoreSecs').value, aspect: $('restoreAspect').value, camera: $('restoreCamera').value, place: $('restorePlace').value,
       person: $('restorePerson').checked, who: $('restoreWho').value, personDesc: $('restorePersonDesc').value, light: $('restoreLight').value, anchor: $('restoreAnchor').checked, faceless: $('restoreFaceless').checked,
       customSteps: $('restoreCustom').value, lang: lang()
     });
@@ -117,6 +117,12 @@
     if (Number($('restoreMinutes').value) >= P.VERY_LONG_MINUTES) text += ' ' + tr(`⚠ ${n} cảnh nối tiếp là rất nhiều: có thể chạy cả ngày hoặc nhiều ngày, tốn khoảng ${Math.ceil(n * 12 / 1024 * 10) / 10} GB ổ đĩa (tạm tính 12 MB mỗi cảnh) và nhiều lượt tạo. Hình càng về sau càng dễ lệch; nên thử 1–3 phút trước, hoặc làm nhiều video ngắn rồi ghép.`, `⚠ ${n} chained scenes is a lot: it can run for a day or several days, uses about ${Math.ceil(n * 12 / 1024 * 10) / 10} GB of disk (roughly 12 MB per scene) and many generation credits. The picture drifts more and more; try 1–3 minutes first, or make several short videos and join them.`);
     else if (n > 30) text += ' ' + tr('Video dài: càng nhiều cảnh nối tiếp thì hình càng dễ lệch dần, nên thử 1–3 phút trước.', 'Long video: the more chained scenes, the more the picture can drift; try 1–3 minutes first.');
     const segs = P.segmentsOf(c, accountsNow()).length;
+    if (c.mealPhoto) text += ' ' + tr(
+      'Ảnh đã chọn là mẫu chính cho người, món, bàn và ánh sáng; mô tả chữ không thay chi tiết trên ảnh. Tự động dùng 1 chuỗi để bám ảnh. Chỉ chọn nhiều đoạn nếu chấp nhận có thể lệch ở chỗ nối.',
+      'Your photo is the master for the diner, food, table and light. Written notes do not replace visible details. Auto uses one chain; select multiple parts only if slight differences at joins are acceptable.');
+    if (c.mealPhoto && c.faceless) text += ' ' + tr(
+      'Không lộ mặt: tạo khung mở đầu chỉ thấy nửa mặt dưới, tay và món ăn từ ảnh đã chọn.',
+      'No face: make a lower-face, hands and food opening frame from your photo.');
     if (segs > 1) text += ' ' + tr(`Chạy song song ${segs} đoạn trên ${segs} ${flow ? 'luồng Flow' : 'tài khoản'} (mỗi đoạn khoảng ${Math.ceil(n / segs)} cảnh nối tiếp), nhanh hơn khoảng ${segs} lần. Chỗ nối giữa các đoạn dựng từ ảnh mốc ${flow ? 'Flow' : 'Muse'} tạo nên nhà và người ở chỗ nối có thể hơi khác một chút (tool làm mờ nhẹ chỗ nối). Chọn «1 chuỗi» nếu cần đồng nhất tuyệt đối.`,
       `Runs ${segs} parts in parallel on ${segs} ${flow ? 'Flow lanes' : 'accounts'} (about ${Math.ceil(n / segs)} chained scenes each), roughly ${segs}× faster. The joins between parts are built from key images made by ${flow ? 'Flow' : 'Muse'}, so the house and the person can look slightly different at a join (the tool fades the join). Choose “1 chain” if you need perfect consistency.`);
     else if (!flow && accountsNow() > 1 && n >= P.MIN_SEGMENT * 2) text += ' ' + tr('Đang chạy 1 chuỗi nên chỉ dùng 1 tài khoản mỗi lần: rất chậm với video dài.', 'Running a single chain, so only one account is used at a time: very slow for long videos.');
@@ -159,7 +165,7 @@
     const jobs = P.buildJobs(c, { storyId: 'x', photo, accounts });
     $('restoreCreate').disabled = true;
     try {
-      const result = await call('restoreCreate', { jobs, idBase: P.storyIdBase(c), meta: { name: P.videoTitle(c), provider: c.provider, parallel: c.parallel, aspect: c.aspect, music, seams: P.seamsOf(c, accounts), auto: $('restoreAuto').checked, theme } });
+      const result = await call('restoreCreate', { jobs, idBase: P.storyIdBase(c), meta: { name: P.videoTitle(c), provider: c.provider, parallel: c.parallel || (c.mealPhoto ? 1 : 0), aspect: c.aspect, music, seams: P.seamsOf(c, accounts), auto: $('restoreAuto').checked, theme } });
       if (result) {
         toast(result.startError
           ? tr('Đã thêm các cảnh nhưng chưa chạy được: ', 'Scenes added but could not start: ') + result.startError
@@ -403,8 +409,8 @@
     $('flowOpen').disabled = true;
     try { const fresh = await call('flowOpen'); if (fresh) render(fresh); } catch (e) { toast(String((e && e.message) || e)); } finally { renderFlowHint(); }
   };
-  $('restorePhoto').onclick = async () => { const list = await call('images', { multiple: false }); if (list && list[0]) { photo = list[0]; renderPhoto(); } };
-  $('restorePhotoClear').onclick = () => { photo = ''; renderPhoto(); };
+  $('restorePhoto').onclick = async () => { const list = await call('images', { multiple: false }); if (list && list[0]) { photo = list[0]; renderPhoto(); renderCount(); } };
+  $('restorePhotoClear').onclick = () => { photo = ''; renderPhoto(); renderCount(); };
   $('restoreMusic').onclick = async () => { const file = await call('chooseMusic'); if (file) { music = file; renderMusic(); } };
   $('restoreMusicClear').onclick = () => { music = ''; renderMusic(); };
   $('restoreKey').onclick = () => $('licenseDialog').showModal();

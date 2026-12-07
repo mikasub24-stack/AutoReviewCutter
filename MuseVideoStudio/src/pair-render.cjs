@@ -23,8 +23,10 @@ const align = seconds => frames(seconds) / FPS;
 
 // Độ dài một mốc: hết clip dài hơn, và đủ chỗ cho giọng đọc (giữ khung cuối nếu giọng dài hơn clip).
 function beatLength(clipSeconds, voiceSeconds) {
-  const voice = Number(voiceSeconds) > 0 ? Number(voiceSeconds) + LEAD + TAIL : 0;
-  return align(Math.min(24, Math.max(2, Number(clipSeconds) || 0, voice)));
+  const spoken = Number(voiceSeconds), clip = Number(clipSeconds);
+  const voice = Number.isFinite(spoken) && spoken > 0 ? spoken + LEAD + TAIL : 0;
+  // Không chặn 24 giây: audio -t sẽ cắt giữa câu nếu lời đọc dài hơn mức đó.
+  return align(Math.max(2, Number.isFinite(clip) ? clip : 0, voice));
 }
 const introLength = voiceSeconds => align(Math.max(INTRO_MIN, Number(voiceSeconds) > 0 ? Number(voiceSeconds) + 1.4 : 0));
 const outroLength = voiceSeconds => align(Math.max(OUTRO_MIN, Number(voiceSeconds) > 0 ? Number(voiceSeconds) + LEAD + OUTRO_TAIL + 0.4 : 0));

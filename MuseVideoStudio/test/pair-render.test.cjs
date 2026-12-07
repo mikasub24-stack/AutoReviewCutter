@@ -38,17 +38,33 @@ const script = {
   beats: [1, 2].map(n => ({ number: n, label: `AGE ${n * 3}`, caption: `Caption ${n}`, narration: `Narration ${n}`, leftScore: [100, 60][n - 1], rightScore: [100, 98][n - 1] }))
 };
 
-test('độ dài mốc: theo clip dài hơn, mở rộng khi giọng dài, khớp khung hình 30 fps, có giới hạn', () => {
+test('độ dài mốc: theo clip dài hơn, mở rộng khi giọng dài, khớp khung hình 30 fps, không cắt lời dài', () => {
   assert.equal(R.beatLength(8, 0), 8);
   assert.equal(R.beatLength(8, 3), 8, 'giọng ngắn hơn clip: giữ độ dài clip');
   assert.ok(Math.abs(R.beatLength(8, 9) - (9 + R.LEAD + R.TAIL)) < 1 / 30, 'giọng dài hơn clip: giữ khung cuối cho đủ lời');
   assert.equal(R.beatLength(1, 0), 2, 'tối thiểu 2 giây');
-  assert.equal(R.beatLength(8, 60), 24, 'tối đa 24 giây');
+  assert.ok(R.beatLength(8, 60) >= 60 + R.LEAD, 'giữ trọn lời dài hơn 24 giây');
+  assert.equal(R.beatLength(8, Infinity), 8, 'thời lượng không hợp lệ không kéo dài video');
   for (const v of [0, 1.234, 6.789, 11.1]) { const s = R.beatLength(8, v); assert.equal(Math.round(s * 30), s * 30, 'tròn khung ' + s); }
   assert.ok(R.introLength(0) >= 4.5);
   assert.ok(R.introLength(8) >= 9.4);
   assert.ok(R.outroLength(0) >= 8);
   assert.ok(R.outroLength(12) >= 12 + R.LEAD + 0.4);
+});
+
+test('giọng dài: FFmpeg giữ được tiếng sau mốc 24 giây, đủ khoảng lặng trước khi chuyển cảnh', opts, async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'pair-long-voice-'));
+  try {
+    const voice = path.join(dir, 'voice.wav'), out = path.join(dir, 'beat.wav');
+    ff('-f', 'lavfi', '-i', 'sine=frequency=520:sample_rate=24000:d=25', voice);
+    const total = R.beatLength(8, 25);
+    ff(...R.audioArgs({ voice, voiceLead: R.LEAD, total, out, storyMix: true }));
+    assert.ok(Math.abs(Number(probe(out).format.duration) - total) < 0.04);
+    const tail = spawnSync('ffmpeg', ['-hide_banner', '-ss', '24.5', '-i', out, '-t', '0.3', '-af', 'volumedetect', '-f', 'null', '-'], { encoding: 'utf8' });
+    assert.equal(tail.status, 0, tail.stderr);
+    const max = /max_volume: (-?[\d.]+) dB/.exec(tail.stderr);
+    assert.ok(max && Number(max[1]) > -36, 'lời cuối vẫn nghe được sau giây 24: ' + tail.stderr);
+  } finally { await fs.rm(dir, { recursive: true, force: true }); }
 });
 
 test('hiệu ứng dựng: phụ đề, thanh chạy và chốt theo nhịp hình', () => {

@@ -153,13 +153,15 @@ class Queue {
   depJob(job,n){return this.jobs.find(d=>d!==job&&d.kind===job.kind&&d.storyId===job.storyId&&(d.phase||'')===n.phase&&d.number===n.number)||null;}
   // Clip kể chuyện chuỗi: sẵn sàng khi MỌI việc cần có đã xong (và có khung cuối nếu cần); chờ khi có việc đang chạy; ngược lại bị chặn.
   chainGate(job){
-    const deps=job.needs.map(n=>({n,d:this.depJob(job,n)}));
+    const needs=new Map();
+    for(const n of [...(job.needs||[]),...(job.refList||[]).filter(r=>!r.file)])needs.set(n.phase+':'+n.number,n);
+    const deps=[...needs.values()].map(n=>({n,d:this.depJob(job,n)}));
     const ok=({n,d})=>Boolean(d&&d.status==='completed'&&d.output&&(!job.refList?.some(r=>r.phase===n.phase&&r.number===n.number&&r.part==='lastFrame')||d.lastFrame));
     if(deps.every(ok))return 'ready';
     return deps.some(({d})=>d&&d.status==='running')?'wait':'blocked';
   }
   gate(job){
-    if(job.needs?.length)return this.chainGate(job);
+    if(job.needs?.length||job.refList?.some(r=>!r.file))return this.chainGate(job);
     if(job.dependsOn!=='image')return 'ready';
     const image=this.imageOf(job);
     if(image&&image.status==='completed'&&image.output)return 'ready';
@@ -186,14 +188,14 @@ class Queue {
     if(!job.mayHaveSubmitted)delete job.lockedInput;
   }
   // Cảnh được người dùng thêm video làm tay (tự tạo ở nơi khác rồi tải lên): đánh dấu đã xong, không gửi gì tới Muse.
-  async attachManual(id,output){
+  async attachManual(id,output,{lastFrame=''}={}){
     const job=this.jobs.find(j=>j.id===id);
     if(!job||job.kind==='image'||isPhoto(job))throw Error('Chỉ thêm video cho cảnh video.');
     if(job.status==='running')throw Error('Dừng cảnh này trước khi thêm video.');
     if(job.status==='completed')throw Error('Cảnh này đã có video.');
     if(typeof output!=='string'||!output.trim())throw Error('Thiếu đường dẫn video.');
     delete job.resumeMode;delete job.avoidAccounts;delete job.wantAccount;delete job.late;
-    Object.assign(job,{status:'completed',stage:'completed',stageMessage:'Đã thêm video thủ công',progress:100,downloadProgress:null,error:'',output,outputs:[output],manual:true,finishedAt:new Date().toISOString()});
+    Object.assign(job,{status:'completed',stage:'completed',stageMessage:'Đã thêm video thủ công',progress:100,downloadProgress:null,error:'',output,outputs:[output],lastFrame,manual:true,finishedAt:new Date().toISOString()});
     await this.publish();
   }
   // Dừng RIÊNG một cảnh đang chạy mà không dừng cả hàng đợi.
@@ -344,6 +346,7 @@ class Queue {
     const job=this.jobs.find(item=>item.id===id);
     const broken=Boolean(job)&&['failed','interrupted'].includes(job.status);
     if(!job||!(broken||(job.status==='completed'&&job.output)))throw Error('Chỉ tạo lại cảnh đã hoàn thành, bị lỗi hoặc bị gián đoạn.');
+    if(this.gate(job)!=='ready')throw Error('Chưa có ảnh hoặc khung cuối cho cảnh này. Tạo xong cảnh tham chiếu trước rồi bấm Tạo lại.');
     if(broken){job.resumeMode='resubmit';job.error='';this.attachImage(job);}
     else{
       job.previousOutputs=[...new Set([...(job.previousOutputs||[]),job.output])];

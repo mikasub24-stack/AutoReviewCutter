@@ -301,6 +301,9 @@ const http = require('http'), fs = require('fs/promises'), zlib = require('zlib'
     assert.match(await trip.textContent(),/1 tuyến sẵn sàng/);
     await trip.locator('button',{hasText:'Xem thử hình'}).click();
     await page.waitForFunction(()=>document.querySelector('#mapPreviewNote').textContent.includes('Di cư'));
+    // Zero is a deliberate mute, not the default 20% music volume.
+    await page.locator('#mapMusicVol').evaluate(el => { el.value = '0'; el.dispatchEvent(new Event('input', { bubbles: true })); });
+    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('museStudio.maphist')).musicVolume), 0);
     await page.click('#mapEditBuild'); await flush();
     const saveCall = (await calls('mapSaveScript'))[0];
     assert.equal(saveCall.data.runId, 'History-of-Testland');
@@ -314,7 +317,7 @@ const http = require('http'), fs = require('fs/promises'), zlib = require('zlib'
     assert.deepEqual(saveCall.data.script.eras[1].realms[0].regions, ['Banten', 'Jakarta Raya', 'Jawa Barat']);
     assert.ok(!JSON.stringify(saveCall.data.script).includes('"units"'), 'không gửi các đơn vị tính sẵn');
     const render = (await calls('mapRender'))[0];
-    assert.deepEqual(render.data, { runId: 'History-of-Testland', voice: 'en-US-GuyNeural', tempo: 1, music: 'C:\\Music\\epic.mp3', musicVolume: 0.2, workers: 0, chibi: '1', photos: '1' });
+    assert.deepEqual(render.data, { runId: 'History-of-Testland', voice: 'en-US-GuyNeural', tempo: 1, music: 'C:\\Music\\epic.mp3', musicVolume: 0, workers: 0, chibi: '1', photos: '1' });
     await page.waitForFunction(() => !document.getElementById('mapEditor').open);
 
     // 7) Đang dựng: tiến độ phần trăm, nút Dừng dựng.

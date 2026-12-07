@@ -108,10 +108,10 @@ test('prompt: khóa đồng nhất, người vô danh, cảnh nối cảnh, ti�
   assert.match(first, /same face and facial features/);
   assert.match(first, /face is clearly visible/);
   assert.doesNotMatch(first, /continues directly from the previous clip/);
-  assert.match(next, /continues directly from the previous clip/);
+  assert.match(next, /begin with the attached frame, then only the one opening angle cut/);
   assert.match(first, /Audio: only the quiet natural sounds/);
   assert.match(first, /FAST-MOTION real-life video of a person doing the work/);
-  assert.match(first, /Never slow motion/);
+  assert.match(first, /Only repetitive strokes may be slightly condensed/);
   assert.match(first, /sharp, crisp, high-detail/);
   assert.match(first, /nothing ever changes by itself, by magic or by a cut/);
   assert.match(P.sceneBible(c), /PERSON \(the same single person/);
@@ -131,7 +131,7 @@ test('không lộ mặt: bỏ yêu cầu mặt, thêm lệnh quay từ sau lưng
   assert.match(P.baseImagePrompt(c), /seen from behind/);
 });
 
-test('góc quay: máy luôn đứng yên, không cận mặt / zoom / lia; ngoài trời cảnh rộng xa, trong nhà một góc cố định, đổi góc là cú cắt rõ; cố định thì không có dòng SHOT', () => {
+test('góc quay theo công việc: đổi một lần ở đầu bước, bám khung thật ở phần tiếp và khóa chế độ góc cố định', () => {
   const shotOf = (c, st, n, t) => P.clipPrompt(c, st, n, t).split('\n').find(l => l.startsWith('SHOT:'));
   const cabin = P.options({ theme: 'cabin', minutes: 20 }), cs = P.stepsOf(cabin);
   for (const [i, st] of cs.entries()) {
@@ -139,24 +139,28 @@ test('góc quay: máy luôn đứng yên, không cận mặt / zoom / lia; ngoà
     assert.ok(line, 'cảnh ' + (i + 1) + ' có dòng SHOT');
     assert.match(line, /never moves during a shot: no zoom, no push-in, no pull-out, no pan, no tilt, no orbit/);
     assert.match(line, /never a face close-up/);
-    if (i > 0) assert.match(line, /completely still/);
+    if (i > 0 && st.part === 1) assert.match(line, /exactly one motivated clean cut/);
+    if (st.part > 1) assert.match(line, /keep the exact composition/);
     assert.doesNotMatch(P.clipPrompt(cabin, st, i + 1, cs.length), /CLOSE-UP|face and shoulders|push-in and pull-out|moves smoothly in to|reframes ONCE|camera follows/);
   }
-  assert.match(shotOf(cabin, cs[0], 1, cs.length), /WIDE, distant shot filmed from far away/, 'ngoài trời: cảnh rộng quay xa');
+  assert.match(shotOf(cabin, cs[0], 1, cs.length), /keep the exact composition/, 'cảnh đầu giữ phối cảnh ảnh gốc');
   // Nhà đầy đủ: ngoài → vào nhà (cắt sang góc trong nhà) → ... → ra ngoài (cắt về cảnh rộng)
   const house = P.options({ theme: 'house_full', minutes: 20 }), hs = P.stepsOf(house);
   const at = n => hs.findIndex(s => s.step === n && s.part <= 1);
   const line = n => shotOf(house, hs[at(n)], at(n) + 1, hs.length);
-  assert.match(line(2), /completely still, locked on a tripod/);
-  assert.match(line(2), /keeping exactly the framing/, 'ngoài trời giữa chừng: giữ khung rộng, không đổi');
-  assert.match(line(5), /clean, clearly visible cut in the first second to the new camera angle: ONE fixed angle/, 'vào nhà: cắt sang một góc cố định trong nhà');
-  assert.match(line(6), /ONE clear, clean cut in the first second to a new fixed angle/, 'trong nhà: sang chỗ khác trong phòng thì cắt một lần');
-  assert.match(line(19), /clean, clearly visible cut in the first second to the new camera angle: a WIDE, distant shot/, 'ra ngoài: cắt về cảnh rộng');
-  assert.match(line(20), /clean, clearly visible cut in the first second to the new camera angle: ONE fixed angle/, 'xong nhà: quay bên trong nhà mới, cắt sang một góc cố định trong nhà');
-  assert.match(line(21), /clean, clearly visible cut in the first second to the new camera angle: a WIDE, distant shot/, 'rồi cắt ra toàn cảnh ngoài nhà mới');
+  assert.match(line(2), /three-quarter medium work shot/);
+  assert.match(line(5), /motivated clean cut.*ONE fixed angle.*same|motivated clean cut.*ONE fixed angle.*established doorway/, 'vào nhà giữ một điểm nối nhìn thấy được');
+  assert.match(line(6), /three-quarter medium-wide view/, 'dọn đồ thì thấy mặt sàn và đường chuyển đồ');
+  assert.match(line(12), /over-the-shoulder.*tool tip/, 'sơn thì thấy tay, con lăn và bề mặt');
+  assert.match(line(19), /WIDE, distant shot.*never a different building/, 'ra ngoài thấy lại đúng mặt tiền');
+  assert.match(line(20), /ONE fixed angle.*established doorway/, 'quay lại không gian đã hoàn thành');
+  assert.match(line(21), /WIDE, distant shot/, 'kết toàn cảnh ngoài nhà mới');
+  const close = P.clipPrompt(house, hs[at(12)], at(12) + 1, hs.length);
+  assert.doesNotMatch(close, /Do not cut to another scene|This clip continues directly/);
+  assert.match(close, /tool contact.*visible change/);
   assert.doesNotMatch(P.clipPrompt(house, hs[at(5)], at(5) + 1, hs.length), /camera follows/);
   const inside = P.options({ theme: 'house_in', minutes: 5 }), is = P.stepsOf(inside);
-  assert.match(shotOf(inside, is[0], 1, is.length), /ONE fixed angle chosen so the whole action is clearly visible/);
+  assert.match(shotOf(inside, is[0], 1, is.length), /keep the exact composition/);
   const fixed = P.options({ theme: 'cabin', minutes: 2, camera: 'fixed' });
   const prompt = P.clipPrompt(fixed, P.stepsOf(fixed)[0], 1, 15, { first: true });
   assert.doesNotMatch(prompt, /SHOT:/);
@@ -586,8 +590,8 @@ test('sinh tồn: ba nhịp xen kẽ (tua nhanh, thời gian thật, chậm tỉ
   }
   // chủ đề dọn nhà vẫn tua nhanh như trước
   const house = P.options({ theme: 'house_full', minutes: 5 }), hs = P.stepsOf(house);
-  assert.match(P.clipPrompt(house, hs[3], 4, hs.length), /FAST-MOTION real-life video[^\n]*about 6x speed/);
-  assert.match(P.clipPrompt(house, hs[3], 4, hs.length), /Pace: fast and energetic/);
+  assert.match(P.clipPrompt(house, hs[3], 4, hs.length), /FAST-MOTION real-life video[^\n]*hands and tool contact stay readable/);
+  assert.match(P.clipPrompt(house, hs[3], 4, hs.length), /Pace: show tool contact/);
   assert.doesNotMatch(P.clipPrompt(house, hs[3], 4, hs.length), /Pace: REAL TIME|OBJECT LOCK|Technique:/);
 });
 

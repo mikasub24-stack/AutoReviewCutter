@@ -791,3 +791,32 @@ test('tự chuyển TK: không đụng cảnh chưa quá hạn, đang tải kế
   rest.exhausted.set(2, Date.now() + 60000); rest.exhausted.set(1, Date.now() + 60000);
   await rest.add([{ prompt: 'e' }]); await rest.start(); assert.equal(rest.jobs[0].status, 'completed'); assert.equal(rest.jobs[0].autoSwitches, undefined);
 });
+
+test('tạo lại một cảnh không được gửi khi khung tham chiếu chưa sẵn sàng', async () => {
+  const sent=[], q=new Queue({...base,run:async j=>{sent.push(j.references);return 'new.mp4';}});
+  await q.add(chain('missing-frame','/portrait.png',2));
+  const [source,clip]=q.jobs;
+  // Mô phỏng dự án được lưu khi ảnh đầu cảnh vẫn trỏ về lần dựng cũ.
+  Object.assign(source,{status:'completed',output:'source.mp4'});
+  Object.assign(clip,{status:'completed',output:'current.mp4',references:['stale.png']});
+  assert.throws(()=>q.regenerate(clip.id),/Chưa có ảnh hoặc khung cuối/);
+  assert.equal(clip.output,'current.mp4');
+  assert.deepEqual(sent,[]);
+  source.lastFrame='correct.png';
+  await q.regenerate(clip.id);
+  assert.deepEqual(sent,[['correct.png']]);
+  assert.deepEqual(clip.previousOutputs,['current.mp4']);
+});
+
+test('clip có refList nhưng thiếu needs vẫn chờ ảnh; khung cuối của clip nhập tay lưu cùng trạng thái hoàn tất', async () => {
+  const committed=[];
+  const q=new Queue({...base,save:async jobs=>committed.push(structuredClone(jobs)),run:async()=>{throw Error('Không được gửi khi chưa có nguồn');}});
+  await q.add(chain('manual-frame','portrait.png',2));
+  const [source,clip]=q.jobs; clip.needs=[];
+  assert.equal(q.gate(clip),'blocked');
+  await q.attachManual(source.id,'source.mp4',{lastFrame:'real-frame.png'});
+  assert.equal(committed.at(-1)[0].status,'completed');
+  assert.equal(committed.at(-1)[0].lastFrame,'real-frame.png');
+  assert.equal(q.gate(clip),'ready');
+  q.attachImage(clip);assert.deepEqual(clip.references,['real-frame.png']);
+});

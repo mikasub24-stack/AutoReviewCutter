@@ -36,3 +36,18 @@ test('growth arrows start separately, stay long, and merge targets too close to 
  a.ok(result.every(x=>x.len>=280));
  a.ok(result.every((x,i)=>result.slice(i+1).every(y=>Math.hypot(x.a[0]-y.a[0],x.a[1]-y.a[1])>=129 && Math.hypot(x.p[0]-y.p[0],x.p[1]-y.p[1])>=187)));
 });
+
+test('zoom cover mirrors growth arrows and guard safety bounds away from the portrait',()=>{
+ const {campaignMapBounds}=require('../src/maphist-draw.js');
+ for(const guards of [false,true]) {
+  const opts={portrait:true,guards,expansion:true};
+  const right=campaignMapBounds(W,H,opts);
+  const left=campaignMapBounds(W,H,{...opts,portraitLeft:true});
+  a.ok(right.right<W*.65);
+  a.ok(left.left>W*.35);
+  a.equal(left.left,W-right.right);
+  a.equal(left.right,W-right.left);
+  a.equal(right.top,left.top);
+  a.equal(right.bottom,left.bottom);
+ }
+});

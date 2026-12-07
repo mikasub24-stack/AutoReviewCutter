@@ -52,7 +52,7 @@ const {createStoryAnalyzer}=require('./story-analyze.cjs');
 const mapPlan=require('./maphist-plan.js');
 const {createMapWriter}=require('./maphist-write.cjs');
 const {takenAccounts,pickAccount}=require('./account-pick.cjs');
-const {createMapService}=require('./maphist-service.cjs');
+const {createMapService,artFingerprint,matchingArtFile}=require('./maphist-service.cjs');
 const {createWindowFrames}=require('./maphist-frames.cjs');
 const {createLifeWriter}=require('./life-write.cjs');
 const {createLifeService}=require('./life-service.cjs');
@@ -477,7 +477,7 @@ async function saveLastFrame(job,clip){
 // (tối đa DRIFT_TRIES lần để khỏi tốn lượt vô hạn; hết lần thì giữ clip và ghi chú). Không so được (thiếu FFmpeg…) thì không chặn.
 const DRIFT_MIN=0.4,DRIFT_TRIES=2;
 async function restoreFrameGuard(job,clip){
-  const ref=job.references?.[0]||job.image;
+  const ref=job.lockedInput?.references?.[0]?.path||job.references?.[0]||job.image;
   if(!ref)return;
   let sim;
   try{sim=await frameSimilarity({ffmpeg:settings.ffmpeg||'ffmpeg',clip,image:ref});}catch{return;}
@@ -1076,10 +1076,10 @@ async function mapChibis(id,raw,signal,progress=()=>{}){
   for(let i=0;i<cast.length;i++){
     if(signal?.aborted)throw Object.assign(Error('Đã dừng.'),{name:'AbortError'});
     const c=cast[i];
-    if(await good(have[c.realm])){urls[c.realm]=await dataUrl(have[c.realm]);continue;}
+    const prompt=mapPlan.chibiPrompt(c),fingerprint=artFingerprint(prompt),cached=matchingArtFile(have[c.realm],fingerprint);
+    if(await good(cached)){urls[c.realm]=await dataUrl(cached);continue;}
     if(queue.active||starting){notes.push('Hàng đợi Muse đang chạy nên chưa vẽ nhân vật chibi «'+c.realm+'».');continue;}
     progress(`Muse đang vẽ nhân vật chibi ${i+1}/${cast.length}: ${c.realm} (khoảng 1–3 phút mỗi nhân vật)…`);
-    const prompt=mapPlan.chibiPrompt(c);
     let job=null;
     try{
       await queue.add([{kind:'image',prompt,references:[],image:''}]);
@@ -1100,10 +1100,10 @@ async function mapChibis(id,raw,signal,progress=()=>{}){
         throw Error('Muse chưa vẽ được nhân vật «'+c.realm+'»'+(cur&&cur.error?': '+String(cur.error).slice(0,100):'')+'.');
       }
       await fs.mkdir(dir,{recursive:true});
-      const dest=path.join(dir,`chibi-${i+1}`+(path.extname(out).toLowerCase()||'.png'));
+      const dest=path.join(dir,`chibi-${fingerprint}`+(path.extname(out).toLowerCase()||'.png'));
       await fs.copyFile(out,dest);
       await queue.remove(job.id).catch(()=>{});
-      have[c.realm]=dest;await save();
+      have[c.realm]={file:dest,fingerprint};await save();
       urls[c.realm]=await dataUrl(dest);
     }catch(e){
       if(e.name==='AbortError')throw e;
@@ -1124,11 +1124,10 @@ async function mapPhotos(id,raw,signal,progress=()=>{}){
   const cast=mapPlan.photoCast(script,4),aspect=meta.aspect==='9:16'?'9:16':'16:9';
   for(let i=0;i<cast.length;i++){
     if(signal?.aborted)throw Object.assign(Error('Đã dừng.'),{name:'AbortError'});
-    const c=cast[i],key=String(c.era),old=have[key];
-    if(old&&old.title===c.title&&await good(old.file)){urls[key]=await dataUrl(old.file);continue;}
+    const c=cast[i],key=String(c.era),prompt=mapPlan.photoPrompt(c,{aspect}),fingerprint=artFingerprint(prompt),cached=matchingArtFile(have[key],fingerprint);
+    if(await good(cached)){urls[key]=await dataUrl(cached);continue;}
     if(queue.active||starting){notes.push('Hàng đợi Muse đang chạy nên chưa vẽ ảnh thật cho giai đoạn «'+c.title+'».');continue;}
     progress(`Muse đang vẽ ảnh thật ${i+1}/${cast.length}: ${c.title} (khoảng 1–3 phút mỗi ảnh)…`);
-    const prompt=mapPlan.photoPrompt(c,{aspect});
     let job=null;
     try{
       await queue.add([{kind:'image',prompt,references:[],image:''}]);
@@ -1149,10 +1148,10 @@ async function mapPhotos(id,raw,signal,progress=()=>{}){
         throw Error('Muse chưa vẽ được ảnh cho giai đoạn «'+c.title+'»'+(cur&&cur.error?': '+String(cur.error).slice(0,100):'')+'.');
       }
       await fs.mkdir(dir,{recursive:true});
-      const dest=path.join(dir,`anh-that-${i+1}`+(path.extname(out).toLowerCase()||'.png'));
+      const dest=path.join(dir,`anh-that-${fingerprint}`+(path.extname(out).toLowerCase()||'.png'));
       await fs.copyFile(out,dest);
       await queue.remove(job.id).catch(()=>{});
-      have[key]={file:dest,title:c.title};await save();
+      have[key]={file:dest,fingerprint};await save();
       urls[key]=await dataUrl(dest);
     }catch(e){
       if(e.name==='AbortError')throw e;
@@ -1689,6 +1688,7 @@ app.whenReady().then(async () => {
       if(!job||!(broken||(job.status==='completed'&&job.output)))throw Error('Chỉ tạo lại cảnh đã xong, bị lỗi hoặc bị gián đoạn.');
       if(resettingAccounts.size||stopping||merging||packaging||starting||testing||(!queue.active&&accountOperationBusy()))throw Error('Chờ hoặc dừng tác vụ hiện tại trước khi tạo lại.');
       if(want&&(want<1||want>settings.accountCount))throw Error('Chọn tài khoản từ 1 đến '+settings.accountCount+'. Muốn dùng tài khoản cao hơn, tăng «Chạy song song» trước.');
+      if(!queue.active&&queue.gate(job)!=='ready')throw Error('Chưa có ảnh hoặc khung cuối cho cảnh này. Tạo xong cảnh tham chiếu trước rồi bấm Tạo lại.');
       const oldIndex=Math.max(0,Number(job.account||1)-1);
       if(want&&want!==Number(job.account||0)){job.account=want;delete job.avoidAccounts;delete job.wantAccount;}   // gắn cảnh sang tài khoản được chọn; «tránh» cũ không còn đúng nữa
       const index=Math.max(0,Number(job.account||1)-1);validAccount(index);
@@ -1765,8 +1765,7 @@ app.whenReady().then(async () => {
         }
         invalidateOutputs();
         const lastFrame=isChained(job)&&job.kind!=='pair'?await saveLastFrame(job,target):'';
-        await queue.attachManual(id,target);
-        if(lastFrame){const done=queue.jobs.find(j=>j.id===id);if(done)done.lastFrame=lastFrame;}
+        await queue.attachManual(id,target,{lastFrame});
       }catch(error){
         await fs.rm(temporary,{force:true}).catch(()=>{});
         if(target)await fs.rm(target,{force:true}).catch(()=>{});

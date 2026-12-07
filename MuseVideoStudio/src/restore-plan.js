@@ -74,7 +74,7 @@
         ['Phát quang cỏ dại', 'the tall weeds, vines and bushes around the house are cut down and cleared away until the walls and the ground are visible'],
         ['Dọn rác ngoài sân', 'junk, trash and fallen branches in the yard are collected and hauled away, and the yard is raked clean'],
         ['Rửa tường ngoài', 'the dirty outer walls and the front door area are pressure-washed, the moss, dirt and stains wash away'],
-        ['Vào nhà', 'the person opens the front door and walks in; then the view changes with a clean cut to a fixed angle inside that shows the dusty, dirty interior with cobwebs, trash and broken furniture'],
+        ['Vào nhà', 'the person opens the front door and walks in across the threshold, revealing the dusty, dirty interior with cobwebs, trash and broken furniture'],
         ['Dọn rác trong nhà', 'inside the house the big trash, broken furniture and debris are carried out and loaded into bags and a wheelbarrow'],
         ['Quét bụi, mạng nhện', 'inside the house the dust, cobwebs and loose dirt are swept and vacuumed away'],
         ['Rửa sàn, tường trong', 'inside the house the walls and the floor are scrubbed clean, the dirty stains fade away'],
@@ -89,7 +89,7 @@
         ['Lắp bếp, vòi nước, tủ', 'a kitchen counter, a sink with a tap, shelves and cabinets are installed and fixed in place'],
         ['Đặt nội thất, trang trí', 'furniture is carried in and placed: a sofa, a table, chairs and a rug, then curtains, plants and pictures are added'],
         ['Sơn ngoài, sân vườn', 'the person goes outside and the outer walls are painted fresh, the fence is rebuilt, a path is laid and fresh lawn and flowers are planted'],
-        ['Nhà mới · bên trong', 'the person walks in through the new front door; then the view changes with a clean cut to a fixed angle inside that shows the finished, furnished room, spotless and brand new, with the warm lights on, while the person stands in the room, looks around and nods with satisfaction'],
+        ['Nhà mới · bên trong', 'the person walks in through the new front door, revealing the finished, furnished room, spotless and brand new, with the warm lights on, then stops to look around'],
         ['Hoàn thiện như nhà mới', 'a wide shot from far outside shows the whole house, now repaired, freshly painted, with a tidy garden and warm lights glowing inside through the windows, looking brand new, while the person stands by the gate and looks at the finished house']
       ]
     },
@@ -517,6 +517,7 @@
     const custom = String(input.customSteps == null ? '' : input.customSteps).split(/\r?\n/).map(s => clean(s, 200)).filter(Boolean).slice(0, MAX_CUSTOM);
     return {
       theme: theme.id,
+      mealPhoto: Boolean(theme.meal && input.hasPhoto),
       name: clean(input.name, 80),
       place: clean(input.place, 300),
       provider, minutes, seconds: provider === 'flow' ? 8 : minutes >= LONG_MINUTES ? MAX_SECONDS : Math.min(MAX_SECONDS, seconds),
@@ -592,8 +593,8 @@
       config.camera === 'fixed'
         ? `Camera: one fixed camera on a tripod, same position, same height, same angle and same lens in every clip; no zoom, no pan, no tilt, no cuts, no camera shake.${themeOf(config.theme).survival && themeOf(config.theme).shotOut ? ` The framing never changes: ${themeOf(config.theme).shotOut}.` : ''}`
         : themeOf(config.theme).survival
-          ? `Camera: a still, tripod-mounted real camera like a documentary about building by hand: ${themeOf(config.theme).shotOut || SHOT_OUT}; the camera never moves during a shot, and a change of angle is always a clean, clearly visible cut, never a pan or a zoom; never a push-in, never a face close-up, no handheld wobble, no shaking; the place, the lighting and the lens look stay identical.`
-          : 'Camera: a still, tripod-mounted real camera like a time-lapse cleanup video: a WIDE, distant shot outside and ONE fixed angle inside that shows the action clearly; the camera never moves during a shot, and a change of angle is always a clean, clearly visible cut, never a pan or a zoom; never a push-in, never a face close-up, no handheld wobble, no shaking; the place, the lighting and the lens look stay identical.',
+          ? `Camera: a still, tripod-mounted real camera like a documentary about building by hand: ${themeOf(config.theme).shotOut || SHOT_OUT} for establishers; use the specific SHOT framing when present. One stable work camera after any explicitly planned opening cut; do not move camera mid-action.`
+          : 'Camera: a stable documentary work camera. Follow SHOT for the task-specific composition; establish the full place only when it reveals layout or finished work. No cuts except the single declared angle change at the start when specified.',
       `Light: ${config.light}.`,
       'Look: real-life footage filmed with a camera, photorealistic, natural colors, real textures and real materials; not animation, not cartoon, not CGI, not a painting, not an illustration.',
       'Quality: sharp, crisp, high-detail, clean and stable image; no blur, no flicker, no distortion, and no morphing of the building, the objects or the person.',
@@ -601,7 +602,7 @@
     ];
     if (config.person) {
       lines.push(`PERSON (the same single person in every clip, same hair, body and the very same clothes, hat and gloves with nothing added, removed or swapped${config.faceless ? '' : ', same face and facial features'}): ${config.personDesc}.`);
-      if (!config.faceless) lines.push('The face is clearly visible and looks natural, ordinary and realistic, and stays exactly the same person in every clip.');
+      if (!config.faceless) lines.push('The face is clearly visible when naturally in frame and looks natural, ordinary and realistic, and stays exactly the same person in every clip.');
       if (config.faceless) lines.push(FACELESS);
     }
     lines.push(SAFE_PEOPLE);
@@ -629,18 +630,21 @@
   const cap = t => t ? t[0].toUpperCase() + t.slice(1) : t;
   function mealSceneBible(config) {
     const lines = [
-      `MEAL SCENE (identical in every clip): ${placeOf(config)}.`,
+      `MEAL SCENE (identical in every clip): ${config.mealPhoto ? 'the exact table, food and setting in the uploaded reference photo' : placeOf(config)}.`,
+      config.mealPhoto ? MEAL_SOURCE : '',
+      config.mealPhoto && config.place ? `Source photo note (ignore if it conflicts with the photo): ${config.place}.` : '',
       config.camera === 'fixed'
         ? 'Camera: one fixed camera on a tripod like in a real mukbang video, same position, same height, same angle and same lens in every clip; no zoom, no pan, no tilt, no cuts, no camera shake.'
-        : 'Camera: a still, tripod-mounted camera like in a real mukbang video: most of the time a fixed medium shot from the front of the table, now and then a clean cut to a closer still shot of the bite; the camera never moves during a shot (no zoom, no pan, no tilt, no shake) and the table, the light and the lens look stay the same.',
-      `Light: ${config.light}.`,
+        : config.mealPhoto ? 'Camera: match the uploaded reference framing by default. A shot may cut to a closer view of the same bite only when specified. No camera movement during a shot; never change the lighting or set.'
+          : 'Camera: a still, tripod-mounted camera like in a real mukbang video: most of the time a fixed medium shot from the front of the table, now and then a clean cut to a closer still shot of the bite; the camera never moves during a shot (no zoom, no pan, no tilt, no shake) and the table, the light and the lens look stay the same.',
+      config.mealPhoto ? 'Light: retain the exposure, direction, color and shadows in the reference photo.' : `Light: ${config.light}.`,
       'Look: real-life footage filmed with a camera, photorealistic, natural colors, real textures and real food; not animation, not cartoon, not CGI, not a painting, not an illustration.',
       'Quality: sharp, crisp, high-detail, clean and stable image; no blur, no flicker, no distortion, and no morphing of the food, the dishes or the person.',
       LOCKED_MEAL
     ];
     if (config.person) {
       lines.push(`PERSON (the same single person in every clip, same hair, body and the very same clothes with nothing added, removed or swapped${config.faceless ? '' : ', same face and facial features'}): ${config.personDesc}.`);
-      lines.push(config.faceless ? FACELESS_MEAL : 'The face is clearly visible and looks natural, ordinary and realistic, and stays exactly the same person in every clip.');
+      lines.push(config.faceless ? FACELESS_MEAL : 'The face is clearly visible when naturally in frame and looks natural, ordinary and realistic, and stays exactly the same person in every clip.');
     }
     lines.push(SAFE_PEOPLE);
     return lines.join('\n');
@@ -660,12 +664,15 @@
   }
   function mealShotLines(config, number) {
     const hold = MEAL_HOLD;
+    if (config.mealPhoto && (config.camera !== 'varied' || number === 1)) return [`SHOT: the camera is completely still, locked on a tripod, keeping exactly the framing of the attached frame (same position, angle and distance); no forced front view. ${hold}`];
     if (config.camera !== 'varied') return [`SHOT: the camera is completely still, locked on a tripod, keeping exactly the framing of the attached frame (same position, angle and distance) for the whole clip: ${MEAL_FIXED}. ${hold}`];
     if (number === 1) return [`SHOT: keep exactly the framing of the attached frame (${MEAL_FIXED}). ${hold}`];
     if (number % 3 === 0) return [`SHOT: a clean, clearly visible cut in the first second to ${MEAL_CLOSE}. After the cut the camera is completely still, locked on a tripod, for the rest of the clip. ${hold}`];
-    if (number % 3 === 1) return [`SHOT: a clean, clearly visible cut in the first second back to ${MEAL_FIXED}. After the cut the camera is completely still, locked on a tripod, for the rest of the clip. ${hold}`];
+    if (number % 3 === 1) return [`SHOT: a clean, clearly visible cut in the first second back to ${config.mealPhoto ? 'the original uploaded photo framing' : MEAL_FIXED}. After the cut the camera is completely still, locked on a tripod, for the rest of the clip. ${hold}`];
     return [`SHOT: the camera is completely still, locked on a tripod, keeping exactly the framing of the attached frame (same position, angle and distance) for the whole clip. ${hold}`];
   }
+  const MEAL_SOURCE = 'SOURCE MEAL LOCK: The uploaded photo defines the actual person, food, utensils, table, background, light and camera. Match visible details instead of inventing replacements. Menu, lighting and person notes are only descriptions of the photo. Never introduce a drink, sauce, napkin, dish or utensil that is not visible. Never refill, replace or reset food that has already been eaten.';
+  const MEAL_ANCHOR = 'The FIRST attached image is the exact starting frame and controls the current pose, food amounts and dish positions. The SECOND attached image is only a consistency reference for the original diner, wardrobe, menu, table and dinnerware. Do not copy its earlier portions or reset progress.';
   const CONT_MEAL = 'This clip continues directly from the previous clip without any jump: the person keeps the same pose, the same utensil in the hand and the same movement as in the attached frame, and goes on eating.';
   // Phần trăm thức ăn đã ăn ở đầu và cuối cảnh: theo đường cong của chủ đề (cuối mỗi bước), không có thì chia đều theo số cảnh.
   function mealEaten(config, step, number, total) {
@@ -674,12 +681,24 @@
     const a = step.step >= 2 ? E[step.step - 2] : 0, b = E[step.step - 1];
     return [Math.round(a + (b - a) * (step.part - 1) / step.parts), Math.round(a + (b - a) * step.part / step.parts)];
   }
+  const MEAL_OPTIONAL = 'Use only what is already on this table. If the described object is absent, make that beat a natural pause or take a bite from the current plate, as appropriate. Consume only the dishes in this photo, following their actual number and arrangement; do not invent another dish to match an ordinal.';
+  function mealAction(config, action) {
+    if (!config.mealPhoto) return action;
+    return action.replace(/^sits down at the table\b[^,]*/, 'settles gently in the seated pose already shown before the visible food')
+      .replace(/the chopsticks or the fork/g, 'the utensil already shown, if any')
+      .replace(/the chopsticks or fork/g, 'the utensil already shown, if any');
+  }
+  const privateMealStart = config => [
+    'MUKBANG CROP: Reframe the uploaded reference photo, without replacing any person or object. Keep the original visible food, amounts, plating, dishes, hands, background, wardrobe and light.',
+    FACELESS_MEAL, IMG_RATIO[config.aspect], 'No title, no captions, no added table items.'
+  ].join('\n');
   function mealClipPrompt(config, step, number, total, { first = false } = {}) {
     const last = number === total, [from, to] = mealEaten(config, step, number, total);
     return [
       RATIO[config.aspect],
-      `Create ${config.seconds === 8 ? 'an' : 'a'} ${config.seconds}-second real-life video of a person eating a meal (real footage filmed with a camera, played at normal speed in real time, like a real mukbang video), aspect ratio ${config.aspect}, that starts EXACTLY from the attached image (it is the first frame of the video).`,
-      `${step.parts > 1 ? `STEP ${step.step} of ${step.steps}, part ${step.part} of ${step.parts}` : `STEP ${step.step} of ${step.steps}`}: the person ${step.en}.`,
+      `Create ${config.seconds === 8 ? 'an' : 'a'} ${config.seconds}-second real-life video of a person eating a meal (real footage filmed with a camera, played at normal speed in real time, like a real mukbang video), aspect ratio ${config.aspect}, that starts EXACTLY from the attached image (if there is a second reference, the FIRST attached image is the first video frame).`,
+      `${step.parts > 1 ? `STEP ${step.step} of ${step.steps}, part ${step.part} of ${step.parts}` : `STEP ${step.step} of ${step.steps}`}: the person ${mealAction(config, step.en)}.`,
+      config.mealPhoto ? MEAL_OPTIONAL : '',
       step.parts > 1 && step.part < step.parts
         ? 'Show this moment of the meal in one smooth, natural, continuous action, but do NOT finish this step yet: the person is still in the middle of it at the end, and the next clip continues exactly this movement.'
         : `Show this moment of the meal in one smooth, natural, continuous action.${last ? ' End with the empty, clean plates and the happy, satisfied person calm and still for the last second.' : ''}`,
@@ -687,8 +706,8 @@
       mealSceneBible(config),
       `Progress of the meal: at the start of this clip about ${from}% of all the food is already eaten, and by the end of this clip about ${to}% is eaten; the food left on the plates always matches this.`,
       EATING,
-      'Pace: a natural, relaxed eating pace in real time; never sped up, never slow motion, no jump cuts inside the shot.',
-      'Continuity: the attached image shows the exact current state. Keep the same table, the same dishes, the same viewpoint and the same lighting exactly as in the image. Do not add, remove, move or change anything except what this step does. Do not cut to another scene.',
+      'Pace: eat in real time; never speed up or slow down. No further jump cuts after any opening cut specified in SHOT.',
+      'Continuity: the starting image shows the exact current state. Keep the same table, dishes and lighting. Change the viewpoint only if SHOT explicitly calls for a cut in the same set. Move objects only when this step requires it. Do not cut to another location.',
       first ? '' : CONT_MEAL,
       NO_SPEECH_MEAL,
       'No text, captions, logos or watermarks in the video.'
@@ -703,7 +722,10 @@
       `Change only how much food is left so that the picture shows this moment of the meal: about ${eaten}% of all the food is already eaten and the rest is still on the plates. ${done.length ? `Already happened: ${done.join('; ')}. ` : ''}Currently happening: the person ${now}${pct ? ` (about ${pct}% of this moment is done)` : ' (just starting)'}.`,
       'The food keeps exactly the same kind, color and look; dishes that are not being eaten from stay exactly as they were.',
       IMG_RATIO[config.aspect],
-      `View: ${MEAL_FIXED}.`,
+      config.mealPhoto ? MEAL_SOURCE : '',
+      config.mealPhoto ? MEAL_OPTIONAL : '',
+      config.faceless ? FACELESS_MEAL : '',
+      config.mealPhoto ? 'View: keep the camera angle and crop of the attached source photo, including any lower-face-only crop.' : `View: ${MEAL_FIXED}.`,
       LOCKED_MEAL,
       SAFE_PEOPLE_IMAGE,
       'Sharp, crisp, high-detail photograph look, natural colors and real food textures; not animation, not a painting, not CGI.',
@@ -727,15 +749,38 @@
   const SHOT_OUT = 'a WIDE, distant shot filmed from far away that shows the whole place and the person at work in it; the person is small in the frame but every action is readable';
   const SHOT_IN = 'ONE fixed angle chosen so the whole action is clearly visible: the person and the work area are both fully in frame, a medium-wide view, never an extreme close-up';
   const HOLD = 'The camera never moves during a shot: no zoom, no push-in, no pull-out, no pan, no tilt, no orbit, no searching or sweeping movement, no camera move toward the person\'s face, and never a face close-up.';
-  function shotLines(config, step, number, total) {
-    if (config.camera === 'fixed') return [];
-    const where = placesOf(config), here = where(step.step), before = step.step > 1 ? where(step.step - 1) : here;
-    const view = here === 'in' ? SHOT_IN : (themeOf(config.theme).shotOut || SHOT_OUT);
-    if (number === 1) return [`SHOT: keep exactly the framing of the attached frame (${view}). ${HOLD}`];
-    if (step.part <= 1 && here !== before) return [`SHOT: a clean, clearly visible cut in the first second to the new camera angle: ${view}. After the cut the camera is completely still, locked on a tripod, for the rest of the clip. ${HOLD}`];
-    if (step.part <= 1 && here === 'in') return [`SHOT: keep the angle of the attached frame (${view}). If this work happens in a different part of the room than in the attached frame, make ONE clear, clean cut in the first second to a new fixed angle that shows this work fully, then the camera is completely still for the rest of the clip. ${HOLD}`];
-    return [`SHOT: the camera is completely still, locked on a tripod, keeping exactly the framing of the attached frame (same position, angle and distance) for the whole clip. ${HOLD}`];
+  const PRECISION = /\b(?:sand(?:s|ed|ing)?|roll(?:s|ed|ing)?|paint(?:s|ed|ing)?|trowel\w*|lash\w*|knot\w*|smooth\w*|notch\w*|scrub\w*|seal\w*|hinge\w*|wire\w*|spread\w*|trim\w*|brick\w*|mortar|stitch\w*)\b/i;
+  function workView(config, step, { overview = false } = {}) {
+    const inside = placesOf(config)(step.step) === 'in';
+    if (overview) return inside ? SHOT_IN : (themeOf(config.theme).shotOut || SHOT_OUT);
+    if (PRECISION.test(step.en)) return inside
+      ? 'a steady over-the-shoulder view including both hands, the tool tip and the same adjacent wall or doorway landmark'
+      : 'a stable oblique detail view including both hands, material contact and an identifiable part of the worksite; no face close-up';
+    return inside
+      ? 'a static three-quarter medium-wide view including the active work surface, the worker and the way material enters or leaves the room'
+      : 'a stable three-quarter medium work shot with the worker, tool and immediate area visible, plus one fixed landmark behind';
   }
+  function cameraPlan(config, step, number, total, previousStep) {
+    const where = placesOf(config), here = where(step.step), before = previousStep ? where(previousStep.step) : step.step > 1 ? where(step.step - 1) : here;
+    const change = config.camera === 'varied' && number > 1 && step.part <= 1;
+    const view = workView(config, step, { overview: here !== before || number === total });
+    const context = here === before ? 'This is the same instant and same worksite: preserve screen direction, pose, tool, and progress across the cut.'
+      : 'Show the opening movement at the established doorway or work boundary, then show the adjacent area, never a different building or site; preserve the time and what is already done.';
+    return { change, view, context };
+  }
+  function shotLines(config, step, number, total, previousStep) {
+    if (config.camera === 'fixed') return [];
+    const {change,view,context}=cameraPlan(config,step,number,total,previousStep);
+    if (change) return [`SHOT: show the attached frame first. In the first second, make exactly one motivated clean cut to ${view}. ${context} Hold this angle during the work. ${HOLD}`];
+    return [`SHOT: keep the exact composition of the attached frame. ${HOLD}`];
+  }
+
+  function workBeat(config, step, number, total) {
+    if (number === total) return 'ACTION BEAT: show the completed result of THIS project; any final touch is small and visible. Hold the finished state in the final second.';
+    if (step.part > 1) return 'ACTION BEAT: continue the single operation visible in the opening frame from its unfinished edge, on the next adjacent patch or piece. Do not redo a finished area or switch to another operation.';
+    return 'ACTION BEAT: select one representative operation from STEP. Show setup and real hand/tool contact, then a visible change only where that contact happened. End on a readable state for the next clip; do not finish the entire site in one shot.';
+  }
+
 
   // Sức lực và cảm xúc: người làm việc nặng phải thở mạnh, đổ mồ hôi, mệt dần theo thời gian; biểu cảm thể hiện bằng nét mặt và dáng người trong khung vừa / xa, KHÔNG bằng cách quay cận mặt.
   const HEAVY = /\b(cut down|cleared|clears|hauled|carried|carries|carry|pressure-wash\w*|torn out|tear|removed|dig|digs|dug|shovel|throws|sanded|ground off|scrubbed|lifted|lifts|saw|splits|stacks|raises|levels|loaded|chop\w*|drag\w*|wheelbarrow|rak(?:e|ed)|swept|rebuilt|piles|packs|cuts)\b/i;
@@ -811,30 +856,34 @@
     if (number > 1 && step.part <= 1 && step.step > 1) lines.push(SWAP);
     return lines;
   }
-  function clipPrompt(config, step, number, total, { first = false } = {}) {
+  function clipPrompt(config, step, number, total, { first = false, previousStep } = {}) {
     if (themeOf(config.theme).meal) return mealClipPrompt(config, step, number, total, { first });
     const last = number === total, sv = Boolean(themeOf(config.theme).survival), pace = sv ? paceOf(step) : '', lock = sv ? lockOf(config, step) : '';
-    const fast = sv ? 'with clearly visible progress' : 'FAST with rapid, clearly visible progress';
+    const {change} = cameraPlan(config,step,number,total);
+    const fast = sv ? 'with clearly visible progress' : 'with clear local progress';
     return [
       RATIO[config.aspect],
       sv
         ? `Create ${config.seconds === 8 ? 'an' : 'a'} ${config.seconds}-second real-life video of a person doing the work (real footage filmed with a camera, ${PACE_WORD[pace]}), aspect ratio ${config.aspect}, that starts EXACTLY from the attached image (it is the first frame of the video).`
-        : `Create ${config.seconds === 8 ? 'an' : 'a'} ${config.seconds}-second FAST-MOTION real-life video of a person doing the work (real footage played sped-up, about 6x speed, like a viral cleanup and renovation time-lapse), aspect ratio ${config.aspect}, that starts EXACTLY from the attached image (it is the first frame of the video).`,
+        : `Create ${config.seconds === 8 ? 'an' : 'a'} ${config.seconds}-second FAST-MOTION real-life video of a person doing the work (real footage played sped-up, slightly condensed during repetitive work, but hands and tool contact stay readable), aspect ratio ${config.aspect}, that starts EXACTLY from the attached image (it is the first frame of the video).`,
       `${step.parts > 1 ? `STEP ${step.step} of ${step.steps}, part ${step.part} of ${step.parts}` : `STEP ${step.step} of ${step.steps}`}: ${themeOf(config.theme).person ? 'the person ' + step.en : step.en + (config.person && !/\bthe person\b/.test(step.en) ? ' (done by the person in the scene)' : '')}.`,
       step.parts > 1 && step.part < step.parts
         ? `Show this work being done ${fast} in one smooth continuous action, but do NOT finish this step yet: the person is still in the middle of the work at the end, and the next clip continues exactly this movement.`
-        : `Show this work being done ${fast} in one smooth continuous action. By the end of the clip this step is clearly finished and the scene is ready for the next step.${last ? ' End with the finished result calm and still for the last second.' : ''}`,
-      ...shotLines(config, step, number, total),
+        : `Show this work being done ${fast} in one smooth continuous action. By the end, show the result of this operation in the visible work area, with the rest of the site unchanged.${last ? ' End with the finished result calm and still for the last second.' : ''}`,
+      workBeat(config, step, number, total),
+      ...shotLines(config, step, number, total, previousStep),
       sceneBible(config),
       lock,
       ...effortLines(config, step, number, total),
       ...itemLines(step, number),
-      sv ? PACE_TEXT[pace] : 'Pace: fast and energetic, as in a sped-up video; quick hands, quick steps, fast tool movements and rapid progress. Never slow motion, never slow or calm movement.',
+      sv ? PACE_TEXT[pace] : 'Pace: show tool contact and the visible result at readable speed. Only repetitive strokes may be slightly condensed. No accelerated arrival, teleporting objects or instant cleanup.',
       'Realism: it must look like a real person really doing this job. Natural human movement, real weight and real physics. Every change in the scene is made visibly by the person with their own hands and real tools; nothing ever changes by itself, by magic or by a cut.',
       sv ? TECHNIQUE : '',
       sv ? amountLine(config.seconds) : '',
-      'Continuity: the attached image shows the exact current state. Keep the same place, the same viewpoint, the same lighting and everything already done exactly as in the image. Do not add, remove, move or change anything except what this step does. Do not cut to another scene.',
-      first ? '' : 'This clip continues directly from the previous clip without any jump: the person keeps the same pose, the same tool in the hands and the same movement as in the attached frame, and goes on working.',
+      change
+        ? 'Continuity: begin with the attached frame, then only the one opening angle cut in SHOT. Keep the same project, lighting, landmarks and existing work. The cut cannot change how much is finished or swap the tool.'
+        : 'Continuity: the attached image shows the exact current state. Keep the same place, the same viewpoint, the same lighting and everything already done exactly as in the image. Do not add, remove, move or change anything except what this step does. Do not cut to another scene.',
+      first || change ? '' : 'This clip continues directly from the previous clip without any jump: the person keeps the same pose, the same tool in the hands and the same movement as in the attached frame, and goes on working.',
       NO_SPEECH_FLOW,   // Muse và Flow đều xin tiếng động tự nhiên của công việc (chổi, nước, dụng cụ); không lời, không nhạc. Trước 1.9.1 Muse bị dặn «hoàn toàn im lặng» nên video ra không có âm thanh.
       'No text, captions, logos or watermarks in the video.'
     ].filter(Boolean).join('\n');
@@ -886,7 +935,7 @@
   // Cảnh bị Muse chặn: thử lại y nguyên vẫn bị chặn nên đổi prompt. Lần 1: người nhỏ / quay từ sau lưng; từ lần 2: không có người nào trong hình.
   function safeRetryPrompt(prompt, attempt = 1, { image = false } = {}) {
     const kept = String(prompt || '').split('\n').filter(l => !l.startsWith('SAFETY REWRITE:')).join('\n').trim();
-    const meal = /^MEAL SCENE|ready to start eating|Change only how much food is left/m.test(kept);   // cảnh ăn: giữ món ăn và tiếng ăn, bỏ dần khuôn mặt
+    const meal = /^MEAL SCENE|^MUKBANG CROP|ready to start eating|Change only how much food is left/m.test(kept);   // cảnh ăn: giữ món ăn và tiếng ăn, bỏ dần khuôn mặt
     const line = Number(attempt) >= 2
       ? (meal
         ? (image ? 'SAFETY REWRITE: show only the table and the food, with no person visible at all. No faces, no characters, no logos.' : SAFE_RETRY_MEAL_2)
@@ -900,7 +949,7 @@
   // Chia video thành các đoạn chạy SONG SONG (mỗi đoạn một chuỗi nối tiếp trên một tài khoản). Trả về chỉ số cảnh (từ 0) bắt đầu mỗi đoạn.
   // accounts = số tài khoản đang chạy song song; parallel = 0 (tự động) thì dùng hết số tài khoản.
   function segmentsOf(config, accounts = 1) {
-    const n = clipCount(config), want = config.parallel || Math.max(1, Math.min(MAX_PARALLEL, Number(accounts) || 1));
+    const n = clipCount(config), want = config.parallel || (config.mealPhoto ? 1 : Math.max(1, Math.min(MAX_PARALLEL, Number(accounts) || 1)));
     const count = Math.max(1, Math.min(want, MAX_PARALLEL, Math.floor(n / MIN_SEGMENT)));
     return Array.from({ length: count }, (_, i) => Math.round(i * n / count));
   }
@@ -963,25 +1012,30 @@
 
   // Việc đưa vào hàng đợi. Cảnh 1 làm từ ảnh gốc (ảnh người dùng chọn, hoặc ảnh Muse tạo trước); cảnh k>1 làm từ KHUNG CUỐI THẬT của cảnh k-1 (tool tự cắt bằng FFmpeg).
   function buildJobs(config, { storyId, photo = '', accounts = 1 } = {}) {
-    config = withPhoto(config, photo);
+    const mealPhoto = Boolean(photo && themeOf(config.theme).meal);
+    const crop = mealPhoto && config.faceless;
+    config = mealPhoto ? { ...config, mealPhoto: true, personDesc: PHOTO_PERSON } : withPhoto(config, photo);
     const steps = stepsOf(config), total = steps.length, jobs = [];
     const starts = segmentsOf(config, accounts), startSet = new Set(starts.slice(1));
-    const source = photo ? { file: photo } : { phase: 'image', number: 1 };
-    const base = photo ? null : { kind: 'restore', storyId, phase: 'image', number: 1, title: config.lang === 'en' ? 'Original photo' : 'Ảnh gốc', prompt: baseImagePrompt(config), references: [], ...(config.provider === 'flow' ? { provider: 'flow', aspect: config.aspect } : {}) };
+    const localSource = Boolean(photo && !crop);
+    const source = localSource ? { file: photo } : { phase: 'image', number: 1 };
+    const base = localSource ? null : { kind: 'restore', storyId, phase: 'image', number: 1, title: config.lang === 'en' ? 'Original photo' : 'Ảnh gốc', prompt: crop ? privateMealStart(config) : baseImagePrompt(config), references: [], ...(crop ? { needs: [], refList: [{ file: photo }] } : {}), ...(config.provider === 'flow' ? { provider: 'flow', aspect: config.aspect } : {}) };
     if (base) jobs.push(base);
     steps.forEach((step, i) => {
       const number = i + 1;
       let needs, refList;
-      if (number === 1) { needs = photo ? [] : [{ phase: 'image', number: 1 }]; refList = [{ ...source }]; }
+      if (number === 1) { needs = localSource ? [] : [{ phase: 'image', number: 1 }]; refList = [{ ...source }]; }
       else if (startSet.has(i)) { const k = starts.indexOf(i) + 1; needs = [{ phase: 'image', number: k }]; refList = [{ phase: 'image', number: k }]; }   // đầu đoạn mới: từ ảnh mốc
       else { needs = [{ phase: 'clip', number: number - 1 }]; refList = [{ phase: 'clip', number: number - 1, part: 'lastFrame' }]; }
-      if (config.anchor && number > 1 && !startSet.has(i)) {
+      const anchor = number > 1 && !startSet.has(i) && (mealPhoto ? config.provider !== 'flow' : config.anchor);
+      if (anchor) {
         // Neo ảnh gốc (thử nghiệm): đính kèm thêm ảnh gốc làm mốc kiến trúc/người.
         refList.push({ ...source });
-        if (!photo) needs.push({ phase: 'image', number: 1 });
+        if (!localSource) needs.push({ phase: 'image', number: 1 });
       }
-      let prompt = clipPrompt(config, step, number, total, { first: number === 1 || startSet.has(i) });
-      if (config.anchor && number > 1 && !startSet.has(i)) prompt += '\nThe second attached image is only a reference of the ORIGINAL place and person: keep the architecture, the viewpoint and the person\'s face and clothes consistent with it, but the video itself must start from the FIRST attached image and show the progress already made.';
+      let prompt = clipPrompt(config, step, number, total, { first: number === 1 || startSet.has(i), previousStep: steps[i - 1] });
+      if (anchor && mealPhoto) prompt += '\n' + MEAL_ANCHOR;
+      else if (anchor) prompt += '\nThe second attached image is only a reference of the ORIGINAL place and person: keep the architecture, the viewpoint and the person\'s face and clothes consistent with it, but the video itself must start from the FIRST attached image and show the progress already made.';
       jobs.push({
         kind: 'restore', storyId, phase: 'clip', number, title: step.title, prompt, durationSeconds: config.seconds,
         references: [], needs, refList, ...(config.provider === 'flow' ? { provider: 'flow', aspect: config.aspect } : {})
@@ -992,7 +1046,7 @@
       jobs.push({
         kind: 'restore', storyId, phase: 'image', number: k + 2, title: (config.lang === 'en' ? 'Part start ' : 'Mốc đoạn ') + (k + 2),
         prompt: keyframePrompt(config, steps[clipIndex], clipIndex, total), references: [],
-        needs: photo ? [] : [{ phase: 'image', number: 1 }], refList: [{ ...source }], ...(config.provider === 'flow' ? { provider: 'flow', aspect: config.aspect } : {})
+        needs: localSource ? [] : [{ phase: 'image', number: 1 }], refList: [{ ...source }], ...(config.provider === 'flow' ? { provider: 'flow', aspect: config.aspect } : {})
       });
     });
     return jobs;
@@ -1046,7 +1100,8 @@
     const en = images.some(j => /^(Original photo|Part start)/.test(j.title || ''));
     const survival = /Pace: (FAST-FORWARD|REAL TIME|SLOW AND CAREFUL)/.test(String(clips[0].prompt));   // truyện sinh tồn: ảnh mốc dùng chữ sinh tồn
     const meal = /^MEAL SCENE/m.test(String(clips[0].prompt));   // truyện mukbang: ảnh mốc dùng chữ mukbang
-    const cfg = { stepList, aspect, person: false, theme: meal ? 'mukbang_one' : survival ? 'cabin' : 'house_in' };
+    const firstPrompt = String(clips[0].prompt);
+    const cfg = { stepList, aspect, person: false, mealPhoto: meal && firstPrompt.includes(MEAL_SOURCE), faceless: meal && firstPrompt.includes(FACELESS_MEAL), theme: meal ? 'mukbang_one' : survival ? 'cabin' : 'house_in' };
     const base = clips[0].refList && clips[0].refList[0];
     const flow = clips[0].provider === 'flow' ? { provider: 'flow', aspect: clips[0].aspect } : {};
     let nextImage = Math.max(1, ...images.map(j => j.number || 0)) + 1;
@@ -1060,7 +1115,7 @@
         needs: base && base.file ? [] : [{ phase: 'image', number: 1 }], refList: [base && base.file ? { file: base.file } : { phase: 'image', number: 1 }], ...flow
       });
       result.changes.push({ id: c.id, number: c.number, needs: [{ phase: 'image', number: k }], refList: [{ phase: 'image', number: k }],
-        prompt: String(c.prompt).replace('\n' + CONT_LINE, '').replace('\n' + CONT_MEAL, '').replace(/\nThe second attached image is only a reference[^\n]*/, '') });
+        prompt: String(c.prompt).replace('\n' + CONT_LINE, '').replace('\n' + CONT_MEAL, '').replace('\n' + MEAL_ANCHOR, '').replace(/\nThe second attached image is only a reference[^\n]*/, '') });
     });
     // Mọi chỗ bắt đầu đoạn (chỉ số từ 0, không tính cảnh đầu) — dùng làm chỗ nối khi dựng video.
     result.seams = segs.map(seg => seg.from).filter(i => i > 0).sort((a, b) => a - b);

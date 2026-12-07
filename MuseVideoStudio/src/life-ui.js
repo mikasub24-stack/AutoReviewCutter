@@ -15,7 +15,10 @@
   const refresh = async () => { runsKey = ''; const st = await call('state'); if (st) render(st); };
   const remember = () => { saved = { ...saved, topic: $('lifeTopic').value, category, mode: $('lifeMode').value, minutes: $('lifeMinutes').value, narrator: $('lifeNarrator').value, style: $('lifeStyle').value, tempo: tempo(), musicVolume: musicVolume(), workers: $('lifeWorkers').value, music, auto: $('lifeAuto').checked }; try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch { /* không lưu được thì thôi */ } };
   const tempo = () => Math.min(1.2, Math.max(0.8, Number($('lifeTempo').value) || 1));
-  const musicVolume = () => Math.min(0.6, Math.max(0, Number($('lifeMusicVol').value) || 0.18));
+  const musicVolume = () => {
+    const raw = $('lifeMusicVol').value, volume = Number(raw);
+    return raw !== '' && Number.isFinite(volume) ? Math.min(0.6, Math.max(0, volume)) : 0.18;
+  };
   const workers = () => Math.min(16, Math.max(0, Math.round(Number($('lifeWorkers').value) || 0)));
   const config = () => Plan.options({ topic: $('lifeTopic').value, category, mode: $('lifeMode').value, minutes: $('lifeMinutes').value, narrator: $('lifeNarrator').value });
 
