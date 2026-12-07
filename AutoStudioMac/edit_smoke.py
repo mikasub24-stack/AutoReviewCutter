@@ -388,6 +388,10 @@ def check_stickers_and_export(root,page,dst,d):
     try:
         (d/"my-stickers").mkdir(exist_ok=True)
         E.import_user(str(mine))
+        assert not panel.winfo_exists(),"Bang nhan dan phai tu dong dong sau khi them thanh cong (2.5.91)"
+        page.open_stickers();root.update()                                   # mo lai bang vua dong de thu muc «Cua toi»
+        panel=page._sticker_panel
+        assert panel.winfo_exists()
         panel.pick_cat("Của tôi");root.update()
         assert len(panel.items())==1,panel.items()
         panel.add(panel.items()[0][0]);root.update()
@@ -395,7 +399,7 @@ def check_stickers_and_export(root,page,dst,d):
         page.do_undo()
     finally:
         E.user_folder=old_user
-    panel.destroy();root.update()
+    assert not panel.winfo_exists(),"Them nhan dan «Cua toi» xong bang phai dong"
     # ---- hop thoai Xuat video
     saved=edit_export_ui.SETTINGS
     edit_export_ui.SETTINGS=d/"edit_export.json"
