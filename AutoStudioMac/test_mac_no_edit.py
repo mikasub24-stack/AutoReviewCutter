@@ -30,9 +30,11 @@ class Flag(unittest.TestCase):
         self.assertEqual(out.split()[0], "False", out)
         self.assertEqual(out.split()[2], "True", out)
 
-    def test_tabs_with_edit_on_windows_like(self):
-        rc, out, err = child("import fake_tk, tabs; print('edit' in tabs.KEYS, [t.key for t in tabs.TOOLS].index('edit') == [t.key for t in tabs.TOOLS].index('smartcut') + 1)")
-        self.assertEqual((rc, out), (0, "True True"), err)
+    def test_tabs_default_follows_platform(self):
+        # Windows / Linux: co tab Edit ngay sau SmartCut. Mac: khong co.
+        rc, out, err = child("import fake_tk, tabs; k = tabs.KEYS; print('edit' in k, k.index('edit') == k.index('smartcut') + 1 if 'edit' in k else None)")
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(out, "False None" if sys.platform == "darwin" else "True True")
 
     def test_other_tabs_untouched(self):
         a = child("import fake_tk, tabs; print(','.join(tabs.KEYS))")[1].split(",")
