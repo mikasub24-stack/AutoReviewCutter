@@ -35,11 +35,19 @@ def for_output(items, keys, capcut=False):
     return ("Ngọt ngào" if sweet else ""), native
 
 def local_chain(preset):
+    """Measured Sweet approximation for TTS → Edit, independent of the tempo/pitch switch."""
     if preset != "Ngọt ngào":
         return None
-    import edit_render
-    return ",".join(edit_render.VOICE_PRESETS[preset])
-
+    import audio
+    # 212 cents from the paired dry/filtered samples. Light low/high cuts match their tone.
+    # The silent branch fixes the exact duration after atempo (no change to timeline anchors).
+    pitch = audio.pitch_af(2.12)
+    return (
+        f"aresample={audio.SR},aformat=sample_fmts=s16:channel_layouts=mono,"
+        "asplit=2[sweetref][sweetin];[sweetref]volume=0[sweetlen];"
+        f"[sweetin]{pitch},highpass=f=115,treble=f=5800:g=-0.8,apad[sweetout];"
+        "[sweetlen][sweetout]amix=inputs=2:duration=first:normalize=0"
+    )
 
 
 def fold(s):

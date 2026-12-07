@@ -150,7 +150,7 @@ class Route(unittest.TestCase):
         jobs.render_cues(None, cues, "MAIN", 1.3, 250, True, lambda: False,
                          o={"voices": {S.NU: S.spec_of_clone("Chị Hoa")}, "clone": clone, "voice_fx": "Ngọt ngào"})
         self.assertEqual(self.cap.processing, [("Ngọt ngào", True)])
-        self.assertIn("acompressor=", clone.calls[0][2])
+        self.assertIn("highpass=f=115", clone.calls[0][2])
         self.assertIn("atempo=1.300000", clone.calls[0][2])
 
     def test_all_clone_needs_no_capcut(self):

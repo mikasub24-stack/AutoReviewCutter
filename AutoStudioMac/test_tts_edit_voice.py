@@ -53,9 +53,10 @@ class TtsEditVoice(unittest.TestCase):
             off, sweet, linked = preview(1.2, False, ""), preview(1.2, False, "Ngọt ngào"), preview(1.2, True, "")
             hz = lambda pcm: np.argmax(abs(np.fft.rfft(pcm))) * sr / len(pcm)
             self.assertAlmostEqual(len(off) / sr, 3 / 1.2, delta=.06)
-            self.assertAlmostEqual(len(sweet), len(off), delta=sr * .02)
+            self.assertEqual(len(sweet), len(off))
             self.assertGreater(np.mean(abs(sweet.astype(float) - off.astype(float))), 10)
             self.assertAlmostEqual(hz(off), 220, delta=2)
+            self.assertAlmostEqual(hz(sweet), 220 * 2**(2.12/12), delta=2)
             self.assertAlmostEqual(hz(linked), 264, delta=2)
             cues = [dict(n=1,start=0.,end=3.,text="Thử đọc câu đầu tiên."),
                     dict(n=2,start=3.,end=6.,text="Thử đọc câu tiếp theo.")]
