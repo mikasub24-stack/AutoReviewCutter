@@ -7,7 +7,7 @@ NAME = "Auto Studio"
 SLUG = "AutoStudio"                           # ten tep / thu muc / exe (khong dau cach)
 TAGLINE = "Dịch · Lồng tiếng · Khớp hình"
 SUBTITLE = "Giọng CapCut theo tệp SRT, chèn thẳng vào project, tự căn chỉnh video theo lời đọc"
-VERSION = "2.5.96"
+VERSION = "2.5.97"
 OLD_NAMES = ("CapCutTTS",)                    # ten cu: thu muc du lieu cu duoc chuyen sang ten moi lan dau chay
 TRACK = "TTS_CapCut"                          # ten track audio trong CapCut (giu nguyen de project cu van nhan ra)
 BAK_TAG = ".bak_autostudio_"                     # duoi ban sao luu draft_content.json
@@ -40,6 +40,10 @@ def self_cmd(args=()):
 
 # Lich su phien ban (moi nhat truoc). Hien trong hop thoai 'Có gì mới' va ghi vao README.
 CHANGELOG = [
+    ("2.5.97", [
+        "«Quét hardsub (OCR)»: thêm ô «BÙ CÂU THIẾU vào SRT có sẵn cạnh video» (mặc định tắt). Dùng sau khi lấy sub bằng giọng nói (Bilibili / Jianying / CapCut): app đọc báo cáo «….kiểm tra sub.txt» nằm cạnh SRT, chỉ OCR chữ in sẵn trên hình quanh các mốc «có tiếng mà không có chữ» và quanh các khoảng trống SRT từ 3 giây (không quét cả video), rồi thêm các câu còn thiếu vào một SRT MỚI «… (đã bù).srt» kèm báo cáo «… - câu bù.txt». SRT gốc giữ nguyên từng chữ và từng dòng mốc; chỗ chữ trên hình khác với SRT chỉ được ĐÁNH DẤU để bạn kiểm tra, không tự ghi đè. Không thấy báo cáo thì quét cả video (chậm hơn).",
+        "Chưa kiểm chứng trên video thật có chữ Trung in sẵn: mới thử bằng video giả và OCR giả, nên thời gian chạy và số câu bù được trên video dài vẫn chưa biết.",
+    ]),
     ("2.5.96", [
         "«Lấy sub Bilibili»: LƯU TỪNG ĐOẠN ngay khi nhận dạng xong (thư mục asr_cache trong dữ liệu Auto Studio). Bị Bilibili chặn, bấm Dừng, mất mạng hay tắt app giữa chừng thì chạy lại CHỈ gửi các đoạn còn thiếu (nhật ký ghi «Đã có sẵn kết quả của N/M đoạn»); chạy xong trọn vẹn thì tự xóa kết quả tạm. Áp dụng cho cả tab Jianying / CapCut. Khóa theo video (đường dẫn + dung lượng + giờ sửa), máy chủ và vị trí đoạn nên đổi video / máy chủ không dùng nhầm.",
         "Bị Bilibili chặn (HTTP 412) thì nghỉ 1, 2, 4, 8, 15, 15, 15 phút (tổng khoảng 1 giờ) rồi hỏi lại, bấm Dừng là dừng ngay. Các luồng khác cùng nghỉ chung, không gửi thêm trong lúc đó. Thanh tiến độ hiện «⏸ Bilibili đang chặn — nghỉ … rồi hỏi lại kết quả», nhật ký ghi dòng tương ứng (trước đây không hiện nên tưởng bị treo).",

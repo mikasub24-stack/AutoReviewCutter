@@ -212,11 +212,15 @@ class ExtractPage(Page):
         self.v_nooutline = tk.BooleanVar(value=bool(c.get("nooutline", False)))
         self.v_thorough = tk.BooleanVar(value=bool(c.get("thorough", False)))
         self.v_hw = tk.BooleanVar(value=bool(c.get("hw", False)))
+        self.v_fill = tk.BooleanVar(value=bool(c.get("fill", False)))
         check(fo, "Đối chiếu với tiếng thoại, quét lại kỹ chỗ có tiếng mà chưa thấy chữ  (khuyên dùng — để không sót)", self.v_cov).pack(anchor="w", pady=(6, 0))
         check(fo, "Chỉ giữ dòng có chữ Hán (bỏ dòng pinyin / tiếng Anh nếu video có 2 thứ tiếng)", self.v_cjk).pack(anchor="w")
         check(fo, "Chữ sub KHÔNG có viền đen (mặc định chữ sáng có viền tối — tự thử lại nếu không thấy gì)", self.v_nooutline).pack(anchor="w")
         check(fo, "Đọc kỹ: mỗi dòng chữ OCR 3 khung rồi bỏ phiếu (chậm hơn ~2–3 lần; mặc định chỉ đọc thêm khi chữ mờ / khó)", self.v_thorough).pack(anchor="w")
         check(fo, "Thử giải mã video bằng card đồ họa (có thể nhanh hơn; không được thì tự quay về CPU)", self.v_hw).pack(anchor="w")
+        check(fo, "BÙ CÂU THIẾU vào SRT có sẵn cạnh video (vd SRT lấy bằng giọng nói): chỉ OCR quanh các mốc «có tiếng mà không có chữ» trong báo cáo «….kiểm tra sub.txt» + khoảng trống SRT từ 3 giây; chỉ thêm chỗ trên hình có chữ mà SRT chưa có câu", self.v_fill).pack(anchor="w", pady=(6, 0))
+        lbl(fo, "Cần có «<tên video>.srt» cạnh video. Tạo «… (đã bù).srt» + «… - câu bù.txt» (câu đã bù, chỗ cần kiểm tra); SRT gốc giữ nguyên. Bỏ qua các ô đối chiếu tiếng thoại / tốc độ.",
+            MUTED, FONTS, anchor="w", justify="left", wraplength=520).pack(anchor="w", padx=(22, 0))
         r = tk.Frame(fo, bg=PANEL)
         r.pack(fill="x", pady=(6, 0))
         self.btn_ocr = mkbtn(r, "🧪 Kiểm tra OCR trên máy này", self.test_ocr, padx=10, pady=3, font=FONTS)
@@ -377,6 +381,12 @@ class ExtractPage(Page):
         import tools
         return os.path.join(tools.DATA, "ytdl", "cookies.txt")
 
+    def _fill_opts(self):
+        """Che do «bu cau thieu» (chi tab quet OCR): doc SRT co san, chi quet quanh cac cho thieu (bao cao «kiem tra sub» + khoang trong SRT) thay vi quet het video. Tat doi toc do / the Nam-Nu / xuat video doi toc (khong lien quan)."""
+        if self.MODE == "ocr" and self.v_fill.get():
+            return {"fill_srt": True, "fill_win": True, "slow_export": False, "gender": False}
+        return {}
+
     @staticmethod
     def _cache_dir():
         """Thu muc luu ket qua tung doan nhan dang giong noi (de chay lai thi lam tiep, xem asr_cloud.ChunkCache)."""
@@ -491,7 +501,7 @@ class ExtractPage(Page):
                                          pos=int(self.v_pos.get()), last_dir=self._last_dir, mode=self.MODE, server=self._server_key(), language=self._lang_key(), merged=True,
                                          clean=bool(self.v_clean.get()), fallback=False, gap=bool(self.v_gap.get()), deep=bool(self.v_deep.get()), deep_long=bool(self.v_deepl.get()), speed=self._speed() or 1.0,
                                          slow_export=bool(self.v_slowexp.get()), slow_fps=SV.parse_fps(self.v_sfps.get()), speed_pitch=bool(self.v_spitch.get()), asr_ok=bool(self._asr_ok),
-                                         gender=bool(self.v_gender.get()), bili_cookie_on=bool(self.v_cookie.get()), bili_workers=self._bili_workers())
+                                         gender=bool(self.v_gender.get()), bili_cookie_on=bool(self.v_cookie.get()), bili_workers=self._bili_workers(), fill=bool(self.v_fill.get()))
 
     def can_close(self):
         if self._busy:
@@ -802,6 +812,7 @@ class ExtractPage(Page):
         if mode == "ocr":
             opts.update(region=self.region, fps=fps, coverage=bool(self.v_cov.get()), rescan=bool(self.v_cov.get()), only_cjk=bool(self.v_cjk.get()), outline=not self.v_nooutline.get(),
                         thorough=bool(self.v_thorough.get()), hw=bool(self.v_hw.get()))
+            opts.update(self._fill_opts())
         else:
             opts.update(server=self._server_key(), language=self._lang_key(), clean=bool(self.v_clean.get()), fallback=False, gap_check=bool(self.v_gap.get()),
                         gap_retry=bool(self.v_gap.get()), deep=bool(self.v_deep.get()), deep_long=bool(self.v_deepl.get()))
@@ -894,6 +905,29 @@ class ExtractPage(Page):
             def prog(p, t, base=base):
                 self.q.put(("prog", base + p / n, ("[%d/%d] " % (k + 1, n) if n > 1 else "") + t))
             sv = self._slow_async(it["path"], speed, bool(opts.get("speed_pitch")), opts.get("speed_fps", "orig")) if (SV.active(speed) and opts.get("slow_export")) else None      # xuat video doi toc do SONG SONG voi viec lay sub
+            if mode == "ocr" and opts.get("fill_srt"):                      # bu cau thieu vao SRT co san: khong quet het video
+                from . import hardfill as HF
+                srt0 = VI.out_srt_path(it["path"])
+                if not os.path.isfile(srt0):
+                    self.q.put(("row", iid, "⚠ Chưa có SRT cạnh video: %s" % os.path.basename(srt0)))
+                    self.q.put(("log", "Bỏ qua %s: chưa có %s (lấy sub bằng giọng nói trước, rồi bù)." % (os.path.basename(it["path"]), os.path.basename(srt0))))
+                    self.results.append(dict(path=it["path"], error="chưa có SRT"))
+                    continue
+                try:
+                    r = HF.fill_missing(it["path"], srt0, opts, log=lambda s: self.q.put(("log", s)), progress=prog, cancel=self.cancel.is_set)
+                except store.Cancelled:
+                    self.q.put(("row", iid, "Đã dừng"))
+                    break
+                except Exception as e:
+                    store.log("Bu cau thieu loi: " + traceback.format_exc())
+                    self.q.put(("row", iid, "Lỗi: %s" % str(e)[:80]))
+                    self.q.put(("log", "LỖI %s: %s" % (os.path.basename(it["path"]), e)))
+                    self.results.append(dict(path=it["path"], error=str(e)))
+                    continue
+                self.results.append(dict(path=it["path"], **r))
+                self.q.put(("log", r["summary"]))
+                self.q.put(("row", iid, "✓ Đã bù %d câu · %d chỗ cần kiểm tra · đã lưu «%s»" % (r["filled"], r["review"], os.path.basename(r["srt"]))))
+                continue
             try:
                 if mode == "voice":
                     r = A.transcribe_video(it["path"], opts, log=lambda s: self.q.put(("log", s)), progress=prog, cancel=self.cancel.is_set)

@@ -166,6 +166,19 @@ if CHILD:
             self.assertEqual(os.path.basename(d), "asr_cache")
             self.assertEqual(os.path.dirname(d), PE.store.DATA)
 
+        def test_fill_missing_option_is_only_for_the_ocr_tab_and_off_by_default(self):
+            o = page(PE.ExtractPage, {})
+            self.assertFalse(o.v_fill.get())
+            self.assertEqual(o._fill_opts(), {})
+            o.v_fill.set(True)
+            self.assertEqual(o._fill_opts(), {"fill_srt": True, "fill_win": True, "slow_export": False, "gender": False})   # che do bu: tat xuat video doi toc do / the Nam-Nu
+            o.collect()
+            self.assertTrue(o.shell.cfg[o.CFG]["fill"])
+            self.assertTrue(page(PE.ExtractPage, {o.CFG: o.shell.cfg[o.CFG]}).v_fill.get())               # nho lua chon
+            v = page(PE.AsrBilibiliPage, {})
+            v.v_fill.set(True)
+            self.assertEqual(v._fill_opts(), {})                                                         # tab giong noi khong bao gio vao che do bu
+
         def test_cookie_option_only_on_the_bilibili_tab(self):
             for cls in (PE.AsrPage,):
                 p = page(cls, {})

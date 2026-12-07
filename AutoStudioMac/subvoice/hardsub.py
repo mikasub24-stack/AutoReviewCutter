@@ -487,8 +487,15 @@ def scan(video, info, p, start=0.0, dur=None, region=None, fps=None, mode="brigh
     pp = dict(p)
     if min_conf is not None:
         pp["min_conf"] = min_conf
+    decide = p.get("decide")                                        # None | ham(seg) -> bool: False = khong OCR doan nay (dung cho che do «bu cau thieu»: doan da co trong SRT)
+    iou_prev = float(p.get("iou_prev") or 0.85)                    # do giong toi thieu voi khung truoc / voi khung dau doan de coi la CUNG chu (che do bu: nhay hon de bat chu doi giua cau)
+    iou_ref = float(p.get("iou_ref") or 0.70)
+    if p.get("minfrac"):
+        minfrac = float(p["minfrac"])
+    if "gate" in p:
+        gate = bool(p["gate"])
     st = stats if stats is not None else {}
-    for k in ("frames", "segs", "ocr", "ocr_sec", "skip_gate", "skip_noise"):
+    for k in ("frames", "segs", "ocr", "ocr_sec", "skip_gate", "skip_noise", "skip_cov", "loop_sec", "wait_sec"):
         st.setdefault(k, 0)
     cx, cy, cw, ch = pixel_region(info, region)
     minpix = max(12, int(minfrac * (cw // 2) * (ch // 2)))
@@ -521,6 +528,9 @@ def scan(video, info, p, start=0.0, dur=None, region=None, fps=None, mode="brigh
         st["segs"] += 1
         while pending and pending[0].done():                         # nhat ket qua da xong (theo thu tu) de cap nhat 'chu that' lam moc
             take(pending.pop(0).result())
+        if decide is not None and not decide(seg):                   # da co cau tuong ung trong SRT: khong ton OCR
+            st["skip_cov"] += 1
+            return
         short = seg.n < short_n
         recent.append(1 if short else 0)
         if gate and skip_noise and short and noisy():                # nen nhieu: manh cuc ngan gan nhu chac chan khong phai phu de (chi bo khi con co buoc doi chieu tieng thoai de cuu)
@@ -533,12 +543,15 @@ def scan(video, info, p, start=0.0, dur=None, region=None, fps=None, mode="brigh
                 return
         pending.append(pool.submit(ocr_seg, seg, pp))
         while len(pending) > nw * 4:                                 # chan bo nho: khong cho hang doi khung hinh phinh to
+            tw = time.time()
             take(pending.pop(0).result())
+            st["wait_sec"] += time.time() - tw
 
     K = 3 if fps >= 8 else 2                                        # so khung lien tiep 1 diem phai 'giong chu' moi tinh la chu (nhieu vat sang chay qua hiem khi trung 3 khung)
     cur, prev, hist = None, None, collections.deque(maxlen=K - 1)
     idx = 0
     dt = 1.0 / fps
+    t_loop = time.time()
     try:
         for t, g in read_frames(video, info, region, fps, start, dur, cancel, hw=bool(p.get("hw")), fast=bool(p.get("fastdecode", True))):
             st["frames"] += 1
@@ -563,7 +576,7 @@ def scan(video, info, p, start=0.0, dur=None, region=None, fps=None, mode="brigh
             if cur is None:
                 cur = Seg(max(start or 0.0, t - (K - 1) * dt), idx, g, m, n)      # chu da co mat tu K-1 khung truoc -> thoi diem bat dau la khung dau tien do
             else:
-                if iou(m, prev) < 0.85 or iou(m, cur.ref) < 0.70:   # chu doi (hoac dang hien/mat dan)
+                if iou(m, prev) < iou_prev or iou(m, cur.ref) < iou_ref:   # chu doi (hoac dang hien/mat dan)
                     cur.t1 = t
                     submit(cur)
                     cur = Seg(max(start or 0.0, t - (K - 1) * dt), idx, g, m, n)
@@ -574,8 +587,11 @@ def scan(video, info, p, start=0.0, dur=None, region=None, fps=None, mode="brigh
         if cur is not None:
             cur.t1 = cur.t1 + 1.0 / fps
             submit(cur)
+        st["loop_sec"] += time.time() - t_loop                       # giai ma + tinh mat na + chia doan (da gom ca luc cho hang doi OCR: tru wait_sec)
+        tw = time.time()
         for f in pending:
             take(f.result())
+        st["wait_sec"] += time.time() - tw
         pending.clear()
     except BaseException:
         for f in pending:
@@ -933,6 +949,10 @@ def scan_stats_line(st, secs):
     n = int(st.get("ocr", 0))
     avg = (st.get("ocr_sec", 0.0) / n) if n else 0.0
     t = "Thống kê quét: %d khung hình, %d đoạn chữ đổi; OCR %d lần (TB %.2f giây/lần)" % (st.get("frames", 0), st.get("segs", 0), n, avg)
+    if st.get("loop_sec"):                                     # tach rieng: do khung hinh (giai ma + mat na) va cho OCR (cong don cac luong / doan quet song song)
+        t += "; dò khung hình %d giây (trong đó chờ OCR %d giây), OCR %d giây cộng dồn các luồng" % (st["loop_sec"], st.get("wait_sec", 0), st.get("ocr_sec", 0.0))
+    if st.get("skip_cov"):
+        t += "; bỏ qua OCR %d đoạn chữ đã có câu tương ứng trong SRT" % st["skip_cov"]
     if st.get("skip_noise"):
         t += "; bỏ qua %d đoạn cực ngắn do nền nhiễu" % st["skip_noise"]
     if st.get("skip_gate"):
