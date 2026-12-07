@@ -12,6 +12,24 @@
   const clamp = Plan.clamp, lerp = Plan.lerp, easeInOut = Plan.easeInOut;
   const easeOut = t => 1 - Math.pow(1 - clamp(t, 0, 1), 3);
   const easeBack = t => { t = clamp(t, 0, 1); const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); };
+  // A screen-space visual comparison, not a claim about force strength,
+  // actual deployment, direction of travel, or the location of a unit.
+  function conflictDisplay(st, width, height) {
+    if(!st?.era)return null;
+    const wait=!!st.prev&&st.local<(st.era.historyAt||0);
+    const era=wait?st.prev:st.era;
+    const visible=(era.realms||[]).filter(r=>r?.units?.length&&r.name);
+    const sides=Array.isArray(era.opponents)?era.opponents.map(name=>visible.find(r=>r.name===name)).filter(Boolean).slice(0,2):visible.slice(0,2);
+    if(sides.length<2||sides[0].name===sides[1].name)return null;
+    const tall=height>width, center=width*(tall?.50:.43), y=height*(tall?.64:.57);
+    const scale=clamp(width/(tall?1150:1700),.40,1.28);
+    const age=wait?2:Math.max(0,st.local-(era.historyAt||0)), p=easeInOut(clamp(age/1.55,0,1));
+    const gap=width*(tall?.18:.119), move=width*.042*(1-p);
+    return { year:era.year, center, y, scale, p, sides:sides.map((r,i)=>{
+      const dir=i?-1:1;
+      return {name:r.name, look:r.people||era.historyLook||{}, banner:r.banner, color:r.color, dir, x:center-dir*(gap+move)};
+    }) };
+  }
   const merY = lat => Math.log(Math.tan(Math.PI / 4 + clamp(lat, -82, 82) * Math.PI / 360));
   // Fit the drawn itinerary, not the enclosing countries. Tiny or perfectly
   // horizontal/vertical routes still fill the available dimension.
@@ -1712,6 +1730,41 @@
       }
       c.strokeStyle='#e9dac1';c.lineWidth=1.4;c.strokeRect(0,0,w,h);c.restore();
     }
+    function drawConflictDisplay(c,st,t){
+      const d=conflictDisplay(st,width,height);
+      if(!d)return;
+      const {center,y,scale,p,sides}=d,vn=tl.lang==='vi';
+      c.save();
+      // A short, neutral signal links the two badges without suggesting a real route.
+      c.globalAlpha=.7;c.strokeStyle='#fff1c7';c.lineWidth=2.5*scale;
+      c.setLineDash([7*scale,8*scale]);c.beginPath();
+      c.moveTo(sides[0].x+72*scale,y+11*scale);c.lineTo(sides[1].x-72*scale,y+11*scale);c.stroke();c.setLineDash([]);
+      c.globalAlpha=1;
+      for(const [i,side] of sides.entries()){
+        c.save();c.translate(side.x,y);c.scale(scale,scale);
+        c.fillStyle='#192e3f';c.strokeStyle=side.color||'#d8bf83';c.lineWidth=3;
+        c.beginPath();c.roundRect(-84,-91,168,121,15);c.fill();c.stroke();
+        periodBanner(c,side.banner,-24,-84,48,24,t+i);
+        const look={...side.look,walking:p<.99,carry:'none'};
+        for(let n=0;n<3;n++){
+          const x=(n-1)*34, k=(i+n)%3;
+          // The three figures are decorative silhouette marks, not a force count.
+          c.save();c.translate(x,0);c.scale(side.dir,1);
+          periodPerson(c,0,-1,n===1?.58:.49,look.body||'plain',(k+3)%3,t,look);
+          c.restore();
+        }
+        c.save();c.beginPath();c.rect(-77,3,154,24);c.clip();
+        text(c,side.name,0,20,{size:16,weight:800,fill:'#fff6e2'});c.restore();c.restore();
+      }
+      const pulse=1+Math.sin(Math.max(0,p-.75)*Math.PI*4)*.25;
+      c.fillStyle='#263c4c';c.strokeStyle='#e6c783';c.lineWidth=2;
+      c.beginPath();c.arc(center,y+11*scale,12*scale*pulse,0,TAU);c.fill();c.stroke();
+      const label=vn?'Hai phe · minh họa':'Opposing sides · illustration';
+      const box=vn?152:214;
+      c.fillStyle='#213544';c.beginPath();c.roundRect(center-box*scale/2,y+41*scale,box*scale,24*scale,8*scale);c.fill();
+      text(c,label,center,y+58*scale,{size:15*scale,weight:700,fill:'#f4deb2'});
+      c.restore();
+    }
     function historyPanel(c,st,t,empire=false){
       const current=st.prev&&st.local<st.era.historyAt?st.prev:st.era, old=current.historyLook||{};
       const parties=current.realms.filter(r=>r.units.length&&(empire?!!r.people:true)).slice(0,3);
@@ -1890,7 +1943,7 @@
         ctx.save();ctx.fillStyle='rgba(16,28,36,.9)';ctx.beginPath();
         ctx.roundRect(38,35,Math.min(width-76,len+52),fs+28,10);ctx.fill();
         text(ctx,title,60,fs+39,{size:fs,weight:700,align:'left',fill:'#fff0cc'});ctx.restore();
-        if(conflict)historyPanel(ctx,st,t);
+        if(conflict){if(!cutOpen&&!opts.noMarkers)drawConflictDisplay(ctx,st,t);historyPanel(ctx,st,t);}
         if(migration)migrationKey(ctx,st);
         if(empire&&!cutOpen)historyPanel(ctx,st,t,true);
         if(compare)overlayCompare(ctx,st,compare.div,compare.f);
@@ -1916,7 +1969,7 @@
         if (st.phase !== 'outro') captionCard(ctx, st.era, Plan.subtitleAt(st.era, local), easeOut((local - .3) / .6) * easeOut(clamp((st.era.dur - local) / .35, 0, 1)));
         else drawOutro(ctx, st);
       }
-      if(conflict && st.phase==='era' && !opts.clean) historyPanel(ctx,st,t);
+      if(conflict && st.phase==='era' && !opts.clean){if(!cutOn&&!opts.noMarkers)drawConflictDisplay(ctx,st,t);historyPanel(ctx,st,t);}
       if(migration&&st.phase==='era'&&!opts.clean)migrationKey(ctx,st);
       if(empire&&st.phase==='era'&&!opts.clean&&!cutOn)historyPanel(ctx,st,t,true);
       if(compare) overlayCompare(ctx,st,compare.div,compare.f);
@@ -2543,5 +2596,5 @@
     }
     return { setTimeline, setChibis, setPhotos, drawFrame, drawStill, drawThumbnail, stillTime, stats, projector, moodOf: (r, idx) => reaction(r, idx), profile: p => { profile = p; }, get timeline() { return tl; } };
   }
-  return { create, FONT: SERIF, GROW, FINE_SPAN, pigment, titleLayout, cutBackground, atlasRouteFit, thumbnailGrowth, growthPointers, campaignMapBounds };
+  return { create, conflictDisplay, FONT: SERIF, GROW, FINE_SPAN, pigment, titleLayout, cutBackground, atlasRouteFit, thumbnailGrowth, growthPointers, campaignMapBounds };
 });

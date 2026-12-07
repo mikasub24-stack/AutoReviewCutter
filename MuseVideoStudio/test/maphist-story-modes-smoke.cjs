@@ -48,6 +48,20 @@ const {fixture}=require('./maphist-story-modes.test.cjs');
       }
     }
     for(let i=1;i<3;i++) assert.ok(signatures[i].some((v,j)=>Math.abs(v-signatures[i-1][j])>40));
+    const labels=await page.evaluate(async({raw,f})=>{
+      const g=maphistGeo.build(raw);
+      const v=structuredClone(f); v.storyMode='conflict';v.kind='war';
+      v.eras[0].realms.push({name:'Shore B',regions:['Morocco'],color:'#3779ce'});
+      v.eras[1].realms.push({name:'Shore B',regions:['Morocco'],color:'#3779ce'});
+      const tl=maphistPlan.compile(maphistPlan.normalizeScript(v,g).script,g,{durations:[24,24],aspect:'9:16'});
+      await MapRender.init({raw,timeline:tl});
+      const seen=[], original=CanvasRenderingContext2D.prototype.fillText;
+      CanvasRenderingContext2D.prototype.fillText=function(label,...args){seen.push(label);return original.call(this,label,...args)};
+      try{const e=tl.eras[1];await MapRender.frame(e.start+e.historyAt+.8);}finally{CanvasRenderingContext2D.prototype.fillText=original;}
+      return seen;
+    },{raw,f:fixture});
+    assert.ok(labels.includes('Opposing sides · illustration'));
+    assert.ok(labels.includes('Amber federation')&&labels.includes('Shore B'));
     assert.deepEqual(errors,[]);
     console.log('maphist-story-modes-smoke: three modes rendered and tested');
   }finally{await browser.close();server.close();}

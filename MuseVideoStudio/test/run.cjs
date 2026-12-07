@@ -42,6 +42,7 @@ require('./pair-music.test.cjs');
 require('./pair-hud-window.test.cjs');
 require('./maphist.test.cjs');
 require('./maphist-thumb-layout.test.cjs');
+require('./maphist-story-modes.test.cjs');
 require('./maphist-frames.test.cjs');
 require('./maphist-scenes.test.cjs');
 require('./maphist-migration.test.cjs');

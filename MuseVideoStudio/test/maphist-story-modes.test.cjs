@@ -46,3 +46,29 @@ test('mode selected at creation survives Muse outline parsing, assembly and norm
   assert.equal(Plan.normalizeScript(Plan.assemble(outline,new Map([[1,fixture.eras[0]]])),geo).script.storyMode,'journey');
 });
 module.exports={fixture};
+
+test('hai phe trong video dùng đúng cờ và tạo hình theo năm hiển thị; không dựng thêm phe thiếu dữ liệu',()=>{
+  const {conflictDisplay}=require('../src/maphist-draw.js');
+  const realm=(name,body,pattern,units=['demo'])=>({name,units,color:'#667788',banner:{pattern,colors:['#557788','#ffeeaa']},people:{body}});
+  const prev={year:1000,realms:[realm('Shore A','draped','disc'),realm('Shore B','longrobe','h')]};
+  const era={year:1300,historyAt:2,realms:[realm('Shore A','fitted','v'),realm('Shore B','civilian','cross')]};
+  const before=conflictDisplay({prev,era,local:1.99},1920,1080);
+  const change=conflictDisplay({prev,era,local:2},1920,1080);
+  const done=conflictDisplay({prev,era,local:4},1920,1080);
+  assert.deepEqual([before.year,change.year],[1000,1300]);
+  assert.deepEqual(before.sides.map(side=>[side.look.body,side.banner.pattern]),[['draped','disc'],['longrobe','h']]);
+  assert.deepEqual(change.sides.map(side=>[side.look.body,side.banner.pattern]),[['fitted','v'],['civilian','cross']]);
+  assert.ok(change.sides[0].x<done.sides[0].x&&change.sides[1].x>done.sides[1].x,'hai ký hiệu chuyển động, không cắt sang ảnh bìa');
+  const portrait=conflictDisplay({prev,era,local:4},1080,1920);
+  assert.ok(portrait.sides.every(s=>s.x>0&&s.x<1080&&s.x!==portrait.center));
+  const unknown=realm('Shore B','civilian','cross');delete unknown.banner;
+  assert.equal(conflictDisplay({era:{...era,realms:[era.realms[0],unknown]},local:4},1920,1080).sides[1].banner,undefined);
+  assert.equal(conflictDisplay({era:{...era,realms:[era.realms[0]]},local:4},1920,1080),null);
+  const selected={...era,realms:[realm('Neighbour','civilian','h'),...era.realms],opponents:['Shore B','Shore A']};
+  assert.deepEqual(conflictDisplay({era:selected,local:4},1920,1080).sides.map(r=>r.name),['Shore B','Shore A']);
+  assert.equal(conflictDisplay({era:{...selected,opponents:[]},local:4},1920,1080),null);
+  const example=structuredClone(fixture);example.storyMode='conflict';
+  example.eras[0].realms.push({name:'Shore B',regions:['Morocco']});
+  example.eras[0].opponents=['Shore B','Amber federation'];
+  assert.deepEqual(Plan.normalizeScript(example,geo).script.eras[0].opponents,['Shore B','Amber federation']);
+});
