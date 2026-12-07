@@ -1642,6 +1642,27 @@ if CHILD:
             self.assertAlmostEqual(pg.p["layers"][3]["size"], original + .5*(10/h+12/w/3))
             self.assertEqual(len(pg.undo),1)
 
+        def test_side_handle_changes_text_wrap_width_without_changing_font_size(self):
+            pg=PreviewGuidesAndLink().subs(False)
+            pg.sel=("layers",3)
+            layer=pg.p["layers"][3]
+            layer["text"]="Văn bản mặc định trên cả một dòng dài"
+            pg.draw(False)
+            _,(left,top,right,bottom)=pg.boxes[-1]
+            initial_font=layer["size"]
+            old_x=layer["x"]
+            _,_,w,h=pg.geom()
+            y=(top+bottom)/2
+            pg.p_press(mock.Mock(x=right,y=y))
+            self.assertEqual(pg.drag[4],("width",1))
+            pg.p_motion(mock.Mock(x=right-24,y=y))
+            self.assertEqual(layer["size"],initial_font)
+            self.assertAlmostEqual(layer["wrap_width"], (right-left)/w - 24*.65/w)
+            self.assertAlmostEqual(layer["x"],old_x - 24*.65/(2*w))
+            pg.release(mock.Mock())
+            pg.do_undo()
+            self.assertNotIn("wrap_width",pg.p["layers"][3])
+
         def test_only_bottom_right_corner_is_a_handle_until_the_layer_is_selected(self):
             helper = PreviewGuidesAndLink()
             pg = helper.subs(False)

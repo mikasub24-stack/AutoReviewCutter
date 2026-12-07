@@ -35,6 +35,21 @@ class Layout(unittest.TestCase):
         self.assertGreaterEqual(min(h for _, h in lay[1:4]), 19)    # hang anh / che mo / chu du cao de bam nut an / khoa va keo thanh
 
 
+class TextWidth(unittest.TestCase):
+    def test_same_line_breaks_for_export_and_preview(self):
+        import edit_render as r
+        src="Văn bản mặc định trên cả một dòng dài"
+        o=dict(kind="text",text=src,start=0,end=3,wrap_width=.22,size=.05,font="Be Vietnam Pro")
+        wrap=r.wrapped_text(o,1920,1080)
+        self.assertIn("\n",wrap)
+        self.assertEqual(" ".join(wrap.split()),src)
+        ass=r.make_ass([o],1920,1080)
+        self.assertIn(r"{\q2}"+r.safe_ass(wrap),ass)
+        self.assertEqual(o["text"],src)
+        o.pop("wrap_width")
+        self.assertEqual(r.wrapped_text(o,1920,1080),src)
+
+
 class Wave(unittest.TestCase):
     def test_bar_waveform_keeps_silence_flat_and_peaks_away_from_labels(self):
         pts = TL.wave_bars([0., .25, 1., 0.], 10, 40, 15)

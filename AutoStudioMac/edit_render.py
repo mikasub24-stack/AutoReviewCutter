@@ -1,5 +1,5 @@
 """Render the AutoStudio Edit timeline without opening or changing CapCut."""
-import math, os, re, shutil, subprocess, tempfile, time
+import math, os, re, shutil, subprocess, tempfile, time, unicodedata
 from functools import lru_cache
 from pathlib import Path
 
@@ -191,6 +191,62 @@ def resolve_font(token):
     if str(token).startswith("@"):return bundled_fonts().get(str(token)[1:],Path("missing-bundled-font.ttf"))
     return Path(token)
 
+@lru_cache(maxsize=96)
+def _wrap_face(token, family, size):
+    from PIL import ImageFont
+    candidates = ([str(resolve_font(token))] if token else [])
+    candidates += [str(resolve_font("@"+family)), str(resolve_font("@Be Vietnam Pro")), "DejaVuSans.ttf"]
+    for path in candidates:
+        try:return ImageFont.truetype(path,size)
+        except (OSError,ValueError):pass
+    return ImageFont.load_default(size=size)
+
+
+def wrap_width(layer):
+    return clamp(layer["wrap_width"],.06,1.5) if layer.get("wrap_width") is not None else None
+
+
+@lru_cache(maxsize=512)
+def _wrapped_text(content, token, family, size, limit):
+    measure=_wrap_face(token,family,size).getlength
+    result=[]
+    for line in content.split("\n"):
+        if measure(line)<=limit:
+            result.append(line)
+            continue
+        current=""
+        for word in line.split():
+            next_line=f"{current} {word}" if current else word
+            if measure(next_line)<=limit:
+                current=next_line
+                continue
+            if current:result.append(current)
+            current=""
+            if measure(word)<=limit:
+                current=word
+                continue
+            graphemes=[]
+            for ch in word:
+                if graphemes and unicodedata.combining(ch):graphemes[-1]+=ch
+                else:graphemes.append(ch)
+            for unit in graphemes:
+                if current and measure(current+unit)>limit:
+                    result.append(current);current=""
+                current+=unit
+        result.append(current)
+    return "\n".join(result)
+
+
+def wrapped_text(layer,w,h):
+    """Shared explicit line breaks for preview and ASS export; source text is unchanged."""
+    content=str(layer.get("text",""))
+    width=wrap_width(layer)
+    if width is None:return content
+    size=max(1,round(clamp(layer.get("size",.048),.01,.32)*h))
+    return _wrapped_text(content,str(layer.get("font_file") or ""),str(layer.get("font") or "Arial"),
+                         size,max(1,round(w*width)-round(size*.24)))
+
+
 def ass_colour(rgb,alpha="00"):
     hx=(rgb or "#000000")[1:]
     return "&H"+alpha+hx[4:6]+hx[2:4]+hx[0:2]
@@ -277,7 +333,8 @@ Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour,
         x=round(clamp(o.get("x",.5),*TEXT_CENTER)*w); y=round(clamp(o.get("y",.87),*TEXT_CENTER)*h)      # chu keo ra sat / ra ngoai mep khung nhu CapCut (phan ra ngoai bi cat)
         st=clamp(o.get("start",0),0,1e7); en=clamp(o.get("end",st),st+.01,1e7+1)
         tags=text_tags(o,x,y,size,w,h,st,en,ass_alphas(o,0x55 if PALETTES[i][3] else 0))
-        events.append(f"Dialogue: 0,{timestamp(st)},{timestamp(en)},{styles[key]},,0,0,0,,{tags}{safe_ass(o['text'])}")
+        if wrap_width(o) is not None:tags+=r"{\q2}"  # line breaks computed by the same code as the preview
+        events.append(f"Dialogue: 0,{timestamp(st)},{timestamp(en)},{styles[key]},,0,0,0,,{tags}{safe_ass(wrapped_text(o,w,h))}")
     # generate headers after gathering style keys
     for (font,i),name in styles.items():
         fg,stroke,bg,has_shadow=PALETTES[i]

@@ -384,7 +384,7 @@ class Page(tk.Frame):
         scale=tk.DoubleVar(parent,value=self.t) if floating else self.scale
         seek=T.SeekBar(tr,from_=0,to=1,variable=scale,command=self.scrub);seek.pack(side="left",fill="x",expand=True)
         canvas=tk.Canvas(parent,bg=INPUT,highlightthickness=0,width=325,height=188,takefocus=True);canvas.pack(fill="both",expand=True)
-        for event,callback in (("<Configure>",self._player_resize),("<ButtonPress-1>",self.p_press),("<B1-Motion>",self.p_motion),("<ButtonRelease-1>",self.release),("<KeyPress>",self._global_key)):
+        for event,callback in (("<Configure>",self._player_resize),("<ButtonPress-1>",self.p_press),("<B1-Motion>",self.p_motion),("<Motion>",self.p_hover),("<ButtonRelease-1>",self.release),("<KeyPress>",self._global_key)):
             canvas.bind(event,callback)
         return canvas,seek,play,now,total,scale
 
@@ -1874,6 +1874,11 @@ class Page(tk.Frame):
         for j,layer in enumerate(self.p["layers"]):
             if layer["kind"]!="text" or "text" in hidden or not show(j,layer):continue
             xx=x+layer["x"]*w;yy=y+layer["y"]*h;size=max(9,round(h*layer["size"]))
+            pw,ph=core.SIZES[self.p["size"]]
+            caption=core.wrapped_text(layer,pw,ph)
+            ww=core.wrap_width(layer)
+            def bounds(bb):
+                return (xx-ww*w/2,bb[1],xx+ww*w/2,bb[3]) if ww is not None else bb
             fg,outline,bg,shadow=core.palette(layer.get("look"))
             token=layer.get("font_file")
             if token:
@@ -1881,22 +1886,22 @@ class Page(tk.Frame):
                     face=ImageFont.truetype(str(core.resolve_font(token)),size)
                     test=ImageDraw.Draw(Image.new("RGBA",(1,1)))
                     sw=2 if outline else 0
-                    l,t,r,b=test.multiline_textbbox((0,0),layer["text"],font=face,align="center",stroke_width=sw)
+                    l,t,r,b=test.multiline_textbbox((0,0),caption,font=face,align="center",stroke_width=sw)
                     tile=Image.new("RGBA",(max(1,r-l+14),max(1,b-t+12)))
                     g=ImageDraw.Draw(tile)
                     if bg:g.rounded_rectangle((0,0,tile.width-1,tile.height-1),radius=3,fill=bg)
-                    if shadow:g.multiline_text((9-l,8-t),layer["text"],font=face,align="center",fill="#080910")
-                    g.multiline_text((7-l,6-t),layer["text"],font=face,align="center",fill=fg,stroke_width=sw,stroke_fill=outline)
+                    if shadow:g.multiline_text((9-l,8-t),caption,font=face,align="center",fill="#080910")
+                    g.multiline_text((7-l,6-t),caption,font=face,align="center",fill=fg,stroke_width=sw,stroke_fill=outline)
                     op=core.opacity(layer)
                     if op<1:tile.putalpha(tile.getchannel("A").point(lambda v,op=op:int(v*op)))
                     pic=ImageTk.PhotoImage(tile);self.caption_photos.append(pic)
                     item=c.create_image(xx,yy,image=pic)
                     bb=c.bbox(item)
-                    if bb:boxes.append((j,bb))
+                    if bb:boxes.append((j,bounds(bb)))
                     continue
                 except (OSError,ValueError):
                     pass
-            args=dict(text=layer["text"],font=(layer["font"],-size),justify="center")
+            args=dict(text=caption,font=(layer["font"],-size),justify="center")
             op=core.opacity(layer)
             if op<1:   # Tk khong co do trong suot: tron mau chu voi mau hinh nen phia sau (xem truoc gan dung; xuat MP4 dung do mo that)
                 try:
@@ -1916,7 +1921,7 @@ class Page(tk.Frame):
                 if bg:
                     background=c.create_rectangle(bb[0]-5,bb[1]-2,bb[2]+5,bb[3]+2,fill=bg,outline="")
                     c.tag_lower(background,item)
-                boxes.append((j,bb))
+                boxes.append((j,bounds(bb)))
         for rx0,ry0,rx1,ry1 in ((-9,-9,x+w+4000,y),(-9,y+h,x+w+4000,y+h+4000),(-9,y,x,y+h),(x+w,y,x+w+4000,y+h)):      # chu keo ra ngoai khung bi cat o mep khung (xuat video cung cat), khung chon ben duoi van ve het
             c.create_rectangle(rx0,ry0,rx1,ry1,fill=INPUT,outline="")
         self.boxes=boxes
@@ -1928,6 +1933,10 @@ class Page(tk.Frame):
             if self.sel==("layers",j):
                 a,b,d,e=bb;c.create_rectangle(a,b,d,e,outline="#ffffff",width=1)             # khung trang mong + nut tron o 4 goc nhu CapCut (keo goc de doi co chu / kich thuoc quanh tam)
                 for hx,hy in ((a,b),(d,b),(a,e),(d,e)):c.create_oval(hx-6,hy-6,hx+6,hy+6,fill="#ffffff",outline="#1b1f2b",width=1)
+                if self.p["layers"][j]["kind"]=="text":
+                    mid=(b+e)/2
+                    for hx in (a,d):
+                        c.create_rectangle(hx-2,mid-7,hx+2,mid+7,fill="#ffffff",outline="#1b1f2b")
         gx,gy=(self.__dict__.get("_guides") or (False,False)) if self.drag else (False,False)
         if gx:c.create_line(x+w/2,y,x+w/2,y+h,fill=T.GUIDE,width=1)       # vach can giua (nhu CapCut) khi hop dang keo da hut vao giua khung
         if gy:c.create_line(x,y+h/2,x+w,y+h/2,fill=T.GUIDE,width=1)
@@ -2322,6 +2331,23 @@ class Page(tk.Frame):
             self._hover_cur=cur
             try:self.timeline.configure(cursor=cur)
             except tk.TclError:pass
+    @staticmethod
+    def _side_hit(px,py,box):
+        a,b,d,e=box
+        if d-a<15 or abs(py-(b+e)/2)>8:return 0
+        return -1 if abs(px-a)<=6 else 1 if abs(px-d)<=6 else 0
+    def p_hover(self,e):
+        if self.drag:return
+        cursor=""
+        if not self.rendering and self.sel and self.sel[0]=="layers":
+            j=self.sel[1];layer=self.p["layers"][j]
+            if layer.get("kind")=="text" and not self._locked(self.sel,say=False):
+                bb=next((bb for i,bb in getattr(self,"boxes",[]) if i==j),None)
+                if bb and self._side_hit(e.x,e.y,bb):cursor="sb_h_double_arrow"
+        if cursor!=self.__dict__.get("_preview_hover"):
+            self._preview_hover=cursor
+            try:self.preview.configure(cursor=cursor)
+            except tk.TclError:pass
     def p_press(self,e):
         self.on_hide();self.preview.focus_set()
         group=self._group_selection
@@ -2335,9 +2361,12 @@ class Page(tk.Frame):
                 if self._locked(("layers",j)):return                # hang khoa: khong chon / keo lop trong khung xem
                 was=self.sel==("layers",j);self.sel=("layers",j);self.inspect();self.draw_timeline()
                 _,_,fw,fh=self.geom();self._view_ext=((x2-x)/max(1,fw),(y2-y)/max(1,fh))
-                self.drag=("view",e.x,e.y,copy.copy(self.current()),self._corner_hit(e.x,e.y,(x,y,x2,y2),was))
+                txt=self.current()["kind"]=="text"
+                side=self._side_hit(e.x,e.y,(x,y,x2,y2)) if was and txt else 0
+                grip=("width",side) if side else self._corner_hit(e.x,e.y,(x,y,x2,y2),was)
+                self.drag=("view",e.x,e.y,copy.copy(self.current()),grip)
                 self._link=None
-                if self.__dict__.get("snap_link",True) and self.p["layers"][j]["kind"]=="text":     # «Liên kết» bat + dang keo mot dong phu de: cac dong phu de con lai di theo cung luc
+                if not side and self.__dict__.get("snap_link",True) and self.p["layers"][j]["kind"]=="text":     # «Liên kết» bat + dang keo mot dong phu de: cac dong phu de con lai di theo cung luc
                     group=core.linked_subs(self.p["layers"],self.p["layers"][j])
                     if len(group)>1:self._link=[(l,l.get("x",core.SUB_X),l.get("y",core.SUB_Y),l.get("size",.048)) for l in group if l is not self.p["layers"][j]]
                 self.draw();return
@@ -2360,6 +2389,14 @@ class Page(tk.Frame):
         first=not self.__dict__.get("drag_recorded",False)
         if resize and first and max(abs(e.x-x),abs(e.y-y))<3:return
         self.drag_checkpoint(orig);r=self.current()
+        if isinstance(resize,tuple) and resize[0]=="width":
+            side=resize[1]
+            base=core.wrap_width(orig) or self._view_ext[0]
+            new=core.clamp(base+side*dx*.65,.06,1.5)
+            r["wrap_width"]=new
+            r["x"]=core.clamp(orig["x"]+side*(new-base)/2,*core.TEXT_CENTER)
+            self.draw()
+            return
         guides=(False,False)
         if resize:
             sx,sy=resize if isinstance(resize,tuple) else (1,1)

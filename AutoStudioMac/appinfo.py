@@ -42,7 +42,7 @@ def self_cmd(args=()):
 CHANGELOG = [
     ("2.5.91", [
         "Edit: có khoảng hở trên/dưới vùng clip và thước tách riêng. Kéo khung từ vùng trống hoặc Ctrl+bấm để chọn nhiều đoạn; Delete xóa một lần, Ctrl+Z khôi phục cả cụm.",
-        "Edit: bảng Nhãn dán đóng sau khi chèn thành công. Kéo góc chữ và lớp phủ bớt nhạy; giữ nguyên đường chuyển giọng từ 2.5.90.",
+        "Edit: bảng Nhãn dán đóng sau khi chèn thành công. Kéo góc chữ/logo/nhãn dán bớt nhạy. Hai tay nắm ngang của chữ đổi bề rộng và xuống dòng mà không đổi cỡ chữ. Giữ nguyên đường chuyển giọng từ 2.5.90.",
     ]),
     ("2.5.90", [
         "TTS → Edit: tinh chỉnh Ngọt ngào theo mẫu CapCut ở 1,20×. Nâng tông riêng của bộ lọc nhưng giữ nhịp câu; nút Đổi cao độ vẫn độc lập. Không tự căn hay nối lại video.",
