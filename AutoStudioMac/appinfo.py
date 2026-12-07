@@ -43,6 +43,7 @@ CHANGELOG = [
     ("2.5.92", [
         "«Lấy sub Bilibili»: khi Bilibili trả HTTP 412 / 429 (chống quét tự động) ở bước lấy kết quả, app tự thử lại với thời gian chờ tăng dần, đổi bộ tiêu đề và giãn nhịp yêu cầu (tối đa 2 luồng). Nếu bị chặn hẳn thì báo rõ bước nào và gợi ý đợi vài phút / đổi mạng / bật tắt VPN.",
         "Xuất video đổi tốc độ (các tab lấy sub): khi phải nén lại hình bằng card đồ hoạ (tăng tốc hoặc chọn FPS), chia thành 3–6 lệnh chạy cùng lúc như xuất của Edit (theo «Tự động theo máy»), tiếng làm riêng rồi ghép lại không nén lại. Card chỉ cho 1 phiên hoặc lỗi thì tự quay về 1 lệnh. Giảm tốc mặc định (giữ nguyên hình) và máy không có card không đổi.",
+        "Bản Mac: BỎ phần Edit (không còn tab Edit, nút «→ Edit» ở Lồng tiếng và «Mở trong Edit» ở SmartCut). «Trình đọc văn bản» (Ninh Đôn): máy chưa có Python 3.10–3.13 thì tự tải Python gọn nhẹ (~16 MB, từ github.com) và dùng riêng cho tool, thay vì báo lỗi kiểu Windows; ưu tiên Python đã cài bằng python.org hoặc Homebrew nếu có.",
     ]),
     ("2.5.91", [
         "Edit: có khoảng hở trên/dưới vùng clip và thước tách riêng. Kéo khung từ vùng trống hoặc Ctrl+bấm để chọn nhiều đoạn; Delete xóa một lần, Ctrl+Z khôi phục cả cụm.",

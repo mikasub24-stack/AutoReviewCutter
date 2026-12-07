@@ -34,9 +34,6 @@ for s in 16 32 64 128 256 512; do
 done
 iconutil -c icns build/icon.iconset -o build/autostudio.icns
 
-# --- nhan dan tab Edit: ve san ra edit_assets/stickers (di kem bang --add-data)
-$PY edit_stickers.py build
-
 # --- PyInstaller
 rm -rf dist build_pi AutoStudio.spec
 $PY -m PyInstaller --noconfirm --clean --windowed --icon build/autostudio.icns --osx-bundle-identifier com.autostudio.app \
@@ -44,7 +41,7 @@ $PY -m PyInstaller --noconfirm --clean --windowed --icon build/autostudio.icns -
   --collect-all pycapcut --collect-all pymediainfo --collect-all rapidocr_onnxruntime --collect-all onnxruntime --collect-all playwright \
   --collect-submodules capcut_tts_api --collect-submodules subvoice --collect-submodules smartcut --collect-submodules ninhdon \
   --collect-submodules datahub --collect-submodules selfupdate --collect-submodules ytdl --collect-data ytdl \
-  --add-data "ninhdon/ref:ninhdon/ref" --add-data "edit_assets:edit_assets" \
+  --add-data "ninhdon/ref:ninhdon/ref" \
   --hidden-import cv2 --hidden-import yaml --hidden-import shapely --hidden-import pyclipper --hidden-import osx \
   "${EXTRA[@]}" \
   app.py

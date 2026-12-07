@@ -56,9 +56,10 @@ class EvenView(tk.Frame):
         self.b_op = self.btn(act, "📂 Mở thư mục đã xuất", self.open_out)
         self.b_op.pack(side="left", padx=8)
         self.b_ed = self.btn(act, "🎞 Mở trong Edit", self.open_edit)
-        self.b_ed.pack(side="left")
         self.v_subs = tk.BooleanVar(value=True)
-        Switch(act, "kèm phụ đề tự động", self.v_subs).pack(side="left", padx=(8, 0))
+        if osx.EDIT_ON:                                        # ban Mac khong co Edit
+            self.b_ed.pack(side="left")
+            Switch(act, "kèm phụ đề tự động", self.v_subs).pack(side="left", padx=(8, 0))
         body = tk.Frame(self, bg=BG)
         body.pack(fill="x")
         body.columnconfigure(0, weight=3, uniform="c")

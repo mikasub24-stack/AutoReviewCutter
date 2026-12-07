@@ -9,6 +9,8 @@ import os, subprocess, sys
 
 IS_WIN = os.name == "nt"
 IS_MAC = sys.platform == "darwin"
+# Ban Mac KHONG co phan Edit (tab Edit, nut «→ Edit», «Mo trong Edit»). AUTOSTUDIO_NO_EDIT=1 de thu hanh vi nay tren may khac.
+EDIT_ON = not (IS_MAC or bool(os.environ.get("AUTOSTUDIO_NO_EDIT")))
 
 # Ten phong: Windows giu nguyen "Segoe UI"/"Consolas"; Mac dung phong he thong tuong ung (Tk khong tu thay ten phong khong co).
 UI = "Helvetica Neue" if IS_MAC else "Segoe UI"

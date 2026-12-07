@@ -135,9 +135,10 @@ class StoryView(tk.Frame):
         self.b3 = self.btn(act, "🎬 ③ Tạo project CapCut", self.start_export, True)
         self.b3.pack(side="left", padx=8)
         self.b7 = self.btn(act, "🎞 Mở trong Edit", self.open_edit)
-        self.b7.pack(side="left")
         self.v_subs = tk.BooleanVar(value=True)
-        Switch(act, "kèm phụ đề theo lời review", self.v_subs).pack(side="left", padx=(8, 0))
+        if osx.EDIT_ON:                                        # ban Mac khong co Edit
+            self.b7.pack(side="left")
+            Switch(act, "kèm phụ đề theo lời review", self.v_subs).pack(side="left", padx=(8, 0))
         act2 = tk.Frame(self, bg=BG)
         act2.pack(fill="x", pady=(8, 4))
         self.b5 = self.btn(act2, "🗑 Làm lại từ đầu", self.reset_all)

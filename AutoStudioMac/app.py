@@ -69,6 +69,8 @@ SETTINGS = os.path.join(DATA, "settings.json")
 LANG_NAMES = {"vi-VN": "Tiếng Việt", "en-US": "Tiếng Anh (Mỹ)", "ja-JP": "Tiếng Nhật", "zh-CN": "Tiếng Trung", "es-ES": "Tiếng Tây Ban Nha", "th-TH": "Tiếng Thái",
               "id-ID": "Tiếng Indonesia", "pt-BR": "Tiếng Bồ Đào Nha (Brazil)", "fr-FR": "Tiếng Pháp", "de-DE": "Tiếng Đức", "ko-KR": "Tiếng Hàn"}
 MODES = [("insert", "Chèn vào project đã chọn"), ("new", "Tạo project mới"), ("none", "Chỉ xuất file audio"), ("edit", "Thêm giọng → Edit (không tự căn)"), ("edit_align", "Tạo giọng, tự căn → Edit")]
+if not osx.EDIT_ON:                                                  # ban Mac: khong co Edit -> chi con chen vao project CapCut / project moi / xuat audio
+    MODES = [m for m in MODES if m[0] not in ("edit", "edit_align")]
 XL_MODES = [("both", "Chữ + giọng"), ("audio", "Chỉ giọng"), ("text", "Chỉ chữ")]
 XL_HINT = {"both": "Đọc giọng và thêm phụ đề (chữ) từ SRT vào project.", "audio": "Chỉ đọc giọng, không thêm chữ.",
            "text": "Chỉ thêm phụ đề (chữ) từ SRT — KHÔNG đọc giọng, không cần mạng / ffmpeg."}
@@ -555,8 +557,10 @@ class App(tk.Tk):
         label(r, "Vol (dB)", MUTED).pack(side="left")
         self.v_sdb = tk.StringVar(value=self.db_cfg("db_src"))
         self.step_entry(r, self.v_sdb, 0.5, -60, 15.9, "%.1f").pack(side="left", padx=(6, 14))
-        label(p, "Tốc độ giọng được áp khi chuyển sang Edit. «Đổi cao độ» bật thì cao độ thay theo tốc độ; tắt thì giữ tông giọng. Gõ số hoặc bấm ↑ ↓ trong ô. "
-                 "Video gốc: khi gửi sang Edit, tốc độ khác 1.00 áp vào một clip gốc chưa cắt, không dựng lại video. Các đoạn đã cắt được giữ nguyên. "
+        label(p, ("Tốc độ giọng được áp khi chuyển sang Edit. «Đổi cao độ» bật thì cao độ thay theo tốc độ; tắt thì giữ tông giọng. Gõ số hoặc bấm ↑ ↓ trong ô. "
+                  "Video gốc: khi gửi sang Edit, tốc độ khác 1.00 áp vào một clip gốc chưa cắt, không dựng lại video. Các đoạn đã cắt được giữ nguyên. "
+                  if osx.EDIT_ON else
+                  "«Đổi cao độ» bật thì cao độ thay theo tốc độ; tắt thì giữ tông giọng. Gõ số hoặc bấm ↑ ↓ trong ô. ") +
                  "Chỉ đặt tốc độ này khi SRT lấy theo tốc độ đó mà anh chưa xuất video đã đổi tốc độ. Vol 0 = giữ nguyên, -60 = tắt tiếng gốc.",
               MUTED, FONTS, wraplength=980, justify="left").pack(anchor="w", pady=(6, 0))
         r = tk.Frame(p, bg=PANEL)
@@ -582,7 +586,8 @@ class App(tk.Tk):
                 self.c_vfx[g] = cb
             nsc = sum(1 for x in self.vfx_items if x["group"] == "scene")
             label(r, "%d bộ lọc · %d giọng (gõ để lọc, ★ = cần CapCut Pro)" % (nsc, len(self.vfx_items) - nsc), MUTED, FONTS).pack(side="left", padx=14)
-            label(p, "Ngọt ngào có bản xử lý cục bộ khi chuyển sang Edit (tương tự, không phải bộ lọc gốc CapCut). Các hiệu ứng CapCut khác chỉ áp khi mở project CapCut. Chọn «Không» để giữ nguyên.",
+            label(p, ("Ngọt ngào có bản xử lý cục bộ khi chuyển sang Edit (tương tự, không phải bộ lọc gốc CapCut). Các hiệu ứng CapCut khác chỉ áp khi mở project CapCut. Chọn «Không» để giữ nguyên."
+                      if osx.EDIT_ON else "Các bộ lọc và hiệu ứng CapCut chỉ áp khi mở project CapCut. Chọn «Không» để giữ nguyên."),
                   MUTED, FONTS, wraplength=980, justify="left").pack(anchor="w", pady=(2, 0))
             self.l_vfxwarn = label(p, "", ORANGE, FONTS, wraplength=980, justify="left")
             self.l_vfxwarn.pack(anchor="w")
@@ -662,7 +667,8 @@ class App(tk.Tk):
         self.go1.pack(side="left")
         Btn(r, "📂  Mở thư mục", lambda: self.open_dir(self.v_folder.get()), kind="soft", pady=9).pack(side="left", padx=10)
         editgo = Btn(r, "Tạo giọng → Edit", lambda: self.start_text(False, to_edit=True), kind="soft", pady=9)
-        editgo.pack(side="left", padx=5)
+        if osx.EDIT_ON:
+            editgo.pack(side="left", padx=5)
         self.lane_btns["text"] = [self.go1, editgo]
         self.strips["text"] = Strip(p, ST_TEXT, LANES["text"][1], lambda: self.stop_lane("text"))
         self.strips["text"].pack(fill="x", pady=(12, 0))
@@ -785,13 +791,15 @@ class App(tk.Tk):
         self.srt_info = label(p, "", MUTED, FONTS)
         self.srt_info.pack(anchor="w", pady=(4, 0))
         r = tk.Frame(p, bg=PANEL)
-        r.pack(fill="x", pady=(8, 0))
+        if osx.EDIT_ON:                                                  # «Video goc» chi de gui sang Edit: ban Mac khong hien
+            r.pack(fill="x", pady=(8, 0))
         label(r, "Video gốc", MUTED).pack(side="left")
         self.v_local_video = tk.StringVar()
         self.rentry(r, self.v_local_video).pack(side="left", fill="x", expand=True, padx=8)
         Btn(r, "📂  Chọn video", self.pick_local_video, kind="soft", pady=5).pack(side="left")
-        label(p, "Không qua project CapCut: chọn SRT rồi bấm «Tạo giọng → Edit». Video chỉ được thêm nguyên clip nếu timeline còn trống.",
-              MUTED, FONTS).pack(anchor="w", pady=(4, 0))
+        if osx.EDIT_ON:
+            label(p, "Không qua project CapCut: chọn SRT rồi bấm «Tạo giọng → Edit». Video chỉ được thêm nguyên clip nếu timeline còn trống.",
+                  MUTED, FONTS).pack(anchor="w", pady=(4, 0))
         self.build_duo(p)
 
         r = tk.Frame(p, bg=PANEL)
@@ -939,7 +947,8 @@ class App(tk.Tk):
         self.go2 = Btn(r, "▶   Tạo giọng cho tệp SRT", self.start_srt, kind="primary", padx=22, pady=9)
         self.go2.pack(side="left")
         self.go_local = Btn(r, "🎙  Tạo giọng → Edit", self.start_srt_local, kind="violet", padx=14, pady=9)
-        self.go_local.pack(side="left", padx=8)
+        if osx.EDIT_ON:
+            self.go_local.pack(side="left", padx=8)
         Btn(r, "📂  Mở thư mục", self.open_srt_dir, kind="soft", pady=9).pack(side="right")
         Btn(r, "🧹  Xóa cache giọng + log", self.clear_tts_cache, kind="soft", pady=9).pack(side="right", padx=(0, 8))
         Btn(r, "🗑  Xóa thư mục «… (Auto Studio)»", self.clear_work_folders, kind="soft", pady=9).pack(side="right", padx=(0, 8))
@@ -2861,7 +2870,7 @@ if __name__ == "__main__":
         root = App()
         try:
             root.update_idletasks()
-            assert root.tab == "tts" and "edit" in root.nav
+            assert root.tab == "tts" and ("edit" in root.nav) == osx.EDIT_ON
             assert hasattr(root, "v_local_video") and hasattr(root, "go_local")
             assert abs(float(root.cfg["rate"]) - 1.17) < 1e-9
             root.show_tab("edit")

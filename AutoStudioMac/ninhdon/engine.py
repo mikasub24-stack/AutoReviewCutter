@@ -166,7 +166,23 @@ def find_base_python():
     cands = []
     if os.name == "nt":
         cands += [["py", "-" + v] for v in ("3.12", "3.11", "3.13", "3.10")]
+    if sys.platform == "darwin":                                       # mo tu Finder: PATH chi co /usr/bin... nen tim san cho python.org / Homebrew cai
+        import shutil
+        for v in ("3.12", "3.11", "3.13", "3.10"):
+            for d in ("/opt/homebrew/bin", "/usr/local/bin", "/Library/Frameworks/Python.framework/Versions/%s/bin" % v):
+                q = os.path.join(d, "python" + v)
+                if os.path.isfile(q) and [q] not in cands:
+                    cands.append([q])
+        for name in ("python3", "python"):
+            q = shutil.which(name)
+            if q and q != "/usr/bin/python3" and [q] not in cands:     # /usr/bin/python3 la ban gia cua Apple (3.9 / hoi cai Command Line Tools): bo qua
+                cands.append([q])
+        return _first_ok(cands)
     cands += [["python"], ["python3"]]
+    return _first_ok(cands)
+
+
+def _first_ok(cands):
     for c in cands:
         try:
             r = _run(c + ["-c", "import sys,venv;print('%d.%d' % sys.version_info[:2])"], timeout=25)
@@ -222,8 +238,129 @@ GETPIP_URL = "https://bootstrap.pypa.io/get-pip.py"
 
 
 def _no_python_msg():
+    if sys.platform == "darwin":
+        return ("Chưa có Python 3.10–3.13 trên máy và không tự tải được (cần Internet, tải từ github.com).\nCách làm tay: cài Python 3.12 từ https://www.python.org/downloads/macos/ "
+                "(hoặc mở Terminal gõ: brew install python@3.12), tắt hẳn rồi mở lại chương trình và bấm Cài đặt.")
     return ("Chưa có Python 3.10–3.13 trên máy và không tự tải được.\nCài Python 3.12 từ https://www.python.org/downloads/ "
             "(nhớ tick «Add python.exe to PATH»), mở lại chương trình rồi bấm Cài đặt.")
+
+
+# --- macOS: python-build-standalone (astral-sh): ban Python 3.12 dong goi san ~16 MB, giai nen la chay (khong can cai dat, khong can quyen quan tri)
+PBS_API = "https://api.github.com/repos/astral-sh/python-build-standalone/releases/latest"
+PBS_DL = "https://github.com/astral-sh/python-build-standalone/releases/download/%s/cpython-%s%%2B%s-%s-install_only.tar.gz"
+PBS_PINNED = (("20251014", "3.12.12"), ("20240224", "3.12.2"))       # du phong khi khong hoi duoc ban moi nhat (tep da dang GitHub nen luon con)
+
+
+def mac_triple(machine=None):
+    import platform
+    m = (machine or platform.machine() or "").lower()
+    return "aarch64-apple-darwin" if m in ("arm64", "aarch64") else "x86_64-apple-darwin"
+
+
+def standalone_urls(triple, api_json=None):
+    """Danh sach URL ban Python 3.12 dong goi san cho Mac, moi nhat truoc: hoi GitHub ban phat hanh moi nhat, roi cac ban co dinh du phong."""
+    urls = []
+    try:
+        if api_json is None:
+            import requests
+            r = requests.get(PBS_API, headers={"User-Agent": "Mozilla/5.0", "Accept": "application/vnd.github+json"}, timeout=(10, 20))
+            r.raise_for_status()
+            api_json = r.json()
+        rx = re.compile(r"^cpython-(3\.12\.(\d+))\+\d+-" + re.escape(triple) + r"-install_only\.tar\.gz$")
+        found = []
+        for a in (api_json or {}).get("assets", []):
+            m = rx.match(str(a.get("name", "")))
+            if m and a.get("browser_download_url", "").startswith("https://"):
+                found.append((int(m.group(2)), a["browser_download_url"]))
+        urls += [u for _, u in sorted(found, reverse=True)[:1]]
+    except Exception:                                                  # noqa — khong hoi duoc API (mang / gioi han luot): dung ban du phong
+        pass
+    for tag, ver in PBS_PINNED:
+        u = PBS_DL % (tag, ver, tag, triple)
+        if u not in urls:
+            urls.append(u)
+    return urls
+
+
+def standalone_python(venv_dir, log, cancel=None, urls=None, triple=None):
+    """Mac CHUA co Python phu hop: tai Python dong goi san (python-build-standalone) giai nen thang vao <venv_dir> (bin/python, pip co san), khong dung bat ky cong cu he thong nao.
+    -> duong dan python. Nem EngineError (thong bao tieng Viet)."""
+    import tarfile
+    import tools
+    os.makedirs(venv_dir, exist_ok=True)
+    stopped = lambda: bool(cancel and cancel())
+    part = os.path.join(venv_dir, "python_standalone.tar.gz.part")
+    err = None
+    for url in (urls or standalone_urls(triple or mac_triple())):
+        try:
+            log("Đang tải Python (~16 MB) từ %s …" % url.split("/")[2])
+            try:
+                tools.download(url, part, lambda d, t: None, cancel, min_size=5_000_000)
+            except tools.Stopped:
+                raise EngineError("Đã dừng.")
+            except tools.ToolError as e:
+                raise EngineError(str(e))
+            err = None
+            break
+        except EngineError as e:
+            if stopped():
+                raise
+            err = e
+            try:
+                os.remove(part)
+            except OSError:
+                pass
+    if err is not None or not os.path.isfile(part):
+        raise EngineError("%s\n\n(Lỗi tải: %s)" % (_no_python_msg(), err))
+    log("Đang giải nén Python…")
+    n = 0
+    try:
+        with tarfile.open(part, "r:gz") as tf:
+            for m in tf:
+                if stopped():
+                    raise EngineError("Đã dừng.")
+                name = m.name.replace("\\", "/")
+                if not name.startswith("python/") or name == "python/":
+                    continue
+                rel = name[len("python/"):]
+                if rel.startswith("/") or ".." in rel.split("/"):
+                    continue
+                if m.issym() or m.islnk():                              # lien ket chi duoc tro trong chinh thu muc nay (vd bin/python -> python3.12)
+                    tgt = os.path.normpath(os.path.join(os.path.dirname(rel), m.linkname)) if m.issym() else m.linkname[len("python/"):]
+                    if os.path.isabs(m.linkname) or tgt.startswith(".."):
+                        continue
+                m.name = rel
+                try:
+                    tf.extract(m, venv_dir, filter="data") if hasattr(tarfile, "data_filter") else tf.extract(m, venv_dir)
+                except (tarfile.TarError, OSError, ValueError) as e:      # noqa — loi 1 tep le (vd tep thu vien thu nghiem) khong chan ca bo
+                    log("Bỏ qua %s (%s)" % (rel, str(e)[:80]))
+                    continue
+                n += 1
+    except (tarfile.TarError, OSError, EOFError) as e:
+        try:
+            os.remove(part)
+        except OSError:
+            pass
+        raise EngineError("Tệp Python tải về bị hỏng (%s). Bấm Cài đặt lại." % e)
+    try:
+        os.remove(part)
+    except OSError:
+        pass
+    py = venv_python(venv_dir)
+    if n < 100 or not os.path.isfile(py):
+        raise EngineError("Python tải về thiếu bin/python — bấm Cài đặt lại.")
+    try:
+        os.chmod(py, 0o755)
+        ok = _run([py, "-c", "import sys;print('%d.%d' % sys.version_info[:2])"], timeout=60)
+    except Exception as e:                                             # noqa
+        raise EngineError("Không chạy được Python vừa tải (%s). Bấm Cài đặt lại, hoặc cài Python 3.12 từ python.org rồi mở lại chương trình." % e)
+    if ok.returncode != 0:
+        raise EngineError("Không chạy được Python vừa tải: %s\nBấm Cài đặt lại, hoặc cài Python 3.12 từ python.org rồi mở lại chương trình." % (ok.stderr or ok.stdout)[-200:])
+    if _run([py, "-m", "pip", "--version"], timeout=60).returncode != 0:
+        log("Đang bật pip cho Python này…")
+        if _stream([py, "-m", "ensurepip", "--upgrade"], log, cancel) != 0:
+            raise EngineError("Không bật được pip cho Python tải về. Kiểm tra mạng rồi bấm Cài đặt lại.")
+    return py
 
 
 def embed_python(venv_dir, log, cancel=None, urls=None, getpip_url=None, force_nt=False):
@@ -232,6 +369,8 @@ def embed_python(venv_dir, log, cancel=None, urls=None, getpip_url=None, force_n
     Nem EngineError (thong bao tieng Viet)."""
     import platform, zipfile, glob
     import tools
+    if sys.platform == "darwin" and not force_nt:
+        return standalone_python(venv_dir, log, cancel, urls=urls)
     if not (os.name == "nt" or force_nt):
         raise EngineError(_no_python_msg())
     if os.name == "nt" and platform.machine().lower() not in ("amd64", "x86_64"):
@@ -316,7 +455,7 @@ def setup_env(venv_dir, log, cancel=None, pip_target=None):
     if not os.path.isfile(py):
         base, ver = find_base_python()
         if not base:
-            log("1/3  Máy chưa có Python 3.10–3.13 → tự tải Python gọn nhẹ của python.org (~10 MB) rồi dùng riêng cho tool này…")
+            log("1/3  Máy chưa có Python 3.10–3.13 → tự tải Python gọn nhẹ (~%s MB) rồi dùng riêng cho tool này…" % ("16" if sys.platform == "darwin" else "10"))
             embed_python(venv_dir, log, cancel)
         else:
             log("1/3  Tạo môi trường riêng bằng Python %s…" % ver)

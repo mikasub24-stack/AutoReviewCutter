@@ -23,6 +23,7 @@ TEP  <goi>/tab.py  PHAI CO lop  Page(parent, app)  la tk.Frame:
 import importlib, os, re, traceback
 from collections import namedtuple
 
+import osx
 import tools
 import edit_tab  # Includes the lazy Editor page in Windows builds.
 
@@ -44,6 +45,8 @@ TOOLS = [
     Tool("theme", "🎨  Giao diện", "HỆ THỐNG", "themepage"),
     Tool("license", "🔑  Bản quyền", "HỆ THỐNG", "licensepage"),
 ]
+if not osx.EDIT_ON:                                      # ban Mac: khong co tab Edit
+    TOOLS = [t for t in TOOLS if t.key != "edit"]
 KEYS = [t.key for t in TOOLS]
 DEFAULT = "tts"
 
