@@ -126,6 +126,10 @@ class _Body:
             yield mv[i:i + self.size]
 
 
+class BiliBlocked(Fatal):
+    """Bilibili dang chan / han che toc do (HTTP 412 / 429 hoac ma loi trong JSON): khac loi tham so, cho vai phut thi thuong het."""
+
+
 class HttpFail(Fatal):
     """Loi HTTP co ma trang thai (None = loi mang / khong co phan hoi) de noi goi quyet dinh thu lai (vd Bilibili 412 = chong quet tu dong)."""
     status = None
@@ -523,6 +527,7 @@ BC_PROFILES = (                                                        # bi 412 
 )
 BC_CODE_TRIES = 4                                                      # ma loi trong JSON kieu «yeu cau loi / bi chan» (HTTP 200 nhung code khac 0): thu toi da bay nhieu lan, cho 3 6 12 giay
 BC_RETRY_CODES = (-400, -352, -412, -429, -509, -799)
+BC_COOLDOWNS = (60.0, 120.0, 240.0)                                  # bi chan het cach thu: nghi 1 / 2 / 4 phut roi lam lai chinh doan (tong toi da ~7 phut moi doan)
 BC_TRIES = 6                                                           # so lan thu moi buoc khi bi chan (412 / 429); cho 4 8 16 32 45 giay giua cac lan
 BC_GAP = 0.4                                                           # giay toi thieu giua hai yeu cau toi Bilibili (ca tien trinh): hoi qua day de bi chan
 BC_WORKERS = 2                                                         # so doan gui cung luc toi da cho Bilibili (hang khac cho 3-4)
@@ -595,7 +600,7 @@ class Bilibili:
                     raise
                 k += 1
                 if k >= BC_TRIES:
-                    raise Fatal("Bilibili đang CHẶN yêu cầu (HTTP %s — chống quét tự động) ở bước «%s», đã thử %d lần với %d kiểu tiêu đề. "
+                    raise BiliBlocked("Bilibili đang CHẶN yêu cầu (HTTP %s — chống quét tự động) ở bước «%s», đã thử %d lần với %d kiểu tiêu đề. "
                                 "Đợi vài phút rồi chạy lại, hoặc đổi mạng / bật tắt VPN. (%s)" % (e.status, what, k, len(BC_PROFILES), str(e)[:120]))
                 _sleep(min(45.0, 4.0 * 2 ** (k - 1)), self.cancel)
 
@@ -617,7 +622,7 @@ class Bilibili:
                 _sleep(min(30.0, 3.0 * 2 ** (k - 1)), self.cancel)
                 continue
             if code in BC_RETRY_CODES:
-                raise Fatal("Bilibili báo lỗi ở bước «%s»: code %s %s — đã thử %d lần. Thường do Bilibili tạm chặn / hạn chế tốc độ; đợi vài phút rồi chạy lại "
+                raise (Fatal if code == -400 else BiliBlocked)("Bilibili báo lỗi ở bước «%s»: code %s %s — đã thử %d lần. Thường do Bilibili tạm chặn / hạn chế tốc độ; đợi vài phút rồi chạy lại "
                             "hoặc đổi mạng / bật tắt VPN." % (what, code, msg, k + 1))
             raise Fatal("Bilibili báo lỗi ở bước «%s»: code %s %s" % (what, code if isinstance(j, dict) else "?", msg))
         d = j.get("data")
@@ -625,8 +630,23 @@ class Bilibili:
             raise Fatal("Bilibili — bước «%s» không trả dữ liệu: %s" % (what, str(j)[:160]))
         return d
 
-    def transcribe(self, path, progress=lambda p, t: None, timeout=420.0, **_):
-        """-> [dict(start_ms, end_ms, text)] theo thoi gian TRONG tep am thanh."""
+    def transcribe(self, path, progress=lambda p, t: None, timeout=420.0, **kw):
+        """-> [dict(start_ms, end_ms, text)] theo thoi gian TRONG tep am thanh. Bilibili chan / han che toc do thi nghi (BC_COOLDOWNS) roi lam lai chinh doan nay,
+        de video dai (nhieu gio) khong bi bo do chi vi bi chan vai phut."""
+        for n in range(len(BC_COOLDOWNS) + 1):
+            try:
+                return self._transcribe_once(path, progress, timeout, **kw)
+            except BiliBlocked:
+                if n >= len(BC_COOLDOWNS):
+                    raise
+                waited, wait = 0.0, BC_COOLDOWNS[n]
+                while waited < wait:                                       # nghi tung buoc 5 giay: hien thoi gian con lai va bam Dung la dung ngay
+                    progress(8, "Bilibili đang chặn — nghỉ %d giây rồi thử lại đoạn này (lần %d/%d)…" % (int(wait - waited), n + 1, len(BC_COOLDOWNS)))
+                    step = min(5.0, wait - waited)
+                    _sleep(step, self.cancel)
+                    waited += step
+
+    def _transcribe_once(self, path, progress, timeout, **_):
         fmt = BC_FORMATS.get(os.path.splitext(path)[1].lower())
         if not fmt:
             raise Fatal("Bilibili chỉ nhận âm thanh mp3 / wav / m4a / aac / flac (tệp này là «%s»)." % os.path.splitext(path)[1])

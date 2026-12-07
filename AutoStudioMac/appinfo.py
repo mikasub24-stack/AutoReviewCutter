@@ -41,7 +41,7 @@ def self_cmd(args=()):
 # Lich su phien ban (moi nhat truoc). Hien trong hop thoai 'Có gì mới' va ghi vao README.
 CHANGELOG = [
     ("2.5.93", [
-        "«Lấy sub Bilibili»: sửa lỗi «xin tải lên» code -400 (请求错误) xuất hiện ở bản 2.5.92 sau khi Bilibili chặn tạm một lần: bỏ khai báo Content-Type sai khỏi các bộ tiêu đề; gặp mã lỗi kiểu -400 / -412 / -429 / -509 thì tự chờ 3, 6, 12 giây rồi thử lại với bộ tiêu đề khác trước khi báo lỗi.",
+        "«Lấy sub Bilibili»: sửa lỗi «xin tải lên» code -400 (请求错误) xuất hiện ở bản 2.5.92 sau khi Bilibili chặn tạm một lần: bỏ khai báo Content-Type sai khỏi các bộ tiêu đề; gặp mã lỗi kiểu -400 / -412 / -429 / -509 thì tự chờ 3, 6, 12 giây rồi thử lại với bộ tiêu đề khác. Nếu Bilibili vẫn chặn thì NGHỈ 1, 2, 4 phút rồi làm lại chính đoạn đó (hiện «nghỉ … giây» ở thanh tiến độ, bấm Dừng là dừng ngay) thay vì bỏ cả video — video dài nhiều giờ không còn dừng giữa chừng chỉ vì bị chặn vài phút.",
     ]),
     ("2.5.92", [
         "«Lấy sub Bilibili»: khi Bilibili trả HTTP 412 / 429 (chống quét tự động) ở bước lấy kết quả, app tự thử lại với thời gian chờ tăng dần, đổi bộ tiêu đề và giãn nhịp yêu cầu (tối đa 2 luồng). Nếu bị chặn hẳn thì báo rõ bước nào và gợi ý đợi vài phút / đổi mạng / bật tắt VPN.",
