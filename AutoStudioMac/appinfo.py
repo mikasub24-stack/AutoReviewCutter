@@ -7,7 +7,7 @@ NAME = "Auto Studio"
 SLUG = "AutoStudio"                           # ten tep / thu muc / exe (khong dau cach)
 TAGLINE = "Dịch · Lồng tiếng · Khớp hình"
 SUBTITLE = "Giọng CapCut theo tệp SRT, chèn thẳng vào project, tự căn chỉnh video theo lời đọc"
-VERSION = "2.5.92"
+VERSION = "2.5.93"
 OLD_NAMES = ("CapCutTTS",)                    # ten cu: thu muc du lieu cu duoc chuyen sang ten moi lan dau chay
 TRACK = "TTS_CapCut"                          # ten track audio trong CapCut (giu nguyen de project cu van nhan ra)
 BAK_TAG = ".bak_autostudio_"                     # duoi ban sao luu draft_content.json
@@ -40,6 +40,9 @@ def self_cmd(args=()):
 
 # Lich su phien ban (moi nhat truoc). Hien trong hop thoai 'Có gì mới' va ghi vao README.
 CHANGELOG = [
+    ("2.5.93", [
+        "«Lấy sub Bilibili»: sửa lỗi «xin tải lên» code -400 (请求错误) xuất hiện ở bản 2.5.92 sau khi Bilibili chặn tạm một lần: bỏ khai báo Content-Type sai khỏi các bộ tiêu đề; gặp mã lỗi kiểu -400 / -412 / -429 / -509 thì tự chờ 3, 6, 12 giây rồi thử lại với bộ tiêu đề khác trước khi báo lỗi.",
+    ]),
     ("2.5.92", [
         "«Lấy sub Bilibili»: khi Bilibili trả HTTP 412 / 429 (chống quét tự động) ở bước lấy kết quả, app tự thử lại với thời gian chờ tăng dần, đổi bộ tiêu đề và giãn nhịp yêu cầu (tối đa 2 luồng). Nếu bị chặn hẳn thì báo rõ bước nào và gợi ý đợi vài phút / đổi mạng / bật tắt VPN.",
         "Xuất video đổi tốc độ (các tab lấy sub): khi phải nén lại hình bằng card đồ hoạ (tăng tốc hoặc chọn FPS), chia thành 3–6 lệnh chạy cùng lúc như xuất của Edit (theo «Tự động theo máy»), tiếng làm riêng rồi ghép lại không nén lại. Card chỉ cho 1 phiên hoặc lỗi thì tự quay về 1 lệnh. Giảm tốc mặc định (giữ nguyên hình) và máy không có card không đổi.",
