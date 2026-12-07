@@ -179,10 +179,17 @@ class ExtractPage(Page):
         check(fv, "Quét thêm lượt 2: cả video bằng đoạn ngắn + lọc âm khác (bắt câu lượt 1 bỏ sót; lâu gần gấp đôi) — khuyên dùng", self.v_deep).pack(anchor="w")
         check(fv, "Video dài trên 1 giờ vẫn quét lượt 2 (mặc định bỏ để nhanh gấp đôi; chỗ sót vẫn được đối chiếu + nghe lại ở dưới)", self.v_deepl).pack(anchor="w", padx=(22, 0))
         check(fv, "Đối chiếu tiếng thoại, NGHE LẠI NHIỀU LƯỢT (3 kiểu âm thanh) chỗ có tiếng mà chưa có chữ — khuyên dùng, để không sót", self.v_gap).pack(anchor="w")
-        self.v_cookie = tk.BooleanVar(value=bool(c.get("bili_cookie", True)))
+        self.v_cookie = tk.BooleanVar(value=bool(c.get("bili_cookie_on", False)))      # mac dinh TAT (khoa moi «bili_cookie_on»: ban 2.5.95 mac dinh bat va hay gap loi het luot 1500809)
+        self.v_bw = tk.StringVar(value=str(self._clamp_workers(c.get("bili_workers", 2))))
         self.lb_cookie = None
         if self.SERVER == "bilibili":                                 # cookie dang nhap Bilibili: dung chung tep cookie cua tab «Tai» (khong dan 2 noi)
-            check(fv, "Dùng cookie đăng nhập Bilibili của tab «Tải video» (giảm bị Bilibili chặn HTTP 412)", self.v_cookie, command=self._cookie_hint).pack(anchor="w", pady=(2, 0))
+            rw = tk.Frame(fv, bg=PANEL)
+            rw.pack(fill="x", pady=(6, 0))
+            lbl(rw, "Số đoạn gửi cùng lúc:", MUTED).pack(side="left")
+            combo(rw, self.v_bw, [str(i) for i in range(1, A.BC_MAX_WORKERS + 1)], width=4).pack(side="left", padx=(6, 8))
+            lbl(rw, "1 = chậm mà ít bị Bilibili chặn nhất; 2 là mặc định.", MUTED, FONTS).pack(side="left")
+            lbl(fv, "Mỗi đoạn nhận dạng xong được lưu ngay trên máy: bị chặn, bấm Dừng hay tắt app thì chạy lại sẽ làm tiếp, không gửi lại đoạn đã xong.", MUTED, FONTS, anchor="w", justify="left", wraplength=520).pack(anchor="w")
+            check(fv, "Dùng cookie đăng nhập Bilibili của tab «Tải video» (tùy chọn — tài khoản hết lượt miễn phí sẽ báo lỗi 1500809; thường để TẮT)", self.v_cookie, command=self._cookie_hint).pack(anchor="w", pady=(2, 0))
             self.lb_cookie = lbl(fv, "", MUTED, FONTS, anchor="w", justify="left", wraplength=520)
             self.lb_cookie.pack(anchor="w", padx=(22, 0))
             self._cookie_hint()
@@ -370,6 +377,25 @@ class ExtractPage(Page):
         import tools
         return os.path.join(tools.DATA, "ytdl", "cookies.txt")
 
+    @staticmethod
+    def _cache_dir():
+        """Thu muc luu ket qua tung doan nhan dang giong noi (de chay lai thi lam tiep, xem asr_cloud.ChunkCache)."""
+        return os.path.join(store.DATA, "asr_cache")
+
+    @staticmethod
+    def _clamp_workers(v):
+        """So doan gui cung luc cho Bilibili: ep ve 1..BC_MAX_WORKERS; khong phai so -> 2."""
+        try:
+            return min(max(int(str(v).strip()), 1), A.BC_MAX_WORKERS)
+        except (ValueError, TypeError):
+            return 2
+
+    def _bili_workers(self):
+        try:
+            return self._clamp_workers(self.v_bw.get())
+        except tk.TclError:
+            return 2
+
     def _cookie_opts(self):
         """Tuy chon gui cho engine: cookie Bilibili (chi tab Bilibili va khi o tick bat). Danh sach rong = chua co cookie -> chay khong dang nhap (nhat ky noi ro)."""
         if self.SERVER == "bilibili" and self.v_cookie.get():
@@ -465,7 +491,7 @@ class ExtractPage(Page):
                                          pos=int(self.v_pos.get()), last_dir=self._last_dir, mode=self.MODE, server=self._server_key(), language=self._lang_key(), merged=True,
                                          clean=bool(self.v_clean.get()), fallback=False, gap=bool(self.v_gap.get()), deep=bool(self.v_deep.get()), deep_long=bool(self.v_deepl.get()), speed=self._speed() or 1.0,
                                          slow_export=bool(self.v_slowexp.get()), slow_fps=SV.parse_fps(self.v_sfps.get()), speed_pitch=bool(self.v_spitch.get()), asr_ok=bool(self._asr_ok),
-                                         gender=bool(self.v_gender.get()), bili_cookie=bool(self.v_cookie.get()))
+                                         gender=bool(self.v_gender.get()), bili_cookie_on=bool(self.v_cookie.get()), bili_workers=self._bili_workers())
 
     def can_close(self):
         if self._busy:
@@ -780,6 +806,9 @@ class ExtractPage(Page):
             opts.update(server=self._server_key(), language=self._lang_key(), clean=bool(self.v_clean.get()), fallback=False, gap_check=bool(self.v_gap.get()),
                         gap_retry=bool(self.v_gap.get()), deep=bool(self.v_deep.get()), deep_long=bool(self.v_deepl.get()))
             opts.update(self._cookie_opts())
+            opts["cache_dir"] = self._cache_dir()
+            if self.SERVER == "bilibili":
+                opts["workers"] = self._bili_workers()
         self._busy = True
         self.cancel.clear()
         self.results = []

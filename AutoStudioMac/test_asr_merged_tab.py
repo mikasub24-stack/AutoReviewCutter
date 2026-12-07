@@ -116,7 +116,10 @@ if CHILD:
             PE.ExtractPage._cookie_path = staticmethod(lambda: cf)
             try:
                 p = page(PE.AsrBilibiliPage, {})
-                self.assertTrue(p.v_cookie.get())                                            # mac dinh bat
+                self.assertFalse(p.v_cookie.get())                                           # mac dinh TAT (2.5.96): cookie la tuy chon, hay gap loi het luot 1500809
+                self.assertEqual(p._cookie_opts(), {})
+                p.v_cookie.set(True)
+                p._cookie_hint()
                 self.assertIn("Chưa có cookie Bilibili", p._cookie_status()[0])
                 self.assertEqual(p._cookie_opts(), {"bili_cookies": []})                    # bat ma chua co cookie -> danh sach rong (engine ghi nhat ky «khong dang nhap»)
                 with open(cf, "w", encoding="utf-8") as f:
@@ -129,13 +132,39 @@ if CHILD:
                 self.assertEqual(p._cookie_opts(), {})
                 self.assertIn("Đang tắt", p._cookie_status()[0])
                 p.collect()
-                self.assertFalse(p.shell.cfg["asrbili"]["bili_cookie"])
+                self.assertFalse(p.shell.cfg["asrbili"]["bili_cookie_on"])
                 q = page(PE.AsrBilibiliPage, {"asrbili": p.shell.cfg["asrbili"]})
                 self.assertFalse(q.v_cookie.get())                                           # nho lua chon sau khi mo lai
+                p.v_cookie.set(True)
+                p.collect()
+                self.assertTrue(page(PE.AsrBilibiliPage, {"asrbili": p.shell.cfg["asrbili"]}).v_cookie.get())
             finally:
                 del PE.ExtractPage._cookie_path
                 import shutil
                 shutil.rmtree(d, ignore_errors=True)
+
+        def test_old_cookie_setting_from_2_5_95_does_not_turn_the_cookie_on(self):
+            p = page(PE.AsrBilibiliPage, {"asrbili": {"bili_cookie": True}})                 # ban 2.5.95 luu khoa cu (mac dinh bat) -> khoa moi, mac dinh tat
+            self.assertFalse(p.v_cookie.get())
+
+        def test_bilibili_workers_selector_default_clamp_and_saved(self):
+            p = page(PE.AsrBilibiliPage, {})
+            self.assertEqual(p._bili_workers(), 2)
+            for txt, want in (("1", 1), ("3", A.BC_MAX_WORKERS), ("9", A.BC_MAX_WORKERS), ("0", 1), ("-4", 1), ("abc", 2), ("", 2)):
+                p.v_bw.set(txt)
+                self.assertEqual(p._bili_workers(), want, txt)
+            p.v_bw.set("1")
+            p.collect()
+            self.assertEqual(p.shell.cfg["asrbili"]["bili_workers"], 1)
+            self.assertEqual(page(PE.AsrBilibiliPage, {"asrbili": p.shell.cfg["asrbili"]})._bili_workers(), 1)
+            self.assertEqual(page(PE.AsrBilibiliPage, {"asrbili": {"bili_workers": 99}})._bili_workers(), A.BC_MAX_WORKERS)
+            self.assertEqual(page(PE.AsrBilibiliPage, {"asrbili": {"bili_workers": "x"}})._bili_workers(), 2)             # cai dat hong khong lam sap trang
+            self.assertEqual(page(PE.AsrBilibiliPage, {"asrbili": {"bili_workers": None}})._bili_workers(), 2)
+
+        def test_chunk_results_cache_folder_is_under_the_data_dir(self):
+            d = PE.ExtractPage._cache_dir()
+            self.assertEqual(os.path.basename(d), "asr_cache")
+            self.assertEqual(os.path.dirname(d), PE.store.DATA)
 
         def test_cookie_option_only_on_the_bilibili_tab(self):
             for cls in (PE.AsrPage,):

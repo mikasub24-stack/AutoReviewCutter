@@ -115,9 +115,9 @@ jobs:
             }
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
-          & $iscc /Qp "/DAppVer=2.5.95" installer.iss
+          & $iscc /Qp "/DAppVer=2.5.96" installer.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $setup = (Resolve-Path "dist\AutoStudio_Setup_2.5.95.exe").Path
+          $setup = (Resolve-Path "dist\AutoStudio_Setup_2.5.96.exe").Path
           $target = (Get-Content "$env:RUNNER_TEMP\autostudio-upgrade-target.txt" -Raw).Trim()
           $installed = Start-Process -PassThru -FilePath $setup -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART"
           if (!$installed.WaitForExit(180000)) { $installed.Kill(); throw "Upgrade installer timed out" }
@@ -127,7 +127,7 @@ jobs:
           if (!(Test-Path "$target\_internal\edit_assets")) { throw "Setup did not upgrade the previous install path" }
           $uninstallKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{4637A9DB-628F-4B48-9409-E1B4174241BE}_is1'
           $version = (Get-ItemProperty -LiteralPath $uninstallKey -Name DisplayVersion).DisplayVersion
-          if ($version -ne '2.5.95') { throw "Existing uninstall registration was not upgraded" }
+          if ($version -ne '2.5.96') { throw "Existing uninstall registration was not upgraded" }
           Get-Process -Name AutoStudio -ErrorAction SilentlyContinue | Stop-Process -Force
           if (Test-Path "$target\_internal\backports\zstd") { throw "Incomplete optional zstd package still present" }
           $env:AUTOSTUDIO_NOSPLASH = '1'
@@ -146,10 +146,10 @@ jobs:
       - name: Upload Windows installer and verified screenshot
         uses: actions/upload-artifact@v4
         with:
-          name: AutoStudio-2.5.95-Windows-Upgrade
+          name: AutoStudio-2.5.96-Windows-Upgrade
           if-no-files-found: error
           path: |
-            AutoStudioMac/dist/AutoStudio_Setup_2.5.95.exe
+            AutoStudioMac/dist/AutoStudio_Setup_2.5.96.exe
             ${{ runner.temp }}/Edit-studio-installed.png
             ${{ runner.temp }}/Edit-studio-installed.png.ok
             ${{ runner.temp }}/Edit-motion-stickers.png
@@ -167,7 +167,7 @@ jobs:
           if (-not (Test-Path $setup)) { throw "Missing $setup" }
           gh release view $tag *> $null
           if ($LASTEXITCODE -ne 0) {
-            gh release create $tag --target $env:GITHUB_SHA --title "Auto Studio $ver cho Windows" --notes "Cai de Auto Studio Windows. Tab Lay sub Bilibili: tuy chon dung cookie dang nhap Bilibili cua tab Tai video (giam bi chan HTTP 412), nghi roi hoi lai ket qua khi bi chan, sua loi code -400; xuat video doi toc do chay song song nhieu luong nhu Edit. Giu nguyen Edit va TTS sang Edit."
+            gh release create $tag --target $env:GITHUB_SHA --title "Auto Studio $ver cho Windows" --notes "Cai de Auto Studio Windows. Tab Lay sub Bilibili: luu tung doan xuong may ngay khi xong (bi chan hoac bam Dung thi chay lai chi lam tiep), bi chan thi nghi lau roi tu hoi lai va hien ro tren thanh tien do, hoi ket qua thua hon, o chon so doan gui cung luc, cookie mac dinh tat. Giu nguyen Edit va TTS sang Edit."
             if ($LASTEXITCODE -ne 0) {
               gh release view $tag *> $null
               if ($LASTEXITCODE -ne 0) { throw "Cannot create release $tag" }

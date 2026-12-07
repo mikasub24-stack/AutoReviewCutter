@@ -7,7 +7,7 @@ NAME = "Auto Studio"
 SLUG = "AutoStudio"                           # ten tep / thu muc / exe (khong dau cach)
 TAGLINE = "Dịch · Lồng tiếng · Khớp hình"
 SUBTITLE = "Giọng CapCut theo tệp SRT, chèn thẳng vào project, tự căn chỉnh video theo lời đọc"
-VERSION = "2.5.95"
+VERSION = "2.5.96"
 OLD_NAMES = ("CapCutTTS",)                    # ten cu: thu muc du lieu cu duoc chuyen sang ten moi lan dau chay
 TRACK = "TTS_CapCut"                          # ten track audio trong CapCut (giu nguyen de project cu van nhan ra)
 BAK_TAG = ".bak_autostudio_"                     # duoi ban sao luu draft_content.json
@@ -40,6 +40,13 @@ def self_cmd(args=()):
 
 # Lich su phien ban (moi nhat truoc). Hien trong hop thoai 'Có gì mới' va ghi vao README.
 CHANGELOG = [
+    ("2.5.96", [
+        "«Lấy sub Bilibili»: LƯU TỪNG ĐOẠN ngay khi nhận dạng xong (thư mục asr_cache trong dữ liệu Auto Studio). Bị Bilibili chặn, bấm Dừng, mất mạng hay tắt app giữa chừng thì chạy lại CHỈ gửi các đoạn còn thiếu (nhật ký ghi «Đã có sẵn kết quả của N/M đoạn»); chạy xong trọn vẹn thì tự xóa kết quả tạm. Áp dụng cho cả tab Jianying / CapCut. Khóa theo video (đường dẫn + dung lượng + giờ sửa), máy chủ và vị trí đoạn nên đổi video / máy chủ không dùng nhầm.",
+        "Bị Bilibili chặn (HTTP 412) thì nghỉ 1, 2, 4, 8, 15, 15, 15 phút (tổng khoảng 1 giờ) rồi hỏi lại, bấm Dừng là dừng ngay. Các luồng khác cùng nghỉ chung, không gửi thêm trong lúc đó. Thanh tiến độ hiện «⏸ Bilibili đang chặn — nghỉ … rồi hỏi lại kết quả», nhật ký ghi dòng tương ứng (trước đây không hiện nên tưởng bị treo).",
+        "Hỏi kết quả thưa hơn: 6, 8, 10, 12 rồi 15 giây/lần (lệch ngẫu nhiên ±20%); khoảng cách tối thiểu giữa hai yêu cầu tới Bilibili tăng lên 1 giây. Chưa kiểm chứng việc này có giảm bị chặn trên máy chủ thật hay không.",
+        "Tab Bilibili có ô «Số đoạn gửi cùng lúc» (1–3, mặc định 2; 1 là chậm mà ít bị chặn nhất).",
+        "Ô «Dùng cookie đăng nhập Bilibili» nay mặc định TẮT (tài khoản hết lượt nhận dạng miễn phí sẽ báo lỗi code 1500809). Gặp 1500809 khi đang dùng cookie thì app tự bỏ cookie và làm lại đoạn đó không đăng nhập; không dùng cookie mà vẫn gặp thì báo rõ «HẾT LƯỢT nhận dạng miễn phí», không thử đi thử lại.",
+    ]),
     ("2.5.95", [
         "«Lấy sub Bilibili»: thêm ô «Dùng cookie đăng nhập Bilibili của tab Tải video» (mặc định bật, dùng chung file cookie với tab Tải — đăng nhập Bilibili trên trình duyệt rồi bấm «Quét cookie» ở tab Tải, không phải dán lại). Ứng dụng Bijian chính thức luôn gửi kèm cookie đăng nhập nên Bilibili ít chặn hơn (HTTP 412). Cookie chỉ gửi tới member.bilibili.com (máy chủ Bijian), KHÔNG gửi lên kho tải âm thanh hay nơi nào khác, không ghi vào nhật ký. Nên dùng tài khoản phụ. Cookie hết hạn thì tự bỏ đi và chạy tiếp như chưa đăng nhập; không có cookie thì chạy y như bản trước. Chưa kiểm chứng trên máy chủ Bilibili thật: nếu vẫn bị chặn 412 thì đổi mạng (hotspot điện thoại) hoặc đợi.",
     ]),

@@ -12,7 +12,7 @@ phan mem CapCut / Jianying dung o chuc nang «Tu dong tao phu de»), nhan lai tu
    (3) doi chieu voi nang luong tieng noi: cho nao co tieng ma chua co chu thi nghe lai rieng NHIEU LUOT (khuech dai manh / am goc khong loc / phat cham 0.8x), moi doan co them ngu canh,
    khong gioi han so doan; cho nao van khong ra thi ghi vao bao cao.
 Khong import tkinter."""
-import hashlib, hmac, json, os, re, shutil, subprocess, tempfile, threading, time, uuid, zlib
+import hashlib, hmac, json, os, random, re, shutil, subprocess, tempfile, threading, time, uuid, zlib
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeout
 from datetime import datetime, timezone
 
@@ -128,6 +128,10 @@ class _Body:
 
 class BiliBlocked(Fatal):
     """Bilibili dang chan / han che toc do (HTTP 412 / 429 hoac ma loi trong JSON): khac loi tham so, cho vai phut thi thuong het."""
+
+
+class BiliQuota(Fatal):
+    """Tai khoan Bilibili (cookie dang nhap) het luot nhan dang mien phi (code 1500809): khong phai bi chan, doi ngay khong het; bo cookie thi chay duoc nhu nguoi chua dang nhap."""
 
 
 class HttpFail(Fatal):
@@ -527,9 +531,12 @@ BC_PROFILES = (                                                        # bi 412 
 )
 BC_CODE_TRIES = 4                                                      # ma loi trong JSON kieu «yeu cau loi / bi chan» (HTTP 200 nhung code khac 0): thu toi da bay nhieu lan, cho 3 6 12 giay
 BC_RETRY_CODES = (-400, -352, -412, -429, -509, -799)
-BC_COOLDOWNS = (60.0, 120.0, 240.0)                                  # bi chan het cach thu: nghi 1 / 2 / 4 phut roi lam lai chinh doan (tong toi da ~7 phut moi doan)
+BC_COOLDOWNS = (60.0, 120.0, 240.0, 480.0, 900.0, 900.0, 900.0)       # bi chan het cach thu: nghi 1 / 2 / 4 / 8 / 15 / 15 / 15 phut (tong ~1 gio) roi hoi lai; bam Dung la dung ngay
 BC_TRIES = 6                                                           # so lan thu moi buoc khi bi chan (412 / 429); cho 4 8 16 32 45 giay giua cac lan
-BC_GAP = 0.4                                                           # giay toi thieu giua hai yeu cau toi Bilibili (ca tien trinh): hoi qua day de bi chan
+BC_GAP = 1.0                                                           # giay toi thieu giua hai yeu cau toi Bilibili (ca tien trinh): hoi qua day de bi chan
+BC_POLL = (6.0, 8.0, 10.0, 12.0, 15.0)                                 # khoang cach (giay) giua cac lan hoi ket qua cua MOT tac vu; lan sau nua giu 15 (+- 20% ngau nhien)
+BC_QUOTA = 1500809                                                     # ma loi cua Bijian khi tai khoan dang nhap het luot nhan dang mien phi
+BC_MAX_WORKERS = 3                                                     # tran o chon «so doan gui cung luc» tren tab Bilibili (nguoi dung chon ro thi cho toi da bay nhieu)
 BC_WORKERS = 2                                                         # so doan gui cung luc toi da cho Bilibili (hang khac cho 3-4)
 BC_COOKIE_HOST = "member.bilibili.com"                                 # cookie dang nhap CHI gan cho may chu nay (khong bao gio gui toi kho luu tru tai len / host khac)
 BC_COOKIE_MAX = 60                                                     # so cookie toi da lay tu tep (tep cookie cua tab Tai co the rat nhieu dong)
@@ -573,6 +580,33 @@ _bc_lock = threading.Lock()
 _bc_last = [0.0]
 
 
+_bc_ban_lock = threading.Lock()
+_bc_ban = [0.0, None]                                                  # [thoi diem het chan chung (time.time), ma luong dat ra]: 1 luong bi chan thi cac luong khac cung nghi (dang gui them la keo dai lenh chan)
+
+
+def _bc_set_ban(sec):
+    """Mot luong vua bi Bilibili chan va di nghi `sec` giay: bao cho moi luong khac cung ngung gui yeu cau toi Bilibili den het luc do."""
+    with _bc_ban_lock:
+        _bc_ban[0] = max(_bc_ban[0], time.time() + sec)
+        _bc_ban[1] = threading.get_ident()
+
+
+def _bc_wait_ban(cancel, note=None):
+    """Luong KHAC dang nghi vi bi chan -> cho den het luc do (tung buoc 5 giay, bao con bao lau, bam Dung la dung ngay). Luong da dat lenh chan thi tu nghi theo kich ban cua no, khong cho o day."""
+    with _bc_ban_lock:
+        until, owner = _bc_ban
+    left = until - time.time()
+    if owner == threading.get_ident() or left <= 0:
+        return
+    waited = 0.0
+    while waited < left:
+        if note:
+            note(int(left - waited))
+        step = min(5.0, left - waited)
+        _sleep(step, cancel)
+        waited += step
+
+
 def _bc_pace(cancel):
     """Giu khoang cach toi thieu giua cac yeu cau toi Bilibili (nhieu luong cung hoi ket qua se bi chan 412)."""
     with _bc_lock:
@@ -613,6 +647,12 @@ def bc_utterances(payload):
     return out
 
 
+def _fmt_wait(sec):
+    """72 -> «1 phút 12 giây», 45 -> «45 giây»."""
+    sec = int(round(sec))
+    return ("%d phút %02d giây" % (sec // 60, sec % 60)) if sec >= 60 else "%d giây" % sec
+
+
 class Bilibili:
     """Bijian (必剪 — phan mem dung phim cua Bilibili) co chuc nang tao phu de tu giong noi (nhan dang tieng Trung / Anh, tu nhan ngon ngu). Giao thuc tham khao du an MIT
     «bcut-asr» (SocialSisterYi): xin tai nguyen -> PUT tung phan len kho luu tru -> chot (etag) -> tao tac vu -> hoi ket qua. Khong can dang nhap. Cach KHONG chinh thuc: co the bi doi / chan."""
@@ -623,6 +663,8 @@ class Bilibili:
         self.http = _Http("Bilibili", cancel, session)
         self.prof = 0                                    # kieu tieu de dang dung (chi so trong BC_PROFILES): nho kieu da qua duoc de cac yeu cau sau dung luon
         self.cookies = list(cookies or [])               # cookie dang nhap (tu tab Tai), tuy chon: giong ung dung Bijian chinh thuc, de bot bi chan 412
+        self.note = lambda s: None                       # ghi 1 dong vao nhat ky cua nguoi dung (noi goi dat); dung cho thong bao hiem: bat dau nghi vi bi chan, bo cookie vi het luot
+        self._prog = lambda p, t: None                   # tien do cua lan transcribe dang chay (de hien «dang cho» ca khi luong khac gay ra lenh chan)
         self._set_cookies()
 
     def _set_cookies(self):
@@ -649,6 +691,7 @@ class Bilibili:
         """Goi Bilibili: giu nhip; bi chan (412 / 429) thi cho lau dan va doi kieu tieu de roi thu lai, het BC_TRIES lan moi bao loi."""
         k = 0
         while True:
+            _bc_wait_ban(self.cancel, lambda left: self._prog(8, "Bilibili đang chặn (luồng khác phát hiện) — chờ %d giây rồi gửi tiếp…" % left))
             _bc_pace(self.cancel)
             idx = (self.prof + k) % len(BC_PROFILES)
             try:
@@ -679,6 +722,9 @@ class Bilibili:
             if code == -101 and self.cookies:                       # cookie het han / khong dung -> bo cookie, thu lai nhu nguoi chua dang nhap (khong tinh la mot lan thu)
                 self._drop_cookies()
                 continue
+            if code == BC_QUOTA:
+                raise BiliQuota("Bilibili báo tài khoản đăng nhập đã HẾT LƯỢT nhận dạng miễn phí (code %s, bước «%s»). Đây không phải bị chặn: đợi không hết ngay được. "
+                                "Bỏ tick cookie để chạy không đăng nhập, hoặc đổi sang tài khoản khác." % (code, what))
             if code in BC_RETRY_CODES and k + 1 < BC_CODE_TRIES:       # hay gap khi Bilibili tam chan / han che toc do: cho roi thu lai bang kieu tieu de khac
                 k += 1
                 self.prof = (self.prof + 1) % len(BC_PROFILES)
@@ -694,21 +740,33 @@ class Bilibili:
         return d
 
     def transcribe(self, path, progress=lambda p, t: None, timeout=420.0, **kw):
-        """-> [dict(start_ms, end_ms, text)] theo thoi gian TRONG tep am thanh. Bilibili chan / han che toc do thi nghi (BC_COOLDOWNS) roi lam lai chinh doan nay,
-        de video dai (nhieu gio) khong bi bo do chi vi bi chan vai phut."""
+        """-> [dict(start_ms, end_ms, text)] theo thoi gian TRONG tep am thanh. Bilibili chan / han che toc do thi nghi (BC_COOLDOWNS, tong ~1 gio) roi lam lai chinh doan nay,
+        de video dai (nhieu gio) khong bi bo do chi vi bi chan; trong luc nghi cac luong khac cung ngung gui. Het luot mien phi cua tai khoan dang nhap (1500809) thi bo cookie, gui lai khong dang nhap."""
+        self._prog = progress
         tid = None                                                         # ma tac vu: giu lai neu bi chan o buoc lay ket qua -> chi hoi lai sau khi nghi, KHONG tai am thanh len lai (tac vu van con ben Bilibili)
-        for n in range(len(BC_COOLDOWNS) + 1):
+        n = 0
+        while True:
             try:
                 if tid is None:
                     tid = self._submit(path, progress)
                 return self._poll(tid, progress, timeout)
+            except BiliQuota:
+                if not self.cookies:
+                    raise
+                self._drop_cookies()                                       # tac vu (neu co) thuoc tai khoan da het luot -> lam lai tu dau, khong dang nhap
+                tid = None
+                self.note("⚠ Tài khoản Bilibili trong cookie đã hết lượt nhận dạng miễn phí (code %s) — bỏ cookie, chạy tiếp không đăng nhập." % BC_QUOTA)
             except BiliBlocked:
                 if n >= len(BC_COOLDOWNS):
                     raise
-                waited, wait = 0.0, BC_COOLDOWNS[n]
+                wait = BC_COOLDOWNS[n]
+                n += 1
+                _bc_set_ban(wait)                                          # bao cac luong khac cung nghi
                 what = "hỏi lại kết quả" if tid else "thử lại đoạn này"
+                self.note("⏸ Bilibili đang chặn — nghỉ %s rồi %s (lần %d/%d). Các đoạn đã xong được giữ lại, bấm Dừng lúc nào cũng được." % (_fmt_wait(wait), what, n, len(BC_COOLDOWNS)))
+                waited = 0.0
                 while waited < wait:                                       # nghi tung buoc 5 giay: hien thoi gian con lai va bam Dung la dung ngay
-                    progress(8, "Bilibili đang chặn — nghỉ %d giây rồi %s (lần %d/%d)…" % (int(wait - waited), what, n + 1, len(BC_COOLDOWNS)))
+                    progress(8, "Bilibili đang chặn — nghỉ %s rồi %s (lần %d/%d)…" % (_fmt_wait(wait - waited), what, n, len(BC_COOLDOWNS)))
                     step = min(5.0, wait - waited)
                     _sleep(step, self.cancel)
                     waited += step
@@ -762,7 +820,8 @@ class Bilibili:
                     raise Fatal("Bilibili — kết quả không có danh sách câu: %s" % str(r)[:160])
                 return rows
             polls += 1
-            _sleep(min(10.0, 3.0 + polls), self.cancel)                  # 4, 5, 6 ... toi da 10 giay: it lan hoi hon (hoi day /task/result la bi chan)
+            gap = BC_POLL[min(polls, len(BC_POLL)) - 1]
+            _sleep(gap * random.uniform(0.8, 1.2), self.cancel)           # 6, 8, 10, 12, 15 giay roi giu 15 (lech ngau nhien): hoi thua hon nua, hoi day /task/result la bi chan
         raise Fatal("Bilibili chưa trả kết quả sau %d giây (trạng thái cuối: %s)." % (int(timeout), (last or {}).get("state", "chưa có")))
 
 
@@ -922,6 +981,90 @@ def report_text(name, info, o, rows, gaps, server, nchunks, secs, speed=1.0, not
 
 
 # =============================================================== toan bo
+CACHE_KEEP_DAYS = 14                                                   # don thu muc nho cua video bo do lau hon so ngay nay
+
+
+class ChunkCache:
+    """Luu KET QUA TUNG DOAN ngay khi may chu tra ve (tep JSON nho) de bi chan / mat mang / bam Dung / dong app giua chung thi lan chay lai chi lam tiep cac doan CON THIEU.
+    Khoa theo: tep video (duong dan + dung luong + gio sua), may chu, ngon ngu (CapCut), vi tri doan [a, b] va kieu loc am. Ket qua rong khong luu (de hoi lai). Xong tron ven thi xoa (clear)."""
+
+    def __init__(self, root, video, server="", language=""):
+        self.dir = None
+        self.server, self.language = str(server or ""), str(language or "")
+        try:
+            st = os.stat(video)
+            raw = "%s|%d|%d" % (os.path.normcase(os.path.abspath(video)), st.st_size, st.st_mtime_ns)
+            self.dir = os.path.join(root, hashlib.sha1(raw.encode("utf-8", "replace")).hexdigest()[:20])
+        except (OSError, TypeError):
+            pass
+        self.saved = self.hits = 0
+        self._lock = threading.Lock()
+
+    @staticmethod
+    def prune(root, days=CACHE_KEEP_DAYS):
+        """Xoa thu muc nho cua cac video khong dung den tu lau (loi thi bo qua, khong lam hong lan chay)."""
+        try:
+            now = time.time()
+            for nm in os.listdir(root):
+                d = os.path.join(root, nm)
+                if os.path.isdir(d) and now - os.path.getmtime(d) > days * 86400:
+                    shutil.rmtree(d, ignore_errors=True)
+        except OSError:
+            pass
+
+    def _file(self, a, b, chain):
+        k = "%d|%d|%s|%s|%s" % (round(a * 1000), round(b * 1000), hashlib.sha1((chain or "").encode("utf-8")).hexdigest()[:8], self.server, self.language)
+        return os.path.join(self.dir, hashlib.sha1(k.encode("utf-8")).hexdigest()[:24] + ".json")
+
+    def load(self, a, b, chain):
+        """-> danh sach dict(start_ms, end_ms, text) da luu, hoac None (chua co / tep hong -> hoi lai may chu)."""
+        if not self.dir:
+            return None
+        try:
+            with open(self._file(a, b, chain), "r", encoding="utf-8") as f:
+                j = json.load(f)
+            rows = j["rows"]
+            if j.get("v") != 1 or not isinstance(rows, list) or not rows:
+                return None
+            out = []
+            for r in rows:
+                out.append(dict(r, start_ms=float(r["start_ms"]), end_ms=float(r["end_ms"]), text=str(r["text"])))
+            with self._lock:
+                self.hits += 1
+            return out
+        except (OSError, ValueError, KeyError, TypeError):
+            return None
+
+    def save(self, a, b, chain, rows):
+        """Ghi nguyen tu (tep tam roi doi ten): dang ghi ma mat dien / app bi tat thi khong de lai tep nua chung."""
+        if not self.dir or not rows:
+            return
+        try:
+            os.makedirs(self.dir, exist_ok=True)
+            fn = self._file(a, b, chain)
+            tmp = "%s.%d.tmp" % (fn, threading.get_ident())
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump({"v": 1, "rows": rows}, f, ensure_ascii=False)
+            os.replace(tmp, fn)
+            with self._lock:
+                self.saved += 1
+        except (OSError, TypeError, ValueError):
+            pass                                                         # khong luu duoc thi van chay binh thuong (chi mat kha nang lam tiep)
+
+    def has(self, a, b, chain):
+        return bool(self.dir) and os.path.isfile(self._file(a, b, chain))
+
+    def count(self):
+        try:
+            return len([x for x in os.listdir(self.dir) if x.endswith(".json")]) if self.dir else 0
+        except OSError:
+            return 0
+
+    def clear(self):
+        if self.dir:
+            shutil.rmtree(self.dir, ignore_errors=True)
+
+
 def transcribe_video(video, opts=None, log=lambda s: None, progress=lambda pct, text: None, cancel=lambda: False, out_dir=None):
     """Lay phu de bang giong noi cho 1 video. Tra ve dict giong hardsub.extract: srt, report, entries, gaps_left, low, found_out, rescued, seconds, info, speech, complete, summary, speed, stats.
     SRT luu CANH VIDEO, ten = ten video goc (du co doi toc do). Moc thoi gian nhan 1/toc do neu opts['speed'] != 1."""
@@ -943,6 +1086,13 @@ def transcribe_video(video, opts=None, log=lambda s: None, progress=lambda pct, 
         log(("Dùng cookie đăng nhập Bilibili từ tab Tải (%d cookie%s) — chỉ gửi tới member.bilibili.com." % (len(ck), "" if any(n == "SESSDATA" for n, _ in ck) else ", CHƯA đăng nhập: thiếu SESSDATA"))
             if ck else "Chưa có cookie Bilibili trong tab Tải — chạy không đăng nhập.")
     chain = CLEAN if o.get("clean", True) else ""
+    cache = None
+    if o.get("cache_dir"):                                       # noi goi (tab Lay sub) cho phep luu tung doan; khong co thi khong ghi gi xuong dia
+        ChunkCache.prune(o["cache_dir"])
+        cache = ChunkCache(o["cache_dir"], video, server=o["server"], language=o.get("language") if o["server"] == "capcut" else "")
+    if o["server"] == "bilibili":
+        with _bc_ban_lock:
+            _bc_ban[0], _bc_ban[1] = 0.0, None                   # lan chay moi: bo lenh nghi chung con sot lai tu lan truoc
     tmp = tempfile.mkdtemp(prefix="asr_")
     try:
         # ---- am thanh: tach 1 LAN ra tep wav, moi buoc sau doc tep nay (nhanh hon giai ma lai ca video nhieu lan)
@@ -988,7 +1138,7 @@ def transcribe_video(video, opts=None, log=lambda s: None, progress=lambda pct, 
         n2 = len(ch2)
         workers = max(1, int(o.get("workers") or 3))
         if o.get("server") == "bilibili":
-            workers = min(workers, BC_WORKERS)               # gui nhieu doan cung luc la bi Bilibili chan 412
+            workers = min(workers, BC_MAX_WORKERS if (opts or {}).get("workers") else BC_WORKERS)     # gui nhieu doan cung luc la bi Bilibili chan 412: mac dinh 2, nguoi dung chon ro thi toi da 3
         if n > 1:
             log("Chia %d đoạn (mỗi đoạn tối đa ~%d phút)." % (n, int(float(o["chunk"]) // 60)))
         if workers > 1 and n + n2 > 1:
@@ -1017,6 +1167,8 @@ def transcribe_video(video, opts=None, log=lambda s: None, progress=lambda pct, 
                 d = tl.d = {}
             if key not in d:
                 d[key] = make_server(key, stopper, o)      # moi luong 1 may chu rieng (khong dung chung phien HTTP giua cac luong)
+                if key == "bilibili":
+                    d[key].note = log                      # bat dau nghi vi bi chan / bo cookie vi het luot: ghi vao nhat ky cho nguoi dung thay
             return d[key]
 
         def gated(srv, f, prog, tmo):
@@ -1110,19 +1262,34 @@ def transcribe_video(video, opts=None, log=lambda s: None, progress=lambda pct, 
             if not N:
                 return out
             pr, st, plk = [0.0] * N, {"ok": 0, "fail": 0, "stop": False}, threading.Lock()
+            waits = {}                                                       # doan nao dang NGHI vi bi chan -> hien ro tren thanh tien do (khong thi trong nhu bi treo)
 
-            def report(i, p):
+            def report(i, p, text=None):
                 with plk:
-                    pr[i] = float(p)
+                    if text and "chặn" in text:
+                        waits[i] = text                                          # dang nghi: giu nguyen % da dat (khong tut lui thanh tien do)
+                    else:
+                        pr[i] = float(p)
+                        waits.pop(i, None)
                     tot, done = sum(pr) / (100.0 * N), st["ok"]
-                progress(p0 + (p1 - p0) * tot, "%s — xong %d/%d" % (label, done, N))
+                    wt = waits[min(waits)] if waits else ""
+                progress(p0 + (p1 - p0) * tot, "%s — xong %d/%d%s" % (label, done, N, (" · ⏸ " + wt) if wt else ""))
 
             def job(i):
                 a, b, chain_, tag, persist = jobs[i]
                 if st["stop"] or (deadline and time.time() > deadline) or cancel():
                     return
+                keep = cache is not None and tag[:1] in ("p", "q")             # chi luot 1 / luot 2 (cua so nghe lai phu thuoc ket qua truoc nen khong luu)
+                if keep:
+                    got = cache.load(a, b, chain_)
+                    if got is not None:                                         # lan chay truoc da nhan dang xong doan nay
+                        with plk:
+                            st["ok"] += 1
+                        out[i] = got
+                        report(i, 100)
+                        return
                 try:
-                    res = run_split(a, b, chain_, tag, persist, lambda p, t: report(i, min(99.0, p)))
+                    res = run_split(a, b, chain_, tag, persist, lambda p, t: report(i, min(99.0, p), t))
                 except Cancelled:
                     if halt["v"] and not cancel():                 # bi dung vi doan khac da loi that su -> bo qua doan nay
                         return
@@ -1134,11 +1301,14 @@ def transcribe_video(video, opts=None, log=lambda s: None, progress=lambda pct, 
                             st["stop"] = True
                         if persist and not halt["v"]:             # doan BAT BUOC (luot 1) da het cach (da thu moi may chu + chia nho): tiep tuc chi phi cong
                             st["stop"] = halt["v"] = True
-                            log("⛔ Một đoạn không nhận dạng được dù đã thử mọi máy chủ và chia nhỏ — dừng, không gửi tiếp các đoạn còn lại.")
+                            log("⛔ Một đoạn không nhận dạng được dù đã thử mọi máy chủ và chia nhỏ — dừng, không gửi tiếp các đoạn còn lại." + (
+                                " Các đoạn đã xong (%d) được giữ lại: chạy lại sẽ làm tiếp từ chỗ này." % cache.count() if cache is not None and cache.count() else ""))
                     out[i] = e
                     return
                 with plk:
                     st["ok"] += 1
+                if keep:
+                    cache.save(a, b, chain_, res)                                # ghi NGAY khi xong: bi chan / dung giua chung thi khong mat
                 out[i] = res
                 report(i, 100)
             ex = ThreadPoolExecutor(max_workers=max(1, min(workers, N)))
@@ -1162,13 +1332,22 @@ def transcribe_video(video, opts=None, log=lambda s: None, progress=lambda pct, 
 
         # ---- luot 1 (doan ~15 phut) + luot 2 (doan ngan ~4 phut, loc am khac, cat lech moc) gui CUNG LUC
         jobs = [(a, b, chain, "p%d" % i, True) for i, (a, b) in enumerate(chunks)] + [(a, b, CLEAN_HARD, "q%d" % i, False) for i, (a, b) in enumerate(ch2)]
+        if cache is not None:
+            have = sum(1 for (a, b, c_, t_, _) in jobs if cache.has(a, b, c_))
+            if have:
+                log("Đã có sẵn kết quả của %d/%d đoạn từ lần chạy trước (lưu trên máy) — chỉ gửi %d đoạn còn lại." % (have, len(jobs), len(jobs) - have))
         progress(4, "Gửi âm thanh lên máy chủ…")
-        res_all = run_many(jobs, 4, 88, "Nhận dạng", stop_fails=3)
+        try:
+            res_all = run_many(jobs, 4, 88, "Nhận dạng", stop_fails=3)
+        except Cancelled:
+            if cache is not None and cache.count():
+                log("Đã dừng. %d đoạn đã nhận dạng xong được giữ lại: chạy lại sẽ làm tiếp từ chỗ này." % cache.count())
+            raise
         bad1 = [r for r in res_all[:n] if isinstance(r, Exception)]
         if bad1:
             hint = ("\n\nCả hai máy chủ đều không trả lời được từ mạng của bạn (hết giờ chờ). Hãy kiểm tra mạng / VPN / tường lửa (tốc độ UPLOAD), tắt tải khác đang chạy rồi thử lại; "
                     "hoặc dùng chế độ quét chữ trên hình (OCR)." if is_net_error(bad1[0]) else "")
-            raise Fatal(str(bad1[0]) + hint)
+            raise Fatal(str(bad1[0]) + hint + (("\n\nĐã giữ lại %d đoạn nhận dạng xong — chạy lại sẽ làm tiếp, không gửi lại các đoạn đó." % cache.count()) if cache is not None and cache.count() else ""))
         if any(r is None for r in res_all[:n]):
             raise Fatal("Không máy chủ nhận dạng nào trả kết quả được.")
         rows, notes, rescued = [], [], 0
@@ -1282,6 +1461,8 @@ def transcribe_video(video, opts=None, log=lambda s: None, progress=lambda pct, 
                 f.write(rep.replace("\n", "\r\n"))
         except OSError:
             rp = ""
+        if cache is not None:
+            cache.clear()                                     # SRT da ghi xong: khong con can ket qua tam (lan sau chay lai la lam moi)
         progress(100, "Xong")
         complete = bool(rows) and speech_ok and not gaps_left
         if not rows:

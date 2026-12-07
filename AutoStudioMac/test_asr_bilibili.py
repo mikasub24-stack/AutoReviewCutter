@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """«Lay sub Bilibili» (subvoice/asr_cloud.Bilibili = Bijian / 必剪) voi may chu Bilibili GIA chay trong tien trinh (khong goi mang):
 xin tai nguyen -> PUT tung phan (kem Etag) -> chot -> tao tac vu -> hoi ket qua; bao loi ro khi may chu tu choi; khong tu chuyen sang hang khac."""
-import json, os, shutil, subprocess, sys, tempfile, unittest
+import json, os, shutil, subprocess, sys, tempfile, threading, unittest
 from urllib.parse import parse_qs, urlsplit
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -22,6 +22,8 @@ class FakeBilibili(BaseAdapter):
         self.blocked, self.get_uas = 0, []
         self.bad_ct, self.creates, self.block_n, self.task_creates = 0, 0, 0, 0
         self.cookie_by_host = {}                       # host -> danh sach gia tri tieu de «Cookie» (None = khong co) cua tung yeu cau
+        self.block2 = False                            # True: tu doan thu 2 tro di (tu lan xin tai len thu 2) /task/result bi chan 412 mai mai
+        self.task_cookies = []                         # tieu de «Cookie» cua tung yeu cau tao tac vu
 
     def html412(self, req):
         """Trang chan that cua Bilibili (chong quet tu dong): HTML, khong phai JSON."""
@@ -91,6 +93,9 @@ class FakeBilibili(BaseAdapter):
             self.commit = form
             return self.reply(req, 200, {"code": 0, "data": {"download_url": "https://dl.fake.test/audio.mp3"}})
         if u.path.endswith("/task") and req.method == "POST":
+            self.task_cookies.append(h.get("cookie"))
+            if self.mode == "quota_all" or (self.mode == "quota" and h.get("cookie")):          # tai khoan dang nhap het luot nhan dang mien phi
+                return self.reply(req, 200, {"code": 1500809, "message": "免费额度已用完", "data": None})
             self.task = json.loads(body.decode())
             self.task_creates += 1
             return self.reply(req, 200, {"code": 0, "data": {"task_id": "task-1", "state": 0}})
@@ -99,7 +104,7 @@ class FakeBilibili(BaseAdapter):
             if self.mode == "block_get_2" and self.blocked < 2:
                 self.blocked += 1
                 return self.html412(req)
-            if self.mode == "block_get_forever":
+            if self.mode == "block_get_forever" or (self.block2 and self.creates >= 2):
                 return self.html412(req)
             if self.mode == "block_get_long" and self.blocked < self.block_n:       # chan lien tuc N yeu cau (nhieu hon so lan thu moi luot), roi het
                 self.blocked += 1
@@ -480,6 +485,309 @@ class BilibiliCookie(unittest.TestCase):
         with self.assertRaises(Exception) as cm:
             b.transcribe(self.audio, timeout=5)
         self.assertNotIn("SECRET-TOKEN-123", str(cm.exception))
+
+
+class BilibiliResilience(unittest.TestCase):
+    """2.5.96: Bilibili chan thi KHONG mat ket qua da co: luu tung doan xuong dia, chay lai chi lam tiep; cac luong cung nghi; hien ro dang nghi; het luot 1500809 thi bo cookie."""
+
+    def setUp(self):
+        self.d = tempfile.mkdtemp(prefix="bili-res-")
+        self.audio = os.path.join(self.d, "a.mp3")
+        with open(self.audio, "wb") as f:
+            f.write(os.urandom(PART * 2 + 5000))
+        A._bc_ban[0], A._bc_ban[1] = 0.0, None
+
+    def tearDown(self):
+        A._sleep = lambda sec, cancel: None
+        A._bc_ban[0], A._bc_ban[1] = 0.0, None
+        shutil.rmtree(self.d, ignore_errors=True)
+
+    def flow(self, mode="ok", cookies=None):
+        ad = FakeBilibili(mode)
+        s = requests.Session()
+        s.mount("https://", ad)
+        return A.Bilibili(session=s, cookies=cookies), ad
+
+    # ---------- cooldown dai + hoi thua
+    def test_cooldowns_total_about_an_hour_and_polling_is_slower(self):
+        self.assertGreaterEqual(sum(A.BC_COOLDOWNS), 3000)
+        self.assertLessEqual(sum(A.BC_COOLDOWNS), 4200)
+        self.assertGreaterEqual(A.BC_GAP, 1.0)
+        self.assertGreaterEqual(A.BC_POLL[0], 6.0)
+
+    def test_poll_interval_grows_with_jitter(self):
+        b, ad = self.flow("ok")
+        sleeps = []
+        A._sleep = lambda sec, cancel: sleeps.append(sec)
+        b.transcribe(self.audio, timeout=30)                              # 2 lan hoi chua xong roi co ket qua
+        gaps = [x for x in sleeps if x >= 4.0]
+        self.assertEqual(len(gaps), 2, sleeps)
+        for g, base in zip(gaps, A.BC_POLL):
+            self.assertTrue(base * 0.8 - 1e-9 <= g <= base * 1.2 + 1e-9, (g, base))
+
+    def test_wait_notice_is_logged_and_shown(self):
+        b, ad = self.flow("block_get_long")
+        ad.block_n = A.BC_TRIES + 1
+        notes, texts = [], []
+        b.note = notes.append
+        b.transcribe(self.audio, progress=lambda p, t: texts.append((p, t)), timeout=30)
+        self.assertTrue(any("nghỉ" in x and "giữ lại" in x and "1/%d" % len(A.BC_COOLDOWNS) in x for x in notes), notes)
+        self.assertTrue(any("1 phút 00 giây" in t for _, t in texts), texts)              # dem nguoc hien ra cho nguoi dung
+
+    # ---------- cac luong cung nghi
+    def test_other_thread_pauses_when_one_thread_is_blocked(self):
+        t = threading.Thread(target=lambda: A._bc_set_ban(30.0))
+        t.start()
+        t.join()
+        sleeps, notes = [], []
+        A._sleep = lambda sec, cancel: sleeps.append(sec)
+        A._bc_wait_ban(lambda: False, notes.append)
+        self.assertGreaterEqual(sum(sleeps), 25)
+        self.assertTrue(notes and notes[0] >= 25 and notes == sorted(notes, reverse=True), notes)
+
+    def test_thread_that_set_the_ban_does_not_wait_on_it(self):
+        A._bc_set_ban(30.0)
+        sleeps = []
+        A._sleep = lambda sec, cancel: sleeps.append(sec)
+        A._bc_wait_ban(lambda: False, None)
+        self.assertEqual(sleeps, [])                                                      # tu nghi theo kich ban rieng
+
+    def test_request_waits_for_a_ban_set_by_another_thread(self):
+        t = threading.Thread(target=lambda: A._bc_set_ban(30.0))
+        t.start()
+        t.join()
+        b, ad = self.flow("ok")
+        sleeps, texts = [], []
+        A._sleep = lambda sec, cancel: sleeps.append(sec)
+        b.transcribe(self.audio, progress=lambda p, t_: texts.append(t_), timeout=30)
+        self.assertGreaterEqual(sum(x for x in sleeps if x <= 5.0), 25)
+        self.assertTrue(any("luồng khác phát hiện" in x and "chặn" in x for x in texts), texts)
+
+    def test_stop_during_shared_ban_wait_is_immediate(self):
+        t = threading.Thread(target=lambda: A._bc_set_ban(600.0))
+        t.start()
+        t.join()
+        n = {"k": 0}
+
+        def fake_sleep(sec, cancel):
+            n["k"] += 1
+            if n["k"] == 2:
+                raise A.Cancelled("Đã dừng")
+        A._sleep = fake_sleep
+        with self.assertRaises(A.Cancelled):
+            A._bc_wait_ban(lambda: True, None)
+        self.assertEqual(n["k"], 2)
+
+    # ---------- 1500809 het luot cua tai khoan dang nhap
+    def test_quota_with_cookie_drops_cookie_and_redoes_anonymously(self):
+        b, ad = self.flow("quota", cookies=[("SESSDATA", "abc")])
+        notes = []
+        b.note = notes.append
+        got = b.transcribe(self.audio, timeout=30)
+        self.assertEqual(len(got), 2)
+        self.assertEqual(b.cookies, [])
+        self.assertTrue(any("1500809" in x and "bỏ cookie" in x for x in notes), notes)
+        self.assertEqual(ad.creates, 2)                                                   # lam lai tu dau (tac vu cu thuoc tai khoan da het luot)
+        self.assertIsNotNone(ad.task_cookies[0])
+        self.assertIsNone(ad.task_cookies[1])                                             # lan hai khong gui cookie
+
+    def test_quota_without_cookie_is_a_clear_error_not_a_retry_loop(self):
+        b, ad = self.flow("quota_all")
+        with self.assertRaises(A.BiliQuota) as e:
+            b.transcribe(self.audio, timeout=30)
+        msg = str(e.exception)
+        self.assertIn("HẾT LƯỢT", msg)
+        self.assertIn("1500809", msg)
+        self.assertIn("cookie", msg)
+        self.assertEqual(ad.creates, 1)                                                   # khong thu lai, khong nghi gi ca
+        self.assertEqual(ad.task_creates, 0)
+
+
+class ChunkCacheTests(unittest.TestCase):
+    def setUp(self):
+        self.d = tempfile.mkdtemp(prefix="bili-cc-")
+        self.vid = os.path.join(self.d, "v.mp4")
+        with open(self.vid, "wb") as f:
+            f.write(b"x" * 1000)
+        self.root = os.path.join(self.d, "cache")
+        self.rows = [dict(start_ms=0.0, end_ms=2400.0, text="你好，欢迎收看"), dict(start_ms=2600.0, end_ms=5100.0, text="今天我们聊聊剪辑")]
+
+    def tearDown(self):
+        shutil.rmtree(self.d, ignore_errors=True)
+
+    def test_save_then_load_round_trip(self):
+        c = A.ChunkCache(self.root, self.vid, "bilibili")
+        self.assertIsNone(c.load(0, 900, "chain"))
+        self.assertFalse(c.has(0, 900, "chain"))
+        c.save(0, 900, "chain", self.rows)
+        self.assertTrue(c.has(0, 900, "chain"))
+        self.assertEqual(c.load(0, 900, "chain"), self.rows)
+        self.assertEqual(A.ChunkCache(self.root, self.vid, "bilibili").load(0, 900, "chain"), self.rows)    # lan chay sau (doi tuong moi) van doc duoc
+        self.assertEqual(c.count(), 1)
+
+    def test_key_separates_chunk_filter_server_and_video_version(self):
+        c = A.ChunkCache(self.root, self.vid, "bilibili")
+        c.save(0, 900, "chain", self.rows)
+        self.assertIsNone(c.load(0, 899.5, "chain"))                                       # doan khac
+        self.assertIsNone(c.load(0, 900, "khac"))                                          # kieu loc am khac (luot 2)
+        self.assertIsNone(A.ChunkCache(self.root, self.vid, "jianying").load(0, 900, "chain"))      # may chu khac
+        self.assertIsNone(A.ChunkCache(self.root, self.vid, "capcut", "zh-CN").load(0, 900, "chain"))
+        with open(self.vid, "ab") as f:                                                    # video bi sua (dung luong doi) -> khong dung ket qua cu
+            f.write(b"y")
+        self.assertIsNone(A.ChunkCache(self.root, self.vid, "bilibili").load(0, 900, "chain"))
+
+    def test_empty_results_and_damaged_files_are_not_used(self):
+        c = A.ChunkCache(self.root, self.vid, "bilibili")
+        c.save(0, 900, "chain", [])
+        self.assertFalse(c.has(0, 900, "chain"))                                           # rong: de hoi lai may chu
+        c.save(0, 900, "chain", self.rows)
+        fn = c._file(0, 900, "chain")
+        for bad in ("", "{not json", json.dumps({"v": 1, "rows": [{"start_ms": "x"}]}), json.dumps({"v": 2, "rows": self.rows}), json.dumps({"v": 1, "rows": "no"})):
+            with open(fn, "w", encoding="utf-8") as f:
+                f.write(bad)
+            self.assertIsNone(c.load(0, 900, "chain"), bad)
+
+    def test_no_stray_temp_files_and_clear_removes_everything(self):
+        c = A.ChunkCache(self.root, self.vid, "bilibili")
+        for i in range(3):
+            c.save(i * 10, i * 10 + 10, "chain", self.rows)
+        self.assertEqual(sorted(os.path.splitext(x)[1] for x in os.listdir(c.dir)), [".json"] * 3)
+        c.clear()
+        self.assertFalse(os.path.exists(c.dir))
+        self.assertEqual(c.count(), 0)
+
+    def test_missing_video_or_unwritable_root_never_raises(self):
+        c = A.ChunkCache(self.root, os.path.join(self.d, "khong-co.mp4"), "bilibili")
+        c.save(0, 10, "x", self.rows)
+        self.assertIsNone(c.load(0, 10, "x"))
+        blocker = os.path.join(self.d, "file")
+        with open(blocker, "w") as f:
+            f.write("x")
+        c2 = A.ChunkCache(os.path.join(blocker, "sub"), self.vid, "bilibili")                # thu muc goc khong tao duoc
+        c2.save(0, 10, "x", self.rows)
+        self.assertIsNone(c2.load(0, 10, "x"))
+
+    def test_prune_removes_only_old_video_folders(self):
+        c = A.ChunkCache(self.root, self.vid, "bilibili")
+        c.save(0, 10, "x", self.rows)
+        old = os.path.join(self.root, "old")
+        os.makedirs(old)
+        t = os.path.getmtime(old) - 20 * 86400
+        os.utime(old, (t, t))
+        A.ChunkCache.prune(self.root)
+        self.assertFalse(os.path.exists(old))
+        self.assertTrue(os.path.isdir(c.dir))
+        A.ChunkCache.prune(os.path.join(self.d, "khong-co"))                                # khong co thu muc: khong loi
+
+
+@unittest.skipUnless(FF, "can ffmpeg tren PATH")
+class ResumeEndToEnd(unittest.TestCase):
+    """Video 20 giay chia 2 doan 10 giay: doan 2 bi Bilibili chan mai -> doan 1 da luu; chay lai chi gui doan 2."""
+
+    def setUp(self):
+        from subvoice import ffmpeg_dl as fd
+        fd._FOUND["path"] = FF
+        self.d = tempfile.mkdtemp(prefix="bili-resume-")
+        self.vid = os.path.join(self.d, "clip.mp4")
+        subprocess.run([FF, "-y", "-loglevel", "error", "-f", "lavfi", "-i", "color=c=black:s=160x90:d=20:r=10", "-f", "lavfi", "-i", "sine=frequency=300:duration=20",
+                        "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", self.vid], check=True)
+        self.cache = os.path.join(self.d, "cache")
+        self.out = os.path.join(self.d, "out")
+        os.makedirs(self.out)
+        A._bc_ban[0], A._bc_ban[1] = 0.0, None
+
+    def tearDown(self):
+        A._bc_ban[0], A._bc_ban[1] = 0.0, None
+        shutil.rmtree(self.d, ignore_errors=True)
+
+    def run_once(self, ad, **extra):
+        ses = requests.Session()
+        ses.mount("https://", ad)
+        logs, texts = [], []
+        opts = dict(server="bilibili", fallback=False, clean=False, deep=False, gap_check=False, gap_retry=False, regroup=False, chunk=10.0, workers=1,
+                    bili_session=ses, cache_dir=self.cache)
+        opts.update(extra)
+        try:
+            res = A.transcribe_video(self.vid, opts=opts, log=logs.append, progress=lambda p, t: texts.append(t), out_dir=self.out)
+            return res, None, logs, texts
+        except Exception as e:                                                         # noqa
+            return None, e, logs, texts
+
+    def test_blocked_second_chunk_keeps_first_and_rerun_sends_only_the_missing_one(self):
+        ad = FakeBilibili("ok", parts=1)
+        ad.block2 = True
+        res, err, logs, texts = self.run_once(ad)
+        self.assertIsNone(res)
+        self.assertIsInstance(err, Fatal)
+        self.assertIn("CHẶN", str(err))
+        self.assertIn("giữ lại 1 đoạn", str(err))                                      # noi ro: lan sau lam tiep
+        self.assertEqual(ad.creates, 2)
+        c = A.ChunkCache(self.cache, self.vid, "bilibili")
+        self.assertEqual(c.count(), 1)
+        self.assertTrue(any("⏸" in x and "nghỉ" in x for x in logs), logs)             # nhat ky co dong «nghi vi bi chan»
+        self.assertTrue(any("⏸" in t and "xong 1/2" in t for t in texts), texts[-6:])   # thanh tien do cung hien dang nghi
+        # ---- chay lai (Bilibili het chan)
+        ad2 = FakeBilibili("ok", parts=1)
+        res, err, logs2, _ = self.run_once(ad2)
+        self.assertIsNone(err, err)
+        self.assertEqual(ad2.creates, 1)                                               # CHI gui doan con thieu
+        self.assertTrue(any("Đã có sẵn kết quả của 1/2 đoạn" in x for x in logs2), logs2)
+        self.assertEqual(res["entries"], 4)                                            # du 2 doan: 2 cau + 2 cau
+        with open(res["srt"], encoding="utf-8-sig") as f:
+            text = f.read()
+        self.assertIn("00:00:00,000 --> 00:00:02,400", text)
+        self.assertIn("00:00:10,000 --> 00:00:12,400", text)                            # doan 2 cong don 10 giay
+        self.assertFalse(os.path.exists(c.dir), "xong tron ven thi don ket qua tam")
+
+    def test_stop_keeps_finished_chunks(self):
+        ad = FakeBilibili("ok", parts=1)
+        st = {"stop": False}
+        orig = ad.send
+
+        def send(req, **kw):
+            if ad.creates >= 1 and req.url.endswith("/resource/create"):                  # doan 1 da xong, doan 2 vua bat dau -> nguoi dung bam Dung
+                st["stop"] = True
+            return orig(req, **kw)
+        ad.send = send
+        ses = requests.Session()
+        ses.mount("https://", ad)
+        logs = []
+        real = A._sleep
+
+        def stop_aware_sleep(sec, cancel):                                                  # giong _sleep that: thay co Dung thi dung ngay
+            if cancel():
+                raise A.Cancelled("Đã dừng")
+        A._sleep = stop_aware_sleep
+        try:
+            with self.assertRaises(A.Cancelled):
+                A.transcribe_video(self.vid, opts=dict(server="bilibili", fallback=False, clean=False, deep=False, gap_check=False, gap_retry=False, regroup=False, chunk=10.0,
+                                                       workers=1, bili_session=ses, cache_dir=self.cache), log=logs.append, cancel=lambda: st["stop"], out_dir=self.out)
+        finally:
+            A._sleep = real
+        self.assertEqual(A.ChunkCache(self.cache, self.vid, "bilibili").count(), 1)
+        self.assertTrue(any("Đã dừng" in x and "giữ lại" in x for x in logs), logs)
+
+    def test_without_cache_dir_nothing_is_written(self):
+        ad = FakeBilibili("ok", parts=1)
+        res, err, logs, _ = self.run_once(ad, cache_dir=None)
+        self.assertIsNone(err, err)
+        self.assertFalse(os.path.exists(self.cache))
+        self.assertEqual(res["entries"], 4)
+
+    def test_new_run_clears_a_stale_shared_ban(self):
+        A._bc_set_ban(3600.0)                                                          # lenh nghi chung con sot lai tu lan chay truoc
+        t = threading.Thread(target=lambda: A._bc_set_ban(3600.0))
+        t.start()
+        t.join()
+        sleeps = []
+        real = A._sleep
+        A._sleep = lambda sec, cancel: sleeps.append(sec)
+        try:
+            res, err, _, _ = self.run_once(FakeBilibili("ok", parts=1))
+        finally:
+            A._sleep = real
+        self.assertIsNone(err, err)
+        self.assertLess(sum(sleeps), 600)                                              # khong phai cho het gio cua lenh cu
 
 
 if __name__ == "__main__":
