@@ -15,7 +15,7 @@ class Layout(unittest.TestCase):
         for h in (120, 148, 176, 260, 400):
             lay = TL.lane_layout(h)
             self.assertEqual(len(lay), 5)
-            y = TL.RULER
+            y = TL.TRACK_TOP
             for r in TL.LANE_ORDER:
                 top, hh = lay[r]
                 self.assertEqual(top, y)
@@ -26,9 +26,11 @@ class Layout(unittest.TestCase):
             self.assertGreater(lay[0][1], lay[2][1], "video cao hon hang che mo")
             self.assertGreater(lay[4][1], lay[2][1], "am thanh cao hon hang che mo")
 
-    def test_default_height_keeps_old_footprint(self):
-        lay = TL.lane_layout(148)
-        self.assertLessEqual(lay[-1][0] + lay[-1][1], 148)
+    def test_default_height_reserves_ruler_and_bottom_gaps(self):
+        h = TL.min_height()
+        lay = TL.lane_layout(h)
+        self.assertEqual(lay[TL.LANE_ORDER[0]][0] - TL.RULER, TL.RULER_GAP)
+        self.assertEqual(h - (lay[-1][0] + lay[-1][1]), TL.TRACK_BOTTOM_GAP)
         self.assertGreaterEqual(lay[0][1], 30)                      # thuoc cao 22 px + hang cao hon de bam (kieu CapCut) -> hang video van du cho dai hinh
         self.assertGreaterEqual(min(h for _, h in lay[1:4]), 19)    # hang anh / che mo / chu du cao de bam nut an / khoa va keo thanh
 
@@ -161,7 +163,7 @@ class StackRows(unittest.TestCase):
         self.assertTrue(set(rows) <= {0, 1})
 
     def test_min_height_only_grows_with_extra_rows(self):
-        self.assertLess(TL.min_height(), 148)                      # man 768: canvas 148 du cho 1 hang moi loai, khong tu nang
+        self.assertLess(TL.min_height(), 180)                      # compact viewport with room above and below
         self.assertGreater(TL.min_height(3, 3), TL.min_height(1, 1))
         self.assertLessEqual(TL.lane_layout(TL.min_height(3, 3), 3, 3)[-1][0] + TL.lane_layout(TL.min_height(3, 3), 3, 3)[-1][1], TL.min_height(3, 3))
 

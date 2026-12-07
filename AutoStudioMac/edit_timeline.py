@@ -19,7 +19,10 @@ RULER = 22                                    # thuoc thoi gian cao nhu CapCut: 
 WEIGHTS = (2.0, 1.05, .45, .52, 1.55)          # Video, Anh/logo, Che mo, Chu/SRT, Am thanh
 MINS = (30, 21, 19, 21, 27)
 LANE_ORDER = (1, 3, 2, 0, 4)  # Lớp phủ ở trên video chính, tiếng ở dưới; ID của hàng giữ nguyên.
-LANE_GAP = 1
+LANE_GAP = 3
+RULER_GAP = 8
+TRACK_TOP = RULER + RULER_GAP
+TRACK_BOTTOM_GAP = 7
 PEAK_RATE = 20.0                              # diem bien do / giay (50 ms mot diem)
 THUMB_H = 64
 BUCKET = .5                                   # giay: cac khung gan nhau dung chung mot hinh thu nho
@@ -39,25 +42,25 @@ def _lane_mins(audio_rows, image_rows, blur_rows, text_rows):
     return mins
 
 
-def lane_layout(height, audio_rows=1, image_rows=1, blur_rows=1, text_rows=1):
+def lane_layout(height, audio_rows=1, image_rows=1, blur_rows=1, text_rows=1, *, ruler=RULER):
     """[(y, cao)] cho 5 hang, chia deu phan con lai theo ti le; hang video va am thanh cao hon de thay hinh / song am.
     Lop chong nhau xep nhieu hang con (am thanh, anh / video chong, che mo, chu) thi hang do cao them cho moi hang con (ROW_STEP)."""
     mins = _lane_mins(audio_rows, image_rows, blur_rows, text_rows)
-    avail = max(sum(mins), int(height) - RULER - 1 - LANE_GAP * (len(mins) - 1))
+    avail = max(sum(mins), int(height) - ruler - RULER_GAP - TRACK_BOTTOM_GAP - LANE_GAP * (len(mins) - 1))
     extra = avail - sum(mins)
     total = sum(WEIGHTS)
     hs = [mins[i] + int(extra * WEIGHTS[i] / total) for i in range(5)]
     hs[0] += avail - sum(hs)
-    out, y = [(0, 0)] * len(hs), RULER
+    out, y = [(0, 0)] * len(hs), ruler + RULER_GAP
     for i in LANE_ORDER:
         out[i] = y, hs[i]
         y += hs[i] + LANE_GAP
     return out
 
 
-def min_height(audio_rows=1, image_rows=1, blur_rows=1, text_rows=1):
+def min_height(audio_rows=1, image_rows=1, blur_rows=1, text_rows=1, *, ruler=RULER):
     """Chieu cao canvas toi thieu de du cho cac hang (khong tinh phan gian ra)."""
-    return RULER + 1 + LANE_GAP * (len(LANE_ORDER) - 1) + sum(_lane_mins(audio_rows, image_rows, blur_rows, text_rows))
+    return ruler + RULER_GAP + TRACK_BOTTOM_GAP + LANE_GAP * (len(LANE_ORDER) - 1) + sum(_lane_mins(audio_rows, image_rows, blur_rows, text_rows))
 
 
 def stack_rows(spans, max_rows=2):

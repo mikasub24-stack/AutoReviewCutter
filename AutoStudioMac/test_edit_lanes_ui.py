@@ -131,8 +131,70 @@ if CHILD:
             self.assertFalse(any(x <= empty_x <= x2 and y <= row_y <= y2 for _, x, y, x2, y2, _ in pg.tboxes))
             pg.t_press(mock.Mock(x=empty_x, y=row_y))
             self.assertIsNone(pg.sel)
-            self.assertEqual(pg.drag[0], "scrub")                                           # van tua vach phat nhu cu
+            self.assertEqual(pg.drag[0], "marquee")                                         # click seeks; held drag draws selection
             self.assertEqual(sel_calls[-1], None)                                           # bang thuoc tinh duoc cap nhat
+
+        def test_drag_from_empty_space_selects_three_sticker_rows_and_undoes_together(self):
+            pg = make()
+            pg.timeline = Canvas(1050, 340)
+            pg.p["layers"] = [dict(kind="image", path="/sticker%d.png" % i,
+                                  start=.3+i*.05, end=4., x=.8, y=.6, w=.1, h=.1) for i in range(3)]
+            pg.draw_timeline()
+            rows = [b for b in pg.tboxes if b[0][0] == "layers"]
+            self.assertEqual(len({b[2] for b in rows}), 3)
+            bg = [b for b in pg.tboxes if b[0][0] == "clips"]
+            top = min(b[2] for b in rows)
+            bottom = max(b[4] for b in rows)
+            self.assertTrue(not bg or bottom < min(b[2] for b in bg))
+            x0 = min(b[1] for b in rows) - 3
+            x1 = min(pg.timeline.winfo_width()-12, max(b[3] for b in rows) + 10)
+            old_t=pg.t
+            before = list(pg.p["layers"])
+            pg.t_press(mock.Mock(x=x0,y=top,state=0))
+            pg.t_motion(mock.Mock(x=x1,y=bottom,state=0))
+            pg.release(mock.Mock())
+            self.assertEqual(pg._group_selection,{("layers",0),("layers",1),("layers",2)})
+            self.assertEqual(pg.t,old_t)
+            self.assertEqual(pg.p["layers"],before)
+            pg.delete_key()
+            self.assertEqual(pg.p["layers"],[])
+            self.assertEqual(len(pg.undo),1)
+            pg.do_undo()
+            self.assertEqual(pg.p["layers"],before)
+
+        def test_control_click_toggle_skips_locked_rows(self):
+            pg = make()
+            pg.timeline = Canvas(1000, 300)
+            pg.draw_timeline()
+            layer = next(b for b in pg.tboxes if b[0][0]=="layers")
+            voice = next(b for b in pg.tboxes if b[0][0]=="audio")
+            def click(b, state):
+                pg.t_press(mock.Mock(x=(b[1]+b[3])/2,y=(b[2]+b[4])/2,state=state))
+                pg.release(mock.Mock())
+            click(layer,0)
+            click(voice,4)
+            self.assertEqual(pg._group_selection,{layer[0],voice[0]})
+            click(layer,4)
+            self.assertEqual(pg.sel,voice[0])
+            pg.toggle_lane(4,"lock")
+            self.assertIsNone(pg.sel)
+            click(voice,4)
+            self.assertEqual(pg._group_selection,frozenset())
+
+        def test_large_ruler_has_fixed_safe_gap_even_when_rows_scroll(self):
+            pg = make()
+            pg.timeline = Canvas(1000, 110)
+            pg._ruler_px = 36
+            pg.draw_timeline()
+            self.assertEqual(pg._track_bounds[0], 36 + TLm.RULER_GAP)
+            pg.scroll_tracks(1)
+            self.assertEqual(pg._track_bounds[0], 36 + TLm.RULER_GAP)
+            calls = [a for n,a,k in pg.timeline.calls
+                     if n=="create_rectangle" and a[:2]==(0,36) and a[3]==pg._track_bounds[0]]
+            self.assertTrue(calls)
+            pg.t_press(mock.Mock(x=320,y=35,state=0))
+            self.assertEqual(pg.drag[0],"scrub")
+            pg.release(mock.Mock())
 
         def test_click_on_ruler_keeps_the_selection_so_you_can_split_at_the_playhead(self):
             pg = make()
@@ -492,7 +554,8 @@ if CHILD:
             pg = self.zoomed()
             bottom = pg._hbar[1]
             self.assertLessEqual(bottom + 12, 240)
-            self.assertEqual(bottom, 240 - 12 - 1)                       # cac hang dung ngay tren dai thanh cuon
+            self.assertEqual(bottom, 240 - TLm.HBAR_H)
+            self.assertEqual(bottom - pg._track_bounds[1], TLm.TRACK_BOTTOM_GAP)
 
     class W:
         """Widget gia cho focus_get(): chi du cac ham ma _global_key hoi."""
@@ -1564,6 +1627,20 @@ if CHILD:
                 pg.p_motion(mock.Mock(x=cx - sx * 10, y=cy - sy * 10))
                 self.assertLess(pg.p["layers"][3]["size"], before, (sx, sy))
                 pg.release(mock.Mock())
+
+        def test_title_resize_has_a_small_dead_zone_and_half_sensitivity(self):
+            pg = PreviewGuidesAndLink().subs(False)
+            pg.sel = ("layers",3)
+            pg.draw(False)
+            _, (_,_,x,y) = pg.boxes[-1]
+            original = pg.p["layers"][3]["size"]
+            pg.p_press(mock.Mock(x=x,y=y))
+            pg.p_motion(mock.Mock(x=x+1,y=y+1))
+            self.assertEqual(pg.p["layers"][3]["size"],original)
+            _,_,w,h = pg.geom()
+            pg.p_motion(mock.Mock(x=x+12,y=y+10))
+            self.assertAlmostEqual(pg.p["layers"][3]["size"], original + .5*(10/h+12/w/3))
+            self.assertEqual(len(pg.undo),1)
 
         def test_only_bottom_right_corner_is_a_handle_until_the_layer_is_selected(self):
             helper = PreviewGuidesAndLink()

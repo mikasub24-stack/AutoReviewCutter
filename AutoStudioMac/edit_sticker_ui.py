@@ -208,15 +208,19 @@ class StickerPanel(tk.Toplevel):
 
     def add(self, sid):
         try:
+            before = len(self.page.p["layers"])
             self.page.add_sticker(sid, self.mult(), self.anim(sid), self.dur())
-            self.status.set("Đã thêm vào %.1f giây. Chọn lớp trên timeline để đổi hiệu ứng, kéo trong khung xem để đổi chỗ." % self.page.t)
+            if len(self.page.p["layers"]) == before + 1:
+                self.destroy()
         except Exception as e:
             messagebox.showerror("Nhãn dán", str(e)[:1500], parent=self)
 
     def combo_subscribe(self):
         try:
+            before = len(self.page.p["layers"])
             self.page.add_subscribe_combo(self.dur() if self.dur() > 2 else 4.0)
-            self.status.set("Đã thêm cụm Like → Đăng ký → Chuông (3 lớp, mỗi cái vào cách nhau chút).")
+            if len(self.page.p["layers"]) == before + 3:
+                self.destroy()
         except Exception as e:
             messagebox.showerror("Nhãn dán", str(e)[:1500], parent=self)
 
