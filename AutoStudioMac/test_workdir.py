@@ -107,7 +107,7 @@ class WorkDir(unittest.TestCase):
         os.utime(b, (2000, 2000))
         make(self.t, "Tai lieu cua toi", marked=False)                      # co ban dung nhung khong phai cua app
         (Path(self.t) / "video.mp4").write_bytes(b"v")
-        sub = Path(self.t) / "con"
+        sub = Path(self.t) / "thu-muc-con"
         sub.mkdir()
         make(sub, "Sau hon (Auto Studio)")                                  # chi quet NGAY trong thu muc ket qua
         got = W.list_work(self.t)
