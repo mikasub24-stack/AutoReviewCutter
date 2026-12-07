@@ -73,10 +73,11 @@ class FakeCapcut:
     """Thay jobs.render_groups: moi giong CapCut doc ra mot tan so rieng, ghi lai (giong, cac cau) da duoc yeu cau."""
     def __init__(self, fail=None):
         self.calls, self.fail = [], fail or {}
-        self.freq = {}
+        self.freq, self.processing = {}, []
 
-    def __call__(self, engine, groups, voice, rate, limit, trim, cancel, pitch=0.0, link=False, progress=None):
+    def __call__(self, engine, groups, voice, rate, limit, trim, cancel, pitch=0.0, link=False, progress=None, voice_fx="", local_rate=True):
         self.calls.append((voice, list(groups), rate))
+        self.processing.append((voice_fx, local_rate))
         f = self.freq.setdefault(voice, 300 + 100 * len(self.freq))
         res, errs = {}, {}
         for k, g in enumerate(groups):
@@ -142,6 +143,15 @@ class Route(unittest.TestCase):
         self.assertEqual(clone.calls[0][:2], ("Chị Hoa", ["Em về nhà.", "Mai gặp lại nhé."]))
         self.assertIn("atempo=1.2500", clone.calls[0][2], "tốc độ giọng ★ đi qua ffmpeg atempo")
         self.assertEqual({c[0] for c in self.cap.calls}, {"V_NAM", "MAIN"}); self.assertEqual(sorted(res), [0, 1, 2, 3, 4])
+
+    def test_local_filter_reaches_both_voice_engines(self):
+        cues, _ = S.prepare(CUES)
+        clone = FakeClone()
+        jobs.render_cues(None, cues, "MAIN", 1.3, 250, True, lambda: False,
+                         o={"voices": {S.NU: S.spec_of_clone("Chị Hoa")}, "clone": clone, "voice_fx": "Ngọt ngào"})
+        self.assertEqual(self.cap.processing, [("Ngọt ngào", True)])
+        self.assertIn("acompressor=", clone.calls[0][2])
+        self.assertIn("atempo=1.300000", clone.calls[0][2])
 
     def test_all_clone_needs_no_capcut(self):
         cues = [dict(n=1, start=0, end=1, text="xin chào"), dict(n=2, start=1, end=2, text="tạm biệt")]
