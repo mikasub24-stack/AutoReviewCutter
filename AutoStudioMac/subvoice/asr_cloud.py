@@ -633,20 +633,25 @@ class Bilibili:
     def transcribe(self, path, progress=lambda p, t: None, timeout=420.0, **kw):
         """-> [dict(start_ms, end_ms, text)] theo thoi gian TRONG tep am thanh. Bilibili chan / han che toc do thi nghi (BC_COOLDOWNS) roi lam lai chinh doan nay,
         de video dai (nhieu gio) khong bi bo do chi vi bi chan vai phut."""
+        tid = None                                                         # ma tac vu: giu lai neu bi chan o buoc lay ket qua -> chi hoi lai sau khi nghi, KHONG tai am thanh len lai (tac vu van con ben Bilibili)
         for n in range(len(BC_COOLDOWNS) + 1):
             try:
-                return self._transcribe_once(path, progress, timeout, **kw)
+                if tid is None:
+                    tid = self._submit(path, progress)
+                return self._poll(tid, progress, timeout)
             except BiliBlocked:
                 if n >= len(BC_COOLDOWNS):
                     raise
                 waited, wait = 0.0, BC_COOLDOWNS[n]
+                what = "hỏi lại kết quả" if tid else "thử lại đoạn này"
                 while waited < wait:                                       # nghi tung buoc 5 giay: hien thoi gian con lai va bam Dung la dung ngay
-                    progress(8, "Bilibili đang chặn — nghỉ %d giây rồi thử lại đoạn này (lần %d/%d)…" % (int(wait - waited), n + 1, len(BC_COOLDOWNS)))
+                    progress(8, "Bilibili đang chặn — nghỉ %d giây rồi %s (lần %d/%d)…" % (int(wait - waited), what, n + 1, len(BC_COOLDOWNS)))
                     step = min(5.0, wait - waited)
                     _sleep(step, self.cancel)
                     waited += step
 
-    def _transcribe_once(self, path, progress, timeout, **_):
+    def _submit(self, path, progress):
+        """Tai am thanh len + tao tac vu nhan dang -> ma tac vu."""
         fmt = BC_FORMATS.get(os.path.splitext(path)[1].lower())
         if not fmt:
             raise Fatal("Bilibili chỉ nhận âm thanh mp3 / wav / m4a / aac / flac (tệp này là «%s»)." % os.path.splitext(path)[1])
@@ -675,6 +680,10 @@ class Bilibili:
         tid = d3.get("task_id")
         if not tid:
             raise Fatal("Bilibili — không có mã tác vụ: %s" % str(d3)[:160])
+        return tid
+
+    def _poll(self, tid, progress, timeout):
+        """Hoi ket qua tac vu (thua dan: Bilibili chan /task/result neu hoi day) -> [dict(start_ms, end_ms, text)]."""
         progress(50, "chờ Bilibili nhận dạng…")
         deadline = time.time() + timeout
         polls = 0
@@ -690,7 +699,7 @@ class Bilibili:
                     raise Fatal("Bilibili — kết quả không có danh sách câu: %s" % str(r)[:160])
                 return rows
             polls += 1
-            _sleep(2.5 if polls <= 6 else 4.0, self.cancel)
+            _sleep(min(10.0, 3.0 + polls), self.cancel)                  # 4, 5, 6 ... toi da 10 giay: it lan hoi hon (hoi day /task/result la bi chan)
         raise Fatal("Bilibili chưa trả kết quả sau %d giây (trạng thái cuối: %s)." % (int(timeout), (last or {}).get("state", "chưa có")))
 
 

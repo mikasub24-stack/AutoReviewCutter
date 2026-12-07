@@ -20,7 +20,7 @@ class FakeBilibili(BaseAdapter):
         self.mode, self.parts, self.calls, self.poll = mode, parts, [], 0
         self.parts_got, self.headers_seen, self.commit, self.task = [], [], None, None
         self.blocked, self.get_uas = 0, []
-        self.bad_ct, self.creates, self.block_n = 0, 0, 0
+        self.bad_ct, self.creates, self.block_n, self.task_creates = 0, 0, 0, 0
 
     def html412(self, req):
         """Trang chan that cua Bilibili (chong quet tu dong): HTML, khong phai JSON."""
@@ -52,6 +52,9 @@ class FakeBilibili(BaseAdapter):
         self.calls.append((req.method, u.netloc, u.path))
         if u.netloc == "member.bilibili.com":
             self.headers_seen.append(h)
+            if self.mode == "create_blocked_long" and u.path.endswith("/resource/create") and self.blocked < self.block_n:
+                self.blocked += 1
+                return self.html412(req)
             if self.mode == "need_headers" and ("chrome" not in h.get("user-agent", "").lower() or h.get("cache-control") != "no-cache"):
                 return self.reply(req, 412, {"code": -412, "message": "request blocked"})
             if self.mode == "http412":
@@ -85,6 +88,7 @@ class FakeBilibili(BaseAdapter):
             return self.reply(req, 200, {"code": 0, "data": {"download_url": "https://dl.fake.test/audio.mp3"}})
         if u.path.endswith("/task") and req.method == "POST":
             self.task = json.loads(body.decode())
+            self.task_creates += 1
             return self.reply(req, 200, {"code": 0, "data": {"task_id": "task-1", "state": 0}})
         if u.path.endswith("/task/result"):
             self.get_uas.append(h.get("user-agent", ""))
@@ -195,7 +199,7 @@ class BilibiliFlow(unittest.TestCase):
         self.assertIn("xin tải lên", msg)
         self.assertEqual(ad.creates, A.BC_CODE_TRIES)                     # thu lai co gioi han roi bao loi
 
-    def test_long_block_waits_then_redoes_the_same_chunk(self):
+    def test_long_block_waits_then_repolls_without_reupload(self):
         b, ad = self.run_flow("block_get_long")
         ad.block_n = A.BC_TRIES + 3                                        # chan het luot dau (BC_TRIES lan) va them vai lan nua
         texts, sleeps = [], []
@@ -206,9 +210,21 @@ class BilibiliFlow(unittest.TestCase):
         finally:
             A._sleep = real
         self.assertEqual(len(got), 2)                                     # sau khi nghi, lam lai va lay duoc ket qua
-        self.assertTrue(any("nghỉ" in t and "thử lại đoạn này" in t for t in texts), texts)
+        self.assertTrue(any("nghỉ" in t and "hỏi lại kết quả" in t for t in texts), texts)
         self.assertGreaterEqual(sum(sleeps), A.BC_COOLDOWNS[0] - 5)        # da nghi it nhat ~1 phut
-        self.assertEqual(ad.creates, 2)                                   # doan duoc gui lai tu dau (xin tai len lai)
+        self.assertEqual(ad.creates, 1)                                   # tac vu da tao: chi hoi lai ket qua, KHONG tai am thanh len lai
+        self.assertEqual(len([c for c in ad.calls if c[1] == 'boss.fake.test']), 3)
+
+    def test_block_before_task_is_created_redoes_the_upload(self):
+        """Bi chan khi MOI xin tai len (chua co tac vu): sau khi nghi phai tai len lai tu dau."""
+        b, ad = self.run_flow("create_blocked_long")
+        ad.block_n = A.BC_TRIES + 2
+        real, A._sleep = A._sleep, lambda sec, cancel: None
+        try:
+            self.assertEqual(len(b.transcribe(self.audio, timeout=30)), 2)
+        finally:
+            A._sleep = real
+        self.assertEqual(ad.task_creates, 1)
 
     def test_cancel_during_cooldown_stops_at_once(self):
         b, ad = self.run_flow("block_get_forever")

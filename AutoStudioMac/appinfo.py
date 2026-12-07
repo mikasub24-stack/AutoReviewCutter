@@ -7,7 +7,7 @@ NAME = "Auto Studio"
 SLUG = "AutoStudio"                           # ten tep / thu muc / exe (khong dau cach)
 TAGLINE = "Dịch · Lồng tiếng · Khớp hình"
 SUBTITLE = "Giọng CapCut theo tệp SRT, chèn thẳng vào project, tự căn chỉnh video theo lời đọc"
-VERSION = "2.5.93"
+VERSION = "2.5.94"
 OLD_NAMES = ("CapCutTTS",)                    # ten cu: thu muc du lieu cu duoc chuyen sang ten moi lan dau chay
 TRACK = "TTS_CapCut"                          # ten track audio trong CapCut (giu nguyen de project cu van nhan ra)
 BAK_TAG = ".bak_autostudio_"                     # duoi ban sao luu draft_content.json
@@ -40,6 +40,9 @@ def self_cmd(args=()):
 
 # Lich su phien ban (moi nhat truoc). Hien trong hop thoai 'Có gì mới' va ghi vao README.
 CHANGELOG = [
+    ("2.5.94", [
+        "«Lấy sub Bilibili»: Bilibili chặn riêng bước lấy kết quả (HTTP 412, chống quét tự động) nếu hỏi dày. Nay hỏi thưa dần (4, 5, 6… tối đa 10 giây/lần). Bị chặn giữa chừng thì GIỮ mã tác vụ, nghỉ rồi chỉ hỏi lại kết quả — KHÔNG tải âm thanh lên lại (tác vụ vẫn còn bên Bilibili). Chưa tạo được tác vụ thì tải lại từ đầu như trước.",
+    ]),
     ("2.5.93", [
         "«Lấy sub Bilibili»: sửa lỗi «xin tải lên» code -400 (请求错误) xuất hiện ở bản 2.5.92 sau khi Bilibili chặn tạm một lần: bỏ khai báo Content-Type sai khỏi các bộ tiêu đề; gặp mã lỗi kiểu -400 / -412 / -429 / -509 thì tự chờ 3, 6, 12 giây rồi thử lại với bộ tiêu đề khác. Nếu Bilibili vẫn chặn thì NGHỈ 1, 2, 4 phút rồi làm lại chính đoạn đó (hiện «nghỉ … giây» ở thanh tiến độ, bấm Dừng là dừng ngay) thay vì bỏ cả video — video dài nhiều giờ không còn dừng giữa chừng chỉ vì bị chặn vài phút.",
     ]),
