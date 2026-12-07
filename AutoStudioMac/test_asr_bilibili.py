@@ -1,0 +1,231 @@
+# -*- coding: utf-8 -*-
+"""«Lay sub Bilibili» (subvoice/asr_cloud.Bilibili = Bijian / 必剪) voi may chu Bilibili GIA chay trong tien trinh (khong goi mang):
+xin tai nguyen -> PUT tung phan (kem Etag) -> chot -> tao tac vu -> hoi ket qua; bao loi ro khi may chu tu choi; khong tu chuyen sang hang khac."""
+import json, os, shutil, subprocess, sys, tempfile, unittest
+from urllib.parse import parse_qs, urlsplit
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from unittest import mock
+import requests
+from requests.adapters import BaseAdapter
+from subvoice import asr_cloud as A
+from subvoice.store import Fatal
+
+PART = 100 * 1024
+
+
+class FakeBilibili(BaseAdapter):
+    def __init__(self, mode="ok", parts=3):
+        super().__init__()
+        self.mode, self.parts, self.calls, self.poll = mode, parts, [], 0
+        self.parts_got, self.headers_seen, self.commit, self.task = [], [], None, None
+
+    def close(self):
+        pass
+
+    def reply(self, req, status, obj, headers=None):
+        r = requests.Response()
+        r.status_code = status
+        r._content = json.dumps(obj).encode("utf-8")
+        r.url, r.request = req.url, req
+        r.headers["Content-Type"] = "application/json"
+        r.headers.update(headers or {})
+        return r
+
+    def send(self, req, **kw):
+        u = urlsplit(req.url)
+        h = {k.lower(): v for k, v in req.headers.items()}
+        body = req.body
+        if isinstance(body, str):
+            body = body.encode("utf-8")
+        self.calls.append((req.method, u.netloc, u.path))
+        if u.netloc == "member.bilibili.com":
+            self.headers_seen.append(h)
+            if self.mode == "need_headers" and ("chrome" not in h.get("user-agent", "").lower() or h.get("cache-control") != "no-cache"):
+                return self.reply(req, 412, {"code": -412, "message": "request blocked"})
+            if self.mode == "http412":
+                return self.reply(req, 412, {"code": -412, "message": "request blocked"})
+        if u.path.endswith("/resource/create"):
+            form = {k: v[0] for k, v in parse_qs(body.decode()).items()}
+            assert form["type"] == "2" and form["model_id"] == "7" and form["resource_file_type"] == "mp3" and int(form["size"]) > 0, form
+            self.size = int(form["size"])
+            if self.mode == "code_error":
+                return self.reply(req, 200, {"code": -400, "message": "ResourceFileType is required", "data": None})
+            return self.reply(req, 200, {"code": 0, "data": {"in_boss_key": "boss-1", "resource_id": "res-1", "upload_id": "up-1", "per_size": PART,
+                                                           "upload_urls": ["https://boss.fake.test/part/%d" % i for i in range(self.parts)]}})
+        if u.netloc == "boss.fake.test":
+            i = int(u.path.rsplit("/", 1)[1])
+            self.parts_got.append((i, len(body)))
+            return self.reply(req, 200, {}, {"Etag": '"etag-%d"' % i})
+        if u.path.endswith("/resource/create/complete"):
+            form = {k: v[0] for k, v in parse_qs(body.decode()).items()}
+            self.commit = form
+            return self.reply(req, 200, {"code": 0, "data": {"download_url": "https://dl.fake.test/audio.mp3"}})
+        if u.path.endswith("/task") and req.method == "POST":
+            self.task = json.loads(body.decode())
+            return self.reply(req, 200, {"code": 0, "data": {"task_id": "task-1", "state": 0}})
+        if u.path.endswith("/task/result"):
+            self.poll += 1
+            q = parse_qs(u.query)
+            assert q["task_id"] == ["task-1"] and q["model_id"] == ["7"], q
+            if self.mode == "task_failed":
+                return self.reply(req, 200, {"code": 0, "data": {"task_id": "task-1", "state": 3, "remark": "audio too short", "result": ""}})
+            if self.poll < 3:
+                return self.reply(req, 200, {"code": 0, "data": {"task_id": "task-1", "state": 1, "result": "", "remark": ""}})
+            utt = [{"transcript": "你好，欢迎收看", "start_time": 0, "end_time": 2400, "words": []}, {"transcript": "  ", "start_time": 2400, "end_time": 2600},
+                   {"transcript": "今天我们聊聊剪辑", "start_time": 2600, "end_time": 5100}]
+            res = {"utterances": utt, "version": "3.0"}
+            return self.reply(req, 200, {"code": 0, "data": {"task_id": "task-1", "state": 4, "remark": "success", "result": json.dumps(res) if self.mode != "dict_result" else res}})
+        return self.reply(req, 404, {"error": "no route " + req.url})
+
+
+class BilibiliFlow(unittest.TestCase):
+    def setUp(self):
+        sleeper = mock.patch.object(A, "_sleep", return_value=None)
+        sleeper.start()
+        self.addCleanup(sleeper.stop)
+        self.d = tempfile.mkdtemp(prefix="bili-")
+        self.audio = os.path.join(self.d, "a.mp3")
+        with open(self.audio, "wb") as f:
+            f.write(os.urandom(PART * 2 + 5000))        # 3 phan: 100 KB + 100 KB + 5 KB
+
+    def run_flow(self, mode, **kw):
+        ad = FakeBilibili(mode, **kw)
+        s = requests.Session()
+        s.mount("https://", ad)
+        return A.Bilibili(session=s), ad
+
+    def test_success_uploads_every_part_and_commits_with_etags(self):
+        b, ad = self.run_flow("ok")
+        got = b.transcribe(self.audio, timeout=30)
+        self.assertEqual([g["text"] for g in got], ["你好，欢迎收看", "今天我们聊聊剪辑"])            # cau rong bi bo
+        self.assertEqual((got[0]["start_ms"], got[0]["end_ms"]), (0.0, 2400.0))
+        self.assertEqual(sorted(ad.parts_got), [(0, PART), (1, PART), (2, 5000)])
+        self.assertEqual(ad.commit["etags"], '"etag-0","etag-1","etag-2"')
+        self.assertEqual((ad.commit["in_boss_key"], ad.commit["resource_id"], ad.commit["upload_id"], ad.commit["model_id"]), ("boss-1", "res-1", "up-1", "7"))
+        self.assertEqual(ad.task, {"resource": "https://dl.fake.test/audio.mp3", "model_id": "7"})
+        self.assertGreaterEqual(ad.poll, 3)
+
+    def test_result_may_already_be_a_dict(self):
+        b, ad = self.run_flow("dict_result")
+        self.assertEqual(len(b.transcribe(self.audio, timeout=30)), 2)
+
+    def test_browser_like_headers_are_sent_to_the_api_only(self):
+        b, ad = self.run_flow("need_headers")                        # may chu gia tra 412 neu thieu User-Agent trinh duyet + Cache-Control
+        self.assertEqual(len(b.transcribe(self.audio, timeout=30)), 2)
+        puts = [c for c in ad.calls if c[1] == "boss.fake.test"]
+        self.assertEqual(len(puts), 3)
+
+    def test_http_412_is_reported_with_the_step(self):
+        b, ad = self.run_flow("http412")
+        with self.assertRaises(Fatal) as e:
+            b.transcribe(self.audio, timeout=30)
+        msg = str(e.exception)
+        self.assertIn("Bilibili", msg)
+        self.assertIn("412", msg)
+        self.assertIn("xin tải lên", msg)
+
+    def test_api_error_code_shows_server_message(self):
+        b, ad = self.run_flow("code_error")
+        with self.assertRaises(Fatal) as e:
+            b.transcribe(self.audio, timeout=30)
+        self.assertIn("ResourceFileType is required", str(e.exception))
+
+    def test_failed_task_reports_remark(self):
+        b, ad = self.run_flow("task_failed")
+        with self.assertRaises(Fatal) as e:
+            b.transcribe(self.audio, timeout=30)
+        self.assertIn("audio too short", str(e.exception))
+
+    def test_rejects_unsupported_audio_format(self):
+        b, ad = self.run_flow("ok")
+        bad = os.path.join(self.d, "a.ogg")
+        with open(bad, "wb") as f:
+            f.write(b"x" * 100)
+        with self.assertRaises(Fatal):
+            b.transcribe(bad)
+        self.assertEqual(ad.calls, [])
+
+
+FF = shutil.which("ffmpeg")
+
+
+@unittest.skipUnless(FF, "can ffmpeg tren PATH")
+class EndToEnd(unittest.TestCase):
+    """Di het duong transcribe_video voi video that + may chu Bilibili gia: SRT canh video, doi toc do thi moc gio nhan 1/toc do (giong tab Jianying / CapCut)."""
+
+    def setUp(self):
+        sleeper = mock.patch.object(A, "_sleep", return_value=None)
+        sleeper.start()
+        self.addCleanup(sleeper.stop)
+        from subvoice import ffmpeg_dl as fd
+        fd._FOUND["path"] = FF                                  # ffmpeg tren PATH (find_ffmpeg chi tim ban cai cua chuong trinh)
+        self.d = tempfile.mkdtemp(prefix="bili-e2e-")
+        self.vid = os.path.join(self.d, "clip.mp4")
+        subprocess.run([FF, "-y", "-loglevel", "error", "-f", "lavfi", "-i", "color=c=black:s=160x90:d=20:r=10", "-f", "lavfi", "-i", "sine=frequency=300:duration=20",
+                        "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", self.vid], check=True)
+
+    def tearDown(self):
+        shutil.rmtree(self.d, ignore_errors=True)
+
+    def run_with(self, speed):
+        ad = FakeBilibili("ok", parts=1)
+        ses = requests.Session()
+        ses.mount("https://", ad)
+        out = os.path.join(self.d, "o%s" % speed)
+        os.makedirs(out)
+        logs = []
+        res = A.transcribe_video(self.vid, opts=dict(server="bilibili", fallback=False, speed=speed, clean=False, deep=False, gap_check=False, gap_retry=False, regroup=False,
+                                                     bili_session=ses), log=logs.append, out_dir=out)
+        with open(res["srt"], encoding="utf-8-sig") as f:
+            return res, f.read(), logs, ad
+
+    def test_normal_speed(self):
+        res, text, logs, ad = self.run_with(1.0)
+        self.assertEqual(res["entries"], 2)
+        self.assertIn("00:00:00,000 --> 00:00:02,400", text)
+        self.assertIn("你好，欢迎收看", text)
+        self.assertEqual(os.path.basename(res["srt"]), "clip.srt")             # ten = ten video goc
+        self.assertTrue(all(c[1] in ("member.bilibili.com", "boss.fake.test") for c in ad.calls), ad.calls)
+
+    def test_slowed_video_gets_slowed_timestamps(self):
+        res, text, logs, ad = self.run_with(0.5)
+        self.assertIn("00:00:00,000 --> 00:00:04,800", text)                    # 2.4 s / 0.5
+        self.assertIn("00:00:05,200 --> 00:00:10,200", text)                    # 2.6 s..5.1 s / 0.5
+        self.assertEqual(res["speed"], 0.5)
+        self.assertTrue(any("tốc độ 0.5" in x or "0.5x" in x for x in logs), logs)
+
+
+class Wiring(unittest.TestCase):
+    def test_parse_variants(self):
+        self.assertEqual(A.bc_utterances(json.dumps({"utterances": [{"transcript": "a", "start_time": 1, "end_time": 5}]})), [dict(start_ms=1.0, end_ms=5.0, text="a")])
+        self.assertEqual(A.bc_utterances({"utterances": [{"text": "b", "start_time": "2", "end_time": "1"}]}), [dict(start_ms=2.0, end_ms=2.0, text="b")])
+        self.assertEqual(A.bc_utterances({"result": json.dumps({"utterances": []})}), [])
+        self.assertIsNone(A.bc_utterances(""))
+        self.assertIsNone(A.bc_utterances("khong phai json"))
+
+    def test_make_server_and_never_falls_back_to_another_company(self):
+        self.assertIsInstance(A.make_server("bilibili", lambda: False, {}), A.Bilibili)
+        self.assertEqual(A.server_order("bilibili", True), ["bilibili"])                      # chon Bilibili: khong tu chuyen sang Jianying / CapCut
+        self.assertEqual(A.server_order("jianying", True), ["jianying", "capcut"])            # hai may chu cu giu nguyen, khong tu them Bilibili
+        self.assertEqual(A.server_order("capcut", True), ["capcut", "jianying"])
+        self.assertEqual(A.server_order("jianying", False), ["jianying"])
+        self.assertIn(("bilibili", "Bilibili (Bijian)"), A.SERVERS)
+
+    def test_tab_is_registered_everywhere_the_other_asr_tabs_are(self):
+        root = os.path.dirname(os.path.abspath(__file__))
+        rd = lambda *p: open(os.path.join(root, *p), encoding="utf8").read()          # doc ma nguon: khong nap giao dien (khong can Tk, khong lam ban Tk cua test khac)
+        self.assertIn('Tool("asrbili", "🎧  Lấy sub Bilibili"', rd("tabs.py"))
+        self.assertIn('"asrbili": ("page_extract", "AsrBilibiliPage")', rd("suite.py"))
+        self.assertIn('"asrbili"', rd("licensing.py"))
+        app = open(os.path.join(root, "app.py"), encoding="utf8").read()
+        self.assertEqual(app.count('("translate", "asr", "asrcc", "asrbili", "extract")'), 2)
+        store = open(os.path.join(root, "subvoice", "store.py"), encoding="utf8").read()
+        self.assertIn('"asrbili": {}', store)
+        page = open(os.path.join(root, "subvoice", "page_extract.py"), encoding="utf8").read()
+        self.assertIn('key, title = "asrbili", "Lấy sub Bilibili"', page)
+        self.assertIn('SERVER, SERVER_NAME, COMPANY = "bilibili", "Bijian", "Bilibili"', page)
+
+
+if __name__ == "__main__":
+    unittest.main()

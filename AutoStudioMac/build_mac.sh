@@ -35,16 +35,16 @@ done
 iconutil -c icns build/icon.iconset -o build/autostudio.icns
 
 # --- nhan dan tab Edit: ve san ra edit_assets/stickers (di kem bang --add-data)
-$PY edit_stickers.py build
+EXTRA+=(--exclude-module edit_tab --exclude-module edit_smoke)
 
 # --- PyInstaller
 rm -rf dist build_pi AutoStudio.spec
-$PY -m PyInstaller --noconfirm --clean --windowed --icon build/autostudio.icns --osx-bundle-identifier com.autostudio.app \
+$PY -m PyInstaller --noconfirm --clean --windowed --icon build/autostudio.icns --osx-bundle-identifier com.autostudio.bilibili \
   --distpath dist --workpath build_pi --name AutoStudio \
   --collect-all pycapcut --collect-all pymediainfo --collect-all rapidocr_onnxruntime --collect-all onnxruntime --collect-all playwright \
   --collect-submodules capcut_tts_api --collect-submodules subvoice --collect-submodules smartcut --collect-submodules ninhdon \
   --collect-submodules datahub --collect-submodules selfupdate --collect-submodules ytdl --collect-data ytdl \
-  --add-data "ninhdon/ref:ninhdon/ref" --add-data "edit_assets:edit_assets" \
+  --add-data "ninhdon/ref:ninhdon/ref" \
   --hidden-import cv2 --hidden-import yaml --hidden-import shapely --hidden-import pyclipper --hidden-import osx \
   "${EXTRA[@]}" \
   app.py
@@ -65,14 +65,14 @@ echo "== app xong: $(du -sh "$APP" | cut -f1)"
 
 # --- dmg (co lien ket Applications)
 STAGE=build/dmg; rm -rf "$STAGE" && mkdir -p "$STAGE"
-cp -R "$APP" "$STAGE/"
+cp -R "$APP" "$STAGE/AutoStudio Bilibili.app"
 ln -s /Applications "$STAGE/Applications"
 cat > "$STAGE/DOC-TRUOC-KHI-MO.txt" <<'TXT'
 Auto Studio cho Mac - mo lan dau
-1. Keo AutoStudio vao Applications.
+1. Keo AutoStudio Bilibili vao Applications. Ban nay co tab Lay sub Bilibili va khong co Edit.
 2. macOS se chan lan dau vi ung dung chua co chu ky Apple Developer. Vao Cai dat he thong > Quyen rieng tu & Bao mat,
    keo xuong bam "Van mo" (Open Anyway) cho AutoStudio. Hoac mo Terminal go:
-      xattr -cr /Applications/AutoStudio.app
+      xattr -cr "/Applications/AutoStudio Bilibili.app"
    roi mo lai. Chi can lam mot lan.
 3. Ma may tren Mac khac may Windows: xin key theo ma may hien trong ung dung (tab Ban quyen).
 4. Tien ich quet cookie / quet bo Douyin: giai nen YT_Cookie_Exporter_2.5.7.zip (cung thu muc nay), dat vao Documents, mo
@@ -81,13 +81,13 @@ Auto Studio cho Mac - mo lan dau
    va bam "Luon cho phep". Safari can bat "Truy cap toan bo o dia" cho AutoStudio.
 TXT
 cp tools_mac/YT_Cookie_Exporter_*.zip "$STAGE/"
-DMG="dist/AutoStudio-$VER-Mac-$ARCH.dmg"
+DMG="dist/AutoStudio-$VER-Mac-Bilibili-$ARCH.dmg"
 # hdiutil hay bao "Resource busy" tren may Mac Intel cua CI: thu lai, doi he thong tap tin, roi moi bo cuoc
 rm -f "$DMG"
 made=0
 for try in 1 2 3 4 5 6; do
   FS=""; [ "$try" -ge 3 ] && FS="-fs HFS+"
-  if hdiutil create -volname "Auto Studio $VER" -srcfolder "$STAGE" -ov $FS -format UDZO "$DMG"; then made=1; break; fi
+  if hdiutil create -volname "Auto Studio $VER Bilibili" -srcfolder "$STAGE" -ov $FS -format UDZO "$DMG"; then made=1; break; fi
   echo "hdiutil that bai (lan $try), doi roi thu lai"
   hdiutil info | grep -i "image-path" || true
   sleep $((try * 10))

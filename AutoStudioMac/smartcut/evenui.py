@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """Che do 'Cat deu theo thoi luong dich' cua SmartCut: nam trong tab SmartCut cua Auto Studio (khung, khong phai cua so rieng)."""
+import appinfo
 import os, re, csv, time, queue, threading, subprocess, tempfile
 import osx
 from concurrent.futures import ThreadPoolExecutor
@@ -55,10 +56,12 @@ class EvenView(tk.Frame):
         self.b_ex.pack(side="left")
         self.b_op = self.btn(act, "📂 Mở thư mục đã xuất", self.open_out)
         self.b_op.pack(side="left", padx=8)
-        self.b_ed = self.btn(act, "🎞 Mở trong Edit", self.open_edit)
-        self.b_ed.pack(side="left")
-        self.v_subs = tk.BooleanVar(value=True)
-        Switch(act, "kèm phụ đề tự động", self.v_subs).pack(side="left", padx=(8, 0))
+        self.b_ed = None
+        if appinfo.HAS_EDITOR:
+            self.b_ed = self.btn(act, "🎞 Mở trong Edit", self.open_edit)
+            self.b_ed.pack(side="left")
+            self.v_subs = tk.BooleanVar(value=True)
+            Switch(act, "kèm phụ đề tự động", self.v_subs).pack(side="left", padx=(8, 0))
         body = tk.Frame(self, bg=BG)
         body.pack(fill="x")
         body.columnconfigure(0, weight=3, uniform="c")
@@ -164,7 +167,8 @@ class EvenView(tk.Frame):
     def set_busy(self, b):
         self.busy = b
         for w in (self.b_an, self.b_ex, self.b_cc, self.b_ed):
-            w.config(state="disabled" if b else "normal")
+            if w is not None:
+                w.config(state="disabled" if b else "normal")
         self.page.on_busy()
 
     def model_name(self):

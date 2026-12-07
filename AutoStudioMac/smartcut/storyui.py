@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """Che do 'Cat theo loi review': mot khung (Frame) nam trong tab SmartCut cua Auto Studio."""
+import appinfo
 import os, re, queue, threading, tempfile
 import osx
 import tkinter as tk
@@ -134,10 +135,12 @@ class StoryView(tk.Frame):
         self.b6.pack(side="left")
         self.b3 = self.btn(act, "🎬 ③ Tạo project CapCut", self.start_export, True)
         self.b3.pack(side="left", padx=8)
-        self.b7 = self.btn(act, "🎞 Mở trong Edit", self.open_edit)
-        self.b7.pack(side="left")
-        self.v_subs = tk.BooleanVar(value=True)
-        Switch(act, "kèm phụ đề theo lời review", self.v_subs).pack(side="left", padx=(8, 0))
+        self.b7 = None
+        if appinfo.HAS_EDITOR:
+            self.b7 = self.btn(act, "🎞 Mở trong Edit", self.open_edit)
+            self.b7.pack(side="left")
+            self.v_subs = tk.BooleanVar(value=True)
+            Switch(act, "kèm phụ đề theo lời review", self.v_subs).pack(side="left", padx=(8, 0))
         act2 = tk.Frame(self, bg=BG)
         act2.pack(fill="x", pady=(8, 4))
         self.b5 = self.btn(act2, "🗑 Làm lại từ đầu", self.reset_all)
@@ -241,7 +244,8 @@ class StoryView(tk.Frame):
         self.busy = b
         self.page.on_busy()
         for w in (self.b1, self.b2, self.b3, self.b4, self.b5, self.b6, self.b7):
-            w.config(state="disabled" if b else "normal")
+            if w is not None:
+                w.config(state="disabled" if b else "normal")
         for w in getattr(self, "scene_btns", []):
             w.config(state="disabled" if b else "normal")
 

@@ -24,7 +24,9 @@ import importlib, os, re, traceback
 from collections import namedtuple
 
 import tools
-import edit_tab  # Includes the lazy Editor page in Windows builds.
+import appinfo
+if appinfo.HAS_EDITOR:
+    import edit_tab
 
 Tool = namedtuple("Tool", "key label group source")      # source: "builtin" | "suite" (trang SubVoice) | ten module cua tab (vd "smartcut.tab")
 
@@ -33,6 +35,7 @@ TOOLS = [
     Tool("translate", "🌐  Dịch phụ đề SRT", "CÔNG CỤ", "suite"),
     Tool("asr", "🎧  Lấy sub Jianying", "CÔNG CỤ", "suite"),
     Tool("asrcc", "🎧  Lấy sub CapCut", "CÔNG CỤ", "suite"),
+    Tool("asrbili", "🎧  Lấy sub Bilibili", "CÔNG CỤ", "suite"),
     Tool("extract", "🎞  Quét hardsub (OCR)", "CÔNG CỤ", "suite"),
     Tool("ninhdon", "🗣  Trình đọc văn bản", "CÔNG CỤ", "ninhdon.tab"),
     Tool("smartcut", "✂  SmartCut", "CÔNG CỤ", "smartcut.tab"),
@@ -44,6 +47,7 @@ TOOLS = [
     Tool("theme", "🎨  Giao diện", "HỆ THỐNG", "themepage"),
     Tool("license", "🔑  Bản quyền", "HỆ THỐNG", "licensepage"),
 ]
+TOOLS = [t for t in TOOLS if appinfo.HAS_EDITOR or t.key != "edit"]
 KEYS = [t.key for t in TOOLS]
 DEFAULT = "tts"
 

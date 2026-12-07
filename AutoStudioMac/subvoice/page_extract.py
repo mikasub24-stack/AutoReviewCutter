@@ -52,6 +52,7 @@ class ExtractPage(Page):
     MODE, CFG = "ocr", "extract"
     SERVER = ""                                       # tab giong noi: 'jianying' | 'capcut' (moi tab 1 may chu rieng, khong tu chuyen sang may chu kia)
     SERVER_NAME = ""
+    COMPANY = "ByteDance"
 
     def __init__(self, master, shell):
         super().__init__(master, shell)
@@ -79,10 +80,10 @@ class ExtractPage(Page):
         voice = self.MODE == "voice"
         tk.Label(self, text=("Lấy phụ đề từ video bằng %s" % self.SERVER_NAME) if voice else "Quét hardsub — lấy chữ in sẵn trên hình", bg=BG, fg=TEXT, font=FONTH).pack(anchor="w", padx=22, pady=(16, 2))
         lbl(self, ("NGHE GIỌNG NÓI của video bằng máy chủ nhận dạng của %s, rồi lưu thành .srt NGAY CẠNH video, tên trùng tên video gốc. "
-                   "Tab này CHỈ dùng máy chủ %s (không tự chuyển sang máy chủ kia — muốn thử máy chủ còn lại thì mở tab «%s»). "
-                   "Muốn lấy chữ in trên hình thì dùng tab «Quét hardsub (OCR)». Dịch thì sang tab «Dịch phụ đề SRT».") % (self.SERVER_NAME, self.SERVER_NAME, "Lấy sub CapCut" if self.SERVER == "jianying" else "Lấy sub Jianying") if voice else
+                   "Tab này CHỈ dùng máy chủ %s (không tự chuyển sang máy chủ khác). "
+                   "Muốn lấy chữ in trên hình thì dùng tab «Quét hardsub (OCR)». Dịch thì sang tab «Dịch phụ đề SRT».") % (self.SERVER_NAME, self.SERVER_NAME) if voice else
             ("Quét chữ CỨNG (in sẵn trên hình) bằng OCR chạy ngay trên máy — không gửi gì đi đâu — rồi lưu thành .srt NGAY CẠNH video, tên trùng tên video gốc. "
-             "Muốn lấy theo giọng nói thì dùng tab «Lấy sub Jianying» hoặc «Lấy sub CapCut». Dịch thì sang tab «Dịch phụ đề SRT»."), MUTED, FONTS,
+             "Muốn lấy theo giọng nói thì dùng tab «Lấy sub Jianying», «Lấy sub CapCut» hoặc «Lấy sub Bilibili». Dịch thì sang tab «Dịch phụ đề SRT»."), MUTED, FONTS,
             wraplength=900, justify="left").pack(anchor="w", padx=22, pady=(0, 6))
         body = tk.Frame(self, bg=BG)
         body.pack(fill="both", expand=True, padx=22)
@@ -132,7 +133,7 @@ class ExtractPage(Page):
             lbl(r, "Ngôn ngữ trong video:", MUTED).pack(side="left")
             combo(r, self.v_lang, [v for _, v in A.LANGS], width=20).pack(side="left", padx=6)
         else:
-            lbl(r, "Jianying tự nhận ngôn ngữ", MUTED, FONTS).pack(side="left")
+            lbl(r, "%s tự nhận ngôn ngữ" % self.SERVER_NAME, MUTED, FONTS).pack(side="left")
         self.v_clean = tk.BooleanVar(value=bool(c.get("clean", True)))
         self.v_fb = tk.BooleanVar(value=False)                        # moi tab 1 may chu: khong tu chuyen sang may chu kia
         self.v_gap = tk.BooleanVar(value=bool(c.get("gap", True)))
@@ -142,7 +143,7 @@ class ExtractPage(Page):
         check(fv, "Quét thêm lượt 2: cả video bằng đoạn ngắn + lọc âm khác (bắt câu lượt 1 bỏ sót; lâu gần gấp đôi) — khuyên dùng", self.v_deep).pack(anchor="w")
         check(fv, "Video dài trên 1 giờ vẫn quét lượt 2 (mặc định bỏ để nhanh gấp đôi; chỗ sót vẫn được đối chiếu + nghe lại ở dưới)", self.v_deepl).pack(anchor="w", padx=(22, 0))
         check(fv, "Đối chiếu tiếng thoại, NGHE LẠI NHIỀU LƯỢT (3 kiểu âm thanh) chỗ có tiếng mà chưa có chữ — khuyên dùng, để không sót", self.v_gap).pack(anchor="w")
-        lbl(fv, "Âm thanh của video được gửi lên máy chủ của ByteDance (%s): đừng dùng cho video bí mật. " % self.SERVER_NAME + ("CapCut dùng ngôn ngữ chọn ở trên. " if self.SERVER == "capcut" else "Jianying tự nhận ngôn ngữ. ") +
+        lbl(fv, "Âm thanh của video được gửi lên máy chủ của %s (%s): đừng dùng cho video bí mật. " % (self.COMPANY, self.SERVER_NAME) + ("CapCut dùng ngôn ngữ chọn ở trên. " if self.SERVER == "capcut" else "%s tự nhận ngôn ngữ. " % self.SERVER_NAME) +
                 "Video dài được chia đoạn ~15 phút tự động; lượt 2 chia lại thành đoạn ~4 phút.", MUTED, FONTS, anchor="w", justify="left", wraplength=520).pack(anchor="w", pady=(4, 0))
 
         # -- tuy chon che do OCR
@@ -660,9 +661,9 @@ class ExtractPage(Page):
                 return
             self.v_q.set(fps_label(fps))
         elif not self._asr_ok:
-            if not messagebox.askyesno("Gửi âm thanh lên máy chủ?", ("Tab này gửi ÂM THANH của video lên máy chủ của ByteDance (%s) để nhận dạng.\n\n"
+            if not messagebox.askyesno("Gửi âm thanh lên máy chủ?", ("Tab này gửi ÂM THANH của video lên máy chủ của %s (%s) để nhận dạng.\n\n"
                                        "• Đừng dùng cho video bí mật hoặc có thông tin riêng tư.\n• Đây là cách KHÔNG chính thức, có thể bị đổi hoặc chặn bất cứ lúc nào "
-                                       "(khi đó dùng tab «Quét hardsub (OCR)»).\n\nĐồng ý gửi âm thanh?") % self.SERVER_NAME, parent=self.winfo_toplevel()):
+                                       "(khi đó dùng tab «Quét hardsub (OCR)»).\n\nĐồng ý gửi âm thanh?") % (self.COMPANY, self.SERVER_NAME), parent=self.winfo_toplevel()):
                 return
             self._asr_ok = True
         if not self.need_ffmpeg(self.start):
@@ -976,3 +977,10 @@ class AsrCapCutPage(ExtractPage):
     key, title = "asrcc", "Lấy sub CapCut"
     MODE, CFG = "voice", "asrcc"
     SERVER, SERVER_NAME = "capcut", "CapCut"
+
+
+class AsrBilibiliPage(ExtractPage):
+    """Lấy phụ đề bằng Bijian, độc lập với hai tab nhận dạng còn lại."""
+    key, title = "asrbili", "Lấy sub Bilibili"
+    MODE, CFG = "voice", "asrbili"
+    SERVER, SERVER_NAME, COMPANY = "bilibili", "Bijian", "Bilibili"

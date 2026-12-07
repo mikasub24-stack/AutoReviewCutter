@@ -69,6 +69,8 @@ SETTINGS = os.path.join(DATA, "settings.json")
 LANG_NAMES = {"vi-VN": "Tiếng Việt", "en-US": "Tiếng Anh (Mỹ)", "ja-JP": "Tiếng Nhật", "zh-CN": "Tiếng Trung", "es-ES": "Tiếng Tây Ban Nha", "th-TH": "Tiếng Thái",
               "id-ID": "Tiếng Indonesia", "pt-BR": "Tiếng Bồ Đào Nha (Brazil)", "fr-FR": "Tiếng Pháp", "de-DE": "Tiếng Đức", "ko-KR": "Tiếng Hàn"}
 MODES = [("insert", "Chèn vào project đã chọn"), ("new", "Tạo project mới"), ("none", "Chỉ xuất file audio"), ("edit", "Tự căn → Edit video")]
+if not appinfo.HAS_EDITOR:
+    MODES = [m for m in MODES if m[0] != "edit"]
 XL_MODES = [("both", "Chữ + giọng"), ("audio", "Chỉ giọng"), ("text", "Chỉ chữ")]
 XL_HINT = {"both": "Đọc giọng và thêm phụ đề (chữ) từ SRT vào project.", "audio": "Chỉ đọc giọng, không thêm chữ.",
            "text": "Chỉ thêm phụ đề (chữ) từ SRT — KHÔNG đọc giọng, không cần mạng / ffmpeg."}
@@ -431,7 +433,7 @@ class App(tk.Tk):
         try:
             self.nav["tts"].set_busy(bool(self.running or self.waiting))
             if self.sub is not None:
-                for k in ("translate", "asr", "asrcc", "extract"):
+                for k in ("translate", "asr", "asrcc", "asrbili", "extract"):
                     self.nav[k].set_busy(self.sub.busy(k))
             for k, v in self.views.items():
                 self.nav[k].set_busy(v.busy())
@@ -551,7 +553,7 @@ class App(tk.Tk):
         self.v_sdb = tk.StringVar(value=self.db_cfg("db_src"))
         self.step_entry(r, self.v_sdb, 0.5, -60, 15.9, "%.1f").pack(side="left", padx=(6, 14))
         label(p, "Giống bảng chỉnh của CapCut: Tốc độ + Vol (dB) đặt thẳng lên từng clip giọng đọc, «Đổi cao độ» = “Thay đổi cao độ âm thanh”. Gõ số hoặc bấm ↑ ↓ trong ô. "
-                 "Video gốc (chỉ áp khi «Chèn vào project đã chọn» hoặc «Tự căn → Edit video»): Vol 0 = giữ nguyên, -60 = tắt tiếng gốc. Tốc độ 1.00 = không đụng tới video; khác 1.00 (0.10–4.00) = ĐẶT thẳng lên clip video "
+                 "Video gốc (áp khi chèn vào project): Vol 0 = giữ nguyên, -60 = tắt tiếng gốc. Tốc độ 1.00 = không đụng tới video; khác 1.00 (0.10–4.00) = ĐẶT thẳng lên clip video "
                  "như ô «Tốc độ» của CapCut, mốc SRT GIỮ NGUYÊN (SRT lấy sau khi đã chỉnh tốc độ video thì khớp luôn; chỉ đặt tốc độ ở đây khi SRT đã theo tốc độ đó).",
               MUTED, FONTS, wraplength=980, justify="left").pack(anchor="w", pady=(6, 0))
         r = tk.Frame(p, bg=PANEL)
@@ -656,9 +658,11 @@ class App(tk.Tk):
         self.go1 = Btn(r, "▶   Chuyển thành giọng nói", lambda: self.start_text(False), kind="primary", padx=24, pady=9)
         self.go1.pack(side="left")
         Btn(r, "📂  Mở thư mục", lambda: self.open_dir(self.v_folder.get()), kind="soft", pady=9).pack(side="left", padx=10)
-        editgo = Btn(r, "Tạo giọng → Edit", lambda: self.start_text(False, to_edit=True), kind="soft", pady=9)
-        editgo.pack(side="left", padx=5)
-        self.lane_btns["text"] = [self.go1, editgo]
+        self.lane_btns["text"] = [self.go1]
+        if appinfo.HAS_EDITOR:
+            editgo = Btn(r, "Tạo giọng → Edit", lambda: self.start_text(False, to_edit=True), kind="soft", pady=9)
+            editgo.pack(side="left", padx=5)
+            self.lane_btns["text"].append(editgo)
         self.strips["text"] = Strip(p, ST_TEXT, LANES["text"][1], lambda: self.stop_lane("text"))
         self.strips["text"].pack(fill="x", pady=(12, 0))
 
@@ -770,7 +774,8 @@ class App(tk.Tk):
 
     def build_page_srt(self, pg):
         # ---- 1: tep SRT + project
-        p = card(pg, 1, "Tệp SRT & video", "chọn SRT và video gốc để làm ngay trong AutoStudio")
+        p = card(pg, 1, "Tệp SRT & video" if appinfo.HAS_EDITOR else "Tệp SRT & project CapCut",
+                 "chọn SRT và video gốc để làm ngay trong AutoStudio" if appinfo.HAS_EDITOR else "chọn SRT để tạo giọng hoặc chèn vào CapCut")
         r = tk.Frame(p, bg=PANEL)
         r.pack(fill="x")
         label(r, "Tệp SRT", MUTED).pack(side="left")
@@ -779,14 +784,15 @@ class App(tk.Tk):
         Btn(r, "📂  Chọn SRT", self.pick_srt, kind="soft", pady=5).pack(side="left")
         self.srt_info = label(p, "", MUTED, FONTS)
         self.srt_info.pack(anchor="w", pady=(4, 0))
-        r = tk.Frame(p, bg=PANEL)
-        r.pack(fill="x", pady=(8, 0))
-        label(r, "Video gốc", MUTED).pack(side="left")
-        self.v_local_video = tk.StringVar()
-        self.rentry(r, self.v_local_video).pack(side="left", fill="x", expand=True, padx=8)
-        Btn(r, "📂  Chọn video", self.pick_local_video, kind="soft", pady=5).pack(side="left")
-        label(p, "Không qua project CapCut: chọn SRT + video → mục 3, bấm «Tạo giọng, tự căn → Edit».",
-              MUTED, FONTS).pack(anchor="w", pady=(4, 0))
+        if appinfo.HAS_EDITOR:
+            r = tk.Frame(p, bg=PANEL)
+            r.pack(fill="x", pady=(8, 0))
+            label(r, "Video gốc", MUTED).pack(side="left")
+            self.v_local_video = tk.StringVar()
+            self.rentry(r, self.v_local_video).pack(side="left", fill="x", expand=True, padx=8)
+            Btn(r, "📂  Chọn video", self.pick_local_video, kind="soft", pady=5).pack(side="left")
+            label(p, "Không qua project CapCut: chọn SRT + video → mục 3, bấm «Tạo giọng, tự căn → Edit».",
+                  MUTED, FONTS).pack(anchor="w", pady=(4, 0))
         self.build_duo(p)
 
         r = tk.Frame(p, bg=PANEL)
@@ -898,7 +904,7 @@ class App(tk.Tk):
         r = tk.Frame(p, bg=PANEL)
         r.pack(fill="x")
         label(r, "Cách làm", MUTED, width=10, anchor="w").pack(side="left")
-        self.v_mode = tk.StringVar(value=self.cfg["mode"] if self.cfg["mode"] in [m for m, _ in MODES] else "insert")
+        self.v_mode = tk.StringVar(value=self.cfg["mode"] if self.cfg["mode"] in [m for m, _ in MODES] else "none")
         Seg(r, MODES, self.v_mode).pack(side="left")
         r = tk.Frame(p, bg=PANEL)
         r.pack(fill="x", pady=(10, 0))
@@ -933,17 +939,20 @@ class App(tk.Tk):
         r.pack(fill="x", pady=(14, 0))
         self.go2 = Btn(r, "▶   Tạo giọng cho tệp SRT", self.start_srt, kind="primary", padx=22, pady=9)
         self.go2.pack(side="left")
-        self.go_local = Btn(r, "🎯  Tạo giọng, tự căn → Edit", self.start_srt_local, kind="violet", padx=14, pady=9)
-        self.go_local.pack(side="left", padx=8)
+        self.lane_btns["srt"] = [self.go2]
+        if appinfo.HAS_EDITOR:
+            self.go_local = Btn(r, "🎯  Tạo giọng, tự căn → Edit", self.start_srt_local, kind="violet", padx=14, pady=9)
+            self.go_local.pack(side="left", padx=8)
+            self.lane_btns["srt"].append(self.go_local)
         Btn(r, "📂  Mở thư mục", self.open_srt_dir, kind="soft", pady=9).pack(side="right")
         Btn(r, "🧹  Xóa cache giọng + log", self.clear_tts_cache, kind="soft", pady=9).pack(side="right", padx=(0, 8))
-        Btn(r, "🗑  Xóa thư mục «… (Auto Studio)»", self.clear_work_folders, kind="soft", pady=9).pack(side="right", padx=(0, 8))
-        self.lane_btns["srt"] = [self.go2, self.go_local]
+        if appinfo.HAS_EDITOR:
+            Btn(r, "🗑  Xóa thư mục «… (Auto Studio)»", self.clear_work_folders, kind="soft", pady=9).pack(side="right", padx=(0, 8))
         self.strips["srt"] = Strip(p, ST_SRT, LANES["srt"][1], lambda: self.stop_lane("srt"))
         self.strips["srt"].pack(fill="x", pady=(12, 0))
 
         # ---- 4: tu can chinh video (CHI khi bam nut)
-        p = card(pg, 4, "Thiết lập căn chỉnh & thao tác project CapCut", "giới hạn tốc độ và độ trễ cũng dùng khi tự căn trong AutoStudio")
+        p = card(pg, 4, "Thiết lập căn chỉnh & thao tác project CapCut", "giới hạn tốc độ và độ trễ khi căn audio trong project")
         r = tk.Frame(p, bg=PANEL)
         r.pack(fill="x")
         label(r, "Video chậm nhất (×)", MUTED).pack(side="left")
@@ -2305,7 +2314,8 @@ class App(tk.Tk):
 
     def start_srt_local(self):
         # Nut 🎯 chi lam MOT lan theo kieu Tu can, KHONG doi o «Cach lam» (truoc day doi luon nen lan sau bam ▶ van bi doi chon video)
-        self.start_srt(force_mode="edit")
+        if appinfo.HAS_EDITOR:
+            self.start_srt(force_mode="edit")
 
     def open_local_draft(self, path):
         self.show_tab("edit")
@@ -2323,6 +2333,8 @@ class App(tk.Tk):
             messagebox.showinfo("SRT trống", "Tệp SRT không có dòng nào đọc được.")
             return
         mode, xl = force_mode or self.v_mode.get(), self.v_xl.get()
+        if mode == "edit" and not appinfo.HAS_EDITOR:
+            return
         source = self.v_local_video.get().strip() if mode == "edit" else ""
         if mode == "edit" and not force_mode and not os.path.isfile(source):
             # Bam ▶ ma o «Cach lam» dang la Tu can -> neu da chon project CapCut thi hoi chuyen sang chen vao project (khong tu y ghi vao project)
@@ -2720,7 +2732,7 @@ class App(tk.Tk):
         out = [j.title for j in self.running.values()] + [w["title"] for w in self.waiting.values()]
         names = {t.key: re.sub(r"^[^\w]+", "", t.label) for t in tabs.TOOLS}
         if self.sub is not None:
-            for k in ("translate", "asr", "asrcc", "extract"):
+            for k in ("translate", "asr", "asrcc", "asrbili", "extract"):
                 try:
                     if self.sub.busy(k):
                         out.append(names.get(k, k))
@@ -2834,6 +2846,24 @@ if __name__ == "__main__":
     if "--selftest" in sys.argv:                       # kiem tra ban dong goi/bien dich (xem selftest.py)
         import selftest
         sys.exit(selftest.run(App))
+    if len(sys.argv) == 3 and sys.argv[1] == "--mac-bili-smoke":
+        root = App()
+        try:
+            root.update_idletasks()
+            assert "edit" not in root.nav
+            assert not hasattr(root, "v_local_video") and not hasattr(root, "go_local")
+            assert not any(m[0] == "edit" for m in MODES)
+            for key, server in (("asr", "jianying"), ("asrcc", "capcut"), ("asrbili", "bilibili")):
+                root.show_tab(key)
+                root.update_idletasks()
+                assert root.tab == key and root.sub.page(key).SERVER == server
+            if os.environ.get("AUTOSTUDIO_BILI_SMOKE_SCREENSHOT"):
+                subprocess.run(["screencapture", "-x", os.environ["AUTOSTUDIO_BILI_SMOKE_SCREENSHOT"]], check=False)
+            with open(sys.argv[2], "w", encoding="utf-8") as report:
+                json.dump({"version": appinfo.VERSION, "editor": False, "bilibili": True}, report)
+        finally:
+            root.destroy()
+        sys.exit(0)
     if len(sys.argv) == 3 and sys.argv[1] == "--startup-smoke":
         # Verify the real App constructor (including eng.Engine and settings)
         # and the normal sidebar route from Lồng tiếng to Edit on installed Windows.

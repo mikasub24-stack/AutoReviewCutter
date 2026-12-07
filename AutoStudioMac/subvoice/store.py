@@ -101,6 +101,7 @@ DEFAULT_CONFIG = {
     "notify": True,                # bao bang hop thoai + am thanh khi dich xong / co loi
     "extract": {},                 # trang 'Quet hardsub (OCR)': vung chu, do ky, tuy chon
     "asr": {},                     # trang 'Lay sub Jianying': toc do, lam sach, luot 2...
+    "asrbili": {},                 # Cai dat doc lap cho Bilibili
     "asrcc": {},                   # trang 'Lay sub CapCut': ngon ngu, toc do, lam sach, luot 2...
 }
 

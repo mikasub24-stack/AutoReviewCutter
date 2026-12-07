@@ -1,0 +1,50 @@
+name: Build AutoStudio Mac Bilibili
+on:
+  push:
+    branches: [autostudio-mac-bilibili]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  mac:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: macos-15, arch: arm64}
+          - {runner: macos-15-intel, arch: x64}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 50
+    defaults:
+      run:
+        working-directory: AutoStudioMac
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install requirements
+        run: python -m pip install -r requirements.txt fonttools
+      - name: Build app and DMG
+        run: ARCH=${{ matrix.arch }} bash build_mac.sh
+      - name: Verify subtitles and packaged app
+        timeout-minutes: 6
+        run: |
+          export PATH="$PWD/build/ffmpeg:$PATH"
+          python -m unittest -q test_asr_bilibili test_asr_capcut test_asr_regroup
+          export AUTOSTUDIO_NOSPLASH=1
+          export AUTOSTUDIO_BILI_SMOKE_SCREENSHOT="$PWD/smoke.png"
+          dist/AutoStudio.app/Contents/MacOS/AutoStudio --mac-bili-smoke "$PWD/smoke.json"
+          cat smoke.json
+          hdiutil verify dist/*.dmg
+          shasum -a 256 dist/*.dmg > SHA256SUMS.txt
+      - name: Save the Mac installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: AutoStudio-Mac-Bilibili-${{ matrix.arch }}
+          path: |
+            AutoStudioMac/dist/*.dmg
+            AutoStudioMac/smoke.json
+            AutoStudioMac/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 30
