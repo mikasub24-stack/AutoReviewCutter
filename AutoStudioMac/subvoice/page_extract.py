@@ -179,6 +179,13 @@ class ExtractPage(Page):
         check(fv, "Quét thêm lượt 2: cả video bằng đoạn ngắn + lọc âm khác (bắt câu lượt 1 bỏ sót; lâu gần gấp đôi) — khuyên dùng", self.v_deep).pack(anchor="w")
         check(fv, "Video dài trên 1 giờ vẫn quét lượt 2 (mặc định bỏ để nhanh gấp đôi; chỗ sót vẫn được đối chiếu + nghe lại ở dưới)", self.v_deepl).pack(anchor="w", padx=(22, 0))
         check(fv, "Đối chiếu tiếng thoại, NGHE LẠI NHIỀU LƯỢT (3 kiểu âm thanh) chỗ có tiếng mà chưa có chữ — khuyên dùng, để không sót", self.v_gap).pack(anchor="w")
+        self.v_cookie = tk.BooleanVar(value=bool(c.get("bili_cookie", True)))
+        self.lb_cookie = None
+        if self.SERVER == "bilibili":                                 # cookie dang nhap Bilibili: dung chung tep cookie cua tab «Tai» (khong dan 2 noi)
+            check(fv, "Dùng cookie đăng nhập Bilibili của tab «Tải video» (giảm bị Bilibili chặn HTTP 412)", self.v_cookie, command=self._cookie_hint).pack(anchor="w", pady=(2, 0))
+            self.lb_cookie = lbl(fv, "", MUTED, FONTS, anchor="w", justify="left", wraplength=520)
+            self.lb_cookie.pack(anchor="w", padx=(22, 0))
+            self._cookie_hint()
         self.lb_priv = lbl(fv, self._priv_text(), MUTED, FONTS, anchor="w", justify="left", wraplength=520)
         self.lb_priv.pack(anchor="w", pady=(4, 0))
 
@@ -357,6 +364,38 @@ class ExtractPage(Page):
             self.w_lang_auto.configure(text="Bijian tự nhận ngôn ngữ (tiếng Trung / tiếng Anh)" if self.SERVER == "bilibili" else "Jianying tự nhận ngôn ngữ")
             self.w_lang_auto.pack(side="left")
 
+    @staticmethod
+    def _cookie_path():
+        """Tep cookie cua tab «Tai video» (ytdl): cung mot tep, nen quet / nap cookie o tab do la tab nay dung duoc luon."""
+        import tools
+        return os.path.join(tools.DATA, "ytdl", "cookies.txt")
+
+    def _cookie_opts(self):
+        """Tuy chon gui cho engine: cookie Bilibili (chi tab Bilibili va khi o tick bat). Danh sach rong = chua co cookie -> chay khong dang nhap (nhat ky noi ro)."""
+        if self.SERVER == "bilibili" and self.v_cookie.get():
+            return {"bili_cookies": A.bili_cookie_pairs(self._cookie_path())[0]}
+        return {}
+
+    def _cookie_status(self):
+        """-> (chu, mau) cho dong trang thai cookie Bilibili."""
+        try:
+            pairs, login = A.bili_cookie_pairs(self._cookie_path())
+        except Exception:                                              # noqa
+            pairs, login = [], False
+        if not self.v_cookie.get():
+            return "Đang tắt: lấy sub không đăng nhập.", MUTED
+        if login:
+            return ("✔ Có cookie đăng nhập Bilibili (%d cookie) — chỉ gửi tới máy chủ Bijian của Bilibili, không gửi đi đâu khác. Nên dùng tài khoản phụ." % len(pairs)), GREEN
+        if pairs:
+            return ("Có %d cookie Bilibili nhưng chưa đăng nhập (thiếu SESSDATA). Đăng nhập Bilibili trên trình duyệt rồi bấm «Quét cookie» ở tab Tải video." % len(pairs)), MUTED
+        return "Chưa có cookie Bilibili: vào tab Tải video, đăng nhập Bilibili trên trình duyệt rồi bấm «Quét cookie» (hoặc dán cookie). Không có thì vẫn chạy, không đăng nhập.", MUTED
+
+    def _cookie_hint(self):
+        if self.lb_cookie is None:
+            return
+        txt, col = self._cookie_status()
+        self.lb_cookie.configure(text=txt, fg=col)
+
     def _priv_text(self):
         return ("Âm thanh của video được gửi lên máy chủ của %s (%s): đừng dùng cho video bí mật. " % (self.COMPANY, self.SERVER_NAME) +
                 ("CapCut dùng ngôn ngữ chọn ở trên. " if self.SERVER == "capcut" else ("Bijian tự nhận ngôn ngữ (tiếng Trung / Anh). " if self.SERVER == "bilibili" else "Jianying tự nhận ngôn ngữ. ")) +
@@ -426,7 +465,7 @@ class ExtractPage(Page):
                                          pos=int(self.v_pos.get()), last_dir=self._last_dir, mode=self.MODE, server=self._server_key(), language=self._lang_key(), merged=True,
                                          clean=bool(self.v_clean.get()), fallback=False, gap=bool(self.v_gap.get()), deep=bool(self.v_deep.get()), deep_long=bool(self.v_deepl.get()), speed=self._speed() or 1.0,
                                          slow_export=bool(self.v_slowexp.get()), slow_fps=SV.parse_fps(self.v_sfps.get()), speed_pitch=bool(self.v_spitch.get()), asr_ok=bool(self._asr_ok),
-                                         gender=bool(self.v_gender.get()))
+                                         gender=bool(self.v_gender.get()), bili_cookie=bool(self.v_cookie.get()))
 
     def can_close(self):
         if self._busy:
@@ -439,6 +478,7 @@ class ExtractPage(Page):
         self.cancel.set()
 
     def on_show(self):
+        self._cookie_hint()                                            # vua quet / nap cookie o tab Tai xong quay lai day: cap nhat dong trang thai
         if self.items and self._img is None:
             self.schedule_preview(0)
 
@@ -739,6 +779,7 @@ class ExtractPage(Page):
         else:
             opts.update(server=self._server_key(), language=self._lang_key(), clean=bool(self.v_clean.get()), fallback=False, gap_check=bool(self.v_gap.get()),
                         gap_retry=bool(self.v_gap.get()), deep=bool(self.v_deep.get()), deep_long=bool(self.v_deepl.get()))
+            opts.update(self._cookie_opts())
         self._busy = True
         self.cancel.clear()
         self.results = []

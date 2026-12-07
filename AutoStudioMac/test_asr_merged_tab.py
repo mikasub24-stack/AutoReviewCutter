@@ -109,6 +109,41 @@ if CHILD:
             self.assertFalse(p.v_deep.get())
             self.assertIn("Bilibili", p._priv_text())
 
+        def test_bilibili_cookie_option_uses_the_download_tab_cookie_file(self):
+            import tempfile
+            d = tempfile.mkdtemp(prefix="bili-pg-")
+            cf = os.path.join(d, "cookies.txt")
+            PE.ExtractPage._cookie_path = staticmethod(lambda: cf)
+            try:
+                p = page(PE.AsrBilibiliPage, {})
+                self.assertTrue(p.v_cookie.get())                                            # mac dinh bat
+                self.assertIn("Chưa có cookie Bilibili", p._cookie_status()[0])
+                self.assertEqual(p._cookie_opts(), {"bili_cookies": []})                    # bat ma chua co cookie -> danh sach rong (engine ghi nhat ky «khong dang nhap»)
+                with open(cf, "w", encoding="utf-8") as f:
+                    f.write("# Netscape HTTP Cookie File\n.bilibili.com\tTRUE\t/\tTRUE\t4102444800\tSESSDATA\tabc\n.youtube.com\tTRUE\t/\tTRUE\t4102444800\tSID\tyt\n")
+                p.on_show()                                                                  # quay lai tab sau khi quet cookie o tab Tai
+                self.assertIn("Có cookie đăng nhập Bilibili (1 cookie)", p._cookie_status()[0])
+                self.assertEqual(p._cookie_opts(), {"bili_cookies": [("SESSDATA", "abc")]})
+                p.v_cookie.set(False)
+                p._cookie_hint()
+                self.assertEqual(p._cookie_opts(), {})
+                self.assertIn("Đang tắt", p._cookie_status()[0])
+                p.collect()
+                self.assertFalse(p.shell.cfg["asrbili"]["bili_cookie"])
+                q = page(PE.AsrBilibiliPage, {"asrbili": p.shell.cfg["asrbili"]})
+                self.assertFalse(q.v_cookie.get())                                           # nho lua chon sau khi mo lai
+            finally:
+                del PE.ExtractPage._cookie_path
+                import shutil
+                shutil.rmtree(d, ignore_errors=True)
+
+        def test_cookie_option_only_on_the_bilibili_tab(self):
+            for cls in (PE.AsrPage,):
+                p = page(cls, {})
+                self.assertIsNone(p.lb_cookie)
+                self.assertEqual(p._cookie_opts(), {})
+                p._cookie_hint()                                                            # khong loi du khong co dong trang thai
+
 
 if __name__ == "__main__":
     unittest.main()

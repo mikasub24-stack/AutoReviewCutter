@@ -7,7 +7,7 @@ NAME = "Auto Studio"
 SLUG = "AutoStudio"                           # ten tep / thu muc / exe (khong dau cach)
 TAGLINE = "Dịch · Lồng tiếng · Khớp hình"
 SUBTITLE = "Giọng CapCut theo tệp SRT, chèn thẳng vào project, tự căn chỉnh video theo lời đọc"
-VERSION = "2.5.94"
+VERSION = "2.5.95"
 OLD_NAMES = ("CapCutTTS",)                    # ten cu: thu muc du lieu cu duoc chuyen sang ten moi lan dau chay
 TRACK = "TTS_CapCut"                          # ten track audio trong CapCut (giu nguyen de project cu van nhan ra)
 BAK_TAG = ".bak_autostudio_"                     # duoi ban sao luu draft_content.json
@@ -40,6 +40,9 @@ def self_cmd(args=()):
 
 # Lich su phien ban (moi nhat truoc). Hien trong hop thoai 'Có gì mới' va ghi vao README.
 CHANGELOG = [
+    ("2.5.95", [
+        "«Lấy sub Bilibili»: thêm ô «Dùng cookie đăng nhập Bilibili của tab Tải video» (mặc định bật, dùng chung file cookie với tab Tải — đăng nhập Bilibili trên trình duyệt rồi bấm «Quét cookie» ở tab Tải, không phải dán lại). Ứng dụng Bijian chính thức luôn gửi kèm cookie đăng nhập nên Bilibili ít chặn hơn (HTTP 412). Cookie chỉ gửi tới member.bilibili.com (máy chủ Bijian), KHÔNG gửi lên kho tải âm thanh hay nơi nào khác, không ghi vào nhật ký. Nên dùng tài khoản phụ. Cookie hết hạn thì tự bỏ đi và chạy tiếp như chưa đăng nhập; không có cookie thì chạy y như bản trước. Chưa kiểm chứng trên máy chủ Bilibili thật: nếu vẫn bị chặn 412 thì đổi mạng (hotspot điện thoại) hoặc đợi.",
+    ]),
     ("2.5.94", [
         "«Lấy sub Bilibili»: Bilibili chặn riêng bước lấy kết quả (HTTP 412, chống quét tự động) nếu hỏi dày. Nay hỏi thưa dần (4, 5, 6… tối đa 10 giây/lần). Bị chặn giữa chừng thì GIỮ mã tác vụ, nghỉ rồi chỉ hỏi lại kết quả — KHÔNG tải âm thanh lên lại (tác vụ vẫn còn bên Bilibili). Chưa tạo được tác vụ thì tải lại từ đầu như trước.",
     ]),

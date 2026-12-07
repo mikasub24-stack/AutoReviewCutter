@@ -21,6 +21,7 @@ class FakeBilibili(BaseAdapter):
         self.parts_got, self.headers_seen, self.commit, self.task = [], [], None, None
         self.blocked, self.get_uas = 0, []
         self.bad_ct, self.creates, self.block_n, self.task_creates = 0, 0, 0, 0
+        self.cookie_by_host = {}                       # host -> danh sach gia tri tieu de «Cookie» (None = khong co) cua tung yeu cau
 
     def html412(self, req):
         """Trang chan that cua Bilibili (chong quet tu dong): HTML, khong phai JSON."""
@@ -50,6 +51,7 @@ class FakeBilibili(BaseAdapter):
         if isinstance(body, str):
             body = body.encode("utf-8")
         self.calls.append((req.method, u.netloc, u.path))
+        self.cookie_by_host.setdefault(u.netloc, []).append(h.get("cookie"))
         if u.netloc == "member.bilibili.com":
             self.headers_seen.append(h)
             if self.mode == "create_blocked_long" and u.path.endswith("/resource/create") and self.blocked < self.block_n:
@@ -68,6 +70,8 @@ class FakeBilibili(BaseAdapter):
                     return self.reply(req, 200, {"code": -400, "message": "请求错误", "data": None})
             if u.path.endswith("/resource/create"):
                 self.creates += 1
+                if self.mode == "login_101" and h.get("cookie"):               # cookie het han: may chu bao «chua dang nhap» (code -101)
+                    return self.reply(req, 200, {"code": -101, "message": "账号未登录", "data": None})
                 if self.mode == "create_400_twice" and self.creates <= 2:
                     return self.reply(req, 200, {"code": -400, "message": "请求错误", "data": None})
         if u.path.endswith("/resource/create"):
@@ -369,6 +373,113 @@ class Wiring(unittest.TestCase):
         page = open(os.path.join(root, "subvoice", "page_extract.py"), encoding="utf8").read()
         self.assertIn('key, title = "asrbili", "Lấy sub Bilibili"', page)
         self.assertIn('SERVER, SERVER_NAME, COMPANY = "bilibili", "Bijian", "Bilibili"', page)
+
+
+NETSCAPE = "\n".join([
+    "# Netscape HTTP Cookie File",
+    ".bilibili.com\tTRUE\t/\tTRUE\t4102444800\tSESSDATA\tsess%2Cvalue",
+    "#HttpOnly_.bilibili.com\tTRUE\t/\tTRUE\t4102444800\tbili_jct\tjct123",
+    "member.bilibili.com\tFALSE\t/\tTRUE\t0\tbuvid3\tbuv-1",
+    ".bilibili.com\tTRUE\t/\tTRUE\t1000\told_cookie\texpired",
+    ".evilbilibili.com\tTRUE\t/\tTRUE\t4102444800\tleak1\tno",
+    ".bilibili.com.evil.test\tTRUE\t/\tTRUE\t4102444800\tleak2\tno",
+    ".youtube.com\tTRUE\t/\tTRUE\t4102444800\tSID\tyt",
+    ".bilibili.com\tTRUE\t/\tTRUE\t4102444800\tbad;name\tx",
+    ".bilibili.com\tTRUE\t/\tTRUE\t4102444800\tviet\tti\u1ebfng",
+    "dong hong khong du cot",
+    "",
+])
+
+
+class BilibiliCookie(unittest.TestCase):
+    """Cookie dang nhap Bilibili lay tu tep cookie cua tab «Tai»: tuy chon, chi gui toi member.bilibili.com."""
+
+    def setUp(self):
+        self.d = tempfile.mkdtemp(prefix="bili-ck-")
+        self.cf = os.path.join(self.d, "cookies.txt")
+        with open(self.cf, "w", encoding="utf-8") as f:
+            f.write(NETSCAPE)
+        self.audio = os.path.join(self.d, "a.mp3")
+        with open(self.audio, "wb") as f:
+            f.write(os.urandom(PART * 2 + 5000))
+
+    def tearDown(self):
+        shutil.rmtree(self.d, ignore_errors=True)
+
+    def flow(self, mode="ok", cookies=None, jar=()):
+        ad = FakeBilibili(mode)
+        s = requests.Session()
+        s.mount("https://", ad)
+        for n, v in jar:
+            s.cookies.set(n, v, domain="member.bilibili.com", path="/")
+        return A.Bilibili(session=s, cookies=cookies), ad
+
+    def test_reader_keeps_only_valid_bilibili_cookies(self):
+        pairs, login = A.bili_cookie_pairs(self.cf)
+        self.assertEqual(dict(pairs), {"SESSDATA": "sess%2Cvalue", "bili_jct": "jct123", "buvid3": "buv-1"})
+        self.assertTrue(login)                                                      # co SESSDATA = da dang nhap
+        for bad in ("old_cookie", "leak1", "leak2", "SID", "bad;name", "viet"):         # het han / ten mien giong / cookie trang khac / ky tu khong gui duoc qua tieu de
+            self.assertNotIn(bad, dict(pairs))
+
+    def test_reader_handles_missing_and_login_less_files(self):
+        self.assertEqual(A.bili_cookie_pairs(os.path.join(self.d, "khong-co.txt")), ([], False))
+        with open(self.cf, "w", encoding="utf-8") as f:
+            f.write(".bilibili.com\tTRUE\t/\tTRUE\t4102444800\tbuvid3\tx\n")
+        self.assertEqual(A.bili_cookie_pairs(self.cf), ([("buvid3", "x")], False))
+
+    def test_cookie_goes_only_to_member_host_never_to_upload_host(self):
+        pairs, _ = A.bili_cookie_pairs(self.cf)
+        b, ad = self.flow(cookies=pairs)
+        got = b.transcribe(self.audio, timeout=30)
+        self.assertEqual(len(got), 2)
+        member = ad.cookie_by_host["member.bilibili.com"]
+        self.assertTrue(len(member) >= 5)                                            # create, complete, task, result...
+        for c in member:
+            self.assertIn("SESSDATA=sess%2Cvalue", c)
+            self.assertIn("bili_jct=jct123", c)
+        self.assertEqual(set(ad.cookie_by_host["boss.fake.test"]), {None})           # kho luu tru tai len: KHONG co cookie nao
+        self.assertEqual(set(ad.cookie_by_host) - {"member.bilibili.com", "boss.fake.test"}, set())
+
+    def test_without_cookies_nothing_is_sent_as_before(self):
+        b, ad = self.flow(cookies=None)
+        b.transcribe(self.audio, timeout=30)
+        self.assertEqual({c for v in ad.cookie_by_host.values() for c in v}, {None})
+
+    def test_cookie_survives_other_cookies_already_in_the_session(self):
+        """requests ghi de tieu de «Cookie» tu tay neu kho cookie cua phien co cookie cho host do -> cookie dang nhap phai nam TRONG kho."""
+        b, ad = self.flow(cookies=[("SESSDATA", "abc")], jar=[("buvid4", "from-server")])
+        b.transcribe(self.audio, timeout=30)
+        for c in ad.cookie_by_host["member.bilibili.com"]:
+            self.assertIn("SESSDATA=abc", c)
+            self.assertIn("buvid4=from-server", c)
+
+    def test_expired_cookie_is_dropped_and_run_continues_anonymously(self):
+        b, ad = self.flow("login_101", cookies=[("SESSDATA", "stale")])
+        got = b.transcribe(self.audio, timeout=30)
+        self.assertEqual(len(got), 2)
+        self.assertEqual(b.cookies, [])
+        self.assertEqual(ad.creates, 2)                                              # lan 1 bi -101 (co cookie), lan 2 khong cookie -> qua
+        self.assertEqual(ad.cookie_by_host["member.bilibili.com"][-1], None)
+
+    def test_make_server_passes_cookies_only_for_bilibili(self):
+        s = A.make_server("bilibili", lambda: False, {"bili_cookies": [("SESSDATA", "x")], "bili_session": requests.Session()})
+        self.assertEqual(s.cookies, [("SESSDATA", "x")])
+        self.assertEqual(s.http.s.cookies.get("SESSDATA", domain="member.bilibili.com"), "x")
+        self.assertEqual(A.make_server("bilibili", lambda: False, {}).cookies, [])
+        self.assertNotIn("cookies", A.make_server("jianying", lambda: False, {"bili_cookies": [("SESSDATA", "x")]}).__dict__)
+
+    def test_cookie_is_bound_to_the_exact_member_host(self):
+        b, _ = self.flow(cookies=[("SESSDATA", "x")])
+        sent = lambda url: b.http.s.prepare_request(requests.Request("GET", url)).headers.get("Cookie")
+        self.assertEqual(sent("https://member.bilibili.com/x"), "SESSDATA=x")
+        for other in ("https://upos-sz.bilibili.com/x", "https://www.bilibili.com/", "https://bilibili.com/", "https://upos-sz.bilivideo.com/x", "https://example.com/"):
+            self.assertIsNone(sent(other), other)
+
+    def test_cookie_value_never_appears_in_error_text(self):
+        b, ad = self.flow("http412", cookies=[("SESSDATA", "SECRET-TOKEN-123")])
+        with self.assertRaises(Exception) as cm:
+            b.transcribe(self.audio, timeout=5)
+        self.assertNotIn("SECRET-TOKEN-123", str(cm.exception))
 
 
 if __name__ == "__main__":

@@ -531,6 +531,44 @@ BC_COOLDOWNS = (60.0, 120.0, 240.0)                                  # bi chan h
 BC_TRIES = 6                                                           # so lan thu moi buoc khi bi chan (412 / 429); cho 4 8 16 32 45 giay giua cac lan
 BC_GAP = 0.4                                                           # giay toi thieu giua hai yeu cau toi Bilibili (ca tien trinh): hoi qua day de bi chan
 BC_WORKERS = 2                                                         # so doan gui cung luc toi da cho Bilibili (hang khac cho 3-4)
+BC_COOKIE_HOST = "member.bilibili.com"                                 # cookie dang nhap CHI gan cho may chu nay (khong bao gio gui toi kho luu tru tai len / host khac)
+BC_COOKIE_MAX = 60                                                     # so cookie toi da lay tu tep (tep cookie cua tab Tai co the rat nhieu dong)
+
+
+def bili_cookie_pairs(path, now=None):
+    """Doc tep cookie cua tab «Tai» (dinh dang Netscape) -> ([(ten, gia_tri)], da_dang_nhap): chi cookie cua bilibili.com (con het han thi bo), chi nhung cai co the gui qua tieu de HTTP.
+    Khong co tep / khong doc duoc / khong co cookie bilibili -> ([], False). KHONG bao gio ghi gia tri ra nhat ky."""
+    out, seen = [], set()
+    now = time.time() if now is None else now
+    try:
+        with open(path, encoding="utf-8", errors="ignore") as f:
+            for line in f:
+                line = line.rstrip("\r\n")
+                if not line.strip() or (line.startswith("#") and not line.startswith("#HttpOnly_")):
+                    continue
+                t = line.split("\t")
+                if len(t) < 7:
+                    continue
+                dom = t[0].replace("#HttpOnly_", "").lstrip(".").lower()
+                if dom != "bilibili.com" and not dom.endswith(".bilibili.com"):
+                    continue
+                try:
+                    exp = int(float(t[4] or 0))
+                except ValueError:
+                    exp = 0
+                if 0 < exp < now:
+                    continue
+                name, val = t[5].strip(), t[6].strip()
+                if not name or name in seen or any(c in name + val for c in ";\r\n\x00") or not (name + val).isascii():
+                    continue
+                seen.add(name)
+                out.append((name, val))
+                if len(out) >= BC_COOKIE_MAX:
+                    break
+    except OSError:
+        return [], False
+    return out, any(n == "SESSDATA" for n, _ in out)
+
 _bc_lock = threading.Lock()
 _bc_last = [0.0]
 
@@ -580,10 +618,32 @@ class Bilibili:
     «bcut-asr» (SocialSisterYi): xin tai nguyen -> PUT tung phan len kho luu tru -> chot (etag) -> tao tac vu -> hoi ket qua. Khong can dang nhap. Cach KHONG chinh thuc: co the bi doi / chan."""
     name = "Bilibili"
 
-    def __init__(self, cancel=lambda: False, session=None, **_):
+    def __init__(self, cancel=lambda: False, session=None, cookies=None, **_):
         self.cancel = cancel
         self.http = _Http("Bilibili", cancel, session)
         self.prof = 0                                    # kieu tieu de dang dung (chi so trong BC_PROFILES): nho kieu da qua duoc de cac yeu cau sau dung luon
+        self.cookies = list(cookies or [])               # cookie dang nhap (tu tab Tai), tuy chon: giong ung dung Bijian chinh thuc, de bot bi chan 412
+        self._set_cookies()
+
+    def _set_cookies(self):
+        """Dat cookie vao phien, GAN RIENG cho member.bilibili.com (host chinh xac): yeu cau len kho luu tru (PUT) khong mang theo. Dung kho cookie cua phien chu khong tu tay chen tieu de
+        «Cookie» (requests se ghi de tieu de do ngay khi may chu tra Set-Cookie)."""
+        jar = getattr(self.http.s, "cookies", None)
+        if jar is None:
+            self.cookies = []
+            return
+        for n, v in self.cookies:
+            jar.set(n, v, domain=BC_COOKIE_HOST, path="/")
+
+    def _drop_cookies(self):
+        """Cookie het han / bi tu choi (code -101 «chua dang nhap») -> bo di va chay tiep nhu khong co cookie."""
+        jar = getattr(self.http.s, "cookies", None)
+        for n, _ in self.cookies:
+            try:
+                jar.clear(BC_COOKIE_HOST, "/", n)
+            except (KeyError, AttributeError):
+                pass
+        self.cookies = []
 
     def _call(self, method, url, what, **kw):
         """Goi Bilibili: giu nhip; bi chan (412 / 429) thi cho lau dan va doi kieu tieu de roi thu lai, het BC_TRIES lan moi bao loi."""
@@ -616,6 +676,9 @@ class Bilibili:
             if code == 0:
                 break
             msg = str((j or {}).get("message", ""))[:140] if isinstance(j, dict) else ""
+            if code == -101 and self.cookies:                       # cookie het han / khong dung -> bo cookie, thu lai nhu nguoi chua dang nhap (khong tinh la mot lan thu)
+                self._drop_cookies()
+                continue
             if code in BC_RETRY_CODES and k + 1 < BC_CODE_TRIES:       # hay gap khi Bilibili tam chan / han che toc do: cho roi thu lai bang kieu tieu de khac
                 k += 1
                 self.prof = (self.prof + 1) % len(BC_PROFILES)
@@ -712,7 +775,7 @@ def server_order(server, fallback=True):
 
 def make_server(key, cancel, opts):
     if key == "bilibili":
-        return Bilibili(cancel=cancel, session=opts.get("bili_session"))
+        return Bilibili(cancel=cancel, session=opts.get("bili_session"), cookies=opts.get("bili_cookies"))
     if key == "capcut":
         return CapCut(cancel=cancel, language=opts.get("language") or "zh-CN", device=opts.get("device"), client_factory=opts.get("capcut_factory"), session=opts.get("capcut_session"))
     return Jianying(cancel=cancel, session=opts.get("session"))
@@ -875,6 +938,10 @@ def transcribe_video(video, opts=None, log=lambda s: None, progress=lambda pct, 
     speed = SV.clamp_speed(o.get("speed") or 1.0)
     order = server_order(o["server"], o.get("fallback", True))
     log("Video: %s — %.1f phút. Nhận dạng giọng nói bằng %s." % (name, dur / 60.0, " → ".join(dict(SERVERS).get(k, k) for k in order[:1]) + (" (tự chuyển sang máy chủ kia nếu lỗi)" if len(order) > 1 else "")))
+    if o["server"] == "bilibili" and "bili_cookies" in o:
+        ck = o.get("bili_cookies") or []
+        log(("Dùng cookie đăng nhập Bilibili từ tab Tải (%d cookie%s) — chỉ gửi tới member.bilibili.com." % (len(ck), "" if any(n == "SESSDATA" for n, _ in ck) else ", CHƯA đăng nhập: thiếu SESSDATA"))
+            if ck else "Chưa có cookie Bilibili trong tab Tải — chạy không đăng nhập.")
     chain = CLEAN if o.get("clean", True) else ""
     tmp = tempfile.mkdtemp(prefix="asr_")
     try:
