@@ -53,10 +53,21 @@ class RouteTests(unittest.TestCase):
         srt=app[start:app.index("    def start_align(self",start)]
         self.assertIn('self.send_srt_to_edit(',srt)
         self.assertIn('separate_only=True',srt)
-        self.assertNotIn('open_local_draft(',srt)
-        self.assertNotIn('local_align.plan(',srt)
-        self.assertNotIn('local_align.write_draft(',srt)
         self.assertNotIn('local_align.finish(',srt)
+        # Calls that change alignment may only exist under the explicit auto-align mode.
+        function=next(n for n in ast.walk(ast.parse(app)) if isinstance(n,ast.FunctionDef) and n.name=="start_srt")
+        aligned=[n for n in ast.walk(function) if isinstance(n,ast.If)
+                 and ast.unparse(n.test)=="mode == 'edit_align'"]
+        enabled=set()
+        for node in aligned:
+            for statement in node.body:
+                enabled.update(ast.walk(statement))
+        names={"local_align.plan","local_align.write_draft","self.open_local_draft"}
+        actual={ast.unparse(n.func) for n in ast.walk(function) if isinstance(n,ast.Call)
+                and ast.unparse(n.func) in names and n in enabled}
+        self.assertEqual(actual,names)
+        self.assertFalse(any(isinstance(n,ast.Call) and ast.unparse(n.func) in names
+                             and n not in enabled for n in ast.walk(function)))
         self.assertIn('o["clips"] = mode in ("insert", "new")',srt)
         for f in ("edit_tab.py","edit_render.py"):
             code=(ROOT/f).read_text(encoding="utf8")

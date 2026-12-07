@@ -68,7 +68,7 @@ APP_DIR = audio.APP_DIR
 SETTINGS = os.path.join(DATA, "settings.json")
 LANG_NAMES = {"vi-VN": "Tiếng Việt", "en-US": "Tiếng Anh (Mỹ)", "ja-JP": "Tiếng Nhật", "zh-CN": "Tiếng Trung", "es-ES": "Tiếng Tây Ban Nha", "th-TH": "Tiếng Thái",
               "id-ID": "Tiếng Indonesia", "pt-BR": "Tiếng Bồ Đào Nha (Brazil)", "fr-FR": "Tiếng Pháp", "de-DE": "Tiếng Đức", "ko-KR": "Tiếng Hàn"}
-MODES = [("insert", "Chèn vào project đã chọn"), ("new", "Tạo project mới"), ("none", "Chỉ xuất file audio"), ("edit", "Thêm giọng → Edit (giữ nguyên hình)")]
+MODES = [("insert", "Chèn vào project đã chọn"), ("new", "Tạo project mới"), ("none", "Chỉ xuất file audio"), ("edit", "Thêm giọng → Edit (không tự căn)"), ("edit_align", "Tạo giọng, tự căn → Edit")]
 XL_MODES = [("both", "Chữ + giọng"), ("audio", "Chỉ giọng"), ("text", "Chỉ chữ")]
 XL_HINT = {"both": "Đọc giọng và thêm phụ đề (chữ) từ SRT vào project.", "audio": "Chỉ đọc giọng, không thêm chữ.",
            "text": "Chỉ thêm phụ đề (chữ) từ SRT — KHÔNG đọc giọng, không cần mạng / ffmpeg."}
@@ -1539,7 +1539,9 @@ class App(tk.Tk):
         messagebox.showinfo("Kiểm tra «Thay đổi cao độ âm thanh»", "Project «%s»\n\n%s\n\n(Đọc từ file project trên đĩa. Nếu bạn vừa bật tay trong CapCut, hãy đóng/lưu project rồi kiểm tra lại.)" % (proj["name"], rep), parent=self)
 
     def update_xl(self):
-        if self.v_mode.get() == "edit":
+        if self.v_mode.get()=="edit_align":
+            self.lbl_xl.configure(text="Tự căn theo giọng trong bản dựng Edit, không tạo thêm video trung gian.")
+        elif self.v_mode.get() == "edit":
             self.lbl_xl.configure(text={"both":"Đưa giọng + phụ đề theo mốc SRT, không tự sửa hình.",
                                         "audio":"Chỉ chuyển giọng, không chỉnh phần hình hay phụ đề.",
                                         "text":"Chọn Chữ + giọng hoặc Chỉ giọng để chuyển tiếng."}.get(self.v_xl.get(),""))
@@ -2265,7 +2267,7 @@ class App(tk.Tk):
     def select_project(self, p):
         self.sel_proj = p
         self.cfg["project"] = p["folder"]
-        if self.v_mode.get() == "edit":                      # chon project CapCut = muon lam vao CapCut, khong phai Tu can
+        if self.v_mode.get() in ("edit", "edit_align"):                      # chon project CapCut = muon lam vao CapCut, khong phai Tu can
             self.v_mode.set("insert")
         self.paint_selected()
         self.update_sel_label()
@@ -2335,12 +2337,16 @@ class App(tk.Tk):
             messagebox.showinfo("SRT trống", "Tệp SRT không có dòng nào đọc được.")
             return
         mode, xl = force_mode or self.v_mode.get(), self.v_xl.get()
-        source = self.v_local_video.get().strip() if mode == "edit" else ""
+        to_edit = mode in ("edit", "edit_align")
+        source = self.v_local_video.get().strip() if to_edit else ""
+        if mode=="edit_align" and not source:
+            messagebox.showinfo("Chưa chọn video", "Chọn Video gốc để tự căn, hoặc chọn Tạo giọng → Edit nếu chỉ chuyển giọng.", parent=self)
+            return
         if source and not os.path.isfile(source):
             messagebox.showinfo("Không tìm thấy video", "Chọn lại file hoặc để trống để dùng timeline hiện tại.", parent=self)
             return
         want_audio = xl in ("both", "audio")                 # "Chi chu" = khong doc giong
-        if not want_audio and mode in ("none", "edit"):
+        if not want_audio and mode in ("none", "edit", "edit_align"):
             messagebox.showinfo("“Chỉ chữ” cần project", "“Chỉ chữ” thêm phụ đề vào project CapCut nên cần chọn “Chèn vào project đã chọn” hoặc “Tạo project mới”.\n"
                                 "(“Chỉ xuất file audio” không có chữ để thêm.)")
             return
@@ -2380,7 +2386,7 @@ class App(tk.Tk):
                         return
         elif want_audio and not self.voice_ready():
             return
-        vs = self.video_speed() if mode in ("insert", "edit") else 1.0                        # toc do dat len VIDEO (1.0 = khong doi). Moc SRT giu nguyen: SRT lay sau khi da chinh toc do (tab Lay sub / Dich) da la moc cua video moi
+        vs = self.video_speed() if mode in ("insert", "edit", "edit_align") else 1.0                        # toc do dat len VIDEO (1.0 = khong doi). Moc SRT giu nguyen: SRT lay sau khi da chinh toc do (tab Lay sub / Dich) da la moc cua video moi
         if vs == 1.0 and self.video_speed() != 1.0:
             self.log("Tốc độ video gốc chỉ áp khi chèn vào project đã chọn hoặc gửi sang Edit; lần này bỏ qua.")
         proj = self.sel_proj
@@ -2398,11 +2404,11 @@ class App(tk.Tk):
         c = self.common()
         o = dict(limit=c["limit"], trim=c["trim"], workers=c["workers"], max_speed=1.0, min_gap=0.0,
                  fmt=(self.v_fmt.get() or "mp3"), pitch=c["pitch"], link=c["link"])
-        o["local_rate"] = mode == "edit"
-        o["voice_fx"] = voicefx.for_output(self.vfx_items, c["vfx"])[0] if mode == "edit" else ""
+        o["local_rate"] = to_edit
+        o["voice_fx"] = voicefx.for_output(self.vfx_items, c["vfx"])[0] if to_edit else ""
         native_vfx = [key for key in c["vfx"] if key != voicefx.LOCAL_SWEET]
         o["clips"] = mode in ("insert", "new") and bool(self.v_split.get())
-        if mode == "edit":
+        if to_edit:
             o.update(fmt="wav", clips=True, separate_only=True)  # mỗi câu là một lớp, không cần ghép audio dài
         if mode in ("insert", "new") and not o["clips"]:      # ca bai la MOT file dai chen vao CapCut: dung WAV (mp3 VBR dai bi CapCut tua lech, thoai chay som hon song am / phu de)
             o["mix_fmt"] = "wav"
@@ -2419,7 +2425,7 @@ class App(tk.Tk):
         sub_style = None
         edit_text = None
         voice_label = (self.v_voice.get() or "").strip()
-        if mode == "edit" and xl in ("both", "text"):        # chu cua ban dung Edit lay dung phong / kieu / co / vi tri da chon o muc 2
+        if to_edit and xl in ("both", "text"):        # chu cua ban dung Edit lay dung phong / kieu / co / vi tri da chon o muc 2
             edit_text, notes = edit_style.from_sub_style(
                 dict(size=fnum(self.v_subsize, 5.0, 1.0, 60.0), look=copy.deepcopy(self.tiles.selected()), pos=self.pos_dict(),
                      font=self.font_member_of(self.v_font.get()) or None), self.v_font.get())
@@ -2470,8 +2476,19 @@ class App(tk.Tk):
                 job.log("⚠ " + x)
             job.done(True, msg + issue_note(), ORANGE if issues else None)
 
+        if mode=="edit_align":
+            local_min=fnum(self.v_minv,.1,.1,.95)
+            local_late=fnum(self.v_late,0.,0.,5.)
+
         def fn(job):
             try:
+                if mode == "edit_align":
+                    job.prog(2, "Đang kiểm tra video gốc và mốc SRT…")
+                    media=local_align.probe(source)
+                    sdur=media["dur"]/vs
+                    local_align.check_cues(cues,sdur)
+                    lmin=min(.95,max(local_min,.1/vs)) if vs<1.0 else local_min
+                    o["local_layout"]=lambda placements: local_align.plan(placements,sdur,lmin,local_late)
                 if spk is not None:
                     job.log("Lồng tiếng hai người: " + speakers.summary(spk))
                 r = jobs.run_srt(job.engine, cues, vmain or c["voice"], c["rate"], out_dir, base, o, job.prog, job.cancel, None)
@@ -2512,11 +2529,21 @@ class App(tk.Tk):
                 job.call(lambda: self.send_srt_to_edit(pieces, subtitles, source, projects.db_to_vol(db_s),
                                                       vol_t, edit_text, voice_label, spd, vs))
                 msg += "\nTệp giọng sẵn sàng tại mốc SRT; không tự căn, nối hay mã hóa video."
+            elif mode == "edit_align":
+                timing=r["local"]
+                draft=local_align.write_draft(r["dir"],source,media,r["mix"],timing["voice_end"],
+                                              timing["cues"] if xl=="both" else [],projects.db_to_vol(db_s),vol_t,
+                                              pieces=r["placements"],style=edit_text,voice_name=voice_label,
+                                              speed=vs,stretch=timing["items"] if timing["stretched"] else None,voice_rate=spd)
+                job.prog(99,"Đang mở bản dựng đã căn trong Edit…")
+                job.call(lambda:self.open_local_draft(draft))
+                msg += "\nĐã căn trong bản dựng Edit, không nối hay mã hóa lại video."
+                if timing["pushed"]:msg += "\n⚠ %d câu phải lùi thêm do chạm giới hạn làm chậm." % timing["pushed"]
             if o["voice_fx"]:
                 msg += "\nĐã áp bộ lọc Ngọt ngào cục bộ lên file giọng."
             if mode not in ("insert", "new") and any(not voicefx.is_sweet(next((it for it in self.vfx_items if it["key"] == key), None)) for key in c["vfx"]):
                 msg += "\nHiệu ứng CapCut khác chỉ áp khi mở project CapCut."
-            if mode == "edit":
+            if to_edit:
                 msg += "\nTốc độ giọng %.2f× đã áp vào file giọng, không bị áp lần hai trong Edit." % spd
             if st["failed"]:
                 msg += "\n⚠ %d câu lỗi (xem bao_cao.txt)." % st["failed"]
@@ -2533,8 +2560,8 @@ class App(tk.Tk):
 
     # ------------------------------------------------------------ tu can chinh audio
     def start_align(self):
-        if self.v_mode.get() == "edit":
-            self.show_tab("edit")
+        if self.v_mode.get() in ("edit", "edit_align"):
+            self.start_srt(force_mode="edit_align")
             return
         """Bam la LAM LUON, khong hoi gi (project luon duoc sao luu; nut 🗑 tra video ve nhu cu)."""
         proj = self.need_project("căn chỉnh", ask_running=False)

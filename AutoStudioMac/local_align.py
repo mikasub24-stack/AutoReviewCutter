@@ -160,7 +160,7 @@ def handoff_voice(project, pieces, cues, source_gain, gain, style=None, voice_na
                 source_gain=edit_render.clamp(source_gain, 0, edit_render.VOICE_GAIN_MAX))
 
 
-def write_draft(folder, video, info, voice, voice_end, cues, source_gain, gain, pieces=None, style=None, voice_name=None, speed=1., stretch=None):
+def write_draft(folder, video, info, voice, voice_end, cues, source_gain, gain, pieces=None, style=None, voice_name=None, speed=1., stretch=None, voice_rate=None):
     """pieces: [dict(file, pos, dur, n)] -> moi cau 1 lop giong rieng (Edit co the tu can lai); khong co thi 1 file giong dai.
     stretch: plan["items"] cua plan() -> KHONG dung lai hinh (khong ma hoa Video-da-can.mp4): hang Video gom nhieu clip cung tep nguon, moi clip co diem vao / ra va toc do rieng
              (nhu «Tu can audio» trong Edit); hinh chi duoc ma hoa mot lan luc bam Xuat MP4. `speed` luc nay LA toc do video goc (cac clip nhan them he so keo cham).
@@ -182,6 +182,7 @@ def write_draft(folder, video, info, voice, voice_end, cues, source_gain, gain, 
              clips=clips,
              audio=([dict(kind="audio",path=os.path.abspath(q["file"]),start=q["pos"],end=q["pos"]+q["dur"],raw=q["dur"],
                           gain=edit_render.clamp(gain,0,edit_render.VOICE_GAIN_MAX),speed=1.,pitch=False,cue=q["n"],
+                          **({"tts_rate":edit_render.baked_voice_rate({"tts_rate":voice_rate})} if voice_rate is not None else {}),
                           **({"label":" ".join(str(q["text"]).split())[:300]} if q.get("text") else {}),
                           **({"voice":str(voice_name)[:60]} if voice_name else {})) for q in pieces]
                     if pieces else
