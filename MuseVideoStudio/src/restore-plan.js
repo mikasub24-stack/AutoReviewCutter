@@ -42,13 +42,16 @@
   // Có ảnh tham chiếu mà người dùng không tự gõ mô tả người: người và quần áo TRONG ẢNH được ưu tiên (không ép trang phục mặc định lên ảnh của họ).
   // Mô tả mặc định chỉ dùng khi ảnh không có người (ảnh chỉ có nơi chốn).
   const PHOTO_FIRST = 'the person already shown in the attached photo, kept exactly as in that photo (same face, hairstyle, hair color, skin tone, apparent age, gender, body shape and the very same clothes, hat and gloves: never change, add or remove any garment). Only if the attached photo shows no person at all, the person is ';
-  const withPhoto = (config, photo) => (!photo || !config.person || config.who === 'photo' || config.personTyped) ? config : { ...config, personDesc: PHOTO_FIRST + config.personDesc };
+  const PHOTO_FIRST_MEAL = PHOTO_FIRST.replace('the very same clothes, hat and gloves: never change', 'the very same clothes: never change');
+  const withPhoto = (config, photo) => (!photo || !config.person || config.who === 'photo' || config.personTyped) ? config : { ...config, personDesc: (themeOf(config.theme).meal ? PHOTO_FIRST_MEAL : PHOTO_FIRST) + config.personDesc };
   // ---- Mukbang: người ngồi ăn trước máy quay, cảnh nối bằng khung cuối, đĩa thức ăn vơi dần; giữ tiếng nhai, tiếng đũa.
   const DINER_F = 'a 27-year-old woman with fair light skin, long straight black hair worn loose, brown eyes and a pretty, youthful, friendly natural face, wearing a simple fitted cream-colored top';
   const DINER_M = 'a 28-year-old man with lightly tanned skin, short neat black hair, brown eyes and a clean-shaven, friendly, ordinary face, wearing a simple fitted dark grey t-shirt';
   const NO_SPEECH_MEAL = 'Audio: only the close, natural sounds of eating (chewing, crunching, slurping, chopsticks or cutlery touching the bowl and the plate, a drink being poured or sipped, light breathing); no speech, no dialogue, no singing, no narration, no music.';
   const LOCKED_MEAL = 'LOCKED - these never change unless the current step is working on them: the table, the mat or tablecloth, the plates, bowls, glasses and sauces, the background, the light, and the person\'s face, hair and clothes; the food keeps exactly the same kind, color and look, and only HOW MUCH of it is left changes.';
   const EATING = 'Eating: it must look like a real person really eating. The person takes real, natural bites, chews with the mouth closed, swallows, and food leaves the plate only by being lifted to the mouth with chopsticks, a fork, a spoon or the hands. The amount of food goes down gradually from clip to clip, never instantly and never by magic; no food appears from nowhere, the person never eats the plate, the bowl, the utensils or the table, and the hands and utensils keep a natural shape (five fingers on each hand).';
+  const EXPRESSION = 'Expression: natural, calm and focused on the food, like a real person eating. No wide smile, no grin, no laughing and no teeth shown while eating; the mouth stays closed while chewing and the face is relaxed, with only small, subtle reactions (a slight nod, slightly raised eyebrows, softened eyes). If the person in the attached frame is smiling, that smile relaxes naturally into this calm eating expression within the first second. A small, brief smile is allowed only at the very start and the very end of the whole video.';
+  const EXPRESSION_IMG = 'Expression: natural, calm and neutral, the mouth closed; no wide smile, no grin, no teeth shown.';
   const FACELESS_MEAL = 'Only the lower half of the face (the nose down to the chin and the mouth), the hands and the food are shown; the eyes are never shown and the camera never frames the whole face.';
   const MEAL_FIXED = 'a medium shot from the front of the table at eye level that shows the person from the chest up, the hands and the food in front of them, all clearly visible';
   const MEAL_CLOSE = 'a closer, still shot of the mouth, the hands with the chopsticks or fork, and the food, so that the bite and the chewing are clearly readable';
@@ -420,21 +423,21 @@
       placeholder: 'Ví dụ: bàn gỗ sáng, tô mì cay Hàn Quốc nhiều topping, đĩa kim chi, đũa kim loại, cốc nước lọc; hoặc: nồi lẩu nhỏ, đĩa thịt bò và rau',
       base: 'the dish is freshly served, full, untouched and steaming, and the plate and the table around it are clean and tidy',
       steps: [
-        ['Ngồi vào bàn', 'sits down at the table in front of the full, untouched, steaming dish, smiles warmly at the camera and looks over the food with delight'],
-        ['Chuẩn bị ăn', 'picks up the chopsticks or the fork, leans slightly toward the food, breathes in its smell with a pleased face and gets ready to eat'],
-        ['Miếng đầu tiên', 'takes the very first bite of the food and chews slowly with bright, delighted eyes; the food on the plate is only a little less than before'],
-        ['Nhai và thưởng thức', 'chews and swallows with a clearly delicious expression, nods happily, then picks up the next bite'],
+        ['Ngồi vào bàn', 'sits down at the table in front of the full, untouched, steaming dish, glances at the camera with a relaxed, natural look and then looks over the food with interest'],
+        ['Chuẩn bị ăn', 'picks up the chopsticks or the fork, leans slightly toward the food, breathes in its smell with a calm look and gets ready to eat'],
+        ['Miếng đầu tiên', 'takes the very first bite of the food and chews slowly with the eyes on the food; the food on the plate is only a little less than before'],
+        ['Nhai và thưởng thức', 'chews and swallows with a calm, focused face, gives a small nod, then picks up the next bite'],
         ['Ăn đều tay', 'eats bite after bite at a steady, relaxed rhythm; the amount of food on the plate is now clearly smaller'],
-        ['Miếng lớn', 'takes a big, generous bite and chews happily with full cheeks and a satisfied expression'],
-        ['Uống nước', 'puts the utensil down for a moment, drinks from the glass, wipes the mouth lightly with a napkin and smiles'],
+        ['Miếng lớn', 'takes a big, generous bite and chews steadily with full cheeks, the eyes on the food'],
+        ['Uống nước', 'puts the utensil down for a moment, drinks from the glass, wipes the mouth lightly with a napkin'],
         ['Chấm nước sốt', 'dips or mixes the food in the sauce on the table and eats the next bite, showing with the face how tasty it is'],
         ['Ăn được một nửa', 'keeps eating at a good pace; about half of the food is now gone and the plate looks half empty'],
-        ['Phần lớn tiếp theo', 'picks up a bigger portion with the utensil and eats it with obvious enjoyment'],
-        ['Ăn chậm lại', 'slows down a little, chews, lets out a happy sigh and glances at the camera while still eating'],
+        ['Phần lớn tiếp theo', 'picks up a bigger portion with the utensil and eats it with steady focus'],
+        ['Ăn chậm lại', 'slows down a little, chews, lets out a calm breath and glances at the camera while still eating'],
         ['Còn ít', 'keeps eating the remaining food and gathers the last pieces together; only a small amount is left'],
-        ['Những miếng cuối', 'eats the last bites with a pleased expression; the plate is almost empty'],
-        ['Miếng cuối cùng', 'swallows the very last bite, puts the chopsticks or fork down and takes a long drink with a satisfied smile'],
-        ['Đĩa sạch bóng', 'sits back relaxed and happy, with a clean empty plate in front, rubs the stomach gently and smiles at the camera, calm and still']
+        ['Những miếng cuối', 'eats the last bites with a calm, content expression; the plate is almost empty'],
+        ['Miếng cuối cùng', 'swallows the very last bite, puts the chopsticks or fork down and takes a long drink with a calm, satisfied look'],
+        ['Đĩa sạch bóng', 'sits back relaxed, with a clean empty plate in front, rests a hand on the stomach and gives the camera a small, brief smile, then stays calm and still']
       ]
     },
     {
@@ -444,21 +447,21 @@
       placeholder: 'Ví dụ: bàn gỗ lớn có 4 món: gà rán, mì xào, tôm chiên giòn, salad; thêm cốc nước cam và bát nước chấm',
       base: 'all the dishes are freshly served, full, untouched and steaming, and the table around them is clean and tidy',
       steps: [
-        ['Bàn tiệc đầy món', 'sits down at the table full of several different dishes, smiles at the camera and looks over all the food with delight'],
-        ['Món thứ nhất, miếng đầu', 'picks up the utensils and takes the first bite of the dish nearest to them, chewing with delighted eyes'],
-        ['Thưởng thức món thứ nhất', 'enjoys the first dish bite after bite; the first dish is clearly getting smaller while the other dishes stay untouched'],
+        ['Bàn tiệc đầy món', 'sits down at the table full of several different dishes, glances at the camera with a relaxed, natural look and then looks over all the food with interest'],
+        ['Món thứ nhất, miếng đầu', 'picks up the utensils and takes the first bite of the dish nearest to them, chewing with the eyes on the food'],
+        ['Thưởng thức món thứ nhất', 'eats the first dish bite after bite; the first dish is clearly getting smaller while the other dishes stay untouched'],
         ['Xong món thứ nhất', 'finishes the first dish; its plate is empty and is moved a little aside, and the other dishes are still full'],
-        ['Uống nước', 'drinks from the glass, wipes the mouth lightly with a napkin and smiles'],
-        ['Món thứ hai, miếng đầu', 'pulls the second dish closer and takes the first bite of it with a surprised, happy face'],
+        ['Uống nước', 'drinks from the glass and wipes the mouth lightly with a napkin'],
+        ['Món thứ hai, miếng đầu', 'pulls the second dish closer and takes the first bite of it with slightly raised eyebrows of surprise'],
         ['Thưởng thức món thứ hai', 'eats the second dish bite after bite at a relaxed pace; the second dish is clearly getting smaller'],
         ['Xong món thứ hai', 'finishes the second dish; its plate is empty and is moved aside'],
         ['Chấm nước sốt', 'dips a piece of food in the sauce and eats it, showing with the face how tasty it is'],
-        ['Món thứ ba', 'pulls the third dish closer and eats it with a big, generous bite and a satisfied expression'],
+        ['Món thứ ba', 'pulls the third dish closer and eats it with a big, generous bite and a calm, focused face'],
         ['Xong món thứ ba', 'finishes the third dish; its plate is empty and only the last dish is still left with food on the table'],
-        ['Món cuối cùng', 'turns to the last dish on the table and eats it with obvious enjoyment'],
-        ['Những miếng cuối', 'eats the last bites of the last dish with a happy sigh'],
-        ['Uống để kết thúc', 'puts the utensils down and takes a long drink with a satisfied smile; every plate on the table is now empty'],
-        ['Bàn sạch bóng', 'sits back relaxed and happy, with all the plates empty and clean in front, rubs the stomach gently and smiles at the camera, calm and still']
+        ['Món cuối cùng', 'turns to the last dish on the table and eats it with steady focus'],
+        ['Những miếng cuối', 'eats the last bites of the last dish and lets out a calm breath'],
+        ['Uống để kết thúc', 'puts the utensils down and takes a long drink with a calm, satisfied look; every plate on the table is now empty'],
+        ['Bàn sạch bóng', 'sits back relaxed, with all the plates empty and clean in front, rests a hand on the stomach and gives the camera a small, brief smile, then stays calm and still']
       ]
     },
     {
@@ -649,8 +652,9 @@
     return [
       `Create a photorealistic photo: ${placeOf(config)}; ${theme.base}.`,
       IMG_RATIO[config.aspect],
-      config.person ? `${cap(config.personDesc)} sits at the table in front of the food, ready to start eating, ${config.faceless ? 'only the lower half of the face, the hands and the food in the frame' : 'smiling at the camera, with the face clearly visible'}.` : '',
+      config.person ? `${cap(config.personDesc)} sits at the table in front of the food, ready to start eating, ${config.faceless ? 'only the lower half of the face, the hands and the food in the frame' : 'looking calmly toward the camera with a relaxed, natural expression and the mouth closed, with the face clearly visible'}.` : '',
       config.person && config.faceless ? FACELESS_MEAL : '',
+      config.person && !config.faceless ? EXPRESSION_IMG : '',
       SAFE_PEOPLE_IMAGE,
       `Fixed eye-level camera view: ${MEAL_FIXED}.`,
       `Light: ${config.light}.`,
@@ -682,11 +686,12 @@
       `${step.parts > 1 ? `STEP ${step.step} of ${step.steps}, part ${step.part} of ${step.parts}` : `STEP ${step.step} of ${step.steps}`}: the person ${step.en}.`,
       step.parts > 1 && step.part < step.parts
         ? 'Show this moment of the meal in one smooth, natural, continuous action, but do NOT finish this step yet: the person is still in the middle of it at the end, and the next clip continues exactly this movement.'
-        : `Show this moment of the meal in one smooth, natural, continuous action.${last ? ' End with the empty, clean plates and the happy, satisfied person calm and still for the last second.' : ''}`,
+        : `Show this moment of the meal in one smooth, natural, continuous action.${last ? ' End with the empty, clean plates and the calm, satisfied person looking at the camera with a small, brief smile, still for the last second.' : ''}`,
       ...mealShotLines(config, number),
       mealSceneBible(config),
       `Progress of the meal: at the start of this clip about ${from}% of all the food is already eaten, and by the end of this clip about ${to}% is eaten; the food left on the plates always matches this.`,
       EATING,
+      EXPRESSION,
       'Pace: a natural, relaxed eating pace in real time; never sped up, never slow motion, no jump cuts inside the shot.',
       'Continuity: the attached image shows the exact current state. Keep the same table, the same dishes, the same viewpoint and the same lighting exactly as in the image. Do not add, remove, move or change anything except what this step does. Do not cut to another scene.',
       first ? '' : CONT_MEAL,
@@ -699,12 +704,13 @@
     const pct = Math.round(100 * (step.part - 1) / step.parts), eaten = Number.isFinite(config.eatenOverride) ? config.eatenOverride : mealEaten(config, step, clipIndex + 1, total)[0];
     return [
       'Edit the attached photo. Keep exactly the same table, the same plates, bowls and glasses, the same background, the same viewpoint and framing, the same light and the same person (same face, hair, body and clothes) as in the attached photo.',
-      config.person ? `The person in the picture is ${config.personDesc}, ${config.faceless ? 'only the lower half of the face, the hands and the food shown' : 'seen clearly'}, in the middle of the meal, relaxed and enjoying the food.` : '',
+      config.person ? `The person in the picture is ${config.personDesc}, ${config.faceless ? 'only the lower half of the face, the hands and the food shown' : 'seen clearly'}, in the middle of the meal, calm and focused on the food, with a natural, neutral expression and no wide smile.` : '',
       `Change only how much food is left so that the picture shows this moment of the meal: about ${eaten}% of all the food is already eaten and the rest is still on the plates. ${done.length ? `Already happened: ${done.join('; ')}. ` : ''}Currently happening: the person ${now}${pct ? ` (about ${pct}% of this moment is done)` : ' (just starting)'}.`,
       'The food keeps exactly the same kind, color and look; dishes that are not being eaten from stay exactly as they were.',
       IMG_RATIO[config.aspect],
       `View: ${MEAL_FIXED}.`,
       LOCKED_MEAL,
+      config.person && !config.faceless ? EXPRESSION_IMG : '',
       SAFE_PEOPLE_IMAGE,
       'Sharp, crisp, high-detail photograph look, natural colors and real food textures; not animation, not a painting, not CGI.',
       'No text, lettering, numbers, logos, watermarks or captions in the image.'

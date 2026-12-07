@@ -99,7 +99,9 @@ test('prompt cảnh ăn: đúng ngữ cảnh ăn uống, không còn chữ của
   // Ảnh gốc do Muse tạo: người ngồi trước bàn, thấy mặt, món còn nguyên.
   const base = jobs.find(j => j.phase === 'image' && j.number === 1);
   assert.match(base.prompt, /^Create a photorealistic photo: bàn gỗ, tô mì cay; the dish is freshly served, full, untouched and steaming/);
-  assert.match(base.prompt, /woman .* sits at the table in front of the food, ready to start eating, smiling at the camera, with the face clearly visible/);
+  assert.match(base.prompt, /woman .* sits at the table in front of the food, ready to start eating, looking calmly toward the camera with a relaxed, natural expression and the mouth closed, with the face clearly visible/);
+  assert.doesNotMatch(base.prompt, /smiling|happy/i, 'ảnh gốc không cười toe, nếu không cả video cười theo');
+  assert.match(base.prompt, /Expression: natural, calm and neutral, the mouth closed; no wide smile, no grin, no teeth shown\./);
   assert.match(base.prompt, /anonymous, generic, fictional individual/);
   assert.doesNotMatch(base.prompt, /work|tool|hard hat/i);
 });
@@ -253,4 +255,45 @@ test('Muse chặn cảnh ăn vì nội dung: thử lại bằng prompt an toàn 
   const old = P.buildJobs(P.options({ theme: 'house_in', minutes: 2, place: 'x' }), { storyId: 'H', photo: '', accounts: 1 });
   assert.match(P.safeRetryPrompt(clipsOf(old)[0].prompt, 1), /focus the whole shot on the work, the tools and the changing place/);
   assert.match(P.safeRetryPrompt(clipsOf(old)[0].prompt, 2), /tools, materials and the place change in front of the camera/);
+});
+
+test('không cười toe: mọi bước ăn tả mặt bình thản; nụ cười nhỏ chỉ ở bước cuối; mọi cảnh có dòng «Expression»; khung mốc và ảnh gốc cũng dặn không cười', () => {
+  for (const id of MEALS) {
+    const t = P.themeOf(id);
+    t.steps.forEach(([, en], i) => {
+      if (i === 14) assert.match(en, /small, brief smile/, 'chỉ bước cuối được cười nhẹ');
+      else assert.doesNotMatch(en, /smil|grin|laugh|happ|delight|enjoy|pleased|beam/i, `${id} bước ${i + 1}: ${en}`);
+    });
+    const clips = clipsOf(P.buildJobs(P.options({ theme: id, minutes: 8, place: 'x' }), { storyId: 'M', photo: '/p.jpg', accounts: 1 }));
+    for (const j of clips) {
+      assert.match(j.prompt, /^Expression: natural, calm and focused on the food, like a real person eating\. No wide smile, no grin, no laughing and no teeth shown while eating; the mouth stays closed while chewing/m);
+      assert.match(j.prompt, /If the person in the attached frame is smiling, that smile relaxes naturally into this calm eating expression within the first second\./, 'ảnh tham chiếu đang cười thì cười tắt dần');
+      assert.match(j.prompt, /A small, brief smile is allowed only at the very start and the very end of the whole video\./);
+      const stepLine = /^STEP [^\n]*$/m.exec(j.prompt)[0];
+      if (!/STEP 15 of/.test(stepLine)) assert.doesNotMatch(stepLine, /smil|grin|laugh|happ|delight|enjoy/i);
+    }
+    assert.match(clips.at(-1).prompt, /looking at the camera with a small, brief smile, still for the last second/);
+    assert.doesNotMatch(clips[0].prompt, /happy|delight/i, 'không còn chữ happy / delight trong cả prompt cảnh đầu');
+  }
+  // Ảnh mốc (chạy song song) và chia lại đoạn cũng dặn mặt bình thản, không cười toe.
+  const jobs = P.buildJobs(P.options({ theme: 'mukbang_one', minutes: 5, place: 'x' }), { storyId: 'M', photo: '', accounts: 3 });
+  for (const k of jobs.filter(j => j.phase === 'image' && j.number >= 2)) {
+    assert.match(k.prompt, /calm and focused on the food, with a natural, neutral expression and no wide smile/);
+    assert.match(k.prompt, /Expression: natural, calm and neutral, the mouth closed; no wide smile, no grin, no teeth shown\./);
+    assert.doesNotMatch(k.prompt, /enjoying|happy|smiling/i);
+  }
+  // Không lộ mặt thì không có dòng về khuôn mặt cười ở ảnh gốc.
+  const fl = P.buildJobs(P.options({ theme: 'mukbang_one', minutes: 2, place: 'x', faceless: true }), { storyId: 'M', photo: '', accounts: 1 });
+  assert.doesNotMatch(fl.find(j => j.phase === 'image').prompt, /Expression: natural, calm and neutral/);
+});
+
+test('có ảnh tham chiếu: dòng giữ người không nhắc «mũ, găng tay» (của dọn nhà); chủ đề cũ vẫn giữ nguyên câu cũ', () => {
+  const m = clipsOf(P.buildJobs(P.options({ theme: 'mukbang_one', minutes: 2, place: 'x' }), { storyId: 'M', photo: '/me.jpg', accounts: 1 }));
+  for (const j of m) {
+    assert.doesNotMatch(j.prompt, /hat and gloves/);
+    assert.match(j.prompt, /the very same clothes: never change, add or remove any garment/);
+    assert.match(j.prompt, /the person already shown in the attached photo, kept exactly as in that photo/);
+  }
+  const h = clipsOf(P.buildJobs(P.options({ theme: 'house_in', minutes: 2, place: 'x' }), { storyId: 'H', photo: '/me.jpg', accounts: 1 }));
+  assert.match(h[0].prompt, /the very same clothes, hat and gloves: never change/);
 });
