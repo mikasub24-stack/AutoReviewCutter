@@ -110,7 +110,31 @@ def _at(items):
         t+=(b-a)/US/speed
 
 
-def handoff_voice(project, pieces, cues, source_gain, gain, style=None, voice_name=None):
+def handoff_video(clips, source, speed=1., probe_video=None):
+    """Apply the chosen absolute speed to a single full source, with no slicing/encoding."""
+    rate=edit_render.clamp(speed,edit_render.SPEED_MIN,edit_render.SPEED_MAX)
+    normal=abs(rate-1.)<.0005
+    if not clips:
+        if not source:return None,"absent"
+        info=(probe_video or probe)(source)
+        clip=dict(path=os.path.abspath(source), **{"in":0., "out":info["dur"]},
+                  max=info["dur"], audio=info["audio"])
+        if not normal:clip["speed"]=rate
+        return [clip],"added"
+    # 1× is also the UI default, so it must not reset an existing arrangement.
+    if normal:return None,"unchanged"
+    if len(clips)!=1:return None,"protected"
+    clip=clips[0]
+    if (source and os.path.normcase(os.path.realpath(source))!=os.path.normcase(os.path.realpath(clip["path"]))) or \
+       Path(clip["path"]).suffix.lower() in edit_render.PICTURE:
+        return None,"protected"
+    if abs(edit_render.clip_speed(clip)-rate)<.0005:return None,"already"
+    if "max" not in clip or abs(float(clip.get("in",0.)))>.025 or abs(float(clip["out"])-float(clip["max"]))>.025:
+        return None,"protected"
+    return [{**clip,"speed":rate}],"applied"
+
+
+def handoff_voice(project, pieces, cues, source_gain, gain, style=None, voice_name=None, voice_rate=None):
     """Patch audio at SRT anchors without touching the video tracks or their timing."""
     from pathlib import Path
     if not pieces or any(not q.get("file") or not Path(q["file"]).is_file() for q in pieces):
@@ -123,6 +147,7 @@ def handoff_voice(project, pieces, cues, source_gain, gain, style=None, voice_na
                           path=os.path.abspath(q["file"]), start=q["pos"], end=end, raw=q["dur"],
                           speed=1., pitch=False, gain=voice_gain,
                           label=" ".join(str(q.get("text", "")).split())[:300],
+                          **({"tts_rate":edit_render.baked_voice_rate({"tts_rate":voice_rate})} if voice_rate is not None else {}),
                           **({"voice":str(voice_name)[:60]} if voice_name else {})))
     layers = project.get("layers", [])
     # Keep existing captions, including any individually tuned or repositioned ones.

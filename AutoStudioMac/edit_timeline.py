@@ -419,10 +419,10 @@ def drag_times(mode, start, end, delta, points=(), tol=0., min_len=.1):
 def audio_caption(o):
     """Chu tren thanh am thanh: cau doc + ten giong (giong CapCut: «Van ban… · Giong x»); khong co thi ten tep."""
     text = " ".join(str(o.get("label") or "").split())
-    if not text:
-        return os.path.basename(str(o.get("path", "")))
-    voice = " ".join(str(o.get("voice") or "").split())
-    return text + ("   ·   " + voice if voice else "")
+    voice = " ".join(str(o.get("voice") or "").split()) if text else ""
+    if not text:text = os.path.basename(str(o.get("path", "")))
+    badge = f"{R.displayed_voice_rate(o):.2f}×  ·  " if o.get("tts_rate") is not None else ""
+    return badge + text + ("   ·   " + voice if voice else "")
 
 
 # ---------------------------------------------------------------- tron am luong theo nhom (video goc / giong / nhac nen / khac) + nhac nen lap lien mach

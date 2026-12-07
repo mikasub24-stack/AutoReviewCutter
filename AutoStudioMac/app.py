@@ -551,8 +551,8 @@ class App(tk.Tk):
         self.v_sdb = tk.StringVar(value=self.db_cfg("db_src"))
         self.step_entry(r, self.v_sdb, 0.5, -60, 15.9, "%.1f").pack(side="left", padx=(6, 14))
         label(p, "Tốc độ giọng được áp khi chuyển sang Edit. «Đổi cao độ» bật thì cao độ thay theo tốc độ; tắt thì giữ tông giọng. Gõ số hoặc bấm ↑ ↓ trong ô. "
-                 "Video gốc (chỉ áp khi «Chèn vào project đã chọn»): Vol 0 = giữ nguyên, -60 = tắt tiếng gốc. Tốc độ 1.00 = không đụng tới video; khác 1.00 (0.10–4.00) = ĐẶT thẳng lên clip video "
-                 "như ô «Tốc độ» của CapCut, mốc SRT GIỮ NGUYÊN (SRT lấy sau khi đã chỉnh tốc độ video thì khớp luôn; chỉ đặt tốc độ ở đây khi SRT đã theo tốc độ đó).",
+                 "Video gốc: khi gửi sang Edit, tốc độ khác 1.00 áp vào một clip gốc chưa cắt, không dựng lại video. Các đoạn đã cắt được giữ nguyên. "
+                 "Chỉ đặt tốc độ này khi SRT lấy theo tốc độ đó mà anh chưa xuất video đã đổi tốc độ. Vol 0 = giữ nguyên, -60 = tắt tiếng gốc.",
               MUTED, FONTS, wraplength=980, justify="left").pack(anchor="w", pady=(6, 0))
         r = tk.Frame(p, bg=PANEL)
         r.pack(fill="x", pady=(12, 0))
@@ -2041,13 +2041,13 @@ class App(tk.Tk):
         self.launch("voice", "Kiểm tra kết nối", fn, need_engine=True, start_text="Đang thử các giọng CapCut…")
 
     # ------------------------------------------------------------ muc 1
-    def send_to_edit(self, audio_path, cues=None, source_gain=None, gain=1.0):
+    def send_to_edit(self, audio_path, cues=None, source_gain=None, gain=1.0, voice_rate=None):
         self.show_tab("edit")
         view = self.views.get("edit")
         if self.tab != "edit" or not view or not view.page:
             return
         try:
-            view.page.import_tts(audio_path, cues, source_gain, gain=gain)
+            view.page.import_tts(audio_path, cues, source_gain, gain=gain, **({"voice_rate":voice_rate} if voice_rate is not None else {}))
         except Exception as exc:
             messagebox.showerror("Edit video", "Không thêm được giọng đã tạo vào Edit:\n%s" % exc, parent=self)
 
@@ -2088,7 +2088,7 @@ class App(tk.Tk):
             out, msg = jobs.run_text(job.engine, text, c["voice"], c["rate"], sgap, gap, c["limit"], out_dir, base, fmt, c["workers"], c["trim"], job.prog, job.cancel, None, pitch=c["pitch"], link=c["link"], voice_fx=local_vfx, local_rate=to_edit)
             job.done(out, msg)
             if to_edit and out and os.path.isfile(out):
-                job.call(lambda: self.send_to_edit(out, source_gain=projects.db_to_vol(db_s), gain=projects.db_to_vol(db_t)))
+                job.call(lambda: self.send_to_edit(out, source_gain=projects.db_to_vol(db_s), gain=projects.db_to_vol(db_t), voice_rate=c["rate"]))
         self.launch("text", "Đọc văn bản", fn, ST_TEXT, need_engine=True, start_text="Đang chuẩn bị đọc…")
 
     # ------------------------------------------------------------ muc 2: SRT + project
@@ -2309,13 +2309,13 @@ class App(tk.Tk):
         # Nut 🎯 chi lam MOT lan theo kieu Tu can, KHONG doi o «Cach lam» (truoc day doi luon nen lan sau bam ▶ van bi doi chon video)
         self.start_srt(force_mode="edit")
 
-    def send_srt_to_edit(self, pieces, cues, source, source_gain, gain, style, voice_name):
+    def send_srt_to_edit(self, pieces, cues, source, source_gain, gain, style, voice_name, voice_rate=None, video_rate=1.):
         self.show_tab("edit")
         view = self.views.get("edit")
         if self.tab != "edit" or not view or not view.page:
             return
         try:
-            view.page.import_srt_voice(pieces, cues, source, source_gain, gain, style, voice_name)
+            view.page.import_srt_voice(pieces, cues, source, source_gain, gain, style, voice_name, voice_rate, video_rate)
         except Exception as exc:
             messagebox.showerror("Edit video", "Không thêm được giọng đã tạo vào Edit:\n%s" % exc, parent=self)
 
@@ -2380,9 +2380,9 @@ class App(tk.Tk):
                         return
         elif want_audio and not self.voice_ready():
             return
-        vs = self.video_speed() if mode == "insert" else 1.0                        # toc do dat len VIDEO (1.0 = khong doi). Moc SRT giu nguyen: SRT lay sau khi da chinh toc do (tab Lay sub / Dich) da la moc cua video moi
+        vs = self.video_speed() if mode in ("insert", "edit") else 1.0                        # toc do dat len VIDEO (1.0 = khong doi). Moc SRT giu nguyen: SRT lay sau khi da chinh toc do (tab Lay sub / Dich) da la moc cua video moi
         if vs == 1.0 and self.video_speed() != 1.0:
-            self.log("Tốc độ video gốc chỉ áp khi «Chèn vào project đã chọn» — lần này bỏ qua.")
+            self.log("Tốc độ video gốc chỉ áp khi chèn vào project đã chọn hoặc gửi sang Edit; lần này bỏ qua.")
         proj = self.sel_proj
         if mode == "insert":
             if not proj:
@@ -2510,7 +2510,7 @@ class App(tk.Tk):
                 subtitles = cues if xl == "both" else []
                 job.prog(99, "Đang thêm giọng vào Edit, giữ nguyên phần hình…")
                 job.call(lambda: self.send_srt_to_edit(pieces, subtitles, source, projects.db_to_vol(db_s),
-                                                      vol_t, edit_text, voice_label))
+                                                      vol_t, edit_text, voice_label, spd, vs))
                 msg += "\nTệp giọng sẵn sàng tại mốc SRT; không tự căn, nối hay mã hóa video."
             if o["voice_fx"]:
                 msg += "\nĐã áp bộ lọc Ngọt ngào cục bộ lên file giọng."

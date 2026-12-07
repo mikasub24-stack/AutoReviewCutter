@@ -50,6 +50,25 @@ def voice_rate(clip):
     return clamp(clip.get("speed",1),.5,2)
 
 
+def baked_voice_rate(clip):
+    """TTS tempo on disk, used for display, never reapplied during rendering."""
+    return clamp(clip.get("tts_rate",1),.5,2.5)
+
+
+def displayed_voice_rate(clip):
+    return round(baked_voice_rate(clip)*voice_rate(clip),3)
+
+
+def relative_voice_rate(clip, displayed):
+    displayed=float(str(displayed).replace(",","."))
+    baked=baked_voice_rate(clip)
+    if abs(displayed-displayed_voice_rate(clip))<.0005:return voice_rate(clip)
+    value=displayed/baked
+    if not .5-1e-6<=value<=2.+1e-6:
+        raise ValueError(f"Tốc độ lớp này từ {baked*.5:g} đến {baked*2:g}×.")
+    return clamp(value,.5,2.)
+
+
 def voice_semitones(clip):
     """Cao do rieng (nua cung, -12..+12), khong doi toc do; 0 neu thieu hoac sai."""
     try:

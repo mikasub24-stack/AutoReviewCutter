@@ -14,9 +14,9 @@ class RouteTests(unittest.TestCase):
         app=SimpleNamespace(tab="tts",views={"edit":SimpleNamespace(page=page)})
         app.show_tab=lambda key:setattr(app,"tab",key)
         cue=[dict(start=1,end=3,text="Tiếng Việt")]
-        ns["send_to_edit"](app,"voice.wav",cue,.3,1.2)
+        ns["send_to_edit"](app,"voice.wav",cue,.3,1.2,voice_rate=1.20)
         self.assertEqual(app.tab,"edit")
-        self.assertEqual(calls,[(("voice.wav",cue,.3),dict(gain=1.2))])
+        self.assertEqual(calls,[(("voice.wav",cue,.3),dict(gain=1.2,voice_rate=1.20))])
     def test_local_button_does_not_stick_edit_mode(self):
         # 🎯 chi chay Tu can mot lan; neu doi luon o «Cach lam» thi nut ▶ (vao project CapCut) lan sau bi doi chon video
         app=(ROOT/"app.py").read_text(encoding="utf8")
@@ -38,7 +38,7 @@ class RouteTests(unittest.TestCase):
         page=SimpleNamespace(import_srt_voice=lambda *args:calls.append(args))
         app=SimpleNamespace(tab="tts",views={"edit":SimpleNamespace(page=page)})
         app.show_tab=lambda key:setattr(app,"tab",key)
-        args=([dict(file="voice.wav",pos=1.,dur=2.,n=1)], [], "source.mp4", 0., 1.2, {}, "Giọng")
+        args=([dict(file="voice.wav",pos=1.,dur=2.,n=1)], [], "source.mp4", 0., 1.2, {}, "Giọng", 1.30, .90)
         ns["send_srt_to_edit"](app,*args)
         self.assertEqual(app.tab,"edit")
         self.assertEqual(calls,[args])

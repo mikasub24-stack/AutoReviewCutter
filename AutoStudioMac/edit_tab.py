@@ -712,7 +712,7 @@ class Page(tk.Frame):
         self.on_hide();self.checkpoint();self._reset_data();self.src_path=None;self.dirty=False
         self.res.set(self.p["size"]);self.fps.set(str(self.p["fps"]));self.refresh();self._auto_zoom()
         self.message.set("Đã xóa bản dựng. Bấm Hoàn tác (Ctrl+Z) nếu muốn lấy lại.")
-    def import_tts(self,path,cues=None,source_gain=None,start=0,gain=1.):
+    def import_tts(self,path,cues=None,source_gain=None,start=0,gain=1.,voice_rate=None):
         """Them giong (+ phu de) vao Edit. Lan dau: dat vao ban dung dang co (vd da them video). Da co giong / phu de tu lan truoc thi lan nay la GIONG MOI:
         bo giong + phu de cu (luu ban cu tu dong, Ctrl+Z lay lai), giu video va cac lop khac - khong noi tiep, khong chong len nhau o giay 0."""
         if self.rendering:raise ValueError("Đang xuất video — bản dựng bị khóa. Chờ xuất xong (hoặc bấm Dừng xuất) rồi gửi giọng sang.")
@@ -723,31 +723,34 @@ class Page(tk.Frame):
         if fresh:
             self.p["audio"]=[a for a in self.p["audio"] if a.get("role")!="voice"];self.p["layers"]=[l for l in self.p["layers"] if not core.is_sub_line(l)]
         if source_gain is not None:self.p["source_gain"]=core.clamp(source_gain,0,core.VOICE_GAIN_MAX)
-        self.p["audio"].append(dict(kind="audio",path=path,start=start,end=start+info["dur"],raw=info["dur"],gain=core.clamp(gain,0,core.VOICE_GAIN_MAX),speed=1.,pitch=False,role="voice",label=Path(path).name))
+        self.p["audio"].append(dict(kind="audio",path=path,start=start,end=start+info["dur"],raw=info["dur"],gain=core.clamp(gain,0,core.VOICE_GAIN_MAX),speed=1.,pitch=False,role="voice",label=Path(path).name,**({"tts_rate":core.baked_voice_rate({"tts_rate":voice_rate})} if voice_rate is not None else {})))
         self.sel=("audio",len(self.p["audio"])-1)
         if cues:self.cue_layers(cues)
         self.refresh()
         self.message.set(("Giọng mới thay giọng + phụ đề cũ (giữ video)"+(f"; bản cũ đã lưu ở {bak}" if bak else "")+". Ctrl+Z để lấy lại." if fresh else "Đã thêm giọng"+(" và phụ đề" if cues else "")+"; chọn clip video nếu chưa có hình."))
         return True
-    def import_srt_voice(self, pieces, cues, source, source_gain, gain, style=None, voice_name=None):
+    def import_srt_voice(self, pieces, cues, source, source_gain, gain, style=None, voice_name=None, voice_rate=None, video_rate=1.):
         """Transfer processed voice; keep video clips and manually edited layers in place."""
         if self.rendering or self.aligning or self.scan_token:
             raise ValueError("Đợi việc trong Edit xong rồi thêm giọng.")
         import local_align, workdir
-        patch = local_align.handoff_voice(self.p, pieces, cues, source_gain, gain, style, voice_name)
-        initial_clip = None
-        if not self.p["clips"] and source:
-            info = local_align.probe(source)
-            initial_clip = dict(path=os.path.abspath(source), **{"in":0., "out":info["dur"]},
-                                max=info["dur"], audio=info["audio"])
+        patch = local_align.handoff_voice(self.p, pieces, cues, source_gain, gain, style, voice_name, voice_rate)
+        if core.lane_flag(self.p,0,"lock"):
+            clips,status=None,"protected"
+        else:
+            clips,status=local_align.handoff_video(self.p["clips"],source,video_rate)
         workdir.mark(Path(pieces[0]["file"]).parent.parent)
         self.checkpoint()
         self.p.update(patch)
-        if initial_clip is not None:
-            self.p["clips"].append(initial_clip)
+        if clips is not None:self.p["clips"]=clips
         self.sel=("audio",len(self.p["audio"])-len(pieces))
         self.refresh()
-        self.message.set("Đã thêm giọng theo mốc SRT. Không tự căn, cắt nối hay đổi tốc độ clip video.")
+        note=""
+        if status in ("added","applied","already") and abs(video_rate-1.)>=.0005:
+            note=f" Video: {video_rate:.2f}×."
+        elif status in ("protected","absent") and abs(video_rate-1.)>=.0005:
+            note=f" Chưa áp {video_rate:.2f}×: cần một clip gốc chưa cắt, chưa khóa."
+        self.message.set("Đã thêm giọng theo mốc SRT. Không tự căn hay cắt nối video."+note)
 
     def cue_layers(self,cues):
         new=[dict(kind="text",text=c["text"],start=c["start"],end=c["end"],x=core.SUB_X,y=core.SUB_Y,font="Be Vietnam Pro",font_file="@Be Vietnam Pro",look=core.LOOKS[0],size=.048,sub=True) for c in cues]
@@ -1039,7 +1042,7 @@ class Page(tk.Frame):
             self.ins.set(Path(o["path"]).name[:36]);data=dict(start=o["in"],end=o["out"],speed=core.clip_speed(o))
         else:
             self.ins.set(KINDS[o["kind"]]+(" · "+Path(o["path"]).name[:19] if "path" in o else ""))
-            data=o
+            data={**o, "speed":core.displayed_voice_rate(o)} if o["kind"]=="audio" else o
         allowed=({"start","end"}|({"speed"} if Path(o["path"]).suffix.lower() not in core.PICTURE else set())) if self.sel and self.sel[0]=="clips" else {
             "text":{"text","font","size","start","end","opacity","anim_in","anim_loop","anim_out"},
             "image":{"start","end","opacity","anim_in","anim_loop","anim_out"},"video":{"start","end","opacity","gain"},"blur":{"start","end","strength"},
@@ -1152,8 +1155,8 @@ class Page(tk.Frame):
                         o.pop("font_file",None)
                         if o["font"] in core.bundled_fonts():o["font_file"]="@"+o["font"]
                 if o["kind"]=="audio":
-                    speed=float(self.fields["speed"].get());gain=float(self.fields["gain"].get())
-                    if not .5<=speed<=2 or not 0<=gain<=core.VOICE_GAIN_MAX:raise ValueError("Tốc độ 0,5–2×; âm lượng 0–6,3×.")
+                    speed=core.relative_voice_rate(o,self.fields["speed"].get());gain=float(str(self.fields["gain"].get()).replace(",","."))
+                    if not 0<=gain<=core.VOICE_GAIN_MAX:raise ValueError("Âm lượng 0–6,3×.")
                     if speed!=o["speed"] and abs(b-a-o["raw"]/o["speed"])<.04:o["end"]=a+o["raw"]/speed
                     o.update(speed=speed,gain=gain,pitch=self.pitch.get())
                     st=float(str(self.fields["semitones"].get() or "0").replace(",","."))
