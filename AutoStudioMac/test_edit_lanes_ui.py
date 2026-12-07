@@ -1657,8 +1657,10 @@ if CHILD:
             self.assertEqual(pg.drag[4],("width",1))
             pg.p_motion(mock.Mock(x=right-24,y=y))
             self.assertEqual(layer["size"],initial_font)
-            self.assertAlmostEqual(layer["wrap_width"], (right-left)/w - 24*.65/w)
-            self.assertAlmostEqual(layer["x"],old_x - 24*.65/(2*w))
+            initial_width=(right-left)/w
+            expected=max(.06,initial_width - 24*.65/w)
+            self.assertAlmostEqual(layer["wrap_width"],expected)
+            self.assertAlmostEqual(layer["x"],old_x+(expected-initial_width)/2)
             pg.release(mock.Mock())
             pg.do_undo()
             self.assertNotIn("wrap_width",pg.p["layers"][3])
