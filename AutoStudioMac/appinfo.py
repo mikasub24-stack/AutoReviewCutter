@@ -7,7 +7,7 @@ NAME = "Auto Studio"
 SLUG = "AutoStudio"                           # ten tep / thu muc / exe (khong dau cach)
 TAGLINE = "Dịch · Lồng tiếng · Khớp hình"
 SUBTITLE = "Giọng CapCut theo tệp SRT, chèn thẳng vào project, tự căn chỉnh video theo lời đọc"
-VERSION = "2.5.97"
+VERSION = "2.5.98"
 OLD_NAMES = ("CapCutTTS",)                    # ten cu: thu muc du lieu cu duoc chuyen sang ten moi lan dau chay
 TRACK = "TTS_CapCut"                          # ten track audio trong CapCut (giu nguyen de project cu van nhan ra)
 BAK_TAG = ".bak_autostudio_"                     # duoi ban sao luu draft_content.json
@@ -40,6 +40,12 @@ def self_cmd(args=()):
 
 # Lich su phien ban (moi nhat truoc). Hien trong hop thoai 'Có gì mới' va ghi vao README.
 CHANGELOG = [
+    ("2.5.98", [
+        "«Lấy sub Bilibili» và «Lấy sub Jianying / CapCut»: ô mới «Quét OCR chữ in trên hình ở các chỗ nghi sót» (mặc định BẬT, dùng cho video có sub cứng). Sau khi lấy sub bằng giọng nói, app chỉ OCR quanh các đoạn «có tiếng mà chưa có chữ» (không quét cả video, vùng chữ tự dò cho từng video): hình KHÔNG có chữ (tiếng động, cảnh đánh nhau, hiệu ứng) thì coi là không thiếu và bỏ khỏi danh sách nghi sót, kể cả đoạn dài; hình có chữ mà SRT chưa có thì bù vào tệp MỚI «… (đã bù).srt» (SRT giọng nói giữ nguyên). Báo cáo «….kiểm tra sub.txt» và hộp thoại kết quả chỉ đếm các đoạn còn nghi ngờ thật sự, kèm dòng ghi đã loại bao nhiêu đoạn tiếng động.",
+        "Đoạn có tiếng mà chưa có chữ NGẮN dưới 1 giây (hơi thở, tiếng động ngắn) không còn bị báo là thiếu.",
+        "An toàn: nếu OCR báo lỗi, hoặc không thấy chữ in sẵn trên hình / không dò được vùng chữ, app KHÔNG kết luận đoạn nào là tiếng động mà giữ nguyên danh sách nghi sót. OCR hỏng không làm mất SRT giọng nói. Video đã đổi tốc độ thì bỏ qua bước này (dùng tab «Quét hardsub (OCR)» với video đã đổi tốc độ).",
+        "Chưa kiểm chứng OCR thật trên video Trung in sẵn: mới thử bằng video giả và OCR giả, nên thời gian chạy thật (nhất là cảnh có hiệu ứng lửa ở vùng chữ) chưa biết.",
+    ]),
     ("2.5.97", [
         "«Quét hardsub (OCR)»: thêm ô «BÙ CÂU THIẾU vào SRT có sẵn cạnh video» (mặc định tắt). Dùng sau khi lấy sub bằng giọng nói (Bilibili / Jianying / CapCut): app đọc báo cáo «….kiểm tra sub.txt» nằm cạnh SRT, chỉ OCR chữ in sẵn trên hình quanh các mốc «có tiếng mà không có chữ» và quanh các khoảng trống SRT từ 3 giây (không quét cả video), rồi thêm các câu còn thiếu vào một SRT MỚI «… (đã bù).srt» kèm báo cáo «… - câu bù.txt». SRT gốc giữ nguyên từng chữ và từng dòng mốc; chỗ chữ trên hình khác với SRT chỉ được ĐÁNH DẤU để bạn kiểm tra, không tự ghi đè. Không thấy báo cáo thì quét cả video (chậm hơn).",
         "Chưa kiểm chứng trên video thật có chữ Trung in sẵn: mới thử bằng video giả và OCR giả, nên thời gian chạy và số câu bù được trên video dài vẫn chưa biết.",

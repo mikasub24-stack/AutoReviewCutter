@@ -175,10 +175,12 @@ class ExtractPage(Page):
         self.v_gap = tk.BooleanVar(value=bool(c.get("gap", True)))
         self.v_deep = tk.BooleanVar(value=bool(c.get("deep", True)))
         self.v_deepl = tk.BooleanVar(value=bool(c.get("deep_long", False)))
+        self.v_ocr = tk.BooleanVar(value=bool(c.get("ocr_check", True)))          # sau khi lay sub: OCR chu tren hinh o cac cho nghi sot (bo qua tieng dong, bu cho thieu)
         check(fv, "Làm sạch âm thanh trước khi gửi (kéo giọng nhỏ lên, giảm ồn nền) — khuyên dùng", self.v_clean).pack(anchor="w", pady=(6, 0))
         check(fv, "Quét thêm lượt 2: cả video bằng đoạn ngắn + lọc âm khác (bắt câu lượt 1 bỏ sót; lâu gần gấp đôi) — khuyên dùng", self.v_deep).pack(anchor="w")
         check(fv, "Video dài trên 1 giờ vẫn quét lượt 2 (mặc định bỏ để nhanh gấp đôi; chỗ sót vẫn được đối chiếu + nghe lại ở dưới)", self.v_deepl).pack(anchor="w", padx=(22, 0))
         check(fv, "Đối chiếu tiếng thoại, NGHE LẠI NHIỀU LƯỢT (3 kiểu âm thanh) chỗ có tiếng mà chưa có chữ — khuyên dùng, để không sót", self.v_gap).pack(anchor="w")
+        check(fv, "Quét OCR chữ in trên hình ở các chỗ nghi sót: hình KHÔNG có chữ (tiếng động, đánh nhau) thì bỏ qua, có chữ mà SRT thiếu thì bù vào «… (đã bù).srt» — dùng cho video có sub cứng", self.v_ocr).pack(anchor="w")
         self.v_cookie = tk.BooleanVar(value=bool(c.get("bili_cookie_on", False)))      # mac dinh TAT (khoa moi «bili_cookie_on»: ban 2.5.95 mac dinh bat va hay gap loi het luot 1500809)
         self.v_bw = tk.StringVar(value=str(self._clamp_workers(c.get("bili_workers", 2))))
         self.lb_cookie = None
@@ -501,7 +503,7 @@ class ExtractPage(Page):
                                          pos=int(self.v_pos.get()), last_dir=self._last_dir, mode=self.MODE, server=self._server_key(), language=self._lang_key(), merged=True,
                                          clean=bool(self.v_clean.get()), fallback=False, gap=bool(self.v_gap.get()), deep=bool(self.v_deep.get()), deep_long=bool(self.v_deepl.get()), speed=self._speed() or 1.0,
                                          slow_export=bool(self.v_slowexp.get()), slow_fps=SV.parse_fps(self.v_sfps.get()), speed_pitch=bool(self.v_spitch.get()), asr_ok=bool(self._asr_ok),
-                                         gender=bool(self.v_gender.get()), bili_cookie_on=bool(self.v_cookie.get()), bili_workers=self._bili_workers(), fill=bool(self.v_fill.get()))
+                                         gender=bool(self.v_gender.get()), bili_cookie_on=bool(self.v_cookie.get()), bili_workers=self._bili_workers(), fill=bool(self.v_fill.get()), ocr_check=bool(self.v_ocr.get()))
 
     def can_close(self):
         if self._busy:
@@ -817,6 +819,10 @@ class ExtractPage(Page):
             opts.update(server=self._server_key(), language=self._lang_key(), clean=bool(self.v_clean.get()), fallback=False, gap_check=bool(self.v_gap.get()),
                         gap_retry=bool(self.v_gap.get()), deep=bool(self.v_deep.get()), deep_long=bool(self.v_deepl.get()))
             opts.update(self._cookie_opts())
+            opts["ocr_check"] = bool(self.v_ocr.get())
+            saved = (self.shell.cfg.get("extract") or {}).get("region")                 # vung chu da luu o tab Quet hardsub (chi dung khi tu do khong ra)
+            if saved:
+                opts["ocr_region"] = tuple(saved)
             opts["cache_dir"] = self._cache_dir()
             if self.SERVER == "bilibili":
                 opts["workers"] = self._bili_workers()

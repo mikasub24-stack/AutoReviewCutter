@@ -166,6 +166,15 @@ if CHILD:
             self.assertEqual(os.path.basename(d), "asr_cache")
             self.assertEqual(os.path.dirname(d), PE.store.DATA)
 
+        def test_ocr_check_option_is_on_by_default_on_voice_tabs_and_is_remembered(self):
+            for cls in (PE.AsrBilibiliPage, PE.AsrPage if hasattr(PE, "AsrPage") else PE.AsrBilibiliPage):
+                v = page(cls, {})
+                self.assertTrue(v.v_ocr.get(), "video nao cung co sub cung: mac dinh bat")
+                v.v_ocr.set(False)
+                v.collect()
+                self.assertFalse(v.shell.cfg[v.CFG]["ocr_check"])
+                self.assertFalse(page(cls, {v.CFG: v.shell.cfg[v.CFG]}).v_ocr.get())            # nho lua chon
+
         def test_fill_missing_option_is_only_for_the_ocr_tab_and_off_by_default(self):
             o = page(PE.ExtractPage, {})
             self.assertFalse(o.v_fill.get())

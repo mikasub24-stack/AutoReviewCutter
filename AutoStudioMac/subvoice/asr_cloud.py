@@ -34,7 +34,7 @@ JY_UA_UP = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML,
 SERVERS = (("jianying", "Jianying (mặc định)"), ("capcut", "CapCut quốc tế"), ("bilibili", "Bilibili (Bijian)"))
 NO_FALLBACK = ("bilibili",)                  # may chu cua Bilibili: khong nam trong chuoi tu chuyen (am thanh khong bi gui sang hang khac khi nguoi dung khong chon)
 LANGS = (("zh-CN", "Tiếng Trung (zh-CN)"), ("en-US", "Tiếng Anh (en-US)"), ("vi-VN", "Tiếng Việt (vi-VN)"), ("ja-JP", "Tiếng Nhật (ja-JP)"), ("ko-KR", "Tiếng Hàn (ko-KR)"))
-DEFAULTS = dict(server="jianying", fallback=True, language="zh-CN", clean=True, chunk=900.0, max_chars=16, regroup=True, line_chars=42, speed=1.0, gap_check=True, gap_retry=True, deep=True, deep_long=False, deep_chunk=240.0, rounds=3, workers=4)
+DEFAULTS = dict(server="jianying", fallback=True, language="zh-CN", clean=True, chunk=900.0, max_chars=16, regroup=True, line_chars=42, speed=1.0, gap_check=True, gap_retry=True, deep=True, deep_long=False, deep_chunk=240.0, rounds=3, workers=4, ocr_check=False)
 
 # loc tieng u tram + giam on nen nhe + can bang am luong (tang toi da ~28 dB cho giong nho)
 CLEAN = "highpass=f=60,afftdn=nf=-28,dynaudnorm=f=150:g=15:m=25:p=0.95"
@@ -45,6 +45,7 @@ RELISTEN = (("khuếch đại mạnh", CLEAN_HARD, 1.0),
             ("âm thanh gốc, không lọc", "", 1.0),
             ("phát chậm 0.8×", "highpass=f=60,dynaudnorm=f=100:g=11:m=50:p=0.97,atempo=0.8", 0.8))
 MAX_GAPS = 200                                                    # so doan nghi sot toi da nghe lai moi luot (uu tien doan dai nhat)
+REPORT_MIN_GAP = 1.0                                              # giay: doan co tieng ma chua co chu NGAN hon nay (tieng dong, hoi tho) khong bao la thieu
 DEEP_LONG_SEC = 3600.0                                            # video dai hon (giay): luot 2 toan bo bi bo (gui gap doi am thanh = lau gap doi), TRU KHI nguoi dung tick deep_long
 
 
@@ -1445,6 +1446,10 @@ def transcribe_video(video, opts=None, log=lambda s: None, progress=lambda pct, 
             if n_m:
                 log("Gộp các dòng quá ngắn của máy chủ thành câu dài hơn: %d → %d dòng." % (n_in, len(rows)))
         progress(98, "Ghi tệp SRT…")
+        short = [g for g in gaps_left if g[1] - g[0] < REPORT_MIN_GAP]
+        if short:
+            gaps_left = [g for g in gaps_left if g[1] - g[0] >= REPORT_MIN_GAP]
+            log("Bỏ %d đoạn có tiếng chưa có chữ ngắn dưới %g giây (thường là tiếng động) khỏi danh sách nghi sót." % (len(short), REPORT_MIN_GAP))
         if SV.active(speed):
             SV.scale_entries(rows, speed)
             gaps_left = [(a / speed, b / speed) for a, b in gaps_left]
@@ -1454,8 +1459,26 @@ def transcribe_video(video, opts=None, log=lambda s: None, progress=lambda pct, 
             dst = os.path.join(out_dir, os.path.basename(dst))
         os.makedirs(os.path.dirname(os.path.abspath(dst)), exist_ok=True)
         srtio.write_srt([dict(start=r["start"], end=r["end"], text=r["text"], keep_lines=True) for r in rows], dst)
+        ocr_notes, filled_srt = [], ""
+        if o.get("ocr_check") and gaps_left and rows:                  # hinh co chu in san: dung no lam trong tai - doan nao hinh KHONG co chu la tieng dong, doan nao co chu ma SRT thieu thi bu
+            if SV.active(speed):
+                log("Bỏ qua bước quét OCR chỗ thiếu vì video đã đổi tốc độ (mốc SRT ≠ mốc video gốc). Dùng tab «Quét hardsub (OCR)» với video đã đổi tốc độ.")
+            else:
+                try:
+                    from . import hardfill as HF
+                    oo = dict(region=o.get("ocr_region"), region_given=bool(o.get("ocr_region_given")), fps=o.get("ocr_fps") or 10.0)
+                    progress(98, "Quét OCR chữ trên hình ở %d đoạn nghi sót…" % len(gaps_left))
+                    ck = HF.check_gaps(video, dst, gaps_left, oo, log=log, progress=lambda pc, t: progress(98, t), cancel=cancel, out_dir=out_dir)
+                    gaps_left, ocr_notes = ck["remaining"], ck["notes"]
+                    filled_srt = (ck["res"] or {}).get("srt", "") if ck.get("res") else ""
+                except Cancelled:
+                    raise
+                except Exception as e:                                 # noqa — quet OCR hong thi SRT giong noi van phai con nguyen
+                    why = (str(e).splitlines() or [""])[0][:160] or type(e).__name__
+                    log("Quét OCR chỗ thiếu không chạy được (%s) — SRT giọng nói vẫn được lưu." % why)
+                    ocr_notes = ["Quét OCR chỗ thiếu không chạy được: %s" % why]
         rp = os.path.splitext(dst)[0] + ".kiểm tra sub.txt"
-        rep = report_text(name, info, o, rows, gaps_left, used, n + n2, time.time() - t00, speed, notes=notes)
+        rep = report_text(name, info, o, rows, gaps_left, used, n + n2, time.time() - t00, speed, notes=list(notes) + ocr_notes)
         try:
             with open(rp, "w", encoding="utf-8-sig", newline="") as f:
                 f.write(rep.replace("\n", "\r\n"))
@@ -1469,11 +1492,17 @@ def transcribe_video(video, opts=None, log=lambda s: None, progress=lambda pct, 
             summary = "Máy chủ không nhận ra câu nào — video có thể không có lời nói, hoặc giọng quá nhỏ. Thử chế độ quét chữ trên hình."
         elif complete:
             summary = "Đã lấy đủ sub bằng giọng nói: %d dòng, mọi đoạn có tiếng đều có chữ. Đã lưu: %s" % (len(rows), dst)
+            if ocr_notes:
+                summary += " (đã quét OCR các chỗ nghi sót: xem báo cáo)"
+            if filled_srt:
+                summary += ". Có câu bù từ chữ trên hình: %s" % filled_srt
         elif speech_ok:
             summary = "Đã lưu %d dòng: %s. Còn %d đoạn có tiếng mà chưa có chữ — xem báo cáo để nghe lại." % (len(rows), dst, len(gaps_left))
+            if filled_srt:
+                summary += " Có câu bù từ chữ trên hình: %s" % filled_srt
         else:
             summary = "Đã lưu %d dòng: %s (chưa đối chiếu được với tiếng thoại)." % (len(rows), dst)
-        return dict(srt=dst, report=rp, entries=len(rows), gaps_left=gaps_left, low=0, found_out=[], rescued=rescued, seconds=time.time() - t00, info=info, speech=speech_ok,
+        return dict(srt=dst, filled_srt=filled_srt, report=rp, entries=len(rows), gaps_left=gaps_left, low=0, found_out=[], rescued=rescued, seconds=time.time() - t00, info=info, speech=speech_ok,
                     complete=complete, summary=summary, speed=speed, stats="Nhận dạng bằng %s, %d đoạn gửi%s%s." % (used or "?", n + n2, ", gồm lượt 2" if deep else "", (", nghe lại %d cửa sổ, bổ sung %d câu" % (n_wins, rescued)) if (n_wins or rescued) else ""))
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

@@ -13,7 +13,7 @@ Khong import tkinter."""
 import bisect, os, re, time
 
 from . import hardsub as H, srtio
-from .store import Fatal
+from .store import Cancelled, Fatal
 from .videoinfo import probe
 
 COVER_SKIP = 0.85            # >= ty le nay cua doan chu tren hinh nam trong 1 cau SRT (da tinh le PAD) thi co the bo qua OCR
@@ -229,10 +229,21 @@ def fill_missing(video, srt_path, opts=None, log=lambda s: None, progress=lambda
     lines = Lines(entries)
     log("Video: %s — %.1f phút. SRT có %d câu. Chỉ OCR chỗ trên hình có chữ mà SRT chưa có câu tương ứng." % (os.path.basename(video), dur / 60.0, len(entries)))
 
-    p["decide"] = lambda seg: not lines.skip(seg.t0, max(seg.t1, seg.t0 + 1.0 / p["fps"]))
+    cov_seen = []                                                  # doan chu tren hinh da co cau SRT phu (bo qua OCR): van la «hinh co chu» khi phan loai doan nghi sot
+
+    def decide(seg):
+        t1 = max(seg.t1, seg.t0 + 1.0 / p["fps"])
+        if lines.skip(seg.t0, t1):
+            cov_seen.append(dict(start=seg.t0, end=t1, text=""))
+            return False
+        return True
+    p["decide"] = decide
     p["iou_prev"], p["iou_ref"], p["minfrac"], p["gate"] = FILL_IOU_PREV, FILL_IOU_REF, FILL_MINFRAC, False
     wins = None
-    if p.get("fill_win"):                                          # chi quet quanh cac moc nghi sot trong bao cao + khoang trong lon cua SRT, thay vi ca video
+    if p.get("win_list") is not None:                              # goi tu buoc lay sub bang giong noi: cac doan nghi sot da co san trong bo nho (khong doc lai bao cao)
+        wins = [(max(0.0, float(a)), min(dur, float(b))) for a, b in p["win_list"] if float(b) > float(a)]
+        log("Chỉ quét %d cửa sổ quanh các đoạn có tiếng mà chưa có chữ: tổng %.1f phút (video dài %.1f phút)." % (len(wins), sum(b - a for a, b in wins) / 60.0, dur / 60.0))
+    elif p.get("fill_win"):                                        # chi quet quanh cac moc nghi sot trong bao cao + khoang trong lon cua SRT, thay vi ca video
         rpt = os.path.splitext(srt_path)[0] + REPORT_SUFFIX
         sus = suspect_windows(rpt)
         if sus is None:
@@ -263,12 +274,19 @@ def fill_missing(video, srt_path, opts=None, log=lambda s: None, progress=lambda
     else:
         segs, done = [], 0.0
         for a, b in wins:
-            segs += H.scan(video, info, p, start=a, dur=b - a, on_time=lambda t, a=a, d=done: on_time(max(0.0, t - a), d), cancel=cancel, stats=stats, skip_noise=False)
+            segs += H.scan(video, info, p, start=a, dur=b - a, on_time=lambda t, a=a, d=done: on_time(max(0.0, t - a), d), cancel=cancel, stats=stats, skip_noise=bool(p.get("skip_noise", False)))
             done += b - a
     stats_line = H.scan_stats_line(stats, time.time() - t_scan)
     log(stats_line)
     fills, review = classify([(s.t0, max(s.t1, s.t0 + 1.0 / p["fps"]), s.text, s.conf) for s in segs], lines)
 
+    seen = [dict(start=sg.t0, end=max(sg.t1, sg.t0 + 1.0 / p["fps"]), text=sg.text) for sg in segs if sg.text.strip()] + cov_seen       # cho nao tren hinh CO chu (de biet cho nao hinh KHONG co chu)
+    if p.get("write") is False and not fills and not review:                                                              # goi tu buoc lay sub: khong co gi can them thi khong tao tep moi
+        secs = time.time() - t00
+        progress(100, "Xong")
+        log("Không có câu nào cần bù.")
+        return dict(srt="", report="", filled=0, review=0, entries=len(entries), seconds=secs, stats=stats_line, summary="Không có câu nào cần bù.", fills=[], review_items=[],
+                    windows=wins, scanned_sec=total, seen=seen)
     out = [dict(start=e["start"], end=e["end"], text=e["text"], ts=e.get("ts"), keep_lines=True) for e in entries]        # SRT goc: giu nguyen chu + dong moc goc
     out += [dict(start=f["start"], end=f["end"], text=f["text"], ts="", keep_lines=True) for f in fills]
     out.sort(key=lambda x: x["start"])
@@ -288,4 +306,71 @@ def fill_missing(video, srt_path, opts=None, log=lambda s: None, progress=lambda
     summary = "Đã bù %d câu vào %s; %d chỗ cần kiểm tra. SRT gốc giữ nguyên." % (len(fills), dst, len(review))
     log(summary)
     return dict(srt=dst, report=rp, filled=len(fills), review=len(review), entries=len(out), seconds=secs, stats=stats_line, summary=summary, fills=fills, review_items=review,
-                windows=wins, scanned_sec=total)
+                windows=wins, scanned_sec=total, seen=seen)
+
+
+def _overlap(a0, a1, b0, b1):
+    return min(a1, b1) - max(a0, b0) > 0.05
+
+
+def check_gaps(video, srt_path, gaps, opts=None, log=lambda s: None, progress=lambda pct, text: None, cancel=lambda: False, out_dir=None):
+    """Sau khi lay sub bang giong noi: OCR dung cac doan «co tieng ma chua co chu» (gaps = [(t0, t1)]) de PHAN LOAI tung doan:
+    hinh KHONG co chu -> tieng dong / hieu ung (bo qua, khong bao thieu) | hinh co chu SRT chua co -> bu vao «... (da bu).srt» | hinh co chu ma SRT da co (chi lech moc) -> khong thieu |
+    hinh co chu KHAC voi SRT -> van bao de nguoi dung xem.
+    -> dict(effects, filled, covered, remaining, res, notes). Khong sua SRT goc."""
+    gaps = [(float(a), float(b)) for a, b in gaps if float(b) > float(a)]
+    if not gaps:
+        return dict(effects=[], filled=[], covered=[], remaining=[], res=None, notes=[])
+    p = dict(H.DEFAULTS)
+    p.update({k: v for k, v in (opts or {}).items() if v is not None})
+    entries = list(srtio.load_srt(srt_path))
+    info = probe(video, cancel)
+    dur = float(info["duration"])
+    region = (opts or {}).get("region")                            # vung nguoi dung da luu / chon (neu co)
+    trusted = False                                                # chi khi chac chan OCR doc duoc chu in san cua video nay thi «hinh khong co chu» moi dang tin la tieng dong
+    if region and p.get("region_given"):
+        trusted = True
+        log("Dùng vùng chữ đã chọn: %s." % (tuple(round(x, 2) for x in region),))
+    else:                                  # tu do vung chu cua rieng video nay (nguoi dung khong phai keo chon)
+        try:
+            det, hits = H.autodetect_region(video, info, samples=int(p.get("detect_samples", 24)), cancel=cancel, progress=lambda pc, t: progress(pc, t))
+        except (Fatal, Cancelled):
+            raise
+        except Exception:                                          # noqa — khong do duoc thi dung vung luu / mac dinh
+            det, hits = None, 0
+        if det:
+            region, trusted = det, hits >= 3
+            log("Tự dò vùng chữ trên hình: %s (%d chỗ có chữ)." % (tuple(round(x, 2) for x in det), hits))
+        elif region:
+            log("Không tự dò được vùng chữ → dùng vùng đã lưu %s." % (tuple(round(x, 2) for x in region),))
+        else:
+            region = H.DEFAULTS["region"]
+            log("Không tự dò được vùng chữ → dùng vùng mặc định (32% dưới cùng).")
+    wins = scan_windows(gaps, entries, dur, float(p.get("win_pad", WIN_PAD)), WIN_JOIN, 0)
+    p.update(region=tuple(region), win_list=wins, write=False, skip_noise=bool(p.get("skip_noise", True)))
+    err0 = H.OCR_ERR[0]
+    res = fill_missing(video, srt_path, opts=p, log=log, progress=progress, cancel=cancel, out_dir=out_dir)
+    ocr_err = H.OCR_ERR[0] - err0
+    seen, fills, rev = res.get("seen") or [], res.get("fills") or [], [r for r in (res.get("review_items") or []) if r.get("kind") == "chữ khác"]
+    effects, filled, covered, remaining = [], [], [], []
+    for a, b in gaps:
+        if any(_overlap(a, b, r["start"], r["end"]) for r in rev):
+            remaining.append((a, b))
+        elif any(_overlap(a, b, f["start"], f["end"]) for f in fills):
+            filled.append((a, b))
+        elif any(_overlap(a, b, s["start"], s["end"]) for s in seen):
+            covered.append((a, b))
+        elif trusted and ocr_err == 0:
+            effects.append((a, b))
+        else:
+            remaining.append((a, b))                               # khong chac OCR doc duoc chu cua video nay: KHONG ket luan day la tieng dong
+    notes = ["Quét OCR chữ trên hình ở %d đoạn nghi sót: %d đoạn hình KHÔNG có chữ (tiếng động / hiệu ứng, bỏ qua), %d đoạn đã bù, %d đoạn chữ trên hình đã có trong SRT (chỉ lệch mốc), %d đoạn cần kiểm tra." % (
+        len(gaps), len(effects), len(filled), len(covered), len(remaining))]
+    if ocr_err:
+        notes.append("OCR báo lỗi %d khung hình nên không loại đoạn nào là tiếng động — các đoạn không thấy chữ vẫn nằm trong danh sách nghi sót." % ocr_err)
+    elif not trusted:
+        notes.append("Không thấy chữ in sẵn trên hình của video này (hoặc không dò được vùng chữ) nên không phân biệt được tiếng động — các đoạn không thấy chữ vẫn nằm trong danh sách nghi sót.")
+    if res.get("srt"):
+        notes.append("Đã bù %d câu vào tệp mới «%s» (SRT gốc giữ nguyên); danh sách ở «%s»." % (res["filled"], os.path.basename(res["srt"]), os.path.basename(res["report"] or "")))
+    log(notes[0])
+    return dict(effects=effects, filled=filled, covered=covered, remaining=remaining, res=res, notes=notes)

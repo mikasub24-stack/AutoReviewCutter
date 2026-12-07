@@ -440,6 +440,9 @@ def ocr_seg(seg, p, backend=None):
         seg.store, seg.ref = [], None            # doc xong la tra RAM ngay: video dai co hang nghin doan, moi doan giu ~5 MB khung hinh -> hang GB
 
 
+OCR_ERR = [0]                                   # tong so khung OCR bi loi tu luc mo ung dung
+
+
 def _ocr_seg(seg, p, backend=None):
     b = backend or get_backend()
     outs = []
@@ -455,6 +458,7 @@ def _ocr_seg(seg, p, backend=None):
             raise
         except Exception as e:                  # noqa — 1 khung loi khong lam hong ca video
             store.log("OCR loi khung: %r" % e)
+            OCR_ERR[0] += 1                      # dem de buoc «bu cho thieu» biet OCR dang hong (khi do KHONG duoc coi cho khong co chu la tieng dong)
             items = []
         t, c = assemble(items, p["min_conf"], p.get("only_cjk", False))
         if t and plausible(t, c):

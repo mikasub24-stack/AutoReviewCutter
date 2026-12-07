@@ -312,5 +312,51 @@ class ScanWindows(ScanBase):
         self.assertEqual(res["filled"], 6)
 
 
+@unittest.skipUnless(FF, "can ffmpeg tren PATH")
+class CheckGaps(ScanBase):
+    """Phan loai cac doan «co tieng ma chua co chu»: hinh khong co chu = tieng dong (bo qua) | co chu ma SRT thieu = bu | chu da co trong SRT | chu khac = van bao."""
+    REGION = (0.0, 0.68, 1.0, 1.0)
+
+    def check(self, gaps, srt=None, **extra):
+        logs = []
+        res = F.check_gaps(self.vid, srt or self.srt, gaps, dict(region=self.REGION, region_given=True, fps=10.0, **extra), log=logs.append, out_dir=self.out)
+        return res, logs
+
+    def test_classifies_each_gap_by_what_is_printed_on_screen(self):
+        # video: 'bravo two' 6-8 (SRT khong co) | khong co chu 22-24 | 'alpha one' 2-4 (SRT da co) | 'delta four' 12-13 (SRT khong co)
+        res, logs = self.check([(6.3, 7.5), (22.0, 23.8), (2.2, 3.8), (12.1, 12.9)])
+        self.assertEqual(res["effects"], [(22.0, 23.8)])
+        self.assertEqual(sorted(res["filled"]), [(6.3, 7.5), (12.1, 12.9)])
+        self.assertEqual(res["covered"], [(2.2, 3.8)])
+        self.assertEqual(res["remaining"], [])
+        self.assertIn("1 đoạn hình KHÔNG có chữ", res["notes"][0])
+        self.assertTrue(res["res"]["srt"].endswith("(đã bù).srt"))
+        self.assertEqual(hashlib.sha256(open(self.srt, "rb").read()).hexdigest(), self.srt_hash)
+
+    def test_only_the_gap_windows_are_scanned(self):
+        res, logs = self.check([(6.3, 7.5)], win_pad=0.5)
+        self.assertLess(res["res"]["scanned_sec"], 4.0)                       # ~2,2 giay tren video 24 giay
+        self.assertTrue(any("cửa sổ quanh các đoạn có tiếng" in x for x in logs))
+
+    def test_nothing_to_add_creates_no_new_files(self):
+        before = set(os.listdir(self.out))
+        res, _ = self.check([(22.0, 23.8)])
+        self.assertEqual(res["res"]["srt"], "")
+        self.assertEqual(set(os.listdir(self.out)), before)
+        self.assertEqual(res["effects"], [(22.0, 23.8)])
+
+    def test_different_text_on_screen_stays_reported(self):
+        srt2 = os.path.join(self.d, "other.srt")
+        with open(srt2, "w", encoding="utf-8-sig", newline="") as f:
+            f.write("1\r\n00:00:10,000 --> 00:00:11,200\r\nmot cau hoan toan khac\r\n")        # hinh: 'charlie three' 10-11.8 -> SRT phu 67% nhung chu khac
+        res, _ = self.check([(11.3, 11.8)], srt=srt2)
+        self.assertEqual(res["remaining"], [(11.3, 11.8)])
+        self.assertEqual(res["effects"], [])
+
+    def test_no_gaps_is_a_no_op(self):
+        res, _ = self.check([])
+        self.assertEqual((res["effects"], res["filled"], res["remaining"], res["res"]), ([], [], [], None))
+
+
 if __name__ == "__main__":
     unittest.main()
