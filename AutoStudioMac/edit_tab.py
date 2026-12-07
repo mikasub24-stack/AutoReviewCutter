@@ -725,6 +725,26 @@ class Page(tk.Frame):
         self.refresh()
         self.message.set(("Giọng mới thay giọng + phụ đề cũ (giữ video)"+(f"; bản cũ đã lưu ở {bak}" if bak else "")+". Ctrl+Z để lấy lại." if fresh else "Đã thêm giọng"+(" và phụ đề" if cues else "")+"; chọn clip video nếu chưa có hình."))
         return True
+    def import_srt_voice(self, pieces, cues, source, source_gain, gain, style=None, voice_name=None):
+        """Transfer processed voice; keep video clips and manually edited layers in place."""
+        if self.rendering or self.aligning or self.scan_token:
+            raise ValueError("Đợi việc trong Edit xong rồi thêm giọng.")
+        import local_align, workdir
+        patch = local_align.handoff_voice(self.p, pieces, cues, source_gain, gain, style, voice_name)
+        initial_clip = None
+        if not self.p["clips"] and source:
+            info = local_align.probe(source)
+            initial_clip = dict(path=os.path.abspath(source), **{"in":0., "out":info["dur"]},
+                                max=info["dur"], audio=info["audio"])
+        workdir.mark(Path(pieces[0]["file"]).parent.parent)
+        self.checkpoint()
+        self.p.update(patch)
+        if initial_clip is not None:
+            self.p["clips"].append(initial_clip)
+        self.sel=("audio",len(self.p["audio"])-len(pieces))
+        self.refresh()
+        self.message.set("Đã thêm giọng theo mốc SRT. Không tự căn, cắt nối hay đổi tốc độ clip video.")
+
     def cue_layers(self,cues):
         new=[dict(kind="text",text=c["text"],start=c["start"],end=c["end"],x=core.SUB_X,y=core.SUB_Y,font="Be Vietnam Pro",font_file="@Be Vietnam Pro",look=core.LOOKS[0],size=.048,sub=True) for c in cues]
         self.p["layers"].extend(new)

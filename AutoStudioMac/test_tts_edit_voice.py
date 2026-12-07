@@ -1,5 +1,4 @@
 """Local TTS/Edit integration with a provider that deliberately ignores tempo."""
-import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -42,7 +41,7 @@ class TtsEditVoice(unittest.TestCase):
         self.assertIn("atempo=2.0,atempo=1.250000", jobs.voice_params(2.5)[1])
 
     @unittest.skipUnless(audio.have_ffmpeg(), "FFmpeg required")
-    def test_preview_and_srt_handoff_render_rate_pitch_and_sweet_once(self):
+    def test_srt_handoff_renders_rate_pitch_and_sweet_once_without_touching_video(self):
         with tempfile.TemporaryDirectory() as td:
             sr = audio.SR
             t = np.arange(sr * 3) / sr
@@ -62,14 +61,23 @@ class TtsEditVoice(unittest.TestCase):
                     dict(n=2,start=3.,end=6.,text="Thử đọc câu tiếp theo.")]
             for speed in (1.2, 1.3):
                 out = jobs.run_srt(engine, cues, "voice", speed, td, f"take-{speed}",
-                                   dict(clips=True, fmt="wav", mix_fmt="wav", trim=False,
-                                        voice_fx="Ngọt ngào", local_layout=lambda p: local_align.plan(p, 6.)),
+                                   dict(clips=True, fmt="wav", separate_only=True, trim=False, local_rate=True,
+                                        voice_fx="Ngọt ngào"),
                                    lambda *x: None, stop, None)
-                result = out["local"]
-                draft = local_align.write_draft(out["dir"], "video.mp4", dict(size=(1920,1080),fps=30.,dur=6.,audio=True),
-                                               out["mix"], result["voice_end"], result["cues"], projects.db_to_vol(-60), projects.db_to_vol(9),
-                                               pieces=out["placements"], stretch=result["items"] if result["stretched"] else None)
-                doc = json.loads(Path(draft).read_text(encoding="utf8"))
+                self.assertIsNone(out["local"])
+                self.assertTrue(Path(out["mix"]).is_dir())
+                clips = [{"path":"a.mp4","in":.5,"out":4.,"speed":.75},
+                         {"path":"b.mp4","in":1.,"out":3.,"speed":1.25}]
+                layers = [{"kind":"text","sub":True,"text":"Đã chỉnh tay","start":.3,"end":2.3}]
+                bg = {"path":"bed.wav","role":"bgm","gain":.2}
+                project = {"clips": clips, "layers": layers, "audio":[bg,{"tts_handoff":True,"path":"old.wav"}]}
+                patch = local_align.handoff_voice(project, out["placements"], cues, projects.db_to_vol(-60), projects.db_to_vol(9))
+                self.assertNotIn("clips", patch)
+                doc = {**project, **patch}
+                self.assertIs(doc["clips"], clips)
+                self.assertIs(doc["layers"], layers)
+                self.assertEqual(doc["clips"][0]["speed"], .75)
+                self.assertIs(doc["audio"].pop(0), bg)
                 self.assertEqual(len(doc["audio"]), 2)
                 self.assertEqual(doc["source_gain"], 0.)
                 for clip in doc["audio"]:
@@ -81,7 +89,7 @@ class TtsEditVoice(unittest.TestCase):
                     wet = audio.decode(clip["path"], trim=False)
                     self.assertGreater(np.mean(abs(wet[:min(len(dry), len(wet))].astype(float) - dry[:min(len(dry), len(wet))])), 10)
                 self.assertGreaterEqual(doc["audio"][1]["start"], doc["audio"][0]["end"])
-                self.assertEqual(doc["clips"][0].get("speed", 1.), 1.)
+                self.assertEqual([a["start"] for a in doc["audio"]], [0., 3.])
             self.assertEqual(set(engine.rates), {1.})
 
 

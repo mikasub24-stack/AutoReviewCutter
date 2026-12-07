@@ -110,6 +110,31 @@ def _at(items):
         t+=(b-a)/US/speed
 
 
+def handoff_voice(project, pieces, cues, source_gain, gain, style=None, voice_name=None):
+    """Patch audio at SRT anchors without touching the video tracks or their timing."""
+    from pathlib import Path
+    if not pieces or any(not q.get("file") or not Path(q["file"]).is_file() for q in pieces):
+        raise ValueError("Không tìm được các file giọng vừa tạo.")
+    voice_gain = edit_render.clamp(gain, 0, edit_render.VOICE_GAIN_MAX)
+    audio = [a for a in project.get("audio", []) if not a.get("tts_handoff")]
+    for q in pieces:
+        end = q["pos"] + q["dur"]
+        audio.append(dict(kind="audio", role="voice", cue=q["n"], tts_handoff=True,
+                          path=os.path.abspath(q["file"]), start=q["pos"], end=end, raw=q["dur"],
+                          speed=1., pitch=False, gain=voice_gain,
+                          label=" ".join(str(q.get("text", "")).split())[:300],
+                          **({"voice":str(voice_name)[:60]} if voice_name else {})))
+    layers = project.get("layers", [])
+    # Keep existing captions, including any individually tuned or repositioned ones.
+    if cues and not any(edit_render.is_sub_line(l) or l.get("cue") is not None for l in layers):
+        look=dict(x=.5,y=.86,font="Be Vietnam Pro",font_file="@Be Vietnam Pro",look=edit_render.LOOKS[0],size=.048)
+        look.update({k:v for k,v in (style or {}).items() if k in look})
+        layers = [*layers, *(dict(kind="text", sub=True, text=c["text"], start=c["start"],
+                                end=c["end"], cue=c["n"], **look) for c in cues)]
+    return dict(audio=audio, layers=layers,
+                source_gain=edit_render.clamp(source_gain, 0, edit_render.VOICE_GAIN_MAX))
+
+
 def write_draft(folder, video, info, voice, voice_end, cues, source_gain, gain, pieces=None, style=None, voice_name=None, speed=1., stretch=None):
     """pieces: [dict(file, pos, dur, n)] -> moi cau 1 lop giong rieng (Edit co the tu can lai); khong co thi 1 file giong dai.
     stretch: plan["items"] cua plan() -> KHONG dung lai hinh (khong ma hoa Video-da-can.mp4): hang Video gom nhieu clip cung tep nguon, moi clip co diem vao / ra va toc do rieng

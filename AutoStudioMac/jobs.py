@@ -63,8 +63,11 @@ def voice_params(rate, pitch=0.0, link=False, voice_fx="", local_rate=True):
         rate = float(rate)
     except (TypeError, ValueError):
         rate = 1.0
-    if not local_rate and not link:
-        return rate, audio.join_af(audio.pitch_af(pitch), voicefx.local_chain(voice_fx))
+    if not local_rate:
+        if not link or abs(rate - 1.0) < .005:
+            return rate, audio.join_af(audio.pitch_af(pitch), voicefx.local_chain(voice_fx))
+        # Original TTS/CapCut behavior outside the Edit handoff.
+        return 1.0, audio.join_af(audio.speed_af(min(2.0, rate)), audio.pitch_af(pitch), voicefx.local_chain(voice_fx))
     return 1.0, audio.join_af(audio.tts_speed_af(rate, link), audio.pitch_af(pitch), voicefx.local_chain(voice_fx))
 
 
@@ -209,7 +212,7 @@ def render_cues(engine, cues, voice, rate, limit, trim, cancel, pitch=0.0, link=
     import speakers
     o = o or {}
     voice_fx = o.get("voice_fx", "")
-    local_rate = not o.get("capcut_output")
+    local_rate = o.get("local_rate", True)
     texts = [c["text"] for c in cues]
     specs = speakers.voices_for(cues, voice, o.get("voices"))
     uniq = list(dict.fromkeys(specs))
@@ -234,7 +237,7 @@ def render_cues(engine, cues, voice, rate, limit, trim, cancel, pitch=0.0, link=
         if speakers.is_clone(sp):
             try:
                 r, e = clone.synth_many(sub, speakers.clone_name(sp), cancel, audio.decode, progress=lambda d, n, _p=prog: _p(d, n, "net"), log=log,
-                                        af=_clone_af(rate, pitch, link, voice_fx), trim=trim)
+                                        af=_clone_af(rate if local_rate else min(2.0, rate), pitch, link, voice_fx), trim=trim)
             except Cancelled:
                 raise
             except Exception as ex:
@@ -255,7 +258,7 @@ def render_cues(engine, cues, voice, rate, limit, trim, cancel, pitch=0.0, link=
 
 
 # ------------------------------------------------------------------ van ban -> audio
-def run_text(engine, text, voice, rate, sgap, pgap, limit, out_dir, base, fmt, workers, trim, progress, cancel, say, preview=False, pitch=0.0, link=False, voice_fx=""):
+def run_text(engine, text, voice, rate, sgap, pgap, limit, out_dir, base, fmt, workers, trim, progress, cancel, say, preview=False, pitch=0.0, link=False, voice_fx="", local_rate=True):
     """Tra ve (duong dan file, thong bao)."""
     plan = textplan.build_plan(text, sgap, pgap, limit)
     idx = [i for i, (t, _) in enumerate(plan) if t == "text"]
@@ -269,7 +272,7 @@ def run_text(engine, text, voice, rate, sgap, pgap, limit, out_dir, base, fmt, w
         el = time.time() - t0
         tp(d / max(1, n) * (85 if phase == "net" else 95), "%s %d/%d đoạn • đã %s • còn ~%s" % ("Tạo giọng" if phase == "net" else "Giải mã", d, n, fmt_t(el),
                                                                                            fmt_t(eta.left(d, n, el))))
-    res, errs = render_groups(engine, [plan[i][1] for i in idx], voice, rate, limit, trim, cancel, pitch=pitch, link=link, progress=on_prog, voice_fx=voice_fx)
+    res, errs = render_groups(engine, [plan[i][1] for i in idx], voice, rate, limit, trim, cancel, pitch=pitch, link=link, progress=on_prog, voice_fx=voice_fx, local_rate=local_rate)
     if errs:
         k = min(errs)
         raise TtsError("Lỗi ở đoạn %d/%d: %s" % (k + 1, len(idx), str(errs[k])[:250]))
@@ -428,7 +431,7 @@ def run_srt(engine, cues, voice, rate, out_dir, base, o, progress, cancel, say):
         maxshift = max(p["pos"] - p["start"] for p in place)
     total = max(p["pos"] + p["dur"] for p in place)
     mix = None
-    if not native:                                                    # native: khong ghep file (clip chay toc do khac file) - CapCut ghep luc phat
+    if not native and not o.get("separate_only"):                      # native: khong ghep file (clip chay toc do khac file) - CapCut ghep luc phat
         mix = np.zeros(int(round(total * audio.SR)) + 1, dtype=np.int32)
         for p in place:
             s = int(round(p["pos"] * audio.SR))
