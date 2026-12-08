@@ -181,6 +181,9 @@ class Scan(ScanBase):
         self.assertIn("lệch mốc", txt)                                    # «foxtrot six»: hinh co chu tu 19 s, SRT chi tu 19.9 s
         self.assertEqual([r["kind"] for r in res["review_items"]], ["lệch mốc"])
         self.assertTrue(res["report"].endswith("clip - câu bù.txt"))
+        self.assertEqual(os.path.basename(os.path.dirname(res["report"])), F.REPORT_DIR)
+        self.assertEqual(os.path.dirname(os.path.dirname(res["report"])), os.path.dirname(res["srt"]))
+        self.assertEqual([n for n in os.listdir(self.out) if n.endswith(".srt")], ["clip (đã bù).srt"])
 
     def test_normal_scan_is_unchanged_and_ocrs_everything(self):
         info = H.probe(self.vid) if hasattr(H, "probe") else None

@@ -68,6 +68,11 @@ class OcrCheck(unittest.TestCase):
         self.assertTrue(res["filled_srt"].endswith("(đã bù).srt"), res["filled_srt"])
         filled = srtio.load_srt(res["filled_srt"])
         self.assertIn("bravo two", [e["text"] for e in filled])
+        folder = os.path.dirname(res["srt"])
+        self.assertEqual(sorted(n for n in os.listdir(folder) if n.endswith(".srt")),
+                         sorted(os.path.basename(p) for p in (res["srt"], res["filled_srt"])))
+        self.assertEqual(os.path.dirname(os.path.dirname(res["report"])), folder)
+        self.assertFalse(any(n.endswith(".txt") for n in os.listdir(folder)))
         self.assertEqual([e["text"] for e in srtio.load_srt(res["srt"])], ["alpha one"])      # SRT giong noi khong bi sua
         self.assertIn("KHÔNG có chữ", rep)
         self.assertIn("(0 đoạn)", rep)                                                  # muc 1 trong bao cao: khong con doan nghi sot

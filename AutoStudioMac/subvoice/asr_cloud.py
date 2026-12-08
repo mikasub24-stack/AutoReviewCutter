@@ -1394,11 +1394,11 @@ def transcribe_video(video, opts=None, log=lambda s: None, progress=lambda pct, 
                     log("Quét OCR chỗ thiếu không chạy được (%s) — SRT giọng nói vẫn được lưu." % why)
                     ocr_notes = ["Quét OCR chỗ thiếu không chạy được: %s" % why]
         rp = os.path.splitext(dst)[0] + ".kiểm tra sub.txt"
-        if filled_srt:
-            from . import drafts
-            rp = drafts.report_beside_work(filled_srt, rp)
         rep = report_text(name, info, o, rows, gaps_left, used, n + n2, time.time() - t00, speed, notes=list(notes) + ocr_notes)
         try:
+            if filled_srt:
+                from . import hardfill as HF
+                rp = HF.report_location(rp, writing=True)
             with open(rp, "w", encoding="utf-8-sig", newline="") as f:
                 f.write(rep.replace("\n", "\r\n"))
         except OSError:

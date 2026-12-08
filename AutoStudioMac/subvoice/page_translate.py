@@ -5,7 +5,7 @@ import osx
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox, simpledialog
 
-from . import apis, browser, drafts, matching, modelcache, srtio, store
+from . import apis, browser, matching, modelcache, srtio, store
 from . import sites as sitelib
 from . import translate as T
 from .store import Cancelled, Fatal
@@ -38,7 +38,7 @@ class TranslatePage(Page):
         self.load_vars()
         self._loading = False
         self.provider_changed(force=True)
-        if self.cfg.get("srt") and os.path.exists(drafts.available_source(self.cfg["srt"])):
+        if self.cfg.get("srt") and os.path.exists(self.cfg["srt"]):
             self.load_srt(self.cfg["srt"], quiet=True)
         self.after(80, self.poll)
         self.say("Sẵn sàng. Chọn file SRT gốc, chọn nguồn dịch rồi bấm 'Bắt đầu dịch'. Bản dịch lưu thành TỆP RIÊNG — tệp gốc không bị sửa.", MUTED)
@@ -810,8 +810,6 @@ class TranslatePage(Page):
     def load_srt(self, path, quiet=False):
         if self._busy or not path:
             return False
-        ocr_copy = drafts.working_for_raw(path)
-        path = ocr_copy or drafts.available_source(path)
         if path == self.loaded and self.entries:
             return True
         if not os.path.exists(path):
@@ -840,8 +838,6 @@ class TranslatePage(Page):
         done = sum(1 for e in ents if self.cache.is_done(e["n"]) and not self.cache.blank(e["n"]))
         self.say("Đã mở %s: %d dòng%s%s." % (os.path.basename(path), len(ents), (" — đã có sẵn %d dòng dịch của nguồn '%s' từ lần trước" % (done, self.label)) if done else "",
                                               (" — %d dòng có thẻ Nam/Nữ: thẻ được giữ riêng, KHÔNG gửi cho AI, lưu bản dịch sẽ gắn lại đúng dòng" % ntag) if ntag else ""), GREEN)
-        if ocr_copy:
-            self.say("Dùng bản OCR đã bù của SRT vừa chọn để dịch; SRT gốc không bị sửa hay di chuyển.", GREEN)
         return True
 
     # ------------------------------------------------------------------ bang xem tam
@@ -1375,7 +1371,7 @@ class TranslatePage(Page):
                 res = T.translate(entries, prompt, cfg, cache, log=logf, progress=lambda d, t: self.q.put(("progress", d, t)), cancel=self.cancel,
                                   on_update=lambda ch: self.q.put(("rows", ch)), targets=targets, redo=redo, keep_edited=keep, fix_first=fix_first)
                 saved = None
-                if full or (kind == "leftover" and drafts.managed(loaded) and not T.leftover(entries, cache)["all"]):
+                if full:
                     try:
                         saved = T.save_output(entries, cache, loaded, label, outdir)
                     except Exception as e:

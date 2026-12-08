@@ -27,6 +27,19 @@ FILL_IOU_PREV, FILL_IOU_REF = 0.93, 0.85       # nhay hon quet thuong (0.85 / 0.
 FILL_MINFRAC = 0.0006        # nguong diem toi thieu thap hon quet thuong (0.0015): cau mot chu
 
 REPORT_SUFFIX = ".kiểm tra sub.txt"   # bao cao cua buoc lay sub bang giong noi (canh SRT): liet ke «DOAN CO TIENG MA KHONG CO CHU»
+REPORT_DIR = "Báo cáo bù phụ đề"
+
+
+def report_location(path, writing=False):
+    """Route only generated OCR/ASR reports into a sibling folder; never move existing files."""
+    parent, name = os.path.split(os.path.abspath(path))
+    folder = os.path.join(parent, REPORT_DIR)
+    dst = os.path.join(folder, name)
+    if writing:
+        os.makedirs(folder, exist_ok=True)
+        return dst
+    return dst if os.path.isfile(dst) else path
+
 WIN_PAD = 2.5                         # giay: nong moi moc nghi sot ra hai ben de bat tron cau chu tren hinh (chu hien lau hon doan tieng bi sot)
 WIN_JOIN = 2.0                        # giay: hai cua so cach nhau it hon nay thi gop lam mot (do khoi dong lai ffmpeg)
 WIN_GAP = 3.0                         # giay: khoang SRT trong tu bay nhieu giay tro len cung duoc quet (du khong co trong bao cao)
@@ -245,7 +258,7 @@ def fill_missing(video, srt_path, opts=None, log=lambda s: None, progress=lambda
         log("Chỉ quét %d cửa sổ quanh các đoạn có tiếng mà chưa có chữ: tổng %.1f phút (video dài %.1f phút)." % (len(wins), sum(b - a for a, b in wins) / 60.0, dur / 60.0))
     elif p.get("fill_win"):                                        # chi quet quanh cac moc nghi sot trong bao cao + khoang trong lon cua SRT, thay vi ca video
         rpt = os.path.splitext(srt_path)[0] + REPORT_SUFFIX
-        sus = suspect_windows(rpt)
+        sus = suspect_windows(report_location(rpt))
         if sus is None:
             log("Không thấy báo cáo «%s» cạnh SRT → quét cả video." % os.path.basename(rpt))
         else:
@@ -295,18 +308,14 @@ def fill_missing(video, srt_path, opts=None, log=lambda s: None, progress=lambda
     if out_dir:
         dst, rp = os.path.join(out_dir, os.path.basename(dst)), os.path.join(out_dir, os.path.basename(rp))
     os.makedirs(os.path.dirname(os.path.abspath(dst)), exist_ok=True)
-    from . import drafts
-    dst, rp = drafts.create_workspace(dst, rp)
-    created_dst = not os.path.lexists(dst)
-    created_rp = not os.path.lexists(rp)
     srtio.write_srt(out, dst)
     secs = time.time() - t00
     try:
+        rp = report_location(rp, writing=True)
         with open(rp, "w", encoding="utf-8-sig", newline="") as f:
             f.write(report_text(os.path.basename(video), os.path.basename(srt_path), fills, review, stats_line, secs).replace("\n", "\r\n"))
     except OSError:
         rp = ""
-    drafts.register(dst, (rp if created_rp else "",), created=created_dst, input_source=srt_path)
     progress(100, "Xong")
     summary = "Đã bù %d câu vào %s; %d chỗ cần kiểm tra. SRT gốc giữ nguyên." % (len(fills), dst, len(review))
     log(summary)

@@ -6,7 +6,7 @@
 - Ban dich luon ghi ra TEP RIENG ('<ten> <nguon> dich xong.srt'), khong bao gio dong vao tep goc."""
 import hashlib, json, os, re, threading, time
 
-from . import apis, drafts, store, webchat
+from . import apis, store, webchat
 from . import sites as sitelib
 from .store import Cancelled, Fatal
 from .srtio import srt_block, compact_lines, has_cjk, write_srt
@@ -260,14 +260,10 @@ def _safe(name):
 
 def out_path(src_path, label, complete=True, out_dir=""):
     """'p1.srt' + 'gemini' -> 'p1 gemini dịch xong.srt' (hoac 'dịch dở' neu con dong chua dich) NAM CANH tep SRT goc. Khong bao gio trung tep goc."""
-    original = drafts.public_source(src_path)
-    base = original.stem
-    d = str(original.parent)            # LUON cung thu muc voi tep SRT goc (out_dir chi con de tuong thich, bi bo qua)
+    base = os.path.splitext(os.path.basename(src_path))[0]
+    d = os.path.dirname(os.path.abspath(src_path))            # LUON cung thu muc voi tep SRT goc (out_dir chi con de tuong thich, bi bo qua)
     if not os.access(d, os.W_OK):                              # thu muc goc chi doc (o dia khoa, Program Files...): moi phai chuyen cho khac
         d = os.path.join(store.DATA, "output")
-    final = drafts.final_candidate(src_path, d, complete=complete)
-    if final:
-        return final
     name = _safe("%s %s %s.srt" % (base, label, "dịch xong" if complete else "dịch dở"))
     p = os.path.join(d, name)
     try:
@@ -331,34 +327,23 @@ def save_output(entries, cache, src_path, label, out_dir="", path=None):
             if not had:
                 t = "%s %s" % (e["tag"], t)
         rows.append({"start": e["start"], "end": e["end"], "ts": e.get("ts"), "idx": e.get("idx"), "text": t, "keep_lines": keep})
-    managed = drafts.managed(src_path)
-    if managed and entries:
-        unfinished = set(leftover(entries, cache)["all"])
-        unfinished.update(e["n"] for e,r in zip(entries,rows) if has_cjk(r["text"]))
-        miss = max(miss,len(unfinished))
-    incomplete_ocr = managed and not entries
-    p = path or out_path(src_path, label, complete=(miss == 0 and not incomplete_ocr), out_dir=out_dir)
+    p = path or out_path(src_path, label, complete=(miss == 0), out_dir=out_dir)
     if same_file(p, src_path):
         raise Fatal("Không lưu đè lên tệp gốc: %s" % src_path)
     os.makedirs(os.path.dirname(os.path.abspath(p)), exist_ok=True)
-    created = not os.path.lexists(p)
     write_srt(rows, p)
-    if managed and not path and miss:
-        drafts.remember_partial(src_path, p, created)
-    if not path and not managed:
+    if not path:                                         # luu tu dong: con dong chua dich thi ghi rieng phan CON LAI ra mot tep (de dua AI khac / nap lai), het thi xoa tep do
         try:
             save_remaining(entries, cache, src_path, label, out_dir)
         except Exception as e:
             store.log("Không ghi được tệp phần còn lại: %s" % e)
-    if not path and not managed and miss == 0 and not incomplete_ocr:                           # da xong: bo ban 'dich do' cu cung ten (neu co)
+    if not path and miss == 0:                           # da xong: bo ban 'dich do' cu cung ten (neu co)
         old = out_path(src_path, label, complete=False, out_dir=out_dir)
         if old != p and os.path.exists(old) and not same_file(old, src_path):
             try:
                 os.remove(old)
             except Exception:
                 pass
-    if not path and managed and miss == 0 and not incomplete_ocr:
-        drafts.after_complete(src_path, p)
     return p, miss
 
 
