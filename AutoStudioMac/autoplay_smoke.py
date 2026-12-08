@@ -8,6 +8,7 @@ from types import SimpleNamespace
 
 from PIL import Image,ImageDraw,ImageFont,ImageGrab
 from app import App
+from tkinter import messagebox
 import edit_render as core
 import theme
 from autoplay import choices
@@ -24,6 +25,9 @@ def run(out):
                             {"name":"Cổ trang · tiếng Việt","text":"Dịch cổ trang."}])
         for method in ("auto_scan","refresh_projects","startup_tasks","auto_update_check"):
             setattr(App,method,lambda self:None)
+        def fail_dialog(title, detail, **kw):
+            raise RuntimeError(f"{title}: {detail}")
+        messagebox.showerror=fail_dialog
         app=App()
         try:
             app.lic_ok=lambda _:True
@@ -60,6 +64,15 @@ def run(out):
             p.ai_model.set("");p.prompt_name.set("Cổ trang · tiếng Việt");p.backdrop_w.set(10);p.load_preset()
             assert p.ai_model.get()=="gemini-2.5-flash" and p.prompt_name.get()=="Phim hiện đại"
             assert round(p.backdrop_w.get())==65 and p.fixed.get()
+            p.backdrop_pad.set(2);p.set_backdrop_padding(2)
+            assert not p.fixed.get() and p.recipe()["layout"]["caption"]["bg_pad"]==.02
+            a={"look":core.ROUND_WHITE_LOOK}
+            short0=core.caption_box(a,"Một câu",40,1000)[0]
+            long0=core.caption_box(a,"Một câu dài hơn",40,1000)[0]
+            a["bg_pad"]=.02
+            short1=core.caption_box(a,"Một câu",40,1000)[0]
+            long1=core.caption_box(a,"Một câu dài hơn",40,1000)[0]
+            assert short1-short0==long1-long0==40 and short1<long1
             assert isinstance(p.progressbar,theme.GradBar) and isinstance(p.width_slider,theme.SeekBar)
             assert p.cget("bg")==theme.BG and p.panel_scroll.cget("bg")==theme.PANEL
             assert len(p.tiles)==len(core.LOOKS)

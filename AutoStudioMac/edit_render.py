@@ -234,10 +234,19 @@ def backdrop_width(layer):
     return None
 
 
+def backdrop_padding(layer):
+    """Extra padding per side as a fraction of the frame, only for fit-to-text backgrounds."""
+    if backdrop_width(layer) is not None or not palette(layer.get("look"))[2]:
+        return 0.
+    return clamp(layer.get("bg_pad",0) or 0,0,.12)
+
+
 def caption_box(layer,content,size,frame_width=None):
     width,height=_caption_box(content,str(layer.get("font_file") or ""),str(layer.get("font") or "Arial"),size)
     fixed=backdrop_width(layer)
-    return (max(1,round(frame_width*fixed)) if frame_width is not None and fixed is not None else width),height
+    if frame_width is not None:
+        width=max(1,round(frame_width*fixed)) if fixed is not None else width+2*round(frame_width*backdrop_padding(layer))
+    return width,height
 
 
 def rounded_ass_path(w,h,r):
@@ -318,8 +327,9 @@ def wrapped_text(layer,w,h):
         if not custom_bg(layer):return content
         width=.90
     size=max(1,round(clamp(layer.get("size",.048),.01,.32)*h))
+    side=2*round(w*backdrop_padding(layer))
     return _wrapped_text(content,str(layer.get("font_file") or ""),str(layer.get("font") or "Arial"),
-                         size,max(1,round(w*width)-round(size*(.55 if fixed is not None else .24))))
+                         size,max(1,round(w*width)-round(size*(.55 if fixed is not None else .24))-side))
 
 
 def ass_colour(rgb,alpha="00"):

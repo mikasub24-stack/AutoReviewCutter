@@ -62,6 +62,7 @@ class Page(tk.Frame):
         self.selected = tk.StringVar(value="Phụ đề mới")
         self.rounding = tk.DoubleVar(value=55)
         self.backdrop_w = tk.DoubleVar(value=55)
+        self.backdrop_pad = tk.DoubleVar(value=0)
         self.logo_w = tk.DoubleVar(value=23)
         self.cover_strength = tk.DoubleVar(value=16)
         self.prompt_name = tk.StringVar()
@@ -115,7 +116,7 @@ class Page(tk.Frame):
         preview=tk.Frame(split,bg=theme.PANEL,highlightbackground=theme.PANEL_BORDER,highlightthickness=1)
         split.add(preview,minsize=270,stretch="always")
         preview_head=tk.Frame(preview,bg=theme.PANEL);preview_head.pack(fill="x",padx=12,pady=8)
-        self.label(preview_head,"KHUNG XEM",font=theme.FONTB,fg=theme.MINT).pack(side="left")
+        self.label(preview_head,"KHUNG XEM",font=theme.FONTB,fg=theme.ACCENT).pack(side="left")
         self.label(preview_head,"Kéo trực tiếp logo, chữ và vùng che",fg=theme.MUTED).pack(side="right")
         self.canvas = tk.Canvas(preview,width=405,height=230,bg=theme.INPUT,highlightthickness=0,bd=0)
         self.canvas.pack(fill="both",expand=True,padx=1,pady=(0,1))
@@ -127,7 +128,7 @@ class Page(tk.Frame):
         def section(title):
             if panel.winfo_children():
                 theme.separator(panel,pady=(7,4))
-            self.label(panel,title,fg=theme.MINT,font=theme.FONTB).pack(anchor="w",pady=(4,5),padx=3)
+            self.label(panel,title,fg=theme.ACCENT,font=theme.FONTB).pack(anchor="w",pady=(4,5),padx=3)
         def row(label, control):
             line=tk.Frame(panel,bg=theme.PANEL);line.pack(fill="x",pady=2,padx=3)
             self.label(line,label,width=13,anchor="w",fg=theme.MUTED).pack(side="left")
@@ -173,6 +174,7 @@ class Page(tk.Frame):
         self.look_tiles(panel)
         toggle("Nền rộng cố định",self.fixed)
         self.round_slider=row("Bo góc nền",lambda f:slider(f,self.rounding,0,100,lambda _:self.paint(),"%"))
+        self.pad_slider=row("Đệm hai bên",lambda f:slider(f,self.backdrop_pad,0,12,self.set_backdrop_padding,"%"))
         self.width_slider=row("Rộng nền chữ",lambda f:slider(f,self.backdrop_w,6,100,self.set_backdrop_width,"%"))
         self.logo_slider=row("Cỡ logo",lambda f:slider(f,self.logo_w,2,100,lambda _:self.paint(),"%"))
         toggle("Che mờ sub cứng",self.mask_on)
@@ -252,6 +254,10 @@ class Page(tk.Frame):
     def set_backdrop_width(self,value):
         self.layout["caption"]["fixed_width"]=max(.06,min(1,float(value)/100))
         if not self.fixed.get():self.fixed.set(True)
+        self.paint()
+
+    def set_backdrop_padding(self,value):
+        if self.fixed.get():self.fixed.set(False)
         self.paint()
 
     def on_wheel(self,event):
@@ -374,6 +380,7 @@ class Page(tk.Frame):
         family=self.font_name.get() or "Be Vietnam Pro"
         cap.update(font=family,font_file=choices.font_token(family,core.bundled_fonts()))
         cap["bg_width"]=cap.setdefault("fixed_width",.55) if self.fixed.get() else None
+        cap["bg_pad"]=self.backdrop_pad.get()/100
         fs=max(6,round(h*cap["size"]))
         font=core._wrap_face(str(cap.get("font_file") or ""),str(cap.get("font") or "Arial"),fs)
         cw,ch=core.caption_box(cap,SAMPLE,fs,w)
@@ -601,6 +608,7 @@ class Page(tk.Frame):
         self.fill.set(p["fill"]);self.review.set(p["review"]);self.mask_on.set(p["layout"].get("mask_on",False))
         cap=self.layout["caption"]
         self.backdrop_w.set(100*float(cap.get("bg_width") or cap.get("fixed_width") or .55))
+        self.backdrop_pad.set(100*float(cap.get("bg_pad") or 0))
         self.fixed.set(cap.get("bg_width") is not None);self.rounding.set(cap.get("bg_round",55))
         if self.layout["logo"]:self.logo_w.set(self.layout["logo"]["w"]*100)
         self.selected.set("Phụ đề mới");self.caption.set(cap.get("look",core.ROUND_WHITE_LOOK))
