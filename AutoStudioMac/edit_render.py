@@ -184,7 +184,8 @@ def has_anim(o):
 SIZES = {"1920 × 1080": (1920,1080), "1080 × 1920": (1080,1920), "1080 × 1080": (1080,1080), "1280 × 720": (1280,720)}
 LOOKS = ("Viền đen", "Bóng đổ", "Nền tối", "Vàng nổi", "Chữ thường",
          "Đỏ · viền trắng", "Cam · viền trắng", "Xanh · viền trắng", "Lục · viền đen",
-         "Trắng · nền tím", "Đen · nền vàng", "Trắng · nền đỏ")
+         "Trắng · nền tím", "Đen · nền vàng", "Trắng · nền đỏ", "Đen · nền trắng")
+ROUND_WHITE_LOOK = LOOKS[-1]
 PLAIN_LOOK = LOOKS[4]        # "Chữ thường": chu trang nguyen, khong vien / bong / nen -> kieu mac dinh cua chu them tay
 BUNDLED_FONTS = {"Bangers":"Bangers-Regular.ttf","Be Vietnam Pro":"bevietnampro.ttf","Anton":"anton.ttf",
                  "Montserrat":"montserrat.ttf","Lato":"lato.ttf","Open Sans":"opensans.ttf","Barlow":"barlow.ttf",
@@ -198,9 +199,50 @@ PALETTES = (
     ("#ff881e","#ffffff",None,False),("#24aaff","#ffffff",None,False),
     ("#26e67a","#07110b",None,False),("#ffffff",None,"#743ee0",False),
     ("#151515",None,"#ffda34",False),("#ffffff",None,"#db2751",False),
+    ("#000000",None,"#ffffff",False),
 )
 def palette(name):
     return PALETTES[LOOKS.index(name)] if name in LOOKS else PALETTES[0]
+
+def bg_round(layer):
+    return round(clamp(layer.get("bg_round",55 if layer.get("look")==ROUND_WHITE_LOOK else 0),0,100))
+
+
+def custom_bg(layer):
+    return bool(palette(layer.get("look"))[2] and
+                ("bg_round" in layer or layer.get("look")==ROUND_WHITE_LOOK))
+
+
+def box_radius(width,height,percent):
+    return max(0,min(width,height)*clamp(percent,0,100)/200)
+
+
+@lru_cache(maxsize=1024)
+def _caption_box(content, token, family, size):
+    face=_wrap_face(token,family,size)
+    lines=content.split("\n")
+    ascent,descent=face.getmetrics()
+    width=max(1,math.ceil(max((face.getlength(line) for line in lines),default=0)+.55*size))
+    height=max(1,math.ceil((ascent+descent)*max(1,len(lines))+.12*size))
+    return width,height
+
+
+def caption_box(layer,content,size):
+    return _caption_box(content,str(layer.get("font_file") or ""),str(layer.get("font") or "Arial"),size)
+
+
+def rounded_ass_path(w,h,r):
+    """ASS vector path. Cubic control points approximate circular corners."""
+    if r<=0:
+        return f"m 0 0 l {w} 0 {w} {h} 0 {h} 0 0"
+    # ASS's coordinates are integers; 0.55228 is the quarter-circle Bézier factor.
+    k=r*.55228475
+    points=[(r,0),(w-r,0),(w-r+k,0),(w,r-k),(w,r),(w,h-r),
+            (w,h-r+k),(w-r+k,h),(w-r,h),(r,h),
+            (r-k,h),(0,h-r+k),(0,h-r),(0,r),(0,r-k),(r-k,0),(r,0)]
+    pt=lambda i:f"{round(points[i][0])} {round(points[i][1])}"
+    return "m "+pt(0)+" l "+pt(1)+" b "+" ".join(pt(i) for i in (2,3,4))+" l "+pt(5)+" b "+" ".join(pt(i) for i in (6,7,8))+" l "+pt(9)+" b "+" ".join(pt(i) for i in (10,11,12))+" l "+pt(13)+" b "+" ".join(pt(i) for i in (14,15,16))
+
 
 def bundled_fonts():
     folder=Path(__file__).resolve().parent/"edit_assets"
@@ -260,7 +302,9 @@ def wrapped_text(layer,w,h):
     """Shared explicit line breaks for preview and ASS export; source text is unchanged."""
     content=str(layer.get("text",""))
     width=wrap_width(layer)
-    if width is None:return content
+    if width is None:
+        if not custom_bg(layer):return content
+        width=.90
     size=max(1,round(clamp(layer.get("size",.048),.01,.32)*h))
     return _wrapped_text(content,str(layer.get("font_file") or ""),str(layer.get("font") or "Arial"),
                          size,max(1,round(w*width)-round(size*.24)))
@@ -346,17 +390,28 @@ Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour,
         if o.get("kind")!="text" or not str(o.get("text","")).strip(): continue
         font=re.sub(r"[,\r\n]", " ",str(o.get("font","Arial")))[:100]
         look=o.get("look",LOOKS[0]); i=LOOKS.index(look) if look in LOOKS else 0
-        key=font,i
+        vector=custom_bg(o)
+        key=font,i,vector
         if key not in styles: styles[key]=f"L{len(styles)}"
         size=round(clamp(o.get("size",.048),.01,.32)*h)
         x=round(clamp(o.get("x",.5),*TEXT_CENTER)*w); y=round(clamp(o.get("y",.87),*TEXT_CENTER)*h)      # chu keo ra sat / ra ngoai mep khung nhu CapCut (phan ra ngoai bi cat)
         st=clamp(o.get("start",0),0,1e7); en=clamp(o.get("end",st),st+.01,1e7+1)
         tags=text_tags(o,x,y,size,w,h,st,en,ass_alphas(o,0x55 if PALETTES[i][3] else 0))
-        if wrap_width(o) is not None:tags+=r"{\q2}"  # line breaks computed by the same code as the preview
-        events.append(f"Dialogue: 0,{timestamp(st)},{timestamp(en)},{styles[key]},,0,0,0,,{tags}{safe_ass(wrapped_text(o,w,h))}")
+        if wrap_width(o) is not None or vector:tags+=r"{\q2}"
+        caption=wrapped_text(o,w,h)
+        times=f"{timestamp(st)},{timestamp(en)},{styles[key]},,0,0,0,,"
+        if vector:
+            bw,bh=caption_box(o,caption,size)
+            bg=PALETTES[i][2]
+            path=rounded_ass_path(bw,bh,box_radius(bw,bh,bg_round(o)))
+            rgb=ass_colour(bg)[4:].upper()
+            vector_tags=r"{\bord0\shad0\1c&H%s&\p1}"%rgb
+            events.append(f"Dialogue: 0,{times}{tags}{vector_tags}{path}")
+        events.append(f"Dialogue: {int(vector)},{times}{tags}{safe_ass(caption)}")
     # generate headers after gathering style keys
-    for (font,i),name in styles.items():
+    for (font,i,vector),name in styles.items():
         fg,stroke,bg,has_shadow=PALETTES[i]
+        if vector:bg=None
         fill=ass_colour(fg);back=ass_colour("#000000","55" if has_shadow else "00")
         border,outline,shadow=(3 if bg else 1,7 if bg else (3 if stroke else 0),5 if has_shadow else 0)
         outcolour=ass_colour(bg or stroke)
@@ -520,7 +575,7 @@ def place_on_blur(layers, targets=None):
 
 
 SHARED_STYLE = ("font", "font_file", "anim_in", "anim_loop", "anim_out")
-LINKED_STYLE = SHARED_STYLE + ("size", "look")      # «Liên kết» bat: doi them co chu / kieu chu o mot dong thi ca bai doi theo
+LINKED_STYLE = SHARED_STYLE + ("size", "look", "bg_round")      # «Liên kết» bat: doi them co chu / kieu chu o mot dong thi ca bai doi theo
 
 
 def is_sub_line(l):

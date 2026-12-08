@@ -72,12 +72,22 @@ TINY_PX=2.6          # hop hep hon nay ve gop thanh dai (nhanh, giong CapCut khi
 PLAY_SPAN=90.        # giay tieng tron moi lan (tron nhanh ~2-3 giay du dat vach o dau hay cuoi video dai); het doan thi tu tron doan ke tiep
 PLAY_AHEAD=14.       # bat dau tron doan ke tiep truoc khi het doan hien tai chung nay giay
 
+def _toggle_horizontal(clips):
+    """A mix of flipped and unflipped clips becomes uniformly flipped."""
+    turn_on=any("h" not in str(c.get("flip") or "") for c in clips)
+    for c in clips:
+        flags=("h" if turn_on else "")+("v" if "v" in str(c.get("flip") or "") else "")
+        if flags:c["flip"]=flags
+        else:c.pop("flip",None)
+    return turn_on
+
+
 class Page(tk.Frame):
     play_start=None;_ctab=None;_streams=None;_stream_off=False;_stream_last=None;rendering=False;_lock_until=0.;_export_jobs=1;_group_selection=frozenset();_marquee_rect=None        # mac dinh (Tk that bao loi khi doc thuoc tinh chua co)
     JUMP_FRAMES=10                       # ← / → (khong Shift): nhay bay nhieu khung, mac dinh 10 nhu CapCut (Cai dat > Chinh sua > "Tien hoac lui nhieu khung hinh"); Shift + ← / → = nhich dung 1 khung
     JUMP_MAX=600
     AUTOSAVE_MS=8000                     # tu luu ban dung moi 8 giay (chi ghi khi co thay doi) - thoat app / sap nguon / dang xuat van khong mat ban dung
-    SLIDERS={"opacity":(10,100,"%d%%"),"strength":(1,35,"%d")}       # Độ mờ lớp / độ mờ che mờ: thanh kéo thay cho ô gõ số (lo, hi, định dạng chữ hiện bên trái)
+    SLIDERS={"opacity":(10,100,"%d%%"),"strength":(1,35,"%d"),"bg_round":(0,100,"%d%%")}       # Độ mờ lớp / độ mờ che mờ: thanh kéo thay cho ô gõ số (lo, hi, định dạng chữ hiện bên trái)
     def __init__(self,parent,app):
         super().__init__(parent,bg=BG)
         self.app=app; self.src_path=None; self.p={"clips":[],"audio":[],"layers":[],"size":next(iter(core.SIZES)),"fps":30,"source_gain":.25}
@@ -91,7 +101,7 @@ class Page(tk.Frame):
         self.res=tk.StringVar(value=self.p["size"])
         self.fps=tk.StringVar(value="30")
         self.scale=tk.DoubleVar(value=0)
-        self.fields={n:tk.StringVar() for n in ("text","font","look","start","end","speed","gain","semitones","voice_fx","size","opacity","strength","anim_in","anim_loop","anim_out")}
+        self.fields={n:tk.StringVar() for n in ("text","font","look","start","end","speed","gain","semitones","voice_fx","size","opacity","strength","bg_round","anim_in","anim_loop","anim_out")}
         self.pitch=tk.BooleanVar()
         T.setup_style(self)
         style=ttk.Style(self)
@@ -290,7 +300,7 @@ class Page(tk.Frame):
         SECOND={v[0] for v in PAIRS.values()}
         self.pair_halves={}
         self.slide_vars={}
-        for name,caption in (("text","Nội dung"),("font","Font chữ"),("size","Cỡ chữ (%)"),("start",""),("end",""),("opacity","Độ mờ"),("speed",""),("gain",""),("semitones","Cao độ (nửa cung)"),("voice_fx","Bộ lọc giọng"),("strength","Độ mờ"),
+        for name,caption in (("text","Nội dung"),("font","Font chữ"),("size","Cỡ chữ (%)"),("start",""),("end",""),("opacity","Độ mờ"),("bg_round","Bo góc nền"),("speed",""),("gain",""),("semitones","Cao độ (nửa cung)"),("voice_fx","Bộ lọc giọng"),("strength","Độ mờ"),
                              ("anim_in","Hiệu ứng vào"),("anim_loop","Hiệu ứng lặp"),("anim_out","Hiệu ứng ra")):
             if name in SECOND:continue
             r=tk.Frame(pane,bg=PANEL); r.pack(fill="x",padx=10,pady=2)
@@ -336,7 +346,8 @@ class Page(tk.Frame):
         self.tiles=[]
         for i,look in enumerate(core.LOOKS):
             tile=tk.Canvas(tilegrid,height=29,width=29,bg=PANEL,highlightthickness=0,bd=0,cursor="hand2",takefocus=True)
-            tile.grid(row=i//6,column=i%6,padx=2,pady=2,sticky="ew")
+            tile.grid(row=i//6,column=i%6,padx=2,pady=2,sticky="ew",
+                      columnspan=6 if look==core.ROUND_WHITE_LOOK else 1)
             tilegrid.grid_columnconfigure(i%6,weight=1)
             tile.bind("<Configure>",lambda e:self.draw_tiles())
             tile.bind("<Button-1>",lambda e,k=look:self.choose_preset(k))
@@ -454,8 +465,10 @@ class Page(tk.Frame):
             c.delete("all")
             w=max(27,c.winfo_width());h=max(27,c.winfo_height())
             fg,outline,bg,shadow=core.palette(look)
-            c.create_rectangle(1,1,w-1,h-1,fill=bg or T.SOFT_B,outline=T.ACCENT_H if look==current else T.BORDER_HI,width=2 if look==current else 1)
-            kwargs=dict(text="Aa",font=(UI,11,"bold"))
+            edge=T.ACCENT_H if look==current else T.BORDER_HI
+            if look==core.ROUND_WHITE_LOOK:T.rrect(c,1,1,w-1,h-1,7,fill=bg,outline=edge,width=2 if look==current else 1)
+            else:c.create_rectangle(1,1,w-1,h-1,fill=bg or T.SOFT_B,outline=edge,width=2 if look==current else 1)
+            kwargs=dict(text=look if look==core.ROUND_WHITE_LOOK else "Aa",font=(UI,10 if look==core.ROUND_WHITE_LOOK else 11,"bold"))
             if shadow:c.create_text(w/2+1.4,h/2+1.4,fill="#080910",**kwargs)
             if outline:
                 for dx,dy in ((-1,0),(1,0),(0,-1),(0,1)):
@@ -469,17 +482,20 @@ class Page(tk.Frame):
             self.checkpoint()
             o["look"]=look
         self.fields["look"].set(look)
-        self.show_preset_name();self.draw_tiles();self.draw()
+        self.inspect();self.draw()
         return "break"
     def preset_all(self):
         if self._export_lock():return
         o=self.current()
         if not o or o.get("kind")!="text":return
         look=o.get("look",core.LOOKS[0])
-        changes=[x for x in self.p["layers"] if x["kind"]=="text" and x.get("look")!=look]
+        changes=[x for x in self.p["layers"] if x["kind"]=="text" and (x.get("look")!=look or x.get("bg_round")!=o.get("bg_round"))]
         if not changes:return
         self.checkpoint()
-        for x in changes:x["look"]=look
+        for x in changes:
+            x["look"]=look
+            if "bg_round" in o:x["bg_round"]=o["bg_round"]
+            else:x.pop("bg_round",None)
         self.refresh()
         self.message.set(f"Đã áp kiểu {look} cho cả bài; giữ font, vị trí và thời lượng từng câu.")
     def draw_media(self):
@@ -1048,6 +1064,8 @@ class Page(tk.Frame):
             "text":{"text","font","size","start","end","opacity","anim_in","anim_loop","anim_out"},
             "image":{"start","end","opacity","anim_in","anim_loop","anim_out"},"video":{"start","end","opacity","gain"},"blur":{"start","end","strength"},
             "audio":{"start","end","speed","gain","semitones","voice_fx"}}.get(data.get("kind"),set())
+        if data.get("kind")=="text" and core.palette(data.get("look"))[2]:
+            allowed.add("bg_round")
         for k,r in self.inspect_rows.items():
             if k in allowed:r.pack(fill="x",padx=7,pady=(1,2),before=self.rows_end)
             else:r.pack_forget()
@@ -1088,7 +1106,8 @@ class Page(tk.Frame):
         self._filling=True
         try:
             for key,var in self.slide_vars.items():
-                var.set(round(core.opacity(data)*100) if key=="opacity" else core.clamp(data.get("strength",16),1,35))
+                var.set(round(core.opacity(data)*100) if key=="opacity" else
+                        core.bg_round(data) if key=="bg_round" else core.clamp(data.get("strength",16),1,35))
         finally:self._filling=False
         self.show_preset_name();self.draw_tiles()
     def slider_live(self,name):
@@ -1105,12 +1124,18 @@ class Page(tk.Frame):
         except (KeyError,ValueError,tk.TclError):return
         if name=="opacity":
             if o.get("kind") not in ("text","image","video") or value==round(core.opacity(o)*100):return
+        elif name=="bg_round":
+            if o.get("kind")!="text" or not core.palette(o.get("look"))[2] or value==core.bg_round(o):return
         elif o.get("kind")!="blur" or value==int(o.get("strength",16)):return
         if not self.__dict__.get("_slide_undo"):
             self.checkpoint();self._slide_undo=True
         if name=="opacity":
             if value>=100:o.pop("opacity",None)
             else:o["opacity"]=round(value/100,3)
+        elif name=="bg_round":
+            o["bg_round"]=value
+            if getattr(self,"snap_link",True):
+                core.share_sub_style(self.p["layers"],o,["bg_round"],core.LINKED_STYLE)
         else:o["strength"]=value
         self.fields[name].set(str(value))
         self.draw(request=False)
@@ -1324,6 +1349,21 @@ class Page(tk.Frame):
         """Lat ngang (soi guong) clip tren hang Video: clip dang chon, khong chon thi clip o vach phat. Bam lan nua de tra lai. Ap dung ca luc xem lan luc xuat."""
         if self._export_lock():return "break"
         self.on_hide()
+        group=getattr(self,"_group_selection",frozenset())
+        if len(group)>1:
+            if TLm.lane_state(self.p,0).get("lock"):
+                self.message.set("Hàng «Video» đang khóa. Mở khóa trước khi lật.");return "break"
+            q=self.p["clips"]
+            picked=[q[i] for kind,i in sorted(group) if kind=="clips" and 0<=i<len(q) and not q[i].get("gap")]
+            if not picked:
+                self.message.set("Cụm đang chọn không có đoạn nào trên hàng Video.");return "break"
+            self.checkpoint()
+            turn_on=_toggle_horizontal(picked)
+            self._group_selection=group
+            self._fcache={};self.frame_key=None
+            self.refresh();self.timeline.focus_set()
+            self.message.set(("Đã lật ngang" if turn_on else "Đã bỏ lật ngang")+f" {len(picked)} đoạn đã chọn.")
+            return "break"
         if self.sel and self.sel[0]!="clips":
             self.message.set("Nút lật áp dụng cho clip trên hàng «Video»: bấm chọn một clip ở hàng Video (hoặc đặt vạch phát lên clip) rồi lật.");return "break"
         if TLm.lane_state(self.p,0).get("lock"):
@@ -1351,13 +1391,8 @@ class Page(tk.Frame):
             self.message.set("Chưa có clip trên hàng Video để lật.")
             return "break"
         self.on_hide()
-        turn_on=any("h" not in str(c.get("flip") or "") for c in clips)
         self.checkpoint()
-        for c in clips:
-            # Keep a vertical flip if present. Mixed state becomes all horizontal, not inverted.
-            flags=("h" if turn_on else "")+("v" if "v" in str(c.get("flip") or "") else "")
-            if flags:c["flip"]=flags
-            else:c.pop("flip",None)
+        turn_on=_toggle_horizontal(clips)
         self._fcache={};self.frame_key=None
         self.refresh();self.timeline.focus_set()
         self.message.set(("Đã lật ngang" if turn_on else "Đã bỏ lật ngang")+
@@ -1965,17 +2000,21 @@ class Page(tk.Frame):
                 return (xx-ww*w/2,bb[1],xx+ww*w/2,bb[3]) if ww is not None else bb
             fg,outline,bg,shadow=core.palette(layer.get("look"))
             token=layer.get("font_file")
-            if token:
+            custom_box=core.custom_bg(layer)
+            if token or custom_box:
                 try:
-                    face=ImageFont.truetype(str(core.resolve_font(token)),size)
+                    face=core._wrap_face(str(token or ""),str(layer["font"]),size) if custom_box else ImageFont.truetype(str(core.resolve_font(token)),size)
                     test=ImageDraw.Draw(Image.new("RGBA",(1,1)))
                     sw=2 if outline else 0
                     l,t,r,b=test.multiline_textbbox((0,0),caption,font=face,align="center",stroke_width=sw)
-                    tile=Image.new("RGBA",(max(1,r-l+14),max(1,b-t+12)))
+                    tw,th=core.caption_box(layer,caption,size) if custom_box else (max(1,r-l+14),max(1,b-t+12))
+                    tile=Image.new("RGBA",(tw,th))
                     g=ImageDraw.Draw(tile)
-                    if bg:g.rounded_rectangle((0,0,tile.width-1,tile.height-1),radius=3,fill=bg)
-                    if shadow:g.multiline_text((9-l,8-t),caption,font=face,align="center",fill="#080910")
-                    g.multiline_text((7-l,6-t),caption,font=face,align="center",fill=fg,stroke_width=sw,stroke_fill=outline)
+                    radius=core.box_radius(tw,th,core.bg_round(layer)) if custom_box else 3
+                    if bg:g.rounded_rectangle((0,0,tw-1,th-1),radius=radius,fill=bg)
+                    ox,oy=(tw-(r-l))/2-l,(th-(b-t))/2-t
+                    if shadow:g.multiline_text((ox+2,oy+2),caption,font=face,align="center",fill="#080910")
+                    g.multiline_text((ox,oy),caption,font=face,align="center",fill=fg,stroke_width=sw,stroke_fill=outline)
                     op=core.opacity(layer)
                     if op<1:tile.putalpha(tile.getchannel("A").point(lambda v,op=op:int(v*op)))
                     pic=ImageTk.PhotoImage(tile);self.caption_photos.append(pic)
@@ -2009,6 +2048,11 @@ class Page(tk.Frame):
         for rx0,ry0,rx1,ry1 in ((-9,-9,x+w+4000,y),(-9,y+h,x+w+4000,y+h+4000),(-9,y,x,y+h),(x+w,y,x+w+4000,y+h)):      # chu keo ra ngoai khung bi cat o mep khung (xuat video cung cat), khung chon ben duoi van ve het
             c.create_rectangle(rx0,ry0,rx1,ry1,fill=INPUT,outline="")
         self.boxes=boxes
+        if self.sel and self.sel[0]=="clips" and not core.lane_flag(self.p,0,"hide"):
+            starts,_,_=self._clip_table()
+            i=bisect.bisect_right(starts,self.t)-1
+            if i>=0 and i==self.sel[1] and not self.p["clips"][i].get("gap"):
+                c.create_rectangle(x,y,x+w,y+h,outline="#ffffff",width=1)
         for o in self.suggestions:
             if o["start"]<=self.t<o["end"]:
                 a,b,ww,hh=core.rect(o,w,h)
@@ -2300,7 +2344,7 @@ class Page(tk.Frame):
                     zone=TLm.hit_zone(e.x,x,x2)
                     if zone=="right" and not has_end:zone="move"      # mep phai nam ngoai man hinh: khong keo mep
                     self.drag=("timeline",e.x,e.y,copy.copy(o),zone,TLm.snap_points(self.p,self.t,exclude=key,main=self.snap_auto,auto=self.snap_auto))
-                    self.t=o["start"] if zone!="right" else o["end"];self.scale.set(self.t)
+                    # Selection alone must not seek, including audio, captions and overlays.
                 else:
                     # Clip click only selects. Store the grab offset for drag; the ruler still seeks.
                     if len(self.p["clips"])>1:
@@ -2467,7 +2511,13 @@ class Page(tk.Frame):
                     group=core.linked_subs(self.p["layers"],self.p["layers"][j])
                     if len(group)>1:self._link=[(l,l.get("x",core.SUB_X),l.get("y",core.SUB_Y),l.get("size",.048)) for l in group if l is not self.p["layers"][j]]
                 self.draw();return
-        if group or (self.sel and self.sel[0]=="layers"):           # bam vao cho trong tren man xem: bo chon lop (khung chon bien mat), nhu CapCut
+        x,y,w,h=self.geom()
+        if x<=e.x<x+w and y<=e.y<y+h and not core.lane_flag(self.p,0,"hide"):
+            i=self._clip_index_at(self.t)
+            if i>=0:
+                if self._locked(("clips",i)):return
+                self.sel=("clips",i);self.inspect();self.draw_timeline();self.draw();return
+        if group or self.sel:
             self.sel=None;self.inspect();self.draw_timeline();self.draw()
     def _corner_hit(self,px,py,box,selected):
         """Bam trung nut o goc khung chon -> (sx, sy) = huong goc (-1 trai/tren, +1 phai/duoi), khong thi False. Goc duoi-phai luon la nut doi kich thuoc; ba goc con lai chi khi lop dang duoc chon va khung du lon de van con cho keo di chuyen."""

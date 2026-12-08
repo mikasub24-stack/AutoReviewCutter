@@ -2862,7 +2862,7 @@ if __name__ == "__main__":
             assert abs(float(root.cfg["rate"]) - 1.17) < 1e-9
             root.show_tab("edit")
             root.update_idletasks()
-            assert root.tab == "edit" and len(root.views["edit"].page.tiles) == 12
+            assert root.tab == "edit" and len(root.views["edit"].page.tiles) == 13
             fixture = os.environ.get("AUTOSTUDIO_SMOKE_LOCAL_VIDEO")
             if fixture:
                 assert os.path.isfile(fixture)

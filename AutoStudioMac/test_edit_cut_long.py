@@ -37,6 +37,17 @@ class LongCut(TestCase):
         Page.t_press(p,NS(x=TL_X+45,y=10,state=0))
         p._scrub_to.assert_called_once_with(TL_X+45)
 
+    def test_audio_subtitle_and_overlay_selection_keep_playhead(self):
+        for kind,i in (("audio",0),("layers",0),("layers",1)):
+            p=self.page(2)
+            p.p["layers"].append(dict(kind="image",start=1.,end=3.))
+            p.tboxes=[((kind,i),TL_X+30,50,TL_X+60,70,True)]
+            p.t=1.5
+            Page.t_press(p,NS(x=TL_X+45,y=60,state=0))
+            self.assertEqual(p.sel,(kind,i))
+            self.assertEqual(p.t,1.5)
+            p.scale.set.assert_not_called()
+
     def test_three_cut_commands_work_above_100_clips(self):
         for mode,expected in (("split",4326),("head",4325),("tail",4325)):
             with self.subTest(mode=mode):

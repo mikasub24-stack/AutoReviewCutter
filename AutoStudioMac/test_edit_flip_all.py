@@ -44,3 +44,17 @@ class FlipTimeline(TestCase):
         p._export_lock.return_value=True
         Page.flip_all_video(p)
         self.assertEqual(p.p,original);p.checkpoint.assert_not_called()
+
+    def test_f_only_affects_selected_video_clips_in_mixed_group(self):
+        p=self.page();p.sel=None
+        group=frozenset({("clips",0),("clips",10),("layers",0),("audio",0)})
+        p._group_selection=group
+        before=deepcopy(p.p)
+        Page.flip_clip(p)
+        self.assertEqual(p.p["clips"][0]["flip"],"h")
+        self.assertEqual(p.p["clips"][10]["flip"],"hv")
+        self.assertEqual(p.p["clips"][1],before["clips"][1])
+        self.assertEqual(p.p["layers"],before["layers"])
+        self.assertEqual(p.p["audio"],before["audio"])
+        self.assertEqual(p._group_selection,group)
+        p.checkpoint.assert_called_once()

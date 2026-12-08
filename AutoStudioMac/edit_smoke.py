@@ -65,7 +65,7 @@ def main(target):
         page.zoom_timeline(1.35)
         assert page.tzoom>1
         page.reset_timeline();root.update()
-        assert len(page.tiles)==12
+        assert len(page.tiles)==len(ec.LOOKS)
         assert len(page.dock.panes())==2 and len(page.sides.panes())==3
         before=page.preview.winfo_width(); x,_=page.sides.sash_coord(0)
         page.sides.sash_place(0,x+30,0);root.update()
@@ -245,6 +245,15 @@ def main(target):
             u0=len(page.undo);w_=bar.winfo_width();bar.event_generate("<Button-1>",x=int(w_*.55),y=12);bar.event_generate("<B1-Motion>",x=int(w_*.75),y=12);root.update()
             assert page.p["layers"][-1].get("opacity",1)<.95 and len(page.undo)==u0+1,(page.p["layers"][-1].get("opacity"),len(page.undo)-u0)
             bar.event_generate("<ButtonRelease-1>",x=int(w_*.75),y=12);root.update();page.do_undo();root.update();assert "opacity" not in page.p["layers"][-1],"Ctrl+Z thanh keo"
+            page.remove();root.update()
+            page.layer("text",dict(text="Nền trắng bo góc",font="Be Vietnam Pro",font_file="@Be Vietnam Pro",look=ec.PLAIN_LOOK,x=.5,y=.8,size=.06),length=3.)
+            page.choose_preset(ec.ROUND_WHITE_LOOK);root.update()
+            assert page.inspect_rows["bg_round"].winfo_ismapped()
+            r0=len(page.undo)
+            page.slide_vars["bg_round"].set(85);root.update()
+            assert page.current()["bg_round"]==85 and len(page.undo)==r0+1
+            page.slider_done("bg_round");root.update()
+            shot(root,dst.with_name("Edit-caption-round.png"))
             page.remove();root.update()
             page.reset_timeline();root.update()
             page.draw_timeline();root.update()

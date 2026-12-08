@@ -41,7 +41,9 @@ def self_cmd(args=()):
 # Lich su phien ban (moi nhat truoc). Hien trong hop thoai 'Có gì mới' va ghi vao README.
 CHANGELOG = [
     ("2.6.2", [
-        "Edit: nút Lật cả video lật ngang cùng lúc toàn bộ các clip trên hàng Video, giữ nguyên chữ, logo và vùng che. F vẫn lật một đoạn.",
+        "Edit: chọn giọng, phụ đề hoặc lớp phủ trên timeline không làm nhảy vạch phát.",
+        "Edit: phụ đề có kiểu Đen · nền trắng và thanh kéo Bo góc nền. Hiệu ứng dùng được cả lúc xem và lúc xuất.",
+        "Edit: nút Lật cả video lật ngang cùng lúc toàn bộ các clip trên hàng Video, giữ nguyên chữ, logo và vùng che. F lật đoạn hoặc cụm video đang chọn.",
         "Lấy sub → Bù câu thiếu: giữ nguyên SRT gốc, chỉ thêm một SRT đã bù cạnh video. Báo cáo mới nằm trong thư mục Báo cáo bù phụ đề. Không tự dịch và không thay đổi tab Dịch phụ đề.",
     ]),
     ("2.6.0", [
