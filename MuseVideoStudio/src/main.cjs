@@ -1248,7 +1248,7 @@ function pruneWildStories(){
 async function writeWildNotes(storyId,meta){
   const draft=await readWildDraft(storyId);
   if(!draft?.bible||!Array.isArray(draft.scenes))return;
-  const config=wildPlan.options({genre:meta.genre,topic:meta.topic,signature:meta.signature,story:meta.story,pace:meta.pace,minutes:meta.minutes,lang:meta.lang,aspect:meta.aspect});
+  const config=wildPlan.options({genre:meta.genre,topic:meta.topic,signature:meta.signature,story:meta.story,pace:meta.pace,minutes:meta.minutes,lang:meta.lang,aspect:meta.aspect,international:meta.international===true});
   const text=wildPlan.notesText(config,draft.bible,wildPlan.assemble(draft.bible,draft.scenes),{builtAt:new Date().toLocaleString('vi-VN')});
   await fs.writeFile(path.join(wildFolder(settings.output,storyId),'ghi-chu-dang-video.txt'),text,'utf8').catch(()=>{});
 }
@@ -1259,6 +1259,8 @@ const toonVolume=v=>{const n=Number(v);return Number.isFinite(n)?Math.min(1,Math
 async function buildToonStory(storyId,meta,clips){
   const draft=await readWildDraft(storyId);
   const fxOf=new Map((draft?.scenes||[]).map(s=>[Number(s.number),Array.isArray(s.fx)?s.fx:[]]));
+  const captionOf=new Map((draft?.scenes||[]).map(s=>[Number(s.number),s.caption]));
+  if(meta.international&&(!draft?.final||draft.scenes.length!==clips.length||clips.some((j,i)=>Number(j.number)!==i+1||!captionOf.has(i+1))))throw Error('Bản quốc tế chưa đủ cảnh hoặc chưa có phụ đề đúng cảnh. Chưa ghép MP4.');
   const folder=wildFolder(settings.output,storyId),packDir=path.join(folder,'AmThanh');
   await fs.mkdir(packDir,{recursive:true});
   const readme=path.join(packDir,'DOC-TOI.txt');
@@ -1266,12 +1268,12 @@ async function buildToonStory(storyId,meta,clips){
   toonController=new AbortController();
   try{
     const done=await toonRender.assembleToon({
-      scenes:clips.map(j=>({clip:j.output,number:j.number,fx:fxOf.get(Number(j.number))||[]})),
+      scenes:clips.map(j=>({clip:j.output,number:j.number,fx:fxOf.get(Number(j.number))||[],caption:captionOf.get(Number(j.number))})),englishCaptions:meta.international===true,
       dir:folder,name:meta.name||storyId,ffmpeg:settings.ffmpeg,aspect:meta.aspect,clipSound:meta.clipSound||'mid',laugh:meta.laugh||'high',synth:meta.synth===true,
-      music:toonMusicChoice(meta.music),musicVolume:toonVolume(meta.musicVolume),packDir,plannedSeconds:wildPlan.options({genre:'toon',pace:meta.pace,minutes:meta.minutes}).seconds,signal:toonController.signal,
+      music:toonMusicChoice(meta.music),musicVolume:toonVolume(meta.musicVolume),packDir,plannedSeconds:wildPlan.options({genre:'toon',pace:meta.pace,minutes:meta.minutes,international:meta.international===true}).seconds,signal:toonController.signal,
       onProgress:text=>{wildState.progress=text;notify();}
     });
-    Object.assign(meta,{output:done.output,builtAt:Date.now(),clipSig:clips.map(j=>j.output).join('|'),effects:done.effects,packFiles:done.packUsed});
+    Object.assign(meta,{output:done.output,builtAt:Date.now(),clipSig:clips.map(j=>j.output).join('|'),effects:done.effects,packFiles:done.packUsed,srt:done.srt||''});
     await writeWildNotes(storyId,meta);
     meta.status='built';
     wildState={busy:false,phase:'done',progress:'Phim đã dựng xong',error:'',storyId};
@@ -1315,7 +1317,7 @@ async function buildWildStories({auto=false}={}){
 async function runWild(storyId){
   const meta=settings.wildStories?.[storyId];
   if(!meta)return;
-  const input={genre:meta.genre,topic:meta.topic,signature:meta.signature,story:meta.story,pace:meta.pace,minutes:meta.minutes,lang:meta.lang,aspect:meta.aspect};
+  const input={genre:meta.genre,topic:meta.topic,signature:meta.signature,story:meta.story,pace:meta.pace,minutes:meta.minutes,lang:meta.lang,aspect:meta.aspect,international:meta.international===true};
   wildState={busy:true,phase:'write',progress:'Muse đang lập kịch bản…',error:'',storyId};notify();
   try{
     const draft=await readWildDraft(storyId);
@@ -2206,10 +2208,11 @@ app.whenReady().then(async () => {
       await licenseManager.requireLongTerm();
       if(data?.genre==='toon'||settings.wildStories?.[String(data?.resumeId||'')]?.genre==='toon')await licenseManager.requireLifetime();   // hoạt hình hài vui: chỉ gói Vĩnh viễn
       if(!settings.output)throw Error('Chọn thư mục lưu video trước.');
-      const review=(data?.genre==='toon'&&data?.review===true)||settings.wildStories?.[String(data?.resumeId||'')]?.review===true;
+      const review=(data?.genre==='toon'&&data?.review===true&&data?.international!==true)||settings.wildStories?.[String(data?.resumeId||'')]?.review===true;
       if(!review)await checkTools(settings.ffmpeg).catch(()=>{throw Error('Làm phim cần FFmpeg để ghép. Chọn file ffmpeg (cùng thư mục với ffprobe) ở «Kết nối & cài đặt».');});
       const all=settings.wildStories||(settings.wildStories={});
       const resumeId=String(data?.resumeId||'');
+      if((data?.genre==='toon'&&data?.international===true)||all[resumeId]?.international)await toonRender.verifyCaptionTools(settings.ffmpeg);
       let storyId,meta;
       if(resumeId&&all[resumeId]?.status==='writing'){storyId=resumeId;meta=all[resumeId];}
       else{
@@ -2220,7 +2223,7 @@ app.whenReady().then(async () => {
           storyId=await freeStoryId(wildPlan.storyIdBase(config),{output:settings.output,jobs:queue.jobs,folderOf:wildFolder,fallback:'HH-phim'});
           const music=toonMusicChoice(data?.music);
           if(!review&&music!=='auto'&&music!=='off'&&!await fs.stat(music).then(st=>st.isFile(),()=>false))throw Error('Không thấy file nhạc nền đã chọn.');
-          meta=all[storyId]={genre:'toon',topic:config.topic,signature:config.signature,story:config.story,pace:config.pace,minutes:config.minutes,lang:'vi',aspect:config.aspect,voice:{engine:'none',voice:'',tempo:1,volume:1},
+          meta=all[storyId]={genre:'toon',topic:config.topic,signature:config.signature,story:config.story,pace:config.pace,minutes:config.minutes,lang:config.lang,aspect:config.aspect,international:config.international===true,voice:{engine:'none',voice:'',tempo:1,volume:1},
             clipSound:['off','low','mid','high'].includes(data?.clipSound)?data.clipSound:'mid',laugh:['off','low','high'].includes(data?.laugh)?data.laugh:'high',synth:data?.synth===true,music,musicVolume:toonVolume(data?.musicVolume),
             auto:true,review,status:'writing',name:config.topic||'Muse tự nghĩ ý tưởng',createdAt:Date.now()};
           for(const id of Object.keys(all).slice(0,Math.max(0,Object.keys(all).length-40)))delete all[id];

@@ -12,6 +12,8 @@
   const KIND = 'wild';                 // dùng chung hàng đợi, thư mục việc và bộ viết kịch bản với «Động vật hoang dã»
   const ASPECTS = ['16:9', '9:16'];
   const MINUTES = [7, 8, 9, 10];
+  const WORLD_MINUTES = [8, 9, 10, 11, 12, 13, 14, 15];
+  const WORLD_BRIEF = 'A completely new Western European castle comedy, starring two human adults: one round expressive chef in linen and a leather apron, one tall thin deadpan butler in a tailored tailcoat and cravat. Use stylized sculpted faces, a visible goal and escalating cause-and-effect gags. Invent a different central prop and mishap; never copy an existing video or use animal characters.';
   const SECONDS = 8;                   // mỗi clip 8 giây (Muse tối đa 10 giây)
   // Nhịp «nhanh» kiểu video viral: mỗi cảnh 4 giây, phim 8–10 phút (120–150 cảnh: gấp đôi số clip của nhịp thường nên tạo clip lâu hơn).
   const PACES = ['normal', 'fast'];
@@ -121,16 +123,17 @@
   // ---------- Tùy chọn ----------
   const sceneCount = (minutes, seconds = SECONDS) => Math.round(minutes * 60 / seconds);
   function options(input = {}) {
+    const international = input.international === true;
     const topic = flat(input.topic).slice(0, 160);
-    const pace = PACES.includes(input.pace) ? input.pace : 'normal';
-    const minutes = (PACE_MINUTES[pace].includes(Number(input.minutes)) ||
+    const pace = international ? 'normal' : PACES.includes(input.pace) ? input.pace : 'normal';
+    const minutes = international ? (WORLD_MINUTES.includes(Number(input.minutes)) ? Number(input.minutes) : 9) : (PACE_MINUTES[pace].includes(Number(input.minutes)) ||
       (input.story === 'story' && pace === 'normal' && Number(input.minutes) === 2)) ? Number(input.minutes) : 8;
     const seconds = PACE_SECONDS[pace];
     const aspect = ASPECTS.includes(input.aspect) ? input.aspect : '16:9';
     const signature = flat(input.signature).slice(0, 400);
-    const story = STORY_KEYS.includes(input.story) ? input.story : 'auto';
+    const story = international ? 'story' : STORY_KEYS.includes(input.story) ? input.story : 'auto';
     const synth = input.synth === true || input.synth === 'on';   // hiệu ứng + tiếng cười TỰ TỔNG HỢP: mặc định tắt (nghe «máy»)
-    return { genre: GENRE, topic, signature, story, pace, minutes, synth, lang: 'vi', aspect, seconds, scenes: sceneCount(minutes, seconds), budget: 0 };
+    return { genre: GENRE, topic, signature, story, pace, minutes, synth, lang: international ? 'en' : 'vi', aspect, seconds, scenes: sceneCount(minutes, seconds), budget: 0, ...(international ? { international: true } : {}) };
   }
   // Ý tưởng có thể để trống: khi đó Muse tự nghĩ ý tưởng, nhân vật và cốt truyện hài.
   function problems() { return []; }
@@ -165,7 +168,7 @@
     const roles = short ? 'OPENING -> ESCALATION -> LOW POINT -> PAYOFF -> ENDING' : 'OPENING -> one or more ESCALATION -> TURN -> LOW POINT -> PAYOFF -> ENDING';
     return [
       `Plan a silent 3D comedy, ${config.scenes} shots of ${config.seconds} seconds. The viewer must understand it muted. Write the film outline, not the shots yet.`,
-      FRESH, LANGUAGE, STORY_BRIEF.story,
+      FRESH, LANGUAGE, STORY_BRIEF.story, config.international && WORLD_BRIEF,
       'Family-safe physical comedy only; no weapons, blood, or real injury.',
       'CAST: use 2 or 3 distinct characters, each with a different goal or method. No extra character without a purpose. Keep the world small enough to remember. Reuse a location if the action stays there; change it only because something happens.',
       'START IN MOTION. Within the first two shots show the goal and the obstacle using two distinct readable pictures. Then try a different tactic in each chapter: for instance disguise, a misleading reflection, a switch of ownership, or careful cooperation. Choose tactics that grow from this premise, not that list in order.',
@@ -408,7 +411,9 @@
       chapter.handoff ? `By the chapter end, set up this handoff: ${chapter.handoff.from} -> ${chapter.handoff.to}` : '',
       prev ? `Scene ${prev.number} actually ended on: ${prev.end}. Start from its consequence, with the same props and marks.` : '',
       jokes.length ? 'Previous jokes (do not reuse their mechanism unchanged): ' + jokes.join(' / ') : '',
-      'NO DIALOGUE, narration, subtitles, title cards, on-screen text, or music. Use body language and in-world sound.',
+      'NO DIALOGUE, narration, title cards, visible text, or music in the generated shots. Use body language and in-world sound.',
+      !config.international && 'No subtitles.',
+      config.international && 'Write separate short English caption metadata for the editor. It must fit in one line, preserve surprises until the visual event, and never become text drawn in the clip. Keep Western human faces, outfits, prop damage and spatial directions from the dossier.',
       `One readable physical action with one result per shot. Write ACTION in 1–2 short sentences: visible starting arrangement, precisely what moves/touches/changes, then the result. ${config.seconds <= 4 ? 'Make the first move immediate and leave room for its result.' : 'Let the audience register the setup, then hold the reaction instead of cramming in a second stunt.'}`,
       'Show the reason before the action. POINT describes what visibly changes: who gets the object, what survives or breaks, what is newly revealed, or what choice the character visibly makes. BECAUSE names what in the last shot caused this next move. No vague reaction or unchanged reset. A reaction works when it reveals a new decision or expectation.',
       'Switch between a clear medium/wide shot for geography, an insert when a prop matters, and a close reaction only when it reveals new information. Keep direction, props, clothing and marks across connected shots. Introduce a new character in a NEW shot with a described FRAME, not mid-CONTINUE.',
@@ -428,6 +433,7 @@
       'SOUND: <scene sounds only>',
       config.synth && 'FX: <optional second:tag; audience laughter only after a real punchline. Tags: ' + fxHelp() + '>',
       'POINT: <one sentence: what visibly changed>',
+      config.international && 'CAPTION: <startPercent-endPercent | simple English caption, 2–10 words, max 64 characters; or NONE. Give a caption in each odd-numbered scene; leave some even scenes quiet. Start at the beat, end before the cut. Example: 35-82 | That fork never stood a chance.>',
       ctx.fix && 'FIX: ' + ctx.fix,
       ctx.marker && `End with only MSDONE${ctx.marker} on its own line.
 MSEND${ctx.marker}`
@@ -524,7 +530,7 @@ MSEND${ctx.marker}`
     ['join', /^(?:noi|lien ket|connect|join|link)$/], ['cast', /^(?:nv|nhan vat|cast|characters?)$/], ['kind', /^(?:loai|loai canh|kind|type|shot type)$/],
     ['frame', /^(?:khung|khung dau|frame|first frame|anh)$/], ['action', /^(?:hanh dong|chuyen dong|action|shot|motion)$/], ['end', /^(?:cuoi|khung cuoi|end|end state|trang thai cuoi)$/],
     ['sound', /^(?:am thanh|sound|audio|ambience)$/], ['fx', /^(?:hieu ung|hieu ung am thanh|fx|sfx|effects?)$/],
-    ['point', /^(?:y|y chinh|dieu thay doi|buoc truyen|point|beat|story beat)$/],
+    ['point', /^(?:y|y chinh|dieu thay doi|buoc truyen|point|beat|story beat)$/], ['caption', /^(?:caption|english caption)$/],
     ['because', /^(?:because|cause|why|vi vay|ly do)$/], ['laugh', /^(?:laugh|joke|funny|tro hai|tro cuoi)$/]
   ];
   // «1.5:whoosh, 3:bonk 3.4 ding» → [{t, tag}] (chỉ giữ thẻ có trong danh sách, giây nằm trong clip, sắp theo giây)
@@ -541,6 +547,17 @@ MSEND${ctx.marker}`
       out.push({ t: num1(t), tag });
     }
     return out.sort((x, y) => x.t - y.t).slice(0, MAX_FX);
+  }
+  function parseCaption(raw) {
+    const source=flat(raw || '');
+    if (/^none$/i.test(source)) return null;
+    const m=/^(\d{1,3})\s*[-–—]\s*(\d{1,3})\s*\|\s*(.+)$/.exec(source);
+    if (!m) return undefined;
+    const a=Number(m[1]), b=Number(m[2]), text=m[3].trim();
+    const n=text.split(/\s+/).length;
+    if(a<0||b>98||b-a<20||n<2||n>10||text.length>64||
+       !/^[A-Za-z0-9 ,.!?;:'’“”"()–—-]+$/.test(text)||!/[a-z]/i.test(text))return undefined;
+    return {start:a/100,end:b/100,text};
   }
   function parseScenes(reply, input) {
     const config = options(input), out = [];
@@ -568,7 +585,7 @@ MSEND${ctx.marker}`
       const noCast = !cast.length && (/^[-–—]+$/.test(castRaw) || /^(?:0|khong|none|no|n a|na|nothing|scenery|landscape|phong canh|quang canh)\b/.test(norm(castRaw)));
       seen.add(s.number);
       scenes.push({
-        number: s.number, narration: '', join, cast, noCast, kind: flat(r.kind || '').slice(0, 40), frame: flat(r.frame || ''), action: flat(r.action || ''),
+        number: s.number, narration: '', join, cast, noCast, ...(config.international ? { caption:parseCaption(r.caption) } : {}), kind: flat(r.kind || '').slice(0, 40), frame: flat(r.frame || ''), action: flat(r.action || ''),
         end: flat(r.end || ''), sound: flat(r.sound || '').slice(0, 300), fx: parseFx(r.fx, config.seconds), point: flat(r.point || '').slice(0, 200),
         because: flat(r.because || '').slice(0, 260), laugh: parseLaugh(r.laugh).tag, joke: parseLaugh(r.laugh).joke.slice(0, 260)
       });
@@ -578,7 +595,7 @@ MSEND${ctx.marker}`
   function fitNarration() { return ''; }
 
   function checkScenes(scenes, range, input, { castIds = [], arc = '', lenient = false } = {}) {
-    const scripted = options(input).story === 'story';
+    const config=options(input), scripted = config.story === 'story';
     const [a, b] = range, byNumber = new Map(scenes.map(s => [s.number, s]));
     const missing = [], bad = [], issues = [];
     for (let n = a; n <= b; n++) {
@@ -586,6 +603,7 @@ MSEND${ctx.marker}`
       if (!s) { missing.push(n); continue; }
       const why = [];
       if (count(s.action) < 25) why.push('missing ACTION');
+      if(config.international&&(s.caption===undefined||(!s.caption&&n%2===1)))why.push('missing English CAPTION (startPercent-endPercent | 2–10 English words; NONE only on even-numbered scenes)');
       if (count(s.end) < 12) why.push('missing END');
       if (!s.join) why.push('missing JOIN (CONTINUE or NEW)');
       if ((s.join === 'NEW' || n === 1) && count(s.frame) < 20) why.push('a NEW scene is missing FRAME');

@@ -41,10 +41,10 @@ function sceneLength(clipSeconds, voiceSeconds, { keepClip = false } = {}) {
 }
 
 // Chạy một chương trình; dừng được ngay khi bấm Dừng.
-function run(file, args, { signal, timeout = 900000 } = {}) {
+function run(file, args, { signal, cwd, timeout = 900000 } = {}) {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(Error('Đã dừng.'));
-    const child = spawn(file, args, { windowsHide: true, shell: false });
+    const child = spawn(file, args, { windowsHide: true, shell: false, cwd });
     let out = '', err = '', timedOut = false;
     const stop = () => child.kill();
     const timer = setTimeout(() => { timedOut = true; stop(); }, timeout);
@@ -141,7 +141,7 @@ async function voicePauses(ffmpeg, voice, seconds, signal) {
 const num = n => String(Math.round(n * 1000) / 1000);
 
 // Hình của một cảnh (không có tiếng). `subs` = [{png, start, end}] tính từ đầu cảnh.
-function videoArgs({ clip, subs = [], clipSeconds, total, width, height, threads = 2, out }) {
+function videoArgs({ clip, subs = [], assFile = '', clipSeconds, total, width, height, threads = 2, out }) {
   const args = ['-hide_banner', '-loglevel', 'error', '-nostdin', '-y', '-i', clip];
   // Ảnh phụ đề chỉ cần vài khung mỗi giây: lớp phủ giữ khung gần nhất, đỡ giải mã lại ảnh cho từng khung hình.
   subs.forEach(sub => args.push('-loop', '1', '-framerate', '2', '-t', num(total), '-i', sub.png));
@@ -152,7 +152,8 @@ function videoArgs({ clip, subs = [], clipSeconds, total, width, height, threads
     filters.push(`[${k + 1}:v]format=yuva420p[s${k}]`);
     filters.push(`[b${k}][s${k}]overlay=${Math.round(sub.x || 0)}:${Math.round(sub.y || 0)}:format=yuv420:enable='between(t,${num(sub.start)},${num(sub.end)})'[b${k + 1}]`);
   });
-  filters.push(`[b${subs.length}]format=yuv420p[vout]`);
+  if(assFile&&!/^toon-caption-\d+\.ass$/.test(assFile))throw Error('Tên file phụ đề nội bộ không hợp lệ.');
+  filters.push(`[b${subs.length}]${assFile ? 'ass='+assFile+',' : ''}format=yuv420p[vout]`);
   // Không dùng khung B để mỗi đoạn bắt đầu đúng 0 và nối không cần mã hóa lại.
   args.push('-filter_complex', filters.join(';'), '-map', '[vout]', '-an', '-frames:v', String(frames(total)),
     '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '21', '-bf', '0', '-threads', String(threads), '-pix_fmt', 'yuv420p', '-r', String(FPS), out);

@@ -8,6 +8,8 @@ const { checkTools } = require('./merge.cjs');
 const R = require('./story-render.cjs');
 const sfxLib = require('./toon-sfx.cjs');
 const music = require('./toon-music.cjs');
+const {toSrt}=require('./story-plan.js');
+const {captionPlan,captionAss}=require('./toon-caption.cjs');
 
 const num = n => String(Math.round(n * 1000) / 1000);
 const CLIP_SOUND = { off: 0, low: 0.35, mid: 0.7, high: 1 };   // tiếng gốc của clip (so với mức chuẩn)
@@ -63,7 +65,7 @@ function musicMixArgs({ audioList, musicFile, musicVolume = MUSIC_DEFAULT, total
 
 // scenes: [{ clip, number, fx:[{t, tag}] }] theo đúng thứ tự phim.
 // options: aspect, clipSound ('off'|'low'|'mid'|'high'), synth (true = trộn hiệu ứng + tiếng cười TỰ TỔNG HỢP; mặc định tắt vì nghe «máy», chỉ giữ tiếng gốc của clip + nhạc), laugh ('off'|'low'|'high', chỉ có tác dụng khi synth bật), music ('auto'|'off'|đường dẫn file), musicVolume, packDir, name, srt không dùng.
-async function assembleToon({ scenes, dir, name = 'Hoat-hinh', ffmpeg = 'ffmpeg', aspect = '16:9', clipSound = 'mid', laugh = 'high', synth = false, music: musicChoice = 'auto', musicVolume = MUSIC_DEFAULT, packDir = '', plannedSeconds = 8, onProgress = () => {}, signal, cores }) {
+async function assembleToon({ scenes, dir, name = 'Hoat-hinh', ffmpeg = 'ffmpeg', aspect = '16:9', clipSound = 'mid', laugh = 'high', synth = false, music: musicChoice = 'auto', musicVolume = MUSIC_DEFAULT, packDir = '', plannedSeconds = 8, englishCaptions = false, onProgress = () => {}, signal, cores }) {
   if (!Array.isArray(scenes) || !scenes.length) throw Error('Chưa có cảnh nào để ghép.');
   const { width, height } = R.dimensions(aspect);
   const t = await checkTools(ffmpeg);
@@ -87,6 +89,7 @@ async function assembleToon({ scenes, dir, name = 'Hoat-hinh', ffmpeg = 'ffmpeg'
       }
       return { info, gain, total: R.sceneLength(info.duration, 0) };
     }, signal);
+    const captionRows=englishCaptions?captionPlan(scenes,plan.map(p=>p.total),R.FPS):[];
     // 2. Tiếng hiệu ứng tổng hợp cho từng cảnh (tuần tự, rẻ): đuôi tiếng cười tràn sang cảnh sau.
     onProgress('Đang tạo hiệu ứng âm thanh và tiếng cười…');
     const sfxFiles = new Array(scenes.length).fill('');
@@ -123,8 +126,12 @@ async function assembleToon({ scenes, dir, name = 'Hoat-hinh', ffmpeg = 'ffmpeg'
     await R.pool(scenes.map((scene, i) => ({ scene, i })), workers, async ({ scene, i }, _index, stop) => {
       const { info, gain, total } = plan[i];
       const video = path.join(temp, `v-${i}.mp4`), audio = path.join(temp, `a-${i}.wav`);
+      const cue=captionRows[i]?.local;
+      const assFile=cue?`toon-caption-${i}.ass`:'';
+      if(assFile)await fs.writeFile(path.join(temp,assFile),captionAss(cue,width,height),'utf8');
+      const exe=path.isAbsolute(t.ffmpeg)||!/[\\/]/.test(t.ffmpeg)?t.ffmpeg:path.resolve(t.ffmpeg);
       await Promise.all([
-        R.run(t.ffmpeg, R.videoArgs({ clip: scene.clip, subs: [], clipSeconds: info.duration, total, width, height, threads, out: video }), { signal: stop }),
+        R.run(assFile?exe:t.ffmpeg, R.videoArgs({ clip:assFile?path.resolve(scene.clip):scene.clip, subs:[],assFile,clipSeconds:info.duration,total,width,height,threads,out:assFile?path.resolve(video):video }), { signal:stop,cwd:assFile?temp:undefined }),
         R.run(t.ffmpeg, sceneAudioArgs({ clip: scene.clip, clipGain: gain, sfxWav: sfxFiles[i], packed: packedBy[i], total, out: audio }), { signal: stop })
       ]);
       onProgress(`Đang dựng ${++done}/${scenes.length} cảnh…`);
@@ -149,14 +156,32 @@ async function assembleToon({ scenes, dir, name = 'Hoat-hinh', ffmpeg = 'ffmpeg'
       '-map', '0:v', '-map', '[aout]', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-movflags', '+faststart', staging], { signal });
     const result = await R.probe(t.ffprobe, staging);
     if (!result.hasVideo || !result.hasAudio || !(result.duration > 0)) throw Error('Video ghép chưa hợp lệ.');
+    if(englishCaptions&&Math.abs(result.duration-expected)>0.10)throw Error('Mốc MP4 lệch thời lượng các cảnh; chưa xuất bản có phụ đề.');
     const safe = String(name).replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || 'Hoat-hinh';
-    const output = await R.freeName(dir, safe, '.mp4');
-    await fs.rename(staging, output);
-    return { output, seconds: result.duration, expected, effects, musicUsed: Boolean(musicFile), mixLufs: lufs, lift,
+    let output = await R.freeName(dir, safe, '.mp4'), srt='';
+    if(englishCaptions){
+      for(let i=2;await fs.access(output.replace(/\.mp4$/i,'.en.srt')).then(()=>true,()=>false);i++){
+        output=await R.freeName(dir,`${safe} - ${i}`,'.mp4');
+      }
+      srt=output.replace(/\.mp4$/i,'.en.srt');
+      const srtTemp=path.join(temp,'english.srt');
+      await fs.writeFile(srtTemp,toSrt(captionRows.flatMap(r=>r.global?[r.global]:[])),'utf8');
+      await fs.copyFile(srtTemp,srt,require('node:fs').constants.COPYFILE_EXCL);
+    }
+    try{ await fs.rename(staging, output); }
+    catch(e){ if(srt)await fs.rm(srt,{force:true});throw e; }
+    return { output, srt, seconds: result.duration, expected, effects, musicUsed: Boolean(musicFile), mixLufs: lufs, lift,
       packUsed: Object.keys(pack), notes: scenes.map((s, i) => ({ scene: s.number ?? i + 1, clipSeconds: plan[i].info.duration, seconds: plan[i].total, clipAudio: plan[i].info.hasAudio })) };
   } finally {
     await fs.rm(temp, { recursive: true, force: true });
   }
 }
 
-module.exports = { CLIP_SOUND, CLIP_TARGET, FINAL_TARGET, MUSIC_DEFAULT, CARRY, sceneAudioArgs, musicMixArgs, assembleToon };
+async function verifyCaptionTools(ffmpeg) {
+  const r=await checkTools(ffmpeg);
+  const filters=await R.run(r.ffmpeg,['-hide_banner','-filters'],{timeout:15000});
+  if(!/\sass\s+V->V/m.test(filters.out+'\n'+filters.err))throw Error('Phim 3D quốc tế cần bản FFmpeg có bộ lọc ASS để chèn sub tiếng Anh.');
+  return r;
+}
+
+module.exports = { verifyCaptionTools, CLIP_SOUND, CLIP_TARGET, FINAL_TARGET, MUSIC_DEFAULT, CARRY, sceneAudioArgs, musicMixArgs, assembleToon };

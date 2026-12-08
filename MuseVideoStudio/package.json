@@ -1,6 +1,6 @@
 {
   "name": "muse-video-studio",
-  "version": "1.26.27",
+  "version": "1.26.28",
   "private": true,
   "description": "Windows and macOS desktop queue for Muse image-to-video workflows",
   "main": "src/main.cjs",
