@@ -25,7 +25,7 @@ jobs:
       - name: Capture the actual Windows tab and verify presets
         run: |
           $env:AUTOSTUDIO_NOSPLASH = '1'
-          python autoplay_smoke.py "$env:RUNNER_TEMPAutoStudio-review"
+          python autoplay_smoke.py (Join-Path $env:RUNNER_TEMP 'AutoStudio-review')
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@v4
         with:

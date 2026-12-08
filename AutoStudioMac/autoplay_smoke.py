@@ -113,13 +113,45 @@ def run(out):
             p.panel_scroll.cv.yview_moveto(0)
             capture("AutoStudio-01-Dich-va-giong.png")
             p.panel_scroll.cv.yview_moveto(.52)
+            def drag_to_center(key):
+                p.selected.set(key);p.select_layer()
+                box=next(bb for label,bb in p.boxes if label==key)
+                a,b,c,d=box
+                sx,sy=round((a+c)/2),round((b+d)/2)
+                p.press(SimpleNamespace(x=sx,y=sy))
+                assert p.drag and not p.drag[-1],key
+                _,_,w,h=p.geom
+                at=p.current()
+                mx=sx+round((.5-at["x"])*w)
+                my=sy+round((.5-at["y"])*h)
+                p.move(SimpleNamespace(x=mx-14,y=my+2))
+                assert p.current()["x"]!=.5 and p.current()["y"]==.5,key
+                assert len(p.canvas.find_withtag("center-guide"))==1,key
+                p.move(SimpleNamespace(x=mx+2,y=my-2))
+                assert (p.current()["x"],p.current()["y"])==(.5,.5),key
+                assert len(p.canvas.find_withtag("center-guide"))==2,key
+            for key in ("Logo kênh","Vùng che 1"):
+                if key.startswith("Vùng"):
+                    p.add_mask()
+                old=p.current().copy() if p.selected.get()==key else p.layout["logo"].copy()
+                drag_to_center(key)
+                p.release()
+                assert not p.canvas.find_withtag("center-guide")
+                p.current().update(old);p.paint()
+            p.remove_mask()
+            cap=p.layout["caption"]
+            original_pos=(cap["x"],cap["y"])
+            drag_to_center("Phụ đề mới")
             capture("AutoStudio-02-Phu-de-va-logo.png")
+            p.release()
+            assert not p.canvas.find_withtag("center-guide")
+            cap["x"],cap["y"]=original_pos;p.paint()
             p.panel_scroll.cv.yview_moveto(1)
             capture("AutoStudio-03-Tuy-chon-xuat.png")
             (out/"ui-check.json").write_text(json.dumps({"source":"native Windows Tk","passed":True,
                 "prompt":saved["translation_profile"]["prompt"],"model":saved["translation_profile"]["model"],
                 "visual_presets":len(p.tiles),"video_rate":saved["video_rate"],"voice_rate":saved["voice_rate"],
-                "format":"png"},ensure_ascii=False),encoding="utf-8")
+                "center_guides":"caption, logo and mask verified","format":"png"},ensure_ascii=False),encoding="utf-8")
         finally:
             app.destroy()
 

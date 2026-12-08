@@ -13,6 +13,7 @@ from tkinter import filedialog, messagebox, ttk
 from PIL import Image, ImageDraw, ImageFilter, ImageTk
 
 import theme
+from edit_timeline import centre_snap
 import appinfo, edit_render as core, edit_style, projects, speakers, suite, tabs, tools, voicefx
 from .presets import Presets, remember_logo
 from .stages import Stages
@@ -45,6 +46,7 @@ class Page(tk.Frame):
         self.job = None
         self.review_page = None
         self.drag = None
+        self.guides = (False, False)
         self.preview = None
         self.photo = None
         self.preview_id = 0
@@ -117,7 +119,7 @@ class Page(tk.Frame):
         split.add(preview,minsize=270,stretch="always")
         preview_head=tk.Frame(preview,bg=theme.PANEL);preview_head.pack(fill="x",padx=12,pady=8)
         self.label(preview_head,"KHUNG XEM",font=theme.FONTB,fg=theme.ACCENT).pack(side="left")
-        self.label(preview_head,"Kéo trực tiếp logo, chữ và vùng che",fg=theme.MUTED).pack(side="right")
+        self.label(preview_head,"Kéo logo, chữ hoặc vùng che · Tự bám tâm",fg=theme.MUTED).pack(side="right")
         self.canvas = tk.Canvas(preview,width=405,height=230,bg=theme.INPUT,highlightthickness=0,bd=0)
         self.canvas.pack(fill="both",expand=True,padx=1,pady=(0,1))
         inspector=tk.Frame(split,bg=theme.PANEL,highlightbackground=theme.PANEL_BORDER,highlightthickness=1,width=344)
@@ -394,6 +396,11 @@ class Page(tk.Frame):
         if self.preview is None and w>200 and h>105:
             c.create_text(W/2,H/2-12,text="Chưa có video",fill=theme.TEXT,font=theme.FONTB)
             c.create_text(W/2,H/2+13,text="Bấm Thêm video để xem trước bản dựng.",fill=theme.MUTED,font=theme.FONTS)
+        gx,gy=self.guides
+        if gx:
+            c.create_line(x+w/2,y,x+w/2,y+h,fill=theme.GUIDE,tags=("center-guide",))
+        if gy:
+            c.create_line(x,y+h/2,x+w,y+h/2,fill=theme.GUIDE,tags=("center-guide",))
         for key,bb in self.boxes:
             if key!=self.selected.get():continue
             if key.startswith("Vùng che ") and not self.mask_on.get():continue
@@ -435,11 +442,16 @@ class Page(tk.Frame):
         elif grip in ("south","north"):
             obj["h"]=core.clamp(old["h"]+2*dy*(1 if grip=="south" else -1),.02,1)
         else:
-            obj["x"]=core.clamp(old["x"]+dx,.01,.99);obj["y"]=core.clamp(old["y"]+dy,.01,.99)
+            nx=core.clamp(old["x"]+dx,.01,.99)
+            ny=core.clamp(old["y"]+dy,.01,.99)
+            obj["x"],obj["y"],self.guides=centre_snap(nx,ny,w,h)
         self.paint()
 
     def release(self,*_):
         self.drag=None
+        if any(self.guides):
+            self.guides=(False,False)
+            self.paint()
 
     def refresh_prompts(self, wanted=None):
         from subvoice import store
