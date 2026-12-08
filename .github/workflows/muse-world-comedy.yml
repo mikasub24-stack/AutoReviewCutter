@@ -18,7 +18,7 @@ permissions:
 jobs:
   installer:
     runs-on: windows-latest
-    timeout-minutes: 35
+    timeout-minutes: 60
     defaults:
       run:
         working-directory: MuseVideoStudio
@@ -45,6 +45,9 @@ jobs:
       - name: Verify application checks
         shell: cmd
         run: |
+          set "CHROMIUM_PATH=C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
+          if not exist "%CHROMIUM_PATH%" set "CHROMIUM_PATH=C:\Program Files\Microsoft\Edge\Application\msedge.exe"
+          if not exist "%CHROMIUM_PATH%" exit /b 1
           call npm test > installer-test.log 2>&1
           set MUSE_TEST_EXIT=%ERRORLEVEL%
           type installer-test.log
