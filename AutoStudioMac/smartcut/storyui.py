@@ -614,8 +614,9 @@ class StoryView(tk.Frame):
             base += " %d cảnh lấy đúng theo nội dung lời (khớp tiếng gốc video), %d cảnh chọn theo vai trò câu." % (nm, n - nm)
             if self.S.cfg.get("vis_on", True):
                 base += " (Chưa dùng hiểu hình ảnh: %s)" % (self.S.vis_note or "bấm ① lại để tool xem hình các video")
-        if info.get("win_total"):
-            base += " Đã loại %d/%d đoạn nền đen/chữ/đồ họa và %d đoạn tĩnh." % (info.get("win_gfx", 0), info["win_total"], info.get("win_still", 0))
+        base += " Không dùng cảnh màn hình, nền đen/chữ hoặc ảnh tĩnh để bù."
+        if info.get("screen_seconds"):
+            base += " Phát hiện khoảng %.1f giây màn hình/thẻ chữ trong nguồn." % info["screen_seconds"]
         if info.get("avoid_head"):
             if info.get("have_head"):
                 base += " Đã tránh %d đoạn mặt to/người nói trước camera%s." % (info.get("head_wins", 0), (" (vẫn còn %d cảnh mặt to vì hết cảnh khác — thêm video)" % info["head_clips"]) if info.get("head_clips") else "")
@@ -852,6 +853,9 @@ class StoryView(tk.Frame):
 
     # ------------------------------------------------------------ buoc 3
     def open_edit(self):
+        if getattr(self.S,"info",{}).get("missing"):
+            messagebox.showinfo("SmartCut", "Chưa đủ cảnh hợp lệ để phủ lời review. Thêm video nguồn rồi phân tích/chọn lại; tool không lấy cảnh màn hình hoặc ảnh tĩnh để bù.", parent=self)
+            return
         if self.files_changed():
             messagebox.showinfo("SmartCut", "Danh sách video đã thay đổi. Bấm ② để phân tích lại và chọn cảnh mới trước khi mở trong Edit.", parent=self)
             return
@@ -875,6 +879,9 @@ class StoryView(tk.Frame):
         self.app.app.open_cuts_in_edit(cuts, self.S.audio_path, cues, bg)
 
     def start_export(self):
+        if getattr(self.S,"info",{}).get("missing"):
+            messagebox.showinfo("SmartCut", "Chưa đủ cảnh hợp lệ để phủ lời review. Thêm video nguồn rồi phân tích/chọn lại; tool không lấy cảnh màn hình hoặc ảnh tĩnh để bù.", parent=self)
+            return
         if self.files_changed():
             messagebox.showinfo("SmartCut", "Danh sách video đã thay đổi. Bấm ② để phân tích lại và chọn cảnh mới trước khi tạo project.", parent=self)
             return

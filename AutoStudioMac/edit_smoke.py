@@ -1,5 +1,5 @@
 """Render the actual Tk Editor page with synthetic assets and capture its window."""
-import json,subprocess,sys,tempfile,time,tkinter as tk
+import copy,json,subprocess,sys,tempfile,time,tkinter as tk
 from pathlib import Path
 from types import SimpleNamespace
 from PIL import Image,ImageDraw,ImageFont,ImageGrab
@@ -65,6 +65,29 @@ def main(target):
         page.zoom_timeline(1.35)
         assert page.tzoom>1
         page.reset_timeline();root.update()
+        # Actual canvas input: stretch a source-preserving clip, paste at playhead,
+        # and undo both without shifting the review narration or any overlay.
+        root.update()
+        box=next(b for b in page.tboxes if b[0]==("clips",1))
+        _,x,y,x2,y2,_=box;my=int((y+y2)/2);mx=int(x2-3)
+        saved=copy.deepcopy(page.p)
+        page.timeline.event_generate("<ButtonPress-1>",x=mx,y=my)
+        assert page.drag and page.drag[0]=="clip_edge",page.drag
+        page.timeline.event_generate("<B1-Motion>",x=mx+int(page.tscale),y=my,state=0x100)
+        page.timeline.event_generate("<ButtonRelease-1>",x=mx+int(page.tscale),y=my)
+        root.update()
+        assert page.p["clips"][1]["out"]>saved["clips"][1]["out"]+.7,page.p["clips"][1]
+        assert page.p["audio"]==saved["audio"] and page.p["layers"]==saved["layers"]
+        page.timeline.focus_force();root.update()
+        page.timeline.event_generate("<Control-KeyPress-c>");root.update()
+        assert len(page._clip_clipboard)==1
+        page.scrub(11.);root.update()
+        page.timeline.event_generate("<Control-KeyPress-v>");root.update()
+        assert len(page.p["clips"])==3 and page.p["clips"][1]["path"]==saved["clips"][1]["path"]
+        assert page.p["audio"]==saved["audio"] and page.p["layers"]==saved["layers"]
+        page.do_undo();page.do_undo();root.update()
+        assert page.p==saved
+        page.sel=("layers",2);page.t=3.8;page.refresh()
         assert len(page.tiles)==len(ec.LOOKS)
         assert len(page.dock.panes())==2 and len(page.sides.panes())==3
         before=page.preview.winfo_width(); x,_=page.sides.sash_coord(0)
@@ -450,6 +473,3 @@ def core_quality(i):
 
 if __name__=="__main__":
     main(sys.argv[1])
-
-
-

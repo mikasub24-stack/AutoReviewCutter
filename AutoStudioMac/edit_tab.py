@@ -191,6 +191,10 @@ class Page(tk.Frame):
             canvas.bind("<Control-KeyPress-y>",self.redo_key);canvas.bind("<Control-KeyPress-Y>",self.redo_key)
             canvas.bind("<space>",self.toggle_play)
             canvas.bind("<KeyPress>",self._global_key)                                              # chac an: bam trong khung xem / timeline thi Z / X dung o day, khong phu thuoc bind_all
+        for case in ("c","C"):
+            self.timeline.bind("<Control-KeyPress-"+case+">", self.copy_main_clips)
+        for case in ("v","V"):
+            self.timeline.bind("<Control-KeyPress-"+case+">", self.paste_main_clips)
         self.timeline.bind("<Escape>",self._clear_group)
         self.timeline.bind("<MouseWheel>",lambda e:self.scroll_tracks(-1 if e.delta>0 else 1))          # lan chuot: cuon cac hang len / xuong (nhu CapCut); Ctrl + lan: phong / thu; Shift + lan chi de tam cho bang cam ung ngang (khong ghi trong huong dan)
         self.timeline.bind("<Button-4>",lambda e:self.scroll_tracks(-1))
@@ -567,6 +571,29 @@ class Page(tk.Frame):
     def ctrl_z(self,event):
         """Ctrl+Z hoàn tác, Ctrl+Shift+Z làm lại (xét phím Shift thật, không xét chữ hoa do Caps Lock)."""
         return self.redo_key() if event.state&0x1 else self.undo_key()
+    def copy_main_clips(self,event=None):
+        keys=self._group_selection or ({self.sel} if self.sel else ())
+        ids=sorted(i for lane,i in keys if lane=="clips" and 0<=i<len(self.p["clips"]) and not self.p["clips"][i].get("gap"))
+        if not ids:
+            self.message.set("Chọn một hoặc nhiều clip trên hàng Video để sao chép.")
+            return "break"
+        self._clip_clipboard=[copy.deepcopy(self.p["clips"][i]) for i in ids]
+        self.message.set(f"Đã sao chép {len(ids)} clip Video. Đặt vạch phát rồi bấm Ctrl+V.")
+        return "break"
+
+    def paste_main_clips(self,event=None):
+        if self._export_lock() or core.lane_flag(self.p,0,"lock"):return "break"
+        stash=getattr(self,"_clip_clipboard",())
+        try:
+            clips,i=TLm.paste_main_clips(self.p["clips"],stash,self.t,self.snap_main,self.p.get("fps",30))
+        except ValueError as e:
+            self.message.set(str(e));return "break"
+        self.checkpoint();self.p["clips"][:]=clips;self._ctab=None
+        self._group_selection=frozenset();self.sel=("clips",i)
+        self.refresh()
+        self.message.set(f"Đã dán {len(stash)} clip. Giọng và phụ đề giữ nguyên mốc. Ctrl+Z để hoàn tác.")
+        return "break"
+
     def delete_key(self,event=None):
         self.remove()
         return "break"
@@ -1556,7 +1583,7 @@ class Page(tk.Frame):
         if self.__dict__.get("play_start") is not None or self.__dict__.get("play_token") is not None:self.on_hide()
         self.t=0.;self.scale.set(0.);self.reveal_playhead();self.draw_timeline();self.draw()
     def keys_text(self):
-        return "Z / X · Ctrl+lăn   Giãn / thu\nLăn chuột   Cuộn các hàng\nS / Q / W   Tách / cắt đầu / đuôi\nF   Lật ngang clip (soi gương)\nDelete   Xóa lớp đang chọn\nCtrl+Z / Y   Hoàn tác / làm lại\nN / P   Hút gắn / hút đoạn chính\n~   Liên kết cả dòng sub\n← / →   Lùi / tới %d khung (Shift: 1 khung)\nC   Về đầu bản dựng"%self.jump_frames_now()
+        return "Z / X · Ctrl+lăn   Giãn / thu\nLăn chuột   Cuộn các hàng\nS / Q / W   Tách / cắt đầu / đuôi\nF   Lật ngang clip (soi gương)\nDelete   Xóa lớp đang chọn\nCtrl+C / V   Sao chép / dán clip Video\nKéo mép   Cắt / nới clip\nCtrl+Z / Y   Hoàn tác / làm lại\nN / P   Hút gắn / hút đoạn chính\n~   Liên kết cả dòng sub\n← / →   Lùi / tới %d khung (Shift: 1 khung)\nC   Về đầu bản dựng"%self.jump_frames_now()
     def jump_frames_now(self):
         try:return max(1,min(self.JUMP_MAX,int(self.__dict__.get("jump_frames") or self.JUMP_FRAMES)))
         except (TypeError,ValueError):return self.JUMP_FRAMES
@@ -2172,7 +2199,7 @@ class Page(tk.Frame):
                     if xx<=edge-30:q.create_text(xx+3,RU/2-1,anchor="w",text=TLm.ruler_label(a,tick),fill=MUTED,font=FONTS)
                 a+=tick
         draw_ruler(True)
-        self.tboxes=[];tiny_runs=[];self.tlheads=[]
+        self.tboxes=[];self._main_trim_edges={};tiny_runs=[];self.tlheads=[]
         t_at=lambda x:origin+(x-TL_X)/self.tscale
         for r in TLm.LANE_ORDER:
             label,colour=lanes[r]
@@ -2280,6 +2307,12 @@ class Page(tk.Frame):
                     cy=top+9 if r in (0,4) else (top+bot)/2
                     if r==0:q.create_text(text_x+1,cy+1,text=txt,anchor="w",fill="#000000",font=FONTS)
                     q.create_text(text_x,cy,text=txt,anchor="w",fill=T.mix("#ffffff",T.BG,.5) if dimmed else "#ffffff",font=FONTS)
+                if r==0 and not o.get("gap"):
+                    left_vis=px(a)>=TL_X-1;right_vis=px(b)<=edge+1
+                    self._main_trim_edges[key]=(left_vis,right_vis)
+                    if sel and y-x>=14:
+                        if left_vis:q.create_line(x+4,top+5,x+4,bot-5,fill="#ffffff",width=2)
+                        if right_vis:q.create_line(y-4,top+5,y-4,bot-5,fill="#ffffff",width=2)
                 self.tboxes.append((key,x,top,y,bot,px(b)<=edge+1))
         for o in self.suggestions:
             if o["end"]>origin and o["start"]<origin+span:
@@ -2388,7 +2421,12 @@ class Page(tk.Frame):
                     # Selection alone must not seek, including audio, captions and overlays.
                 else:
                     # Clip click only selects. Store the grab offset for drag; the ruler still seeks.
-                    if len(self.p["clips"])>1:
+                    lv,rv=getattr(self,"_main_trim_edges",{}).get(key,(True,has_end))
+                    zone=TLm.video_edge(e.x,x,x2,lv,rv)
+                    if zone!="move" and not o.get("gap"):
+                        st=dict(clips=tuple(self.p["clips"]), index=key[1], magnet=self.snap_main, dirty=self.dirty, redo=self.redo)
+                        self.drag=("clip_edge",e.x,e.y,st,zone,None)
+                    elif len(self.p["clips"])>1:
                         a=sum(core.amount(c) for c in self.p["clips"][:key[1]])
                         off=core.clamp(self.tleft+(e.x-TL_X)/self.tscale-a,0.,core.amount(o))
                         self.drag=("clip",e.x,e.y,{"off":off,"moved":False,"dirty":self.dirty,"redo":self.redo},None,None)
@@ -2450,6 +2488,16 @@ class Page(tk.Frame):
         if self.drag and self.drag[0]=="hbar":return self._hbar_to(e.x)
         if self.drag and self.drag[0]=="scrub":return self._scrub_to(e.x)
         if self.drag and self.drag[0]=="clip":return self._clip_drag(e)
+        if self.drag and self.drag[0]=="clip_edge":
+            if self._export_lock(say=False):return
+            _,x,_,st,zone,_=self.drag
+            if abs(e.x-x)<2 and not self.drag_recorded:return
+            clips,i=TLm.resize_main_clip(st["clips"],st["index"],zone,(e.x-x)/max(.01,self.tscale),st["magnet"],self.p.get("fps",30))
+            if list(clips)==self.p["clips"]:return
+            self.drag_checkpoint(None)
+            self.p["clips"][:]=clips;self.sel=("clips",i);self._ctab=None
+            self._drag_soon();return
+
         if not self.drag or self.drag[0]!="timeline":return
         if self._export_lock(say=False):self.drag=None;return
         _,x,y,orig,zone,points=self.drag;delta=(e.x-x)/max(.01,self.tscale)
@@ -2507,7 +2555,10 @@ class Page(tk.Frame):
                 if key[0]!="clips":
                     z=TLm.hit_zone(e.x,x,x2)
                     cur="sb_h_double_arrow" if (z=="left" or (z=="right" and has_end)) else "hand2"
-                elif len(self.p["clips"])>1 and not self._locked(key,say=False):cur="hand2"          # clip keo doi cho duoc
+                elif not self._locked(key,say=False):
+                    lv,rv=getattr(self,"_main_trim_edges",{}).get(key,(True,has_end))
+                    z=TLm.video_edge(e.x,x,x2,lv,rv)
+                    cur="sb_h_double_arrow" if z!="move" else ("hand2" if len(self.p["clips"])>1 else "")
                 break
         if cur!=getattr(self,"_hover_cur",None):
             self._hover_cur=cur
@@ -2615,6 +2666,10 @@ class Page(tk.Frame):
             if self._group_selection:self.message.set(f"Đã chọn {len(self._group_selection)} đoạn/lớp. Bấm Delete để xóa cả cụm.")
         if had and had[0]=="clip" and self.drag_recorded and self.undo and self.p["clips"]==self.undo[-1]["clips"]:
             self.undo.pop();self.dirty=had[3]["dirty"];self.redo=had[3]["redo"]              # keo ra roi ve lai cho cu: khong de lai buoc Hoan tac rong
+        if had and had[0]=="clip_edge" and self.drag_recorded:
+            if self.undo and self.p["clips"]==self.undo[-1]["clips"]:
+                self.undo.pop();self.dirty=had[3]["dirty"];self.redo=had[3]["redo"]
+            else:self.message.set("Đã chỉnh mép clip. Không đổi mốc giọng hay phụ đề. Ctrl+Z để hoàn tác.")
         self.drag=None;self.drag_recorded=False;self._snap_t=None;self._guides=None;self._link=None;self.refresh()
     def save(self):
         p=filedialog.asksaveasfilename(parent=self,defaultextension=".autoedit.json",filetypes=[("Bản dựng AutoStudio","*.autoedit.json")])
@@ -2834,6 +2889,3 @@ class Page(tk.Frame):
         return True
     def err(self,e):
         messagebox.showerror("AutoStudio Edit",str(e)[:3000],parent=self)
-
-
-

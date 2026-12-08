@@ -307,11 +307,47 @@ def _crop_vf(info):
     return "crop=%d:%d:%d:%d," % tuple(c) if c else ""
 
 
-NEW_KEYS = ("mfrac", "dark", "dflat", "flat", "edge", "pal", "sat")
+def screen_flags(rgb, grey):
+    """High-precision browser chrome and title-card cues at the existing analysis size.
+    A static image, bright beach, or bottom subtitles alone aren't enough to reject it."""
+    n,h,w=grey.shape
+    if h<40 or w<80:return np.zeros(n,bool)
+    x0,x1=round(.025*w),round(.74*w)
+    cap=max(7,round(.134*h))
+    top=grey[:,:cap,x0:x1].astype(np.int16)
+    tcol=rgb[:,:cap,x0:x1]
+    neutral=(tcol.max(axis=3)-tcol.min(axis=3)<23).mean(axis=(1,2))>=.86
+    dark_strip=(top[:,:max(5,round(.111*h))]<98).mean(axis=(1,2))>=.78
+    lateral=np.abs(np.diff(top,axis=2))
+    row_static=(lateral<6).mean(axis=2)
+    lines=(np.abs(np.diff(top,axis=1))>=12).mean(axis=2)
+    header=(lines>=.48).sum(axis=1)>=2
+    tab_rows=(lateral>=13).mean(axis=2)
+    ui_header=neutral & dark_strip & header & ((row_static>.89).sum(axis=1)>=2) & ((tab_rows>.045).sum(axis=1)>=2)
+    body=grey[:,round(.17*h):round(.82*h),round(.02*w):round(.94*w)].astype(np.int16)
+    bright=(body>=199).mean(axis=(1,2)); dark=(body<=35).mean(axis=(1,2))
+    panel=(bright>=.29) | (dark>=.46)
+    # A mostly black, flat slide with bright glyphs around the centre, not a
+    # dim outdoor scene or a normal subtitle running along the bottom.
+    full=grey[:,round(.11*h):round(.90*h),round(.05*w):round(.95*w)].astype(np.int16)
+    central=full[:,round(.15*full.shape[1]):round(.77*full.shape[1])]
+    ink=(central>144).mean(axis=(1,2))
+    grad=np.abs(np.diff(full,axis=2))
+    title=((full<31).mean(axis=(1,2))>=.83) & ((grad<5).mean(axis=(1,2))>=.87) & (ink>=.004) & (ink<=.125)
+    return (ui_header & panel) | title
+
+
+def screen_mask(d):
+    n=len(d["mean"])
+    a=d.get("screen")
+    return np.asarray(a,dtype=bool) if a is not None and len(a)==n else np.zeros(n,bool)
+
+
+NEW_KEYS = ("mfrac", "dark", "dflat", "flat", "edge", "pal", "sat", "screen", "scene_motion")
 
 
 def _akey(path):
-    return hashlib.md5(("%s|%d|%d|v3" % (path, os.path.getsize(path), int(os.path.getmtime(path)))).encode()).hexdigest()[:16]
+    return hashlib.md5(("%s|%d|%d|v5" % (path, os.path.getsize(path), int(os.path.getmtime(path)))).encode()).hexdigest()[:16]
 
 
 def cached_analysis(path):
@@ -357,6 +393,7 @@ def analyze(path, progress=lambda f: None, cancel=lambda: False, info=None):
                 break
             rgb = np.frombuffer(buf[:k * fsz], np.uint8).reshape(k, AH, AW, 3)
             g = ((rgb[..., 0].astype(np.uint16) * 77 + rgb[..., 1].astype(np.uint16) * 150 + rgb[..., 2].astype(np.uint16) * 29) >> 8).astype(np.uint8)
+            acc["screen"].extend(screen_flags(rgb,g).tolist())
             gf = g.astype(np.float32)
             lap = gf[:, 1:-1, 1:-1] * 4 - gf[:, :-2, 1:-1] - gf[:, 2:, 1:-1] - gf[:, 1:-1, :-2] - gf[:, 1:-1, 2:]
             acc["sharp"].extend(lap.reshape(k, -1).var(axis=1).tolist())
@@ -369,6 +406,8 @@ def analyze(path, progress=lambda f: None, cancel=lambda: False, info=None):
                 ad[0] = 0
             acc["diff"].extend(ad.reshape(k, -1).mean(axis=1).tolist())
             acc["mfrac"].extend((ad > 14).reshape(k, -1).mean(axis=1).tolist())
+            shot=ad[:, round(.14*AH):round(.80*AH), round(.10*AW):round(.90*AW)]
+            acc["scene_motion"].extend((shot>14).mean(axis=(1,2)).tolist())
             prev = g16[-1]
             grad = np.maximum(np.abs(np.diff(gf, axis=2))[:, :-1, :], np.abs(np.diff(gf, axis=1))[:, :, :-1])
             dk = gf < 26
@@ -586,11 +625,11 @@ def frame_flags(d):
     n = len(d["mean"])
     black = d["mean"] < 14
     if not all(k in d and len(d[k]) == n for k in ("dflat", "pal", "flat")):
-        return black, np.zeros(n, bool)
+        return black, screen_mask(d)
     dflat, pal, flat = d["dflat"], d["pal"], d["flat"]
     black = black | (dflat >= 0.88)
     gfx = ((dflat >= 0.45) & (pal <= 24)) | (dflat >= 0.80) | ((pal <= 6) & (flat >= 0.80))
-    return black, gfx
+    return black, gfx | screen_mask(d)
 
 
 def quality(d):
@@ -614,16 +653,36 @@ def quality(d):
     return q
 
 
+def make_window_filter(d):
+    """Compile a gate shared by first-pass, emergency fill and manual nudge."""
+    black,gfx=frame_flags(d)
+    forbidden=np.r_[0,np.cumsum(black|gfx)]
+    motion=d.get("scene_motion",d.get("mfrac"))
+    n=len(black)
+    active=np.r_[0,np.cumsum(np.asarray(motion)>=STILL)] if motion is not None and len(motion)==n else None
+    def check(a,b):
+        lo=max(0,min(n,int(math.floor(a*FPS+1e-7))))
+        hi=max(lo,min(n,int(math.ceil(b*FPS-1e-7))))
+        if hi<=lo or forbidden[hi]!=forbidden[lo]:return False
+        if active is None:return True
+        # Exclude the first diff: it could be a cut INTO a still image.
+        inner=min(hi,lo+1)
+        frames=hi-inner
+        return frames>0 and active[hi]-active[inner]>=max(2,math.ceil(frames*.34))
+    return check
+
+
 def candidates(d, L, margin=0.35, step=0.5, sens=1.0, min_len=None, gap=2.5):
     """Moi canh cho 1+ cua so dai L giay (khong vuot ranh gioi canh), moi cua so kem diem. min_len < L cho phep canh ngan."""
     q = quality(d)
+    allowed=make_window_filter(d)
     out = []
     for s, e in scenes_of(d, sens):
         a, b = s + margin, e - margin
         if s <= 0.01:
             a = s + 0.1
         if b - a < L - 1e-6:
-            if min_len and b - a >= min_len:
+            if min_len and b - a >= min_len and allowed(a,b):
                 out.append(dict(start=a, end=b, score=float(q[int(a * FPS):max(int(a * FPS) + 1, int(b * FPS))].mean()), scene=(s, e), short=True))
             continue
         nslot = max(1, int((b - a) // (L * gap)))
@@ -635,7 +694,7 @@ def candidates(d, L, margin=0.35, step=0.5, sens=1.0, min_len=None, gap=2.5):
             while t + L <= hi + 1e-6:
                 i0, i1 = int(round(t * FPS)), int(round((t + L) * FPS))
                 seg = q[i0:i1]
-                if len(seg):
+                if len(seg) and allowed(t,t+L):
                     sc = float(seg.mean() - 0.5 * (seg.min() == 0))
                     if best is None or sc > best["score"]:
                         best = dict(start=t, end=t + L, score=sc, scene=(s, e), short=False)

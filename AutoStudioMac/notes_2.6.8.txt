@@ -1,0 +1,11 @@
+AutoStudio 2.6.8 · Windows
+
+Edit video
+- Kéo hai mép clip trên hàng Video để cắt hoặc lấy thêm phần còn trong video gốc. Nếu clip nhìn quá nhỏ, nhấn Z để phóng timeline.
+- Chọn clip (Ctrl+bấm để chọn nhiều), Ctrl+C rồi Ctrl+V tại vạch phát. Khi tắt Hút đoạn chính, chỉ dán vào khoảng trống hoặc sau đoạn cuối. Không ghi đè giọng đọc hay phụ đề. Ctrl+Z để hoàn tác.
+- Không tự sửa dự án đang mở hoặc mã hóa lại video nguồn.
+
+SmartCut
+- Loại cảnh quay trình duyệt/biểu mẫu, nền đen chỉ có chữ và đoạn ảnh tĩnh đã nhận diện khỏi cả lượt chọn chính và lượt bù. Thiếu cảnh thì báo để thêm nguồn.
+- Ưu tiên hình khớp lời khi có tín hiệu đủ mạnh từ phân tích hình ảnh; không đồng nghĩa mọi câu đã khớp 100%.
+- Để áp bộ lọc cho video cũ, quay lại SmartCut và phân tích/chọn lại. Bản dựng đang mở không tự thay cảnh.

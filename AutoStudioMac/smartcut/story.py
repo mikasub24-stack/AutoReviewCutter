@@ -155,24 +155,17 @@ def prep_video(path, d, segs, emb, Lmax, step=0.5, pp=None, min_len=None):
         cand.append(dict(start=c["start"], end=c["end"], q=qq, m=m, c=float(np.clip(d["std"][i0:i1].mean() / 45.0, 0, 1)),
                          tf=c["start"] / max(d["dur"], 1.0), sc0=round(float(c["scene"][0]), 2), sc1=round(float(c["scene"][1]), 2), vec=vec, face=ppl, ppl=ppl, mot=mot, pm=pm, big=big, main=0.0, fa=fa, talk=talk, head=head, scn=scn,
                          ptier=ptier, tier=1 + ptier))                # tier: 0 = co nhan vat chinh, 1 = co nguoi cu dong, 2 = con lai
-    # bo canh tinh (khong co gi chuyen dong). Video toan anh tinh / zoom cham thi giu 60% canh chuyen dong nhieu nhat
-    n_still = 0
-    wins = cand
-    if cand and have_m:
-        mots = np.array([w["mot"] for w in cand])
-        thr = STILL
-        if (mots >= thr).mean() < 0.3:
-            thr = float(np.percentile(mots, 40))
-        wins = [w for w in cand if w["mot"] >= thr]
-        n_still = len(cand) - len(wins)
+    # Gate was applied before ranking. Never restore stills to fill missing slots.
+    n_still=0
+    wins=cand
     # ma tran de tinh nhanh
     dim = segv.shape[1]
     M = np.zeros((len(wins), dim), np.float32)
     for i, w in enumerate(wins):
         if w["vec"] is not None:
             M[i] = w["vec"]
-    return dict(path=path, dur=d["dur"], wins=wins, M=M, segs=segs, segv=segv, has_ppl=pp is not None,
-                stats=dict(total=n_all, gfx=n_gfx, still=n_still, kept=len(wins), tier0=sum(1 for w in wins if w["tier"] == 0), head=sum(1 for w in wins if w["head"] >= HEAD_BAN)))
+    return dict(path=path, dur=d["dur"], wins=wins, allowed=core.make_window_filter(d), M=M, segs=segs, segv=segv, has_ppl=pp is not None,
+                stats=dict(total=n_all, gfx=n_gfx, still=n_still, screen_seconds=float(core.screen_mask(d).sum())/core.FPS, kept=len(wins), tier0=sum(1 for w in wins if w["tier"] == 0), head=sum(1 for w in wins if w["head"] >= HEAD_BAN)))
 
 
 def _head_of(fa, talk, big, prom):
@@ -249,8 +242,8 @@ def face_score(path, t):
 
 
 # ------------------------------------------------------------------ hieu hinh anh (CLIP)
-W_VIS = 0.6             # diem cong cho canh co HINH khop cau (cau khong co loi khop trong tieng goc)
-W_VIS_ANCHOR = 0.5      # nhu tren nhung o luot "cau diem nhan" (cong them voi diem khop loi thoai)
+W_VIS = 0.9             # diem cong cho canh co HINH khop cau (cau khong co loi khop trong tieng goc)
+W_VIS_ANCHOR = 0.9      # nhu tren nhung o luot "cau diem nhan" (cong them voi diem khop loi thoai)
 W_VIS_ASSIGN = 0.6      # trong ghep cau -> video
 VIS_SPAN = 0.06         # do chenh cosine (so voi trung vi cua cau) duoc tinh la khop hoan toan (=1.0)
 VIS_GATE = 0.40         # duoi muc nay coi nhu khong khop (tranh nhieu)
@@ -290,6 +283,7 @@ def attach_visual(vids, T):
         VS = np.clip((C - med[:, None]) / VIS_SPAN, 0.0, 1.0).astype(np.float32)
         VS[~has] = 0.0
         VS[:, ~valid] = 0.0
+        VS[C < VIS_ABS] = 0.0
         v["VS"] = VS
         v["VSMAX"] = VS.max(axis=1) if VS.shape[1] else np.zeros(len(T), np.float32)
         v["VRMAX"] = np.where(valid.any(), C.max(axis=1), -1.0).astype(np.float32) if C.shape[1] else np.full(len(T), -1.0, np.float32)
@@ -845,6 +839,12 @@ def select(sents, assign, vids, cfg, emb, banned=(), progress=lambda f: None, ca
                         for s0, e0 in used[v]:
                             dn = np.minimum(dn, np.maximum(np.maximum(st - e0, s0 - b_), 0.0))
                         sc = sc + 0.12 * np.minimum(dn, 45.0) / 45.0                      # rai deu: uu tien cho xa cac canh da lay
+                    if vrow is not None:
+                        # When there is positive evidence for the picture, don't let an
+                        # otherwise sharp but irrelevant frame win the same time slot.
+                        strong=visv>=VIS_ANCHOR
+                        if strong.any():
+                            sc=sc+1.15*strong
                     if variant == 0:
                         top = np.argsort(-sc)[:8]
                     else:                                             # tao lai: chon trong vai khoanh thoi gian khac nhau (khong phai cac cua so sat nhau cua cung 1 canh)

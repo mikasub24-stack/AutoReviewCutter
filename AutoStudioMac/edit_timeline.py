@@ -671,6 +671,80 @@ def move_into_gap(clips,index,wanted):
     return result,new_index,start
 
 
+# Main video lane is sequential: holes are explicit gap clips.
+def video_edge(x, left, right, start_visible=True, end_visible=True):
+    """Avoid turning a very small zoomed-out clip entirely into trim handles."""
+    if right-left < 14:return "move"
+    handle=min(8.,(right-left)/3.)
+    if start_visible and x-left<=handle:return "left"
+    if end_visible and right-x<=handle:return "right"
+    return "move"
+
+
+def resize_main_clip(clips, index, side, seconds, magnet=True, fps=30):
+    """Trim/restore source in/out; when magnet is off, don't move neighbours."""
+    if not (0<=index<len(clips)) or side not in ("left","right"):raise ValueError("Chọn mép clip Video.")
+    old=clips[index]
+    if old.get("gap"):raise ValueError("Không thể cắt mép khoảng trống.")
+    speed=R.clip_speed(old)
+    a,b=float(old.get("in",0)),float(old["out"])
+    limit=max(b,float(old.get("max",b) or b))
+    d=round(float(seconds)*fps)/fps
+    minimum=min(b-a,max(.05,speed/fps))
+    adj=index+(-1 if side=="left" else 1)
+    gap=R.amount(clips[adj]) if 0<=adj<len(clips) and clips[adj].get("gap") else 0.
+    if side=="left":
+        if not magnet:
+            before=sum(R.amount(c) for c in clips[:index])
+            d=max(d,-min(before,gap))
+        a1,b1=max(0.,min(b-minimum,a+d*speed)),b
+    else:
+        if not magnet and index+1<len(clips):d=min(d,gap)
+        a1,b1=a,max(a+minimum,min(limit,b+d*speed))
+    if abs(a1-a)+abs(b1-b)<1e-8:return clips,index
+    updated=dict(old);updated["in"],updated["out"]=round(a1,8),round(b1,8)
+    out=list(clips);out[index]=updated
+    if not magnet:
+        freed=R.amount(old)-R.amount(updated)
+        if gap>0:out[adj]=gap_clip(max(0.,gap+freed))
+        elif freed>1e-7:out.insert(index if side=="left" else index+1,gap_clip(freed))
+        out=compact_gaps(out)
+        return out,next(i for i,c in enumerate(out) if c is updated)
+    return out,index
+
+
+def paste_main_clips(clips, copied, at, magnet=True, fps=30):
+    """Insert at playhead without touching voice/subtitle tracks; off magnet only fills blank space."""
+    pasted=[copy.deepcopy(c) for c in copied if not c.get("gap")]
+    if not pasted:raise ValueError("Chưa sao chép clip Video.")
+    at=max(0.,round(float(at)*fps)/fps); dur=sum(R.amount(c) for c in pasted)
+    out=[];t=0.
+    ok=lambda a,b: b-a>=1e-7
+    for i,c in enumerate(clips):
+        end=t+R.amount(c)
+        if at>=end-1e-7:
+            out.append(c);t=end;continue
+        if c.get("gap") or not magnet and at<=t+1e-7:
+            if not magnet and (not c.get("gap") or end-at<dur-1e-7):
+                raise ValueError("Vị trí này không đủ chỗ trống. Chọn khoảng trống hoặc bật Hút đoạn chính.")
+            if ok(t,at):out.append(gap_clip(at-t))
+            j=len(out);out.extend(pasted)
+            rem=end-(at+dur if not magnet else at)
+            if rem>1e-7:out.append(gap_clip(rem))
+            return out+list(clips[i+1:]),j
+        if not magnet:raise ValueError("Vị trí này đang có clip. Chọn khoảng trống hoặc bật Hút đoạn chính.")
+        if at<=t+1e-7:return out+pasted+list(clips[i:]),len(out)
+        speed=R.clip_speed(c); split=float(c.get("in",0))+(at-t)*speed
+        a=float(c.get("in",0)); b=float(c["out"])
+        if split-a<.05:return out+pasted+list(clips[i:]),len(out)
+        left=dict(c);left["out"]=split
+        if b-split<.05:return out+[c]+pasted+list(clips[i+1:]),len(out)+1
+        right=dict(c);right["in"]=split
+        return out+[left]+pasted+[right]+list(clips[i+1:]),len(out)+1
+    if at>t+1e-7:out.append(gap_clip(at-t))
+    return out+pasted,len(out)
+
+
 # ---- Thanh cuon ngang o day timeline (CapCut: hien khi phong to, keo de lia di) ----
 HBAR_H = 12            # chieu cao dai danh cho thanh cuon duoi cac hang (px)
 HBAR_MIN = 28          # con truot khong hep hon the nay (px)

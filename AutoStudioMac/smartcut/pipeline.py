@@ -441,7 +441,8 @@ class Session:
         self.variant = variant
         locked = {}
         if keep_locked:
-            locked = {cl["k"]: cl for cl in self.clips if cl.get("k") in self.locked}
+            locked = {cl["k"]: cl for cl in self.clips if cl.get("k") in self.locked
+                      and self.vids[cl["v"]].get("allowed",lambda *_: True)(cl["start"],cl["end"])}
         else:
             self.locked = {}
         clips, info = story.select(self.sents, self.assign, self.vids, dict(Lmax=c["Lmax"], rhythm=c.get("rhythm", "grid"), pace=c.get("pace", "fast"), words=self.words, phrase_ready=self.phrase_ready, fixed=self.fixed, gap=c["gap"], fill=c.get("fill", True), floor=c.get("floor", 3.0),
@@ -453,6 +454,7 @@ class Session:
         self.clips.sort(key=lambda c: c["t"])
         self.gap_used = info.get("gap_used")
         self.tier = info.get("tier_used", 2)
+        info["screen_seconds"] = sum(float(v.get("stats",{}).get("screen_seconds",0.)) for v in self.vids)
         info["variant"] = variant
         info["locked"] = len(locked)
         self.info = info
@@ -486,5 +488,7 @@ class Session:
         a = max(0.0, min(c["start"] + dt, max(0.0, dur - c["l"] - 0.05)))
         if abs(a - c["start"]) < 1e-6:
             return False
+        allowed=self.vids[c["v"]].get("allowed")
+        if allowed is not None and not allowed(a,a+c["l"]):return False
         c["start"], c["end"], c["nudged"] = a, a + c["l"], True
         return True
