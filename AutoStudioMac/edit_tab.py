@@ -1280,11 +1280,11 @@ class Page(tk.Frame):
                 start+=core.amount(c)
         try:
             clips,selected,self_t=core.cut_clip(self.p["clips"],index,self.t,mode,self.p["fps"])
-            if len(clips)>100:raise ValueError("Tối đa 100 đoạn video.")
         except ValueError as exc:
             self.message.set(str(exc))
             return "break"
         self.checkpoint();self.p["clips"]=clips;self.sel=("clips",selected);self.t=self_t
+        self._group_selection=frozenset()
         self.refresh()
         self.message.set("Đã cắt video. Mốc của giọng, ảnh và phụ đề vẫn giữ nguyên.")
         self.timeline.focus_set()
@@ -1329,8 +1329,10 @@ class Page(tk.Frame):
         self.checkpoint()
         for lane,i in sorted(keys,reverse=True):
             self.p[lane].pop(i)
-        self.sel=None;self.refresh()
-        if len(keys)>1:self.message.set(f"Đã xóa {len(keys)} đoạn/lớp. Ctrl+Z lấy lại cả cụm.")
+        self.sel=None;self._group_selection=frozenset();self.refresh()
+        if any(lane=="clips" for lane,_ in keys):
+            self.message.set("Đã xóa; các clip còn lại trên hàng Video khép sát nhau. Giọng, phụ đề và lớp phủ không tự dời. Ctrl+Z để hoàn tác.")
+        elif len(keys)>1:self.message.set(f"Đã xóa {len(keys)} đoạn/lớp. Ctrl+Z lấy lại cả cụm.")
 
     def _locked(self,sel,say=True):
         """Lớp / đoạn `sel` nằm trên hàng đang khóa (🔒 đầu hàng) thì không cho sửa; nói rõ lý do."""
@@ -2220,10 +2222,11 @@ class Page(tk.Frame):
                     self.drag=("timeline",e.x,e.y,copy.copy(o),zone,TLm.snap_points(self.p,self.t,exclude=key,main=self.snap_main,auto=self.snap_auto))
                     self.t=o["start"] if zone!="right" else o["end"];self.scale.set(self.t)
                 else:
-                    a=sum(core.amount(c) for c in self.p["clips"][:key[1]])
-                    self.t=core.clamp(self.tleft+(e.x-TL_X)/self.tscale,a,a+core.amount(o));self.scale.set(self.t)
-                    if len(self.p["clips"])>1:                      # bam giu va keo clip sang trai / phai = doi cho (nhu CapCut); chua di chuot thi chi la chon + tua
-                        self.drag=("clip",e.x,e.y,{"off":self.t-a,"moved":False,"dirty":self.dirty,"redo":self.redo},None,None)
+                    # Clip click only selects. Store the grab offset for drag; the ruler still seeks.
+                    if len(self.p["clips"])>1:
+                        a=sum(core.amount(c) for c in self.p["clips"][:key[1]])
+                        off=core.clamp(self.tleft+(e.x-TL_X)/self.tscale-a,0.,core.amount(o))
+                        self.drag=("clip",e.x,e.y,{"off":off,"moved":False,"dirty":self.dirty,"redo":self.redo},None,None)
                 self.draw_timeline();self.draw();return
         if self.rendering:
             for key,x,y,x2,y2,has_end in self.tboxes:

@@ -2272,21 +2272,23 @@ if CHILD:
             self.assertEqual(pg.undo, [])
             self.assertFalse(pg.dirty)
 
-        def test_click_or_tiny_move_only_selects_and_scrubs(self):
+        def test_click_or_tiny_move_selects_without_scrubbing(self):
             pg = self.page()
             before = copy.deepcopy(pg.p)
+            before_t = pg.t
             x, y = self.press(pg, 1)
             pg.t_motion(mock.Mock(x=x + TLm.CLIP_DRAG_PX - 1, y=y))
             pg.release(mock.Mock())
             self.assertEqual(pg.p, before)
+            self.assertEqual(pg.t, before_t)
             self.assertEqual(pg.undo, [])
             self.assertFalse(pg.dirty)
             self.assertEqual(pg.sel, ("clips", 1))
 
         def test_playhead_follows_the_dragged_clip(self):
             pg = self.page()
-            x, y = self.press(pg, 2, .25)                              # c o 16..20 s (nhin thay den 18 s): vach phat nam trong c, cach dau clip `off` giay
-            off = pg.t - 16
+            x, y = self.press(pg, 2, .25)                              # offset lay theo chuot, khong doi vach cho den khi keo
+            off = pg.drag[3]["off"]
             self.assertTrue(0 < off < 2, off)
             pg.t_motion(mock.Mock(x=x - 18 * pg.tscale, y=y))
             self.assertEqual(self.names(pg), ["c", "a", "b"])
