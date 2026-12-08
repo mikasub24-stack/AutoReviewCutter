@@ -26,7 +26,7 @@ jobs:
           test -f "$exe" && test -f "$notes"
           sha256sum "$exe"
           if ! gh release view "$tag" > /dev/null 2>&1; then
-            gh release create "$tag" --target 81a1578 --title "Auto Studio 2.6.10 cho Windows" --notes-file "$notes"
+            gh release create "$tag" --target 81a157898b86d866099916252cd7df14572562ba --title "Auto Studio 2.6.10 cho Windows" --notes-file "$notes"
           fi
           gh release upload "$tag" "$exe" --clobber
           gh release view "$tag" --json url,assets --jq '.url, (.assets[]|[.name,.size]|@tsv)'
