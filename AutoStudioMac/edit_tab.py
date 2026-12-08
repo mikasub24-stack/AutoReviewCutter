@@ -147,6 +147,7 @@ class Page(tk.Frame):
             T.IconBtn(scr,icon,lambda m=mode:self.cut_at_playhead(m),tip=tip,size=32).pack(side="left",padx=1)
         T.IconBtn(scr,"flip",self.flip_clip,tip="Lật ngang clip (soi gương) · phím F",size=32).pack(side="left",padx=1)
         T.IconBtn(scr,"delete",self.remove,tip="Xóa lớp / đoạn đang chọn · phím Delete",size=32).pack(side="left",padx=(7,1))
+        self._button(scr,"Lật cả video",self.flip_all_video).pack(side="left",padx=(5,1))
         self.tc=tk.Label(scr,bg=BG,fg=MUTED,font=FONTB,width=6,anchor="e");self.tc.pack(side="right",padx=(6,0))
         self._button(scr,"+ Z",lambda:self.zoom_timeline(ZOOM_STEP)).pack(side="right",padx=1)
         self.zoomvar=tk.DoubleVar(value=0.)
@@ -1339,6 +1340,30 @@ class Page(tk.Frame):
         self.refresh()
         self.message.set("Đã lật ngang clip (soi gương). Bấm F hoặc nút lật lần nữa để trả lại." if on else "Đã bỏ lật clip.")
         return "break"
+    def flip_all_video(self):
+        """Lật ngang toàn bộ hàng Video, không lật chữ, logo, vùng che hay đổi mốc."""
+        if self._export_lock():return "break"
+        if TLm.lane_state(self.p,0).get("lock"):
+            self.message.set("Hàng «Video» đang khóa. Mở khóa để lật cả video.")
+            return "break"
+        clips=[c for c in self.p["clips"] if not c.get("gap")]
+        if not clips:
+            self.message.set("Chưa có clip trên hàng Video để lật.")
+            return "break"
+        self.on_hide()
+        turn_on=any("h" not in str(c.get("flip") or "") for c in clips)
+        self.checkpoint()
+        for c in clips:
+            # Keep a vertical flip if present. Mixed state becomes all horizontal, not inverted.
+            flags=("h" if turn_on else "")+("v" if "v" in str(c.get("flip") or "") else "")
+            if flags:c["flip"]=flags
+            else:c.pop("flip",None)
+        self._fcache={};self.frame_key=None
+        self.refresh();self.timeline.focus_set()
+        self.message.set(("Đã lật ngang" if turn_on else "Đã bỏ lật ngang")+
+                         f" {len(clips)} đoạn trên hàng Video. Ctrl+Z để hoàn tác.")
+        return "break"
+
     def remove(self):
         if self._export_lock():return
         selected=self._group_selection or ({self.sel} if self.sel else ())
