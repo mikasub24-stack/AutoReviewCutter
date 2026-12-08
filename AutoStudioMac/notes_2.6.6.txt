@@ -13,3 +13,6 @@ AutoStudio 2.6.6 · Windows
 - Nếu cài UTM Cafeta trên Windows, nó hiện ngay dưới Bangers trong danh sách font. Bộ cài không kèm tệp font UTM Cafeta.
 
 Cài đè lên AutoStudio hiện có bằng file Setup.exe.
+
+- Tab Tự động: chỉ quét đúng mốc nghi thiếu mà SRT còn trống; bỏ mẫu chữ tĩnh lặp chắc chắn, không chặn dịch vì nhận xét khác chữ hoặc lệch mốc.
+- Thêm Cỡ chữ phụ đề lưu theo preset; chọn vùng che rồi nhấn Backspace để xóa.
