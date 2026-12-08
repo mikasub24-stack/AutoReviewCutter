@@ -67,7 +67,10 @@ test('từ vựng của kế hoạch khớp bộ vẽ: vai, nét mặt, tư th�
   const v = lifeDraw.vocabulary();
   assert.deepEqual(Object.keys(Plan.ROLES).sort(), v.roles.slice().sort());
   assert.deepEqual(Object.keys(Plan.FACES).sort(), v.faces.slice().sort());
-  assert.deepEqual(Object.keys(Plan.POSES).sort(), v.poses.slice().sort());
+  const blenderOnly=['drop_bag','pick_up','give_bag'];
+  assert.deepEqual(Object.keys(Plan.POSES).filter(x=>!blenderOnly.includes(x)).sort(), v.poses.slice().sort());
+  const blenderSource=fs.readFileSync(path.join(__dirname,'../src/life-blender.py'),'utf8');
+  for (const pose of blenderOnly) { assert.ok(Plan.POSES[pose]);assert.ok(blenderSource.includes(pose)); }
   assert.deepEqual(Object.keys(Plan.PLACES).sort(), v.places.slice().sort());
   const R = lifeDraw.create({ canvas: fakeCanvas() });
   for (const [name, P] of Object.entries(Plan.PLACES)) {
@@ -737,7 +740,7 @@ test('ảnh bìa: lifeThumbSet lưu JPEG cạnh video và ghi nhớ chữ + kho�
 
 test('ảnh bìa: nút và thư viện ảnh nằm trong giao diện, gọi đúng lệnh IPC, có bản tiếng Anh', () => {
   const ui = fs.readFileSync(path.join(__dirname, '../src/life-ui.js'), 'utf8'), i18n = fs.readFileSync(path.join(__dirname, '../src/ui-i18n.js'), 'utf8'), css = fs.readFileSync(path.join(__dirname, '../src/style.css'), 'utf8');
-  for (const w of ["'lifeThumbSet'", "'lifeThumbSave'", 'thumbMoments', 'thumbTexts', 'drawThumb', 'thumbFonts', 'Tạo 3 ảnh bìa', 'Vẽ lại chữ', 'toBlob', '1900000']) assert.ok(ui.includes(w), 'life-ui.js có ' + w);
+  for (const w of ["'lifeThumbSet'", "'lifeThumbSave'", 'thumbMoments', 'thumbTexts', 'drawBlenderThumb', "'lifeBlenderThumb'", 'Tạo 3 ảnh bìa', 'Vẽ lại chữ', 'toBlob', '1900000']) assert.ok(ui.includes(w), 'life-ui.js có ' + w);
   for (const w of ['Tạo 3 ảnh bìa|', 'Vẽ lại 3 ảnh bìa|', 'Vẽ lại chữ|']) assert.ok(i18n.includes(w), 'có bản dịch: ' + w);
   for (const c of ['.lifeThumbs', '.lifeThumbGrid', '.lifeThumb img']) assert.ok(css.includes(c), 'CSS ' + c);
   assert.match(i18n, /Đã vẽ \(\\d\+\) ảnh bìa/);

@@ -1,4 +1,4 @@
-// Giao diện thật (Chromium) của tab «Truyện đời thường»: nút «Tạo 3 ảnh bìa» vẽ 3 ảnh JPEG 1920×1080 bằng bộ vẽ trong trang, gửi từng ảnh qua IPC giả,
+// Giao diện thật (Chromium) của tab «Truyện đời thường»: nút «Tạo 3 ảnh bìa» lấy 3 ảnh JPEG 1920×1080 qua IPC Blender và phủ chữ, gửi từng ảnh qua IPC giả,
 // hiện thư viện ảnh, «Vẽ lại chữ» đổi chữ, «Lưu…» gọi lệnh lưu. Không gọi Muse, không chạy FFmpeg.
 const pw = (() => { try { return require('playwright-core'); } catch { return require('playwright'); } })();
 const http = require('http'), fs = require('fs/promises'), path = require('path'), assert = require('assert/strict');
@@ -62,6 +62,16 @@ function sampleScript() {
             return { runId: 'fresh' };
           }
           if (name === 'lifeScript') return { script, issues: [], meta: s.life.runs[data.runId] };
+          if (name === 'lifeChooseBlender') return {path:'C:/Blender/blender.exe'};
+          if (name === 'lifeBlenderThumb') {
+            const c=document.createElement('canvas');c.width=640;c.height=360;
+            const g=c.getContext('2d'), n=Number(data.index||data.scene||0);
+            const grad=g.createLinearGradient(0,0,640,360);
+            grad.addColorStop(0,['#abb882','#826781','#648fad'][n%3]);grad.addColorStop(1,'#1f284d');
+            g.fillStyle=grad;g.fillRect(0,0,640,360);g.fillStyle='#eedeba';
+            g.fillRect(Number(data.seconds||1)*45,n*40+30,200,141);
+            return {image:new Uint8Array(await (await new Promise(r=>c.toBlob(r,'image/jpeg'))).arrayBuffer())};
+          }
           if (name === 'lifeThumbSet') {
             window.thumbs[data.index] = b64(data.image);
             const run = s.life.runs[data.runId]; run.thumbs = run.thumbs || [null, null, null];
@@ -84,13 +94,12 @@ function sampleScript() {
     const calls = name => page.evaluate(n => window.calls.filter(c => c.name === n), name);
     await page.waitForSelector('#lifeRuns .restoreRun');
     assert.equal(await page.locator('#lifePanel').isVisible(), true);
-    const workers=page.locator('#lifeWorkers');
-    assert.deepEqual(await workers.locator('option').evaluateAll(x=>x.slice(-2).map(v=>v.value)),['12','16']);
-    await workers.selectOption('16', {force:true});
-    await page.locator('#lifeStyle').selectOption('clear');
+    assert.equal(await page.locator('#lifeWorkers').getAttribute('type'),'hidden');
+    await page.locator('#lifeBlender').click();
+    assert.equal((await calls('lifeChooseBlender')).length,1);
     await page.locator('#lifeMusicVol').evaluate(el => { el.value = '0'; el.dispatchEvent(new Event('input', { bubbles: true })); });
     await page.locator('#lifeRuns button:has-text("Dựng lại")').click();
-    assert.equal((await calls('lifeRender')).at(-1).data.workers,16);
+    assert.equal((await calls('lifeRender')).at(-1).data.workers,0);
     assert.equal((await calls('lifeRender')).at(-1).data.style,'clear');
     assert.equal((await calls('lifeRender')).at(-1).data.musicVolume, 0, '0% phải tắt nhạc, không quay về 18%');
     assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('museStudio.life')).musicVolume), 0, 'lưu đúng 0% cho lần mở app sau');
@@ -103,11 +112,12 @@ function sampleScript() {
     await make.click();
     await page.waitForFunction(() => window.calls.filter(c => c.name === 'lifeThumbSet').length === 3, null, { timeout: 60000 });
     const sets = await calls('lifeThumbSet');
+    assert.deepEqual((await calls('lifeBlenderThumb')).map(c=>c.data.index),[0,1,2]);
     assert.deepEqual(sets.map(c => c.data.index), [0, 1, 2]);
     assert.deepEqual(sets.map(c => c.data.text), ['SHE NEVER CALLED', 'WHO WAS HE?', 'I WAS WRONG'], 'chữ do Muse viết');
     assert.deepEqual(sets.map(c => c.data.spec.type), ['close', 'two', 'close']);
     assert.equal(new Set(sets.map(c => c.data.spec.scene)).size, 3, 'mỗi ảnh một cảnh');
-    for (const c of sets) assert.ok(c.data.bytes > 20000 && c.data.bytes <= 1900000, 'dung lượng ảnh: ' + c.data.bytes);
+    for (const c of sets) assert.ok(c.data.bytes > 2000 && c.data.bytes <= 1900000, 'dung lượng ảnh: ' + c.data.bytes);
     for (let i = 0; i < 3; i++) {
       const buf = Buffer.from(await page.evaluate(k => window.thumbs[k], i), 'base64');
       assert.equal(buf[0], 0xff); assert.equal(buf[1], 0xd8, 'là JPEG');
@@ -148,38 +158,23 @@ function sampleScript() {
     assert.ok(old.some(c => /Why did you never tell me|Letter/i.test(c.data.text)), 'lấy từ câu thoại hoặc tiêu đề: ' + old.map(c => c.data.text).join(' | '));
     await page.close();
 
-    // Mở trình sửa thật, xem thử đạo cụ và tua trước/sau cùng kiểu màu nước.
+    // Browser contract: preview goes through Blender IPC, including unsaved settings and seek.
     const pv = await openPage('vi');
-    await pv.locator('#lifeStyle').selectOption('water');
     await pv.locator('#lifeRuns button').filter({ hasText: /Xem.*sửa/i }).first().click();
     await pv.waitForSelector('#lifeEditor[open]');
     const card = pv.locator('#lifeScenes details').first();
     await card.locator('summary').click();
-    await card.locator('textarea').fill('I watched the rain from the kitchen for a long time. I turned seventy, and I sat beside my birthday cake. I checked my phone again, still waiting for my daughter to call.');
-    await card.getByRole('button', { name: 'Xem thử hình' }).click();
-    await pv.waitForSelector('#lifePreviewTime');
-    assert.match(await pv.locator('#lifePreviewNote').textContent(), /Màu nước/);
-    const frames = await pv.evaluate(() => {
-      const c = document.getElementById('lifePreview'), range = document.getElementById('lifePreviewTime');
-      const frame = () => c.toDataURL('image/png');
-      const detail = frame();
-      range.value = '0.2'; range.dispatchEvent(new Event('input'));
-      return [detail, frame()];
-    });
-    assert.notEqual(frames[0], frames[1], 'tua cảnh thực sự đổi khung Canvas');
-    if (process.env.THUMB_OUT) await fs.writeFile(path.join(process.env.THUMB_OUT, 'life-70-water.png'), Buffer.from(frames[0].split(',')[1], 'base64'));
-    const seen = new Set();
-    for (const place of ['kitchen','bedroom','porch','clinic','market','classroom','library','lakeside','workshop','garden']) {
-      await card.locator('select').nth(0).selectOption(place);
-      await card.locator('select').nth(1).selectOption('evening');
-      await pv.locator('#lifePreviewTime').fill('2.25');
-      const png = await pv.locator('#lifePreview').evaluate(c => c.toDataURL());
-      seen.add(require('node:crypto').createHash('sha256').update(png).digest('hex'));
-      assert.match(await pv.locator('#lifePreviewNote').textContent(), new RegExp(place));
-      if (process.env.THUMB_OUT) await fs.writeFile(path.join(process.env.THUMB_OUT, 'life-setting-'+place+'.png'), Buffer.from(png.split(',')[1], 'base64'));
-    }
-    assert.equal(seen.size, 10, 'mỗi bối cảnh phải thật sự vẽ khung khác nhau');
-    assert.deepEqual(pv.errors, []);
+    await card.locator('select').nth(0).selectOption('garden');
+    await card.getByRole('button',{name:'Xem thử hình'}).click();
+    await pv.waitForFunction(()=>document.getElementById('lifePreview').naturalWidth===640);
+    const first=await pv.locator('#lifePreview').getAttribute('src');
+    const slider=pv.locator('#lifePreviewTime');
+    await slider.evaluate(e=>{e.value='2.25';e.dispatchEvent(new Event('change'));});
+    await pv.waitForFunction(old=>document.getElementById('lifePreview').getAttribute('src')!==old,first);
+    const prior=await pv.evaluate(()=>window.calls.filter(c=>c.name==='lifeBlenderThumb').at(-1).data);
+    assert.equal(prior.preview,true);assert.equal(prior.scene,0);assert.equal(prior.seconds,2.25);
+    assert.equal(prior.script.scenes[0].place,'garden');
+    assert.deepEqual(pv.errors,[]);
     await pv.close();
 
     const auto = await openPage('vi');
@@ -196,7 +191,7 @@ function sampleScript() {
     await auto.locator('#lifeCreate').click();
     const filmData = await auto.evaluate(() => window.calls.filter(x=>x.name==='lifeMake').at(-1).data);
     assert.equal(filmData.mode,'film2d'); assert.equal(filmData.minutes,20);
-    await auto.locator('#lifeRuns').getByText('Phim 2D · 20 phút', { exact:true }).waitFor();
+    await auto.locator('#lifeRuns').getByText('Phim 3D · 20 phút', { exact:true }).waitFor();
     assert.deepEqual(auto.errors, []);
     await auto.close();
 

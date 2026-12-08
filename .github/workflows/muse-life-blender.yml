@@ -13,6 +13,9 @@ on:
       - 'MuseVideoStudio/tools/test-installer.ps1'
       - 'MuseVideoStudio/tools/test-installer-ui.ps1'
       - '.github/workflows/muse-world-comedy.yml'
+concurrency:
+  group: muse-life-blender-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
