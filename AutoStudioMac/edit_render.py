@@ -731,7 +731,13 @@ def build(ff,p,tmp,encoder,output,opts=None,part="all",window=None,tag=""):
     if not silent and len(p["audio"])>AUDIO_MAX: raise ValueError("Quá nhiều lớp tiếng cho một lệnh xuất (tối đa %d); Edit tự trộn sẵn giọng khi xuất, hãy xuất lại."%AUDIO_MAX)
     cmd=[ff,"-hide_banner","-nostdin","-y","-loglevel","error","-filter_complex_threads","2"]
     f=[]; idx=0
+    gain=clamp(p.get("source_gain",.25),0,VOICE_GAIN_MAX)
     for i,c in enumerate(clips):
+        # A silent source still contributes its exact duration; don't reopen
+        # the video for an audio-only job just to synthesize that silence.
+        if not want_v and not (c.get("audio") and gain>0):
+            f.append(f"anullsrc=r=48000:cl=stereo,atrim=duration={amount(c):.6f}[b{i}]")
+            continue
         sp=clip_speed(c)
         if c.get("gap"):
             cmd+=["-f","lavfi","-i",f"color=c=black:s={w}x{h}:r={fps}:d={amount(c):.6f}"]
@@ -745,7 +751,6 @@ def build(ff,p,tmp,encoder,output,opts=None,part="all",window=None,tag=""):
         blank=",drawbox=x=0:y=0:w=iw:h=ih:color=black:t=fill" if c.get("blank") else ""      # hang Video bi an: hinh den (tieng giu nguyen)
         flip=("hflip," if "h" in str(c.get("flip") or "") else "")+("vflip," if "v" in str(c.get("flip") or "") else "")        # lat ngang / doc (soi guong) truoc khi co khung
         if want_v:f.append(f"[{idx}:v]{flip}scale={w}:{h}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1{blank}{slow},fps={fps},format=yuv420p,setpts=PTS-STARTPTS[v{i}]")
-        gain=clamp(p.get("source_gain",.25),0,VOICE_GAIN_MAX)
         if silent:pass
         elif c.get("audio") and gain>0:
             f.append(f"[{idx}:a]aresample=48000,aformat=channel_layouts=stereo,asetpts=PTS-STARTPTS{tempo_chain(sp)},volume={gain:.4f},apad,atrim=duration={amount(c):.6f}[b{i}]")
@@ -818,10 +823,21 @@ def build(ff,p,tmp,encoder,output,opts=None,part="all",window=None,tag=""):
         if silent:break
         st=clamp(a.get("start",0),0,full); te=clamp(a["end"],st,full)-st
         if window and (st+te<=t0+.001 or st>=t0+dur-.001):continue            # xuat tung khoang: lop tieng khong cham toi khoang nay
+        seek=0
+        # Only seek the freshly premixed 48 kHz PCM (all speed, trim, pitch
+        # and voice effects are already baked in). Ordinary user tracks and
+        # source audio keep their previous path and filters. Seek in whole
+        # 32-second blocks: divisible by WAV demuxer packet sizes up to
+        # 4096 stereo samples at 48 kHz. Preserve packet boundaries through
+        # the existing limiter; exact trim stays in the filter.
+        if part=="audio" and window and a.get("_export_pcm48") and st==0:
+            seek=max(0,((math.floor(t0)-1)//32)*32)
+            if seek:
+                cmd.extend(("-ss",str(seek)))
         cmd.extend(("-i",a["path"]))
         delay=round((st-t0)*1000) if window else round(st*1000)
-        chain=f"[{idx}:a]{voice_filters(a)},atrim=duration={max(.01,te):.6f},asetpts=PTS-STARTPTS"
-        if window and st<t0:chain+=f",atrim=start={t0-st:.6f},asetpts=PTS-STARTPTS";delay=0      # lop bat dau truoc khoang: bo phan truoc moc t0 (tinh theo dong thoi gian da dua toc do / cao do)
+        chain=f"[{idx}:a]{voice_filters(a)},atrim=duration={max(.01,te-seek):.6f},asetpts=PTS-STARTPTS"
+        if window and st<t0:chain+=f",atrim=start={t0-st-seek:.6f},asetpts=PTS-STARTPTS";delay=0
         f.append(f"{chain},volume={clamp(a.get('gain',1),0,VOICE_GAIN_MAX):.4f},adelay={max(0,delay)}:all=1[voice{j}]")
         tags.append(f"[voice{j}]");idx+=1
     for j,o in enumerate(p["layers"]):                   # tieng cua video chong (mac dinh tat; dat Am luong > 0 de nghe)

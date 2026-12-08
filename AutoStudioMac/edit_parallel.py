@@ -381,6 +381,13 @@ class _Progress:
             self.stage = "done"
 
 
+def audio_job_limit(cores, video_done, encoder):
+    """Limit simultaneous PCM jobs, not the FFmpeg filter thread count."""
+    cap=min(5,max(1,cores//2))
+    if video_done:return cap
+    return min(cap,3) if encoder in HW else 1
+
+
 def render(ff, p, folder, out, enc, opts, notify, cancel, premixed, n, windows=None):
     """Xuat `p` thanh `out` bang cac lenh ffmpeg theo khoang roi ghep. n = so lenh chay CUNG LUC. windows=None: chia dung n khoang theo thoi gian (video dai);
     windows=[(a, b), ...]: cac khoang cho san (cum clip, xem clip_windows) — nhieu khoang hon n thi chay lan luot, ca phan tieng cung chia khoang (WAV roi ma hoa AAC mot lan).
@@ -427,6 +434,39 @@ def render(ff, p, folder, out, enc, opts, notify, cancel, premixed, n, windows=N
         finally:
             j.close()
 
+    def run_audio_windows(pr):
+        # Independent PCM windows use exactly the old filters and timestamps.
+        # Keep AAC as ONE continuous encode and concatenate in timeline order
+        # regardless of the order in which individual PCM jobs finish.
+        audio_jobs={}
+        done={};next_job=0
+        cores=os.cpu_count() or 2
+        try:
+            while len(done)<len(segs):
+                if gate.is_set():return False
+                for k,j in list(audio_jobs.items()):
+                    rc=j.poll()
+                    if rc is None:continue
+                    if rc!=0:raise ParallelFailed("Làm tiếng lỗi: "+j.tail())
+                    done[k]=j.total
+                    j.close()
+                    del audio_jobs[k]
+                limit=audio_job_limit(cores,prog.fin==len(vjobs),enc)
+                while next_job<len(segs) and len(audio_jobs)<limit:
+                    k=next_job
+                    a,b=segs[k]
+                    cmd=R.build(ff,pr,folder,enc,folder/("aud%d.wav"%k),opts,part="audio",window=(a,b),tag="_a%d"%k)
+                    j=Job(cmd,folder,"a%d"%k,b-a)
+                    audio_jobs[k]=j
+                    j.start()
+                    next_job+=1
+                apos[0]=sum(done.values())+sum(min(j.sec,j.total) for j in audio_jobs.values())
+                if len(done)<len(segs):time.sleep(.08)
+            return True
+        finally:
+            for j in audio_jobs.values():j.kill()
+            for j in audio_jobs.values():j.close()
+
     def audio_branch():
         try:
             pr = premixed(prog.premix_msg, gate)
@@ -437,12 +477,8 @@ def render(ff, p, folder, out, enc, opts, notify, cancel, premixed, n, windows=N
                 if not run_audio(R.build(ff, pr, folder, enc, folder / "audio.m4a", opts, part="audio", tag="_a"), "a", dur, 0.):
                     return
             else:
-                base = 0.
-                for k, (a, b) in enumerate(segs):
-                    cmd = R.build(ff, pr, folder, enc, folder / ("aud%d.wav" % k), opts, part="audio", window=(a, b), tag="_a%d" % k)
-                    if not run_audio(cmd, "a%d" % k, b - a, base):
-                        return
-                    base += b - a
+                if not run_audio_windows(pr):
+                    return
                 (folder / "auds.txt").write_text("".join("file 'aud%d.wav'\n" % k for k in range(len(segs))), encoding="ascii")
                 kb = re.search(r"(\d+)", opts.get("audio", "AAC 192 kbps"))
                 cmd = [ff, "-hide_banner", "-nostdin", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", "auds.txt",

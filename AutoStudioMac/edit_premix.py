@@ -239,5 +239,5 @@ def premixed_project(ff, p, folder, cancel=None, notify=lambda s: None):
     wav = Path(folder) / "voices.wav"
     premix(ff, p["audio"], dur, wav, cancel, notify)
     q = dict(p)
-    q["audio"] = [dict(kind="audio", path=str(wav), start=0., end=dur, raw=dur, gain=1., speed=1., pitch=False)]
+    q["audio"] = [dict(kind="audio", path=str(wav), start=0., end=dur, raw=dur, gain=1., speed=1., pitch=False, _export_pcm48=True)]
     return q
