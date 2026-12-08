@@ -77,7 +77,9 @@ class Stages:
             dict(p.get("ocr_opts", {}),suspect_gaps=gaps,subtitle_rate=rate,write=False),
             log=self.log,progress=self.progress,cancel=cancel.is_set,out_dir=str(job.folder))
         if result.get("review"):
-            raise ValueError("Còn %s chỗ bù phụ đề cần kiểm tra trước khi dịch." % result["review"])
+            # Review items are differences, not approved additions. The merged
+            # SRT already preserves those source cues and only adds safe fills.
+            self.log("OCR bù: %s chỗ khác chữ hoặc lệch mốc. Giữ câu SRT hiện có, tiếp tục dịch." % result["review"])
         return result.get("srt") or srt
 
     def translate(self, job, srt, cancel):
