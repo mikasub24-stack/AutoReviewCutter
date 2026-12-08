@@ -20,13 +20,14 @@ class TtsEditButton(unittest.TestCase):
         namespace[n.name](app)
         app.start_srt.assert_called_once_with(force_mode="edit_align")
         app.v_mode.set.assert_not_called()
-        self.assertIn('self.start_srt_local, kind="violet"', self.source)
+        self.assertIn('"🎙  Tạo giọng → Tự căn → Edit", self.start_srt_local, kind="violet"', self.source)
 
-    def test_only_aligned_edit_is_in_mode_picker(self):
+    def test_blue_button_retains_only_legacy_modes(self):
         n = next(n for n in self.module.body if isinstance(n, ast.Assign)
                  and any(isinstance(t, ast.Name) and t.id == "MODES" for t in n.targets))
         self.assertEqual([key for key, _ in ast.literal_eval(n.value)],
-                         ["insert", "new", "none", "edit_align"])
+                         ["insert", "new", "none"])
+        self.assertIn('self.start_srt, kind="primary"', self.source)
 
 
 if __name__ == "__main__":

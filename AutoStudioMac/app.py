@@ -68,7 +68,7 @@ APP_DIR = audio.APP_DIR
 SETTINGS = os.path.join(DATA, "settings.json")
 LANG_NAMES = {"vi-VN": "Tiếng Việt", "en-US": "Tiếng Anh (Mỹ)", "ja-JP": "Tiếng Nhật", "zh-CN": "Tiếng Trung", "es-ES": "Tiếng Tây Ban Nha", "th-TH": "Tiếng Thái",
               "id-ID": "Tiếng Indonesia", "pt-BR": "Tiếng Bồ Đào Nha (Brazil)", "fr-FR": "Tiếng Pháp", "de-DE": "Tiếng Đức", "ko-KR": "Tiếng Hàn"}
-MODES = [("insert", "Chèn vào project đã chọn"), ("new", "Tạo project mới"), ("none", "Chỉ xuất file audio"), ("edit_align", "Tự căn → Edit video")]
+MODES = [("insert", "Chèn vào project đã chọn"), ("new", "Tạo project mới"), ("none", "Chỉ xuất file audio")]
 XL_MODES = [("both", "Chữ + giọng"), ("audio", "Chỉ giọng"), ("text", "Chỉ chữ")]
 XL_HINT = {"both": "Đọc giọng và thêm phụ đề (chữ) từ SRT vào project.", "audio": "Chỉ đọc giọng, không thêm chữ.",
            "text": "Chỉ thêm phụ đề (chữ) từ SRT — KHÔNG đọc giọng, không cần mạng / ffmpeg."}
@@ -790,7 +790,7 @@ class App(tk.Tk):
         self.v_local_video = tk.StringVar()
         self.rentry(r, self.v_local_video).pack(side="left", fill="x", expand=True, padx=8)
         Btn(r, "📂  Chọn video", self.pick_local_video, kind="soft", pady=5).pack(side="left")
-        label(p, "Không qua CapCut: chọn SRT và Video gốc, rồi bấm nút tím «Tạo giọng → Edit». Tự căn nằm trên timeline, không tạo video trung gian.",
+        label(p, "Không qua CapCut: chọn SRT và Video gốc, rồi bấm nút tím «Tạo giọng → Tự căn → Edit». Tự căn nằm trên timeline, không tạo video trung gian.",
               MUTED, FONTS).pack(anchor="w", pady=(4, 0))
         self.build_duo(p)
 
@@ -938,7 +938,7 @@ class App(tk.Tk):
         r.pack(fill="x", pady=(14, 0))
         self.go2 = Btn(r, "▶   Tạo giọng cho tệp SRT", self.start_srt, kind="primary", padx=22, pady=9)
         self.go2.pack(side="left")
-        self.go_local = Btn(r, "🎙  Tạo giọng → Edit", self.start_srt_local, kind="violet", padx=14, pady=9)
+        self.go_local = Btn(r, "🎙  Tạo giọng → Tự căn → Edit", self.start_srt_local, kind="violet", padx=14, pady=9)
         self.go_local.pack(side="left", padx=8)
         Btn(r, "📂  Mở thư mục", self.open_srt_dir, kind="soft", pady=9).pack(side="right")
         Btn(r, "🧹  Xóa cache giọng + log", self.clear_tts_cache, kind="soft", pady=9).pack(side="right", padx=(0, 8))
@@ -1547,10 +1547,7 @@ class App(tk.Tk):
         messagebox.showinfo("Kiểm tra «Thay đổi cao độ âm thanh»", "Project «%s»\n\n%s\n\n(Đọc từ file project trên đĩa. Nếu bạn vừa bật tay trong CapCut, hãy đóng/lưu project rồi kiểm tra lại.)" % (proj["name"], rep), parent=self)
 
     def update_xl(self):
-        if self.v_mode.get()=="edit_align":
-            self.lbl_xl.configure(text="Tự căn theo giọng trong bản dựng Edit, không tạo thêm video trung gian.")
-        else:
-            self.lbl_xl.configure(text=XL_HINT.get(self.v_xl.get(), ""))
+        self.lbl_xl.configure(text=XL_HINT.get(self.v_xl.get(), ""))
 
     # ------------------------------------------------------------ cau hinh: nho moi cai dat
     def load_cfg(self):
@@ -1581,8 +1578,6 @@ class App(tk.Tk):
         c["cover"] = L.norm_cover(c.get("cover"))
         m = c["cover"]["mode"]
         c["covertype"] = "blur"                                                # chi con Blur (da bo thanh nen den)
-        if c.get("mode") == "edit":
-            c["mode"] = "edit_align"
         if c.get("xlmode") not in [m for m, _ in XL_MODES]:
             c["xlmode"] = "both" if c.get("subs") else "audio"
         if c.get("ptab") not in ("srt", "text"):
