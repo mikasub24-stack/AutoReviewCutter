@@ -52,6 +52,45 @@ class RoundedPanel(tk.Frame):
                         fill=theme.PANEL,outline=theme.PANEL_BORDER,width=1,tags=("panel-border",))
 
 
+class ExportNotice(tk.Frame):
+    """Root-level, non-modal notice. Staying in another tab doesn't hide it."""
+    def __init__(self, host, path, open_folder, show_error):
+        super().__init__(host,bg=theme.PANEL,highlightthickness=1,highlightbackground=theme.PANEL_BORDER)
+        self.path=Path(path)
+        head=tk.Frame(self,bg=theme.PANEL)
+        head.pack(fill="x",padx=13,pady=(9,2))
+        tk.Label(head,text="Xuất video xong",font=theme.FONTB,fg=theme.TEXT,bg=theme.PANEL).pack(side="left")
+        self.dismiss=theme.Btn(head,"Đóng",self.destroy,kind="soft",padx=7,pady=4,font=theme.FONTS)
+        self.dismiss.pack(side="right",padx=(14,0))
+        tk.Label(self,text=self.path.name,anchor="w",justify="left",wraplength=300,
+                 font=theme.FONTS,fg=theme.MUTED,bg=theme.PANEL).pack(fill="x",padx=13,pady=(0,5))
+
+        def reveal():
+            try:open_folder(self.path.parent)
+            except OSError as exc:show_error(exc)
+
+        self.open_folder_button=theme.Btn(self,"Mở thư mục",reveal,kind="primary",padx=9,pady=5,font=theme.FONTS)
+        self.open_folder_button.pack(anchor="w",padx=13,pady=(0,10))
+        self.place(relx=1,rely=1,x=-18,y=-22,width=330,anchor="se")
+        self.lift()
+
+    @classmethod
+    def show(cls, host, value, open_folder, show_error):
+        try:
+            path=Path(value)
+            if path.suffix.lower()!=".mp4" or not path.is_file():return None
+            old=getattr(host,"_autoplay_export_notice",None)
+            if old is not None and old.winfo_exists():
+                if old.path==path:return old
+                old.destroy()
+            notice=cls(host,path,open_folder,show_error)
+            host._autoplay_export_notice=notice
+            return notice
+        except (OSError,TypeError,ValueError,tk.TclError):
+            # A notification must not change the render result or stop UI polling.
+            return None
+
+
 class Page(tk.Frame):
     def __init__(self,parent,app):
         super().__init__(parent,bg=theme.BG)
@@ -1062,6 +1101,7 @@ class Page(tk.Frame):
                     self.progress_label.set("100%")
                     self.status.set("Đã xuất: "+info)
                     self.progressbar["value"]=100
+                    ExportNotice.show(self.winfo_toplevel(),info,self.open_local_path,self.error)
                 elif mode=="stopped":
                     self.stage_label.set("Đã dừng")
                     self.progress_label.set("Có thể tiếp tục")

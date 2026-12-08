@@ -238,6 +238,37 @@ def run(out):
             assert preview_pixels()!=before
 
             capture("AutoStudio-05-Edit-Font-Nen-Trang.png")
+            # Complete an Automatic export while Edit is selected. The actual
+            # root notice must be visible without switching tabs or taking a grab.
+            video_dir=Path(t)/"thư mục xuất"
+            video_dir.mkdir()
+            out_mp4=video_dir/"Video mẫu đã xuất.mp4"
+            out_mp4.write_bytes(b"smoke")
+            opened=[]
+            p.output.set(str(Path(t)/"thư mục khác"))
+            p.open_local_path=opened.append
+            p.q.put(("done",("review",None)));app.update()
+            # Let the existing scheduler deliver these queued events.
+            for _ in range(20):
+                app.update();time.sleep(.015)
+            assert not getattr(app,"_autoplay_export_notice",None),"preview is not a finished export"
+            p.q.put(("done",("done",str(out_mp4))))
+            stop=time.monotonic()+3
+            while not getattr(app,"_autoplay_export_notice",None) and time.monotonic()<stop:
+                app.update();time.sleep(.02)
+            notice=app._autoplay_export_notice
+            assert app.tab=="edit" and not p.winfo_viewable() and notice.winfo_viewable()
+            assert notice.master is app and notice.grab_current() is None
+            assert notice.path==out_mp4
+            notice.open_folder_button.invoke();assert opened==[video_dir],opened
+            capture("AutoStudio-06-Xuat-xong-o-tab-khac.png")
+            notice.dismiss.invoke();app.update()
+            assert not notice.winfo_exists()
+            p.q.put(("done",("stopped","")))
+            for _ in range(20):
+                app.update();time.sleep(.015)
+            assert not app._autoplay_export_notice.winfo_exists(),"cancel should not alert"
+
             (out/"ui-check.json").write_text(json.dumps({"source":"native Windows Tk","passed":True,
                 "prompt":saved["translation_profile"]["prompt"],"model":saved["translation_profile"]["model"],
                 "visual_presets":len(p.tiles),"video_rate":saved["video_rate"],"voice_rate":saved["voice_rate"],

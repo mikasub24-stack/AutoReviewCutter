@@ -1,0 +1,5 @@
+AutoStudio 2.6.9 · Windows
+
+- Tab Tạo video tự động: sau khi xuất MP4 thành công, thông báo Xuất video xong hiện ngay cả khi đang ở tab AutoStudio khác. Có tên video và nút Mở thư mục trỏ đúng nơi đã xuất.
+- Thông báo không chặn thao tác, không tự đổi tab và không báo thành công khi chỉ mới xem thử hoặc đã dừng.
+- Giữ toàn bộ thay đổi của 2.6.8. Không thay đổi quy trình render, mốc giọng hoặc phụ đề.
