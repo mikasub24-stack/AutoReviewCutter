@@ -216,6 +216,29 @@ def report_text(name, srt_name, fills, review, stats_line, secs):
     return "\n".join(L) + "\n"
 
 
+def _covers_window(a, b, windows, starts):
+    i=bisect.bisect_left(starts,a-.25)
+    return i<len(windows) and windows[i][1]-windows[i][0]>=3 and b>=windows[i][1]-.25
+
+
+def repeated_static_text(items, windows):
+    """Reject only exact text pinned across several separate OCR windows.
+
+    A one-off title is ambiguous; leave it alone. A true short cue, including
+    one character or the same word spoken again later, is not static across
+    both padded edges of three separate windows.
+    """
+    appearances = {}
+    starts = [a for a, _ in windows]
+    for a, b, tx, _ in items:
+        key = H._norm(tx)
+        if len(key) < 2 or b - a < 2.5:
+            continue
+        if _covers_window(a,b,windows,starts):
+            appearances.setdefault(key,set()).add(starts[bisect.bisect_left(starts,a-.25)])
+    return {key for key, times in appearances.items() if len(times) >= 3 and max(times) - min(times) >= 60}
+
+
 def fill_missing(video, srt_path, opts=None, log=lambda s: None, progress=lambda pct, text: None, cancel=lambda: False, out_dir=None):
     """-> dict(srt, report, filled, review, entries, seconds, stats, summary). srt = '<ten srt> (đã bù).srt', report = '<ten srt> - câu bù.txt' (canh SRT goc, hoac out_dir)."""
     t00 = time.time()
@@ -251,7 +274,7 @@ def fill_missing(video, srt_path, opts=None, log=lambda s: None, progress=lambda
 
     def decide(seg):
         t1 = max(seg.t1, seg.t0 + 1.0 / p["fps"])
-        if lines.skip(seg.t0, t1):
+        if not p.get("strict_suspect_gaps") and lines.skip(seg.t0, t1):
             cov_seen.append(dict(start=seg.t0, end=t1, text=""))
             return False
         return True
@@ -259,8 +282,14 @@ def fill_missing(video, srt_path, opts=None, log=lambda s: None, progress=lambda
     p["iou_prev"], p["iou_ref"], p["minfrac"], p["gate"] = FILL_IOU_PREV, FILL_IOU_REF, FILL_MINFRAC, False
     wins = None
     if targets is not None:
-        wins=scan_windows([(float(a)*rate,float(b)*rate) for a,b in targets],
-                          entries,dur,pad=float(p.get("win_pad",WIN_PAD)),join=WIN_JOIN,min_gap=0)
+        suspect=[(float(a)*rate,float(b)*rate) for a,b in targets]
+        if p.get("strict_suspect_gaps"):
+            # Decode only where an identified suspect interval has no SRT cue.
+            # No padded edges or bridges into already-covered footage.
+            suspect=[gap for a,b in suspect if b>a for gap in lines.gaps(a,b)]
+            wins=scan_windows(suspect,entries,dur,pad=0,join=0,min_gap=0)
+        else:
+            wins=scan_windows(suspect,entries,dur,pad=float(p.get("win_pad",WIN_PAD)),join=WIN_JOIN,min_gap=0)
         log("Bù sub: chỉ quét %d cửa sổ có nghi thiếu, tổng %.1f phút trên video %.1f phút." %
             (len(wins),sum(b-a for a,b in wins)/60,dur/60))
     elif p.get("win_list") is not None:                              # goi tu buoc lay sub bang giong noi: cac doan nghi sot da co san trong bo nho (khong doc lai bao cao)
@@ -301,7 +330,16 @@ def fill_missing(video, srt_path, opts=None, log=lambda s: None, progress=lambda
             done += b - a
     stats_line = H.scan_stats_line(stats, time.time() - t_scan)
     log(stats_line)
-    fills, review = classify([(s.t0, max(s.t1, s.t0 + 1.0 / p["fps"]), s.text, s.conf) for s in segs], lines)
+    items = [(s.t0, max(s.t1, s.t0 + 1.0 / p["fps"]), s.text, s.conf) for s in segs]
+    static = repeated_static_text(items, wins) if p.get("skip_static_ocr") and wins else set()
+    if static:
+        log("Bù sub: bỏ %d mẫu chữ tĩnh lặp xuyên nhiều cửa sổ (nghi logo)." % len(static))
+        # Do not suppress a brief instance of the same text.
+        starts = [a for a, _ in wins]
+        items = [it for it in items if not (
+            H._norm(it[2]) in static and _covers_window(it[0],it[1],wins,starts)
+        )]
+    fills, review = classify(items, lines)
 
     seen = [dict(start=sg.t0, end=max(sg.t1, sg.t0 + 1.0 / p["fps"]), text=sg.text) for sg in segs if sg.text.strip()] + cov_seen       # cho nao tren hinh CO chu (de biet cho nao hinh KHONG co chu)
     if rate!=1.0:
