@@ -1,0 +1,66 @@
+import json
+import tempfile
+from pathlib import Path
+from threading import Event
+import unittest
+from unittest.mock import patch
+
+from autoplay.stages import Stages
+from autoplay.workflow import Workflow
+from subvoice import asr_cloud, hardfill, hardsub, srtio
+
+class TargetedFill(unittest.TestCase):
+    def setUp(self):
+        tmp=tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root=Path(tmp.name)
+        self.src=root/"goc.mp4"
+        self.src.write_bytes(b"unchanged")
+        self.job=Workflow.create(root/"jobs",self.src,{"method":"jianying","fill":True,"video_rate":.85})
+        self.srt=self.job.folder/"goc.srt"
+        self.srt.write_text("1\n00:00:10.000 --> 00:00:12.000\nXin chào\n",encoding="utf-8")
+        self.saved=self.job.folder/"ocr-suspect-gaps.json"
+        self.stages=Stages("ffmpeg",{},"",lambda _:None)
+        self.cancel=Event()
+
+    def test_extract_check_and_save_exact_gaps_for_resume(self):
+        with patch.object(asr_cloud,"transcribe_video",return_value=dict(
+            entries=1,srt=str(self.srt),speech=True,gaps_left=[[14.32,16.05]])) as run:
+            self.stages.extract(self.job,str(self.src),self.cancel)
+            self.assertTrue(run.call_args.args[1]["gap_check"])
+        self.assertEqual(json.loads(self.saved.read_text(encoding="utf-8")),
+                         {"checked":True,"gaps":[[14.32,16.05]]})
+        with patch.object(hardsub,"speech_segments",side_effect=AssertionError("unnecessary audio recheck")), \
+             patch.object(hardfill,"fill_missing",return_value={"srt":"goc (đã bù).srt"}) as fill:
+            self.assertEqual(self.stages.fill(Workflow.load(self.job.folder),self.srt,self.cancel),"goc (đã bù).srt")
+            self.assertEqual(fill.call_args.args[2]["suspect_gaps"],[[14.32,16.05]])
+            self.assertEqual(fill.call_args.args[2]["subtitle_rate"],.85)
+
+    def test_old_jobs_check_only_audio_then_skip_ocr_if_no_gap(self):
+        with patch.object(hardsub,"speech_segments",return_value=[(8.5,10.2)]) as speech, \
+             patch.object(hardfill,"fill_missing",side_effect=AssertionError("OCR must not run")):
+            self.assertEqual(self.stages.fill(self.job,self.srt,self.cancel),self.srt)
+            speech.assert_called_once()
+        self.assertEqual(json.loads(self.saved.read_text(encoding="utf-8")),{"checked":True,"gaps":[]})
+
+    def test_scan_seeks_original_speed_and_writes_caption_at_playback_speed(self):
+        from types import SimpleNamespace
+        before=self.srt.read_bytes()
+        # Source video can be hours long, but the only OCR work is this window.
+        opts=dict(suspect_gaps=[[14,16]],subtitle_rate=.85,win_pad=.5,write=False)
+        with patch.object(hardfill,"probe",return_value={"duration":9600,"fps":25}), \
+             patch.object(hardsub,"get_backend",return_value=object()), \
+             patch.object(hardsub,"scan_all",side_effect=AssertionError("full OCR is forbidden")), \
+             patch.object(hardsub,"scan",return_value=[SimpleNamespace(t0=12.75,t1=13.175,text="Tạm biệt",conf=.99)]) as scan:
+            r=hardfill.fill_missing(str(self.src),str(self.srt),opts,out_dir=str(self.job.folder))
+        scan.assert_called_once()
+        self.assertAlmostEqual(scan.call_args.kwargs["start"],11.4)
+        self.assertAlmostEqual(r["scanned_sec"],2.7)
+        original,extra=srtio.load_srt(r["srt"])
+        self.assertEqual(original["ts"],"00:00:10.000 --> 00:00:12.000")
+        self.assertAlmostEqual(extra["start"],15)
+        self.assertAlmostEqual(extra["end"],15.5)
+        self.assertEqual(self.srt.read_bytes(),before)
+
+if __name__=="__main__":
+    unittest.main()

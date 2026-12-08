@@ -1,7 +1,7 @@
 name: AutoStudio Windows Upgrade
 on:
   push:
-    branches: [autostudio-windows-layout-ci]
+    branches: [autostudio-windows-layout-ci, autostudio-auto-ui-review]
   workflow_dispatch:
 permissions:
   contents: read
@@ -60,7 +60,7 @@ jobs:
           python autoplay_smoke.py (Join-Path $env:RUNNER_TEMP 'AutoStudio-review')
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           # The previous build passed all unrelated cases; rerun the changed layout plus core regressions.
-          python -m unittest test_edit_fast_audio test_autoplay_workflow test_autoplay_layout test_autoplay_integration test_asr_stop test_asr_layout test_asr_ocr_check test_hardfill test_edit_cut_long test_edit_flip_all test_edit_caption_round test_tts_edit_button test_local_align test_tts_edit_voice test_edit_integration test_asr_regroup
+          python -m unittest test_edit_fast_audio test_autoplay_workflow test_autoplay_targeted_fill test_autoplay_layout test_autoplay_integration test_asr_stop test_asr_layout test_asr_ocr_check test_hardfill test_edit_cut_long test_edit_flip_all test_edit_caption_round test_tts_edit_button test_local_align test_tts_edit_voice test_edit_integration test_asr_regroup
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $localVideo = "$env:RUNNER_TEMP\Local-cue-fixture.mp4"
           ffmpeg -y -v error -f lavfi -i testsrc2=s=320x180:r=25 -t 4 -c:v libx264 -pix_fmt yuv420p $localVideo
@@ -82,10 +82,10 @@ jobs:
           if (!(Select-String -SimpleMatch 'AppId={{4637A9DB-628F-4B48-9409-E1B4174241BE}' installer.iss)) { throw "Production installer ID changed" }
           New-Item -ItemType Directory -Force dist/AutoStudio | Out-Null
           Copy-Item "$env:WINDIR\System32\where.exe" dist/AutoStudio/AutoStudio.exe
-          & $iscc /Qp "/DAppVer=2.6.4" installer.iss
+          & $iscc /Qp "/DAppVer=2.6.5" installer.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $target = "$env:RUNNER_TEMP\PreviousAutoStudio"
-          $fixture = (Resolve-Path 'dist\AutoStudio_Setup_2.6.4.exe').Path
+          $fixture = (Resolve-Path 'dist\AutoStudio_Setup_2.6.5.exe').Path
           $p = Start-Process -Wait -PassThru -FilePath $fixture -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=`"$target`""
           if ($p.ExitCode -ne 0 -or !(Test-Path "$target\AutoStudio.exe")) { throw "Could not install upgrade fixture" }
           Remove-Item -Recurse -Force dist/AutoStudio
@@ -116,9 +116,9 @@ jobs:
             }
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
-          & $iscc /Qp "/DAppVer=2.6.5" installer.iss
+          & $iscc /Qp "/DAppVer=2.6.6" installer.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $setup = (Resolve-Path "dist\AutoStudio_Setup_2.6.5.exe").Path
+          $setup = (Resolve-Path "dist\AutoStudio_Setup_2.6.6.exe").Path
           $target = (Get-Content "$env:RUNNER_TEMP\autostudio-upgrade-target.txt" -Raw).Trim()
           $installed = Start-Process -PassThru -FilePath $setup -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART"
           if (!$installed.WaitForExit(180000)) { $installed.Kill(); throw "Upgrade installer timed out" }
@@ -128,7 +128,7 @@ jobs:
           if (!(Test-Path "$target\_internal\edit_assets")) { throw "Setup did not upgrade the previous install path" }
           $uninstallKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{4637A9DB-628F-4B48-9409-E1B4174241BE}_is1'
           $version = (Get-ItemProperty -LiteralPath $uninstallKey -Name DisplayVersion).DisplayVersion
-          if ($version -ne '2.6.5') { throw "Existing uninstall registration was not upgraded" }
+          if ($version -ne '2.6.6') { throw "Existing uninstall registration was not upgraded" }
           Get-Process -Name AutoStudio -ErrorAction SilentlyContinue | Stop-Process -Force
           if (Test-Path "$target\_internal\backports\zstd") { throw "Incomplete optional zstd package still present" }
           $env:AUTOSTUDIO_NOSPLASH = '1'
@@ -146,16 +146,16 @@ jobs:
           Get-FileHash $setup -Algorithm SHA256 | Format-List
           python make_update.py $setup 'https://pub-d42e62095b934ba6901a857b1b96e6f4.r2.dev/autostudio/'
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Move-Item dist/update.json dist/update-2.6.5-unsigned.json
+          Move-Item dist/update.json dist/update-2.6.6-unsigned.json
       - name: Upload Windows installer and verified screenshot
         uses: actions/upload-artifact@v4
         with:
-          name: AutoStudio-2.6.5-Windows-Upgrade
+          name: AutoStudio-2.6.6-Windows-Upgrade
           if-no-files-found: error
           path: |
-            AutoStudioMac/dist/AutoStudio_Setup_2.6.5.exe
-            AutoStudioMac/dist/update-2.6.5-unsigned.json
-            AutoStudioMac/notes_2.6.5.txt
+            AutoStudioMac/dist/AutoStudio_Setup_2.6.6.exe
+            AutoStudioMac/dist/update-2.6.6-unsigned.json
+            AutoStudioMac/notes_2.6.6.txt
             ${{ runner.temp }}/AutoStudio-review/*
             ${{ runner.temp }}/Edit-studio-installed.png
             ${{ runner.temp }}/Edit-studio-installed.png.ok

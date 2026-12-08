@@ -1,0 +1,7 @@
+AutoStudio 2.6.6 · Windows
+
+- Tạo video tự động: Bù câu thiếu chỉ dò hình quanh các mốc có tiếng mà phụ đề còn thiếu. Không có mốc nghi thiếu thì bỏ qua OCR bù. Chế độ Quét hardsub (OCR) riêng vẫn quét bình thường.
+- Giữ nguyên SRT gốc; mốc câu bù khớp tốc độ video đã chọn. Với tác vụ bản trước đã lưu SRT nhưng chưa xong bước bù, Tiếp tục sẽ chỉ đối chiếu âm thanh để tìm mốc rồi dò các đoạn đó, không gọi lại dịch vụ lấy sub.
+- Phụ đề: ô Aa đen nền trắng nhỏ như các kiểu khác và thanh Dày viền chữ lưu trong preset.
+
+Cài đè lên AutoStudio hiện có bằng file Setup.exe.

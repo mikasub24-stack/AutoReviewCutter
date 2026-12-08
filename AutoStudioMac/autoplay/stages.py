@@ -34,6 +34,8 @@ class Stages:
         # ASR options are deliberately limited. No cookies, private endpoints or
         # automatic retry after the service rejects a request.
         method = p["method"]
+        if p.get("fill") and method!="ocr":
+            opts.update(gap_check=True,ocr_check=False)
         fn = hardsub.extract if method == "ocr" else asr_cloud.transcribe_video
         result = fn(source,opts,log=self.log,progress=self.progress,cancel=cancel.is_set,
                     out_dir=str(job.folder))
@@ -41,17 +43,40 @@ class Stages:
             raise ValueError("Không lấy được phụ đề. Kiểm tra vùng quét hoặc nguồn nhận dạng.")
         if result.get("gaps_left") and not p.get("fill"):
             raise ValueError("Có đoạn nghi sót lời. Kiểm tra SRT trước khi lồng tiếng hoặc bật bù từ hình.")
+        if p.get("fill") and method!="ocr":
+            atomic_json(job.folder/"ocr-suspect-gaps.json",{
+                "checked":bool(result.get("speech")),"gaps":result.get("gaps_left") or [],
+            })
         return result["srt"]
 
     def fill(self, job, srt, cancel):
-        from subvoice import hardfill
+        from subvoice import asr_cloud, hardfill, hardsub, srtio
         p = job.state["preset"]
-        result = hardfill.fill_missing(job.state["source"][0],srt,
-            dict(p.get("ocr_opts", {}),speed=p["video_rate"]),log=self.log,
-            progress=self.progress,cancel=cancel.is_set,out_dir=str(job.folder))
+        video=job.state["source"][0]
+        rate=p["video_rate"]
+        try:
+            saved=json.loads((job.folder/"ocr-suspect-gaps.json").read_text(encoding="utf-8"))
+        except (OSError,ValueError):
+            saved={}
+        gaps=saved.get("gaps") if saved.get("checked") is True else None
+        if not isinstance(gaps,list):
+            # Jobs paused on older builds have an SRT but no structured list.
+            # Recheck audio only: no new upload, no full-video OCR fallback.
+            self.progress(0,"Đối chiếu âm thanh với SRT đã lưu, không dò hình toàn video…")
+            entries=[dict(row,start=row["start"]*rate,end=row["end"]*rate) for row in srtio.load_srt(srt)]
+            speech=hardsub.speech_segments(video,cancel.is_set)
+            gaps=[[a/rate,b/rate] for a,b in hardsub.find_gaps(speech,entries,min_len=.5,hole=1.)
+                  if b-a>=asr_cloud.REPORT_MIN_GAP]
+            atomic_json(job.folder/"ocr-suspect-gaps.json",{"checked":True,"gaps":gaps})
+        if not gaps:
+            self.progress(100,"Không có đoạn nghi thiếu, bỏ qua OCR bù.")
+            return srt
+        result = hardfill.fill_missing(video,srt,
+            dict(p.get("ocr_opts", {}),suspect_gaps=gaps,subtitle_rate=rate,write=False),
+            log=self.log,progress=self.progress,cancel=cancel.is_set,out_dir=str(job.folder))
         if result.get("review"):
             raise ValueError("Còn %s chỗ bù phụ đề cần kiểm tra trước khi dịch." % result["review"])
-        return result["srt"]
+        return result.get("srt") or srt
 
     def translate(self, job, srt, cancel):
         from subvoice import translate as tr, srtio

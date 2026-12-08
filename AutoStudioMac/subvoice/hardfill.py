@@ -12,7 +12,7 @@ Cach lam:
 Khong import tkinter."""
 import bisect, os, re, time
 
-from . import hardsub as H, srtio
+from . import hardsub as H, srtio, slowvideo as SV
 from .store import Cancelled, Fatal
 from .videoinfo import probe
 
@@ -221,11 +221,16 @@ def fill_missing(video, srt_path, opts=None, log=lambda s: None, progress=lambda
     t00 = time.time()
     if not os.path.isfile(srt_path):
         raise Fatal("Không thấy tệp SRT: %s" % srt_path)
-    entries = [e for e in srtio.load_srt(srt_path)]
-    if not entries:
+    originals = list(srtio.load_srt(srt_path))
+    if not originals:
         raise Fatal("SRT này không có câu nào để đối chiếu.")
     p = dict(H.DEFAULTS)
     p.update({k: v for k, v in (opts or {}).items() if v is not None})
+    targets=p.get("suspect_gaps")
+    rate=SV.clamp_speed(p.get("subtitle_rate",1.0)) if targets is not None else 1.0
+    # ASR writes SRT times for the chosen playback rate. OCR always reads original
+    # frames. Only convert values used for matching, not the original SRT rows.
+    entries=[dict(e,start=e["start"]*rate,end=e["end"]*rate) for e in originals] if rate!=1 else originals
     info = probe(video, cancel)
     try:
         p["fps"] = max(3.0, min(30.0, float(p["fps"])))
@@ -253,7 +258,12 @@ def fill_missing(video, srt_path, opts=None, log=lambda s: None, progress=lambda
     p["decide"] = decide
     p["iou_prev"], p["iou_ref"], p["minfrac"], p["gate"] = FILL_IOU_PREV, FILL_IOU_REF, FILL_MINFRAC, False
     wins = None
-    if p.get("win_list") is not None:                              # goi tu buoc lay sub bang giong noi: cac doan nghi sot da co san trong bo nho (khong doc lai bao cao)
+    if targets is not None:
+        wins=scan_windows([(float(a)*rate,float(b)*rate) for a,b in targets],
+                          entries,dur,pad=float(p.get("win_pad",WIN_PAD)),join=WIN_JOIN,min_gap=0)
+        log("Bù sub: chỉ quét %d cửa sổ có nghi thiếu, tổng %.1f phút trên video %.1f phút." %
+            (len(wins),sum(b-a for a,b in wins)/60,dur/60))
+    elif p.get("win_list") is not None:                              # goi tu buoc lay sub bang giong noi: cac doan nghi sot da co san trong bo nho (khong doc lai bao cao)
         wins = [(max(0.0, float(a)), min(dur, float(b))) for a, b in p["win_list"] if float(b) > float(a)]
         log("Chỉ quét %d cửa sổ quanh các đoạn có tiếng mà chưa có chữ: tổng %.1f phút (video dài %.1f phút)." % (len(wins), sum(b - a for a, b in wins) / 60.0, dur / 60.0))
     elif p.get("fill_win"):                                        # chi quet quanh cac moc nghi sot trong bao cao + khoang trong lon cua SRT, thay vi ca video
@@ -294,13 +304,17 @@ def fill_missing(video, srt_path, opts=None, log=lambda s: None, progress=lambda
     fills, review = classify([(s.t0, max(s.t1, s.t0 + 1.0 / p["fps"]), s.text, s.conf) for s in segs], lines)
 
     seen = [dict(start=sg.t0, end=max(sg.t1, sg.t0 + 1.0 / p["fps"]), text=sg.text) for sg in segs if sg.text.strip()] + cov_seen       # cho nao tren hinh CO chu (de biet cho nao hinh KHONG co chu)
+    if rate!=1.0:
+        for row in fills+review+seen:
+            row["start"]/=rate
+            row["end"]/=rate
     if p.get("write") is False and not fills and not review:                                                              # goi tu buoc lay sub: khong co gi can them thi khong tao tep moi
         secs = time.time() - t00
         progress(100, "Xong")
         log("Không có câu nào cần bù.")
         return dict(srt="", report="", filled=0, review=0, entries=len(entries), seconds=secs, stats=stats_line, summary="Không có câu nào cần bù.", fills=[], review_items=[],
                     windows=wins, scanned_sec=total, seen=seen)
-    out = [dict(start=e["start"], end=e["end"], text=e["text"], ts=e.get("ts"), keep_lines=True) for e in entries]        # SRT goc: giu nguyen chu + dong moc goc
+    out = [dict(start=e["start"], end=e["end"], text=e["text"], ts=e.get("ts"), keep_lines=True) for e in originals]        # SRT goc: giu nguyen chu + dong moc goc
     out += [dict(start=f["start"], end=f["end"], text=f["text"], ts="", keep_lines=True) for f in fills]
     out.sort(key=lambda x: x["start"])
     base = os.path.splitext(srt_path)[0]
