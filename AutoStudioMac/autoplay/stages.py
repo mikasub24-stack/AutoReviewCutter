@@ -6,14 +6,16 @@ from uuid import uuid4
 
 from .workflow import atomic_json
 from .layout import apply_layout
+from .choices import translation_cache_label
 
 
 class Stages:
-    def __init__(self, ffmpeg, translation, prompt, report):
+    def __init__(self, ffmpeg, translation, prompt, report, measure=None):
         self.ffmpeg = ffmpeg
         self.translation = translation
         self.prompt = prompt
         self.report = report
+        self.measure = measure
 
     def adapters(self):
         return {name:getattr(self,name) for name in ("extract","fill","translate","dub","edit","render")}
@@ -22,7 +24,8 @@ class Stages:
         self.report(str(message))
 
     def progress(self, percent, message):
-        self.log(message)
+        if self.measure:self.measure(percent,str(message))
+        else:self.log(message)
 
     def extract(self, job, source, cancel):
         from subvoice import hardsub, asr_cloud
@@ -59,9 +62,9 @@ class Stages:
         speakers.split_tags(rows)
         cfg = self.translation
         label = tr.provider_label(cfg)
-        cache = tr.Cache(rows,label,share=False)
+        cache = tr.Cache(rows,translation_cache_label(label,self.prompt,cfg.get("autoplay_model","")),share=False)
         result = tr.translate(rows,self.prompt,cfg,cache,log=self.log,cancel=cancel,
-                              progress=lambda d,t:self.log("Dịch %d/%d câu" % (d,t)))
+                              progress=lambda d,t:self.progress(100*d/max(1,t),"Dịch %d/%d câu" % (d,t)))
         if result.get("missing") or result.get("flagged"):
             problems = sorted(set(result.get("missing",[])) | set(result.get("flagged",[])))
             raise ValueError("Chưa dịch đủ hoặc còn chữ Trung: dòng "+", ".join(str(n) for n in problems[:24]))
@@ -113,7 +116,11 @@ class Stages:
             style=p.get("caption_style"),voice_name=p["voice_label"],speed=p["video_rate"],
             stretch=timing["items"] if timing["stretched"] else None,voice_rate=p["voice_rate"])
         dest = job.folder/"sẵn-sàng.autoedit.json"
-        atomic_json(dest,apply_layout(json.loads(Path(draft).read_text(encoding="utf-8")),p.get("layout",{})))
+        final=apply_layout(json.loads(Path(draft).read_text(encoding="utf-8")),p.get("layout",{}))
+        if p.get("edit_voice_fx") in ("Ấm áp","Rõ lời"):
+            for layer in final["audio"]:
+                layer["voice_fx"]=p["edit_voice_fx"]
+        atomic_json(dest,final)
         return dest
 
     def render(self, job, draft, cancel):

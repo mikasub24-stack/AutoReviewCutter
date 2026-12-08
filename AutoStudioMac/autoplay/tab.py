@@ -16,6 +16,7 @@ import theme
 import appinfo, edit_render as core, edit_style, projects, speakers, suite, tabs, tools, voicefx
 from .presets import Presets, remember_logo
 from .stages import Stages
+from . import choices
 from .workflow import Workflow, atomic_json
 
 LABELS = {"extract":"Lấy sub", "fill":"Bù câu thiếu", "translate":"Dịch", "dub":"Tạo giọng và tự căn",
@@ -30,7 +31,7 @@ def prepare(app):
 
 class Page(tk.Frame):
     def __init__(self,parent,app):
-        super().__init__(parent)
+        super().__init__(parent,bg=theme.BG)
         self.app = app
         self.root = Path(tabs.data_dir("autoplay"))
         self.store = Presets(self.root)
@@ -48,7 +49,7 @@ class Page(tk.Frame):
         self.photo = None
         self.preview_id = 0
         self.status = tk.StringVar(value="Thêm video để xem vị trí logo và phụ đề.")
-        self.filename = tk.StringVar(value="")
+        self.filename = tk.StringVar(value="Chưa thêm video")
         self.name = tk.StringVar(value=self.store.data["last"] or "Kênh của tôi")
         self.method = tk.StringVar(value=next(iter(METHODS)))
         self.output = tk.StringVar(value=str(Path.home()/"Videos"))
@@ -60,66 +61,210 @@ class Page(tk.Frame):
         self.fixed = tk.BooleanVar(value=False)
         self.selected = tk.StringVar(value="Phụ đề mới")
         self.rounding = tk.DoubleVar(value=55)
+        self.backdrop_w = tk.DoubleVar(value=55)
         self.logo_w = tk.DoubleVar(value=23)
         self.cover_strength = tk.DoubleVar(value=16)
-        bar = ttk.Frame(self,padding=(10,8)); bar.pack(fill="x")
-        self.btn(bar,"Thêm video",self.pick_video)
-        ttk.Label(bar,textvariable=self.filename,width=39).pack(side="left",padx=4)
-        self.presets = ttk.Combobox(bar,textvariable=self.name,width=20,values=list(self.store.data["items"]))
-        self.presets.pack(side="left",padx=4)
+        self.prompt_name = tk.StringVar()
+        self.translate_source = tk.StringVar()
+        self.ai_model = tk.StringVar()
+        self._translator_map = {}
+        self.font_name = tk.StringVar(value="Be Vietnam Pro")
+        self.voice_name = tk.StringVar()
+        self.voice_rate = tk.StringVar(value="1.00")
+        self.voice_filter = tk.StringVar(value="Không")
+        self.voice_pitch = tk.BooleanVar(value=False)
+        self.export_jobs = tk.StringVar(value="Tự động")
+        self.stage_label = tk.StringVar(value="Sẵn sàng")
+        self.progress_label = tk.StringVar(value="Chưa chạy")
+        self._steps = list(LABELS)
+        self._stage = None
+        self._progress = 0
+        self._voice_map = {}
+        head = tk.Frame(self,bg=theme.BG)
+        head.pack(fill="x",padx=14,pady=(8,3))
+        self.label(head,"Tạo video tự động",font=(theme.FONT[0],16,"bold")).pack(side="left")
+        self.label(head,"Lấy sub · Dịch · Lồng tiếng · Xuất MP4",fg=theme.MUTED).pack(side="left",padx=12)
+        bar = tk.Frame(self,bg=theme.PANEL,highlightbackground=theme.BORDER,highlightthickness=1)
+        bar.pack(fill="x",padx=14,pady=(2,7))
+        self.btn(bar,"+ Thêm video",self.pick_video,"primary")
+        tk.Label(bar,textvariable=self.filename,bg=theme.PANEL,fg=theme.MUTED,font=theme.FONTS,anchor="w",width=19).pack(side="left",fill="x",expand=True,padx=8)
+        self.label(bar,"Preset kênh",fg=theme.MUTED).pack(side="left",padx=(3,6))
+        self.presets = ttk.Combobox(bar,textvariable=self.name,width=18,values=list(self.store.data["items"]))
+        self.presets.pack(side="left",padx=3)
         self.presets.bind("<<ComboboxSelected>>",lambda _:self.load_preset())
         self.btn(bar,"Lưu preset",self.save_preset)
-        self.btn(bar,"Lấy cài đặt Lồng tiếng / Dịch",self.read_manual)
-        bottom = ttk.Frame(self,padding=10); bottom.pack(fill="x",side="bottom")
-        self.go = self.btn(bottom,"Tạo video",self.start)
-        self.btn(bottom,"Dừng",self.stop)
-        self.btn(bottom,"Tiếp tục",self.resume)
-        self.btn(bottom,"Mở Edit xem trước",self.open_review)
-        self.btn(bottom,"Xuất bản đang xem",self.approve)
-        self.progressbar = ttk.Progressbar(self,maximum=6)
-        self.progressbar.pack(fill="x",side="bottom",padx=10)
-        ttk.Label(self,textvariable=self.status,wraplength=850).pack(fill="x",side="bottom",padx=10,pady=5)
-        split = ttk.Panedwindow(self,orient="horizontal"); split.pack(fill="both",expand=True,padx=10)
-        self.canvas = tk.Canvas(split,width=505,height=310,bg="#18191c",highlightthickness=1,highlightbackground=theme.PANEL_BORDER,highlightcolor=theme.PANEL_BORDER)
-        split.add(self.canvas,weight=4)
-        border=tk.Frame(split,bg=theme.PANEL_BORDER,padx=1,pady=1); split.add(border,weight=1)
-        panel = ttk.Frame(border,padding=6); panel.pack(fill="both",expand=True)
+        bottom = tk.Frame(self,bg=theme.PANEL,highlightbackground=theme.PANEL_BORDER,highlightthickness=1)
+        bottom.pack(fill="x",side="bottom",padx=14,pady=(6,10))
+        meter = tk.Frame(bottom,bg=theme.PANEL)
+        meter.pack(fill="x",padx=12,pady=(8,0))
+        tk.Label(meter,textvariable=self.stage_label,bg=theme.PANEL,fg=theme.TEXT,font=theme.FONTB,anchor="w").pack(side="left")
+        tk.Label(meter,textvariable=self.progress_label,bg=theme.PANEL,fg=theme.MUTED,font=theme.FONTS,anchor="e").pack(side="right")
+        self.progressbar = theme.GradBar(bottom,height=12,shine=True)
+        self.progressbar.pack(fill="x",padx=12,pady=(5,3))
+        self.status_label=tk.Label(bottom,textvariable=self.status,bg=theme.PANEL,fg=theme.MUTED,font=theme.FONTS,anchor="w",wraplength=790,justify="left")
+        self.status_label.pack(fill="x",padx=12,pady=(1,3))
+        bottom.bind("<Configure>",lambda e:self.status_label.configure(wraplength=max(200,e.width-34)))
+        actions=tk.Frame(bottom,bg=theme.PANEL);actions.pack(fill="x",padx=6,pady=(0,4))
+        self.go = self.btn(actions,"▶ Tạo video",self.start,"primary")
+        self.btn(actions,"Dừng",self.stop,"danger")
+        self.btn(actions,"Tiếp tục",self.resume)
+        self.btn(actions,"Mở Edit xem trước",self.open_review)
+        self.btn(actions,"Xuất bản đang xem",self.approve)
+        split=tk.PanedWindow(self,orient=tk.HORIZONTAL,bd=0,bg=theme.BG,sashwidth=8,opaqueresize=True)
+        split.pack(fill="both",expand=True,padx=14)
+        preview=tk.Frame(split,bg=theme.PANEL,highlightbackground=theme.PANEL_BORDER,highlightthickness=1)
+        split.add(preview,minsize=270,stretch="always")
+        preview_head=tk.Frame(preview,bg=theme.PANEL);preview_head.pack(fill="x",padx=12,pady=8)
+        self.label(preview_head,"KHUNG XEM",font=theme.FONTB,fg=theme.MINT).pack(side="left")
+        self.label(preview_head,"Kéo trực tiếp logo, chữ và vùng che",fg=theme.MUTED).pack(side="right")
+        self.canvas = tk.Canvas(preview,width=405,height=230,bg=theme.INPUT,highlightthickness=0,bd=0)
+        self.canvas.pack(fill="both",expand=True,padx=1,pady=(0,1))
+        inspector=tk.Frame(split,bg=theme.PANEL,highlightbackground=theme.PANEL_BORDER,highlightthickness=1,width=344)
+        split.add(inspector,minsize=292,width=344,stretch="never")
+        self.panel_scroll=theme.VScroll(inspector,bg=theme.PANEL)
+        self.panel_scroll.pack(fill="both",expand=True,padx=9,pady=8)
+        panel=self.panel_scroll.body
+        def section(title):
+            if panel.winfo_children():
+                theme.separator(panel,pady=(7,4))
+            self.label(panel,title,fg=theme.MINT,font=theme.FONTB).pack(anchor="w",pady=(4,5),padx=3)
         def row(label, control):
-            line = ttk.Frame(panel); line.pack(fill="x",pady=2)
-            ttk.Label(line,text=label,width=14).pack(side="left")
-            control(line).pack(side="left",fill="x",expand=True)
-        row("Nguồn sub",lambda f:ttk.Combobox(f,textvariable=self.method,values=list(METHODS),state="readonly",width=20))
-        row("Tốc độ video",lambda f:ttk.Entry(f,textvariable=self.speed,width=10))
-        row("Thư mục xuất",lambda f:ttk.Button(f,text="Chọn thư mục…",command=self.pick_output))
-        for label,val in [("Bù câu thiếu từ hình",self.fill),("Xem trước khi xuất",self.review),("Che mờ sub cứng",self.mask_on)]:
-            ttk.Checkbutton(panel,text=label,variable=val,command=self.paint).pack(anchor="w")
-        row("Kiểu phụ đề",lambda f:ttk.Combobox(f,textvariable=self.caption,values=core.LOOKS,state="readonly",width=20))
-        ttk.Checkbutton(panel,text="Nền rộng cố định (kéo hai đầu)",variable=self.fixed,command=self.paint).pack(anchor="w")
-        row("Bo góc nền",lambda f:ttk.Scale(f,from_=0,to=100,variable=self.rounding,command=lambda _:self.paint()))
-        row("Cỡ logo",lambda f:ttk.Scale(f,from_=2,to=100,variable=self.logo_w,command=lambda _:self.paint()))
-        row("Độ mờ vùng che",lambda f:ttk.Scale(f,from_=1,to=35,variable=self.cover_strength,command=self.set_blur))
-        line = ttk.Frame(panel); line.pack(fill="x",pady=2)
-        self.btn(line,"Thêm logo",self.pick_logo)
-        self.btn(line,"Bỏ logo",self.remove_logo)
-        line = ttk.Frame(panel); line.pack(fill="x",pady=2)
-        self.btn(line,"Thêm vùng che",self.add_mask)
-        self.btn(line,"Bỏ vùng chọn",self.remove_mask)
-        self.layers = ttk.Combobox(panel,textvariable=self.selected,state="readonly",width=23)
-        self.layers.pack(fill="x",pady=2)
+            line=tk.Frame(panel,bg=theme.PANEL);line.pack(fill="x",pady=2,padx=3)
+            self.label(line,label,width=13,anchor="w",fg=theme.MUTED).pack(side="left")
+            w=control(line);w.pack(side="left",fill="x",expand=True)
+            return w
+        def combo(f,var,choices):
+            return ttk.Combobox(f,textvariable=var,values=choices,state="readonly",width=16)
+        def spin(f,var,lo,hi):
+            return ttk.Spinbox(f,textvariable=var,from_=lo,to=hi,increment=.1,width=10)
+        def toggle(label,var):
+            theme.Switch(panel,label,var,font=theme.FONTS).pack(anchor="w",pady=2,padx=4)
+        def slider(f,var,lo,hi,call,unit=""):
+            val=tk.Label(f,bg=theme.PANEL,fg=theme.TEXT,font=theme.FONTS,width=5,anchor="e")
+            val.pack(side="right")
+            def update(*_):val.configure(text=str(round(var.get()))+unit)
+            var.trace_add("write",update);update()
+            return theme.SeekBar(f,from_=lo,to=hi,variable=var,command=call,length=110,height=24)
+        section("01  VIDEO & LẤY SUB")
+        row("Nguồn sub",lambda f:combo(f,self.method,list(METHODS)))
+        row("Tốc độ video",lambda f:spin(f,self.speed,core.SPEED_MIN,core.SPEED_MAX))
+        toggle("Bù câu thiếu từ hình",self.fill)
+        section("02  DỊCH PHỤ ĐỀ")
+        self.translator_picker=row("Nguồn dịch",lambda f:combo(f,self.translate_source,()))
+        self.translator_picker.bind("<<ComboboxSelected>>",lambda _:self.refresh_models(reset=True))
+        self.model_picker=row("Model AI",lambda f:ttk.Combobox(f,textvariable=self.ai_model,state="normal",width=16))
+        self.prompt_picker=row("Prompt dịch",lambda f:combo(f,self.prompt_name,()))
+        self.prompt_picker.bind("<Button-1>",lambda _:self.refresh_prompts(),add="+")
+        section("03  GIỌNG ĐỌC")
+        self.voice_picker=row("Giọng đọc",lambda f:combo(f,self.voice_name,()))
+        self.voice_picker.bind("<Button-1>",lambda _:self.refresh_voices(),add="+")
+        row("Tốc độ giọng",lambda f:spin(f,self.voice_rate,.5,2.5))
+        row("Bộ lọc giọng",lambda f:combo(f,self.voice_filter,core.VOICE_CHOICES))
+        toggle("Đổi cao độ theo tốc độ",self.voice_pitch)
+        line=tk.Frame(panel,bg=theme.PANEL);line.pack(fill="x",pady=(2,2))
+        self.btn(line,"Lấy cài đặt Lồng tiếng / Dịch",self.read_manual)
+        section("04  PHỤ ĐỀ, LOGO & CHE MỜ")
+        bundled=core.bundled_fonts()
+        from tkinter import font as tkfont
+        from edit_fontpick import FontPicker
+        self.font_picker=row("Font phụ đề",lambda f:FontPicker(f,self.font_name,
+            list(bundled)+sorted(set(tkfont.families(self))-set(bundled)),files={k:str(v) for k,v in bundled.items()},
+            command=self.paint))
+        self.look_tiles(panel)
+        toggle("Nền rộng cố định",self.fixed)
+        self.round_slider=row("Bo góc nền",lambda f:slider(f,self.rounding,0,100,lambda _:self.paint(),"%"))
+        self.width_slider=row("Rộng nền chữ",lambda f:slider(f,self.backdrop_w,6,100,self.set_backdrop_width,"%"))
+        self.logo_slider=row("Cỡ logo",lambda f:slider(f,self.logo_w,2,100,lambda _:self.paint(),"%"))
+        toggle("Che mờ sub cứng",self.mask_on)
+        self.blur_slider=row("Độ mờ",lambda f:slider(f,self.cover_strength,1,35,self.set_blur))
+        line=tk.Frame(panel,bg=theme.PANEL); line.pack(fill="x",pady=2)
+        self.btn(line,"+ Logo",self.pick_logo);self.btn(line,"Bỏ logo",self.remove_logo)
+        line=tk.Frame(panel,bg=theme.PANEL);line.pack(fill="x",pady=2)
+        self.btn(line,"+ Vùng che",self.add_mask);self.btn(line,"Bỏ vùng chọn",self.remove_mask)
+        self.layers=row("Lớp đang chọn",lambda f:combo(f,self.selected,()))
         self.layers.bind("<<ComboboxSelected>>",lambda _:self.select_layer())
-        ttk.Label(panel,wraplength=235,text="Kéo lớp trên khung xem để đổi vị trí. Hai chấm bên hông chỉnh chiều rộng, không đổi cỡ chữ.").pack(anchor="w")
-        self.caption.trace_add("write",lambda *_:self.paint())
+        section("05  XUẤT VIDEO")
+        row("Luồng xuất hình",lambda f:combo(f,self.export_jobs,("Tự động","3","4","5","6")))
+        row("Thư mục xuất",lambda f:theme.Btn(f,"Chọn thư mục…",self.pick_output,padx=7,pady=4))
+        toggle("Xem trước khi xuất",self.review)
+        for v in (self.fixed,self.mask_on,self.font_name):
+            v.trace_add("write",lambda *_:self.paint())
+        self.caption.trace_add("write",lambda *_:(self.draw_look_tiles(),self.paint()))
         for event,fn in [("<Configure>",self.paint),("<Button-1>",self.press),("<B1-Motion>",self.move),("<ButtonRelease-1>",self.release)]:
             self.canvas.bind(event,fn)
+        self.refresh_prompts()
+        self.refresh_translators()
+        self.refresh_voices()
+        try:
+            self.apply_voice_settings(self.manual_options())
+        except ValueError:
+            pass
         self.sync_layers()
         self.load_preset()
         self.after(150,self.poll)
 
     @staticmethod
-    def btn(parent,label,command):
-        b=ttk.Button(parent,text=label,command=command)
-        b.pack(side="left",padx=2)
+    def label(parent,text,**kw):
+        opt=dict(text=text,bg=parent.cget("bg"),fg=theme.TEXT,font=theme.FONTS)
+        opt.update(kw)
+        return tk.Label(parent,**opt)
+
+    @staticmethod
+    def btn(parent,label,command,kind="soft"):
+        b=theme.Btn(parent,label,command,kind=kind,padx=8,pady=5,radius=8,font=theme.FONTS)
+        b.pack(side="left",padx=4,pady=4)
         return b
+
+    def look_tiles(self,parent):
+        frame=tk.Frame(parent,bg=theme.PANEL);frame.pack(fill="x",padx=3,pady=(4,5))
+        self.tile_caption=self.label(frame,"",fg=theme.MUTED)
+        self.tile_caption.pack(anchor="w",pady=(0,3))
+        cells=tk.Frame(frame,bg=theme.PANEL);cells.pack(fill="x")
+        self.tiles=[]
+        for i,look in enumerate(core.LOOKS):
+            c=tk.Canvas(cells,height=27,width=27,bg=theme.PANEL,highlightthickness=0,bd=0,cursor="hand2",takefocus=True)
+            c.grid(row=i//6,column=i%6,padx=2,pady=2,sticky="ew",columnspan=6 if look==core.ROUND_WHITE_LOOK else 1)
+            cells.grid_columnconfigure(i%6,weight=1)
+            c.bind("<Configure>",lambda _:self.draw_look_tiles())
+            for event in ("<Button-1>","<Return>","<space>"):
+                c.bind(event,lambda _,key=look:self.caption.set(key))
+            c.bind("<Enter>",lambda _,key=look:self.tile_caption.configure(text=key))
+            c.bind("<Leave>",lambda _:self.tile_caption.configure(text=self.caption.get()))
+            self.tiles.append((look,c))
+        self.draw_look_tiles()
+
+    def draw_look_tiles(self):
+        selected=self.caption.get()
+        self.tile_caption.configure(text=selected)
+        for look,c in self.tiles:
+            c.delete("all")
+            w,h=max(27,c.winfo_width()),max(27,c.winfo_height())
+            fg,outline,bg,shadow=core.palette(look)
+            edge=theme.ACCENT_H if look==selected else theme.BORDER_HI
+            theme.rrect(c,1,1,w-1,h-1,6,fill=bg or theme.SOFT_B,outline=edge,width=2 if look==selected else 1)
+            opts=dict(text=look if look==core.ROUND_WHITE_LOOK else "Aa",font=(theme.FONT[0],10,"bold"))
+            if shadow:c.create_text(w/2+1,h/2+1,fill="#080910",**opts)
+            if outline:
+                for x,y in ((-1,0),(1,0),(0,-1),(0,1)):
+                    c.create_text(w/2+x,h/2+y,fill=outline,**opts)
+            c.create_text(w/2,h/2,fill=fg,**opts)
+
+    def set_backdrop_width(self,value):
+        self.layout["caption"]["fixed_width"]=max(.06,min(1,float(value)/100))
+        if not self.fixed.get():self.fixed.set(True)
+        self.paint()
+
+    def on_wheel(self,event):
+        root=event.widget
+        while root is not None:
+            if root is self.panel_scroll:
+                return self.panel_scroll.on_wheel(event)
+            root=getattr(root,"master",None)
+
+    def on_show(self):
+        self.refresh_prompts()
+        self.refresh_translators()
+        self.refresh_voices()
 
     @staticmethod
     def new_layout():
@@ -207,7 +352,7 @@ class Page(tk.Frame):
         w=max(2,int(min(W,H*ar)));h=max(2,round(w/ar));x=(W-w)/2;y=(H-h)/2
         self.geom=x,y,w,h
         self.boxes=[]
-        img=self.preview.resize((w,h)) if self.preview else Image.new("RGB",(w,h),"#262932")
+        img=self.preview.resize((w,h)) if self.preview else Image.new("RGB",(w,h),theme.PANEL2)
         for i,m in enumerate(self.layout["masks"]):
             a,b,mw,mh=core.rect(m,w,h)
             if self.mask_on.get():
@@ -226,6 +371,8 @@ class Page(tk.Frame):
             except (OSError,ValueError):
                 pass
         cap=self.layout["caption"];cap["look"]=self.caption.get();cap["bg_round"]=round(self.rounding.get())
+        family=self.font_name.get() or "Be Vietnam Pro"
+        cap.update(font=family,font_file=choices.font_token(family,core.bundled_fonts()))
         cap["bg_width"]=cap.setdefault("fixed_width",.55) if self.fixed.get() else None
         fs=max(6,round(h*cap["size"]))
         font=core._wrap_face(str(cap.get("font_file") or ""),str(cap.get("font") or "Arial"),fs)
@@ -237,6 +384,9 @@ class Page(tk.Frame):
         d.text((cx,cy),SAMPLE,font=font,fill=colors[0],stroke_width=1 if colors[1] else 0,stroke_fill=colors[1],anchor="mm")
         self.boxes.append(("Phụ đề mới",(x+cx-cw/2,y+cy-ch/2,x+cx+cw/2,y+cy+ch/2)))
         self.photo=ImageTk.PhotoImage(img,master=c);c.create_image(x,y,image=self.photo,anchor="nw")
+        if self.preview is None and w>200 and h>105:
+            c.create_text(W/2,H/2-12,text="Chưa có video",fill=theme.TEXT,font=theme.FONTB)
+            c.create_text(W/2,H/2+13,text="Bấm Thêm video để xem trước bản dựng.",fill=theme.MUTED,font=theme.FONTS)
         for key,bb in self.boxes:
             if key!=self.selected.get():continue
             if key.startswith("Vùng che ") and not self.mask_on.get():continue
@@ -270,7 +420,8 @@ class Page(tk.Frame):
         if grip in ("east","west"):
             side=1 if grip=="east" else -1
             if which=="Phụ đề mới":
-                obj["fixed_width"]=core.clamp(old.get("fixed_width",.55)+2*dx*side,.06,1)
+                self.set_backdrop_width(100*core.clamp(old.get("fixed_width",.55)+2*dx*side,.06,1))
+                self.backdrop_w.set(100*obj["fixed_width"])
             elif which=="Logo kênh":
                 self.logo_w.set(core.clamp(old["w"]+2*dx*side,.02,1)*100)
             else:obj["w"]=core.clamp(old["w"]+2*dx*side,.02,1)
@@ -283,12 +434,65 @@ class Page(tk.Frame):
     def release(self,*_):
         self.drag=None
 
+    def refresh_prompts(self, wanted=None):
+        from subvoice import store
+        rows=store.load_prompts()
+        names=[row["name"] for row in rows]
+        name=wanted if wanted is not None else (self.prompt_name.get() or store.load_config().get("prompt") or names[0])
+        self.prompt_picker.configure(values=names)
+        self.prompt_name.set(name)
+
+    def refresh_translators(self, profile=None):
+        from subvoice import apis, sites, store
+        cfg=store.load_config()
+        self._translator_map={
+            **{"Web · "+sites.get(k,cfg.get("custom_url",""))["name"]:("web",k) for k in sites.ORDER},
+            **{"API · "+p["name"]:("api",p["key"]) for p in apis.PROFILES},
+        }
+        self.translator_picker.configure(values=list(self._translator_map))
+        old=self.translate_source.get()
+        if profile is not None or old not in self._translator_map:
+            d=profile or cfg; mode=d.get("mode","web")
+            wanted=(mode,d.get("api_kind") if mode=="api" else d.get("site"))
+            selected=next((name for name,tag in self._translator_map.items() if tag==wanted),next(iter(self._translator_map)))
+            self.translate_source.set(selected)
+            self.ai_model.set(str(d.get("model","")))
+        self.refresh_models(reset=not self.ai_model.get())
+
+    def refresh_models(self,reset=False):
+        from subvoice import store
+        mode,key=self._translator_map[self.translate_source.get()]
+        default, models=choices.model_options(store.load_config(),mode,key)
+        self.model_picker.configure(values=models)
+        if reset:self.ai_model.set(default)
+
+    def refresh_voices(self, prior=None):
+        self._voice_map={name:v.voice_type for name,v in getattr(self.app,"_voice_by_label",{}).items()}
+        if prior and prior.get("voice"):
+            self._voice_map.setdefault(prior.get("voice_label") or prior["voice"],prior["voice"])
+        elif self.settings and self.settings.get("voice"):
+            self._voice_map.setdefault(self.settings.get("voice_label") or self.settings["voice"],self.settings["voice"])
+        self.voice_picker.configure(values=list(self._voice_map))
+
+    def apply_voice_settings(self, opts):
+        self.refresh_voices(opts)
+        name=opts.get("voice_label") or opts.get("voice","")
+        self.voice_name.set(name)
+        self.voice_rate.set(f'{float(opts.get("voice_rate",1)):.2f}')
+        self.voice_filter.set(opts.get("edit_voice_fx") or opts.get("filter") or "Không")
+        self.voice_pitch.set(bool(opts.get("pitch",False)))
+        cs=opts.get("caption_style") or {}
+        if cs.get("font"):self.font_name.set(cs["font"])
+
     def read_manual(self):
         try:
             self.settings=self.manual_options()
             self.saved_recipe=None
+            self.apply_voice_settings(self.settings)
+            self.refresh_translators(profile=self.translation()[0])
+            self.refresh_prompts(wanted=self.translation()[0].get("prompt"))
         except Exception as e:return self.error(e)
-        self.status.set("Đã lấy giọng %s và kiểu chữ từ tab Lồng tiếng."%self.settings["voice_label"])
+        self.status.set("Đã lấy cài đặt từ Lồng tiếng và Dịch. Có thể chỉnh trực tiếp tại đây.")
 
     def manual_options(self):
         a=self.app
@@ -318,17 +522,33 @@ class Page(tk.Frame):
 
     def recipe(self):
         import edit_export_ui
-        cfg,prompt=self.translation()
-        settings=copy.deepcopy(self.settings if self.settings is not None else self.manual_options())
+        cfg,_=self.translation()
+        label=self.voice_name.get()
+        code=self._voice_map.get(label)
+        if not code:
+            raise ValueError("Chọn giọng đọc ở nhóm Giọng đọc trước.")
+        if self.settings is not None:
+            settings=copy.deepcopy(self.settings)
+        else:
+            try:settings=self.manual_options()
+            except ValueError:
+                settings=dict(voices={}, voice_gain=1.,source_gain=1., trim=True, min_speed=.1,late=0.,caption_style={})
+        if settings.get("voice")!=code:
+            settings["voices"]={}
+        effect=self.voice_filter.get()
+        if effect not in core.VOICE_CHOICES:
+            raise ValueError("Chọn bộ lọc giọng trong danh sách.")
+        rate=float(self.voice_rate.get().strip().replace(",","."))
+        if not .5<=rate<=2.5:raise ValueError("Tốc độ giọng từ 0,50× đến 2,50×.")
+        settings.update(voice=code,voice_label=label,voice_rate=rate,pitch=self.voice_pitch.get(),
+                        filter=effect if effect=="Ngọt ngào" else "",edit_voice_fx=effect if effect in ("Ấm áp","Rõ lời") else "")
         method=METHODS[self.method.get()]
         if not self.output.get().strip():
             raise ValueError("Chọn thư mục xuất video.")
         folder=Path(self.output.get()).expanduser()
         o=cfg.get("extract",{})
         a=cfg.get("asr",{})
-        speed=float(self.speed.get().strip().replace(",","."))
-        if not core.SPEED_MIN<=speed<=core.SPEED_MAX:
-            raise ValueError("Tốc độ video nằm ngoài phạm vi của Edit.")
+        speed=choices.display_speed(self.speed.get(),core.SPEED_MAX)
         ocr=dict(region=o.get("region") or (.1,.75,.9,.97),fps=o.get("fps",10),
             coverage=bool(o.get("cov")),rescan=bool(o.get("cov")),only_cjk=bool(o.get("only_cjk")),
             outline=not o.get("nooutline",False),thorough=bool(o.get("thorough")),hw=bool(o.get("hw")))
@@ -336,17 +556,19 @@ class Page(tk.Frame):
         layout=copy.deepcopy(self.layout)
         layout["mask_on"]=bool(self.mask_on.get())
         caption=layout["caption"]
-        style=settings.get("caption_style") or {}
-        for field in ("font","font_file"):
-            if style.get(field):caption[field]=style[field]
+        family=self.font_name.get().strip() or "Be Vietnam Pro"
+        caption["font"]=family
+        caption["font_file"]=choices.font_token(family,core.bundled_fonts())
         export=edit_export_ui.load_settings()
-        # Only MP4, video+audio; unrelated Edit sidecar settings must not leak into this export.
         export={k:export[k] for k in ("res","quality","custom_mbps","codec","encoder","fps","jobs") if k in export}
         if self.saved_recipe:
             export=copy.deepcopy(self.saved_recipe.get("export",export))
             ocr=copy.deepcopy(self.saved_recipe.get("ocr_opts",ocr))
-        settings["translation_profile"] = ({k:cfg[k] for k in ("mode","api_kind","site","access","prompt","custom_url") if k in cfg}
-            if not self.saved_recipe else copy.deepcopy(self.saved_recipe.get("translation_profile",{})))
+        export["jobs"]=int(self.export_jobs.get()) if self.export_jobs.get() in ("3","4","5","6") else 0
+        mode,key=self._translator_map[self.translate_source.get()]
+        name=self.prompt_name.get()
+        self.prompt_text(name)
+        settings["translation_profile"]=choices.profile_from_choices(cfg,mode,key,self.ai_model.get(),name)
         return dict(settings,method=method,video_rate=speed,output=str(folder),fill=bool(self.fill.get()) and method!="ocr",
             review=bool(self.review.get()),layout=layout,ocr_opts=ocr,extract_opts=ocr if method=="ocr" else
             dict(server=method,language=a.get("language","auto"),clean=bool(a.get("clean")),
@@ -365,16 +587,30 @@ class Page(tk.Frame):
         self.store.use(self.name.get())
         self.saved_recipe=p
         self.settings={k:p[k] for k in ("voice","voices","voice_label","voice_rate","voice_gain","source_gain",
-                                      "trim","pitch","filter","min_speed","late","caption_style") if k in p}
+                                      "trim","pitch","filter","edit_voice_fx","min_speed","late","caption_style") if k in p}
+        self.apply_voice_settings(self.settings)
         self.layout=copy.deepcopy(p["layout"])
+        profile=p.get("translation_profile") or self.translation()[0]
+        self.refresh_translators(profile)
+        self.refresh_prompts(profile.get("prompt"))
+        selected_jobs=str((p.get("export") or {}).get("jobs",0))
+        self.export_jobs.set(selected_jobs if selected_jobs in ("3","4","5","6") else "Tự động")
+        if self.layout["caption"].get("font"):self.font_name.set(self.layout["caption"]["font"])
         self.method.set(next((k for k,v in METHODS.items() if v==p["method"]),next(iter(METHODS))))
         self.output.set(p["output"]); self.speed.set(str(p["video_rate"]))
         self.fill.set(p["fill"]);self.review.set(p["review"]);self.mask_on.set(p["layout"].get("mask_on",False))
         cap=self.layout["caption"]
+        self.backdrop_w.set(100*float(cap.get("bg_width") or cap.get("fixed_width") or .55))
         self.fixed.set(cap.get("bg_width") is not None);self.rounding.set(cap.get("bg_round",55))
         if self.layout["logo"]:self.logo_w.set(self.layout["logo"]["w"]*100)
         self.selected.set("Phụ đề mới");self.caption.set(cap.get("look",core.ROUND_WHITE_LOOK))
         self.sync_layers();self.paint()
+
+    def prompt_text(self,name):
+        from subvoice import store
+        row=next((p for p in store.load_prompts() if p["name"]==name),None)
+        if row is None:raise ValueError("Prompt trong preset không còn. Chọn prompt khác ở nhóm Dịch phụ đề.")
+        return row["text"]
 
     def privacy(self,recipe):
         method = recipe["method"]
@@ -398,6 +634,7 @@ class Page(tk.Frame):
         try:
             if not self.source:raise ValueError("Anh cần thêm video trước.")
             p=self.recipe()
+            p["prompt_text"]=self.prompt_text(p["translation_profile"]["prompt"])
             if not self.privacy(p):return
             Path(p["output"]).mkdir(parents=True,exist_ok=True)
             ff=self.ff()
@@ -415,12 +652,13 @@ class Page(tk.Frame):
 
     def begin(self,ff):
         cfg,prompt=self.translation()
-        profile=self.job.state["preset"].get("translation_profile",{})
-        cfg.update(profile)
-        if profile.get("prompt"):
-            from subvoice import store
-            prompt=next((it["text"] for it in store.load_prompts() if it["name"]==profile["prompt"]),prompt)
-        s=Stages(ff,cfg,prompt,lambda msg:self.q.put(("log",msg)))
+        p=self.job.state["preset"]
+        profile=p.get("translation_profile",{})
+        cfg=choices.apply_translation_profile(cfg,profile)
+        cfg["autoplay_model"]=profile.get("model","")
+        if "prompt_text" in p:prompt=p["prompt_text"]
+        elif profile.get("prompt"):prompt=self.prompt_text(profile["prompt"])
+        s=Stages(ff,cfg,prompt,lambda msg:self.q.put(("log",msg)),measure=lambda pct,msg:self.q.put(("measure",(pct,msg))))
         j=self.job
         self.cancel=threading.Event(); cancel=self.cancel
         self.busy=True;self.go.configure(state="disabled");self.review_page=None
@@ -470,6 +708,15 @@ class Page(tk.Frame):
             self.begin(self.ff())
         except Exception as e:self.error(e)
 
+    def show_progress(self, pct=None):
+        if self._stage is None:return
+        if pct is not None:
+            self._progress=max(self._progress,min(100,max(0,float(pct))))
+        i=self._steps.index(self._stage)
+        self.stage_label.set(f"{i+1}/{len(self._steps)} · {LABELS[self._stage]}")
+        self.progress_label.set(f"{round(self._progress)}% bước này" if self._progress else "Đang xử lý")
+        self.progressbar["value"]=100*(i+self._progress/100)/len(self._steps)
+
     def poll(self):
         for _ in range(45):
             try:k,v=self.q.get_nowait()
@@ -477,16 +724,35 @@ class Page(tk.Frame):
             if k=="frame":
                 if v[0]==self.preview_id:self.preview=v[1];self.paint()
             elif k=="stage":
-                self.progressbar["value"]=list(LABELS).index(v)+1
+                self._stage,self._progress=v,0
+                self.show_progress()
                 self.status.set(LABELS[v]+"…")
+            elif k=="measure":
+                self.show_progress(v[0])
+                self.status.set(v[1][:350])
             elif k=="log":self.status.set(v[:350])
             elif k=="done":
                 self.busy=False;self.go.configure(state="normal")
                 mode,info=v
-                if mode=="review":self.status.set("Đã căn vào Edit. Bấm Mở Edit xem trước hoặc Xuất bản đang xem.")
-                elif mode=="done":self.status.set("Đã xuất: "+info);self.progressbar["value"]=6
-                elif mode=="stopped":self.status.set("Đã dừng. Bấm Tiếp tục để chạy từ bước còn dở.")
-                else:self.status.set("Đã dừng: "+info);self.error(info)
+                self._stage=None
+                if mode=="review":
+                    self.stage_label.set("Chờ xem trước")
+                    self.progress_label.set("Sẵn sàng xuất")
+                    self.status.set("Đã căn vào Edit. Bấm Mở Edit xem trước hoặc Xuất bản đang xem.")
+                elif mode=="done":
+                    self.stage_label.set("Đã xuất MP4")
+                    self.progress_label.set("100%")
+                    self.status.set("Đã xuất: "+info)
+                    self.progressbar["value"]=100
+                elif mode=="stopped":
+                    self.stage_label.set("Đã dừng")
+                    self.progress_label.set("Có thể tiếp tục")
+                    self.status.set("Đã dừng. Bấm Tiếp tục để chạy từ bước còn dở.")
+                else:
+                    self.stage_label.set("Chưa hoàn tất")
+                    self.progress_label.set("")
+                    self.status.set("Đã dừng: "+info);self.error(info)
+                self.progressbar.stop()
         self.after(150,self.poll)
 
     def error(self,e):

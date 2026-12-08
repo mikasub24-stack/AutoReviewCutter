@@ -1,0 +1,116 @@
+"""Exercise and screenshot the actual Windows AutoStudio tab; no network or provider calls."""
+import json
+import os
+import tempfile
+import time
+from pathlib import Path
+from types import SimpleNamespace
+
+from PIL import Image,ImageDraw,ImageFont,ImageGrab
+from app import App
+import edit_render as core
+import theme
+from autoplay import choices
+from subvoice import store
+
+
+def run(out):
+    out=Path(out)
+    out.mkdir(parents=True,exist_ok=True)
+    with tempfile.TemporaryDirectory() as t:
+        store.PROMPTS=str(Path(t)/"fixture-prompts.json")
+        # This fixture contains no user data and no actual account.
+        store.save_prompts([{"name":"Phim hiện đại","text":"Dịch tự nhiên."},
+                            {"name":"Cổ trang · tiếng Việt","text":"Dịch cổ trang."}])
+        for method in ("auto_scan","refresh_projects","startup_tasks","auto_update_check"):
+            setattr(App,method,lambda self:None)
+        app=App()
+        try:
+            app.lic_ok=lambda _:True
+            app.show_tab("autoplay")
+            app.update_idletasks()
+            assert app.tab=="autoplay"
+            p=app.views["autoplay"].page
+            labels={"Nam Minh · Giọng mẫu":"test-voice-male","Hoài My · Giọng mẫu":"test-voice-female"}
+            app._voice_by_label={k:SimpleNamespace(voice_type=v) for k,v in labels.items()}
+            p.refresh_voices()
+            p.voice_name.set("Nam Minh · Giọng mẫu")
+            p.voice_rate.set("1,20"); p.voice_filter.set("Ngọt ngào")
+            p.voice_pitch.set(False); p.speed.set("0,90×")
+            p.method.set("Jianying")
+            api=next(k for k,v in p._translator_map.items() if v==("api","gemini"))
+            p.translate_source.set(api);p.refresh_models(reset=True)
+            p.ai_model.set("gemini-2.5-flash")
+            p.prompt_name.set("Phim hiện đại")
+            p.export_jobs.set("4");p.font_name.set("Be Vietnam Pro")
+            p.set_backdrop_width(65);p.backdrop_w.set(65)
+            p.rounding.set(72);p.caption.set(core.ROUND_WHITE_LOOK)
+            p.name.set("Kênh của tôi")
+            from autoplay.presets import Presets
+            p.store=Presets(Path(t)/"presets")
+            p.save_preset()
+            saved=p.store.get("Kênh của tôi")
+            assert saved["translation_profile"]["prompt"]=="Phim hiện đại",saved
+            assert saved["translation_profile"]["model"]=="gemini-2.5-flash"
+            assert saved["video_rate"]==.9 and saved["voice_rate"]==1.2
+            assert saved["filter"]=="Ngọt ngào" and saved["export"]["jobs"]==4
+            assert saved["layout"]["caption"]["bg_width"]==.65
+            assert saved["layout"]["caption"]["font"]=="Be Vietnam Pro"
+            assert saved["layout"]["caption"]["look"]==core.ROUND_WHITE_LOOK
+            p.ai_model.set("");p.prompt_name.set("Cổ trang · tiếng Việt");p.backdrop_w.set(10);p.load_preset()
+            assert p.ai_model.get()=="gemini-2.5-flash" and p.prompt_name.get()=="Phim hiện đại"
+            assert round(p.backdrop_w.get())==65 and p.fixed.get()
+            assert isinstance(p.progressbar,theme.GradBar) and isinstance(p.width_slider,theme.SeekBar)
+            assert p.cget("bg")==theme.BG and p.panel_scroll.cget("bg")==theme.PANEL
+            assert len(p.tiles)==len(core.LOOKS)
+            try: choices.display_speed("6.0")
+            except ValueError: pass
+            else: raise AssertionError("A 6× speed must not silently be rendered as 4×.")
+            # A deliberately labelled preview fixture, not a real user video.
+            img=Image.new("RGB",(1280,720),"#14243a")
+            d=ImageDraw.Draw(img)
+            for x in range(0,1280,42):
+                d.line((x,0,x,720),fill="#1c314a",width=1)
+            for y in range(0,720,42):
+                d.line((0,y,1280,y),fill="#1c314a",width=1)
+            d.rounded_rectangle((182,100,1098,606),radius=36,fill="#203752",outline="#426582",width=2)
+            font=ImageFont.truetype(str(core.bundled_fonts()["Be Vietnam Pro"]),58)
+            small=ImageFont.truetype(str(core.bundled_fonts()["Be Vietnam Pro"]),27)
+            d.text((640,283),"AUTOSTUDIO",fill="#e8f3ff",font=font,anchor="mm")
+            d.text((640,365),"Tạo video tự động",fill="#a5c9e0",font=small,anchor="mm")
+            logo=Image.new("RGBA",(160,160))
+            ld=ImageDraw.Draw(logo);ld.rounded_rectangle((0,0,159,159),radius=32,fill="#399bbc")
+            ld.polygon([(57,39),(118,80),(57,121)],fill="#0f223a")
+            lp=Path(t)/"logo.png";logo.save(lp)
+            p.layout["logo"]=dict(path=str(lp),x=.87,y=.16,w=.12);p.logo_w.set(12)
+            p.preview=img
+            p.filename.set("Video mẫu · 1080p")
+            p.sync_layers();p.paint()
+            p._stage="translate";p.show_progress(64)
+            p.status.set("Bản dựng mẫu · Đang dịch 64/100 câu")
+            app.update();app.lift();app.attributes("-topmost",True);app.update()
+            def capture(name):
+                for _ in range(12):app.update();time.sleep(.025)
+                x,y=app.winfo_rootx(),app.winfo_rooty()
+                w,h=app.winfo_width(),app.winfo_height()
+                shot=ImageGrab.grab(bbox=(x,y,x+w,y+h))
+                assert shot.width>700 and shot.height>500
+                assert len(shot.convert("RGB").getcolors(8) or [])!=1
+                shot.save(out/name)
+            p.panel_scroll.cv.yview_moveto(0)
+            capture("AutoStudio-01-Dich-va-giong.png")
+            p.panel_scroll.cv.yview_moveto(.52)
+            capture("AutoStudio-02-Phu-de-va-logo.png")
+            p.panel_scroll.cv.yview_moveto(1)
+            capture("AutoStudio-03-Tuy-chon-xuat.png")
+            (out/"ui-check.json").write_text(json.dumps({"source":"native Windows Tk","passed":True,
+                "prompt":saved["translation_profile"]["prompt"],"model":saved["translation_profile"]["model"],
+                "visual_presets":len(p.tiles),"video_rate":saved["video_rate"],"voice_rate":saved["voice_rate"],
+                "format":"png"},ensure_ascii=False),encoding="utf-8")
+        finally:
+            app.destroy()
+
+
+if __name__=="__main__":
+    import sys
+    run(sys.argv[1])
