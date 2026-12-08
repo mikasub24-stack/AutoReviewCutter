@@ -22,7 +22,7 @@ class RouteTests(unittest.TestCase):
         app=(ROOT/"app.py").read_text(encoding="utf8")
         a=app.index("def start_srt_local")
         body=app[a:app.index("def open_local_draft",a) if app.find("def open_local_draft",a)>a else a+400]
-        self.assertIn('force_mode="edit"',body)
+        self.assertIn('force_mode="edit_align"',body)
         self.assertNotIn('v_mode.set',body)
         i=app.index("def select_project"); j=app.index("def paint_selected",i)
         self.assertIn('self.v_mode.set("insert")',app[i:j])
