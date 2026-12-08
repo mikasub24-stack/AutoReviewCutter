@@ -67,6 +67,10 @@ def run(out):
             assert saved["layout"]["caption"]["font"]=="Be Vietnam Pro"
             assert saved["layout"]["caption"]["look"]==core.ROUND_WHITE_LOOK
             assert saved["layout"]["caption"]["outline_1080"]==8
+            assert isinstance(p.caption_size_slider,theme.SeekBar)
+            p.caption_px.set(81);p.set_caption_size(81);p.save_preset()
+            p.caption_px.set(40);p.set_caption_size(40);p.load_preset()
+            assert p.caption_px.get()==81 and p.recipe()["layout"]["caption"]["size"]==.075
             p.stroke.set(1)
             p.ai_model.set("");p.prompt_name.set("Cổ trang · tiếng Việt");p.backdrop_w.set(10);p.load_preset()
             assert p.ai_model.get()=="gemini-2.5-flash" and p.prompt_name.get()=="Phim hiện đại"
@@ -165,7 +169,12 @@ def run(out):
                 p.release()
                 assert not p.canvas.find_withtag("center-guide")
                 p.current().update(old);p.paint()
-            p.remove_mask()
+            first=p.layout["masks"][0].copy()
+            p.add_mask()
+            p.canvas.focus_force();app.update()
+            p.canvas.event_generate("<KeyPress-BackSpace>");app.update()
+            assert p.layout["masks"]==[first] and p.selected.get()=="Phụ đề mới"
+            p.selected.set("Vùng che 1");p.remove_mask()
             cap=p.layout["caption"]
             original_pos=(cap["x"],cap["y"])
             drag_to_center("Phụ đề mới")
