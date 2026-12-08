@@ -21,6 +21,7 @@ from .presets import Presets, remember_logo
 from .stages import Stages
 from . import choices
 from .workflow import Workflow, atomic_json
+from .cleanup import cleanup_completed
 
 LABELS = {"extract":"Lấy sub", "fill":"Bù câu thiếu", "translate":"Dịch", "dub":"Tạo giọng và tự căn",
           "edit":"Áp logo, phụ đề và vùng che", "render":"Xuất MP4"}
@@ -85,6 +86,7 @@ class Page(tk.Frame):
         self.speed = tk.StringVar(value="1.0")
         self.fill = tk.BooleanVar(value=False)
         self.review = tk.BooleanVar(value=False)
+        self.auto_cleanup = tk.BooleanVar(value=False)
         self.mask_on = tk.BooleanVar(value=False)
         self.caption = tk.StringVar(value=core.ROUND_WHITE_LOOK)
         self.fixed = tk.BooleanVar(value=False)
@@ -152,6 +154,7 @@ class Page(tk.Frame):
         self.go = self.btn(actions,"▶ Tạo video",self.start,"primary")
         self.btn(actions,"Dừng",self.stop,"danger")
         self.btn(actions,"Tiếp tục",self.resume)
+        self.btn(actions,"Xóa project",self.delete_completed_job)
         self.btn(actions,"Mở Edit xem trước",self.open_review)
         self.btn(actions,"Xuất bản đang xem",self.approve)
         self.btn(actions,"Tùy chọn xuất",self.show_export).pack_configure(side="right")
@@ -272,6 +275,7 @@ class Page(tk.Frame):
         sync_encoder()
         row("Thư mục xuất",lambda f:theme.Btn(f,"Chọn thư mục…",self.pick_output,padx=7,pady=4))
         toggle("Xem trước khi xuất",self.review)
+        toggle("Tự dọn project sau khi xuất",self.auto_cleanup)
         for v in (self.fixed,self.mask_on,self.font_name):
             v.trace_add("write",lambda *_:self.paint())
         def look_changed(*_):
@@ -423,14 +427,45 @@ class Page(tk.Frame):
         try:self.open_local_path(Path(value))
         except OSError as e:self.error(e)
 
+    def read_last_job(self):
+        return json.loads((self.root/"last_job.json").read_text(encoding="utf-8"))
+
+    def delete_completed_job(self):
+        if self.busy:return
+        try:
+            if self.job is not None:
+                job=self.job
+            else:
+                last=self.read_last_job()
+                folder=self.root/"jobs"/Path(last["folder"]).name
+                if last.get("exported") and not folder.is_dir():
+                    self.status.set("Project đã được dọn. Video đã xuất vẫn còn.");return
+                job=Workflow.load(folder)
+            if not job.state["steps"].get("render"):
+                self.status.set("Chỉ xóa project sau khi đã xuất MP4 thành công.");return
+        except (OSError,ValueError,KeyError,TypeError):
+            self.status.set("Không có project đã xuất để xóa.");return
+        name=Path(job.state["source"][0]).name
+        if not messagebox.askyesno("Xóa project đã xuất",
+            "Đưa dữ liệu tạm của «"+name+"» vào Thùng rác? Video gốc, MP4 đã xuất và preset được giữ nguyên.",
+            parent=self):return
+        self.busy=True;self.go.configure(state="disabled")
+        self.status.set("Đang dọn project đã xuất…")
+        def run():
+            try:self.q.put(("cleanup_done",cleanup_completed(self.root,job)))
+            except Exception as exc:self.q.put(("cleanup_failed",str(exc)))
+        threading.Thread(target=run,daemon=True).start()
+
     def open_fill_report(self):
         from subvoice.hardfill import REPORT_DIR
         try:
             if self.job is not None:
                 folder=self.job.folder
             else:
-                token=json.loads((self.root/"last_job.json").read_text(encoding="utf-8"))["folder"]
-                folder=self.root/"jobs"/Path(token).name
+                last=self.read_last_job()
+                if last.get("report") and Path(last["report"]).is_file():
+                    self.open_local_path(Path(last["report"]));return
+                folder=self.root/"jobs"/Path(last["folder"]).name
             reports=sorted((folder/REPORT_DIR).glob("* - câu bù.txt"),key=lambda path:path.stat().st_mtime,reverse=True)
             if reports:
                 self.open_local_path(reports[0]);return
@@ -823,7 +858,7 @@ class Page(tk.Frame):
         self.prompt_text(name)
         settings["translation_profile"]=choices.profile_from_choices(cfg,mode,key,self.ai_model.get(),name)
         return dict(settings,method=method,video_rate=speed,output=str(folder),fill=bool(self.fill.get()) and method!="ocr",
-            review=bool(self.review.get()),layout=layout,ocr_opts=ocr,extract_opts=ocr if method=="ocr" else
+            review=bool(self.review.get()),auto_cleanup=bool(self.auto_cleanup.get()),layout=layout,ocr_opts=ocr,extract_opts=ocr if method=="ocr" else
             dict(server=method,language=a.get("language","auto"),clean=bool(a.get("clean")),
                  fallback=False,gap_check=bool(a.get("gap")),gap_retry=False,deep=False,deep_long=False), export=export)
 
@@ -855,6 +890,7 @@ class Page(tk.Frame):
         self.method.set(next((k for k,v in METHODS.items() if v==p["method"]),next(iter(METHODS))))
         self.output.set(p["output"]); self.speed.set(str(p["video_rate"]))
         self.fill.set(p["fill"]);self.review.set(p["review"]);self.mask_on.set(p["layout"].get("mask_on",False))
+        self.auto_cleanup.set(bool(p.get("auto_cleanup",False)))
         cap=self.layout["caption"]
         self.caption_px.set(round(1080*float(cap["size"])))
         self.backdrop_w.set(100*float(cap.get("bg_width") or cap.get("fixed_width") or .55))
@@ -927,7 +963,16 @@ class Page(tk.Frame):
         def run():
             try:
                 r=j.run(s.adapters(),cancel,lambda step:self.q.put(("stage",step)))
-                self.q.put(("done",r))
+                if r[0]=="done" and p.get("auto_cleanup") is True and not cancel.is_set():
+                    try:
+                        summary=cleanup_completed(self.root,j)
+                    except Exception as exc:
+                        self.q.put(("done",r))
+                        self.q.put(("cleanup_failed",str(exc)))
+                    else:
+                        self.q.put(("done",r))
+                        self.q.put(("cleanup_done",summary))
+                else:self.q.put(("done",r))
             except Exception as exc:
                 self.q.put(("done",("stopped","") if cancel.is_set() else ("error",str(exc))))
         threading.Thread(target=run,daemon=True).start()
@@ -936,8 +981,12 @@ class Page(tk.Frame):
         if self.busy:return
         try:
             if self.job is None:
-                token=json.loads((self.root/"last_job.json").read_text(encoding="utf-8"))["folder"]
-                self.job=Workflow.load(self.root/"jobs"/Path(token).name)
+                last=self.read_last_job()
+                folder=self.root/"jobs"/Path(last["folder"]).name
+                if last.get("exported") and not folder.is_dir():
+                    self.output.set(str(Path(last["exported"]).parent))
+                    self.status.set("Đã xuất: "+last["exported"]);return
+                self.job=Workflow.load(folder)
             self.output.set(self.job.state["preset"]["output"])
             if "render" in self.job.state["steps"]:
                 self.status.set("Đã xuất: "+self.job.state["steps"]["render"][0]);return
@@ -993,6 +1042,13 @@ class Page(tk.Frame):
                 self.show_progress(v[0])
                 self.status.set(v[1][:350])
             elif k=="log":self.status.set(v[:350])
+            elif k=="cleanup_done":
+                self.busy=False;self.go.configure(state="normal")
+                self.job=None;self.review_page=None
+                self.status.set("Đã dọn project. MP4: "+v["exported"])
+            elif k=="cleanup_failed":
+                self.busy=False;self.go.configure(state="normal")
+                self.status.set("MP4 đã xuất. Chưa dọn project: "+v)
             elif k=="done":
                 self.busy=False;self.go.configure(state="normal")
                 mode,info=v

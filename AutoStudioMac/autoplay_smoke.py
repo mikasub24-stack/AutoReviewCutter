@@ -68,9 +68,14 @@ def run(out):
             assert saved["layout"]["caption"]["look"]==core.ROUND_WHITE_LOOK
             assert saved["layout"]["caption"]["outline_1080"]==8
             assert isinstance(p.caption_size_slider,theme.SeekBar)
+            assert not p.auto_cleanup.get()
+            p.apply_export_options(chosen)
+            p.auto_cleanup.set(True)
             p.caption_px.set(81);p.set_caption_size(81);p.save_preset()
+            p.auto_cleanup.set(False)
             p.caption_px.set(40);p.set_caption_size(40);p.load_preset()
             assert p.caption_px.get()==81 and p.recipe()["layout"]["caption"]["size"]==.075
+            assert p.auto_cleanup.get() and p.recipe()["auto_cleanup"] is True
             p.stroke.set(1)
             p.ai_model.set("");p.prompt_name.set("Cổ trang · tiếng Việt");p.backdrop_w.set(10);p.load_preset()
             assert p.ai_model.get()=="gemini-2.5-flash" and p.prompt_name.get()=="Phim hiện đại"

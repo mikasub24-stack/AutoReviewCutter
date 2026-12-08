@@ -118,5 +118,53 @@ class TargetedFill(unittest.TestCase):
         self.assertAlmostEqual(extra["end"],15.5)
         self.assertEqual(self.srt.read_bytes(),before)
 
+class CompletedCleanup(unittest.TestCase):
+    def setUp(self):
+        from autoplay.workflow import file_stamp
+        tmp=tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root=Path(tmp.name)
+        self.source=self.root/"gốc.mp4"
+        self.output=self.root/"đã xuất.mp4"
+        self.source.write_bytes(b"source")
+        self.output.write_bytes(b"export")
+        self.job=Workflow.create(self.root/"jobs",self.source,{})
+        self.job.state["steps"]["render"]=file_stamp(self.output)
+        self.job.save()
+
+    def test_preserves_videos_and_report_then_recycles_only_job(self):
+        from autoplay.cleanup import cleanup_completed
+        report_dir=self.job.folder/hardfill.REPORT_DIR
+        report_dir.mkdir()
+        (report_dir/"gốc - câu bù.txt").write_bytes(b"review report")
+        moved=self.root/"recycle-simulation"
+        last=cleanup_completed(self.root,self.job,lambda folder:folder.rename(moved))
+        self.assertTrue(moved.is_dir())
+        self.assertEqual(self.source.read_bytes(),b"source")
+        self.assertEqual(self.output.read_bytes(),b"export")
+        self.assertEqual(Path(last["report"]).read_bytes(),b"review report")
+        self.assertEqual(json.loads((self.root/"last_job.json").read_text(encoding="utf-8")),last)
+
+    def test_refuses_to_recycle_if_export_is_inside_the_work_folder(self):
+        from autoplay.cleanup import cleanup_completed
+        from autoplay.workflow import file_stamp
+        wrong=self.job.folder/"đã xuất.mp4"
+        wrong.write_bytes(b"inside")
+        self.job.state["steps"]["render"]=file_stamp(wrong)
+        with self.assertRaisesRegex(ValueError,"không nằm ngoài"):
+            cleanup_completed(self.root,self.job,lambda _:self.fail("unsafe recycle"))
+        self.assertTrue(wrong.is_file())
+
+    def test_no_delete_for_unfinished_or_missing_export(self):
+        from autoplay.cleanup import cleanup_completed
+        self.output.unlink()
+        with self.assertRaises(FileNotFoundError):
+            cleanup_completed(self.root,self.job,lambda _:self.fail("unsafe recycle"))
+        self.job.state["steps"].clear()
+        with self.assertRaisesRegex(ValueError,"Chưa có MP4"):
+            cleanup_completed(self.root,self.job,lambda _:self.fail("unsafe recycle"))
+        self.assertTrue(self.job.folder.is_dir())
+
+
 if __name__=="__main__":
     unittest.main()

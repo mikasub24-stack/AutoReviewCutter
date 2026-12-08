@@ -16,3 +16,6 @@ Cài đè lên AutoStudio hiện có bằng file Setup.exe.
 
 - Tab Tự động: chỉ quét đúng mốc nghi thiếu mà SRT còn trống; bỏ mẫu chữ tĩnh lặp chắc chắn, không chặn dịch vì nhận xét khác chữ hoặc lệch mốc.
 - Thêm Cỡ chữ phụ đề lưu theo preset; chọn vùng che rồi nhấn Backspace để xóa.
+
+- Hiện đường dẫn xuất, nút Mở thư mục và Báo cáo bù ngay trong tab Tự động.
+- Tùy chọn tự dọn project đã xuất (tắt mặc định, lưu theo preset) và nút Xóa project thủ công. Dọn vào Thùng rác Windows, giữ video gốc, MP4, preset và lưu báo cáo bù cạnh MP4.
