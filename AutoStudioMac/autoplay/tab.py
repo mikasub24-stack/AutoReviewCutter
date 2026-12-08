@@ -419,10 +419,12 @@ class Page(tk.Frame):
             obj=self.current()
             grip= ""
             if key!="Phụ đề mới" or self.fixed.get():
+                # Keep a draggable interior even for a very thin mask or a tiny logo.
+                tx=min(8,(c-a)/3);ty=min(8,(d-b)/3)
                 if abs(e.y-(b+d)/2)<=12:
-                    grip="east" if abs(e.x-c)<=8 else ("west" if abs(e.x-a)<=8 else "")
+                    grip="east" if abs(e.x-c)<=tx else ("west" if abs(e.x-a)<=tx else "")
                 if not grip and key.startswith("Vùng") and abs(e.x-(a+c)/2)<=12:
-                    grip="south" if abs(e.y-d)<=8 else ("north" if abs(e.y-b)<=8 else "")
+                    grip="south" if abs(e.y-d)<=ty else ("north" if abs(e.y-b)<=ty else "")
             self.drag=(e.x,e.y,dict(obj),grip)
             return
 
