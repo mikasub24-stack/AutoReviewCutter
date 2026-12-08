@@ -540,3 +540,7 @@ nav #navTasksCount.hasOpen { background: #e8a24a; color: #2b1a05; }
 .lifeThumb { display: grid; gap: 6px; align-content: start; }
 .lifeThumb img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border: 1px solid var(--line); border-radius: 8px; background: #0c2133; }
 .lifeThumb input { width: 100%; box-sizing: border-box; font-size: 14px; font-weight: 600; }
+
+/* Life preview is a Blender still, not a Canvas surface. */
+#lifePreview { width: min(100%, 760px); height: auto; aspect-ratio: 16 / 9; object-fit: contain; background: #10151f; display: block; }
+#lifePreview:not([src]) { display: none; }
