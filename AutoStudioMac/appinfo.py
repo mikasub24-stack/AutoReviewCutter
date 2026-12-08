@@ -7,7 +7,7 @@ NAME = "Auto Studio"
 SLUG = "AutoStudio"                           # ten tep / thu muc / exe (khong dau cach)
 TAGLINE = "Dịch · Lồng tiếng · Khớp hình"
 SUBTITLE = "Giọng CapCut theo tệp SRT, chèn thẳng vào project, tự căn chỉnh video theo lời đọc"
-VERSION = "2.5.98"
+VERSION = "2.6.0"
 OLD_NAMES = ("CapCutTTS",)                    # ten cu: thu muc du lieu cu duoc chuyen sang ten moi lan dau chay
 TRACK = "TTS_CapCut"                          # ten track audio trong CapCut (giu nguyen de project cu van nhan ra)
 BAK_TAG = ".bak_autostudio_"                     # duoi ban sao luu draft_content.json
@@ -40,6 +40,11 @@ def self_cmd(args=()):
 
 # Lich su phien ban (moi nhat truoc). Hien trong hop thoai 'Có gì mới' va ghi vao README.
 CHANGELOG = [
+    ("2.6.0", [
+        "Edit: bấm chọn clip Video không làm nhảy vạch phát. Tách, cắt đầu và cắt đuôi trên bản dựng dài không còn bị chặn ở 100 đoạn.",
+        "Hút đoạn chính bật thì khép khoảng trống khi cắt/xóa; tắt thì giữ khoảng trống. Khi Liên kết bật, giọng, phụ đề và lớp phủ phía sau cùng dời theo hình lúc khép. Tự động gắn vẫn chỉ dùng để bám mốc khi kéo.",
+        "Nút tím Tạo giọng → Tự căn → Edit dùng cách căn cũ trên timeline, không nối hay mã hóa video trung gian. Nút xanh giữ luồng TTS CapCut.",
+    ]),
     ("2.5.98", [
         "Edit: bấm chọn clip Video không làm nhảy vạch phát; cắt được trên bản dựng dài quá 100 đoạn. Hút đoạn chính quyết định khép hay giữ khoảng trống; Liên kết bật thì khi khép, giọng, phụ đề và lớp phủ phía sau cùng dời.",
         "Lồng tiếng: nút tím Tạo giọng → Tự căn → Edit luôn tự căn hình theo lời ngay trên timeline. Không nối hoặc mã hóa video trước khi xuất.",
