@@ -10,4 +10,6 @@ AutoStudio 2.6.6 · Windows
 
 - Tab Edit: nhận font hệ thống đúng khi dùng Đen · nền trắng; giữ nguyên nội dung, mốc giờ và kiểu nền.
 
+- Nếu cài UTM Cafeta trên Windows, nó hiện ngay dưới Bangers trong danh sách font. Bộ cài không kèm tệp font UTM Cafeta.
+
 Cài đè lên AutoStudio hiện có bằng file Setup.exe.

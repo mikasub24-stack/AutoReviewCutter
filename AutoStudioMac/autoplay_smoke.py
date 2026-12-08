@@ -194,6 +194,9 @@ def run(out):
             capture("AutoStudio-04-Chon-vung-OCR.png")
             p.ocr_button.invoke()
 
+            from edit_fontpick import clean_names
+            assert clean_names(["Bangers","Anton","UTM Cafeta"])==["Bangers","UTM Cafeta","Anton"]
+            assert "UTM Cafeta" not in clean_names(["Bangers","Anton"])
             app.show_tab("edit")
             ed=app.views["edit"].page
             poster=Path(t)/"poster.png";img.save(poster)
@@ -224,7 +227,7 @@ def run(out):
             (out/"ui-check.json").write_text(json.dumps({"source":"native Windows Tk","passed":True,
                 "prompt":saved["translation_profile"]["prompt"],"model":saved["translation_profile"]["model"],
                 "visual_presets":len(p.tiles),"video_rate":saved["video_rate"],"voice_rate":saved["voice_rate"],
-                "center_guides":"caption, logo and mask verified","export":saved["export"],"rounded_panels":True,"caption_outline_1080":saved["layout"]["caption"]["outline_1080"],"uniform_aa_tiles":True,"ocr_region":area,"edit_white_system_font":"Times New Roman","format":"png"},ensure_ascii=False),encoding="utf-8")
+                "center_guides":"caption, logo and mask verified","export":saved["export"],"rounded_panels":True,"caption_outline_1080":saved["layout"]["caption"]["outline_1080"],"uniform_aa_tiles":True,"ocr_region":area,"edit_white_system_font":"Times New Roman","cafeta_below_bangers":True,"format":"png"},ensure_ascii=False),encoding="utf-8")
         finally:
             app.destroy()
 

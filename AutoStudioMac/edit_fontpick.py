@@ -28,6 +28,13 @@ def clean_names(names, current=""):
         if n and not n.startswith("@") and n not in seen:
             seen.add(n)
             out.append(n)
+    # Keep a locally installed Cafeta next to Bangers, without bundling it
+    # or inserting an unavailable font into the list.
+    cafeta=next((n for n in out if n.casefold()=="utm cafeta"),None)
+    bangers=next((n for n in out if n.casefold()=="bangers"),None)
+    if cafeta and bangers:
+        out.remove(cafeta)
+        out.insert(out.index(bangers)+1,cafeta)
     return out
 
 
