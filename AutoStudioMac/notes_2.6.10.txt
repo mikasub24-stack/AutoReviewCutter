@@ -1,0 +1,8 @@
+AutoStudio 2.6.10 · Windows
+
+- Edit, xuất video: khi card đồ họa đang bận (ví dụ SmartCut đang chạy cùng lúc), app không còn bỏ cả lần xuất để làm lại từ đầu bằng CPU. Đoạn bị card từ chối được chờ rồi chạy lại riêng đoạn đó (chờ 1.5 → 30 giây, tối đa 5 lần); lỗi khác của GPU được thử lại 2 lần. Hết cách mới chuyển sang bộ mã hóa kế tiếp.
+- Xuất ngắn (một lệnh) cũng chờ và thử lại GPU tối đa 3 lần trước khi chuyển sang CPU. Bấm Dừng xuất khi đang chờ thì dừng ngay.
+- Mỗi lần phải bỏ GPU đều ghi lý do ngắn vào SmartCutData\edit_export_log.txt (ví dụ «NVENC bị bỏ: card hết bộ nhớ»), báo trên thanh trạng thái lúc đổi, và dòng «Đã lưu…» cùng hộp thoại cuối nêu rõ «GPU không dùng được: …».
+- Tự dọn các thư mục tạm .autoedit-* nằm cạnh nơi xuất mà lần xuất trước bị tắt giữa chừng bỏ lại (chỉ xóa thư mục tạm cũ hơn 24 giờ, không đụng tệp khác).
+- Tự động: thông báo Xuất video xong không còn làm hỏng việc cập nhật giao diện nếu có lỗi bất ngờ; hộp thoại lỗi mở theo cửa sổ chính.
+- Giữ nguyên tốc độ, số luồng hình (NVENC ×3–6), số luồng tiếng và hiển thị tiến trình của 2.6.9.

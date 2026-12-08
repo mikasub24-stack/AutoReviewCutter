@@ -52,3 +52,28 @@ class ExportNoticeTests(unittest.TestCase):
             self.assertFalse(n.deleted)
             result=show(Visible,h,q,None,None)
             self.assertTrue(n.deleted);self.assertEqual(result.path,q)
+
+    def test_notice_never_raises_even_for_unexpected_errors(self):
+        show=next(n for n in notice.body if isinstance(n,ast.FunctionDef) and n.name=="show")
+        show.decorator_list=[]
+        env={"Path":Path,"tk":SimpleNamespace(TclError=ValueError)}
+        exec(compile(ast.Module(body=[show],type_ignores=[]),str(source),"exec"),env)
+        class Broken:
+            def __init__(self,*args):raise RuntimeError("không ngờ tới")
+        with tempfile.TemporaryDirectory() as t:
+            p=Path(t)/"one.mp4";p.write_bytes(b"x")
+            self.assertIsNone(env["show"](Broken,SimpleNamespace(),p,None,None))      # the render result and UI polling must survive any failure
+
+    def test_error_dialog_uses_the_window_not_a_possibly_hidden_tab(self):
+        error=next(n for n in node.body if isinstance(n,ast.FunctionDef) and n.name=="error")
+        shown=[]
+        mb=SimpleNamespace(showerror=lambda title,text,parent=None:shown.append((title,text,parent)))
+        env={"messagebox":mb,"tk":SimpleNamespace(TclError=ValueError)}
+        exec(compile(ast.Module(body=[error],type_ignores=[]),str(source),"exec"),env)
+        top=object()
+        env["error"](SimpleNamespace(winfo_toplevel=lambda:top),"lỗi mẫu")
+        self.assertEqual(shown,[("Tạo video tự động","lỗi mẫu",top)])
+        def gone():raise ValueError("destroyed")
+        page=SimpleNamespace(winfo_toplevel=gone)
+        env["error"](page,"lỗi nữa")
+        self.assertIs(shown[-1][2],page)                                             # no window to ask: fall back to the page itself

@@ -546,6 +546,14 @@ class Page(tk.Frame):
     def jobs_text(enc,jobs):
         """«NVENC ×3» (chay song song) hoac «NVENC · 1 lệnh» (khong chia khoang)."""
         return f"{enc.upper()} ×{jobs}" if jobs>1 else f"{enc.upper()} · 1 lệnh"
+    @staticmethod
+    def fallback_text(fell):
+        """Cac bo ma hoa (GPU) phai bo giua chung + ly do ngan: «GPU không dùng được: NVENC (card hết bộ nhớ)…». Rong neu khong co."""
+        seen=[]
+        for e,r in fell:
+            t=f"{str(e).upper()} ({r})"
+            if t not in seen:seen.append(t)
+        return ("GPU không dùng được: "+"; ".join(seen)+" — lý do đã ghi vào SmartCutData\\edit_export_log.txt.") if seen else ""
     def _export_lock(self,say=True):
         """Đang xuất video: khóa MỌI thao tác sửa bản dựng (kéo / cắt / xóa / lật / thêm / hoàn tác / thuộc tính…) để không lỡ tay. Trả True = đang khóa, nơi gọi bỏ qua việc sửa. Chỉ xem và tua timeline là còn dùng được."""
         if not self.rendering:return False
@@ -1886,13 +1894,14 @@ class Page(tk.Frame):
                     self.message.set(str(data).splitlines()[0])
                     if not isinstance(data,InterruptedError):self.err(data)
                 else:
-                    target,enc,sec=data[:3];extra=data[3] if len(data)>3 else [];problems=data[4] if len(data)>4 else []
+                    target,enc,sec=data[:3];extra=data[3] if len(data)>3 else [];problems=data[4] if len(data)>4 else [];fell=data[5] if len(data)>5 else []
                     more=(" Kèm: "+", ".join(extra)+".") if extra else ""
                     how=self.jobs_text(enc,self._export_jobs)
-                    self.message.set(f"Đã lưu {Path(target).name} · {how} · {sec:.1f} giây.{more}"+("  ⚠ Có vấn đề, xem hộp thoại." if problems else "  ✓ Đã kiểm tra: đủ hình, đủ tiếng."))
+                    gpu=self.fallback_text(fell)                                  # GPU phai bo giua chung: noi ro ly do (da ghi vao SmartCutData\edit_export_log.txt)
+                    self.message.set(f"Đã lưu {Path(target).name} · {how} · {sec:.1f} giây.{more}"+("  ⚠ Có vấn đề, xem hộp thoại." if problems else "  ✓ Đã kiểm tra: đủ hình, đủ tiếng.")+(f"  ⚠ {gpu}" if gpu else ""))
                     if problems:
                         messagebox.showwarning("Video xuất ra có vấn đề","Đã lưu "+Path(target).name+" nhưng kiểm tra thấy:\n\n• "+"\n• ".join(problems)+"\n\nBạn nên xuất lại hoặc kiểm tra nguồn trước khi dùng.",parent=self)
-                    if messagebox.askyesno("Đã xuất video",f"Đã lưu video ({how}, {sec:.1f} giây).{more}\nMở video để xem?",parent=self):
+                    if messagebox.askyesno("Đã xuất video",f"Đã lưu video ({how}, {sec:.1f} giây).{more}"+(f"\n⚠ {gpu}" if gpu else "")+"\nMở video để xem?",parent=self):
                         try:self.open_file(target)
                         except Exception as e:self.err(e)
                     wd=workdir.find(self.src_path)
@@ -2862,13 +2871,14 @@ class Page(tk.Frame):
         auto="Chỉ CPU" not in str(opts.get("encoder",""))
         def work():
             try:
-                enc,sec=core.render(ff,p,dest,auto,lambda s:self.q.put(("status",s)),self.cancel,opts)
+                res=core.render(ff,p,dest,auto,lambda s:self.q.put(("status",s)),self.cancel,opts)
+                enc,sec=res[0],res[1]
                 stem=os.path.splitext(dest)[0]
                 extra=[os.path.basename(stem+e) for e in ("_bia.jpg",".srt",".mp3") if os.path.isfile(stem+e)]
                 self.q.put(("status","Đang kiểm tra video vừa xuất (thời lượng, hình, tiếng)…"))
                 try:problems=core.check_output(ff,p,dest,opts)
                 except Exception as e:problems=["Không kiểm tra được tệp xuất: "+str(e).splitlines()[0]]
-                self.q.put(("finish",(str(dest),enc,sec,extra,problems)))
+                self.q.put(("finish",(str(dest),enc,sec,extra,problems,list(getattr(res,"fallbacks",[])))))
             except Exception as e:self.q.put(("finish",e))
         threading.Thread(target=work,daemon=True).start()
     @staticmethod

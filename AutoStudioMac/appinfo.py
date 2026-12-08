@@ -7,7 +7,7 @@ NAME = "Auto Studio"
 SLUG = "AutoStudio"                           # ten tep / thu muc / exe (khong dau cach)
 TAGLINE = "Dịch · Lồng tiếng · Khớp hình"
 SUBTITLE = "Giọng CapCut theo tệp SRT, chèn thẳng vào project, tự căn chỉnh video theo lời đọc"
-VERSION = "2.6.9"
+VERSION = "2.6.10"
 OLD_NAMES = ("CapCutTTS",)                    # ten cu: thu muc du lieu cu duoc chuyen sang ten moi lan dau chay
 TRACK = "TTS_CapCut"                          # ten track audio trong CapCut (giu nguyen de project cu van nhan ra)
 BAK_TAG = ".bak_autostudio_"                     # duoi ban sao luu draft_content.json
@@ -40,6 +40,11 @@ def self_cmd(args=()):
 
 # Lich su phien ban (moi nhat truoc). Hien trong hop thoai 'Có gì mới' va ghi vao README.
 CHANGELOG = [
+    ("2.6.10", [
+        "Edit xuất video: GPU đang bận (vd. SmartCut chạy cùng) thì chờ và thử lại đúng đoạn bị từ chối, không bỏ cả lần xuất sang CPU.",
+        "Mỗi lần phải bỏ GPU đều ghi lý do vào SmartCutData\\edit_export_log.txt và báo rõ khi xuất xong.",
+        "Tự dọn thư mục tạm .autoedit-* cũ do lần xuất bị tắt giữa chừng bỏ lại.",
+    ]),
     ("2.6.9", [
         "Tự động: thông báo Xuất video xong hiện trên mọi tab, có nút Mở thư mục.",
     ]),

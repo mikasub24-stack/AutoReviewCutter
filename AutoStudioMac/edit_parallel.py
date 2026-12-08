@@ -92,14 +92,26 @@ REFUSED = ("openencodesessionex", "out of memory", "no capable devices", "cannot
            "nv_enc_err", "hardware is lacking required capabilities", "device is busy", "resource temporarily unavailable", "failed locking bitstream",
            "could not open encoder")
 _PROBE_ENCODER = {"nvenc": "h264_nvenc", "qsv": "h264_qsv", "amf": "h264_amf"}
+MAX_RETRIES = 5                        # card tu choi mo phien (dang bi chiem tam thoi, vd. tool khac dung GPU): cho roi thu lai CHI doan do, toi da ngan lan
+MAX_OTHER_RETRIES = 2                  # loi khac cua bo ma hoa phan cung: thu lai it lan hon (loi that thi sang bo ma hoa ke tiep nhanh)
+RETRY_DELAYS = (1.5, 4., 8., 15., 30.) # giay cho truoc moi lan thu lai (tang dan): GPU vua nha ra la chay duoc, khong bo ca lan xuat
+_REASONS = (("out of memory", "card hết bộ nhớ"), ("openencodesessionex", "card từ chối mở thêm phiên mã hóa"), ("device is busy", "card đang bận"),
+            ("resource temporarily unavailable", "card đang bận"), ("no capable devices", "không thấy card hỗ trợ"), ("cannot init cuda", "không khởi tạo được CUDA"),
+            ("incompatible client key", "driver từ chối bộ mã hóa"), ("hardware is lacking required capabilities", "card thiếu tính năng cần thiết"),
+            ("failed locking bitstream", "card lỗi giữa chừng"), ("could not open encoder", "không mở được bộ mã hóa"))
+
+
+def refused_text(text):
+    """Noi dung loi co dau hieu card tu choi / het phien ma hoa (xem REFUSED)?"""
+    low = str(text).lower()
+    return any(k in low for k in REFUSED)
 
 
 def session_refused(job):
     """Lenh vua loi ngay luc khoi dong (chua ra duoc 1 giay nao) kem thong bao bo ma hoa tu choi mo them phien: card het so phien cung luc."""
     if job.sec >= 1.0:
         return False
-    text = job.tail(2500).lower()
-    return any(k in text for k in REFUSED)
+    return refused_text(job.tail(2500))
 
 
 def probe_sessions(ff, enc, want, spawn=None, seconds=2.5, now=time.monotonic, patience=40.):
@@ -160,23 +172,53 @@ def safe_jobs(ff, enc, want, notify=None, spawn=None):
     return max(1, min(want, got))
 
 
-def _restart_refused(vjobs, k, jobs, retries, prog=None):
-    """Lenh thu k vua bi bo ma hoa tu choi mo phien (xem session_refused): giam so lenh cung luc xuong so lenh dang chay + dat lai lenh k de chay sau.
-    Tra ve so lenh cung luc moi, hoac None neu khong phai loi nay / het luot thu lai."""
+def short_reason(text):
+    """Ly do NGAN (tieng Viet) tu noi dung loi cua ffmpeg / bo ma hoa; khong nhan ra thi lay dong cuoi cua loi. De ghi log va bao tren thanh trang thai."""
+    low = str(text).lower()
+    for key, msg in _REASONS:
+        if key in low:
+            return msg
+    lines = [x.strip() for x in str(text).splitlines() if x.strip()]
+    return (lines[-1][:160] if lines else "không rõ lý do")
+
+
+def _restart_refused(vjobs, k, jobs, retries, prog=None, hw=False, now=time.monotonic):
+    """Lenh thu k vua loi: dat lai CHI lenh do de chay sau mot luc (cho tang dan RETRY_DELAYS) thay vi bo ca lan xuat.
+    - Card tu choi mo phien (xem session_refused): thu lai toi MAX_RETRIES lan, va giam so lenh cung luc xuong so lenh dang chay duoc.
+    - Loi khac cua bo ma hoa phan cung (hw=True): thu lai toi MAX_OTHER_RETRIES lan, giu so lenh cung luc.
+    Tra ve so lenh cung luc moi, hoac None neu het luot thu lai / khong phai loi dang thu lai (nguoi goi se bo bo ma hoa nay)."""
     j = vjobs[k]
-    if jobs <= 1 or retries.get(j.name, 0) >= 3 or not session_refused(j):
+    n = retries.get(j.name, 0)
+    refused = session_refused(j)
+    if n >= (MAX_RETRIES if refused else MAX_OTHER_RETRIES if hw else 0):
         return None
     alive = sum(1 for x in vjobs if x is not j and x.proc is not None and x.poll() is None)
-    new = max(1, alive if alive < jobs else jobs - 1)          # so phien dang giu duoc chinh la tran cua card luc nay
-    retries[j.name] = retries.get(j.name, 0) + 1
+    new = max(1, alive if alive < jobs else jobs - 1) if (refused and jobs > 1) else max(1, jobs)
+    retries[j.name] = n + 1
     j.close()
-    vjobs[k] = Job(j.cmd, j.cwd, j.name, j.total)
+    nj = Job(j.cmd, j.cwd, j.name, j.total)
+    nj.not_before = now() + RETRY_DELAYS[min(n, len(RETRY_DELAYS) - 1)]
+    vjobs[k] = nj
     if prog is not None:
         prog.n = new
     return new
 
 
 LOG_FILE = Path(os.path.expanduser("~")) / "SmartCutData" / "edit_export_log.txt"
+
+
+def log_fallback(enc, why, path=None):
+    """Ghi vao SmartCutData/edit_export_log.txt khi phai BO mot bo ma hoa (vd. NVENC -> CPU) kem ly do, de lan sau khong phai doan vi sao GPU khong chay."""
+    path = Path(path or LOG_FILE)
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        old = path.read_text(encoding="utf-8") if path.is_file() else ""
+        text = old + "[%s] %s bị bỏ: %s\n" % (time.strftime("%Y-%m-%d %H:%M:%S"), str(enc).upper(), str(why).replace("\n", " ")[:300])
+        if len(text) > 120000:
+            text = text[-100000:].split("\n", 1)[-1]
+        path.write_text(text, encoding="utf-8")
+    except OSError:
+        pass
 
 
 def _hms(sec):
@@ -230,6 +272,29 @@ def plan(p, opts, enc, cores=None, free=None):
     return n
 
 
+STALE_TEMP_SEC = 24 * 3600             # thu muc tam bo lai (app bi tat giua luc xuat) cu hon muc nay thi xoa
+
+
+def clean_stale_temp(parent, now=time.time, max_age=STALE_TEMP_SEC):
+    """Xoa cac thu muc tam `.autoedit-*` do CHINH Auto Studio tao ben canh tep xuat va bi bo lai (tat app / mat dien giua luc xuat: moi cai ngon vai chuc GB).
+    Chi xoa thu muc cu hon `max_age` giay tinh tu lan ghi gan nhat o trong (lan xuat dang chay hay vua xong thi khong dung toi). Tra ve so thu muc da xoa; moi loi chi bo qua."""
+    gone = 0
+    try:
+        dirs = [d for d in Path(parent).glob(".autoedit-*") if d.is_dir() and not d.is_symlink()]
+    except OSError:
+        return 0
+    for d in dirs:
+        try:
+            newest = max([d.stat().st_mtime] + [f.stat().st_mtime for f in d.iterdir()])
+            if now() - newest < max_age:
+                continue
+            shutil.rmtree(d, ignore_errors=True)
+            gone += 0 if d.exists() else 1
+        except OSError:
+            continue
+    return gone
+
+
 def cleanup(folder):
     """Xoa cac tep tam cua lan xuat song song (de nhuong cho cach xuat cu khi phai quay lai)."""
     folder = Path(folder)
@@ -268,6 +333,7 @@ class Job:
         self.log = None
         self.t = None
         self.t0 = self.t1 = None                                  # luc bat dau / luc thay xong (do toc do tung lenh)
+        self.not_before = 0.                                      # lenh dat lai sau loi: khong chay truoc moc nay (cho card nha ra)
 
     def start(self):
         self.t0 = time.monotonic()
@@ -515,21 +581,24 @@ def render(ff, p, folder, out, enc, opts, notify, cancel, premixed, n, windows=N
                     continue
                 rc = j.poll()
                 if rc not in (None, 0):
-                    cut = _restart_refused(vjobs, k, jobs0, retries, prog)
+                    cut = _restart_refused(vjobs, k, jobs0, retries, prog, hw=enc in HW)
                     if cut is None:
                         raise ParallelFailed("Khoảng %s lỗi (mã %s): %s" % (j.name, rc, j.tail()))
                     if cut < jobs:
                         jobs = cut
                         notify("Card chỉ cho %d lệnh %s chạy cùng lúc: giảm xuống ×%d rồi chạy tiếp." % (cut, enc.upper(), cut))
+                    else:
+                        notify("%s báo lỗi ở đoạn %s (%s): chờ vài giây rồi thử lại, lần %d/%d…" % (enc.upper(), j.name, short_reason(j.tail()), retries.get(j.name, 1), MAX_RETRIES))
                     continue
                 if rc is None:
                     running += 1
                 else:
                     j.sec = j.total
+            tnow = time.monotonic()
             for j in vjobs:                                        # chay toi da `jobs` lenh cung luc, xong lenh nao thi mo lenh ke tiep
                 if running >= jobs:
                     break
-                if j.proc is None:
+                if j.proc is None and tnow >= j.not_before:        # lenh dat lai sau loi: cho den han (card nha ra) roi moi chay
                     j.start()
                     running += 1
             prog.fin = sum(1 for j in vjobs if j.proc is not None and j.poll() == 0)
@@ -607,7 +676,7 @@ def render_base(ff, p, folder, enc, opts, notify, cancel, jobs, windows, floor_p
                     continue
                 rc = j.poll()
                 if rc not in (None, 0):
-                    cut = _restart_refused(vjobs, k, jobs0, retries)
+                    cut = _restart_refused(vjobs, k, jobs0, retries, hw=enc in HW)
                     if cut is None:
                         raise ParallelFailed("Dựng hình đoạn %s lỗi (mã %s): %s" % (j.name, rc, j.tail()))
                     if cut < jobs:
@@ -618,10 +687,11 @@ def render_base(ff, p, folder, enc, opts, notify, cancel, jobs, windows, floor_p
                     running += 1
                 else:
                     j.sec = j.total
+            tnow = time.monotonic()
             for j in vjobs:
                 if running >= jobs:
                     break
-                if j.proc is None:
+                if j.proc is None and tnow >= j.not_before:
                     j.start()
                     running += 1
             fin = sum(1 for j in vjobs if j.proc is not None and j.poll() == 0)

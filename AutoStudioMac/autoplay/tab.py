@@ -86,8 +86,8 @@ class ExportNotice(tk.Frame):
             notice=cls(host,path,open_folder,show_error)
             host._autoplay_export_notice=notice
             return notice
-        except (OSError,TypeError,ValueError,tk.TclError):
-            # A notification must not change the render result or stop UI polling.
+        except Exception:
+            # A notification must not change the render result or stop UI polling, whatever goes wrong inside it.
             return None
 
 
@@ -1114,7 +1114,9 @@ class Page(tk.Frame):
         self.after(150,self.poll)
 
     def error(self,e):
-        messagebox.showerror("Tạo video tự động",str(e)[:1800],parent=self)
+        try:host=self.winfo_toplevel()                    # the tab may be hidden (the export notice shows on every tab): a hidden parent can leave the dialog behind the window
+        except tk.TclError:host=self
+        messagebox.showerror("Tạo video tự động",str(e)[:1800],parent=host)
 
     def is_busy(self):
         return self.busy

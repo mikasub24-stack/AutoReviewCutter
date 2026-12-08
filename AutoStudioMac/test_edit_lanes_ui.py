@@ -1959,6 +1959,43 @@ if CHILD:
             pg.clock()
             self.assertEqual(pg._export_jobs, 1)
 
+        def finish_with(self, fell):
+            pg = self.page()
+            pg._export_jobs = 1
+            pg.q.put(("finish", ("/x/tt103.mp4", "cpu", 169.7, [], [], fell)))
+            asked = []
+            with mock.patch.object(edit_tab.messagebox, "askyesno", side_effect=lambda t, m, **k: asked.append(m) or False):
+                pg.clock()
+            return pg.message.get(), asked
+
+        def test_gpu_given_up_is_told_with_its_reason(self):
+            msg, asked = self.finish_with([("nvenc", "card hết bộ nhớ")])
+            self.assertIn("⚠ GPU không dùng được: NVENC (card hết bộ nhớ)", msg)
+            self.assertIn("edit_export_log.txt", msg)
+            self.assertIn("✓ Đã kiểm tra", msg)                                 # kiem tra file van hien nhu cu
+            self.assertTrue(asked and "GPU không dùng được: NVENC (card hết bộ nhớ)" in asked[0])
+
+        def test_no_gpu_warning_when_nothing_was_given_up(self):
+            for fell in ([], None):
+                msg, asked = self.finish_with(fell or [])
+                self.assertNotIn("GPU không dùng được", msg)
+                self.assertNotIn("GPU không dùng được", asked[0])
+
+        def test_old_five_item_finish_tuple_still_works(self):
+            pg = self.page()
+            pg._export_jobs = 1
+            pg.q.put(("finish", ("/x/tt103.mp4", "nvenc", 10., [], [])))
+            with mock.patch.object(edit_tab.messagebox, "askyesno", return_value=False):
+                pg.clock()
+            self.assertIn("Đã lưu tt103.mp4", pg.message.get())
+
+        def test_fallback_text_lists_each_encoder_once(self):
+            f = edit_tab.Page.fallback_text
+            self.assertEqual(f([]), "")
+            t = f([("nvenc", "card hết bộ nhớ"), ("qsv", "không thấy card hỗ trợ"), ("nvenc", "card hết bộ nhớ")])
+            self.assertEqual(t.count("NVENC"), 1)
+            self.assertIn("QSV (không thấy card hỗ trợ)", t)
+
     class ExportLock(unittest.TestCase):
         """Dang xuat video (rendering=True): MOI thao tac sua ban dung bi khoa (keo timeline / khung xem, cat, xoa, lat, them lop, hoan tac, thuoc tinh...) de khong lo tay;
         xem va tua van duoc. Xuat xong (rendering=False) sua lai binh thuong."""

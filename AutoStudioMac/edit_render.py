@@ -899,6 +899,11 @@ def build(ff,p,tmp,encoder,output,opts=None,part="all",window=None,tag=""):
     return cmd+[filter_file_option(ff),f"graph{tag}.txt","-map",f"[{last}]",*amap,"-t",f"{dur:.6f}","-r",str(fps),
                 *enc,"-threads",str(encoder_threads()),"-pix_fmt","yuv420p",*aud,"-movflags","+faststart","-progress","pipe:1",str(output)]
 
+class Done(tuple):
+    """Ket qua xuat: (bo ma hoa, so giay) - van gom 2 phan tu nhu cu. `.fallbacks` = [(bo ma hoa da bi bo, ly do ngan)] de bao nguoi dung vi sao GPU khong duoc dung."""
+    def __new__(cls,enc,sec,fallbacks=()):
+        self=super().__new__(cls,(enc,sec));self.fallbacks=list(fallbacks);return self
+
 def render(ff,p,dest,auto=True,notify=lambda s:None,cancel=None,opts=None):
     dest=Path(dest).resolve()
     if dest.suffix.lower() not in (".mp4",".mov"): raise ValueError("Tệp xuất cần có đuôi .mp4 hoặc .mov.")
@@ -908,10 +913,12 @@ def render(ff,p,dest,auto=True,notify=lambda s:None,cancel=None,opts=None):
         if path==dest: raise ValueError("Không thể ghi đè lên tệp nguồn.")
         if not path.is_file(): raise ValueError("Thiếu tệp: "+path.name)
     if os.name=="nt": ff=os.path.abspath(ff) if os.path.isfile(ff) else ff
-    result,errors=None,[]
+    result,errors,fallbacks=None,[],[]
+    import edit_premix,edit_parallel
+    try:edit_parallel.clean_stale_temp(dest.parent)           # thu muc tam .autoedit-* cua lan xuat bi tat giua chung (cu hon 24 gio): don di cho do ton o dia
+    except Exception:pass
     with tempfile.TemporaryDirectory(prefix=".autoedit-",dir=dest.parent) as dirname:
         folder=Path(dirname); out=folder/("video"+dest.suffix.lower())
-        import edit_premix,edit_parallel
         chunked=edit_parallel.need_chunks(p,opts)
         windows=None;two_pass=False;floor=0
         if chunked:
@@ -926,7 +933,19 @@ def render(ff,p,dest,auto=True,notify=lambda s:None,cancel=None,opts=None):
             if "pr" not in cache:
                 cache["pr"]=edit_premix.premixed_project(ff,cur["p"],folder,gate,note) if edit_premix.needed(cur["p"],opts) else cur["p"]
             return cache["pr"]
-        for enc in (("nvenc","qsv","amf","cpu") if (auto and opts) else ("nvenc","cpu") if auto else ("cpu",)):
+        encs=("nvenc","qsv","amf","cpu") if (auto and opts) else ("nvenc","cpu") if auto else ("cpu",)
+        def drop(enc,why):
+            """Bo mot bo ma hoa (vd. NVENC -> CPU): ghi LY DO vao nhat ky + bao tren thanh trang thai, de khong phai doan vi sao GPU khong chay."""
+            reason=edit_parallel.short_reason(why)
+            fallbacks.append((enc,reason));edit_parallel.log_fallback(enc,reason)
+            nxt=encs[encs.index(enc)+1:]
+            if nxt:notify("%s không dùng được (%s): chuyển sang %s…"%(enc.upper(),reason,nxt[0].upper()))
+        def pause(sec):
+            end=time.monotonic()+sec
+            while time.monotonic()<end:
+                if cancel and cancel.is_set(): raise InterruptedError("Đã dừng xuất.")
+                time.sleep(min(.2,max(.0,end-time.monotonic())))
+        for enc in encs:
             if cancel and cancel.is_set(): raise InterruptedError("Đã dừng xuất.")
             started=time.monotonic()
             out.unlink(missing_ok=True)
@@ -944,7 +963,9 @@ def render(ff,p,dest,auto=True,notify=lambda s:None,cancel=None,opts=None):
                     cur["p"]=dict(p,clips=[{"path":str(base),"in":0.,"out":float(bdur),"max":float(bdur),"audio":True}],source_gain=1.0)
                     floor=45
                 except edit_parallel.ParallelFailed as e:
-                    errors.append(enc+" (ghép clip): "+str(e)[-900:]);edit_parallel.cleanup(folder);continue
+                    errors.append(enc+" (ghép clip): "+str(e)[-900:]);edit_parallel.cleanup(folder)
+                    if enc!="cpu":drop(enc,str(e))
+                    continue
             elif n>1 or chunked:                           # video dai + card do hoa: chia khoang xuat song song (loi bat ky -> thu lai cach cu)
                 try:
                     edit_parallel.render(ff,p,folder,out,enc,opts,notify,cancel,premixed,n,windows=windows)
@@ -956,35 +977,47 @@ def render(ff,p,dest,auto=True,notify=lambda s:None,cancel=None,opts=None):
                 except edit_parallel.ParallelFailed as e:
                     errors.append(enc+(" (theo cụm clip): " if chunked else " (song song): ")+str(e)[-900:])
                     started=time.monotonic();out.unlink(missing_ok=True);edit_parallel.cleanup(folder)
-                    if chunked:continue                  # thu bo ma hoa ke tiep (CPU)
+                    if chunked:
+                        if enc!="cpu":drop(enc,str(e))
+                        continue                         # thu bo ma hoa ke tiep (CPU)
             pr=premixed()
             cmd=build(ff,pr,folder,enc,out,opts)
             hev="HEVC" if opts and str(opts.get("codec","")).startswith("HEVC") else "H.264"
             notify({"nvenc":"Đang xuất bằng NVIDIA NVENC…","qsv":"Đang thử Intel Quick Sync…","amf":"Đang thử AMD AMF…"}.get(enc,f"Đang xuất bằng CPU ({hev})…"))
-            with open(folder/"log.txt","w+b") as log:
-                proc=subprocess.Popen(cmd,cwd=folder,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=log,creationflags=NOWIN,text=True)
-                try:
-                    for row in proc.stdout:
-                        if cancel and cancel.is_set():
-                            proc.kill()
-                            raise InterruptedError("Đã dừng xuất.")
-                        if row.startswith("out_time_us="):
-                            try: notify(f"Xuất {min(99,floor+int(int(row[12:])/1e6/length(p)*(99-floor)))}% · {enc.upper()}")
-                            except ValueError: pass
-                    ret=proc.wait()
-                finally:
-                    if proc.poll() is None: proc.kill();proc.wait()
-                    proc.stdout.close()
-                if ret==0 and out.is_file() and out.stat().st_size>0:
-                    if cancel and cancel.is_set(): raise InterruptedError("Đã dừng xuất.")
-                    result=enc,time.monotonic()-started
-                    os.replace(out,dest)
-                    break
-                log.seek(0)
-                errors.append(enc+": "+log.read()[-1800:].decode("utf-8","replace"))
+            tries=0;waits=edit_parallel.RETRY_DELAYS[:3]
+            while True:
+                out.unlink(missing_ok=True)
+                with open(folder/"log.txt","w+b") as log:
+                    proc=subprocess.Popen(cmd,cwd=folder,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=log,creationflags=NOWIN,text=True)
+                    try:
+                        for row in proc.stdout:
+                            if cancel and cancel.is_set():
+                                proc.kill()
+                                raise InterruptedError("Đã dừng xuất.")
+                            if row.startswith("out_time_us="):
+                                try: notify(f"Xuất {min(99,floor+int(int(row[12:])/1e6/length(p)*(99-floor)))}% · {enc.upper()}")
+                                except ValueError: pass
+                        ret=proc.wait()
+                    finally:
+                        if proc.poll() is None: proc.kill();proc.wait()
+                        proc.stdout.close()
+                    if ret==0 and out.is_file() and out.stat().st_size>0:
+                        if cancel and cancel.is_set(): raise InterruptedError("Đã dừng xuất.")
+                        result=enc,time.monotonic()-started
+                        os.replace(out,dest)
+                        break
+                    log.seek(0)
+                    tail=log.read()[-1800:].decode("utf-8","replace")
+                if tries<len(waits) and enc in edit_parallel.HW and edit_parallel.refused_text(tail):   # card dang ban tam thoi (vd. SmartCut dung GPU): cho roi thu lai CHINH bo ma hoa nay truoc khi bo
+                    notify("%s đang bận (%s): chờ vài giây rồi thử lại, lần %d/%d…"%(enc.upper(),edit_parallel.short_reason(tail),tries+1,len(waits)))
+                    pause(waits[tries]);tries+=1;continue
+                errors.append(enc+": "+tail)
+                if enc!="cpu":drop(enc,tail)
+                break
+            if result is not None:break
         if result is None: raise RuntimeError("Không xuất được video.\n"+"\n".join(errors))
     if opts:extras(ff,p,dest,opts,notify)
-    return result
+    return Done(result[0],result[1],fallbacks)
 
 def mix_audio(ff,p,dest,start=0.,span=600.,cancel=None):
     """Tron rieng phan tieng cua ban dung (tieng clip + giong + video chong) tu giay `start`, dai toi da `span` giay,

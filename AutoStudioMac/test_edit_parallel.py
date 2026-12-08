@@ -215,9 +215,59 @@ class Pure(unittest.TestCase):
             for _ in range(5):
                 jobs[3] = job("v3", 1, "OpenEncodeSessionEx failed")
                 P._restart_refused(jobs, 3, 2, retries)
-            self.assertLessEqual(retries["v3"], 3)                                        # het luot thu lai thi thoi
-            self.assertIsNone(P._restart_refused([job("v0", 1, "Invalid data")], 0, 3, {}))
-            self.assertIsNone(P._restart_refused([job("v0", 1, "OpenEncodeSessionEx failed")], 0, 1, {}))     # chi con 1 lenh: khong the giam them
+            self.assertEqual(retries["v3"], P.MAX_RETRIES)                                # het luot thu lai thi thoi
+            self.assertIsNone(P._restart_refused([job("v0", 1, "Invalid data")], 0, 3, {}))               # loi khac, khong phai phan cung: bo bo ma hoa nay ngay
+            one = [job("v0", 1, "OpenEncodeSessionEx failed")]
+            self.assertEqual(P._restart_refused(one, 0, 1, {}), 1)                        # chi 1 lenh: khong giam them duoc, nhung van CHO roi thu lai (card co the vua ban)
+            self.assertIsNone(one[0].proc)
+
+    def test_retry_waits_longer_each_time_and_other_hw_errors_get_fewer_tries(self):
+        import tempfile as tf
+        with tf.TemporaryDirectory() as td:
+            def job(name, text):
+                j = P.Job(["x"], td, name, 10.)
+                (Path(td) / ("log_%s.txt" % name)).write_text(text)
+                j.proc = mock.Mock(poll=mock.Mock(return_value=1), wait=mock.Mock(), stdout=mock.Mock())
+                return j
+            jobs, retries, waits = [job("v0", "OpenEncodeSessionEx failed")], {}, []
+            for _ in range(P.MAX_RETRIES):
+                self.assertIsNotNone(P._restart_refused(jobs, 0, 1, retries, now=lambda: 1000.))
+                waits.append(jobs[0].not_before - 1000.)
+                jobs[0] = job("v0", "OpenEncodeSessionEx failed")
+            self.assertEqual(waits, sorted(waits))                                        # cho lau dan
+            self.assertEqual(tuple(waits), tuple(P.RETRY_DELAYS[:P.MAX_RETRIES]))
+            self.assertTrue(all(w > 0 for w in waits))
+            self.assertIsNone(P._restart_refused(jobs, 0, 1, retries, now=lambda: 1000.))
+            other, r2 = [job("v1", "Invalid data found when processing input")], {}
+            for _ in range(P.MAX_OTHER_RETRIES):
+                self.assertEqual(P._restart_refused(other, 0, 3, r2, hw=True), 3)         # loi khac cua card: thu lai, KHONG giam so lenh cung luc
+                other[0] = job("v1", "Invalid data found when processing input")
+            self.assertIsNone(P._restart_refused(other, 0, 3, r2, hw=True))               # het luot: moi sang bo ma hoa ke tiep
+            self.assertIsNone(P._restart_refused([job("v2", "Invalid data")], 0, 3, {}, hw=False))
+
+    def test_short_reason_names_the_cause_in_plain_words(self):
+        self.assertIn("hết bộ nhớ", P.short_reason("[h264_nvenc @ 0x1] OpenEncodeSessionEx failed: out of memory (10)"))
+        self.assertIn("từ chối mở thêm phiên", P.short_reason("OpenEncodeSessionEx failed: incompatible"))
+        self.assertEqual(P.short_reason("blah\nCannot load nvcuda.dll\n"), "Cannot load nvcuda.dll")      # khong nhan ra: lay dong cuoi
+        self.assertEqual(P.short_reason(""), "không rõ lý do")
+        self.assertLessEqual(len(P.short_reason("x" * 900)), 160)
+
+    def test_fallback_is_logged_with_its_reason_and_log_stays_bounded(self):
+        import tempfile as tf
+        with tf.TemporaryDirectory() as td:
+            path = Path(td) / "sub" / "log.txt"
+            P.log_fallback("nvenc", "card hết bộ nhớ\nlan hai", path=path)
+            t = path.read_text(encoding="utf-8")
+            self.assertIn("NVENC bị bỏ: card hết bộ nhớ lan hai", t)                      # mot dong, co ly do
+            self.assertEqual(len(t.splitlines()), 1)
+            P.log_fallback("qsv", "x", path=path)
+            self.assertEqual(len(path.read_text(encoding="utf-8").splitlines()), 2)       # ghi noi tiep
+            big = Path(td) / "big.txt"
+            big.write_text("[x] dong cu\n" * 40000, encoding="utf-8")
+            P.log_fallback("nvenc", "y", path=big)
+            self.assertLess(big.stat().st_size, 150000)
+            self.assertTrue(big.read_text(encoding="utf-8").rstrip().endswith("NVENC bị bỏ: y"))
+            P.log_fallback("nvenc", "z", path=Path(td))                                    # duong dan hong: khong lam hong lan xuat
 
     def test_run_log_summarises_speed(self):
         import tempfile as tf
@@ -683,7 +733,7 @@ class SameAsSingleCommand(unittest.TestCase):
         p = self.project()
         folder = self.d / "refuse_dir"
         folder.mkdir(exist_ok=True)
-        with mock.patch.object(P.subprocess, "Popen", popen), mock.patch.object(P, "LOG_FILE", self.d / "run.log"):
+        with mock.patch.object(P.subprocess, "Popen", popen), mock.patch.object(P, "LOG_FILE", self.d / "run.log"), mock.patch.object(P, "RETRY_DELAYS", (.05,) * 5):
             P.render(FF, p, folder, out, "cpu", dict(OPTS), msgs.append, None, lambda note, gate: p, 4)
         self.assertGreater(refused[0], 0)
         self.assertTrue(any("giảm xuống ×" in m for m in msgs), msgs[-6:])
@@ -691,6 +741,74 @@ class SameAsSingleCommand(unittest.TestCase):
         self.assertAlmostEqual(float(f["duration"]), R.length(p), delta=.3)
         self.assertTrue((self.d / "run.log").is_file())
         self.assertIn("card từ chối mở thêm phiên", (self.d / "run.log").read_text(encoding="utf-8"))
+
+    def test_card_busy_for_a_while_waits_and_retries_only_that_segment(self):
+        """Card dang ban (vd. SmartCut dung GPU): mot doan bi tu choi 3 lan lien tiep roi duoc. Phai CHO va chay lai chi doan do, ra video dung, KHONG bo ca lan xuat."""
+        real = subprocess.Popen
+        starts = {}
+
+        def popen(cmd, *a, **k):
+            joined = " ".join(map(str, cmd))
+            if "seg1.mp4" in joined and ("-i" in cmd or "-f" in cmd):
+                starts["seg1"] = starts.get("seg1", 0) + 1
+                if starts["seg1"] <= 3:
+                    k["stderr"].write(b"[h264_nvenc @ 0x1] OpenEncodeSessionEx failed: out of memory (10)\n")
+                    k["stderr"].flush()
+                    return real([sys.executable, "-c", "import sys; sys.exit(1)"], *a, **k)
+            if "seg0.mp4" in joined:
+                starts["seg0"] = starts.get("seg0", 0) + 1
+            return real(cmd, *a, **k)
+        msgs = []
+        p = self.project()
+        folder = self.d / "busy_dir"
+        folder.mkdir(exist_ok=True)
+        out = self.d / "busy.mp4"
+        with mock.patch.object(P.subprocess, "Popen", popen), mock.patch.object(P, "LOG_FILE", self.d / "busy.log"), mock.patch.object(P, "RETRY_DELAYS", (.05,) * 5):
+            P.render(FF, p, folder, out, "cpu", dict(OPTS), msgs.append, None, lambda note, gate: p, 2)
+        self.assertEqual(starts["seg1"], 4)                                               # 3 lan bi tu choi + 1 lan chay duoc
+        self.assertEqual(starts["seg0"], 1)                                               # doan khac khong bi lam lai
+        self.assertTrue(any("thử lại" in m or "giảm xuống" in m for m in msgs), msgs[-6:])
+        v, a, f = self.info(out)
+        self.assertAlmostEqual(float(f["duration"]), R.length(p), delta=.3)
+
+    def test_gpu_error_mid_way_is_retried_before_giving_the_encoder_up(self):
+        """Bo ma hoa phan cung loi LAN DAU (khong phai tu choi phien): thu lai doan do truoc, khong sang CPU ngay."""
+        real = subprocess.Popen
+        starts = {"n": 0}
+
+        def popen(cmd, *a, **k):
+            if "seg1.mp4" in " ".join(map(str, cmd)) and starts["n"] == 0:
+                starts["n"] += 1
+                k["stderr"].write(b"Invalid data found when processing input\n")
+                k["stderr"].flush()
+                return real([sys.executable, "-c", "import sys; sys.exit(3)"], *a, **k)
+            return real(cmd, *a, **k)
+        p = self.project()
+        folder = self.d / "hwretry_dir"
+        folder.mkdir(exist_ok=True)
+        out = self.d / "hwretry.mp4"
+        with mock.patch.object(P, "HW", P.HW + ("cpu",)), mock.patch.object(P.subprocess, "Popen", popen), mock.patch.object(P, "RETRY_DELAYS", (.05,) * 5):
+            P.render(FF, p, folder, out, "cpu", dict(OPTS), lambda m: None, None, lambda note, gate: p, 2)
+        self.assertEqual(starts["n"], 1)
+        v, a, f = self.info(out)
+        self.assertAlmostEqual(float(f["duration"]), R.length(p), delta=.3)
+
+    def test_gpu_gives_up_after_the_retries_and_reports_the_last_error(self):
+        real = subprocess.Popen
+
+        def popen(cmd, *a, **k):
+            if "seg1.mp4" in " ".join(map(str, cmd)):
+                k["stderr"].write(b"Invalid data found when processing input\n")
+                k["stderr"].flush()
+                return real([sys.executable, "-c", "import sys; sys.exit(3)"], *a, **k)
+            return real(cmd, *a, **k)
+        p = self.project()
+        folder = self.d / "hwgive_dir"
+        folder.mkdir(exist_ok=True)
+        with mock.patch.object(P, "HW", P.HW + ("cpu",)), mock.patch.object(P.subprocess, "Popen", popen), mock.patch.object(P, "RETRY_DELAYS", (.05,) * 5):
+            with self.assertRaises(P.ParallelFailed) as cm:
+                P.render(FF, p, folder, self.d / "hwgive.mp4", "cpu", dict(OPTS), lambda m: None, None, lambda note, gate: p, 2)
+        self.assertIn("Invalid data", str(cm.exception))
 
     def test_other_errors_still_fall_back_instead_of_retrying(self):
         real = subprocess.Popen
