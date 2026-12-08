@@ -74,7 +74,7 @@ class Stages:
             self.progress(100,"Không có đoạn nghi thiếu, bỏ qua OCR bù.")
             return srt
         result = hardfill.fill_missing(video,srt,
-            dict(p.get("ocr_opts", {}),suspect_gaps=gaps,subtitle_rate=rate,write=False),
+            dict(p.get("ocr_opts", {}),suspect_gaps=gaps,subtitle_rate=rate,write=False,skip_static_ocr=True,strict_suspect_gaps=True),
             log=self.log,progress=self.progress,cancel=cancel.is_set,out_dir=str(job.folder))
         if result.get("review"):
             # Review items are differences, not approved additions. The merged
