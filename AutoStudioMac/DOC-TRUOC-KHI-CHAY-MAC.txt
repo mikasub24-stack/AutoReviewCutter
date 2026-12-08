@@ -4,7 +4,7 @@ Giữ riêng Lấy sub Jianying, Lấy sub CapCut, Lấy sub Bilibili và Quét 
 Nút chạy/dừng, tiến trình, trạng thái và log ghim dưới; phần tùy chọn cuộn được.
 Trình đọc văn bản / Ninh Đôn: nếu chưa có Python 3.10–3.13 tương thích, nút Cài đặt
 tải Python 3.12 riêng đúng kiến trúc máy (Apple Silicon hoặc Intel) khi cần.
-Không thay đổi cách gọi máy chủ nhận dạng Bilibili, Edit Windows hay nội dung dự án.
+Tab Bilibili dừng khi máy chủ từ chối; không can thiệp Edit Windows hay nội dung dự án.
 
 CÁCH CHẠY BẢN MÃ NGUỒN (.ZIP)
 1. Giải nén, mở Terminal tại thư mục AutoStudioMac.

@@ -40,7 +40,7 @@ jobs:
               with patch.object(engine, "find_base_python", return_value=(None, "")):
                   assert engine.find_base_python() == (None, "")
                   py = engine.embed_python(str(private), print)
-              assert pathlib.Path(py).resolve().is_relative_to(private)
+              assert pathlib.Path(py).resolve().is_relative_to(private.resolve())
               check = subprocess.check_output([py, "-c", "import platform,sys;print(platform.machine());print(sys.version_info[:2])"], text=True)
               assert check.splitlines() == [platform.machine(), "(3, 12)"], check
               print(check.strip())

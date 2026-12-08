@@ -41,10 +41,8 @@ class FakeBilibili(BaseAdapter):
         self.calls.append((req.method, u.netloc, u.path))
         if u.netloc == "member.bilibili.com":
             self.headers_seen.append(h)
-            if self.mode == "need_headers" and ("chrome" not in h.get("user-agent", "").lower() or h.get("cache-control") != "no-cache"):
-                return self.reply(req, 412, {"code": -412, "message": "request blocked"})
-            if self.mode == "http412":
-                return self.reply(req, 412, {"code": -412, "message": "request blocked"})
+            if self.mode in ("http403", "http412", "http429"):
+                return self.reply(req, int(self.mode[4:]), {"message": "request refused"})
         if u.path.endswith("/resource/create"):
             form = {k: v[0] for k, v in parse_qs(body.decode()).items()}
             assert form["type"] == "2" and form["model_id"] == "7" and form["resource_file_type"] == "mp3" and int(form["size"]) > 0, form
@@ -110,20 +108,22 @@ class BilibiliFlow(unittest.TestCase):
         b, ad = self.run_flow("dict_result")
         self.assertEqual(len(b.transcribe(self.audio, timeout=30)), 2)
 
-    def test_browser_like_headers_are_sent_to_the_api_only(self):
-        b, ad = self.run_flow("need_headers")                        # may chu gia tra 412 neu thieu User-Agent trinh duyet + Cache-Control
+    def test_api_requests_identify_autostudio(self):
+        b, ad = self.run_flow("ok")
         self.assertEqual(len(b.transcribe(self.audio, timeout=30)), 2)
-        puts = [c for c in ad.calls if c[1] == "boss.fake.test"]
-        self.assertEqual(len(puts), 3)
+        self.assertTrue(ad.headers_seen)
+        self.assertTrue(all(h["user-agent"] == "AutoStudio" for h in ad.headers_seen))
 
-    def test_http_412_is_reported_with_the_step(self):
-        b, ad = self.run_flow("http412")
-        with self.assertRaises(Fatal) as e:
-            b.transcribe(self.audio, timeout=30)
-        msg = str(e.exception)
-        self.assertIn("Bilibili", msg)
-        self.assertIn("412", msg)
-        self.assertIn("xin tải lên", msg)
+    def test_provider_denials_stop_without_retry(self):
+        for code in (403, 412, 429):
+            with self.subTest(code=code):
+                b, ad = self.run_flow("http%d" % code)
+                with self.assertRaises(A.BiliRejected) as e:
+                    b.transcribe(self.audio, timeout=30)
+                self.assertIn("Bilibili", str(e.exception))
+                self.assertIn(str(code), str(e.exception))
+                self.assertIn("xin tải lên", str(e.exception))
+                self.assertEqual(len(ad.calls), 1)
 
     def test_api_error_code_shows_server_message(self):
         b, ad = self.run_flow("code_error")

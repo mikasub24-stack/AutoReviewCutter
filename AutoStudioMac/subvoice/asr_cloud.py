@@ -126,10 +126,14 @@ class _Body:
             yield mv[i:i + self.size]
 
 
+class BiliRejected(Fatal):
+    """Provider refused the request; do not retry, split or change clients."""
+
+
 class _Http:
     """requests co thu lai + dich loi mang ra tieng Viet."""
 
-    def __init__(self, who, cancel, session=None):
+    def __init__(self, who, cancel, session=None, refusal_codes=()):
         try:
             import requests
         except ImportError:
@@ -137,6 +141,7 @@ class _Http:
         self.rq = requests
         self.s = session or requests.Session()
         self.who, self.cancel = who, cancel
+        self.refusal_codes = refusal_codes
 
     def call(self, method, url, what, timeout=(15, 90), tries=3, **kw):
         last = ""
@@ -150,6 +155,9 @@ class _Http:
             else:
                 if r.status_code < 400:
                     return r
+                if r.status_code in self.refusal_codes:
+                    raise BiliRejected("%s — bước «%s»: máy chủ từ chối (HTTP %d). Dừng gửi yêu cầu." %
+                                       (self.who, what, r.status_code))
                 last = "HTTP %d %s" % (r.status_code, (r.text or "")[:160].replace("\n", " "))
                 if r.status_code < 500 and r.status_code != 429:
                     break
@@ -505,8 +513,8 @@ class CapCut:
 # =============================================================== Bilibili (Bijian / 必剪)
 BC_API = "https://member.bilibili.com/x/bcut/rubick-interface"
 BC_MODEL = 7
-BC_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
-BC_HEAD = {"User-Agent": BC_UA, "Cache-Control": "no-cache"}        # thieu 2 dong nay thi may chu tra 412 (bao cao cua nhung nguoi dung cong cu tuong tu)
+BC_HEAD = {"User-Agent": "AutoStudio"}
+BC_REFUSAL_CODES = (403, 412, 429)
 BC_FORMATS = {".mp3": "mp3", ".wav": "wav", ".m4a": "m4a", ".aac": "aac", ".flac": "flac"}
 
 
@@ -547,7 +555,7 @@ class Bilibili:
 
     def __init__(self, cancel=lambda: False, session=None, **_):
         self.cancel = cancel
-        self.http = _Http("Bilibili", cancel, session)
+        self.http = _Http("Bilibili", cancel, session, refusal_codes=BC_REFUSAL_CODES)
 
     def _api(self, method, path, what, **kw):
         r = self.http.call(method, BC_API + path, what, headers=BC_HEAD, **kw)
@@ -555,6 +563,9 @@ class Bilibili:
             j = r.json()
         except ValueError:
             raise Fatal("Bilibili — bước «%s»: máy chủ không trả JSON: %s" % (what, (r.text or "")[:140].replace("\n", " ")))
+        if isinstance(j, dict) and str(j.get("code", "")).lstrip("-") in ("403", "412", "429"):
+            raise BiliRejected("Bilibili — bước «%s»: máy chủ từ chối (mã %s). Dừng gửi yêu cầu." %
+                               (what, j["code"]))
         if not isinstance(j, dict) or j.get("code", 0) != 0:
             raise Fatal("Bilibili báo lỗi ở bước «%s»: code %s %s" % (what, (j or {}).get("code") if isinstance(j, dict) else "?", str((j or {}).get("message", ""))[:140] if isinstance(j, dict) else ""))
         d = j.get("data")
@@ -867,6 +878,9 @@ def transcribe_video(video, opts=None, log=lambda s: None, progress=lambda pct, 
                 par["act"] += 1
             try:
                 return srv.transcribe(f, progress=prog or (lambda p, t: None), timeout=tmo, max_chars=int(o["max_chars"]))
+            except BiliRejected:
+                halt["v"] = True
+                raise
             finally:
                 with pcond:
                     par["act"] -= 1
@@ -887,7 +901,7 @@ def transcribe_video(video, opts=None, log=lambda s: None, progress=lambda pct, 
                     srv = server_for(key)
                     try:
                         res = gated(srv, f, prog, 150.0 + 0.3 * (b - a))
-                    except Cancelled:
+                    except (Cancelled, BiliRejected):
                         raise
                     except Fatal as e:
                         errs.append("%s: %s" % (srv.name, e))
@@ -958,7 +972,7 @@ def transcribe_video(video, opts=None, log=lambda s: None, progress=lambda pct, 
 
             def job(i):
                 a, b, chain_, tag, persist = jobs[i]
-                if st["stop"] or (deadline and time.time() > deadline) or cancel():
+                if st["stop"] or (deadline and time.time() > deadline) or stopper():
                     return
                 try:
                     res = run_split(a, b, chain_, tag, persist, lambda p, t: report(i, min(99.0, p)))
@@ -1003,6 +1017,9 @@ def transcribe_video(video, opts=None, log=lambda s: None, progress=lambda pct, 
         jobs = [(a, b, chain, "p%d" % i, True) for i, (a, b) in enumerate(chunks)] + [(a, b, CLEAN_HARD, "q%d" % i, False) for i, (a, b) in enumerate(ch2)]
         progress(4, "Gửi âm thanh lên máy chủ…")
         res_all = run_many(jobs, 4, 88, "Nhận dạng", stop_fails=3)
+        refused = next((r for r in res_all if isinstance(r, BiliRejected)), None)
+        if refused is not None:
+            raise refused
         bad1 = [r for r in res_all[:n] if isinstance(r, Exception)]
         if bad1:
             hint = ("\n\nCả hai máy chủ đều không trả lời được từ mạng của bạn (hết giờ chờ). Hãy kiểm tra mạng / VPN / tường lửa (tốc độ UPLOAD), tắt tải khác đang chạy rồi thử lại; "
