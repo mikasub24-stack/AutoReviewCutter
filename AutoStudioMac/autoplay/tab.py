@@ -70,6 +70,12 @@ class Page(tk.Frame):
         self.preview = None
         self.photo = None
         self.preview_id = 0
+        self.ocr_region = None
+        self.ocr_mode = False
+        self.ocr_origin = None
+        self.ocr_draft = None
+        self.seek_after = None
+        self.preview_position=tk.DoubleVar(value=4.)
         self.status = tk.StringVar(value="Thêm video để xem vị trí logo và phụ đề.")
         self.filename = tk.StringVar(value="Chưa thêm video")
         self.name = tk.StringVar(value=self.store.data["last"] or "Kênh của tôi")
@@ -147,6 +153,11 @@ class Page(tk.Frame):
         self.label(preview_head,"Kéo logo, chữ hoặc vùng che · Tự bám tâm",fg=theme.MUTED).pack(side="right")
         self.canvas = tk.Canvas(preview,width=405,height=230,bg=theme.INPUT,highlightthickness=0,bd=0)
         self.canvas.pack(fill="both",expand=True,padx=1,pady=(0,1))
+        self.seekbar=tk.Frame(preview,bg=theme.PANEL)
+        self.label(self.seekbar,"Tua tới cảnh có sub",fg=theme.MUTED).pack(side="left",padx=7)
+        theme.SeekBar(self.seekbar,from_=0,to=99,variable=self.preview_position,
+                      command=self.seek_ocr_frame,length=100,height=25).pack(side="left",fill="x",expand=True,padx=7)
+
         self.inspector_panel=RoundedPanel(split,width=344)
         split.add(self.inspector_panel,minsize=292,width=344,stretch="never")
         inspector=self.inspector_panel.body
@@ -178,6 +189,12 @@ class Page(tk.Frame):
         row("Nguồn sub",lambda f:combo(f,self.method,list(METHODS)))
         row("Tốc độ video",lambda f:spin(f,self.speed,core.SPEED_MIN,core.SPEED_MAX))
         toggle("Bù câu thiếu từ hình",self.fill)
+        cropbar=tk.Frame(panel,bg=theme.PANEL);cropbar.pack(fill="x")
+        self.ocr_button=self.btn(cropbar,"Chọn vùng OCR",self.toggle_ocr_region)
+        self.ocr_note=tk.StringVar(value="Vùng OCR mặc định")
+        tk.Label(cropbar,bg=theme.PANEL,fg=theme.MUTED,font=theme.FONTS,
+                 textvariable=self.ocr_note,anchor="w").pack(side="left",fill="x",expand=True,padx=4)
+
         section("02  DỊCH PHỤ ĐỀ")
         self.translator_picker=row("Nguồn dịch",lambda f:combo(f,self.translate_source,()))
         self.translator_picker.bind("<<ComboboxSelected>>",lambda _:self.refresh_models(reset=True))
@@ -339,13 +356,26 @@ class Page(tk.Frame):
         self.source = file
         self.filename.set(Path(file).name)
         self.preview = None
+        self.preview_position.set(4.)
+        self.request_preview()
+
+    def request_preview(self,percent=None):
         self.preview_id += 1
         ident = self.preview_id
+        file=self.source
         ff = tools.find_ffmpeg(appinfo.APP_DIR)
         def worker():
             if not ff:
                 return
-            for seek in ("3","0"):
+            seeks=("3","0")
+            if percent is not None:
+                try:
+                    from subvoice.videoinfo import probe
+                    dur=float(probe(file)["duration"])
+                    seeks=(str(min(max(0.,dur-.1),dur*percent/100)),)
+                except Exception:
+                    return
+            for seek in seeks:
                 try:
                     r=subprocess.run([ff,"-v","error","-ss",seek,"-i",file,"-frames:v","1","-vf","scale=720:-2",
                                       "-f","image2pipe","-vcodec","png","pipe:1"],capture_output=True,timeout=15,
@@ -389,6 +419,43 @@ class Page(tk.Frame):
     def sync_layers(self):
         self.layers["values"]=["Phụ đề mới"]+(["Logo kênh"] if self.layout["logo"] else [])+["Vùng che %d"%(i+1) for i in range(len(self.layout["masks"]))]
 
+    def effective_ocr_region(self):
+        if self.ocr_region is not None:return self.ocr_region
+        from subvoice import store
+        cfg=store.load_config()
+        return tuple(cfg.get("extract",{}).get("region") or (.1,.75,.9,.97))
+
+    def toggle_ocr_region(self):
+        if self.busy:return
+        if not self.ocr_mode and self.preview is None:
+            self.status.set("Thêm video và đợi hiện khung hình trước khi khoanh vùng OCR.")
+            return
+        self.ocr_mode=not self.ocr_mode
+        self.ocr_origin=self.ocr_draft=None
+        self.ocr_button.configure(text="Xong chọn vùng" if self.ocr_mode else "Chọn vùng OCR")
+        if self.ocr_mode:
+            self.seekbar.pack(fill="x",before=self.canvas,pady=(0,3))
+            self.canvas.configure(cursor="crosshair")
+            self.status.set("Tua đến cảnh có phụ đề, rồi kéo khoanh vùng chữ. Không chọn logo.")
+        else:
+            self.seekbar.pack_forget()
+            self.canvas.configure(cursor="")
+        self.paint()
+
+    def seek_ocr_frame(self,pct):
+        if self.seek_after is not None:self.after_cancel(self.seek_after)
+        self.seek_after=self.after(280,lambda:self.request_preview(float(pct)) if self.ocr_mode else None)
+
+    def draw_ocr_preview(self,c,img,x,y,w,h):
+        self.photo=ImageTk.PhotoImage(img,master=c)
+        c.create_image(x,y,image=self.photo,anchor="nw")
+        a,b,d,e=self.ocr_draft or self.effective_ocr_region()
+        left,top,right,bottom=x+a*w,y+b*h,x+d*w,y+e*h
+        for ax,ay,bx,by in ((x,y,x+w,top),(x,bottom,x+w,y+h),(x,top,left,bottom),(right,top,x+w,bottom)):
+            if bx>ax and by>ay:
+                c.create_rectangle(ax,ay,bx,by,fill="black",stipple="gray50",outline="")
+        c.create_rectangle(left,top,right,bottom,outline=theme.GUIDE,width=2,tags=("ocr-region",))
+
     def select_layer(self):
         if self.selected.get().startswith("Vùng che "):
             self.cover_strength.set(self.current()["strength"])
@@ -415,6 +482,9 @@ class Page(tk.Frame):
         self.geom=x,y,w,h
         self.boxes=[]
         img=self.preview.resize((w,h)) if self.preview else Image.new("RGB",(w,h),theme.PANEL2)
+        if self.ocr_mode:
+            self.draw_ocr_preview(c,img,x,y,w,h)
+            return
         for i,m in enumerate(self.layout["masks"]):
             a,b,mw,mh=core.rect(m,w,h)
             if self.mask_on.get():
@@ -468,6 +538,9 @@ class Page(tk.Frame):
                 for ey in [b,e]:c.create_oval((a+d)/2-4,ey-4,(a+d)/2+4,ey+4,fill="white")
 
     def press(self,e):
+        if self.ocr_mode:
+            self.ocr_origin=(e.x,e.y)
+            return
         for key,(a,b,c,d) in sorted(self.boxes,key=lambda z:z[0]==self.selected.get(),reverse=True):
             if key.startswith("Vùng che ") and not self.mask_on.get():continue
             if not(a-8<=e.x<=c+8 and b-8<=e.y<=d+8):continue
@@ -485,6 +558,11 @@ class Page(tk.Frame):
             return
 
     def move(self,e):
+        if self.ocr_mode:
+            if self.ocr_origin:
+                self.ocr_draft=choices.ocr_drag_region(self.geom,self.ocr_origin,(e.x,e.y))
+                self.paint()
+            return
         if not self.drag:return
         sx,sy,old,grip=self.drag
         _,_,w,h=self.geom; dx=(e.x-sx)/w;dy=(e.y-sy)/h
@@ -505,7 +583,16 @@ class Page(tk.Frame):
             obj["x"],obj["y"],self.guides=centre_snap(nx,ny,w,h)
         self.paint()
 
-    def release(self,*_):
+    def release(self,e=None):
+        if self.ocr_mode:
+            if self.ocr_origin and e is not None:
+                area=choices.ocr_drag_region(self.geom,self.ocr_origin,(e.x,e.y))
+                if area is not None:
+                    self.ocr_region=area
+                    self.ocr_note.set("Đã khoanh vùng")
+            self.ocr_origin=self.ocr_draft=None
+            self.paint()
+            return
         self.drag=None
         if any(self.guides):
             self.guides=(False,False)
@@ -665,6 +752,7 @@ class Page(tk.Frame):
         export=self.export_options()
         if self.saved_recipe:
             ocr=copy.deepcopy(self.saved_recipe.get("ocr_opts",ocr))
+        if self.ocr_region is not None:ocr["region"]=self.ocr_region
         mode,key=self._translator_map[self.translate_source.get()]
         name=self.prompt_name.get()
         self.prompt_text(name)
@@ -686,6 +774,9 @@ class Page(tk.Frame):
         if not p:return
         self.store.use(self.name.get())
         self.saved_recipe=p
+        area=(p.get("ocr_opts") or {}).get("region")
+        self.ocr_region=tuple(area) if area is not None else None
+        self.ocr_note.set("Vùng theo preset" if area is not None else "Vùng OCR mặc định")
         self.settings={k:p[k] for k in ("voice","voices","voice_label","voice_rate","voice_gain","source_gain",
                                       "trim","pitch","filter","edit_voice_fx","min_speed","late","caption_style") if k in p}
         self.apply_voice_settings(self.settings)

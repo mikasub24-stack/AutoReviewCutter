@@ -82,3 +82,14 @@ def system_font(family):
         except OSError:
             continue
     return ""
+
+
+def ocr_drag_region(bounds,start,end):
+    """Convert the drawn rectangle over the video, not the letterbox, to normalized coordinates."""
+    x,y,w,h=bounds
+    if w<=0 or h<=0:return None
+    clip=lambda v,n:max(0.,min(1.,v/n))
+    l,r=sorted((clip(start[0]-x,w),clip(end[0]-x,w)))
+    t,b=sorted((clip(start[1]-y,h),clip(end[1]-y,h)))
+    if (r-l)*w<12 or (b-t)*h<8:return None
+    return tuple(round(v,4) for v in (l,t,r,b))

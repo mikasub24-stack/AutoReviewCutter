@@ -4,4 +4,6 @@ AutoStudio 2.6.6 · Windows
 - Giữ nguyên SRT gốc; mốc câu bù khớp tốc độ video đã chọn. Với tác vụ bản trước đã lưu SRT nhưng chưa xong bước bù, Tiếp tục sẽ chỉ đối chiếu âm thanh để tìm mốc rồi dò các đoạn đó, không gọi lại dịch vụ lấy sub.
 - Phụ đề: ô Aa đen nền trắng nhỏ như các kiểu khác và thanh Dày viền chữ lưu trong preset.
 
+- Nút Chọn vùng OCR: kéo khoanh ngay trên khung xem, có thanh tua để tìm cảnh có phụ đề. Vùng đọc chữ tách khỏi lớp che mờ và lưu theo preset.
+
 Cài đè lên AutoStudio hiện có bằng file Setup.exe.

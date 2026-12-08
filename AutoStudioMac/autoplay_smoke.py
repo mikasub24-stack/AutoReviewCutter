@@ -174,10 +174,27 @@ def run(out):
             cap["x"],cap["y"]=original_pos;p.paint()
             p.show_export()
             capture("AutoStudio-03-Tuy-chon-xuat.png")
+            p.panel_scroll.cv.yview_moveto(0)
+            p.ocr_button.invoke()
+            app.update()
+            assert p.ocr_mode and p.canvas.find_withtag("ocr-region")
+            x,y,w,h=p.geom
+            start=SimpleNamespace(x=round(x+.14*w),y=round(y+.76*h))
+            end=SimpleNamespace(x=round(x+.88*w),y=round(y+.97*h))
+            p.press(start);p.move(end);p.release(end)
+            area=p.ocr_region
+            assert area is not None and all(abs(a-b)<.005 for a,b in zip(area,(.14,.76,.88,.97)))
+            p.ocr_button.invoke()
+            p.save_preset();p.ocr_region=None;p.load_preset()
+            assert p.ocr_region==area and p.recipe()["ocr_opts"]["region"]==area and not p.layout["masks"]
+            p.ocr_button.invoke()
+            capture("AutoStudio-04-Chon-vung-OCR.png")
+            p.ocr_button.invoke()
+
             (out/"ui-check.json").write_text(json.dumps({"source":"native Windows Tk","passed":True,
                 "prompt":saved["translation_profile"]["prompt"],"model":saved["translation_profile"]["model"],
                 "visual_presets":len(p.tiles),"video_rate":saved["video_rate"],"voice_rate":saved["voice_rate"],
-                "center_guides":"caption, logo and mask verified","export":saved["export"],"rounded_panels":True,"caption_outline_1080":saved["layout"]["caption"]["outline_1080"],"uniform_aa_tiles":True,"format":"png"},ensure_ascii=False),encoding="utf-8")
+                "center_guides":"caption, logo and mask verified","export":saved["export"],"rounded_panels":True,"caption_outline_1080":saved["layout"]["caption"]["outline_1080"],"uniform_aa_tiles":True,"ocr_region":area,"format":"png"},ensure_ascii=False),encoding="utf-8")
         finally:
             app.destroy()
 
