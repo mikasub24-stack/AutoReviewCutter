@@ -2,6 +2,8 @@ import unittest
 import numpy as np
 import edit_timeline as E
 import edit_render as R
+import theme
+from types import SimpleNamespace
 from smartcut import core, story
 
 def clip(name='origin.mp4',a=3.,b=7.,speed=1.):
@@ -52,6 +54,15 @@ class EditTrimScreen(unittest.TestCase):
         with self.assertRaises(ValueError):E.paste_main_clips([c],[d],2.,False)
         out,j=E.paste_main_clips([c,E.gap_clip(4.),c],[d],5.,False)
         self.assertEqual(j,2);self.assertAlmostEqual(sum(map(R.amount,out[:-1])),8.)
+
+    def test_closed_selector_wheel_classes_only(self):
+        events=[]
+        patterns=("<MouseWheel>","<Button-4>","<TouchpadScroll>","<Down>","<Button-1>")
+        tkstub=SimpleNamespace(call=lambda *a: events.append(a) if len(a)>2 else patterns,splitlist=lambda x:x)
+        theme.protect_selector_wheel(SimpleNamespace(tk=tkstub))
+        self.assertEqual({r[1] for r in events},{"TCombobox","TSpinbox","Spinbox"})
+        self.assertEqual({r[2] for r in events},{"<MouseWheel>","<Button-4>","<TouchpadScroll>"})
+        self.assertTrue(all(r[-1]=="" for r in events))
 
     def test_scene_gate(self):
         d=scenes();d['screen'][12:26]=1

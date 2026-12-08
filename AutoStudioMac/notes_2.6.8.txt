@@ -9,3 +9,6 @@ SmartCut
 - Loại cảnh quay trình duyệt/biểu mẫu, nền đen chỉ có chữ và đoạn ảnh tĩnh đã nhận diện khỏi cả lượt chọn chính và lượt bù. Thiếu cảnh thì báo để thêm nguồn.
 - Ưu tiên hình khớp lời khi có tín hiệu đủ mạnh từ phân tích hình ảnh; không đồng nghĩa mọi câu đã khớp 100%.
 - Để áp bộ lọc cho video cũ, quay lại SmartCut và phân tích/chọn lại. Bản dựng đang mở không tự thay cảnh.
+
+Tất cả các tab
+- Lăn chuột qua ô chọn đang đóng không đổi giá trị. Bấm mở danh sách để chọn; trong danh sách vẫn cuộn được.

@@ -41,6 +41,7 @@ def self_cmd(args=()):
 # Lich su phien ban (moi nhat truoc). Hien trong hop thoai 'Có gì mới' va ghi vao README.
 CHANGELOG = [
     ("2.6.8", [
+        "Mọi tab: lăn chuột qua ô chọn đang đóng không làm đổi giá trị.",
         "Edit: kéo hai mép clip Video, Ctrl+C/Ctrl+V tại vạch phát, giữ mốc giọng và phụ đề.",
         "SmartCut: loại màn hình trình duyệt, nền đen chỉ có chữ và ảnh tĩnh; không dùng các cảnh này để bù.",
         "SmartCut: ưu tiên hình khớp lời khi có bằng chứng từ AI; báo thiếu cảnh sạch thay vì chèn màn hình.",

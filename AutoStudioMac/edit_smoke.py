@@ -2,6 +2,7 @@
 import copy,json,subprocess,sys,tempfile,time,tkinter as tk
 from pathlib import Path
 from types import SimpleNamespace
+from tkinter import ttk
 from PIL import Image,ImageDraw,ImageFont,ImageGrab
 import edit_tab
 import edit_render as ec
@@ -37,6 +38,13 @@ def main(target):
         H=max(560,min(820,root.winfo_screenheight()-107))
         root.geometry(f"{W}x{H}+15+15");root.configure(bg=edit_tab.BG)
         page=edit_tab.Page(root,SimpleNamespace());page.pack(fill="both",expand=True)
+        # The class policy is shared by every AutoStudio dropdown, not only Edit.
+        combo=ttk.Combobox(root,values=("A","B","C"),state="readonly")
+        combo.current(1);combo.place(x=185,y=26);root.update();combo.focus_force()
+        combo.event_generate("<MouseWheel>",delta=-120);root.update()
+        assert combo.get()=="B",combo.get()
+        assert root.tk.call("bind","ComboboxListbox","<ButtonRelease-1>"),"open dropdown still selects"
+        combo.destroy()
         # Phuong tien that (neu co ffmpeg) de timeline ve dai hinh thu nho va song am nhu nguoi dung thay.
         ff=tools.find_ffmpeg();vid=None;wav=d/"Giong-doc-TTS.wav"
         if ff:

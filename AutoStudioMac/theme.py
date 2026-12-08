@@ -1209,7 +1209,7 @@ class JobPill(tk.Frame):
 
 # ------------------------------------------------------------------ the muc
 def owns_wheel(root, e):
-    """Con tro dang tren o chon / danh sach / o chu co thanh cuon rieng -> lan cuon chuot chi danh cho no (chon giong, cuon danh sach...), KHONG cuon ca trang.
+    """Con tro dang tren danh sach dang mo / bang / o chu co thanh cuon rieng -> lan cuon chuot chi danh cho no (chon giong, cuon danh sach...), KHONG cuon ca trang.
     Chi rieng o chu / danh sach da het cho cuon (dang o dau / cuoi) thi nhuong cho trang cuon."""
     try:
         w = root.winfo_containing(e.x_root, e.y_root)
@@ -1225,7 +1225,7 @@ def owns_wheel(root, e):
         except Exception:
             return True
         return not ((e.delta > 0 and a <= 0.0) or (e.delta < 0 and b >= 1.0))
-    return isinstance(w, (ttk.Combobox, ttk.Spinbox, ttk.Treeview, tk.Spinbox, tk.Scale))
+    return isinstance(w, (ttk.Treeview, tk.Scale))
 
 
 def card(parent, number, title, hint=""):
@@ -1335,8 +1335,19 @@ def tree(parent, cols, height, selectmode="extended"):
 
 
 # ------------------------------------------------------------------ ttk + cua so
+def protect_selector_wheel(root):
+    """Closed selectors never consume wheel gestures; their open Listbox still scrolls."""
+    for klass in ("TCombobox","TSpinbox","Spinbox"):
+        patterns=root.tk.splitlist(root.tk.call("bind",klass))
+        for pattern in patterns:
+            p=str(pattern).lower()
+            if "mousewheel" in p or "touchpadscroll" in p or p.endswith(("-4>","-5>")) and "button" in p:
+                root.tk.call("bind",klass,pattern,"")
+
+
 def setup_style(root):
     st = ttk.Style(root)
+    protect_selector_wheel(root)
     try:
         st.theme_use("clam")
     except tk.TclError:
