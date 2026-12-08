@@ -90,6 +90,7 @@ class Page(tk.Frame):
         self.selected = tk.StringVar(value="Phụ đề mới")
         self.rounding = tk.DoubleVar(value=55)
         self.stroke = tk.DoubleVar(value=0)
+        self.caption_px = tk.DoubleVar(value=round(.048*1080))
         self.backdrop_w = tk.DoubleVar(value=55)
         self.backdrop_pad = tk.DoubleVar(value=0)
         self.logo_w = tk.DoubleVar(value=23)
@@ -217,6 +218,7 @@ class Page(tk.Frame):
             list(bundled)+sorted(set(tkfont.families(self))-set(bundled)),files={k:str(v) for k,v in bundled.items()},
             command=self.paint))
         self.look_tiles(panel)
+        self.caption_size_slider=row("Cỡ chữ phụ đề",lambda f:slider(f,self.caption_px,22,216,self.set_caption_size," px"))
         self.stroke_slider=row("Dày viền chữ",lambda f:slider(f,self.stroke,0,16,lambda _:self.paint()," px"))
         toggle("Nền rộng cố định",self.fixed)
         self.round_slider=row("Bo góc nền",lambda f:slider(f,self.rounding,0,100,lambda _:self.paint(),"%"))
@@ -231,6 +233,7 @@ class Page(tk.Frame):
         self.btn(line,"+ Vùng che",self.add_mask);self.btn(line,"Bỏ vùng chọn",self.remove_mask)
         self.layers=row("Lớp đang chọn",lambda f:combo(f,self.selected,()))
         self.layers.bind("<<ComboboxSelected>>",lambda _:self.select_layer())
+        self.layers.bind("<BackSpace>",self.delete_selected_mask)
         section("05  XUẤT VIDEO · MP4")
         for key,title,values in (
             ("res","Độ phân giải",tuple(core.RES_SHORT)),
@@ -267,6 +270,7 @@ class Page(tk.Frame):
         self.caption.trace_add("write",look_changed)
         for event,fn in [("<Configure>",self.paint),("<Button-1>",self.press),("<B1-Motion>",self.move),("<ButtonRelease-1>",self.release)]:
             self.canvas.bind(event,fn)
+        self.canvas.bind("<BackSpace>",self.delete_selected_mask)
         self.refresh_prompts()
         self.refresh_translators()
         self.refresh_voices()
@@ -412,9 +416,26 @@ class Page(tk.Frame):
 
     def remove_mask(self):
         key=self.selected.get()
-        if key.startswith("Vùng che "):
-            self.layout["masks"].pop(int(key.split()[-1])-1);self.selected.set("Phụ đề mới")
-            self.sync_layers();self.paint()
+        if not key.startswith("Vùng che "):
+            return False
+        index=int(key.split()[-1])-1
+        masks=self.layout["masks"]
+        if not 0<=index<len(masks):
+            return False
+        masks.pop(index)
+        self.drag=None
+        self.selected.set("Phụ đề mới")
+        self.sync_layers();self.paint()
+        return True
+
+    def delete_selected_mask(self,event):
+        # Bind only to the preview and the read-only layer picker, not text inputs.
+        if not self.busy and not self.ocr_mode and self.remove_mask():
+            return "break"
+
+    def set_caption_size(self,val):
+        self.layout["caption"]["size"]=round(core.clamp(float(val),22,216)/1080,6)
+        self.paint()
 
     def sync_layers(self):
         self.layers["values"]=["Phụ đề mới"]+(["Logo kênh"] if self.layout["logo"] else [])+["Vùng che %d"%(i+1) for i in range(len(self.layout["masks"]))]
@@ -544,6 +565,7 @@ class Page(tk.Frame):
         for key,(a,b,c,d) in sorted(self.boxes,key=lambda z:z[0]==self.selected.get(),reverse=True):
             if key.startswith("Vùng che ") and not self.mask_on.get():continue
             if not(a-8<=e.x<=c+8 and b-8<=e.y<=d+8):continue
+            if key.startswith("Vùng che "):self.canvas.focus_set()
             self.selected.set(key);self.select_layer()
             obj=self.current()
             grip= ""
@@ -791,6 +813,7 @@ class Page(tk.Frame):
         self.output.set(p["output"]); self.speed.set(str(p["video_rate"]))
         self.fill.set(p["fill"]);self.review.set(p["review"]);self.mask_on.set(p["layout"].get("mask_on",False))
         cap=self.layout["caption"]
+        self.caption_px.set(round(1080*float(cap["size"])))
         self.backdrop_w.set(100*float(cap.get("bg_width") or cap.get("fixed_width") or .55))
         self.backdrop_pad.set(100*float(cap.get("bg_pad") or 0))
         self.fixed.set(cap.get("bg_width") is not None);self.rounding.set(cap.get("bg_round",55))
