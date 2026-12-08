@@ -7,7 +7,7 @@ NAME = "Auto Studio"
 SLUG = "AutoStudio"                           # ten tep / thu muc / exe (khong dau cach)
 TAGLINE = "Dịch · Lồng tiếng · Khớp hình"
 SUBTITLE = "Giọng CapCut theo tệp SRT, chèn thẳng vào project, tự căn chỉnh video theo lời đọc"
-VERSION = "2.6.6"
+VERSION = "2.6.7"
 OLD_NAMES = ("CapCutTTS",)                    # ten cu: thu muc du lieu cu duoc chuyen sang ten moi lan dau chay
 TRACK = "TTS_CapCut"                          # ten track audio trong CapCut (giu nguyen de project cu van nhan ra)
 BAK_TAG = ".bak_autostudio_"                     # duoi ban sao luu draft_content.json
@@ -40,6 +40,11 @@ def self_cmd(args=()):
 
 # Lich su phien ban (moi nhat truoc). Hien trong hop thoai 'Có gì mới' va ghi vao README.
 CHANGELOG = [
+    ("2.6.7", [
+        "Tự động: chỉ OCR đoạn nghi thiếu mà SRT chưa phủ; không dừng dịch vì khác chữ.",
+        "Cỡ chữ phụ đề lưu theo preset, Backspace xóa vùng che, hiện đường dẫn xuất và nút Báo cáo bù.",
+        "Tự dọn project sau khi xuất (tắt mặc định) hoặc xóa thủ công; giữ video gốc, MP4 và báo cáo.",
+    ]),
     ("2.6.6", [
         "Tab tự động: thêm nguồn Bilibili (Bijian), dùng luồng nhận dạng sẵn có.",
         "Khoanh vùng OCR bằng chuột trong khung xem, có thanh tua và lưu riêng theo preset.",

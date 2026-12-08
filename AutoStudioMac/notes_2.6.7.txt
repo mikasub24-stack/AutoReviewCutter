@@ -1,0 +1,23 @@
+AutoStudio 2.6.7 · Windows
+
+- Nâng từ 2.6.6 qua kênh cập nhật đã ký; dữ liệu và preset giữ nguyên.
+
+- Tạo video tự động: Bù câu thiếu chỉ dò hình quanh các mốc có tiếng mà phụ đề còn thiếu. Không có mốc nghi thiếu thì bỏ qua OCR bù. Chế độ Quét hardsub (OCR) riêng vẫn quét bình thường.
+- Giữ nguyên SRT gốc; mốc câu bù khớp tốc độ video đã chọn. Với tác vụ bản trước đã lưu SRT nhưng chưa xong bước bù, Tiếp tục sẽ chỉ đối chiếu âm thanh để tìm mốc rồi dò các đoạn đó, không gọi lại dịch vụ lấy sub.
+- Phụ đề: ô Aa đen nền trắng nhỏ như các kiểu khác và thanh Dày viền chữ lưu trong preset.
+
+- Nút Chọn vùng OCR: kéo khoanh ngay trên khung xem, có thanh tua để tìm cảnh có phụ đề. Vùng đọc chữ tách khỏi lớp che mờ và lưu theo preset.
+
+- Nguồn sub có thêm Bilibili (Bijian). Nếu bị máy chủ từ chối, app dừng theo cơ chế của tab lấy sub; không tự chuyển nhà cung cấp.
+
+- Tab Edit: nhận font hệ thống đúng khi dùng Đen · nền trắng; giữ nguyên nội dung, mốc giờ và kiểu nền.
+
+- Nếu cài UTM Cafeta trên Windows, nó hiện ngay dưới Bangers trong danh sách font. Bộ cài không kèm tệp font UTM Cafeta.
+
+Cài đè lên AutoStudio hiện có bằng file Setup.exe.
+
+- Tab Tự động: chỉ quét đúng mốc nghi thiếu mà SRT còn trống; bỏ mẫu chữ tĩnh lặp chắc chắn, không chặn dịch vì nhận xét khác chữ hoặc lệch mốc.
+- Thêm Cỡ chữ phụ đề lưu theo preset; chọn vùng che rồi nhấn Backspace để xóa.
+
+- Hiện đường dẫn xuất, nút Mở thư mục và Báo cáo bù ngay trong tab Tự động.
+- Tùy chọn tự dọn project đã xuất (tắt mặc định, lưu theo preset) và nút Xóa project thủ công. Dọn vào Thùng rác Windows, giữ video gốc, MP4, preset và lưu báo cáo bù cạnh MP4.
