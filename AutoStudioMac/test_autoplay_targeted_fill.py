@@ -72,6 +72,33 @@ class TargetedFill(unittest.TestCase):
             speech.assert_called_once()
         self.assertEqual(json.loads(self.saved.read_text(encoding="utf-8")),{"checked":True,"gaps":[]})
 
+    def test_strict_ocr_seeks_only_uncovered_suspect_intervals(self):
+        opts=dict(suspect_gaps=[[10,11],[11.8,13],[14,14.5]],subtitle_rate=.85,
+                  strict_suspect_gaps=True,write=False)
+        with patch.object(hardfill,"probe",return_value={"duration":120,"fps":25}), \
+             patch.object(hardsub,"get_backend",return_value=object()), \
+             patch.object(hardsub,"scan_all",side_effect=AssertionError("full OCR is forbidden")), \
+             patch.object(hardsub,"scan",return_value=[]) as scan:
+            out=hardfill.fill_missing(str(self.src),str(self.srt),opts,out_dir=str(self.job.folder))
+        self.assertEqual(scan.call_count,2)
+        self.assertAlmostEqual(scan.call_args_list[0].kwargs["start"],12*.85)
+        self.assertAlmostEqual(scan.call_args_list[0].kwargs["dur"],.85)
+        self.assertAlmostEqual(scan.call_args_list[1].kwargs["start"],14*.85)
+        self.assertAlmostEqual(out["scanned_sec"],1.5*.85)
+
+    def test_automatic_ocr_ignores_repeated_static_text_but_keeps_short_cue(self):
+        from types import SimpleNamespace
+        opts=dict(suspect_gaps=[[30,31],[70,71],[110,111],[130,131]],
+                  subtitle_rate=1,skip_static_ocr=True,write=False)
+        seen=[[SimpleNamespace(t0=a-2.5,t1=a+3.35,text="品牌水印",conf=.99)] for a in (30,70,110)]
+        seen.append([SimpleNamespace(t0=130,t1=130.5,text="嗯",conf=.99)])
+        with patch.object(hardfill,"probe",return_value={"duration":200,"fps":25}), \
+             patch.object(hardsub,"get_backend",return_value=object()), \
+             patch.object(hardsub,"scan",side_effect=seen) as scan:
+            out=hardfill.fill_missing(str(self.src),str(self.srt),opts,out_dir=str(self.job.folder))
+        self.assertEqual(scan.call_count,4)
+        self.assertEqual([row["text"] for row in srtio.load_srt(out["srt"])],["Xin chào","嗯"])
+
     def test_scan_seeks_original_speed_and_writes_caption_at_playback_speed(self):
         from types import SimpleNamespace
         before=self.srt.read_bytes()
