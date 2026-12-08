@@ -13,6 +13,7 @@ from tkinter import filedialog, messagebox, ttk
 from PIL import Image, ImageDraw, ImageFilter, ImageTk
 
 import theme
+import edit_export_ui
 from edit_timeline import centre_snap
 import appinfo, edit_render as core, edit_style, projects, speakers, suite, tabs, tools, voicefx
 from .presets import Presets, remember_logo
@@ -28,6 +29,25 @@ SAMPLE = "Phụ đề tiếng Việt"
 def prepare(app):
     if not suite.prepare():
         raise RuntimeError("Không mở được các chức năng Lấy sub / Dịch.")
+
+
+class RoundedPanel(tk.Frame):
+    """Use the app radius without changing borders outside the Automatic tab."""
+    def __init__(self,parent,**kw):
+        super().__init__(parent,bg=theme.BG,**kw)
+        self.radius=theme.scaled_radius(12)
+        inset=max(2,(self.radius+2)//3)
+        self.outline=tk.Canvas(self,bg=theme.BG,highlightthickness=0,bd=0,takefocus=False)
+        self.outline.place(x=0,y=0,relwidth=1,relheight=1)
+        self.body=tk.Frame(self,bg=theme.PANEL)
+        self.body.pack(fill="both",expand=True,padx=inset,pady=inset)
+        self.bind("<Configure>",self.redraw)
+
+    def redraw(self,e):
+        self.outline.delete("all")
+        if e.width>4 and e.height>4:
+            theme.rrect(self.outline,.5,.5,e.width-1,e.height-1,self.radius,
+                        fill=theme.PANEL,outline=theme.PANEL_BORDER,width=1,tags=("panel-border",))
 
 
 class Page(tk.Frame):
@@ -76,7 +96,9 @@ class Page(tk.Frame):
         self.voice_rate = tk.StringVar(value="1.00")
         self.voice_filter = tk.StringVar(value="Không")
         self.voice_pitch = tk.BooleanVar(value=False)
-        self.export_jobs = tk.StringVar(value="Tự động")
+        self.export_vars={k:tk.StringVar() for k in ("res","quality","custom_mbps","codec","encoder","fps","jobs")}
+        self.export_jobs=self.export_vars["jobs"]
+        self.apply_export_options()
         self.stage_label = tk.StringVar(value="Sẵn sàng")
         self.progress_label = tk.StringVar(value="Chưa chạy")
         self._steps = list(LABELS)
@@ -87,8 +109,8 @@ class Page(tk.Frame):
         head.pack(fill="x",padx=14,pady=(8,3))
         self.label(head,"Tạo video tự động",font=(theme.FONT[0],16,"bold")).pack(side="left")
         self.label(head,"Lấy sub · Dịch · Lồng tiếng · Xuất MP4",fg=theme.MUTED).pack(side="left",padx=12)
-        bar = tk.Frame(self,bg=theme.PANEL,highlightbackground=theme.BORDER,highlightthickness=1)
-        bar.pack(fill="x",padx=14,pady=(2,7))
+        box=RoundedPanel(self);box.pack(fill="x",padx=14,pady=(2,7))
+        bar=box.body
         self.btn(bar,"+ Thêm video",self.pick_video,"primary")
         tk.Label(bar,textvariable=self.filename,bg=theme.PANEL,fg=theme.MUTED,font=theme.FONTS,anchor="w",width=19).pack(side="left",fill="x",expand=True,padx=8)
         self.label(bar,"Preset kênh",fg=theme.MUTED).pack(side="left",padx=(3,6))
@@ -96,8 +118,8 @@ class Page(tk.Frame):
         self.presets.pack(side="left",padx=3)
         self.presets.bind("<<ComboboxSelected>>",lambda _:self.load_preset())
         self.btn(bar,"Lưu preset",self.save_preset)
-        bottom = tk.Frame(self,bg=theme.PANEL,highlightbackground=theme.PANEL_BORDER,highlightthickness=1)
-        bottom.pack(fill="x",side="bottom",padx=14,pady=(6,10))
+        box=RoundedPanel(self);box.pack(fill="x",side="bottom",padx=14,pady=(6,10))
+        bottom=box.body
         meter = tk.Frame(bottom,bg=theme.PANEL)
         meter.pack(fill="x",padx=12,pady=(8,0))
         tk.Label(meter,textvariable=self.stage_label,bg=theme.PANEL,fg=theme.TEXT,font=theme.FONTB,anchor="w").pack(side="left")
@@ -113,17 +135,20 @@ class Page(tk.Frame):
         self.btn(actions,"Tiếp tục",self.resume)
         self.btn(actions,"Mở Edit xem trước",self.open_review)
         self.btn(actions,"Xuất bản đang xem",self.approve)
+        self.btn(actions,"Tùy chọn xuất",self.show_export).pack_configure(side="right")
         split=tk.PanedWindow(self,orient=tk.HORIZONTAL,bd=0,bg=theme.BG,sashwidth=8,opaqueresize=True)
         split.pack(fill="both",expand=True,padx=14)
-        preview=tk.Frame(split,bg=theme.PANEL,highlightbackground=theme.PANEL_BORDER,highlightthickness=1)
-        split.add(preview,minsize=270,stretch="always")
+        self.preview_panel=RoundedPanel(split)
+        split.add(self.preview_panel,minsize=270,stretch="always")
+        preview=self.preview_panel.body
         preview_head=tk.Frame(preview,bg=theme.PANEL);preview_head.pack(fill="x",padx=12,pady=8)
         self.label(preview_head,"KHUNG XEM",font=theme.FONTB,fg=theme.ACCENT).pack(side="left")
         self.label(preview_head,"Kéo logo, chữ hoặc vùng che · Tự bám tâm",fg=theme.MUTED).pack(side="right")
         self.canvas = tk.Canvas(preview,width=405,height=230,bg=theme.INPUT,highlightthickness=0,bd=0)
         self.canvas.pack(fill="both",expand=True,padx=1,pady=(0,1))
-        inspector=tk.Frame(split,bg=theme.PANEL,highlightbackground=theme.PANEL_BORDER,highlightthickness=1,width=344)
-        split.add(inspector,minsize=292,width=344,stretch="never")
+        self.inspector_panel=RoundedPanel(split,width=344)
+        split.add(self.inspector_panel,minsize=292,width=344,stretch="never")
+        inspector=self.inspector_panel.body
         self.panel_scroll=theme.VScroll(inspector,bg=theme.PANEL)
         self.panel_scroll.pack(fill="both",expand=True,padx=9,pady=8)
         panel=self.panel_scroll.body
@@ -187,8 +212,31 @@ class Page(tk.Frame):
         self.btn(line,"+ Vùng che",self.add_mask);self.btn(line,"Bỏ vùng chọn",self.remove_mask)
         self.layers=row("Lớp đang chọn",lambda f:combo(f,self.selected,()))
         self.layers.bind("<<ComboboxSelected>>",lambda _:self.select_layer())
-        section("05  XUẤT VIDEO")
-        row("Luồng xuất hình",lambda f:combo(f,self.export_jobs,("Tự động","3","4","5","6")))
+        section("05  XUẤT VIDEO · MP4")
+        for key,title,values in (
+            ("res","Độ phân giải",tuple(core.RES_SHORT)),
+            ("quality","Chất lượng",core.QUALITY),
+            ("fps","Khung hình/giây",tuple(map(str,core.FPS_CHOICES))),
+            ("codec","Codec",core.CODECS),
+            ("encoder","Mã hóa",core.ENCODERS),
+            ("jobs","Luồng xuất hình",core.JOBS_CHOICES),
+        ):
+            control=row(title,lambda f,k=key,v=values:combo(f,self.export_vars[k],v))
+            if key=="quality":
+                custom=row("Bitrate (Mbps)",lambda f:theme.entry(f,self.export_vars["custom_mbps"],width=12))
+                custom_line=custom.master
+                def show_custom(*_):
+                    if self.export_vars["quality"].get()==core.QUALITY[-1]:
+                        custom_line.pack(after=control_quality.master,fill="x",pady=2,padx=3)
+                    else:custom_line.pack_forget()
+                control_quality=control
+                self.export_vars["quality"].trace_add("write",show_custom)
+                show_custom()
+            if key=="jobs":self.export_jobs_picker=control
+        def sync_encoder(*_):
+            self.export_jobs_picker.configure(state="disabled" if self.export_vars["encoder"].get()==core.ENCODERS[1] else "readonly")
+        self.export_vars["encoder"].trace_add("write",sync_encoder)
+        sync_encoder()
         row("Thư mục xuất",lambda f:theme.Btn(f,"Chọn thư mục…",self.pick_output,padx=7,pady=4))
         toggle("Xem trước khi xuất",self.review)
         for v in (self.fixed,self.mask_on,self.font_name):
@@ -215,7 +263,7 @@ class Page(tk.Frame):
 
     @staticmethod
     def btn(parent,label,command,kind="soft"):
-        b=theme.Btn(parent,label,command,kind=kind,padx=8,pady=5,radius=8,font=theme.FONTS)
+        b=theme.Btn(parent,label,command,kind=kind,padx=9,pady=5,radius=12,font=theme.FONTS)
         b.pack(side="left",padx=4,pady=4)
         return b
 
@@ -245,7 +293,7 @@ class Page(tk.Frame):
             w,h=max(27,c.winfo_width()),max(27,c.winfo_height())
             fg,outline,bg,shadow=core.palette(look)
             edge=theme.ACCENT_H if look==selected else theme.BORDER_HI
-            theme.rrect(c,1,1,w-1,h-1,6,fill=bg or theme.SOFT_B,outline=edge,width=2 if look==selected else 1)
+            theme.rrect(c,1,1,w-1,h-1,theme.scaled_radius(9),fill=bg or theme.SOFT_B,outline=edge,width=2 if look==selected else 1)
             opts=dict(text=look if look==core.ROUND_WHITE_LOOK else "Aa",font=(theme.FONT[0],10,"bold"))
             if shadow:c.create_text(w/2+1,h/2+1,fill="#080910",**opts)
             if outline:
@@ -541,8 +589,34 @@ class Page(tk.Frame):
         prompt=next((it["text"] for it in prompts if it["name"]==saved.get("prompt")),prompts[0]["text"])
         return saved,prompt
 
+    def show_export(self):
+        self.panel_scroll.cv.yview_moveto(1.)
+
+    def apply_export_options(self,saved=None):
+        vals={**core.EXPORT_DEFAULTS,**edit_export_ui.load_settings(),**(saved or {})}
+        allowed={"res":core.RES_SHORT,"quality":core.QUALITY,"fps":tuple(map(str,core.FPS_CHOICES)),
+                 "codec":core.CODECS,"encoder":core.ENCODERS,"jobs":core.JOBS_CHOICES}
+        for k,v in self.export_vars.items():
+            value=str(vals[k])
+            if k in allowed and value not in allowed[k]:
+                value=core.JOBS_AUTO if k=="jobs" else str(core.EXPORT_DEFAULTS[k])
+            v.set(value)
+
+    def export_options(self):
+        opts={k:v.get() for k,v in self.export_vars.items()}
+        opts["fps"]=int(opts["fps"])
+        opts["jobs"]=int(opts["jobs"]) if opts["jobs"] in core.JOBS_CHOICES[1:] and opts["encoder"]!=core.ENCODERS[1] else 0
+        if opts["quality"]!=core.QUALITY[-1]:
+            opts["custom_mbps"]=core.EXPORT_DEFAULTS["custom_mbps"]
+        else:
+            try:mbps=float(opts["custom_mbps"].strip().replace(",","."))
+            except ValueError:mbps=0
+            if not .5<=mbps<=200:
+                raise ValueError("Nhập bitrate tùy chỉnh từ 0,5 đến 200 Mbps.")
+            opts["custom_mbps"]=mbps
+        return opts
+
     def recipe(self):
-        import edit_export_ui
         cfg,_=self.translation()
         label=self.voice_name.get()
         code=self._voice_map.get(label)
@@ -580,12 +654,9 @@ class Page(tk.Frame):
         family=self.font_name.get().strip() or "Be Vietnam Pro"
         caption["font"]=family
         caption["font_file"]=choices.font_token(family,core.bundled_fonts())
-        export=edit_export_ui.load_settings()
-        export={k:export[k] for k in ("res","quality","custom_mbps","codec","encoder","fps","jobs") if k in export}
+        export=self.export_options()
         if self.saved_recipe:
-            export=copy.deepcopy(self.saved_recipe.get("export",export))
             ocr=copy.deepcopy(self.saved_recipe.get("ocr_opts",ocr))
-        export["jobs"]=int(self.export_jobs.get()) if self.export_jobs.get() in ("3","4","5","6") else 0
         mode,key=self._translator_map[self.translate_source.get()]
         name=self.prompt_name.get()
         self.prompt_text(name)
@@ -614,8 +685,7 @@ class Page(tk.Frame):
         profile=p.get("translation_profile") or self.translation()[0]
         self.refresh_translators(profile)
         self.refresh_prompts(profile.get("prompt"))
-        selected_jobs=str((p.get("export") or {}).get("jobs",0))
-        self.export_jobs.set(selected_jobs if selected_jobs in ("3","4","5","6") else "Tự động")
+        self.apply_export_options(p.get("export"))
         if self.layout["caption"].get("font"):self.font_name.set(self.layout["caption"]["font"])
         self.method.set(next((k for k,v in METHODS.items() if v==p["method"]),next(iter(METHODS))))
         self.output.set(p["output"]); self.speed.set(str(p["video_rate"]))

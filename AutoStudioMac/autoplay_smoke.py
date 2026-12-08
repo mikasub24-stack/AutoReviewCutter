@@ -12,6 +12,7 @@ from tkinter import messagebox
 import edit_render as core
 import theme
 from autoplay import choices
+from autoplay.tab import RoundedPanel
 from subvoice import store
 
 
@@ -46,7 +47,9 @@ def run(out):
             p.translate_source.set(api);p.refresh_models(reset=True)
             p.ai_model.set("gemini-2.5-flash")
             p.prompt_name.set("Phim hiện đại")
-            p.export_jobs.set("4");p.font_name.set("Be Vietnam Pro")
+            chosen=dict(res="720P",quality="Tùy chỉnh",custom_mbps=7.5,codec="HEVC (H.265)",fps=25,encoder=core.ENCODERS[0],jobs=4)
+            p.apply_export_options(chosen);p.export_vars["custom_mbps"].set("7,5")
+            p.font_name.set("Be Vietnam Pro")
             p.set_backdrop_width(65);p.backdrop_w.set(65)
             p.rounding.set(72);p.caption.set(core.ROUND_WHITE_LOOK)
             p.name.set("Kênh của tôi")
@@ -57,12 +60,22 @@ def run(out):
             assert saved["translation_profile"]["prompt"]=="Phim hiện đại",saved
             assert saved["translation_profile"]["model"]=="gemini-2.5-flash"
             assert saved["video_rate"]==.9 and saved["voice_rate"]==1.2
-            assert saved["filter"]=="Ngọt ngào" and saved["export"]["jobs"]==4
+            assert saved["filter"]=="Ngọt ngào" and saved["export"]==chosen
+            p.apply_export_options(dict(res="4K",quality="Thấp",jobs=6))
             assert saved["layout"]["caption"]["bg_width"]==.65
             assert saved["layout"]["caption"]["font"]=="Be Vietnam Pro"
             assert saved["layout"]["caption"]["look"]==core.ROUND_WHITE_LOOK
             p.ai_model.set("");p.prompt_name.set("Cổ trang · tiếng Việt");p.backdrop_w.set(10);p.load_preset()
             assert p.ai_model.get()=="gemini-2.5-flash" and p.prompt_name.get()=="Phim hiện đại"
+            assert p.export_options()==chosen
+            p.export_vars["encoder"].set(core.ENCODERS[1])
+            assert p.export_jobs_picker.cget("state")=="disabled" and p.export_options()["jobs"]==0
+            p.export_vars["encoder"].set(core.ENCODERS[0])
+            p.export_vars["custom_mbps"].set("nan")
+            try:p.export_options()
+            except ValueError:pass
+            else:raise AssertionError("Invalid Mbps accepted")
+            p.apply_export_options(chosen)
             assert round(p.backdrop_w.get())==65 and p.fixed.get()
             p.backdrop_pad.set(2);p.set_backdrop_padding(2)
             assert not p.fixed.get() and p.recipe()["layout"]["caption"]["bg_pad"]==.02
@@ -112,7 +125,10 @@ def run(out):
                 shot.save(out/name)
             p.panel_scroll.cv.yview_moveto(0)
             capture("AutoStudio-01-Dich-va-giong.png")
-            p.panel_scroll.cv.yview_moveto(.52)
+            assert isinstance(p.preview_panel,RoundedPanel)
+            assert p.preview_panel.radius==theme.scaled_radius(12)
+            assert p.preview_panel.outline.find_withtag("panel-border")
+            p.panel_scroll.cv.yview_moveto(.40)
             def drag_to_center(key):
                 p.selected.set(key);p.select_layer()
                 box=next(bb for label,bb in p.boxes if label==key)
@@ -146,12 +162,12 @@ def run(out):
             p.release()
             assert not p.canvas.find_withtag("center-guide")
             cap["x"],cap["y"]=original_pos;p.paint()
-            p.panel_scroll.cv.yview_moveto(1)
+            p.show_export()
             capture("AutoStudio-03-Tuy-chon-xuat.png")
             (out/"ui-check.json").write_text(json.dumps({"source":"native Windows Tk","passed":True,
                 "prompt":saved["translation_profile"]["prompt"],"model":saved["translation_profile"]["model"],
                 "visual_presets":len(p.tiles),"video_rate":saved["video_rate"],"voice_rate":saved["voice_rate"],
-                "center_guides":"caption, logo and mask verified","format":"png"},ensure_ascii=False),encoding="utf-8")
+                "center_guides":"caption, logo and mask verified","export":saved["export"],"rounded_panels":True,"format":"png"},ensure_ascii=False),encoding="utf-8")
         finally:
             app.destroy()
 

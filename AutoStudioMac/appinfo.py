@@ -7,7 +7,7 @@ NAME = "Auto Studio"
 SLUG = "AutoStudio"                           # ten tep / thu muc / exe (khong dau cach)
 TAGLINE = "Dịch · Lồng tiếng · Khớp hình"
 SUBTITLE = "Giọng CapCut theo tệp SRT, chèn thẳng vào project, tự căn chỉnh video theo lời đọc"
-VERSION = "2.6.4"
+VERSION = "2.6.5"
 OLD_NAMES = ("CapCutTTS",)                    # ten cu: thu muc du lieu cu duoc chuyen sang ten moi lan dau chay
 TRACK = "TTS_CapCut"                          # ten track audio trong CapCut (giu nguyen de project cu van nhan ra)
 BAK_TAG = ".bak_autostudio_"                     # duoi ban sao luu draft_content.json
@@ -40,6 +40,11 @@ def self_cmd(args=()):
 
 # Lich su phien ban (moi nhat truoc). Hien trong hop thoai 'Có gì mới' va ghi vao README.
 CHANGELOG = [
+    ("2.6.5", [
+        "Tạo video tự động: chọn độ phân giải, chất lượng, FPS, codec, GPU/CPU và số luồng xuất; lưu cùng preset.",
+        "Đồng bộ nút và viền bo góc theo Giao diện; kéo phụ đề, logo và vùng che có vạch căn giữa.",
+        "Chọn model AI, prompt dịch và kiểu phụ đề trong cùng tab; nền chữ hỗ trợ đệm hai mép hoặc chiều rộng cố định.",
+    ]),
     ("2.6.4", [
         "Edit và Tạo video tự động: làm tiếng ở các dự án dài đọc đúng đoạn của bản trộn, không đọc lại từ đầu.",
         "Tự cân bằng tới 3 tác vụ tiếng khi GPU xuất hình, tăng tới 5 sau khi hình xong nếu CPU đủ nhân. Không thêm nút chỉnh.",

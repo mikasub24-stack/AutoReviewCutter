@@ -1,0 +1,14 @@
+AutoStudio 2.6.5 · Windows
+
+Tạo video tự động → Tùy chọn xuất:
+- Chọn độ phân giải, chất lượng (Thấp / Được đề xuất / Cao / Tùy chỉnh Mbps), FPS, H.264 hoặc HEVC, mã hóa GPU/CPU và 3–6 luồng xuất hình theo GPU.
+- Các tùy chọn xuất được lưu cùng preset. Không thay đổi cách xử lý âm thanh hoặc tự căn video.
+
+Giao diện:
+- Nút và viền hồng mảnh bo theo cài đặt Giao diện.
+- Kéo phụ đề, logo hoặc vùng che gần tâm để tự bám và hiện vạch căn.
+- Chọn model AI, prompt dịch, giọng đọc và kiểu phụ đề tại tab tự động.
+- Nền phụ đề ôm chữ với đệm hai bên hoặc dùng chiều rộng cố định.
+
+Cài đè lên AutoStudio hiện có bằng file Setup.exe.
+Không có bộ lọc phục hồi/làm nét video trong phiên bản này.
