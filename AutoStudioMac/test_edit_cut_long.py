@@ -17,7 +17,8 @@ class LongCut(TestCase):
             tboxes=[],timeline=Mock(),scale=Mock(),message=Mock(),refresh=Mock(),
             inspect=Mock(), draw_timeline=Mock(), draw=Mock(),_head_press=Mock(),
             on_hide=Mock(),_export_lock=Mock(return_value=False),_locked=Mock(return_value=False),
-            _select_group=Mock(),_scrub_to=Mock(),checkpoint=Mock(),snap_main=True,snap_auto=True)
+            _select_group=Mock(),_scrub_to=Mock(),checkpoint=Mock(),snap_main=True,snap_auto=True,
+            _paint_snap=Mock())
         p.current=lambda:p.p[p.sel[0]][p.sel[1]]
         return p
 
@@ -98,3 +99,55 @@ class LongCut(TestCase):
                          [(0.,2.,.25),(2.,6.,6.25),(6.,9.,13.75)])
         self.assertEqual(out["layers"],[dict(kind="blur",start=0.,end=9.)])
         self.assertEqual(src["end"],12.)
+
+    def test_magnet_off_keeps_hole_and_linked_tracks_stay_in_sync(self):
+        p=self.page();p.sel=("clips",33);p.snap_main=False;p.snap_link=True
+        before=core.base_length(p.p)
+        Page.remove(p)
+        self.assertTrue(p.p["clips"][33]["gap"])
+        self.assertEqual(core.base_length(p.p),before)
+        self.assertEqual(p.p["audio"][0]["start"],112.)
+        Page.toggle_snap(p,"main")
+        self.assertTrue(p.snap_main)
+        self.assertEqual(core.base_length(p.p),before-3.)
+        self.assertEqual(p.p["audio"][0]["start"],109.)
+
+    def test_magnet_off_trims_without_shifting_neighbours(self):
+        for mode in ("head","tail"):
+            p=self.page();p.sel=("clips",33);p.t=100.5;p.snap_main=False
+            length=core.base_length(p.p)
+            Page.cut_at_playhead(p,mode)
+            self.assertAlmostEqual(core.base_length(p.p),length)
+            self.assertEqual(p.p["clips"][35]["path"],"34")
+            self.assertEqual(p.p["clips"][34 if mode=="tail" else 33]["gap"],True)
+            self.assertEqual(p.p["audio"][0]["start"],112.)
+
+    def test_move_into_gap_when_magnet_off_preserves_other_clips(self):
+        from edit_timeline import gap_clip, move_into_gap
+        a=dict(path="a",out=2.,**{"in":0.});b=dict(path="b",out=2.,**{"in":0.})
+        c=dict(path="c",out=2.,**{"in":0.})
+        clips,index,pos=move_into_gap([a,b,gap_clip(5.),c],1,5.)
+        self.assertEqual(pos,5.)
+        self.assertEqual(clips[index],b)
+        t=0.;positions={}
+        for clip in clips:
+            if not clip.get("gap"):positions[clip["path"]]=t
+            t+=core.amount(clip)
+        self.assertEqual(positions,{"a":0.,"b":5.,"c":9.})
+
+    def test_gap_export_is_black_real_ffmpeg(self):
+        import shutil, tempfile, subprocess
+        from pathlib import Path
+        from edit_timeline import gap_clip
+        ff=shutil.which("ffmpeg")
+        if not ff:self.skipTest("FFmpeg unavailable")
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d);out=p/"out.mp4"
+            opts={"audio":"Không âm thanh"}
+            clips=[gap_clip(1.)]
+            doc=dict(size=next(iter(core.SIZES)),fps=30,clips=clips,audio=[],layers=[])
+            core.render(ff,doc,out,auto=False,opts=opts)
+            raw=subprocess.run([ff,"-v","error","-i",str(out),"-vf","scale=2:2","-frames:v","1",
+                                "-pix_fmt","rgb24","-f","rawvideo","-"],check=True,capture_output=True,timeout=30).stdout
+            self.assertEqual(len(raw),12)
+            self.assertLessEqual(max(raw),3)

@@ -490,7 +490,7 @@ class Page(tk.Frame):
             if o["kind"]=="image":return "▣  "+Path(o["path"]).name
             if o["kind"]=="video":return "▤  "+Path(o["path"]).name
             return "◌  "+f"{o['start']:.1f}s → {o['end']:.1f}s"
-        rows=tuple((f"{g}:{i}",title(g,o)[:28]) for g in axes for i,o in enumerate(self.p[g]))
+        rows=tuple((f"{g}:{i}",title(g,o)[:28]) for g in axes for i,o in enumerate(self.p[g]) if not o.get("gap"))
         if rows==self.media_stamp:return
         self.media_list.delete(*self.media_list.get_children())
         for iid,t in rows:self.media_list.insert("","end",iid=iid,text=t)
@@ -1275,18 +1275,28 @@ class Page(tk.Frame):
             start=0.
             for i,c in enumerate(self.p["clips"]):
                 if start<=self.t<start+core.amount(c):
-                    index=i
+                    index=-1 if c.get("gap") else i
                     break
                 start+=core.amount(c)
         try:
             old=self.p["clips"]
             clips,selected,self_t=core.cut_clip(old,index,self.t,mode,self.p["fps"])
             linked={}
-            if getattr(self,"snap_link",False) and mode in ("head","tail"):
+            if mode in ("head","tail"):
                 a=sum(core.amount(c) for c in old[:index])
                 before,after=core.amount(old[index]),core.amount(clips[index])
-                span=(a,a+before-after) if mode=="head" else (a+after,a+before)
-                linked=TLm.Ripple([span]).tracks(self.p)
+                if not getattr(self,"snap_main",True):
+                    clips.insert(index if mode=="head" else index+1,TLm.gap_clip(before-after))
+                    clips=TLm.compact_gaps(clips)
+                    self_t=a+(before-after if mode=="head" else after)
+                    pos=0.
+                    for j,c in enumerate(clips):
+                        if abs(pos-(self_t if mode=="head" else a))<.001 and not c.get("gap"):
+                            selected=j;break
+                        pos+=core.amount(c)
+                elif getattr(self,"snap_link",False):
+                    span=(a,a+before-after) if mode=="head" else (a+after,a+before)
+                    linked=TLm.Ripple([span]).tracks(self.p)
         except ValueError as exc:
             self.message.set(str(exc))
             return "break"
@@ -1306,7 +1316,7 @@ class Page(tk.Frame):
         start=0.
         for i,c in enumerate(self.p["clips"]):
             d=core.amount(c)
-            if start<=t<start+d:return i
+            if start<=t<start+d:return -1 if c.get("gap") else i
             start+=d
         return len(self.p["clips"])-1 if self.p["clips"] and t>=start-.001 else -1
     def flip_clip(self,event=None):
@@ -1340,18 +1350,24 @@ class Page(tk.Frame):
             if self.sel:self._locked(self.sel)
             return
         clip_ids={i for lane,i in keys if lane=="clips"}
-        ripple=TLm.Ripple(TLm.video_delete_spans(self.p["clips"],clip_ids)) if clip_ids and getattr(self,"snap_link",False) else None
+        keep_gap=bool(clip_ids and not getattr(self,"snap_main",True))
+        ripple=TLm.Ripple(TLm.video_delete_spans(self.p["clips"],clip_ids)) if clip_ids and not keep_gap and getattr(self,"snap_link",False) else None
         try:
             linked=ripple.tracks(self.p,keys) if ripple else {}
         except ValueError as exc:
             self.message.set(str(exc));return
         self.checkpoint()
         for lane,i in sorted(keys,reverse=True):
-            if lane not in linked:self.p[lane].pop(i)
+            if lane in linked:continue
+            if lane=="clips" and keep_gap:
+                self.p[lane][i]=TLm.gap_clip(core.amount(self.p[lane][i]))
+            else:self.p[lane].pop(i)
+        if keep_gap:self.p["clips"]=TLm.compact_gaps(self.p["clips"])
         self.p.update(linked)
         if ripple:self.t=ripple.at(self.t)
         self.sel=None;self._group_selection=frozenset();self.refresh()
         if linked:self.message.set("Đã xóa và hút video, giọng, phụ đề, lớp phủ về sát chỗ cắt. Ctrl+Z để hoàn tác.")
+        elif keep_gap:self.message.set("Đã xóa, giữ khoảng trống vì Hút đoạn chính đang tắt. Ctrl+Z để hoàn tác.")
         elif clip_ids:self.message.set("Đã xóa. Hàng Video khép sát; các hàng khác giữ nguyên mốc vì Liên kết tắt. Ctrl+Z để hoàn tác.")
         elif len(keys)>1:self.message.set(f"Đã xóa {len(keys)} đoạn/lớp. Ctrl+Z lấy lại cả cụm.")
 
@@ -1513,9 +1529,23 @@ class Page(tk.Frame):
             lb.configure(bg=T.mix(PANEL2,MINT,.5) if on else PANEL2,fg="#ffffff" if on else MUTED)
     def toggle_snap(self,key):
         """N: tự động gắn (hút vào vạch phát, mép lớp khác). P: hút vào đoạn chính (ranh giới các đoạn trên hàng Video, đầu / cuối video). Như CapCut."""
+        if key=="main" and not self.snap_main and any(c.get("gap") for c in self.p["clips"]):
+            if self._export_lock():return
+            q=self.p["clips"]
+            ids=[i for i,c in enumerate(q) if c.get("gap")]
+            ripple=TLm.Ripple(TLm.video_delete_spans(q,ids))
+            try:
+                linked=ripple.tracks(self.p) if self.snap_link else {}
+            except ValueError as exc:
+                self.message.set(str(exc));return
+            self.checkpoint()
+            self.p["clips"]=[c for c in q if not c.get("gap")]
+            self.p.update(linked);self.t=ripple.at(self.t)
+            self.sel=None;self._group_selection=frozenset()
+            self.refresh()
         setattr(self,"snap_"+key,not getattr(self,"snap_"+key));self._paint_snap()
         if key=="link":self.message.set("Liên kết: "+("BẬT — cắt/xóa ở hàng Video sẽ hút cả giọng, phụ đề và lớp phủ theo. Kiểu các dòng phụ đề vẫn chỉnh chung; chữ thêm tay vẫn chỉnh riêng." if self.snap_link else "TẮT — cắt/xóa chỉ đổi hàng được chọn; mỗi dòng phụ đề chỉnh riêng."))
-        elif key=="main":self.message.set("Hút vào đoạn chính: "+("BẬT — kéo lớp gần ranh giới giữa hai đoạn trên hàng Video, đầu hoặc cuối video thì hút vào." if self.snap_main else "TẮT."))
+        elif key=="main":self.message.set("Hút vào đoạn chính: "+("BẬT — cắt/xóa trên hàng Video sẽ khép khoảng trống." if self.snap_main else "TẮT — cắt/xóa giữ khoảng trống, có thể kéo clip tới chỗ trống."))
         else:self.message.set("Tự động gắn: "+("BẬT — kéo lớp gần vạch phát hoặc mép lớp khác thì hút vào." if self.snap_auto else "TẮT."))
     def reset_timeline(self):
         self.tzoom=1.;self.tleft=0.;self._sync_zoom();self.draw_timeline();self.timeline.focus_set()
@@ -1802,7 +1832,7 @@ class Page(tk.Frame):
             after=None
             if i+1<len(q) and starts[i+1]-t<=edit_stream.LEAD:
                 n=q[i+1]
-                if Path(n["path"]).suffix.lower() not in core.PICTURE:
+                if not n.get("gap") and Path(n["path"]).suffix.lower() not in core.PICTURE:
                     after=(n["path"],float(n.get("in",0)),core.src_amount(n),core.clip_speed(n),str(n.get("flip") or ""),starts[i+1])
             res=pl.frame(t,w,h,now,after)
         except Exception:
@@ -1830,6 +1860,9 @@ class Page(tk.Frame):
         q=self.p["clips"];starts,_,_=self._clip_table()
         i=max(0,bisect.bisect_right(starts,self.t)-1);c=q[i];dt=self.t-starts[i]
         if dt>=core.amount(c):dt=max(0,core.amount(c)-.05)      # vach phat o cuoi / sau het: khung gan cuoi cua clip cuoi
+        if c.get("gap"):
+            self.frame=None;self.frame_key=None
+            return
         video=Path(c["path"]).suffix.lower() not in core.PICTURE
         pos=max(0,c["in"]+dt*core.clip_speed(c))             # toc do clip: giay tren timeline -> giay trong tep nguon
         flip=str(c.get("flip") or "")
@@ -2056,7 +2089,8 @@ class Page(tk.Frame):
                 for i,o in enumerate(self.p["clips"]):
                     end=pos+core.amount(o)
                     mark=("  ⇋" if o.get("flip") else "")+(f"  {core.clip_speed(o):g}×" if abs(core.clip_speed(o)-1)>=.0005 else "")          # ⇋ da lat · toc do
-                    values.append((("clips",i),pos,end,Path(o["path"]).name+mark));pos=end
+                    if not o.get("gap"):values.append((("clips",i),pos,end,Path(o["path"]).name+mark))
+                    pos=end
             elif r==4:
                 values=[(("audio",i),o["start"],o["end"],TLm.audio_caption(o)) for i,o in enumerate(self.p["audio"])]
             else:
@@ -2240,7 +2274,7 @@ class Page(tk.Frame):
                 if key[0]!="clips":
                     zone=TLm.hit_zone(e.x,x,x2)
                     if zone=="right" and not has_end:zone="move"      # mep phai nam ngoai man hinh: khong keo mep
-                    self.drag=("timeline",e.x,e.y,copy.copy(o),zone,TLm.snap_points(self.p,self.t,exclude=key,main=self.snap_main,auto=self.snap_auto))
+                    self.drag=("timeline",e.x,e.y,copy.copy(o),zone,TLm.snap_points(self.p,self.t,exclude=key,main=self.snap_auto,auto=self.snap_auto))
                     self.t=o["start"] if zone!="right" else o["end"];self.scale.set(self.t)
                 else:
                     # Clip click only selects. Store the grab offset for drag; the ruler still seeks.
@@ -2252,7 +2286,7 @@ class Page(tk.Frame):
         if self.rendering:
             for key,x,y,x2,y2,has_end in self.tboxes:
                 if x<=e.x<=x2 and y<=e.y<=y2 and e.y>=TLm.RULER:self._export_lock();break        # bam / keo vao khoi luc dang xuat: bao da khoa (van tua duoc)
-        points=TLm.snap_points(self.p,None,main=self.snap_main,auto=self.snap_auto)
+        points=TLm.snap_points(self.p,None,main=self.snap_auto,auto=self.snap_auto)
         if not self.rendering and in_tracks and not locked_hit:
             # Bấm vào khoảng trống vẫn tua; giữ và kéo bắt đầu chọn cụm, không đổi clip.
             previous=self._group_selection or ({self.sel} if self.sel else ())
@@ -2326,6 +2360,17 @@ class Page(tk.Frame):
         if not 0<=i<len(q) or self._locked(self.sel,say=False):return
         amounts=[core.amount(c) for c in q]
         now=self.tleft+(e.x-TL_X)/self.tscale                       # thoi diem dang tro toi
+        if not self.snap_main:
+            wanted=now-st["off"]
+            if self.snap_auto:
+                wanted,_=TLm.snap(wanted,TLm.snap_points(self.p,self.t,exclude=self.sel),TLm.SNAP_PX/max(.01,self.tscale))
+            result,j,a=TLm.move_into_gap(q,i,wanted)
+            if result==q:return
+            self.drag_checkpoint(None)
+            # Keep the same list object so drag and undo handle both magnet settings.
+            q[:]=result;self.sel=("clips",j);self._ctab=None
+            self.t=a+st["off"];self.scale.set(self.t)
+            self._drag_soon();return
         j=TLm.clip_drop_index(amounts,i,now-st["off"]+amounts[i]/2.)
         if j==i:return
         self.drag_checkpoint(None)

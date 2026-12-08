@@ -649,7 +649,7 @@ def build(ff,p,tmp,encoder,output,opts=None,part="all",window=None,tag=""):
     dur=length(p); base=base_length(p)
     if not 0<base<=dur: raise ValueError("Thêm ít nhất một clip hình có thời lượng hợp lệ.")
     if not window and len(p["clips"])>CLIP_MAX: raise ValueError("Quá nhiều clip hình cho một lệnh xuất; Edit tự chia theo cụm clip khi xuất, hãy xuất lại từ nút Xuất MP4.")
-    if any(amount(c)<.04 or c.get("in",0)<0 for c in p["clips"]): raise ValueError("Có đoạn cắt không hợp lệ.")
+    if any(amount(c)<(.001 if c.get("gap") else .04) or c.get("in",0)<0 for c in p["clips"]): raise ValueError("Có đoạn cắt không hợp lệ.")
     full=dur                                              # do dai ca ban dung (cac lop tinh theo thoi gian nay)
     t0=0.
     clips=p["clips"];layers=p["layers"]
@@ -665,12 +665,15 @@ def build(ff,p,tmp,encoder,output,opts=None,part="all",window=None,tag=""):
     cmd=[ff,"-hide_banner","-nostdin","-y","-loglevel","error","-filter_complex_threads","2"]
     f=[]; idx=0
     for i,c in enumerate(clips):
-        if Path(c["path"]).suffix.lower() in PICTURE:
-            cmd+=["-loop","1","-framerate",str(fps)]
-        else:
-            cmd+=["-ss",f"{max(0.,float(c.get('in',0))-(.0005 if window else 0)):.6f}"]     # khoang xuat song song: lui nua mili giay de khung hinh dung o ranh gioi khong bi bo (lam tron 6 chu so)
         sp=clip_speed(c)
-        cmd+=["-t",f"{src_amount(c):.6f}","-i",c["path"]]
+        if c.get("gap"):
+            cmd+=["-f","lavfi","-i",f"color=c=black:s={w}x{h}:r={fps}:d={amount(c):.6f}"]
+        else:
+            if Path(c["path"]).suffix.lower() in PICTURE:
+                cmd+=["-loop","1","-framerate",str(fps)]
+            else:
+                cmd+=["-ss",f"{max(0.,float(c.get('in',0))-(.0005 if window else 0)):.6f}"]
+            cmd+=["-t",f"{src_amount(c):.6f}","-i",c["path"]]
         slow=f",setpts=(PTS-STARTPTS)/{sp:.6f}" if abs(sp-1.)>=.0005 else ""        # tocdo clip: keo gian / nen thoi gian hinh truoc khi lay mau lai theo fps
         blank=",drawbox=x=0:y=0:w=iw:h=ih:color=black:t=fill" if c.get("blank") else ""      # hang Video bi an: hinh den (tieng giu nguyen)
         flip=("hflip," if "h" in str(c.get("flip") or "") else "")+("vflip," if "v" in str(c.get("flip") or "") else "")        # lat ngang / doc (soi guong) truoc khi co khung
@@ -788,7 +791,7 @@ def render(ff,p,dest,auto=True,notify=lambda s:None,cancel=None,opts=None):
     dest=Path(dest).resolve()
     if dest.suffix.lower() not in (".mp4",".mov"): raise ValueError("Tệp xuất cần có đuôi .mp4 hoặc .mov.")
     if opts and "Chỉ CPU" in str(opts.get("encoder","")):auto=False
-    all_inputs=[Path(x["path"]).resolve() for x in [*p.get("clips",[]),*p.get("audio",[]),*(l for l in p.get("layers",[]) if l["kind"] in ("image","video"))]]
+    all_inputs=[Path(x["path"]).resolve() for x in [*p.get("clips",[]),*p.get("audio",[]),*(l for l in p.get("layers",[]) if l["kind"] in ("image","video"))] if not x.get("gap")]
     for path in all_inputs:
         if path==dest: raise ValueError("Không thể ghi đè lên tệp nguồn.")
         if not path.is_file(): raise ValueError("Thiếu tệp: "+path.name)

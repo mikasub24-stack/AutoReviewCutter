@@ -633,6 +633,44 @@ def video_delete_spans(clips,indices):
         start=end
 
 
+def gap_clip(seconds):
+    """A main-track hole is stored without an external file."""
+    return dict(path="", gap=True, audio=False, **{"in":0., "out":float(seconds)})
+
+
+def compact_gaps(clips):
+    out=[]
+    for c in clips:
+        if not c.get("gap"):out.append(c);continue
+        dur=R.amount(c)
+        if dur<.001:continue
+        if out and out[-1].get("gap"):out[-1]=gap_clip(R.amount(out[-1])+dur)
+        else:out.append(c)
+    if out and out[-1].get("gap"):out.pop()
+    return out
+
+
+def move_into_gap(clips,index,wanted):
+    """Place one clip without moving neighbours when the main track magnet is off."""
+    moving=clips[index];duration=R.amount(moving);starts=[];pos=0.
+    for i,c in enumerate(clips):
+        if i!=index and not c.get("gap"):starts.append((pos,c))
+        pos+=R.amount(c)
+    choices=[];end=0.
+    for start,c in starts:
+        if start-end>=duration-.000001:
+            choices.append(R.clamp(wanted,end,max(end,start-duration)))
+        end=start+R.amount(c)
+    choices.append(max(end,wanted))
+    start=min(choices,key=lambda x:abs(x-wanted))
+    starts.append((start,moving));starts.sort(key=lambda x:x[0]);result=[];end=0.;new_index=0
+    for a,c in starts:
+        if a-end>=.001:result.append(gap_clip(a-end))
+        if c is moving:new_index=len(result)
+        result.append(c);end=a+R.amount(c)
+    return result,new_index,start
+
+
 # ---- Thanh cuon ngang o day timeline (CapCut: hien khi phong to, keo de lia di) ----
 HBAR_H = 12            # chieu cao dai danh cho thanh cuon duoi cac hang (px)
 HBAR_MIN = 28          # con truot khong hep hon the nay (px)
