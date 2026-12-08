@@ -15,6 +15,7 @@ import edit_timeline as TLm
 import edit_stream
 import edit_ask
 import edit_fontpick
+import edit_fonts
 
 # Mau + chu lay tu theme.py (dung chung voi cac tab khac, doi o tab «Giao dien» la Edit doi theo)
 BG=T.BG; PANEL=T.PANEL; PANEL2=T.PANEL2; INPUT=T.INPUT; WHITE=T.TEXT; MUTED=T.MUTED; MINT=T.ACCENT; BORDER=T.BORDER
@@ -324,7 +325,7 @@ class Page(tk.Frame):
                 continue
             bundle=list(core.bundled_fonts())
             if name=="font":                                      # chon font kieu CapCut: bam thang vao o la hien danh sach, khong mui ten
-                picker=self.font_picker=edit_fontpick.FontPicker(r,self.fields["font"],bundle+sorted(set(font.families(self))-set(bundle)),files={k:str(v) for k,v in core.bundled_fonts().items()},command=self.apply)
+                picker=self.font_picker=edit_fontpick.FontPicker(r,self.fields["font"],bundle+sorted(set(font.families(self))-set(bundle)),files={k:str(v) for k,v in core.bundled_fonts().items()},command=self.apply_font)
                 picker.pack(side="right",fill="x",expand=True,padx=(4,0));continue
             options={"anim_in":core.ENTER,"anim_loop":core.LOOP,"anim_out":core.EXIT,"voice_fx":core.VOICE_CHOICES}.get(name)
             obj=ttk.Combobox(r,textvariable=self.fields[name],values=options,width=13,state="readonly" if name.startswith("anim_") or name=="voice_fx" else "normal") if options is not None else T.entry(r,self.fields[name],width=15,font=FONT)
@@ -1142,6 +1143,33 @@ class Page(tk.Frame):
     def slider_done(self,name):
         if self.__dict__.get("_slide_undo"):
             self._slide_undo=False;self.refresh()
+    def apply_font(self):
+        """Picking a font must not revalidate or overwrite unrelated inspector fields."""
+        if self._export_lock():return False
+        layer=self.current()
+        if not layer or layer.get("kind")!="text":return False
+        family=self.fields["font"].get().strip() or "Arial"
+        candidate=dict(layer)
+        self._set_font(candidate,family)
+        if candidate!=layer:
+            self.checkpoint()
+            layer.update(font=candidate["font"])
+            if candidate.get("font_file"):layer["font_file"]=candidate["font_file"]
+            else:layer.pop("font_file",None)
+            if self.__dict__.get("snap_link",True):
+                core.share_sub_style(self.p["layers"],layer,("font","font_file"))
+            self.refresh()
+        return True
+
+    @staticmethod
+    def _set_font(layer,family):
+        if family==layer.get("font") and layer.get("font_file"):
+            return
+        layer["font"]=family
+        src=edit_fonts.font_token(family,core.bundled_fonts())
+        if src:layer["font_file"]=src
+        else:layer.pop("font_file",None)
+
     def apply(self):
         if self._export_lock():return False
         old=self.current()
@@ -1176,10 +1204,8 @@ class Page(tk.Frame):
                     sz=float(str(self.fields["size"].get() or "4.8").replace(",","."))
                     if not 1<=sz<=28:raise ValueError("Cỡ chữ từ 1 đến 28 (% chiều cao khung hình).")
                     if abs(sz-old.get("size",.048)*100)>.05:o["size"]=round(sz/100,4)
-                    o.update(text=self.fields["text"].get(),font=self.fields["font"].get() or "Arial",look=self.fields["look"].get() or core.LOOKS[0])
-                    if o["font"]!=old["font"]:
-                        o.pop("font_file",None)
-                        if o["font"] in core.bundled_fonts():o["font_file"]="@"+o["font"]
+                    o.update(text=self.fields["text"].get(),look=self.fields["look"].get() or core.LOOKS[0])
+                    self._set_font(o,self.fields["font"].get().strip() or "Arial")
                 if o["kind"]=="audio":
                     speed=core.relative_voice_rate(o,self.fields["speed"].get());gain=float(str(self.fields["gain"].get()).replace(",","."))
                     if not 0<=gain<=core.VOICE_GAIN_MAX:raise ValueError("Âm lượng 0–6,3×.")
@@ -1999,10 +2025,10 @@ class Page(tk.Frame):
             def bounds(bb):
                 return (xx-ww*w/2,bb[1],xx+ww*w/2,bb[3]) if ww is not None else bb
             fg,outline,bg,shadow=core.palette(layer.get("look"))
-            token=layer.get("font_file")
+            token=layer.get("font_file") or edit_fonts.font_token(layer["font"],core.bundled_fonts())
             custom_box=core.custom_bg(layer)
             custom_stroke="outline_1080" in layer
-            if token or custom_box or custom_stroke:
+            if token:
                 try:
                     face=core._wrap_face(str(token or ""),str(layer["font"]),size) if custom_box or custom_stroke else ImageFont.truetype(str(core.resolve_font(token)),size)
                     test=ImageDraw.Draw(Image.new("RGBA",(1,1)))
@@ -2040,13 +2066,24 @@ class Page(tk.Frame):
                 shadow_fill=T.mix(under,"#000000",op)
             else:shadow_fill="black"
             if shadow:c.create_text(xx+3,yy+3,fill=shadow_fill,**args)
-            if outline:
-                for dx,dy in ((-2,0),(2,0),(0,-2),(0,2)):c.create_text(xx+dx,yy+dy,fill=outline,**args)
+            step=2
+            if custom_stroke:
+                outline,px=core.caption_outline(layer,h)
+                step=max(1,round(px)) if px else 0
+            if outline and step:
+                for dx,dy in ((-step,0),(step,0),(0,-step),(0,step)):c.create_text(xx+dx,yy+dy,fill=outline,**args)
             item=c.create_text(xx,yy,fill=fg,**args)
             bb=c.bbox(item)
             if bb:
                 if bg:
-                    background=c.create_rectangle(bb[0]-5,bb[1]-2,bb[2]+5,bb[3]+2,fill=bg,outline="")
+                    if custom_box:
+                        fixed=core.backdrop_width(layer)
+                        pad=round(w*core.backdrop_padding(layer))+max(5,round(size*.275))
+                        a,b=(xx-w*fixed/2,xx+w*fixed/2) if fixed is not None else (bb[0]-pad,bb[2]+pad)
+                        top,bottom=bb[1]-2,bb[3]+2
+                        background=T.rrect(c,a,top,b,bottom,core.box_radius(b-a,bottom-top,core.bg_round(layer)),fill=bg,outline="")
+                    else:
+                        background=c.create_rectangle(bb[0]-5,bb[1]-2,bb[2]+5,bb[3]+2,fill=bg,outline="")
                     c.tag_lower(background,item)
                 boxes.append((j,bounds(bb)))
         for rx0,ry0,rx1,ry1 in ((-9,-9,x+w+4000,y),(-9,y+h,x+w+4000,y+h+4000),(-9,y,x,y+h),(x+w,y,x+w+4000,y+h)):      # chu keo ra ngoai khung bi cat o mep khung (xuat video cung cat), khung chon ben duoi van ve het

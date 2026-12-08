@@ -194,10 +194,31 @@ def run(out):
             capture("AutoStudio-04-Chon-vung-OCR.png")
             p.ocr_button.invoke()
 
+            app.show_tab("edit")
+            ed=app.views["edit"].page
+            poster=Path(t)/"poster.png";img.save(poster)
+            ed.p["clips"]=[dict(path=str(poster),**{"in":0.,"out":4.},max=10.,audio=False)]
+            ed.p["layers"]=[dict(kind="text",sub=True,text="Phụ đề tiếng Việt",look=core.ROUND_WHITE_LOOK,
+                        x=.5,y=.78,size=.058,font="Be Vietnam Pro",font_file="@Be Vietnam Pro",start=0.,end=2.),
+                        dict(kind="text",sub=True,text="Câu tiếp theo",look=core.ROUND_WHITE_LOOK,x=.5,y=.78,
+                        size=.058,font="Be Vietnam Pro",font_file="@Be Vietnam Pro",start=2.,end=4.)]
+            ed.sel=("layers",0);ed.t=1.;ed.frame=img;ed.snap_link=True;ed.refresh()
+            app.update()
+            before=ed.caption_photos[0].width()
+            # A pending invalid time edit must never stop an independent font choice.
+            ed.fields["end"].set("")
+            ed.font_picker.pick("Times New Roman")
+            app.update()
+            current=ed.current()
+            assert current["font"]=="Times New Roman" and Path(current["font_file"]).is_file()
+            assert current["look"]==core.ROUND_WHITE_LOOK and current["end"]==2.
+            assert ed.p["layers"][1]["font_file"]==current["font_file"] and ed.p["layers"][1]["end"]==4.
+            assert ed.caption_photos[0].width()!=before
+            capture("AutoStudio-05-Edit-Font-Nen-Trang.png")
             (out/"ui-check.json").write_text(json.dumps({"source":"native Windows Tk","passed":True,
                 "prompt":saved["translation_profile"]["prompt"],"model":saved["translation_profile"]["model"],
                 "visual_presets":len(p.tiles),"video_rate":saved["video_rate"],"voice_rate":saved["voice_rate"],
-                "center_guides":"caption, logo and mask verified","export":saved["export"],"rounded_panels":True,"caption_outline_1080":saved["layout"]["caption"]["outline_1080"],"uniform_aa_tiles":True,"ocr_region":area,"format":"png"},ensure_ascii=False),encoding="utf-8")
+                "center_guides":"caption, logo and mask verified","export":saved["export"],"rounded_panels":True,"caption_outline_1080":saved["layout"]["caption"]["outline_1080"],"uniform_aa_tiles":True,"ocr_region":area,"edit_white_system_font":"Times New Roman","format":"png"},ensure_ascii=False),encoding="utf-8")
         finally:
             app.destroy()
 
