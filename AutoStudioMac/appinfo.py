@@ -41,6 +41,7 @@ def self_cmd(args=()):
 # Lich su phien ban (moi nhat truoc). Hien trong hop thoai 'Có gì mới' va ghi vao README.
 CHANGELOG = [
     ("2.6.6", [
+        "Tab tự động: thêm nguồn Bilibili (Bijian), dùng luồng nhận dạng sẵn có.",
         "Khoanh vùng OCR bằng chuột trong khung xem, có thanh tua và lưu riêng theo preset.",
         "Tab tự động: Bù câu thiếu chỉ dò hình quanh các mốc nghi thiếu tiếng, không quét toàn video.",
         "Giữ nguyên SRT gốc; căn mốc câu bù theo tốc độ đã chọn. Tác vụ dừng có thể dùng lại SRT đã lưu.",

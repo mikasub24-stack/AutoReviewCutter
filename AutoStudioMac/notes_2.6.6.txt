@@ -6,4 +6,6 @@ AutoStudio 2.6.6 · Windows
 
 - Nút Chọn vùng OCR: kéo khoanh ngay trên khung xem, có thanh tua để tìm cảnh có phụ đề. Vùng đọc chữ tách khỏi lớp che mờ và lưu theo preset.
 
+- Nguồn sub có thêm Bilibili (Bijian). Nếu bị máy chủ từ chối, app dừng theo cơ chế của tab lấy sub; không tự chuyển nhà cung cấp.
+
 Cài đè lên AutoStudio hiện có bằng file Setup.exe.

@@ -36,6 +36,17 @@ class TargetedFill(unittest.TestCase):
             self.assertEqual(fill.call_args.args[2]["suspect_gaps"],[[14.32,16.05]])
             self.assertEqual(fill.call_args.args[2]["subtitle_rate"],.85)
 
+    def test_bilibili_reuses_provider_without_switching_or_storing_credentials(self):
+        self.job.state["preset"]["method"]="bilibili"
+        with patch.object(asr_cloud,"transcribe_video",return_value=dict(
+            entries=1,srt=str(self.srt),speech=True,gaps_left=[])) as run:
+            self.assertEqual(self.stages.extract(self.job,str(self.src),self.cancel),str(self.srt))
+        opts=run.call_args.args[1]
+        self.assertEqual(opts["server"],"bilibili")
+        self.assertFalse(opts["fallback"])
+        self.assertNotIn("bili_cookies",opts)
+        self.assertTrue(opts["cache_dir"].endswith("asr_cache"))
+
     def test_old_jobs_check_only_audio_then_skip_ocr_if_no_gap(self):
         with patch.object(hardsub,"speech_segments",return_value=[(8.5,10.2)]) as speech, \
              patch.object(hardfill,"fill_missing",side_effect=AssertionError("OCR must not run")):

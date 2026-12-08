@@ -31,9 +31,11 @@ class Stages:
         from subvoice import hardsub, asr_cloud
         p = job.state["preset"]
         opts = dict(p.get("extract_opts", {}),speed=p["video_rate"])
-        # ASR options are deliberately limited. No cookies, private endpoints or
-        # automatic retry after the service rejects a request.
+        # No session data stored in automatic jobs, no switching providers on rejection.
         method = p["method"]
+        if method=="bilibili":
+            from subvoice import store
+            opts.update(server=method,fallback=False,cache_dir=str(Path(store.DATA)/"asr_cache"))
         if p.get("fill") and method!="ocr":
             opts.update(gap_check=True,ocr_check=False)
         fn = hardsub.extract if method == "ocr" else asr_cloud.transcribe_video

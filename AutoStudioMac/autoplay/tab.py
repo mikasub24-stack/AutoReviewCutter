@@ -23,7 +23,7 @@ from .workflow import Workflow, atomic_json
 
 LABELS = {"extract":"Lấy sub", "fill":"Bù câu thiếu", "translate":"Dịch", "dub":"Tạo giọng và tự căn",
           "edit":"Áp logo, phụ đề và vùng che", "render":"Xuất MP4"}
-METHODS = {"Quét hardsub (OCR)":"ocr","Jianying":"jianying","CapCut":"capcut"}
+METHODS = {"Quét hardsub (OCR)":"ocr","Jianying":"jianying","CapCut":"capcut","Bilibili (Bijian)":"bilibili"}
 SAMPLE = "Phụ đề tiếng Việt"
 
 def prepare(app):
@@ -737,7 +737,7 @@ class Page(tk.Frame):
             raise ValueError("Chọn thư mục xuất video.")
         folder=Path(self.output.get()).expanduser()
         o=cfg.get("extract",{})
-        a=cfg.get("asr",{})
+        a=cfg.get("asrbili" if method=="bilibili" else "asr",{})
         speed=choices.display_speed(self.speed.get(),core.SPEED_MAX)
         ocr=dict(region=o.get("region") or (.1,.75,.9,.97),fps=o.get("fps",10),
             coverage=bool(o.get("cov")),rescan=bool(o.get("cov")),only_cjk=bool(o.get("only_cjk")),
@@ -846,6 +846,8 @@ class Page(tk.Frame):
     def begin(self,ff):
         cfg,prompt=self.translation()
         p=self.job.state["preset"]
+        if p["method"]=="bilibili" and not self.app.lic_ok("asrbili"):
+            raise ValueError("Cần quyền dùng tab Lấy sub Bilibili.")
         profile=p.get("translation_profile",{})
         cfg=choices.apply_translation_profile(cfg,profile)
         cfg["autoplay_model"]=profile.get("model","")

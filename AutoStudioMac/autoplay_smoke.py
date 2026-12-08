@@ -12,7 +12,7 @@ from tkinter import messagebox
 import edit_render as core
 import theme
 from autoplay import choices
-from autoplay.tab import RoundedPanel
+from autoplay.tab import RoundedPanel, METHODS
 from subvoice import store
 
 
@@ -42,6 +42,7 @@ def run(out):
             p.voice_name.set("Nam Minh · Giọng mẫu")
             p.voice_rate.set("1,20"); p.voice_filter.set("Ngọt ngào")
             p.voice_pitch.set(False); p.speed.set("0,90×")
+            assert METHODS["Bilibili (Bijian)"]=="bilibili"
             p.method.set("Jianying")
             api=next(k for k,v in p._translator_map.items() if v==("api","gemini"))
             p.translate_source.set(api);p.refresh_models(reset=True)
@@ -187,6 +188,8 @@ def run(out):
             p.ocr_button.invoke()
             p.save_preset();p.ocr_region=None;p.load_preset()
             assert p.ocr_region==area and p.recipe()["ocr_opts"]["region"]==area and not p.layout["masks"]
+            p.method.set("Bilibili (Bijian)")
+            assert p.recipe()["extract_opts"]["server"]=="bilibili"
             p.ocr_button.invoke()
             capture("AutoStudio-04-Chon-vung-OCR.png")
             p.ocr_button.invoke()
