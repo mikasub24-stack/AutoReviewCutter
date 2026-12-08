@@ -272,7 +272,7 @@ class ExtractPage(Page):
         check(fo, "Đọc kỹ: OCR 3 khung mỗi dòng", self.v_thorough).pack(anchor="w")
         check(fo, "Thử giải mã bằng GPU", self.v_hw).pack(anchor="w")
         check(fo, "Bù câu thiếu vào bản sao SRT có sẵn", self.v_fill).pack(anchor="w", pady=(6, 0))
-        self._hint(fo, "Cần SRT cạnh video; chỉ rà chỗ nghi sót. Xuất bản «… (đã bù).srt» và báo cáo, không đổi SRT gốc hoặc tốc độ.", indent=22)
+        self._hint(fo, "Cần SRT cạnh video; chỉ rà chỗ nghi sót. Bản OCR và báo cáo ở thư mục Nháp phụ đề AutoStudio; SRT gốc giữ nguyên.", indent=22)
         r = tk.Frame(fo, bg=PANEL)
         r.pack(fill="x", pady=(6, 0))
         self.btn_ocr = mkbtn(r, "🧪 Kiểm tra OCR trên máy này", self.test_ocr, padx=10, pady=3, font=FONTS)
@@ -1145,7 +1145,7 @@ class ExtractPage(Page):
         if full and not part and not bad:
             txt = head + ".\n\n" + txt
         if part:
-            txt += "\n\n(Báo cáo «… kiểm tra sub.txt» nằm cạnh SRT: liệt kê các mốc giờ cần xem lại.)"
+            txt += "\n\nBấm Mở báo cáo kiểm tra để xem các mốc giờ cần rà lại."
         try:
             if os.name == "nt":
                 import winsound
@@ -1178,7 +1178,11 @@ class ExtractPage(Page):
         it = self.cur_item()
         if not it:
             return
+        from . import drafts
         p = os.path.splitext(it["path"])[0] + ".kiểm tra sub.txt"
+        p = next((r["report"] for r in reversed(self.results)
+                  if r.get("path") == it["path"] and r.get("report") and os.path.isfile(r["report"])),
+                 drafts.report_for_raw(os.path.splitext(it["path"])[0] + ".srt", p))
         if os.path.exists(p):
             open_path(p)
         else:

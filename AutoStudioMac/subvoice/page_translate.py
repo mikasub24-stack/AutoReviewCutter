@@ -810,7 +810,8 @@ class TranslatePage(Page):
     def load_srt(self, path, quiet=False):
         if self._busy or not path:
             return False
-        path = drafts.available_source(path)
+        ocr_copy = drafts.working_for_raw(path)
+        path = ocr_copy or drafts.available_source(path)
         if path == self.loaded and self.entries:
             return True
         if not os.path.exists(path):
@@ -839,6 +840,8 @@ class TranslatePage(Page):
         done = sum(1 for e in ents if self.cache.is_done(e["n"]) and not self.cache.blank(e["n"]))
         self.say("Đã mở %s: %d dòng%s%s." % (os.path.basename(path), len(ents), (" — đã có sẵn %d dòng dịch của nguồn '%s' từ lần trước" % (done, self.label)) if done else "",
                                               (" — %d dòng có thẻ Nam/Nữ: thẻ được giữ riêng, KHÔNG gửi cho AI, lưu bản dịch sẽ gắn lại đúng dòng" % ntag) if ntag else ""), GREEN)
+        if ocr_copy:
+            self.say("Dùng bản OCR đã bù của SRT vừa chọn để dịch; SRT gốc không bị sửa hay di chuyển.", GREEN)
         return True
 
     # ------------------------------------------------------------------ bang xem tam

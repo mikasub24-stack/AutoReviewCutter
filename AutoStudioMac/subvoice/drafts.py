@@ -71,31 +71,101 @@ def available_source(source):
     return str(path)
 
 
-def register(source, companions=(), *, created=True):
-    """Registration is explicit; a matching filename alone never permits a move."""
+def create_workspace(source, report):
+    source, report = Path(os.path.abspath(source)), Path(os.path.abspath(report))
+    try:
+        root = source.parent / FOLDER
+        if root.is_symlink():
+            return str(source), str(report)
+        root.mkdir(parents=True, exist_ok=True)
+        directory = Path(tempfile.mkdtemp(prefix="phu-de-", dir=root))
+        _write(directory / MARKER, {"source": source.name})
+        return str(directory / source.name), str(directory / report.name)
+    except OSError as exc:
+        store.log("Không mở được thư mục nháp OCR: %s" % exc)
+        return str(source), str(report)
+
+
+def register(source, companions=(), *, created=True, input_source=None):
+    """Record working OCR output, never the raw SRT or a user-provided source."""
     if not source:
         return
-    original = public_source(source)
+    current = Path(os.path.abspath(source))
+    original = public_source(current)
     if not original.stem.endswith(SUFFIX) or original.suffix.lower() != ".srt":
         return
     try:
         previous = _record(original)
         if not created and not previous.get("files"):
             return
-        paths = dict(previous.get("files", {}))
-        for value in (str(original), *companions):
+        paths = {name:sig for name,sig in previous.get("files", {}).items()
+                 if _move_allowed(name,original)}
+        sig = _digest(current)
+        if not sig:
+            return
+        paths[original.name] = sig
+        for value in companions:
             if not value:
                 continue
             path = Path(os.path.abspath(value))
-            # Do not move files in different directories or unrelated extensions.
-            if path.parent == original.parent and path.suffix.lower() in (".txt", ".srt"):
+            if path.parent == original.parent and path.suffix.lower() == ".txt" and _move_allowed(path.name,original):
                 sig = _digest(path)
                 if sig:
                     paths[path.name] = sig
-        # Do not grant authority to a pre-existing external file from its name.
-        _write(_record_path(original), {"files": paths, "final": previous.get("final")})
+        job = {"files": paths, "final": previous.get("final"), "partial": previous.get("partial")}
+        if input_source:
+            raw = Path(os.path.abspath(input_source))
+            if raw.parent == original.parent and raw.stem + SUFFIX == original.stem:
+                raw_sig = _digest(raw)
+                if raw_sig:
+                    job["input_sha"] = raw_sig
+        if current != original:
+            job["archive"] = current.parent.name
+        _write(_record_path(original), job)
     except (OSError, ValueError, TypeError) as exc:
-        store.log("Không ghi được thông tin gom bản nháp: %s" % exc)
+        store.log("Không ghi được thông tin nháp OCR: %s" % exc)
+
+
+def _move_allowed(name, original):
+    return Path(name).name == name and (name == original.name or
+        name.endswith((" dịch dở.srt", " còn lại.srt", " - câu bù.txt", ".kiểm tra sub.txt")))
+
+
+def working_for_raw(source):
+    """Link only the exact unmodified SRT chosen by the user to its OCR working copy."""
+    raw = Path(os.path.abspath(source))
+    if raw.suffix.lower() != ".srt" or raw.stem.endswith(SUFFIX):
+        return None
+    filled = raw.with_name(raw.stem + SUFFIX + ".srt")
+    job = _record(filled)
+    sig = job.get("input_sha")
+    if not sig:
+        return None
+    try:
+        if _digest(raw) != sig:
+            return None
+        output = Path(available_source(filled))
+        if output.is_file() and _digest(output) == (job.get("files") or {}).get(filled.name):
+            return str(output)
+    except OSError:
+        pass
+    return None
+
+
+def report_beside_work(source, report):
+    path = Path(source)
+    return str(path.parent / Path(report).name) if public_source(path) != path.absolute() else report
+
+
+def report_for_raw(source, report):
+    raw = Path(source).absolute()
+    filled = raw.with_name(raw.stem + SUFFIX + ".srt")
+    candidate = Path(available_source(filled))
+    if candidate != filled and candidate.is_file():
+        report_file = candidate.parent / Path(report).name
+        if report_file.is_file():
+            return str(report_file)
+    return report
 
 
 def managed(source):
@@ -119,21 +189,23 @@ def remember_partial(source, output, created):
         sig = _digest(p)
         if sig:
             files[p.name] = sig
+            if p.stem.endswith(" dịch dở"):
+                job["partial"] = {"path":str(p),"sha":sig}
             _write(_record_path(original), job)
     except OSError as exc:
         store.log("Không ghi được thông tin bản dịch dở: %s" % exc)
 
 
-def final_candidate(source, directory):
+def final_candidate(source, directory, complete=True):
     original = public_source(source)
     job = _record(original)
     if not job.get("files"):
         return None
-    previous = job.get("final") or {}
+    previous = job.get("final" if complete else "partial") or {}
     stem = original.stem[:-len(SUFFIX)]
     for n in range(1, 1000):
         tail = "" if n == 1 else " (AutoStudio %d)" % n
-        p = Path(directory) / (stem + " dịch xong" + tail + ".srt")
+        p = Path(directory) / (stem + tail + (" dịch xong.srt" if complete else " dịch dở.srt"))
         if not p.exists() and not p.is_symlink():
             return str(p)
         if previous.get("path") == str(p):
@@ -158,31 +230,39 @@ def after_complete(source, destination):
         if not sig:
             return
         job["final"] = {"path": str(final), "sha": sig}
-        if job.get("archive"):
-            _write(_record_path(original), job)
+        work = Path(available_source(original))
+        if _digest(work) != files[original.name]:
             return
-        if _digest(original) != files[original.name]:
-            return  # User replaced or edited the OCR source; keep their files untouched.
         moving = []
         for name, expected in files.items():
-            if Path(name).name != name:
+            if not _move_allowed(name,original):
                 continue
             p = original.parent / name
             if p != final and _digest(p) == expected:
                 moving.append(p)
+        if not moving:
+            _write(_record_path(original), job)
+            return
         root = original.parent / FOLDER
         if root.is_symlink():
             return
         root.mkdir(exist_ok=True)
-        archive = Path(tempfile.mkdtemp(prefix="phu-de-", dir=root))
+        archive = work.parent if work != original else Path(tempfile.mkdtemp(prefix="phu-de-", dir=root))
         moved = []
         try:
             _write(archive / MARKER, {"source": original.name})
             for p in moving:
                 target = archive / p.name
-                p.rename(target)
+                if target.exists():
+                    fd, spare = tempfile.mkstemp(prefix="ban-cu-", suffix="-"+p.name, dir=archive)
+                    os.close(fd)
+                    target = Path(spare)
+                    os.replace(p,target)
+                else:
+                    p.rename(target)
                 moved.append((p,target))
             job["archive"] = archive.name
+            job.pop("partial",None)
             _write(_record_path(original), job)
         except OSError:
             # If a file is locked, recover whatever can safely be restored. Never overwrite.

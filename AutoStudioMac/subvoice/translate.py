@@ -265,10 +265,9 @@ def out_path(src_path, label, complete=True, out_dir=""):
     d = str(original.parent)            # LUON cung thu muc voi tep SRT goc (out_dir chi con de tuong thich, bi bo qua)
     if not os.access(d, os.W_OK):                              # thu muc goc chi doc (o dia khoa, Program Files...): moi phai chuyen cho khac
         d = os.path.join(store.DATA, "output")
-    if complete:
-        final = drafts.final_candidate(src_path, d)
-        if final:
-            return final
+    final = drafts.final_candidate(src_path, d, complete=complete)
+    if final:
+        return final
     name = _safe("%s %s %s.srt" % (base, label, "dịch xong" if complete else "dịch dở"))
     p = os.path.join(d, name)
     try:
@@ -346,13 +345,9 @@ def save_output(entries, cache, src_path, label, out_dir="", path=None):
     write_srt(rows, p)
     if managed and not path and miss:
         drafts.remember_partial(src_path, p, created)
-    if not path and (not managed or pending_lines(entries, cache)):
+    if not path and not managed:
         try:
-            remaining = remaining_path(src_path, label, out_dir)
-            remaining_created = not os.path.lexists(remaining)
-            saved_remaining, _ = save_remaining(entries, cache, src_path, label, out_dir)
-            if managed:
-                drafts.remember_partial(src_path, saved_remaining, remaining_created)
+            save_remaining(entries, cache, src_path, label, out_dir)
         except Exception as e:
             store.log("Không ghi được tệp phần còn lại: %s" % e)
     if not path and not managed and miss == 0 and not incomplete_ocr:                           # da xong: bo ban 'dich do' cu cung ten (neu co)

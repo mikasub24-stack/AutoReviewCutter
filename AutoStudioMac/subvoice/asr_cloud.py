@@ -1374,7 +1374,6 @@ def transcribe_video(video, opts=None, log=lambda s: None, progress=lambda pct, 
         if out_dir:
             dst = os.path.join(out_dir, os.path.basename(dst))
         os.makedirs(os.path.dirname(os.path.abspath(dst)), exist_ok=True)
-        created_srt = not os.path.lexists(dst)
         srtio.write_srt([dict(start=r["start"], end=r["end"], text=r["text"], keep_lines=True) for r in rows], dst)
         ocr_notes, filled_srt = [], ""
         if o.get("ocr_check") and gaps_left and rows:                  # hinh co chu in san: dung no lam trong tai - doan nao hinh KHONG co chu la tieng dong, doan nao co chu ma SRT thieu thi bu
@@ -1395,16 +1394,15 @@ def transcribe_video(video, opts=None, log=lambda s: None, progress=lambda pct, 
                     log("Quét OCR chỗ thiếu không chạy được (%s) — SRT giọng nói vẫn được lưu." % why)
                     ocr_notes = ["Quét OCR chỗ thiếu không chạy được: %s" % why]
         rp = os.path.splitext(dst)[0] + ".kiểm tra sub.txt"
-        created_report = not os.path.lexists(rp)
+        if filled_srt:
+            from . import drafts
+            rp = drafts.report_beside_work(filled_srt, rp)
         rep = report_text(name, info, o, rows, gaps_left, used, n + n2, time.time() - t00, speed, notes=list(notes) + ocr_notes)
         try:
             with open(rp, "w", encoding="utf-8-sig", newline="") as f:
                 f.write(rep.replace("\n", "\r\n"))
         except OSError:
             rp = ""
-        if filled_srt:
-            from . import drafts
-            drafts.register(filled_srt, (dst if created_srt else "", rp if created_report else ""), created=False)
         if cache is not None:
             cache.clear()                                     # SRT da ghi xong: khong con can ket qua tam (lan sau chay lai la lam moi)
         progress(100, "Xong")

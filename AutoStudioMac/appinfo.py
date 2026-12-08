@@ -7,7 +7,7 @@ NAME = "Auto Studio"
 SLUG = "AutoStudio"                           # ten tep / thu muc / exe (khong dau cach)
 TAGLINE = "Dịch · Lồng tiếng · Khớp hình"
 SUBTITLE = "Giọng CapCut theo tệp SRT, chèn thẳng vào project, tự căn chỉnh video theo lời đọc"
-VERSION = "2.6.1"
+VERSION = "2.6.2"
 OLD_NAMES = ("CapCutTTS",)                    # ten cu: thu muc du lieu cu duoc chuyen sang ten moi lan dau chay
 TRACK = "TTS_CapCut"                          # ten track audio trong CapCut (giu nguyen de project cu van nhan ra)
 BAK_TAG = ".bak_autostudio_"                     # duoi ban sao luu draft_content.json
@@ -40,6 +40,9 @@ def self_cmd(args=()):
 
 # Lich su phien ban (moi nhat truoc). Hien trong hop thoai 'Có gì mới' va ghi vao README.
 CHANGELOG = [
+    ("2.6.2", [
+        "Bù OCR và dịch: SRT gốc chỉ đọc, giữ nguyên tên, nội dung và vị trí. Bản OCR làm việc nằm trong thư mục nháp; cạnh SRT gốc chỉ có một bản dịch dở hoặc một bản dịch xong. Đổi nguồn dịch không sinh thêm bản dở.",
+    ]),
     ("2.6.1", [
         "Bù phụ đề OCR: sau khi dịch đủ và không còn chữ Trung, chỉ để bản SRT dịch xong cạnh video. Các tệp nháp do app sinh được gom vào thư mục Nháp phụ đề AutoStudio; không xóa SRT người dùng đưa vào. Nếu còn sót câu, giữ bản nháp để dịch tiếp.",
     ]),

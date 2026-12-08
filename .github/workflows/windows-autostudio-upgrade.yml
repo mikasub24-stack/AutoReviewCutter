@@ -79,10 +79,10 @@ jobs:
           if (!(Select-String -SimpleMatch 'AppId={{4637A9DB-628F-4B48-9409-E1B4174241BE}' installer.iss)) { throw "Production installer ID changed" }
           New-Item -ItemType Directory -Force dist/AutoStudio | Out-Null
           Copy-Item "$env:WINDIR\System32\where.exe" dist/AutoStudio/AutoStudio.exe
-          & $iscc /Qp "/DAppVer=2.6.0" installer.iss
+          & $iscc /Qp "/DAppVer=2.6.1" installer.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $target = "$env:RUNNER_TEMP\PreviousAutoStudio"
-          $fixture = (Resolve-Path 'dist\AutoStudio_Setup_2.6.0.exe').Path
+          $fixture = (Resolve-Path 'dist\AutoStudio_Setup_2.6.1.exe').Path
           $p = Start-Process -Wait -PassThru -FilePath $fixture -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=`"$target`""
           if ($p.ExitCode -ne 0 -or !(Test-Path "$target\AutoStudio.exe")) { throw "Could not install upgrade fixture" }
           Remove-Item -Recurse -Force dist/AutoStudio
@@ -113,9 +113,9 @@ jobs:
             }
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
-          & $iscc /Qp "/DAppVer=2.6.1" installer.iss
+          & $iscc /Qp "/DAppVer=2.6.2" installer.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $setup = (Resolve-Path "dist\AutoStudio_Setup_2.6.1.exe").Path
+          $setup = (Resolve-Path "dist\AutoStudio_Setup_2.6.2.exe").Path
           $target = (Get-Content "$env:RUNNER_TEMP\autostudio-upgrade-target.txt" -Raw).Trim()
           $installed = Start-Process -PassThru -FilePath $setup -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART"
           if (!$installed.WaitForExit(180000)) { $installed.Kill(); throw "Upgrade installer timed out" }
@@ -125,7 +125,7 @@ jobs:
           if (!(Test-Path "$target\_internal\edit_assets")) { throw "Setup did not upgrade the previous install path" }
           $uninstallKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{4637A9DB-628F-4B48-9409-E1B4174241BE}_is1'
           $version = (Get-ItemProperty -LiteralPath $uninstallKey -Name DisplayVersion).DisplayVersion
-          if ($version -ne '2.6.1') { throw "Existing uninstall registration was not upgraded" }
+          if ($version -ne '2.6.2') { throw "Existing uninstall registration was not upgraded" }
           Get-Process -Name AutoStudio -ErrorAction SilentlyContinue | Stop-Process -Force
           if (Test-Path "$target\_internal\backports\zstd") { throw "Incomplete optional zstd package still present" }
           $env:AUTOSTUDIO_NOSPLASH = '1'
@@ -143,15 +143,15 @@ jobs:
           Get-FileHash $setup -Algorithm SHA256 | Format-List
           python make_update.py $setup 'https://pub-d42e62095b934ba6901a857b1b96e6f4.r2.dev/autostudio/'
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Move-Item dist/update.json dist/update-2.6.1-unsigned.json
+          Move-Item dist/update.json dist/update-2.6.2-unsigned.json
       - name: Upload Windows installer and verified screenshot
         uses: actions/upload-artifact@v4
         with:
-          name: AutoStudio-2.6.1-Windows-Upgrade
+          name: AutoStudio-2.6.2-Windows-Upgrade
           if-no-files-found: error
           path: |
-            AutoStudioMac/dist/AutoStudio_Setup_2.6.1.exe
-            AutoStudioMac/dist/update-2.6.1-unsigned.json
+            AutoStudioMac/dist/AutoStudio_Setup_2.6.2.exe
+            AutoStudioMac/dist/update-2.6.2-unsigned.json
             ${{ runner.temp }}/Edit-studio-installed.png
             ${{ runner.temp }}/Edit-studio-installed.png.ok
             ${{ runner.temp }}/Edit-motion-stickers.png

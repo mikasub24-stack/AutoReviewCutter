@@ -295,6 +295,8 @@ def fill_missing(video, srt_path, opts=None, log=lambda s: None, progress=lambda
     if out_dir:
         dst, rp = os.path.join(out_dir, os.path.basename(dst)), os.path.join(out_dir, os.path.basename(rp))
     os.makedirs(os.path.dirname(os.path.abspath(dst)), exist_ok=True)
+    from . import drafts
+    dst, rp = drafts.create_workspace(dst, rp)
     created_dst = not os.path.lexists(dst)
     created_rp = not os.path.lexists(rp)
     srtio.write_srt(out, dst)
@@ -304,8 +306,7 @@ def fill_missing(video, srt_path, opts=None, log=lambda s: None, progress=lambda
             f.write(report_text(os.path.basename(video), os.path.basename(srt_path), fills, review, stats_line, secs).replace("\n", "\r\n"))
     except OSError:
         rp = ""
-    from . import drafts
-    drafts.register(dst, (rp if created_rp else "",), created=created_dst)
+    drafts.register(dst, (rp if created_rp else "",), created=created_dst, input_source=srt_path)
     progress(100, "Xong")
     summary = "Đã bù %d câu vào %s; %d chỗ cần kiểm tra. SRT gốc giữ nguyên." % (len(fills), dst, len(review))
     log(summary)
