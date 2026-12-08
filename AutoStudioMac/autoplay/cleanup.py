@@ -29,8 +29,12 @@ def cleanup_completed(root, job, recycle=recycle_windows):
     root=Path(root).resolve()
     raw=job.folder
     folder=raw.resolve()
-    if (folder.parent != root/"jobs" or not re.fullmatch(r"[0-9a-f]{32}",folder.name)
-            or not folder.is_dir() or raw.absolute()!=folder or raw.is_symlink()
+    # Windows TEMP and home paths can be expressed with 8.3 aliases. Compare
+    # canonical parents, while refusing junctions/symlinks at the job itself.
+    jobs=root/"jobs"
+    if (jobs.resolve()!=jobs or raw.parent.resolve()!=jobs or folder.parent!=jobs
+            or folder.name!=raw.name or not re.fullmatch(r"[0-9a-f]{32}",folder.name)
+            or not folder.is_dir() or raw.is_symlink()
             or getattr(raw.lstat(),"st_file_attributes",0)&getattr(stat,"FILE_ATTRIBUTE_REPARSE_POINT",0x400)):
         raise ValueError("Không xác định được thư mục project tạm hợp lệ.")
     stamp=job.state["steps"].get("render")
