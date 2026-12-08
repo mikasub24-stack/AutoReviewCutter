@@ -41,6 +41,7 @@ def self_cmd(args=()):
 # Lich su phien ban (moi nhat truoc). Hien trong hop thoai 'Có gì mới' va ghi vao README.
 CHANGELOG = [
     ("2.5.98", [
+        "Lồng tiếng: nút tím Tạo giọng → Edit luôn tự căn hình theo lời ngay trên timeline. Không nối hoặc mã hóa video trước khi xuất.",
         "Bản sửa bố cục: tab Lấy sub ghim nút, thanh tiến độ và nhật ký ở đáy; tùy chọn bên trên cuộn được. Bilibili dừng gửi khi máy chủ từ chối, giữ các đoạn đã lưu.",
         "«Lấy sub Bilibili» và «Lấy sub Jianying / CapCut»: ô mới «Quét OCR chữ in trên hình ở các chỗ nghi sót» (mặc định BẬT, dùng cho video có sub cứng). Sau khi lấy sub bằng giọng nói, app chỉ OCR quanh các đoạn «có tiếng mà chưa có chữ» (không quét cả video, vùng chữ tự dò cho từng video): hình KHÔNG có chữ (tiếng động, cảnh đánh nhau, hiệu ứng) thì coi là không thiếu và bỏ khỏi danh sách nghi sót, kể cả đoạn dài; hình có chữ mà SRT chưa có thì bù vào tệp MỚI «… (đã bù).srt» (SRT giọng nói giữ nguyên). Báo cáo «….kiểm tra sub.txt» và hộp thoại kết quả chỉ đếm các đoạn còn nghi ngờ thật sự, kèm dòng ghi đã loại bao nhiêu đoạn tiếng động.",
         "Đoạn có tiếng mà chưa có chữ NGẮN dưới 1 giây (hơi thở, tiếng động ngắn) không còn bị báo là thiếu.",

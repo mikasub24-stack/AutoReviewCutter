@@ -68,7 +68,7 @@ APP_DIR = audio.APP_DIR
 SETTINGS = os.path.join(DATA, "settings.json")
 LANG_NAMES = {"vi-VN": "Tiếng Việt", "en-US": "Tiếng Anh (Mỹ)", "ja-JP": "Tiếng Nhật", "zh-CN": "Tiếng Trung", "es-ES": "Tiếng Tây Ban Nha", "th-TH": "Tiếng Thái",
               "id-ID": "Tiếng Indonesia", "pt-BR": "Tiếng Bồ Đào Nha (Brazil)", "fr-FR": "Tiếng Pháp", "de-DE": "Tiếng Đức", "ko-KR": "Tiếng Hàn"}
-MODES = [("insert", "Chèn vào project đã chọn"), ("new", "Tạo project mới"), ("none", "Chỉ xuất file audio"), ("edit", "Thêm giọng → Edit (không tự căn)"), ("edit_align", "Tạo giọng, tự căn → Edit")]
+MODES = [("insert", "Chèn vào project đã chọn"), ("new", "Tạo project mới"), ("none", "Chỉ xuất file audio"), ("edit_align", "Tự căn → Edit video")]
 XL_MODES = [("both", "Chữ + giọng"), ("audio", "Chỉ giọng"), ("text", "Chỉ chữ")]
 XL_HINT = {"both": "Đọc giọng và thêm phụ đề (chữ) từ SRT vào project.", "audio": "Chỉ đọc giọng, không thêm chữ.",
            "text": "Chỉ thêm phụ đề (chữ) từ SRT — KHÔNG đọc giọng, không cần mạng / ffmpeg."}
@@ -790,7 +790,7 @@ class App(tk.Tk):
         self.v_local_video = tk.StringVar()
         self.rentry(r, self.v_local_video).pack(side="left", fill="x", expand=True, padx=8)
         Btn(r, "📂  Chọn video", self.pick_local_video, kind="soft", pady=5).pack(side="left")
-        label(p, "Không qua project CapCut: chọn SRT rồi bấm «Tạo giọng → Edit». Video chỉ được thêm nguyên clip nếu timeline còn trống.",
+        label(p, "Không qua CapCut: chọn SRT và Video gốc, rồi bấm nút tím «Tạo giọng → Edit». Tự căn nằm trên timeline, không tạo video trung gian.",
               MUTED, FONTS).pack(anchor="w", pady=(4, 0))
         self.build_duo(p)
 
@@ -1549,10 +1549,6 @@ class App(tk.Tk):
     def update_xl(self):
         if self.v_mode.get()=="edit_align":
             self.lbl_xl.configure(text="Tự căn theo giọng trong bản dựng Edit, không tạo thêm video trung gian.")
-        elif self.v_mode.get() == "edit":
-            self.lbl_xl.configure(text={"both":"Đưa giọng + phụ đề theo mốc SRT, không tự sửa hình.",
-                                        "audio":"Chỉ chuyển giọng, không chỉnh phần hình hay phụ đề.",
-                                        "text":"Chọn Chữ + giọng hoặc Chỉ giọng để chuyển tiếng."}.get(self.v_xl.get(),""))
         else:
             self.lbl_xl.configure(text=XL_HINT.get(self.v_xl.get(), ""))
 
@@ -1585,6 +1581,8 @@ class App(tk.Tk):
         c["cover"] = L.norm_cover(c.get("cover"))
         m = c["cover"]["mode"]
         c["covertype"] = "blur"                                                # chi con Blur (da bo thanh nen den)
+        if c.get("mode") == "edit":
+            c["mode"] = "edit_align"
         if c.get("xlmode") not in [m for m, _ in XL_MODES]:
             c["xlmode"] = "both" if c.get("subs") else "audio"
         if c.get("ptab") not in ("srt", "text"):
@@ -2316,8 +2314,8 @@ class App(tk.Tk):
             self.v_local_video.set(path)
 
     def start_srt_local(self):
-        # Nut 🎯 chi lam MOT lan theo kieu Tu can, KHONG doi o «Cach lam» (truoc day doi luon nen lan sau bam ▶ van bi doi chon video)
-        self.start_srt(force_mode="edit")
+        # Tu can vao timeline Edit, khong doi che do dang luu cho nut CapCut.
+        self.start_srt(force_mode="edit_align")
 
     def send_srt_to_edit(self, pieces, cues, source, source_gain, gain, style, voice_name, voice_rate=None, video_rate=1.):
         self.show_tab("edit")
@@ -2348,7 +2346,7 @@ class App(tk.Tk):
         to_edit = mode in ("edit", "edit_align")
         source = self.v_local_video.get().strip() if to_edit else ""
         if mode=="edit_align" and not source:
-            messagebox.showinfo("Chưa chọn video", "Chọn Video gốc để tự căn, hoặc chọn Tạo giọng → Edit nếu chỉ chuyển giọng.", parent=self)
+            messagebox.showinfo("Chưa chọn video", "Chọn Video gốc ở mục 1 để tự căn vào Edit.", parent=self)
             return
         if source and not os.path.isfile(source):
             messagebox.showinfo("Không tìm thấy video", "Chọn lại file hoặc để trống để dùng timeline hiện tại.", parent=self)

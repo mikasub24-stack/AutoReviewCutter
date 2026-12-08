@@ -57,7 +57,7 @@ jobs:
             $env:Path += ";" + (Get-FfmpegFromGithub)
           }
           # The previous build passed all unrelated cases; rerun the changed layout plus core regressions.
-          python -m unittest test_asr_stop test_asr_layout test_tts_edit_voice test_edit_integration test_asr_regroup
+          python -m unittest test_asr_stop test_asr_layout test_tts_edit_button test_local_align test_tts_edit_voice test_edit_integration test_asr_regroup
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $localVideo = "$env:RUNNER_TEMP\Local-cue-fixture.mp4"
           ffmpeg -y -v error -f lavfi -i testsrc2=s=320x180:r=25 -t 4 -c:v libx264 -pix_fmt yuv420p $localVideo
