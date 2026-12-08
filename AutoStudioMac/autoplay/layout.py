@@ -37,7 +37,7 @@ def apply_layout(draft, layout):
             x=core.clamp(logo["x"],0,1),y=core.clamp(logo["y"],0,1),
             w=width,h=max(.02,height),opacity=core.clamp(logo.get("opacity",100),10,100)))
     caption = layout.get("caption", {})
-    keys = ("font","font_file","look","size","x","y","bg_round","bg_width","bg_pad",
+    keys = ("font","font_file","look","size","x","y","bg_round","bg_width","bg_pad","outline_1080",
             "opacity","anim_in","anim_loop","anim_out")
     for layer in p["layers"]:
         if core.is_sub_line(layer):

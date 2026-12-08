@@ -2001,11 +2001,15 @@ class Page(tk.Frame):
             fg,outline,bg,shadow=core.palette(layer.get("look"))
             token=layer.get("font_file")
             custom_box=core.custom_bg(layer)
-            if token or custom_box:
+            custom_stroke="outline_1080" in layer
+            if token or custom_box or custom_stroke:
                 try:
-                    face=core._wrap_face(str(token or ""),str(layer["font"]),size) if custom_box else ImageFont.truetype(str(core.resolve_font(token)),size)
+                    face=core._wrap_face(str(token or ""),str(layer["font"]),size) if custom_box or custom_stroke else ImageFont.truetype(str(core.resolve_font(token)),size)
                     test=ImageDraw.Draw(Image.new("RGBA",(1,1)))
                     sw=2 if outline else 0
+                    if custom_stroke:
+                        outline,px=core.caption_outline(layer,h)
+                        sw=max(1,round(px)) if px else 0
                     l,t,r,b=test.multiline_textbbox((0,0),caption,font=face,align="center",stroke_width=sw)
                     tw,th=core.caption_box(layer,caption,size,w) if custom_box else (max(1,r-l+14),max(1,b-t+12))
                     tile=Image.new("RGBA",(tw,th))

@@ -83,6 +83,7 @@ class Page(tk.Frame):
         self.fixed = tk.BooleanVar(value=False)
         self.selected = tk.StringVar(value="Phụ đề mới")
         self.rounding = tk.DoubleVar(value=55)
+        self.stroke = tk.DoubleVar(value=0)
         self.backdrop_w = tk.DoubleVar(value=55)
         self.backdrop_pad = tk.DoubleVar(value=0)
         self.logo_w = tk.DoubleVar(value=23)
@@ -199,6 +200,7 @@ class Page(tk.Frame):
             list(bundled)+sorted(set(tkfont.families(self))-set(bundled)),files={k:str(v) for k,v in bundled.items()},
             command=self.paint))
         self.look_tiles(panel)
+        self.stroke_slider=row("Dày viền chữ",lambda f:slider(f,self.stroke,0,16,lambda _:self.paint()," px"))
         toggle("Nền rộng cố định",self.fixed)
         self.round_slider=row("Bo góc nền",lambda f:slider(f,self.rounding,0,100,lambda _:self.paint(),"%"))
         self.pad_slider=row("Đệm hai bên",lambda f:slider(f,self.backdrop_pad,0,12,self.set_backdrop_padding,"%"))
@@ -241,7 +243,11 @@ class Page(tk.Frame):
         toggle("Xem trước khi xuất",self.review)
         for v in (self.fixed,self.mask_on,self.font_name):
             v.trace_add("write",lambda *_:self.paint())
-        self.caption.trace_add("write",lambda *_:(self.draw_look_tiles(),self.paint()))
+        def look_changed(*_):
+            self.stroke.set(core.default_outline(self.caption.get()))
+            self.draw_look_tiles()
+            self.paint()
+        self.caption.trace_add("write",look_changed)
         for event,fn in [("<Configure>",self.paint),("<Button-1>",self.press),("<B1-Motion>",self.move),("<ButtonRelease-1>",self.release)]:
             self.canvas.bind(event,fn)
         self.refresh_prompts()
@@ -275,8 +281,8 @@ class Page(tk.Frame):
         self.tiles=[]
         for i,look in enumerate(core.LOOKS):
             c=tk.Canvas(cells,height=27,width=27,bg=theme.PANEL,highlightthickness=0,bd=0,cursor="hand2",takefocus=True)
-            c.grid(row=i//6,column=i%6,padx=2,pady=2,sticky="ew",columnspan=6 if look==core.ROUND_WHITE_LOOK else 1)
-            cells.grid_columnconfigure(i%6,weight=1)
+            c.grid(row=i//7,column=i%7,padx=2,pady=2,sticky="ew")
+            cells.grid_columnconfigure(i%7,weight=1,uniform="caption-look")
             c.bind("<Configure>",lambda _:self.draw_look_tiles())
             for event in ("<Button-1>","<Return>","<space>"):
                 c.bind(event,lambda _,key=look:self.caption.set(key))
@@ -294,7 +300,7 @@ class Page(tk.Frame):
             fg,outline,bg,shadow=core.palette(look)
             edge=theme.ACCENT_H if look==selected else theme.BORDER_HI
             theme.rrect(c,1,1,w-1,h-1,theme.scaled_radius(9),fill=bg or theme.SOFT_B,outline=edge,width=2 if look==selected else 1)
-            opts=dict(text=look if look==core.ROUND_WHITE_LOOK else "Aa",font=(theme.FONT[0],10,"bold"))
+            opts=dict(text="Aa",font=(theme.FONT[0],10,"bold"))
             if shadow:c.create_text(w/2+1,h/2+1,fill="#080910",**opts)
             if outline:
                 for x,y in ((-1,0),(1,0),(0,-1),(0,1)):
@@ -431,6 +437,7 @@ class Page(tk.Frame):
         cap.update(font=family,font_file=choices.font_token(family,core.bundled_fonts()))
         cap["bg_width"]=cap.setdefault("fixed_width",.55) if self.fixed.get() else None
         cap["bg_pad"]=self.backdrop_pad.get()/100
+        cap["outline_1080"]=round(self.stroke.get())
         fs=max(6,round(h*cap["size"]))
         font=core._wrap_face(str(cap.get("font_file") or ""),str(cap.get("font") or "Arial"),fs)
         cw,ch=core.caption_box(cap,SAMPLE,fs,w)
@@ -438,7 +445,8 @@ class Page(tk.Frame):
         colors=core.palette(cap["look"]);d=ImageDraw.Draw(img)
         if colors[2]:
             d.rounded_rectangle((cx-cw/2,cy-ch/2,cx+cw/2,cy+ch/2),radius=core.box_radius(cw,ch,cap["bg_round"]),fill=colors[2])
-        d.text((cx,cy),SAMPLE,font=font,fill=colors[0],stroke_width=1 if colors[1] else 0,stroke_fill=colors[1],anchor="mm")
+        stroke,px=core.caption_outline(cap,h)
+        d.text((cx,cy),SAMPLE,font=font,fill=colors[0],stroke_width=max(1,round(px)) if px else 0,stroke_fill=stroke,anchor="mm")
         self.boxes.append(("Phụ đề mới",(x+cx-cw/2,y+cy-ch/2,x+cx+cw/2,y+cy+ch/2)))
         self.photo=ImageTk.PhotoImage(img,master=c);c.create_image(x,y,image=self.photo,anchor="nw")
         if self.preview is None and w>200 and h>105:
@@ -682,6 +690,7 @@ class Page(tk.Frame):
                                       "trim","pitch","filter","edit_voice_fx","min_speed","late","caption_style") if k in p}
         self.apply_voice_settings(self.settings)
         self.layout=copy.deepcopy(p["layout"])
+        saved_stroke=self.layout["caption"].get("outline_1080")
         profile=p.get("translation_profile") or self.translation()[0]
         self.refresh_translators(profile)
         self.refresh_prompts(profile.get("prompt"))
@@ -696,6 +705,7 @@ class Page(tk.Frame):
         self.fixed.set(cap.get("bg_width") is not None);self.rounding.set(cap.get("bg_round",55))
         if self.layout["logo"]:self.logo_w.set(self.layout["logo"]["w"]*100)
         self.selected.set("Phụ đề mới");self.caption.set(cap.get("look",core.ROUND_WHITE_LOOK))
+        if saved_stroke is not None:self.stroke.set(core.clamp(saved_stroke,0,16))
         self.sync_layers();self.paint()
 
     def prompt_text(self,name):

@@ -51,7 +51,7 @@ def run(out):
             p.apply_export_options(chosen);p.export_vars["custom_mbps"].set("7,5")
             p.font_name.set("Be Vietnam Pro")
             p.set_backdrop_width(65);p.backdrop_w.set(65)
-            p.rounding.set(72);p.caption.set(core.ROUND_WHITE_LOOK)
+            p.rounding.set(72);p.caption.set(core.ROUND_WHITE_LOOK);p.stroke.set(8)
             p.name.set("Kênh của tôi")
             from autoplay.presets import Presets
             p.store=Presets(Path(t)/"presets")
@@ -65,6 +65,8 @@ def run(out):
             assert saved["layout"]["caption"]["bg_width"]==.65
             assert saved["layout"]["caption"]["font"]=="Be Vietnam Pro"
             assert saved["layout"]["caption"]["look"]==core.ROUND_WHITE_LOOK
+            assert saved["layout"]["caption"]["outline_1080"]==8
+            p.stroke.set(1)
             p.ai_model.set("");p.prompt_name.set("Cổ trang · tiếng Việt");p.backdrop_w.set(10);p.load_preset()
             assert p.ai_model.get()=="gemini-2.5-flash" and p.prompt_name.get()=="Phim hiện đại"
             assert p.export_options()==chosen
@@ -77,6 +79,7 @@ def run(out):
             else:raise AssertionError("Invalid Mbps accepted")
             p.apply_export_options(chosen)
             assert round(p.backdrop_w.get())==65 and p.fixed.get()
+            assert p.stroke.get()==8 and isinstance(p.stroke_slider,theme.SeekBar)
             p.backdrop_pad.set(2);p.set_backdrop_padding(2)
             assert not p.fixed.get() and p.recipe()["layout"]["caption"]["bg_pad"]==.02
             a={"look":core.ROUND_WHITE_LOOK}
@@ -89,6 +92,13 @@ def run(out):
             assert isinstance(p.progressbar,theme.GradBar) and isinstance(p.width_slider,theme.SeekBar)
             assert p.cget("bg")==theme.BG and p.panel_scroll.cget("bg")==theme.PANEL
             assert len(p.tiles)==len(core.LOOKS)
+            white=dict(p.tiles)[core.ROUND_WHITE_LOOK]
+            assert int(white.grid_info()["columnspan"])==1
+            assert any(white.itemcget(i,"text")=="Aa" for i in white.find_all() if white.type(i)=="text")
+            sample=dict(p.layout["caption"],kind="text",start=0,end=1,text="Phụ đề")
+            lines=[l for l in core.make_ass([sample],1920,1080).splitlines() if l.startswith("Dialogue:")]
+            assert len(lines)==2 and r"\bord0" in lines[0] and r"\bord8.000" in lines[1]
+
             try: choices.display_speed("6.0")
             except ValueError: pass
             else: raise AssertionError("A 6× speed must not silently be rendered as 4×.")
@@ -167,7 +177,7 @@ def run(out):
             (out/"ui-check.json").write_text(json.dumps({"source":"native Windows Tk","passed":True,
                 "prompt":saved["translation_profile"]["prompt"],"model":saved["translation_profile"]["model"],
                 "visual_presets":len(p.tiles),"video_rate":saved["video_rate"],"voice_rate":saved["voice_rate"],
-                "center_guides":"caption, logo and mask verified","export":saved["export"],"rounded_panels":True,"format":"png"},ensure_ascii=False),encoding="utf-8")
+                "center_guides":"caption, logo and mask verified","export":saved["export"],"rounded_panels":True,"caption_outline_1080":saved["layout"]["caption"]["outline_1080"],"uniform_aa_tiles":True,"format":"png"},ensure_ascii=False),encoding="utf-8")
         finally:
             app.destroy()
 

@@ -204,13 +204,28 @@ PALETTES = (
 def palette(name):
     return PALETTES[LOOKS.index(name)] if name in LOOKS else PALETTES[0]
 
+def default_outline(look):
+    return 3 if palette(look)[1] else 0
+
+
+def caption_outline(layer,frame_height):
+    """Stroke selected at a 1080px reference height, scaled with preview/export."""
+    fg,color,bg,_=palette(layer.get("look"))
+    px=clamp(layer.get("outline_1080",default_outline(layer.get("look"))),0,16)
+    if not px:return None,0.
+    if not color:
+        r,g,b=(int(fg[i:i+2],16) for i in (1,3,5))
+        color=fg if bg else ("#ffffff" if .2126*r+.7152*g+.0722*b<108 else "#05070a")
+    return color,px*frame_height/1080
+
+
 def bg_round(layer):
     return round(clamp(layer.get("bg_round",55 if layer.get("look")==ROUND_WHITE_LOOK else 0),0,100))
 
 
 def custom_bg(layer):
     return bool(palette(layer.get("look"))[2] and
-                ("bg_round" in layer or backdrop_width(layer) is not None or layer.get("look")==ROUND_WHITE_LOOK))
+                ("bg_round" in layer or "outline_1080" in layer or backdrop_width(layer) is not None or layer.get("look")==ROUND_WHITE_LOOK))
 
 
 def box_radius(width,height,percent):
@@ -429,6 +444,10 @@ Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour,
             rgb=ass_colour(bg)[4:].upper()
             vector_tags=r"{\bord0\shad0\1c&H%s&\p1}"%rgb
             events.append(f"Dialogue: 0,{times}{tags}{vector_tags}{path}")
+        if "outline_1080" in o:
+            color,px=caption_outline(o,h)
+            stroke=(r"\3c&H%s&"%ass_colour(color)[4:].upper()) if color else ""
+            tags+="{"+r"\bord%.3f"%px+stroke+"}"
         events.append(f"Dialogue: {int(vector)},{times}{tags}{safe_ass(caption)}")
     # generate headers after gathering style keys
     for (font,i,vector),name in styles.items():
