@@ -44,7 +44,9 @@ class ExtractLayout(unittest.TestCase):
                     old = sc.cv.yview()
                     footer_y = page.run_footer.winfo_rooty()
                     self.assertLess(old[1], 1.0)
-                    self.assertEqual(page._wide, width >= (1250 if tab == "extract" else 995))
+                    options = next(w for w in sc.body.winfo_children() if w.winfo_class() == "Frame")
+                    # Windows runners can cap the requested window width at the desktop width.
+                    self.assertEqual(page._wide, options.winfo_width() >= (1250 if tab == "extract" else 950))
                     routing = SimpleNamespace(tab=tab, views={}, sub=self.host)
                     event = SimpleNamespace(widget=sc.body, delta=-120,
                                             x_root=sc.cv.winfo_rootx()+3, y_root=sc.cv.winfo_rooty()+3)
