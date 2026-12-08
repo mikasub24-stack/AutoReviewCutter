@@ -56,6 +56,7 @@ const {createMapService,artFingerprint,matchingArtFile}=require('./maphist-servi
 const {createWindowFrames}=require('./maphist-frames.cjs');
 const {createLifeWriter}=require('./life-write.cjs');
 const {createLifeService}=require('./life-service.cjs');
+const {createBlenderFrames,findBlender}=require('./life-blender.cjs');
 const {createLifeFeature}=require('./life-main.cjs');
 // Tab «Bản đồ lịch sử»: mỗi video một thư mục BanDo/<mã>.
 const mapFolder=(output,id)=>path.join(output,'BanDo',String(id||'BanDo').replace(/[^\w-]/g,'')||'BanDo');
@@ -1574,10 +1575,11 @@ app.whenReady().then(async () => {
   }
   mapService=createMapService({getSettings:()=>settings,voice:voiceService,ensureAllowed:()=>licenseManager.requireLongTerm(),notify,...(()=>{const f=createWindowFrames({BrowserWindow,ipcMain});return{renderFrames:f.renderFrames,renderStill:f.renderStill};})(),userDataDir:app.getPath('userData')});
   mapWriter=createMapWriter({geo:()=>mapGeoObject,dom,openMuse,getMuse:index=>browsers.get(index),getSettings:()=>settings,delay,notify,isBusy:()=>accountOperationBusy()||resettingAccounts.size>0,leaseAccount:owner=>leaseMuseAccount(owner),ensureAllowed:()=>licenseManager.requireLongTerm()});
-  // Tab «Truyện đời thường»: cùng bộ cửa sổ ẩn vẽ khung hình với «Bản đồ lịch sử», nhưng trang vẽ, cầu nối IPC và kênh khung riêng (life-render.html).
-  lifeService=createLifeService({getSettings:()=>settings,voice:voiceService,ensureAllowed:()=>licenseManager.requireLongTerm(),notify,...(()=>{const f=createWindowFrames({BrowserWindow,ipcMain,page:'life-render.html',preload:'life-render-preload.cjs',channel:'life:frame',api:'LifeRender',ready:'__lifeRenderReady',initOf:({timeline,software})=>JSON.stringify({timeline,software})});return{renderFrames:f.renderFrames};})()});
+  // Blender replaces the video renderer only in this tab. Map and other modes are unchanged.
+  const blenderFrames=createBlenderFrames(()=>settings);
+  lifeService=createLifeService({getSettings:()=>settings,voice:voiceService,ensureAllowed:async()=>{await licenseManager.requireLongTerm();await findBlender(settings.lifeBlender);},notify,renderFrames:blenderFrames});
   lifeWriter=createLifeWriter({dom,openMuse,getMuse:index=>browsers.get(index),getSettings:()=>settings,delay,notify,isBusy:()=>accountOperationBusy()||resettingAccounts.size>0,leaseAccount:owner=>leaseMuseAccount(owner),ensureAllowed:()=>licenseManager.requireLongTerm()});
-  lifeFeature=createLifeFeature({fs,path,getSettings:()=>settings,getVoice:()=>voiceService,notify,save,atomic,freeStoryId,trashSaved,dialog,shell,getMain:()=>main,ui,downloads:()=>app.getPath('downloads'),writer:lifeWriter,service:lifeService,
+  lifeFeature=createLifeFeature({fs,path,getSettings:()=>settings,getVoice:()=>voiceService,notify,save,atomic,freeStoryId,trashSaved,dialog,shell,getMain:()=>main,ui,downloads:()=>app.getPath('downloads'),writer:lifeWriter,service:lifeService,checkBlender:()=>findBlender(settings.lifeBlender),renderStill:blenderFrames,
     guard:async()=>{if(merging||packaging)throw Error(ui('Chờ xử lý đầu ra xong trước khi làm video truyện.','Wait for the output step to finish before making a story video.'));if(mapState.busy||mapWriter?.busy||mapService?.busy)throw Error(ui('Đang làm video bản đồ, chờ xong hoặc bấm Dừng.','A map video is in progress. Wait for it to finish or press Stop.'));await licenseManager.requireLongTerm();if(queue.active||starting)throw Error(ui('Hàng đợi đang chạy. Dừng hàng đợi trước khi làm video truyện.','The queue is running. Stop the queue before making a story video.'));},
     checkFfmpeg:()=>checkTools(settings.ffmpeg).catch(()=>{throw Error(ui('Tab «Truyện đời thường» cần FFmpeg để dựng video. Chọn file ffmpeg (cùng thư mục với ffprobe) ở «Kết nối & cài đặt».','The story tab needs FFmpeg to build videos. Choose the ffmpeg file (same folder as ffprobe) in “Connection & settings”.'));})});
   lifeFeature.recover();

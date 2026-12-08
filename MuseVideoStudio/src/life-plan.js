@@ -42,6 +42,7 @@
     sit_cup: { d: 'ngồi cầm cốc trên bàn', sit: 1, table: 1 }, offer: { d: 'đưa tay mời («mời bác ngồi», «đây ạ»)' }, offer_seated: { d: 'ngồi, với tay ra phía trước', sit: 1, table: 1 }, wave: { d: 'vẫy tay (chào, hoặc «không cần đâu»)' },
     wave_rail_cup: { d: 'vẫy tay bằng tay rảnh, tay kia giữ cốc', rail: 1 }, shrug: { d: 'nhún vai, xòe hai tay' }, point: { d: 'giơ tay chỉ / đang giải thích' }, chest: { d: 'đặt tay lên ngực (xúc động, chân thành)' },
     hold_up: { d: 'giơ một vật lên cho người khác xem' }, sit_hold_up: { d: 'ngồi, giơ một vật lên', sit: 1, table: 1 }, hold_photo: { d: 'hai tay cầm tấm ảnh' }, walk: { d: 'đi bộ' }, walk_cane: { d: 'đi bộ chống gậy' },
+    drop_bag: { d: 'đánh rơi túi giấy có cam, chỉ dùng ở cảnh có túi thật' }, pick_up: { d: 'cúi nhặt túi vừa rơi trong cùng cảnh' }, give_bag: { d: 'đưa túi cho người đối diện sau khi đã nhặt trong cùng cảnh' },
     stand_cane: { d: 'đứng chống gậy' }, walk_bag: { d: 'đi bộ xách túi' }, stand_bag: { d: 'đứng xách túi' }, hold_menu: { d: 'ngồi cầm thực đơn', sit: 1, table: 1 }, hug_self: { d: 'tự ôm vai (lạnh, cô đơn)' }, sit_slump: { d: 'ngồi gục xuống, mệt mỏi', sit: 1 }
   };
   const POSE_ALIAS = { standing: 'stand', sitting: 'sit', holding_rail: 'stand_rail', hold_rail: 'stand_rail', hold_cup: 'stand_cup', coffee: 'stand_cup', phone: 'sit_phone', look_phone: 'stand_phone', offer_seat: 'offer', gesture: 'offer', refuse: 'wave', say_no: 'wave', shake: 'wave', walking: 'walk', cane: 'walk_cane', talk: 'point', eat: 'sit_table', drink: 'sit_sip', read_menu: 'hold_menu', show: 'hold_up', photo: 'hold_photo', hand_on_chest: 'chest' };
@@ -407,7 +408,7 @@
       'Bạn là biên kịch cho kênh YouTube «The Quiet Years»: truyện đời thường kể bằng tranh minh họa động, lời đọc TIẾNG ANH. Hãy lập DÀN Ý một truyện ngắn về đề tài ở cuối tin nhắn này.',
       '',
       ...(film ? [
-        'CHẾ ĐỘ PHIM HOẠT HÌNH 2D. Đây là phim kể bằng hành động nhìn thấy được, không phải audiobook. Nhân vật chính khoảng 60 tuổi trở lên.',
+        'CHẾ ĐỘ PHIM HOẠT HÌNH 3D. Đây là phim kể bằng hành động nhìn thấy được, không phải audiobook. Nhân vật chính khoảng 60 tuổi trở lên.',
         'Mở thẳng bằng hành động. Tạo nhiều diễn biến có nguyên nhân/hệ quả, không kéo dài bằng hồi tưởng, lặp cảnh, độc thoại hoặc lời dạy đời. Đổi nhịp: cảnh hành động ngắn, cảnh căng hoặc xúc động có chỗ thở. Mỗi cảnh ghi hành động cụ thể mà bộ vẽ làm được: bước đi/đổi chỗ, mời, từ chối, giữ đồ vật, đưa đồ lên, nhìn sang người khác, nhấc cốc, dừng lại và phản ứng.',
         'Mỗi cảnh thêm silent:true nếu không có lời nói, hoặc silent:false nếu có một câu thoại ngắn. Tối thiểu một phần ba và tối đa hai phần ba số cảnh không lời, phân bố từ đầu tới cuối. pace là quick / normal / linger (nhịp nhanh / vừa / lắng). Giữ liên tục vị trí, đạo cụ, giờ và dáng giữa các cảnh liền nhau cùng nơi.'
       ] : STYLE_GUIDE),
@@ -448,7 +449,7 @@
     const [a,b] = range, seq = outline.scenes.slice(a-1,b);
     const cast = outline.cast.map(c => c.id + ' / ' + c.role + ' / ' + c.note).join('; ');
     const prompt = [
-      `Đạo diễn cảnh ${a}–${b} của phim 2D «${outline.title}». Nhân vật: ${cast}.`,
+      `Đạo diễn cảnh ${a}–${b} của phim 3D «${outline.title}». Nhân vật: ${cast}.`,
       `Trục phim: ${outline.premise}; biến cố: ${outline.turn}; hệ quả cuối: ${outline.payoff}. ${recipeOf(outline.storyRecipe)?.direction || ''}`,
       'Từng cảnh được dàn dựng bằng hành động và góc quay. Chọn góc rộng để thấy việc đang xảy ra, cận tay khi có đạo cụ, cận mặt sau một hành động có hệ quả. Cho nhân vật phản ứng trước khi chuyển góc. Không dùng biểu tượng nổi trên đầu.',
       'Cảnh im: narration và speaker đều là chuỗi rỗng. Cảnh có lời: một nhân vật đang hiện trong hình nói một câu tiếng Anh 3–24 từ, ghi id trong speaker; ghi narration là câu nói thuần, không có tên, dấu trích hoặc chỉ dẫn sân khấu.',

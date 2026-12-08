@@ -1,0 +1,7 @@
+Muse Video Studio 1.26.30 · Windows
+
+- Riêng tab Truyện đời thường: Blender dựng video 3D thay Canvas. Không đổi Bản đồ, Động vật, Mukbang hoặc các tab khác.
+- Cần Blender 4.2 trở lên đang cài trên máy để dựng. Nếu không tự nhận, vào Truyện đời thường → Chọn Blender…, chọn blender.exe.
+- Muse vẫn chia truyện thành cảnh; Blender dựng theo nơi, giờ trong ngày, tư thế, đạo cụ, biểu cảm và cỡ cảnh. Tạo hình của mỗi nhân vật giữ nguyên xuyên truyện; truyện khác sẽ đổi diện mạo theo vai.
+- Tiếp tục hỗ trợ lời kể, lời thoại, phụ đề tiếng Anh, nhạc nền và xuất MP4. Ảnh bìa dùng hình từ Blender.
+- Bản thử sử dụng mô hình 3D cách điệu và bộ động tác có sẵn; chưa hỗ trợ mọi mô tả tự do. Chưa đo thời gian dựng phim dài trên RTX 3060.

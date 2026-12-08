@@ -7,7 +7,7 @@ const lifeFolder = (output, id) => require('node:path').join(output, FOLDER, Str
 const MUSIC_EXT = /\.(mp3|wav|m4a|aac|ogg|flac)$/i;
 const THUMBS = 3;   // số ảnh bìa mỗi truyện
 
-function createLifeFeature({ fs, path, getSettings, getVoice, notify, save, atomic, freeStoryId, trashSaved, dialog, shell, getMain, ui = (vi, en) => vi, guard, writer, service, checkFfmpeg = async () => {}, downloads = () => '' }) {
+function createLifeFeature({ fs, path, getSettings, getVoice, notify, save, atomic, freeStoryId, trashSaved, dialog, shell, getMain, ui = (vi, en) => vi, guard, writer, service, renderStill, checkBlender = async () => {}, checkFfmpeg = async () => {}, downloads = () => '' }) {
   let state = { busy: false, phase: '', progress: '', error: '', runId: '' };
   const set = next => { state = { ...next }; notify(); };
   const runs = () => { const s = getSettings(); return s.lifeRuns || (s.lifeRuns = {}); };
@@ -119,9 +119,34 @@ function createLifeFeature({ fs, path, getSettings, getVoice, notify, save, atom
   }
 
   const handlers = {
+    lifeChooseBlender: async () => {
+      const picked = await dialog.showOpenDialog(getMain(), {title:'Chọn Blender 4.2 trở lên',properties:['openFile'],...(process.platform==='win32'?{filters:[{name:'Blender',extensions:['exe']}]}:{})});
+      if (!picked.canceled && picked.filePaths[0]) {
+        const {findBlender}=require('./life-blender.cjs');
+        getSettings().lifeBlender=await findBlender(picked.filePaths[0]);await save();notify();
+      }
+      return {path:getSettings().lifeBlender||''};
+    },
+    lifeBlenderThumb: async data => {
+      const id=String(data?.runId||''),meta=runs()[id];
+      if(!meta || !renderStill || service.busy) throw Error('Không thể dựng ảnh bìa lúc này.');
+      await guard();
+      const raw=await readJson(scriptFile(id));
+      if(!raw) throw Error('Chưa có truyện để dựng ảnh bìa.');
+      const {script}=Plan.normalizeScript(raw);
+      const timeline=Plan.compile(script,{style:meta.style});
+      const pick=Plan.thumbMoments(timeline,THUMBS)[Math.max(0,Math.min(2,Math.floor(Number(data.index)||0)))];
+      if(!pick || !timeline.scenes[pick.scene])throw Error('Không tìm được cảnh làm ảnh bìa.');
+      const sc=timeline.scenes[pick.scene];
+      const p=Math.max(0,Math.min(.95,(Number(pick.lt)||0)/Math.max(.05,sc.t1-sc.t0)));
+      let jpg;
+      await renderStill({dir:dirOf(id),fps:timeline.fps,timeline:{...timeline,total:1/timeline.fps,thumbPhase:p,scenes:[{...sc,t0:0,t1:1/timeline.fps,captions:[],shotPlan:[{p:0,type:pick.type||'close',focus:pick.focus}]}]},onFrame:(bytes)=>{jpg=bytes;}});
+      return {image:jpg};
+    },
     // Gõ đề tài (hoặc để trống cho Muse tự chọn). auto=true: viết xong dựng luôn; false: chỉ viết truyện để xem và sửa.
     lifeMake: async data => {
       await checks();
+      if(data?.auto!==false)await checkBlender();
       const all = runs(), resumeId = String(data?.resumeId || '');
       let runId;
       if (resumeId && all[resumeId] && ['draft', 'writing'].includes(all[resumeId].status)) {
@@ -147,6 +172,7 @@ function createLifeFeature({ fs, path, getSettings, getVoice, notify, save, atom
     // Dựng (lại) video từ truyện đã có; nhận giọng / tốc độ / nhạc / số cửa sổ vẽ mới.
     lifeRender: async data => {
       await checks();
+      await checkBlender();
       const id = String(data?.runId || ''), meta = runs()[id];
       if (!meta) throw Error(ui('Không thấy truyện này.', 'That story was not found.'));
       if (!(await isFile(scriptFile(id)))) throw Error(ui('Chưa có truyện. Bấm «Viết tiếp» hoặc viết truyện trước.', 'There is no story yet. Press “Continue writing” or write the story first.'));
@@ -154,7 +180,7 @@ function createLifeFeature({ fs, path, getSettings, getVoice, notify, save, atom
       if (data?.tempo !== undefined) meta.tempo = Plan.options({ tempo: data.tempo }).tempo;
       if (data?.music !== undefined) meta.music = musicOf(data.music);
       if (data?.musicVolume !== undefined) meta.musicVolume = Plan.options({ musicVolume: data.musicVolume }).musicVolume;
-      if (data?.workers !== undefined) meta.workers = Plan.options({ workers: data.workers }).workers;
+      
       if (data?.style !== undefined) meta.style = Plan.options({ style: data.style }).style;
       if (data?.name) meta.name = String(data.name).slice(0, 120);
       await save(); notify();

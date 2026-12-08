@@ -39,7 +39,7 @@
     if (!box.childElementCount) box.append(...Plan.CATEGORIES.map(c => { const b = button(c.label, 'topicChip', () => pickGroup(c.id)); b.dataset.group = c.id; return b; }));
     for (const b of box.children) { const on = b.dataset.group === category; b.classList.toggle('active', on); b.setAttribute('aria-pressed', String(on)); }
     const cur = $('lifeTopic').value.trim(), group = Plan.categoryOf(category);
-    if ($('lifeMode').value === 'film2d') { $('lifeCreate').textContent = cur ? 'Làm phim 2D theo đề tài này' : 'Muse tự chọn và làm phim 2D'; return; }
+    if ($('lifeMode').value === 'film2d') { $('lifeCreate').textContent = cur ? 'Làm phim 3D theo đề tài này' : 'Muse tự chọn và làm phim 3D'; return; }
     $('lifeCreate').textContent = cur ? 'Viết truyện này và làm video' : group ? `Muse chọn truyện «${group.label}» và làm video` : 'Muse tự chọn truyện và làm video';
   }
   function pickGroup(id) { category = category === id ? '' : id; remember(); renderGroups(); }
@@ -124,6 +124,21 @@
   }
   // ---- ảnh bìa YouTube: vẽ ngay trong giao diện bằng cùng bộ vẽ với video (mặt cận + chữ hook to), 3 ảnh khác nhau, lưu cạnh video
   const THUMB_N = 3;
+  $('lifeBlender').addEventListener('click', async () => {
+    try { const r=await call('lifeChooseBlender',{});if(r?.path)toast('Đã chọn Blender: '+r.path); }
+    catch(e){toast(e.message);}
+  });
+  async function drawBlenderThumb(ctx,id,index,text){
+    const r=await call('lifeBlenderThumb',{runId:id,index});
+    if(!r?.image)throw Error('Blender chưa trả ảnh bìa.');
+    const image=await createImageBitmap(new Blob([r.image],{type:'image/jpeg'}));
+    const g=ctx.canvas.getContext('2d');g.drawImage(image,0,0,1920,1080);image.close();
+    if(text){
+      g.font='900 112px system-ui';g.textAlign='center';g.textBaseline='middle';
+      g.lineJoin='round';g.lineWidth=14;g.strokeStyle='#18161a';g.fillStyle='#fff2bd';
+      g.strokeText(text,960,914,1690);g.fillText(text,960,914,1690);
+    }
+  }
   async function thumbJpeg(canvas) {
     let bytes = null;
     for (const q of [0.92, 0.85, 0.78, 0.7]) {
@@ -139,10 +154,8 @@
     if (!r || !r.script) { toast('Chưa có truyện để làm ảnh bìa.'); return null; }
     const { script } = Plan.normalizeScript(r.script);
     const tl = Plan.compile(script, { style: meta.style });
-    if (!thumbDrawer) { const canvas = document.createElement('canvas'); thumbDrawer = { canvas, R: window.lifeDraw.create({ canvas, W: 1920, H: 1080 }) }; }
-    thumbDrawer.R.setTimeline(tl);
-    await thumbDrawer.R.thumbFonts();
-    return { script, tl, R: thumbDrawer.R, canvas: thumbDrawer.canvas };
+    if (!thumbDrawer) { const canvas=document.createElement('canvas');canvas.width=1920;canvas.height=1080;thumbDrawer={canvas}; }
+    return {script,tl,canvas:thumbDrawer.canvas};
   }
   const freshMeta = (id, meta) => (((lastState || {}).life || {}).runs || {})[id] || meta;
   async function makeThumbs(id, meta) {
@@ -153,7 +166,7 @@
       const moments = Plan.thumbMoments(ctx.tl, THUMB_N), texts = Plan.thumbTexts(ctx.script, m.titleList);
       for (let i = 0; i < moments.length; i++) {
         const spec = { ...moments[i], theme: i }, text = texts.length ? texts[i % texts.length].text : '';
-        ctx.R.drawThumb({ ...spec, text });
+        await drawBlenderThumb(ctx,id,i,text);
         await call('lifeThumbSet', { runId: id, index: i, image: await thumbJpeg(ctx.canvas), text, spec });
         await new Promise(r => setTimeout(r, 0));          // nhường giao diện giữa các ảnh
       }
@@ -168,7 +181,7 @@
     try {
       const ctx = await thumbPrepare(id, m);
       if (!ctx) return;
-      ctx.R.drawThumb({ ...t.spec, text });
+      await drawBlenderThumb(ctx,id,index,text);
       await call('lifeThumbSet', { runId: id, index, image: await thumbJpeg(ctx.canvas), text, spec: t.spec });
       toast(`Đã vẽ lại ảnh bìa ${index + 1}.`);
     } catch (e) { toast('Không vẽ lại được ảnh bìa: ' + e.message); }
@@ -245,7 +258,7 @@
         }));
       }
       const recipe = Plan.recipeOf(meta.storyRecipe);
-      box.append(top, ...(Plan.isFilm(meta) ? [node('p', 'hint', `Phim 2D · ${meta.minutes} phút`)] : []), ...(recipe ? [node('p', 'hint', 'Kiểu kể: ' + recipe.label)] : []), bar, text, ...extra, actions);
+      box.append(top, ...(Plan.isFilm(meta) ? [node('p', 'hint', `Phim 3D · ${meta.minutes} phút`)] : []), ...(recipe ? [node('p', 'hint', 'Kiểu kể: ' + recipe.label)] : []), bar, text, ...extra, actions);
       return box;
     }));
   }
@@ -375,7 +388,7 @@
   fillSelects();
   $('lifeTopic').value = saved.topic || '';
   $('lifeNarrator').value = ['man', 'woman'].includes(saved.narrator) ? saved.narrator : '';
-  $('lifeStyle').value = Plan.STYLE_IDS.includes(saved.style) ? saved.style : 'flat';
+  $('lifeStyle').value = 'clear';
   $('lifeTempo').value = String(saved.tempo || 1);
   $('lifeMusicVol').value = String(saved.musicVolume == null ? 0.18 : saved.musicVolume);
   $('lifeWorkers').value = String(saved.workers || 0);

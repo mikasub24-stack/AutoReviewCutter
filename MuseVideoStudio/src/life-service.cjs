@@ -1,5 +1,5 @@
 // Tab «Truyện đời thường»: dựng video từ kịch bản truyện.
-//   kịch bản → đọc lời tiếng Anh từng cảnh (giọng Microsoft miễn phí) → chia thời gian theo lời đọc → vẽ từng khung (cửa sổ ẩn hoặc nguồn khung giả khi kiểm thử)
+//   kịch bản → đọc lời tiếng Anh từng cảnh → chia theo lời đọc → Blender dựng khung hình
 //   → ffmpeg ghép hình → trộn lời đọc + nhạc nền (nhạc tự nhỏ đi khi có lời) → MP4.
 // Dùng chung bộ ghép ffmpeg / trộn tiếng của tab «Bản đồ lịch sử» (maphist-service.cjs).
 const fs = require('node:fs/promises');
@@ -125,7 +125,7 @@ function createLifeService({ getSettings = () => ({}), voice = null, ensureAllow
         signal,
         feed: async (stdin, inputSignal) => {
           await renderFrames({
-            timeline, fps: FPS, signal: inputSignal, workers: config.workers, onInfo: info => { windows = Number(info && info.workers) || 0; restarts = Number(info && info.restarts) || 0; if (restarts) say(`Một cửa sổ vẽ bị treo, đã mở lại với ${windows} cửa sổ (lần ${restarts})…`); },
+            timeline, dir: temp, fps: FPS, signal: inputSignal, workers: config.workers, onInfo: info => { windows = Number(info && info.workers) || 0; restarts = Number(info && info.restarts) || 0; if (restarts) say(`Một cửa sổ vẽ bị treo, đã mở lại với ${windows} cửa sổ (lần ${restarts})…`); },
             onFrame: async buffer => {
               if (signal.aborted) return { stop: true };
               await writeChunk(stdin, Buffer.from(buffer));
