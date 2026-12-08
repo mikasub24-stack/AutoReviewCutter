@@ -1,7 +1,7 @@
 name: AutoStudio Windows Upgrade
 on:
   push:
-    branches: [autostudio-windows-layout-ci]
+    branches: [autostudio-windows-layout-ci, autostudio-auto-ui-review]
   workflow_dispatch:
 permissions:
   contents: read
@@ -82,10 +82,10 @@ jobs:
           if (!(Select-String -SimpleMatch 'AppId={{4637A9DB-628F-4B48-9409-E1B4174241BE}' installer.iss)) { throw "Production installer ID changed" }
           New-Item -ItemType Directory -Force dist/AutoStudio | Out-Null
           Copy-Item "$env:WINDIR\System32\where.exe" dist/AutoStudio/AutoStudio.exe
-          & $iscc /Qp "/DAppVer=2.6.5" installer.iss
+          & $iscc /Qp "/DAppVer=2.6.6" installer.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $target = "$env:RUNNER_TEMP\PreviousAutoStudio"
-          $fixture = (Resolve-Path 'dist\AutoStudio_Setup_2.6.5.exe').Path
+          $fixture = (Resolve-Path 'dist\AutoStudio_Setup_2.6.6.exe').Path
           $p = Start-Process -Wait -PassThru -FilePath $fixture -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=`"$target`""
           if ($p.ExitCode -ne 0 -or !(Test-Path "$target\AutoStudio.exe")) { throw "Could not install upgrade fixture" }
           Remove-Item -Recurse -Force dist/AutoStudio

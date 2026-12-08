@@ -204,7 +204,10 @@ def run(out):
                         size=.058,font="Be Vietnam Pro",font_file="@Be Vietnam Pro",start=2.,end=4.)]
             ed.sel=("layers",0);ed.t=1.;ed.frame=img;ed.snap_link=True;ed.refresh()
             app.update()
-            before=ed.caption_photos[0].width()
+            def preview_pixels():
+                pic=ed.caption_photos[0]
+                return app.tk.call(str(pic),"data","-format","png")
+            before=preview_pixels()
             # A pending invalid time edit must never stop an independent font choice.
             ed.fields["end"].set("")
             ed.font_picker.pick("Times New Roman")
@@ -213,7 +216,10 @@ def run(out):
             assert current["font"]=="Times New Roman" and Path(current["font_file"]).is_file()
             assert current["look"]==core.ROUND_WHITE_LOOK and current["end"]==2.
             assert ed.p["layers"][1]["font_file"]==current["font_file"] and ed.p["layers"][1]["end"]==4.
-            assert ed.caption_photos[0].width()!=before
+            # Fonts can have equal measured widths but different glyphs.
+            assert core._wrap_face(current["font_file"],current["font"],24).getname()[0]=="Times New Roman"
+            assert preview_pixels()!=before
+
             capture("AutoStudio-05-Edit-Font-Nen-Trang.png")
             (out/"ui-check.json").write_text(json.dumps({"source":"native Windows Tk","passed":True,
                 "prompt":saved["translation_profile"]["prompt"],"model":saved["translation_profile"]["model"],
