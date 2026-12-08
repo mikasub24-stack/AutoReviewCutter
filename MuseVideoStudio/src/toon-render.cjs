@@ -152,7 +152,9 @@ async function assembleToon({ scenes, dir, name = 'Hoat-hinh', ffmpeg = 'ffmpeg'
     onProgress('Đang ghép MP4…');
     const staging = path.join(temp, 'final.mp4');
     await R.run(t.ffmpeg, ['-hide_banner', '-loglevel', 'error', '-nostdin', '-y', '-f', 'concat', '-safe', '1', '-i', path.join(temp, 'video.txt'), '-i', mixed,
-      '-filter_complex', `[1:a]volume=${num(Math.pow(10, lift / 20))},alimiter=limit=0.9[aout]`,
+      // The limiter's default auto makeup raises the ceiling back to 0 dBFS.
+      // Leave 1.4 dB of sample headroom for AAC overshoot and compensate filter latency.
+      '-filter_complex', `[1:a]volume=${num(Math.pow(10, lift / 20))},alimiter=limit=0.85:level=0:latency=1[aout]`,
       '-map', '0:v', '-map', '[aout]', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-movflags', '+faststart', staging], { signal });
     const result = await R.probe(t.ffprobe, staging);
     if (!result.hasVideo || !result.hasAudio || !(result.duration > 0)) throw Error('Video ghép chưa hợp lệ.');
