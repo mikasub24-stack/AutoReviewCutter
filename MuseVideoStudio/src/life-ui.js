@@ -279,7 +279,7 @@
   }
 
   // ---- xem và sửa truyện
-  let edit = null, preview = null;
+  let edit = null, preview = 0;
   const field = (label, control) => { const l = node('label', 'mapField'); l.append(node('span', '', label), control); return l; };
   function sceneCard(sc, i) {
     const card = node('details', 'mapEra'), head = node('summary', '');
@@ -322,8 +322,7 @@
     try {
       const { script } = Plan.normalizeScript(collect());
       const tl = Plan.compile(script, { style: $('lifeStyle').value });
-      if (!preview) preview = window.lifeDraw.create({ canvas: $('lifePreview') });
-      preview.setTimeline(tl);
+
       const sc = tl.scenes[Math.min(i, tl.scenes.length - 1)];
       if (!sc) throw new Error('Cảnh chưa có lời đọc.');
       let seek = $('lifePreviewTime');
@@ -340,13 +339,23 @@
       seek.dataset.scene = String(i);
       seek.max = String(Math.max(0, dur - 0.05));
       seek.value = String(previousTime ?? (first ? (first.t0 + first.t1) * 0.5 - sc.t0 : Math.min(dur * 0.5, 8)));
-      const redraw = () => {
-        const at = Number(seek.value);
-        preview.drawFrame(sc.t0 + at);
-        status.textContent = `Cảnh ${i + 1} (${sc.place}) · ${at.toFixed(1)} / ${dur.toFixed(1)} s · ${$('lifeStyle').selectedOptions[0].textContent}`;
+      const redraw = async () => {
+        const token=preview=(Number(preview)||0)+1, id=edit.runId, at=Number(seek.value), img=$('lifePreview');
+        status.textContent=`Blender đang dựng cảnh ${i+1} tại ${at.toFixed(1)} giây…`;
+        seek.disabled=true;
+        try {
+          const r=await call('lifeBlenderThumb',{runId:id,preview:true,scene:i,seconds:at,script:collect()});
+          if(token!==preview || edit?.runId!==id)return;
+          if(!r?.image)throw Error('Blender chưa trả ảnh.');
+          const url=URL.createObjectURL(new Blob([r.image],{type:'image/jpeg'}));
+          if(img.dataset.objectUrl)URL.revokeObjectURL(img.dataset.objectUrl);
+          img.src=url;img.dataset.objectUrl=url;
+          status.textContent=`Cảnh ${i + 1} (${sc.place}) · ${at.toFixed(1)} / ${dur.toFixed(1)} giây · Blender`;
+        } catch(e) {if(token===preview)status.textContent='Không dựng được hình xem thử: '+e.message;}
+        finally {if(token===preview)seek.disabled=false;}
       };
-      seek.oninput = redraw;
-      redraw();
+      seek.onchange=redraw;
+      void redraw();
       $('lifePreviewBox').hidden = false;
       $('lifePreviewBox').scrollIntoView({ block: 'nearest' });
     } catch (error) { if ($('lifePreviewTime')) $('lifePreviewTime').remove(); status.textContent = 'Không dựng được hình xem thử: ' + error.message; $('lifePreviewBox').hidden = false; }
@@ -361,6 +370,8 @@
     const r = await call('lifeScript', { runId });
     if (!r || !r.script) { if (r) toast('Chưa có truyện để sửa.'); return; }
     edit = { runId, script: r.script, issues: r.issues || [] };
+    preview=(Number(preview)||0)+1;
+    const image=$('lifePreview');if(image.dataset.objectUrl)URL.revokeObjectURL(image.dataset.objectUrl);image.removeAttribute('src');delete image.dataset.objectUrl;
     $('lifePreviewBox').hidden = true;
     drawEditor();
     $('lifeEditor').showModal();

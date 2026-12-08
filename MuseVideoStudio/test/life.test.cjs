@@ -456,28 +456,31 @@ test('bấm Dừng giữa chừng: báo dừng, ffmpeg kết thúc, thư mục t
 });
 
 // ---------- nối vào ứng dụng ----------
-test('nối vào main.cjs: dùng cùng bộ cửa sổ vẽ nhưng trang và kênh riêng, khóa theo gói, lệnh IPC có trong preload, tab có trong giao diện', () => {
+test('nối vào main.cjs: Blender dựng video và ảnh xem thử riêng cho tab, giữ giới hạn gói và preload', () => {
   const read = f => fs.readFileSync(path.join(__dirname, '../src', f), 'utf8');
   const main = read('main.cjs'), preload = read('preload.cjs'), html = read('index.html'), renderer = read('renderer.js');
-  assert.match(main, /createLifeService\(\{[^}]*ensureAllowed:\(\)=>licenseManager\.requireLongTerm\(\)/);
+  assert.match(main, /createLifeService\(\{[^}]*ensureAllowed:async\(\)=>\{await licenseManager\.requireLongTerm\(\);await findBlender/);
   assert.match(main, /createLifeWriter\(\{[^}]*ensureAllowed:\(\)=>licenseManager\.requireLongTerm\(\)/);
-  assert.match(main, /page:'life-render\.html',preload:'life-render-preload\.cjs',channel:'life:frame',api:'LifeRender',ready:'__lifeRenderReady'/);
+  assert.match(main, /renderFrames:blenderFrames/);
+  assert.match(main, /renderStill:blenderFrames/);
+  assert.doesNotMatch(main, /channel:'life:frame'/);
+  assert.match(main, /mapService=createMapService/);
   assert.match(main, /\.\.\.lifeFeature\.handlers/); assert.match(main, /life:lifeFeature\?\.status\(\)/);
   assert.match(main, /lifeWriter\?\.cancel\(\);lifeService\?\.cancel\(\)/, 'thoát app thì dừng việc đang làm');
   assert.match(main, /lifeFeature\.recover\(\)/);
   const { createLifeFeature } = require('../src/life-main.cjs');
-  const names = ['lifeMake', 'lifeCancel', 'lifeScript', 'lifeSaveScript', 'lifeRender', 'lifeTitles', 'lifeRemove', 'lifeReveal', 'lifeSave', 'lifeThumbSet', 'lifeThumbSave'];
+  const names = ['lifeChooseBlender', 'lifeBlenderThumb', 'lifeMake', 'lifeCancel', 'lifeScript', 'lifeSaveScript', 'lifeRender', 'lifeTitles', 'lifeRemove', 'lifeReveal', 'lifeSave', 'lifeThumbSet', 'lifeThumbSave'];
   const feature = createLifeFeature({ fs: fs.promises, path, getSettings: () => ({}), getVoice: () => null, notify() {}, save: async () => {}, atomic: async () => {}, freeStoryId: async () => 'x', trashSaved: async () => 0, dialog: {}, shell: {}, getMain: () => null, guard: async () => {}, writer: { busy: false, status: () => ({}), cancel() {} }, service: { busy: false, status: () => ({}), cancel() {} } });
   assert.deepEqual(Object.keys(feature.handlers).sort(), names.slice().sort());
   const allowed = /\[('[A-Za-z]+',)*'language'[^\]]*\]\.includes\(name\)/.exec(preload)[0];
   for (const n of names) assert.ok(allowed.includes(`'${n}'`), 'preload cho phép ' + n);
-  for (const id of ['navLife', 'navLifeCount', 'lifePanel', 'lifeRuns', 'lifeCreate', 'lifeTopic', 'lifeEditor', 'lifeScenes', 'lifePreview']) assert.ok(html.includes(`id="${id}"`), 'giao diện có #' + id);
-  for (const f of ['life-plan.js', 'life-draw.js', 'life-places.js', 'life-ui.js']) assert.ok(html.includes(`<script src="${f}">`), 'nạp ' + f);
+  for (const id of ['navLife', 'navLifeCount', 'lifePanel', 'lifeRuns', 'lifeCreate', 'lifeTopic', 'lifeEditor', 'lifeScenes', 'lifePreview', 'lifeBlender']) assert.ok(html.includes(`id="${id}"`), 'giao diện có #' + id);
+  for (const f of ['life-plan.js', 'life-ui.js']) assert.ok(html.includes(`<script src="${f}">`), 'nạp ' + f);
   assert.ok(renderer.includes("'life'") && renderer.includes("['life','lifeUi']") && renderer.includes("$('navLife').onclick=()=>setMode('life')"));
-  assert.ok(fs.existsSync(path.join(__dirname, '../src/life-render.html')) && fs.existsSync(path.join(__dirname, '../src/life-render-preload.cjs')));
-  const page = read('life-render.html');
-  assert.ok(page.includes('life-draw.js') && page.includes('life-places.js') && page.includes('life-render.js') && page.includes('Lora-Italic-Variable.ttf'));
-  assert.ok(fs.existsSync(path.join(__dirname, '../src/assets/maphist/fonts/Lora-Italic-Variable.ttf')), 'font phụ đề có trong app');
+  assert.doesNotMatch(html, /<canvas id="lifePreview"/);
+  assert.doesNotMatch(read('life-ui.js'), /window\.lifeDraw/);
+  assert.match(read('life-blender.cjs'), /--background/);
+  assert.match(read('life-blender.py'), /BLENDER_WORKBENCH/);
 });
 
 test('life-main: lifeMake tạo truyện, mời Muse viết rồi dựng; chặn khi bận / thiếu giọng; lưu, sửa, xóa truyện', async () => {
@@ -510,7 +513,7 @@ test('life-main: lifeMake tạo truyện, mời Muse viết rồi dựng; chặn
   // dựng lại với tùy chọn mới
   await f.handlers.lifeRender({ runId, tempo: 1.2, workers: 3, music: '', style: 'film' });
   for (let i = 0; i < 100 && f.busy; i++) await new Promise(r => setTimeout(r, 20));
-  assert.equal(built[1].config.tempo, 1.2); assert.equal(built[1].config.workers, 3); assert.equal(built[1].config.style, 'film', 'dựng lại đổi được kiểu vẽ');
+  assert.equal(built[1].config.tempo, 1.2); assert.equal(built[1].config.workers, 0, 'Blender không nhận số cửa sổ Canvas cũ'); assert.equal(built[1].config.style, 'film', 'dựng lại đổi được kiểu vẽ');
   await assert.rejects(f.handlers.lifeRender({ runId, music: 'x.txt' }), /mp3/);
   // thiếu giọng / thiếu thư mục lưu
   const noVoice = createLifeFeature({ fs: fs.promises, path, getSettings: () => settings, getVoice: () => ({ status: () => ({ ready: { edge: false } }) }), notify() {}, save: async () => {}, atomic: async () => {}, freeStoryId: async () => 'x', trashSaved: async () => 0, dialog: {}, shell: {}, getMain: () => null, guard: async () => {}, writer, service });

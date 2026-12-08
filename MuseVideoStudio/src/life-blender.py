@@ -478,9 +478,9 @@ def render_all():
         plan=sc.get('shotPlan') or ([{'p':0,'type':'wide','focus':sc['cam']['focus']},{'p':58,'type':'close','focus':sc['cam']['focus']}] if sc['cam']['mode']=='close' else [{'p':0,'type':['wide','medium','two','medium'][i%4],'focus':sc['cam']['focus']}])
         def update(scene,_deps=None):
             global_t=(scene.frame_current-1)/FPS
-            local=max(0.,global_t-sc['t0']); pr=T.get('thumbPhase',min(1.,local/max(.001,dur)));local=pr*dur if 'thumbPhase' in T else local
+            local=max(0.,global_t-sc['t0']); pr=T.get('thumbPhase',min(1.,local/max(.001,dur)));local=pr*T.get('thumbDur',dur) if 'thumbPhase' in T else local
             other={o.id:next((slots[k['at']][:2] for k in reversed(o.keys) if k['f']<=pr),slots[o.keys[0]['at']][:2]) for o in a}
-            points={o.id:o.update(local,pr,dur,slots,other,sc.get('env'),sc) for o in a}
+            points={o.id:o.update(local,pr,T.get('thumbDur',dur),slots,other,sc.get('env'),sc) for o in a}
             animate_drop(action_props,points,pr,dur)
             sh=next((q for q in reversed(plan) if q['p']/100<=pr),plan[0]);mode=sh['type']
             actor=next((o for o in a if o.id==sh.get('focus')),a[0] if a else None)

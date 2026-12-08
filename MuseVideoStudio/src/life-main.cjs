@@ -129,18 +129,21 @@ function createLifeFeature({ fs, path, getSettings, getVoice, notify, save, atom
     },
     lifeBlenderThumb: async data => {
       const id=String(data?.runId||''),meta=runs()[id];
-      if(!meta || !renderStill || service.busy) throw Error('Không thể dựng ảnh bìa lúc này.');
+      if(!meta || !renderStill || service.busy || state.busy || writer.busy) throw Error('Không thể dựng ảnh lúc này.');
       await guard();
-      const raw=await readJson(scriptFile(id));
-      if(!raw) throw Error('Chưa có truyện để dựng ảnh bìa.');
+      const preview=data?.preview===true;
+      const raw=preview ? data.script : await readJson(scriptFile(id));
+      if(!raw) throw Error('Chưa có truyện để dựng ảnh.');
       const {script}=Plan.normalizeScript(raw);
       const timeline=Plan.compile(script,{style:meta.style});
-      const pick=Plan.thumbMoments(timeline,THUMBS)[Math.max(0,Math.min(2,Math.floor(Number(data.index)||0)))];
-      if(!pick || !timeline.scenes[pick.scene])throw Error('Không tìm được cảnh làm ảnh bìa.');
-      const sc=timeline.scenes[pick.scene];
-      const p=Math.max(0,Math.min(.95,(Number(pick.lt)||0)/Math.max(.05,sc.t1-sc.t0)));
+      const pick=preview ? {scene:Math.max(0,Math.min(timeline.scenes.length-1,Math.floor(Number(data.scene)||0))),lt:Number(data.seconds)||0}
+        : Plan.thumbMoments(timeline,THUMBS)[Math.max(0,Math.min(2,Math.floor(Number(data.index)||0)))];
+      if(!pick || !timeline.scenes[pick.scene])throw Error('Không tìm được cảnh để dựng ảnh.');
+      const sc=timeline.scenes[pick.scene], duration=sc.t1-sc.t0;
+      const fraction=Math.max(0,Math.min(.98,(Number(pick.lt)||0)/Math.max(.05,duration)));
+      const staged={...sc,t0:0,t1:1/timeline.fps,captions:[],shotPlan:preview ? sc.shotPlan : [{p:0,type:pick.type||'close',focus:pick.focus}]};
       let jpg;
-      await renderStill({dir:dirOf(id),fps:timeline.fps,timeline:{...timeline,total:1/timeline.fps,thumbPhase:p,scenes:[{...sc,t0:0,t1:1/timeline.fps,captions:[],shotPlan:[{p:0,type:pick.type||'close',focus:pick.focus}]}]},onFrame:(bytes)=>{jpg=bytes;}});
+      await renderStill({dir:dirOf(id),fps:timeline.fps,timeline:{...timeline,W:preview?960:timeline.W,H:preview?540:timeline.H,total:1/timeline.fps,thumbPhase:fraction,thumbDur:duration,scenes:[staged]},onFrame:(bytes)=>{jpg=bytes;}});
       return {image:jpg};
     },
     // Gõ đề tài (hoặc để trống cho Muse tự chọn). auto=true: viết xong dựng luôn; false: chỉ viết truyện để xem và sửa.
