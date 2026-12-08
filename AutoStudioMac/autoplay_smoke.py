@@ -69,7 +69,7 @@ def run(out):
             assert p.ai_model.get()=="gemini-2.5-flash" and p.prompt_name.get()=="Phim hiện đại"
             assert p.export_options()==chosen
             p.export_vars["encoder"].set(core.ENCODERS[1])
-            assert p.export_jobs_picker.cget("state")=="disabled" and p.export_options()["jobs"]==0
+            assert p.export_jobs_picker.instate(("disabled",)) and p.export_options()["jobs"]==0
             p.export_vars["encoder"].set(core.ENCODERS[0])
             p.export_vars["custom_mbps"].set("nan")
             try:p.export_options()
