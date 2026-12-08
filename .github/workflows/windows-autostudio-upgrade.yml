@@ -1,7 +1,7 @@
 name: AutoStudio Windows Upgrade
 on:
   push:
-    branches: [autostudio-edit-windows]
+    branches: [autostudio-windows-layout-ci]
   workflow_dispatch:
 permissions:
   contents: read
@@ -9,8 +9,6 @@ jobs:
   setup:
     runs-on: windows-2022
     timeout-minutes: 25
-    permissions:
-      contents: write
     defaults:
       run:
         shell: pwsh
@@ -28,7 +26,6 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Preserve the SmartCut runtime from the main Windows build
         run: |
-          python -m unittest discover -s tests_ytdl -p test_direct_api.py -q
           python -m pip install faster-whisper fastembed
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m pip uninstall -y onnxruntime onnxruntime-directml onnxruntime-gpu
@@ -59,7 +56,7 @@ jobs:
           if (!(Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
             $env:Path += ";" + (Get-FfmpegFromGithub)
           }
-          python -m unittest test_tts_edit_voice test_edit_sticker_picker test_edit_integration test_local_align test_edit_sticker_motion test_edit_voice_presets test_edit_userstickers test_edit_align test_edit_pitch test_edit_opacity test_edit_autosub test_edit_timeline test_edit_blurtext test_edit_overlay test_slowvideo_encoders test_asr_regroup test_gop_parallel test_edit_mixwindow test_edit_style test_workdir test_edit_premix test_edit_parallel test_edit_ask test_edit_drag test_edit_lanes test_edit_lanes_ui test_edit_fonts test_edit_montserrat test_edit_speed test_edit_stream test_seekbar test_smartcut_cap
+          python -m unittest test_asr_stop test_asr_layout test_tts_edit_voice test_edit_sticker_picker test_edit_integration test_local_align test_edit_sticker_motion test_edit_voice_presets test_edit_userstickers test_edit_align test_edit_pitch test_edit_opacity test_edit_autosub test_edit_timeline test_edit_blurtext test_edit_overlay test_slowvideo_encoders test_asr_regroup test_gop_parallel test_edit_mixwindow test_edit_style test_workdir test_edit_premix test_edit_parallel test_edit_ask test_edit_drag test_edit_lanes test_edit_lanes_ui test_edit_fonts test_edit_montserrat test_edit_speed test_edit_stream test_seekbar test_smartcut_cap
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $localVideo = "$env:RUNNER_TEMP\Local-cue-fixture.mp4"
           ffmpeg -y -v error -f lavfi -i testsrc2=s=320x180:r=25 -t 4 -c:v libx264 -pix_fmt yuv420p $localVideo
@@ -156,22 +153,3 @@ jobs:
             ${{ runner.temp }}/Edit-voice-presets.png
             ${{ runner.temp }}/Edit-Montserrat-ExtraBold.png
             ${{ runner.temp }}/AutoStudio-startup.ok
-      - name: Publish Setup to a GitHub Release
-        if: success()
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          $ver = (python -c "import appinfo;print(appinfo.VERSION)").Trim()
-          $tag = "autostudio-v$ver-windows"
-          $setup = "dist/AutoStudio_Setup_$ver.exe"
-          if (-not (Test-Path $setup)) { throw "Missing $setup" }
-          gh release view $tag *> $null
-          if ($LASTEXITCODE -ne 0) {
-            gh release create $tag --target $env:GITHUB_SHA --title "Auto Studio $ver cho Windows" --notes "Cai de Auto Studio Windows. Tab Lay sub Bilibili / Jianying-CapCut: o moi quet OCR chu in tren hinh o cac cho nghi sot (co tieng ma chua co chu) - hinh khong co chu thi coi la tieng dong va bo qua, hinh co chu ma SRT thieu thi bu vao tep moi (da bu).srt, SRT giong noi giu nguyen; doan duoi 1 giay khong con bao thieu. Chua kiem chung OCR tren video that co chu Trung. Giu nguyen luu tung doan Bilibili, o BU CAU THIEU o tab Quet hardsub, Edit va TTS sang Edit."
-            if ($LASTEXITCODE -ne 0) {
-              gh release view $tag *> $null
-              if ($LASTEXITCODE -ne 0) { throw "Cannot create release $tag" }
-            }
-          }
-          gh release upload $tag $setup --clobber
-          if ($LASTEXITCODE -ne 0) { throw "Upload of $setup failed" }

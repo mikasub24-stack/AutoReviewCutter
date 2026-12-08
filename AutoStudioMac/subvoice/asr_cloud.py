@@ -522,18 +522,8 @@ class CapCut:
 # =============================================================== Bilibili (Bijian / 必剪)
 BC_API = "https://member.bilibili.com/x/bcut/rubick-interface"
 BC_MODEL = 7
-BC_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
-BC_HEAD = {"User-Agent": BC_UA, "Cache-Control": "no-cache"}        # thieu 2 dong nay thi may chu tra 412 (bao cao cua nhung nguoi dung cong cu tuong tu)
-BC_PROFILES = (                                                        # bi 412 (chong quet tu dong cua Bilibili) thi doi sang kieu tieu de khac o lan thu lai
-    BC_HEAD,
-    {"User-Agent": "Bilibili/1.0.0 (https://www.bilibili.com)"},          # giong thu vien bcut-asr. KHONG dat Content-Type o day: noi dung dang form / json do requests tu gan dung kieu (dat sai -> Bilibili tra code -400)
-    {"User-Agent": BC_UA, "Accept": "application/json, text/plain, */*", "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8", "Referer": "https://member.bilibili.com/",
-     "Origin": "https://member.bilibili.com", "Cache-Control": "no-cache"},
-)
-BC_CODE_TRIES = 4                                                      # ma loi trong JSON kieu «yeu cau loi / bi chan» (HTTP 200 nhung code khac 0): thu toi da bay nhieu lan, cho 3 6 12 giay
-BC_RETRY_CODES = (-400, -352, -412, -429, -509, -799)
-BC_COOLDOWNS = (60.0, 120.0, 240.0, 480.0, 900.0, 900.0, 900.0)       # bi chan het cach thu: nghi 1 / 2 / 4 / 8 / 15 / 15 / 15 phut (tong ~1 gio) roi hoi lai; bam Dung la dung ngay
-BC_TRIES = 6                                                           # so lan thu moi buoc khi bi chan (412 / 429); cho 4 8 16 32 45 giay giua cac lan
+BC_HEAD = {"User-Agent": "AutoStudio", "Accept": "application/json"}
+BC_BLOCK_CODES = (-352, -412, -429, -509, -799)
 BC_GAP = 1.0                                                           # giay toi thieu giua hai yeu cau toi Bilibili (ca tien trinh): hoi qua day de bi chan
 BC_POLL = (6.0, 8.0, 10.0, 12.0, 15.0)                                 # khoang cach (giay) giua cac lan hoi ket qua cua MOT tac vu; lan sau nua giu 15 (+- 20% ngau nhien)
 BC_QUOTA = 1500809                                                     # ma loi cua Bijian khi tai khoan dang nhap het luot nhan dang mien phi
@@ -582,30 +572,20 @@ _bc_last = [0.0]
 
 
 _bc_ban_lock = threading.Lock()
-_bc_ban = [0.0, None]                                                  # [thoi diem het chan chung (time.time), ma luong dat ra]: 1 luong bi chan thi cac luong khac cung nghi (dang gui them la keo dai lenh chan)
+_bc_ban = [None]                                                  # [thoi diem het chan chung (time.time), ma luong dat ra]: 1 luong bi chan thi cac luong khac cung nghi (dang gui them la keo dai lenh chan)
 
 
-def _bc_set_ban(sec):
-    """Mot luong vua bi Bilibili chan va di nghi `sec` giay: bao cho moi luong khac cung ngung gui yeu cau toi Bilibili den het luc do."""
+def _bc_stop(message):
     with _bc_ban_lock:
-        _bc_ban[0] = max(_bc_ban[0], time.time() + sec)
-        _bc_ban[1] = threading.get_ident()
+        _bc_ban[0] = message
+    raise BiliBlocked(message)
 
 
-def _bc_wait_ban(cancel, note=None):
-    """Luong KHAC dang nghi vi bi chan -> cho den het luc do (tung buoc 5 giay, bao con bao lau, bam Dung la dung ngay). Luong da dat lenh chan thi tu nghi theo kich ban cua no, khong cho o day."""
+def _bc_check():
     with _bc_ban_lock:
-        until, owner = _bc_ban
-    left = until - time.time()
-    if owner == threading.get_ident() or left <= 0:
-        return
-    waited = 0.0
-    while waited < left:
-        if note:
-            note(int(left - waited))
-        step = min(5.0, left - waited)
-        _sleep(step, cancel)
-        waited += step
+        message = _bc_ban[0]
+    if message:
+        raise BiliBlocked(message)
 
 
 def _bc_pace(cancel):
@@ -662,10 +642,7 @@ class Bilibili:
     def __init__(self, cancel=lambda: False, session=None, cookies=None, **_):
         self.cancel = cancel
         self.http = _Http("Bilibili", cancel, session)
-        self.prof = 0                                    # kieu tieu de dang dung (chi so trong BC_PROFILES): nho kieu da qua duoc de cac yeu cau sau dung luon
-        self.cookies = list(cookies or [])               # cookie dang nhap (tu tab Tai), tuy chon: giong ung dung Bijian chinh thuc, de bot bi chan 412
-        self.note = lambda s: None                       # ghi 1 dong vao nhat ky cua nguoi dung (noi goi dat); dung cho thong bao hiem: bat dau nghi vi bi chan, bo cookie vi het luot
-        self._prog = lambda p, t: None                   # tien do cua lan transcribe dang chay (de hien «dang cho» ca khi luong khac gay ra lenh chan)
+        self.cookies = list(cookies or [])
         self._set_cookies()
 
     def _set_cookies(self):
@@ -678,99 +655,37 @@ class Bilibili:
         for n, v in self.cookies:
             jar.set(n, v, domain=BC_COOKIE_HOST, path="/")
 
-    def _drop_cookies(self):
-        """Cookie het han / bi tu choi (code -101 «chua dang nhap») -> bo di va chay tiep nhu khong co cookie."""
-        jar = getattr(self.http.s, "cookies", None)
-        for n, _ in self.cookies:
-            try:
-                jar.clear(BC_COOKIE_HOST, "/", n)
-            except (KeyError, AttributeError):
-                pass
-        self.cookies = []
-
     def _call(self, method, url, what, **kw):
-        """Goi Bilibili: giu nhip; bi chan (412 / 429) thi cho lau dan va doi kieu tieu de roi thu lai, het BC_TRIES lan moi bao loi."""
-        k = 0
-        while True:
-            _bc_wait_ban(self.cancel, lambda left: self._prog(8, "Bilibili đang chặn (luồng khác phát hiện) — chờ %d giây rồi gửi tiếp…" % left))
-            _bc_pace(self.cancel)
-            idx = (self.prof + k) % len(BC_PROFILES)
-            try:
-                r = self.http.call(method, url, what, headers=BC_PROFILES[idx], **kw)
-                self.prof = idx
-                return r
-            except HttpFail as e:
-                if e.status not in (412, 429):
-                    raise
-                k += 1
-                if k >= BC_TRIES:
-                    raise BiliBlocked("Bilibili đang CHẶN yêu cầu (HTTP %s — chống quét tự động) ở bước «%s», đã thử %d lần với %d kiểu tiêu đề. "
-                                "Đợi vài phút rồi chạy lại, hoặc đổi mạng / bật tắt VPN. (%s)" % (e.status, what, k, len(BC_PROFILES), str(e)[:120]))
-                _sleep(min(45.0, 4.0 * 2 ** (k - 1)), self.cancel)
+        _bc_check()
+        _bc_pace(self.cancel)
+        _bc_check()
+        try:
+            return self.http.call(method, url, what, tries=1, headers=BC_HEAD, **kw)
+        except HttpFail as e:
+            if e.status in (403, 412, 429):
+                _bc_stop("Bilibili từ chối yêu cầu (HTTP %s) ở bước «%s». Đã dừng gửi; các đoạn đã lưu vẫn được giữ." % (e.status, what))
+            raise
 
     def _api(self, method, path, what, **kw):
-        k = 0
-        while True:
-            r = self._call(method, BC_API + path, what, **kw)
-            try:
-                j = r.json()
-            except ValueError:
-                raise Fatal("Bilibili — bước «%s»: máy chủ không trả JSON: %s" % (what, (r.text or "")[:140].replace("\n", " ")))
-            code = j.get("code", 0) if isinstance(j, dict) else None
-            if code == 0:
-                break
-            msg = str((j or {}).get("message", ""))[:140] if isinstance(j, dict) else ""
-            if code == -101 and self.cookies:                       # cookie het han / khong dung -> bo cookie, thu lai nhu nguoi chua dang nhap (khong tinh la mot lan thu)
-                self._drop_cookies()
-                continue
-            if code == BC_QUOTA:
-                raise BiliQuota("Bilibili báo tài khoản đăng nhập đã HẾT LƯỢT nhận dạng miễn phí (code %s, bước «%s»). Đây không phải bị chặn: đợi không hết ngay được. "
-                                "Bỏ tick cookie để chạy không đăng nhập, hoặc đổi sang tài khoản khác." % (code, what))
-            if code in BC_RETRY_CODES and k + 1 < BC_CODE_TRIES:       # hay gap khi Bilibili tam chan / han che toc do: cho roi thu lai bang kieu tieu de khac
-                k += 1
-                self.prof = (self.prof + 1) % len(BC_PROFILES)
-                _sleep(min(30.0, 3.0 * 2 ** (k - 1)), self.cancel)
-                continue
-            if code in BC_RETRY_CODES:
-                raise (Fatal if code == -400 else BiliBlocked)("Bilibili báo lỗi ở bước «%s»: code %s %s — đã thử %d lần. Thường do Bilibili tạm chặn / hạn chế tốc độ; đợi vài phút rồi chạy lại "
-                            "hoặc đổi mạng / bật tắt VPN." % (what, code, msg, k + 1))
-            raise Fatal("Bilibili báo lỗi ở bước «%s»: code %s %s" % (what, code if isinstance(j, dict) else "?", msg))
+        r = self._call(method, BC_API + path, what, **kw)
+        try:
+            j = r.json()
+        except ValueError:
+            raise Fatal("Bilibili — bước «%s»: máy chủ không trả JSON." % what)
+        code = j.get("code", 0) if isinstance(j, dict) else None
+        if code in BC_BLOCK_CODES or code in (BC_QUOTA, -101):
+            _bc_stop("Bilibili từ chối yêu cầu (mã %s) ở bước «%s». Đã dừng gửi; các đoạn đã lưu vẫn được giữ." % (code, what))
+        if code != 0:
+            msg = str(j.get("message", ""))[:140] if isinstance(j, dict) else ""
+            raise Fatal("Bilibili báo lỗi ở bước «%s»: code %s %s" % (what, code, msg))
         d = j.get("data")
         if not isinstance(d, dict):
-            raise Fatal("Bilibili — bước «%s» không trả dữ liệu: %s" % (what, str(j)[:160]))
+            raise Fatal("Bilibili — bước «%s» không trả dữ liệu." % what)
         return d
 
     def transcribe(self, path, progress=lambda p, t: None, timeout=420.0, **kw):
-        """-> [dict(start_ms, end_ms, text)] theo thoi gian TRONG tep am thanh. Bilibili chan / han che toc do thi nghi (BC_COOLDOWNS, tong ~1 gio) roi lam lai chinh doan nay,
-        de video dai (nhieu gio) khong bi bo do chi vi bi chan; trong luc nghi cac luong khac cung ngung gui. Het luot mien phi cua tai khoan dang nhap (1500809) thi bo cookie, gui lai khong dang nhap."""
-        self._prog = progress
-        tid = None                                                         # ma tac vu: giu lai neu bi chan o buoc lay ket qua -> chi hoi lai sau khi nghi, KHONG tai am thanh len lai (tac vu van con ben Bilibili)
-        n = 0
-        while True:
-            try:
-                if tid is None:
-                    tid = self._submit(path, progress)
-                return self._poll(tid, progress, timeout)
-            except BiliQuota:
-                if not self.cookies:
-                    raise
-                self._drop_cookies()                                       # tac vu (neu co) thuoc tai khoan da het luot -> lam lai tu dau, khong dang nhap
-                tid = None
-                self.note("⚠ Tài khoản Bilibili trong cookie đã hết lượt nhận dạng miễn phí (code %s) — bỏ cookie, chạy tiếp không đăng nhập." % BC_QUOTA)
-            except BiliBlocked:
-                if n >= len(BC_COOLDOWNS):
-                    raise
-                wait = BC_COOLDOWNS[n]
-                n += 1
-                _bc_set_ban(wait)                                          # bao cac luong khac cung nghi
-                what = "hỏi lại kết quả" if tid else "thử lại đoạn này"
-                self.note("⏸ Bilibili đang chặn — nghỉ %s rồi %s (lần %d/%d). Các đoạn đã xong được giữ lại, bấm Dừng lúc nào cũng được." % (_fmt_wait(wait), what, n, len(BC_COOLDOWNS)))
-                waited = 0.0
-                while waited < wait:                                       # nghi tung buoc 5 giay: hien thoi gian con lai va bam Dung la dung ngay
-                    progress(8, "Bilibili đang chặn — nghỉ %s rồi %s (lần %d/%d)…" % (_fmt_wait(wait - waited), what, n, len(BC_COOLDOWNS)))
-                    step = min(5.0, wait - waited)
-                    _sleep(step, self.cancel)
-                    waited += step
+        _bc_check()
+        return self._poll(self._submit(path, progress), progress, timeout)
 
     def _submit(self, path, progress):
         """Tai am thanh len + tao tac vu nhan dang -> ma tac vu."""
@@ -787,7 +702,8 @@ class Bilibili:
         etags = []
         for i, u in enumerate(urls):
             progress(12 + int(25 * i / len(urls)), "tải âm thanh lên Bilibili (%d/%d)…" % (i + 1, len(urls)))
-            r = self.http.call("PUT", u, "tải phần %d/%d" % (i + 1, len(urls)), timeout=(15, 180), data=data[i * per:(i + 1) * per])      # kho luu tru (khong phai may chu Bilibili chinh): khong can giu nhip
+            _bc_check()
+            r = self.http.call("PUT", u, "tải phần %d/%d" % (i + 1, len(urls)), tries=1, timeout=(15, 180), data=data[i * per:(i + 1) * per])      # kho luu tru (khong phai may chu Bilibili chinh): khong can giu nhip
             et = r.headers.get("Etag") or r.headers.get("ETag")
             if not et:
                 raise Fatal("Bilibili — phần %d tải lên không trả Etag." % (i + 1))
@@ -1093,7 +1009,7 @@ def transcribe_video(video, opts=None, log=lambda s: None, progress=lambda pct, 
         cache = ChunkCache(o["cache_dir"], video, server=o["server"], language=o.get("language") if o["server"] == "capcut" else "")
     if o["server"] == "bilibili":
         with _bc_ban_lock:
-            _bc_ban[0], _bc_ban[1] = 0.0, None                   # lan chay moi: bo lenh nghi chung con sot lai tu lan truoc
+            _bc_ban[0] = None                   # lan chay moi: bo lenh nghi chung con sot lai tu lan truoc
     tmp = tempfile.mkdtemp(prefix="asr_")
     try:
         # ---- am thanh: tach 1 LAN ra tep wav, moi buoc sau doc tep nay (nhanh hon giai ma lai ca video nhieu lan)
@@ -1201,7 +1117,7 @@ def transcribe_video(video, opts=None, log=lambda s: None, progress=lambda pct, 
                     srv = server_for(key)
                     try:
                         res = gated(srv, f, prog, 150.0 + 0.3 * (b - a))
-                    except Cancelled:
+                    except (Cancelled, BiliBlocked):
                         raise
                     except Fatal as e:
                         errs.append("%s: %s" % (srv.name, e))

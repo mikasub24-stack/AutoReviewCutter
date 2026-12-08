@@ -992,7 +992,10 @@ class App(tk.Tk):
     def _wheel(self, e):
         if self.tab != "tts":
             v = self.views.get(self.tab)                                  # tab nap tu goi ngoai: trang tu xu ly lan chuot (neu co on_wheel)
-            f = getattr(v.page, "on_wheel", None) if v is not None and v.page is not None else None
+            pg = v.page if v is not None else None
+            if pg is None and self.sub is not None:
+                pg = self.sub.pages.get(self.tab)  # SubVoice pages live in suite.Host, not PluginView.
+            f = getattr(pg, "on_wheel", None)
             if f:
                 f(e)
             return
