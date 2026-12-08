@@ -36,6 +36,24 @@ class TargetedFill(unittest.TestCase):
             self.assertEqual(fill.call_args.args[2]["suspect_gaps"],[[14.32,16.05]])
             self.assertEqual(fill.call_args.args[2]["subtitle_rate"],.85)
 
+    def test_ocr_review_is_advisory_and_keeps_the_written_input_for_translation(self):
+        self.saved.write_text(json.dumps({"checked":True,"gaps":[[14,16]]}),encoding="utf-8")
+        before=self.srt.read_bytes()
+        merged=self.job.folder/"goc (đã bù).srt"
+        merged.write_bytes(before)
+        with patch.object(hardfill,"fill_missing",return_value=dict(
+                srt=str(merged), filled=0, review=1,
+                review_items=[{"kind":"chữ khác","start":10,"end":10.1}])):
+            self.assertEqual(self.stages.fill(self.job,self.srt,self.cancel),str(merged))
+        self.assertEqual(merged.read_bytes(),before)
+        self.assertEqual(self.srt.read_bytes(),before)
+
+    def test_real_ocr_failure_is_not_silently_ignored(self):
+        self.saved.write_text(json.dumps({"checked":True,"gaps":[[14,16]]}),encoding="utf-8")
+        with patch.object(hardfill,"fill_missing",side_effect=RuntimeError("OCR failed")):
+            with self.assertRaisesRegex(RuntimeError,"OCR failed"):
+                self.stages.fill(self.job,self.srt,self.cancel)
+
     def test_bilibili_reuses_provider_without_switching_or_storing_credentials(self):
         self.job.state["preset"]["method"]="bilibili"
         with patch.object(asr_cloud,"transcribe_video",return_value=dict(
