@@ -996,9 +996,12 @@ class App(tk.Tk):
     def _wheel(self, e):
         if self.tab != "tts":
             v = self.views.get(self.tab)                                  # tab nap tu goi ngoai: trang tu xu ly lan chuot (neu co on_wheel)
-            f = getattr(v.page, "on_wheel", None) if v is not None and v.page is not None else None
-            if f:
-                f(e)
+            page = v.page if v is not None else None
+            if page is None and self.sub is not None and self.tab in ("asr", "asrcc", "asrbili", "extract"):
+                page = self.sub.pages.get(self.tab)
+            handler = getattr(page, "on_wheel", None)
+            if handler:
+                handler(e)
             return
         if theme.owns_wheel(self, e):                                 # dang tren o chon giong / danh sach / o chu: chi no cuon, khong cuon ca trang
             return

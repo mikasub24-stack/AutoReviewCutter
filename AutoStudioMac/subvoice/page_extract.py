@@ -12,6 +12,7 @@ import gender as GD
 from . import ffmpeg_dl as fd
 from . import asr_cloud as A, slowvideo as SV, srtio, store, videoinfo as VI
 from .ui import *
+from theme import VScroll, owns_wheel
 
 VIDEO_TYPES = [("Video", "*.mp4 *.mkv *.avi *.mov *.flv *.webm *.ts *.m4v *.wmv *.mpg *.mpeg *.rmvb *.m2ts"), ("Tất cả", "*.*")]
 QUALITY = [("Kỹ — 10 khung/giây (khuyên dùng)", 10.0), ("Rất kỹ — 15 khung/giây (chậm hơn, bắt cả chữ hiện rất ngắn)", 15.0), ("Nhanh — 5 khung/giây", 5.0)]
@@ -46,6 +47,13 @@ def fps_label(v):
     return "%g khung/giây" % v
 
 
+class _OptionsScroll(VScroll):
+    # Keep the gutter stable: adding/removing it can change wrapping and make
+    # the scrollbar oscillate exactly at the fit threshold.
+    def _on_scroll(self, first, last):
+        self.sb.set(first, last)
+
+
 class ExtractPage(Page):
     """Khung chung. Lop con dat MODE ('ocr' | 'voice'), CFG (khoa cau hinh), key, title."""
     key, title = "extract", "Quét hardsub (OCR)"
@@ -78,19 +86,37 @@ class ExtractPage(Page):
         self._asr_ok = bool(c.get("asr_ok", False))                # da dong y gui am thanh len may chu ByteDance
 
         voice = self.MODE == "voice"
-        tk.Label(self, text=("Lấy phụ đề từ video bằng %s" % self.SERVER_NAME) if voice else "Quét hardsub — lấy chữ in sẵn trên hình", bg=BG, fg=TEXT, font=FONTH).pack(anchor="w", padx=22, pady=(16, 2))
-        lbl(self, ("NGHE GIỌNG NÓI của video bằng máy chủ nhận dạng của %s, rồi lưu thành .srt NGAY CẠNH video, tên trùng tên video gốc. "
+        footer = tk.Frame(self, bg=BG)
+        footer.pack(side="bottom", fill="x", padx=22)
+        self._options_scroll = _OptionsScroll(self, bg=BG)
+        self._options_scroll.pack(fill="both", expand=True)
+        options = self._options_scroll.body
+        tk.Label(options, text=("Lấy phụ đề từ video bằng %s" % self.SERVER_NAME) if voice else "Quét hardsub — lấy chữ in sẵn trên hình", bg=BG, fg=TEXT, font=FONTH).pack(anchor="w", padx=22, pady=(16, 2))
+        intro = lbl(options, ("NGHE GIỌNG NÓI của video bằng máy chủ nhận dạng của %s, rồi lưu thành .srt NGAY CẠNH video, tên trùng tên video gốc. "
                    "Tab này CHỈ dùng máy chủ %s (không tự chuyển sang máy chủ khác). "
                    "Muốn lấy chữ in trên hình thì dùng tab «Quét hardsub (OCR)». Dịch thì sang tab «Dịch phụ đề SRT».") % (self.SERVER_NAME, self.SERVER_NAME) if voice else
             ("Quét chữ CỨNG (in sẵn trên hình) bằng OCR chạy ngay trên máy — không gửi gì đi đâu — rồi lưu thành .srt NGAY CẠNH video, tên trùng tên video gốc. "
              "Muốn lấy theo giọng nói thì dùng tab «Lấy sub Jianying», «Lấy sub CapCut» hoặc «Lấy sub Bilibili». Dịch thì sang tab «Dịch phụ đề SRT»."), MUTED, FONTS,
-            wraplength=900, justify="left").pack(anchor="w", padx=22, pady=(0, 6))
-        body = tk.Frame(self, bg=BG)
+            wraplength=900, anchor="w", justify="left")
+        intro.pack(fill="x", padx=22, pady=(0, 6))
+        self._wrap_labels(options, (intro, 44))
+        body = tk.Frame(options, bg=BG)
         body.pack(fill="both", expand=True, padx=22)
         left = tk.Frame(body, bg=BG)
-        left.pack(side="left", fill="both", expand=True)
+        left.grid(row=0, column=0, sticky="new")
         right = tk.Frame(body, bg=BG)
-        right.pack(side="left", fill="y", padx=(12, 0))
+        right.grid(row=1, column=0, sticky="new")
+        body.columnconfigure(0, weight=1, uniform="extract")
+        self._side_by_side = False
+
+        def flow(event):
+            # A narrow window is easier to use with stacked controls.
+            wide = event.width >= (940 if voice else 1260)
+            if wide != self._side_by_side:
+                self._side_by_side = wide
+                body.columnconfigure(1, weight=int(wide), uniform="extract" if wide else "")
+                right.grid_configure(row=0 if wide else 1, column=int(wide), padx=(12, 0) if wide else 0)
+        body.bind("<Configure>", flow)
 
         # ---- 1) video
         s = section(left, "1. Chọn video", fill="both", expand=True)
@@ -104,8 +130,8 @@ class ExtractPage(Page):
         self.tree = ttk.Treeview(tf, columns=("status",), height=6, selectmode="extended")
         self.tree.heading("#0", text="Video")
         self.tree.heading("status", text="Trạng thái")
-        self.tree.column("#0", width=300, stretch=True)
-        self.tree.column("status", width=250, stretch=False)
+        self.tree.column("#0", width=210, minwidth=105, stretch=True)
+        self.tree.column("status", width=185, minwidth=95, stretch=True)
         sb = ttk.Scrollbar(tf, orient="vertical", command=self.tree.yview)
         self.tree.configure(yscrollcommand=sb.set)
         self.tree.pack(side="left", fill="both", expand=True)
@@ -115,6 +141,7 @@ class ExtractPage(Page):
         self.lb_where.pack(anchor="w", pady=(6, 0))
         self.lb_soft = lbl(s, "", MUTED, FONTS, anchor="w", justify="left", wraplength=520)
         self.lb_soft.pack(anchor="w", pady=(4, 0))
+        self._wrap_labels(s, (self.lb_where, 0), (self.lb_soft, 0))
         self.btn_soft = mkbtn(s, "Tách phụ đề có sẵn trong file (nhanh, chính xác 100%)", self.extract_soft, padx=10, pady=3, font=FONTS)
 
         # ---- 2) cach lay
@@ -130,8 +157,10 @@ class ExtractPage(Page):
         lbl(r, dict(A.SERVERS).get(self.SERVER, ""), GREEN, FONTB).pack(side="left", padx=(6, 12))
         self.v_lang = tk.StringVar(value=dict(A.LANGS).get(c.get("language"), A.LANGS[0][1]))
         if self.SERVER == "capcut":
-            lbl(r, "Ngôn ngữ trong video:", MUTED).pack(side="left")
-            combo(r, self.v_lang, [v for _, v in A.LANGS], width=20).pack(side="left", padx=6)
+            language_row = tk.Frame(fv, bg=PANEL)
+            language_row.pack(fill="x", pady=(4, 0))
+            lbl(language_row, "Ngôn ngữ trong video:", MUTED).pack(side="left")
+            combo(language_row, self.v_lang, [v for _, v in A.LANGS], width=20).pack(side="left", padx=6)
         else:
             lbl(r, "%s tự nhận ngôn ngữ" % self.SERVER_NAME, MUTED, FONTS).pack(side="left")
         self.v_clean = tk.BooleanVar(value=bool(c.get("clean", True)))
@@ -139,12 +168,14 @@ class ExtractPage(Page):
         self.v_gap = tk.BooleanVar(value=bool(c.get("gap", True)))
         self.v_deep = tk.BooleanVar(value=bool(c.get("deep", True)))
         self.v_deepl = tk.BooleanVar(value=bool(c.get("deep_long", False)))
-        check(fv, "Làm sạch âm thanh trước khi gửi (kéo giọng nhỏ lên, giảm ồn nền) — khuyên dùng", self.v_clean).pack(anchor="w", pady=(6, 0))
-        check(fv, "Quét thêm lượt 2: cả video bằng đoạn ngắn + lọc âm khác (bắt câu lượt 1 bỏ sót; lâu gần gấp đôi) — khuyên dùng", self.v_deep).pack(anchor="w")
-        check(fv, "Video dài trên 1 giờ vẫn quét lượt 2 (mặc định bỏ để nhanh gấp đôi; chỗ sót vẫn được đối chiếu + nghe lại ở dưới)", self.v_deepl).pack(anchor="w", padx=(22, 0))
-        check(fv, "Đối chiếu tiếng thoại, NGHE LẠI NHIỀU LƯỢT (3 kiểu âm thanh) chỗ có tiếng mà chưa có chữ — khuyên dùng, để không sót", self.v_gap).pack(anchor="w")
-        lbl(fv, "Âm thanh của video được gửi lên máy chủ của %s (%s): đừng dùng cho video bí mật. " % (self.COMPANY, self.SERVER_NAME) + ("CapCut dùng ngôn ngữ chọn ở trên. " if self.SERVER == "capcut" else "%s tự nhận ngôn ngữ. " % self.SERVER_NAME) +
-                "Video dài được chia đoạn ~15 phút tự động; lượt 2 chia lại thành đoạn ~4 phút.", MUTED, FONTS, anchor="w", justify="left", wraplength=520).pack(anchor="w", pady=(4, 0))
+        self._option(fv, "Làm sạch âm thanh trước khi gửi", self.v_clean, "Tăng giọng nhỏ, giảm tiếng ồn nền.")
+        self._option(fv, "Quét thêm lượt 2", self.v_deep, "Dò cả video bằng đoạn ngắn và lọc âm khác. Thời gian có thể gần gấp đôi.")
+        self._option(fv, "Vẫn quét lượt 2 với video trên 1 giờ", self.v_deepl, "Mặc định tắt để nhanh hơn.", indent=18)
+        self._option(fv, "Nghe lại các đoạn nghi thiếu câu", self.v_gap, "Đối chiếu tiếng thoại và thử 3 cách lọc âm.")
+        privacy = lbl(fv, "Âm thanh được gửi đến %s (%s). Không dùng cho video bí mật. Video dài tự chia đoạn ~15 phút; lượt 2 dùng đoạn ~4 phút." %
+                      (self.COMPANY, self.SERVER_NAME), MUTED, FONTS, anchor="w", justify="left", wraplength=520)
+        privacy.pack(anchor="w", pady=(4, 0))
+        self._wrap_labels(fv, (privacy, 0))
 
         # -- tuy chon che do OCR
         fo = self.f_ocr = tk.Frame(o, bg=PANEL)
@@ -152,9 +183,10 @@ class ExtractPage(Page):
         r = tk.Frame(fo, bg=PANEL)
         r.pack(fill="x", pady=(8, 0))
         lbl(r, "Độ kỹ (khung/giây):", MUTED).pack(side="left")
-        combo(r, self.v_q, [q[0] for q in QUALITY], state="normal", width=52).pack(side="left", padx=8)   # gõ số tùy ý hoặc chọn mức có sẵn
+        combo(r, self.v_q, [q[0] for q in QUALITY], state="normal", width=34).pack(side="left", padx=8)   # gõ số tùy ý hoặc chọn mức có sẵn
         self.lb_fps = lbl(fo, "", MUTED, FONTS, anchor="w", justify="left", wraplength=520)
         self.lb_fps.pack(anchor="w", pady=(2, 0))
+        self._wrap_labels(fo, (self.lb_fps, 0))
         self.v_q.trace_add("write", lambda *a: self._fps_hint())
         self._fps_hint()
         self.v_cov = tk.BooleanVar(value=bool(c.get("cov", True)))
@@ -162,24 +194,20 @@ class ExtractPage(Page):
         self.v_nooutline = tk.BooleanVar(value=bool(c.get("nooutline", False)))
         self.v_thorough = tk.BooleanVar(value=bool(c.get("thorough", False)))
         self.v_hw = tk.BooleanVar(value=bool(c.get("hw", False)))
-        check(fo, "Đối chiếu với tiếng thoại, quét lại kỹ chỗ có tiếng mà chưa thấy chữ  (khuyên dùng — để không sót)", self.v_cov).pack(anchor="w", pady=(6, 0))
-        check(fo, "Chỉ giữ dòng có chữ Hán (bỏ dòng pinyin / tiếng Anh nếu video có 2 thứ tiếng)", self.v_cjk).pack(anchor="w")
-        check(fo, "Chữ sub KHÔNG có viền đen (mặc định chữ sáng có viền tối — tự thử lại nếu không thấy gì)", self.v_nooutline).pack(anchor="w")
-        check(fo, "Đọc kỹ: mỗi dòng chữ OCR 3 khung rồi bỏ phiếu (chậm hơn ~2–3 lần; mặc định chỉ đọc thêm khi chữ mờ / khó)", self.v_thorough).pack(anchor="w")
-        check(fo, "Thử giải mã video bằng card đồ họa (có thể nhanh hơn; không được thì tự quay về CPU)", self.v_hw).pack(anchor="w")
-        r = tk.Frame(fo, bg=PANEL)
-        r.pack(fill="x", pady=(6, 0))
-        self.btn_ocr = mkbtn(r, "🧪 Kiểm tra OCR trên máy này", self.test_ocr, padx=10, pady=3, font=FONTS)
-        self.btn_ocr.pack(side="left")
-        lbl(r, "Vẽ chữ Hán/Latin thử rồi đọc lại — biết ngay thư viện nhận dạng chữ có chạy được không.", MUTED, FONTS).pack(side="left", padx=8)
+        self._option(fo, "Quét lại đoạn nghi thiếu chữ", self.v_cov, "Đối chiếu với tiếng thoại để tìm chỗ có tiếng mà chưa có chữ.")
+        self._option(fo, "Chỉ giữ dòng có chữ Hán", self.v_cjk, "Bỏ dòng pinyin hoặc tiếng Anh.")
+        self._option(fo, "Chữ phụ đề không có viền đen", self.v_nooutline)
+        self._option(fo, "Đọc kỹ: OCR 3 khung mỗi dòng", self.v_thorough, "Chậm hơn khoảng 2–3 lần; mặc định chỉ đọc thêm khi chữ mờ hoặc khó nhận dạng.")
+        self._option(fo, "Thử giải mã video bằng card đồ họa", self.v_hw, "Tự quay về CPU nếu không hỗ trợ.")
+        self.btn_ocr = mkbtn(fo, "🧪 Kiểm tra OCR trên máy này", self.test_ocr, padx=10, pady=3, font=FONTS)
+        self.btn_ocr.pack(anchor="w", pady=(6, 0))
+        self.v_gender = tk.BooleanVar(value=bool(c.get("gender", False)))
         self._mode_ui()
+        self._option(o, "Gắn thẻ [Nam] / [Nữ] theo giọng gốc", self.v_gender,
+                     "Các câu không chắc được ghi vào tệp «….nam-nu.txt» để nghe lại.")
 
         # ---- 3) chay
-        g = section(left, "3. Lấy phụ đề")
-        self.v_gender = tk.BooleanVar(value=bool(c.get("gender", False)))
-        check(g, "Gắn thẻ [Nam] / [Nữ] đầu mỗi dòng theo GIỌNG GỐC (để Lồng tiếng hai người dùng; có bước dịch vẫn giữ thẻ)", self.v_gender).pack(anchor="w")
-        lbl(g, "Đo cao độ giọng của từng dòng trong video rồi gắn thẻ; dòng nào không chắc (giọng ở giữa, nhạc to, dòng quá ngắn) được ghi vào tệp «….nam-nu.txt» để bạn nghe lại và sửa.",
-            MUTED, FONTS, anchor="w", justify="left", wraplength=520).pack(anchor="w", padx=(22, 0), pady=(0, 6))
+        g = section(footer, "3. Lấy phụ đề")
         r = tk.Frame(g, bg=PANEL)
         r.pack(fill="x")
         self.btn_go = mkbtn(r, "▶  Lấy phụ đề", self.start, bg=ACCENT, padx=18, pady=6)
@@ -193,13 +221,14 @@ class ExtractPage(Page):
         self.pb.pack(fill="x", pady=(8, 2))
         self.lb_status = lbl(g, "Sẵn sàng.", MUTED, FONT, anchor="w", justify="left", wraplength=520)
         self.lb_status.pack(anchor="w")
-        self.logbox = tk.Text(g, height=6, bg=INPUT, fg=MUTED, font=FONTS, relief="flat", wrap="word", highlightthickness=1, highlightbackground=BORDER, state="disabled")
+        self._wrap_labels(g, (self.lb_status, 0))
+        self.logbox = tk.Text(g, height=4, bg=INPUT, fg=MUTED, font=FONTS, relief="flat", wrap="word", highlightthickness=1, highlightbackground=BORDER, state="disabled")
         self.logbox.pack(fill="x", pady=(6, 0))
 
         # ---- vung chu (ben phai)
         v = section(right, "Vùng chữ cần quét  (kéo chuột trên ảnh để chọn)", fill="y")
         self.cv = tk.Canvas(v, width=PREVIEW_W, height=int(PREVIEW_W * 9 / 16), bg="#0e0e10", highlightthickness=1, highlightbackground=BORDER, cursor="crosshair")
-        self.cv.pack()
+        self.cv.pack(anchor="w")
         self.cv.create_text(PREVIEW_W // 2, int(PREVIEW_W * 9 / 32), text="Chọn video để xem khung hình", fill=MUTED, font=FONT, tags="hint")
         self.cv.bind("<ButtonPress-1>", self.on_press)
         self.cv.bind("<B1-Motion>", self.on_drag)
@@ -238,30 +267,71 @@ class ExtractPage(Page):
         self.sp_speed.pack(side="left", padx=(8, 4), ipady=3)
         lbl(r, "×", MUTED).pack(side="left", padx=(0, 14))
         check(r, "Đổi cao độ", self.v_spitch).pack(side="left")
-        lbl(r, "như CapCut: tắt = giữ cao độ tiếng; bật = tiếng đổi cao độ theo tốc độ", MUTED, FONTS).pack(side="left", padx=(12, 0))
+        pitch_hint = lbl(sp, "Tắt: giữ cao độ. Bật: cao độ đổi theo tốc độ như CapCut.", MUTED, FONTS,
+                         anchor="w", justify="left", wraplength=400)
+        pitch_hint.pack(anchor="w", pady=(2, 0))
         self.lb_speed = lbl(sp, "", MUTED, FONTS, anchor="w", justify="left", wraplength=PREVIEW_W)
         self.lb_speed.pack(anchor="w", pady=(2, 0))
         self.v_slowexp = tk.BooleanVar(value=bool(c.get("slow_export", True)))
         check(sp, "Xuất luôn video đã đổi tốc độ (lưu cạnh video gốc)", self.v_slowexp).pack(anchor="w", pady=(6, 0))
         r = tk.Frame(sp, bg=PANEL)
         r.pack(fill="x", pady=(6, 0))
-        lbl(r, "Khung/giây video xuất ra", MUTED).pack(side="left")
+        lbl(r, "Khung/giây video xuất ra", MUTED).pack(anchor="w")
         self.v_sfps = tk.StringVar(value=SV.fps_choice(c.get("slow_fps", "orig")))
-        combo(r, self.v_sfps, SV.FPS_CHOICES, width=40).pack(side="left", padx=(8, 0))
+        combo(r, self.v_sfps, SV.FPS_CHOICES, width=32).pack(anchor="w", fill="x", pady=(2, 0))
         r = tk.Frame(sp, bg=PANEL)
         r.pack(fill="x", pady=(8, 0))
         self.btn_trial = mkbtn(r, "▶ Chạy thử tốc độ này", self.trial_speed, padx=14, pady=4, font=FONTS)
         self.btn_trial.pack(side="left")
-        self.lb_trial = lbl(r, "Cắt khoảng 15 giây ở giữa video, đổi đúng tốc độ / cao độ / fps đang chọn rồi mở bằng trình phát để nghe thử — chưa lấy sub, chưa xuất cả video.", MUTED, FONTS,
+        self.lb_trial = lbl(sp, "Cắt khoảng 15 giây ở giữa video, đổi đúng tốc độ / cao độ / fps đang chọn rồi mở bằng trình phát để nghe thử — chưa lấy sub, chưa xuất cả video.", MUTED, FONTS,
                             anchor="w", justify="left", wraplength=PREVIEW_W - 170)
-        self.lb_trial.pack(side="left", padx=(10, 0))
-        lbl(sp, "Độ phân giải luôn giữ nguyên như video gốc. «Giữ nguyên fps gốc» / số fps: nén lại hình (chậm hơn, lặp khung để đủ fps). «Nhanh»: không nén lại, kết quả xong rất nhanh "
-                "nhưng số khung/giây giảm theo tốc độ (30 fps × 0.7 → khoảng 21 fps).", MUTED, FONTS, anchor="w", justify="left", wraplength=PREVIEW_W).pack(anchor="w", pady=(2, 0))
+        self.lb_trial.pack(anchor="w", pady=(3, 0))
+        fps_help = lbl(sp, "Độ phân giải luôn giữ nguyên như video gốc. «Giữ nguyên fps gốc» / số fps: nén lại hình (chậm hơn, lặp khung để đủ fps). «Nhanh»: không nén lại, kết quả xong rất nhanh "
+                "nhưng số khung/giây giảm theo tốc độ (30 fps × 0.7 → khoảng 21 fps).", MUTED, FONTS, anchor="w", justify="left", wraplength=PREVIEW_W)
+        fps_help.pack(anchor="w", pady=(2, 0))
+        self._wrap_labels(sp, (pitch_hint, 0), (self.lb_speed, 0), (self.lb_trial, 0), (fps_help, 0))
         self.v_speed.trace_add("write", lambda *a: self._speed_hint())
         self._speed_hint()
 
         self._mode_ui()
         self.poll()
+
+    @staticmethod
+    def _wrap_labels(parent, *labels):
+        def fit(event):
+            for label, padding in labels:
+                width = max(100, event.width - padding)
+                if str(label.cget("wraplength")) != str(width):
+                    label.configure(wraplength=width)
+        parent.bind("<Configure>", fit, add="+")
+
+    def _option(self, parent, text, variable, hint="", indent=0):
+        row = tk.Frame(parent, bg=PANEL)
+        row.pack(fill="x", padx=(indent, 0), pady=(3, 0))
+        check(row, text, variable).pack(anchor="w")
+        if hint:
+            label = lbl(row, hint, MUTED, FONTS, anchor="w", justify="left", wraplength=390)
+            label.pack(anchor="w", padx=(22, 0))
+            self._wrap_labels(row, (label, 22))
+
+    def on_wheel(self, event):
+        # Aqua MouseWheel emits small deltas, not Windows-style multiples of 120.
+        # Scroll only the top pane; native widgets keep ownership when appropriate.
+        try:
+            hovered = self.winfo_containing(event.x_root, event.y_root)
+            if hovered is None or not (str(hovered) == str(self._options_scroll) or
+                                       str(hovered).startswith(str(self._options_scroll) + ".")):
+                return
+            if not event.delta or owns_wheel(self, event):
+                return
+            canvas = self._options_scroll.cv
+            a, b = canvas.yview()
+            if a <= 0.0 and b >= 1.0:
+                return
+            n = max(1, min(4, abs(event.delta) // 120))
+            canvas.yview_scroll(-n if event.delta > 0 else n, "units")
+        except (tk.TclError, KeyError, AttributeError):
+            pass
 
     # ------------------------------------------------------------------ trang thai chung
     @property

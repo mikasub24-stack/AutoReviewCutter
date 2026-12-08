@@ -166,7 +166,23 @@ def find_base_python():
     cands = []
     if os.name == "nt":
         cands += [["py", "-" + v] for v in ("3.12", "3.11", "3.13", "3.10")]
+    if sys.platform == "darwin":                                       # mo tu Finder: PATH chi co /usr/bin... nen tim san cho python.org / Homebrew cai
+        import shutil
+        for v in ("3.12", "3.11", "3.13", "3.10"):
+            for d in ("/opt/homebrew/bin", "/usr/local/bin", "/Library/Frameworks/Python.framework/Versions/%s/bin" % v):
+                q = os.path.join(d, "python" + v)
+                if os.path.isfile(q) and [q] not in cands:
+                    cands.append([q])
+        for name in ("python3", "python"):
+            q = shutil.which(name)
+            if q and q != "/usr/bin/python3" and [q] not in cands:     # /usr/bin/python3 la ban gia cua Apple (3.9 / hoi cai Command Line Tools): bo qua
+                cands.append([q])
+        return _first_ok(cands)
     cands += [["python"], ["python3"]]
+    return _first_ok(cands)
+
+
+def _first_ok(cands):
     for c in cands:
         try:
             r = _run(c + ["-c", "import sys,venv;print('%d.%d' % sys.version_info[:2])"], timeout=25)
@@ -222,8 +238,151 @@ GETPIP_URL = "https://bootstrap.pypa.io/get-pip.py"
 
 
 def _no_python_msg():
+    if sys.platform == "darwin":
+        return ("Chưa có Python 3.10–3.13 trên máy và không tự tải được (cần Internet, tải từ github.com).\nCách làm tay: cài Python 3.12 từ https://www.python.org/downloads/macos/ "
+                "(hoặc mở Terminal gõ: brew install python@3.12), tắt hẳn rồi mở lại chương trình và bấm Cài đặt.")
     return ("Chưa có Python 3.10–3.13 trên máy và không tự tải được.\nCài Python 3.12 từ https://www.python.org/downloads/ "
             "(nhớ tick «Add python.exe to PATH»), mở lại chương trình rồi bấm Cài đặt.")
+
+
+# --- macOS: python-build-standalone (astral-sh): ban Python 3.12 dong goi san ~16 MB, giai nen la chay (khong can cai dat, khong can quyen quan tri)
+PBS_API = "https://api.github.com/repos/astral-sh/python-build-standalone/releases/latest"
+PBS_DL = "https://github.com/astral-sh/python-build-standalone/releases/download/%s/cpython-%s%%2B%s-%s-install_only.tar.gz"
+PBS_PINNED = (("20251014", "3.12.12"),)
+# Official release asset SHA-256; skip any downloaded archive without a verified digest.
+PBS_PINNED_HASH = {
+    "aarch64-apple-darwin": "6ceba34fe78802853a30bde6f303a0a54f71f6ab07a673da34e90c0aa06c786e",
+    "x86_64-apple-darwin": "9b8589eefb153cbe7cb652993d0ecc94aeb2fa13c1a2e8bc240f5f74f23bb21b",
+}
+
+
+def mac_triple(machine=None):
+    import platform
+    m = (machine or platform.machine() or "").lower()
+    return "aarch64-apple-darwin" if m in ("arm64", "aarch64") else "x86_64-apple-darwin"
+
+
+def _standalone_assets(triple, api_json=None):
+    """Official package URL + SHA-256, then the verified fixed fallback."""
+    assets = []
+    try:
+        if api_json is None:
+            import requests
+            r = requests.get(PBS_API, headers={"Accept": "application/vnd.github+json"}, timeout=(5, 8))
+            r.raise_for_status()
+            api_json = r.json()
+        rx = re.compile(r"^cpython-(3\.12\.(\d+))\+(\d+)-" + re.escape(triple) + r"-install_only\.tar\.gz$")
+        found = []
+        for a in (api_json or {}).get("assets", []):
+            match = rx.fullmatch(str(a.get("name", "")))
+            digest = str(a.get("digest", "")).lower()
+            if match and re.fullmatch(r"sha256:[0-9a-f]{64}", digest):
+                version, patch, tag = match.groups()
+                if int(patch) >= 12:
+                    url = PBS_DL % (tag, version, tag, triple)
+                    found.append((int(patch), url, digest[7:]))
+        assets += [(u, d) for _, u, d in sorted(found, reverse=True)[:1]]
+    except (AttributeError, TypeError, ValueError, OSError):
+        # The pinned mirror is a verified asset from the same official upstream.
+        pass
+    for tag, version in PBS_PINNED:
+        url = PBS_DL % (tag, version, tag, triple)
+        if triple in PBS_PINNED_HASH and url not in {u for u, _ in assets}:
+            assets.append((url, PBS_PINNED_HASH[triple]))
+    return assets
+
+
+def standalone_urls(triple, api_json=None):
+    return [u for u, _ in _standalone_assets(triple, api_json)]
+
+
+def standalone_python(venv_dir, log, cancel=None, urls=None, triple=None):
+    """Install a private Mac Python only after validating the archive and interpreter."""
+    import copy
+    import hashlib
+    import tarfile
+    import tempfile
+    import tools
+
+    venv_dir = os.path.abspath(venv_dir)
+    parent = os.path.dirname(venv_dir)
+    os.makedirs(parent, exist_ok=True)
+    stopped = lambda: bool(cancel and cancel())
+    if stopped():
+        raise EngineError("Đã dừng.")
+    if not hasattr(tarfile, "data_filter"):
+        raise EngineError("Python chạy Auto Studio quá cũ để giải nén an toàn. Hãy dùng Python 3.12 mới và mở lại.")
+    assets = [(url, None) for url in urls] if urls else _standalone_assets(triple or mac_triple())
+    errors = []
+    for url, digest in assets:
+        try:
+            with tempfile.TemporaryDirectory(prefix=".mac-python-", dir=parent) as temp:
+                part = os.path.join(temp, "python.tar.gz.part")
+                stage = os.path.join(temp, "runtime")
+                os.mkdir(stage)
+                log("Đang tải Python (~16 MB) từ %s …" % url.split("/")[2])
+                tools.download(url, part, lambda d, t: None, cancel, min_size=5_000_000)
+                if digest:
+                    with open(part, "rb") as stream:
+                        checksum = hashlib.sha256()
+                        for block in iter(lambda: stream.read(1024 * 1024), b""):
+                            checksum.update(block)
+                        if checksum.hexdigest() != digest:
+                            raise EngineError("Mã SHA-256 không khớp; đã bỏ tệp tải về.")
+                log("Đang giải nén Python…")
+                count = 0
+                try:
+                    with tarfile.open(part, "r:gz") as tar:
+                        for original in tar:
+                            if stopped():
+                                raise EngineError("Đã dừng.")
+                            name = original.name
+                            if not name.startswith("python/") or name == "python/" or "\\" in name:
+                                continue
+                            rel = name[len("python/"):]
+                            if rel.startswith("/") or ".." in rel.split("/"):
+                                continue
+                            entry = copy.copy(original)
+                            entry.name = rel
+                            if entry.islnk():
+                                if not entry.linkname.startswith("python/"):
+                                    continue
+                                entry.linkname = entry.linkname[len("python/"):]
+                            try:
+                                tar.extract(entry, stage, filter="data")
+                            except tarfile.FilterError:
+                                continue
+                            count += 1
+                except (tarfile.TarError, OSError, EOFError) as exc:
+                    raise EngineError("Tệp Python tải về bị hỏng (%s)." % exc) from exc
+                py = venv_python(stage)
+                if count < 100 or not os.path.isfile(py):
+                    raise EngineError("Python tải về thiếu bin/python.")
+                result = _run([py, "-c", "import sys;print('%d.%d' % sys.version_info[:2])"], timeout=60)
+                if result.returncode or result.stdout.strip() != "3.12":
+                    raise EngineError("Không chạy được Python 3.12 vừa tải: %s" % (result.stderr or result.stdout)[-160:])
+                if _run([py, "-m", "pip", "--version"], timeout=60).returncode:
+                    log("Đang bật pip cho Python này…")
+                    if _stream([py, "-m", "ensurepip", "--upgrade"], log, cancel):
+                        raise EngineError("Không bật được pip cho Python tải về.")
+                if stopped():
+                    raise EngineError("Đã dừng.")
+                previous = os.path.join(temp, "previous")
+                if os.path.lexists(venv_dir):
+                    os.replace(venv_dir, previous)
+                try:
+                    os.replace(stage, venv_dir)
+                except OSError:
+                    if os.path.lexists(previous):
+                        os.replace(previous, venv_dir)
+                    raise
+                # Installation is complete; any old broken runtime lives only in temp.
+                return venv_python(venv_dir)
+        except (tools.Stopped, tools.ToolError, EngineError, OSError, subprocess.SubprocessError) as exc:
+            if stopped() or isinstance(exc, tools.Stopped):
+                raise EngineError("Đã dừng.") from exc
+            errors.append(str(exc))
+    raise EngineError("%s\n\n(%s)" % (_no_python_msg(), "; ".join(errors) or "Không có gói phù hợp."))
 
 
 def embed_python(venv_dir, log, cancel=None, urls=None, getpip_url=None, force_nt=False):
@@ -232,6 +391,8 @@ def embed_python(venv_dir, log, cancel=None, urls=None, getpip_url=None, force_n
     Nem EngineError (thong bao tieng Viet)."""
     import platform, zipfile, glob
     import tools
+    if sys.platform == "darwin" and not force_nt:
+        return standalone_python(venv_dir, log, cancel, urls=urls)
     if not (os.name == "nt" or force_nt):
         raise EngineError(_no_python_msg())
     if os.name == "nt" and platform.machine().lower() not in ("amd64", "x86_64"):
@@ -316,7 +477,7 @@ def setup_env(venv_dir, log, cancel=None, pip_target=None):
     if not os.path.isfile(py):
         base, ver = find_base_python()
         if not base:
-            log("1/3  Máy chưa có Python 3.10–3.13 → tự tải Python gọn nhẹ của python.org (~10 MB) rồi dùng riêng cho tool này…")
+            log("1/3  Máy chưa có Python 3.10–3.13 → tự tải Python gọn nhẹ (~%s MB) rồi dùng riêng cho tool này…" % ("16" if sys.platform == "darwin" else "10"))
             embed_python(venv_dir, log, cancel)
         else:
             log("1/3  Tạo môi trường riêng bằng Python %s…" % ver)

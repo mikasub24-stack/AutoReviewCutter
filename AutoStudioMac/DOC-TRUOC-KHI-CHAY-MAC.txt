@@ -1,0 +1,24 @@
+AUTO STUDIO MAC BILIBILI — MÃ NGUỒN PYTHON, KHÔNG CÓ EDIT
+
+Giữ riêng Lấy sub Jianying, Lấy sub CapCut, Lấy sub Bilibili và Quét hardsub.
+Nút chạy/dừng, tiến trình, trạng thái và log ghim dưới; phần tùy chọn cuộn được.
+Trình đọc văn bản / Ninh Đôn: nếu chưa có Python 3.10–3.13 tương thích, nút Cài đặt
+tải Python 3.12 riêng đúng kiến trúc máy (Apple Silicon hoặc Intel) khi cần.
+Không thay đổi cách gọi máy chủ nhận dạng Bilibili, Edit Windows hay nội dung dự án.
+
+CÁCH CHẠY BẢN MÃ NGUỒN (.ZIP)
+1. Giải nén, mở Terminal tại thư mục AutoStudioMac.
+2. Cài Python 3.12 có Tk cho ứng dụng chính nếu Mac chưa có:
+   https://www.python.org/downloads/macos/
+3. Chạy:
+      python3.12 -m venv .app-venv
+      .app-venv/bin/python -m pip install -r requirements.txt
+      .app-venv/bin/python app.py
+4. Chỉ khi dùng Ninh Đôn: mở Trình đọc văn bản → Cài đặt; nếu phải tải Python
+   riêng, bản tải được kiểm tra SHA-256 trước khi giải nén. VieNeu-TTS và mô hình
+   là hai lượt tải riêng, không nằm trong ZIP.
+
+Không phải bộ cài .dmg. Không gỡ bản đang dùng hay ghi đè thư mục dữ liệu.
+Nền nguồn: bản Mac Bilibili không Edit (928b22a); phần Python tiếp từ dd6838e.
+Đã kiểm tra bằng Linux/Tk thật và các bài test logic; chưa chạy Python/VieNeu
+trên macOS thực hoặc thử nhận dạng trên dịch vụ Bilibili.

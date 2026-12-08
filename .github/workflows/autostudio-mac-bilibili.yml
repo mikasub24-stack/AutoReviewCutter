@@ -1,7 +1,7 @@
 name: Build AutoStudio Mac Bilibili
 on:
   push:
-    branches: [autostudio-mac-bilibili]
+    branches: [autostudio-mac-bilibili-python-ci]
   workflow_dispatch:
 permissions:
   contents: read
@@ -25,13 +25,34 @@ jobs:
           python-version: '3.12'
       - name: Install requirements
         run: python -m pip install -r requirements.txt fonttools
+      - name: Verify Ninh Đôn can bootstrap Python without system Python
+        timeout-minutes: 8
+        run: |
+          python - <<'PY_BOOTSTRAP'
+          import pathlib, platform, subprocess, tempfile
+          from unittest.mock import patch
+          from ninhdon import engine
+
+          # Simulate the UI situation where discovery found no installed Python.
+          # Exercise the real Mac download, checksum, unpack and executable checks.
+          with tempfile.TemporaryDirectory() as d:
+              private = pathlib.Path(d) / "nd-python"
+              with patch.object(engine, "find_base_python", return_value=(None, "")):
+                  assert engine.find_base_python() == (None, "")
+                  py = engine.embed_python(str(private), print)
+              assert pathlib.Path(py).resolve().is_relative_to(private)
+              check = subprocess.check_output([py, "-c", "import platform,sys;print(platform.machine());print(sys.version_info[:2])"], text=True)
+              assert check.splitlines() == [platform.machine(), "(3, 12)"], check
+              print(check.strip())
+              subprocess.run([py, "-m", "pip", "--version"], check=True)
+          PY_BOOTSTRAP
       - name: Build app and DMG
         run: ARCH=${{ matrix.arch }} bash build_mac.sh
       - name: Verify subtitles and packaged app
         timeout-minutes: 6
         run: |
           export PATH="$PWD/build/ffmpeg:$PATH"
-          python -m unittest -q test_asr_bilibili test_asr_capcut test_asr_regroup
+          python -m unittest -q test_asr_bilibili test_asr_capcut test_asr_regroup test_ninhdon_mac_python
           export AUTOSTUDIO_NOSPLASH=1
           export AUTOSTUDIO_BILI_SMOKE_SCREENSHOT="$PWD/smoke.png"
           dist/AutoStudio.app/Contents/MacOS/AutoStudio --mac-bili-smoke "$PWD/smoke.json"
@@ -41,7 +62,7 @@ jobs:
       - name: Save the Mac installer
         uses: actions/upload-artifact@v4
         with:
-          name: AutoStudio-Mac-Bilibili-${{ matrix.arch }}
+          name: AutoStudio-Mac-Bilibili-Python-Fix-${{ matrix.arch }}
           path: |
             AutoStudioMac/dist/*.dmg
             AutoStudioMac/smoke.json
