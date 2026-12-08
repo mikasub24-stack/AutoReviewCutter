@@ -41,7 +41,7 @@ def self_cmd(args=()):
 # Lich su phien ban (moi nhat truoc). Hien trong hop thoai 'Có gì mới' va ghi vao README.
 CHANGELOG = [
     ("2.5.98", [
-        "Edit: bấm chọn clip Video không làm nhảy vạch phát; cắt được trên bản dựng dài quá 100 đoạn. Xóa clip khép hàng Video, không tự dời các hàng giọng, chữ, lớp phủ.",
+        "Edit: bấm chọn clip Video không làm nhảy vạch phát; cắt được trên bản dựng dài quá 100 đoạn. Bật Liên kết để cắt/xóa clip và hút cùng giọng, phụ đề, lớp phủ ở phía sau.",
         "Lồng tiếng: nút tím Tạo giọng → Tự căn → Edit luôn tự căn hình theo lời ngay trên timeline. Không nối hoặc mã hóa video trước khi xuất.",
         "Bản sửa bố cục: tab Lấy sub ghim nút, thanh tiến độ và nhật ký ở đáy; tùy chọn bên trên cuộn được. Bilibili dừng gửi khi máy chủ từ chối, giữ các đoạn đã lưu.",
         "«Lấy sub Bilibili» và «Lấy sub Jianying / CapCut»: ô mới «Quét OCR chữ in trên hình ở các chỗ nghi sót» (mặc định BẬT, dùng cho video có sub cứng). Sau khi lấy sub bằng giọng nói, app chỉ OCR quanh các đoạn «có tiếng mà chưa có chữ» (không quét cả video, vùng chữ tự dò cho từng video): hình KHÔNG có chữ (tiếng động, cảnh đánh nhau, hiệu ứng) thì coi là không thiếu và bỏ khỏi danh sách nghi sót, kể cả đoạn dài; hình có chữ mà SRT chưa có thì bù vào tệp MỚI «… (đã bù).srt» (SRT giọng nói giữ nguyên). Báo cáo «….kiểm tra sub.txt» và hộp thoại kết quả chỉ đếm các đoạn còn nghi ngờ thật sự, kèm dòng ghi đã loại bao nhiêu đoạn tiếng động.",

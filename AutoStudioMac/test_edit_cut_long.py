@@ -58,3 +58,43 @@ class LongCut(TestCase):
         self.assertEqual(p.p["layers"][0]["start"],112.)
         self.assertFalse(p._group_selection)
         p.checkpoint.assert_called_once()
+
+    def test_linked_delete_moves_all_lanes_by_same_delta_and_keeps_offsets(self):
+        p=self.page();p.sel=("clips",33);p.snap_link=True;p.t=100.
+        p.p["layers"] += [dict(kind="image",start=109.,end=115.),
+                          dict(kind="blur",start=0.,end=200.),
+                          dict(kind="video",start=103.,end=108.,**{"in":2.})]
+        p.p["audio"] += [dict(start=105.,end=109.,speed=1.2,**{"in":.25})]
+        Page.remove(p)
+        self.assertEqual(p.t,99.)
+        self.assertEqual([(o["start"],o["end"]) for o in p.p["layers"]],
+                         [(109.,110.),(106.,112.),(0.,197.),(100.,105.)])
+        self.assertEqual([(o["start"],o["end"]) for o in p.p["audio"]],[(109.,110.),(102.,106.)])
+        self.assertEqual(p.p["audio"][1]["in"],.25)
+        self.assertEqual(p.p["layers"][3]["in"],2.)
+
+    def test_linked_trim_moves_tracks_but_split_does_not(self):
+        for mode,delta in (("head",1.5),("tail",1.5),("split",0.)):
+            p=self.page();p.sel=("clips",33);p.t=100.5;p.snap_link=True
+            Page.cut_at_playhead(p,mode)
+            self.assertEqual(p.p["audio"][0]["start"],112.-delta)
+            self.assertEqual(p.p["layers"][0]["start"],112.-delta)
+
+    def test_locked_affected_row_aborts_before_changing_anything(self):
+        p=self.page();p.sel=("clips",33);p.snap_link=True
+        p.p["lanes"]={"3":{"lock":True}}
+        before=len(p.p["clips"])
+        Page.remove(p)
+        self.assertEqual(len(p.p["clips"]),before)
+        p.checkpoint.assert_not_called()
+        self.assertIn("đang khóa",p.message.set.call_args.args[0])
+
+    def test_disjoint_cuts_preserve_source_offsets_for_crossing_audio(self):
+        src=dict(start=0.,end=12.,speed=1.5,**{"in":.25})
+        p=dict(audio=[src],layers=[dict(kind="blur",start=0.,end=12.)])
+        from edit_timeline import Ripple
+        out=Ripple([(2.,4.),(8.,9.)]).tracks(p)
+        self.assertEqual([(o["start"],o["end"],o["in"]) for o in out["audio"]],
+                         [(0.,2.,.25),(2.,6.,6.25),(6.,9.,13.75)])
+        self.assertEqual(out["layers"],[dict(kind="blur",start=0.,end=9.)])
+        self.assertEqual(src["end"],12.)

@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Timeline cua Edit kieu CapCut: dai hinh thu nho tren clip video, song am tren audio, hinh xem truoc cho anh / nhan dan.
 Phan tinh toan nam o day (khong dung Tk) de kiem thu duoc; edit_tab.draw_timeline chi ve ket qua."""
+from bisect import bisect_right
 import copy
 import io
 import math
@@ -559,6 +560,77 @@ def split_at(o, t, min_len=.1):
     trim_to(right, t, "head", min_len)
     o["end"] = t
     return right
+
+
+class Ripple:
+    """Remove spans from the timeline clock, keeping the timing of everything else."""
+    def __init__(self, spans):
+        self.spans=[]
+        for a,b in sorted(spans):
+            if b-a<=1e-8:continue
+            if self.spans and a<=self.spans[-1][1]+1e-8:
+                left,right=self.spans[-1]
+                self.spans[-1]=(left,max(right,b))
+            else:self.spans.append((a,b))
+        self.ends=[b for _,b in self.spans]
+        self.removed=[0.]
+        for a,b in self.spans:self.removed.append(self.removed[-1]+b-a)
+
+    def at(self,t):
+        i=bisect_right(self.ends,t)
+        partial=max(0.,t-self.spans[i][0]) if i<len(self.spans) else 0.
+        return max(0.,t-self.removed[i]-partial)
+
+    def remaining(self,s,e):
+        cur=s
+        for j in range(bisect_right(self.ends,s),len(self.spans)):
+            a,b=self.spans[j]
+            if a>=e:break
+            if a>cur:yield cur,a
+            cur=max(cur,b)
+            if cur>=e:return
+        if cur<e:yield cur,e
+
+    def tracks(self,project,skip=()):
+        """Prepare changed tracks before modifying the project, so locked rows fail atomically."""
+        if not self.spans:return {}
+        skip=set(skip);first=self.spans[0][0];out={}
+        for lane in ("audio","layers"):
+            rows=[]
+            for i,o in enumerate(project[lane]):
+                if (lane,i) in skip:continue
+                s,e=float(o["start"]),float(o["end"])
+                if e<=first:
+                    rows.append(o);continue
+                if is_locked(project,lane,o):
+                    name=LANE_NAMES[lane_of(lane,o)]
+                    raise ValueError(f"Hàng «{name}» đang khóa. Mở khóa hoặc tắt Liên kết trước khi cắt/xóa.")
+                kind="audio" if lane=="audio" else o.get("kind")
+                if kind not in ("audio","video"):
+                    # A continuing text/image/blur layer remains one layer across a joined cut.
+                    a,b=self.at(s),self.at(e)
+                    if b-a>1e-8:rows.append(dict(o,start=a,end=b))
+                    continue
+                for a,b in self.remaining(s,e):
+                    left,right=self.at(a),self.at(b)
+                    if right-left<=1e-8:continue
+                    n=dict(o,start=left,end=right)
+                    if a>s+1e-8:
+                        origin=R.voice_in(o) if kind=="audio" else float(o.get("in",0.))
+                        speed=R.voice_rate(o) if kind=="audio" else 1.
+                        n["in"]=round(origin+(a-s)*speed,6)
+                    rows.append(n)
+            out[lane]=rows
+        return out
+
+
+def video_delete_spans(clips,indices):
+    indices=set(indices)
+    start=0.
+    for i,clip in enumerate(clips):
+        end=start+R.amount(clip)
+        if i in indices:yield start,end
+        start=end
 
 
 # ---- Thanh cuon ngang o day timeline (CapCut: hien khi phong to, keo de lia di) ----

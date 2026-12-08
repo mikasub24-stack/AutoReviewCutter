@@ -1279,14 +1279,27 @@ class Page(tk.Frame):
                     break
                 start+=core.amount(c)
         try:
-            clips,selected,self_t=core.cut_clip(self.p["clips"],index,self.t,mode,self.p["fps"])
+            old=self.p["clips"]
+            clips,selected,self_t=core.cut_clip(old,index,self.t,mode,self.p["fps"])
+            linked={}
+            if getattr(self,"snap_link",False) and mode in ("head","tail"):
+                a=sum(core.amount(c) for c in old[:index])
+                before,after=core.amount(old[index]),core.amount(clips[index])
+                span=(a,a+before-after) if mode=="head" else (a+after,a+before)
+                linked=TLm.Ripple([span]).tracks(self.p)
         except ValueError as exc:
             self.message.set(str(exc))
             return "break"
         self.checkpoint();self.p["clips"]=clips;self.sel=("clips",selected);self.t=self_t
+        self.p.update(linked)
         self._group_selection=frozenset()
         self.refresh()
-        self.message.set("Đã cắt video. Mốc của giọng, ảnh và phụ đề vẫn giữ nguyên.")
+        if linked:
+            self.message.set("Đã cắt và hút các hàng liên kết về sát chỗ cắt.")
+        elif mode=="split":
+            self.message.set("Đã tách clip tại vạch phát.")
+        else:
+            self.message.set("Đã cắt video. Mốc của giọng, ảnh và phụ đề vẫn giữ nguyên.")
         self.timeline.focus_set()
         return "break"
     def _clip_index_at(self,t):
@@ -1326,12 +1339,20 @@ class Page(tk.Frame):
         if not keys:
             if self.sel:self._locked(self.sel)
             return
+        clip_ids={i for lane,i in keys if lane=="clips"}
+        ripple=TLm.Ripple(TLm.video_delete_spans(self.p["clips"],clip_ids)) if clip_ids and getattr(self,"snap_link",False) else None
+        try:
+            linked=ripple.tracks(self.p,keys) if ripple else {}
+        except ValueError as exc:
+            self.message.set(str(exc));return
         self.checkpoint()
         for lane,i in sorted(keys,reverse=True):
-            self.p[lane].pop(i)
+            if lane not in linked:self.p[lane].pop(i)
+        self.p.update(linked)
+        if ripple:self.t=ripple.at(self.t)
         self.sel=None;self._group_selection=frozenset();self.refresh()
-        if any(lane=="clips" for lane,_ in keys):
-            self.message.set("Đã xóa; các clip còn lại trên hàng Video khép sát nhau. Giọng, phụ đề và lớp phủ không tự dời. Ctrl+Z để hoàn tác.")
+        if linked:self.message.set("Đã xóa và hút video, giọng, phụ đề, lớp phủ về sát chỗ cắt. Ctrl+Z để hoàn tác.")
+        elif clip_ids:self.message.set("Đã xóa. Hàng Video khép sát; các hàng khác giữ nguyên mốc vì Liên kết tắt. Ctrl+Z để hoàn tác.")
         elif len(keys)>1:self.message.set(f"Đã xóa {len(keys)} đoạn/lớp. Ctrl+Z lấy lại cả cụm.")
 
     def _locked(self,sel,say=True):
@@ -1493,7 +1514,7 @@ class Page(tk.Frame):
     def toggle_snap(self,key):
         """N: tự động gắn (hút vào vạch phát, mép lớp khác). P: hút vào đoạn chính (ranh giới các đoạn trên hàng Video, đầu / cuối video). Như CapCut."""
         setattr(self,"snap_"+key,not getattr(self,"snap_"+key));self._paint_snap()
-        if key=="link":self.message.set("Liên kết: "+("BẬT — chỉnh vị trí / cỡ chữ / font / hiệu ứng / kiểu một dòng phụ đề là cả bài đổi theo. Chữ thêm tay vẫn chỉnh riêng." if self.snap_link else "TẮT — mỗi dòng phụ đề chỉnh riêng."))
+        if key=="link":self.message.set("Liên kết: "+("BẬT — cắt/xóa ở hàng Video sẽ hút cả giọng, phụ đề và lớp phủ theo. Kiểu các dòng phụ đề vẫn chỉnh chung; chữ thêm tay vẫn chỉnh riêng." if self.snap_link else "TẮT — cắt/xóa chỉ đổi hàng được chọn; mỗi dòng phụ đề chỉnh riêng."))
         elif key=="main":self.message.set("Hút vào đoạn chính: "+("BẬT — kéo lớp gần ranh giới giữa hai đoạn trên hàng Video, đầu hoặc cuối video thì hút vào." if self.snap_main else "TẮT."))
         else:self.message.set("Tự động gắn: "+("BẬT — kéo lớp gần vạch phát hoặc mép lớp khác thì hút vào." if self.snap_auto else "TẮT."))
     def reset_timeline(self):
