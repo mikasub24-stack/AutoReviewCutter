@@ -56,4 +56,4 @@ class AutoEndToEnd(unittest.TestCase):
             self.assertEqual([x["kind"] for x in p["layers"]],["image","text"])
             self.assertEqual(p["layers"][1]["bg_width"],.6)
             self.assertEqual(p["audio"][0]["tts_rate"],1.2)
-            self.assertTrue(all(Path(c["path"])==src for c in p["clips"]))
+            self.assertTrue(all(Path(c["path"]).samefile(src) for c in p["clips"]))
