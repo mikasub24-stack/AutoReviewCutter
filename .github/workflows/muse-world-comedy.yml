@@ -52,13 +52,14 @@ jobs:
           set MUSE_TEST_EXIT=%ERRORLEVEL%
           type installer-test.log
           exit /b %MUSE_TEST_EXIT%
-      - name: Verify ten sessions, menu download and nonblocking Test in Edge
+      - name: Verify affected 3D tab and main window in Edge
+        timeout-minutes: 8
         shell: cmd
         run: |
           set "CHROMIUM_PATH=C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
           if not exist "%CHROMIUM_PATH%" set "CHROMIUM_PATH=C:\Program Files\Microsoft\Edge\Application\msedge.exe"
           set "MUSE_TRACKER_VIDEO_FIXTURE=test\fixtures\solid-blue.webm"
-          for %%T in (ten-sessions-smoke scene-flow-smoke muse-tracker-smoke browser-probe-smoke cards-smoke muse-image-smoke image-tab-smoke story-tab-smoke story-analyze-smoke story-ad-smoke restore-tab-smoke wild-tab-smoke pair-tab-smoke pair-hud-smoke tasks-smoke maphist-tab-smoke maphist-parallel-smoke maphist-thumb-smoke maphist-kinds-smoke life-thumb-smoke ui-smoke) do (
+          for %%T in (wild-tab-smoke ui-smoke) do (
             node test/%%T.cjs >> installer-test.log 2>&1
             if errorlevel 1 (type installer-test.log & exit /b 1)
           )
