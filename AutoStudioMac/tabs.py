@@ -37,6 +37,7 @@ TOOLS = [
     Tool("ninhdon", "🗣  Trình đọc văn bản", "CÔNG CỤ", "ninhdon.tab"),
     Tool("smartcut", "✂  SmartCut", "CÔNG CỤ", "smartcut.tab"),
     Tool("edit", "🎞  Edit video", "CÔNG CỤ", "edit_tab"),
+    *([Tool("autoplay", "🎬  Tạo video tự động", "CÔNG CỤ", "autoplay.tab")] if os.name == "nt" else []),
     Tool("ytdl", "📥  Tải video", "CÔNG CỤ", "ytdl.hub"),
     Tool("data", "⬇  Tải dữ liệu cần thiết", "HỆ THỐNG", "datahub.tab"),
     Tool("update", "🔄  Cập nhật phần mềm", "HỆ THỐNG", "selfupdate.tab"),

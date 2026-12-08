@@ -7,7 +7,7 @@ NAME = "Auto Studio"
 SLUG = "AutoStudio"                           # ten tep / thu muc / exe (khong dau cach)
 TAGLINE = "Dịch · Lồng tiếng · Khớp hình"
 SUBTITLE = "Giọng CapCut theo tệp SRT, chèn thẳng vào project, tự căn chỉnh video theo lời đọc"
-VERSION = "2.6.2"
+VERSION = "2.6.3"
 OLD_NAMES = ("CapCutTTS",)                    # ten cu: thu muc du lieu cu duoc chuyen sang ten moi lan dau chay
 TRACK = "TTS_CapCut"                          # ten track audio trong CapCut (giu nguyen de project cu van nhan ra)
 BAK_TAG = ".bak_autostudio_"                     # duoi ban sao luu draft_content.json
@@ -40,6 +40,13 @@ def self_cmd(args=()):
 
 # Lich su phien ban (moi nhat truoc). Hien trong hop thoai 'Có gì mới' va ghi vao README.
 CHANGELOG = [
+    ("2.6.3", [
+        "Windows: tab Tạo video tự động nối Lấy sub → Dịch → Tạo giọng → Tự căn vào Edit → Xuất MP4. Không mã hóa trung gian.",
+        "Lưu riêng preset mỗi kênh: logo kéo chỉnh, vị trí phụ đề, nền bo góc và chiều rộng, vùng che mờ Edit bật/tắt riêng.",
+        "Tên video xuất giữ tên gốc, thêm «đã xuất»; tự thêm số nếu trùng tên. Có thể xem/chỉnh Edit trước khi xuất hoặc chạy một nút.",
+        "Viền hồng mảnh cho khung chính, giữ nguyên nút và dấu chọn clip.",
+        "Giữ nguyên tab làm tay, SRT gốc và cách tự căn hiện có.",
+    ]),
     ("2.6.2", [
         "Edit: chọn giọng, phụ đề hoặc lớp phủ trên timeline không làm nhảy vạch phát.",
         "Edit: phụ đề có kiểu Đen · nền trắng và thanh kéo Bo góc nền. Hiệu ứng dùng được cả lúc xem và lúc xuất.",

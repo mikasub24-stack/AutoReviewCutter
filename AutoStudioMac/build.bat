@@ -90,7 +90,7 @@ echo ===== Dong goi bang PyInstaller - vai phut =====
 python -m PyInstaller --noconfirm --clean --noconsole --exclude-module backports.zstd --icon autostudio.ico --distpath dist_pi --workpath build_pi --name %APPSLUG% ^
   --collect-all pycapcut --collect-all pymediainfo --collect-all rapidocr_onnxruntime --collect-all onnxruntime --collect-all playwright ^
   --collect-submodules capcut_tts_api --collect-submodules subvoice --collect-submodules smartcut --collect-submodules ninhdon ^
-  --collect-submodules datahub --collect-submodules selfupdate --collect-submodules ytdl ^
+  --collect-submodules datahub --collect-submodules autoplay --collect-submodules selfupdate --collect-submodules ytdl ^
   --add-data "ninhdon/ref;ninhdon/ref" --add-data "edit_assets;edit_assets" ^
   --hidden-import cv2 --hidden-import yaml --hidden-import shapely --hidden-import pyclipper ^
   %EXTRA_PI% ^

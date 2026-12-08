@@ -210,7 +210,7 @@ def bg_round(layer):
 
 def custom_bg(layer):
     return bool(palette(layer.get("look"))[2] and
-                ("bg_round" in layer or layer.get("look")==ROUND_WHITE_LOOK))
+                ("bg_round" in layer or backdrop_width(layer) is not None or layer.get("look")==ROUND_WHITE_LOOK))
 
 
 def box_radius(width,height,percent):
@@ -227,8 +227,17 @@ def _caption_box(content, token, family, size):
     return width,height
 
 
-def caption_box(layer,content,size):
-    return _caption_box(content,str(layer.get("font_file") or ""),str(layer.get("font") or "Arial"),size)
+def backdrop_width(layer):
+    """Optional fixed caption background width as a fraction of the full frame."""
+    if layer.get("bg_width") is not None and palette(layer.get("look"))[2]:
+        return clamp(layer["bg_width"],.06,1.)
+    return None
+
+
+def caption_box(layer,content,size,frame_width=None):
+    width,height=_caption_box(content,str(layer.get("font_file") or ""),str(layer.get("font") or "Arial"),size)
+    fixed=backdrop_width(layer)
+    return (max(1,round(frame_width*fixed)) if frame_width is not None and fixed is not None else width),height
 
 
 def rounded_ass_path(w,h,r):
@@ -302,12 +311,15 @@ def wrapped_text(layer,w,h):
     """Shared explicit line breaks for preview and ASS export; source text is unchanged."""
     content=str(layer.get("text",""))
     width=wrap_width(layer)
+    fixed=backdrop_width(layer)
+    if fixed is not None:
+        width=min(width,fixed) if width is not None else fixed
     if width is None:
         if not custom_bg(layer):return content
         width=.90
     size=max(1,round(clamp(layer.get("size",.048),.01,.32)*h))
     return _wrapped_text(content,str(layer.get("font_file") or ""),str(layer.get("font") or "Arial"),
-                         size,max(1,round(w*width)-round(size*.24)))
+                         size,max(1,round(w*width)-round(size*(.55 if fixed is not None else .24))))
 
 
 def ass_colour(rgb,alpha="00"):
@@ -401,7 +413,7 @@ Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour,
         caption=wrapped_text(o,w,h)
         times=f"{timestamp(st)},{timestamp(en)},{styles[key]},,0,0,0,,"
         if vector:
-            bw,bh=caption_box(o,caption,size)
+            bw,bh=caption_box(o,caption,size,w)
             bg=PALETTES[i][2]
             path=rounded_ass_path(bw,bh,box_radius(bw,bh,bg_round(o)))
             rgb=ass_colour(bg)[4:].upper()

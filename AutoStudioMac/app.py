@@ -2879,6 +2879,29 @@ if __name__ == "__main__":
                 page = root.views["edit"].page
                 assert len(page.p["clips"]) == len(page.p["audio"]) == len(page.p["layers"]) == 1
                 assert page.p["layers"][0]["text"] == "Câu thử"
+            if os.name == "nt":
+                # Open the actual Windows tab through the same sidebar as the user.
+                root.show_tab("autoplay")
+                root.update_idletasks()
+                assert root.tab == "autoplay"
+                automatic = root.views["autoplay"].page
+                assert not automatic.is_busy() and automatic.progressbar.winfo_exists()
+                automatic.add_mask()
+                saved = automatic.layout["masks"][0].copy()
+                automatic.mask_on.set(False)
+                automatic.paint()
+                assert automatic.layout["masks"][0] == saved
+                if fixture:
+                    from PIL import Image
+                    from autoplay.presets import remember_logo
+                    preview_logo = os.path.join(result_folder, "logo-fixture.png")
+                    Image.new("RGBA", (32, 16), (255, 0, 0, 180)).save(preview_logo)
+                    stored_logo = remember_logo(automatic.root, preview_logo)
+                    automatic.layout["logo"] = {"path": stored_logo, "x": .85, "y": .14, "w": .2}
+                    automatic.logo_w.set(20)
+                    automatic.paint()
+                    assert any(k == "Logo kênh" for k, _ in automatic.boxes)
+                root.show_tab("edit")
             from ytdl import hub as download_hub
             downloads = download_hub.Page(root, root)
             try:

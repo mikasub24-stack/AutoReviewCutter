@@ -166,6 +166,7 @@ CUSTOMIZED = THEME_SETTINGS != DEFAULT_SETTINGS
 
 BG, PANEL, PANEL2, INPUT = _P["BG"], _P["PANEL"], _P["PANEL2"], _P["INPUT"]
 BORDER, BORDER_HI = _P["BORDER"], _P["BORDER_HI"]
+PANEL_BORDER = "#d369a0"  # Viền cho khung lớn; không dùng cho nút và ô nhập.
 TEXT, MUTED, DIM = "#e9ecf5", "#8b93a8", "#5b6378"
 ACCENT, ACCENT_H, ACCENT_P = _P["ACCENT"], _P["ACCENT_H"], _P["ACCENT_P"]
 BTN_BLUE, BTN_VIOLET = _P["BTN_BLUE"], "#7646e4"          # nen nut co chu trang: do tuong phan >= 4.5
@@ -1231,7 +1232,7 @@ def card(parent, number, title, hint=""):
     """The co vien + tieu de co huy hieu so. Tra ve khung noi dung ben trong."""
     outer = tk.Frame(parent, bg=BG)
     outer.pack(fill="x", padx=18, pady=7)
-    f = tk.Frame(outer, bg=PANEL, highlightbackground=BORDER, highlightthickness=1)
+    f = tk.Frame(outer, bg=PANEL, highlightbackground=PANEL_BORDER, highlightthickness=1)
     f.pack(fill="x")
     head = tk.Frame(f, bg=PANEL)
     head.pack(fill="x", padx=16, pady=(12, 0))

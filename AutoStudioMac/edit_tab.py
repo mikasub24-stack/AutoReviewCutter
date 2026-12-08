@@ -146,7 +146,7 @@ class Page(tk.Frame):
         self.dock=tk.PanedWindow(self,orient=tk.VERTICAL,bd=0,bg=BG,sashwidth=8,sashrelief="flat",opaqueresize=True)
         self.dock.pack(fill="both",expand=True,padx=10,pady=(1,1))
         self.make_workarea()
-        timeline_bay=tk.Frame(self.dock,bg=BG)
+        timeline_bay=tk.Frame(self.dock,bg=BG,highlightbackground=T.PANEL_BORDER,highlightthickness=1)
         tall=self.winfo_screenheight()>=900                       # man cao: timeline cao hon de thay ro hinh / song am
         self.bay_h=214 if tall else 182
         self.dock.add(timeline_bay,height=self.bay_h,minsize=176,stretch="never")
@@ -259,7 +259,7 @@ class Page(tk.Frame):
     def make_workarea(self):
         main=self.sides=tk.PanedWindow(self.dock,orient=tk.HORIZONTAL,bd=0,bg=BG,sashwidth=8,sashrelief="flat",opaqueresize=True)
         self.dock.add(main,minsize=155,stretch="always")
-        self.media=tk.Frame(main,bg=PANEL,width=self.lib_w,highlightbackground=BORDER,highlightthickness=1)
+        self.media=tk.Frame(main,bg=PANEL,width=self.lib_w,highlightbackground=T.PANEL_BORDER,highlightthickness=1)
         self.media.pack_propagate(False)
         main.add(self.media,minsize=120,width=self.lib_w,stretch="never")
         tk.Label(self.media,text="THƯ VIỆN DỰNG",font=CAPTION,anchor="w",bg=PANEL,fg=MINT).pack(fill="x",padx=12,pady=(11,1))
@@ -273,9 +273,9 @@ class Page(tk.Frame):
         self.media_list.bind("<<TreeviewSelect>>",self.choose_media)
         self.media_stamp=None
         self.keys_hint=tk.Label(self.media,text=self.keys_text(),justify="left",anchor="w",bg=PANEL,fg=MUTED,font=FONTS);self.keys_hint.pack(fill="x",padx=12,pady=(5,9))
-        shell=self.inspector=tk.Frame(main,bg=PANEL,width=self.insp_w,highlightbackground=BORDER,highlightthickness=1)
+        shell=self.inspector=tk.Frame(main,bg=PANEL,width=self.insp_w,highlightbackground=T.PANEL_BORDER,highlightthickness=1)
         tk.Label(shell,text="THUỘC TÍNH LỚP",bg=PANEL,fg=MINT,anchor="w",font=CAPTION).pack(fill="x",padx=12,pady=(11,0))
-        writer=self.writer=tk.Frame(main,bg=PANEL,highlightbackground=BORDER,highlightthickness=1)
+        writer=self.writer=tk.Frame(main,bg=PANEL,highlightbackground=T.PANEL_BORDER,highlightthickness=1)
         main.add(writer,minsize=215,stretch="always")
         main.add(shell,minsize=240,width=self.insp_w,stretch="never")
         self.player_window=None;self.player_geometry=None
@@ -2007,7 +2007,7 @@ class Page(tk.Frame):
                     test=ImageDraw.Draw(Image.new("RGBA",(1,1)))
                     sw=2 if outline else 0
                     l,t,r,b=test.multiline_textbbox((0,0),caption,font=face,align="center",stroke_width=sw)
-                    tw,th=core.caption_box(layer,caption,size) if custom_box else (max(1,r-l+14),max(1,b-t+12))
+                    tw,th=core.caption_box(layer,caption,size,w) if custom_box else (max(1,r-l+14),max(1,b-t+12))
                     tile=Image.new("RGBA",(tw,th))
                     g=ImageDraw.Draw(tile)
                     radius=core.box_radius(tw,th,core.bg_round(layer)) if custom_box else 3
