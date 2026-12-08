@@ -22,7 +22,7 @@
   const dramaticWorld = c => c.international && c.internationalProfile !== 'comedy';
   const animalDisguise = /\b(?:anthropomorphic|animal[- ]headed|fox[- ]headed|wolf[- ]headed|fox ears|fox tail|fox muzzle|fox snout|wolf muzzle|furry muzzle)\b/i;
   const adultHuman = /\bhuman(?:[- ]adult)?\b/i;
-  const placeName = row => norm(row?.place || '').split(/\s+/).slice(0,3).join(' ');
+  const placeName = row => { const value=String(row?.place||''); return value.includes(':') ? norm(value.split(':',1)[0]).trim() : norm(value).split(/\s+/).slice(0,3).join(' '); };
   const SECONDS = 8;                   // mỗi clip 8 giây (Muse tối đa 10 giây)
   // Nhịp «nhanh» kiểu video viral: mỗi cảnh 4 giây, phim 8–10 phút (120–150 cảnh: gấp đôi số clip của nhịp thường nên tạo clip lâu hơn).
   const PACES = ['normal', 'fast'];
@@ -662,7 +662,7 @@ MSEND${ctx.marker}`
         }
         if (s.join === 'CONTINUE' && s.cast.length && prev.cast.length && !prev.cast.includes(s.cast[0])) {
           out.push(`Scene ${s.number}: JOIN is CONTINUE but its lead character was not in scene ${prev.number}; a CONTINUE scene starts from the same final frame with the same characters, so lead with a character of scene ${prev.number} or use NEW with a FRAME`);
-        } else if (overlapOf(prev.end, `${s.frame} ${s.action}`.slice(0, 420)) < (s.join === 'CONTINUE' ? 2 : 1)) {
+        } else if (!(locationChanged && s.join==='NEW') && overlapOf(prev.end, `${s.frame} ${s.action}`.slice(0, 420)) < (s.join === 'CONTINUE' ? 2 : 1)) {
           out.push(`Scene ${s.number}: it does not pick up from the END of scene ${prev.number} (no character, object or place in common with: "${snippet(prev.end)}"); its first moment must be the direct result of that final frame, with the same characters, marks and props`);
         }
       }
@@ -670,7 +670,7 @@ MSEND${ctx.marker}`
     }
     const main = bible && bible.cast && bible.cast[0] ? bible.cast[0].id : null;
     const shown = sorted.filter(s => !s.noCast && s.cast.length && kindKey(s.kind) !== 'quang canh');
-    if (main != null && shown.length >= 5) {
+    if (main != null && shown.length >= 5 && (!bible.internationalProfile || bible.internationalProfile==='comedy')) {
       const absent = shown.filter(s => !s.cast.includes(main));
       if (absent.length > Math.max(1, Math.floor(shown.length * 0.2))) out.push(`Scene ${absent[0].number}: the main character is missing from ${absent.length} of ${shown.length} scenes (scenes ${absent.map(s => s.number).slice(0, 6).join(', ')}); put the lead character (cast number ${main}) first in the CAST of every scene except WIDE ones, so the viewer always knows whose story it is`);
     }
