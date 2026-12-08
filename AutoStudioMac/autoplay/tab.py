@@ -5,6 +5,7 @@ import json
 import os
 import queue
 import subprocess
+import sys
 import threading
 import tkinter as tk
 from pathlib import Path
@@ -136,7 +137,17 @@ class Page(tk.Frame):
         self.progressbar.pack(fill="x",padx=12,pady=(5,3))
         self.status_label=tk.Label(bottom,textvariable=self.status,bg=theme.PANEL,fg=theme.MUTED,font=theme.FONTS,anchor="w",wraplength=790,justify="left")
         self.status_label.pack(fill="x",padx=12,pady=(1,3))
-        bottom.bind("<Configure>",lambda e:self.status_label.configure(wraplength=max(200,e.width-34)))
+        paths=tk.Frame(bottom,bg=theme.PANEL);paths.pack(fill="x",padx=10,pady=(0,3))
+        self.btn(paths,"Mở thư mục",self.open_output_folder).pack_configure(side="right")
+        self.btn(paths,"Báo cáo bù",self.open_fill_report).pack_configure(side="right")
+        self.label(paths,"Xuất vào:",fg=theme.MUTED).pack(side="left",padx=(2,5))
+        self.output_label=tk.Label(paths,textvariable=self.output,bg=theme.PANEL,fg=theme.TEXT,
+                                   font=theme.FONTS,anchor="w",justify="left")
+        self.output_label.pack(side="left",fill="x",expand=True)
+        def wrap_footer(e):
+            self.status_label.configure(wraplength=max(200,e.width-34))
+            self.output_label.configure(wraplength=max(100,e.width-270))
+        bottom.bind("<Configure>",wrap_footer)
         actions=tk.Frame(bottom,bg=theme.PANEL);actions.pack(fill="x",padx=6,pady=(0,4))
         self.go = self.btn(actions,"▶ Tạo video",self.start,"primary")
         self.btn(actions,"Dừng",self.stop,"danger")
@@ -394,8 +405,40 @@ class Page(tk.Frame):
         self.paint()
 
     def pick_output(self):
+        if self.busy:return
         p=filedialog.askdirectory(parent=self,title="Chọn thư mục xuất")
         if p:self.output.set(p);self.status.set("Xuất vào: "+p)
+
+    def open_local_path(self,path):
+        if os.name=="nt":
+            os.startfile(str(path))
+        else:
+            subprocess.Popen(["open" if sys.platform=="darwin" else "xdg-open",str(path)])
+
+    def open_output_folder(self):
+        value=self.output.get().strip()
+        if not value or not Path(value).is_dir():
+            self.status.set("Thư mục xuất chưa có. Chọn thư mục hoặc chạy xuất video trước.")
+            return
+        try:self.open_local_path(Path(value))
+        except OSError as e:self.error(e)
+
+    def open_fill_report(self):
+        from subvoice.hardfill import REPORT_DIR
+        try:
+            if self.job is not None:
+                folder=self.job.folder
+            else:
+                token=json.loads((self.root/"last_job.json").read_text(encoding="utf-8"))["folder"]
+                folder=self.root/"jobs"/Path(token).name
+            reports=sorted((folder/REPORT_DIR).glob("* - câu bù.txt"),key=lambda path:path.stat().st_mtime,reverse=True)
+            if reports:
+                self.open_local_path(reports[0]);return
+        except FileNotFoundError:
+            pass
+        except (OSError,ValueError,KeyError,TypeError) as e:
+            self.error(e);return
+        self.status.set("Công việc này chưa có báo cáo bù phụ đề.")
 
     def pick_logo(self):
         f=filedialog.askopenfilename(parent=self,title="Chọn ảnh logo",filetypes=[("Ảnh","*.png *.webp *.jpg *.jpeg")])
@@ -895,6 +938,7 @@ class Page(tk.Frame):
             if self.job is None:
                 token=json.loads((self.root/"last_job.json").read_text(encoding="utf-8"))["folder"]
                 self.job=Workflow.load(self.root/"jobs"/Path(token).name)
+            self.output.set(self.job.state["preset"]["output"])
             if "render" in self.job.state["steps"]:
                 self.status.set("Đã xuất: "+self.job.state["steps"]["render"][0]);return
             self.begin(self.ff())
