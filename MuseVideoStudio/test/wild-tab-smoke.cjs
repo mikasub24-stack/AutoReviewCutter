@@ -298,6 +298,7 @@ const http = require('http'), fs = require('fs/promises'), path = require('path'
     assert.equal(blankMake.genre, 'toon'); assert.equal(blankMake.topic, '', 'ý tưởng để trống được gửi đi để Muse tự nghĩ');
     if (!(await page.locator('#wildForm').evaluate(el => el.open))) await page.click('#wildForm > summary');
     await page.evaluate(() => { Object.assign(window.s.wild,{busy:false,phase:'',error:'',write:{}}); window.push(); });
+    await page.selectOption('#wildInternationalProfile','fable');
     await page.selectOption('#wildInternationalMinutes','15');
     await page.check('#wildReview');
     const nBefore=(await calls('wildMake')).length;
@@ -305,6 +306,7 @@ const http = require('http'), fs = require('fs/promises'), path = require('path'
     await flush();
     const intl=(await calls('wildMake'));
     assert.equal(intl.length,nBefore+1);
+    assert.equal(intl.at(-1).data.internationalProfile,'fable');
     assert.deepEqual({international:intl.at(-1).data.international,review:intl.at(-1).data.review,minutes:intl.at(-1).data.minutes,pace:intl.at(-1).data.pace},
       {international:true,review:false,minutes:'15',pace:'normal'},'one click overrides review for this preset only');
     if (!(await page.locator('#wildForm').evaluate(el => el.open))) await page.click('#wildForm > summary');

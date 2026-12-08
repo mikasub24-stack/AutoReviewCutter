@@ -109,7 +109,7 @@
     $('wildInternational').disabled = true;
     try {
       const payload = c.genre === 'toon'
-        ? { genre: 'toon', topic: c.topic, signature: c.signature, story: c.story, pace: c.pace, minutes: c.minutes, aspect: c.aspect, review: $('wildReview').checked, ...toonAudio(), ...(international ? {international:true,review:false,minutes:$('wildInternationalMinutes').value,story:'story',pace:'normal'} : {}) }
+        ? { genre: 'toon', topic: c.topic, signature: c.signature, story: c.story, pace: c.pace, minutes: c.minutes, aspect: c.aspect, review: $('wildReview').checked, ...toonAudio(), ...(international ? {international:true,internationalProfile:$('wildInternationalProfile').value,review:false,minutes:$('wildInternationalMinutes').value,story:'story',pace:'normal'} : {}) }
         : { topic: c.topic, signature: c.signature, minutes: c.minutes, lang: c.lang, aspect: c.aspect, sfx: $('wildSfx').value, voice: { engine: 'edge', voice: $('wildVoice').value, tempo: tempo(), volume: 1 } };
       const fresh = await call('wildMake', payload);
       if (fresh) { $('wildForm').open = false; toast(international ? 'Muse sẽ tự viết, tạo cảnh, dựng và xuất MP4 có phụ đề Anh.' : c.genre === 'toon' ? ($('wildReview').checked ? 'Muse đang viết kịch bản. Xong anh xem trước, chưa tạo ảnh hay clip.' : 'Muse đang viết kịch bản phim hoạt hình. Các bước sau tự chạy, bạn không cần bấm gì thêm.') : 'Muse đang viết kịch bản phim. Các bước sau tự chạy, bạn không cần bấm gì thêm.'); runsKey = ''; const state = await call('state'); if (state) render(state); }
@@ -212,6 +212,12 @@
       }, anyBusy));
       if (meta.output) actions.append(button('Lưu video…', 'primary', async () => { const r = await call('wildSave', { storyId: id }); if (r && r.file) toast('Đã lưu video: ' + r.file); }));
       if (meta.output) actions.append(button('Mở video', 'secondary', () => call('wildReveal', { storyId: id })));
+      if (!writing && (meta.status === 'writing' || meta.status === 'script') && !list.length && !meta.output) {
+        actions.append(button('Xóa bản nháp', 'secondary', async () => {
+          const r = await call('wildRemove', { storyId: id, draftOnly: true });
+          if (r) { runsKey = ''; render(r); }
+        }, anyBusy));
+      }
       actions.append(button('Mở thư mục', 'secondary', () => (toon ? call('wildReveal', { storyId: id }) : call('openOutput', { kind: 'wild' }))));   // phim hoạt hình nằm ở thư mục HoatHinh riêng
       box.append(top, bar, text, ...extra, actions);
       return box;
@@ -279,6 +285,11 @@
   $('wildLang').onchange = () => { remember(); shownVoiceKey = ''; renderVoice(lastState); renderCount(); };
   $('wildVoice').onchange = () => { saved.voices = { ...(saved.voices || {}), [$('wildLang').value]: $('wildVoice').value }; persist(); };
   $('wildTopic').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); create(); } });
+  $('wildInternationalProfile').value = ['comedy','fairytale','fable'].includes(saved.internationalProfile) ? saved.internationalProfile : 'comedy';
+  $('wildInternationalProfile').onchange = () => {
+    saved.internationalProfile = $('wildInternationalProfile').value;persist();
+    $('wildTopic').placeholder = {comedy:'Để trống để Muse tự nghĩ hài 3D',fairytale:'Ví dụ: Bạch Tuyết và bảy chú lùn',fable:'Ví dụ: Quạ và cáo'}[saved.internationalProfile];
+  };
   $('wildInternationalMinutes').replaceChildren(...Array.from({length:8},(_,i)=>Object.assign(document.createElement('option'),{value:String(i+8),textContent:`${i+8} phút`})));
   $('wildInternationalMinutes').value = Number(saved.worldMinutes)>=8 && Number(saved.worldMinutes)<=15 ? String(saved.worldMinutes) : '9';
   $('wildInternationalMinutes').onchange=()=>{saved.worldMinutes=$('wildInternationalMinutes').value;persist();};

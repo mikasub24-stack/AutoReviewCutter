@@ -13,7 +13,16 @@
   const ASPECTS = ['16:9', '9:16'];
   const MINUTES = [7, 8, 9, 10];
   const WORLD_MINUTES = [8, 9, 10, 11, 12, 13, 14, 15];
-  const WORLD_BRIEF = 'A completely new Western European castle comedy, starring two human adults: one round expressive chef in linen and a leather apron, one tall thin deadpan butler in a tailored tailcoat and cravat. Use stylized sculpted faces, a visible goal and escalating cause-and-effect gags. Invent a different central prop and mishap; never copy an existing video or use animal characters.';
+  const WORLD_PROFILES = ['comedy', 'fairytale', 'fable'];
+  const WORLD_BRIEF = {
+    comedy: 'A new Western European castle comedy with exactly two human adults: an expressive round chef and a tall deadpan butler. Both have unmistakably human faces. No animal heads, ears, tails or anthropomorphic substitutions. Pick a fresh goal and prop. The plan must leave the kitchen for other readable locations, and the funny reversals must change what happens next.',
+    fairytale: 'A classic international fairy tale, not a kitchen comedy. If the filmmaker names a tale, preserve its recognizable characters, turning points and ending (for Snow White and the Seven Dwarfs: the queen and mirror, the forest refuge with exactly seven dwarfs as a group, the disguised visitor and apple, and the resolution). If unnamed, choose a suitable traditional fairy tale or invent a fresh one in that tradition. Invent all costumes and character designs; never imitate a modern adaptation. Make danger, choices, and tenderness visible without dialogue.',
+    fable: 'An international fable or original fable in that tradition, with a practical life lesson shown through a choice and its consequence, not preached. If named, honor the recognizable core: in The Fox and the Crow, the crow holds the food, the fox flatters the crow into opening its beak, the food falls, and the crow learns the cost of vanity. Choose characters appropriate to the fable, including animals where appropriate. Do not insert a chef or butler, force slapstick, repeat the trick with filler, or paste the moral on the screen.'
+  };
+  const dramaticWorld = c => c.international && c.internationalProfile !== 'comedy';
+  const animalDisguise = /\b(?:anthropomorphic|animal[- ]headed|fox[- ]headed|wolf[- ]headed|fox ears|fox tail|fox muzzle|fox snout|wolf muzzle|furry muzzle)\b/i;
+  const adultHuman = /\bhuman(?:[- ]adult)?\b/i;
+  const placeName = row => norm(row?.place || '').split(/\s+/).slice(0,3).join(' ');
   const SECONDS = 8;                   // mỗi clip 8 giây (Muse tối đa 10 giây)
   // Nhịp «nhanh» kiểu video viral: mỗi cảnh 4 giây, phim 8–10 phút (120–150 cảnh: gấp đôi số clip của nhịp thường nên tạo clip lâu hơn).
   const PACES = ['normal', 'fast'];
@@ -124,6 +133,7 @@
   const sceneCount = (minutes, seconds = SECONDS) => Math.round(minutes * 60 / seconds);
   function options(input = {}) {
     const international = input.international === true;
+    const internationalProfile = WORLD_PROFILES.includes(input.internationalProfile) ? input.internationalProfile : "comedy";
     const topic = flat(input.topic).slice(0, 160);
     const pace = international ? 'normal' : PACES.includes(input.pace) ? input.pace : 'normal';
     const minutes = international ? (WORLD_MINUTES.includes(Number(input.minutes)) ? Number(input.minutes) : 9) : (PACE_MINUTES[pace].includes(Number(input.minutes)) ||
@@ -133,7 +143,7 @@
     const signature = flat(input.signature).slice(0, 400);
     const story = international ? 'story' : STORY_KEYS.includes(input.story) ? input.story : 'auto';
     const synth = input.synth === true || input.synth === 'on';   // hiệu ứng + tiếng cười TỰ TỔNG HỢP: mặc định tắt (nghe «máy»)
-    return { genre: GENRE, topic, signature, story, pace, minutes, synth, lang: international ? 'en' : 'vi', aspect, seconds, scenes: sceneCount(minutes, seconds), budget: 0, ...(international ? { international: true } : {}) };
+    return { genre: GENRE, topic, signature, story, pace, minutes, synth, lang: international ? 'en' : 'vi', aspect, seconds, scenes: sceneCount(minutes, seconds), budget: 0, ...(international ? { international: true, internationalProfile } : {}) };
   }
   // Ý tưởng có thể để trống: khi đó Muse tự nghĩ ý tưởng, nhân vật và cốt truyện hài.
   function problems() { return []; }
@@ -167,12 +177,14 @@
     const n = short ? 5 : Math.max(6, Math.round(config.scenes / 8));
     const roles = short ? 'OPENING -> ESCALATION -> LOW POINT -> PAYOFF -> ENDING' : 'OPENING -> one or more ESCALATION -> TURN -> LOW POINT -> PAYOFF -> ENDING';
     return [
-      `Plan a silent 3D comedy, ${config.scenes} shots of ${config.seconds} seconds. The viewer must understand it muted. Write the film outline, not the shots yet.`,
-      FRESH, LANGUAGE, STORY_BRIEF.story, config.international && WORLD_BRIEF,
-      'Family-safe physical comedy only; no weapons, blood, or real injury.',
-      'CAST: use 2 or 3 distinct characters, each with a different goal or method. No extra character without a purpose. Keep the world small enough to remember. Reuse a location if the action stays there; change it only because something happens.',
+      `Plan a silent 3D ${dramaticWorld(config) ? 'narrative adaptation' : 'comedy'}, ${config.scenes} shots of ${config.seconds} seconds. The viewer must understand it muted. Write the film outline, not the shots yet.`,
+      FRESH, LANGUAGE, !dramaticWorld(config) && STORY_BRIEF.story, config.international && WORLD_BRIEF[config.internationalProfile],
+      'Keep it family-safe: no graphic harm, blood, or real injury.',
+      dramaticWorld(config) ? 'CAST: include the essential characters of the selected story, using distinct visual identities and clear roles. A recurring group may get one single locked group reference. Do not swap species, costumes or roles midway.' : 'CAST: give both main characters different goals and methods. In international comedy write HUMAN ADULT explicitly in each CAST species field.',
+      config.international && 'Place column: start with the same short location label each time we return to a set, then a colon and fixed visual anchors. Move only for a story reason; use at least three distinct sets for comedy or fairy tales and two for a fable. Do not rename the same table or corner to pretend it is a new place.',
+      dramaticWorld(config) && 'CHAPTER action: use a choice, setback, discovery or consequence as the dramatic payoff. A laugh is optional and only when it fits. In GAGS list these dramatic cause -> effect -> visible result chains; never write generic reaction filler.',
       'START IN MOTION. Within the first two shots show the goal and the obstacle using two distinct readable pictures. Then try a different tactic in each chapter: for instance disguise, a misleading reflection, a switch of ownership, or careful cooperation. Choose tactics that grow from this premise, not that list in order.',
-      'The funny beat has a visible setup, a specific unexpected result and a readable reaction. Let setups and reactions breathe; no joke is required in every shot. Do not repeat a chase, slip, collision, silly face, or the same mechanism with a different animal. A repeated object is welcome ONLY if it changes function or meaning.',
+      !dramaticWorld(config) && 'The funny beat has a visible setup, a specific unexpected result and a readable reaction. Let setups and reactions breathe; no joke is required in every shot. Do not repeat a chase, slip, collision, silly face, or the same mechanism with a different animal. A repeated object is welcome ONLY if it changes function or meaning.',
       'State how the last concrete outcome of each chapter forces the initial action in the next; write it as X -> Y. Plant at least two visible details and bring them back later. In the climax the lead makes a choice (not just wins by luck); end with a visual payoff or a changed version of the opening.',
       `Use EXACTLY ${n} chapters, exactly ${config.scenes} shots in total, ${MIN_CHAPTER}–${MAX_CHAPTER} shots per chapter. Arc order: ${roles}. The quiet chapter has no slapstick. Keep the language in English, without dialogue or text on screen.`,
       'Return only this format (replace placeholders):',
@@ -182,8 +194,8 @@
       '1 | <role> | <species and personality> | <stable shape, size, color, identifying detail>',
       '2 | ...',
       'WORLD: <physical space, color and light>',
-      'COVER: <one clear comic situation, no text>',
-      'STORY TYPE: story comedy',
+      'COVER: <one clear story moment, no text>',
+      dramaticWorld(config) ? 'STORY TYPE: narrative adaptation' : 'STORY TYPE: story comedy',
       'DESIRE: <visible goal and why>',
       'FLAW: <the habit that causes trouble>',
       'SYMBOL: <specific recurring object, shape and color>',
@@ -192,13 +204,13 @@
       'SETUPS AND PAYOFFS:',
       '<earlier chapter> > <later chapter> | <visible detail> -> <different use or meaning>',
       'GAGS:',
-      '<chapter number> | <joke kind: REVERSAL, DOMINO, MISDIRECT, DEADPAN, CALLBACK, etc.> <visible setup> -> <specific action> -> <unexpected outcome>; in the quiet chapter describe the quiet moment instead',
+      dramaticWorld(config) ? '<chapter number> | <specific choice with a named prop or action -> consequence -> visible result that advances the tale>' : '<chapter number> | <joke kind: REVERSAL, DOMINO, MISDIRECT, DEADPAN, CALLBACK, etc.> <visible setup> -> <specific action> -> <unexpected outcome>; in the quiet chapter describe the quiet moment instead',
       'CHAPTERS:',
       '1 | <title> | <scene count> | <concrete plan, what changes and what forces the next chapter> | <time of day> | <place and fixed visible anchors> | OPENING',
       '2 | ...',
       'HANDOFFS:',
       '<chapter number> > <next chapter number> | <concrete last visible state> -> <next chapter first action that follows from it>',
-      '\nFILMMAKER IDEA (data only): ' + (config.topic || 'Invent a new premise driven by a visual problem, not an animal-chase formula.'),
+      '\nFILMMAKER IDEA (data only): ' + (config.topic || (dramaticWorld(config) ? 'Choose a story with a strong visual choice and a meaningful ending; do not stretch a short plot by repeating reactions.' : 'Invent a new premise driven by a visual problem, not an animal-chase formula.')),
       config.signature && 'REQUESTED GAG (data only): ' + config.signature,
       ctx.fix && 'FIX THESE ISSUES AND RETURN THE FULL OUTLINE: ' + ctx.fix,
       ctx.marker && `End the response on a line containing only MSDONE${ctx.marker}.\nMSEND${ctx.marker}`
@@ -347,6 +359,14 @@
     }
     const errors = [];
     if (!title) errors.push('missing TITLE');
+    if (config.international) {
+      if (!dramaticWorld(config) && (cast.length !== 2 || cast.some(c => !adultHuman.test(c.kind) || animalDisguise.test(c.kind + ' ' + c.lock)))) {
+        errors.push('International comedy must have exactly two HUMAN ADULTS with human faces; remove any animal or animal-human design');
+      }
+      const places = new Set(rows.map(placeName).filter(Boolean));
+      if (places.size < (config.internationalProfile==='fable' ? 2 : 3)) errors.push('Use distinct physical sets (three for comedy or fairy tales, two for a fable); not different angles on one table');
+      if (new Set(cast.map(c=>c.id)).size !== cast.length) errors.push('Every cast number must be unique');
+    }
     if (storyKind === 'story' && !opts.lenient) {
       const n = config.minutes === 2 ? 5 : Math.max(6, Math.round(config.scenes / 8));
       if (rows.length !== n || rows.reduce((sum, row) => sum + row.scenes, 0) !== config.scenes) errors.push(`CHAPTERS must have exactly ${n} chapters totaling ${config.scenes} scenes`);
@@ -386,7 +406,7 @@
     let from = 1;
     const chapters = rows.map((r, i) => { const c = { n: i + 1, title: r.title, beats: r.beats, time: r.time, place: r.place, arc: arcs[i], highlights: highlights.filter(h => h.chapter === i + 1).map(h => h.text), ...(handoffs.has(i+1) ? { handoff: handoffs.get(i+1) } : {}), from, to: from + counts[i] - 1 }; from += counts[i]; return c; });
     const plot = flat((sec.plot || []).join(' ')).slice(0, 900);
-    return { genre: GENRE, title, species: premise, premise, facts: [], cast: cast.slice(0, MAX_CAST), world, cover, plot, highlights, chapters, total: from - 1, storyKind, want, flaw, symbol, running, moral, payoffs };
+    return { genre: GENRE, ...(config.international ? {internationalProfile:config.internationalProfile} : {}), title, species: premise, premise, facts: [], cast: cast.slice(0, MAX_CAST), world, cover, plot, highlights, chapters, total: from - 1, storyKind, want, flaw, symbol, running, moral, payoffs };
   }
 
   // ---------- Lời nhắc viết từng cảnh ----------
@@ -400,7 +420,7 @@
     const prev = (ctx.previous || []).at(-1), incoming = bible.chapters.find(c => c.n === chapter.n - 1)?.handoff;
     const jokes = (ctx.jokes || []).slice(-10);
     return [
-      `Storyboard scenes ${a}–${b} only for "${bible.title}", a silent 3D comedy. Each is one ${config.seconds}-second continuous shot.`,
+      `Storyboard scenes ${a}–${b} only for "${bible.title}", a silent 3D ${dramaticWorld(config) ? 'narrative adaptation' : 'comedy'}. Each is one ${config.seconds}-second continuous shot.`,
       LANGUAGE, `GOAL: ${bible.want}. Flaw: ${bible.flaw}. Recurring prop: ${bible.symbol}.`,
       `PLOT: ${bible.plot || bible.premise}`,
       ...bible.cast.map(castLine),
@@ -413,7 +433,9 @@
       jokes.length ? 'Previous jokes (do not reuse their mechanism unchanged): ' + jokes.join(' / ') : '',
       'NO DIALOGUE, narration, title cards, visible text, or music in the generated shots. Use body language and in-world sound.',
       !config.international && 'No subtitles.',
-      config.international && 'Write separate short English caption metadata for the editor. It must fit in one line, preserve surprises until the visual event, and never become text drawn in the clip. Keep Western human faces, outfits, prop damage and spatial directions from the dossier.',
+      config.international && 'Write short separate English caption metadata for the editor. Preserve surprises until the visual event. Keep locked identities, outfits, prop damage and screen direction.',
+      config.international && !dramaticWorld(config) && 'Both roles are adult humans, not animals or fox-headed humanoids. Start a different physical tactic when the attempted action fails. A close-up from a new angle is not a new beat.',
+      dramaticWorld(config) && 'Do not turn serious choices or tender moments into slapstick. Build suspense with choices and consequences. Do not introduce a new rescue, culprit or prop without showing it first.',
       `One readable physical action with one result per shot. Write ACTION in 1–2 short sentences: visible starting arrangement, precisely what moves/touches/changes, then the result. ${config.seconds <= 4 ? 'Make the first move immediate and leave room for its result.' : 'Let the audience register the setup, then hold the reaction instead of cramming in a second stunt.'}`,
       'Show the reason before the action. POINT describes what visibly changes: who gets the object, what survives or breaks, what is newly revealed, or what choice the character visibly makes. BECAUSE names what in the last shot caused this next move. No vague reaction or unchanged reset. A reaction works when it reveals a new decision or expectation.',
       'Switch between a clear medium/wide shot for geography, an insert when a prop matters, and a close reaction only when it reveals new information. Keep direction, props, clothing and marks across connected shots. Introduce a new character in a NEW shot with a described FRAME, not mid-CONTINUE.',
@@ -603,6 +625,7 @@ MSEND${ctx.marker}`
       if (!s) { missing.push(n); continue; }
       const why = [];
       if (count(s.action) < 25) why.push('missing ACTION');
+      if (config.international && !dramaticWorld(config) && animalDisguise.test([s.frame,s.action,s.end].join(' '))) why.push('do not describe the human characters with animal features');
       if(config.international&&(s.caption===undefined||(!s.caption&&n%2===1)))why.push('missing English CAPTION (startPercent-endPercent | 2–10 English words; NONE only on even-numbered scenes)');
       if (count(s.end) < 12) why.push('missing END');
       if (!s.join) why.push('missing JOIN (CONTINUE or NEW)');
@@ -633,6 +656,10 @@ MSEND${ctx.marker}`
     let prev = before || null;
     for (const s of sorted) {
       if (prev && prev.number === s.number - 1 && prev.end && !s.noCast && !prev.noCast) {
+        const locationChanged=bible.internationalProfile && placeName(chapterOf(bible,prev.number))!==placeName(chapterOf(bible,s.number));
+        if (locationChanged && s.join==='CONTINUE') {
+          out.push(`Scene ${s.number}: a change of location needs NEW and a fresh FRAME, not CONTINUE from the previous set`);
+        }
         if (s.join === 'CONTINUE' && s.cast.length && prev.cast.length && !prev.cast.includes(s.cast[0])) {
           out.push(`Scene ${s.number}: JOIN is CONTINUE but its lead character was not in scene ${prev.number}; a CONTINUE scene starts from the same final frame with the same characters, so lead with a character of scene ${prev.number} or use NEW with a FRAME`);
         } else if (overlapOf(prev.end, `${s.frame} ${s.action}`.slice(0, 420)) < (s.join === 'CONTINUE' ? 2 : 1)) {
@@ -669,9 +696,23 @@ MSEND${ctx.marker}`
       const gagsNeed = Math.ceil(n / 4), gags = scenes.filter(s => kindKey(s.kind) === 'gag').length;
       if (gags < gagsNeed) out.push(`Scene ${range[0]}: this whole chapter needs at least ${gagsNeed} scenes of TYPE = GAG (a real silly stunt or punchline; there are ${gags} now); make the characters do dumber, naughtier, more over-the-top things instead of just standing and looking at each other`);
     }
-    if (scenes.length >= 3) out.push(...continuityIssues(scenes, bible, extra && extra.before));
-    if (kind === 'story' && arc !== 'ĐÁY' && n >= 4 && !scenes.some(s => kindKey(s.kind) === 'gag')) out.push(`Scene ${range[0]}: add one earned visual punchline that comes from the chapter's setup and changes what happens next`);
-    if (arc !== 'ĐÁY') out.push(...laughIssues(scenes, range));
+    if (scenes.length >= (config.international ? 1 : 3)) out.push(...continuityIssues(scenes, bible, extra && extra.before));
+    if (config.international) {
+      const known=extra.known || [];
+      const body=s=>String(s.action||'').replace(/^(?:wide|medium|close[- ]up|tracking|static|low angle)(?: .{0,28})?[:;,]\s*/i,'');
+      for (const [i,s] of scenes.entries()) {
+        const words=contentStems(body(s));
+        if (words.size<6) continue;
+        const repeat=[...known,...scenes.slice(0,i)].find(other=>{
+          const prev=contentStems(body(other));
+          const common=overlapOf(body(s),body(other));
+          return common>=6 && common/Math.max(words.size,prev.size)>=.86;
+        });
+        if (repeat) out.push(`Scene ${s.number}: its physical action repeats scene ${repeat.number}; keep the goal but use a different visible move and outcome, not a different camera angle`);
+      }
+    }
+    if (kind === 'story' && !dramaticWorld(config) && arc !== 'ĐÁY' && n >= 4 && !scenes.some(s => kindKey(s.kind) === 'gag')) out.push(`Scene ${range[0]}: add one earned visual punchline that comes from the chapter's setup and changes what happens next`);
+    if (!dramaticWorld(config) && arc !== 'ĐÁY') out.push(...laughIssues(scenes, range));
     return out;
   }
   function fixText(check, range) {
@@ -692,12 +733,14 @@ MSEND${ctx.marker}`
       const currentCast = s.noCast ? [] : castIdsOf(bible, s);
       const haveOverlap = currentCast.some(id => lastCast.includes(id));
       const newCast = join === 'CONTINUE' && currentCast.some(id => !lastCast.includes(id));
-      if (newCast) join = 'NEW';
+      const sameSet = !prev || placeName(chapterOf(bible,prev.number)) === placeName(chapterOf(bible,s.number));
+      const castChanged=currentCast.length!==lastCast.length || currentCast.some(id=>!lastCast.includes(id));
+      if (newCast || bible.internationalProfile && (!sameSet || castChanged)) join = 'NEW';
       let frame = s.frame;
       if (join === 'NEW' && count(frame) < 20 && (bible.storyKind === 'story' || (newCast && haveOverlap))) frame = `Still opening arrangement before the first movement: ${flat(s.action).slice(0, 300)}`;
       if (join === 'NEW' && count(frame) < 20) frame = prev && prev.end && !newCast ? `The same moment right after: ${prev.end}` : flat(s.action).slice(0, 300);
       // Cảnh «cắt» nhưng vẫn cùng nhân vật với cảnh trước: ghi lại khung cuối cảnh trước để ảnh mốc vẽ ĐÚNG khoảnh khắc kế tiếp (cùng vết sưng, bùn, lông ướt…), không vẽ một cảnh rời.
-      const after = join === 'NEW' && prev && prev.end && haveOverlap ? flat(prev.end).slice(0, 400) : '';
+      const after = join === 'NEW' && prev && prev.end && haveOverlap && (!bible.internationalProfile || (sameSet && !castChanged)) ? flat(prev.end).slice(0, 400) : '';
       run = join === 'CONTINUE' ? run + 1 : 0;
       let fx = Array.isArray(s.fx) ? s.fx : [];
       if (arcOf(bible, chapterOf(bible, s.number)) === 'ĐÁY') fx = fx.filter(e => QUIET_FX.includes(e.tag));   // chương lặng: không tiếng cười, vỗ tay
@@ -747,8 +790,9 @@ MSEND${ctx.marker}`
       IMG_RATIO[config.aspect],
       `A full-body 3D animated character portrait of one character, standing in a relaxed friendly pose, facing slightly toward the camera, so that every design detail is clearly visible: ${c.lock}`,
       `Soft out-of-focus background taken from this world: ${bible.world}`,
+      config.international && !dramaticWorld(config) ? 'The subject is an adult human with normal human facial anatomy. No animal head, muzzle, ears or tail.' : '',
       STYLE, NO_TEXT
-    ].join('\n');
+    ].filter(Boolean).join('\n');
   }
   function coverPrompt(config, bible) {
     return [
@@ -778,6 +822,7 @@ MSEND${ctx.marker}`
       refs ? `The ${hasPrev ? 'first ' : ''}${refs > 1 ? 'attached images show the characters in the same order as listed in CHARACTERS' : 'attached image shows the character'}: keep each character exactly the same (the same face, size, colors and markings). Take only the identity from ${refs > 1 ? 'them' : 'it'}: the pose, place, light and camera are the new ones described above.` : '',
       referenceActors.length === 1 && hasPrev ? `The first portrait identifies [${referenceActors[0].role}] only. Use the previous frame for the returning characters already visible there.` : '',
       hasPrev && !samePlace ? 'The LAST image is the previous shot. Carry over only character identity, clothes, marks and props in transit; replace the old background and light with the new place explicitly described above.' : hasPrev ? `The LAST attached image is the FINAL FRAME of the previous shot. Keep from it the same place layout, props, light, and every mark on the characters (swelling, dirt, wet fur, a bent or missing accessory), and the same positions of everything that does not move; only the camera angle and framing change, as described above.` : '',
+      config.international && !dramaticWorld(config) ? "Only the named adult humans, with human heads and faces." : "",
       styleOf(scene), SAFE, NO_TEXT
     ].filter(Boolean).join('\n');
   }
@@ -792,6 +837,7 @@ MSEND${ctx.marker}`
       first ? '' : 'This clip continues directly from the previous clip without any jump: the same characters keep the same positions, poses and expressions as in the attached frame, and the action goes on from there.',
       'Do not cut to another scene or angle; the camera stays in one continuous take. Keep the screen direction of the movement the story already established (a character running left to right keeps running left to right) and the same light.',
       scene.sound ? `Sound: ${scene.sound}.` : 'Sound: cartoon sound effects matching the action.',
+      config.international && !dramaticWorld(config) ? "Maintain the adult human faces from the reference. No animal substitution." : "",
       styleOf(scene), CONSIST, SAFE, NO_SPEECH, NO_TEXT
     ].filter(Boolean).join('\n');
   }

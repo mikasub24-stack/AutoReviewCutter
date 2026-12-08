@@ -2,7 +2,7 @@ name: Build Muse 3D international Windows Setup
 on:
   workflow_dispatch:
   push:
-    branches: [muse-world-comedy-ci]
+    branches: [muse-world-comedy-ci, muse-foreign-story-ci]
     paths:
       - 'MuseVideoStudio/tools/build-installer.cjs'
       - 'MuseVideoStudio/tools/installer-shortcuts.nsh'
@@ -78,7 +78,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: MuseVideoStudio-Windows-Setup
-          path: MuseVideoStudio/dist/MuseVideoStudio-*-Setup.exe
+          path: |
+            MuseVideoStudio/dist/MuseVideoStudio-*-Setup.exe
+            MuseVideoStudio/notes_1.26.29.txt
           if-no-files-found: error
           retention-days: 30
       - name: Retain private diagnostics if checks fail

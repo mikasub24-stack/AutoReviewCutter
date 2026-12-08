@@ -79,3 +79,30 @@ test('uneven real cuts keep visual order and burn captions plus matching SRT wit
     a.ok(white(frame(4.1))>5,'caption reappears at the actual third-scene time');
   }finally{await fs.rm(root,{recursive:true,force:true});}
 });
+test('foreign profiles separate human comedy, fairy-tale canon and fable causes',()=>{
+  const snow={...o,internationalProfile:'fairytale',topic:'Bạch Tuyết và bảy chú lùn'};
+  const fable={...o,internationalProfile:'fable',topic:'Quạ và cáo'};
+  a.equal(W.options(fable).internationalProfile,'fable');
+  a.match(T.buildBibleInstruction(snow),/exactly seven dwarfs/);
+  a.doesNotMatch(T.buildBibleInstruction(snow),/chef and a tall/);
+  a.match(T.buildBibleInstruction(fable),/fox flatters the crow/);
+  a.match(T.buildBibleInstruction(o),/exactly two human adults/);
+});
+test('international scene cuts use fresh portraits after changing location, and detect repeated action in another batch',()=>{
+  const opts=W.options({...o,internationalProfile:'fable'});
+  const cast=[{id:1,role:'Crow',kind:'adult crow',lock:'A small black crow with a white feather spot above the left wing.'}];
+  const chapters=[{n:1,from:1,to:1,place:'Old Oak: carved branch and a bare fence',arc:'MỞ'},
+                  {n:2,from:2,to:2,place:'River Bank: a low rock and fast current',arc:'KẾT'}];
+  const bible={genre:'toon',storyKind:'story',internationalProfile:'fable',cast,chapters};
+  const act='The black crow grabs the dangling brass spoon and knocks three wooden bowls onto the stone floor.';
+  const scene=(number,action)=>({number,action,cast:[1],join:'CONTINUE',kind:'SETUP',
+    frame:'The black crow holds a dangling brass spoon above wooden bowls.',end:act,
+    because:'The brass spoon slipped out of its claws.',point:'The bowls fall onto the floor.'});
+  const first=scene(1,'Wide shot: '+act), second=scene(2,'Close-up: '+act);
+  const jobs=T.buildJobs(opts,bible,[first,second],{storyId:'foreign-fixture'});
+  const frame=jobs.find(j=>j.number===2&&j.phase==='image');
+  a.ok(frame);
+  a.deepEqual(frame.refList.map(r=>r.phase),['image']);
+  a.match(T.checkStructure([second],[2,2],opts,bible,chapters[1],{before:first,known:[first]}).join('\n'),/repeats scene 1/);
+  a.match(T.checkStructure([second],[2,2],opts,bible,chapters[1],{before:first}).join('\n'),/change of location/);
+});

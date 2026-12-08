@@ -1,0 +1,7 @@
+Muse Video Studio 1.26.29 · Windows
+
+- 3D quốc tế: Hài 3D châu Âu, Cổ tích nước ngoài, Ngụ ngôn · bài học. Chọn thể loại, gõ tên truyện hoặc để trống, bấm Tạo phim 3D quốc tế.
+- Soát kịch bản trước khi đưa đi tạo cảnh: cảnh phải nối được theo hành động, không lặp chỉ bằng đổi góc quay. Hài châu Âu khóa hai nhân vật người; cổ tích và ngụ ngôn dùng nhân vật đúng truyện.
+- Khi đổi bối cảnh hoặc đổi dàn nhân vật, tạo ảnh mốc mới với ảnh tham chiếu thay vì kéo nguyên khung cuối sang. Clip tiếp nối cùng bối cảnh vẫn giữ trạng thái và đạo cụ.
+- Phụ đề tiếng Anh đi theo mốc cắt. Dự án cũ không tự đổi; tạo phim mới để dùng cách viết mới.
+- Bản viết đang dở có nút Xóa bản nháp cạnh Viết tiếp, có xác nhận. Không xóa clip hoặc phim đã tạo.

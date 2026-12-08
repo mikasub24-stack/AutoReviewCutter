@@ -1248,7 +1248,7 @@ function pruneWildStories(){
 async function writeWildNotes(storyId,meta){
   const draft=await readWildDraft(storyId);
   if(!draft?.bible||!Array.isArray(draft.scenes))return;
-  const config=wildPlan.options({genre:meta.genre,topic:meta.topic,signature:meta.signature,story:meta.story,pace:meta.pace,minutes:meta.minutes,lang:meta.lang,aspect:meta.aspect,international:meta.international===true});
+  const config=wildPlan.options({genre:meta.genre,topic:meta.topic,signature:meta.signature,story:meta.story,pace:meta.pace,minutes:meta.minutes,lang:meta.lang,aspect:meta.aspect,international:meta.international===true,internationalProfile:meta.internationalProfile});
   const text=wildPlan.notesText(config,draft.bible,wildPlan.assemble(draft.bible,draft.scenes),{builtAt:new Date().toLocaleString('vi-VN')});
   await fs.writeFile(path.join(wildFolder(settings.output,storyId),'ghi-chu-dang-video.txt'),text,'utf8').catch(()=>{});
 }
@@ -1270,7 +1270,7 @@ async function buildToonStory(storyId,meta,clips){
     const done=await toonRender.assembleToon({
       scenes:clips.map(j=>({clip:j.output,number:j.number,fx:fxOf.get(Number(j.number))||[],caption:captionOf.get(Number(j.number))})),englishCaptions:meta.international===true,
       dir:folder,name:meta.name||storyId,ffmpeg:settings.ffmpeg,aspect:meta.aspect,clipSound:meta.clipSound||'mid',laugh:meta.laugh||'high',synth:meta.synth===true,
-      music:toonMusicChoice(meta.music),musicVolume:toonVolume(meta.musicVolume),packDir,plannedSeconds:wildPlan.options({genre:'toon',pace:meta.pace,minutes:meta.minutes,international:meta.international===true}).seconds,signal:toonController.signal,
+      music:toonMusicChoice(meta.music),musicVolume:toonVolume(meta.musicVolume),packDir,plannedSeconds:wildPlan.options({genre:'toon',pace:meta.pace,minutes:meta.minutes,international:meta.international===true,internationalProfile:meta.internationalProfile}).seconds,signal:toonController.signal,
       onProgress:text=>{wildState.progress=text;notify();}
     });
     Object.assign(meta,{output:done.output,builtAt:Date.now(),clipSig:clips.map(j=>j.output).join('|'),effects:done.effects,packFiles:done.packUsed,srt:done.srt||''});
@@ -1317,7 +1317,7 @@ async function buildWildStories({auto=false}={}){
 async function runWild(storyId){
   const meta=settings.wildStories?.[storyId];
   if(!meta)return;
-  const input={genre:meta.genre,topic:meta.topic,signature:meta.signature,story:meta.story,pace:meta.pace,minutes:meta.minutes,lang:meta.lang,aspect:meta.aspect,international:meta.international===true};
+  const input={genre:meta.genre,topic:meta.topic,signature:meta.signature,story:meta.story,pace:meta.pace,minutes:meta.minutes,lang:meta.lang,aspect:meta.aspect,international:meta.international===true,internationalProfile:meta.internationalProfile};
   wildState={busy:true,phase:'write',progress:'Muse đang lập kịch bản…',error:'',storyId};notify();
   try{
     const draft=await readWildDraft(storyId);
@@ -2223,7 +2223,7 @@ app.whenReady().then(async () => {
           storyId=await freeStoryId(wildPlan.storyIdBase(config),{output:settings.output,jobs:queue.jobs,folderOf:wildFolder,fallback:'HH-phim'});
           const music=toonMusicChoice(data?.music);
           if(!review&&music!=='auto'&&music!=='off'&&!await fs.stat(music).then(st=>st.isFile(),()=>false))throw Error('Không thấy file nhạc nền đã chọn.');
-          meta=all[storyId]={genre:'toon',topic:config.topic,signature:config.signature,story:config.story,pace:config.pace,minutes:config.minutes,lang:config.lang,aspect:config.aspect,international:config.international===true,voice:{engine:'none',voice:'',tempo:1,volume:1},
+          meta=all[storyId]={genre:'toon',topic:config.topic,signature:config.signature,story:config.story,pace:config.pace,minutes:config.minutes,lang:config.lang,aspect:config.aspect,international:config.international===true,internationalProfile:config.internationalProfile,voice:{engine:'none',voice:'',tempo:1,volume:1},
             clipSound:['off','low','mid','high'].includes(data?.clipSound)?data.clipSound:'mid',laugh:['off','low','high'].includes(data?.laugh)?data.laugh:'high',synth:data?.synth===true,music,musicVolume:toonVolume(data?.musicVolume),
             auto:true,review,status:'writing',name:config.topic||'Muse tự nghĩ ý tưởng',createdAt:Date.now()};
           for(const id of Object.keys(all).slice(0,Math.max(0,Object.keys(all).length-40)))delete all[id];
@@ -2458,6 +2458,23 @@ app.whenReady().then(async () => {
       if(!storyId)throw Error(ui('Không thấy video này.','This video was not found.'));
       if(stopping||merging||packaging||(wildState.busy&&wildState.storyId===storyId))throw Error(ui('Chờ xử lý hiện tại hoàn tất.','Wait for the current work to finish.'));
       const own=queue.jobs.filter(j=>j.kind==='wild'&&j.storyId===storyId);
+      if(data?.draftOnly===true){
+        const canRemove=()=>{const m=settings.wildStories?.[storyId];return !wildState.busy&&!wildWriter.busy&&!queue.active&&!starting&&
+          m&&!m.output&&['writing','script'].includes(m.status)&&!queue.jobs.some(j=>j.kind==='wild'&&j.storyId===storyId);};
+        if(!canRemove())throw Error(ui('Chỉ xóa được bản nháp đã dừng và chưa tạo cảnh.','Only paused drafts with no generated scenes can be removed.'));
+        const answer=await dialog.showMessageBox(main,{type:'warning',buttons:[ui('Giữ lại','Keep'),ui('Xóa bản nháp','Remove draft')],
+          defaultId:0,cancelId:0,message:ui('Xóa bản nháp kịch bản này?','Remove this script draft?'),
+          detail:ui('Chỉ xóa kịch bản đang dở; không đụng ảnh, clip hoặc phim đã xuất.','Only this draft script is removed; other images, clips and exported videos are left alone.')});
+        if(answer.response!==1)return snapshot();
+        await wildDraftChain;
+        if(!canRemove())throw Error(ui('Bản nháp đang được sử dụng.','The draft is now in use.'));
+        const file=wildDraftFile(storyId);
+        if(await fs.stat(file).then(x=>x.isFile(),e=>{if(e.code==='ENOENT')return false;throw e;}))await shell.trashItem(file);
+        delete settings.wildStories[storyId];
+        if(wildState.storyId===storyId)wildState={busy:false,phase:'',progress:'',error:'',storyId:''};
+        await save();notify();
+        return {...snapshot(),removed:{storyId,draftOnly:true}};
+      }
       if(!own.length&&!settings.wildStories?.[storyId])throw Error(ui('Không thấy video này.','This video was not found.'));
       if(own.some(j=>j.status==='running'))throw Error(ui('Dừng hàng đợi trước khi xóa video đang được tạo.','Stop the queue before removing a video that is being made.'));
       for(const job of own){browsers.get(Number(job.account)-1)?.releasePage?.(job.id);if(job.trackerId)void dom(browsers.get(Number(job.account)-1),endTracking,{id:job.trackerId}).catch(()=>{});}

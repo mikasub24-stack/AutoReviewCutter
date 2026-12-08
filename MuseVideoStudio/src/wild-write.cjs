@@ -34,7 +34,7 @@ function createWildWriter({ plan = defaultPlan, dom, openMuse, getMuse, getSetti
       say('Lập hồ sơ phim · chuẩn bị yêu cầu…', { phase: 'bible' });
       const reply = await askOnce(muse, plan.buildBibleInstruction(config, { marker, fix }), marker, signal, 'Lập hồ sơ phim', attempt);
       if (reply == null) continue;
-      try { return plan.parseBible(reply, config, { editorial: config.genre !== 'toon', lenient: attempt === ATTEMPTS - 1 }); }   // lượt cuối: thiếu phần sườn truyện thì chấp nhận (tool vẫn gán vai trò chương) thay vì bỏ cả phim
+      try { return plan.parseBible(reply, config, { editorial: config.genre !== 'toon', lenient: !config.international && attempt === ATTEMPTS - 1 }); }   // lượt cuối: thiếu phần sườn truyện thì chấp nhận (tool vẫn gán vai trò chương) thay vì bỏ cả phim
       catch (e) { if (!e.fixable) throw e; last = e; fix = e.fix; }
     }
     throw last || Error('Muse chưa lập được hồ sơ phim. Bấm Tạo phim lại.');
@@ -66,12 +66,18 @@ function createWildWriter({ plan = defaultPlan, dom, openMuse, getMuse, getSetti
       const accepted = new Map([...have, ...good]);
       for (const s of scenes) if (good.has(s.number)) Object.assign(s, good.get(s.number));
       const known = [...accepted.values()].filter(s => s.number < want[0] || s.number > want[1]);
-      const result = plan.checkScenes(scenes, want, config, { castIds, arc, editorial: Boolean(bible.editorial), known, bible, chapter, lenient: attempt === ATTEMPTS - 1 });   // lượt cuối: thiếu BECAUSE / LAUGH thì chấp nhận
+      const result = plan.checkScenes(scenes, want, config, { castIds, arc, editorial: Boolean(bible.editorial), known, bible, chapter, lenient: !config.international && attempt === ATTEMPTS - 1 });   // lượt cuối: thiếu BECAUSE / LAUGH thì chấp nhận
       const bad = new Set([...result.missing, ...result.bad]);
       // Luật cấp chương (như cần cảnh RƯỢT): chỉ ở lượt đầu viết cả khoảng và chưa phải lượt cuối; lượt cuối chấp nhận để không mất cả phim.
-      if (!bad.size && !good.size && attempt < ATTEMPTS - 1) {
-        const structure = plan.checkStructure ? plan.checkStructure(scenes, want, config, bible, chapter, { before: before[before.length - 1] }) : [];
+      if (!bad.size && !good.size && (config.international || attempt < ATTEMPTS - 1)) {
+        const structure = plan.checkStructure ? plan.checkStructure(scenes, want, config, bible, chapter, { before: before[before.length - 1], known }) : [];
         if (structure.length) { for (const s of scenes) bad.add(s.number); result.bad = [...bad]; result.issues = structure.map(x => /^(?:Cảnh|Scene) \d+/.test(x) ? x : `Cảnh ${want[0]}: ${x}`); }
+      }
+      if (config.international && bad.size) {
+        // Recheck the whole block together; accepting isolated fixes can leave
+        // their surrounding scenes inconsistent and bypass the story checks.
+        fix = plan.fixText(result,range,config);
+        continue;
       }
       for (const s of scenes) if (!bad.has(s.number) && !good.has(s.number)) good.set(s.number, s);
       const left = [];
