@@ -569,7 +569,13 @@ function beginTracking({ id, prompt, videoSelector = 'video', messageSelector = 
       const rows=menuRows(popup),index=rows.findIndex(row=>row.items.some(e=>e===target||e.contains(target)||target.contains(e)));
       // "…" menu: Download is the 2nd row. Right-click menu: 4th row (after emoji row,
       // Reply, Share), or the last row when Muse drops one of them.
-      const right=context?(index===3||(imageMode&&index===4)||(index>=2&&index===rows.length-1)):index===1;
+      // Muse can show the same message popup for … and right-click: timestamp,
+      // reactions, Reply, Download. Accept that layout by exact text only,
+      // retaining the unique, newly opened, clip-owned popup checks above.
+      const replyDownload=!imageMode&&index>=1&&index===rows.length-1&&exactDownload(target)
+        &&rows[index-1].items.some(e=>/^(?:reply|trả lời)$/i.test(text(e)))
+        &&/^\s*(?:reply|trả lời)\s*$/i.test(rows[index-1].text);
+      const right=replyDownload||(context?(index===3||(imageMode&&index===4)||(index>=2&&index===rows.length-1)):index===1);
       if(!right)return menuFail(context?'Dòng thứ tư của menu chuột phải chưa phải Tải xuống. Chưa bấm để tránh tải nhầm.':'Dòng thứ hai của menu chưa phải Tải xuống. Chưa bấm để tránh tải nhầm.');
       if(target.disabled||target.getAttribute('aria-disabled')==='true')return {action:'waiting-menu',clicked:false,needsMenu:true};
       press(target);s.menuPending=false;return {action:'clicked',clicked:true,needsMenu:false};

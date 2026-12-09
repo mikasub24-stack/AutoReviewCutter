@@ -83,6 +83,27 @@ const assert = require('node:assert/strict');
     });
     const first=await page.evaluate(downloadAction,{id:'menu',phase:'auto'});assert.equal(first.needsMenu,true);assert.equal(first.clicked,false);
     const second=await page.evaluate(downloadAction,{id:'menu',phase:'menu'});assert.equal(second.clicked,true);assert.equal(await page.evaluate(()=>globalThis.__matchedDownload),true);assert.equal(await page.evaluate(()=>Boolean(globalThis.__wrongDownload)),false);
+    // Recorded Muse layout: ... opens a timestamp / reactions / Reply / Download
+    // popup. The exact Download action is third, not the old hard-coded second.
+    await reset();await page.evaluate(beginTracking,{id:'reaction-menu',prompt:'Reaction menu target',messageSelector:'article'});
+    await append({id:'reaction-user',role:'user',text:'Reaction menu target'});
+    await append({id:'reaction-result',src:'/reaction.webm',ref:'reaction-user'});await ready('reaction-result');
+    await page.evaluate(()=>{
+      window.reactionMenuDownloads=0;window.otherMenuAction=0;
+      const root=document.getElementById('reaction-result');
+      const more=document.createElement('button');more.textContent='…';more.setAttribute('aria-controls','reactions-popup');
+      more.onclick=()=>{
+        const popup=document.createElement('div');popup.id='reactions-popup';popup.setAttribute('role','menu');
+        popup.innerHTML='<header>Today at 12:58 PM</header><button role="menuitem">👍 ❤️ 😂</button><button role="menuitem">Reply</button><button role="menuitem">Download</button>';
+        popup.querySelectorAll('button').forEach((b,i)=>b.onclick=()=>{if(i===2)window.reactionMenuDownloads++;else window.otherMenuAction++;});
+        document.body.append(popup);
+      };
+      root.append(more);
+    });
+    assert.equal((await page.evaluate(downloadAction,{id:'reaction-menu',phase:'auto'})).needsMenu,true);
+    assert.equal((await page.evaluate(downloadAction,{id:'reaction-menu',phase:'menu'})).clicked,true);
+    assert.deepEqual(await page.evaluate(()=>[window.reactionMenuDownloads,window.otherMenuAction]),[1,0]);
+
     // Refuse a reordered popup even if its first row says Download. A direct
     // download control in the response must never bypass the clip menu.
     await reset();await page.evaluate(beginTracking,{id:'wrong-row',prompt:'Wrong menu row'});await append({id:'wrong-row-user',role:'user',text:'Wrong menu row'});await append({id:'wrong-row-result',src:'/wrong-row.webm',ref:'wrong-row-user'});await ready('wrong-row-result');
