@@ -42,28 +42,22 @@ IME_AWARE=os.name=="nt"      # chi Windows moi co bo go (Telex / VNI) chen vao g
 
 
 def ime_enable(widget,on):
-    """Windows: bat / tat bo go (IME) cho cua so chinh. Bo go tieng Viet Telex (ban phim TSF cua Windows) nuot cac phim chu — ke ca Z X S Q W N P — vao hop
-    «zzzz» o goc tren trai man hinh, ung dung khong nhan duoc phim tat. Tat bo go khi tieu diem o timeline / khung xem, bat lai khi go chu vao o nhap.
-    Tra ve True neu goi he thong thanh cong (cua so chinh, cua so boc ngoai cua Tk va moi cua so con), False neu loi hoac khong phai Windows."""
+    """Set IME only on this Tk HWND, plus the native wrapper for a toplevel."""
     if os.name!="nt":return False
     try:
         import ctypes
         from ctypes import c_void_p,c_uint,c_int
-        u=ctypes.WinDLL("user32");m=ctypes.WinDLL("imm32")                     # ban rieng, khong doi kieu tham so cua cac module khac
+        u=ctypes.WinDLL("user32");m=ctypes.WinDLL("imm32")
         u.GetParent.argtypes=[c_void_p];u.GetParent.restype=c_void_p
-        m.ImmAssociateContext.argtypes=[c_void_p,c_void_p];m.ImmAssociateContext.restype=c_void_p
         m.ImmAssociateContextEx.argtypes=[c_void_p,c_void_p,c_uint];m.ImmAssociateContextEx.restype=c_int
-        inner=widget.winfo_toplevel().winfo_id();outer=u.GetParent(inner) or inner
-        ok=True
-        for hwnd in dict.fromkeys((inner,outer)):
-            if on:
-                done=m.ImmAssociateContextEx(hwnd,None,0x11) or m.ImmAssociateContextEx(hwnd,None,0x10)      # IACE_DEFAULT (+ IACE_CHILDREN): tra bo go mac dinh
-            else:
-                done=m.ImmAssociateContextEx(hwnd,None,0x01)                                               # IACE_CHILDREN: bo go = rong cho cua so va moi cua so con
-                if not done:m.ImmAssociateContext(hwnd,None);done=1
-            ok=ok and bool(done)
-        return ok
-    except Exception:return False
+        hwnd=widget.winfo_id()
+        handles=(hwnd,u.GetParent(hwnd)) if widget is widget.winfo_toplevel() else (hwnd,)
+        # IACE_CHILDREN skips the given HWND itself and misses children created
+        # later. On a normal Tk window keyboard focus can be on the wrapper.
+        results=[m.ImmAssociateContextEx(handle,None,0x10 if on else 0)
+                 for handle in dict.fromkeys(handles) if handle]
+        return bool(results) and all(results)
+    except (OSError,AttributeError,tk.TclError):return False
 
 
 TRACK_STEP=26        # moi nac lan chuot cuon cac hang bay nhieu pixel
@@ -97,7 +91,7 @@ class Page(tk.Frame):
         self.frame=None;self.photo=None;self.frame_key=None;self.q=queue.Queue();self.busy_frame=False
         self.play_start=None;self.play_token=None;self.play_end=None;self.play_next=None;self.play_mixing=False;self.play_proj=None;self.play_ff=None;self._audio=None;self._audio_file=None;self.play_from=0.;self._ctab=None;self._streams=None;self._stream_off=False;self.cancel=None;self.rendering=False;self._lock_until=0.
         self.scan_token=None;self.suggestions=[];self.suggest_source=None;self.aligning=False
-        self.tzoom=1.;self.tleft=0.;self.tvy=0;self._max_vy=0;self._ime_on=None;self._ime_ok=None
+        self.tzoom=1.;self.tleft=0.;self.tvy=0;self._max_vy=0;self._ime_on=None;self._ime_ok=None;self._ime_targets=()
         self.message=tk.StringVar(value="Thêm video hoặc chuyển giọng từ tab Lồng tiếng CapCut.")
         self.res=tk.StringVar(value=self.p["size"])
         self.fps=tk.StringVar(value="30")
@@ -177,7 +171,9 @@ class Page(tk.Frame):
         self.timeline=tk.Canvas(timeline_bay,bg=PANEL,height=max(192 if tall else 148,TLm.min_height(ruler=self._ruler_px)),highlightthickness=0,takefocus=True)
         self.timeline.pack(fill="both",expand=True)
         # Bind only the timeline, never a font/text field.
-        self.bind_all("<FocusIn>",lambda e:self.after_idle(self._ime_sync),add="+")             # doi tieu diem: bat / tat bo go (xem _ime_sync)
+        self.bind_all("<FocusIn>",self._queue_ime_sync,add="+")
+        if IME_AWARE:self.bind_all("<Activate>",self._queue_ime_sync,add="+")  # e.g. returning to windowed Edit with Alt+Tab
+        self.bind("<Unmap>",self._queue_ime_sync,add="+")
         self.bind_all("<KeyPress>",self._global_key,add="+")          # Z / X (hoac + / −) phong / thu timeline o BAT KY dau trong trang Edit, tru khi dang go chu
         self.timeline.bind("<Control-MouseWheel>",self._wheel_zoom)
         self.timeline.bind("<Control-Button-4>",lambda e:self._wheel_zoom(e,1))
@@ -1569,7 +1565,8 @@ class Page(tk.Frame):
             if w is not None and w.winfo_toplevel() is not self.winfo_toplevel():return          # dang o hop thoai khac
         except (tk.TclError,KeyError):return                                                      # (KeyError: danh sach tha xuong cua o chon dang mo)
         if self._typing_in_field(w):return
-        act=TLm.key_action(getattr(e,"keysym",""),getattr(e,"char",""),int(getattr(e,"state",0) or 0),os.name=="nt")
+        act=TLm.key_action(getattr(e,"keysym",""),getattr(e,"char",""),int(getattr(e,"state",0) or 0),os.name=="nt",
+                           getattr(e,"keycode",None))
         if act is None:return
         if act.startswith("step_"):
             try:
@@ -1623,23 +1620,37 @@ class Page(tk.Frame):
         total=float(self.seek.cget("to"))
         n=round(self.t*fps)+direction*(1 if big else self.jump_frames_now())    # luon roi dung len luoi khung hinh
         self.t=core.clamp(n/fps,0,total);self.scale.set(self.t);self.reveal_playhead();self.draw_timeline();self.draw()
-    def _ime_sync(self):
-        """Tieu diem o timeline / khung xem / nut -> TAT bo go de Z X S Q W N P ... den thang ung dung; o nhap cua trang nay (hoac dang roi trang Edit) -> BAT lai."""
+    def _queue_ime_sync(self,_event=None):
+        if IME_AWARE:
+            force=getattr(_event,"type",None)==tk.EventType.Activate
+            self.after_idle(self._ime_sync,force)
+    def _ime_sync(self,force=False):
+        """Gõ tiếng Việt ở ô nhập; chỉ nhường phím tắt khi Edit có tiêu điểm."""
         if not IME_AWARE:return
+        targets=()
         try:
-            viewable=self.winfo_viewable()
-            w=self.focus_get() if viewable else None
-            if viewable and w is None:return
-            if viewable and w.winfo_toplevel() is not self.winfo_toplevel():return          # hop thoai khac: de nguyen
-            want=(not viewable) or self._typing_in_field(w)
-        except (tk.TclError,KeyError):return
-        if want!=self._ime_on:
-            self._ime_ok=ime_enable(self,want);self._ime_on=want
+            if self.winfo_viewable():
+                w=self.focus_get()
+                top=self.winfo_toplevel()
+                if w is not None and w.winfo_toplevel() is top and not self._typing_in_field(w):
+                    targets=tuple(dict.fromkeys((top,w))) if w.winfo_viewable() else (top,)
+        except (tk.TclError,KeyError):pass   # popup or destroyed widget: restore text input
+        old=self._ime_targets
+        if not force and old==targets and self._ime_on==(not targets):return
+        for w in old:
+            if w not in targets:ime_enable(w,True)
+        # Include the actual focused widget even when the edit mode didn't change.
+        # Focus can move to a newly created widget or the outer Tk wrapper.
+        results=[ime_enable(w,False) for w in targets]
+        self._ime_ok=not results or all(results)
+        self._ime_targets=targets
+        self._ime_on=(not targets) if self._ime_ok else None
     def on_show(self):
-        """Mo trang Edit: dua tieu diem ban phim ve timeline neu dang nam o o nhap cua trang khac da an (khi do Z / X khong an)."""
-        self.after(30,self._take_focus);self.after(120,self._ime_sync)
+        """Khôi phục tiêu điểm Edit ngay khi mở tab, ở cả cửa sổ thường."""
+        self.after_idle(self._take_focus);self.after_idle(self._ime_sync)
     def _take_focus(self):
         try:
+            if not self.winfo_viewable():return
             w=self.focus_get()
             if w is not None and w.winfo_viewable() and str(w).startswith(str(self)+"."):return
             self.timeline.focus_set()

@@ -7,7 +7,7 @@ NAME = "Auto Studio"
 SLUG = "AutoStudio"                           # ten tep / thu muc / exe (khong dau cach)
 TAGLINE = "Dịch · Lồng tiếng · Khớp hình"
 SUBTITLE = "Giọng CapCut theo tệp SRT, chèn thẳng vào project, tự căn chỉnh video theo lời đọc"
-VERSION = "2.6.11"
+VERSION = "2.6.12"
 OLD_NAMES = ("CapCutTTS",)                    # ten cu: thu muc du lieu cu duoc chuyen sang ten moi lan dau chay
 TRACK = "TTS_CapCut"                          # ten track audio trong CapCut (giu nguyen de project cu van nhan ra)
 BAK_TAG = ".bak_autostudio_"                     # duoi ban sao luu draft_content.json
@@ -40,6 +40,9 @@ def self_cmd(args=()):
 
 # Lich su phien ban (moi nhat truoc). Hien trong hop thoai 'Có gì mới' va ghi vao README.
 CHANGELOG = [
+    ("2.6.12", [
+        "Edit: khôi phục phím Z / X phóng / thu timeline trong cửa sổ thường, không đổi tốc độ clip.",
+    ]),
     ("2.6.11", [
         "Giọng đọc: thêm ô «Nghỉ nhẹ ở dấu phẩy (s)» (mặc định 0,15 giây, 0 = tắt). Câu dài được tách ở dấu phẩy / dấu câu, mỗi vế đọc riêng rồi nối bằng khoảng nghỉ nhẹ; vế quá ngắn không bị tách.",
         "Áp dụng cho Lồng tiếng SRT, Chữ → giọng, nghe thử, giọng ★ (clone) và tab Trình đọc văn bản.",

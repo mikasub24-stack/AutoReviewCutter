@@ -293,6 +293,14 @@ class KeysTailLinkPure(unittest.TestCase):
         self.assertEqual(A("grave", "`", 0), "link")
         self.assertEqual(A("asciitilde", "~", 1), "link")
 
+    def test_windows_zoom_raw_virtual_keys_when_ime_alters_keysym(self):
+        A = TL.key_action
+        self.assertEqual(A("??", "", 0, True, 0x5A), "zoom_in")
+        self.assertEqual(A("NoSymbol", "", 0, True, 0x58), "zoom_out")
+        self.assertIsNone(A("??", "", 4, True, 0x5A))
+        self.assertIsNone(A("??", "", 0x20000, True, 0x58))
+        self.assertIsNone(A("??", "", 0, False, 0x5A))
+
     def test_zoom_keys_ignore_ctrl_and_alt_letters(self):
         A = TL.key_action
         self.assertIsNone(A("z", "\x1a", 4))                           # Ctrl+Z la hoan tac, khong phai phong

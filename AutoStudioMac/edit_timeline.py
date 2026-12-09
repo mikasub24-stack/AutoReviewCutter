@@ -799,7 +799,7 @@ def centre_snap(x, y, w, h, tol=CENTRE_SNAP_PX):
     return (.5 if sx else x), (.5 if sy else y), (sx, sy)
 
 
-def key_action(keysym, char, state, windows=True):
+def key_action(keysym, char, state, windows=True, keycode=None):
     """Phim tat trang Edit khong can o dang go chu: 'zoom_in' | 'zoom_out' | 'snap_auto' | 'snap_main' | 'link' | 'to_start' | 'step_left' | 'step_right' (+ '_big' khi giu Shift) | None.
     Z / X (cung + / − , Ctrl + / Ctrl −) phong / thu; N tu dong gan; P hut doan chinh. Xet ca ky tu that (`char`) de khong lech khi bo go tieng Viet
     doi ma phim (keysym), Caps Lock khong anh huong; Ctrl / Alt (Windows) hoac Ctrl / Mod1 (Mac, Linux) chan cac chu cai de khong dung Ctrl+Z, Ctrl+X..."""
@@ -815,6 +815,9 @@ def key_action(keysym, char, state, windows=True):
         return None
     if k in ("left", "kp_left", "right", "kp_right"):                      # ← → dich vach phat tung khung (Shift: tung giay), giu phim thi chay lien tuc nhu CapCut
         return ("step_" + ("left" if "left" in k else "right")) + ("_big" if state & 0x1 else "")
+    # Tk on Windows can report a raw VK without the letter when an IME is active.
+    if windows and keycode in (0x5A,0x58) and (k in ("", "??", "nosymbol", "ime_process") or not ch):
+        return "zoom_in" if keycode == 0x5A else "zoom_out"
     if k == "z" or ch == "z":
         return "zoom_in"
     if k == "x" or ch == "x":

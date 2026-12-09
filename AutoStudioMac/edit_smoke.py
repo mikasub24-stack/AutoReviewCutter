@@ -73,6 +73,24 @@ def main(target):
         page.zoom_timeline(1.35)
         assert page.tzoom>1
         page.reset_timeline();root.update()
+        # Normal (non-maximized) window: Z/X zoom exactly once, don't edit
+        # the project, and are not intercepted while typing in a text entry.
+        assert root.state()=="normal"
+        zx_project=copy.deepcopy(page.p);zx_head=page.t
+        for widget in (page.timeline,page.preview):
+            widget.focus_force();root.update()
+            z0=page.tzoom
+            widget.event_generate("<KeyPress>",keysym="z");root.update()
+            assert abs(page.tzoom-z0*edit_tab.ZOOM_STEP)<1e-6
+            page.timeline.event_generate("<KeyPress>",keysym="x");root.update()
+            assert abs(page.tzoom-z0)<1e-6
+        edit_entry=tk.Entry(page);edit_entry.place(x=3,y=3,width=100,height=24);edit_entry.lift()
+        root.update();edit_entry.focus_force();root.update()
+        edit_entry.event_generate("<KeyPress>",keysym="z");root.update()
+        edit_entry.event_generate("<KeyPress>",keysym="x");root.update()
+        assert edit_entry.get()=="zx" and abs(page.tzoom-z0)<1e-6
+        edit_entry.destroy();page.timeline.focus_force();root.update()
+        assert page.p==zx_project and page.t==zx_head
         # Actual canvas input: stretch a source-preserving clip, paste at playhead,
         # and undo both without shifting the review narration or any overlay.
         root.update()
