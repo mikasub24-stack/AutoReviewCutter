@@ -1,0 +1,70 @@
+name: Build Muse with in-app Blender setup
+on:
+  workflow_dispatch:
+  push:
+    branches: [muse-v12632-blender-setup]
+    paths:
+      - 'MuseVideoStudio/tools/build-installer.cjs'
+      - 'MuseVideoStudio/tools/installer-shortcuts.nsh'
+      - 'MuseVideoStudio/src/**'
+      - 'MuseVideoStudio/test/**'
+      - 'MuseVideoStudio/package.json'
+      - 'MuseVideoStudio/package-lock.json'
+      - 'MuseVideoStudio/tools/test-installer.ps1'
+      - 'MuseVideoStudio/tools/test-installer-ui.ps1'
+      - '.github/workflows/muse-v12632-blender-setup.yml'
+permissions:
+  contents: read
+jobs:
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: MuseVideoStudio
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: MuseVideoStudio/package-lock.json
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Verify application checks
+        shell: cmd
+        run: |
+          call npm test > installer-test.log 2>&1
+          set MUSE_TEST_EXIT=%ERRORLEVEL%
+          type installer-test.log
+          exit /b %MUSE_TEST_EXIT%
+      - name: Verify ten sessions, menu download and nonblocking Test in Edge
+        shell: cmd
+        run: |
+          set "CHROMIUM_PATH=C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
+          if not exist "%CHROMIUM_PATH%" set "CHROMIUM_PATH=C:\Program Files\Microsoft\Edge\Application\msedge.exe"
+          set "MUSE_TRACKER_VIDEO_FIXTURE=test\fixtures\solid-blue.webm"
+          for %%T in (ten-sessions-smoke scene-flow-smoke muse-tracker-smoke browser-probe-smoke cards-smoke muse-image-smoke image-tab-smoke story-tab-smoke story-analyze-smoke story-ad-smoke restore-tab-smoke wild-tab-smoke pair-tab-smoke pair-hud-smoke tasks-smoke maphist-tab-smoke maphist-parallel-smoke maphist-thumb-smoke maphist-kinds-smoke life-thumb-smoke ui-smoke) do (
+            node test/%%T.cjs >> installer-test.log 2>&1
+            if errorlevel 1 (type installer-test.log & exit /b 1)
+          )
+          type installer-test.log
+      - name: Download and launch official Blender on clean Windows
+        timeout-minutes: 9
+        run: node test/life-blender-install-windows.cjs
+      - name: Build Windows setup
+        shell: pwsh
+        run: |
+          node tools/build-installer.cjs 2>&1 | Tee-Object -FilePath installer-build.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify installation, shortcuts, launch and uninstall
+        shell: pwsh
+        run: |
+          & ./tools/test-installer.ps1 2>&1 | Tee-Object -FilePath installer-smoke.log
+      - name: Upload installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MuseVideoStudio-1.26.32-Windows-Setup
+          path: MuseVideoStudio/dist/MuseVideoStudio-*-Setup.exe
+          if-no-files-found: error
+          retention-days: 30

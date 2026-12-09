@@ -118,6 +118,30 @@ function createLifeFeature({ fs, path, getSettings, getVoice, notify, save, atom
     if (written && auto) await runBuild(id);
   }
 
+  let blenderSetup;
+  async function prepareBlender() {
+    if (blenderSetup) throw Error('Muse đang chuẩn bị Blender.');
+    const controller = new AbortController();
+    blenderSetup = controller;
+    set({ busy: true, phase: 'blender', progress: 'Đang kiểm tra Blender…', error: '', runId: '' });
+    try {
+      await checkBlender({ signal: controller.signal, report: (stage, pct) => {
+        const progress = stage === 'retry' ? 'Đang thử máy chủ Blender dự phòng…'
+          : stage === 'extract' ? 'Đang giải nén Blender…'
+          : stage === 'check' ? 'Đang kiểm tra Blender trước khi dựng…'
+          : `Đang tải Blender lần đầu (khoảng 383 MB) · ${pct}%`;
+        set({ progress });
+      } });
+      return !controller.signal.aborted;
+    } catch (e) {
+      if (controller.signal.aborted) return false;
+      throw e;
+    } finally {
+      blenderSetup = null;
+      set({ busy: false, phase: '', progress: '' });
+    }
+  }
+
   const handlers = {
     lifeChooseBlender: async () => {
       const picked = await dialog.showOpenDialog(getMain(), {title:'Chọn Blender 4.2 trở lên',properties:['openFile'],...(process.platform==='win32'?{filters:[{name:'Blender',extensions:['exe']}]}:{})});
@@ -142,6 +166,7 @@ function createLifeFeature({ fs, path, getSettings, getVoice, notify, save, atom
       const sc=timeline.scenes[pick.scene], duration=sc.t1-sc.t0;
       const fraction=Math.max(0,Math.min(.98,(Number(pick.lt)||0)/Math.max(.05,duration)));
       const staged={...sc,t0:0,t1:1/timeline.fps,captions:[],shotPlan:preview ? sc.shotPlan : [{p:0,type:pick.type||'close',focus:pick.focus}]};
+      if (!await prepareBlender()) return null;
       let jpg;
       await renderStill({dir:dirOf(id),fps:timeline.fps,timeline:{...timeline,W:preview?960:timeline.W,H:preview?540:timeline.H,total:1/timeline.fps,thumbPhase:fraction,thumbDur:duration,scenes:[staged]},onFrame:(bytes)=>{jpg=bytes;}});
       return {image:jpg};
@@ -149,17 +174,19 @@ function createLifeFeature({ fs, path, getSettings, getVoice, notify, save, atom
     // Gõ đề tài (hoặc để trống cho Muse tự chọn). auto=true: viết xong dựng luôn; false: chỉ viết truyện để xem và sửa.
     lifeMake: async data => {
       await checks();
-      if(data?.auto!==false)await checkBlender();
       const all = runs(), resumeId = String(data?.resumeId || '');
       let runId;
       if (resumeId && all[resumeId] && ['draft', 'writing'].includes(all[resumeId].status)) {
         runId = resumeId;
-        Object.assign(all[runId], { voice: pickVoice(data?.voice || all[runId].voice, all[runId].narrator), workers: Plan.options({ workers: data?.workers }).workers, style: Plan.options({ style: data?.style ?? all[runId].style }).style, music: musicOf(data?.music ?? all[runId].music) });
+        const voice = pickVoice(data?.voice || all[runId].voice, all[runId].narrator);
+        if (data?.auto !== false && !await prepareBlender()) return null;
+        Object.assign(all[runId], { voice, workers: Plan.options({ workers: data?.workers }).workers, style: Plan.options({ style: data?.style ?? all[runId].style }).style, music: musicOf(data?.music ?? all[runId].music) });
       } else {
         const config = Plan.options(data);
         const bad = Plan.problems(config);
         if (bad.length) throw Error(bad[0]);
         const voice = pickVoice(config.voice, config.narrator);
+        if (data?.auto !== false && !await prepareBlender()) return null;
         const base = (config.topic || 'Tu-chon').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/gi, 'd').replace(/[^A-Za-z0-9]+/g, '-').slice(0, 30);
         runId = await freeStoryId(base, { output: getSettings().output, jobs: [], folderOf: lifeFolder, fallback: 'Truyen' });
         const group = Plan.categoryOf(config.category), recipe = config.topic ? null : Plan.selectRecipe({ category: config.category, history: historyOf(runId) });
@@ -171,15 +198,16 @@ function createLifeFeature({ fs, path, getSettings, getVoice, notify, save, atom
       void runWrite(runId, { auto: data?.auto !== false });
       return { runId };
     },
-    lifeCancel: async () => { writer.cancel(); service.cancel(); return true; },
+    lifeCancel: async () => { if (blenderSetup) blenderSetup.abort(); else { writer.cancel(); service.cancel(); } return true; },
     // Dựng (lại) video từ truyện đã có; nhận giọng / tốc độ / nhạc / số cửa sổ vẽ mới.
     lifeRender: async data => {
       await checks();
-      await checkBlender();
       const id = String(data?.runId || ''), meta = runs()[id];
       if (!meta) throw Error(ui('Không thấy truyện này.', 'That story was not found.'));
       if (!(await isFile(scriptFile(id)))) throw Error(ui('Chưa có truyện. Bấm «Viết tiếp» hoặc viết truyện trước.', 'There is no story yet. Press “Continue writing” or write the story first.'));
-      meta.voice = pickVoice(data?.voice !== undefined ? data.voice : meta.voice, meta.narrator);
+      const voice = pickVoice(data?.voice !== undefined ? data.voice : meta.voice, meta.narrator);
+      if (!await prepareBlender()) return null;
+      meta.voice = voice;
       if (data?.tempo !== undefined) meta.tempo = Plan.options({ tempo: data.tempo }).tempo;
       if (data?.music !== undefined) meta.music = musicOf(data.music);
       if (data?.musicVolume !== undefined) meta.musicVolume = Plan.options({ musicVolume: data.musicVolume }).musicVolume;

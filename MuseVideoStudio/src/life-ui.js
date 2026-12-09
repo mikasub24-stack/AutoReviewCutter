@@ -124,6 +124,7 @@
   }
   // ---- ảnh bìa YouTube: vẽ ngay trong giao diện bằng cùng bộ vẽ với video (mặt cận + chữ hook to), 3 ảnh khác nhau, lưu cạnh video
   const THUMB_N = 3;
+  $('lifeBlenderStop').addEventListener('click', () => call('lifeCancel'));
   $('lifeBlender').addEventListener('click', async () => {
     try { const r=await call('lifeChooseBlender',{});if(r?.path)toast('Đã chọn Blender: '+r.path); }
     catch(e){toast(e.message);}
@@ -208,7 +209,12 @@
     if (key === runsKey) return;
     runsKey = key;
     const hint = $('lifeRunHint');
-    if (info.busy && info.phase === 'write') hint.textContent = `Đang viết truyện · ${write.done || 0}/${write.total || '?'} cảnh`;
+    const settingUp = info.busy && info.phase === 'blender';
+    $('lifeBlenderSetupStatus').hidden = !settingUp;
+    $('lifeBlenderSetupText').textContent = settingUp ? info.progress : '';
+    $('lifeBlender').disabled = Boolean(info.busy);
+    if (settingUp) hint.textContent = 'Đang chuẩn bị Blender';
+    else if (info.busy && info.phase === 'write') hint.textContent = `Đang viết truyện · ${write.done || 0}/${write.total || '?'} cảnh`;
     else if (info.busy && info.phase === 'build') hint.textContent = build.total ? `Đang dựng video · ${Math.round(100 * (build.done || 0) / build.total)}%` : 'Đang dựng video';
     hint.hidden = !info.busy; $('lifeIdleHint').hidden = Boolean(info.busy);
     $('lifeRuns').replaceChildren(...runs.map(({ id, meta }) => {

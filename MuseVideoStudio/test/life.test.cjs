@@ -462,7 +462,7 @@ test('bấm Dừng giữa chừng: báo dừng, ffmpeg kết thúc, thư mục t
 test('nối vào main.cjs: Blender dựng video và ảnh xem thử riêng cho tab, giữ giới hạn gói và preload', () => {
   const read = f => fs.readFileSync(path.join(__dirname, '../src', f), 'utf8');
   const main = read('main.cjs'), preload = read('preload.cjs'), html = read('index.html'), renderer = read('renderer.js');
-  assert.match(main, /createLifeService\(\{[^}]*ensureAllowed:async\(\)=>\{await licenseManager\.requireLongTerm\(\);await findBlender/);
+  assert.match(main, /createLifeService\(\{[^}]*ensureAllowed:async\(\)=>\{await licenseManager\.requireLongTerm\(\);await lifeRuntime\.executable/);
   assert.match(main, /createLifeWriter\(\{[^}]*ensureAllowed:\(\)=>licenseManager\.requireLongTerm\(\)/);
   assert.match(main, /renderFrames:blenderFrames/);
   assert.match(main, /renderStill:blenderFrames/);

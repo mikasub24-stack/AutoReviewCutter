@@ -25,9 +25,9 @@ async function findBlender(configured) {
   throw Error(error);
 }
 
-function createBlenderFrames(getSettings, {width, height, engine='BLENDER_EEVEE_NEXT'}={}) {
+function createBlenderFrames(getSettings, {width, height, engine='BLENDER_EEVEE_NEXT', resolveBlender = () => findBlender(getSettings().lifeBlender)}={}) {
   return async ({timeline,fps,signal,onFrame,onInfo,dir})=>{
-    const exe=await findBlender(getSettings().lifeBlender);
+    const exe=await resolveBlender();
     if(signal?.aborted) throw signal.reason;
     const m=await fs.mkdtemp(path.join(dir,'blender-'));
     const fatal = () => Object.assign(Error('Đã dừng.'), {name:'AbortError'});
