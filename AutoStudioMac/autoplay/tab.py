@@ -121,6 +121,7 @@ class Page(tk.Frame):
         self.filename = tk.StringVar(value="Chưa thêm video")
         self.name = tk.StringVar(value=self.store.data["last"] or "Kênh của tôi")
         self.method = tk.StringVar(value=next(iter(METHODS)))
+        self.bili_workers = tk.StringVar(value="2")
         self.output = tk.StringVar(value=str(Path.home()/"Videos"))
         self.speed = tk.StringVar(value="1.0")
         self.fill = tk.BooleanVar(value=False)
@@ -243,7 +244,16 @@ class Page(tk.Frame):
             return theme.SeekBar(f,from_=lo,to=hi,variable=var,command=call,length=110,height=24)
         section("01  VIDEO & LẤY SUB")
         row("Nguồn sub",lambda f:combo(f,self.method,list(METHODS)))
-        row("Tốc độ video",lambda f:spin(f,self.speed,core.SPEED_MIN,core.SPEED_MAX))
+        bili_picker=row("Số luồng",lambda f:combo(f,self.bili_workers,("1","2","3")))
+        self.bili_workers_row=bili_picker.master
+        speed_picker=row("Tốc độ video",lambda f:spin(f,self.speed,core.SPEED_MIN,core.SPEED_MAX))
+        def show_bili_workers(*_):
+            if METHODS.get(self.method.get())=="bilibili":
+                self.bili_workers_row.pack(fill="x",pady=2,padx=3,before=speed_picker.master)
+            else:
+                self.bili_workers_row.pack_forget()
+        self.method.trace_add("write",show_bili_workers)
+        show_bili_workers()
         toggle("Bù câu thiếu từ hình",self.fill)
         cropbar=tk.Frame(panel,bg=theme.PANEL);cropbar.pack(fill="x")
         self.ocr_button=self.btn(cropbar,"Chọn vùng OCR",self.toggle_ocr_region)
@@ -898,10 +908,15 @@ class Page(tk.Frame):
         name=self.prompt_name.get()
         self.prompt_text(name)
         settings["translation_profile"]=choices.profile_from_choices(cfg,mode,key,self.ai_model.get(),name)
-        return dict(settings,method=method,video_rate=speed,output=str(folder),fill=bool(self.fill.get()) and method!="ocr",
-            review=bool(self.review.get()),auto_cleanup=bool(self.auto_cleanup.get()),layout=layout,ocr_opts=ocr,extract_opts=ocr if method=="ocr" else
-            dict(server=method,language=a.get("language","auto"),clean=bool(a.get("clean")),
-                 fallback=False,gap_check=bool(a.get("gap")),gap_retry=False,deep=False,deep_long=False), export=export)
+        selected_workers=self.bili_workers.get()
+        workers=int(selected_workers) if selected_workers in ("1","2","3") else 2
+        extract_opts=dict(server=method,language=a.get("language","auto"),clean=bool(a.get("clean")),
+                          fallback=False,gap_check=bool(a.get("gap")),gap_retry=False,deep=False,deep_long=False)
+        if method=="bilibili":
+            extract_opts["workers"]=workers
+        return dict(settings,method=method,bili_workers=workers,video_rate=speed,output=str(folder),fill=bool(self.fill.get()) and method!="ocr",
+            review=bool(self.review.get()),auto_cleanup=bool(self.auto_cleanup.get()),layout=layout,ocr_opts=ocr,
+            extract_opts=ocr if method=="ocr" else extract_opts,export=export)
 
     def save_preset(self):
         # A running Workflow owns a separate snapshot; save only the next run's preset.
@@ -935,6 +950,8 @@ class Page(tk.Frame):
         self.apply_export_options(p.get("export"))
         if self.layout["caption"].get("font"):self.font_name.set(self.layout["caption"]["font"])
         self.method.set(next((k for k,v in METHODS.items() if v==p["method"]),next(iter(METHODS))))
+        workers=str(p.get("bili_workers",2))
+        self.bili_workers.set(workers if workers in ("1","2","3") else "2")
         self.output.set(p["output"]); self.speed.set(str(p["video_rate"]))
         self.fill.set(p["fill"]);self.review.set(p["review"]);self.mask_on.set(p["layout"].get("mask_on",False))
         self.auto_cleanup.set(bool(p.get("auto_cleanup",False)))

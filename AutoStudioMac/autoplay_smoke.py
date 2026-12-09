@@ -82,6 +82,20 @@ def run(out):
                 p.job=None
             p.voice_rate.set("1,20")
             p.save_preset_button.invoke()
+            assert not p.bili_workers_row.winfo_manager()
+            p.method.set("Bilibili (Bijian)")
+            assert p.bili_workers_row.winfo_manager()=="pack"
+            assert p.recipe()["extract_opts"]["workers"]==2
+            p.name.set("Bilibili test")
+            p.bili_workers.set("3")
+            p.save_preset_button.invoke()
+            p.bili_workers.set("1")
+            p.load_preset()
+            assert p.bili_workers.get()=="3" and p.recipe()["extract_opts"]["workers"]==3
+            p.name.set("Kênh của tôi")
+            p.load_preset()
+            assert p.bili_workers.get()=="2" and not p.bili_workers_row.winfo_manager()
+            assert "workers" not in p.recipe()["extract_opts"]
             p.apply_export_options(dict(res="4K",quality="Thấp",jobs=6))
             assert saved["layout"]["caption"]["bg_width"]==.65
             assert saved["layout"]["caption"]["font"]=="Be Vietnam Pro"

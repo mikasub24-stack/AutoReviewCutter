@@ -42,6 +42,7 @@ def self_cmd(args=()):
 CHANGELOG = [
     ("2.6.14", [
         "Tạo video tự động: lưu preset trong lúc đang xử lý, không đổi cấu hình và tiến trình của video đang chạy.",
+        "Tạo video tự động: chọn 1–3 luồng lấy sub Bilibili, mặc định 2 và lưu theo preset.",
     ]),
     ("2.6.13", [
         "Lấy phụ đề: báo riêng Bilibili mất kết nối, Jianying 3512 và CapCut 3100; dừng gửi khi máy chủ từ chối, giữ các đoạn nhận dạng đã hoàn tất.",
