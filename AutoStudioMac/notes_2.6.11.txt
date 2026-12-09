@@ -1,0 +1,7 @@
+AutoStudio 2.6.11 · Windows
+
+- Giọng đọc có nghỉ nhẹ ở dấu câu: thêm ô «Nghỉ nhẹ ở dấu phẩy (s)», mặc định 0,15 giây, gõ 0 để tắt. Câu dài được tách ở dấu phẩy / chấm phẩy / dấu chấm bên trong câu, mỗi vế đọc riêng rồi nối bằng khoảng nghỉ nhẹ (phẩy 1×, chấm phẩy và hai chấm 1,5×, hết câu 2×). Các vế quá ngắn (dưới 14 ký tự) được gộp vào vế bên cạnh nên giọng không bị cụt.
+- Ô nằm cạnh «Cắt lặng đầu/cuối mỗi câu» và dùng chung cho Lồng tiếng SRT, Chữ → giọng, nghe thử và giọng ★ (clone). Tab Trình đọc văn bản có ô riêng cạnh «Nghỉ khi xuống dòng».
+- Các ô «Nghỉ sau mỗi câu», «Nghỉ khi xuống dòng» và thẻ [nghỉ 1s] giữ nguyên như trước.
+- Chưa nghe thử trên giọng thật (máy build không có CapCut / VieNeu): nếu thấy giọng bị rời rạc ở vế nào, tăng/giảm ô này hoặc đặt 0.
+- Kèm toàn bộ bản 2.6.10: xuất video chờ và thử lại GPU khi card bận, ghi lý do đổi bộ mã hóa vào SmartCutData\edit_export_log.txt, tự dọn thư mục tạm .autoedit-* cũ.

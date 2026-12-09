@@ -39,6 +39,29 @@ def split_text(text, limit=250):
     return chunks
 
 
+SOFT_BREAK = re.compile(r"([,;:.!?…]+[\"”’')\]]*)\s+")
+SOFT_MIN = 14                                             # moi ve toi thieu (ky tu) khi tach o dau cau: ngan hon thi gop vao ve ke ben (giong khong bi cut)
+
+
+def soft_split(text, comma, mn=SOFT_MIN):
+    """Tach mot doan tai dau phay / cham phay / hai cham / dau ket cau BEN TRONG doan: [(ve, giay nghi sau ve)], ve cuoi nghi 0.
+    Moi ve van GIU dau cau o cuoi (de giong doc xuong/giu giong dung kieu); ve nao ngan hon `mn` ky tu (hoac phan con lai ngan hon `mn`) thi khong tach.
+    Nghi: phay = comma, ; : = 1.5 x comma, het cau (. ! ? …) = 2 x comma. comma <= 0 -> khong tach gi."""
+    text = re.sub(r"\s+", " ", text or "").strip()
+    if comma <= 0 or len(text) < 2 * mn:
+        return [(text, 0.0)]
+    out, start = [], 0
+    for m in SOFT_BREAK.finditer(text):
+        cut, nxt = m.end(1), m.end()
+        if cut - start < mn or len(text) - nxt < mn or not speakable(text[nxt:]):
+            continue
+        mark = m.group(1)[0]
+        out.append((text[start:cut], comma * (2.0 if mark in ".!?…" else 1.5 if mark in ";:" else 1.0)))
+        start = nxt
+    out.append((text[start:], 0.0))
+    return [(t, w) for t, w in out if t.strip()] if len(out) > 1 else [(text, 0.0)]
+
+
 def merge_short(ss, mn=10):
     out, carry = [], ""
     for x in ss:

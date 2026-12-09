@@ -61,10 +61,16 @@ def merge_short(ss, mn=10):
     return out
 
 
-def build_plan(text, sent_pause, para_pause, limit, keep_tags=True, en_numbers=False):
+def _soft(text, comma):
+    from textplan import soft_split                       # dung chung voi tab Chu -> giong (nap muon: plan.py khong keo them gi khi khong bat nghi o dau phay)
+    return soft_split(text, comma)
+
+
+def build_plan(text, sent_pause, para_pause, limit, keep_tags=True, en_numbers=False, comma_pause=0.0):
     """[('text', cau) | ('pause', giay)]: nghi sau moi cau, nghi dai hon khi xuong dong, [nghi Xs] theo y ban.
     keep_tags=False (giong Microsoft / Azure): bo het the cam xuc [cuoi] [tho dai]... vi dich vu do se doc thanh tieng thay vi dien cam xuc.
-    en_numbers=True (giong VieNeu): cau TIENG ANH co so thi doi so sang chu tieng Anh truoc khi doc (2024 -> twenty twenty-four); cau khac giu nguyen."""
+    en_numbers=True (giong VieNeu): cau TIENG ANH co so thi doi so sang chu tieng Anh truoc khi doc (2024 -> twenty twenty-four); cau khac giu nguyen.
+    comma_pause > 0: moi doan con duoc tach tiep o dau phay / dau cau ben trong (ve du dai), doc rieng tung ve va nghi nhe giua cac ve (xem textplan.soft_split)."""
     plan = []
 
     def pause(sec):
@@ -94,7 +100,10 @@ def build_plan(text, sent_pause, para_pause, limit, keep_tags=True, en_numbers=F
                 if en_numbers:
                     sn = EN.to_words(sn)
                 for ch in split_text(sn, TS.limit_for(sn, limit)):
-                    plan.append(("text", ch))
+                    for piece, wait in (_soft(ch, comma_pause) if comma_pause > 0 else [(ch, 0.0)]):
+                        plan.append(("text", piece))
+                        if wait > 0:
+                            plan.append(("pause", wait))
                 if k < len(sents) - 1:
                     pause(sent_pause)
             pause(para_pause)

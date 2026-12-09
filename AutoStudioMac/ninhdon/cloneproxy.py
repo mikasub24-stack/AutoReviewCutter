@@ -101,9 +101,10 @@ class CloneVoices:
             self.owned = None
 
     # ------------------------------------------------------------ doc
-    def synth_many(self, texts, name, cancel, decode, progress=None, log=lambda s: None, limit=SPOKEN_LIMIT, af=None, trim=True):
+    def synth_many(self, texts, name, cancel, decode, progress=None, log=lambda s: None, limit=SPOKEN_LIMIT, af=None, trim=True, comma=0.0):
         """texts: list chu. decode(path, trim, af, cancel) -> PCM (audio.decode). -> (res{k: PCM}, errs{k: Exception}); doc lan luot (mot tien trinh, mot model).
-        Moi cau chia theo cau / doan <= limit ky tu (cau tieng Anh co so thi doi so sang chu), cac doan noi bang 0,12 giay lang."""
+        Moi cau chia theo cau / doan <= limit ky tu (cau tieng Anh co so thi doi so sang chu), cac doan noi bang 0,12 giay lang;
+        comma > 0: them nghi nhe o dau phay / dau cau trong cau (moi ve doc rieng)."""
         import numpy as np, audio, textplan
         err = self.check([name])
         if err:
@@ -118,19 +119,24 @@ class CloneVoices:
             for k, text in enumerate(texts):
                 if cancel():
                     raise E.EngineError("Đã dừng")
-                parts = [v for typ, v in build_plan(text, 0.0, 0.0, limit, keep_tags=True, en_numbers=True) if typ == "text" and textplan.speakable(v)]
-                arrs = []
+                items = [(typ, v) for typ, v in build_plan(text, 0.0, 0.0, limit, keep_tags=True, en_numbers=True, comma_pause=comma) if typ == "pause" or textplan.speakable(v)]
+                arrs, wait = [], None
                 try:
-                    if not parts:
+                    if not any(typ == "text" for typ, _ in items):
                         raise CloneError("không có chữ để đọc")
-                    for part in parts:
+                    for typ, part in items:
+                        if typ == "pause":
+                            wait = part                                  # nghi nhe o dau phay: dung cho doan chu ke tiep
+                            continue
                         eng.speak(part, "custom", name, vpath, wav)
                         a = decode(wav, trim, af, cancel)
                         if len(a) < audio.SR * 0.05:
                             raise CloneError("giọng ★ trả về âm thanh rỗng cho: " + part[:40])
+                        if arrs:
+                            arrs.append(audio.silence(0.12 if wait is None else wait))
                         arrs.append(a)
-                        arrs.append(audio.silence(0.12))
-                    res[k] = np.concatenate(arrs[:-1])
+                        wait = None
+                    res[k] = np.concatenate(arrs)
                 except E.EngineError:
                     raise
                 except Exception as e:                            # mot cau loi (khong phai dong co chet) thi bo qua cau do, doc tiep

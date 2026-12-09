@@ -212,7 +212,7 @@ class App(tk.Tk):
         self.running, self.waiting, self.pills = {}, {}, {}           # lan -> Job dang chay | lan -> viec dang cho tai ffmpeg | Job -> vien o chan trang
         self.ask_lock, self.lane_btns = threading.Lock(), {}
         self.engine = eng.Engine()                                    # chi doc danh sach giong; moi viec co engine rieng (xem launch)
-        self.cfg = {"lang": "vi-VN", "voice": "", "rate": 1.0, "workers": 3, "trim": True, "sgap": "0.35", "gap": "0.8", "fmt": "mp3",
+        self.cfg = {"lang": "vi-VN", "voice": "", "rate": 1.0, "workers": 3, "trim": True, "sgap": "0.35", "gap": "0.8", "comma": "0.15", "fmt": "mp3",
                     "folder": os.path.join(os.path.expanduser("~"), "Documents", appinfo.NAME), "name": "", "auto": True, "srt": "", "drafts": projects.default_drafts_dir(),
                     "project": "", "mode": "insert", "mingap": "0.05", "split": True, "subs": False, "srtfolder": "", "limit": "250",
                     "pitch": 0.0, "pitchlink": True, "vfx_scene": "", "vfx_tone": "", "vol_tts": 100.0, "vol_src": 100.0, "db_tts": None, "db_src": None, "vspeed": 1.0, "subfont": "", "subsize": "5", "minvspeed": "0.1", "alignlate": "0",
@@ -563,6 +563,10 @@ class App(tk.Tk):
         r.pack(fill="x", pady=(12, 0))
         self.v_trim = tk.BooleanVar(value=bool(self.cfg["trim"]))
         self.check(r, "Cắt lặng đầu/cuối mỗi câu", self.v_trim).pack(side="left")
+        label(r, "Nghỉ nhẹ ở dấu phẩy (s)", MUTED).pack(side="left", padx=(18, 0))
+        self.v_comma = tk.StringVar(value=str(self.cfg["comma"]))
+        self.rentry(r, self.v_comma, 5).pack(side="left", padx=(8, 4))
+        label(r, "0 = tắt. Vế quá ngắn không bị tách.", MUTED).pack(side="left")
         # ---- hieu ung giong CapCut (bo loc giong + nhan vat giong): quet tu pycapcut, gan vao audio khi chen vao project
         self.vfx_items = voicefx.with_local(projects.list_voice_effects())
         r = tk.Frame(p, bg=PANEL)
@@ -1611,7 +1615,7 @@ class App(tk.Tk):
         m = self.font_member_of(self.v_font.get())
         try:
             self.cfg.update(lang=self._lang_by_name.get(self.v_lang.get(), "vi-VN"), voice=self.cur_voice() or self.cfg.get("voice", ""), rate=self.audio_params()[0], pitch=0.0, pitchlink=bool(self.v_plink.get()), vfx_scene=self.vfx_key("scene"), vfx_tone=self.vfx_key("tone"),
-                            trim=bool(self.v_trim.get()), sgap=self.v_sgap.get(), gap=self.v_gap.get(), fmt=self.v_fmt.get(),
+                            trim=bool(self.v_trim.get()), sgap=self.v_sgap.get(), gap=self.v_gap.get(), comma=self.v_comma.get(), fmt=self.v_fmt.get(),
                             folder=self.v_folder.get(), name=self.v_name.get(), auto=bool(self.v_auto.get()), srt=self.v_srt.get(), mode=self.v_mode.get(),
                             db_tts="%.1f" % self.audio_params()[1], db_src="%.1f" % self.audio_params()[2], vspeed=self.video_speed(), split=bool(self.v_split.get()), subs=self.v_xl.get() in ("both", "text"), xlmode=self.v_xl.get(), srtfolder=self.v_sfolder.get(),
                             ttsmode=self.tts_mode_key(), duo=self.duo_on(), duo_main=self.duo_spec("main"), duo_nam=self.duo_spec("nam"), duo_nu=self.duo_spec("nu"),
@@ -1665,7 +1669,7 @@ class App(tk.Tk):
 
     def common(self):
         return dict(voice=self.cur_voice(), rate=self.audio_params()[0], workers=3, limit=250, trim=bool(self.v_trim.get()),
-                    pitch=0.0, link=bool(self.v_plink.get()), vfx=self.vfx_keys())
+                    pitch=0.0, link=bool(self.v_plink.get()), vfx=self.vfx_keys(), comma=fnum(self.v_comma, 0.15, 0, 1.5))
 
     # ------------------------------------------------------------ chay nen: NHIEU VIEC CUNG LUC
     # Moi viec thuoc mot "lan" (text / srt / proj / voice / tools). Lan khac nhau chay song song; moi lan 1 viec, nut cua lan do bi khoa trong luc chay.
@@ -2001,7 +2005,7 @@ class App(tk.Tk):
 
         def fn(job):
             job.prog(10, "Đang tạo giọng thử…")
-            pcm = jobs.text_pcm(job.engine, sample, c["voice"], c["rate"], c["limit"], c["trim"], job.cancel, pitch=c["pitch"], link=c["link"], local_rate=False)
+            pcm = jobs.text_pcm(job.engine, sample, c["voice"], c["rate"], c["limit"], c["trim"], job.cancel, pitch=c["pitch"], link=c["link"], local_rate=False, comma=c["comma"])
             out = os.path.join(tempfile.gettempdir(), "autostudio_preview.wav")
             audio.write_wav(out, pcm)
             self.q.put(("api", "API CapCut · hoạt động", GREEN))
@@ -2088,7 +2092,7 @@ class App(tk.Tk):
         base = textplan.unique_base(out_dir, base, (".wav", ".mp3", ".m4a"))
 
         def fn(job):
-            out, msg = jobs.run_text(job.engine, text, c["voice"], c["rate"], sgap, gap, c["limit"], out_dir, base, fmt, c["workers"], c["trim"], job.prog, job.cancel, None, pitch=c["pitch"], link=c["link"], voice_fx=local_vfx, local_rate=to_edit)
+            out, msg = jobs.run_text(job.engine, text, c["voice"], c["rate"], sgap, gap, c["limit"], out_dir, base, fmt, c["workers"], c["trim"], job.prog, job.cancel, None, pitch=c["pitch"], link=c["link"], voice_fx=local_vfx, local_rate=to_edit, comma=c["comma"])
             job.done(out, msg)
             if to_edit and out and os.path.isfile(out):
                 job.call(lambda: self.send_to_edit(out, source_gain=projects.db_to_vol(db_s), gain=projects.db_to_vol(db_t), voice_rate=c["rate"]))
@@ -2404,7 +2408,7 @@ class App(tk.Tk):
                 return
         c = self.common()
         o = dict(limit=c["limit"], trim=c["trim"], workers=c["workers"], max_speed=1.0, min_gap=0.0,
-                 fmt=(self.v_fmt.get() or "mp3"), pitch=c["pitch"], link=c["link"])
+                 fmt=(self.v_fmt.get() or "mp3"), pitch=c["pitch"], link=c["link"], comma=c["comma"])
         o["local_rate"] = to_edit
         o["voice_fx"] = voicefx.for_output(self.vfx_items, c["vfx"])[0] if to_edit else ""
         native_vfx = [key for key in c["vfx"] if key != voicefx.LOCAL_SWEET]

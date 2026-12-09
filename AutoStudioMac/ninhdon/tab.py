@@ -70,7 +70,7 @@ class Page(tk.Frame):
         self.py, self.installed, self.checked, self.preview_mode = "", False, False, False
         self.vmap, self._last_progress = {}, ""
         self.cfg = {"source": SRC_VIENEU, "engine": ENGINES[0], "int8": False, "voice": "★ Ninh Đôn", "ms_voice": O.ms_label(O.MS_DEFAULT), "az_voice": "", "ms_lang": "", "az_lang": "",
-                    "az_key": "", "az_region": "southeastasia", "sgap": "0.35", "gap": "0.8", "speed": 100, "mp3": True, "auto": True, "name": "", "py": "",
+                    "az_key": "", "az_region": "southeastasia", "sgap": "0.35", "gap": "0.8", "comma": "0.15", "speed": 100, "mp3": True, "auto": True, "name": "", "py": "",
                     "folder": os.path.join(os.path.expanduser("~"), "Documents", appinfo.NAME, "NinhDonTTS")}
         self.voices = {}                                   # giong nguoi dung them: ten -> ten tep trong ref/ (hoac duong dan tuyet doi)
         self.az_voices = []                                # giong cua tai khoan Azure da kiem tra: [[ShortName, nhan, m/f, locale]]
@@ -284,7 +284,10 @@ class Page(tk.Frame):
         R.REntry(r, self.sgap, 5).pack(side="left", padx=(8, 18))
         tk.Label(r, text="Nghỉ khi xuống dòng (s)", bg=PANEL, fg=TEXT, font=T.FONT).pack(side="left")
         self.gap = tk.StringVar(value=str(self.cfg["gap"]))
-        R.REntry(r, self.gap, 5).pack(side="left", padx=8)
+        R.REntry(r, self.gap, 5).pack(side="left", padx=(8, 18))
+        tk.Label(r, text="Nghỉ nhẹ ở dấu phẩy (s)", bg=PANEL, fg=TEXT, font=T.FONT).pack(side="left")
+        self.comma = tk.StringVar(value=str(self.cfg["comma"]))
+        R.REntry(r, self.comma, 5).pack(side="left", padx=8)
         self.mp3 = tk.BooleanVar(value=bool(self.cfg["mp3"]))
         Switch(r, "Xuất MP3", self.mp3).pack(side="right")
         r = tk.Frame(c, bg=PANEL)
@@ -902,7 +905,7 @@ class Page(tk.Frame):
                 return max(0.0, float(v.get().replace(",", ".") or 0))
             except ValueError:
                 return d
-        sgap, gap = num(self.sgap, 0.35), num(self.gap, 0.8)
+        sgap, gap, comma = num(self.sgap, 0.35), num(self.gap, 0.8), min(1.5, num(self.comma, 0.15))
         if preview:
             text, out_dir, name = text[:200], tempfile.gettempdir(), "docvanban_preview"
         else:
@@ -927,7 +930,7 @@ class Page(tk.Frame):
         self.update_engine_ui()
         self.update_ms_ui()
         self.update_az_ui()
-        threading.Thread(target=self.job, args=(src, text, kind, val, vpath, sgap, gap, out_dir, name, preview, speed, mp3, nano, int8, az, gain), daemon=True).start()
+        threading.Thread(target=self.job, args=(src, text, kind, val, vpath, sgap, gap, out_dir, name, preview, speed, mp3, nano, int8, az, gain, comma), daemon=True).start()
 
     def check_language(self, text, src, val):
         """Chu viet cua van ban co hop voi giong dang chon khong? Khong hop (vd van ban tieng Trung ma giong tieng Viet) thi hoi: doi sang giong goi y / van doc / huy.
@@ -1010,9 +1013,9 @@ class Page(tk.Frame):
                 return O.speak_with_waits(holder["synth"], t, val, out, self.stop_ev.is_set, notify)
         return O.SR, speak
 
-    def job(self, src, text, kind, val, vpath, sgap, gap, out_dir, name, preview, speed, want_mp3, nano, int8, az=("", ""), gain=1.0):
+    def job(self, src, text, kind, val, vpath, sgap, gap, out_dir, name, preview, speed, want_mp3, nano, int8, az=("", ""), gain=1.0, comma=0.0):
         wav_path = os.path.join(out_dir, name + ".wav")
-        plan = build_plan(text, sgap, gap, 320, keep_tags=(src == SRC_VIENEU), en_numbers=(src == SRC_VIENEU))
+        plan = build_plan(text, sgap, gap, 320, keep_tags=(src == SRC_VIENEU), en_numbers=(src == SRC_VIENEU), comma_pause=comma)
         n = sum(1 for x in plan if x[0] == "text")
         w, chunk = None, self.p("tmp", "chunk.wav")
         done = 0
@@ -1235,7 +1238,7 @@ class Page(tk.Frame):
 
     def save(self):
         self.cfg.update(source=self.source, engine=self.eng_v.get(), int8=bool(self.int8.get()), voice=self.sel.get(SRC_VIENEU, ""), ms_voice=self.sel.get(SRC_MS, ""),
-                        az_voice=self.sel.get(SRC_AZ, ""), ms_lang=self.sel_lang.get(SRC_MS, ""), az_lang=self.sel_lang.get(SRC_AZ, ""), volume=int(round(float(self.vol.get()))), sgap=self.sgap.get(), gap=self.gap.get(), folder=self.folder.get(),
+                        az_voice=self.sel.get(SRC_AZ, ""), ms_lang=self.sel_lang.get(SRC_MS, ""), az_lang=self.sel_lang.get(SRC_AZ, ""), volume=int(round(float(self.vol.get()))), sgap=self.sgap.get(), gap=self.gap.get(), comma=self.comma.get(), folder=self.folder.get(),
                         name=self.name.get(), mp3=bool(self.mp3.get()), speed=int(round(float(self.speed.get()))), auto=bool(self.autoname.get()))
         try:
             with open(self.p("settings.json"), "w", encoding="utf-8") as f:
