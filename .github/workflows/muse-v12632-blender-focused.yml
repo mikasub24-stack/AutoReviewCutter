@@ -1,0 +1,54 @@
+name: Build Muse Blender focused Windows installer
+on:
+  workflow_dispatch:
+  push:
+    branches: [muse-v12632-blender-setup]
+    paths:
+      - 'MuseVideoStudio/tools/build-installer.cjs'
+      - 'MuseVideoStudio/tools/installer-shortcuts.nsh'
+      - 'MuseVideoStudio/src/**'
+      - 'MuseVideoStudio/test/**'
+      - 'MuseVideoStudio/package.json'
+      - 'MuseVideoStudio/package-lock.json'
+      - 'MuseVideoStudio/tools/test-installer.ps1'
+      - 'MuseVideoStudio/tools/test-installer-ui.ps1'
+      - '.github/workflows/muse-v12632-blender-focused.yml'
+permissions:
+  contents: read
+jobs:
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: MuseVideoStudio
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: MuseVideoStudio/package-lock.json
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Verify Blender-related behavior
+        run: node --test test/life-blender-install.test.cjs test/life.test.cjs
+      - name: Download and launch official Blender on clean Windows
+        timeout-minutes: 9
+        run: node test/life-blender-install-windows.cjs
+      - name: Build Windows setup
+        shell: pwsh
+        run: |
+          node tools/build-installer.cjs 2>&1 | Tee-Object -FilePath installer-build.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify installation, shortcuts, launch and uninstall
+        shell: pwsh
+        run: |
+          & ./tools/test-installer.ps1 2>&1 | Tee-Object -FilePath installer-smoke.log
+      - name: Upload installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MuseVideoStudio-1.26.32-Windows-Setup
+          path: MuseVideoStudio/dist/MuseVideoStudio-*-Setup.exe
+          if-no-files-found: error
+          retention-days: 30
