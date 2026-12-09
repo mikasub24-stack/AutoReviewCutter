@@ -733,6 +733,10 @@ def slice_clips(clips,a,b):
         out.append(dict(c,**{"in":i0,"out":i0+(hi-lo)*sp}))
     return out
 
+def window_frames(t0,t1,fps):
+    """So khung hinh cua khoang [t0,t1) khi xuat song song theo khoang: round(t1*fps)-round(t0*fps) -> tong cac khoang = round(tong*fps), khong lech tich luy."""
+    return max(1,round(t1*fps)-round(t0*fps))
+
 CLIP_MAX=100       # toi da bay nhieu clip hinh trong MOT lenh ffmpeg (mo het cung luc, dong lenh Windows <= ~32k ky tu); nhieu hon thi edit_parallel chia theo cum clip
 AUDIO_MAX=32       # toi da bay nhieu lop tieng truc tiep trong mot lenh; nhieu hon thi edit_premix tron san
 def build(ff,p,tmp,encoder,output,opts=None,part="all",window=None,tag=""):
@@ -847,6 +851,12 @@ def build(ff,p,tmp,encoder,output,opts=None,part="all",window=None,tag=""):
                 shutil.copyfile(src,tmp/"fonts"/(str(j)+src.suffix.lower()))
         f.append(f"[{last}]ass=text{tag}.ass"+(":fontsdir=fonts" if fontfiles else "")+"[outv]");last="outv"
     if want_v and t0>0:f.append(f"[{last}]setpts=PTS-STARTPTS[outt]");last="outt"             # ve 0 truoc khi ma hoa (khong de bo ma hoa chen khung de lap cho trong dau doan)
+    nfr=None
+    if want_v and window and part=="video":
+        # Moi khoang hinh phai co DUNG so khung de cac khoang noi lai khong lech tich luy so voi tieng (truoc day `-t` lam tron LEN moi khoang ~0,5 khung: video dai lech vai giay o cuoi).
+        # So khung cong don theo giay tuyet doi nen khoang ke tiep bat dau dung cho. Chi ap cho xuat tung khoang hinh; cac duong xuat khac giu nguyen nhu truoc.
+        nfr=window_frames(t0,t1,fps)
+        f.append(f"[{last}]tpad=stop_mode=clone:stop_duration=1[outn]");last="outn"
     tags=["[bsum]"]
     for j,a in enumerate(p["audio"]):
         if silent:break
@@ -894,9 +904,9 @@ def build(ff,p,tmp,encoder,output,opts=None,part="all",window=None,tag=""):
              "amf":["-c:v","h264_amf","-quality","speed","-rc","cqp","-qp_i","16","-qp_p","16","-qp_b","16"]}.get(encoder,["-c:v","libx264","-preset","veryfast","-crf","14"])
         if amap:aud=["-c:a","pcm_s16le"]
     if part=="video":                                    # mot khoang hinh (khong tieng) -> .mp4 rieng, ghep lai bang -c copy (mkv lam tron moc thoi gian ve mili giay -> lech khung)
-        return cmd+[filter_file_option(ff),f"graph{tag}.txt","-map",f"[{last}]","-an","-t",f"{dur:.6f}","-r",str(fps),
+        return cmd+[filter_file_option(ff),f"graph{tag}.txt","-map",f"[{last}]","-an","-t",f"{dur:.6f}",*(("-frames:v",str(nfr)) if nfr else ()),"-r",str(fps),
                     *enc,"-threads",str(encoder_threads()),"-pix_fmt","yuv420p","-progress","pipe:1",str(output)]
-    return cmd+[filter_file_option(ff),f"graph{tag}.txt","-map",f"[{last}]",*amap,"-t",f"{dur:.6f}","-r",str(fps),
+    return cmd+[filter_file_option(ff),f"graph{tag}.txt","-map",f"[{last}]",*amap,"-t",f"{dur:.6f}",*(("-frames:v",str(nfr)) if nfr else ()),"-r",str(fps),
                 *enc,"-threads",str(encoder_threads()),"-pix_fmt","yuv420p",*aud,"-movflags","+faststart","-progress","pipe:1",str(output)]
 
 class Done(tuple):

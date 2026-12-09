@@ -224,7 +224,7 @@ class JianyingDevice(Fatal):
     """Jianying tra ma 3512 «invalid subtitle device id»: may chu khong nhan ma may dang dung (khong phai loi mang, khong phai doan qua dai)."""
 
 
-JY_GENERATED_FIRST = True                                    # BAN THU 2.6.15: thu ma TU TAO (theo khuon ma that, 16 so) truoc; bi tu choi (3512) thi dung ma THAT cua Jianying tren may (neu co). Dat False = ma that truoc.
+JY_GENERATED_FIRST = False                                   # Ket qua thu 2.6.15: Jianying TU CHOI ma tu tao (3512), chap nhan ma that cua may -> ma THAT thu truoc; may khong co Jianying moi dung ma tu tao. Dat True = ma tu tao truoc.
 _jy_state = {"win": None, "said": set()}                      # win = (nhan, ma) da duoc may chu chap nhan (nho trong tien trinh); said = cac ket qua da ghi nhat ky
 _jy_lock = threading.Lock()
 

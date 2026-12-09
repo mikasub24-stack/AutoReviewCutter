@@ -242,6 +242,15 @@ class Flow(unittest.TestCase):
         self.assertIn("Dù đã dùng cả mã của Jianying", m)
         self.assertNotIn(REAL, m)
 
+    def test_default_order_tries_the_real_id_first(self):
+        import importlib
+        src = open(A.__file__, encoding="utf-8").read()
+        self.assertIn("JY_GENERATED_FIRST = False", src)
+        self.real()
+        A.JY_GENERATED_FIRST = False
+        jy = A.Jianying(session=session(Fake3512For()))
+        self.assertEqual([l for l, _ in jy.cands][0], "thật của máy")
+
     def test_real_first_when_the_switch_is_off(self):
         self.real()
         A.JY_GENERATED_FIRST = False

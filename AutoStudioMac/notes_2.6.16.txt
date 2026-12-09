@@ -1,0 +1,7 @@
+AutoStudio 2.6.16 • Windows
+
+- Xuất video dài: sửa lỗi hình bị lệch dần so với tiếng và chữ về cuối video (mỗi đoạn hình bị làm tròn lên khoảng nửa khung hình khi ghép). Đo thử trên video 35 phút: lệch 0,28 giây ở cuối, nay dưới 1 khung. Tốc độ xuất và cách làm tiếng giữ nguyên.
+- Lấy sub Jianying: thử mã thật của Jianying trên máy trước (mã tự tạo bị Jianying từ chối 3512). Máy không cài Jianying thì chọn CapCut hoặc Bilibili.
+
+Đã kiểm thử bằng ffmpeg thật cho phần ghép hình; chưa chạy trên card đồ họa thật của khách.
+Cách xuất hai bước (khi có video chồng có tiếng) chưa đổi, vì chưa kiểm chứng được cách sửa.
