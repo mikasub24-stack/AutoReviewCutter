@@ -167,7 +167,9 @@ class Page(tk.Frame):
         self.presets = ttk.Combobox(bar,textvariable=self.name,width=18,values=list(self.store.data["items"]))
         self.presets.pack(side="left",padx=3)
         self.presets.bind("<<ComboboxSelected>>",lambda _:self.load_preset())
-        self.btn(bar,"Lưu preset",self.save_preset)
+        self.save_preset_button = self.btn(bar,"Lưu preset",self.save_preset)
+        self.preset_status = tk.StringVar()
+        tk.Label(bar,textvariable=self.preset_status,bg=theme.PANEL,fg=theme.MUTED,font=theme.FONTS).pack(side="left",padx=(6,0))
         box=RoundedPanel(self);box.pack(fill="x",side="bottom",padx=14,pady=(6,10))
         bottom=box.body
         meter = tk.Frame(bottom,bg=theme.PANEL)
@@ -902,11 +904,17 @@ class Page(tk.Frame):
                  fallback=False,gap_check=bool(a.get("gap")),gap_retry=False,deep=False,deep_long=False), export=export)
 
     def save_preset(self):
-        if self.busy:return
-        try:self.store.save(self.name.get(),self.recipe())
-        except Exception as e:return self.error(e)
+        # A running Workflow owns a separate snapshot; save only the next run's preset.
+        self.preset_status.set("")
+        try:
+            name=self.name.get().strip()
+            self.store.save(name,self.recipe())
+        except Exception as e:
+            self.preset_status.set("Chưa lưu")
+            return self.error(e)
+        self.name.set(name)
         self.presets["values"]=list(self.store.data["items"])
-        self.status.set("Đã lưu preset: "+self.name.get())
+        self.preset_status.set("Đã lưu")
 
     def load_preset(self):
         p=self.store.get(self.name.get())

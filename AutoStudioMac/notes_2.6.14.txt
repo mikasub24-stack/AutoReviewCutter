@@ -1,0 +1,5 @@
+AutoStudio 2.6.14 — Windows
+
+Tạo video tự động: sửa nút Lưu preset không phản hồi khi đang chạy.
+Preset đã lưu áp dụng cho lần tạo mới, không đổi video đang xử lý.
+Không thay đổi luồng lấy phụ đề, căn chỉnh hay xuất video.

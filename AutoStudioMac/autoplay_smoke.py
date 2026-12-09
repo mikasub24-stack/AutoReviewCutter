@@ -62,6 +62,26 @@ def run(out):
             assert saved["translation_profile"]["model"]=="gemini-2.5-flash"
             assert saved["video_rate"]==.9 and saved["voice_rate"]==1.2
             assert saved["filter"]=="Ngọt ngào" and saved["export"]==chosen
+            # Clicking the real button must save for later without changing this job or its status.
+            from autoplay.workflow import Workflow
+            fixture=Path(t)/"active.mp4"
+            fixture.write_bytes(b"storage-only fixture")
+            p.job=Workflow.create(Path(t)/"jobs",fixture,saved)
+            p.status.set("Nhận dạng — xong 10/39")
+            p.busy=True
+            try:
+                p.voice_rate.set("1,35")
+                p.save_preset_button.invoke()
+                on_disk=Presets(Path(t)/"presets").get("Kênh của tôi")
+                assert on_disk["voice_rate"]==1.35 and on_disk["export"]==chosen
+                assert p.job.state["preset"]==saved
+                assert p.status.get()=="Nhận dạng — xong 10/39"
+                assert p.preset_status.get()=="Đã lưu"
+            finally:
+                p.busy=False
+                p.job=None
+            p.voice_rate.set("1,20")
+            p.save_preset_button.invoke()
             p.apply_export_options(dict(res="4K",quality="Thấp",jobs=6))
             assert saved["layout"]["caption"]["bg_width"]==.65
             assert saved["layout"]["caption"]["font"]=="Be Vietnam Pro"

@@ -1,0 +1,169 @@
+name: AutoStudio 2.6.14 Preset Save Windows Upgrade
+on:
+  push:
+    branches: [autostudio-v2614-preset-save]
+  workflow_dispatch:
+concurrency:
+  group: autostudio-v2614-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  setup:
+    runs-on: windows-2022
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: AutoStudioMac
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: AutoStudioMac/requirements.txt
+      - name: Install dependencies
+        run: |
+          python -m pip install -r requirements.txt pyinstaller fonttools
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Preserve the SmartCut runtime from the main Windows build
+        run: |
+          python -m pip install faster-whisper fastembed
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m pip uninstall -y onnxruntime onnxruntime-directml onnxruntime-gpu
+          python -m pip install onnxruntime-directml
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Check source and start the Edit page
+        run: |
+          python -m py_compile app.py edit_tab.py edit_render.py edit_ocr.py edit_smoke.py edit_align.py edit_autosub.py edit_timeline.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          function Get-FfmpegFromGithub {
+            $zip = "$env:RUNNER_TEMP\ffmpeg.zip"
+            Invoke-WebRequest -Uri 'https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip' -OutFile $zip -MaximumRetryCount 3 -RetryIntervalSec 10
+            Expand-Archive $zip "$env:RUNNER_TEMP\ffmpeg-dl" -Force | Out-Null
+            return (Get-ChildItem "$env:RUNNER_TEMP\ffmpeg-dl" -Directory | Select-Object -First 1).FullName + '\bin'
+          }
+          function Install-ChocoRetry($name) {
+            for ($i = 1; $i -le 3; $i++) {
+              choco install $name --no-progress -y | Out-Host      # Out-Host: neu khong, chu in ra bi tinh vao gia tri tra ve cua ham
+              if ($LASTEXITCODE -eq 0) { return $true }
+              Start-Sleep -Seconds (20 * $i)
+            }
+            return $false
+          }
+          if (!(Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
+            [void](Install-ChocoRetry 'ffmpeg')
+            $env:Path += ";C:\ProgramData\chocolatey\bin"
+          }
+          if (!(Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
+            $env:Path += ";" + (Get-FfmpegFromGithub)
+          }
+          $env:AUTOSTUDIO_NOSPLASH = '1'
+          python autoplay_smoke.py (Join-Path $env:RUNNER_TEMP 'AutoStudio-review')
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # Comma pause for voices, export retry / fallback logging, then the previous core regressions.
+          python -m unittest test_comma_pause test_edit_export_fallback test_edit_parallel.Pure test_edit_parallel.SameAsSingleCommand.test_card_that_refuses_extra_sessions_reduces_jobs_and_still_finishes test_edit_parallel.SameAsSingleCommand.test_card_busy_for_a_while_waits_and_retries_only_that_segment test_edit_parallel.SameAsSingleCommand.test_gpu_error_mid_way_is_retried_before_giving_the_encoder_up test_edit_parallel.SameAsSingleCommand.test_gpu_gives_up_after_the_retries_and_reports_the_last_error test_edit_parallel.SameAsSingleCommand.test_other_errors_still_fall_back_instead_of_retrying test_autoplay_notice test_edit_trim_screen test_smartcut_order test_smartcut_cap test_edit_fast_audio test_autoplay_workflow test_autoplay_targeted_fill test_autoplay_layout test_autoplay_integration test_asr_provider_recovery test_asr_stop test_asr_layout test_asr_ocr_check test_hardfill test_edit_cut_long test_edit_lanes test_edit_flip_all test_edit_caption_round test_tts_edit_button test_local_align test_tts_edit_voice test_edit_integration test_asr_regroup
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $localVideo = "$env:RUNNER_TEMP\Local-cue-fixture.mp4"
+          ffmpeg -y -v error -f lavfi -i testsrc2=s=320x180:r=25 -t 4 -c:v libx264 -pix_fmt yuv420p $localVideo
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python edit_smoke.py "$env:RUNNER_TEMP\Edit-studio.png"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify original installer identity and install an older test fixture
+        id: legacy
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $iscc)) {
+            for ($i = 1; $i -le 4; $i++) {
+              choco install innosetup -y --no-progress
+              if ($LASTEXITCODE -eq 0) { break }
+              Start-Sleep -Seconds (20 * $i)
+            }
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          if (!(Select-String -SimpleMatch 'AppId={{4637A9DB-628F-4B48-9409-E1B4174241BE}' installer.iss)) { throw "Production installer ID changed" }
+          New-Item -ItemType Directory -Force dist/AutoStudio | Out-Null
+          Copy-Item "$env:WINDIR\System32\where.exe" dist/AutoStudio/AutoStudio.exe
+          & $iscc /Qp "/DAppVer=2.6.6" installer.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $target = "$env:RUNNER_TEMP\PreviousAutoStudio"
+          $fixture = (Resolve-Path 'dist\AutoStudio_Setup_2.6.6.exe').Path
+          $p = Start-Process -Wait -PassThru -FilePath $fixture -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=`"$target`""
+          if ($p.ExitCode -ne 0 -or !(Test-Path "$target\AutoStudio.exe")) { throw "Could not install upgrade fixture" }
+          Remove-Item -Recurse -Force dist/AutoStudio
+          $data = Join-Path $env:USERPROFILE 'AutoStudioData'
+          New-Item -ItemType Directory -Force $data | Out-Null
+          Set-Content -Encoding ascii -Path "$data\upgrade-keep.txt" -Value 'retain-user-data'
+          '{"rate":1.17,"update_auto":false}' | Set-Content -Encoding utf8NoBOM "$data\settings.json"
+          $stale = Join-Path $target '_internal\backports\zstd'
+          New-Item -ItemType Directory -Force $stale | Out-Null
+          Set-Content -Encoding ascii -Path "$stale\stale-package-fixture.txt" -Value 'old incomplete dependency'
+          $target | Out-File -FilePath "$env:RUNNER_TEMP\autostudio-upgrade-target.txt" -Encoding ascii
+      - name: Package Windows app
+        run: |
+          python edit_stickers.py build
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m PyInstaller --noconfirm --clean --noconsole --exclude-module backports.zstd --icon autostudio.ico --distpath dist --name AutoStudio --add-data "edit_assets;edit_assets" --add-data "ninhdon/ref;ninhdon/ref" --collect-all pycapcut --collect-all pymediainfo --collect-all rapidocr_onnxruntime --collect-all onnxruntime --collect-all faster_whisper --collect-all ctranslate2 --collect-all av --collect-all huggingface_hub --collect-all tokenizers --collect-all fastembed --collect-all yt_dlp_ejs --collect-all Cryptodome --collect-all playwright --collect-all edge_tts --collect-all certifi --collect-submodules capcut_tts_api --collect-submodules subvoice --collect-submodules smartcut --collect-submodules ninhdon --collect-submodules datahub --collect-submodules autoplay --collect-submodules selfupdate --collect-submodules ytdl --collect-data ytdl --collect-submodules yt_dlp --hidden-import cv2 --hidden-import yaml --hidden-import shapely --hidden-import pyclipper app.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item Voice.json,device.json.example,autostudio.ico,NOTICE.txt,README.txt,HUONG_DAN_EDIT.txt dist/AutoStudio/
+          if (-not (Test-Path dist/AutoStudio/AutoStudio.exe)) { throw "Missing packaged app" }
+      - name: Build and verify installable Setup
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $iscc)) {
+            for ($i = 1; $i -le 4; $i++) {
+              choco install innosetup -y --no-progress
+              if ($LASTEXITCODE -eq 0) { break }
+              Start-Sleep -Seconds (20 * $i)
+            }
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          & $iscc /Qp "/DAppVer=2.6.14" installer.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $setup = (Resolve-Path "dist\AutoStudio_Setup_2.6.14.exe").Path
+          $target = (Get-Content "$env:RUNNER_TEMP\autostudio-upgrade-target.txt" -Raw).Trim()
+          $installed = Start-Process -PassThru -FilePath $setup -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART"
+          if (!$installed.WaitForExit(180000)) { $installed.Kill(); throw "Upgrade installer timed out" }
+          if ($installed.ExitCode -ne 0) { throw "Setup returned $($installed.ExitCode)" }
+          $data = Join-Path $env:USERPROFILE 'AutoStudioData'
+          if ((Get-Content "$data\upgrade-keep.txt" -Raw).Trim() -ne 'retain-user-data') { throw "Previous user data was changed" }
+          if (!(Test-Path "$target\_internal\edit_assets")) { throw "Setup did not upgrade the previous install path" }
+          $uninstallKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{4637A9DB-628F-4B48-9409-E1B4174241BE}_is1'
+          $version = (Get-ItemProperty -LiteralPath $uninstallKey -Name DisplayVersion).DisplayVersion
+          if ($version -ne '2.6.14') { throw "Existing uninstall registration was not upgraded" }
+          Get-Process -Name AutoStudio -ErrorAction SilentlyContinue | Stop-Process -Force
+          if (Test-Path "$target\_internal\backports\zstd") { throw "Incomplete optional zstd package still present" }
+          $env:AUTOSTUDIO_NOSPLASH = '1'
+          $env:AUTOSTUDIO_SMOKE_LOCAL_VIDEO = "$env:RUNNER_TEMP\Local-cue-fixture.mp4"
+          $boot = "$env:RUNNER_TEMP\AutoStudio-startup.ok"
+          $real = Start-Process -PassThru -FilePath "$target\AutoStudio.exe" -ArgumentList @("--startup-smoke",$boot)
+          if (!$real.WaitForExit(90000)) { $real.Kill(); throw "Installed main app did not reach Edit" }
+          if ($real.ExitCode -ne 0 -or !(Test-Path $boot)) { throw "Installed main app failed at startup" }
+          Get-Content $boot
+
+          $smoke = "$env:RUNNER_TEMP\Edit-studio-installed.png"
+          $app = Start-Process -PassThru -FilePath "$target\AutoStudio.exe" -ArgumentList @("--edit-smoke",$smoke)
+          if (!$app.WaitForExit(120000)) { $app.Kill(); throw "Installed Edit smoke timed out" }
+          if ($app.ExitCode -ne 0 -or !(Test-Path "$smoke.ok")) { throw "Installed Edit failed its runtime smoke check" }
+          Get-FileHash $setup -Algorithm SHA256 | Format-List
+          python make_update.py $setup 'https://pub-d42e62095b934ba6901a857b1b96e6f4.r2.dev/autostudio/'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Move-Item dist/update.json dist/update-2.6.14-unsigned.json
+      - name: Upload Windows installer and verified screenshot
+        uses: actions/upload-artifact@v4
+        with:
+          name: AutoStudio-2.6.14-Windows-Upgrade
+          if-no-files-found: error
+          path: |
+            AutoStudioMac/dist/AutoStudio_Setup_2.6.14.exe
+            AutoStudioMac/dist/update-2.6.14-unsigned.json
+            AutoStudioMac/notes_2.6.14.txt
+            ${{ runner.temp }}/AutoStudio-review/*
+            ${{ runner.temp }}/Edit-studio-installed.png
+            ${{ runner.temp }}/Edit-studio-installed.png.ok
+            ${{ runner.temp }}/Edit-caption-round.png
+            ${{ runner.temp }}/Edit-motion-stickers.png
+            ${{ runner.temp }}/Edit-voice-presets.png
+            ${{ runner.temp }}/Edit-Montserrat-ExtraBold.png
+            ${{ runner.temp }}/AutoStudio-startup.ok
