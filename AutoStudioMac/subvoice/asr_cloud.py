@@ -12,7 +12,7 @@ phan mem CapCut / Jianying dung o chuc nang «Tu dong tao phu de»), nhan lai tu
    (3) doi chieu voi nang luong tieng noi: cho nao co tieng ma chua co chu thi nghe lai rieng NHIEU LUOT (khuech dai manh / am goc khong loc / phat cham 0.8x), moi doan co them ngu canh,
    khong gioi han so doan; cho nao van khong ra thi ghi vao bao cao.
 Khong import tkinter."""
-import hashlib, hmac, json, os, random, re, shutil, subprocess, tempfile, threading, time, uuid, zlib
+import glob, hashlib, hmac, json, os, random, re, shutil, subprocess, tempfile, threading, time, uuid, zlib
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeout
 from datetime import datetime, timezone
 
@@ -82,6 +82,37 @@ def _tdid():
     return "%d%s" % (390 + d, "3278516897751" if d % 2 else str(uuid.getnode()).zfill(13))
 
 
+def jy_data_dir():
+    """Thu muc du lieu cua Jianying cai tren may nay (%LOCALAPPDATA%\\JianyingPro\\User Data), hoac thu muc do bien AUTOSTUDIO_JIANYING_DIR chi ra (dung de kiem thu)."""
+    env = os.environ.get("AUTOSTUDIO_JIANYING_DIR")
+    if env:
+        return env
+    la = os.environ.get("LOCALAPPDATA") or ""
+    return os.path.join(la, "JianyingPro", "User Data") if la else ""
+
+
+def jy_local_tdid(base=None):
+    """Ma may THAT cua Jianying dang cai tren may nay -> chuoi so, hoac '' neu khong co. Jianying ghi ma nay lam TEN TEP:
+        <User Data>\\ParfaitServer\\settings\\<aid>\\pft_<ban>_\\pft_jianyingpro_0\\<ma>.pftconfig
+    (noi dung tep khong chua ma). May chu Jianying tu choi ma tu tao («invalid subtitle device id», 3512) nen dung ma that, giong cach tab CapCut dung ma that cua CapCut.
+    CHI DOC ten tep; khong doc noi dung, khong ghi, khong gui di dau ngoai header cua yeu cau nhan dang."""
+    base = base or jy_data_dir()
+    if not base:
+        return ""
+    best = None
+    for p in glob.glob(os.path.join(base, "ParfaitServer", "settings", "*", "pft_*", "pft_jianyingpro*", "*.pftconfig")):
+        stem = os.path.splitext(os.path.basename(p))[0]
+        if not (stem.isdigit() and 12 <= len(stem) <= 24):
+            continue
+        try:
+            m = os.path.getmtime(p)
+        except OSError:
+            continue
+        if best is None or m > best[0]:
+            best = (m, stem)
+    return best[1] if best else ""
+
+
 def jy_sign(path, tdid, ts=None):
     """Chu ky MD5 cua yeu cau: md5('9e2c|<7 ky tu cuoi cua duong dan>|<pf>|<appvr>|<ts>|<tdid>|11ac'). -> (sign, ts)."""
     ts = str(int(ts if ts is not None else time.time()))
@@ -139,6 +170,10 @@ class ProviderRejected(Fatal):
     """Explicit provider refusal, not a broken connection or oversized chunk."""
 
 
+class BiliTaskFailed(Fatal):
+    """Bilibili tra trang thai «nhan dang that bai» (state 3): gui lai doan do MOT lan truoc khi bo."""
+
+
 class BiliUploadReset(Fatal):
     """Transport interrupted while requesting an upload slot."""
 
@@ -185,13 +220,63 @@ class _Http:
         raise err from cause
 
 
+class JianyingDevice(Fatal):
+    """Jianying tra ma 3512 «invalid subtitle device id»: may chu khong nhan ma may dang dung (khong phai loi mang, khong phai doan qua dai)."""
+
+
+JY_GENERATED_FIRST = True                                    # BAN THU 2.6.15: thu ma TU TAO (theo khuon ma that, 16 so) truoc; bi tu choi (3512) thi dung ma THAT cua Jianying tren may (neu co). Dat False = ma that truoc.
+_jy_state = {"win": None, "said": set()}                      # win = (nhan, ma) da duoc may chu chap nhan (nho trong tien trinh); said = cac ket qua da ghi nhat ky
+_jy_lock = threading.Lock()
+
+
+def jy_generated_tdid(path=None, template=None):
+    """Ma may TU TAO, dung KHUON cua ma that cua Jianying (16 chu so, giu nguyen 3 so dau cua ma that tren may nay neu co, khong thi '343'; cac so con lai ngau nhien).
+    CO DINH cho moi may cai app (luu 1 tep, khong doi moi lan chay / moi doan). Tep hong / sai khuon -> tao lai."""
+    path = path or os.environ.get("AUTOSTUDIO_JIANYING_TDID_FILE") or os.path.join(store.DATA, "jianying_tdid.txt")
+    tpl = template if template is not None else jy_local_tdid()
+    prefix = tpl[:3] if (tpl and tpl.isdigit() and len(tpl) >= 3) else "343"
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            v = f.read().strip()
+        if v.isdigit() and len(v) == 16 and v.startswith(prefix):
+            return v
+    except OSError:
+        pass
+    rnd = random.SystemRandom()
+    v = prefix + "".join(rnd.choice("0123456789") for _ in range(16 - len(prefix)))
+    try:
+        os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(v)
+    except OSError:
+        pass
+    return v
+
+
+def jy_candidates(tdid=None):
+    """Cac ma may se thu, theo thu tu -> [(nhan, ma)]. Da co ma duoc chap nhan trong tien trinh nay thi chi dung ma do."""
+    if tdid:
+        return [("chỉ định", str(tdid))]
+    with _jy_lock:
+        win = _jy_state["win"]
+    if win:
+        return [win]
+    real = jy_local_tdid()
+    gen = jy_generated_tdid(template=real)
+    out = [("tự tạo 16 số", gen)] + ([("thật của máy", real)] if real else [])
+    return out if JY_GENERATED_FIRST or not real else out[::-1]
+
+
 class Jianying:
     name = "Jianying"
 
-    def __init__(self, cancel=lambda: False, session=None, **_):
+    def __init__(self, cancel=lambda: False, session=None, tdid=None, **_):
         self.cancel = cancel
         self.h = _Http("Jianying", cancel, session)
-        self.tdid = _tdid()
+        self.note = lambda text: None                                       # tab gan ham ghi nhat ky vao day
+        self.cands = jy_candidates(tdid)
+        self.label, self.tdid = self.cands[0]
+        self.tdid_local = self.label == "thật của máy"
 
     # -- goi API co ky
     def _api(self, path, body, what, ctype=True):
@@ -205,7 +290,7 @@ class Jianying:
         except ValueError:
             raise Fatal("Jianying — «%s» trả về dữ liệu lạ: %s" % (what, (r.text or "")[:160]))
         if str(j.get("ret")) == "3512":
-            raise ProviderRejected("Jianying (3512): máy chủ không chấp nhận thiết bị của đường nhận dạng trong AutoStudio. Không gửi lại hoặc chia nhỏ. Nếu Jianying chính chủ vẫn nhận dạng được, xuất phụ đề SRT bên đó rồi mở trong tab Dịch phụ đề SRT.")
+            raise JianyingDevice("Jianying báo lỗi ở bước «%s» (mã 3512): %s" % (what, str(j.get("errmsg") or "invalid subtitle device id")[:160]))
         if str(j.get("ret")) != "0":
             raise Fatal("Jianying báo lỗi ở bước «%s» (mã %s): %s" % (what, j.get("ret"), str(j.get("errmsg") or "")[:160]))
         return j
@@ -255,8 +340,35 @@ class Jianying:
             raise Fatal("Jianying — không có mã tác vụ nhận dạng: %s" % str(j)[:160])
         return tid
 
-    def transcribe(self, path, progress=lambda p, t: None, timeout=420.0, max_chars=16, **_):
-        """-> [dict(start_ms, end_ms, text)] theo thoi gian TRONG tep am thanh."""
+    def _verdict(self, label, ok):
+        """Ghi nhat ky MOT lan cho moi ket qua cua tung loai ma may (de biet ma nao duoc chap nhan); ma duoc chap nhan thi nho lai cho cac doan sau."""
+        with _jy_lock:
+            if ok:
+                _jy_state["win"] = (label, self.tdid)
+            first = (label, ok) not in _jy_state["said"]
+            _jy_state["said"].add((label, ok))
+        if first:
+            self.note("Jianying: mã máy %s → %s." % (label, "ĐƯỢC máy chủ chấp nhận" if ok else "bị từ chối (3512 invalid subtitle device id)"))
+
+    def transcribe(self, path, progress=lambda p, t: None, timeout=420.0, max_chars=16, **kw):
+        """-> [dict(start_ms, end_ms, text)] theo thoi gian TRONG tep am thanh. Bi tu choi ma may (3512) thi thu ma ke tiep (xem jy_candidates)."""
+        tried = []
+        for label, tdid in self.cands:
+            self.label, self.tdid, self.tdid_local = label, tdid, label == "thật của máy"
+            try:
+                res = self._transcribe_once(path, progress, timeout, max_chars)
+            except JianyingDevice:
+                self._verdict(label, False)
+                tried.append(label)
+                continue
+            self._verdict(label, True)
+            return res
+        has_real = any(l == "thật của máy" for l, _ in self.cands)
+        raise Fatal("Jianying báo lỗi (mã 3512 invalid subtitle device id): máy chủ không nhận mã máy đã thử (%s).%s" % (", ".join(tried), (
+            "\n\nDù đã dùng cả mã của Jianying cài trên máy này. Hãy mở Jianying (剪映) một lần cho nó cập nhật rồi thử lại, hoặc chọn máy chủ CapCut / Bilibili." if has_real else
+            "\n\nKhông tìm thấy Jianying (剪映) cài trên máy này để lấy mã thật. Cài và mở Jianying một lần rồi thử lại, hoặc chọn máy chủ CapCut / Bilibili.")))
+
+    def _transcribe_once(self, path, progress, timeout, max_chars):
         with open(path, "rb") as f:
             data = f.read()
         crc = "%08x" % (zlib.crc32(data) & 0xFFFFFFFF)
@@ -265,6 +377,8 @@ class Jianying:
         progress(40, "gửi yêu cầu nhận dạng…")
         try:
             tid = self._submit(max_chars)
+        except JianyingDevice:
+            raise                                           # ma may bi tu choi: gui lai cung ma vo ich -> thu ma khac o transcribe()
         except Fatal:
             self._commit_put(data, crc)                     # co the can buoc 'chot' -> thu lai 1 lan
             tid = self._submit(max_chars)
@@ -365,9 +479,7 @@ class _CcSession:
                 _sleep(1.2 * (k + 1), self.cancel)
                 continue
             self._note(method, u, r.status_code, (r.text or "")[:400])
-            if r.status_code == 429:
-                raise _capcut_rate_limit(r.headers.get("Retry-After"))
-            if r.status_code >= 500:
+            if r.status_code == 429 or r.status_code >= 500:
                 last = Fatal("HTTP %d" % r.status_code)
                 _sleep(1.5 * (k + 1), self.cancel)
                 continue
@@ -421,13 +533,33 @@ def cc_server_error(j):
     return ""
 
 
-def _capcut_rate_limit(retry_after=None):
-    try:
-        seconds = int(retry_after)
-    except (TypeError, ValueError):
-        seconds = 0
-    when = ("Chờ ít nhất %d giây theo máy chủ rồi mới thử lại." % seconds if seconds > 0 else "Máy chủ không báo thời gian mở lại; hãy thử lại sau.")
-    return ProviderRejected("CapCut giới hạn yêu cầu nhận dạng (3100 / HTTP 429). Đã dừng gửi thêm. " + when)
+CC_POLL = (2.5, 3.0, 4.0, 5.0, 6.0)                                   # giay giua cac lan hoi ket qua cua MOT tac vu (lan sau nua giu 6, lech ngau nhien): hoi day 1-1.5 giay/lan la bi 3100 «task rate limit»
+CC_RATE_WAITS = (6.0, 10.0, 15.0, 25.0, 40.0, 60.0)                    # may chu bao 3100 / HTTP 429: nghi tung ay giay roi hoi LAI chinh tac vu do (khong tai len lai, khong gui tac vu moi)
+CC_GAP = 1.0                                                           # giay toi thieu giua hai lan hoi cua CA TIEN TRINH (nhieu luong cung hoi)
+_cc_lock, _cc_last, _cc_hold = threading.Lock(), [0.0], [0.0]
+
+
+def _cc_pace(cancel):
+    """Giu khoang cach toi thieu giua cac lan hoi ket qua cua moi luong, va cho het gio nghi chung khi may chu vua bao gioi han toc do."""
+    with _cc_lock:
+        wait = max(_cc_last[0] + CC_GAP, _cc_hold[0]) - time.time()
+        if wait > 0:
+            _sleep(wait, cancel)
+        _cc_last[0] = time.time()
+
+
+def _cc_hold_for(sec):
+    with _cc_lock:
+        _cc_hold[0] = max(_cc_hold[0], time.time() + sec)
+
+
+def _cc_is_rate(text):
+    t = str(text).lower()
+    return "mã 3100" in t or "rate limit" in t or "http 429" in t or "too many" in t
+
+
+def _capcut_rate_limit(waited=0):
+    return ProviderRejected("CapCut vẫn giới hạn tốc độ hỏi kết quả (3100 / HTTP 429) sau khi chờ tổng cộng %d giây. Đã dừng gửi thêm; các đoạn đã xong được giữ lại — thử lại sau ít phút." % int(waited))
 
 
 class CapCut:
@@ -439,6 +571,7 @@ class CapCut:
         self.device = device if device is not None else load_device()
         self._factory, self._session, self._debug_dir = client_factory, session, debug_dir
         self.trace = []
+        self.note = lambda text: None                                  # tab gan ham ghi nhat ky vao day
 
     def _client(self):
         try:
@@ -476,8 +609,6 @@ class CapCut:
 
     def _fail(self, msg):
         p = self._dump(msg)
-        if "mã 3100:" in msg.lower() or "task rate limit" in msg.lower():
-            raise _capcut_rate_limit()
         raise Fatal("CapCut báo lỗi: %s%s" % (msg, ("  (chi tiết ghi ở: %s)" % p) if p else ""))
 
     def transcribe(self, path, progress=lambda p, t: None, timeout=420.0, **_):
@@ -506,14 +637,33 @@ class CapCut:
             self._fail("tác vụ thiếu mã (id/token): %s" % str(t0)[:300])
         progress(50, "chờ CapCut nhận dạng…")
         deadline, polls, last = time.time() + timeout, 0, None
+        rl, waited = 0, 0.0                                  # rl: so lan lien tiep may chu bao gioi han toc do; waited: tong so giay da cho vi viec do
+
+        def rate_wait(why):
+            """May chu bao 3100 / 429 khi hoi ket qua: nghi (tang dan, ca tien trinh cung nghi) roi hoi LAI chinh tac vu nay. Het cach thi dung han, giu cac doan da xong."""
+            nonlocal rl, waited, deadline
+            if rl >= len(CC_RATE_WAITS):
+                raise _capcut_rate_limit(waited)
+            wait = CC_RATE_WAITS[rl] * random.uniform(0.9, 1.1)
+            rl += 1
+            waited += wait
+            deadline += wait                                 # thoi gian nghi khong tinh vao han cho ket qua
+            _cc_hold_for(wait)
+            self.note("CapCut: máy chủ giới hạn tốc độ hỏi kết quả (%s) — nghỉ %d giây rồi hỏi lại cùng tác vụ (lần %d/%d)." % (cc_redact(str(why))[:60], int(wait), rl, len(CC_RATE_WAITS)))
+            progress(50, "CapCut đang chặn bớt tốc độ — nghỉ %d giây rồi hỏi lại…" % int(wait))
+            _sleep(wait, self.cancel)
         while time.time() < deadline:
             if self.cancel():
                 raise Cancelled("Đã dừng")
+            _cc_pace(self.cancel)
             try:
                 q = c.query_stt_task(tid, token, bind_id=bind) if bind else c.query_stt_task(tid, token)
             except (Cancelled, ProviderRejected):
                 raise
             except Exception as e:                           # noqa
+                if _cc_is_rate(e):
+                    rate_wait(e)
+                    continue
                 if is_net_error(e) or "HTTP 5" in str(e):
                     polls += 1
                     _sleep(2.0, self.cancel)
@@ -521,7 +671,11 @@ class CapCut:
                 self._fail("%s khi hỏi kết quả: %s" % (type(e).__name__, str(e)[:300]))
             err = cc_server_error(q)
             if err:
+                if _cc_is_rate(err):
+                    rate_wait(err)
+                    continue
                 self._fail("hỏi kết quả bị từ chối — %s" % err)
+            rl = 0
             qt = ((q.get("data") or {}).get("tasks") or []) if isinstance(q, dict) else []
             if qt:
                 last = qt[0]
@@ -540,7 +694,7 @@ class CapCut:
                             out.append(dict(start_ms=float(u.get("start_time", 0) or 0), end_ms=float(u.get("end_time", 0) or 0), text=str(u.get("text", ""))))
                     return out
             polls += 1
-            _sleep(1.5 if polls <= 8 else 2.5, self.cancel)
+            _sleep(CC_POLL[min(polls, len(CC_POLL)) - 1] * random.uniform(0.9, 1.1), self.cancel)
         self._fail("CapCut chưa trả kết quả sau %d giây (trạng thái cuối: %s)" % (int(timeout), str((last or {}).get("status")) if last else "chưa có"))
 
 
@@ -551,6 +705,8 @@ BC_HEAD = {"User-Agent": "AutoStudio", "Accept": "application/json"}
 BC_BLOCK_CODES = (-352, -412, -429, -509, -799)
 BC_GAP = 1.0                                                           # giay toi thieu giua hai yeu cau toi Bilibili (ca tien trinh): hoi qua day de bi chan
 BC_POLL = (6.0, 8.0, 10.0, 12.0, 15.0)                                 # khoang cach (giay) giua cac lan hoi ket qua cua MOT tac vu; lan sau nua giu 15 (+- 20% ngau nhien)
+BC_RESET_WAITS = (3.0, 6.0, 12.0)                                      # mat ket noi (reset / het gio) o buoc «xin tai len»: nghi tung ay giay roi thu lai (an toan: chua gui tac vu nao); het thi dung ro ly do
+BC_POLL_RETRY = (3.0, 6.0, 10.0, 15.0)                                 # mat ket noi / het gio khi HOI KET QUA: nghi roi hoi lai CHINH tac vu do (khong tai len lai)
 BC_QUOTA = 1500809                                                     # ma loi cua Bijian khi tai khoan dang nhap het luot nhan dang mien phi
 BC_MAX_WORKERS = 3                                                     # tran o chon «so doan gui cung luc» tren tab Bilibili (nguoi dung chon ro thi cho toi da bay nhieu)
 BC_WORKERS = 2                                                         # so doan gui cung luc toi da cho Bilibili (hang khac cho 3-4)
@@ -666,6 +822,7 @@ class Bilibili:
 
     def __init__(self, cancel=lambda: False, session=None, cookies=None, **_):
         self.cancel = cancel
+        self.note = lambda text: None                                  # tab gan ham ghi nhat ky vao day
         self.http = _Http("Bilibili", cancel, session)
         self.cookies = list(cookies or [])
         self._set_cookies()
@@ -710,7 +867,14 @@ class Bilibili:
 
     def transcribe(self, path, progress=lambda p, t: None, timeout=420.0, **kw):
         _bc_check()
-        return self._poll(self._submit(path, progress), progress, timeout)
+        try:
+            return self._poll(self._submit(path, progress), progress, timeout)
+        except BiliTaskFailed as e:
+            progress(10, "Bilibili báo nhận dạng thất bại — gửi lại đoạn này một lần…")
+            self.note("Bilibili: %s — gửi lại đoạn này một lần." % str(e)[:100])
+            _sleep(5.0, self.cancel)
+            _bc_check()
+            return self._poll(self._submit(path, progress), progress, timeout)
 
     def _submit(self, path, progress):
         """Tai am thanh len + tao tac vu nhan dang -> ma tac vu."""
@@ -721,20 +885,18 @@ class Bilibili:
             data = f.read()
         progress(10, "xin chỗ tải lên Bilibili…")
         params = {"type": 2, "name": "audio." + fmt, "size": len(data), "resource_file_type": fmt, "model_id": BC_MODEL}
-        try:
-            d = self._api("POST", "/resource/create", "xin tải lên", data=params)
-        except HttpFail as e:
-            # Only retry the upload reservation, never resubmit a recognition task on a reset.
-            if e.status is not None or not isinstance(e.__cause__, (self.http.rq.ConnectionError, self.http.rq.Timeout)):
-                raise
-            progress(10, "Mất kết nối khi xin tải lên Bilibili; thử lại một lần…")
-            _sleep(3.0, self.cancel)
+        for k in range(len(BC_RESET_WAITS) + 1):
             try:
                 d = self._api("POST", "/resource/create", "xin tải lên", data=params)
-            except HttpFail as again:
-                if again.status is not None or not isinstance(again.__cause__, (self.http.rq.ConnectionError, self.http.rq.Timeout)):
+                break
+            except HttpFail as e:
+                # Chi thu lai buoc xin cho tai len (chua co tac vu nao), khong bao gio gui lai tac vu nhan dang khi mat ket noi.
+                if e.status is not None or not isinstance(e.__cause__, (self.http.rq.ConnectionError, self.http.rq.Timeout)):
                     raise
-                raise BiliUploadReset("Bilibili ngắt kết nối ở bước xin tải lên hai lần. Đã dừng thay vì chia nhỏ video. Kiểm tra kết nối rồi chạy lại cùng video và cài đặt.") from again
+                if k >= len(BC_RESET_WAITS):
+                    raise BiliUploadReset("Bilibili ngắt kết nối ở bước xin tải lên %d lần liên tiếp. Đã dừng thay vì chia nhỏ video. Kiểm tra kết nối rồi chạy lại cùng video và cài đặt." % (k + 1)) from e
+                progress(10, "Mất kết nối khi xin tải lên Bilibili — nghỉ %d giây rồi thử lại (%d/%d)…" % (BC_RESET_WAITS[k], k + 1, len(BC_RESET_WAITS)))
+                _sleep(BC_RESET_WAITS[k], self.cancel)
         urls, per = d.get("upload_urls"), int(d.get("per_size") or 0)
         if not isinstance(urls, list) or not urls or per <= 0 or not all(k in d for k in ("in_boss_key", "resource_id", "upload_id")):
             raise Fatal("Bilibili — phản hồi «xin tải lên» thiếu thông tin: %s" % str(d)[:160])
@@ -742,7 +904,7 @@ class Bilibili:
         for i, u in enumerate(urls):
             progress(12 + int(25 * i / len(urls)), "tải âm thanh lên Bilibili (%d/%d)…" % (i + 1, len(urls)))
             _bc_check()
-            r = self.http.call("PUT", u, "tải phần %d/%d" % (i + 1, len(urls)), tries=1, timeout=(15, 180), data=data[i * per:(i + 1) * per])      # kho luu tru (khong phai may chu Bilibili chinh): khong can giu nhip
+            r = self.http.call("PUT", u, "tải phần %d/%d" % (i + 1, len(urls)), tries=3, timeout=(15, 180), data=data[i * per:(i + 1) * per])      # kho luu tru (khong phai may chu Bilibili chinh): khong can giu nhip
             et = r.headers.get("Etag") or r.headers.get("ETag")
             if not et:
                 raise Fatal("Bilibili — phần %d tải lên không trả Etag." % (i + 1))
@@ -765,11 +927,22 @@ class Bilibili:
         deadline = time.time() + timeout
         polls = 0
         last = None
+        fails = 0
         while time.time() < deadline:
-            r = self._api("GET", "/task/result", "lấy kết quả", params={"model_id": BC_MODEL, "task_id": tid})
+            try:
+                r = self._api("GET", "/task/result", "lấy kết quả", params={"model_id": BC_MODEL, "task_id": tid})
+            except HttpFail as e:
+                if e.status is None and isinstance(e.__cause__, (self.http.rq.ConnectionError, self.http.rq.Timeout)) and fails < len(BC_POLL_RETRY):
+                    progress(50, "Mất kết nối khi hỏi kết quả Bilibili — nghỉ %d giây rồi hỏi lại (%d/%d)…" % (BC_POLL_RETRY[fails], fails + 1, len(BC_POLL_RETRY)))
+                    _sleep(BC_POLL_RETRY[fails], self.cancel)
+                    fails += 1
+                    deadline += BC_POLL_RETRY[fails - 1]
+                    continue
+                raise
+            fails = 0
             last, state = r, r.get("state")
             if state == 3:
-                raise Fatal("Bilibili báo nhận dạng thất bại%s." % ((": " + str(r.get("remark"))[:120]) if r.get("remark") else ""))
+                raise BiliTaskFailed("Bilibili báo nhận dạng thất bại%s." % ((": " + str(r.get("remark"))[:120]) if r.get("remark") else ""))
             if state == 4 or r.get("result"):
                 rows = bc_utterances(r.get("result"))
                 if rows is None:
@@ -1123,7 +1296,7 @@ def transcribe_video(video, opts=None, log=lambda s: None, progress=lambda pct, 
                 d = tl.d = {}
             if key not in d:
                 d[key] = make_server(key, stopper, o)      # moi luong 1 may chu rieng (khong dung chung phien HTTP giua cac luong)
-                if key == "bilibili":
+                if key in ("bilibili", "jianying", "capcut"):
                     d[key].note = log                      # bat dau nghi vi bi chan / bo cookie vi het luot: ghi vao nhat ky cho nguoi dung thay
             return d[key]
 

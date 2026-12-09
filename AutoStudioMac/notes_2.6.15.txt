@@ -1,0 +1,8 @@
+AutoStudio 2.6.15 • Windows (BẢN THỬ)
+
+- Lấy sub Jianying: thử mã máy tự tạo theo khuôn mã thật (16 số) trước; bị 3512 thì dùng mã thật của Jianying cài trên máy. Nhật ký ghi mã nào được chấp nhận.
+- Lấy sub CapCut: 3100 / 429 thì nghỉ rồi hỏi lại cùng tác vụ; hỏi kết quả thưa hơn.
+- Lấy sub Bilibili: tự thử lại khi mất kết nối ở các bước xin tải lên, tải phần, hỏi kết quả; nhận dạng thất bại được gửi lại một lần.
+- Tạo video tự động: mở lại preset giữ đúng logo, kiểu chữ, nền chữ, viền chữ.
+
+Chưa thử với máy chủ Jianying / CapCut / Bilibili thật (kiểm thử bằng máy chủ giả). Chưa sửa lỗi lệch sub / thoại trong Edit: dữ liệu bản dựng kiểm tra được khớp từng câu, cần ví dụ cụ thể để tìm.

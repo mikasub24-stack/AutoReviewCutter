@@ -7,7 +7,7 @@ NAME = "Auto Studio"
 SLUG = "AutoStudio"                           # ten tep / thu muc / exe (khong dau cach)
 TAGLINE = "Dịch · Lồng tiếng · Khớp hình"
 SUBTITLE = "Giọng CapCut theo tệp SRT, chèn thẳng vào project, tự căn chỉnh video theo lời đọc"
-VERSION = "2.6.14"
+VERSION = "2.6.15"
 OLD_NAMES = ("CapCutTTS",)                    # ten cu: thu muc du lieu cu duoc chuyen sang ten moi lan dau chay
 TRACK = "TTS_CapCut"                          # ten track audio trong CapCut (giu nguyen de project cu van nhan ra)
 BAK_TAG = ".bak_autostudio_"                     # duoi ban sao luu draft_content.json
@@ -40,6 +40,12 @@ def self_cmd(args=()):
 
 # Lich su phien ban (moi nhat truoc). Hien trong hop thoai 'Có gì mới' va ghi vao README.
 CHANGELOG = [
+    ("2.6.15", [
+        "BẢN THỬ — Lấy sub Jianying: thử mã máy TỰ TẠO theo khuôn mã thật (16 số, cố định cho mỗi máy) trước; nếu Jianying trả 3512 thì dùng mã thật của Jianying cài trên máy. Nhật ký ghi rõ mã nào được máy chủ chấp nhận. 3512 không còn dừng cả hàng đợi như 2.6.13.",
+        "Lấy sub CapCut: gặp 3100 «task rate limit» hoặc HTTP 429 thì nghỉ (6, 10, 15, 25, 40, 60 giây) rồi hỏi lại đúng tác vụ đó, không tải lên lại; hỏi kết quả thưa hơn (2,5–6 giây) và cả tiến trình giữ khoảng cách tối thiểu.",
+        "Lấy sub Bilibili: mất kết nối / hết giờ ở bước xin chỗ tải lên thì nghỉ 3, 6, 12 giây rồi thử lại; tải từng phần thử tối đa 3 lần; hỏi kết quả bị ngắt thì nghỉ rồi hỏi lại đúng tác vụ; «nhận dạng thất bại» được gửi lại đoạn đó một lần.",
+        "Tạo video tự động: mở lại preset đã lưu giữ đúng kích cỡ logo, kiểu chữ, nền chữ, bo góc, viền chữ (trước đây bị ghi đè thành kiểu «Chữ thường» nền trắng chữ đen và cỡ logo mặc định).",
+    ]),
     ("2.6.14", [
         "Tạo video tự động: lưu preset trong lúc đang xử lý, không đổi cấu hình và tiến trình của video đang chạy.",
         "Tạo video tự động: chọn 1–3 luồng lấy sub Bilibili, mặc định 2 và lưu theo preset.",

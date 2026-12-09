@@ -623,8 +623,8 @@ class Page(tk.Frame):
             self.paint()
 
     def paint(self,*_):
-        if not hasattr(self,"canvas"):
-            return
+        if not hasattr(self,"canvas") or getattr(self,"_loading",False):
+            return                                                      # dang nap preset: ve lai SAU KHI moi o da nhan gia tri, khong thi paint() ghi de layout bang gia tri cu cua cac o
         c=self.canvas; W=max(2,c.winfo_width()); H=max(2,c.winfo_height())
         c.delete("all")
         ar=self.preview.width/self.preview.height if self.preview else 16/9
@@ -936,33 +936,39 @@ class Page(tk.Frame):
         if not p:return
         self.store.use(self.name.get())
         self.saved_recipe=p
-        area=(p.get("ocr_opts") or {}).get("region")
-        self.ocr_region=tuple(area) if area is not None else None
-        self.ocr_note.set("Vùng theo preset" if area is not None else "Vùng OCR mặc định")
-        self.settings={k:p[k] for k in ("voice","voices","voice_label","voice_rate","voice_gain","source_gain",
-                                      "trim","pitch","filter","edit_voice_fx","min_speed","late","caption_style") if k in p}
-        self.apply_voice_settings(self.settings)
-        self.layout=copy.deepcopy(p["layout"])
-        saved_stroke=self.layout["caption"].get("outline_1080")
-        profile=p.get("translation_profile") or self.translation()[0]
-        self.refresh_translators(profile)
-        self.refresh_prompts(profile.get("prompt"))
-        self.apply_export_options(p.get("export"))
-        if self.layout["caption"].get("font"):self.font_name.set(self.layout["caption"]["font"])
-        self.method.set(next((k for k,v in METHODS.items() if v==p["method"]),next(iter(METHODS))))
-        workers=str(p.get("bili_workers",2))
-        self.bili_workers.set(workers if workers in ("1","2","3") else "2")
-        self.output.set(p["output"]); self.speed.set(str(p["video_rate"]))
-        self.fill.set(p["fill"]);self.review.set(p["review"]);self.mask_on.set(p["layout"].get("mask_on",False))
-        self.auto_cleanup.set(bool(p.get("auto_cleanup",False)))
-        cap=self.layout["caption"]
-        self.caption_px.set(round(1080*float(cap["size"])))
-        self.backdrop_w.set(100*float(cap.get("bg_width") or cap.get("fixed_width") or .55))
-        self.backdrop_pad.set(100*float(cap.get("bg_pad") or 0))
-        self.fixed.set(cap.get("bg_width") is not None);self.rounding.set(cap.get("bg_round",55))
-        if self.layout["logo"]:self.logo_w.set(self.layout["logo"]["w"]*100)
-        self.selected.set("Phụ đề mới");self.caption.set(cap.get("look",core.ROUND_WHITE_LOOK))
-        if saved_stroke is not None:self.stroke.set(core.clamp(saved_stroke,0,16))
+        loaded=copy.deepcopy(p["layout"])                             # ban nguyen cua preset: paint() ghi de self.layout theo cac o giao dien nen khong doc lai tu self.layout
+        self._loading=True
+        try:
+            area=(p.get("ocr_opts") or {}).get("region")
+            self.ocr_region=tuple(area) if area is not None else None
+            self.ocr_note.set("Vùng theo preset" if area is not None else "Vùng OCR mặc định")
+            self.settings={k:p[k] for k in ("voice","voices","voice_label","voice_rate","voice_gain","source_gain",
+                                          "trim","pitch","filter","edit_voice_fx","min_speed","late","caption_style") if k in p}
+            self.apply_voice_settings(self.settings)
+            self.layout=loaded
+            cap=loaded["caption"]
+            saved_stroke=cap.get("outline_1080")
+            saved_look=cap.get("look",core.ROUND_WHITE_LOOK)
+            profile=p.get("translation_profile") or self.translation()[0]
+            self.refresh_translators(profile)
+            self.refresh_prompts(profile.get("prompt"))
+            self.apply_export_options(p.get("export"))
+            if cap.get("font"):self.font_name.set(cap["font"])
+            self.method.set(next((k for k,v in METHODS.items() if v==p["method"]),next(iter(METHODS))))
+            workers=str(p.get("bili_workers",2))
+            self.bili_workers.set(workers if workers in ("1","2","3") else "2")
+            self.output.set(p["output"]); self.speed.set(str(p["video_rate"]))
+            self.fill.set(p["fill"]);self.review.set(p["review"]);self.mask_on.set(loaded.get("mask_on",False))
+            self.auto_cleanup.set(bool(p.get("auto_cleanup",False)))
+            self.caption_px.set(round(1080*float(cap["size"])))
+            self.backdrop_w.set(100*float(cap.get("bg_width") or cap.get("fixed_width") or .55))
+            self.backdrop_pad.set(100*float(cap.get("bg_pad") or 0))
+            self.fixed.set(cap.get("bg_width") is not None);self.rounding.set(cap.get("bg_round",55))
+            if loaded["logo"]:self.logo_w.set(loaded["logo"]["w"]*100)
+            self.selected.set("Phụ đề mới");self.caption.set(saved_look)
+            if saved_stroke is not None:self.stroke.set(core.clamp(saved_stroke,0,16))
+        finally:
+            self._loading=False
         self.sync_layers();self.paint()
 
     def prompt_text(self,name):
