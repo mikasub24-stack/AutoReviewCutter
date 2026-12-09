@@ -69,6 +69,19 @@ def main(target):
         assert len(page.media_list.get_children())==7
         assert page.seek.cget("to")>=18
         assert page.fields["font"].get()=="Be Vietnam Pro"
+        assert page.text_box.cget("wrap")=="word" and int(page.text_box.cget("height"))==4
+        original=page.fields["text"].get()
+        long_line="Đây là câu phụ đề rất dài để đọc rõ trong bảng thuộc tính. "*3
+        page.text_box.focus_force();root.update();saved_zoom=page.tzoom
+        page.text_box.delete("1.0","end");page.text_box.insert("1.0",long_line);root.update()
+        assert page.text_box.winfo_width()>page.inspect_rows["text"].winfo_width()*.8
+        assert page.text_box.count("1.0","end-1c","displaylines")[0]>1
+        assert 4<int(page.text_box.cget("height"))<=9
+        assert page.fields["text"].get()==long_line
+        page.text_box.event_generate("<KeyPress>",keysym="z");root.update()
+        assert page.tzoom==saved_zoom and "z" in page.text_box.value()
+        page.fields["text"].set(original);root.update()
+        assert page.text_box.value()==original and int(page.text_box.cget("height"))==4
         root.update_idletasks();root.lift();root.update()
         page.zoom_timeline(1.35)
         assert page.tzoom>1
@@ -272,10 +285,20 @@ def main(target):
                     assert ax<=d.winfo_rootx() and d.winfo_rootx()+d.winfo_width()<=ax+aw+2 and ay<=d.winfo_rooty() and d.winfo_rooty()+d.winfo_height()<=ay+ah+2,("hop nhap ngoai app",d.winfo_geometry(),root.winfo_geometry())
                     assert abs((d.winfo_rootx()+d.winfo_width()/2)-(ax+aw/2))<aw*.15,"hop nhap khong o giua"
                     assert str(d.entry.cget("bg")).lower()==edit_tab.T.INPUT.lower(),"o nhap khong theo nen app"
-                    d.var.set(text);root.update();d.cancel() if text=="@esc" else d.ok()
+                    d.var.set(text);root.update()
+                    if kind=="m":
+                        assert d.entry.cget("wrap")=="word" and int(d.entry.cget("height"))==5
+                        assert d.entry.value()==text
+                        d.entry.mark_set("insert","end-1c")
+                        d.entry.event_generate("<Return>");root.update()
+                        assert d.winfo_exists() and d.entry.value()==text+"\n"
+                        d.entry.insert("end","Dòng tiếp theo");d.entry.event_generate("<Control-Return>")
+                    elif text=="@esc":d.cancel()
+                    else:d.ok()
                 root.after(200,go);box.append(fn());return box[0]
             assert _drive("t",lambda:edit_ask.ask_text(page,"Chữ mới","Nhập chữ cần hiển thị:"),"Xin chào việt nam")=="Xin chào việt nam"
             assert _drive("t",lambda:edit_ask.ask_text(page,"Chữ mới","Nhập chữ cần hiển thị:"),"@esc") is None
+            assert _drive("m",lambda:edit_ask.ask_text(page,"Chữ mới","Nhập chữ cần hiển thị:",multiline=True),"Dòng đầu")=="Dòng đầu\nDòng tiếp theo"
             assert _drive("n",lambda:edit_ask.ask_number(page,"Âm gốc","Âm lượng:",.25,0,2),"0,75")==.75
             # o chon font kieu CapCut: bam vao o hien danh sach (khong mui ten), tim kiem, bam font la chon + ap vao lop chu
             n_txt=len(page.p["layers"]);page.t=1.;page.layer("text",dict(text="font thu",font="Be Vietnam Pro",font_file="@Be Vietnam Pro",look=ec.PLAIN_LOOK,x=.5,y=.8,size=.06),length=3.);root.update()

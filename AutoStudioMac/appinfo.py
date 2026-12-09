@@ -42,6 +42,7 @@ def self_cmd(args=()):
 CHANGELOG = [
     ("2.6.12", [
         "Edit: khôi phục phím Z / X phóng / thu timeline trong cửa sổ thường, không đổi tốc độ clip.",
+        "Edit: ô Chữ mới và Nội dung trong Thuộc tính lớp dùng chữ nhỏ hơn, tự ngắt dòng và tự tăng chiều cao cho câu dài.",
     ]),
     ("2.6.11", [
         "Giọng đọc: thêm ô «Nghỉ nhẹ ở dấu phẩy (s)» (mặc định 0,15 giây, 0 = tắt). Câu dài được tách ở dấu phẩy / dấu câu, mỗi vế đọc riêng rồi nối bằng khoảng nghỉ nhẹ; vế quá ngắn không bị tách.",

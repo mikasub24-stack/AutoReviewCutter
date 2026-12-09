@@ -1,3 +1,5 @@
 AutoStudio 2.6.12 cho Windows
 Edit: sửa nhận phím Z/X phóng/thu timeline trong cửa sổ thường khi có bộ gõ. Ô nhập vẫn gõ tiếng Việt.
 Không thay đổi cắt ghép, tốc độ clip, tự căn hay xuất video.
+Ô Chữ mới và Nội dung trong Thuộc tính lớp dùng chữ nhỏ hơn, tự xuống dòng và tự tăng chiều cao. Không đổi cỡ chữ trên video. Ctrl+Enter lưu.
+Các hộp thoại Windows dùng icon AutoStudio.

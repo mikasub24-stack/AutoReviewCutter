@@ -315,6 +315,18 @@ class Page(tk.Frame):
                     box=T.entry(half,self.fields[key],width=6,font=FONT);box.pack(side="left",padx=(2,0));box.bind("<Return>",lambda e:self.apply())
                     self.pair_halves[key]=(half,side)
                 continue
+            if name=="text":
+                tk.Label(r,text=caption,bg=PANEL,fg=MUTED,anchor="w",font=FONTS).pack(fill="x",pady=(0,3))
+                self.text_box=edit_ask.TextBox(r,self.fields[name],rows=4,width=16)
+                scroll=T.RoundScroll(r,command=self.text_box.yview)
+                self.text_box.configure(yscrollcommand=scroll.set)
+                scroll.pack(side="right",fill="y")
+                self.text_box.pack(side="left",fill="x",expand=True)
+                def save_text(_event):
+                    self.apply()
+                    return "break"
+                for key in ("Return","KP_Enter"):self.text_box.bind("<Control-"+key+">",save_text)
+                continue
             tk.Label(r,text=caption,bg=PANEL,fg=MUTED,anchor="w",width=14,font=FONTS).pack(side="left")
             if name in self.SLIDERS:
                 lo,hi,fmt=self.SLIDERS[name]
@@ -716,7 +728,7 @@ class Page(tk.Frame):
         self.undo=keep
     def add_text(self):
         if self._export_lock():return
-        s=edit_ask.ask_text(self,"Chữ mới","Nhập chữ cần hiển thị:")
+        s=edit_ask.ask_text(self,"Chữ mới","Nhập chữ cần hiển thị:",multiline=True)
         if s:self.layer("text",dict(text=s,font="Be Vietnam Pro",font_file="@Be Vietnam Pro",look=core.PLAIN_LOOK,x=.5,y=.86,size=.06),length=5.)   # chu moi la chu NGUYEN (khong vien / bong / nen), chon kieu o bang thuoc tinh; mac dinh 5 giay nhu CapCut; keo mep phai de keo dai
     def add_blur(self):
         self.layer("blur",dict(x=core.SUB_X,y=core.SUB_Y,w=.85,h=.12,strength=16))
@@ -1235,7 +1247,8 @@ class Page(tk.Frame):
                     sz=float(str(self.fields["size"].get() or "4.8").replace(",","."))
                     if not 1<=sz<=28:raise ValueError("Cỡ chữ từ 1 đến 28 (% chiều cao khung hình).")
                     if abs(sz-old.get("size",.048)*100)>.05:o["size"]=round(sz/100,4)
-                    o.update(text=self.fields["text"].get(),look=self.fields["look"].get() or core.LOOKS[0])
+                    editor=self.__dict__.get("text_box")
+                    o.update(text=editor.value() if editor is not None else self.fields["text"].get(),look=self.fields["look"].get() or core.LOOKS[0])
                     self._set_font(o,self.fields["font"].get().strip() or "Arial")
                 if o["kind"]=="audio":
                     speed=core.relative_voice_rate(o,self.fields["speed"].get());gain=float(str(self.fields["gain"].get()).replace(",","."))

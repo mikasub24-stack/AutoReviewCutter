@@ -206,6 +206,7 @@ class App(tk.Tk):
         if os.name == "nt" and os.path.isfile(ico):
             try:
                 self.iconbitmap(ico)
+                self.iconbitmap(default=ico)  # same app icon on new dialogs
             except Exception:
                 pass
         self.q = queue.Queue()
