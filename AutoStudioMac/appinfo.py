@@ -7,7 +7,7 @@ NAME = "Auto Studio"
 SLUG = "AutoStudio"                           # ten tep / thu muc / exe (khong dau cach)
 TAGLINE = "Dịch · Lồng tiếng · Khớp hình"
 SUBTITLE = "Giọng CapCut theo tệp SRT, chèn thẳng vào project, tự căn chỉnh video theo lời đọc"
-VERSION = "2.6.12"
+VERSION = "2.6.13"
 OLD_NAMES = ("CapCutTTS",)                    # ten cu: thu muc du lieu cu duoc chuyen sang ten moi lan dau chay
 TRACK = "TTS_CapCut"                          # ten track audio trong CapCut (giu nguyen de project cu van nhan ra)
 BAK_TAG = ".bak_autostudio_"                     # duoi ban sao luu draft_content.json
@@ -40,6 +40,10 @@ def self_cmd(args=()):
 
 # Lich su phien ban (moi nhat truoc). Hien trong hop thoai 'Có gì mới' va ghi vao README.
 CHANGELOG = [
+    ("2.6.13", [
+        "Lấy phụ đề: báo riêng Bilibili mất kết nối, Jianying 3512 và CapCut 3100; dừng gửi khi máy chủ từ chối, giữ các đoạn nhận dạng đã hoàn tất.",
+        "Bilibili: chỉ thử thêm một lần ở bước xin chỗ tải lên khi mất kết nối, không tự gửi lại tác vụ nhận dạng.",
+    ]),
     ("2.6.12", [
         "Edit: khôi phục phím Z / X phóng / thu timeline trong cửa sổ thường, không đổi tốc độ clip.",
         "Edit: ô Chữ mới và Nội dung trong Thuộc tính lớp dùng chữ nhỏ hơn, tự ngắt dòng và tự tăng chiều cao cho câu dài.",

@@ -1,0 +1,8 @@
+AutoStudio 2.6.13 • Windows
+
+- Bilibili: mất kết nối ở bước xin tải lên thì thử lại một lần rồi dừng rõ lý do; giữ các đoạn đã nhận dạng.
+- Jianying 3512: báo lỗi thiết bị riêng và hướng dẫn dùng SRT xuất từ Jianying chính chủ nếu cần.
+- CapCut 3100 / HTTP 429: dừng gửi thêm, báo thời gian chờ nếu máy chủ cung cấp.
+- Không thay đổi Edit, TTS, cài đặt tốc độ hay quy trình xuất video.
+
+Các lỗi máy chủ được kiểm thử với phản hồi mô phỏng; bản vá không gỡ giới hạn hoặc xác thực của dịch vụ.

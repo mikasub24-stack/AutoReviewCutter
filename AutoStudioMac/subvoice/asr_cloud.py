@@ -135,6 +135,14 @@ class BiliQuota(Fatal):
     """Tai khoan Bilibili (cookie dang nhap) het luot nhan dang mien phi (code 1500809): khong phai bi chan, doi ngay khong het; bo cookie thi chay duoc nhu nguoi chua dang nhap."""
 
 
+class ProviderRejected(Fatal):
+    """Explicit provider refusal, not a broken connection or oversized chunk."""
+
+
+class BiliUploadReset(Fatal):
+    """Transport interrupted while requesting an upload slot."""
+
+
 class HttpFail(Fatal):
     """Loi HTTP co ma trang thai (None = loi mang / khong co phan hoi) de noi goi quyet dinh thu lai (vd Bilibili 412 = chong quet tu dong)."""
     status = None
@@ -153,17 +161,19 @@ class _Http:
         self.who, self.cancel = who, cancel
 
     def call(self, method, url, what, timeout=(15, 90), tries=3, **kw):
-        last, status = "", None
+        last, status, cause = "", None, None
         for k in range(tries):
             if self.cancel():
                 raise Cancelled("Đã dừng")
             try:
                 r = self.s.request(method, url, timeout=timeout, **kw)
             except self.rq.RequestException as e:
+                cause = e
                 last = "%s: %s" % (type(e).__name__, str(e)[:140])
             else:
                 if r.status_code < 400:
                     return r
+                cause = None
                 status = r.status_code
                 last = "HTTP %d %s" % (r.status_code, (r.text or "")[:160].replace("\n", " "))
                 if r.status_code < 500 and r.status_code != 429:
@@ -172,7 +182,7 @@ class _Http:
                 _sleep(1.5 * (k + 1), self.cancel)
         err = HttpFail("%s — bước «%s» lỗi: %s (kiểm tra mạng / VPN / tường lửa)." % (self.who, what, last))
         err.status = status
-        raise err
+        raise err from cause
 
 
 class Jianying:
@@ -194,6 +204,8 @@ class Jianying:
             j = r.json()
         except ValueError:
             raise Fatal("Jianying — «%s» trả về dữ liệu lạ: %s" % (what, (r.text or "")[:160]))
+        if str(j.get("ret")) == "3512":
+            raise ProviderRejected("Jianying (3512): máy chủ không chấp nhận thiết bị của đường nhận dạng trong AutoStudio. Không gửi lại hoặc chia nhỏ. Nếu Jianying chính chủ vẫn nhận dạng được, xuất phụ đề SRT bên đó rồi mở trong tab Dịch phụ đề SRT.")
         if str(j.get("ret")) != "0":
             raise Fatal("Jianying báo lỗi ở bước «%s» (mã %s): %s" % (what, j.get("ret"), str(j.get("errmsg") or "")[:160]))
         return j
@@ -353,7 +365,9 @@ class _CcSession:
                 _sleep(1.2 * (k + 1), self.cancel)
                 continue
             self._note(method, u, r.status_code, (r.text or "")[:400])
-            if r.status_code in (429,) or r.status_code >= 500:
+            if r.status_code == 429:
+                raise _capcut_rate_limit(r.headers.get("Retry-After"))
+            if r.status_code >= 500:
                 last = Fatal("HTTP %d" % r.status_code)
                 _sleep(1.5 * (k + 1), self.cancel)
                 continue
@@ -407,6 +421,15 @@ def cc_server_error(j):
     return ""
 
 
+def _capcut_rate_limit(retry_after=None):
+    try:
+        seconds = int(retry_after)
+    except (TypeError, ValueError):
+        seconds = 0
+    when = ("Chờ ít nhất %d giây theo máy chủ rồi mới thử lại." % seconds if seconds > 0 else "Máy chủ không báo thời gian mở lại; hãy thử lại sau.")
+    return ProviderRejected("CapCut giới hạn yêu cầu nhận dạng (3100 / HTTP 429). Đã dừng gửi thêm. " + when)
+
+
 class CapCut:
     """CapCut quoc te: dung thu vien capcut_tts_api (ky yeu cau + tai len kho luu tru) nhung tu lam buoc cho ket qua de bao loi chinh xac va gui file theo manh nho."""
     name = "CapCut"
@@ -453,6 +476,8 @@ class CapCut:
 
     def _fail(self, msg):
         p = self._dump(msg)
+        if "mã 3100:" in msg.lower() or "task rate limit" in msg.lower():
+            raise _capcut_rate_limit()
         raise Fatal("CapCut báo lỗi: %s%s" % (msg, ("  (chi tiết ghi ở: %s)" % p) if p else ""))
 
     def transcribe(self, path, progress=lambda p, t: None, timeout=420.0, **_):
@@ -486,7 +511,7 @@ class CapCut:
                 raise Cancelled("Đã dừng")
             try:
                 q = c.query_stt_task(tid, token, bind_id=bind) if bind else c.query_stt_task(tid, token)
-            except Cancelled:
+            except (Cancelled, ProviderRejected):
                 raise
             except Exception as e:                           # noqa
                 if is_net_error(e) or "HTTP 5" in str(e):
@@ -695,7 +720,21 @@ class Bilibili:
         with open(path, "rb") as f:
             data = f.read()
         progress(10, "xin chỗ tải lên Bilibili…")
-        d = self._api("POST", "/resource/create", "xin tải lên", data={"type": 2, "name": "audio." + fmt, "size": len(data), "resource_file_type": fmt, "model_id": BC_MODEL})
+        params = {"type": 2, "name": "audio." + fmt, "size": len(data), "resource_file_type": fmt, "model_id": BC_MODEL}
+        try:
+            d = self._api("POST", "/resource/create", "xin tải lên", data=params)
+        except HttpFail as e:
+            # Only retry the upload reservation, never resubmit a recognition task on a reset.
+            if e.status is not None or not isinstance(e.__cause__, (self.http.rq.ConnectionError, self.http.rq.Timeout)):
+                raise
+            progress(10, "Mất kết nối khi xin tải lên Bilibili; thử lại một lần…")
+            _sleep(3.0, self.cancel)
+            try:
+                d = self._api("POST", "/resource/create", "xin tải lên", data=params)
+            except HttpFail as again:
+                if again.status is not None or not isinstance(again.__cause__, (self.http.rq.ConnectionError, self.http.rq.Timeout)):
+                    raise
+                raise BiliUploadReset("Bilibili ngắt kết nối ở bước xin tải lên hai lần. Đã dừng thay vì chia nhỏ video. Kiểm tra kết nối rồi chạy lại cùng video và cài đặt.") from again
         urls, per = d.get("upload_urls"), int(d.get("per_size") or 0)
         if not isinstance(urls, list) or not urls or per <= 0 or not all(k in d for k in ("in_boss_key", "resource_id", "upload_id")):
             raise Fatal("Bilibili — phản hồi «xin tải lên» thiếu thông tin: %s" % str(d)[:160])
@@ -1064,7 +1103,7 @@ def transcribe_video(video, opts=None, log=lambda s: None, progress=lambda pct, 
         tl = threading.local()
         lock = threading.Lock()
         state = {"i": 0, "used": None}                        # may chu dang dung (nho de khong thu lai may chu hong cho moi doan)
-        halt = {"v": False}                                  # 1 doan BAT BUOC (luot 1) loi that su -> ca lan chay vo nghia: dung het, khong gui them
+        halt = {"v": False, "reason": None}                                  # 1 doan BAT BUOC (luot 1) loi that su -> ca lan chay vo nghia: dung het, khong gui them
         par = {"cur": workers, "act": 0}                      # so yeu cau gui DONG THOI toi da; GIAM khi gap loi mang (mang yeu: gui lan luot thay vi 3 doan cung luc)
         pcond = threading.Condition()
 
@@ -1094,9 +1133,18 @@ def transcribe_video(video, opts=None, log=lambda s: None, progress=lambda pct, 
                     if stopper():
                         raise Cancelled("Đã dừng")
                     pcond.wait(0.3)
+                if stopper():
+                    raise Cancelled("Đã dừng")
                 par["act"] += 1
             try:
                 return srv.transcribe(f, progress=prog or (lambda p, t: None), timeout=tmo, max_chars=int(o["max_chars"]))
+            except (ProviderRejected, BiliBlocked, BiliUploadReset) as e:
+                # Publish before freeing a worker so queued uploads do not race the stop.
+                with pcond:
+                    if not halt["reason"]:
+                        halt["reason"] = e
+                    halt["v"] = True
+                raise
             finally:
                 with pcond:
                     par["act"] -= 1
@@ -1117,7 +1165,7 @@ def transcribe_video(video, opts=None, log=lambda s: None, progress=lambda pct, 
                     srv = server_for(key)
                     try:
                         res = gated(srv, f, prog, 150.0 + 0.3 * (b - a))
-                    except (Cancelled, BiliBlocked):
+                    except (Cancelled, BiliBlocked, ProviderRejected, BiliUploadReset):
                         raise
                     except Fatal as e:
                         errs.append("%s: %s" % (srv.name, e))
@@ -1156,7 +1204,7 @@ def transcribe_video(video, opts=None, log=lambda s: None, progress=lambda pct, 
             try:
                 return run_chunk(a, b, chain_, tag, persist, prog, start=None if (depth == 0 and not retry) else 0)
             except Fatal as e:
-                if depth >= 3 or stopper() or not is_net_error(e):
+                if isinstance(e, (ProviderRejected, BiliBlocked, BiliUploadReset)) or depth >= 3 or stopper() or not is_net_error(e):
                     raise
                 if b - a < 2 * MIN_SPLIT:
                     if retry:
@@ -1216,6 +1264,8 @@ def transcribe_video(video, opts=None, log=lambda s: None, progress=lambda pct, 
                         st["fail"] += 1
                         if stop_fails and not st["ok"] and st["fail"] >= stop_fails:
                             st["stop"] = True
+                        if isinstance(e, (ProviderRejected, BiliBlocked, BiliUploadReset)):
+                            log("⛔ " + str(e))
                         if persist and not halt["v"]:             # doan BAT BUOC (luot 1) da het cach (da thu moi may chu + chia nho): tiep tuc chi phi cong
                             st["stop"] = halt["v"] = True
                             log("⛔ Một đoạn không nhận dạng được dù đã thử mọi máy chủ và chia nhỏ — dừng, không gửi tiếp các đoạn còn lại." + (
@@ -1261,10 +1311,10 @@ def transcribe_video(video, opts=None, log=lambda s: None, progress=lambda pct, 
                 log("Đã dừng. %d đoạn đã nhận dạng xong được giữ lại: chạy lại sẽ làm tiếp từ chỗ này." % cache.count())
             raise
         bad1 = [r for r in res_all[:n] if isinstance(r, Exception)]
-        if bad1:
-            hint = ("\n\nCả hai máy chủ đều không trả lời được từ mạng của bạn (hết giờ chờ). Hãy kiểm tra mạng / VPN / tường lửa (tốc độ UPLOAD), tắt tải khác đang chạy rồi thử lại; "
-                    "hoặc dùng chế độ quét chữ trên hình (OCR)." if is_net_error(bad1[0]) else "")
-            raise Fatal(str(bad1[0]) + hint + (("\n\nĐã giữ lại %d đoạn nhận dạng xong — chạy lại sẽ làm tiếp, không gửi lại các đoạn đó." % cache.count()) if cache is not None and cache.count() else ""))
+        if bad1 or (halt["reason"] and any(r is None for r in res_all[:n])):
+            cause = halt["reason"] or bad1[0]
+            hint = ("\n\nKết nối nhận dạng bị gián đoạn. Kiểm tra đường truyền rồi thử lại, hoặc dùng Quét hardsub (OCR) nếu video có chữ trên hình." if is_net_error(cause) else "")
+            raise Fatal(str(cause) + hint + (("\n\nĐã giữ lại %d đoạn nhận dạng xong — chạy lại cùng nguồn, video và cài đặt để dùng lại các đoạn đó." % cache.count()) if cache is not None and cache.count() else ""))
         if any(r is None for r in res_all[:n]):
             raise Fatal("Không máy chủ nhận dạng nào trả kết quả được.")
         rows, notes, rescued = [], [], 0
