@@ -47,7 +47,7 @@ const assert = require('node:assert/strict');
       await page.evaluate('('+ui+')()');
       return id;
     }
-    const run=(id,extra={})=>triggerDownload({id,signal:{aborted:false},delay,stopped,abortable:p=>p,call:arg=>page.evaluate(downloadAction,arg),rightClick:extra.noReal?undefined:(x,y)=>page.mouse.click(x,y,{button:'right'})});
+    const run=(id,extra={})=>triggerDownload({id,signal:{aborted:false},delay,stopped,abortable:p=>p,call:arg=>page.evaluate(downloadAction,arg),rightClick:extra.noReal?undefined:(x,y)=>page.mouse.click(x,y,{button:'right'}),leftClick:extra.native?(x,y)=>page.mouse.click(x,y,{button:'left'}):undefined});
     const clicked=()=>page.evaluate(()=>window.__log.slice());
     // Shared bits of Muse's look, injected into the page.
     const kit=`
@@ -106,6 +106,22 @@ const assert = require('node:assert/strict');
     id=await scene(`()=>{${kit};const old=document.createElement('button');old.textContent='Tải xuống';old.onclick=()=>window.__log.push('WRONG-direct');document.body.append(old);
       document.getElementById('reply').addEventListener('contextmenu',e=>{e.preventDefault();menuOf([['EMOJI'],['Trả lời'],['Chia sẻ'],['Tải xuống']],'Hôm nay lúc 15:18');});}`);
     await run(id);assert.deepEqual(await clicked(),['Tải xuống'],'10: pre-existing Download control outside the clip menu untouched');
+    // 11) A live pointer click on the exact clip-owned command saves actual media.
+    // The popup changed row order and wording, but explicitly belongs to this opener.
+    id=await scene(`()=>{${kit};const a=document.getElementById('reply');
+      toolbar(a,d=>{d.setAttribute('aria-controls','muse-popup');d.onclick=()=>{
+        const m=menuOf([['Tải về','button'],['Chia sẻ','button'],['Trả lời','button']],'Hôm nay lúc 15:18');
+        m.setAttribute('role','menu');const b=m.querySelector('button');
+        b.onclick=e=>{if(!e.isTrusted)return;
+          window.__log.push('Tải về');const link=document.createElement('a');link.href='/clip.webm';link.download='muse-result.webm';m.append(link);link.click();};
+      };});}`);
+    const downloading=page.waitForEvent('download',{timeout:12000});
+    await run(id,{native:true});
+    const downloaded=await downloading;
+    assert.equal(downloaded.suggestedFilename(),'muse-result.webm');
+    const resultPath=path.join(dir,'saved.webm');await downloaded.saveAs(resultPath);
+    assert.deepEqual(await fs.readFile(resultPath),bytes,'11: complete video bytes saved, not just opening the menu');
+    assert.deepEqual(await clicked(),['Tải về']);
     console.log('PASS: download routes ("…" 2nd row, right-click 4th row, real right-click) — plain-div / hover-only / role=menu menus, wrong rows refused, diagnostics on failure.');
   } finally { await browser?.close(); await fs.rm(dir,{recursive:true,force:true}); }
 })().catch(error=>{console.error(error);process.exit(1);});

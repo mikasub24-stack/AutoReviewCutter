@@ -197,6 +197,94 @@ def at(o,p,q,r):
     o.rotation_euler=d.to_track_quat('Z','Y').to_euler()
     o.scale=(r,r,max(r,d.length*.55))
 
+def model_mesh(name, vertices, faces, color, parent):
+    m=bpy.data.meshes.new(name)
+    m.from_pydata(vertices,[],faces)
+    m.update()
+    o=bpy.data.objects.new(name,m)
+    S.collection.objects.link(o)
+    o.parent=parent
+    m.materials.append(material(color))
+    for f in m.polygons:f.use_smooth=True
+    return o
+
+def ring_faces(rows,n):
+    return [tuple(range(n-1,-1,-1))]+[(j*n+i,j*n+(i+1)%n,(j+1)*n+(i+1)%n,(j+1)*n+i)
+        for j in range(rows-1) for i in range(n)]+[tuple(range((rows-1)*n,rows*n))]
+
+def profile(name, rings, color, parent, smooth=True):
+    # Rings define the contour and center of a continuous sculpt, not stacked primitives.
+    n=32
+    v=[(rx*math.cos(i*math.tau/n),cy+ry*math.sin(i*math.tau/n),z) for z,rx,ry,cy in rings for i in range(n)]
+    o=model_mesh(name,v,ring_faces(len(rings),n),color,parent)
+    if smooth:
+        sub=o.modifiers.new('Contour','SUBSURF');sub.levels=1;sub.render_levels=2
+    return o
+
+def line_detail(name, points, width, color, parent):
+    c=bpy.data.curves.new(name,'CURVE');c.dimensions='3D';c.resolution_u=12
+    c.bevel_depth=width;c.bevel_resolution=3;c.use_fill_caps=True
+    sp=c.splines.new('BEZIER');sp.bezier_points.add(len(points)-1)
+    for v,p in zip(sp.bezier_points,points):
+        v.co=p;v.handle_left_type=v.handle_right_type='AUTO'
+    o=bpy.data.objects.new(name,c);S.collection.objects.link(o);o.parent=parent
+    c.materials.append(material(color))
+    return o
+
+def soft_tube(name, color, parent):
+    n=12;rows=7
+    rings=[(z*.03,.05,.05,0) for z in range(rows)]
+    v=[(rx*math.cos(i*math.tau/n),cy+ry*math.sin(i*math.tau/n),z)
+       for z,rx,ry,cy in rings for i in range(n)]
+    o=model_mesh(name,v,ring_faces(rows,n),color,parent)
+    sub=o.modifiers.new('Smooth fabric bend','SUBSURF');sub.levels=sub.render_levels=1
+    return o
+
+def bend_tube(o,p,q,r,widths):
+    p,q,r=map(V,(p,q,r))
+    u=q-p; v=r-q
+    tail=(r-q).normalized()
+    pts=[p-u*.06,p+u*.27,p+u*.77,q*.87+(p+r)*.065,q+v*.28,q+v*.73,r+tail*.012]
+    n=12
+    for j,(center,radius) in enumerate(zip(pts,widths)):
+        axis=(pts[min(j+1,6)]-pts[max(0,j-1)]).normalized()
+        h=axis.cross(V((0,1,0)))
+        if h.length<.08:h=axis.cross(V((1,0,0)))
+        h.normalize()
+        w=axis.cross(h).normalized()
+        for i in range(n):
+            a=i*math.tau/n
+            o.data.vertices[j*n+i].co=center+(h*math.cos(a)+w*math.sin(a))*radius
+    o.data.update()
+
+def hair_sculpt(parent,face_w,style,color,seed):
+    # A continuous sculpted cap, with a swept hairline and style-dependent nape.
+    n=48; rows=12
+    w=face_w*1.11
+    side=1. if seed%2 else -1.
+    def coord(a,t,raise_=0.):
+        back=math.sin(a)
+        sweep=math.cos(a)*(1-max(0.,back))*.125*side
+        reach=1.40+.62*(back+1)*.5-.19*max(0.,-back)**2+sweep
+        if style=='bob':reach+=.52*max(0.,back+.26)
+        elif style=='crop':reach-=.16*max(0.,back)
+        k=t*reach
+        ripple=1.+.016*math.sin(7*a+3*k)*math.sin(k)+raise_
+        return (w*math.sin(k)*math.cos(a)*ripple,.007+.167*math.sin(k)*back*ripple,.020+.217*math.cos(k)*ripple)
+    v=[coord(i*math.tau/n,(j+.045)/(rows-1+.045)) for j in range(rows) for i in range(n)]
+    cap=model_mesh('Sculpted hair',v,[tuple(reversed(f)) for f in ring_faces(rows,n)[:-1]],color,parent)
+    sheen=tone(color,'F7D9BA',.15) if max(int(color[i:i+2],16) for i in (0,2,4))<145 else tone(color,'82756D',.18)
+    for j in range(4):
+        # Low-contrast comb lines follow the sweep of the continuous cap.
+        ts=[.29+i*(.63-j*.033)/8 for i in range(9)]
+        path=[coord(-math.pi/2+side*(.42+j*.145-.89*(t-.28)),t,.014) for t in ts]
+        line_detail('Hair sweep',path,.0025 if j<3 else .0018,sheen,parent)
+    return cap
+
+def tone(hex_color,target,amount):
+    return ''.join('%02X'%round(int(hex_color[i:i+2],16)*(1.-amount)+int(target[i:i+2],16)*amount)
+                   for i in (0,2,4))
+
 SKINS=['C58D68','D7A47F','EAB796','A66D54','E4BD9C','AB7756']
 CLOTH=['527F86','A25757','628569','87729D','BD8658','567CA1','935C70']
 HAIR=['594538','332E32','674738','A17152','47382E']
@@ -211,55 +299,80 @@ class Actor:
         base=bpy.data.objects.new(self.id,None);S.collection.objects.link(base)
         self.o=base; self.skin=skin; self.top=top
         def mesh(p,s,c):return shift(ball(p,s,c),base)
-        self.body=mesh((0,0,1.14),(.225,.145,.35),top)
-        self.hem=mesh((0,.012,.91),(.19,.127,.144),top)
+        textile=tone(top,'221E33',.3); trim=tone(top,'F5E7D7',.25)
+        garment=profile('Tailored knit',[(.064,.145,.106,.011),(.07,.182,.119,.011),
+            (.107,.191,.124,.012),(.23,.178,.119,.014),(.36,.199,.129,.006),
+            (.46,.220,.135,.008),(.51,.193,.120,.005),(.55,.100,.085,0),(.55,.070,.065,0)],top,base)
+        self.body=garment
+        def stitch(p,s,c):return shift(ball(p,s,c),garment)
+        # Details are attached to the torso and move with it.
+        for sign in (-1,1):
+            line_detail('Knit neckline',[(0,-.132,.429),(sign*.063,-.121,.465),(sign*.082,-.089,.514)],
+                        .008,trim,garment)
         if self.role in ('clerk','man','woman','friend','young_man','elder_woman'):
-            detail=['EFE0BF','D6AB76','F0DCC4','ADC6B4'][seed%4]
-            for i in range(3):
-                mesh((.02,-.133-.009*(i==0),1.29-.091*i),(.016,.011,.016),detail)
-        if self.role in ('young_man','child','colleague'):
-            mesh((-.099,-.130,1.198),(.057,.019,.046),['BEB3B6','B69A78','E2BD7D'][seed%3])
-        self.neck=mesh((0,0,1.47),(.073,.073,.11),skin)
+            for z,y in ((.37,-.122),(.29,-.113),(.21,-.106)):
+                stitch((.008,y,z),(.009,.005,.009),textile)
+        else:
+            line_detail('Pocket seam',[(-.127,-.103,.365),(-.124,-.120,.302),(-.066,-.125,.297),(-.063,-.126,.365)],.0045,trim,garment)
+        self.neck=mesh((0,0,1.47),(.066,.069,.12),skin)
         hd=bpy.data.objects.new(self.id+' face',None);S.collection.objects.link(hd);shift(hd,base);self.hd=hd
-        face_w=rng.uniform(.149,.186)
+        face_w=rng.uniform(.153,.183)
+        chin=.76 if self.role in ('man','elder_man','young_man') else .66
         def face(p,s,c):return shift(ball(p,s,c),hd)
-        face((0,0,0),(face_w,.137,.211),skin)
-        face((0,.036,.081),(face_w*1.02,.115,.171),hair)
-        for i in range(8):
-            angle=i*3.14/7.
-            x=math.cos(angle)*face_w*.87
-            face((x,-.058,.106+math.sin(angle)*.063),(.048,.065,.058+rng.uniform(0,.026)),hair)
-        if self.role in {'woman','young_woman','clerk','colleague','elder_woman','friend'}:
-            for z in (.015,-.07):
-                face((0,.10,z),(.135,.08,.10),hair)
-        if self.role in {'clerk','colleague','friend'}:face((0,.093,.24),(.08,.074,.073),hair)
+        profile('Sculpted face',[
+            (-.193,face_w*.22,.045,-.015),(-.177,face_w*.48,.073,-.026),
+            (-.146,face_w*chin,.098,-.024),(-.090,face_w*.87,.120,-.018),
+            (-.018,face_w*1.02,.136,-.006),(.052,face_w,.139,.004),
+            (.117,face_w*.92,.126,.011),(.166,face_w*.70,.098,.017),
+            (.197,face_w*.35,.057,.023),(.204,face_w*.10,.028,.023)],skin,hd)
+        female=self.role in {'woman','young_woman','clerk','colleague','elder_woman','friend'}
+        style=('bob' if seed%3!=1 else 'bun') if female else 'crop'
+        hair_sculpt(hd,face_w,style,hair,seed)
+        if style=='bun':face((0,.132,.114),(.092,.082,.081),hair)
         self.eyes=[];self.brow=[]
+        ink=tone(hair,'251B20',.5); inner=tone(skin,'98565A',.25)
         for side in (-1,1):
-            face((side*(face_w-.005),.002,-.019),(.038,.035,.051),skin)
-            a=face((side*.067,-.123,.016),(.042,.023,.029),'FBF4E9')
-            b=face((side*.067,-.143,.016),(.017,.012,.019),'4C625F' if seed%2 else '6C4539')
-            p=face((side*.067,-.153,.016),(.009,.005,.011),'241E21')
-            face((side*.067-.005,-.157,.021),(.005,.003,.004),'FFF8EC')
-            self.eyes.append((a,b,p))
-            self.brow.append(face((side*.067,-.123,.066),(.039,.013,.010),hair))
-            face((side*.094,-.112,-.047),(.032,.017,.021),['C68271','D3917F','B77366'][seed%3])
-        face((0,-.138,-.024),(.034,.044,.045),skin)
-        self.mouth=face((0,-.129,-.095),(.041,.015,.011),'894C4E')
-        self.ends=[face((s*.034,-.135,-.094),(.012,.008,.007),'894C4E') for s in (-1,1)]
-        self.teeth=face((0,-.144,-.087),(.035,.007,.006),'F5E8D9')
+            ear_x=side*(face_w-.004)
+            face((ear_x,.006,-.026),(.027,.026,.042),skin)
+            face((ear_x+side*.009,-.015,-.027),(.012,.006,.025),inner)
+            ex=side*.063
+            white_y=-.126 if face_w>.166 else -.122
+            a=face((ex,white_y,.017),(.031,.014,.019),'F9F3E9')
+            b=face((ex-.002,white_y-.013,.017),(.012,.006,.014),'546361' if seed%2 else '704B37')
+            p=face((ex-.002,white_y-.017,.017),(.006,.004,.008),'201B22')
+            glint=face((ex-.006,white_y-.020,.021),(.0027,.0018,.0027),'FFF9EF')
+            self.eyes.append((a,b,p,glint))
+            self.brow.append(line_detail('Soft brow',[(ex-.027,white_y+.008,.052),(ex,white_y-.004,.062),(ex+.027,white_y+.008,.054)],.006,ink,hd))
+        nose=face((0,-.135,-.025),(.024,.030,.037),skin);nose.rotation_euler.x=-.16
+        for d in (-1,1):face((d*.015,-.148,-.046),(.0065,.008,.0038),inner)
+        lip=tone(skin,'653440',.48)
+        self.mouth=face((0,-.143,-.103),(.031,.008,.008),lip)
+        self.ends=[face((d*.027,-.137,-.102),(.007,.005,.004),lip) for d in (-1,1)]
+        self.teeth=face((0,-.151,-.099),(.021,.004,.004),'F5E8D9')
         self.glasses=[]
         if self.role=='friend' or (old and seed%3==0):
-            for s in (-1,1):
-                for a in range(12):
-                    z=a*math.tau/12
-                    self.glasses.append(face((s*.066+math.cos(z)*.052,-.167,.018+math.sin(z)*.041),(.009,.009,.009),'584E46'))
-            self.glasses.append(face((0,-.166,.023),(.018,.010,.008),'584E46'))
+            for d in (-1,1):
+                loop=[(d*.063+math.cos(a*math.tau/20)*.041,-.156,.018+math.sin(a*math.tau/20)*.032) for a in range(21)]
+                self.glasses.append(line_detail('Eyeglass frame',loop,.0046,'584E46',hd))
+            self.glasses.append(line_detail('Eyeglass bridge',[(-.023,-.156,.023),(0,-.162,.030),(.023,-.156,.023)],.0046,'584E46',hd))
         if old:
-            mesh((0,0,1.408),(.151,.132,.063),['D6A15F','B6625A','D3BA79'][seed%3])
+            for side in (-1,1):
+                # Small smile creases signal age without applied cheek spheres.
+                line_detail('Smile crease',[(side*.071,-.130,-.053),(side*.078,-.124,-.061),(side*.081,-.120,-.073)],.0014,tone(skin,'98565A',.18),hd)
         self.arms=[];self.legs=[]
+        trouser=['3D4D58','49465B','3C4946','54434D'][seed%4]
+        shoe_col=['4E4247','33424C','554B48'][seed%3]
         for side in (-1,1):
-            self.arms.append((mesh((0,0,0),(.07,)*3,top),mesh((0,0,0),(.06,)*3,top),mesh((0,0,0),(.067,.047,.067),skin)))
-            self.legs.append((mesh((0,0,0),(.085,)*3,DARK),mesh((0,0,0),(.068,)*3,DARK),mesh((0,0,0),(.074,.133,.069),'463E3E')))
+            arm=soft_tube('Continuous sleeve',top,base)
+            hnd=bpy.data.objects.new('Hand',None);S.collection.objects.link(hnd);shift(hnd,base)
+            shift(ball((0,0,-.005),(.037,.029,.054),skin),hnd)
+            thumb=shift(ball((-side*.029,-.009,.002),(.014,.019,.028),skin),hnd);thumb.rotation_euler.y=-side*.28
+            self.arms.append((arm,hnd))
+            leg=soft_tube('Continuous trouser leg',trouser,base)
+            shoe=bpy.data.objects.new('Shoe',None);S.collection.objects.link(shoe);shift(shoe,base)
+            shift(rounded(0,-.026,.006,.137,.230,.076,shoe_col,.030),shoe)
+            shift(rounded(0,-.029,-.032,.140,.235,.028,'C8B8A4',.012),shoe)
+            self.legs.append((leg,shoe))
         self.props={}
         def prop(name,items):
             group=bpy.data.objects.new(name,None);S.collection.objects.link(group);shift(group,base)
@@ -301,18 +414,18 @@ class Actor:
         get_up=get_up*get_up*(3-2*get_up)
         was_seated=(prior['pose'].startswith('sit') or prior['pose'] in ('offer_seated','hold_menu')) and slots[prior['at']][2]
         if i>0:self.o.location.z=(-.39 if was_seated else 0.)*(1-get_up)+z*get_up+abs(gait)*.026
-        self.body.location.z=1.14-.25*bend
-        self.hem.location.z=.91-.10*bend
+        self.body.location.z=.86-.21*bend
+        self.body.location.y=-.13*bend
         self.neck.location.z=1.47-.36*bend
         self.hd.location=(.02*math.sin(local*1.9),-.024-.24*bend,1.69-.43*bend+.018*math.sin(local*2.1))
         self.hd.rotation_euler.x=.27 if ('phone' in pose or pose in ('hold_photo','hold_menu','sit_slump')) else .45*bend+.032*math.sin(local*2.+i)
         self.hd.rotation_euler.y=.10*math.sin(local*1.3+self.seed%12)
         face=k.get('face','neutral');blink=((local+self.seed%13)*.31)%1.<.044
-        for idx,(white,iris,pupil) in enumerate(self.eyes):
+        for idx,(white,iris,pupil,glint) in enumerate(self.eyes):
             mul=.1 if blink or face in ('sleepy','laugh') else 1.32 if face=='surprise' else .78 if face in ('grin','think') else 1.
-            white.scale.z=.029*mul;iris.scale.z=.019*mul;pupil.scale.z=.011*mul
-            self.brow[idx].rotation_euler.y=(-1 if idx==0 else 1)*(.25 if face in ('sad','worried') else -.19 if face=='stiff' else .08)
-            self.brow[idx].location.z=.075 if face=='surprise' else .066
+            white.scale.z=.019*mul;iris.scale.z=.014*mul;pupil.scale.z=.008*mul;glint.hide_render=(mul<.2)
+            self.brow[idx].rotation_euler.y=(-1 if idx==0 else 1)*(.10 if face in ('sad','worried') else -.09 if face=='stiff' else .035)
+            self.brow[idx].location.z=.008 if face=='surprise' else 0.
         speaks=any(c['t0']<=scene['t0']+local<c['t1'] and (not c.get('says') and self.id=='me' or c.get('says')==self.id) for c in scene.get('captions',[]))
         talk=0.
         if speaks:
@@ -321,11 +434,11 @@ class Actor:
                 if 0<=idx<len(env['v']):talk=env['v'][idx]
             else:talk=.23+.17*math.sin(local*24)
         smile=face in ('grin','laugh','smile')
-        self.mouth.scale.x=.050 if smile else .026 if face=='surprise' else .039
-        opening=(.028 if face in ('laugh','surprise') else .009)+max(0,talk)*.021
+        self.mouth.scale.x=.034 if smile else .020 if face=='surprise' else .030
+        opening=(.020 if face in ('laugh','surprise') else .006)+max(0,talk)*.015
         self.mouth.scale.z=opening
         self.teeth.hide_render=not (smile and face!='smile' or talk>.48)
-        for o in self.ends:o.location.z=-.078 if smile else -.105 if face in ('worried','sad') else -.094
+        for o in self.ends:o.location.z=-.094 if smile else -.108 if face in ('worried','sad') else -.103
         hold=k.get('hold') or next((which for key,which in [('phone','phone'),('sip','cup'),('cup','cup'),('photo','photo'),('menu','menu'),('bag','bag'),('cane','cane'),('hold_up','photo')] if key in pose), '')
         if hold not in self.props:hold=''
         grip=None
@@ -354,13 +467,13 @@ class Actor:
                 if hold=='cane':hand=(.30,-.22,.86);elbow=(.27,-.10,1.07)
                 if hold=='bag':hand=(.32,-.10,.86+s*gait*.05);elbow=(.24,-.07,1.08)
                 if j==1:grip=(0 if hold in ('phone','photo','menu') else hand[0],hand[1]-.030,hand[2]+(.10 if hold in ('phone','photo','menu') else 0))
-            upper,lower,hnd=self.arms[j]
-            at(upper,shoulder,elbow,.074);at(lower,elbow,hand,.062);hnd.location=hand
+            arm,hnd=self.arms[j]
+            bend_tube(arm,shoulder,elbow,hand,(.089,.076,.064,.061,.056,.048,.039));hnd.location=hand
             foot=(s*.112,-.08+s*gait*.21,.075+max(0,s*gait)*.101)
             knee=(s*.121,-.036+s*gait*.083,.49)
             if sit:foot=(s*.111,-.38,.46);knee=(s*.121,-.38,.83)
-            up,down,shoe=self.legs[j]
-            at(up,(s*.105,.025,.88),knee,.092);at(down,knee,foot,.071);shoe.location=(foot[0],foot[1]-.075,foot[2])
+            leg,shoe=self.legs[j]
+            bend_tube(leg,(s*.100,.022,.98),knee,foot,(.103,.101,.089,.079,.073,.064,.053));shoe.location=foot
         for name,(obj,items) in self.props.items():
             for item in items:item.hide_render=(name!=hold)
             if name==hold and grip:obj.location=grip

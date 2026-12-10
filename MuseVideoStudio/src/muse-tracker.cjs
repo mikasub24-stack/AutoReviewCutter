@@ -414,14 +414,14 @@ function beginTracking({ id, prompt, videoSelector = 'video', messageSelector = 
   // (Download = 2nd row) and a right-click on the clip (Download = 4th row, after the
   // emoji row, Reply and Share). `soft` makes menu-specific problems return a note so
   // the caller can try the other route; binding problems (poll above) always throw.
-  s.download=({phase='auto',soft=false,index=0}={})=>{
+  s.download=({phase='auto',soft=false,index=0,native=false}={})=>{
     s.poll();if(!s.ready||!s.responseRoot?.isConnected)throw Error(imageMode?'Ảnh gắn với prompt chưa sẵn sàng tải.':'Video gắn với prompt chưa sẵn sàng tải.');
     // Pictures: the one at `index` among the pictures bound to this prompt (poll() resets s.video to the first).
     const clip=imageMode?(s.images[index]||s.video):s.video;
     if(!clip?.isConnected)throw Error(imageMode?'Ảnh gắn với prompt vừa thay đổi.':'Video gắn với prompt vừa thay đổi.');
     const menuFail=message=>{if(soft)return {action:'failed',clicked:false,needsMenu:false,failed:true,note:message};throw Error(message);};
     const text=e=>norm(e.getAttribute('aria-label')||e.getAttribute('title')||e.textContent);
-    const exactDownload=e=>/^(?:download(?:\s+(?:video|file))?|tải\s*(?:xuống|video))$/i.test(text(e));
+    const exactDownload=e=>/^(?:download(?:\s+(?:video|file))?|tải\s*(?:xuống|về|video))$/i.test(text(e));
     const isDownload=e=>e.matches('a[download]')||exactDownload(e)||Boolean(e.querySelector('svg.lucide-download,.tabler-icon-download,[data-icon="download"],[data-lucide="download"]'));
     function controls(scope=document) {
       const raw=[...scope.querySelectorAll('[role="menuitem"],button,a,[role="button"],div,span')].filter(e=>visible(e)&&(e.matches('[role="menuitem"],button,a,[role="button"]')||exactDownload(e)));
@@ -575,9 +575,20 @@ function beginTracking({ id, prompt, videoSelector = 'video', messageSelector = 
       const replyDownload=!imageMode&&index>=1&&index===rows.length-1&&exactDownload(target)
         &&rows[index-1].items.some(e=>/^(?:reply|trả lời)$/i.test(text(e)))
         &&/^\s*(?:reply|trả lời)\s*$/i.test(rows[index-1].text);
-      const right=replyDownload||(context?(index===3||(imageMode&&index===4)||(index>=2&&index===rows.length-1)):index===1);
+      const linkedExact=!imageMode&&controlled&&exactDownload(target)&&index>=0;
+      const right=linkedExact||replyDownload||(context?(index===3||(imageMode&&index===4)||(index>=2&&index===rows.length-1)):index===1);
       if(!right)return menuFail(context?'Dòng thứ tư của menu chuột phải chưa phải Tải xuống. Chưa bấm để tránh tải nhầm.':'Dòng thứ hai của menu chưa phải Tải xuống. Chưa bấm để tránh tải nhầm.');
       if(target.disabled||target.getAttribute('aria-disabled')==='true')return {action:'waiting-menu',clicked:false,needsMenu:true};
+      if(native&&!imageMode){
+        target.scrollIntoView?.({block:'nearest',inline:'nearest',behavior:'instant'});
+        const r=box(target),x=Math.floor(r.left+r.width/2),y=Math.floor(r.top+r.height/2);
+        const hit=document.elementFromPoint(x,y);
+        if(!hit||!target.contains(hit))return {action:'waiting-menu',clicked:false,needsMenu:true};
+        // Hand back only the verified, unobstructed control. Chromium supplies the
+        // normal pointer/click events (including default link downloads).
+        s.menuPending=false;
+        return {action:'menu-point',point:{x,y},clicked:false,needsMenu:false};
+      }
       press(target);s.menuPending=false;return {action:'clicked',clicked:true,needsMenu:false};
     }
     hover();
@@ -623,10 +634,10 @@ function pollTracking({id}) {
   if(!state)throw Error('Không có trạng thái theo dõi cho tác vụ này.');
   return state.poll();
 }
-function downloadAction({id,phase='auto',soft=false,index=0}) {
+function downloadAction({id,phase='auto',soft=false,index=0,native=false}) {
   const state=globalThis[Symbol.for('MuseVideoStudio.promptTrackers.v1')]?.get(id);
   if(!state)throw Error('Không có video đã gắn với tác vụ này.');
-  return state.download({phase,soft,index});
+  return state.download({phase,soft,index,native});
 }
 // Reads the bytes of one picture that poll() bound to this prompt. The binding is
 // checked again first, so a picture that changed meanwhile is never saved.

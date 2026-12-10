@@ -33,12 +33,12 @@ try {
   do {
     Start-Sleep -Milliseconds 500
     $running = @(Get-Process -Name 'Muse Video Studio' -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe })
-    $window = @($running | Where-Object { $_.MainWindowHandle -ne 0 })
+    $window = @($running | Where-Object { $_.MainWindowHandle -ne 0 -and $_.MainWindowTitle -eq 'Muse Video Studio' })
   } while ($window.Count -eq 0 -and (Get-Date) -lt $deadline)
-  if ($window.Count -ne 1) { throw "Expected one installed application window, found $($window.Count)" }
+  if ($window.Count -ne 1) { throw "Expected the actual Muse Video Studio main window, found $($window.Count); process windows: $($running.MainWindowTitle -join ', ')" }
   Start-Process -FilePath $exe | Out-Null
   Start-Sleep -Seconds 2
-  $windows = @(Get-Process -Name 'Muse Video Studio' -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe -and $_.MainWindowHandle -ne 0 })
+  $windows = @(Get-Process -Name 'Muse Video Studio' -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe -and $_.MainWindowHandle -ne 0 -and $_.MainWindowTitle -eq 'Muse Video Studio' })
   if ($windows.Count -ne 1) { throw "Reopening installed app created extra windows: $($windows.Count)" }
   Write-Host 'Verified installed app launches; reopening keeps one main window.'
 } finally {

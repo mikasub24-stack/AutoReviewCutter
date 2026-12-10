@@ -256,6 +256,7 @@ async function launchExternalBrowser({ executablePath, profileDir, sessionFile, 
         await target.click();
       },
       rightClick: async (x,y) => { await assertPage().mouse.click(x,y,{button:'right'}); },
+      leftClick: async (x,y) => { await assertPage().mouse.click(x,y,{button:'left'}); },
       captureDownload:(target,options)=>capturePlaywrightDownload(assertPage(),target,options),
       download: async (url, target, {signal}={}) => {
         const page = assertPage();

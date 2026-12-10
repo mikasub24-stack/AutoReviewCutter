@@ -17,6 +17,7 @@ const {beginTracking,pollTracking,downloadAction,answerChoice,endTracking,readTr
 const { decodeDataUrl,saveImageBuffer,sniffImage } = require('./image-save.cjs');
 const {captureElectronDownload,validateVideo}=require('./download-capture.cjs');
 const {triggerDownload}=require('./download-trigger.cjs');
+const {loadStartupState}=require('./startup-state.cjs');
 const {createLicense,deviceCode}=require('./license.cjs');
 const {payment}=require('./payment.cjs');
 const {createVoiceService}=require('./story-voice.cjs');
@@ -414,15 +415,15 @@ async function upload(muse, files, signal) {
 }
 
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
-async function rightClickAt(muse,x,y) {
-  if(muse.external){await muse.rightClick?.(x,y);return;}
+async function clickMuseAt(muse,x,y,button) {
+  if(muse.external){await muse[button==='right'?'rightClick':'leftClick'](x,y);return;}
   const contents=muse.webContents;contents.focus?.();
   contents.sendInputEvent({type:'mouseMove',x,y});
-  contents.sendInputEvent({type:'mouseDown',x,y,button:'right',clickCount:1});
-  contents.sendInputEvent({type:'mouseUp',x,y,button:'right',clickCount:1});
+  contents.sendInputEvent({type:'mouseDown',x,y,button,clickCount:1});
+  contents.sendInputEvent({type:'mouseUp',x,y,button,clickCount:1});
 }
 function triggerTrackedDownload(muse,id,signal,extra={}) {
-  return triggerDownload({id,signal,delay,stopped:stoppedError,abortable,call:arg=>dom(muse,downloadAction,arg),rightClick:(x,y)=>rightClickAt(muse,x,y),...extra});
+  return triggerDownload({id,signal,delay,stopped:stoppedError,abortable,call:arg=>dom(muse,downloadAction,arg),rightClick:(x,y)=>clickMuseAt(muse,x,y,'right'),leftClick:(x,y)=>clickMuseAt(muse,x,y,'left'),...extra});
 }
 // Thư mục lưu clip: kể chuyện → KeChuyen/<truyện>, dọn nhà → DonNha/<truyện>, còn lại → thư mục lưu chung.
 const jobFolder=job=>job.kind==='crew'?crewFolder(job.storyId):job.kind==='story'?storyFolder(settings.output,job.storyId):isChained(job)?chainFolder(job):settings.output;
@@ -1515,8 +1516,8 @@ app.whenReady().then(async () => {
   app.setAppUserModelId?.('local.musevideostudio.app');
   Menu.setApplicationMenu(hostPlatform==='darwin'?Menu.buildFromTemplate(macSupport.menuTemplate(app.name||'Muse Video Studio')):null);
   stateFile = path.join(app.getPath('userData'), 'studio.json');
-  let stored = {};
-  try { stored = JSON.parse(await fs.readFile(stateFile, 'utf8')); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+  const recovered=await loadStartupState(stateFile);
+  const stored=recovered.data;
   settings = { ...defaults, ...stored.settings };
   if(hostPlatform==='darwin'&&(!settings.ffmpeg||settings.ffmpeg==='ffmpeg')){const found=macSupport.defaultFfmpeg({platform:hostPlatform,resourcesPath:process.resourcesPath});if(found)settings.ffmpeg=found;}
   // Upgrade the old sequential default once; later explicit choices persist.
@@ -2587,6 +2588,13 @@ app.whenReady().then(async () => {
   for (const [name, handler] of Object.entries(handlers)) ipcMain.handle('studio:' + name, (event, data) => { if (event.sender !== main.webContents) throw Error('Unauthorized window'); return handler(data); });
   await main.loadFile(path.join(__dirname, 'index.html'));
   if(pendingFocus)focusMain();
+  if(recovered.backup) {
+    const message=recovered.restored
+      ?ui('Đã mở ứng dụng từ bản lưu phiên còn đọc được.','The app opened using the intact pending workspace.')
+      :ui('Không đọc được phiên làm việc cũ. Muse mở với phiên trống.','The old workspace could not be read. Muse opened an empty workspace.');
+    void dialog.showMessageBox(main,{type:'warning',title:'Muse Video Studio',message,
+      detail:ui('Dữ liệu lỗi đã được giữ lại tại:','The unreadable data was preserved at:')+'\n'+recovered.backup}).catch(()=>{});
+  }
 }).catch(e => { dialog.showErrorBox(ui('Không thể mở ứng dụng','Unable to open application'), e.message); app.quit(); });
 app.on('window-all-closed', () => app.quit());
 app.on('before-quit', event => {

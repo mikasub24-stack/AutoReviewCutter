@@ -9,7 +9,7 @@
 // kind 'image': a generated picture has no "…" button beside it in Muse, only the right-click menu
 // (emoji row, Trả lời, Chia sẻ, Sao chép, Tải xuống), so only the two right-click routes are tried;
 // `index` picks which picture of the reply (a reply may hold several).
-async function triggerDownload({id,signal,call,rightClick,delay,abortable,stopped,kind='video',index=0}) {
+async function triggerDownload({id,signal,call,rightClick,leftClick,delay,abortable,stopped,kind='video',index=0}) {
   const check=()=>{if(signal?.aborted)throw stopped();};
   const image=kind==='image',noun=image?'ảnh':'video';
   const run=(phase,extra={})=>abortable(call({id,phase,soft:true,...(image?{index}:{}),...extra}),signal);
@@ -18,7 +18,12 @@ async function triggerDownload({id,signal,call,rightClick,delay,abortable,stoppe
     let action=first;const deadline=Date.now()+budgetMs;
     while(action.needsMenu&&Date.now()<deadline){
       await abortable(delay(200),signal);check();
-      action=await run('menu');
+      action=await run('menu',{native:!image&&typeof leftClick==='function'});
+      if(action.action==='menu-point'&&action.point){
+        check();
+        await abortable(leftClick(action.point.x,action.point.y),signal);
+        return {done:true};
+      }
       if(action.clicked&&!action.needsMenu)return {done:true};
       if(action.failed)return {done:false,note:action.note};
     }
