@@ -7,6 +7,7 @@ const { chromium } = require('playwright-core');
 const { beginTracking, downloadAction } = require('../src/muse-tracker.cjs');
 const { triggerDownload } = require('../src/download-trigger.cjs');
 const { execFile } = require('node:child_process');
+const http = require('node:http');
 const { promisify } = require('node:util');
 const fs = require('node:fs/promises');
 const os = require('node:os');
@@ -14,7 +15,7 @@ const path = require('node:path');
 const assert = require('node:assert/strict');
 (async()=>{
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'muse-download-menu-'));
-  let browser;
+  let browser,server;
   try {
     const media=path.join(dir,'clip.webm');
     if(process.env.MUSE_TRACKER_VIDEO_FIXTURE)await fs.copyFile(process.env.MUSE_TRACKER_VIDEO_FIXTURE,media);
@@ -23,8 +24,17 @@ const assert = require('node:assert/strict');
     browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',headless:true,args:['--no-sandbox']});
     const context=await browser.newContext({viewport:{width:900,height:700}});
     const html='<!doctype html><html><body style="font:14px sans-serif"><div id="thread" data-chat-thread></div><textarea id="composer"></textarea></body></html>';
-    await context.route('**/*',route=>route.fulfill(route.request().url().endsWith('.webm')?{status:200,contentType:'video/webm',body:bytes}:{status:200,contentType:'text/html',body:html}));
-    const page=await context.newPage();await page.goto('https://muse.ai/');
+    // A browser download may bypass page-route interception. Serve the test data
+    // over actual loopback HTTP so no external requests are made, including downloads.
+    server=http.createServer((req,res)=>{
+      if(req.url==='/clip.webm'||req.url==='/fixture-download'){
+        const headers={'Content-Type':'video/webm','Content-Length':bytes.length};
+        if(req.url==='/fixture-download')headers['Content-Disposition']='attachment; filename="muse-result.webm"';
+        res.writeHead(200,headers);res.end(bytes);
+      }else{res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});res.end(html);}
+    });
+    await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve);});
+    const page=await context.newPage();await page.goto('http://127.0.0.1:'+server.address().port+'/');
     const stopped=()=>Object.assign(Error('stopped'),{name:'AbortError'});
     const delay=ms=>new Promise(r=>setTimeout(r,ms));
     let n=0;
@@ -113,7 +123,7 @@ const assert = require('node:assert/strict');
         const m=menuOf([['Tải về','button'],['Chia sẻ','button'],['Trả lời','button']],'Hôm nay lúc 15:18');
         m.setAttribute('role','menu');const b=m.querySelector('button');
         b.onclick=e=>{if(!e.isTrusted)return;
-          window.__log.push('Tải về');const link=document.createElement('a');link.href='/clip.webm';link.download='muse-result.webm';m.append(link);link.click();};
+          window.__log.push('Tải về');const link=document.createElement('a');link.href='/fixture-download';link.download='muse-result.webm';m.append(link);link.click();};
       };});}`);
     const downloading=page.waitForEvent('download',{timeout:12000});
     await run(id,{native:true});
@@ -123,5 +133,5 @@ const assert = require('node:assert/strict');
     assert.deepEqual(await fs.readFile(resultPath),bytes,'11: complete video bytes saved, not just opening the menu');
     assert.deepEqual(await clicked(),['Tải về']);
     console.log('PASS: download routes ("…" 2nd row, right-click 4th row, real right-click) — plain-div / hover-only / role=menu menus, wrong rows refused, diagnostics on failure.');
-  } finally { await browser?.close(); await fs.rm(dir,{recursive:true,force:true}); }
+  } finally { await browser?.close(); if(server)await new Promise(resolve=>server.close(resolve)); await fs.rm(dir,{recursive:true,force:true}); }
 })().catch(error=>{console.error(error);process.exit(1);});
