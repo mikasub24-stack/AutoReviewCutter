@@ -532,6 +532,16 @@ W_MAIN_ANCHOR = 0.04    # nhu tren nhung cho cau da khop noi dung ro: chi de pha
 W_PM = 0.03             # diem cong rat nho cho "co nguoi dang cu dong"
 
 
+def _match_level(sim, vis, thr):
+    """Strong visual match, then supported speech/visual match, then clean fallback."""
+    return np.where(vis >= VIS_ANCHOR, 2, np.where((sim >= thr) | (vis >= VIS_OK), 1, 0))
+
+
+def _rank_matches(scores, sim, vis, thr):
+    tier = _match_level(sim, vis, thr)
+    return np.lexsort((-scores, -tier))
+
+
 def _role_score(role, w, sim, thr, vis=0.0, head_w=W_HEAD, main_w=None):
     q = w["q"]
     if role in ("hook", "emotion"):
@@ -845,11 +855,14 @@ def select(sents, assign, vids, cfg, emb, banned=(), progress=lambda f: None, ca
                         strong=visv>=VIS_ANCHOR
                         if strong.any():
                             sc=sc+1.15*strong
+                    ranked = _rank_matches(sc, simv, visv, emb.thr)
+                    levels = _match_level(simv, visv, emb.thr)
+                    ranked = ranked[levels[ranked] == levels[ranked[0]]]
                     if variant == 0:
-                        top = np.argsort(-sc)[:8]
+                        top = ranked[:8]
                     else:                                             # tao lai: chon trong vai khoanh thoi gian khac nhau (khong phai cac cua so sat nhau cua cung 1 canh)
                         top = []
-                        for o in np.argsort(-sc)[:80]:
+                        for o in ranked[:80]:
                             if all(abs(st[o] - st[p]) >= Lmax + 1.0 for p in top):
                                 top.append(o)
                                 if len(top) >= 6:
@@ -863,7 +876,9 @@ def select(sents, assign, vids, cfg, emb, banned=(), progress=lambda f: None, ca
                     res = (sc_, v, vids[v]["wins"][wi], sv_, vv_), dict(gap=g, borrowed=(v != assign[si]))
                     if not phrase or keep_order or fixed.get(si) == v:
                         return res                      # (bam thu tu: video da gan di truoc, co canh la lay luon, khong so diem voi video khac)
-                    if best_gap[0] is None or sc_ > best_gap[0][0]:
+                    prev_res = best_gap[0]
+                    rank = (int(_match_level(sv_, vv_, emb.thr)), sc_)
+                    if prev_res is None or rank > (int(_match_level(prev_res[3], prev_res[4], emb.thr)), prev_res[0]):
                         best_gap = res
                 if best_gap[0] is not None:
                     return best_gap
@@ -1086,11 +1101,12 @@ def alternatives(sents, assign, vids, cfg, emb, clips, idx, skip, mode="best"):
                         sc += (0.9 * simv if simv >= emb.thr else 0.0) + (0.65 * visw if visw >= VIS_GATE else 0.0)
                     if v != home:
                         sc -= 0.10 if phrase else 0.35                  # van uu tien video da gan cho cau nay
+                    rank = (int(_match_level(simv, visw, emb.thr)), sc)
                     if avoid_head and w.get("head", 0.0) >= HEAD_BAN and s["role"] != "person":
-                        if best_head is None or sc > best_head[0]:
+                        if best_head is None or rank > (int(_match_level(best_head[3], best_head[4], emb.thr)), best_head[0]):
                             best_head = (sc, v, w, simv, visw)
                         continue
-                    if best is None or sc > best[0]:
+                    if best is None or rank > (int(_match_level(best[3], best[4], emb.thr)), best[0]):
                         best = (sc, v, w, simv, visw)
             if best:
                 break

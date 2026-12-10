@@ -1,0 +1,5 @@
+AutoStudio 2.6.17 · Windows
+
+SmartCut: loại ảnh giao diện, bảng vé hoặc tài liệu chèn trên video. Cảnh bị loại không được dùng để bù chỗ thiếu.
+Ưu tiên cảnh khớp lời, rồi ưu tiên hình rõ nét. Phân tích và chọn lại để áp dụng với video cũ.
+Ba nguồn lấy phụ đề và luồng xuất giữ nguyên bản 2.6.16.

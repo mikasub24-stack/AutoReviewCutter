@@ -307,6 +307,55 @@ def _crop_vf(info):
     return "crop=%d:%d:%d:%d," % tuple(c) if c else ""
 
 
+def _inserted_ui(grey, light):
+    """Find a flat, text-rich inset (booking page, app or document over footage).
+    Require parallel edges and several rows/columns of ink, not just a subtitle.
+    Analyses the existing 160x90 sample; no extra OCR or video pass.
+    """
+    h, w = light.shape
+    # A vertical edge is witnessed at many heights, even when the footage
+    # behind the overlay moves. Use three-pixel bands to tolerate video compression.
+    ps = np.pad(np.cumsum(light, axis=1, dtype=np.int16), ((0, 0), (1, 0)))
+    left = ps[:, 3:-3] - ps[:, :-6]
+    right = ps[:, 6:] - ps[:, 3:-3]
+    rising = (right == 3) & (left <= 1)
+    falling = (left == 3) & (right <= 1)
+    rise, fall = rising.sum(axis=0), falling.sum(axis=0)
+    limit = max(7, round(.16 * h))
+    left_cols = sorted(np.flatnonzero(rise >= limit), key=lambda i: -rise[i])[:6]
+    right_cols = sorted(np.flatnonzero(fall >= limit), key=lambda i: -fall[i])[:6]
+    for a in left_cols:
+        for b in right_cols:
+            width = b - a
+            if width < .23 * w:
+                continue
+            x0, x1 = a + 3, b + 3
+            # White rows must occupy the same rectangle; close brief card dividers.
+            filled = ps[:, x1] - ps[:, x0] >= .60 * width
+            inside = np.convolve(filled, np.ones(5, dtype=np.int16), mode="same") >= 3
+            starts = np.flatnonzero(np.diff(np.r_[False, inside, False].astype(np.int8)) == 1)
+            ends = np.flatnonzero(np.diff(np.r_[False, inside, False].astype(np.int8)) == -1)
+            for y0, y1 in zip(starts, ends):
+                height = y1 - y0
+                if height < .28 * h or height * width < .105 * h * w:
+                    continue
+                if min(rising[y0:y1, a].sum(), falling[y0:y1, b].sum()) < .36 * height:
+                    continue
+                inset = grey[y0 + 2:y1 - 2, x0 + 2:x1 - 2]
+                ink = inset < 191
+                if not .008 <= ink.mean() <= .27:
+                    continue
+                # Multiple lines of dark text/buttons, spread across the panel.
+                changes = ink[:, 1:] != ink[:, :-1]
+                rows = np.flatnonzero(changes.sum(axis=1) >= 4)
+                if len(rows) < max(5, height * .10) or rows[-1] - rows[0] < .35 * height:
+                    continue
+                cols = np.flatnonzero(changes.sum(axis=0) >= 2)
+                if len(cols) >= 12 and cols[-1] - cols[0] >= .42 * width:
+                    return True
+    return False
+
+
 def screen_flags(rgb, grey):
     """High-precision browser chrome and title-card cues at the existing analysis size.
     A static image, bright beach, or bottom subtitles alone aren't enough to reject it."""
@@ -334,7 +383,12 @@ def screen_flags(rgb, grey):
     ink=(central>144).mean(axis=(1,2))
     grad=np.abs(np.diff(full,axis=2))
     title=((full<31).mean(axis=(1,2))>=.83) & ((grad<5).mean(axis=(1,2))>=.87) & (ink>=.004) & (ink<=.125)
-    return (ui_header & panel) | title
+    flagged = (ui_header & panel) | title
+    # Inset web UI can have no browser chrome and sit on a moving shot.
+    light = (grey >= 199) & ((rgb.max(axis=3) - rgb.min(axis=3)) < 40)
+    for i in np.flatnonzero(~flagged & (light.mean(axis=(1, 2)) >= .10)):
+        flagged[i] = _inserted_ui(grey[i], light[i])
+    return flagged
 
 
 def screen_mask(d):
@@ -347,7 +401,7 @@ NEW_KEYS = ("mfrac", "dark", "dflat", "flat", "edge", "pal", "sat", "screen", "s
 
 
 def _akey(path):
-    return hashlib.md5(("%s|%d|%d|v5" % (path, os.path.getsize(path), int(os.path.getmtime(path)))).encode()).hexdigest()[:16]
+    return hashlib.md5(("%s|%d|%d|v6" % (path, os.path.getsize(path), int(os.path.getmtime(path)))).encode()).hexdigest()[:16]
 
 
 def cached_analysis(path):
@@ -641,7 +695,7 @@ def quality(d):
     mo = d["diff"]
     med = float(np.median(mo)) + 1e-3
     motion = np.exp(-((np.log((mo + 0.5) / (med + 0.5))) ** 2) / 2.0)          # gan muc chuyen dong dien hinh cua video
-    q = 0.35 * sharp + 0.25 * expo + 0.2 * con + 0.2 * motion
+    q = 0.42 * sharp + 0.22 * expo + 0.18 * con + 0.18 * motion
     q[(m < 14) | (m > 242)] = 0.0
     q[d["diff"] > 38] *= 0.2                                                 # khung ngay cho cat canh
     bl, gf = frame_flags(d)
