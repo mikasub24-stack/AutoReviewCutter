@@ -1,0 +1,4 @@
+AutoStudio 2.6.20 Windows
+- Xuất dài: mã hóa AAC một lần, chạy song song với các đoạn WAV đã sẵn sàng. Giữ đúng thứ tự, mẫu tiếng, các hiệu ứng và mốc đã căn; không đổi cắt hình hay khung hình.
+- Nếu đường xử lý mới không dùng được, quay lại ghép tiếng như 2.6.19.
+- Nhật ký xuất ghi riêng thời gian WAV và thời gian chờ AAC còn lại.

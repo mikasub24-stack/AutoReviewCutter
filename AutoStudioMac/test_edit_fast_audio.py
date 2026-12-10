@@ -75,17 +75,24 @@ class FastAudioWindowTests(unittest.TestCase):
                 layers=[dict(kind="text",text="Khớp tiếng",start=.45,end=1.95,size=.05,x=.5,y=.8)])
             before=copy.deepcopy(p)
             outputs=[]
-            for parallel in (1,5):
-                folder=root/str(parallel);folder.mkdir()
+            for parallel, stream in ((1,False),(5,False),(5,True)):
+                folder=root/f"{parallel}-{stream}";folder.mkdir()
                 out=folder/"render.mp4"
-                with patch.object(P,"audio_job_limit",return_value=parallel):
+                with patch.object(P,"audio_job_limit",return_value=parallel), \
+                     patch.object(P,"AUDIO_PIPE_MIN_WINDOWS",0 if stream else 999), \
+                     patch.object(P.os,"cpu_count",return_value=16), \
+                     patch.object(P,"_AudioPipe",wraps=P._AudioPipe) as pipe:
                     P.render(ff,p,folder,out,"cpu",{"res":"480p","fps":24},lambda _:None,None,
                         lambda *_:p,2,windows=[(float(i),float(i+1)) for i in range(7)])
+                    self.assertEqual(pipe.call_count,int(stream))
+                if stream:
+                    self.assertFalse((folder/"auds.txt").exists(),"AAC streaming must actually finish")
                 raw=subprocess.check_output([ff,"-v","error","-i",str(out),"-map","0:a","-c:a","copy","-f","adts","pipe:1"])
                 self.assertGreater(len(raw),1000)
                 outputs.append(raw)
             self.assertEqual(p,before)
             self.assertEqual(outputs[0],outputs[1])
+            self.assertEqual(outputs[0],outputs[2])
 
     def test_default_limits_keep_five_jobs_for_audio_only_on_large_cpu(self):
         from edit_parallel import audio_job_limit

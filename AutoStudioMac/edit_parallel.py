@@ -9,11 +9,13 @@ Chi dung khi AN TOAN: card do hoa, ban dung dai, cac lop chi la chu / che mo / a
 thang toi dung nhip, xem edit_render.anim_image), ca video chong khi khong lay tieng cua no; khong co doan duoi keo dai qua video, du o dia cho tep tam. Loi o bat ky buoc nao -> edit_render.render tu quay ve cach cu (mot lenh).
 Khong import tkinter."""
 import os
+import queue
 import re
 import shutil
 import subprocess
 import threading
 import time
+import wave
 from pathlib import Path
 
 import edit_render as R
@@ -226,7 +228,7 @@ def _hms(sec):
     return "%d:%02d:%02d" % (sec // 3600, sec // 60 % 60, sec % 60)
 
 
-def log_run(enc, jobs, dur, wall, vjobs, retries=None, cores=None, path=None):
+def log_run(enc, jobs, dur, wall, vjobs, retries=None, cores=None, path=None, audio_timing=None):
     """Ghi tom tat lan xuat vao SmartCutData/edit_export_log.txt (de lan sau biet nut that la CPU, card hay o dia): so lenh, thoi gian, toc do tung lenh."""
     path = Path(path or LOG_FILE)
     sp = [x for x in (j.speed() for j in vjobs) if x]
@@ -236,6 +238,10 @@ def log_run(enc, jobs, dur, wall, vjobs, retries=None, cores=None, path=None):
         lines.append("    tốc độ từng lệnh (×thời gian thật): thấp nhất %.1f · trung bình %.1f · cao nhất %.1f · %d lệnh" % (min(sp), sum(sp) / len(sp), max(sp), len(sp)))
     if retries:
         lines.append("    card từ chối mở thêm phiên: %d lần, đã giảm số lệnh cùng lúc" % sum(retries.values()))
+    if audio_timing:
+        lines.append("    làm tiếng: WAV %.1fs · chờ AAC sau WAV %.1fs · %s" % (
+            audio_timing["pcm_sec"], audio_timing["aac_tail_sec"],
+            "AAC chạy cùng WAV" if audio_timing["piped"] else "AAC chạy sau WAV"))
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         old = path.read_text(encoding="utf-8") if path.is_file() else ""
@@ -454,6 +460,97 @@ def audio_job_limit(cores, video_done, encoder):
     return min(cap,3) if encoder in HW else 1
 
 
+# For long exports, begin the single AAC encoder while the independent PCM jobs
+# are still running. The same WAVs go in the same timeline order, without
+# touching any clip bounds or filters. Retain all WAVs until AAC succeeds so
+# an unsupported WAV format or pipe failure can fall back to the old concat.
+AUDIO_PIPE_MIN_WINDOWS = 20
+
+
+class _AudioPipe:
+    def __init__(self, ff, folder, kbps, count, gate):
+        self.folder, self.count, self.gate = folder, count, gate
+        self.ready = queue.Queue()
+        self.proc = None
+        self.error = None
+        self.success = False
+        self.log = open(folder/"aac-pipe.log", "wb")
+        try:
+            self.proc = subprocess.Popen(
+                [ff, "-hide_banner", "-nostdin", "-y", "-loglevel", "error",
+                 "-f", "s16le", "-ar", "48000", "-ac", "2", "-i", "pipe:0",
+                 "-c:a", "aac", "-b:a", f"{kbps}k", "audio-stream.m4a"],
+                cwd=folder, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
+                stderr=self.log, creationflags=R.NOWIN,
+            )
+            self.thread = threading.Thread(target=self._feed, daemon=True)
+            self.thread.start()
+        except Exception:
+            self.abort()
+            raise
+
+    def _feed(self):
+        pending = set()
+        try:
+            for k in range(self.count):
+                while k not in pending:
+                    if self.gate.is_set() or self.proc.poll() is not None:
+                        return
+                    try:
+                        pending.add(self.ready.get(timeout=.1))
+                    except queue.Empty:
+                        continue
+                pending.remove(k)
+                with wave.open(str(self.folder/f"aud{k}.wav"), "rb") as src:
+                    if (src.getnchannels(), src.getsampwidth(), src.getframerate(),
+                            src.getcomptype()) != (2, 2, 48000, "NONE"):
+                        raise ValueError("WAV cần PCM stereo 48 kHz 16-bit.")
+                    remaining = src.getnframes()
+                    while remaining:
+                        if self.gate.is_set():
+                            return
+                        n = min(remaining, 32768)
+                        data = src.readframes(n)
+                        if len(data) != n*4:
+                            raise ValueError("WAV chưa đủ mẫu tiếng.")
+                        self.proc.stdin.write(data)
+                        remaining -= n
+            self.proc.stdin.close()
+            self.success = self.proc.wait() == 0
+        except Exception as e:
+            self.error = e
+        finally:
+            if self.proc.poll() is None:
+                self.proc.kill()
+                self.proc.wait()
+            if not self.proc.stdin.closed:
+                try:self.proc.stdin.close()
+                except OSError:pass
+
+    def finish(self):
+        while self.thread.is_alive():
+            if self.gate.is_set():
+                return False
+            self.thread.join(.1)
+        out = self.folder/"audio-stream.m4a"
+        if self.success and out.is_file() and out.stat().st_size:
+            os.replace(out, self.folder/"audio.m4a")
+            return True
+        return False
+
+    def abort(self):
+        # Killing the reader first also releases a worker blocked writing stdin.
+        if self.proc is not None and self.proc.poll() is None:
+            try:self.proc.kill()
+            except OSError:pass
+        if getattr(self, "thread", None) is not None and self.thread.ident is not None:
+            self.thread.join(5)
+        elif self.proc is not None:
+            self.proc.wait()
+            self.proc.stdin.close()
+        self.log.close()
+
+
 def render(ff, p, folder, out, enc, opts, notify, cancel, premixed, n, windows=None):
     """Xuat `p` thanh `out` bang cac lenh ffmpeg theo khoang roi ghep. n = so lenh chay CUNG LUC. windows=None: chia dung n khoang theo thoi gian (video dai);
     windows=[(a, b), ...]: cac khoang cho san (cum clip, xem clip_windows) — nhieu khoang hon n thi chay lan luot, ca phan tieng cung chia khoang (WAV roi ma hoa AAC mot lan).
@@ -500,7 +597,7 @@ def render(ff, p, folder, out, enc, opts, notify, cancel, premixed, n, windows=N
         finally:
             j.close()
 
-    def run_audio_windows(pr):
+    def run_audio_windows(pr, on_ready=lambda k: None):
         # Independent PCM windows use exactly the old filters and timestamps.
         # Keep AAC as ONE continuous encode and concatenate in timeline order
         # regardless of the order in which individual PCM jobs finish.
@@ -517,6 +614,7 @@ def render(ff, p, folder, out, enc, opts, notify, cancel, premixed, n, windows=N
                     done[k]=j.total
                     j.close()
                     del audio_jobs[k]
+                    on_ready(k)
                 limit=audio_job_limit(cores,prog.fin==len(vjobs),enc)
                 while next_job<len(segs) and len(audio_jobs)<limit:
                     k=next_job
@@ -543,14 +641,38 @@ def render(ff, p, folder, out, enc, opts, notify, cancel, premixed, n, windows=N
                 if not run_audio(R.build(ff, pr, folder, enc, folder / "audio.m4a", opts, part="audio", tag="_a"), "a", dur, 0.):
                     return
             else:
-                if not run_audio_windows(pr):
-                    return
-                (folder / "auds.txt").write_text("".join("file 'aud%d.wav'\n" % k for k in range(len(segs))), encoding="ascii")
                 kb = re.search(r"(\d+)", opts.get("audio", "AAC 192 kbps"))
-                cmd = [ff, "-hide_banner", "-nostdin", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", "auds.txt",
-                       "-c:a", "aac", "-b:a", "%sk" % (kb.group(1) if kb else 192), "-progress", "pipe:1", "audio.m4a"]
-                if not run_audio(cmd, "amux", dur, 0.):
+                bitrate = kb.group(1) if kb else 192
+                stream = None
+                encoded = False
+                wav_start = time.monotonic()
+                if len(segs) >= AUDIO_PIPE_MIN_WINDOWS and (os.cpu_count() or 2) >= 8:
+                    try:
+                        stream = _AudioPipe(ff, folder, bitrate, len(segs), gate)
+                    except (OSError, RuntimeError):
+                        pass
+                try:
+                    if not run_audio_windows(pr, stream.ready.put if stream else lambda _: None):
+                        return
+                    pcm_sec = time.monotonic() - wav_start
+                    aac_start = time.monotonic()
+                    if stream:
+                        try:
+                            encoded = stream.finish()
+                        except OSError:
+                            encoded = False
+                finally:
+                    if stream:
+                        stream.abort()
+                if gate.is_set():
                     return
+                if not encoded:
+                    (folder / "auds.txt").write_text("".join("file 'aud%d.wav'\n" % k for k in range(len(segs))), encoding="ascii")
+                    cmd = [ff, "-hide_banner", "-nostdin", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", "auds.txt",
+                           "-c:a", "aac", "-b:a", "%sk" % bitrate, "-progress", "pipe:1", "audio.m4a"]
+                    if not run_audio(cmd, "amux", dur, 0.):
+                        return
+                audio_state.update(pcm_sec=pcm_sec, aac_tail_sec=time.monotonic()-aac_start, piped=encoded)
                 for k in range(len(segs)):                          # giai phong o dia: WAV tung khoang khong con can
                     try:
                         (folder / ("aud%d.wav" % k)).unlink()
@@ -634,7 +756,8 @@ def render(ff, p, folder, out, enc, opts, notify, cancel, premixed, n, windows=N
         info = R.probe(ff, out)
         if not info.get("size") or abs(info["dur"] - dur) > max(1., dur * .01):
             raise ParallelFailed("Thời lượng sau khi ghép %.1fs lệch dự kiến %.1fs." % (info.get("dur", 0), dur))
-        log_run(enc, jobs, dur, time.monotonic() - began, vjobs, retries)
+        log_run(enc, jobs, dur, time.monotonic() - began, vjobs, retries,
+                audio_timing=audio_state if "pcm_sec" in audio_state else None)
     finally:
         stop.set()
         for j in [*vjobs, ajob[0]]:
