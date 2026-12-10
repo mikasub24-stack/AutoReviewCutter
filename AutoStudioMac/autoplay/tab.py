@@ -18,6 +18,7 @@ import edit_export_ui
 from edit_timeline import centre_snap
 import appinfo, edit_render as core, edit_style, projects, speakers, suite, tabs, tools, voicefx
 from .presets import Presets, remember_logo
+from .source_lock import SourceLock
 from .stages import Stages
 from . import choices
 from .workflow import Workflow, atomic_json
@@ -101,6 +102,8 @@ class Page(tk.Frame):
         self.settings = None
         self.saved_recipe = None
         self.source = ""
+        self.source_lock = SourceLock()
+        self.bind("<Destroy>",self._release_source_on_destroy,add="+")
         self.q = queue.Queue()
         self.cancel = threading.Event()
         self.busy = False
@@ -163,6 +166,8 @@ class Page(tk.Frame):
         box=RoundedPanel(self);box.pack(fill="x",padx=14,pady=(2,7))
         bar=box.body
         self.btn(bar,"+ Thêm video",self.pick_video,"primary")
+        self.remove_video_button=self.btn(bar,"Bỏ video",self.remove_video)
+        self.remove_video_button.configure(state="disabled")
         tk.Label(bar,textvariable=self.filename,bg=theme.PANEL,fg=theme.MUTED,font=theme.FONTS,anchor="w",width=19).pack(side="left",fill="x",expand=True,padx=8)
         self.label(bar,"Preset kênh",fg=theme.MUTED).pack(side="left",padx=(3,6))
         self.presets = ttk.Combobox(bar,textvariable=self.name,width=18,values=list(self.store.data["items"]))
@@ -420,14 +425,47 @@ class Page(tk.Frame):
         return {"caption":{"x":.5,"y":.86,"size":.048},"masks":[],"logo":None}
 
     def pick_video(self):
+        if self.busy:return
         file = filedialog.askopenfilename(parent=self,title="Chọn video",filetypes=[("Video","*.mp4 *.mkv *.mov *.avi *.webm *.m4v"),("Tất cả","*.*")])
-        if not file:
+        if not file or self.busy:
             return
-        self.source = file
-        self.filename.set(Path(file).name)
-        self.preview = None
-        self.preview_position.set(4.)
-        self.request_preview()
+        try:
+            self.select_source(file)
+        except OSError as e:
+            return self.error("Không thể giữ file nguồn. Video đang chọn trước đó vẫn được giữ nguyên.\n"+str(e))
+        if self.source_lock.protected:
+            self.status.set("Đang giữ video nguồn. Bấm «Bỏ video» để mở khóa.")
+
+    def select_source(self,file):
+        self.source_lock.replace(file)
+        file=str(file)
+        changed=not self.source or os.path.normcase(os.path.abspath(self.source))!=os.path.normcase(os.path.abspath(file))
+        self.source=file
+        self.filename.set(("🔒 " if self.source_lock.protected else "")+Path(file).name)
+        self.remove_video_button.configure(state="normal")
+        if changed:
+            self.preview=None
+            self.preview_position.set(4.)
+            self.paint()
+            self.request_preview()
+
+    def remove_video(self):
+        if self.busy or not self.source:return
+        try:
+            self.source_lock.close()
+        except OSError as e:
+            return self.error(e)
+        self.source=""
+        self.preview_id+=1
+        self.preview=None
+        self.filename.set("Chưa thêm video")
+        self.remove_video_button.configure(state="disabled")
+        self.paint()
+        self.status.set("Đã mở khóa video nguồn. Project và file vẫn được giữ.")
+
+    def _release_source_on_destroy(self,event):
+        if event.widget is self:
+            self.source_lock.close()
 
     def request_preview(self,percent=None):
         self.preview_id += 1
@@ -1027,6 +1065,8 @@ class Page(tk.Frame):
         elif profile.get("prompt"):prompt=self.prompt_text(profile["prompt"])
         s=Stages(ff,cfg,prompt,lambda msg:self.q.put(("log",msg)),measure=lambda pct,msg:self.q.put(("measure",(pct,msg))))
         j=self.job
+        # Resume/approve can point to a saved source even when no video is selected.
+        self.select_source(j.state["source"][0])
         self.cancel=threading.Event(); cancel=self.cancel
         self.busy=True;self.go.configure(state="disabled");self.review_page=None
         self.status.set("Đang chạy…")
@@ -1061,7 +1101,11 @@ class Page(tk.Frame):
             if "render" in self.job.state["steps"]:
                 self.status.set("Đã xuất: "+self.job.state["steps"]["render"][0]);return
             self.begin(self.ff())
-        except FileNotFoundError:self.error("Chưa có việc đang dở để tiếp tục.")
+        except FileNotFoundError as e:
+            if self.job and self.job.state.get("source"):
+                self.error("Không tìm thấy video nguồn của project. Khôi phục file trước khi bấm Tiếp tục.\n"+str(e))
+            else:
+                self.error("Chưa có việc đang dở để tiếp tục.")
         except Exception as e:self.error(e)
 
     def open_review(self):
@@ -1160,3 +1204,4 @@ class Page(tk.Frame):
 
     def shutdown(self):
         self.stop()
+        if not self.busy:self.source_lock.close()

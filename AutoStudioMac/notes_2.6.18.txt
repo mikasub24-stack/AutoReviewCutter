@@ -1,0 +1,5 @@
+AutoStudio 2.6.18 · Windows
+
+Tab Tự động: khi thêm video, Windows chặn xóa hoặc đổi tên file nguồn đang được giữ, không chặn FFmpeg đọc.
+Bấm «Bỏ video», chọn video khác hoặc thoát AutoStudio để mở khóa. Không xóa project hay video.
+Không khôi phục file đã xóa. Giữ nguyên SmartCut 2.6.17 và ba nguồn lấy sub.
