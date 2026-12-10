@@ -28,6 +28,7 @@ LABELS = {"extract":"Lấy sub", "fill":"Bù câu thiếu", "translate":"Dịch"
           "edit":"Áp logo, phụ đề và vùng che", "render":"Xuất MP4"}
 METHODS = {"Quét hardsub (OCR)":"ocr","Jianying":"jianying","CapCut":"capcut","Bilibili (Bijian)":"bilibili"}
 SAMPLE = "Phụ đề tiếng Việt"
+SRT_MODES = ("Tự lấy phụ đề", "Có SRT gốc", "Có SRT đã dịch")
 
 def prepare(app):
     if not suite.prepare():
@@ -102,6 +103,10 @@ class Page(tk.Frame):
         self.settings = None
         self.saved_recipe = None
         self.source = ""
+        self.srt_path = ""
+        self.srt_mode = tk.StringVar(value=SRT_MODES[0])
+        self.srt_name = tk.StringVar(value="Chưa chọn SRT")
+        self.srt_video_retimed = tk.BooleanVar(value=False)
         self.source_lock = SourceLock()
         self.bind("<Destroy>",self._release_source_on_destroy,add="+")
         self.q = queue.Queue()
@@ -248,12 +253,18 @@ class Page(tk.Frame):
             var.trace_add("write",update);update()
             return theme.SeekBar(f,from_=lo,to=hi,variable=var,command=call,length=110,height=24)
         section("01  VIDEO & LẤY SUB")
-        row("Nguồn sub",lambda f:combo(f,self.method,list(METHODS)))
+        row("Đầu vào",lambda f:combo(f,self.srt_mode,SRT_MODES))
+        srtbar=tk.Frame(panel,bg=theme.PANEL)
+        self.btn(srtbar,"Chọn SRT…",self.pick_srt)
+        tk.Label(srtbar,textvariable=self.srt_name,bg=theme.PANEL,fg=theme.MUTED,
+                 font=theme.FONTS,anchor="w",width=17).pack(side="left",fill="x",expand=True,padx=4)
+        retimed=theme.Switch(panel,"MP4 đã đổi tốc độ (dùng 1,00×)",self.srt_video_retimed,font=theme.FONTS)
+        source_picker=row("Nguồn sub",lambda f:combo(f,self.method,list(METHODS)))
         bili_picker=row("Số luồng",lambda f:combo(f,self.bili_workers,("1","2","3")))
         self.bili_workers_row=bili_picker.master
         speed_picker=row("Tốc độ video",lambda f:spin(f,self.speed,core.SPEED_MIN,core.SPEED_MAX))
         def show_bili_workers(*_):
-            if METHODS.get(self.method.get())=="bilibili":
+            if self.srt_mode.get()==SRT_MODES[0] and METHODS.get(self.method.get())=="bilibili":
                 self.bili_workers_row.pack(fill="x",pady=2,padx=3,before=speed_picker.master)
             else:
                 self.bili_workers_row.pack_forget()
@@ -265,6 +276,22 @@ class Page(tk.Frame):
         self.ocr_note=tk.StringVar(value="Vùng OCR mặc định")
         tk.Label(cropbar,bg=theme.PANEL,fg=theme.MUTED,font=theme.FONTS,
                  textvariable=self.ocr_note,anchor="w").pack(side="left",fill="x",expand=True,padx=4)
+
+        def show_srt_mode(*_):
+            imported=self.srt_mode.get()!=SRT_MODES[0]
+            source_picker.configure(state="disabled" if imported else "readonly")
+            speed_picker.configure(state="disabled" if imported and self.srt_video_retimed.get() else "normal")
+            if imported:
+                srtbar.pack(fill="x",pady=2,padx=3,before=source_picker.master)
+                retimed.pack(anchor="w",pady=2,padx=4,before=source_picker.master)
+                self.status.set("File đã chỉnh tốc độ: tích ô 1,00×. File gốc: chọn đúng tốc độ lúc lấy SRT.")
+            else:
+                srtbar.pack_forget()
+                retimed.pack_forget()
+            show_bili_workers()
+        self.srt_mode.trace_add("write",show_srt_mode)
+        self.srt_video_retimed.trace_add("write",show_srt_mode)
+        show_srt_mode()
 
         section("02  DỊCH PHỤ ĐỀ")
         self.translator_picker=row("Nguồn dịch",lambda f:combo(f,self.translate_source,()))
@@ -436,6 +463,18 @@ class Page(tk.Frame):
         if self.source_lock.protected:
             self.status.set("Đang giữ video nguồn. Bấm «Bỏ video» để mở khóa.")
 
+    def pick_srt(self):
+        if self.busy:return
+        if not self.source:return self.error("Thêm video trước, sau đó chọn SRT khớp với video.")
+        file=filedialog.askopenfilename(parent=self,title="Chọn SRT khớp với video",filetypes=[("Phụ đề SRT","*.srt")])
+        if file and not self.busy:
+            self.srt_path=file
+            self.srt_name.set(Path(file).name)
+
+    def clear_srt(self):
+        self.srt_path=""
+        self.srt_name.set("Chưa chọn SRT")
+
     def select_source(self,file):
         self.source_lock.replace(file)
         file=str(file)
@@ -444,6 +483,7 @@ class Page(tk.Frame):
         self.filename.set(("🔒 " if self.source_lock.protected else "")+Path(file).name)
         self.remove_video_button.configure(state="normal")
         if changed:
+            self.clear_srt()
             self.preview=None
             self.preview_position.set(4.)
             self.paint()
@@ -456,6 +496,7 @@ class Page(tk.Frame):
         except OSError as e:
             return self.error(e)
         self.source=""
+        self.clear_srt()
         self.preview_id+=1
         self.preview=None
         self.filename.set("Chưa thêm video")
@@ -900,7 +941,9 @@ class Page(tk.Frame):
             opts["custom_mbps"]=mbps
         return opts
 
-    def recipe(self):
+    def recipe(self, for_run=False):
+        imported = for_run and self.srt_mode.get() != SRT_MODES[0]
+        translated = imported and self.srt_mode.get() == SRT_MODES[2]
         cfg,_=self.translation()
         label=self.voice_name.get()
         code=self._voice_map.get(label)
@@ -927,7 +970,7 @@ class Page(tk.Frame):
         folder=Path(self.output.get()).expanduser()
         o=cfg.get("extract",{})
         a=cfg.get("asrbili" if method=="bilibili" else "asr",{})
-        speed=choices.display_speed(self.speed.get(),core.SPEED_MAX)
+        speed=1.0 if imported and self.srt_video_retimed.get() else choices.display_speed(self.speed.get(),core.SPEED_MAX)
         ocr=dict(region=o.get("region") or (.1,.75,.9,.97),fps=o.get("fps",10),
             coverage=bool(o.get("cov")),rescan=bool(o.get("cov")),only_cjk=bool(o.get("only_cjk")),
             outline=not o.get("nooutline",False),thorough=bool(o.get("thorough")),hw=bool(o.get("hw")))
@@ -942,10 +985,13 @@ class Page(tk.Frame):
         if self.saved_recipe:
             ocr=copy.deepcopy(self.saved_recipe.get("ocr_opts",ocr))
         if self.ocr_region is not None:ocr["region"]=self.ocr_region
-        mode,key=self._translator_map[self.translate_source.get()]
-        name=self.prompt_name.get()
-        self.prompt_text(name)
-        settings["translation_profile"]=choices.profile_from_choices(cfg,mode,key,self.ai_model.get(),name)
+        if translated:
+            settings["translation_profile"]={}
+        else:
+            mode,key=self._translator_map[self.translate_source.get()]
+            name=self.prompt_name.get()
+            self.prompt_text(name)
+            settings["translation_profile"]=choices.profile_from_choices(cfg,mode,key,self.ai_model.get(),name)
         selected_workers=self.bili_workers.get()
         workers=int(selected_workers) if selected_workers in ("1","2","3") else 2
         extract_opts=dict(server=method,language=a.get("language","auto"),clean=bool(a.get("clean")),
@@ -1015,19 +1061,23 @@ class Page(tk.Frame):
         if row is None:raise ValueError("Prompt trong preset không còn. Chọn prompt khác ở nhóm Dịch phụ đề.")
         return row["text"]
 
-    def privacy(self,recipe):
+    def privacy(self,recipe, imported=False, translated=False):
         method = recipe["method"]
         profile = recipe.get("translation_profile",{})
         keys = ("mode","api_kind","site","access","custom_url")
-        providers = [method]+[profile.get(k) for k in keys]
+        providers = (["srt-translated"] if translated else
+                     (["srt-import"] if imported else [method])+[profile.get(k) for k in keys])
         path=self.root/"allowed-services.json"
         try: existing=json.loads(path.read_text(encoding="utf-8")).get("profiles",[])
         except (OSError,ValueError): existing=[]
         if providers in existing:return True
         upload = ("Âm thanh gửi đến "+method.title()+" để nhận dạng. " if method!="ocr" else "OCR đọc chữ trên máy này. ")
         service=profile.get("api_kind") if profile.get("mode")=="api" else profile.get("site")
-        agree=messagebox.askokcancel("Xác nhận lần đầu",
-            upload+"Chữ phụ đề sẽ gửi đến "+str(service or "dịch vụ Dịch đang chọn")+"; chữ đã dịch gửi đến dịch vụ giọng CapCut. "
+        use = "" if imported else upload
+        if not translated:
+            use += "Chữ phụ đề sẽ gửi đến "+str(service or "dịch vụ Dịch đang chọn")+". "
+        use += "Chữ đã dịch gửi đến dịch vụ giọng CapCut. "
+        agree=messagebox.askokcancel("Xác nhận lần đầu",use+
             "Chỉ bấm OK nếu anh đồng ý dùng các dịch vụ này mỗi lần bấm Tạo video. Không dùng cho video có dữ liệu riêng tư.",parent=self)
         if agree:atomic_json(path,{"profiles":existing+[providers]})
         return agree
@@ -1036,12 +1086,16 @@ class Page(tk.Frame):
         if self.busy:return
         try:
             if not self.source:raise ValueError("Anh cần thêm video trước.")
-            p=self.recipe()
-            p["prompt_text"]=self.prompt_text(p["translation_profile"]["prompt"])
-            if not self.privacy(p):return
+            imported=self.srt_mode.get()!=SRT_MODES[0]
+            translated=self.srt_mode.get()==SRT_MODES[2]
+            if imported and not self.srt_path:raise ValueError("Chọn tệp SRT khớp với video.")
+            p=self.recipe(for_run=True)
+            p["prompt_text"]="" if translated else self.prompt_text(p["translation_profile"]["prompt"])
+            if not self.privacy(p,imported,translated):return
             Path(p["output"]).mkdir(parents=True,exist_ok=True)
             ff=self.ff()
-            self.job=Workflow.create(self.root/"jobs",self.source,p)
+            self.job=Workflow.create(self.root/"jobs",self.source,p,
+                                     subtitle=self.srt_path if imported else None,translated=translated)
             atomic_json(self.root/"last_job.json",{"folder":self.job.folder.name})
             self.begin(ff)
         except Exception as e:self.error(e)
@@ -1056,7 +1110,7 @@ class Page(tk.Frame):
     def begin(self,ff):
         cfg,prompt=self.translation()
         p=self.job.state["preset"]
-        if p["method"]=="bilibili" and not self.app.lic_ok("asrbili"):
+        if not self.job.state.get("input_srt") and p["method"]=="bilibili" and not self.app.lic_ok("asrbili"):
             raise ValueError("Cần quyền dùng tab Lấy sub Bilibili.")
         profile=p.get("translation_profile",{})
         cfg=choices.apply_translation_profile(cfg,profile)
@@ -1067,6 +1121,7 @@ class Page(tk.Frame):
         j=self.job
         # Resume/approve can point to a saved source even when no video is selected.
         self.select_source(j.state["source"][0])
+        self._steps=list(j.stages())
         self.cancel=threading.Event(); cancel=self.cancel
         self.busy=True;self.go.configure(state="disabled");self.review_page=None
         self.status.set("Đang chạy…")
@@ -1100,7 +1155,19 @@ class Page(tk.Frame):
             self.output.set(self.job.state["preset"]["output"])
             if "render" in self.job.state["steps"]:
                 self.status.set("Đã xuất: "+self.job.state["steps"]["render"][0]);return
-            self.begin(self.ff())
+            ff=self.ff()
+            self.select_source(self.job.state["source"][0])
+            checked=self.job.restored_candidate()
+            if checked is not None:
+                import local_align
+                local_align.probe(checked[0])
+                if not messagebox.askyesno("Nối lại video nguồn",
+                        "Tên, đường dẫn và dung lượng giống file cũ; chỉ khác ngày sửa. "
+                        "Nếu anh xác nhận đây là đúng video, dùng lại tiến độ cũ. "
+                        "Không chọn nếu đã đổi tốc độ hoặc cắt ghép video. Tiếp tục?",parent=self):
+                    return
+                self.job.accept_restored_source(checked)
+            self.begin(ff)
         except FileNotFoundError as e:
             if self.job and self.job.state.get("source"):
                 self.error("Không tìm thấy video nguồn của project. Khôi phục file trước khi bấm Tiếp tục.\n"+str(e))

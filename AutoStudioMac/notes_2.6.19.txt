@@ -1,0 +1,4 @@
+AutoStudio 2.6.19 (Windows)
+- Tự động nhận SRT gốc hoặc đã dịch; đã dịch đi thẳng sang TTS, giữ nguyên file SRT của người dùng.
+- File gốc dùng tốc độ lúc lấy sub; file đã đổi tốc độ có chế độ 1,00×.
+- Giữ khóa video nguồn; Tiếp tục cho phép nối lại video tải về tại đường dẫn cũ nếu cùng dung lượng sau khi người dùng xác nhận.

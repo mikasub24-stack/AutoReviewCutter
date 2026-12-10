@@ -8,6 +8,7 @@ from __future__ import annotations
 import copy
 import json
 import os
+import shutil
 import tempfile
 from pathlib import Path
 from uuid import uuid4
@@ -44,11 +45,39 @@ class Workflow:
         self.state = state
 
     @classmethod
-    def create(cls, root, video, preset):
+    def create(cls, root, video, preset, subtitle=None, translated=False):
         p = Path(root) / uuid4().hex
         obj = cls(p, {"version": 1, "source": file_stamp(video), "preset": copy.deepcopy(preset),
                       "steps": {}, "approved": False})
-        obj.save()
+        if translated and subtitle is None:
+            raise ValueError("Chọn tệp SRT đã dịch.")
+        if subtitle is None:
+            obj.save()
+        else:
+            # Track a private snapshot, so resume never rereads or modifies the user's SRT.
+            import srtio
+            from subvoice.srtio import has_cjk
+
+            obj.state["preset"]["fill"] = False
+            obj.state["input_srt"] = "translated" if translated else "original"
+            if file_stamp(subtitle)[0] == obj.state["source"][0]:
+                raise ValueError("Chọn tệp SRT, không chọn video.")
+            p.mkdir(parents=True)
+            target = p / ("đã-dịch.srt" if translated else "gốc-nhập.srt")
+            try:
+                shutil.copyfile(subtitle, target)
+                cues = srtio.load_srt(target)
+                if not cues or any(not c["text"].strip() or c["end"] <= c["start"] for c in cues):
+                    raise ValueError("SRT trống, có câu rỗng hoặc mốc giờ không hợp lệ.")
+                if translated and any(has_cjk(c["text"]) for c in cues):
+                    raise ValueError("SRT còn chữ Trung. Chọn «Có SRT gốc» để dịch trước.")
+                step = "translate" if translated else "extract"
+                obj.state["steps"][step] = file_stamp(target)
+                obj.save()
+            except Exception:
+                target.unlink(missing_ok=True)
+                p.rmdir()
+                raise
         return obj
 
     @classmethod
@@ -71,16 +100,44 @@ class Workflow:
         self.state["approved"] = True
         self.save()
 
+    def stages(self):
+        return tuple(step for step in STAGES
+                     if (step != "extract" or self.state.get("input_srt") != "translated")
+                     and (step != "fill" or self.state["preset"].get("fill")))
+
+    def restored_candidate(self):
+        """Only accept a same-path/same-size restore; old jobs have no source hash."""
+        old = self.state["source"]
+        current = file_stamp(old[0])
+        if current == old:
+            return None
+        if current[:2] != old[:2]:
+            raise ValueError(
+                "File tải lại không cùng đường dẫn hoặc dung lượng với file cũ "
+                f"(gốc {old[1]:,} byte; hiện tại {current[1]:,} byte). "
+                "Chưa dùng lại project để tránh lệch hình và tiếng."
+            )
+        return current
+
+    def accept_restored_source(self, checked):
+        if checked is None or checked != self.restored_candidate():
+            raise ValueError("Video đã thay đổi trong lúc kiểm tra, chưa nối lại.")
+        old = self.state["source"]
+        self.state["source"] = checked
+        try:
+            self.save()
+        except Exception:
+            self.state["source"] = old
+            raise
+
     def run(self, adapters, cancel, notify=lambda stage: None):
         source = self.state["source"]
         if file_stamp(source[0]) != source:
             raise ValueError("Video gốc đã đổi. Tạo tác vụ mới để không dùng nhầm phụ đề.")
         previous = source[0]
-        for stage in STAGES:
+        for stage in self.stages():
             if cancel.is_set():
                 return "stopped", previous
-            if stage == "fill" and not self.state["preset"].get("fill"):
-                continue
             saved = self.state["steps"].get(stage)
             if saved:
                 if file_stamp(saved[0]) != saved:

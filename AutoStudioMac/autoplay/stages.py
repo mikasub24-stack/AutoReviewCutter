@@ -117,6 +117,8 @@ class Stages:
         rate = p["video_rate"]
         duration = media["dur"]/rate
         local_align.check_cues(cues,duration)
+        if job.state.get("input_srt") and any(c["end"] > duration+.5 for c in cues):
+            raise ValueError("SRT có mốc kết thúc vượt thời lượng video. Kiểm tra file và tốc độ lúc lấy phụ đề.")
         min_speed = min(.95,max(p["min_speed"],.1/rate)) if rate<1 else p["min_speed"]
         opts = dict(limit=250,trim=p["trim"],workers=3,max_speed=1.,min_gap=0.,fmt="wav",
             pitch=0.,link=p["pitch"],local_rate=True,voice_fx=p["filter"],clips=True,separate_only=True,

@@ -80,6 +80,34 @@ def run(out):
             finally:
                 p.busy=False
                 p.job=None
+            # Through the real tab: keep 0.9× for an original MP4, or 1× for a pre-retimed one.
+            from unittest.mock import patch
+            from autoplay.tab import SRT_MODES
+            old_root, old_output = p.root, p.output.get()
+            p.root=Path(t)/"srt-workspace"
+            p.output.set(str(Path(t)/"exports"))
+            p.select_source(fixture)
+            srt=Path(t)/"da-dich.srt"
+            srt.write_text("1\n00:00:00,000 --> 00:00:00,900\nXin chào.\n",encoding="utf-8")
+            p.srt_mode.set(SRT_MODES[2])
+            p.srt_path=str(srt)
+            assert p.source_lock.protected
+            assert p.recipe(for_run=True)["video_rate"]==.9
+            p.srt_video_retimed.set(True)
+            assert p.recipe(for_run=True)["video_rate"]==1.0
+            assert not p.recipe(for_run=True)["translation_profile"]
+            with patch.object(p,"privacy",return_value=True), patch.object(p,"ff",return_value="ffmpeg"), patch.object(p,"begin") as begin:
+                p.go.invoke()
+            begin.assert_called_once()
+            assert p.job.state["input_srt"]=="translated"
+            assert p.job.stages()==("translate","dub","edit","render")
+            assert Path(p.job.state["steps"]["translate"][0]).read_bytes()==srt.read_bytes()
+            p.remove_video()
+            p.srt_mode.set(SRT_MODES[0])
+            p.srt_video_retimed.set(False)
+            p.root=old_root
+            p.output.set(old_output)
+            p.job=None
             p.voice_rate.set("1,20")
             p.save_preset_button.invoke()
             assert not p.bili_workers_row.winfo_manager()
