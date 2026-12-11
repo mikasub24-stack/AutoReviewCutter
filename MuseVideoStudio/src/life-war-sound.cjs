@@ -1,0 +1,61 @@
+// Tiếng động cho truyện chiến tranh, ĐỒNG BỘ với hình: lượt bắn của từng người lính, đạn pháo nổ, tiếng súng xa, gió / côn trùng / mưa, bước chân.
+// Hai thứ cần khớp với bộ vẽ Blender được tính ở đây rồi ghi vào dòng thời gian: fireShift của từng người lính (độ lệch chu kỳ bắn) và fxTimes (giờ pháo nổ).
+// Tất cả là âm thanh tự tổng hợp (maphist-sfx.cjs), không dùng mẫu thu âm.
+const Sfx = require('./maphist-sfx.cjs');
+
+const hash = s => { let h = 2166136261; for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
+const rngOf = seed => { let s = seed >>> 0 || 1; return () => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296; };
+const rainy = w => /rain|drizzle|storm|downpour|monsoon|shower|wet/i.test(String(w || ''));
+const FIRE_PERIOD = 1.9, FIRE_SHOTS = [0, .2, .4];   // giống HumanActor.fire_clock trong life-human.py
+const SHELL_LEAD = .85;                              // tiếng hú trước khi nổ (giống voice «shell» trong maphist-sfx.cjs)
+
+const fireShiftOf = (timeline, id) => (hash(`${timeline.visualSeed}|${id}`) % 11) * .17;
+
+// Ghi vào dòng thời gian những giá trị bộ vẽ cần để khớp tiếng: gọi trước khi chạy Blender.
+function assignWarFx(timeline) {
+  timeline.scenes.forEach((sc, i) => {
+    for (const a of sc.actors || []) a.fireShift = fireShiftOf(timeline, a.id);
+    if (sc.fx === 'shelling') {
+      const dur = sc.t1 - sc.t0, n = Math.max(2, Math.min(5, Math.floor(dur / 3.2))), rnd = rngOf(hash(`${timeline.visualSeed}|shell|${i}`));
+      sc.fxTimes = Array.from({ length: n }, (_, b) => +((b + .15 + rnd() * .65) / n * dur * .93).toFixed(3));
+    }
+  });
+  return timeline;
+}
+
+function warCues(timeline) {
+  const cues = [];
+  timeline.scenes.forEach((sc, i) => {
+    const dur = sc.t1 - sc.t0, rnd = rngOf(hash(`${timeline.visualSeed}|snd|${i}`));
+    // nền: gió (+ côn trùng ban đêm / trong rừng, mưa), mỗi đoạn ≤ 38 giây, chồng nhẹ để không đứt
+    for (let t = 0, k = 0; t < dur; t += 37.5, k++) cues.push({ t: sc.t0 + t, kind: 'warbed', seconds: Math.min(38, dur - t + .6), tod: sc.tod, place: sc.place, rain: rainy(timeline.weather), phase: rnd() * 6.28, gain: 1 });
+    // lượt bắn của từng người lính (cùng công thức với fire_clock)
+    for (const a of sc.actors || []) {
+      const shift = a.fireShift ?? fireShiftOf(timeline, a.id), pan = ((hash(a.id) % 7) - 3) / 8;
+      a.keys.forEach((k, j) => {
+        if (k.pose !== 'fire_rifle') return;
+        const start = k.f * dur, end = (a.keys[j + 1]?.f ?? 1) * dur;
+        for (let c = Math.floor((start + shift) / FIRE_PERIOD) - 1; c * FIRE_PERIOD - shift < end; c++)
+          for (const s of FIRE_SHOTS) { const ts = c * FIRE_PERIOD - shift + s; if (ts >= start && ts < end) cues.push({ t: sc.t0 + ts, kind: 'rifle', pan, gain: .85 + .15 * ((c + Math.round(s * 5)) % 3 === 0 ? 1 : 0) }); }
+      });
+      // bước chân khi đi sang chỗ khác
+      a.keys.forEach((k, j) => {
+        if (!j || !/^walk/.test(k.pose) || k.at === a.keys[j - 1].at) return;
+        const start = k.f * dur, end = Math.min((a.keys[j + 1]?.f ?? 1) * dur, start + 3.5);
+        for (let t = start; t < end - .3; t += 1.44) cues.push({ t: sc.t0 + t, kind: 'steps', gain: .42, pan });
+      });
+    }
+    if (sc.fx === 'shelling') for (const tb of sc.fxTimes || []) cues.push({ t: Math.max(0, sc.t0 + tb - SHELL_LEAD), kind: 'shell', gain: 1, pan: (rnd() - .5) * .8 });
+    if (sc.fx === 'gunfire') {
+      for (let t = 1 + rnd() * 2; t < dur - .5; t += 2.4 + rnd() * 3.4) {
+        const n = 2 + Math.floor(rnd() * 4), pan = (rnd() - .5) * 1.6;
+        for (let q = 0; q < n; q++) cues.push({ t: sc.t0 + t + q * (.14 + rnd() * .22), kind: 'farGun', pan, gain: .6 + rnd() * .6 });
+      }
+    }
+  });
+  return cues;
+}
+
+function warSound(timeline, rate = 24000) { return Sfx.synth(warCues(timeline), timeline.total, { rate }); }
+
+module.exports = { assignWarFx, warCues, warSound, fireShiftOf, rainy, FIRE_PERIOD, FIRE_SHOTS, SHELL_LEAD };

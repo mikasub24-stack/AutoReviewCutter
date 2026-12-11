@@ -1,0 +1,14 @@
+Muse Video Studio 1.26.38 · Windows
+
+Truyện chiến tranh có tiếng:
+- Tiếng súng trường khớp từng lượt bắn của từng người lính (cùng thời điểm chớp lửa trên hình), súng xa ở cảnh giao tranh, đạn pháo hú rồi nổ đúng lúc có cột khói, bước chân, gió, côn trùng ban đêm / trong rừng, tiếng mưa khi truyện có mưa. Tất cả tự tổng hợp, không dùng mẫu thu âm nên không dính bản quyền.
+- Nhạc nền gay cấn có sẵn (3 bản tự soạn, không bản quyền): khi không chọn file nhạc mà âm lượng nhạc > 0, truyện chiến tranh tự dùng một bản (chọn theo tên truyện). Chọn file nhạc riêng thì dùng file của anh.
+
+Quân phục và cờ theo từng nước (Thế chiến 2, chiến tranh Việt Nam):
+- Mỗi tập chọn hai nước đối đầu hợp thời kỳ (tránh lặp cặp ở các tập gần đây), báo cho Muse để câu chuyện khớp, rồi vẽ quân phục đúng màu từng nước: Mỹ, Anh, Pháp, Liên Xô, Ba Lan, Nhật, Ý, Úc, Canada, Hà Lan, Hy Lạp, Phần Lan, Trung Hoa, Đức; Bắc và Nam Việt Nam, Hàn Quốc, New Zealand (cùng Mỹ và Úc ở chiến tranh Việt Nam).
+- Cờ thật của nước đó trên cột cờ ở doanh trại, pháo đài, sau chiến trường và trong tay lính cầm cờ. Phe Đức: quân phục xám xanh, không vẽ cờ quốc xã (cờ hiệu trơn).
+- Thời cổ đại và thế giới hư cấu vẫn dùng hai phe màu như cũ, không có nước thật.
+- Đơn vị và nhân vật vẫn hư cấu, không đứng về phía nào.
+
+Khác:
+- Ô «Số luồng vẽ» hiện ở tab Truyện đời thường (Tự động hoặc 1–6) để chọn số luồng Blender vẽ song song.

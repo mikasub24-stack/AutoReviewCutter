@@ -118,6 +118,8 @@ Giọng đọc|Narration voice
 Không nhạc nền (chỉ có giọng đọc).|No background music (narration only).
 Âm lượng nhạc|Music volume
 Số cửa sổ vẽ|Render windows
+Số luồng vẽ|Render threads
+Mỗi luồng là một tiến trình Blender dựng một nhóm cảnh cùng lúc (chỉ có tác dụng khi video đủ dài, từ khoảng 120 khung hình). Nhiều luồng hơn chỉ nhanh hơn khi CPU và RAM còn rảnh: mỗi luồng tốn khoảng 1–2 GB RAM khi có người thật. «Tự động» tự tính theo CPU và RAM đang rảnh.|Each thread is one Blender process rendering a group of scenes at the same time (only useful for longer videos, from about 120 frames). More threads are only faster while CPU and RAM are free: each thread needs about 1–2 GB of RAM with the realistic people. Automatic picks a number from the free CPU and RAM.
 Tự động|Auto
 Mỗi cửa sổ vẽ một đoạn video cùng lúc. Nhiều cửa sổ hơn chỉ nhanh hơn khi CPU và RAM còn rảnh (mỗi cửa sổ tốn thêm vài trăm MB RAM).|Each window renders a different part of the video at the same time. More windows only help when CPU and RAM are free (each window needs a few hundred MB more RAM).
 Tự động làm hết: soạn kịch bản, vẽ, đọc, ghép nhạc, xuất video (bỏ tick để dừng ở kịch bản và xem, sửa trước khi dựng)|Do everything automatically: script, map, narration, music, export (untick to stop at the script and review or edit it before building)

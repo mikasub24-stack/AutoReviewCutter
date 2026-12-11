@@ -1,5 +1,5 @@
 """Procedural sets and articulated stylized cast for the Life timeline."""
-import bpy, json, math, random, hashlib, sys
+import bpy, bmesh, json, math, random, hashlib, sys
 from pathlib import Path
 from mathutils import Vector
 
@@ -176,7 +176,10 @@ UNI={
 'vietnam':{'a':('6B7447','4F5A38','6D7549'),'b':('59693F','3F4A33','55663F')},
 'fiction':{'a':('3F6E8C','2F4C5E','B58A4A'),'b':('B0532F','5A3A30','A9B1B8')},
 }
+SIDES=T.get('sides') or []   # hai nước (Thế chiến 2 / Việt Nam): màu áo + cờ thật, do life-nations.js chọn
 def uniform(side):
+    if ERA in ('ww2','vietnam') and len(SIDES)==2 and all(len(x.get('uniform') or ())==3 for x in SIDES):
+        return {'a':tuple(SIDES[0]['uniform']),'b':tuple(SIDES[1]['uniform'])}, 'b' if side=='b' else 'a'
     return UNI.get(ERA) or UNI['fiction'], 'b' if side=='b' else 'a'
 def side_col(side,i=0):
     u,s=uniform(side);return u[s][i]
@@ -231,8 +234,51 @@ def barrel(x,y,col='7A5B3E'):
     shape('cylinder',(x,y,.38),(.27,.27,.38),col)
     for z in (.14,.62):shape('cylinder',(x,y,z),(.285,.285,.025),'3D3A3D')
 
+_FLAGMAT={}
+def flag_reset():_FLAGMAT.clear()
+def flag_mat(side):
+    # vật liệu cờ thật của phe a / b (ảnh trong assets/env/flags); None nếu thời kỳ không có nước thật, phe Đức, hoặc thiếu ảnh
+    if side is None:return None
+    if side in _FLAGMAT:return _FLAGMAT[side]
+    m=None
+    try:
+        info=SIDES[1 if side=='b' else 0] if len(SIDES)==2 else None
+        p=ASSETS/'env'/'flags'/((info or {}).get('flag','')+'.png') if info and info.get('flag') else None
+        if p and p.exists():
+            img=bpy.data.images.load(str(p));img.colorspace_settings.name='sRGB'
+            m=bpy.data.materials.new('flag '+side);m.use_nodes=True
+            nt=m.node_tree;b=nt.nodes.get('Principled BSDF')
+            t=nt.nodes.new('ShaderNodeTexImage');t.image=img
+            nt.links.new(t.outputs['Color'],b.inputs['Base Color'])
+            b.inputs['Roughness'].default_value=.9
+            try:
+                nt.links.new(t.outputs['Color'],b.inputs['Emission Color']);b.inputs['Emission Strength'].default_value=.22   # giữ màu cờ đọc được lúc chạng vạng
+            except Exception:pass
+    except Exception as e:print('FLAG_FAIL',e)
+    _FLAGMAT[side]=m;return m
+def flag_cloth(mat,x,y,ztop,w,h,amp=None,phase=0.):
+    # tấm vải cờ có sóng nhẹ, treo từ cột: trải dọc +X từ x, rủ xuống từ ztop, hướng về phía máy quay (-Y)
+    amp=w*.06 if amp is None else amp;nx,ny=12,6
+    me=bpy.data.meshes.new('flagcloth');bm=bmesh.new();uvl=bm.loops.layers.uv.new('UVMap')
+    vs=[[bm.verts.new((x+w*i/nx,y+amp*math.sin(i/nx*5.2+phase)*(i/nx)**.7+.012*j/ny,ztop-h*j/ny)) for i in range(nx+1)] for j in range(ny+1)]
+    for j in range(ny):
+        for i in range(nx):
+            f=bm.faces.new((vs[j][i],vs[j+1][i],vs[j+1][i+1],vs[j][i+1]))
+            for l,(u,v) in zip(f.loops,((i,j),(i,j+1),(i+1,j+1),(i+1,j))):l[uvl].uv=(u/nx,1-v/ny)
+    bm.to_mesh(me);bm.free()
+    for p in me.polygons:p.use_smooth=True
+    me.materials.append(mat)
+    o=bpy.data.objects.new('Flag.cloth',me);S.collection.objects.link(o);return o
+def side_of_col(col):
+    if col==side_col('a',0):return 'a'
+    if col==side_col('b',0):return 'b'
+    return None
+
 def banner(x,y,h,col,w=.62,hh=1.1,trim=None):
     limb((x,y,0),(x,y,h),.045,'6F5238');ball((x,y,h+.06),(.07,.07,.07),'C9A24B')
+    fm=flag_mat(side_of_col(col))
+    if fm:   # cờ thật của nước đó: ngang 4:3, treo sát đỉnh cột
+        fw=min(max(w*1.9,.9),1.35);flag_cloth(fm,x+.03,y-.03,h+.0,fw,fw*.75,phase=(x*1.7+y)%6.28);return
     box(x+w/2+.04,y,h-hh*.5-.12,w,.03,hh,col)
     if trim:box(x+w/2+.04,y-.02,h-hh*.5-.12,w*.72,.012,hh*.12,trim)
 
@@ -267,6 +313,8 @@ def bamboo(x,y,rng,h=5.5):
 def war_set(k,tod,rng):
     era=ERA or 'fiction';modern=era in ('ww2','vietnam')
     ca,cb=side_col('a',0),side_col('b',0)
+    if k in ('battlefield','trench','ruins') and flag_mat('a') and flag_mat('b'):
+        banner(-6.9,9.8,3.7,ca);banner(6.5,10.9,3.7,cb)   # mỗi phe cắm cờ phía sau chiến trường
     if k=='battlefield':
         box(0,6,.003,40,14,.01,tone('8D9863','6B5B3F',.16))
         for i in range(9):
@@ -1082,7 +1130,7 @@ def soft_smoke(o,dark='4A4640',light='9C968E'):
 
 class WarFX:
     """Hieu ung xa o nen cua canh chien tranh: tieng sung (chop lua o chan troi), phao no (bui + lua), khoi troi. Khong bao gio roi vao nhan vat."""
-    def __init__(self,kind,seed,dur):
+    def __init__(self,kind,seed,dur,times=None):
         self.kind=kind;rng=random.Random(seed);self.items=[];self.blasts=[]
         if kind=='gunfire':
             for _ in range(9):
@@ -1092,6 +1140,7 @@ class WarFX:
             n=max(2,min(5,int(dur/3.2)))
             for b in range(n):
                 t0=(b+rng.uniform(.15,.8))/n*dur*.93;x=rng.uniform(-8,8);y=rng.uniform(5.5,12)
+                if times and b<len(times):t0=float(times[b])   # giờ nổ do life-war-sound.cjs tính để khớp tiếng pháo
                 fire=glow((x,y,.5),(.5,.5,.5),'FF9A3C',22.);dust=soft_smoke(ball((x,y,.8),(.6,.6,.55),'5F5A55'))
                 lamp=point_light('blast',(x,y-3.,2.4),0.,(1,.62,.30),.6)
                 fire.hide_render=dust.hide_render=True
@@ -1242,6 +1291,7 @@ def render_all():
     for i,sc in enumerate(T['scenes']):
         if 'only' in T and i not in T['only']:continue   # chay song song: moi tien trinh Blender chi dung cac canh duoc giao (so khung van theo toan phim)
         M.clear()
+        flag_reset()
         if ENV_OK:env_reset()
         if HUM_OK:hum_reset()
         FIN=sc['place'] in WAR_SETS
@@ -1279,7 +1329,7 @@ def render_all():
                     except Exception:pass
                 a=None
         if a is None:a=[Actor(row,T['visualSeed']) for row in sc['actors']]
-        fx=WarFX(sc['fx'],stable(T['visualSeed'],p,'fx',i),sc['t1']-sc['t0']) if FIN and sc.get('fx') in ('gunfire','shelling','smoke') else None
+        fx=WarFX(sc['fx'],stable(T['visualSeed'],p,'fx',i),sc['t1']-sc['t0'],sc.get('fxTimes')) if FIN and sc.get('fx') in ('gunfire','shelling','smoke') else None
         slots=locate(sc)
         dt=bpy.data.cameras.new('Camera');cam=bpy.data.objects.new('Camera',dt);S.collection.objects.link(cam);S.camera=cam
         dt.lens=39.;dt.dof.use_dof=FIN;dt.dof.aperture_fstop=9.

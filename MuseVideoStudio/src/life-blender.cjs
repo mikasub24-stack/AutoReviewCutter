@@ -170,4 +170,4 @@ function createBlenderFrames(getSettings, {width, height, engine='BLENDER_EEVEE_
     }
   };
 }
-module.exports={findBlender,createBlenderFrames,frameRanges,pickWorkers};
+module.exports={findBlender,createBlenderFrames,frameRanges,pickWorkers,assetsDir};

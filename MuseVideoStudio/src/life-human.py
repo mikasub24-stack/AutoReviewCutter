@@ -426,13 +426,19 @@ def build_spear():
     return ow
 
 
-def build_flag(col):
+def build_flag(col, side=None):
     ow = bpy.data.objects.new('Flagpole', bpy.data.meshes.new('flagpole'))
     bm = bmesh.new()
     _hlimb(bm, (0, 0, -.90), (0, 0, 1.15), .014, 10)
     bm.to_mesh(ow.data)
     bm.free()
     ow.data.materials.append(_hmat('flag_wood', (.26, .17, .10), .6))
+    fm = flag_mat(side)
+    if fm:   # cờ thật của nước đó (flag_mat / flag_cloth ở life-blender.py): ngang 4:3 treo từ đỉnh cột
+        cl = flag_cloth(fm, .02, 0, 1.08, .34, .255, amp=.016)
+        cl.parent = ow
+        S.collection.objects.link(ow)
+        return ow
     cl = bpy.data.objects.new('Flag.cloth', bpy.data.meshes.new('flagcloth'))
     bc = bmesh.new()
     _hbox(bc, .27, 0, .78, .25, .006, .17)
@@ -506,6 +512,7 @@ class HumanActor:
         self.seed = seed
         self.role = data['role']
         self.keys = data['keys']
+        self.fire_shift = data.get('fireShift')
         self.id = data['id']
         self.war = True
         self.side = 'b' if data.get('side') == 'b' else 'a'
@@ -567,7 +574,7 @@ class HumanActor:
         self.flash = None
         self.rifle = build_rifle()
         self.spear = build_spear() if era in ('ancient', 'medieval', 'fiction') or True else None
-        self.flag = build_flag(side_col(self.side, 0))
+        self.flag = build_flag(side_col(self.side, 0), self.side)
         self.letter = build_letter()
         for o in (self.rifle, self.spear, self.flag, self.letter):
             o.parent = base
@@ -595,7 +602,8 @@ class HumanActor:
         self.key_i = -1
 
     def fire_clock(self, local):
-        t = (local + (self.seed % 11) * .17) % 1.9
+        shift = self.fire_shift if self.fire_shift is not None else (self.seed % 11) * .17   # fireShift do life-war-sound.cjs tính, để tiếng súng khớp lượt bắn
+        t = (local + shift) % 1.9
         kick = 0.
         flash = False
         ages = []

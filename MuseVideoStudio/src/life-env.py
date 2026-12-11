@@ -841,6 +841,18 @@ def a_tent(x, y, w, l, h, mat, rot=0., eave=.55):
     return o
 
 
+def flag_pole(x, y, h, side, c, bark, w=.85, dy=0.):
+    # cột cờ: có cờ thật của nước đó (flag_mat / flag_cloth ở life-blender.py) thì treo cờ 4:3, không thì tấm vải màu phe như cũ
+    trunk((x, y, 0), (x + .1, y, h), .05, .035, bark, 8)
+    fm = flag_mat(side)
+    if fm:
+        fw = min(max(w * 1.45, 1.0), 1.4)
+        flag_cloth(fm, x + .13, y - .03 + dy, h - .04, fw, fw * .75, phase=(x * 1.7 + y) % 6.28)
+        return
+    fl = box(x + .45, y, h - .65, w, .03, 1.2, c)
+    paint(fl, cloth_mat(c, .18, 60.))
+
+
 def war_env(k, tod, rng):
     era = ERA or 'fiction'
     modern = era in ('ww2', 'vietnam')
@@ -928,10 +940,8 @@ def war_env(k, tod, rng):
             fire(-7.5, 11.0, 0, 1.6, 28., 700.)
         else:
             # chiến trường cổ/trung đại: cờ hiệu cắm đất, khiên rơi, mũi tên cắm, đống lửa tàn
-            for x, c in ((-6.8, ca), (6.4, cb)):
-                trunk((x, 5.6, 0), (x + .15, 5.6, 4.2), .05, .035, bark, 8)
-                fl = box(x + .55, 5.6, 3.5, 1.0, .03, 1.4, c)
-                paint(fl, cloth_mat(c, .18, 60.))
+            for x, c, sd in ((-6.8, ca, 'a'), (6.4, cb, 'b')):
+                flag_pole(x, 5.6, 4.2, sd, c, bark, 1.0)
             for i in range(6):
                 place('kite_shield', rng.uniform(-6, 6), rng.uniform(1.8, 5.5), .02, rng.uniform(0, 6.28), 1.0, rng.uniform(-1.2, -1.45), 0)
             for i in range(14):
@@ -1013,10 +1023,8 @@ def war_env(k, tod, rng):
             paint(tw, stone)
             ro = shape('cone', (x, 3.4, 7.5), (1.75, 1.75, 1.2), 'A04838')
             paint(ro, cloth_mat('9A4A3A', .2, 20.))
-        for x, c in ((-2.9, ca), (2.55, cb)):
-            trunk((x, 2.2, 0), (x, 2.2, 4.4), .05, .04, bark, 8)
-            fl = box(x + .42, 2.2, 3.7, .8, .03, 1.5, c)
-            paint(fl, cloth_mat(c, .18, 60.))
+        for x, c, sd in ((-2.9, ca, 'a'), (2.55, cb, 'b')):
+            flag_pole(x, 2.2, 4.4, sd, c, bark, .8)
         for x in (-1.95, 1.95):
             trunk((x, 2.3, 1.6), (x, 2.3, 2.3), .035, .035, bark, 6)
             fire(x, 2.3, 2.3, .7, 26., 220.)
@@ -1032,10 +1040,8 @@ def war_env(k, tod, rng):
             a_tent(x, 5.2 + (i % 2) * 1.4, 2.3, 3.6, 2.1, cloth_mat(ca if x < 0 else cb, .20, 90.), rot=.12 * (1 if i % 2 else -1) + (0 if x < 0 else 3.1416))
         for x, y, sc in ((-1.2, 8.4, 1.1), (2.4, 9.2, 1.0)):
             a_tent(x, y, 2.3 * sc, 3.6 * sc, 2.1 * sc, canvas, rot=.25 if x < 0 else -.2)
-        for x, c in ((-8.6, ca), (8.5, cb)):
-            trunk((x, 3.2, 0), (x, 3.2, 3.8), .05, .035, bark, 8)
-            fl = box(x + .45, 3.2, 3.15, .85, .03, 1.2, c)
-            paint(fl, cloth_mat(c, .18, 60.))
+        for x, c, sd in ((-8.6, ca, 'a'), (8.5, cb, 'b')):
+            flag_pole(x, 3.2, 3.8, sd, c, bark, .85)
         fx_, fy_ = .15, 2.0
         for a in range(10):
             place('rock_09', fx_ + math.cos(a * .628) * .5, fy_ + math.sin(a * .628) * .5, 0, a, 2.0)
@@ -1051,5 +1057,8 @@ def war_env(k, tod, rng):
         ridge(30, 8, rng, haze_mat('3C5F30', haze_far, 0.19), seed=8., trees=haze_mat('1D3322', haze_far, .20), kind='pine', tsize=(0.35, 0.72))
     else:
         return False
+    if modern and k in ('battlefield', 'trench', 'ruins') and flag_mat('a') and flag_mat('b'):   # mỗi phe cắm cờ nước mình sau chiến trường
+        flag_pole(-6.9, 8.6, 4.2, 'a', ca, bark, 1.0)
+        flag_pole(6.6, 9.6, 4.2, 'b', cb, bark, 1.0)
     fg_detail(rng)
     return True

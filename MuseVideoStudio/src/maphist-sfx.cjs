@@ -39,6 +39,26 @@ function createVoice(rate) {
         return amp * ((1.2*bandNoise(.3,busy?145:70,outside?680:280,.66,st))*drift + (busy?.096*sin(TAU*(loc==='train'?45:57)*t):0));
       }};
     },
+    // Truyện chiến tranh: tiếng súng trường gần, tiếng súng xa, đạn pháo (hú rồi nổ), nền gió / côn trùng / mưa. Tự tổng hợp, không dùng mẫu thu âm.
+    rifle: () => { const s1 = { low: 0, band: 0 }, s2 = { low: 0, band: 0 }; return { dur: 1.7, gain: .62, pan: 0, fn: t =>
+      bandNoise(.7, 1400, 7600, .5, s1) * exp(-t * 95) * 2.3 + sin(TAU * (55 + 110 * exp(-t * 20)) * t) * exp(-t * 24) * 1.1 + bandNoise(.2, 180, 1500, .7, s2) * exp(-t * 4.2) * .32 * Math.min(1, t / .03) }; },
+    farGun: () => { const s1 = { low: 0, band: 0 }, s2 = { low: 0, band: 0 }; return { dur: 2.6, gain: .30, pan: 0, fn: t =>
+      bandNoise(.5, 260, 1700, .6, s1) * exp(-t * 30) * 2.2 * Math.min(1, t / .006) + sin(TAU * (48 + 60 * exp(-t * 12)) * t) * exp(-t * 11) * .8 + bandNoise(.1, 90, 700, .8, s2) * exp(-t * 2.2) * .28 * Math.min(1, t / .06) }; },
+    shell: () => { const s1 = { low: 0, band: 0 }, s2 = { low: 0, band: 0 }; return { dur: 3.6, gain: .95, pan: 0, fn: t => {
+      const w = t < .85 ? sin(TAU * (2400 * t - 1900 * t * t / (2 * .85))) * Math.pow(t / .85, 2.2) * .26 + bandNoise(.6, 1500, 4200, .4, s1) * Math.pow(t / .85, 3) * .45 : 0;
+      const x = t - .85, b = x >= 0 ? (sin(TAU * (44 + 130 * exp(-x * 7)) * x) * exp(-x * 2.4) * 1.0 + bandNoise(.1, 70, 1000, .9, s2) * exp(-x * 3.2) * .9) * Math.min(1, x / .004) : 0;
+      return w + b; } }; },
+    warbed: cue => {
+      const st = { low: 0, band: 0 }, s3 = { low: 0, band: 0 }, dur = Math.min(42, Math.max(1, Number(cue.seconds) || 1)), ph = Number(cue.phase) || 0;
+      const night = cue.tod === 'night', jungle = cue.place === 'jungle', rain = !!cue.rain;
+      return { dur, gain: .075, pan: 0, fn: t => {
+        const amp = Math.min(1, t / .5, (dur - t) / .6), gust = .55 + .45 * sin(TAU * .11 * t + ph) * sin(TAU * .037 * t + ph * 2);
+        let v = 1.25 * bandNoise(.25, 55, 430, .7, st) * gust;
+        if (night) v += .05 * sin(TAU * 4300 * t) * (sin(TAU * 31 * t) > 0 ? 1 : 0) * (sin(TAU * .37 * t + ph) > .15 ? 1 : 0);
+        if (jungle) v += .035 * sin(TAU * (5200 + 300 * sin(TAU * .5 * t)) * t) * (.5 + .5 * sin(TAU * 8.7 * t));
+        if (rain) v += bandNoise(.6, 1700, 7200, .3, s3) * .42;
+        return amp * v; } };
+    },
     // Editing marks for the split-screen UI. Original synth voices, no recorded effects.
     splitReveal: () => { const st={low:0,band:0}; return {dur:.46,gain:.26,pan:u=>(2*u-1)*.48,fn:(t,u)=>bandNoise(u,240,3900,.63,st)*sin(Math.PI*u)**1.6*2.2}; },
     sceneSwipe: () => { const st={low:0,band:0}; return {dur:.31,gain:.23,pan:0,fn:(t,u)=>bandNoise(u,240,2200,.74,st)*sin(Math.PI*u)**1.6*2.0}; },

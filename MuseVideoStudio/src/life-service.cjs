@@ -7,6 +7,8 @@ const path = require('node:path');
 const { execFile } = require('node:child_process');
 const Plan = require('./life-plan.js');
 const Sfx = require('./maphist-sfx.cjs');
+const WarSound = require('./life-war-sound.cjs');
+const { assetsDir } = require('./life-blender.cjs');
 const { checkTools } = require('./merge.cjs');
 // Màu phim tài liệu cho truyện chiến tranh: ngả ấm, bớt rực, đen hơi nhấc, hào quang nhẹ ở vùng sáng, tối góc, hạt phim mịn.
 const WAR_LOOK = "eq=contrast=1.10:saturation=0.80:gamma=0.95,colorbalance=rs=.05:bs=-.05:rm=.05:bm=-.04:rh=.06:bh=-.06,curves=all='0/0.035 0.5/0.5 1/0.95',split[a][b];[b]gblur=sigma=7:steps=1,eq=brightness=-0.10:contrast=1.3[g];[a][g]blend=all_mode=screen:all_opacity=.30,vignette=angle=PI/4.5,noise=alls=6:allf=t+u";
@@ -26,6 +28,12 @@ const filmCues = timeline => timeline.scenes.flatMap((sc,i)=>{
   }
   return out;
 });
+// Ba bản nhạc căng thẳng tự soạn (assets/audio, tools/audio/make_war_music.py); chọn theo tên truyện để các tập khác nhau.
+function builtinWarMusic(timeline) {
+  const dir = path.join(assetsDir(), 'audio'), pick = 1 + (Number(timeline.visualSeed) || 0) % 3;
+  for (const n of [pick, pick % 3 + 1, (pick + 1) % 3 + 1]) { const f = path.join(dir, `war_tension_${n}.mp3`); try { if (require('node:fs').existsSync(f)) return f; } catch {} }
+  return '';
+}
 const ENV_FPS = 30;
 
 // Đường lớn-nhỏ của lời đọc (0..1, ENV_FPS giá trị/giây) để nhân vật nhép miệng theo giọng thật. Lỗi/không có ffmpeg → null (bộ vẽ tự giả nhịp).
@@ -90,7 +98,7 @@ function createLifeService({ getSettings = () => ({}), voice = null, ensureAllow
     const { script, issues } = Plan.normalizeScript(rawScript);
     if (!script.scenes.length) throw Error('Kịch bản chưa có cảnh nào để dựng.');
     // 0% tắt nhạc chứ không bỏ chọn bài: không mở file nhạc khi xuất ở mức này.
-    const music = config.musicVolume > 0 ? config.music : '';
+    let music = config.musicVolume > 0 ? config.music : '';
     if (music && !MUSIC_EXT.includes(path.extname(music).toLowerCase())) throw Error(`Nhạc nền phải là ${MUSIC_EXT.join(', ')}.`);
     if (music) await fs.access(music).catch(() => { throw Error('Không mở được file nhạc nền. Chọn lại file nhạc.'); });
     controller = new AbortController();
@@ -116,6 +124,8 @@ function createLifeService({ getSettings = () => ({}), voice = null, ensureAllow
       for (const sp of spoken) envs.push(sp ? await envelope(t.ffmpeg, sp.file, signal) : null);
       if (signal.aborted) throw stopped();
       const timeline = Plan.compile(script, { durations: spoken.map(s => (s ? s.seconds : 0)), fps: FPS, style: config.style, envs });
+      if (timeline.era) WarSound.assignWarFx(timeline);   // giờ bắn / giờ pháo nổ: bộ vẽ và tiếng động dùng chung để khớp nhau
+      if (timeline.era && !music && config.musicVolume > 0) music = builtinWarMusic(timeline);   // không chọn file nhạc: dùng bản nhạc căng thẳng có sẵn (tự soạn, không bản quyền)
       const frames = Math.ceil(timeline.total * FPS);
       // 3. Vẽ + mã hóa hình
       const silent = path.join(temp, 'hinh.mp4');
@@ -160,6 +170,10 @@ function createLifeService({ getSettings = () => ({}), voice = null, ensureAllow
         say('Đang ghép tiếng động và lời thoại từng cảnh…', { phase:'mux' });
         sfx = path.join(temp,'khong-gian-va-tieng-dong.wav');
         await fs.writeFile(sfx, Sfx.synth(filmCues(timeline), timeline.total, {rate:16000}));
+      } else if (timeline.era) {
+        say('Đang tạo tiếng súng, pháo và tiếng nền…', { phase:'mux' });
+        sfx = path.join(temp,'chien-tranh-tieng-dong.wav');
+        await fs.writeFile(sfx, WarSound.warSound(timeline));
       }
       const audio = audioPlan({ voices: (film ? voices.some(v=>v.file) : full) ? voices : [], music, musicVolume: config.musicVolume, total: timeline.total, introEnd: timeline.introEnd, outroSeconds: film ? 0 : OUTRO, firstInput: 1, sfx });
       if (audio.hasAudio) {

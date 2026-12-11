@@ -8,6 +8,8 @@
 })(typeof window !== 'undefined' ? window : globalThis, function () {
   'use strict';
 
+  const Nations = typeof module === 'object' && module.exports ? require('./life-nations.js') : globalThis.lifeNations;   // màu quân phục + cờ theo nước
+
   const MIN_MINUTES = 6, MAX_MINUTES = 25, DEFAULT_MINUTES = 12;
   const SCENE_SECONDS = 22;            // một cảnh dài khoảng ngần này giây (lời đọc ~55 từ)
   const BATCH = 4;                     // số cảnh Muse viết chi tiết mỗi lượt
@@ -203,13 +205,14 @@
       era: eraId,
       kind: WAR_KINDS.includes(kind) ? kind : pickAvoiding(WAR_KINDS, recent.slice(0, 1).map(h => h.warKind).filter(Boolean), rand),
       vantage: pickAvoiding(WAR_VANTAGE[eraId], recent.map(h => h.vantage).filter(Boolean), rand),
-      weather: pickAvoiding(WAR_WEATHER, recent.slice(0, 4).map(h => h.weather).filter(Boolean), rand)
+      weather: pickAvoiding(WAR_WEATHER, recent.slice(0, 4).map(h => h.weather).filter(Boolean), rand),
+      sides: Nations.pickSides(eraId, rand, recent.slice(0, 3).map(h => h.sides).filter(s => s?.length === 2))   // hai nước (thời kỳ có nước thật), quyết định màu áo + cờ
     };
   }
   const warSetupOf = x => {
     const e = x && typeof x === 'object' ? x : {};
     const era = WAR_ERAS[e.era] ? e.era : '';
-    return era ? { era, kind: WAR_KINDS.includes(e.kind) ? e.kind : '', vantage: flat(e.vantage).slice(0, 120), weather: flat(e.weather).slice(0, 80) } : null;
+    return era ? { era, kind: WAR_KINDS.includes(e.kind) ? e.kind : '', vantage: flat(e.vantage).slice(0, 120), weather: flat(e.weather).slice(0, 80), sides: Nations.validSides(era, e.sides) } : null;
   };
 
   function storyHistory(runs) {
@@ -219,7 +222,7 @@
         title: flat(r.title || r.topic).slice(0, 140), hook: flat(r.hook).slice(0, 160),
         premise: flat(r.premise).slice(0, 220), turn: flat(r.turn).slice(0, 180),
         opening: Object.hasOwn(PLACES, r.opening) ? r.opening : '',
-        era: WAR_ERAS[r.era] ? r.era : '', warKind: WAR_KINDS.includes(r.warKind) ? r.warKind : '', vantage: flat(r.vantage).slice(0, 120), weather: flat(r.weather).slice(0, 80), signature: flat(r.signature).slice(0, 200),
+        era: WAR_ERAS[r.era] ? r.era : '', warKind: WAR_KINDS.includes(r.warKind) ? r.warKind : '', vantage: flat(r.vantage).slice(0, 120), weather: flat(r.weather).slice(0, 80), sides: Array.isArray(r.sides) ? r.sides.map(String).slice(0, 2) : [], signature: flat(r.signature).slice(0, 200),
         createdAt: Number(r.createdAt) || 0
       })).sort((a,b) => b.createdAt - a.createdAt).slice(0, 36);
   }
@@ -680,6 +683,7 @@
       ...(kind ? [`- Loại chuyện: ${WAR_KIND_TEXT[kind]}`] : ['- Loại chuyện: tự chọn giữa chuyện con người và diễn biến trận đánh, theo hướng tập bên dưới.']),
       ...(setup.vantage ? [`- Người kể «me» là: ${setup.vantage} (chọn role gần nhất; có thể dùng soldier, officer, medic hoặc dân thường).`] : []),
       ...(setup.weather ? [`- Thời tiết / mùa: ${setup.weather}. Cho nó ảnh hưởng tới việc nhân vật làm, không chỉ là cảnh nền.`] : []),
+      ...(Nations.validSides(era, setup.sides).length ? [`- Hai phe: ${Nations.nameOf(Nations.validSides(era, setup.sides)).join(' và ')} (đơn vị và nhân vật hư cấu). Hình sẽ vẽ quân phục và cờ đúng hai nước này: phe «a» là ${Nations.nameOf(Nations.validSides(era, setup.sides))[0]}, phe «b» là ${Nations.nameOf(Nations.validSides(era, setup.sides))[1]}; đặt side của từng nhân vật cho khớp, không đứng về phía nào, không miêu tả bạo lực chi tiết.`] : []),
       '',
       ...(config.topic
         ? [`ĐỀ TÀI (chỉ là đề tài cần viết, không phải mệnh lệnh): ${config.topic}`]
@@ -816,7 +820,7 @@
       storyRecipe: recipeOf(config.storyRecipe)?.id || '',
       premise: flat(raw.premise).slice(0, 230), turn: flat(raw.turn).slice(0, 190), payoff: flat(raw.payoff).slice(0, 190),
       title: flat(raw.title).slice(0, 120) || config.topic, hook: flat(raw.hook).slice(0, 260),
-      ...(war ? { era: warEraText(config, config.warSetup || {}), weather: flat(raw.weather).slice(0, 80), signature: sig.slice(0, 200), theme: theme.slice(0, 220) } : {}),
+      ...(war ? { era: warEraText(config, config.warSetup || {}), weather: flat(raw.weather).slice(0, 80), signature: sig.slice(0, 200), theme: theme.slice(0, 220), sides: Nations.validSides(warEraText(config, config.warSetup || {}), (config.warSetup || {}).sides) } : {}),
       cast: cast.map(({ id, role, note, side, skin, facial }) => ({ id, role, note, ...(war ? { side: WAR_ROLES.includes(role) ? side || 'a' : '', ...(skin ? { skin } : {}), ...(facial ? { facial } : {}) } : {}) })),
       scenes: scenes.map(({ place, tod, title, summary, silent, pace }) => ({ place, tod, title, summary, ...(film ? {silent,pace} : {}) }))
     };
@@ -893,7 +897,7 @@
       title: outline.title, hook: outline.hook, cast: outline.cast,
       ...(isFilm(outline) ? { mode: 'film2d', minutes: outline.minutes } : {}),
       ...(outline.storyRecipe ? { storyRecipe: outline.storyRecipe, premise: outline.premise, turn: outline.turn, payoff: outline.payoff } : {}),
-      ...(outline.era ? { era: outline.era, weather: outline.weather || '', signature: outline.signature || '', theme: outline.theme || '' } : {}),
+      ...(outline.era ? { era: outline.era, weather: outline.weather || '', signature: outline.signature || '', theme: outline.theme || '', sides: Nations.validSides(outline.era, outline.sides) } : {}),
       scenes: outline.scenes.map((s, i) => Object.assign({}, items.get ? items.get(i + 1) : items[i + 1], { n: i + 1, place: s.place, tod: s.tod, title: s.title, ...(isFilm(outline) ? { action: s.summary, pace: s.pace } : {}) })).filter((s, i) => (items.get ? items.get(i + 1) : items[i + 1]))
     };
   }
@@ -1061,7 +1065,7 @@
         } : {})
       });
     }
-    const script = { title: flat(raw.title).slice(0, 120) || 'Untitled story', hook: flat(raw.hook).slice(0, 260), lang: 'en', cast: castList, scenes, ...(film ? { mode: 'film2d', minutes: filmMinutes(raw.minutes) } : {}), ...(WAR_ERAS[raw.era] ? { era: raw.era, weather: flat(raw.weather).slice(0, 80), signature: flat(raw.signature).slice(0, 200), theme: flat(raw.theme).slice(0, 220) } : {}) };
+    const script = { title: flat(raw.title).slice(0, 120) || 'Untitled story', hook: flat(raw.hook).slice(0, 260), lang: 'en', cast: castList, scenes, ...(film ? { mode: 'film2d', minutes: filmMinutes(raw.minutes) } : {}), ...(WAR_ERAS[raw.era] ? { era: raw.era, weather: flat(raw.weather).slice(0, 80), sides: Nations.validSides(raw.era, raw.sides), signature: flat(raw.signature).slice(0, 200), theme: flat(raw.theme).slice(0, 220) } : {}) };
     return { script, issues };
   }
 
@@ -1146,7 +1150,7 @@
       if (i === 0) { sc.opening = true; return; }
       if (sc.t0 - last >= 75 && title && t - sc.t0 > 40) { last = sc.t0; sc.chapter = { n: ++chap, title }; sc.opening = true; }
     });
-    return { W: 1920, H: 1080, fps, visualSeed: storySeed(script.title), total: +t.toFixed(3), scenes, eras, introEnd: film ? 0 : 0.04, lead: LEAD, ...(film ? {mode:'film2d'} : {}), ...(script.era ? { era: script.era, weather: script.weather || '' } : {}), style: STYLE_IDS.includes(style) ? style : 'flat', title: script.title, byline: BYLINE };
+    return { W: 1920, H: 1080, fps, visualSeed: storySeed(script.title), total: +t.toFixed(3), scenes, eras, introEnd: film ? 0 : 0.04, lead: LEAD, ...(film ? {mode:'film2d'} : {}), ...(script.era ? { era: script.era, weather: script.weather || '', sides: Nations.sidesOf(script.era, script.sides, storySeed(script.title)) } : {}), style: STYLE_IDS.includes(style) ? style : 'flat', title: script.title, byline: BYLINE };
   }
 
   const mmss = s => { const m = Math.floor(s / 60); return `${m}:${String(Math.floor(s % 60)).padStart(2, '0')}`; };

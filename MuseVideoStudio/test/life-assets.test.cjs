@@ -78,7 +78,7 @@ test('truyện chiến tranh được thêm màu phim tài liệu khi mã hóa h
 
 test('mỗi cảnh mới xóa bộ nhớ đệm của bộ nền và người (nhiều cảnh chung một tiến trình Blender)', () => {
   const py = fs.readFileSync(path.join(root, 'src', 'life-blender.py'), 'utf8');
-  assert.match(py, /M\.clear\(\)\s*\n\s*if ENV_OK:env_reset\(\)\s*\n\s*if HUM_OK:hum_reset\(\)/);
+  assert.match(py, /M\.clear\(\)\s*\n\s*flag_reset\(\)\s*\n\s*if ENV_OK:env_reset\(\)\s*\n\s*if HUM_OK:hum_reset\(\)/);
   const env = fs.readFileSync(path.join(root, 'src', 'life-env.py'), 'utf8');
   for (const name of ['_IMG', 'PBR', 'PROTO', '_PINE', '_BAG', '_SMK']) assert.ok(env.includes(`'${name}'`), `env_reset thiếu ${name}`);
   // mọi bộ nhớ đệm dạng dict ở mức module phải nằm trong env_reset

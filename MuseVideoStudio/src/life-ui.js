@@ -43,9 +43,9 @@
     if ($('lifeMode').value === 'film2d') { $('lifeCreate').textContent = cur ? 'Làm phim 3D theo đề tài này' : 'Muse tự chọn và làm phim 3D'; return; }
     $('lifeCreate').textContent = cur ? 'Viết truyện này và làm video' : group ? `Muse chọn truyện «${group.label}» và làm video` : 'Muse tự chọn truyện và làm video';
   }
-  function pickGroup(id) { category = category === id ? '' : id; remember(); renderGroups(); }
+  function pickGroup(id) { category = category === id ? '' : id; remember(); renderGroups(); renderMusic(); }
   function renderMusic() {
-    $('lifeMusicName').textContent = music ? 'Nhạc nền: ' + base(music) : 'Không nhạc nền (chỉ có giọng đọc).';
+    $('lifeMusicName').textContent = music ? 'Nhạc nền: ' + base(music) : category === 'war' ? 'Chưa chọn file: truyện chiến tranh dùng nhạc căng thẳng có sẵn (tự soạn, không bản quyền). Kéo âm lượng về 0 để tắt.' : 'Không nhạc nền (chỉ có giọng đọc).';
     $('lifeMusicClear').hidden = !music;
   }
   // ---- giọng đọc (tiếng Anh; giọng Microsoft miễn phí dùng chung bộ làm giọng của Muse Studio)

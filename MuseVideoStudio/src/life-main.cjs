@@ -96,7 +96,7 @@ function createLifeFeature({ fs, path, getSettings, getVoice, notify, save, atom
         onOutline: o => {
           if (!o?.title) return;
           if (automatic) { meta.topic = o.title; meta.name = o.title; meta.autoTopic = true; }
-          meta.storySignature = { hook: o.hook || '', premise: o.premise || '', turn: o.turn || '', opening: o.scenes?.[0]?.place || '', ...(o.era ? { era: o.era, warKind: meta.warSetup?.kind || meta.warKind || '', vantage: meta.warSetup?.vantage || '', weather: o.weather || meta.warSetup?.weather || '', signature: o.signature || '' } : {}) };
+          meta.storySignature = { hook: o.hook || '', premise: o.premise || '', turn: o.turn || '', opening: o.scenes?.[0]?.place || '', ...(o.era ? { era: o.era, warKind: meta.warSetup?.kind || meta.warKind || '', vantage: meta.warSetup?.vantage || '', weather: o.weather || meta.warSetup?.weather || '', sides: o.sides || meta.warSetup?.sides || [], signature: o.signature || '' } : {}) };
           void save(); notify();
         }
       });
