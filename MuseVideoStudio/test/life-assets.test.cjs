@@ -69,7 +69,7 @@ test('mã Python của bộ nền, người và góc máy đọc được cú ph
 test('truyện chiến tranh được thêm màu phim tài liệu khi mã hóa hình', () => {
   const svc = fs.readFileSync(path.join(root, 'src', 'life-service.cjs'), 'utf8');
   assert.match(svc, /WAR_LOOK/);
-  assert.match(svc, /timeline\.era\s*\?\s*\{\s*vf:\s*WAR_LOOK/);
+  assert.match(svc, /timeline\.era\s*\?\s*\{\s*vf:\s*\[Quality\.finishFilter\(Q\),\s*WAR_LOOK\]/);
   const { videoArgs } = require('../src/maphist-service.cjs');
   const withVf = videoArgs({ out: 'x.mp4', vf: 'eq=1' });
   assert.ok(withVf.includes('-vf') && withVf[withVf.indexOf('-vf') + 1] === 'eq=1');

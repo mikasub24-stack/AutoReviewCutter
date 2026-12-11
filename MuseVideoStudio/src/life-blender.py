@@ -1076,7 +1076,7 @@ def setup():
     s.world.node_tree.nodes.get('Background').inputs[0].default_value=(.32,.39,.48,1)
     s.world.node_tree.nodes.get('Background').inputs[1].default_value=.37
     s.display.shading.light='STUDIO';s.display.shading.color_type='MATERIAL';s.display.shading.background_type='WORLD';s.display.shading.show_shadows=True;s.display.shading.show_cavity=True;s.display.shading.cavity_type='BOTH';s.display.shading.show_specular_highlight=True
-    if hasattr(s,'eevee'):s.eevee.taa_render_samples=24
+    if hasattr(s,'eevee'):s.eevee.taa_render_samples=max(4,min(64,int(T.get('samples') or 24)))
     s.view_settings.view_transform='AgX' if T['engine']!='BLENDER_WORKBENCH' else 'Standard'
     if FIN and T['engine']!='BLENDER_WORKBENCH':
         for look in ('AgX - Medium High Contrast','Medium High Contrast'):

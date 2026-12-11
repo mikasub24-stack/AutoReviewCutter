@@ -63,10 +63,10 @@ function writeChunk(stream, chunk) {
   });
 }
 
-function videoArgs({ fps = FPS, out, threads = 0, crf = 20, preset = 'veryfast', inputThreads = 0, filterThreads = 0, lowMemory = false, vf = '' }) {
+function videoArgs({ fps = FPS, inFps = fps, out, threads = 0, crf = 20, preset = 'veryfast', inputThreads = 0, filterThreads = 0, lowMemory = false, vf = '' }) {
   return ['-hide_banner', '-loglevel', 'error', '-nostdin', '-y',
     ...(filterThreads ? ['-filter_threads', String(filterThreads)] : []),
-    '-f', 'image2pipe', '-framerate', String(fps), '-c:v', 'mjpeg',
+    '-f', 'image2pipe', '-framerate', String(inFps), '-c:v', 'mjpeg',
     ...(inputThreads ? ['-threads:v', String(inputThreads)] : []), '-i', 'pipe:0',
     '-an', ...(vf ? ['-vf', vf] : []), '-c:v', 'libx264', '-preset', preset, '-crf', String(crf), '-pix_fmt', 'yuv420p', '-r', String(fps), '-threads:v', String(threads),
     ...(lowMemory ? ['-tune', 'zerolatency'] : []), '-movflags', '+faststart', out];

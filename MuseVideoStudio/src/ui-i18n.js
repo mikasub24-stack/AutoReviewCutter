@@ -119,6 +119,10 @@ Không nhạc nền (chỉ có giọng đọc).|No background music (narration o
 Âm lượng nhạc|Music volume
 Số cửa sổ vẽ|Render windows
 Số luồng vẽ|Render threads
+Chất lượng vẽ|Render quality
+Đẹp nhất (chậm)|Best (slow)
+Cân bằng|Balanced
+Chỉ cho truyện chiến tranh (3D nặng). Nhanh: vẽ 720p, 12 khung/giây. Cân bằng: 720p, 15 khung/giây. Đẹp nhất: 1080p, 30 khung/giây (chậm hơn nhiều lần). Video xuất ra luôn là 1080p 30 khung/giây: phần vẽ nhỏ hơn được phóng lên và nội suy thêm khung.|War stories only (heavy 3D). Fast: draws 720p at 12 fps. Balanced: 720p at 15 fps. Best: 1080p at 30 fps (many times slower). The exported video is always 1080p at 30 fps: the smaller render is upscaled and extra frames are interpolated.
 Mỗi luồng là một tiến trình Blender dựng một nhóm cảnh cùng lúc (chỉ có tác dụng khi video đủ dài, từ khoảng 120 khung hình). Nhiều luồng hơn chỉ nhanh hơn khi CPU và RAM còn rảnh: mỗi luồng tốn khoảng 1–2 GB RAM khi có người thật. «Tự động» tự tính theo CPU và RAM đang rảnh.|Each thread is one Blender process rendering a group of scenes at the same time (only useful for longer videos, from about 120 frames). More threads are only faster while CPU and RAM are free: each thread needs about 1–2 GB of RAM with the realistic people. Automatic picks a number from the free CPU and RAM.
 Tự động|Auto
 Mỗi cửa sổ vẽ một đoạn video cùng lúc. Nhiều cửa sổ hơn chỉ nhanh hơn khi CPU và RAM còn rảnh (mỗi cửa sổ tốn thêm vài trăm MB RAM).|Each window renders a different part of the video at the same time. More windows only help when CPU and RAM are free (each window needs a few hundred MB more RAM).

@@ -317,6 +317,7 @@
       music: String(input.music || '').slice(0, 600),
       musicVolume: clamp(num(input.musicVolume, .18), 0, 1),
       workers: clamp(Math.round(num(input.workers, 0)), 0, 16),
+      quality: ['fast', 'balanced', 'best'].includes(String(input.quality || '')) ? String(input.quality) : 'balanced',
       style: STYLE_IDS.includes(String(input.style || '')) ? String(input.style) : 'flat',
       era: WAR_ERAS[String(input.era || '')] ? String(input.era) : '',
       warKind: WAR_KINDS.includes(String(input.warKind || '')) ? String(input.warKind) : '',

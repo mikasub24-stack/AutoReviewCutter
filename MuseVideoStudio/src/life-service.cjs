@@ -8,6 +8,7 @@ const { execFile } = require('node:child_process');
 const Plan = require('./life-plan.js');
 const Sfx = require('./maphist-sfx.cjs');
 const WarSound = require('./life-war-sound.cjs');
+const Quality = require('./life-quality.cjs');
 const { assetsDir } = require('./life-blender.cjs');
 const { checkTools } = require('./merge.cjs');
 // Màu phim tài liệu cho truyện chiến tranh: ngả ấm, bớt rực, đen hơi nhấc, hào quang nhẹ ở vùng sáng, tối góc, hạt phim mịn.
@@ -126,18 +127,20 @@ function createLifeService({ getSettings = () => ({}), voice = null, ensureAllow
       const timeline = Plan.compile(script, { durations: spoken.map(s => (s ? s.seconds : 0)), fps: FPS, style: config.style, envs });
       if (timeline.era) WarSound.assignWarFx(timeline);   // giờ bắn / giờ pháo nổ: bộ vẽ và tiếng động dùng chung để khớp nhau
       if (timeline.era && !music && config.musicVolume > 0) music = builtinWarMusic(timeline);   // không chọn file nhạc: dùng bản nhạc căng thẳng có sẵn (tự soạn, không bản quyền)
-      const frames = Math.ceil(timeline.total * FPS);
+      // Truyện chiến tranh (3D nặng): vẽ ít khung hơn / nhỏ hơn theo «Chất lượng vẽ», ffmpeg phóng + nội suy về 1080p 30 khung/giây
+      const Q = timeline.era && !film ? Quality.presetOf(config.quality) : Quality.PRESETS.best;
+      const frames = Math.ceil(timeline.total * Q.fps);
       // 3. Vẽ + mã hóa hình
       const silent = path.join(temp, 'hinh.mp4');
       Object.assign(state, { phase: 'render', done: 0, total: frames });
       say(`Đang vẽ khung hình 0/${frames}…`);
       const started = Date.now();
       let written = 0, windows = 0, restarts = 0;
-      await run(t.ffmpeg, videoArgs({ out: silent, ...(timeline.era ? { vf: WAR_LOOK } : {}), ...(config.style === 'clear' ? { crf:15, preset:'medium' } : {}), ...(film ? {threads:2,inputThreads:1,filterThreads:1,preset:'veryfast',crf:17} : {}) }), {
+      await run(t.ffmpeg, videoArgs({ out: silent, inFps: Q.fps, ...(timeline.era ? { vf: [Quality.finishFilter(Q), WAR_LOOK].filter(Boolean).join(',') } : {}), ...(config.style === 'clear' ? { crf:15, preset:'medium' } : {}), ...(film ? {threads:2,inputThreads:1,filterThreads:1,preset:'veryfast',crf:17} : {}) }), {
         signal,
         feed: async (stdin, inputSignal) => {
           await renderFrames({
-            timeline, dir: temp, fps: FPS, signal: inputSignal, workers: config.workers, onInfo: info => { windows = Number(info && info.workers) || 0; restarts = Number(info && info.restarts) || 0; if (restarts) say(`Một cửa sổ vẽ bị treo, đã mở lại với ${windows} cửa sổ (lần ${restarts})…`); },
+            timeline, dir: temp, fps: Q.fps, width: Q.w, height: Q.h, samples: Q.samples, signal: inputSignal, workers: config.workers, onInfo: info => { windows = Number(info && info.workers) || 0; restarts = Number(info && info.restarts) || 0; if (restarts) say(`Một cửa sổ vẽ bị treo, đã mở lại với ${windows} cửa sổ (lần ${restarts})…`); },
             onFrame: async buffer => {
               if (signal.aborted) return { stop: true };
               await writeChunk(stdin, Buffer.from(buffer));
