@@ -1242,6 +1242,8 @@ def render_all():
     for i,sc in enumerate(T['scenes']):
         if 'only' in T and i not in T['only']:continue   # chay song song: moi tien trinh Blender chi dung cac canh duoc giao (so khung van theo toan phim)
         M.clear()
+        if ENV_OK:env_reset()
+        if HUM_OK:hum_reset()
         FIN=sc['place'] in WAR_SETS
         S=setup()
         wk=weather_kind(T.get('weather','')) if FIN else ''
@@ -1371,7 +1373,7 @@ def render_all():
                 if ret[0] is None and povv:ret[0]=make_reticle(cam)
                 if ret[0] is not None:ret[0].hide_render=not povv
             fd=dt.dof.focus_distance if (FIN and dt.dof.use_dof) else 1.8
-            fU=1.;LU=lens/39.   # chữ luôn nằm gần máy quay hơn mọi vật (khoảng 1,8 m theo ống kính chuẩn) để không bị người che
+            fU=.085 if povv else 1.;LU=lens/39.   # qua ống ngắm: chữ đặt sát máy quay, trước vành đen   # chữ luôn nằm gần máy quay hơn mọi vật (khoảng 1,8 m theo ống kính chuẩn) để không bị người che
             q=next((q for q in sc.get('captions',[]) if q['t0']<=global_t<q['t1']),None)
             cap.hide_render=not bool(q);panel.hide_render=FIN or not bool(q)
             if q:

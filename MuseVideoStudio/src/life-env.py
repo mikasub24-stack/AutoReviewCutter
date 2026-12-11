@@ -14,6 +14,14 @@ PBR = {}
 PROTO = {}
 
 
+def env_reset():
+    """Sang cảnh mới (setup() xóa sạch dữ liệu Blender) thì mọi bộ nhớ đệm giữ tham chiếu cũ phải bỏ, nếu không sẽ lỗi «StructRNA ... has been removed»."""
+    for name in ('_IMG', 'PBR', 'PROTO', '_PINE', '_BAG', '_SMK'):
+        d = globals().get(name)
+        if isinstance(d, dict):
+            d.clear()
+
+
 def _load(path, cs='sRGB'):
     key = (str(path), cs)
     if key not in _IMG:

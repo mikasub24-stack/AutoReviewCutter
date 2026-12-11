@@ -495,6 +495,10 @@ def _tint_suit(mat, top, pants):
 _USED = {}
 
 
+def hum_reset():
+    _USED.clear()
+
+
 class HumanActor:
     def __init__(self, data, seed):
         seed = stable(seed, data['id'], data['role'])
