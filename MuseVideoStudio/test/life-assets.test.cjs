@@ -85,3 +85,14 @@ test('mỗi cảnh mới xóa bộ nhớ đệm của bộ nền và người (n
   const caches = [...env.matchAll(/^([A-Za-z_]+) = \{\}$/gm)].map(m => m[1]);
   for (const c of caches) assert.ok(env.includes(`'${c}'`) || c === 'HD' || c === 'SKY_FILE', `bộ nhớ đệm ${c} chưa được xóa khi sang cảnh mới`);
 });
+
+test('phụ đề phim tài liệu nằm sát đáy khung (không đè lên người), 1 / 2 / 3 dòng', () => {
+  const py = fs.readFileSync(path.join(__dirname, '..', 'src', 'life-blender.py'), 'utf8');
+  const m = py.match(/cy=\(-\.244 if len\(rows\)==1 else -\.228\) if not FIN else \(([^)]*)\)\[min\(len\(rows\),3\)-1\]/);
+  assert.ok(m, 'cy phụ đề cho cảnh chiến tranh');
+  const ys = m[1].split(',').map(Number);
+  // nửa chiều cao khung ở khoảng cách 1,8 m với ống kính 39 mm, khung 16:9 = 0,467 m: vị trí chữ tính theo % chiều cao từ trên xuống
+  const pct = ys.map(y => 50 + (-y / .934) * 100);
+  assert.ok(pct.every(p => p >= 84 && p <= 91), 'tâm chữ ở 84–91% chiều cao: ' + pct);
+  assert.ok(ys[0] < ys[1] && ys[1] < ys[2], 'nhiều dòng thì tâm dịch lên để dòng cuối không tràn đáy');
+});

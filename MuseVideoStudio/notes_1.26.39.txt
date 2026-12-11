@@ -1,0 +1,4 @@
+Muse Video Studio 1.26.39 · Windows
+
+- Phụ đề truyện chiến tranh hạ xuống sát đáy khung hình (khoảng 90% chiều cao), không còn đè lên người; 2 và 3 dòng thì dịch lên vừa đủ để dòng cuối không tràn đáy.
+- Gồm toàn bộ bản 1.26.38 (tiếng súng / pháo, nhạc nền gay cấn có sẵn, màu áo và cờ thật theo nước, ô Số luồng vẽ).

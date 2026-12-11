@@ -1428,7 +1428,7 @@ def render_all():
             cap.hide_render=not bool(q);panel.hide_render=FIN or not bool(q)
             if q:
                 txt=wrap(q['text']);cap.data.body=txt
-                rows=txt.splitlines();cy=-.244 if len(rows)==1 else -.228
+                rows=txt.splitlines();cy=(-.244 if len(rows)==1 else -.228) if not FIN else (-.372,-.346,-.322)[min(len(rows),3)-1]   # phim tài liệu: phụ đề nằm sát đáy khung (~90% chiều cao), không đè lên người
                 panel.scale.x=min(.80,max(.09,.022*max(map(len,rows))))*fU
                 panel.scale.y=.038*len(rows)*fU;cap.scale=(fU,fU,fU)
                 cap.location=(0,cy*fU*LU,-1.8*fU*LU);panel.location=(0,cy*fU*LU,-1.805*fU*LU)
