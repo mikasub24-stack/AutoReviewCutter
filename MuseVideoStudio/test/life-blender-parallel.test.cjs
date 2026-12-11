@@ -118,7 +118,7 @@ test('the scene filter is in the Blender script and keeps indices (shots use the
 });
 
 test('cảnh 3D nặng (chiến tranh): tự động tối đa 2 cửa sổ vẽ để không tràn bộ nhớ card đồ họa; chọn tay thì giữ nguyên', () => {
-  const ranges = frameRanges(timeline(8), 8);
+  const ranges = frameRanges(timeline(8), 20);   // 12 giây × 20 khung = 240 khung (đủ dài để chia cửa sổ)
   assert.equal(pickWorkers(0, ranges, { cpus: 16, freeGb: 64, heavy: true }), 2);
   assert.equal(pickWorkers(0, ranges, { cpus: 16, freeGb: 64 }), 4);
   assert.equal(pickWorkers(0, ranges, { cpus: 2, freeGb: 64, heavy: true }), 1);
