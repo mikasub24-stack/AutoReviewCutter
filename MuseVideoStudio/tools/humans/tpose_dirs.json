@@ -1,0 +1,72 @@
+{
+ "mixamorig:LeftShoulder": [
+  0.9656,
+  0.08669,
+  -0.24514
+ ],
+ "mixamorig:LeftArm": [
+  1.0,
+  -0.0,
+  0.0
+ ],
+ "mixamorig:LeftForeArm": [
+  1.0,
+  -0.0,
+  0.0
+ ],
+ "mixamorig:LeftHand": [
+  1.0,
+  -0.0,
+  0.0
+ ],
+ "mixamorig:LeftUpLeg": [
+  -3e-05,
+  -0.1301,
+  -0.9915
+ ],
+ "mixamorig:LeftLeg": [
+  3e-05,
+  0.21832,
+  -0.97588
+ ],
+ "mixamorig:LeftFoot": [
+  0.0659,
+  -0.76133,
+  -0.64501
+ ],
+ "mixamorig:RightShoulder": [
+  -0.9656,
+  0.08669,
+  -0.24514
+ ],
+ "mixamorig:RightArm": [
+  -1.0,
+  -0.0,
+  0.0
+ ],
+ "mixamorig:RightForeArm": [
+  -1.0,
+  0.0,
+  0.0
+ ],
+ "mixamorig:RightHand": [
+  -1.0,
+  0.0,
+  0.0
+ ],
+ "mixamorig:RightUpLeg": [
+  2e-05,
+  -0.1301,
+  -0.9915
+ ],
+ "mixamorig:RightLeg": [
+  -3e-05,
+  0.21832,
+  -0.97588
+ ],
+ "mixamorig:RightFoot": [
+  -0.0659,
+  -0.76133,
+  -0.64501
+ ]
+}

@@ -464,8 +464,20 @@ def war_gear(garment,role,side,era):
         piece(rounded(.17,-.01,.14,.14,.07,.16,'EDE6D8',.018))
         line_detail('Satchel strap',[(-.12,-.12,.46),(0,-.128,.30),(.15,-.05,.20)],.010,'B9B09A',garment)
 
+ENV_OK=False
+try:   # bối cảnh «Chiến tranh» chân thực (địa hình, trời HDRI, vật liệu ảnh thật); thiếu tài nguyên thì dùng bối cảnh khối cũ bên dưới
+    exec(compile((Path(__file__).resolve().parent/'life-env.py').read_text(encoding='utf-8'),'life-env.py','exec'),globals())
+    ENV_OK=bool(HAVE_ENV)
+except Exception as _e:
+    print('ENV_OFF',_e,flush=True)
+
 def set_scene(k,tod,seed):
     wall,floor,accent=SETS[k]; rng=random.Random(seed)
+    if ENV_OK and k in WAR_OUT:
+        try:
+            if war_env(k,tod,rng):return
+        except Exception as _e:
+            import traceback;print('ENV_FAIL',k,_e,traceback.format_exc().splitlines()[-4:],flush=True)
     box(0,0,-.105,44,35,.20,floor,'ground' if k in OUT else 'floor')
     if k=='warroom':return war_indoor(tod)
     if k in WAR_OUT:return war_set(k,tod,rng)
@@ -1099,8 +1111,13 @@ def render_all():
             S.world.node_tree.nodes.get('Background').inputs[0].default_value=(*world_col,1)
             if FIN:
                 haze={'morning':(.93,.82,.70),'day':(.70,.83,.93),'evening':(.98,.62,.40),'night':(.16,.20,.34)}[sc['tod']]
-                sky(tuple(c*.72 for c in world_col),haze,1.0 if sc['tod']!='night' else .6)
-                sun(sc['tod'])
+                if ENV_OK and p in WAR_OUT:
+                    try:env_sky(sc['tod'],overcast=bool(T.get('overcast')))
+                    except Exception as _e:
+                        print('ENV_SKY_FAIL',_e,flush=True);sky(tuple(c*.72 for c in world_col),haze,1.0 if sc['tod']!='night' else .6);sun(sc['tod'])
+                else:
+                    sky(tuple(c*.72 for c in world_col),haze,1.0 if sc['tod']!='night' else .6)
+                    sun(sc['tod'])
         a=[Actor(row,T['visualSeed']) for row in sc['actors']]
         fx=WarFX(sc['fx'],stable(T['visualSeed'],p,'fx',i),sc['t1']-sc['t0']) if FIN and sc.get('fx') in ('gunfire','shelling','smoke') else None
         slots=locate(sc)
