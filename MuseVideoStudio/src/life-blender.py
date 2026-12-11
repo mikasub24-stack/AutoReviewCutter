@@ -1441,14 +1441,7 @@ def render_all():
                 card_apply(card,ca,fU,LU)
             if wx:weather_apply(wx,global_t,min(3.5,max(1.2,.8*fd)) if (dt.dof.use_dof) else 1.5,LU)
 
-        _GPU_SHOWN=[False]
         def wrote(scene):
-            if not _GPU_SHOWN[0]:   # cho app biết Blender thật sự đang dùng card đồ họa nào (hiện cạnh tốc độ vẽ)
-                _GPU_SHOWN[0]=True
-                try:
-                    import gpu
-                    print('MUSE_GPU '+' | '.join(str(x) for x in (gpu.platform.vendor_get(),gpu.platform.renderer_get(),gpu.platform.version_get())),flush=True)
-                except Exception as e:print('MUSE_GPU không đọc được ('+str(e)[:60]+')',flush=True)
             n=scene.frame_current
             fname=Path(scene.render.frame_path(frame=n))
             expected=dst/('%07d.jpg'%n)

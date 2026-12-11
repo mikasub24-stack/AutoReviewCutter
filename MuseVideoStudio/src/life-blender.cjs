@@ -123,8 +123,6 @@ function createBlenderFrames(getSettings, {width, height, engine='BLENDER_EEVEE_
         const lines=createInterface({input:child.stdout});
         for await(const line of lines){
           if(line==='MUSE_DONE'){complete=true;continue;}
-          const gpuLine=/^MUSE_GPU (.+)$/.exec(line);
-          if(gpuLine){onInfo?.({gpu:gpuLine[1]});continue;}
           const hit=/^MUSE_FRAME (\d+)$/.exec(line);
           if(!hit){note(line);continue;}
           arm();

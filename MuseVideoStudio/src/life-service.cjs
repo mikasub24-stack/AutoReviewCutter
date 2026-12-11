@@ -135,12 +135,12 @@ function createLifeService({ getSettings = () => ({}), voice = null, ensureAllow
       Object.assign(state, { phase: 'render', done: 0, total: frames });
       say(`Đang vẽ khung hình 0/${frames}…`);
       const started = Date.now();
-      let written = 0, windows = 0, restarts = 0, gpuName = '';
+      let written = 0, windows = 0, restarts = 0;
       await run(t.ffmpeg, videoArgs({ out: silent, inFps: Q.fps, ...(timeline.era ? { vf: [Quality.finishFilter(Q), WAR_LOOK].filter(Boolean).join(',') } : {}), ...(config.style === 'clear' ? { crf:15, preset:'medium' } : {}), ...(film ? {threads:2,inputThreads:1,filterThreads:1,preset:'veryfast',crf:17} : {}) }), {
         signal,
         feed: async (stdin, inputSignal) => {
           await renderFrames({
-            timeline, dir: temp, fps: Q.fps, width: Q.w, height: Q.h, samples: Q.samples, signal: inputSignal, workers: config.workers, onInfo: info => { if (info && info.gpu) { gpuName = String(info.gpu).slice(0, 140); return; } windows = Number(info && info.workers) || 0; restarts = Number(info && info.restarts) || 0; if (restarts) say(`Một cửa sổ vẽ bị treo, đã mở lại với ${windows} cửa sổ (lần ${restarts})…`); },
+            timeline, dir: temp, fps: Q.fps, width: Q.w, height: Q.h, samples: Q.samples, signal: inputSignal, workers: config.workers, onInfo: info => { windows = Number(info && info.workers) || 0; restarts = Number(info && info.restarts) || 0; if (restarts) say(`Một cửa sổ vẽ bị treo, đã mở lại với ${windows} cửa sổ (lần ${restarts})…`); },
             onFrame: async buffer => {
               if (signal.aborted) return { stop: true };
               await writeChunk(stdin, Buffer.from(buffer));
@@ -153,7 +153,7 @@ function createLifeService({ getSettings = () => ({}), voice = null, ensureAllow
                   await fs.writeFile(file, Buffer.from(buffer));
                   Object.assign(extra, { preview: file, previewAt: Date.now() });
                 } catch { /* không có xem trước thì thôi */ }
-                say(`Đang vẽ khung hình ${written}/${frames} · ${speed.toFixed(speed < 1 ? 2 : 1)} khung/giây${windows > 1 ? ` (${windows} cửa sổ vẽ song song${restarts ? `, đã tự mở lại ${restarts} lần` : ''})` : ''} · còn khoảng ${left >= 60 ? Math.round(left / 60) + ' phút' : left + ' giây'}${gpuName ? ` · Blender đang dùng: ${gpuName}` : ''}`, extra);
+                say(`Đang vẽ khung hình ${written}/${frames} · ${speed.toFixed(speed < 1 ? 2 : 1)} khung/giây${windows > 1 ? ` (${windows} cửa sổ vẽ song song${restarts ? `, đã tự mở lại ${restarts} lần` : ''})` : ''} · còn khoảng ${left >= 60 ? Math.round(left / 60) + ' phút' : left + ' giây'}`, extra);
               }
               return { stop: false };
             }

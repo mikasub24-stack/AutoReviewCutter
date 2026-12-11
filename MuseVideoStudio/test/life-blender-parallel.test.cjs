@@ -15,7 +15,6 @@ const T=JSON.parse(fs.readFileSync(spec,'utf8'));
 const fps=T.fps,last=T.scenes.length-1;
 (async()=>{
   let ran=0;
-  if(process.env.FAKE_GPU) console.log('MUSE_GPU '+process.env.FAKE_GPU);
   for(let i=0;i<T.scenes.length;i++){
     if('only' in T && !T.only.includes(i)) continue;
     const sc=T.scenes[i];
@@ -116,16 +115,4 @@ test('the scene filter is in the Blender script and keeps indices (shots use the
   const py = await fs.readFile(path.join(__dirname, '../src/life-blender.py'), 'utf8');
   assert.match(py, /if 'only' in T and i not in T\['only'\]:continue/);
   assert.ok(py.indexOf("if 'only' in T") < py.indexOf('M.clear()'));
-});
-
-test('the GPU line printed by Blender reaches onInfo and never counts as a frame or a window', async t => {
-  const { work, launch } = await setup(t);
-  process.env.FAKE_GPU = 'NVIDIA | NVIDIA GeForce RTX 3060/PCIe/SSE2 | 4.5.0 NVIDIA 560.94';
-  t.after(() => { delete process.env.FAKE_GPU; });
-  const run = createBlenderFrames(() => ({}), { resolveBlender: () => 'fake', launch, cpus: 4, freeGb: 16 });
-  const info = [], got = [];
-  await run({ timeline: timeline(4), fps: 8, dir: work, workers: 2, onInfo: i => info.push(i), onFrame: async b => { got.push(b.readUInt32BE(2)); } });
-  assert.equal(got.length, Math.ceil(4 * 1.5 * 8));
-  assert.ok(info.some(i => i.gpu && /RTX 3060/.test(i.gpu)), JSON.stringify(info));
-  assert.ok(info.some(i => i.workers >= 1), 'vẫn báo số cửa sổ vẽ');
 });
