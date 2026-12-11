@@ -503,6 +503,8 @@ _USED = {}
 
 def hum_reset():
     _USED.clear()
+    if globals().get('GEAR_OK'):
+        gear_reset()
 
 
 class HumanActor:
@@ -517,6 +519,7 @@ class HumanActor:
         self.war = True
         self.side = 'b' if data.get('side') == 'b' else 'a'
         self.sz = 1.
+        self.wd = 1.   # độ to ngang: người gầy, người vạm vỡ (chiều cao đã khác nhau theo mười thân người)
         used = _USED.setdefault(id(S), [])
         order = [c for c in HUM_IDS if c not in used] or HUM_IDS
         cid = order[seed % len(order)]
@@ -538,11 +541,45 @@ class HumanActor:
         helmet = {'ancient': 'helmet_ancient', 'medieval': 'helmet_medieval'}.get(era, 'helmet_ww2')
         if era in ('ancient', 'fiction') and self.side == 'b':
             helmet = 'helmet_ancient'
-        top, pants = side_col(self.side, 0), side_col(self.side, 1)
-        bare = self.role == 'officer' and era in ('ww2', 'vietnam')
+        # trang bị theo nước / thời kỳ / vai (life-gear.py): mũ, thắt lưng, ba lô, súng riêng từng người, màu áo lệch nhẹ, màu da, dáng người
+        kit = None
+        g_rng = random.Random(seed ^ 0x5EED5)
+        nat = SIDES[0 if self.side == 'a' else 1].get('id') if (len(SIDES) == 2 and ERA in ('ww2', 'vietnam')) else None
+        if GEAR_OK and ERA in ('ww2', 'vietnam'):
+            try:
+                kit = make_kit(nat, ERA, self.role, g_rng, str(T.get('weather') or ''))
+            except Exception as _e:
+                print('KIT_FAIL', _e, flush=True)
+                kit = None
+        elif GEAR_OK and ERA in ('ancient', 'fiction'):
+            try:
+                _sd = SIDES[0 if self.side == 'a' else 1] if len(SIDES) == 2 else {}
+                kit = make_kit_ancient(_sd.get('name') or _sd.get('id') or '', 0 if self.side == 'a' else 1, self.role, g_rng, int(T.get('visualSeed') or 0) & 0xFFFF)
+            except Exception as _e:
+                print('KIT_FAIL', _e, flush=True)
+                kit = None
+        self.kit = kit
+        if kit:
+            self.wd = {'officer': .98, 'medic': .95}.get(self.role, 1.) * g_rng.uniform(.92, 1.10)
+        if kit:
+            if kit.get('ancient'):
+                helmet = 'none'
+            elif kit['head'] == 'm1':      # mũ M1 dùng mẫu có sẵn (có lưới ngụy trang thật); các mũ khác dựng riêng
+                kit['head'] = 'm1_asset'
+                helmet = 'helmet_ww2'
+            else:
+                helmet = 'none'
+        c0, c1, c2 = (side_col(self.side, i_) for i_ in (0, 1, 2))
+        top, pants = (jitter(c0 if (not kit or g_rng.random() < .6) else c2, g_rng, .06), jitter(c1, g_rng, .06)) if kit else (c0, c1)
+        bare = bool(not kit and self.role == 'officer' and era in ('ww2', 'vietnam'))
         drop_mats = []
+        hairs = []
+        capped = False
+        body_obj = None
         for o in list(objs):
             part = o.get('muse_part', '')
+            if part == 'body':
+                body_obj = o
             if part.startswith('helmet'):
                 if (part != helmet) or bare:   # bỏ hẳn mũ không dùng để đỡ tốn RAM
                     me_ = o.data
@@ -551,13 +588,46 @@ class HumanActor:
                     if me_.users == 0:
                         bpy.data.meshes.remove(me_)
                     continue
+                if kit and GEAR_OK and part == 'helmet_ww2':
+                    try:
+                        helmet_tint(o, jitter(kit['head_col'] or '6A6C47', g_rng, .08))
+                    except Exception as _e:
+                        print('HELMET_TINT_FAIL', _e, flush=True)
+                o.hide_render = False   # file .blend để mũ ẩn sẵn: mũ được chọn phải hiện ra
+                o.hide_viewport = False
+                capped = True
+                for md in o.modifiers:
+                    if md.type == 'SUBSURF':   # mũ đã đủ mịn (34 nghìn đỉnh): chia thêm thì tốn bộ nhớ gấp nhiều lần
+                        md.levels = 0
+                        md.render_levels = 0
+            if part == 'hair' and not bare:
+                hairs.append(o)
             if o.type == 'MESH':
                 for sl in o.material_slots:
                     if sl.material and sl.material.use_nodes:
                         if part == 'uniform':
                             _tint_suit(sl.material, top, pants)
                         elif part == 'boots':
-                            _tint_node(sl.material, '4A3A2C')
+                            _tint_node(sl.material, jitter('4A3A2C', g_rng, .12) if kit else '4A3A2C')
+        if capped or (kit and kit['head'] not in ('m1_asset', 'bare')):   # tóc xuyên qua mũ nên giấu đi khi có mũ
+            for h_ in hairs:
+                h_.hide_render = True
+        if GEAR_OK and data.get('skin'):
+            try:
+                skin_tint([body_obj], str(data.get('skin')))
+            except Exception as _e:
+                print('SKIN_FAIL', _e, flush=True)
+        fit = head_fit(body_obj) if (kit and body_obj is not None) else (0., 0.)
+        self.gear = []
+        if kit and GEAR_OK:
+            try:
+                kk = rig.data.bones['mixamorig:Hips'].head_local.z / .941
+                if kit.get('ancient'):
+                    self.gear = ancient_attach(rig, kit, g_rng, kk, fit, tunic=side_col(self.side, 0), trim=side_col(self.side, 2))
+                else:
+                    self.gear = gear_attach(rig, kit, g_rng, kk, fit)
+            except Exception as _e:
+                print('GEAR_FAIL', _e, flush=True)
         drop_imgs = []
         for mt in drop_mats:
             if mt.users == 0:
@@ -572,8 +642,27 @@ class HumanActor:
         self.hd = type('HD', (), {'location': Vector((0, 0, eye))})()
         self.props = {}
         self.flash = None
-        self.rifle = build_rifle()
-        self.spear = build_spear() if era in ('ancient', 'medieval', 'fiction') or True else None
+        self.rifle = None
+        if kit and GEAR_OK:
+            try:
+                if kit.get('ancient'):
+                    self.rifle = build_arm(kit['arm'], g_rng, side_col(self.side, 0))
+                else:
+                    self.rifle = build_gun(kit['gun'], g_rng)
+            except Exception as _e:
+                print('GUN_FAIL', kit.get('gun'), _e, flush=True)
+        if self.rifle is None:
+            self.rifle = build_rifle()
+        mz = float(self.rifle.get('muzzle', .86)) + .04
+        self.spear = None
+        if kit and kit.get('ancient') and GEAR_OK:
+            try:
+                self.spear = build_arm(kit['arm'] if kit['arm'] in ('spear', 'pike', 'halberd', 'staff') else 'spear', g_rng, side_col(self.side, 0), pole=True)
+            except Exception as _e:
+                print('POLE_FAIL', _e, flush=True)
+        if self.spear is None:
+            self.spear = build_spear()
+        self.ancient = bool(kit and kit.get('ancient'))
         self.flag = build_flag(side_col(self.side, 0), self.side)
         self.letter = build_letter()
         for o in (self.rifle, self.spear, self.flag, self.letter):
@@ -583,10 +672,10 @@ class HumanActor:
             for c in o.children:
                 c.hide_render = True
         rg = self.rifle
-        f1 = glow((0, .90, .004), (.05, .15, .05), 'FFC76B', 60.)
-        f2 = glow((0, 1.03, .004), (.02, .24, .02), 'FFF1C4', 90.)
-        lamp = point_light('muzzle ' + self.id, (0, .95, .004), 0., (1, .72, .38), .12)
-        puffs = [ball((0, .9, .004), (.04, .04, .04), '8C8984') for _ in range(3)]
+        f1 = glow((0, mz, .004), (.05, .15, .05), 'FFC76B', 60.)
+        f2 = glow((0, mz + .13, .004), (.02, .24, .02), 'FFF1C4', 90.)
+        lamp = point_light('muzzle ' + self.id, (0, mz + .05, .004), 0., (1, .72, .38), .12)
+        puffs = [ball((0, mz, .004), (.04, .04, .04), '8C8984') for _ in range(3)]
         for pf in puffs:
             pf.data.materials.clear()
             pf.data.materials.append(smoke_mat('4A4640', 'A7A29A') if 'smoke_mat' in globals() else bpy.data.materials.new('puff'))
@@ -597,6 +686,7 @@ class HumanActor:
         for o in (f1, f2, *puffs):
             o.hide_render = True
         self.flash = (f1, f2, lamp, puffs)
+        self.mz = mz
         self.applied = None
         self.from_ = None
         self.key_i = -1
@@ -640,7 +730,7 @@ class HumanActor:
             px, py = xy
         sit = (pose.startswith('sit') or pose in ('offer_seated', 'hold_menu')) and slots[k['at']][2]
         self.o.location = (px, py, 0.)
-        self.o.scale = (1., 1., 1.)
+        self.o.scale = (self.wd, self.wd, 1.)
         target = other.get(k.get('look'))
         if not target:
             target = (px + .38 * (1 if px < 0 else -1), py - 1.8)
@@ -701,6 +791,7 @@ class HumanActor:
         # vị trí mắt và hướng nhìn thật (cho góc máy qua ống ngắm / qua vai)
         hh = self.rig.matrix_basis @ (H['mixamorig:Head'] + Vector((0, -.085, .095)))
         cy_, sy_ = math.cos(yaw), math.sin(yaw)
+        hh = Vector((hh.x * self.wd, hh.y * self.wd, hh.z))
         self.eye_w = Vector((px + cy_ * hh.x - sy_ * hh.y, py + sy_ * hh.x + cy_ * hh.y, hh.z))
         self.face = Vector((math.sin(yaw), -math.cos(yaw), 0.))
         self.pose_now = pose
@@ -738,16 +829,16 @@ class HumanActor:
                 c_.hide_render = False
         if self.flash:
             f1, f2, lamp, puffs = self.flash
-            on = pose == 'fire_rifle' and flash_on and show is self.rifle
+            on = pose == 'fire_rifle' and flash_on and show is self.rifle and not self.ancient
             f1.hide_render = f2.hide_render = not on
             lamp.data.energy = 260. if on else 0.
             for n, o in enumerate(puffs):
                 a = ages[-1 - n] if pose == 'fire_rifle' and n < len(ages) else None
-                if a is None or show is not self.rifle:
+                if a is None or show is not self.rifle or self.ancient:
                     o.hide_render = True
                     continue
                 r = (.03 + .17 * a) * (1. if a < .7 else max(0., (1. - a) / .3))
                 o.hide_render = r < .01
                 o.scale = (r, r, r)
-                o.location = (0, .9 + .05 * a, .004 + .75 * a)
+                o.location = (0, self.mz + .05 * a, .004 + .75 * a)
         return px, py

@@ -53,14 +53,14 @@ test('Blender được chép đủ ba tệp Python và nhận đường dẫn t�
   const timeline = { W: 160, H: 90, total: 1, fps: 1, scenes: [{ t0: 0, t1: 1, place: 'trench', tod: 'day', actors: [] }], visualSeed: 1 };
   await make({ timeline, fps: 1, dir, onFrame: async () => ({}), onInfo() {} }).catch(() => {});
   assert.ok(seen.files, 'Blender không được chạy');
-  for (const f of ['life-blender.py', 'life-env.py', 'life-human.py']) assert.ok(seen.files.includes(f), `thiếu ${f}`);
+  for (const f of ['life-blender.py', 'life-env.py', 'life-human.py', 'life-gear.py', 'life-world.py', 'life-vehicles.py']) assert.ok(seen.files.includes(f), `thiếu ${f}`);
   assert.ok(seen.T.assets && fs.existsSync(path.join(seen.T.assets, 'humans', 'clips.json')), 'đường dẫn tài nguyên sai');
   await fsp.rm(dir, { recursive: true, force: true });
 });
 
 test('mã Python của bộ nền, người và góc máy đọc được cú pháp', () => {
   const { spawnSync } = require('node:child_process');
-  for (const f of ['life-blender.py', 'life-env.py', 'life-human.py']) {
+  for (const f of ['life-blender.py', 'life-env.py', 'life-human.py', 'life-gear.py', 'life-world.py', 'life-vehicles.py']) {
     const r = spawnSync('python3', ['-c', `import ast,sys;ast.parse(open(sys.argv[1],encoding='utf-8').read())`, path.join(root, 'src', f)]);
     assert.equal(r.status, 0, `${f}: ${r.stderr}`);
   }
@@ -69,7 +69,7 @@ test('mã Python của bộ nền, người và góc máy đọc được cú ph
 test('truyện chiến tranh được thêm màu phim tài liệu khi mã hóa hình', () => {
   const svc = fs.readFileSync(path.join(root, 'src', 'life-service.cjs'), 'utf8');
   assert.match(svc, /WAR_LOOK/);
-  assert.match(svc, /timeline\.era\s*\?\s*\{\s*vf:\s*\[Quality\.finishFilter\(Q\),\s*WAR_LOOK\]/);
+  assert.match(svc, /timeline\.era\s*\?\s*\{\s*vf:\s*\[Quality\.finishFilter\(Q\),\s*WAR_LOOK(,\s*subFilter)?\]/);
   const { videoArgs } = require('../src/maphist-service.cjs');
   const withVf = videoArgs({ out: 'x.mp4', vf: 'eq=1' });
   assert.ok(withVf.includes('-vf') && withVf[withVf.indexOf('-vf') + 1] === 'eq=1');
@@ -88,7 +88,7 @@ test('mỗi cảnh mới xóa bộ nhớ đệm của bộ nền và người (n
 
 test('phụ đề phim tài liệu nằm sát đáy khung (không đè lên người), 1 / 2 / 3 dòng', () => {
   const py = fs.readFileSync(path.join(__dirname, '..', 'src', 'life-blender.py'), 'utf8');
-  const m = py.match(/cy=\(-\.244 if len\(rows\)==1 else -\.228\) if not FIN else \(([^)]*)\)\[min\(len\(rows\),3\)-1\]/);
+  const m = py.match(/cy=\(-\.244 if len\(rows\)==1 else -\.228\) if not FIN else \(sub_cy\(len\(rows\)\) if SUB else \(([^)]*)\)\[min\(len\(rows\),3\)-1\]\)/);
   assert.ok(m, 'cy phụ đề cho cảnh chiến tranh');
   const ys = m[1].split(',').map(Number);
   // nửa chiều cao khung ở khoảng cách 1,8 m với ống kính 39 mm, khung 16:9 = 0,467 m: vị trí chữ tính theo % chiều cao từ trên xuống

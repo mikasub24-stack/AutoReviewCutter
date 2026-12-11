@@ -545,3 +545,7 @@ nav #navTasksCount.hasOpen { background: #e8a24a; color: #2b1a05; }
 /* Life preview is a Blender still, not a Canvas surface. */
 #lifePreview { width: min(100%, 760px); height: auto; aspect-ratio: 16 / 9; object-fit: contain; background: #10151f; display: block; }
 #lifePreview:not([src]) { display: none; }
+
+.mapVol output { min-width: 34px; font-variant-numeric: tabular-nums; color: #d6e2f5; }
+.subPreview { position: relative; flex: 0 0 auto; width: 100%; max-width: 360px; aspect-ratio: 16 / 9; border-radius: 8px; overflow: hidden; background: linear-gradient(180deg, #7d7260 0%, #5a5044 55%, #3b352d 100%); }
+.subPreview span { position: absolute; left: 6%; right: 6%; text-align: center; color: #fff; line-height: 1.15; text-shadow: 0 0 3px #000, 0 0 3px #000, 1px 1px 2px #000; }

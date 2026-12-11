@@ -11,6 +11,23 @@ ASSETS = Path(T['assets']) if T.get('assets') else HERE.parent / 'assets'   # ap
 R = math.radians
 V = Vector
 M = {}
+SUB = T.get('sub') or {}   # phụ đề 3D do người dùng chọn: {font, file, size, pos}; trống = như các bản trước
+SUB_K = max(.5, min(2., float(SUB.get('size') or 1.)))
+SUB_W = max(18, round(52 / SUB_K))   # số ký tự mỗi hàng: chữ to thì ít ký tự hơn
+
+def sub_cy(nrows):
+    """Tâm khối phụ đề trong không gian máy quay: dòng cuối ở pos (tỉ lệ chiều cao từ trên xuống), khối mọc lên phía trên. Khớp life-subtitle.js centreY."""
+    pos = max(.5, min(.95, float(SUB.get('pos') or .898)))
+    return (.5 - pos) * .9346 + (max(1, min(3, nrows)) - 1) * .025 * SUB_K
+
+def sub_font():
+    f = SUB.get('file')
+    if not f:
+        return None
+    try:
+        return bpy.data.fonts.load(str(f))
+    except Exception:
+        return None
 
 def stable(*parts):
     return int.from_bytes(hashlib.sha256(repr(parts).encode()).digest()[:8], 'little')
@@ -158,14 +175,17 @@ def window(x,y,z,p,tod):
     box(x,y-.125,z,1.92,.06,.045,IVORY)
 
 # ---------------------------------------------------------------- «Chiến tranh»: bối cảnh và trang phục (hoạt hình cách điệu, không máu me)
-WAR_OUT={'battlefield','trench','ruins','fortress','warcamp','jungle'}
-WAR_SETS={'battlefield','trench','ruins','fortress','warcamp','jungle','warroom'}
-ROUGH_SEAT={'battlefield','trench','ruins','fortress','warcamp','jungle'}
+NEW_WAR_PLACES={'sea','sky','airfield','hamlet','mountain','landing','desert','snow','river'}
+WAR_OUT={'battlefield','trench','ruins','fortress','warcamp','jungle'}|NEW_WAR_PLACES
+WAR_SETS={'battlefield','trench','ruins','fortress','warcamp','jungle','warroom'}|NEW_WAR_PLACES
+ROUGH_SEAT={'battlefield','trench','ruins','fortress','warcamp','jungle'}|NEW_WAR_PLACES
 SETS.update({
 'battlefield':('B6C4CE','8D9863','5B4A3C'), 'trench':('B6C4CE','7B6649','5A4630'),
 'ruins':('B6C4CE','8A8479','6B5B50'), 'fortress':('B6C4CE','9A9588','6B6F78'),
 'warcamp':('B6C4CE','88784F','7C6B45'), 'jungle':('B6C4CE','4E6B3C','3F5A33'),
 'warroom':('CDBF9F','6B5640','7A4B3A'),
+'sea':('B6C4CE','5A6670','4A545C'), 'sky':('B6C4CE','6A7078','4A5058'), 'airfield':('B6C4CE','8A8A7C','6A6A5C'), 'hamlet':('B6C4CE','8A7E62','6B5B3A'),
+'mountain':('B6C4CE','7A7468','5A5448'), 'landing':('B6C4CE','C8B88A','8A7A5A'), 'desert':('B6C4CE','C8AE78','9A8458'), 'snow':('B6C4CE','D8DCE2','9AA0A8'), 'river':('B6C4CE','5A7A5C','3F5A3A'),
 })
 OUT|=WAR_OUT
 ERA=T.get('era','')
@@ -520,12 +540,31 @@ try:   # bối cảnh «Chiến tranh» chân thực (địa hình, trời HDRI,
     ENV_OK=bool(HAVE_ENV)
 except Exception as _e:
     print('ENV_OFF',_e,flush=True)
+WORLD_OK=False
+if ENV_OK:
+    try:   # cây thật, lều, công sự, pháo đài, xe, máy bay, tàu thuyền (ghi đè các hàm cùng tên của life-env.py); lỗi thì giữ bản cũ
+        exec(compile((HERE/'life-world.py').read_text(encoding='utf-8'),'life-world.py','exec'),globals())
+        WORLD_OK=bool(HAVE_WORLD)
+        try:
+            exec(compile((HERE/'life-vehicles.py').read_text(encoding='utf-8'),'life-vehicles.py','exec'),globals())
+        except Exception as _e:
+            print('VEHICLES_OFF',_e,flush=True)
+            def vehicle(*a,**k):return None
+    except Exception as _e:
+        print('WORLD_OFF',_e,flush=True)
 HUM_OK=False
 try:
     exec(compile((HERE/'life-human.py').read_text(encoding='utf-8'),'life-human.py','exec'),globals())
     HUM_OK=bool(HAVE_HUM)
 except Exception as _e:
     print('HUM_OFF',_e,flush=True)
+GEAR_OK=False
+if HUM_OK:
+    try:   # bộ trang bị lính: mũ, súng, ba lô, thắt lưng, màu da; thiếu hoặc lỗi thì life-human.py tự dùng một kiểu súng, không phụ kiện
+        exec(compile((HERE/'life-gear.py').read_text(encoding='utf-8'),'life-gear.py','exec'),globals())
+        GEAR_OK=True
+    except Exception as _e:
+        print('GEAR_OFF',_e,flush=True)
 
 def set_scene(k,tod,seed):
     wall,floor,accent=SETS[k]; rng=random.Random(seed)
@@ -536,7 +575,7 @@ def set_scene(k,tod,seed):
             import traceback;print('ENV_FAIL',k,_e,traceback.format_exc().splitlines()[-4:],flush=True)
     box(0,0,-.105,44,35,.20,floor,'ground' if k in OUT else 'floor')
     if k=='warroom':return war_indoor(tod)
-    if k in WAR_OUT:return war_set(k,tod,rng)
+    if k in WAR_OUT:return war_set(k if k not in NEW_WAR_PLACES else {'sea':'battlefield','sky':'battlefield','airfield':'warcamp','hamlet':'ruins','mountain':'battlefield','landing':'battlefield','desert':'battlefield','snow':'battlefield','river':'jungle'}[k],tod,rng)
     if k in OUT:
         if k!='market':
             box(0,1.7,-.005,19,2.0,.022,'CBBA93' if k!='street' else 'B8A89B')
@@ -1042,7 +1081,10 @@ def locate(sc):
 
 def add_caption():
     data=bpy.data.curves.new('English subtitles','FONT');data.align_x='CENTER';data.align_y='CENTER'
-    data.size=.057
+    data.size=.057*SUB_K
+    fnt=sub_font()
+    if fnt:
+        data.font=data.font_bold=data.font_italic=data.font_bold_italic=fnt
     o=bpy.data.objects.new('English subtitles',data);S.collection.objects.link(o)
     o.parent=S.camera;o.location=(0,-.24,-1.8)
     m=bpy.data.materials.new('subtitle white');m.diffuse_color=(1,1,1,1);m.use_nodes=True
@@ -1051,7 +1093,8 @@ def add_caption():
     dark=panel.data.materials[0]
     if FIN:   # phụ đề kiểu phim tài liệu: chữ trắng có viền đen, không nền
         panel.hide_render=True;panel.scale=(0,0,0)
-        sd=bpy.data.curves.new('subtitle shadow','FONT');sd.align_x='CENTER';sd.align_y='CENTER';sd.size=.057;sd.offset=.0042
+        sd=bpy.data.curves.new('subtitle shadow','FONT');sd.align_x='CENTER';sd.align_y='CENTER';sd.size=.057*SUB_K;sd.offset=.0042*SUB_K
+        if fnt:sd.font=sd.font_bold=sd.font_italic=sd.font_bold_italic=fnt
         so=bpy.data.objects.new('subtitle shadow',sd);S.collection.objects.link(so);so.parent=S.camera;_ui_flags(so)
         mb=bpy.data.materials.new('subtitle black');mb.use_nodes=True;nb=mb.node_tree;nb.nodes.clear()
         eb=nb.nodes.new('ShaderNodeEmission');eb.inputs[0].default_value=(0,0,0,1);ob=nb.nodes.new('ShaderNodeOutputMaterial');nb.links.new(eb.outputs[0],ob.inputs[0]);sd.materials.append(mb)
@@ -1193,7 +1236,7 @@ def make_reticle(cam):
     return ob
 
 CARD_ERA={'ancient':'Ancient world','ww2':'World War II','vietnam':'The Vietnam War','fiction':'A world of legend'}
-CARD_PLACE={'battlefield':'The battlefield','trench':'The trench line','ruins':'A ruined town','fortress':'The fortress','warcamp':'The army camp','jungle':'The jungle trail','warroom':'The command room'}
+CARD_PLACE={'battlefield':'The battlefield','trench':'The trench line','ruins':'A ruined town','fortress':'The fortress','warcamp':'The army camp','jungle':'The jungle trail','warroom':'The command room','sea':'On the water','sky':'In the air','airfield':'The airfield','hamlet':'The village','mountain':'The mountain pass','landing':'The beachhead','desert':'The desert','snow':'The snowfield','river':'The river crossing'}
 CARD_TOD={'morning':'Dawn','day':'Daytime','evening':'Dusk','night':'Night'}
 
 def weather_kind(w):
@@ -1286,8 +1329,52 @@ def war_plan(i,sc,a,dur):
         out.append({'p':pp,'type':t,'focus':foc})
     return out
 
+# ---------------------------------------------------------------- đạo diễn máy quay kiểu phim tài liệu
+_AZ_CACHE={}
+def _az_seq(seed,n=96):
+    """Chuỗi góc quanh chủ thể (độ): hai góc liền kề luôn lệch nhau >= 14 độ nên không lặp lại một hướng quay."""
+    if seed in _AZ_CACHE:return _AZ_CACHE[seed]
+    r=random.Random(seed);vals=[-38,-28,-18,-8,6,16,26,36];out=[];last=None
+    while len(out)<n:
+        v=r.choice(vals)
+        if last is not None and abs(v-last)<14:continue
+        out.append(v);last=v
+    _AZ_CACHE[seed]=out;return out
+
+def cam_dir(i,k,mode,motion,n_act,place):
+    """Thông số máy quay cho một cú quay: hướng, ống kính, độ cao, kiểu chuyển động (dolly, orbit, crane, truck, trôi nhẹ). Cùng hạt giống thì cho cùng kết quả."""
+    seq=_az_seq(stable(T['visualSeed'],'az'))
+    az=seq[(i*5+k)%len(seq)]
+    r=random.Random(stable(T['visualSeed'],'dir',i,k))
+    lim={'wide':26 if n_act>3 else 36,'two':34,'track':14,'medium':38,'close':38,'low':30}.get(mode,30)
+    if place=='warroom':lim=12
+    az=max(-lim,min(lim,az))
+    lf={'wide':r.uniform(.78,1.0),'two':r.uniform(.9,1.2),'medium':r.uniform(1.15,1.55),'close':r.uniform(1.4,1.9),'low':1.,'track':1.,'insert':1.}.get(mode,1.)
+    dr={'az':az,'lf':lf,'orbit':0.,'dolly':0.,'boom':0.,'truck':0.,'hf':1.}
+    kinds={'push':['dolly_in','dolly_in','orbit'],'pull':['dolly_out','dolly_out','orbit'],'pan_l':['truck_l','orbit'],'pan_r':['truck_r','orbit']}.get(motion,['drift','crane_up','crane_down','orbit','truck','dolly_in','dolly_out'])
+    if mode in ('close','medium'):kinds=[x for x in kinds if not x.startswith('crane')] or ['drift']
+    kd=r.choice(kinds)
+    if kd=='dolly_in':dr['dolly']=-.20
+    elif kd=='dolly_out':dr['dolly']=.20
+    elif kd=='orbit':dr['orbit']=r.choice((-1,1))*r.uniform(11,18)
+    elif kd=='crane_up':dr['boom']=r.uniform(1.0,1.9);dr['hf']=.8
+    elif kd=='crane_down':dr['boom']=-r.uniform(.8,1.5);dr['hf']=1.3
+    elif kd in ('truck','truck_l','truck_r'):dr['truck']=(-1 if kd=='truck_l' else 1 if kd=='truck_r' else r.choice((-1,1)))*r.uniform(1.0,1.8)
+    dr['kind']=kd;dr['ph']=r.uniform(0,50)
+    return dr
+
+def cam_drift(t,ph,amp=1.):
+    """Rung nhẹ của máy cầm tay, trơn (nhiễu Perlin), không lặp theo chu kỳ cố định."""
+    from mathutils import noise as _n
+    return Vector((_n.noise(Vector((t*.45,ph,0.)))*.05*amp,_n.noise(Vector((t*.38,ph+7,1.)))*.035*amp,_n.noise(Vector((t*.52,ph+13,2.)))*.035*amp))
+
 def render_all():
     global S,FIN
+    VISITS=[];_seen={};_prev=None
+    for _sc in T['scenes']:
+        _pl=_sc['place']
+        if _pl!=_prev:_seen[_pl]=_seen.get(_pl,0)+1
+        VISITS.append(_seen[_pl]-1);_prev=_pl
     for i,sc in enumerate(T['scenes']):
         if 'only' in T and i not in T['only']:continue   # chay song song: moi tien trinh Blender chi dung cac canh duoc giao (so khung van theo toan phim)
         M.clear()
@@ -1299,7 +1386,9 @@ def render_all():
         wk=weather_kind(T.get('weather','')) if FIN else ''
         dur=sc['t1']-sc['t0']
         p=sc['place']
-        set_scene(p,sc['tod'],stable(T['visualSeed'],p))
+        global ENV_VISIT
+        ENV_VISIT=VISITS[i]   # lần ghé thứ mấy vào nơi này: các cảnh liên tiếp ở cùng một nơi giữ nguyên dáng nơi đó, ghé lại lần sau thì vẽ khác
+        set_scene(p,sc['tod'],stable(T['visualSeed'],p,VISITS[i]))
         if p in OUT:
             world_col={'morning':(.69,.79,.86),'day':(.48,.69,.82),'evening':(.70,.48,.37),'night':(.06,.10,.20)}[sc['tod']]
             S.world.color=world_col
@@ -1401,11 +1490,22 @@ def render_all():
             if motion=='push':dist*=1.04-.08*pr
             if motion=='pull':dist*=.94+.12*pr
             if motion in ('pan_l','pan_r'):side+=(pr-.5)*(.75 if motion=='pan_r' else -.75)
-            cam.location=(x+side,y-dist,za+max(.09,dist*.105));tz=za
-            if FIN:   # may cam tay nhe, rung khi phao no, goc thap cho can gan o cac canh le
+            DIRECT=FIN and not T.get('thumbPhase') and not pov_cam and mode!='insert'
+            if DIRECT:
+                dk=plan.index(sh);dr=cam_dir(i,dk,mode,motion,len(points),p)
+                pe=pr*pr*(3-2*pr)
+                lens=lens*dr['lf'];dist=dist*dr['lf']*(1+dr['dolly']*(pe-.5)*2.)
+                x=x+dr['truck']*(pe-.5)
+                az=math.atan2(side,dist)*.5+math.radians(dr['az']+dr['orbit']*(pe-.5)*2.)
+                cam.location=(x+dist*math.sin(az),y-dist*math.cos(az),max(.34,za+max(.09,dist*.105)*dr['hf']+(dr['boom']*pe if dr['boom']>0 else -dr['boom']*(1.-pe))));tz=za
+            else:
+                cam.location=(x+side,y-dist,za+max(.09,dist*.105));tz=za
+            if FIN:   # may cam tay nhe (nhieu tron), rung khi phao no, goc thap cho can gan o cac canh le
                 shk=fx.shake(local) if fx else 0.
-                cam.location=(cam.location.x+.018*math.sin(global_t*1.9)+shk*math.sin(global_t*61),cam.location.y+.012*math.sin(global_t*1.3),cam.location.z+.014*math.sin(global_t*2.3)+shk*.8*math.sin(global_t*47))
-                if mode in ('medium','close') and i%2:cam.location.z=max(.28,za*.55);tz=za+.12
+                dv=cam_drift(global_t,dr['ph'] if DIRECT else 3.)
+                cam.location=(cam.location.x+dv.x+shk*math.sin(global_t*61),cam.location.y+dv.y*.5,cam.location.z+dv.z+shk*.8*math.sin(global_t*47))
+                if mode in ('medium','close') and i%2 and not DIRECT:cam.location.z=max(.28,za*.55);tz=za+.12
+                elif mode in ('medium','close') and DIRECT and dr['kind'] in ('drift','orbit','dolly_in','dolly_out','truck_l','truck_r','truck') and i%2:cam.location.z=max(.45,za*.6);tz=za+.10   # góc thấp ngước lên nhân vật
             if low:cam.location.z=.30;tz=height-.10
             if pov_cam:
                 cam.location=pov_cam[0]+Vector((.006*math.sin(global_t*1.7),0,.005*math.sin(global_t*2.9)))
@@ -1419,16 +1519,16 @@ def render_all():
                     dt.dof.use_dof=True
                     tgt=pov_cam[1] if pov_cam else Vector((x,y-.07,za))
                     dt.dof.focus_distance=max(.5,(Vector(cam.location)-Vector(tgt)).length) if not pov_cam else max(.5,(Vector(cam.location)-Vector(tgt)).length)
-                    dt.dof.aperture_fstop=3.2 if look_at else 4.8 if mode in ('medium','close','insert','low') else 9.
+                    dt.dof.aperture_fstop=5.0 if look_at else (7.1 if mode=='close' else 8. if mode in ('medium','insert','low') else 16.)
                 if ret[0] is None and povv:ret[0]=make_reticle(cam)
                 if ret[0] is not None:ret[0].hide_render=not povv
             fd=dt.dof.focus_distance if (FIN and dt.dof.use_dof) else 1.8
             fU=.085 if povv else 1.;LU=lens/39.   # qua ống ngắm: chữ đặt sát máy quay, trước vành đen   # chữ luôn nằm gần máy quay hơn mọi vật (khoảng 1,8 m theo ống kính chuẩn) để không bị người che
-            q=next((q for q in sc.get('captions',[]) if q['t0']<=global_t<q['t1']),None)
+            q=None if SUB.get('burn') else next((q for q in sc.get('captions',[]) if q['t0']<=global_t<q['t1']),None)   # phụ đề đã in sau cùng bằng ffmpeg (ass)
             cap.hide_render=not bool(q);panel.hide_render=FIN or not bool(q)
             if q:
-                txt=wrap(q['text']);cap.data.body=txt
-                rows=txt.splitlines();cy=(-.244 if len(rows)==1 else -.228) if not FIN else (-.372,-.346,-.322)[min(len(rows),3)-1]   # phim tài liệu: phụ đề nằm sát đáy khung (~90% chiều cao), không đè lên người
+                txt=wrap(q['text'],SUB_W);cap.data.body=txt
+                rows=txt.splitlines();cy=(-.244 if len(rows)==1 else -.228) if not FIN else (sub_cy(len(rows)) if SUB else (-.372,-.346,-.322)[min(len(rows),3)-1])   # phim tài liệu: phụ đề nằm sát đáy khung (~90% chiều cao), không đè lên người
                 panel.scale.x=min(.80,max(.09,.022*max(map(len,rows))))*fU
                 panel.scale.y=.038*len(rows)*fU;cap.scale=(fU,fU,fU)
                 cap.location=(0,cy*fU*LU,-1.8*fU*LU);panel.location=(0,cy*fU*LU,-1.805*fU*LU)

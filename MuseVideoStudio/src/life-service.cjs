@@ -11,9 +11,10 @@ const WarSound = require('./life-war-sound.cjs');
 const Quality = require('./life-quality.cjs');
 const GpuMeter = require('./gpu-meter.cjs');
 const { assetsDir } = require('./life-blender.cjs');
+const Subtitle = require('./life-subtitle.js');
 const { checkTools } = require('./merge.cjs');
 // Màu phim tài liệu cho truyện chiến tranh: ngả ấm, bớt rực, đen hơi nhấc, hào quang nhẹ ở vùng sáng, tối góc, hạt phim mịn.
-const WAR_LOOK = "eq=contrast=1.10:saturation=0.80:gamma=0.95,colorbalance=rs=.05:bs=-.05:rm=.05:bm=-.04:rh=.06:bh=-.06,curves=all='0/0.035 0.5/0.5 1/0.95',split[a][b];[b]gblur=sigma=7:steps=1,eq=brightness=-0.10:contrast=1.3[g];[a][g]blend=all_mode=screen:all_opacity=.30,vignette=angle=PI/4.5,noise=alls=6:allf=t+u";
+const WAR_LOOK = "unsharp=5:5:0.85:5:5:0,eq=contrast=1.10:saturation=0.80:gamma=0.95,colorbalance=rs=.05:bs=-.05:rm=.05:bm=-.04:rh=.06:bh=-.06,curves=all='0/0.035 0.5/0.5 1/0.95',split[a][b];[b]gblur=sigma=7:steps=1,eq=brightness=-0.10:contrast=1.3[g];[a][g]blend=all_mode=screen:all_opacity=.30,vignette=angle=PI/4.5,noise=alls=6:allf=t+u";
 const { audioPlan, videoArgs, writeChunk, cleanName, run, num, FPS, MUSIC_EXT } = require('./maphist-service.cjs');
 
 const OUTRO = 1.5;
@@ -31,6 +32,37 @@ const filmCues = timeline => timeline.scenes.flatMap((sc,i)=>{
   return out;
 });
 // Ba bản nhạc căng thẳng tự soạn (assets/audio, tools/audio/make_war_music.py); chọn theo tên truyện để các tập khác nhau.
+
+// Phụ đề 3D: font + cỡ + vị trí người dùng chọn; tệp font nằm ở assets/fonts (không có tệp thì dùng chữ mặc định của Blender)
+function subtitleFor(raw) {
+  const s = Subtitle.normalize(raw), f = Subtitle.byId(s.font);
+  const file = f.file ? path.join(assetsDir(), 'fonts', f.file) : '';
+  let ok = false;
+  try { ok = !!file && require('node:fs').statSync(file).isFile(); } catch {}
+  return { ...s, file: ok ? file : '' };
+}
+
+// ffmpeg có bộ lọc «ass» (libass) không? Có thì phụ đề in lên video sau cùng, nằm trên mọi vật 3D; không thì dùng chữ vẽ trong Blender như trước.
+const assCache = new Map();
+function hasAss(ffmpeg) {
+  if (assCache.has(ffmpeg)) return assCache.get(ffmpeg);
+  const ok = new Promise(resolve => execFile(ffmpeg, ['-hide_banner', '-v', 'error', '-filters'], { timeout: 20000, windowsHide: true }, (err, out) => resolve(!err && /^\s*\S+\s+ass\s/m.test(String(out)))));
+  assCache.set(ffmpeg, ok);
+  return ok;
+}
+// Ghi subs.ass + chép font vào thư mục tạm; trả về đoạn bộ lọc (đường dẫn tương đối, ffmpeg chạy trong thư mục tạm) hoặc '' nếu không in được.
+async function burnSubtitles(timeline, temp, ffmpeg) {
+  try {
+    if (!timeline.era || !(await hasAss(ffmpeg))) return '';
+    const font = Subtitle.fontOf(timeline.sub), file = path.join(assetsDir(), 'fonts', font.file);
+    await fs.mkdir(path.join(temp, 'fonts'), { recursive: true });
+    await fs.copyFile(file, path.join(temp, 'fonts', font.file));
+    await fs.writeFile(path.join(temp, 'subs.ass'), Subtitle.ass(timeline, timeline.sub, 1920, 1080), 'utf8');
+    timeline.sub = { ...timeline.sub, burn: true };
+    return 'ass=subs.ass:fontsdir=fonts';
+  } catch { return ''; }
+}
+
 function builtinWarMusic(timeline) {
   const dir = path.join(assetsDir(), 'audio'), pick = 1 + (Number(timeline.visualSeed) || 0) % 3;
   for (const n of [pick, pick % 3 + 1, (pick + 1) % 3 + 1]) { const f = path.join(dir, `war_tension_${n}.mp3`); try { if (require('node:fs').existsSync(f)) return f; } catch {} }
@@ -126,11 +158,13 @@ function createLifeService({ getSettings = () => ({}), voice = null, ensureAllow
       for (const sp of spoken) envs.push(sp ? await envelope(t.ffmpeg, sp.file, signal) : null);
       if (signal.aborted) throw stopped();
       const timeline = Plan.compile(script, { durations: spoken.map(s => (s ? s.seconds : 0)), fps: FPS, style: config.style, envs });
+      if (timeline.era) timeline.sub = subtitleFor(config.subtitle);   // font / cỡ / vị trí phụ đề do người dùng chọn
       if (timeline.era) WarSound.assignWarFx(timeline);   // giờ bắn / giờ pháo nổ: bộ vẽ và tiếng động dùng chung để khớp nhau
       if (timeline.era && !music && config.musicVolume > 0) music = builtinWarMusic(timeline);   // không chọn file nhạc: dùng bản nhạc căng thẳng có sẵn (tự soạn, không bản quyền)
       // Truyện chiến tranh (3D nặng): vẽ ít khung hơn / nhỏ hơn theo «Chất lượng vẽ», ffmpeg phóng + nội suy về 1080p 30 khung/giây
       const Q = timeline.era && !film ? Quality.presetOf(config.quality) : Quality.PRESETS.best;
       const frames = Math.ceil(timeline.total * Q.fps);
+      const subFilter = await burnSubtitles(timeline, temp, t.ffmpeg);   // phụ đề in sau cùng bằng ffmpeg (ass): luôn nằm trên người, vật 3D; thiếu libass thì dùng chữ vẽ trong Blender
       // 3. Vẽ + mã hóa hình
       const silent = path.join(temp, 'hinh.mp4');
       Object.assign(state, { phase: 'render', done: 0, total: frames });
@@ -138,8 +172,9 @@ function createLifeService({ getSettings = () => ({}), voice = null, ensureAllow
       const started = Date.now();
       let written = 0, windows = 0, restarts = 0, gpuText = '', blenderPids = [];
       const gpuMeter = GpuMeter.start({ pids: () => blenderPids, onSample: text => { gpuText = text; } });   // mức GPU hiện trên dòng tiến độ
-      try { await run(t.ffmpeg, videoArgs({ out: silent, inFps: Q.fps, ...(timeline.era ? { vf: [Quality.finishFilter(Q), WAR_LOOK].filter(Boolean).join(',') } : {}), ...(config.style === 'clear' ? { crf:15, preset:'medium' } : {}), ...(film ? {threads:2,inputThreads:1,filterThreads:1,preset:'veryfast',crf:17} : {}) }), {
+      try { await run(t.ffmpeg, videoArgs({ out: silent, inFps: Q.fps, ...(timeline.era ? { vf: [Quality.finishFilter(Q), WAR_LOOK, subFilter].filter(Boolean).join(',') } : {}), ...(config.style === 'clear' ? { crf:15, preset:'medium' } : {}), ...(film ? {threads:2,inputThreads:1,filterThreads:1,preset:'veryfast',crf:17} : {}) }), {
         signal,
+        ...(subFilter ? { cwd: temp } : {}),
         feed: async (stdin, inputSignal) => {
           await renderFrames({
             timeline, dir: temp, fps: Q.fps, width: Q.w, height: Q.h, samples: Q.samples, signal: inputSignal, workers: config.workers, onInfo: info => { if (info && info.pids) { blenderPids = info.pids; return; } windows = Number(info && info.workers) || 0; restarts = Number(info && info.restarts) || 0; if (restarts) say(`Một cửa sổ vẽ bị treo, đã mở lại với ${windows} cửa sổ (lần ${restarts})…`); },
@@ -211,4 +246,4 @@ function createLifeService({ getSettings = () => ({}), voice = null, ensureAllow
   return { make, cancel, status, speak, get busy() { return state.busy; } };
 }
 
-module.exports = { createLifeService, OUTRO, envelope, filmCues };
+module.exports = { subtitleFor, hasAss, burnSubtitles, createLifeService, OUTRO, envelope, filmCues };

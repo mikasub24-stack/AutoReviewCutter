@@ -8,6 +8,7 @@
 })(typeof window !== 'undefined' ? window : globalThis, function () {
   'use strict';
 
+  const Subtitle = typeof module === 'object' && module.exports ? require('./life-subtitle.js') : globalThis.lifeSubtitle;   // font / cỡ / vị trí phụ đề 3D
   const Nations = typeof module === 'object' && module.exports ? require('./life-nations.js') : globalThis.lifeNations;   // màu quân phục + cờ theo nước
 
   const MIN_MINUTES = 6, MAX_MINUTES = 25, DEFAULT_MINUTES = 12;
@@ -110,17 +111,39 @@
     fortress: { label: 'thành lũy / cổng thành đá (tường có lỗ châu mai, tháp tròn, cờ hiệu, đuốc)', seats: warSeats(2), stands: [...seq('stand', 5), 'door'], war: 1 },
     warcamp: { label: 'doanh trại ngoài trời (lều, lửa trại ở giữa, thùng gỗ, thùng phuy, cờ)', seats: warSeats(3), stands: [...seq('stand', 5), 'door'], war: 1 },
     jungle: { label: 'rừng rậm / lối mòn (cây cao, dương xỉ; thời Việt Nam có thêm tre và ruộng nước phía sau)', seats: warSeats(2), stands: seq('stand', 6), war: 1 },
-    warroom: { label: 'phòng chỉ huy trong nhà (bàn bản đồ ở giữa, đèn bão, giá thư và cờ; thời hiện đại có điện đài)', seats: warSeats(3), stands: [...seq('stand', 5), 'door'], war: 1 }
+    warroom: { label: 'phòng chỉ huy trong nhà (bàn bản đồ ở giữa, đèn bão, giá thư và cờ; thời hiện đại có điện đài)', seats: warSeats(3), stands: [...seq('stand', 5), 'door'], war: 1 },
+    sea: { label: 'trên biển / boong tàu (nước mênh mông, tàu khác ở xa, lan can; thời hiện đại là boong tàu chiến, thời cổ là thuyền chiến chèo tay hoặc thuyền buồm)', seats: warSeats(2), stands: seq('stand', 6), war: 1 },
+    sky: { label: 'trên không: khoang máy bay hoặc trực thăng, cửa sổ nhìn ra mây, máy bay khác bay cạnh (CHỈ thời Thế chiến 2 và Việt Nam; thời cổ / hư cấu không có máy bay, hãy dùng fortress)', seats: warSeats(2), stands: seq('stand', 6), war: 1 },
+    airfield: { label: 'sân bay dã chiến: đường băng, máy bay đậu, xe nhiên liệu, nhà chứa máy bay (CHỈ thời Thế chiến 2 và Việt Nam; thời cổ / hư cấu hãy dùng warcamp)', seats: warSeats(2), stands: seq('stand', 6), war: 1 },
+    hamlet: { label: 'làng quê còn nguyên vẹn: nhà ngói hoặc nhà tranh, đường đất, cây to, nhà thờ ở châu Âu (làng bị tàn phá dùng ruins)', seats: warSeats(2), stands: seq('stand', 6), war: 1 },
+    mountain: { label: 'vùng đồi núi / đèo: sườn dốc, đá, thông, đỉnh xa phủ tuyết', seats: warSeats(2), stands: seq('stand', 6), war: 1 },
+    landing: { label: 'bãi biển đổ bộ: cát, sóng, tàu ngoài khơi, chướng ngại vật và dây thép gai; thời cổ là bờ biển có thuyền kéo lên bãi', seats: warSeats(2), stands: seq('stand', 6), war: 1 },
+    desert: { label: 'sa mạc / vùng khô cằn: cồn cát, đá, nắng gắt, khói xa', seats: warSeats(2), stands: seq('stand', 6), war: 1 },
+    snow: { label: 'cánh đồng tuyết / rừng thông mùa đông: tuyết trắng, lều phủ tuyết, lửa trại', seats: warSeats(2), stands: seq('stand', 6), war: 1 },
+    river: { label: 'bờ sông / cầu qua sông: sông rộng, cầu gỗ, thuyền, bờ bên kia có cây', seats: warSeats(2), stands: seq('stand', 6), war: 1 }
   });
   Object.assign(PLACE_ALIAS, {
-    frontline: 'battlefield', warzone: 'battlefield', hillside: 'battlefield', mountain_pass: 'battlefield', no_mans_land: 'battlefield',
+    frontline: 'battlefield', warzone: 'battlefield', hillside: 'mountain', mountain_pass: 'mountain', no_mans_land: 'battlefield',
     foxhole: 'trench', bunker: 'trench', dugout: 'trench', earthwork: 'trench', palisade: 'trench', checkpoint: 'trench',
     rubble: 'ruins', destroyed_village: 'ruins', burned_village: 'ruins', ghost_town: 'ruins', bombed_village: 'ruins',
     castle: 'fortress', citadel: 'fortress', rampart: 'fortress', stronghold: 'fortress', city_gate: 'fortress', watchtower: 'fortress',
     campfire: 'warcamp', army_camp: 'warcamp', war_camp: 'warcamp', bivouac: 'warcamp', barracks: 'warcamp', field_hospital: 'warcamp', encampment: 'warcamp',
-    rainforest: 'jungle', jungle_path: 'jungle', rice_paddy: 'jungle', bamboo_grove: 'jungle', riverbank: 'jungle',
+    rainforest: 'jungle', jungle_path: 'jungle', rice_paddy: 'jungle', bamboo_grove: 'jungle', riverbank: 'river',
     headquarters: 'warroom', command_post: 'warroom', war_room: 'warroom', map_room: 'warroom', command_tent: 'warroom'
   });
+  // Từ khóa đổi sang nơi chiến tranh: chỉ dùng cho truyện chiến tranh (không để chữ như «airport», «office», «friendship» trong truyện đời thường bị đổi thành biển hoặc tuyết).
+  const WAR_PLACE_ALIAS = {
+    ship: 'sea', boat: 'sea', warship: 'sea', deck: 'sea', ocean: 'sea', naval: 'sea', harbor: 'sea', harbour: 'sea', port: 'sea', seaside: 'sea', galley: 'sea', open_sea: 'sea',
+    aircraft: 'sky', airplane: 'sky', plane: 'sky', cockpit: 'sky', bomber: 'sky', helicopter: 'sky', in_flight: 'sky', airborne: 'sky',
+    airbase: 'airfield', runway: 'airfield', hangar: 'airfield', airstrip: 'airfield', air_base: 'airfield',
+    hamlet_road: 'hamlet', farmstead: 'hamlet', farmhouse: 'hamlet', war_village: 'hamlet', peaceful_village: 'hamlet', settlement: 'hamlet',
+    cliff: 'mountain', ridge: 'mountain', peak: 'mountain', highlands: 'mountain', mountains: 'mountain', mountain_road: 'mountain', hills: 'mountain',
+    beachhead: 'landing', landing_beach: 'landing', shoreline: 'landing', coast: 'landing', coastline: 'landing', war_beach: 'landing',
+    dunes: 'desert', oasis: 'desert', wasteland: 'desert', badlands: 'desert',
+    tundra: 'snow', blizzard: 'snow', winter_field: 'snow', snowfield: 'snow', ice: 'snow',
+    river_crossing: 'river', ford: 'river', bridge: 'river', river_bank: 'river', creek: 'river',
+    village: 'hamlet', countryside: 'hamlet', beach: 'landing', lake: 'river', forest: 'jungle', hill: 'mountain', mountain_top: 'mountain', sand: 'desert', winter: 'snow', sky_above: 'sky', air: 'sky', sea_battle: 'sea', airport: 'airfield', air_field: 'airfield'
+  };
   const isWarPlace = p => Boolean(PLACES[p] && PLACES[p].war);
 
   const CATEGORIES = [
@@ -318,6 +341,7 @@
       musicVolume: clamp(num(input.musicVolume, .18), 0, 1),
       workers: clamp(Math.round(num(input.workers, 0)), 0, 16),
       quality: ['fast', 'balanced', 'best'].includes(String(input.quality || '')) ? String(input.quality) : 'balanced',
+      subtitle: Subtitle.normalize(input.subtitle),
       style: STYLE_IDS.includes(String(input.style || '')) ? String(input.style) : 'flat',
       era: WAR_ERAS[String(input.era || '')] ? String(input.era) : '',
       warKind: WAR_KINDS.includes(String(input.warKind || '')) ? String(input.warKind) : '',
@@ -332,13 +356,18 @@
   }
 
   // ---------------------------------------------------------------- chuẩn hóa tên theo từ vựng
-  const placeKnown = name => Boolean(PLACES[key(name)] || PLACE_ALIAS[key(name)]);
-  function placeOf(name) {
+  const placeKnown = (name, war = false) => Boolean(PLACES[key(name)] || PLACE_ALIAS[key(name)] || (war && WAR_PLACE_ALIAS[key(name)]));
+  function placeOf(name, war = false) {
     const k = key(name);
     if (PLACES[k]) return k;
+    if (war) {
+      if (WAR_PLACE_ALIAS[k]) return WAR_PLACE_ALIAS[k];
+      for (const [alias, to] of Object.entries(WAR_PLACE_ALIAS)) if (alias.length > 4 && k.includes(alias)) return to;
+    }
     if (PLACE_ALIAS[k]) return PLACE_ALIAS[k];
     for (const [alias, to] of Object.entries(PLACE_ALIAS)) if (k.includes(alias)) return to;
-    for (const p of Object.keys(PLACES)) if (k.includes(p)) return p;
+    for (const p of Object.keys(PLACES)) if (!PLACES[p].war && k.includes(p)) return p;
+    for (const p of Object.keys(PLACES)) if (PLACES[p].war && p.length > 4 && k.includes(p)) return p;
     return 'home';
   }
   // Chỉ sửa nhãn chung khi tên cảnh chỉ rõ một nơi cụ thể.
@@ -355,8 +384,8 @@
     ['garden', /\b(?:garden|vegetable patch|backyard)\b/i]
   ];
   const GENERIC_PLACE = new Set(['home', 'office', 'street', 'museum', 'park', 'cafe']);
-  function precisePlace(raw) {
-    const place = placeOf(raw && raw.place);
+  function precisePlace(raw, war = false) {
+    const place = placeOf(raw && raw.place, war);
     if (!GENERIC_PLACE.has(place)) return place;
     const title = flat(raw && raw.title);
     const hits = SPECIFIC_PLACE.filter(([id, re]) => re.test(title) && !(place === 'cafe' && id === 'kitchen' && !/\bkitchen\b/i.test(title)));
@@ -367,6 +396,8 @@
     for (const c of flat(title).toLowerCase()) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
     return h >>> 0;
   }
+  // Máy bay và sân bay chỉ có từ thế kỷ 20: truyện cổ đại / hư cấu được đổi sang nơi tương đương.
+  const eraPlace = (place, era) => (era === 'ancient' || era === 'fiction') ? ({ sky: 'fortress', airfield: 'warcamp' }[place] || place) : place;
   const roleKnown = name => Boolean(ROLES[key(name)] || ROLE_ALIAS[key(name)]);
   function roleOf(name, id = '') {
     const k = key(name);
@@ -674,8 +705,9 @@
       `5. Nhân vật (cast): tối đa 6 người, mỗi người có «id» ngắn không dấu (ví dụ me, nurse, sarge) và «role» CHỌN TRONG:\n   ${roleList(true)}`,
       '   Người mặc quân phục (soldier, officer, medic) phải có «side»: «a» hoặc «b» (hai phe chỉ khác màu quân phục); dân thường để «side» rỗng. MỖI nhân vật có «skin» (một trong: pale, fair, olive, tan, brown, deep) đúng với vùng và thời kỳ của tập (người kể và những người cùng quê thì cùng tông, người khác nhau thì khác một chút) và «facial» (stubble, mustache hoặc beard; bỏ trống nếu không có; ít nhất một nửa số nam có râu hoặc ria, mỗi người một kiểu khác nhau). Người kể có id đúng là «me», có mặt ở hầu hết các cảnh; role của «me» chọn theo thiết lập (không bắt buộc là người lớn tuổi).',
       '6. Cảnh 1 đặt ngay nguy cấp / câu hỏi (xem phong cách ở trên). Giữa truyện có việc làm đổi hướng thật, không phải hồi tưởng. Nêu rõ «signature» và cho nó xuất hiện ở ít nhất ba cảnh trong summary.',
-      '7. Chỉ trả lời DUY NHẤT một khối JSON, không viết thêm câu dẫn hay giải thích, đúng khuôn:',
-      `{"title":"<tiêu đề YouTube tiếng Anh, 45–85 ký tự, cụ thể và gợi tò mò, KHÔNG theo khuôn «The Last…» / «The X of Y» lặp lại, không tên người thật>","hook":"<câu mở đầu: một tình huống nguy cấp hoặc câu hỏi cụ thể>","premise":"<ai đang muốn gì, vướng gì, đồng hồ là gì>","turn":"<việc làm đổi hướng>","payoff":"<hành động cuối và câu trả lời cho câu hỏi ở đầu>","era":"${era}","weather":"<thời tiết / mùa, cụ thể>","signature":"<vật / nghi thức / chi tiết riêng, tiếng Anh, 6–25 từ>","theme":"<điều tập này cho thấy, 1 câu tiếng Anh, qua hành động chứ không phải bài học chung>","cast":[{"id":"me","role":"medic","side":"a","note":"<tên, tuổi, nghề, nét riêng — tiếng Việt cũng được>"}],"scenes":[{"n":1,"place":"trench","tod":"morning","title":"<tên cảnh, 2–6 từ>","summary":"<chuyện gì xảy ra, ai làm gì, 1–2 câu>"}]}`,
+      '7. GIÁ TRỊ CHO NGƯỜI XEM: ngoài chuyện hay, người xem phải HỌC ĐƯỢC hoặc HIỂU ĐƯỢC điều gì đó thật (cách một đơn vị sống, một kỹ thuật, một khía cạnh của thời kỳ). «context» nêu bối cảnh thật đó, chỉ dùng điều chắc chắn có thật; nhân vật và đơn vị là hư cấu. «keywords» là cụm từ người xem tìm trên YouTube, cụ thể theo thời kỳ, địa điểm, nghề, chủ đề; không dùng tên người thật hay thương hiệu.',
+      '8. Chỉ trả lời DUY NHẤT một khối JSON, không viết thêm câu dẫn hay giải thích, đúng khuôn:',
+      `{"title":"<tiêu đề YouTube tiếng Anh, 45–85 ký tự, cụ thể và gợi tò mò, KHÔNG theo khuôn «The Last…» / «The X of Y» lặp lại, không tên người thật>","hook":"<câu mở đầu: một tình huống nguy cấp hoặc câu hỏi cụ thể>","premise":"<ai đang muốn gì, vướng gì, đồng hồ là gì>","turn":"<việc làm đổi hướng>","payoff":"<hành động cuối và câu trả lời cho câu hỏi ở đầu>","era":"${era}","weather":"<thời tiết / mùa, cụ thể>","signature":"<vật / nghi thức / chi tiết riêng, tiếng Anh, 6–25 từ>","theme":"<điều tập này cho thấy, 1 câu tiếng Anh, qua hành động chứ không phải bài học chung>","context":"<2–3 câu tiếng Anh nêu BỐI CẢNH LỊCH SỬ THẬT của thời kỳ / mặt trận / loại hình chiến sự này để người xem hiểu và học được điều gì đó; chỉ nêu điều chắc chắn có thật, không bịa số liệu, ngày tháng hay tên người thật>","keywords":["<5–8 cụm từ khóa tiếng Anh người xem hay tìm, 1–4 từ, ví dụ: eastern front 1943, trench warfare, field medic>"],"cast":[{"id":"me","role":"medic","side":"a","note":"<tên, tuổi, nghề, nét riêng — tiếng Việt cũng được>"}],"scenes":[{"n":1,"place":"trench","tod":"morning","title":"<tên cảnh, 2–6 từ>","summary":"<chuyện gì xảy ra, ai làm gì, 1–2 câu>"}]}`,
       ...tail(marker),
       ...(fix ? ['', 'SỬA LỖI – lần trước còn lỗi sau; viết lại ĐỦ toàn bộ khối JSON:', fix] : []),
       '',
@@ -789,7 +821,7 @@
       used.add(id);
       return { id, role: roleOf(c && c.role, id), note: flat(c && c.note).slice(0, 160), asked: c && c.role, side: ['a', 'b'].includes(key(c && c.side)) ? key(c.side) : '', skin: skinOf(c && c.skin), facial: facialOf(c && c.facial) };
     }).slice(0, 6);
-    const scenes = (Array.isArray(raw.scenes) ? raw.scenes : []).map(s => ({ place: precisePlace(s), tod: todOf(s && s.tod), title: flat(s && s.title).slice(0, 60), summary: flat(s && s.summary).slice(0, 300), silent: s?.silent, pace: paceOf(s?.pace), asked: s && s.place })).filter(s => s.summary || s.title);
+    const scenes = (Array.isArray(raw.scenes) ? raw.scenes : []).map(s => ({ place: precisePlace(s, war), tod: todOf(s && s.tod), title: flat(s && s.title).slice(0, 60), summary: flat(s && s.summary).slice(0, 300), silent: s?.silent, pace: paceOf(s?.pace), asked: s && s.place })).filter(s => s.summary || s.title);
     const film = isFilm(config), want = film ? filmCount(config.minutes) : sceneCount(config.minutes);
     if (film) {
       if (Math.abs(scenes.length-want) > 2) throw fixable('Dàn ý phim có số cảnh không phù hợp.', `Viết đủ ${want} cảnh, hiện có ${scenes.length}. Không lược phần giữa và cuối.`);
@@ -802,7 +834,7 @@
     const badRole = cast.filter(c => !roleKnown(c.asked));
     if (badRole.length) throw fixable('Role nhân vật không có trong danh sách.', `Role không hợp lệ: ${badRole.map(c => `${c.id} (“${c.asked}”)`).join(', ')}. «role» CHỈ ĐƯỢC LÀ một trong: ${roleNames(war).join(', ')}.`);
     if (scenes.length < Math.max(6, Math.floor(want * .6))) throw fixable('Dàn ý có quá ít cảnh.', `Dàn ý chỉ có ${scenes.length} cảnh hợp lệ (cần khoảng ${want}; mỗi cảnh đủ n, place, tod, title, summary). Viết lại ĐỦ.`);
-    const badPlace = scenes.filter(s => !placeKnown(s.asked));
+    const badPlace = scenes.filter(s => !placeKnown(s.asked, war));
     if (badPlace.length > 2) throw fixable('Bối cảnh không có trong danh sách.', `Có ${badPlace.length} cảnh dùng bối cảnh không hợp lệ (${[...new Set(badPlace.map(s => s.asked))].join(', ')}). «place» CHỈ ĐƯỢC LÀ một trong: ${placeNames(war).join(', ')}.`);
     if (!cast.some(c => c.id === 'me')) cast[0].id = 'me';
     if (!war) {
@@ -821,7 +853,7 @@
       storyRecipe: recipeOf(config.storyRecipe)?.id || '',
       premise: flat(raw.premise).slice(0, 230), turn: flat(raw.turn).slice(0, 190), payoff: flat(raw.payoff).slice(0, 190),
       title: flat(raw.title).slice(0, 120) || config.topic, hook: flat(raw.hook).slice(0, 260),
-      ...(war ? { era: warEraText(config, config.warSetup || {}), weather: flat(raw.weather).slice(0, 80), signature: sig.slice(0, 200), theme: theme.slice(0, 220), sides: Nations.validSides(warEraText(config, config.warSetup || {}), (config.warSetup || {}).sides) } : {}),
+      ...(war ? { era: warEraText(config, config.warSetup || {}), weather: flat(raw.weather).slice(0, 80), signature: sig.slice(0, 200), theme: theme.slice(0, 220), context: flat(raw.context).slice(0, 460), keywords: keywordsOf(raw.keywords), sides: Nations.validSides(warEraText(config, config.warSetup || {}), (config.warSetup || {}).sides) } : {}),
       cast: cast.map(({ id, role, note, side, skin, facial }) => ({ id, role, note, ...(war ? { side: WAR_ROLES.includes(role) ? side || 'a' : '', ...(skin ? { skin } : {}), ...(facial ? { facial } : {}) } : {}) })),
       scenes: scenes.map(({ place, tod, title, summary, silent, pace }) => ({ place, tod, title, summary, ...(film ? {silent,pace} : {}) }))
     };
@@ -898,7 +930,7 @@
       title: outline.title, hook: outline.hook, cast: outline.cast,
       ...(isFilm(outline) ? { mode: 'film2d', minutes: outline.minutes } : {}),
       ...(outline.storyRecipe ? { storyRecipe: outline.storyRecipe, premise: outline.premise, turn: outline.turn, payoff: outline.payoff } : {}),
-      ...(outline.era ? { era: outline.era, weather: outline.weather || '', signature: outline.signature || '', theme: outline.theme || '', sides: Nations.validSides(outline.era, outline.sides) } : {}),
+      ...(outline.era ? { era: outline.era, weather: outline.weather || '', signature: outline.signature || '', theme: outline.theme || '', context: outline.context || '', keywords: keywordsOf(outline.keywords), sides: Nations.validSides(outline.era, outline.sides) } : {}),
       scenes: outline.scenes.map((s, i) => Object.assign({}, items.get ? items.get(i + 1) : items[i + 1], { n: i + 1, place: s.place, tod: s.tod, title: s.title, ...(isFilm(outline) ? { action: s.summary, pace: s.pace } : {}) })).filter((s, i) => (items.get ? items.get(i + 1) : items[i + 1]))
     };
   }
@@ -1014,7 +1046,7 @@
       const n = scenes.length + 1;
       const narration = flat(s && s.narration);
       if (!s || (!film && !narration)) { issues.push({ n, text: `Cảnh ${n}: chưa có lời đọc, bỏ qua cảnh này.` }); continue; }
-      const place = placeOf(s.place), P = PLACES[place];
+      const place = eraPlace(placeOf(s.place, Boolean(WAR_ERAS[raw.era])), raw.era), P = PLACES[place];
       const sentences = splitSentences(narration);
       const taken = new Set(), actors = [];
       for (const a of Array.isArray(s.actors) ? s.actors : []) {
@@ -1066,7 +1098,7 @@
         } : {})
       });
     }
-    const script = { title: flat(raw.title).slice(0, 120) || 'Untitled story', hook: flat(raw.hook).slice(0, 260), lang: 'en', cast: castList, scenes, ...(film ? { mode: 'film2d', minutes: filmMinutes(raw.minutes) } : {}), ...(WAR_ERAS[raw.era] ? { era: raw.era, weather: flat(raw.weather).slice(0, 80), sides: Nations.validSides(raw.era, raw.sides), signature: flat(raw.signature).slice(0, 200), theme: flat(raw.theme).slice(0, 220) } : {}) };
+    const script = { title: flat(raw.title).slice(0, 120) || 'Untitled story', hook: flat(raw.hook).slice(0, 260), lang: 'en', cast: castList, scenes, ...(film ? { mode: 'film2d', minutes: filmMinutes(raw.minutes) } : {}), ...(WAR_ERAS[raw.era] ? { era: raw.era, weather: flat(raw.weather).slice(0, 80), sides: Nations.validSides(raw.era, raw.sides), signature: flat(raw.signature).slice(0, 200), theme: flat(raw.theme).slice(0, 220), context: flat(raw.context).slice(0, 460), keywords: keywordsOf(raw.keywords) } : {}) };
     return { script, issues };
   }
 
@@ -1154,8 +1186,51 @@
     return { W: 1920, H: 1080, fps, visualSeed: storySeed(script.title), total: +t.toFixed(3), scenes, eras, introEnd: film ? 0 : 0.04, lead: LEAD, ...(film ? {mode:'film2d'} : {}), ...(script.era ? { era: script.era, weather: script.weather || '', sides: Nations.sidesOf(script.era, script.sides, storySeed(script.title)) } : {}), style: STYLE_IDS.includes(style) ? style : 'flat', title: script.title, byline: BYLINE };
   }
 
+  // Cụm từ khóa người xem hay tìm: chữ thường, 1–4 từ, không trùng, tối đa 8
+  const keywordsOf = list => [...new Set((Array.isArray(list) ? list : []).map(k => flat(k).toLowerCase().replace(/[^a-z0-9' -]/g, ' ').replace(/\s+/g, ' ').trim()).filter(k => k.length >= 3 && k.length <= 30 && k.split(' ').length <= 4))].slice(0, 8);
   const mmss = s => { const m = Math.floor(s / 60); return `${m}:${String(Math.floor(s % 60)).padStart(2, '0')}`; };
   // Gói đăng YouTube: tiêu đề, mô tả có chương (mỗi chương ≥ 60 giây), thẻ.
+  // Gói đăng YouTube cho truyện chiến tranh: mô tả có bối cảnh lịch sử thật + điều rút ra, thẻ tag theo thời kỳ / phe / bối cảnh / chủ đề, hashtag cụ thể.
+  const ERA_PUBLISH = {
+    ancient: { label: 'an ancient or medieval world', tags: ['ancient history', 'medieval history', 'historical fiction', 'siege warfare'], hash: 'AncientHistory' },
+    ww2: { label: 'the Second World War', tags: ['ww2', 'world war 2', 'ww2 history', 'ww2 story', '1940s'], hash: 'WW2' },
+    vietnam: { label: 'the Vietnam War era', tags: ['vietnam war', 'vietnam war history', 'vietnam war story', '1960s'], hash: 'VietnamWar' },
+    fiction: { label: 'an imaginary world', tags: ['fantasy war', 'fictional war', 'epic story'], hash: 'EpicStory' }
+  };
+  const PLACE_PUBLISH = {
+    trench: ['trench warfare'], fortress: ['fortress siege', 'castle siege'], ruins: ['ruined city', 'war ruins'], warcamp: ['army camp', 'field camp'],
+    jungle: ['jungle warfare', 'jungle patrol'], battlefield: ['battlefield', 'frontline'], warroom: ['command post', 'military planning'],
+    sea: ['naval warfare', 'warship'], sky: ['air war', 'aviation history'], airfield: ['airfield', 'air base'], hamlet: ['village at war', 'home front'], mountain: ['mountain warfare', 'mountain pass'],
+    landing: ['beach landing', 'amphibious assault'], desert: ['desert warfare', 'desert campaign'], snow: ['winter war', 'snow warfare'], river: ['river crossing', 'bridge battle']
+  };
+  const camel = t => t.split(/[^a-z0-9]+/i).filter(Boolean).map(w => w[0].toUpperCase() + w.slice(1).toLowerCase()).join('');
+  function warPublishPack(script, chapters) {
+    const era = ERA_PUBLISH[script.era] || ERA_PUBLISH.fiction;
+    const places = [...new Set(script.scenes.map(s => s.place))].filter(p => PLACE_PUBLISH[p]);
+    const sides = ['ww2', 'vietnam'].includes(script.era) ? (script.sides || []).map(id => Nations.NATIONS[id] && Nations.NATIONS[id].name).filter(Boolean).map(n => n.toLowerCase()) : [];
+    const kw = keywordsOf(script.keywords);
+    const titleWords = [...new Set((script.title.toLowerCase().match(/[a-z']{5,}/g) || []))].slice(0, 3);
+    const pool = [...kw, ...era.tags.slice(0, 3), ...sides.map(n => n.replace(/^the /, '').toLowerCase() + ' military history'), 'war stories', 'historical fiction', ...places.slice(0, 2).flatMap(p => PLACE_PUBLISH[p]), ...era.tags.slice(3),
+      '3d animation', 'story animation', 'storytime', 'the quiet years', ...titleWords];
+    const tags = [];
+    let size = 0;
+    for (const t of [...new Set(pool.map(x => x.toLowerCase().trim()).filter(x => x && x.length <= 30))]) {
+      if (tags.length >= 20 || size + t.length + 1 > 440) continue;
+      tags.push(t); size += t.length + 1;
+    }
+    // Hashtag: thời kỳ trước, rồi hai cụm riêng của tập, rồi một thể loại chung (3–5 cái; YouTube hiện ba cái đầu trên tiêu đề)
+    const hashtags = [...new Set(['#' + era.hash, ...kw.slice(0, 2).map(k => '#' + camel(k)), ...(kw.length < 2 && places[0] ? ['#' + camel(PLACE_PUBLISH[places[0]][0])] : []), '#WarStories'])].filter(h => h.length > 2).slice(0, 5);
+    const lines = [script.hook || script.title, ''];
+    if (script.context) lines.push(script.context, '');
+    if (script.theme) lines.push(`What this story shows: ${script.theme.replace(/[.\s]+$/, '')}.`, '');
+    lines.push(`A dramatized story set in ${era.label}. The characters and units are fictional; the setting is used for historical context only. The visuals and narration are computer-generated. No graphic violence is shown.`, '');
+    if (chapters.length >= 3) lines.push('Chapters', ...chapters.map(([t, name]) => `${mmss(t)} ${name}`), '');
+    lines.push('What would you have done in their place? Tell us in the comments.', '', 'Subscribe to The Quiet Years for more stories about ordinary people in extraordinary times.', '', hashtags.join(' '));
+    const description = lines.join('\n');
+    const text = [`TITLE:\n${script.title}`, '', 'DESCRIPTION:', description, '', `TAGS (${tags.length}):\n${tags.join(', ')}`].join('\n');
+    return { title: script.title, description, tags, hashtags, chapters: chapters.map(([t, name]) => ({ t, name })), text };
+  }
+
   function publishPack(script, timeline) {
     const chapters = [];
     let last = -999;
@@ -1163,6 +1238,7 @@
       const at = timeline.scenes[i] ? timeline.scenes[i].t0 : 0;
       if (i === 0 || (at - last >= 75 && s.title && timeline.total - at > 40)) { chapters.push([i === 0 ? 0 : at, i === 0 ? 'Intro' : s.title]); last = at; }
     });
+    if (script.era && WAR_ERAS[script.era]) return warPublishPack(script, chapters);
     const words2 = [...new Set((script.title.toLowerCase().match(/[a-z']{4,}/g) || []))].slice(0, 6);
     const warEra = { ancient: 'an ancient or medieval setting', ww2: 'the Second World War', vietnam: 'the Vietnam War era', fiction: 'an imaginary world' }[script.era];
     const tags = [...new Set([...words2, ...(warEra ? ['war stories', 'historical fiction', 'story animation', '3d animation', 'storytime', 'the quiet years', 'wartime stories', 'short film'] : ['life stories', 'true stories', 'stories for seniors', 'storytime', 'the quiet years', 'wisdom', 'aging gracefully', 'everyday life'])])].slice(0, 14);
@@ -1178,7 +1254,7 @@
     WAR_ROLES, WAR_ERAS, WAR_KINDS, WAR_VANTAGE, WAR_WEATHER, selectWarSetup, isWarConfig, isWarPlace, graphicIn, placeNames, roleNames,
     FILM_SHOTS, FILM_SOUNDS, filmMinutes, filmCount, filmTiming, isFilm,
     STYLE_IDS, options, problems, sceneCount, words, flat, splitSentences, sentenceTimes, captionPieces, estimateSpoken,
-    placeOf, roleOf, poseOf, faceOf, camOf, todOf, slotFor,
+    placeOf, placeKnown, roleOf, poseOf, faceOf, camOf, todOf, slotFor,
     buildOutlineInstruction, buildScenesInstruction, buildTitlesInstruction, extractJson, parseOutline, parseScenes, checkScenes, fixText, assemble, parseTitles,
     normalizeScript, compile, publishPack, thumbTextOf, thumbTexts, thumbMoments
   };

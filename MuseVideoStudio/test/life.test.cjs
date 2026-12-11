@@ -478,7 +478,7 @@ test('nối vào main.cjs: Blender dựng video và ảnh xem thử riêng cho t
   assert.match(main, /lifeWriter\?\.cancel\(\);lifeService\?\.cancel\(\)/, 'thoát app thì dừng việc đang làm');
   assert.match(main, /lifeFeature\.recover\(\)/);
   const { createLifeFeature } = require('../src/life-main.cjs');
-  const names = ['lifeChooseBlender', 'lifeBlenderThumb', 'lifeMake', 'lifeCancel', 'lifeScript', 'lifeSaveScript', 'lifeRender', 'lifeTitles', 'lifeRemove', 'lifeReveal', 'lifeSave', 'lifeThumbSet', 'lifeThumbSave'];
+  const names = ['lifeChooseBlender', 'lifeBlenderThumb', 'lifeMake', 'lifeCancel', 'lifeScript', 'lifeSaveScript', 'lifeRender', 'lifeTitles', 'lifeRemove', 'lifeReveal', 'lifeSave', 'lifeThumbSet', 'lifeThumbSave', 'lifeFont'];
   const feature = createLifeFeature({ fs: fs.promises, path, getSettings: () => ({}), getVoice: () => null, notify() {}, save: async () => {}, atomic: async () => {}, freeStoryId: async () => 'x', trashSaved: async () => 0, dialog: {}, shell: {}, getMain: () => null, guard: async () => {}, writer: { busy: false, status: () => ({}), cancel() {} }, service: { busy: false, status: () => ({}), cancel() {} } });
   assert.deepEqual(Object.keys(feature.handlers).sort(), names.slice().sort());
   const allowed = /\[('[A-Za-z]+',)*'language'[^\]]*\]\.includes\(name\)/.exec(preload)[0];

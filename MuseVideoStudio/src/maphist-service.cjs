@@ -23,10 +23,10 @@ const matchingArtFile = (entry, fingerprint) => entry?.fingerprint === fingerpri
 
 
 // Chạy ffmpeg; `feed(stdin)` đẩy dữ liệu vào đầu vào (khung hình). Dừng được ngay khi bấm Dừng.
-function run(file, args, { signal, timeout = 3 * 3600000, feed = null } = {}) {
+function run(file, args, { signal, timeout = 3 * 3600000, feed = null, cwd } = {}) {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(Object.assign(Error('Đã dừng.'), { name: 'AbortError' }));
-    const child = spawn(file, args, { windowsHide: true, shell: false, stdio: [feed ? 'pipe' : 'ignore', 'ignore', 'pipe'] });
+    const child = spawn(file, args, { windowsHide: true, shell: false, ...(cwd ? { cwd } : {}), stdio: [feed ? 'pipe' : 'ignore', 'ignore', 'pipe'] });
     let err = '', first = '', timedOut = false, feedError = null, spawnError = null, feeding;
     const input = new AbortController();
     const stop = () => { input.abort(); child.kill(); };

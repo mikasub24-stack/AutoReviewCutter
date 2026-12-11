@@ -120,6 +120,27 @@ Không nhạc nền (chỉ có giọng đọc).|No background music (narration o
 Số cửa sổ vẽ|Render windows
 Số luồng vẽ|Render threads
 Chất lượng vẽ|Render quality
+Mặc định · Montserrat Bold|Default · Montserrat Bold
+Oswald Bold · chữ hẹp, kiểu phóng sự|Oswald Bold · narrow, news style
+Anton · chữ đậm|Anton · heavy
+Bebas Neue · chữ hoa|Bebas Neue · all caps
+Bebas Neue · chữ hoa *|Bebas Neue · all caps *
+Lora · chữ có chân|Lora · serif
+Playfair Display Bold · chữ có chân, sang|Playfair Display Bold · serif, sang
+Cinzel Bold · kiểu cổ điển|Cinzel Bold · classical
+Cinzel Bold · kiểu cổ điển *|Cinzel Bold · classical *
+Special Elite · máy đánh chữ|Special Elite · typewriter
+Special Elite · máy đánh chữ *|Special Elite · typewriter *
+Courier Prime Bold · máy đánh chữ|Courier Prime Bold · typewriter
+Courier Prime Bold · máy đánh chữ *|Courier Prime Bold · typewriter *
+Bangers · truyện tranh|Bangers · comic
+Font phụ đề|Subtitle font
+Cỡ phụ đề|Subtitle size
+Vị trí phụ đề|Subtitle position
+Chỉ cho truyện chiến tranh. Phụ đề được in lên video sau cùng nên luôn nằm trên người và vật 3D. Font có dấu * không có đủ dấu tiếng Việt: chỉ hợp truyện tiếng Anh.|War stories only. Subtitles are burned onto the finished video, so they always sit on top of people and 3D objects. Fonts marked * lack full Vietnamese diacritics: use them for English stories only.
+Cỡ chữ phụ đề. 100% là cỡ mặc định.|Subtitle text size. 100% is the default size.
+Vị trí dòng cuối của phụ đề, tính từ trên xuống. Kéo lên để phụ đề cao hơn.|Position of the last subtitle line, measured from the top. Drag up to raise the subtitles.
+Xem trước phụ đề|Subtitle preview
 Đẹp nhất (chậm)|Best (slow)
 Cân bằng|Balanced
 Chỉ cho truyện chiến tranh (3D nặng). Nhanh: vẽ 720p, 12 khung/giây. Cân bằng: 720p, 15 khung/giây. Đẹp nhất: 1080p, 30 khung/giây (chậm hơn nhiều lần). Video xuất ra luôn là 1080p 30 khung/giây: phần vẽ nhỏ hơn được phóng lên và nội suy thêm khung.|War stories only (heavy 3D). Fast: draws 720p at 12 fps. Balanced: 720p at 15 fps. Best: 1080p at 30 fps (many times slower). The exported video is always 1080p at 30 fps: the smaller render is upscaled and extra frames are interpolated.

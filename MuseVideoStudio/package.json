@@ -1,6 +1,6 @@
 {
   "name": "muse-video-studio",
-  "version": "1.26.39",
+  "version": "1.26.40",
   "private": true,
   "description": "Windows and macOS desktop queue for Muse image-to-video workflows",
   "main": "src/main.cjs",
@@ -115,6 +115,13 @@
         "to": "life-assets/audio",
         "filter": [
           "**/*.mp3"
+        ]
+      },
+      {
+        "from": "assets/fonts",
+        "to": "life-assets/fonts",
+        "filter": [
+          "**/*.ttf"
         ]
       }
     ]
