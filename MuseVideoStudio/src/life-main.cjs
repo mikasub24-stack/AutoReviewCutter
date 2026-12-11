@@ -83,20 +83,20 @@ function createLifeFeature({ fs, path, getSettings, getVoice, notify, save, atom
       const history = historyOf(id);
       const automatic = Boolean(meta.autoTopic || !meta.topic);
       if (automatic && !Plan.recipeOf(meta.storyRecipe) && !draft?.outline) {
-        meta.storyRecipe = Plan.selectRecipe({ category: meta.category, history }).id;
+        meta.storyRecipe = Plan.selectRecipe({ category: meta.category, history, kind: meta.warSetup?.kind || meta.warKind }).id;
         meta.autoTopic = true;
         await save();
       }
       const avoid = history.map(r => r.title).filter(Boolean);
       const titles = avoid.slice(0, 12);
       const result = await writer.write({
-        options: { topic: automatic ? '' : meta.topic, storyRecipe: meta.storyRecipe, history, category: meta.category, mode: meta.mode, minutes: meta.minutes, narrator: meta.narrator, avoid, titles },
+        options: { topic: automatic ? '' : meta.topic, storyRecipe: meta.storyRecipe, history, category: meta.category, era: meta.era, warKind: meta.warKind, warSetup: meta.warSetup, mode: meta.mode, minutes: meta.minutes, narrator: meta.narrator, avoid, titles },
         resume: draft && draft.outline ? draft : null,
         onDraft: d => { void saveDraft(id, d); },
         onOutline: o => {
           if (!o?.title) return;
           if (automatic) { meta.topic = o.title; meta.name = o.title; meta.autoTopic = true; }
-          meta.storySignature = { hook: o.hook || '', premise: o.premise || '', turn: o.turn || '', opening: o.scenes?.[0]?.place || '' };
+          meta.storySignature = { hook: o.hook || '', premise: o.premise || '', turn: o.turn || '', opening: o.scenes?.[0]?.place || '', ...(o.era ? { era: o.era, warKind: meta.warSetup?.kind || meta.warKind || '', vantage: meta.warSetup?.vantage || '', weather: o.weather || meta.warSetup?.weather || '', signature: o.signature || '' } : {}) };
           void save(); notify();
         }
       });
@@ -189,8 +189,10 @@ function createLifeFeature({ fs, path, getSettings, getVoice, notify, save, atom
         if (data?.auto !== false && !await prepareBlender()) return null;
         const base = (config.topic || 'Tu-chon').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/gi, 'd').replace(/[^A-Za-z0-9]+/g, '-').slice(0, 30);
         runId = await freeStoryId(base, { output: getSettings().output, jobs: [], folderOf: lifeFolder, fallback: 'Truyen' });
-        const group = Plan.categoryOf(config.category), recipe = config.topic ? null : Plan.selectRecipe({ category: config.category, history: historyOf(runId) });
-        all[runId] = { name: config.topic || (group ? 'Muse tự chọn: ' + group.label : 'Muse tự chọn đề tài'), topic: config.topic, autoTopic: !config.topic, storyRecipe: recipe?.id || '', mode: config.mode, category: config.topic ? '' : config.category, minutes: config.minutes, narrator: config.narrator, language: 'en', voice, tempo: config.tempo, music: musicOf(config.music), musicVolume: config.musicVolume, workers: config.workers, style: config.style, status: 'writing', createdAt: Date.now(), error: '' };
+        const group = Plan.categoryOf(config.category), history = historyOf(runId), war = config.category === 'war';
+        const warSetup = war ? Plan.selectWarSetup({ era: config.era, kind: config.warKind, history }) : null;
+        const recipe = config.topic ? null : Plan.selectRecipe({ category: config.category, history, kind: warSetup?.kind });
+        all[runId] = { name: config.topic || (group ? 'Muse tự chọn: ' + group.label : 'Muse tự chọn đề tài'), topic: config.topic, autoTopic: !config.topic, storyRecipe: recipe?.id || '', mode: config.mode, category: config.topic && !war ? '' : config.category, ...(war ? { era: warSetup.era, warKind: warSetup.kind, warSetup } : {}), minutes: config.minutes, narrator: config.narrator, language: 'en', voice, tempo: config.tempo, music: musicOf(config.music), musicVolume: config.musicVolume, workers: config.workers, style: config.style, status: 'writing', createdAt: Date.now(), error: '' };
         for (const k of Object.keys(all).slice(0, Math.max(0, Object.keys(all).length - 40))) delete all[k];
       }
       await fs.mkdir(dirOf(runId), { recursive: true });

@@ -65,15 +65,18 @@ globalThis.Path2D = globalThis.Path2D || class { moveTo() {} lineTo() {} quadrat
 
 test('từ vựng của kế hoạch khớp bộ vẽ: vai, nét mặt, tư thế, bối cảnh và từng chỗ đứng/ngồi', () => {
   const v = lifeDraw.vocabulary();
-  assert.deepEqual(Object.keys(Plan.ROLES).sort(), v.roles.slice().sort());
+  const warRole = r => Plan.WAR_ROLES.includes(r), warPlace = p => Plan.PLACES[p].war;   // nhóm «Chiến tranh» chỉ có trong Blender
+  assert.deepEqual(Object.keys(Plan.ROLES).filter(r => !warRole(r)).sort(), v.roles.slice().sort());
   assert.deepEqual(Object.keys(Plan.FACES).sort(), v.faces.slice().sort());
-  const blenderOnly=['drop_bag','pick_up','give_bag'];
+  const blenderOnly=['drop_bag','pick_up','give_bag',...Object.keys(Plan.POSES).filter(k => Plan.POSES[k].war)];
   assert.deepEqual(Object.keys(Plan.POSES).filter(x=>!blenderOnly.includes(x)).sort(), v.poses.slice().sort());
   const blenderSource=fs.readFileSync(path.join(__dirname,'../src/life-blender.py'),'utf8');
-  for (const pose of blenderOnly) { assert.ok(Plan.POSES[pose]);assert.ok(blenderSource.includes(pose)); }
-  assert.deepEqual(Object.keys(Plan.PLACES).sort(), v.places.slice().sort());
+  for (const pose of blenderOnly) { assert.ok(Plan.POSES[pose]);assert.ok(blenderSource.includes(Plan.POSES[pose].war ? pose.split('_').pop() : pose), 'Blender xử lý tư thế ' + pose); }
+  for (const r of Plan.WAR_ROLES) assert.ok(blenderSource.includes(`'${r}'`), 'Blender có vai ' + r);
+  assert.deepEqual(Object.keys(Plan.PLACES).filter(p => !warPlace(p)).sort(), v.places.slice().sort());
+  for (const p of Object.keys(Plan.PLACES).filter(warPlace)) { assert.ok(blenderSource.includes(`'${p}'`), 'Blender có bối cảnh ' + p); for (const q of Plan.PLACES[p].seats) assert.ok(q.startsWith('seat')); for (const q of Plan.PLACES[p].stands) assert.ok(/^(stand\d|door)$/.test(q)); }
   const R = lifeDraw.create({ canvas: fakeCanvas() });
-  for (const [name, P] of Object.entries(Plan.PLACES)) {
+  for (const [name, P] of Object.entries(Plan.PLACES).filter(([, x]) => !x.war)) {
     const slots = R.placeSlots(name);
     assert.deepEqual(Object.keys(slots).sort(), [...P.seats, ...P.stands].sort(), `chỗ đứng/ngồi của «${name}»`);
     for (const s of P.seats) assert.ok(slots[s].seat, `${name}.${s} là chỗ ngồi`);
@@ -87,9 +90,9 @@ test('từ vựng của kế hoạch khớp bộ vẽ: vai, nét mặt, tư th�
 
 test('vẽ thử: mọi bối cảnh × mọi tư thế × mọi nét mặt × mọi máy quay dựng được khung, không lỗi', () => {
   const R = lifeDraw.create({ canvas: fakeCanvas() });
-  const poses = Object.keys(Plan.POSES), faces = Object.keys(Plan.FACES), roles = Object.keys(Plan.ROLES);
+  const poses = Object.keys(Plan.POSES).filter(k => !Plan.POSES[k].war), faces = Object.keys(Plan.FACES), roles = Object.keys(Plan.ROLES).filter(r => !Plan.WAR_ROLES.includes(r));
   const scenes = [];
-  Object.keys(Plan.PLACES).forEach((place, pi) => {
+  Object.keys(Plan.PLACES).filter(p => !Plan.PLACES[p].war).forEach((place, pi) => {
     const P = Plan.PLACES[place];
     const actors = roles.slice(0, 5).map((role, i) => ({ id: 'a' + i, role, keys: [
       { f: 0, at: [...P.seats, ...P.stands][(i * 2) % (P.seats.length + P.stands.length)], pose: poses[(pi + i) % poses.length], face: faces[(pi + i) % faces.length] },
@@ -118,15 +121,18 @@ test('tùy chọn: đề tài để trống = Muse tự chọn; độ dài, gi�
 
 test('prompt dàn ý và chi tiết cảnh: có từ vựng đúng của bộ vẽ, mốc kết thúc, đề tài hoặc nhóm, tránh đề tài đã làm', () => {
   const o = Plan.buildOutlineInstruction(Plan.options({ topic: 'The first time someone offered me their seat', minutes: 12, avoid: ['A', 'B'], titles: ['T1'] }), { marker: 'ab12cd' });
-  for (const p of Object.keys(Plan.PLACES)) assert.ok(o.includes(`«${p}»`), 'liệt kê bối cảnh ' + p);
-  for (const r of Object.keys(Plan.ROLES)) assert.ok(o.includes(r + ' ='), 'liệt kê vai ' + r);
+  for (const p of Plan.placeNames(false)) assert.ok(o.includes(`«${p}»`), 'liệt kê bối cảnh ' + p);
+  for (const r of Plan.roleNames(false)) assert.ok(o.includes(r + ' ='), 'liệt kê vai ' + r);
+  for (const p of Object.keys(Plan.PLACES).filter(x => Plan.PLACES[x].war)) assert.ok(!o.includes(`«${p}»`), 'truyện đời thường không có bối cảnh chiến tranh ' + p);
+  for (const r of Plan.WAR_ROLES) assert.ok(!o.includes(r + ' ='), 'truyện đời thường không có vai ' + r);
   assert.ok(o.includes('MSDONEab12cd') && o.includes('MSENDab12cd') && o.includes('The first time someone offered me their seat'));
   assert.ok(!/KHÔNG chọn lại/.test(o), 'có đề tài rõ ràng thì không dặn tránh đề tài khác');
   const auto = Plan.buildOutlineInstruction(Plan.options({ category: 'aging', avoid: ['Seat story'], titles: ['Title one'], narrator: 'woman' }), { marker: 'ff00aa', fix: 'Thiếu cast' });
   assert.ok(/Cảm giác già đi/.test(auto) && /Seat story/.test(auto) && /Title one/.test(auto) && /elder_woman/.test(auto) && /Thiếu cast/.test(auto));
   const outline = Plan.parseOutline(fakeOutline(16), Plan.options({ minutes: 6 }));
   const s = Plan.buildScenesInstruction(Plan.options({}), outline, { marker: 'e1e2e3', range: [5, 8], previous: { narration: 'Last words of the previous scene that must continue.' } });
-  for (const p of Object.keys(Plan.POSES)) assert.ok(s.includes(p + ' ('), 'liệt kê tư thế ' + p);
+  for (const p of Object.keys(Plan.POSES).filter(k => !Plan.POSES[k].war)) assert.ok(s.includes(p + ' ('), 'liệt kê tư thế ' + p);
+  for (const p of Object.keys(Plan.POSES).filter(k => Plan.POSES[k].war)) assert.ok(!s.includes(p + ' ('), 'truyện đời thường không có tư thế ' + p);
   for (const f of Object.keys(Plan.FACES)) assert.ok(s.includes(f + ' ('), 'liệt kê nét mặt ' + f);
   assert.ok(s.includes('CÁC CẢNH CẦN VIẾT BÂY GIỜ: 5–8') && s.includes('Last words of the previous scene') && s.includes('MSDONEe1e2e3'));
   const used = [...new Set(outline.scenes.slice(4, 8).map(x => x.place))];
@@ -568,8 +574,8 @@ test('nhép miệng: đường lớn-nhỏ của giọng thật gắn vào đún
 });
 
 test('vẽ thử mọi kiểu: 5 kiểu × mọi bối cảnh × mở cảnh lùi ra, giật zoom, quét ngang, dolly-zoom, nhoè nền/chuyển động, chuyển cảnh, biển tên/chương — không lỗi', () => {
-  const poses = Object.keys(Plan.POSES), faces = Object.keys(Plan.FACES);
-  const places = Object.keys(Plan.PLACES), SC = 14;
+  const poses = Object.keys(Plan.POSES).filter(k => !Plan.POSES[k].war), faces = Object.keys(Plan.FACES);
+  const places = Object.keys(Plan.PLACES).filter(p => !Plan.PLACES[p].war), SC = 14;
   const sentences = ['First short line.', 'A much later line that makes the camera cut somewhere else entirely.', '“Oh!” she said, surprised by it all.', 'Then the long last sentence closes the scene softly.'];
   const scenes = places.map((place, pi) => {
     const P = Plan.PLACES[place], t0 = pi * SC, at = (i) => [...P.seats, ...P.stands][i % (P.seats.length + P.stands.length)];
@@ -795,9 +801,9 @@ test('nhân vật liền khối chỉ áp dụng cho Màu nước / Hoạt hình
   assert.ok(!lifeDraw.STYLES.paper.volume && lifeDraw.STYLES.paper.brads);
 });
 
-test('18 hướng kể: tự xoay qua đủ thẻ, tránh lặp ngay và tôn trọng nhóm đã chọn', () => {
+test('Các hướng kể: tự xoay qua đủ thẻ, tránh lặp ngay và tôn trọng nhóm đã chọn', () => {
   for (const category of ['', ...Plan.CATEGORIES.map(c => c.id)]) {
-    const pool = Plan.STORY_DECK.filter(r => !category || r.groups.includes(category));
+    const pool = Plan.STORY_DECK.filter(r => r.groups.includes('war') === (category === 'war') && (!category || r.groups.includes(category)));
     assert.ok(pool.length >= 4);
     const history = [];
     for (let i = 0; i < pool.length + 8; i++) {

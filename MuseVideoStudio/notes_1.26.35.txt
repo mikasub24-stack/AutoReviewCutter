@@ -1,0 +1,11 @@
+Muse Video Studio 1.26.35 · Windows
+
+Truyện đời thường: thêm nhóm «Chiến tranh» (chỉ dựng bằng Blender).
+- Chọn thời kỳ (cổ đại/trung đại, Thế chiến 2, Chiến tranh Việt Nam, hư cấu) và loại chuyện (con người trong chiến tranh, hoặc diễn biến một trận) hoặc để Muse tự đổi giữa các tập.
+- Mỗi tập có một «signature» riêng (vật hoặc nghi thức xuất hiện ba lần và đổi nghĩa ở cuối), đồng hồ căng thẳng, người kể và thời tiết khác nhau; dàn ý bị trả lại nếu trùng tập cũ, mở đầu kiểu sách giáo khoa, dùng câu sáo hoặc mô-típ phổ biến trên mạng.
+- Không đồ họa: không máu, không cảnh người bị trúng đạn trước mắt; dàn ý và lời kể có từ đồ họa sẽ bị yêu cầu viết lại.
+- Bảy bối cảnh mới (chiến trường, chiến hào, tàn tích, pháo đài, doanh trại, rừng, phòng tác chiến), quân phục và mũ theo thời kỳ và phe, tông da và râu theo từng nhân vật.
+- Cảnh giao tranh: nhắm và bắn có giật súng, lửa nòng, khói; tiếng súng xa, pháo nổ và khói do Muse chọn theo từng cảnh; máy quay cầm tay, rung khi pháo nổ.
+- Chuyển động mượt hơn (tay, thân, chân chuyển tư thế dần thay vì đổi ngay); áp dụng cho mọi truyện.
+
+Chưa kiểm chứng: hình dựng bằng EEVEE trên card đồ họa thật (đã thử bằng bộ dựng CPU), và việc Muse viết đủ truyện theo bộ quy tắc mới trên máy thật. Nhân vật vẫn là hình khối, chưa phải hình người thật; nâng cấp nhân vật nằm ở bản sau.

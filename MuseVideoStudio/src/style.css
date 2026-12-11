@@ -291,6 +291,7 @@ dialog::backdrop { background: #03070dcc; backdrop-filter: blur(3px); }
 
 /* Tab «Kể chuyện» */
   .restoreFormBox > summary { cursor: pointer; font-size: 12px; font-weight: 600; color: #cbd7e9; padding: 4px 0 8px; }
+.storyOptions[hidden] { display: none; }
 .storyOptions { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px 14px; margin: 10px 0; align-items: end; }
 #restoreFlowBox #flowHint { grid-column: 1 / -1; }
 #restoreFlowBox #flowProject { min-width: 0; }

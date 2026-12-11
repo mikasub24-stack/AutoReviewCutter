@@ -13,14 +13,14 @@
   const live = Object.assign(document.createElement('img'), { className: 'restoreLive', alt: 'Khung hình đang vẽ' });
   let liveAt = 0, category = Plan.categoryOf(saved.category) ? saved.category : '', music = saved.music || '', titlesBusy = '', thumbBusy = '', thumbDrawer = null, runsKey = '', shownVoiceKey = '', listening = false, audio = null, lastState = null, advancedShown = false;
   const refresh = async () => { runsKey = ''; const st = await call('state'); if (st) render(st); };
-  const remember = () => { saved = { ...saved, topic: $('lifeTopic').value, category, mode: $('lifeMode').value, minutes: $('lifeMinutes').value, narrator: $('lifeNarrator').value, style: $('lifeStyle').value, tempo: tempo(), musicVolume: musicVolume(), workers: $('lifeWorkers').value, music, auto: $('lifeAuto').checked }; try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch { /* không lưu được thì thôi */ } };
+  const remember = () => { saved = { ...saved, topic: $('lifeTopic').value, category, era: $('lifeEra').value, warKind: $('lifeWarKind').value, mode: $('lifeMode').value, minutes: $('lifeMinutes').value, narrator: $('lifeNarrator').value, style: $('lifeStyle').value, tempo: tempo(), musicVolume: musicVolume(), workers: $('lifeWorkers').value, music, auto: $('lifeAuto').checked }; try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch { /* không lưu được thì thôi */ } };
   const tempo = () => Math.min(1.2, Math.max(0.8, Number($('lifeTempo').value) || 1));
   const musicVolume = () => {
     const raw = $('lifeMusicVol').value, volume = Number(raw);
     return raw !== '' && Number.isFinite(volume) ? Math.min(0.6, Math.max(0, volume)) : 0.18;
   };
   const workers = () => Math.min(16, Math.max(0, Math.round(Number($('lifeWorkers').value) || 0)));
-  const config = () => Plan.options({ topic: $('lifeTopic').value, category, mode: $('lifeMode').value, minutes: $('lifeMinutes').value, narrator: $('lifeNarrator').value });
+  const config = () => Plan.options({ topic: $('lifeTopic').value, category, era: $('lifeEra').value, warKind: $('lifeWarKind').value, mode: $('lifeMode').value, minutes: $('lifeMinutes').value, narrator: $('lifeNarrator').value });
 
   // ---- form
   const MINUTES = [8, 10, 12, 15, 18, 20];
@@ -39,6 +39,7 @@
     if (!box.childElementCount) box.append(...Plan.CATEGORIES.map(c => { const b = button(c.label, 'topicChip', () => pickGroup(c.id)); b.dataset.group = c.id; return b; }));
     for (const b of box.children) { const on = b.dataset.group === category; b.classList.toggle('active', on); b.setAttribute('aria-pressed', String(on)); }
     const cur = $('lifeTopic').value.trim(), group = Plan.categoryOf(category);
+    $('lifeWar').hidden = category !== 'war';
     if ($('lifeMode').value === 'film2d') { $('lifeCreate').textContent = cur ? 'Làm phim 3D theo đề tài này' : 'Muse tự chọn và làm phim 3D'; return; }
     $('lifeCreate').textContent = cur ? 'Viết truyện này và làm video' : group ? `Muse chọn truyện «${group.label}» và làm video` : 'Muse tự chọn truyện và làm video';
   }
@@ -275,7 +276,7 @@
     if (bad.length) { toast(bad[0]); $('lifeTopic').focus(); return; }
     $('lifeCreate').disabled = true;
     try {
-      const fresh = await call('lifeMake', { topic: c.topic, category: c.category, mode: c.mode, minutes: c.minutes, narrator: c.narrator, style: $('lifeStyle').value, voice: $('lifeVoice').value, tempo: tempo(), music, musicVolume: musicVolume(), workers: workers(), auto: $('lifeAuto').checked });
+      const fresh = await call('lifeMake', { topic: c.topic, category: c.category, era: c.era, warKind: c.warKind, mode: c.mode, minutes: c.minutes, narrator: c.narrator, style: $('lifeStyle').value, voice: $('lifeVoice').value, tempo: tempo(), music, musicVolume: musicVolume(), workers: workers(), auto: $('lifeAuto').checked });
       if (fresh) {
         $('lifeForm').open = false;
         toast(!c.topic ? 'Muse đang chọn truyện và viết. Tên truyện hiện ở danh sách ngay khi có dàn ý.' : $('lifeAuto').checked ? 'Muse đang viết truyện. Các bước vẽ, đọc, ghép nhạc sẽ tự chạy tiếp.' : 'Muse đang viết truyện. Viết xong bạn xem và sửa rồi bấm «Dựng video».');
@@ -406,6 +407,8 @@
   $('lifeTopic').value = saved.topic || '';
   $('lifeNarrator').value = ['man', 'woman'].includes(saved.narrator) ? saved.narrator : '';
   $('lifeStyle').value = 'clear';
+  $('lifeEra').value = Plan.WAR_ERAS[saved.era] ? saved.era : '';
+  $('lifeWarKind').value = Plan.WAR_KINDS.includes(saved.warKind) ? saved.warKind : '';
   $('lifeTempo').value = String(saved.tempo || 1);
   $('lifeMusicVol').value = String(saved.musicVolume == null ? 0.18 : saved.musicVolume);
   $('lifeWorkers').value = String(saved.workers || 0);
@@ -415,6 +418,8 @@
   $('lifeMode').onchange = () => { fillSelects($('lifeMinutes').value); remember(); renderCount(); renderGroups(); };
   $('lifeMinutes').onchange = () => { remember(); renderCount(); };
   $('lifeNarrator').onchange = remember;
+  $('lifeEra').onchange = remember;
+  $('lifeWarKind').onchange = remember;
   $('lifeStyle').onchange = remember;
   $('lifeTopic').oninput = () => { remember(); renderGroups(); };
   $('lifeTempo').oninput = () => { showTempo(); remember(); };

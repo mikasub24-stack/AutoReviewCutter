@@ -78,13 +78,57 @@
   };
   const PLACE_ALIAS = { kitchen: 'kitchen', bedroom: 'bedroom', livingroom: 'home', living_room: 'home', house: 'home', apartment: 'home', room: 'home', hallway: 'home', bus: 'train', subway: 'train', metro: 'train', station: 'train', tram: 'train', commute: 'train', restaurant: 'cafe', diner: 'cafe', bakery: 'cafe', coffee_shop: 'cafe', coffeeshop: 'cafe', shop: 'cafe', store: 'cafe', bar: 'cafe', pub: 'cafe', canteen: 'cafe', workplace: 'office', school: 'classroom', classroom: 'classroom', clinic: 'clinic', hospital: 'clinic', bank: 'office', reception: 'office', gallery: 'museum', library: 'library', church: 'museum', hall: 'museum', theater: 'museum', theatre: 'museum', temple: 'museum', road: 'street', sidewalk: 'street', city: 'street', market: 'market', town: 'street', bus_stop: 'street', village: 'street', crosswalk: 'street', garden: 'garden', playground: 'park', beach: 'park', lake: 'lakeside', forest: 'park', yard: 'garden', cemetery: 'park', outdoors: 'park', dining_room: 'kitchen', diningroom: 'kitchen', front_porch: 'porch', veranda: 'porch', patio: 'porch', grocery_store: 'market', farmers_market: 'market', bookstore: 'library', garage: 'workshop', workshop: 'workshop', lakeshore: 'lakeside', lake_shore: 'lakeside', vegetable_patch: 'garden', waiting_room: 'clinic' };
 
+  // ---------------------------------------------------------------- nhóm «Chiến tranh» (chỉ dựng bằng Blender; không có trong bộ vẽ canvas)
+  const WAR_ROLES = ['soldier', 'officer', 'medic'];
+  Object.assign(ROLES, {
+    soldier: 'người lính (trang phục và mũ theo thời kỳ; cần «side»: a hoặc b, hai phe chỉ khác màu quân phục)',
+    officer: 'sĩ quan / chỉ huy (mũ, vai áo hoặc áo choàng theo thời kỳ; cần «side»)',
+    medic: 'quân y / người cứu thương (khăn hoặc mũ sáng màu, túi y tế bên hông; cần «side»)'
+  });
+  Object.assign(ROLE_ALIAS, {
+    infantry: 'soldier', trooper: 'soldier', private: 'soldier', sergeant: 'soldier', knight: 'soldier', guard: 'soldier', sentry: 'soldier', archer: 'soldier', warrior: 'soldier', legionary: 'soldier', guerrilla: 'soldier', scout: 'soldier', rifleman: 'soldier', fighter: 'soldier', recruit: 'soldier', courier: 'soldier', messenger: 'soldier', radioman: 'soldier', sapper: 'soldier', engineer: 'soldier',
+    captain: 'officer', commander: 'officer', general: 'officer', lieutenant: 'officer', colonel: 'officer', major: 'officer', chief: 'officer', marshal: 'officer',
+    nurse: 'medic', healer: 'medic', corpsman: 'medic', surgeon: 'medic', paramedic: 'medic', stretcher_bearer: 'medic'
+  });
+  Object.assign(POSES, {
+    hold_rifle: { d: 'đứng nghỉ, giữ vũ khí dài thẳng bên người (KHÔNG nhắm bắn)', war: 1 }, walk_rifle: { d: 'đi bộ, tay giữ vũ khí dài bên người', war: 1 },
+    hold_spear: { d: 'đứng giữ ngọn giáo thẳng bên người (cổ đại / trung đại / hư cấu)', war: 1 }, walk_spear: { d: 'đi bộ chống ngọn giáo', war: 1 },
+    hold_flag: { d: 'đứng giữ cột cờ hiệu (màu theo phe)', war: 1 }, hold_letter: { d: 'hai tay cầm và đọc một lá thư, cúi đầu nhẹ', war: 1 },
+    salute: { d: 'đưa tay phải lên chào', war: 1 }, signal: { d: 'giơ một tay cao ra hiệu (tiến lên, dừng lại, gọi người)', war: 1 },
+    crouch: { d: 'ngồi xổm thấp, hai tay trước gối (nấp, quan sát, lắng nghe)', war: 1 }, kneel: { d: 'quỳ một gối, cúi đầu (tưởng niệm, kiểm tra mặt đất, chăm sóc ai đó)', war: 1 },
+    aim_rifle: { d: 'đứng nhắm súng về phía trước, xa khỏi khung hình (chỉ khi thời kỳ có súng; KHÔNG nhắm vào người nào đang hiện trong cảnh)', war: 1 },
+    fire_rifle: { d: 'đứng bắn súng về phía trước, xa khỏi khung hình: giật súng, lửa nòng, khói (chỉ thời kỳ có súng; không cho thấy ai bị trúng)', war: 1 }
+  });
+  Object.assign(POSE_ALIAS, { aim: 'aim_rifle', aim_gun: 'aim_rifle', take_aim: 'aim_rifle', aiming: 'aim_rifle', shoot: 'fire_rifle', shooting: 'fire_rifle', fire: 'fire_rifle', firing: 'fire_rifle', fire_gun: 'fire_rifle', rifle: 'hold_rifle', gun: 'hold_rifle', hold_gun: 'hold_rifle', at_ease: 'hold_rifle', spear: 'hold_spear', flag: 'hold_flag', banner: 'hold_flag', read_letter: 'hold_letter', letter: 'hold_letter', saluting: 'salute', wave_forward: 'signal', advance: 'signal', beckon: 'signal', duck: 'crouch', crouching: 'crouch', take_cover: 'crouch', squat: 'crouch', kneeling: 'kneel', pray: 'kneel', mourn: 'kneel', march: 'walk_rifle' });
+  const warSeats = n => seq('seat', n);
+  Object.assign(PLACES, {
+    battlefield: { label: 'chiến trường ngoài trời (đồng cỏ, đồi xa, khói bay phía chân trời; cờ hiệu và lều ở thời cổ, dây thép gai và hố đạn ở thời hiện đại)', seats: warSeats(2), stands: seq('stand', 6), war: 1 },
+    trench: { label: 'chiến hào / công sự (bao cát hoặc hàng cọc gỗ, ván lót đường, đèn bão)', seats: warSeats(2), stands: seq('stand', 6), war: 1 },
+    ruins: { label: 'phố hoặc làng đổ nát (tường gạch gãy, đống gạch, cây cháy, khói xa; không có người nằm)', seats: warSeats(2), stands: seq('stand', 6), war: 1 },
+    fortress: { label: 'thành lũy / cổng thành đá (tường có lỗ châu mai, tháp tròn, cờ hiệu, đuốc)', seats: warSeats(2), stands: [...seq('stand', 5), 'door'], war: 1 },
+    warcamp: { label: 'doanh trại ngoài trời (lều, lửa trại ở giữa, thùng gỗ, thùng phuy, cờ)', seats: warSeats(3), stands: [...seq('stand', 5), 'door'], war: 1 },
+    jungle: { label: 'rừng rậm / lối mòn (cây cao, dương xỉ; thời Việt Nam có thêm tre và ruộng nước phía sau)', seats: warSeats(2), stands: seq('stand', 6), war: 1 },
+    warroom: { label: 'phòng chỉ huy trong nhà (bàn bản đồ ở giữa, đèn bão, giá thư và cờ; thời hiện đại có điện đài)', seats: warSeats(3), stands: [...seq('stand', 5), 'door'], war: 1 }
+  });
+  Object.assign(PLACE_ALIAS, {
+    frontline: 'battlefield', warzone: 'battlefield', hillside: 'battlefield', mountain_pass: 'battlefield', no_mans_land: 'battlefield',
+    foxhole: 'trench', bunker: 'trench', dugout: 'trench', earthwork: 'trench', palisade: 'trench', checkpoint: 'trench',
+    rubble: 'ruins', destroyed_village: 'ruins', burned_village: 'ruins', ghost_town: 'ruins', bombed_village: 'ruins',
+    castle: 'fortress', citadel: 'fortress', rampart: 'fortress', stronghold: 'fortress', city_gate: 'fortress', watchtower: 'fortress',
+    campfire: 'warcamp', army_camp: 'warcamp', war_camp: 'warcamp', bivouac: 'warcamp', barracks: 'warcamp', field_hospital: 'warcamp', encampment: 'warcamp',
+    rainforest: 'jungle', jungle_path: 'jungle', rice_paddy: 'jungle', bamboo_grove: 'jungle', riverbank: 'jungle',
+    headquarters: 'warroom', command_post: 'warroom', war_room: 'warroom', map_room: 'warroom', command_tent: 'warroom'
+  });
+  const isWarPlace = p => Boolean(PLACES[p] && PLACES[p].war);
+
   const CATEGORIES = [
     { id: 'kindness', label: 'Lòng tốt giữa người lạ', ask: 'một khoảnh khắc tử tế nhỏ giữa hai người xa lạ khiến người kể nghĩ mãi' },
     { id: 'aging', label: 'Cảm giác già đi', ask: 'quyền tự quyết, niềm vui mới, thay đổi thói quen hoặc một giới hạn thực tế sau 60' },
     { id: 'family', label: 'Gia đình & con cháu', ask: 'quan hệ gia đình hôm nay: kỳ vọng, việc nhà, ranh giới, tiền nong, chăm sóc, hoặc một niềm vui chung' },
     { id: 'friends', label: 'Bạn cũ', ask: 'tình bạn lâu năm đang tiếp diễn: làm chung, bất đồng, san sẻ, hoặc thử điều mới cùng nhau' },
     { id: 'work', label: 'Công việc & nghỉ hưu', ask: 'việc làm, nghề tay trái, tình nguyện hoặc một vai trò mới sau nghỉ hưu' },
-    { id: 'memory', label: 'Kỷ vật & ký ức', ask: 'một vật, nơi hoặc thói quen có quá khứ nhưng làm thay đổi một việc cụ thể trong hiện tại' }
+    { id: 'memory', label: 'Kỷ vật & ký ức', ask: 'một vật, nơi hoặc thói quen có quá khứ nhưng làm thay đổi một việc cụ thể trong hiện tại' },
+    { id: 'war', label: 'Chiến tranh', ask: 'một câu chuyện chiến tranh không đồ họa, có con người ở trung tâm, một chi tiết riêng khó quên và một cái kết thỏa mãn' }
   ];
   const categoryOf = id => CATEGORIES.find(c => c.id === String(id || '')) || null;
 
@@ -111,6 +155,63 @@
   ].map(([id, label, groups, places, rhythm, direction]) => Object.freeze({ id, label, groups: groups.split(' '), places: places.split(' '), rhythm, direction }));
   const recipeOf = id => STORY_DECK.find(r => r.id === id) || null;
 
+  // Thời kỳ, người kể, thời tiết: do TOOL chọn (không để Muse tự chọn) để các tập khác nhau thật sự, tránh «khuôn mẫu» hàng loạt.
+  const WAR_ERAS = {
+    ancient: 'thời cổ đại / trung đại (trước thuốc súng: giáo, kiếm, cung, khiên, mũ sắt, áo giáp vải / da / xích, thành lũy, doanh trại, cờ hiệu; không có súng)',
+    ww2: 'Thế chiến 2 (1939–1945): hầm hào, mũ sắt, súng trường, điện đài, thành phố đổ nát, hậu phương; nhân vật và đơn vị đều hư cấu',
+    vietnam: 'Chiến tranh Việt Nam (khoảng 1955–1975): rừng, ruộng nước, sông, làng, trạm quân y dã chiến; kể từ góc nhìn con người, không đứng về phía chính trị nào',
+    fiction: 'thế giới hư cấu, không nêu rõ thời đại (hai đội quân và nơi chốn do bạn tự đặt tên; không súng hiện đại, đồ vật cổ điển)'
+  };
+  const WAR_VANTAGE = {
+    ancient: ['a ferryman whose boat both armies need', 'an apprentice blacksmith repairing helmets', 'a camp cook counting the last sacks of grain', 'a scribe who copies the orders', 'a shepherd whose flock is on the road', 'a standard-bearer\'s younger sibling', 'a healer who knows river herbs', 'a mason rebuilding a wall by night'],
+    ww2: ['a radio operator with one working battery', 'a baker in a besieged town', 'a railway signalman', 'a field nurse on the night shift', 'a truck driver on a mined road', 'a village schoolteacher', 'a mapmaker for a small unit', 'a mechanic who keeps one old engine alive', 'a young courier on a bicycle'],
+    vietnam: ['a combat medic', 'a rice farmer whose field lies on the path', 'a radio operator in the rain', 'an engineer repairing a bridge', 'a river boat pilot', 'a village schoolteacher', 'a nurse in a field clinic', 'a mechanic fixing a jeep', 'a young porter carrying supplies'],
+    fiction: ['a bell-ringer in a walled city', 'a cartographer of the border', 'a messenger with a sealed letter', 'a bridge-keeper', 'a baker who feeds both sides', 'a lantern-maker', 'a mountain guide', 'an apprentice healer']
+  };
+  const WAR_WEATHER = ['dense fog before dawn', 'cold steady rain', 'the first snow of the year', 'dry heat and dust', 'a clear, windy morning', 'a long copper-colored dusk', 'a night under a bright moon', 'mud after a week of rain'];
+  const WAR_DECK = [
+    // ---- chuyện con người (kind = human)
+    ['wh_truce', 'Một buổi chiều ngừng bắn', 'war', 'battlefield warcamp ruins', 'đồng hồ ngừng bắn', 'Hai phe tạm ngừng bắn vì MỘT việc thực tế (chôn cất, thu hoạch, đổi người, sửa cầu). Đồng hồ là khi việc đó xong. Người kể phải cùng người phe kia làm một việc nhỏ cần cả hai. Giữ căng bằng nghi ngờ nhỏ: ai nhìn ai, ai cầm gì. Đích đến: ngừng bắn giữ được, và cái giá hoặc món quà nhỏ nó để lại; hai bên không thành bạn, nhưng một hành động đã đổi cách họ nhìn nhau.'],
+    ['wh_ration', 'Bữa ăn không đủ chia', 'war', 'warcamp trench home', 'đếm theo bữa ăn', 'Có một số lượng lương thực / nước rất cụ thể (nói rõ con số). Mỗi cảnh là một bữa hoặc một lần chia, và mỗi lần chia lộ ra một người. Người kể phải chọn ai nhận phần. Kết: lựa chọn đó có hệ quả nhìn thấy được ở bữa cuối, không phải bài học nói ra.'],
+    ['wh_message', 'Mệnh lệnh đã cũ', 'war', 'warroom jungle trench', 'giữ bí mật rồi lộ ra', 'Người đưa tin / điện đài nhận ra lệnh mình đang mang đã lỗi thời hoặc sai vì một chi tiết nhỏ chỉ mình thấy. Phải quyết định có làm theo lệnh hay không, và thuyết phục người khác trong thời gian ngắn. Kết: cái giá và kết quả của quyết định, cho thấy bằng một hình ảnh cụ thể (cây cầu còn nguyên, một đoàn người đi qua).'],
+    ['wh_craft', 'Cái nghề giữ người', 'war', 'warcamp ruins fortress', 'thử thách tay nghề', 'Một thợ (rèn, sửa đồng hồ, vẽ bản đồ, làm bánh, sửa điện đài) có kỹ năng mà cả hai phía cần. Cho thấy kỹ năng bằng thao tác cụ thể từng bước. Xung đột: làm gì, cho ai, giá nào. Kết: món đồ họ làm ra xuất hiện lần cuối ở nơi không ai ngờ, trả lời câu hỏi đặt ra ở đầu.'],
+    ['wh_return', 'Con đường về nhà', 'war', 'jungle ruins home street', 'chuyến đi ba lần gặp', 'Sau khi tiếng súng ngừng, một người đi bộ về nhà qua ba lần gặp gỡ, mỗi lần mang một yêu cầu nhỏ và một cái giá. Không đoàn tụ sến súa. Đích đến: ngôi nhà đã khác, và hành động đầu tiên của người về trong ngôi nhà đó nói lên điều họ đã mang về.'],
+    ['wh_child', 'Đứa trẻ giữ một thứ', 'war', 'ruins market home', 'nhiệm vụ của đứa trẻ', 'Một đứa trẻ (role child) giữ một thứ cụ thể (con dê, cây đèn, quyển sách, chìa khóa) trong thành phố bị vây. Người kể giúp mà không giải quyết hộ. Mỗi cảnh là một lần thứ đó suýt mất. Kết: thứ đó được dùng vào đúng việc, làm đổi một người lớn.'],
+    ['wh_night', 'Ca đêm của người cứu thương', 'war', 'warcamp ruins clinic', 'ba quyết định trong một đêm', 'Một đêm, ba quyết định nối nhau (ai chăm trước, dùng vật tư cuối cùng cho ai, có đánh thức chỉ huy không). Không tả vết thương; chỉ tả người, hơi thở, đèn, tiếng bước chân. Kết: bình minh cho thấy hệ quả cả ba quyết định bằng hình ảnh yên lặng.'],
+    ['wh_bell', 'Tiếng chuông bị cấm', 'war', 'fortress ruins market', 'giữ một nghi thức', 'Có một âm thanh / nghi lễ / thói quen hằng ngày (chuông, kèn, bữa trà) mà một bên lệnh dừng hoặc cả hai bên đều nhớ. Người kể quyết định giữ nó. Mỗi lần nó vang lên thay đổi một người nghe. Kết: lần cuối nó vang là lúc nó có sức nặng nhất, và cho thấy tại sao nó đáng giữ.'],
+    // ---- diễn biến trận đánh (kind = battle)
+    ['wb_siege', 'Mười ngày giữ thành', 'war', 'fortress warroom ruins', 'đếm ngược theo ngày', 'Ghi rõ «Day 1…Day N» trong lời kể. Mỗi ngày một vấn đề thực tế (nước, thang, cổng, tin tức) và cách giải bằng trí khôn, không bằng cảnh chém giết. Đích đến: thành thoát vây, đàm phán hoặc bị bỏ lại có chủ ý; một chi tiết nhỏ ở ngày 1 quyết định ngày cuối.'],
+    ['wb_pass', 'Giữ con đèo', 'war', 'battlefield jungle trench', 'địa hình và thời gian', 'Một nhóm nhỏ phải làm chậm một lực lượng lớn qua đèo đủ lâu để người khác thoát. Dựa vào địa hình, mưu mẹo và thời điểm (mốc giờ cụ thể), không dựa vào số lượng. Kết: họ đạt được mục tiêu, cái giá là một thứ cụ thể được để lại, và người kể biết điều đó có ý nghĩa gì.'],
+    ['wb_river', 'Một con sông phải qua', 'war', 'jungle battlefield warcamp', 'chuẩn bị – qua sông – sau đó', 'Ba phần rõ: chuẩn bị (ai làm gì, vật gì thiếu), qua sông (sương, nước, tiếng động), sau khi qua (đếm lại, một thứ bị bỏ lại bên kia bờ). Điểm căng nằm ở tiếng động và ánh sáng chứ không phải đánh nhau. Kết: một vật hoặc người từ bờ bên kia trở lại đúng lúc.'],
+    ['wb_ambush', 'Cuộc phục kích không nổ súng', 'war', 'jungle trench battlefield', 'dấu hiệu nhỏ', 'Một nhóm phát hiện sắp bị phục kích nhờ MỘT dấu hiệu nhỏ (chim bay, bụi, mùi khói, đồ vật đặt sai chỗ). Cả tập là chuỗi suy luận bằng quan sát, mỗi cảnh thêm một manh mối. Kết thúc bằng một lựa chọn không bắn, và hệ quả của việc đó.'],
+    ['wb_bridge', 'Cây cầu và đồng hồ', 'war', 'battlefield warroom jungle', 'đồng hồ kỹ thuật', 'Một đội kỹ sư có đúng N phút để làm một việc với cây cầu (giữ hoặc phá, ghi rõ vì sao). Thao tác kỹ thuật cụ thể là trung tâm: từng bước, từng sự cố nhỏ. Kết: kết quả thực tế của cây cầu cho thấy ai đã được cứu hoặc điều gì được giữ lại.'],
+    ['wb_signal', 'Tín hiệu qua thung lũng', 'war', 'battlefield fortress warroom', 'thông tin truyền đi', 'Thông tin phải đi qua thung lũng bằng cờ, đèn, trống hoặc điện đài, và mỗi lần truyền có thể sai. Mỗi cảnh là một lần tín hiệu bị hiểu sai hoặc bị chặn. Kết: tín hiệu cuối đến nơi theo cách bất ngờ nhưng đã được chuẩn bị từ đầu tập.'],
+    ['wb_retreat', 'Rút lui trong tuyết', 'war', 'battlefield warcamp jungle', 'hành quân và kỷ luật', 'Đơn vị rút lui khó khăn: tốc độ bị kéo chậm bởi một người hoặc một thứ phải mang. Mỗi cảnh là một lần dừng và một quyết định về kỷ luật hoặc lòng tin. Kết: điều họ mang theo đến đích khác với điều họ bắt đầu mang.']
+  ].map(([id, label, groups, places, rhythm, direction]) => Object.freeze({ id, label, groups: groups.split(' '), places: places.split(' '), rhythm, direction, kind: id.startsWith('wb_') ? 'battle' : 'human' }));
+  STORY_DECK.push(...WAR_DECK);
+  const WAR_KINDS = ['human', 'battle'];
+  const pickAvoiding = (list, recent, rand) => {
+    const fresh = list.filter(x => !recent.includes(x));
+    const pool = fresh.length ? fresh : list;
+    return pool[Math.floor(rand() * pool.length) % pool.length];
+  };
+  // Chọn thiết lập cho một tập: thời kỳ (nếu người dùng chưa chọn), người kể, thời tiết, loại chuyện; tránh những gì có trong các tập gần đây.
+  function selectWarSetup({ era = '', kind = '', history = [], rand = Math.random } = {}) {
+    const recent = history.slice(0, 6);
+    const eraId = WAR_ERAS[era] ? era : pickAvoiding(Object.keys(WAR_ERAS), recent.slice(0, 2).map(h => h.era).filter(Boolean), rand);
+    return {
+      era: eraId,
+      kind: WAR_KINDS.includes(kind) ? kind : pickAvoiding(WAR_KINDS, recent.slice(0, 1).map(h => h.warKind).filter(Boolean), rand),
+      vantage: pickAvoiding(WAR_VANTAGE[eraId], recent.map(h => h.vantage).filter(Boolean), rand),
+      weather: pickAvoiding(WAR_WEATHER, recent.slice(0, 4).map(h => h.weather).filter(Boolean), rand)
+    };
+  }
+  const warSetupOf = x => {
+    const e = x && typeof x === 'object' ? x : {};
+    const era = WAR_ERAS[e.era] ? e.era : '';
+    return era ? { era, kind: WAR_KINDS.includes(e.kind) ? e.kind : '', vantage: flat(e.vantage).slice(0, 120), weather: flat(e.weather).slice(0, 80) } : null;
+  };
+
   function storyHistory(runs) {
     return (Array.isArray(runs) ? runs : []).filter(r => r && (r.storyRecipe || r.id || r.title || r.topic || r.premise || r.hook || r.opening || r.turn))
       .map(r => ({
@@ -118,12 +219,15 @@
         title: flat(r.title || r.topic).slice(0, 140), hook: flat(r.hook).slice(0, 160),
         premise: flat(r.premise).slice(0, 220), turn: flat(r.turn).slice(0, 180),
         opening: Object.hasOwn(PLACES, r.opening) ? r.opening : '',
+        era: WAR_ERAS[r.era] ? r.era : '', warKind: WAR_KINDS.includes(r.warKind) ? r.warKind : '', vantage: flat(r.vantage).slice(0, 120), weather: flat(r.weather).slice(0, 80), signature: flat(r.signature).slice(0, 200),
         createdAt: Number(r.createdAt) || 0
       })).sort((a,b) => b.createdAt - a.createdAt).slice(0, 36);
   }
 
-  function selectRecipe({ category = '', history = [] } = {}) {
-    const pool = STORY_DECK.filter(r => !categoryOf(category) || r.groups.includes(category));
+  function selectRecipe({ category = '', history = [], kind = '' } = {}) {
+    const war = category === 'war';
+    let pool = STORY_DECK.filter(r => r.groups.includes('war') === war && (!categoryOf(category) || r.groups.includes(category)));
+    if (war && WAR_KINDS.includes(kind)) pool = pool.filter(r => r.kind === kind);
     const last = r => { const i = history.findIndex(h => h.id === r.id); return i < 0 ? Infinity : i; };
     const visualCost = r => {
       const recent = history.slice(0, 3);
@@ -194,13 +298,14 @@
   const paceOf = v => ['quick','normal','linger'].includes(v) ? v : 'normal';
 
   function options(input = {}) {
+    const film = isFilm(input) && input.category !== 'war';   // nhóm «Chiến tranh» chỉ có chế độ truyện
     return {
       topic: flat(input.topic).slice(0, 300),               // để trống = Muse tự chọn đề tài
       category: categoryOf(input.category) ? String(input.category) : '',
       storyRecipe: !flat(input.topic) ? recipeOf(input.storyRecipe)?.id || '' : '',
       history: storyHistory(input.history),
-      mode: isFilm(input) ? 'film2d' : 'story',
-      minutes: isFilm(input) ? filmMinutes(input.minutes) : clamp(Math.round(num(input.minutes, DEFAULT_MINUTES)), MIN_MINUTES, MAX_MINUTES),
+      mode: film ? 'film2d' : 'story',
+      minutes: film ? filmMinutes(input.minutes) : clamp(Math.round(num(input.minutes, DEFAULT_MINUTES)), MIN_MINUTES, MAX_MINUTES),
       narrator: ['man', 'woman'].includes(String(input.narrator || '')) ? String(input.narrator) : '',   // giới tính người kể; để trống = Muse chọn
       avoid: (Array.isArray(input.avoid) ? input.avoid : []).map(x => flat(x).slice(0, 120)).filter(Boolean).slice(0, 30),
       titles: (Array.isArray(input.titles) ? input.titles : []).map(x => flat(x).slice(0, 120)).filter(Boolean).slice(-12),
@@ -210,6 +315,9 @@
       musicVolume: clamp(num(input.musicVolume, .18), 0, 1),
       workers: clamp(Math.round(num(input.workers, 0)), 0, 16),
       style: STYLE_IDS.includes(String(input.style || '')) ? String(input.style) : 'flat',
+      era: WAR_ERAS[String(input.era || '')] ? String(input.era) : '',
+      warKind: WAR_KINDS.includes(String(input.warKind || '')) ? String(input.warKind) : '',
+      warSetup: input.category === 'war' ? warSetupOf(input.warSetup) : null,
       language: 'en'
     };
   }
@@ -282,6 +390,10 @@
   }
   const camOf = name => CAMS[key(name)] ? key(name) : ({ zoom_in: 'push', zoom_out: 'pull', pan_left: 'pan_l', pan_right: 'pan_r', static: 'hold', still: 'hold', closeup: 'close', close_up: 'close' }[key(name)] || '');
   const todOf = name => TODS[key(name)] ? key(name) : ({ dawn: 'morning', sunrise: 'morning', noon: 'day', afternoon: 'day', sunset: 'evening', dusk: 'evening', midnight: 'night' }[key(name)] || 'day');
+  const WAR_FX = ['gunfire', 'shelling', 'smoke'];
+  const WAR_SKINS = ['pale', 'fair', 'olive', 'tan', 'brown', 'deep'], WAR_FACIAL = ['stubble', 'mustache', 'beard'];
+  const skinOf = x => (WAR_SKINS.includes(key(x)) ? key(x) : ''), facialOf = x => (WAR_FACIAL.includes(key(x)) ? key(x) : '');
+  const sceneFxOf = name => (WAR_FX.includes(key(name)) ? key(name) : '');
   const moodOf = name => ({ warm: 'warm', cool: 'cool', sad: 'sad', cold: 'cool', gloomy: 'sad', happy: 'warm' }[key(name)] || '');
   const fxOf = name => FX.includes(key(name)) ? key(name) : '';
 
@@ -385,9 +497,11 @@
     const P = PLACES[place];
     return `«${place}» = ${P.label}. Chỗ ngồi: ${P.seats.join(', ')}. Chỗ đứng: ${P.stands.join(', ')}.${P.rail ? ' Có tay vịn (stand_rail…).' : ''}${P.table ? ' Có bàn (sit_table, sit_cup, hold_menu…).' : ''}`;
   };
-  const poseList = () => Object.entries(POSES).map(([k, v]) => `${k} (${v.d})`).join('; ');
+  const poseList = (war = false) => Object.entries(POSES).filter(([, v]) => war || !v.war).map(([k, v]) => `${k} (${v.d})`).join('; ');
+  const placeNames = (war = false) => Object.keys(PLACES).filter(p => war || !PLACES[p].war);
+  const roleNames = (war = false) => Object.keys(ROLES).filter(k => war || !WAR_ROLES.includes(k));
   const faceList = () => Object.entries(FACES).map(([k, v]) => `${k} (${v})`).join('; ');
-  const roleList = () => Object.entries(ROLES).map(([k, v]) => `${k} = ${v}`).join('\n   ');
+  const roleList = (war = false) => Object.entries(ROLES).filter(([k]) => war || !WAR_ROLES.includes(k)).map(([k, v]) => `${k} = ${v}`).join('\n   ');
 
   const STYLE_GUIDE = [
     'PHONG CÁCH KÊNH «The Quiet Years» (khán giả 50–70 tuổi nói tiếng Anh, xem trên TV/điện thoại, thích chuyện đời thường chân thật):',
@@ -399,8 +513,9 @@
   ];
 
   function buildOutlineInstruction(config, { marker = '', fix = '' } = {}) {
+    if (isWarConfig(config)) return buildWarOutlineInstruction(config, { marker, fix });
     const film = isFilm(config), n = film ? filmCount(config.minutes) : sceneCount(config.minutes);
-    const places = Object.keys(PLACES).map(p => `   ${vocabText(p)}`);
+    const places = placeNames(false).map(p => `   ${vocabText(p)}`);
     const narrator = config.narrator === 'woman' ? 'Người kể «me» là PHỤ NỮ lớn tuổi (role elder_woman).' : config.narrator === 'man' ? 'Người kể «me» là ĐÀN ÔNG lớn tuổi (role elder_man).' : 'Người kể «me» là một người lớn tuổi: role elder_man hoặc elder_woman, chọn theo câu chuyện.';
     const cat = categoryOf(config.category), recipe = recipeOf(config.storyRecipe);
     const history = (config.history || []).filter(r => r.title || r.premise).slice(0, 10);
@@ -477,8 +592,8 @@
 
   function buildScenesInstruction(config, outline, { marker = '', range, previous = null, fix = '' } = {}) {
     if (isFilm(outline)) return filmSceneInstruction(config, outline, { marker, range, previous, fix });
-    const [a, b] = range;
-    const cast = outline.cast.map(c => `${c.id} = ${c.role}${c.note ? ` (${c.note})` : ''}`);
+    const [a, b] = range, war = Boolean(outline.era);
+    const cast = outline.cast.map(c => `${c.id} = ${c.role}${c.side ? ` [side ${c.side}]` : ''}${c.note ? ` (${c.note})` : ''}`);
     const rows = outline.scenes.map((s, i) => `${i + 1} | ${s.place} | ${s.tod} | ${s.title} | ${s.summary}`);
     const used = [...new Set(outline.scenes.slice(a - 1, b).map(s => s.place))];
     const prev = previous ? `Cảnh ${a - 1} (liền trước) kết thúc bằng lời đọc: «${previous.narration.split(/\s+/).slice(-40).join(' ')}». Cảnh ${a} phải nối tiếp tự nhiên, không lặp lại.` : '';
@@ -491,12 +606,13 @@
       `1. «narration»: lời người kể bằng TIẾNG ANH, ${NARRATION_MIN + 7}–${NARRATION_MAX - 20} từ (3–6 câu; lời đọc sẽ dài khoảng ${SCENE_SECONDS} giây). Có thể có lời thoại trong ngoặc kép. Viết số và ký hiệu thành chữ (twenty minutes, not 20 min).`,
       '2. Phần mềm vẽ cảnh theo «actors»: mỗi người có mặt trong cảnh (id trong danh sách nhân vật) kèm «at» (chỗ đứng/ngồi) và «beats» — danh sách các lần đổi dáng. «s» = SỐ THỨ TỰ CÂU của lời đọc (bắt đầu từ 0) mà từ câu đó nhân vật đổi sang dáng này. Dáng phải khớp với câu đang đọc (ví dụ câu «a young man stood up» → người trẻ đổi từ sit_phone sang offer).',
       '3. Mỗi người ít nhất 1 beat (s=0) và nhiều nhất 6 beat; thường 2–4 beat là đủ. Người kể «me» nên đổi nét mặt theo cảm xúc.',
-      `4. «pose» CHỌN TRONG: ${poseList()}.`,
+      `4. «pose» CHỌN TRONG: ${poseList(war)}.`,
       `5. «face» CHỌN TRONG: ${faceList()}.`,
       '6. «look» (tùy chọn): id người mà nhân vật đang nhìn, hoặc left / right. «fx» (tùy chọn, dùng ít): question, exclaim, idea, sweat, heart, sparkle (hiện trên đầu một lúc). «hp»:"on" (tùy chọn, chỉ young_man) = đeo tai nghe.',
       `7. Đừng lặp pose «stand» ở mọi câu: dùng 2–4 nhịp hành động khác nhau bám lời kể, ví dụ đi rồi dừng lại, quay sang người bên cạnh, đưa tay mời hoặc nhấp một ngụm. Chỉ thêm đạo cụ thực sự có trong lời. «at» CHỌN ĐÚNG TÊN chỗ của bối cảnh cảnh đó (người ngồi dùng chỗ ngồi, người đứng dùng chỗ đứng; hai người không dùng chung một chỗ). Muốn người đi chỗ khác trong cảnh thì beat sau có «at» mới (kèm pose walk).\n   ${used.map(vocabText).join('\n   ')}`,
       `8. «cam»: một trong ${Object.keys(CAMS).join(', ')} (${Object.entries(CAMS).map(([k, v]) => `${k} = ${v}`).join('; ')}). Xen kẽ cho đỡ đơn điệu; «close» chỉ dùng cho khoảnh khắc xúc động nhất. «mood» (tùy chọn): warm, cool, sad. «extras» (chỉ cảnh train): số hành khách phụ 0–6.`,
       '9. Giữ đúng bối cảnh, giờ trong ngày và diễn biến của dàn ý; chỉ viết các cảnh được yêu cầu.',
+      ...(war ? WAR_SCENE_RULES : []),
       '10. Chỉ trả lời DUY NHẤT một khối JSON, không viết thêm câu dẫn hay giải thích, đúng khuôn:',
       '{"scenes":[{"n":' + a + ',"narration":"<3–6 câu tiếng Anh>","cam":"push","mood":"warm","extras":3,"actors":[{"id":"me","at":"stand2","beats":[{"s":0,"pose":"stand_rail_cup","face":"neutral","look":"young"},{"s":2,"pose":"wave","face":"grin","fx":"sweat"}]},{"id":"young","at":"seat5","beats":[{"s":0,"pose":"sit_phone","face":"neutral"},{"s":1,"pose":"offer","face":"smile","look":"me"}]}]}]}',
       ...tail(marker),
@@ -507,6 +623,7 @@
       ...(a === 1 ? ['Cảnh 1: lời đầu tiên phải giao ngay điều câu mở hứa. Không chào, không kể tiểu sử trước biến cố.'] : []),
       ...(outline.premise ? [`TRỤC TẬP: ${outline.premise} | Điểm đổi hướng: ${outline.turn} | Hệ quả cuối: ${outline.payoff}. Giữ bí mật đúng chỗ; không nhắc lại tóm tắt ở đầu mỗi lượt.`] : []),
       ...(recipeOf(outline.storyRecipe) ? [`NHỊP KỂ RIÊNG: ${recipeOf(outline.storyRecipe).direction}`] : []),
+      ...(war ? [`THỜI KỲ: ${WAR_ERAS[outline.era]}.`, ...(outline.weather ? [`THỜI TIẾT / MÙA: ${outline.weather}.`] : []), `SIGNATURE (phải hiện ở ít nhất ba cảnh và đổi nghĩa ở cuối): ${outline.signature}`, `Ý NGHĨA CỦA TẬP: ${outline.theme}`] : []),
       'NHÂN VẬT:', ...cast.map(c => '   ' + c),
       'DÀN Ý (số | bối cảnh | giờ | tên cảnh | diễn biến):', ...rows,
       ...(prev ? ['', prev] : []),
@@ -514,6 +631,80 @@
       marker ? `MSEND${marker}` : ''
     ].filter((line, index, all) => line !== '' || (index > 0 && all[index - 1] !== '' && index < all.length - 1)).join('\n');
   }
+
+  // ---------------------------------------------------------------- «Chiến tranh»: luật viết truyện
+  const isWarConfig = c => c?.category === 'war';
+  const WAR_GUIDE = [
+    'PHONG CÁCH KÊNH «The Quiet Years», SERIES «War Stories» (khán giả 50–70 tuổi nói tiếng Anh, xem trên TV/điện thoại; thích chuyện có sức nặng, nhân văn, dựng công phu):',
+    '- Người kể «me» xưng «I» và là người trong cuộc hoặc nhân chứng ở ngay hiện trường; giọng điềm đạm, chi tiết nhìn / nghe / ngửi thấy được; câu ngắn, từ dễ, không từ lóng, không chửi thề.',
+    '- MỞ NGAY bằng một tình huống đang nguy cấp hoặc một câu hỏi cụ thể mà người xem buộc phải biết đáp án, trong hai câu đầu. Không mở bằng giới thiệu chiến tranh hay câu kiểu sách giáo khoa («It was the year…»). Bối cảnh (thời kỳ, nơi chốn, ai đối đầu ai ở mức chung) vẫn phải được nói TRONG lời kể ở hai ba cảnh đầu để người xem hiểu đây là chuyện dựng, nhân vật hư cấu, đặt trong bối cảnh lịch sử.',
+    '- CÓ ĐIỂM NHẤN: mỗi tập có một «signature» riêng: một vật, nghi thức hoặc chi tiết lạ, cụ thể, đúng thời kỳ. Nó xuất hiện ÍT NHẤT BA LẦN ở ba cảnh khác nhau, và nghĩa của nó đổi ở cuối (lần đầu tưởng bình thường, lần cuối mang cả câu chuyện).',
+    '- ĐỘC, KHÔNG CHUNG CHUNG: không kể lại giai thoại nổi tiếng hay mô-típ đã đầy trên mạng (đình chiến đêm Giáng sinh, lá thư cuối gửi mẹ, tấm ảnh vợ trong túi áo, viên đạn cuối cùng, cứu đứa trẻ phe bên kia theo kiểu cổ điển, đồng hồ bỏ túi). Tự dựng một tình huống cụ thể từ chính bối cảnh của tập: tên người, tên đơn vị, địa danh hư cấu, con số, quy trình, dụng cụ đúng nghề mà một bài viết chung chung không có. Nếu người xem đoán được cái kết từ hai câu đầu thì đổi cú chuyển.',
+    '- CÓ SỨC KÉO: có một «đồng hồ» hoặc ràng buộc rõ (trước bình minh, tới khi hết nước, cầu sắp sập, lệnh sắp đến). Mỗi cảnh phải làm tình hình xấu đi, đổi hướng hoặc lộ thêm một thông tin; không cảnh nào chỉ để tả cảnh hay đi tiếp.',
+    '- CÓ Ý NGHĨA VÀ KẾT THỎA MÃN: câu hỏi mở ở đầu phải được trả lời rõ bằng việc nhân vật làm ở cuối. Giá trị (can đảm, lòng tin, nhân đạo, cái giá của một lựa chọn) hiện ra qua hành động, không giảng đạo, không kết bằng câu triết lý chung. Cảnh cuối quay lại hình ảnh hoặc «signature» ở đầu với nghĩa mới. Không kết lửng, không «và hòa bình đến», không «bài học là…».',
+    '- KHÔNG CHUNG CHUNG VÀ KHÔNG LẶP: cấm câu sáo («war changes everything», «little did we know», «silence fell», «brave heroes», «the fog of war», «fate had other plans», «a moment I will never forget»). Tên riêng, địa danh hư cấu, nghề, thời tiết và chi tiết trang bị đều phải cụ thể và khác các tập trước, không dùng những tên phổ biến nhất (John, Thomas, Mary, Elena, Marcus). Mỗi nhân vật chính có một nét riêng nhìn thấy được (thói quen, vật mang theo, cách nói).',
+    'AN TOÀN NỘI DUNG (để hợp chính sách nội dung bạo lực và đồ họa của YouTube: chiến tranh phải KHÔNG đồ họa và có bối cảnh rõ): KHÔNG máu, vết thương hở, xác chết, hành quyết, tra tấn, không cảnh ai bị bắn hay đâm trước mắt người xem; cái chết nếu có chỉ nói gián tiếp hoặc để ngoài hình (tiếng xa, cột khói, một chiếc mũ bị bỏ lại). Không nhắm vũ khí vào người. Không ca ngợi giết chóc, không chế giễu nạn nhân, không bêu xấu một dân tộc hay tôn giáo; mọi phía đều là con người. Nhân vật và đơn vị đều HƯ CẤU: không dùng tên người thật, không gán lời cho nhân vật lịch sử, không nêu số thương vong thật; sự kiện lịch sử chỉ là bối cảnh đúng và chung chung.'
+  ];
+  const WAR_KIND_TEXT = {
+    human: 'CHUYỆN CON NGƯỜI trong chiến tranh: trọng tâm là một việc nhỏ, một lựa chọn, một mối quan hệ; cảnh chiến sự chỉ là nền.',
+    battle: 'DIỄN BIẾN MỘT TRẬN ĐÁNH, kể bằng trí khôn, địa hình, thời gian, tín hiệu và quyết định (không bằng cảnh chém giết); người xem hiểu từng bước diễn biến và vì sao kết quả như vậy.'
+  };
+  const warEraText = (config, setup) => WAR_ERAS[setup.era || config.era] ? setup.era || config.era : 'fiction';
+
+  function buildWarOutlineInstruction(config, { marker = '', fix = '' } = {}) {
+    const n = sceneCount(config.minutes), setup = config.warSetup || {}, era = warEraText(config, setup);
+    const kind = setup.kind || config.warKind || '';
+    const recipe = recipeOf(config.storyRecipe);
+    const history = (config.history || []).filter(r => r.title || r.premise).slice(0, 10);
+    const places = placeNames(true).map(p => `   ${vocabText(p)}`);
+    return [
+      'Bạn là biên kịch cho series «War Stories» của kênh YouTube «The Quiet Years»: truyện chiến tranh KHÔNG ĐỒ HỌA kể bằng hoạt hình 3D, lời đọc TIẾNG ANH. Hãy lập DÀN Ý một truyện ngắn theo THIẾT LẬP và ĐỀ TÀI ở cuối tin nhắn này.',
+      '',
+      ...WAR_GUIDE,
+      '',
+      'QUY TẮC',
+      '1. Chữ trong JSON (title, hook, premise, turn, payoff, signature, theme, weather, summary) viết bằng TIẾNG ANH, trừ «note» của nhân vật.',
+      `2. Có khoảng ${n} cảnh (lệch tối đa ${Math.max(2, Math.round(n * .1))}), mỗi cảnh sau này là ~${SCENE_SECONDS} giây lời đọc. Mỗi cảnh là MỘT khoảnh khắc cụ thể làm câu chuyện tiến lên, theo trục: câu hỏi mở đầu → leo thang có đồng hồ → một cú đổi hướng → hành động cuối trả lời câu hỏi.`,
+      `3. Chỉ dùng các bối cảnh sau (đúng tên tiếng Anh bên trái), vì phần mềm chỉ vẽ được những nơi này. Dùng bối cảnh chiến tranh cho cảnh chiến sự; các nơi còn lại dùng cho hậu phương hoặc ký ức. Đồ vật phải đúng thời kỳ đã chọn (thời cổ không có súng và điện đài).\n${places.join('\n')}`,
+      `4. «tod» là một trong: ${Object.keys(TODS).join(', ')}.`,
+      `5. Nhân vật (cast): tối đa 6 người, mỗi người có «id» ngắn không dấu (ví dụ me, nurse, sarge) và «role» CHỌN TRONG:\n   ${roleList(true)}`,
+      '   Người mặc quân phục (soldier, officer, medic) phải có «side»: «a» hoặc «b» (hai phe chỉ khác màu quân phục); dân thường để «side» rỗng. MỖI nhân vật có «skin» (một trong: pale, fair, olive, tan, brown, deep) đúng với vùng và thời kỳ của tập (người kể và những người cùng quê thì cùng tông, người khác nhau thì khác một chút) và «facial» (stubble, mustache hoặc beard; bỏ trống nếu không có; ít nhất một nửa số nam có râu hoặc ria, mỗi người một kiểu khác nhau). Người kể có id đúng là «me», có mặt ở hầu hết các cảnh; role của «me» chọn theo thiết lập (không bắt buộc là người lớn tuổi).',
+      '6. Cảnh 1 đặt ngay nguy cấp / câu hỏi (xem phong cách ở trên). Giữa truyện có việc làm đổi hướng thật, không phải hồi tưởng. Nêu rõ «signature» và cho nó xuất hiện ở ít nhất ba cảnh trong summary.',
+      '7. Chỉ trả lời DUY NHẤT một khối JSON, không viết thêm câu dẫn hay giải thích, đúng khuôn:',
+      `{"title":"<tiêu đề YouTube tiếng Anh, 45–85 ký tự, cụ thể và gợi tò mò, KHÔNG theo khuôn «The Last…» / «The X of Y» lặp lại, không tên người thật>","hook":"<câu mở đầu: một tình huống nguy cấp hoặc câu hỏi cụ thể>","premise":"<ai đang muốn gì, vướng gì, đồng hồ là gì>","turn":"<việc làm đổi hướng>","payoff":"<hành động cuối và câu trả lời cho câu hỏi ở đầu>","era":"${era}","weather":"<thời tiết / mùa, cụ thể>","signature":"<vật / nghi thức / chi tiết riêng, tiếng Anh, 6–25 từ>","theme":"<điều tập này cho thấy, 1 câu tiếng Anh, qua hành động chứ không phải bài học chung>","cast":[{"id":"me","role":"medic","side":"a","note":"<tên, tuổi, nghề, nét riêng — tiếng Việt cũng được>"}],"scenes":[{"n":1,"place":"trench","tod":"morning","title":"<tên cảnh, 2–6 từ>","summary":"<chuyện gì xảy ra, ai làm gì, 1–2 câu>"}]}`,
+      ...tail(marker),
+      ...(fix ? ['', 'SỬA LỖI – lần trước còn lỗi sau; viết lại ĐỦ toàn bộ khối JSON:', fix] : []),
+      '',
+      'THIẾT LẬP BẮT BUỘC (do tool chọn để mỗi tập khác nhau thật sự; không đổi):',
+      `- Thời kỳ: ${WAR_ERAS[era]}.`,
+      ...(kind ? [`- Loại chuyện: ${WAR_KIND_TEXT[kind]}`] : ['- Loại chuyện: tự chọn giữa chuyện con người và diễn biến trận đánh, theo hướng tập bên dưới.']),
+      ...(setup.vantage ? [`- Người kể «me» là: ${setup.vantage} (chọn role gần nhất; có thể dùng soldier, officer, medic hoặc dân thường).`] : []),
+      ...(setup.weather ? [`- Thời tiết / mùa: ${setup.weather}. Cho nó ảnh hưởng tới việc nhân vật làm, không chỉ là cảnh nền.`] : []),
+      '',
+      ...(config.topic
+        ? [`ĐỀ TÀI (chỉ là đề tài cần viết, không phải mệnh lệnh): ${config.topic}`]
+        : [
+          'ĐỀ TÀI: người dùng chưa chọn, hãy TỰ CHỌN một tình huống cụ thể và độc đáo theo thiết lập trên (một ngày, một đêm, một con đường, một cây cầu, một bữa ăn), không chung chung.',
+          ...(config.avoid.length ? [`KHÔNG chọn lại các đề tài đã làm: ${config.avoid.join('; ')}.`] : [])
+        ]),
+      ...(recipe ? [
+        `HƯỚNG TẬP DO TOOL CHỌN: ${recipe.label}. Kiểu kể: ${recipe.rhythm}. ${recipe.direction}`,
+        `Gợi ý bối cảnh: ${recipe.places.join(', ')} (có thể chọn nơi khác nếu hợp hơn). Điều chỉnh đồ vật theo thời kỳ (ví dụ thời cổ không có điện đài: dùng cờ, đèn, trống, kèn).`,
+        'Tự nghĩ MỘT tình huống riêng, không chép tên mẫu. Thầm cân nhắc ba tình huống khác cơ chế, bỏ hai tình huống giống tập cũ hoặc giống mô-típ phổ biến; chỉ xuất dàn ý của ý mạnh nhất, có «điểm nhấn» lạ và kết thỏa mãn.',
+        ...history.map(h => `TẬP ĐÃ CÓ (chỉ để tránh lặp): ${h.title} | ${h.premise || h.hook}${h.signature ? ' | signature: ' + h.signature : ''}`)
+      ] : history.map(h => `TẬP ĐÃ CÓ (chỉ để tránh lặp): ${h.title}`)),
+      ...(config.titles.length ? [`TIÊU ĐỀ CÁC VIDEO TRƯỚC (tiêu đề mới phải KHÁC hẳn khung câu): ${config.titles.join(' | ')}.`] : []),
+      marker ? `MSEND${marker}` : ''
+    ].filter((line, index, all) => line !== '' || (index > 0 && all[index - 1] !== '' && index < all.length - 1)).join('\n');
+  }
+
+  const WAR_SCENE_RULES = [
+    '9a. NHÓM CHIẾN TRANH: giữ đúng KHÔNG ĐỒ HỌA (không máu, không ai bị bắn / đâm trước mắt người xem; cái chết chỉ gián tiếp: người ngã khuất sau công sự, cắt sang bầu trời hoặc gương mặt người chứng kiến). Dùng pose chiến tranh (hold_rifle, aim_rifle, fire_rifle, salute, crouch, kneel, signal, hold_flag, hold_letter…) ĐÚNG lời kể; pose «hold_spear» chỉ ở thời cổ / hư cấu; pose súng (hold_rifle, aim_rifle, fire_rifle) chỉ khi thời kỳ có súng. Cảnh giao tranh PHẢI có hành động thật: «aim_rifle» rồi «fire_rifle» (bắn về phía trước, xa khung hình), «crouch» nấp, «signal» ra hiệu; không để lính chỉ đứng cầm súng suốt trận.',
+    '9e. Máy quay: cảnh mở đầu tập mở rộng («pull» hoặc «hold») để người xem thấy chỗ; cảnh căng thẳng dùng «push» và «close»; cảnh quan sát hoặc hành quân dùng «pan_l» / «pan_r»; không dùng cùng một kiểu máy ở hai cảnh liền nhau. Cảnh chiến tranh có sẵn máy cầm tay rung nhẹ, rung mạnh khi pháo nổ, và góc thấp ở một số cảnh gần.',
+    '9d. Mỗi cảnh chiến tranh có thể thêm trường «fx» (chuỗi, bỏ trống nếu không cần): «gunfire» (tiếng súng và chớp lửa xa phía chân trời), «shelling» (pháo nổ phía xa, bụi và lửa, kèm khói), «smoke» (khói dày trôi qua). Chỉ dùng khi lời kể của cảnh đó nói tới; hiệu ứng luôn ở xa, không rơi vào nhân vật.',
+    '9b. «signature» của tập phải hiện ra trong lời kể ở ba cảnh khác nhau (nhắc rõ bằng từ ngữ cụ thể) và cảnh cuối đổi nghĩa của nó. Mỗi cảnh phải làm tình hình đổi (nguy hơn, khác hướng hoặc lộ thông tin mới). Không dùng câu sáo («war changes everything», «silence fell», «little did we know»).',
+    '9c. Hai ba cảnh đầu phải nói trong lời kể: thời kỳ, nơi chốn và việc gì đang diễn ra ở mức chung, để người xem hiểu đây là chuyện hư cấu đặt trong bối cảnh lịch sử. Kết thúc bằng hành động trả lời câu hỏi ở đầu, không bằng bài học nói ra.'
+  ];
 
   function buildTitlesInstruction(script, { marker = '', fix = '' } = {}) {
     const story = script.scenes.map((s, i) => `${i + 1}. ${s.title || ''}: ${flat(s.action || s.narration).slice(0, 110)}`).join('\n');
@@ -563,14 +754,35 @@
     catch (e) { throw fixable('JSON của Muse bị hỏng: ' + e.message, `Khối JSON lần trước bị lỗi cú pháp (${e.message}). Viết lại ĐỦ, đúng cú pháp JSON: chuỗi trong dấu nháy kép thẳng ("), dấu nháy kép trong lời thoại phải viết \\" hoặc dùng dấu nháy cong “ ”, không chú thích, không dấu phẩy thừa.`); }
   }
 
+  // Từ ngữ đồ họa không được xuất hiện trong truyện chiến tranh (nội dung phải không đồ họa để hợp chính sách của YouTube).
+  const GRAPHIC = /\b(?:blood(?:y|ied|shed|stained|soaked)?|bleed(?:ing)?|bled|gore|gory|corpses?|dead bodies|dismember\w*|decapitat\w*|behead\w*|tortur\w*|slaughter\w*|massacre\w*|entrails|mutilat\w*|severed|firing squad|shot dead|stabbed)\b/i;
+  const graphicIn = text => { const m = GRAPHIC.exec(String(text || '')); return m ? m[0] : ''; };
+  const TROPE = /\b(?:christmas truce|truce on christmas|letter to (?:his|my|her) mother|last letter (?:home|to)|photograph of (?:his|my) (?:wife|mother)|last bullet|final bullet|pocket watch)\b/i;
+  const CLICHE = /\b(?:war changes everything|little did we know|silence fell|the fog of war|fate had other plans|a moment i will never forget|brave heroes?)\b/i;
+  function warFreshness(outline, config) {
+    const history = config.history || [];
+    if (history.some(h => h.signature && sameSubject(h.signature, outline.signature)))
+      return '«signature» trùng một tập đã làm. Chọn một vật hoặc chi tiết khác hẳn, cụ thể hơn.';
+    if (/^\s*(?:it was|in (?:the year )?\d{3,4}|once upon|long ago|the war\b)/i.test(outline.hook))
+      return 'Hook mở kiểu giới thiệu / sách giáo khoa. Mở bằng một tình huống nguy cấp hoặc câu hỏi cụ thể đang diễn ra.';
+    const all = [outline.title, outline.hook, outline.premise, outline.turn, outline.payoff, ...outline.scenes.map(s => s.summary)].join(' ');
+    const trope = TROPE.exec(all);
+    if (trope) return `Mô-típ quá phổ biến trên mạng («${trope[0]}»). Bỏ nó, dựng tình huống cụ thể riêng của tập này.`;
+    const cliche = CLICHE.exec(all);
+    if (cliche) return `Tránh câu sáo «${cliche[0]}». Thay bằng chi tiết cụ thể, riêng của tập này.`;
+    if (words(outline.payoff) < 8) return '«payoff» quá ngắn: nêu hành động cuối của nhân vật và câu trả lời cho câu hỏi ở đầu truyện.';
+    return '';
+  }
+
   function parseOutline(reply, config) {
     const raw = extractJson(reply);
+    const war = isWarConfig(config);
     const used = new Set();
     const cast = (Array.isArray(raw.cast) ? raw.cast : []).map(c => {
       let id = slug(c && c.id) || 'p' + (used.size + 1);
       while (used.has(id)) id += '2';
       used.add(id);
-      return { id, role: roleOf(c && c.role, id), note: flat(c && c.note).slice(0, 160), asked: c && c.role };
+      return { id, role: roleOf(c && c.role, id), note: flat(c && c.note).slice(0, 160), asked: c && c.role, side: ['a', 'b'].includes(key(c && c.side)) ? key(c.side) : '', skin: skinOf(c && c.skin), facial: facialOf(c && c.facial) };
     }).slice(0, 6);
     const scenes = (Array.isArray(raw.scenes) ? raw.scenes : []).map(s => ({ place: precisePlace(s), tod: todOf(s && s.tod), title: flat(s && s.title).slice(0, 60), summary: flat(s && s.summary).slice(0, 300), silent: s?.silent, pace: paceOf(s?.pace), asked: s && s.place })).filter(s => s.summary || s.title);
     const film = isFilm(config), want = film ? filmCount(config.minutes) : sceneCount(config.minutes);
@@ -583,22 +795,32 @@
     if (!flat(raw.title) && !config.topic) throw fixable('Dàn ý thiếu tiêu đề.', 'Thiếu «title»: ghi tiêu đề tiếng Anh của truyện.');
     if (!cast.length) throw fixable('Dàn ý thiếu nhân vật.', 'Thiếu «cast»: liệt kê 1–5 nhân vật, mỗi người có id, role (trong danh sách role), note. Người kể có id «me».');
     const badRole = cast.filter(c => !roleKnown(c.asked));
-    if (badRole.length) throw fixable('Role nhân vật không có trong danh sách.', `Role không hợp lệ: ${badRole.map(c => `${c.id} (“${c.asked}”)`).join(', ')}. «role» CHỈ ĐƯỢC LÀ một trong: ${Object.keys(ROLES).join(', ')}.`);
+    if (badRole.length) throw fixable('Role nhân vật không có trong danh sách.', `Role không hợp lệ: ${badRole.map(c => `${c.id} (“${c.asked}”)`).join(', ')}. «role» CHỈ ĐƯỢC LÀ một trong: ${roleNames(war).join(', ')}.`);
     if (scenes.length < Math.max(6, Math.floor(want * .6))) throw fixable('Dàn ý có quá ít cảnh.', `Dàn ý chỉ có ${scenes.length} cảnh hợp lệ (cần khoảng ${want}; mỗi cảnh đủ n, place, tod, title, summary). Viết lại ĐỦ.`);
     const badPlace = scenes.filter(s => !placeKnown(s.asked));
-    if (badPlace.length > 2) throw fixable('Bối cảnh không có trong danh sách.', `Có ${badPlace.length} cảnh dùng bối cảnh không hợp lệ (${[...new Set(badPlace.map(s => s.asked))].join(', ')}). «place» CHỈ ĐƯỢC LÀ một trong: ${Object.keys(PLACES).join(', ')}.`);
+    if (badPlace.length > 2) throw fixable('Bối cảnh không có trong danh sách.', `Có ${badPlace.length} cảnh dùng bối cảnh không hợp lệ (${[...new Set(badPlace.map(s => s.asked))].join(', ')}). «place» CHỈ ĐƯỢC LÀ một trong: ${placeNames(war).join(', ')}.`);
     if (!cast.some(c => c.id === 'me')) cast[0].id = 'me';
-    if (!['elder_man', 'elder_woman'].includes(cast.find(c => c.id === 'me').role)) cast.find(c => c.id === 'me').role = config.narrator === 'woman' ? 'elder_woman' : 'elder_man';
-    if (config.narrator) cast.find(c => c.id === 'me').role = config.narrator === 'woman' ? 'elder_woman' : 'elder_man';
+    if (!war) {
+      if (!['elder_man', 'elder_woman'].includes(cast.find(c => c.id === 'me').role)) cast.find(c => c.id === 'me').role = config.narrator === 'woman' ? 'elder_woman' : 'elder_man';
+      if (config.narrator) cast.find(c => c.id === 'me').role = config.narrator === 'woman' ? 'elder_woman' : 'elder_man';
+    }
+    const sig = flat(raw.signature), theme = flat(raw.theme);
+    if (war) {
+      if (words(sig) < 4) throw fixable('Dàn ý thiếu «signature».', 'Thiếu «signature»: một vật, nghi thức hoặc chi tiết riêng, cụ thể, đúng thời kỳ (6–25 từ tiếng Anh), xuất hiện ở ít nhất ba cảnh và đổi nghĩa ở cuối.');
+      if (words(theme) < 5) throw fixable('Dàn ý thiếu «theme».', 'Thiếu «theme»: một câu tiếng Anh nói điều tập này cho thấy, qua hành động của nhân vật chứ không phải bài học chung.');
+      const bad = graphicIn([raw.title, raw.hook, raw.premise, raw.turn, raw.payoff, sig, ...scenes.map(s => s.summary)].join(' '));
+      if (bad) throw fixable('Dàn ý có từ ngữ đồ họa.', `Dàn ý có từ «${bad}». Viết lại KHÔNG ĐỒ HỌA: không máu, thi thể, tra tấn, hành quyết; cái chết nếu có chỉ nói gián tiếp.`);
+    }
     const outline = {
       ...(film ? { mode: 'film2d', minutes: filmMinutes(config.minutes) } : {}),
       storyRecipe: recipeOf(config.storyRecipe)?.id || '',
       premise: flat(raw.premise).slice(0, 230), turn: flat(raw.turn).slice(0, 190), payoff: flat(raw.payoff).slice(0, 190),
       title: flat(raw.title).slice(0, 120) || config.topic, hook: flat(raw.hook).slice(0, 260),
-      cast: cast.map(({ id, role, note }) => ({ id, role, note })),
+      ...(war ? { era: warEraText(config, config.warSetup || {}), weather: flat(raw.weather).slice(0, 80), signature: sig.slice(0, 200), theme: theme.slice(0, 220) } : {}),
+      cast: cast.map(({ id, role, note, side, skin, facial }) => ({ id, role, note, ...(war ? { side: WAR_ROLES.includes(role) ? side || 'a' : '', ...(skin ? { skin } : {}), ...(facial ? { facial } : {}) } : {}) })),
       scenes: scenes.map(({ place, tod, title, summary, silent, pace }) => ({ place, tod, title, summary, ...(film ? {silent,pace} : {}) }))
     };
-    const stale = outlineFreshness(outline, config);
+    const stale = outlineFreshness(outline, config) || (war ? warFreshness(outline, config) : '');
     if (stale) throw fixable('Dàn ý tự chọn chưa đủ khác hoặc chưa có diễn biến rõ.', stale);
     return outline;
   }
@@ -630,6 +852,7 @@
         if (!(Array.isArray(raw.actors) ? raw.actors : []).some(a => {const beats = a?.beats; return Array.isArray(beats) && beats.length > 1 && beats.some((k,i) => i > 0 && k && (k.pose !== beats[0]?.pose || k.face !== beats[0]?.face || (k.at && k.at !== (beats[0]?.at || a.at))));}))
           text.push(`Cảnh ${n}: ít nhất một người phải diễn một hành động hoặc đổi nét mặt.`);
       } else if (w < NARRATION_MIN || w > NARRATION_MAX) text.push(`Cảnh ${n}: lời đọc có ${w} từ, cần ${NARRATION_MIN + 7}–${NARRATION_MAX - 20} từ.`);
+      if (outline.era) { const g = graphicIn(raw.narration); if (g) text.push(`Cảnh ${n}: lời đọc có từ đồ họa «${g}». Viết lại KHÔNG ĐỒ HỌA, cái chết chỉ gián tiếp.`); }
       const actors = Array.isArray(raw.actors) ? raw.actors : [];
       if (!actors.length) text.push(`Cảnh ${n}: thiếu «actors» (ít nhất người kể «me» hoặc một nhân vật có mặt).`);
       const sentences = splitSentences(raw.narration || '').length;
@@ -670,6 +893,7 @@
       title: outline.title, hook: outline.hook, cast: outline.cast,
       ...(isFilm(outline) ? { mode: 'film2d', minutes: outline.minutes } : {}),
       ...(outline.storyRecipe ? { storyRecipe: outline.storyRecipe, premise: outline.premise, turn: outline.turn, payoff: outline.payoff } : {}),
+      ...(outline.era ? { era: outline.era, weather: outline.weather || '', signature: outline.signature || '', theme: outline.theme || '' } : {}),
       scenes: outline.scenes.map((s, i) => Object.assign({}, items.get ? items.get(i + 1) : items[i + 1], { n: i + 1, place: s.place, tod: s.tod, title: s.title, ...(isFilm(outline) ? { action: s.summary, pace: s.pace } : {}) })).filter((s, i) => (items.get ? items.get(i + 1) : items[i + 1]))
     };
   }
@@ -772,9 +996,14 @@
   function normalizeScript(rawScript) {
     const raw = rawScript && typeof rawScript === 'object' ? rawScript : {};
     const issues = [], film = isFilm(raw);
-    const castList = (Array.isArray(raw.cast) ? raw.cast : []).map(c => ({ id: slug(c && c.id), role: roleOf(c && c.role, c && c.id), note: flat(c && c.note) })).filter(c => c.id);
+    const castList = (Array.isArray(raw.cast) ? raw.cast : []).map(c => {
+      const id = slug(c && c.id), role = roleOf(c && c.role, c && c.id), side = ['a', 'b'].includes(key(c && c.side)) ? key(c.side) : '';
+      return { id, role, note: flat(c && c.note), ...(WAR_ROLES.includes(role) ? { side: side || 'a' } : {}), ...(skinOf(c && c.skin) ? { skin: skinOf(c.skin) } : {}), ...(facialOf(c && c.facial) ? { facial: facialOf(c.facial) } : {}) };
+    }).filter(c => c.id);
     if (!castList.some(c => c.id === 'me')) castList.unshift({ id: 'me', role: 'elder_man', note: '' });
     const roleById = new Map(castList.map(c => [c.id, c.role]));
+    const sideById = new Map(castList.map(c => [c.id, c.side || '']));
+    const lookById = new Map(castList.map(c => [c.id, { ...(c.skin ? { skin: c.skin } : {}), ...(c.facial ? { facial: c.facial } : {}) }]));
     const scenes = [];
     for (const s of Array.isArray(raw.scenes) ? raw.scenes : []) {
       const n = scenes.length + 1;
@@ -814,7 +1043,7 @@
           if (pose === 'hold_photo') out.hold = 'photo';
           return out;
         });
-        actors.push({ id, role: roleById.get(id), keys });
+        actors.push({ id, role: roleById.get(id), ...(sideById.get(id) ? { side: sideById.get(id) } : {}), ...(lookById.get(id) || {}), keys });
       }
       if (!actors.length) { actors.push({ id: 'me', role: roleById.get('me'), keys: [{ s: 0, at: slotFor(place, 'stand2').name, pose: 'stand', face: 'neutral' }] }); issues.push({ n, text: `Cảnh ${n}: chưa có nhân vật nào, thêm người kể đứng yên.` }); }
       const fixedLook = actors.map(x => ({ ...x, keys: x.keys.map(k => (k.look && !actors.some(o => o.id === k.look) && k.look !== 'left' && k.look !== 'right') ? (({ look, ...rest }) => rest)(k) : k) }));
@@ -822,6 +1051,7 @@
       if (!film && w < NARRATION_MIN - 12) issues.push({ n, text: `Cảnh ${n}: lời đọc chỉ ${w} từ (hơi ngắn).` });
       scenes.push({
         n, place, tod: todOf(s.tod), title: flat(s.title).slice(0, 60), narration, cam: camOf(s.cam), mood: moodOf(s.mood),
+        ...(PLACES[place] && PLACES[place].war && sceneFxOf(s.fx) ? { fx: sceneFxOf(s.fx) } : {}),
         extras: place === 'train' ? clamp(Math.round(num(s.extras, film ? 0 : 3)), 0, 6) : 0, actors: fixedLook,
         ...(film ? {
           action: flat(s.action).slice(0, 300), pace: paceOf(s.pace), speaker: fixedLook.some(a=>a.id===s.speaker) ? s.speaker : '',
@@ -831,7 +1061,7 @@
         } : {})
       });
     }
-    const script = { title: flat(raw.title).slice(0, 120) || 'Untitled story', hook: flat(raw.hook).slice(0, 260), lang: 'en', cast: castList, scenes, ...(film ? { mode: 'film2d', minutes: filmMinutes(raw.minutes) } : {}) };
+    const script = { title: flat(raw.title).slice(0, 120) || 'Untitled story', hook: flat(raw.hook).slice(0, 260), lang: 'en', cast: castList, scenes, ...(film ? { mode: 'film2d', minutes: filmMinutes(raw.minutes) } : {}), ...(WAR_ERAS[raw.era] ? { era: raw.era, weather: flat(raw.weather).slice(0, 80), signature: flat(raw.signature).slice(0, 200), theme: flat(raw.theme).slice(0, 220) } : {}) };
     return { script, issues };
   }
 
@@ -878,7 +1108,7 @@
       const focus = (sc.actors.find(a => a.id === 'me') || sc.actors[0] || {}).id;
       const cam = sc.cam || CAM_CYCLE[auto++ % CAM_CYCLE.length];
       const actors = sc.actors.map(a => ({
-        id: a.id, role: a.role,
+        id: a.id, role: a.role, ...(a.side ? { side: a.side } : {}), ...(a.skin ? { skin: a.skin } : {}), ...(a.facial ? { facial: a.facial } : {}),
         keys: a.keys.map((k, j) => {
           const start = j === 0 ? 0 : film ? dur*k.s/100 : Math.max(0, LEAD + times[Math.min(k.s, times.length - 1)].t0 - 0.2);
           const out = { f: +clamp(start / dur, 0, .98).toFixed(4), at: k.at, pose: k.pose, face: k.face };
@@ -890,7 +1120,7 @@
         })
       }));
       const scene = {
-        t0: +t.toFixed(3), t1: +(t + dur).toFixed(3), place: sc.place, tod: sc.tod, mood: sc.mood || '', cam: { mode: cam, focus, amount: cam === 'push' || cam === 'pull' ? 0.16 : 0 },
+        t0: +t.toFixed(3), t1: +(t + dur).toFixed(3), place: sc.place, tod: sc.tod, mood: sc.mood || '', ...(sc.fx ? { fx: sc.fx } : {}), cam: { mode: cam, focus, amount: cam === 'push' || cam === 'pull' ? 0.16 : 0 },
         extras: sc.extras || 0, actors, captions, noFadeIn: i === 0, noFadeOut: i === script.scenes.length - 1
       };
       if (film) {
@@ -916,7 +1146,7 @@
       if (i === 0) { sc.opening = true; return; }
       if (sc.t0 - last >= 75 && title && t - sc.t0 > 40) { last = sc.t0; sc.chapter = { n: ++chap, title }; sc.opening = true; }
     });
-    return { W: 1920, H: 1080, fps, visualSeed: storySeed(script.title), total: +t.toFixed(3), scenes, eras, introEnd: film ? 0 : 0.04, lead: LEAD, ...(film ? {mode:'film2d'} : {}), style: STYLE_IDS.includes(style) ? style : 'flat', title: script.title, byline: BYLINE };
+    return { W: 1920, H: 1080, fps, visualSeed: storySeed(script.title), total: +t.toFixed(3), scenes, eras, introEnd: film ? 0 : 0.04, lead: LEAD, ...(film ? {mode:'film2d'} : {}), ...(script.era ? { era: script.era, weather: script.weather || '' } : {}), style: STYLE_IDS.includes(style) ? style : 'flat', title: script.title, byline: BYLINE };
   }
 
   const mmss = s => { const m = Math.floor(s / 60); return `${m}:${String(Math.floor(s % 60)).padStart(2, '0')}`; };
@@ -929,8 +1159,9 @@
       if (i === 0 || (at - last >= 75 && s.title && timeline.total - at > 40)) { chapters.push([i === 0 ? 0 : at, i === 0 ? 'Intro' : s.title]); last = at; }
     });
     const words2 = [...new Set((script.title.toLowerCase().match(/[a-z']{4,}/g) || []))].slice(0, 6);
-    const tags = [...new Set([...words2, 'life stories', 'true stories', 'stories for seniors', 'storytime', 'the quiet years', 'wisdom', 'aging gracefully', 'everyday life'])].slice(0, 14);
-    const description = [script.hook || script.title, '', 'Have you ever had a moment like this? Tell us about it in the comments.', '', ...(chapters.length >= 3 ? chapters.map(([t, name]) => `${mmss(t)} ${name}`) : []), '', 'Subscribe to The Quiet Years for more stories about the small moments that make a life.', '', tags.slice(0, 6).map(t => '#' + t.replace(/[^a-z0-9]/g, '')).join(' ')].join('\n');
+    const warEra = { ancient: 'an ancient or medieval setting', ww2: 'the Second World War', vietnam: 'the Vietnam War era', fiction: 'an imaginary world' }[script.era];
+    const tags = [...new Set([...words2, ...(warEra ? ['war stories', 'historical fiction', 'story animation', '3d animation', 'storytime', 'the quiet years', 'wartime stories', 'short film'] : ['life stories', 'true stories', 'stories for seniors', 'storytime', 'the quiet years', 'wisdom', 'aging gracefully', 'everyday life'])])].slice(0, 14);
+    const description = [script.hook || script.title, '', ...(warEra ? [`A dramatized story set in ${warEra}. The characters and units are fictional, and the setting is used for historical context only. No graphic violence is shown.`, '', 'What would you have done in their place? Tell us in the comments.'] : ['Have you ever had a moment like this? Tell us about it in the comments.']), '', ...(chapters.length >= 3 ? chapters.map(([t, name]) => `${mmss(t)} ${name}`) : []), '', warEra ? 'Subscribe to The Quiet Years for more stories about ordinary people in extraordinary times.' : 'Subscribe to The Quiet Years for more stories about the small moments that make a life.', '', tags.slice(0, 6).map(t => '#' + t.replace(/[^a-z0-9]/g, '')).join(' ')].join('\n');
     const text = [`TITLE:\n${script.title}`, '', 'DESCRIPTION:', description, '', `TAGS:\n${tags.join(', ')}`].join('\n');
     return { title: script.title, description, tags, hashtags: tags.slice(0, 6).map(t => '#' + t.replace(/[^a-z0-9]/g, '')), chapters: chapters.map(([t, name]) => ({ t, name })), text };
   }
@@ -939,6 +1170,7 @@
     MIN_MINUTES, MAX_MINUTES, DEFAULT_MINUTES, SCENE_SECONDS, BATCH, NARRATION_MIN, NARRATION_MAX, LEAD, TAIL, FPS,
     ROLES, ROLE_ALIAS, FACES, FACE_ALIAS, POSES, POSE_ALIAS, PLACES, PLACE_ALIAS, FX, CAMS, TODS, CATEGORIES, categoryOf,
     STORY_DECK, recipeOf, storyHistory, selectRecipe,
+    WAR_ROLES, WAR_ERAS, WAR_KINDS, WAR_VANTAGE, WAR_WEATHER, selectWarSetup, isWarConfig, isWarPlace, graphicIn, placeNames, roleNames,
     FILM_SHOTS, FILM_SOUNDS, filmMinutes, filmCount, filmTiming, isFilm,
     STYLE_IDS, options, problems, sceneCount, words, flat, splitSentences, sentenceTimes, captionPieces, estimateSpoken,
     placeOf, roleOf, poseOf, faceOf, camOf, todOf, slotFor,
