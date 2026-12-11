@@ -7,7 +7,7 @@ NAME = "Auto Studio"
 SLUG = "AutoStudio"                           # ten tep / thu muc / exe (khong dau cach)
 TAGLINE = "Dịch · Lồng tiếng · Khớp hình"
 SUBTITLE = "Giọng CapCut theo tệp SRT, chèn thẳng vào project, tự căn chỉnh video theo lời đọc"
-VERSION = "2.6.16"
+VERSION = "2.6.17"
 OLD_NAMES = ("CapCutTTS",)                    # ten cu: thu muc du lieu cu duoc chuyen sang ten moi lan dau chay
 TRACK = "TTS_CapCut"                          # ten track audio trong CapCut (giu nguyen de project cu van nhan ra)
 BAK_TAG = ".bak_autostudio_"                     # duoi ban sao luu draft_content.json
@@ -40,6 +40,10 @@ def self_cmd(args=()):
 
 # Lich su phien ban (moi nhat truoc). Hien trong hop thoai 'Có gì mới' va ghi vao README.
 CHANGELOG = [
+    ("2.6.17", [
+        "Lấy sub Jianying / CapCut: sửa lỗi «FFmpeg Error: Failed to read frame size» (Jianying mã 12301022). Đoạn âm thanh không có tiếng (nằm ngoài độ dài âm thanh) trước đây vẫn bị mã hóa thành mp3 rỗng rồi gửi đi nên máy chủ từ chối; nay bỏ qua, không gửi.",
+        "Khi máy chủ báo không đọc được đoạn âm thanh vừa gửi, tự mã hóa lại gọn hơn rồi gửi lại 1 lần; vẫn lỗi thì chia đôi đoạn như khi đứt mạng.",
+    ]),
     ("2.6.16", [
         "Xuất video dài: sửa lỗi hình bị lệch dần so với tiếng và chữ về cuối video (mỗi đoạn hình bị làm tròn lên khoảng nửa khung hình khi ghép; đo thử 35 phút lệch 0,28 giây, nay còn dưới 1 khung). Tốc độ xuất và cách làm tiếng giữ nguyên.",
         "Lấy sub Jianying: thí nghiệm 2.6.15 cho thấy Jianying từ chối mã máy tự tạo (3512) và chấp nhận mã thật của máy, nên nay thử mã thật của Jianying trên máy TRƯỚC; máy không cài Jianying mới dùng mã tự tạo (khả năng cao bị từ chối, nên chọn CapCut hoặc Bilibili).",

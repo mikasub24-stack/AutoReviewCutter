@@ -64,6 +64,15 @@ def is_net_error(e):
     return any(w in t for w in NET_WORDS)
 
 
+DECODE_WORDS = ("12301022", "failed to read frame size", "ffmpeg error", "invalid data found when processing input", "could not seek to")
+
+
+def is_decode_error(e):
+    """May chu NHAN duoc tep nhung khong doc / giai ma duoc am thanh (vd Jianying 12301022 «FFmpeg Error … Failed to read frame size») -> ma hoa lai doan do roi gui lai."""
+    t = str(e).lower()
+    return any(w in t for w in DECODE_WORDS)
+
+
 def _sleep(sec, cancel):
     end = time.time() + sec
     while True:
@@ -1004,17 +1013,39 @@ def make_base(video, dst, cancel=None):
     return dst
 
 
-def make_audio(video, a, b, dst_base, chain, cancel=None):
-    """Cat [a, b] giay cua video thanh am thanh mono 16 kHz (mp3, neu ffmpeg khong co mp3 thi wav). -> duong dan tep."""
+def _has_audio(path, ext):
+    """Tep vua ma hoa co tieng that khong? mp3 khong co khung nao chi con ~260 byte (ID3 + khung Xing) van lot qua kiem tra kich thuoc cu (> 200) roi bi gui di -> may chu bao
+    «Failed to read frame size». mp3 co >= ~0,05 s tieng > 700 byte; wav (16 kHz, 16 bit) co 0,05 s tieng ~ 1,6 KB + 44 byte tieu de."""
+    try:
+        n = os.path.getsize(path)
+    except OSError:
+        return False
+    return n > (700 if ext == ".mp3" else 1700)
+
+
+def make_audio(video, a, b, dst_base, chain, cancel=None, plain=False):
+    """Cat [a, b] giay cua video thanh am thanh mono 16 kHz (mp3, neu ffmpeg khong co mp3 thi wav). -> duong dan tep, hoac None neu doan nay KHONG CO TIENG (ngoai do dai am thanh):
+    khong gui doan rong len may chu. plain=True: mp3 gon hon (khong the ID3 / khung Xing) de ma hoa lai khi may chu khong doc duoc lan truoc."""
     af = ["-af", chain] if chain else []
     last = ""
-    for ext, codec in ((".mp3", ["-c:a", "libmp3lame", "-b:a", "48k"]), (".wav", ["-c:a", "pcm_s16le"])):
+    ran = False
+    lame = ["-c:a", "libmp3lame", "-b:a", "48k"] + (["-write_xing", "0", "-id3v2_version", "0"] if plain else [])
+    for ext, codec in ((".mp3", lame), (".wav", ["-c:a", "pcm_s16le"])):
         dst = dst_base + ext
         rc, out, err = _run([ffmpeg(), "-y", "-v", "error", "-nostdin", "-ss", "%.3f" % a, "-t", "%.3f" % max(0.3, b - a), "-i", video, "-vn", "-ac", "1", "-ar", "16000"] + af + codec + [dst],
                             cancel, timeout=3600)
-        if rc == 0 and os.path.isfile(dst) and os.path.getsize(dst) > 200:
-            return dst
+        if rc == 0 and os.path.isfile(dst):
+            ran = True
+            if _has_audio(dst, ext):
+                return dst
+            try:
+                os.remove(dst)
+            except OSError:
+                pass
+            continue
         last = err.decode("utf-8", "ignore")[-300:]
+    if ran:
+        return None
     raise Fatal("ffmpeg không tách được âm thanh: %s" % last)
 
 
@@ -1327,7 +1358,27 @@ def transcribe_video(video, opts=None, log=lambda s: None, progress=lambda pct, 
             """Gui 1 doan sang may chu; loi thi chuyen may chu tiep theo. -> [dict(start_ms, end_ms, text)] (thoi gian trong doan).
             persist=False (luot 2 / nghe lai): loi cua RIENG doan nay khong lam doi may chu cho cac doan sau. start: thu tu may chu bat dau (None = may chu dang dung)."""
             f = make_audio(base, a, b, os.path.join(tmp, tag), chain_, stopper)
+            if f is None:
+                log("Đoạn %s → %s không có tiếng (ngoài độ dài âm thanh) — bỏ qua, không gửi." % (fmt_t(a)[:8], fmt_t(b)[:8]))
+                return []
+            made = [f]
             errs = []
+
+            def deliver(srv):
+                """Gui doan; may chu khong doc duoc tep (vd Jianying 12301022) -> ma hoa lai gon hon roi gui lai 1 lan."""
+                again = False
+                while True:
+                    try:
+                        return gated(srv, made[-1], prog, 150.0 + 0.3 * (b - a))
+                    except Fatal as e:
+                        if again or isinstance(e, (Cancelled, BiliBlocked, ProviderRejected, BiliUploadReset)) or not is_decode_error(e) or stopper():
+                            raise
+                        again = True
+                        log("%s không đọc được đoạn âm thanh vừa gửi — mã hóa lại rồi gửi lại 1 lần." % srv.name)
+                        g = make_audio(base, a, b, os.path.join(tmp, tag + "x"), chain_, stopper, plain=True)
+                        if g is None:
+                            return []
+                        made.append(g)
             try:
                 with lock:
                     k0 = state["i"] if start is None else start
@@ -1337,7 +1388,7 @@ def transcribe_video(video, opts=None, log=lambda s: None, progress=lambda pct, 
                         raise Cancelled("Đã dừng")
                     srv = server_for(key)
                     try:
-                        res = gated(srv, f, prog, 150.0 + 0.3 * (b - a))
+                        res = deliver(srv)
                     except (Cancelled, BiliBlocked, ProviderRejected, BiliUploadReset):
                         raise
                     except Fatal as e:
@@ -1356,10 +1407,11 @@ def transcribe_video(video, opts=None, log=lambda s: None, progress=lambda pct, 
                     return res
                 raise Fatal("Không máy chủ nhận dạng nào trả kết quả được.\n" + "\n".join(errs[-3:]))
             finally:
-                try:
-                    os.remove(f)
-                except OSError:
-                    pass
+                for x in made:
+                    try:
+                        os.remove(x)
+                    except OSError:
+                        pass
 
         def split_at(a, b):
             """Diem chia doi doan [a, b]: giua cho im lang gan trung diem nhat (de khong cat ngang cau), khong co thi chinh giua."""
@@ -1377,7 +1429,7 @@ def transcribe_video(video, opts=None, log=lambda s: None, progress=lambda pct, 
             try:
                 return run_chunk(a, b, chain_, tag, persist, prog, start=None if (depth == 0 and not retry) else 0)
             except Fatal as e:
-                if isinstance(e, (ProviderRejected, BiliBlocked, BiliUploadReset)) or depth >= 3 or stopper() or not is_net_error(e):
+                if isinstance(e, (ProviderRejected, BiliBlocked, BiliUploadReset)) or depth >= 3 or stopper() or not (is_net_error(e) or is_decode_error(e)):
                     raise
                 if b - a < 2 * MIN_SPLIT:
                     if retry:

@@ -1,0 +1,7 @@
+AutoStudio 2.6.17 • Windows
+
+- Lấy sub Jianying / CapCut: sửa lỗi «FFmpeg Error: Failed to read frame size» (Jianying mã 12301022). Đoạn âm thanh không có tiếng không còn bị gửi lên nữa.
+- Máy chủ báo không đọc được đoạn vừa gửi thì tự mã hóa lại rồi gửi lại 1 lần, vẫn lỗi thì chia đôi đoạn.
+
+Đã tái hiện đúng câu lỗi bằng ffmpeg thật; chưa thử với máy chủ Jianying / CapCut thật.
+Bản này gồm cả sửa lệch hình khi xuất video dài của 2.6.16.
