@@ -104,15 +104,30 @@ function createLifeWriter({ plan = defaultPlan, dom, openMuse, getMuse, getSetti
     if (state.busy) throw Error('Muse đang soạn truyện. Chờ xong hoặc bấm Dừng.');
     const config = plan.options(input), bad = plan.problems(config);
     if (bad.length) throw Error(bad[0]);
-    const lease = await lend('Mọi tài khoản Muse đang mở đều bận. Chờ xong hoặc mở thêm một tài khoản Muse khác rồi bấm «Viết tiếp».', 'Dừng hàng đợi và các thao tác trình duyệt trước khi nhờ Muse soạn truyện.');
+    let lease = await lend('Mọi tài khoản Muse đang mở đều bận. Chờ xong hoặc mở thêm một tài khoản Muse khác rồi bấm «Viết tiếp».', 'Dừng hàng đợi và các thao tác trình duyệt trước khi nhờ Muse soạn truyện.');
     controller = new AbortController();
     const signal = controller.signal;
     Object.assign(state, { busy: true, error: '', progress: 'Đang mở Muse…', done: 0, total: 0, phase: 'outline' });
     notify();
     try {
-      const { muse } = await openAccount(lease, signal);
+      let { muse } = await openAccount(lease, signal);
       let outline = resume && resume.outline && Array.isArray(resume.outline.scenes) && resume.outline.scenes.length && Array.isArray(resume.outline.cast) ? resume.outline : null;
-      if (!outline) { outline = await writeOutline(muse, config, signal); onDraft({ outline, items: {} }); }
+      if (!outline) {
+        // Tài khoản không vào được chat (chưa đăng nhập, bị chặn…) thì tự chuyển sang tài khoản Muse khác, tối đa 3 lần.
+        for (let tries = 0; ; tries++) {
+          try { outline = await writeOutline(muse, config, signal); break; }
+          catch (e) {
+            if (!e.noComposer || !lease || !lease.fail || !leaseAccount || tries >= 3) throw e;
+            lease.fail();
+            const next = leaseAccount('life');
+            if (!next) throw Object.assign(Error('Tài khoản Muse vừa dùng không vào được chat và không còn tài khoản nào khác rảnh. Đăng nhập thêm một tài khoản Muse rồi bấm làm lại.'), { infra: true });
+            say(`Tài khoản ${lease.index + 1} không vào được chat Muse, chuyển sang tài khoản ${next.index + 1}…`, { phase: 'outline' });
+            lease = next;
+            ({ muse } = await openAccount(lease, signal));
+          }
+        }
+        onDraft({ outline, items: {} });
+      }
       if (!config.topic) config.topic = outline.title;
       onOutline(outline);
       state.total = outline.scenes.length;
@@ -146,6 +161,7 @@ function createLifeWriter({ plan = defaultPlan, dom, openMuse, getMuse, getSetti
       return { script: raw, outline, config };
     } catch (error) {
       state.error = error.name === 'AbortError' ? '' : String(error.message);
+      if (error.noComposer && lease && lease.fail) lease.fail();
       throw error;
     } finally {
       state.busy = false; controller = null;
@@ -176,6 +192,7 @@ function createLifeWriter({ plan = defaultPlan, dom, openMuse, getMuse, getSetti
       throw last || Error('Muse chưa viết được tiêu đề. Bấm làm lại.');
     } catch (error) {
       state.error = error.name === 'AbortError' ? '' : String(error.message);
+      if (error.noComposer && lease && lease.fail) lease.fail();
       throw error;
     } finally {
       state.busy = false; controller = null;

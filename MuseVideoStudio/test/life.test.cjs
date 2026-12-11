@@ -879,3 +879,40 @@ test('lifeMake một nút: đọc lịch sử, viết lại dàn ý trùng, tự
     assert.ok(!own.storyRecipe && !prompts[3].includes('HƯỚNG TẬP DO TOOL CHỌN'));
   } finally { fs.rmSync(output, { recursive: true, force: true }); }
 });
+
+test('Muse viết: tài khoản không vào được chat thì nhả, bỏ qua nó và tự chuyển sang tài khoản khác', async () => {
+  const fake = fakeMuse({ count: 12 }), events = [];
+  let calls = 0;
+  const flaky = (...a) => {
+    calls++;
+    if (calls <= 2) throw Object.assign(Error('Chưa thấy ô chat Muse.'), { infra: true, noComposer: true });   // hai lượt đầu (kể cả lần thử lại) ở tài khoản 1 đều không thấy ô chat
+    return fake.ask(...a);
+  };
+  const pool = [0, 1];
+  const w = createLifeWriter({ ask: flaky, delay: async () => {}, leaseAccount: owner => {
+    const index = pool.shift();
+    if (index === undefined) return null;
+    events.push('take ' + index);
+    let done = false;
+    return { index, release() { if (done) return; done = true; events.push('release ' + index); }, fail() { events.push('fail ' + index); this.release(); } };
+  } });
+  const out = await w.write({ options: { minutes: 6 } });
+  assert.equal(out.script.scenes.length, 12, 'vẫn viết xong bằng tài khoản 2');
+  assert.deepEqual(events.slice(0, 3), ['take 0', 'fail 0', 'release 0']);
+  assert.ok(events.includes('take 1') && events.at(-1) === 'release 1', events.join(','));
+});
+
+test('Muse viết: hết tài khoản khác thì báo rõ, không lặp mãi và không giữ tài khoản hỏng', async () => {
+  const events = [];
+  const dead = () => { throw Object.assign(Error('Chưa thấy ô chat Muse.'), { infra: true, noComposer: true }); };
+  const pool = [0];
+  const w = createLifeWriter({ ask: dead, delay: async () => {}, leaseAccount: () => {
+    const index = pool.shift();
+    if (index === undefined) return null;
+    let done = false;
+    return { index, release() { if (done) return; done = true; events.push('release ' + index); }, fail() { events.push('fail ' + index); this.release(); } };
+  } });
+  await assert.rejects(w.write({ options: { minutes: 6 } }), /không còn tài khoản nào khác rảnh/);
+  assert.deepEqual(events, ['fail 0', 'release 0']);
+  assert.equal(w.busy, false);
+});

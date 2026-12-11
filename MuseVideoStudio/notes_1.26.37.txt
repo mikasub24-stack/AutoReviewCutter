@@ -1,0 +1,7 @@
+Muse Video Studio 1.26.37 · Windows
+
+Chọn tài khoản Muse khi viết kịch bản (Truyện đời thường, Bản đồ, So sánh, Hoang dã, Kể chuyện):
+- Tài khoản không vào được chat (chưa đăng nhập, bị chặn, không thấy ô chat) bị bỏ qua 3 phút; tài khoản đang nghỉ vì hết lượt cũng bị bỏ qua. Không còn cố dùng TK1 khi TK1 hỏng.
+- Truyện đời thường: đang viết mà tài khoản không vào được chat thì tự chuyển sang tài khoản khác (tự mở cửa sổ tài khoản đã đăng nhập sẵn), thử tối đa 3 lần. Các tab còn lại: lần viết kế tiếp sẽ dùng tài khoản khác.
+- Mở lại / đăng nhập lại một tài khoản, hoặc bấm chạy tay, thì tài khoản đó dùng được trở lại ngay.
+- Không đăng nhập hộ: tài khoản chưa có phiên đăng nhập đã lưu thì vẫn phải anh đăng nhập.

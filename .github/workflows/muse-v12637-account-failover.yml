@@ -1,0 +1,66 @@
+name: Build Muse 1.26.37 Windows installer
+on:
+  workflow_dispatch:
+  push:
+    branches: [muse-v12637-account-failover]
+    paths:
+      - 'MuseVideoStudio/tools/build-installer.cjs'
+      - 'MuseVideoStudio/tools/installer-shortcuts.nsh'
+      - 'MuseVideoStudio/src/**'
+      - 'MuseVideoStudio/assets/**'
+      - 'MuseVideoStudio/test/**'
+      - 'MuseVideoStudio/package.json'
+      - 'MuseVideoStudio/package-lock.json'
+      - 'MuseVideoStudio/tools/test-installer.ps1'
+      - 'MuseVideoStudio/tools/test-installer-ui.ps1'
+      - '.github/workflows/muse-v12637-account-failover.yml'
+permissions:
+  contents: read
+jobs:
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: MuseVideoStudio
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: MuseVideoStudio/package-lock.json
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Verify Blender-related behavior
+        run: node --test test/life-blender-install.test.cjs test/life-blender-parallel.test.cjs test/life.test.cjs test/life-war.test.cjs test/life-assets.test.cjs test/account-lease.test.cjs test/life-motion.test.cjs test/startup-state.test.cjs test/download-capture.test.cjs
+      - name: Check syntax before packaging
+        shell: pwsh
+        run: |
+          foreach ($source in (Get-ChildItem src -Recurse -File | Where-Object { $_.Extension -in '.js','.cjs' })) {
+            node --check $source.FullName
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+      - name: Verify menu downloads actual clip bytes in Edge
+        shell: cmd
+        run: |
+          set "CHROMIUM_PATH=C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
+          if not exist "%CHROMIUM_PATH%" set "CHROMIUM_PATH=C:\Program Files\Microsoft\Edge\Application\msedge.exe"
+          set "MUSE_TRACKER_VIDEO_FIXTURE=test\fixtures\solid-blue.webm"
+          node test/download-menu-smoke.cjs
+      - name: Build Windows setup
+        shell: pwsh
+        run: |
+          node tools/build-installer.cjs 2>&1 | Tee-Object -FilePath installer-build.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify installation, shortcuts, launch and uninstall
+        shell: pwsh
+        run: |
+          & ./tools/test-installer.ps1 2>&1 | Tee-Object -FilePath installer-smoke.log
+      - name: Upload installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MuseVideoStudio-1.26.37-Windows-Setup
+          path: MuseVideoStudio/dist/MuseVideoStudio-*-Setup.exe
+          if-no-files-found: error
+          retention-days: 30

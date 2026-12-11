@@ -45,7 +45,7 @@ function createMuseAsk({ dom, getSettings, delay, say = () => {}, timing = {} })
         try { ready = await call(muse, prepareBrowserProbe, { id, composerSelector: s.composer, text: instruction }, signal); }
         catch (e) { if (!transient(e)) throw infra(friendly(e.message)); await wait(1000, signal); continue; }
         if (ready) break;
-        if (Date.now() > composerBy) throw infra('Chưa thấy ô chat Muse. Đăng nhập Muse tài khoản 1 trong cửa sổ Muse rồi bấm Phân tích lại.');
+        if (Date.now() > composerBy) throw Object.assign(infra('Chưa thấy ô chat Muse. Đăng nhập Muse tài khoản 1 trong cửa sổ Muse rồi bấm Phân tích lại.'), { noComposer: true });
         say(`${label} · chờ ô chat Muse (đăng nhập nếu cần)…`);
         await wait(600, signal);
       }

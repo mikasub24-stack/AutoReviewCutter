@@ -141,6 +141,7 @@ function createWildWriter({ plan = defaultPlan, dom, openMuse, getMuse, getSetti
       return { bible, scenes, config };
     } catch (error) {
       state.error = error.name === 'AbortError' ? '' : String(error.message).replace('bấm Phân tích lại.', 'bấm Tạo phim lại.');
+      if (error.noComposer && typeof lease !== 'undefined' && lease && lease.fail) lease.fail();
       throw error;
     } finally {
       state.busy = false; controller = null;

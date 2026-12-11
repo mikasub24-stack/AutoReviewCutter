@@ -86,3 +86,11 @@ test('main.cjs: mọi trình viết / phân tích đều nhận leaseAccount, t�
     assert.match(src, /lease\.release\(\)/, f + ' trả tài khoản');
   }
 });
+
+test('chọn tài khoản: tài khoản hỏng / đang nghỉ bị bỏ qua, kể cả tài khoản 1', () => {
+  const none = new Set(), bad0 = new Set([0]);
+  assert.equal(pickAccount({ taken: none, isOpen: open([0, 1]), unusable: bad0 }), 1, 'TK1 hỏng thì dùng TK2 đang mở');
+  assert.equal(pickAccount({ taken: none, isOpen: open([]), canOpen: open([2]), unusable: bad0 }), 2, 'không có tài khoản nào đang mở thì mở tài khoản đã đăng nhập sẵn');
+  assert.equal(pickAccount({ taken: none, isOpen: open([]), canOpen: open([]), unusable: bad0 }), -1, 'chỉ còn TK1 hỏng thì báo không có tài khoản, không cố dùng TK1');
+  assert.equal(pickAccount({ taken: none, isOpen: open([0]), unusable: new Set() }), 0, 'bình thường vẫn dùng TK1');
+});

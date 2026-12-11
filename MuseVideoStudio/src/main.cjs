@@ -290,6 +290,7 @@ async function ensureExternalBrowser(index) {
 }
 async function openMuse(index = 0) {
   validLoginAccount(index);
+  badMuseAccounts.delete(index);   // người dùng mở lại / đăng nhập lại tài khoản này thì dùng được trở lại
   if(resettingAccounts.size) throw Error('Chờ đăng xuất tài khoản hoàn tất trước khi mở Muse.');
   if(opening.has(index)) return opening.get(index);
   const task=(async()=>{
@@ -328,6 +329,13 @@ function accountOperationBusy() {
 }
 // Tài khoản Muse đang mở mà rảnh để viết kịch bản bản đồ: tài khoản 1 bận (hàng đợi, phân tích truyện…) thì dùng tài khoản khác (xem account-pick.cjs).
 const museLeases = new Map();
+// Tài khoản Muse vừa lỗi (không thấy ô chat, chưa đăng nhập, bị chặn): bỏ qua tạm 3 phút để lần viết sau và lần thử lại dùng tài khoản khác.
+const badMuseAccounts = new Map(), BAD_ACCOUNT_MS = 3 * 60 * 1000;
+function unusableMuseAccounts() {
+  const now = Date.now(), out = new Set(queue.exhaustedAccounts());
+  for (const [i, t] of badMuseAccounts) { if (t <= now) badMuseAccounts.delete(i); else out.add(i); }
+  return out;
+}
 // Tài khoản chưa mở nhưng đã đăng nhập sẵn (đã lưu cookie phiên): app tự mở thêm cửa sổ Muse cho tài khoản đó khi các tài khoản đang mở đều bận.
 function hasSavedLogin(index) {
   if (settings.browserChoice !== 'builtin') return false;
@@ -337,11 +345,13 @@ function leaseMuseAccount(owner) {
   if (testing || starting || stopping || externalLaunches.size || resettingAccounts.size || opening.size) return null;
   // Các việc viết / phân tích đều thuê tài khoản qua museLeases nên tài khoản 1 không còn bị coi là bận chỉ vì có việc đang chạy ở tài khoản khác.
   const taken = takenAccounts({ leases: [...museLeases.keys()], queueActive: queue.active, jobs: queue.jobs, accountCount: settings.accountCount });
-  const pick = pickAccount({ taken, max: MAX_ACCOUNTS, isOpen: i => { const browser = browsers.get(i); return Boolean(browser && !browser.isDestroyed() && browser.museStarted); }, canOpen: hasSavedLogin });
+  const pick = pickAccount({ taken, max: MAX_ACCOUNTS, isOpen: i => { const browser = browsers.get(i); return Boolean(browser && !browser.isDestroyed() && browser.museStarted); }, canOpen: hasSavedLogin, unusable: unusableMuseAccounts() });
   if (pick < 0) return null;
   museLeases.set(pick, owner); notify();
   let released = false;
-  return { index: pick, release() { if (released) return; released = true; if (museLeases.get(pick) === owner) museLeases.delete(pick); notify(); } };
+  const release = () => { if (released) return; released = true; if (museLeases.get(pick) === owner) museLeases.delete(pick); notify(); };
+  // fail(): tài khoản này không dùng được (thiếu ô chat / chưa đăng nhập) → nhả tài khoản và bỏ qua nó một lúc.
+  return { index: pick, release, fail() { badMuseAccounts.set(pick, Date.now() + BAD_ACCOUNT_MS); release(); } };
 }
 function logoutAccount(index) {
   validLoginAccount(index);
@@ -1882,7 +1892,7 @@ app.whenReady().then(async () => {
         const unavailable=queue.jobs.find(j=>j.kind===kind&&(!scope||j.storyId===scope)&&j.account>settings.accountCount&&(['failed','interrupted'].includes(j.status)||j.resumeMode));
         if(unavailable)throw Error('Cảnh đang dở gắn với tài khoản '+unavailable.account+'. Chọn đủ tài khoản trước khi Tiếp tục.');
         queue.prepareResume(kind,{storyId:scope});
-        if(!data?.auto)queue.exhausted.clear();   // người dùng bấm chạy tay: thử lại mọi tài khoản, kể cả tài khoản đang nghỉ
+        if(!data?.auto){queue.exhausted.clear();badMuseAccounts.clear();}   // người dùng bấm chạy tay: thử lại mọi tài khoản, kể cả tài khoản đang nghỉ
         queue.concurrency=flowMode?settings.flowParallel:thumbOnly?1:settings.dispatchMode==='parallel'?settings.accountCount:1;
         if(kind==='restore'&&queue.concurrency>1){try{const n=await resegmentRestore(queue.concurrency);if(n)notify();}catch{}}
         // Đang chạy mà có ô rảnh (đoạn của ô đó đã xong, đoạn khác còn dài): chia nốt phần còn lại của đoạn dài cho ô rảnh, để các ô «xoay vòng» sang chỗ còn việc.

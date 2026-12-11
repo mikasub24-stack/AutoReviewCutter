@@ -144,6 +144,7 @@ function createMapWriter({ plan = defaultPlan, geo, dom, openMuse, getMuse, getS
       return { script: raw, outline, config };
     } catch (error) {
       state.error = error.name === 'AbortError' ? '' : String(error.message);
+      if (error.noComposer && typeof lease !== 'undefined' && lease && lease.fail) lease.fail();
       throw error;
     } finally {
       state.busy = false; controller = null;
@@ -189,6 +190,7 @@ function createMapWriter({ plan = defaultPlan, geo, dom, openMuse, getMuse, getS
       throw last || Error('Muse chưa viết được tiêu đề. Bấm làm lại.');
     } catch (error) {
       state.error = error.name === 'AbortError' ? '' : String(error.message);
+      if (error.noComposer && typeof lease !== 'undefined' && lease && lease.fail) lease.fail();
       throw error;
     } finally {
       state.busy = false; controller = null;

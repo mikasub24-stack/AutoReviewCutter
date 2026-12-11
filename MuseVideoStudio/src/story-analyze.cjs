@@ -221,6 +221,7 @@ function createStoryAnalyzer({ plan = defaultPlan, dom, openMuse, getMuse, getSe
       return { scenes: final, cast, understanding, notes, ...(stop ? { incomplete: { from: stop.from, total: units.length, message: stop.message } } : {}) };
     } catch (error) {
       state.error = error.name === 'AbortError' ? '' : error.message;
+      if (error.noComposer && typeof lease !== 'undefined' && lease && lease.fail) lease.fail();
       throw error;
     } finally {
       state.busy = false; controller = null;
@@ -269,6 +270,7 @@ function createStoryAnalyzer({ plan = defaultPlan, dom, openMuse, getMuse, getSe
     } catch (error) {
       if (error.name !== 'AbortError') error.message = String(error.message).replace('bấm Phân tích lại.', tip ? 'bấm «Muse viết mẹo» lại.' : 'bấm «Muse viết lời quảng cáo» lại.');
       state.error = error.name === 'AbortError' ? '' : error.message;
+      if (error.noComposer && typeof lease !== 'undefined' && lease && lease.fail) lease.fail();
       throw error;
     } finally {
       state.busy = false; controller = null;

@@ -124,6 +124,7 @@ function createPairWriter({ plan = defaultPlan, dom, openMuse, getMuse, getSetti
       return { script, bible, config };
     } catch (error) {
       state.error = error.name === 'AbortError' ? '' : String(error.message).replace('bấm Phân tích lại.', 'bấm «Viết tiếp».');
+      if (error.noComposer && typeof lease !== 'undefined' && lease && lease.fail) lease.fail();
       throw error;
     } finally {
       state.busy = false; controller = null;
