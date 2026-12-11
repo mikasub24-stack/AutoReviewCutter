@@ -45,10 +45,10 @@ function assetsDir(){
   return path.join(__dirname,'..','assets');
 }
 
-function pickWorkers(requested,ranges,{cpus=os.cpus().length,freeGb=os.freemem()/2**30}={}){
+function pickWorkers(requested,ranges,{cpus=os.cpus().length,freeGb=os.freemem()/2**30,heavy=false}={}){
   const frames=ranges.reduce((n,r)=>n+r.end-r.start+1,0);
   if(frames<120 || ranges.length<2) return 1;                       // anh xem truoc / video rat ngan: khoi dong them Blender khong loi
-  const auto=Math.min(4,Math.floor(cpus/2),Math.floor(freeGb/2.5));
+  const auto=Math.min(heavy?2:4,Math.floor(cpus/2),Math.floor(freeGb/2.5));   // cảnh 3D chân thực (chiến tranh) tốn nhiều bộ nhớ card đồ họa: tự động tối đa 2 cửa sổ, vì nhiều tiến trình cùng một card dễ tràn VRAM và chậm hẳn
   const n=requested>0?Math.min(6,Math.round(requested)):auto;
   return Math.max(1,Math.min(n,ranges.length));
 }
@@ -74,7 +74,7 @@ function createBlenderFrames(getSettings, {width, height, engine='BLENDER_EEVEE_
       T.assets=assetsDir();
       const ranges=frameRanges(timeline,fps);
       const expected=Math.ceil(timeline.total*fps);
-      const n=pickWorkers(workers,ranges,{cpus,freeGb});
+      const n=pickWorkers(workers,ranges,{cpus,freeGb,heavy:!!timeline.era});
       const batches=[];
       if(n===1) batches.push({only:null,first:1,last:expected,tail:''});            // 1 tien trinh: nhu truoc, khong loc canh
       else for(let k=0;k<ranges.length;k+=SCENES_PER_RUN){

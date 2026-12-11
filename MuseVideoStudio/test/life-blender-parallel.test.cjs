@@ -116,3 +116,11 @@ test('the scene filter is in the Blender script and keeps indices (shots use the
   assert.match(py, /if 'only' in T and i not in T\['only'\]:continue/);
   assert.ok(py.indexOf("if 'only' in T") < py.indexOf('M.clear()'));
 });
+
+test('cảnh 3D nặng (chiến tranh): tự động tối đa 2 cửa sổ vẽ để không tràn bộ nhớ card đồ họa; chọn tay thì giữ nguyên', () => {
+  const ranges = frameRanges(timeline(8), 8);
+  assert.equal(pickWorkers(0, ranges, { cpus: 16, freeGb: 64, heavy: true }), 2);
+  assert.equal(pickWorkers(0, ranges, { cpus: 16, freeGb: 64 }), 4);
+  assert.equal(pickWorkers(0, ranges, { cpus: 2, freeGb: 64, heavy: true }), 1);
+  assert.equal(pickWorkers(5, ranges, { cpus: 16, freeGb: 64, heavy: true }), 5);
+});

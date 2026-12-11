@@ -4,3 +4,4 @@ Muse Video Studio 1.26.39 · Windows
 - Ô «Chất lượng vẽ» (Nhanh / Cân bằng / Đẹp nhất) cho truyện chiến tranh, mặc định Cân bằng: Blender vẽ 720p với 12–15 khung/giây rồi ffmpeg phóng về 1080p và nội suy lên 30 khung/giây. Video xuất vẫn là 1080p 30 khung/giây. Với video ~17 phút: số khung Blender phải vẽ giảm từ 30.238 xuống ~15.000 (Cân bằng) hoặc ~12.000 (Nhanh) và mỗi khung nhỏ hơn 2,25 lần, tức ít việc hơn khoảng 4,5 và 5,6 lần (chưa tính số mẫu giảm). «Đẹp nhất» là cách vẽ cũ, chậm.
 - Gồm toàn bộ bản 1.26.38 (tiếng súng / pháo, nhạc nền gay cấn có sẵn, màu áo và cờ thật theo nước, ô Số luồng vẽ).
 - Tốc độ vẽ hiện 2 chữ số khi dưới 1 khung/giây (ví dụ 0,10) để dễ theo dõi.
+- Truyện chiến tranh: số cửa sổ vẽ ở chế độ «Tự động» tối đa 2 (trước là tới 4), vì mỗi cửa sổ giữ cả cảnh 3D trong bộ nhớ card đồ họa; nhiều cửa sổ cùng một card dễ tràn bộ nhớ card và chậm hẳn. Chọn số luồng bằng tay thì giữ nguyên.
