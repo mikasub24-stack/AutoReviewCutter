@@ -113,6 +113,7 @@ function createBlenderFrames(getSettings, {width, height, engine='BLENDER_EEVEE_
           stdio:['ignore','pipe','pipe'],windowsHide:true,signal:ctl.signal,killSignal:'SIGKILL',
         });
         children.add(child);
+        onInfo?.({pids:[...children].map(c=>c.pid).filter(Boolean)});   // để app đo phần GPU do Blender chiếm
         let spawnError=null, complete=false, count=0, timer;
         child.once('error',e=>{spawnError=e;});
         const closed=new Promise(resolve=>child.once('close',resolve));
@@ -135,6 +136,7 @@ function createBlenderFrames(getSettings, {width, height, engine='BLENDER_EEVEE_
         clearTimeout(timer);timers.delete(timer);
         const code=await closed;
         children.delete(child);
+        onInfo?.({pids:[...children].map(c=>c.pid).filter(Boolean)});
         if(failure||signal?.aborted) return;
         const wanted=b.only?b.only.reduce((s,i)=>{const r=ranges.find(x=>x.i===i);return s+r.end-r.start+1;},0):expected;
         if(spawnError || code!==0 || !complete || count!==wanted){

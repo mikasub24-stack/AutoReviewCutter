@@ -54,6 +54,7 @@ require('./life-assets.test.cjs');
 require('./life-war-sound.test.cjs');
 require('./life-nations.test.cjs');
 require('./life-quality.test.cjs');
+require('./gpu-meter.test.cjs');
 require('./life-motion.test.cjs');
 require('./life-blender-install.test.cjs');
 require('./life-blender-parallel.test.cjs');

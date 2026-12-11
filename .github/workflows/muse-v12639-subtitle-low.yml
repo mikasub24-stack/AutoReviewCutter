@@ -33,7 +33,10 @@ jobs:
       - name: Install locked dependencies
         run: npm ci --no-audit --no-fund
       - name: Verify Blender-related behavior
-        run: node --test test/life-blender-install.test.cjs test/life-blender-parallel.test.cjs test/life.test.cjs test/life-war.test.cjs test/life-assets.test.cjs test/account-lease.test.cjs test/life-war-sound.test.cjs test/life-nations.test.cjs test/life-quality.test.cjs test/life-motion.test.cjs test/startup-state.test.cjs test/download-capture.test.cjs
+        run: node --test test/life-blender-install.test.cjs test/life-blender-parallel.test.cjs test/life.test.cjs test/life-war.test.cjs test/life-assets.test.cjs test/account-lease.test.cjs test/life-war-sound.test.cjs test/life-nations.test.cjs test/life-quality.test.cjs test/gpu-meter.test.cjs test/life-motion.test.cjs test/startup-state.test.cjs test/download-capture.test.cjs
+      - name: GPU meter smoke (informational)
+        continue-on-error: true
+        run: node -e "require('./src/gpu-meter.cjs').sample().then(r => console.log(r ? 'GPU counters: ' + r.engines.length + ' engines, ' + r.mem.length + ' adapters' : 'GPU counters unavailable on this runner'))"
       - name: Check syntax before packaging
         shell: pwsh
         run: |

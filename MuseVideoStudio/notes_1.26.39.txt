@@ -5,3 +5,4 @@ Muse Video Studio 1.26.39 · Windows
 - Gồm toàn bộ bản 1.26.38 (tiếng súng / pháo, nhạc nền gay cấn có sẵn, màu áo và cờ thật theo nước, ô Số luồng vẽ).
 - Tốc độ vẽ hiện 2 chữ số khi dưới 1 khung/giây (ví dụ 0,10) để dễ theo dõi.
 - Truyện chiến tranh: số cửa sổ vẽ ở chế độ «Tự động» tối đa 2 (trước là tới 4), vì mỗi cửa sổ giữ cả cảnh 3D trong bộ nhớ card đồ họa; nhiều cửa sổ cùng một card dễ tràn bộ nhớ card và chậm hẳn. Chọn số luồng bằng tay thì giữ nguyên.
+- Dòng tiến độ vẽ hiện thêm mức GPU ngay trong app (Windows): «GPU 3D 77%: Blender 15%, ứng dụng khác 62% (tên ứng dụng) · mã hóa video 80% · VRAM 5 GB», để thấy ngay khi một ứng dụng khác (ví dụ Auto Studio đang xuất video) chiếm card đồ họa. Đọc bộ đếm GPU của Windows nên dùng được cho NVIDIA / AMD / Intel; máy không có bộ đếm thì không hiện gì.
