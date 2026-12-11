@@ -470,6 +470,12 @@ try:   # bối cảnh «Chiến tranh» chân thực (địa hình, trời HDRI,
     ENV_OK=bool(HAVE_ENV)
 except Exception as _e:
     print('ENV_OFF',_e,flush=True)
+HUM_OK=False
+try:
+    exec(compile((Path(__file__).resolve().parent/'life-human.py').read_text(encoding='utf-8'),'life-human.py','exec'),globals())
+    HUM_OK=bool(HAVE_HUM)
+except Exception as _e:
+    print('HUM_OFF',_e,flush=True)
 
 def set_scene(k,tod,seed):
     wall,floor,accent=SETS[k]; rng=random.Random(seed)
@@ -1118,7 +1124,17 @@ def render_all():
                 else:
                     sky(tuple(c*.72 for c in world_col),haze,1.0 if sc['tod']!='night' else .6)
                     sun(sc['tod'])
-        a=[Actor(row,T['visualSeed']) for row in sc['actors']]
+        a=None
+        if HUM_OK and ENV_OK and FIN and sc['actors'] and all(row['role'] in WAR_ROLES for row in sc['actors']):
+            _before=set(bpy.data.objects.keys())
+            try:a=[HumanActor(row,T['visualSeed']) for row in sc['actors']]
+            except Exception as _e:
+                import traceback;print('HUM_FAIL',_e,traceback.format_exc().splitlines()[-4:],flush=True)
+                for _n in set(bpy.data.objects.keys())-_before:
+                    try:bpy.data.objects.remove(bpy.data.objects[_n],do_unlink=True)
+                    except Exception:pass
+                a=None
+        if a is None:a=[Actor(row,T['visualSeed']) for row in sc['actors']]
         fx=WarFX(sc['fx'],stable(T['visualSeed'],p,'fx',i),sc['t1']-sc['t0']) if FIN and sc.get('fx') in ('gunfire','shelling','smoke') else None
         slots=locate(sc)
         dt=bpy.data.cameras.new('Camera');cam=bpy.data.objects.new('Camera',dt);S.collection.objects.link(cam);S.camera=cam

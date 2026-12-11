@@ -1,0 +1,735 @@
+"""Nhân vật người thật cho cảnh «Chiến tranh»: MakeHuman (CC0) + chuyển động đã bake từ clip cầm súng.
+
+File này được life-blender.py nạp (exec) trong cùng không gian tên (dùng S, ERA, side_col, glow, point_light, stable,
+fire_clock logic, aim_dir, R, V...). Thiếu assets/humans hoặc lỗi nạp thì life-blender.py tự dùng người khối cũ.
+"""
+import bmesh
+from mathutils import Matrix, Quaternion
+
+HUM = Path(__file__).resolve().parent.parent / 'assets' / 'humans'
+HAVE_HUM = (HUM / 'clips.json').exists() and (HUM / 'h01.blend').exists()
+_HC = {}
+HUM_IDS = ['h%02d' % i for i in range(1, 11)]
+FINGERS = ('Index', 'Middle', 'Ring', 'Pinky')
+
+
+def _n3(m):
+    m = m.to_3x3().copy()
+    for i in range(3):
+        m.col[i].normalize()
+    return m
+
+
+def hclips():
+    if 'd' not in _HC:
+        _HC['d'] = json.loads((HUM / 'clips.json').read_text(encoding='utf-8'))
+        _HC['idx'] = {n: i for i, n in enumerate(_HC['d']['bones'])}
+    return _HC['d'], _HC['idx']
+
+
+def clip_delta(clip, fr, bi):
+    """Độ xoay thế giới của xương so với tư thế T gốc ở khung hình fr (nội suy)."""
+    c = hclips()[0]['clips'][clip]
+    n = c['n']
+    f = fr % n if c.get('loop', True) else max(0., min(n - 1., fr))
+    i0 = int(f)
+    i1 = (i0 + 1) % n if c.get('loop', True) else min(n - 1, i0 + 1)
+    t = f - i0
+    a, b = c['q'][i0], c['q'][i1]
+    k = bi * 4
+    q0 = Quaternion((a[k], a[k + 1], a[k + 2], a[k + 3]))
+    q1 = Quaternion((b[k], b[k + 1], b[k + 2], b[k + 3]))
+    return q0.slerp(q1, t) if t > 1e-4 else q0
+
+
+def clip_dz(clip, fr):
+    c = hclips()[0]['clips'][clip]
+    n = c['n']
+    f = fr % n
+    i0 = int(f)
+    i1 = (i0 + 1) % n
+    t = f - i0
+    return c['dz'][i0] * (1 - t) + c['dz'][i1] * t
+
+
+# ---------------------------------------------------------------------------------------------------------- khung xương
+class HRig:
+    def __init__(self, rig):
+        self.rig = rig
+        bones = rig.data.bones
+        self.trest = {b.name: _n3(b.matrix_local) for b in bones}
+        self.hrest = {b.name: b.head_local.copy() for b in bones}
+        self.par = {b.name: (b.parent.name if b.parent else None) for b in bones}
+        self.order = []
+
+        def walk(b):
+            self.order.append(b.name)
+            for c in b.children:
+                walk(c)
+        for b in bones:
+            if b.parent is None:
+                walk(b)
+        self.hip = bones['mixamorig:Hips'].head_local.z
+        self.eye = bones['mixamorig:Head'].head_local.z + .10
+        self.finger = {}
+        for b in bones:
+            if 'Hand' in b.name and any(k in b.name for k in ('Thumb',) + FINGERS):
+                M = _n3(b.matrix_local)
+                y = M @ Vector((0, 1, 0))
+                best = None
+                for e in ((1, 0, 0), (0, 0, 1)):
+                    ax = M @ Vector(e)
+                    v = ax.cross(y).dot(Vector((0, 0, -1)))
+                    if best is None or abs(v) > abs(best[0]):
+                        best = (v, e)
+                v, e = best
+                self.finger[b.name] = Vector(e) * (1 if v > 0 else -1)
+        self.clipbone = {n: hclips()[1].get(self.cn(n)) for n in self.trest}
+        self.rig.rotation_mode = 'XYZ'
+        for pb in rig.pose.bones:
+            pb.rotation_mode = 'QUATERNION'
+
+    @staticmethod
+    def cn(n):
+        for k in ('Middle', 'Ring', 'Pinky'):
+            if 'Hand' + k in n:
+                return n.replace('Hand' + k, 'HandIndex')
+        return n
+
+    def ydir(self, n):
+        return self.trest[n] @ Vector((0, 1, 0))
+
+    def solve(self, spec):
+        """Từ đặc tả tư thế -> (độ xoay cơ sở từng xương, độ dịch hông, vị trí khớp trong hệ khung xương)."""
+        clip, fr = spec['clip'], spec['fr']
+        arm = spec.get('arms', (None, None))
+        curl = spec.get('curl', (30., 30.))
+        legs = spec.get('legs')
+        look = spec.get('look', (0., 0.))
+        W = {}
+        chest = Matrix.Identity(3)
+        for n in self.order:
+            p = self.par[n]
+            bi = self.clipbone.get(n)
+            side = 'Right' if 'Right' in n else 'Left' if 'Left' in n else None
+            if n in self.finger:
+                k = curl[0 if side == 'Right' else 1] * (.7 if 'Thumb' in n else 1.) * (.35 if n.endswith('1') else 1.)
+                pm = W[p] @ (self.trest[p].inverted() @ self.trest[n])
+                W[n] = pm @ Quaternion(self.finger[n], math.radians(k)).to_matrix()
+                continue
+            if bi is None:
+                W[n] = (W[p] @ (self.trest[p].inverted() @ self.trest[n])) if p else self.trest[n]
+            else:
+                W[n] = clip_delta(clip, fr, bi).to_matrix() @ self.trest[n]
+            if n == 'mixamorig:Spine2':
+                chest = W[n] @ self.trest[n].inverted()
+            # ghi đè cánh tay / chân bằng hướng đích (trong khung ngực)
+            if side and n.endswith(('Arm', 'ForeArm')) and 'Hand' not in n and 'Shoulder' not in n:
+                sp = arm[0 if side == 'Right' else 1]
+                if sp is not None:
+                    t = chest @ sp[0 if n.endswith('Arm') and not n.endswith('ForeArm') else 1]
+                    W[n] = self._aim(n, t)
+            if side and n.endswith('Hand') and arm[0 if side == 'Right' else 1] is not None:
+                t = chest @ arm[0 if side == 'Right' else 1][1]
+                W[n] = self._aim(n, t)
+            if legs is not None and side and (n.endswith('UpLeg') or n.endswith('Leg') and 'Up' not in n):
+                sp = legs[0 if side == 'Right' else 1]
+                if sp is not None:
+                    W[n] = self._aim(n, sp[0 if n.endswith('UpLeg') else 1])
+            if n in ('mixamorig:Neck', 'mixamorig:Head') and (look[0] or look[1]):
+                share = .45 if n.endswith('Neck') else .55
+                ex = Matrix.Rotation(look[1] * share, 3, 'Z') @ Matrix.Rotation(look[0] * share, 3, 'X')
+                W[n] = ex @ W[n]
+        dz = spec.get('dz', 0.) + clip_dz(clip, fr) * self.hip
+        # độ xoay cơ sở
+        basis = {}
+        for n in self.order:
+            p = self.par[n]
+            if p:
+                Rrel = self.trest[p].inverted() @ self.trest[n]
+                Bm = (W[p] @ Rrel).inverted() @ W[n]
+            else:
+                Bm = self.trest[n].inverted() @ W[n]
+            basis[n] = Bm.to_quaternion()
+        hips = self.trest['mixamorig:Hips'].inverted() @ Vector((0, 0, dz))
+        # vị trí khớp (FK)
+        H = {}
+        for n in self.order:
+            p = self.par[n]
+            if p is None:
+                H[n] = self.hrest[n] + Vector((0, 0, dz))
+            else:
+                H[n] = H[p] + (W[p] @ self.trest[p].inverted()) @ (self.hrest[n] - self.hrest[p])
+        return basis, hips, H, W, chest
+
+    def _aim(self, n, t):
+        t = Vector(t).normalized()
+        q = self.ydir(n).rotation_difference(t)
+        return q.to_matrix() @ self.trest[n]
+
+    def apply(self, basis, hips):
+        pb = self.rig.pose.bones
+        for n, q in basis.items():
+            pb[n].rotation_quaternion = q
+        pb['mixamorig:Hips'].location = hips
+
+
+def _blend(a, b, t):
+    ba, ha = a[0], a[1]
+    bb, hb = b[0], b[1]
+    out = {n: ba[n].slerp(bb[n], t) for n in bb}
+    return out, ha.lerp(hb, t)
+
+
+# ---------------------------------------------------------------------------------------------------------- hướng tay chân
+def _dr(side, r, f, u):
+    """r: ra phía ngoài thân, f: ra phía trước mặt, u: lên trên. side=+1 tay phải của nhân vật (phía -X)."""
+    return Vector((-r if side > 0 else r, -f, u)).normalized()
+
+
+def _arm(side, up, fo):
+    return (_dr(side, *up), _dr(side, *fo))
+
+
+RELAX = ((0.10, 0.04, -0.99), (0.06, 0.30, -0.95))
+POSES_ARM = {
+    'salute': {'R': ((0.80, 0.15, 0.55), (-0.55, 0.55, 0.55))},
+    'signal': {'R': ((0.55, 0.05, 0.83), (0.25, 0.20, 0.95))},
+    'point': {'R': ((0.30, 0.45, -0.20), (0.05, 0.98, 0.10))},
+    'offer': {'R': ((0.30, 0.40, -0.55), (0.00, 0.95, 0.10))},
+    'chest': {'R': ((0.25, 0.15, -0.95), (-0.80, 0.55, 0.20))},
+    'shrug': {'R': ((0.45, 0.10, -0.85), (0.20, 0.70, 0.40)), 'L': ((0.45, 0.10, -0.85), (0.20, 0.70, 0.40))},
+    'hug_self': {'R': ((0.15, 0.10, -0.95), (-0.90, 0.40, 0.0)), 'L': ((0.15, 0.10, -0.95), (-0.90, 0.40, 0.0))},
+    'letter': {'R': ((0.18, 0.12, -0.97), (-0.35, 0.88, 0.30)), 'L': ((0.18, 0.12, -0.97), (-0.35, 0.88, 0.30))},
+    'pole': {'R': ((0.22, 0.12, -0.96), (-0.04, 0.88, 0.48)), 'L': ((0.30, 0.10, -0.95), (-0.55, 0.50, -0.70))},
+    'sit': {'R': ((0.18, 0.12, -0.97), (-0.10, 0.78, -0.55)), 'L': ((0.18, 0.12, -0.97), (-0.10, 0.78, -0.55))},
+    'knee': {'R': ((0.30, 0.05, -0.95), (-0.15, 0.75, -0.65)), 'L': ((0.30, 0.05, -0.95), (-0.15, 0.75, -0.65))},
+}
+
+
+def hu_spec(pose, hold, moving, local, phase, talk, speaks, bend_prior=None):
+    """Tư thế -> đặc tả (clip, khung hình, tay, chân, độ cong ngón). Tay súng dùng nguyên chuyển động clip."""
+    fps = hclips()[0]['fps']
+    gun = hold == 'rifle' or pose in ('aim_rifle', 'fire_rifle', 'hold_rifle', 'walk_rifle')
+    spec = {'arms': (None, None), 'curl': (24., 24.), 'dz': 0.}
+    walking = pose.startswith('walk') and moving
+    if pose in ('aim_rifle', 'fire_rifle'):
+        spec.update(clip='aim', fr=local * fps * .35)
+        spec['curl'] = (85., 85.)
+        return spec
+    if pose in ('crouch', 'kneel'):
+        spec.update(clip='crouch_idle', fr=local * fps * .35)
+        if gun:
+            spec['curl'] = (85., 85.)
+        else:
+            a = POSES_ARM['knee']
+            spec['arms'] = (_arm(1, *a['R']), _arm(-1, *a['L']))
+        if pose == 'kneel':
+            spec['dz'] = -.10
+        return spec
+    if walking:
+        spec.update(clip='walk_rifle', fr=phase)
+        if gun:
+            spec['curl'] = (85., 85.)
+            return spec
+        sw = math.sin(phase / 31. * math.tau)
+        base = POSES_ARM['pole'] if hold in ('spear', 'flag') or 'spear' in pose else None
+        right = (_arm(1, *base['R']) if base else _arm(1, (0.10, 0.60 * -sw, -0.80), (0.06, 0.45 - 0.25 * sw, -0.88)))
+        left = (_arm(-1, *base['L']) if base else _arm(-1, (0.10, 0.60 * sw, -0.80), (0.06, 0.45 + 0.25 * sw, -0.88)))
+        spec['arms'] = (right, left)
+        if base:
+            spec['curl'] = (85., 40.)
+        return spec
+    spec.update(clip='rifle_idle', fr=local * fps * .30)
+    if gun:
+        spec['curl'] = (85., 85.)
+        return spec
+    R_, L_ = RELAX, RELAX
+    key = None
+    if pose.startswith('sit') or pose in ('offer_seated', 'hold_menu'):
+        key = 'sit'
+    elif 'salute' in pose:
+        key = 'salute'
+    elif 'signal' in pose:
+        key = 'signal'
+    elif pose in ('point',):
+        key = 'point'
+    elif pose in ('offer',):
+        key = 'offer'
+    elif pose in ('chest', 'shrug', 'hug_self'):
+        key = pose
+    elif hold in ('letter', 'photo', 'phone', 'menu') or 'letter' in pose:
+        key = 'letter'
+    elif hold in ('spear', 'flag') or 'spear' in pose or 'flag' in pose:
+        key = 'pole'
+        spec['curl'] = (85., 40.)
+    if key:
+        a = POSES_ARM[key]
+        R_ = a.get('R', RELAX)
+        L_ = a.get('L', RELAX)
+    elif speaks and pose in ('stand', 'hold_rifle', 'default'):
+        ph = local * 2.1
+        amp = 1.
+        R_ = ((0.35 + .1 * math.sin(ph * .7), 0.20, -0.85), (-0.15 + .15 * math.sin(ph), 0.65 + .2 * math.sin(ph + .5), 0.25 + .35 * (.5 + .5 * math.sin(ph + .6))))
+        L_ = ((0.20, 0.10, -0.97), (0.0, 0.40, -0.90))
+    if 'wave' in pose:
+        R_ = ((0.55, 0.10, 0.80), (0.20 + .35 * math.sin(local * 11), 0.10, 0.95))
+    spec['arms'] = (_arm(1, *R_), _arm(-1, *L_))
+    if key == 'sit':
+        spec['dz'] = -.31
+        spec['legs'] = ((Vector((0, -1, -.06)).normalized(), Vector((0, -.06, -1)).normalized()),
+                        (Vector((0, -1, -.06)).normalized(), Vector((0, -.06, -1)).normalized()))
+    return spec
+
+
+# ---------------------------------------------------------------------------------------------------------- đạo cụ
+def _hmat(name, col, rough, metal=0., bump=None):
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    b = m.node_tree.nodes['Principled BSDF']
+    b.inputs['Base Color'].default_value = (*col, 1)
+    b.inputs['Roughness'].default_value = rough
+    b.inputs['Metallic'].default_value = metal
+    if bump:
+        nt = m.node_tree
+        tx = nt.nodes.new('ShaderNodeTexCoord')
+        no = nt.nodes.new('ShaderNodeTexNoise')
+        no.inputs['Scale'].default_value = bump[0]
+        no.inputs['Detail'].default_value = 8
+        bm = nt.nodes.new('ShaderNodeBump')
+        bm.inputs['Strength'].default_value = bump[1]
+        nt.links.new(tx.outputs['Object'], no.inputs['Vector'])
+        nt.links.new(no.outputs['Fac'], bm.inputs['Height'])
+        nt.links.new(bm.outputs['Normal'], b.inputs['Normal'])
+    return m
+
+
+def _wood_mat():
+    m = bpy.data.materials.new('rifle_wood')
+    m.use_nodes = True
+    nt = m.node_tree
+    b = nt.nodes['Principled BSDF']
+    tx = nt.nodes.new('ShaderNodeTexCoord')
+    wv = nt.nodes.new('ShaderNodeTexWave')
+    wv.wave_type = 'BANDS'
+    wv.bands_direction = 'Y'
+    wv.inputs['Scale'].default_value = 18
+    wv.inputs['Distortion'].default_value = 6
+    wv.inputs['Detail'].default_value = 3
+    cr = nt.nodes.new('ShaderNodeValToRGB')
+    cr.color_ramp.elements[0].color = (.13, .06, .025, 1)
+    cr.color_ramp.elements[1].color = (.34, .17, .07, 1)
+    nt.links.new(tx.outputs['Object'], wv.inputs['Vector'])
+    nt.links.new(wv.outputs['Fac'], cr.inputs['Fac'])
+    nt.links.new(cr.outputs['Color'], b.inputs['Base Color'])
+    b.inputs['Roughness'].default_value = .5
+    return m
+
+
+def _hbox(bm, cx, cy, cz, sx, sy, sz):
+    vs = [bm.verts.new((cx + dx * sx, cy + dy * sy, cz + dz * sz)) for dx in (-1, 1) for dy in (-1, 1) for dz in (-1, 1)]
+    for f in ((0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)):
+        bm.faces.new([vs[i] for i in f])
+
+
+def _hlimb(bm, p0, p1, r, seg=12):
+    p0, p1 = Vector(p0), Vector(p1)
+    d = p1 - p0
+    rot = d.to_track_quat('Z', 'Y').to_matrix().to_4x4()
+    bmesh.ops.create_cone(bm, cap_ends=True, segments=seg, radius1=r, radius2=r, depth=d.length, matrix=Matrix.Translation((p0 + p1) / 2) @ rot)
+
+
+def _hextrude(bm, pts, hw):
+    n = len(pts)
+    Lf = [bm.verts.new((-hw, y, z)) for y, z in pts]
+    Rr = [bm.verts.new((hw, y, z)) for y, z in pts]
+    bm.faces.new(Lf[::-1])
+    bm.faces.new(Rr)
+    for i in range(n):
+        j = (i + 1) % n
+        bm.faces.new((Lf[i], Lf[j], Rr[j], Rr[i]))
+
+
+GRIP_R = Vector((0, -.031, -.069))
+GRIP_L = Vector((0, .33, -.019))
+
+
+def build_rifle():
+    """Súng trường bolt-action: báng liền khối có cổ cầm; gốc tại tâm cổ cầm, +Y = nòng."""
+    wood = bpy.data.meshes.new('rifle_wood')
+    metal = bpy.data.meshes.new('rifle_metal')
+    bw, bm_ = bmesh.new(), bmesh.new()
+    prof = [(-.300, -.014), (-.200, -.012), (-.100, -.008), (-.040, -.004), (.0, -.004), (.14, -.004), (.54, -.004), (.54, -.034), (.14, -.034),
+            (.04, -.036), (.012, -.045), (.008, -.085), (.0, -.115), (-.030, -.130), (-.056, -.118), (-.054, -.080), (-.075, -.076), (-.120, -.083),
+            (-.200, -.098), (-.285, -.130), (-.300, -.130)]
+    _hextrude(bw, prof, .0185)
+    bmesh.ops.bevel(bw, geom=list(bw.edges), offset=.0035, segments=2, affect='EDGES')
+    _hlimb(bm_, (0, .02, .004), (0, .86, .004), .0072, 12)
+    _hlimb(bm_, (0, .50, .004), (0, .53, .004), .0105, 12)
+    _hbox(bm_, 0, .090, .014, .0165, .095, .017)
+    _hbox(bm_, 0, .165, -.044, .0105, .040, .010)
+    _hlimb(bm_, (.012, .030, .024), (.058, .046, .016), .0042, 8)
+    bmesh.ops.create_uvsphere(bm_, u_segments=10, v_segments=8, radius=.0085, matrix=Matrix.Translation((.060, .047, .016)))
+    _hlimb(bm_, (0, .010, -.046), (0, .050, -.046), .0030, 8)
+    _hbox(bm_, 0, .86, .016, .0028, .005, .010)
+    _hbox(bm_, 0, .175, .032, .003, .012, .007)
+    bw.to_mesh(wood)
+    bm_.to_mesh(metal)
+    bw.free()
+    bm_.free()
+    ow = bpy.data.objects.new('Rifle', wood)
+    om = bpy.data.objects.new('Rifle.metal', metal)
+    ow.data.materials.append(_wood_mat())
+    om.data.materials.append(_hmat('rifle_metal', (.07, .075, .08), .35, .9, (120, .05)))
+    om.parent = ow
+    for o in (ow, om):
+        S.collection.objects.link(o)
+        for p in o.data.polygons:
+            p.use_smooth = True
+    return ow
+
+
+def rifle_matrix(rwrap, lwrap):
+    """Ma trận đặt súng: tâm cổ cầm trùng tâm cuộn ngón phải, ốp lót tay trùng tâm cuộn ngón trái."""
+    u = lwrap - rwrap
+    vz = GRIP_L.z - GRIP_R.z
+    yL = math.sqrt(max(1e-6, u.length ** 2 - vz ** 2))
+    th = math.atan2(vz, yL)
+    ey0 = u.normalized()
+    ex0 = ey0.cross(Vector((0, 0, 1)))
+    if ex0.length < 1e-4:
+        ex0 = Vector((1, 0, 0))
+    ex0.normalize()
+    ez0 = ex0.cross(ey0)
+    ey = math.cos(th) * ey0 - math.sin(th) * ez0
+    ez = math.sin(th) * ey0 + math.cos(th) * ez0
+    O = rwrap - (ex0 * GRIP_R.x + ey * GRIP_R.y + ez * GRIP_R.z)
+    return Matrix(((ex0.x, ey.x, ez.x, O.x), (ex0.y, ey.y, ez.y, O.y), (ex0.z, ey.z, ez.z, O.z), (0, 0, 0, 1)))
+
+
+def build_spear():
+    ow = bpy.data.objects.new('Spear', bpy.data.meshes.new('spear'))
+    bm = bmesh.new()
+    _hlimb(bm, (0, 0, -.90), (0, 0, 1.05), .014, 10)
+    bm.to_mesh(ow.data)
+    bm.free()
+    ow.data.materials.append(_hmat('spear_wood', (.30, .19, .10), .6, 0., (40, .08)))
+    tip = bpy.data.objects.new('Spear.tip', bpy.data.meshes.new('spear_tip'))
+    bt = bmesh.new()
+    bmesh.ops.create_cone(bt, cap_ends=True, segments=4, radius1=.034, radius2=.002, depth=.30, matrix=Matrix.Translation((0, 0, 1.20)))
+    bt.to_mesh(tip.data)
+    bt.free()
+    tip.data.materials.append(_hmat('spear_iron', (.55, .56, .58), .35, .9))
+    tip.parent = ow
+    for o in (ow, tip):
+        S.collection.objects.link(o)
+    return ow
+
+
+def build_flag(col):
+    ow = bpy.data.objects.new('Flagpole', bpy.data.meshes.new('flagpole'))
+    bm = bmesh.new()
+    _hlimb(bm, (0, 0, -.90), (0, 0, 1.15), .014, 10)
+    bm.to_mesh(ow.data)
+    bm.free()
+    ow.data.materials.append(_hmat('flag_wood', (.26, .17, .10), .6))
+    cl = bpy.data.objects.new('Flag.cloth', bpy.data.meshes.new('flagcloth'))
+    bc = bmesh.new()
+    _hbox(bc, .27, 0, .78, .25, .006, .17)
+    bc.to_mesh(cl.data)
+    bc.free()
+    c = tuple(int(col[i:i + 2], 16) / 255 for i in (0, 2, 4))
+    cl.data.materials.append(_hmat('flag_cloth', tuple(x ** 2.2 for x in c), .9))
+    cl.parent = ow
+    for o in (ow, cl):
+        S.collection.objects.link(o)
+    return ow
+
+
+def build_letter():
+    o = bpy.data.objects.new('Letter', bpy.data.meshes.new('letter'))
+    bm = bmesh.new()
+    _hbox(bm, 0, 0, 0, .075, .004, .10)
+    bm.to_mesh(o.data)
+    bm.free()
+    o.data.materials.append(_hmat('paper', (.80, .74, .60), .9))
+    S.collection.objects.link(o)
+    return o
+
+
+# ---------------------------------------------------------------------------------------------------------- nhân vật
+def _tint_node(mat, tint, boots=False):
+    nt = mat.node_tree
+    n = nt.nodes.get('MUSE_TINT')
+    if not n:
+        return
+    col = tuple(int(tint[i:i + 2], 16) / 255 for i in (0, 2, 4))
+    lin = tuple(c ** 2.2 for c in col)
+    n.inputs['Color2'].default_value = (*lin, 1)
+
+
+def _tint_suit(mat, top, pants):
+    nt = mat.node_tree
+    n = nt.nodes.get('MUSE_TINT')
+    if not n:
+        return
+    lt = tuple((int(top[i:i + 2], 16) / 255) ** 2.2 for i in (0, 2, 4))
+    lp = tuple((int(pants[i:i + 2], 16) / 255) ** 2.2 for i in (0, 2, 4))
+    tc = nt.nodes.new('ShaderNodeTexCoord')
+    sp = nt.nodes.new('ShaderNodeSeparateXYZ')
+    nt.links.new(tc.outputs['Object'], sp.inputs['Vector'])
+    mr = nt.nodes.new('ShaderNodeMapRange')
+    mr.inputs['From Min'].default_value = .80
+    mr.inputs['From Max'].default_value = .90
+    nt.links.new(sp.outputs['Z'], mr.inputs['Value'])
+    mx = nt.nodes.new('ShaderNodeMixRGB')
+    mx.inputs['Color1'].default_value = (*lp, 1)
+    mx.inputs['Color2'].default_value = (*lt, 1)
+    nt.links.new(mr.outputs['Result'], mx.inputs['Fac'])
+    for l in list(nt.links):
+        if l.to_node == n and l.to_socket.name == 'Color2':
+            nt.links.remove(l)
+    nt.links.new(mx.outputs['Color'], n.inputs['Color2'])
+
+
+_USED = {}
+
+
+class HumanActor:
+    def __init__(self, data, seed):
+        seed = stable(seed, data['id'], data['role'])
+        rng = random.Random(seed)
+        self.seed = seed
+        self.role = data['role']
+        self.keys = data['keys']
+        self.id = data['id']
+        self.war = True
+        self.side = 'b' if data.get('side') == 'b' else 'a'
+        self.sz = 1.
+        used = _USED.setdefault(id(S), [])
+        order = [c for c in HUM_IDS if c not in used] or HUM_IDS
+        cid = order[seed % len(order)]
+        used.append(cid)
+        self.cid = cid
+        with bpy.data.libraries.load(str(HUM / (cid + '.blend'))) as (a_, b_):
+            b_.objects = list(a_.objects)
+        objs = [o for o in b_.objects if o is not None]
+        for o in objs:
+            S.collection.objects.link(o)
+        rig = next(o for o in objs if o.type == 'ARMATURE')
+        base = bpy.data.objects.new(self.id, None)
+        S.collection.objects.link(base)
+        rig.parent = base
+        rig.matrix_parent_inverse = Matrix.Identity(4)
+        self.o = base
+        self.rig = rig
+        era = ERA or 'fiction'
+        helmet = {'ancient': 'helmet_ancient', 'medieval': 'helmet_medieval'}.get(era, 'helmet_ww2')
+        if era in ('ancient', 'fiction') and self.side == 'b':
+            helmet = 'helmet_ancient'
+        top, pants = side_col(self.side, 0), side_col(self.side, 1)
+        bare = self.role == 'officer' and era in ('ww2', 'vietnam')
+        drop_mats = []
+        for o in list(objs):
+            part = o.get('muse_part', '')
+            if part.startswith('helmet'):
+                if (part != helmet) or bare:   # bỏ hẳn mũ không dùng để đỡ tốn RAM
+                    me_ = o.data
+                    drop_mats.extend(sl.material for sl in o.material_slots if sl.material)
+                    bpy.data.objects.remove(o, do_unlink=True)
+                    if me_.users == 0:
+                        bpy.data.meshes.remove(me_)
+                    continue
+            if o.type == 'MESH':
+                for sl in o.material_slots:
+                    if sl.material and sl.material.use_nodes:
+                        if part == 'uniform':
+                            _tint_suit(sl.material, top, pants)
+                        elif part == 'boots':
+                            _tint_node(sl.material, '4A3A2C')
+        drop_imgs = []
+        for mt in drop_mats:
+            if mt.users == 0:
+                if mt.use_nodes:
+                    drop_imgs.extend(n.image for n in mt.node_tree.nodes if n.type == 'TEX_IMAGE' and n.image)
+                bpy.data.materials.remove(mt)
+        for im in set(drop_imgs):
+            if im.users == 0:
+                bpy.data.images.remove(im)
+        self.hr = HRig(rig)
+        eye = self.hr.eye
+        self.hd = type('HD', (), {'location': Vector((0, 0, eye))})()
+        self.props = {}
+        self.flash = None
+        self.rifle = build_rifle()
+        self.spear = build_spear() if era in ('ancient', 'medieval', 'fiction') or True else None
+        self.flag = build_flag(side_col(self.side, 0))
+        self.letter = build_letter()
+        for o in (self.rifle, self.spear, self.flag, self.letter):
+            o.parent = base
+            o.matrix_parent_inverse = Matrix.Identity(4)
+            o.hide_render = True
+            for c in o.children:
+                c.hide_render = True
+        rg = self.rifle
+        f1 = glow((0, .90, .004), (.05, .15, .05), 'FFC76B', 60.)
+        f2 = glow((0, 1.03, .004), (.02, .24, .02), 'FFF1C4', 90.)
+        lamp = point_light('muzzle ' + self.id, (0, .95, .004), 0., (1, .72, .38), .12)
+        puffs = [ball((0, .9, .004), (.04, .04, .04), '8C8984') for _ in range(3)]
+        for pf in puffs:
+            pf.data.materials.clear()
+            pf.data.materials.append(smoke_mat('4A4640', 'A7A29A') if 'smoke_mat' in globals() else bpy.data.materials.new('puff'))
+            pf.visible_shadow = False
+        for o in (f1, f2, lamp, *puffs):
+            o.parent = rg
+            o.matrix_parent_inverse = Matrix.Identity(4)
+        for o in (f1, f2, *puffs):
+            o.hide_render = True
+        self.flash = (f1, f2, lamp, puffs)
+        self.applied = None
+        self.from_ = None
+        self.key_i = -1
+
+    def fire_clock(self, local):
+        t = (local + (self.seed % 11) * .17) % 1.9
+        kick = 0.
+        flash = False
+        ages = []
+        for sh in (0., .2, .4):
+            a = t - sh
+            if a >= 0:
+                kick = max(kick, math.exp(-a / .06))
+                if a < .075:
+                    flash = True
+                if a < 1.0:
+                    ages.append(a)
+        return kick, flash, ages
+
+    def wrap(self, H, side):
+        pts = [H['mixamorig:%sHand%s%d' % (side, f, k)] for f in FINGERS for k in (1, 2, 3)] + [H['mixamorig:%sHandThumb%d' % (side, k)] for k in (1, 2, 3)]
+        return sum(pts, Vector()) / len(pts)
+
+    def update(self, local, p, dur, slots, other, env, scene):
+        keys = self.keys
+        i = max(j for j, k in enumerate(keys) if j == 0 or k['f'] <= p)
+        k = keys[i]
+        prior = keys[max(0, i - 1)]
+        xy = slots[k['at']][:2]
+        orig = slots[prior['at']][:2]
+        pose = k['pose']
+        duration = min(3.4, max(.35, math.dist(xy, orig) / .8))
+        elapsed = max(0., (p - k['f']) * dur)
+        moving = pose.startswith('walk') and i > 0 and xy != orig and elapsed < duration
+        if moving:
+            u = elapsed / duration
+            u = u * u * (3 - 2 * u)
+            px, py = [a + (b - a) * u for a, b in zip(orig, xy)]
+        else:
+            px, py = xy
+        sit = (pose.startswith('sit') or pose in ('offer_seated', 'hold_menu')) and slots[k['at']][2]
+        self.o.location = (px, py, 0.)
+        self.o.scale = (1., 1., 1.)
+        target = other.get(k.get('look'))
+        if not target:
+            target = (px + .38 * (1 if px < 0 else -1), py - 1.8)
+        dx, dy = target[0] - px, target[1] - py
+        yaw = math.atan2(dx, -dy)
+        if moving:
+            yaw = math.atan2(xy[0] - orig[0], orig[1] - xy[1])
+        yaw = max(-1.16, min(1.16, yaw))
+        u0 = min(1., elapsed / .38)
+        bl0 = u0 * u0 * (3 - 2 * u0)
+        ay = aim_dir(self.id, self.side, px, py, other)
+        now_aim = pose in AIMS
+        was_aim = i > 0 and prior['pose'] in AIMS
+        if now_aim:
+            yaw = ay if was_aim else yaw + (ay - yaw) * bl0
+        elif was_aim and bl0 < 1.:
+            yaw = ay + (yaw - ay) * bl0
+        self.o.rotation_euler.z = yaw
+        speaks = any(c['t0'] <= scene['t0'] + local < c['t1'] and (not c.get('says') and self.id == 'me' or c.get('says') == self.id) for c in scene.get('captions', []))
+        talk = 0.
+        if speaks:
+            if env:
+                idx = int((scene['t0'] + local - env['t0']) * env['fps'])
+                if 0 <= idx < len(env['v']):
+                    talk = env['v'][idx]
+            else:
+                talk = .23 + .17 * math.sin(local * 24)
+        hold = k.get('hold') or hold_of(pose)
+        phase = (local * 31. / 1.6) % 31.
+        if pose in ('crouch', 'kneel') and not hold and ERA in ('ww2', 'vietnam'):
+            hold = 'rifle'
+        spec = hu_spec(pose, hold, moving, local, phase, talk, speaks)
+        if pose.startswith('walk') and not moving and not hold:
+            pass
+        look = (.04 * math.sin(local * 1.3 + self.seed % 5) + (.06 * talk), .10 * math.sin(local * .7 + self.seed % 7) * 0 + .05 * math.sin(local * 2 + self.seed % 3) * talk)
+        spec['look'] = (look[0], look[1])
+        if pose == 'fire_rifle':
+            kick, flash_on, ages = self.fire_clock(local)
+            spec['dz'] = spec.get('dz', 0.) - .004 * kick
+        else:
+            kick, flash_on, ages = 0., False, []
+        cur = self.hr.solve(spec)
+        blend = 1.
+        if i > 0:
+            u = min(1., elapsed / .38)
+            blend = u * u * (3 - 2 * u)
+        if i != self.key_i:
+            self.from_ = self.applied
+            self.key_i = i
+        if blend < 1. and self.from_ is not None:
+            bas, hips = _blend(self.from_, (cur[0], cur[1]), blend)
+        else:
+            bas, hips = cur[0], cur[1]
+        self.hr.apply(bas, hips)
+        self.applied = (bas, hips)
+        H = cur[2]
+        chest = cur[4]
+        # chiều cao khi ngồi
+        self.o.location.z = 0.
+        rb = self.rig.matrix_basis
+        for ob in (self.rifle, self.spear, self.flag, self.letter):
+            ob.hide_render = True
+            for c in ob.children:
+                c.hide_render = True
+        show = None
+        if hold == 'rifle' or pose in AIMS:
+            show = self.rifle
+            M = rifle_matrix(self.wrap(H, 'Right'), self.wrap(H, 'Left'))
+            if pose in AIMS:
+                M = M @ Matrix.Translation((0, -.05 * kick, 0))
+            show.matrix_basis = rb @ M
+        elif hold in ('spear', 'flag') or 'spear' in pose or 'flag' in pose:
+            ob = self.flag if hold == 'flag' or 'flag' in pose else self.spear
+            ax = (chest @ Vector((0, -.10, 1))).normalized()
+            xa = ax.cross(Vector((0, 1, 0)))
+            xa.normalize()
+            ya = ax.cross(xa)
+            c = self.wrap(H, 'Right')
+            ob.matrix_basis = rb @ Matrix(((xa.x, ya.x, ax.x, c.x), (xa.y, ya.y, ax.y, c.y), (xa.z, ya.z, ax.z, c.z), (0, 0, 0, 1)))
+            show = ob
+        elif hold in ('letter', 'photo') or 'letter' in pose:
+            c = (self.wrap(H, 'Right') + self.wrap(H, 'Left')) * .5
+            c = c + Vector((0, -.05, .02))
+            show = self.letter
+            show.matrix_basis = rb @ Matrix.Translation(c) @ Matrix.Rotation(-.25, 4, 'X')
+        if show is not None:
+            show.hide_render = False
+            for c_ in show.children:
+                c_.hide_render = False
+        if self.flash:
+            f1, f2, lamp, puffs = self.flash
+            on = pose == 'fire_rifle' and flash_on and show is self.rifle
+            f1.hide_render = f2.hide_render = not on
+            lamp.data.energy = 260. if on else 0.
+            for n, o in enumerate(puffs):
+                a = ages[-1 - n] if pose == 'fire_rifle' and n < len(ages) else None
+                if a is None or show is not self.rifle:
+                    o.hide_render = True
+                    continue
+                r = (.03 + .17 * a) * (1. if a < .7 else max(0., (1. - a) / .3))
+                o.hide_render = r < .01
+                o.scale = (r, r, r)
+                o.location = (0, .9 + .05 * a, .004 + .75 * a)
+        return px, py

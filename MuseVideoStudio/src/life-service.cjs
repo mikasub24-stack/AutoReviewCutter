@@ -8,6 +8,8 @@ const { execFile } = require('node:child_process');
 const Plan = require('./life-plan.js');
 const Sfx = require('./maphist-sfx.cjs');
 const { checkTools } = require('./merge.cjs');
+// Màu phim tài liệu cho truyện chiến tranh: ngả ấm, bớt rực, đen hơi nhấc, hào quang nhẹ ở vùng sáng, tối góc, hạt phim mịn.
+const WAR_LOOK = "eq=contrast=1.10:saturation=0.80:gamma=0.95,colorbalance=rs=.05:bs=-.05:rm=.05:bm=-.04:rh=.06:bh=-.06,curves=all='0/0.035 0.5/0.5 1/0.95',split[a][b];[b]gblur=sigma=7:steps=1,eq=brightness=-0.10:contrast=1.3[g];[a][g]blend=all_mode=screen:all_opacity=.30,vignette=angle=PI/4.5,noise=alls=6:allf=t+u";
 const { audioPlan, videoArgs, writeChunk, cleanName, run, num, FPS, MUSIC_EXT } = require('./maphist-service.cjs');
 
 const OUTRO = 1.5;
@@ -121,7 +123,7 @@ function createLifeService({ getSettings = () => ({}), voice = null, ensureAllow
       say(`Đang vẽ khung hình 0/${frames}…`);
       const started = Date.now();
       let written = 0, windows = 0, restarts = 0;
-      await run(t.ffmpeg, videoArgs({ out: silent, ...(config.style === 'clear' ? { crf:15, preset:'medium' } : {}), ...(film ? {threads:2,inputThreads:1,filterThreads:1,preset:'veryfast',crf:17} : {}) }), {
+      await run(t.ffmpeg, videoArgs({ out: silent, ...(timeline.era ? { vf: WAR_LOOK } : {}), ...(config.style === 'clear' ? { crf:15, preset:'medium' } : {}), ...(film ? {threads:2,inputThreads:1,filterThreads:1,preset:'veryfast',crf:17} : {}) }), {
         signal,
         feed: async (stdin, inputSignal) => {
           await renderFrames({

@@ -725,7 +725,7 @@ def smoke_mat(dark='3E3A36', light='8C8782'):
     nt.links.new(bw.outputs[0], mul.inputs[1])
     amp = nt.nodes.new('ShaderNodeMath')
     amp.operation = 'MULTIPLY'
-    amp.inputs[1].default_value = .6
+    amp.inputs[1].default_value = .5
     nt.links.new(mul.outputs[0], amp.inputs[0])
     nt.links.new(amp.outputs[0], b.inputs['Alpha'])
     cr = nt.nodes.new('ShaderNodeValToRGB')
@@ -742,7 +742,7 @@ def smoke_mat(dark='3E3A36', light='8C8782'):
     return m
 
 
-def smoke_col(x, y, rng, h=9, w=1.4, col=None, lift=.55, dark='38342F', light='9A958E'):
+def smoke_col(x, y, rng, h=9, w=1.4, col=None, lift=.55, dark='2A2724', light='7C7771'):
     """Cột khói: chuỗi khối cầu mờ nở dần khi lên cao, ngả theo gió."""
     mat = smoke_mat(dark, light)
     n = int(h * 2)
@@ -782,8 +782,19 @@ def props_ground(rng, y0, y1, n, mats=None, xr=(-12, 12), rocks=True, bush=True,
             place(['grass_medium_02', 'grass_medium_01'][i % 2], x, y, 0, rng.uniform(0, 6.28), rng.uniform(.7, 1.3))
 
 
+def fg_detail(rng, n=80):
+    """Đá cuội, cỏ rải ở tiền cảnh (trước vùng diễn viên) cho đỡ trống."""
+    for i in range(n):
+        x = rng.uniform(-10, 10)
+        y = rng.uniform(-8.0, -.6)
+        if rng.random() < .55:
+            place(['rock_07', 'rock_09'][i % 2], x, y, -.02, rng.uniform(0, 6.28), rng.uniform(.35, 1.1))
+        else:
+            place(['grass_medium_02', 'grass_medium_01'][i % 2], x, y, 0, rng.uniform(0, 6.28), rng.uniform(.5, 1.1))
+
+
 # ------------------------------------------------------------------------------------------------ các địa điểm
-def tent(x, y, w, l, h, mat, rot=0., eave=.55):
+def a_tent(x, y, w, l, h, mat, rot=0., eave=.55):
     """Lều vải mái chữ A (khung hộp + mái dốc), không còn hình nón đồ chơi."""
     bm = bmesh.new()
     v = [bm.verts.new(p) for p in (
@@ -814,7 +825,7 @@ def war_env(k, tod, rng):
     leafB = leaf_mat('55702F', .28)
     bark = pbr('bark_brown_02', 1.2, antitile=False, bump=.6, vary=.15)
     bark_dark = pbr('pine_bark', 1.2, antitile=False, bump=.6, vary=.12)
-    mud = pbr('brown_mud_02', 2.4, bump=.8, vary=.30)
+    mud = pbr('brown_mud_02', 2.4, bump=.8, vary=.34, val=.78)
     grass = pbr('leafy_grass', 3.2, bump=.5, vary=.30)
     forest = pbr('forest_ground_04', 2.2, bump=.6, vary=.28)
     dry = pbr('dry_ground_01', 2.6, bump=.5, vary=.28)
@@ -994,9 +1005,9 @@ def war_env(k, tod, rng):
         terrain(rng, dry, flat=3.4, amp=.5, seed=4.)
         canvas = cloth_mat('B9AD86', .20, 90.)
         for i, x in enumerate((-7.2, -4.5, 4.6, 7.3)):
-            tent(x, 5.2 + (i % 2) * 1.4, 2.3, 3.6, 2.1, cloth_mat(ca if x < 0 else cb, .20, 90.), rot=.12 * (1 if i % 2 else -1) + (0 if x < 0 else 3.1416))
+            a_tent(x, 5.2 + (i % 2) * 1.4, 2.3, 3.6, 2.1, cloth_mat(ca if x < 0 else cb, .20, 90.), rot=.12 * (1 if i % 2 else -1) + (0 if x < 0 else 3.1416))
         for x, y, sc in ((-1.2, 8.4, 1.1), (2.4, 9.2, 1.0)):
-            tent(x, y, 2.3 * sc, 3.6 * sc, 2.1 * sc, canvas, rot=.25 if x < 0 else -.2)
+            a_tent(x, y, 2.3 * sc, 3.6 * sc, 2.1 * sc, canvas, rot=.25 if x < 0 else -.2)
         for x, c in ((-8.6, ca), (8.5, cb)):
             trunk((x, 3.2, 0), (x, 3.2, 3.8), .05, .035, bark, 8)
             fl = box(x + .45, 3.2, 3.15, .85, .03, 1.2, c)
@@ -1016,4 +1027,5 @@ def war_env(k, tod, rng):
         ridge(30, 8, rng, haze_mat('3C5F30', haze_far, 0.19), seed=8., trees=haze_mat('1D3322', haze_far, .20), kind='pine', tsize=(0.35, 0.72))
     else:
         return False
+    fg_detail(rng)
     return True
