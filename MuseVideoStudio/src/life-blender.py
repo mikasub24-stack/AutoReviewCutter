@@ -566,6 +566,7 @@ def animate_drop(data,points,pr,dur):
 def render_all():
     global S
     for i,sc in enumerate(T['scenes']):
+        if 'only' in T and i not in T['only']:continue   # chay song song: moi tien trinh Blender chi dung cac canh duoc giao (so khung van theo toan phim)
         M.clear()
         S=setup()
         dur=sc['t1']-sc['t0']

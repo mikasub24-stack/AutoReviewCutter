@@ -1,0 +1,6 @@
+Muse Video Studio 1.26.34 · Windows
+
+- Truyện đời thường: Blender dựng nhiều cảnh cùng lúc bằng nhiều tiến trình thay vì một tiến trình duy nhất. Số tiến trình tự chọn theo số nhân CPU và RAM trống (tối đa 4; video ngắn thì vẫn một tiến trình). Khung hình vẫn ghép đúng thứ tự.
+- Một tiến trình lỗi thì dừng cả lần dựng và báo lỗi như trước.
+
+Chưa đo tốc độ trên máy có card đồ họa thật: nếu card đồ họa là điểm nghẽn thì mức tăng tốc sẽ nhỏ hơn số tiến trình.

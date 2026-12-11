@@ -51,5 +51,6 @@ require('./maphist-spotlights.test.cjs');
 require('./life.test.cjs');
 require('./life-motion.test.cjs');
 require('./life-blender-install.test.cjs');
+require('./life-blender-parallel.test.cjs');
 require('./flow-runner.test.cjs');
 require('./flow-driver.test.cjs');
