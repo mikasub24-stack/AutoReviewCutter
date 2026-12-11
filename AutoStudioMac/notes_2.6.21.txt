@@ -1,0 +1,14 @@
+AutoStudio 2.6.21 • Windows
+
+Tab Edit:
+- Chọn tỉ lệ khung hình ngay dưới trình phát (nút bên phải thanh tua, như CapCut): 16:9, 9:16, 1:1, 4:3, 3:4, 4:5, 21:9 và 16:9 HD. Chọn «Độ phân giải và FPS khác…» để mở bảng cũ.
+- Kéo và co giãn hình / video nền trong khung xem: bấm clip trên hàng Video ở timeline (đưa vạch phát vào clip), khung trắng và 4 nút tròn hiện quanh hình. Kéo trong hình để di chuyển (hút vào giữa khung), kéo nút góc để phóng to / thu nhỏ quanh tâm. Độ nhạy vừa phải, giữ Shift để chỉnh mịn; kéo gần 100% thì hút về «vừa khung».
+- Bảng thuộc tính của clip có thêm Thu phóng hình (%), Lệch ngang / dọc (%) để gõ số, và nút «Vừa khung» / «Lấp đầy khung».
+- Xuất video ra đúng như đang xem (cả khi xuất chia đoạn song song). Cắt clip thì hai nửa giữ nguyên vị trí và cỡ hình.
+
+Đã thử bằng ffmpeg thật: vị trí hình khi xuất khớp công thức của khung xem ở nhiều tỉ lệ khung và mức phóng. Phần kéo chuột chỉ thử bằng giả lập, chưa thử tay trên cửa sổ thật.
+Lấy sub Jianying / CapCut:
+- Sửa lỗi «FFmpeg Error: Failed to read frame size» (Jianying mã 12301022): đoạn âm thanh không có tiếng không còn bị gửi lên nữa.
+- Máy chủ báo không đọc được đoạn vừa gửi thì tự mã hóa lại rồi gửi lại 1 lần, vẫn lỗi thì chia đôi đoạn. (Đã tái hiện đúng câu lỗi bằng ffmpeg thật; chưa thử với máy chủ Jianying / CapCut thật.)
+
+Bản này gồm các thay đổi của 2.6.18 – 2.6.20 (bảo vệ video nguồn, nhập SRT có sẵn, xuất dài mã hóa AAC song song).

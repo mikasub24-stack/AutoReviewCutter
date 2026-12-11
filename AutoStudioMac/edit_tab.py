@@ -96,7 +96,7 @@ class Page(tk.Frame):
         self.res=tk.StringVar(value=self.p["size"])
         self.fps=tk.StringVar(value="30")
         self.scale=tk.DoubleVar(value=0)
-        self.fields={n:tk.StringVar() for n in ("text","font","look","start","end","speed","gain","semitones","voice_fx","size","opacity","strength","bg_round","anim_in","anim_loop","anim_out")}
+        self.fields={n:tk.StringVar() for n in ("text","font","look","start","end","speed","gain","semitones","voice_fx","size","opacity","strength","bg_round","anim_in","anim_loop","anim_out","zoom","ox","oy")}
         self.pitch=tk.BooleanVar()
         T.setup_style(self)
         style=ttk.Style(self)
@@ -200,7 +200,7 @@ class Page(tk.Frame):
         self.timeline.bind("<Shift-Button-5>",lambda e:self.pan_timeline(.2))
         for event,callback in (("<Configure>",lambda e:self.draw_timeline()),("<ButtonPress-1>",self.t_press),("<B1-Motion>",self.t_motion),("<ButtonRelease-1>",self.release),("<Motion>",self.t_hover)):
             self.timeline.bind(event,callback)
-        self.frame_info.configure(text=f"{self.p['size']} · {self.p['fps']} fps")
+        self._sync_ratio()
         self.inspect()
         self.clock()
         self._auto_ready=False;self._auto_sig=None;self._restored=False
@@ -302,7 +302,8 @@ class Page(tk.Frame):
         self.pair_halves={}
         self.slide_vars={}
         for name,caption in (("text","Nội dung"),("font","Font chữ"),("size","Cỡ chữ (%)"),("start",""),("end",""),("opacity","Độ mờ"),("bg_round","Bo góc nền"),("speed",""),("gain",""),("semitones","Cao độ (nửa cung)"),("voice_fx","Bộ lọc giọng"),("strength","Độ mờ"),
-                             ("anim_in","Hiệu ứng vào"),("anim_loop","Hiệu ứng lặp"),("anim_out","Hiệu ứng ra")):
+                             ("anim_in","Hiệu ứng vào"),("anim_loop","Hiệu ứng lặp"),("anim_out","Hiệu ứng ra"),
+                             ("zoom","Thu phóng hình (%)"),("ox","Lệch ngang (%)"),("oy","Lệch dọc (%)")):
             if name in SECOND:continue
             r=tk.Frame(pane,bg=PANEL); r.pack(fill="x",padx=10,pady=2)
             self.inspect_rows[name]=r
@@ -350,6 +351,9 @@ class Page(tk.Frame):
         self.voice_listening=False
         self.voice_all=T.Btn(self.voice_buttons,"⇉ Áp cho tất cả giọng",self.apply_voice_all,kind="soft",padx=8,pady=4,font=FONTS)
         self.voice_all.pack(side="left",padx=(6,0))
+        self.xform_buttons=tk.Frame(pane,bg=PANEL)           # clip hang Video: dua hinh ve vua khung / lap day khung (keo / co gian ngay trong khung xem)
+        T.Btn(self.xform_buttons,"Vừa khung",lambda:self.fit_clip("fit"),kind="soft",padx=8,pady=4,font=FONTS).pack(side="left")
+        T.Btn(self.xform_buttons,"Lấp đầy khung",lambda:self.fit_clip("fill"),kind="soft",padx=8,pady=4,font=FONTS).pack(side="left",padx=(6,0))
         self.pitch_control=T.Switch(pane,"Đổi cao độ theo tốc độ",self.pitch,font=FONTS)
         for w_ in (self.pitch_control.cv,self.pitch_control.lb):w_.bind("<ButtonRelease-1>",lambda e:self.after(30,self.apply),add="+")
         self.palette_box=tk.Frame(pane,bg=PANEL)
@@ -407,6 +411,9 @@ class Page(tk.Frame):
         now=tk.Label(tr,text="00:00.00",bg=PANEL,fg=T.ACCENT_H,font=FONTB);now.pack(side="left",padx=(10,0))
         total=tk.Label(tr,text="/ 00:00.00",bg=PANEL,fg=MUTED,font=FONTB);total.pack(side="left",padx=(5,10))
         scale=tk.DoubleVar(parent,value=self.t) if floating else self.scale
+        ratio=T.Btn(tr,core.ratio_label(self.p["size"])+"  ▾",None,kind="soft",padx=8,pady=3,font=FONTS)      # ti le khung hinh nhu CapCut: nam duoi trinh phat, ben phai thanh tua
+        ratio.configure(command=lambda b=ratio:self._ratio_popup(b))
+        self.__dict__.setdefault("_ratio_btns",[]).append(ratio);ratio.pack(side="right",padx=(8,0))
         seek=T.SeekBar(tr,from_=0,to=1,variable=scale,command=self.scrub);seek.pack(side="left",fill="x",expand=True)
         canvas=tk.Canvas(parent,bg=INPUT,highlightthickness=0,width=325,height=188,takefocus=True);canvas.pack(fill="both",expand=True)
         for event,callback in (("<Configure>",self._player_resize),("<ButtonPress-1>",self.p_press),("<B1-Motion>",self.p_motion),("<Motion>",self.p_hover),("<ButtonRelease-1>",self.release),("<KeyPress>",self._global_key)):
@@ -1101,10 +1108,11 @@ class Page(tk.Frame):
         if o is None:self.ins.set("Chọn lớp trên timeline")
         elif self.sel[0]=="clips":
             self.ins.set(Path(o["path"]).name[:36]);data=dict(start=o["in"],end=o["out"],speed=core.clip_speed(o))
+            ox,oy=core.clip_shift(o);data.update(zoom=f"{core.clip_zoom(o)*100:g}",ox=f"{ox*100:.1f}".rstrip("0").rstrip("."),oy=f"{oy*100:.1f}".rstrip("0").rstrip("."))
         else:
             self.ins.set(KINDS[o["kind"]]+(" · "+Path(o["path"]).name[:19] if "path" in o else ""))
             data={**o, "speed":core.displayed_voice_rate(o)} if o["kind"]=="audio" else o
-        allowed=({"start","end"}|({"speed"} if Path(o["path"]).suffix.lower() not in core.PICTURE else set())) if self.sel and self.sel[0]=="clips" else {
+        allowed=({"start","end"}|({"speed"} if Path(o["path"]).suffix.lower() not in core.PICTURE else set())|({"zoom","ox","oy"} if not o.get("gap") else set())) if self.sel and self.sel[0]=="clips" else {
             "text":{"text","font","size","start","end","opacity","anim_in","anim_loop","anim_out"},
             "image":{"start","end","opacity","anim_in","anim_loop","anim_out"},"video":{"start","end","opacity","gain"},"blur":{"start","end","strength"},
             "audio":{"start","end","speed","gain","semitones","voice_fx"}}.get(data.get("kind"),set())
@@ -1116,6 +1124,8 @@ class Page(tk.Frame):
         for key,(half,side) in self.pair_halves.items():
             if key in allowed:half.pack(side=side)
             else:half.pack_forget()
+        if self.sel and self.sel[0]=="clips" and o and not o.get("gap"):self.xform_buttons.pack(anchor="w",padx=7,pady=(2,4),before=self.rows_end)
+        else:self.xform_buttons.pack_forget()
         if data.get("kind")=="audio":
             self.pitch_control.pack(anchor="w",padx=7,pady=2,before=self.rows_end)
             self.voice_buttons.pack(anchor="w",padx=7,pady=(2,4),before=self.rows_end)
@@ -1229,6 +1239,13 @@ class Page(tk.Frame):
                     if abs(sp-1)<.0005:o.pop("speed",None)
                     else:o["speed"]=round(sp,4)
                     if (b-a)/sp<.04:raise ValueError("Clip sau khi đổi tốc độ quá ngắn (dưới 0,04 giây).")
+                if not o.get("gap"):
+                    num=lambda k,d:float(str(self.fields[k].get() or d).replace(",","."))
+                    z=num("zoom","100")/100
+                    if not core.ZOOM_MIN<=z<=core.ZOOM_MAX:raise ValueError("Thu phóng hình từ %g đến %g (%%, 100 = vừa khung)."%(core.ZOOM_MIN*100,core.ZOOM_MAX*100))
+                    ox,oy=num("ox","0")/100,num("oy","0")/100
+                    if not (-1<=ox<=1 and -1<=oy<=1):raise ValueError("Độ lệch hình từ −100 đến 100 (% chiều rộng / cao khung hình, 0 = giữa khung).")
+                    self._set_xform(o,z,ox,oy)
             else:
                 a=float(self.fields["start"].get());b=float(self.fields["end"].get())
                 if not 0<=a<b:raise ValueError("Mốc kết thúc phải lớn hơn mốc bắt đầu.")
@@ -1276,6 +1293,110 @@ class Page(tk.Frame):
                 if shared:self.message.set(f"Liên kết BẬT: đã áp font / cỡ chữ / hiệu ứng / kiểu cho cả {shared+1} dòng phụ đề. Bấm ~ để tắt; chữ thêm tay vẫn chỉnh riêng.")
             return True
         except Exception as e:self.err(e);return False
+    def _sync_ratio(self):
+        """Ghi lai ti le khung hinh o nut duoi trinh phat (ca cua so tach roi) va dong thong tin tieu de."""
+        txt=core.ratio_label(self.p["size"])
+        for b in list(self.__dict__.get("_ratio_btns",[])):
+            try:b.configure(text=txt+"  ▾")
+            except tk.TclError:self._ratio_btns.remove(b)
+        self.frame_info.configure(text=f"{txt} · {self.p['size']} · {self.p['fps']} fps")
+    def _ratio_popup(self,button):
+        m=self._new_menu();cur=self.p["size"]
+        for name,key in core.RATIOS:
+            w,h=core.SIZES[key]
+            m.add_command(label=("✓  " if key==cur else "     ")+f"{name}      {w} × {h}",command=lambda k=key:self.pick_ratio(k))
+        m.add_separator();m.add_command(label="     Độ phân giải và FPS khác…",command=self.canvas_settings)
+        m.update_idletasks()
+        try:m.tk_popup(button.winfo_rootx(),max(0,button.winfo_rooty()-m.winfo_reqheight()-2))      # mo len phia tren (nut nam sat day cua so)
+        finally:m.grab_release()
+    def pick_ratio(self,key):
+        """Chon ti le khung hinh o menu duoi trinh phat. Doi do phan giai theo ti le (hinh keo / co gian giu nguyen ti le theo khung)."""
+        if key not in core.SIZES or key==self.p["size"]:return
+        self.res.set(key);self.set_canvas()
+    @staticmethod
+    def _set_xform(o,z,ox,oy):
+        """Ghi thu phong / do lech hinh vao clip; gia tri mac dinh (vua khung, giua) thi bo khoa cho gon."""
+        z=core.clamp(z,core.ZOOM_MIN,core.ZOOM_MAX)
+        for k,v,tol in (("zoom",round(z,4),.001),("ox",round(core.clamp(ox,-1,1),4),.0005),("oy",round(core.clamp(oy,-1,1),4),.0005)):
+            if abs(v-(1. if k=="zoom" else 0.))<tol:o.pop(k,None)
+            else:o[k]=v
+    def _clip_aspect(self,c):
+        """Ti le rong / cao that cua hinh (anh doc tieu de, video do bang ffmpeg mot lan roi nho)."""
+        path=str(c.get("path",""));cache=self.__dict__.setdefault("_asp_cache",{});bad=self.__dict__.setdefault("_asp_bad",set())
+        if path in cache:return cache[path]
+        W,H=core.SIZES[self.p["size"]]
+        if path in bad:return W/H                                       # da thu doc ma khong duoc: khong goi ffmpeg lai o moi lan ve
+        try:
+            if Path(path).suffix.lower() in core.PICTURE:
+                with Image.open(path) as im:
+                    sw,sh=im.size
+                    if im.getexif().get(274,1) in (5,6,7,8):sw,sh=sh,sw
+            else:sw,sh=core.probe(self.ff(),path)["size"] or (0,0)
+            if sw>0 and sh>0:
+                cache[path]=sw/sh;return cache[path]
+        except Exception:pass
+        bad.add(path);return W/H                                        # khong doc duoc: coi nhu vua ti le khung
+    def _clip_at_playhead(self):
+        if not self.p["clips"]:return None
+        starts,_,_=self._clip_table();c=self.p["clips"][max(0,bisect.bisect_right(starts,self.t)-1)]
+        return None if c.get("gap") else c
+    def _xform_geo(self,x,y,w,h):
+        """Hop hinh cua clip hang Video dang chon khi vach phat nam trong clip do (toa do tren canvas khung xem): dung de ve khung chon + nut goc va bat keo / co gian."""
+        if not self.sel or self.sel[0]!="clips" or core.lane_flag(self.p,0,"hide") or not self.p["clips"]:return None
+        starts,_,_=self._clip_table();i=max(0,bisect.bisect_right(starts,self.t)-1)
+        if i!=self.sel[1]:return None
+        c=self.p["clips"][i]
+        if c.get("gap"):return None
+        asp=None
+        fr=self.frame
+        if fr is not None and fr.height>0 and abs(fr.width/fr.height-w/h)>.005*w/h:asp=fr.width/fr.height          # khung da vua hinh (khong vien den): ti le dung theo hinh
+        if asp is None:asp=self._clip_aspect(c)
+        fw,fh=(float(w),w/asp) if asp>w/h else (h*asp,float(h))
+        x0,y0,x1,y1=core.xform_rect(w,h,fw,fh,c)
+        return dict(i=i,box=(x+x0,y+y0,x+x1,y+y1),cx=x+(x0+x1)/2,cy=y+(y0+y1)/2,pw=x1-x0,ph=y1-y0,fw=fw,fh=fh)
+    def fit_clip(self,mode):
+        """«Vừa khung» (thu phong 100 %, giua) hoac «Lấp đầy khung» (phong vua du de khong con vien den)."""
+        if self._export_lock() or not self.sel or self.sel[0]!="clips":return
+        old=self.current()
+        if old is None or old.get("gap"):return
+        o=copy.copy(old);z=1.
+        if mode=="fill":
+            W,H=core.SIZES[self.p["size"]];asp=self._clip_aspect(o);fa=W/H;z=max(asp/fa,fa/asp)
+        self._set_xform(o,z,0.,0.)
+        if o!=old:
+            self.checkpoint();self.p["clips"][self.sel[1]]=o;self.refresh()
+    def _sync_xform_fields(self,c):
+        ox,oy=core.clip_shift(c)
+        self.fields["zoom"].set(f"{core.clip_zoom(c)*100:g}")
+        self.fields["ox"].set(f"{ox*100:.1f}".rstrip("0").rstrip("."));self.fields["oy"].set(f"{oy*100:.1f}".rstrip("0").rstrip("."))
+    def _start_vclip_drag(self,e,geo,grip):
+        c=self.p["clips"][geo["i"]]
+        self.drag=("vclip",e.x,e.y,dict(orig=copy.copy(c),geo=geo,i=geo["i"],dirty=self.dirty,redo=self.redo),grip or None,None)
+        self.drag_recorded=False;self._link=None
+    def _vclip_drag(self,e):
+        """Keo trong hop hinh: goc = co gian quanh tam (nhay vua phai: 60 % khoang keo, giu Shift = chinh min 18 %), ben trong = di chuyen (hut vao giua khung)."""
+        _,x0,y0,st,grip,_=self.drag
+        if self._export_lock(say=False):self.drag=None;return
+        g=st["geo"];c=self.p["clips"][st["i"]];orig=st["orig"];_,_,w,h=self.geom()
+        if not self.__dict__.get("drag_recorded",False) and max(abs(e.x-x0),abs(e.y-y0))<3:return           # run tay: chua tinh la keo
+        self.drag_checkpoint(orig)
+        fine=bool(getattr(e,"state",0)&1)                                                       # Shift
+        z0=core.clip_zoom(orig);ox,oy=core.clip_shift(orig);z=z0;guides=(False,False)
+        if grip:
+            d0=math.hypot(x0-g["cx"],y0-g["cy"]);d1=math.hypot(e.x-g["cx"],e.y-g["cy"])
+            z=z0*max(.2,1+(.18 if fine else .6)*(d1-d0)/max(d0,80.))
+            z=core.clamp(z,core.ZOOM_MIN,core.ZOOM_MAX)
+            if not fine and abs(z-1)<.04:z=1.                                                   # hut ve «vua khung»
+        else:
+            k=.25 if fine else 1.
+            ox+=k*(e.x-x0)/w;oy+=k*(e.y-y0)/h
+        pw,ph=g["fw"]*z,g["fh"]*z                                                              # hinh luon con it nhat 25 % (toi thieu 24 px) nam trong khung de con duong keo lai
+        lx=((w+pw)/2-min(pw*.25,max(24,w*.1)))/w;ly=((h+ph)/2-min(ph*.25,max(24,h*.1)))/h
+        ox=core.clamp(ox,-lx,lx);oy=core.clamp(oy,-ly,ly)
+        if not grip and not fine:
+            nx,ny,guides=TLm.centre_snap(.5+ox,.5+oy,w,h);ox,oy=nx-.5,ny-.5
+        self._set_xform(c,z,ox,oy);self._guides=guides
+        self._sync_xform_fields(c);self.draw()
     def apply_voice_all(self):
         if self.rendering or self.aligning or not self.sel or self.sel[0]!="audio":return
         if not self.apply():return
@@ -1521,7 +1642,7 @@ class Page(tk.Frame):
         d=max(.1,core.length(self.p),max((o["end"] for o in self.p["layers"]),default=0))
         self.t=min(self.t,d);self.seek.configure(to=d);self.scale.set(self.t)
         if inspect:self.inspect()
-        self.frame_info.configure(text=f"{self.p['size']} · {self.p['fps']} fps")
+        self._sync_ratio()
         self.draw_media();self.draw();self.draw_timeline();self._sync_zoom()
     def _t_window(self):
         """(tong do dai thuoc, rong cua so nhin) tinh bang giay. Tong = ban dung + cho trong sau diem cuoi (nhu CapCut: keo lop ra khoang trong thoai mai)."""
@@ -2043,7 +2164,13 @@ class Page(tk.Frame):
         im=Image.new("RGB",(w,h),"black");boxes=[]
         hidden={k for k,r in (("image",1),("video",1),("blur",2),("text",3)) if core.lane_flag(self.p,r,"hide")}      # hang bi an (👁 dau hang): khong ve trong khung xem
         if self.frame is not None and not core.lane_flag(self.p,0,"hide"):
-            a=ImageOps.contain(self.frame,(w,h));im.paste(a,((w-a.width)//2,(h-a.height)//2))
+            a=ImageOps.contain(self.frame,(w,h));at=((w-a.width)//2,(h-a.height)//2)
+            cur=self._clip_at_playhead()
+            if cur is not None and core.has_xform(cur):                # hinh bi keo / co gian: cung cong thuc voi luc xuat (edit_render.xform_filter)
+                z=core.clip_zoom(cur);ox,oy=core.clip_shift(cur)
+                sw,sh=max(2,round(a.width*z)),max(2,round(a.height*z))
+                a=a.resize((sw,sh),Image.BILINEAR);at=(round((w-sw)/2+ox*w),round((h-sh)/2+oy*h))
+            im.paste(a,at)
         if not self.p["clips"]:
             c.create_text(x+w/2,y+h/2,text="Thêm video để bắt đầu",fill=MUTED,font=(UI,14))
             if not self.p["layers"]:return
@@ -2149,11 +2276,12 @@ class Page(tk.Frame):
         for rx0,ry0,rx1,ry1 in ((-9,-9,x+w+4000,y),(-9,y+h,x+w+4000,y+h+4000),(-9,y,x,y+h),(x+w,y,x+w+4000,y+h)):      # chu keo ra ngoai khung bi cat o mep khung (xuat video cung cat), khung chon ben duoi van ve het
             c.create_rectangle(rx0,ry0,rx1,ry1,fill=INPUT,outline="")
         self.boxes=boxes
-        if self.sel and self.sel[0]=="clips" and not core.lane_flag(self.p,0,"hide"):
-            starts,_,_=self._clip_table()
-            i=bisect.bisect_right(starts,self.t)-1
-            if i>=0 and i==self.sel[1] and not self.p["clips"][i].get("gap"):
-                c.create_rectangle(x,y,x+w,y+h,outline="#ffffff",width=1)
+        geo=self._clip_geo=self._xform_geo(x,y,w,h)
+        if geo:                                                        # khung chon quanh hinh + nut tron 4 goc (keo goc = co gian quanh tam, keo trong hinh = di chuyen)
+            a,b,d,e=geo["box"];c.create_rectangle(a,b,d,e,outline="#ffffff",width=1)
+            for hx,hy in ((a,b),(d,b),(a,e),(d,e)):c.create_oval(hx-6,hy-6,hx+6,hy+6,fill="#ffffff",outline="#1b1f2b",width=1)
+        elif self.sel and self.sel[0]=="clips" and not core.lane_flag(self.p,0,"hide") and self.sel[1]<len(self.p["clips"]) and not self.p["clips"][self.sel[1]].get("gap"):
+            c.create_text(x+w/2,y+h-12,text="Đưa vạch phát vào clip này để kéo / co giãn hình",fill=MUTED,font=FONTS)
         for o in self.suggestions:
             if o["start"]<=self.t<o["end"]:
                 a,b,ww,hh=core.rect(o,w,h)
@@ -2610,6 +2738,11 @@ class Page(tk.Frame):
             if layer.get("kind")=="text" and not self._locked(self.sel,say=False):
                 bb=next((bb for i,bb in getattr(self,"boxes",[]) if i==j),None)
                 if bb and self._side_hit(e.x,e.y,bb):cursor="sb_h_double_arrow"
+        geo=self.__dict__.get("_clip_geo")
+        if not self.rendering and geo and not cursor:                    # hinh clip dang chon: tro vao nut goc = co gian, vao trong hop = di chuyen
+            bx0,by0,bx1,by1=geo["box"]
+            if self._corner_hit(e.x,e.y,geo["box"],True):cursor="sizing"
+            elif bx0<=e.x<=bx1 and by0<=e.y<=by1:cursor="fleur"
         if cursor!=self.__dict__.get("_preview_hover"):
             self._preview_hover=cursor
             try:self.preview.configure(cursor=cursor)
@@ -2637,11 +2770,21 @@ class Page(tk.Frame):
                     if len(group)>1:self._link=[(l,l.get("x",core.SUB_X),l.get("y",core.SUB_Y),l.get("size",.048)) for l in group if l is not self.p["layers"][j]]
                 self.draw();return
         x,y,w,h=self.geom()
+        geo=self._xform_geo(x,y,w,h)
+        if geo:                                                     # clip hang Video dang chon (vach phat nam trong clip): bam nut goc = co gian, bam trong hinh = di chuyen
+            bx0,by0,bx1,by1=geo["box"]
+            grip=self._corner_hit(e.x,e.y,geo["box"],True)
+            if grip or (bx0<=e.x<=bx1 and by0<=e.y<=by1 and x<=e.x<x+w and y<=e.y<y+h):
+                if self._locked(("clips",geo["i"])):return
+                self._start_vclip_drag(e,geo,grip);return
         if x<=e.x<x+w and y<=e.y<y+h and not core.lane_flag(self.p,0,"hide"):
             i=self._clip_index_at(self.t)
             if i>=0:
                 if self._locked(("clips",i)):return
-                self.sel=("clips",i);self.inspect();self.draw_timeline();self.draw();return
+                self.sel=("clips",i);self.inspect();self.draw_timeline();self.draw()
+                geo=self._xform_geo(x,y,w,h)                       # bam thang vao hinh la keo duoc ngay (khong can bam hai lan)
+                if geo and geo["box"][0]<=e.x<=geo["box"][2] and geo["box"][1]<=e.y<=geo["box"][3]:self._start_vclip_drag(e,geo,False)
+                return
         if group or self.sel:
             self.sel=None;self.inspect();self.draw_timeline();self.draw()
     def _corner_hit(self,px,py,box,selected):
@@ -2654,6 +2797,7 @@ class Page(tk.Frame):
                 if abs(px-cx)<=r and abs(py-cy)<=r:return (sx,sy)
         return False
     def p_motion(self,e):
+        if self.drag and self.drag[0]=="vclip":self._vclip_drag(e);return
         if not self.drag or self.drag[0]!="view":return
         if self._export_lock(say=False):self.drag=None;return
         _,x,y,orig,resize=self.drag;_,_,w,h=self.geom()
@@ -2699,6 +2843,8 @@ class Page(tk.Frame):
             if self._group_selection:self.message.set(f"Đã chọn {len(self._group_selection)} đoạn/lớp. Bấm Delete để xóa cả cụm.")
         if had and had[0]=="clip" and self.drag_recorded and self.undo and self.p["clips"]==self.undo[-1]["clips"]:
             self.undo.pop();self.dirty=had[3]["dirty"];self.redo=had[3]["redo"]              # keo ra roi ve lai cho cu: khong de lai buoc Hoan tac rong
+        if had and had[0]=="vclip" and self.drag_recorded and self.undo and self.p["clips"]==self.undo[-1]["clips"]:
+            self.undo.pop();self.dirty=had[3]["dirty"];self.redo=had[3]["redo"]              # keo roi tra ve dung cho cu: khong de lai buoc Hoan tac rong
         if had and had[0]=="clip_edge" and self.drag_recorded:
             if self.undo and self.p["clips"]==self.undo[-1]["clips"]:
                 self.undo.pop();self.dirty=had[3]["dirty"];self.redo=had[3]["redo"]

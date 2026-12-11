@@ -181,7 +181,56 @@ def ass_alphas(o,base_shadow=0):
 
 def has_anim(o):
     return any(o.get(k) not in (None,"","Không") for k in ("anim_in","anim_loop","anim_out"))
-SIZES = {"1920 × 1080": (1920,1080), "1080 × 1920": (1080,1920), "1080 × 1080": (1080,1080), "1280 × 720": (1280,720)}
+SIZES = {"1920 × 1080": (1920,1080), "1080 × 1920": (1080,1920), "1080 × 1080": (1080,1080), "1280 × 720": (1280,720),
+         "1440 × 1080": (1440,1080), "1080 × 1440": (1080,1440), "1080 × 1350": (1080,1350), "2520 × 1080": (2520,1080)}      # 4 khoa dau giu nguyen thu tu (tep cu / kiem thu dua vao); 4:3, 3:4, 4:5, 21:9 them sau
+# Ti le khung hinh hien o menu duoi trinh phat (nhu CapCut): (nhan, khoa SIZES). Chon ti le -> dat do phan giai chuan cua ti le do.
+RATIOS = (("16:9","1920 × 1080"),("9:16","1080 × 1920"),("1:1","1080 × 1080"),("4:3","1440 × 1080"),("3:4","1080 × 1440"),("4:5","1080 × 1350"),("21:9","2520 × 1080"),("16:9 · HD","1280 × 720"))
+
+def ratio_label(size):
+    """Nhan ti le cua mot khoa SIZES (vd. «16:9»); khung la thi ghi ti le gan dung dang «2.4:1»."""
+    for name,key in RATIOS:
+        if key==size:return name
+    w,h=SIZES[size]
+    for name,key in RATIOS:
+        a,b=SIZES[key]
+        if abs(a*h-b*w)<=.004*b*w:return name.split(" ")[0]
+    return f"{w/h:.2f}:1"
+
+ZOOM_MIN,ZOOM_MAX=.1,4.        # thu phong clip hang Video so voi luc vua khung (1 = vua khung): nho nhat 10 %, lon nhat 400 %
+def clip_zoom(c):
+    try:v=float(c.get("zoom",1.))
+    except (TypeError,ValueError):return 1.
+    return clamp(v,ZOOM_MIN,ZOOM_MAX) if v==v else 1.
+def clip_shift(c):
+    """Do lech tam hinh so voi tam khung, theo ti le khung (-1..1): ngang, doc."""
+    out=[]
+    for k in ("ox","oy"):
+        try:v=float(c.get(k,0.))
+        except (TypeError,ValueError):v=0.
+        out.append(clamp(v,-1.,1.) if v==v else 0.)
+    return tuple(out)
+def has_xform(c):
+    """Clip hang Video co bi keo / co gian khoi cho vua khung khong."""
+    if c.get("gap"):return False
+    ox,oy=clip_shift(c)
+    return abs(clip_zoom(c)-1)>=.001 or abs(ox)>=.0005 or abs(oy)>=.0005
+def xform_rect(w,h,fw,fh,c):
+    """Hop (x0,y0,x1,y1) cua hinh clip trong khung w x h khi hinh vua khung co kich thuoc fw x fh: giua khung + do lech, nhan thu phong.
+    Cung mot cong thuc voi xform_filter (xuat) va edit_tab (khung xem / nut keo)."""
+    z=clip_zoom(c);ox,oy=clip_shift(c);pw,ph=fw*z,fh*z
+    cx=w/2+ox*w;cy=h/2+oy*h
+    return cx-pw/2,cy-ph/2,cx+pw/2,cy+ph/2
+def xform_filter(w,h,c):
+    """Chuoi loc ffmpeg dat hinh cua clip: vua khung -> nhan he so thu phong -> cat phan nam trong khung -> dan vao nen den, lech theo (ox,oy).
+    Chi dung kich thuoc khung nen khong can biet kich thuoc tep goc; thu phong lam tu tep goc (khong phong to ban da thu nho) nen van net. Xem trong khung xem: edit_tab.draw()."""
+    z=clip_zoom(c);ox,oy=clip_shift(c)
+    OX,OY=round(ox*w,2),round(oy*h,2)
+    sg=lambda v:("+" if v>=0 else "-")+f"{abs(v):g}"
+    px=f"(({w}-iw)/2{sg(OX)})";py=f"(({h}-ih)/2{sg(OY)})"
+    k=f"min({w}/iw,{h}/ih)*{z:.4f}"
+    return (f"scale=w='max(2,trunc(iw*{k}/2)*2)':h='max(2,trunc(ih*{k}/2)*2)',"
+            f"crop=w='max(2,min(iw,{w}-{px})-max(0,-{px}))':h='max(2,min(ih,{h}-{py})-max(0,-{py}))':x='max(0,-{px})':y='max(0,-{py})',"
+            f"pad=w={w}:h={h}:x='min(max(({w}-iw)/2{sg(OX)},0),{w}-iw)':y='min(max(({h}-ih)/2{sg(OY)},0),{h}-ih)':color=black")
 LOOKS = ("Viền đen", "Bóng đổ", "Nền tối", "Vàng nổi", "Chữ thường",
          "Đỏ · viền trắng", "Cam · viền trắng", "Xanh · viền trắng", "Lục · viền đen",
          "Trắng · nền tím", "Đen · nền vàng", "Trắng · nền đỏ", "Đen · nền trắng")
@@ -783,7 +832,8 @@ def build(ff,p,tmp,encoder,output,opts=None,part="all",window=None,tag=""):
         slow=f",setpts=(PTS-STARTPTS)/{sp:.6f}" if abs(sp-1.)>=.0005 else ""        # tocdo clip: keo gian / nen thoi gian hinh truoc khi lay mau lai theo fps
         blank=",drawbox=x=0:y=0:w=iw:h=ih:color=black:t=fill" if c.get("blank") else ""      # hang Video bi an: hinh den (tieng giu nguyen)
         flip=("hflip," if "h" in str(c.get("flip") or "") else "")+("vflip," if "v" in str(c.get("flip") or "") else "")        # lat ngang / doc (soi guong) truoc khi co khung
-        if want_v:f.append(f"[{idx}:v]{flip}scale={w}:{h}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1{blank}{slow},fps={fps},format=yuv420p,setpts=PTS-STARTPTS[v{i}]")
+        place=xform_filter(w,h,c) if has_xform(c) else f"scale={w}:{h}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2"      # hinh bi keo / co gian: dat theo (zoom, ox, oy); khong thi vua khung nhu cu
+        if want_v:f.append(f"[{idx}:v]{flip}{place},setsar=1{blank}{slow},fps={fps},format=yuv420p,setpts=PTS-STARTPTS[v{i}]")
         if silent:pass
         elif c.get("audio") and gain>0:
             f.append(f"[{idx}:a]aresample=48000,aformat=channel_layouts=stereo,asetpts=PTS-STARTPTS{tempo_chain(sp)},volume={gain:.4f},apad,atrim=duration={amount(c):.6f}[b{i}]")
