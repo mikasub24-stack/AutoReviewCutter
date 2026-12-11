@@ -1,6 +1,6 @@
 {
   "name": "muse-video-studio",
-  "version": "1.26.35",
+  "version": "1.26.36",
   "private": true,
   "description": "Windows and macOS desktop queue for Muse image-to-video workflows",
   "main": "src/main.cjs",
@@ -92,7 +92,25 @@
       "title": "Muse Video Studio ${version}",
       "artifactName": "MuseVideoStudio-${version}-Mac-${arch}.${ext}"
     },
-    "compression": "store"
+    "compression": "store",
+    "extraResources": [
+      {
+        "from": "assets/env",
+        "to": "life-assets/env",
+        "filter": [
+          "**/*",
+          "!*.blend1"
+        ]
+      },
+      {
+        "from": "assets/humans",
+        "to": "life-assets/humans",
+        "filter": [
+          "**/*",
+          "!*.blend1"
+        ]
+      }
+    ]
   },
   "dependencies": {
     "playwright-core": "^1.64.1",

@@ -7,7 +7,7 @@ import math, random, json
 import bmesh
 from mathutils import Vector, Matrix, noise as _noise
 
-ENV = Path(__file__).resolve().parent.parent / 'assets' / 'env'
+ENV = ASSETS / 'env'
 HAVE_ENV = (ENV / 'textures').is_dir() and (ENV / 'hdri').is_dir()
 _IMG = {}
 PBR = {}
@@ -195,7 +195,23 @@ def proto(name):
     return obj
 
 
+def bush(x, y, s=1., fern=False):
+    """Bụi cây dựng bằng khối lá có đục lỗ (các mô hình shrub/fern tải về mất kênh trong suốt nên trông như quả trứng xám)."""
+    rng = random.Random(int(abs(x * 977 + y * 131 + s * 17) * 1000) % 99991)
+    base = ('3F5A2B', '56602F', '6B6A3A', '4A5E30')[rng.randrange(4)] if not fern else '35542A'
+    mat = bpy.data.materials.get('leaf ' + base) or leaf_mat(base, .30)
+    k = 0
+    for i in range(rng.randint(4, 6) if not fern else 3):
+        a = rng.uniform(0, 6.283)
+        rr = rng.uniform(.0, .45) * s
+        r = s * rng.uniform(.26, .42) * (1. if not fern else .55)
+        k = blob((x + math.cos(a) * rr, y + math.sin(a) * rr, r * .62 * (1 + rng.uniform(0, .4))), r, rng, mat, rough=.5)
+    return k
+
+
 def place(name, x, y, z=0., rz=0., s=1., rx=0., ry=0., parent=None):
+    if name in ('shrub_02', 'fern_02'):
+        return bush(x, y, s, fern=(name == 'fern_02'))
     p = proto(name)
     if p is None:
         return None
@@ -390,7 +406,7 @@ def env_sky(tod, overcast=False, haze=None, azimuth_deg=None, strength=None):
     nt.links.new(et.outputs['Color'], bg.inputs['Color'])
     st = {'morning': .55, 'day': 1.0, 'evening': 1.15, 'night': .30}[tod] if strength is None else strength
     if overcast:
-        st = .85
+        st = .62
     bg.inputs['Strength'].default_value = st
     # đèn nắng (trời đã có mặt trời nhưng cần bóng đổ sắc nét)
     elev = {'morning': 20., 'day': 46., 'evening': 7., 'night': 38.}[tod]

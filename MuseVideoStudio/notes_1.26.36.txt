@@ -1,0 +1,15 @@
+Muse Video Studio 1.26.36 · Windows
+
+Truyện đời thường · nhóm «Chiến tranh»: đổi từ hình khối sang người thật và bối cảnh thật (chỉ khi dựng bằng Blender).
+- Nhân vật là người 3D thật (MakeHuman, giấy phép CC0): mười gương mặt, tông da, tóc khác nhau; quân phục, giày, mũ sắt theo thời kỳ và phe. Động tác theo dữ liệu chuyển động thật (đứng, đi, nhắm súng, bắn, ngồi xổm, chào, ra hiệu, đọc thư); súng, giáo, cờ và thư nằm đúng trong tay.
+- Bối cảnh thật: bầu trời HDRI, đất / gạch / đá / bùn là ảnh vật liệu thật, cây, bụi, đá, đồi xa có rừng, khói mềm; sáng, trưa, chiều, đêm. Nguồn: Poly Haven (CC0), xem assets/env/CREDITS.md.
+- Máy quay kiểu phim tài liệu: tự đổi góc theo từng cảnh (toàn cảnh, trượt ngang, góc thấp, qua vai, hai người, cận, nhìn qua ống ngắm có chữ thập), lấy nét nông.
+- Thẻ tiêu đề đầu cảnh (thời kỳ · thời điểm / địa điểm); phụ đề trắng viền đen ở dưới.
+- Màu phim: ngả ấm, bớt rực, tối góc, hạt phim mịn.
+- Thời tiết trong kịch bản có tác dụng: mưa, tuyết, sương mù, trời âm u.
+- Vẫn không đồ họa: không máu, không ai bị trúng đạn trước mắt; súng luôn bắn ra xa khỏi khung hình.
+- Bản cài nặng thêm khoảng 100 MB (người và bối cảnh). Thiếu tài nguyên hoặc lỗi nạp thì Muse tự quay về nhân vật hình khối cũ, không dừng video.
+
+Chưa kiểm chứng: hình dựng bằng EEVEE trên card đồ họa thật (đã thử bằng bộ dựng CPU Cycles), tốc độ dựng trên máy thật.
+Chưa có: xe tăng, máy bay, tàu; miệng nhép theo lời; nháy mắt.
+Tư liệu: dữ liệu chuyển động là số liệu riêng suy ra từ bộ động tác Mixamo, không kèm tệp gốc của Mixamo.

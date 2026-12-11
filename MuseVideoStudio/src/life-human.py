@@ -6,7 +6,7 @@ fire_clock logic, aim_dir, R, V...). Thiếu assets/humans hoặc lỗi nạp th
 import bmesh
 from mathutils import Matrix, Quaternion
 
-HUM = Path(__file__).resolve().parent.parent / 'assets' / 'humans'
+HUM = ASSETS / 'humans'
 HAVE_HUM = (HUM / 'clips.json').exists() and (HUM / 'h01.blend').exists()
 _HC = {}
 HUM_IDS = ['h%02d' % i for i in range(1, 11)]
@@ -686,6 +686,12 @@ class HumanActor:
         self.applied = (bas, hips)
         H = cur[2]
         chest = cur[4]
+        # vị trí mắt và hướng nhìn thật (cho góc máy qua ống ngắm / qua vai)
+        hh = self.rig.matrix_basis @ (H['mixamorig:Head'] + Vector((0, -.085, .095)))
+        cy_, sy_ = math.cos(yaw), math.sin(yaw)
+        self.eye_w = Vector((px + cy_ * hh.x - sy_ * hh.y, py + sy_ * hh.x + cy_ * hh.y, hh.z))
+        self.face = Vector((math.sin(yaw), -math.cos(yaw), 0.))
+        self.pose_now = pose
         # chiều cao khi ngồi
         self.o.location.z = 0.
         rb = self.rig.matrix_basis

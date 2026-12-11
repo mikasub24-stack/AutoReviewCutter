@@ -6,6 +6,8 @@ from mathutils import Vector
 src, dst = map(Path, sys.argv[sys.argv.index('--')+1:])
 T = json.loads(src.read_text(encoding='utf-8'))
 FPS = T['fps']
+HERE = Path(__file__).resolve().parent
+ASSETS = Path(T['assets']) if T.get('assets') else HERE.parent / 'assets'   # app đã cài: thư mục tài nguyên nằm ngoài asar, đường dẫn do life-blender.cjs truyền vào
 R = math.radians
 V = Vector
 M = {}
@@ -466,13 +468,13 @@ def war_gear(garment,role,side,era):
 
 ENV_OK=False
 try:   # bối cảnh «Chiến tranh» chân thực (địa hình, trời HDRI, vật liệu ảnh thật); thiếu tài nguyên thì dùng bối cảnh khối cũ bên dưới
-    exec(compile((Path(__file__).resolve().parent/'life-env.py').read_text(encoding='utf-8'),'life-env.py','exec'),globals())
+    exec(compile((HERE/'life-env.py').read_text(encoding='utf-8'),'life-env.py','exec'),globals())
     ENV_OK=bool(HAVE_ENV)
 except Exception as _e:
     print('ENV_OFF',_e,flush=True)
 HUM_OK=False
 try:
-    exec(compile((Path(__file__).resolve().parent/'life-human.py').read_text(encoding='utf-8'),'life-human.py','exec'),globals())
+    exec(compile((HERE/'life-human.py').read_text(encoding='utf-8'),'life-human.py','exec'),globals())
     HUM_OK=bool(HAVE_HUM)
 except Exception as _e:
     print('HUM_OFF',_e,flush=True)
@@ -999,6 +1001,14 @@ def add_caption():
     nt=m.node_tree;n=nt.nodes.new('ShaderNodeEmission');n.inputs[0].default_value=(1,1,1,1);nt.links.new(n.outputs[0],nt.nodes.get('Material Output').inputs[0]);data.materials.append(m)
     panel=box(0,0,0,1.3,.06,.003,'272529');shift(panel,S.camera);panel.location=(0,-.24,-1.805)
     dark=panel.data.materials[0]
+    if FIN:   # phụ đề kiểu phim tài liệu: chữ trắng có viền đen, không nền
+        panel.hide_render=True;panel.scale=(0,0,0)
+        sd=bpy.data.curves.new('subtitle shadow','FONT');sd.align_x='CENTER';sd.align_y='CENTER';sd.size=.057;sd.offset=.0042
+        so=bpy.data.objects.new('subtitle shadow',sd);S.collection.objects.link(so);so.parent=S.camera;_ui_flags(so)
+        mb=bpy.data.materials.new('subtitle black');mb.use_nodes=True;nb=mb.node_tree;nb.nodes.clear()
+        eb=nb.nodes.new('ShaderNodeEmission');eb.inputs[0].default_value=(0,0,0,1);ob=nb.nodes.new('ShaderNodeOutputMaterial');nb.links.new(eb.outputs[0],ob.inputs[0]);sd.materials.append(mb)
+        o['shadow']=so
+        n.inputs[1].default_value=3.2
     return (o,panel)
 
 def wrap(t,w=52):
@@ -1062,6 +1072,14 @@ def animate_drop(data,points,pr,dur):
         o.location=(x+.27*a.sz+(-.48+j*.46)*dist,y-.18-.5*dist,max(.054,h-(age-.12)**2*8-.14)+.07*math.sin(u*math.pi))
         o.rotation_euler.x=dist*9
 
+def soft_smoke(o,dark='4A4640',light='9C968E'):
+    """Khối khói mềm (viền mờ dần) thay cho khối xám đặc, khi có bộ nền thật."""
+    if not ENV_OK:return o
+    try:
+        o.data.materials.clear();o.data.materials.append(smoke_mat(dark,light));o.visible_shadow=False
+    except Exception as _e:print('SOFT_SMOKE_FAIL',_e,flush=True)
+    return o
+
 class WarFX:
     """Hieu ung xa o nen cua canh chien tranh: tieng sung (chop lua o chan troi), phao no (bui + lua), khoi troi. Khong bao gio roi vao nhan vat."""
     def __init__(self,kind,seed,dur):
@@ -1074,13 +1092,13 @@ class WarFX:
             n=max(2,min(5,int(dur/3.2)))
             for b in range(n):
                 t0=(b+rng.uniform(.15,.8))/n*dur*.93;x=rng.uniform(-8,8);y=rng.uniform(5.5,12)
-                fire=glow((x,y,.5),(.5,.5,.5),'FF9A3C',22.);dust=ball((x,y,.8),(.6,.6,.55),'5F5A55')
+                fire=glow((x,y,.5),(.5,.5,.5),'FF9A3C',22.);dust=soft_smoke(ball((x,y,.8),(.6,.6,.55),'5F5A55'))
                 lamp=point_light('blast',(x,y-3.,2.4),0.,(1,.62,.30),.6)
                 fire.hide_render=dust.hide_render=True
                 self.blasts.append((t0,x,y,fire,dust,lamp))
         if kind=='smoke':
             for _ in range(3):
-                o=ball((rng.uniform(-6,6),rng.uniform(4.5,8),rng.uniform(1.2,2.6)),(2.6,1.4,1.2),'6C6864')
+                o=soft_smoke(ball((rng.uniform(-6,6),rng.uniform(4.5,8),rng.uniform(1.2,2.6)),(2.6,1.4,1.2),'6C6864'))
                 self.items.append((o,rng.uniform(.25,.5),o.location.x))
     def shake(self,local):
         if self.kind!='shelling':return 0.
@@ -1101,6 +1119,124 @@ class WarFX:
             for o,v,x0 in self.items:
                 o.location.x=((x0+local*v+9.)%18.)-9.
 
+def make_reticle(cam):
+    """Khung ngắm tròn: viền đen ngoài vòng, hai vạch chữ thập mảnh, vài vạch chia; gắn vào máy quay (chỉ hiện ở cảnh POV)."""
+    mat=bpy.data.materials.new('Reticle');mat.use_nodes=True
+    nt=mat.node_tree;nt.nodes.clear()
+    em=nt.nodes.new('ShaderNodeEmission');em.inputs[0].default_value=(0,0,0,1);em.inputs[1].default_value=0
+    out=nt.nodes.new('ShaderNodeOutputMaterial');nt.links.new(em.outputs[0],out.inputs[0])
+    d=.30;hh=d*18/70.*9/16;hw=hh*16/9;r=hh*.93;rin=r
+    vs,fs=[],[]
+    def quad(x0,y0,x1,y1):
+        n=len(vs);vs.extend([(x0,y0,-d),(x1,y0,-d),(x1,y1,-d),(x0,y1,-d)]);fs.append((n,n+1,n+2,n+3))
+    seg=96;ro=hw*1.6
+    for k in range(seg):
+        a0=2*math.pi*k/seg;a1=2*math.pi*(k+1)/seg
+        n=len(vs);vs.extend([(rin*math.cos(a0),rin*math.sin(a0),-d),(rin*math.cos(a1),rin*math.sin(a1),-d),(ro*math.cos(a1),ro*math.sin(a1),-d),(ro*math.cos(a0),ro*math.sin(a0),-d)]);fs.append((n,n+1,n+2,n+3))
+    t=hh*.004;gap=hh*.05
+    quad(-r,-t,-gap,t);quad(gap,-t,r,t);quad(-t,gap,t,r);quad(-t,-r,t,-gap)
+    for kk in range(1,5):
+        o=gap+(r-gap)*kk/5.2;tt=hh*.016
+        quad(o-t,-tt,o+t,tt);quad(-o-t,-tt,-o+t,tt);quad(-tt,o-t,tt,o+t);quad(-tt,-o-t,tt,-o+t)
+    me=bpy.data.meshes.new('Reticle');me.from_pydata(vs,[],fs);me.update();me.materials.append(mat)
+    ob=bpy.data.objects.new('Reticle',me);S.collection.objects.link(ob);ob.parent=cam
+    ob.visible_shadow=False;ob.visible_glossy=False;ob.visible_diffuse=False;ob.visible_transmission=False;ob.hide_render=True
+    return ob
+
+CARD_ERA={'ancient':'Ancient world','ww2':'World War II','vietnam':'The Vietnam War','fiction':'A world of legend'}
+CARD_PLACE={'battlefield':'The battlefield','trench':'The trench line','ruins':'A ruined town','fortress':'The fortress','warcamp':'The army camp','jungle':'The jungle trail','warroom':'The command room'}
+CARD_TOD={'morning':'Dawn','day':'Daytime','evening':'Dusk','night':'Night'}
+
+def weather_kind(w):
+    w=(w or '').lower()
+    for kind,keys in (('snow',('snow','blizzard','frost','sleet','flurr')),('rain',('rain','drizzle','storm','downpour','monsoon','wet','shower')),('fog',('fog','mist','haze','smoke-filled','murk'))):
+        if any(k in w for k in keys):return kind
+    return ''
+
+def _ui_mat(name,color):
+    mat=bpy.data.materials.new(name);mat.use_nodes=True;nt=mat.node_tree;nt.nodes.clear()
+    em=nt.nodes.new('ShaderNodeEmission');tr=nt.nodes.new('ShaderNodeBsdfTransparent');mx=nt.nodes.new('ShaderNodeMixShader');out=nt.nodes.new('ShaderNodeOutputMaterial')
+    em.inputs[0].default_value=(*color,1);mx.inputs[0].default_value=0.
+    nt.links.new(tr.outputs[0],mx.inputs[1]);nt.links.new(em.outputs[0],mx.inputs[2]);nt.links.new(mx.outputs[0],out.inputs[0])
+    return mat,mx
+
+def _ui_flags(o):
+    o.visible_shadow=False;o.visible_glossy=False;o.visible_diffuse=False;o.visible_transmission=False
+
+def make_card(line1,line2):
+    """Thẻ tiêu đề kiểu phim tài liệu ở góc trên trái: vạch dọc + dòng nhỏ (thời kỳ · thời điểm) + dòng lớn (địa điểm)."""
+    mats=[];items=[]
+    mw,mxw=_ui_mat('card white',(1,1,1));mg,mxg=_ui_mat('card grey',(.80,.78,.74));mo,mxo=_ui_mat('card bar',(.95,.62,.30))
+    mixes=[mxw,mxg,mxo]
+    def text(body,size,x,y,mat):
+        d=bpy.data.curves.new('card','FONT');d.align_x='LEFT';d.align_y='CENTER';d.size=size;d.body=body;d.materials.append(mat)
+        o=bpy.data.objects.new('card',d);S.collection.objects.link(o);o.parent=S.camera;_ui_flags(o);items.append((o,x,y,-1.8));return o
+    def quad(cx,cy,w,h,mat):
+        me=bpy.data.meshes.new('card bar');me.from_pydata([(-w/2,-h/2,0),(w/2,-h/2,0),(w/2,h/2,0),(-w/2,h/2,0)],[],[(0,1,2,3)]);me.materials.append(mat)
+        o=bpy.data.objects.new('card bar',me);S.collection.objects.link(o);o.parent=S.camera;_ui_flags(o);items.append((o,cx,cy,-1.8));return o
+    text(line1,.036,-.735,.405,mg);text(line2,.066,-.735,.338,mw);quad(-.7615,.371,.011,.165,mo)
+    return {'items':items,'mixes':mixes}
+
+def card_apply(card,a,f,L):
+    for m in card['mixes']:m.inputs[0].default_value=max(0.,min(1.,a))
+    for o,x,y,z in card['items']:
+        o.hide_render=a<=.01
+        o.location=(x*f*L,y*f*L,z*f*L);o.scale=(f,f,f) if o.type!='MESH' else (f,f,1.)   # vị trí theo f·L, cỡ theo f: cỡ trên khung không đổi khi đổi ống kính / mặt phẳng nét
+
+def make_weather(kind):
+    """Mưa / tuyết: một mặt phẳng gắn máy quay, vẽ các vệt (mưa) hoặc hạt (tuyết) bằng nhiễu, trôi theo thời gian."""
+    me=bpy.data.meshes.new('Weather');me.from_pydata([(-1,-1,0),(1,-1,0),(1,1,0),(-1,1,0)],[],[(0,1,2,3)])
+    uv=me.uv_layers.new();[uv.data[k].__setattr__('uv',u) for k,u in enumerate(((0,0),(1,0),(1,1),(0,1)))]
+    mat=bpy.data.materials.new('Weather');mat.use_nodes=True;nt=mat.node_tree;nt.nodes.clear()
+    N=nt.nodes;Lk=nt.links
+    tc=N.new('ShaderNodeTexCoord');mp=[];nz=[];mr=[]
+    cfg=[((330,15,1),.73,.79),((520,26,1),.75,.81)] if kind=='rain' else [((40,22.5,1),.70,.78),((90,50,1),.72,.80)]
+    mxn=None
+    for k,(sc,lo,hi) in enumerate(cfg):
+        m=N.new('ShaderNodeMapping');m.inputs['Scale'].default_value=sc
+        if kind=='rain':m.inputs['Rotation'].default_value=(0,0,math.radians(-9 if k==0 else -7))
+        n=N.new('ShaderNodeTexNoise');n.inputs['Scale'].default_value=1.;n.inputs['Detail'].default_value=0.
+        r=N.new('ShaderNodeMapRange');r.inputs['From Min'].default_value=lo;r.inputs['From Max'].default_value=hi
+        Lk.new(tc.outputs['UV'],m.inputs['Vector']);Lk.new(m.outputs['Vector'],n.inputs['Vector']);Lk.new(n.outputs['Fac'],r.inputs['Value'])
+        mp.append(m);nz.append(n);mr.append(r)
+        if mxn is None:mxn=r
+        else:
+            mm=N.new('ShaderNodeMath');mm.operation='MAXIMUM';Lk.new(mxn.outputs[0],mm.inputs[0]);Lk.new(r.outputs[0],mm.inputs[1]);mxn=mm
+    amt=N.new('ShaderNodeMath');amt.operation='MULTIPLY';amt.inputs[1].default_value=.42 if kind=='rain' else .85;Lk.new(mxn.outputs[0],amt.inputs[0])
+    tr=N.new('ShaderNodeBsdfTransparent');em=N.new('ShaderNodeEmission');em.inputs[0].default_value=(.82,.86,.92,1) if kind=='rain' else (1,1,1,1);em.inputs[1].default_value=1.5
+    mix=N.new('ShaderNodeMixShader');out=N.new('ShaderNodeOutputMaterial')
+    Lk.new(amt.outputs[0],mix.inputs[0]);Lk.new(tr.outputs[0],mix.inputs[1]);Lk.new(em.outputs[0],mix.inputs[2]);Lk.new(mix.outputs[0],out.inputs[0])
+    me.materials.append(mat)
+    o=bpy.data.objects.new('Weather',me);S.collection.objects.link(o);o.parent=S.camera;_ui_flags(o)
+    return {'obj':o,'maps':mp,'noise':nz,'kind':kind}
+
+def weather_apply(w,t,dist,L):
+    o=w['obj'];o.location=(0,0,-dist*L);hw=dist*18/39.*1.12
+    o.scale=(hw,hw*T['H']/T['W'],1.)
+    for k,m in enumerate(w['maps']):
+        if w['kind']=='rain':m.inputs['Location'].default_value=(0.37*k,-t*(3.6+1.8*k)+k*.31,0)
+        else:m.inputs['Location'].default_value=(math.sin(t*.7+k)*.4,-t*(.25+.15*k)+k*.2,0)
+
+def war_plan(i,sc,a,dur):
+    """Gợi ý góc máy kiểu phim tài liệu cho cảnh chiến tranh khi kịch bản chưa chỉ định: mở rộng -> gần, thỉnh thoảng qua ống ngắm."""
+    rng=random.Random(stable(T['visualSeed'],'shots',i,sc['place']))
+    ids=[o.id for o in a]
+    if not ids:return [{'p':0,'type':'wide','focus':''}]
+    aimer=next((o.id for o in a for k in o.keys if k['pose'] in AIMS),None)
+    n=1 if dur<3.2 else 2 if dur<6.5 else 3
+    first=rng.choice(['wide','track','low','wide']);mid=['medium','two' if len(ids)>1 else 'medium','over' if len(ids)>1 else 'medium']
+    last=['close','insert','close']
+    if aimer:last=['pov','close','pov']
+    types=[first]
+    if n>1:types.append(rng.choice(mid))
+    if n>2:types.append(rng.choice(last))
+    cuts={1:[0],2:[0,rng.choice([42,50,58])],3:[0,rng.choice([30,36]),rng.choice([66,72])]}[n]
+    out=[]
+    for j,(t,pp) in enumerate(zip(types,cuts)):
+        foc=aimer if t=='pov' and aimer else ids[(i+j)%len(ids)]
+        out.append({'p':pp,'type':t,'focus':foc})
+    return out
+
 def render_all():
     global S,FIN
     for i,sc in enumerate(T['scenes']):
@@ -1108,6 +1244,7 @@ def render_all():
         M.clear()
         FIN=sc['place'] in WAR_SETS
         S=setup()
+        wk=weather_kind(T.get('weather','')) if FIN else ''
         dur=sc['t1']-sc['t0']
         p=sc['place']
         set_scene(p,sc['tod'],stable(T['visualSeed'],p))
@@ -1118,7 +1255,12 @@ def render_all():
             if FIN:
                 haze={'morning':(.93,.82,.70),'day':(.70,.83,.93),'evening':(.98,.62,.40),'night':(.16,.20,.34)}[sc['tod']]
                 if ENV_OK and p in WAR_OUT:
-                    try:env_sky(sc['tod'],overcast=bool(T.get('overcast')))
+                    try:
+                        env_sky(sc['tod'],overcast=bool(T.get('overcast')) or (wk in ('rain','snow','fog') and sc['tod']!='night'))
+                        if wk=='fog':
+                            _hz=bpy.data.objects.get('Haze')
+                            for _n in (_hz.data.materials[0].node_tree.nodes if _hz and _hz.data.materials else []):
+                                if _n.type in ('VOLUME_SCATTER','PRINCIPLED_VOLUME'):_n.inputs['Density'].default_value*=5.
                     except Exception as _e:
                         print('ENV_SKY_FAIL',_e,flush=True);sky(tuple(c*.72 for c in world_col),haze,1.0 if sc['tod']!='night' else .6);sun(sc['tod'])
                 else:
@@ -1146,10 +1288,20 @@ def render_all():
         if sc['tod']=='night':bpy.data.lights['Main window'].energy=435
         if FIN and p in OUT:bpy.data.lights['Main window'].energy*=.45
         cap,panel=add_caption()
+        card=None;wx=None
+        if FIN:
+            try:
+                prev=T['scenes'][i-1] if i else None
+                if i==0 or prev['place']!=sc['place'] or prev['tod']!=sc['tod']:
+                    l1=' · '.join(x for x in (CARD_ERA.get(T.get('era',''),''),CARD_TOD.get(sc['tod'],'')) if x)
+                    card=make_card(l1,CARD_PLACE.get(sc['place'],''))
+                if wk in ('rain','snow'):wx=make_weather(wk)
+            except Exception as _e:print('CARD_FAIL',_e,flush=True);card=None;wx=None
         start = math.ceil(sc['t0']*FPS-1e-7)+1
         end = math.ceil((T['total'] if i==len(T['scenes'])-1 else sc['t1'])*FPS-1e-7)
         if end<start:continue
-        plan=sc.get('shotPlan') or ([{'p':0,'type':'wide','focus':sc['cam']['focus']},{'p':58,'type':'close','focus':sc['cam']['focus']}] if sc['cam']['mode']=='close' else [{'p':0,'type':['wide','medium','two','medium'][i%4],'focus':sc['cam']['focus']}])
+        plan=sc.get('shotPlan') or (war_plan(i,sc,a,dur) if FIN and not T.get('thumbPhase') else None) or ([{'p':0,'type':'wide','focus':sc['cam']['focus']},{'p':58,'type':'close','focus':sc['cam']['focus']}] if sc['cam']['mode']=='close' else [{'p':0,'type':['wide','medium','two','medium'][i%4],'focus':sc['cam']['focus']}])
+        ret=[None]
         def update(scene,_deps=None):
             global_t=(scene.frame_current-1)/FPS
             local=max(0.,global_t-sc['t0']); pr=T.get('thumbPhase',min(1.,local/max(.001,dur)));local=pr*T.get('thumbDur',dur) if 'thumbPhase' in T else local
@@ -1176,6 +1328,23 @@ def render_all():
                 if action_props and action_props[2]:
                     bag=action_props[3];x,y,za=bag.location;za=max(.22,za-.12);dist=1.95
                 elif k['pose'] in ('drop_bag','pick_up'):za=.43;dist=1.96
+            lens=39.;fstop=None;povv=False;look_at=None;low=False
+            if FIN and mode=='low':
+                za=height-.30;dist=3.05;side=-.52 if i%2 else .52;lens=30.;low=True
+            if FIN and mode=='track':
+                use=list(points.values()) or [(0,0)];xs=[v[0] for v in use];x=(max(xs)+min(xs))*.5
+                dist=max(5.0,(max(xs)-min(xs)+1.6)*1.30);za=1.05;side=(pr-.5)*(-3.0 if i%2 else 3.0);lens=34.
+            pov_cam=None
+            if FIN and mode=='pov' and actor is not None and hasattr(actor,'eye_w'):
+                e=actor.eye_w;f=Vector((actor.face.x*.5,1.,0));f.normalize()   # nhìn về phía cảnh vật (ra xa), không nhìn ra mép nền
+                pov_cam=(e+f*.20+Vector((0,0,.015)),e+f*12.+Vector((0,0,-.35+.5*pr)));lens=62.;povv=True
+            if FIN and mode=='over' and actor is not None and hasattr(actor,'eye_w'):
+                oth=next((o for o in a if o is not actor and hasattr(o,'eye_w')),None)
+                if oth is not None:
+                    e=actor.eye_w;t_=oth.eye_w;dv=Vector((t_.x-e.x,t_.y-e.y,0))
+                    if dv.length>.3:
+                        dv.normalize();sd=Vector((-dv.y,dv.x,0))*(.22 if i%2 else -.22)
+                        pov_cam=(e-dv*.62+sd+Vector((0,0,.07)),t_+Vector((0,0,-.04)));lens=48.;look_at=True
             motion=sc['cam'].get('mode','hold')
             if motion=='push':dist*=1.04-.08*pr
             if motion=='pull':dist*=.94+.12*pr
@@ -1185,14 +1354,40 @@ def render_all():
                 shk=fx.shake(local) if fx else 0.
                 cam.location=(cam.location.x+.018*math.sin(global_t*1.9)+shk*math.sin(global_t*61),cam.location.y+.012*math.sin(global_t*1.3),cam.location.z+.014*math.sin(global_t*2.3)+shk*.8*math.sin(global_t*47))
                 if mode in ('medium','close') and i%2:cam.location.z=max(.28,za*.55);tz=za+.12
-            aim(cam,(x,y-.07,tz))
-            if FIN:dt.dof.focus_distance=max(.5,(V(cam.location)-V((x,y-.07,za))).length);dt.dof.aperture_fstop=4.8 if mode in ('medium','close','insert') else 9.
+            if low:cam.location.z=.30;tz=height-.10
+            if pov_cam:
+                cam.location=pov_cam[0]+Vector((.006*math.sin(global_t*1.7),0,.005*math.sin(global_t*2.9)))
+                tz=pov_cam[1]
+                aim(cam,(tz.x,tz.y,tz.z))
+            else:aim(cam,(x,y-.07,tz))
+            dt.lens=lens;dt.clip_start=.05
+            if FIN:
+                if povv:dt.dof.use_dof=False
+                else:
+                    dt.dof.use_dof=True
+                    tgt=pov_cam[1] if pov_cam else Vector((x,y-.07,za))
+                    dt.dof.focus_distance=max(.5,(Vector(cam.location)-Vector(tgt)).length) if not pov_cam else max(.5,(Vector(cam.location)-Vector(tgt)).length)
+                    dt.dof.aperture_fstop=3.2 if look_at else 4.8 if mode in ('medium','close','insert','low') else 9.
+                if ret[0] is None and povv:ret[0]=make_reticle(cam)
+                if ret[0] is not None:ret[0].hide_render=not povv
+            fd=dt.dof.focus_distance if (FIN and dt.dof.use_dof) else 1.8
+            fU=1.;LU=lens/39.   # chữ luôn nằm gần máy quay hơn mọi vật (khoảng 1,8 m theo ống kính chuẩn) để không bị người che
             q=next((q for q in sc.get('captions',[]) if q['t0']<=global_t<q['t1']),None)
-            cap.hide_render=panel.hide_render=not bool(q)
+            cap.hide_render=not bool(q);panel.hide_render=FIN or not bool(q)
             if q:
                 txt=wrap(q['text']);cap.data.body=txt
-                rows=txt.splitlines(); panel.scale.x=min(.80,max(.09,.022*max(map(len,rows))))
-                panel.scale.y=.038*len(rows);cap.location.y=panel.location.y=-.244 if len(rows)==1 else -.228
+                rows=txt.splitlines();cy=-.244 if len(rows)==1 else -.228
+                panel.scale.x=min(.80,max(.09,.022*max(map(len,rows))))*fU
+                panel.scale.y=.038*len(rows)*fU;cap.scale=(fU,fU,fU)
+                cap.location=(0,cy*fU*LU,-1.8*fU*LU);panel.location=(0,cy*fU*LU,-1.805*fU*LU)
+                if 'shadow' in cap:
+                    sh_=cap['shadow'];sh_.data.body=txt;sh_.hide_render=False;sh_.scale=(fU,fU,fU)
+                    sh_.location=(0,cy*fU*LU,-1.806*fU*LU)
+            elif 'shadow' in cap:cap['shadow'].hide_render=True
+            if card:
+                shown=min(3.4,dur*.7);ca=min(1.,local/.35,(shown-local)/.35) if local<shown else 0.
+                card_apply(card,ca,fU,LU)
+            if wx:weather_apply(wx,global_t,min(3.5,max(1.2,.8*fd)) if (dt.dof.use_dof) else 1.5,LU)
 
         def wrote(scene):
             n=scene.frame_current

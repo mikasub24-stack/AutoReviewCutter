@@ -1,4 +1,5 @@
 const fs = require('node:fs/promises');
+const fsSync = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 const {spawn,execFile} = require('node:child_process');
@@ -37,6 +38,13 @@ function frameRanges(timeline,fps){
 }
 
 // So tien trinh Blender chay cung luc. requested > 0: nguoi dung chon (toi da 6). 0 = tu chon theo so nhan CPU va RAM trong (moi tien trinh ~2,5 GB).
+// Thư mục tài nguyên ngoài asar: bản cài nằm ở resources/life-assets (extraResources), bản chạy từ mã nguồn nằm ở ../assets.
+function assetsDir(){
+  const packed=process.resourcesPath&&path.join(process.resourcesPath,'life-assets');
+  try{if(packed&&fsSync.existsSync(path.join(packed,'humans')))return packed;}catch{}
+  return path.join(__dirname,'..','assets');
+}
+
 function pickWorkers(requested,ranges,{cpus=os.cpus().length,freeGb=os.freemem()/2**30}={}){
   const frames=ranges.reduce((n,r)=>n+r.end-r.start+1,0);
   if(frames<120 || ranges.length<2) return 1;                       // anh xem truoc / video rat ngan: khoi dong them Blender khong loi
@@ -62,6 +70,8 @@ function createBlenderFrames(getSettings, {width, height, engine='BLENDER_EEVEE_
       const T={...timeline,W:width||timeline.W,H:height||timeline.H,fps,engine};
       const script=path.join(m,'life-blender.py');
       await fs.writeFile(script,await fs.readFile(path.join(__dirname,'life-blender.py'))); // External Blender cannot read Electron ASAR.
+      for(const extra of ['life-env.py','life-human.py']) await fs.writeFile(path.join(m,extra),await fs.readFile(path.join(__dirname,extra))); // bộ nền và người thật chạy cùng tiến trình Blender
+      T.assets=assetsDir();
       const ranges=frameRanges(timeline,fps);
       const expected=Math.ceil(timeline.total*fps);
       const n=pickWorkers(workers,ranges,{cpus,freeGb});

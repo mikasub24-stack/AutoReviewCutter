@@ -50,6 +50,7 @@ require('./maphist-migration.test.cjs');
 require('./maphist-spotlights.test.cjs');
 require('./life.test.cjs');
 require('./life-war.test.cjs');
+require('./life-assets.test.cjs');
 require('./life-motion.test.cjs');
 require('./life-blender-install.test.cjs');
 require('./life-blender-parallel.test.cjs');
