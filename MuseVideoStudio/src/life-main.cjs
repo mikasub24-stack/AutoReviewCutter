@@ -220,7 +220,10 @@ function createLifeFeature({ fs, path, getSettings, getVoice, notify, save, atom
       if (data?.tempo !== undefined) meta.tempo = Plan.options({ tempo: data.tempo }).tempo;
       if (data?.music !== undefined) meta.music = musicOf(data.music);
       if (data?.musicVolume !== undefined) meta.musicVolume = Plan.options({ musicVolume: data.musicVolume }).musicVolume;
-      
+      // «Chất lượng vẽ», «Số luồng vẽ» và phụ đề chọn lại lúc bấm «Dựng video» phải có hiệu lực (trước đây giữ giá trị lúc tạo truyện)
+      if (data?.workers !== undefined) meta.workers = Plan.options({ workers: data.workers }).workers;
+      if (data?.quality !== undefined) meta.quality = Plan.options({ quality: data.quality }).quality;
+      if (data?.subtitle !== undefined) meta.subtitle = Plan.options({ subtitle: data.subtitle }).subtitle;
       if (data?.style !== undefined) meta.style = Plan.options({ style: data.style }).style;
       if (data?.name) meta.name = String(data.name).slice(0, 120);
       await save(); notify();
