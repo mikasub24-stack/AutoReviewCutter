@@ -150,6 +150,10 @@ test('mô tả trận địa từng cảnh («war»): AI được yêu cầu vi�
   assert.deepEqual(Plan.warSpecOf({ battle: 'Artillery', troops: 'lots', terrain: 'hilly', cover: 'trenches, barbed wire, castle', weather: 'Foggy', vehicles: ['tanks', 'warship', 'ufo'] }),
     { battle: 'shelling', troops: 'many', terrain: 'hills', weather: 'fog', cover: ['trench', 'wire'], vehicles: ['tank', 'ship'] });
   assert.equal(Plan.warSpecOf({ battle: 'dance' }), null);
+  assert.deepEqual(Plan.warSpecOf({ battle: 'infantry', demolish: 'Blow_Bridge' }), { battle: 'infantry', demolish: 'bridge' });
+  assert.deepEqual(Plan.warSpecOf({ demolish: 'highway' }), { demolish: 'road' });
+  assert.equal(Plan.warSpecOf({ demolish: 'dam' }), null);
+  assert.ok(ins.includes('demolish'));
   const items = new Map();
   o.scenes.forEach((s, i) => items.set(i + 1, {
     n: i + 1, narration: narration(i + 1), cam: 'hold', mood: 'cool', war: i === 2 ? { battle: 'armor', troops: 'few', terrain: 'craters', cover: ['ruins'], weather: 'rain', vehicles: ['tank'] } : undefined,

@@ -1288,6 +1288,39 @@ def fire_smoke(rng, x, y, size=1.5, big=True):
     smoke_col(x, y + 1, rng, 9 if big else 6, 1.5)
 
 
+def _deckhouse(mb, cx, cy, m_steel, m_dark, m_rail):
+    """Lầu boong tàu: tầng dưới và tầng lái nhỏ hơn, mặt cắt bát giác vát góc, thành hơi thu vào khi lên cao (không phải hộp vuông);
+    dải cửa sổ tối ở tầng lái, cửa thép, ô cửa tròn, mái chìa và cột ăng-ten."""
+    mi, md = mb.mi(m_steel), mb.mi(m_dark)
+    bm = mb.bm
+
+    def tier(w, d, z0, z1, ch, shrink):
+        def ring(z, k):
+            hw, hd, c = w / 2 - k, d / 2 - k, ch
+            pts = [(-hw + c, -hd), (hw - c, -hd), (hw, -hd + c), (hw, hd - c), (hw - c, hd), (-hw + c, hd), (-hw, hd - c), (-hw, -hd + c)]
+            return [bm.verts.new((cx + x, cy + y, z)) for x, y in pts]
+        r0, r1 = ring(z0, 0.), ring(z1, shrink)
+        for i in range(8):
+            f = bm.faces.new((r0[i], r0[(i + 1) % 8], r1[(i + 1) % 8], r1[i]))
+            f.material_index = mi
+        f = bm.faces.new(r1)
+        f.material_index = mi
+    tier(3.6, 3.6, 0., 2.4, .55, .08)
+    tier(4.0, 4.0, 2.4, 2.55, .6, -.05)              # gờ mái chìa
+    tier(2.6, 2.5, 2.55, 4.0, .45, .1)
+    tier(3.0, 2.9, 4.0, 4.12, .5, -.04)
+    for x in (-.95, -.32, .32, .95):                  # dải cửa sổ tầng lái nhìn về mũi tàu
+        mb.box((cx + x, cy - 1.22, 3.35), (.5, .06, .55), m_dark)
+    mb.box((cx, cy - 1.78, 1.05), (.85, .06, 1.9), m_dark)          # cửa thép
+    mb.box((cx, cy - 1.8, 1.05), (.95, .03, 2.0), m_steel)
+    for y in (-.6, .6):                                              # ô cửa tròn hai bên
+        for sx in (-1, 1):
+            mb.cyl((cx + sx * 1.74, cy + y, 1.55), (cx + sx * 1.8, cy + y, 1.55), .17, m=m_dark, seg=12)
+    mb.cyl((cx + .6, cy + .4, 4.1), (cx + .6, cy + .4, 7.2), .06, .035, m=m_rail, seg=6)
+    mb.cyl((cx + .1, cy + .4, 6.4), (cx + 1.1, cy + .4, 6.4), .03, m=m_rail, seg=5)
+    railing(mb, (cx - 1.4, cy - 1.4, 4.12), (cx + 1.4, cy - 1.4, 4.12), .8, 1.0, m_rail, m_rail, rails=2)
+
+
 # ================================================================================================ BIỂN: boong tàu
 def build_sea(tod, rng, era, var):
     modern = era in ('ww2', 'vietnam')
@@ -1334,8 +1367,7 @@ def build_sea(tod, rng, era, var):
         railing(mb, (X0, Y1, 0), (X1, Y1, 0), 1.05, 1.5, rail_m, rail_r)
         railing(mb, (X0, Y0, 0), (X0, Y1, 0), 1.05, 1.5, rail_m, rail_r)
         railing(mb, (X1, Y0, 0), (X1, Y1, 0), 1.05, 1.5, rail_m, rail_r)
-        mb.box((-6.5, 2.8, 1.9), (3.5, 3.5, 3.8), mat_d)                  # lầu boong
-        mb.box((-6.5, 0.95, 1.4), (1.1, .1, 2.0), wmat('dark', '10100F', .9))
+        _deckhouse(mb, -6.5, 2.8, mat_d, wmat('dark', '10100F', .9), rail_m)   # lầu boong: hai tầng vát góc, cửa, ô cửa sổ, cột ăng-ten
         if k == 'warship':
             if 'deck_gun' in globals():
                 deck_gun(mb, 5.6, 1.4, 0.)
@@ -1345,7 +1377,13 @@ def build_sea(tod, rng, era, var):
                 for dx in (-.25, .25):
                     mb.cyl((5.6 + dx, 3.4, 1.35), (5.6 + dx, 8.2, 1.9), .09, m=wmat('barrel', '1E1F20', .5, .7), seg=10)
         elif k == 'landing':
-            mb.box((0, Y1 - .05, 1.1), (X1 - X0, .12, 2.2), mat_d, rot=(.0, 0, 0))     # cửa dốc nâng
+            mb.box((0, Y1 - .05, .7), (X1 - X0 - 9., .12, 1.4), mat_d)                  # cửa dốc nâng thấp, có gân dọc và gờ trên
+            for i in range(9):
+                mb.box((-4.4 + i * 1.1, Y1 - .16, .7), (.09, .12, 1.36), mat_d)
+            mb.box((0, Y1 - .12, 1.42), (X1 - X0 - 8.8, .26, .07), mat_d)
+            for sgn in (-1, 1):                                                         # hai bên cửa: mạn thấp + lan can, nhìn thấy biển
+                mb.box((sgn * 7.3, Y1 - .05, .45), (4.4, .14, .9), mat_d)
+                railing(mb, (sgn * 5.1, Y1 - .05, .9), (sgn * 9.5, Y1 - .05, .9), .6, 1.4, rail_m, rail_r, rails=2)
             for i in range(6):
                 mb.box((X0 + 2 + i * 3.2, Y0 + 1, .45), (.5, .5, .9), wmat('bench', '4A4E40', .8))
         else:

@@ -6,6 +6,17 @@ Muse Video Studio 1.26.43 · Windows
 - Chân không trượt: tốc độ di chuyển khớp với từng kiểu chạy, bò, lăn.
 - Tiếng súng có cả khi vừa chạy vừa bắn; có tiếng bước chân khi chạy và đi khom.
 - AI viết truyện biết các động tác mới (chạy bắn, nằm bắn, bò, lăn, cúi né, ném lựu đạn...).
+- Cháy nổ giống thật hơn: quả nổ có lõi lửa, mảnh đất đá văng, khói cuộn bốc lên rồi tan theo gió; lựu đạn giữ đúng cỡ khi bay.
+- Chớp lửa đầu nòng mới: mỗi phát một dáng lửa khác nhau, rìa lửa lởm chởm, có quầng sáng và ánh lửa hắt lên người bắn, tia lửa văng ra rơi theo trọng lực rồi tắt, khói súng mỏng bay theo gió (không còn kiểu đèn nhấp nháy).
+- Mỗi cảnh chiến tranh có trận địa riêng theo kịch bản: AI ghi cho từng cảnh kiểu trận (bộ binh, xe tăng, pháo kích, không kích, trên biển, hành quân, công thành, yên ắng), số lính, địa hình (bằng, đồi thấp, đồi cao, hố bom, bờ sông), công sự (chiến hào đào thật, lô cốt, bao cát, dây thép gai, tường đổ nát, rừng, nhím thép chống tăng), thời tiết riêng và xe cộ. Blender dựng theo đúng mô tả đó nên các cảnh, các tập không lặp lại nhau.
+- Địa hình và cách bày chiến trường khác nhau theo từng truyện; lính đứng đúng trên mặt đất gồ ghề.
+- Bầu trời: mỗi cảnh một bầu trời (chọn theo giờ và thời tiết, xoay khác nhau), mây trôi chậm trong suốt cảnh, sương mù, bão bụi ngả vàng.
+- Bỏ các vật hình khối: vách hào là bờ đất gồ ghề thật, vũng nước loang lổ, tường đổ nát gãy theo từng lớp gạch có đống gạch vụn dưới chân.
+- Màu da lính ở nền đúng với nước của phe; quân phục nhân vật chính hiện đúng màu (trước đây có khi đen sì).
+- Cảnh phá cầu: cầu sông giờ là cầu giàn thép hoặc cầu dầm bê tông có trụ giữa sông, mố đá và nền đường dẫn phủ cỏ (thay cầu ván gỗ hình hộp). Kịch bản ghi «demolish: bridge» thì giữa cảnh bộc phá chớp ở trụ, nổ lớn, trụ vỡ còn gốc lởm chởm, hai nhịp kề mất gối gãy gập rơi xuống sông theo trọng lực, nước bắn lên, mảnh bê tông văng ra rồi chìm.
+- Cảnh phá đường: «demolish: road» thì có con đường bám theo địa hình, giữa cảnh quả nổ khoét hố có gờ đất, mảng mặt đường hất tung rồi rơi nằm lại. AI viết truyện tự ghi trường này khi lời kể có đánh sập cầu hay cắt đường.
+- Boong tàu: lầu boong hai tầng vát góc có cửa sổ, cửa thép, ô cửa tròn, cột ăng-ten; cửa dốc tàu đổ bộ thấp có gân, nhìn thấy biển. Mưa là vệt mảnh, dài, mờ thay cho vệt trắng thô.
+- Giọng đọc Chatterbox (tuỳ chọn, mã nguồn mở MIT): bấm «Cài Chatterbox» trong phần nâng cao của tab truyện đời thường. Có giọng sẵn của hai mẫu (Chatterbox thường và Turbo) và giọng nhân bản từ bản ghi của chính bạn; mỗi giọng có nút «▶ Nghe thử»; thanh «Cảm xúc» chỉnh độ truyền cảm. Tải về khoảng 3 GB cho mỗi mẫu cộng thư viện; có card NVIDIA thì cài bản dùng card cho nhanh. Tốc độ thật được đo trên máy sau lần nghe thử đầu tiên. Âm thanh tạo ra có dấu nước ẩn của nhà phát triển (PerTh).
 - Tab «Truyện đời thường»: «Dựng video» dùng đúng chất lượng, số luồng và phụ đề vừa chọn; mở tab là thấy danh sách truyện; chất lượng và số luồng nằm cạnh độ dài video; có ước tính số khung hình; tốc độ dựng tính từ khung đầu tiên.
 - Tab «Truyện đời thường» vẫn chỉ dùng được với gói Vĩnh viễn.
 - Những điều còn hạn chế: chưa có động tác thay băng đạn (chưa có bản ghi phù hợp); lính ở nền là chuỗi khung dựng sẵn từ mô hình người thật nên không quay đầu riêng (có lắc người nhẹ thay vào); mỗi cảnh chiến đấu mất thêm khoảng 10–20 giây lúc đầu để dựng sẵn khung cho lính ở nền; tốc độ vẽ chưa được tối ưu trong bản này; chưa chạy thử trên Windows / card đồ họa thật.

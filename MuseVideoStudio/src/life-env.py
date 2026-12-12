@@ -980,11 +980,12 @@ def _gz(x, y):
 
 def hedgehog(x, y, yaw, metal):
     """Nhím thép chống tăng: ba thanh thép góc chữ L hàn chéo (mặt cắt L thật, không phải khối hộp)."""
-    hz = .42 + _gz(x, y)
+    hz = .5 + _gz(x, y)
+    metal = pbr('rusty_metal_02', 1.2, tint='3C3934', amt=.7, bump=.5, vary=.35, val=.6)     # thép sẫm gỉ, không sáng như gỗ
     for a in (0, 60, 120):
         rot = (math.radians(35 if a == 0 else 90 - a // 2), math.radians(a - 60 if a else 35), math.radians(a) + yaw)
-        for w_, d_, ox, oy in ((.11, .012, 0., -.05), (.012, .11, -.05, 0.)):
-            o = box(x, y, hz, w_, d_, 1.15, '4B4743')
+        for w_, d_, ox, oy in ((.13, .014, 0., -.06), (.014, .13, -.06, 0.)):
+            o = box(x, y, hz, w_, d_, 1.45, '4B4743')
             paint(o, metal)
             o.rotation_euler = rot
             o.location = Vector((x, y, hz)) + Euler(rot).to_matrix() @ Vector((ox, oy, 0))

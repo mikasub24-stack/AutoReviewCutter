@@ -1316,11 +1316,11 @@ def make_weather(kind):
     mat=bpy.data.materials.new('Weather');mat.use_nodes=True;nt=mat.node_tree;nt.nodes.clear()
     N=nt.nodes;Lk=nt.links
     tc=N.new('ShaderNodeTexCoord');mp=[];nz=[];mr=[]
-    cfg=[((330,15,1),.73,.79),((520,26,1),.75,.81)] if kind=='rain' else [((46,32,1),0,0),((100,70,1),0,0),((210,150,1),0,0)]
+    cfg=[((760,9,1),.745,.80),((1150,16,1),.755,.81),((1600,24,1),.76,.815)] if kind=='rain' else [((46,32,1),0,0),((100,70,1),0,0),((210,150,1),0,0)]
     mxn=None
     for k,(sc,lo,hi) in enumerate(cfg):
         m=N.new('ShaderNodeMapping');m.inputs['Scale'].default_value=sc
-        if kind=='rain':m.inputs['Rotation'].default_value=(0,0,math.radians(-9 if k==0 else -7))
+        if kind=='rain':m.inputs['Rotation'].default_value=(0,0,math.radians((-9,-7,-8)[k]))
         Lk.new(tc.outputs['UV'],m.inputs['Vector'])
         if kind=='snow':    # bông tuyết: chấm tròn mềm, mỗi bông một cỡ (ô Voronoi), không phải mảng nhiễu góc cạnh
             n=N.new('ShaderNodeTexVoronoi');n.inputs['Scale'].default_value=1.;n.inputs['Randomness'].default_value=1.
@@ -1339,7 +1339,7 @@ def make_weather(kind):
         if mxn is None:mxn=r
         else:
             mm=N.new('ShaderNodeMath');mm.operation='MAXIMUM';Lk.new(mxn.outputs[0],mm.inputs[0]);Lk.new(r.outputs[0],mm.inputs[1]);mxn=mm
-    amt=N.new('ShaderNodeMath');amt.operation='MULTIPLY';amt.inputs[1].default_value=.42 if kind=='rain' else .85;Lk.new(mxn.outputs[0],amt.inputs[0])
+    amt=N.new('ShaderNodeMath');amt.operation='MULTIPLY';amt.inputs[1].default_value=.30 if kind=='rain' else .85;Lk.new(mxn.outputs[0],amt.inputs[0])
     tr=N.new('ShaderNodeBsdfTransparent');em=N.new('ShaderNodeEmission');em.inputs[0].default_value=(.82,.86,.92,1) if kind=='rain' else (1,1,1,1);em.inputs[1].default_value=1.5
     mix=N.new('ShaderNodeMixShader');out=N.new('ShaderNodeOutputMaterial')
     Lk.new(amt.outputs[0],mix.inputs[0]);Lk.new(tr.outputs[0],mix.inputs[1]);Lk.new(em.outputs[0],mix.inputs[2]);Lk.new(mix.outputs[0],out.inputs[0])

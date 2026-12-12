@@ -1,6 +1,11 @@
 name: Build Muse 1.26.43 Windows installer
 on:
   workflow_dispatch:   # chỉ build khi bấm chạy tay (người dùng muốn xem ảnh trước rồi mới build)
+    inputs:
+      publish:
+        description: 'Đăng bộ cài lên trang Releases công khai (mặc định: chỉ để ở mục Artifacts của lần chạy)'
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -63,6 +68,7 @@ jobs:
           retention-days: 30
   release:
     needs: installer
+    if: ${{ inputs.publish }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

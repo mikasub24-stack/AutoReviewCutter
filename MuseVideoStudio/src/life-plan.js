@@ -455,18 +455,20 @@
     terrain: ['flat', 'rolling', 'hills', 'craters', 'riverbank'],
     cover: ['trench', 'bunker', 'sandbags', 'wire', 'ruins', 'forest', 'hedgehogs'],
     weather: ['clear', 'overcast', 'rain', 'fog', 'snow', 'dust', 'storm'],
-    vehicles: ['tank', 'truck', 'jeep', 'plane', 'helicopter', 'ship', 'boat']
+    vehicles: ['tank', 'truck', 'jeep', 'plane', 'helicopter', 'ship', 'boat'],
+    demolish: ['bridge', 'road']
   };
   const WAR_SPEC_ALIAS = { tanks: 'tank', armour: 'armor', artillery: 'shelling', air_raid: 'air', airstrike: 'air', sea: 'naval', calm: 'quiet', none: 'none', lots: 'many', some: 'few',
     hilly: 'hills', crater: 'craters', river: 'riverbank', trenches: 'trench', bunkers: 'bunker', sandbag: 'sandbags', barbed_wire: 'wire', ruin: 'ruins', woods: 'forest',
     sunny: 'clear', cloudy: 'overcast', mist: 'fog', misty: 'fog', foggy: 'fog', rainy: 'rain', snowy: 'snow', dusty: 'dust', stormy: 'storm', trucks: 'truck', jeeps: 'jeep',
-    planes: 'plane', aircraft: 'plane', helicopters: 'helicopter', ships: 'ship', warship: 'ship', warships: 'ship', boats: 'boat' };
+    planes: 'plane', aircraft: 'plane', helicopters: 'helicopter', ships: 'ship', warship: 'ship', warships: 'ship', boats: 'boat',
+    bridges: 'bridge', blow_bridge: 'bridge', bridge_demolition: 'bridge', roads: 'road', highway: 'road', blow_road: 'road' };
   const specOne = (field, v) => { const k = key(v); const x = WAR_SPEC_ALIAS[k] || k; return WAR_SPEC[field].includes(x) ? x : ''; };
   const specList = (field, v, max) => [...new Set((Array.isArray(v) ? v : String(v || '').split(/[,;/]/)).map(x => specOne(field, x)).filter(Boolean))].slice(0, max);
   function warSpecOf(w) {
     if (!w || typeof w !== 'object') return null;
     const out = {};
-    for (const f of ['battle', 'troops', 'terrain', 'weather']) { const x = specOne(f, w[f]); if (x) out[f] = x; }
+    for (const f of ['battle', 'troops', 'terrain', 'weather', 'demolish']) { const x = specOne(f, w[f]); if (x) out[f] = x; }
     const cover = specList('cover', w.cover, 3), veh = specList('vehicles', w.vehicles, 3);
     if (cover.length) out.cover = cover;
     if (veh.length) out.vehicles = veh;
@@ -781,7 +783,7 @@
   const WAR_SCENE_RULES = [
     '9a. NHÓM CHIẾN TRANH: giữ đúng KHÔNG ĐỒ HỌA (không máu, không ai bị bắn / đâm trước mắt người xem; cái chết chỉ gián tiếp: người ngã khuất sau công sự, cắt sang bầu trời hoặc gương mặt người chứng kiến). Dùng pose chiến tranh (hold_rifle, aim_rifle, fire_rifle, salute, crouch, kneel, signal, hold_flag, hold_letter…) ĐÚNG lời kể; pose «hold_spear» chỉ ở thời cổ / hư cấu; pose súng (hold_rifle, aim_rifle, fire_rifle) chỉ khi thời kỳ có súng. Cảnh giao tranh PHẢI có hành động thật: «aim_rifle» rồi «fire_rifle» (bắn về phía trước, xa khung hình), «crouch» nấp, «signal» ra hiệu, và chuyển động thật khi thời kỳ có súng: «crouch_run» / «run_rifle» / «run_fire» sang chỗ nấp mới, «hit_dirt» rạp xuống khi pháo nổ, «prone_fire», «crawl» / «crawl_high» / «roll» sang chỗ bên cạnh, «get_up», «kneel_fire», «throw_grenade», «duck»; mỗi người một nhịp riêng, không để lính chỉ đứng cầm súng suốt trận.',
     '9e. Máy quay: cảnh mở đầu tập mở rộng («pull» hoặc «hold») để người xem thấy chỗ; cảnh căng thẳng dùng «push» và «close»; cảnh quan sát hoặc hành quân dùng «pan_l» / «pan_r»; không dùng cùng một kiểu máy ở hai cảnh liền nhau. Cảnh chiến tranh có sẵn máy cầm tay rung nhẹ, rung mạnh khi pháo nổ, và góc thấp ở một số cảnh gần.',
-    '9f. Mỗi cảnh chiến tranh BẮT BUỘC có trường «war» mô tả trận địa để phần mềm dựng cảnh riêng cho cảnh đó (các cảnh, các tập phải khác nhau, bám đúng lời kể): {"battle": ' + WAR_SPEC.battle.join(' | ') + ', "troops": ' + WAR_SPEC.troops.join(' | ') + ' (số lính ở nền), "terrain": ' + WAR_SPEC.terrain.join(' | ') + ', "cover": [tối đa 3 trong ' + WAR_SPEC.cover.join(', ') + '], "weather": ' + WAR_SPEC.weather.join(' | ') + ' (thời tiết riêng của cảnh, hợp với mùa của tập, có thể đổi dần), "vehicles": [tối đa 3 trong ' + WAR_SPEC.vehicles.join(', ') + ', chỉ khi lời kể có]}. Cảnh im lặng, chờ đợi dùng battle «quiet»; đừng để hai cảnh liền nhau giống hệt nhau về battle + terrain + cover. Trận trên biển, chiến hạm (battle «naval», vehicles «ship») thì chọn nơi «sea» (đổ bộ lên bãi biển chọn «landing», sông chọn «river»); chiến hào, hầm ngầm chọn nơi «trench» hoặc cover «trench» / «bunker».',
+    '9f. Mỗi cảnh chiến tranh BẮT BUỘC có trường «war» mô tả trận địa để phần mềm dựng cảnh riêng cho cảnh đó (các cảnh, các tập phải khác nhau, bám đúng lời kể): {"battle": ' + WAR_SPEC.battle.join(' | ') + ', "troops": ' + WAR_SPEC.troops.join(' | ') + ' (số lính ở nền), "terrain": ' + WAR_SPEC.terrain.join(' | ') + ', "cover": [tối đa 3 trong ' + WAR_SPEC.cover.join(', ') + '], "weather": ' + WAR_SPEC.weather.join(' | ') + ' (thời tiết riêng của cảnh, hợp với mùa của tập, có thể đổi dần), "vehicles": [tối đa 3 trong ' + WAR_SPEC.vehicles.join(', ') + ', chỉ khi lời kể có], "demolish": bridge | road (chỉ khi lời kể có đánh sập cầu / phá đường)}. Cảnh im lặng, chờ đợi dùng battle «quiet»; đừng để hai cảnh liền nhau giống hệt nhau về battle + terrain + cover. Trận trên biển, chiến hạm (battle «naval», vehicles «ship») thì chọn nơi «sea» (đổ bộ lên bãi biển chọn «landing», sông chọn «river»); chiến hào, hầm ngầm chọn nơi «trench» hoặc cover «trench» / «bunker»; đánh sập cầu chọn nơi «river» và demolish «bridge», phá đường, cắt đường tiếp tế thì demolish «road».',
     '9d. Mỗi cảnh chiến tranh có thể thêm trường «fx» (chuỗi, bỏ trống nếu không cần): «gunfire» (tiếng súng và chớp lửa xa phía chân trời), «shelling» (pháo nổ phía xa, bụi và lửa, kèm khói), «smoke» (khói dày trôi qua). Chỉ dùng khi lời kể của cảnh đó nói tới; hiệu ứng luôn ở xa, không rơi vào nhân vật.',
     '9b. «signature» của tập phải hiện ra trong lời kể ở ba cảnh khác nhau (nhắc rõ bằng từ ngữ cụ thể) và cảnh cuối đổi nghĩa của nó. Mỗi cảnh phải làm tình hình đổi (nguy hơn, khác hướng hoặc lộ thông tin mới). Không dùng câu sáo («war changes everything», «silence fell», «little did we know»).',
     '9c. Hai ba cảnh đầu phải nói trong lời kể: thời kỳ, nơi chốn và việc gì đang diễn ra ở mức chung, để người xem hiểu đây là chuyện hư cấu đặt trong bối cảnh lịch sử. Kết thúc bằng hành động trả lời câu hỏi ở đầu, không bằng bài học nói ra.'

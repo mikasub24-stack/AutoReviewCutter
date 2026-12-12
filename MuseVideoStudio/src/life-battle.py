@@ -2867,6 +2867,18 @@ def build_river_b(tod, rng, era, var):
     BAT['region'], BAT['region_name'] = SEA_REGIONS['delta'], 'delta'
     ok = _NP['river'](tod, rng, era, var)
     fight = BAT.get('fight', .5)
+    dem = _spec_of().get('demolish')
+    if era not in ('ancient', 'fiction') and (dem == 'bridge' or rng.random() < .5):
+        old = bpy.data.objects.get('Bridge')    # thay cầu gỗ ván bằng cầu thép / bê tông có trụ thật
+        bxs = rng.choice((-1, 1)) * rng.uniform(5, 10)
+        try:
+            if demo_bridge(rng, bxs, era, dem == 'bridge') and old is not None:
+                bpy.data.objects.remove(old, do_unlink=True)
+        except Exception as _e:
+            import traceback
+            print('BRIDGE_FAIL', _e, traceback.format_exc().splitlines()[-3:], flush=True)
+    if dem == 'road':
+        road_cut(rng, era, y=rng.uniform(-2., 1.))
     dur = BAT['dur']
     dx = rng.choice((-1, 1))
     BAT['dx'] = dx
@@ -3165,6 +3177,8 @@ def battle_populate(k, tod, rng, era, var):
         fn = globals()[_force]
     BAT['scen'] = fn.__name__
     fn(rng, era, tod, fight, var)
+    if sp.get('demolish') in ('road', 'bridge') and era not in ('ancient', 'fiction'):
+        road_cut(rng, era)                      # kịch bản ghi phá đường (hoặc phá cầu mà nơi quay không có sông): đánh sập đoạn đường
     if fight >= .5 and fn is not sc_shell and fn is not sc_march:
         _distant_blasts(rng, era, tod, fight, n=int(1 + 3 * fight))
     many = sp.get('troops') == 'many'
@@ -3378,3 +3392,367 @@ def _crowd_bank(side, era, vi, group='still'):
             bank = None
     _CROWD[key] = bank
     return bank
+
+
+# ================================================================================================ CẦU THẬT, PHÁ CẦU, PHÁ ĐƯỜNG
+from mathutils import noise as _noise
+
+
+def _beam(bm, p, q, w, h=None):
+    """Một thanh dầm tiết diện vuông w×h nối hai điểm p, q (gộp vào bm)."""
+    p, q = Vector(p), Vector(q)
+    d = q - p
+    ln = d.length
+    if ln < 1e-4:
+        return
+    g = bmesh.ops.create_cube(bm, size=1.)
+    M = Matrix.Translation((p + q) * .5) @ Vector((0, 0, 1)).rotation_difference(d.normalized()).to_matrix().to_4x4() @ Matrix.Diagonal((w, h or w, ln, 1.))
+    bmesh.ops.transform(bm, matrix=M, verts=g['verts'])
+
+
+def _steel_mat():
+    return pbr('green_metal_rust', 1.2, tint='4C5044', amt=.55, bump=.7, vary=.45, val=.6)
+
+
+def _conc_mat():
+    return pbr('concrete_wall_008', 1.4, tint='7C776E', amt=.6, bump=.9, vary=.45, val=.55)
+
+
+def _span_mesh(kind, L, W, th, rng):
+    """Một nhịp cầu dài L (theo trục +Y, gốc ở đầu y=0), mặt cầu rộng W dày th, mặt trên ở z=0.
+    truss: hai giàn thép hai bên (thanh biên trên/dưới, thanh đứng, thanh chéo, giằng ngang trên đầu);
+    girder: dầm chữ I bê tông dưới mặt cầu, cột lan can và tay vịn."""
+    deck, steel = bmesh.new(), bmesh.new()
+    g = bmesh.ops.create_cube(deck, size=1.)
+    bmesh.ops.transform(deck, matrix=Matrix.Translation((0, L / 2, -th / 2)) @ Matrix.Diagonal((W, L - .04, th, 1.)), verts=g['verts'])
+    for v in g['verts']:            # mép bê tông sứt mẻ nhẹ, không phẳng tắp
+        v.co.z += .02 * _noise.noise(v.co * 3.1)
+    if kind == 'truss':
+        H, n = 3.3, max(3, int(round(L / 2.6)))
+        for sx in (-W / 2 - .1, W / 2 + .1):
+            pts_b = [Vector((sx, L * i / n, .05)) for i in range(n + 1)]
+            pts_t = [Vector((sx, L * i / n, H)) for i in range(1, n)]
+            for i in range(n):
+                _beam(steel, pts_b[i], pts_b[i + 1], .28, .34)                  # biên dưới
+            _beam(steel, pts_b[0], pts_t[0], .26)                                # thanh xiên đầu giàn
+            _beam(steel, pts_b[-1], pts_t[-1], .26)
+            for i in range(len(pts_t) - 1):
+                _beam(steel, pts_t[i], pts_t[i + 1], .26, .3)                  # biên trên
+            for i, pt in enumerate(pts_t):
+                _beam(steel, pts_b[i + 1], pt, .16)                              # thanh đứng
+                if i < len(pts_t) - 1:
+                    a, b = (pts_b[i + 1], pts_t[i + 1]) if i < (n - 1) / 2 else (pts_t[i], pts_b[i + 2])
+                    _beam(steel, a, b, .12)                                       # thanh chéo
+        for i in range(1, n):
+            y = L * i / n
+            _beam(steel, (-W / 2 - .1, y, H), (W / 2 + .1, y, H), .14)           # giằng ngang trên đầu
+            _beam(steel, (-W / 2 - .1, y, -th - .25), (W / 2 + .1, y, -th - .25), .2, .3)   # dầm ngang dưới mặt cầu
+    else:
+        for sx in (-W * .33, 0., W * .33):
+            _beam(deck, (sx, .1, -th - .45), (sx, L - .1, -th - .45), .32, .9)  # dầm dọc
+        for sx in (-W / 2 + .12, W / 2 - .12):
+            for i in range(int(L / 1.6) + 1):
+                y = min(L - .1, .1 + i * 1.6)
+                _beam(steel, (sx, y, 0.), (sx, y, 1.05), .07)                    # cột lan can
+            _beam(steel, (sx, .05, 1.0), (sx, L - .05, 1.0), .06, .08)          # tay vịn
+            _beam(steel, (sx, .05, .55), (sx, L - .05, .55), .04, .05)
+    return deck, steel
+
+
+def _pier_obj(x, y, z0, z1, kind, mat, broken=False):
+    """Trụ cầu: thân thuôn dần, hai đầu nhọn rẽ nước (không phải khối hộp), xà mũ trên đỉnh."""
+    bm = bmesh.new()
+    seg = 14
+    rings = []
+    for k, z in enumerate((z0, (z0 + z1) * .5, z1)):
+        sc = 1. - .12 * k / 2
+        ring = []
+        for i in range(seg):
+            a = i * 6.2832 / seg
+            cx, cy = math.cos(a), math.sin(a)
+            r_y = 2.3 if abs(cy) > .2 else 2.0       # dọc dòng chảy dài, mũi nhọn
+            px = cx * .85 * sc
+            py = cy * r_y * sc * (1. + .25 * max(0., abs(cy) - .7))
+            ring.append(bm.verts.new((px + x, py * .5 + y, z)))
+        rings.append(ring)
+    for r0, r1 in zip(rings, rings[1:]):
+        for i in range(seg):
+            bm.faces.new((r0[i], r0[(i + 1) % seg], r1[(i + 1) % seg], r1[i]))
+    if broken:                                    # gốc trụ còn lại sau nổ: đỉnh vỡ lởm chởm, lòi cốt thép, không có xà mũ
+        for k, v in enumerate(rings[-1]):
+            v.co.z += _noise.noise(Vector((k * .9, y, 3.))) * .9 - .25 + (.4 if k % 3 == 0 else 0.)
+        c = bm.verts.new((x, y, z1 - .5))
+        for i in range(seg):
+            bm.faces.new((rings[-1][i], rings[-1][(i + 1) % seg], c))
+        for k in range(7):
+            a = k * .9
+            p0 = Vector((x + math.cos(a) * .55, y + math.sin(a) * .7, z1 - .3))
+            r = bmesh.ops.create_cone(bm, cap_ends=False, segments=4, radius1=.025, radius2=.02, depth=1.,
+                                      matrix=Matrix.Translation(p0 + Vector((math.cos(a) * .15, math.sin(a) * .15, .45))) @ Euler((math.cos(a) * .5, math.sin(a) * .5, 0.)).to_matrix().to_4x4())
+    else:
+        bm.faces.new(rings[-1])
+        g = bmesh.ops.create_cube(bm, size=1.)
+        bmesh.ops.transform(bm, matrix=Matrix.Translation((x, y, z1 + .3)) @ Matrix.Diagonal((5.8 if kind == 'truss' else 6.2, 1.6, .6, 1.)), verts=g['verts'])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    return _mkobj(bm, 'BridgePier', [mat])
+
+
+def _approach(bx, y, sgn, zd, W, rng):
+    """Nền đường dẫn lên cầu: khối đắp dài ~18 m, đỉnh là mặt đường sỏi đá rộng bằng mặt cầu, dốc dần từ mặt cầu
+    xuống mặt đất; hai sườn thoải phủ cỏ lẫn đất, mép lồi lõm. Đầu giáp cầu là tường kè đá đỡ gối nhịp."""
+    stone = pbr('stone_wall_03', 1.1, tint='7E786E', amt=.55, bump=.9, vary=.35, val=.62)
+    try:                                          # sườn đắp: chỗ thoải cỏ, chỗ dốc lộ đất (cùng kiểu với bờ sông)
+        side = slope_mat(('leafy_grass', 3.2, '86B05A', 1.), ('brown_mud_02', 2.2, 'A89878', 1.), steep=(.80, .95), amt=.03, bump=.7)
+    except Exception:
+        side = pbr('leafy_grass', 3.0, tint='6F8A48', amt=.9, bump=.6, vary=.4)
+    road = pbr('dry_ground_01', 1.6, tint='6E6558', amt=.7, bump=.6, vary=.35, val=.7)
+    n, Lr = 30, 18.
+    bm = bmesh.new()
+    rows = []
+    for i in range(n + 1):
+        u = i / n
+        yy = y + sgn * u * Lr
+        g0 = _gz(bx, yy)
+        top = max(g0 + .06, zd - (zd - g0) * min(1., u * 1.08) ** 1.15)
+        h = top - g0
+        ww = W * .5 + .5
+        row = []
+        prof = ((-ww - h * 2.2 - .8, -.35), (-ww - h * 1.1, h * .5), (-ww - .2, h - .04), (-ww + .3, h), (ww - .3, h), (ww + .2, h - .04), (ww + h * 1.1, h * .5), (ww + h * 2.2 + .8, -.35))
+        for j, (xo, zo) in enumerate(prof):
+            jit = 0. if 2 < j < 5 else 1.
+            row.append(bm.verts.new((bx + xo + jit * .6 * _noise.noise(Vector((xo, yy * .3, 2.))), yy, g0 + zo + jit * (.22 * _noise.noise(Vector((xo * .7, yy * .5, 5.))) + .08 * _noise.noise(Vector((xo * 3.1, yy * 2.3, 9.)))))))
+        rows.append(row)
+    for i in range(n):
+        for j in range(7):
+            f = bm.faces.new((rows[i][j], rows[i][j + 1], rows[i + 1][j + 1], rows[i + 1][j]) if sgn > 0 else (rows[i][j + 1], rows[i][j], rows[i + 1][j], rows[i + 1][j + 1]))
+            f.material_index = 1 if 2 <= j <= 4 else 0
+    _mkobj(bm, 'Approach', [side, road])
+    wall = bmesh.new()                            # tường kè đá ở đầu cầu, đỡ gối nhịp
+    g0 = _gz(bx, y) - 1.2
+    gg = bmesh.ops.create_cube(wall, size=1.)
+    bmesh.ops.transform(wall, matrix=Matrix.Translation((bx, y + sgn * .6, (zd + g0) / 2 - .2)) @ Matrix.Diagonal((W + 1.4, 1.4, zd - g0, 1.)), verts=gg['verts'])
+    for v in wall.verts:
+        v.co.x += .06 * _noise.noise(v.co * 2.)
+    o = _mkobj(wall, 'Abutment', [stone])
+    for p_ in o.data.polygons:
+        p_.use_smooth = False
+
+
+class _Fall:
+    """Nhịp cầu mất gối một đầu: quay quanh gối còn lại như thanh rơi (θ'' = 3g/2L·cosθ) tới khi đầu rơi chạm đáy sông,
+    nảy nhẹ rồi nằm yên. Bảng góc tính sẵn theo thời gian -> khung nào dựng lại cũng như nhau."""
+
+    def __init__(s, objs, pivot, sign, L, drop, t0, rng, on_hit):
+        s.objs, s.pivot, s.sign, s.t0 = objs, Vector(pivot), sign, t0
+        s.tab = []
+        th, w, t = 0., 0., 0.
+        tmax = math.asin(max(.05, min(.95, drop / L)))
+        hit = None
+        while t < 6.:
+            if th < tmax:
+                w += 1.5 * 9.8 / L * math.cos(th) / 240.
+                th += w / 240.
+                if th >= tmax:
+                    th, hit = tmax, t
+                    w = -w * .12
+            else:
+                w += -40. * (th - tmax) / 240. - w * .08
+                th = min(tmax, th + w / 240.)
+            s.tab.append(th)
+            t += 1. / 240.
+        s.hit = hit
+        s.base = [(o.location.copy(), o.rotation_euler.copy()) for o in objs]
+        if hit is not None and on_hit:
+            on_hit(t0 + hit)
+
+    def update(s, t):
+        u = t - s.t0
+        th = 0. if u <= 0 else s.tab[min(len(s.tab) - 1, int(u * 240))]
+        R = Matrix.Rotation(th * s.sign, 3, 'X')
+        for o, (loc, rot) in zip(s.objs, s.base):
+            o.location = s.pivot + (R @ (loc - s.pivot))
+            o.rotation_euler = (rot.x + th * s.sign, rot.y, rot.z)
+
+
+class _Shatter:
+    """Phần trên trụ cầu vỡ tung thành các tảng bê tông bay theo đường đạn đạo, rơi xuống nước thì chìm."""
+
+    def __init__(s, whole, chunks, t0, wz):
+        s.whole, s.chunks, s.t0, s.wz = whole, chunks, t0, wz
+
+    def update(s, t):
+        u = t - s.t0
+        if s.whole is not None:
+            s.whole.hide_render = u > 0
+        for o, p0, v, spin in s.chunks:
+            if u <= 0:
+                o.hide_render = True
+                continue
+            q = p0 + v * u
+            q.z -= 4.9 * u * u
+            if q.z < s.wz - .25:                # chạm nước: chìm nhanh rồi biến mất
+                o.hide_render = True
+                continue
+            o.hide_render = False
+            o.location = q
+            o.rotation_euler = (spin[0] * u, spin[1] * u, spin[2] * u)
+
+
+def _water_hit_time(z0, vz, wz):
+    a, b, c = -4.9, vz, z0 - wz
+    disc = b * b - 4 * a * c
+    if disc < 0:
+        return None
+    return (-b - math.sqrt(disc)) / (2 * a)
+
+
+def demo_bridge(rng, bx, era, demolish, wz=-.55, scan=(0., 44.)):
+    """Cây cầu bắc qua sông tại x=bx (dọc trục Y): tìm bờ theo mặt đất, dựng mố + trụ + 3 nhịp (giàn thép hoặc dầm bê tông).
+    demolish=True: giữa cảnh bộc phá chớp ở trụ cầu, nổ lớn, trụ vỡ, hai nhịp kề mất gối rơi xuống sông, nước bắn, bụi khói."""
+    ys = [scan[0] + i * .25 for i in range(int((scan[1] - scan[0]) / .25))]
+    wet = [y for y in ys if _gz(bx, y) < wz + .08]
+    if len(wet) < 8:
+        return False
+    a, b = wet[0], wet[-1]
+    y0, y1 = a - 3.5, b + 3.5
+    L = y1 - y0
+    zd = max(_gz(bx, y0), _gz(bx, y1), wz + 2.9) + .7
+    kind = 'truss' if rng.random() < .55 else 'girder'
+    W, th = (5.2, .42) if kind == 'truss' else (6.0, .5)
+    steel, conc = _steel_mat(), _conc_mat()
+    nsp = 3 if L > 16 else 2
+    cuts = [y0 + L * i / nsp for i in range(nsp + 1)]
+    spans = []
+    for i in range(nsp):
+        dm, sm = _span_mesh(kind, cuts[i + 1] - cuts[i], W, th, rng)
+        od = _mkobj(dm, 'BridgeDeck', [conc], (bx, cuts[i], zd))
+        os_ = _mkobj(sm, 'BridgeSteel', [steel if kind == 'truss' else conc], (bx, cuts[i], zd))
+        for o in (od, os_):
+            for p_ in o.data.polygons:
+                p_.use_smooth = False
+        spans.append((od, os_))
+    piers = []
+    bed = min(_gz(bx, y) for y in wet) - .3
+    for y in cuts[1:-1]:
+        piers.append((y, _pier_obj(bx, y, bed, zd - th - (1.25 if kind == 'girder' else .55), kind, conc)))
+    for y, sgn in ((y0, -1), (y1, 1)):          # mố cầu + đường dẫn: nền đắp đất đá dốc dần từ mặt cầu xuống mặt đất, mặt trước kè đá
+        _approach(bx, y, sgn, zd, W, rng)
+    if not demolish:
+        return True
+    dur = BAT.get('dur', 8.)
+    t0 = dur * rng.uniform(.28, .4)
+    pi = rng.randrange(len(piers))
+    py, pobj = piers[pi]
+    top = zd - th - .6
+    for k in range(3):                            # bộc phá: chớp nhỏ liên tiếp quanh xà mũ trụ
+        Boom(rng, 'small', (bx + rng.uniform(-2.2, 2.2), py + rng.uniform(-.5, .5), top), t0 - .25 + k * .07, .5, smoke=False)
+    Boom(rng, 'fire', (bx, py, top - .4), t0, 2.0)
+    Boom(rng, 'water', (bx, py, wz), t0 + .12, 1.5)
+    stub = _pier_obj(bx, py, bed, bed + (top - bed) * .45, kind, conc, broken=True)
+    stub.hide_render = True
+    chunks = []
+    dconc = pbr('concrete_wall_008', 1.2, tint='6E6A63', amt=.6, bump=.9, vary=.4, val=.6)
+    for k in range(18):
+        sz = rng.uniform(.12, .42) if k else .5
+        o = rubble(0., 0., 0., sz, dconc, rng)
+        p0 = Vector((bx + rng.uniform(-.8, .8), py + rng.uniform(-.8, .8), bed + (top - bed) * rng.uniform(.5, 1.)))
+        v = Vector((rng.uniform(-7, 7), rng.uniform(-7, 7), rng.uniform(3, 12)))
+        chunks.append((o, p0, v, (rng.uniform(-6, 6), rng.uniform(-6, 6), rng.uniform(-6, 6))))
+        if sz > .3:
+            ht = _water_hit_time(p0.z, v.z, wz)
+            if ht:
+                q = p0 + v * ht
+                Boom(rng, 'water', (q.x, q.y, wz), t0 + ht, .5, smoke=False)
+
+    class _Swap:
+        def update(_s, t):
+            stub.hide_render = t < t0
+            pobj.hide_render = t >= t0
+    _add(_Swap())
+    _add(_Shatter(None, chunks, t0, wz))
+    for si, sgn in ((pi, 1), (pi + 1, -1)):       # nhịp bên trái trụ quay quanh đầu y nhỏ, nhịp bên phải quanh đầu y lớn
+        od, os_ = spans[si]
+        piv_y = cuts[si] if sgn > 0 else cuts[si + 1]
+        Ls = cuts[si + 1] - cuts[si]
+        drop = zd - (bed + .6)
+
+        def hit(th_, yy=(py), _sgn=sgn, _L=Ls):
+            Boom(rng, 'water', (bx, yy - _sgn * 1.2, wz), th_, 1.9)
+            Boom(rng, 'dirt', (bx, yy, wz + .3), th_ + .05, .8, smoke=False)
+        f = _Fall([od, os_], (bx, piv_y, zd), -sgn, Ls, drop, t0 + .05 + rng.uniform(0, .12), rng, hit)
+        _add(f)
+    return True
+
+
+def road_cut(rng, era, x=None, y=None):
+    """Con đường cắt ngang cảnh (bám theo mặt đất, mép loang sỏi) bị đánh sập giữa cảnh: nổ lớn, mảng nhựa đường hất tung,
+    để lại hố sâu có gờ đất vỡ."""
+    y = rng.uniform(7.5, 11.) if y is None else y
+    W = 5.5 if era in ('ww2', 'vietnam') else 4.
+    road = pbr('dry_ground_01', 1.8, tint='5B5852' if era == 'ww2' else '8A7556', amt=.75, bump=.5, vary=.4, val=.7)
+    bm = bmesh.new()
+    xs = [-60 + i * .8 for i in range(151)]
+    rows = []
+    for xx in xs:
+        row = []
+        for j, u in enumerate((-1., -.82, -.5, 0., .5, .82, 1.)):
+            yy = y + u * W / 2 + .25 * _noise.noise(Vector((xx * .2, j * 1.3, 4.))) * (1. if abs(u) == 1. else .2)
+            row.append(bm.verts.new((xx, yy, _gz(xx, yy) + (.05 if abs(u) < 1. else .0))))
+        rows.append(row)
+    for i in range(len(rows) - 1):
+        for j in range(6):
+            bm.faces.new((rows[i][j], rows[i + 1][j], rows[i + 1][j + 1], rows[i][j + 1]))
+    _mkobj(bm, 'Road', [road])
+    dur = BAT.get('dur', 8.)
+    t0 = dur * rng.uniform(.3, .45)
+    cx = rng.uniform(-6, 6) if x is None else x
+    cz = _gz(cx, y)
+    Boom(rng, 'dirt', (cx, y, cz), t0, 2.1)
+    Boom(rng, 'fire', (cx, y, cz + .3), t0 + .02, .9)
+    cm = bmesh.new()                              # hố bom: lòng hố sẫm, gờ đất nhựa vỡ dựng lên quanh miệng
+    n, R = 30, rng.uniform(2.2, 3.)
+    ctr = cm.verts.new((0., 0., -1.1))
+    inner, rim, outer = [], [], []
+    for k in range(n):
+        a = k * 6.2832 / n
+        rr = R * (1. + .18 * _noise.noise(Vector((math.cos(a) * 2., math.sin(a) * 2., 7.))))
+        inner.append(cm.verts.new((math.cos(a) * rr * .55, math.sin(a) * rr * .55, -.75)))
+        rim.append(cm.verts.new((math.cos(a) * rr, math.sin(a) * rr, .35 + .2 * _noise.noise(Vector((a * 3., 1., 1.))))))
+        outer.append(cm.verts.new((math.cos(a) * rr * 1.6, math.sin(a) * rr * 1.6, .02)))
+    for k in range(n):
+        k1 = (k + 1) % n
+        cm.faces.new((ctr, inner[k], inner[k1]))
+        cm.faces.new((inner[k], rim[k], rim[k1], inner[k1]))
+        cm.faces.new((rim[k], outer[k], outer[k1], rim[k1]))
+    crater = _mkobj(cm, 'RoadCrater', [_mound_mat()], (cx, y, cz))
+    crater.hide_render = True
+    slabs = []
+    for k in range(10):
+        o = rubble(0., 0., 0., rng.uniform(.25, .55), road, rng)
+        o.scale = (1., 1., .35)
+        v = Vector((rng.uniform(-6, 6), rng.uniform(-6, 6), rng.uniform(5, 13)))
+        slabs.append((o, Vector((cx + rng.uniform(-1, 1), y + rng.uniform(-1, 1), cz + .2)), v, (rng.uniform(-8, 8), rng.uniform(-8, 8), rng.uniform(-3, 3))))
+
+    class _Road:
+        def update(_s, t):
+            crater.hide_render = t < t0
+            u = t - t0
+            for o, p0, v, spin in slabs:
+                if u <= 0:
+                    o.hide_render = True
+                    continue
+                q = p0 + v * u
+                q.z -= 4.9 * u * u
+                gz = _gz(q.x, q.y)
+                if q.z < gz:                      # rơi xuống đất thì nằm lại
+                    tl = _water_hit_time(p0.z - gz, v.z, 0.) or u
+                    q = p0 + v * tl
+                    q.z = gz + .05
+                    u_ = tl
+                else:
+                    u_ = u
+                o.hide_render = False
+                o.location = q
+                o.rotation_euler = (spin[0] * u_, spin[1] * u_, spin[2] * u_)
+    _add(_Road())
+    return True
