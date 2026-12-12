@@ -5,6 +5,7 @@
   const $ = id => document.getElementById(id);
   const Plan = window.lifePlan;
   const KEY = 'museStudio.life';
+  let engineAuto = false;
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch { saved = {}; }
   const base = file => String(file || '').split(/[\\/]/).pop();
@@ -13,7 +14,7 @@
   const live = Object.assign(document.createElement('img'), { className: 'restoreLive', alt: 'Khung hình đang vẽ' });
   let liveAt = 0, category = Plan.categoryOf(saved.category) ? saved.category : '', music = saved.music || '', titlesBusy = '', thumbBusy = '', thumbDrawer = null, runsKey = '', shownVoiceKey = '', listening = false, audio = null, lastState = null, advancedShown = false;
   const refresh = async () => { runsKey = ''; const st = await call('state'); if (st) render(st); };
-  const remember = () => { saved = { ...saved, topic: $('lifeTopic').value, category, era: $('lifeEra').value, warKind: $('lifeWarKind').value, mode: $('lifeMode').value, minutes: $('lifeMinutes').value, narrator: $('lifeNarrator').value, style: $('lifeStyle').value, tempo: tempo(), voiceVolume: voiceVolume(), engine: engine(), musicVolume: musicVolume(), workers: $('lifeWorkers').value, quality: $('lifeQuality').value, subFont: $('lifeSubFont').value, subSize: $('lifeSubSize').value, subPos: $('lifeSubPos').value, music, emotion: emotion(), auto: $('lifeAuto').checked }; try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch { /* không lưu được thì thôi */ } };
+  const remember = () => { saved = { ...saved, topic: $('lifeTopic').value, category, era: $('lifeEra').value, warKind: $('lifeWarKind').value, mode: $('lifeMode').value, minutes: $('lifeMinutes').value, narrator: $('lifeNarrator').value, style: $('lifeStyle').value, tempo: tempo(), voiceVolume: voiceVolume(), engine: engineAuto ? saved.engine : engine(), musicVolume: musicVolume(), workers: $('lifeWorkers').value, quality: $('lifeQuality').value, subFont: $('lifeSubFont').value, subSize: $('lifeSubSize').value, subPos: $('lifeSubPos').value, music, emotion: emotion(), auto: $('lifeAuto').checked }; try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch { /* không lưu được thì thôi */ } };
   const tempo = () => Math.min(1.3, Math.max(0.7, Number($('lifeTempo').value) || 1));
   const voiceVolume = () => { const n = Number($('lifeVoiceVol').value); return Number.isFinite(n) ? Math.min(2, Math.max(0.3, n)) : 1; };
   const engine = () => ($('lifeEngine').value === 'edge' ? 'edge' : 'chatterbox');
@@ -70,6 +71,7 @@
   // ---- giọng đọc (tiếng Anh; giọng Microsoft miễn phí dùng chung bộ làm giọng của Muse Studio)
   function renderVoice(s) {
     const v = (s && s.story && s.story.voice) || {}, ready = v.ready || {};
+    if (engineAuto && v.ready) { engineAuto = false; $('lifeEngine').value = ready.chatterbox ? 'chatterbox' : 'edge'; }
     const edge = (v.edgeVoices || []).filter(x => x.lang === 'en' || x.lang === '*');
     const cb = ready.chatterbox ? ((v.chatterbox && v.chatterbox.voices) || []) : [];
     const eng = engine(), cbAll = (v.chatterbox && v.chatterbox.voices) || [];
@@ -488,6 +490,8 @@
   $('lifeWarKind').value = Plan.WAR_KINDS.includes(saved.warKind) ? saved.warKind : '';
   $('lifeTempo').value = String(saved.tempo || 1);
   $('lifeVoiceVol').value = String(saved.voiceVolume || 1);
+  // Chưa từng chọn bộ giọng: lấy theo giọng đã lưu, nếu cũng chưa có thì đợi trạng thái máy (đã cài Chatterbox thì Chatterbox, chưa thì Microsoft).
+  engineAuto = !saved.engine && !saved.voice;
   $('lifeEngine').value = saved.engine === 'edge' || (saved.engine !== 'chatterbox' && saved.voice && !isCb(saved.voice)) ? 'edge' : 'chatterbox';
   $('lifeMusicVol').value = String(saved.musicVolume == null ? 0.18 : saved.musicVolume);
   $('lifeWorkers').value = String(saved.workers || 0);
@@ -528,7 +532,7 @@
   $('lifeTopic').oninput = () => { remember(); renderGroups(); };
   $('lifeTempo').oninput = () => { showTempo(); remember(); };
   $('lifeVoiceVol').oninput = () => { showTempo(); remember(); };
-  $('lifeEngine').onchange = () => { shownVoiceKey = ''; shownListKey = ''; remember(); renderVoice(lastState); saved = { ...saved, voice: $('lifeVoice').value }; remember(); };
+  $('lifeEngine').onchange = () => { engineAuto = false; shownVoiceKey = ''; shownListKey = ''; remember(); renderVoice(lastState); saved = { ...saved, voice: $('lifeVoice').value }; remember(); };
   $('lifeCloneAdd').onclick = async () => {
     const name = $('lifeCloneName').value.trim();
     if (!name) { toast('Đặt tên cho giọng clone trước.'); $('lifeCloneName').focus(); return; }
