@@ -1,0 +1,14 @@
+[
+  {"key": "deep-narrator", "name": "Deep Narrator", "desc": "nam Mỹ, rất trầm, kể chuyện chậm rãi"},
+  {"key": "veteran", "name": "Veteran", "desc": "nam, trầm ấm, già dặn, hợp hồi ký chiến tranh"},
+  {"key": "gravel-voice", "name": "Gravel Voice", "desc": "nam Mỹ, trầm khàn, căng thẳng"},
+  {"key": "british-captain", "name": "British Captain", "desc": "nam Anh, trầm, điềm tĩnh"},
+  {"key": "old-sergeant", "name": "Old Sergeant", "desc": "nam Anh, lớn tuổi, chắc giọng"},
+  {"key": "war-correspondent", "name": "War Correspondent", "desc": "nam Mỹ, phóng viên chiến trường, rõ ràng"},
+  {"key": "radio-operator", "name": "Radio Operator", "desc": "nam Mỹ, trung trầm, gọn gàng"},
+  {"key": "documentary", "name": "Documentary", "desc": "nam Anh, giọng phim tài liệu"},
+  {"key": "night-storyteller", "name": "Night Storyteller", "desc": "nam Mỹ, kể chuyện đêm, nhiều cảm xúc"},
+  {"key": "young-lieutenant", "name": "Young Lieutenant", "desc": "nam Anh, trẻ, sáng"},
+  {"key": "young-private", "name": "Young Private", "desc": "nam Mỹ, lính trẻ"},
+  {"key": "calm-pilot", "name": "Calm Pilot", "desc": "nam Mỹ, cao hơn, bình tĩnh"}
+]

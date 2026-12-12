@@ -356,6 +356,7 @@
       titles: (Array.isArray(input.titles) ? input.titles : []).map(x => flat(x).slice(0, 120)).filter(Boolean).slice(-12),
       voice: flat(input.voice).slice(0, 80),
       tempo: clamp(num(input.tempo, 1), .7, 1.3),
+      voiceVolume: clamp(num(input.voiceVolume, 1), .3, 2),   // âm lượng giọng đọc (1 = 100%)
       music: String(input.music || '').slice(0, 600),
       musicVolume: clamp(num(input.musicVolume, .18), 0, 1),
       workers: clamp(Math.round(num(input.workers, 0)), 0, 16),

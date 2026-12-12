@@ -29,6 +29,10 @@ Muse Video Studio 1.26.43 · Windows
 - Xe tăng, xe tải, xe kéo pháo chạy bám mặt đất: nghiêng theo dốc đồi, có rung nhẹ, không còn trôi lơ lửng hay chìm xuống đất.
 - Khói nổ cuộn loang thành nhiều cụm méo, không còn là những quả cầu tròn.
 - Súng luôn nằm đúng trong tay khi người giật mình cúi né lúc có tiếng nổ hoặc lúc đổi động tác (trước đây súng có lúc rời tay).
-- Những điều còn hạn chế: lính ở nền là chuỗi khung dựng sẵn từ mô hình người thật nên không quay đầu riêng (có lắc người nhẹ thay vào); mỗi cảnh chiến đấu mất thêm thời gian lúc đầu để dựng sẵn khung cho lính ở nền; động tác thay đạn được dựng từ tư thế quỳ ngắm (không có bản ghi thật); tốc độ vẽ chưa được tối ưu trong bản này; chưa chạy thử trên Windows / card đồ họa thật.
+- Giọng đọc: ô «Bộ giọng» chọn một trong hai, Chatterbox hoặc Microsoft. Chọn bộ nào thì danh sách chỉ hiện giọng của bộ đó, và video dùng đúng giọng đã chọn (chọn Chatterbox mà chưa cài thì báo, không tự đổi sang giọng Microsoft).
+- Danh mục 12 giọng nam tiếng Anh cho Chatterbox (giọng trầm dẫn chuyện, cựu binh, giọng khàn, đại uý Anh, trung sĩ già, phóng viên chiến trường, điện đài viên, phim tài liệu, kể chuyện đêm, trung uý trẻ, binh nhì trẻ, phi công điềm tĩnh), mỗi giọng có «▶ Nghe thử». Các đoạn mẫu là giọng tổng hợp của Kokoro-82M (giấy phép Apache 2.0, không phải giọng người thật), dùng thương mại được; nguồn ghi trong assets/voices/catalog/CREDITS.txt.
+- Thêm giọng clone ngay trong phần giọng đọc: đặt tên, tích xác nhận có quyền dùng giọng, chọn file ghi âm 6–15 giây. Giọng mới hiện ở cả Chatterbox thường và Turbo, có nút Xoá.
+- Tốc độ đọc (0,7–1,3) và thanh «Âm lượng giọng» (0,3–2) dùng được cho cả giọng Chatterbox và Microsoft, áp dụng khi nghe thử lẫn khi dựng video.
+- Những điều còn hạn chế: lính ở nền là chuỗi khung dựng sẵn từ mô hình người thật nên không quay đầu riêng (có lắc người nhẹ thay vào); mỗi cảnh chiến đấu mất thêm thời gian lúc đầu để dựng sẵn khung cho lính ở nền; động tác thay đạn được dựng từ tư thế quỳ ngắm (không có bản ghi thật); tốc độ vẽ chưa được tối ưu trong bản này; chưa chạy thử trên Windows / card đồ họa thật; giọng Chatterbox với danh mục mới chưa được chạy thử thật (máy kiểm thử không cài Chatterbox).
 
 Ghi công: dữ liệu chuyển động lấy từ mocap.cs.cmu.edu (CMU Graphics Lab Motion Capture Database, tài trợ NSF EIA-0196217).

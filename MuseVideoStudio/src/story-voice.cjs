@@ -4,6 +4,7 @@
 //   clone   : nhân bản giọng bằng VieNeu (miễn phí, chạy trên máy), qua Python riêng của app
 //   chatterbox: Chatterbox của Resemble AI (MIT, chạy trên máy, tiếng Anh, giọng truyền cảm), cài riêng vì nặng (~3 GB mỗi mô hình)
 const fs = require('node:fs/promises');
+const fsSync = require('node:fs');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { randomUUID, createHash } = require('node:crypto');
@@ -19,10 +20,17 @@ const CHATTERBOX_MODELS = {
 const CHATTERBOX_VOICES = Object.entries(CHATTERBOX_MODELS).map(([model, m]) => ({ id: model + ':builtin', model, name: m.name + ' – giọng gốc', desc: m.desc }));
 const EXAGGERATION = { min: 0.25, max: 2, def: 0.5 };
 const normExaggeration = v => { const n = Number(v); return Number.isFinite(n) ? Math.round(Math.min(EXAGGERATION.max, Math.max(EXAGGERATION.min, n)) * 100) / 100 : EXAGGERATION.def; };
-// Mã giọng Chatterbox: "<model>:builtin" hoặc "<model>:clone:<key>" (giọng từ file mẫu đã thêm ở mục clone).
+// Mã giọng Chatterbox: "<model>:builtin", "<model>:clone:<key>" (giọng từ file mẫu đã thêm ở mục clone)
+// hoặc "<model>:cat:<key>" (giọng trong danh mục đi kèm app: assets/voices/catalog, giọng tổng hợp Kokoro Apache 2.0).
 function parseChatterbox(id) {
-  const m = /^(original|turbo):(builtin|clone:(.+))$/.exec(String(id || ''));
-  return m ? { model: m[1], clone: m[3] || '' } : null;
+  const m = /^(original|turbo):(builtin|clone:(.+)|cat:([a-z0-9-]+))$/.exec(String(id || ''));
+  return m ? { model: m[1], clone: m[3] || '', cat: m[4] || '' } : null;
+}
+// Thư mục danh mục giọng: bản cài đặt để ở resources/life-assets/voices/catalog, khi chạy mã nguồn thì assets/voices/catalog.
+function defaultCatalogDir() {
+  const packed = process.resourcesPath && path.join(process.resourcesPath, 'life-assets', 'voices', 'catalog');
+  try { if (packed && fsSync.existsSync(path.join(packed, 'catalog.json'))) return packed; } catch { /* không có */ }
+  return path.join(__dirname, '..', 'assets', 'voices', 'catalog');
 }
 const { LANGS, MULTI_LABEL, STATIC, VIENEU_PRESETS } = require('./voice-data.cjs');
 
@@ -142,7 +150,8 @@ function slug(name) {
   return String(name || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/Đ/g, 'D').replace(/đ/g, 'd').replace(/[^\w-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'giong';
 }
 
-function createVoiceService({ dataDir, getFfmpeg = () => 'ffmpeg', platform = process.platform, notify = () => {}, runner = exec, helperSource = path.join(__dirname, 'voice_helper.py') }) {
+function createVoiceService({ dataDir, getFfmpeg = () => 'ffmpeg', platform = process.platform, notify = () => {}, runner = exec, helperSource = path.join(__dirname, 'voice_helper.py'), catalogDir = defaultCatalogDir() }) {
+  let cbCatalog = [];
   const envDir = path.join(dataDir, 'voice-env');
   const voicesDir = path.join(dataDir, 'voices');
   const helperFile = path.join(dataDir, 'voice_helper.py');
@@ -170,6 +179,12 @@ function createVoiceService({ dataDir, getFfmpeg = () => 'ffmpeg', platform = pr
     try { const saved = JSON.parse(await fs.readFile(readyFile, 'utf8')); state.ready = { edge: false, clone: false, chatterbox: false, ...(saved.engines || {}) }; state.cbSpeed = Number(saved.cbSpeed) || 0; state.gpu = String(saved.gpu || ''); } catch { state.ready = { edge: false, clone: false, chatterbox: false }; }
     try { state.clones = JSON.parse(await fs.readFile(path.join(voicesDir, 'index.json'), 'utf8')).filter(v => v && v.key && v.name); } catch { state.clones = []; }
     try { const saved = JSON.parse(await fs.readFile(catalogFile, 'utf8')); state.catalog = buildEdgeVoices(saved.rows).length ? { rows: saved.rows, at: Number(saved.at) || 0 } : null; } catch { state.catalog = null; }
+    try {
+      const rows = JSON.parse(await fs.readFile(path.join(catalogDir, 'catalog.json'), 'utf8'));
+      cbCatalog = (Array.isArray(rows) ? rows : []).filter(r => r && /^[a-z0-9-]+$/.test(String(r.key || '')) && r.name)
+        .map(r => ({ key: String(r.key), name: String(r.name).slice(0, 40), desc: String(r.desc || '').slice(0, 80), file: path.join(catalogDir, String(r.key) + '.wav') }))
+        .filter(r => fsSync.existsSync(r.file));
+    } catch { cbCatalog = []; }
     return status();
   }
   // Danh sách giọng Microsoft đang dùng: bản THẬT tải từ Microsoft nếu có, không thì bản dự phòng.
@@ -190,8 +205,9 @@ function createVoiceService({ dataDir, getFfmpeg = () => 'ffmpeg', platform = pr
   const say = message => { state.setupMessage = message; notify(); };
   // Danh sách giọng Chatterbox: giọng gốc của từng mô hình + giọng từ file mẫu của người dùng (đọc bằng mô hình đầy đủ và Turbo).
   function chatterboxVoices() {
-    const own = state.clones.flatMap(c => Object.entries(CHATTERBOX_MODELS).map(([model, m]) => ({ id: `${model}:clone:${c.key}`, model, name: `${c.name} – ${m.name}`, desc: 'giọng từ file mẫu của bạn', own: true })));
-    return [...CHATTERBOX_VOICES, ...own];
+    const own = state.clones.flatMap(c => Object.entries(CHATTERBOX_MODELS).map(([model, m]) => ({ id: `${model}:clone:${c.key}`, model, name: `${c.name} – ${m.name}`, desc: 'giọng clone từ file mẫu của bạn', own: true, cloneKey: c.key })));
+    const cat = cbCatalog.flatMap(c => Object.entries(CHATTERBOX_MODELS).map(([model, m]) => ({ id: `${model}:cat:${c.key}`, model, name: `${c.name} – ${m.name}`, desc: c.desc, catalog: true })));
+    return [...CHATTERBOX_VOICES, ...cat, ...own];
   }
   async function saveReady(extra = {}) {
     let old = {}; try { old = JSON.parse(await fs.readFile(readyFile, 'utf8')); } catch { /* chưa có */ }
@@ -452,6 +468,10 @@ function createVoiceService({ dataDir, getFfmpeg = () => 'ffmpeg', platform = pr
         if (cb.clone) {
           const found = state.clones.find(v => v.key === cb.clone);
           if (!found) throw Error('Không thấy file giọng mẫu này nữa. Thêm lại ở mục clone giọng.');
+          ref = found.file;
+        } else if (cb.cat) {
+          const found = cbCatalog.find(v => v.key === cb.cat);
+          if (!found) throw Error('Không thấy giọng này trong danh mục. Chọn giọng khác.');
           ref = found.file;
         }
         extra = { model: cb.model, exaggeration: ex };

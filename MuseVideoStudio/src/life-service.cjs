@@ -118,7 +118,7 @@ function createLifeService({ getSettings = () => ({}), voice = null, ensureAllow
     }
     const done = [];
     for (const [id,list] of groups) {
-      const generated = await voice.synth({ engine: parseChatterbox(id) ? 'chatterbox' : 'edge', voice: id, items:list, tempo: config.tempo, volume: 1, exaggeration: config.emotion, dir, signal, onProgress: text => say(text, { phase: 'voice' }) });
+      const generated = await voice.synth({ engine: parseChatterbox(id) ? 'chatterbox' : 'edge', voice: id, items:list, tempo: config.tempo, volume: config.voiceVolume === undefined ? 1 : Number(config.voiceVolume), exaggeration: config.emotion, dir, signal, onProgress: text => say(text, { phase: 'voice' }) });
       done.push(...generated);
     }
     const byId = new Map(done.map(d => [d.id, d]));

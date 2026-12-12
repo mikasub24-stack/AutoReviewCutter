@@ -123,6 +123,15 @@
         "filter": [
           "**/*.ttf"
         ]
+      },
+      {
+        "from": "assets/voices",
+        "to": "life-assets/voices",
+        "filter": [
+          "**/*.wav",
+          "**/*.json",
+          "**/*.txt"
+        ]
       }
     ]
   },

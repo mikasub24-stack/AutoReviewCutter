@@ -68,7 +68,7 @@ function createLifeFeature({ fs, path, getSettings, getVoice, notify, save, atom
     try {
       const script = await readJson(scriptFile(id));
       if (!script) throw Error(ui('Chưa có truyện để dựng.', 'There is no story to build yet.'));
-      const result = await service.make({ runId: id, dir: dirOf(id), name: meta.name, config: { voice: meta.voice, emotion: meta.emotion, tempo: meta.tempo, music: meta.music, musicVolume: meta.musicVolume, workers: meta.workers, quality: meta.quality, subtitle: meta.subtitle, style: meta.style }, script });
+      const result = await service.make({ runId: id, dir: dirOf(id), name: meta.name, config: { voice: meta.voice, emotion: meta.emotion, tempo: meta.tempo, voiceVolume: meta.voiceVolume, music: meta.music, musicVolume: meta.musicVolume, workers: meta.workers, quality: meta.quality, subtitle: meta.subtitle, style: meta.style }, script });
       Object.assign(meta, { status: 'done', output: result.output, seconds: Math.round(result.seconds), scenes: result.scenes, builtAt: Date.now(), error: '', publish: result.publish || null, publishFile: result.publishFile || '' });
       set({ busy: false, phase: 'done', progress: ui('Video truyện đã dựng xong', 'The story video is ready'), error: '', runId: id });
     } catch (e) {
@@ -188,7 +188,7 @@ function createLifeFeature({ fs, path, getSettings, getVoice, notify, save, atom
         runId = resumeId;
         const voice = pickVoice(data?.voice || all[runId].voice, all[runId].narrator);
         if (data?.auto !== false && !await prepareBlender()) return null;
-        Object.assign(all[runId], { voice, ...(data?.emotion !== undefined ? { emotion: normExaggeration(data.emotion) } : {}), workers: Plan.options({ workers: data?.workers }).workers, quality: Plan.options({ quality: data?.quality ?? all[runId].quality }).quality, subtitle: Plan.options({ subtitle: data?.subtitle ?? all[runId].subtitle }).subtitle, style: Plan.options({ style: data?.style ?? all[runId].style }).style, music: musicOf(data?.music ?? all[runId].music) });
+        Object.assign(all[runId], { voice, ...(data?.emotion !== undefined ? { emotion: normExaggeration(data.emotion) } : {}), ...(data?.voiceVolume !== undefined ? { voiceVolume: Plan.options({ voiceVolume: data.voiceVolume }).voiceVolume } : {}), ...(data?.tempo !== undefined ? { tempo: Plan.options({ tempo: data.tempo }).tempo } : {}), workers: Plan.options({ workers: data?.workers }).workers, quality: Plan.options({ quality: data?.quality ?? all[runId].quality }).quality, subtitle: Plan.options({ subtitle: data?.subtitle ?? all[runId].subtitle }).subtitle, style: Plan.options({ style: data?.style ?? all[runId].style }).style, music: musicOf(data?.music ?? all[runId].music) });
       } else {
         const config = Plan.options(data);
         const bad = Plan.problems(config);
@@ -200,7 +200,7 @@ function createLifeFeature({ fs, path, getSettings, getVoice, notify, save, atom
         const group = Plan.categoryOf(config.category), history = historyOf(runId), war = config.category === 'war';
         const warSetup = war ? Plan.selectWarSetup({ era: config.era, kind: config.warKind, history }) : null;
         const recipe = config.topic ? null : Plan.selectRecipe({ category: config.category, history, kind: warSetup?.kind, era: warSetup?.era });
-        all[runId] = { name: config.topic || (group ? 'Muse tự chọn: ' + group.label : 'Muse tự chọn đề tài'), topic: config.topic, autoTopic: !config.topic, storyRecipe: recipe?.id || '', mode: config.mode, category: config.topic && !war ? '' : config.category, ...(war ? { era: warSetup.era, warKind: warSetup.kind, warSetup } : {}), minutes: config.minutes, narrator: config.narrator, language: 'en', voice, emotion: normExaggeration(data?.emotion), tempo: config.tempo, music: musicOf(config.music), musicVolume: config.musicVolume, workers: config.workers, quality: config.quality, subtitle: config.subtitle, style: config.style, status: 'writing', createdAt: Date.now(), error: '' };
+        all[runId] = { name: config.topic || (group ? 'Muse tự chọn: ' + group.label : 'Muse tự chọn đề tài'), topic: config.topic, autoTopic: !config.topic, storyRecipe: recipe?.id || '', mode: config.mode, category: config.topic && !war ? '' : config.category, ...(war ? { era: warSetup.era, warKind: warSetup.kind, warSetup } : {}), minutes: config.minutes, narrator: config.narrator, language: 'en', voice, emotion: normExaggeration(data?.emotion), tempo: config.tempo, voiceVolume: config.voiceVolume, music: musicOf(config.music), musicVolume: config.musicVolume, workers: config.workers, quality: config.quality, subtitle: config.subtitle, style: config.style, status: 'writing', createdAt: Date.now(), error: '' };
         for (const k of Object.keys(all).slice(0, Math.max(0, Object.keys(all).length - 40))) delete all[k];
       }
       await fs.mkdir(dirOf(runId), { recursive: true });
@@ -224,6 +224,7 @@ function createLifeFeature({ fs, path, getSettings, getVoice, notify, save, atom
       if (!await prepareBlender()) return null;
       meta.voice = voice;
       if (data?.tempo !== undefined) meta.tempo = Plan.options({ tempo: data.tempo }).tempo;
+      if (data?.voiceVolume !== undefined) meta.voiceVolume = Plan.options({ voiceVolume: data.voiceVolume }).voiceVolume;
       if (data?.emotion !== undefined) meta.emotion = normExaggeration(data.emotion);
       if (data?.music !== undefined) meta.music = musicOf(data.music);
       if (data?.musicVolume !== undefined) meta.musicVolume = Plan.options({ musicVolume: data.musicVolume }).musicVolume;
