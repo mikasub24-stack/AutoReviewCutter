@@ -5,7 +5,7 @@ Mọi tài nguyên nằm ở MuseVideoStudio/assets/env (xem assets/env/CREDITS.
 """
 import math, random, json
 import bmesh
-from mathutils import Vector, Matrix, noise as _noise
+from mathutils import Vector, Matrix, Euler, noise as _noise
 
 ENV = ASSETS / 'env'
 HAVE_ENV = (ENV / 'textures').is_dir() and (ENV / 'hdri').is_dir()
@@ -245,23 +245,33 @@ def terrain(rng, mat, x0=-34, x1=34, y0=-9, y1=44, step=.42, amp=.9, flat=3.4, c
     ny = int((y1 - y0) / step) + 1
     bm = bmesh.new()
     grid = []
-    cr = [(rng.uniform(-14, 14), rng.uniform(flat + 3, 20), rng.uniform(.9, 2.3)) for _ in range(crater)]
+    # mỗi truyện / mỗi lần ghé một dáng đất khác: lệch hạt giống nhiễu, độ gồ ghề và số hố đạn theo rng của cảnh
+    seed = seed + rng.uniform(0., 500.)
+    amp = amp * rng.uniform(.7, 1.5)
+    if crater:
+        crater = max(0, crater + rng.randint(-2, 5))
+    cr = [(rng.uniform(-16, 16), rng.uniform(flat + 3, 24), rng.uniform(.9, 2.6)) for _ in range(crater)]
+
+    def height(x, y):
+        f = smoothstep(flat, flat + 3.5, y)
+        h = (_noise.fractal(Vector((x * .09, y * .09, seed)), .9, 2.1, 4) * amp
+             + _noise.fractal(Vector((x * .5, y * .5, seed + 9.)), .8, 2., 3) * .045) * f
+        for cx, cy, r in cr:
+            d = math.hypot(x - cx, y - cy)
+            if d < r * 1.7:
+                h -= (math.exp(-(d / r) ** 2 * 1.6) * r * .30 - math.exp(-((d - r * 1.05) / (r * .38)) ** 2) * r * .09) * f
+        if raise_:
+            h += raise_[2] * smoothstep(raise_[0], raise_[1], y)
+        return h
     for j in range(ny):
         row = []
         for i in range(nx):
             x = x0 + i * step
             y = y0 + j * step
-            f = smoothstep(flat, flat + 3.5, y)
-            h = (_noise.fractal(Vector((x * .09, y * .09, seed)), .9, 2.1, 4) * amp
-                 + _noise.fractal(Vector((x * .5, y * .5, seed + 9.)), .8, 2., 3) * .045) * f
-            for cx, cy, r in cr:
-                d = math.hypot(x - cx, y - cy)
-                if d < r * 1.7:
-                    h -= (math.exp(-(d / r) ** 2 * 1.6) * r * .30 - math.exp(-((d - r * 1.05) / (r * .38)) ** 2) * r * .09) * f
-            if raise_:
-                h += raise_[2] * smoothstep(raise_[0], raise_[1], y)
-            row.append(bm.verts.new((x, y, h)))
+            row.append(bm.verts.new((x, y, height(x, y))))
         grid.append(row)
+    if '_gz_from' in globals():       # lính, xe, cây ở nền đứng đúng trên mặt đất gồ ghề (không lơ lửng / chìm)
+        globals()['_gz_from'](lambda x, y: height(x, y) if x0 <= x <= x1 and y0 <= y <= y1 else 0.)
     for j in range(ny - 1):
         for i in range(nx - 1):
             bm.faces.new((grid[j][i], grid[j][i + 1], grid[j + 1][i + 1], grid[j + 1][i]))
@@ -332,6 +342,9 @@ def ridge(y, height, rng, mat, x0=-70, x1=70, depth=26., step=1.2, seed=0., roug
     n = int((x1 - x0) / step) + 1
     bm = bmesh.new()
     top, bot = [], []
+    seed = seed + rng.uniform(0., 500.)          # dáng đồi xa khác nhau giữa các truyện / các lần ghé
+    height = height * rng.uniform(.7, 1.45)
+    y = y + rng.uniform(-3., 6.)
     for i in range(n):
         x = x0 + i * step
         h = ridge_h(x, height, seed, rough)
@@ -928,16 +941,27 @@ def war_env(k, tod, rng):
         ridge(40, 11, rng, haze_mat('42623B', haze_far, 0.29), seed=7., trees=haze_mat('1D3322', haze_far, .20), kind='pine', tsize=(0.46, 0.95))
     elif k == 'battlefield':
         terrain(rng, grass, flat=3.4, amp=1.1, crater=7 if modern else 2, seed=5.)
-        if modern:
-            barbed_wire(-14, 14, 3.4, rng, bark_dark, None)
-            for x in (-5.2, -1.0, 3.6):   # nhím chống tăng
+        if modern:      # vị trí hàng rào, nhím thép, cột khói, đám cháy đổi theo từng truyện / lần ghé
+            wy = rng.uniform(3.2, 5.2)
+            barbed_wire(-14, 14, wy, rng, bark_dark, None)
+            nh = rng.randint(2, 5)
+            hx = sorted(rng.uniform(-9, 9) for _ in range(nh))
+            for x in hx:   # nhím chống tăng: ba thanh thép góc chữ L hàn chéo
+                hy = wy + rng.uniform(.9, 2.4)
+                yaw = rng.uniform(0, 6.28)
+                hz = .42 + globals().get('GZ', lambda x_, y_: 0.)(x, hy)
                 for a in (0, 60, 120):
-                    o = box(x, 4.6, .42, .1, .1, 1.1, '4B4743')
-                    paint(o, metal)
-                    o.rotation_euler = (math.radians(35 if a == 0 else 90 - a // 2), math.radians(a - 60 if a else 35), math.radians(a))
-            smoke_col(-7.5, 12, rng, 9, 1.4)
-            smoke_col(6.2, 15, rng, 10, 1.6)
-            fire(-7.5, 11.0, 0, 1.6, 28., 700.)
+                    rot = (math.radians(35 if a == 0 else 90 - a // 2), math.radians(a - 60 if a else 35), math.radians(a) + yaw)
+                    for w_, d_, ox, oy in ((.11, .012, 0., -.05), (.012, .11, -.05, 0.)):
+                        o = box(x, hy, hz, w_, d_, 1.15, '4B4743')
+                        paint(o, metal)
+                        o.rotation_euler = rot
+                        o.location = Vector((x, hy, hz)) + Euler(rot).to_matrix() @ Vector((ox, oy, 0))
+            for _ in range(rng.randint(1, 3)):
+                smoke_col(rng.uniform(-11, 11), rng.uniform(10, 18), rng, rng.uniform(8, 12), rng.uniform(1.2, 1.8))
+            if rng.random() < .8:
+                fx_, fy_ = rng.uniform(-10, 10), rng.uniform(9, 15)
+                fire(fx_, fy_, 0, rng.uniform(1.2, 1.9), 28., 700.)
         else:
             # chiến trường cổ/trung đại: cờ hiệu cắm đất, khiên rơi, mũi tên cắm, đống lửa tàn
             for x, c, sd in ((-6.8, ca, 'a'), (6.4, cb, 'b')):
