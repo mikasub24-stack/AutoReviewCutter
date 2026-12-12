@@ -3117,7 +3117,8 @@ def _pick_pool(k, era, fight, rng, var):
     return pool[(var + rng.randrange(len(pool))) % len(pool)]
 
 
-_BY_BATTLE = {'infantry': 'sc_fight', 'armor': 'sc_tanks', 'shelling': 'sc_shell', 'air': 'sc_airraid', 'march': 'sc_march', 'siege': 'sc_siege'}
+_BY_BATTLE = {'infantry': 'sc_fight', 'armor': 'sc_tanks', 'shelling': 'sc_shell', 'air': 'sc_airraid', 'march': 'sc_march', 'siege': 'sc_siege',
+              'naval': 'sc_shell'}   # trận biển mà nơi quay ở trên bờ: pháo từ tàu bắn vào
 
 
 def _spec_of():

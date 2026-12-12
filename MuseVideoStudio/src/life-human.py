@@ -564,6 +564,38 @@ def _tint_node(mat, tint, boots=False):
     n.inputs['Color2'].default_value = (*lin, 1)
 
 
+_CLOTH_AVG = {}
+
+
+def _norm_cloth(nt, n):
+    """Vân vải gốc của bộ áo có khi rất sẫm (com-lê xanh đen): nhân với màu quân phục sẽ thành khối đen.
+    Chuẩn hoá độ sáng trung bình của vân về khoảng giữa trước khi nhân màu, để giữ nếp vải mà vẫn đúng màu áo."""
+    try:
+        img = next((x.image for x in nt.nodes if x.type == 'TEX_IMAGE' and x.image and 'diffuse' in x.image.name.lower()), None)
+        lk = next((l for l in nt.links if l.to_node == n and l.to_socket.name == 'Color1'), None)
+        if img is None or lk is None:
+            return
+        if img.name not in _CLOTH_AVG:
+            import numpy as _np
+            px = _np.empty(len(img.pixels), dtype=_np.float32)
+            img.pixels.foreach_get(px)
+            px = px.reshape(-1, 4)[::37]
+            a = px[:, 3] > .5
+            v = px[a, :3] if a.any() else px[:, :3]
+            _CLOTH_AVG[img.name] = float((v * _np.array([.2126, .7152, .0722], dtype=_np.float32)).sum(1).mean())
+        avg = _CLOTH_AVG[img.name]
+        gain = max(1., min(5., .85 / max(avg, .02)))   # vân trung bình ~1 -> màu áo chính là màu quân phục
+        if gain <= 1.05:
+            return
+        sc = nt.nodes.new('ShaderNodeVectorMath')
+        sc.operation = 'SCALE'
+        sc.inputs['Scale'].default_value = gain
+        nt.links.new(lk.from_socket, sc.inputs[0])
+        nt.links.new(sc.outputs['Vector'], n.inputs['Color1'])
+    except Exception as _e:
+        print('CLOTH_NORM_SKIP', _e, flush=True)
+
+
 def _tint_suit(mat, top, pants, dirt=0.):
     nt = mat.node_tree
     n = nt.nodes.get('MUSE_TINT')
@@ -585,6 +617,7 @@ def _tint_suit(mat, top, pants, dirt=0.):
     for l in list(nt.links):
         if l.to_node == n and l.to_socket.name == 'Color2':
             nt.links.remove(l)
+    _norm_cloth(nt, n)
     out = mx.outputs['Color']
     if dirt > .02:                  # bùn bụi bám: nhiều ở ống quần / gấu áo, loang theo nhiễu, mỗi người một mức
         nz = nt.nodes.new('ShaderNodeTexNoise')
@@ -704,7 +737,13 @@ class HumanActor:
             _top = c0 if _r < .40 else c2 if _r < .66 else _mixh(c0, 'D2D0C0', .34) if _r < .88 else _mixh(c0, '1E1E1E', .30)
             _pn = c1 if g_rng.random() < .55 else _mixh(c1, 'D2D0C0', .22) if g_rng.random() < .6 else _mixh(c0, c1, .5)
             top, pants = jitter(_top, g_rng, .24), jitter(_pn, g_rng, .22)
-            self.dirt = g_rng.uniform(.05, .95)
+
+            def _lift(h, lo):           # vải nhân với vân ảnh vốn đã sẫm: màu quá tối thành khối đen dưới trời râm -> nâng lên tối thiểu
+                y = (.299 * int(h[0:2], 16) + .587 * int(h[2:4], 16) + .114 * int(h[4:6], 16)) / 255
+                return _mixh(h, 'C8C6B6', min(.7, (lo - y) / max(.05, .78 - y))) if y < lo else h
+            hero = not str(data.get('id', '')).startswith('crowd')
+            top, pants = _lift(top, .40 if hero else .33), _lift(pants, .36 if hero else .30)
+            self.dirt = g_rng.uniform(.05, .95) * (.6 if hero else 1.)
         else:
             top, pants = c0, c1
             self.dirt = 0.
