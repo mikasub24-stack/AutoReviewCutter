@@ -85,7 +85,7 @@ function createLifeFeature({ fs, path, getSettings, getVoice, notify, save, atom
       const history = historyOf(id);
       const automatic = Boolean(meta.autoTopic || !meta.topic);
       if (automatic && !Plan.recipeOf(meta.storyRecipe) && !draft?.outline) {
-        meta.storyRecipe = Plan.selectRecipe({ category: meta.category, history, kind: meta.warSetup?.kind || meta.warKind }).id;
+        meta.storyRecipe = Plan.selectRecipe({ category: meta.category, history, kind: meta.warSetup?.kind || meta.warKind, era: meta.warSetup?.era || meta.era }).id;
         meta.autoTopic = true;
         await save();
       }
@@ -193,7 +193,7 @@ function createLifeFeature({ fs, path, getSettings, getVoice, notify, save, atom
         runId = await freeStoryId(base, { output: getSettings().output, jobs: [], folderOf: lifeFolder, fallback: 'Truyen' });
         const group = Plan.categoryOf(config.category), history = historyOf(runId), war = config.category === 'war';
         const warSetup = war ? Plan.selectWarSetup({ era: config.era, kind: config.warKind, history }) : null;
-        const recipe = config.topic ? null : Plan.selectRecipe({ category: config.category, history, kind: warSetup?.kind });
+        const recipe = config.topic ? null : Plan.selectRecipe({ category: config.category, history, kind: warSetup?.kind, era: warSetup?.era });
         all[runId] = { name: config.topic || (group ? 'Muse tự chọn: ' + group.label : 'Muse tự chọn đề tài'), topic: config.topic, autoTopic: !config.topic, storyRecipe: recipe?.id || '', mode: config.mode, category: config.topic && !war ? '' : config.category, ...(war ? { era: warSetup.era, warKind: warSetup.kind, warSetup } : {}), minutes: config.minutes, narrator: config.narrator, language: 'en', voice, tempo: config.tempo, music: musicOf(config.music), musicVolume: config.musicVolume, workers: config.workers, quality: config.quality, subtitle: config.subtitle, style: config.style, status: 'writing', createdAt: Date.now(), error: '' };
         for (const k of Object.keys(all).slice(0, Math.max(0, Object.keys(all).length - 40))) delete all[k];
       }

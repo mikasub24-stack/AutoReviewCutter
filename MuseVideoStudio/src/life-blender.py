@@ -534,6 +534,7 @@ def war_gear(garment,role,side,era):
         piece(rounded(.17,-.01,.14,.14,.07,.16,'EDE6D8',.018))
         line_detail('Satchel strap',[(-.12,-.12,.46),(0,-.128,.30),(.15,-.05,.20)],.010,'B9B09A',garment)
 
+HAVE_BATTLE=False;BAT_SC=None
 ENV_OK=False
 try:   # bối cảnh «Chiến tranh» chân thực (địa hình, trời HDRI, vật liệu ảnh thật); thiếu tài nguyên thì dùng bối cảnh khối cũ bên dưới
     exec(compile((HERE/'life-env.py').read_text(encoding='utf-8'),'life-env.py','exec'),globals())
@@ -550,6 +551,18 @@ if ENV_OK:
         except Exception as _e:
             print('VEHICLES_OFF',_e,flush=True)
             def vehicle(*a,**k):return None
+        if 'HAVE_VEH' in globals():
+            try:   # bản chi tiết cao của xe tăng, xe tải, máy bay, tàu (ghi đè bản khối); lỗi thì giữ bản khối
+                exec(compile((HERE/'life-vehicles-hd.py').read_text(encoding='utf-8'),'life-vehicles-hd.py','exec'),globals())
+            except Exception as _e:
+                import traceback
+                print('VEHICLES_HD_OFF',_e,traceback.format_exc().splitlines()[-3:],flush=True)
+            try:   # chuyển động và giao chiến ở nền (sóng, tàu chạy, máy bay, bắn nhau, khói lửa, gió); lỗi thì cảnh vẫn dựng như cũ
+                exec(compile((HERE/'life-battle.py').read_text(encoding='utf-8'),'life-battle.py','exec'),globals())
+            except Exception as _e:
+                import traceback
+                print('BATTLE_OFF',_e,traceback.format_exc().splitlines()[-3:],flush=True)
+                HAVE_BATTLE=False
     except Exception as _e:
         print('WORLD_OFF',_e,flush=True)
 HUM_OK=False
@@ -1198,14 +1211,14 @@ class WarFX:
     def update(self,local):
         if self.kind=='gunfire':
             for o,rate,ph in self.items:
-                o.hide_render=not(math.sin(local*rate+ph)>.8 and math.sin(local*.7+ph*2)>-.3)
+                o.hide_render=True if HAVE_BATTLE else not(math.sin(local*rate+ph)>.8 and math.sin(local*.7+ph*2)>-.3)   # có bộ giao chiến: chớp nòng thật do life-battle.py vẽ
         elif self.kind=='shelling':
             for t0,x,y,fire,dust,lamp in self.blasts:
                 a=local-t0
                 fs=(.3+1.7*min(a,.4)/.4)*(1.-max(0.,(a-.4)/.5)) if 0<=a<.9 else 0.
-                fire.hide_render=fs<.05;fire.scale=(fs,fs,fs)
+                fire.hide_render=fs<.05 or HAVE_BATTLE;fire.scale=(fs,fs,fs)
                 ds=(.5+1.9*min(a/1.6,1.))*(1. if a<1.4 else max(0.,(1.8-a)/.4)) if 0<=a<1.8 else 0.
-                dust.hide_render=ds<.05;dust.scale=(ds,ds,ds*.9);dust.location=(x,y,.8+max(0.,a)*1.2)
+                dust.hide_render=ds<.05 or HAVE_BATTLE;dust.scale=(ds,ds,ds*.9);dust.location=(x,y,.8+max(0.,a)*1.2)
                 lamp.data.energy=7000.*math.exp(-a/.12) if 0<=a<.5 else 0.
         elif self.kind=='smoke':
             for o,v,x0 in self.items:
@@ -1369,7 +1382,7 @@ def cam_drift(t,ph,amp=1.):
     return Vector((_n.noise(Vector((t*.45,ph,0.)))*.05*amp,_n.noise(Vector((t*.38,ph+7,1.)))*.035*amp,_n.noise(Vector((t*.52,ph+13,2.)))*.035*amp))
 
 def render_all():
-    global S,FIN
+    global S,FIN,BAT_SC
     VISITS=[];_seen={};_prev=None
     for _sc in T['scenes']:
         _pl=_sc['place']
@@ -1388,6 +1401,7 @@ def render_all():
         p=sc['place']
         global ENV_VISIT
         ENV_VISIT=VISITS[i]   # lần ghé thứ mấy vào nơi này: các cảnh liên tiếp ở cùng một nơi giữ nguyên dáng nơi đó, ghé lại lần sau thì vẽ khác
+        BAT_SC=sc
         set_scene(p,sc['tod'],stable(T['visualSeed'],p,VISITS[i]))
         if p in OUT:
             world_col={'morning':(.69,.79,.86),'day':(.48,.69,.82),'evening':(.70,.48,.37),'night':(.06,.10,.20)}[sc['tod']]
@@ -1397,7 +1411,7 @@ def render_all():
                 haze={'morning':(.93,.82,.70),'day':(.70,.83,.93),'evening':(.98,.62,.40),'night':(.16,.20,.34)}[sc['tod']]
                 if ENV_OK and p in WAR_OUT:
                     try:
-                        env_sky(sc['tod'],overcast=bool(T.get('overcast')) or (wk in ('rain','snow','fog') and sc['tod']!='night'))
+                        env_sky(sc['tod'],overcast=bool(T.get('overcast')) or (wk in ('rain','snow','fog') and sc['tod']!='night') or bool(HAVE_BATTLE and BAT.get('overcast') and sc['tod']!='night'))
                         if wk=='fog':
                             _hz=bpy.data.objects.get('Haze')
                             for _n in (_hz.data.materials[0].node_tree.nodes if _hz and _hz.data.materials else []):
@@ -1450,6 +1464,7 @@ def render_all():
             points={o.id:o.update(local,pr,T.get('thumbDur',dur),slots,other,sc.get('env'),sc) for o in a}
             animate_drop(action_props,points,pr,dur)
             if fx:fx.update(local)
+            if HAVE_BATTLE:battle_update(local)
             sh=next((q for q in reversed(plan) if q['p']/100<=pr),plan[0]);mode=sh['type']
             actor=next((o for o in a if o.id==sh.get('focus')),a[0] if a else None)
             if actor:
@@ -1501,7 +1516,7 @@ def render_all():
             else:
                 cam.location=(x+side,y-dist,za+max(.09,dist*.105));tz=za
             if FIN:   # may cam tay nhe (nhieu tron), rung khi phao no, goc thap cho can gan o cac canh le
-                shk=fx.shake(local) if fx else 0.
+                shk=(fx.shake(local) if fx else 0.)+(battle_shake(local) if HAVE_BATTLE else 0.)
                 dv=cam_drift(global_t,dr['ph'] if DIRECT else 3.)
                 cam.location=(cam.location.x+dv.x+shk*math.sin(global_t*61),cam.location.y+dv.y*.5,cam.location.z+dv.z+shk*.8*math.sin(global_t*47))
                 if mode in ('medium','close') and i%2 and not DIRECT:cam.location.z=max(.28,za*.55);tz=za+.12
@@ -1512,6 +1527,9 @@ def render_all():
                 tz=pov_cam[1]
                 aim(cam,(tz.x,tz.y,tz.z))
             else:aim(cam,(x,y-.07,tz))
+            if HAVE_BATTLE and FIN and not pov_cam:
+                _rl=battle_roll(global_t)
+                if _rl:cam.rotation_euler.rotate_axis('Z',_rl)
             dt.lens=lens;dt.clip_start=.05
             if FIN:
                 if povv:dt.dof.use_dof=False

@@ -18,7 +18,7 @@ const { decodeDataUrl,saveImageBuffer,sniffImage } = require('./image-save.cjs')
 const {captureElectronDownload,validateVideo}=require('./download-capture.cjs');
 const {triggerDownload}=require('./download-trigger.cjs');
 const {loadStartupState}=require('./startup-state.cjs');
-const {createLicense,deviceCode}=require('./license.cjs');
+const {createLicense,deviceCode,LIFE_MESSAGE}=require('./license.cjs');
 const {payment}=require('./payment.cjs');
 const {createVoiceService}=require('./story-voice.cjs');
 const macSupport=require('./mac-support.cjs');
@@ -1590,10 +1590,10 @@ app.whenReady().then(async () => {
   // Blender replaces the video renderer only in this tab. Map and other modes are unchanged.
   const lifeRuntime = createBlenderRuntime({ root:path.join(app.getPath('userData'),'blender-runtime'), configured:()=>settings.lifeBlender });
   const blenderFrames=createBlenderFrames(()=>settings,{resolveBlender:lifeRuntime.executable});
-  lifeService=createLifeService({getSettings:()=>settings,voice:voiceService,ensureAllowed:async()=>{await licenseManager.requireLongTerm();await lifeRuntime.executable();},notify,renderFrames:blenderFrames});
-  lifeWriter=createLifeWriter({dom,openMuse,getMuse:index=>browsers.get(index),getSettings:()=>settings,delay,notify,isBusy:()=>accountOperationBusy()||resettingAccounts.size>0,leaseAccount:owner=>leaseMuseAccount(owner),ensureAllowed:()=>licenseManager.requireLongTerm()});
+  lifeService=createLifeService({getSettings:()=>settings,voice:voiceService,ensureAllowed:async()=>{await licenseManager.requireLifetime(LIFE_MESSAGE);await lifeRuntime.executable();},notify,renderFrames:blenderFrames});
+  lifeWriter=createLifeWriter({dom,openMuse,getMuse:index=>browsers.get(index),getSettings:()=>settings,delay,notify,isBusy:()=>accountOperationBusy()||resettingAccounts.size>0,leaseAccount:owner=>leaseMuseAccount(owner),ensureAllowed:()=>licenseManager.requireLifetime(LIFE_MESSAGE)});
   lifeFeature=createLifeFeature({fs,path,getSettings:()=>settings,getVoice:()=>voiceService,notify,save,atomic,freeStoryId,trashSaved,dialog,shell,getMain:()=>main,ui,downloads:()=>app.getPath('downloads'),writer:lifeWriter,service:lifeService,checkBlender:lifeRuntime.prepare,renderStill:blenderFrames,
-    guard:async()=>{if(merging||packaging)throw Error(ui('Chờ xử lý đầu ra xong trước khi làm video truyện.','Wait for the output step to finish before making a story video.'));if(mapState.busy||mapWriter?.busy||mapService?.busy)throw Error(ui('Đang làm video bản đồ, chờ xong hoặc bấm Dừng.','A map video is in progress. Wait for it to finish or press Stop.'));await licenseManager.requireLongTerm();if(queue.active||starting)throw Error(ui('Hàng đợi đang chạy. Dừng hàng đợi trước khi làm video truyện.','The queue is running. Stop the queue before making a story video.'));},
+    guard:async()=>{if(merging||packaging)throw Error(ui('Chờ xử lý đầu ra xong trước khi làm video truyện.','Wait for the output step to finish before making a story video.'));if(mapState.busy||mapWriter?.busy||mapService?.busy)throw Error(ui('Đang làm video bản đồ, chờ xong hoặc bấm Dừng.','A map video is in progress. Wait for it to finish or press Stop.'));await licenseManager.requireLifetime(LIFE_MESSAGE);if(queue.active||starting)throw Error(ui('Hàng đợi đang chạy. Dừng hàng đợi trước khi làm video truyện.','The queue is running. Stop the queue before making a story video.'));},
     checkFfmpeg:()=>checkTools(settings.ffmpeg).catch(()=>{throw Error(ui('Tab «Truyện đời thường» cần FFmpeg để dựng video. Chọn file ffmpeg (cùng thư mục với ffprobe) ở «Kết nối & cài đặt».','The story tab needs FFmpeg to build videos. Choose the ffmpeg file (same folder as ffprobe) in “Connection & settings”.'));})});
   lifeFeature.recover();
   await recoverPairStories().catch(()=>{});

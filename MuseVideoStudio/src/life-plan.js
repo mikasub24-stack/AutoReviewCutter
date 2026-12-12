@@ -211,8 +211,18 @@
     ['wb_ambush', 'Cuộc phục kích không nổ súng', 'war', 'jungle trench battlefield', 'dấu hiệu nhỏ', 'Một nhóm phát hiện sắp bị phục kích nhờ MỘT dấu hiệu nhỏ (chim bay, bụi, mùi khói, đồ vật đặt sai chỗ). Cả tập là chuỗi suy luận bằng quan sát, mỗi cảnh thêm một manh mối. Kết thúc bằng một lựa chọn không bắn, và hệ quả của việc đó.'],
     ['wb_bridge', 'Cây cầu và đồng hồ', 'war', 'battlefield warroom jungle', 'đồng hồ kỹ thuật', 'Một đội kỹ sư có đúng N phút để làm một việc với cây cầu (giữ hoặc phá, ghi rõ vì sao). Thao tác kỹ thuật cụ thể là trung tâm: từng bước, từng sự cố nhỏ. Kết: kết quả thực tế của cây cầu cho thấy ai đã được cứu hoặc điều gì được giữ lại.'],
     ['wb_signal', 'Tín hiệu qua thung lũng', 'war', 'battlefield fortress warroom', 'thông tin truyền đi', 'Thông tin phải đi qua thung lũng bằng cờ, đèn, trống hoặc điện đài, và mỗi lần truyền có thể sai. Mỗi cảnh là một lần tín hiệu bị hiểu sai hoặc bị chặn. Kết: tín hiệu cuối đến nơi theo cách bất ngờ nhưng đã được chuẩn bị từ đầu tập.'],
-    ['wb_retreat', 'Rút lui trong tuyết', 'war', 'battlefield warcamp jungle', 'hành quân và kỷ luật', 'Đơn vị rút lui khó khăn: tốc độ bị kéo chậm bởi một người hoặc một thứ phải mang. Mỗi cảnh là một lần dừng và một quyết định về kỷ luật hoặc lòng tin. Kết: điều họ mang theo đến đích khác với điều họ bắt đầu mang.']
-  ].map(([id, label, groups, places, rhythm, direction]) => Object.freeze({ id, label, groups: groups.split(' '), places: places.split(' '), rhythm, direction, kind: id.startsWith('wb_') ? 'battle' : 'human' }));
+    ['wb_retreat', 'Rút lui trong tuyết', 'war', 'battlefield warcamp jungle', 'hành quân và kỷ luật', 'Đơn vị rút lui khó khăn: tốc độ bị kéo chậm bởi một người hoặc một thứ phải mang. Mỗi cảnh là một lần dừng và một quyết định về kỷ luật hoặc lòng tin. Kết: điều họ mang theo đến đích khác với điều họ bắt đầu mang.'],
+    // ---- nơi mới: biển, trời, sân bay, làng, núi, bãi đổ bộ, sa mạc, tuyết, sông (cột 7 = thời kỳ được phép, bỏ trống = mọi thời kỳ)
+    ['wb_convoy', 'Đoàn tàu qua đêm', 'war', 'sea landing', 'đếm theo hải lý và theo giờ gác', 'Một đoàn tàu (tàu chiến, tàu chở hàng) phải qua vùng biển nguy hiểm trước bình minh. Mỗi cảnh là một ca gác: thợ máy, người báo hiệu, pháo thủ, người gác radar / đài quan sát. Có một tàu chậm kéo cả đoàn; chọn bỏ lại hay chờ. Dùng cảnh biển, không bắn lung tung: mỗi loạt đạn đều có lý do.', 'ww2 vietnam'],
+    ['wb_voyage', 'Chuyến vượt biển của hạm đội nhỏ', 'war', 'sea landing river', 'ngày – đêm – bão', 'Một hạm đội thuyền buồm / thuyền chèo (không có súng) vượt biển hoặc sông lớn để đến bờ bên kia. Gió, nước ngọt, người chèo kiệt sức và một con thuyền hỏng quyết định kết quả; cảnh giao tranh là cung tên, đá ném và thuyền va nhau, không có đạn nổ.', 'ancient fiction'],
+    ['wb_airlift', 'Chuyến bay cuối trong ngày', 'war', 'airfield sky', 'từ chuẩn bị đến hạ cánh', 'Một phi hành đoàn (hoặc phi công trực thăng) có một nhiệm vụ cụ thể (chở thuốc, thả lương thực, đón người bị thương). Cảnh sân bay: thợ máy, đài chỉ huy, nạp nhiên liệu; cảnh trời: mây, pháo phòng không, đồng đội; cảnh cuối: hạ cánh với một thứ đã thay đổi.', 'ww2 vietnam'],
+    ['wb_landing', 'Bãi đổ bộ lúc bình minh', 'war', 'landing sea battlefield', 'đếm ngược theo đợt sóng', 'Ba đợt đổ bộ nối nhau từ tàu lên bờ: chờ trên xuồng, chạy qua mép nước, tìm chỗ ẩn sau vật cản. Chỉ tả hành động và cảm giác của một tiểu đội (có tên), không tả thương vong cụ thể; sau cùng là một công việc nhỏ khi bãi đã giữ được.', 'ww2 vietnam'],
+    ['wb_snow', 'Hành quân qua đèo tuyết', 'war', 'snow mountain', 'quãng đường và sức chịu đựng', 'Một đơn vị đi qua đèo tuyết với một thứ phải mang (đạn, thuốc, người ốm). Mỗi cảnh là một chặng nghỉ: lửa, giày ướt, chia thức ăn, ai kéo xe trượt; quyết định bỏ hay giữ một thứ nặng là cú chuyển chính.', 'ancient ww2 fiction'],
+    ['wb_desert', 'Đoàn xe qua sa mạc', 'war', 'desert battlefield', 'nước và quãng đường', 'Một đoàn xe (hoặc đoàn lạc đà) phải đi qua vùng khô với số nước cụ thể. Mỗi cảnh là một lần dừng: bão cát, xe hỏng, giếng cạn; kẻ thù chỉ là bóng ở chân trời, điều đáng sợ là khát.'],
+    ['wh_hamlet', 'Ngôi làng chưa bị đánh', 'war', 'hamlet home market', 'một ngày trước khi đơn vị tới', 'Làng còn nguyên: một ngày cuối cùng yên ổn (gặt, chợ, đám cưới nhỏ, sửa mái nhà) khi tin đơn vị sắp đi qua. Người làng quyết định chia sẻ gì và giữ lại gì. Kết bằng một việc nhỏ người làng làm cho người lính, không có hình ảnh bạo lực.'],
+    ['wh_mountain', 'Người dẫn đường trên đèo', 'war', 'mountain snow river', 'ba ngã rẽ', 'Một người dẫn đường địa phương (thợ săn, người chăn dê, cô giáo vùng cao) đưa một nhóm qua núi, gặp ba ngã rẽ, mỗi ngã một lựa chọn với cái giá khác nhau. Người dẫn đường biết điều mà bản đồ không ghi.'],
+    ['wh_ferry', 'Bến đò hai bờ', 'war', 'river hamlet', 'chuyến đò đầu và cuối ngày', 'Người lái đò chở người của cả hai phía, mỗi chuyến một hành khách và một việc cần. Chuyện kể bằng những chuyến đò nối nhau, kết bằng chuyến đò chở thứ không ai ngờ.']
+  ].map(([id, label, groups, places, rhythm, direction, eras = '']) => Object.freeze({ id, label, groups: groups.split(' '), places: places.split(' '), rhythm, direction, eras: eras ? eras.split(' ') : [], kind: id.startsWith('wb_') ? 'battle' : 'human' }));
   STORY_DECK.push(...WAR_DECK);
   const WAR_KINDS = ['human', 'battle'];
   const pickAvoiding = (list, recent, rand) => {
@@ -250,10 +260,11 @@
       })).sort((a,b) => b.createdAt - a.createdAt).slice(0, 36);
   }
 
-  function selectRecipe({ category = '', history = [], kind = '' } = {}) {
+  function selectRecipe({ category = '', history = [], kind = '', era = '' } = {}) {
     const war = category === 'war';
     let pool = STORY_DECK.filter(r => r.groups.includes('war') === war && (!categoryOf(category) || r.groups.includes(category)));
     if (war && WAR_KINDS.includes(kind)) pool = pool.filter(r => r.kind === kind);
+    if (war && WAR_ERAS[era]) { const ok = pool.filter(r => !r.eras || !r.eras.length || r.eras.includes(era)); if (ok.length) pool = ok; }   // công thức có giới hạn thời kỳ (máy bay, tàu hơi nước...) chỉ rơi vào đúng thời kỳ
     const last = r => { const i = history.findIndex(h => h.id === r.id); return i < 0 ? Infinity : i; };
     const visualCost = r => {
       const recent = history.slice(0, 3);

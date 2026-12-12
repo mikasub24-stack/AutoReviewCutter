@@ -53,14 +53,14 @@ test('Blender được chép đủ ba tệp Python và nhận đường dẫn t�
   const timeline = { W: 160, H: 90, total: 1, fps: 1, scenes: [{ t0: 0, t1: 1, place: 'trench', tod: 'day', actors: [] }], visualSeed: 1 };
   await make({ timeline, fps: 1, dir, onFrame: async () => ({}), onInfo() {} }).catch(() => {});
   assert.ok(seen.files, 'Blender không được chạy');
-  for (const f of ['life-blender.py', 'life-env.py', 'life-human.py', 'life-gear.py', 'life-world.py', 'life-vehicles.py']) assert.ok(seen.files.includes(f), `thiếu ${f}`);
+  for (const f of ['life-blender.py', 'life-env.py', 'life-human.py', 'life-gear.py', 'life-world.py', 'life-vehicles.py', 'life-vehicles-hd.py', 'life-battle.py']) assert.ok(seen.files.includes(f), `thiếu ${f}`);
   assert.ok(seen.T.assets && fs.existsSync(path.join(seen.T.assets, 'humans', 'clips.json')), 'đường dẫn tài nguyên sai');
   await fsp.rm(dir, { recursive: true, force: true });
 });
 
 test('mã Python của bộ nền, người và góc máy đọc được cú pháp', () => {
   const { spawnSync } = require('node:child_process');
-  for (const f of ['life-blender.py', 'life-env.py', 'life-human.py', 'life-gear.py', 'life-world.py', 'life-vehicles.py']) {
+  for (const f of ['life-blender.py', 'life-env.py', 'life-human.py', 'life-gear.py', 'life-world.py', 'life-vehicles.py', 'life-vehicles-hd.py', 'life-battle.py']) {
     const r = spawnSync('python3', ['-c', `import ast,sys;ast.parse(open(sys.argv[1],encoding='utf-8').read())`, path.join(root, 'src', f)]);
     assert.equal(r.status, 0, `${f}: ${r.stderr}`);
   }

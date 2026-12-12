@@ -1,0 +1,2355 @@
+"""Chuyển động và giao chiến ở nền các cảnh chiến tranh ngoài trời (sóng nước, tàu chạy, máy bay lượn, bắn nhau, nổ, khói, bụi, gió lay cây).
+
+Nạp sau life-vehicles.py, dùng chung không gian tên (MB, wmat, vehicle, water_mat, S, T, ERA, side_col, _rgb...).
+- Mọi thứ động đều là vật dựng sẵn lúc dựng cảnh, rồi battle_update(local, gt, dur) đặt lại vị trí / độ trong / độ ẩn theo thời gian (không dùng mô phỏng nặng).
+- Khói, bụi, lửa là các khối cầu mờ dùng chung vài vật liệu; độ trong và màu lấy từ màu của vật (Object Info) nên mỗi khối không cần vật liệu riêng.
+- Mọi hàm thời gian là hàm giải tích của t (có thể t < 0) nên khói bám vệt đường đi của tàu / xe / máy bay.
+"""
+import math, random, os
+import numpy as np
+import bpy, bmesh
+from mathutils import Vector, Matrix, Euler
+
+HAVE_BATTLE = True
+BAT = {}
+_BM = {}          # vật liệu / mesh dùng chung trong một cảnh
+VEHS = []         # phương tiện dựng trong cảnh này (để biến thành vật chuyển động)
+
+
+def _bat_init():
+    BAT.clear()
+    BAT.update(items=[], sway=[], flags=[], waters=[], wmaps=[], booms=[], lamp=None, wind=Vector((1.3, .45, 0.)), gust=1.,
+               dur=8., roll=None, tod='day', era='ww2', place='', scen='', region=None, wk='', cam_roll=0., sc=None)
+    _BM.clear()
+    VEHS.clear()
+
+
+_bat_init()
+_env_reset_b = env_reset
+
+
+def env_reset():
+    _env_reset_b()
+    _bat_init()
+
+
+# ------------------------------------------------------------------------------------------------ tiện ích
+def _ss(a, b, x):
+    if b == a:
+        return 1. if x >= b else 0.
+    t = min(1., max(0., (x - a) / (b - a)))
+    return t * t * (3. - 2. * t)
+
+
+def _hz(*a):
+    """Số giả ngẫu nhiên xác định trong [0,1) từ các số vào (để khói / tia lửa không giật khi dựng lại khung hình)."""
+    h = 0.
+    for i, v in enumerate(a):
+        h += (v + 1.7 * i + 3.1) * (12.9898 + 7.233 * i)
+    return (math.sin(h) * 43758.5453) % 1.0
+
+
+def _lerp(a, b, t):
+    return a + (b - a) * t
+
+
+def _mix3(a, b, t):
+    return (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t)
+
+
+def _cache(key, fn):
+    if key not in _BM:
+        _BM[key] = fn()
+    return _BM[key]
+
+
+def _heading(d):
+    """Góc yaw để mũi (+Y) hướng theo vectơ d."""
+    return math.atan2(-d[0], d[1])
+
+
+def _dirv(yaw):
+    return Vector((-math.sin(yaw), math.cos(yaw), 0.))
+
+
+# ------------------------------------------------------------------------------------------------ vật liệu động
+_PK = {            # loại: (tỉ lệ nhiễu, màu tối, màu sáng, hệ số độ trong, phát sáng)
+    'smoke': (2.4, '25221F', '8A857F', .46, 0),
+    'dust': (2.8, '8A7556', 'C9B592', .42, 0),
+    'dirt': (3.2, '3A2B1E', '7C603F', .85, 0),
+    'fire': (3.4, 'FF6A12', 'FFD060', .8, 1),
+    'spray': (3.0, 'A9BCC5', 'F6FAFB', .5, 0),
+    'cloud': (1.4, 'AEB8C4', 'FFFFFF', .5, 0),
+    'mud': (3.6, '2E2217', '5E4630', .9, 0),
+}
+
+
+def _pmat(kind):
+    def mk():
+        sc, dk, lt, ag, em = _PK[kind]
+        m = bpy.data.materials.new('bp_' + kind)
+        m.use_nodes = True
+        nt = m.node_tree
+        b = nt.nodes['Principled BSDF']
+        N, L = nt.nodes.new, nt.links.new
+        oi, tc = N('ShaderNodeObjectInfo'), N('ShaderNodeTexCoord')
+        nz = N('ShaderNodeTexNoise')
+        nz.inputs['Scale'].default_value = sc
+        nz.inputs['Detail'].default_value = 7.
+        nz.inputs['Roughness'].default_value = .62
+        nz.inputs['Distortion'].default_value = .6
+        L(tc.outputs['Object'], nz.inputs['Vector'])
+        lw = N('ShaderNodeLayerWeight')
+        lw.inputs['Blend'].default_value = .5
+        inv = N('ShaderNodeMath')
+        inv.operation = 'SUBTRACT'
+        inv.inputs[0].default_value = 1.
+        L(lw.outputs['Facing'], inv.inputs[1])
+        pw = N('ShaderNodeMath')
+        pw.operation = 'POWER'
+        pw.inputs[1].default_value = 2.4
+        L(inv.outputs[0], pw.inputs[0])
+        rp = N('ShaderNodeValToRGB')
+        rp.color_ramp.elements[0].position = .36
+        rp.color_ramp.elements[1].position = .66
+        L(nz.outputs['Fac'], rp.inputs['Fac'])
+        bw = N('ShaderNodeRGBToBW')
+        L(rp.outputs['Color'], bw.inputs['Color'])
+        mu = N('ShaderNodeMath')
+        mu.operation = 'MULTIPLY'
+        L(pw.outputs[0], mu.inputs[0])
+        L(bw.outputs[0], mu.inputs[1])
+        g2 = N('ShaderNodeMath')
+        g2.operation = 'MULTIPLY'
+        g2.inputs[1].default_value = ag
+        L(mu.outputs[0], g2.inputs[0])
+        al = N('ShaderNodeMath')
+        al.operation = 'MULTIPLY'
+        L(g2.outputs[0], al.inputs[0])
+        L(oi.outputs['Alpha'], al.inputs[1])
+        L(al.outputs[0], b.inputs['Alpha'])
+        cr = N('ShaderNodeValToRGB')
+        cr.color_ramp.elements[0].color = _rgb(dk)
+        cr.color_ramp.elements[1].color = _rgb(lt)
+        L(nz.outputs['Fac'], cr.inputs['Fac'])
+        mx = N('ShaderNodeMixRGB')
+        mx.blend_type = 'MULTIPLY'
+        mx.inputs['Fac'].default_value = 1.
+        L(cr.outputs['Color'], mx.inputs['Color1'])
+        L(oi.outputs['Color'], mx.inputs['Color2'])
+        if em:
+            b.inputs['Base Color'].default_value = (0, 0, 0, 1)
+            L(mx.outputs['Color'], b.inputs['Emission Color'])
+            b.inputs['Emission Strength'].default_value = 7.
+        else:
+            L(mx.outputs['Color'], b.inputs['Base Color'])
+        b.inputs['Roughness'].default_value = 1.
+        try:
+            m.surface_render_method = 'BLENDED'
+        except Exception:
+            pass
+        return m
+    return _cache(('pm', kind), mk)
+
+
+def _emat(name, strength):
+    """Vật liệu phát sáng đơn giản; màu lấy từ màu của vật."""
+    def mk():
+        m = bpy.data.materials.new('be_' + name)
+        m.use_nodes = True
+        nt = m.node_tree
+        b = nt.nodes['Principled BSDF']
+        oi = nt.nodes.new('ShaderNodeObjectInfo')
+        b.inputs['Base Color'].default_value = (0, 0, 0, 1)
+        nt.links.new(oi.outputs['Color'], b.inputs['Emission Color'])
+        b.inputs['Emission Strength'].default_value = strength
+        lw = nt.nodes.new('ShaderNodeLayerWeight')       # rìa mờ dần: chớp sáng là quầng sáng mềm, không phải khối đặc
+        lw.inputs['Blend'].default_value = .5
+        inv = nt.nodes.new('ShaderNodeMath')
+        inv.operation = 'SUBTRACT'
+        inv.inputs[0].default_value = 1.
+        nt.links.new(lw.outputs['Facing'], inv.inputs[1])
+        pw = nt.nodes.new('ShaderNodeMath')
+        pw.operation = 'POWER'
+        pw.inputs[1].default_value = 2.6
+        nt.links.new(inv.outputs[0], pw.inputs[0])
+        nt.links.new(pw.outputs[0], b.inputs['Alpha'])
+        try:
+            m.surface_render_method = 'BLENDED'
+        except Exception:
+            pass
+        return m
+    return _cache(('em', name), mk)
+
+
+def _ico(kind, sub=2):
+    def mk():
+        bm = bmesh.new()
+        bmesh.ops.create_icosphere(bm, subdivisions=sub, radius=1.)
+        me = bpy.data.meshes.new('pf_' + kind)
+        bm.to_mesh(me)
+        bm.free()
+        for p in me.polygons:
+            p.use_smooth = True
+        me.materials.append(_pmat(kind) if kind in _PK else _emat(kind, 4.2 if kind == 'flash' else 12.))
+        return me
+    return _cache(('mesh', kind), mk)
+
+
+def _puff(kind, rng=None):
+    r = rng or random
+    o = bpy.data.objects.new('Puff', _ico(kind))
+    S.collection.objects.link(o)
+    o.visible_shadow = False
+    o.hide_render = True
+    o.color = (1, 1, 1, 0)
+    o.rotation_euler = (r.uniform(0, 6.28), r.uniform(0, 6.28), r.uniform(0, 6.28))
+    o['sq'] = (r.uniform(.85, 1.2), r.uniform(.85, 1.2), r.uniform(.7, 1.0))
+    return o
+
+
+def _put(o, pos, r, a, tint=(1., 1., 1.)):
+    if a < .012 or r <= 0.:
+        o.hide_render = True
+        return
+    sq = o['sq']
+    o.hide_render = False
+    o.location = pos
+    o.scale = (r * sq[0], r * sq[1], r * sq[2])
+    o.color = (tint[0], tint[1], tint[2], min(1., a))
+
+
+def _flashobj():
+    o = bpy.data.objects.new('Flash', _ico('flash', 3))
+    S.collection.objects.link(o)
+    o.visible_shadow = False
+    o.hide_render = True
+    o.color = (1., .78, .38, 1.)
+    return o
+
+
+def _tracer_mesh():
+    def mk():
+        bm = bmesh.new()
+        bmesh.ops.create_cone(bm, cap_ends=True, segments=8, radius1=.026, radius2=.026, depth=1.)
+        bmesh.ops.rotate(bm, verts=bm.verts, matrix=Matrix.Rotation(math.pi / 2, 3, 'X'))
+        me = bpy.data.meshes.new('tracer')
+        bm.to_mesh(me)
+        bm.free()
+        for p_ in me.polygons:
+            p_.use_smooth = True
+        me.materials.append(_emat('tracer', 16.))
+        return me
+    return _cache(('mesh', 'tracer'), mk)
+
+
+def _tracerobj():
+    o = bpy.data.objects.new('Tracer', _tracer_mesh())
+    S.collection.objects.link(o)
+    o.visible_shadow = False
+    o.hide_render = True
+    o.color = (1., .72, .30, 1.)
+    return o
+
+
+def _add(it):
+    BAT['items'].append(it)
+    return it
+
+
+# ------------------------------------------------------------------------------------------------ cột khói / lửa / bụi bám nguồn chuyển động
+class Plume:
+    """Chuỗi khối mờ sinh ra tại nguồn src(t) rồi trôi theo gió, nở dần và nhạt dần. Nguồn chuyển động thì vệt kéo dài phía sau."""
+
+    def __init__(s, rng, kind, src, n=14, life=5., r0=.5, r1=2.6, rise=1.6, wind=None, density=.8, tint=(1., 1., 1.), t_on=-1e9, t_off=1e9, spread=.4, fire=False, fade_in=.10):
+        s.rng, s.kind, s.src, s.n, s.life = rng, kind, src, n, life
+        s.r0, s.r1, s.rise, s.density, s.tint = r0, r1, rise, density, tint
+        s.t_on, s.t_off, s.spread, s.fire, s.fade_in = t_on, t_off, spread, fire, fade_in
+        s.wind = wind if wind is not None else BAT['wind']
+        s.p = [_puff(kind, rng) for _ in range(n)]
+        s.tag = rng.random() * 50.
+        _add(s)
+
+    def update(s, t):
+        W = s.wind
+        for i, o in enumerate(s.p):
+            ph = t / s.life + i / s.n
+            cyc = math.floor(ph)
+            age = ph - cyc
+            tb = t - age * s.life
+            if tb < s.t_on or tb > s.t_off:
+                o.hide_render = True
+                continue
+            b = s.src(tb)
+            j = (_hz(i, cyc, s.tag) - .5, _hz(i + 9, cyc, s.tag) - .5, _hz(i + 5, cyc, s.tag) - .5)
+            a_ = age * s.life
+            wob = math.sin(t * .8 + i * 1.7 + s.tag) * age * s.spread * 2.2          # cột khói uốn lượn, không thẳng như ống
+            wob2 = math.cos(t * .65 + i * 2.3 + s.tag) * age * s.spread * 1.6
+            pos = (b[0] + W[0] * a_ * (.5 + age) + j[0] * s.spread * (1 + 4 * age) + wob, b[1] + W[1] * a_ * (.5 + age) + j[1] * s.spread * (1 + 4 * age) + wob2, b[2] + s.rise * a_ + j[2] * s.spread * .5)
+            r = _lerp(s.r0, s.r1, age ** .65)
+            a = s.density * _ss(0., s.fade_in, age) * (1. - age) ** 1.25
+            tint = _mix3((1., .95, .6), (.55, .12, .03), min(1., age * 1.4)) if s.fire else s.tint
+            _put(o, pos, r, a, tint)
+
+
+def still(p):
+    return lambda t: p
+
+
+# ------------------------------------------------------------------------------------------------ nổ / chớp / tia
+class Boom:
+    """Một vụ nổ (loại: dirt đất bắn tung, fire quả cầu lửa, air nổ cao (cao xạ), water cột nước, small nhỏ). Tất cả là hàm của t - t0."""
+
+    def __init__(s, rng, kind, pos, t0, size=1.0, smoke=True):
+        s.rng, s.kind, s.pos, s.t0, s.size = rng, kind, Vector(pos), t0, size
+        s.parts = []
+        S_ = size
+        rp = lambda a, b: rng.uniform(a, b)
+        s.flash = _flashobj()
+        s.fr = {'dirt': 2.2, 'fire': 4.0, 'air': 2.6, 'water': 1.2, 'small': 1.1}.get(kind, 2.) * S_
+        if kind in ('dirt', 'fire', 'small'):
+            for i in range(4 if kind != 'small' else 2):        # quả cầu lửa
+                s.parts.append(('fire', _puff('fire', rng), rp(0, .08), rp(.5, .8), (rp(-1, 1) * s.fr * .3, rp(-1, 1) * s.fr * .3, rp(.2, 1.) * s.fr * .5), (rp(-1, 1) * .8, rp(-1, 1) * .8, rp(2., 5.) * S_), .4 * S_, s.fr * rp(.7, 1.1), .95))
+            for i in range(7 if kind != 'small' else 3):        # cột đất bắn lên
+                v = (rp(-4., 4.) * S_, rp(-4., 4.) * S_, rp(7., 17.) * S_)
+                s.parts.append(('dirt', _puff('dirt' if kind != 'fire' else 'smoke', rng), rp(0, .15), rp(1.4, 2.4), (rp(-1, 1) * .6 * S_, rp(-1, 1) * .6 * S_, .2), v, .35 * S_, rp(1.3, 2.3) * S_, .9))
+            for i in range(3):                                   # bụi sóng xung kích
+                a = rp(0, 6.28)
+                s.parts.append(('dust', _puff('dust', rng), rp(0, .1), rp(1.2, 1.8), (0, 0, .5), (math.cos(a) * rp(5., 9.) * S_, math.sin(a) * rp(5., 9.) * S_, rp(.4, 1.2)), .6 * S_, rp(1.6, 2.6) * S_, .7))
+        elif kind == 'air':
+            for i in range(3):
+                s.parts.append(('smoke', _puff('smoke', rng), rp(0, .06), rp(5., 8.), (rp(-1, 1), rp(-1, 1), rp(-1, 1)), (rp(-.5, .5), rp(-.5, .5), rp(-.2, .4)), .5 * S_, rp(2.2, 3.6) * S_, .85))
+            s.parts.append(('fire', _puff('fire', rng), 0., .35, (0, 0, 0), (0, 0, 0), .4 * S_, 1.8 * S_, .9))
+        elif kind == 'water':
+            for i in range(9):
+                u = i / 8.
+                s.parts.append(('spray', _puff('spray', rng), rp(0, .15) + u * .12, rp(1.6, 2.6), (rp(-1, 1) * .5 * S_, rp(-1, 1) * .5 * S_, .3), (rp(-1.5, 1.5) * S_, rp(-1.5, 1.5) * S_, rp(8., 16.) * S_ * (.6 + .4 * u)), .5 * S_, rp(1.1, 2.0) * S_, .85))
+        if smoke and kind in ('dirt', 'fire'):
+            for i in range(5):
+                s.parts.append(('smoke', _puff('smoke', rng), .35 + i * .22, rp(5.5, 8.), (rp(-1, 1), rp(-1, 1), 1. + i * .4), (BAT['wind'][0] * .6, BAT['wind'][1] * .6, rp(1., 2.2)), .9 * S_, rp(2.6, 4.4) * S_, .55))
+        s.end = max(p[2] + p[3] for p in s.parts) if s.parts else 1.
+        BAT['booms'].append(s)
+        _add(s)
+
+    def shake(s, t):
+        a = t - s.t0
+        if a < 0 or a > 1.:
+            return 0.
+        return .1 * min(1., s.size) * math.exp(-a / .25) / (1. + s.pos.length / 35.)
+
+    def glow(s, t):
+        a = t - s.t0
+        return math.exp(-a / .12) / (1. + s.pos.length / 30.) if 0 <= a < .6 else 0.
+
+    def update(s, t):
+        a = t - s.t0
+        if a < 0 or a > s.end:
+            for _, o, *_r in s.parts:
+                o.hide_render = True
+            s.flash.hide_render = True
+            return
+        fs = s.fr * .75 * (.5 + 1.1 * min(a, .12) / .12) * (1. - _ss(.12, .34, a)) if a < .34 else 0.
+        if fs > .05:
+            s.flash.hide_render = False
+            s.flash.location = s.pos + Vector((0, 0, s.fr * .35))
+            s.flash.scale = (fs, fs, fs)
+        else:
+            s.flash.hide_render = True
+        for kind, o, dl, du, p0, v, r0, r1, al in s.parts:
+            u = (a - dl) / du
+            if u < 0 or u > 1.:
+                o.hide_render = True
+                continue
+            tt = a - dl
+            g = 9. if kind in ('dirt', 'spray') else .6
+            pos = (s.pos[0] + p0[0] + v[0] * tt, s.pos[1] + p0[1] + v[1] * tt, s.pos[2] + p0[2] + v[2] * tt - .5 * g * tt * tt * (.5 if kind == 'dirt' else 1.))
+            if pos[2] < s.pos[2] - .2 and kind in ('dirt', 'spray'):
+                pos = (pos[0], pos[1], s.pos[2] - .2)
+            r = _lerp(r0, r1, u ** .6)
+            av = al * _ss(0., .12, u) * (1. - u) ** (1.5 if kind != 'fire' else 1.0)
+            tint = _mix3((1., .9, .55), (.5, .08, .02), min(1., u * 1.5)) if kind == 'fire' else (1., 1., 1.)
+            _put(o, pos, r, av, tint)
+
+
+class Tracer:
+    """Đạn vạch sáng bay thẳng từ a đến b, mỗi viên bắt đầu ở thời điểm t0 (danh sách)."""
+
+    def __init__(s, shots, speed=95., length=4., color=(1., .66, .25), arc=0.):
+        s.shots, s.speed, s.length, s.arc = shots, speed, length, arc
+        s.objs = [(_tracerobj(), i) for i in range(len(shots))]
+        for o, _ in s.objs:
+            o.color = (*color, 1.)
+        _add(s)
+
+    def update(s, t):
+        for o, i in s.objs:
+            t0, a, b = s.shots[i]
+            d = Vector(b) - Vector(a)
+            L = d.length
+            if L < .1:
+                o.hide_render = True
+                continue
+            dur = L / s.speed
+            u = (t - t0) / dur
+            if u < 0 or u > 1.:
+                o.hide_render = True
+                continue
+            dn = d / L
+            p = Vector(a) + d * u
+            if s.arc:
+                p.z += s.arc * 4 * u * (1 - u) * L / 100.
+            o.hide_render = False
+            o.location = p
+            o.rotation_euler = dn.to_track_quat('Y', 'Z').to_euler()
+            o.scale = (1., s.length, 1.)
+
+
+class Muzzle:
+    """Chớp nòng: nhiều nguồn, mỗi nguồn có lịch bắn (danh sách thời điểm), vị trí lấy từ hàm pos(t)."""
+
+    def __init__(s, shooters, size=.55):
+        s.sh = shooters         # [(pos_fn, [times], dur)]
+        s.size = size
+        s.objs = [_flashobj() for _ in shooters]
+        _add(s)
+
+    def update(s, t):
+        for o, (pf, times, dur) in zip(s.objs, s.sh):
+            on = False
+            for t0 in times:
+                if 0 <= t - t0 < dur:
+                    on = True
+                    break
+            if on:
+                o.hide_render = False
+                o.location = pf(t)
+                k = s.size * (.7 + .5 * _hz(round(t * 60.), id(o) % 97))
+                o.scale = (k, k, k)
+            else:
+                o.hide_render = True
+
+
+class Mover:
+    """Vật chuyển động: fn(t) -> (vị trí, yaw, pitch, roll)."""
+
+    def __init__(s, obj, fn, t_end=None):
+        s.o, s.fn, s.t_end = obj, fn, t_end
+        _add(s)
+
+    def update(s, t):
+        if s.t_end is not None and t > s.t_end:
+            s.o.hide_render = True
+            return
+        p, yaw, pit, rol = s.fn(t)
+        s.o.location = p
+        s.o.rotation_euler = (Matrix.Rotation(yaw, 3, 'Z') @ Matrix.Rotation(pit, 3, 'X') @ Matrix.Rotation(rol, 3, 'Y')).to_euler()
+
+
+def straight(p0, yaw, speed, bob=0., rol=0., pit=0., ph=0., z_amp=0., turn=0.):
+    """Đường đi thẳng (có thể uốn nhẹ) theo hướng yaw, tốc độ speed; bob = nhấp nhô, rol/pit = lắc."""
+    p0 = Vector(p0)
+
+    def fn(t):
+        y_ = yaw + turn * t
+        d = _dirv(y_)
+        z = p0.z + z_amp * math.sin(.8 * t + ph)
+        p = Vector((p0.x + d.x * speed * t, p0.y + d.y * speed * t, z))
+        return p, y_, pit * math.sin(.9 * t + ph * 1.3) + bob, rol * math.sin(.62 * t + ph)
+    return fn
+
+
+def _veh_muzzle(o):
+    """Điểm mũi nòng (đỉnh xa nhất theo +Y) của một phương tiện, tọa độ cục bộ."""
+    vs = [v.co for v in o.data.vertices]
+    ymax = max(v.y for v in vs)
+    tip = [v for v in vs if v.y > ymax - .08]
+    return Vector((sum(v.x for v in tip) / len(tip), ymax, sum(v.z for v in tip) / len(tip)))
+
+
+def _world_of(o_fn, local):
+    """Hàm vị trí thế giới của điểm cục bộ gắn với vật chuyển động theo fn."""
+    def f(t):
+        p, yaw, pit, rol = o_fn(t)
+        M = Matrix.Translation(p) @ (Matrix.Rotation(yaw, 4, 'Z') @ Matrix.Rotation(pit, 4, 'X') @ Matrix.Rotation(rol, 4, 'Y'))
+        return M @ Vector(local)
+    return f
+
+
+# ------------------------------------------------------------------------------------------------ vải cờ, gió lay cây cỏ
+class Sway:
+    def __init__(s, objs, amp=.012, f=.35):
+        s.items = [(o, o.rotation_euler.x, o.rotation_euler.y, _hz(o.location.x, o.location.y) * 6.28) for o in objs]
+        s.amp, s.f = amp, f
+        _add(s)
+
+    def update(s, t):
+        gu = BAT['gust']
+        wx, wy = BAT['wind'][0], BAT['wind'][1]
+        for o, rx, ry, ph in s.items:
+            g = 1. + .5 * math.sin(t * .4 + ph * .3)
+            w = s.amp * gu * g
+            a = math.sin(t * s.f * 6.28 + ph) * w + w * .9
+            b = math.sin(t * s.f * 6.28 * 1.37 + ph * 1.9) * w * .5
+            o.rotation_euler.x = rx + (-wy * a * .35 + b) * 1.0
+            o.rotation_euler.y = ry + (wx * a * .35 - b * .5)
+
+
+class FlagWave:
+    def __init__(s, obj):
+        s.o = obj
+        n = len(obj.data.vertices)
+        co = np.empty(n * 3, dtype=np.float32)
+        obj.data.vertices.foreach_get('co', co)
+        s.co0 = co.reshape(-1, 3).copy()
+        x = s.co0[:, 0]
+        w = max(1e-3, float(x.max() - x.min()))
+        s.u = (x - x.min()) / w
+        s.w = w
+        s.ph = _hz(obj.location.x, obj.location.y) * 6.28
+        _add(s)
+
+    def update(s, t):
+        k = BAT['gust'] * (.7 + .3 * math.sin(t * .5 + s.ph))
+        amp = s.w * .09 * k
+        co = s.co0.copy()
+        wv = np.sin(s.u * 6.1 - t * 6.2 + s.ph) * s.u ** .7 * amp + np.sin(s.u * 11.3 - t * 9.1) * s.u * amp * .25
+        co[:, 1] += wv.astype(np.float32)
+        co[:, 2] += (np.sin(s.u * 5. - t * 5. + s.ph) * s.u * amp * .35).astype(np.float32)
+        s.o.data.vertices.foreach_set('co', co.reshape(-1))
+        s.o.data.update()
+
+
+def _collect_sway():
+    """Sau khi dựng cảnh: gom cây / bụi / dừa / tre để lay theo gió, cờ để bay."""
+    trees, shrubs, flags = [], [], []
+    for o in S.collection.objects:
+        if o.type != 'MESH':
+            continue
+        nm = o.name
+        if nm.startswith('Flag.cloth'):
+            flags.append(o)
+        elif nm.startswith(('Trunk', 'Foliage')):
+            trees.append(o)
+        elif nm.startswith(('Bush', 'Palm', 'Bamboo', 'Fern', 'Shrub', 'Reed')):
+            shrubs.append(o)
+    if trees:
+        Sway(trees, amp=.010, f=.30)
+    if shrubs:
+        Sway(shrubs, amp=.020, f=.55)
+    for f in flags[:24]:
+        FlagWave(f)
+
+
+# ================================================================================================ NƯỚC CHUYỂN ĐỘNG + VÙNG BIỂN
+SEA_REGIONS = {
+    # tên: màu sâu, màu nông, độ nhám, biên độ sóng (m), bước sóng nền (m), ngưỡng bọt, bầu trời u ám?, sóng ngắn?
+    'ocean':    dict(deep='0B3350', shallow='2C7388', rough=.05, amp=.55, wl=46., foam=.60, over=False, chop=.7, label='đại dương'),
+    'atlantic': dict(deep='1F3038', shallow='4C6870', rough=.07, amp=.95, wl=70., foam=.48, over=True, chop=1.0, label='Đại Tây Dương xám'),
+    'tropical': dict(deep='0A5E7C', shallow='38C2C0', rough=.04, amp=.30, wl=30., foam=.72, over=False, chop=.5, label='biển nhiệt đới'),
+    'arctic':   dict(deep='15262F', shallow='3F5A66', rough=.06, amp=.50, wl=52., foam=.62, over=True, chop=.6, label='biển Bắc cực'),
+    'storm':    dict(deep='0A1A22', shallow='2E464F', rough=.09, amp=1.5, wl=80., foam=.34, over=True, chop=1.3, label='biển bão'),
+    'harbor':   dict(deep='243B40', shallow='4C6A68', rough=.07, amp=.20, wl=24., foam=.80, over=False, chop=.5, label='cảng'),
+    'delta':    dict(deep='4A3F2C', shallow='7A6641', rough=.10, amp=.12, wl=14., foam=.9, over=False, chop=.3, label='sông / cửa sông'),
+    'med':      dict(deep='0A4A78', shallow='2FA0B8', rough=.04, amp=.40, wl=36., foam=.68, over=False, chop=.6, label='Địa Trung Hải'),
+    'fjord':    dict(deep='1A2C33', shallow='486068', rough=.06, amp=.30, wl=26., foam=.74, over=True, chop=.5, label='vịnh Bắc Âu'),
+}
+
+
+def pick_region(rng, era, var, place='sea'):
+    if place == 'river':
+        return 'delta'
+    if era == 'vietnam':
+        return ('delta', 'tropical', 'ocean')[var % 3] if place == 'sea' else 'tropical'
+    if era == 'ww2':
+        return ('atlantic', 'ocean', 'arctic', 'storm', 'harbor', 'tropical')[(var + rng.randrange(6)) % 6]
+    if era == 'ancient':
+        return ('med', 'fjord', 'ocean', 'storm')[(var + rng.randrange(4)) % 4]
+    return ('ocean', 'tropical', 'storm', 'fjord')[(var + rng.randrange(4)) % 4]
+
+
+def _axis(a, b, c0, c1, step, grow=.10, maxstep=70.):
+    """Tọa độ lưới: đều bước ở [c0,c1], thưa dần ra hai phía đến a và b."""
+    pts = []
+    v = c0
+    st = step
+    while v > a:
+        v -= st
+        pts.append(v)
+        st = min(st * (1 + grow), maxstep)
+    pts = pts[::-1]
+    n = int(math.ceil((c1 - c0) / step))
+    pts += [c0 + i * (c1 - c0) / n for i in range(n + 1)]
+    v = c1
+    st = step
+    while v < b:
+        v += st
+        pts.append(v)
+        st = min(st * (1 + grow), maxstep)
+    return np.array(pts, dtype=np.float32)
+
+
+def _water_mat_dyn(R, z0, amp_total):
+    """Vật liệu nước: màu sâu/nông theo nhiễu, bọt trắng ở đỉnh sóng (theo độ cao thật của lưới), gợn nhỏ trượt theo thời gian."""
+    def mk():
+        m = bpy.data.materials.new('water_dyn')
+        m.use_nodes = True
+        nt = m.node_tree
+        N, L = nt.nodes.new, nt.links.new
+        b = nt.nodes['Principled BSDF']
+        for k in ('Specular IOR Level', 'Specular'):
+            if k in b.inputs:
+                b.inputs[k].default_value = .75
+        g = N('ShaderNodeNewGeometry')
+        mp = N('ShaderNodeMapping')
+        mp.inputs['Scale'].default_value = (1., 3.0, 1.)
+        L(g.outputs['Position'], mp.inputs['Vector'])
+        BAT['wmaps'].append(mp)
+        n1 = N('ShaderNodeTexNoise')
+        n1.inputs['Scale'].default_value = .06
+        n1.inputs['Detail'].default_value = 4.
+        L(mp.outputs['Vector'], n1.inputs['Vector'])
+        ramp = N('ShaderNodeValToRGB')
+        ramp.color_ramp.elements[0].color = _rgb(R['deep'])
+        ramp.color_ramp.elements[1].color = _rgb(R['shallow'])
+        L(n1.outputs['Fac'], ramp.inputs['Fac'])
+        # độ cao -> bọt
+        sep = N('ShaderNodeSeparateXYZ')
+        L(g.outputs['Position'], sep.inputs['Vector'])
+        h = N('ShaderNodeMath')
+        h.operation = 'SUBTRACT'
+        h.inputs[1].default_value = z0
+        L(sep.outputs['Z'], h.inputs[0])
+        hd = N('ShaderNodeMath')
+        hd.operation = 'DIVIDE'
+        hd.inputs[1].default_value = max(.05, amp_total)
+        L(h.outputs[0], hd.inputs[0])
+        n2 = N('ShaderNodeTexNoise')
+        n2.inputs['Scale'].default_value = 1.2
+        n2.inputs['Detail'].default_value = 6.
+        mp2 = N('ShaderNodeMapping')
+        mp2.inputs['Scale'].default_value = (1., 1.6, 1.)
+        L(g.outputs['Position'], mp2.inputs['Vector'])
+        BAT['wmaps'].append(mp2)
+        L(mp2.outputs['Vector'], n2.inputs['Vector'])
+        ad = N('ShaderNodeMath')
+        ad.operation = 'MULTIPLY_ADD'
+        ad.inputs[1].default_value = .55
+        ad.inputs[2].default_value = -.27
+        L(n2.outputs['Fac'], ad.inputs[0])
+        sm = N('ShaderNodeMath')
+        L(hd.outputs[0], sm.inputs[0])
+        L(ad.outputs[0], sm.inputs[1])
+        fr = N('ShaderNodeValToRGB')
+        fr.color_ramp.elements[0].position = R['foam']
+        fr.color_ramp.elements[1].position = min(.98, R['foam'] + .22)
+        L(sm.outputs[0], fr.inputs['Fac'])
+        mx = N('ShaderNodeMixRGB')
+        mx.inputs['Color2'].default_value = (.92, .95, .96, 1)
+        L(fr.outputs['Color'], mx.inputs['Fac'])
+        L(ramp.outputs['Color'], mx.inputs['Color1'])
+        L(mx.outputs['Color'], b.inputs['Base Color'])
+        rr = N('ShaderNodeMath')
+        rr.operation = 'MULTIPLY_ADD'
+        rr.inputs[1].default_value = .55
+        rr.inputs[2].default_value = R['rough']
+        L(fr.outputs['Color'], rr.inputs[0]) if False else None
+        L(fr.outputs['Color'], rr.inputs[0])
+        L(rr.outputs[0], b.inputs['Roughness'])
+        # gợn nhỏ
+        bp = N('ShaderNodeBump')
+        bp.inputs['Strength'].default_value = .45
+        bp.inputs['Distance'].default_value = .30
+        n3 = N('ShaderNodeTexNoise')
+        n3.inputs['Scale'].default_value = 3.2
+        n3.inputs['Detail'].default_value = 6.
+        mp3 = N('ShaderNodeMapping')
+        mp3.inputs['Scale'].default_value = (1., 1.8, 1.)
+        L(g.outputs['Position'], mp3.inputs['Vector'])
+        BAT['wmaps'].append(mp3)
+        L(mp3.outputs['Vector'], n3.inputs['Vector'])
+        L(n3.outputs['Fac'], bp.inputs['Height'])
+        L(bp.outputs['Normal'], b.inputs['Normal'])
+        return m
+    return mk()
+
+
+class AnimWater:
+    def __init__(s, R, z0, x0, x1, y0, y1, step, amp_scale, rng, near=(-34, 34, -26, 90), flow=0.):
+        s.R, s.z0 = R, z0
+        xs = _axis(x0, x1, near[0], near[1], step)
+        ys = _axis(y0, y1, near[2], near[3], step, grow=.12, maxstep=90.)
+        s.nx, s.ny = len(xs), len(ys)
+        X, Y = np.meshgrid(xs, ys)
+        s.X, s.Y = X.astype(np.float32).ravel(), Y.astype(np.float32).ravel()
+        sx = np.abs(np.diff(xs, prepend=xs[0] - step))
+        sy = np.abs(np.diff(ys, prepend=ys[0] - step))
+        s.loc = np.maximum(np.repeat(sy, s.nx), np.tile(sx, s.ny)).astype(np.float32)      # bước lưới tại điểm (để tắt sóng ngắn ở xa)
+        amp = R['amp'] * amp_scale
+        s.waves = []
+        base_wl = R['wl']
+        ang0 = rng.uniform(-.5, .5) + 1.5708
+        for i, (fa, fw, fp) in enumerate(((1., 1., .0), (.6, .55, .8), (.38, .31, 1.7), (.22, .17, 2.9), (.12, .09, 4.1), (.07, .05, 5.0))):
+            a = ang0 + rng.uniform(-.7, .7) * (i > 0)
+            wl = base_wl * fw
+            k = 2 * math.pi / wl
+            s.waves.append((math.cos(a) * k, math.sin(a) * k, amp * fa * .55, math.sqrt(9.81 * k) * (1. if flow == 0 else .5), fp + rng.uniform(0, 6.28), wl))
+        s.amp_total = sum(w[2] for w in s.waves)
+        bm = bmesh.new()
+        nx, ny = s.nx, s.ny
+        me = bpy.data.meshes.new('Water')
+        verts = np.stack([s.X, s.Y, np.full_like(s.X, z0)], 1)
+        idx = np.arange(nx * ny).reshape(ny, nx)
+        faces = np.stack([idx[:-1, :-1].ravel(), idx[:-1, 1:].ravel(), idx[1:, 1:].ravel(), idx[1:, :-1].ravel()], 1)
+        me.vertices.add(nx * ny)
+        me.vertices.foreach_set('co', verts.ravel())
+        me.loops.add(len(faces) * 4)
+        me.polygons.add(len(faces))
+        me.polygons.foreach_set('loop_start', np.arange(0, len(faces) * 4, 4, dtype=np.int32))
+        me.polygons.foreach_set('loop_total', np.full(len(faces), 4, dtype=np.int32))
+        me.loops.foreach_set('vertex_index', faces.ravel().astype(np.int32))
+        me.update()
+        me.validate()
+        for p in me.polygons:
+            p.use_smooth = True
+        s.mat = _water_mat_dyn(R, z0, s.amp_total)
+        me.materials.append(s.mat)
+        o = bpy.data.objects.new('Water', me)
+        S.collection.objects.link(o)
+        o.visible_shadow = False
+        s.o = o
+        s.flow = flow
+        BAT['waters'].append(s)
+        _add(s)
+        s.update(0.)
+
+    def height(s, x, y, t):
+        z = 0.
+        for kx, ky, A, w, ph, wl in s.waves:
+            z += A * math.sin(kx * x + ky * y - w * t + ph)
+        return s.z0 + z
+
+    def update(s, t):
+        z = np.full_like(s.X, s.z0)
+        for kx, ky, A, w, ph, wl in s.waves:
+            mask = np.clip(wl / (3.2 * s.loc) - .5, 0., 1.)
+            z += (A * mask * np.sin(kx * s.X + ky * s.Y - w * t + ph)).astype(np.float32)
+        co = np.empty((s.X.size, 3), dtype=np.float32)
+        co[:, 0], co[:, 1], co[:, 2] = s.X, s.Y, z
+        s.o.data.vertices.foreach_set('co', co.ravel())
+        s.o.data.update()
+        for i, mp in enumerate(BAT['wmaps']):
+            mp.inputs['Location'].default_value = (t * (.35 + .1 * i) * (1 if i % 2 == 0 else -1), t * (.9 + .3 * i) * (1 if s.flow == 0 else s.flow), 0.)
+
+
+_water_old = water
+
+
+def water(rng, z=-.05, x0=-120, x1=120, y0=-20, y1=300, mat=None, amp=.0, step=2.5, seed=0., **kw):
+    """Nước có sóng chuyển động. Nếu là cảnh biển, dùng vùng biển đã chọn; sông / hồ dùng sóng nhỏ."""
+    R = BAT.get('region')
+    if R is None:
+        R = dict(SEA_REGIONS['delta'], deep='1F4150', shallow='4E7A82', amp=max(.05, amp * .7), wl=9., foam=.93)
+    far = max(abs(x0), abs(x1), abs(y1))
+    st = 1.0 if R['amp'] > .25 else 1.4
+    return AnimWater(R, z, min(x0, -700.) if far > 200 else x0, max(x1, 700.) if far > 200 else x1, y0, max(y1, 1400.) if far > 200 else y1, st, 1., rng, flow=.0).o
+
+
+# ------------------------------------------------------------------------------------------------ vệt nước sau tàu, sóng mũi
+def _wake_mat():
+    def mk():
+        m = bpy.data.materials.new('wake')
+        m.use_nodes = True
+        nt = m.node_tree
+        N, L = nt.nodes.new, nt.links.new
+        b = nt.nodes['Principled BSDF']
+        b.inputs['Base Color'].default_value = (.93, .96, .97, 1)
+        b.inputs['Roughness'].default_value = .85
+        uv = N('ShaderNodeTexCoord')
+        sp = N('ShaderNodeSeparateXYZ')
+        L(uv.outputs['UV'], sp.inputs['Vector'])
+        e = N('ShaderNodeMath')            # mép mềm theo bề ngang: sin(pi u)
+        e.operation = 'MULTIPLY'
+        e.inputs[1].default_value = math.pi
+        L(sp.outputs['X'], e.inputs[0])
+        e2 = N('ShaderNodeMath')
+        e2.operation = 'SINE'
+        L(e.outputs[0], e2.inputs[0])
+        e3 = N('ShaderNodeMath')
+        e3.operation = 'POWER'
+        e3.inputs[1].default_value = .7
+        L(e2.outputs[0], e3.inputs[0])
+        f = N('ShaderNodeMath')            # nhạt dần theo chiều dài
+        f.operation = 'SUBTRACT'
+        f.inputs[0].default_value = 1.
+        L(sp.outputs['Y'], f.inputs[1])
+        f2 = N('ShaderNodeMath')
+        f2.operation = 'POWER'
+        f2.inputs[1].default_value = 1.4
+        L(f.outputs[0], f2.inputs[0])
+        nz = N('ShaderNodeTexNoise')
+        nz.inputs['Scale'].default_value = 9.
+        nz.inputs['Detail'].default_value = 5.
+        mpn = N('ShaderNodeMapping')
+        L(uv.outputs['UV'], mpn.inputs['Vector'])
+        mpn.inputs['Scale'].default_value = (1.6, 4.5, 1.)
+        L(mpn.outputs['Vector'], nz.inputs['Vector'])
+        r = N('ShaderNodeValToRGB')
+        r.color_ramp.elements[0].position = .32
+        r.color_ramp.elements[1].position = .70
+        L(nz.outputs['Fac'], r.inputs['Fac'])
+        bw = N('ShaderNodeRGBToBW')
+        L(r.outputs['Color'], bw.inputs['Color'])
+        m1 = N('ShaderNodeMath')
+        m1.operation = 'MULTIPLY'
+        L(e3.outputs[0], m1.inputs[0])
+        L(f2.outputs[0], m1.inputs[1])
+        m2 = N('ShaderNodeMath')
+        m2.operation = 'MULTIPLY'
+        L(m1.outputs[0], m2.inputs[0])
+        L(bw.outputs[0], m2.inputs[1])
+        m3 = N('ShaderNodeMath')
+        m3.operation = 'MULTIPLY'
+        m3.inputs[1].default_value = 1.25
+        L(m2.outputs[0], m3.inputs[0])
+        L(m3.outputs[0], b.inputs['Alpha'])
+        try:
+            m.surface_render_method = 'BLENDED'
+        except Exception:
+            pass
+        return m
+    return _cache(('mat', 'wake'), mk)
+
+
+def _wake_obj(parent, L, B, z=.2, speed=6.):
+    """Dải bọt sau lái + hai cánh sóng mũi, gắn vào tàu. UV: u ngang 0..1, v dọc 0..1 (0 sát lái)."""
+    bm = bmesh.new()
+    uvl = bm.loops.layers.uv.new('UVMap')
+
+    def quad(p, u0, v0, u1, v1):
+        vs = [bm.verts.new(q) for q in p]
+        f = bm.faces.new(vs)
+        for l, uv in zip(f.loops, ((u0, v0), (u1, v0), (u1, v1), (u0, v1))):
+            l[uvl].uv = uv
+    n = 10
+    ln = L * (3.2 + speed * .25)
+    for j in range(n):
+        y0 = -L / 2 - ln * j / n
+        y1 = -L / 2 - ln * (j + 1) / n
+        w0 = B * .5 + .22 * (L / 2 + abs(y0))
+        w1 = B * .5 + .22 * (L / 2 + abs(y1))
+        f = bm.faces.new([bm.verts.new((-w0, y0, z)), bm.verts.new((w0, y0, z)), bm.verts.new((w1, y1, z)), bm.verts.new((-w1, y1, z))])
+        for l, uv in zip(f.loops, ((0, j / n), (1, j / n), (1, (j + 1) / n), (0, (j + 1) / n))):
+            l[uvl].uv = uv
+    bw = L * .3
+    for sgn in (-1, 1):                     # cánh sóng mũi
+        k = 5
+        for j in range(k):
+            ya, yb = L / 2 - bw * j / k * 1.6, L / 2 - bw * (j + 1) / k * 1.6
+            xa, xb = sgn * (B * .5 + (L / 2 - ya) * .22), sgn * (B * .5 + (L / 2 - yb) * .22)
+            wd = .55 + .22 * j
+            f = bm.faces.new([bm.verts.new((xa, ya, z)), bm.verts.new((xa + sgn * wd, ya - wd * .2, z)), bm.verts.new((xb + sgn * wd, yb - wd * .2, z)), bm.verts.new((xb, yb, z))])
+            for l, uv in zip(f.loops, ((.5, j / k * .2), (1, j / k * .2), (1, (j + 1) / k * .2), (.5, (j + 1) / k * .2))):
+                l[uvl].uv = uv
+    me = bpy.data.meshes.new('wake')
+    bm.to_mesh(me)
+    bm.free()
+    me.materials.append(_wake_mat())
+    o = bpy.data.objects.new('Wake', me)
+    S.collection.objects.link(o)
+    o.parent = parent
+    o.visible_shadow = False
+    return o
+
+
+def _vehicle_dims(o):
+    vs = [v.co for v in o.data.vertices]
+    xs = [v.x for v in vs]
+    ys = [v.y for v in vs]
+    return (max(ys) - min(ys)), (max(xs) - min(xs))
+
+
+GUN_PTS = {'destroyer': [(0, 38.5, 9.4), (0, 18.5, 9.4), (0, -27.5, 9.4)], 'patrol_boat': [(0, 4.4, 1.8)], 'landing_craft': [], 'sampan': [], 'galley': [], 'longship': [], 'cog': []}
+
+
+def add_ship(rng, kind, x, y, heading, speed, z, nation, side_hex=None, fight=1., t_hit=None, wake=True, bob=1., stormy=1.):
+    """Một tàu chạy thẳng (có sóng mũi, vệt nước, nhấp nhô). Có thể bắn (chớp nòng + khói) và bị trúng (cháy)."""
+    kw = {'side_hex': side_hex} if (side_hex and kind in ('galley', 'longship', 'cog')) else {}
+    o = vehicle(kind, x, y, heading, z=z, rng=rng, nation=nation, **kw)
+    L, B = _vehicle_dims(o)
+    ph = rng.uniform(0, 6.28)
+    fn = straight((x, y, z), heading, speed, bob=0., rol=.035 * bob * stormy, pit=.016 * bob * stormy, ph=ph, z_amp=.28 * bob * stormy)
+    Mover(o, fn)
+    if wake and speed > .5:
+        _wake_obj(o, L, B, .2, speed)
+    gp = GUN_PTS.get(kind, [])
+    if gp and fight > .35:
+        shooters = []
+        for gi, g in enumerate(gp):
+            tl = []
+            t = rng.uniform(.2, 2.4)
+            while t < BAT['dur'] + 4:
+                tl.append(t)
+                t += rng.uniform(2.2, 5.5) / fight
+            shooters.append((_world_of(fn, g), tl, .09))
+            for t0 in tl:     # khói đầu nòng + nước tung xung quanh mục tiêu
+                Plume(rng, 'smoke', _world_of(fn, g), n=4, life=3.2, r0=.8, r1=3.6, rise=.7, density=.5, t_on=t0 - .1, t_off=t0 + .2)
+        Muzzle(shooters, size=2.6 if kind == 'destroyer' else .7)
+        BAT.setdefault('ships', []).append((o, fn, kind, L))
+    if t_hit is not None:
+        src = _world_of(fn, (0, L * .12, 5. if kind == 'destroyer' else 1.4))
+        Plume(rng, 'smoke', src, n=18, life=7., r0=1.2, r1=7., rise=3.2, density=.9, t_on=t_hit, spread=1.2)
+        Plume(rng, 'fire', src, n=8, life=1.0, r0=.7, r1=2.4, rise=2.5, density=.95, t_on=t_hit, fire=True, spread=1.)
+        Boom(rng, 'fire', src(t_hit), t_hit, 1.0 if kind == 'destroyer' else .5)
+    elif kind == 'destroyer' and speed > 2:
+        Plume(rng, 'smoke', _world_of(fn, (0, 6., 24.)), n=10, life=6., r0=.8, r1=4., rise=1.2, density=.35)
+    return o, fn
+
+
+def splash_field(rng, targets, t_from, t_to, n, size=1.0, near=40.):
+    """Nước tung do đạn rơi quanh các mục tiêu (danh sách vị trí x,y,z mực nước)."""
+    for i in range(n):
+        tx, ty, tz = targets[rng.randrange(len(targets))]
+        a = rng.uniform(0, 6.28)
+        d = rng.uniform(near * .4, near)
+        Boom(rng, 'water', (tx + math.cos(a) * d, ty + math.sin(a) * d, tz), rng.uniform(t_from, t_to), size * rng.uniform(.8, 1.5), smoke=False)
+
+
+# ================================================================================================ LÍNH Ở NỀN (đi, bắn, nằm, đẩy)
+def _mini_mb(pose, uni, era, side):
+    """Người lính ở xa bằng khối: các tư thế walkA / walkB / aim / kneel / prone. Mũi quay về +Y."""
+    skin = wmat('ms_skin', 'B58C6E', .8)
+    cloth = wmat('ms_u' + uni, uni, .85)
+    dark = wmat('ms_dark', '2B2D27', .8)
+    metal = wmat('ms_steel', '555A58', .55, .6)
+    wood = wmat('ms_wood', '5A4128', .8)
+    mb = MB()
+    anc = era in ('ancient', 'fiction')
+    sw = .10
+    if pose in ('walkA', 'walkB', 'aim'):
+        if pose == 'aim':
+            for sx, dy in ((-1, .08), (1, -.16)):
+                mb.box((sx * .13, dy, .45), (.15, .2, .9), cloth)
+        else:
+            sg = 1 if pose == 'walkA' else -1
+            for sx in (-1, 1):
+                mb.box((sx * .12, sx * sg * .26, .44), (.15, .2, .88), cloth, rot=(sx * sg * -.28, 0, 0))
+        mb.box((0, 0, 1.12), (.46, .26, .56), cloth)
+        mb.box((0, -.16, 1.18), (.34, .1, .38), dark if not anc else wmat('ms_cape', '7A2E24', .9))
+        mb.sph((0, .02, 1.56), .115, m=skin, seg=8)
+        if anc:
+            mb.sph((0, .02, 1.60), .135, m=metal, seg=8, sc=(1, 1, .75))
+        else:
+            mb.sph((0, .02, 1.62), .145, m=dark if era == 'ww2' else cloth, seg=8, sc=(1, 1.05, .62))
+        if pose == 'aim':
+            mb.box((.1, .38, 1.28), (.06, 1.0, .09), dark)
+            mb.box((.1, .22, 1.28), (.09, .26, .07), wood)
+            mb.box((-.2, .24, 1.20), (.1, .5, .12), cloth, rot=(.0, 0, .4))
+            mb.box((.2, .22, 1.22), (.1, .5, .12), cloth, rot=(.0, 0, -.2))
+        else:
+            sg = 1 if pose == 'walkA' else -1
+            for sx in (-1, 1):
+                mb.box((sx * .27, -sx * sg * .1, 1.08), (.11, .17, .5), cloth, rot=(sx * sg * .35, 0, 0))
+            if anc:
+                mb.cyl((.30, 0, .3), (.30, 0, 2.2), .022, m=wood, seg=5)
+                mb.cyl((-.30, .15, .92), (-.30, .15, 1.0), .26, m=wmat('ms_shield', '8A2E26', .8), seg=10)
+            else:
+                mb.box((-.22, -.14, 1.1), (.05, .8, .09), dark, rot=(0, 0, .0))
+    elif pose == 'kneel':
+        mb.box((.12, .18, .22), (.15, .5, .17), cloth)                 # đùi trước
+        mb.box((.12, .42, .24), (.15, .14, .5), cloth)
+        mb.box((-.12, -.15, .12), (.15, .5, .2), cloth)
+        mb.box((0, -.02, .9), (.46, .28, .56), cloth)
+        mb.sph((0, .06, 1.34), .115, m=skin, seg=8)
+        mb.sph((0, .06, 1.40), .145, m=dark if not anc else metal, seg=8, sc=(1, 1.05, .62))
+        mb.box((.1, .46, 1.07), (.06, 1.0, .09), dark)
+        mb.box((-.2, .25, 1.0), (.1, .5, .12), cloth)
+        mb.box((.2, .25, 1.0), (.1, .5, .12), cloth)
+    else:       # prone
+        mb.box((0, -.5, .13), (.3, .8, .18), cloth)
+        mb.box((0, .1, .2), (.46, .55, .26), cloth)
+        mb.sph((0, .5, .24), .115, m=skin, seg=8)
+        mb.sph((0, .5, .30), .145, m=dark if not anc else metal, seg=8, sc=(1, 1.05, .62))
+        mb.box((.12, .78, .2), (.06, 1.0, .08), dark)
+        mb.box((-.2, .6, .17), (.1, .5, .1), cloth)
+        mb.box((.2, .6, .17), (.1, .5, .1), cloth)
+    return mb
+
+
+def _mini_mesh(pose, uni, era, side):
+    def mk():
+        mb = _mini_mb(pose, uni, era, side)
+        o = mb.obj('mini_' + pose, smooth_=False, shadow=True)
+        me = o.data
+        bpy.data.objects.remove(o, do_unlink=True)
+        return me
+    return _cache(('mini', pose, uni, era, side), mk)
+
+
+class Troop:
+    """Một người lính ở nền. Dùng mô hình người thật đã nướng sẵn (đi bộ nhiều khung, nhắm bắn, quỳ); thiếu thì dùng hình khối thay thế.
+    fn(t) -> (vị trí, yaw) với yaw = 0 là nhìn về +Y."""
+
+    def __init__(s, rng, era, side, fn, mode='walk', gait=1.9, fire=None, ph=0., speed=1.4):
+        s.era, s.side, s.fn, s.mode, s.ph = era, side, fn, mode, ph
+        s.fire = fire or []
+        need = ('walk',) if mode == 'walk' else ('aim', 'kneel')
+        bank = _crowd_bank(side, era, rng.randrange(2), need)
+        s.bank = bank
+        if bank:
+            if mode == 'prone':
+                s.mode = 'kneel'
+            s.cps = max(.35, speed / 1.25)
+            s.meshes = bank
+            first = bank['walk'][0] if mode == 'walk' else bank[s.mode if s.mode in ('aim', 'kneel') else 'aim']
+        else:
+            uni = side_col(side, 0)
+            s.gait = gait
+            s.meshes = {p: _mini_mesh(p, uni, era, side) for p in ('walkA', 'walkB', 'aim', 'kneel', 'prone')}
+            first = s.meshes['walkA']
+        s.o = bpy.data.objects.new('Troop', first)
+        S.collection.objects.link(s.o)
+        s.o.visible_shadow = True
+        _add(s)
+
+    def update(s, t):
+        p, yaw = s.fn(t)
+        s.o.location = p
+        if s.bank:
+            s.o.rotation_euler = (0, 0, yaw + math.pi)
+            if s.mode == 'walk':
+                n = len(s.meshes['walk'])
+                s.o.data = s.meshes['walk'][int(((t * s.cps) + s.ph) * n) % n]
+            else:
+                s.o.data = s.meshes['kneel' if s.mode == 'kneel' else 'aim']
+            return
+        s.o.rotation_euler = (0, 0, yaw)
+        if s.mode == 'walk':
+            ph = math.sin((t * s.gait + s.ph) * 3.1416)
+            s.o.data = s.meshes['walkA' if ph > 0 else 'walkB']
+            s.o.location = (p[0], p[1], p[2] + .035 * abs(ph))
+        else:
+            s.o.data = s.meshes[s.mode if s.mode in ('kneel', 'prone') else 'aim']
+
+
+def _gunflash(troop, rng, times, rate=9.):
+    """Chớp nòng cho một lính theo các đợt bắn [(t0,t1)]: nhấp nháy theo nhịp rate lần/giây."""
+    o = _flashobj()
+    o.color = (1., .72, .30, 1.)
+    tag = rng.random() * 40
+
+    class _G:
+        def update(g, t):
+            on = any(a <= t < b for a, b in times) and math.sin((t * rate + tag) * 6.2832) > .25
+            if on:
+                p = troop.o.location
+                y = troop.o.rotation_euler.z
+                d = _dirv(y)
+                z = {'prone': .24, 'kneel': .98 if troop.bank else 1.05}.get(troop.mode, 1.32 if troop.bank else 1.28)
+                o.hide_render = False
+                o.location = (p[0] + d.x * (1.0 if troop.bank else 1.05), p[1] + d.y * (1.0 if troop.bank else 1.05), p[2] + z)
+                k = .20 + .14 * _hz(round(t * 40), tag)
+                o.scale = (k, k, k)
+            else:
+                o.hide_render = True
+    _add(_G())
+
+
+# ================================================================================================ phương tiện đặt ở gốc rồi dời bằng vị trí (để di chuyển được)
+_vehicle_old = vehicle
+
+
+def vehicle(kind, x, y, rot=0., z=0., rng=None, nation='us', wreck=False, tilt=(0, 0), scale=1., **kw):
+    rng = rng or random.Random(int(abs(x * 31 + y * 17)) + 7)
+    o = _vehicle_old(kind, 0., 0., 0., 0., rng, nation, wreck, (0, 0), 1., **kw)
+    o.location = (x, y, z)
+    o.rotation_euler = (tilt[0], tilt[1], rot)
+    o.scale = (scale, scale, scale)
+    o['vkind'] = kind
+    VEHS.append(o)
+    return o
+
+
+# ------------------------------------------------------------------------------------------------ đạn, tên lửa, rơi
+def volley(rng, src, dst, t0, n, gap=.09, speed=110., jit=1.5, lead=True):
+    """Danh sách viên đạn [(t, a, b)] bắn từ src(t) tới dst(t) (có đón đầu)."""
+    shots = []
+    for i in range(n):
+        t = t0 + i * gap
+        a = Vector(src(t))
+        b = Vector(dst(t + (a - Vector(dst(t))).length / speed if lead else t))
+        b += Vector((rng.uniform(-jit, jit), rng.uniform(-jit, jit), rng.uniform(-jit, jit)))
+        shots.append((t, tuple(a), tuple(b)))
+    return shots
+
+
+class Rocket:
+    """Tên lửa / rocket: thân + lửa đuôi + vệt khói trắng, bay theo đường cong p0 -> p1 trong [t0, t0+flight]."""
+
+    def __init__(s, rng, p0, p1, t0, flight, loft=.35, trail=True, body=1.0, boom=None):
+        s.p0, s.p1, s.t0, s.fl, s.loft = Vector(p0), Vector(p1), t0, flight, loft
+        mb = MB()
+        w = wmat('rk_body', 'C9C7BC', .5, .3)
+        mb.cyl((0, -1.6 * body, 0), (0, 1.6 * body, 0), .16 * body, m=w, seg=8)
+        mb.cyl((0, 1.6 * body, 0), (0, 2.3 * body, 0), .16 * body, .02, m=wmat('rk_nose', '3A3B3E', .5, .5), seg=8)
+        s.o = mb.obj('Rocket', shadow=False)
+        s.o.hide_render = True
+        s.fire = _flashobj()
+        s.fire.color = (1., .6, .25, 1.)
+        _add(s)
+        if trail:
+            Plume(rng, 'smoke', s.pos, n=16, life=5., r0=.45 * body, r1=2.0 * body, rise=.5, density=.55, tint=(1.3, 1.3, 1.3), t_on=t0, t_off=t0 + flight, spread=.25)
+        if boom:
+            Boom(rng, boom[0], p1, t0 + flight, boom[1])
+
+    def pos(s, t):
+        u = min(1., max(0., (t - s.t0) / s.fl))
+        p = s.p0.lerp(s.p1, u * u * (3 - 2 * u) if s.loft < 0 else u)
+        d = (s.p1 - s.p0).length
+        p.z += s.loft * d * 4 * u * (1 - u) * .5
+        return p
+
+    def update(s, t):
+        u = (t - s.t0) / s.fl
+        if u < 0 or u > 1.:
+            s.o.hide_render = True
+            s.fire.hide_render = True
+            return
+        p = s.pos(t)
+        q = s.pos(t + .04)
+        d = q - p
+        if d.length < 1e-4:
+            return
+        s.o.hide_render = False
+        s.o.location = p
+        s.o.rotation_euler = d.to_track_quat('Y', 'Z').to_euler()
+        s.fire.hide_render = False
+        s.fire.location = p - d.normalized() * 1.7
+        k = .55 + .2 * _hz(round(t * 50))
+        s.fire.scale = (k, k, k * 1.6)
+
+
+def crash_path(fn, t_hit, gz, spin=2.4):
+    """Sau t_hit vật rơi xoáy xuống mặt đất (z = gz). Trả về (hàm đường đi, thời điểm chạm đất)."""
+    p_h, yaw_h, pit_h, rol_h = fn(t_hit)
+    v = (fn(t_hit + .05)[0] - p_h) / .05
+    g = 7.0
+    dz = p_h.z - gz
+    d_imp = (v.z + math.sqrt(max(0., v.z * v.z + 2 * g * dz))) / g if dz > 0 else .01
+
+    def f(t):
+        if t <= t_hit:
+            return fn(t)
+        d = min(t - t_hit, d_imp)
+        p = Vector((p_h.x + v.x * d * .85, p_h.y + v.y * d * .85, p_h.z + v.z * d - .5 * g * d * d))
+        return p, yaw_h + .25 * d, pit_h - min(1.15, .55 * d), rol_h + spin * d
+    return f, t_hit + d_imp
+
+
+def plane_fn(p0, yaw, speed, t0, rol=.35, pit=.02, ph=0., zamp=.8):
+    """Đường bay thẳng của máy bay, tới tại p0 vào thời điểm t0."""
+    d = _dirv(yaw)
+    ps = Vector(p0) - d * speed * t0
+    return straight(ps, yaw, speed, rol=rol, pit=pit, ph=ph, z_amp=zamp)
+
+
+def smoke_trail(rng, fn, local=(0, -2.2, .6), t_on=0., dark=True, fire=True, density=.9, size=1.0):
+    src = _world_of(fn, local)
+    Plume(rng, 'smoke', src, n=22, life=6.5, r0=.7 * size, r1=4.2 * size, rise=.5, density=density, t_on=t_on, spread=.5 * size)
+    if fire:
+        Plume(rng, 'fire', src, n=8, life=.9, r0=.5 * size, r1=1.8 * size, rise=.3, density=.95, t_on=t_on, fire=True, spread=.4 * size)
+
+
+# ------------------------------------------------------------------------------------------------ chim, mây, súng cao xạ
+def _bird_mesh(pose, big, color='1C1C1E'):
+    def mk():
+        z = {'up': .30, 'mid': .0, 'down': -.26}[pose] * big
+        bm = bmesh.new()
+        v = [bm.verts.new(p) for p in ((0, .25 * big, 0), (-.5 * big, -.1 * big, z), (0, -.12 * big, 0), (.5 * big, -.1 * big, z), (0, -.28 * big, 0))]
+        bm.faces.new((v[0], v[1], v[2]))
+        bm.faces.new((v[0], v[2], v[3]))
+        bm.faces.new((v[2], v[1], v[4])) if False else None
+        me = bpy.data.meshes.new('bird')
+        bm.to_mesh(me)
+        bm.free()
+        me.materials.append(wmat('bird' + color, color, .9))
+        return me
+    return _cache(('bird', pose, big, color), mk)
+
+
+class Flock:
+    def __init__(s, rng, n, center, vel, big=1.6, color='1C1C1E'):
+        s.n, s.c, s.v = n, Vector(center), Vector(vel)
+        s.big = big
+        s.meshes = [_bird_mesh(p, big, color) for p in ('up', 'mid', 'down', 'mid')]
+        s.b = []
+        for i in range(n):
+            o = bpy.data.objects.new('Bird', s.meshes[1])
+            S.collection.objects.link(o)
+            o.visible_shadow = False
+            s.b.append((o, Vector((rng.uniform(-12, 12), rng.uniform(-8, 8), rng.uniform(-3, 3))), rng.uniform(0, 6.28), rng.uniform(.85, 1.15)))
+        s.yaw = _heading(vel)
+        _add(s)
+
+    def update(s, t):
+        for o, off, ph, k in s.b:
+            p = s.c + s.v * t * k + off + Vector((0, 0, 1.2 * math.sin(t * .8 + ph)))
+            o.location = p
+            o.rotation_euler = (0, 0, s.yaw)
+            o.data = s.meshes[int((t * 5.2 + ph) % 4)]
+
+
+def _cloud_mat():
+    """Mây là tấm phẳng nhìn thẳng về máy quay, độ trong lấy từ nhiễu nhiều tầng + vòng tròn mờ dần (không có mép, không có khối)."""
+    def mk():
+        m = bpy.data.materials.new('cloud_sprite')
+        m.use_nodes = True
+        nt = m.node_tree
+        N, L = nt.nodes.new, nt.links.new
+        b = nt.nodes['Principled BSDF']
+        tc, oi = N('ShaderNodeTexCoord'), N('ShaderNodeObjectInfo')
+        sub = N('ShaderNodeVectorMath')
+        sub.operation = 'SUBTRACT'
+        sub.inputs[1].default_value = (.5, .5, 0.)
+        L(tc.outputs['Generated'], sub.inputs[0])
+        ln = N('ShaderNodeVectorMath')
+        ln.operation = 'LENGTH'
+        L(sub.outputs[0], ln.inputs[0])
+        r2 = N('ShaderNodeMath')
+        r2.operation = 'MULTIPLY'
+        r2.inputs[1].default_value = 2.
+        L(ln.outputs['Value'], r2.inputs[0])
+        rin = N('ShaderNodeMath')
+        rin.operation = 'SUBTRACT'
+        rin.inputs[0].default_value = 1.
+        L(r2.outputs[0], rin.inputs[1])
+        fall = N('ShaderNodeMath')
+        fall.operation = 'MULTIPLY'
+        fall.inputs[1].default_value = 3.2
+        fall.use_clamp = True
+        L(rin.outputs[0], fall.inputs[0])
+        rnd = N('ShaderNodeMath')
+        rnd.operation = 'MULTIPLY'
+        rnd.inputs[1].default_value = 40.
+        L(oi.outputs['Random'], rnd.inputs[0])
+        cmb = N('ShaderNodeCombineXYZ')
+        L(rnd.outputs[0], cmb.inputs['X'])
+        mp = N('ShaderNodeMapping')
+        mp.inputs['Scale'].default_value = (1., 1.7, 1.)
+        L(tc.outputs['Generated'], mp.inputs['Vector'])
+        L(cmb.outputs['Vector'], mp.inputs['Location'])
+        nz = N('ShaderNodeTexNoise')
+        nz.inputs['Scale'].default_value = 2.2
+        nz.inputs['Detail'].default_value = 12.
+        nz.inputs['Roughness'].default_value = .66
+        nz.inputs['Distortion'].default_value = .9
+        L(mp.outputs['Vector'], nz.inputs['Vector'])
+        dn = N('ShaderNodeMath')            # mật độ = nhiễu + độ đậm ở giữa - ngưỡng
+        dn.operation = 'MULTIPLY_ADD'
+        dn.inputs[1].default_value = 1.35
+        L(nz.outputs['Fac'], dn.inputs[0])
+        t1 = N('ShaderNodeMath')
+        t1.operation = 'MULTIPLY'
+        t1.inputs[1].default_value = .95
+        L(rin.outputs[0], t1.inputs[0])
+        t2 = N('ShaderNodeMath')
+        t2.operation = 'SUBTRACT'
+        t2.inputs[1].default_value = .78
+        L(t1.outputs[0], t2.inputs[0])
+        L(t2.outputs[0], dn.inputs[2])
+        rp = N('ShaderNodeValToRGB')
+        rp.color_ramp.elements[0].position = .02
+        rp.color_ramp.elements[1].position = .95
+        L(dn.outputs[0], rp.inputs['Fac'])
+        bw = N('ShaderNodeRGBToBW')
+        L(rp.outputs['Color'], bw.inputs['Color'])
+        a1 = N('ShaderNodeMath')
+        a1.operation = 'MULTIPLY'
+        L(bw.outputs[0], a1.inputs[0])
+        L(fall.outputs[0], a1.inputs[1])
+        a2 = N('ShaderNodeMath')
+        a2.operation = 'MULTIPLY'
+        L(a1.outputs[0], a2.inputs[0])
+        L(oi.outputs['Alpha'], a2.inputs[1])
+        a3 = N('ShaderNodeMath')
+        a3.operation = 'MULTIPLY'
+        a3.inputs[1].default_value = .62
+        L(a2.outputs[0], a3.inputs[0])
+        L(a3.outputs[0], b.inputs['Alpha'])
+        sp = N('ShaderNodeSeparateXYZ')       # trên trắng, dưới xám xanh; chỗ mỏng sáng hơn
+        L(tc.outputs['Generated'], sp.inputs['Vector'])
+        cr = N('ShaderNodeValToRGB')
+        cr.color_ramp.elements[0].color = (.50, .56, .66, 1)
+        cr.color_ramp.elements[1].color = (1., 1., 1., 1)
+        cr.color_ramp.elements[0].position = .22
+        cr.color_ramp.elements[1].position = .85
+        g2 = N('ShaderNodeMath')
+        g2.operation = 'ADD'
+        L(sp.outputs['Y'], g2.inputs[0])
+        sdn = N('ShaderNodeMath')
+        sdn.operation = 'MULTIPLY'
+        sdn.inputs[1].default_value = .45
+        L(nz.outputs['Fac'], sdn.inputs[0])
+        L(sdn.outputs[0], g2.inputs[1])
+        L(g2.outputs[0], cr.inputs['Fac'])
+        L(cr.outputs['Color'], b.inputs['Base Color'])
+        b.inputs['Roughness'].default_value = 1.
+        for k in ('Specular IOR Level', 'Specular'):
+            if k in b.inputs:
+                b.inputs[k].default_value = 0.
+        try:
+            m.surface_render_method = 'BLENDED'
+        except Exception:
+            pass
+        return m
+    return _cache(('mat', 'cloudsprite'), mk)
+
+
+def _cloud_plane():
+    def mk():
+        bm = bmesh.new()
+        vs = [bm.verts.new(p) for p in ((-.5, -.5, 0), (.5, -.5, 0), (.5, .5, 0), (-.5, .5, 0))]
+        bm.faces.new(vs)
+        me = bpy.data.meshes.new('cloud_plane')
+        bm.to_mesh(me)
+        bm.free()
+        me.materials.append(_cloud_mat())
+        return me
+    return _cache(('mesh', 'cloudplane'), mk)
+
+
+class CloudBank:
+    """Mây: mỗi đám là vài tấm nhìn về máy quay (nhiễu mềm), trôi ngang chậm; đám gần trôi nhanh hơn (thị sai)."""
+
+    def __init__(s, rng, n, yr, zr, vr, ang=(7., 18.), xspan=.9, alpha=(.55, .9)):
+        s.cl = []
+        for i in range(n):
+            y = rng.uniform(*yr)
+            z = rng.uniform(*zr)
+            x = rng.uniform(-1, 1) * (xspan * y + 120)
+            v = rng.uniform(*vr) * (1. + 60. / max(40., y))
+            w = y * math.radians(rng.uniform(*ang))
+            sprites = []
+            for j in range(rng.randint(2, 3)):
+                o = bpy.data.objects.new('CloudSprite', _cloud_plane())
+                S.collection.objects.link(o)
+                o.visible_shadow = False
+                o.rotation_euler = (math.pi / 2, rng.uniform(-.06, .06), 0.)
+                ww = w * rng.uniform(.6, 1.1)
+                o.scale = (ww, ww * rng.uniform(.36, .55), 1.)
+                a = rng.uniform(*alpha)
+                o.color = (1., 1., 1., a)
+                sprites.append((o, rng.uniform(-.35, .35) * w, rng.uniform(-1, 1) * 8., rng.uniform(-.1, .22) * w))
+            s.cl.append([x, y, z, v, xspan * y + 120, sprites])
+        _add(s)
+
+    def update(s, t):
+        for x, y, z, v, span, sprites in s.cl:
+            xx = ((x + v * t + span) % (2 * span)) - span
+            for o, ox, oy, oz in sprites:
+                o.location = (xx + ox, y + oy, z + oz)
+
+
+def aa_gun(rng, x, y, yaw=0., z=0., elev=1.12, barrels=2, era='ww2'):
+    """Pháo cao xạ: bệ tròn, giá, mộc, hai nòng ngóc lên. Trả về (object, vị trí mũi nòng thế giới)."""
+    steel = wmat('aa_steel', '4C5246', .62, .35)
+    dark = wmat('aa_dark', '1B1C1B', .6, .5)
+    mb = MB()
+    mb.cyl((0, 0, 0), (0, 0, .35), 1.6, 1.5, m=steel, seg=14)
+    mb.cyl((0, 0, .35), (0, 0, 1.1), .38, m=steel, seg=8)
+    mb.box((0, 0, 1.45), (1.5, 1.1, .7), steel)
+    mb.box((0, .62, 1.95), (1.7, .08, 1.2), steel, rot=(-.2, 0, 0))
+    mb.box((0, -.55, 1.3), (.8, .6, .5), wmat('aa_seat', '3A3B38', .8))
+    tips = []
+    for i in range(barrels):
+        sx = (i - (barrels - 1) / 2.) * .34
+        a = Vector((sx, .15, 1.75))
+        b = a + Vector((0, math.cos(elev), math.sin(elev))) * 3.1
+        mb.cyl(a, b, .075, .06, m=dark, seg=8)
+        mb.cyl(a + (b - a) * .78, b, .105, .075, m=dark, seg=8)
+        tips.append(b)
+    o = mb.obj('AAGun', shadow=True)
+    o.location = (x, y, z)
+    o.rotation_euler = (0, 0, yaw)
+    M = Matrix.Translation((x, y, z)) @ Matrix.Rotation(yaw, 4, 'Z')
+    return o, [M @ t for t in tips]
+
+
+def aa_fire(rng, tips, target_fn, t0s, speed=170., per=7, gap=.085, color=(1., .72, .28)):
+    """Súng cao xạ bắn lên theo từng đợt: chớp nòng + đạn vạch đón đầu mục tiêu target_fn(t)."""
+    shots, sh = [], []
+    for ti, tip in enumerate(tips):
+        times = []
+        for t0 in t0s:
+            for i in range(per):
+                t = t0 + i * gap + ti * gap * .5
+                times.append(t)
+                tgt = Vector(target_fn(t + .8))
+                shots.append((t, tuple(tip), tuple(tgt + Vector((rng.uniform(-2.5, 2.5), rng.uniform(-2.5, 2.5), rng.uniform(-2.5, 2.5))))))
+        sh.append((lambda t, tp=tip: tp, times, gap * .55))
+    Tracer(shots, speed=speed, length=5., color=color)
+    Muzzle(sh, size=.55)
+
+
+# ================================================================================================ KỊCH BẢN: THỦY CHIẾN
+_build_sea_old = build_sea
+
+
+def _drop_new_vehicles(before):
+    for o in VEHS[before:]:
+        try:
+            bpy.data.objects.remove(o, do_unlink=True)
+        except Exception:
+            pass
+    del VEHS[before:]
+
+
+def _roll_fn(amp, ph, f=.5):
+    BAT['cam_roll'] = lambda gt: amp * math.sin(f * gt + ph) + amp * .35 * math.sin(f * 2.7 * gt + ph * 2.1)
+
+
+def build_sea(tod, rng, era, var):
+    """Biển có sóng chuyển động + trận thủy chiến (tàu chạy, đại bác, nước tung, tàu cháy, máy bay bị bắn rơi)."""
+    reg = pick_region(rng, era, var, 'sea')
+    R = SEA_REGIONS[reg]
+    BAT['region'], BAT['region_name'], BAT['overcast'] = R, reg, bool(R['over'])
+    n0 = len(VEHS)
+    ok = _build_sea_old(tod, rng, era, var)
+    _drop_new_vehicles(n0)
+    modern = era in ('ww2', 'vietnam')
+    zb = -4.2 if modern else -1.6
+    dur = BAT['dur']
+    fight = BAT.get('fight', .6)
+    stormy = {'storm': 1.9, 'atlantic': 1.3, 'arctic': 1.0, 'ocean': 1.0, 'tropical': .7, 'harbor': .35, 'delta': .25, 'med': .8, 'fjord': .5}[reg]
+    _roll_fn(.011 * stormy + .004, rng.uniform(0, 6.28), .5 + .2 * stormy)
+    dx = rng.choice((-1, 1))
+    BAT['dx'] = dx
+    targets = []
+    ships = []
+    if era == 'ww2':
+        nF = rng.randint(2, 3)
+        for i in range(nF):
+            kd = 'landing_craft' if (var % 3 == 1 and i == nF - 1) else 'destroyer'
+            y = 125 + i * rng.uniform(40, 60)
+            x = -dx * (60 + i * 45) + rng.uniform(-10, 10)
+            o, fn = add_ship(rng, kd, x, y, _heading((dx, 0)), rng.uniform(8, 11) if kd == 'destroyer' else 6., zb + .5, _veh_nation(era, 0), fight=fight, stormy=stormy)
+            ships.append((o, fn, 0))
+            targets.append((x + dx * 8 * 4, y, zb))
+        nE = rng.randint(2, 3)
+        hit = rng.randrange(nE) if fight >= .5 else -1
+        for i in range(nE):
+            kd = ('destroyer', 'destroyer', 'patrol_boat')[rng.randrange(3)]
+            y = rng.uniform(300, 520)
+            x = dx * (90 + i * 60) + rng.uniform(-30, 30)
+            hd = _heading((-dx, 0)) if i % 2 == 0 else _heading((dx, 0))
+            sp = rng.uniform(6, 9)
+            o, fn = add_ship(rng, kd, x, y, hd, sp, zb + .5, _veh_nation(era, 1), fight=fight * .8, t_hit=(rng.uniform(.6, max(.8, dur * .35)) if i == hit else None), stormy=stormy)
+            ships.append((o, fn, 1))
+            targets.append((x, y, zb))
+        for k in range(rng.randint(0, 2)):                        # tàu nhỏ gần, chạy nhanh
+            y = rng.uniform(30, 55)
+            add_ship(rng, 'patrol_boat', -dx * 55, y, _heading((dx, 0)), rng.uniform(11, 15), zb + .35, _veh_nation(era, 0), fight=fight, stormy=stormy)
+    elif era == 'vietnam':
+        for i in range(rng.randint(3, 4)):
+            y = rng.uniform(30, 90)
+            x = -dx * rng.uniform(25, 65)
+            add_ship(rng, 'patrol_boat', x, y, _heading((dx, 0)), rng.uniform(5, 9), zb + .4, 'sv', fight=fight, stormy=stormy)
+            targets.append((x + dx * 20, y, zb))
+        for i in range(rng.randint(2, 4)):
+            add_ship(rng, 'sampan', rng.uniform(-70, 70), rng.uniform(55, 120), rng.uniform(-3.1, 3.1), rng.uniform(.8, 1.6), zb + .15, 'vn', wake=False, stormy=stormy)
+        if fight > .35:
+            for k in range(rng.randint(4, 7)):                    # đạn nổ trên bờ xa
+                Boom(rng, 'dirt' if k % 3 else 'fire', (rng.uniform(-110, 110), rng.uniform(205, 235), 2.), rng.uniform(.3, dur), rng.uniform(1.4, 2.4))
+            for k in range(rng.randint(2, 3)):
+                x = rng.uniform(-90, 90)
+                Plume(rng, 'smoke', still((x, rng.uniform(200, 230), 1.)), n=16, life=9., r0=1.8, r1=8., rise=4., density=.85, spread=1.5)
+    else:
+        kinds = ('galley', 'longship', 'cog') if reg != 'fjord' else ('longship', 'longship', 'cog')
+        for i in range(rng.randint(2, 3)):
+            kd = kinds[rng.randrange(3)]
+            y = 90 + i * rng.uniform(30, 45)
+            x = -dx * (50 + i * 35)
+            o, fn = add_ship(rng, kd, x, y, _heading((dx, 0)), rng.uniform(3, 4.6), zb, _veh_nation(era, 0), side_hex=rng.choice(('9A3B35', '2F5D8A', 'B9893A')), fight=0, stormy=stormy)
+            ships.append((o, fn, 0))
+            targets.append((x, y, zb))
+        for i in range(rng.randint(2, 3)):
+            kd = kinds[rng.randrange(3)]
+            y = rng.uniform(190, 300)
+            x = dx * (70 + i * 40)
+            o, fn = add_ship(rng, kd, x, y, _heading((-dx, 0)), rng.uniform(3, 4.6), zb, _veh_nation(era, 1), side_hex=rng.choice(('4A4A4A', '7A2E24', '2E6A5A')), fight=0, t_hit=(rng.uniform(.8, max(1., dur * .4)) if (i == 0 and fight > .45) else None), stormy=stormy)
+            ships.append((o, fn, 1))
+            targets.append((x, y, zb))
+        # mưa tên lửa giữa hai hạm đội + đá ném từ máy bắn đá
+        fa = [s for s in ships if s[2] == 0]
+        fb = [s for s in ships if s[2] == 1]
+        shots = []
+        for k in range(int(10 * fight) + 4 if fight >= .5 else 0):
+            s_, d_ = (fa, fb) if k % 2 == 0 else (fb, fa)
+            if not s_ or not d_:
+                break
+            src = rng.choice(s_)[1]
+            dst = rng.choice(d_)[1]
+            t0 = rng.uniform(.2, dur)
+            a = Vector(src(t0)[0]) + Vector((0, 0, 3))
+            b = Vector(dst(t0 + .9)[0]) + Vector((rng.uniform(-6, 6), 0, 2))
+            shots.append((t0, tuple(a), tuple(b)))
+        if shots:
+            Tracer(shots, speed=75., length=2.4, color=(1., .55, .15), arc=1.6)
+    if targets and fight > .3:
+        splash_field(rng, targets, .2, dur, int(4 + 9 * fight), size=(1.5 if modern else .6), near=(46 if modern else 18))
+    # nhìn xa: mòng biển / mây
+    if tod != 'night' and rng.random() < .8 and reg not in ('storm',):
+        Flock(rng, rng.randint(4, 8), (rng.uniform(-30, 30), rng.uniform(35, 70), rng.uniform(8, 18)), (dx * rng.uniform(3, 6), 0, 0), big=1.9, color='EDEDEA')
+    # máy bay trên trời
+    if era == 'ww2' and fight > .3:
+        sky_raid_sea(rng, ships, dx, dur, zb, fight)
+    if era == 'vietnam' and fight > .3:
+        for i in range(rng.randint(1, 2)):
+            y = rng.uniform(90, 150)
+            z = y * rng.uniform(.09, .13)
+            o = vehicle('helicopter', -dx * 60, y, _heading((dx, 0)), z=z, rng=rng, nation='us')
+            fn = straight((-dx * 60, y, z), _heading((dx, 0)), rng.uniform(14, 20), rol=.06, pit=.03, ph=rng.uniform(0, 6.28), z_amp=.7)
+            Mover(o, fn)
+    CloudBank(rng, 6, (320, 1100), (30, 170), (2., 5.), ang=(8., 20.))
+    return ok
+
+
+def sky_raid_sea(rng, ships, dx, dur, zb, fight):
+    """Máy bay lướt qua phía trên hạm đội, bị cao xạ trên tàu bắn; một chiếc cháy và rơi xuống biển."""
+    friend = [s for s in ships if s[2] == 0]
+    n = rng.randint(2, 3)
+    t_hit = None
+    for i in range(n):
+        y = rng.uniform(140, 260)
+        z = y * rng.uniform(.10, .17)
+        t0 = rng.uniform(.3, max(.6, dur * .6))
+        sp = rng.uniform(70, 110)
+        yaw = _heading((-dx if i % 2 else dx, 0))
+        base = plane_fn((0, y, z), yaw, sp, t0 + 1.2, rol=.5, pit=.03, ph=rng.uniform(0, 6.28), zamp=1.2)
+        o = vehicle('fighter' if i else rng.choice(('fighter', 'bomber')), 0, y, yaw, z=z, rng=rng, nation=_veh_nation('ww2', 1))
+        fn, t_end = base, None
+        if i == 0 and fight >= .5:
+            th = t0 + 1.3
+            fn, t_imp = crash_path(base, th, zb + 1.0, spin=2.8)
+            t_end = t_imp
+            smoke_trail(rng, fn, (0, -2.2, .6), t_on=th, size=1.4)
+            Boom(rng, 'fire', fn(th)[0], th, 1.2)
+            Boom(rng, 'water', (fn(t_imp)[0].x, fn(t_imp)[0].y, zb), t_imp, 2.8, smoke=False)
+        Mover(o, fn, t_end=t_end)
+        if friend:
+            ship_o, ship_fn, _s = rng.choice(friend)
+            src = _world_of(ship_fn, (0, 6., 10.))
+            shots = volley(rng, src, lambda t, f=fn: f(t)[0], t0 - .2, 10, gap=.1, speed=150., jit=6.)
+            Tracer(shots, speed=150., length=7., color=(1., .78, .3))
+            Muzzle([(src, [t for t, a, b in shots], .06)], size=1.6)
+
+
+# ================================================================================================ KỊCH BẢN: KHÔNG CHIẾN (nhìn qua cửa khoang)
+_build_sky_old = build_sky
+
+
+def build_sky(tod, rng, era, var):
+    n0 = len(VEHS)
+    ok = _build_sky_old(tod, rng, era, var)
+    _drop_new_vehicles(n0)
+    dur = BAT['dur']
+    fight = BAT.get('fight', .6)
+    dx = rng.choice((-1, 1))
+    BAT['dx'] = dx
+    _roll_fn(.012, rng.uniform(0, 6.28), .8)
+    BAT['overcast'] = rng.random() < .25
+    if era == 'ww2':
+        yawF = _heading((dx, 0))
+        nB = rng.randint(2, 4)
+        friends = []
+        for i in range(nB):
+            y = rng.uniform(55, 140)
+            x = rng.uniform(-70, 70)
+            z = rng.uniform(-14, 24)
+            kd = 'bomber' if (var % 2 == 0) else 'fighter'
+            o = vehicle(kd, x, y, yawF, z=z, rng=rng, nation=_veh_nation(era, 0))
+            fn = straight((x, y, z), yawF, dx * 0., rol=.05, pit=.02, ph=rng.uniform(0, 6.28), z_amp=.9)
+            fl = lambda t, f=fn, k=rng.uniform(-1.5, 1.5), ph=rng.uniform(0, 6.28): (lambda r: (r[0] + Vector((k * t * .6 + math.sin(t * .7 + ph) * 1.5, 0, 0)), r[1], r[2], r[3]))(f(t))
+            Mover(o, fl)
+            friends.append((o, fl))
+        # máy bay địch lao qua
+        enemies = []
+        n_e = int(2 + 3 * fight) if fight >= .5 else 0
+        crash_i = rng.randrange(n_e) if (n_e and fight >= .5) else -1
+        hit_friend = (rng.randrange(len(friends)) if (fight >= .75 and var % 2 == 0 and friends) else -1)
+        for i in range(n_e):
+            y = rng.uniform(32, 110)
+            z = rng.uniform(-16, 24)
+            t0 = rng.uniform(.2, max(.5, dur - 1.2))
+            ex = rng.choice((-1, 1))
+            sp = rng.uniform(95, 140)
+            yaw = _heading((ex, 0))
+            base = plane_fn((rng.uniform(-30, 30), y, z), yaw, sp, t0, rol=rng.uniform(.6, 1.2), pit=.04, ph=rng.uniform(0, 6.28), zamp=2.)
+            o = vehicle('fighter', 0, y, yaw, z=z, rng=rng, nation=_veh_nation(era, 1))
+            fn, t_end = base, None
+            if i == crash_i:
+                th = t0 + 0.35 + rng.uniform(0, .6)
+                fn, t_imp = crash_path(base, th, -200., spin=3.2)
+                t_end = th + 3.2
+                smoke_trail(rng, fn, (0, -2.4, .6), t_on=th, size=1.4)
+                Boom(rng, 'fire', fn(th)[0], th, 1.1)
+            Mover(o, fn, t_end=t_end)
+            enemies.append((o, fn, t0))
+            # đạn từ máy bay địch về phía cabin và từ khoang bắn ra
+            cab = lambda t, k=rng.uniform(-4, 4): (k, 3.1, rng.uniform(.7, 1.6))
+            a = volley(rng, lambda t, f=fn: f(t)[0], lambda t: (rng.uniform(-3, 3), 3.4, 1.0), t0 - .1, 9, gap=.07, speed=170., jit=3.)
+            Tracer(a, speed=170., length=6., color=(1., .5, .2))
+            b = volley(rng, lambda t: (rng.uniform(-3.5, 3.5), 3.3, rng.uniform(.8, 1.5)), lambda t, f=fn: f(t)[0], t0 - .15, 10, gap=.075, speed=190., jit=3.)
+            Tracer(b, speed=190., length=7., color=(1., .85, .35))
+            mx_, mz_ = rng.uniform(-3.5, 3.5), rng.uniform(.8, 1.5)
+            Muzzle([(lambda t, mx_=mx_, mz_=mz_: (mx_, 3.0, mz_), [x[0] for x in b], .05)], size=.5)
+        if hit_friend >= 0:
+            o, f = friends[hit_friend]
+            th = rng.uniform(1., max(1.3, dur * .55))
+            f2, t_imp = crash_path(lambda t, ff=f: ff(t), th, -300., spin=1.6)
+            for m in BAT['items']:
+                if isinstance(m, Mover) and m.o is o:
+                    m.fn = f2
+                    m.t_end = th + 4.5
+            smoke_trail(rng, f2, (0, -4., 2.), t_on=th, size=3.2)
+            Boom(rng, 'fire', f(th)[0], th, 3.4)
+        # cao xạ nổ quanh đội hình
+        for k in range(int(5 + 14 * fight) if fight >= .5 else 0):
+            Boom(rng, 'air', (rng.uniform(-80, 80), rng.uniform(35, 130), rng.uniform(-22, 28)), rng.uniform(.1, dur), rng.uniform(.8, 1.7), smoke=False)
+    else:
+        yawH = _heading((dx, 0))
+        hel = []
+        for i in range(rng.randint(2, 4)):
+            y = rng.uniform(30, 90)
+            x = rng.uniform(-45, 45)
+            z = rng.uniform(-10, 14)
+            o = vehicle('helicopter', x, y, yawH, z=z, rng=rng, nation='us')
+            fn = lambda t, x=x, y=y, z=z, ph=rng.uniform(0, 6.28): (Vector((x + math.sin(t * .6 + ph) * 1.2, y + math.sin(t * .5 + ph) * 1.0, z + math.sin(t * .8 + ph * 1.7) * .6)), yawH, .03 * math.sin(t * 1.1 + ph), .05 * math.sin(t * .9 + ph))
+            Mover(o, fn)
+            hel.append((o, fn))
+        # tên lửa / đạn từ mặt đất lên
+        if fight > .3 and hel:
+            n_s = int(1 + 3 * fight)
+            for k in range(n_s):
+                o, fn = hel[k % len(hel)]
+                t0 = rng.uniform(.2, dur * .8)
+                fl = rng.uniform(1.4, 2.4)
+                tgt = fn(t0 + fl)[0]
+                p0 = Vector((tgt.x + rng.uniform(-40, 40), tgt.y + rng.uniform(80, 160), -300.))
+                if k == 0 and fight >= .6:
+                    th = t0 + fl
+                    base = fn
+                    f2, ti = crash_path(base, th, -400., spin=2.0)
+                    for m in BAT['items']:
+                        if isinstance(m, Mover) and m.o is o:
+                            m.fn = f2
+                            m.t_end = th + 4.5
+                    smoke_trail(rng, f2, (0, -3., 1.5), t_on=th, size=2.0)
+                    Rocket(rng, p0, tgt, t0, fl, loft=.10, boom=('fire', 1.8))
+                else:
+                    Rocket(rng, p0, tgt + Vector((rng.uniform(-30, 30), 60, rng.uniform(-10, 10))), t0, fl, loft=.12)
+            for k in range(int(3 * fight) + 1):                         # đạn vạch từ rừng bên dưới
+                o, fn = hel[rng.randrange(len(hel))]
+                t0 = rng.uniform(.2, dur)
+                sx, sy = rng.uniform(-60, 60), rng.uniform(100, 200)
+                shots = volley(rng, lambda t, sx=sx, sy=sy: (sx, sy, -300.), lambda t, f=fn: f(t)[0], t0, 10, gap=.1, speed=190., jit=5.)
+                Tracer(shots, speed=190., length=9., color=(.55, 1., .45))
+        for k in range(rng.randint(1, 3)):                              # khói bốc lên từ rừng dưới
+            Plume(rng, 'smoke', still((rng.uniform(-160, 160), rng.uniform(300, 520), -330.)), n=20, life=14., r0=5., r1=26., rise=14., density=.8, spread=4.)
+    CloudBank(rng, 12, (110, 560), (-70, 70), (6., 16.), ang=(5., 13.), xspan=1.0, alpha=(.35, .7))
+    return ok
+
+
+# ================================================================================================ KỊCH BẢN MẶT ĐẤT
+class Lob:
+    """Vật ném theo đường parabol (đá máy bắn đá, bình lửa, đạn cối): a -> b trong flight giây, có thể cháy."""
+
+    def __init__(s, rng, a, b, t0, flight, apex=14., fire=True, r=.55):
+        s.a, s.b, s.t0, s.fl, s.apex = Vector(a), Vector(b), t0, flight, apex
+        mb = MB()
+        mb.sph((0, 0, 0), r, m=wmat('lob', '3A3631', .9), seg=8)
+        s.o = mb.obj('Lob', shadow=False)
+        s.o.hide_render = True
+        s.glow = _flashobj() if fire else None
+        _add(s)
+        if fire:
+            Plume(rng, 'fire', s.pos, n=7, life=.7, r0=.4, r1=1.0, rise=.2, density=.9, t_on=t0, t_off=t0 + flight, fire=True, spread=.2)
+            Plume(rng, 'smoke', s.pos, n=10, life=3.5, r0=.4, r1=1.8, rise=.3, density=.5, t_on=t0, t_off=t0 + flight, spread=.2)
+
+    def pos(s, t):
+        u = min(1., max(0., (t - s.t0) / s.fl))
+        p = s.a.lerp(s.b, u)
+        p.z += s.apex * 4 * u * (1 - u)
+        return p
+
+    def update(s, t):
+        u = (t - s.t0) / s.fl
+        if u < 0 or u > 1:
+            s.o.hide_render = True
+            if s.glow:
+                s.glow.hide_render = True
+            return
+        p = s.pos(t)
+        s.o.hide_render = False
+        s.o.location = p
+        if s.glow:
+            s.glow.hide_render = False
+            s.glow.location = p
+            k = .5 + .15 * _hz(round(t * 40))
+            s.glow.scale = (k, k, k)
+
+
+def _gz(x, y):
+    try:
+        return GZ(x, y)
+    except Exception:
+        return 0.
+
+
+def _lamp():
+    if BAT['lamp'] is None:
+        try:
+            BAT['lamp'] = point_light('BattleFlash', (0, -2.5, 3.4), 0., (1., .68, .38), .9)
+        except Exception:
+            BAT['lamp'] = None
+
+
+def _fire_times(rng, fight, dur, n_per_s=1.0):
+    """Lịch bắn: các đợt [(t0,t1)] ngắn xen kẽ nghỉ."""
+    tl = []
+    t = rng.uniform(.05, 1.2)
+    while t < dur + 1:
+        d = rng.uniform(.5, 1.5)
+        tl.append((t, t + d))
+        t += d + rng.uniform(.5, 2.4) / max(.35, fight * n_per_s)
+    return tl
+
+
+def sc_march(rng, era, tod, fight, var):
+    """Hành quân: hai hàng lính đi qua màn hình (đổi chân), có xe tải / xe tăng chạy bụi mù, đoàn xe ở xa."""
+    dur = BAT['dur']
+    dx = BAT.setdefault('dx', rng.choice((-1, 1)))
+    modern = era in ('ww2', 'vietnam')
+    sp = rng.uniform(1.25, 1.55)
+    yaw = _heading((dx, 0))
+    for lane, (y0, scale, n) in enumerate(((rng.uniform(14, 20), 1., rng.randint(14, 22)), (rng.uniform(46, 70), 1., rng.randint(10, 16)))):
+        for i in range(n):
+            f_ = i % 2
+            rank = i // 2
+            x = -dx * (6 + rank * rng.uniform(2.2, 2.9)) + rng.uniform(-.5, .5)
+            y = y0 + f_ * 1.9 + rng.uniform(-.35, .35)
+            v = sp * rng.uniform(.93, 1.07)
+            Troop(rng, era, 'a' if lane == 0 or var % 2 else 'b', (lambda t, x=x, y=y, v=v: (Vector((x + dx * v * t, y, _gz(x + dx * v * t, y))), yaw)), mode='walk', gait=1.8, ph=rng.uniform(0, 1), speed=v)
+    # xe
+    kinds = {'ww2': ('truck', 'jeep', 'halftrack', 'tank'), 'vietnam': ('truck', 'jeep', 'tank', 'jeep'), 'ancient': ('cart', 'cart'), 'fiction': ('cart', 'cart')}[era if era in ('ww2', 'vietnam', 'ancient') else 'fiction']
+    for i in range(rng.randint(2, 4)):
+        kd = kinds[rng.randrange(len(kinds))]
+        y = rng.choice((rng.uniform(26, 36), rng.uniform(78, 100)))
+        x = -dx * (20 + i * 22 + rng.uniform(0, 10))
+        v = rng.uniform(3.5, 6.5) if kd != 'cart' else 1.7
+        z = _gz(x, y)
+        o = vehicle(kd, x, y, yaw, z=z, rng=rng, nation=_veh_nation(era, 0))
+        L, B = _vehicle_dims(o)
+        fn = straight((x, y, z), yaw, v, rol=.01, pit=.008, ph=rng.uniform(0, 6.28), z_amp=.035)
+        Mover(o, fn)
+        if kd != 'cart':
+            src = _world_of(fn, (0, -L * .5, .5))
+            Plume(rng, 'dust', src, n=14, life=3.6, r0=.7, r1=3.4, rise=.35, density=.55, spread=.8)
+            if tod != 'night':
+                Plume(rng, 'mud', _world_of(fn, (0, -L * .3, .1)), n=6, life=1.2, r0=.25, r1=.8, rise=1.4, density=.8, spread=.6)
+    if fight > .55:
+        _distant_blasts(rng, era, tod, fight)
+
+
+def _distant_blasts(rng, era, tod, fight, ymin=60., ymax=170., n=None):
+    dur = BAT['dur']
+    _lamp()
+    for k in range(n if n is not None else int(2 + 6 * fight)):
+        y = rng.uniform(ymin, ymax)
+        x = rng.uniform(-.9, .9) * y * .55
+        Boom(rng, 'dirt' if rng.random() < .75 else 'fire', (x, y, _gz(x, y)), rng.uniform(.2, dur), rng.uniform(1.0, 1.8) * (1 + y / 160.))
+    for k in range(rng.randint(1, 2)):
+        x = rng.uniform(-90, 90)
+        y = rng.uniform(ymin + 20, ymax + 40)
+        Plume(rng, 'smoke', still((x, y, _gz(x, y))), n=18, life=9., r0=1.6, r1=7.5, rise=4., density=.8, spread=1.5)
+
+
+def sc_fight(rng, era, tod, fight, var):
+    """Bộ binh hai bên bắn nhau: chớp nòng, đạn vạch, đất tung, cối nổ, khói bay."""
+    dur = BAT['dur']
+    _lamp()
+    modern = era in ('ww2', 'vietnam')
+    yF, yE = rng.uniform(15, 22), rng.uniform(52, 90)
+    sides = (('a', yF, 0., rng.randint(7, 11)), ('b', yE, math.pi, rng.randint(9, 14)))
+    lines = [[], []]
+    for si, (side, y0, yw, n) in enumerate(sides):
+        for i in range(n):
+            x = rng.uniform(-24, 24) * (1. if si == 0 else 1.8)
+            y = y0 + rng.uniform(-3, 7)
+            mode = rng.choice(('aim', 'kneel', 'prone', 'kneel', 'prone'))
+            tl = _fire_times(rng, fight, dur)
+            tr = Troop(rng, era, side, (lambda t, x=x, y=y, yw=yw: (Vector((x, y, _gz(x, y))), yw + .1 * math.sin(x))), mode=mode, fire=tl)
+            if modern:
+                _gunflash(tr, rng, tl, rate=rng.choice((8., 9., 11.)))
+            lines[si].append((x, y, tl))
+    # lính xông lên
+    for k in range(rng.randint(2, 4)):
+        x = rng.uniform(-18, 18)
+        y = yF + rng.uniform(1, 8)
+        v = rng.uniform(1.6, 2.6)
+        Troop(rng, era, 'a', (lambda t, x=x, y=y, v=v: (Vector((x + .2 * math.sin(t), y + v * t, _gz(x, y + v * t))), 0.)), mode='walk', ph=rng.uniform(0, 1), speed=v)
+    if modern:
+        shots = []
+        for si in (0, 1):
+            for (x, y, tl) in lines[si]:
+                if rng.random() < .55:
+                    for (a, b) in tl[:2]:
+                        for j in range(3):
+                            t = a + j * .12
+                            ox, oy, _t = lines[1 - si][rng.randrange(len(lines[1 - si]))]
+                            shots.append((t, (x + .1, y + 1., 1.2), (ox + rng.uniform(-3, 3), oy + rng.uniform(-3, 3), .8)))
+        if shots:
+            Tracer(shots[:70], speed=120., length=3.6, color=(1., .72, .28) if era == 'ww2' else (.55, 1., .5))
+    for k in range(int(5 + 10 * fight)):      # đạn rơi: đất bắn tung
+        side = lines[k % 2]
+        if not side:
+            continue
+        x, y, _t = side[rng.randrange(len(side))]
+        Boom(rng, 'small', (x + rng.uniform(-5, 5), y + rng.uniform(-6, 6), _gz(x, y)), rng.uniform(.1, dur), rng.uniform(.8, 1.4))
+    for k in range(int(2 + 5 * fight)):       # pháo cối / pháo lớn
+        y = rng.uniform(30, 95)
+        x = rng.uniform(-30, 30)
+        Boom(rng, 'dirt', (x, y, _gz(x, y)), rng.uniform(.2, dur), rng.uniform(1.1, 1.9))
+    for k in range(rng.randint(1, 2)):
+        x = rng.uniform(-40, 40)
+        Plume(rng, 'smoke', still((x, rng.uniform(70, 140), 0.)), n=16, life=8., r0=1.4, r1=6., rise=3., density=.7, spread=1.2)
+
+
+def sc_tanks(rng, era, tod, fight, var):
+    """Xe tăng đánh nhau: tiến lên có bụi / bùn, nổ súng (chớp + khói + đạn), đạn rơi, một chiếc trúng đạn bốc cháy."""
+    dur = BAT['dur']
+    _lamp()
+    side_tanks = [[], []]
+    for si in (0, 1):
+        n = rng.randint(2, 3)
+        for i in range(n):
+            x = rng.uniform(-26, 26) if si == 0 else rng.uniform(-45, 45)
+            y = rng.uniform(22, 36) if si == 0 else rng.uniform(75, 125)
+            yaw = rng.uniform(-.12, .12) + (0. if si == 0 else math.pi)
+            sp = rng.uniform(1.0, 2.4) if si == 0 else rng.uniform(.3, 1.2)
+            z = _gz(x, y)
+            o = vehicle('tank', x, y, yaw, z=z, rng=rng, nation=_veh_nation(era, si))
+            L, B = _vehicle_dims(o)
+            tip = _veh_muzzle(o)
+            side_tanks[si].append(dict(o=o, x=x, y=y, yaw=yaw, sp=sp, L=L, tip=tip, z=z))
+    for si in (0, 1):                                   # đường đi trước (để nhắm bắn theo vị trí thật của đối phương)
+        for k, d in enumerate(side_tanks[si]):
+            hit_t = None
+            if si == 1 and k == 0 and fight >= .45:
+                hit_t = rng.uniform(1.0, max(1.2, dur * .55))
+            v0 = straight((d['x'], d['y'], d['z']), d['yaw'], d['sp'], rol=.012, pit=.01, ph=rng.uniform(0, 6.28), z_amp=.05)
+            d['hit_t'] = hit_t
+            d['fn'] = (lambda t, v0=v0, th=hit_t: v0(min(t, th + .6))) if hit_t is not None else v0
+            Mover(d['o'], d['fn'])
+    for si in (0, 1):
+        foes = side_tanks[1 - si]
+        for k, d in enumerate(side_tanks[si]):
+            base, hit_t = d['fn'], d['hit_t']
+            off = hit_t if hit_t is not None else 1e9
+            Plume(rng, 'dust', _world_of(base, (0, -d['L'] * .5, .6)), n=14, life=3.8, r0=.9, r1=3.8, rise=.4, density=.5, spread=1., t_off=off)
+            Plume(rng, 'mud', _world_of(base, (0, -d['L'] * .3, .15)), n=7, life=1.3, r0=.3, r1=.9, rise=1.5, density=.85, spread=.7, t_off=off)
+            Plume(rng, 'smoke', _world_of(base, (0, -d['L'] * .45, 1.9)), n=8, life=3., r0=.35, r1=1.5, rise=.8, density=.3, spread=.3)
+            if hit_t is not None:
+                sw = _world_of(base, (0, 0, 2.0))
+                Plume(rng, 'smoke', sw, n=22, life=8., r0=1.1, r1=6., rise=3.4, density=.92, t_on=hit_t, spread=1.0)
+                Plume(rng, 'fire', sw, n=9, life=1.0, r0=.6, r1=2.2, rise=2., density=.95, t_on=hit_t, fire=True, spread=.8)
+                Boom(rng, 'fire', sw(hit_t), hit_t, 1.2)
+            times = []
+            t = rng.uniform(.4, 2.2)
+            while t < dur + 1:
+                if hit_t is None or t < hit_t - .2:
+                    times.append(t)
+                t += rng.uniform(2.6, 5.2) / max(.5, fight)
+            wm = _world_of(base, d['tip'])
+            shots = []
+            for tt in times:
+                fd = foes[rng.randrange(len(foes))]
+                a = wm(tt)
+                b = Vector(fd['fn'](tt + .3)[0]) + Vector((rng.uniform(-3, 3), rng.uniform(-3, 3), 1.2))
+                shots.append((tt, tuple(a), tuple(b)))
+                Boom(rng, 'small', a, tt, .9, smoke=False)
+                Plume(rng, 'smoke', lambda t_, a=tuple(a): a, n=5, life=3., r0=.8, r1=3.2, rise=.5, density=.5, t_on=tt, t_off=tt + .15)
+                Boom(rng, 'dirt' if rng.random() < .6 else 'fire', b - Vector((0, 0, 1.0)), tt + (b - a).length / 260., rng.uniform(1.0, 1.6))
+            if shots:
+                Tracer(shots, speed=260., length=6., color=(1., .6, .2))
+            if times:
+                Muzzle([(wm, times, .09)], size=1.9)
+    # bộ binh đi theo xe tăng (phía bạn)
+    for i in range(rng.randint(4, 8)):
+        x = rng.uniform(-22, 22)
+        y = rng.uniform(16, 26)
+        Troop(rng, era, 'a', (lambda t, x=x, y=y: (Vector((x + .2 * math.sin(t * .7), y + 1.4 * t, _gz(x, y + 1.4 * t))), 0.)), mode='walk', ph=rng.uniform(0, 1), speed=1.4)
+    for k in range(int(3 + 6 * fight)):
+        y = rng.uniform(40, 130)
+        x = rng.uniform(-60, 60)
+        Boom(rng, 'dirt', (x, y, _gz(x, y)), rng.uniform(.2, dur), rng.uniform(1.0, 1.7))
+
+
+def sc_shell(rng, era, tod, fight, var):
+    """Pháo kích: đạn nổ (khớp giờ tiếng pháo nếu có), pháo bắn lùi, cột khói cháy."""
+    dur = BAT['dur']
+    _lamp()
+    ft = (BAT.get('sc') or {}).get('fxTimes') or []
+    times = [float(x) for x in ft] if ft else []
+    n = int(5 + 10 * fight)
+    while len(times) < n:
+        times.append(rng.uniform(.1, dur))
+    for t in times:
+        y = rng.uniform(26, 110)
+        x = rng.uniform(-.8, .8) * (y * .5 + 6)
+        Boom(rng, 'dirt' if rng.random() < .7 else 'fire', (x, y, _gz(x, y)), t, rng.uniform(1.1, 2.0) * (1 + y / 180.))
+    for k in range(rng.randint(2, 4)):
+        x = rng.uniform(-70, 70)
+        y = rng.uniform(40, 130)
+        Plume(rng, 'smoke', still((x, y, _gz(x, y))), n=20, life=10., r0=1.6, r1=8., rise=4.2, density=.85, spread=1.6)
+        Plume(rng, 'fire', still((x, y, _gz(x, y) + .6)), n=6, life=.8, r0=.9, r1=2.4, rise=1.2, density=.9, fire=True, spread=1.2)
+    if era in ('ww2', 'vietnam'):
+        for i in range(rng.randint(1, 2)):                      # pháo của ta bắn lùi
+            x = rng.uniform(-24, 24)
+            y = rng.uniform(22, 38)
+            z = _gz(x, y)
+            o = vehicle('howitzer', x, y, rng.uniform(-.15, .15), z=z, rng=rng, nation=_veh_nation(era, 0))
+            tip = _veh_muzzle(o)
+            wm = _world_of(lambda t, p=(x, y, z), yw=o.rotation_euler.z: (Vector(p), yw, 0, 0), tip)
+            ts = []
+            t = rng.uniform(.5, 2.5)
+            while t < dur + 1:
+                ts.append(t)
+                t += rng.uniform(3., 5.5) / max(.5, fight)
+            for tt in ts:
+                a = wm(tt)
+                Boom(rng, 'small', a, tt, 1.1, smoke=False)
+                Plume(rng, 'smoke', lambda t_, a=tuple(a): a, n=6, life=3.5, r0=.9, r1=3.6, rise=.5, density=.55, t_on=tt, t_off=tt + .2)
+                Plume(rng, 'dust', lambda t_, a=(a[0], a[1], z + .3): a, n=6, life=2.6, r0=1.2, r1=4., rise=.3, density=.5, t_on=tt, t_off=tt + .15)
+            Muzzle([(wm, ts, .08)], size=1.7)
+
+
+def sc_airraid(rng, era, tod, fight, var):
+    """Phòng không: pháo cao xạ bắn đạn vạch lên trời, máy bay lướt qua, một chiếc trúng đạn bốc khói rơi xuống nổ (Việt Nam: tên lửa SAM)."""
+    dur = BAT['dur']
+    _lamp()
+    gz = lambda x, y: _gz(x, y)
+    planes = []
+    n = rng.randint(2, 3)
+    dxp = rng.choice((-1, 1))
+    for i in range(n):
+        y = rng.uniform(110, 210)
+        z = y * rng.uniform(.14, .2)
+        t0 = rng.uniform(.4, max(.8, dur * .6))
+        yaw = _heading((dxp, 0))
+        sp = rng.uniform(55, 85)
+        jet = era == 'vietnam'
+        base = plane_fn((rng.uniform(-30, 30), y, z), yaw, sp, t0 + 1.0, rol=.15, pit=.02, ph=rng.uniform(0, 6.28), zamp=.8)
+        o = vehicle('fighter' if i or jet else rng.choice(('fighter', 'bomber')), 0, y, yaw, z=z, rng=rng, nation=_veh_nation(era, 1), **({'jet': True} if jet else {}))
+        fn, t_end = base, None
+        if i == 0 and fight >= .45:
+            th = t0 + 1.2
+            fn, t_imp = crash_path(base, th, 0., spin=2.6)
+            t_end = t_imp
+            smoke_trail(rng, fn, (0, -2.4, .6), t_on=th, size=1.5)
+            pi = fn(th)[0]
+            Boom(rng, 'fire', pi, th, 1.3)
+            pc = fn(t_imp)[0]
+            Boom(rng, 'fire', (pc.x, pc.y, _gz(pc.x, pc.y)), t_imp, 2.8)
+            Plume(rng, 'smoke', still((pc.x, pc.y, _gz(pc.x, pc.y) + 1.)), n=22, life=10., r0=2., r1=9., rise=4., density=.9, t_on=t_imp, spread=2.)
+            Plume(rng, 'fire', still((pc.x, pc.y, _gz(pc.x, pc.y) + .6)), n=8, life=.9, r0=1.2, r1=3., rise=1.6, density=.95, t_on=t_imp, fire=True, spread=1.5)
+        Mover(o, fn, t_end=t_end)
+        planes.append((o, fn, t0))
+    guns = []
+    for i in range(rng.randint(2, 3)):
+        x = rng.uniform(-22, 22)
+        y = rng.uniform(20, 42)
+        o, tips = aa_gun(rng, x, y, rng.uniform(-.4, .4), z=gz(x, y))
+        guns.append((o, tips))
+    for gi, (o, tips) in enumerate(guns):
+        o_, fn, t0 = planes[gi % len(planes)]
+        aa_fire(rng, tips, lambda t, f=fn: f(t)[0], [t0 - .9 + rng.uniform(0, .5), t0 + .6, t0 + 1.9], per=7, gap=.085)
+    if era == 'ww2':
+        for k in range(int(5 + 12 * fight)):
+            o, fn, t0 = planes[rng.randrange(len(planes))]
+            t = rng.uniform(.1, dur)
+            p = fn(t)[0] + Vector((rng.uniform(-12, 12), rng.uniform(-10, 10), rng.uniform(-10, 10)))
+            Boom(rng, 'air', p, t, rng.uniform(.9, 1.7), smoke=False)
+    else:
+        for k in range(int(1 + 2 * fight)):
+            o, fn, t0 = planes[rng.randrange(len(planes))]
+            lx, ly = rng.uniform(-40, 40), rng.uniform(40, 80)
+            tl = rng.uniform(.2, dur * .6)
+            Rocket(rng, Vector((lx, ly, gz(lx, ly))), Vector(fn(tl + 2.0)[0]), tl, 2.0, loft=.06, body=1.8, boom=('fire', 1.3))
+    _distant_blasts(rng, era, tod, fight * .6, 70., 180., n=int(1 + 3 * fight))
+
+
+def sc_siege(rng, era, tod, fight, var):
+    """Cổ đại / trung cổ: mưa tên, đá và bình lửa bay vòng cung, hai hàng giáo tiến lên, tháp công thành xê dịch."""
+    dur = BAT['dur']
+    dx = BAT.setdefault('dx', rng.choice((-1, 1)))
+    _lamp()
+    for si, (side, y0, yw) in enumerate((('a', rng.uniform(15, 22), 0.), ('b', rng.uniform(60, 90), math.pi))):
+        n = rng.randint(10, 15)
+        for i in range(n):
+            x = rng.uniform(-26, 26) * (1 if si == 0 else 1.7)
+            y = y0 + rng.uniform(-3, 7)
+            v = rng.uniform(.5, 1.1) * (1 if si == 0 else -1)
+            Troop(rng, era, side, (lambda t, x=x, y=y, v=v, yw=yw: (Vector((x, y + v * t, _gz(x, y + v * t))), yw)), mode='walk', ph=rng.uniform(0, 1), speed=abs(v) + .4)
+    shots = []
+    for k in range(int(14 + 24 * fight)):
+        t0 = rng.uniform(.1, dur)
+        if k % 2:
+            a = (rng.uniform(-24, 24), rng.uniform(16, 26), 1.6)
+            b = (rng.uniform(-40, 40), rng.uniform(70, 100), .5)
+        else:
+            a = (rng.uniform(-40, 40), rng.uniform(70, 100), 1.6)
+            b = (rng.uniform(-24, 24), rng.uniform(20, 30), .5)
+        shots.append((t0, a, b))
+    Tracer(shots, speed=48., length=1.8, color=(1., .72, .35), arc=2.4)
+    for k in range(int(2 + 3 * fight)):
+        t0 = rng.uniform(.2, max(.5, dur - 1.8))
+        a = (rng.uniform(-25, 25), rng.uniform(16, 24), 1.5)
+        b = (rng.uniform(-30, 30), rng.uniform(60, 90), 0.)
+        Lob(rng, a, b, t0, 1.6, apex=16.)
+        Boom(rng, 'dirt' if rng.random() < .6 else 'fire', b, t0 + 1.6, rng.uniform(1.0, 1.6))
+    for kd in ('siege_tower', 'ram'):
+        if rng.random() < .6:
+            x = rng.uniform(-40, 40)
+            y = rng.uniform(52, 78)
+            z = _gz(x, y)
+            o = vehicle(kd, x, y, math.pi + rng.uniform(-.1, .1), z=z, rng=rng, nation=_veh_nation(era, 1))
+            Mover(o, straight((x, y, z), o.rotation_euler.z, .9, z_amp=.02))
+    for k in range(rng.randint(1, 3)):
+        x = rng.uniform(-60, 60)
+        y = rng.uniform(50, 110)
+        Plume(rng, 'smoke', still((x, y, _gz(x, y))), n=16, life=9., r0=1.2, r1=5., rise=3.4, density=.8, spread=1.1)
+        Plume(rng, 'fire', still((x, y, _gz(x, y) + .5)), n=6, life=.8, r0=.7, r1=1.8, rise=1., density=.9, fire=True, spread=.9)
+
+
+# ================================================================================================ SÂN BAY / BỜ BIỂN ĐỔ BỘ / SÔNG
+_NP = {}
+
+
+def build_airfield_b(tod, rng, era, var):
+    ok = _NP['airfield'](tod, rng, era, var)
+    fight = BAT.get('fight', .5)
+    dx = rng.choice((-1, 1))
+    BAT['dx'] = dx
+    if fight >= .5:
+        sc_airraid(rng, era, tod, fight, var)
+    else:
+        sc_march(rng, era, tod, fight, var)
+    # xe chạy trên đường băng + bụi
+    kd = 'jeep' if rng.random() < .5 else 'truck'
+    x, y = -dx * 40, rng.uniform(26, 38)
+    o = vehicle(kd, x, y, _heading((dx, 0)), z=_gz(x, y), rng=rng, nation=_veh_nation(era, 0))
+    L, B = _vehicle_dims(o)
+    fn = straight((x, y, _gz(x, y)), _heading((dx, 0)), rng.uniform(5, 8), rol=.01, pit=.01, z_amp=.04)
+    Mover(o, fn)
+    Plume(rng, 'dust', _world_of(fn, (0, -L * .5, .5)), n=14, life=3.6, r0=.8, r1=3.6, rise=.35, density=.55, spread=.8)
+    return ok
+
+
+def build_beach_b(tod, rng, era, var):
+    reg = 'ocean' if era != 'vietnam' else 'tropical'
+    BAT['region'], BAT['region_name'] = SEA_REGIONS[reg], reg
+    n0 = len(VEHS)
+    ok = _NP['landing'](tod, rng, era, var)
+    fight = BAT.get('fight', .5)
+    dur = BAT['dur']
+    modern = era in ('ww2', 'vietnam')
+    zb = -.6
+    _roll_fn(.008, rng.uniform(0, 6.28), .6)
+    # tàu đổ bộ lao vào bờ, tàu lớn ở xa bắn yểm trợ
+    for i in range(rng.randint(2, 4)):
+        kd = 'landing_craft' if modern else rng.choice(('longship', 'galley'))
+        x = rng.uniform(-60, 60)
+        y = rng.uniform(70, 150)
+        o, fn = add_ship(rng, kd, x, y, _heading((rng.uniform(-.25, .25), -1)), rng.uniform(3, 6), zb + .35, _veh_nation(era, 0), side_hex='9A3B35', fight=0, stormy=1.0)
+    if modern and fight >= .5:
+        for k in range(int(6 + 8 * fight)):
+            x = rng.uniform(-70, 70)
+            y = rng.uniform(35, 75)
+            Boom(rng, 'water', (x, y, zb), rng.uniform(.1, dur), rng.uniform(.9, 1.6), smoke=False)
+        sc_fight(rng, era, tod, fight, var)
+    else:
+        sc_march(rng, era, tod, fight, var)
+    return ok
+
+
+def build_river_b(tod, rng, era, var):
+    BAT['region'], BAT['region_name'] = SEA_REGIONS['delta'], 'delta'
+    ok = _NP['river'](tod, rng, era, var)
+    fight = BAT.get('fight', .5)
+    dur = BAT['dur']
+    dx = rng.choice((-1, 1))
+    BAT['dx'] = dx
+    kd = 'patrol_boat' if era in ('ww2', 'vietnam') else 'longship'
+    for i in range(rng.randint(1, 2)):
+        add_ship(rng, kd, -dx * (35 + i * 30), rng.uniform(8.5, 11.), _heading((dx, 0)), rng.uniform(3, 5.5), -.55 + .25, _veh_nation(era, 0), side_hex='9A3B35', fight=fight, stormy=.4)
+    if era in ('vietnam', 'ww2'):
+        add_ship(rng, 'sampan', rng.uniform(-30, 30), rng.uniform(9, 12), rng.uniform(-3.1, 3.1), rng.uniform(.5, 1.1), -.35, 'vn', wake=False, stormy=.3)
+    if fight >= .5:
+        sc_fight(rng, era, tod, fight, var)
+    else:
+        sc_march(rng, era, tod, fight, var)
+    return ok
+
+
+# ================================================================================================ NỀN CHUNG: GIÓ, CHIM, MÂY, KHÓI
+_smoke_col_prev = smoke_col
+
+
+def smoke_col(x, y, rng, h=9, w=1.4, *a, **k):
+    """Cột khói chuyển động (các khối mờ trôi, nở và nhạt dần, bám gió), thay cho chuỗi cầu tĩnh."""
+    X, Y = x * 1.3, max(y, 46.) + (abs(x) * 7 % 11)
+    Plume(rng, 'smoke', still((X, Y, _gz(X, Y) + .4)), n=int(20 + h * 2.4), life=max(6., h * 1.1), r0=.8 * w, r1=4.2 * w, rise=1.9 + h * .08, density=1.0, spread=.6 * w)
+
+
+def _wind_setup(rng, wk, tod):
+    dxw = rng.choice((-1, 1))
+    strong = wk in ('rain', 'snow') or rng.random() < .25
+    BAT['wind'] = Vector((dxw * rng.uniform(1.0, 2.0) * (1.8 if strong else 1.), rng.uniform(.1, .8), 0.))
+    BAT['gust'] = 1.7 if strong else 1.0
+
+
+def _ambient(rng, k, tod, era, fight):
+    dx = BAT.get('dx') or rng.choice((-1, 1))
+    if k not in ('sea', 'sky') and tod != 'night':
+        if fight < .8 and rng.random() < .7:
+            Flock(rng, rng.randint(4, 9), (-dx * rng.uniform(40, 70), rng.uniform(30, 90), rng.uniform(12, 26)), (dx * rng.uniform(4, 8), 0, 0))
+        CloudBank(rng, rng.randint(4, 7), (360, 1200), (70, 240), (1.5, 4.5), ang=(8., 20.))
+
+
+def _intensity(sc):
+    if not sc:
+        return .5
+    fx = sc.get('fx') or ''
+    poses = [k.get('pose', '') for a in sc.get('actors', []) for k in a.get('keys', [])]
+    f = {'gunfire': .95, 'shelling': 1.0, 'smoke': .6}.get(fx, 0.)
+    if any(p in ('fire_rifle', 'aim_rifle') for p in poses):
+        f = max(f, .85)
+    return f if f > 0 else .3
+
+
+def _pick(k, era, fight, rng, var):
+    if era in ('ancient', 'fiction'):
+        if k in ('battlefield', 'fortress', 'ruins', 'trench', 'hamlet', 'mountain', 'desert', 'snow', 'jungle') and fight >= .5:
+            return sc_siege
+        return sc_march
+    if fight < .5:
+        return sc_march
+    pools = {'battlefield': (sc_fight, sc_tanks, sc_shell, sc_airraid), 'trench': (sc_fight, sc_shell), 'ruins': (sc_shell, sc_tanks, sc_fight),
+             'fortress': (sc_shell, sc_airraid, sc_fight), 'warcamp': (sc_march, sc_shell, sc_airraid), 'jungle': (sc_fight, sc_march, sc_shell),
+             'hamlet': (sc_fight, sc_tanks, sc_shell), 'mountain': (sc_march, sc_airraid, sc_shell), 'desert': (sc_tanks, sc_march, sc_airraid), 'snow': (sc_march, sc_tanks, sc_fight)}
+    pool = pools.get(k, (sc_march, sc_shell))
+    return pool[(var + rng.randrange(len(pool))) % len(pool)]
+
+
+def battle_populate(k, tod, rng, era, var):
+    fight = BAT['fight']
+    _f0 = os.environ.get('BAT_FORCE')          # chỉ để thử nghiệm: chạy đúng một kịch bản
+    if _f0 and _f0 == 'sc_showcase' and _f0 in globals():
+        globals()[_f0](rng, era, tod, fight, var)
+        return
+    if k in ('sea', 'sky', 'airfield', 'landing', 'river'):
+        _ambient(rng, k, tod, era, fight)       # các nơi này đã dựng kịch bản riêng trong hàm build_*
+        return
+    fn = _pick(k, era, fight, rng, var)
+    _force = os.environ.get('BAT_FORCE')       # chỉ để thử nghiệm
+    if _force and _force in globals():
+        fn = globals()[_force]
+    BAT['scen'] = fn.__name__
+    fn(rng, era, tod, fight, var)
+    if fight >= .5 and fn is not sc_shell and fn is not sc_march:
+        _distant_blasts(rng, era, tod, fight, n=int(1 + 3 * fight))
+    if fn is not sc_march and rng.random() < .35:
+        sc_march(rng, era, tod, .3, var)
+    _ambient(rng, k, tod, era, fight)
+
+
+_war_env_b = war_env
+
+
+def war_env(k, tod, rng):
+    sc = globals().get('BAT_SC')
+    wk = weather_kind(T.get('weather', '')) if sc is not None else ''
+    BAT.update(sc=sc, tod=tod, era=ERA or 'fiction', place=k, wk=wk, dur=max(2., (sc['t1'] - sc['t0'])) if sc else 8.)
+    BAT['fight'] = _intensity(sc)
+    _wind_setup(rng, wk, tod)
+    ok = _war_env_b(k, tod, rng)
+    if ok:
+        try:
+            var = (ENV_VISIT + rng.randrange(9)) % 3
+            battle_populate(k, tod, rng, ERA or 'fiction', var)
+        except Exception as _e:
+            import traceback
+            print('BATTLE_FAIL', k, _e, traceback.format_exc().splitlines()[-4:], flush=True)
+        try:
+            _collect_sway()
+        except Exception as _e:
+            print('SWAY_FAIL', _e, flush=True)
+        if BAT['booms']:
+            _lamp()
+    return ok
+
+
+for _k, _f in (('sea', build_sea), ('sky', build_sky)):
+    NEW_PLACES[_k] = _f
+for _k, _f in (('airfield', build_airfield_b), ('landing', build_beach_b), ('river', build_river_b)):
+    _NP[_k] = NEW_PLACES[_k]
+    NEW_PLACES[_k] = _f
+
+
+# ================================================================================================ GỌI MỖI KHUNG HÌNH
+def battle_update(t):
+    for it in BAT['items']:
+        try:
+            it.update(t)
+        except Exception as _e:
+            if not BAT.get('_err'):
+                BAT['_err'] = 1
+                print('BATTLE_UPDATE_FAIL', type(it).__name__, _e, flush=True)
+    lamp = BAT.get('lamp')
+    if lamp is not None and BAT['booms']:
+        lamp.data.energy = 4200. * max(b.glow(t) for b in BAT['booms'])
+
+
+def battle_shake(t):
+    return sum(b.shake(t) for b in BAT['booms']) if BAT['booms'] else 0.
+
+
+def battle_roll(gt):
+    f = BAT.get('cam_roll')
+    return f(gt) if f else 0.
+
+
+# ================================================================================================ LÍNH THẬT Ở NỀN: nướng (bake) từ mô hình người thật rồi dùng lại
+_CROWD = {}
+WALK_PHASES = (0, 5, 10, 16, 21, 26)       # các khung của clip đi bộ (31 khung / một chu kỳ)
+
+
+def _bake_actor(actor, keep_ratio=.07):
+    """Gộp mọi phần nhìn thấy của người (thân, quần áo, giày, mũ, ba lô, súng) đang ở tư thế hiện tại thành MỘT mesh nhẹ, tọa độ cục bộ của người."""
+    base = actor.o
+    parts = []
+
+    def walk(o):
+        for c in o.children:
+            parts.append(c)
+            walk(c)
+    walk(base)
+    for extra in (actor.rifle,):
+        if extra is not None and extra not in parts:
+            parts.append(extra)
+            walk(extra)
+    bpy.context.view_layer.update()
+    dg = bpy.context.evaluated_depsgraph_get()
+    binv = base.matrix_world.inverted()
+    tmp = []
+    for o in parts:
+        if o.type != 'MESH' or o.hide_render or o.get('muse_part') in ('eyes', 'eyelashes', 'eyebrows'):
+            continue
+        if o.get('muse_part') == 'hair' and o.hide_render:
+            continue
+        n0 = len(o.data.polygons)
+        part = o.get('muse_part', '')
+        goal = {'body': 1500., 'uniform': 1100., 'boots': 350., 'hair': 300.}.get(part, 700. if not part.startswith('helmet') else 600.)
+        mod = None
+        if n0 > goal * 1.15:
+            mod = o.modifiers.new('crowd_dec', 'DECIMATE')
+            mod.ratio = max(.01, min(1., goal / n0))
+            mod.use_collapse_triangulate = True
+        dg = bpy.context.evaluated_depsgraph_get()
+        eo = o.evaluated_get(dg)
+        me = bpy.data.meshes.new_from_object(eo, preserve_all_data_layers=False, depsgraph=dg)
+        me.transform(binv @ o.matrix_world)
+        if mod is not None:
+            o.modifiers.remove(mod)
+        if len(me.polygons):
+            t = bpy.data.objects.new('crowd_tmp', me)
+            S.collection.objects.link(t)
+            tmp.append(t)
+        else:
+            bpy.data.meshes.remove(me)
+    if not tmp:
+        return None
+    for ob in bpy.context.view_layer.objects:
+        ob.select_set(False)
+    for t in tmp:
+        t.select_set(True)
+    bpy.context.view_layer.objects.active = tmp[0]
+    with bpy.context.temp_override(active_object=tmp[0], selected_editable_objects=tmp, selected_objects=tmp, object=tmp[0]):
+        bpy.ops.object.join()
+    out = tmp[0]
+    me = out.data
+    me.name = 'crowd_mesh'
+    bpy.data.objects.remove(out, do_unlink=True)
+    return me
+
+
+def _remove_actor(actor):
+    objs = []
+
+    def walk(o):
+        for c in o.children:
+            objs.append(c)
+            walk(c)
+    for root in (actor.o, actor.rifle, actor.spear, actor.flag, actor.letter):
+        if root is not None:
+            objs.append(root)
+            walk(root)
+    for o in set(objs):
+        try:
+            bpy.data.objects.remove(o, do_unlink=True)
+        except Exception:
+            pass
+
+
+def _crowd_bank(side, era, vi, need=('walk', 'aim', 'kneel')):
+    """Nướng một người lính của phe side ở các tư thế cần dùng. Trả về dict hoặc None (khi thiếu mô hình người thật)."""
+    key = (side, era, vi, need)
+    if key in _CROWD:
+        return _CROWD[key]
+    bank = None
+    if globals().get('HUM_OK') and 'HumanActor' in globals():
+        try:
+            skin = ('pale', 'tan', 'fair', 'olive', 'brown', 'deep')[(vi * 3 + (1 if side == 'b' else 0)) % 6]
+            role = 'soldier'
+            data = {'id': 'crowd%s%d' % (side, vi), 'role': role, 'side': side, 'skin': skin, 'facial': '',
+                    'keys': [{'f': 0, 'at': 'p0', 'pose': 'hold_rifle', 'face': 'neutral', 'look': ''}, {'f': .01, 'at': 'p1', 'pose': 'walk_rifle', 'face': 'neutral', 'look': ''}]}
+            a = HumanActor(data, stable(T['visualSeed'], 'crowd', side, vi, era))
+            slots = {'p0': (0., 0., False), 'p1': (0., 2.7, False)}
+            sc = {'t0': 0., 'captions': []}
+            bank = {}
+
+            def pose_to(pose, local, p):
+                a.keys = [{'f': 0, 'at': 'p0', 'pose': 'hold_rifle', 'face': 'neutral', 'look': ''}, {'f': .01, 'at': 'p1', 'pose': pose, 'face': 'neutral', 'look': ''}]
+                a.key_i = -1
+                a.applied = None
+                a.update(local, p, 3.4, slots, {}, None, sc)
+            if 'walk' in need:
+                bank['walk'] = []
+                for ph in WALK_PHASES:
+                    pose_to('walk_rifle', ph * 1.6 / 31., .02)
+                    bank['walk'].append(_bake_actor(a))
+            if 'aim' in need:
+                pose_to('aim_rifle', .3, .02)
+                bank['aim'] = _bake_actor(a)
+            if 'kneel' in need:
+                pose_to('kneel', .3, .02)
+                bank['kneel'] = _bake_actor(a)
+            _remove_actor(a)
+            if any(v is None or (isinstance(v, list) and any(x is None for x in v)) for v in bank.values()):
+                bank = None
+        except Exception as _e:
+            import traceback
+            print('CROWD_FAIL', _e, traceback.format_exc().splitlines()[-3:], flush=True)
+            bank = None
+    _CROWD[key] = bank
+    return bank

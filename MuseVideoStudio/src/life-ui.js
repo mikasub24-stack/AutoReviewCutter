@@ -76,9 +76,9 @@
     if (v.ready && !ready.edge && !advancedShown) { advancedShown = true; $('lifeAdvanced').open = true; }
   }
   function renderLock(s) {
-    const ok = Boolean(s.license && s.license.longTerm);
+    const ok = Boolean(s.license && s.license.plan === 'lifetime');
     $('lifeLock').hidden = ok; $('lifeBody').hidden = !ok;
-    $('lifeLockText').textContent = 'Bản dùng thử và gói 30 ngày không dùng được tab này. Nâng cấp lên gói Năm hoặc Vĩnh viễn rồi nhập key mới.';
+    $('lifeLockText').textContent = 'Tab này chỉ dành cho gói Vĩnh viễn. Bản dùng thử, gói 30 ngày và gói Năm không dùng được. Nâng cấp lên gói Vĩnh viễn rồi nhập key mới.';
   }
 
   // ---- danh sách truyện

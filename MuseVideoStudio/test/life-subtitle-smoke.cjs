@@ -42,7 +42,7 @@ function sampleScript() {
       localStorage.setItem('museStudio.language', lang); localStorage.setItem('museStudio.mode', 'life');
       const s = {
         version: '1.26.1', active: false, paused: true, jobs: [],
-        license: { status: 'active', plan: 'year', longTerm: true, paid: true, device: 'T', expiresAt: Date.now() + 86400000 * 365, message: 'Đã kích hoạt key (gói Năm).' },
+        license: { status: 'active', plan: 'lifetime', longTerm: true, paid: true, device: 'T', expiresAt: Date.now() + 86400000 * 365, message: 'Đã kích hoạt key (gói Năm).' },
         story: { busy: false, progress: '', error: '', output: '', srt: '', notes: [], voice: { setupBusy: false, setupMessage: '', setupError: '', ready: { edge: true, clone: false }, platform: 'win32', edgeVoices: [{ id: 'en-US-GuyNeural', lang: 'en', language: 'Tiếng Anh', name: 'Guy (nam) · en-US' }], clones: [] } },
         restore: { busy: false, stories: {} }, wild: { busy: false, stories: {}, write: {}, build: {} }, pair: { busy: false, stories: {}, write: {} }, maphist: { runs: {} }, flow: { open: false, opening: false },
         life: { busy: false, phase: '', progress: '', error: '', runId: '', write: {}, build: {}, runs: { story1: {

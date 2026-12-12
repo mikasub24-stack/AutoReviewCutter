@@ -8,6 +8,8 @@ const LONG_TERM_MESSAGE='Tab «Dọn nhà · Sinh tồn» chỉ dùng được v
 // Thể loại «Hoạt hình hài vui» (tab Động vật hoang dã): chỉ gói Vĩnh viễn (key có thời hạn từ 3000 ngày).
 const LIFETIME_MESSAGE='Thể loại «Hoạt hình hài vui» chỉ dùng được với gói Vĩnh viễn. Gói Năm, gói 30 ngày và bản dùng thử không dùng được thể loại này (phim tài liệu động vật vẫn dùng bình thường với gói Năm). Liên hệ chủ phần mềm để nâng cấp lên gói Vĩnh viễn rồi nhập key mới.';
 // Chế độ «Khí tài đối đầu» (tab So sánh song song): cần key đã mua (gói 30 ngày trở lên); bản dùng thử 24 giờ thì không.
+// Tab «Truyện đời thường» (kể chuyện Blender, có nhóm Chiến tranh): chỉ gói Vĩnh viễn.
+const LIFE_MESSAGE='Tab «Truyện đời thường» chỉ dùng được với gói Vĩnh viễn. Gói Năm, gói 30 ngày và bản dùng thử không dùng được tab này. Liên hệ chủ phần mềm để nâng cấp lên gói Vĩnh viễn rồi nhập key mới.';
 const PAID_MESSAGE='Chế độ «Khí tài đối đầu» chỉ dùng được khi đã mua key (gói 30 ngày trở lên). Bản dùng thử 24 giờ không dùng được chế độ này. Liên hệ chủ phần mềm để mua gói rồi nhập key.';
 function deviceCode(){let raw;try{if(process.platform==='win32')raw=execFileSync('reg.exe',['query','HKLM\\SOFTWARE\\Microsoft\\Cryptography','/v','MachineGuid'],{encoding:'utf8',windowsHide:true,timeout:5000}).match(/MachineGuid\s+REG_SZ\s+(\S+)/)?.[1];}catch{}if(!raw&&process.platform==='darwin'){try{raw=execFileSync('/usr/sbin/ioreg',['-rd1','-c','IOPlatformExpertDevice'],{encoding:'utf8',timeout:5000}).match(/"IOPlatformUUID"\s*=\s*"([^"]+)"/)?.[1];}catch{}}return crypto.createHash('sha256').update('MuseVideoStudio|'+(raw||`${os.platform()}|${os.hostname()}|${os.arch()}`)).digest('hex').slice(0,24).toUpperCase();}
 function verifyToken(token,{publicKey,device,now=Date.now()}){
@@ -33,10 +35,10 @@ async function createLicense({file,safeStorage,device,publicKey,now=()=>Date.now
   async requireLongTerm(){const s=await this.ensureAllowed();if(!s.longTerm)throw Error(LONG_TERM_MESSAGE);return s;},
   // Chế độ «Khí tài đối đầu»: giấy phép còn hạn VÀ là key đã mua (30 ngày, Năm hoặc Vĩnh viễn), không phải bản dùng thử.
   // Thể loại «Hoạt hình hài vui»: giấy phép còn hạn VÀ là gói Vĩnh viễn.
-  async requireLifetime(){const s=await this.ensureAllowed();if(s.plan!=='lifetime')throw Error(LIFETIME_MESSAGE);return s;},
+  async requireLifetime(message=LIFETIME_MESSAGE){const s=await this.ensureAllowed();if(s.plan!=='lifetime')throw Error(typeof message==='string'?message:LIFETIME_MESSAGE);return s;},
   async requirePaid(){const s=await this.ensureAllowed();if(!s.paid)throw Error(PAID_MESSAGE);return s;},
   async ensureAllowed(){const s=status();if(!['active','trial'].includes(s.status))throw Error(s.message);data.lastSeen=Math.max(data.lastSeen,now());await save();return s;},
   async activate(token){verifyToken(token,{publicKey,device,now:now()});if(!available())throw Error('Chưa có mã hóa hệ điều hành.');data={version:1,device,trialStartedAt:data?.trialStartedAt||now(),lastSeen:now(),token:token.trim()};invalid=false;await save();return status();}
  };
 }
-module.exports={createLicense,verifyToken,deviceCode,DAY,planOf,LONG_TERM_DAYS,LONG_TERM_MESSAGE,LIFETIME_MESSAGE,PAID_MESSAGE};
+module.exports={createLicense,verifyToken,deviceCode,DAY,planOf,LONG_TERM_DAYS,LONG_TERM_MESSAGE,LIFETIME_MESSAGE,LIFE_MESSAGE,PAID_MESSAGE};

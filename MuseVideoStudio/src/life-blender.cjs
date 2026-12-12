@@ -70,7 +70,7 @@ function createBlenderFrames(getSettings, {width, height, engine='BLENDER_EEVEE_
       const T={...timeline,W:w2||width||timeline.W,H:h2||height||timeline.H,fps,engine,...(samples?{samples}:{})};
       const script=path.join(m,'life-blender.py');
       await fs.writeFile(script,await fs.readFile(path.join(__dirname,'life-blender.py'))); // External Blender cannot read Electron ASAR.
-      for(const extra of ['life-env.py','life-human.py','life-gear.py','life-world.py','life-vehicles.py']) await fs.writeFile(path.join(m,extra),await fs.readFile(path.join(__dirname,extra))); // bộ nền và người thật chạy cùng tiến trình Blender
+      for(const extra of ['life-env.py','life-human.py','life-gear.py','life-world.py','life-vehicles.py','life-battle.py','life-vehicles-hd.py']) await fs.writeFile(path.join(m,extra),await fs.readFile(path.join(__dirname,extra))); // bộ nền và người thật chạy cùng tiến trình Blender
       T.assets=assetsDir();
       const ranges=frameRanges(timeline,fps);
       const expected=Math.ceil(timeline.total*fps);

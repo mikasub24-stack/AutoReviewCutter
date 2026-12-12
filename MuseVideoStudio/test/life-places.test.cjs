@@ -69,3 +69,38 @@ test('trang bị theo thời kỳ: ancient/fiction có bộ giáp riêng, ww2/vi
   const human = fs.readFileSync(path.join(root, 'src', 'life-human.py'), 'utf8');
   assert.ok(/ERA in \('ancient', 'fiction'\)/.test(human) && /make_kit_ancient/.test(human) && /ancient_attach/.test(human));
 });
+
+test('xe, tàu, máy bay chi tiết cao và bộ giao chiến chuyển động có mặt, nạp đúng thứ tự', () => {
+  const src = f => fs.readFileSync(path.join(root, 'src', f), 'utf8');
+  const hd = src('life-vehicles-hd.py'), bat = src('life-battle.py'), blender = src('life-blender.py');
+  for (const f of ['_tank_hd', '_truck_hd', '_jeep_hd', '_halftrack_hd', '_howitzer_hd', '_fighter_hd', '_bomber_hd', '_heli_hd', '_destroyer_hd', '_lc_hd', '_patrol_hd', 'hd_paint', '_track_loop']) assert.ok(hd.includes(`def ${f}(`), f);
+  for (const k of ['VEH[_k] = _f', "VEH['tank'] = tank", 'WEIGHTED_NORMAL']) assert.ok(hd.includes(k), k);
+  for (const f of ['battle_update', 'class Plume', 'class Boom', 'class Tracer', 'class Troop', 'class AnimWater', 'def add_ship', 'def sc_tanks', 'def sc_march', 'def sc_fight', 'def sc_airraid', 'def sc_siege', 'def sc_shell', 'def build_sea', 'def build_sky', 'def _crowd_bank', 'class CloudBank']) assert.ok(bat.includes(f), f);
+  assert.ok(blender.indexOf('life-vehicles-hd.py') > blender.indexOf("'life-vehicles.py'") && blender.indexOf('life-vehicles-hd.py') < blender.indexOf("'life-battle.py'"), 'bản chi tiết nạp sau bản khối và trước bộ giao chiến');
+  assert.ok(/HAVE_BATTLE/.test(blender) && /battle_update\(local\)/.test(blender), 'nhịp cập nhật mỗi khung hình');
+  const cjs = src('life-blender.cjs');
+  assert.ok(cjs.includes("'life-battle.py'") && cjs.includes("'life-vehicles-hd.py'"), 'bản cài đặt chép đủ tệp');
+});
+
+test('công thức truyện cho nơi mới có giới hạn thời kỳ: máy bay / tàu hơi nước / bãi đổ bộ chỉ ww2 và Việt Nam', () => {
+  const Plan = require('../src/life-plan.js');
+  const need = { wb_convoy: ['ww2', 'vietnam'], wb_airlift: ['ww2', 'vietnam'], wb_landing: ['ww2', 'vietnam'], wb_voyage: ['ancient', 'fiction'] };
+  for (const [id, eras] of Object.entries(need)) {
+    const r = Plan.recipeOf(id);
+    assert.ok(r, id);
+    assert.deepEqual([...r.eras].sort(), [...eras].sort(), id);
+    for (const pl of r.places) assert.ok(Plan.PLACES[pl], `${id}: nơi ${pl} có trong PLACES`);
+  }
+  for (const id of ['wb_snow', 'wb_desert', 'wh_hamlet', 'wh_mountain', 'wh_ferry']) assert.ok(Plan.recipeOf(id), id);
+  for (const era of ['ancient', 'fiction']) {
+    const seen = new Set(); const hist = [];
+    for (let i = 0; i < 40; i++) { const r = Plan.selectRecipe({ category: 'war', era, history: hist }); seen.add(r.id); hist.unshift({ id: r.id, opening: '' }); }
+    for (const bad of ['wb_airlift', 'wb_convoy', 'wb_landing']) assert.ok(!seen.has(bad), `${era} không có ${bad}`);
+  }
+  for (const era of ['ww2', 'vietnam']) {
+    const seen = new Set(); const hist = [];
+    for (let i = 0; i < 40; i++) { const r = Plan.selectRecipe({ category: 'war', era, history: hist }); seen.add(r.id); hist.unshift({ id: r.id, opening: '' }); }
+    assert.ok(!seen.has('wb_voyage'), `${era} không có wb_voyage`);
+    for (const ok of ['wb_airlift', 'wb_convoy']) assert.ok(seen.has(ok), `${era} có ${ok}`);
+  }
+});

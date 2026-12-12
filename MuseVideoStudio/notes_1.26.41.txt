@@ -1,0 +1,11 @@
+Muse Video Studio 1.26.41 · Windows
+
+- Cảnh chiến tranh không còn đứng yên: cây lay theo gió, cờ bay, mây trôi, sóng biển chuyển động, tàu chạy có vệt nước và nhấp nhô, chim bay thành đàn, khói bốc và trôi theo gió.
+- Giao chiến chuyển động thật: bộ binh bắn nhau (chớp nòng, đạn vạch sáng, khói), hành quân, xe tăng tiến lên có bụi bùn và bắn nhau (một chiếc trúng đạn thì bốc cháy), pháo kích có cột đất và khói, pháo phòng không bắn máy bay (máy bay trúng đạn rơi khói), tên lửa; thời cổ có cung nỏ, máy bắn đá và lửa.
+- Biển và trời: 9 vùng biển khác nhau (đại dương, Đại Tây Dương, nhiệt đới, Bắc Cực, bão, hải cảng, cửa sông, Địa Trung Hải, vịnh hẹp), thủy chiến với hạm đội hai phe, không chiến nhìn từ khoang máy bay / trực thăng, đội hình máy bay và pháo phòng không nổ trên trời.
+- Xe tăng, xe tải, jeep, bán xích, lựu pháo, máy bay tiêm kích / ném bom, trực thăng, khu trục hạm, xuồng đổ bộ, tàu tuần tra dựng lại chi tiết cao: xích từng mắt, bánh xe, tháp pháo đúc, nắp, súng máy, lưới tản nhiệt, cánh quạt, ra-đa, lan can, bùn bụi bám theo độ cao; không còn là hình khối.
+- Lính ở nền chiến trường là chính mô hình người thật (đi, quỳ, nhắm bắn), không còn hình nhân khối.
+- Vụ nổ, chớp nòng là quầng lửa mềm, khói là nhiều lớp trong mờ (không còn quả cầu trắng đặc).
+- Công thức truyện mới cho địa hình mới, có giới hạn thời kỳ: đoàn tàu qua đêm, chuyến bay cuối ngày, bãi đổ bộ (chỉ Thế chiến 2 và Việt Nam); chuyến vượt biển bằng thuyền buồm / chèo (chỉ cổ đại và hư cấu); hành quân qua đèo tuyết, đoàn xe sa mạc, làng chưa bị đánh, người dẫn đường trên đèo, bến đò.
+- Tab «Truyện đời thường» chỉ dùng được với gói Vĩnh viễn (khoá ở cả bước viết truyện, dựng video và xem thử).
+- Những điều còn hạn chế: chưa chạy thử trên Windows / card đồ họa thật nên tốc độ dựng chưa đo; trời, mây, khói vẫn đơn giản hơn phim thật; khoang máy bay (cảnh không chiến) vẫn là khoang dựng đơn giản; rừng Việt Nam, đa dạng loài cây theo mùa và mặt đất nhiều lớp chưa được làm thêm trong bản này; AI viết truyện chưa thử trọn quy trình.
