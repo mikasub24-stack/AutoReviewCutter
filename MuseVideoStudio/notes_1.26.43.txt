@@ -1,0 +1,13 @@
+Muse Video Studio 1.26.43 · Windows
+
+- Lính chuyển động như người thật, không còn kiểu rô-bốt: chuyển động lấy từ bản ghi chuyển động người thật (thư viện CMU, được phép dùng thương mại), dựng lại cho mô hình người của Muse.
+- Động tác chiến đấu mới: chạy cầm súng, vừa chạy vừa bắn, khom người chạy, đi khom thận trọng, quỳ bắn, nằm bắn, nhào xuống nằm, bò thấp sát đất, bò cao bằng tay và gối, lăn người sang bên, đứng dậy từ tư thế nằm, cúi né khi đạn pháo nổ gần, ném lựu đạn (súng đeo sau lưng, quả lựu đạn bay theo đường vòng cung).
+- Mỗi người lính tự động theo cách riêng: nhịp, tốc độ, độ trễ phản ứng và độ gan khác nhau. Lính ở nền chiến trường có kế hoạch riêng từng người (chạy lên, nằm xuống, bò, nằm bắn, đứng dậy chạy tiếp; người nằm có lúc lăn hoặc bò đổi chỗ; có người ném lựu đạn), cúi né theo quả nổ gần mình, súng giật khi bắn.
+- Chân không trượt: tốc độ di chuyển khớp với từng kiểu chạy, bò, lăn.
+- Tiếng súng có cả khi vừa chạy vừa bắn; có tiếng bước chân khi chạy và đi khom.
+- AI viết truyện biết các động tác mới (chạy bắn, nằm bắn, bò, lăn, cúi né, ném lựu đạn...).
+- Tab «Truyện đời thường»: «Dựng video» dùng đúng chất lượng, số luồng và phụ đề vừa chọn; mở tab là thấy danh sách truyện; chất lượng và số luồng nằm cạnh độ dài video; có ước tính số khung hình; tốc độ dựng tính từ khung đầu tiên.
+- Tab «Truyện đời thường» vẫn chỉ dùng được với gói Vĩnh viễn.
+- Những điều còn hạn chế: chưa có động tác thay băng đạn (chưa có bản ghi phù hợp); lính ở nền là chuỗi khung dựng sẵn từ mô hình người thật nên không quay đầu riêng (có lắc người nhẹ thay vào); mỗi cảnh chiến đấu mất thêm khoảng 10–20 giây lúc đầu để dựng sẵn khung cho lính ở nền; tốc độ vẽ chưa được tối ưu trong bản này; chưa chạy thử trên Windows / card đồ họa thật.
+
+Ghi công: dữ liệu chuyển động lấy từ mocap.cs.cmu.edu (CMU Graphics Lab Motion Capture Database, tài trợ NSF EIA-0196217).

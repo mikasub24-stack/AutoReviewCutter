@@ -9,6 +9,7 @@ from mathutils import Matrix, Quaternion
 HUM = ASSETS / 'humans'
 HAVE_HUM = (HUM / 'clips.json').exists() and (HUM / 'h01.blend').exists()
 _HC = {}
+HAVE_CMU = False   # clip chạy, trườn, lăn... (CMU) có trong clips.json: đặt lại khi nạp clip
 HUM_IDS = ['h%02d' % i for i in range(1, 11)]
 FINGERS = ('Index', 'Middle', 'Ring', 'Pinky')
 
@@ -24,7 +25,15 @@ def hclips():
     if 'd' not in _HC:
         _HC['d'] = json.loads((HUM / 'clips.json').read_text(encoding='utf-8'))
         _HC['idx'] = {n: i for i, n in enumerate(_HC['d']['bones'])}
+        globals()['HAVE_CMU'] = all(c in _HC['d']['clips'] for c in ('run', 'run_shoot', 'run_crouch', 'creep', 'crawl_low', 'crawl_high', 'roll_side', 'prone_aim', 'prone_down', 'prone_up', 'duck', 'throw', 'crouch_aim'))
     return _HC['d'], _HC['idx']
+
+
+if HAVE_HUM:
+    try:
+        hclips()      # đặt HAVE_CMU ngay khi nạp, trước khi dựng cảnh (lính ở nền cần biết có clip chạy, trườn hay không)
+    except Exception as _e:
+        print('CLIPS_FAIL', _e, flush=True)
 
 
 def clip_delta(clip, fr, bi):
@@ -45,9 +54,10 @@ def clip_delta(clip, fr, bi):
 def clip_dz(clip, fr):
     c = hclips()[0]['clips'][clip]
     n = c['n']
-    f = fr % n
+    loop = c.get('loop', True)
+    f = fr % n if loop else max(0., min(n - 1., fr))
     i0 = int(f)
-    i1 = (i0 + 1) % n
+    i1 = (i0 + 1) % n if loop else min(n - 1, i0 + 1)
     t = f - i0
     return c['dz'][i0] * (1 - t) + c['dz'][i1] * t
 
@@ -207,10 +217,69 @@ POSES_ARM = {
 }
 
 
-def hu_spec(pose, hold, moving, local, phase, talk, speaks, bend_prior=None):
+# ---------------------------------------------------------------------------------------------------------- chuyển động thật (CMU)
+# Mỗi tư thế: clip, số khung clip / giây khi chạy (nhân với nhịp riêng từng người), clip khi đã tới nơi.
+# Clip một lần (đổ người, đứng dậy, cúi né, ném) chạy theo thời gian từ lúc bắt đầu tư thế, xong thì chuyển sang clip sau.
+MOTION = {
+    'run_rifle': ('run', 30., 'rifle_idle'), 'run_fire': ('run_shoot', 27., 'aim'), 'crouch_run': ('run_crouch', 28., 'crouch_idle'),
+    'creep': ('creep', 26., 'crouch_idle'), 'crawl': ('crawl_low', 22., 'prone_aim'), 'crawl_high': ('crawl_high', 28., 'prone_aim'),
+    'roll': ('roll_side', 26., 'prone_aim'),
+}
+ONCE = {   # tư thế: (clip một lần, tốc độ, clip sau đó)
+    'hit_dirt': ('prone_down', 38., 'prone_aim'), 'get_up': ('prone_up', 36., 'rifle_idle'),
+    'duck': ('duck', 34., 'rifle_idle'), 'throw_grenade': ('throw', 30., 'rifle_idle'),
+}
+STILL = {'kneel_fire': ('crouch_aim', .35), 'prone_aim': ('prone_aim', .5), 'prone_fire': ('prone_aim', .5)}
+PRONE_CLIPS = ('prone_aim', 'crawl_low', 'prone_idle')
+BACK_CLIPS = ('throw', 'crawl_high')      # súng đeo chéo sau lưng (hai tay bận)
+THROW_RELEASE = .60                       # lựu đạn rời tay ở 60% clip ném (đo từ tốc độ bàn tay phải)
+
+
+def _prone_arms(sw=0.):
+    """Tay khi nằm sấp ngắm: khuỷu chống đất trước vai, cẳng tay nâng súng lên trước mặt (hướng trong khung ngực: u = về phía trước khi nằm, f = xuống đất)."""
+    r_up = (.34, .42 + .10 * sw, .80 - .08 * sw)
+    l_up = (.30, .34 - .10 * sw, .88 + .08 * sw)
+    return (_arm(1, r_up, (-.45, -.42, .78)), _arm(-1, l_up, (-.30, -.30, .90)))
+
+
+def clip_len(clip):
+    return hclips()[0]['clips'][clip]['n']
+
+
+def motion_spec(pose, moving, local, elapsed, tempo=1.):
+    """Đặc tả cho các tư thế chuyển động thật; None nếu không phải."""
+    fps = hclips()[0]['fps']
+    if not HAVE_CMU:
+        return None
+    spec = {'arms': (None, None), 'curl': (85., 85.), 'dz': 0.}
+    clip = None
+    if pose in MOTION:
+        c, rate, rest = MOTION[pose]
+        clip, fr = (c, local * rate * tempo) if moving else (rest, local * fps * .35)
+    elif pose in ONCE:
+        c, rate, rest = ONCE[pose]
+        fr = elapsed * rate * tempo
+        clip = c if fr < clip_len(c) - 1 else rest
+        if clip == rest:
+            fr = local * fps * .35
+    elif pose in STILL:
+        clip, k = STILL[pose]
+        fr = local * fps * k * tempo
+    if clip is None:
+        return None
+    spec.update(clip=clip, fr=fr)
+    if clip in PRONE_CLIPS:
+        spec['arms'] = _prone_arms(math.sin(fr / clip_len(clip) * math.tau) if clip == 'crawl_low' else 0.)
+    return spec
+
+
+def hu_spec(pose, hold, moving, local, phase, talk, speaks, bend_prior=None, elapsed=0., tempo=1.):
     """Tư thế -> đặc tả (clip, khung hình, tay, chân, độ cong ngón). Tay súng dùng nguyên chuyển động clip."""
     fps = hclips()[0]['fps']
     gun = hold == 'rifle' or pose in ('aim_rifle', 'fire_rifle', 'hold_rifle', 'walk_rifle')
+    ms = motion_spec(pose, moving, local, elapsed, tempo)
+    if ms is not None:
+        return ms
     spec = {'arms': (None, None), 'curl': (24., 24.), 'dz': 0.}
     walking = pose.startswith('walk') and moving
     if pose in ('aim_rifle', 'fire_rifle'):
@@ -405,6 +474,27 @@ def rifle_matrix(rwrap, lwrap):
     ez = math.sin(th) * ey0 + math.cos(th) * ez0
     O = rwrap - (ex0 * GRIP_R.x + ey * GRIP_R.y + ez * GRIP_R.z)
     return Matrix(((ex0.x, ey.x, ez.x, O.x), (ex0.y, ey.y, ez.y, O.y), (ex0.z, ey.z, ez.z, O.z), (0, 0, 0, 1)))
+
+
+def rifle_on_back(H, chest):
+    """Súng đeo chéo sau lưng: báng ở hông phải, nòng chĩa lên qua vai trái (trong hệ khung xương)."""
+    up = chest @ Vector((0, 0, 1))
+    back = chest @ Vector((0, 1, 0))
+    left = chest @ Vector((1, 0, 0))
+    ey = (up * .80 + left * .55).normalized()        # trục dọc súng (báng -> nòng)
+    ez = back.normalized()
+    ex = ey.cross(ez).normalized()
+    ez = ex.cross(ey)
+    O = H['mixamorig:Spine1'] + back * .17 - ey * .32
+    return Matrix(((ex.x, ey.x, ez.x, O.x), (ex.y, ey.y, ez.y, O.y), (ex.z, ey.z, ez.z, O.z), (0, 0, 0, 1)))
+
+
+def _duck_low():
+    """Khung thấp nhất của clip cúi né (dùng cho giật mình)."""
+    if 'duck_low' not in _HC:
+        dz = hclips()[0]['clips']['duck']['dz']
+        _HC['duck_low'] = float(min(range(len(dz)), key=lambda i: dz[i]))
+    return _HC['duck_low']
 
 
 def build_spear():
@@ -734,6 +824,15 @@ class HumanActor:
             o.hide_render = True
         self.flash = (f1, f2, lamp, puffs)
         self.mz = mz
+        self.tempo = random.Random(seed ^ 0x7E3).uniform(.88, 1.12)        # nhịp riêng: người chạy nhanh, người chậm
+        self.react = random.Random(seed ^ 0x1D2).uniform(.08, .32)        # thời gian phản xạ khi pháo nổ
+        self.nerve = random.Random(seed ^ 0x4C1).uniform(.55, 1.)          # mức giật mình
+        self.grenade = None
+        if any(k_.get('pose') == 'throw_grenade' for k_ in self.keys):
+            self.grenade = ball((0, 0, 0), (.035, .035, .045), '3E4A2E' if not self.ancient else '6E6A60')
+            self.grenade.parent = base
+            self.grenade.matrix_parent_inverse = Matrix.Identity(4)
+            self.grenade.hide_render = True
         self.applied = None
         self.from_ = None
         self.key_i = -1
@@ -754,6 +853,70 @@ class HumanActor:
                     ages.append(a)
         return kick, flash, ages
 
+    def pose_frame(self, clip, fr):
+        """Đặt người vào khung fr của clip (không theo kịch bản), súng theo hai tay hoặc đeo sau lưng: dùng để nướng lính ở nền."""
+        spec = {'clip': clip, 'fr': fr, 'arms': (None, None), 'curl': (85., 85.), 'dz': 0.}
+        if clip in PRONE_CLIPS:
+            spec['arms'] = _prone_arms(math.sin(fr / clip_len(clip) * math.tau) if clip == 'crawl_low' else 0.)
+        basis, hips, H, W, chest = self.hr.solve(spec)
+        self.hr.apply(basis, hips)
+        self.applied = (basis, hips)
+        self.o.location = (0., 0., 0.)
+        self.o.rotation_euler.z = 0.
+        self.o.scale = (self.wd, self.wd, 1.)
+        rb = self.rig.matrix_basis
+        for ob in (self.spear, self.flag, self.letter):
+            ob.hide_render = True
+            for c in ob.children:
+                c.hide_render = True
+        M = rifle_on_back(H, chest) if clip in BACK_CLIPS else rifle_matrix(self.wrap(H, 'Right'), self.wrap(H, 'Left'))
+        self.rifle.matrix_basis = rb @ M
+        self.rifle.hide_render = False
+        for c in self.rifle.children:
+            c.hide_render = False
+        if self.flash:
+            f1, f2, lamp, puffs = self.flash
+            for o in (f1, f2, *puffs):
+                o.hide_render = True
+        return H
+
+    def flinch(self, local, px, py):
+        """Độ cúi (0..1) khi có quả nổ gần: chậm self.react giây, mạnh theo khoảng cách và cỡ nổ."""
+        bat = globals().get('BAT') or {}
+        w = 0.
+        for b_ in bat.get('booms') or ():
+            age = local - b_.t0 - self.react
+            if age < 0 or age > 1.3:
+                continue
+            d = math.hypot(b_.pos.x - px, b_.pos.y - py)
+            reach = 26. * b_.size
+            if d > reach:
+                continue
+            env = math.sin(min(1., age / .22) * math.pi / 2) if age < .22 else max(0., 1. - (age - .22) / 1.08) ** 1.6
+            w = max(w, env * self.nerve * (1. - d / reach) ** .5)
+        return min(1., w)
+
+    def grenade_update(self, spec, H, rb):
+        """Lựu đạn: trong tay phải tới lúc rời tay, rồi bay vòng cung về phía trước (hệ gốc người: phía trước là -Y)."""
+        g = self.grenade
+        if g is None:
+            return
+        if spec.get('clip') != 'throw':
+            g.hide_render = True
+            return
+        n = clip_len('throw')
+        u = spec['fr'] / n
+        hand = rb @ self.wrap(H, 'Right')
+        if u < THROW_RELEASE:
+            g.hide_render = u < .12
+            g.matrix_basis = Matrix.Translation(hand)
+            self._gstart = hand.copy()
+            return
+        p0 = getattr(self, '_gstart', None) or hand
+        t = (u - THROW_RELEASE) * n / 30.
+        g.matrix_basis = Matrix.Translation(Vector((p0.x, p0.y - 13. * t, p0.z + 6.5 * t - 4.9 * t * t)))
+        g.hide_render = t > 1.2
+
     def wrap(self, H, side):
         pts = [H['mixamorig:%sHand%s%d' % (side, f, k)] for f in FINGERS for k in (1, 2, 3)] + [H['mixamorig:%sHandThumb%d' % (side, k)] for k in (1, 2, 3)]
         return sum(pts, Vector()) / len(pts)
@@ -766,9 +929,11 @@ class HumanActor:
         xy = slots[k['at']][:2]
         orig = slots[prior['at']][:2]
         pose = k['pose']
-        duration = min(3.4, max(.35, math.dist(xy, orig) / .8))
+        if not HAVE_CMU and (pose in MOTION or pose in ONCE or pose in STILL):   # clips.json cũ: dùng tư thế gần nhất
+            pose = 'walk_rifle' if is_move(pose) else 'aim_rifle' if pose in FIRES else 'crouch' if pose in ('crawl', 'crawl_high', 'roll', 'hit_dirt', 'prone_aim', 'duck') else 'hold_rifle'
+        duration = min(3.4 if pose.startswith('walk') else 6., max(.35, math.dist(xy, orig) / move_speed(pose)))
         elapsed = max(0., (p - k['f']) * dur)
-        moving = pose.startswith('walk') and i > 0 and xy != orig and elapsed < duration
+        moving = is_move(pose) and i > 0 and xy != orig and elapsed < duration
         if moving:
             u = elapsed / duration
             u = u * u * (3 - 2 * u)
@@ -785,7 +950,9 @@ class HumanActor:
         yaw = math.atan2(dx, -dy)
         if moving:
             yaw = math.atan2(xy[0] - orig[0], orig[1] - xy[1])
-        yaw = max(-1.16, min(1.16, yaw))
+            if pose == 'roll':        # lăn ngang: thân nằm vuông góc với hướng lăn
+                yaw -= math.pi / 2
+        yaw = max(-1.16, min(1.16, yaw)) if not (moving and pose in MOVE_SPEED) else yaw
         u0 = min(1., elapsed / .38)
         bl0 = u0 * u0 * (3 - 2 * u0)
         ay = aim_dir(self.id, self.side, px, py, other)
@@ -809,17 +976,24 @@ class HumanActor:
         phase = (local * 31. / 1.6) % 31.
         if pose in ('crouch', 'kneel') and not hold and ERA in ('ww2', 'vietnam'):
             hold = 'rifle'
-        spec = hu_spec(pose, hold, moving, local, phase, talk, speaks)
+        spec = hu_spec(pose, hold, moving, local, phase, talk, speaks, elapsed=elapsed, tempo=self.tempo)
         if pose.startswith('walk') and not moving and not hold:
             pass
         look = (.04 * math.sin(local * 1.3 + self.seed % 5) + (.06 * talk), .10 * math.sin(local * .7 + self.seed % 7) * 0 + .05 * math.sin(local * 2 + self.seed % 3) * talk)
         spec['look'] = (look[0], look[1])
-        if pose == 'fire_rifle':
+        if pose in FIRES:
             kick, flash_on, ages = self.fire_clock(local)
             spec['dz'] = spec.get('dz', 0.) - .004 * kick
         else:
             kick, flash_on, ages = 0., False, []
         cur = self.hr.solve(spec)
+        # giật mình cúi người khi đạn pháo nổ gần (mỗi người phản xạ nhanh chậm khác nhau); người đang nằm thì không
+        fl = 0. if spec.get('clip') in PRONE_CLIPS + ('prone_down', 'prone_up', 'roll_side', 'crawl_high', 'duck', 'throw') else self.flinch(local, px, py)
+        if fl > .02 and HAVE_CMU:
+            dk = {'clip': 'duck', 'fr': _duck_low(), 'arms': spec.get('arms', (None, None)), 'curl': spec.get('curl', (85., 85.)), 'dz': spec.get('dz', 0.)}
+            low = self.hr.solve(dk)
+            b_, h_ = _blend((cur[0], cur[1]), (low[0], low[1]), fl * .8)
+            cur = (b_, h_) + tuple(low[2:] if fl > .5 else cur[2:])
         blend = 1.
         if i > 0:
             u = min(1., elapsed / .38)
@@ -852,8 +1026,11 @@ class HumanActor:
         show = None
         if hold == 'rifle' or pose in AIMS:
             show = self.rifle
-            M = rifle_matrix(self.wrap(H, 'Right'), self.wrap(H, 'Left'))
-            if pose in AIMS:
+            if spec.get('clip') in BACK_CLIPS:      # ném lựu đạn, bò bằng tay và gối: súng đeo chéo sau lưng
+                M = rifle_on_back(H, chest)
+            else:
+                M = rifle_matrix(self.wrap(H, 'Right'), self.wrap(H, 'Left'))
+            if pose in FIRES:
                 M = M @ Matrix.Translation((0, -.05 * kick, 0))
             show.matrix_basis = rb @ M
         elif hold in ('spear', 'flag') or 'spear' in pose or 'flag' in pose:
@@ -870,17 +1047,18 @@ class HumanActor:
             c = c + Vector((0, -.05, .02))
             show = self.letter
             show.matrix_basis = rb @ Matrix.Translation(c) @ Matrix.Rotation(-.25, 4, 'X')
+        self.grenade_update(spec, H, rb)
         if show is not None:
             show.hide_render = False
             for c_ in show.children:
                 c_.hide_render = False
         if self.flash:
             f1, f2, lamp, puffs = self.flash
-            on = pose == 'fire_rifle' and flash_on and show is self.rifle and not self.ancient
+            on = pose in FIRES and flash_on and show is self.rifle and not self.ancient and spec.get('clip') not in BACK_CLIPS
             f1.hide_render = f2.hide_render = not on
             lamp.data.energy = 260. if on else 0.
             for n, o in enumerate(puffs):
-                a = ages[-1 - n] if pose == 'fire_rifle' and n < len(ages) else None
+                a = ages[-1 - n] if pose in FIRES and n < len(ages) else None
                 if a is None or show is not self.rifle or self.ancient:
                     o.hide_render = True
                     continue
