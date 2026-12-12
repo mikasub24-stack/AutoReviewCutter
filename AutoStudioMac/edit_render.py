@@ -418,8 +418,11 @@ def probe(ff,path):
     dims=re.search(r"(?<![\w])([1-9]\d{0,4})x([1-9]\d{0,4})(?![\w])",video.group()) if video else None
     if not video and not re.search(r"Stream .*Audio:",msg):
         raise ValueError("Không đọc được tệp: "+Path(path).name)
+    vc=re.search(r"Video: (\w+)",video.group()) if video else None
     return {"dur":dur,"audio":bool(re.search(r"Stream .*Audio:",msg)),
-            "size":tuple(map(int,dims.groups())) if dims else None}
+            "size":tuple(map(int,dims.groups())) if dims else None,
+            "vcodec":vc.group(1).lower() if vc else "",                                                        # av1 / h264 / hevc / vp9 ...: AV1 va 4K ton RAM giai ma nhat (xem edit_parallel.memory_plan)
+            "deep":bool(video and re.search(r"p1[0-6]|1[026][lb]e",video.group()))}                           # 10 bit (yuv420p10le, p010): moi khung gap doi RAM
 
 def timestamp(sec):
     c=max(0,round(sec*100)); return f"{c//360000}:{c//6000%60:02}:{c//100%60:02}.{c%100:02}"
@@ -828,6 +831,7 @@ def build(ff,p,tmp,encoder,output,opts=None,part="all",window=None,tag=""):
                 cmd+=["-loop","1","-framerate",str(fps)]
             else:
                 cmd+=["-ss",f"{max(0.,float(c.get('in',0))-(.0005 if window else 0)):.6f}"]
+                if p.get("dec_threads"):cmd+=["-threads",str(int(p["dec_threads"]))]      # xuat theo cum clip: moi dau vao 1 luong giai ma (hang chuc bo giai ma cung mo: nhieu luong moi bo = het RAM, nhat la AV1 / 4K)
             cmd+=["-t",f"{src_amount(c):.6f}","-i",c["path"]]
         slow=f",setpts=(PTS-STARTPTS)/{sp:.6f}" if abs(sp-1.)>=.0005 else ""        # tocdo clip: keo gian / nen thoi gian hinh truoc khi lay mau lai theo fps
         blank=",drawbox=x=0:y=0:w=iw:h=ih:color=black:t=fill" if c.get("blank") else ""      # hang Video bi an: hinh den (tieng giu nguyen)
@@ -979,12 +983,17 @@ def render(ff,p,dest,auto=True,notify=lambda s:None,cancel=None,opts=None):
     except Exception:pass
     with tempfile.TemporaryDirectory(prefix=".autoedit-",dir=dest.parent) as dirname:
         folder=Path(dirname); out=folder/("video"+dest.suffix.lower())
-        chunked=edit_parallel.need_chunks(p,opts)
+        chunked=edit_parallel.need_chunks(p,opts,ff)
         windows=None;two_pass=False;floor=0
         if chunked:
             two_pass=not edit_parallel.layers_ok(p)         # co video chong / anh dong / GIF / doan duoi: ghep clip truoc (tep trung gian), roi MOT lenh cho moi lop
-            windows=edit_parallel.clip_windows(p,int((opts or {}).get("chunk_clips") or edit_parallel.CHUNK_CLIPS))
             opts=dict(opts or {})
+            p=dict(p,dec_threads=1)                          # moi dau vao 1 luong giai ma (xem build): hang chuc bo giai ma cung mo
+            per=int(opts.get("chunk_clips") or 0);jobs_cap=int(opts.get("jobs") or 0)       # tu dat thi giu nguyen; khong thi tinh theo RAM con trong + loai nguon (AV1 / 4K ton nhieu)
+            if not per:
+                try:per,jobs_cap=edit_parallel.memory_plan(ff,p,max(edit_parallel.chunk_jobs(e) for e in ("nvenc","qsv","amf","cpu")))
+                except Exception:per,jobs_cap=edit_parallel.CHUNK_CLIPS,0
+            windows=edit_parallel.clip_windows(p,per);shrinks=[0]
         need_bytes=int(est_size_mb(p,opts)*2.2*1024*1024+(length(p)*192000 if opts.get("audio")!="Không âm thanh" else 0)+(200<<20)) if chunked and opts else 0
         cache={}
         cur={"p":p}                                          # ban dung dang xuat (xuat 2 buoc: thay clip bang tep trung gian)
@@ -993,13 +1002,23 @@ def render(ff,p,dest,auto=True,notify=lambda s:None,cancel=None,opts=None):
             if "pr" not in cache:
                 cache["pr"]=edit_premix.premixed_project(ff,cur["p"],folder,gate,note) if edit_premix.needed(cur["p"],opts) else cur["p"]
             return cache["pr"]
-        encs=("nvenc","qsv","amf","cpu") if (auto and opts) else ("nvenc","cpu") if auto else ("cpu",)
+        encs=list(("nvenc","qsv","amf","cpu") if (auto and opts) else ("nvenc","cpu") if auto else ("cpu",))
         def drop(enc,why):
             """Bo mot bo ma hoa (vd. NVENC -> CPU): ghi LY DO vao nhat ky + bao tren thanh trang thai, de khong phai doan vi sao GPU khong chay."""
             reason=edit_parallel.short_reason(why)
             fallbacks.append((enc,reason));edit_parallel.log_fallback(enc,reason)
-            nxt=encs[encs.index(enc)+1:]
+            nxt=[x for x in encs[encs.index(enc)+1:] if x!=enc]
             if nxt:notify("%s không dùng được (%s): chuyển sang %s…"%(enc.upper(),reason,nxt[0].upper()))
+        def shrink(enc,e):
+            """Chia theo cum clip bi loi GIAI MA / het RAM (nguon AV1 / 4K, may dang chay SmartCut...): cum nho hon + it lenh hon roi thu lai CHINH bo ma hoa nay (toi da 2 lan) thay vi bo sang bo ma hoa khac."""
+            nonlocal per,jobs_cap,windows
+            if not chunked or shrinks[0]>=2 or (opts or {}).get("chunk_clips") or not edit_parallel.decode_trouble(e) or (per<=2 and (jobs_cap or 2)<=1):return False
+            shrinks[0]+=1
+            per=max(2,per//2);jobs_cap=max(1,(jobs_cap or edit_parallel.chunk_jobs(enc))//2)
+            windows=edit_parallel.clip_windows(p,per)
+            notify("Lỗi giải mã hoặc thiếu RAM: giảm xuống %d clip mỗi lệnh, %d lệnh song song rồi thử lại %s…"%(per,jobs_cap,enc.upper()))
+            encs.insert(encs.index(enc)+1,enc)
+            return True
         def pause(sec):
             end=time.monotonic()+sec
             while time.monotonic()<end:
@@ -1013,7 +1032,7 @@ def render(ff,p,dest,auto=True,notify=lambda s:None,cancel=None,opts=None):
             except OSError:free=None
             n=edit_parallel.plan(p,opts,enc,free=free) if opts else 1
             if chunked:                                  # qua nhieu clip hinh cho mot lenh: xuat theo cum clip (khong co cach cu de quay ve)
-                n=int((opts or {}).get("jobs") or 0) or edit_parallel.chunk_jobs(enc)
+                n=int((opts or {}).get("jobs") or 0) or (min(edit_parallel.chunk_jobs(enc),jobs_cap) if jobs_cap else edit_parallel.chunk_jobs(enc))
                 if free is not None and free<need_bytes:raise ValueError("Ổ đĩa tạm không đủ chỗ để xuất theo cụm clip (cần khoảng %d MB trống)."%(need_bytes>>20))
             if n>1 and enc=="nvenc":n=edit_parallel.safe_jobs(ff,enc,n,notify)         # muon chay nhieu hon 3 lenh: thu that xem card cho may phien cung luc
             if two_pass:                                 # buoc 1: ghep clip -> tep trung gian (theo cum); buoc 2 la lenh don binh thuong ben duoi voi MOT clip
@@ -1024,6 +1043,7 @@ def render(ff,p,dest,auto=True,notify=lambda s:None,cancel=None,opts=None):
                     floor=45
                 except edit_parallel.ParallelFailed as e:
                     errors.append(enc+" (ghép clip): "+str(e)[-900:]);edit_parallel.cleanup(folder)
+                    if shrink(enc,e):continue
                     if enc!="cpu":drop(enc,str(e))
                     continue
             elif n>1 or chunked:                           # video dai + card do hoa: chia khoang xuat song song (loi bat ky -> thu lai cach cu)
@@ -1038,6 +1058,7 @@ def render(ff,p,dest,auto=True,notify=lambda s:None,cancel=None,opts=None):
                     errors.append(enc+(" (theo cụm clip): " if chunked else " (song song): ")+str(e)[-900:])
                     started=time.monotonic();out.unlink(missing_ok=True);edit_parallel.cleanup(folder)
                     if chunked:
+                        if shrink(enc,e):continue
                         if enc!="cpu":drop(enc,str(e))
                         continue                         # thu bo ma hoa ke tiep (CPU)
             pr=premixed()

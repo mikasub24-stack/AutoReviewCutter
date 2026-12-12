@@ -327,6 +327,8 @@ class Page(tk.Frame):
                     self.apply()
                     return "break"
                 for key in ("Return","KP_Enter"):self.text_box.bind("<Control-"+key+">",save_text)
+                self.fields["text"].trace_add("write",self._text_changed)               # go chu la ap len khung xem ngay (khong phai doi bam «Lưu»)
+                self.text_box.bind("<FocusOut>",lambda e:self.live_text(),add="+")
                 continue
             tk.Label(r,text=caption,bg=PANEL,fg=MUTED,anchor="w",width=14,font=FONTS).pack(side="left")
             if name in self.SLIDERS:
@@ -1163,6 +1165,7 @@ class Page(tk.Frame):
                 var.set(round(core.opacity(data)*100) if key=="opacity" else
                         core.bg_round(data) if key=="bg_round" else core.clamp(data.get("strength",16),1,35))
         finally:self._filling=False
+        self._text_for=(self.sel,id(o)) if o is not None and data.get("kind")=="text" and self.sel and self.sel[0]=="layers" else None      # o «Nội dung» dang chua chu cua lop nay
         self.show_preset_name();self.draw_tiles()
     def slider_live(self,name):
         """Keo thanh Độ mờ: áp ngay vào lớp và vẽ lại khung xem (cả lần kéo chỉ tính một bước Ctrl+Z); thả chuột mới dựng lại timeline."""
@@ -1223,6 +1226,33 @@ class Page(tk.Frame):
         if src:layer["font_file"]=src
         else:layer.pop("font_file",None)
 
+    def _text_changed(self,*_):
+        """Chu trong o «Nội dung» vua doi (go, dan, hoan tac): hoan ~0,45 giay sau lan cuoi roi ap len khung xem + timeline."""
+        job=self.__dict__.get("_text_job")
+        if job:
+            try:self.after_cancel(job)
+            except Exception:pass
+        self._text_job=self.after(450,self.live_text)
+    def live_text(self):
+        """Ap chu dang go len lop chu dang chon, chi ve lai khung xem + timeline (khong ve lai bang thuoc tinh nen con tro khong nhay). Go lien tuc chi la MOT buoc hoan tac (Ctrl+Z).
+        Chua go gi / o trong / lop bi khoa / dang xuat: khong lam gi (bam «Lưu» van ap day du nhu cu)."""
+        job=self.__dict__.get("_text_job")
+        if job:
+            try:self.after_cancel(job)
+            except Exception:pass
+            self._text_job=None
+        o=self.current() if self.sel else None
+        if o is None or self.sel[0]!="layers" or o.get("kind")!="text" or self._export_lock(say=False) or self._locked(self.sel,say=False):return False
+        if self.__dict__.get("_text_for")!=(self.sel,id(o)):return False        # o chua nap chu cua lop nay (vua doi lop chon): khong de chu lop cu de len lop moi
+        box=self.__dict__.get("text_box")
+        new=box.value() if box is not None else self.fields["text"].get()
+        if new==o.get("text") or not new.strip():return False
+        now=time.monotonic();key=(self.sel,id(o))
+        if self.__dict__.get("_live_text_key")!=key or now-self.__dict__.get("_live_text_at",0.)>6.:self.checkpoint()
+        self._live_text_key=key;self._live_text_at=now
+        o["text"]=new;self.dirty=True
+        self.draw();self.draw_timeline()
+        return True
     def apply(self):
         if self._export_lock():return False
         old=self.current()

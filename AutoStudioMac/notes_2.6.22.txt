@@ -1,0 +1,14 @@
+AutoStudio 2.6.22 • Windows
+
+Xuất video (sửa lỗi «Không xuất được video» khi nguồn là AV1 / 4K, hay khi chạy cùng SmartCut):
+- Số clip mỗi lệnh ffmpeg và số lệnh chạy song song giờ tự tính theo RAM còn trống và theo loại video nguồn (AV1, 4K, 10-bit tốn RAM hơn nhiều). Trước đây mỗi lệnh mở tới 30 bộ giải mã cùng lúc, nhân với 3–6 lệnh song song nên hết RAM.
+- Mỗi clip đầu vào chỉ dùng 1 luồng giải mã (đỡ tốn bộ nhớ khi mở nhiều clip).
+- Gặp lỗi giải mã / hết bộ nhớ («Cannot allocate memory», «Error submitting packet to decoder») thì tự giảm số clip mỗi lệnh và số lệnh song song rồi thử lại đúng bộ mã hóa đó (tối đa 2 lần) thay vì bỏ sang bộ mã hóa khác. Nếu bạn tự đặt cỡ đoạn thì giữ nguyên.
+- Xuất ngắn (≤ 100 clip) cũng tự chia đoạn khi RAM không đủ mở hết clip cùng lúc.
+- Đã đo bằng ffmpeg thật trên máy thử: 28 clip AV1 4K 10-bit mở cùng lúc tốn khoảng 6 GB RAM cho MỘT lệnh. Chưa chạy được trên máy Windows có 4K AV1 thật, nên mức tính RAM là ước lượng; nếu vẫn lỗi, tắt SmartCut khi xuất rồi gửi lại thông báo lỗi.
+
+Tab Edit, sửa chữ:
+- Gõ trong ô «Nội dung» của lớp chữ: sau khoảng 0,45 giây hoặc khi bấm sang chỗ khác, chữ tự cập nhật lên khung xem và timeline, không cần bấm «Lưu» / Ctrl+Enter nữa. Gõ liền một lúc chỉ tính 1 bước Ctrl+Z. Chữ của lớp cũ không bao giờ đè lên lớp mới chọn.
+- Mới thử bằng giả lập Tk; cách con trỏ hoạt động với bộ gõ Telex trên Windows thật cần bạn thử tay.
+
+Bản này gồm các thay đổi của 2.6.21 (khung hình, kéo / co giãn hình nền, sub Jianying / CapCut).

@@ -18,6 +18,7 @@ import time
 import wave
 from pathlib import Path
 
+import sys
 import edit_render as R
 
 HW = ("nvenc", "qsv", "amf")
@@ -49,9 +50,22 @@ def eligible(p, opts):
     return bool(opts) and layers_ok(p)
 
 
-def need_chunks(p, opts=None):
-    """Ban dung co nhieu clip hinh hon gioi han mot lenh -> bat buoc xuat theo cum clip."""
-    return len(p.get("clips", [])) > int((opts or {}).get("chunk_at") or CHUNK_AT)
+def need_chunks(p, opts=None, ff=None):
+    """Ban dung co nhieu clip hinh hon gioi han mot lenh -> bat buoc xuat theo cum clip. Co `ff`: gioi han con tuy RAM con trong + loai nguon
+    (mot lenh mo het clip cung luc: 60 clip AV1 4K can hang chuc GB), nguoi dung tu dat chunk_at thi giu nguyen."""
+    n = len(p.get("clips", []))
+    cap = int((opts or {}).get("chunk_at") or 0)
+    if cap:
+        return n > cap
+    if ff is not None and n > MIN_PER * 2:
+        ram = ram_gb()
+        if ram:
+            try:
+                cost = source_cost_mb(ff, p)
+                cap = int(min(ram[1], ram[0] * .75) * 1024 * RAM_SHARE / cost)
+            except Exception:
+                cap = 0
+    return n > (min(CHUNK_AT, max(MIN_PER * 2, cap)) if cap else CHUNK_AT)
 
 
 def clip_windows(p, per=CHUNK_CLIPS):
@@ -85,6 +99,98 @@ def auto_jobs(enc, cores=None):
 def chunk_jobs(enc, cores=None):
     """So lenh chay cung luc khi xuat theo cum clip (xem auto_jobs)."""
     return auto_jobs(enc, cores)
+
+
+MIN_PER = 3                            # moi cum it nhat bay nhieu clip (it hon thi mat nhieu thoi gian khoi dong lenh)
+RAM_SHARE = .6                         # chi dung toi ngan nay RAM con trong cho cac lenh xuat (phan con lai cho he thong va app khac, vd. SmartCut dang chay)
+_costs = {}                            # duong dan -> (mtime, size, RAM MB uoc tinh cho mot dau vao)
+DECODE_TROUBLE = ("cannot allocate memory", "error submitting packet to decoder", "error while decoding", "invalid data found when processing input")
+
+
+def ram_gb():
+    """(tong, con trong) GB cua may; None neu khong doc duoc."""
+    try:
+        if os.name == "nt":
+            import ctypes
+
+            class MS(ctypes.Structure):
+                _fields_ = [("dwLength", ctypes.c_ulong), ("dwMemoryLoad", ctypes.c_ulong), ("ullTotalPhys", ctypes.c_ulonglong), ("ullAvailPhys", ctypes.c_ulonglong),
+                            ("ullTotalPageFile", ctypes.c_ulonglong), ("ullAvailPageFile", ctypes.c_ulonglong), ("ullTotalVirtual", ctypes.c_ulonglong),
+                            ("ullAvailVirtual", ctypes.c_ulonglong), ("ullAvailExtendedVirtual", ctypes.c_ulonglong)]
+            m = MS()
+            m.dwLength = ctypes.sizeof(MS)
+            if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m)):
+                return None
+            return m.ullTotalPhys / 2.0 ** 30, m.ullAvailPhys / 2.0 ** 30
+        if sys.platform == "darwin":
+            import osx
+            v = osx.mem_gb()
+            return (float(v[0]), float(v[1])) if v else None
+        vals = {}
+        with open("/proc/meminfo") as f:
+            for line in f:
+                k, _, v = line.partition(":")
+                vals[k] = int(v.split()[0])
+        return vals["MemTotal"] / 2.0 ** 20, vals["MemAvailable"] / 2.0 ** 20
+    except Exception:
+        return None
+
+
+def input_cost_mb(info):
+    """RAM uoc tinh (MB) cho MOT dau vao dang mo: bo giai ma giu nhieu khung + bo loc. AV1 / VP9 giu nhieu khung nhat; 10 bit va 4K gap bay lan.
+    Do that bang ffmpeg + dav1d: 4K 10 bit ~210 MB moi dau vao, 1080p 8 bit ~35 MB (1 luong giai ma) den ~70 MB (nhieu luong)."""
+    w, h = (info or {}).get("size") or (1920, 1080)
+    frame = w * h * (3. if (info or {}).get("deep") else 1.5) / 2 ** 20
+    held = 10 if str((info or {}).get("vcodec") or "") in ("av1", "vp9") else 7
+    return frame * held + 30.
+
+
+def source_cost_mb(ff, p, limit=8):
+    """Chi phi RAM cao nhat trong cac tep nguon cua cac clip hinh (do toi da `limit` tep khac nhau; khong do duoc thi coi nhu 1080p)."""
+    seen, worst = set(), input_cost_mb(None)
+    for c in p.get("clips", []):
+        path = c.get("path")
+        if c.get("gap") or not path or path in seen or Path(path).suffix.lower() in R.PICTURE:
+            continue
+        seen.add(path)
+        if len(seen) > limit:
+            break
+        try:
+            st = os.stat(path)
+            key = (st.st_mtime, st.st_size)
+            hit = _costs.get(path)
+            if hit and hit[:2] == key:
+                cost = hit[2]
+            else:
+                cost = input_cost_mb(R.probe(ff, path))
+                _costs[path] = (*key, cost)
+        except Exception:
+            continue
+        worst = max(worst, cost)
+    return worst
+
+
+def memory_plan(ff, p, jobs, ram=None, cost=None):
+    """(so clip moi cum, so lenh chay cung luc) vua RAM con trong. Moi lenh mo `per` dau vao cung luc nen RAM ~ jobs * per * chi phi moi dau vao:
+    truoc het giam cum (xuong MIN_PER), roi moi giam so lenh. Khong doc duoc RAM: giu mac dinh."""
+    ram = ram if ram is not None else ram_gb()
+    jobs = max(1, int(jobs))
+    if not ram:
+        return CHUNK_CLIPS, jobs
+    cost = cost if cost is not None else source_cost_mb(ff, p)
+    total, avail = ram
+    budget = min(avail, total * .75) * 1024 * RAM_SHARE
+    per = int(budget / jobs / cost)
+    if per < MIN_PER:
+        jobs = max(1, min(jobs, int(budget / (MIN_PER * cost))))
+        per = int(budget / jobs / cost)
+    return max(MIN_PER if budget >= MIN_PER * cost else 2, min(CHUNK_CLIPS, per)), jobs
+
+
+def decode_trouble(text):
+    """Loi giai ma / het RAM cua nguon (khong phai bo ma hoa tu choi): giam cum clip roi thu lai CHINH bo ma hoa nay co ich hon bo sang bo ma hoa khac."""
+    low = str(text).lower()
+    return any(k in low for k in DECODE_TROUBLE)
 
 
 SAFE_JOBS = 3                          # xua nay card nao cung chay duoc 3 lenh NVENC cung luc: chi can thu khi muon nhieu hon
