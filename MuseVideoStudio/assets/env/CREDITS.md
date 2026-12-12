@@ -20,3 +20,6 @@ Tất cả đều là CC0 (phạm vi công cộng), dùng thương mại đượ
 ## Chuyển động
 - assets/humans/clips.json là dữ liệu chuyển động tự tính lại (độ lệch xoay từng xương theo từng khung hình)
   từ bộ clip Mixamo "Pro Rifle Pack". Không chứa file Mixamo gốc và không chứa nhân vật Mixamo.
+
+## Pixabay (https://pixabay.com, Pixabay Content License — dùng thương mại được, không bắt buộc ghi nguồn)
+- assets/env/fx/fire_luma.mp4: cắt khung hình, lấy độ sáng (đen trắng) và giảm cỡ từ clip «Lửa, Ngọn lửa, Sự cháy, Cháy, Nhiều màu» (video số 211002, 10 giây); trong phim được đổi sang màu lửa. Nên đọc lại trang giấy phép Pixabay trước khi phát hành rộng.

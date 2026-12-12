@@ -474,7 +474,7 @@ def _tint_node(mat, tint, boots=False):
     n.inputs['Color2'].default_value = (*lin, 1)
 
 
-def _tint_suit(mat, top, pants):
+def _tint_suit(mat, top, pants, dirt=0.):
     nt = mat.node_tree
     n = nt.nodes.get('MUSE_TINT')
     if not n:
@@ -495,7 +495,44 @@ def _tint_suit(mat, top, pants):
     for l in list(nt.links):
         if l.to_node == n and l.to_socket.name == 'Color2':
             nt.links.remove(l)
-    nt.links.new(mx.outputs['Color'], n.inputs['Color2'])
+    out = mx.outputs['Color']
+    if dirt > .02:                  # bùn bụi bám: nhiều ở ống quần / gấu áo, loang theo nhiễu, mỗi người một mức
+        nz = nt.nodes.new('ShaderNodeTexNoise')
+        nz.inputs['Scale'].default_value = 9.
+        nz.inputs['Detail'].default_value = 5.
+        nt.links.new(tc.outputs['Object'], nz.inputs['Vector'])
+        lo = nt.nodes.new('ShaderNodeMapRange')       # càng thấp càng bẩn
+        lo.inputs['From Min'].default_value = .05
+        lo.inputs['From Max'].default_value = 1.05
+        lo.inputs['To Min'].default_value = 1.
+        lo.inputs['To Max'].default_value = .30
+        lo.clamp = True
+        nt.links.new(sp.outputs['Z'], lo.inputs['Value'])
+        nm = nt.nodes.new('ShaderNodeMapRange')
+        nm.inputs['From Min'].default_value = .38
+        nm.inputs['From Max'].default_value = .66
+        nm.clamp = True
+        nt.links.new(nz.outputs['Fac'], nm.inputs['Value'])
+        km = nt.nodes.new('ShaderNodeMath')
+        km.operation = 'MULTIPLY'
+        km.inputs[2].default_value = 0.
+        nt.links.new(nm.outputs['Result'], km.inputs[0])
+        nt.links.new(lo.outputs['Result'], km.inputs[1])
+        ks = nt.nodes.new('ShaderNodeMath')
+        ks.operation = 'MULTIPLY'
+        ks.inputs[1].default_value = min(1., dirt)
+        nt.links.new(km.outputs[0], ks.inputs[0])
+        dm = nt.nodes.new('ShaderNodeMixRGB')
+        dm.inputs['Color2'].default_value = (.17, .125, .085, 1.)
+        nt.links.new(ks.outputs[0], dm.inputs['Fac'])
+        dm.inputs['Color1'].default_value = (1., 1., 1., 1.)
+        mu = nt.nodes.new('ShaderNodeMixRGB')
+        mu.blend_type = 'MULTIPLY'
+        mu.inputs['Fac'].default_value = 1.
+        nt.links.new(mx.outputs['Color'], mu.inputs['Color1'])
+        nt.links.new(dm.outputs['Color'], mu.inputs['Color2'])
+        out = mu.outputs['Color']
+    nt.links.new(out, n.inputs['Color2'])
 
 
 _USED = {}
@@ -570,7 +607,17 @@ class HumanActor:
             else:
                 helmet = 'none'
         c0, c1, c2 = (side_col(self.side, i_) for i_ in (0, 1, 2))
-        top, pants = (jitter(c0 if (not kit or g_rng.random() < .6) else c2, g_rng, .06), jitter(c1, g_rng, .06)) if kit else (c0, c1)
+        if kit:     # cùng một phe nhưng không cùng một bộ: áo nhiều sắc (mới, bạc nắng, sẫm), quần khác áo, mức bẩn mỗi người một khác
+            def _mixh(a, b, t):
+                return '%02X%02X%02X' % tuple(int(int(a[i:i + 2], 16) * (1 - t) + int(b[i:i + 2], 16) * t) for i in (0, 2, 4))
+            _r = g_rng.random()
+            _top = c0 if _r < .40 else c2 if _r < .66 else _mixh(c0, 'D2D0C0', .34) if _r < .88 else _mixh(c0, '1E1E1E', .30)
+            _pn = c1 if g_rng.random() < .55 else _mixh(c1, 'D2D0C0', .22) if g_rng.random() < .6 else _mixh(c0, c1, .5)
+            top, pants = jitter(_top, g_rng, .24), jitter(_pn, g_rng, .22)
+            self.dirt = g_rng.uniform(.05, .95)
+        else:
+            top, pants = c0, c1
+            self.dirt = 0.
         bare = bool(not kit and self.role == 'officer' and era in ('ww2', 'vietnam'))
         drop_mats = []
         hairs = []
@@ -606,7 +653,7 @@ class HumanActor:
                 for sl in o.material_slots:
                     if sl.material and sl.material.use_nodes:
                         if part == 'uniform':
-                            _tint_suit(sl.material, top, pants)
+                            _tint_suit(sl.material, top, pants, getattr(self, 'dirt', 0.))
                         elif part == 'boots':
                             _tint_node(sl.material, jitter('4A3A2C', g_rng, .12) if kit else '4A3A2C')
         if capped or (kit and kit['head'] not in ('m1_asset', 'bare')):   # tóc xuyên qua mũ nên giấu đi khi có mũ

@@ -31,6 +31,7 @@ _env_reset_b = env_reset
 def env_reset():
     _env_reset_b()
     _bat_init()
+    _CROWD.clear()          # lính nướng sẵn gắn với dữ liệu Blender của cảnh trước
 
 
 # ------------------------------------------------------------------------------------------------ tiện ích
@@ -98,7 +99,18 @@ def _pmat(kind):
         nz.inputs['Detail'].default_value = 7.
         nz.inputs['Roughness'].default_value = .62
         nz.inputs['Distortion'].default_value = .6
-        L(tc.outputs['Object'], nz.inputs['Vector'])
+        cx = N('ShaderNodeCombineXYZ')           # mỗi khối khói lấy một vùng nhiễu khác nhau
+        for ax, mulv in (('X', 37.1), ('Y', 17.3), ('Z', 23.7)):
+            mm = N('ShaderNodeMath')
+            mm.operation = 'MULTIPLY'
+            mm.inputs[1].default_value = mulv
+            L(oi.outputs['Random'], mm.inputs[0])
+            L(mm.outputs[0], cx.inputs[ax])
+        va = N('ShaderNodeVectorMath')
+        va.operation = 'ADD'
+        L(tc.outputs['Object'], va.inputs[0])
+        L(cx.outputs['Vector'], va.inputs[1])
+        L(va.outputs['Vector'], nz.inputs['Vector'])
         lw = N('ShaderNodeLayerWeight')
         lw.inputs['Blend'].default_value = .5
         inv = N('ShaderNodeMath')
@@ -110,8 +122,8 @@ def _pmat(kind):
         pw.inputs[1].default_value = 2.4
         L(inv.outputs[0], pw.inputs[0])
         rp = N('ShaderNodeValToRGB')
-        rp.color_ramp.elements[0].position = .36
-        rp.color_ramp.elements[1].position = .66
+        rp.color_ramp.elements[0].position = .30
+        rp.color_ramp.elements[1].position = .70
         L(nz.outputs['Fac'], rp.inputs['Fac'])
         bw = N('ShaderNodeRGBToBW')
         L(rp.outputs['Color'], bw.inputs['Color'])
@@ -131,7 +143,22 @@ def _pmat(kind):
         cr = N('ShaderNodeValToRGB')
         cr.color_ramp.elements[0].color = _rgb(dk)
         cr.color_ramp.elements[1].color = _rgb(lt)
-        L(nz.outputs['Fac'], cr.inputs['Fac'])
+        if em:
+            L(nz.outputs['Fac'], cr.inputs['Fac'])
+        else:                                    # khói / bụi: lõi tối, rìa sáng như khối khói cuồn cuộn bị nắng chiếu
+            a1 = N('ShaderNodeMath')
+            a1.operation = 'MULTIPLY'
+            a1.inputs[1].default_value = .95
+            L(nz.outputs['Fac'], a1.inputs[0])
+            a2 = N('ShaderNodeMath')
+            a2.operation = 'MULTIPLY'
+            a2.inputs[1].default_value = .08
+            L(lw.outputs['Facing'], a2.inputs[0])
+            a3 = N('ShaderNodeMath')
+            a3.operation = 'ADD'
+            L(a1.outputs[0], a3.inputs[0])
+            L(a2.outputs[0], a3.inputs[1])
+            L(a3.outputs[0], cr.inputs['Fac'])
         mx = N('ShaderNodeMixRGB')
         mx.blend_type = 'MULTIPLY'
         mx.inputs['Fac'].default_value = 1.
@@ -141,6 +168,21 @@ def _pmat(kind):
             b.inputs['Base Color'].default_value = (0, 0, 0, 1)
             L(mx.outputs['Color'], b.inputs['Emission Color'])
             b.inputs['Emission Strength'].default_value = 7.
+            try:          # lửa thật cộng sáng lên nền (như phát sáng + trong suốt), các lưỡi chồng nhau thì lõi chói vàng trắng, rìa cam đỏ
+                eo = N('ShaderNodeEmission')
+                L(mx.outputs['Color'], eo.inputs['Color'])
+                ks = N('ShaderNodeMath')
+                ks.operation = 'MULTIPLY'
+                ks.inputs[1].default_value = 4.6
+                L(al.outputs[0], ks.inputs[0])
+                L(ks.outputs[0], eo.inputs['Strength'])
+                tr = N('ShaderNodeBsdfTransparent')
+                ad = N('ShaderNodeAddShader')
+                L(eo.outputs[0], ad.inputs[0])
+                L(tr.outputs[0], ad.inputs[1])
+                L(ad.outputs[0], nt.nodes['Material Output'].inputs['Surface'])
+            except Exception as _e:
+                print('FIREMAT_FAIL', _e, flush=True)
         else:
             L(mx.outputs['Color'], b.inputs['Base Color'])
         b.inputs['Roughness'].default_value = 1.
@@ -265,8 +307,9 @@ def _add(it):
 class Plume:
     """Chuỗi khối mờ sinh ra tại nguồn src(t) rồi trôi theo gió, nở dần và nhạt dần. Nguồn chuyển động thì vệt kéo dài phía sau."""
 
-    def __init__(s, rng, kind, src, n=14, life=5., r0=.5, r1=2.6, rise=1.6, wind=None, density=.8, tint=(1., 1., 1.), t_on=-1e9, t_off=1e9, spread=.4, fire=False, fade_in=.10):
+    def __init__(s, rng, kind, src, n=14, life=5., r0=.5, r1=2.6, rise=1.6, wind=None, density=.8, tint=(1., 1., 1.), t_on=-1e9, t_off=1e9, spread=.4, fire=False, fade_in=.10, dark=.82):
         s.rng, s.kind, s.src = rng, kind, src
+        s.dark = dark
         if fire:                # ngọn lửa gọn và nhiều, bốc nhanh, thay vì ít khối to chồng thành sương
             r0, r1, rise, n = r0 * .55, r1 * .5, rise * 1.3, int(n * 1.9)
         s.n, s.life = n, life
@@ -290,12 +333,31 @@ class Plume:
             b = s.src(tb)
             j = (_hz(i, cyc, s.tag) - .5, _hz(i + 9, cyc, s.tag) - .5, _hz(i + 5, cyc, s.tag) - .5)
             a_ = age * s.life
-            wob = math.sin(t * .8 + i * 1.7 + s.tag) * age * s.spread * 2.2          # cột khói uốn lượn, không thẳng như ống
-            wob2 = math.cos(t * .65 + i * 2.3 + s.tag) * age * s.spread * 1.6
-            pos = (b[0] + W[0] * a_ * (.5 + age) + j[0] * s.spread * (1 + 4 * age) + wob, b[1] + W[1] * a_ * (.5 + age) + j[1] * s.spread * (1 + 4 * age) + wob2, b[2] + s.rise * a_ + j[2] * s.spread * .5)
+            if s.fire:      # lưỡi lửa: chập chờn nhanh, thu hẹp dần lên ngọn, gió chỉ nghiêng nhẹ
+                fl = 1. + 3. * age
+                wob = math.sin(t * 7.3 + i * 1.7 + s.tag) * age * s.spread * 1.4 + math.sin(t * 17. + i * 3.1) * age * s.spread * .5
+                wob2 = math.cos(t * 6.1 + i * 2.3 + s.tag) * age * s.spread * 1.1
+                lean = .25
+            else:
+                fl = 1 + 6 * age
+                wob = math.sin(t * .8 + i * 1.7 + s.tag) * age * s.spread * 2.2          # cột khói uốn lượn, không thẳng như ống
+                wob2 = math.cos(t * .65 + i * 2.3 + s.tag) * age * s.spread * 1.6
+                lean = 1.
+            pos = (b[0] + W[0] * a_ * (.5 + age) * lean + j[0] * s.spread * fl * (1. - .55 * age if s.fire else 1.) + wob, b[1] + W[1] * a_ * (.5 + age) * lean + j[1] * s.spread * fl * (1. - .55 * age if s.fire else 1.) + wob2, b[2] + s.rise * a_ + j[2] * s.spread * .5)
             r = _lerp(s.r0, s.r1, age ** .65)
-            a = s.density * _ss(0., s.fade_in, age) * (1. - age) ** 1.25
-            tint = _mix3((1., .95, .6), (.55, .12, .03), min(1., age * 1.4)) if s.fire else s.tint
+            if s.kind in ('smoke', 'dust'):          # khối khói to nhỏ khác nhau, mờ đậm khác nhau: mép cột khói gồ ghề, không đều như xếp chồng
+                r *= .55 + .95 * _hz(i + 31, cyc, s.tag)
+            a = s.density * _ss(0., s.fade_in, age) * (1. - age) ** (1.25 if s.kind not in ('smoke', 'dust') else 1.7)
+            if s.kind in ('smoke', 'dust'):
+                a *= .45 + .55 * _hz(i + 57, cyc, s.tag)
+            if s.fire:
+                tint = _mix3((1., .95, .6), (.55, .12, .03), min(1., age * 1.4))
+            elif s.kind == 'smoke' and s.dark < .8:          # khói đen: đặc và đen ở gốc, xám dần rồi nhạt hẳn khi lên cao
+                k_ = min(1., age * 1.25) ** .85
+                c_ = _lerp(s.dark, .52 + .5 * s.dark, k_)      # khói đen chỉ nhạt tới xám đậm, không trắng
+                tint = (c_, c_, c_ * 1.03)
+            else:
+                tint = s.tint
             _put(o, pos, r, a, tint)
 
 
@@ -418,6 +480,8 @@ class Muzzle:
         s.sh = shooters         # [(pos_fn, [times], dur)]
         s.size = size
         s.objs = [_flashobj() for _ in shooters]
+        for o in s.objs:
+            o.color = (1., .72, .30, 1.)          # chớp nòng màu cam vàng, không để trắng toát
         _add(s)
 
     def update(s, t):
@@ -574,7 +638,7 @@ def pick_region(rng, era, var, place='sea'):
     return ('ocean', 'tropical', 'storm', 'fjord')[(var + rng.randrange(4)) % 4]
 
 
-def _axis(a, b, c0, c1, step, grow=.10, maxstep=70.):
+def _baxis(a, b, c0, c1, step, grow=.10, maxstep=70.):
     """Tọa độ lưới: đều bước ở [c0,c1], thưa dần ra hai phía đến a và b."""
     pts = []
     v = c0
@@ -683,8 +747,8 @@ def _water_mat_dyn(R, z0, amp_total):
 class AnimWater:
     def __init__(s, R, z0, x0, x1, y0, y1, step, amp_scale, rng, near=(-34, 34, -26, 90), flow=0.):
         s.R, s.z0 = R, z0
-        xs = _axis(x0, x1, near[0], near[1], step)
-        ys = _axis(y0, y1, near[2], near[3], step, grow=.12, maxstep=90.)
+        xs = _baxis(x0, x1, near[0], near[1], step)
+        ys = _baxis(y0, y1, near[2], near[3], step, grow=.12, maxstep=90.)
         s.nx, s.ny = len(xs), len(ys)
         X, Y = np.meshgrid(xs, ys)
         s.X, s.Y = X.astype(np.float32).ravel(), Y.astype(np.float32).ravel()
@@ -1161,7 +1225,7 @@ def plane_fn(p0, yaw, speed, t0, rol=.35, pit=.02, ph=0., zamp=.8):
 
 def smoke_trail(rng, fn, local=(0, -2.2, .6), t_on=0., dark=True, fire=True, density=.9, size=1.0):
     src = _world_of(fn, local)
-    Plume(rng, 'smoke', src, n=22, life=6.5, r0=.7 * size, r1=4.2 * size, rise=.5, density=density, t_on=t_on, spread=.5 * size)
+    Plume(rng, 'smoke', src, n=22, life=6.5, r0=.7 * size, r1=4.2 * size, rise=.5, density=density, t_on=t_on, spread=.5 * size, dark=.3 if dark else .8)
     if fire:
         Plume(rng, 'fire', src, n=8, life=.9, r0=.5 * size, r1=1.8 * size, rise=.3, density=.95, t_on=t_on, fire=True, spread=.4 * size)
 
@@ -1423,6 +1487,12 @@ def build_sea(tod, rng, era, var):
     ok = _build_sea_old(tod, rng, era, var)
     _drop_new_vehicles(n0)
     modern = era in ('ww2', 'vietnam')
+    dk = globals().get('DECK_KIND')
+    if modern and dk == 'patrol':                          # súng máy hạng nặng thật trên thuyền tuần tra, và trên tàu đổ bộ
+        vehicle('hmg', 7.5, 3.8, 0., z=0., rng=rng, nation=_veh_nation(era, 0))
+    elif modern and dk == 'landing':
+        vehicle('hmg', -7.0, 3.4, 0., z=0., rng=rng, nation=_veh_nation(era, 0))
+        vehicle('hmg', 7.0, 3.4, 0., z=0., rng=rng, nation=_veh_nation(era, 0))
     zb = -4.2 if modern else -1.6
     dur = BAT['dur']
     fight = BAT.get('fight', .6)
@@ -1562,6 +1632,13 @@ def build_sky(tod, rng, era, var):
     fight = BAT.get('fight', .6)
     dx = rng.choice((-1, 1))
     BAT['dx'] = dx
+    gx = rng.choice((-3.8, -2.4, 2.4, 3.8))                       # súng máy cửa bên có bệ đỡ, nòng chĩa ra khung cửa sổ
+    gm = MB()
+    gm.box((gx, 2.25, .17), (1.5, 1.7, .34), wmat('gcrate', '4F5240', .85))
+    gm.box((gx + .95, 2.0, .15), (.5, .5, .30), wmat('gammo', '3F4330', .85))
+    gm.obj('GunPlatform', bevel=.02)
+    vehicle('hmg', gx, 2.25, 0., z=.34, rng=rng, nation=_veh_nation(era, 0))
+    DG = (gx, 3.39, 1.08)
     _roll_fn(.012, rng.uniform(0, 6.28), .8)
     BAT['overcast'] = rng.random() < .25
     if era == 'ww2':
@@ -1605,10 +1682,9 @@ def build_sky(tod, rng, era, var):
             cab = lambda t, k=rng.uniform(-4, 4): (k, 3.1, rng.uniform(.7, 1.6))
             a = volley(rng, lambda t, f=fn: f(t)[0], lambda t: (rng.uniform(-3, 3), 3.4, 1.0), t0 - .1, 9, gap=.07, speed=170., jit=3.)
             Tracer(a, speed=170., length=6., color=(1., .5, .2))
-            b = volley(rng, lambda t: (rng.uniform(-3.5, 3.5), 3.3, rng.uniform(.8, 1.5)), lambda t, f=fn: f(t)[0], t0 - .15, 10, gap=.075, speed=190., jit=3.)
+            b = volley(rng, lambda t: DG, lambda t, f=fn: f(t)[0], t0 - .15, 10, gap=.075, speed=190., jit=3.)
             Tracer(b, speed=190., length=7., color=(1., .85, .35))
-            mx_, mz_ = rng.uniform(-3.5, 3.5), rng.uniform(.8, 1.5)
-            Muzzle([(lambda t, mx_=mx_, mz_=mz_: (mx_, 3.0, mz_), [x[0] for x in b], .05)], size=.5)
+            Muzzle([(lambda t: DG, [x[0] for x in b], .05)], size=.26)
         if hit_friend >= 0:
             o, f = friends[hit_friend]
             th = rng.uniform(1., max(1.3, dur * .55))
@@ -1660,6 +1736,11 @@ def build_sky(tod, rng, era, var):
                 sx, sy = rng.uniform(-60, 60), rng.uniform(100, 200)
                 shots = volley(rng, lambda t, sx=sx, sy=sy: (sx, sy, -300.), lambda t, f=fn: f(t)[0], t0, 10, gap=.1, speed=190., jit=5.)
                 Tracer(shots, speed=190., length=9., color=(.55, 1., .45))
+        if fight > .25:                                                 # súng máy cửa bắn xuống rừng
+            tl = _fire_times(rng, fight, dur, n_per_s=.8)
+            ts = [a + q * .08 for (a, b2) in tl for q in range(int(max(1, (b2 - a) / .08)))]
+            Muzzle([(lambda t: DG, ts, .045)], size=.26)
+            Tracer([(t, DG, (rng.uniform(-60, 60), rng.uniform(90, 180), -300.)) for i, t in enumerate(ts) if i % 3 == 0][:36], speed=190., length=7., color=(.55, 1., .45))
         for k in range(rng.randint(1, 3)):                              # khói bốc lên từ rừng dưới
             Plume(rng, 'smoke', still((rng.uniform(-160, 160), rng.uniform(300, 520), -330.)), n=20, life=14., r0=5., r1=26., rise=14., density=.8, spread=4.)
     CloudBank(rng, 12, (110, 560), (-70, 70), (6., 16.), ang=(5., 13.), xspan=1.0, alpha=(.35, .7))
@@ -1780,6 +1861,58 @@ def _distant_blasts(rng, era, tod, fight, ymin=60., ymax=170., n=None):
         Plume(rng, 'smoke', still((x, y, _gz(x, y))), n=18, life=9., r0=1.6, r1=7.5, rise=4., density=.8, spread=1.5)
 
 
+def crew_weapon(rng, era, si, kind, x, y, fight, tgt):
+    """Cối 81 mm hoặc súng máy hạng nặng trên giá ba chân, có tổ lính phục vụ, bắn về phía tgt=(x, y): cối có chớp, khói, quả đạn bay vòng cung rồi nổ;
+    súng máy có chớp từng loạt và đạn vạch."""
+    dur = BAT['dur']
+    side = 'a' if si == 0 else 'b'
+    z = _gz(x, y)
+    yaw = _heading((tgt[0] - x, tgt[1] - y))
+    d = _dirv(yaw)
+    rt = Vector((d.y, -d.x, 0.))
+    P = Vector((x, y, z))
+    vehicle(kind, x, y, yaw, z=z, rng=rng, nation=_veh_nation(era, si))
+
+    def crew(off, mode):
+        q = P + d * off[0] + rt * off[1]
+        qz = _gz(q.x, q.y)
+        Troop(rng, era, side, (lambda t, q=q, qz=qz: (Vector((q.x, q.y, qz)), yaw)), mode=mode)
+    if kind == 'hmg':
+        crew((-1.05, 0.), 'kneel')
+        crew((-.55, .85), 'kneel')
+        crew((-1.3, -1.1), 'aim')
+        tip = P + d * 1.14 + Vector((0, 0, .72))
+        tl = _fire_times(rng, fight, dur, n_per_s=.9)
+        ts = [a + k * .075 for (a, b) in tl for k in range(int(max(1, (b - a) / .075)))]
+        Muzzle([((lambda t, p=tuple(tip): p), ts, .045)], size=.24)
+        shots = []
+        for i, t in enumerate(ts):
+            if i % 3 == 0 and len(shots) < 40:
+                shots.append((t, tuple(tip), (tgt[0] + rng.uniform(-6, 6), tgt[1] + rng.uniform(-6, 6), 1.0)))
+        if shots:
+            Tracer(shots, speed=135., length=3.4, color=(1., .72, .28) if era == 'ww2' else (.55, 1., .5))
+        return
+    crew((-.35, .95), 'kneel')
+    crew((-.50, -.95), 'kneel')
+    crew((-1.6, .2), 'aim')
+    L, pc, ps = 1.26, math.cos(math.radians(74.)), math.sin(math.radians(74.))
+    tip = P + d * (-.30 + pc * L + .0) + Vector((0, 0, .06 + ps * L + .03))
+    ts = []
+    t = rng.uniform(.4, 1.8)
+    while t < dur + 1:
+        ts.append(t)
+        t += rng.uniform(2.3, 4.0) / max(.5, fight)
+    tz = _gz(tgt[0], tgt[1])
+    for tt in ts:
+        b = (tgt[0] + rng.uniform(-8, 8), tgt[1] + rng.uniform(-8, 8), tz)
+        fl = rng.uniform(2.0, 2.8)
+        Lob(rng, tuple(tip), b, tt, fl, apex=rng.uniform(24, 34), fire=False, r=.07)
+        Boom(rng, 'dirt', b, tt + fl, rng.uniform(1.1, 1.7))
+        Plume(rng, 'smoke', (lambda t_, a=tuple(tip): a), n=6, life=3., r0=.5, r1=2.2, rise=.5, density=.5, t_on=tt, t_off=tt + .2)
+        Plume(rng, 'dust', (lambda t_, a=(P.x, P.y, z + .3): a), n=6, life=2.4, r0=.8, r1=2.8, rise=.3, density=.5, t_on=tt, t_off=tt + .15)
+    Muzzle([((lambda t, p=tuple(tip): p), ts, .07)], size=.45)
+
+
 def sc_fight(rng, era, tod, fight, var):
     """Bộ binh hai bên bắn nhau: chớp nòng, đạn vạch, đất tung, cối nổ, khói bay."""
     dur = BAT['dur']
@@ -1816,6 +1949,11 @@ def sc_fight(rng, era, tod, fight, var):
                             shots.append((t, (x + .1, y + 1., 1.2), (ox + rng.uniform(-3, 3), oy + rng.uniform(-3, 3), .8)))
         if shots:
             Tracer(shots[:70], speed=120., length=3.6, color=(1., .72, .28) if era == 'ww2' else (.55, 1., .5))
+    if modern:                                # vũ khí tổ lái: súng máy hạng nặng, cối
+        cx = rng.uniform(-16, 16)
+        crew_weapon(rng, era, 0, 'hmg', cx, yF - 1.5, fight, (rng.uniform(-8, 8), yE))
+        crew_weapon(rng, era, 0, 'mortar', cx + rng.choice((-1, 1)) * rng.uniform(9, 15), yF - 6.5, fight, (rng.uniform(-10, 10), yE + 6))
+        crew_weapon(rng, era, 1, 'hmg', rng.uniform(-28, 28), yE + 2, fight, (rng.uniform(-8, 8), yF))
     for k in range(int(5 + 10 * fight)):      # đạn rơi: đất bắn tung
         side = lines[k % 2]
         if not side:
@@ -1828,7 +1966,7 @@ def sc_fight(rng, era, tod, fight, var):
         Boom(rng, 'dirt', (x, y, _gz(x, y)), rng.uniform(.2, dur), rng.uniform(1.1, 1.9))
     for k in range(rng.randint(1, 2)):
         x = rng.uniform(-40, 40)
-        Plume(rng, 'smoke', still((x, rng.uniform(70, 140), 0.)), n=16, life=8., r0=1.4, r1=6., rise=3., density=.7, spread=1.2)
+        Plume(rng, 'smoke', still((x, rng.uniform(70, 140), 0.)), n=16, life=8., r0=1.4, r1=6., rise=3., density=.7, spread=1.2, dark=.4)
 
 
 def sc_tanks(rng, era, tod, fight, var):
@@ -1917,7 +2055,7 @@ def sc_shell(rng, era, tod, fight, var):
     for k in range(rng.randint(2, 4)):
         x = rng.uniform(-70, 70)
         y = rng.uniform(40, 130)
-        Plume(rng, 'smoke', still((x, y, _gz(x, y))), n=20, life=10., r0=1.6, r1=8., rise=4.2, density=.85, spread=1.6)
+        Plume(rng, 'smoke', still((x, y, _gz(x, y))), n=20, life=10., r0=1.6, r1=8., rise=4.2, density=.85, spread=1.6, dark=.28, fade_in=.05)
         Plume(rng, 'fire', still((x, y, _gz(x, y) + .6)), n=6, life=.8, r0=.9, r1=2.4, rise=1.2, density=.9, fire=True, spread=1.2)
     if era in ('ww2', 'vietnam'):
         for i in range(rng.randint(1, 2)):                      # pháo của ta bắn lùi
@@ -2115,7 +2253,187 @@ _smoke_col_prev = smoke_col
 def smoke_col(x, y, rng, h=9, w=1.4, *a, **k):
     """Cột khói chuyển động (các khối mờ trôi, nở và nhạt dần, bám gió), thay cho chuỗi cầu tĩnh."""
     X, Y = x * 1.3, max(y, 46.) + (abs(x) * 7 % 11)
-    Plume(rng, 'smoke', still((X, Y, _gz(X, Y) + .4)), n=int(20 + h * 2.4), life=max(6., h * 1.1), r0=.8 * w, r1=4.2 * w, rise=1.9 + h * .08, density=1.0, spread=.6 * w)
+    Plume(rng, 'smoke', still((X, Y, _gz(X, Y) + .4)), n=int(22 + h * 2.6), life=max(6., h * 1.1), r0=1.35 * w, r1=4.6 * w, rise=1.9 + h * .08, density=.7, spread=1.0 * w, fade_in=.04, dark=.2)
+
+
+_fire_toy = fire
+
+
+# ------------------------------------------------------------------------------------------------ lửa quay thật (assets/env/fx/fire_luma.mp4)
+def _fire_clip_mat(variant):
+    """Vật liệu lửa từ clip lửa thật (cắt, lấy độ sáng, đổi sang màu lửa): cộng sáng lên nền, nhịp phát theo khung hình của cảnh."""
+    def mk():
+        path = ENV / 'fx' / 'fire_luma.mp4'
+        if not path.is_file():
+            return None
+        try:
+            img = _cache(('fxclip_img',), lambda: bpy.data.images.load(str(path)))
+            img.colorspace_settings.name = 'Non-Color'
+        except Exception as _e:
+            print('FIRECLIP_FAIL', _e, flush=True)
+            return None
+        m = bpy.data.materials.new('bfireclip%d' % variant)
+        m.use_nodes = True
+        nt = m.node_tree
+        N, L = nt.nodes.new, nt.links.new
+        for n_ in list(nt.nodes):
+            if n_.type != 'OUTPUT_MATERIAL':
+                nt.nodes.remove(n_)
+        out = next(n_ for n_ in nt.nodes if n_.type == 'OUTPUT_MATERIAL')
+        tc = N('ShaderNodeTexCoord')
+        mp = N('ShaderNodeMapping')
+        flip = variant % 2 == 1
+        mp.inputs['Scale'].default_value = (-1. if flip else 1., 1., 1.)
+        mp.inputs['Location'].default_value = (1. if flip else 0., 0., 0.)
+        L(tc.outputs['UV'], mp.inputs['Vector'])
+        ti = N('ShaderNodeTexImage')
+        ti.image = img
+        ti.interpolation = 'Linear'
+        ti.extension = 'EXTEND'
+        iu = ti.image_user
+        iu.frame_start = 1
+        iu.frame_duration = 300
+        iu.frame_offset = (variant * 97) % 300
+        iu.use_cyclic = True
+        iu.use_auto_refresh = True
+        L(mp.outputs['Vector'], ti.inputs['Vector'])
+        bw = N('ShaderNodeRGBToBW')
+        L(ti.outputs['Color'], bw.inputs['Color'])
+        pw = N('ShaderNodeMath')
+        pw.operation = 'POWER'
+        pw.inputs[1].default_value = 1.25
+        L(bw.outputs[0], pw.inputs[0])
+        cr = N('ShaderNodeValToRGB')
+        el = cr.color_ramp.elements
+        el[0].position, el[0].color = .02, (0., 0., 0., 1.)
+        el[1].position, el[1].color = 1., (1., .93, .62, 1.)
+        e2 = el.new(.28)
+        e2.color = (.50, .06, .0, 1.)
+        e3 = el.new(.52)
+        e3.color = (1., .34, .03, 1.)
+        e4 = el.new(.76)
+        e4.color = (1., .66, .12, 1.)
+        L(pw.outputs[0], cr.inputs['Fac'])
+        sp = N('ShaderNodeSeparateXYZ')
+        L(tc.outputs['UV'], sp.inputs['Vector'])
+        mu = N('ShaderNodeMath')              # mép ảnh mờ dần để không lộ đường cắt
+        mu.operation = 'MINIMUM'
+        mu.inputs[1].default_value = 1.
+        L(sp.outputs['X'], mu.inputs[0])
+        ox = N('ShaderNodeMath')
+        ox.operation = 'SUBTRACT'
+        ox.inputs[0].default_value = 1.
+        L(sp.outputs['X'], ox.inputs[1])
+        mn = N('ShaderNodeMath')
+        mn.operation = 'MINIMUM'
+        L(sp.outputs['X'], mn.inputs[0])
+        L(ox.outputs[0], mn.inputs[1])
+        fx = N('ShaderNodeMapRange')
+        fx.inputs['From Max'].default_value = .16
+        fx.clamp = True
+        L(mn.outputs[0], fx.inputs['Value'])
+        oy = N('ShaderNodeMath')
+        oy.operation = 'SUBTRACT'
+        oy.inputs[0].default_value = 1.
+        L(sp.outputs['Y'], oy.inputs[1])
+        fy = N('ShaderNodeMapRange')
+        fy.inputs['From Max'].default_value = .20
+        fy.clamp = True
+        L(oy.outputs[0], fy.inputs['Value'])
+        em_ = N('ShaderNodeMath')
+        em_.operation = 'MULTIPLY'
+        L(fx.outputs['Result'], em_.inputs[0])
+        L(fy.outputs['Result'], em_.inputs[1])
+        st = N('ShaderNodeMath')
+        st.operation = 'MULTIPLY'
+        L(pw.outputs[0], st.inputs[0])
+        L(em_.outputs[0], st.inputs[1])
+        ks = N('ShaderNodeMath')
+        ks.operation = 'MULTIPLY'
+        ks.inputs[1].default_value = 20.
+        L(st.outputs[0], ks.inputs[0])
+        eo = N('ShaderNodeEmission')
+        L(cr.outputs['Color'], eo.inputs['Color'])
+        L(ks.outputs[0], eo.inputs['Strength'])
+        tr = N('ShaderNodeBsdfTransparent')
+        ad = N('ShaderNodeAddShader')
+        L(eo.outputs[0], ad.inputs[0])
+        L(tr.outputs[0], ad.inputs[1])
+        L(ad.outputs[0], out.inputs['Surface'])
+        try:
+            m.surface_render_method = 'BLENDED'
+        except Exception:
+            pass
+        return m
+    return _cache(('fxclip_mat', variant), mk)
+
+
+def _fire_clip_board(x, y, z, size, variant):
+    """Mặt phẳng luôn quay về máy quay, chân đặt ở đống lửa, dán clip lửa thật."""
+    m = _fire_clip_mat(variant)
+    if m is None:
+        return False
+    w = 1.30 * size
+    h = 1.46 * size
+    me = bpy.data.meshes.new('fireclip')
+    me.from_pydata([(-.5, 0, 0), (.5, 0, 0), (.5, 1, 0), (-.5, 1, 0)], [], [(0, 1, 2, 3)])
+    uv = me.uv_layers.new()
+    for k, u in enumerate(((0, 0), (1, 0), (1, 1), (0, 1))):
+        uv.data[k].uv = u
+    me.materials.append(m)
+    o = bpy.data.objects.new('FireClip', me)
+    S.collection.objects.link(o)
+    o.location = (x, y, z)
+    o.scale = (w, h, 1.)
+    try:
+        o.visible_shadow = False
+    except Exception:
+        pass
+    c = o.constraints.new('TRACK_TO')
+    c.target = S.camera
+    c.track_axis = 'TRACK_Z'
+    c.up_axis = 'UP_Y'
+    return True
+
+
+class Flicker:
+    """Ánh lửa chập chờn: độ sáng đèn lửa dao động nhanh, không đứng yên."""
+
+    def __init__(s, lamp, base, tag):
+        s.lamp, s.base, s.tag = lamp, base, tag
+
+    def update(s, t):
+        k = .80 + .14 * math.sin(t * 11.3 + s.tag) + .08 * math.sin(t * 27.1 + s.tag * 1.7) + .06 * math.sin(t * 5.1 + s.tag * .6)
+        s.lamp.data.energy = s.base * k
+
+
+def fire(x, y, z, size=1., strength=22., lamp=360.):
+    """Đống lửa / đuốc: lưỡi lửa bốc lên thật + khói, đặt trên đống củi cháy dở và vòng đá — thay cho mấy hình nón phát sáng của bản cũ."""
+    rng = random.Random(int(abs(x * 131 + y * 71 + z * 17) * 100) % 99991)
+    zz = z + (_gz(x, y) if z < .5 else 0.)
+    p = (x, y, zz + .06)
+    real = False
+    try:
+        real = _fire_clip_board(x, y, zz + .02, size, 0) and _fire_clip_board(x + .05 * size, y - .04 * size, zz + .02, size * .86, 1)
+    except Exception as _e:
+        print('FIRECLIP_FAIL', _e, flush=True)
+    Plume(rng, 'fire', still(p), n=12, life=.8, r0=.40 * size, r1=.16 * size, rise=1.05 * size, density=.7 if real else .95, fire=True, spread=.20 * size)
+    Plume(rng, 'fire', still((x, y, zz + .25 * size)), n=5, life=1.7, r0=.10 * size, r1=.04 * size, rise=1.5 * size, density=1., fire=True, spread=.55 * size)   # tàn lửa bay lên
+    Plume(rng, 'smoke', still((x, y, zz + .9 * size)), n=10, life=4.5, r0=.4 * size, r1=1.6 * size, rise=1.1, density=.45, spread=.3 * size)
+    if z < .5:
+        mb = MB()
+        wood = wmat('charwood', '2A2018', .92)
+        stone = wmat('hearthstone', '6A675F', .9)
+        for i in range(5):
+            a = rng.uniform(0, 6.28) + i * 1.25
+            ca, sa = math.cos(a), math.sin(a)
+            mb.cyl((x + ca * .50 * size, y + sa * .50 * size, zz + .06), (x - ca * .12 * size, y - sa * .12 * size, zz + .34 * size), .05 * size, .04 * size, m=wood, seg=7)
+        for i in range(9):
+            a = 6.2832 * i / 9 + rng.uniform(-.2, .2)
+            mb.sph((x + math.cos(a) * .62 * size, y + math.sin(a) * .62 * size, zz + .07), .11 * size, m=stone, seg=7, sc=(1., 1., .65))
+        mb.obj('Hearth', smooth_=True, bevel=.0)
+    lt_ = point_light('fire ' + str(x), (x, y - .4, zz + .6 * size), lamp, (1, .58, .28), .2)
+    _add(Flicker(lt_, lamp, rng.random() * 40.))
 
 
 def _wind_setup(rng, wk, tod):

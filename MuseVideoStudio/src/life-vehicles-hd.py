@@ -10,6 +10,13 @@ from mathutils import Vector, Matrix, Euler
 
 HAVE_HD = True
 _HDM = {}
+_env_reset_hd = env_reset
+
+
+def env_reset():
+    """Sang cảnh mới thì Blender xoá sạch dữ liệu: vật liệu đã nhớ phải bỏ, nếu không báo «StructRNA ... has been removed» ở cảnh thứ hai."""
+    _env_reset_hd()
+    _HDM.clear()
 
 
 def _hdc(hexcol):
@@ -17,9 +24,9 @@ def _hdc(hexcol):
     return tuple((x / 12.92 if x < .04045 else ((x + .055) / 1.055) ** 2.4) for x in c) + (1.,)
 
 
-def hd_paint(hexcol, rough=.6, dirt=.55, wear=.4, metal=0., dust=(.36, .29, .20), height=1.0):
+def hd_paint(hexcol, rough=.6, dirt=.55, wear=.4, metal=0., dust=(.36, .29, .20), height=1.0, plates=None):
     """Sơn quân sự: màu gốc nhấp nháy nhẹ, bùn / bụi bám từ dưới lên (theo độ cao trong vật), bụi trên mặt nằm ngang, trầy lộ kim loại ở chỗ nhiễu cao tần."""
-    key = ('paint', hexcol, rough, dirt, wear, metal, dust, height)
+    key = ('paint', hexcol, rough, dirt, wear, metal, dust, height, plates)
     if key in _HDM:
         return _HDM[key]
     m = bpy.data.materials.new('hd_' + hexcol)
@@ -98,7 +105,51 @@ def hd_paint(hexcol, rough=.6, dirt=.55, wear=.4, metal=0., dust=(.36, .29, .20)
     dc.outputs[0].default_value = _hdc('%02x%02x%02x' % tuple(int(v * 255) for v in dust))
     md = N('ShaderNodeMixRGB')
     L(dsum.outputs[0], md.inputs['Fac'])
-    L(mc.outputs['Color'], md.inputs['Color1'])
+    if plates:                      # tôn vỏ ghép từng tấm: đường nối, sắc độ từng tấm khác nhau, vệt bẩn chạy dọc
+        yz = N('ShaderNodeCombineXYZ')
+        L(sp.outputs['Y'], yz.inputs['X'])
+        L(sp.outputs['Z'], yz.inputs['Y'])
+        br = N('ShaderNodeTexBrick')
+        br.inputs['Scale'].default_value = 1.
+        br.inputs['Mortar Size'].default_value = .035
+        br.inputs['Mortar Smooth'].default_value = .15
+        br.inputs['Bias'].default_value = 0.
+        br.inputs['Brick Width'].default_value = plates[0]
+        br.inputs['Row Height'].default_value = plates[1]
+        br.inputs['Color1'].default_value = (1., 1., 1., 1.)
+        br.inputs['Color2'].default_value = (.76, .79, .84, 1.)
+        br.inputs['Mortar'].default_value = (.20, .20, .22, 1.)
+        L(yz.outputs['Vector'], br.inputs['Vector'])
+        mp = N('ShaderNodeMapping')
+        mp.inputs['Scale'].default_value = (1.4, 1.4, .09)
+        L(tc.outputs['Object'], mp.inputs['Vector'])
+        ns = N('ShaderNodeTexNoise')
+        ns.inputs['Scale'].default_value = 3.2
+        ns.inputs['Detail'].default_value = 4.
+        L(mp.outputs['Vector'], ns.inputs['Vector'])
+        sr = N('ShaderNodeMapRange')
+        sr.inputs['From Min'].default_value = .40
+        sr.inputs['From Max'].default_value = .72
+        sr.inputs['To Min'].default_value = 1.
+        sr.inputs['To Max'].default_value = .62
+        sr.clamp = True
+        L(ns.outputs['Fac'], sr.inputs['Value'])
+        pm = N('ShaderNodeMixRGB')
+        pm.blend_type = 'MULTIPLY'
+        pm.inputs['Fac'].default_value = 1.
+        L(mc.outputs['Color'], pm.inputs['Color1'])
+        L(br.outputs['Color'], pm.inputs['Color2'])
+        sm = N('ShaderNodeMixRGB')
+        sm.blend_type = 'MULTIPLY'
+        sm.inputs['Fac'].default_value = 1.
+        L(pm.outputs['Color'], sm.inputs['Color1'])
+        sc3 = N('ShaderNodeCombineXYZ')
+        for i in range(3):
+            L(sr.outputs['Result'], sc3.inputs[i])
+        L(sc3.outputs['Vector'], sm.inputs['Color2'])
+        L(sm.outputs['Color'], md.inputs['Color1'])
+    else:
+        L(mc.outputs['Color'], md.inputs['Color1'])
     L(dc.outputs[0], md.inputs['Color2'])
     # trầy
     wr = N('ShaderNodeMapRange')
@@ -856,8 +907,8 @@ def _gun_mount(mb, y, z0, hull, dark, steel, bar=6.3, big=True):
 
 
 def _destroyer_hd(rng, nation='us'):
-    hcol = {'us': '7C8590', 'gb': '6C7782', 'de': '747C84', 'jp': '6E7680'}.get(nation, '767E88')
-    hull = hd_paint(hcol, .52, dirt=.3, wear=.4, metal=.25, dust=(.32, .24, .17), height=9.0)
+    hcol = {'us': '6A747E', 'gb': '5F6B76', 'de': '646C74', 'jp': '5E6670'}.get(nation, '656D76')
+    hull = hd_paint(hcol, .55, dirt=.3, wear=.45, metal=.25, dust=(.32, .24, .17), height=9.0, plates=(9., 1.7))
     red = hd_paint('6E2B24', .8, dirt=.5, wear=.3, height=3.0)
     deck = hd_paint('4F5558', .72, dirt=.55, wear=.4, height=9.0)
     dark = hd_dark()
@@ -1037,7 +1088,132 @@ for _k, _f in (('destroyer', _destroyer_hd), ('landing_craft', _lc_hd), ('patrol
     VEH[_k] = _f
 
 
-_HD_KINDS = {'tank', 'truck', 'jeep', 'halftrack', 'howitzer', 'fighter', 'bomber', 'helicopter', 'destroyer', 'landing_craft', 'patrol_boat'}
+# ================================================================================================ vũ khí tổ lái: cối, súng máy hạng nặng (đặt dưới đất, có tổ lính phục vụ)
+MORTAR_TUBE = 1.26            # chiều dài thân cối (m) — dùng để tính điểm đầu nòng trong cảnh
+MORTAR_PITCH = math.radians(74.)
+
+
+def _mortar_hd(rng, nation='us', wreck=False):
+    """Cối 81 mm: đế tròn, nòng trơn nghiêng ~74°, chân đỡ hai càng, ống ngắm, tay xoay chỉnh góc."""
+    col = {'us': '5F6244', 'gb': '5E6044', 'su': '5C6048', 'de': '6A6A58', 'jp': '6A6747', 'vn': '4F5A3A', 'sv': '5F6244', 'cn': '5C6048'}.get(nation, '5F6244')
+    tube = hd_paint('3B3D36', .45, dirt=.55, wear=.5, metal=.6, height=.8)
+    paint = hd_paint(col, .65, dirt=.7, wear=.5)
+    dark = hd_dark('1B1B1A', .5, .7)
+    steel = hd_paint('5B574E', .5, dirt=.75, wear=0., metal=.5, height=.8)
+    mb = MB()
+    pc, ps = math.cos(MORTAR_PITCH), math.sin(MORTAR_PITCH)
+    base = Vector((0., -.30, .06))
+    top = base + Vector((0., pc, ps)) * MORTAR_TUBE
+    mb.cyl((0, -.30, .015), (0, -.30, .075), .36, m=steel, seg=24)                          # đế tròn
+    mb.cyl((0, -.30, .075), (0, -.30, .105), .27, .12, m=steel, seg=24)
+    mb.sph(tuple(base + Vector((0, 0, .02))), .085, m=dark, seg=12)                         # khớp cầu
+    mb.cyl(tuple(base), tuple(top), .046, m=tube, seg=16)                                   # thân nòng
+    mb.cyl(tuple(top - Vector((0, pc, ps)) * .02), tuple(top + Vector((0, pc, ps)) * .03), .052, .046, m=tube, seg=16)
+    for f in (.30, .46):
+        mb.cyl(tuple(base + Vector((0, pc, ps)) * (MORTAR_TUBE * f - .04)), tuple(base + Vector((0, pc, ps)) * (MORTAR_TUBE * f + .04)), .052, m=steel, seg=14)
+    for k in range(5):                                                                      # gân tản nhiệt gần đáy
+        q = base + Vector((0, pc, ps)) * (.14 + k * .05)
+        mb.cyl(tuple(q), tuple(q + Vector((0, pc, ps)) * .02), .058, m=tube, seg=14)
+    # chân đỡ: hai càng chữ A + trụ chỉnh góc
+    c0 = base + Vector((0, pc, ps)) * (MORTAR_TUBE * .62)
+    for sx in (-1, 1):
+        mb.cyl(tuple(c0 + Vector((sx * .02, 0, 0))), (sx * .46, c0.y + .32, .04), .017, m=paint, seg=6)
+        mb.box((sx * .46, c0.y + .34, .02), (.08, .12, .03), steel)
+    mb.box(tuple(c0), (.10, .07, .07), dark)
+    mb.cyl((0, c0.y, c0.z - .03), (0, c0.y + .30, .30), .016, m=steel, seg=6)               # trụ chỉnh độ cao
+    mb.cyl((-.06, c0.y + .30, .30), (.06, c0.y + .30, .30), .035, m=dark, seg=10)           # tay xoay
+    # ống ngắm
+    mb.box((.075, c0.y - .06, c0.z + .12), (.03, .12, .05), dark)
+    mb.cyl((.075, c0.y - .12, c0.z + .17), (.075, c0.y, c0.z + .17), .016, m=steel, seg=8)
+    return mb
+
+
+def _hmg_hd(rng, nation='us', wreck=False):
+    """Súng máy hạng nặng trên giá ba chân: thân hộp, nòng bọc tản nhiệt, báng tay hai bên, hộp đạn, băng đạn, ống ngắm."""
+    col = {'us': '6A6D4D', 'gb': '6A6D4D', 'su': '4F5236', 'de': '5A5C4B', 'jp': '5E5A3C', 'vn': '4F5A3A', 'sv': '6A6D4D', 'cn': '5C6048'}.get(nation, '5F6244')
+    body = hd_paint('2B2D2B', .4, dirt=.5, wear=.5, metal=.8, height=.8)
+    jack = hd_paint('37393A', .45, dirt=.45, wear=.5, metal=.7, height=.7)
+    paint = hd_paint(col, .65, dirt=.7, wear=.5)
+    dark = hd_dark('141414', .45, .8)
+    brass = hd_paint('B5903D', .35, dirt=.2, wear=0., metal=.9, height=.4)
+    mb = MB()
+    zg = .70                                                                                # độ cao trục nòng
+    # giá ba chân
+    for (sx, ey, ez) in ((-1, -.62, .0), (1, -.62, .0), (0, .70, .0)):
+        mb.cyl((0, .0, zg - .09), (sx * .52 if sx else 0., ey, .02), .022, m=paint, seg=8)
+        mb.box((sx * .52 if sx else 0., ey, .012), (.10, .12, .024), dark)
+    mb.cyl((0, 0, zg - .12), (0, 0, zg - .02), .05, m=dark, seg=12)                          # trục xoay
+    mb.box((0, 0, zg - .035), (.16, .22, .05), dark)
+    # thân súng
+    mb.box((0, -.05, zg + .03), (.13, .62, .15), body)
+    mb.box((0, -.05, zg + .115), (.11, .50, .03), jack)                                      # nắp hộp tiếp đạn
+    mb.box((0, .02, zg + .15), (.05, .04, .03), dark)                                        # ống ngắm lệch / khung ngắm
+    mb.box((0, -.28, zg + .17), (.012, .012, .06), dark)
+    # nòng + áo tản nhiệt có lỗ
+    mb.cyl((0, .24, zg + .02), (0, 1.02, zg + .02), .034, m=jack, seg=14)
+    mb.cyl((0, .98, zg + .02), (0, 1.12, zg + .02), .022, m=dark, seg=10)                    # đầu nòng giảm giật
+    mb.cyl((0, 1.10, zg + .02), (0, 1.14, zg + .02), .030, m=dark, seg=10)
+    for k in range(6):
+        mb.cyl((0, .30 + k * .12, zg + .02), (0, .31 + k * .12, zg + .02), .042, m=dark, seg=12)
+    mb.box((0, 1.0, zg + .075), (.012, .02, .035), dark)                                     # đầu ruồi
+    # tay cầm sau + cò
+    mb.box((-.09, -.40, zg + .03), (.03, .14, .03), dark)
+    mb.box((.09, -.40, zg + .03), (.03, .14, .03), dark)
+    mb.cyl((-.09, -.46, zg + .03), (-.09, -.46, zg - .07), .014, m=dark, seg=6)
+    mb.cyl((.09, -.46, zg + .03), (.09, -.46, zg - .07), .014, m=dark, seg=6)
+    mb.box((0, -.40, zg - .05), (.04, .05, .05), dark)
+    # hộp đạn bên trái + băng đạn
+    mb.box((-.19, -.02, zg - .01), (.15, .26, .20), paint)
+    mb.box((-.19, -.02, zg + .092), (.152, .262, .015), dark)
+    mb.cyl((-.19, -.02, zg - .09), (-.19, .16, zg - .05), .008, m=dark, seg=6)
+    for k in range(9):                                                                       # đoạn băng đạn
+        a = k / 8.
+        x = -.12 + a * .06
+        z = zg + .05 - a * .005
+        mb.box((x, -.02 + .003 * k, z), (.030, .018, .020), brass)
+    # vỏ đạn rơi / hộp đạn phụ dưới đất
+    mb.box((-.55, .30, .12), (.18, .34, .24), paint)
+    mb.box((-.55, .30, .245), (.19, .35, .014), dark)
+    mb.cyl((-.55, .13, .24), (-.55, .47, .24), .011, m=dark, seg=6)
+    return mb
+
+
+for _k, _f in (('mortar', _mortar_hd), ('hmg', _hmg_hd)):
+    globals()[_k] = _f
+    VEH[_k] = _f
+
+
+def deck_gun(mb, x, y, z=0., hull=None):
+    """Tháp pháo đôi 127 mm trên boong tàu (cảnh tàu gần máy quay): bệ xoay, vỏ tháp nhiều mặt nghiêng, hai nòng có ống giật và đầu nòng, nắp, thước ngắm, giá đạn."""
+    steel = hull or hd_paint('4E555B', .6, dirt=.45, wear=.5, metal=.3, height=3.0)
+    dark = hd_dark('1B1D1F', .5, .7)
+    barrel = hd_paint('2A2C2E', .42, dirt=.3, wear=.4, metal=.7, height=2.0)
+    brass = hd_paint('B5903D', .35, dirt=.2, wear=0., metal=.9, height=.4)
+    mb.cyl((x, y, z), (x, y, z + .8), 1.9, m=steel, seg=24)                                   # bệ
+    mb.cyl((x, y, z + .8), (x, y, z + .9), 1.95, m=dark, seg=24)                              # vòng xoay
+    secs = [(-1.8, 1.20, 2.15), (-1.1, 1.55, 2.45), (.4, 1.55, 2.45), (1.2, 1.40, 2.30), (1.7, 1.12, 2.02)]
+    mb.loft([(y + dy, [(x - w, z + .9), (x + w, z + .9), (x + w * .84, z + zt), (x - w * .84, z + zt)]) for dy, w, zt in secs], m=steel)
+    mb.box((x, y + 1.55, z + 1.70), (1.5, .22, .70), steel, rot=(.18, 0, 0))                  # mặt trước nghiêng
+    for sg in (-1, 1):
+        mb.box((x + sg * .40, y + 1.78, z + 1.55), (.42, .12, .42), dark)                     # lỗ nòng
+        mb.cyl((x + sg * .40, y + 1.55, z + 1.55), (x + sg * .40, y + 3.0, z + 1.65), .165, .15, m=steel, seg=12)       # ống giật
+        mb.cyl((x + sg * .40, y + 2.9, z + 1.64), (x + sg * .40, y + 7.0, z + 2.1), .085, .07, m=barrel, seg=12)       # nòng
+        mb.cyl((x + sg * .40, y + 6.7, z + 2.08), (x + sg * .40, y + 7.05, z + 2.12), .105, m=dark, seg=10)            # đầu nòng
+        mb.cyl((x + sg * .85, y - .3, z + 2.45), (x + sg * .85, y - .3, z + 2.62), .27, .23, m=dark, seg=10)           # nắp quan sát
+        mb.box((x + sg * 1.58, y - .2, z + 1.55), (.06, 1.8, 1.2), steel)                                              # tấm ốp sườn
+        for q in range(4):
+            mb.cyl((x + sg * 1.64, y - .9 + q * .55, z + 1.0), (x + sg * 1.64, y - .9 + q * .55, z + 1.03), .03, m=dark, seg=5)
+    mb.box((x, y - 1.3, z + 2.62), (.9, .35, .16), dark)                                      # thước ngắm
+    mb.cyl((x - .1, y - .3, z + 2.45), (x - .1, y - .3, z + 2.9), .05, m=dark, seg=6)
+    mb.box((x + 2.6, y - .6, z + .22), (.9, .7, .44), steel)                                  # giá đạn cạnh bệ
+    for q in range(6):
+        a = q % 3
+        b = q // 3
+        mb.cyl((x + 2.33 + a * .27, y - .8 + b * .35, z + .44), (x + 2.33 + a * .27, y - .8 + b * .35, z + .95), .06, m=brass, seg=8)
+        mb.cyl((x + 2.33 + a * .27, y - .8 + b * .35, z + .95), (x + 2.33 + a * .27, y - .8 + b * .35, z + 1.05), .05, .02, m=barrel, seg=8)
+
+
+_HD_KINDS = {'tank', 'truck', 'jeep', 'halftrack', 'howitzer', 'fighter', 'bomber', 'helicopter', 'destroyer', 'landing_craft', 'patrol_boat', 'mortar', 'hmg'}
 
 
 def vehicle(kind, x, y, rot=0., z=0., rng=None, nation='us', wreck=False, tilt=(0, 0), scale=1., **kw):

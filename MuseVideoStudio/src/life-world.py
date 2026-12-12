@@ -94,7 +94,7 @@ def leaf_atlas(kind='broad'):
     """Ảnh chùm lá (broad), cành thông (fir) hoặc tán lá cọ/dương xỉ (frond) có kênh trong suốt."""
     if kind in _WI:
         return _WI[kind]
-    r = random.Random({'broad': 11, 'fir': 23, 'frond': 37, 'maple': 41}[kind])
+    r = random.Random({'broad': 11, 'fir': 23, 'frond': 37, 'maple': 41, 'grass': 53}[kind])
     if kind in ('broad', 'maple'):
         W = H = 512
         img = np.zeros((H, W, 4), np.float32)
@@ -148,6 +148,29 @@ def leaf_atlas(kind='broad'):
             a2 = r.uniform(-.5, .5)
             _seg(img, (cx, H - 40), (cx + math.sin(a2) * 18, H - 40 + math.cos(a2) * 26), 2.0, (.10, .27, .11))
         im = _to_image('muse_leaf_fir', img)
+    elif kind == 'grass':      # túm cỏ: nhiều lá cỏ mảnh cong, gốc sẫm ngọn sáng
+        W, H = 256, 256
+        img = np.zeros((H, W, 4), np.float32)
+        blades = []
+        for i in range(52):
+            x0 = W / 2 + r.gauss(0, 34)
+            hh = r.uniform(.45, .98) * (H - 10) * (1 - .35 * abs(x0 - W / 2) / 110)
+            lean = r.gauss(0, .32) + (x0 - W / 2) / 260.
+            blades.append((hh, x0, lean, r.uniform(.8, 1.15)))
+        blades.sort(key=lambda b: b[0])
+        for hh, x0, lean, tone in blades:
+            px, py = x0, 3.
+            n = 7
+            for k in range(1, n + 1):
+                t = k / n
+                nx = x0 + lean * hh * t * t * 1.15 + math.sin(t * 2.2 + x0) * 2.0
+                ny = 3 + hh * t
+                w = 5.2 * (1 - t) ** .8 + .8
+                shade = .55 + .55 * t
+                col = (.17 * tone * shade + .08 * t, .33 * tone * shade + .12 * t, .08 * tone * shade)
+                _seg(img, (px, py), (nx, ny), w, col)
+                px, py = nx, ny
+        im = _to_image('muse_leaf_grass', img)
     else:      # frond: lá dài kép (dương xỉ, chuối, cọ) — trục đứng, lá chét hai bên
         W, H = 256, 512
         img = np.zeros((H, W, 4), np.float32)
@@ -168,12 +191,17 @@ def leaf_atlas(kind='broad'):
     return im
 
 
-def foliage_mat(kind='broad', tint='FFFFFF', rough=.62, gain=1.0):
+# màu lá theo mùa: (dịch sắc 0.5 = giữ nguyên, độ bão hoà, độ sáng) — lá xanh trong ảnh được xoay sắc sang vàng, cam, đỏ
+SEASON_HSV = {'spring': (.465, 1.05, 1.22), 'autumn_y': (.395, 1.30, 1.18), 'autumn_o': (.325, 1.40, 1.10), 'autumn_r': (.275, 1.45, .98),
+              'dry': (.445, .62, .96), 'lush': (.505, 1.15, .90), 'straw': (.355, .52, 1.12)}
+
+
+def foliage_mat(kind='broad', tint='FFFFFF', rough=.62, gain=1.0, season=None):
     """Vật liệu lá: ảnh lá nhân màu riêng từng cây (tint) + độ trong của lá khi sáng ngược."""
-    key = (kind, tint, gain)
+    key = (kind, tint, gain, season)
     if key in _WM:
         return _WM[key]
-    m = bpy.data.materials.new('foliage ' + kind + ' ' + tint)
+    m = bpy.data.materials.new('foliage ' + kind + ' ' + tint + (' ' + season if season else ''))
     m.use_nodes = True
     for a in ('surface_render_method',):
         if hasattr(m, a):
@@ -198,7 +226,54 @@ def foliage_mat(kind='broad', tint='FFFFFF', rough=.62, gain=1.0):
     c = _rgb(tint)
     mx.inputs['Color2'].default_value = (min(1., c[0] * gain), min(1., c[1] * gain), min(1., c[2] * gain), 1)
     nt.links.new(ti.outputs['Color'], mx.inputs['Color1'])
-    nt.links.new(mx.outputs['Color'], b.inputs['Base Color'])
+    cur = mx.outputs['Color']
+    if season in SEASON_HSV:
+        hs = nt.nodes.new('ShaderNodeHueSaturation')
+        hs.inputs['Hue'].default_value, hs.inputs['Saturation'].default_value, hs.inputs['Value'].default_value = SEASON_HSV[season]
+        nt.links.new(cur, hs.inputs['Color'])
+        cur = hs.outputs['Color']
+    # lá thật không đồng màu: từng chùm lệch sắc/độ sáng (nhiễu theo toạ độ vật), phần thấp và trong tán tối hơn
+    tcn = nt.nodes.new('ShaderNodeTexCoord')
+    nzf = nt.nodes.new('ShaderNodeTexNoise')
+    nzf.inputs['Scale'].default_value = 1.7
+    nzf.inputs['Detail'].default_value = 3.
+    nt.links.new(tcn.outputs['Object'], nzf.inputs['Vector'])
+    hv = nt.nodes.new('ShaderNodeHueSaturation')
+    hr = nt.nodes.new('ShaderNodeMapRange')                      # lệch sắc nhẹ hai phía (±~15 độ)
+    hr.inputs['From Min'].default_value = .3
+    hr.inputs['From Max'].default_value = .7
+    hr.inputs['To Min'].default_value = .455
+    hr.inputs['To Max'].default_value = .545
+    hr.clamp = True
+    nt.links.new(nzf.outputs['Fac'], hr.inputs['Value'])
+    nt.links.new(hr.outputs['Result'], hv.inputs['Hue'])
+    hv.inputs['Saturation'].default_value = 1.05
+    nt.links.new(cur, hv.inputs['Color'])
+    vr = nt.nodes.new('ShaderNodeMapRange')
+    vr.inputs['From Min'].default_value = .3
+    vr.inputs['From Max'].default_value = .7
+    vr.inputs['To Min'].default_value = .62
+    vr.inputs['To Max'].default_value = 1.22
+    nt.links.new(nzf.outputs['Fac'], vr.inputs['Value'])
+    sz = nt.nodes.new('ShaderNodeSeparateXYZ')
+    nt.links.new(tcn.outputs['Object'], sz.inputs['Vector'])
+    zr = nt.nodes.new('ShaderNodeMapRange')
+    zr.inputs['From Min'].default_value = 1.2
+    zr.inputs['From Max'].default_value = 7.
+    zr.inputs['To Min'].default_value = .62
+    zr.inputs['To Max'].default_value = 1.
+    zr.clamp = True
+    nt.links.new(sz.outputs['Z'], zr.inputs['Value'])
+    vm = nt.nodes.new('ShaderNodeMath')
+    vm.operation = 'MULTIPLY'
+    nt.links.new(vr.outputs['Result'], vm.inputs[0])
+    nt.links.new(zr.outputs['Result'], vm.inputs[1])
+    cm = nt.nodes.new('ShaderNodeMixRGB')
+    cm.blend_type = 'MULTIPLY'
+    cm.inputs['Fac'].default_value = 1.
+    nt.links.new(hv.outputs['Color'], cm.inputs['Color1'])
+    nt.links.new(vm.outputs[0], cm.inputs['Color2'])
+    nt.links.new(cm.outputs['Color'], b.inputs['Base Color'])
     nt.links.new(ti.outputs['Alpha'], b.inputs['Alpha'])
     b.inputs['Roughness'].default_value = rough
     for k in ('Specular IOR Level', 'Specular'):
@@ -315,14 +390,26 @@ def _tint_of(rng, base, spread=.18):
 
 
 # ------------------------------------------------------------------------------------------------ cây thật
-def _broad_tree_bm(h, rng, crown_card):
+TREE_SP = {   # loài cây lá rộng: hệ số cho thân, cành và tán (mặc định = cây lá rộng chung)
+    'broad': {},
+    'oak': dict(trunk=(.26, .34), r0=1.55, nb=(6, 8), el=(.30, .70), Lb=(.40, .52), size=(.21, .26), jit=(-.06, .16), sub=(.58, .78)),
+    'poplar': dict(trunk=(.20, .28), r0=.75, nb=(8, 10), el=(.95, 1.30), Lb=(.20, .28), size=(.17, .21), jit=(-.02, .22), sub=(.50, .66)),
+    'willow': dict(trunk=(.24, .32), r0=1.25, nb=(6, 8), el=(.25, .75), Lb=(.38, .50), size=(.15, .19), jit=(-.55, -.12), sub=(.60, .80)),
+    'birch': dict(trunk=(.50, .62), r0=.62, nb=(4, 6), el=(.60, 1.10), Lb=(.22, .30), size=(.15, .19), jit=(-.12, .14), sub=(.50, .66)),
+    'fruit': dict(trunk=(.24, .32), r0=1.0, nb=(5, 7), el=(.35, .80), Lb=(.38, .48), size=(.22, .28), jit=(-.08, .16), sub=(.55, .72)),
+    'jungle': dict(trunk=(.58, .72), r0=1.05, nb=(5, 7), el=(.20, .55), Lb=(.22, .30), size=(.17, .22), jit=(-.12, .12), sub=(.52, .70)),
+}
+
+
+def _broad_tree_bm(h, rng, crown_card, sp=None, bare=False):
     """Thân + cành đệ quy + chùm lá. Trả về (bmesh thân, bmesh lá) quanh gốc (0,0,0)."""
     bw, bl = bmesh.new(), bmesh.new()
     uvl = bl.loops.layers.uv.new()
-    r0 = h * .030 + .08
+    sp = TREE_SP.get(sp, {}) if isinstance(sp, str) or sp is None else sp
+    r0 = (h * .030 + .08) * sp.get('r0', 1.)
     lean = Vector((rng.uniform(-.06, .06), rng.uniform(-.06, .06), 0))
     nT = 6
-    ht = h * rng.uniform(.34, .46)
+    ht = h * rng.uniform(*sp.get('trunk', (.34, .46)))
     pts = [Vector((lean.x * (ht * i / nT) * 1.5, lean.y * (ht * i / nT) * 1.5, ht * i / nT)) for i in range(nT + 1)]
     for p in pts[1:]:
         p.x += rng.uniform(-.05, .05)
@@ -330,8 +417,10 @@ def _broad_tree_bm(h, rng, crown_card):
     rad = [r0 * (1.75 if i == 0 else 1.25 if i == 1 else 1.0) * (1 - .38 * i / nT) for i in range(nT + 1)]
     tube(bw, pts, rad, 9, cap=False)
     top = pts[-1]
-    st = {'cards': 0, 'budget': int(h * 90 + 120)}
-    size = h * rng.uniform(.20, .25)
+    st = {'cards': 0, 'budget': 0 if bare else int(h * 90 + 120)}
+    size = h * rng.uniform(*sp.get('size', (.20, .25)))
+    jit = sp.get('jit', (-.10, .20))
+    sub = sp.get('sub', (.52, .72))
 
     def leaves(p, d, scale=1.):
         k = rng.choice((3, 4, 4, 5))
@@ -351,7 +440,7 @@ def _broad_tree_bm(h, rng, crown_card):
         pp = [Vector(p)]
         dd = Vector(d)
         for i in range(n):
-            dd = (dd + Vector((rng.uniform(-.28, .28), rng.uniform(-.28, .28), rng.uniform(-.10, .20)))).normalized()
+            dd = (dd + Vector((rng.uniform(-.28, .28), rng.uniform(-.28, .28), rng.uniform(*jit)))).normalized()
             pp.append(pp[-1] + dd * (L / n))
         rr = [r * (1 - .72 * i / n) for i in range(n + 1)]
         tube(bw, pp, rr, 6 if depth > 0 else 5, cap=False)
@@ -369,15 +458,15 @@ def _broad_tree_bm(h, rng, crown_card):
             for _ in range(rng.choice((1, 2)) if t < 1 else 2):
                 a = Vector((rng.uniform(-1, 1), rng.uniform(-1, 1), rng.uniform(-.1, .55)))
                 nd = (dd * .7 + a.normalized() * .8).normalized()
-                branch(base, nd, L * rng.uniform(.52, .72), r * rng.uniform(.45, .62), depth - 1)
+                branch(base, nd, L * rng.uniform(*sub), r * rng.uniform(.45, .62), depth - 1)
         leaves(pp[-1], dd, .9)
 
-    nb = rng.randint(5, 7)
+    nb = rng.randint(*sp.get('nb', (5, 7)))
     a0 = rng.uniform(0, 6.28)
-    Lb = h * rng.uniform(.30, .40)
+    Lb = h * rng.uniform(*sp.get('Lb', (.30, .40)))
     for i in range(nb):
         a = a0 + i * 6.283 / nb + rng.uniform(-.35, .35)
-        el = rng.uniform(.45, .95)       # độ vươn lên so với phương ngang
+        el = rng.uniform(*sp.get('el', (.45, .95)))       # độ vươn lên so với phương ngang
         d = Vector((math.cos(a) * math.cos(el * .9), math.sin(a) * math.cos(el * .9), math.sin(el * .9) + .25)).normalized()
         zb = top.z - rng.uniform(0, h * .10)
         branch(Vector((top.x, top.y, zb)), d, Lb * rng.uniform(.8, 1.15), r0 * rng.uniform(.34, .46), 3)
@@ -430,23 +519,61 @@ def _pine_tree_bm(h, rng):
     return bw, bl
 
 
+TREE_SEASON = [None]      # mùa của cảnh hiện tại: None (mùa hè), 'spring', 'autumn_y|o|r', 'dry', 'lush'; war_env đặt lại cho từng cảnh
+BROAD_KINDS = ('broad', 'oak', 'poplar', 'willow', 'birch', 'fruit', 'jungle')
+_BARK_SP = {   # loài → (ảnh vỏ, tỉ lệ lặp, màu pha, độ pha)
+    'oak': ('bark_brown_02', 1.0, '4A3F34', .35), 'poplar': ('bark_brown_02', 1.3, '8A7F70', .30), 'willow': ('bark_brown_02', 1.2, '5A5446', .30),
+    'birch': ('bark_brown_02', 1.6, 'E4E0D6', .86), 'fruit': ('bark_brown_02', 1.3, '6B5846', .25), 'jungle': ('bark_brown_02', .9, '7A6F5C', .35),
+}
+_LEAF_SP = {   # loài → danh sách màu nền lá (nhân với ảnh lá)
+    'oak': ('E6F2C8', 'F0F8D4', 'D8EAC0'), 'poplar': ('F2FFC8', 'EAF8BE', 'F8FFD0'), 'willow': ('F6FFC4', 'EEFAB8', 'FAFFD0'), 'birch': ('FFFFD2', 'F8FFC8', 'F2FFC0'),
+    'fruit': ('C8E4A8', 'BFDFA0', 'D2EAB0'), 'jungle': ('C8E8B8', 'BCDDAA', 'D4F0C4'),
+}
+
+
 def tree(x, y, h, rng, kind='broad', bark=None, leaf=None):
-    """Cây thật: thân thon có gốc nở, cành chia nhánh, lá là các tấm ảnh lá có kênh trong suốt (không còn khối cầu bông)."""
-    if bark is None:
-        bark = pbr('bark_brown_02', 1.2, antitile=False, bump=.6, vary=.15)
-    if kind == 'broad':
-        base = rng.choice(('FFFFFF', 'F2FFDD', 'E4F5C0', 'FFF0B8', 'D8F0D0', 'F4FFC8'))
-        bw, bl = _broad_tree_bm(h, rng, None)
-        lm = foliage_mat('broad', _tint_of(rng, base, .10), gain=1.0)
+    """Cây thật: thân thon có gốc nở, cành chia nhánh, lá là các tấm ảnh lá có kênh trong suốt (không còn khối cầu bông).
+    Loài: broad (chung), oak (sồi tán rộng), poplar (dương tán thon cao), willow (liễu rủ), birch (bạch dương vỏ trắng), fruit (cây ăn quả có quả), jungle (cây rừng nhiệt đới cao tán ô);
+    pine (thông). Mùa lấy từ TREE_SEASON (lá đổi sắc, mùa đông trụi lá)."""
+    season = TREE_SEASON[0]
+    fruit_bm = None
+    if kind in BROAD_KINDS:
+        if kind != 'broad':
+            nm, tile, tcol, amt = _BARK_SP[kind]
+            bark = pbr(nm, tile, tint=tcol, amt=amt, antitile=False, bump=.6, vary=.15)
+        elif bark is None:
+            bark = pbr('bark_brown_02', 1.2, antitile=False, bump=.6, vary=.15)
+        base = rng.choice(_LEAF_SP.get(kind, ('FFFFFF', 'F2FFDD', 'E4F5C0', 'FFF0B8', 'D8F0D0', 'F4FFC8')))
+        bare = season == 'winter'
+        bw, bl = _broad_tree_bm(h, rng, None, kind if kind != 'broad' else None, bare=bare)
+        ssn = season if season in SEASON_HSV else None
+        if ssn and ssn.startswith('autumn') and kind in ('jungle',):
+            ssn = None
+        lm = foliage_mat('broad', _tint_of(rng, base, .10), gain=1.0, season=ssn)
+        if kind == 'fruit' and not bare:                         # quả / hoa nhỏ rải trong tán
+            fruit_bm = bmesh.new()
+            col = rng.choice(('D8452A', 'E8A02A', 'D86A2A', 'F2E2E8'))
+            n_fr = rng.randint(14, 30)
+            for _ in range(n_fr):
+                a, rr, zz2 = rng.uniform(0, 6.28), rng.uniform(.25, 1.) * h * .28, h * rng.uniform(.40, .78)
+                bmesh.ops.create_uvsphere(fruit_bm, u_segments=6, v_segments=4, radius=h * .014 + .03, matrix=Matrix.Translation((math.cos(a) * rr, math.sin(a) * rr, zz2)))
+            fm = wmat('fruit' + col, col, .5)
     else:
+        if bark is None:
+            bark = pbr('bark_brown_02', 1.2, antitile=False, bump=.6, vary=.15)
         base = rng.choice(('FFFFFF', 'E8F6EC', 'F2FFE0', 'DCEBE0'))
         bw, bl = _pine_tree_bm(h, rng)
         lm = foliage_mat('fir', _tint_of(rng, base, .10), gain=1.0)
     zz = GZ(x, y) - .05
     ow = _obj_from(bw, 'Trunk', [bark], (x, y, zz))
     ol = _obj_from(bl, 'Foliage', [lm], (x, y, zz))
-    ow.rotation_euler.z = ol.rotation_euler.z = rng.uniform(0, 6.28)
+    rz = rng.uniform(0, 6.28)
+    ow.rotation_euler.z = ol.rotation_euler.z = rz
     ol.visible_shadow = True
+    if fruit_bm is not None:
+        of = _obj_from(fruit_bm, 'Fruit', [fm], (x, y, zz))
+        of.rotation_euler.z = rz
+        of.visible_shadow = False
     return ow
 
 
@@ -454,35 +581,79 @@ def treeline(rng, y, h0, h1, n, x0, x1, bark, leaf, kind='broad'):
     """Hàng cây: pha loài (rộng/thông), cao thấp khác nhau, có cây nhỏ xen giữa, không đều tăm tắp."""
     for i in range(n):
         k = kind if rng.random() < .62 else ('pine' if kind == 'broad' else 'broad')
+        if k == 'broad':
+            k = _temperate(rng)
         hh = rng.uniform(h0, h1) * (rng.uniform(.55, .8) if rng.random() < .2 else 1.)
         tree(rng.uniform(x0, x1), y + rng.uniform(-3.5, 3.5) + (i % 3) * 1.1, hh, rng, k, bark, leaf)
 
 
+def grass_clump(x, y, s=1., rng=None):
+    """Bụi cỏ cao: nhiều tấm ảnh cỏ (lá cỏ mảnh cong có kênh trong suốt) đan chéo, không phải khối xanh."""
+    rng = rng or random.Random(int(abs(x * 977 + y * 131 + s * 17) * 1000) % 99991)
+    bl = bmesh.new()
+    uvl = bl.loops.layers.uv.new()
+    n = rng.randint(7, 10)
+    a0 = rng.uniform(0, 3.14)
+    for i in range(n):
+        a = a0 + i * 3.14159 / n + rng.uniform(-.15, .15)
+        r = rng.uniform(0, .28) * s
+        w = s * rng.uniform(.75, 1.2)
+        h = s * rng.uniform(.55, .95)
+        card(bl, uvl, (math.cos(a + 1.3) * r, math.sin(a + 1.3) * r, h * .46 - .03), (math.cos(a), math.sin(a), 0), (0, 0, 1), w, h, 0., 0., .12 * h, 1, 2)
+    tint = rng.choice(('FFFFFF', 'F2FFD8', 'E6F6C0', 'F6F0C0'))
+    o = _obj_from(bl, 'GrassClump', [foliage_mat('grass', _tint_of(rng, tint, .08), rough=.8, season=('straw' if TREE_SEASON[0] == 'winter' else None))], (x, y, GZ(x, y)))
+    o.rotation_euler.z = rng.uniform(0, 6.28)
+    o.visible_shadow = False
+    return o
+
+
 def bush(x, y, s=1., fern=False):
-    """Bụi cây / dương xỉ bằng tấm lá ảnh thật: nhiều tấm toả quanh, thấp, có cành nhỏ."""
+    """Bụi cây / dương xỉ bằng tấm lá ảnh thật. Bụi cây: nhiều cành gỗ mảnh cong toả ra, mỗi cành mang vài tấm lá nhỏ thưa (nhìn thấy khoảng hở và cành),
+    không còn là một cục xanh đặc; một phần bụi nhỏ được thay bằng bụi cỏ cao."""
     rng = random.Random(int(abs(x * 977 + y * 131 + s * 17) * 1000) % 99991)
+    if not fern and s < 1.25 and rng.random() < .42:
+        return grass_clump(x, y, s * rng.uniform(.9, 1.3), rng)
     bl = bmesh.new()
     uvl = bl.loops.layers.uv.new()
     if fern:
-        for i in range(rng.randint(7, 10)):
+        for i in range(rng.randint(9, 13)):
             a = rng.uniform(0, 6.28)
-            el = rng.uniform(.35, .85)
+            el = rng.uniform(.30, .80)
             d = Vector((math.cos(a) * math.cos(el), math.sin(a) * math.cos(el), math.sin(el)))
-            L = s * rng.uniform(.8, 1.2)
+            L = s * rng.uniform(.75, 1.25)
             ctr = d * L * .5 + Vector((0, 0, .05))
-            card(bl, uvl, ctr, Vector((-math.sin(a), math.cos(a), 0)), d, L * .5, L, L * .04, 0, .45, 2, 3)
-        lm = foliage_mat('frond', _tint_of(rng, 'F0FFE0', .10), gain=1.0)
-    else:
-        for i in range(rng.randint(7, 11)):
-            a = rng.uniform(0, 6.28)
-            rr = rng.uniform(0, .38) * s
-            z = rng.uniform(.12, .85) * s
-            d = Vector((math.cos(a), math.sin(a), rng.uniform(.0, .6))).normalized()
-            card(bl, uvl, Vector((math.cos(a) * rr, math.sin(a) * rr, z)), Vector((-math.sin(a), math.cos(a), 0)), Vector((0, 0, 1)) if i % 2 else d, s * rng.uniform(.5, .8), s * rng.uniform(.5, .8), .03 * s, rng.uniform(0, 6.28), 0., 2, 2)
-        lm = foliage_mat('broad', _tint_of(rng, rng.choice(('FFFFFF', 'F0F8D0', 'E8F0C0', 'DDF2D0')), .10), gain=1.0)
+            card(bl, uvl, ctr, Vector((-math.sin(a), math.cos(a), 0)), d, L * .42, L, L * .05, 0, .5, 2, 4)
+        lm = foliage_mat('frond', _tint_of(rng, rng.choice(('F0FFE0', 'E4F6D0', 'F6FFD8')), .12), gain=1.0)
+        o = _obj_from(bl, 'Fern', [lm], (x, y, GZ(x, y)))
+        o.rotation_euler.z = rng.uniform(0, 6.28)
+        o.visible_shadow = True
+        return o
+    bw = bmesh.new()
+    for i in range(rng.randint(8, 12)):                          # cành
+        a = rng.uniform(0, 6.28)
+        el = rng.uniform(.45, 1.1)
+        L = s * rng.uniform(.55, 1.0)
+        d = Vector((math.cos(a) * math.cos(el * .8), math.sin(a) * math.cos(el * .8), math.sin(el * .8)))
+        p0 = Vector((math.cos(a) * .04 * s, math.sin(a) * .04 * s, 0.))
+        pm = p0 + d * L * .5 + Vector((0, 0, .06 * L))
+        p1 = p0 + d * L + Vector((0, 0, -.03 * L))
+        tube(bw, [p0, pm, p1], [.016 * s + .004, .010 * s + .003, .004], 5, cap=False)
+        for t in (.5, .75, 1.0):                                  # lá mọc dọc cành, mỗi cụm nhỏ
+            pc = p0 + (p1 - p0) * t
+            for _ in range(2 if t < 1. else 3):
+                n = (d + Vector((rng.uniform(-.9, .9), rng.uniform(-.9, .9), rng.uniform(-.2, .9)))).normalized()
+                ref = Vector((0, 0, 1)) if abs(n.z) < .9 else Vector((1, 0, 0))
+                au = n.cross(ref).normalized()
+                av = n.cross(au).normalized()
+                sz = s * rng.uniform(.30, .46)
+                card(bl, uvl, pc + n * sz * .25, au, av, sz, sz * rng.uniform(.85, 1.15), .025 * s, rng.uniform(0, 6.28), .02, 2, 2)
+    lm = foliage_mat('broad', _tint_of(rng, rng.choice(('FFFFFF', 'F0F8D0', 'E8F0C0', 'DDF2D0', 'C8E4B0')), .12), gain=1.0)
+    ow = _obj_from(bw, 'BushStems', [wmat('twig', '4A3A2A', .9)], (x, y, GZ(x, y)))
     o = _obj_from(bl, 'Bush', [lm], (x, y, GZ(x, y)))
-    o.rotation_euler.z = rng.uniform(0, 6.28)
+    rz = rng.uniform(0, 6.28)
+    ow.rotation_euler.z = o.rotation_euler.z = rz
     o.visible_shadow = True
+    ow.visible_shadow = False
     return o
 
 
@@ -682,6 +853,39 @@ def canvas(base, var=.2, weave=90.):
 CAMO = {'ww2': ('5E6642', '4A5233', '7A7650'), 'vietnam': ('4E5A36', '3D4A2A', '6B6A3C'), 'ancient': ('8A7A58', '6F6246', 'A39470'), 'fiction': ('7A6A52', '5C5048', '8E8064')}
 
 
+def _wrinkle(mb, mat, amp=.035, cuts=5, sag=.05, seed=0.):
+    """Vải lều thật không phẳng: chia nhỏ các mặt vải rồi cho võng xuống giữa hai điểm tựa và nhăn theo nhiễu (nếp vải), pháp tuyến mịn."""
+    bm = mb.bm
+    mi = mb.mi(mat)
+    faces = [f for f in bm.faces if f.material_index == mi]
+    if not faces:
+        return
+    edges = list({e for f in faces for e in f.edges})
+    try:
+        bmesh.ops.subdivide_edges(bm, edges=edges, cuts=cuts, use_grid_fill=True)
+    except Exception:
+        return
+    bm.normal_update()
+    zs = [v.co.z for v in bm.verts]
+    zmax = max(zs) if zs else 1.
+    for f in bm.faces:
+        if f.material_index != mi:
+            continue
+        for v in f.verts:
+            if getattr(v, 'tag', False):
+                continue
+            v.tag = True
+            n = v.normal
+            c = v.co
+            w = _noise.fractal(Vector((c.x * 2.1 + seed, c.y * 2.1, c.z * 2.6)), .8, 2., 3)
+            fold = math.sin((c.x + c.y * .7) * 5.5 + seed) * .35
+            edge = 1. if 0.12 < c.z < zmax * .97 else .25         # gần mép đất và ngọn thì ít nhăn
+            d = (w * amp + fold * amp * .45) * edge
+            v.co = c + n * d + Vector((0, 0, -sag * (1. - abs(math.sin(c.z / max(zmax, .5) * 3.14))) * .4))
+    for v in bm.verts:
+        v.tag = False
+
+
 def tent(x, y, kind, rng, rot=0., col=None, era='ww2', side_col=None):
     """Lều đúng cỡ thật: pup (2 người), ridge (tiểu đội), pyramid (kiểu Mỹ), bell (hình chuông), pavilion (cổ đại), poncho (hầm trú mưa).
     Có cọc, dây giằng, cửa lều, sườn tường; vải loang ngụy trang hoặc màu phe."""
@@ -756,8 +960,12 @@ def tent(x, y, kind, rng, rot=0., col=None, era='ww2', side_col=None):
             mb.cyl((sx, -.9, 0), (sx, -.9, 1.3), .02, m=wood, seg=6)
         for sx in (-1.4, 1.4):
             mb.cyl((sx, 1.2, 0), (sx * 1.1, 1.5, .0), .006, m=rope, seg=4)
+    if kind != 'poncho':
+        _wrinkle(mb, cvs, amp=.03 if kind in ('pup', 'poncho') else .045, cuts=4 if kind == 'pup' else 6, seed=rng.uniform(0, 20))
+    else:
+        _wrinkle(mb, cvs, amp=.05, cuts=6, seed=rng.uniform(0, 20))
     mb.xform((x, y, 0.), (0, 0, rot))
-    o = mb.obj('Tent_' + kind)
+    o = mb.obj('Tent_' + kind, smooth_=True)
     return o
 
 
@@ -934,6 +1142,14 @@ def scatter(rng, n, xr, yr, fn, avoid=(-5.5, 5.5, -9, 2.8)):
         fn(x, y)
 
 
+TEMPERATE = ('broad', 'oak', 'oak', 'poplar', 'birch', 'fruit', 'broad')
+
+
+def _temperate(rng, wet=False):
+    """Chọn loài cây lá rộng cho vùng ôn đới; gần nước thì thêm liễu."""
+    return 'willow' if wet and rng.random() < .45 else rng.choice(TEMPERATE)
+
+
 def _trees(rng, n, xr, yr, hr, kind='mix', bark=None, avoid=(-6, 6, -9, 5)):
     bark = bark or pbr('bark_brown_02', 1.2, antitile=False, bump=.6, vary=.15)
     for _ in range(n):
@@ -941,7 +1157,9 @@ def _trees(rng, n, xr, yr, hr, kind='mix', bark=None, avoid=(-6, 6, -9, 5)):
         if avoid[0] < x < avoid[1] and avoid[2] < y < avoid[3]:
             continue
         k = kind if kind != 'mix' else ('pine' if rng.random() < .5 else 'broad')
-        tree(x, y, rng.uniform(*hr), rng, k, bark, None)
+        if k == 'broad':
+            k = _temperate(rng)
+        tree(x, y, rng.uniform(*hr), rng, k, bark if k == 'broad' else None, None)
 
 
 def thatch_mat(base='A58C4E'):
@@ -1080,6 +1298,7 @@ def build_sea(tod, rng, era, var):
     if not modern:
         kind = ('galley', 'galley', 'cog')
     k = kind[var % 3]
+    globals()['DECK_KIND'] = k
     sea_col = ('0E3342', '163C4C', '0B2E3C')[rng.randint(0, 2)]
     if era == 'vietnam' and rng.random() < .6:
         sea_col = '4A3F2C'                      # sông đục
@@ -1118,10 +1337,13 @@ def build_sea(tod, rng, era, var):
         mb.box((-6.5, 2.8, 1.9), (3.5, 3.5, 3.8), mat_d)                  # lầu boong
         mb.box((-6.5, 0.95, 1.4), (1.1, .1, 2.0), wmat('dark', '10100F', .9))
         if k == 'warship':
-            mb.cyl((5.6, 3.4, 0), (5.6, 3.4, .8), 1.9, m=steel, seg=16)
-            mb.cyl((5.6, 3.4, .8), (5.6, 3.4, 1.8), 1.6, 1.3, m=steel, seg=16)
-            for dx in (-.25, .25):
-                mb.cyl((5.6 + dx, 3.4, 1.35), (5.6 + dx, 8.2, 1.9), .09, m=wmat('barrel', '1E1F20', .5, .7), seg=10)
+            if 'deck_gun' in globals():
+                deck_gun(mb, 5.6, 1.4, 0.)
+            else:
+                mb.cyl((5.6, 3.4, 0), (5.6, 3.4, .8), 1.9, m=steel, seg=16)
+                mb.cyl((5.6, 3.4, .8), (5.6, 3.4, 1.8), 1.6, 1.3, m=steel, seg=16)
+                for dx in (-.25, .25):
+                    mb.cyl((5.6 + dx, 3.4, 1.35), (5.6 + dx, 8.2, 1.9), .09, m=wmat('barrel', '1E1F20', .5, .7), seg=10)
         elif k == 'landing':
             mb.box((0, Y1 - .05, 1.1), (X1 - X0, .12, 2.2), mat_d, rot=(.0, 0, 0))     # cửa dốc nâng
             for i in range(6):
@@ -1129,8 +1351,9 @@ def build_sea(tod, rng, era, var):
         else:
             for sgn in (-1, 1):                                       # tường bao cát quanh thuyền tuần tra
                 sandbags_row(mb, X0 + 1, X1 - 1, Y1 - 1.0, 0, 3, rng, [wmat('bag', '9B8760', .95), wmat('bag2', '85785A', .95)])
-            mb.cyl((7.5, 3.8, 0), (7.5, 3.8, 1.0), .12, m=wmat('dark', '1A1B1B', .6, .5), seg=8)
-            mb.cyl((7.5, 3.8, 1.0), (7.5, 5.4, 1.15), .05, m=wmat('dark', '1A1B1B', .6, .5), seg=8)
+            if 'deck_gun' not in globals():                           # bản cũ: trụ súng đơn giản (bản mới đặt súng máy thật)
+                mb.cyl((7.5, 3.8, 0), (7.5, 3.8, 1.0), .12, m=wmat('dark', '1A1B1B', .6, .5), seg=8)
+                mb.cyl((7.5, 3.8, 1.0), (7.5, 5.4, 1.15), .05, m=wmat('dark', '1A1B1B', .6, .5), seg=8)
     mb.cyl((7.5, -1.5, 0), (7.5, -1.5, 3.4), .13, m=rail_m, seg=8) if modern else None
     o = mb.obj('ShipDeck', bevel=.03)
     # tàu khác ở xa
@@ -1174,14 +1397,33 @@ def build_sky(tod, rng, era, var):
             mb.box((x + sgn * (12.0 / npan / 2 - .12), wall_y - .1, 1.8), (.06, .08, 1.7), dark)
         mb.box((x, wall_y - .1, .98), (12.0 / npan - .2, .08, .06), dark)
         mb.box((x, wall_y - .1, 2.62), (12.0 / npan - .2, .08, .06), dark)
-    # sườn khoang (cong) + trần
-    for k in range(7):
+    # sườn khoang cong (khung elip) + dầm dọc + tấm vỏ phía dưới có đinh tán
+    ribs = 7
+    pts = [(-6.0 * math.cos(math.pi * j / 14.), .15 + 2.95 * math.sin(math.pi * j / 14.) ** .85) for j in range(15)]
+    for k in range(ribs):
         yy = -4.2 + k * 1.3
-        mb.box((-5.95, yy, 1.4), (.12, .12, 2.9), alu)
-        mb.box((5.95, yy, 1.4), (.12, .12, 2.9), alu)
-        mb.box((0, yy, 3.0), (12.0, .1, .1), alu)
+        for (xa, za), (xb, zb) in zip(pts[:-1], pts[1:]):
+            mb.cyl((xa, yy, za), (xb, yy, zb), .05, m=alu, seg=6)
+    for j in (2, 4, 7, 10, 12):
+        xj, zj = pts[j]
+        mb.cyl((xj, -4.4, zj), (xj, 4.4, zj), .03, m=alu, seg=5)
     for sgn in (-1, 1):
-        mb.box((sgn * 5.98, -.2, 1.25), (.05, 9.0, .06), wmat('strap', '7A6A40', .9))
+        for k in range(ribs - 1):                                                         # tấm vỏ ốp phần thấp hai bên
+            yy = -3.55 + k * 1.3
+            mb.box((sgn * 5.97, yy, .55), (.03, 1.24, 1.0), alu)
+            for q in range(5):
+                mb.cyl((sgn * 5.94, yy - .5 + q * .25, .25), (sgn * 5.94, yy - .5 + q * .25, .27), .016, m=dark, seg=5)
+    # ghế băng bạt dọc hai bên, dây đai, thùng đạn, dây cáp nhảy dù
+    canvas = wmat('canvas', '6B6A4A' if era == 'ww2' else '4F5538', .95)
+    for sgn in (-1, 1):
+        mb.box((sgn * 5.30, -.8, .52), (.50, 6.6, .06), canvas)
+        mb.box((sgn * 5.78, -.8, .95), (.06, 6.6, .80), canvas)
+        for k in range(4):
+            mb.cyl((sgn * 5.30, -3.5 + k * 1.9, .0), (sgn * 5.30, -3.5 + k * 1.9, .50), .02, m=dark, seg=5)
+            mb.box((sgn * 5.52, -3.5 + k * 1.9, .65), (.30, .05, .34), wmat('strap', '7A6A40', .9))
+    for q in range(5):
+        mb.box((rng.uniform(-4.2, 4.2), rng.uniform(-3.8, -1.2), .15), (.55, .32, .30), wmat('ammobox', '4A4E38', .8))
+    mb.cyl((-1.6, -4.4, 2.75), (-1.6, 4.4, 2.75), .02, m=dark, seg=6)
     if heli:
         mb.box((-5.9, 0, 1.0), (.1, 8, .06), dark)
         for sx in (-4.8, 4.8):
@@ -1217,7 +1459,7 @@ def build_airfield(tod, rng, era, var):
         pad = pbr('green_metal_rust', 2.0, tint='5A6044', amt=.85, bump=.4, vary=.2)       # tấm thép PSP
     else:
         pad = pbr('concrete_wall_008', 3.0, tint='B8B4AA', amt=.5, bump=.4, vary=.3)
-    terrain(rng, pbr('dry_ground_01', 2.6, bump=.5, vary=.28), flat=14., amp=.5, seed=rng.uniform(0, 9))
+    terrain(rng, pbr('dry_ground_01', 2.6, tint='8C7753', amt=.74, bump=.5, vary=.28), flat=14., amp=.5, seed=rng.uniform(0, 9))
     mb = MB()
     mb.box((0, 18, .02), (60, 36, .05), pad)
     mb.box((0, 0, .03), (80, 7, .05), pad)
@@ -1260,7 +1502,7 @@ def build_airfield(tod, rng, era, var):
 
 # ================================================================================================ LÀNG MẠC
 def build_village(tod, rng, era, var):
-    ground = {'ww2': pbr('leafy_grass', 3.0, tint='7FB052', amt=1., bump=.55, vary=.38), 'vietnam': pbr('red_laterite_soil_stones', 2.4, bump=.6, vary=.3)}.get(era, pbr('dry_ground_01', 2.6, bump=.5, vary=.28))
+    ground = {'ww2': pbr('leafy_grass', 3.0, tint='7FB052', amt=1., bump=.55, vary=.38), 'vietnam': pbr('red_laterite_soil_stones', 2.4, bump=.6, vary=.3)}.get(era, pbr('dry_ground_01', 2.6, tint='8C7753', amt=.74, bump=.5, vary=.28))
     terrain(rng, ground, flat=4.0, amp=.45, seed=rng.uniform(0, 9))
     road = pbr('brown_mud_02', 2.0, tint='B8A488', amt=.7, bump=.6, vary=.3)
     mb = MB()
@@ -1419,11 +1661,11 @@ def build_snow(tod, rng, era, var):
 
 # ================================================================================================ SÔNG VÀ CẦU
 def build_river(tod, rng, era, var):
-    grass = pbr('leafy_grass', 3.2, bump=.5, vary=.30)
+    grass = pbr('leafy_grass', 3.2, tint='86AA56', amt=.92, bump=.5, vary=.30)
     terrain(rng, grass, flat=3.6, amp=.5, seed=rng.uniform(0, 9), y1=14)
     ry0, ry1 = 9.0, rng.uniform(19, 25)
     water(rng, z=-.5, x0=-120, x1=120, y0=ry0, y1=ry1, mat=water_mat('1E3A34', '4F7A66', .06, .45), amp=.04, step=2.0)
-    far = pbr('leafy_grass', 3.0, bump=.5, vary=.30)
+    far = pbr('leafy_grass', 3.0, tint='86AA56', amt=.92, bump=.5, vary=.30)
     mbf = MB()
     mbf.box((0, ry1 + 22, -.3), (240, 44, .5), far)
     mbf.obj('FarBank')
@@ -1652,6 +1894,90 @@ def _ridged(x, y, k, seed, ox=0.):
     return 1. - abs(_noise.fractal(Vector((x * k + ox, y * k, seed)), .8, 2.0, 4)) * 1.8
 
 
+def _canopy(mat, snow_h=None, rocky=False, layer=0):
+    """Tán rừng vẽ bằng nút shader (không cần hình khối): ô Voronoi là các tán cây — giữa tán sáng, khe giữa các tán tối, thêm lớp tán nhỏ và gồ ghề pháp tuyến.
+    Nhân vào màu hiện có của sườn đồi (đã nhuốm sương), nên xa dần thì mờ dần như thật."""
+    if getattr(mat, '_canopy_done', False) or mat.get('canopy'):
+        return
+    mat['canopy'] = 1
+    nt = mat.node_tree
+    b = nt.nodes['Principled BSDF']
+    ins = b.inputs['Base Color']
+    if not ins.links:
+        return
+    src = ins.links[0].from_socket
+    N, L = nt.nodes.new, nt.links.new
+    tc = N('ShaderNodeTexCoord')
+    v1 = N('ShaderNodeTexVoronoi')
+    v1.inputs['Scale'].default_value = .20 / (1. + .35 * layer)
+    v1.inputs['Randomness'].default_value = 1.
+    L(tc.outputs['Object'], v1.inputs['Vector'])
+    v2 = N('ShaderNodeTexVoronoi')
+    v2.inputs['Scale'].default_value = .62 / (1. + .35 * layer)
+    L(tc.outputs['Object'], v2.inputs['Vector'])
+    mix = N('ShaderNodeMath')
+    mix.operation = 'MULTIPLY_ADD'
+    mix.inputs[1].default_value = .35
+    L(v2.outputs['Distance'], mix.inputs[0])
+    L(v1.outputs['Distance'], mix.inputs[2])
+    # mảng rừng cỡ chục mét: chỗ rừng rậm tối, chỗ thưa/rừng non sáng ngả vàng — sườn đồi xa không còn một màu phẳng
+    st = N('ShaderNodeTexNoise')
+    st.inputs['Scale'].default_value = .045
+    st.inputs['Detail'].default_value = 5.
+    st.inputs['Roughness'].default_value = .6
+    L(tc.outputs['Object'], st.inputs['Vector'])
+    sr = N('ShaderNodeValToRGB')
+    sr.color_ramp.elements[0].position = .32
+    sr.color_ramp.elements[0].color = (.62, .70, .56, 1.)
+    sr.color_ramp.elements[1].position = .68
+    sr.color_ramp.elements[1].color = (1.28, 1.22, .92, 1.)
+    L(st.outputs['Fac'], sr.inputs['Fac'])
+    rp = N('ShaderNodeValToRGB')
+    rp.color_ramp.elements[0].position = .0
+    rp.color_ramp.elements[0].color = (1.22, 1.22, 1.15, 1.)
+    rp.color_ramp.elements[1].position = .95
+    rp.color_ramp.elements[1].color = (.30, .34, .28, 1.)
+    L(mix.outputs[0], rp.inputs['Fac'])
+    mc = N('ShaderNodeMixRGB')
+    mc.blend_type = 'MULTIPLY'
+    mc.inputs['Fac'].default_value = (.55 if rocky else .92) * (1. - .22 * layer)
+    L(src, mc.inputs['Color1'])
+    sm2 = N('ShaderNodeMixRGB')
+    sm2.blend_type = 'MULTIPLY'
+    sm2.inputs['Fac'].default_value = 1.
+    L(rp.outputs['Color'], sm2.inputs['Color1'])
+    L(sr.outputs['Color'], sm2.inputs['Color2'])
+    L(sm2.outputs['Color'], mc.inputs['Color2'])
+    # chỉ chỗ thoải mới có rừng: sườn dốc giữ màu đá
+    geo = N('ShaderNodeNewGeometry')
+    sep = N('ShaderNodeSeparateXYZ')
+    L(geo.outputs['Normal'], sep.inputs['Vector'])
+    mr = N('ShaderNodeMapRange')
+    mr.inputs['From Min'].default_value = .62
+    mr.inputs['From Max'].default_value = .84
+    mr.inputs['To Min'].default_value = 0.
+    mr.inputs['To Max'].default_value = 1.
+    mr.clamp = True
+    L(sep.outputs['Z'], mr.inputs['Value'])
+    mf = N('ShaderNodeMixRGB')
+    L(mr.outputs['Result'], mf.inputs['Fac'])
+    L(src, mf.inputs['Color1'])
+    L(mc.outputs['Color'], mf.inputs['Color2'])
+    L(mf.outputs['Color'], ins)
+    # gồ ghề: tán cao hơn khe
+    bp = N('ShaderNodeBump')
+    bp.inputs['Strength'].default_value = .9
+    bp.inputs['Distance'].default_value = 1.2
+    inv = N('ShaderNodeMath')
+    inv.operation = 'SUBTRACT'
+    inv.inputs[0].default_value = 1.
+    L(mix.outputs[0], inv.inputs[1])
+    L(inv.outputs[0], bp.inputs['Height'])
+    if b.inputs['Normal'].links:
+        L(b.inputs['Normal'].links[0].from_socket, bp.inputs['Normal'])
+    L(bp.outputs['Normal'], b.inputs['Normal'])
+
+
 def far_hills(rng, tod, snow=False, rocky=False, y=60., height=22., col='42623B', n=2):
     """Dãy đồi/núi xa nhiều lớp: lưới độ cao thật (sống núi, khe, sườn dốc lộ đá), rừng chấm theo tán cây, xa thì nhuốm sương, trên cao có tuyết."""
     haze_far = {'morning': 'A6AEB2', 'day': '9AA8B2', 'evening': 'C2977E', 'night': '18203A'}[tod]
@@ -1673,12 +1999,15 @@ def far_hills(rng, tod, snow=False, rocky=False, y=60., height=22., col='42623B'
             big = .5 + .5 * _noise.fractal(Vector((x * .011, yy * .011, seed)), .9, 2.1, 4)
             rg = max(0., _ridged(x, yy, .017, seed + 3, 5.))
             det = _noise.fractal(Vector((x * .09, yy * .09, seed + 9)), .8, 2., 4)
-            h = hh * prof * (.22 + .5 * big + (.6 if rocky else .38) * rg) + det * hh * .06 * prof
+            gul = max(0., _ridged(x, yy, .052, seed + 5., 3.))          # khe suối và sống núi nhỏ cắt dọc sườn
+            h = hh * prof * (.22 + .5 * big + (.6 if rocky else .38) * rg + .16 * gul * gul) + det * hh * .08 * prof
             return max(-2.5, -2.5 + (h + 2.5) * 1.0) if t > 0 else -2.5
 
-        xs = [-190 + 4. * k for k in range(0, 96)]
-        ys = [y0 - 10 + 3. * j for j in range(0, 26)]
+        xs = [-190 + 2.5 * k for k in range(0, 153)]
+        ys = [y0 - 10 + 2. * j for j in range(0, 39)]
         hf_terrain('FarHills', xs, ys, hf, mat)
+        if not rocky or not snow:
+            _canopy(mat, snow_h=(hh * .5 if snow else None), rocky=rocky, layer=i)
 
 
 def _gz_from(fn):
@@ -1693,6 +2022,8 @@ def _near_h(x, y, seed, flat, amp):
 
 def build_mountain(tod, rng, era, var):
     snowy = era != 'vietnam' and (var % 3 == 2 or (tod == 'night' and rng.random() < .3))
+    if snowy:
+        TREE_SEASON[0] = 'winter'      # cây trụi lá, cỏ khô vàng nhạt trên nền tuyết
     seed = rng.uniform(0, 30)
     H = rng.uniform(24, 36)
     flat = 3.8
@@ -1813,7 +2144,7 @@ def _arch_poly(w, h_straight, h_total, n=10):
 
 def build_fortress(tod, rng, era, var):
     modern = era in ('ww2', 'vietnam')
-    terrain(rng, pbr('dry_ground_01', 2.6, bump=.5, vary=.28), flat=3.6, amp=.5, seed=rng.uniform(0, 9), y1=50)
+    terrain(rng, pbr('dry_ground_01', 2.6, tint='8C7753', amt=.74, bump=.5, vary=.28), flat=3.6, amp=.5, seed=rng.uniform(0, 9), y1=50)
     bark = pbr('bark_brown_02', 1.2, antitile=False, bump=.6, vary=.15)
     wood = pbr('weathered_planks', 1.4, bump=.7, vary=.20)
     ca, cb = side_col('a', 0), side_col('b', 0)
@@ -1948,7 +2279,7 @@ def build_fortress(tod, rng, era, var):
 # ================================================================================================ DOANH TRẠI theo thời kỳ
 def build_warcamp(tod, rng, era, var):
     modern = era in ('ww2', 'vietnam')
-    terrain(rng, pbr('dry_ground_01', 2.6, bump=.5, vary=.28) if var % 2 == 0 else pbr('forest_ground_04', 2.2, bump=.6, vary=.28), flat=3.6, amp=.55, seed=rng.uniform(0, 9), y1=50)
+    terrain(rng, pbr('dry_ground_01', 2.6, tint='8C7753', amt=.74, bump=.5, vary=.28) if var % 2 == 0 else pbr('forest_ground_04', 2.2, bump=.6, vary=.28), flat=3.6, amp=.55, seed=rng.uniform(0, 9), y1=50)
     bark = pbr('bark_brown_02', 1.2, antitile=False, bump=.6, vary=.15)
     bark_dark = pbr('pine_bark', 1.2, antitile=False, bump=.6, vary=.12)
     ca, cb = side_col('a', 0), side_col('b', 0)
@@ -2037,6 +2368,32 @@ def bamboo_clump(x, y, rng, n=None):
     return ow
 
 
+def build_jungle_vn(tod, rng, era, var):
+    """Rừng nhiệt đới Việt Nam dày nhiều tầng: tán cao tán ô, tầng giữa (xoài, cây ăn quả), cọ/chuối, bụi tre, dương xỉ phủ kín dưới thấp, đá rêu; chừa một lối đi ở giữa."""
+    terrain(rng, pbr('forest_ground_04', 2.2, tint='56763A', amt=.88, bump=.6, vary=.4), flat=3.0, amp=.8, seed=rng.uniform(0, 9), y1=60)
+    for i in range(rng.randint(16, 20)):                                   # tầng tán cao
+        x = rng.choice((-1, 1)) * rng.uniform(9, 46)
+        tree(x, rng.uniform(8, 58), rng.uniform(15, 24), rng, 'jungle', None, None)
+    for i in range(rng.randint(14, 20)):                                   # tầng giữa
+        x = rng.choice((-1, 1)) * rng.uniform(7, 40)
+        tree(x, rng.uniform(5, 46), rng.uniform(6.5, 11), rng, rng.choice(('fruit', 'broad', 'jungle', 'broad')), None, None)
+    for i in range(rng.randint(7, 10)):                                    # cọ / chuối
+        x = rng.choice((-1, 1)) * rng.uniform(6, 34)
+        try:
+            palm(x, rng.uniform(5, 36), rng.uniform(4.5, 8.5), rng)
+        except Exception:
+            pass
+    for i in range(rng.randint(8, 12)):
+        bx = rng.choice((-1, 1)) * rng.uniform(8, 36)
+        bamboo_clump(bx, rng.uniform(8, 44), rng)
+    scatter(rng, 190, (-34, 34), (1.2, 36), lambda x, y: bush(x, y, rng.uniform(.8, 1.9), fern=rng.random() < .65), avoid=(-1.5, 1.5, -9, 1.2))
+    for i in range(rng.randint(5, 9)):
+        place(rng.choice(('rock_07', 'rock_09')), rng.choice((-1, 1)) * rng.uniform(5, 26), rng.uniform(4, 30), -.2, rng.uniform(0, 6.28), rng.uniform(.7, 1.8))
+    far_hills(rng, tod, y=66, height=24, n=3, col='2F4A2A')
+    smoke_col(rng.uniform(-25, 25), rng.uniform(30, 60), rng, 9, 1.4)
+    return True
+
+
 def build_forest(tod, rng, era, var):
     """Rừng kiểu khác (var 1: rừng thông lạnh; var 2: rừng lá rộng / vườn cây; Việt Nam: bụi tre và suối)."""
     kind = var % 3
@@ -2081,18 +2438,18 @@ def build_field(tod, rng, era, var):
                 if rng.random() < .93 and not (abs(x) < 3 and yy < 6):
                     bush(x, yy + rng.uniform(-.6, .6), rng.uniform(1.0, 1.8))
                     if rng.random() < .28:
-                        tree(x + rng.uniform(-.5, .5), yy + rng.uniform(-.5, .5), rng.uniform(6, 10), rng, 'broad', None, None)
+                        tree(x + rng.uniform(-.5, .5), yy + rng.uniform(-.5, .5), rng.uniform(6, 10), rng, _temperate(rng), None, None)
                 x += rng.uniform(1.0, 1.7)
         house(rng.uniform(-22, -10), rng.uniform(34, 44), 7, 5.4, rng.uniform(-.3, .3), rng, 'eu' if modern else rng.choice(('timber', 'thatch')))
         if rng.random() < .6:
             church(rng.uniform(12, 24), rng.uniform(40, 50), 0., rng)
     elif var % 3 == 2:
-        terrain(rng, pbr('dry_ground_01', 2.6, tint='C8B080', amt=.8, bump=.5, vary=.35), flat=3.6, amp=1.6, seed=rng.uniform(0, 9), y1=60)
+        terrain(rng, pbr('dry_ground_01', 2.6, tint='967F55', amt=.78, bump=.5, vary=.35), flat=3.6, amp=1.6, seed=rng.uniform(0, 9), y1=60)
         for i in range(rng.randint(12, 20)):
             place(rng.choice(('rock_07', 'rock_09')), rng.uniform(-30, 30), rng.uniform(8, 40), -.3, rng.uniform(0, 6.28), rng.uniform(.8, 3.2))
         scatter(rng, 30, (-30, 30), (3, 40), lambda x, y: bush(x, y, rng.uniform(.5, 1.0)))
         for i in range(rng.randint(2, 4)):
-            tree(rng.uniform(-26, 26), rng.uniform(14, 40), rng.uniform(5, 8), rng, 'broad', None, None)
+            tree(rng.uniform(-26, 26), rng.uniform(14, 40), rng.uniform(5, 8), rng, _temperate(rng), None, None)
     else:
         return False
     if modern:
@@ -2146,6 +2503,14 @@ def war_env(k, tod, rng):
     var = (ENV_VISIT + rng.randrange(9)) % 3
     if k in ('sky', 'airfield') and not modern:
         k = 'fortress' if k == 'sky' else 'warcamp'                     # không có máy bay trước thế kỷ 20
+    if k == 'snow':
+        TREE_SEASON[0] = 'winter'
+    elif era == 'vietnam':
+        TREE_SEASON[0] = rng.choice((None, 'lush', 'lush', 'dry'))
+    else:
+        TREE_SEASON[0] = rng.choices((None, 'spring', 'autumn_y', 'autumn_o', 'autumn_r', 'dry'), weights=(5, 2, 2, 2, 1.5, 1))[0]
+    if k == 'jungle' and era == 'vietnam':
+        return build_jungle_vn(tod, rng, era, var)
     if k in NEW_PLACES:
         return NEW_PLACES[k](tod, rng, era, var)
     if k == 'fortress':
@@ -2159,6 +2524,152 @@ def war_env(k, tod, rng):
     ok = _war_env_old(k, tod, rng)
     if ok:
         extras(k, tod, rng, era, var)
+    return ok
+
+
+# ------------------------------------------------------------------------------------------------ chi tiết mặt đất: cỏ, lá rụng, sỏi, bùn, vệt bánh xích
+GROUND_PLACES = {'battlefield', 'trench', 'ruins', 'jungle', 'warcamp', 'hamlet', 'mountain', 'river', 'fortress', 'landing', 'desert'}
+
+
+def _flat_leaf(bm, uvl, rng, x, y, size):
+    a = rng.uniform(0, 6.28)
+    ca, sa = math.cos(a), math.sin(a)
+    card(bm, uvl, (x, y, GZ(x, y) + .02), (ca, sa, 0), (-sa, ca, 0), size, size, 0., 0., 0., 1, 1)
+
+
+def ground_detail(rng, k):
+    """Rải thêm cho mặt đất những thứ nhỏ nhưng làm cảnh thật hơn: túm cỏ (ảnh cỏ có kênh trong suốt), lá rụng nằm bẹt, sỏi, vũng bùn bóng nước,
+    và vệt bánh xích / bánh xe hằn bùn kéo dài về phía xa. Mỗi loại gộp thành một vật để nhẹ."""
+    if k not in GROUND_PLACES:
+        return
+    season = TREE_SEASON[0]
+    arid = k in ('desert', 'mountain') or season == 'dry'
+    xr, yr = (-32, 32), (2.2 if k == 'jungle' else 3.5, 42)
+    # cỏ
+    if k != 'desert':
+        n = int((420 if k == 'jungle' else 300 if k in ('battlefield', 'river', 'hamlet', 'fortress', 'landing') else 160) * (.55 if season in ('dry', 'winter') else 1.))
+        bm = bmesh.new()
+        uvl = bm.loops.layers.uv.new()
+        for _ in range(n):
+            x, y = rng.uniform(*xr), rng.uniform(*yr)
+            if abs(x) < 3.2 and y < 6:
+                continue
+            w = rng.uniform(.55, 1.15) * (1. + y / 60.)
+            h = w * rng.uniform(.55, .85)
+            z = GZ(x, y) + h * .46 - .03
+            a0 = rng.uniform(0, 3.14)
+            for q in range(3):
+                a = a0 + q * 1.047
+                card(bm, uvl, (x, y, z), (math.cos(a), math.sin(a), 0), (0, 0, 1), w, h, 0., 0., .1, 1, 2)
+        tint = {'dry': 'F0D890', 'autumn_y': 'F2E4A0', 'autumn_o': 'EAD088', 'autumn_r': 'E8CC90', 'spring': 'E8FFC0', 'lush': 'B8E8A0', 'winter': 'CDBE8C'}.get(season, rng.choice(('FFFFFF', 'F2FFD8', 'E6F6C0')))
+        gm = foliage_mat('grass', tint, rough=.8, season=('straw' if season == 'winter' else None))
+        og = _obj_from(bm, 'GrassTufts', [gm], (0, 0, 0))
+        og.visible_shadow = False
+    # cỏ ngắn và lá rụng ngay quanh chân nhân vật (vùng sát máy quay) để người không đứng trên nền trơ trụi
+    if k != 'desert':
+        bm = bmesh.new()
+        uvl = bm.loops.layers.uv.new()
+        for _ in range(130 if k == 'jungle' else 90):
+            x, y = rng.uniform(-11, 11), rng.uniform(-4.0, 3.6)
+            w = rng.uniform(.38, .75)
+            h = w * rng.uniform(.5, .8)
+            a0 = rng.uniform(0, 3.14)
+            for q in range(3):
+                a = a0 + q * 1.047
+                card(bm, uvl, (x, y, GZ(x, y) + h * .46 - .03), (math.cos(a), math.sin(a), 0), (0, 0, 1), w, h, 0., 0., .1, 1, 2)
+        tint = {'dry': 'F0D890', 'autumn_y': 'F2E4A0', 'autumn_o': 'EAD088', 'autumn_r': 'E8CC90', 'spring': 'E8FFC0', 'lush': 'B8E8A0', 'winter': 'CDBE8C'}.get(season, 'EEFFD0')
+        on = _obj_from(bm, 'NearGrass', [foliage_mat('grass', tint, rough=.8, season=('straw' if season == 'winter' else None))], (0, 0, 0))
+        on.visible_shadow = False
+        if season != 'winter':
+            bm = bmesh.new()
+            uvl = bm.loops.layers.uv.new()
+            for _ in range(110 if k == 'jungle' else 45):
+                _flat_leaf(bm, uvl, rng, rng.uniform(-11, 11), rng.uniform(-4.0, 3.6), rng.uniform(.14, .30))
+            ol2 = _obj_from(bm, 'NearLitter', [foliage_mat('broad', 'B89A68', rough=.95, season='dry')], (0, 0, 0))
+            ol2.visible_shadow = False
+    # lá rụng
+    if k in ('jungle', 'battlefield', 'river', 'hamlet', 'fortress') and season != 'winter':
+        bm = bmesh.new()
+        uvl = bm.loops.layers.uv.new()
+        for _ in range(360 if k == 'jungle' else 150):
+            x, y = rng.uniform(*xr), rng.uniform(*yr)
+            if abs(x) < 3.2 and y < 6:
+                continue
+            _flat_leaf(bm, uvl, rng, x, y, rng.uniform(.16, .36))
+        sk = 'dry'
+        lm = foliage_mat('broad', rng.choice(('B89A68', 'A8885A', 'C4A874')), rough=.95, season=sk)
+        ol = _obj_from(bm, 'LeafLitter', [lm], (0, 0, 0))
+        ol.visible_shadow = False
+    # sỏi
+    bm = bmesh.new()
+    for _ in range(int(rng.uniform(220, 380))):
+        x, y = rng.uniform(*xr), rng.uniform(*yr)
+        if abs(x) < 3.2 and y < 6:
+            continue
+        r = rng.uniform(.025, .11) * (1. + y / 40.)
+        bmesh.ops.create_icosphere(bm, subdivisions=1, radius=r, matrix=Matrix.Translation((x, y, GZ(x, y) + r * .25)) @ Matrix.Diagonal((rng.uniform(1., 1.6), rng.uniform(.8, 1.3), rng.uniform(.5, .8), 1.)))
+    op = _obj_from(bm, 'Pebbles', [pbr('rock_boulder_cracked', 2.4, tint='B8B2A6', amt=.35, bump=.9, vary=.3)], (0, 0, 0))
+    # vũng bùn
+    wet = pbr('brown_mud_02', 1.6, tint='4A3A2A', amt=.55, rough=.28, bump=.5, vary=.3)
+    bm = bmesh.new()
+    for _ in range(rng.randint(3, 6) if k != 'desert' else 1):
+        cx, cy = rng.uniform(-22, 22), rng.uniform(6, 34)
+        rx, ry = rng.uniform(1.2, 3.2), rng.uniform(.9, 2.2)
+        ring = []
+        seg = 18
+        ph = rng.uniform(0, 6.28)
+        for i in range(seg):
+            a = 6.2832 * i / seg
+            rr = 1. + .28 * math.sin(a * 3 + ph) + .14 * math.sin(a * 5 + ph * 2.1)
+            x, y = cx + math.cos(a) * rx * rr, cy + math.sin(a) * ry * rr
+            ring.append(bm.verts.new((x, y, GZ(x, y) + .035)))
+        c = bm.verts.new((cx, cy, GZ(cx, cy) + .035))
+        for i in range(seg):
+            try:
+                bm.faces.new((ring[i], ring[(i + 1) % seg], c))
+            except ValueError:
+                pass
+    om = _obj_from(bm, 'MudPools', [wet], (0, 0, 0))
+    om.visible_shadow = False
+    # vệt bánh xích / bánh xe (xe cơ giới) — hai rãnh song song hằn xuống bùn
+    if k in ('battlefield', 'trench', 'ruins', 'jungle', 'river', 'desert', 'landing') and ERA in ('ww2', 'vietnam'):
+        rut = pbr('brown_mud_02', 1.4, tint='3A2C20', amt=.65, rough=.55, bump=1.0, vary=.3)
+        bm = bmesh.new()
+        uvl = bm.loops.layers.uv.new()
+        for tr in range(rng.randint(1, 2)):
+            x0 = rng.uniform(-18, 18)
+            sx = rng.uniform(-.25, .25)
+            gap = rng.uniform(1.0, 1.35)
+            for side in (-1, 1):
+                prev = None
+                y = 4.0
+                while y < rng.uniform(34, 46):
+                    x = x0 + sx * (y - 4) + math.sin(y * .09 + tr * 2.) * 1.2 + side * gap
+                    row = (bm.verts.new((x - .24, y, GZ(x - .24, y) + .03)), bm.verts.new((x + .24, y, GZ(x + .24, y) + .03)))
+                    if prev:
+                        try:
+                            f = bm.faces.new((prev[0], prev[1], row[1], row[0]))
+                            for lp, uv in zip(f.loops, ((0, 0), (1, 0), (1, 1), (0, 1))):
+                                lp[uvl].uv = uv
+                        except ValueError:
+                            pass
+                    prev = row
+                    y += .9
+        orut = _obj_from(bm, 'TrackRuts', [rut], (0, 0, 0))
+        orut.visible_shadow = False
+
+
+_war_env_core = war_env
+
+
+def war_env(k, tod, rng):
+    ok = _war_env_core(k, tod, rng)
+    if ok:
+        try:
+            ground_detail(rng, k)
+        except Exception as _e:
+            import traceback
+            print('GROUND_FAIL', k, _e, traceback.format_exc().splitlines()[-3:], flush=True)
     return ok
 
 

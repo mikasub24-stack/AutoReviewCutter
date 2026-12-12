@@ -82,6 +82,16 @@ test('xe, tàu, máy bay chi tiết cao và bộ giao chiến chuyển động c
   assert.ok(cjs.includes("'life-battle.py'") && cjs.includes("'life-vehicles-hd.py'"), 'bản cài đặt chép đủ tệp');
 });
 
+test('vũ khí tổ lái, súng chống tăng, cây theo loài và mùa, rừng nhiều tầng, mặt đất chi tiết, lửa thật có mặt trong mã', () => {
+  const src = f => fs.readFileSync(path.join(root, 'src', f), 'utf8');
+  const gear = src('life-gear.py'), hd = src('life-vehicles-hd.py'), bat = src('life-battle.py'), world = src('life-world.py'), blender = src('life-blender.py');
+  for (const k of ["'bazooka'", "'panzerschreck'", "'rpg'", "elif kind == 'rpg'"]) assert.ok(gear.includes(k), k);
+  for (const k of ['def _mortar_hd(', 'def _hmg_hd(', 'def deck_gun(', "('mortar', _mortar_hd)", "'mortar', 'hmg'}"]) assert.ok(hd.includes(k), k);
+  for (const k of ['def crew_weapon(', "crew_weapon(rng, era, 0, 'hmg'", "crew_weapon(rng, era, 0, 'mortar'", 'def fire(x, y, z', '_fire_toy = fire', 'DG = (gx']) assert.ok(bat.includes(k), k);
+  for (const k of ['TREE_SP = {', 'SEASON_HSV = {', "'oak'", "'poplar'", "'willow'", "'birch'", "'fruit'", "'jungle'", 'def build_jungle_vn(', 'def ground_detail(', "kind == 'grass'", '_war_env_core = war_env', 'TREE_SEASON']) assert.ok(world.includes(k), k);
+  assert.ok(/TREE_SEASON\[0\]=None/.test(blender), 'mùa được đặt lại cho cảnh không phải chiến tranh');
+});
+
 test('công thức truyện cho nơi mới có giới hạn thời kỳ: máy bay / tàu hơi nước / bãi đổ bộ chỉ ww2 và Việt Nam', () => {
   const Plan = require('../src/life-plan.js');
   const need = { wb_convoy: ['ww2', 'vietnam'], wb_airlift: ['ww2', 'vietnam'], wb_landing: ['ww2', 'vietnam'], wb_voyage: ['ancient', 'fiction'] };
@@ -103,4 +113,19 @@ test('công thức truyện cho nơi mới có giới hạn thời kỳ: máy ba
     assert.ok(!seen.has('wb_voyage'), `${era} không có wb_voyage`);
     for (const ok of ['wb_airlift', 'wb_convoy']) assert.ok(seen.has(ok), `${era} có ${ok}`);
   }
+});
+
+test('lửa cộng sáng chập chờn, lá loang màu, đồi có tán rừng bằng shader, lính khác nhau từng người', () => {
+  const read = (f) => fs.readFileSync(path.join(__dirname, '..', 'src', f), 'utf8');
+  const bat = read('life-battle.py');
+  assert.match(bat, /class Flicker/);
+  assert.match(bat, /ShaderNodeAddShader/);
+  assert.doesNotMatch(bat, /\b_axis\(/, 'hàm _axis của chiến đấu không được trùng tên với _axis của địa hình');
+  assert.doesNotMatch(bat, /CREWDBG/);
+  const world = read('life-world.py');
+  assert.match(world, /def _canopy\(/);
+  assert.match(world, /ShaderNodeTexVoronoi/);
+  assert.doesNotMatch(world, /_hill_forest\(rng/);
+  const hum = read('life-human.py');
+  assert.match(hum, /self\.dirt/);
 });

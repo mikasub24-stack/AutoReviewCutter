@@ -349,10 +349,10 @@ def wear_mesh(style, rng, col):
 
 
 # ------------------------------------------------------------------------------------------------ vũ khí
-GUN_KINDS = ('bolt', 'bolt_bayonet', 'semi', 'carbine', 'smg_stick', 'smg_drum', 'smg_fold', 'smg_side', 'ak', 'm16', 'lmg_top', 'lmg_pan', 'lmg_belt')
+GUN_KINDS = ('bolt', 'bolt_bayonet', 'semi', 'carbine', 'smg_stick', 'smg_drum', 'smg_fold', 'smg_side', 'ak', 'm16', 'lmg_top', 'lmg_pan', 'lmg_belt', 'bazooka', 'panzerschreck', 'rpg')
 GUN_LABEL = {'bolt': 'súng trường bolt-action', 'bolt_bayonet': 'súng trường lắp lê', 'semi': 'súng trường tự động', 'carbine': 'súng cạc-bin', 'smg_stick': 'tiểu liên băng thẳng',
              'smg_drum': 'tiểu liên đạn tròn', 'smg_fold': 'tiểu liên báng gập', 'smg_side': 'tiểu liên băng ngang', 'ak': 'súng trường tấn công gỗ', 'm16': 'súng trường tấn công nhựa',
-             'lmg_top': 'súng máy hộp tiếp đạn trên', 'lmg_pan': 'súng máy băng tròn', 'lmg_belt': 'súng máy băng đạn'}
+             'lmg_top': 'súng máy hộp tiếp đạn trên', 'lmg_pan': 'súng máy băng tròn', 'lmg_belt': 'súng máy băng đạn', 'bazooka': 'súng chống tăng bazooka', 'panzerschreck': 'súng chống tăng có tấm chắn', 'rpg': 'súng phóng lựu chống tăng RPG'}
 
 
 def _stock(fe, bu=-.30, drop=True):
@@ -501,6 +501,42 @@ def build_gun(kind, rng):
                 _hbox(bm, .018 + i * .001, .130, .006 - i * .0, .004, .012, .005)
             _tube(bm, .430, .660, .016, .0310)
             muzzle = .70
+    elif kind == 'bazooka':
+        wood_mat = mwood
+        _tube(bm, -.34, .96, .030, .0455)
+        _cyl(bm, (0, -.40, .030), (0, -.34, .030), .0585, 16, 0)                         # miệng loe phía sau
+        _cyl(bm, (0, .96, .030), (0, 1.0, .030), .0520, 16, 0)                           # miệng loe phía trước
+        _hbox(bw, 0, .02, -.040, .0110, .090, .060)                                      # hộp cò + pin
+        _hbox(bw, 0, .30, -.070, .0100, .026, .070)                                      # tay cầm trước
+        _hbox(bm, 0, .55, .075, .0060, .060, .030)                                       # thước ngắm
+        _hbox(bm, 0, .22, .090, .0030, .020, .030)
+        _hlimb(bm, (0, -.34, .002), (0, -.10, -.060), .0040, 6)                          # khung vai dây thép
+        _hbox(bm, 0, -.100, -.075, .0300, .004, .0040)
+        _hbox(bm, 0, .62, -.060, .0130, .120, .040)                                      # đạn nạp sẵn
+        muzzle = 1.0
+    elif kind == 'panzerschreck':
+        wood_mat = mwood
+        _tube(bm, -.30, 1.40, .030, .0560)
+        _cyl(bm, (0, -.36, .030), (0, -.30, .030), .0650, 16, 0)
+        _hbox(bm, 0, .100, .028, .1700, .006, .1700)                                     # tấm chắn lửa phun
+        _hbox(bw, 0, .02, -.052, .0120, .110, .064)
+        _hbox(bw, 0, .45, -.082, .0100, .028, .076)
+        _hbox(bm, 0, .80, .090, .0060, .070, .030)
+        _hbox(bm, 0, .30, .095, .0030, .024, .036)
+        _hlimb(bm, (0, -.28, -.020), (0, -.08, -.090), .0042, 6)
+        muzzle = 1.42
+    elif kind == 'rpg':
+        wood_mat = mwood
+        _tube(bm, -.28, .62, .026, .0245)
+        _cyl(bm, (0, -.34, .026), (0, -.28, .026), .0430, 16, 0)
+        _tube(bw, .12, .46, .026, .0310)                                                 # ốp gỗ cách nhiệt
+        _hbox(bw, 0, .15, -.040, .0100, .024, .070)                                      # tay cầm / cò
+        _hbox(bw, 0, .26, -.062, .0090, .024, .060)
+        _hbox(bm, 0, .18, .060, .0200, .110, .036)                                       # kính ngắm quang học
+        _cyl(bm, (0, .62, .026), (0, .74, .026), .0420, 14, 0)                           # đầu đạn phình
+        _cyl(bm, (0, .74, .026), (0, .90, .026), .0420, 14, 0)
+        _cyl(bm, (0, .90, .026), (0, .98, .026), .0100, 10, 0)
+        muzzle = .98
     bw.to_mesh(me_w := bpy.data.meshes.new('gun_wood'))
     bm.to_mesh(me_m := bpy.data.meshes.new('gun_metal'))
     bw.free()
@@ -526,12 +562,12 @@ def _k(heads, guns, packs, straps, web, pack, legs=''):
 
 
 KITS = {
-    'us': {'ww2': _k([('m1', '', 1)], [('semi', 4), ('carbine', 2), ('smg_stick', 2), ('lmg_top', 1)], [('field', 4), ('roll', 2), ('none', 1)], 'h', 'A39A74', '6B6747', 'gaiter'),
-           'vietnam': _k([('m1', '', 3), ('boonie', '5E6B3C', 2)], [('m16', 6), ('lmg_belt', 1)], [('rucksack', 4), ('field', 2), ('radio', 1)], 'h', '5D6240', '5B6240', '')},
+    'us': {'ww2': _k([('m1', '', 1)], [('semi', 4), ('carbine', 2), ('smg_stick', 2), ('lmg_top', 1), ('bazooka', 1)], [('field', 4), ('roll', 2), ('none', 1)], 'h', 'A39A74', '6B6747', 'gaiter'),
+           'vietnam': _k([('m1', '', 3), ('boonie', '5E6B3C', 2)], [('m16', 6), ('lmg_belt', 1), ('bazooka', 1)], [('rucksack', 4), ('field', 2), ('radio', 1)], 'h', '5D6240', '5B6240', '')},
     'gb': {'ww2': _k([('brodie', '5A5B3E', 5), ('sidecap', '7A7650', 1)], [('bolt', 5), ('smg_side', 2), ('lmg_top', 1)], [('field', 4), ('bread', 2), ('roll', 1)], 'h', '8A8460', '7A7650', 'gaiter')},
     'fr': {'ww2': _k([('adrian', '6E7480', 1)], [('bolt', 5), ('smg_stick', 1), ('lmg_top', 1)], [('field', 3), ('roll', 3)], 'cross', '5A4A38', '6A6249', 'puttee')},
     'su': {'ww2': _k([('ssh40', '5C5F3E', 4), ('sidecap', '5E6143', 2)], [('bolt_bayonet', 5), ('smg_drum', 3), ('lmg_pan', 1)], [('sack', 4), ('roll', 3)], 'cross', '4B3F2E', '7B6F4F', '')},
-    'de': {'ww2': _k([('stahl', '4A5155', 1)], [('bolt', 5), ('smg_fold', 2), ('lmg_belt', 1)], [('field', 3), ('bread', 3), ('none', 1)], 'y', '2E2B28', '55574A', '')},
+    'de': {'ww2': _k([('stahl', '4A5155', 1)], [('bolt', 5), ('smg_fold', 2), ('lmg_belt', 1), ('panzerschreck', 1)], [('field', 3), ('bread', 3), ('none', 1)], 'y', '2E2B28', '55574A', '')},
     'pl': {'ww2': _k([('adrian', '6E6B50', 2), ('sidecap', '6A6D55', 1)], [('bolt', 5), ('smg_stick', 1)], [('field', 3), ('roll', 2)], 'cross', '5A4A38', '6A6D55', 'puttee')},
     'jp': {'ww2': _k([('type98', '8A7C48', 4), ('ssh40', '6B6B45', 1)], [('bolt_bayonet', 6), ('lmg_top', 1)], [('field', 4), ('roll', 2)], 'y', '4A3B2A', '8C7E50', 'puttee')},
     'it': {'ww2': _k([('stahl', '6A6F57', 2), ('sidecap', '7C8268', 1)], [('bolt', 5), ('smg_stick', 1), ('lmg_top', 1)], [('field', 3), ('roll', 2)], 'y', '5A4A38', '7C8268', 'puttee')},
@@ -542,7 +578,7 @@ KITS = {
     'gr': {'ww2': _k([('brodie', '8A7552', 1)], [('bolt', 5), ('smg_side', 1)], [('field', 3), ('roll', 3)], 'cross', '5A4A38', '7A6C4B', 'puttee')},
     'fi': {'ww2': _k([('stahl', '767B6A', 2), ('sidecap', '6A7060', 1)], [('bolt', 5), ('smg_drum', 2), ('lmg_top', 1)], [('field', 3), ('sack', 2)], 'y', '4B3F2E', '6A7060', '')},
     'cn': {'ww2': _k([('stahl', '6B7679', 2), ('sidecap', '76828A', 2)], [('bolt', 6), ('lmg_top', 1)], [('sack', 3), ('roll', 3)], 'cross', '5A4A38', '6B7679', 'puttee')},
-    'vn': {'vietnam': _k([('pith', '6F7A4A', 4), ('nonla', 'C9B27A', 2)], [('ak', 6), ('lmg_pan', 1)], [('rucksack', 3), ('sack', 3), ('none', 1)], 'cross', '4E5A36', '5E6B40', '')},
+    'vn': {'vietnam': _k([('pith', '6F7A4A', 4), ('nonla', 'C9B27A', 2)], [('ak', 6), ('lmg_pan', 1), ('rpg', 1)], [('rucksack', 3), ('sack', 3), ('none', 1)], 'cross', '4E5A36', '5E6B40', '')},
     'sv': {'vietnam': _k([('m1', '', 2), ('boonie', '5C6C46', 2)], [('m16', 4), ('semi', 2), ('carbine', 1)], [('rucksack', 3), ('field', 2)], 'h', '5D6240', '54633F', '')},
     'kr': {'vietnam': _k([('m1', '', 1)], [('m16', 4), ('semi', 2)], [('rucksack', 3), ('field', 2)], 'h', '5D6240', '55603C', '')},
     'nz': {'vietnam': _k([('slouch', '677040', 2), ('m1', '', 1)], [('m16', 3), ('semi', 3)], [('rucksack', 3), ('field', 2)], 'h', '5D6240', '5C6640', '')},
@@ -571,6 +607,9 @@ def make_kit(nation, era, role, rng, weather=''):
     style, hexc = head[0], head[1]
     kit = {'nation': nation, 'role': role, 'head': style, 'head_col': hexc, 'web': base['web'], 'pack_col': base['pack'], 'straps': base['straps'], 'legs': base['legs']}
     gun = _wchoice(rng, base['guns'])[0]
+    import os as _os
+    if _os.environ.get('GUN_FORCE') in GUN_KINDS:      # chỉ để thử nghiệm: ép một loại súng
+        gun = _os.environ['GUN_FORCE']
     pack = _wchoice(rng, base['packs'])[0]
     if role == 'officer':
         style = 'peaked' if era != 'vietnam' or nation not in ('vn',) else 'pith'

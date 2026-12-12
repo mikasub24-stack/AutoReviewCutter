@@ -581,6 +581,8 @@ if HUM_OK:
 
 def set_scene(k,tod,seed):
     wall,floor,accent=SETS[k]; rng=random.Random(seed)
+    try:TREE_SEASON[0]=None
+    except NameError:pass
     if ENV_OK and k in WAR_OUT:
         try:
             if war_env(k,tod,rng):return
@@ -588,7 +590,10 @@ def set_scene(k,tod,seed):
             import traceback;print('ENV_FAIL',k,_e,traceback.format_exc().splitlines()[-4:],flush=True)
     box(0,0,-.105,44,35,.20,floor,'ground' if k in OUT else 'floor')
     if k=='warroom':return war_indoor(tod)
-    if k in WAR_OUT:return war_set(k if k not in NEW_WAR_PLACES else {'sea':'battlefield','sky':'battlefield','airfield':'warcamp','hamlet':'ruins','mountain':'battlefield','landing':'battlefield','desert':'battlefield','snow':'battlefield','river':'jungle'}[k],tod,rng)
+    if k in WAR_OUT:
+        try:return war_set(k if k not in NEW_WAR_PLACES else {'sea':'battlefield','sky':'battlefield','airfield':'warcamp','hamlet':'ruins','mountain':'battlefield','landing':'battlefield','desert':'battlefield','snow':'battlefield','river':'jungle'}[k],tod,rng)
+        except Exception as _e:
+            import traceback;print('WARSET_FAIL',k,_e,traceback.format_exc().splitlines()[-3:],flush=True);return
     if k in OUT:
         if k!='market':
             box(0,1.7,-.005,19,2.0,.022,'CBBA93' if k!='street' else 'B8A89B')
@@ -1295,15 +1300,26 @@ def make_weather(kind):
     mat=bpy.data.materials.new('Weather');mat.use_nodes=True;nt=mat.node_tree;nt.nodes.clear()
     N=nt.nodes;Lk=nt.links
     tc=N.new('ShaderNodeTexCoord');mp=[];nz=[];mr=[]
-    cfg=[((330,15,1),.73,.79),((520,26,1),.75,.81)] if kind=='rain' else [((40,22.5,1),.70,.78),((90,50,1),.72,.80)]
+    cfg=[((330,15,1),.73,.79),((520,26,1),.75,.81)] if kind=='rain' else [((46,32,1),0,0),((100,70,1),0,0),((210,150,1),0,0)]
     mxn=None
     for k,(sc,lo,hi) in enumerate(cfg):
         m=N.new('ShaderNodeMapping');m.inputs['Scale'].default_value=sc
         if kind=='rain':m.inputs['Rotation'].default_value=(0,0,math.radians(-9 if k==0 else -7))
-        n=N.new('ShaderNodeTexNoise');n.inputs['Scale'].default_value=1.;n.inputs['Detail'].default_value=0.
-        r=N.new('ShaderNodeMapRange');r.inputs['From Min'].default_value=lo;r.inputs['From Max'].default_value=hi
-        Lk.new(tc.outputs['UV'],m.inputs['Vector']);Lk.new(m.outputs['Vector'],n.inputs['Vector']);Lk.new(n.outputs['Fac'],r.inputs['Value'])
-        mp.append(m);nz.append(n);mr.append(r)
+        Lk.new(tc.outputs['UV'],m.inputs['Vector'])
+        if kind=='snow':    # bông tuyết: chấm tròn mềm, mỗi bông một cỡ (ô Voronoi), không phải mảng nhiễu góc cạnh
+            n=N.new('ShaderNodeTexVoronoi');n.inputs['Scale'].default_value=1.;n.inputs['Randomness'].default_value=1.
+            Lk.new(m.outputs['Vector'],n.inputs['Vector'])
+            bw=N.new('ShaderNodeRGBToBW');Lk.new(n.outputs['Color'],bw.inputs['Color'])
+            th=N.new('ShaderNodeMath');th.operation='MULTIPLY_ADD';th.inputs[1].default_value=.24;th.inputs[2].default_value=.04;Lk.new(bw.outputs[0],th.inputs[0])
+            dv=N.new('ShaderNodeMath');dv.operation='DIVIDE';Lk.new(n.outputs['Distance'],dv.inputs[0]);Lk.new(th.outputs[0],dv.inputs[1])
+            r=N.new('ShaderNodeMapRange');r.inputs['From Min'].default_value=.25;r.inputs['From Max'].default_value=1.0;r.inputs['To Min'].default_value=1.;r.inputs['To Max'].default_value=0.;r.clamp=True
+            Lk.new(dv.outputs[0],r.inputs['Value'])
+            mp.append(m);nz.append(n);mr.append(r)
+        else:
+            n=N.new('ShaderNodeTexNoise');n.inputs['Scale'].default_value=1.;n.inputs['Detail'].default_value=0.
+            r=N.new('ShaderNodeMapRange');r.inputs['From Min'].default_value=lo;r.inputs['From Max'].default_value=hi
+            Lk.new(m.outputs['Vector'],n.inputs['Vector']);Lk.new(n.outputs['Fac'],r.inputs['Value'])
+            mp.append(m);nz.append(n);mr.append(r)
         if mxn is None:mxn=r
         else:
             mm=N.new('ShaderNodeMath');mm.operation='MAXIMUM';Lk.new(mxn.outputs[0],mm.inputs[0]);Lk.new(r.outputs[0],mm.inputs[1]);mxn=mm
