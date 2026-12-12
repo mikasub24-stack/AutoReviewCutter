@@ -141,3 +141,44 @@ test('Blender: bối cảnh chiến tranh, tư thế bắn, hiệu ứng xa và 
   for (const w of ['aim_rifle', 'fire_rifle', 'WarFX', "'gunfire'", "'shelling'", "'smoke'", 'fire_clock', 'aim_dir', 'facial', "data.get('skin')"]) assert.ok(src.includes(w), w);
   assert.ok(/FIN=sc\['place'\] in WAR_SETS/.test(src), 'hoàn thiện hình chỉ cho nhóm chiến tranh');
 });
+
+test('mô tả trận địa từng cảnh («war»): AI được yêu cầu viết, được chuẩn hóa, đi tới Blender; bỏ ở bối cảnh thường', () => {
+  const o = Plan.parseOutline(outlineJson(), warConfig());
+  const ins = Plan.buildScenesInstruction(Plan.options(warConfig()), o, { marker: 'w1', range: [1, 4] });
+  assert.match(ins, /9f\./); assert.match(ins, /"war":\{"battle"/);
+  for (const f of ['trench', 'bunker', 'riverbank', 'naval', 'fog']) assert.ok(ins.includes(f), f);
+  assert.deepEqual(Plan.warSpecOf({ battle: 'Artillery', troops: 'lots', terrain: 'hilly', cover: 'trenches, barbed wire, castle', weather: 'Foggy', vehicles: ['tanks', 'warship', 'ufo'] }),
+    { battle: 'shelling', troops: 'many', terrain: 'hills', weather: 'fog', cover: ['trench', 'wire'], vehicles: ['tank', 'ship'] });
+  assert.equal(Plan.warSpecOf({ battle: 'dance' }), null);
+  assert.deepEqual(Plan.warSpecOf({ battle: 'infantry', demolish: 'Blow_Bridge' }), { battle: 'infantry', demolish: 'bridge' });
+  assert.deepEqual(Plan.warSpecOf({ demolish: 'highway' }), { demolish: 'road' });
+  assert.equal(Plan.warSpecOf({ demolish: 'dam' }), null);
+  assert.ok(ins.includes('demolish'));
+  const items = new Map();
+  o.scenes.forEach((s, i) => items.set(i + 1, {
+    n: i + 1, narration: narration(i + 1), cam: 'hold', mood: 'cool', war: i === 2 ? { battle: 'armor', troops: 'few', terrain: 'craters', cover: ['ruins'], weather: 'rain', vehicles: ['tank'] } : undefined,
+    actors: [{ id: 'me', at: Plan.PLACES[s.place].stands[0], beats: [{ s: 0, pose: 'hold_rifle', face: 'stiff' }] }]
+  }));
+  const { script: norm } = Plan.normalizeScript(Plan.assemble(o, items));
+  const tl = Plan.compile(norm, { durations: norm.scenes.map(() => 20) });
+  assert.deepEqual(tl.scenes[2].war, { battle: 'armor', troops: 'few', terrain: 'craters', weather: 'rain', cover: ['ruins'], vehicles: ['tank'] });
+  assert.equal(tl.scenes[1].war, undefined);
+  const everyday = Plan.normalizeScript({ ...Plan.assemble(o, items), scenes: Plan.assemble(o, items).scenes.map(s => ({ ...s, place: 'cafe', actors: s.actors.map(a => ({ ...a, beats: [{ s: 0, pose: 'stand', face: 'neutral' }], at: 'stand1' })) })) }).script;
+  assert.ok(everyday.scenes.every(s => s.war === undefined));
+});
+
+test('chiến trường 1.26.43: lô cốt, nhà cửa, thép gai, bộc phá, thay đạn, lính trúng đạn ngã', () => {
+  for (const p of ['reload', 'plant_charge']) assert.ok(Plan.POSES[p] && Plan.POSES[p].war, p);
+  assert.equal(Plan.poseOf('change_mag'), 'reload');
+  assert.equal(Plan.poseOf('place_charge'), 'plant_charge');
+  const w = Plan.warSpecOf({ cover: ['blockhouse', 'village', 'barbed_wire'], demolish: 'satchel_charge' });
+  assert.deepEqual(w.cover.slice(0, 2), ['pillbox', 'houses']);
+  assert.equal(w.demolish, 'bunker');
+  const clips = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'assets', 'humans', 'clips.json'), 'utf8')).clips;
+  for (const c of ['plant', 'fall_back', 'reload']) assert.ok(clips[c], `clip ${c}`);
+  const battle = fs.readFileSync(path.join(__dirname, '..', 'src', 'life-battle.py'), 'utf8');
+  for (const f of ['def pillbox', 'def _pillbox_ruin', 'def concertina', 'def barbed_wire', 'def war_houses', 'class Sapper', 'def demo_pillbox', 'def bunker_assault', 'def _conc_age'])
+    assert.ok(battle.includes(f), f);
+  assert.match(battle, /'sapper': \{/);
+  assert.match(battle, /'fall_back': \d+/);
+});

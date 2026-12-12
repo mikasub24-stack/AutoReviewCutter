@@ -100,9 +100,17 @@
     salute: { d: 'đưa tay phải lên chào', war: 1 }, signal: { d: 'giơ một tay cao ra hiệu (tiến lên, dừng lại, gọi người)', war: 1 },
     crouch: { d: 'ngồi xổm thấp, hai tay trước gối (nấp, quan sát, lắng nghe)', war: 1 }, kneel: { d: 'quỳ một gối, cúi đầu (tưởng niệm, kiểm tra mặt đất, chăm sóc ai đó)', war: 1 },
     aim_rifle: { d: 'đứng nhắm súng về phía trước, xa khỏi khung hình (chỉ khi thời kỳ có súng; KHÔNG nhắm vào người nào đang hiện trong cảnh)', war: 1 },
-    fire_rifle: { d: 'đứng bắn súng về phía trước, xa khỏi khung hình: giật súng, lửa nòng, khói (chỉ thời kỳ có súng; không cho thấy ai bị trúng)', war: 1 }
+    fire_rifle: { d: 'đứng bắn súng về phía trước, xa khỏi khung hình: giật súng, lửa nòng, khói (chỉ thời kỳ có súng; không cho thấy ai bị trúng)', war: 1 },
+    // chuyển động thật (dữ liệu quay chuyển động CMU): pose di chuyển cần «at» mới để người đi tới chỗ đó
+    run_rifle: { d: 'chạy nhanh cầm súng sang chỗ mới (cần «at» khác chỗ cũ)', war: 1 }, run_fire: { d: 'vừa chạy vừa bắn về phía trước, xa khung hình (cần «at» mới)', war: 1 },
+    crouch_run: { d: 'chạy khom người thấp sang chỗ nấp mới (cần «at» mới)', war: 1 }, creep: { d: 'đi khom thận trọng, súng sẵn sàng (cần «at» mới)', war: 1 },
+    kneel_fire: { d: 'quỳ một gối nhắm bắn về phía trước, xa khung hình', war: 1 }, prone_aim: { d: 'nằm sấp nhắm súng về phía trước', war: 1 },
+    prone_fire: { d: 'nằm sấp bắn về phía trước, xa khung hình', war: 1 }, hit_dirt: { d: 'nằm rạp xuống đất tránh đạn pháo rồi nằm yên', war: 1 },
+    get_up: { d: 'từ tư thế nằm sấp đứng dậy', war: 1 }, crawl: { d: 'trườn sấp sát đất sang chỗ mới (cần «at» mới)', war: 1 },
+    crawl_high: { d: 'bò bằng tay và gối sang chỗ mới (cần «at» mới)', war: 1 }, roll: { d: 'lăn ngang trên mặt đất sang chỗ bên cạnh (cần «at» mới)', war: 1 },
+    duck: { d: 'giật mình cúi rạp người né khi đạn pháo nổ gần rồi đứng lại', war: 1 }, throw_grenade: { d: 'ném lựu đạn thật xa về phía trước, xa khung hình (chỉ thời kỳ có súng)', war: 1 }, reload: { d: 'quỳ thay băng đạn: hạ súng, tay trái thay đạn, cúi nhìn súng rồi đưa súng lên (chỉ thời kỳ có súng)', war: 1 }, plant_charge: { d: 'ngồi xổm đặt khối bộc phá sát chân lô cốt / cầu, hai tay ấn xuống đất (chỉ thời kỳ có súng)', war: 1 }
   });
-  Object.assign(POSE_ALIAS, { aim: 'aim_rifle', aim_gun: 'aim_rifle', take_aim: 'aim_rifle', aiming: 'aim_rifle', shoot: 'fire_rifle', shooting: 'fire_rifle', fire: 'fire_rifle', firing: 'fire_rifle', fire_gun: 'fire_rifle', rifle: 'hold_rifle', gun: 'hold_rifle', hold_gun: 'hold_rifle', at_ease: 'hold_rifle', spear: 'hold_spear', flag: 'hold_flag', banner: 'hold_flag', read_letter: 'hold_letter', letter: 'hold_letter', saluting: 'salute', wave_forward: 'signal', advance: 'signal', beckon: 'signal', duck: 'crouch', crouching: 'crouch', take_cover: 'crouch', squat: 'crouch', kneeling: 'kneel', pray: 'kneel', mourn: 'kneel', march: 'walk_rifle' });
+  Object.assign(POSE_ALIAS, { aim: 'aim_rifle', aim_gun: 'aim_rifle', take_aim: 'aim_rifle', aiming: 'aim_rifle', shoot: 'fire_rifle', shooting: 'fire_rifle', fire: 'fire_rifle', firing: 'fire_rifle', fire_gun: 'fire_rifle', rifle: 'hold_rifle', gun: 'hold_rifle', hold_gun: 'hold_rifle', at_ease: 'hold_rifle', spear: 'hold_spear', flag: 'hold_flag', banner: 'hold_flag', read_letter: 'hold_letter', letter: 'hold_letter', saluting: 'salute', wave_forward: 'signal', advance: 'signal', beckon: 'signal', crouching: 'crouch', take_cover: 'crouch', run: 'run_rifle', running: 'run_rifle', sprint: 'run_rifle', charge: 'run_rifle', rush: 'run_rifle', run_and_shoot: 'run_fire', run_shoot: 'run_fire', crouch_walk: 'creep', sneak: 'creep', stalk: 'creep', kneel_shoot: 'kneel_fire', kneel_aim: 'kneel_fire', prone: 'prone_aim', lie_prone: 'prone_aim', prone_shoot: 'prone_fire', go_prone: 'hit_dirt', hit_the_dirt: 'hit_dirt', dive: 'hit_dirt', stand_up: 'get_up', rise: 'get_up', belly_crawl: 'crawl', low_crawl: 'crawl', high_crawl: 'crawl_high', crawl_knees: 'crawl_high', roll_side: 'roll', log_roll: 'roll', grenade: 'throw_grenade', reloading: 'reload', change_mag: 'reload', reload_rifle: 'reload', place_charge: 'plant_charge', set_charge: 'plant_charge', plant_bomb: 'plant_charge', satchel: 'plant_charge', place_explosive: 'plant_charge', throw: 'throw_grenade', ducking: 'duck', flinch: 'duck', squat: 'crouch', kneeling: 'kneel', pray: 'kneel', mourn: 'kneel', march: 'walk_rifle' });
   const warSeats = n => seq('seat', n);
   Object.assign(PLACES, {
     battlefield: { label: 'chiến trường ngoài trời (đồng cỏ, đồi xa, khói bay phía chân trời; cờ hiệu và lều ở thời cổ, dây thép gai và hố đạn ở thời hiện đại)', seats: warSeats(2), stands: seq('stand', 6), war: 1 },
@@ -348,10 +356,11 @@
       titles: (Array.isArray(input.titles) ? input.titles : []).map(x => flat(x).slice(0, 120)).filter(Boolean).slice(-12),
       voice: flat(input.voice).slice(0, 80),
       tempo: clamp(num(input.tempo, 1), .7, 1.3),
+      voiceVolume: clamp(num(input.voiceVolume, 1), .3, 2),   // âm lượng giọng đọc (1 = 100%)
       music: String(input.music || '').slice(0, 600),
       musicVolume: clamp(num(input.musicVolume, .18), 0, 1),
       workers: clamp(Math.round(num(input.workers, 0)), 0, 16),
-      quality: ['fast', 'balanced', 'best'].includes(String(input.quality || '')) ? String(input.quality) : 'balanced',
+      quality: ['fast', 'balanced', 'best', 'photo'].includes(String(input.quality || '')) ? String(input.quality) : 'balanced',
       subtitle: Subtitle.normalize(input.subtitle),
       style: STYLE_IDS.includes(String(input.style || '')) ? String(input.style) : 'flat',
       era: WAR_ERAS[String(input.era || '')] ? String(input.era) : '',
@@ -440,6 +449,34 @@
   const WAR_SKINS = ['pale', 'fair', 'olive', 'tan', 'brown', 'deep'], WAR_FACIAL = ['stubble', 'mustache', 'beard'];
   const skinOf = x => (WAR_SKINS.includes(key(x)) ? key(x) : ''), facialOf = x => (WAR_FACIAL.includes(key(x)) ? key(x) : '');
   const sceneFxOf = name => (WAR_FX.includes(key(name)) ? key(name) : '');
+  // Bản mô tả trận địa của từng cảnh chiến tranh: Blender dựng cảnh theo các trường này (không bốc bối cảnh dựng sẵn).
+  const WAR_SPEC = {
+    battle: ['infantry', 'armor', 'shelling', 'air', 'naval', 'march', 'siege', 'quiet'],
+    troops: ['none', 'few', 'many'],
+    terrain: ['flat', 'rolling', 'hills', 'craters', 'riverbank'],
+    cover: ['trench', 'bunker', 'pillbox', 'sandbags', 'wire', 'ruins', 'houses', 'forest', 'hedgehogs'],
+    weather: ['clear', 'overcast', 'rain', 'fog', 'snow', 'dust', 'storm'],
+    vehicles: ['tank', 'truck', 'jeep', 'plane', 'helicopter', 'ship', 'boat'],
+    demolish: ['bridge', 'road', 'bunker']
+  };
+  const WAR_SPEC_ALIAS = { tanks: 'tank', armour: 'armor', artillery: 'shelling', air_raid: 'air', airstrike: 'air', sea: 'naval', calm: 'quiet', none: 'none', lots: 'many', some: 'few',
+    hilly: 'hills', crater: 'craters', river: 'riverbank', trenches: 'trench', bunkers: 'bunker', sandbag: 'sandbags', barbed_wire: 'wire', ruin: 'ruins', woods: 'forest',
+    sunny: 'clear', cloudy: 'overcast', mist: 'fog', misty: 'fog', foggy: 'fog', rainy: 'rain', snowy: 'snow', dusty: 'dust', stormy: 'storm', trucks: 'truck', jeeps: 'jeep',
+    planes: 'plane', aircraft: 'plane', helicopters: 'helicopter', ships: 'ship', warship: 'ship', warships: 'ship', boats: 'boat',
+    bridges: 'bridge', blow_bridge: 'bridge', bridge_demolition: 'bridge', roads: 'road', highway: 'road', blow_road: 'road',
+    pillboxes: 'pillbox', blockhouse: 'pillbox', blockhouses: 'pillbox', concrete_bunker: 'pillbox', house: 'houses', village: 'houses', buildings: 'houses', building: 'houses', town: 'houses', homes: 'houses',
+    satchel: 'bunker', satchel_charge: 'bunker', demolition_charge: 'bunker', blow_bunker: 'bunker', blow_pillbox: 'bunker', pillbox_demolition: 'bunker' };
+  const specOne = (field, v) => { const k = key(v); const x = WAR_SPEC_ALIAS[k] || k; return WAR_SPEC[field].includes(x) ? x : ''; };
+  const specList = (field, v, max) => [...new Set((Array.isArray(v) ? v : String(v || '').split(/[,;/]/)).map(x => specOne(field, x)).filter(Boolean))].slice(0, max);
+  function warSpecOf(w) {
+    if (!w || typeof w !== 'object') return null;
+    const out = {};
+    for (const f of ['battle', 'troops', 'terrain', 'weather', 'demolish']) { const x = specOne(f, w[f]); if (x) out[f] = x; }
+    const cover = specList('cover', w.cover, 3), veh = specList('vehicles', w.vehicles, 3);
+    if (cover.length) out.cover = cover;
+    if (veh.length) out.vehicles = veh;
+    return Object.keys(out).length ? out : null;
+  }
   const moodOf = name => ({ warm: 'warm', cool: 'cool', sad: 'sad', cold: 'cool', gloomy: 'sad', happy: 'warm' }[key(name)] || '');
   const fxOf = name => FX.includes(key(name)) ? key(name) : '';
 
@@ -660,7 +697,7 @@
       '9. Giữ đúng bối cảnh, giờ trong ngày và diễn biến của dàn ý; chỉ viết các cảnh được yêu cầu.',
       ...(war ? WAR_SCENE_RULES : []),
       '10. Chỉ trả lời DUY NHẤT một khối JSON, không viết thêm câu dẫn hay giải thích, đúng khuôn:',
-      '{"scenes":[{"n":' + a + ',"narration":"<3–6 câu tiếng Anh>","cam":"push","mood":"warm","extras":3,"actors":[{"id":"me","at":"stand2","beats":[{"s":0,"pose":"stand_rail_cup","face":"neutral","look":"young"},{"s":2,"pose":"wave","face":"grin","fx":"sweat"}]},{"id":"young","at":"seat5","beats":[{"s":0,"pose":"sit_phone","face":"neutral"},{"s":1,"pose":"offer","face":"smile","look":"me"}]}]}]}',
+      '{"scenes":[{"n":' + a + ',"narration":"<3–6 câu tiếng Anh>","cam":"push","mood":"warm","extras":3,' + (war ? '"fx":"","war":{"battle":"infantry","troops":"few","terrain":"rolling","cover":["trench","wire"],"weather":"overcast","vehicles":[]},' : '') + '"actors":[{"id":"me","at":"stand2","beats":[{"s":0,"pose":"stand_rail_cup","face":"neutral","look":"young"},{"s":2,"pose":"wave","face":"grin","fx":"sweat"}]},{"id":"young","at":"seat5","beats":[{"s":0,"pose":"sit_phone","face":"neutral"},{"s":1,"pose":"offer","face":"smile","look":"me"}]}]}]}',
       ...tail(marker),
       ...(fix ? ['', 'SỬA LỖI – lần trước còn lỗi sau; viết lại ĐỦ các cảnh được yêu cầu:', fix] : []),
       '',
@@ -747,8 +784,9 @@
   }
 
   const WAR_SCENE_RULES = [
-    '9a. NHÓM CHIẾN TRANH: giữ đúng KHÔNG ĐỒ HỌA (không máu, không ai bị bắn / đâm trước mắt người xem; cái chết chỉ gián tiếp: người ngã khuất sau công sự, cắt sang bầu trời hoặc gương mặt người chứng kiến). Dùng pose chiến tranh (hold_rifle, aim_rifle, fire_rifle, salute, crouch, kneel, signal, hold_flag, hold_letter…) ĐÚNG lời kể; pose «hold_spear» chỉ ở thời cổ / hư cấu; pose súng (hold_rifle, aim_rifle, fire_rifle) chỉ khi thời kỳ có súng. Cảnh giao tranh PHẢI có hành động thật: «aim_rifle» rồi «fire_rifle» (bắn về phía trước, xa khung hình), «crouch» nấp, «signal» ra hiệu; không để lính chỉ đứng cầm súng suốt trận.',
+    '9a. NHÓM CHIẾN TRANH: giữ đúng KHÔNG ĐỒ HỌA (không máu, không ai bị bắn / đâm trước mắt người xem; cái chết chỉ gián tiếp: người ngã khuất sau công sự, cắt sang bầu trời hoặc gương mặt người chứng kiến). Dùng pose chiến tranh (hold_rifle, aim_rifle, fire_rifle, salute, crouch, kneel, signal, hold_flag, hold_letter…) ĐÚNG lời kể; pose «hold_spear» chỉ ở thời cổ / hư cấu; pose súng (hold_rifle, aim_rifle, fire_rifle) chỉ khi thời kỳ có súng. Cảnh giao tranh PHẢI có hành động thật: «aim_rifle» rồi «fire_rifle» (bắn về phía trước, xa khung hình), «crouch» nấp, «signal» ra hiệu, và chuyển động thật khi thời kỳ có súng: «crouch_run» / «run_rifle» / «run_fire» sang chỗ nấp mới, «hit_dirt» rạp xuống khi pháo nổ, «prone_fire», «crawl» / «crawl_high» / «roll» sang chỗ bên cạnh, «get_up», «kneel_fire», «throw_grenade», «duck», «reload» (quỳ thay đạn giữa hai loạt bắn), «plant_charge» (đặt bộc phá rồi chạy ra); mỗi người một nhịp riêng, không để lính chỉ đứng cầm súng suốt trận.',
     '9e. Máy quay: cảnh mở đầu tập mở rộng («pull» hoặc «hold») để người xem thấy chỗ; cảnh căng thẳng dùng «push» và «close»; cảnh quan sát hoặc hành quân dùng «pan_l» / «pan_r»; không dùng cùng một kiểu máy ở hai cảnh liền nhau. Cảnh chiến tranh có sẵn máy cầm tay rung nhẹ, rung mạnh khi pháo nổ, và góc thấp ở một số cảnh gần.',
+    '9f. Mỗi cảnh chiến tranh BẮT BUỘC có trường «war» mô tả trận địa để phần mềm dựng cảnh riêng cho cảnh đó (các cảnh, các tập phải khác nhau, bám đúng lời kể): {"battle": ' + WAR_SPEC.battle.join(' | ') + ', "troops": ' + WAR_SPEC.troops.join(' | ') + ' (số lính ở nền), "terrain": ' + WAR_SPEC.terrain.join(' | ') + ', "cover": [tối đa 3 trong ' + WAR_SPEC.cover.join(', ') + '], "weather": ' + WAR_SPEC.weather.join(' | ') + ' (thời tiết riêng của cảnh, hợp với mùa của tập, có thể đổi dần), "vehicles": [tối đa 3 trong ' + WAR_SPEC.vehicles.join(', ') + ', chỉ khi lời kể có], "demolish": bridge | road | bunker (chỉ khi lời kể có đánh sập cầu / phá đường / đánh bộc phá lô cốt)}. Cảnh im lặng, chờ đợi dùng battle «quiet»; đừng để hai cảnh liền nhau giống hệt nhau về battle + terrain + cover. Trận trên biển, chiến hạm (battle «naval», vehicles «ship») thì chọn nơi «sea» (đổ bộ lên bãi biển chọn «landing», sông chọn «river»); chiến hào, hầm ngầm chọn nơi «trench» hoặc cover «trench» / «bunker»; đánh sập cầu chọn nơi «river» và demolish «bridge», phá đường, cắt đường tiếp tế thì demolish «road»; ôm bộc phá đánh lô cốt, hầm ngầm bê tông thì cover «pillbox» và demolish «bunker»; làng mạc, thị trấn, nhà cửa (còn nguyên hoặc bị bắn sập) thì cover «houses»; hàng rào thép gai, cuộn thép gai thì cover «wire».',
     '9d. Mỗi cảnh chiến tranh có thể thêm trường «fx» (chuỗi, bỏ trống nếu không cần): «gunfire» (tiếng súng và chớp lửa xa phía chân trời), «shelling» (pháo nổ phía xa, bụi và lửa, kèm khói), «smoke» (khói dày trôi qua). Chỉ dùng khi lời kể của cảnh đó nói tới; hiệu ứng luôn ở xa, không rơi vào nhân vật.',
     '9b. «signature» của tập phải hiện ra trong lời kể ở ba cảnh khác nhau (nhắc rõ bằng từ ngữ cụ thể) và cảnh cuối đổi nghĩa của nó. Mỗi cảnh phải làm tình hình đổi (nguy hơn, khác hướng hoặc lộ thông tin mới). Không dùng câu sáo («war changes everything», «silence fell», «little did we know»).',
     '9c. Hai ba cảnh đầu phải nói trong lời kể: thời kỳ, nơi chốn và việc gì đang diễn ra ở mức chung, để người xem hiểu đây là chuyện hư cấu đặt trong bối cảnh lịch sử. Kết thúc bằng hành động trả lời câu hỏi ở đầu, không bằng bài học nói ra.'
@@ -1100,6 +1138,7 @@
       scenes.push({
         n, place, tod: todOf(s.tod), title: flat(s.title).slice(0, 60), narration, cam: camOf(s.cam), mood: moodOf(s.mood),
         ...(PLACES[place] && PLACES[place].war && sceneFxOf(s.fx) ? { fx: sceneFxOf(s.fx) } : {}),
+        ...(PLACES[place] && PLACES[place].war && warSpecOf(s.war) ? { war: warSpecOf(s.war) } : {}),
         extras: place === 'train' ? clamp(Math.round(num(s.extras, film ? 0 : 3)), 0, 6) : 0, actors: fixedLook,
         ...(film ? {
           action: flat(s.action).slice(0, 300), pace: paceOf(s.pace), speaker: fixedLook.some(a=>a.id===s.speaker) ? s.speaker : '',
@@ -1168,7 +1207,7 @@
         })
       }));
       const scene = {
-        t0: +t.toFixed(3), t1: +(t + dur).toFixed(3), place: sc.place, tod: sc.tod, mood: sc.mood || '', ...(sc.fx ? { fx: sc.fx } : {}), cam: { mode: cam, focus, amount: cam === 'push' || cam === 'pull' ? 0.16 : 0 },
+        t0: +t.toFixed(3), t1: +(t + dur).toFixed(3), place: sc.place, tod: sc.tod, mood: sc.mood || '', ...(sc.fx ? { fx: sc.fx } : {}), ...(sc.war ? { war: sc.war } : {}), cam: { mode: cam, focus, amount: cam === 'push' || cam === 'pull' ? 0.16 : 0 },
         extras: sc.extras || 0, actors, captions, noFadeIn: i === 0, noFadeOut: i === script.scenes.length - 1
       };
       if (film) {
@@ -1262,7 +1301,7 @@
     MIN_MINUTES, MAX_MINUTES, DEFAULT_MINUTES, SCENE_SECONDS, BATCH, NARRATION_MIN, NARRATION_MAX, LEAD, TAIL, FPS,
     ROLES, ROLE_ALIAS, FACES, FACE_ALIAS, POSES, POSE_ALIAS, PLACES, PLACE_ALIAS, FX, CAMS, TODS, CATEGORIES, categoryOf,
     STORY_DECK, recipeOf, storyHistory, selectRecipe,
-    WAR_ROLES, WAR_ERAS, WAR_KINDS, WAR_VANTAGE, WAR_WEATHER, selectWarSetup, isWarConfig, isWarPlace, graphicIn, placeNames, roleNames,
+    WAR_ROLES, WAR_ERAS, WAR_KINDS, WAR_SPEC, warSpecOf, WAR_VANTAGE, WAR_WEATHER, selectWarSetup, isWarConfig, isWarPlace, graphicIn, placeNames, roleNames,
     FILM_SHOTS, FILM_SOUNDS, filmMinutes, filmCount, filmTiming, isFilm,
     STYLE_IDS, options, problems, sceneCount, words, flat, splitSentences, sentenceTimes, captionPieces, estimateSpoken,
     placeOf, placeKnown, roleOf, poseOf, faceOf, camOf, todOf, slotFor,

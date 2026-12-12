@@ -4,7 +4,9 @@ const OUT = { w: 1920, h: 1080, fps: 30 };
 const PRESETS = {
   fast: { id: 'fast', label: 'Nhanh', w: 1280, h: 720, fps: 12, samples: 8 },
   balanced: { id: 'balanced', label: 'Cân bằng', w: 1280, h: 720, fps: 15, samples: 12 },
-  best: { id: 'best', label: 'Đẹp nhất', w: 1920, h: 1080, fps: 30, samples: 24 }
+  best: { id: 'best', label: 'Đẹp nhất', w: 1920, h: 1080, fps: 30, samples: 24 },
+  // Ảnh thật: Cycles dò đường ánh sáng (bóng đổ, ánh sáng hắt, khói thể tích như phim), khử nhiễu OIDN; cần card đồ họa rời (NVIDIA / AMD / Intel Arc).
+  photo: { id: 'photo', label: 'Ảnh thật (Cycles)', w: 1920, h: 1080, fps: 24, samples: 48, engine: 'CYCLES' }
 };
 const DEFAULT_ID = 'balanced';
 const presetOf = id => PRESETS[id] || PRESETS[DEFAULT_ID];

@@ -1,0 +1,9 @@
+Danh mục giọng mẫu cho Chatterbox (Muse Video Studio)
+
+Các file .wav trong thư mục này là giọng TỔNG HỢP, không phải ghi âm hay nhái giọng người thật.
+Chúng được tạo bằng mô hình Kokoro-82M (hexgrad, giấy phép Apache License 2.0, https://huggingface.co/hexgrad/Kokoro-82M)
+chạy qua kokoro-onnx (MIT, https://github.com/thewh1teagle/kokoro-onnx), đọc một đoạn văn do Muse tự viết.
+Giọng gốc dùng: am_onyx, bm_george, am_michael, am_fenrir, bm_lewis, bm_daniel, am_eric, am_liam, am_echo, bm_fable,
+và hai giọng trộn (am_onyx + am_fenrir, bm_george + am_onyx).
+Chatterbox dùng mỗi file làm giọng tham chiếu để đọc lời truyện bằng giọng đó.
+Apache License 2.0 cho phép dùng thương mại; giữ file ghi công này khi phân phối.

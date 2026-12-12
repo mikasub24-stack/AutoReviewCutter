@@ -8,6 +8,8 @@ Mỗi dòng stdout là một JSON: {"event": ...} | {"done": id} | {"error": "..
   clone : VieNeu chạy ngay trên máy (miễn phí), nhân bản giọng từ file mẫu, tạo file .wav
   preset: giọng Việt có sẵn của VieNeu (25 giọng, chạy offline, không cần file mẫu), tạo file .wav
   list  : tải danh sách giọng THẬT của Microsoft (edge_tts.list_voices) ghi vào job["out"] (.json)
+  chatterbox: Chatterbox của Resemble AI (MIT, chạy trên máy, tiếng Anh), giọng gốc của mô hình hoặc giọng từ file mẫu
+              của người dùng ("ref"); job["model"] = "original" | "turbo", job["exaggeration"] = độ cảm xúc 0.25–2.0
 """
 import asyncio
 import json
@@ -232,6 +234,92 @@ def run_preset(job):
     write_items(np, tts, job, speak)
 
 
+def chatterbox_device():
+    import torch
+
+    if torch.cuda.is_available():
+        return "cuda"
+    try:
+        if torch.backends.mps.is_available():
+            return "mps"
+    except Exception:  # noqa: BLE001
+        pass
+    return "cpu"
+
+
+def open_chatterbox(model):
+    emit({"event": "loading"})
+    device = chatterbox_device()
+    if model == "turbo":
+        from huggingface_hub import snapshot_download
+        from chatterbox.tts_turbo import ChatterboxTurboTTS
+
+        # chỉ tải đúng các file bản Turbo dùng (~3 GB), không tải bản s3gen thường đi kèm trong kho
+        path = snapshot_download(
+            repo_id="ResembleAI/chatterbox-turbo",
+            allow_patterns=["ve.safetensors", "t3_turbo_v1.safetensors", "s3gen_meanflow.safetensors", "*.json", "*.txt", "*.yaml", "conds.pt"],
+        )
+        tts = ChatterboxTurboTTS.from_local(path, device)
+    else:
+        from chatterbox.tts import ChatterboxTTS
+
+        tts = ChatterboxTTS.from_pretrained(device=device)
+    emit({"event": "loaded", "device": device})
+    return tts
+
+
+def run_chatterbox(job):
+    import time
+
+    import numpy as np
+    import soundfile as sf
+
+    model = "turbo" if job.get("model") == "turbo" else "original"
+    tts = open_chatterbox(model)
+    ref = job.get("ref") or None
+    if ref and not os.path.exists(ref):
+        raise RuntimeError("Không thấy file giọng mẫu: " + ref)
+    try:
+        ex = float(job.get("exaggeration", 0.5))
+    except (TypeError, ValueError):
+        ex = 0.5
+    ex = max(0.25, min(2.0, ex))
+    cfg = 0.5 if ex <= 0.6 else max(0.3, 0.5 - (ex - 0.6) * 0.3)   # giọng nhiều cảm xúc: hạ cfg cho nhịp đọc tự nhiên (theo hướng dẫn của Resemble)
+    try:
+        cfg = float(job["cfg"]) if job.get("cfg") is not None else cfg
+    except (TypeError, ValueError):
+        pass
+    if ref:
+        tts.prepare_conditionals(ref, exaggeration=ex if model == "original" else 0.0)
+    rate = int(tts.sr)
+    gap = np.zeros(int(rate * 0.18), dtype=np.float32)
+    spent = audio = 0.0
+    for item in job["items"]:
+        text = clean_for_speech(item["text"]) if model == "original" else re.sub(r"[*_#~`^|<>{}\\]+", " ", item["text"])
+        if not speakable(text):
+            emit({"skip": item["id"]})
+            continue
+        parts = []
+        for piece in pieces(text, 260) or [text]:
+            t0 = time.time()
+            if model == "turbo":
+                wav = tts.generate(piece)
+            else:
+                wav = tts.generate(piece, exaggeration=ex, cfg_weight=cfg)
+            spent += time.time() - t0
+            parts.append(np.asarray(wav.squeeze(0).cpu().numpy(), dtype=np.float32).reshape(-1))
+        joined = parts[0]
+        for part in parts[1:]:
+            joined = np.concatenate([joined, gap, part])
+        audio += len(joined) / rate
+        sf.write(item["out"], joined, rate, subtype="PCM_16")
+        if not os.path.exists(item["out"]) or os.path.getsize(item["out"]) == 0:
+            raise RuntimeError("Chatterbox không tạo được file âm thanh.")
+        emit({"done": item["id"]})
+    if audio > 0:
+        emit({"event": "speed", "ratio": max(0.001, round(spent / audio, 3))})   # số giây máy phải chạy cho mỗi giây lời đọc
+
+
 def run_list(job):
     import edge_tts
 
@@ -257,6 +345,8 @@ def main():
             run_preset(job)
         elif job["engine"] == "list":
             run_list(job)
+        elif job["engine"] == "chatterbox":
+            run_chatterbox(job)
         else:
             raise RuntimeError("Engine giọng không hợp lệ: " + str(job["engine"]))
         emit({"ok": True})

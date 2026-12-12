@@ -784,12 +784,19 @@ SKINS=['C58D68','D7A47F','EAB796','A66D54','E4BD9C','AB7756']
 CLOTH=['527F86','A25757','628569','87729D','BD8658','567CA1','935C70']
 HAIR=['594538','332E32','674738','A17152','47382E']
 
-HOLD_KEYS=[('phone','phone'),('sip','cup'),('cup','cup'),('photo','photo'),('menu','menu'),('bag','bag'),('cane','cane'),('hold_up','photo'),('rifle','rifle'),('spear','spear'),('flag','flag'),('letter','letter')]
+HOLD_KEYS=[('run_','rifle'),('crouch_run','rifle'),('crawl','rifle'),('prone','rifle'),('creep','rifle'),('roll','rifle'),('kneel_fire','rifle'),('grenade','rifle'),('hit_dirt','rifle'),('duck','rifle'),('get_up','rifle'),('reload','rifle'),('plant_charge','rifle'),('phone','phone'),('sip','cup'),('cup','cup'),('photo','photo'),('menu','menu'),('bag','bag'),('cane','cane'),('hold_up','photo'),('rifle','rifle'),('spear','spear'),('flag','flag'),('letter','letter')]
 def hold_of(pose):
     return next((which for key,which in HOLD_KEYS if key in pose),'')
 def mix(a,b,t):
     return tuple(x+(y-x)*t for x,y in zip(a,b))
-AIMS=('aim_rifle','fire_rifle')
+AIMS=('aim_rifle','fire_rifle','kneel_fire','prone_fire')
+FIRES=('fire_rifle','kneel_fire','prone_fire','run_fire')   # các tư thế có lửa nòng và tiếng súng (khớp life-war-sound.cjs)
+# tư thế di chuyển giữa hai chỗ và tốc độ (m/giây): đi bộ, chạy, chạy khom, đi khom thận trọng, trườn, bò, lăn
+MOVE_SPEED={'run_rifle':3.2,'run_fire':2.6,'crouch_run':2.1,'creep':.85,'crawl':.38,'crawl_high':.62,'roll':.95}
+def is_move(pose):
+    return pose.startswith('walk') or pose in MOVE_SPEED
+def move_speed(pose):
+    return MOVE_SPEED.get(pose,.8)
 def aim_dir(me,side,px,py,other):
     base=1 if side!='b' else -1   # huong ban: phe a sang phai, phe b sang trai; neu co nguoi nam tren duong ban thi doi huong, ca hai ben deu vuong thi xeo ve phia may quay de nong khong xuyen qua nguoi khac
     for d in (base,-base):
@@ -935,9 +942,9 @@ class Actor:
         i=max(j for j,k in enumerate(keys) if j==0 or k['f']<=p)
         k=keys[i]; prior=keys[max(0,i-1)]
         xy=slots[k['at']][:2]; orig=slots[prior['at']][:2]
-        pose=k['pose']; duration=min(3.4,max(.35,math.dist(xy,orig)/.8))
+        pose=k['pose']; duration=min(3.4 if pose.startswith('walk') else 6.,max(.35,math.dist(xy,orig)/move_speed(pose)))
         elapsed=max(0.,(p-k['f'])*dur)
-        moving=pose.startswith('walk') and i>0 and xy!=orig and elapsed<duration
+        moving=is_move(pose) and i>0 and xy!=orig and elapsed<duration
         if moving:
             u=elapsed/duration;u=u*u*(3-2*u)
             px,py=[a+(b-a)*u for a,b in zip(orig,xy)]
@@ -997,7 +1004,7 @@ class Actor:
         if hold not in self.props:hold=''
         grip=None
         pulse=math.sin(min(1.,elapsed/1.8)*math.pi) if 'sip' in pose else 0.
-        kick,flash_on,ages=self.fire_clock(local) if pose=='fire_rifle' else (0.,False,[])
+        kick,flash_on,ages=self.fire_clock(local) if pose in FIRES else (0.,False,[])
         def arm_pose(pose,hold,sit,gait,bend,pulse,j,s):
             grip=None
             shoulder=(s*.18,0,1.33)
@@ -1071,11 +1078,11 @@ class Actor:
             if name=='rifle':obj.rotation_euler=(R(90),R(180),0) if pose in AIMS else (0,0,0)
         if self.flash:
             f1,f2,lamp,puffs=self.flash
-            on=pose=='fire_rifle' and flash_on
+            on=pose in FIRES and flash_on
             f1.hide_render=f2.hide_render=not on
             lamp.data.energy=260. if on else 0.
             for n,o in enumerate(puffs):
-                a=ages[-1-n] if pose=='fire_rifle' and n<len(ages) else None
+                a=ages[-1-n] if pose in FIRES and n<len(ages) else None
                 if a is None:o.hide_render=True;continue
                 r=(.03+.17*a)*(1. if a<.7 else max(0.,(1.-a)/.3))
                 o.hide_render=r<.01;o.scale=(r,r,r);o.location=(0,.05*a,.46+.75*a)
@@ -1127,6 +1134,34 @@ def wrap(t,w=52):
         rows[-1]+= (' ' if rows[-1] else '')+word
     return '\n'.join(rows)
 
+def cycles_setup(s):
+    """Cycles (chế độ Ảnh thật): dùng card đồ họa nếu có (OptiX > CUDA > HIP > oneAPI > Metal), khử nhiễu OIDN, lấy mẫu thích ứng,
+    giữ dữ liệu cảnh giữa các khung (không dựng lại BVH mỗi khung)."""
+    c=s.cycles;c.samples=max(16,min(256,int(T.get('samples') or 48)));c.use_adaptive_sampling=True;c.adaptive_threshold=.02
+    c.use_denoising=True
+    try:c.denoiser='OPENIMAGEDENOISE'
+    except Exception:pass
+    try:c.denoising_use_gpu=True
+    except Exception:pass
+    c.max_bounces=6;c.diffuse_bounces=3;c.glossy_bounces=3;c.transmission_bounces=6;c.transparent_max_bounces=160;c.volume_bounces=1
+    c.caustics_reflective=False;c.caustics_refractive=False;c.blur_glossy=1.
+    try:c.volume_step_rate=2.
+    except Exception:pass
+    s.render.use_persistent_data=True
+    c.device='CPU'
+    try:
+        pr=bpy.context.preferences.addons['cycles'].preferences
+        for kind in ('OPTIX','CUDA','HIP','ONEAPI','METAL'):
+            try:
+                pr.compute_device_type=kind;pr.refresh_devices()
+                devs=[d for d in pr.devices if d.type==kind]
+                if devs:
+                    for d in pr.devices:d.use=(d.type==kind)
+                    c.device='GPU';print('CYCLES_DEVICE',kind,[d.name for d in devs],flush=True);break
+            except Exception:continue
+    except Exception as _e:print('CYCLES_DEVICE_FAIL',_e,flush=True)
+    if c.device=='CPU':print('CYCLES_DEVICE CPU (không thấy card đồ họa: sẽ rất chậm)',flush=True)
+
 def setup():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     s=bpy.context.scene;s.render.engine=T['engine']
@@ -1138,6 +1173,7 @@ def setup():
     s.world.node_tree.nodes.get('Background').inputs[1].default_value=.37
     s.display.shading.light='STUDIO';s.display.shading.color_type='MATERIAL';s.display.shading.background_type='WORLD';s.display.shading.show_shadows=True;s.display.shading.show_cavity=True;s.display.shading.cavity_type='BOTH';s.display.shading.show_specular_highlight=True
     if hasattr(s,'eevee'):s.eevee.taa_render_samples=max(4,min(64,int(T.get('samples') or 24)))
+    if T['engine']=='CYCLES':cycles_setup(s)
     s.view_settings.view_transform='AgX' if T['engine']!='BLENDER_WORKBENCH' else 'Standard'
     if FIN and T['engine']!='BLENDER_WORKBENCH':
         for look in ('AgX - Medium High Contrast','Medium High Contrast'):
@@ -1263,6 +1299,15 @@ def weather_kind(w):
         if any(k in w for k in keys):return kind
     return ''
 
+def scene_weather(sc):
+    """Thời tiết riêng của cảnh (kịch bản ghi trong «war.weather»), không có thì theo thời tiết chung của truyện."""
+    w=((sc or {}).get('war') or {}).get('weather')
+    if w:return {'rain':'rain','storm':'rain','snow':'snow','fog':'fog','dust':'fog'}.get(w,'')
+    return weather_kind(T.get('weather',''))
+
+def scene_overcast(sc):
+    return ((sc or {}).get('war') or {}).get('weather') in ('overcast','storm','rain','snow','fog')
+
 def _ui_mat(name,color):
     mat=bpy.data.materials.new(name);mat.use_nodes=True;nt=mat.node_tree;nt.nodes.clear()
     em=nt.nodes.new('ShaderNodeEmission');tr=nt.nodes.new('ShaderNodeBsdfTransparent');mx=nt.nodes.new('ShaderNodeMixShader');out=nt.nodes.new('ShaderNodeOutputMaterial')
@@ -1300,11 +1345,11 @@ def make_weather(kind):
     mat=bpy.data.materials.new('Weather');mat.use_nodes=True;nt=mat.node_tree;nt.nodes.clear()
     N=nt.nodes;Lk=nt.links
     tc=N.new('ShaderNodeTexCoord');mp=[];nz=[];mr=[]
-    cfg=[((330,15,1),.73,.79),((520,26,1),.75,.81)] if kind=='rain' else [((46,32,1),0,0),((100,70,1),0,0),((210,150,1),0,0)]
+    cfg=[((760,9,1),.745,.80),((1150,16,1),.755,.81),((1600,24,1),.76,.815)] if kind=='rain' else [((46,32,1),0,0),((100,70,1),0,0),((210,150,1),0,0)]
     mxn=None
     for k,(sc,lo,hi) in enumerate(cfg):
         m=N.new('ShaderNodeMapping');m.inputs['Scale'].default_value=sc
-        if kind=='rain':m.inputs['Rotation'].default_value=(0,0,math.radians(-9 if k==0 else -7))
+        if kind=='rain':m.inputs['Rotation'].default_value=(0,0,math.radians((-9,-7,-8)[k]))
         Lk.new(tc.outputs['UV'],m.inputs['Vector'])
         if kind=='snow':    # bông tuyết: chấm tròn mềm, mỗi bông một cỡ (ô Voronoi), không phải mảng nhiễu góc cạnh
             n=N.new('ShaderNodeTexVoronoi');n.inputs['Scale'].default_value=1.;n.inputs['Randomness'].default_value=1.
@@ -1323,7 +1368,7 @@ def make_weather(kind):
         if mxn is None:mxn=r
         else:
             mm=N.new('ShaderNodeMath');mm.operation='MAXIMUM';Lk.new(mxn.outputs[0],mm.inputs[0]);Lk.new(r.outputs[0],mm.inputs[1]);mxn=mm
-    amt=N.new('ShaderNodeMath');amt.operation='MULTIPLY';amt.inputs[1].default_value=.42 if kind=='rain' else .85;Lk.new(mxn.outputs[0],amt.inputs[0])
+    amt=N.new('ShaderNodeMath');amt.operation='MULTIPLY';amt.inputs[1].default_value=.30 if kind=='rain' else .85;Lk.new(mxn.outputs[0],amt.inputs[0])
     tr=N.new('ShaderNodeBsdfTransparent');em=N.new('ShaderNodeEmission');em.inputs[0].default_value=(.82,.86,.92,1) if kind=='rain' else (1,1,1,1);em.inputs[1].default_value=1.5
     mix=N.new('ShaderNodeMixShader');out=N.new('ShaderNodeOutputMaterial')
     Lk.new(amt.outputs[0],mix.inputs[0]);Lk.new(tr.outputs[0],mix.inputs[1]);Lk.new(em.outputs[0],mix.inputs[2]);Lk.new(mix.outputs[0],out.inputs[0])
@@ -1412,7 +1457,7 @@ def render_all():
         if HUM_OK:hum_reset()
         FIN=sc['place'] in WAR_SETS
         S=setup()
-        wk=weather_kind(T.get('weather','')) if FIN else ''
+        wk=scene_weather(sc) if FIN else ''
         dur=sc['t1']-sc['t0']
         p=sc['place']
         global ENV_VISIT
@@ -1427,7 +1472,7 @@ def render_all():
                 haze={'morning':(.93,.82,.70),'day':(.70,.83,.93),'evening':(.98,.62,.40),'night':(.16,.20,.34)}[sc['tod']]
                 if ENV_OK and p in WAR_OUT:
                     try:
-                        env_sky(sc['tod'],overcast=bool(T.get('overcast')) or (wk in ('rain','snow','fog') and sc['tod']!='night') or bool(HAVE_BATTLE and BAT.get('overcast') and sc['tod']!='night'))
+                        env_sky(sc['tod'],overcast=bool(T.get('overcast')) or (scene_overcast(sc) and sc['tod']!='night') or (wk in ('rain','snow','fog') and sc['tod']!='night') or bool(HAVE_BATTLE and BAT.get('overcast') and sc['tod']!='night'))
                         if wk=='fog':
                             _hz=bpy.data.objects.get('Haze')
                             for _n in (_hz.data.materials[0].node_tree.nodes if _hz and _hz.data.materials else []):

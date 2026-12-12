@@ -1617,6 +1617,7 @@ app.whenReady().then(async () => {
     state: () => snapshot(),
     // Tab «Kể chuyện»: giọng miễn phí + ghép MP4.
     storySetupVoice:async()=>{voiceService.setup().then(()=>voiceService.refreshCatalog()).catch(()=>{}).finally(notify);notify();return snapshot();},
+    storySetupChatterbox:async()=>{voiceService.setupChatterbox().catch(()=>{}).finally(notify);notify();return snapshot();},
     storyRefreshVoices:async()=>{await voiceService.refreshCatalog({force:true});return snapshot();},
     storyCancelSetup:async()=>{voiceService.cancelSetup();return snapshot();},
     storyWindowsVoices:async()=>{await voiceService.listWindowsVoices();return snapshot();},
@@ -1626,7 +1627,7 @@ app.whenReady().then(async () => {
       await voiceService.addClone({name:data?.name,source:picked.filePaths[0],consent:data?.consent===true});return snapshot();
     },
     storyRemoveVoice:async key=>{await voiceService.removeClone(String(key||''));return snapshot();},
-    storyListen:async data=>voiceService.preview({engine:String(data?.engine||''),voice:String(data?.voice||''),text:String(data?.text||''),tempo:Number(data?.tempo)||1,volume:data?.volume===undefined?1:Number(data.volume)}),
+    storyListen:async data=>voiceService.preview({engine:String(data?.engine||''),voice:String(data?.voice||''),text:String(data?.text||''),tempo:Number(data?.tempo)||1,volume:data?.volume===undefined?1:Number(data.volume),exaggeration:data?.exaggeration===undefined?undefined:Number(data.exaggeration)}),
     storyPrepare:async data=>storyService.prepare({storyId:String(data?.storyId||''),engine:String(data?.engine||'none'),voice:String(data?.voice||''),tempo:Number(data?.tempo)||1,volume:data?.volume===undefined?1:Number(data.volume)}),
     storyBuild:async data=>{await storyService.build({runId:String(data?.runId||''),name:String(data?.name||''),aspect:String(data?.aspect||'16:9'),subtitles:data?.subtitles!==false,srt:data?.srt===true,sfx:String(data?.sfx||'off'),scenes:Array.isArray(data?.scenes)?data.scenes:[]});await rememberStoryRun(String(data?.name||''));return snapshot();},
     storyCancel:async()=>{storyService.cancel();return snapshot();},

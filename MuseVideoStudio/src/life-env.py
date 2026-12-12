@@ -5,7 +5,7 @@ Mọi tài nguyên nằm ở MuseVideoStudio/assets/env (xem assets/env/CREDITS.
 """
 import math, random, json
 import bmesh
-from mathutils import Vector, Matrix, noise as _noise
+from mathutils import Vector, Matrix, Euler, noise as _noise
 
 ENV = ASSETS / 'env'
 HAVE_ENV = (ENV / 'textures').is_dir() and (ENV / 'hdri').is_dir()
@@ -16,7 +16,7 @@ PROTO = {}
 
 def env_reset():
     """Sang cảnh mới (setup() xóa sạch dữ liệu Blender) thì mọi bộ nhớ đệm giữ tham chiếu cũ phải bỏ, nếu không sẽ lỗi «StructRNA ... has been removed»."""
-    for name in ('_IMG', 'PBR', 'PROTO', '_PINE', '_BAG', '_SMK'):
+    for name in ('_IMG', 'PBR', 'PROTO', '_PINE', '_BAG', '_SMK', 'ENV_SPEC'):
         d = globals().get(name)
         if isinstance(d, dict):
             d.clear()
@@ -245,23 +245,69 @@ def terrain(rng, mat, x0=-34, x1=34, y0=-9, y1=44, step=.42, amp=.9, flat=3.4, c
     ny = int((y1 - y0) / step) + 1
     bm = bmesh.new()
     grid = []
-    cr = [(rng.uniform(-14, 14), rng.uniform(flat + 3, 20), rng.uniform(.9, 2.3)) for _ in range(crater)]
+    # mỗi truyện / mỗi lần ghé một dáng đất khác: lệch hạt giống nhiễu, độ gồ ghề và số hố đạn theo rng của cảnh
+    seed = seed + rng.uniform(0., 500.)
+    amp = amp * rng.uniform(.7, 1.5)
+    if crater:
+        crater = max(0, crater + rng.randint(-2, 5))
+    sp = _spec()
+    tk = sp.get('terrain')        # dáng đất do kịch bản của cảnh đặt
+    if tk == 'flat':
+        amp *= .3
+        crater = min(crater, 2)
+    elif tk == 'hills':
+        amp *= 2.3
+    elif tk == 'craters':
+        crater = crater + rng.randint(9, 15)
+    elif tk == 'riverbank':
+        amp *= .6
+    cr = [(rng.uniform(-16, 16), rng.uniform(flat + 3, 24), rng.uniform(.9, 2.6)) for _ in range(crater)]
+    tr = None
+    if 'trench' in sp.get('cover', ()) and not raise_:      # chiến hào đào thật vào đất: đường zíc zắc, vách dốc, ụ đất phía trước
+        ty = rng.uniform(flat + 3.2, flat + 6.)
+        tr = (ty, rng.uniform(2.6, 4.), rng.uniform(.8, 1.6), rng.uniform(0, 6.28))
+        ENV_SPEC['_trench'] = tr
+    rv = None
+    if tk == 'riverbank':          # lòng sông cạn chảy ngang phía xa: bờ dốc, đáy bùn
+        rv = (rng.uniform(flat + 9., flat + 14.), rng.uniform(3.5, 6.), rng.uniform(0, 6.28))
+        ENV_SPEC['_river'] = rv
+
+    def height(x, y):
+        f = smoothstep(flat, flat + 3.5, y)
+        h = (_noise.fractal(Vector((x * .09, y * .09, seed)), .9, 2.1, 4) * amp
+             + _noise.fractal(Vector((x * .5, y * .5, seed + 9.)), .8, 2., 3) * .045) * f
+        for cx, cy, r in cr:
+            d = math.hypot(x - cx, y - cy)
+            if d < r * 1.7:
+                h -= (math.exp(-(d / r) ** 2 * 1.6) * r * .30 - math.exp(-((d - r * 1.05) / (r * .38)) ** 2) * r * .09) * f
+        if raise_:
+            h += raise_[2] * smoothstep(raise_[0], raise_[1], y)
+        if tr:
+            cy = trench_y(x)
+            d = abs(y - cy)
+            h -= 1.45 * (1. - smoothstep(.45, .85, d))                       # lòng hào sâu ~1.4 m, rộng ~1 m
+            h += .38 * math.exp(-((y - cy + 1.25) / .45) ** 2)               # ụ đất đào lên đắp phía trước (phía địch)
+        if rv:
+            cy = rv[0] + 1.6 * math.sin(x * .08 + rv[2])
+            d = abs(y - cy)
+            h -= 1.1 * (1. - smoothstep(rv[1] * .35, rv[1] * .6, d))
+        return h
+
+    def trench_y(x):
+        ty, per, amp_, ph = tr
+        u = (x / per + ph) % 2.
+        return ty + amp_ * (abs(u - 1.) - .5) * 2. * .5   # zíc zắc: các đoạn thẳng gãy góc như hào thật
     for j in range(ny):
         row = []
         for i in range(nx):
             x = x0 + i * step
             y = y0 + j * step
-            f = smoothstep(flat, flat + 3.5, y)
-            h = (_noise.fractal(Vector((x * .09, y * .09, seed)), .9, 2.1, 4) * amp
-                 + _noise.fractal(Vector((x * .5, y * .5, seed + 9.)), .8, 2., 3) * .045) * f
-            for cx, cy, r in cr:
-                d = math.hypot(x - cx, y - cy)
-                if d < r * 1.7:
-                    h -= (math.exp(-(d / r) ** 2 * 1.6) * r * .30 - math.exp(-((d - r * 1.05) / (r * .38)) ** 2) * r * .09) * f
-            if raise_:
-                h += raise_[2] * smoothstep(raise_[0], raise_[1], y)
-            row.append(bm.verts.new((x, y, h)))
+            row.append(bm.verts.new((x, y, height(x, y))))
         grid.append(row)
+    if tr:
+        ENV_SPEC['_trench_y'] = trench_y
+    if '_gz_from' in globals():       # lính, xe, cây ở nền đứng đúng trên mặt đất gồ ghề (không lơ lửng / chìm)
+        globals()['_gz_from'](lambda x, y: height(x, y) if x0 <= x <= x1 and y0 <= y <= y1 else 0.)
     for j in range(ny - 1):
         for i in range(nx - 1):
             bm.faces.new((grid[j][i], grid[j][i + 1], grid[j + 1][i + 1], grid[j + 1][i]))
@@ -332,6 +378,9 @@ def ridge(y, height, rng, mat, x0=-70, x1=70, depth=26., step=1.2, seed=0., roug
     n = int((x1 - x0) / step) + 1
     bm = bmesh.new()
     top, bot = [], []
+    seed = seed + rng.uniform(0., 500.)          # dáng đồi xa khác nhau giữa các truyện / các lần ghé
+    height = height * rng.uniform(.7, 1.45)
+    y = y + rng.uniform(-3., 6.)
     for i in range(n):
         x = x0 + i * step
         h = ridge_h(x, height, seed, rough)
@@ -387,13 +436,50 @@ SKY_FILE = {'morning': 'kloofendal_misty_morning_puresky', 'day': 'kloofendal_48
             'evening': 'belfast_sunset_puresky', 'night': 'moonlit_golf'}
 
 
+SKY_POOL = {'morning': ['kloofendal_misty_morning_puresky', 'kloofendal_28d_misty_puresky'],
+            'day': ['kloofendal_48d_partly_cloudy_puresky', 'kloofendal_48d_partly_cloudy_puresky', 'kloofendal_28d_misty_puresky'],
+            'evening': ['belfast_sunset_puresky'], 'night': ['moonlit_golf'], 'overcast': ['kloofendal_overcast_puresky']}
+
+
+def _fcurves(idblock_tree):
+    """Các đường hoạt ảnh của cây nút (Blender 4 và 5 cất ở chỗ khác nhau)."""
+    ad = idblock_tree.animation_data
+    if not ad or not ad.action:
+        return []
+    act = ad.action
+    if hasattr(act, 'fcurves'):
+        try:
+            return list(act.fcurves)
+        except Exception:
+            pass
+    out = []
+    for ly in getattr(act, 'layers', []):
+        for stp in ly.strips:
+            for cb in getattr(stp, 'channelbags', []):
+                out += list(cb.fcurves)
+    return out
+
+
 def env_sky(tod, overcast=False, haze=None, azimuth_deg=None, strength=None):
     """Bầu trời HDRI thật + đèn nắng đặt đúng hướng mặt trời trong ảnh trời."""
-    name = 'kloofendal_overcast_puresky' if overcast else SKY_FILE[tod]
+    sc = globals().get('BAT_SC') or {}
+    wsp = (sc.get('war') or {}).get('weather', '')
+    try:        # mỗi cảnh một bầu trời: chọn ảnh trời trong nhóm hợp giờ / thời tiết, xoay khác nhau, mây trôi chậm theo thời gian
+        rs = random.Random(stable(T.get('visualSeed', 0), 'sky', sc.get('place', ''), round(float(sc.get('t0', 0)), 2)))
+    except Exception:
+        rs = random.Random(7)
+    pool = SKY_POOL['overcast'] if overcast else SKY_POOL.get(tod, [SKY_FILE[tod]])
+    if wsp == 'fog' and tod in ('morning', 'day') and not overcast:
+        pool = ['kloofendal_28d_misty_puresky', 'kloofendal_misty_morning_puresky']
+    name = rs.choice([n for n in pool if (ENV / 'hdri' / (n + '.hdr')).exists()] or [SKY_FILE[tod]])
     f = ENV / 'hdri' / (name + '.hdr')
     w = S.world
     w.use_nodes = True
     nt = w.node_tree
+    try:
+        nt.animation_data_clear()      # mây trôi của cảnh trước không được lái bầu trời cảnh này
+    except Exception:
+        pass
     for n in list(nt.nodes):
         if n.name not in ('World Output', 'Background'):
             nt.nodes.remove(n)
@@ -406,18 +492,60 @@ def env_sky(tod, overcast=False, haze=None, azimuth_deg=None, strength=None):
     sdir = Vector(info.get('sun_dir', (0, 1, .5)))
     phi_s = math.atan2(sdir.y, sdir.x)
     # hướng mặt trời trong cảnh: đứng sau-trái máy quay (sáng mặt người), chiều tối thì chếch sau lưng người để có viền sáng
-    az = {'morning': -125, 'day': -128, 'evening': 58, 'night': -122}[tod] if azimuth_deg is None else azimuth_deg
+    # ánh nắng xiên từ bên hông (hơi chếch sau) như ảnh phim: có khối, có bóng đổ dài; nắng rọi thẳng từ sau máy quay làm hình phẳng như game
+    if azimuth_deg is not None:
+        az = azimuth_deg
+    elif tod in ('morning', 'day'):
+        az = 180. + rs.uniform(10., 42.) * (1 if tod == 'day' else .8)      # từ bên trái, hơi chếch sau máy quay
+        if rs.random() < .5:
+            az = 180. - az                                                    # hoặc từ bên phải
+    else:
+        az = {'evening': 58., 'night': -122.}[tod] + rs.uniform(-24., 24.)
     phi_t = math.radians(az)
     mp.inputs['Rotation'].default_value = (0, 0, phi_s - phi_t)
+    try:        # mây trôi: bầu trời quay rất chậm quanh trục đứng trong suốt cảnh (vài độ mỗi chục giây)
+        fps = float(T.get('fps', 24))
+        f0, f1 = int(float(sc.get('t0', 0)) * fps) + 1, int(float(sc.get('t1', 8)) * fps) + 1
+        rate = math.radians(rs.uniform(.18, .38) * rs.choice((-1, 1)) * (1.8 if wsp in ('storm', 'rain') else 1.))
+        r0 = phi_s - phi_t
+        mp.inputs['Rotation'].default_value = (0, 0, r0)
+        mp.inputs['Rotation'].keyframe_insert('default_value', frame=f0)
+        mp.inputs['Rotation'].default_value = (0, 0, r0 + rate * (f1 - f0) / fps)
+        mp.inputs['Rotation'].keyframe_insert('default_value', frame=f1)
+        mp.inputs['Rotation'].default_value = (0, 0, r0)
+        for fc in _fcurves(nt):
+            for kp in fc.keyframe_points:
+                kp.interpolation = 'LINEAR'
+    except Exception as _e:
+        print('SKY_DRIFT_SKIP', _e, flush=True)
     nt.links.new(tc.outputs['Generated'], mp.inputs['Vector'])
     nt.links.new(mp.outputs['Vector'], et.inputs['Vector'])
-    nt.links.new(et.outputs['Color'], bg.inputs['Color'])
+    if wsp == 'dust':       # bão bụi: trời ngả vàng nâu
+        mx = nt.nodes.new('ShaderNodeMix')
+        mx.data_type = 'RGBA'
+        mx.inputs['Factor'].default_value = .38
+        nt.links.new(et.outputs['Color'], mx.inputs['A'])
+        mx.inputs['B'].default_value = (.78, .62, .42, 1.)
+        nt.links.new(mx.outputs['Result'], bg.inputs['Color'])
+    else:
+        nt.links.new(et.outputs['Color'], bg.inputs['Color'])
     st = {'morning': .55, 'day': 1.0, 'evening': 1.15, 'night': .30}[tod] if strength is None else strength
     if overcast:
-        st = .62
+        st = .62 if wsp != 'storm' else .44
+    st *= rs.uniform(.88, 1.1)
     bg.inputs['Strength'].default_value = st
+    try:        # trời nhìn thẳng (tia từ máy quay) tối hơn một chút so với ánh trời chiếu sáng cảnh: trời giữ màu xanh, mây có khối, không trắng xoá khi ngược nắng
+        lp = nt.nodes.new('ShaderNodeLightPath')
+        mx2 = nt.nodes.new('ShaderNodeMath')
+        mx2.operation = 'MULTIPLY_ADD'
+        mx2.inputs[1].default_value = -st * (.42 if not overcast else .25)
+        mx2.inputs[2].default_value = st
+        nt.links.new(lp.outputs['Is Camera Ray'], mx2.inputs[0])
+        nt.links.new(mx2.outputs[0], bg.inputs['Strength'])
+    except Exception as _e:
+        print('SKY_CAM_SKIP', _e, flush=True)
     # đèn nắng (trời đã có mặt trời nhưng cần bóng đổ sắc nét)
-    elev = {'morning': 20., 'day': 46., 'evening': 7., 'night': 38.}[tod]
+    elev = {'morning': 18., 'day': 34., 'evening': 7., 'night': 38.}[tod]
     dirv = Vector((math.cos(phi_t) * math.cos(math.radians(elev)), math.sin(phi_t) * math.cos(math.radians(elev)), math.sin(math.radians(elev))))
     col = {'morning': (1, .84, .66), 'day': (1, .95, .86), 'evening': (1, .62, .36), 'night': (.55, .66, 1)}[tod]
     pw = {'morning': 2.3, 'day': 4.2, 'evening': 3.4, 'night': .55}[tod]
@@ -853,9 +981,286 @@ def flag_pole(x, y, h, side, c, bark, w=.85, dy=0.):
     paint(fl, cloth_mat(c, .18, 60.))
 
 
+ENV_SPEC = {}
+
+
+def _spec():
+    return ENV_SPEC
+
+
+def _gz(x, y):
+    f = globals().get('GZ')
+    try:
+        return f(x, y) if f else 0.
+    except Exception:
+        return 0.
+
+
+def hedgehog(x, y, yaw, metal):
+    """Nhím thép chống tăng: ba thanh thép góc chữ L hàn chéo (mặt cắt L thật, không phải khối hộp)."""
+    hz = .5 + _gz(x, y)
+    metal = pbr('rusty_metal_02', 1.2, tint='3C3934', amt=.7, bump=.5, vary=.35, val=.6)     # thép sẫm gỉ, không sáng như gỗ
+    for a in (0, 60, 120):
+        rot = (math.radians(35 if a == 0 else 90 - a // 2), math.radians(a - 60 if a else 35), math.radians(a) + yaw)
+        for w_, d_, ox, oy in ((.13, .014, 0., -.06), (.014, .13, -.06, 0.)):
+            o = box(x, y, hz, w_, d_, 1.45, '4B4743')
+            paint(o, metal)
+            o.rotation_euler = rot
+            o.location = Vector((x, y, hz)) + Euler(rot).to_matrix() @ Vector((ox, oy, 0))
+
+
+def _mound_mat():
+    return pbr('brown_mud_02', 1.8, bump=.9, vary=.3, val=.7)
+
+
+def bunker(x, y, rng, bags, logs, earth, yaw=0.):
+    """Hầm chiến đấu nửa chìm: tường bao cát, mái gỗ tròn phủ đất cỏ, khe bắn tối phía trước."""
+    z = _gz(x, y) - .35
+    w, d = rng.uniform(2.6, 3.6), rng.uniform(2.2, 2.8)
+    rows = rng.randint(3, 4)
+    for side in (-1, 1):                 # vách trước, sau
+        for r in range(rows):
+            for i in range(int(w / .5)):
+                if side < 0 and r == rows - 1 and abs(i - w / 1.0) < 1.5:
+                    continue                 # khe bắn
+                sandbag(x - w / 2 + i * .5 + (r % 2) * .25, y + side * d / 2, z + .1 + r * .17, rng.uniform(-.1, .1), bags[(i + r) % len(bags)])
+    for side in (-1, 1):                 # vách hai bên
+        for r in range(rows):
+            for i in range(int(d / .5)):
+                sandbag(x + side * w / 2, y - d / 2 + i * .5 + (r % 2) * .25, z + .1 + r * .17, math.pi / 2 + rng.uniform(-.1, .1), bags[(i + r) % len(bags)])
+    top = z + .1 + rows * .17
+    for i in range(int(w / .2) + 1):     # mái: gỗ tròn xếp sát
+        xx = x - w / 2 - .1 + i * .2
+        trunk((xx, y - d / 2 - .25, top), (xx + rng.uniform(-.03, .03), y + d / 2 + .25, top + rng.uniform(-.02, .02)), .1, .09, logs, 8)
+    mb = bmesh.new()                     # lớp đất đắp trên mái, mép loang thấp dần
+    bmesh.ops.create_uvsphere(mb, u_segments=20, v_segments=10, radius=1.)
+    for v in mb.verts:
+        v.co = Vector((v.co.x * (w * .62), v.co.y * (d * .66), max(0., v.co.z) * .5 + _noise.noise(v.co * 2.3) * .06))
+    me = bpy.data.meshes.new('BunkerRoof')
+    mb.to_mesh(me)
+    mb.free()
+    o = bpy.data.objects.new('BunkerRoof', me)
+    o.location = (x, y, top + .05)
+    S.collection.objects.link(o)
+    smooth(o)
+    o.data.materials.append(earth)
+    slit = box(x, y - d / 2 - .02, top - .12, w * .4, .05, .16, '0A0806')
+    slit.visible_shadow = False
+    for i in range(rng.randint(5, 9)):   # cỏ, bụi mọc trên nóc ngụy trang
+        try:
+            place(['grass_medium_02', 'grass_medium_01', 'shrub_02'][i % 3], x + rng.uniform(-w * .4, w * .4), y + rng.uniform(-d * .4, d * .4), top + .38, rng.uniform(0, 6.28), rng.uniform(.6, 1.1))
+        except Exception:
+            pass
+
+
+def _mkobj(bm, name, mats, loc=(0, 0, 0)):
+    bm.normal_update()
+    me = bpy.data.meshes.new(name)
+    bm.to_mesh(me)
+    bm.free()
+    for m in mats:
+        me.materials.append(m)
+    for p_ in me.polygons:
+        p_.use_smooth = True
+    o = bpy.data.objects.new(name, me)
+    o.location = loc
+    S.collection.objects.link(o)
+    return o
+
+
+def earth_bank(x0, x1, y_front, h, mat, rng, back=2.4, step=.32):
+    """Vách hào bằng đất thật: mặt trước gần đứng nhưng lồi lõm, đỉnh gồ ghề, sườn sau thoải dần xuống mặt đất
+    (thay cho khối hộp phẳng). Lưới đỉnh: dọc theo x, mỗi cột một mặt cắt nhiều điểm."""
+    prof = [(0., -.05), (0., .25), (.03, .7), (.06, 1.), (.16, 1.06), (.45, 1.08), (.9, .95), (1.5, .62), (2.1, .25), (2.6, -.05)]
+    nx = max(2, int((x1 - x0) / step) + 1)
+    bm = bmesh.new()
+    cols = []
+    for i in range(nx):
+        x = x0 + (x1 - x0) * i / (nx - 1)
+        col = []
+        for j, (dy, dz) in enumerate(prof):
+            yy = y_front + dy * back / 2.6
+            n1 = _noise.noise(Vector((x * .35, yy * .35, 3.1)))
+            n2 = _noise.noise(Vector((x * 1.7, yy * 1.7, dz * 3.)))
+            zz = dz * h * (1. + .12 * n1) + .06 * n2 * (1. if 0 < j < len(prof) - 1 else .2)
+            if j <= 3:           # mặt vách trước: lồi lõm ngang
+                yy += .07 * n2 + .05 * n1
+            col.append(bm.verts.new((x, yy, zz)))
+        cols.append(col)
+    for i in range(nx - 1):
+        for j in range(len(prof) - 1):
+            bm.faces.new((cols[i][j], cols[i + 1][j], cols[i + 1][j + 1], cols[i][j + 1]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    return _mkobj(bm, 'EarthBank', [mat])
+
+
+def puddle(x, y, r, rng, z=.012):
+    """Vũng nước bùn mép loang lổ (không phải đĩa tròn đều)."""
+    wm = PBR.get('_puddle')
+    if wm is None:
+        wm = bpy.data.materials.new('puddle')
+        wm.use_nodes = True
+        wb = wm.node_tree.nodes['Principled BSDF']
+        wb.inputs['Base Color'].default_value = (.07, .06, .045, 1)
+        wb.inputs['Roughness'].default_value = .04
+        PBR['_puddle'] = wm
+    bm = bmesh.new()
+    c = bm.verts.new((0., 0., 0.))
+    ring = []
+    n = 28
+    ph = rng.uniform(0, 9)
+    for k in range(n):
+        a = k * 6.2832 / n
+        rr = r * (1. + .32 * _noise.noise(Vector((math.cos(a) * 1.3 + ph, math.sin(a) * 1.3, .5))) + .12 * math.sin(3 * a + ph))
+        ring.append(bm.verts.new((math.cos(a) * rr, math.sin(a) * rr * .62, 0.)))
+    for k in range(n):
+        bm.faces.new((c, ring[k], ring[(k + 1) % n]))
+    o = _mkobj(bm, 'Puddle', [wm], (x, y, z))
+    o.rotation_euler = (0, 0, rng.uniform(0, 3.14))
+    return o
+
+
+def broken_wall(x, y, z, w, h, yaw, mat, rng, thick=.32):
+    """Mảng tường gạch bị đạn pháo: đỉnh gãy lởm chởm liền một khối (không xếp hộp), có chỗ sụt sâu, hai mặt và mép trên dày thật."""
+    n = max(4, int(w / .14))
+    ph = rng.uniform(0, 50)
+    dips = [(rng.uniform(-.5, .5) * w, rng.uniform(.15, .45) * h, rng.uniform(.3, .8)) for _ in range(rng.randint(1, 2))]
+    tops = []
+    for i in range(n + 1):
+        u = -w / 2 + w * i / n
+        t = h * (.82 + .18 * _noise.noise(Vector((u * 1.3 + ph, 0., .3))))
+        t -= abs(_noise.noise(Vector((u * 6. + ph, 1., .7)))) * .35          # mẻ nhỏ
+        for du, dd, ww in dips:                                              # chỗ sụt lớn
+            t -= dd * max(0., 1. - abs(u - du) / (ww * w * .5)) ** 1.5
+        t = math.floor(t / .15 + _noise.noise(Vector((u * 3.1, ph, 5.))) * .6) * .15     # gãy theo từng lớp gạch -> bậc
+        tops.append(max(.15, t))
+    for e, d_ in ((0, 1), (n, -1)):     # hai đầu tường gãy bậc thang
+        k = rng.randint(2, 4)
+        for j in range(k + 1):
+            if 0 <= e + d_ * j <= n:
+                tops[e + d_ * j] = min(tops[e + d_ * j], tops[e + d_ * k] * (.35 + .65 * j / k))
+    bm = bmesh.new()
+    F, B = [], []
+    for i in range(n + 1):
+        u = -w / 2 + w * i / n
+        jit = .02 * _noise.noise(Vector((u * 9., ph, 2.)))
+        F.append((bm.verts.new((u, -thick / 2 + jit, -.1)), bm.verts.new((u, -thick / 2 + jit, tops[i]))))
+        B.append((bm.verts.new((u, thick / 2 + jit, -.1)), bm.verts.new((u, thick / 2 + jit, tops[i] - rng.uniform(0, .08)))))
+    for i in range(n):
+        bm.faces.new((F[i][0], F[i + 1][0], F[i + 1][1], F[i][1]))
+        bm.faces.new((B[i][1], B[i + 1][1], B[i + 1][0], B[i][0]))
+        bm.faces.new((F[i][1], F[i + 1][1], B[i + 1][1], B[i][1]))
+    for e in (0, n):
+        bm.faces.new((F[e][0], F[e][1], B[e][1], B[e][0]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    o = _mkobj(bm, 'BrokenWall', [mat], (x, y, z))
+    for p_ in o.data.polygons:
+        p_.use_smooth = False
+    o.rotation_euler = (0, 0, yaw)
+    pm = bmesh.new()                     # đống gạch vụn đổ dưới chân tường
+    bmesh.ops.create_uvsphere(pm, u_segments=18, v_segments=8, radius=1.)
+    for v in pm.verts:
+        v.co = Vector((v.co.x * w * .55, v.co.y * .9 + .25, max(0., v.co.z) * rng.uniform(.35, .6) + .05 * _noise.noise(v.co * 5.)))
+    po = _mkobj(pm, 'Debris', [mat], (x, y, z - .05))
+    po.rotation_euler = (0, 0, yaw)
+    return o
+
+
+def rubble(x, y, z, size, mat, rng):
+    """Một tảng gạch vữa vỡ: khối méo góc cạnh, không phải hộp vuông."""
+    bm = bmesh.new()
+    bmesh.ops.create_icosphere(bm, subdivisions=2, radius=1.)
+    ph = rng.uniform(0, 40)
+    for v in bm.verts:
+        k = 1. + .3 * _noise.noise(v.co * 1.1 + Vector((ph, 0, 0))) + .08 * _noise.noise(v.co * 4. + Vector((0, ph, 0)))
+        v.co = Vector((v.co.x * rng.uniform(.9, 1.3), v.co.y, v.co.z * .55)) * k * size
+    o = _mkobj(bm, 'Rubble', [mat], (x, y, z + size * .2))
+    for p_ in o.data.polygons:
+        p_.use_smooth = False
+    o.rotation_euler = (rng.uniform(-.3, .3), rng.uniform(-.3, .3), rng.uniform(0, 6.28))
+    return o
+
+
+def ruin_walls(rng, brick, n, y0, y1):
+    """Tường gạch đổ nát: mảng tường gãy, mép trên lởm chởm, gạch vụn chân tường."""
+    for _ in range(n):
+        x, y = rng.uniform(-12, 12), rng.uniform(y0, y1)
+        w, h, yaw = rng.uniform(1.6, 4.), rng.uniform(1.2, 3.2), rng.uniform(-.6, .6)
+        z = _gz(x, y)
+        broken_wall(x, y, z, w, h, yaw, brick, rng)
+        for i in range(rng.randint(6, 12)):
+            s_ = rng.uniform(.12, .4)
+            xx, yy = x + rng.uniform(-w * .6, w * .6), y + rng.uniform(-.9, .9)
+            rubble(xx, yy, _gz(xx, yy), s_, brick, rng)
+
+
+def compose_cover(k, rng, mats, skip=()):
+    """Thêm công sự / vật cản theo mô tả trận địa của cảnh (kịch bản), đặt ngẫu nhiên theo truyện; skip = thứ nơi này đã có sẵn."""
+    sp = _spec()
+    cover = [c for c in sp.get('cover', ()) if c not in skip]
+    bags, metal, bark_dark, planks, brick = mats['bags'], mats['metal'], mats['bark_dark'], mats['planks'], mats['brick']
+    tyf = sp.get('_trench_y')
+    if tyf:                              # bao cát, ván chống dọc mép hào đã đào
+        for x in [i * .5 for i in range(-26, 27)]:
+            if rng.random() < .82:
+                yy = tyf(x) - .78
+                sandbag(x + rng.uniform(-.05, .05), yy, _gz(x, yy) + .08, rng.uniform(-.15, .15), bags[int(x * 2) % len(bags)])
+        for x in [i * 1.6 for i in range(-9, 10)]:   # cột gỗ chống vách hào phía trước
+            yy = tyf(x) - .5
+            plank(x, yy, _gz(x, yy + .5) + .62, .11, .11, 1.25, planks)
+    if 'bunker' in cover:
+        for _ in range(rng.randint(1, 2)):
+            bunker(rng.uniform(-10, 10), rng.uniform(7, 12), rng, bags, mats['logs'], _mound_mat(), rng.uniform(-.3, .3))
+    if 'sandbags' in cover:
+        for _ in range(rng.randint(2, 4)):
+            x, y = rng.uniform(-11, 11), rng.uniform(4.6, 11)
+            ln = rng.uniform(1.5, 3.5)
+            sandbag_wall(x - ln / 2, x + ln / 2, y, rng.randint(2, 4), rng, bags, z0=_gz(x, y) - .06)
+    if 'wire' in cover:
+        for _ in range(rng.randint(1, 2)):
+            wy = rng.uniform(4.2, 9.)
+            x0 = rng.uniform(-16, -6)
+            barbed_wire(x0, x0 + rng.uniform(12, 26), wy, rng, bark_dark, None)
+    if 'hedgehogs' in cover:
+        for _ in range(rng.randint(3, 7)):
+            hedgehog(rng.uniform(-11, 11), rng.uniform(5, 12), rng.uniform(0, 6.28), metal)
+    if 'ruins' in cover:
+        ruin_walls(rng, brick, rng.randint(2, 4), 6., 13.)
+    if 'forest' in cover:
+        for i in range(rng.randint(6, 12)):
+            x = rng.uniform(-15, 15)
+            if abs(x) < 4:
+                continue
+            try:
+                tree(x, rng.uniform(7, 16), rng.uniform(6, 11), rng, 'broad', mats['bark'], mats['leaf'])
+            except Exception as _e:
+                print('COVER_TREE_FAIL', _e, flush=True)
+    if sp.get('_river'):                 # nước đục đọng lòng sông
+        ry, rw, ph = sp['_river']
+        wm = bpy.data.materials.new('river')
+        wm.use_nodes = True
+        b = wm.node_tree.nodes['Principled BSDF']
+        b.inputs['Base Color'].default_value = (.06, .07, .06, 1)
+        b.inputs['Roughness'].default_value = .04
+        bm = bmesh.new()
+        pts = [(x, ry + 1.6 * math.sin(x * .08 + ph)) for x in range(-40, 41, 2)]
+        vs = [(bm.verts.new((x, y - rw * .3, -.72)), bm.verts.new((x, y + rw * .3, -.72))) for x, y in pts]
+        for (a, b_), (c, d) in zip(vs[:-1], vs[1:]):
+            bm.faces.new((a, c, d, b_))
+        me = bpy.data.meshes.new('River')
+        bm.to_mesh(me)
+        bm.free()
+        o = bpy.data.objects.new('River', me)
+        S.collection.objects.link(o)
+        o.data.materials.append(wm)
+
+
 def war_env(k, tod, rng):
     era = ERA or 'fiction'
     modern = era in ('ww2', 'vietnam')
+    ENV_SPEC.clear()
+    _sc = globals().get('BAT_SC') or {}
+    ENV_SPEC.update(_sc.get('war') or {})
     ca, cb = side_col('a', 0), side_col('b', 0)
     leafA = leaf_mat('3F6B2E', .30)
     leafB = leaf_mat('55702F', .28)
@@ -875,8 +1280,7 @@ def war_env(k, tod, rng):
     if k == 'trench':
         terrain(rng, mud, flat=3.6, amp=.8, crater=4 if modern else 0, seed=3., raise_=(2.7, 3.3, 1.9))
         # bờ đất: vách hào phía sau diễn viên
-        wall = box(0, 3.15, .95, 70, 1.5, 1.9, '7B6649')
-        paint(wall, earth)
+        earth_bank(-35, 35, 2.38, 1.9, earth, rng)
         for i in range(10):   # cột chống + ván lót vách
             x = -11 + i * 2.2 + rng.uniform(-.1, .1)
             plank(x, 2.34, .98, .17, .17, 1.96, planks)
@@ -899,13 +1303,7 @@ def war_env(k, tod, rng):
         for i in range(22):
             plank(-5.5 + i * .5, .55, .014, .46, 1.7, .03, planks, 0, 0)
         for x, yy, r in ((-6.2, 1.0, .9), (4.8, .3, 1.2), (7.5, 1.4, .8)):
-            wm = bpy.data.materials.new('puddle')
-            wm.use_nodes = True
-            wb = wm.node_tree.nodes['Principled BSDF']
-            wb.inputs['Base Color'].default_value = (.10, .09, .07, 1)
-            wb.inputs['Roughness'].default_value = .05
-            o = shape('cylinder', (x, yy, .012), (r, r * .55, .006), '2A241A')
-            paint(o, wm)
+            puddle(x, yy, r, rng)
         place('old_military_crate', -6.4, 1.55, 0, .25, 1.0)
         place('wooden_military_crate', 5.2, 1.7, 0, -.2, 1.0)
         place('ammo_box', 5.2, 1.7, .46, .3, 1.0)
@@ -928,16 +1326,18 @@ def war_env(k, tod, rng):
         ridge(40, 11, rng, haze_mat('42623B', haze_far, 0.29), seed=7., trees=haze_mat('1D3322', haze_far, .20), kind='pine', tsize=(0.46, 0.95))
     elif k == 'battlefield':
         terrain(rng, grass, flat=3.4, amp=1.1, crater=7 if modern else 2, seed=5.)
-        if modern:
-            barbed_wire(-14, 14, 3.4, rng, bark_dark, None)
-            for x in (-5.2, -1.0, 3.6):   # nhím chống tăng
-                for a in (0, 60, 120):
-                    o = box(x, 4.6, .42, .1, .1, 1.1, '4B4743')
-                    paint(o, metal)
-                    o.rotation_euler = (math.radians(35 if a == 0 else 90 - a // 2), math.radians(a - 60 if a else 35), math.radians(a))
-            smoke_col(-7.5, 12, rng, 9, 1.4)
-            smoke_col(6.2, 15, rng, 10, 1.6)
-            fire(-7.5, 11.0, 0, 1.6, 28., 700.)
+        if modern:      # vị trí hàng rào, nhím thép, cột khói, đám cháy đổi theo từng truyện / lần ghé
+            wy = rng.uniform(3.2, 5.2)
+            barbed_wire(-14, 14, wy, rng, bark_dark, None)
+            nh = rng.randint(2, 5)
+            hx = sorted(rng.uniform(-9, 9) for _ in range(nh))
+            for x in hx:   # nhím chống tăng
+                hedgehog(x, wy + rng.uniform(.9, 2.4), rng.uniform(0, 6.28), metal)
+            for _ in range(rng.randint(1, 3)):
+                smoke_col(rng.uniform(-11, 11), rng.uniform(10, 18), rng, rng.uniform(8, 12), rng.uniform(1.2, 1.8))
+            if rng.random() < .8:
+                fx_, fy_ = rng.uniform(-10, 10), rng.uniform(9, 15)
+                fire(fx_, fy_, 0, rng.uniform(1.2, 1.9), 28., 700.)
         else:
             # chiến trường cổ/trung đại: cờ hiệu cắm đất, khiên rơi, mũi tên cắm, đống lửa tàn
             for x, c, sd in ((-6.8, ca, 'a'), (6.4, cb, 'b')):
@@ -979,24 +1379,16 @@ def war_env(k, tod, rng):
         ridge(50, 20, rng, haze_mat('3A5E33', haze_far, 0.28), seed=13., trees=haze_mat('1D3322', haze_far, .20), kind='broad', tsize=(0.58, 1.19))
     elif k == 'ruins':
         terrain(rng, pbr('burned_ground_01', 2.6, bump=.7, vary=.30), flat=3.2, amp=.5, crater=3, seed=2.)
-        brick = pbr('broken_brick_wall', 1.6, tint='B9B0AB', amt=1., bump=1.0, vary=.34, sat=.55, val=.8)
+        brick = pbr('broken_brick_wall', 1.3, tint='A08E80', amt=.85, bump=1.1, vary=.45, sat=.42, val=.6)
         for x, w, h in ((-5.0, 4.2, 3.4), (.2, 2.8, 2.5), (5.0, 4.4, 3.8)):
-            wl = box(x, 3.4, h * .5, w, .38, h, 'B79C86')
-            paint(wl, brick)
-            for i in range(int(w / .6)):   # lởm chởm đỉnh tường
-                hh = rng.uniform(.2, .75)
-                o = box(x - w / 2 + i * .6 + .3, 3.4, h + hh * .5 - .05, .6, .38, hh, 'B79C86')
-                paint(o, brick)
-                o.rotation_euler.y = rng.uniform(-.2, .2)
+            broken_wall(x + rng.uniform(-.6, .6), 3.4, 0., w, h + .5, rng.uniform(-.12, .12), brick, rng, .38)
+        conc = pbr('concrete_wall_008', 1.2, bump=.8)
         for i in range(42):
             x = rng.uniform(-9, 9)
             y = rng.uniform(.9, 6.5)
             if abs(x) < 3.2 and y < 1.8:
                 continue
-            s = rng.uniform(.25, .75)
-            o = box(x, y, s * .4, s * rng.uniform(1, 2), s * rng.uniform(.8, 1.4), s * .8, 'B79C86')
-            paint(o, brick if i % 2 else pbr('concrete_wall_008', 1.2, bump=.8))
-            o.rotation_euler = (rng.uniform(-.2, .2), rng.uniform(-.2, .2), rng.uniform(0, 3))
+            rubble(x, y, 0., rng.uniform(.2, .55), brick if i % 2 else conc, rng)
         for x, y, h in ((-7.2, 5.4, 3.9), (7.6, 4.8, 3.2)):
             trunk((x, y, 0), (x + .2, y, h), .17, .09, bark_dark, 8)
             for j in range(3):
@@ -1060,5 +1452,12 @@ def war_env(k, tod, rng):
     if modern and k in ('battlefield', 'trench', 'ruins') and flag_mat('a') and flag_mat('b'):   # mỗi phe cắm cờ nước mình sau chiến trường
         flag_pole(-6.9, 8.6, 4.2, 'a', ca, bark, 1.0)
         flag_pole(6.6, 9.6, 4.2, 'b', cb, bark, 1.0)
+    try:
+        compose_cover(k, rng, dict(bags=(bagA, bagB, bagC), metal=metal, bark_dark=bark_dark, bark=bark, leaf=leafA, planks=planks, logs=bark,
+                                   brick=pbr('broken_brick_wall', 1.3, tint='A08E80', amt=.85, bump=1.1, vary=.45, sat=.42, val=.6)),
+                      skip={'trench': ('trench', 'sandbags'), 'ruins': ('ruins',), 'jungle': ('forest',)}.get(k, ()))
+    except Exception as _e:
+        import traceback
+        print('COVER_FAIL', k, _e, traceback.format_exc().splitlines()[-3:], flush=True)
     fg_detail(rng)
     return True

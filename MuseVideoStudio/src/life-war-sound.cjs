@@ -7,6 +7,8 @@ const hash = s => { let h = 2166136261; for (const c of String(s)) h = Math.imul
 const rngOf = seed => { let s = seed >>> 0 || 1; return () => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296; };
 const rainy = w => /rain|drizzle|storm|downpour|monsoon|shower|wet/i.test(String(w || ''));
 const FIRE_PERIOD = 1.9, FIRE_SHOTS = [0, .2, .4];   // giống HumanActor.fire_clock trong life-human.py
+const FIRE_POSES = ['fire_rifle', 'kneel_fire', 'prone_fire', 'run_fire'];   // các tư thế bắn (FIRES trong life-blender.py)
+const STEP_POSES = ['run_rifle', 'run_fire', 'crouch_run', 'creep'];   // chạy, đi khom: có tiếng bước chân như đi bộ
 const SHELL_LEAD = .85;                              // tiếng hú trước khi nổ (giống voice «shell» trong maphist-sfx.cjs)
 
 const fireShiftOf = (timeline, id) => (hash(`${timeline.visualSeed}|${id}`) % 11) * .17;
@@ -33,14 +35,14 @@ function warCues(timeline) {
     for (const a of sc.actors || []) {
       const shift = a.fireShift ?? fireShiftOf(timeline, a.id), pan = ((hash(a.id) % 7) - 3) / 8;
       a.keys.forEach((k, j) => {
-        if (k.pose !== 'fire_rifle') return;
+        if (!FIRE_POSES.includes(k.pose)) return;
         const start = k.f * dur, end = (a.keys[j + 1]?.f ?? 1) * dur;
         for (let c = Math.floor((start + shift) / FIRE_PERIOD) - 1; c * FIRE_PERIOD - shift < end; c++)
           for (const s of FIRE_SHOTS) { const ts = c * FIRE_PERIOD - shift + s; if (ts >= start && ts < end) cues.push({ t: sc.t0 + ts, kind: 'rifle', pan, gain: .85 + .15 * ((c + Math.round(s * 5)) % 3 === 0 ? 1 : 0) }); }
       });
       // bước chân khi đi sang chỗ khác
       a.keys.forEach((k, j) => {
-        if (!j || !/^walk/.test(k.pose) || k.at === a.keys[j - 1].at) return;
+        if (!j || !(/^walk/.test(k.pose) || STEP_POSES.includes(k.pose)) || k.at === a.keys[j - 1].at) return;
         const start = k.f * dur, end = Math.min((a.keys[j + 1]?.f ?? 1) * dur, start + 3.5);
         for (let t = start; t < end - .3; t += 1.44) cues.push({ t: sc.t0 + t, kind: 'steps', gain: .42, pan });
       });
@@ -58,4 +60,4 @@ function warCues(timeline) {
 
 function warSound(timeline, rate = 24000) { return Sfx.synth(warCues(timeline), timeline.total, { rate }); }
 
-module.exports = { assignWarFx, warCues, warSound, fireShiftOf, rainy, FIRE_PERIOD, FIRE_SHOTS, SHELL_LEAD };
+module.exports = { assignWarFx, warCues, warSound, fireShiftOf, rainy, FIRE_PERIOD, FIRE_SHOTS, SHELL_LEAD, FIRE_POSES, STEP_POSES };
