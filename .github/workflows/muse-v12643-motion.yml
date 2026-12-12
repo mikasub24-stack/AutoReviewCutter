@@ -1,21 +1,6 @@
 name: Build Muse 1.26.43 Windows installer
 on:
-  workflow_dispatch:
-  push:
-    branches: [muse-v12643-story-fixes]
-    paths:
-      - 'MuseVideoStudio/tools/build-installer.cjs'
-      - 'MuseVideoStudio/tools/installer-shortcuts.nsh'
-      - 'MuseVideoStudio/src/**'
-      - 'MuseVideoStudio/assets/**'
-      - 'MuseVideoStudio/test/**'
-      - 'MuseVideoStudio/notes_*.txt'
-      - 'MuseVideoStudio/package.json'
-      - 'MuseVideoStudio/package-lock.json'
-      - 'MuseVideoStudio/tools/test-installer.ps1'
-      - 'MuseVideoStudio/tools/test-installer-ui.ps1'
-      - 'MuseVideoStudio/tools/humans/**'
-      - '.github/workflows/muse-v12643-motion.yml'
+  workflow_dispatch:   # chỉ build khi bấm chạy tay (người dùng muốn xem ảnh trước rồi mới build)
 permissions:
   contents: read
 jobs:
