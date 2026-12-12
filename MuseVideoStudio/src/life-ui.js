@@ -34,7 +34,11 @@
   function renderCount() {
     const c = config(), n = Plan.sceneCount(c.minutes);
     if (Plan.isFilm(c)) { $('lifeCount').textContent = `Phim ${c.minutes} phút · khoảng ${Plan.filmCount(c.minutes)} cảnh, mỗi cảnh có các góc quay riêng. Ít lời thoại, có đoạn chỉ nghe tiếng động theo cảnh.`; return; }
-    $('lifeCount').textContent = `Video khoảng ${c.minutes} phút = khoảng ${n} cảnh (mỗi cảnh ~${Plan.SCENE_SECONDS} giây lời đọc). Dựng trên máy bạn: khoảng ${Math.max(3, Math.round(c.minutes * 1.6))}–${Math.max(5, Math.round(c.minutes * 3.2))} phút (nhiều cửa sổ vẽ song song thì nhanh hơn).`;
+    // Truyện 3D: không đoán số phút (công thức cũ "32–64 phút" cho 20 phút là sai); ghi số khung Blender phải vẽ theo «Chất lượng vẽ».
+    // Khớp life-quality.cjs: chỉ truyện chiến tranh vẽ ít khung hơn rồi nội suy; truyện khác vẽ đủ 30 khung/giây.
+    const Q = { fast: { label: 'Nhanh', fps: 12, res: '720p' }, balanced: { label: 'Cân bằng', fps: 15, res: '720p' }, best: { label: 'Đẹp nhất', fps: 30, res: '1080p' } };
+    const q = category === 'war' ? (Q[quality()] || Q.balanced) : Q.best, frames = Math.ceil(c.minutes * 60 * q.fps);
+    $('lifeCount').textContent = `Video khoảng ${c.minutes} phút = khoảng ${n} cảnh (mỗi cảnh ~${Plan.SCENE_SECONDS} giây lời đọc). Blender phải vẽ khoảng ${frames.toLocaleString('vi-VN')} khung (${q.res}, ${q.fps} khung/giây${q.fps < 30 ? ', rồi nội suy lên 30' : ''}). Thời gian dựng tùy máy: app đo tốc độ sau vài chục khung đầu rồi mới báo giờ còn lại.`;
   }
   function renderGroups() {
     const box = $('lifeGroups');
@@ -45,7 +49,7 @@
     if ($('lifeMode').value === 'film2d') { $('lifeCreate').textContent = cur ? 'Làm phim 3D theo đề tài này' : 'Muse tự chọn và làm phim 3D'; return; }
     $('lifeCreate').textContent = cur ? 'Viết truyện này và làm video' : group ? `Muse chọn truyện «${group.label}» và làm video` : 'Muse tự chọn truyện và làm video';
   }
-  function pickGroup(id) { category = category === id ? '' : id; remember(); renderGroups(); renderMusic(); }
+  function pickGroup(id) { category = category === id ? '' : id; remember(); renderGroups(); renderMusic(); renderCount(); }
   function renderMusic() {
     $('lifeMusicName').textContent = music ? 'Nhạc nền: ' + base(music) : category === 'war' ? 'Chưa chọn file: truyện chiến tranh dùng nhạc căng thẳng có sẵn (tự soạn, không bản quyền). Kéo âm lượng về 0 để tắt.' : 'Không nhạc nền (chỉ có giọng đọc).';
     $('lifeMusicClear').hidden = !music;
@@ -398,9 +402,10 @@
   function render(s) {
     if (!s) return;
     lastState = s;
+    // Danh sách truyện (kể cả truyện dựng dở) vẽ trước tiên: lỗi ở phần giọng đọc / khoá gói không được làm danh sách trống khi mở app
+    try { renderRuns(s); } catch (e) { runsKey = ''; console.error(e); }
     renderLock(s); renderVoice(s); renderCount();
     $('lifeCreate').disabled = createBlocked(s);
-    renderRuns(s);
   }
 
   // ---- khởi tạo
@@ -452,7 +457,7 @@
   $('lifeTempo').oninput = () => { showTempo(); remember(); };
   $('lifeMusicVol').oninput = remember;
   $('lifeWorkers').onchange = remember;
-  $('lifeQuality').onchange = remember;
+  $('lifeQuality').onchange = () => { remember(); renderCount(); };
   for (const id of ['lifeSubFont', 'lifeSubSize', 'lifeSubPos']) $(id).oninput = () => { remember(); showSub(); };
   $('lifeSubFont').onchange = () => { remember(); showSub(); };
   $('lifeAuto').onchange = remember;
@@ -471,4 +476,6 @@
     } finally { listening = false; renderVoice(lastState); }
   };
   window.lifeUi = { render };
+  // Mở app: hỏi trạng thái ngay để danh sách truyện hiện liền, không đợi lần cập nhật đầu tiên từ tiến trình chính
+  refresh().catch(() => {});
 })();
