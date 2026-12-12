@@ -169,7 +169,9 @@ function createLifeService({ getSettings = () => ({}), voice = null, ensureAllow
       const silent = path.join(temp, 'hinh.mp4');
       Object.assign(state, { phase: 'render', done: 0, total: frames });
       say(`Đang vẽ khung hình 0/${frames}…`);
-      const started = Date.now();
+      // Tốc độ đo từ khung đầu tiên (không tính lúc mở Blender, nạp cảnh); vài chục khung đầu chỉ báo «đang đo tốc độ…» thay vì giờ còn lại sai
+      const SPEED_WARMUP = 30;
+      let firstAt = 0;
       let written = 0, windows = 0, restarts = 0, gpuText = '', blenderPids = [];
       const gpuMeter = GpuMeter.start({ pids: () => blenderPids, onSample: text => { gpuText = text; } });   // mức GPU hiện trên dòng tiến độ
       try { await run(t.ffmpeg, videoArgs({ out: silent, inFps: Q.fps, ...(timeline.era ? { vf: [Quality.finishFilter(Q), WAR_LOOK, subFilter].filter(Boolean).join(',') } : {}), ...(config.style === 'clear' ? { crf:15, preset:'medium' } : {}), ...(film ? {threads:2,inputThreads:1,filterThreads:1,preset:'veryfast',crf:17} : {}) }), {
@@ -182,15 +184,17 @@ function createLifeService({ getSettings = () => ({}), voice = null, ensureAllow
               if (signal.aborted) return { stop: true };
               await writeChunk(stdin, Buffer.from(buffer));
               written++;
+              if (written === 1) firstAt = Date.now();
               if (written % 15 === 0 || written === frames) {
-                const speed = written / Math.max(1, (Date.now() - started) / 1000), left = Math.max(0, Math.round((frames - written) / Math.max(speed, .1)));
+                const measured = written > SPEED_WARMUP, speed = measured ? (written - 1) / Math.max(.001, (Date.now() - firstAt) / 1000) : 0, left = Math.max(0, Math.round((frames - written) / Math.max(speed, .1)));
+                const rate = measured ? `${speed.toFixed(speed < 1 ? 2 : 1)} khung/giây` : 'đang đo tốc độ…';
                 const extra = { done: written };
                 try {
                   const file = path.join(temp, `xem-truoc-${Math.floor(written / 15) % 2}.jpg`);
                   await fs.writeFile(file, Buffer.from(buffer));
                   Object.assign(extra, { preview: file, previewAt: Date.now() });
                 } catch { /* không có xem trước thì thôi */ }
-                say(`Đang vẽ khung hình ${written}/${frames} · ${speed.toFixed(speed < 1 ? 2 : 1)} khung/giây${windows > 1 ? ` (${windows} cửa sổ vẽ song song${restarts ? `, đã tự mở lại ${restarts} lần` : ''})` : ''} · còn khoảng ${left >= 60 ? Math.round(left / 60) + ' phút' : left + ' giây'}${gpuText ? ` · ${gpuText}` : ''}`, extra);
+                say(`Đang vẽ khung hình ${written}/${frames} · ${rate}${windows > 1 ? ` (${windows} cửa sổ vẽ song song${restarts ? `, đã tự mở lại ${restarts} lần` : ''})` : ''}${measured ? ` · còn khoảng ${left >= 60 ? Math.round(left / 60) + ' phút' : left + ' giây'}` : ''}${gpuText ? ` · ${gpuText}` : ''}`, extra);
               }
               return { stop: false };
             }

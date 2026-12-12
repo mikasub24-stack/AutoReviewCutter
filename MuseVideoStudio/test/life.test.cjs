@@ -520,9 +520,15 @@ test('life-main: lifeMake tạo truyện, mời Muse viết rồi dựng; chặn
   await assert.rejects(f.handlers.lifeSaveScript({ runId, script: { scenes: [] } }), /chưa có cảnh/);
   await assert.rejects(f.handlers.lifeSaveScript({ runId: 'nope', script: got.script }), /Không thấy/);
   // dựng lại với tùy chọn mới
-  await f.handlers.lifeRender({ runId, tempo: 1.2, workers: 3, music: '', style: 'film' });
+  await f.handlers.lifeRender({ runId, tempo: 1.2, workers: 3, quality: 'fast', subtitle: { size: 1.3 }, music: '', style: 'film' });
   for (let i = 0; i < 100 && f.busy; i++) await new Promise(r => setTimeout(r, 20));
-  assert.equal(built[1].config.tempo, 1.2); assert.equal(built[1].config.workers, 0, 'Blender không nhận số cửa sổ Canvas cũ'); assert.equal(built[1].config.style, 'film', 'dựng lại đổi được kiểu vẽ');
+  assert.equal(built[1].config.tempo, 1.2); assert.equal(built[1].config.style, 'film', 'dựng lại đổi được kiểu vẽ');
+  assert.equal(built[1].config.workers, 3, 'số luồng vẽ chọn lại lúc bấm Dựng video có hiệu lực');
+  assert.equal(built[1].config.quality, 'fast', 'chất lượng vẽ chọn lại lúc bấm Dựng video có hiệu lực');
+  assert.equal(built[1].config.subtitle.size, 1.3, 'phụ đề chọn lại đi cùng lệnh dựng');
+  await f.handlers.lifeRender({ runId });
+  for (let i = 0; i < 100 && f.busy; i++) await new Promise(r => setTimeout(r, 20));
+  assert.equal(built[2].config.workers, 3, 'không gửi thì giữ giá trị đã lưu'); assert.equal(built[2].config.quality, 'fast');
   await assert.rejects(f.handlers.lifeRender({ runId, music: 'x.txt' }), /mp3/);
   // thiếu giọng / thiếu thư mục lưu
   const noVoice = createLifeFeature({ fs: fs.promises, path, getSettings: () => settings, getVoice: () => ({ status: () => ({ ready: { edge: false } }) }), notify() {}, save: async () => {}, atomic: async () => {}, freeStoryId: async () => 'x', trashSaved: async () => 0, dialog: {}, shell: {}, getMain: () => null, guard: async () => {}, writer, service });

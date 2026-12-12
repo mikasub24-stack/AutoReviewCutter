@@ -1056,22 +1056,45 @@ def _mini_mesh(pose, uni, era, side):
     return _cache(('mini', pose, uni, era, side), mk)
 
 
+# Hành vi lính ở nền (mô hình người thật nướng thành nhiều khung theo clip CMU):
+# mỗi người có nhịp, tốc độ, độ trễ phản xạ, mức giật mình riêng; vừa bắn vừa giật súng, cúi né khi pháo nổ gần,
+# lính xông lên chạy / chạy khom / vừa chạy vừa bắn, có lúc nằm rạp, trườn rồi đứng dậy chạy tiếp; lính nằm có lúc lăn sang bên, trườn lên.
+TROOP_CLIPS = {   # clip -> số khung nướng (chia đều trên clip)
+    'move': {'walk_rifle': 6},
+    'advance': {'run': 8, 'run_crouch': 8, 'run_shoot': 8, 'prone_down': 7, 'crawl_low': 6, 'prone_up': 8, 'prone_aim': 3, 'duck': 7},
+    'still': {'aim': 3, 'crouch_aim': 3, 'prone_aim': 3, 'duck': 7, 'throw': 8, 'roll_side': 8, 'crawl_low': 6},   # lính đứng / quỳ / nằm bắn dùng chung một bộ
+}
+CLIP_SPEED = {'run': 3.4, 'run_crouch': 2.2, 'run_shoot': 2.8, 'crawl_low': .38, 'walk_rifle': .8}   # tốc độ tự nhiên (m/giây) để chân không trượt
+
+
 class Troop:
-    """Một người lính ở nền. Dùng mô hình người thật đã nướng sẵn (đi bộ nhiều khung, nhắm bắn, quỳ); thiếu thì dùng hình khối thay thế.
+    """Một người lính ở nền. Dùng mô hình người thật đã nướng sẵn theo từng khung clip; thiếu thì dùng hình khối thay thế.
     fn(t) -> (vị trí, yaw) với yaw = 0 là nhìn về +Y."""
 
     def __init__(s, rng, era, side, fn, mode='walk', gait=1.9, fire=None, ph=0., speed=1.4):
         s.era, s.side, s.fn, s.mode, s.ph = era, side, fn, mode, ph
         s.fire = fire or []
-        need = ('walk',) if mode == 'walk' else ('aim', 'kneel')
-        bank = _crowd_bank(side, era, rng.randrange(2), need)
+        s.rng = random.Random(rng.random())
+        s.speed = speed
+        s.aiming = mode in ('aim', 'kneel', 'prone')
+        s.tempo = s.rng.uniform(.88, 1.12)          # nhịp riêng từng người
+        s.react = s.rng.uniform(.08, .35)           # phản xạ khi pháo nổ
+        s.nerve = s.rng.uniform(.4, 1.)             # mức giật mình
+        s.sway = (s.rng.uniform(.25, .6), s.rng.uniform(0, 6.28), s.rng.uniform(.015, .05))
+        s.plan = None
+        s.off = Vector((0, 0, 0))
+        group = 'move' if mode == 'walk' else 'advance' if mode == 'advance' else 'still'
+        s.group = group
+        bank = _crowd_bank(side, era, rng.randrange(2), group)
         s.bank = bank
         if bank:
-            if mode == 'prone':
+            if mode == 'prone' and 'prone_aim' not in bank:      # clips.json cũ: chưa có tư thế nằm
                 s.mode = 'kneel'
+            if s.mode == 'advance' and 'run' not in bank:
+                s.mode = 'walk'
             s.cps = max(.35, speed / 1.25)
             s.meshes = bank
-            first = bank['walk'][0] if mode == 'walk' else bank[s.mode if s.mode in ('aim', 'kneel') else 'aim']
+            first = next(iter(bank.values()))[0]
         else:
             uni = side_col(side, 0)
             s.gait = gait
@@ -1080,21 +1103,148 @@ class Troop:
         s.o = bpy.data.objects.new('Troop', first)
         S.collection.objects.link(s.o)
         s.o.visible_shadow = True
+        s.grenade = None
+        if s.bank and 'throw' in s.bank and era in ('ww2', 'vietnam') and s.rng.random() < .3:
+            s.grenade = s.rng.uniform(1.5, max(2., BAT.get('dur', 8.) - 3.))    # lúc bắt đầu ném lựu đạn
+            s._lob()
         _add(s)
 
+    # ----------------------------------------------------------------------------------------- kế hoạch hành động riêng
+    def _make_plan(s):
+        """Danh sách đoạn (t0, t1, clip, lặp?, tốc độ đi) cho cả cảnh, cùng các lần cúi né theo quả nổ gần."""
+        dur = BAT.get('dur', 8.) + 2.
+        r = s.rng
+        segs = []
+        t = 0.
+        if s.mode == 'advance':
+            while t < dur:
+                c = r.choice(('run', 'run_crouch', 'run_crouch', 'run_shoot'))
+                d = r.uniform(1.6, 4.)
+                segs.append((t, t + d, c, True))
+                t += d
+                if r.random() < .45:                     # nằm rạp, trườn một đoạn, đứng dậy chạy tiếp
+                    for c, d, loop in (('prone_down', 1.5, False), ('crawl_low', r.uniform(1.2, 3.), True), ('prone_aim', r.uniform(.6, 2.), True), ('prone_up', 2.3, False)):
+                        segs.append((t, t + d, c, loop))
+                        t += d
+        elif s.mode == 'prone':
+            while t < dur:
+                d = r.uniform(2.5, 7.)
+                segs.append((t, t + d, 'prone_aim', True))
+                t += d
+                if r.random() < .5:
+                    c = r.choice(('roll_side', 'crawl_low'))
+                    d = 1.15 * r.randint(1, 2) if c == 'roll_side' else r.uniform(1.5, 3.)
+                    segs.append((t, t + d, c, True))
+                    t += d
+        else:
+            idle = 'crouch_aim' if s.mode == 'kneel' else 'aim'
+            segs.append((0., dur, idle, True))
+            if s.grenade is not None:
+                segs = [(0., s.grenade, idle, True), (s.grenade, s.grenade + 2.7, 'throw', False), (s.grenade + 2.7, dur, idle, True)]
+        s.plan = segs
+        s.side_dir = r.choice((-1., 1.))
+        # cúi né: quả nổ trong tầm (khoảng cách theo cỡ nổ), chậm s.react giây, không khi đang nằm / đang ném
+        s.ducks = []
+        if 'duck' in s.meshes:
+            for b in BAT.get('booms') or ():
+                p0, _ = s.fn(b.t0)
+                d = math.hypot(b.pos.x - p0.x, b.pos.y - p0.y)
+                if d < 30. * b.size and r.random() < s.nerve:
+                    t0 = b.t0 + s.react
+                    c = s._seg(t0)
+                    if c and c[2] in ('aim', 'crouch_aim', 'run', 'run_crouch', 'run_shoot') and not any(abs(t0 - x) < 3. for x in s.ducks):
+                        s.ducks.append(t0)
+
+    def _lob(s):
+        """Lựu đạn bay khỏi tay ở 60% động tác ném, rơi cách 22-30 m phía trước rồi nổ nhỏ."""
+        tr = s.grenade + 2.7 * .60
+        p0, yaw = s.fn(tr)
+        d = _dirv(yaw)
+        a = Vector((p0.x + d.x * .3, p0.y + d.y * .3, p0.z + 1.9))
+        L = s.rng.uniform(22., 30.)
+        b = Vector((p0.x + d.x * L, p0.y + d.y * L, _gz(p0.x + d.x * L, p0.y + d.y * L)))
+        fl = s.rng.uniform(1.4, 1.8)
+        Lob(s.rng, tuple(a), tuple(b), tr, fl, apex=6., fire=False, r=.05)
+        Boom(s.rng, 'small', tuple(b), tr + fl + .4, .8)
+
+    def _seg(s, t):
+        for g in s.plan:
+            if g[0] <= t < g[1]:
+                return g
+        return s.plan[-1]
+
+    def _travel(s, t):
+        """Quãng thời gian «đi» đã dùng (hàm vị trí fn tính theo thời gian này): chạy nhanh đi xa hơn, nằm thì đứng yên."""
+        if s.mode != 'advance':
+            return t
+        acc = 0.
+        for t0, t1, c, _ in s.plan:
+            if t0 >= t:
+                break
+            k = CLIP_SPEED.get(c, 0.) / max(.3, s.speed)
+            acc += (min(t, t1) - t0) * k
+        return acc
+
     def update(s, t):
+        if not s.bank:
+            return s._update_mini(t)
+        if s.plan is None:
+            s._make_plan()
+        p, yaw = s.fn(s._travel(t))
+        g = s._seg(t)
+        clip, loop = g[2], g[3]
+        local = t - g[0]
+        duck = next((x for x in s.ducks if 0 <= t - x < 2.6), None)
+        if duck is not None and clip not in ('prone_down', 'crawl_low', 'prone_aim', 'prone_up', 'roll_side', 'throw'):
+            clip, loop, local = 'duck', False, t - duck
+        frames = s.meshes.get(clip) or next(iter(s.meshes.values()))
+        n = clip_len(clip)
+        if clip == 'walk_rifle':
+            u = ((t * s.cps) + s.ph) % 1.
+        elif loop:
+            rate = 30. * s.tempo * (.35 if clip in ('aim', 'crouch_aim', 'prone_aim') else 1.)
+            if clip in CLIP_SPEED and s.mode == 'advance':
+                rate = 30. * s.tempo
+            u = ((local * rate) / n + s.ph) % 1.
+        else:
+            rate = {'prone_down': 38., 'prone_up': 37., 'duck': 35., 'throw': 30.}.get(clip, 30.)
+            u = min(.999, local * rate / n)
+        if clip == 'roll_side' and s.side_dir < 0:      # clip lăn sang trái nhân vật; lăn sang phải thì chạy ngược
+            u = 1. - u
+        s.o.data = frames[int(u * len(frames)) % len(frames)]
+        s.aiming = clip in ('aim', 'crouch_aim', 'prone_aim', 'run_shoot')
+        # lăn / trườn sang bên của lính nằm: dời chỗ theo thời gian đã lăn
+        if s.mode == 'prone':
+            side = Vector((-math.cos(yaw), -math.sin(yaw), 0.)) * s.side_dir     # bên trái nhân vật (mesh quay yaw + pi)
+            fwd = _dirv(yaw)
+            off = Vector((0, 0, 0))
+            for t0, t1, c, _ in s.plan:
+                if t0 >= t:
+                    break
+                dt_ = min(t, t1) - t0
+                if c == 'roll_side':
+                    off += side * dt_ * .95
+                elif c == 'crawl_low':
+                    off += fwd * dt_ * .32
+            p = p + off
+        # giật súng khi bắn, thân lắc nhẹ riêng từng người
+        kick = 0.
+        if s.aiming and s.fire:
+            for a_, b_ in s.fire:
+                if a_ <= t < b_:
+                    kick = math.exp(-((t - a_) * 9. * s.tempo % 1.) / .12)
+                    break
+        f, ph, amp = s.sway
+        yw = yaw + amp * math.sin(t * f + ph)
+        d = _dirv(yw)
+        s.o.location = (p[0] - d.x * .045 * kick, p[1] - d.y * .045 * kick, p[2])
+        s.o.rotation_euler = (0, 0, yw + math.pi)
+
+    def _update_mini(s, t):
         p, yaw = s.fn(t)
         s.o.location = p
-        if s.bank:
-            s.o.rotation_euler = (0, 0, yaw + math.pi)
-            if s.mode == 'walk':
-                n = len(s.meshes['walk'])
-                s.o.data = s.meshes['walk'][int(((t * s.cps) + s.ph) * n) % n]
-            else:
-                s.o.data = s.meshes['kneel' if s.mode == 'kneel' else 'aim']
-            return
         s.o.rotation_euler = (0, 0, yaw)
-        if s.mode == 'walk':
+        if s.mode in ('walk', 'advance'):
             ph = math.sin((t * s.gait + s.ph) * 3.1416)
             s.o.data = s.meshes['walkA' if ph > 0 else 'walkB']
             s.o.location = (p[0], p[1], p[2] + .035 * abs(ph))
@@ -1110,7 +1260,7 @@ def _gunflash(troop, rng, times, rate=9.):
 
     class _G:
         def update(g, t):
-            on = any(a <= t < b for a, b in times) and math.sin((t * rate + tag) * 6.2832) > .25
+            on = any(a <= t < b for a, b in times) and math.sin((t * rate + tag) * 6.2832) > .25 and getattr(troop, 'aiming', True)
             if on:
                 p = troop.o.location
                 y = troop.o.rotation_euler.z
@@ -1936,7 +2086,7 @@ def sc_fight(rng, era, tod, fight, var):
         x = rng.uniform(-18, 18)
         y = yF + rng.uniform(1, 8)
         v = rng.uniform(1.6, 2.6)
-        Troop(rng, era, 'a', (lambda t, x=x, y=y, v=v: (Vector((x + .2 * math.sin(t), y + v * t, _gz(x, y + v * t))), 0.)), mode='walk', ph=rng.uniform(0, 1), speed=v)
+        Troop(rng, era, 'a', (lambda t, x=x, y=y, v=v: (Vector((x + .2 * math.sin(t), y + v * t, _gz(x, y + v * t))), 0.)), mode='advance' if globals().get('HAVE_CMU') else 'walk', ph=rng.uniform(0, 1), speed=v)
     if modern:
         shots = []
         for si in (0, 1):
@@ -2457,7 +2607,7 @@ def _intensity(sc):
     fx = sc.get('fx') or ''
     poses = [k.get('pose', '') for a in sc.get('actors', []) for k in a.get('keys', [])]
     f = {'gunfire': .95, 'shelling': 1.0, 'smoke': .6}.get(fx, 0.)
-    if any(p in ('fire_rifle', 'aim_rifle') for p in poses):
+    if any(p in FIRES or p in AIMS or p in ('throw_grenade', 'hit_dirt', 'crawl', 'run_fire') for p in poses):
         f = max(f, .85)
     return f if f > 0 else .3
 
@@ -2556,7 +2706,6 @@ def battle_roll(gt):
 
 # ================================================================================================ LÍNH THẬT Ở NỀN: nướng (bake) từ mô hình người thật rồi dùng lại
 _CROWD = {}
-WALK_PHASES = (0, 5, 10, 16, 21, 26)       # các khung của clip đi bộ (31 khung / một chu kỳ)
 
 
 def _bake_actor(actor, keep_ratio=.07):
@@ -2636,42 +2785,42 @@ def _remove_actor(actor):
             pass
 
 
-def _crowd_bank(side, era, vi, need=('walk', 'aim', 'kneel')):
-    """Nướng một người lính của phe side ở các tư thế cần dùng. Trả về dict hoặc None (khi thiếu mô hình người thật)."""
-    key = (side, era, vi, need)
+def _crowd_bank(side, era, vi, group='still'):
+    """Nướng một người lính của phe side theo các clip của nhóm (TROOP_CLIPS): {clip: [mesh khung 1, khung 2, ...]}.
+    Trả về None khi thiếu mô hình người thật. Clip không có trong clips.json (bản cũ) thì bỏ qua."""
+    key = (side, era, vi, group)
     if key in _CROWD:
         return _CROWD[key]
     bank = None
     if globals().get('HUM_OK') and 'HumanActor' in globals():
         try:
+            import time as _time
+            t_0 = _time.time()
             skin = ('pale', 'tan', 'fair', 'olive', 'brown', 'deep')[(vi * 3 + (1 if side == 'b' else 0)) % 6]
-            role = 'soldier'
-            data = {'id': 'crowd%s%d' % (side, vi), 'role': role, 'side': side, 'skin': skin, 'facial': '',
-                    'keys': [{'f': 0, 'at': 'p0', 'pose': 'hold_rifle', 'face': 'neutral', 'look': ''}, {'f': .01, 'at': 'p1', 'pose': 'walk_rifle', 'face': 'neutral', 'look': ''}]}
+            data = {'id': 'crowd%s%d' % (side, vi), 'role': 'soldier', 'side': side, 'skin': skin, 'facial': '',
+                    'keys': [{'f': 0, 'at': 'p0', 'pose': 'hold_rifle', 'face': 'neutral', 'look': ''}]}
             a = HumanActor(data, stable(T['visualSeed'], 'crowd', side, vi, era))
-            slots = {'p0': (0., 0., False), 'p1': (0., 2.7, False)}
-            sc = {'t0': 0., 'captions': []}
+            have = hclips()[0]['clips']
             bank = {}
-
-            def pose_to(pose, local, p):
-                a.keys = [{'f': 0, 'at': 'p0', 'pose': 'hold_rifle', 'face': 'neutral', 'look': ''}, {'f': .01, 'at': 'p1', 'pose': pose, 'face': 'neutral', 'look': ''}]
-                a.key_i = -1
-                a.applied = None
-                a.update(local, p, 3.4, slots, {}, None, sc)
-            if 'walk' in need:
-                bank['walk'] = []
-                for ph in WALK_PHASES:
-                    pose_to('walk_rifle', ph * 1.6 / 31., .02)
-                    bank['walk'].append(_bake_actor(a))
-            if 'aim' in need:
-                pose_to('aim_rifle', .3, .02)
-                bank['aim'] = _bake_actor(a)
-            if 'kneel' in need:
-                pose_to('kneel', .3, .02)
-                bank['kneel'] = _bake_actor(a)
+            for clip, m in TROOP_CLIPS.get(group, TROOP_CLIPS['still']).items():
+                if clip not in have:
+                    continue
+                c = have[clip]
+                n = c['n']
+                loop = c.get('loop', True)
+                frames = []
+                for k in range(m):
+                    fr = (k + .5) * n / m if loop else k * (n - 1) / max(1, m - 1)
+                    a.pose_frame(clip, fr)
+                    frames.append(_bake_actor(a))
+                if any(x is None for x in frames):
+                    bank = None
+                    break
+                bank[clip] = frames
             _remove_actor(a)
-            if any(v is None or (isinstance(v, list) and any(x is None for x in v)) for v in bank.values()):
+            if bank is not None and not bank:
                 bank = None
+            print('CROWD_BAKE', side, vi, group, sum(len(v) for v in (bank or {}).values()), 'khung', round(_time.time() - t_0, 1), 's', flush=True)
         except Exception as _e:
             import traceback
             print('CROWD_FAIL', _e, traceback.format_exc().splitlines()[-3:], flush=True)

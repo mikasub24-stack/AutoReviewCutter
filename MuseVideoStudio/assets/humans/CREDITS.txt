@@ -1,0 +1,13 @@
+Chuyển động trong clips.json
+
+Các clip run, run_shoot, run_crouch, creep, prone_idle, prone_aim, prone_up, prone_down, duck, throw,
+crawl_low, crawl_high, roll_side được chuyển từ CMU Graphics Lab Motion Capture Database
+(bản BVH của B. Hahne, cgspeed.com) sang khung xương Mixamo bằng tools/humans/bvh_to_clips.py.
+Các bản ghi dùng: 09_01 (chạy), 77_10 (chạy khom), 77_14 (đi khom), 77_16 (nằm xuống, đứng dậy),
+77_09 (cúi né), 143_22 (ném, lật sang tay phải). Trườn, bò bằng tay và gối, lăn ngang được dựng thêm
+từ tư thế nằm / bò của 77_16. Tay cầm súng ghép từ các clip súng có sẵn.
+
+Điều khoản của CMU: "This data is free for use in research and commercial projects worldwide."
+Ghi công theo yêu cầu của CMU:
+The data used in this project was obtained from mocap.cs.cmu.edu.
+The database was created with funding from NSF EIA-0196217.

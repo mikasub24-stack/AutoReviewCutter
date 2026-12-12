@@ -1,0 +1,135 @@
+{
+ "run": {
+  "src": "009/09_01.bvh",
+  "from": 24,
+  "to": 148,
+  "loop": true,
+  "yaw": "track",
+  "autoloop": [
+   14,
+   30
+  ],
+  "note": "CMU 09_01 run",
+  "arms": {
+   "clip": "rifle_idle",
+   "mode": "chest"
+  }
+ },
+ "run_crouch": {
+  "src": "077/77_10.bvh",
+  "from": 120,
+  "to": 520,
+  "loop": true,
+  "yaw": "track",
+  "autoloop": [
+   18,
+   40
+  ],
+  "note": "CMU 77_10 careful run",
+  "arms": {
+   "clip": "walk_crouch",
+   "mode": "chest"
+  }
+ },
+ "creep": {
+  "src": "077/77_14.bvh",
+  "from": 120,
+  "to": 700,
+  "loop": true,
+  "yaw": "track",
+  "autoloop": [
+   24,
+   70
+  ],
+  "note": "CMU 77_14 careful creeping",
+  "arms": {
+   "clip": "walk_crouch",
+   "mode": "chest"
+  }
+ },
+ "prone_idle": {
+  "src": "077/77_16.bvh",
+  "from": 40,
+  "to": 130,
+  "loop": true,
+  "note": "CMU 77_16 laying down"
+ },
+ "prone_up": {
+  "src": "077/77_16.bvh",
+  "from": 130,
+  "to": 470,
+  "loop": false,
+  "note": "CMU 77_16 getting up",
+  "arms": {
+   "clip": "rifle_idle",
+   "mode": "chest"
+  }
+ },
+ "prone_down": {
+  "src": "077/77_16.bvh",
+  "from": 130,
+  "to": 470,
+  "loop": false,
+  "step": 6,
+  "reverse": true,
+  "note": "CMU 77_16 getting up, played backwards and faster",
+  "arms": {
+   "clip": "rifle_idle",
+   "mode": "chest"
+  }
+ },
+ "duck": {
+  "src": "077/77_09.bvh",
+  "from": 150,
+  "to": 540,
+  "loop": false,
+  "note": "CMU 77_09 duck to avoid flying object",
+  "arms": {
+   "clip": "rifle_idle",
+   "mode": "chest"
+  }
+ },
+ "throw": {
+  "src": "143/143_22.bvh",
+  "from": 380,
+  "to": 700,
+  "loop": false,
+  "note": "CMU 143_22 throw football (grenade throw) , mirrored to the right hand",
+  "mirror": true
+ },
+ "run_shoot": {
+  "base": "run",
+  "arms": {
+   "clip": "aim",
+   "mode": "chest",
+   "head": 0.6
+  },
+  "note": "run with aimed rifle arms"
+ },
+ "prone_aim": {
+  "base": "prone_idle",
+  "arms": {
+   "clip": "aim",
+   "mode": "world",
+   "head": 0.5
+  },
+  "note": "prone with rifle aimed forward"
+ },
+ "crawl_low": {
+  "synth": "crawl_low",
+  "note": "belly crawl built from prone_aim"
+ },
+ "crawl_high": {
+  "synth": "crawl_high",
+  "note": "hands-and-knees crawl built from prone_up",
+  "frame": 39
+ },
+ "roll_side": {
+  "synth": "roll_side",
+  "arms": {
+   "clip": "rifle_idle",
+   "mode": "chest"
+  },
+  "note": "side log roll built from prone_idle, rifle held to the chest"
+ }
+}

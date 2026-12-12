@@ -784,12 +784,19 @@ SKINS=['C58D68','D7A47F','EAB796','A66D54','E4BD9C','AB7756']
 CLOTH=['527F86','A25757','628569','87729D','BD8658','567CA1','935C70']
 HAIR=['594538','332E32','674738','A17152','47382E']
 
-HOLD_KEYS=[('phone','phone'),('sip','cup'),('cup','cup'),('photo','photo'),('menu','menu'),('bag','bag'),('cane','cane'),('hold_up','photo'),('rifle','rifle'),('spear','spear'),('flag','flag'),('letter','letter')]
+HOLD_KEYS=[('run_','rifle'),('crouch_run','rifle'),('crawl','rifle'),('prone','rifle'),('creep','rifle'),('roll','rifle'),('kneel_fire','rifle'),('grenade','rifle'),('hit_dirt','rifle'),('duck','rifle'),('get_up','rifle'),('phone','phone'),('sip','cup'),('cup','cup'),('photo','photo'),('menu','menu'),('bag','bag'),('cane','cane'),('hold_up','photo'),('rifle','rifle'),('spear','spear'),('flag','flag'),('letter','letter')]
 def hold_of(pose):
     return next((which for key,which in HOLD_KEYS if key in pose),'')
 def mix(a,b,t):
     return tuple(x+(y-x)*t for x,y in zip(a,b))
-AIMS=('aim_rifle','fire_rifle')
+AIMS=('aim_rifle','fire_rifle','kneel_fire','prone_fire')
+FIRES=('fire_rifle','kneel_fire','prone_fire','run_fire')   # các tư thế có lửa nòng và tiếng súng (khớp life-war-sound.cjs)
+# tư thế di chuyển giữa hai chỗ và tốc độ (m/giây): đi bộ, chạy, chạy khom, đi khom thận trọng, trườn, bò, lăn
+MOVE_SPEED={'run_rifle':3.2,'run_fire':2.6,'crouch_run':2.1,'creep':.85,'crawl':.38,'crawl_high':.62,'roll':.95}
+def is_move(pose):
+    return pose.startswith('walk') or pose in MOVE_SPEED
+def move_speed(pose):
+    return MOVE_SPEED.get(pose,.8)
 def aim_dir(me,side,px,py,other):
     base=1 if side!='b' else -1   # huong ban: phe a sang phai, phe b sang trai; neu co nguoi nam tren duong ban thi doi huong, ca hai ben deu vuong thi xeo ve phia may quay de nong khong xuyen qua nguoi khac
     for d in (base,-base):
@@ -935,9 +942,9 @@ class Actor:
         i=max(j for j,k in enumerate(keys) if j==0 or k['f']<=p)
         k=keys[i]; prior=keys[max(0,i-1)]
         xy=slots[k['at']][:2]; orig=slots[prior['at']][:2]
-        pose=k['pose']; duration=min(3.4,max(.35,math.dist(xy,orig)/.8))
+        pose=k['pose']; duration=min(3.4 if pose.startswith('walk') else 6.,max(.35,math.dist(xy,orig)/move_speed(pose)))
         elapsed=max(0.,(p-k['f'])*dur)
-        moving=pose.startswith('walk') and i>0 and xy!=orig and elapsed<duration
+        moving=is_move(pose) and i>0 and xy!=orig and elapsed<duration
         if moving:
             u=elapsed/duration;u=u*u*(3-2*u)
             px,py=[a+(b-a)*u for a,b in zip(orig,xy)]
@@ -997,7 +1004,7 @@ class Actor:
         if hold not in self.props:hold=''
         grip=None
         pulse=math.sin(min(1.,elapsed/1.8)*math.pi) if 'sip' in pose else 0.
-        kick,flash_on,ages=self.fire_clock(local) if pose=='fire_rifle' else (0.,False,[])
+        kick,flash_on,ages=self.fire_clock(local) if pose in FIRES else (0.,False,[])
         def arm_pose(pose,hold,sit,gait,bend,pulse,j,s):
             grip=None
             shoulder=(s*.18,0,1.33)
@@ -1071,11 +1078,11 @@ class Actor:
             if name=='rifle':obj.rotation_euler=(R(90),R(180),0) if pose in AIMS else (0,0,0)
         if self.flash:
             f1,f2,lamp,puffs=self.flash
-            on=pose=='fire_rifle' and flash_on
+            on=pose in FIRES and flash_on
             f1.hide_render=f2.hide_render=not on
             lamp.data.energy=260. if on else 0.
             for n,o in enumerate(puffs):
-                a=ages[-1-n] if pose=='fire_rifle' and n<len(ages) else None
+                a=ages[-1-n] if pose in FIRES and n<len(ages) else None
                 if a is None:o.hide_render=True;continue
                 r=(.03+.17*a)*(1. if a<.7 else max(0.,(1.-a)/.3))
                 o.hide_render=r<.01;o.scale=(r,r,r);o.location=(0,.05*a,.46+.75*a)
