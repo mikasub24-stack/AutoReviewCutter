@@ -492,7 +492,15 @@ def env_sky(tod, overcast=False, haze=None, azimuth_deg=None, strength=None):
     sdir = Vector(info.get('sun_dir', (0, 1, .5)))
     phi_s = math.atan2(sdir.y, sdir.x)
     # hướng mặt trời trong cảnh: đứng sau-trái máy quay (sáng mặt người), chiều tối thì chếch sau lưng người để có viền sáng
-    az = {'morning': -125, 'day': -128, 'evening': 58, 'night': -122}[tod] + rs.uniform(-24., 24.) if azimuth_deg is None else azimuth_deg
+    # ánh nắng xiên từ bên hông (hơi chếch sau) như ảnh phim: có khối, có bóng đổ dài; nắng rọi thẳng từ sau máy quay làm hình phẳng như game
+    if azimuth_deg is not None:
+        az = azimuth_deg
+    elif tod in ('morning', 'day'):
+        az = 180. + rs.uniform(10., 42.) * (1 if tod == 'day' else .8)      # từ bên trái, hơi chếch sau máy quay
+        if rs.random() < .5:
+            az = 180. - az                                                    # hoặc từ bên phải
+    else:
+        az = {'evening': 58., 'night': -122.}[tod] + rs.uniform(-24., 24.)
     phi_t = math.radians(az)
     mp.inputs['Rotation'].default_value = (0, 0, phi_s - phi_t)
     try:        # mây trôi: bầu trời quay rất chậm quanh trục đứng trong suốt cảnh (vài độ mỗi chục giây)
@@ -526,8 +534,18 @@ def env_sky(tod, overcast=False, haze=None, azimuth_deg=None, strength=None):
         st = .62 if wsp != 'storm' else .44
     st *= rs.uniform(.88, 1.1)
     bg.inputs['Strength'].default_value = st
+    try:        # trời nhìn thẳng (tia từ máy quay) tối hơn một chút so với ánh trời chiếu sáng cảnh: trời giữ màu xanh, mây có khối, không trắng xoá khi ngược nắng
+        lp = nt.nodes.new('ShaderNodeLightPath')
+        mx2 = nt.nodes.new('ShaderNodeMath')
+        mx2.operation = 'MULTIPLY_ADD'
+        mx2.inputs[1].default_value = -st * (.42 if not overcast else .25)
+        mx2.inputs[2].default_value = st
+        nt.links.new(lp.outputs['Is Camera Ray'], mx2.inputs[0])
+        nt.links.new(mx2.outputs[0], bg.inputs['Strength'])
+    except Exception as _e:
+        print('SKY_CAM_SKIP', _e, flush=True)
     # đèn nắng (trời đã có mặt trời nhưng cần bóng đổ sắc nét)
-    elev = {'morning': 20., 'day': 46., 'evening': 7., 'night': 38.}[tod]
+    elev = {'morning': 18., 'day': 34., 'evening': 7., 'night': 38.}[tod]
     dirv = Vector((math.cos(phi_t) * math.cos(math.radians(elev)), math.sin(phi_t) * math.cos(math.radians(elev)), math.sin(math.radians(elev))))
     col = {'morning': (1, .84, .66), 'day': (1, .95, .86), 'evening': (1, .62, .36), 'night': (.55, .66, 1)}[tod]
     pw = {'morning': 2.3, 'day': 4.2, 'evening': 3.4, 'night': .55}[tod]
@@ -1361,7 +1379,7 @@ def war_env(k, tod, rng):
         ridge(50, 20, rng, haze_mat('3A5E33', haze_far, 0.28), seed=13., trees=haze_mat('1D3322', haze_far, .20), kind='broad', tsize=(0.58, 1.19))
     elif k == 'ruins':
         terrain(rng, pbr('burned_ground_01', 2.6, bump=.7, vary=.30), flat=3.2, amp=.5, crater=3, seed=2.)
-        brick = pbr('broken_brick_wall', 1.6, tint='B9B0AB', amt=1., bump=1.0, vary=.34, sat=.55, val=.8)
+        brick = pbr('broken_brick_wall', 1.3, tint='A08E80', amt=.85, bump=1.1, vary=.45, sat=.42, val=.6)
         for x, w, h in ((-5.0, 4.2, 3.4), (.2, 2.8, 2.5), (5.0, 4.4, 3.8)):
             broken_wall(x + rng.uniform(-.6, .6), 3.4, 0., w, h + .5, rng.uniform(-.12, .12), brick, rng, .38)
         conc = pbr('concrete_wall_008', 1.2, bump=.8)
@@ -1436,7 +1454,7 @@ def war_env(k, tod, rng):
         flag_pole(6.6, 9.6, 4.2, 'b', cb, bark, 1.0)
     try:
         compose_cover(k, rng, dict(bags=(bagA, bagB, bagC), metal=metal, bark_dark=bark_dark, bark=bark, leaf=leafA, planks=planks, logs=bark,
-                                   brick=pbr('broken_brick_wall', 1.6, tint='B9B0AB', amt=1., bump=1.0, vary=.34, sat=.55, val=.8)),
+                                   brick=pbr('broken_brick_wall', 1.3, tint='A08E80', amt=.85, bump=1.1, vary=.45, sat=.42, val=.6)),
                       skip={'trench': ('trench', 'sandbags'), 'ruins': ('ruins',), 'jungle': ('forest',)}.get(k, ()))
     except Exception as _e:
         import traceback

@@ -1636,7 +1636,7 @@ def build_beach(tod, rng, era, var):
                 for j in range(rng.randint(4, 7)):
                     place(rng.choice(('rock_07', 'rock_09')), sx * rng.uniform(26, 44), rng.uniform(2, 20), -.4, rng.uniform(0, 6.28), rng.uniform(4, 9))
             for i in range(rng.randint(3, 5)):          # tàu lớn ngoài khơi
-                vehicle(rng.choice(('destroyer', 'destroyer', 'landing_craft')), rng.uniform(-70, 70), shore_y + rng.uniform(40, 90), 1.5708 + rng.uniform(-.2, .2), z=-.3, rng=rng, nation=nat)
+                vehicle(rng.choice(('destroyer', 'destroyer', 'landing_craft')), rng.uniform(-90, 90), shore_y + rng.uniform(110, 190), 1.5708 + rng.uniform(-.2, .2), z=-.3, rng=rng, nation=nat)
         smoke_col(rng.uniform(-30, 30), shore_y + rng.uniform(30, 60), rng, 10, 1.8)
     else:
         for i in range(rng.randint(2, 3)):
@@ -2541,13 +2541,21 @@ def war_env(k, tod, rng):
     var = (ENV_VISIT + rng.randrange(9)) % 3
     if k in ('sky', 'airfield') and not modern:
         k = 'fortress' if k == 'sky' else 'warcamp'                     # không có máy bay trước thế kỷ 20
-    if k == 'snow':
+    wtxt = str(T.get('weather', '') or '').lower()
+    tropic = k in ('jungle',) or era == 'vietnam' or any(w in wtxt for w in ('tropic', 'jungle', 'monsoon', 'pacific', 'nhiệt đới', 'gió mùa'))
+    if k == 'snow' or any(w in wtxt for w in ('winter', 'snow', 'mùa đông', 'tuyết')) and not tropic:
         TREE_SEASON[0] = 'winter'
-    elif era == 'vietnam':
-        TREE_SEASON[0] = rng.choice((None, 'lush', 'lush', 'dry'))
+    elif tropic:                                   # rừng nhiệt đới không có lá thu vàng đỏ
+        TREE_SEASON[0] = rng.choice((None, 'lush', 'lush', 'dry' if 'dry' in wtxt or 'khô' in wtxt else 'lush'))
+    elif any(w in wtxt for w in ('autumn', 'fall', 'mùa thu')):
+        TREE_SEASON[0] = rng.choice(('autumn_y', 'autumn_o', 'autumn_r', 'autumn_y'))
+    elif any(w in wtxt for w in ('spring', 'mùa xuân')):
+        TREE_SEASON[0] = rng.choice(('spring', None))
+    elif any(w in wtxt for w in ('summer', 'mùa hè', 'heat')):
+        TREE_SEASON[0] = rng.choice((None, 'lush', 'dry'))
     else:
         TREE_SEASON[0] = rng.choices((None, 'spring', 'autumn_y', 'autumn_o', 'autumn_r', 'dry'), weights=(5, 2, 2, 2, 1.5, 1))[0]
-    if k == 'jungle' and era == 'vietnam':
+    if k == 'jungle' and era in ('vietnam', 'ww2'):   # rừng rậm nhiệt đới (Thái Bình Dương, Đông Nam Á): cọ, tre, dây leo, không phải rừng ôn đới
         return build_jungle_vn(tod, rng, era, var)
     if k in NEW_PLACES:
         return NEW_PLACES[k](tod, rng, era, var)

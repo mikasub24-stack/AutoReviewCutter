@@ -181,7 +181,7 @@ function createLifeService({ getSettings = () => ({}), voice = null, ensureAllow
         ...(subFilter ? { cwd: temp } : {}),
         feed: async (stdin, inputSignal) => {
           await renderFrames({
-            timeline, dir: temp, fps: Q.fps, width: Q.w, height: Q.h, samples: Q.samples, signal: inputSignal, workers: config.workers, onInfo: info => { if (info && info.pids) { blenderPids = info.pids; return; } windows = Number(info && info.workers) || 0; restarts = Number(info && info.restarts) || 0; if (restarts) say(`Một cửa sổ vẽ bị treo, đã mở lại với ${windows} cửa sổ (lần ${restarts})…`); },
+            timeline, dir: temp, fps: Q.fps, width: Q.w, height: Q.h, samples: Q.samples, ...(Q.engine ? { engine: Q.engine } : {}), signal: inputSignal, workers: config.workers, onInfo: info => { if (info && info.pids) { blenderPids = info.pids; return; } windows = Number(info && info.workers) || 0; restarts = Number(info && info.restarts) || 0; if (restarts) say(`Một cửa sổ vẽ bị treo, đã mở lại với ${windows} cửa sổ (lần ${restarts})…`); },
             onFrame: async buffer => {
               if (signal.aborted) return { stop: true };
               await writeChunk(stdin, Buffer.from(buffer));

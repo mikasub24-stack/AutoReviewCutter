@@ -3438,6 +3438,13 @@ def _span_mesh(kind, L, W, th, rng):
             _beam(steel, pts_b[-1], pts_t[-1], .26)
             for i in range(len(pts_t) - 1):
                 _beam(steel, pts_t[i], pts_t[i + 1], .26, .3)                  # biên trên
+            so = .2 if sx > 0 else -.2
+            for pt in pts_b + pts_t:                                             # bản mã ở mỗi nút giàn (chỗ tán đinh)
+                g_ = bmesh.ops.create_cube(steel, size=1.)
+                bmesh.ops.transform(steel, matrix=Matrix.Translation((pt.x + so, pt.y, pt.z)) @ Matrix.Diagonal((.05, .75, .7, 1.)), verts=g_['verts'])
+                for k in range(6):                                               # đầu đinh tán
+                    r_ = bmesh.ops.create_cube(steel, size=1.)
+                    bmesh.ops.transform(steel, matrix=Matrix.Translation((pt.x + so * 1.18, pt.y - .25 + (k % 3) * .25, pt.z - .18 + (k // 3) * .36)) @ Matrix.Diagonal((.04, .06, .06, 1.)), verts=r_['verts'])
             for i, pt in enumerate(pts_t):
                 _beam(steel, pts_b[i + 1], pt, .16)                              # thanh đứng
                 if i < len(pts_t) - 1:

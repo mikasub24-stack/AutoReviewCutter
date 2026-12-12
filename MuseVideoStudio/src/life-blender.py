@@ -1134,6 +1134,34 @@ def wrap(t,w=52):
         rows[-1]+= (' ' if rows[-1] else '')+word
     return '\n'.join(rows)
 
+def cycles_setup(s):
+    """Cycles (chế độ Ảnh thật): dùng card đồ họa nếu có (OptiX > CUDA > HIP > oneAPI > Metal), khử nhiễu OIDN, lấy mẫu thích ứng,
+    giữ dữ liệu cảnh giữa các khung (không dựng lại BVH mỗi khung)."""
+    c=s.cycles;c.samples=max(16,min(256,int(T.get('samples') or 48)));c.use_adaptive_sampling=True;c.adaptive_threshold=.02
+    c.use_denoising=True
+    try:c.denoiser='OPENIMAGEDENOISE'
+    except Exception:pass
+    try:c.denoising_use_gpu=True
+    except Exception:pass
+    c.max_bounces=6;c.diffuse_bounces=3;c.glossy_bounces=3;c.transmission_bounces=6;c.transparent_max_bounces=160;c.volume_bounces=1
+    c.caustics_reflective=False;c.caustics_refractive=False;c.blur_glossy=1.
+    try:c.volume_step_rate=2.
+    except Exception:pass
+    s.render.use_persistent_data=True
+    c.device='CPU'
+    try:
+        pr=bpy.context.preferences.addons['cycles'].preferences
+        for kind in ('OPTIX','CUDA','HIP','ONEAPI','METAL'):
+            try:
+                pr.compute_device_type=kind;pr.refresh_devices()
+                devs=[d for d in pr.devices if d.type==kind]
+                if devs:
+                    for d in pr.devices:d.use=(d.type==kind)
+                    c.device='GPU';print('CYCLES_DEVICE',kind,[d.name for d in devs],flush=True);break
+            except Exception:continue
+    except Exception as _e:print('CYCLES_DEVICE_FAIL',_e,flush=True)
+    if c.device=='CPU':print('CYCLES_DEVICE CPU (không thấy card đồ họa: sẽ rất chậm)',flush=True)
+
 def setup():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     s=bpy.context.scene;s.render.engine=T['engine']
@@ -1145,6 +1173,7 @@ def setup():
     s.world.node_tree.nodes.get('Background').inputs[1].default_value=.37
     s.display.shading.light='STUDIO';s.display.shading.color_type='MATERIAL';s.display.shading.background_type='WORLD';s.display.shading.show_shadows=True;s.display.shading.show_cavity=True;s.display.shading.cavity_type='BOTH';s.display.shading.show_specular_highlight=True
     if hasattr(s,'eevee'):s.eevee.taa_render_samples=max(4,min(64,int(T.get('samples') or 24)))
+    if T['engine']=='CYCLES':cycles_setup(s)
     s.view_settings.view_transform='AgX' if T['engine']!='BLENDER_WORKBENCH' else 'Standard'
     if FIN and T['engine']!='BLENDER_WORKBENCH':
         for look in ('AgX - Medium High Contrast','Medium High Contrast'):

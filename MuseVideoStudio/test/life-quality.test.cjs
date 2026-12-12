@@ -61,3 +61,16 @@ test('tùy chọn lưu «quality» (mặc định cân bằng); dịch vụ và 
   assert.match(rd('life-ui.js'), /quality: \$\('lifeQuality'\)\.value/);
   assert.match(rd('life-main.cjs'), /quality: config\.quality/);
 });
+
+test('«Ảnh thật – Cycles» vẽ bằng Cycles trên card đồ họa, khói trong suốt không thành khối đen', () => {
+  const rd = f => fs.readFileSync(path.join(__dirname, '..', 'src', f), 'utf8');
+  const p = Q.presetOf('photo');
+  assert.equal(p.engine, 'CYCLES'); assert.equal(p.w, 1920); assert.equal(Q.presetOf('balanced').engine, undefined);
+  assert.equal(Q.plan('photo', 10).frames, 240);
+  assert.equal(require('../src/life-plan.js').options({ quality: 'photo' }).quality, 'photo');
+  assert.match(rd('index.html'), /<option value="photo">/);
+  assert.match(rd('life-service.cjs'), /engine: Q\.engine/);
+  assert.match(rd('life-blender.cjs'), /engine:e2\|\|engine/);
+  const py = rd('life-blender.py');
+  assert.match(py, /def cycles_setup/); assert.match(py, /'OPTIX','CUDA','HIP','ONEAPI','METAL'/); assert.match(py, /transparent_max_bounces=160/);
+});

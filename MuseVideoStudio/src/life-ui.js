@@ -40,7 +40,7 @@
     if (Plan.isFilm(c)) { $('lifeCount').textContent = `Phim ${c.minutes} phút · khoảng ${Plan.filmCount(c.minutes)} cảnh, mỗi cảnh có các góc quay riêng. Ít lời thoại, có đoạn chỉ nghe tiếng động theo cảnh.`; return; }
     // Truyện 3D: không đoán số phút (công thức cũ "32–64 phút" cho 20 phút là sai); ghi số khung Blender phải vẽ theo «Chất lượng vẽ».
     // Khớp life-quality.cjs: chỉ truyện chiến tranh vẽ ít khung hơn rồi nội suy; truyện khác vẽ đủ 30 khung/giây.
-    const Q = { fast: { label: 'Nhanh', fps: 12, res: '720p' }, balanced: { label: 'Cân bằng', fps: 15, res: '720p' }, best: { label: 'Đẹp nhất', fps: 30, res: '1080p' } };
+    const Q = { fast: { label: 'Nhanh', fps: 12, res: '720p' }, balanced: { label: 'Cân bằng', fps: 15, res: '720p' }, best: { label: 'Đẹp nhất', fps: 30, res: '1080p' }, photo: { label: 'Ảnh thật (Cycles)', fps: 24, res: '1080p' } };
     const q = category === 'war' ? (Q[quality()] || Q.balanced) : Q.best, frames = Math.ceil(c.minutes * 60 * q.fps);
     $('lifeCount').textContent = `Video khoảng ${c.minutes} phút = khoảng ${n} cảnh (mỗi cảnh ~${Plan.SCENE_SECONDS} giây lời đọc). Blender phải vẽ khoảng ${frames.toLocaleString('vi-VN')} khung (${q.res}, ${q.fps} khung/giây${q.fps < 30 ? ', rồi nội suy lên 30' : ''}). Thời gian dựng tùy máy: app đo tốc độ sau vài chục khung đầu rồi mới báo giờ còn lại.`;
   }
@@ -464,7 +464,7 @@
   $('lifeTempo').value = String(saved.tempo || 1);
   $('lifeMusicVol').value = String(saved.musicVolume == null ? 0.18 : saved.musicVolume);
   $('lifeWorkers').value = String(saved.workers || 0);
-  $('lifeQuality').value = ['fast', 'balanced', 'best'].includes(saved.quality) ? saved.quality : 'balanced';
+  $('lifeQuality').value = ['fast', 'balanced', 'best', 'photo'].includes(saved.quality) ? saved.quality : 'balanced';
   $('lifeAuto').checked = saved.auto !== false;
   // Phụ đề: font, cỡ, vị trí + khung xem trước (font nạp từ byte do tiến trình chính gửi sang, vì CSP không cho nạp tệp font)
   const Sub = window.lifeSubtitle, fontLoaded = new Map();
