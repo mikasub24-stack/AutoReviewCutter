@@ -12,6 +12,7 @@ from mathutils import Vector, Matrix, Euler
 
 HAVE_BATTLE = True
 BAT = {}
+_SHOT_LIGHTS = [0]   # số đèn ánh lửa đầu nòng đã đặt trong cảnh này
 _BM = {}          # vật liệu / mesh dùng chung trong một cảnh
 VEHS = []         # phương tiện dựng trong cảnh này (để biến thành vật chuyển động)
 
@@ -22,6 +23,7 @@ def _bat_init():
                dur=8., roll=None, tod='day', era='ww2', place='', scen='', region=None, wk='', cam_roll=0., sc=None)
     _BM.clear()
     VEHS.clear()
+    _SHOT_LIGHTS[0] = 0
 
 
 _bat_init()
@@ -435,34 +437,174 @@ def _put(o, pos, r, a, tint=(1., 1., 1.)):
     o.color = (tint[0], tint[1], tint[2], min(1., a))
 
 
-def _star_mesh():
-    """Chớp nòng: lõi nhỏ + một tia dài phía trước (trục +X) + 4 cánh ngắn xoè chéo, rìa mờ dần -> hình sao lửa như ảnh thật."""
+def _additive(nt, strength_socket_from):
+    """Ánh sáng cộng thêm (như lửa thật phát sáng trên nền), không phủ màu đục lên cảnh."""
+    out = nt.nodes['Material Output']
+    for n in list(nt.nodes):
+        if n.type == 'BSDF_PRINCIPLED':
+            nt.nodes.remove(n)
+    em = nt.nodes.new('ShaderNodeEmission')
+    tr = nt.nodes.new('ShaderNodeBsdfTransparent')
+    ad = nt.nodes.new('ShaderNodeAddShader')
+    nt.links.new(strength_socket_from, em.inputs['Strength'])
+    nt.links.new(tr.outputs[0], ad.inputs[0])
+    nt.links.new(em.outputs[0], ad.inputs[1])
+    nt.links.new(ad.outputs[0], out.inputs['Surface'])
+    return em
+
+
+def _flash_mat(halo=False):
+    """Lửa đầu nòng: giữa mỗi tia nóng trắng vàng, ra rìa chuyển cam đậm rồi tan; rìa bị nhiễu xé lởm chởm như khí cháy.
+    Ánh sáng cộng lên nền (không phải miếng dán đục). halo=True: quầng sáng mờ toả quanh chớp lửa."""
     def mk():
+        m = bpy.data.materials.new('be_muzzle_halo' if halo else 'be_muzzle')
+        m.use_nodes = True
+        nt = m.node_tree
+        oi = nt.nodes.new('ShaderNodeObjectInfo')
+        lw = nt.nodes.new('ShaderNodeLayerWeight')
+        lw.inputs['Blend'].default_value = .5 if halo else .35
+        fac = nt.nodes.new('ShaderNodeMath')
+        fac.operation = 'SUBTRACT'
+        fac.inputs[0].default_value = 1.
+        nt.links.new(lw.outputs['Facing'], fac.inputs[1])        # 1 ở giữa, 0 ở rìa
+        if halo:
+            pw = nt.nodes.new('ShaderNodeMath')
+            pw.operation = 'POWER'
+            pw.inputs[1].default_value = 7.
+            nt.links.new(fac.outputs[0], pw.inputs[0])
+            st = nt.nodes.new('ShaderNodeMath')
+            st.operation = 'MULTIPLY'
+            st.inputs[1].default_value = .45
+            nt.links.new(pw.outputs[0], st.inputs[0])
+            em = _additive(nt, st.outputs[0])
+            nt.links.new(oi.outputs['Color'], em.inputs['Color'])
+        else:
+            hot = nt.nodes.new('ShaderNodeMath')
+            hot.operation = 'POWER'
+            hot.inputs[1].default_value = 3.
+            nt.links.new(fac.outputs[0], hot.inputs[0])
+            mix = nt.nodes.new('ShaderNodeMix')
+            mix.data_type = 'RGBA'
+            nt.links.new(hot.outputs[0], mix.inputs['Factor'])
+            nt.links.new(oi.outputs['Color'], mix.inputs['A'])
+            mix.inputs['B'].default_value = (1., .82, .38, 1.)
+            tc = nt.nodes.new('ShaderNodeTexCoord')
+            mp = nt.nodes.new('ShaderNodeMapping')                 # mỗi phát dời nhiễu đi -> rìa lửa đổi hình
+            nt.links.new(tc.outputs['Object'], mp.inputs['Vector'])
+            rs = nt.nodes.new('ShaderNodeVectorMath')
+            rs.operation = 'SCALE'
+            nt.links.new(oi.outputs['Random'], rs.inputs['Scale'])
+            rs.inputs[0].default_value = (37., 11., 23.)
+            nt.links.new(rs.outputs['Vector'], mp.inputs['Location'])
+            nz = nt.nodes.new('ShaderNodeTexNoise')
+            nz.inputs['Scale'].default_value = 5.
+            nz.inputs['Detail'].default_value = 4.
+            nz.inputs['Roughness'].default_value = .65
+            nt.links.new(mp.outputs['Vector'], nz.inputs['Vector'])
+            rag = nt.nodes.new('ShaderNodeMapRange')
+            rag.inputs['From Min'].default_value = .36
+            rag.inputs['From Max'].default_value = .62
+            nt.links.new(nz.outputs['Fac'], rag.inputs['Value'])
+            ed = nt.nodes.new('ShaderNodeMath')
+            ed.operation = 'POWER'
+            ed.inputs[1].default_value = 1.4
+            nt.links.new(fac.outputs[0], ed.inputs[0])
+            al = nt.nodes.new('ShaderNodeMath')
+            al.operation = 'MULTIPLY'
+            al.use_clamp = True
+            nt.links.new(ed.outputs[0], al.inputs[0])
+            nt.links.new(rag.outputs['Result'], al.inputs[1])
+            st = nt.nodes.new('ShaderNodeMath')
+            st.operation = 'MULTIPLY'
+            st.inputs[1].default_value = 2.6
+            nt.links.new(al.outputs[0], st.inputs[0])
+            em = _additive(nt, st.outputs[0])
+            nt.links.new(mix.outputs['Result'], em.inputs['Color'])
+        try:
+            m.surface_render_method = 'BLENDED'
+        except Exception:
+            pass
+        return m
+    return _cache(('mat', 'muzzle', halo), mk)
+
+
+_STAR_VARIANTS = 4
+
+
+def _star_mesh(var=0):
+    """Chớp nòng: lõi khí cháy + một lưỡi lửa dài phía trước (trục +X) + 3–6 cánh xoè lệch nhau. Có vài dáng khác nhau,
+    mỗi phát lấy một dáng, xoay và kéo giãn khác nhau -> không phát nào giống phát nào."""
+    def mk():
+        import random as _r
+        rg = _r.Random(91 + var * 17)
         bm = bmesh.new()
-        bmesh.ops.create_icosphere(bm, subdivisions=1, radius=.32)
-        spikes = [((1., 0., 0.), 1.7, .30)] + [((.55, math.cos(a), math.sin(a)), .85, .17) for a in (.6, 2.2, 3.7, 5.3)]
+        g = bmesh.ops.create_icosphere(bm, subdivisions=2, radius=.26)
+        bmesh.ops.scale(bm, vec=(1.5, 1., 1.), verts=g['verts'])
+        bmesh.ops.translate(bm, vec=(.18, 0., 0.), verts=g['verts'])
+        spikes = [((1., rg.uniform(-.08, .08), rg.uniform(-.08, .08)), rg.uniform(1.0, 1.5), rg.uniform(.30, .42))]
+        n = rg.randint(3, 6)
+        a0 = rg.uniform(0., 6.28)
+        for j in range(n):
+            a = a0 + j * 6.28 / n + rg.uniform(-.4, .4)
+            spikes.append(((rg.uniform(.25, .8), math.cos(a), math.sin(a)), rg.uniform(.35, .8), rg.uniform(.16, .27)))
         for d, ln, rad in spikes:
             d = Vector(d).normalized()
-            g = bmesh.ops.create_cone(bm, cap_ends=True, segments=7, radius1=rad, radius2=.01, depth=ln)
+            g = bmesh.ops.create_cone(bm, cap_ends=True, segments=8, radius1=rad, radius2=.008, depth=ln)
             q = Vector((0, 0, 1)).rotation_difference(d)
-            M = Matrix.Translation(d * (ln * .5 + .12)) @ q.to_matrix().to_4x4()
+            M = Matrix.Translation(d * (ln * .5 + .1)) @ q.to_matrix().to_4x4()
             bmesh.ops.transform(bm, matrix=M, verts=g['verts'])
-        me = bpy.data.meshes.new('muzzle_star')
+        me = bpy.data.meshes.new('muzzle_star%d' % var)
         bm.to_mesh(me)
         bm.free()
         for p_ in me.polygons:
             p_.use_smooth = True
-        me.materials.append(_emat('flash', 4.2))
+        me.materials.append(_flash_mat())
         return me
-    return _cache(('mesh', 'star'), mk)
+    return _cache(('mesh', 'star', var), mk)
 
 
 def _starobj():
-    o = bpy.data.objects.new('MuzzleStar', _star_mesh())
+    o = bpy.data.objects.new('MuzzleStar', _star_mesh(0))
     S.collection.objects.link(o)
     o.visible_shadow = False
     o.hide_render = True
-    o.color = (1., .66, .26, 1.)
+    o.color = (1., .32, .05, 1.)
+    return o
+
+
+def _haloobj():
+    def mk():
+        bm = bmesh.new()
+        bmesh.ops.create_icosphere(bm, subdivisions=2, radius=1.)
+        me = bpy.data.meshes.new('muzzle_halo')
+        bm.to_mesh(me)
+        bm.free()
+        for p_ in me.polygons:
+            p_.use_smooth = True
+        me.materials.append(_flash_mat(True))
+        return me
+    o = bpy.data.objects.new('MuzzleHalo', _cache(('mesh', 'halo'), mk))
+    S.collection.objects.link(o)
+    o.visible_shadow = False
+    o.hide_render = True
+    return o
+
+
+def _shotlight():
+    """Ánh lửa hắt lên người bắn và mặt đất trong khoảnh khắc nổ súng (chỉ vài khẩu gần máy quay, cho nhẹ)."""
+    if _SHOT_LIGHTS[0] >= 8:
+        return None
+    _SHOT_LIGHTS[0] += 1
+    ld = bpy.data.lights.new('muzzle_light', 'POINT')
+    ld.color = (1., .55, .2)
+    ld.energy = 0.
+    try:
+        ld.shadow_soft_size = .05
+        ld.use_shadow = False
+    except Exception:
+        pass
+    o = bpy.data.objects.new('MuzzleLight', ld)
+    S.collection.objects.link(o)
     return o
 
 
@@ -497,6 +639,8 @@ class _ShotFX:
     def __init__(s, size, tag):
         s.size, s.tag = size, tag
         s.star = _starobj()
+        s.halo = _haloobj()
+        s.light = _shotlight()
         s.sp = [_sparkobj() for _ in range(s.NS * 2)]
         s.sm = [_puff('smoke') for _ in range(s.NK)]
         s.pos = {}
@@ -518,9 +662,21 @@ class _ShotFX:
             kk = k * (.6 + .7 * a) * (1. - .5 * (t - t0) / dur)
             o.scale = (kk * (.7 + .9 * b), kk * (.75 + .5 * c), kk * (.75 + .5 * a))
             o.rotation_euler = (b * 6.28, -math.asin(max(-1., min(1., d.z))), math.atan2(d.y, d.x))
-            o.color = (1., .36 + .2 * c, .07 + .08 * b, 1.)
+            o.data = _star_mesh(int(_hz(i + 13, s.tag) * _STAR_VARIANTS) % _STAR_VARIANTS)
+            o.color = (1., .42 + .12 * c, .04 + .04 * b, 1.)
+            h = s.halo
+            h.hide_render = False
+            h.location = p + d * kk * .5
+            h.scale = (kk * 1.5,) * 3
+            h.color = (1., .52 + .1 * c, .12, 1.)
+            if s.light:
+                s.light.location = p + d * .3
+                s.light.data.energy = 900. * k * k * (1. - .6 * (t - t0) / dur) * (.7 + .6 * a)
         else:
             s.star.hide_render = True
+            s.halo.hide_render = True
+            if s.light:
+                s.light.data.energy = 0.
         j = 0
         for i, t0 in reversed(live[-2:]):           # tia lửa của hai phát gần nhất
             p, d = s.pos[i]
@@ -1577,7 +1733,7 @@ class Troop:
 def _gunflash(troop, rng, times, rate=9.):
     """Chớp nòng cho một lính theo các đợt bắn [(t0,t1)]: từng phát riêng (nhịp rate lần/giây, lệch nhẹ), mỗi phát có chớp lửa, tia lửa, khói."""
     tag = rng.random() * 40
-    fx = _ShotFX(.24, tag)
+    fx = _ShotFX(.15, tag)
     ts = []
     for a, b in times:
         t_ = a + rng.uniform(0., .6 / rate)
@@ -3158,6 +3314,26 @@ def _remove_actor(actor):
             pass
 
 
+# Tông da của lính nền theo nước của phe (không trộn đủ sáu tông cho mọi phe): Nhật, Trung, Việt, Hàn là da vàng nhạt / ngăm,
+# châu Âu sáng, Ý / Hy Lạp ngăm hơn, quân Mỹ và Úc có nhiều tông. Phe không rõ nước (cổ đại, hư cấu) giữ đủ tông.
+_NATION_SKINS = {
+    'us': ('fair', 'pale', 'tan', 'olive', 'brown', 'deep'), 'gb': ('pale', 'fair', 'fair', 'olive'), 'ca': ('pale', 'fair', 'olive'),
+    'au': ('fair', 'pale', 'tan', 'olive'), 'nz': ('fair', 'pale', 'tan', 'brown'), 'fr': ('fair', 'pale', 'olive', 'tan'),
+    'de': ('pale', 'fair', 'fair'), 'pl': ('pale', 'fair'), 'nl': ('pale', 'fair'), 'fi': ('pale', 'fair'), 'su': ('pale', 'fair', 'olive', 'tan'),
+    'it': ('olive', 'fair', 'tan'), 'gr': ('olive', 'tan', 'fair'),
+    'jp': ('olive', 'fair', 'tan'), 'cn': ('olive', 'tan', 'fair'), 'kr': ('fair', 'olive'), 'vn': ('tan', 'olive', 'tan'), 'sv': ('tan', 'olive'),
+}
+
+
+def _crowd_skins(side, era):
+    try:
+        if era in ('ww2', 'vietnam'):
+            return _NATION_SKINS.get(_veh_nation(era, 1 if side == 'b' else 0)) or _NATION_SKINS['us']
+    except Exception:
+        pass
+    return ('pale', 'tan', 'fair', 'olive', 'brown', 'deep')
+
+
 def _crowd_bank(side, era, vi, group='still'):
     """Nướng một người lính của phe side theo các clip của nhóm (TROOP_CLIPS): {clip: [mesh khung 1, khung 2, ...]}.
     Trả về None khi thiếu mô hình người thật. Clip không có trong clips.json (bản cũ) thì bỏ qua."""
@@ -3169,7 +3345,8 @@ def _crowd_bank(side, era, vi, group='still'):
         try:
             import time as _time
             t_0 = _time.time()
-            skin = ('pale', 'tan', 'fair', 'olive', 'brown', 'deep')[(vi * 3 + (1 if side == 'b' else 0)) % 6]
+            pool = _crowd_skins(side, era)
+            skin = pool[(vi * 3 + (1 if side == 'b' else 0)) % len(pool)]
             data = {'id': 'crowd%s%d' % (side, vi), 'role': 'soldier', 'side': side, 'skin': skin, 'facial': '',
                     'keys': [{'f': 0, 'at': 'p0', 'pose': 'hold_rifle', 'face': 'neutral', 'look': ''}]}
             a = HumanActor(data, stable(T['visualSeed'], 'crowd', side, vi, era))
