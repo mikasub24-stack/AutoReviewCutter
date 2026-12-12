@@ -203,6 +203,10 @@ def _puff(kind, rng=None):
     o.visible_shadow = False
     o.hide_render = True
     o.color = (1, 1, 1, 0)
+    if kind == 'fire':          # lưỡi lửa: giữ trục đứng, kéo dài lên trên (không phải sương cam)
+        o.rotation_euler = (0., 0., r.uniform(0, 6.28))
+        o['sq'] = (r.uniform(.7, .95), r.uniform(.7, .95), r.uniform(1.7, 2.3))
+        return o
     o.rotation_euler = (r.uniform(0, 6.28), r.uniform(0, 6.28), r.uniform(0, 6.28))
     o['sq'] = (r.uniform(.85, 1.2), r.uniform(.85, 1.2), r.uniform(.7, 1.0))
     return o
@@ -262,7 +266,10 @@ class Plume:
     """Chuỗi khối mờ sinh ra tại nguồn src(t) rồi trôi theo gió, nở dần và nhạt dần. Nguồn chuyển động thì vệt kéo dài phía sau."""
 
     def __init__(s, rng, kind, src, n=14, life=5., r0=.5, r1=2.6, rise=1.6, wind=None, density=.8, tint=(1., 1., 1.), t_on=-1e9, t_off=1e9, spread=.4, fire=False, fade_in=.10):
-        s.rng, s.kind, s.src, s.n, s.life = rng, kind, src, n, life
+        s.rng, s.kind, s.src = rng, kind, src
+        if fire:                # ngọn lửa gọn và nhiều, bốc nhanh, thay vì ít khối to chồng thành sương
+            r0, r1, rise, n = r0 * .55, r1 * .5, rise * 1.3, int(n * 1.9)
+        s.n, s.life = n, life
         s.r0, s.r1, s.rise, s.density, s.tint = r0, r1, rise, density, tint
         s.t_on, s.t_off, s.spread, s.fire, s.fade_in = t_on, t_off, spread, fire, fade_in
         s.wind = wind if wind is not None else BAT['wind']
@@ -2154,7 +2161,7 @@ def _pick(k, era, fight, rng, var):
 def battle_populate(k, tod, rng, era, var):
     fight = BAT['fight']
     _f0 = os.environ.get('BAT_FORCE')          # chỉ để thử nghiệm: chạy đúng một kịch bản
-    if _f0 and _f0 == 'sc_showcase' and _f0 in globals():
+    if _f0 and _f0 in ('sc_showcase', 'sc_fire') and _f0 in globals():
         globals()[_f0](rng, era, tod, fight, var)
         return
     if k in ('sea', 'sky', 'airfield', 'landing', 'river'):
