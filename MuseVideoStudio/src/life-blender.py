@@ -784,7 +784,7 @@ SKINS=['C58D68','D7A47F','EAB796','A66D54','E4BD9C','AB7756']
 CLOTH=['527F86','A25757','628569','87729D','BD8658','567CA1','935C70']
 HAIR=['594538','332E32','674738','A17152','47382E']
 
-HOLD_KEYS=[('run_','rifle'),('crouch_run','rifle'),('crawl','rifle'),('prone','rifle'),('creep','rifle'),('roll','rifle'),('kneel_fire','rifle'),('grenade','rifle'),('hit_dirt','rifle'),('duck','rifle'),('get_up','rifle'),('phone','phone'),('sip','cup'),('cup','cup'),('photo','photo'),('menu','menu'),('bag','bag'),('cane','cane'),('hold_up','photo'),('rifle','rifle'),('spear','spear'),('flag','flag'),('letter','letter')]
+HOLD_KEYS=[('run_','rifle'),('crouch_run','rifle'),('crawl','rifle'),('prone','rifle'),('creep','rifle'),('roll','rifle'),('kneel_fire','rifle'),('grenade','rifle'),('hit_dirt','rifle'),('duck','rifle'),('get_up','rifle'),('reload','rifle'),('plant_charge','rifle'),('phone','phone'),('sip','cup'),('cup','cup'),('photo','photo'),('menu','menu'),('bag','bag'),('cane','cane'),('hold_up','photo'),('rifle','rifle'),('spear','spear'),('flag','flag'),('letter','letter')]
 def hold_of(pose):
     return next((which for key,which in HOLD_KEYS if key in pose),'')
 def mix(a,b,t):

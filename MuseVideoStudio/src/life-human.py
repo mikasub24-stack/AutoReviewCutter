@@ -172,6 +172,26 @@ class HRig:
                 H[n] = H[p] + (W[p] @ self.trest[p].inverted()) @ (self.hrest[n] - self.hrest[p])
         return basis, hips, H, W, chest
 
+    def fk(self, basis, hips):
+        """Vị trí khớp từ độ xoay cơ sở đã trộn (để súng, mắt bám đúng tay khi đang chuyển động tác / giật mình)."""
+        W = {}
+        chest = Matrix.Identity(3)
+        for n in self.order:
+            p = self.par[n]
+            B = basis[n].to_matrix() if n in basis else Matrix.Identity(3)
+            W[n] = (W[p] @ (self.trest[p].inverted() @ self.trest[n]) @ B) if p else (self.trest[n] @ B)
+            if n == 'mixamorig:Spine2':
+                chest = W[n] @ self.trest[n].inverted()
+        dz = (self.trest['mixamorig:Hips'] @ hips).z
+        H = {}
+        for n in self.order:
+            p = self.par[n]
+            if p is None:
+                H[n] = self.hrest[n] + Vector((0, 0, dz))
+            else:
+                H[n] = H[p] + (W[p] @ self.trest[p].inverted()) @ (self.hrest[n] - self.hrest[p])
+        return H, W, chest
+
     def _aim(self, n, t):
         t = Vector(t).normalized()
         q = self.ydir(n).rotation_difference(t)
@@ -228,10 +248,11 @@ MOTION = {
 ONCE = {   # tư thế: (clip một lần, tốc độ, clip sau đó)
     'hit_dirt': ('prone_down', 38., 'prone_aim'), 'get_up': ('prone_up', 36., 'rifle_idle'),
     'duck': ('duck', 34., 'rifle_idle'), 'throw_grenade': ('throw', 30., 'rifle_idle'),
+    'reload': ('reload', 30., 'crouch_aim'), 'plant_charge': ('plant', 30., 'crouch_idle'),
 }
 STILL = {'kneel_fire': ('crouch_aim', .35), 'prone_aim': ('prone_aim', .5), 'prone_fire': ('prone_aim', .5)}
 PRONE_CLIPS = ('prone_aim', 'crawl_low', 'prone_idle')
-BACK_CLIPS = ('throw', 'crawl_high')      # súng đeo chéo sau lưng (hai tay bận)
+BACK_CLIPS = ('throw', 'crawl_high', 'plant', 'fall_back')      # súng đeo chéo sau lưng (hai tay bận)
 THROW_RELEASE = .60                       # lựu đạn rời tay ở 60% clip ném (đo từ tốc độ bàn tay phải)
 
 
@@ -1028,7 +1049,7 @@ class HumanActor:
             kick, flash_on, ages = 0., False, []
         cur = self.hr.solve(spec)
         # giật mình cúi người khi đạn pháo nổ gần (mỗi người phản xạ nhanh chậm khác nhau); người đang nằm thì không
-        fl = 0. if spec.get('clip') in PRONE_CLIPS + ('prone_down', 'prone_up', 'roll_side', 'crawl_high', 'duck', 'throw') else self.flinch(local, px, py)
+        fl = 0. if spec.get('clip') in PRONE_CLIPS + ('prone_down', 'prone_up', 'roll_side', 'crawl_high', 'duck', 'throw', 'plant', 'fall_back', 'reload') else self.flinch(local, px, py)
         if fl > .02 and HAVE_CMU:
             dk = {'clip': 'duck', 'fr': _duck_low(), 'arms': spec.get('arms', (None, None)), 'curl': spec.get('curl', (85., 85.)), 'dz': spec.get('dz', 0.)}
             low = self.hr.solve(dk)
@@ -1049,6 +1070,8 @@ class HumanActor:
         self.applied = (bas, hips)
         H = cur[2]
         chest = cur[4]
+        if fl > .02 or (blend < 1. and self.from_ is not None):
+            H, _w, chest = self.hr.fk(bas, hips)
         # vị trí mắt và hướng nhìn thật (cho góc máy qua ống ngắm / qua vai)
         hh = self.rig.matrix_basis @ (H['mixamorig:Head'] + Vector((0, -.085, .095)))
         cy_, sy_ = math.cos(yaw), math.sin(yaw)

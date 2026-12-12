@@ -1539,8 +1539,9 @@ def _mini_mesh(pose, uni, era, side):
 # lính xông lên chạy / chạy khom / vừa chạy vừa bắn, có lúc nằm rạp, trườn rồi đứng dậy chạy tiếp; lính nằm có lúc lăn sang bên, trườn lên.
 TROOP_CLIPS = {   # clip -> số khung nướng (chia đều trên clip)
     'move': {'walk_rifle': 6},
-    'advance': {'run': 8, 'run_crouch': 8, 'run_shoot': 8, 'prone_down': 7, 'crawl_low': 6, 'prone_up': 8, 'prone_aim': 3, 'duck': 7},
-    'still': {'aim': 3, 'crouch_aim': 3, 'prone_aim': 3, 'duck': 7, 'throw': 8, 'roll_side': 8, 'crawl_low': 6},   # lính đứng / quỳ / nằm bắn dùng chung một bộ
+    'advance': {'run': 8, 'run_crouch': 8, 'run_shoot': 8, 'prone_down': 7, 'crawl_low': 6, 'prone_up': 8, 'prone_aim': 3, 'duck': 7, 'fall_back': 6},
+    'still': {'aim': 3, 'crouch_aim': 3, 'prone_aim': 3, 'duck': 7, 'throw': 8, 'roll_side': 8, 'crawl_low': 6, 'fall_back': 6, 'reload': 6},   # lính đứng / quỳ / nằm bắn dùng chung một bộ
+    'sapper': {'run_crouch': 8, 'run': 8, 'plant': 8, 'prone_down': 7, 'prone_aim': 3},   # lính công binh đặt bộc phá
 }
 CLIP_SPEED = {'run': 3.4, 'run_crouch': 2.2, 'run_shoot': 2.8, 'crawl_low': .38, 'walk_rifle': .8}   # tốc độ tự nhiên (m/giây) để chân không trượt
 
@@ -3763,3 +3764,1065 @@ def road_cut(rng, era, x=None, y=None):
                 o.rotation_euler = (spin[0] * u_, spin[1] * u_, spin[2] * u_)
     _add(_Road())
     return True
+
+
+# ================================================================================================ LÔ CỐT, THÉP GAI, BỘC PHÁ, NHÀ CỬA, NGÃ / THAY ĐẠN, XE BÁM ĐẤT, KHÓI CUỘN
+def _wall_grid(bm, P, us, zs, holes, mi, th=None, mi_in=None, cap=True):
+    """Một mảng tường có bề dày thật và lỗ thật (cửa, cửa sổ, lỗ châu mai). P(u, z, d) -> điểm thế giới;
+    u dọc tường 0..1, z độ cao, d = 0 mặt ngoài, 1 mặt trong. holes = [(u0, u1, z0, z1)]."""
+    mi_in = mi if mi_in is None else mi_in
+    U = sorted(set([us[0], us[-1]] + [h[0] for h in holes] + [h[1] for h in holes] + list(us)))
+    Z = sorted(set([zs[0], zs[-1]] + [h[2] for h in holes] + [h[3] for h in holes] + list(zs)))
+    cache = {}
+
+    def V(i, j, d):
+        k = (i, j, d)
+        if k not in cache:
+            cache[k] = bm.verts.new(P(U[i], Z[j], d))
+        return cache[k]
+
+    def inside(i, j):
+        uc, zc = (U[i] + U[i + 1]) / 2, (Z[j] + Z[j + 1]) / 2
+        return any(h[0] < uc < h[1] and h[2] < zc < h[3] for h in holes)
+
+    def face(vs, m):
+        try:
+            f = bm.faces.new(vs)
+            f.material_index = m
+        except ValueError:
+            pass
+    for i in range(len(U) - 1):
+        for j in range(len(Z) - 1):
+            if inside(i, j):
+                continue
+            face((V(i, j, 0), V(i + 1, j, 0), V(i + 1, j + 1, 0), V(i, j + 1, 0)), mi)
+            face((V(i, j + 1, 1), V(i + 1, j + 1, 1), V(i + 1, j, 1), V(i, j, 1)), mi_in)
+    for (u0, u1, z0, z1) in holes:          # má lỗ: bốn mặt nối mặt ngoài với mặt trong
+        i0, i1, j0, j1 = U.index(u0), U.index(u1), Z.index(z0), Z.index(z1)
+        for j in range(j0, j1):
+            face((V(i0, j, 0), V(i0, j + 1, 0), V(i0, j + 1, 1), V(i0, j, 1)), mi)
+            face((V(i1, j, 1), V(i1, j + 1, 1), V(i1, j + 1, 0), V(i1, j, 0)), mi)
+        for i in range(i0, i1):
+            if z0 > Z[0]:
+                face((V(i, j0, 1), V(i + 1, j0, 1), V(i + 1, j0, 0), V(i, j0, 0)), mi)
+            face((V(i, j1, 0), V(i + 1, j1, 0), V(i + 1, j1, 1), V(i, j1, 1)), mi)
+    if cap:                                  # mặt trên tường
+        jt = len(Z) - 1
+        for i in range(len(U) - 1):
+            face((V(i, jt, 0), V(i + 1, jt, 0), V(i + 1, jt, 1), V(i, jt, 1)), mi)
+    return cache
+
+
+def _rough_up(bm, amp, sc=1.6, seed=0., keep_z0=True):
+    off = Vector((seed, seed * .7, seed * 1.3))
+    for v in bm.verts:
+        n = _noise.noise(v.co * sc + off)
+        v.co += Vector((n, _noise.noise(v.co * sc + off + Vector((5, 1, 3))), 0. if keep_z0 else n * .5)) * amp
+
+
+def _pb_conc(rng):
+    return pbr('concrete_wall_008', 1.1, tint=rng.choice(('9A9488', '8E887C', 'A29C90')), amt=.35, bump=1.7, vary=.55, val=.62)
+
+
+def _conc_age(mat, z0, H, name, moss=.5):
+    """Bê tông phong hoá: vệt nước chảy dọc, chân tường ẩm sẫm và rêu, mảng loang lớn. Trả về bản sao chất liệu."""
+    m = mat.copy()
+    m.name = name
+    nt = m.node_tree
+    b = nt.nodes['Principled BSDF']
+    lk = b.inputs['Base Color'].links
+    if not lk:
+        return m
+    col = lk[0].from_socket
+    L = nt.links.new
+    geo = nt.nodes.new('ShaderNodeNewGeometry')
+    sx = nt.nodes.new('ShaderNodeSeparateXYZ')
+    L(geo.outputs['Position'], sx.inputs[0])
+
+    def rng_(v, a, b_, c, d):
+        r = nt.nodes.new('ShaderNodeMapRange')
+        r.inputs['From Min'].default_value, r.inputs['From Max'].default_value = a, b_
+        r.inputs['To Min'].default_value, r.inputs['To Max'].default_value = c, d
+        L(v, r.inputs['Value'])
+        return r.outputs['Result']
+
+    def mul(a, b_):
+        k = nt.nodes.new('ShaderNodeMath')
+        k.operation = 'MULTIPLY'
+        L(a, k.inputs[0])
+        L(b_, k.inputs[1])
+        return k.outputs['Value']
+
+    mp = nt.nodes.new('ShaderNodeMapping')
+    mp.inputs['Scale'].default_value = (7., 7., .35)
+    L(geo.outputs['Position'], mp.inputs['Vector'])
+    nz = nt.nodes.new('ShaderNodeTexNoise')
+    nz.inputs['Scale'].default_value = 1.6
+    nz.inputs['Detail'].default_value = 6.
+    L(mp.outputs['Vector'], nz.inputs['Vector'])
+    dark = mul(rng_(nz.outputs['Fac'], .5, .72, 1., .58), rng_(sx.outputs['Z'], z0 + .25, z0 + .25 + H * .45, .55, 1.))
+    gr = nt.nodes.new('ShaderNodeCombineXYZ')
+    for i in range(3):
+        L(dark, gr.inputs[i])
+    mv = nt.nodes.new('ShaderNodeMixRGB')
+    mv.blend_type = 'MULTIPLY'
+    mv.inputs['Fac'].default_value = 1.
+    L(col, mv.inputs['Color1'])
+    L(gr.outputs['Vector'], mv.inputs['Color2'])
+    n3 = nt.nodes.new('ShaderNodeTexNoise')
+    n3.inputs['Scale'].default_value = 2.4
+    n3.inputs['Detail'].default_value = 5.
+    L(geo.outputs['Position'], n3.inputs['Vector'])
+    f = mul(rng_(n3.outputs['Fac'], .52, .66, 0., moss), rng_(sx.outputs['Z'], z0 + .3, z0 + .3 + H * .5, 1., .25))
+    ms = nt.nodes.new('ShaderNodeMixRGB')
+    L(f, ms.inputs['Fac'])
+    L(mv.outputs['Color'], ms.inputs['Color1'])
+    ms.inputs['Color2'].default_value = (.06, .075, .04, 1.)
+    L(ms.outputs['Color'], b.inputs['Base Color'])
+    return m
+
+
+def _flaked(plaster, z0, H, name, soot=.0):
+    """Tường vữa bị bom đạn: vữa bong từng mảng lộ gạch đỏ (nhiều hơn ở phần trên gãy), vệt nước, chân tường ẩm, muội khói đen ở trên."""
+    m = _conc_age(plaster, z0, H, name, moss=.25)
+    f = ENV / 'textures' / 'broken_brick_wall' / 'broken_brick_wall_diff.jpg'
+    if not f.exists():
+        return m
+    nt = m.node_tree
+    L = nt.links.new
+    b = nt.nodes['Principled BSDF']
+    col = b.inputs['Base Color'].links[0].from_socket
+    geo = nt.nodes.new('ShaderNodeNewGeometry')
+    mp = nt.nodes.new('ShaderNodeMapping')
+    mp.inputs['Scale'].default_value = (1 / 1.3,) * 3
+    L(geo.outputs['Position'], mp.inputs['Vector'])
+    im = nt.nodes.new('ShaderNodeTexImage')
+    im.image = _load(f, 'sRGB')
+    im.projection = 'BOX'
+    im.projection_blend = .25
+    L(mp.outputs['Vector'], im.inputs['Vector'])
+    tn = nt.nodes.new('ShaderNodeMixRGB')
+    tn.blend_type = 'MULTIPLY'
+    tn.inputs['Fac'].default_value = .8
+    tn.inputs['Color2'].default_value = (.55, .45, .40, 1.)
+    L(im.outputs['Color'], tn.inputs['Color1'])
+    nz = nt.nodes.new('ShaderNodeTexNoise')
+    nz.inputs['Scale'].default_value = 2.3
+    nz.inputs['Detail'].default_value = 9.
+    nz.inputs['Roughness'].default_value = .68
+    L(geo.outputs['Position'], nz.inputs['Vector'])
+    sx = nt.nodes.new('ShaderNodeSeparateXYZ')
+    L(geo.outputs['Position'], sx.inputs[0])
+    hz = nt.nodes.new('ShaderNodeMapRange')
+    hz.inputs['From Min'].default_value, hz.inputs['From Max'].default_value = z0 + .3, z0 + H
+    hz.inputs['To Min'].default_value, hz.inputs['To Max'].default_value = .66, .55
+    L(sx.outputs['Z'], hz.inputs['Value'])
+    sub = nt.nodes.new('ShaderNodeMath')
+    sub.operation = 'SUBTRACT'
+    L(nz.outputs['Fac'], sub.inputs[0])
+    L(hz.outputs['Result'], sub.inputs[1])
+    k = nt.nodes.new('ShaderNodeMath')
+    k.operation = 'MULTIPLY'
+    k.use_clamp = True
+    k.inputs[1].default_value = 22.
+    L(sub.outputs['Value'], k.inputs[0])
+    mx = nt.nodes.new('ShaderNodeMixRGB')
+    L(k.outputs['Value'], mx.inputs['Fac'])
+    L(col, mx.inputs['Color1'])
+    L(tn.outputs['Color'], mx.inputs['Color2'])
+    col = mx.outputs['Color']
+    if soot > 0:
+        sz = nt.nodes.new('ShaderNodeMapRange')
+        sz.inputs['From Min'].default_value, sz.inputs['From Max'].default_value = z0 + H * .35, z0 + H
+        sz.inputs['To Min'].default_value, sz.inputs['To Max'].default_value = 0., soot
+        L(sx.outputs['Z'], sz.inputs['Value'])
+        n4 = nt.nodes.new('ShaderNodeTexNoise')
+        n4.inputs['Scale'].default_value = .8
+        L(geo.outputs['Position'], n4.inputs['Vector'])
+        k2 = nt.nodes.new('ShaderNodeMath')
+        k2.operation = 'MULTIPLY'
+        L(sz.outputs['Result'], k2.inputs[0])
+        L(n4.outputs['Fac'], k2.inputs[1])
+        ms = nt.nodes.new('ShaderNodeMixRGB')
+        L(k2.outputs['Value'], ms.inputs['Fac'])
+        L(col, ms.inputs['Color1'])
+        ms.inputs['Color2'].default_value = (.02, .018, .016, 1.)
+        col = ms.outputs['Color']
+    L(col, b.inputs['Base Color'])
+    return m
+
+
+def _chips(objs_bm_mi, P, n, rng, rmin=.03, rmax=.09):
+    """Vết đạn: hõm nhỏ sẫm màu trên mặt bê tông (lộ đá dăm)."""
+    bm, mi = objs_bm_mi
+    for _ in range(n):
+        c = Vector(P())
+        r = rng.uniform(rmin, rmax)
+        res = bmesh.ops.create_icosphere(bm, subdivisions=1, radius=r)
+        for v in res['verts']:
+            v.co = Vector((v.co.x, v.co.y, v.co.z * rng.uniform(.6, 1.))) + c
+            for f in v.link_faces:
+                f.material_index = mi
+
+
+def pillbox(x, y, rng, era='ww2', yaw=0., big=False, berm=True):
+    """Lô cốt bê tông thật (không phải khối hộp): lục giác kiểu thế chiến hoặc tròn kiểu Đông Dương; tường dày 0,6 m có lỗ châu mai lõm sâu,
+    mái đổ dày chìa ra có vát cạnh, cửa ra vào phía sau, vết đạn, đất đắp quanh chân, cỏ mọc trên nóc. Mặt có lỗ bắn chính hướng -Y (về phía máy quay) khi yaw=0."""
+    round_ = era == 'vietnam' and rng.random() < .7
+    n = 18 if round_ else 6
+    R = (rng.uniform(2.6, 3.1) if not big else rng.uniform(3.6, 4.2))
+    th = .6 if not big else .8
+    H = rng.uniform(2.0, 2.3) if not big else 2.6
+    z0 = _gz(x, y) - .45
+    conc = _conc_age(_pb_conc(rng), z0, H + .45, 'pb_conc_a%d' % rng.randrange(10 ** 6), moss=.55 if era == 'vietnam' else .4)
+    dark = wmat('pb_void', '0B0A09', .95)
+    grit = pbr('concrete_wall_008', .6, tint='5A554E', amt=.8, bump=1.4, vary=.6, val=.4)
+    mb = MB()
+    mc, md, mg = mb.mi(conc), mb.mi(dark), mb.mi(grit)
+    bm = mb.bm
+    a0 = -math.pi / 2 - math.pi / n          # mặt 0 đối diện -Y
+    door_side = n // 2
+    loops = set(range(n)) if not round_ else set(k for k in range(n) if k % 3 == 0)
+    loops.discard(door_side)
+    for k in range(n):
+        a, b = a0 + k * 2 * math.pi / n, a0 + (k + 1) * 2 * math.pi / n
+        ca, sa, cb, sb = math.cos(a), math.sin(a), math.cos(b), math.sin(b)
+
+        def P(u, z, d, ca=ca, sa=sa, cb=cb, sb=sb):
+            r = R - th * d
+            return (r * (ca + (cb - ca) * u), r * (sa + (sb - sa) * u), z)
+        holes = []
+        if k == door_side:
+            holes = [(.32, .68, 0., 1.85 if not big else 2.0)]
+        elif k in loops:
+            hw = .16 if not round_ else .3
+            holes = [(.5 - hw, .5 + hw, H * .52, H * .52 + .26)]
+        _wall_grid(bm, P, [0., .5, 1.], [0., H * .5, H], holes, mc, th, cap=False)
+    # sàn và trần tối bên trong
+    mb.poly([((R - th) * math.cos(a0 + k * 2 * math.pi / n), (R - th) * math.sin(a0 + k * 2 * math.pi / n), .02) for k in range(n)], md)
+    # mái đổ: dày, chìa 0,25 m, vát cạnh trên
+    def ring(r, z):
+        return [bm.verts.new((r * math.cos(a0 + k * 2 * math.pi / n), r * math.sin(a0 + k * 2 * math.pi / n), z)) for k in range(n)]
+    ov = .28 if not big else .4
+    rings = [ring(R - th, H), ring(R + ov, H), ring(R + ov, H + .32), ring(R + ov - .14, H + .48), ring((R + ov) * .55, H + .56)]
+    for ra, rb in zip(rings[:-1], rings[1:]):
+        for k in range(n):
+            try:
+                f = bm.faces.new((ra[k], ra[(k + 1) % n], rb[(k + 1) % n], rb[k]))
+                f.material_index = mc
+            except ValueError:
+                pass
+    try:
+        f = bm.faces.new(rings[-1])
+        f.material_index = mc
+    except ValueError:
+        pass
+    try:
+        f = bm.faces.new(rings[0][::-1])
+        f.material_index = md
+    except ValueError:
+        pass
+    _rough_up(bm, .025, 1.3, rng.uniform(0, 30))
+    # vết đạn trên các mặt trước
+    def chip_pt():
+        k = rng.choice([kk for kk in range(n) if kk != door_side])
+        a = a0 + (k + rng.random()) * 2 * math.pi / n
+        return (R * math.cos(a) * 1.005, R * math.sin(a) * 1.005, rng.uniform(.3, H - .1))
+    _chips((bm, mg), chip_pt, rng.randint(22, 40), rng)
+    mb.xform((x, y, z0), (0, 0, yaw))
+    o = mb.obj('Pillbox', bevel=.03)
+    for p_ in o.data.polygons:
+        p_.use_smooth = False
+    objs = [o]
+    if berm:                                  # đất đắp quanh chân: vành gò, mép loang, thấp hơn lỗ châu mai
+        eb = bmesh.new()
+        nr, na = 7, 40
+        hb = max(.15, .52 * H - .72)
+        rows = []
+        for i in range(nr):
+            s_ = i / (nr - 1)
+            rr = R + .05 + s_ * 3.2
+            hh = hb * (1. - s_) ** 1.8 + .02
+            row = []
+            for j in range(na):
+                a = j / na * 2 * math.pi
+                if abs(((a - (a0 + (door_side + .5) * 2 * math.pi / n)) + math.pi) % (2 * math.pi) - math.pi) < .5:
+                    hh2 = hh * .15             # lối vào phía sau không đắp đất
+                else:
+                    hh2 = hh
+                px, py = rr * math.cos(a), rr * math.sin(a)
+                wx, wy = x + px * math.cos(yaw) - py * math.sin(yaw), y + px * math.sin(yaw) + py * math.cos(yaw)
+                nz = .12 * _noise.noise(Vector((px * .7, py * .7, 3.)))
+                row.append(eb.verts.new((px, py, _gz(wx, wy) - z0 + hh2 + nz - .05)))
+            rows.append(row)
+        for ra, rb in zip(rows[:-1], rows[1:]):
+            for j in range(na):
+                eb.faces.new((ra[j], ra[(j + 1) % na], rb[(j + 1) % na], rb[j]))
+        try:
+            em = slope_mat(('brown_mud_02', 2.2, '8C7A5E', 1.), ('excavated_soil_wall', 2.0, '7A6650', 1.), steep=(.75, .92), amt=.03, bump=.8)
+        except Exception:
+            em = _mound_mat()
+        eo = _mkobj(eb, 'PillboxBerm', [em], (x, y, z0))
+        eo.rotation_euler = (0, 0, yaw)
+        objs.append(eo)
+    if era != 'vietnam' or rng.random() < .5:   # cỏ ngụy trang trên nóc
+        for i in range(rng.randint(4, 8)):
+            try:
+                a, rr = rng.uniform(0, 6.28), rng.uniform(0, R * .7)
+                place(['grass_medium_02', 'grass_medium_01', 'shrub_02'][i % 3], x + rr * math.cos(a), y + rr * math.sin(a), z0 + H + .5, rng.uniform(0, 6.28), rng.uniform(.5, .9))
+            except Exception:
+                pass
+    else:                                     # bao cát xếp trên nóc
+        bags = [pbr('fabric_pattern_05', 1.2, tint='9A8A66', amt=.9, bump=.8, vary=.3)]
+        for i in range(10):
+            a = a0 + i * 2 * math.pi / 10
+            try:
+                sandbag(x + (R - .1) * math.cos(a), y + (R - .1) * math.sin(a), z0 + H + .56, a + math.pi / 2, bags[0])
+            except Exception:
+                pass
+    d = _dirv(yaw + math.pi)                   # hướng mặt trước (về -Y khi yaw = 0)
+    front = Vector((x + d.x * (R + .25), y + d.y * (R + .25), _gz(x + d.x * (R + .25), y + d.y * (R + .25))))
+    return {'objs': objs, 'c': Vector((x, y, z0)), 'R': R, 'H': H, 'n': n, 'yaw': yaw, 'front': front, 'mat': conc, 'z0': z0, 'big': big}
+
+
+def _pillbox_ruin(pb, rng):
+    """Lô cốt sau khi bị bộc phá: tường còn lại gãy lởm chởm, mảng mái đổ nghiêng sập vào trong, cốt thép cong lòi ra, gạch đá vụn."""
+    x, y, z0, R, H, n, yaw = pb['c'].x, pb['c'].y, pb['z0'], pb['R'], pb['H'], pb['n'], pb['yaw']
+    conc = pb['mat']
+    dark = wmat('pb_burnt', '1A1714', .95)
+    mb = MB()
+    mc = mb.mi(conc)
+    bm = mb.bm
+    th = .6
+    a0 = -math.pi / 2 - math.pi / n
+    ph = rng.uniform(0, 40)
+    for k in range(n):
+        a, b = a0 + k * 2 * math.pi / n, a0 + (k + 1) * 2 * math.pi / n
+        ca, sa, cb, sb = math.cos(a), math.sin(a), math.cos(b), math.sin(b)
+        m = 6
+        for i in range(m):
+            u0, u1 = i / m, (i + 1) / m
+            def top(u):
+                aa = a + (b - a) * u
+                t = H * (.55 + .4 * _noise.noise(Vector((math.cos(aa) * 2., math.sin(aa) * 2., ph))))
+                if k == 0 or k == n - 1 or (n > 6 and k in (1, n - 2)):
+                    t *= .35                  # mặt trước bị thổi bay gần hết
+                return max(.15, t)
+            t0_, t1_ = top(u0), top(u1)
+            def P(u, z, d):
+                r = R - th * d
+                return Vector((r * (ca + (cb - ca) * u), r * (sa + (sb - sa) * u), z))
+            v = [bm.verts.new(P(u0, 0, 0)), bm.verts.new(P(u1, 0, 0)), bm.verts.new(P(u1, t1_, 0)), bm.verts.new(P(u0, t0_, 0)),
+                 bm.verts.new(P(u0, 0, 1)), bm.verts.new(P(u1, 0, 1)), bm.verts.new(P(u1, t1_ - .06, 1)), bm.verts.new(P(u0, t0_ - .06, 1))]
+            for q in ((0, 1, 2, 3), (5, 4, 7, 6), (3, 2, 6, 7)):
+                f = bm.faces.new([v[j] for j in q])
+                f.material_index = mc
+            if i == 0:
+                f = bm.faces.new([v[j] for j in (4, 0, 3, 7)])
+                f.material_index = mc
+            if i == m - 1:
+                f = bm.faces.new([v[j] for j in (1, 5, 6, 2)])
+                f.material_index = mc
+    _rough_up(bm, .05, 2.2, ph)
+    # mảng mái lớn gãy, một đầu tựa trên tường còn lại, một đầu chúi xuống sàn
+    mb.box((0., R * .15, H * .55), (R * 1.5, R * 1.25, .42), conc, rot=(rng.uniform(.35, .5), rng.uniform(-.25, .25), rng.uniform(-.4, .4)))
+    mb.box((R * .4, -R * .3, .35), (R * .7, R * .5, .38), conc, rot=(rng.uniform(-.6, -.3), rng.uniform(.2, .5), rng.uniform(0, 1.)))
+    mb.poly([((R - th) * math.cos(a0 + k * 2 * math.pi / n), (R - th) * math.sin(a0 + k * 2 * math.pi / n), .05) for k in range(n)], dark)
+    mb.xform((x, y, z0), (0, 0, yaw))
+    o = mb.obj('PillboxRuin', bevel=.02)
+    objs = [o]
+    reb = []                                   # cốt thép cong lòi ra ở mép gãy
+    steel = wmat('rebar', '3B2E26', .7, .6)
+    for i in range(rng.randint(10, 16)):
+        a = a0 + rng.uniform(0, 2 * math.pi)
+        r = R - th * rng.uniform(.2, .8)
+        bx_, by_ = r * math.cos(a), r * math.sin(a)
+        zt = H * rng.uniform(.25, .6)
+        p0 = Vector((bx_, by_, zt))
+        bend = Vector((math.cos(a) * rng.uniform(.1, .5), math.sin(a) * rng.uniform(.1, .5), rng.uniform(.2, .7)))
+        pts = [p0, p0 + bend * .5 + Vector((0, 0, .1)), p0 + bend + Vector((rng.uniform(-.2, .2), rng.uniform(-.2, .2), -rng.uniform(0, .3)))]
+        reb.append([tuple(Matrix.Rotation(yaw, 3, 'Z') @ p + Vector((x, y, z0))) for p in pts])
+    objs.append(_wire_curve('Rebar', reb, .012, steel))
+    for i in range(rng.randint(14, 22)):      # tảng bê tông vỡ quanh chân
+        a = rng.uniform(0, 6.28)
+        rr = R * rng.uniform(.9, 2.4)
+        px, py = x + rr * math.cos(a), y + rr * math.sin(a)
+        objs.append(rubble(px, py, _gz(px, py), rng.uniform(.12, .5), conc, rng))
+    return objs
+
+
+def _wire_curve(name, polylines, width, mat, res=0):
+    """Nhiều đường dây (danh sách điểm) gộp trong một đối tượng đường cong có tiết diện tròn nhỏ."""
+    c = bpy.data.curves.new(name, 'CURVE')
+    c.dimensions = '3D'
+    c.bevel_depth = width
+    c.bevel_resolution = res
+    c.use_fill_caps = False
+    for pts in polylines:
+        if len(pts) < 2:
+            continue
+        sp = c.splines.new('POLY')
+        sp.points.add(len(pts) - 1)
+        for pt, p in zip(sp.points, pts):
+            pt.co = (p[0], p[1], p[2], 1.)
+    c.materials.append(mat)
+    o = bpy.data.objects.new(name, c)
+    S.collection.objects.link(o)
+    return o
+
+
+def _wire_mat():
+    return _cache(('mat', 'barbwire'), lambda: wmat('barbwire', '3E352D', .55, .75))
+
+
+def _barbs(path, step, rng, size=.045):
+    """Gai thép: cứ mỗi đoạn step trên dây có một nút gai gồm hai đoạn ngắn bắt chéo nhau."""
+    out = []
+    acc, nxt = 0., rng.uniform(0, step)
+    for a, b in zip(path[:-1], path[1:]):
+        a, b = Vector(a), Vector(b)
+        L = (b - a).length
+        if L < 1e-6:
+            continue
+        d = (b - a) / L
+        while acc + L >= nxt:
+            p = a + d * (nxt - acc)
+            side = d.cross(Vector((0, 0, 1)))
+            if side.length < 1e-3:
+                side = Vector((1, 0, 0))
+            side.normalize()
+            up = side.cross(d).normalized()
+            for k in range(2):
+                ang = rng.uniform(0, 3.14) + k * 1.57
+                v = (side * math.cos(ang) + up * math.sin(ang)) * size
+                out.append([tuple(p - v + d * .01 * (k - .5)), tuple(p + v - d * .01 * (k - .5))])
+            nxt += step * rng.uniform(.85, 1.15)
+        acc += L
+    return out
+
+
+def _sag_path(pa, pb, sag, n=8, jit=0., rng=None):
+    pa, pb = Vector(pa), Vector(pb)
+    pts = []
+    for t in range(n + 1):
+        u = t / n
+        p = pa.lerp(pb, u)
+        p.z -= sag * math.sin(math.pi * u)
+        if jit and rng and 0 < t < n:
+            p += Vector((rng.uniform(-jit, jit), rng.uniform(-jit, jit), rng.uniform(-jit, jit)))
+        pts.append(tuple(p))
+    return pts
+
+
+def barbed_wire(x0, x1, y, rng, mat_post, mat_wire=None, z=(.38, .72, 1.02), step=1.8):
+    """Hàng rào thép gai thật: cọc gỗ đóng nghiêng lệch, cứ vài cọc có giá chữ X; bốn tầng dây chùng giữa hai cọc, hai dây chéo,
+    gai thật dọc dây (nút hai đoạn bắt chéo); mặt đất theo địa hình."""
+    wm = mat_wire if mat_wire is not None else _wire_mat()
+    step = max(1.8, step * 1.45)
+    xs = [x0 + i * step for i in range(int((x1 - x0) / step) + 1)]
+    if len(xs) < 2:
+        xs = [x0, x1]
+    tops = []
+    zz = list(z) + [z[-1] + .26]
+    for i, x in enumerate(xs):
+        yy = y + rng.uniform(-.12, .12)
+        g = _gz(x, yy)
+        lean = (rng.uniform(-.06, .06), rng.uniform(-.08, .08))
+        h = rng.uniform(1.18, 1.36)
+        trunk((x, yy, g - .15), (x + lean[0], yy + lean[1], g + h), .045, .035, mat_post, 6)
+        tops.append((x, yy, g, lean, h))
+        if i % 3 == 1:                         # giá chữ X chống
+            for s_ in (-1, 1):
+                trunk((x - .55, yy + s_ * .05, g - .05), (x + .55, yy - s_ * .05, g + 1.05), .035, .03, mat_post, 6)
+                trunk((x + .55, yy + s_ * .05, g - .05), (x - .55, yy - s_ * .05, g + 1.05), .035, .03, mat_post, 6)
+    lines = []
+    for k, hz in enumerate(zz):
+        for a, b in zip(tops[:-1], tops[1:]):
+            pa = (a[0] + a[3][0] * hz / a[4], a[1] + a[3][1] * hz / a[4], a[2] + hz)
+            pb = (b[0] + b[3][0] * hz / b[4], b[1] + b[3][1] * hz / b[4], b[2] + hz)
+            lines.append(_sag_path(pa, pb, rng.uniform(.03, .1), 8, .012, rng))
+    for a, b in zip(tops[:-1], tops[1:]):     # dây chéo giữa hai cọc
+        if rng.random() < .7:
+            lines.append(_sag_path((a[0], a[1], a[2] + zz[0]), (b[0], b[1], b[2] + zz[-1]), .05, 8, .01, rng))
+    barbs = []
+    for ln in lines:
+        barbs += _barbs(ln, .14, rng)
+    _wire_curve('Wire', lines, .0028, wm)
+    _wire_curve('Barbs', barbs, .0022, wm)
+    return xs
+
+
+def concertina(x0, x1, y, rng, r=.42, pitch=.2):
+    """Cuộn thép gai (dây lò xo) trải dài trên mặt đất, các vòng hơi méo, xẹp ở chỗ đất trũng, có gai."""
+    wm = _wire_mat()
+    pts = []
+    L = x1 - x0
+    nturn = int(L / pitch)
+    seg = 12
+    ph = rng.uniform(0, 9)
+    for i in range(nturn * seg + 1):
+        u = i / seg
+        x = x0 + u * pitch
+        a = u * 2 * math.pi
+        rr = r * (1. + .1 * _noise.noise(Vector((x * .8, ph, 1.)))) * (1. + .06 * math.sin(a * 3.1 + ph))
+        yy = y + .25 * _noise.noise(Vector((x * .15, ph, 4.)))
+        g = _gz(x, yy)
+        pts.append((x + .05 * math.sin(a * 1.7), yy + rr * math.cos(a), g + rr * .92 + rr * .9 * math.sin(a)))
+    chunks = [pts[i:i + 241] for i in range(0, len(pts) - 1, 240)]
+    _wire_curve('Concertina', chunks, .003, wm)
+    _wire_curve('ConcBarbs', _barbs(pts, .2, rng, .04), .0022, wm)
+    for k in range(int(L / 4.) + 1):           # cọc giữ cuộn dây
+        x = x0 + k * 4. + rng.uniform(-.3, .3)
+        g = _gz(x, y)
+        trunk((x, y + r * 1.05, g - .1), (x, y + r * 1.05, g + 1.0), .03, .025, _cache(('mat', 'picket'), lambda: wmat('picket', '3A3530', .6, .6)), 6)
+
+
+# ------------------------------------------------------------------------------------------------ nhà thật: tường dày có lỗ cửa, mái ngói từng hàng, nhà bị bắn
+_house_old = house
+
+
+def _plaster(rng, hexcol=None):
+    return pbr('concrete_wall_008', 1.8, tint=hexcol or rng.choice(('D2C6AC', 'C8B898', 'BFAE90', 'DCD0B8', 'B4A386')), amt=.78, bump=.55, vary=.4, sat=.5, val=.82)
+
+
+def house(x, y, w, d, rot, rng, style='eu', wall_hex=None, roof_hex=None, hgt=2.7, dmg=0):
+    """Nhà thật (kiểu eu / timber): tường dày 0,3 m có lỗ cửa sổ và cửa đi thật (má cửa, bậu đá, khung gỗ, cánh cửa lõm vào, cửa chớp),
+    chân tường đá, mái có độ dày với từng hàng ngói đổ bóng, bờ nóc, diềm mái chìa, ống khói. dmg = 1: tường thủng một mảng, mái sập một khoảng
+    lộ kèo gỗ, gạch ngói vụn; dmg = 2: chỉ còn tường gãy lởm chởm, không mái, kèo cháy đen. Nhà sàn, nhà tranh dùng mẫu cũ."""
+    if style not in ('eu', 'timber'):
+        return _house_old(x, y, w, d, rot, rng, style, wall_hex, roof_hex, hgt)
+    if dmg >= 2:
+        return _house_ruin(x, y, w, d, rot, rng, wall_hex)
+    th = .3
+    mb = MB()
+    bm = mb.bm
+    _z0 = _gz(x, y)
+    wallm = (_flaked(_plaster(rng, wall_hex), _z0, hgt + 1., 'house_wall%d' % rng.randrange(10 ** 6), soot=.45) if dmg == 1
+             else _conc_age(_plaster(rng, wall_hex), _z0, hgt + 1., 'house_wall%d' % rng.randrange(10 ** 6), moss=.18))
+    stone = pbr('stone_wall_03', 1.2, tint='9A9286', amt=.4, bump=1., vary=.35, val=.75)
+    roofm = wmat('tiles2', roof_hex or rng.choice(('8A4A32', '7E4630', '964E36', '6E4A3A', '7A5A48')), .82)
+    woodm = wmat('frame2', rng.choice(('4A3A2A', '5A4632', '3E4A3E', '4A5260')), .75)
+    voidm = wmat('void', '0D0B09', .95)
+    beam = wmat('beam', '3A2C1E', .85)
+    mw, ms, mr, mwd, mv = mb.mi(wallm), mb.mi(stone), mb.mi(roofm), mb.mi(woodm), mb.mi(voidm)
+    corners = [(-w / 2, -d / 2), (w / 2, -d / 2), (w / 2, d / 2), (-w / 2, d / 2)]
+    rh = 1.7 + w * .16
+    breach = None
+    if dmg == 1:
+        breach = (rng.choice((1, 3)), rng.uniform(.25, .55))     # cạnh bị thủng và vị trí
+    win_list = []
+    for k in range(4):
+        (ax, ay), (bx_, by_) = corners[k], corners[(k + 1) % 4]
+        L = math.hypot(bx_ - ax, by_ - ay)
+        nx, ny = (by_ - ay) / L, -(bx_ - ax) / L          # pháp tuyến ra ngoài
+
+        def P(u, z, dd, ax=ax, ay=ay, bx_=bx_, by_=by_, nx=nx, ny=ny):
+            return (ax + (bx_ - ax) * u - nx * th * dd, ay + (by_ - ay) * u - ny * th * dd, z)
+        holes = []
+        nwin = max(1, int(L / 2.4))
+        for i in range(nwin):
+            uc = (i + .5) / nwin
+            hw = .45 / L
+            if k == 0 and i == nwin // 2:     # cửa đi ở mặt trước
+                holes.append((uc - .5 / L, uc + .5 / L, 0., 2.05))
+                win_list.append(('door', k, uc, L))
+            else:
+                holes.append((uc - hw, uc + hw, 1.0, 2.15))
+                win_list.append(('win', k, uc, L))
+        if breach and breach[0] == k:
+            uc = breach[1]
+            holes = [h for h in holes if not (h[0] < uc + 1.1 / L and h[1] > uc - 1.1 / L)]
+            win_list = [wv for wv in win_list if not (wv[1] == k and abs(wv[2] - uc) < 1.3 / L)]
+            holes.append((uc - .9 / L, uc + .9 / L, .35, 2.2))
+        _wall_grid(bm, P, [0., 1.], [0., .55, hgt], holes, mw)
+        # chân tường đá (lớp ốp dày hơn)
+        mb.poly([P(0, -.2, -.06), P(1, -.2, -.06), P(1, .55, -.06), P(0, .55, -.06)], ms)
+    # đầu hồi (tam giác) hai đầu
+    for sy in (-1, 1):
+        yv = sy * d / 2
+        for dd in (0., th):
+            yy = yv - sy * dd
+            pts = [(-w / 2 + (th if dd else 0), yy, hgt), (w / 2 - (th if dd else 0), yy, hgt), (0., yy, hgt + rh - (.1 if dd else 0))]
+            mb.poly(pts if (sy > 0) != bool(dd) else pts[::-1], mw)
+    # cửa sổ, cửa đi: khung gỗ lùi vào 0,1 m, kính tối, cửa chớp, bậu đá
+    for kind, k, uc, L in win_list:
+        (ax, ay), (bx_, by_) = corners[k], corners[(k + 1) % 4]
+        nx, ny = (by_ - ay) / L, -(bx_ - ax) / L
+        cx, cy = ax + (bx_ - ax) * uc, ay + (by_ - ay) * uc
+        ang = math.atan2(by_ - ay, bx_ - ax)
+        inset = .1
+        px, py = cx - nx * inset, cy - ny * inset
+        if kind == 'door':
+            mb.box((px, py, 1.02), (.98, .06, 2.03), woodm, rot=(0, 0, ang))
+            for j in range(4):                 # ván cửa
+                mb.box((px + nx * .035 + math.cos(ang) * (-.36 + j * .24), py + ny * .035 + math.sin(ang) * (-.36 + j * .24), 1.02), (.02, .02, 1.9), voidm, rot=(0, 0, ang))
+            mb.box((cx + nx * .12, cy + ny * .12, .06), (1.3, .45, .12), stone, rot=(0, 0, ang))   # bậc thềm
+        else:
+            mb.box((px - nx * .04, py - ny * .04, 1.575), (.88, .03, 1.13), voidm, rot=(0, 0, ang))
+            for zz_, hh_ in ((1.02, .05), (2.13, .05), (1.575, .04)):
+                mb.box((px, py, zz_), (.9, .07, hh_), woodm, rot=(0, 0, ang))
+            for s_ in (-1, 1):
+                mb.box((px + math.cos(ang) * s_ * .43, py + math.sin(ang) * s_ * .43, 1.575), (.05, .07, 1.15), woodm, rot=(0, 0, ang))
+            mb.box((px, py, 1.575), (.04, .07, 1.1), woodm, rot=(0, 0, ang))
+            mb.box((cx + nx * .06, cy + ny * .06, .97), (1.04, .22, .07), stone, rot=(0, 0, ang))     # bậu cửa đá chìa ra
+            if rng.random() < .65:             # cửa chớp mở sát tường hai bên
+                for s_ in (-1, 1):
+                    mb.box((cx + nx * .04 + math.cos(ang) * s_ * .7, cy + ny * .04 + math.sin(ang) * s_ * .7, 1.575), (.45, .035, 1.12), woodm, rot=(0, 0, ang))
+                    for jj in range(5):
+                        mb.box((cx + nx * .062 + math.cos(ang) * s_ * .7, cy + ny * .062 + math.sin(ang) * s_ * .7, 1.1 + jj * .22), (.42, .012, .03), voidm, rot=(0, 0, ang))
+    # mái: hai mái dốc có độ dày, mỗi hàng ngói là một bậc đổ bóng, diềm chìa 0,35 m
+    ov = .38
+    slope_len = math.hypot(w / 2 + ov, rh + ov * rh / (w / 2))
+    rows = max(6, int(slope_len / .3))
+    hole = None
+    if dmg == 1:
+        hole = (rng.choice((-1, 1)), rng.uniform(-.25, .25) * d, rng.uniform(1.2, 2.2), rng.uniform(.35, .75))   # mái nào, tâm y, rộng, vị trí theo dốc
+    for sx in (-1, 1):
+        eave = Vector((sx * (w / 2 + ov), 0., hgt - ov * rh / (w / 2)))
+        ridge = Vector((0., 0., hgt + rh))
+        for i in range(rows):
+            u0, u1 = i / rows, (i + 1) / rows
+            pa, pb = eave.lerp(ridge, u0), eave.lerp(ridge, u1)
+            segs = [(-d / 2 - ov, d / 2 + ov)]
+            if hole and hole[0] == sx and abs((u0 + u1) / 2 - hole[3]) < .2:
+                c, hw = hole[1], hole[2] / 2
+                hw *= 1. - abs((u0 + u1) / 2 - hole[3]) / .2 * .5
+                segs = [(-d / 2 - ov, c - hw * (1 + .3 * rng.random())), (c + hw * (1 + .3 * rng.random()), d / 2 + ov)]
+            for y0_, y1_ in segs:
+                if y1_ - y0_ < .1:
+                    continue
+                lip = .045
+                v = [bm.verts.new((pa.x, y0_, pa.z - lip)), bm.verts.new((pa.x, y1_, pa.z - lip)), bm.verts.new((pb.x, y1_, pb.z)), bm.verts.new((pb.x, y0_, pb.z)),
+                     bm.verts.new((pa.x, y0_, pa.z + .02)), bm.verts.new((pa.x, y1_, pa.z + .02))]
+                for q in ((4, 5, 2, 3), (0, 1, 5, 4)):
+                    f = bm.faces.new([v[j] for j in q] if sx > 0 else [v[j] for j in q][::-1])
+                    f.material_index = mr
+        # mặt dưới mái (nhìn từ dưới diềm)
+        mb.poly([(eave.x, -d / 2 - ov, eave.z - .08), (eave.x, d / 2 + ov, eave.z - .08), (0., d / 2 + ov, ridge.z - .08), (0., -d / 2 - ov, ridge.z - .08)][::(1 if sx < 0 else -1)], beam)
+        mb.box((eave.x, 0., eave.z - .06), (.06, d + 2 * ov, .16), woodm)          # diềm mái
+    mb.cyl((0., -d / 2 - ov, hgt + rh + .04), (0., d / 2 + ov, hgt + rh + .04), .11, m=roofm, seg=8)  # bờ nóc
+    if hole:                                    # kèo gỗ lộ ra ở chỗ mái sập
+        sx = hole[0]
+        for j in range(4):
+            yy = hole[1] - hole[2] / 2 + j * hole[2] / 3
+            e = Vector((sx * (w / 2), yy, hgt))
+            mb.cyl(tuple(e), (0., yy + rng.uniform(-.1, .1), hgt + rh - rng.uniform(0, .8)), .07, m=beam, seg=6)
+    if rng.random() < .8:
+        cxh = w * rng.choice((.25, -.25))
+        mb.box((cxh, d * .2, hgt + rh * .55), (.6, .6, rh * 1.0 + .6), pbr('broken_brick_wall', 1.3, tint='A08E80', amt=.85, bump=1.1, vary=.45, sat=.42, val=.6))
+    if style == 'timber':                       # khung gỗ lộ ngoài tường
+        for k in range(int(w / 1.2) + 1):
+            mb.box((-w / 2 + k * w / int(w / 1.2), -d / 2 - .02, hgt / 2), (.14, .05, hgt), beam)
+        mb.box((0, -d / 2 - .02, hgt - .12), (w, .05, .16), beam)
+        mb.box((0, -d / 2 - .02, 1.0), (w, .05, .14), beam)
+    _rough_up(bm, .008, 3., rng.uniform(0, 20))
+    mb.xform((x, y, _gz(x, y) - .05), (0, 0, rot))
+    o = mb.obj('House', bevel=.015)
+    for p_ in o.data.polygons:
+        p_.use_smooth = False
+    if dmg == 1:                                 # gạch ngói vụn dưới chỗ thủng
+        brick = pbr('broken_brick_wall', 1.3, tint='A08E80', amt=.85, bump=1.1, vary=.45, sat=.42, val=.6)
+        for i in range(rng.randint(8, 14)):
+            px, py = x + rng.uniform(-w * .7, w * .7), y + rng.uniform(-d * .7, d * .7)
+            rubble(px, py, _gz(px, py), rng.uniform(.1, .32), brick if rng.random() < .6 else wallm, rng)
+    return o
+
+
+def _house_ruin(x, y, w, d, rot, rng, wall_hex=None):
+    """Nhà bị bắn sập: bốn mảng tường gãy lởm chởm (không mái), khung cửa sổ trống, kèo cháy đen đổ chéo, đống gạch vữa."""
+    z0 = _gz(x, y)
+    wallm = _flaked(_plaster(rng, wall_hex), z0, 3.4, 'ruin_wall%d' % rng.randrange(10 ** 6), soot=.85)
+    brick = _conc_age(pbr('broken_brick_wall', 1.3, tint='A08E80', amt=.85, bump=1.1, vary=.45, sat=.42, val=.6), z0, 3.4, 'ruin_brick%d' % rng.randrange(10 ** 6), moss=.2)
+    ca, sa = math.cos(rot), math.sin(rot)
+    def W(px, py):
+        return x + px * ca - py * sa, y + px * sa + py * ca
+    for k, (cx, cy, ww, yaw) in enumerate(((0., -d / 2, w, 0.), (w / 2, 0., d, math.pi / 2), (0., d / 2, w, math.pi), (-w / 2, 0., d, -math.pi / 2))):
+        if rng.random() < .15:
+            continue
+        wx, wy = W(cx, cy)
+        o = broken_wall(wx, wy, _gz(wx, wy), ww, rng.uniform(1.6, 3.4), yaw + rot, wallm if rng.random() < .7 else brick, rng, thick=.3)
+    burnt = wmat('burnt', '15110E', .9)
+    for i in range(rng.randint(3, 5)):
+        px, py = rng.uniform(-w * .4, w * .4), rng.uniform(-d * .4, d * .4)
+        a, b = W(px - 1.5, py), W(px + 1.5, py + rng.uniform(-1, 1))
+        trunk((a[0], a[1], _gz(*a) + rng.uniform(0, 1.6)), (b[0], b[1], _gz(*b) + rng.uniform(0, .3)), .08, .07, burnt, 6)
+    for i in range(rng.randint(14, 22)):
+        px, py = rng.uniform(-w * .5, w * .5), rng.uniform(-d * .5, d * .5)
+        a = W(px, py)
+        rubble(a[0], a[1], _gz(*a), rng.uniform(.15, .5), brick if rng.random() < .5 else wallm, rng)
+    return None
+
+
+def war_houses(rng, n=None, y0=10., y1=22., era='ww2', dmg_bias=.6):
+    """Dãy nhà cạnh chiến trường: một số còn nguyên, một số bị thủng mái, một số chỉ còn tường đổ."""
+    n = n or rng.randint(2, 4)
+    style = 'eu' if era in ('ww2', 'modern') else 'timber' if era == 'medieval' else None
+    out = []
+    for i in range(n):
+        x = -16 + i * (32 / max(1, n - 1)) + rng.uniform(-2, 2) if n > 1 else rng.uniform(-8, 8)
+        yy = rng.uniform(y0, y1)
+        w, d = rng.uniform(5.5, 8.), rng.uniform(4.5, 6.5)
+        r_ = rng.random()
+        dmg = 0 if r_ > dmg_bias else 1 if r_ > dmg_bias * .45 else 2
+        if style is None:                         # Đông Dương: nhà tranh / nhà sàn (mẫu cũ), có khi cháy
+            out.append(_house_old(x, yy, w * .8, d * .8, rng.uniform(-.3, .3) + math.pi, rng, rng.choice(('thatch', 'stilts'))))
+            continue
+        out.append(house(x, yy, w, d, rng.uniform(-.25, .25) + math.pi * (i % 2) * 0, rng, style, dmg=dmg))
+    return out
+
+
+# ------------------------------------------------------------------------------------------------ bộc phá: lính công binh chạy khom tới, ngồi đặt khối thuốc, chạy ra nằm rạp, nổ
+def _yaw_to(a, b):
+    d = Vector(b) - Vector(a)
+    return math.atan2(-d.x, d.y)
+
+
+def _satchel_obj():
+    mb = MB()
+    cv = pbr('fabric_pattern_05', 1.4, tint='6E6648', amt=.9, bump=.8, vary=.3)
+    mb.box((0, 0, .13), (.42, .26, .26), cv)
+    mb.box((0, -.135, .15), (.3, .02, .14), wmat('flap', '5A543A', .9))
+    mb.cyl((-.16, 0, .26), (.16, 0, .26), .015, m=wmat('strap', '4A4232', .9), seg=5)
+    return mb.obj('Satchel', bevel=.02)
+
+
+class Sapper:
+    """Một lính công binh theo kịch bản riêng: chạy khom từ a tới sát mục tiêu, ngồi xổm đặt bộc phá (động tác thật CMU 77_08),
+    châm ngòi (tia lửa + khói ngòi), quay chạy ra xa rồi nằm rạp chờ nổ. Trả về thời điểm nổ qua .t_boom."""
+
+    def __init__(s, rng, era, side, start, target, t_arrive, away=9.):
+        s.rng = random.Random(rng.random())
+        s.a, s.b = Vector(start), Vector(target)
+        s.bank = _crowd_bank(side, era, rng.randrange(2), 'sapper')
+        dist = (s.b - s.a).length
+        s.t0 = max(0., t_arrive - dist / 2.2)           # chạy khom 2,2 m/giây cho chân không trượt
+        s.ta = t_arrive
+        s.tp = s.ta + clip_len('plant') / 30. if s.bank else s.ta + 2.3
+        d = (s.a - s.b)
+        d.z = 0
+        d = d.normalized() if d.length > 1e-4 else Vector((0, -1, 0))
+        s.c = s.b + d * away
+        s.c.z = _gz(s.c.x, s.c.y)
+        s.tr = s.tp + .3 + away / 3.4
+        s.tdown = s.tr + 1.4
+        s.t_boom = s.tr + s.rng.uniform(1.0, 1.5)
+        s.place = s.b + (s.b - s.a).normalized() * .45 if (s.b - s.a).length > 1e-3 else s.b
+        s.place.z = _gz(s.place.x, s.place.y)
+        s.bag = _satchel_obj()
+        s.bag.rotation_euler = (0, 0, _yaw_to(s.a, s.b))
+        s.spark = _puff('fire', s.rng)
+        if s.bank:
+            s.o = bpy.data.objects.new('Sapper', s.bank['run_crouch'][0])
+            S.collection.objects.link(s.o)
+        else:
+            s.o = None
+        Plume(s.rng, 'smoke', still((s.place.x, s.place.y, s.place.z + .3)), n=8, life=1.6, r0=.04, r1=.32, rise=.9, density=.4, t_on=s.tp - .3, t_off=s.t_boom, spread=.06)
+        _add(s)
+
+    def _pos(s, t):
+        """(vị trí, yaw, clip, khung 0..1)"""
+        if t < s.t0:
+            return s.a, _yaw_to(s.a, s.b), 'run_crouch', 0., True
+        if t < s.ta:
+            u = (t - s.t0) / max(1e-3, s.ta - s.t0)
+            p = s.a.lerp(s.b, u)
+            return Vector((p.x, p.y, _gz(p.x, p.y))), _yaw_to(s.a, s.b), 'run_crouch', ((t - s.t0) * 30. / clip_len('run_crouch')) % 1., False
+        if t < s.tp:
+            return s.b, _yaw_to(s.a, s.b), 'plant', min(.999, (t - s.ta) / (s.tp - s.ta)), False
+        if t < s.tp + .3:
+            return s.b, _yaw_to(s.b, s.c), 'run', 0., False
+        if t < s.tr:
+            u = (t - s.tp - .3) / max(1e-3, s.tr - s.tp - .3)
+            p = s.b.lerp(s.c, u)
+            return Vector((p.x, p.y, _gz(p.x, p.y))), _yaw_to(s.b, s.c), 'run', ((t - s.tp) * 30. / clip_len('run')) % 1., False
+        if t < s.tdown:
+            return s.c, _yaw_to(s.b, s.c), 'prone_down', min(.999, (t - s.tr) / 1.4), False
+        return s.c, _yaw_to(s.b, s.c), 'prone_aim', ((t - s.tdown) * 8. / clip_len('prone_aim')) % 1., True
+
+    def update(s, t):
+        p, yaw, clip, u, _ = s._pos(t)
+        if s.o is not None:
+            fr = s.bank.get(clip) or s.bank['run_crouch']
+            s.o.data = fr[min(len(fr) - 1, int(u * len(fr)))]
+            s.o.location = p
+            s.o.rotation_euler = (0, 0, yaw + math.pi)
+        placed = t >= s.ta + (s.tp - s.ta) * .55
+        if t >= s.t_boom:
+            s.bag.hide_render = True
+        elif placed:
+            s.bag.hide_render = False
+            s.bag.location = s.place
+        else:                                         # đeo bên hông khi chạy tới
+            d = _dirv(yaw)
+            sd = Vector((d.y, -d.x, 0.))
+            s.bag.hide_render = s.o is None
+            s.bag.location = p + sd * .22 + Vector((0, 0, .72 if clip == 'run_crouch' else .3))
+        if s.tp - .35 <= t < s.t_boom:                # tia lửa ngòi nổ chập chờn
+            f = .5 + .5 * math.sin(t * 41.) * math.sin(t * 17.3)
+            _put(s.spark, (s.place.x, s.place.y, s.place.z + .3), .035 + .03 * f, .9, (1., .8, .4))
+        else:
+            s.spark.hide_render = True
+
+
+class _Swap:
+    def __init__(s, before, after, t0):
+        s.before, s.after, s.t0 = [o for o in before if o], [o for o in after if o], t0
+        _add(s)
+
+    def update(s, t):
+        on = t >= s.t0
+        for o in s.before:
+            o.hide_render = on
+        for o in s.after:
+            o.hide_render = not on
+
+
+def demo_pillbox(rng, pb, t0):
+    """Lô cốt nổ tung tại t0: chớp, cầu lửa, cột đất, các tảng bê tông bay theo đường đạn đạo rồi nằm lại, lô cốt nguyên thay bằng phế tích, khói đen bốc lâu."""
+    c, R, H = pb['c'], pb['R'], pb['H']
+    ctr = Vector((c.x, c.y, c.z + H * .6))
+    Boom(rng, 'fire', tuple(ctr), t0, 2.0 if not pb['big'] else 2.6)
+    Boom(rng, 'dirt', (c.x, c.y, _gz(c.x, c.y)), t0 + .04, 1.7)
+    ruin = _pillbox_ruin(pb, rng)
+    for o in ruin:
+        if o:
+            o.hide_render = True
+    _Swap(pb['objs'][:1], ruin, t0)
+    chunks = []
+    for i in range(16):
+        a = rng.uniform(0, 6.28)
+        sz = rng.uniform(.18, .55)
+        o = rubble(0, 0, 0, sz, pb['mat'], rng)
+        o.hide_render = True
+        p0 = ctr + Vector((math.cos(a) * R * .6, math.sin(a) * R * .6, rng.uniform(-.4, .5)))
+        sp = rng.uniform(4., 11.)
+        v = Vector((math.cos(a) * sp, math.sin(a) * sp, rng.uniform(4., 12.)))
+        chunks.append((o, p0, v, (rng.uniform(-6, 6), rng.uniform(-6, 6), rng.uniform(-6, 6))))
+
+    class _Land:
+        def update(_s, t):
+            u = t - t0
+            for o, p0, v, spin in chunks:
+                if u <= 0:
+                    o.hide_render = True
+                    continue
+                gz_ = _gz(p0.x + v.x * u, p0.y + v.y * u)
+                tl = (v.z + math.sqrt(max(0., v.z * v.z + 2 * 9.8 * max(0., p0.z - gz_)))) / 9.8
+                te = min(u, tl)
+                q = p0 + v * te
+                q.z = max(gz_ + .05, p0.z + v.z * te - 4.9 * te * te)
+                o.hide_render = False
+                o.location = q
+                o.rotation_euler = (spin[0] * te, spin[1] * te, spin[2] * te)
+    _add(_Land())
+    Plume(rng, 'smoke', still((c.x, c.y, c.z + H)), n=20, life=9., r0=1.2, r1=6., rise=2.6, density=.85, t_on=t0 + .3, spread=1.4, dark=.35)
+    Plume(rng, 'fire', still((c.x, c.y, c.z + H * .4)), n=6, life=.8, r0=.5, r1=1.3, rise=1., density=.8, t_on=t0 + .2, t_off=t0 + 6., fire=True, spread=.6)
+
+
+def bunker_assault(rng, era, pb=None):
+    """Kịch bản «bộc phá lô cốt»: dựng lô cốt (nếu chưa có), lính công binh chạy tới đặt bộc phá, rồi nổ."""
+    dur = BAT.get('dur', 8.)
+    if pb is None:
+        x, y = rng.uniform(-5, 5), rng.uniform(13, 18)
+        pb = pillbox(x, y, rng, era, rng.uniform(-.25, .25))
+    f = pb['front']
+    side = rng.choice((-1, 1))
+    tgt = f + Vector((side * pb['R'] * .35, 0, 0))
+    t_arr = max(1.6, dur * .22)
+    start = tgt + Vector((side * rng.uniform(3., 6.), -2.2 * (t_arr - .1), 0.))
+    start.z = _gz(start.x, start.y)
+    sp = Sapper(rng, era, 'a', start, tgt, t_arr, away=rng.uniform(8., 11.))
+    demo_pillbox(rng, pb, sp.t_boom)
+    BAT['bunker_boom'] = sp.t_boom
+    return pb, sp
+
+
+# ------------------------------------------------------------------------------------------------ lính ở nền: thay đạn giữa hai loạt bắn, trúng đạn ngã ngửa (xa máy quay, không máu)
+_tp_plan0 = Troop._make_plan
+_tp_upd0 = Troop.update
+
+
+def _tp_plan(s):
+    _tp_plan0(s)
+    s.fall_yaw = 0.
+    if s.era not in ('ww2', 'vietnam') or not s.bank:
+        return
+    r = s.rng
+    dur = BAT.get('dur', 8.) + 2.
+    fight = BAT.get('fight', .6)
+    if s.mode in ('aim', 'kneel') and 'reload' in s.bank and r.random() < .5:
+        t_r = r.uniform(1.0, max(1.2, dur - 4.5))
+        g = s._seg(t_r)
+        if g[2] in ('aim', 'crouch_aim') and g[1] - t_r > 2.4:
+            i = s.plan.index(g)
+            s.plan[i:i + 1] = [(g[0], t_r, g[2], True), (t_r, t_r + 2.0, 'reload', False), (t_r + 2.0, g[1], g[2], True)]
+    if 'fall_back' not in s.bank or s.mode == 'prone' or fight < .45 or BAT.get('scen') == 'quiet':
+        return
+    p0, _ = s.fn(0.)
+    if Vector((p0[0], p0[1])).length < 15.:          # không cho ngã gần máy quay (lời kể không đồ họa: ngã ở xa)
+        return
+    if r.random() > (.07 if s.side == 'a' else .16) * min(1.6, fight * 1.5):
+        return
+    cands = []
+    for b in BAT.get('booms') or ():
+        q, _ = s.fn(b.t0)
+        if (Vector(b.pos) - Vector(q)).length < 9. * b.size:
+            cands.append(b.t0 + r.uniform(.05, .25))
+    t_h = r.choice(cands) if cands and r.random() < .75 else r.uniform(dur * .25, dur * .75)
+    if not (1. < t_h < dur - 2.5):
+        return
+    keep = [g for g in s.plan if g[0] < t_h]
+    if not keep:
+        return
+    keep[-1] = (keep[-1][0], t_h, keep[-1][2], keep[-1][3])
+    s.plan = keep + [(t_h, t_h + 2.0, 'fall_back', False), (t_h + 2.0, dur + 9., 'dead', True)]
+    s.ducks = [x for x in s.ducks if x < t_h - 2.6]
+    s.fall_yaw = r.uniform(-.6, .6)
+
+
+def _tp_update(s, t):
+    if s.bank and s.plan is None:
+        s._make_plan()
+    if s.bank and s.plan:
+        g = s._seg(t)
+        if g[2] in ('fall_back', 'dead'):
+            p, yaw = s.fn(s._travel(t))
+            fr = s.meshes.get('fall_back')
+            u = min(.999, (t - g[0]) * 30. / clip_len('fall_back')) if g[2] == 'fall_back' else .999
+            s.o.data = fr[min(len(fr) - 1, int(u * len(fr)))]
+            s.aiming = False
+            s.o.location = p
+            s.o.rotation_euler = (0, 0, yaw + math.pi + s.fall_yaw)
+            return
+    return _tp_upd0(s, t)
+
+
+Troop._make_plan = _tp_plan
+Troop.update = _tp_update
+
+
+# ------------------------------------------------------------------------------------------------ xe trên mặt đất: bám theo địa hình (cao độ, chúc ngóc, nghiêng theo dốc), rung máy nhẹ
+GROUND_VEH = ('tank', 'truck', 'jeep', 'halftrack', 'apc', 'cart', 'siege_tower', 'ram', 'artillery', 'cannon')
+_mv_upd0 = Mover.update
+
+
+def _mv_update(s, t):
+    kind = s.o.get('vkind') if hasattr(s.o, 'get') else None
+    if kind not in GROUND_VEH:
+        return _mv_upd0(s, t)
+    if s.t_end is not None and t > s.t_end:
+        s.o.hide_render = True
+        return
+    p, yaw, pit, rol = s.fn(t)
+    if not hasattr(s, '_LB'):
+        try:
+            L, B = _vehicle_dims(s.o)
+        except Exception:
+            L, B = 5., 2.6
+        sc = s.o.scale[0] if s.o.scale[0] else 1.
+        s._LB = (L * sc * .42, B * sc * .42)
+    hl, hb = s._LB
+    f, sd = _dirv(yaw), Vector((math.cos(yaw), math.sin(yaw), 0.))
+    zf = _gz(p[0] + f.x * hl, p[1] + f.y * hl)
+    zb = _gz(p[0] - f.x * hl, p[1] - f.y * hl)
+    zr = _gz(p[0] + sd.x * hb, p[1] + sd.y * hb)
+    zl = _gz(p[0] - sd.x * hb, p[1] - sd.y * hb)
+    z = max((zf + zb + zr + zl) / 4., _gz(p[0], p[1]) - .05)
+    gp = math.atan2(zf - zb, 2 * hl)
+    gr = math.atan2(zl - zr, 2 * hb)
+    vib = .006 * math.sin(t * 37. + hl) + .004 * math.sin(t * 23.)
+    s.o.location = (p[0], p[1], z + vib)
+    s.o.rotation_euler = (Matrix.Rotation(yaw, 3, 'Z') @ Matrix.Rotation(gp + pit * .3, 3, 'X') @ Matrix.Rotation(gr + rol * .3, 3, 'Y')).to_euler()
+
+
+Mover.update = _mv_update
+
+
+# ------------------------------------------------------------------------------------------------ khói cuộn: khối khói gồ ghề nhiều múi (súp lơ), không còn là quả cầu tròn
+_ico_old = _ico
+_ICO_N = [0]
+
+
+def _ico(kind, sub=2):
+    if kind not in ('smoke', 'dust', 'dirt', 'mud', 'spray'):
+        return _ico_old(kind, sub)
+    _ICO_N[0] += 1
+    var = _ICO_N[0] % 5
+
+    def mk():
+        bm = bmesh.new()
+        bmesh.ops.create_icosphere(bm, subdivisions=3, radius=1.)
+        rr = random.Random(911 + var * 17 + len(kind) * 3)
+        lobes = [(Vector((rr.uniform(-1, 1), rr.uniform(-1, 1), rr.uniform(-.2, 1.))).normalized(), rr.uniform(.22, .45), rr.uniform(.55, .85)) for _ in range(rr.randint(6, 9))]
+        off = Vector((rr.uniform(0, 40), rr.uniform(0, 40), rr.uniform(0, 40)))
+        for v in bm.verts:
+            dv = v.co.normalized()
+            k = 1.
+            for cdir, amp, wdt in lobes:
+                x_ = max(0., dv.dot(cdir) - wdt) / (1. - wdt)
+                k += amp * x_ * x_ * (3 - 2 * x_)
+            k += .18 * _noise.noise(dv * 2.1 + off) + .08 * _noise.noise(dv * 4.6 + off)
+            v.co = dv * k * .8
+        me = bpy.data.meshes.new('pfl_' + kind)
+        bm.to_mesh(me)
+        bm.free()
+        for p in me.polygons:
+            p.use_smooth = True
+        me.materials.append(_pmat(kind))
+        return me
+    return _cache(('mesh', kind, 'lumpy', var), mk)
+
+
+# ------------------------------------------------------------------------------------------------ công sự theo kịch bản: thêm lô cốt, nhà cửa; thép gai có thêm cuộn dây
+_compose_cover_old = compose_cover
+
+
+def compose_cover(k, rng, mats, skip=()):
+    _compose_cover_old(k, rng, mats, skip)
+    sp = _spec()
+    cover = [c for c in sp.get('cover', ()) if c not in skip]
+    era = BAT.get('era', 'ww2')
+    if 'pillbox' in cover and era in ('ww2', 'vietnam') and not BAT.get('pillbox'):
+        try:
+            BAT['pillbox'] = pillbox(rng.uniform(-7, 7), rng.uniform(12, 18), rng, era, rng.uniform(-.3, .3))
+        except Exception as _e:
+            print('PILLBOX_FAIL', _e, flush=True)
+    if 'houses' in cover:
+        try:
+            war_houses(rng, None, 12., 24., era, .75 if sp.get('battle') not in ('quiet', 'march') else .35)
+        except Exception as _e:
+            print('HOUSES_FAIL', _e, flush=True)
+    if 'wire' in cover and era in ('ww2', 'vietnam'):
+        try:
+            x0 = rng.uniform(-18, -10)
+            concertina(x0, x0 + rng.uniform(14, 26), rng.uniform(3.6, 6.5), rng)
+        except Exception as _e:
+            print('CONC_FAIL', _e, flush=True)
+    if 'ruins' in cover and era in ('ww2',) and rng.random() < .7:
+        try:
+            war_houses(rng, rng.randint(1, 2), 14., 24., era, 1.)
+        except Exception as _e:
+            print('HOUSES_FAIL', _e, flush=True)
+
+
+_battle_populate_old = battle_populate
+
+
+def battle_populate(k, tod, rng, era, var):
+    _battle_populate_old(k, tod, rng, era, var)
+    sp = _spec_of()
+    if sp.get('demolish') == 'bunker' and era in ('ww2', 'vietnam') and k not in ('sea', 'sky', 'airfield'):
+        try:
+            bunker_assault(rng, era, BAT.get('pillbox'))
+        except Exception as _e:
+            import traceback
+            print('BUNKER_FAIL', _e, traceback.format_exc().splitlines()[-3:], flush=True)
+
+
+_war_env_pb = war_env
+
+
+def war_env(k, tod, rng):
+    BAT.pop('pillbox', None)                    # lô cốt của cảnh trước không dùng lại
+    BAT.pop('bunker_boom', None)
+    return _war_env_pb(k, tod, rng)

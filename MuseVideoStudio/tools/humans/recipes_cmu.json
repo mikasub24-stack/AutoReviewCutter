@@ -131,5 +131,25 @@
    "mode": "chest"
   },
   "note": "side log roll built from prone_idle, rifle held to the chest"
+ },
+ "plant": {
+  "src": "077/77_08.bvh",
+  "from": 160,
+  "to": 440,
+  "loop": false,
+  "step": 4,
+  "note": "CMU 77_08 squat, both hands on the ground (placing a demolition charge)"
+ },
+ "fall_back": {
+  "src": "090/90_18.bvh",
+  "from": 50,
+  "to": 290,
+  "loop": false,
+  "step": 4,
+  "note": "CMU 90_18 rug pull fall (hit, knocked onto the back)"
+ },
+ "reload": {
+  "synth": "reload",
+  "note": "kneeling reload built from crouch_idle"
  }
 }

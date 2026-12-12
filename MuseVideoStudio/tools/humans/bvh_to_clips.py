@@ -308,8 +308,24 @@ def synth(kind, clips, bones, frame=None):
             R = rot('Y', a)
             r = np.concatenate([to_quat(R @ qm(r0[k:k + 4])) for k in range(0, len(r0), 4)])
             out.append(r); dz.append(base['dz'][0] + .12 * abs(math.sin(math.radians(a))))
+    elif kind == 'reload':         # thay đạn khi quỳ: hạ súng xuống, tay trái rời ốp lót xuống ổ đạn hai nhịp, đầu cúi nhìn súng, rồi đưa súng lên lại
+        base = clips['crouch_idle']
+        n = 60
+        for i in range(n):
+            u = i / (n - 1)
+            low = math.sin(math.pi * min(1., max(0., (u - .04) / .92))) ** 2
+            r = np.array(base['q'][i % base['n']], dtype=float)
+            for side in ('Right', 'Left'):
+                _rot_chain(r, idx, _chain(bones, side, 'arm'), rot('X', 34 * low))
+            w = math.sin(2 * math.tau * u) * low
+            _rot_chain(r, idx, _chain(bones, 'Left', 'arm'), rot('X', 30 * w) @ rot('Z', -18 * max(0., w)))
+            for b in ('mixamorig:Neck', 'mixamorig:Head', 'mixamorig:HeadTop_End', 'mixamorig:LeftEye', 'mixamorig:RightEye'):
+                if b in idx:
+                    k = idx[b] * 4
+                    r[k:k + 4] = to_quat(rot('X', 24 * low) @ qm(r[k:k + 4]))
+            out.append(r); dz.append(base['dz'][i % base['n']])
     rows = [[round(float(v), 4) for v in r] for r in out]
-    return {'n': len(rows), 'loop': True, 'dz': [round(float(v), 4) for v in dz], 'q': rows}
+    return {'n': len(rows), 'loop': kind != 'reload', 'dz': [round(float(v), 4) for v in dz], 'q': rows}
 
 
 def build_all(data_dir, dst, recipes):

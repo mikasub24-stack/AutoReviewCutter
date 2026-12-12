@@ -166,3 +166,19 @@ test('mô tả trận địa từng cảnh («war»): AI được yêu cầu vi�
   const everyday = Plan.normalizeScript({ ...Plan.assemble(o, items), scenes: Plan.assemble(o, items).scenes.map(s => ({ ...s, place: 'cafe', actors: s.actors.map(a => ({ ...a, beats: [{ s: 0, pose: 'stand', face: 'neutral' }], at: 'stand1' })) })) }).script;
   assert.ok(everyday.scenes.every(s => s.war === undefined));
 });
+
+test('chiến trường 1.26.43: lô cốt, nhà cửa, thép gai, bộc phá, thay đạn, lính trúng đạn ngã', () => {
+  for (const p of ['reload', 'plant_charge']) assert.ok(Plan.POSES[p] && Plan.POSES[p].war, p);
+  assert.equal(Plan.poseOf('change_mag'), 'reload');
+  assert.equal(Plan.poseOf('place_charge'), 'plant_charge');
+  const w = Plan.warSpecOf({ cover: ['blockhouse', 'village', 'barbed_wire'], demolish: 'satchel_charge' });
+  assert.deepEqual(w.cover.slice(0, 2), ['pillbox', 'houses']);
+  assert.equal(w.demolish, 'bunker');
+  const clips = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'assets', 'humans', 'clips.json'), 'utf8')).clips;
+  for (const c of ['plant', 'fall_back', 'reload']) assert.ok(clips[c], `clip ${c}`);
+  const battle = fs.readFileSync(path.join(__dirname, '..', 'src', 'life-battle.py'), 'utf8');
+  for (const f of ['def pillbox', 'def _pillbox_ruin', 'def concertina', 'def barbed_wire', 'def war_houses', 'class Sapper', 'def demo_pillbox', 'def bunker_assault', 'def _conc_age'])
+    assert.ok(battle.includes(f), f);
+  assert.match(battle, /'sapper': \{/);
+  assert.match(battle, /'fall_back': \d+/);
+});
