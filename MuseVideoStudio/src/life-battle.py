@@ -79,6 +79,7 @@ _PK = {            # loại: (tỉ lệ nhiễu, màu tối, màu sáng, hệ s�
     'dust': (2.8, '8A7556', 'C9B592', .42, 0),
     'dirt': (3.2, '3A2B1E', '7C603F', .85, 0),
     'fire': (3.4, 'FF6A12', 'FFD060', .8, 1),
+    'blast': (2.0, '4A0E02', 'FF7418', .95, 1),   # quả cầu lửa vụ nổ: lõi cam, rìa đỏ sẫm cuộn khói
     'spray': (3.0, 'A9BCC5', 'F6FAFB', .5, 0),
     'cloud': (1.4, 'AEB8C4', 'FFFFFF', .5, 0),
     'mud': (3.6, '2E2217', '5E4630', .9, 0),
@@ -173,7 +174,7 @@ def _pmat(kind):
                 L(mx.outputs['Color'], eo.inputs['Color'])
                 ks = N('ShaderNodeMath')
                 ks.operation = 'MULTIPLY'
-                ks.inputs[1].default_value = 4.6
+                ks.inputs[1].default_value = 4.6 if kind == 'fire' else 1.15
                 L(al.outputs[0], ks.inputs[0])
                 L(ks.outputs[0], eo.inputs['Strength'])
                 tr = N('ShaderNodeBsdfTransparent')
@@ -192,6 +193,95 @@ def _pmat(kind):
             pass
         return m
     return _cache(('pm', kind), mk)
+
+
+def _blast_mat():
+    """Quả cầu lửa vụ nổ: khối đặc, lõi vàng cam rực, rìa cuộn khói đen bồ hóng (không phải sương hồng trong suốt).
+    Màu vật (o.color) điều khiển theo thời gian: R,G,B = độ nóng, A = độ đặc."""
+    def mk():
+        m = bpy.data.materials.new('b_blast')
+        m.use_nodes = True
+        nt = m.node_tree
+        nt.nodes.clear()
+        N, L = nt.nodes.new, nt.links.new
+        out = N('ShaderNodeOutputMaterial')
+        oi, tc = N('ShaderNodeObjectInfo'), N('ShaderNodeTexCoord')
+        cx = N('ShaderNodeCombineXYZ')
+        for ax, mulv in (('X', 37.1), ('Y', 17.3), ('Z', 23.7)):
+            mm = N('ShaderNodeMath')
+            mm.operation = 'MULTIPLY'
+            mm.inputs[1].default_value = mulv
+            L(oi.outputs['Random'], mm.inputs[0])
+            L(mm.outputs[0], cx.inputs[ax])
+        va = N('ShaderNodeVectorMath')
+        va.operation = 'ADD'
+        L(tc.outputs['Object'], va.inputs[0])
+        L(cx.outputs['Vector'], va.inputs[1])
+        nz = N('ShaderNodeTexNoise')
+        nz.inputs['Scale'].default_value = 2.3
+        nz.inputs['Detail'].default_value = 8.
+        nz.inputs['Roughness'].default_value = .66
+        nz.inputs['Distortion'].default_value = .9
+        L(va.outputs['Vector'], nz.inputs['Vector'])
+        lw = N('ShaderNodeLayerWeight')
+        lw.inputs['Blend'].default_value = .5
+        inv = N('ShaderNodeMath')
+        inv.operation = 'SUBTRACT'
+        inv.inputs[0].default_value = 1.
+        L(lw.outputs['Facing'], inv.inputs[1])
+        body = N('ShaderNodeMath')          # đặc ở giữa, mép gồ ghề theo nhiễu
+        body.operation = 'MULTIPLY'
+        L(nz.outputs['Fac'], body.inputs[0])
+        L(inv.outputs[0], body.inputs[1])
+        am = N('ShaderNodeMapRange')
+        am.inputs['From Min'].default_value = .24
+        am.inputs['From Max'].default_value = .40
+        L(body.outputs[0], am.inputs['Value'])
+        al = N('ShaderNodeMath')
+        al.operation = 'MULTIPLY'
+        L(am.outputs['Result'], al.inputs[0])
+        L(oi.outputs['Alpha'], al.inputs[1])
+        heat = N('ShaderNodeSeparateColor')
+        L(oi.outputs['Color'], heat.inputs['Color'])
+        hb = N('ShaderNodeMath')            # vùng nóng = nhiễu cao ở lõi, co lại khi quả cầu nguội (R của màu vật)
+        hb.operation = 'MULTIPLY'
+        L(body.outputs[0], hb.inputs[0])
+        L(heat.outputs['Red'], hb.inputs[1])
+        hr = N('ShaderNodeMapRange')
+        hr.inputs['From Min'].default_value = .22
+        hr.inputs['From Max'].default_value = .5
+        L(hb.outputs[0], hr.inputs['Value'])
+        ramp = N('ShaderNodeValToRGB')
+        e = ramp.color_ramp.elements
+        e[0].position, e[0].color = 0., (.30, .035, .005, 1)
+        e[1].position, e[1].color = 1., (1., .50, .08, 1)
+        mid = e.new(.55)
+        mid.color = (.85, .13, .015, 1)
+        L(hr.outputs['Result'], ramp.inputs['Fac'])
+        em = N('ShaderNodeEmission')
+        L(ramp.outputs['Color'], em.inputs['Color'])
+        es = N('ShaderNodeMath')
+        es.operation = 'MULTIPLY'
+        es.inputs[1].default_value = 9.
+        L(hr.outputs['Result'], es.inputs[0])
+        L(es.outputs[0], em.inputs['Strength'])
+        soot = N('ShaderNodeBsdfDiffuse')   # rìa khói bồ hóng: sẫm, nhận ánh sáng
+        soot.inputs['Color'].default_value = (.035, .03, .026, 1)
+        ad = N('ShaderNodeAddShader')
+        L(soot.outputs[0], ad.inputs[0])
+        L(em.outputs[0], ad.inputs[1])
+        tr = N('ShaderNodeBsdfTransparent')
+        mx = N('ShaderNodeMixShader')
+        L(al.outputs[0], mx.inputs['Fac'])
+        L(tr.outputs[0], mx.inputs[1])
+        L(ad.outputs[0], mx.inputs[2])
+        L(mx.outputs[0], out.inputs['Surface'])
+        try:
+            m.surface_render_method = 'BLENDED'
+        except Exception:
+            pass
+        return m
+    return _cache(('mat', 'blast'), mk)
 
 
 def _emat(name, strength):
@@ -233,7 +323,7 @@ def _ico(kind, sub=2):
         bm.free()
         for p in me.polygons:
             p.use_smooth = True
-        me.materials.append(_pmat(kind) if kind in _PK else _emat(kind, 4.2 if kind == 'flash' else 12.))
+        me.materials.append(_blast_mat() if kind == 'blast' else _pmat(kind) if kind in _PK else _emat(kind, 4.2 if kind == 'flash' else 12.))
         return me
     return _cache(('mesh', kind), mk)
 
@@ -251,6 +341,86 @@ def _puff(kind, rng=None):
         return o
     o.rotation_euler = (r.uniform(0, 6.28), r.uniform(0, 6.28), r.uniform(0, 6.28))
     o['sq'] = (r.uniform(.85, 1.2), r.uniform(.85, 1.2), r.uniform(.7, 1.0))
+    if kind == 'blast':           # khối lửa méo, không tròn đều như quả bóng
+        o['sq'] = (r.uniform(.7, 1.3), r.uniform(.7, 1.3), r.uniform(.65, 1.2))
+    return o
+
+
+def _chunk_mesh(i):
+    """Mảnh đất / đá văng ra khi nổ: khối méo không đều, đục (không phải khói)."""
+    def mk():
+        rr = random.Random(77 + i)
+        bm = bmesh.new()
+        bmesh.ops.create_icosphere(bm, subdivisions=1, radius=1.)
+        for v in bm.verts:
+            v.co = v.co * rr.uniform(.55, 1.25)
+        bmesh.ops.scale(bm, vec=(1., rr.uniform(.6, .9), rr.uniform(.45, .75)), verts=bm.verts)
+        me = bpy.data.meshes.new('chunk%d' % i)
+        bm.to_mesh(me)
+        bm.free()
+        def mm():
+            m = bpy.data.materials.new('b_chunk')
+            m.use_nodes = True
+            b = m.node_tree.nodes['Principled BSDF']
+            b.inputs['Base Color'].default_value = (.075, .055, .035, 1)
+            b.inputs['Roughness'].default_value = 1.
+            return m
+        me.materials.append(_cache(('mat', 'chunk'), mm))
+        return me
+    return _cache(('mesh', 'chunk', i), mk)
+
+
+def _scorch_obj(rng, pos, r):
+    """Vết đất cháy xém, bị xới ở chỗ nổ: đĩa sẫm rìa loang (nhiễu), hiện ra lúc nổ rồi ở lại."""
+    def mk():
+        m = bpy.data.materials.new('b_scorch')
+        m.use_nodes = True
+        nt = m.node_tree
+        b = nt.nodes['Principled BSDF']
+        N, L = nt.nodes.new, nt.links.new
+        tc, nz, oi = N('ShaderNodeTexCoord'), N('ShaderNodeTexNoise'), N('ShaderNodeObjectInfo')
+        nz.inputs['Scale'].default_value = 3.5
+        nz.inputs['Detail'].default_value = 6.
+        L(tc.outputs['Object'], nz.inputs['Vector'])
+        ln = N('ShaderNodeVectorMath')
+        ln.operation = 'LENGTH'
+        L(tc.outputs['Object'], ln.inputs[0])
+        sub = N('ShaderNodeMath')
+        sub.operation = 'SUBTRACT'
+        L(nz.outputs['Fac'], sub.inputs[0])
+        L(ln.outputs['Value'], sub.inputs[1])
+        rp = N('ShaderNodeMapRange')
+        rp.inputs['From Min'].default_value = -.42
+        rp.inputs['From Max'].default_value = -.2
+        L(sub.outputs[0], rp.inputs['Value'])
+        al = N('ShaderNodeMath')
+        al.operation = 'MULTIPLY'
+        L(rp.outputs['Result'], al.inputs[0])
+        L(oi.outputs['Alpha'], al.inputs[1])
+        L(al.outputs[0], b.inputs['Alpha'])
+        b.inputs['Base Color'].default_value = (.035, .028, .02, 1)
+        b.inputs['Roughness'].default_value = 1.
+        try:
+            m.surface_render_method = 'BLENDED'
+        except Exception:
+            pass
+        return m
+    def mesh():
+        bm = bmesh.new()
+        bmesh.ops.create_circle(bm, cap_ends=True, segments=24, radius=1.)
+        me = bpy.data.meshes.new('scorch')
+        bm.to_mesh(me)
+        bm.free()
+        me.materials.append(_cache(('mat', 'scorch'), mk))
+        return me
+    o = bpy.data.objects.new('Scorch', _cache(('mesh', 'scorch'), mesh))
+    S.collection.objects.link(o)
+    o.visible_shadow = False
+    o.hide_render = True
+    o.location = (pos[0], pos[1], pos[2] + .03)
+    o.rotation_euler = (0, 0, rng.uniform(0, 6.28))
+    o.scale = (r, r * rng.uniform(.75, 1.), 1.)
+    o.color = (1, 1, 1, 0)
     return o
 
 
@@ -263,6 +433,37 @@ def _put(o, pos, r, a, tint=(1., 1., 1.)):
     o.location = pos
     o.scale = (r * sq[0], r * sq[1], r * sq[2])
     o.color = (tint[0], tint[1], tint[2], min(1., a))
+
+
+def _star_mesh():
+    """Chớp nòng: lõi nhỏ + một tia dài phía trước (trục +X) + 4 cánh ngắn xoè chéo, rìa mờ dần -> hình sao lửa như ảnh thật."""
+    def mk():
+        bm = bmesh.new()
+        bmesh.ops.create_icosphere(bm, subdivisions=1, radius=.32)
+        spikes = [((1., 0., 0.), 1.7, .30)] + [((.55, math.cos(a), math.sin(a)), .85, .17) for a in (.6, 2.2, 3.7, 5.3)]
+        for d, ln, rad in spikes:
+            d = Vector(d).normalized()
+            g = bmesh.ops.create_cone(bm, cap_ends=True, segments=7, radius1=rad, radius2=.01, depth=ln)
+            q = Vector((0, 0, 1)).rotation_difference(d)
+            M = Matrix.Translation(d * (ln * .5 + .12)) @ q.to_matrix().to_4x4()
+            bmesh.ops.transform(bm, matrix=M, verts=g['verts'])
+        me = bpy.data.meshes.new('muzzle_star')
+        bm.to_mesh(me)
+        bm.free()
+        for p_ in me.polygons:
+            p_.use_smooth = True
+        me.materials.append(_emat('flash', 4.2))
+        return me
+    return _cache(('mesh', 'star'), mk)
+
+
+def _starobj():
+    o = bpy.data.objects.new('MuzzleStar', _star_mesh())
+    S.collection.objects.link(o)
+    o.visible_shadow = False
+    o.hide_render = True
+    o.color = (1., .66, .26, 1.)
+    return o
 
 
 def _flashobj():
@@ -377,8 +578,19 @@ class Boom:
         s.flash = _flashobj()
         s.fr = {'dirt': 2.2, 'fire': 4.0, 'air': 2.6, 'water': 1.2, 'small': 1.1}.get(kind, 2.) * S_
         if kind in ('dirt', 'fire', 'small'):
-            for i in range(4 if kind != 'small' else 2):        # quả cầu lửa
-                s.parts.append(('fire', _puff('fire', rng), rp(0, .08), rp(.5, .8), (rp(-1, 1) * s.fr * .3, rp(-1, 1) * s.fr * .3, rp(.2, 1.) * s.fr * .5), (rp(-1, 1) * .8, rp(-1, 1) * .8, rp(2., 5.) * S_), .4 * S_, s.fr * rp(.7, 1.1), .95))
+            nb = {'fire': 14, 'dirt': 9, 'small': 4}[kind]
+            for i in range(nb):        # quả cầu lửa: nhiều khối tròn bùng nhanh rồi tắt, cuộn lên thành khói đen
+                s.parts.append(('fire', _puff('blast', rng), rp(0, .07), rp(.35, .65) * (1.5 if kind == 'fire' else 1.), (rp(-1, 1) * s.fr * .35, rp(-1, 1) * s.fr * .35, rp(.1, .9) * s.fr * .5), (rp(-1, 1) * 1.6, rp(-1, 1) * 1.6, rp(1.5, 5.) * S_), .2 * S_, s.fr * rp(.4, .8), .95))
+                s.parts.append(('ksmoke', _puff('smoke', rng), rp(.04, .22), rp(3.5, 6.), (rp(-1, 1) * s.fr * .3, rp(-1, 1) * s.fr * .3, rp(.3, 1.) * s.fr * .5), (BAT['wind'][0] * .5 + rp(-.4, .4), BAT['wind'][1] * .5 + rp(-.4, .4), rp(1.4, 3.) * S_), .5 * S_, s.fr * rp(1.1, 1.8), .8))
+            for i in range({'fire': 8, 'dirt': 16, 'small': 6}[kind]):     # mảnh đất đá văng theo đường đạn đạo, rơi xuống nằm lại
+                a_ = rp(0, 6.28)
+                sp = rp(3., 11.) * S_ ** .5
+                o_ = bpy.data.objects.new('Chunk', _chunk_mesh(i % 6))
+                S.collection.objects.link(o_)
+                o_.hide_render = True
+                o_['sq'] = (1., 1., 1.)
+                o_['spin'] = (rp(-14, 14), rp(-14, 14), rp(-14, 14))
+                s.parts.append(('chunk', o_, rp(0, .05), 9., (rp(-.3, .3) * S_, rp(-.3, .3) * S_, .2), (math.cos(a_) * sp, math.sin(a_) * sp, rp(5., 15.) * S_ ** .5), rp(.05, .16) * S_ ** .5, 0., 1.))
             for i in range(7 if kind != 'small' else 3):        # cột đất bắn lên
                 v = (rp(-4., 4.) * S_, rp(-4., 4.) * S_, rp(7., 17.) * S_)
                 s.parts.append(('dirt', _puff('dirt' if kind != 'fire' else 'smoke', rng), rp(0, .15), rp(1.4, 2.4), (rp(-1, 1) * .6 * S_, rp(-1, 1) * .6 * S_, .2), v, .35 * S_, rp(1.3, 2.3) * S_, .9))
@@ -397,6 +609,7 @@ class Boom:
             for i in range(5):
                 s.parts.append(('smoke', _puff('smoke', rng), .35 + i * .22, rp(5.5, 8.), (rp(-1, 1), rp(-1, 1), 1. + i * .4), (BAT['wind'][0] * .6, BAT['wind'][1] * .6, rp(1., 2.2)), .9 * S_, rp(2.6, 4.4) * S_, .55))
         s.end = max(p[2] + p[3] for p in s.parts) if s.parts else 1.
+        s.scorch = _scorch_obj(rng, s.pos, s.fr * rp(.6, .85)) if kind in ('dirt', 'fire', 'small') and s.pos[2] < 3. else None
         BAT['booms'].append(s)
         _add(s)
 
@@ -412,12 +625,16 @@ class Boom:
 
     def update(s, t):
         a = t - s.t0
+        if s.scorch is not None:          # vết xém ở lại sau vụ nổ
+            s.scorch.hide_render = a < 0
+            if a >= 0:
+                s.scorch.color = (1, 1, 1, min(1., a / .35) * .8)
         if a < 0 or a > s.end:
             for _, o, *_r in s.parts:
                 o.hide_render = True
             s.flash.hide_render = True
             return
-        fs = s.fr * .75 * (.5 + 1.1 * min(a, .12) / .12) * (1. - _ss(.12, .34, a)) if a < .34 else 0.
+        fs = s.fr * .42 * (.5 + 1.1 * min(a, .06) / .06) * (1. - _ss(.06, .2, a)) if a < .2 and s.kind in ('air', 'water') else 0.   # nổ dưới đất: không quả cầu sáng, chỉ đèn chớp hắt lên đất
         if fs > .05:
             s.flash.hide_render = False
             s.flash.location = s.pos + Vector((0, 0, s.fr * .35))
@@ -430,13 +647,31 @@ class Boom:
                 o.hide_render = True
                 continue
             tt = a - dl
+            if kind == 'chunk':           # rơi tự do, chạm đất thì nằm lại (không xoay nữa)
+                z = s.pos[2] + p0[2] + v[2] * tt - 4.9 * tt * tt
+                tl = (v[2] + math.sqrt(max(0., v[2] * v[2] + 2 * 9.8 * (p0[2] + .02)))) / 9.8
+                te = min(tt, tl)
+                o.hide_render = False
+                o.location = (s.pos[0] + p0[0] + v[0] * te, s.pos[1] + p0[1] + v[1] * te, max(s.pos[2] + .02, z))
+                sp_ = o['spin']
+                o.rotation_euler = (sp_[0] * te, sp_[1] * te, sp_[2] * te)
+                o.scale = (r0, r0, r0)
+                continue
             g = 9. if kind in ('dirt', 'spray') else .6
             pos = (s.pos[0] + p0[0] + v[0] * tt, s.pos[1] + p0[1] + v[1] * tt, s.pos[2] + p0[2] + v[2] * tt - .5 * g * tt * tt * (.5 if kind == 'dirt' else 1.))
             if pos[2] < s.pos[2] - .2 and kind in ('dirt', 'spray'):
                 pos = (pos[0], pos[1], s.pos[2] - .2)
             r = _lerp(r0, r1, u ** .6)
             av = al * _ss(0., .12, u) * (1. - u) ** (1.5 if kind != 'fire' else 1.0)
-            tint = _mix3((1., .9, .55), (.5, .08, .02), min(1., u * 1.5)) if kind == 'fire' else (1., 1., 1.)
+            if kind == 'fire':            # độ nóng (R) giảm nhanh: lõi vàng -> cam -> chỉ còn khói bồ hóng; độ đặc giữ lâu hơn
+                h_ = max(0., 1. - u * 1.25) ** 1.3
+                tint = (h_, h_, h_)
+                av = al * _ss(0., .05, u) * (1. - u) ** .8
+            elif kind == 'ksmoke':        # khói đen bốc lên từ quả cầu lửa, nhạt dần thành xám
+                c_ = _lerp(.16, .5, u ** .7)
+                tint = (c_, c_ * .97, c_ * .94)
+            else:
+                tint = (1., 1., 1.)
             _put(o, pos, r, av, tint)
 
 
@@ -479,9 +714,7 @@ class Muzzle:
     def __init__(s, shooters, size=.55):
         s.sh = shooters         # [(pos_fn, [times], dur)]
         s.size = size
-        s.objs = [_flashobj() for _ in shooters]
-        for o in s.objs:
-            o.color = (1., .72, .30, 1.)          # chớp nòng màu cam vàng, không để trắng toát
+        s.objs = [_starobj() for _ in shooters]
         _add(s)
 
     def update(s, t):
@@ -494,8 +727,10 @@ class Muzzle:
             if on:
                 o.hide_render = False
                 o.location = pf(t)
-                k = s.size * (.7 + .5 * _hz(round(t * 60.), id(o) % 97))
-                o.scale = (k, k, k)
+                f_ = round(t * 60.)
+                k = s.size * .55 * (.7 + .5 * _hz(f_, id(o) % 97))
+                o.scale = (k * (.8 + .5 * _hz(f_ + 3, 7)), k, k)
+                o.rotation_euler = (_hz(f_, 11) * 6.28, _hz(f_, 13) * 6.28, _hz(f_, 17) * 6.28)
             else:
                 o.hide_render = True
 
@@ -1254,8 +1489,7 @@ class Troop:
 
 def _gunflash(troop, rng, times, rate=9.):
     """Chớp nòng cho một lính theo các đợt bắn [(t0,t1)]: nhấp nháy theo nhịp rate lần/giây."""
-    o = _flashobj()
-    o.color = (1., .72, .30, 1.)
+    o = _starobj()
     tag = rng.random() * 40
 
     class _G:
@@ -1268,8 +1502,10 @@ def _gunflash(troop, rng, times, rate=9.):
                 z = {'prone': .24, 'kneel': .98 if troop.bank else 1.05}.get(troop.mode, 1.32 if troop.bank else 1.28)
                 o.hide_render = False
                 o.location = (p[0] + d.x * (1.0 if troop.bank else 1.05), p[1] + d.y * (1.0 if troop.bank else 1.05), p[2] + z)
-                k = .20 + .14 * _hz(round(t * 40), tag)
-                o.scale = (k, k, k)
+                f_ = round(t * 40)
+                k = .13 + .09 * _hz(f_, tag)
+                o.scale = (k * (.8 + .5 * _hz(f_ + 5, tag)), k, k)
+                o.rotation_euler = (_hz(f_ + 9, tag) * 6.28, 0., math.atan2(d.y, d.x))   # tia dài theo hướng nòng, xoay quanh nòng mỗi phát
             else:
                 o.hide_render = True
     _add(_G())
@@ -2692,7 +2928,10 @@ def battle_update(t):
                 print('BATTLE_UPDATE_FAIL', type(it).__name__, _e, flush=True)
     lamp = BAT.get('lamp')
     if lamp is not None and BAT['booms']:
-        lamp.data.energy = 4200. * max(b.glow(t) for b in BAT['booms'])
+        g, b = max(((b.glow(t), b) for b in BAT['booms']), key=lambda x: x[0])
+        lamp.data.energy = 4200. * g * (1. + 3. * min(1.5, b.size))       # đèn chớp đặt ngay tại vụ nổ đang sáng nhất: ánh lửa hắt lên đất, lính
+        if g > 0.:
+            lamp.location = (b.pos[0], b.pos[1], b.pos[2] + 1.5 * b.size)
 
 
 def battle_shake(t):

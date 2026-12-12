@@ -909,12 +909,13 @@ class HumanActor:
         hand = rb @ self.wrap(H, 'Right')
         if u < THROW_RELEASE:
             g.hide_render = u < .12
-            g.matrix_basis = Matrix.Translation(hand)
+            g.location = hand          # chỉ đổi vị trí: giữ nguyên cỡ quả lựu đạn (matrix_basis sẽ xoá mất tỉ lệ)
             self._gstart = hand.copy()
             return
         p0 = getattr(self, '_gstart', None) or hand
         t = (u - THROW_RELEASE) * n / 30.
-        g.matrix_basis = Matrix.Translation(Vector((p0.x, p0.y - 13. * t, p0.z + 6.5 * t - 4.9 * t * t)))
+        g.location = (p0.x, p0.y - 13. * t, p0.z + 6.5 * t - 4.9 * t * t)
+        g.rotation_euler = (t * 14., t * 9., 0.)       # lựu đạn xoay lộn khi bay
         g.hide_render = t > 1.2
 
     def wrap(self, H, side):

@@ -102,3 +102,15 @@ test('nguồn dữ liệu chuyển động được ghi công', () => {
   assert.match(credits, /mocap\.cs\.cmu\.edu/);
   assert.match(credits, /NSF/);
 });
+
+test('lựu đạn giữ đúng cỡ khi bay; nổ có cầu lửa, khói đen, mảnh đất đá, vết xém; chớp nòng hình sao', () => {
+  const human = src('life-human.py'), battle = src('life-battle.py');
+  const g = human.slice(human.indexOf('def grenade_update'), human.indexOf('def wrap'));
+  assert.ok(g.length > 100);
+  assert.doesNotMatch(g, /\.matrix_basis\s*=/, 'đặt matrix_basis sẽ xoá tỉ lệ -> quả lựu đạn to bằng người');
+  const boom = battle.slice(battle.indexOf('class Boom'), battle.indexOf('class Tracer'));
+  for (const k of ["'blast'", "'ksmoke'", "'chunk'", 's.scorch']) assert.ok(boom.includes(k), `Boom thiếu ${k}`);
+  const mz = battle.slice(battle.indexOf('class Muzzle'), battle.indexOf('class Mover'));
+  assert.match(mz, /_starobj\(\)/);
+  assert.doesNotMatch(mz, /_flashobj\(\)/);
+});
