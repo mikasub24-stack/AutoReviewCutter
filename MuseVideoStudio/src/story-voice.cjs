@@ -2,6 +2,7 @@
 //   windows : giọng có sẵn trong Windows (SAPI), chạy offline
 //   edge    : giọng Microsoft Edge (miễn phí, cần mạng), qua Python riêng của app
 //   clone   : nhân bản giọng bằng VieNeu (miễn phí, chạy trên máy), qua Python riêng của app
+//   chatterbox: Chatterbox của Resemble AI (MIT, chạy trên máy, tiếng Anh, giọng truyền cảm), cài riêng vì nặng (~3 GB mỗi mô hình)
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
@@ -9,7 +10,20 @@ const { randomUUID, createHash } = require('node:crypto');
 const { command } = require('./merge.cjs');
 const { parseSayVoices } = require('./mac-support.cjs');
 
-const ENGINES = ['none', 'windows', 'edge', 'clone', 'preset'];
+const ENGINES = ['none', 'windows', 'edge', 'clone', 'preset', 'chatterbox'];
+// Giọng gốc đi kèm mô hình Chatterbox (mỗi mô hình có một giọng có sẵn, file conds.pt của Resemble AI). Giọng khác: từ file ghi âm mẫu của người dùng.
+const CHATTERBOX_MODELS = {
+  original: { name: 'Chatterbox (bản đầy đủ)', desc: 'chỉnh được độ cảm xúc', gb: 3.2 },
+  turbo: { name: 'Chatterbox Turbo', desc: 'nhanh hơn, đọc được [laugh] [sigh]', gb: 3.0 }
+};
+const CHATTERBOX_VOICES = Object.entries(CHATTERBOX_MODELS).map(([model, m]) => ({ id: model + ':builtin', model, name: m.name + ' – giọng gốc', desc: m.desc }));
+const EXAGGERATION = { min: 0.25, max: 2, def: 0.5 };
+const normExaggeration = v => { const n = Number(v); return Number.isFinite(n) ? Math.round(Math.min(EXAGGERATION.max, Math.max(EXAGGERATION.min, n)) * 100) / 100 : EXAGGERATION.def; };
+// Mã giọng Chatterbox: "<model>:builtin" hoặc "<model>:clone:<key>" (giọng từ file mẫu đã thêm ở mục clone).
+function parseChatterbox(id) {
+  const m = /^(original|turbo):(builtin|clone:(.+))$/.exec(String(id || ''));
+  return m ? { model: m[1], clone: m[3] || '' } : null;
+}
 const { LANGS, MULTI_LABEL, STATIC, VIENEU_PRESETS } = require('./voice-data.cjs');
 
 // Giọng Microsoft Edge miễn phí (edge-tts), hơn 70 ngôn ngữ (lấy từ AnimStudio). Có danh sách THẬT tải từ Microsoft (ms-voices.json) thì dùng; chưa có thì dùng bản dự phòng bên dưới.
@@ -137,7 +151,7 @@ function createVoiceService({ dataDir, getFfmpeg = () => 'ffmpeg', platform = pr
   const cacheDir = path.join(dataDir, 'voice-cache');
   const win = platform === 'win32', mac = platform === 'darwin';
   const venvPython = win ? path.join(envDir, 'Scripts', 'python.exe') : path.join(envDir, 'bin', 'python');
-  const state = { setupBusy: false, setupMessage: '', setupError: '', ready: { edge: false, clone: false }, clones: [], windowsVoices: [], loadedModel: false, catalog: null, catalogBusy: false, catalogError: '' };
+  const state = { setupBusy: false, setupMessage: '', setupError: '', ready: { edge: false, clone: false, chatterbox: false }, cbSpeed: 0, gpu: '', clones: [], windowsVoices: [], loadedModel: false, catalog: null, catalogBusy: false, catalogError: '' };
   let edgeCache = { source: null, list: EDGE_VOICES };
   let setupController = null;
 
@@ -153,7 +167,7 @@ function createVoiceService({ dataDir, getFfmpeg = () => 'ffmpeg', platform = pr
   }
 
   async function load() {
-    try { state.ready = { edge: false, clone: false, ...(JSON.parse(await fs.readFile(readyFile, 'utf8')).engines || {}) }; } catch { state.ready = { edge: false, clone: false }; }
+    try { const saved = JSON.parse(await fs.readFile(readyFile, 'utf8')); state.ready = { edge: false, clone: false, chatterbox: false, ...(saved.engines || {}) }; state.cbSpeed = Number(saved.cbSpeed) || 0; state.gpu = String(saved.gpu || ''); } catch { state.ready = { edge: false, clone: false, chatterbox: false }; }
     try { state.clones = JSON.parse(await fs.readFile(path.join(voicesDir, 'index.json'), 'utf8')).filter(v => v && v.key && v.name); } catch { state.clones = []; }
     try { const saved = JSON.parse(await fs.readFile(catalogFile, 'utf8')); state.catalog = buildEdgeVoices(saved.rows).length ? { rows: saved.rows, at: Number(saved.at) || 0 } : null; } catch { state.catalog = null; }
     return status();
@@ -169,10 +183,20 @@ function createVoiceService({ dataDir, getFfmpeg = () => 'ffmpeg', platform = pr
       setupBusy: state.setupBusy, setupMessage: state.setupMessage, setupError: state.setupError,
       ready: { ...state.ready }, platform, edgeVoices: edgeList(), presets: PRESETS,
       catalog: { live: Boolean(state.catalog), count: edgeList().length, at: state.catalog?.at || 0, busy: state.catalogBusy, error: state.catalogError },
-      windowsVoices: state.windowsVoices, clones: state.clones.map(({ key, name }) => ({ key, name }))
+      windowsVoices: state.windowsVoices, clones: state.clones.map(({ key, name }) => ({ key, name })),
+      chatterbox: { voices: chatterboxVoices(), models: CHATTERBOX_MODELS, speed: state.cbSpeed, gpu: state.gpu, exaggeration: EXAGGERATION }
     };
   }
   const say = message => { state.setupMessage = message; notify(); };
+  // Danh sách giọng Chatterbox: giọng gốc của từng mô hình + giọng từ file mẫu của người dùng (đọc bằng mô hình đầy đủ và Turbo).
+  function chatterboxVoices() {
+    const own = state.clones.flatMap(c => Object.entries(CHATTERBOX_MODELS).map(([model, m]) => ({ id: `${model}:clone:${c.key}`, model, name: `${c.name} – ${m.name}`, desc: 'giọng từ file mẫu của bạn', own: true })));
+    return [...CHATTERBOX_VOICES, ...own];
+  }
+  async function saveReady(extra = {}) {
+    let old = {}; try { old = JSON.parse(await fs.readFile(readyFile, 'utf8')); } catch { /* chưa có */ }
+    await fs.writeFile(readyFile, JSON.stringify({ ...old, ...extra, engines: { ...(old.engines || {}), ...state.ready }, cbSpeed: state.cbSpeed, gpu: state.gpu, at: new Date().toISOString() }));
+  }
   // Bản helper trong thư mục dữ liệu được ghi khi cài giọng; bản app mới có thể thêm kiểu giọng nên chép lại mỗi lần dùng.
   async function ensureHelper() {
     await fs.mkdir(dataDir, { recursive: true });
@@ -250,8 +274,8 @@ function createVoiceService({ dataDir, getFfmpeg = () => 'ffmpeg', platform = pr
       if (!engines.clone) problems.push('vieneu: ' + tail(r.err || r.out, 400));
       if (engines.edge) { const t = await runner(venvPython, ['-c', 'import edge_tts'], { timeout: 60000, signal }); engines.edge = t.code === 0; if (!engines.edge) problems.push('import edge_tts: ' + tail(t.err, 300)); }
       if (engines.clone) { const t = await runner(venvPython, ['-c', 'import vieneu'], { timeout: 180000, signal }); engines.clone = t.code === 0; if (!engines.clone) problems.push('import vieneu: ' + tail(t.err, 400)); }
-      await fs.writeFile(readyFile, JSON.stringify({ engines, python: py.version, at: new Date().toISOString() }));
-      state.ready = engines;
+      state.ready = { ...state.ready, ...engines };
+      await saveReady({ python: py.version });
       if (!engines.edge && !engines.clone) throw Error('Cài giọng chưa được. ' + problems.join(' | '));
       say(engines.clone ? 'Đã cài xong giọng miễn phí. Lần nghe/clone đầu sẽ tải mô hình nên lâu hơn.' : 'Đã cài giọng Microsoft; giọng clone chưa cài được (' + problems.join(' | ') + ').');
     } catch (error) {
@@ -264,6 +288,52 @@ function createVoiceService({ dataDir, getFfmpeg = () => 'ffmpeg', platform = pr
     return status();
   }
   function cancelSetup() { setupController?.abort(); }
+
+  // Cài Chatterbox (nặng: thư viện PyTorch ~1–2,5 GB, mỗi mô hình ~3 GB tải ở lần đọc đầu). Có card NVIDIA thì cài PyTorch bản GPU (nhanh hơn rất nhiều).
+  async function setupChatterbox() {
+    if (state.setupBusy) throw Error('Đang cài giọng, chờ xong đã.');
+    state.setupBusy = true; state.setupError = ''; setupController = new AbortController();
+    const { signal } = setupController;
+    const onLine = line => { if (/Collecting|Downloading|Installing|Successfully|Building/i.test(line)) say('Chatterbox: ' + line.slice(0, 130)); };
+    try {
+      say('Đang tìm Python…');
+      const py = await findPython();
+      if (!py) throw Error(mac ? MISSING_PYTHON_MAC : MISSING_PYTHON);
+      await fs.mkdir(dataDir, { recursive: true });
+      await ensureHelper();
+      try { await fs.access(venvPython); } catch {
+        say(`Tạo môi trường giọng (Python ${py.version})…`);
+        const r = await runner(py.file, [...py.args, '-m', 'venv', envDir], { timeout: 300000, signal, onLine });
+        if (r.code !== 0) throw Error('Không tạo được môi trường Python: ' + tail(r.err || r.out));
+      }
+      const pip = (args, timeout) => runner(venvPython, ['-m', 'pip', 'install', '--disable-pip-version-check', '--no-input', ...args], { timeout, signal, onLine });
+      state.gpu = '';
+      if (!mac) {
+        const smi = await runner('nvidia-smi', ['--query-gpu=name', '--format=csv,noheader'], { timeout: 20000 }).catch(() => ({ code: 1, out: '' }));
+        if (smi.code === 0 && String(smi.out).trim()) state.gpu = String(smi.out).trim().split(/\r?\n/)[0].slice(0, 60);
+      }
+      if (state.gpu) {
+        say(`Có card ${state.gpu}: cài PyTorch bản GPU (~2,5 GB, có thể lâu)…`);
+        const r = await pip(['torch==2.6.0', 'torchaudio==2.6.0', '--index-url', 'https://download.pytorch.org/whl/cu124'], 3600000);
+        if (r.code !== 0) { state.gpu = ''; say('Không cài được PyTorch GPU, dùng bản CPU…'); }
+      }
+      say('Cài Chatterbox (PyTorch và thư viện đi kèm, có thể 10–30 phút)…');
+      const r = await pip(['chatterbox-tts'], 3600000);
+      if (r.code !== 0) throw Error('Cài Chatterbox chưa được: ' + tail(r.err || r.out, 400));
+      const t = await runner(venvPython, ['-c', 'import chatterbox, soundfile'], { timeout: 300000, signal });
+      if (t.code !== 0) throw Error('Cài xong nhưng chưa nạp được Chatterbox: ' + tail(t.err, 400));
+      state.ready = { ...state.ready, chatterbox: true };
+      await saveReady();
+      say(`Đã cài Chatterbox${state.gpu ? ' (chạy bằng card ' + state.gpu + ')' : ' (chạy bằng CPU, chậm)'}. Lần nghe thử đầu của mỗi mô hình sẽ tải ~3 GB nên lâu.`);
+    } catch (error) {
+      state.setupError = error.name === 'AbortError' ? 'Đã dừng cài Chatterbox.' : error.message;
+      state.setupMessage = '';
+      throw error;
+    } finally {
+      state.setupBusy = false; setupController = null; notify();
+    }
+    return status();
+  }
 
   async function listWindowsVoices() {
     if (mac) {   // giọng có sẵn của macOS: `say -v ?`
@@ -339,7 +409,7 @@ function createVoiceService({ dataDir, getFfmpeg = () => 'ffmpeg', platform = pr
   }
 
   // items: [{id, text}] → [{id, file, seconds}]
-  async function synth({ engine, voice, items, tempo = 1, volume = 1, dir, signal, onProgress = () => {} }) {
+  async function synth({ engine, voice, items, tempo = 1, volume = 1, exaggeration, dir, signal, onProgress = () => {} }) {
     if (!ENGINES.includes(engine) || engine === 'none') throw Error('Chưa chọn giọng đọc.');
     if (!Array.isArray(items) || !items.length) return [];
     tempo = normTempo(tempo); volume = normVolume(volume);
@@ -348,13 +418,14 @@ function createVoiceService({ dataDir, getFfmpeg = () => 'ffmpeg', platform = pr
     const jobs = items.map(item => ({ id: String(item.id), label: item.label == null ? '' : String(item.label).slice(0, 20), text: String(item.text || '').trim(), out: path.join(dir, `${String(item.id).replace(/[^\w-]/g, '')}-${randomUUID().slice(0, 6)}${extension}`) })).filter(j => j.text);
     if (!jobs.length) return [];
     // Giọng đã đọc xong được lưu lại (theo giọng + lời đọc): xuất lại sau khi lỗi chỉ đọc lại cảnh lỗi, không đọc lại cả truyện.
-    const cacheable = engine === 'edge' || engine === 'preset';
+    const cacheable = engine === 'edge' || engine === 'preset' || (engine === 'chatterbox' && !String(voice).includes(':clone:'));
+    const ex = normExaggeration(exaggeration);
     const cached = new Set();
     if (cacheable) {
       await fs.mkdir(cacheDir, { recursive: true }).catch(() => {});
       await pruneCache();
       for (const job of jobs) {
-        job.cache = path.join(cacheDir, createHash('sha1').update([engine, voice, job.text].join('\u0001')).digest('hex').slice(0, 32) + extension);
+        job.cache = path.join(cacheDir, createHash('sha1').update([engine, voice, job.text, ...(engine === 'chatterbox' ? [ex] : [])].join('\u0001')).digest('hex').slice(0, 32) + extension);
         try { if ((await fs.stat(job.cache)).size > 0) { await fs.copyFile(job.cache, job.out); cached.add(job.id); } } catch { /* chưa có thì đọc mới */ }
       }
       if (cached.size) onProgress(`Dùng lại giọng đã đọc ${cached.size}/${jobs.length} cảnh`);
@@ -371,16 +442,27 @@ function createVoiceService({ dataDir, getFfmpeg = () => 'ffmpeg', platform = pr
       await fs.writeFile(script, SAPI_SCRIPT, 'utf8');
       run = { file: 'powershell.exe', args: ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script, '-Job', jobFile] };
     } else {
-      if (!state.ready[engine === 'preset' ? 'clone' : engine]) throw Error(engine === 'clone' ? 'Chưa cài giọng clone. Bấm «Cài giọng miễn phí» trước.' : engine === 'preset' ? 'Chưa cài giọng VieNeu. Bấm «Cài giọng miễn phí» trước.' : 'Chưa cài giọng Microsoft. Bấm «Cài giọng miễn phí» trước.');
+      if (engine === 'chatterbox' && !state.ready.chatterbox) throw Error('Chưa cài Chatterbox. Bấm «Cài Chatterbox» trước (nặng, khoảng 4–7 GB kể cả mô hình).');
+      if (engine !== 'chatterbox' && !state.ready[engine === 'preset' ? 'clone' : engine]) throw Error(engine === 'clone' ? 'Chưa cài giọng clone. Bấm «Cài giọng miễn phí» trước.' : engine === 'preset' ? 'Chưa cài giọng VieNeu. Bấm «Cài giọng miễn phí» trước.' : 'Chưa cài giọng Microsoft. Bấm «Cài giọng miễn phí» trước.');
       await ensureHelper();
-      if (engine === 'preset') {
+      let extra = {};
+      if (engine === 'chatterbox') {
+        const cb = parseChatterbox(voice);
+        if (!cb) throw Error('Chọn một giọng Chatterbox trong danh sách.');
+        if (cb.clone) {
+          const found = state.clones.find(v => v.key === cb.clone);
+          if (!found) throw Error('Không thấy file giọng mẫu này nữa. Thêm lại ở mục clone giọng.');
+          ref = found.file;
+        }
+        extra = { model: cb.model, exaggeration: ex };
+      } else if (engine === 'preset') {
         if (!PRESETS.some(p => p.name === voice)) throw Error('Chọn một giọng Việt có sẵn trong danh sách.');
       } else if (engine === 'clone') {
         const found = state.clones.find(v => v.key === voice);
         if (!found) throw Error('Chưa chọn giọng clone. Thêm file giọng mẫu trước.');
         ref = found.file;
       } else if (!edgeList().some(v => v.id === voice)) throw Error('Chọn một giọng Microsoft trong danh sách.');
-      await fs.writeFile(jobFile, JSON.stringify({ engine, voice, ref, items: todo }), 'utf8');
+      await fs.writeFile(jobFile, JSON.stringify({ engine, voice, ref, ...extra, items: todo }), 'utf8');
       run = { file: venvPython, args: [helperFile, jobFile] };
     }
     const done = new Set(cached), skipped = new Set();
@@ -411,7 +493,8 @@ function createVoiceService({ dataDir, getFfmpeg = () => 'ffmpeg', platform = pr
         let msg; try { msg = JSON.parse(line); } catch { return; }
         if (msg.error) failure = msg.error;
         else if (msg.event === 'loading') { state.loadedModel = false; onProgress('Đang nạp mô hình giọng (lần đầu phải tải nên lâu, vài phút)…'); }
-        else if (msg.event === 'loaded') { state.loadedModel = true; onProgress('Đã nạp mô hình giọng.'); }
+        else if (msg.event === 'loaded') { state.loadedModel = true; onProgress('Đã nạp mô hình giọng' + (msg.device ? ` (${msg.device === 'cuda' ? 'card đồ họa' : msg.device === 'cpu' ? 'CPU' : msg.device})` : '') + '.'); }
+        else if (msg.event === 'speed' && msg.ratio > 0) { state.cbSpeed = Number(msg.ratio); saveReady().catch(() => {}); }
         else if (msg.done !== undefined) { done.add(String(msg.done)); onProgress(`Đã đọc ${done.size}/${jobs.length} cảnh`); }
         else if (msg.skip !== undefined) { skipped.add(String(msg.skip)); onProgress(`Bỏ qua cảnh ${jobs.find(j => j.id === String(msg.skip))?.label || msg.skip}: lời đọc không có chữ để đọc`); }
       }
@@ -430,15 +513,15 @@ function createVoiceService({ dataDir, getFfmpeg = () => 'ffmpeg', platform = pr
   }
 
   // Nghe thử: đọc một câu, trả về đường dẫn file để phát.
-  async function preview({ engine, voice, text, tempo, volume, signal }) {
+  async function preview({ engine, voice, text, tempo, volume, exaggeration, signal }) {
     const dir = path.join(dataDir, 'preview');
     await fs.rm(dir, { recursive: true, force: true }).catch(() => {});
     const clean = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 200) || 'Xin chào, đây là giọng kể chuyện của bạn.';
-    const [first] = await synth({ engine, voice, items: [{ id: 'nghe', text: clean }], tempo, volume, dir, signal });
+    const [first] = await synth({ engine, voice, items: [{ id: 'nghe', text: clean }], tempo, volume, exaggeration, dir, signal });
     return first.file;
   }
 
-  return { load, status, setup, cancelSetup, refreshCatalog, findPython, listWindowsVoices, addClone, removeClone, synth, preview, venvPython, helperFile };
+  return { load, status, setup, setupChatterbox, cancelSetup, refreshCatalog, findPython, listWindowsVoices, addClone, removeClone, synth, preview, venvPython, helperFile };
 }
 
-module.exports = { createVoiceService, exec, parseVersion, inRange, slug, ENGINES, EDGE_VOICES, PRESETS, buildEdgeVoices, localeCode, TEMPOS, TEMPO_MIN, TEMPO_MAX, VOLUME_MAX, normTempo, normVolume, CLONE_SECONDS, MISSING_PYTHON, MISSING_PYTHON_MAC };
+module.exports = { createVoiceService, CHATTERBOX_MODELS, CHATTERBOX_VOICES, parseChatterbox, normExaggeration, EXAGGERATION, exec, parseVersion, inRange, slug, ENGINES, EDGE_VOICES, PRESETS, buildEdgeVoices, localeCode, TEMPOS, TEMPO_MIN, TEMPO_MAX, VOLUME_MAX, normTempo, normVolume, CLONE_SECONDS, MISSING_PYTHON, MISSING_PYTHON_MAC };

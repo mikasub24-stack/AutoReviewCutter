@@ -37,14 +37,14 @@ test('cài giọng: tìm Python, tạo môi trường, cài edge-tts + vieneu, g
   const runner = fakeRunner([[/python3\.12 --version/, { out: 'Python 3.12.4' }], [/-m venv/, async (_f, args) => { const target = args.at(-1); await fs.mkdir(path.join(target, 'bin'), { recursive: true }); await fs.writeFile(path.join(target, 'bin', 'python'), ''); return {}; }]]);
   const svc = v.createVoiceService({ dataDir: dir, platform: 'linux', runner, notify: () => messages.push(svc.status().setupMessage) });
   const status = await svc.setup();
-  assert.deepEqual(status.ready, { edge: true, clone: true });
+  assert.deepEqual(status.ready, { edge: true, clone: true, chatterbox: false });
   assert.ok(runner.calls.some(c => /-m pip install .*edge-tts/.test(c)));
   assert.ok(runner.calls.some(c => /-m pip install .*vieneu/.test(c)));
   assert.ok(runner.calls.some(c => /-c import vieneu/.test(c)));
   assert.equal(JSON.parse(await fs.readFile(path.join(dir, 'voice-ready.json'), 'utf8')).engines.clone, true);
   assert.ok((await fs.readFile(path.join(dir, 'voice_helper.py'), 'utf8')).includes('def run_clone'));
   const again = v.createVoiceService({ dataDir: dir, platform: 'linux', runner });
-  assert.deepEqual((await again.load()).ready, { edge: true, clone: true });
+  assert.deepEqual((await again.load()).ready, { edge: true, clone: true, chatterbox: false });
 });
 
 test('cài giọng: thiếu Python thì báo cách cài; clone lỗi vẫn giữ giọng Microsoft', async t => {
@@ -57,7 +57,7 @@ test('cài giọng: thiếu Python thì báo cách cài; clone lỗi vẫn giữ
   const runner = fakeRunner([[/python3\.12 --version/, { out: 'Python 3.12.1' }], [/-m venv/, async (_f, args) => { await fs.mkdir(path.join(args.at(-1), 'bin'), { recursive: true }); await fs.writeFile(path.join(args.at(-1), 'bin', 'python'), ''); return {}; }], [/pip install .*vieneu/, { code: 1, err: 'ERROR: No matching distribution found for vieneu' }]]);
   const partial = v.createVoiceService({ dataDir: dir2, platform: 'linux', runner });
   const status = await partial.setup();
-  assert.deepEqual(status.ready, { edge: true, clone: false });
+  assert.deepEqual(status.ready, { edge: true, clone: false, chatterbox: false });
   assert.match(status.setupMessage, /clone chưa cài được.*No matching distribution/);
 });
 
@@ -456,4 +456,107 @@ test('macOS: tìm Python cả ở Homebrew (Apple Silicon, Intel) khi mở app t
   await svc.setup().catch(() => {});
   assert.ok(tried.includes('/opt/homebrew/bin/python3.12'));
   assert.ok(tried.indexOf('python3.12') < tried.indexOf('/opt/homebrew/bin/python3.12'), 'thử tên ngắn trước, đường dẫn đầy đủ sau');
+});
+
+test('Chatterbox: mã giọng, độ cảm xúc, danh sách giọng gốc + giọng từ file mẫu', () => {
+  assert.deepEqual(v.parseChatterbox('original:builtin'), { model: 'original', clone: '' });
+  assert.deepEqual(v.parseChatterbox('turbo:clone:giong-toi'), { model: 'turbo', clone: 'giong-toi' });
+  assert.equal(v.parseChatterbox('en-US-GuyNeural'), null);
+  assert.equal(v.normExaggeration('9'), 2); assert.equal(v.normExaggeration(0), 0.25); assert.equal(v.normExaggeration('x'), 0.5); assert.equal(v.normExaggeration(0.73), 0.73);
+  assert.deepEqual(v.CHATTERBOX_VOICES.map(x => x.id), ['original:builtin', 'turbo:builtin']);
+  assert.ok(v.ENGINES.includes('chatterbox'));
+});
+
+test('cài Chatterbox: có card NVIDIA thì cài PyTorch GPU trước, ghi sẵn sàng mà không xóa giọng đã cài', async t => {
+  const dir = await temp(t);
+  await fs.writeFile(path.join(dir, 'voice-ready.json'), JSON.stringify({ engines: { edge: true, clone: false } }));
+  const runner = fakeRunner([[/python3\.12 --version/, { out: 'Python 3.12.4' }], [/nvidia-smi/, { out: 'NVIDIA GeForce RTX 3060\n' }],
+    [/-m venv/, async (_f, args) => { const target = args.at(-1); await fs.mkdir(path.join(target, 'bin'), { recursive: true }); await fs.writeFile(path.join(target, 'bin', 'python'), ''); return {}; }]]);
+  const svc = v.createVoiceService({ dataDir: dir, platform: 'linux', runner });
+  await svc.load();
+  const status = await svc.setupChatterbox();
+  assert.deepEqual(status.ready, { edge: true, clone: false, chatterbox: true });
+  assert.equal(status.chatterbox.gpu, 'NVIDIA GeForce RTX 3060');
+  const gpuAt = runner.calls.findIndex(c => /torch==2\.6\.0 .*cu124/.test(c)), cbAt = runner.calls.findIndex(c => /pip install .*chatterbox-tts/.test(c));
+  assert.ok(gpuAt >= 0 && cbAt > gpuAt, runner.calls.join('\n'));
+  const saved = JSON.parse(await fs.readFile(path.join(dir, 'voice-ready.json'), 'utf8'));
+  assert.deepEqual(saved.engines, { edge: true, clone: false, chatterbox: true });
+  assert.deepEqual(status.chatterbox.voices.map(x => x.id), ['original:builtin', 'turbo:builtin']);
+});
+
+test('giọng Chatterbox: đọc bằng mô hình đã chọn, truyền độ cảm xúc, giọng từ file mẫu, nhớ giọng đã đọc theo độ cảm xúc', { skip: !(hasFfmpeg && hasNumpy) && 'cần ffmpeg + python3 + numpy' }, async t => {
+  const dir = await temp(t);
+  const libs = path.join(dir, 'cblibs');
+  await fs.mkdir(path.join(libs, 'chatterbox'), { recursive: true });
+  await fs.mkdir(path.join(libs, 'torch'), { recursive: true });
+  await fs.writeFile(path.join(libs, 'torch', '__init__.py'), `
+class _C:
+    @staticmethod
+    def is_available():
+        return False
+cuda = _C()
+class backends:
+    mps = _C()
+`);
+  await fs.writeFile(path.join(libs, 'soundfile.py'), `
+import wave, numpy as np
+def write(path, data, rate, subtype=None):
+    with wave.open(path, 'wb') as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(rate)
+        w.writeframes((np.clip(data, -1, 1) * 32767).astype('<i2').tobytes())
+`);
+  const model = `
+import os, numpy as np
+class _W:
+    def __init__(self, a): self.a = a
+    def squeeze(self, i): return self
+    def cpu(self): return self
+    def numpy(self): return self.a
+class _M:
+    sr = 24000
+    def __init__(self, kind): self.kind, self.ref = kind, ''
+    def prepare_conditionals(self, ref, exaggeration=0.5, **kw): self.ref = os.path.basename(ref)
+    def generate(self, text, exaggeration=None, cfg_weight=None, **kw):
+        if os.environ.get('FAKE_CALLS'):
+            open(os.environ['FAKE_CALLS'], 'a', encoding='utf-8').write('%s|%s|%s|%s|%s\\n' % (self.kind, exaggeration, cfg_weight, self.ref, text))
+        return _W(np.full(int(self.sr * 0.03 * len(text)), 0.1, dtype=np.float32))
+`;
+  await fs.writeFile(path.join(libs, 'chatterbox', '__init__.py'), '');
+  await fs.writeFile(path.join(libs, 'chatterbox', 'tts.py'), model + `
+class ChatterboxTTS(_M):
+    @classmethod
+    def from_pretrained(cls, device): return cls('original-' + device)
+`);
+  await fs.writeFile(path.join(libs, 'chatterbox', 'tts_turbo.py'), model + `
+class ChatterboxTurboTTS(_M):
+    @classmethod
+    def from_local(cls, path, device): return cls('turbo-' + device)
+`);
+  await fs.writeFile(path.join(libs, 'huggingface_hub.py'), `def snapshot_download(repo_id, allow_patterns=None, **kw):\n    assert 's3gen.safetensors' not in allow_patterns\n    return '/tmp/fake-' + repo_id.replace('/', '-')\n`);
+  const svc = await readyService(dir, libs);
+  await fs.writeFile(path.join(dir, 'voice-ready.json'), JSON.stringify({ engines: { edge: true, clone: true, chatterbox: true } }));
+  await svc.load();
+  const calls = path.join(dir, 'calls.txt');
+  process.env.FAKE_CALLS = calls;
+  t.after(() => { delete process.env.FAKE_CALLS; });
+  const log = async () => (await fs.readFile(calls, 'utf8').catch(() => '')).split('\n').filter(Boolean);
+  const progress = [];
+  const out = await svc.synth({ engine: 'chatterbox', voice: 'original:builtin', exaggeration: 0.9, items: [{ id: '1', text: 'We held the ridge road that morning.' }, { id: '2', text: '***' }], dir: path.join(dir, 'r1'), onProgress: m => progress.push(m) });
+  assert.deepEqual(out.map(o => o.id), ['1']);
+  assert.ok(out[0].seconds > 0.5);
+  const l1 = await log();
+  assert.match(l1[0], /^original-cpu\|0\.9\|0\.41\|\|We held/);
+  assert.ok(progress.some(m => /CPU/.test(m)), progress.join(' | '));
+  assert.ok(svc.status().chatterbox.speed > 0, 'đo tốc độ đọc trên máy');
+  await svc.synth({ engine: 'chatterbox', voice: 'original:builtin', exaggeration: 0.9, items: [{ id: '1', text: 'We held the ridge road that morning.' }], dir: path.join(dir, 'r2') });
+  assert.equal((await log()).length, l1.length, 'cùng giọng, cùng lời, cùng cảm xúc: dùng lại');
+  await svc.synth({ engine: 'chatterbox', voice: 'original:builtin', exaggeration: 1.4, items: [{ id: '1', text: 'We held the ridge road that morning.' }], dir: path.join(dir, 'r3') });
+  assert.equal((await log()).length, l1.length + 1, 'đổi độ cảm xúc thì đọc lại');
+  const sample = path.join(dir, 'mau.wav');
+  await command('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'sine=frequency=220:duration=6', '-y', sample], 60000);
+  const added = await svc.addClone({ name: 'Giọng tôi', source: sample, consent: true });
+  assert.ok(svc.status().chatterbox.voices.some(x => x.id === 'turbo:clone:' + added.key));
+  await svc.synth({ engine: 'chatterbox', voice: 'turbo:clone:' + added.key, items: [{ id: '1', text: 'Then the first shell came over [sigh] the trees.' }], dir: path.join(dir, 'r4') });
+  assert.match((await log()).at(-1), /^turbo-cpu\|None\|None\|Giong-toi\.wav\|.*\[sigh\]/);
+  await assert.rejects(() => svc.synth({ engine: 'chatterbox', voice: 'en-US-GuyNeural', items: [{ id: '1', text: 'a' }], dir: path.join(dir, 'r5') }), /Chọn một giọng Chatterbox/);
 });

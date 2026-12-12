@@ -3,6 +3,7 @@
 const Plan = require('./life-plan.js');
 const Subtitle = require('./life-subtitle.js');
 const { assetsDir } = require('./life-blender.cjs');
+const { parseChatterbox, normExaggeration } = require('./story-voice.cjs');
 
 const FOLDER = 'TruyenDoiThuong';
 const lifeFolder = (output, id) => require('node:path').join(output, FOLDER, String(id || 'Truyen').replace(/[^\w-]/g, '') || 'Truyen');
@@ -26,6 +27,11 @@ function createLifeFeature({ fs, path, getSettings, getVoice, notify, save, atom
   // Giọng đọc tiếng Anh: giữ giọng người dùng chọn nếu có trong danh sách, không thì giọng mặc định hợp người kể.
   function pickVoice(wanted, narrator = '') {
     const info = (getVoice() && getVoice().status()) || {};
+    if (parseChatterbox(wanted)) {     // giọng Chatterbox (chạy trên máy): cần đã cài Chatterbox và giọng còn trong danh sách
+      if (!(info.ready && info.ready.chatterbox)) throw Error(ui('Chưa cài Chatterbox. Bấm «Cài Chatterbox» ở mục Giọng đọc, đợi cài xong rồi làm video (hoặc chọn giọng Microsoft).', 'Chatterbox is not installed yet. Press “Install Chatterbox”, wait for it to finish, or pick a Microsoft voice.'));
+      if (((info.chatterbox && info.chatterbox.voices) || []).some(v => v.id === wanted)) return String(wanted);
+      throw Error(ui('Giọng Chatterbox này không còn (file mẫu đã bị xóa). Chọn giọng khác.', 'That Chatterbox voice is gone (its sample was removed). Pick another voice.'));
+    }
     if (!(info.ready && info.ready.edge)) throw Error(ui('Chưa cài giọng Microsoft (miễn phí). Bấm «Cài giọng miễn phí» ở mục Giọng đọc, đợi cài xong rồi làm video.', 'The free Microsoft voice is not installed yet. Press “Install free voice”, wait for it to finish, then make the video.'));
     const list = (info.edgeVoices || []).filter(v => v.lang === 'en' || v.lang === '*');
     if (!list.length) throw Error(ui('Chưa có giọng tiếng Anh trong danh sách giọng. Bấm «Cài lại giọng miễn phí» rồi thử lại.', 'There is no English voice in the voice list. Press “Reinstall free voice” and try again.'));
@@ -62,7 +68,7 @@ function createLifeFeature({ fs, path, getSettings, getVoice, notify, save, atom
     try {
       const script = await readJson(scriptFile(id));
       if (!script) throw Error(ui('Chưa có truyện để dựng.', 'There is no story to build yet.'));
-      const result = await service.make({ runId: id, dir: dirOf(id), name: meta.name, config: { voice: meta.voice, tempo: meta.tempo, music: meta.music, musicVolume: meta.musicVolume, workers: meta.workers, quality: meta.quality, subtitle: meta.subtitle, style: meta.style }, script });
+      const result = await service.make({ runId: id, dir: dirOf(id), name: meta.name, config: { voice: meta.voice, emotion: meta.emotion, tempo: meta.tempo, music: meta.music, musicVolume: meta.musicVolume, workers: meta.workers, quality: meta.quality, subtitle: meta.subtitle, style: meta.style }, script });
       Object.assign(meta, { status: 'done', output: result.output, seconds: Math.round(result.seconds), scenes: result.scenes, builtAt: Date.now(), error: '', publish: result.publish || null, publishFile: result.publishFile || '' });
       set({ busy: false, phase: 'done', progress: ui('Video truyện đã dựng xong', 'The story video is ready'), error: '', runId: id });
     } catch (e) {
@@ -182,7 +188,7 @@ function createLifeFeature({ fs, path, getSettings, getVoice, notify, save, atom
         runId = resumeId;
         const voice = pickVoice(data?.voice || all[runId].voice, all[runId].narrator);
         if (data?.auto !== false && !await prepareBlender()) return null;
-        Object.assign(all[runId], { voice, workers: Plan.options({ workers: data?.workers }).workers, quality: Plan.options({ quality: data?.quality ?? all[runId].quality }).quality, subtitle: Plan.options({ subtitle: data?.subtitle ?? all[runId].subtitle }).subtitle, style: Plan.options({ style: data?.style ?? all[runId].style }).style, music: musicOf(data?.music ?? all[runId].music) });
+        Object.assign(all[runId], { voice, ...(data?.emotion !== undefined ? { emotion: normExaggeration(data.emotion) } : {}), workers: Plan.options({ workers: data?.workers }).workers, quality: Plan.options({ quality: data?.quality ?? all[runId].quality }).quality, subtitle: Plan.options({ subtitle: data?.subtitle ?? all[runId].subtitle }).subtitle, style: Plan.options({ style: data?.style ?? all[runId].style }).style, music: musicOf(data?.music ?? all[runId].music) });
       } else {
         const config = Plan.options(data);
         const bad = Plan.problems(config);
@@ -194,7 +200,7 @@ function createLifeFeature({ fs, path, getSettings, getVoice, notify, save, atom
         const group = Plan.categoryOf(config.category), history = historyOf(runId), war = config.category === 'war';
         const warSetup = war ? Plan.selectWarSetup({ era: config.era, kind: config.warKind, history }) : null;
         const recipe = config.topic ? null : Plan.selectRecipe({ category: config.category, history, kind: warSetup?.kind, era: warSetup?.era });
-        all[runId] = { name: config.topic || (group ? 'Muse tự chọn: ' + group.label : 'Muse tự chọn đề tài'), topic: config.topic, autoTopic: !config.topic, storyRecipe: recipe?.id || '', mode: config.mode, category: config.topic && !war ? '' : config.category, ...(war ? { era: warSetup.era, warKind: warSetup.kind, warSetup } : {}), minutes: config.minutes, narrator: config.narrator, language: 'en', voice, tempo: config.tempo, music: musicOf(config.music), musicVolume: config.musicVolume, workers: config.workers, quality: config.quality, subtitle: config.subtitle, style: config.style, status: 'writing', createdAt: Date.now(), error: '' };
+        all[runId] = { name: config.topic || (group ? 'Muse tự chọn: ' + group.label : 'Muse tự chọn đề tài'), topic: config.topic, autoTopic: !config.topic, storyRecipe: recipe?.id || '', mode: config.mode, category: config.topic && !war ? '' : config.category, ...(war ? { era: warSetup.era, warKind: warSetup.kind, warSetup } : {}), minutes: config.minutes, narrator: config.narrator, language: 'en', voice, emotion: normExaggeration(data?.emotion), tempo: config.tempo, music: musicOf(config.music), musicVolume: config.musicVolume, workers: config.workers, quality: config.quality, subtitle: config.subtitle, style: config.style, status: 'writing', createdAt: Date.now(), error: '' };
         for (const k of Object.keys(all).slice(0, Math.max(0, Object.keys(all).length - 40))) delete all[k];
       }
       await fs.mkdir(dirOf(runId), { recursive: true });
@@ -218,6 +224,7 @@ function createLifeFeature({ fs, path, getSettings, getVoice, notify, save, atom
       if (!await prepareBlender()) return null;
       meta.voice = voice;
       if (data?.tempo !== undefined) meta.tempo = Plan.options({ tempo: data.tempo }).tempo;
+      if (data?.emotion !== undefined) meta.emotion = normExaggeration(data.emotion);
       if (data?.music !== undefined) meta.music = musicOf(data.music);
       if (data?.musicVolume !== undefined) meta.musicVolume = Plan.options({ musicVolume: data.musicVolume }).musicVolume;
       // «Chất lượng vẽ», «Số luồng vẽ» và phụ đề chọn lại lúc bấm «Dựng video» phải có hiệu lực (trước đây giữ giá trị lúc tạo truyện)

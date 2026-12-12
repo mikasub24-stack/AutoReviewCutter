@@ -549,3 +549,10 @@ nav #navTasksCount.hasOpen { background: #e8a24a; color: #2b1a05; }
 .mapVol output { min-width: 34px; font-variant-numeric: tabular-nums; color: #d6e2f5; }
 .subPreview { position: relative; flex: 0 0 auto; width: 100%; max-width: 360px; aspect-ratio: 16 / 9; border-radius: 8px; overflow: hidden; background: linear-gradient(180deg, #7d7260 0%, #5a5044 55%, #3b352d 100%); }
 .subPreview span { position: absolute; left: 6%; right: 6%; text-align: center; color: #fff; line-height: 1.15; text-shadow: 0 0 3px #000, 0 0 3px #000, 1px 1px 2px #000; }
+/* Danh sách giọng có nút nghe thử từng giọng (tab Truyện đời thường) */
+.voiceList { display: grid; gap: 4px; margin: 8px 0 10px; max-height: 260px; overflow-y: auto; }
+.voiceList > .hint { margin: 0 0 4px; }
+.voiceRow { display: grid; grid-template-columns: minmax(150px, 1.3fr) minmax(120px, 1fr) auto auto; gap: 8px; align-items: center; padding: 4px 8px; border: 1px solid var(--line); border-radius: 8px; background: #0d1522; }
+.voiceRow.active { border-color: #4f8cff; background: #12203a; }
+.voiceRow .voiceName { font-size: 13px; }
+.voiceRow button { padding: 3px 10px; font-size: 12px; }

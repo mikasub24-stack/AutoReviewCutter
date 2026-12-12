@@ -13,8 +13,12 @@
   const live = Object.assign(document.createElement('img'), { className: 'restoreLive', alt: 'Khung hình đang vẽ' });
   let liveAt = 0, category = Plan.categoryOf(saved.category) ? saved.category : '', music = saved.music || '', titlesBusy = '', thumbBusy = '', thumbDrawer = null, runsKey = '', shownVoiceKey = '', listening = false, audio = null, lastState = null, advancedShown = false;
   const refresh = async () => { runsKey = ''; const st = await call('state'); if (st) render(st); };
-  const remember = () => { saved = { ...saved, topic: $('lifeTopic').value, category, era: $('lifeEra').value, warKind: $('lifeWarKind').value, mode: $('lifeMode').value, minutes: $('lifeMinutes').value, narrator: $('lifeNarrator').value, style: $('lifeStyle').value, tempo: tempo(), musicVolume: musicVolume(), workers: $('lifeWorkers').value, quality: $('lifeQuality').value, subFont: $('lifeSubFont').value, subSize: $('lifeSubSize').value, subPos: $('lifeSubPos').value, music, auto: $('lifeAuto').checked }; try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch { /* không lưu được thì thôi */ } };
+  const remember = () => { saved = { ...saved, topic: $('lifeTopic').value, category, era: $('lifeEra').value, warKind: $('lifeWarKind').value, mode: $('lifeMode').value, minutes: $('lifeMinutes').value, narrator: $('lifeNarrator').value, style: $('lifeStyle').value, tempo: tempo(), musicVolume: musicVolume(), workers: $('lifeWorkers').value, quality: $('lifeQuality').value, subFont: $('lifeSubFont').value, subSize: $('lifeSubSize').value, subPos: $('lifeSubPos').value, music, emotion: emotion(), auto: $('lifeAuto').checked }; try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch { /* không lưu được thì thôi */ } };
   const tempo = () => Math.min(1.2, Math.max(0.8, Number($('lifeTempo').value) || 1));
+  const emotion = () => Math.min(2, Math.max(0.25, Number($('lifeEmotion').value) || 0.5));
+  const isCb = id => /^(original|turbo):/.test(String(id || ''));
+  const SAMPLE = 'It happened on an ordinary Tuesday morning, on an ordinary train. I was holding the rail a little tighter than before.';
+  const WAR_SAMPLE = 'We held the ridge road that morning with eleven men and one working radio. Nobody spoke. Then the first shell came over the trees.';
   const musicVolume = () => {
     const raw = $('lifeMusicVol').value, volume = Number(raw);
     return raw !== '' && Number.isFinite(volume) ? Math.min(0.6, Math.max(0, volume)) : 0.18;
@@ -57,27 +61,68 @@
   // ---- giọng đọc (tiếng Anh; giọng Microsoft miễn phí dùng chung bộ làm giọng của Muse Studio)
   function renderVoice(s) {
     const v = (s && s.story && s.story.voice) || {}, ready = v.ready || {};
-    const choices = (v.edgeVoices || []).filter(x => x.lang === 'en' || x.lang === '*');
+    const edge = (v.edgeVoices || []).filter(x => x.lang === 'en' || x.lang === '*');
+    const cb = ready.chatterbox ? ((v.chatterbox && v.chatterbox.voices) || []) : [];
+    const choices = [...cb, ...edge];
     const key = choices.map(x => x.id).join(',');
     const select = $('lifeVoice');
     if (key !== shownVoiceKey) {
       shownVoiceKey = key;
-      select.replaceChildren(...(choices.length ? choices.map(x => { const o = document.createElement('option'); o.value = x.id; o.textContent = x.name; return o; }) : [Object.assign(document.createElement('option'), { value: '', textContent: 'Chưa có giọng' })]));
+      const opt = x => { const o = document.createElement('option'); o.value = x.id; o.textContent = x.name; return o; };
+      const group = (label, list) => { const g = document.createElement('optgroup'); g.label = label; g.append(...list.map(opt)); return g; };
+      select.replaceChildren(...(choices.length ? [...(cb.length ? [group('Chatterbox – truyền cảm, chạy trên máy', cb)] : []), ...(edge.length ? [group('Microsoft – miễn phí, cần mạng', edge)] : [])] : [Object.assign(document.createElement('option'), { value: '', textContent: 'Chưa có giọng' })]));
       const pick = choices.find(x => x.id === saved.voice) || choices.find(x => x.id === 'en-US-GuyNeural') || choices[0];
       select.value = pick ? pick.id : '';
     }
     select.disabled = !choices.length;
-    $('lifeListen').disabled = listening || !ready.edge || !choices.length || Boolean(v.setupBusy);
-    $('lifeListen').textContent = listening ? 'Đang tạo giọng…' : '▶ Nghe thử giọng';
+    const cur = select.value, cbOn = isCb(cur);
+    $('lifeEmotionBox').hidden = !cbOn || cur.startsWith('turbo:');
+    $('lifeEmotionOut').textContent = emotion().toFixed(2);
+    const canListen = id => !listening && !v.setupBusy && (isCb(id) ? ready.chatterbox : ready.edge);
+    $('lifeListen').disabled = !cur || !canListen(cur);
+    $('lifeListen').textContent = listening === cur && cur ? 'Đang tạo giọng…' : '▶ Nghe thử giọng';
     $('lifeSetup').disabled = Boolean(v.setupBusy);
     $('lifeSetup').textContent = v.setupBusy ? 'Đang cài giọng…' : ready.edge ? 'Cài lại giọng miễn phí' : 'Cài giọng miễn phí';
+    $('lifeCbSetup').disabled = Boolean(v.setupBusy);
+    $('lifeCbSetup').textContent = ready.chatterbox ? 'Cài lại Chatterbox' : 'Cài Chatterbox (giọng truyền cảm)';
+    renderVoiceList(v, edge, canListen);
     let info = '';
+    const c = v.chatterbox || {};
     if (v.setupBusy) info = v.setupMessage || 'Đang cài giọng…';
     else if (v.setupError) info = v.setupError;
-    else if (!ready.edge) info = 'Chưa cài giọng Microsoft. Bấm «Cài giọng miễn phí» (cần Python 3.10–3.13 trên máy và có mạng), đợi cài xong rồi làm video.';
-    else info = 'Lời đọc và chữ trên video luôn bằng tiếng Anh (làm cho khán giả nước ngoài). Cần có mạng lúc đọc.';
+    else if (cbOn) info = `Chatterbox (Resemble AI, mã nguồn mở MIT) đọc ngay trên máy${c.gpu ? ', bằng card ' + c.gpu : ', bằng CPU (máy không có card NVIDIA nên chậm)'}. Lần nghe thử đầu của mỗi mô hình phải tải khoảng 3 GB.${c.speed ? ` Đo trên máy bạn: 1 phút lời đọc mất khoảng ${Math.max(1, Math.round(c.speed))} phút để tạo.` : ''} Mỗi file có dấu nước ẩn (không nghe thấy) của Resemble.`;
+    else if (!ready.edge && !ready.chatterbox) info = 'Chưa cài giọng. Bấm «Cài giọng miễn phí» (giọng Microsoft, cần Python 3.10–3.13 và có mạng) hoặc «Cài Chatterbox» (giọng truyền cảm chạy trên máy, nặng 4–7 GB).';
+    else info = 'Lời đọc và chữ trên video luôn bằng tiếng Anh (làm cho khán giả nước ngoài). Giọng Microsoft cần có mạng lúc đọc.';
     $('lifeVoiceInfo').textContent = info;
-    if (v.ready && !ready.edge && !advancedShown) { advancedShown = true; $('lifeAdvanced').open = true; }
+    if (v.ready && !ready.edge && !ready.chatterbox && !advancedShown) { advancedShown = true; $('lifeAdvanced').open = true; }
+  }
+  // Danh sách giọng có nút «Nghe thử» từng giọng: các giọng Chatterbox (giọng gốc + giọng từ file mẫu của bạn) và giọng nam tiếng Anh của Microsoft.
+  let shownListKey = '';
+  function renderVoiceList(v, edge, canListen) {
+    const box = $('lifeVoiceList'), ready = v.ready || {};
+    const cb = (v.chatterbox && v.chatterbox.voices) || [];
+    const male = edge.filter(x => /male/i.test(x.gender || '') && !/female/i.test(x.gender || '')).slice(0, 14);
+    const rows = [...cb.map(x => ({ ...x, kind: 'Chatterbox' })), ...male.map(x => ({ ...x, kind: 'Microsoft', desc: x.locale || '' }))];
+    const key = rows.map(x => x.id).join(',') + '|' + listening + '|' + ready.chatterbox + ready.edge + v.setupBusy + '|' + $('lifeVoice').value;
+    if (key === shownListKey) return;
+    shownListKey = key;
+    const head = node('p', 'hint', `Nghe thử rồi bấm «Chọn». Chatterbox có ${cb.filter(x => !x.own).length} giọng gốc (mỗi mô hình một giọng); muốn thêm giọng nam khác thì thêm file ghi âm 6–15 giây ở mục «Clone giọng của bạn» (tab Kể chuyện), giọng đó sẽ hiện ở đây cho cả hai mô hình.`);
+    box.replaceChildren(head, ...rows.map(x => {
+      const row = node('div', 'voiceRow' + ($('lifeVoice').value === x.id ? ' active' : ''));
+      const name = node('span', 'voiceName', x.name);
+      const desc = node('small', 'hint', `${x.kind}${x.desc ? ' · ' + x.desc : ''}${x.kind === 'Chatterbox' && !ready.chatterbox ? ' · cần cài Chatterbox' : ''}`);
+      const play = button(listening === x.id ? 'Đang tạo…' : '▶ Nghe thử', 'secondary', () => listen(x.id), !canListen(x.id));
+      const pick = button($('lifeVoice').value === x.id ? 'Đang dùng' : 'Chọn', 'secondary', () => { if ([...$('lifeVoice').options].some(o => o.value === x.id)) { $('lifeVoice').value = x.id; $('lifeVoice').onchange(); } }, $('lifeVoice').value === x.id || ![...$('lifeVoice').options].some(o => o.value === x.id));
+      row.append(name, desc, play, pick);
+      return row;
+    }));
+  }
+  async function listen(id) {
+    listening = id; renderVoice(lastState);
+    try {
+      const file = await call('storyListen', { engine: isCb(id) ? 'chatterbox' : 'edge', voice: id, tempo: tempo(), volume: 1, exaggeration: emotion(), text: category === 'war' ? WAR_SAMPLE : SAMPLE });
+      if (file) { audio = audio || new Audio(); audio.src = localFileUrl(file); audio.play().catch(() => {}); }
+    } finally { listening = false; renderVoice(lastState); }
   }
   function renderLock(s) {
     const ok = Boolean(s.license && s.license.plan === 'lifetime');
@@ -250,10 +295,10 @@
       const busy = Boolean(info.busy || s.active || s.starting || s.merging || s.packaging);
       if (writing || building) actions.append(button(writing ? 'Dừng viết' : 'Dừng dựng', 'secondary', async () => { await call('lifeCancel'); await refresh(); }));
       else {
-        if (meta.status === 'draft') actions.append(button('Viết tiếp', 'primary', async () => { const r = await call('lifeMake', { resumeId: id, auto: $('lifeAuto').checked, voice: $('lifeVoice').value }); if (r) await refresh(); }, busy));
+        if (meta.status === 'draft') actions.append(button('Viết tiếp', 'primary', async () => { const r = await call('lifeMake', { resumeId: id, auto: $('lifeAuto').checked, voice: $('lifeVoice').value, emotion: emotion() }); if (r) await refresh(); }, busy));
         if (['script', 'done'].includes(meta.status)) {
           actions.append(button(meta.status === 'done' ? 'Dựng lại' : 'Dựng video', meta.status === 'done' ? 'secondary' : 'primary', async () => {
-            const r = await call('lifeRender', { runId: id, voice: $('lifeVoice').value, style: $('lifeStyle').value, tempo: tempo(), music, musicVolume: musicVolume(), workers: workers(), quality: quality(), subtitle: subtitle() });
+            const r = await call('lifeRender', { runId: id, voice: $('lifeVoice').value, emotion: emotion(), style: $('lifeStyle').value, tempo: tempo(), music, musicVolume: musicVolume(), workers: workers(), quality: quality(), subtitle: subtitle() });
             if (r) await refresh();
           }, busy));
           actions.append(button('Xem và sửa truyện', 'secondary', () => openEditor(id), busy));
@@ -282,7 +327,7 @@
     if (bad.length) { toast(bad[0]); $('lifeTopic').focus(); return; }
     $('lifeCreate').disabled = true;
     try {
-      const fresh = await call('lifeMake', { topic: c.topic, category: c.category, era: c.era, warKind: c.warKind, mode: c.mode, minutes: c.minutes, narrator: c.narrator, style: $('lifeStyle').value, voice: $('lifeVoice').value, tempo: tempo(), music, musicVolume: musicVolume(), workers: workers(), quality: quality(), subtitle: subtitle(), auto: $('lifeAuto').checked });
+      const fresh = await call('lifeMake', { topic: c.topic, category: c.category, era: c.era, warKind: c.warKind, mode: c.mode, minutes: c.minutes, narrator: c.narrator, style: $('lifeStyle').value, voice: $('lifeVoice').value, emotion: emotion(), tempo: tempo(), music, musicVolume: musicVolume(), workers: workers(), quality: quality(), subtitle: subtitle(), auto: $('lifeAuto').checked });
       if (fresh) {
         $('lifeForm').open = false;
         toast(!c.topic ? 'Muse đang chọn truyện và viết. Tên truyện hiện ở danh sách ngay khi có dàn ý.' : $('lifeAuto').checked ? 'Muse đang viết truyện. Các bước vẽ, đọc, ghép nhạc sẽ tự chạy tiếp.' : 'Muse đang viết truyện. Viết xong bạn xem và sửa rồi bấm «Dựng video».');
@@ -394,7 +439,7 @@
   $('lifeEditBuild').onclick = async () => {
     if (!edit) return;
     if (!await saveEdit()) return;
-    const r = await call('lifeRender', { runId: edit.runId, voice: $('lifeVoice').value, style: $('lifeStyle').value, tempo: tempo(), music, musicVolume: musicVolume(), workers: workers(), quality: quality(), subtitle: subtitle() });
+    const r = await call('lifeRender', { runId: edit.runId, voice: $('lifeVoice').value, emotion: emotion(), style: $('lifeStyle').value, tempo: tempo(), music, musicVolume: musicVolume(), workers: workers(), quality: quality(), subtitle: subtitle() });
     if (r) { $('lifeEditor').close(); await refresh(); toast('Đang dựng video. Có thể theo dõi tiến độ ở danh sách.'); }
   };
 
@@ -461,20 +506,17 @@
   for (const id of ['lifeSubFont', 'lifeSubSize', 'lifeSubPos']) $(id).oninput = () => { remember(); showSub(); };
   $('lifeSubFont').onchange = () => { remember(); showSub(); };
   $('lifeAuto').onchange = remember;
-  $('lifeVoice').onchange = () => { saved = { ...saved, voice: $('lifeVoice').value }; remember(); };
+  $('lifeVoice').onchange = () => { saved = { ...saved, voice: $('lifeVoice').value }; remember(); renderVoice(lastState); };
+  $('lifeEmotion').value = String(saved.emotion || 0.5);
+  $('lifeEmotion').oninput = () => { $('lifeEmotionOut').textContent = emotion().toFixed(2); remember(); };
+  $('lifeCbSetup').onclick = async () => { const r = await call('storySetupChatterbox'); if (r) render(r); };
   $('lifeTopic').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); create(); } });
   $('lifeCreate').onclick = create;
   $('lifeKey').onclick = () => $('licenseDialog').showModal();
   $('lifeSetup').onclick = async () => { const r = await call('storySetupVoice'); if (r) render(r); };
   $('lifeMusic').onclick = async () => { const file = await call('chooseMusic'); if (file) { music = file; renderMusic(); remember(); } };
   $('lifeMusicClear').onclick = () => { music = ''; renderMusic(); remember(); };
-  $('lifeListen').onclick = async () => {
-    listening = true; renderVoice(lastState);
-    try {
-      const file = await call('storyListen', { engine: 'edge', voice: $('lifeVoice').value, tempo: tempo(), volume: 1, text: 'It happened on an ordinary Tuesday morning, on an ordinary train. I was holding the rail a little tighter than before.' });
-      if (file) { audio = audio || new Audio(); audio.src = localFileUrl(file); audio.play().catch(() => {}); }
-    } finally { listening = false; renderVoice(lastState); }
-  };
+  $('lifeListen').onclick = () => listen($('lifeVoice').value);
   window.lifeUi = { render };
   // Mở app: hỏi trạng thái ngay để danh sách truyện hiện liền, không đợi lần cập nhật đầu tiên từ tiến trình chính
   refresh().catch(() => {});

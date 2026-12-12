@@ -6,6 +6,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const { execFile } = require('node:child_process');
 const Plan = require('./life-plan.js');
+const { parseChatterbox } = require('./story-voice.cjs');
 const Sfx = require('./maphist-sfx.cjs');
 const WarSound = require('./life-war-sound.cjs');
 const Quality = require('./life-quality.cjs');
@@ -100,7 +101,8 @@ function createLifeService({ getSettings = () => ({}), voice = null, ensureAllow
     const jobs = Plan.isFilm(script) ? items.filter(x=>x.text) : items;
     if (!jobs.length) return items.map(()=>null);
     const groups = new Map();
-    const installed = Plan.isFilm(script) ? (voice.status?.()?.edgeVoices || []).filter(v=>v.lang==='en'||v.lang==='*') : [];
+    const vs = voice.status?.() || {};
+    const installed = Plan.isFilm(script) && vs.ready?.edge !== false ? (vs.edgeVoices || []).filter(v=>v.lang==='en'||v.lang==='*') : [];   // chưa cài giọng Microsoft (chỉ có Chatterbox): mọi vai dùng giọng đã chọn
     const assigned = new Map([['me',config.voice]]), taken = new Set([config.voice]);
     for (const a of script.cast) {
       if (assigned.has(a.id)) continue;
@@ -116,7 +118,7 @@ function createLifeService({ getSettings = () => ({}), voice = null, ensureAllow
     }
     const done = [];
     for (const [id,list] of groups) {
-      const generated = await voice.synth({ engine: 'edge', voice: id, items:list, tempo: config.tempo, volume: 1, dir, signal, onProgress: text => say(text, { phase: 'voice' }) });
+      const generated = await voice.synth({ engine: parseChatterbox(id) ? 'chatterbox' : 'edge', voice: id, items:list, tempo: config.tempo, volume: 1, exaggeration: config.emotion, dir, signal, onProgress: text => say(text, { phase: 'voice' }) });
       done.push(...generated);
     }
     const byId = new Map(done.map(d => [d.id, d]));
