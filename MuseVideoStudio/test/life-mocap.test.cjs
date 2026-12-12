@@ -111,6 +111,11 @@ test('lựu đạn giữ đúng cỡ khi bay; nổ có cầu lửa, khói đen, 
   const boom = battle.slice(battle.indexOf('class Boom'), battle.indexOf('class Tracer'));
   for (const k of ["'blast'", "'ksmoke'", "'chunk'", 's.scorch']) assert.ok(boom.includes(k), `Boom thiếu ${k}`);
   const mz = battle.slice(battle.indexOf('class Muzzle'), battle.indexOf('class Mover'));
-  assert.match(mz, /_starobj\(\)/);
+  assert.match(mz, /_ShotFX\(/, 'chớp nòng dùng phát bắn thật (chớp + tia lửa + khói)');
   assert.doesNotMatch(mz, /_flashobj\(\)/);
+  const fx = battle.slice(battle.indexOf('class _ShotFX'), battle.indexOf('def _flashobj'));
+  for (const k of ['_starobj()', '_sparkobj()', "_puff('smoke')", '4.9 * u * u']) assert.ok(fx.includes(k), `phát bắn thiếu ${k}`);
+  const gf = battle.slice(battle.indexOf('def _gunflash'), battle.indexOf('_vehicle_old = vehicle'));
+  assert.match(gf, /_ShotFX\(/, 'lính bắn cũng có tia lửa, khói, không nhấp nháy theo sin');
+  assert.doesNotMatch(gf, /math\.sin\(\(t \* rate/);
 });

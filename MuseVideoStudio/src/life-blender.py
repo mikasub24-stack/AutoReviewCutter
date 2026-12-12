@@ -1270,6 +1270,15 @@ def weather_kind(w):
         if any(k in w for k in keys):return kind
     return ''
 
+def scene_weather(sc):
+    """Thời tiết riêng của cảnh (kịch bản ghi trong «war.weather»), không có thì theo thời tiết chung của truyện."""
+    w=((sc or {}).get('war') or {}).get('weather')
+    if w:return {'rain':'rain','storm':'rain','snow':'snow','fog':'fog','dust':'fog'}.get(w,'')
+    return weather_kind(T.get('weather',''))
+
+def scene_overcast(sc):
+    return ((sc or {}).get('war') or {}).get('weather') in ('overcast','storm','rain','snow','fog')
+
 def _ui_mat(name,color):
     mat=bpy.data.materials.new(name);mat.use_nodes=True;nt=mat.node_tree;nt.nodes.clear()
     em=nt.nodes.new('ShaderNodeEmission');tr=nt.nodes.new('ShaderNodeBsdfTransparent');mx=nt.nodes.new('ShaderNodeMixShader');out=nt.nodes.new('ShaderNodeOutputMaterial')
@@ -1419,7 +1428,7 @@ def render_all():
         if HUM_OK:hum_reset()
         FIN=sc['place'] in WAR_SETS
         S=setup()
-        wk=weather_kind(T.get('weather','')) if FIN else ''
+        wk=scene_weather(sc) if FIN else ''
         dur=sc['t1']-sc['t0']
         p=sc['place']
         global ENV_VISIT
@@ -1434,7 +1443,7 @@ def render_all():
                 haze={'morning':(.93,.82,.70),'day':(.70,.83,.93),'evening':(.98,.62,.40),'night':(.16,.20,.34)}[sc['tod']]
                 if ENV_OK and p in WAR_OUT:
                     try:
-                        env_sky(sc['tod'],overcast=bool(T.get('overcast')) or (wk in ('rain','snow','fog') and sc['tod']!='night') or bool(HAVE_BATTLE and BAT.get('overcast') and sc['tod']!='night'))
+                        env_sky(sc['tod'],overcast=bool(T.get('overcast')) or (scene_overcast(sc) and sc['tod']!='night') or (wk in ('rain','snow','fog') and sc['tod']!='night') or bool(HAVE_BATTLE and BAT.get('overcast') and sc['tod']!='night'))
                         if wk=='fog':
                             _hz=bpy.data.objects.get('Haze')
                             for _n in (_hz.data.materials[0].node_tree.nodes if _hz and _hz.data.materials else []):

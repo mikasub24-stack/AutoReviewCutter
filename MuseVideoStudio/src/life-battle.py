@@ -466,6 +466,104 @@ def _starobj():
     return o
 
 
+def _spark_mesh():
+    """Tia lửa: vệt sáng mảnh dài 1 m theo trục +X (vệt mờ chuyển động của mạt kim loại cháy)."""
+    def mk():
+        bm = bmesh.new()
+        g = bmesh.ops.create_cone(bm, cap_ends=True, segments=5, radius1=.5, radius2=.12, depth=1.)
+        bmesh.ops.transform(bm, matrix=Matrix.Translation((-.5, 0, 0)) @ Matrix.Rotation(math.pi / 2, 4, 'Y'), verts=g['verts'])
+        me = bpy.data.meshes.new('spark')
+        bm.to_mesh(me)
+        bm.free()
+        me.materials.append(_emat('spark', 7.))
+        return me
+    return _cache(('mesh', 'spark'), mk)
+
+
+def _sparkobj():
+    o = bpy.data.objects.new('Spark', _spark_mesh())
+    S.collection.objects.link(o)
+    o.visible_shadow = False
+    o.hide_render = True
+    o.color = (1., .4, .08, 1.)
+    return o
+
+
+class _ShotFX:
+    """Một phát súng thật: chớp nòng hình sao đổi dáng mỗi phát (chỉ 1–2 khung), tia lửa văng ra rơi theo trọng lực rồi tắt,
+    khói thuốc súng xám bốc lên trôi theo gió sau mỗi loạt. Không phải một đốm sáng bật tắt."""
+    NS, NK = 5, 3
+
+    def __init__(s, size, tag):
+        s.size, s.tag = size, tag
+        s.star = _starobj()
+        s.sp = [_sparkobj() for _ in range(s.NS * 2)]
+        s.sm = [_puff('smoke') for _ in range(s.NK)]
+        s.pos = {}
+
+    def draw(s, t, shots, pf, dirf, dur=.05):
+        k = s.size
+        live = [(i, t0) for i, t0 in shots if -1e-6 <= t - t0 < 1.6]
+        on = [(i, t0) for i, t0 in live if t - t0 < dur]
+        for i, t0 in live:                          # nhớ vị trí nòng lúc bắn để tia lửa / khói không chạy theo người
+            if i not in s.pos:
+                s.pos[i] = (Vector(pf(t0) if t - t0 > .02 else pf(t)), Vector(dirf(t0)))
+        if on:
+            i, t0 = on[-1]
+            p, d = s.pos[i]
+            o = s.star
+            o.hide_render = False
+            o.location = p
+            a, b, c = _hz(i, s.tag), _hz(i + 3, s.tag), _hz(i + 7, s.tag)
+            kk = k * (.6 + .7 * a) * (1. - .5 * (t - t0) / dur)
+            o.scale = (kk * (.7 + .9 * b), kk * (.75 + .5 * c), kk * (.75 + .5 * a))
+            o.rotation_euler = (b * 6.28, -math.asin(max(-1., min(1., d.z))), math.atan2(d.y, d.x))
+            o.color = (1., .36 + .2 * c, .07 + .08 * b, 1.)
+        else:
+            s.star.hide_render = True
+        j = 0
+        for i, t0 in reversed(live[-2:]):           # tia lửa của hai phát gần nhất
+            p, d = s.pos[i]
+            u = t - t0
+            for m in range(s.NS):
+                if j >= len(s.sp):
+                    break
+                o = s.sp[j]
+                j += 1
+                life = .07 + .2 * _hz(i, m, s.tag)
+                if u > life or _hz(i, m + 11, s.tag) < .25:
+                    o.hide_render = True
+                    continue
+                sp = (7. + 12. * _hz(i, m + 5, s.tag)) * (.6 + .6 * min(2., k))
+                v = (d * (.8 + .4 * _hz(m, i)) + Vector(((_hz(i, m, 1) - .5) * .38, (_hz(i, m, 2) - .5) * .38, (_hz(i, m, 3) - .3) * .3))).normalized() * sp
+                q = p + v * u
+                q.z -= 4.9 * u * u
+                v.z -= 9.8 * u
+                ln = max(.03, min(.28, v.length * .011)) * (1. - u / life * .5) * (.7 + .5 * min(2., k))
+                o.hide_render = False
+                o.location = q
+                o.rotation_euler = (0., -math.asin(max(-1., min(1., v.normalized().z))), math.atan2(v.y, v.x))
+                o.scale = (ln, .012 * (1. + k * .3), .012 * (1. + k * .3))
+                f = 1. - u / life
+                o.color = (1., .22 + .3 * f, .03 + .1 * f * f, 1.)
+        for o in s.sp[j:]:
+            o.hide_render = True
+        w = BAT.get('wind') or Vector((1., .3, 0.))
+        for n, o in enumerate(s.sm):               # khói thuốc súng: mỗi phát thứ ba để lại một làn khói mỏng
+            cand = [(i, t0) for i, t0 in live if i % s.NK == n]
+            if not cand:
+                o.hide_render = True
+                continue
+            i, t0 = cand[-1]
+            p, d = s.pos[i]
+            u = t - t0
+            if u > 1.5:
+                o.hide_render = True
+                continue
+            pos = p + d * (.25 + .6 * min(1., u * 3.)) * (.5 + k) + Vector((w.x * .35 * u, w.y * .35 * u, .45 * u))
+            _put(o, pos, (.09 + .5 * u) * (.5 + k), .32 * (1. - u / 1.5) ** 1.3 * min(1., u * 12.), (.75, .74, .72))
+
+
 def _flashobj():
     o = bpy.data.objects.new('Flash', _ico('flash', 3))
     S.collection.objects.link(o)
@@ -709,30 +807,19 @@ class Tracer:
 
 
 class Muzzle:
-    """Chớp nòng: nhiều nguồn, mỗi nguồn có lịch bắn (danh sách thời điểm), vị trí lấy từ hàm pos(t)."""
+    """Chớp nòng: nhiều nguồn, mỗi nguồn có lịch bắn (danh sách thời điểm), vị trí lấy từ hàm pos(t), hướng nòng tùy chọn."""
 
     def __init__(s, shooters, size=.55):
-        s.sh = shooters         # [(pos_fn, [times], dur)]
+        s.sh = [(x[0], sorted(x[1]), x[2], x[3] if len(x) > 3 else None) for x in shooters]   # [(pos_fn, [times], dur[, dir_fn])]
         s.size = size
-        s.objs = [_starobj() for _ in shooters]
+        s.fx = [_ShotFX(size * .55, n * 7.3 + 1.) for n in range(len(shooters))]
         _add(s)
 
     def update(s, t):
-        for o, (pf, times, dur) in zip(s.objs, s.sh):
-            on = False
-            for t0 in times:
-                if 0 <= t - t0 < dur:
-                    on = True
-                    break
-            if on:
-                o.hide_render = False
-                o.location = pf(t)
-                f_ = round(t * 60.)
-                k = s.size * .55 * (.7 + .5 * _hz(f_, id(o) % 97))
-                o.scale = (k * (.8 + .5 * _hz(f_ + 3, 7)), k, k)
-                o.rotation_euler = (_hz(f_, 11) * 6.28, _hz(f_, 13) * 6.28, _hz(f_, 17) * 6.28)
-            else:
-                o.hide_render = True
+        for n, (fx, (pf, times, dur, df)) in enumerate(zip(s.fx, s.sh)):
+            shots = [(i, t0) for i, t0 in enumerate(times) if t0 <= t + 1e-6 and t - t0 < 1.6]
+            dirf = df or (lambda t_, n=n: Vector((_hz(n, 3) - .5, _hz(n, 5) - .5, .35 + _hz(n, 9))).normalized())
+            fx.draw(t, shots, pf, dirf, max(.035, dur))
 
 
 class Mover:
@@ -1488,26 +1575,33 @@ class Troop:
 
 
 def _gunflash(troop, rng, times, rate=9.):
-    """Chớp nòng cho một lính theo các đợt bắn [(t0,t1)]: nhấp nháy theo nhịp rate lần/giây."""
-    o = _starobj()
+    """Chớp nòng cho một lính theo các đợt bắn [(t0,t1)]: từng phát riêng (nhịp rate lần/giây, lệch nhẹ), mỗi phát có chớp lửa, tia lửa, khói."""
     tag = rng.random() * 40
+    fx = _ShotFX(.24, tag)
+    ts = []
+    for a, b in times:
+        t_ = a + rng.uniform(0., .6 / rate)
+        while t_ < b:
+            ts.append(t_)
+            t_ += (1. / rate) * rng.uniform(.75, 1.35)
+
+    def muzzle(t):
+        p = troop.o.location
+        d = _dirv(troop.o.rotation_euler.z)
+        z = {'prone': .24, 'kneel': .98 if troop.bank else 1.05}.get(troop.mode, 1.32 if troop.bank else 1.28)
+        r = 1.0 if troop.bank else 1.05
+        return (p[0] + d.x * r, p[1] + d.y * r, p[2] + z)
+
+    def dirf(t):
+        d = _dirv(troop.o.rotation_euler.z)
+        return Vector((d.x, d.y, .04))
 
     class _G:
         def update(g, t):
-            on = any(a <= t < b for a, b in times) and math.sin((t * rate + tag) * 6.2832) > .25 and getattr(troop, 'aiming', True)
-            if on:
-                p = troop.o.location
-                y = troop.o.rotation_euler.z
-                d = _dirv(y)
-                z = {'prone': .24, 'kneel': .98 if troop.bank else 1.05}.get(troop.mode, 1.32 if troop.bank else 1.28)
-                o.hide_render = False
-                o.location = (p[0] + d.x * (1.0 if troop.bank else 1.05), p[1] + d.y * (1.0 if troop.bank else 1.05), p[2] + z)
-                f_ = round(t * 40)
-                k = .13 + .09 * _hz(f_, tag)
-                o.scale = (k * (.8 + .5 * _hz(f_ + 5, tag)), k, k)
-                o.rotation_euler = (_hz(f_ + 9, tag) * 6.28, 0., math.atan2(d.y, d.x))   # tia dài theo hướng nòng, xoay quanh nòng mỗi phát
-            else:
-                o.hide_render = True
+            shots = [(i, t0) for i, t0 in enumerate(ts) if t0 <= t + 1e-6 and t - t0 < 1.6]
+            if not getattr(troop, 'aiming', True):
+                shots = [(i, t0) for i, t0 in shots if t - t0 > .06]     # không bắn khi chưa ngắm; khói phát cũ vẫn tan dần
+            fx.draw(t, shots, muzzle, dirf, .045)
     _add(_G())
 
 
@@ -2843,12 +2937,17 @@ def _intensity(sc):
     fx = sc.get('fx') or ''
     poses = [k.get('pose', '') for a in sc.get('actors', []) for k in a.get('keys', [])]
     f = {'gunfire': .95, 'shelling': 1.0, 'smoke': .6}.get(fx, 0.)
+    b = (sc.get('war') or {}).get('battle')
+    if b == 'quiet':
+        return .2
+    if b and b != 'march':
+        f = max(f, .85)
     if any(p in FIRES or p in AIMS or p in ('throw_grenade', 'hit_dirt', 'crawl', 'run_fire') for p in poses):
         f = max(f, .85)
     return f if f > 0 else .3
 
 
-def _pick(k, era, fight, rng, var):
+def _pick_pool(k, era, fight, rng, var):
     if era in ('ancient', 'fiction'):
         if k in ('battlefield', 'fortress', 'ruins', 'trench', 'hamlet', 'mountain', 'desert', 'snow', 'jungle') and fight >= .5:
             return sc_siege
@@ -2862,6 +2961,31 @@ def _pick(k, era, fight, rng, var):
     return pool[(var + rng.randrange(len(pool))) % len(pool)]
 
 
+_BY_BATTLE = {'infantry': 'sc_fight', 'armor': 'sc_tanks', 'shelling': 'sc_shell', 'air': 'sc_airraid', 'march': 'sc_march', 'siege': 'sc_siege'}
+
+
+def _spec_of():
+    return (BAT.get('sc') or {}).get('war') or {}
+
+
+def _pick(k, era, fight, rng, var):
+    sp = _spec_of()           # kịch bản ghi rõ kiểu trận của cảnh thì làm đúng như thế
+    b = sp.get('battle')
+    old = era in ('ancient', 'fiction')
+    if not b and not old:
+        vs = sp.get('vehicles') or ()
+        b = 'armor' if 'tank' in vs else 'air' if ('plane' in vs or 'helicopter' in vs) else ''
+    if b:
+        if old and b in ('armor', 'air', 'shelling', 'infantry'):
+            b = 'siege'
+        if not old and b == 'siege':
+            b = 'shelling'
+        fn = globals().get(_BY_BATTLE.get(b, ''))
+        if fn:
+            return fn
+    return _pick_pool(k, era, fight, rng, var)
+
+
 def battle_populate(k, tod, rng, era, var):
     fight = BAT['fight']
     _f0 = os.environ.get('BAT_FORCE')          # chỉ để thử nghiệm: chạy đúng một kịch bản
@@ -2871,6 +2995,13 @@ def battle_populate(k, tod, rng, era, var):
     if k in ('sea', 'sky', 'airfield', 'landing', 'river'):
         _ambient(rng, k, tod, era, fight)       # các nơi này đã dựng kịch bản riêng trong hàm build_*
         return
+    sp = _spec_of()
+    if sp.get('battle') == 'quiet' or sp.get('troops') == 'none':
+        BAT['scen'] = 'quiet'                   # cảnh yên ắng / chờ đợi: không đánh nhau, chỉ trời, chim, mây, khói xa
+        if sp.get('troops') != 'none' and rng.random() < .5:
+            sc_march(rng, era, tod, .2, var)
+        _ambient(rng, k, tod, era, .2)
+        return
     fn = _pick(k, era, fight, rng, var)
     _force = os.environ.get('BAT_FORCE')       # chỉ để thử nghiệm
     if _force and _force in globals():
@@ -2879,8 +3010,11 @@ def battle_populate(k, tod, rng, era, var):
     fn(rng, era, tod, fight, var)
     if fight >= .5 and fn is not sc_shell and fn is not sc_march:
         _distant_blasts(rng, era, tod, fight, n=int(1 + 3 * fight))
-    if fn is not sc_march and rng.random() < .35:
-        sc_march(rng, era, tod, .3, var)
+    many = sp.get('troops') == 'many'
+    if fn is not sc_march and (many or (sp.get('troops') != 'few' and rng.random() < .35)):
+        sc_march(rng, era, tod, .3, var)        # thêm một toán lính hành quân / tiếp viện phía sau
+    if many and fight >= .5:
+        _distant_blasts(rng, era, tod, fight, n=2)
     _ambient(rng, k, tod, era, fight)
 
 
@@ -2889,7 +3023,7 @@ _war_env_b = war_env
 
 def war_env(k, tod, rng):
     sc = globals().get('BAT_SC')
-    wk = weather_kind(T.get('weather', '')) if sc is not None else ''
+    wk = (scene_weather(sc) if 'scene_weather' in globals() else weather_kind(T.get('weather', ''))) if sc is not None else ''
     BAT.update(sc=sc, tod=tod, era=ERA or 'fiction', place=k, wk=wk, dur=max(2., (sc['t1'] - sc['t0'])) if sc else 8.)
     BAT['fight'] = _intensity(sc)
     _wind_setup(rng, wk, tod)
