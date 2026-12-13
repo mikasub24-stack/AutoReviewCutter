@@ -8,6 +8,8 @@ Bản này gồm toàn bộ 1.26.43, thêm:
 - Thêm mức chất lượng «Ảnh thật 720p – Cycles»: vẫn dò đường ánh sáng như «Ảnh thật» nhưng vẽ 720p, 15 khung/giây, 12 mẫu (bộ khử nhiễu bù lại) và sương nhanh (sương hấp thụ + tự phát sáng thay cho sương tán xạ phải dò tia), rồi phóng lên 1080p và nội suy lên 30 khung/giây (giống «Cân bằng»). Ít việc hơn «Ảnh thật 1080p» nhiều lần. Mức cũ đổi tên thành «Ảnh thật 1080p».
 - «Ảnh thật 720p» nhanh hơn khoảng 2,5 lần so với bản đầu của 1.26.44: đo trên cảnh mưa qua sông, mỗi khung 46,6 giây còn 18,9 giây (máy không card đồ họa); hình gần như cũ, sương xa hơi xám hơn một chút. Truyện đang dựng dở ở mức này sẽ vẽ lại từ đầu với cài đặt mới.
 - Cảnh qua sông: bờ dẫn lên cầu không còn chôn mất người và máy quay (vệt đen lớn).
+- Chế độ «Phim hoạt hình 3D» (truyện chiến tranh) giờ vẽ đúng «Chất lượng vẽ» đã chọn. Trước đây chế độ này bỏ qua lựa chọn và luôn vẽ như «Đẹp nhất» (1080p, 30 khung/giây), nên chọn «Ảnh thật 720p» hay «Nhanh» cũng không nhanh hơn. Với «Ảnh thật 720p» hoặc «Cân bằng», số điểm ảnh × số khung phải vẽ ít hơn khoảng 4,5 lần.
+- Máy quay ngắm theo tầm mắt thật khi nhân vật ngồi, quỳ hoặc nằm, nên người không còn bị đẩy xuống sát mép dưới khung hình.
 - Sau khi vẽ xong, các cảnh được ghép lại thành video trong một lượt (phóng, nội suy, màu phim, phụ đề), hiện dòng «Đang ghép các cảnh thành video…».
 
 Chưa kiểm chứng được:
