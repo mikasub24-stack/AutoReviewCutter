@@ -506,6 +506,7 @@
     $('lifeUnrealPrepare').disabled = !use || Boolean(st.busy);
     $('lifeUnrealPrepare').textContent = info && info.prepared ? 'Chuẩn bị lại Unreal' : 'Chuẩn bị Unreal (dịch shader lần đầu)';
     $('lifeUnrealStop').hidden = !st.busy;
+    $('lifeUnrealCopyLog').hidden = $('lifeUnrealOpenLog').hidden = !(st.error && !st.busy);
     const bar = $('lifeUnrealProgress');
     bar.hidden = !st.busy;
     if (st.busy && typeof st.pct === 'number') bar.value = st.pct; else bar.removeAttribute('value');   // chưa biết số shader: thanh chạy liên tục
@@ -527,6 +528,10 @@
     try { const r = await call('lifeUnrealPrepare', {}); await checkUnreal(); if (r && r.ok) toast('Unreal đã sẵn sàng.'); } catch (e) { toast(e.message); await checkUnreal(); }
   });
   $('lifeUnrealStop').addEventListener('click', () => call('lifeUnrealStop', {}));
+  $('lifeUnrealCopyLog').addEventListener('click', async () => {
+    try { const r = await call('lifeUnrealCopyLog', {}); toast(r && r.file ? 'Đã sao chép lỗi và toàn bộ log. Dán (Ctrl+V) để gửi.' : 'Đã sao chép dòng lỗi (không tìm thấy tệp log).'); } catch (e) { toast(e.message); }
+  });
+  $('lifeUnrealOpenLog').addEventListener('click', () => call('lifeUnrealOpenLog', {}).catch(e => toast(e.message)));
 
   const createBlocked = s => Boolean(((s && s.life) || {}).busy || (s && (s.active || s.starting || s.merging || s.packaging)));
   function render(s) {

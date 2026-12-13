@@ -197,3 +197,19 @@ test('Movie Render Queue ghi ảnh đuôi .jpeg: Muse nhận cả .jpg và .jpeg
   assert.match(src, /\/\\\.jpe\?g\$\/i\.test\(f\)/);
   assert.match(fs.readFileSync(path.join(__dirname, '..', 'src', 'index.html'), 'utf8'), /id="lifeUnrealBuild"/);
 });
+
+test('lỗi Unreal: nút sao chép lỗi kèm toàn bộ log và mở thư mục log', async () => {
+  const {createUnrealSetup} = require('../src/life-unreal-setup.cjs');
+  let copied = '', opened = '';
+  const setup = createUnrealSetup({getSettings: () => ({}), save: async () => {}, notify: () => {}, clipboard: {writeText: t => { copied = t; }},
+    shell: {showItemInFolder: () => {}, openPath: async p => { opened = p; return ''; }}, dialog: {}, getMain: () => null, deps: {}});
+  const r = await setup.handlers.lifeUnrealCopyLog();
+  assert.equal(r.file, ''); assert.match(copied, /^Muse - lỗi Unreal/);
+  await setup.handlers.lifeUnrealOpenLog();
+  assert.match(opened, /MuseUnreal.Saved$/);
+  const rd = f => fs.readFileSync(path.join(__dirname, '..', 'src', f), 'utf8');
+  for (const name of ['lifeUnrealCopyLog', 'lifeUnrealOpenLog']) assert.match(rd('preload.cjs'), new RegExp(`'${name}'`));
+  for (const id of ['lifeUnrealCopyLog', 'lifeUnrealOpenLog']) assert.match(rd('index.html'), new RegExp(`id="${id}"`));
+  assert.match(rd('life-unreal-setup.cjs'), /Log đầy đủ: \(\.\+\?\)/);
+  assert.match(rd('main.cjs'), /createUnrealSetup\(\{[^}]*clipboard/);
+});

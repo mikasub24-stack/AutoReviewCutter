@@ -146,6 +146,8 @@ Xem trước phụ đề|Subtitle preview
 Unreal (thử) – cần cài Unreal Engine 5|Unreal (test) – needs Unreal Engine 5 installed
 Mở Epic Games Launcher|Open Epic Games Launcher
 Chọn thư mục Unreal…|Choose Unreal folder…
+Sao chép log|Copy log
+Mở thư mục log|Open log folder
 Chuẩn bị Unreal (dịch shader lần đầu)|Prepare Unreal (first shader compile)
 Ảnh thật 1080p – Cycles (cần card đồ họa rời, chậm nhất)|Real photo 1080p – Cycles (needs a dedicated graphics card, slowest)
 Cân bằng|Balanced

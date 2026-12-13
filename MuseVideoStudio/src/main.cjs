@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, shell, session, safeStorage, Menu, nativeImage } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, session, safeStorage, Menu, nativeImage, clipboard } = require('electron');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const MUSE_WINDOW_ICON = path.join(__dirname, 'assets', require('node:os').platform() === 'win32' ? 'muse-studio.ico' : 'muse-studio.png');
@@ -1593,7 +1593,7 @@ app.whenReady().then(async () => {
   const lifeRuntime = createBlenderRuntime({ root:path.join(app.getPath('userData'),'blender-runtime'), configured:()=>settings.lifeBlender });
   const blenderFrames=createBlenderFrames(()=>settings,{resolveBlender:lifeRuntime.executable});
   const unrealFrames=createUnrealFrames(()=>settings,{resolveBlender:lifeRuntime.executable});
-  unrealSetup=createUnrealSetup({getSettings:()=>settings,save,notify,shell,dialog,getMain:()=>main});   // bản thử: tìm, hướng dẫn cài, chuẩn bị Unreal trong app   // bản thử: chất lượng «Unreal (thử)» vẽ bằng Unreal Engine
+  unrealSetup=createUnrealSetup({getSettings:()=>settings,save,notify,shell,dialog,clipboard,getMain:()=>main});   // bản thử: tìm, hướng dẫn cài, chuẩn bị Unreal trong app   // bản thử: chất lượng «Unreal (thử)» vẽ bằng Unreal Engine
   lifeService=createLifeService({getSettings:()=>settings,voice:voiceService,ensureAllowed:async()=>{await licenseManager.requireLifetime(LIFE_MESSAGE);await lifeRuntime.executable();},notify,renderFrames:opts=>opts.engine==='UNREAL'?unrealFrames(opts):blenderFrames(opts)});
   lifeWriter=createLifeWriter({dom,openMuse,getMuse:index=>browsers.get(index),getSettings:()=>settings,delay,notify,isBusy:()=>accountOperationBusy()||resettingAccounts.size>0,leaseAccount:owner=>leaseMuseAccount(owner),ensureAllowed:()=>licenseManager.requireLifetime(LIFE_MESSAGE)});
   lifeFeature=createLifeFeature({fs,path,getSettings:()=>settings,getVoice:()=>voiceService,notify,save,atomic,freeStoryId,trashSaved,dialog,shell,getMain:()=>main,ui,downloads:()=>app.getPath('downloads'),writer:lifeWriter,service:lifeService,checkBlender:lifeRuntime.prepare,renderStill:blenderFrames,

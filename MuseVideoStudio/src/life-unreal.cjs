@@ -312,7 +312,7 @@ function createUnrealFrames(getSettings, {resolveBlender, resolveUnreal = () => 
       // 3. Unreal: vẽ. Ảnh của từng cảnh nằm trong framesDir/S000...; đọc theo thứ tự khung khi ảnh đã ghi xong.
       const W = String(info.scenes[0]?.W || width || 1280), H = String(info.scenes[0]?.H || height || 720);
       let done = false, failure = null;
-      const render = run(launch, ue.exe, [uproject, info.scenes[0].map, '-game', '-MoviePipelineConfig=' + (getSettings().lifeUnrealManifest === 'full' && info.manifest_full ? info.manifest_full : info.manifest), '-windowed', '-resx=' + W, '-resy=' + H, '-RenderOffscreen', '-NoLoadingScreen', '-NoScreenMessages', ...common],
+      const render = run(launch, ue.exe, [uproject, info.scenes[0].map, '-game', '-MoviePipelineConfig=' + (getSettings().lifeUnrealManifest !== 'raw' && info.manifest_full ? info.manifest_full : info.manifest), '-windowed', '-resx=' + W, '-resy=' + H, '-RenderOffscreen', '-NoLoadingScreen', '-NoScreenMessages', ...common],
         {signal: ctl.signal, idleMinutes: 45, children, onPids, logFile: path.join(root, 'Saved', 'MuseLogs', runId + '-buoc2.log')}).then(r => {done = true; return r;}, e => {done = true; failure = e; return null;});
       let delivered = 0;
       const want = ranges.reduce((n, r) => n + r.end - r.start + 1, 0);
@@ -387,10 +387,10 @@ async function prepareUnreal({ue, root, launch = spawn, signal, onLine, onStage 
     if (!info?.ok) throw Error('Unreal chưa dựng được cảnh mẫu: ' + (info?.error ? info.error + '\nLog đầy đủ: ' + buildLog : explainUe(built, {exe: ue.exe, args: buildArgs, logFile: buildLog})));
     const sc = info.scenes[0];
     onStage(2);
-    // Hàng đợi vẽ: thử đúng đường dẫn Unreal trả về trước, không vẽ được khung nào thì thử lại một lần với đường dẫn tuyệt đối.
-    const forms = [['raw', info.manifest], ['full', info.manifest_full]].filter(([, m], k, all) => m && all.findIndex(([, x]) => x === m) === k);
+    // Hàng đợi vẽ: đường dẫn tuyệt đối trước (Unreal 5.9 trên máy Tâm không đọc được dạng tương đối «../../..»), không vẽ được khung nào thì thử dạng Unreal trả về.
+    const forms = [['full', info.manifest_full], ['raw', info.manifest]].filter(([, m], k, all) => m && all.findIndex(([, x]) => x === m) === k);
     const dir = path.join(work, 'frames', sc.name);
-    let files = [], r = null, renderArgs = [], renderLog = '', form = forms[0]?.[0] || 'raw';
+    let files = [], r = null, renderArgs = [], renderLog = '', form = forms[0]?.[0] || 'full';
     for (const [name, manifest] of forms) {
       form = name;
       renderArgs = [uproject, sc.map, '-game', '-MoviePipelineConfig=' + manifest, '-windowed', '-resx=' + sc.W, '-resy=' + sc.H, '-RenderOffscreen', '-NoLoadingScreen', '-NoScreenMessages', ...common];

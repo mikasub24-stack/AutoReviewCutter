@@ -8,6 +8,8 @@ const U = require('./life-unreal.cjs');
 const EPIC_DOWNLOAD = 'https://store.epicgames.com/download';   // trang tải Epic Games Launcher chính thức
 const EPIC_UE = 'com.epicgames.launcher://ue';                    // mở Launcher ở mục Unreal Engine
 
+const logOf = text => (/Log đầy đủ: (.+?)\s*$/m.exec(String(text || '')) || [])[1] || '';
+
 function launcherPath(env = process.env, exists = p => fsSync.existsSync(p)) {
   const roots = [env['ProgramFiles(x86)'], env.ProgramFiles, 'C:\\Program Files (x86)', 'C:\\Program Files'].filter(Boolean);
   for (const r of roots) for (const arch of ['Win64', 'Win32']) {
@@ -17,7 +19,7 @@ function launcherPath(env = process.env, exists = p => fsSync.existsSync(p)) {
   return '';
 }
 
-function createUnrealSetup({getSettings, save, notify, shell, dialog, getMain, deps = {}}) {
+function createUnrealSetup({getSettings, save, notify, shell, dialog, clipboard, getMain, deps = {}}) {
   let state = {busy: false, progress: '', error: '', done: ''};
   let job = null;
   const set = next => { state = {...state, ...next}; notify(); };
@@ -89,6 +91,22 @@ function createUnrealSetup({getSettings, save, notify, shell, dialog, getMain, d
       }
     },
     lifeUnrealStop: async () => { job?.abort(); return true; },
+    // Sao chép lỗi + toàn bộ log của lần chạy Unreal gần nhất (tệp có tên trong dòng «Log đầy đủ: …») để dán gửi hỗ trợ.
+    lifeUnrealCopyLog: async () => {
+      const file = logOf(state.error);
+      let text = '';
+      if (file) { try { text = await require('node:fs/promises').readFile(file, 'utf8'); } catch {} }
+      if (text.length > 400000) text = '… (cắt bớt phần đầu, giữ 400 000 ký tự cuối)\n' + text.slice(-400000);
+      const all = [`Muse - lỗi Unreal${state.error ? ':\n' + state.error : ''}`, file ? `--- ${file} ---\n${text || '(không đọc được tệp log)'}` : ''].filter(Boolean).join('\n\n');
+      clipboard?.writeText(all);
+      return {copied: all.length, file};
+    },
+    lifeUnrealOpenLog: async () => {
+      const file = logOf(state.error);
+      if (file && fsSync.existsSync(file)) shell.showItemInFolder(file);
+      else await shell.openPath(file ? path.dirname(file) : path.join(U.projectRoot(getSettings().lifeUnrealProject), 'Saved'));
+      return {file};
+    },
   };
   return {handlers, status: () => ({...state})};
 }
