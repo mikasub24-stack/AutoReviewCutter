@@ -59,11 +59,12 @@ const {createLifeWriter}=require('./life-write.cjs');
 const {createLifeService}=require('./life-service.cjs');
 const {createBlenderFrames}=require('./life-blender.cjs');
 const {createUnrealFrames}=require('./life-unreal.cjs');
+const {createUnrealSetup}=require('./life-unreal-setup.cjs');
 const {createBlenderRuntime}=require('./life-blender-install.cjs');
 const {createLifeFeature}=require('./life-main.cjs');
 // Tab «Bản đồ lịch sử»: mỗi video một thư mục BanDo/<mã>.
 const mapFolder=(output,id)=>path.join(output,'BanDo',String(id||'BanDo').replace(/[^\w-]/g,'')||'BanDo');
-let licenseManager,paymentDetails,voiceService,storyService,storyAnalyzer,wildBuilder,wildWriter,mapWriter,mapService,pairWriter,pairHud,lifeWriter,lifeService,lifeFeature;
+let licenseManager,paymentDetails,voiceService,storyService,storyAnalyzer,wildBuilder,wildWriter,mapWriter,mapService,pairWriter,pairHud,lifeWriter,lifeService,lifeFeature,unrealSetup;
 let handlers;   // các lệnh IPC; khai báo ngoài hàm khởi tạo để các hàm chạy nền (tự chạy lại sau hết hạn mức, tab Động vật) gọi được handlers.start
 const { mergeVideos, checkTools } = require('./merge.cjs');
 let crewProgramInFlight=false,crewProgramStopRequested=false;
@@ -101,7 +102,7 @@ const defaults = { language:'en', accountSessionIds:{}, dispatchMode:'parallel',
 function ui(vi,en){return settings?.language==='vi'?vi:en;}
 async function atomic(file, data) { await fs.writeFile(file + '.tmp', typeof data === 'string' ? data : JSON.stringify(data, null, 2)); await fs.rename(file + '.tmp', file); }
 function snapshot() {
-  return {version:app.getVersion?.()||require('../package.json').version,jobs:queue.jobs,resting:queue.exhaustedAccounts().sort((a,b)=>a-b),restingUntil:queue.exhausted.size?queue.nextExhaustedAt():0,settings,license:licenseManager?.status(),payment:paymentDetails,starting,stopping,testing,startError,browserTests:Array.from({length:settings.accountCount},(_,index)=>{const t=browserTests.get(index),live=Boolean(t?.browser&&t.browser===browsers.get(index)&&!t.browser.isDestroyed()),status=t?.status==='ready'&&!live?'stale':t?.status||'not-tested';return {index,status,message:status==='stale'?'Trình duyệt đã đóng hoặc đổi · Test lại':t?.message||'Câu bắt đầu: tùy chọn',echoSeen:live&&Boolean(t?.echoSeen),replySeen:live&&Boolean(t?.replySeen)};}),resettingAccounts:[...resettingAccounts],active:queue.active,paused:queue.paused,merging,mergeProgress,mergedOutput,mergeError,packaging,packageProgress,editPackageDir,packageError,restore:{...restoreState,stories:settings.restoreStories||{}},wild:{...wildState,stories:settings.wildStories||{},write:wildWriter?.status()||{},build:wildBuilder?.status()||{}},pair:{...pairState,stories:settings.pairStories||{},write:pairWriter?.status()||{}},maphist:{...mapState,runs:settings.mapRuns||{},write:mapWriter?.status()||{},build:mapService?.status()||{}},life:lifeFeature?.status()||{runs:{}},story:{...(storyService?.status()||{}),analyze:storyAnalyzer?.status()||{},voice:voiceService?.status()||{}},
+  return {version:app.getVersion?.()||require('../package.json').version,jobs:queue.jobs,resting:queue.exhaustedAccounts().sort((a,b)=>a-b),restingUntil:queue.exhausted.size?queue.nextExhaustedAt():0,settings,license:licenseManager?.status(),payment:paymentDetails,starting,stopping,testing,startError,browserTests:Array.from({length:settings.accountCount},(_,index)=>{const t=browserTests.get(index),live=Boolean(t?.browser&&t.browser===browsers.get(index)&&!t.browser.isDestroyed()),status=t?.status==='ready'&&!live?'stale':t?.status||'not-tested';return {index,status,message:status==='stale'?'Trình duyệt đã đóng hoặc đổi · Test lại':t?.message||'Câu bắt đầu: tùy chọn',echoSeen:live&&Boolean(t?.echoSeen),replySeen:live&&Boolean(t?.replySeen)};}),resettingAccounts:[...resettingAccounts],active:queue.active,paused:queue.paused,merging,mergeProgress,mergedOutput,mergeError,packaging,packageProgress,editPackageDir,packageError,restore:{...restoreState,stories:settings.restoreStories||{}},wild:{...wildState,stories:settings.wildStories||{},write:wildWriter?.status()||{},build:wildBuilder?.status()||{}},pair:{...pairState,stories:settings.pairStories||{},write:pairWriter?.status()||{}},maphist:{...mapState,runs:settings.mapRuns||{},write:mapWriter?.status()||{},build:mapService?.status()||{}},life:{...(lifeFeature?.status()||{runs:{}}),unreal:unrealSetup?.status()||{}},story:{...(storyService?.status()||{}),analyze:storyAnalyzer?.status()||{},voice:voiceService?.status()||{}},
     crewProgram:crewProgramStatus(),flow:{open:Boolean(flowBrowser&&!flowBrowser.isClosed()),opening:Boolean(flowLaunch)},
     accounts:Array.from({length:Math.max(settings.accountCount,MAX_ACCOUNTS)},(_,index)=>{
       const browser=browsers.get(index),external=settings.browserChoice !== 'builtin';
@@ -1591,7 +1592,8 @@ app.whenReady().then(async () => {
   // Blender replaces the video renderer only in this tab. Map and other modes are unchanged.
   const lifeRuntime = createBlenderRuntime({ root:path.join(app.getPath('userData'),'blender-runtime'), configured:()=>settings.lifeBlender });
   const blenderFrames=createBlenderFrames(()=>settings,{resolveBlender:lifeRuntime.executable});
-  const unrealFrames=createUnrealFrames(()=>settings,{resolveBlender:lifeRuntime.executable});   // bản thử: chất lượng «Unreal (thử)» vẽ bằng Unreal Engine
+  const unrealFrames=createUnrealFrames(()=>settings,{resolveBlender:lifeRuntime.executable});
+  unrealSetup=createUnrealSetup({getSettings:()=>settings,save,notify,shell,dialog,getMain:()=>main});   // bản thử: tìm, hướng dẫn cài, chuẩn bị Unreal trong app   // bản thử: chất lượng «Unreal (thử)» vẽ bằng Unreal Engine
   lifeService=createLifeService({getSettings:()=>settings,voice:voiceService,ensureAllowed:async()=>{await licenseManager.requireLifetime(LIFE_MESSAGE);await lifeRuntime.executable();},notify,renderFrames:opts=>opts.engine==='UNREAL'?unrealFrames(opts):blenderFrames(opts)});
   lifeWriter=createLifeWriter({dom,openMuse,getMuse:index=>browsers.get(index),getSettings:()=>settings,delay,notify,isBusy:()=>accountOperationBusy()||resettingAccounts.size>0,leaseAccount:owner=>leaseMuseAccount(owner),ensureAllowed:()=>licenseManager.requireLifetime(LIFE_MESSAGE)});
   lifeFeature=createLifeFeature({fs,path,getSettings:()=>settings,getVoice:()=>voiceService,notify,save,atomic,freeStoryId,trashSaved,dialog,shell,getMain:()=>main,ui,downloads:()=>app.getPath('downloads'),writer:lifeWriter,service:lifeService,checkBlender:lifeRuntime.prepare,renderStill:blenderFrames,
@@ -1616,6 +1618,7 @@ app.whenReady().then(async () => {
   main.webContents.on('will-navigate', e => e.preventDefault());
   handlers = {
     ...lifeFeature.handlers,
+    ...unrealSetup.handlers,
     state: () => snapshot(),
     // Tab «Kể chuyện»: giọng miễn phí + ghép MP4.
     storySetupVoice:async()=>{voiceService.setup().then(()=>voiceService.refreshCatalog()).catch(()=>{}).finally(notify);notify();return snapshot();},

@@ -547,7 +547,7 @@ test('nối vào main.cjs: Blender dựng video và ảnh xem thử riêng cho t
   assert.match(main, /renderStill:blenderFrames/);
   assert.doesNotMatch(main, /channel:'life:frame'/);
   assert.match(main, /mapService=createMapService/);
-  assert.match(main, /\.\.\.lifeFeature\.handlers/); assert.match(main, /life:lifeFeature\?\.status\(\)/);
+  assert.match(main, /\.\.\.lifeFeature\.handlers/); assert.match(main, /life:\{\.\.\.\(lifeFeature\?\.status\(\)/);
   assert.match(main, /lifeWriter\?\.cancel\(\);lifeService\?\.cancel\(\)/, 'thoát app thì dừng việc đang làm');
   assert.match(main, /lifeFeature\.recover\(\)/);
   const { createLifeFeature } = require('../src/life-main.cjs');

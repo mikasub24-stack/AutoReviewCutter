@@ -197,6 +197,84 @@ def float_track(binding, prop, path, vals):
         ch.add_key(unreal.FrameNumber(k), float(v), interpolation=unreal.MovieSceneKeyInterpolation.LINEAR)
 
 
+def add_sky(shot):
+    """Trời, nắng, sương theo shot.json."""
+    sky = shot.get('sky') or {}
+    sun = sky.get('sun') or {'dir': [-.5, .4, -.6], 'color': [1, .95, .85], 'energy': 3.}
+    rainy = 'rain' in str(shot.get('weather') or '')
+    d = mv(AX, sun['dir'])
+    sl = spawn(unreal.DirectionalLight, rot=rot_from_axes(d, [0, 0, 1] if abs(d[2]) < .99 else [1, 0, 0]))
+    lc = sl.get_component_by_class(unreal.DirectionalLightComponent)
+    setp(lc, 'intensity', 2.5 if rainy else (6. if shot.get('tod') in ('morning', 'evening') else 10.))
+    setp(lc, 'light_color', unreal.Color(*[int(max(0, min(255, c * 255))) for c in sun['color']], 255))
+    setp(lc, 'atmosphere_sun_light', True)
+    setp(lc, 'cast_shadows', True)
+    spawn(unreal.SkyAtmosphere)
+    skl = spawn(unreal.SkyLight)
+    sc = skl.get_component_by_class(unreal.SkyLightComponent)
+    setp(sc, 'real_time_capture', True)
+    setp(sc, 'mobility', unreal.ComponentMobility.MOVABLE)
+    fog = spawn(unreal.ExponentialHeightFog)
+    fc = fog.get_component_by_class(unreal.ExponentialHeightFogComponent)
+    haze = float(sky.get('haze') or 0.)
+    setp(fc, 'fog_density', max(.01, min(.12, haze * 6. + (.04 if rainy else .015))))
+    setp(fc, 'volumetric_fog', True)
+    sk = sky.get('sky') or [.6, .65, .7]
+    setp(fc, 'fog_inscattering_luminance', unreal.LinearColor(sk[0] * .5, sk[1] * .5, sk[2] * .5, 1.))
+    ppv = spawn(unreal.PostProcessVolume)
+    setp(ppv, 'unbound', True)
+
+
+def add_camera(shot, W, H):
+    cam = spawn(unreal.CineCameraActor)
+    cc = cam.get_cine_camera_component()
+    sw = float(shot.get('sensor') or 36.)
+    fb = cc.get_editor_property('filmback')
+    if shot.get('sensor_fit') == 'VERTICAL':
+        setp(fb, 'sensor_height', sw)
+        setp(fb, 'sensor_width', sw * W / H)
+    else:
+        setp(fb, 'sensor_width', sw)
+        setp(fb, 'sensor_height', sw * H / W)
+    cc.set_editor_property('filmback', fb)
+    fs = cc.get_editor_property('focus_settings')
+    use_dof = any(f.get('focus') for f in shot['cam'])
+    setp(fs, 'focus_method', unreal.CameraFocusMethod.MANUAL if use_dof else unreal.CameraFocusMethod.DISABLE)
+    cc.set_editor_property('focus_settings', fs)
+    return cam, cc, use_dof
+
+
+def camera_sequence(dest, shot, cam, cc, use_dof, n, fps):
+    """Level Sequence của cảnh: máy quay (vị trí, hướng, tiêu cự, lấy nét) từng khung và đường cắt máy quay."""
+    seq = TOOLS.create_asset('Seq', dest, unreal.LevelSequence, unreal.LevelSequenceFactoryNew())
+    seq.set_display_rate(unreal.FrameRate(fps, 1))
+    seq.set_tick_resolution(unreal.FrameRate(fps, 1))
+    seq.set_playback_start(0)
+    seq.set_playback_end(n)
+    cb = seq.add_possessable(cam)
+    locs, rots = [], []
+    pr = [None, None, None]
+    for f in shot['cam']:
+        L, R = ue_cam(f['cam'])
+        locs.append(L)
+        v = [unwrap(pr[0], R.roll), unwrap(pr[1], R.pitch), unwrap(pr[2], R.yaw)]
+        pr = v
+        rots.append(v)
+    ts = cb.add_track(unreal.MovieScene3DTransformTrack).add_section()
+    ts.set_range(0, n)
+    add_keys(ts, [[l[0] for l in locs], [l[1] for l in locs], [l[2] for l in locs], [r[0] for r in rots], [r[1] for r in rots], [r[2] for r in rots], None, None, None])
+    ccb = seq.add_possessable(cc)
+    float_track(ccb, 'CurrentFocalLength', 'CurrentFocalLength', [f['lens'] for f in shot['cam']])
+    if use_dof:
+        float_track(ccb, 'ManualFocusDistance', 'FocusSettings.ManualFocusDistance', [max(10., f['focus'] * 100.) for f in shot['cam']])
+        float_track(ccb, 'CurrentAperture', 'CurrentAperture', [max(1.2, f['fstop']) for f in shot['cam']])
+    cut = seq.add_track(unreal.MovieSceneCameraCutTrack)
+    cs = cut.add_section()
+    cs.set_range(0, n)
+    cs.set_camera_binding_id(binding_id(seq, cb))
+    return seq
+
+
 def build_scene(sdir, idx):
     global AX
     shot = json.loads(open(os.path.join(sdir, 'shot.json'), encoding='utf-8').read())
@@ -232,47 +310,8 @@ def build_scene(sdir, idx):
     ea = spawn(unreal.StaticMeshActor)
     ea.static_mesh_component.set_static_mesh(sm)
     ea.set_actor_label('MuseEnv')
-    # trời, nắng, sương
-    sky = shot.get('sky') or {}
-    sun = sky.get('sun') or {'dir': [-.5, .4, -.6], 'color': [1, .95, .85], 'energy': 3.}
-    rainy = 'rain' in str(shot.get('weather') or '')
-    d = mv(AX, sun['dir'])
-    sl = spawn(unreal.DirectionalLight, rot=rot_from_axes(d, [0, 0, 1] if abs(d[2]) < .99 else [1, 0, 0]))
-    lc = sl.get_component_by_class(unreal.DirectionalLightComponent)
-    setp(lc, 'intensity', 2.5 if rainy else (6. if shot.get('tod') in ('morning', 'evening') else 10.))
-    setp(lc, 'light_color', unreal.Color(*[int(max(0, min(255, c * 255))) for c in sun['color']], 255))
-    setp(lc, 'atmosphere_sun_light', True)
-    setp(lc, 'cast_shadows', True)
-    spawn(unreal.SkyAtmosphere)
-    skl = spawn(unreal.SkyLight)
-    sc = skl.get_component_by_class(unreal.SkyLightComponent)
-    setp(sc, 'real_time_capture', True)
-    setp(sc, 'mobility', unreal.ComponentMobility.MOVABLE)
-    fog = spawn(unreal.ExponentialHeightFog)
-    fc = fog.get_component_by_class(unreal.ExponentialHeightFogComponent)
-    haze = float(sky.get('haze') or 0.)
-    setp(fc, 'fog_density', max(.01, min(.12, haze * 6. + (.04 if rainy else .015))))
-    setp(fc, 'volumetric_fog', True)
-    sk = sky.get('sky') or [.6, .65, .7]
-    setp(fc, 'fog_inscattering_luminance', unreal.LinearColor(sk[0] * .5, sk[1] * .5, sk[2] * .5, 1.))
-    ppv = spawn(unreal.PostProcessVolume)
-    setp(ppv, 'unbound', True)
-    # máy quay
-    cam = spawn(unreal.CineCameraActor)
-    cc = cam.get_cine_camera_component()
-    sw = float(shot.get('sensor') or 36.)
-    fb = cc.get_editor_property('filmback')
-    if shot.get('sensor_fit') == 'VERTICAL':
-        setp(fb, 'sensor_height', sw)
-        setp(fb, 'sensor_width', sw * W / H)
-    else:
-        setp(fb, 'sensor_width', sw)
-        setp(fb, 'sensor_height', sw * H / W)
-    cc.set_editor_property('filmback', fb)
-    fs = cc.get_editor_property('focus_settings')
-    use_dof = any(f.get('focus') for f in shot['cam'])
-    setp(fs, 'focus_method', unreal.CameraFocusMethod.MANUAL if use_dof else unreal.CameraFocusMethod.DISABLE)
-    cc.set_editor_property('focus_settings', fs)
+    add_sky(shot)
+    cam, cc, use_dof = add_camera(shot, W, H)
     # người
     acts = []
     for a in shot['actors']:
@@ -288,33 +327,7 @@ def build_scene(sdir, idx):
         act.set_actor_label('Muse_' + a['id'])
         acts.append((a, act, anim))
         log('nguoi', a['id'], 'hoat anh' if anim else 'KHONG co hoat anh')
-    # Level Sequence
-    seq = TOOLS.create_asset('Seq', dest, unreal.LevelSequence, unreal.LevelSequenceFactoryNew())
-    seq.set_display_rate(unreal.FrameRate(fps, 1))
-    seq.set_tick_resolution(unreal.FrameRate(fps, 1))
-    seq.set_playback_start(0)
-    seq.set_playback_end(n)
-    cb = seq.add_possessable(cam)
-    locs, rots = [], []
-    pr = [None, None, None]
-    for f in shot['cam']:
-        L, R = ue_cam(f['cam'])
-        locs.append(L)
-        v = [unwrap(pr[0], R.roll), unwrap(pr[1], R.pitch), unwrap(pr[2], R.yaw)]
-        pr = v
-        rots.append(v)
-    ts = cb.add_track(unreal.MovieScene3DTransformTrack).add_section()
-    ts.set_range(0, n)
-    add_keys(ts, [[l[0] for l in locs], [l[1] for l in locs], [l[2] for l in locs], [r[0] for r in rots], [r[1] for r in rots], [r[2] for r in rots], None, None, None])
-    ccb = seq.add_possessable(cc)
-    float_track(ccb, 'CurrentFocalLength', 'CurrentFocalLength', [f['lens'] for f in shot['cam']])
-    if use_dof:
-        float_track(ccb, 'ManualFocusDistance', 'FocusSettings.ManualFocusDistance', [max(10., f['focus'] * 100.) for f in shot['cam']])
-        float_track(ccb, 'CurrentAperture', 'CurrentAperture', [max(1.2, f['fstop']) for f in shot['cam']])
-    cut = seq.add_track(unreal.MovieSceneCameraCutTrack)
-    cs = cut.add_section()
-    cs.set_range(0, n)
-    cs.set_camera_binding_id(binding_id(seq, cb))
+    seq = camera_sequence(dest, shot, cam, cc, use_dof, n, fps)
     for a, act, anim in acts:
         ab = seq.add_possessable(act)
         if anim is not None:
@@ -379,9 +392,31 @@ def make_queue(built):
     return path
 
 
+def build_warm():
+    """Cảnh mẫu để dịch shader lần đầu: đất, khối, cầu, trời, nắng, sương, máy quay lia chậm 8 khung."""
+    dest = ROOT + '/Warm'
+    W, H, fps, n = 1280, 720, 15, 8
+    les().new_level(dest + '/Map')
+    shapes = [('/Engine/BasicShapes/Plane', (0, 0, 0), (60, 60, 1)), ('/Engine/BasicShapes/Cube', (400, 0, 50), (1, 1, 1)),
+              ('/Engine/BasicShapes/Sphere', (450, 150, 50), (1, 1, 1)), ('/Engine/BasicShapes/Cylinder', (500, -150, 100), (.5, .5, 2))]
+    for path, loc, sc in shapes:
+        a = spawn(unreal.StaticMeshActor, loc)
+        a.static_mesh_component.set_static_mesh(unreal.load_asset(path))
+        a.set_actor_scale3d(uvec(sc))
+    shot = {'weather': 'rain', 'tod': 'morning', 'sky': {'haze': .004}, 'cam': []}
+    for k in range(n):   # máy quay Blender đứng ở gốc, nhìn theo +X (đổi sang trục Blender để dùng chung hàm)
+        shot['cam'].append({'cam': {'loc': [0., -k * .05, 1.6], 'quat': [.5, .5, -.5, -.5], 'scale': [1, 1, 1]}, 'lens': 30., 'focus': 0., 'fstop': 8.})
+    add_sky(shot)
+    cam, cc, use_dof = add_camera(shot, W, H)
+    seq = camera_sequence(dest, shot, cam, cc, use_dof, n, fps)
+    unreal.EditorAssetLibrary.save_loaded_asset(seq)
+    les().save_current_level()
+    return {'name': 'WARM', 'scene': 0, 'frames': n, 'fps': fps, 'W': W, 'H': H, 'map': dest + '/Map', 'seq': seq.get_path_name()}
+
+
 def main():
     legacy_fbx()
-    built = []
+    built = [build_warm()] if JOB.get('warm') else []
     for k, sdir in enumerate(JOB['scenes']):
         built.append(build_scene(sdir, k))
     unreal.EditorAssetLibrary.save_directory(ROOT, only_if_is_dirty=False, recursive=True)

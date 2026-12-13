@@ -20,26 +20,45 @@ function parseVersion(dir) {
   return m ? [+m[1], +m[2]] : null;
 }
 
-// Tìm UnrealEditor-Cmd.exe: đường dẫn người dùng chọn, biến môi trường MUSE_UNREAL, hoặc bản mới nhất trong thư mục cài của Epic Games.
-async function findUnreal(configured, {env = process.env, exists = p => fsSync.existsSync(p), readdir = d => fs.readdir(d)} = {}) {
-  const error = 'Không tìm thấy Unreal Engine 5.4 trở lên. Cài Unreal Engine 5 qua Epic Games Launcher (mục Unreal Engine > Library), rồi dựng lại.';
-  const cmdOf = root => path.join(root, 'Engine', 'Binaries', 'Win64', 'UnrealEditor-Cmd.exe');
+const DRIVES = 'CDEFGHIJKLMNOPQRSTUVWXYZ'.split('').map(d => d + ':\\');
+const cmdOf = root => path.join(root, 'Engine', 'Binaries', 'Win64', 'UnrealEditor-Cmd.exe');
+const okVersion = v => v && (v[0] > 5 || (v[0] === 5 && v[1] >= MIN_MINOR));
+
+// Mọi bản Unreal 5.4+ đã cài: danh sách cài của Epic Games Launcher (đúng cả khi cài ở ổ khác), rồi các thư mục Epic Games thường gặp trên mọi ổ.
+async function listUnreal({env = process.env, exists = p => fsSync.existsSync(p), readdir = d => fs.readdir(d), readFile = f => fs.readFile(f, 'utf8'), drives = DRIVES} = {}) {
+  const found = new Map();
+  const add = (root, v) => {
+    const exe = cmdOf(root);
+    if (okVersion(v) && exists(exe) && !found.has(exe.toLowerCase())) found.set(exe.toLowerCase(), {exe, root, version: v.join('.'), v});
+  };
+  const dat = path.join(env.ProgramData || 'C:\\ProgramData', 'Epic', 'UnrealEngineLauncher', 'LauncherInstalled.dat');
+  try {
+    for (const it of JSON.parse(await readFile(dat)).InstallationList || []) {
+      const v = parseVersion(String(it.AppName || '')) || parseVersion(String(it.InstallLocation || ''));
+      if (it.InstallLocation) add(String(it.InstallLocation), v);
+    }
+  } catch {}
+  const bases = [env.ProgramFiles, env['ProgramFiles(x86)']].filter(Boolean).map(r => path.join(r, 'Epic Games'));
+  for (const d of drives) bases.push(path.join(d, 'Program Files', 'Epic Games'), path.join(d, 'Epic Games'), path.join(d, 'Unreal'), path.join(d, 'UnrealEngine'));
+  for (const base of [...new Set(bases)]) {
+    for (const d of await readdir(base).catch(() => [])) add(path.join(base, d), parseVersion(d));
+  }
+  return [...found.values()].sort((a, b) => b.v[0] - a.v[0] || b.v[1] - a.v[1]);
+}
+
+// UnrealEditor-Cmd.exe để dùng: đường dẫn người dùng chọn, biến môi trường MUSE_UNREAL, hoặc bản mới nhất đã cài.
+async function findUnreal(configured, deps = {}) {
+  const {env = process.env, exists = p => fsSync.existsSync(p)} = deps;
+  const error = 'Chưa có Unreal Engine 5.4 trở lên. Mở «Cài Unreal» ở mục Chất lượng vẽ «Unreal (thử)» để cài qua Epic Games Launcher.';
   if (configured) {
     if (!path.isAbsolute(configured) || !exists(configured)) throw Error(error);
-    return {exe: configured, version: '5.' + MIN_MINOR};
+    const v = parseVersion(path.resolve(configured, '..', '..', '..', '..'));
+    return {exe: configured, version: v ? v.join('.') : '5.' + MIN_MINOR};
   }
   if (env.MUSE_UNREAL && exists(env.MUSE_UNREAL)) return {exe: env.MUSE_UNREAL, version: '5.' + MIN_MINOR};
-  const roots = [env.ProgramFiles, env['ProgramFiles(x86)'], 'C:\\Program Files'].filter(Boolean).map(r => path.join(r, 'Epic Games'));
-  const found = [];
-  for (const base of [...new Set(roots)]) {
-    for (const d of await readdir(base).catch(() => [])) {
-      const v = parseVersion(d);
-      if (v && (v[0] > 5 || (v[0] === 5 && v[1] >= MIN_MINOR)) && exists(cmdOf(path.join(base, d)))) found.push({exe: cmdOf(path.join(base, d)), v});
-    }
-  }
-  found.sort((a, b) => b.v[0] - a.v[0] || b.v[1] - a.v[1]);
-  if (!found.length) throw Error(error);
-  return {exe: found[0].exe, version: found[0].v.join('.')};
+  const all = await listUnreal(deps);
+  if (!all.length) throw Error(error);
+  return {exe: all[0].exe, version: all[0].version};
 }
 
 function projectRoot(configured, env = process.env) {
@@ -200,4 +219,48 @@ function createUnrealFrames(getSettings, {resolveBlender, resolveUnreal = () => 
   };
 }
 
-module.exports = {findUnreal, createUnrealFrames, projectRoot, ensureProject, isWholeJpeg};
+// Chuẩn bị lần đầu: tạo dự án, dựng một cảnh mẫu (đất, khối, người nộm, trời, nắng, sương) rồi vẽ vài khung,
+// để Unreal dịch sẵn shader của Lumen, trời, sương, bóng đổ và lưu vào bộ nhớ đệm của dự án (lần dựng truyện đầu đỡ chờ).
+async function prepareUnreal({ue, root, launch = spawn, signal, onLine}) {
+  const uproject = await ensureProject(root, ue.version);
+  const children = new Set();
+  const work = path.join(root, 'Saved', 'MuseWarm');
+  await fs.rm(work, {recursive: true, force: true});
+  await fs.mkdir(work, {recursive: true});
+  await fs.rm(path.join(root, 'Content', 'MuseWarm'), {recursive: true, force: true});
+  const script = path.join(root, 'Scripts', 'life-unreal-ue.py');
+  await fs.mkdir(path.dirname(script), {recursive: true});
+  await fs.writeFile(script, await fs.readFile(path.join(__dirname, 'life-unreal-ue.py')));
+  const job = path.join(work, 'job.json'), result = path.join(work, 'build.json');
+  await fs.writeFile(job, JSON.stringify({warm: true, scenes: [], out: path.join(work, 'frames'), result, root: '/Game/MuseWarm'}));
+  const common = ['-unattended', '-nop4', '-nosplash', '-stdout', '-FullStdOutLogOutput'];
+  try {
+    const built = await run(launch, ue.exe, [uproject, '-run=pythonscript', '-script=' + script, ...common], {env: {...process.env, MUSE_UE_JOB: job}, signal, onLine, idleMinutes: 60, children});
+    let info = null;
+    try {info = JSON.parse(await fs.readFile(result, 'utf8'));} catch {}
+    if (!info?.ok) throw Error('Unreal chưa dựng được cảnh mẫu: ' + (info?.error || built.tail.trim().split('\n').slice(-6).join('\n')));
+    const sc = info.scenes[0];
+    const r = await run(launch, ue.exe, [uproject, sc.map, '-game', '-MoviePipelineConfig=' + info.manifest, '-windowed', '-resx=' + sc.W, '-resy=' + sc.H, '-RenderOffscreen', '-NoLoadingScreen', '-NoScreenMessages', ...common],
+      {signal, onLine, idleMinutes: 60, children});
+    const dir = path.join(work, 'frames', sc.name);
+    const files = (await fs.readdir(dir).catch(() => [])).filter(f => f.endsWith('.jpg'));
+    if (files.length < sc.frames) throw Error('Unreal chưa vẽ được cảnh mẫu: ' + r.tail.trim().split('\n').filter(l => /MovieRenderPipeline|LogMovie|Error|Fatal/i.test(l)).slice(-6).join('\n'));
+    return {ok: true, frames: files.length};
+  } finally {
+    for (const child of children) if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
+  }
+}
+
+// Dung lượng trống từng ổ (GB) để chọn nơi cài Unreal: cần khoảng 100 GB (Unreal ~60 GB + bộ nhớ đệm shader + cảnh).
+async function driveSpace({drives = DRIVES, statfs = p => fs.statfs(p)} = {}) {
+  const out = [];
+  for (const d of drives) {
+    try {
+      const st = await statfs(d);
+      out.push({drive: d, freeGb: Math.round(Number(st.bavail) * Number(st.bsize) / 2 ** 30)});
+    } catch {}
+  }
+  return out;
+}
+
+module.exports = {findUnreal, listUnreal, createUnrealFrames, prepareUnreal, driveSpace, projectRoot, ensureProject, isWholeJpeg, NEED_GB: 100};

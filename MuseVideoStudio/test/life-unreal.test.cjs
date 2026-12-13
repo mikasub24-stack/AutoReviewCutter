@@ -95,3 +95,35 @@ test('ba bước Blender → Unreal dựng → Unreal vẽ: ảnh từng khung t
     assert.ok(fs.existsSync(path.join(proj, 'Scripts', 'life-unreal-ue.py')));
   } finally { fs.rmSync(dir, {recursive: true, force: true}); }
 });
+
+test('tìm Unreal cài ở ổ khác qua danh sách của Epic Games Launcher; báo dung lượng trống từng ổ', async () => {
+  const {listUnreal, driveSpace} = require('../src/life-unreal.cjs');
+  const root = path.join('D:\\', 'Games', 'UE_5.6');
+  const exe = path.join(root, 'Engine', 'Binaries', 'Win64', 'UnrealEditor-Cmd.exe');
+  const dat = path.join('C:\\ProgramData', 'Epic', 'UnrealEngineLauncher', 'LauncherInstalled.dat');
+  const got = await listUnreal({env: {ProgramData: 'C:\\ProgramData'}, drives: [], exists: p => p === exe, readdir: async () => [],
+    readFile: async f => { assert.equal(f, dat); return JSON.stringify({InstallationList: [{InstallLocation: root, AppName: 'UE_5.6'}, {InstallLocation: 'E:\\x', AppName: 'Fortnite'}]}); }});
+  assert.deepEqual(got.map(g => [g.exe, g.version]), [[exe, '5.6']]);
+  const space = await driveSpace({drives: ['C:\\', 'D:\\', 'Q:\\'], statfs: async d => { if (d === 'Q:\\') throw Error('no'); return {bavail: d === 'C:\\' ? 20 * 2 ** 18 : 300 * 2 ** 18, bsize: 4096}; }});
+  assert.deepEqual(space, [{drive: 'C:\\', freeGb: 20}, {drive: 'D:\\', freeGb: 300}]);
+});
+
+test('cài đặt trong app: báo chưa có Unreal, mở Launcher hoặc trang tải của Epic, nút và lệnh có trong giao diện', async () => {
+  const {createUnrealSetup, EPIC_DOWNLOAD, EPIC_UE} = require('../src/life-unreal-setup.cjs');
+  const opened = [];
+  let hasLauncher = false;
+  const setup = createUnrealSetup({getSettings: () => ({}), save: async () => {}, notify: () => {}, shell: {openExternal: async u => { opened.push(u); }}, dialog: {}, getMain: () => null,
+    deps: {env: {}, drives: [], exists: p => hasLauncher && /EpicGamesLauncher\.exe$/.test(p), readdir: async () => [], readFile: async () => { throw Error('none'); }, statfs: async () => ({bavail: 0, bsize: 0})}});
+  const c = await setup.handlers.lifeUnrealCheck();
+  assert.equal(c.use, null); assert.equal(c.found.length, 0); assert.equal(c.launcher, false); assert.equal(c.need, 100);
+  await setup.handlers.lifeUnrealOpenEpic();
+  hasLauncher = true;
+  await setup.handlers.lifeUnrealOpenEpic();
+  assert.deepEqual(opened, [EPIC_DOWNLOAD, EPIC_UE]);
+  await assert.rejects(setup.handlers.lifeUnrealPrepare(), /Unreal Engine 5\.4/);
+  const rd = f => fs.readFileSync(path.join(__dirname, '..', 'src', f), 'utf8');
+  for (const id of ['lifeUnrealBox', 'lifeUnrealEpic', 'lifeUnrealRecheck', 'lifeUnrealChoose', 'lifeUnrealPrepare', 'lifeUnrealStop']) assert.match(rd('index.html'), new RegExp(`id="${id}"`));
+  for (const name of ['lifeUnrealCheck', 'lifeUnrealOpenEpic', 'lifeUnrealChoose', 'lifeUnrealPrepare', 'lifeUnrealStop']) assert.match(rd('preload.cjs'), new RegExp(`'${name}'`));
+  assert.match(rd('main.cjs'), /\.\.\.unrealSetup\.handlers/);
+  assert.match(rd('life-unreal-ue.py'), /built = \[build_warm\(\)\] if JOB\.get\('warm'\) else \[\]/);
+});

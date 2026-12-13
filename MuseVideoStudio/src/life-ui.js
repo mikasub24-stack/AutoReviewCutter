@@ -470,6 +470,51 @@
     if (r) { $('lifeEditor').close(); await refresh(); toast('Đang dựng video. Có thể theo dõi tiến độ ở danh sách.'); }
   };
 
+  // ---- «Unreal (thử)»: tìm Unreal đã cài, báo dung lượng ổ, mở Epic Games Launcher, chuẩn bị lần đầu (dịch shader)
+  let unrealInfo = null, unrealTimer = 0, unrealChecking = false;
+  async function checkUnreal() {
+    if (unrealChecking) return;
+    unrealChecking = true;
+    try { unrealInfo = await call('lifeUnrealCheck', {}); } catch (e) { unrealInfo = { error: e.message }; }
+    finally { unrealChecking = false; }
+    renderUnreal(lastState);
+  }
+  function renderUnreal(s) {
+    const box = $('lifeUnrealBox'), on = quality() === 'unreal';
+    box.hidden = !on;
+    if (!on) { clearInterval(unrealTimer); unrealTimer = 0; return; }
+    const st = ((s && s.life) || {}).unreal || {}, info = unrealInfo;
+    const use = info && info.use;
+    if (!info) $('lifeUnrealState').textContent = 'Đang tìm Unreal trên máy…';
+    else if (st.busy) $('lifeUnrealState').textContent = st.progress || 'Đang chuẩn bị Unreal…';
+    else if (st.error) $('lifeUnrealState').textContent = 'Chuẩn bị Unreal bị lỗi: ' + st.error;
+    else if (use && info.prepared) $('lifeUnrealState').textContent = `Đã có Unreal ${use.version} và đã chuẩn bị xong. Chọn «Unreal (thử)» rồi dựng như bình thường.`;
+    else if (use) $('lifeUnrealState').textContent = st.done || `Đã tìm thấy Unreal ${use.version}. Bấm «Chuẩn bị Unreal» một lần (dịch shader, 20–60 phút) trước khi dựng.`;
+    else $('lifeUnrealState').textContent = info.launcher ? 'Chưa có Unreal Engine 5.4+ trên máy. Đã có Epic Games Launcher: làm theo bước 2 bên dưới. Muse tự nhận ra khi cài xong.' : 'Chưa có Unreal Engine trên máy. Làm theo các bước bên dưới; Muse tự nhận ra khi cài xong.';
+    const drives = (info && info.drives) || [], need = (info && info.need) || 100;
+    $('lifeUnrealDrives').textContent = drives.length ? 'Dung lượng trống: ' + drives.map(d => `${d.drive.replace(/\\$/, '')} ${d.freeGb} GB${d.freeGb >= need ? ' (đủ)' : ''}`).join(' · ') + `. Cần khoảng ${need} GB cho Unreal và bộ nhớ đệm.` : '';
+    $('lifeUnrealSteps').hidden = Boolean(use);
+    $('lifeUnrealEpic').hidden = Boolean(use);
+    $('lifeUnrealPrepare').disabled = !use || Boolean(st.busy);
+    $('lifeUnrealPrepare').textContent = info && info.prepared ? 'Chuẩn bị lại Unreal' : 'Chuẩn bị Unreal (dịch shader lần đầu)';
+    $('lifeUnrealStop').hidden = !st.busy;
+    const poll = !use || Boolean(st.busy);
+    if (poll && !unrealTimer) unrealTimer = setInterval(() => { if (!document.hidden) checkUnreal(); }, 20000);   // cài xong trong Launcher là Muse tự nhận ra
+    else if (!poll && unrealTimer) { clearInterval(unrealTimer); unrealTimer = 0; }
+  }
+  $('lifeUnrealEpic').addEventListener('click', async () => {
+    try { const r = await call('lifeUnrealOpenEpic', {}); toast(r && r.launcher ? 'Đã mở Epic Games Launcher ở mục Unreal Engine.' : 'Đã mở trang tải Epic Games Launcher. Cài xong, đăng nhập rồi làm bước 2.'); }
+    catch (e) { toast(e.message); }
+  });
+  $('lifeUnrealRecheck').addEventListener('click', checkUnreal);
+  $('lifeUnrealChoose').addEventListener('click', async () => {
+    try { unrealInfo = await call('lifeUnrealChoose', {}); renderUnreal(lastState); } catch (e) { toast(e.message); }
+  });
+  $('lifeUnrealPrepare').addEventListener('click', async () => {
+    try { const r = await call('lifeUnrealPrepare', {}); await checkUnreal(); if (r && r.ok) toast('Unreal đã sẵn sàng.'); } catch (e) { toast(e.message); await checkUnreal(); }
+  });
+  $('lifeUnrealStop').addEventListener('click', () => call('lifeUnrealStop', {}));
+
   const createBlocked = s => Boolean(((s && s.life) || {}).busy || (s && (s.active || s.starting || s.merging || s.packaging)));
   function render(s) {
     if (!s) return;
@@ -477,6 +522,7 @@
     // Danh sách truyện (kể cả truyện dựng dở) vẽ trước tiên: lỗi ở phần giọng đọc / khoá gói không được làm danh sách trống khi mở app
     try { renderRuns(s); } catch (e) { runsKey = ''; console.error(e); }
     renderLock(s); renderVoice(s); renderCount();
+    renderUnreal(s);
     $('lifeCreate').disabled = createBlocked(s);
   }
 
@@ -496,6 +542,7 @@
   $('lifeMusicVol').value = String(saved.musicVolume == null ? 0.18 : saved.musicVolume);
   $('lifeWorkers').value = String(saved.workers || 0);
   $('lifeQuality').value = ['fast', 'balanced', 'best', 'photo', 'photo720', 'unreal'].includes(saved.quality) ? saved.quality : 'balanced';
+  if (quality() === 'unreal') checkUnreal();
   $('lifeAuto').checked = saved.auto !== false;
   // Phụ đề: font, cỡ, vị trí + khung xem trước (font nạp từ byte do tiến trình chính gửi sang, vì CSP không cho nạp tệp font)
   const Sub = window.lifeSubtitle, fontLoaded = new Map();
@@ -552,7 +599,7 @@
   };
   $('lifeMusicVol').oninput = remember;
   $('lifeWorkers').onchange = remember;
-  $('lifeQuality').onchange = () => { remember(); renderCount(); };
+  $('lifeQuality').onchange = () => { remember(); renderCount(); if (quality() === 'unreal') checkUnreal(); else renderUnreal(lastState); };
   for (const id of ['lifeSubFont', 'lifeSubSize', 'lifeSubPos']) $(id).oninput = () => { remember(); showSub(); };
   $('lifeSubFont').onchange = () => { remember(); showSub(); };
   $('lifeAuto').onchange = remember;
