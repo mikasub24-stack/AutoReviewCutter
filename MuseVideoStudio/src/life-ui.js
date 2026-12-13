@@ -490,7 +490,9 @@
     else if (st.error) $('lifeUnrealState').textContent = 'Chuẩn bị Unreal bị lỗi: ' + st.error;
     else if (use && info.prepared) $('lifeUnrealState').textContent = `Đã có Unreal ${use.version} và đã chuẩn bị xong. Chọn «Unreal (thử)» rồi dựng như bình thường.`;
     else if (use) $('lifeUnrealState').textContent = st.done || `Đã tìm thấy Unreal ${use.version}. Bấm «Chuẩn bị Unreal» một lần (dịch shader, 20–60 phút) trước khi dựng.`;
-    else $('lifeUnrealState').textContent = info.launcher ? 'Chưa có Unreal Engine 5.4+ trên máy. Đã có Epic Games Launcher: làm theo bước 2 bên dưới. Muse tự nhận ra khi cài xong.' : 'Chưa có Unreal Engine trên máy. Làm theo các bước bên dưới; Muse tự nhận ra khi cài xong.';
+    else if (info.pending && info.pending.length) $('lifeUnrealState').textContent = info.pending.map(p => `Unreal ${p.version ? p.version + ' ' : ''}đang tải dở ở ${p.root}.`).join(' ') + ' Muse chỉ dùng được khi Epic Games Launcher tải và cài xong (xem thanh tiến độ trong Launcher). Muse tự kiểm tra lại mỗi 20 giây.';
+    else $('lifeUnrealState').textContent = info.launcher ? 'Chưa có Unreal Engine 5 trên máy. Đã có Epic Games Launcher: làm theo bước 2 bên dưới. Muse tự nhận ra khi cài xong.' : 'Chưa có Unreal Engine trên máy. Làm theo các bước bên dưới; Muse tự nhận ra khi cài xong.';
+    if (info && !use && !st.busy) $('lifeUnrealState').textContent += ' Muse đã tìm trong danh sách cài của Epic Games Launcher, registry và các ổ C–Z. Nếu bạn cài Unreal ở thư mục khác, bấm «Chọn thư mục Unreal…».';
     const drives = (info && info.drives) || [], need = (info && info.need) || 100;
     $('lifeUnrealDrives').textContent = drives.length ? 'Dung lượng trống: ' + drives.map(d => `${d.drive.replace(/\\$/, '')} ${d.freeGb} GB${d.freeGb >= need ? ' (đủ)' : ''}`).join(' · ') + `. Cần khoảng ${need} GB cho Unreal và bộ nhớ đệm.` : '';
     $('lifeUnrealSteps').hidden = Boolean(use);

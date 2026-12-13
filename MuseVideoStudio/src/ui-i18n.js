@@ -143,9 +143,9 @@ Vị trí dòng cuối của phụ đề, tính từ trên xuống. Kéo lên đ
 Xem trước phụ đề|Subtitle preview
 Đẹp nhất (chậm)|Best (slow)
 Ảnh thật 720p – Cycles (cần card đồ họa rời, nhanh hơn)|Real photo 720p – Cycles (needs a dedicated graphics card, faster)
-Unreal (thử) – cần cài Unreal Engine 5.4+|Unreal (test) – needs Unreal Engine 5.4+ installed
+Unreal (thử) – cần cài Unreal Engine 5|Unreal (test) – needs Unreal Engine 5 installed
 Mở Epic Games Launcher|Open Epic Games Launcher
-Chọn Unreal đã cài…|Choose installed Unreal…
+Chọn thư mục Unreal…|Choose Unreal folder…
 Chuẩn bị Unreal (dịch shader lần đầu)|Prepare Unreal (first shader compile)
 Ảnh thật 1080p – Cycles (cần card đồ họa rời, chậm nhất)|Real photo 1080p – Cycles (needs a dedicated graphics card, slowest)
 Cân bằng|Balanced

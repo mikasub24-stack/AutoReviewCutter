@@ -23,12 +23,12 @@ function createUnrealSetup({getSettings, save, notify, shell, dialog, getMain, d
   const set = next => { state = {...state, ...next}; notify(); };
   const check = async () => {
     const s = getSettings();
-    const found = await U.listUnreal(deps).catch(() => []);
+    const {installed: found, pending} = await U.scanUnreal(deps).catch(() => ({installed: [], pending: []}));
     let use = null;
     try { use = await U.findUnreal(s.lifeUnreal, deps); } catch {}
     const drives = await U.driveSpace(deps).catch(() => []);
     return {
-      found: found.map(f => ({version: f.version, root: f.root})), use, drives, need: U.NEED_GB,
+      found: found.map(f => ({version: f.version, root: f.root})), pending, use, drives, need: U.NEED_GB,
       launcher: Boolean(launcherPath(deps.env, deps.exists)), project: U.projectRoot(s.lifeUnrealProject),
       prepared: s.lifeUnrealWarm && use && s.lifeUnrealWarm.version === use.version ? s.lifeUnrealWarm : null,
     };
@@ -40,13 +40,11 @@ function createUnrealSetup({getSettings, save, notify, shell, dialog, getMain, d
       await shell.openExternal(has ? EPIC_UE : EPIC_DOWNLOAD);
       return {launcher: has};
     },
-    lifeUnrealChoose: async () => {
-      const picked = await dialog.showOpenDialog(getMain(), {title: 'Chọn UnrealEditor.exe (Unreal Engine 5.4 trở lên)', properties: ['openFile'], filters: [{name: 'Unreal Editor', extensions: ['exe']}]});
+    lifeUnrealChoose: async () => {   // chọn thư mục Unreal (UE_5.x) nếu Muse không tự tìm được, ví dụ cài ở thư mục lạ
+      const picked = await dialog.showOpenDialog(getMain(), {title: 'Chọn thư mục Unreal Engine (ví dụ UE_5.6)', properties: ['openDirectory']});
       if (picked.canceled || !picked.filePaths[0]) return check();
-      let exe = picked.filePaths[0];
-      if (/UnrealEditor\.exe$/i.test(exe)) exe = path.join(path.dirname(exe), 'UnrealEditor-Cmd.exe');
-      if (!/UnrealEditor-Cmd\.exe$/i.test(exe) || !fsSync.existsSync(exe)) throw Error('Chọn file UnrealEditor.exe trong thư mục Engine\\Binaries\\Win64 của Unreal 5.4 trở lên.');
-      await U.findUnreal(exe);
+      const {exe} = await U.unrealFromFolder(picked.filePaths[0], deps);
+      await U.findUnreal(exe, deps);
       getSettings().lifeUnreal = exe; await save(); notify();
       return check();
     },

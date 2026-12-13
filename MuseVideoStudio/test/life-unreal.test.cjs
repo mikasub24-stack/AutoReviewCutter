@@ -12,14 +12,15 @@ const Q = require('../src/life-quality.cjs');
 
 const jpeg = n => Buffer.concat([Buffer.from([255, 216]), Buffer.alloc(20, n), Buffer.from([255, 217])]);
 
-test('tìm Unreal: chọn bản 5.x mới nhất có UnrealEditor-Cmd.exe, bỏ bản cũ hơn 5.4', async () => {
+test('tìm Unreal: chọn bản 5.x mới nhất có UnrealEditor-Cmd.exe (nhận mọi bản 5)', async () => {
   const base = path.join('C:\\Program Files', 'Epic Games');
   const exe = v => path.join(base, 'UE_' + v, 'Engine', 'Binaries', 'Win64', 'UnrealEditor-Cmd.exe');
   const have = new Set([exe('5.3'), exe('5.4'), exe('5.6')]);
   const got = await findUnreal('', {env: {ProgramFiles: 'C:\\Program Files'}, exists: p => have.has(p), readdir: async d => (d === base ? ['UE_5.3', 'UE_5.4', 'UE_5.6', 'UE_5.10x', 'Launcher'] : [])});
   assert.equal(got.exe, exe('5.6'));
   assert.equal(got.version, '5.6');
-  await assert.rejects(findUnreal('', {env: {}, exists: () => false, readdir: async () => ['UE_5.3']}), /Unreal Engine 5\.4/);
+  await assert.rejects(findUnreal('', {env: {}, drives: [], exists: () => false, readdir: async () => [], reg: async () => ''}), /Chưa có Unreal Engine 5/);
+  assert.equal((await findUnreal('', {env: {ProgramFiles: 'C:\\Program Files'}, drives: [], reg: async () => '', exists: p => p === exe('5.3'), readdir: async d => (d === base ? ['UE_5.3'] : [])})).version, '5.3');
 });
 
 test('dự án Unreal: bật Python, Movie Render Queue, Lumen', async () => {
@@ -120,10 +121,39 @@ test('cài đặt trong app: báo chưa có Unreal, mở Launcher hoặc trang t
   hasLauncher = true;
   await setup.handlers.lifeUnrealOpenEpic();
   assert.deepEqual(opened, [EPIC_DOWNLOAD, EPIC_UE]);
-  await assert.rejects(setup.handlers.lifeUnrealPrepare(), /Unreal Engine 5\.4/);
+  await assert.rejects(setup.handlers.lifeUnrealPrepare(), /Unreal Engine 5/);
   const rd = f => fs.readFileSync(path.join(__dirname, '..', 'src', f), 'utf8');
   for (const id of ['lifeUnrealBox', 'lifeUnrealEpic', 'lifeUnrealRecheck', 'lifeUnrealChoose', 'lifeUnrealPrepare', 'lifeUnrealStop']) assert.match(rd('index.html'), new RegExp(`id="${id}"`));
   for (const name of ['lifeUnrealCheck', 'lifeUnrealOpenEpic', 'lifeUnrealChoose', 'lifeUnrealPrepare', 'lifeUnrealStop']) assert.match(rd('preload.cjs'), new RegExp(`'${name}'`));
   assert.match(rd('main.cjs'), /\.\.\.unrealSetup\.handlers/);
   assert.match(rd('life-unreal-ue.py'), /built = \[build_warm\(\)\] if JOB\.get\('warm'\) else \[\]/);
+});
+
+test('tìm Unreal 5.9 đã cài xong, bỏ qua 5.8 cài dở; nhận cả thư mục ở gốc ổ, registry, Build.version; chọn thư mục thủ công', async () => {
+  const {scanUnreal, findUnreal, unrealFromFolder} = require('../src/life-unreal.cjs');
+  const exeOf = r => path.join(r, 'Engine', 'Binaries', 'Win64', 'UnrealEditor-Cmd.exe');
+  const pf = path.join('C:\\Program Files', 'Epic Games');
+  const ue59 = path.join(pf, 'UE_5.9'), ue58 = path.join(pf, 'UE_5.8'), odd = path.join('E:\\', 'Tools', 'MyUnreal'), root57 = path.join('D:\\', 'UE_5.7');
+  const files = new Set([exeOf(ue59), exeOf(odd), exeOf(root57)]);
+  const dirs = {[pf]: ['UE_5.8', 'UE_5.9', 'Launcher'], ['D:\\']: ['UE_5.7', 'Games'], [path.join('D:\\', 'Games')]: ['Steam']};
+  const manifests = path.join('C:\\ProgramData', 'Epic', 'EpicGamesLauncher', 'Data', 'Manifests');
+  dirs[manifests] = ['A1.item'];
+  const deps = {env: {ProgramData: 'C:\\ProgramData', ProgramFiles: 'C:\\Program Files'}, drives: ['D:\\'], exists: p => files.has(p) || p === odd || p === ue58,
+    readdir: async d => { if (dirs[d]) return dirs[d]; throw Error('no'); },
+    readFile: async f => {
+      if (f === path.join(manifests, 'A1.item')) return JSON.stringify({AppName: 'UE_5.8', InstallLocation: ue58, bIsIncompleteInstall: true});
+      if (f === path.join(odd, 'Engine', 'Build', 'Build.version')) return JSON.stringify({MajorVersion: 5, MinorVersion: 5});
+      throw Error('none');
+    },
+    reg: async () => `\r\nHKEY_LOCAL_MACHINE\\SOFTWARE\\EpicGames\\Unreal Engine\\5.5\r\n    InstalledDirectory    REG_SZ    ${odd}\r\n`};
+  const s = await scanUnreal(deps);
+  assert.deepEqual(s.installed.map(i => i.version), ['5.9', '5.7', '5.5']);
+  assert.deepEqual(s.pending.map(p => [p.root, p.version]), [[ue58, '5.8']]);
+  assert.equal((await findUnreal('', deps)).version, '5.9');
+  assert.equal((await findUnreal('C:\\gone\\UnrealEditor-Cmd.exe', deps)).version, '5.9', 'đường dẫn cũ đã mất thì tự tìm lại');
+  const only58 = {...deps, exists: p => p === ue58, reg: async () => ''};
+  await assert.rejects(findUnreal('', only58), /đang tải dở/);
+  assert.equal((await unrealFromFolder(path.join(ue59, 'Engine'), deps)).exe, exeOf(ue59));
+  assert.equal((await unrealFromFolder(pf, deps)).exe, exeOf(ue59));
+  await assert.rejects(unrealFromFolder(ue58, deps), /đang tải dở/);
 });
