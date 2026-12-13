@@ -167,7 +167,7 @@ function createLifeService({ getSettings = () => ({}), voice = null, ensureAllow
       if (timeline.era) WarSound.assignWarFx(timeline);   // giờ bắn / giờ pháo nổ: bộ vẽ và tiếng động dùng chung để khớp nhau
       if (timeline.era && !music && config.musicVolume > 0) music = builtinWarMusic(timeline);   // không chọn file nhạc: dùng bản nhạc căng thẳng có sẵn (tự soạn, không bản quyền)
       // Truyện chiến tranh (3D nặng): vẽ ít khung hơn / nhỏ hơn theo «Chất lượng vẽ», ffmpeg phóng + nội suy về 1080p 30 khung/giây
-      const Q = timeline.era && !film ? Quality.presetOf(config.quality) : Quality.PRESETS.best;
+      const Q = timeline.era ? Quality.presetOf(config.quality) : Quality.PRESETS.best;   // truyện chiến tranh, cả chế độ Phim: vẽ theo «Chất lượng vẽ» đã chọn (trước đây Phim luôn vẽ 1080p 30 khung/giây)
       const frames = Math.ceil(timeline.total * Q.fps);
       const subFilter = await burnSubtitles(timeline, temp, t.ffmpeg);   // phụ đề in sau cùng bằng ffmpeg (ass): luôn nằm trên người, vật 3D; thiếu libass thì dùng chữ vẽ trong Blender
       // 3. Vẽ hình. Mỗi cảnh vẽ xong được mã hóa thành một đoạn riêng trong «.tiep-tuc»: dừng giữa chừng rồi dựng lại (cùng truyện, cùng chất lượng) thì bỏ qua cảnh đã xong.

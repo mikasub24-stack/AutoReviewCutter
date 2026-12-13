@@ -52,7 +52,7 @@ test('tùy chọn lưu «quality» (mặc định cân bằng); dịch vụ và 
   assert.equal(Plan.options({ quality: 'ultra' }).quality, 'balanced');
   const rd = f => fs.readFileSync(path.join(__dirname, '..', 'src', f), 'utf8');
   const svc = rd('life-service.cjs');
-  assert.match(svc, /const Q = timeline\.era && !film \? Quality\.presetOf\(config\.quality\) : Quality\.PRESETS\.best;/);
+  assert.match(svc, /const Q = timeline\.era \? Quality\.presetOf\(config\.quality\) : Quality\.PRESETS\.best;/);   // cả chế độ Phim
   assert.match(svc, /fps: Q\.fps, width: Q\.w, height: Q\.h, samples: Q\.samples/);
   assert.match(svc, /inFps: Q\.fps/);
   assert.match(rd('life-blender.cjs'), /W:w2\|\|width\|\|timeline\.W/);
