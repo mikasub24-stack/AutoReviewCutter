@@ -1,5 +1,8 @@
 name: Build Muse 1.26.44 Windows installer
 on:
+  push:
+    branches: [muse-v12644-photo720]   # đẩy lên nhánh này là build + đăng bộ cài .exe (người dùng đã bảo build)
+    paths: ['.github/workflows/muse-v12644-resume.yml', 'MuseVideoStudio/**']
   workflow_dispatch:   # chỉ build khi bấm chạy tay (người dùng muốn xem ảnh trước rồi mới build)
     inputs:
       publish:
@@ -68,7 +71,7 @@ jobs:
           retention-days: 30
   release:
     needs: installer
-    if: ${{ inputs.publish }}
+    if: ${{ github.event_name == 'push' || inputs.publish }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
