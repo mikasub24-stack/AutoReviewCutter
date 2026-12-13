@@ -247,8 +247,9 @@ def add_camera(shot, W, H):
 def camera_sequence(dest, shot, cam, cc, use_dof, n, fps):
     """Level Sequence của cảnh: máy quay (vị trí, hướng, tiêu cự, lấy nét) từng khung và đường cắt máy quay."""
     seq = TOOLS.create_asset('Seq', dest, unreal.LevelSequence, unreal.LevelSequenceFactoryNew())
+    # Giữ độ phân giải nhịp mặc định của Unreal (24000/giây): nếu đặt bằng đúng fps, Movie Render Queue tính ra cảnh dài 0 khung
+    # và kết thúc ngay mà không vẽ gì (lỗi gặp trên Unreal 5.9). Mọi khoá và khoảng dưới đây đều tính theo khung hiển thị (fps).
     seq.set_display_rate(unreal.FrameRate(fps, 1))
-    seq.set_tick_resolution(unreal.FrameRate(fps, 1))
     seq.set_playback_start(0)
     seq.set_playback_end(n)
     cb = seq.add_possessable(cam)
@@ -272,6 +273,7 @@ def camera_sequence(dest, shot, cam, cc, use_dof, n, fps):
     cs = cut.add_section()
     cs.set_range(0, n)
     cs.set_camera_binding_id(binding_id(seq, cb))
+    log('pham vi', seq.get_playback_start(), seq.get_playback_end(), 'khung, cat may', cs.get_start_frame(), cs.get_end_frame())
     return seq
 
 
@@ -374,6 +376,10 @@ def make_queue(built):
         setp(out, 'use_custom_frame_rate', True)
         setp(out, 'output_frame_rate', unreal.FrameRate(b['fps'], 1))
         setp(out, 'override_existing_output', True)
+        # Ép khoảng vẽ đúng số khung của cảnh, không phụ thuộc cách Unreal làm tròn khoảng phát của Level Sequence
+        setp(out, 'use_custom_playback_range', True)
+        setp(out, 'custom_start_frame', 0)
+        setp(out, 'custom_end_frame', b['frames'])
         cfg.find_or_add_setting_by_class(unreal.MoviePipelineDeferredPassBase)
         cfg.find_or_add_setting_by_class(unreal.MoviePipelineImageSequenceOutput_JPG)
         aa = cfg.find_or_add_setting_by_class(unreal.MoviePipelineAntiAliasingSetting)
