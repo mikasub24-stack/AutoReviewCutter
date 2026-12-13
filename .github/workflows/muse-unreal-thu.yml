@@ -1,5 +1,5 @@
 name: Build Muse Unreal test installer
-# Bản thử Unreal: build rồi đăng bộ cài .exe lên một pre-release riêng (tag muse-unreal-thu), ghi rõ là bản thử.
+# Bản thử Unreal: build rồi đăng bộ cài .exe lên một pre-release riêng (tag muse-studio-unreal-thu), ghi rõ là bản thử.
 # Không đụng tới bản chính thức muse-studio-v1.26.44. Tâm đồng ý đăng công khai ngày 13/12/2026 (trình duyệt chặn tải file zip).
 on:
   push:
@@ -82,7 +82,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          tag=muse-unreal-thu
+          tag=muse-studio-unreal-thu   # khác tên nhánh để git không lẫn tag với nhánh
           src=$(find art -name 'MuseVideoStudio-*-Setup.exe' | head -1)
           test -f "$src"
           exe=MuseVideoStudio-Unreal-thu-Setup.exe
