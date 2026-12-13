@@ -1,0 +1,15 @@
+Muse Video Studio 1.26.44 · Windows
+
+Bản này gồm toàn bộ 1.26.43, thêm:
+
+- Dừng rồi dựng tiếp: mỗi cảnh vẽ xong được lưu lại thành một đoạn riêng (thư mục «.tiep-tuc» trong thư mục truyện). Bấm «Dừng dựng» rồi sau đó bấm «Dựng video» lại với cùng truyện, cùng chất lượng thì các cảnh đã xong được dùng lại, chỉ vẽ phần còn lại. Cảnh đang vẽ dở lúc dừng sẽ vẽ lại từ đầu cảnh đó. Đổi chất lượng hoặc sửa truyện thì vẽ lại tất cả (để không trộn khung cũ với khung mới). Dựng xong thì các đoạn tạm tự xóa.
+- Lời đọc đã tạo vẫn được dùng lại như trước (trừ giọng nhân bản / clone: giọng này đọc lại mỗi lần, nên độ dài có thể khác và phải vẽ lại).
+- Lính ở nền chỉ «nướng» khung một lần cho cả truyện: trước đây cảnh chiến đấu nào cũng dựng lại từ đầu 6 bộ khung lính (vài phút mỗi cảnh trước khung hình đầu tiên). Giờ bộ khung được lưu vào thư mục «.linh-nen» trong thư mục truyện và mọi cảnh, mọi cửa sổ vẽ, mọi lần dựng sau của cùng truyện dùng lại (nạp lại dưới 1 giây mỗi bộ). Đã so từng điểm: lính nạp lại trùng khít lính nướng mới, kể cả ở cảnh khác giờ trong ngày. Khoảng 110 MB mỗi truyện chiến tranh, xóa được.
+- Thêm mức chất lượng «Ảnh thật 720p – Cycles»: vẫn dò đường ánh sáng như «Ảnh thật» nhưng vẽ 720p, 15 khung/giây, 24 mẫu rồi phóng lên 1080p và nội suy lên 30 khung/giây (giống «Cân bằng»). Ít việc hơn «Ảnh thật 1080p» nhiều lần. Mức cũ đổi tên thành «Ảnh thật 1080p».
+- Sau khi vẽ xong, các cảnh được ghép lại thành video trong một lượt (phóng, nội suy, màu phim, phụ đề), hiện dòng «Đang ghép các cảnh thành video…».
+
+Chưa kiểm chứng được:
+- Đã thử bằng Blender trên máy Linux không có card đồ họa và bằng ffmpeg thật; chưa thử trên Blender 4.2 / Windows / card đồ họa thật.
+- Lần dựng đầu tiên của mỗi truyện vẫn phải chờ nướng khung lính một lần trước khung hình đầu tiên; hai cửa sổ vẽ lúc đầu có thể cùng nướng một lúc.
+- Chưa đo bước ghép cuối mất bao lâu trên máy thật.
+- Vệt đen lớn trong khung xem trước của một cảnh sông mưa rạng sáng (báo lỗi ngày 12/12) chưa tái hiện được, chưa sửa.

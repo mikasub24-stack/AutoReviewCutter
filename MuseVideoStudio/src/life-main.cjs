@@ -75,7 +75,7 @@ function createLifeFeature({ fs, path, getSettings, getVoice, notify, save, atom
       const stopped = e.name === 'AbortError';
       meta.status = (await isFile(meta.output)) ? 'done' : 'script';
       meta.error = stopped ? '' : e.message;
-      set({ busy: false, phase: '', progress: '', error: stopped ? ui('Đã dừng dựng video. Truyện vẫn còn, bấm «Dựng video» để làm lại.', 'Build stopped. The story is kept; press “Build video” to start again.') : e.message, runId: id });
+      set({ busy: false, phase: '', progress: '', error: stopped ? ui('Đã dừng dựng video. Truyện vẫn còn và các cảnh đã vẽ xong được giữ lại: bấm «Dựng video» để vẽ tiếp từ chỗ dừng (giữ nguyên chất lượng và lời đọc; đổi chất lượng thì phải vẽ lại).', 'Build stopped. The story and every scene already drawn are kept: press “Build video” to continue from where it stopped (keep the same quality and voice; changing the quality redraws everything).') : e.message, runId: id });
     } finally { await save(); notify(); }
   }
 

@@ -3350,6 +3350,123 @@ def _crowd_skins(side, era):
     return ('pale', 'tan', 'fair', 'olive', 'brown', 'deep')
 
 
+_CK = {}
+
+
+def _crowd_stamp():
+    """Dấu vân tay của mọi thứ làm lính nền khác đi: mã dựng người và trang bị, clip chuyển động, thiết lập chung của truyện (KHÔNG tính từng cảnh:
+    địa hình, thời tiết, chỗ đứng không làm lính khác đi). Đổi mã hoặc đổi truyện thì dấu đổi, bản lưu cũ tự bị bỏ qua."""
+    if 'v' not in _CK:
+        import hashlib, json as _json
+        h = hashlib.sha1()
+        for n in ('life-blender.py', 'life-human.py', 'life-gear.py', 'life-battle.py', 'life-env.py'):
+            try:
+                h.update((HERE / n).read_bytes())
+            except Exception:
+                h.update(n.encode())
+        try:
+            h.update((HUM / 'clips.json').read_bytes())
+        except Exception:
+            pass
+        skip = {'scenes', 'only', 'total', 'W', 'H', 'fps', 'samples', 'engine', 'sub', 'crowdCache', 'assets', 'thumbPhase'}
+        h.update(_json.dumps({k: v for k, v in T.items() if k not in skip}, sort_keys=True, default=str).encode())
+        _CK['v'] = h.hexdigest()[:16]
+    return _CK['v']
+
+
+def _crowd_file(side, vi, group):
+    d = T.get('crowdCache')
+    if not d:
+        return None
+    return os.path.join(str(d), 'linh-%s-%s%d-%s.blend' % (_crowd_stamp(), side, vi, group))
+
+
+def _crowd_name(side, vi, group, clip, k):
+    return 'crowd|%s%d|%s|%s|%d' % (side, vi, group, clip, k)
+
+
+def _crowd_save(path, bank, side, vi, group):
+    """Ghi các mesh đã nướng (cùng vật liệu) ra một tệp .blend để cảnh khác, tiến trình khác, lần dựng sau dùng lại. Lỗi thì bỏ qua: chỉ mất phần tăng tốc."""
+    tmp = None
+    try:
+        if os.path.exists(path):      # cửa sổ vẽ khác đã lưu xong bộ này: khỏi ghi đè (trên Windows tệp đang được nạp thì không thay được)
+            return
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        meshes = set()
+        for clip, frames in bank.items():
+            for k, m in enumerate(frames):
+                m.name = _crowd_name(side, vi, group, clip, k)
+                meshes.add(m)
+        tmp = '%s.dang-ghi-%d' % (path, os.getpid())
+        bpy.data.libraries.write(tmp, meshes, path_remap='ABSOLUTE', compress=True)
+        os.replace(tmp, path)
+    except Exception as _e:
+        print('CROWD_CACHE_SAVE_FAIL', _e, flush=True)
+        try:
+            if tmp:
+                os.remove(tmp)
+        except Exception:
+            pass
+
+
+def _crowd_load(path, side, vi, group):
+    """Nạp lại bank đã lưu. Thiếu clip / thiếu khung (do TROOP_CLIPS đổi) hoặc tệp hỏng thì trả None để nướng lại."""
+    if not path or not os.path.exists(path):
+        return None
+    try:
+        want = TROOP_CLIPS.get(group, TROOP_CLIPS['still'])
+        have = hclips()[0]['clips']
+        prefix = 'crowd|%s%d|%s|' % (side, vi, group)
+        with bpy.data.libraries.load(path, link=False) as (src, dst):
+            dst.meshes = [n for n in src.meshes if n.startswith(prefix)]
+        found = {}
+        for m in dst.meshes:
+            if m is None:
+                continue
+            _, _, _, clip, k = m.name.split('|')[:5]
+            found.setdefault(clip, {})[int(k.split('.')[0])] = m
+        bank = {}
+        for clip, m in want.items():
+            if clip not in have:
+                continue
+            frames = found.get(clip) or {}
+            if sorted(frames) != list(range(m)):
+                raise ValueError('thiếu khung của %s' % clip)
+            bank[clip] = [frames[k] for k in range(m)]
+        return bank or None
+    except Exception as _e:
+        print('CROWD_CACHE_LOAD_FAIL', _e, flush=True)
+        return None
+
+
+def _crowd_verify(bank, side, era, vi, group):
+    """Chỉ để thử nghiệm (MUSE_CROWD_VERIFY=1): nướng lại không dùng bản lưu rồi so từng điểm mesh, tên vật liệu với bản nạp từ tệp."""
+    import re as _re
+    key = (side, era, vi, group)
+    saved = T.get('crowdCache')
+    T['crowdCache'] = None
+    try:
+        fresh = _crowd_bank(side, era, vi, group)
+    finally:
+        T['crowdCache'] = saved
+        _CROWD.pop(key, None)
+    bad, worst, n = [], 0., 0
+    mats = lambda m: [_re.sub(r'\.\d+$', '', x.name) if x else '' for x in m.materials]
+    for clip in (fresh or {}):
+        for k, (a, b) in enumerate(zip(fresh[clip], bank.get(clip, []))):
+            n += 1
+            if len(a.vertices) != len(b.vertices) or len(a.polygons) != len(b.polygons) or mats(a) != mats(b):
+                bad.append((clip, k, len(a.vertices), len(b.vertices), mats(a), mats(b)))
+                continue
+            ca, cb = np.empty(len(a.vertices) * 3), np.empty(len(b.vertices) * 3)
+            a.vertices.foreach_get('co', ca)
+            b.vertices.foreach_get('co', cb)
+            worst = max(worst, float(np.abs(ca - cb).max()) if len(ca) else 0.)
+    if set(fresh or {}) != set(bank):
+        bad.append(('clips', sorted(fresh or {}), sorted(bank)))
+    print('CROWD_VERIFY', side, vi, group, 'khung', n, 'lệch tối đa', worst, 'khác biệt', bad[:3] if bad else 'không', flush=True)
+
+
 def _crowd_bank(side, era, vi, group='still'):
     """Nướng một người lính của phe side theo các clip của nhóm (TROOP_CLIPS): {clip: [mesh khung 1, khung 2, ...]}.
     Trả về None khi thiếu mô hình người thật. Clip không có trong clips.json (bản cũ) thì bỏ qua."""
@@ -3357,6 +3474,17 @@ def _crowd_bank(side, era, vi, group='still'):
     if key in _CROWD:
         return _CROWD[key]
     bank = None
+    cache = _crowd_file(side, vi, group)
+    if cache:
+        import time as _t1
+        t_1 = _t1.time()
+        bank = _crowd_load(cache, side, vi, group)
+        if bank is not None:
+            print('CROWD_CACHE', side, vi, group, sum(len(v) for v in bank.values()), 'khung nạp lại', round(_t1.time() - t_1, 1), 's', flush=True)
+            if os.environ.get('MUSE_CROWD_VERIFY'):    # chỉ để thử nghiệm: nướng lại từ đầu rồi so từng điểm với bản đã lưu
+                _crowd_verify(bank, side, era, vi, group)
+            _CROWD[key] = bank
+            return bank
     if globals().get('HUM_OK') and 'HumanActor' in globals():
         try:
             import time as _time
@@ -3387,6 +3515,8 @@ def _crowd_bank(side, era, vi, group='still'):
             if bank is not None and not bank:
                 bank = None
             print('CROWD_BAKE', side, vi, group, sum(len(v) for v in (bank or {}).values()), 'khung', round(_time.time() - t_0, 1), 's', flush=True)
+            if bank is not None and cache:
+                _crowd_save(cache, bank, side, vi, group)
         except Exception as _e:
             import traceback
             print('CROWD_FAIL', _e, traceback.format_exc().splitlines()[-3:], flush=True)

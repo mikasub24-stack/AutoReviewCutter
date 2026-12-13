@@ -124,3 +124,48 @@ test('cảnh 3D nặng (chiến tranh): tự động tối đa 2 cửa sổ vẽ
   assert.equal(pickWorkers(0, ranges, { cpus: 2, freeGb: 64, heavy: true }), 1);
   assert.equal(pickWorkers(5, ranges, { cpus: 16, freeGb: 64, heavy: true }), 5);
 });
+
+test('tiếp tục sau khi dừng: cảnh đã vẽ xong (skip) không bị vẽ lại, khung vẫn ra đúng thứ tự dù có khoảng trống ở giữa', async t => {
+  const { work, launch, calls } = await setup(t);
+  const tl = timeline(20), fps = 8;
+  const ranges = frameRanges(tl, fps);
+  const skip = [0, 1, 2, 7, 8, 19];
+  const expected = ranges.filter(r => !skip.includes(r.i)).flatMap(r => Array.from({ length: r.end - r.start + 1 }, (_, k) => r.start + k));
+  for (const workers of [1, 2, 4]) {
+    for (const slow of ['', '2']) {
+      process.env.FAKE_SLOW = slow;
+      calls.length = 0;
+      const specs = [];
+      const run = createBlenderFrames(() => ({}), { resolveBlender: async () => 'blender', launch: (exe, args, o) => { specs.push(JSON.parse(require('node:fs').readFileSync(args[args.indexOf('--') + 1], 'utf8'))); return launch(exe, args, o); }, cpus: 16, freeGb: 64 });
+      const got = await collect(run, { timeline: tl, fps, dir: work, workers, skip });
+      assert.deepEqual(got, expected, `workers=${workers} slow=${slow}`);
+      const asked = specs.flatMap(s => s.only);
+      assert.ok(asked.every(i => !skip.includes(i)), 'không được nhờ Blender vẽ cảnh đã xong');
+      assert.deepEqual([...new Set(asked)].sort((a, b) => a - b), ranges.map(r => r.i).filter(i => !skip.includes(i)));
+      assert.ok(specs.every(s => s.only.every((v, k) => !k || v === s.only[k - 1] + 1)), 'mỗi lần chạy chỉ gồm các cảnh liền nhau (khung liền nhau)');
+      assert.deepEqual((await fs.readdir(work)).filter(x => x.startsWith('blender-')), []);
+    }
+  }
+  delete process.env.FAKE_SLOW;
+});
+
+test('tiếp tục sau khi dừng: tất cả cảnh đã xong thì không chạy Blender; skip rỗng giữ nguyên cách cũ (một tiến trình, không lọc cảnh)', async t => {
+  const { work, launch, calls } = await setup(t);
+  const tl = timeline(5), fps = 8, all = frameRanges(tl, fps).map(r => r.i);
+  const run = createBlenderFrames(() => ({}), { resolveBlender: async () => 'blender', launch, cpus: 16, freeGb: 64 });
+  assert.deepEqual(await collect(run, { timeline: tl, fps, dir: work, workers: 2, skip: all }), []);
+  assert.equal(calls.length, 0);
+  const got = await collect(run, { timeline: tl, fps, dir: work, workers: 1, skip: [] });
+  assert.equal(got.length, Math.ceil(tl.total * fps)); assert.equal(calls.length, 1);
+});
+
+test('thư mục lưu lính nền (cacheDir) đi vào bản mô tả gửi cho Blender; không có thì không thêm', async t => {
+  const { work, launch } = await setup(t);
+  const seen = [];
+  const run = createBlenderFrames(() => ({}), { resolveBlender: async () => 'blender', launch: (exe, args, o) => { seen.push(JSON.parse(require('node:fs').readFileSync(args[args.indexOf('--') + 1], 'utf8'))); return launch(exe, args, o); }, cpus: 16, freeGb: 64 });
+  await collect(run, { timeline: timeline(4), fps: 8, dir: work, workers: 2, cacheDir: path.join(work, 'linh-nen') });
+  assert.ok(seen.length > 0 && seen.every(s => s.crowdCache === path.join(work, 'linh-nen')));
+  seen.length = 0;
+  await collect(run, { timeline: timeline(4), fps: 8, dir: work, workers: 2 });
+  assert.ok(seen.length > 0 && seen.every(s => !('crowdCache' in s)));
+});

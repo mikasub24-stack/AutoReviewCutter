@@ -11,6 +11,7 @@ const lifeDraw = require('../src/life-draw.js');
 require('../src/life-places.js');
 const { createLifeWriter } = require('../src/life-write.cjs');
 const { createLifeService } = require('../src/life-service.cjs');
+const { frameRanges } = require('../src/life-blender.cjs');
 
 // ---------- Muse giả: trả lời đúng khuôn theo nội dung yêu cầu ----------
 const PLACE_ORDER = ['train', 'train', 'cafe', 'home', 'office', 'museum', 'street', 'park'];
@@ -461,6 +462,78 @@ test('bấm Dừng giữa chừng: báo dừng, ffmpeg kết thúc, thư mục t
   const buf = jpeg();
   const short = createLifeService({ getSettings: () => ({ ffmpeg: 'ffmpeg' }), voice: fakeVoice(), renderFrames: async ({ onFrame }) => { for (let i = 0; i < 10; i++) await onFrame(buf, i); return {}; } });
   await assert.rejects(short.make({ runId: 'c', dir: path.join(dir, 'c'), config: { voice: 'v' }, script: smallStory() }), /Chỉ vẽ được 10\//);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+// ---------- tiếp tục sau khi dừng ----------
+const colorJpeg = hex => spawnSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', `color=c=0x${hex}:s=320x180`, '-frames:v', '1', '-f', 'image2', '-c:v', 'mjpeg', 'pipe:1'], { maxBuffer: 1e7 }).stdout;
+// Bộ vẽ giả biết «skip»: cảnh chẵn màu đỏ, cảnh lẻ màu xanh, để kiểm tra khung nằm đúng chỗ sau khi ghép đoạn cũ với đoạn mới.
+function fakeFramesResumable({ stopAfter = 0, service = () => null, log = [] } = {}) {
+  const red = colorJpeg('d02020'), blue = colorJpeg('2030d0');
+  return async ({ timeline, fps, signal, onFrame, skip = [] }) => {
+    const rendered = [];
+    log.push({ timeline, fps, skip: [...skip], rendered });
+    let n = 0;
+    for (const r of frameRanges(timeline, fps)) {
+      if (skip.includes(r.i)) continue;
+      for (let f = r.start; f <= r.end; f++) {
+        if (stopAfter && n === stopAfter) service()?.cancel();
+        if (signal?.aborted) throw Object.assign(Error('Đã dừng.'), { name: 'AbortError' });
+        const res = await onFrame(r.i % 2 ? blue : red, f); n++; rendered.push(r.i);
+        if (res && res.stop) return { stopped: true };
+      }
+    }
+    return { frames: n };
+  };
+}
+const pixelAt = (file, t) => { const b = spawnSync('ffmpeg', ['-v', 'error', '-ss', String(t), '-i', file, '-frames:v', '1', '-vf', 'scale=4:4', '-f', 'rawvideo', '-pix_fmt', 'rgb24', 'pipe:1'], { maxBuffer: 1e6 }).stdout; return [b[0], b[1], b[2]]; };
+
+test('dừng giữa chừng rồi dựng lại: dùng lại cảnh đã vẽ xong, chỉ vẽ phần còn lại, khung nằm đúng chỗ; xong thì dọn đoạn tạm', { skip: !ffmpegOk && 'cần ffmpeg + ffprobe' }, async () => {
+  const dir = tmp(); let service;
+  const story = smallStory(), keep = path.join(dir, '.tiep-tuc');
+  const log = [];
+  const fresh = (opts = {}) => { const s = createLifeService({ getSettings: () => ({ ffmpeg: 'ffmpeg' }), voice: fakeVoice(3), renderFrames: fakeFramesResumable({ log, ...opts, service: () => service }) }); service = s; return s; };
+  // Lần 1: dừng khi cảnh 0 đã xong và cảnh 1 vẽ dở
+  const probeRun = fresh(); await probeRun.make({ runId: 'p', dir: path.join(dir, 'p'), config: { voice: 'v' }, script: story });
+  const tl = log[0].timeline, ranges = frameRanges(tl, log[0].fps), frames0 = ranges[0].end - ranges[0].start + 1, total = Math.ceil(tl.total * log[0].fps);
+  log.length = 0;
+  await assert.rejects(fresh({ stopAfter: frames0 + 20 }).make({ runId: 'r', dir, config: { voice: 'v' }, script: story }), e => e.name === 'AbortError');
+  assert.ok(!fs.existsSync(path.join(dir, '.dang-dung')), 'thư mục tạm của lần dựng vẫn được dọn');
+  const manifest = JSON.parse(fs.readFileSync(path.join(keep, 'manifest.json'), 'utf8'));
+  assert.deepEqual(Object.keys(manifest.scenes), ['0'], 'chỉ cảnh 0 đã xong, cảnh 1 dở dang không được giữ');
+  assert.deepEqual(fs.readdirSync(keep).filter(f => f.endsWith('.part')), [], 'đoạn dở dang bị dọn');
+  // Lần 2: vào lại, dựng tiếp
+  log.length = 0;
+  const progress = [];
+  const second = createLifeService({ getSettings: () => ({ ffmpeg: 'ffmpeg' }), voice: fakeVoice(3), renderFrames: fakeFramesResumable({ log }), notify: () => progress.push(second.status().progress) });
+  const result = await second.make({ runId: 'r', dir, config: { voice: 'v' }, script: story });
+  assert.deepEqual(log[0].skip, [0], 'báo cho bộ vẽ bỏ qua cảnh 0');
+  assert.equal(log[0].rendered.length, total - frames0, 'chỉ vẽ phần còn lại');
+  assert.ok(!log[0].rendered.includes(0));
+  assert.ok(progress.some(p => /Tiếp tục dựng: dùng lại 1\/3 cảnh/.test(p)), progress.join(' | '));
+  assert.ok(progress.some(p => new RegExp(`khung hình ${frames0 + 15}/${total}`).test(p)), 'số khung đã vẽ tính cả phần dùng lại');
+  assert.equal(Number(probe(result.output).streams.find(s => s.codec_type === 'video').nb_frames), Math.ceil(tl.total * 30), 'đủ số khung như dựng một lèo');
+  for (const [i, sc] of tl.scenes.entries()) {
+    const [r, , b] = pixelAt(result.output, (sc.t0 + sc.t1) / 2);
+    assert.ok(i % 2 ? b > r + 60 : r > b + 60, `cảnh ${i}: màu đúng (${r},${b})`);
+  }
+  assert.ok(!fs.existsSync(keep), 'dựng xong thì bỏ đoạn cảnh tạm'); assert.ok(!fs.existsSync(path.join(dir, '.dang-dung')));
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('dừng rồi dựng lại nhưng kết quả khác (lời đọc dài hơn): vẽ lại tất cả, không trộn khung cũ', { skip: !ffmpegOk && 'cần ffmpeg + ffprobe' }, async () => {
+  const dir = tmp(); let service; const log = [];
+  const story = smallStory();
+  const run = (voiceSeconds, opts = {}) => { service = createLifeService({ getSettings: () => ({ ffmpeg: 'ffmpeg' }), voice: fakeVoice(voiceSeconds), renderFrames: fakeFramesResumable({ log, ...opts, service: () => service }) }); return service.make({ runId: 'r', dir, config: { voice: 'v' }, script: story }); };
+  await run(3).catch(() => {});                                      // chạy trọn để biết số khung một cảnh
+  const frames0 = (() => { const r = frameRanges(log[0].timeline, log[0].fps)[0]; return r.end - r.start + 1; })();
+  log.length = 0;
+  await assert.rejects(run(3, { stopAfter: frames0 + 5 }), e => e.name === 'AbortError');
+  assert.ok(fs.existsSync(path.join(dir, '.tiep-tuc', 'manifest.json')));
+  log.length = 0;
+  await run(4);
+  assert.deepEqual(log[0].skip, [], 'độ dài khác nên khóa khác, vẽ lại từ đầu');
+  assert.ok(!fs.existsSync(path.join(dir, '.tiep-tuc')));
   fs.rmSync(dir, { recursive: true, force: true });
 });
 

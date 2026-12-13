@@ -11,13 +11,16 @@ const Sfx = require('./maphist-sfx.cjs');
 const WarSound = require('./life-war-sound.cjs');
 const Quality = require('./life-quality.cjs');
 const GpuMeter = require('./gpu-meter.cjs');
-const { assetsDir } = require('./life-blender.cjs');
+const { assetsDir, frameRanges } = require('./life-blender.cjs');
+const { resumeKey, openResume, concatList, segmentArgs, openSegment } = require('./life-resume.cjs');
 const Subtitle = require('./life-subtitle.js');
 const { checkTools } = require('./merge.cjs');
 // Màu phim tài liệu cho truyện chiến tranh: ngả ấm, bớt rực, đen hơi nhấc, hào quang nhẹ ở vùng sáng, tối góc, hạt phim mịn.
 const WAR_LOOK = "unsharp=5:5:0.85:5:5:0,eq=contrast=1.10:saturation=0.80:gamma=0.95,colorbalance=rs=.05:bs=-.05:rm=.05:bm=-.04:rh=.06:bh=-.06,curves=all='0/0.035 0.5/0.5 1/0.95',split[a][b];[b]gblur=sigma=7:steps=1,eq=brightness=-0.10:contrast=1.3[g];[a][g]blend=all_mode=screen:all_opacity=.30,vignette=angle=PI/4.5,noise=alls=6:allf=t+u";
 const { audioPlan, videoArgs, writeChunk, cleanName, run, num, FPS, MUSIC_EXT } = require('./maphist-service.cjs');
 
+let APP_VERSION = '';
+try { APP_VERSION = require('../package.json').version || ''; } catch { /* không đọc được: khóa tiếp tục chỉ thiếu phiên bản */ }
 const OUTRO = 1.5;
 const filmCues = timeline => timeline.scenes.flatMap((sc,i)=>{
   const dur=timeline.eras[i].dur, out=[{t:sc.t0,kind:'room',place:sc.place,seconds:dur}];
@@ -167,45 +170,58 @@ function createLifeService({ getSettings = () => ({}), voice = null, ensureAllow
       const Q = timeline.era && !film ? Quality.presetOf(config.quality) : Quality.PRESETS.best;
       const frames = Math.ceil(timeline.total * Q.fps);
       const subFilter = await burnSubtitles(timeline, temp, t.ffmpeg);   // phụ đề in sau cùng bằng ffmpeg (ass): luôn nằm trên người, vật 3D; thiếu libass thì dùng chữ vẽ trong Blender
-      // 3. Vẽ + mã hóa hình
+      // 3. Vẽ hình. Mỗi cảnh vẽ xong được mã hóa thành một đoạn riêng trong «.tiep-tuc»: dừng giữa chừng rồi dựng lại (cùng truyện, cùng chất lượng) thì bỏ qua cảnh đã xong.
+      const ranges = frameRanges(timeline, Q.fps);
+      const resume = await openResume(path.join(dir, '.tiep-tuc'), resumeKey({ timeline, quality: { id: Q.id, w: Q.w, h: Q.h, fps: Q.fps, samples: Q.samples, engine: Q.engine || '' }, app: APP_VERSION }), ranges);
       const silent = path.join(temp, 'hinh.mp4');
-      Object.assign(state, { phase: 'render', done: 0, total: frames });
-      say(`Đang vẽ khung hình 0/${frames}…`);
+      const reused = resume.frames;
+      Object.assign(state, { phase: 'render', done: reused, total: frames });
+      say(resume.done.size ? `Tiếp tục dựng: dùng lại ${resume.done.size}/${ranges.length} cảnh đã vẽ xong, vẽ nốt phần còn lại…` : `Đang vẽ khung hình 0/${frames}…`);
       // Tốc độ đo từ khung đầu tiên (không tính lúc mở Blender, nạp cảnh); vài chục khung đầu chỉ báo «đang đo tốc độ…» thay vì giờ còn lại sai
       const SPEED_WARMUP = 30;
       let firstAt = 0;
-      let written = 0, windows = 0, restarts = 0, gpuText = '', blenderPids = [];
+      let written = reused, fresh = 0, windows = 0, restarts = 0, gpuText = '', blenderPids = [];
       const gpuMeter = GpuMeter.start({ pids: () => blenderPids, onSample: text => { gpuText = text; } });   // mức GPU hiện trên dòng tiến độ
-      try { await run(t.ffmpeg, videoArgs({ out: silent, inFps: Q.fps, ...(timeline.era ? { vf: [Quality.finishFilter(Q), WAR_LOOK, subFilter].filter(Boolean).join(',') } : {}), ...(config.style === 'clear' ? { crf:15, preset:'medium' } : {}), ...(film ? {threads:2,inputThreads:1,filterThreads:1,preset:'veryfast',crf:17} : {}) }), {
+      const todo = ranges.filter(r => !resume.done.has(r.i));
+      let ti = 0, seg = null, inScene = 0;
+      try {
+        if (todo.length) await renderFrames({
+          timeline, dir: temp, cacheDir: path.join(dir, '.linh-nen'), skip: [...resume.done.keys()], fps: Q.fps, width: Q.w, height: Q.h, samples: Q.samples, ...(Q.engine ? { engine: Q.engine } : {}), signal, workers: config.workers, onInfo: info => { if (info && info.pids) { blenderPids = info.pids; return; } windows = Number(info && info.workers) || 0; restarts = Number(info && info.restarts) || 0; if (restarts) say(`Một cửa sổ vẽ bị treo, đã mở lại với ${windows} cửa sổ (lần ${restarts})…`); },
+          onFrame: async buffer => {
+            if (signal.aborted) return { stop: true };
+            const r = todo[ti];
+            if (!r) throw Error('Blender trả thừa khung hình.');
+            if (!seg) { seg = openSegment(t.ffmpeg, segmentArgs({ fps: Q.fps, out: resume.partPath(r.i) }), signal); inScene = 0; }
+            await seg.write(Buffer.from(buffer));
+            inScene++; written++; fresh++;
+            if (inScene === r.end - r.start + 1) { const done = seg; seg = null; await done.end(); await resume.record(r.i, inScene); ti++; }
+            if (fresh === 1) firstAt = Date.now();
+            if (fresh % 15 === 0 || written === frames) {
+              const measured = fresh > SPEED_WARMUP, speed = measured ? (fresh - 1) / Math.max(.001, (Date.now() - firstAt) / 1000) : 0, left = Math.max(0, Math.round((frames - written) / Math.max(speed, .1)));
+              const rate = measured ? `${speed.toFixed(speed < 1 ? 2 : 1)} khung/giây` : 'đang đo tốc độ…';
+              const extra = { done: written };
+              try {
+                const file = path.join(temp, `xem-truoc-${Math.floor(fresh / 15) % 2}.jpg`);
+                await fs.writeFile(file, Buffer.from(buffer));
+                Object.assign(extra, { preview: file, previewAt: Date.now() });
+              } catch { /* không có xem trước thì thôi */ }
+              say(`Đang vẽ khung hình ${written}/${frames} · ${rate}${windows > 1 ? ` (${windows} cửa sổ vẽ song song${restarts ? `, đã tự mở lại ${restarts} lần` : ''})` : ''}${measured ? ` · còn khoảng ${left >= 60 ? Math.round(left / 60) + ' phút' : left + ' giây'}` : ''}${gpuText ? ` · ${gpuText}` : ''}`, extra);
+            }
+            return { stop: false };
+          }
+        });
+      } finally { gpuMeter.stop(); if (seg) await seg.cancel().catch(() => {}); }
+      if (signal.aborted) throw stopped();
+      if (ti < todo.length || written < frames) throw Error(`Chỉ vẽ được ${written}/${frames} khung hình. Bấm Dựng video để vẽ nốt phần còn lại.`);
+      // Ghép các đoạn cảnh thành một video, qua phóng + nội suy + màu phim + phụ đề (một lượt duy nhất cho cả phim)
+      say('Đang ghép các cảnh thành video…', { phase: 'mux', preview: '', previewAt: 0 });
+      const listFile = path.join(temp, 'cac-canh.txt');
+      await fs.writeFile(listFile, concatList(ranges.map(r => resume.done.get(r.i))), 'utf8');
+      await run(t.ffmpeg, videoArgs({ out: silent, inFps: Q.fps, input: ['-f', 'concat', '-safe', '0', '-i', listFile], ...(timeline.era ? { vf: [Quality.finishFilter(Q), WAR_LOOK, subFilter].filter(Boolean).join(',') } : {}), ...(config.style === 'clear' ? { crf:15, preset:'medium' } : {}), ...(film ? {threads:2,inputThreads:1,filterThreads:1,preset:'veryfast',crf:17} : {}) }), {
         signal,
         ...(subFilter ? { cwd: temp } : {}),
-        feed: async (stdin, inputSignal) => {
-          await renderFrames({
-            timeline, dir: temp, fps: Q.fps, width: Q.w, height: Q.h, samples: Q.samples, ...(Q.engine ? { engine: Q.engine } : {}), signal: inputSignal, workers: config.workers, onInfo: info => { if (info && info.pids) { blenderPids = info.pids; return; } windows = Number(info && info.workers) || 0; restarts = Number(info && info.restarts) || 0; if (restarts) say(`Một cửa sổ vẽ bị treo, đã mở lại với ${windows} cửa sổ (lần ${restarts})…`); },
-            onFrame: async buffer => {
-              if (signal.aborted) return { stop: true };
-              await writeChunk(stdin, Buffer.from(buffer));
-              written++;
-              if (written === 1) firstAt = Date.now();
-              if (written % 15 === 0 || written === frames) {
-                const measured = written > SPEED_WARMUP, speed = measured ? (written - 1) / Math.max(.001, (Date.now() - firstAt) / 1000) : 0, left = Math.max(0, Math.round((frames - written) / Math.max(speed, .1)));
-                const rate = measured ? `${speed.toFixed(speed < 1 ? 2 : 1)} khung/giây` : 'đang đo tốc độ…';
-                const extra = { done: written };
-                try {
-                  const file = path.join(temp, `xem-truoc-${Math.floor(written / 15) % 2}.jpg`);
-                  await fs.writeFile(file, Buffer.from(buffer));
-                  Object.assign(extra, { preview: file, previewAt: Date.now() });
-                } catch { /* không có xem trước thì thôi */ }
-                say(`Đang vẽ khung hình ${written}/${frames} · ${rate}${windows > 1 ? ` (${windows} cửa sổ vẽ song song${restarts ? `, đã tự mở lại ${restarts} lần` : ''})` : ''}${measured ? ` · còn khoảng ${left >= 60 ? Math.round(left / 60) + ' phút' : left + ' giây'}` : ''}${gpuText ? ` · ${gpuText}` : ''}`, extra);
-              }
-              return { stop: false };
-            }
-          });
-          stdin.end();
-        }
-      }); } finally { gpuMeter.stop(); }
+      });
       if (signal.aborted) throw stopped();
-      if (written < frames) throw Error(`Chỉ vẽ được ${written}/${frames} khung hình. Thử dựng lại.`);
       // 4. Ghép tiếng
       say('Đang ghép lời đọc và nhạc nền…', { phase: 'mux' });
       const output = path.join(dir, `${cleanName(name || script.title, 'Truyen-doi-thuong')}.mp4`);
@@ -230,6 +246,7 @@ function createLifeService({ getSettings = () => ({}), voice = null, ensureAllow
       } else await fs.copyFile(silent, output);
       Object.assign(state, { preview: '', previewAt: 0 });
       await fs.rm(temp, { recursive: true, force: true });
+      await resume.finish().catch(() => {});   // dựng xong: bỏ các đoạn cảnh tạm
       say('Video truyện đã dựng xong', { phase: 'done' });
       const publish = Plan.publishPack(script, timeline);
       let publishFile = '';

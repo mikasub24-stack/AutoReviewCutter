@@ -57,7 +57,7 @@ const SCENES_PER_RUN=3;                                             // moi lan k
 const AHEAD=2;                                                      // tien trinh chi duoc chay truoc phan da ghep toi da workers*AHEAD lan: dia khong day len khi 1 tien trinh cham
 
 function createBlenderFrames(getSettings, {width, height, engine='BLENDER_EEVEE_NEXT', resolveBlender = () => findBlender(getSettings().lifeBlender), launch = spawn, cpus, freeGb}={}) {
-  return async ({timeline,fps,signal,onFrame,onInfo,dir,workers=0,width:w2,height:h2,samples,engine:e2})=>{
+  return async ({timeline,fps,signal,onFrame,onInfo,dir,workers=0,width:w2,height:h2,samples,engine:e2,cacheDir,skip=[]})=>{
     const exe=await resolveBlender();
     if(signal?.aborted) throw signal.reason;
     const m=await fs.mkdtemp(path.join(dir,'blender-'));
@@ -72,19 +72,24 @@ function createBlenderFrames(getSettings, {width, height, engine='BLENDER_EEVEE_
       await fs.writeFile(script,await fs.readFile(path.join(__dirname,'life-blender.py'))); // External Blender cannot read Electron ASAR.
       for(const extra of ['life-env.py','life-human.py','life-gear.py','life-world.py','life-vehicles.py','life-battle.py','life-vehicles-hd.py']) await fs.writeFile(path.join(m,extra),await fs.readFile(path.join(__dirname,extra))); // bộ nền và người thật chạy cùng tiến trình Blender
       T.assets=assetsDir();
-      const ranges=frameRanges(timeline,fps);
+      if(cacheDir) T.crowdCache=cacheDir;   // nơi lưu lính nền đã nướng: mọi cảnh, mọi cửa sổ vẽ và lần dựng sau của cùng truyện dùng chung
+      const skipSet=new Set(skip||[]);                                   // cảnh đã vẽ xong ở lần dựng trước (tiếp tục sau khi dừng): không vẽ lại
+      const ranges=frameRanges(timeline,fps).filter(r=>!skipSet.has(r.i));
       const expected=Math.ceil(timeline.total*fps);
+      const wantedTotal=ranges.reduce((n,r)=>n+r.end-r.start+1,0);
       const n=T.engine==='CYCLES'?Math.min(2,pickWorkers(workers,ranges,{cpus,freeGb,heavy:!!timeline.era})):pickWorkers(workers,ranges,{cpus,freeGb,heavy:!!timeline.era});   // Cycles dùng card đồ họa: nhiều tiến trình chỉ tranh nhau một card
       const batches=[];
-      if(n===1) batches.push({only:null,first:1,last:expected,tail:''});            // 1 tien trinh: nhu truoc, khong loc canh
-      else for(let k=0;k<ranges.length;k+=SCENES_PER_RUN){
-        const part=ranges.slice(k,k+SCENES_PER_RUN);
+      if(n===1 && !skipSet.size) batches.push({only:null,first:1,last:expected,tail:''});            // 1 tien trinh: nhu truoc, khong loc canh
+      else for(let k=0;k<ranges.length;){
+        const part=[ranges[k]];                                                    // toi da SCENES_PER_RUN canh LIEN TIEP (khung lien nhau); gap do canh da ve xong thi tach lo moi
+        while(part.length<SCENES_PER_RUN && k+part.length<ranges.length && ranges[k+part.length].start===part[part.length-1].end+1) part.push(ranges[k+part.length]);
         batches.push({only:part.map(r=>r.i),first:part[0].start,last:part[part.length-1].end,tail:''});
+        k+=part.length;
       }
       batches.forEach((b,k)=>{b.dir=path.join(m,'b'+k);});
       onInfo?.({workers:n,engine:'Blender'});
 
-      let failure=null, next=1, taken=0, consumed=0, pumping=Promise.resolve();
+      let failure=null, next=ranges.length?ranges[0].start:Infinity, ri=0, delivered=0, taken=0, consumed=0, pumping=Promise.resolve();
       const ready=new Map(), waiters=new Set();
       const wake=()=>{for(const w of [...waiters]){waiters.delete(w);w();}};
       const fail=e=>{if(!failure){failure=e;ctl.abort();}wake();};
@@ -98,9 +103,11 @@ function createBlenderFrames(getSettings, {width, height, engine='BLENDER_EEVEE_
             await fs.unlink(file);
             if(bytes[0]!==255 || bytes[1]!==216) throw Error('Blender trả ảnh không hợp lệ.');
             if (signal?.aborted) throw fatal();
-            if((await onFrame(bytes))?.stop) throw fatal();
+            if((await onFrame(bytes,next))?.stop) throw fatal();
             if(next===b.last){consumed++;wake();}
-            next++;
+            delivered++;
+            if(next===ranges[ri].end){ri++;next=ri<ranges.length?ranges[ri].start:Infinity;}   // het canh nay: nhay sang canh can ve ke tiep (bo qua canh da xong)
+            else next++;
           }
         }).catch(fail);
       };
@@ -163,7 +170,7 @@ function createBlenderFrames(getSettings, {width, height, engine='BLENDER_EEVEE_
       await pumping;
       if(failure) throw failure;
       if(signal?.aborted) throw fatal();
-      if(next-1!==expected) throw Error('Blender chưa dựng xong: '+(batches.map(b=>b.tail.trim().split('\n').slice(-3).join('\n')).filter(Boolean).join('\n')||`${next-1}/${expected} khung.`));
+      if(delivered!==wantedTotal) throw Error('Blender chưa dựng xong: '+(batches.map(b=>b.tail.trim().split('\n').slice(-3).join('\n')).filter(Boolean).join('\n')||`${delivered}/${wantedTotal} khung.`));
     } finally {
       signal?.removeEventListener('abort',onAbort);
       for(const t of timers) clearTimeout(t);

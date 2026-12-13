@@ -74,3 +74,35 @@ test('«Ảnh thật – Cycles» vẽ bằng Cycles trên card đồ họa, kh�
   const py = rd('life-blender.py');
   assert.match(py, /def cycles_setup/); assert.match(py, /'OPTIX','CUDA','HIP','ONEAPI','METAL'/); assert.match(py, /transparent_max_bounces=160/);
 });
+
+test('«Ảnh thật 720p»: vẫn Cycles nhưng vẽ 720p, 15 khung/giây, ít mẫu hơn «Ảnh thật»; xuất ra vẫn 1080p 30 khung/giây', () => {
+  const rd = f => fs.readFileSync(path.join(__dirname, '..', 'src', f), 'utf8');
+  const p = Q.presetOf('photo720'), full = Q.presetOf('photo');
+  assert.equal(p.id, 'photo720'); assert.equal(p.engine, 'CYCLES');
+  assert.equal(p.w, 1280); assert.equal(p.h, 720); assert.equal(p.fps, 15);
+  assert.ok(p.samples < full.samples && p.samples >= 16, 'cycles_setup không cho dưới 16 mẫu');
+  assert.equal(Q.plan('photo720', 10).frames, 150);
+  assert.ok(Q.plan('photo720', 1000).speedup > Q.plan('photo', 1000).speedup * 3, 'ít việc hơn «Ảnh thật» ít nhất 3 lần (số khung × số điểm ảnh)');
+  assert.ok(Q.isReduced(p), 'phải phóng về 1080p và nội suy lên 30 khung/giây');
+  assert.equal(Q.finishFilter(p), Q.finishFilter(Q.presetOf('balanced')), 'cùng bộ lọc hoàn thiện với «Cân bằng»');
+  assert.equal(require('../src/life-plan.js').options({ quality: 'photo720' }).quality, 'photo720');
+  assert.equal(require('../src/life-plan.js').options({ quality: 'photo7200' }).quality, 'balanced');
+  const html = rd('index.html');
+  assert.match(html, /<option value="photo720">/); assert.match(html, /<option value="photo">/);
+  assert.match(rd('life-ui.js'), /'photo', 'photo720'\]\.includes\(saved\.quality\)/);
+  assert.match(rd('ui-i18n.js'), /Ảnh thật 720p – Cycles/);
+});
+
+test('mọi mức chất lượng trong ô chọn đều có bản ghi cho ước tính số khung, khớp life-quality.cjs', () => {
+  const rd = f => fs.readFileSync(path.join(__dirname, '..', 'src', f), 'utf8');
+  const html = rd('index.html'), ui = rd('life-ui.js');
+  const sel = html.match(/<select id="lifeQuality">([\s\S]*?)<\/select>/)[1];
+  const ids = [...sel.matchAll(/<option value="([^"]+)"/g)].map(m => m[1]);
+  assert.deepEqual(ids.sort(), Object.keys(Q.PRESETS).sort(), 'ô chọn và danh sách mức chất lượng phải trùng nhau');
+  for (const id of ids) {
+    const m = ui.match(new RegExp(id + ": \\{ label: '[^']*', fps: (\\d+), res: '(\\d+)p' \\}"));
+    assert.ok(m, 'life-ui.js thiếu ước tính cho ' + id);
+    assert.equal(Number(m[1]), Q.PRESETS[id].fps, id + ': số khung/giây trong ước tính');
+    assert.equal(Number(m[2]), Q.PRESETS[id].h, id + ': độ phân giải trong ước tính');
+  }
+});
