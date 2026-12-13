@@ -288,12 +288,17 @@ function createUnrealFrames(getSettings, {resolveBlender, resolveUnreal = () => 
         const min = Math.floor((Date.now() - t0) / 60000), quiet = Math.floor((Date.now() - lastLine) / 60000);
         const extra = [min ? `đã chạy ${min} phút` : '', p.left ? `còn ${p.left.toLocaleString('vi-VN')} shader cần dịch` : ''].filter(Boolean).join(', ');
         const stall = quiet >= STALL_MIN ? ` · ${quiet} phút nay không có dòng log mới, có thể đang treo: bấm «Sao chép log» để gửi hỗ trợ` : '';
-        onInfo?.({stage: stageText + (extra ? ` (${extra})` : '') + stall});
+        onInfo?.({stage: stageText + (extra ? ` (${extra})` : '') + stall, pct: pctNow()});
       };
-      let sceneDone = 0, sceneAll = 0;
+      let sceneDone = 0, sceneAll = 0, ueScene = 0, step = 1;
+      // Thanh tiến độ trước khung đầu (Tâm: «thanh tiến trình không hiện gì»): bước 1 theo cảnh Blender đã xuất (0–50%),
+      // bước 2 theo cảnh Unreal đã nhập (50–95%), bước 3 khởi động 97%; từ khung đầu thanh chạy theo số khung đã vẽ.
+      const pctNow = () => step === 1 ? .5 * sceneDone / Math.max(1, sceneAll) : step === 2 ? .5 + .45 * Math.min(1, ueScene / Math.max(1, sceneAll)) : .97;
       const onLine = line => {
         lastLine = Date.now(); ueProgress(line, p);
-        if (/^UE_SCENE\s+\d+/.test(String(line).trim())) { sceneDone++; stageText = `Unreal bước 1/3: Blender dựng cảnh và xuất sang Unreal, xong ${sceneDone}/${sceneAll} cảnh…`; }
+        const t = String(line);
+        if (step === 1 && /^\s*UE_SCENE\s+\d+/.test(t)) { sceneDone++; stageText = `Unreal bước 1/3: Blender dựng cảnh và xuất sang Unreal, xong ${sceneDone}/${sceneAll} cảnh…`; }
+        if (step === 2 && /MUSE_UE canh S\d+/.test(t)) { ueScene++; stageText = `Unreal bước 2/3: Unreal nhập cảnh ${ueScene}/${sceneAll}, dịch shader cho vật liệu mới (lần đầu lâu nhất)…`; }
         stage();
       };
       const logs = {b: path.join(root, 'Saved', 'MuseLogs', runId + '-blender.log'), u1: path.join(root, 'Saved', 'MuseLogs', runId + '-buoc1.log'), u2: path.join(root, 'Saved', 'MuseLogs', runId + '-buoc2.log')};
@@ -329,9 +334,9 @@ function createUnrealFrames(getSettings, {resolveBlender, resolveUnreal = () => 
       const env = {...process.env, MUSE_UE_JOB: job};
       const common = ['-unattended', '-nop4', '-nosplash', '-stdout', '-FullStdOutLogOutput'];
       onInfo?.({log: logs.u1});
-      p = {}; stage('Unreal bước 2/3: Unreal nhập cảnh, dịch shader cho vật liệu mới (lần đầu lâu nhất)…', true);
+      step = 2; p = {}; stage('Unreal bước 2/3: Unreal nhập cảnh, dịch shader cho vật liệu mới (lần đầu lâu nhất)…', true);
       const built = await run(launch, ue.exe, [uproject, '-run=pythonscript', '-script=' + script, ...common],
-        {env, signal: ctl.signal, onLine, idleMinutes: 30, children, onPids, logFile: logs.u1});
+        {env, signal: ctl.signal, onLine, idleMinutes: 60, children, onPids, logFile: logs.u1});
       if (signal?.aborted) throw fatal();
       let info = null;
       try {info = JSON.parse(await fs.readFile(result, 'utf8'));} catch {}
@@ -341,7 +346,7 @@ function createUnrealFrames(getSettings, {resolveBlender, resolveUnreal = () => 
       const W = String(info.scenes[0]?.W || width || 1280), H = String(info.scenes[0]?.H || height || 720);
       let done = false, failure = null, delivered = 0;
       onInfo?.({log: logs.u2});
-      p = {}; stage('Unreal bước 3/3: Unreal mở cảnh và vẽ 32 khung khởi động trước khung đầu…', true);
+      step = 3; p = {}; stage('Unreal bước 3/3: Unreal mở cảnh và vẽ 32 khung khởi động trước khung đầu…', true);
       const render = run(launch, ue.exe, [uproject, info.scenes[0].map, '-game', '-MoviePipelineConfig=' + (getSettings().lifeUnrealManifest !== 'raw' && info.manifest_full ? info.manifest_full : info.manifest), '-windowed', '-resx=' + W, '-resy=' + H, '-RenderOffscreen', '-NoLoadingScreen', '-NoScreenMessages', ...common],
         {signal: ctl.signal, onLine: line => { if (!delivered) onLine(line); }, idleMinutes: 45, children, onPids, logFile: logs.u2}).then(r => {done = true; return r;}, e => {done = true; failure = e; return null;});
       const want = ranges.reduce((n, r) => n + r.end - r.start + 1, 0);

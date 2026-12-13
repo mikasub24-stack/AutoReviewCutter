@@ -280,7 +280,7 @@
   }
   function renderRuns(s) {
     const info = s.life || {}, runs = runsOf(s), write = info.write || {}, build = info.build || {};
-    const key = JSON.stringify([Boolean(s.active), Boolean(s.starting), Boolean(s.merging), info.busy, info.phase, info.progress, info.error, info.runId, write.progress, write.done, write.total, build.progress, build.done, build.total, build.previewAt, build.ueLog, titlesBusy, thumbBusy,
+    const key = JSON.stringify([Boolean(s.active), Boolean(s.starting), Boolean(s.merging), info.busy, info.phase, info.progress, info.error, info.runId, write.progress, write.done, write.total, build.progress, build.done, build.total, build.previewAt, build.ueLog, build.stagePct, titlesBusy, thumbBusy,
       runs.map(r => [r.id, r.meta.status || '', r.meta.output || '', r.meta.builtAt || 0, r.meta.error || '', r.meta.name || '', r.meta.publish ? 1 : 0, r.meta.titleList ? r.meta.titleList.at : 0, (r.meta.thumbs || []).map(t => (t ? t.at : 0)).join(',')])]);
     if (key === runsKey) return;
     runsKey = key;
@@ -301,7 +301,7 @@
       top.append(title, node('span', '', writing ? 'Đang viết truyện' : building ? 'Đang dựng video' : (STATUS[meta.status] || '') + (meta.scenes ? ` · ${meta.scenes} cảnh` : '') + (meta.seconds ? ` · ${Math.floor(meta.seconds / 60)}:${String(meta.seconds % 60).padStart(2, '0')}` : '')));
       const bar = node('div', 'autoBar'); bar.setAttribute('role', 'progressbar');
       const fill = document.createElement('i');
-      const pct = writing ? (write.done || 0) / Math.max(1, write.total || 1) : building ? (build.done || 0) / Math.max(1, build.total || 1) : meta.status === 'done' ? 1 : 0;
+      const pct = writing ? (write.done || 0) / Math.max(1, write.total || 1) : building ? (!build.done && Number.isFinite(build.stagePct) ? build.stagePct : (build.done || 0) / Math.max(1, build.total || 1)) : meta.status === 'done' ? 1 : 0;
       fill.style.width = Math.round(100 * pct) + '%'; bar.append(fill);
       const text = node('p', 'restoreRunText');
       if (writing) text.textContent = write.progress || info.progress || 'Muse đang viết truyện…';

@@ -89,10 +89,11 @@ test('ba bước Blender → Unreal dựng → Unreal vẽ: ảnh từng khung t
   try {
     const got = [];
     const frames = createUnrealFrames(() => ({lifeUnrealProject: proj}), {resolveBlender: async () => 'blender', resolveUnreal: async () => ({exe: 'ue', version: '5.6'}), launch});
-    const stages = [], logFiles = [];
-    await frames({timeline, fps: 3, dir, skip: [0], onInfo: i => { if (i.stage) stages.push(i.stage); if (i.log) logFiles.push(path.basename(i.log)); }, onFrame: async (b, f) => { got.push([b[3], f]); }});
+    const stages = [], logFiles = [], pcts = [];
+    await frames({timeline, fps: 3, dir, skip: [0], onInfo: i => { if (i.stage) { stages.push(i.stage); pcts.push(i.pct); } if (i.log) logFiles.push(path.basename(i.log)); }, onFrame: async (b, f) => { got.push([b[3], f]); }});
     assert.deepEqual(got, [[1, 4], [2, 5], [3, 6]]);
     assert.deepEqual(stages.map(t => /bước (\d)\/3/.exec(t)?.[1]), ['1', '2', '3']);   // dòng tiến độ trước khung đầu
+    assert.deepEqual(pcts, [...pcts].sort((x, y) => x - y)); assert.equal(pcts[0], 0); assert.equal(pcts.at(-1), .97);   // thanh tiến độ trước khung đầu chỉ tăng
     assert.deepEqual(logFiles.map(f => f.replace(/^R\w+-/, '')), ['blender.log', 'buoc1.log', 'buoc2.log']);
     assert.equal(calls.length, 3);
     assert.ok(fs.existsSync(path.join(proj, 'MuseUnreal.uproject')));
@@ -255,4 +256,6 @@ test('ô video đang dựng bằng Unreal: tệp log từng bước, nút Sao ch
   assert.match(rd('life-ui.js'), /call\('lifeUnrealCopyLog', \{ file: ueLog/);
   assert.match(rd('life-unreal.cjs'), /có thể đang treo/);
   assert.ok(rd('life-unreal.cjs').includes('xong ${sceneDone}/${sceneAll} cảnh'));
+  assert.ok(rd('life-unreal.cjs').includes('Unreal nhập cảnh ${ueScene}/${sceneAll}'));
+  assert.match(rd('life-ui.js'), /!build\.done && Number\.isFinite\(build\.stagePct\)/);
 });
