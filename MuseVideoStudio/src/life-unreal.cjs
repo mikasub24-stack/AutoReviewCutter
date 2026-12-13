@@ -290,7 +290,12 @@ function createUnrealFrames(getSettings, {resolveBlender, resolveUnreal = () => 
         const stall = quiet >= STALL_MIN ? ` · ${quiet} phút nay không có dòng log mới, có thể đang treo: bấm «Sao chép log» để gửi hỗ trợ` : '';
         onInfo?.({stage: stageText + (extra ? ` (${extra})` : '') + stall});
       };
-      const onLine = line => { lastLine = Date.now(); ueProgress(line, p); stage(); };
+      let sceneDone = 0, sceneAll = 0;
+      const onLine = line => {
+        lastLine = Date.now(); ueProgress(line, p);
+        if (/^UE_SCENE\s+\d+/.test(String(line).trim())) { sceneDone++; stageText = `Unreal bước 1/3: Blender dựng cảnh và xuất sang Unreal, xong ${sceneDone}/${sceneAll} cảnh…`; }
+        stage();
+      };
       const logs = {b: path.join(root, 'Saved', 'MuseLogs', runId + '-blender.log'), u1: path.join(root, 'Saved', 'MuseLogs', runId + '-buoc1.log'), u2: path.join(root, 'Saved', 'MuseLogs', runId + '-buoc2.log')};
       await fs.mkdir(path.dirname(logs.b), {recursive: true});
       ticker = setInterval(() => stage('', true), 15000);
@@ -298,6 +303,7 @@ function createUnrealFrames(getSettings, {resolveBlender, resolveUnreal = () => 
       // 1. Blender: xuất cảnh
       const skipSet = new Set(skip || []);
       const ranges = frameRanges(timeline, fps).filter(r => !skipSet.has(r.i));
+      sceneAll = ranges.length;
       const exportDir = path.join(m, 'scenes');
       const T = {...timeline, W: width || timeline.W, H: height || timeline.H, fps, engine: 'BLENDER_EEVEE_NEXT', unrealExport: exportDir, only: ranges.map(r => r.i), assets: assetsDir(), ...(cacheDir ? {crowdCache: cacheDir} : {})};
       for (const f of ['life-blender.py', 'life-env.py', 'life-human.py', 'life-gear.py', 'life-world.py', 'life-vehicles.py', 'life-battle.py', 'life-vehicles-hd.py', 'life-unreal.py']) {
@@ -307,7 +313,7 @@ function createUnrealFrames(getSettings, {resolveBlender, resolveUnreal = () => 
       await fs.writeFile(spec, JSON.stringify(T));
       await fs.mkdir(path.join(m, 'unused'), {recursive: true});
       onInfo?.({log: logs.b});
-      stage('Unreal bước 1/3: Blender dựng cảnh và xuất sang Unreal…', true);
+      stage(`Unreal bước 1/3: Blender dựng cảnh và xuất sang Unreal, xong 0/${ranges.length} cảnh…`, true);
       const b = await run(launch, blender, ['--background', '--factory-startup', '--disable-autoexec', '--python-exit-code', '1', '--python', path.join(m, 'life-blender.py'), '--', spec, path.join(m, 'unused')],
         {signal: ctl.signal, onLine, idleMinutes: 20, children, onPids, logFile: logs.b});
       if (signal?.aborted) throw fatal();

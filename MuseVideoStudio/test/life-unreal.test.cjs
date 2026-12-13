@@ -254,4 +254,5 @@ test('ô video đang dựng bằng Unreal: tệp log từng bước, nút Sao ch
   assert.match(rd('life-ui.js'), /const ueLog = mine && build\.ueLog;/);
   assert.match(rd('life-ui.js'), /call\('lifeUnrealCopyLog', \{ file: ueLog/);
   assert.match(rd('life-unreal.cjs'), /có thể đang treo/);
+  assert.ok(rd('life-unreal.cjs').includes('xong ${sceneDone}/${sceneAll} cảnh'));
 });
