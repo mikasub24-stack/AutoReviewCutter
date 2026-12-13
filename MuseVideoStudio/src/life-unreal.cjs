@@ -230,6 +230,7 @@ function explainUe(result, {exe, args, logFile} = {}) {
   const key = lines.filter(l => !noise.test(l) && /Error|Fatal|Failed|Could not|Unable|Cannot|MoviePipeline|MovieRender|MUSE_UE|Traceback|Exception|crash/i.test(l));
   const pick = (key.length ? key : lines.filter(l => !noise.test(l))).slice(-10).map(l => l.replace(/^\[[^\]]*\]\[\s*\d+\]\s*/, ''));
   const parts = [pick.join('\n') || 'Unreal không ghi dòng log nào.'];
+  if (lines.some(l => /Ran out of memory|out of memory/i.test(l))) parts.unshift('Unreal hết bộ nhớ (RAM). Bấm «Dựng video» lần nữa: Muse làm tiếp từ cảnh còn thiếu. Nên đóng bớt chương trình khác.');
   if (result && result.code !== undefined) parts.push(`Mã thoát của Unreal: ${result.code}.`);
   if (exe) parts.push('Lệnh: ' + [exe, ...(args || [])].map(a => /\s/.test(a) ? `"${a}"` : a).join(' '));
   if (logFile) parts.push('Log đầy đủ: ' + logFile);
@@ -237,6 +238,9 @@ function explainUe(result, {exe, args, logFile} = {}) {
 }
 
 const FRAME_EXT = ['.jpg', '.jpeg'];
+// Số cảnh mỗi lần Unreal nhập (mỗi nhóm một tiến trình). Máy Tâm 32 GB RAM hết bộ nhớ ở cảnh 50 khi nhập liền 55 cảnh;
+// mỗi cảnh tĩnh cần khoảng 2,2 GB lúc build, 8 cảnh một nhóm còn dư nhiều.
+const UE_BATCH = 8;
 
 // Ảnh Unreal ghi ra ở đâu (để báo lỗi khi không thấy khung ở chỗ Muse chờ): tìm sâu 3 cấp.
 async function findImages(dir, depth = 3) {
@@ -272,8 +276,18 @@ function createUnrealFrames(getSettings, {resolveBlender, resolveUnreal = () => 
     let ticker = 0;
     try {
       const uproject = await ensureProject(root, ue.version);
-      // các lần dựng trước: xoá level/cảnh cũ (để dự án không phình to) và ảnh còn sót
-      await fs.rm(path.join(root, 'Content', 'MuseRun'), {recursive: true, force: true});
+      // Làm tiếp khi lần trước hỏng giữa chừng: cảnh Blender đã xuất và cảnh Unreal đã nhập được giữ theo «dấu» của truyện
+      // (cùng các cảnh, cùng cỡ ảnh, cùng tốc độ khung) trong Saved/MuseCache/<dấu>. Truyện khác thì xoá hết như trước
+      // (để dự án không phình to). Ảnh khung còn sót luôn xoá.
+      const W0 = width || timeline.W, H0 = height || timeline.H;
+      const mark = require('node:crypto').createHash('sha1').update(JSON.stringify({timeline: timeline.sub && timeline.sub.burn ? {...timeline, sub: {burn: true}} : timeline, fps, W0, H0, v: 1}))   // phụ đề in sau cùng: đổi phụ đề không bắt làm lại.digest('hex').slice(0, 12);
+      const cacheRoot = path.join(root, 'Saved', 'MuseCache'), cache = path.join(cacheRoot, mark);
+      const builtFile = path.join(cache, 'unreal-built.json');
+      if (!fsSync.existsSync(cache)) {
+        await fs.rm(path.join(root, 'Content', 'MuseRun'), {recursive: true, force: true});
+        await fs.rm(cacheRoot, {recursive: true, force: true});
+      }
+      await fs.mkdir(cache, {recursive: true});
       await fs.rm(path.join(root, 'Saved', 'MuseFrames'), {recursive: true, force: true});
       await fs.mkdir(framesDir, {recursive: true});
       onInfo?.({workers: 1, engine: 'Unreal'});
@@ -309,38 +323,66 @@ function createUnrealFrames(getSettings, {resolveBlender, resolveUnreal = () => 
       const skipSet = new Set(skip || []);
       const ranges = frameRanges(timeline, fps).filter(r => !skipSet.has(r.i));
       sceneAll = ranges.length;
-      const exportDir = path.join(m, 'scenes');
-      const T = {...timeline, W: width || timeline.W, H: height || timeline.H, fps, engine: 'BLENDER_EEVEE_NEXT', unrealExport: exportDir, only: ranges.map(r => r.i), assets: assetsDir(), ...(cacheDir ? {crowdCache: cacheDir} : {})};
+      const exportDir = path.join(cache, 'scenes');
+      const sceneDir = i => path.join(exportDir, 's' + String(i).padStart(3, '0'));
+      const todo1 = ranges.filter(r => !fsSync.existsSync(path.join(sceneDir(r.i), 'shot.json')));   // shot.json ghi sau cùng: có nó là cảnh đã xuất xong
+      for (const r of todo1) await fs.rm(sceneDir(r.i), {recursive: true, force: true});
+      sceneDone = ranges.length - todo1.length;
+      const T = {...timeline, W: W0, H: H0, fps, engine: 'BLENDER_EEVEE_NEXT', unrealExport: exportDir, only: todo1.map(r => r.i), assets: assetsDir(), ...(cacheDir ? {crowdCache: cacheDir} : {})};
       for (const f of ['life-blender.py', 'life-env.py', 'life-human.py', 'life-gear.py', 'life-world.py', 'life-vehicles.py', 'life-battle.py', 'life-vehicles-hd.py', 'life-unreal.py']) {
         await fs.writeFile(path.join(m, f), await fs.readFile(path.join(__dirname, f)));   // Blender không đọc được file trong ASAR
       }
       const spec = path.join(m, 'scene.json');
       await fs.writeFile(spec, JSON.stringify(T));
       await fs.mkdir(path.join(m, 'unused'), {recursive: true});
-      onInfo?.({log: logs.b});
-      stage(`Unreal bước 1/3: Blender dựng cảnh và xuất sang Unreal, xong 0/${ranges.length} cảnh…`, true);
-      const b = await run(launch, blender, ['--background', '--factory-startup', '--disable-autoexec', '--python-exit-code', '1', '--python', path.join(m, 'life-blender.py'), '--', spec, path.join(m, 'unused')],
-        {signal: ctl.signal, onLine, idleMinutes: 20, children, onPids, logFile: logs.b});
-      if (signal?.aborted) throw fatal();
-      const scenes = ranges.map(r => path.join(exportDir, 's' + String(r.i).padStart(3, '0')));
+      let b = {tail: ''};
+      if (todo1.length) {
+        onInfo?.({log: logs.b});
+        stage(`Unreal bước 1/3: Blender dựng cảnh và xuất sang Unreal, xong ${sceneDone}/${ranges.length} cảnh…`, true);
+        b = await run(launch, blender, ['--background', '--factory-startup', '--disable-autoexec', '--python-exit-code', '1', '--python', path.join(m, 'life-blender.py'), '--', spec, path.join(m, 'unused')],
+          {signal: ctl.signal, onLine, idleMinutes: 20, children, onPids, logFile: logs.b});
+        if (signal?.aborted) throw fatal();
+      }
+      const scenes = ranges.map(r => sceneDir(r.i));
       for (const s of scenes) if (!fsSync.existsSync(path.join(s, 'shot.json'))) throw Error('Blender chưa xuất xong cảnh cho Unreal: ' + b.tail.trim().split('\n').slice(-7).join('\n'));
 
       // 2. Unreal: dựng level, Level Sequence, hàng đợi vẽ
       const script = path.join(root, 'Scripts', 'life-unreal-ue.py');
       await fs.mkdir(path.dirname(script), {recursive: true});
       await fs.writeFile(script, await fs.readFile(path.join(__dirname, 'life-unreal-ue.py')));
-      const job = path.join(m, 'ue-job.json'), result = path.join(m, 'ue-build.json');
-      await fs.writeFile(job, JSON.stringify({scenes, out: framesDir, result, root: '/Game/MuseRun'}));
-      const env = {...process.env, MUSE_UE_JOB: job};
       const common = ['-unattended', '-nop4', '-nosplash', '-stdout', '-FullStdOutLogOutput'];
-      onInfo?.({log: logs.u1});
       step = 2; p = {}; stage('Unreal bước 2/3: Unreal nhập cảnh, dịch shader cho vật liệu mới (lần đầu lâu nhất)…', true);
-      const built = await run(launch, ue.exe, [uproject, '-run=pythonscript', '-script=' + script, ...common],
-        {env, signal: ctl.signal, onLine, idleMinutes: 60, children, onPids, logFile: logs.u1});
-      if (signal?.aborted) throw fatal();
-      let info = null;
-      try {info = JSON.parse(await fs.readFile(result, 'utf8'));} catch {}
-      if (!info?.ok) throw Error('Unreal chưa dựng được cảnh: ' + (info?.error || explainUe(built, {logFile: path.join(root, 'Saved', 'MuseLogs', runId + '-buoc1.log')})));
+      // Mỗi nhóm vài cảnh một tiến trình Unreal: nhập cả 55 cảnh trong một tiến trình làm Unreal hết RAM (máy Tâm, cảnh 50/55,
+      // «Ran out of memory»); đóng tiến trình sau mỗi nhóm để trả bộ nhớ. Cuối cùng một tiến trình nhỏ ghi hàng đợi vẽ.
+      const batch = Math.max(1, Math.min(20, Number(getSettings().lifeUnrealBatch) || UE_BATCH));
+      const ueStep = async (name, body, logFile) => {
+        const job = path.join(m, `ue-job-${name}.json`), result = path.join(m, `ue-build-${name}.json`);
+        await fs.writeFile(job, JSON.stringify({out: framesDir, root: '/Game/MuseRun', ...body, result}));
+        onInfo?.({log: logFile});
+        const out = await run(launch, ue.exe, [uproject, '-run=pythonscript', '-script=' + script, ...common],
+          {env: {...process.env, MUSE_UE_JOB: job}, signal: ctl.signal, onLine, idleMinutes: 60, children, onPids, logFile});
+        if (signal?.aborted) throw fatal();
+        let got = null;
+        try {got = JSON.parse(await fs.readFile(result, 'utf8'));} catch {}
+        if (!got?.ok) throw Error('Unreal chưa dựng được cảnh: ' + (got?.error || explainUe(out, {logFile})));
+        return got;
+      };
+      // cảnh Unreal đã nhập ở lần trước (cùng dấu truyện, level còn trên đĩa) thì bỏ qua
+      let had = {};
+      try {had = JSON.parse(await fs.readFile(builtFile, 'utf8'));} catch {}
+      const ok = i => had[i] && fsSync.existsSync(path.join(root, 'Content', 'MuseRun', had[i].name));
+      const todo2 = ranges.filter(r => !ok(r.i));
+      ueScene = ranges.length - todo2.length;
+      for (let k = 0; k < todo2.length; k += batch) {
+        const part = todo2.slice(k, k + batch), n = Math.floor(k / batch) + 1, logFile = k ? logs.u1.replace(/\.log$/, `-nhom${String(n).padStart(2, '0')}.log`) : logs.u1;
+        const got = await ueStep('nhom' + n, {scenes: part.map(r => sceneDir(r.i)), no_queue: true}, logFile);
+        part.forEach((r, j) => { if (got.scenes?.[j]) had[r.i] = got.scenes[j]; });
+        await fs.writeFile(builtFile, JSON.stringify(had));
+      }
+      const builtScenes = ranges.map(r => had[r.i]);
+      if (builtScenes.some(x => !x)) throw Error('Unreal chưa dựng đủ cảnh.');
+      stage('Unreal bước 2/3: ghi hàng đợi vẽ…', true);
+      const info = await ueStep('hangdoi', {scenes: [], queue: builtScenes}, logs.u1.replace(/\.log$/, '-hangdoi.log'));
 
       // 3. Unreal: vẽ. Ảnh của từng cảnh nằm trong framesDir/S000...; đọc theo thứ tự khung khi ảnh đã ghi xong.
       const W = String(info.scenes[0]?.W || width || 1280), H = String(info.scenes[0]?.H || height || 720);
@@ -376,6 +418,7 @@ function createUnrealFrames(getSettings, {resolveBlender, resolveUnreal = () => 
       }
       await render;
       if (delivered !== want) throw Error(`Unreal chưa vẽ xong: ${delivered}/${want} khung.`);
+      await fs.rm(cacheRoot, {recursive: true, force: true}).catch(() => {});   // vẽ xong: bỏ phần giữ để làm tiếp (cảnh xuất từ Blender khá nặng)
     } finally {
       clearInterval(ticker);
       signal?.removeEventListener('abort', onAbort);

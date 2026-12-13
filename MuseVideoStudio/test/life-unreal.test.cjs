@@ -67,8 +67,14 @@ test('ba bước Blender → Unreal dựng → Unreal vẽ: ảnh từng khung t
       finish(0);
     } else if (args.includes('-run=pythonscript')) {
       const job = JSON.parse(fs.readFileSync(opts.env.MUSE_UE_JOB, 'utf8'));
-      assert.equal(job.scenes.length, 1);
-      fs.writeFileSync(job.result, JSON.stringify({ok: true, manifest: 'C:/m.utxt', scenes: [{name: 'S001', scene: 1, frames: 3, fps: 3, W: 1280, H: 720, map: '/Game/MuseRun/S001/Map'}]}));
+      calls.jobs = [...(calls.jobs || []), job.no_queue ? 'nhom' : 'hangdoi'];
+      if (job.no_queue) {   // mỗi nhóm cảnh một tiến trình Unreal, chỉ dựng cảnh
+        assert.equal(job.scenes.length, 1);
+        fs.writeFileSync(job.result, JSON.stringify({ok: true, scenes: [{name: 'S001', scene: 1, frames: 3, fps: 3, W: 1280, H: 720, map: '/Game/MuseRun/S001/Map'}]}));
+      } else {   // tiến trình cuối: chỉ ghi hàng đợi vẽ từ các cảnh đã dựng
+        assert.deepEqual(job.queue.map(q => q.name), ['S001']);
+        fs.writeFileSync(job.result, JSON.stringify({ok: true, manifest: 'C:/m.utxt', scenes: job.queue}));
+      }
       job.out && (child.out = job.out);
       calls.out = job.out;
       finish(0);
@@ -92,12 +98,68 @@ test('ba bước Blender → Unreal dựng → Unreal vẽ: ảnh từng khung t
     const stages = [], logFiles = [], pcts = [];
     await frames({timeline, fps: 3, dir, skip: [0], onInfo: i => { if (i.stage) { stages.push(i.stage); pcts.push(i.pct); } if (i.log) logFiles.push(path.basename(i.log)); }, onFrame: async (b, f) => { got.push([b[3], f]); }});
     assert.deepEqual(got, [[1, 4], [2, 5], [3, 6]]);
-    assert.deepEqual(stages.map(t => /bước (\d)\/3/.exec(t)?.[1]), ['1', '2', '3']);   // dòng tiến độ trước khung đầu
+    assert.deepEqual([...new Set(stages.map(t => /bước (\d)\/3/.exec(t)?.[1]))], ['1', '2', '3']);   // dòng tiến độ trước khung đầu
     assert.deepEqual(pcts, [...pcts].sort((x, y) => x - y)); assert.equal(pcts[0], 0); assert.equal(pcts.at(-1), .97);   // thanh tiến độ trước khung đầu chỉ tăng
-    assert.deepEqual(logFiles.map(f => f.replace(/^R\w+-/, '')), ['blender.log', 'buoc1.log', 'buoc2.log']);
-    assert.equal(calls.length, 3);
+    assert.deepEqual(logFiles.map(f => f.replace(/^R\w+-/, '')), ['blender.log', 'buoc1.log', 'buoc1-hangdoi.log', 'buoc2.log']);
+    assert.equal(calls.length, 4);
+    assert.deepEqual(calls.jobs, ['nhom', 'hangdoi']);
     assert.ok(fs.existsSync(path.join(proj, 'MuseUnreal.uproject')));
     assert.ok(fs.existsSync(path.join(proj, 'Scripts', 'life-unreal-ue.py')));
+  } finally { fs.rmSync(dir, {recursive: true, force: true}); }
+});
+
+test('Unreal nhập theo nhóm cảnh; hỏng giữa chừng thì lần sau làm tiếp: không xuất lại Blender, không nhập lại cảnh đã có', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ue-resume-'));
+  const proj = path.join(dir, 'proj');
+  const timeline = {total: 3, W: 1280, H: 720, scenes: [{t0: 0, t1: 1}, {t0: 1, t1: 2}, {t0: 2, t1: 3}]};
+  const log = [];
+  let failScene = 's001', queue = [];
+  const launch = (exe, args, opts) => {
+    const child = new EventEmitter();
+    child.stdout = new PassThrough(); child.stderr = new PassThrough();
+    child.pid = 500 + log.length; child.exitCode = null; child.signalCode = null; child.kill = () => {};
+    const finish = code => setImmediate(() => {child.stdout.end(); child.stderr.end(); child.exitCode = code; child.emit('close', code);});
+    if (exe === 'blender') {
+      const T = JSON.parse(fs.readFileSync(args[args.indexOf('--') + 1], 'utf8'));
+      log.push('blender ' + T.only.join(','));
+      for (const i of T.only) {
+        const sd = path.join(T.unrealExport, 's' + String(i).padStart(3, '0'));
+        fs.mkdirSync(sd, {recursive: true}); fs.writeFileSync(path.join(sd, 'shot.json'), '{}');
+      }
+      finish(0);
+    } else if (args.includes('-run=pythonscript')) {
+      const job = JSON.parse(fs.readFileSync(opts.env.MUSE_UE_JOB, 'utf8'));
+      if (job.no_queue) {
+        const names = job.scenes.map(x => path.basename(x));
+        log.push('nhap ' + names.join(','));
+        if (names.includes(failScene)) { failScene = ''; finish(3); return child; }   // Unreal hết bộ nhớ
+        const built = names.map(n => { const i = Number(n.slice(1)), name = 'S' + String(i).padStart(3, '0'); fs.mkdirSync(path.join(proj, 'Content', 'MuseRun', name), {recursive: true}); return {name, scene: i, frames: 3, fps: 3, W: 1280, H: 720, map: '/Game/MuseRun/' + name + '/Map'}; });
+        fs.writeFileSync(job.result, JSON.stringify({ok: true, scenes: built}));
+      } else {
+        log.push('hangdoi ' + job.queue.map(q => q.name).join(','));
+        queue = job.queue; queue.out = job.out;
+        fs.writeFileSync(job.result, JSON.stringify({ok: true, manifest: 'C:/m.utxt', scenes: job.queue}));
+      }
+      finish(0);
+    } else {
+      log.push('ve');
+      for (const q of queue) { const o = path.join(queue.out, q.name); fs.mkdirSync(o, {recursive: true}); for (let k = 1; k <= 3; k++) fs.writeFileSync(path.join(o, String(k).padStart(7, '0') + '.jpeg'), jpeg(k)); }
+      finish(0);
+    }
+    return child;
+  };
+  try {
+    const frames = createUnrealFrames(() => ({lifeUnrealProject: proj, lifeUnrealBatch: 1}), {resolveBlender: async () => 'blender', resolveUnreal: async () => ({exe: 'ue', version: '5.9'}), launch});
+    await assert.rejects(frames({timeline, fps: 3, dir, onFrame: async () => {}}), /Unreal chưa dựng được cảnh/);
+    assert.deepEqual(log, ['blender 0,1,2', 'nhap s000', 'nhap s001']);
+    log.length = 0;
+    const got = [];
+    await frames({timeline, fps: 3, dir, onFrame: async (b, f) => { got.push(f); }});
+    assert.deepEqual(log, ['nhap s001', 'nhap s002', 'hangdoi S000,S001,S002', 've']);   // không gọi Blender, S000 giữ lại
+    assert.equal(got.length, 9);
+    assert.ok(!fs.existsSync(path.join(proj, 'Saved', 'MuseCache')));   // vẽ xong thì bỏ phần giữ
+    const {explainUe} = require('../src/life-unreal.cjs');
+    assert.match(explainUe({tail: 'LogMeshUtilities: Error: Embree error: out of memory Code=4\nFatal error: Ran out of memory', code: 3}), /^Unreal hết bộ nhớ/);
   } finally { fs.rmSync(dir, {recursive: true, force: true}); }
 });
 

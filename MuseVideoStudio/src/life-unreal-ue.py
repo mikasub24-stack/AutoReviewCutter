@@ -4,6 +4,8 @@
 # để tiến trình Unreal thứ hai vẽ ra ảnh JPG từng khung.
 # Đường dẫn việc cần làm lấy từ biến môi trường MUSE_UE_JOB (file JSON do life-unreal.cjs viết):
 #   {"scenes": ["...\\s000", ...], "out": "...\\frames", "result": "...\\build.json", "root": "/Game/MuseRun"}
+#   Muse chia cảnh thành nhóm: mỗi nhóm một tiến trình Unreal với "no_queue": true (chỉ dựng cảnh),
+#   rồi một tiến trình cuối với "queue": [các cảnh đã dựng] chỉ để ghi hàng đợi vẽ.
 import json, math, os, sys, traceback
 import unreal
 
@@ -429,10 +431,25 @@ def build_warm():
 
 def main():
     legacy_fbx()
-    built = [build_warm()] if JOB.get('warm') else []
-    for k, sdir in enumerate(JOB['scenes']):
-        built.append(build_scene(sdir, k))
-    unreal.EditorAssetLibrary.save_directory(ROOT, only_if_is_dirty=False, recursive=True)
+    if JOB.get('queue'):   # chỉ ghi hàng đợi vẽ từ các cảnh đã dựng ở những lần chạy trước (mỗi lần một nhóm cảnh)
+        built = JOB['queue']
+    else:
+        built = [build_warm()] if JOB.get('warm') else []
+        for k, sdir in enumerate(JOB['scenes']):
+            b = build_scene(sdir, k)
+            built.append(b)
+            # lưu ngay thư mục của cảnh này (không lưu cả ROOT: lưu cả thư mục sẽ nạp lại cảnh của các nhóm trước vào bộ nhớ)
+            unreal.EditorAssetLibrary.save_directory(ROOT + '/' + b['name'], only_if_is_dirty=False, recursive=True)
+            try:
+                unreal.SystemLibrary.collect_garbage()   # trả bộ nhớ của cảnh vừa dựng (máy Tâm hết RAM ở cảnh 50/55)
+            except Exception as e:
+                log('khong don duoc bo nho', e)
+        if JOB.get('warm'):
+            unreal.EditorAssetLibrary.save_directory(ROOT, only_if_is_dirty=False, recursive=True)
+    if JOB.get('no_queue'):
+        open(JOB['result'], 'w', encoding='utf-8').write(json.dumps({'ok': True, 'scenes': built}))
+        log('XONG NHOM', len(built))
+        return
     manifest, manifest_full = make_queue(built)
     open(JOB['result'], 'w', encoding='utf-8').write(json.dumps({'ok': True, 'manifest': manifest, 'manifest_full': manifest_full, 'scenes': built}))
     log('XONG', manifest)
