@@ -1505,7 +1505,7 @@ def render_all():
                     sky(tuple(c*.72 for c in world_col),haze,1.0 if sc['tod']!='night' else .6)
                     sun(sc['tod'])
         a=None
-        if HUM_OK and ENV_OK and FIN and sc['actors'] and all(row['role'] in WAR_ROLES for row in sc['actors']):
+        if HUM_OK and ENV_OK and FIN and sc['actors'] and (sc.get('war') is not None or all(row['role'] in WAR_ROLES for row in sc['actors'])):   # truyện chiến tranh: cả người dân cũng dùng người MakeHuman
             _before=set(bpy.data.objects.keys())
             try:a=[HumanActor(row,T['visualSeed']) for row in sc['actors']]
             except Exception as _e:

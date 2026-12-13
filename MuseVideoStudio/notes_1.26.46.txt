@@ -1,0 +1,11 @@
+Muse Video Studio 1.26.46 · Windows
+
+Bản này gồm toàn bộ 1.26.45, thêm:
+
+- Truyện chiến tranh có người dân (ông, bà, người trẻ, nhân viên, trẻ nhỏ) cùng với lính trong một cảnh: trước đây chỉ cần một người không phải lính là cả cảnh rơi về nhân vật đồ chơi cũ. Giờ cả cảnh dùng người MakeHuman (da có lỗ chân lông, ngồi / chỉ / chào như lính): người dân mặc áo thường, không mũ, không súng; trẻ nhỏ thấp hơn.
+
+Chưa làm / giới hạn:
+- Chưa có thân nữ: «bà», «cô gái», «phụ nữ» vẫn dùng thân nam (khác áo, thấp hơn một chút).
+- Truyện đời thường thuần túy (tàu điện, quán cà phê... không có chiến tranh) vẫn dùng nhân vật cũ vì còn cốc, điện thoại, túi xách chưa chuyển sang người mới.
+- Mũ sắt, râu tóc vẫn còn nét đồ chơi.
+- «Ảnh thật (Cycles)» rất chậm: hãy dùng «Cân bằng» hoặc video ngắn.
