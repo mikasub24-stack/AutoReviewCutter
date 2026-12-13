@@ -280,7 +280,7 @@ function createUnrealFrames(getSettings, {resolveBlender, resolveUnreal = () => 
       // (cùng các cảnh, cùng cỡ ảnh, cùng tốc độ khung) trong Saved/MuseCache/<dấu>. Truyện khác thì xoá hết như trước
       // (để dự án không phình to). Ảnh khung còn sót luôn xoá.
       const W0 = width || timeline.W, H0 = height || timeline.H;
-      const mark = require('node:crypto').createHash('sha1').update(JSON.stringify({timeline: timeline.sub && timeline.sub.burn ? {...timeline, sub: {burn: true}} : timeline, fps, W0, H0, v: 1}))   // phụ đề in sau cùng: đổi phụ đề không bắt làm lại.digest('hex').slice(0, 12);
+      const mark = require('node:crypto').createHash('sha1').update(JSON.stringify({timeline: timeline.sub && timeline.sub.burn ? {...timeline, sub: {burn: true}} : timeline, fps, W0, H0, v: 1})).digest('hex').slice(0, 12);   // phụ đề in sau cùng: đổi phụ đề không bắt làm lại
       const cacheRoot = path.join(root, 'Saved', 'MuseCache'), cache = path.join(cacheRoot, mark);
       const builtFile = path.join(cache, 'unreal-built.json');
       if (!fsSync.existsSync(cache)) {
