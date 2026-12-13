@@ -10,7 +10,17 @@ const lifeFolder = (output, id) => require('node:path').join(output, FOLDER, Str
 const MUSIC_EXT = /\.(mp3|wav|m4a|aac|ogg|flac)$/i;
 const THUMBS = 3;   // số ảnh bìa mỗi truyện
 
-function createLifeFeature({ fs, path, getSettings, getVoice, notify, save, atomic, freeStoryId, trashSaved, dialog, shell, getMain, ui = (vi, en) => vi, guard, writer, service, renderStill, checkBlender = async () => {}, checkFfmpeg = async () => {}, downloads = () => '' }) {
+// Chặn máy ngủ khi đang vẽ (vẽ qua đêm mà máy tự ngủ là đứng giữa chừng). Trả về hàm nhả; ngoài Electron (khi chạy test) thì không làm gì.
+function defaultKeepAwake() {
+  try {
+    const { powerSaveBlocker } = require('electron');
+    if (!powerSaveBlocker) return () => {};
+    const id = powerSaveBlocker.start('prevent-app-suspension');
+    return () => { try { powerSaveBlocker.stop(id); } catch { /* bỏ qua */ } };
+  } catch { return () => {}; }
+}
+
+function createLifeFeature({ fs, path, getSettings, getVoice, notify, save, atomic, freeStoryId, trashSaved, dialog, shell, getMain, ui = (vi, en) => vi, guard, writer, service, renderStill, checkBlender = async () => {}, checkFfmpeg = async () => {}, downloads = () => '' , keepAwake = defaultKeepAwake, retryDelayMs = 30000, maxTries = 4}) {
   let state = { busy: false, phase: '', progress: '', error: '', runId: '' };
   const set = next => { state = { ...next }; notify(); };
   const runs = () => { const s = getSettings(); return s.lifeRuns || (s.lifeRuns = {}); };
@@ -20,6 +30,7 @@ function createLifeFeature({ fs, path, getSettings, getVoice, notify, save, atom
   const scriptFile = id => path.join(dirOf(id), 'kich-ban.json');
   const readJson = async file => { try { return JSON.parse(await fs.readFile(file, 'utf8')); } catch { return null; } };
   const isFile = async file => Boolean(file) && await fs.stat(file).then(x => x.isFile(), () => false);
+  let cancelled = false;   // người dùng bấm Dừng khi đang dựng: không tự thử lại nữa
   let draftChain = Promise.resolve();
   const saveDraft = (id, draft) => { const file = draftFile(id); draftChain = draftChain.then(async () => { await fs.mkdir(path.dirname(file), { recursive: true }); await atomic(file, draft); }).catch(() => {}); return draftChain; };
   const musicOf = value => { const f = String(value || ''); if (!f) return ''; if (!MUSIC_EXT.test(f)) throw Error(ui('Nhạc nền phải là mp3, wav, m4a, aac, ogg hoặc flac.', 'Background music must be mp3, wav, m4a, aac, ogg or flac.')); return f; };
@@ -65,18 +76,32 @@ function createLifeFeature({ fs, path, getSettings, getVoice, notify, save, atom
     if (!meta) return;
     set({ busy: true, phase: 'build', progress: ui('Đang chuẩn bị dựng video…', 'Preparing the video…'), error: '', runId: id });
     meta.status = 'building'; meta.error = ''; await save(); notify();
+    cancelled = false;
+    const release = keepAwake();
     try {
       const script = await readJson(scriptFile(id));
       if (!script) throw Error(ui('Chưa có truyện để dựng.', 'There is no story to build yet.'));
-      const result = await service.make({ runId: id, dir: dirOf(id), name: meta.name, config: { voice: meta.voice, emotion: meta.emotion, tempo: meta.tempo, voiceVolume: meta.voiceVolume, music: meta.music, musicVolume: meta.musicVolume, workers: meta.workers, quality: meta.quality, subtitle: meta.subtitle, style: meta.style }, script });
+      let result;
+      // Lỗi lặt vặt (Blender tắt, thiếu RAM tạm thời…): tự thử lại, các cảnh đã vẽ xong được giữ nên chỉ vẽ tiếp chỗ dở. Bấm Dừng thì không thử lại.
+      for (let attempt = 1; ; attempt++) {
+        try {
+          result = await service.make({ runId: id, dir: dirOf(id), name: meta.name, config: { voice: meta.voice, emotion: meta.emotion, tempo: meta.tempo, voiceVolume: meta.voiceVolume, music: meta.music, musicVolume: meta.musicVolume, workers: meta.workers, quality: meta.quality, subtitle: meta.subtitle, style: meta.style }, script });
+          break;
+        } catch (err) {
+          if (err.name === 'AbortError' || cancelled || attempt >= maxTries) throw err;
+          set({ busy: true, phase: 'build', progress: ui(`Vẽ gặp lỗi (lần ${attempt}/${maxTries}): ${String(err.message).slice(0, 120)}. Tự thử lại sau ${Math.round(retryDelayMs / 1000)} giây, các cảnh đã vẽ xong được giữ.`, `Rendering hit an error (try ${attempt}/${maxTries}): ${String(err.message).slice(0, 120)}. Retrying in ${Math.round(retryDelayMs / 1000)} s; finished scenes are kept.`), error: '', runId: id });
+          for (let w = 0; w < retryDelayMs && !cancelled; w += 250) await new Promise(r => setTimeout(r, Math.min(250, retryDelayMs - w)));
+          if (cancelled) { const a = Error('aborted'); a.name = 'AbortError'; throw a; }
+        }
+      }
       Object.assign(meta, { status: 'done', output: result.output, seconds: Math.round(result.seconds), scenes: result.scenes, builtAt: Date.now(), error: '', publish: result.publish || null, publishFile: result.publishFile || '' });
       set({ busy: false, phase: 'done', progress: ui('Video truyện đã dựng xong', 'The story video is ready'), error: '', runId: id });
     } catch (e) {
-      const stopped = e.name === 'AbortError';
+      const stopped = e.name === 'AbortError' || cancelled;
       meta.status = (await isFile(meta.output)) ? 'done' : 'script';
       meta.error = stopped ? '' : e.message;
       set({ busy: false, phase: '', progress: '', error: stopped ? ui('Đã dừng dựng video. Truyện vẫn còn và các cảnh đã vẽ xong được giữ lại: bấm «Dựng video» để vẽ tiếp từ chỗ dừng (giữ nguyên chất lượng và lời đọc; đổi chất lượng thì phải vẽ lại).', 'Build stopped. The story and every scene already drawn are kept: press “Build video” to continue from where it stopped (keep the same quality and voice; changing the quality redraws everything).') : e.message, runId: id });
-    } finally { await save(); notify(); }
+    } finally { release(); await save(); notify(); }
   }
 
   // Muse viết truyện; auto=true thì dựng luôn video khi viết xong.
@@ -213,7 +238,7 @@ function createLifeFeature({ fs, path, getSettings, getVoice, notify, save, atom
       const f = Subtitle.fontOf({ font: String(data?.id || '') });
       try { const bytes = await fs.readFile(path.join(assetsDir(), 'fonts', f.file)); return { id: Subtitle.byId(String(data?.id || '')).id, bytes: new Uint8Array(bytes) }; } catch { return null; }
     },
-    lifeCancel: async () => { if (blenderSetup) blenderSetup.abort(); else { writer.cancel(); service.cancel(); } return true; },
+    lifeCancel: async () => { cancelled = true; if (blenderSetup) blenderSetup.abort(); else { writer.cancel(); service.cancel(); } return true; },
     // Dựng (lại) video từ truyện đã có; nhận giọng / tốc độ / nhạc / số cửa sổ vẽ mới.
     lifeRender: async data => {
       await checks();
