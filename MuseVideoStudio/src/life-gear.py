@@ -631,6 +631,27 @@ def make_kit(nation, era, role, rng, weather=''):
     return kit
 
 
+def skin_detail(objs):
+    """Bớt da nhựa / búp bê khi quay cận mặt: lỗ chân lông đủ lớn để thấy ở 720p (gốc 2500 → quá mịn, nhỏ hơn một điểm ảnh), tán xạ dưới da mạnh hơn (da hồng ở rìa bóng, không xám),
+    bỏ lớp bóng nhựa (clearcoat) và nhám hơn. Mọi giá trị chỉ là cổng của nhóm shader da MakeHuman có sẵn, không đổi hình học. Dùng chung cho mọi thân người."""
+    done = 0
+    for o in objs:
+        if o is None or o.type != 'MESH':
+            continue
+        for sl in o.material_slots:
+            m = sl.material
+            if not m or not m.use_nodes or '.'.join(m.name.split('.')[:2]) not in ('Human.body', 'Human.ears'):
+                continue
+            for n in m.node_tree.nodes:
+                if n.type == 'GROUP' and 'Pore scale' in n.inputs:
+                    for k, v in (('Pore scale', 320.), ('Pore strength', .85), ('Pore detail', 4.), ('Clearcoat', .0), ('Roughness', .62),
+                                 ('SSS strength', .55), ('SSS radius scale', .24)):
+                        if k in n.inputs:
+                            n.inputs[k].default_value = v
+                    done += 1
+    return done
+
+
 def skin_tint(objs, skin):
     """Pha màu da theo trường «skin»: nhóm shader của thân người có cổng colorMixIn / colorMixInStrength (áp cho da và tai, không đổi môi, móng)."""
     spec = SKIN_TONE.get(skin)

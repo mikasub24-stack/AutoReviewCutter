@@ -809,6 +809,11 @@ class HumanActor:
         if capped or (kit and kit['head'] not in ('m1_asset', 'bare')):   # tóc xuyên qua mũ nên giấu đi khi có mũ
             for h_ in hairs:
                 h_.hide_render = True
+        if GEAR_OK:
+            try:
+                skin_detail([body_obj])
+            except Exception as _e:
+                print('SKIN_DETAIL_FAIL', _e, flush=True)
         if GEAR_OK and data.get('skin'):
             try:
                 skin_tint([body_obj], str(data.get('skin')))
