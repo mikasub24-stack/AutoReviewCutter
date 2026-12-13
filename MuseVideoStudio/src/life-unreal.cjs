@@ -22,6 +22,9 @@ function parseVersion(dir) {
 
 const DRIVES = 'CDEFGHIJKLMNOPQRSTUVWXYZ'.split('').map(d => d + ':\\');
 const cmdOf = root => path.join(root, 'Engine', 'Binaries', 'Win64', 'UnrealEditor-Cmd.exe');
+const editorOf = root => path.join(root, 'Engine', 'Binaries', 'Win64', 'UnrealEditor.exe');
+// Tệp chạy của một bản Unreal: ưu tiên UnrealEditor-Cmd.exe, không có thì dùng UnrealEditor.exe (cùng tham số -stdout).
+const exeIn = (root, exists) => exists(cmdOf(root)) ? cmdOf(root) : exists(editorOf(root)) ? editorOf(root) : '';
 const okVersion = v => v && (v[0] > 5 || (v[0] === 5 && v[1] >= MIN_MINOR));
 
 const isUeName = name => /^UE_\d+\.\d+/i.test(name);
@@ -40,60 +43,87 @@ function regQuery() {   // Unreal do Launcher cài ghi vào HKLM\SOFTWARE\EpicGa
 // Nguồn: danh sách cài và tệp .item của Launcher (đúng cả khi cài ở ổ khác), registry, các thư mục Epic Games thường gặp,
 // và mọi thư mục UE_5.x nằm ngay ở gốc ổ hoặc sâu một cấp (ví dụ D:\UE_5.6, D:\Games\UE_5.6) trên mọi ổ C–Z.
 async function scanUnreal({env = process.env, exists = p => fsSync.existsSync(p), readdir = d => fs.readdir(d), readFile = f => fs.readFile(f, 'utf8'), drives = DRIVES, reg = regQuery} = {}) {
-  const roots = new Map();
-  const note = (root, v, incomplete = false) => {
+  const roots = new Map(), log = [];
+  const list = d => Promise.race([readdir(d), new Promise((_, no) => { const t = setTimeout(() => no(Error('timeout')), 5000); t.unref?.(); })]);   // ổ mạng/ổ quang treo thì bỏ qua
+  const note = (root, v, from, incomplete = false) => {
     root = trimDir(root);
     if (!root) return;
     const k = root.toLowerCase(), had = roots.get(k);
-    if (had) { had.v = had.v || v; had.incomplete = had.incomplete || incomplete; } else roots.set(k, {root, v, incomplete});
+    if (had) { had.v = had.v || v; had.incomplete = had.incomplete || incomplete; had.from.add(from); } else roots.set(k, {root, v, incomplete, from: new Set([from])});
   };
   const programData = env.ProgramData || 'C:\\ProgramData';
+  const dat = path.join(programData, 'Epic', 'UnrealEngineLauncher', 'LauncherInstalled.dat');
   try {
-    for (const it of JSON.parse(await readFile(path.join(programData, 'Epic', 'UnrealEngineLauncher', 'LauncherInstalled.dat'))).InstallationList || []) {
+    const items = JSON.parse(await readFile(dat)).InstallationList || [];
+    log.push(`Danh sách cài của Launcher (${dat}): ${items.length} mục` + (items.length ? ': ' + items.map(it => `${it.AppName || '?'} → ${it.InstallLocation || '?'}`).join('; ') : ''));
+    for (const it of items) {
       const v = parseVersion(String(it.AppName || '')) || parseVersion(String(it.InstallLocation || ''));
-      if (it.InstallLocation && (v || /^UE_/i.test(String(it.AppName || '')))) note(String(it.InstallLocation), v);
+      if (it.InstallLocation && (v || /^UE_/i.test(String(it.AppName || '')))) note(String(it.InstallLocation), v, 'danh sách Launcher');
     }
-  } catch {}
+  } catch (e) { log.push(`Danh sách cài của Launcher (${dat}): không đọc được (${e.code || e.message})`); }
   const manifests = path.join(programData, 'Epic', 'EpicGamesLauncher', 'Data', 'Manifests');
-  for (const f of await readdir(manifests).catch(() => [])) {
-    if (!/\.item$/i.test(f)) continue;
+  const items = (await list(manifests).catch(() => [])).filter(f => /\.item$/i.test(f));
+  const ueItems = [];
+  for (const f of items) {
     try {
       const it = JSON.parse(await readFile(path.join(manifests, f)));
       const name = String(it.AppName || ''), loc = String(it.InstallLocation || '');
       if (!loc || !(/^UE_/i.test(name) || isUeName(path.basename(trimDir(loc))))) continue;
-      note(loc, parseVersion(name) || parseVersion(loc), Boolean(it.bIsIncompleteInstall));
+      ueItems.push(`${name || '?'} → ${loc}${it.bIsIncompleteInstall ? ' (chưa cài xong)' : ''}`);
+      note(loc, parseVersion(name) || parseVersion(loc), 'tệp .item của Launcher', Boolean(it.bIsIncompleteInstall));
     } catch {}
   }
+  log.push(`Tệp .item của Launcher (${manifests}): ${items.length} tệp, ${ueItems.length ? 'Unreal: ' + ueItems.join('; ') : 'không có Unreal'}`);
   try {
-    let ver = null;
+    let ver = null, n = 0;
     for (const line of String(await reg()).split(/\r?\n/)) {
       const key = /\\Unreal Engine\\(\d+)\.(\d+)\s*$/i.exec(line);
       if (key) { ver = [+key[1], +key[2]]; continue; }
       const val = /^\s*InstalledDirectory\s+REG_\w+\s+(.+?)\s*$/i.exec(line);
-      if (val) note(val[1], ver);
+      if (val) { note(val[1], ver, 'registry'); n++; log.push(`Registry: Unreal ${ver ? ver.join('.') : '?'} → ${val[1]}`); }
     }
+    if (!n) log.push('Registry (HKLM\\SOFTWARE\\EpicGames\\Unreal Engine): không có');
   } catch {}
   const bases = [env.ProgramFiles, env['ProgramFiles(x86)']].filter(Boolean).map(r => path.join(r, 'Epic Games'));
+  for (const ini of ['Windows', 'WindowsEditor'].map(w => env.LOCALAPPDATA && path.join(env.LOCALAPPDATA, 'EpicGamesLauncher', 'Saved', 'Config', w, 'GameUserSettings.ini')).filter(Boolean)) {
+    try {
+      const m = /^\s*DefaultAppInstallLocation\s*=\s*(.+?)\s*$/mi.exec(await readFile(ini));
+      if (m) { bases.push(trimDir(m[1])); log.push(`Thư mục cài mặc định của Launcher: ${m[1]}`); }
+    } catch {}
+  }
   for (const d of drives) bases.push(path.join(d, 'Program Files', 'Epic Games'), path.join(d, 'Epic Games'), path.join(d, 'Unreal'), path.join(d, 'UnrealEngine'), path.join(d, 'Unreal Engine'));
-  for (const base of [...new Set(bases)]) for (const d of await readdir(base).catch(() => [])) if (isUeName(d)) note(path.join(base, d), parseVersion(d));
+  for (const base of [...new Set(bases)]) {
+    const names = await list(base).catch(() => null);
+    if (!names) continue;
+    log.push(`${base}: ${names.length ? names.join(', ') : '(trống)'}`);
+    for (const d of names) if (isUeName(d)) note(path.join(base, d), parseVersion(d), base);
+  }
   const SKIP = /^(\$|System Volume Information$|Windows$|Recovery$|PerfLogs$|Config\.Msi$|ProgramData$)/i;
+  const scanned = [];
   for (const drive of drives) {
-    for (const d of await readdir(drive).catch(() => [])) {
+    const top = await list(drive).catch(() => null);
+    if (!top) continue;
+    scanned.push(drive.replace(/[\\/]+$/, ''));
+    for (const d of top) {
       if (SKIP.test(d)) continue;
       const p = path.join(drive, d);
-      if (isUeName(d)) { note(p, parseVersion(d)); continue; }
-      for (const e of await readdir(p).catch(() => [])) if (isUeName(e)) note(path.join(p, e), parseVersion(e));
+      if (isUeName(d)) { note(p, parseVersion(d), 'gốc ổ'); continue; }
+      for (const e of await list(p).catch(() => [])) if (isUeName(e)) note(path.join(p, e), parseVersion(e), 'quét ổ');
     }
   }
+  log.push(`Đã quét các ổ: ${scanned.join(' ') || '(không có)'} (gốc ổ và sâu một cấp, tìm thư mục UE_5.x)`);
   const installed = [], pending = [];
   for (const r of roots.values()) {
-    const exe = cmdOf(r.root);
+    const exe = exeIn(r.root, exists);
     const v = r.v || await buildVersion(r.root, readFile);
-    if (exists(exe) && !r.incomplete) { if (okVersion(v)) installed.push({exe, root: r.root, version: v.join('.'), v}); }
-    else if (!v || okVersion(v)) pending.push({root: r.root, version: v ? v.join('.') : ''});
+    const where = `${r.root} (${[...r.from].join(', ')})`;
+    if (exe && okVersion(v)) { installed.push({exe, root: r.root, version: v.join('.'), v}); log.push(`Dùng được: Unreal ${v.join('.')} ở ${where}, tệp chạy ${path.basename(exe)}`); }
+    else if (exe) log.push(`Bỏ qua: ${where}, không đọc được số bản Unreal 5`);
+    else if (!v || okVersion(v)) { pending.push({root: r.root, version: v ? v.join('.') : ''}); log.push(`Chưa cài xong: ${where}, chưa có Engine\\Binaries\\Win64\\UnrealEditor-Cmd.exe`); }
   }
+  if (!roots.size) log.push('Không thấy thư mục Unreal (UE_5.x) nào.');
   const byVersion = (a, b) => (b.v?.[0] || 0) - (a.v?.[0] || 0) || (b.v?.[1] || 0) - (a.v?.[1] || 0);
-  return {installed: installed.sort(byVersion), pending};
+  return {installed: installed.sort(byVersion), pending, log};
 }
 
 // Mọi bản Unreal 5 đã cài xong, bản mới nhất trước.
@@ -105,10 +135,11 @@ const pendingText = p => `Unreal ${p.version || ''} đang tải dở ở ${p.roo
 // Từ thư mục người dùng chọn (thư mục UE_5.x, thư mục bên trong nó, hoặc thư mục chứa nó) tìm UnrealEditor-Cmd.exe.
 async function unrealFromFolder(dir, {exists = p => fsSync.existsSync(p), readdir = d => fs.readdir(d), readFile = f => fs.readFile(f, 'utf8')} = {}) {
   dir = trimDir(dir);
+  if (/\.exe$/i.test(dir)) dir = path.dirname(dir);   // chọn thẳng UnrealEditor.exe hoặc UnrealEditor-Cmd.exe
   const ups = [];
   for (let d = dir, i = 0; d && i < 6; i++) { ups.push(d); const parent = path.dirname(d); if (parent === d) break; d = parent; }
-  for (const r of ups) if (exists(cmdOf(r))) return {exe: cmdOf(r), root: r};
-  for (const e of await readdir(dir).catch(() => [])) if (isUeName(e) && exists(cmdOf(path.join(dir, e)))) return {exe: cmdOf(path.join(dir, e)), root: path.join(dir, e)};
+  for (const r of ups) if (exeIn(r, exists)) return {exe: exeIn(r, exists), root: r};
+  for (const e of await readdir(dir).catch(() => [])) if (isUeName(e) && exeIn(path.join(dir, e), exists)) return {exe: exeIn(path.join(dir, e), exists), root: path.join(dir, e)};
   const ue = ups.find(r => isUeName(path.basename(r)) || exists(path.join(r, 'Engine'))) || '';
   if (ue) {
     const v = parseVersion(path.basename(ue)) || await buildVersion(ue, readFile);

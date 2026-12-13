@@ -23,12 +23,13 @@ function createUnrealSetup({getSettings, save, notify, shell, dialog, getMain, d
   const set = next => { state = {...state, ...next}; notify(); };
   const check = async () => {
     const s = getSettings();
-    const {installed: found, pending} = await U.scanUnreal(deps).catch(() => ({installed: [], pending: []}));
+    const {installed: found, pending, log} = await U.scanUnreal(deps).catch(e => ({installed: [], pending: [], log: ['Lỗi khi tìm Unreal: ' + (e?.message || e)]}));
+    console.log('[Muse] Tìm Unreal:\n' + log.join('\n'));
     let use = null;
     try { use = await U.findUnreal(s.lifeUnreal, deps); } catch {}
     const drives = await U.driveSpace(deps).catch(() => []);
     return {
-      found: found.map(f => ({version: f.version, root: f.root})), pending, use, drives, need: U.NEED_GB,
+      found: found.map(f => ({version: f.version, root: f.root})), pending, log, use, drives, need: U.NEED_GB,
       launcher: Boolean(launcherPath(deps.env, deps.exists)), project: U.projectRoot(s.lifeUnrealProject),
       prepared: s.lifeUnrealWarm && use && s.lifeUnrealWarm.version === use.version ? s.lifeUnrealWarm : null,
     };
@@ -41,7 +42,7 @@ function createUnrealSetup({getSettings, save, notify, shell, dialog, getMain, d
       return {launcher: has};
     },
     lifeUnrealChoose: async () => {   // chọn thư mục Unreal (UE_5.x) nếu Muse không tự tìm được, ví dụ cài ở thư mục lạ
-      const picked = await dialog.showOpenDialog(getMain(), {title: 'Chọn thư mục Unreal Engine (ví dụ UE_5.6)', properties: ['openDirectory']});
+      const picked = await dialog.showOpenDialog(getMain(), {title: 'Chọn thư mục Unreal Engine (ví dụ C:\\Program Files\\Epic Games\\UE_5.9, hoặc thư mục Engine\\Binaries\\Win64 bên trong)', properties: ['openDirectory']});
       if (picked.canceled || !picked.filePaths[0]) return check();
       const {exe} = await U.unrealFromFolder(picked.filePaths[0], deps);
       await U.findUnreal(exe, deps);

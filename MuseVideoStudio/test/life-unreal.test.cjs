@@ -123,7 +123,7 @@ test('cài đặt trong app: báo chưa có Unreal, mở Launcher hoặc trang t
   assert.deepEqual(opened, [EPIC_DOWNLOAD, EPIC_UE]);
   await assert.rejects(setup.handlers.lifeUnrealPrepare(), /Unreal Engine 5/);
   const rd = f => fs.readFileSync(path.join(__dirname, '..', 'src', f), 'utf8');
-  for (const id of ['lifeUnrealBox', 'lifeUnrealEpic', 'lifeUnrealRecheck', 'lifeUnrealChoose', 'lifeUnrealPrepare', 'lifeUnrealStop']) assert.match(rd('index.html'), new RegExp(`id="${id}"`));
+  for (const id of ['lifeUnrealBox', 'lifeUnrealLogBox', 'lifeUnrealLog', 'lifeUnrealEpic', 'lifeUnrealRecheck', 'lifeUnrealChoose', 'lifeUnrealPrepare', 'lifeUnrealStop']) assert.match(rd('index.html'), new RegExp(`id="${id}"`));
   for (const name of ['lifeUnrealCheck', 'lifeUnrealOpenEpic', 'lifeUnrealChoose', 'lifeUnrealPrepare', 'lifeUnrealStop']) assert.match(rd('preload.cjs'), new RegExp(`'${name}'`));
   assert.match(rd('main.cjs'), /\.\.\.unrealSetup\.handlers/);
   assert.match(rd('life-unreal-ue.py'), /built = \[build_warm\(\)\] if JOB\.get\('warm'\) else \[\]/);
@@ -156,4 +156,11 @@ test('tìm Unreal 5.9 đã cài xong, bỏ qua 5.8 cài dở; nhận cả thư m
   assert.equal((await unrealFromFolder(path.join(ue59, 'Engine'), deps)).exe, exeOf(ue59));
   assert.equal((await unrealFromFolder(pf, deps)).exe, exeOf(ue59));
   await assert.rejects(unrealFromFolder(ue58, deps), /đang tải dở/);
+  assert.equal((await unrealFromFolder(path.join(ue59, 'Engine', 'Binaries', 'Win64'), deps)).exe, exeOf(ue59), 'chọn thư mục Win64');
+  assert.equal((await unrealFromFolder(exeOf(ue59), deps)).exe, exeOf(ue59), 'chọn thẳng tệp exe');
+  assert.ok(s.log.some(l => /Dùng được: Unreal 5\.9/.test(l)) && s.log.some(l => /Chưa cài xong: .*UE_5\.8/.test(l)) && s.log.some(l => /Registry: Unreal 5\.5/.test(l)), s.log.join('\n'));
+  // chỉ có UnrealEditor.exe (không có -Cmd): vẫn dùng được
+  const ed = path.join(ue59, 'Engine', 'Binaries', 'Win64', 'UnrealEditor.exe');
+  const s2 = await scanUnreal({...deps, exists: p => p === ed, reg: async () => ''});
+  assert.deepEqual(s2.installed.map(i => [i.exe, i.version]), [[ed, '5.9']]);
 });
