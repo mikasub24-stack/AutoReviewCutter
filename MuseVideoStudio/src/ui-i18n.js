@@ -143,6 +143,7 @@ Vị trí dòng cuối của phụ đề, tính từ trên xuống. Kéo lên đ
 Xem trước phụ đề|Subtitle preview
 Đẹp nhất (chậm)|Best (slow)
 Ảnh thật 720p – Cycles (cần card đồ họa rời, nhanh hơn)|Real photo 720p – Cycles (needs a dedicated graphics card, faster)
+Unreal (thử) – cần cài Unreal Engine 5.4+|Unreal (test) – needs Unreal Engine 5.4+ installed
 Ảnh thật 1080p – Cycles (cần card đồ họa rời, chậm nhất)|Real photo 1080p – Cycles (needs a dedicated graphics card, slowest)
 Cân bằng|Balanced
 Chỉ cho truyện chiến tranh (3D nặng). Nhanh: vẽ 720p, 12 khung/giây. Cân bằng: 720p, 15 khung/giây. Đẹp nhất: 1080p, 30 khung/giây (chậm hơn nhiều lần). Video xuất ra luôn là 1080p 30 khung/giây: phần vẽ nhỏ hơn được phóng lên và nội suy thêm khung.|War stories only (heavy 3D). Fast: draws 720p at 12 fps. Balanced: 720p at 15 fps. Best: 1080p at 30 fps (many times slower). The exported video is always 1080p at 30 fps: the smaller render is upscaled and extra frames are interpolated.

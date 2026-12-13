@@ -58,6 +58,7 @@ const {createWindowFrames}=require('./maphist-frames.cjs');
 const {createLifeWriter}=require('./life-write.cjs');
 const {createLifeService}=require('./life-service.cjs');
 const {createBlenderFrames}=require('./life-blender.cjs');
+const {createUnrealFrames}=require('./life-unreal.cjs');
 const {createBlenderRuntime}=require('./life-blender-install.cjs');
 const {createLifeFeature}=require('./life-main.cjs');
 // Tab «Bản đồ lịch sử»: mỗi video một thư mục BanDo/<mã>.
@@ -1590,7 +1591,8 @@ app.whenReady().then(async () => {
   // Blender replaces the video renderer only in this tab. Map and other modes are unchanged.
   const lifeRuntime = createBlenderRuntime({ root:path.join(app.getPath('userData'),'blender-runtime'), configured:()=>settings.lifeBlender });
   const blenderFrames=createBlenderFrames(()=>settings,{resolveBlender:lifeRuntime.executable});
-  lifeService=createLifeService({getSettings:()=>settings,voice:voiceService,ensureAllowed:async()=>{await licenseManager.requireLifetime(LIFE_MESSAGE);await lifeRuntime.executable();},notify,renderFrames:blenderFrames});
+  const unrealFrames=createUnrealFrames(()=>settings,{resolveBlender:lifeRuntime.executable});   // bản thử: chất lượng «Unreal (thử)» vẽ bằng Unreal Engine
+  lifeService=createLifeService({getSettings:()=>settings,voice:voiceService,ensureAllowed:async()=>{await licenseManager.requireLifetime(LIFE_MESSAGE);await lifeRuntime.executable();},notify,renderFrames:opts=>opts.engine==='UNREAL'?unrealFrames(opts):blenderFrames(opts)});
   lifeWriter=createLifeWriter({dom,openMuse,getMuse:index=>browsers.get(index),getSettings:()=>settings,delay,notify,isBusy:()=>accountOperationBusy()||resettingAccounts.size>0,leaseAccount:owner=>leaseMuseAccount(owner),ensureAllowed:()=>licenseManager.requireLifetime(LIFE_MESSAGE)});
   lifeFeature=createLifeFeature({fs,path,getSettings:()=>settings,getVoice:()=>voiceService,notify,save,atomic,freeStoryId,trashSaved,dialog,shell,getMain:()=>main,ui,downloads:()=>app.getPath('downloads'),writer:lifeWriter,service:lifeService,checkBlender:lifeRuntime.prepare,renderStill:blenderFrames,
     guard:async()=>{if(merging||packaging)throw Error(ui('Chờ xử lý đầu ra xong trước khi làm video truyện.','Wait for the output step to finish before making a story video.'));if(mapState.busy||mapWriter?.busy||mapService?.busy)throw Error(ui('Đang làm video bản đồ, chờ xong hoặc bấm Dừng.','A map video is in progress. Wait for it to finish or press Stop.'));await licenseManager.requireLifetime(LIFE_MESSAGE);if(queue.active||starting)throw Error(ui('Hàng đợi đang chạy. Dừng hàng đợi trước khi làm video truyện.','The queue is running. Stop the queue before making a story video.'));},

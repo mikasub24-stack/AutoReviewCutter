@@ -1566,6 +1566,7 @@ def render_all():
             actor=next((o for o in a if o.id==sh.get('focus')),a[0] if a else None)
             if actor:
                 x,y=points[actor.id];height=actor.hd.location.z*actor.sz+actor.o.location.z
+                if hasattr(actor,'eye_w'):height=max(.35,min(height,actor.eye_w.z+.02))   # người thật đang ngồi / quỳ / nằm: ngắm theo tầm mắt thật, không theo tầm mắt khi đứng (người bị đẩy xuống sát mép dưới)
             else:x,y,height=0.,0.,1.5
             za,dist,side=1.02,5.4,0.
             if mode in ('two','wide'):
@@ -1672,6 +1673,10 @@ def render_all():
         if T['engine']=='CYCLES' and T.get('fastHaze'):fast_haze()
         S.render.filepath=str(dst/'#######')
         S.frame_start=start;S.frame_end=end;S.frame_set(start);update(S)
+        if T.get('unrealExport'):   # bản thử Unreal: không vẽ, chỉ xuất cảnh (life-unreal.py) để Unreal vẽ
+            exec(compile((HERE/'life-unreal.py').read_text(encoding='utf-8'),'life-unreal.py','exec'),globals())
+            unreal_export(i,sc,a,cam,start,end,update)
+            continue
         bpy.app.handlers.frame_change_pre.append(update);bpy.app.handlers.render_write.append(wrote)
         try:bpy.ops.render.render(animation=True)
         finally:

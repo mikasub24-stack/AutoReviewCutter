@@ -1,0 +1,97 @@
+// Bản thử «Unreal (thử)»: tìm Unreal, dựng dự án, ba bước Blender xuất → Unreal dựng → Unreal vẽ, ảnh trả về đúng thứ tự.
+// Không cần Unreal thật: thay ba tiến trình bằng tiến trình giả viết đúng các file mà bước thật viết.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const {EventEmitter} = require('node:events');
+const {PassThrough} = require('node:stream');
+const {findUnreal, createUnrealFrames, ensureProject, isWholeJpeg} = require('../src/life-unreal.cjs');
+const Q = require('../src/life-quality.cjs');
+
+const jpeg = n => Buffer.concat([Buffer.from([255, 216]), Buffer.alloc(20, n), Buffer.from([255, 217])]);
+
+test('tìm Unreal: chọn bản 5.x mới nhất có UnrealEditor-Cmd.exe, bỏ bản cũ hơn 5.4', async () => {
+  const base = path.join('C:\\Program Files', 'Epic Games');
+  const exe = v => path.join(base, 'UE_' + v, 'Engine', 'Binaries', 'Win64', 'UnrealEditor-Cmd.exe');
+  const have = new Set([exe('5.3'), exe('5.4'), exe('5.6')]);
+  const got = await findUnreal('', {env: {ProgramFiles: 'C:\\Program Files'}, exists: p => have.has(p), readdir: async d => (d === base ? ['UE_5.3', 'UE_5.4', 'UE_5.6', 'UE_5.10x', 'Launcher'] : [])});
+  assert.equal(got.exe, exe('5.6'));
+  assert.equal(got.version, '5.6');
+  await assert.rejects(findUnreal('', {env: {}, exists: () => false, readdir: async () => ['UE_5.3']}), /Unreal Engine 5\.4/);
+});
+
+test('dự án Unreal: bật Python, Movie Render Queue, Lumen', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ue-proj-'));
+  try {
+    const up = await ensureProject(dir, '5.6');
+    const d = JSON.parse(fs.readFileSync(up, 'utf8'));
+    assert.equal(d.EngineAssociation, '5.6');
+    for (const p of ['PythonScriptPlugin', 'MovieRenderPipeline', 'SequencerScripting', 'EditorScriptingUtilities']) assert.ok(d.Plugins.some(x => x.Name === p && x.Enabled), p);
+    const ini = fs.readFileSync(path.join(dir, 'Config', 'DefaultEngine.ini'), 'utf8');
+    assert.match(ini, /r\.DynamicGlobalIlluminationMethod=1/);
+    assert.match(ini, /DX12/);
+  } finally { fs.rmSync(dir, {recursive: true, force: true}); }
+});
+
+test('chất lượng «Unreal (thử)» có trong danh sách, dịch vụ chọn bộ vẽ Unreal theo engine', () => {
+  assert.equal(Q.PRESETS.unreal.engine, 'UNREAL');
+  const main = fs.readFileSync(path.join(__dirname, '..', 'src', 'main.cjs'), 'utf8');
+  assert.match(main, /opts\.engine==='UNREAL'\?unrealFrames\(opts\):blenderFrames\(opts\)/);
+  const py = fs.readFileSync(path.join(__dirname, '..', 'src', 'life-blender.py'), 'utf8');
+  assert.match(py, /if T\.get\('unrealExport'\):/);
+  assert.ok(isWholeJpeg(jpeg(1)) && !isWholeJpeg(jpeg(1).subarray(0, 10)));
+});
+
+test('ba bước Blender → Unreal dựng → Unreal vẽ: ảnh từng khung trả về đúng thứ tự, bỏ cảnh đã xong', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ue-run-'));
+  const proj = path.join(dir, 'proj');
+  const timeline = {total: 2, W: 1280, H: 720, scenes: [{t0: 0, t1: 1}, {t0: 1, t1: 2}]};
+  const calls = [];
+  const launch = (exe, args, opts) => {
+    const child = new EventEmitter();
+    child.stdout = new PassThrough(); child.stderr = new PassThrough();
+    child.pid = 100 + calls.length; child.exitCode = null; child.signalCode = null; child.kill = () => {};
+    calls.push({exe, args, env: opts.env});
+    const finish = code => setImmediate(() => {child.stdout.end(); child.stderr.end(); child.exitCode = code; child.emit('close', code);});
+    if (exe === 'blender') {
+      const T = JSON.parse(fs.readFileSync(args[args.indexOf('--') + 1], 'utf8'));
+      assert.deepEqual(T.only, [1]);
+      for (const i of T.only) {
+        const s = path.join(T.unrealExport, 's' + String(i).padStart(3, '0'));
+        fs.mkdirSync(s, {recursive: true});
+        fs.writeFileSync(path.join(s, 'shot.json'), '{}');
+      }
+      finish(0);
+    } else if (args.includes('-run=pythonscript')) {
+      const job = JSON.parse(fs.readFileSync(opts.env.MUSE_UE_JOB, 'utf8'));
+      assert.equal(job.scenes.length, 1);
+      fs.writeFileSync(job.result, JSON.stringify({ok: true, manifest: 'C:/m.utxt', scenes: [{name: 'S001', scene: 1, frames: 3, fps: 3, W: 1280, H: 720, map: '/Game/MuseRun/S001/Map'}]}));
+      job.out && (child.out = job.out);
+      calls.out = job.out;
+      finish(0);
+    } else {
+      assert.ok(args.includes('-game') && args.some(a => a.startsWith('-MoviePipelineConfig=')));
+      const out = path.join(calls.out, 'S001');
+      fs.mkdirSync(out, {recursive: true});
+      let k = 0;
+      const tick = () => {
+        k++;
+        fs.writeFileSync(path.join(out, String(k).padStart(7, '0') + '.jpg'), jpeg(k));
+        if (k < 3) setTimeout(tick, 50); else finish(0);
+      };
+      setTimeout(tick, 50);
+    }
+    return child;
+  };
+  try {
+    const got = [];
+    const frames = createUnrealFrames(() => ({lifeUnrealProject: proj}), {resolveBlender: async () => 'blender', resolveUnreal: async () => ({exe: 'ue', version: '5.6'}), launch});
+    await frames({timeline, fps: 3, dir, skip: [0], onFrame: async (b, f) => { got.push([b[3], f]); }});
+    assert.deepEqual(got, [[1, 4], [2, 5], [3, 6]]);
+    assert.equal(calls.length, 3);
+    assert.ok(fs.existsSync(path.join(proj, 'MuseUnreal.uproject')));
+    assert.ok(fs.existsSync(path.join(proj, 'Scripts', 'life-unreal-ue.py')));
+  } finally { fs.rmSync(dir, {recursive: true, force: true}); }
+});

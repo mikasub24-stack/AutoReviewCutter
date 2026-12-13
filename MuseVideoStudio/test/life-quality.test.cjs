@@ -52,7 +52,7 @@ test('tùy chọn lưu «quality» (mặc định cân bằng); dịch vụ và 
   assert.equal(Plan.options({ quality: 'ultra' }).quality, 'balanced');
   const rd = f => fs.readFileSync(path.join(__dirname, '..', 'src', f), 'utf8');
   const svc = rd('life-service.cjs');
-  assert.match(svc, /const Q = timeline\.era && !film \? Quality\.presetOf\(config\.quality\) : Quality\.PRESETS\.best;/);
+  assert.match(svc, /const Q = timeline\.era && \(!film \|\| config\.quality === 'unreal'\) \? Quality\.presetOf\(config\.quality\) : Quality\.PRESETS\.best;/);
   assert.match(svc, /fps: Q\.fps, width: Q\.w, height: Q\.h, samples: Q\.samples/);
   assert.match(svc, /inFps: Q\.fps/);
   assert.match(rd('life-blender.cjs'), /W:w2\|\|width\|\|timeline\.W/);
@@ -96,7 +96,7 @@ test('«Ảnh thật 720p»: vẫn Cycles nhưng vẽ 720p, 15 khung/giây, ít 
   assert.equal(require('../src/life-plan.js').options({ quality: 'photo7200' }).quality, 'balanced');
   const html = rd('index.html');
   assert.match(html, /<option value="photo720">/); assert.match(html, /<option value="photo">/);
-  assert.match(rd('life-ui.js'), /'photo', 'photo720'\]\.includes\(saved\.quality\)/);
+  assert.match(rd('life-ui.js'), /'photo', 'photo720', 'unreal'\]\.includes\(saved\.quality\)/);
   assert.match(rd('ui-i18n.js'), /Ảnh thật 720p – Cycles/);
 });
 

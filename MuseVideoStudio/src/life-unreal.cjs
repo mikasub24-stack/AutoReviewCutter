@@ -1,0 +1,203 @@
+// Bản thử: vẽ truyện chiến tranh bằng Unreal Engine thay cho Blender (chất lượng «Unreal (thử)»).
+// Ba bước, cùng giao diện với createBlenderFrames (onFrame nhận từng ảnh JPG theo đúng thứ tự khung):
+//   1. Blender (như mọi chế độ) dựng cảnh, nhân vật, chuyển động nhưng KHÔNG vẽ: life-unreal.py xuất mỗi cảnh ra env.fbx, <người>.fbx, shot.json.
+//   2. UnrealEditor-Cmd -run=pythonscript chạy life-unreal-ue.py: nhập FBX, dựng level + Level Sequence, ghi hàng đợi Movie Render Queue.
+//   3. UnrealEditor-Cmd -game vẽ hàng đợi đó (Lumen) ra JPG từng khung; Muse đọc ảnh theo thứ tự rồi xoá.
+// Dự án Unreal đặt cố định ở một thư mục (mặc định C:\Users\Public\MuseUnreal) để bộ nhớ đệm shader giữ lại giữa các lần dựng:
+// lần đầu Unreal dịch shader rất lâu, các lần sau nhanh hơn nhiều.
+const fs = require('node:fs/promises');
+const fsSync = require('node:fs');
+const path = require('node:path');
+const os = require('node:os');
+const {spawn} = require('node:child_process');
+const {createInterface} = require('node:readline');
+const {frameRanges, assetsDir} = require('./life-blender.cjs');
+
+const MIN_MINOR = 4;   // cần Unreal 5.4 trở lên (Movie Render Queue, Python, Nanite, Lumen đủ ổn)
+
+function parseVersion(dir) {
+  const m = /UE_(\d+)\.(\d+)/i.exec(path.basename(dir));
+  return m ? [+m[1], +m[2]] : null;
+}
+
+// Tìm UnrealEditor-Cmd.exe: đường dẫn người dùng chọn, biến môi trường MUSE_UNREAL, hoặc bản mới nhất trong thư mục cài của Epic Games.
+async function findUnreal(configured, {env = process.env, exists = p => fsSync.existsSync(p), readdir = d => fs.readdir(d)} = {}) {
+  const error = 'Không tìm thấy Unreal Engine 5.4 trở lên. Cài Unreal Engine 5 qua Epic Games Launcher (mục Unreal Engine > Library), rồi dựng lại.';
+  const cmdOf = root => path.join(root, 'Engine', 'Binaries', 'Win64', 'UnrealEditor-Cmd.exe');
+  if (configured) {
+    if (!path.isAbsolute(configured) || !exists(configured)) throw Error(error);
+    return {exe: configured, version: '5.' + MIN_MINOR};
+  }
+  if (env.MUSE_UNREAL && exists(env.MUSE_UNREAL)) return {exe: env.MUSE_UNREAL, version: '5.' + MIN_MINOR};
+  const roots = [env.ProgramFiles, env['ProgramFiles(x86)'], 'C:\\Program Files'].filter(Boolean).map(r => path.join(r, 'Epic Games'));
+  const found = [];
+  for (const base of [...new Set(roots)]) {
+    for (const d of await readdir(base).catch(() => [])) {
+      const v = parseVersion(d);
+      if (v && (v[0] > 5 || (v[0] === 5 && v[1] >= MIN_MINOR)) && exists(cmdOf(path.join(base, d)))) found.push({exe: cmdOf(path.join(base, d)), v});
+    }
+  }
+  found.sort((a, b) => b.v[0] - a.v[0] || b.v[1] - a.v[1]);
+  if (!found.length) throw Error(error);
+  return {exe: found[0].exe, version: found[0].v.join('.')};
+}
+
+function projectRoot(configured, env = process.env) {
+  if (configured) return configured;
+  return path.join(env.PUBLIC || 'C:\\Users\\Public', 'MuseUnreal');   // không có dấu cách: Unreal đọc tham số dòng lệnh an toàn
+}
+
+// Dự án Unreal tối thiểu: bật Python, Movie Render Queue, Lumen + Nanite, DirectX 12.
+async function ensureProject(root, version) {
+  await fs.mkdir(path.join(root, 'Config'), {recursive: true});
+  await fs.mkdir(path.join(root, 'Content'), {recursive: true});
+  const uproject = path.join(root, 'MuseUnreal.uproject');
+  const desc = {
+    FileVersion: 3, EngineAssociation: version, Category: '', Description: 'Muse Video Studio - Unreal (thử)',
+    Plugins: ['PythonScriptPlugin', 'EditorScriptingUtilities', 'SequencerScripting', 'MovieRenderPipeline'].map(Name => ({Name, Enabled: true})),
+  };
+  await fs.writeFile(uproject, JSON.stringify(desc, null, 2));
+  await fs.writeFile(path.join(root, 'Config', 'DefaultEngine.ini'), [
+    '[/Script/Engine.RendererSettings]',
+    'r.DynamicGlobalIlluminationMethod=1',
+    'r.ReflectionMethod=1',
+    'r.Shadow.Virtual.Enable=1',
+    'r.GenerateMeshDistanceFields=True',
+    'r.Lumen.HardwareRayTracing=False',
+    'r.AllowStaticLighting=False',
+    'r.SkinCache.CompileShaders=True',
+    'r.DefaultFeature.AutoExposure.ExtendDefaultLuminanceRange=True',
+    'r.VolumetricFog=True',
+    '',
+    '[/Script/WindowsTargetPlatform.WindowsTargetSettings]',
+    'DefaultGraphicsRHI=DefaultGraphicsRHI_DX12',
+    '',
+    '[/Script/PythonScriptPlugin.PythonScriptPluginSettings]',
+    'bDeveloperMode=False',
+    '',
+  ].join('\r\n'));
+  return uproject;
+}
+
+// Chạy một tiến trình, đẩy từng dòng log ra note(), dừng nếu quá lâu không có dòng nào.
+function run(launch, exe, args, {env, signal, onLine, idleMinutes, children, onPids}) {
+  return new Promise((resolve, reject) => {
+    const child = launch(exe, args, {stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, signal, killSignal: 'SIGKILL', env});
+    children.add(child);
+    onPids?.();
+    let tail = '', timer, spawnError = null;
+    const note = line => {tail = (tail + line + '\n').slice(-6000); onLine?.(line);};
+    const arm = () => {clearTimeout(timer); timer = setTimeout(() => child.kill('SIGKILL'), idleMinutes * 60 * 1000); timer.unref?.();};
+    arm();
+    child.once('error', e => {spawnError = e;});
+    for (const s of [child.stdout, child.stderr]) createInterface({input: s}).on('line', l => {arm(); note(l);});
+    child.once('close', code => {
+      clearTimeout(timer);
+      children.delete(child);
+      onPids?.();
+      if (spawnError) reject(spawnError); else resolve({code, tail});
+    });
+  });
+}
+
+function isWholeJpeg(b) {
+  return b.length > 4 && b[0] === 255 && b[1] === 216 && b[b.length - 2] === 255 && b[b.length - 1] === 217;
+}
+
+function createUnrealFrames(getSettings, {resolveBlender, resolveUnreal = () => findUnreal(getSettings().lifeUnreal), launch = spawn} = {}) {
+  return async ({timeline, fps, signal, onFrame, onInfo, dir, width, height, cacheDir, skip = []}) => {
+    const blender = await resolveBlender();
+    const ue = await resolveUnreal();
+    if (signal?.aborted) throw signal.reason;
+    const fatal = () => Object.assign(Error('Đã dừng.'), {name: 'AbortError'});
+    const ctl = new AbortController();
+    const onAbort = () => ctl.abort();
+    signal?.addEventListener('abort', onAbort, {once: true});
+    const children = new Set();
+    const onPids = () => onInfo?.({pids: [...children].map(c => c.pid).filter(Boolean)});
+    const m = await fs.mkdtemp(path.join(dir, 'unreal-'));
+    const root = projectRoot(getSettings().lifeUnrealProject);
+    const runId = 'R' + Date.now().toString(36);
+    const framesDir = path.join(root, 'Saved', 'MuseFrames', runId);
+    try {
+      const uproject = await ensureProject(root, ue.version);
+      // các lần dựng trước: xoá level/cảnh cũ (để dự án không phình to) và ảnh còn sót
+      await fs.rm(path.join(root, 'Content', 'MuseRun'), {recursive: true, force: true});
+      await fs.rm(path.join(root, 'Saved', 'MuseFrames'), {recursive: true, force: true});
+      await fs.mkdir(framesDir, {recursive: true});
+      onInfo?.({workers: 1, engine: 'Unreal'});
+
+      // 1. Blender: xuất cảnh
+      const skipSet = new Set(skip || []);
+      const ranges = frameRanges(timeline, fps).filter(r => !skipSet.has(r.i));
+      const exportDir = path.join(m, 'scenes');
+      const T = {...timeline, W: width || timeline.W, H: height || timeline.H, fps, engine: 'BLENDER_EEVEE_NEXT', unrealExport: exportDir, only: ranges.map(r => r.i), assets: assetsDir(), ...(cacheDir ? {crowdCache: cacheDir} : {})};
+      for (const f of ['life-blender.py', 'life-env.py', 'life-human.py', 'life-gear.py', 'life-world.py', 'life-vehicles.py', 'life-battle.py', 'life-vehicles-hd.py', 'life-unreal.py']) {
+        await fs.writeFile(path.join(m, f), await fs.readFile(path.join(__dirname, f)));   // Blender không đọc được file trong ASAR
+      }
+      const spec = path.join(m, 'scene.json');
+      await fs.writeFile(spec, JSON.stringify(T));
+      await fs.mkdir(path.join(m, 'unused'), {recursive: true});
+      const b = await run(launch, blender, ['--background', '--factory-startup', '--disable-autoexec', '--python-exit-code', '1', '--python', path.join(m, 'life-blender.py'), '--', spec, path.join(m, 'unused')],
+        {signal: ctl.signal, idleMinutes: 20, children, onPids});
+      if (signal?.aborted) throw fatal();
+      const scenes = ranges.map(r => path.join(exportDir, 's' + String(r.i).padStart(3, '0')));
+      for (const s of scenes) if (!fsSync.existsSync(path.join(s, 'shot.json'))) throw Error('Blender chưa xuất xong cảnh cho Unreal: ' + b.tail.trim().split('\n').slice(-7).join('\n'));
+
+      // 2. Unreal: dựng level, Level Sequence, hàng đợi vẽ
+      const script = path.join(root, 'Scripts', 'life-unreal-ue.py');
+      await fs.mkdir(path.dirname(script), {recursive: true});
+      await fs.writeFile(script, await fs.readFile(path.join(__dirname, 'life-unreal-ue.py')));
+      const job = path.join(m, 'ue-job.json'), result = path.join(m, 'ue-build.json');
+      await fs.writeFile(job, JSON.stringify({scenes, out: framesDir, result, root: '/Game/MuseRun'}));
+      const env = {...process.env, MUSE_UE_JOB: job};
+      const common = ['-unattended', '-nop4', '-nosplash', '-stdout', '-FullStdOutLogOutput'];
+      const built = await run(launch, ue.exe, [uproject, '-run=pythonscript', '-script=' + script, ...common],
+        {env, signal: ctl.signal, idleMinutes: 30, children, onPids});
+      if (signal?.aborted) throw fatal();
+      let info = null;
+      try {info = JSON.parse(await fs.readFile(result, 'utf8'));} catch {}
+      if (!info?.ok) throw Error('Unreal chưa dựng được cảnh: ' + (info?.error || built.tail.trim().split('\n').filter(l => /MUSE_UE|Error/i.test(l)).slice(-8).join('\n') || 'mã thoát ' + built.code));
+
+      // 3. Unreal: vẽ. Ảnh của từng cảnh nằm trong framesDir/S000...; đọc theo thứ tự khung khi ảnh đã ghi xong.
+      const W = String(info.scenes[0]?.W || width || 1280), H = String(info.scenes[0]?.H || height || 720);
+      let done = false, failure = null;
+      const render = run(launch, ue.exe, [uproject, info.scenes[0].map, '-game', '-MoviePipelineConfig=' + info.manifest, '-windowed', '-resx=' + W, '-resy=' + H, '-RenderOffscreen', '-NoLoadingScreen', '-NoScreenMessages', ...common],
+        {signal: ctl.signal, idleMinutes: 45, children, onPids}).then(r => {done = true; return r;}, e => {done = true; failure = e; return null;});
+      let delivered = 0;
+      const want = ranges.reduce((n, r) => n + r.end - r.start + 1, 0);
+      for (let k = 0; k < ranges.length; k++) {
+        const r = ranges[k], sc = info.scenes[k], n = r.end - r.start + 1;
+        if (!sc || sc.frames !== n) throw Error(`Unreal dựng sai số khung ở cảnh ${r.i + 1}.`);
+        for (let f = 1; f <= n; f++) {
+          const file = path.join(framesDir, sc.name, String(f).padStart(7, '0') + '.jpg');
+          for (let tries = 0; ; tries++) {
+            if (signal?.aborted) throw fatal();
+            let bytes = null;
+            try {bytes = await fs.readFile(file);} catch {}
+            if (bytes && isWholeJpeg(bytes)) {
+              await fs.unlink(file).catch(() => {});
+              if ((await onFrame(bytes, r.start + f - 1))?.stop) throw fatal();
+              delivered++;
+              break;
+            }
+            if (done) {
+              const out = await render;
+              throw Error('Unreal chưa vẽ xong: ' + (failure?.message || out?.tail.trim().split('\n').filter(l => /MovieRenderPipeline|LogMovie|Error|Fatal/i.test(l)).slice(-8).join('\n') || `${delivered}/${want} khung.`));
+            }
+            await new Promise(res => setTimeout(res, 400));
+          }
+        }
+      }
+      await render;
+      if (delivered !== want) throw Error(`Unreal chưa vẽ xong: ${delivered}/${want} khung.`);
+    } finally {
+      signal?.removeEventListener('abort', onAbort);
+      for (const child of children) if (child.exitCode === null && child.signalCode === null) await new Promise(res => {child.once('close', res); child.kill('SIGKILL');});
+      await fs.rm(m, {recursive: true, force: true});
+      await fs.rm(framesDir, {recursive: true, force: true}).catch(() => {});
+    }
+  };
+}
+
+module.exports = {findUnreal, createUnrealFrames, projectRoot, ensureProject, isWholeJpeg};

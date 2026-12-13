@@ -9,7 +9,9 @@ const PRESETS = {
   photo: { id: 'photo', label: 'Ảnh thật (Cycles)', w: 1920, h: 1080, fps: 24, samples: 48, engine: 'CYCLES' },
   // Ảnh thật 720p: vẫn là Cycles (dò đường ánh sáng) nhưng vẽ 720p, 15 khung/giây, 12 mẫu (khử nhiễu bù lại, đo trên cảnh mưa: nhìn như 24 mẫu, nhanh gấp ~1,9 lần)
   // và sương nhanh (fastHaze: sương hấp thụ + tự phát sáng thay cho sương tán xạ, bớt ~1/3 thời gian vẽ), rồi ffmpeg phóng về 1080p và nội suy lên 30 khung/giây (giống «Cân bằng»): ít điểm ảnh × ít khung × ít mẫu hơn «Ảnh thật» nhiều lần.
-  photo720: { id: 'photo720', label: 'Ảnh thật 720p (Cycles)', w: 1280, h: 720, fps: 15, samples: 12, engine: 'CYCLES', fastHaze: true }
+  photo720: { id: 'photo720', label: 'Ảnh thật 720p (Cycles)', w: 1280, h: 720, fps: 15, samples: 12, engine: 'CYCLES', fastHaze: true },
+  // Bản thử: Blender dựng cảnh và chuyển động như mọi chế độ nhưng không vẽ; Unreal Engine 5 (Lumen) nhập cảnh và vẽ (life-unreal.cjs). Cần cài Unreal Engine 5.4+.
+  unreal: { id: 'unreal', label: 'Unreal (thử)', w: 1280, h: 720, fps: 15, engine: 'UNREAL' }
 };
 const DEFAULT_ID = 'balanced';
 const presetOf = id => PRESETS[id] || PRESETS[DEFAULT_ID];

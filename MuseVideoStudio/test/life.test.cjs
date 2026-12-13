@@ -543,7 +543,7 @@ test('nối vào main.cjs: Blender dựng video và ảnh xem thử riêng cho t
   const main = read('main.cjs'), preload = read('preload.cjs'), html = read('index.html'), renderer = read('renderer.js');
   assert.match(main, /createLifeService\(\{[^}]*ensureAllowed:async\(\)=>\{await licenseManager\.requireLifetime\(LIFE_MESSAGE\);await lifeRuntime\.executable/);
   assert.match(main, /createLifeWriter\(\{[^}]*ensureAllowed:\(\)=>licenseManager\.requireLifetime\(LIFE_MESSAGE\)/);
-  assert.match(main, /renderFrames:blenderFrames/);
+  assert.match(main, /renderFrames:opts=>opts\.engine==='UNREAL'\?unrealFrames\(opts\):blenderFrames\(opts\)/);
   assert.match(main, /renderStill:blenderFrames/);
   assert.doesNotMatch(main, /channel:'life:frame'/);
   assert.match(main, /mapService=createMapService/);
