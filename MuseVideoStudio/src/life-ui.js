@@ -497,6 +497,8 @@
     $('lifeUnrealLogBox').hidden = !(info && info.log && info.log.length);
     $('lifeUnrealLog').textContent = info && info.log ? info.log.join('\n') : '';
     if (info && !use && info.log && !unrealLogShown) { unrealLogShown = true; $('lifeUnrealLogBox').open = true; }   // không thấy Unreal: mở sẵn một lần để chụp màn hình
+    const b = info && info.build;
+    $('lifeUnrealBuild').textContent = b && b.sha ? ` · bản thử ${b.sha}${b.at ? ', build ' + new Date(b.at).toLocaleString('vi-VN', {hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit'}) : ''}` : '';
     const drives = (info && info.drives) || [], need = (info && info.need) || 100;
     $('lifeUnrealDrives').textContent = drives.length ? 'Dung lượng trống: ' + drives.map(d => `${d.drive.replace(/\\$/, '')} ${d.freeGb} GB${d.freeGb >= need ? ' (đủ)' : ''}`).join(' · ') + `. Cần khoảng ${need} GB cho Unreal và bộ nhớ đệm.` : '';
     $('lifeUnrealSteps').hidden = Boolean(use);

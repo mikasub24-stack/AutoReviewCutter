@@ -31,6 +31,7 @@ function createUnrealSetup({getSettings, save, notify, shell, dialog, getMain, d
     return {
       found: found.map(f => ({version: f.version, root: f.root})), pending, log, use, drives, need: U.NEED_GB,
       launcher: Boolean(launcherPath(deps.env, deps.exists)), project: U.projectRoot(s.lifeUnrealProject),
+      build: (() => { try { return require('./build-info.json'); } catch { return null; } })(),
       prepared: s.lifeUnrealWarm && use && s.lifeUnrealWarm.version === use.version ? s.lifeUnrealWarm : null,
     };
   };

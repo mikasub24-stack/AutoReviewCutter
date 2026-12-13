@@ -236,6 +236,20 @@ function explainUe(result, {exe, args, logFile} = {}) {
   return parts.join('\n');
 }
 
+const FRAME_EXT = ['.jpg', '.jpeg'];
+
+// Ảnh Unreal ghi ra ở đâu (để báo lỗi khi không thấy khung ở chỗ Muse chờ): tìm sâu 3 cấp.
+async function findImages(dir, depth = 3) {
+  const out = [];
+  for (const e of await fs.readdir(dir, {withFileTypes: true}).catch(() => [])) {
+    const p = path.join(dir, e.name);
+    if (e.isDirectory() && depth > 0) out.push(...await findImages(p, depth - 1));
+    else if (/\.(jpe?g|png|exr|bmp)$/i.test(e.name)) out.push(p);
+    if (out.length >= 6) break;
+  }
+  return out;
+}
+
 function isWholeJpeg(b) {
   return b.length > 4 && b[0] === 255 && b[1] === 216 && b[b.length - 2] === 255 && b[b.length - 1] === 217;
 }
@@ -306,11 +320,11 @@ function createUnrealFrames(getSettings, {resolveBlender, resolveUnreal = () => 
         const r = ranges[k], sc = info.scenes[k], n = r.end - r.start + 1;
         if (!sc || sc.frames !== n) throw Error(`Unreal dựng sai số khung ở cảnh ${r.i + 1}.`);
         for (let f = 1; f <= n; f++) {
-          const file = path.join(framesDir, sc.name, String(f).padStart(7, '0') + '.jpg');
+          const stem = path.join(framesDir, sc.name, String(f).padStart(7, '0'));
           for (let tries = 0; ; tries++) {
             if (signal?.aborted) throw fatal();
-            let bytes = null;
-            try {bytes = await fs.readFile(file);} catch {}
+            let bytes = null, file = '';
+            for (const ext of FRAME_EXT) { try {bytes = await fs.readFile(stem + ext); file = stem + ext; break;} catch {} }   // Movie Render Queue ghi đuôi .jpeg
             if (bytes && isWholeJpeg(bytes)) {
               await fs.unlink(file).catch(() => {});
               if ((await onFrame(bytes, r.start + f - 1))?.stop) throw fatal();
@@ -383,10 +397,13 @@ async function prepareUnreal({ue, root, launch = spawn, signal, onLine, onStage 
       renderLog = path.join(work, `buoc2-ve-canh-${name}.log`);
       r = await run(launch, ue.exe, renderArgs, {signal, onLine, idleMinutes: 60, children, logFile: renderLog});
       if (signal?.aborted) throw Object.assign(Error('Đã dừng.'), {name: 'AbortError'});
-      files = (await fs.readdir(dir).catch(() => [])).filter(f => f.endsWith('.jpg'));
+      files = (await fs.readdir(dir).catch(() => [])).filter(f => /\.jpe?g$/i.test(f));
       if (files.length) break;
     }
-    if (files.length < sc.frames) throw Error(`Unreal chưa vẽ được cảnh mẫu (${files.length}/${sc.frames} khung):\n` + explainUe(r, {exe: ue.exe, args: renderArgs, logFile: renderLog}));
+    if (files.length < sc.frames) {
+      const elsewhere = [...await findImages(path.join(work, 'frames')), ...await findImages(path.join(root, 'Saved', 'MovieRenders'))].slice(0, 6);
+      throw Error(`Unreal chưa vẽ được cảnh mẫu (${files.length}/${sc.frames} khung trong ${dir}):\n` + (elsewhere.length ? 'Ảnh Unreal đã ghi ra: ' + elsewhere.join(', ') + '\n' : 'Không thấy ảnh nào Unreal ghi ra.\n') + explainUe(r, {exe: ue.exe, args: renderArgs, logFile: renderLog}));
+    }
     return {ok: true, frames: files.length, manifestForm: form};
   } finally {
     for (const child of children) if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');

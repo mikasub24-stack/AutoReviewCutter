@@ -190,3 +190,10 @@ test('Unreal thoát sớm: báo dòng lỗi thật (bỏ dòng tắt Python), m�
   assert.doesNotMatch(msg, /unloading/);
   assert.match(msg, /Mã thoát của Unreal: 1/); assert.match(msg, /Lệnh: C:\\UE\\UnrealEditor-Cmd\.exe/); assert.match(msg, /Log đầy đủ: C:\\P\\Saved\\x\.log/);
 });
+
+test('Movie Render Queue ghi ảnh đuôi .jpeg: Muse nhận cả .jpg và .jpeg; app hiện số bản build', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'life-unreal.cjs'), 'utf8');
+  assert.match(src, /const FRAME_EXT = \['\.jpg', '\.jpeg'\]/);
+  assert.match(src, /\/\\\.jpe\?g\$\/i\.test\(f\)/);
+  assert.match(fs.readFileSync(path.join(__dirname, '..', 'src', 'index.html'), 'utf8'), /id="lifeUnrealBuild"/);
+});

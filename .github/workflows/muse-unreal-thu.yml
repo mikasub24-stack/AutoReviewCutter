@@ -50,6 +50,12 @@ jobs:
           set "CHROMIUM_PATH=C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
           if not exist "%CHROMIUM_PATH%" set "CHROMIUM_PATH=C:\Program Files\Microsoft\Edge\Application\msedge.exe"
           node test/life-subtitle-smoke.cjs
+      - name: Stamp build (shown in the Unreal box)
+        shell: pwsh
+        run: |
+          $at = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+          Set-Content -Path src/build-info.json -Value ('{"sha":"' + $env:GITHUB_SHA.Substring(0,7) + '","at":"' + $at + '"}') -Encoding utf8NoBOM
+          Get-Content src/build-info.json
       - name: Build Windows setup
         shell: pwsh
         run: |
