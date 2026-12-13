@@ -33,7 +33,7 @@
     const raw = $('lifeMusicVol').value, volume = Number(raw);
     return raw !== '' && Number.isFinite(volume) ? Math.min(0.6, Math.max(0, volume)) : 0.18;
   };
-  const quality = () => $('lifeQuality').value || 'balanced';
+  const quality = () => $('lifeQuality').value || 'photo720';
   const subtitle = () => window.lifeSubtitle.normalize({ font: $('lifeSubFont').value, size: $('lifeSubSize').value, pos: $('lifeSubPos').value });
   const workers = () => Math.min(16, Math.max(0, Math.round(Number($('lifeWorkers').value) || 0)));
   const config = () => Plan.options({ topic: $('lifeTopic').value, category, era: $('lifeEra').value, warKind: $('lifeWarKind').value, mode: $('lifeMode').value, minutes: $('lifeMinutes').value, narrator: $('lifeNarrator').value });
@@ -51,7 +51,7 @@
     // Truyện 3D: không đoán số phút (công thức cũ "32–64 phút" cho 20 phút là sai); ghi số khung Blender phải vẽ theo «Chất lượng vẽ».
     // Khớp life-quality.cjs: chỉ truyện chiến tranh vẽ ít khung hơn rồi nội suy; truyện khác vẽ đủ 30 khung/giây.
     const Q = { fast: { label: 'Nhanh', fps: 12, res: '720p' }, balanced: { label: 'Cân bằng', fps: 15, res: '720p' }, best: { label: 'Đẹp nhất', fps: 30, res: '1080p' }, photo: { label: 'Ảnh thật (Cycles)', fps: 24, res: '1080p' }, photo720: { label: 'Ảnh thật 720p (Cycles)', fps: 15, res: '720p' }, unreal: { label: 'Unreal (thử)', fps: 15, res: '720p' } };
-    const q = category === 'war' ? (Q[quality()] || Q.balanced) : Q.best, frames = Math.ceil(c.minutes * 60 * q.fps);
+    const q = category === 'war' ? (Q[quality()] || Q.photo720) : Q.best, frames = Math.ceil(c.minutes * 60 * q.fps);
     $('lifeCount').textContent = `Video khoảng ${c.minutes} phút = khoảng ${n} cảnh (mỗi cảnh ~${Plan.SCENE_SECONDS} giây lời đọc). Blender phải vẽ khoảng ${frames.toLocaleString('vi-VN')} khung (${q.res}, ${q.fps} khung/giây${q.fps < 30 ? ', rồi nội suy lên 30' : ''}). Thời gian dựng tùy máy: app đo tốc độ sau vài chục khung đầu rồi mới báo giờ còn lại.`;
   }
   function renderGroups() {
@@ -541,7 +541,7 @@
   $('lifeEngine').value = saved.engine === 'edge' || (saved.engine !== 'chatterbox' && saved.voice && !isCb(saved.voice)) ? 'edge' : 'chatterbox';
   $('lifeMusicVol').value = String(saved.musicVolume == null ? 0.18 : saved.musicVolume);
   $('lifeWorkers').value = String(saved.workers || 0);
-  $('lifeQuality').value = ['fast', 'balanced', 'best', 'photo', 'photo720', 'unreal'].includes(saved.quality) ? saved.quality : 'balanced';
+  $('lifeQuality').value = ['photo720', 'unreal'].includes(saved.quality) ? saved.quality : 'photo720';   // bản thử: chỉ còn 2 mức (Blender Ảnh thật 720p, Unreal); mức cũ đã lưu chuyển sang Ảnh thật 720p
   if (quality() === 'unreal') checkUnreal();
   $('lifeAuto').checked = saved.auto !== false;
   // Phụ đề: font, cỡ, vị trí + khung xem trước (font nạp từ byte do tiến trình chính gửi sang, vì CSP không cho nạp tệp font)

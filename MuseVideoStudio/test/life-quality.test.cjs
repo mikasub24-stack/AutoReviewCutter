@@ -95,8 +95,8 @@ test('«Ảnh thật 720p»: vẫn Cycles nhưng vẽ 720p, 15 khung/giây, ít 
   assert.equal(require('../src/life-plan.js').options({ quality: 'photo720' }).quality, 'photo720');
   assert.equal(require('../src/life-plan.js').options({ quality: 'photo7200' }).quality, 'balanced');
   const html = rd('index.html');
-  assert.match(html, /<option value="photo720">/); assert.match(html, /<option value="photo">/);
-  assert.match(rd('life-ui.js'), /'photo', 'photo720', 'unreal'\]\.includes\(saved\.quality\)/);
+  assert.match(html, /<option value="photo720"/); assert.match(html, /<option value="unreal">/);
+  assert.match(rd('life-ui.js'), /\['photo720', 'unreal'\]\.includes\(saved\.quality\)/);
   assert.match(rd('ui-i18n.js'), /Ảnh thật 720p – Cycles/);
 });
 
@@ -105,7 +105,8 @@ test('mọi mức chất lượng trong ô chọn đều có bản ghi cho ướ
   const html = rd('index.html'), ui = rd('life-ui.js');
   const sel = html.match(/<select id="lifeQuality">([\s\S]*?)<\/select>/)[1];
   const ids = [...sel.matchAll(/<option value="([^"]+)"/g)].map(m => m[1]);
-  assert.deepEqual(ids.sort(), Object.keys(Q.PRESETS).sort(), 'ô chọn và danh sách mức chất lượng phải trùng nhau');
+  assert.deepEqual(ids.sort(), ['photo720', 'unreal'], 'bản thử: ô chọn chỉ còn 2 mức');
+  for (const id of ids) assert.ok(Q.PRESETS[id], 'mức trong ô chọn phải có trong life-quality.cjs: ' + id);
   for (const id of ids) {
     const m = ui.match(new RegExp(id + ": \\{ label: '[^']*', fps: (\\d+), res: '(\\d+)p' \\}"));
     assert.ok(m, 'life-ui.js thiếu ước tính cho ' + id);
