@@ -146,6 +146,7 @@ Xem trước phụ đề|Subtitle preview
 Unreal (thử) – cần cài Unreal Engine 5|Unreal (test) – needs Unreal Engine 5 installed
 Mở Epic Games Launcher|Open Epic Games Launcher
 Chọn thư mục Unreal…|Choose Unreal folder…
+Unreal luôn vẽ 1 luồng: một tiến trình Unreal đã dùng hết card đồ họa, chạy song song sẽ tranh bộ nhớ card và chậm hơn.|Unreal always renders with 1 worker: one Unreal process already uses the whole graphics card, running more in parallel would fight over video memory and be slower.
 Sao chép log|Copy log
 Mở thư mục log|Open log folder
 Chuẩn bị Unreal (dịch shader lần đầu)|Prepare Unreal (first shader compile)

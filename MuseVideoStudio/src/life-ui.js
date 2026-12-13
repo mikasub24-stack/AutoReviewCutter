@@ -482,6 +482,7 @@
   function renderUnreal(s) {
     const box = $('lifeUnrealBox'), on = quality() === 'unreal';
     box.hidden = !on;
+    $('lifeWorkers').disabled = on; $('lifeWorkersNote').hidden = !on;   // Unreal luôn chạy 1 tiến trình (createUnrealFrames), số luồng không có tác dụng
     if (!on) { clearInterval(unrealTimer); unrealTimer = 0; return; }
     const st = ((s && s.life) || {}).unreal || {}, info = unrealInfo;
     const use = info && info.use;

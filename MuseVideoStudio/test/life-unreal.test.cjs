@@ -213,3 +213,10 @@ test('lỗi Unreal: nút sao chép lỗi kèm toàn bộ log và mở thư mục
   assert.match(rd('life-unreal-setup.cjs'), /Log đầy đủ: \(\.\+\?\)/);
   assert.match(rd('main.cjs'), /createUnrealSetup\(\{[^}]*clipboard/);
 });
+
+test('Unreal: ô Số luồng vẽ khoá và ghi rõ 1 luồng', () => {
+  const ui = require('fs').readFileSync(require('path').join(__dirname, '..', 'src', 'life-ui.js'), 'utf8');
+  const html = require('fs').readFileSync(require('path').join(__dirname, '..', 'src', 'index.html'), 'utf8');
+  assert.match(ui, /\$\('lifeWorkers'\)\.disabled = on/);
+  assert.match(html, /id="lifeWorkersNote"[^>]*hidden>Unreal luôn vẽ 1 luồng/);
+});
