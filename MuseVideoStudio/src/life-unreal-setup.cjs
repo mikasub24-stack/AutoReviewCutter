@@ -55,26 +55,36 @@ function createUnrealSetup({getSettings, save, notify, shell, dialog, getMain, d
       const controller = new AbortController();
       job = controller;
       const t0 = Date.now();
-      let detail = '';
-      const tick = () => set({progress: `Đang chuẩn bị Unreal ${ue.version} lần đầu (dịch shader) · ${Math.floor((Date.now() - t0) / 60000)} phút${detail ? ' · ' + detail : ''}`});
-      const timer = setInterval(tick, 15000); timer.unref?.();
+      let stage = 1, p = {};
+      const STAGE = {1: 'Bước 1/2: mở Unreal, dịch shader cơ bản và dựng cảnh mẫu', 2: 'Bước 2/2: vẽ cảnh mẫu để dịch shader Lumen'};
+      const tick = () => {
+        const min = Math.floor((Date.now() - t0) / 60000);
+        // phần trăm: mỗi bước một nửa; trong bước tính theo số shader đã dịch (so với lúc nhiều nhất), bước 2 thêm số khung đã vẽ
+        let within = p.most ? Math.max(0, Math.min(1, 1 - p.left / p.most)) : null;
+        if (stage === 2 && p.frames) within = Math.max(within || 0, p.frame / p.frames);
+        const pct = within === null ? null : Math.round(((stage - 1) + within) * 50);
+        const parts = [`Đang chuẩn bị Unreal ${ue.version} · ${STAGE[stage]}`, `đã chạy ${min} phút`];
+        if (p.left !== undefined) parts.push(`còn ${p.left.toLocaleString('vi-VN')} shader`);
+        if (stage === 2 && p.frames) parts.push(`khung mẫu ${p.frame}/${p.frames}`);
+        set({progress: parts.join(' · '), pct, stage, last: p.last || (p.started ? 'Unreal đã khởi động' : 'Đang mở Unreal…'), elapsed: min});
+      };
+      const timer = setInterval(tick, 3000); timer.unref?.();
       set({busy: true, error: '', done: ''}); tick();
       try {
-        await U.prepareUnreal({ue, root: U.projectRoot(getSettings().lifeUnrealProject), signal: controller.signal, launch: deps.launch,
-          onLine: line => {
-            const m = /(\d[\d,.]*)\s+(?:shaders?|jobs?)\s+(?:left|remaining)/i.exec(line) || /Remaining[^\d]*(\d[\d,.]*)/i.exec(line);
-            if (m) detail = `còn ${m[1]} shader`;
-            else if (/MoviePipeline|LogMovieRenderPipeline/.test(line) && /frame/i.test(line)) detail = 'đang vẽ cảnh mẫu';
-          }});
-        getSettings().lifeUnrealWarm = {version: ue.version, at: Date.now()}; await save();
+        const warm = await U.prepareUnreal({ue, root: U.projectRoot(getSettings().lifeUnrealProject), signal: controller.signal, launch: deps.launch,
+          onStage: n => { stage = n; p = {}; tick(); },
+          onLine: line => { U.ueProgress(line, p); }});
+        getSettings().lifeUnrealWarm = {version: ue.version, at: Date.now()};
+        if (warm?.manifestForm) getSettings().lifeUnrealManifest = warm.manifestForm;   // cách truyền hàng đợi vẽ đã chạy được trên máy này
+        await save();
         set({done: `Unreal ${ue.version} đã sẵn sàng (${Math.max(1, Math.round((Date.now() - t0) / 60000))} phút).`});
         return {ok: true};
       } catch (e) {
         if (controller.signal.aborted) { set({error: ''}); return {ok: false, stopped: true}; }
-        set({error: String(e?.message || e).slice(0, 900)});
+        set({error: String(e?.message || e).slice(0, 3000)});
         throw e;
       } finally {
-        clearInterval(timer); job = null; set({busy: false, progress: ''});
+        clearInterval(timer); job = null; set({busy: false, progress: '', pct: null, last: ''});
       }
     },
     lifeUnrealStop: async () => { job?.abort(); return true; },

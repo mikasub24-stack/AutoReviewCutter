@@ -556,3 +556,7 @@ nav #navTasksCount.hasOpen { background: #e8a24a; color: #2b1a05; }
 .voiceRow.active { border-color: #4f8cff; background: #12203a; }
 .voiceRow .voiceName { font-size: 13px; }
 .voiceRow button { padding: 3px 10px; font-size: 12px; }
+
+#lifeUnrealLog{white-space:pre-wrap;user-select:text;max-height:16em;overflow:auto;margin:.4em 0 0}
+#lifeUnrealProgress{width:100%}
+#lifeUnrealState{white-space:pre-wrap;user-select:text}

@@ -200,13 +200,15 @@ async function ensureProject(root, version) {
 }
 
 // Chạy một tiến trình, đẩy từng dòng log ra note(), dừng nếu quá lâu không có dòng nào.
-function run(launch, exe, args, {env, signal, onLine, idleMinutes, children, onPids}) {
+function run(launch, exe, args, {env, signal, onLine, idleMinutes, children, onPids, logFile}) {
   return new Promise((resolve, reject) => {
     const child = launch(exe, args, {stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, signal, killSignal: 'SIGKILL', env});
+    let out = null;
+    if (logFile) { try { fsSync.mkdirSync(path.dirname(logFile), {recursive: true}); out = fsSync.createWriteStream(logFile); out.on('error', () => { out = null; }); out.write('> ' + [exe, ...args].map(a => /\s/.test(a) ? `"${a}"` : a).join(' ') + '\n'); } catch { out = null; } }
     children.add(child);
     onPids?.();
     let tail = '', timer, spawnError = null;
-    const note = line => {tail = (tail + line + '\n').slice(-6000); onLine?.(line);};
+    const note = line => {tail = (tail + line + '\n').slice(-60000); out?.write(line + '\n'); onLine?.(line);};
     const arm = () => {clearTimeout(timer); timer = setTimeout(() => child.kill('SIGKILL'), idleMinutes * 60 * 1000); timer.unref?.();};
     arm();
     child.once('error', e => {spawnError = e;});
@@ -215,9 +217,23 @@ function run(launch, exe, args, {env, signal, onLine, idleMinutes, children, onP
       clearTimeout(timer);
       children.delete(child);
       onPids?.();
+      out?.end(`\n< mã thoát ${code}\n`);
       if (spawnError) reject(spawnError); else resolve({code, tail});
     });
   });
+}
+
+// Lý do Unreal dừng, đọc từ log: các dòng lỗi thật (bỏ các dòng tắt Python/mô-đun lúc thoát), mã thoát, dòng lệnh và chỗ lưu log đầy đủ.
+function explainUe(result, {exe, args, logFile} = {}) {
+  const lines = String(result?.tail || '').split('\n').map(l => l.trim()).filter(Boolean);
+  const noise = /unloading \(interpreter shutdown\)|Python Content Module|LogExit|LogModuleManager|Shutting down and abandoning|LogSlate|LogUObjectArray/i;
+  const key = lines.filter(l => !noise.test(l) && /Error|Fatal|Failed|Could not|Unable|Cannot|MoviePipeline|MovieRender|MUSE_UE|Traceback|Exception|crash/i.test(l));
+  const pick = (key.length ? key : lines.filter(l => !noise.test(l))).slice(-10).map(l => l.replace(/^\[[^\]]*\]\[\s*\d+\]\s*/, ''));
+  const parts = [pick.join('\n') || 'Unreal không ghi dòng log nào.'];
+  if (result && result.code !== undefined) parts.push(`Mã thoát của Unreal: ${result.code}.`);
+  if (exe) parts.push('Lệnh: ' + [exe, ...(args || [])].map(a => /\s/.test(a) ? `"${a}"` : a).join(' '));
+  if (logFile) parts.push('Log đầy đủ: ' + logFile);
+  return parts.join('\n');
 }
 
 function isWholeJpeg(b) {
@@ -273,17 +289,17 @@ function createUnrealFrames(getSettings, {resolveBlender, resolveUnreal = () => 
       const env = {...process.env, MUSE_UE_JOB: job};
       const common = ['-unattended', '-nop4', '-nosplash', '-stdout', '-FullStdOutLogOutput'];
       const built = await run(launch, ue.exe, [uproject, '-run=pythonscript', '-script=' + script, ...common],
-        {env, signal: ctl.signal, idleMinutes: 30, children, onPids});
+        {env, signal: ctl.signal, idleMinutes: 30, children, onPids, logFile: path.join(root, 'Saved', 'MuseLogs', runId + '-buoc1.log')});
       if (signal?.aborted) throw fatal();
       let info = null;
       try {info = JSON.parse(await fs.readFile(result, 'utf8'));} catch {}
-      if (!info?.ok) throw Error('Unreal chưa dựng được cảnh: ' + (info?.error || built.tail.trim().split('\n').filter(l => /MUSE_UE|Error/i.test(l)).slice(-8).join('\n') || 'mã thoát ' + built.code));
+      if (!info?.ok) throw Error('Unreal chưa dựng được cảnh: ' + (info?.error || explainUe(built, {logFile: path.join(root, 'Saved', 'MuseLogs', runId + '-buoc1.log')})));
 
       // 3. Unreal: vẽ. Ảnh của từng cảnh nằm trong framesDir/S000...; đọc theo thứ tự khung khi ảnh đã ghi xong.
       const W = String(info.scenes[0]?.W || width || 1280), H = String(info.scenes[0]?.H || height || 720);
       let done = false, failure = null;
-      const render = run(launch, ue.exe, [uproject, info.scenes[0].map, '-game', '-MoviePipelineConfig=' + info.manifest, '-windowed', '-resx=' + W, '-resy=' + H, '-RenderOffscreen', '-NoLoadingScreen', '-NoScreenMessages', ...common],
-        {signal: ctl.signal, idleMinutes: 45, children, onPids}).then(r => {done = true; return r;}, e => {done = true; failure = e; return null;});
+      const render = run(launch, ue.exe, [uproject, info.scenes[0].map, '-game', '-MoviePipelineConfig=' + (getSettings().lifeUnrealManifest === 'full' && info.manifest_full ? info.manifest_full : info.manifest), '-windowed', '-resx=' + W, '-resy=' + H, '-RenderOffscreen', '-NoLoadingScreen', '-NoScreenMessages', ...common],
+        {signal: ctl.signal, idleMinutes: 45, children, onPids, logFile: path.join(root, 'Saved', 'MuseLogs', runId + '-buoc2.log')}).then(r => {done = true; return r;}, e => {done = true; failure = e; return null;});
       let delivered = 0;
       const want = ranges.reduce((n, r) => n + r.end - r.start + 1, 0);
       for (let k = 0; k < ranges.length; k++) {
@@ -303,7 +319,7 @@ function createUnrealFrames(getSettings, {resolveBlender, resolveUnreal = () => 
             }
             if (done) {
               const out = await render;
-              throw Error('Unreal chưa vẽ xong: ' + (failure?.message || out?.tail.trim().split('\n').filter(l => /MovieRenderPipeline|LogMovie|Error|Fatal/i.test(l)).slice(-8).join('\n') || `${delivered}/${want} khung.`));
+              throw Error(`Unreal chưa vẽ xong (${delivered}/${want} khung): ` + (failure?.message || explainUe(out, {logFile: path.join(root, 'Saved', 'MuseLogs', runId + '-buoc2.log')})));
             }
             await new Promise(res => setTimeout(res, 400));
           }
@@ -322,7 +338,20 @@ function createUnrealFrames(getSettings, {resolveBlender, resolveUnreal = () => 
 
 // Chuẩn bị lần đầu: tạo dự án, dựng một cảnh mẫu (đất, khối, người nộm, trời, nắng, sương) rồi vẽ vài khung,
 // để Unreal dịch sẵn shader của Lumen, trời, sương, bóng đổ và lưu vào bộ nhớ đệm của dự án (lần dựng truyện đầu đỡ chờ).
-async function prepareUnreal({ue, root, launch = spawn, signal, onLine}) {
+// Đọc từng dòng log của Unreal khi chuẩn bị: số shader còn phải dịch, khung cảnh mẫu đã vẽ, và dòng đang làm (bỏ dấu thời gian).
+function ueProgress(line, p = {}) {
+  const text = String(line).replace(/^\[[^\]]*\]\[\s*\d+\]\s*/, '').trim();
+  const num = s => Number(String(s).replace(/[,.]/g, ''));
+  const m = /Shaders? left to compile\s*:?\s*(\d[\d,.]*)/i.exec(text) || /(\d[\d,.]*)\s+shaders?\s+(?:left|remaining)/i.exec(text) || /Waiting for\s+(\d[\d,.]*)\s+shaders?/i.exec(text) || /Compiling\s+(\d[\d,.]*)\s+shaders?/i.exec(text);
+  if (m) { p.left = num(m[1]); p.most = Math.max(p.most || 0, p.left); }
+  const f = /Frame[^\d]{0,12}(\d+)\s*\/\s*(\d+)/i.exec(text);
+  if (f && /MovieRender|MoviePipeline/i.test(text)) { p.frame = +f[1]; p.frames = +f[2]; }
+  if (/Engine is initialized/i.test(text)) p.started = true;
+  if (text && !/^\s*$/.test(text) && !/LogTemp: Display: \s*$/.test(text)) p.last = text.slice(0, 160);
+  return p;
+}
+
+async function prepareUnreal({ue, root, launch = spawn, signal, onLine, onStage = () => {}}) {
   const uproject = await ensureProject(root, ue.version);
   const children = new Set();
   const work = path.join(root, 'Saved', 'MuseWarm');
@@ -336,17 +365,29 @@ async function prepareUnreal({ue, root, launch = spawn, signal, onLine}) {
   await fs.writeFile(job, JSON.stringify({warm: true, scenes: [], out: path.join(work, 'frames'), result, root: '/Game/MuseWarm'}));
   const common = ['-unattended', '-nop4', '-nosplash', '-stdout', '-FullStdOutLogOutput'];
   try {
-    const built = await run(launch, ue.exe, [uproject, '-run=pythonscript', '-script=' + script, ...common], {env: {...process.env, MUSE_UE_JOB: job}, signal, onLine, idleMinutes: 60, children});
+    onStage(1);
+    const buildArgs = [uproject, '-run=pythonscript', '-script=' + script, ...common], buildLog = path.join(work, 'buoc1-dung-canh.log');
+    const built = await run(launch, ue.exe, buildArgs, {env: {...process.env, MUSE_UE_JOB: job}, signal, onLine, idleMinutes: 60, children, logFile: buildLog});
     let info = null;
     try {info = JSON.parse(await fs.readFile(result, 'utf8'));} catch {}
-    if (!info?.ok) throw Error('Unreal chưa dựng được cảnh mẫu: ' + (info?.error || built.tail.trim().split('\n').slice(-6).join('\n')));
+    if (!info?.ok) throw Error('Unreal chưa dựng được cảnh mẫu: ' + (info?.error ? info.error + '\nLog đầy đủ: ' + buildLog : explainUe(built, {exe: ue.exe, args: buildArgs, logFile: buildLog})));
     const sc = info.scenes[0];
-    const r = await run(launch, ue.exe, [uproject, sc.map, '-game', '-MoviePipelineConfig=' + info.manifest, '-windowed', '-resx=' + sc.W, '-resy=' + sc.H, '-RenderOffscreen', '-NoLoadingScreen', '-NoScreenMessages', ...common],
-      {signal, onLine, idleMinutes: 60, children});
+    onStage(2);
+    // Hàng đợi vẽ: thử đúng đường dẫn Unreal trả về trước, không vẽ được khung nào thì thử lại một lần với đường dẫn tuyệt đối.
+    const forms = [['raw', info.manifest], ['full', info.manifest_full]].filter(([, m], k, all) => m && all.findIndex(([, x]) => x === m) === k);
     const dir = path.join(work, 'frames', sc.name);
-    const files = (await fs.readdir(dir).catch(() => [])).filter(f => f.endsWith('.jpg'));
-    if (files.length < sc.frames) throw Error('Unreal chưa vẽ được cảnh mẫu: ' + r.tail.trim().split('\n').filter(l => /MovieRenderPipeline|LogMovie|Error|Fatal/i.test(l)).slice(-6).join('\n'));
-    return {ok: true, frames: files.length};
+    let files = [], r = null, renderArgs = [], renderLog = '', form = forms[0]?.[0] || 'raw';
+    for (const [name, manifest] of forms) {
+      form = name;
+      renderArgs = [uproject, sc.map, '-game', '-MoviePipelineConfig=' + manifest, '-windowed', '-resx=' + sc.W, '-resy=' + sc.H, '-RenderOffscreen', '-NoLoadingScreen', '-NoScreenMessages', ...common];
+      renderLog = path.join(work, `buoc2-ve-canh-${name}.log`);
+      r = await run(launch, ue.exe, renderArgs, {signal, onLine, idleMinutes: 60, children, logFile: renderLog});
+      if (signal?.aborted) throw Object.assign(Error('Đã dừng.'), {name: 'AbortError'});
+      files = (await fs.readdir(dir).catch(() => [])).filter(f => f.endsWith('.jpg'));
+      if (files.length) break;
+    }
+    if (files.length < sc.frames) throw Error(`Unreal chưa vẽ được cảnh mẫu (${files.length}/${sc.frames} khung):\n` + explainUe(r, {exe: ue.exe, args: renderArgs, logFile: renderLog}));
+    return {ok: true, frames: files.length, manifestForm: form};
   } finally {
     for (const child of children) if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
   }
@@ -364,4 +405,4 @@ async function driveSpace({drives = DRIVES, statfs = p => fs.statfs(p)} = {}) {
   return out;
 }
 
-module.exports = {findUnreal, listUnreal, scanUnreal, unrealFromFolder, createUnrealFrames, prepareUnreal, driveSpace, projectRoot, ensureProject, isWholeJpeg, NEED_GB: 100};
+module.exports = {explainUe, ueProgress, findUnreal, listUnreal, scanUnreal, unrealFromFolder, createUnrealFrames, prepareUnreal, driveSpace, projectRoot, ensureProject, isWholeJpeg, NEED_GB: 100};

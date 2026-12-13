@@ -164,3 +164,29 @@ test('tìm Unreal 5.9 đã cài xong, bỏ qua 5.8 cài dở; nhận cả thư m
   const s2 = await scanUnreal({...deps, exists: p => p === ed, reg: async () => ''});
   assert.deepEqual(s2.installed.map(i => [i.exe, i.version]), [[ed, '5.9']]);
 });
+
+test('chuẩn bị Unreal: đọc log ra số shader còn lại, khung mẫu đã vẽ và dòng đang làm', () => {
+  const {ueProgress} = require('../src/life-unreal.cjs');
+  const p = {};
+  ueProgress('[2026.12.13-12.00.01:000][  0]LogInit: Display: Engine is initialized. Leaving FEngineLoop::Init()', p);
+  assert.equal(p.started, true);
+  ueProgress('[2026.12.13-12.00.02:000][  0]LogShaderCompilers: Display: Shaders left to compile 2,400', p);
+  ueProgress('LogShaderCompilers: Display: Waiting for 600 shaders to finish...', p);
+  assert.equal(p.left, 600); assert.equal(p.most, 2400);
+  ueProgress('LogMovieRenderPipeline: Display: [MuseWarm] Frame 3/8 rendered', p);
+  assert.equal(p.frame, 3); assert.equal(p.frames, 8);
+  assert.match(p.last, /^LogMovieRenderPipeline: Display/);
+  const fs2 = require('node:fs'), rd = f => fs2.readFileSync(path.join(__dirname, '..', 'src', f), 'utf8');
+  assert.match(rd('index.html'), /id="lifeUnrealProgress"/); assert.match(rd('index.html'), /id="lifeUnrealLast"/);
+  assert.doesNotMatch(rd('index.html').match(/<div id="lifeUnrealBox"[\s\S]*?<\/div>/)[0], /style="/, 'CSP không cho style nội dòng');
+});
+
+test('Unreal thoát sớm: báo dòng lỗi thật (bỏ dòng tắt Python), mã thoát, lệnh và chỗ lưu log', () => {
+  const {explainUe} = require('../src/life-unreal.cjs');
+  const tail = ['[2026.12.13-12.16.29:000][ 50]LogMovieRenderPipeline: Error: Could not load manifest file',
+    ...Array.from({length: 12}, (_, i) => `[2026.12.13-12.16.30:177][ 58]LogPython: Python Content Module 'M${i}' unloading (interpreter shutdown)`)].join('\n');
+  const msg = explainUe({code: 1, tail}, {exe: 'C:\\UE\\UnrealEditor-Cmd.exe', args: ['C:\\P\\MuseUnreal.uproject', '-game'], logFile: 'C:\\P\\Saved\\x.log'});
+  assert.match(msg, /^LogMovieRenderPipeline: Error: Could not load manifest file/);
+  assert.doesNotMatch(msg, /unloading/);
+  assert.match(msg, /Mã thoát của Unreal: 1/); assert.match(msg, /Lệnh: C:\\UE\\UnrealEditor-Cmd\.exe/); assert.match(msg, /Log đầy đủ: C:\\P\\Saved\\x\.log/);
+});

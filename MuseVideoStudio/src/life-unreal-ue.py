@@ -387,9 +387,11 @@ def make_queue(built):
     path = next((x for x in (res if isinstance(res, (tuple, list)) else [res]) if isinstance(x, str)), None)
     if not path:
         raise RuntimeError('Không ghi được hàng đợi vẽ: %r' % (res,))
-    if not os.path.isabs(path):
-        path = unreal.Paths.convert_relative_path_to_full(path)
-    return path
+    # Truyền nguyên đường dẫn thư viện trả về, giống hệt cách Movie Render Queue tự mở tiến trình vẽ riêng
+    # (đường dẫn này có thể tính từ thư mục Saved của dự án; đổi sang đường dẫn tuyệt đối làm tiến trình vẽ không đọc được hàng đợi).
+    full = unreal.Paths.convert_relative_path_to_full(path)
+    log('MANIFEST', path, '->', full)
+    return path, full
 
 
 def build_warm():
@@ -420,8 +422,8 @@ def main():
     for k, sdir in enumerate(JOB['scenes']):
         built.append(build_scene(sdir, k))
     unreal.EditorAssetLibrary.save_directory(ROOT, only_if_is_dirty=False, recursive=True)
-    manifest = make_queue(built)
-    open(JOB['result'], 'w', encoding='utf-8').write(json.dumps({'ok': True, 'manifest': manifest, 'scenes': built}))
+    manifest, manifest_full = make_queue(built)
+    open(JOB['result'], 'w', encoding='utf-8').write(json.dumps({'ok': True, 'manifest': manifest, 'manifest_full': manifest_full, 'scenes': built}))
     log('XONG', manifest)
 
 

@@ -504,6 +504,11 @@
     $('lifeUnrealPrepare').disabled = !use || Boolean(st.busy);
     $('lifeUnrealPrepare').textContent = info && info.prepared ? 'Chuẩn bị lại Unreal' : 'Chuẩn bị Unreal (dịch shader lần đầu)';
     $('lifeUnrealStop').hidden = !st.busy;
+    const bar = $('lifeUnrealProgress');
+    bar.hidden = !st.busy;
+    if (st.busy && typeof st.pct === 'number') bar.value = st.pct; else bar.removeAttribute('value');   // chưa biết số shader: thanh chạy liên tục
+    $('lifeUnrealLast').hidden = !(st.busy && st.last);
+    $('lifeUnrealLast').textContent = st.busy && st.last ? 'Unreal đang làm: ' + st.last : '';
     const poll = !use || Boolean(st.busy);
     if (poll && !unrealTimer) unrealTimer = setInterval(() => { if (!document.hidden) checkUnreal(); }, 20000);   // cài xong trong Launcher là Muse tự nhận ra
     else if (!poll && unrealTimer) { clearInterval(unrealTimer); unrealTimer = 0; }
