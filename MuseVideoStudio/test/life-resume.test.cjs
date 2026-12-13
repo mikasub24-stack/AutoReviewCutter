@@ -17,7 +17,7 @@ test('khóa tiếp tục: giống nhau khi mọi thứ giống nhau, đổi khi 
   assert.equal(resumeKey({ timeline: JSON.parse(JSON.stringify(TL)), quality: { ...Q }, app: '1.0' }), k);
   assert.notEqual(resumeKey({ timeline: { ...TL, scenes: [TL.scenes[0], { ...TL.scenes[1], place: 'jungle' }] }, quality: Q, app: '1.0' }), k, 'đổi một cảnh');
   assert.notEqual(resumeKey({ timeline: { ...TL, total: 10 }, quality: Q, app: '1.0' }), k, 'đổi độ dài (lời đọc khác)');
-  for (const q of [{ ...Q, id: 'fast' }, { ...Q, w: 1920 }, { ...Q, fps: 30 }, { ...Q, samples: 48 }, { ...Q, engine: 'CYCLES' }]) assert.notEqual(resumeKey({ timeline: TL, quality: q, app: '1.0' }), k, JSON.stringify(q));
+  for (const q of [{ ...Q, id: 'fast' }, { ...Q, w: 1920 }, { ...Q, fps: 30 }, { ...Q, samples: 48 }, { ...Q, engine: 'CYCLES' }, { ...Q, fastHaze: true }]) assert.notEqual(resumeKey({ timeline: TL, quality: q, app: '1.0' }), k, JSON.stringify(q));
   assert.notEqual(resumeKey({ timeline: TL, quality: Q, app: '1.1' }), k, 'đổi phiên bản ứng dụng');
 });
 

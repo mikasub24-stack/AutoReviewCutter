@@ -1137,7 +1137,7 @@ def wrap(t,w=52):
 def cycles_setup(s):
     """Cycles (chế độ Ảnh thật): dùng card đồ họa nếu có (OptiX > CUDA > HIP > oneAPI > Metal), khử nhiễu OIDN, lấy mẫu thích ứng,
     giữ dữ liệu cảnh giữa các khung (không dựng lại BVH mỗi khung)."""
-    c=s.cycles;c.samples=max(16,min(256,int(T.get('samples') or 48)));c.use_adaptive_sampling=True;c.adaptive_threshold=.02
+    c=s.cycles;c.samples=max(8,min(256,int(T.get('samples') or 48)));c.use_adaptive_sampling=True;c.adaptive_threshold=.02
     c.use_denoising=True
     try:c.denoiser='OPENIMAGEDENOISE'
     except Exception:pass
@@ -1161,6 +1161,42 @@ def cycles_setup(s):
             except Exception:continue
     except Exception as _e:print('CYCLES_DEVICE_FAIL',_e,flush=True)
     if c.device=='CPU':print('CYCLES_DEVICE CPU (không thấy card đồ họa: sẽ rất chậm)',flush=True)
+
+def fast_haze():
+    """Sương nhanh cho Cycles: khối sương tán xạ (mỗi mẫu phải dò tia tới nắng và trời, tốn ~1/3 thời gian vẽ) được thay bằng
+    sương hấp thụ + tự phát sáng đồng nhất. Màu phát sáng = độ sáng trung bình của trời + một phần nắng, tức đúng lượng ánh sáng
+    mà sương thật tán xạ về máy quay, nên nhìn gần như cũ mà Cycles tính được bằng công thức, không cần dò tia."""
+    try:
+        import numpy as np
+        w=S.world;nt=w.node_tree if w and w.use_nodes else None
+        sky=np.array([.5,.55,.6]);st=1.
+        if nt:
+            et=next((n for n in nt.nodes if n.type=='TEX_ENVIRONMENT' and n.image),None)
+            if et is not None:
+                im=et.image;key='_mean_'+im.name
+                if key not in FAST_HAZE_CACHE:
+                    px=np.empty(len(im.pixels),dtype=np.float32);im.pixels.foreach_get(px)
+                    FAST_HAZE_CACHE[key]=px.reshape(-1,4)[:,:3].mean(0)
+                sky=FAST_HAZE_CACHE[key]
+            ma=next((n for n in nt.nodes if n.type=='MATH' and n.operation=='MULTIPLY_ADD'),None)
+            bg=nt.nodes.get('Background')
+            st=ma.inputs[2].default_value if ma is not None else (bg.inputs['Strength'].default_value if bg else 1.)
+        sky=np.asarray(sky,dtype=float);sky=sky.mean()+.5*(sky-sky.mean())  # trời HDRI thường xanh hơn ánh sáng sương thật tán xạ (có cả đất, cỏ phản lại)
+        lin=sky*st
+        for o in bpy.data.objects:
+            if o.type=='LIGHT' and o.data.type=='SUN' and not o.hide_render:lin=lin+np.array(o.data.color)*o.data.energy*.25
+        for m in bpy.data.materials:
+            if not m.name.startswith('haze volume') or not m.use_nodes:continue
+            vt=m.node_tree;vs=next((n for n in vt.nodes if n.type=='VOLUME_SCATTER'),None)
+            if vs is None or vs.inputs['Density'].is_linked:continue
+            d=vs.inputs['Density'].default_value;out=next(n for n in vt.nodes if n.type=='OUTPUT_MATERIAL')
+            ab=vt.nodes.new('ShaderNodeVolumeAbsorption');ab.inputs['Density'].default_value=d;ab.inputs['Color'].default_value=(0,0,0,1)
+            em=vt.nodes.new('ShaderNodeEmission');em.inputs['Color'].default_value=(*[float(x) for x in lin],1);em.inputs['Strength'].default_value=d
+            ad=vt.nodes.new('ShaderNodeAddShader');vt.links.new(ab.outputs[0],ad.inputs[0]);vt.links.new(em.outputs[0],ad.inputs[1])
+            vt.nodes.remove(vs);vt.links.new(ad.outputs[0],out.inputs['Volume'])
+            print('FAST_HAZE',round(d,4),[round(float(x),3) for x in lin],flush=True)
+    except Exception as _e:print('FAST_HAZE_FAIL',_e,flush=True)
+FAST_HAZE_CACHE={}
 
 def setup():
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -1633,6 +1669,7 @@ def render_all():
             print(f'MUSE_FRAME {n}',flush=True)
 
         # Exactly one Blender renderer; stream compressed frames to the editor as each closes.
+        if T['engine']=='CYCLES' and T.get('fastHaze'):fast_haze()
         S.render.filepath=str(dst/'#######')
         S.frame_start=start;S.frame_end=end;S.frame_set(start);update(S)
         bpy.app.handlers.frame_change_pre.append(update);bpy.app.handlers.render_write.append(wrote)

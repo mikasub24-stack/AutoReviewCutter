@@ -172,7 +172,7 @@ function createLifeService({ getSettings = () => ({}), voice = null, ensureAllow
       const subFilter = await burnSubtitles(timeline, temp, t.ffmpeg);   // phụ đề in sau cùng bằng ffmpeg (ass): luôn nằm trên người, vật 3D; thiếu libass thì dùng chữ vẽ trong Blender
       // 3. Vẽ hình. Mỗi cảnh vẽ xong được mã hóa thành một đoạn riêng trong «.tiep-tuc»: dừng giữa chừng rồi dựng lại (cùng truyện, cùng chất lượng) thì bỏ qua cảnh đã xong.
       const ranges = frameRanges(timeline, Q.fps);
-      const resume = await openResume(path.join(dir, '.tiep-tuc'), resumeKey({ timeline, quality: { id: Q.id, w: Q.w, h: Q.h, fps: Q.fps, samples: Q.samples, engine: Q.engine || '' }, app: APP_VERSION }), ranges);
+      const resume = await openResume(path.join(dir, '.tiep-tuc'), resumeKey({ timeline, quality: { id: Q.id, w: Q.w, h: Q.h, fps: Q.fps, samples: Q.samples, engine: Q.engine || '', fastHaze: !!Q.fastHaze }, app: APP_VERSION }), ranges);
       const silent = path.join(temp, 'hinh.mp4');
       const reused = resume.frames;
       Object.assign(state, { phase: 'render', done: reused, total: frames });
@@ -186,7 +186,7 @@ function createLifeService({ getSettings = () => ({}), voice = null, ensureAllow
       let ti = 0, seg = null, inScene = 0;
       try {
         if (todo.length) await renderFrames({
-          timeline, dir: temp, cacheDir: path.join(dir, '.linh-nen'), skip: [...resume.done.keys()], fps: Q.fps, width: Q.w, height: Q.h, samples: Q.samples, ...(Q.engine ? { engine: Q.engine } : {}), signal, workers: config.workers, onInfo: info => { if (info && info.pids) { blenderPids = info.pids; return; } windows = Number(info && info.workers) || 0; restarts = Number(info && info.restarts) || 0; if (restarts) say(`Một cửa sổ vẽ bị treo, đã mở lại với ${windows} cửa sổ (lần ${restarts})…`); },
+          timeline, dir: temp, cacheDir: path.join(dir, '.linh-nen'), skip: [...resume.done.keys()], fps: Q.fps, width: Q.w, height: Q.h, samples: Q.samples, ...(Q.engine ? { engine: Q.engine } : {}), ...(Q.fastHaze ? { fastHaze: true } : {}), signal, workers: config.workers, onInfo: info => { if (info && info.pids) { blenderPids = info.pids; return; } windows = Number(info && info.workers) || 0; restarts = Number(info && info.restarts) || 0; if (restarts) say(`Một cửa sổ vẽ bị treo, đã mở lại với ${windows} cửa sổ (lần ${restarts})…`); },
           onFrame: async buffer => {
             if (signal.aborted) return { stop: true };
             const r = todo[ti];

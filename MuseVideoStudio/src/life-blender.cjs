@@ -57,7 +57,7 @@ const SCENES_PER_RUN=3;                                             // moi lan k
 const AHEAD=2;                                                      // tien trinh chi duoc chay truoc phan da ghep toi da workers*AHEAD lan: dia khong day len khi 1 tien trinh cham
 
 function createBlenderFrames(getSettings, {width, height, engine='BLENDER_EEVEE_NEXT', resolveBlender = () => findBlender(getSettings().lifeBlender), launch = spawn, cpus, freeGb}={}) {
-  return async ({timeline,fps,signal,onFrame,onInfo,dir,workers=0,width:w2,height:h2,samples,engine:e2,cacheDir,skip=[]})=>{
+  return async ({timeline,fps,signal,onFrame,onInfo,dir,workers=0,width:w2,height:h2,samples,engine:e2,fastHaze,cacheDir,skip=[]})=>{
     const exe=await resolveBlender();
     if(signal?.aborted) throw signal.reason;
     const m=await fs.mkdtemp(path.join(dir,'blender-'));
@@ -67,7 +67,7 @@ function createBlenderFrames(getSettings, {width, height, engine='BLENDER_EEVEE_
     signal?.addEventListener('abort',onAbort,{once:true});
     const children=new Set(), timers=new Set();
     try {
-      const T={...timeline,W:w2||width||timeline.W,H:h2||height||timeline.H,fps,engine:e2||engine,...(samples?{samples}:{})};
+      const T={...timeline,W:w2||width||timeline.W,H:h2||height||timeline.H,fps,engine:e2||engine,...(samples?{samples}:{}),...(fastHaze?{fastHaze:true}:{})};
       const script=path.join(m,'life-blender.py');
       await fs.writeFile(script,await fs.readFile(path.join(__dirname,'life-blender.py'))); // External Blender cannot read Electron ASAR.
       for(const extra of ['life-env.py','life-human.py','life-gear.py','life-world.py','life-vehicles.py','life-battle.py','life-vehicles-hd.py']) await fs.writeFile(path.join(m,extra),await fs.readFile(path.join(__dirname,extra))); // bộ nền và người thật chạy cùng tiến trình Blender

@@ -80,7 +80,14 @@ test('«Ảnh thật 720p»: vẫn Cycles nhưng vẽ 720p, 15 khung/giây, ít 
   const p = Q.presetOf('photo720'), full = Q.presetOf('photo');
   assert.equal(p.id, 'photo720'); assert.equal(p.engine, 'CYCLES');
   assert.equal(p.w, 1280); assert.equal(p.h, 720); assert.equal(p.fps, 15);
-  assert.ok(p.samples < full.samples && p.samples >= 16, 'cycles_setup không cho dưới 16 mẫu');
+  assert.ok(p.samples < full.samples && p.samples >= 8, 'cycles_setup không cho dưới 8 mẫu');
+  assert.equal(p.samples, 12, 'bản nhanh: 12 mẫu, khử nhiễu bù lại'); assert.equal(p.fastHaze, true);
+  assert.ok(!full.fastHaze, '«Ảnh thật» 1080p giữ sương tán xạ thật');
+  const py = rd('life-blender.py'), svc = rd('life-service.cjs'), cjs = rd('life-blender.cjs');
+  assert.match(py, /c\.samples=max\(8,min\(256,/);
+  assert.match(py, /def fast_haze\(\):/); assert.match(py, /if T\['engine'\]=='CYCLES' and T\.get\('fastHaze'\):fast_haze\(\)/);
+  assert.match(svc, /\.\.\.\(Q\.fastHaze \? \{ fastHaze: true \} : \{\}\)/); assert.match(svc, /fastHaze: !!Q\.fastHaze/);
+  assert.match(cjs, /\.\.\.\(fastHaze\?\{fastHaze:true\}:\{\}\)/);
   assert.equal(Q.plan('photo720', 10).frames, 150);
   assert.ok(Q.plan('photo720', 1000).speedup > Q.plan('photo', 1000).speedup * 3, 'ít việc hơn «Ảnh thật» ít nhất 3 lần (số khung × số điểm ảnh)');
   assert.ok(Q.isReduced(p), 'phải phóng về 1080p và nội suy lên 30 khung/giây');
