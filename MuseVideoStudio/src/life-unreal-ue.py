@@ -218,7 +218,12 @@ def add_sky(shot):
     fc = fog.get_component_by_class(unreal.ExponentialHeightFogComponent)
     haze = float(sky.get('haze') or 0.)
     setp(fc, 'fog_density', max(.01, min(.12, haze * 6. + (.04 if rainy else .015))))
-    setp(fc, 'volumetric_fog', True)
+    for name in ('enable_volumetric_fog', 'volumetric_fog'):   # UE 5.9 đổi tên (log máy Tâm: không có 'volumetric_fog')
+        try:
+            fc.set_editor_property(name, True)
+            break
+        except Exception as e:
+            log('bo qua thuoc tinh', name, e)
     sk = sky.get('sky') or [.6, .65, .7]
     setp(fc, 'fog_inscattering_luminance', unreal.LinearColor(sk[0] * .5, sk[1] * .5, sk[2] * .5, 1.))
     ppv = spawn(unreal.PostProcessVolume)
