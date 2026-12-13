@@ -2430,6 +2430,22 @@ def _gz(x, y):
         return 0.
 
 
+def cam_floor(x, y):
+    """Độ cao mặt trên cao nhất của khối đắp dẫn lên cầu tại (x, y) (kể cả tường kè), None nếu không có khối nào ở đó.
+    life-blender dùng để nâng máy quay lên trên, không để máy quay nằm trong lòng khối đất (hình đen kịt)."""
+    best = None
+    for bx, y0, sgn, zd, W, Lr in BAT.get('mounds', ()):
+        u = (y - y0) * sgn / Lr
+        if -.12 <= u <= 1.:
+            g0 = _gz(bx, y)
+            top = zd if u < 0 else max(g0 + .06, zd - (zd - g0) * min(1., u * 1.08) ** 1.15)
+            h, ww, d = top - g0, W * .5 + .5 + (.7 if u < 0 else 0.), abs(x - bx) - .7   # .7: mép lồi lõm
+            z = top if d <= ww else g0 + h * (1. - (d - ww) / (h * 1.3 + .8))
+            if z > g0 and (best is None or z > best):
+                best = z
+    return best
+
+
 def _lamp():
     if BAT['lamp'] is None:
         try:
@@ -2871,7 +2887,7 @@ def build_river_b(tod, rng, era, var):
     dem = _spec_of().get('demolish')
     if era not in ('ancient', 'fiction') and (dem == 'bridge' or rng.random() < .5):
         old = bpy.data.objects.get('Bridge')    # thay cầu gỗ ván bằng cầu thép / bê tông có trụ thật
-        bxs = rng.choice((-1, 1)) * rng.uniform(5, 10)
+        bxs = rng.choice((-1, 1)) * rng.uniform(14, 18)   # đủ xa để khối đắp dẫn lên cầu (cao ~3 m, rộng ~15 m) không đè lên chỗ nhân vật và máy quay
         try:
             if demo_bridge(rng, bxs, era, dem == 'bridge') and old is not None:
                 bpy.data.objects.remove(old, do_unlink=True)
@@ -3655,7 +3671,7 @@ def _approach(bx, y, sgn, zd, W, rng):
         h = top - g0
         ww = W * .5 + .5
         row = []
-        prof = ((-ww - h * 2.2 - .8, -.35), (-ww - h * 1.1, h * .5), (-ww - .2, h - .04), (-ww + .3, h), (ww - .3, h), (ww + .2, h - .04), (ww + h * 1.1, h * .5), (ww + h * 2.2 + .8, -.35))
+        prof = ((-ww - h * 1.3 - .8, -.35), (-ww - h * .65, h * .5), (-ww - .2, h - .04), (-ww + .3, h), (ww - .3, h), (ww + .2, h - .04), (ww + h * .65, h * .5), (ww + h * 1.3 + .8, -.35))
         for j, (xo, zo) in enumerate(prof):
             jit = 0. if 2 < j < 5 else 1.
             row.append(bm.verts.new((bx + xo + jit * .6 * _noise.noise(Vector((xo, yy * .3, 2.))), yy, g0 + zo + jit * (.22 * _noise.noise(Vector((xo * .7, yy * .5, 5.))) + .08 * _noise.noise(Vector((xo * 3.1, yy * 2.3, 9.)))))))
@@ -3665,6 +3681,7 @@ def _approach(bx, y, sgn, zd, W, rng):
             f = bm.faces.new((rows[i][j], rows[i][j + 1], rows[i + 1][j + 1], rows[i + 1][j]) if sgn > 0 else (rows[i][j + 1], rows[i][j], rows[i + 1][j], rows[i + 1][j + 1]))
             f.material_index = 1 if 2 <= j <= 4 else 0
     _mkobj(bm, 'Approach', [side, road])
+    BAT.setdefault('mounds', []).append((bx, y, sgn, zd, W, Lr))   # máy quay không được chui vào khối đắp này
     wall = bmesh.new()                            # tường kè đá ở đầu cầu, đỡ gối nhịp
     g0 = _gz(bx, y) - 1.2
     gg = bmesh.ops.create_cube(wall, size=1.)

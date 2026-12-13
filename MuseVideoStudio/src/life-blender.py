@@ -1583,6 +1583,11 @@ def render_all():
                 if mode in ('medium','close') and i%2 and not DIRECT:cam.location.z=max(.28,za*.55);tz=za+.12
                 elif mode in ('medium','close') and DIRECT and dr['kind'] in ('drift','orbit','dolly_in','dolly_out','truck_l','truck_r','truck') and i%2:cam.location.z=max(.45,za*.6);tz=za+.10   # góc thấp ngước lên nhân vật
             if low:cam.location.z=.30;tz=height-.10
+            if HAVE_BATTLE and not pov_cam and 'cam_floor' in globals():   # không để máy quay nằm trong lòng khối đất đắp (ra hình đen)
+                try:
+                    _cf=cam_floor(cam.location.x,cam.location.y)
+                    if _cf is not None and cam.location.z<_cf+.45:cam.location.z=_cf+.45
+                except Exception:pass
             if pov_cam:
                 cam.location=pov_cam[0]+Vector((.006*math.sin(global_t*1.7),0,.005*math.sin(global_t*2.9)))
                 tz=pov_cam[1]
