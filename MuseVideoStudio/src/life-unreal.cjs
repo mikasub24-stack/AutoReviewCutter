@@ -269,6 +269,7 @@ function createUnrealFrames(getSettings, {resolveBlender, resolveUnreal = () => 
     const root = projectRoot(getSettings().lifeUnrealProject);
     const runId = 'R' + Date.now().toString(36);
     const framesDir = path.join(root, 'Saved', 'MuseFrames', runId);
+    let ticker = 0;
     try {
       const uproject = await ensureProject(root, ue.version);
       // các lần dựng trước: xoá level/cảnh cũ (để dự án không phình to) và ảnh còn sót
@@ -276,6 +277,23 @@ function createUnrealFrames(getSettings, {resolveBlender, resolveUnreal = () => 
       await fs.rm(path.join(root, 'Saved', 'MuseFrames'), {recursive: true, force: true});
       await fs.mkdir(framesDir, {recursive: true});
       onInfo?.({workers: 1, engine: 'Unreal'});
+      // Dòng tiến độ trước khung đầu (Tâm: «khung đầu mất bao lâu»): bước đang làm, phút đã chạy, số shader còn phải dịch
+      const t0 = Date.now();
+      let stageText = '', p = {}, lastSay = 0, lastLine = Date.now();
+      const STALL_MIN = 5;   // log không đổi quá chừng này phút thì báo có thể treo
+      const stage = (text, force) => {
+        if (text) { stageText = text; lastLine = Date.now(); }
+        if (!force && Date.now() - lastSay < 3000) return;
+        lastSay = Date.now();
+        const min = Math.floor((Date.now() - t0) / 60000), quiet = Math.floor((Date.now() - lastLine) / 60000);
+        const extra = [min ? `đã chạy ${min} phút` : '', p.left ? `còn ${p.left.toLocaleString('vi-VN')} shader cần dịch` : ''].filter(Boolean).join(', ');
+        const stall = quiet >= STALL_MIN ? ` · ${quiet} phút nay không có dòng log mới, có thể đang treo: bấm «Sao chép log» để gửi hỗ trợ` : '';
+        onInfo?.({stage: stageText + (extra ? ` (${extra})` : '') + stall});
+      };
+      const onLine = line => { lastLine = Date.now(); ueProgress(line, p); stage(); };
+      const logs = {b: path.join(root, 'Saved', 'MuseLogs', runId + '-blender.log'), u1: path.join(root, 'Saved', 'MuseLogs', runId + '-buoc1.log'), u2: path.join(root, 'Saved', 'MuseLogs', runId + '-buoc2.log')};
+      await fs.mkdir(path.dirname(logs.b), {recursive: true});
+      ticker = setInterval(() => stage('', true), 15000);
 
       // 1. Blender: xuất cảnh
       const skipSet = new Set(skip || []);
@@ -288,8 +306,10 @@ function createUnrealFrames(getSettings, {resolveBlender, resolveUnreal = () => 
       const spec = path.join(m, 'scene.json');
       await fs.writeFile(spec, JSON.stringify(T));
       await fs.mkdir(path.join(m, 'unused'), {recursive: true});
+      onInfo?.({log: logs.b});
+      stage('Unreal bước 1/3: Blender dựng cảnh và xuất sang Unreal…', true);
       const b = await run(launch, blender, ['--background', '--factory-startup', '--disable-autoexec', '--python-exit-code', '1', '--python', path.join(m, 'life-blender.py'), '--', spec, path.join(m, 'unused')],
-        {signal: ctl.signal, idleMinutes: 20, children, onPids});
+        {signal: ctl.signal, onLine, idleMinutes: 20, children, onPids, logFile: logs.b});
       if (signal?.aborted) throw fatal();
       const scenes = ranges.map(r => path.join(exportDir, 's' + String(r.i).padStart(3, '0')));
       for (const s of scenes) if (!fsSync.existsSync(path.join(s, 'shot.json'))) throw Error('Blender chưa xuất xong cảnh cho Unreal: ' + b.tail.trim().split('\n').slice(-7).join('\n'));
@@ -302,8 +322,10 @@ function createUnrealFrames(getSettings, {resolveBlender, resolveUnreal = () => 
       await fs.writeFile(job, JSON.stringify({scenes, out: framesDir, result, root: '/Game/MuseRun'}));
       const env = {...process.env, MUSE_UE_JOB: job};
       const common = ['-unattended', '-nop4', '-nosplash', '-stdout', '-FullStdOutLogOutput'];
+      onInfo?.({log: logs.u1});
+      p = {}; stage('Unreal bước 2/3: Unreal nhập cảnh, dịch shader cho vật liệu mới (lần đầu lâu nhất)…', true);
       const built = await run(launch, ue.exe, [uproject, '-run=pythonscript', '-script=' + script, ...common],
-        {env, signal: ctl.signal, idleMinutes: 30, children, onPids, logFile: path.join(root, 'Saved', 'MuseLogs', runId + '-buoc1.log')});
+        {env, signal: ctl.signal, onLine, idleMinutes: 30, children, onPids, logFile: logs.u1});
       if (signal?.aborted) throw fatal();
       let info = null;
       try {info = JSON.parse(await fs.readFile(result, 'utf8'));} catch {}
@@ -311,10 +333,11 @@ function createUnrealFrames(getSettings, {resolveBlender, resolveUnreal = () => 
 
       // 3. Unreal: vẽ. Ảnh của từng cảnh nằm trong framesDir/S000...; đọc theo thứ tự khung khi ảnh đã ghi xong.
       const W = String(info.scenes[0]?.W || width || 1280), H = String(info.scenes[0]?.H || height || 720);
-      let done = false, failure = null;
+      let done = false, failure = null, delivered = 0;
+      onInfo?.({log: logs.u2});
+      p = {}; stage('Unreal bước 3/3: Unreal mở cảnh và vẽ 32 khung khởi động trước khung đầu…', true);
       const render = run(launch, ue.exe, [uproject, info.scenes[0].map, '-game', '-MoviePipelineConfig=' + (getSettings().lifeUnrealManifest !== 'raw' && info.manifest_full ? info.manifest_full : info.manifest), '-windowed', '-resx=' + W, '-resy=' + H, '-RenderOffscreen', '-NoLoadingScreen', '-NoScreenMessages', ...common],
-        {signal: ctl.signal, idleMinutes: 45, children, onPids, logFile: path.join(root, 'Saved', 'MuseLogs', runId + '-buoc2.log')}).then(r => {done = true; return r;}, e => {done = true; failure = e; return null;});
-      let delivered = 0;
+        {signal: ctl.signal, onLine: line => { if (!delivered) onLine(line); }, idleMinutes: 45, children, onPids, logFile: logs.u2}).then(r => {done = true; return r;}, e => {done = true; failure = e; return null;});
       const want = ranges.reduce((n, r) => n + r.end - r.start + 1, 0);
       for (let k = 0; k < ranges.length; k++) {
         const r = ranges[k], sc = info.scenes[k], n = r.end - r.start + 1;
@@ -327,6 +350,7 @@ function createUnrealFrames(getSettings, {resolveBlender, resolveUnreal = () => 
             for (const ext of FRAME_EXT) { try {bytes = await fs.readFile(stem + ext); file = stem + ext; break;} catch {} }   // Movie Render Queue ghi đuôi .jpeg
             if (bytes && isWholeJpeg(bytes)) {
               await fs.unlink(file).catch(() => {});
+              clearInterval(ticker);
               if ((await onFrame(bytes, r.start + f - 1))?.stop) throw fatal();
               delivered++;
               break;
@@ -342,6 +366,7 @@ function createUnrealFrames(getSettings, {resolveBlender, resolveUnreal = () => 
       await render;
       if (delivered !== want) throw Error(`Unreal chưa vẽ xong: ${delivered}/${want} khung.`);
     } finally {
+      clearInterval(ticker);
       signal?.removeEventListener('abort', onAbort);
       for (const child of children) if (child.exitCode === null && child.signalCode === null) await new Promise(res => {child.once('close', res); child.kill('SIGKILL');});
       await fs.rm(m, {recursive: true, force: true});

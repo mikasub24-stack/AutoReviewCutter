@@ -142,7 +142,7 @@ function createLifeService({ getSettings = () => ({}), voice = null, ensureAllow
     if (music) await fs.access(music).catch(() => { throw Error('Không mở được file nhạc nền. Chọn lại file nhạc.'); });
     controller = new AbortController();
     const signal = controller.signal;
-    Object.assign(state, { busy: true, phase: 'prepare', progress: 'Đang chuẩn bị…', done: 0, total: 0, error: '', runId, preview: '', previewAt: 0 });
+    Object.assign(state, { busy: true, phase: 'prepare', progress: 'Đang chuẩn bị…', done: 0, total: 0, error: '', runId, preview: '', previewAt: 0, ueLog: '' });
     notify();
     const temp = path.join(dir, '.dang-dung');
     const stopped = () => Object.assign(Error('Đã dừng.'), { name: 'AbortError' });
@@ -186,7 +186,7 @@ function createLifeService({ getSettings = () => ({}), voice = null, ensureAllow
       let ti = 0, seg = null, inScene = 0;
       try {
         if (todo.length) await renderFrames({
-          timeline, dir: temp, cacheDir: path.join(dir, '.linh-nen'), skip: [...resume.done.keys()], fps: Q.fps, width: Q.w, height: Q.h, samples: Q.samples, ...(Q.engine ? { engine: Q.engine } : {}), ...(Q.fastHaze ? { fastHaze: true } : {}), signal, workers: config.workers, onInfo: info => { if (info && info.pids) { blenderPids = info.pids; return; } windows = Number(info && info.workers) || 0; restarts = Number(info && info.restarts) || 0; if (restarts) say(`Một cửa sổ vẽ bị treo, đã mở lại với ${windows} cửa sổ (lần ${restarts})…`); },
+          timeline, dir: temp, cacheDir: path.join(dir, '.linh-nen'), skip: [...resume.done.keys()], fps: Q.fps, width: Q.w, height: Q.h, samples: Q.samples, ...(Q.engine ? { engine: Q.engine } : {}), ...(Q.fastHaze ? { fastHaze: true } : {}), signal, workers: config.workers, onInfo: info => { if (info && info.pids) { blenderPids = info.pids; return; } if (info && info.log) { state.ueLog = info.log; notify(); return; } if (info && info.stage) { say(info.stage); return; } windows = Number(info && info.workers) || 0; restarts = Number(info && info.restarts) || 0; if (restarts) say(`Một cửa sổ vẽ bị treo, đã mở lại với ${windows} cửa sổ (lần ${restarts})…`); },
           onFrame: async buffer => {
             if (signal.aborted) return { stop: true };
             const r = todo[ti];

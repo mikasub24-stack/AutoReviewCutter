@@ -89,8 +89,11 @@ test('ba bước Blender → Unreal dựng → Unreal vẽ: ảnh từng khung t
   try {
     const got = [];
     const frames = createUnrealFrames(() => ({lifeUnrealProject: proj}), {resolveBlender: async () => 'blender', resolveUnreal: async () => ({exe: 'ue', version: '5.6'}), launch});
-    await frames({timeline, fps: 3, dir, skip: [0], onFrame: async (b, f) => { got.push([b[3], f]); }});
+    const stages = [], logFiles = [];
+    await frames({timeline, fps: 3, dir, skip: [0], onInfo: i => { if (i.stage) stages.push(i.stage); if (i.log) logFiles.push(path.basename(i.log)); }, onFrame: async (b, f) => { got.push([b[3], f]); }});
     assert.deepEqual(got, [[1, 4], [2, 5], [3, 6]]);
+    assert.deepEqual(stages.map(t => /bước (\d)\/3/.exec(t)?.[1]), ['1', '2', '3']);   // dòng tiến độ trước khung đầu
+    assert.deepEqual(logFiles.map(f => f.replace(/^R\w+-/, '')), ['blender.log', 'buoc1.log', 'buoc2.log']);
     assert.equal(calls.length, 3);
     assert.ok(fs.existsSync(path.join(proj, 'MuseUnreal.uproject')));
     assert.ok(fs.existsSync(path.join(proj, 'Scripts', 'life-unreal-ue.py')));
@@ -204,7 +207,7 @@ test('lỗi Unreal: nút sao chép lỗi kèm toàn bộ log và mở thư mục
   const setup = createUnrealSetup({getSettings: () => ({}), save: async () => {}, notify: () => {}, clipboard: {writeText: t => { copied = t; }},
     shell: {showItemInFolder: () => {}, openPath: async p => { opened = p; return ''; }}, dialog: {}, getMain: () => null, deps: {}});
   const r = await setup.handlers.lifeUnrealCopyLog();
-  assert.equal(r.file, ''); assert.match(copied, /^Muse - lỗi Unreal/);
+  assert.equal(r.file, ''); assert.match(copied, /^Muse - log Unreal/);
   await setup.handlers.lifeUnrealOpenLog();
   assert.match(opened, /MuseUnreal.Saved$/);
   const rd = f => fs.readFileSync(path.join(__dirname, '..', 'src', f), 'utf8');
@@ -219,4 +222,36 @@ test('Unreal: ô Số luồng vẽ khoá và ghi rõ 1 luồng', () => {
   const html = require('fs').readFileSync(require('path').join(__dirname, '..', 'src', 'index.html'), 'utf8');
   assert.match(ui, /\$\('lifeWorkers'\)\.disabled = on/);
   assert.match(html, /id="lifeWorkersNote"[^>]*hidden>Unreal luôn vẽ 1 luồng/);
+});
+
+test('ô video đang dựng bằng Unreal: tệp log từng bước, nút Sao chép log / Mở thư mục log chỉ nhận log trong dự án', async () => {
+  const {createUnrealSetup} = require('../src/life-unreal-setup.cjs');
+  const os = require('node:os');
+  const proj = fs.mkdtempSync(path.join(os.tmpdir(), 'muse-ue-log-'));
+  const logs = path.join(proj, 'Saved', 'MuseLogs');
+  fs.mkdirSync(logs, {recursive: true});
+  const file = path.join(logs, 'R1-buoc1.log');
+  fs.writeFileSync(file, 'dong log unreal\n');
+  const outside = path.join(proj, 'bi-mat.log');
+  fs.writeFileSync(outside, 'khong duoc doc\n');
+  let copied = '';
+  const shown = [];
+  const setup = createUnrealSetup({getSettings: () => ({lifeUnrealProject: proj}), save: async () => {}, notify: () => {}, clipboard: {writeText: t => { copied = t; }},
+    shell: {showItemInFolder: f => shown.push(f), openPath: async f => { shown.push(f); }}, dialog: {}, getMain: () => null, deps: {}});
+  try {
+    const r = await setup.handlers.lifeUnrealCopyLog({file, note: 'Unreal bước 2/3'});
+    assert.equal(r.file, file);
+    assert.match(copied, /Unreal bước 2\/3/); assert.match(copied, /dong log unreal/);
+    await setup.handlers.lifeUnrealCopyLog({file: outside});
+    assert.doesNotMatch(copied, /khong duoc doc/);
+    await setup.handlers.lifeUnrealCopyLog({file: path.join(logs, '..', '..', 'bi-mat.log')});
+    assert.doesNotMatch(copied, /khong duoc doc/);
+    await setup.handlers.lifeUnrealOpenLog({file});
+    assert.deepEqual(shown, [file]);
+  } finally { fs.rmSync(proj, {recursive: true, force: true}); }
+  const rd = f => fs.readFileSync(path.join(__dirname, '..', 'src', f), 'utf8');
+  assert.match(rd('life-service.cjs'), /info\.log\) \{ state\.ueLog = info\.log/);
+  assert.match(rd('life-ui.js'), /const ueLog = mine && build\.ueLog;/);
+  assert.match(rd('life-ui.js'), /call\('lifeUnrealCopyLog', \{ file: ueLog/);
+  assert.match(rd('life-unreal.cjs'), /có thể đang treo/);
 });

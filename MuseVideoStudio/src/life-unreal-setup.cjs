@@ -20,6 +20,13 @@ function launcherPath(env = process.env, exists = p => fsSync.existsSync(p)) {
 }
 
 function createUnrealSetup({getSettings, save, notify, shell, dialog, clipboard, getMain, deps = {}}) {
+  // Chỉ nhận tệp log Muse ghi trong dự án Unreal (Saved/MuseLogs/*.log), không mở tệp tuỳ ý do giao diện gửi lên
+  const okLog = f => {
+    if (typeof f !== 'string' || !f || !path.isAbsolute(f) || !/\.log$/i.test(f)) return '';
+    const dir = path.join(U.projectRoot(getSettings().lifeUnrealProject), 'Saved', 'MuseLogs');
+    const rel = path.relative(dir, path.resolve(f));
+    return rel && !rel.startsWith('..') && !path.isAbsolute(rel) ? path.resolve(f) : '';
+  };
   let state = {busy: false, progress: '', error: '', done: ''};
   let job = null;
   const set = next => { state = {...state, ...next}; notify(); };
@@ -92,17 +99,18 @@ function createUnrealSetup({getSettings, save, notify, shell, dialog, clipboard,
     },
     lifeUnrealStop: async () => { job?.abort(); return true; },
     // Sao chép lỗi + toàn bộ log của lần chạy Unreal gần nhất (tệp có tên trong dòng «Log đầy đủ: …») để dán gửi hỗ trợ.
-    lifeUnrealCopyLog: async () => {
-      const file = logOf(state.error);
+    lifeUnrealCopyLog: async ({file: asked, note} = {}) => {
+      const file = asked ? okLog(asked) : logOf(state.error);
       let text = '';
       if (file) { try { text = await require('node:fs/promises').readFile(file, 'utf8'); } catch {} }
       if (text.length > 400000) text = '… (cắt bớt phần đầu, giữ 400 000 ký tự cuối)\n' + text.slice(-400000);
-      const all = [`Muse - lỗi Unreal${state.error ? ':\n' + state.error : ''}`, file ? `--- ${file} ---\n${text || '(không đọc được tệp log)'}` : ''].filter(Boolean).join('\n\n');
+      const head = typeof note === 'string' && note ? note.slice(0, 5000) : !asked ? state.error : '';
+      const all = [`Muse - log Unreal${head ? ':\n' + head : ''}`, file ? `--- ${file} ---\n${text || '(không đọc được tệp log)'}` : ''].filter(Boolean).join('\n\n');
       clipboard?.writeText(all);
       return {copied: all.length, file};
     },
-    lifeUnrealOpenLog: async () => {
-      const file = logOf(state.error);
+    lifeUnrealOpenLog: async ({file: asked} = {}) => {
+      const file = asked ? okLog(asked) : logOf(state.error);
       if (file && fsSync.existsSync(file)) shell.showItemInFolder(file);
       else await shell.openPath(file ? path.dirname(file) : path.join(U.projectRoot(getSettings().lifeUnrealProject), 'Saved'));
       return {file};
