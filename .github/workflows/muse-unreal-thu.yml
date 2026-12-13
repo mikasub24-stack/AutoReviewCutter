@@ -1,5 +1,6 @@
-name: Build Muse Unreal test installer (artifact only)
-# Bản thử Unreal: chỉ build và để bộ cài ở mục Artifacts của lần chạy. KHÔNG đăng lên trang Releases công khai.
+name: Build Muse Unreal test installer
+# Bản thử Unreal: build rồi đăng bộ cài .exe lên một pre-release riêng (tag muse-unreal-thu), ghi rõ là bản thử.
+# Không đụng tới bản chính thức muse-studio-v1.26.44. Tâm đồng ý đăng công khai ngày 13/12/2026 (trình duyệt chặn tải file zip).
 on:
   push:
     branches: [muse-unreal-thu]
@@ -65,3 +66,33 @@ jobs:
           path: MuseVideoStudio/dist/MuseVideoStudio-*-Setup.exe
           if-no-files-found: error
           retention-days: 30
+  release:
+    needs: installer
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: MuseVideoStudio-Unreal-thu-Windows-Setup
+          path: art
+      - name: Publish the test installer as a plain .exe pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          tag=muse-unreal-thu
+          src=$(find art -name 'MuseVideoStudio-*-Setup.exe' | head -1)
+          test -f "$src"
+          exe=MuseVideoStudio-Unreal-thu-Setup.exe
+          cp "$src" "$exe"
+          sha256sum "$exe"
+          printf '%s\n' "BẢN THỬ, không phải bản chính thức." "Chất lượng vẽ chỉ có 2 mức: Ảnh thật 720p (Blender) và Unreal (thử, cần cài Unreal Engine 5 qua Epic Games Launcher)." "Bản chính thức vẫn là muse-studio-v1.26.44." "Commit: $GITHUB_SHA" > notes.txt
+          if ! gh release view "$tag" > /dev/null 2>&1; then
+            gh release create "$tag" --target "$GITHUB_SHA" --prerelease --title "Muse Video Studio — bản thử Unreal" --notes-file notes.txt
+          else
+            gh release edit "$tag" --prerelease --notes-file notes.txt
+          fi
+          gh release upload "$tag" "$exe" --clobber
+          gh release view "$tag" --json url,assets --jq '.url, (.assets[]|[.name,.size,.updatedAt]|@tsv)'
