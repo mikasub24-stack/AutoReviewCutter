@@ -477,6 +477,16 @@
     if (veh.length) out.vehicles = veh;
     return Object.keys(out).length ? out : null;
   }
+  // Cảnh chiến tranh: AI quên ghi thời tiết / xe cộ trong «war» thì đọc từ chính lời kể của cảnh đó (mỗi cảnh một thời tiết, không dùng một kiểu cho cả tập)
+  function warSpecFrom(w, narration) {
+    const out = warSpecOf(w) || {}, t = String(narration || '').toLowerCase().replace(/rain(?:s|ed|ing)? (of|down)|(shell|bomb|bullet|fire|arrow)s? rain\w*/g, ' ');
+    if (!out.weather) { const wx = /thunder|lightning|\bstorm/.test(t) ? 'storm' : /\brain(?:s|ed|ing|y)?\b|drizzl|downpour|pouring/.test(t) ? 'rain' : /\bfog|\bmist|haze/.test(t) ? 'fog' : /\bsnow|blizzard|sleet/.test(t) ? 'snow' : ''; if (wx) out.weather = wx; }
+    const live = t.split(/(?<=[.!?;])\s+/).filter(x => !/\b(nobody|no one|never|not|without|didn't|did not)\b|\b(spoke|talked|thought|dreamed|remembered|heard stories) (of|about)\b|\bmemor(y|ies)\b/.test(x)).join(' ');   /* «không ai nhắc tới xe tăng» không phải là có xe tăng trong cảnh */
+    const veh = new Set(out.vehicles || []), add = (k, rx) => { if (veh.size < 3 && rx.test(live)) veh.add(k); };
+    add('tank', /\btanks?\b|panzer|armou?red/); add('plane', /\bplanes?\b|aircraft|bombers?\b|fighters? (?:planes?|jets?)|airplane/); add('helicopter', /helicopter|chopper/); add('ship', /\bships?\b|destroyer|warship|battleship|cruiser/); add('boat', /\bboats?\b|landing craft/); add('truck', /\btrucks?\b|lorr(?:y|ies)/);
+    if (veh.size) out.vehicles = [...veh];
+    return Object.keys(out).length ? out : null;
+  }
   const moodOf = name => ({ warm: 'warm', cool: 'cool', sad: 'sad', cold: 'cool', gloomy: 'sad', happy: 'warm' }[key(name)] || '');
   const fxOf = name => FX.includes(key(name)) ? key(name) : '';
 
@@ -1138,7 +1148,7 @@
       scenes.push({
         n, place, tod: todOf(s.tod), title: flat(s.title).slice(0, 60), narration, cam: camOf(s.cam), mood: moodOf(s.mood),
         ...(PLACES[place] && PLACES[place].war && sceneFxOf(s.fx) ? { fx: sceneFxOf(s.fx) } : {}),
-        ...(PLACES[place] && PLACES[place].war && warSpecOf(s.war) ? { war: warSpecOf(s.war) } : {}),
+        ...(PLACES[place] && PLACES[place].war && warSpecFrom(s.war, narration) ? { war: warSpecFrom(s.war, narration) } : {}),
         extras: place === 'train' ? clamp(Math.round(num(s.extras, film ? 0 : 3)), 0, 6) : 0, actors: fixedLook,
         ...(film ? {
           action: flat(s.action).slice(0, 300), pace: paceOf(s.pace), speaker: fixedLook.some(a=>a.id===s.speaker) ? s.speaker : '',
