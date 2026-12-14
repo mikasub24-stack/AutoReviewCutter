@@ -33,7 +33,7 @@ app.whenReady().then(async () => {
     win.webContents.on('console-message', (e, lv, msg) => { if (lv >= 2 || process.env.LIVE3D_DEBUG) console.error('[page]', msg.slice(0, 300)); });
     win.webContents.on('render-process-gone', (e, d) => { console.error('render-process-gone', d.reason); process.exit(3); });
     if (process.env.LIVE3D_SHOT) { win.show(); await win.loadURL(`http://127.0.0.1:${port}/story.html?w=${W}&h=${H}&scene=0&at=0.5`); await win.webContents.executeJavaScript('new Promise(r => { const t = setInterval(() => { if (window.__done) { clearInterval(t); r(); } }, 100); })'); const img = await win.webContents.capturePage(); fs.writeFileSync(process.env.LIVE3D_SHOT + '.page.png', img.toPNG()); const b = await win.webContents.executeJavaScript('window.__cap()'); fs.writeFileSync(process.env.LIVE3D_SHOT + '.cap.jpg', Buffer.from(b, 'base64')); app.exit(0); return; }
-    await win.loadURL(`http://127.0.0.1:${port}/story.html?w=${W}&h=${H}`);
+    await win.loadURL(`http://127.0.0.1:${port}/story.html?w=${W}&h=${H}${process.env.LIVE3D_QS || ''}`);
     try {
       await win.webContents.executeJavaScript('new Promise(r => { const t = setInterval(() => { if (window.__ready) { clearInterval(t); r(); } }, 100); })');
       await win.webContents.executeJavaScript(`window.__renderRun(${fps}, ${JSON.stringify(only)})`);

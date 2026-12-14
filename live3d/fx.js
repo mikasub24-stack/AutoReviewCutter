@@ -23,7 +23,9 @@ function puffTex(kind, variant = 0) {
     } else { const e = Math.max(0, 1 - r); a = Math.min(1, Math.pow(e, 1.4) * 2.2); }
     id.data[k] = rr; id.data[k + 1] = gg; id.data[k + 2] = bb; id.data[k + 3] = a * 255;
   }
-  x.putImageData(id, 0, 0); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+  // DataTexture thay CanvasTexture: không phụ thuộc đường tải canvas -> GPU (Electron/ANGLE làm mất kênh alpha thành ô vuông nâu)
+  const W = id.width, Hh = id.height, src = id.data, dat = new Uint8Array(src.length); for (let y = 0; y < Hh; y++) dat.set(src.subarray(y * W * 4, (y + 1) * W * 4), (Hh - 1 - y) * W * 4);
+  const t = new THREE.DataTexture(dat, W, Hh, THREE.RGBAFormat); t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 4; t.needsUpdate = true; return t;
 }
 const TEX = {};
 const NV = 4;
