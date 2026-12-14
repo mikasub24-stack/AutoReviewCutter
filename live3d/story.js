@@ -9,6 +9,7 @@ import { FX } from './fx.js';
 const SLOT_X = [-1.05, 1.06, -2.42, 2.50, 0, 3.62, -3.65, 4.55], SEAT_X = [-.62, .7, -1.95, 1.91, -3.28, 3.18, -4.30, 4.26];
 // hố cá nhân, hố chông, hố hổ, cửa hầm cho trận rừng Việt Nam (vị trí tất định theo cảnh)
 export function vcPits(seed) { const R = rng(seed * 5 + 1), L = []; const spots = [[-9, -2.5, 'spider'], [7, -4, 'spider'], [-3.5, -9, 'punji'], [4.5, -11, 'punji'], [-14, -10, 'tiger'], [13, -8, 'mound']]; spots.forEach(([x, z, k]) => L.push(k === 'mound' ? { x: x + (R() - .5) * 2, z, r: 3.6, d: 1.9, kind: 'mound' } : { x: x + (R() - .5) * 2, z: z + (R() - .5), r: k === 'spider' ? .55 : k === 'tiger' ? 1.1 : .85, d: k === 'spider' ? 1.5 : k === 'tiger' ? 2.0 : 1.4, kind: k })); return L; }
+const MOVE_NAT = { run_rifle: 3.8, run_fire: 3.3, crouch_run: 2.3, walk_rifle: 1.35, walk: 1.3, walk_bag: 1.2, walk_cane: 1.0, walk_spear: 1.35, creep: .9, crawl: .4, crawl_high: .65, roll: 1.0 };
 const MOVE_SPEED = { run_rifle: 3.2, run_fire: 2.6, crouch_run: 2.1, creep: .85, crawl: .38, crawl_high: .62, roll: .95 };
 const WAR_ROLES = ['soldier', 'officer', 'medic'];
 const CIV = { elder_man: ['4F7F9E', '4A4638'], elder_woman: ['5C8A66', '3E3A34'], young_man: ['7A7A80', '3A4558'], young_woman: ['B86F86', '3A3F4A'], man: ['8A6A4A', '4A4A44'], woman: ['9A5A4E', '45423C'], friend: ['A04A44', '4A463C'], clerk: ['D8D4C8', '3A3C44'], colleague: ['6E8A9A', '3A3A40'], child: ['C8A04A', '4A5A6A'] };
@@ -114,13 +115,14 @@ export class Story {
       if (nx && (nx.x !== k.x || nx.z !== k.z) && mv) { const span = Math.max(.2, (nx.f - k.f) * this.dur); const p = Math.min(1, (u - k.f) * this.dur / span); tx = k.x + (nx.x - k.x) * p; tz = k.z + (nx.z - k.z) * p; moving = p < 1; }
       else if (nx && (nx.x !== k.x || nx.z !== k.z) && u >= nx.f - .0001) { tx = nx.x; tz = nx.z; }
       const target = new THREE.Vector3(tx, 0, tz), d = target.clone().sub(a.pos); const len = d.length();
-      if (len > .001) { const stepLen = Math.min(len, (mv || 1.2) * dt * 1.0); a.pos.addScaledVector(d.normalize(), stepLen); }
+      a.vel = 0; if (len > .001) { const stepLen = Math.min(len, (mv || 1.2) * dt * 1.0); a.pos.addScaledVector(d.normalize(), stepLen); a.vel = dt > 0 ? stepLen / dt : 0; }
       const walking = moving && len > .02;
       if (walking) { a.stepT = (a.stepT ?? 0) - dt; if (a.stepT <= 0) { a.stepT = 1.44; (window.__ev = window.__ev || []).push({ t: this.T, kind: 'steps', gain: .42, pan: Math.max(-1, Math.min(1, (a.pos.x - this.cam.position.x) / 12)) }); } }
       const look = k.look && this.actors.find(o => o.id === k.look);
       let yaw = 0; if (walking) yaw = Math.atan2(d.x || 0, d.z || 0); else if (look) yaw = Math.atan2(look.pos.x - a.pos.x, look.pos.z - a.pos.z); else if (k.ry != null) yaw = k.ry;
       let dy = yaw - a.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); a.yaw += dy * Math.min(1, dt * 6); a.root.rotation.y = a.yaw; a.root.position.set(a.pos.x, (a.baseY || 0) + ((this.env && this.env.hgt && !this.env.sea ? this.env.hgt(a.pos.x, a.pos.z) : 0) + (this.env && this.env.sea ? 2.3 : 0)), a.pos.z);
       if (a.cur !== null && (a.pose !== k.pose || a.walking !== walking)) { this.pose(a, k.pose, walking); a.pose = k.pose; a.walking = walking; if (a.nade) a.nade.visible = /grenade/.test(k.pose || ''); }
+      if (a.act && /^move_/.test(a.cur || '')) { const nat = MOVE_NAT[a.cur.slice(5)] || 1.3; a.act.timeScale = walking ? Math.max(.55, Math.min(1.45, (a.vel || mv || .8) / nat)) : 1; }   // nhịp bước khớp tốc độ đi: chân không trượt
       a.mixer.update(dt);
       this.updateRifle(a, k);
       this.dieFX(a, k, u); this.throwFX(a, k, u);
@@ -187,6 +189,9 @@ export class Story {
     let s = plan[0]; for (const x of plan) if (pct >= x.p) s = x; const f = this.focusOf(s.focus), cen = this.actors.reduce((v, a) => v.add(a.pos), new THREE.Vector3()).multiplyScalar(1 / Math.max(1, this.actors.length));
     const mode = sc.cam?.mode || 'hold', k = mode === 'push' ? 1 - u * .22 : mode === 'pull' ? .86 + u * .22 : 1, pan = mode === 'pan_l' ? (.5 - u) * 2.2 : mode === 'pan_r' ? (u - .5) * 2.2 : 0;
     let p, la; const fp = f ? f.pos : cen, h = (f?.hs || 1);
+    // mặt đất dưới chân người được quay (đồi, hố, đáy chiến hào): máy quay nâng/hạ theo, không quay vào vách đất
+    const gyOf = a => a ? a.root.position.y : 0, gy = f ? gyOf(f) : this.actors.reduce((v, a) => v + gyOf(a), 0) / Math.max(1, this.actors.length);
+    const TR = this.env && this.env.trench, inTr = TR && TR.zcAt && f && Math.abs(fp.z - TR.zcAt(fp.x)) < 1.2 && gy < -.6;
     switch (s.type) {
       case 'close': p = new THREE.Vector3(fp.x + .6 * k, 1.58 * h, fp.z + 2.7 * k); la = new THREE.Vector3(fp.x, 1.5 * h, fp.z); break;
       case 'medium': p = new THREE.Vector3(fp.x + 1.1 * k, 1.4 * h, fp.z + 3.6 * k); la = new THREE.Vector3(fp.x, 1.25 * h, fp.z); break;
@@ -195,6 +200,11 @@ export class Story {
       case 'high': p = new THREE.Vector3(cen.x + 2, 5.5 * k, cen.z + 7 * k); la = new THREE.Vector3(cen.x, .8, cen.z); break;
       default: p = new THREE.Vector3(cen.x * .4 + pan, 1.7, 8.8 * k); la = new THREE.Vector3(cen.x * .8, 1.15, cen.z);
     }
+    if (inTr) { // trong chiến hào: cảnh rộng đứng trên bờ sau nhìn xuống lòng hào; cận/vừa đứng trong hào nhìn dọc theo hào
+      const zc = TR.zcAt, H0 = this.env.hgt;
+      if (['close', 'medium', 'low', 'over'].includes(s.type)) { const dx = (s.type === 'close' ? 2.2 : 3.4) * k + pan * .3, cx = fp.x + dx; p = new THREE.Vector3(cx, gy + (s.type === 'low' ? .55 : 1.5 * h), zc(cx) + .12); la = new THREE.Vector3(fp.x, gy + 1.25 * h, fp.z); }
+      else { const cx = cen.x + pan + .3, cz = zc(cx) + 2.6 * k; p = new THREE.Vector3(cx, Math.max(0, H0(cx, cz)) + 3.2, cz); la = new THREE.Vector3(cen.x - .3, gy + .75, zc(cen.x) - .4); }   /* cảnh rộng: đứng trên bờ sau nhìn xuống lòng hào (hào chữ chi, nhìn dọc bị vách che) */
+    } else if (Math.abs(gy) > .05) { p.y += gy; la.y += gy; }
     { const bt = this.battle, hn = bt && bt.hint; // lời kể nhắc tới đâu thì máy quay nghiêng/xoay về đó (cảnh rộng/cao)
       if (hn && bt.t < hn.until && !['close', 'medium', 'low'].includes(s.type)) { const hp = hn.obj ? hn.obj.position : hn.p; la = la.clone().lerp(new THREE.Vector3(hp.x, Math.max(1.1, hp.y * .55), hp.z), .6); p = p.clone(); p.x += (hp.x - p.x) * .3; } }
     if (!this.camState) this.camState = { p: p.clone(), la: la.clone() }; else { const a = 1 - Math.exp(-dt * 3.2); this.camState.p.lerp(p, a); this.camState.la.lerp(la, a); }
@@ -349,7 +359,7 @@ function buildPlace(scene, place, tod, S) {
       // bệ đứng bắn bằng ván
       for (let x = x0; x < x1 - 1; x += 1.5) { const n = nrm(x + .75), pl = new THREE.Mesh(new THREE.BoxGeometry(1.52, .05, .46), plank); pl.position.set(x + .75, -1.19, zc(x + .75) - .48 * n.nz); pl.rotation.y = -n.ang; pl.castShadow = pl.receiveShadow = true; add(pl); }
       // bao cát gia cố mép trước và đắp trên bờ đất
-      { const L = []; for (let r = 0; r < 3; r++) for (let x = x0 - 1; x < x1 + 1; x += .6) { const n = nrm(x), zz = zc(x) - (1.25 - r * .08) * n.nz, y = H(x, zz) + .09 + r * .19; L.push({ x: x + (r % 2) * .3, y, z: zz, ry: -n.ang + (R() - .5) * .2, rz: (R() - .5) * .1, sx: 1 + R() * .12, sy: .95 + R() * .15, sz: 1 }); } inst(NAT.sandbag(3), vcol, L); }
+      { const L = []; for (let r = 0; r < 3; r++) for (let x = x0 - 1; x < x1 + 1; x += .6) { const n = nrm(x), zz = zc(x) - (1.25 - r * .08) * n.nz, y = H(x, zz) + .09 + r * .19; L.push({ x: x + (r % 2) * .3, y, z: zz, ry: -n.ang + (R() - .5) * .2, rz: (R() - .5) * .1, sx: 1 + R() * .12, sy: .95 + R() * .15, sz: 1 }); } inst(NAT.sandbag(3), vcol, L, () => new THREE.Color(.62 + R() * .22, .6 + R() * .2, .55 + R() * .16)); }
       // hộp đạn, thang, đèn bão trong hào
       for (let i = 0; i < 5; i++) { const x = x0 + 3 + i * 6 + R() * 2, z = zc(x) + .35, c = new THREE.Mesh(new THREE.BoxGeometry(.5, .28, .3), mat(0x4a5230, .8)); c.position.set(x, -D + .17, z); c.rotation.y = -nrm(x).ang; c.castShadow = true; add(c); }
       for (const lx of [x0 + 5, x0 + 21, x0 + 33]) { const z = zc(lx) + .66; for (const dx of [-.22, .22]) { const rail = new THREE.Mesh(new THREE.BoxGeometry(.05, D + .9, .05), timber); rail.position.set(lx + dx, (-D + .9) / 2 - .05, z + .22); rail.rotation.x = -.22; add(rail); } for (let k = 0; k < 7; k++) { const rg = new THREE.Mesh(new THREE.BoxGeometry(.5, .04, .04), timber); rg.position.set(lx, -D + .25 + k * .38, z + .22 - (-D + .25 + k * .38 + D) * .22 * .0 + (k * .38) * .22 * .0); add(rg); } } }
