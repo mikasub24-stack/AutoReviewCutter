@@ -11,6 +11,9 @@ const spec = dd >= 0 ? argv[dd + 1] : (argv.find(a => a.startsWith('--spec=')) |
 const outDir = dd >= 0 ? argv[dd + 2] : (argv.find(a => a.startsWith('--out=')) || '').slice(6);
 const headless = !!(spec && outDir);
 const { app, BrowserWindow, ipcMain, dialog } = require('electron');
+if (headless) { /* Muse mở 2-4 Live3D cùng lúc: mỗi tiến trình một thư mục dữ liệu riêng, không giành nhau khóa bộ nhớ đệm GPU / ổ đĩa của Chromium */
+  try { const os = require('node:os'), ud = path.join(os.tmpdir(), 'live3d-' + process.pid); fs.mkdirSync(ud, { recursive: true }); app.setPath('userData', ud); app.setPath('sessionData', ud); process.on('exit', () => { try { fs.rmSync(ud, { recursive: true, force: true }); } catch { } }); } catch { }
+  app.commandLine.appendSwitch('disable-gpu-shader-disk-cache'); }
 if (process.env.LIVE3D_SOFT === '1') { app.commandLine.appendSwitch('use-angle', 'swiftshader'); app.commandLine.appendSwitch('enable-unsafe-swiftshader'); }
 app.commandLine.appendSwitch('ignore-gpu-blocklist'); app.commandLine.appendSwitch('enable-gpu-rasterization');
 if (process.env.LIVE3D_SOFT === '1') { app.commandLine.appendSwitch('in-process-gpu'); app.commandLine.appendSwitch('disable-gpu-watchdog'); }
@@ -30,15 +33,20 @@ app.whenReady().then(async () => {
     const T = JSON.parse(fs.readFileSync(spec, 'utf8')); timeline = T; only = T.only || null; fs.mkdirSync(outDir, { recursive: true });
     const W = Math.max(64, Math.round(T.W || 1280)), H = Math.max(64, Math.round(T.H || 720)), fps = T.fps || 30;
     const win = new BrowserWindow({ show: false, width: W, height: H, useContentSize: true, webPreferences: { preload: path.join(__dirname, 'preload.cjs'), backgroundThrottling: false, contextIsolation: true } });
-    win.webContents.on('console-message', (e, lv, msg) => { if (lv >= 2 || process.env.LIVE3D_DEBUG) console.error('[page]', msg.slice(0, 300)); });
-    win.webContents.on('render-process-gone', (e, d) => { console.error('render-process-gone', d.reason); process.exit(3); });
+    const pageErr = []; win.webContents.on('console-message', (e, lv, msg) => { if (lv >= 3) pageErr.push(String(msg).slice(0, 200)); if (lv >= 2 || process.env.LIVE3D_DEBUG) console.error('[page]', msg.slice(0, 300)); });
+    win.webContents.on('did-fail-load', (e, code, desc) => { console.error('Live3D: không mở được trang vẽ', code, desc); });
+    app.on('child-process-gone', (e, d) => { if (d.type === 'GPU') console.error('Live3D: tiến trình card đồ họa dừng', d.reason, d.exitCode); });
+    win.webContents.on('render-process-gone', (e, d) => { console.error('Live3D: trang vẽ bị dừng (' + d.reason + ', mã ' + d.exitCode + ')'); process.exit(3); });
     if (process.env.LIVE3D_SHOT) { win.show(); await win.loadURL(`http://127.0.0.1:${port}/story.html?w=${W}&h=${H}&scene=0&at=0.5`); await win.webContents.executeJavaScript('new Promise(r => { const t = setInterval(() => { if (window.__done) { clearInterval(t); r(); } }, 100); })'); const img = await win.webContents.capturePage(); fs.writeFileSync(process.env.LIVE3D_SHOT + '.page.png', img.toPNG()); const b = await win.webContents.executeJavaScript('window.__cap()'); fs.writeFileSync(process.env.LIVE3D_SHOT + '.cap.jpg', Buffer.from(b, 'base64')); app.exit(0); return; }
     await win.loadURL(`http://127.0.0.1:${port}/story.html?w=${W}&h=${H}${process.env.LIVE3D_QS || ''}`);
     try {
-      await win.webContents.executeJavaScript('new Promise(r => { const t = setInterval(() => { if (window.__ready) { clearInterval(t); r(); } }, 100); })');
+      /* chờ cảnh nạp xong, tối đa 3 phút; quá thì báo lỗi rõ ràng (kèm lỗi trang nếu có) thay vì treo im lặng không ra khung nào */
+      const ok = await win.webContents.executeJavaScript('new Promise(r => { const t0 = Date.now(), t = setInterval(() => { if (window.__ready) { clearInterval(t); r(true); } else if (Date.now() - t0 > 180000) { clearInterval(t); r(false); } }, 100); })');
+      if (!ok) throw new Error('cảnh chưa nạp xong sau 3 phút' + (pageErr.length ? ': ' + pageErr.slice(-3).join(' | ') : ''));
       if (process.env.LIVE3D_EVAL) await win.webContents.executeJavaScript(process.env.LIVE3D_EVAL);
       await win.webContents.executeJavaScript(`window.__renderRun(${fps}, ${JSON.stringify(only)})`);
       if (process.env.LIVE3D_DEBUG) console.error('[dbg]', await win.webContents.executeJavaScript('JSON.stringify({a: __story.actors.length, place: __story.sc.place, tod: __story.sc.tod, cam: __cam.position.toArray(), n: __story.scene.children.length, bg: !!__story.scene.background, w: innerWidth, h: innerHeight})'));
+      try { /* sự kiện âm thanh (súng, nổ, bước chân, động cơ, nền) theo đúng giờ trên hình: Muse đọc để ghép tiếng động */ const evj = await win.webContents.executeJavaScript('JSON.stringify((window.__ev || []).filter(e => e && isFinite(e.t)))'); fs.writeFileSync(path.join(outDir, 'events.json'), evj); } catch (e) { console.error('Live3D: không ghi được events.json', e && e.message); }
       out('MUSE_DONE'); setTimeout(() => app.exit(0), 200);
     } catch (e) { console.error('Live3D lỗi:', e && e.message); app.exit(2); }
   } else {
