@@ -396,3 +396,8 @@ test('mũ không che mặt: bỏ thanh che mũi, không dùng mũ Corinth kín m
   for (const s of ['corinthian', 'nasal']) assert.doesNotMatch(body(s), /_obox\(bm, \(0, c\[1\]/, s);
   assert.doesNotMatch(gear, /\('greathelm', '8A8E92'/);
 });
+
+test('blender.exe tự chọn (vd Live3D.exe) được chờ lâu hơn khi hỏi phiên bản', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'life-blender.cjs'), 'utf8');
+  assert.match(src, /\['--version'\],\{timeout:configured\?30000:6500/);
+});

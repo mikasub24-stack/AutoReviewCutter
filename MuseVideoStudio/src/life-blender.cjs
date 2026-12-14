@@ -19,7 +19,7 @@ async function findBlender(configured) {
   if (!configured && process.platform === 'darwin') candidates.push('/Applications/Blender.app/Contents/MacOS/Blender');
   for(const candidate of candidates.filter(Boolean)) {
     try {
-      const {stdout}=await check(candidate,['--version'],{timeout:6500,windowsHide:true});
+      const {stdout}=await check(candidate,['--version'],{timeout:configured?30000:6500,windowsHide:true});   // tệp tự chọn (vd Live3D.exe chạy thẳng, tự giải nén khi mở) có thể mất hơn chục giây mới trả lời
       const m=/\bBlender (\d+)\.(\d+)/.exec(stdout);
       if(m && (+m[1]>4 || +m[1]===4 && +m[2]>=2)) return candidate;
     } catch {}
