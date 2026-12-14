@@ -1,0 +1,43 @@
+{
+ "name": "live3d",
+ "version": "0.1.0",
+ "description": "Live3D - bộ dựng 3D thời gian thực thay Blender cho Muse",
+ "main": "main.cjs",
+ "author": "Muse",
+ "private": true,
+ "devDependencies": {
+  "electron": "^40.10.6",
+  "electron-builder": "^26.18.0"
+ },
+ "build": {
+  "appId": "vn.muse.live3d",
+  "productName": "Live3D",
+  "directories": {
+   "output": "dist"
+  },
+  "files": [
+   "main.cjs",
+   "preload.cjs",
+   "web/**/*",
+   "package.json"
+  ],
+  "win": {
+   "target": [
+    {
+     "target": "portable",
+     "arch": [
+      "x64"
+     ]
+    }
+   ],
+   "signAndEditExecutable": false,
+   "artifactName": "Live3D.exe"
+  },
+  "compression": "normal",
+  "asar": false
+ },
+ "scripts": {
+  "start": "electron .",
+  "dist": "electron-builder --win portable --x64"
+ }
+}

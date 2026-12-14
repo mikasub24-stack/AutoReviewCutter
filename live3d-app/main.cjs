@@ -1,0 +1,50 @@
+// Live3D: bộ dựng 3D thời gian thực thay Blender cho Muse.
+// Giao thức giống Blender mà Muse đang gọi:  Live3D [...] -- <spec.json> <thư mục ra>
+//   mỗi khung ghi <thư mục ra>/<7 chữ số>.jpg rồi in "MUSE_FRAME n"; xong in "MUSE_DONE".
+// Chạy không tham số: mở cửa sổ xem trực tiếp (Mở kịch bản .json của Muse).
+const fs = require('node:fs'), path = require('node:path'), http = require('node:http');
+const out = s => { try { fs.writeSync(1, s + '\n'); } catch { } };
+const argv = process.argv.slice(1);
+if (argv.includes('--version')) { out('Blender 4.5.0 (Live3D thay Blender)'); process.exit(0); }
+const dd = argv.indexOf('--');
+const spec = dd >= 0 ? argv[dd + 1] : (argv.find(a => a.startsWith('--spec=')) || '').slice(7);
+const outDir = dd >= 0 ? argv[dd + 2] : (argv.find(a => a.startsWith('--out=')) || '').slice(6);
+const headless = !!(spec && outDir);
+const { app, BrowserWindow, ipcMain, dialog } = require('electron');
+if (process.env.LIVE3D_SOFT === '1') { app.commandLine.appendSwitch('use-angle', 'swiftshader'); app.commandLine.appendSwitch('enable-unsafe-swiftshader'); }
+app.commandLine.appendSwitch('ignore-gpu-blocklist'); app.commandLine.appendSwitch('enable-gpu-rasterization');
+if (process.env.LIVE3D_SOFT === '1') { app.commandLine.appendSwitch('in-process-gpu'); app.commandLine.appendSwitch('disable-gpu-watchdog'); }
+if (process.env.LIVE3D_NOSANDBOX === '1') app.commandLine.appendSwitch('no-sandbox');
+app.disableHardwareAcceleration && process.env.LIVE3D_SOFT === '1' && false;
+const WEB = path.join(__dirname, 'web');
+const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.glb': 'model/gltf-binary', '.hdr': 'application/octet-stream', '.jpg': 'image/jpeg', '.png': 'image/png' };
+function serve() { return new Promise(res => { const s = http.createServer((q, r) => { const p = path.join(WEB, decodeURIComponent(q.url.split('?')[0]).replace(/\.\./g, '')); fs.readFile(p, (e, d) => { if (e) { r.writeHead(404); r.end(); } else { r.writeHead(200, { 'content-type': MIME[path.extname(p)] || 'application/octet-stream', 'cache-control': 'no-store' }); r.end(d); } }); }); s.listen(0, '127.0.0.1', () => res(s)); }); }
+let timeline = null, only = null;
+ipcMain.handle('spec', () => timeline);
+ipcMain.on('log', (e, s) => { if (process.env.LIVE3D_DEBUG) console.error('[page]', s); });
+let writing = Promise.resolve();
+ipcMain.handle('frame', (e, n, b64) => { const f = path.join(outDir, String(n).padStart(7, '0') + '.jpg'); fs.writeFileSync(f + '.tmp', Buffer.from(b64, 'base64')); fs.renameSync(f + '.tmp', f); out('MUSE_FRAME ' + n); return true; });
+app.whenReady().then(async () => {
+  const srv = await serve(), port = srv.address().port; if (process.env.LIVE3D_DEBUG) require('electron').session.defaultSession.webRequest.onCompleted(d => { if (d.statusCode >= 400) console.error('[http]', d.statusCode, d.url); });
+  if (headless) {
+    const T = JSON.parse(fs.readFileSync(spec, 'utf8')); timeline = T; only = T.only || null; fs.mkdirSync(outDir, { recursive: true });
+    const W = Math.max(64, Math.round(T.W || 1280)), H = Math.max(64, Math.round(T.H || 720)), fps = T.fps || 30;
+    const win = new BrowserWindow({ show: false, width: W, height: H, useContentSize: true, webPreferences: { preload: path.join(__dirname, 'preload.cjs'), backgroundThrottling: false, contextIsolation: true } });
+    win.webContents.on('console-message', (e, lv, msg) => { if (lv >= 2 || process.env.LIVE3D_DEBUG) console.error('[page]', msg.slice(0, 300)); });
+    win.webContents.on('render-process-gone', (e, d) => { console.error('render-process-gone', d.reason); process.exit(3); });
+    if (process.env.LIVE3D_SHOT) { win.show(); await win.loadURL(`http://127.0.0.1:${port}/story.html?w=${W}&h=${H}&scene=0&at=0.5`); await win.webContents.executeJavaScript('new Promise(r => { const t = setInterval(() => { if (window.__done) { clearInterval(t); r(); } }, 100); })'); const img = await win.webContents.capturePage(); fs.writeFileSync(process.env.LIVE3D_SHOT + '.page.png', img.toPNG()); const b = await win.webContents.executeJavaScript('window.__cap()'); fs.writeFileSync(process.env.LIVE3D_SHOT + '.cap.jpg', Buffer.from(b, 'base64')); app.exit(0); return; }
+    await win.loadURL(`http://127.0.0.1:${port}/story.html?w=${W}&h=${H}`);
+    try {
+      await win.webContents.executeJavaScript('new Promise(r => { const t = setInterval(() => { if (window.__ready) { clearInterval(t); r(); } }, 100); })');
+      await win.webContents.executeJavaScript(`window.__renderRun(${fps}, ${JSON.stringify(only)})`);
+      if (process.env.LIVE3D_DEBUG) console.error('[dbg]', await win.webContents.executeJavaScript('JSON.stringify({a: __story.actors.length, place: __story.sc.place, tod: __story.sc.tod, cam: __cam.position.toArray(), n: __story.scene.children.length, bg: !!__story.scene.background, w: innerWidth, h: innerHeight})'));
+      out('MUSE_DONE'); setTimeout(() => app.exit(0), 200);
+    } catch (e) { console.error('Live3D lỗi:', e && e.message); app.exit(2); }
+  } else {
+    const win = new BrowserWindow({ width: 1280, height: 760, backgroundColor: '#111', title: 'Live3D', webPreferences: { preload: path.join(__dirname, 'preload.cjs'), backgroundThrottling: false } });
+    win.setMenuBarVisibility(false);
+    const open = async (file) => { if (!file) { const r = await dialog.showOpenDialog(win, { title: 'Chọn kịch bản Muse (.json)', filters: [{ name: 'Kịch bản', extensions: ['json'] }], properties: ['openFile'] }); if (r.canceled) return; file = r.filePaths[0]; } timeline = JSON.parse(fs.readFileSync(file, 'utf8')); const W = 1280, H = 720; await win.loadURL(`http://127.0.0.1:${port}/story.html?play=1&w=${W}&h=${H}`); win.setTitle('Live3D - ' + path.basename(file)); };
+    const f0 = argv.find(a => /\.json$/i.test(a)); await open(f0 || null);
+    app.on('window-all-closed', () => app.quit());
+  }
+});

@@ -1,0 +1,60 @@
+// Thiên nhiên dựng bằng hình học hữu cơ: cây có thân thon + cành + tán lá nhiều cụm, thông nhiều tầng rủ, cọ/chuối rừng, đá lồi lõm, bao cát, đất có chi tiết.
+import * as THREE from 'three';
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+export function rng(s) { let a = s >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const hash = (x, y, z) => { const s = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453; return s - Math.floor(s); };
+export function vnoise(x, y, z = 0) { const xi = Math.floor(x), yi = Math.floor(y), zi = Math.floor(z), xf = x - xi, yf = y - yi, zf = z - zi, u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf), w = zf * zf * (3 - 2 * zf); const L = (a, b, t) => a + (b - a) * t;
+  return L(L(L(hash(xi, yi, zi), hash(xi + 1, yi, zi), u), L(hash(xi, yi + 1, zi), hash(xi + 1, yi + 1, zi), u), v), L(L(hash(xi, yi, zi + 1), hash(xi + 1, yi, zi + 1), u), L(hash(xi, yi + 1, zi + 1), hash(xi + 1, yi + 1, zi + 1), u), v), w); }
+export const fbm3 = (x, y, z, o = 4) => { let a = .5, s = 0, f = 1; for (let i = 0; i < o; i++) { s += a * vnoise(x * f, y * f, z * f); a *= .5; f *= 2.03; } return s; };
+function paint(g, fn) { const p = g.attributes.position, c = new Float32Array(p.count * 3), v = new THREE.Vector3(), col = new THREE.Color(); for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); fn(v, col, i); c.set([col.r, col.g, col.b], i * 3); } g.setAttribute('color', new THREE.BufferAttribute(c, 3)); return g; }
+const sm = g => { g.deleteAttribute('uv'); g.deleteAttribute('normal'); return mergeVertices(g, 1e-4); };
+function strip(g) { if (g.index) g = g.toNonIndexed(); g.deleteAttribute('uv'); return g; }
+// ống thon theo đường cong (bán kính đổi theo chiều dài)
+export function tube(pts, r0, r1, seg = 8, flare = 0) { const curve = new THREE.CatmullRomCurve3(pts), n = Math.max(6, pts.length * 5), pos = [], idx = []; const fr = curve.computeFrenetFrames(n, false);
+  for (let i = 0; i <= n; i++) { const t = i / n, p = curve.getPoint(t), N = fr.normals[i], B = fr.binormals[i]; let r = r0 + (r1 - r0) * t; r *= 1 + flare * Math.pow(1 - t, 6);
+    for (let j = 0; j < seg; j++) { const a = j / seg * 6.2832, k = 1 + (vnoise(j * 1.7, t * 9) - .5) * .22; pos.push(p.x + (N.x * Math.cos(a) + B.x * Math.sin(a)) * r * k, p.y + (N.y * Math.cos(a) + B.y * Math.sin(a)) * r * k, p.z + (N.z * Math.cos(a) + B.z * Math.sin(a)) * r * k); } }
+  for (let i = 0; i < n; i++) for (let j = 0; j < seg; j++) { const a = i * seg + j, b = i * seg + (j + 1) % seg, c = (i + 1) * seg + j, d = (i + 1) * seg + (j + 1) % seg; idx.push(a, c, b, b, c, d); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g; }
+const bark = (g, base) => paint(strip(g), (v, c) => { const s = vnoise(v.x * 9, v.y * 2.2, v.z * 9); c.setRGB(base[0] * (.7 + s * .5), base[1] * (.7 + s * .5), base[2] * (.7 + s * .5)); });
+// cụm lá: hình cầu chia nhỏ, đẩy lồi lõm bằng nhiễu
+function clump(cx, cy, cz, r, R, hue, flat = .78) { const g = sm(new THREE.IcosahedronGeometry(r, 4)), p = g.attributes.position, v = new THREE.Vector3(); for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const n = fbm3(v.x * 1.6 + cx * 3, v.y * 1.6 + cy * 3, v.z * 1.6 + cz * 3, 4); const k = .62 + n * .85; p.setXYZ(i, cx + v.x * k, cy + v.y * k * flat, cz + v.z * k); }
+  g.computeVertexNormals(); return paint(strip(g), (v2, c) => { const up = THREE.MathUtils.clamp((v2.y - cy) / (r * .9) * .5 + .5, 0, 1), n = fbm3(v2.x * 4, v2.y * 4, v2.z * 4, 3); c.setHSL(hue[0] + (n - .5) * .05, hue[1], hue[2] * (.55 + up * .55 + (n - .5) * .35)); }); }
+export function broadleaf(seed, hue = [.27, .5, .22]) { const R = rng(seed), parts = []; const h = 3.2 + R() * 1.4, lean = (R() - .5) * .5;
+  parts.push(bark(tube([new THREE.Vector3(0, 0, 0), new THREE.Vector3(lean * .3, h * .35, 0), new THREE.Vector3(lean * .7, h * .7, .1), new THREE.Vector3(lean, h, 0)], .24, .08, 9, 1.4), [.30, .22, .15]));
+  const top = new THREE.Vector3(lean, h, 0), nb = 4 + (R() * 3 | 0);
+  for (let i = 0; i < nb; i++) { const a = R() * 6.28 + i, up = .35 + R() * .5, len = 1.4 + R() * 1.4, s = new THREE.Vector3(lean * (.5 + R() * .4), h * (.55 + R() * .35), 0), e = new THREE.Vector3(s.x + Math.cos(a) * len, s.y + len * up, Math.sin(a) * len), mid = s.clone().lerp(e, .5).add(new THREE.Vector3(0, .25, 0));
+    parts.push(bark(tube([s, mid, e], .07, .02, 6), [.28, .2, .14])); parts.push(clump(e.x, e.y + .35, e.z, 1.0 + R() * .7, R, hue)); }
+  parts.push(clump(top.x, top.y + .9, top.z, 1.6 + R() * .5, R, hue)); return mergeGeometries(parts); }
+export function pine(seed, hue = [.33, .42, .13]) { const R = rng(seed), parts = [], H = 7 + R() * 3.5, n = 8 + (R() * 3 | 0);
+  parts.push(bark(tube([new THREE.Vector3(0, 0, 0), new THREE.Vector3((R() - .5) * .2, H * .5, 0), new THREE.Vector3((R() - .5) * .2, H, 0)], .22, .03, 8, 1.3), [.26, .19, .13]));
+  for (let t = 0; t < n; t++) { const u = t / (n - 1), y0 = 1.6 + u * (H - 2.1), Rt = (1 - u) * 2.1 + .35, ph = R() * 6.28, A = 22, B = 4, pos = [], idx = [];
+    for (let i = 0; i <= A; i++) { const a = i / A * 6.2832, lobe = .72 + .45 * Math.abs(Math.sin(a * (3.5 + (R() * 2 | 0) * .5) + ph)) + (vnoise(a * 3 + t, t) - .5) * .5;
+      for (let j = 0; j <= B; j++) { const w = j / B, r = Rt * lobe * w, droop = .85 * Rt * w * w + (vnoise(a * 5, w * 4 + t) - .5) * .25 * w; pos.push(Math.cos(a + ph) * r, y0 + (1 - w) * .55 - droop, Math.sin(a + ph) * r); } }
+    for (let i = 0; i < A; i++) for (let j = 0; j < B; j++) { const a = i * (B + 1) + j, b = a + 1, c = a + B + 1, d = c + 1; idx.push(a, b, c, b, d, c); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+    parts.push(paint(strip(g), (v, c) => { const rr = Math.hypot(v.x, v.z) / Rt, n = vnoise(v.x * 6, v.y * 6, v.z * 6); c.setHSL(hue[0] + (n - .5) * .04, hue[1], hue[2] * (.5 + rr * .55 + n * .35)); })); }
+  return mergeGeometries(parts); }
+export function palm(seed) { const R = rng(seed), parts = [], H = 4.6 + R() * 2, lean = (R() - .5) * 1.4; const top = new THREE.Vector3(lean, H, 0);
+  parts.push(bark(tube([new THREE.Vector3(0, 0, 0), new THREE.Vector3(lean * .25, H * .5, .05), top], .16, .08, 8, 1), [.42, .34, .24]));
+  const nf = 9 + (R() * 3 | 0); for (let i = 0; i < nf; i++) { const a = i / nf * 6.2832 + R() * .3, len = 2.6 + R() * 1.3, pos = [], idx = [], N = 14;
+    for (let k = 0; k <= N; k++) { const u = k / N, x = Math.cos(a) * len * u, z = Math.sin(a) * len * u, y = H + .35 * Math.sin(Math.min(u * 1.6, 1) * 1.5) * len * .5 - Math.pow(u, 2) * len * .55, w = (.04 + .34 * Math.sin(Math.PI * Math.pow(u, .7))) * (k % 2 ? .78 : 1);
+      const nx = -Math.sin(a), nz = Math.cos(a); pos.push(lean + x + nx * w, y - w * .25, z + nz * w, lean + x - nx * w, y - w * .25, z - nz * w); }
+    for (let k = 0; k < N; k++) { const a0 = k * 2; idx.push(a0, a0 + 1, a0 + 2, a0 + 1, a0 + 3, a0 + 2); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); parts.push(paint(strip(g), (v, c) => { const n = vnoise(v.x * 5, v.y * 5, v.z * 5); c.setHSL(.27 + (n - .5) * .04, .55, .2 + (v.y - H + 1) * .04 + n * .06); })); }
+  return mergeGeometries(parts); }
+export function rock(seed, sq = 1) { const R = rng(seed), g = sm(new THREE.IcosahedronGeometry(1, 3)), p = g.attributes.position, v = new THREE.Vector3(), ax = [.8 + R() * .6, .5 + R() * .4, .8 + R() * .6];
+  for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const n = fbm3(v.x * 1.7 + seed, v.y * 1.7, v.z * 1.7, 5), ridge = Math.abs(fbm3(v.x * 3 + 9, v.y * 3, v.z * 3, 3) - .5); const k = .55 + n * .8 - ridge * .25; p.setXYZ(i, v.x * k * ax[0], Math.max(v.y * k * ax[1] * sq, -.25), v.z * k * ax[2]); }
+  g.computeVertexNormals(); return paint(strip(g), (v2, c) => { const n = fbm3(v2.x * 5, v2.y * 5, v2.z * 5, 4), moss = THREE.MathUtils.smoothstep(v2.y, .1, .6) * (fbm3(v2.x * 3 + 4, v2.z * 3, 1, 3) > .5 ? 1 : 0); c.setHSL(.09 + moss * .13, .08 + moss * .3, .30 + n * .2 - moss * .05); }); }
+export function sandbag(seed) { const R = rng(seed), g = new THREE.SphereGeometry(1, 16, 10), p = g.attributes.position, v = new THREE.Vector3(); for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const k = 1 + (vnoise(v.x * 3 + seed, v.y * 3, v.z * 3) - .5) * .18; const s = Math.sign(v.y) * Math.pow(Math.abs(v.y), .7); p.setXYZ(i, v.x * .34 * k * (1 + (1 - Math.abs(v.y)) * .15), s * .105 * k, v.z * .17 * k); }
+  g.computeVertexNormals(); return paint(strip(g), (v2, c) => { const n = vnoise(v2.x * 40, v2.y * 40, v2.z * 40); c.setHSL(.11 + n * .02, .22, .38 + n * .1 + THREE.MathUtils.clamp(v2.y * 1.6, -.1, .1)); }); }
+// đất: ảnh màu + ảnh pháp tuyến sinh từ nhiễu, có lá mục, sỏi, vệt cỏ
+export function groundTex() { const S = 1024, c = document.createElement('canvas'); c.width = c.height = S; const x = c.getContext('2d'), r = rng(9), id = x.createImageData(S, S), h = new Float32Array(S * S);
+  for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) { const u = i / S * 8, v = j / S * 8; let n = 0, a = .5, f = 1; for (let o = 0; o < 6; o++) { n += a * vnoise((u * f) % (8 * f) , (v * f) % (8 * f), o); a *= .5; f *= 2; } h[j * S + i] = n;
+    const k = (j * S + i) * 4, m = vnoise(u * .7, v * .7, 3), t = .5 + n * .55; id.data[k] = (150 + m * 50) * t; id.data[k + 1] = (125 + m * 45) * t; id.data[k + 2] = (95 + m * 30) * t; id.data[k + 3] = 255; }
+  x.putImageData(id, 0, 0); for (let i = 0; i < 2600; i++) { x.fillStyle = `hsla(${25 + r() * 20},${30 + r() * 30}%,${18 + r() * 28}%,${.35 + r() * .4})`; x.save(); x.translate(r() * S, r() * S); x.rotate(r() * 6.28); x.beginPath(); x.ellipse(0, 0, 2 + r() * 6, 1 + r() * 2.5, 0, 0, 6.29); x.fill(); x.restore(); }
+  for (let i = 0; i < 1800; i++) { const v = 90 + r() * 120 | 0; x.fillStyle = `rgba(${v},${v - 6},${v - 18},.8)`; x.beginPath(); x.arc(r() * S, r() * S, .8 + r() * 2.2, 0, 6.29); x.fill(); }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 16;
+  const nd = new Uint8Array(S * S * 4); for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) { const dx = h[j * S + (i + 1) % S] - h[j * S + (i + S - 1) % S], dy = h[((j + 1) % S) * S + i] - h[((j + S - 1) % S) * S + i], k = (j * S + i) * 4; nd[k] = 128 + dx * 420; nd[k + 1] = 128 + dy * 420; nd[k + 2] = 235; nd[k + 3] = 255; }
+  const nt = new THREE.DataTexture(nd, S, S); nt.wrapS = nt.wrapT = THREE.RepeatWrapping; nt.needsUpdate = true; nt.anisotropy = 16; return { map: t, normal: nt }; }
+export function stone(seed) { const g = sm(new THREE.BoxGeometry(1, 1, 1, 7, 7, 7)), p = g.attributes.position, v = new THREE.Vector3(); for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const l = v.length() || 1, sph = v.clone().multiplyScalar(.62 / l * 1.0); v.lerp(sph, .22); const n = fbm3(v.x * 3 + seed, v.y * 3, v.z * 3, 4); v.multiplyScalar(.9 + n * .22); p.setXYZ(i, v.x, v.y, v.z); }
+  g.computeVertexNormals(); return paint(strip(g), (v2, c) => { const n = fbm3(v2.x * 6, v2.y * 6, v2.z * 6, 4); c.setHSL(.08 + n * .03, .10 + n * .08, .10 + n * .10); }); }
