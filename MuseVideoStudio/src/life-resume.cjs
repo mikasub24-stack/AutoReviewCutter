@@ -40,7 +40,7 @@ async function openResume(dir, key, ranges) {
   // Dọn đoạn dở dang (.part) và đoạn không còn khớp bảng ghi.
   try {
     for (const name of await fs.readdir(dir)) {
-      if (name === 'manifest.json') continue;
+      if (name === 'manifest.json' || name === 'tieng-dong-live3d.json') continue;   // tiếng động Live3D của các cảnh đã vẽ: giữ lại để lần tiếp tục vẫn có
       if (name.endsWith('.part') || !/^seg-\d+\.mp4$/.test(name) || ![...done.values()].some(f => path.basename(f) === name)) await fs.rm(path.join(dir, name), { force: true });
     }
   } catch { /* thư mục vừa tạo */ }

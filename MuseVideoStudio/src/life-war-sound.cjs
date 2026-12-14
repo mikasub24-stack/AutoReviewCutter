@@ -30,7 +30,7 @@ function warCues(timeline) {
   timeline.scenes.forEach((sc, i) => {
     const dur = sc.t1 - sc.t0, rnd = rngOf(hash(`${timeline.visualSeed}|snd|${i}`));
     // nền: gió (+ côn trùng ban đêm / trong rừng, mưa), mỗi đoạn ≤ 38 giây, chồng nhẹ để không đứt
-    for (let t = 0, k = 0; t < dur; t += 37.5, k++) cues.push({ t: sc.t0 + t, kind: 'warbed', seconds: Math.min(38, dur - t + .6), tod: sc.tod, place: sc.place, rain: rainy(timeline.weather), phase: rnd() * 6.28, gain: 1 });
+    for (let t = 0, k = 0; t < dur; t += 37.5, k++) cues.push({ t: sc.t0 + t, kind: 'warbed', seconds: Math.min(38, dur - t + .6), tod: sc.tod, place: sc.place, rain: rainy(sc.war?.weather || timeline.weather), storm: /storm/i.test(String(sc.war?.weather || '')), phase: rnd() * 6.28, gain: 1 });
     // lượt bắn của từng người lính (cùng công thức với fire_clock)
     for (const a of sc.actors || []) {
       const shift = a.fireShift ?? fireShiftOf(timeline, a.id), pan = ((hash(a.id) % 7) - 3) / 8;
@@ -58,6 +58,24 @@ function warCues(timeline) {
   return cues;
 }
 
-function warSound(timeline, rate = 24000) { return Sfx.synth(warCues(timeline), timeline.total, { rate }); }
+// Live3D gửi kèm danh sách sự kiện âm thanh đúng giờ trên hình (súng, súng máy, pháo xe tăng, nổ, bước chân, động cơ xe tăng / xe tải / máy bay / xuồng, chèo, nền gió-mưa-sóng).
+// Cảnh nào có sự kiện Live3D thì dùng sự kiện đó thay cho công thức đoán (công thức viết cho Blender); cảnh không có thì giữ công thức. Mưa giông thêm tiếng sấm.
+const LIVE_KINDS = new Set(['rifle', 'mg', 'cannon', 'boom', 'shell', 'farGun', 'steps', 'thud', 'hit', 'warbed', 'engine', 'truck', 'plane', 'boat', 'oars', 'thunder']);
+function liveCues(timeline, events) {
+  const ev = (events || []).filter(e => e && LIVE_KINDS.has(e.kind) && e.t >= 0 && e.t < timeline.total);
+  if (!ev.length) return warCues(timeline);
+  const inScene = (sc, t) => t >= sc.t0 - .01 && t < sc.t1;
+  const formula = warCues(timeline), cues = [];
+  timeline.scenes.forEach((sc, i) => {
+    const mine = ev.filter(e => inScene(sc, e.t));
+    if (!mine.length) { cues.push(...formula.filter(c => inScene(sc, c.t))); return; }
+    for (const e of mine) cues.push({ ...e, pan: Math.max(-1, Math.min(1, Number(e.pan) || 0)), gain: Math.max(0, Math.min(2, e.gain == null ? 1 : Number(e.gain) || 0)) });
+    if (!mine.some(e => e.kind === 'warbed')) cues.push(...formula.filter(c => c.kind === 'warbed' && inScene(sc, c.t)));
+    if (/storm/i.test(String(sc.war?.weather || ''))) { const rnd = rngOf(hash(`${timeline.visualSeed}|thunder|${i}`)); for (let t = 1 + rnd() * 3; t < sc.t1 - sc.t0 - 1; t += 6 + rnd() * 7) cues.push({ t: sc.t0 + t, kind: 'thunder', pan: (rnd() - .5) * 1.2, gain: .6 + rnd() * .5 }); }
+  });
+  return cues.sort((a, b) => a.t - b.t);
+}
 
-module.exports = { assignWarFx, warCues, warSound, fireShiftOf, rainy, FIRE_PERIOD, FIRE_SHOTS, SHELL_LEAD, FIRE_POSES, STEP_POSES };
+function warSound(timeline, rate = 24000, { events } = {}) { return Sfx.synth(events && events.length ? liveCues(timeline, events) : warCues(timeline), timeline.total, { rate }); }
+
+module.exports = { assignWarFx, warCues, liveCues, warSound, fireShiftOf, rainy, FIRE_PERIOD, FIRE_SHOTS, SHELL_LEAD, FIRE_POSES, STEP_POSES };

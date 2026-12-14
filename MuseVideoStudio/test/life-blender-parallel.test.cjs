@@ -14,6 +14,7 @@ const [spec,dir]=process.argv.slice(process.argv.indexOf('--')+1);
 const T=JSON.parse(fs.readFileSync(spec,'utf8'));
 const fps=T.fps,last=T.scenes.length-1;
 (async()=>{
+  if(process.env.FAKE_FAIL_ONCE && !fs.existsSync(process.env.FAKE_FAIL_ONCE)){fs.writeFileSync(process.env.FAKE_FAIL_ONCE,'');console.error('gpu lost');process.exit(5);}
   let ran=0;
   for(let i=0;i<T.scenes.length;i++){
     if('only' in T && !T.only.includes(i)) continue;
@@ -28,6 +29,7 @@ const fps=T.fps,last=T.scenes.length-1;
     }
     ran++;
   }
+  if(process.env.FAKE_EVENTS) fs.writeFileSync(path.join(dir,'events.json'),JSON.stringify([{t:0.2,kind:'engine',seconds:1.25}]));
   console.log('MUSE_DONE');
 })();
 `;
@@ -168,4 +170,43 @@ test('thư mục lưu lính nền (cacheDir) đi vào bản mô tả gửi cho B
   seen.length = 0;
   await collect(run, { timeline: timeline(4), fps: 8, dir: work, workers: 2 });
   assert.ok(seen.length > 0 && seen.every(s => !('crowdCache' in s)));
+});
+
+test('Live3D: số tiến trình tự động theo VRAM, người dùng chọn cũng không vượt VRAM', () => {
+  const {pickWorkers,isLive3D} = require('../src/life-blender.cjs');
+  const R = Array.from({length:16},(_,i)=>({i,start:i*100+1,end:i*100+100}));
+  const L = (req, vramGb) => pickWorkers(req, R, {cpus:16, freeGb:24, live3d:true, vramGb});
+  assert.equal(L(0,null), 2);   // không đọc được VRAM: 2
+  assert.equal(L(0,4), 2);
+  assert.equal(L(0,8), 4);
+  assert.equal(L(0,24), 4);     // tối đa 4 khi tự động
+  assert.equal(L(6,4), 3);      // chọn 6 trên card 4 GB: giữ ở 3
+  assert.equal(L(6,24), 6);
+  assert.equal(pickWorkers(0, R, {cpus:16, freeGb:24, live3d:true, vramGb:8}) <= 4, true);
+  assert.equal(isLive3D('C:\\Tools\\Live3D\\Live3D.exe'), true);
+  assert.equal(isLive3D('C:\\Program Files\\Blender\\blender.exe'), false);
+});
+
+test('Live3D thoát mà chưa ra khung nào: tự mở lại một lần rồi vẽ tiếp; sự kiện âm thanh được gửi lên', async t => {
+  const { dir, work, launch } = await setup(t);
+  const tl = timeline(4), fps = 8, expected = Math.ceil(tl.total * fps);
+  process.env.FAKE_FAIL_ONCE = path.join(dir, 'failed-once'); process.env.FAKE_EVENTS = '1';
+  try {
+    const infos = [];
+    const run = createBlenderFrames(() => ({}), { resolveBlender: async () => 'C:/Tools/Live3D.exe', launch, cpus: 16, freeGb: 64, readVram: async () => 8 });
+    const got = await collect(run, { timeline: tl, fps, dir: work, workers: 1, onInfo: i => infos.push(i) });
+    assert.deepEqual(got, Array.from({ length: expected }, (_, i) => i + 1));
+    assert.ok(infos.some(i => i.restarts === 1));
+    assert.ok(infos.some(i => Array.isArray(i.events) && i.events[0].kind === 'engine'));
+    assert.equal(infos[0].engine, 'Live3D');
+  } finally { delete process.env.FAKE_FAIL_ONCE; delete process.env.FAKE_EVENTS; }
+});
+
+test('Live3D lỗi hai lần liền: báo lỗi Live3D, không lặp mãi', async t => {
+  const { work, launch } = await setup(t);
+  process.env.FAKE_FAIL = '0';
+  try {
+    const run = createBlenderFrames(() => ({}), { resolveBlender: async () => 'Live3D.exe', launch, cpus: 16, freeGb: 64, readVram: async () => 8 });
+    await assert.rejects(collect(run, { timeline: timeline(2), fps: 8, dir: work, workers: 1 }), /Live3D chưa dựng xong/);
+  } finally { delete process.env.FAKE_FAIL; }
 });

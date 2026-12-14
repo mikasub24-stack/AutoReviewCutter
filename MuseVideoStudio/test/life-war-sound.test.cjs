@@ -69,3 +69,22 @@ test('ba bản nhạc căng thẳng có sẵn trong assets/audio và truyện ch
   const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
   assert.ok((pkg.build.extraResources || []).some(r => r.to === 'life-assets/audio' && r.from === 'assets/audio'));
 });
+
+test('Live3D: cảnh có sự kiện âm thanh dùng sự kiện đúng giờ; cảnh không có giữ công thức; mưa giông có sấm', () => {
+  const WS = require('../src/life-war-sound.cjs');
+  const tl = { visualSeed: 3, total: 20, weather: '', scenes: [
+    { t0: 0, t1: 10, tod: 'day', place: 'forest', fx: 'gunfire', war: { weather: 'storm' }, actors: [] },
+    { t0: 10, t1: 20, tod: 'day', place: 'forest', fx: 'gunfire', war: {}, actors: [] } ] };
+  const ev = [{ t: 1, kind: 'engine', seconds: 1.25, pan: .2, gain: .5 }, { t: 2.5, kind: 'cannon', gain: 9 }, { t: 3, kind: 'nonsense' }];
+  const c = WS.liveCues(tl, ev);
+  assert.ok(c.some(x => x.kind === 'engine' && x.t === 1));
+  assert.ok(c.find(x => x.kind === 'cannon').gain <= 2);
+  assert.ok(!c.some(x => x.kind === 'nonsense'));
+  assert.ok(c.some(x => x.kind === 'thunder' && x.t < 10));
+  assert.ok(!c.some(x => x.kind === 'thunder' && x.t >= 10));
+  assert.ok(c.some(x => x.kind === 'farGun' && x.t >= 10));        // cảnh 2 không có sự kiện Live3D: vẫn có tiếng súng xa theo công thức
+  assert.ok(!c.some(x => x.kind === 'farGun' && x.t < 10));          // cảnh 1 dùng sự kiện Live3D, không chồng tiếng đoán
+  assert.ok(c.some(x => x.kind === 'warbed' && x.t < 10 && x.rain)); // mưa theo thời tiết của từng cảnh
+  assert.ok(c.filter(x => x.kind === 'warbed' && x.t >= 10).every(x => !x.rain));
+  assert.ok(WS.warSound(tl, 8000, { events: ev }).length > 44);
+});

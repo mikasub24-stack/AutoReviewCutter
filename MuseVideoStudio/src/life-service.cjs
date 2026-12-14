@@ -183,10 +183,15 @@ function createLifeService({ getSettings = () => ({}), voice = null, ensureAllow
       let written = reused, fresh = 0, windows = 0, restarts = 0, gpuText = '', blenderPids = [];
       const gpuMeter = GpuMeter.start({ pids: () => blenderPids, onSample: text => { gpuText = text; } });   // mức GPU hiện trên dòng tiến độ
       const todo = ranges.filter(r => !resume.done.has(r.i));
+      // Live3D gửi sự kiện âm thanh của từng cảnh (đúng giờ trên hình): lưu cạnh các đoạn cảnh để lần tiếp tục dựng vẫn có tiếng của cảnh đã vẽ
+      const evFile = path.join(resume.dir, 'tieng-dong-live3d.json');
+      let liveEv = {}; try { liveEv = JSON.parse(await fs.readFile(evFile, 'utf8')) || {}; } catch { liveEv = {}; }
+      liveEv = Object.fromEntries(Object.entries(liveEv).filter(([i]) => resume.done.has(Number(i))));
+      const keepEvents = async info => { for (const i of info.scenes || []) { const sc = timeline.scenes[i]; if (sc) liveEv[i] = info.events.filter(e => e && e.t >= sc.t0 - .01 && e.t < sc.t1); } await fs.writeFile(evFile, JSON.stringify(liveEv)).catch(() => {}); };
       let ti = 0, seg = null, inScene = 0;
       try {
         if (todo.length) await renderFrames({
-          timeline, dir: temp, cacheDir: path.join(dir, '.linh-nen'), skip: [...resume.done.keys()], fps: Q.fps, width: Q.w, height: Q.h, samples: Q.samples, ...(Q.engine ? { engine: Q.engine } : {}), ...(Q.fastHaze ? { fastHaze: true } : {}), signal, workers: config.workers, onInfo: info => { if (info && info.pids) { blenderPids = info.pids; return; } if (info && info.log) { state.ueLog = info.log; notify(); return; } if (info && info.stage) { say(info.stage, { stagePct: Number.isFinite(info.pct) ? info.pct : null }); return; } windows = Number(info && info.workers) || 0; restarts = Number(info && info.restarts) || 0; if (restarts) say(`Một cửa sổ vẽ bị treo, đã mở lại với ${windows} cửa sổ (lần ${restarts})…`); },
+          timeline, dir: temp, cacheDir: path.join(dir, '.linh-nen'), skip: [...resume.done.keys()], fps: Q.fps, width: Q.w, height: Q.h, samples: Q.samples, ...(Q.engine ? { engine: Q.engine } : {}), ...(Q.fastHaze ? { fastHaze: true } : {}), signal, workers: config.workers, onInfo: info => { if (info && info.events) { keepEvents(info); return; } if (info && info.pids) { blenderPids = info.pids; return; } if (info && info.log) { state.ueLog = info.log; notify(); return; } if (info && info.stage) { say(info.stage, { stagePct: Number.isFinite(info.pct) ? info.pct : null }); return; } windows = Number(info && info.workers) || 0; restarts = Number(info && info.restarts) || 0; if (restarts) say(`Một cửa sổ vẽ bị treo, đã mở lại với ${windows} cửa sổ (lần ${restarts})…`); },
           onFrame: async buffer => {
             if (signal.aborted) return { stop: true };
             const r = todo[ti];
@@ -235,7 +240,7 @@ function createLifeService({ getSettings = () => ({}), voice = null, ensureAllow
       } else if (timeline.era) {
         say('Đang tạo tiếng súng, pháo và tiếng nền…', { phase:'mux' });
         sfx = path.join(temp,'chien-tranh-tieng-dong.wav');
-        await fs.writeFile(sfx, WarSound.warSound(timeline));
+        await fs.writeFile(sfx, WarSound.warSound(timeline, undefined, { events: Object.values(liveEv).flat() }));   // có sự kiện Live3D thì tiếng động khớp đúng hình, không thì đoán như Blender
       }
       const audio = audioPlan({ voices: (film ? voices.some(v=>v.file) : full) ? voices : [], music, musicVolume: config.musicVolume, total: timeline.total, introEnd: timeline.introEnd, outroSeconds: film ? 0 : OUTRO, firstInput: 1, sfx });
       if (audio.hasAudio) {

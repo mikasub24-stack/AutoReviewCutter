@@ -45,18 +45,37 @@ function assetsDir(){
   return path.join(__dirname,'..','assets');
 }
 
-function pickWorkers(requested,ranges,{cpus=os.cpus().length,freeGb=os.freemem()/2**30,heavy=false}={}){
+function pickWorkers(requested,ranges,{cpus=os.cpus().length,freeGb=os.freemem()/2**30,heavy=false,live3d=false,vramGb=null}={}){
   const frames=ranges.reduce((n,r)=>n+r.end-r.start+1,0);
   if(frames<120 || ranges.length<2) return 1;                       // anh xem truoc / video rat ngan: khoi dong them Blender khong loi
+  if(live3d){                                                       // Live3D: mỗi tiến trình là một cửa sổ vẽ trên card đồ họa, cần khoảng 1,2-1,5 GB VRAM và ~1,3 GB RAM
+    const vcap=vramGb>0?Math.max(1,Math.floor((vramGb-.5)/1.6)):2;   // chừa ~0,5 GB cho Windows và app khác; không đọc được VRAM: an toàn 2 tiến trình
+    const auto=Math.max(1,Math.min(4,vcap,Math.floor(cpus/2),Math.floor(freeGb/1.6)));   // quá 4 tiến trình cùng một card không nhanh hơn: card đã bận hết
+    const n=requested>0?Math.min(6,Math.round(requested),Math.max(1,vcap+1)):auto;           // người dùng tự chọn: vẫn không để vượt VRAM (thiếu VRAM là lý do vẽ hỏng/không ra khung)
+    return Math.max(1,Math.min(n,ranges.length));
+  }
   const auto=Math.min(heavy?2:4,Math.floor(cpus/2),Math.floor(freeGb/2.5));   // cảnh 3D chân thực (chiến tranh) tốn nhiều bộ nhớ card đồ họa: tự động tối đa 2 cửa sổ, vì nhiều tiến trình cùng một card dễ tràn VRAM và chậm hẳn
   const n=requested>0?Math.min(6,Math.round(requested)):auto;
   return Math.max(1,Math.min(n,ranges.length));
 }
 
+// VRAM của card đồ họa lớn nhất (GB), chỉ trên Windows: đọc HardwareInformation.qwMemorySize trong registry (đúng cả card > 4 GB, khác Win32_VideoController).
+// Không đọc được (máy khác, PowerShell bị chặn, quá 5 s) thì trả null: Live3D dùng mặc định an toàn 2 tiến trình.
+let vramCache;
+function gpuVramGb({platform=process.platform,run=check}={}){
+  if(vramCache!==undefined) return vramCache;
+  if(platform!=='win32') return (vramCache=Promise.resolve(null));
+  const ps="$ErrorActionPreference='SilentlyContinue'; Get-ItemProperty 'HKLM:\\SYSTEM\\ControlSet001\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0*' | ForEach-Object { $_.'HardwareInformation.qwMemorySize' }";
+  return (vramCache=run('powershell.exe',['-NoProfile','-NonInteractive','-Command',ps],{timeout:5000,windowsHide:true})
+    .then(r=>{const b=String(r.stdout||'').split(/\s+/).map(Number).filter(n=>n>0);return b.length?Math.max(...b)/2**30:null;})
+    .catch(()=>null));
+}
+const isLive3D=exe=>/live3d/i.test(path.basename(String(exe||'')));
+
 const SCENES_PER_RUN=3;                                             // moi lan khoi dong Blender dung vai canh lien tiep (khoi dong ~3 s, khong khoi dong lai cho tung canh)
 const AHEAD=2;                                                      // tien trinh chi duoc chay truoc phan da ghep toi da workers*AHEAD lan: dia khong day len khi 1 tien trinh cham
 
-function createBlenderFrames(getSettings, {width, height, engine='BLENDER_EEVEE_NEXT', resolveBlender = () => findBlender(getSettings().lifeBlender), launch = spawn, cpus, freeGb}={}) {
+function createBlenderFrames(getSettings, {width, height, engine='BLENDER_EEVEE_NEXT', resolveBlender = () => findBlender(getSettings().lifeBlender), launch = spawn, cpus, freeGb, readVram}={}) {
   return async ({timeline,fps,signal,onFrame,onInfo,dir,workers=0,width:w2,height:h2,samples,engine:e2,fastHaze,cacheDir,skip=[]})=>{
     const exe=await resolveBlender();
     if(signal?.aborted) throw signal.reason;
@@ -77,7 +96,8 @@ function createBlenderFrames(getSettings, {width, height, engine='BLENDER_EEVEE_
       const ranges=frameRanges(timeline,fps).filter(r=>!skipSet.has(r.i));
       const expected=Math.ceil(timeline.total*fps);
       const wantedTotal=ranges.reduce((n,r)=>n+r.end-r.start+1,0);
-      const n=T.engine==='CYCLES'?Math.min(2,pickWorkers(workers,ranges,{cpus,freeGb,heavy:!!timeline.era})):pickWorkers(workers,ranges,{cpus,freeGb,heavy:!!timeline.era});   // Cycles dùng card đồ họa: nhiều tiến trình chỉ tranh nhau một card
+      const live3d=isLive3D(exe), vramGb=live3d?await (readVram||gpuVramGb)():null;
+      const n=live3d?pickWorkers(workers,ranges,{cpus,freeGb,live3d,vramGb}):T.engine==='CYCLES'?Math.min(2,pickWorkers(workers,ranges,{cpus,freeGb,heavy:!!timeline.era})):pickWorkers(workers,ranges,{cpus,freeGb,heavy:!!timeline.era});   // Cycles dùng card đồ họa: nhiều tiến trình chỉ tranh nhau một card
       const batches=[];
       if(n===1 && !skipSet.size) batches.push({only:null,first:1,last:expected,tail:''});            // 1 tien trinh: nhu truoc, khong loc canh
       else for(let k=0;k<ranges.length;){
@@ -87,9 +107,9 @@ function createBlenderFrames(getSettings, {width, height, engine='BLENDER_EEVEE_
         k+=part.length;
       }
       batches.forEach((b,k)=>{b.dir=path.join(m,'b'+k);});
-      onInfo?.({workers:n,engine:'Blender'});
+      onInfo?.({workers:n,engine:live3d?'Live3D':'Blender',...(live3d&&vramGb?{vramGb:Math.round(vramGb*10)/10}:{})});
 
-      let failure=null, next=ranges.length?ranges[0].start:Infinity, ri=0, delivered=0, taken=0, consumed=0, pumping=Promise.resolve();
+      let restarts=0, failure=null, next=ranges.length?ranges[0].start:Infinity, ri=0, delivered=0, taken=0, consumed=0, pumping=Promise.resolve();
       const ready=new Map(), waiters=new Set();
       const wake=()=>{for(const w of [...waiters]){waiters.delete(w);w();}};
       const fail=e=>{if(!failure){failure=e;ctl.abort();}wake();};
@@ -146,8 +166,16 @@ function createBlenderFrames(getSettings, {width, height, engine='BLENDER_EEVEE_
         onInfo?.({pids:[...children].map(c=>c.pid).filter(Boolean)});
         if(failure||signal?.aborted) return;
         const wanted=b.only?b.only.reduce((s,i)=>{const r=ranges.find(x=>x.i===i);return s+r.end-r.start+1;},0):expected;
+        if(live3d && complete){                                           // Live3D ghi kèm events.json: tiếng động đúng giờ trên hình, Muse dùng khi ghép tiếng
+          try{const ev=JSON.parse(await fs.readFile(path.join(b.dir,'events.json'),'utf8'));if(Array.isArray(ev)) onInfo?.({events:ev,scenes:b.only||ranges.map(r=>r.i)});}catch{/* bản Live3D cũ không có: dùng tiếng động đoán như Blender */}
+        }
+        if((spawnError || code!==0 || !complete || count!==wanted) && live3d && count===0 && !b.retried && !failure && !signal?.aborted){
+          b.retried=true; restarts++;                                     // Live3D thoát mà chưa ra khung nào (card đồ họa bận, nạp cảnh lỗi): tự mở lại lô này một lần
+          onInfo?.({workers:n,engine:'Live3D',restarts});
+          return runBatch(b,k);
+        }
         if(spawnError || code!==0 || !complete || count!==wanted){
-          throw Error('Blender chưa dựng xong: '+ (spawnError?.message || b.tail.trim().split('\n').slice(-7).join('\n') || `${count} khung.`));
+          throw Error((live3d?'Live3D':'Blender')+' chưa dựng xong: '+ (spawnError?.message || b.tail.trim().split('\n').slice(-7).join('\n') || `${count} khung.`));
         }
       };
 
@@ -179,4 +207,4 @@ function createBlenderFrames(getSettings, {width, height, engine='BLENDER_EEVEE_
     }
   };
 }
-module.exports={findBlender,createBlenderFrames,frameRanges,pickWorkers,assetsDir};
+module.exports={findBlender,createBlenderFrames,frameRanges,pickWorkers,assetsDir,gpuVramGb,isLive3D};
