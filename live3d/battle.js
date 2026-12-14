@@ -185,6 +185,7 @@ export class Battle {
         // gần địch thì dừng lại bắn thay vì chạy xuyên qua
         if (en && en.d < 6 && a.st === 'rush') { a.st = 'kneel'; a.stT = 3 + R() * 2; }
       }
+      if (!/^move_|^once_/.test(a.cn || '')) S.idleLife?.(a);   // đang giữ chỗ (quỳ bắn, nằm, núp) vẫn thở, đảo mắt, xoay người
       a.root.rotation.y = a.yaw; a.root.position.set(a.pos.x, H(a.pos.x, a.pz), a.pz);
       const rf = (a.gear || []).find(g => g.userData.rifle); if (rf) this.S.updateRifle?.(a, { pose: (a.cn || '').replace(/^(pose|move|clip|once)_/, '') }); } }
   siege() { const R = this.R, fx = this.fx, A = this.n0; const kinds = ['catapult', 'trebuchet', 'siege_tower', 'ram', 'cart'];
