@@ -37,7 +37,9 @@
   "asar": false
  },
  "scripts": {
-  "start": "electron .",
-  "dist": "electron-builder --win portable --x64"
+  "sync": "node sync-web.cjs",
+  "start": "node sync-web.cjs && electron .",
+  "build": "node sync-web.cjs && electron-builder --win portable --x64",
+  "build:dir": "node sync-web.cjs && electron-builder --win --dir"
  }
 }

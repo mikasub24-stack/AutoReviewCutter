@@ -1,0 +1,22 @@
+name: live3d-exe
+on:
+  workflow_dispatch:
+  push:
+    branches: [live3d-engine]
+    paths: ['live3d/**', 'live3d-app/**', '.github/workflows/live3d-exe.yml']
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: Dựng Live3D.exe (tự chép engine vào web rồi đóng gói)
+        working-directory: live3d-app
+        run: |
+          npm install
+          npm run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Live3D-exe
+          path: live3d-app/dist/Live3D.exe

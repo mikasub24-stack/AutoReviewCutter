@@ -36,6 +36,7 @@ app.whenReady().then(async () => {
     await win.loadURL(`http://127.0.0.1:${port}/story.html?w=${W}&h=${H}${process.env.LIVE3D_QS || ''}`);
     try {
       await win.webContents.executeJavaScript('new Promise(r => { const t = setInterval(() => { if (window.__ready) { clearInterval(t); r(); } }, 100); })');
+      if (process.env.LIVE3D_EVAL) await win.webContents.executeJavaScript(process.env.LIVE3D_EVAL);
       await win.webContents.executeJavaScript(`window.__renderRun(${fps}, ${JSON.stringify(only)})`);
       if (process.env.LIVE3D_DEBUG) console.error('[dbg]', await win.webContents.executeJavaScript('JSON.stringify({a: __story.actors.length, place: __story.sc.place, tod: __story.sc.tod, cam: __cam.position.toArray(), n: __story.scene.children.length, bg: !!__story.scene.background, w: innerWidth, h: innerHeight})'));
       out('MUSE_DONE'); setTimeout(() => app.exit(0), 200);

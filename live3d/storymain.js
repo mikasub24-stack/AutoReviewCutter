@@ -35,7 +35,7 @@ window.__startScene = i => { started = -1; ensure(i); };
 window.__frame = dt => { story.step(dt); if (Q.get('cam')) { const c = Q.get('cam').split(',').map(Number); cam.position.set(c[0], c[1], c[2]); cam.lookAt(c[3], c[4], c[5]); cam.updateMatrixWorld(); } for (const f of story.flick || []) { const [L, fl, base] = f; const k = .85 + .15 * Math.sin(story.T * 17 + L.position.x) * Math.sin(story.T * 7.3); L.intensity = base * k; if (fl) fl.scale.setScalar(k); } bokeh.uniforms.focus.value = story.camState ? cam.position.distanceTo(story.camState.la) : 6; bokeh.uniforms.aspect.value = W / H; grade.uniforms.uT.value = story.T % 7; comp.render(); };
 window.__cap = () => renderer.domElement.toDataURL('image/jpeg', .92).split(',')[1];
 window.__dur = i => tl.scenes[i].t1 - tl.scenes[i].t0;
-window.__ready = true; window.__story = story; window.__cam = cam;
+window.__ready = true; window.__story = story; window.__cam = cam; window.__renderer = renderer;
 if (Q.get('scene') !== null) { ensure(+Q.get('scene')); const s = +Q.get('at') || 0; for (let t = 0; t < s; t += 1 / 15) story.step(1 / 15); window.__frame(0); window.__done = true; }
 
 // ---- chế độ Live3D: dựng khung hình theo giao thức của Muse (cảnh -> khung -> JPEG) và xem trực tiếp

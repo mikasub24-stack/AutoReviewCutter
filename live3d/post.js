@@ -6,7 +6,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 export function makePost(renderer, scene, cam, W, H) {
-const comp = new EffectComposer(renderer, new THREE.WebGLRenderTarget(W, H, { samples: 4, type: THREE.HalfFloatType })); comp.setSize(W, H); comp.addPass(new RenderPass(scene, cam));
+const comp = new EffectComposer(renderer, new THREE.WebGLRenderTarget(W, H, { samples: +(new URLSearchParams(location.search).get('ms') ?? 4), type: THREE.HalfFloatType })); comp.setSize(W, H); comp.addPass(new RenderPass(scene, cam));
 const bokeh = new BokehPass(scene, cam, { focus: 6, aperture: .00005, maxblur: .006 }); bokeh.enabled = false; comp.addPass(bokeh);
 
 const grade = new ShaderPass({ uniforms: { tDiffuse: { value: null }, uT: { value: 0 }, uAsp: { value: W / H } }, vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
