@@ -10,7 +10,7 @@
   const NATIONS = {
     us: { name: 'the United States', flag: 'us', banner: '3C3B6E', uni: { ww2: ['6A6F4A', '5E6044', '5D6143'], vietnam: ['5F6B44', '4E5A38', '56603E'] } },
     gb: { name: 'Britain', flag: 'gb', banner: '1B2A5E', uni: { ww2: ['6E6347', '62593F', '666246'] } },
-    fr: { name: 'France', flag: 'fr', banner: '2A4C8A', uni: { ww2: ['7B7253', '6A6249', '5F6A66'] } },
+    fr: { name: 'France', flag: 'fr', banner: '2A4C8A', uni: { ww2: ['7B7253', '6A6249', '6E6650'] } },
     su: { name: 'the Soviet Union', flag: 'su', banner: 'A6231F', uni: { ww2: ['6B6A3E', '4F5A3D', '6A6B48'] } },
     de: { name: 'Germany', flag: '', banner: '3A3C40', uni: { ww2: ['737A78', '565B5C', '4D5254'] } },
     pl: { name: 'Poland', flag: 'pl', banner: 'B3262F', uni: { ww2: ['72684A', '5E5840', '6A6D55'] } },
