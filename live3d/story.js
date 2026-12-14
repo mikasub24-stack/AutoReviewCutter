@@ -231,7 +231,9 @@ export class Story {
     }
     if (inTr) { // trong chiến hào: cảnh rộng đứng trên bờ sau nhìn xuống lòng hào; cận/vừa đứng trong hào nhìn dọc theo hào
       const zc = TR.zcAt, H0 = this.env.hgt;
-      if (['close', 'medium', 'low', 'over'].includes(s.type)) { const dx = (s.type === 'close' ? 2.2 : 3.4) * k + pan * .3, cx = fp.x + dx; p = new THREE.Vector3(cx, gy + (s.type === 'low' ? .55 : 1.5 * h), zc(cx) + .12); la = new THREE.Vector3(fp.x, gy + 1.25 * h, fp.z); }
+      if (['close', 'medium', 'low', 'over'].includes(s.type)) { /* hào chữ chi: chọn phía còn thẳng (đường nhìn không cắt góc vách), đứng gần hơn để không kẹt sau cột ván */
+        const L = (s.type === 'close' ? 1.7 : 2.4), bend = sg => { let m = 0; const z0 = zc(fp.x), z1 = zc(fp.x + sg * L); for (let u = .1; u < 1; u += .1) m = Math.max(m, Math.abs(zc(fp.x + sg * L * u) - (z0 + (z1 - z0) * u))); return m; };
+        const sg = bend(1) <= bend(-1) ? 1 : -1, cx = fp.x + sg * L; p = new THREE.Vector3(cx, gy + (s.type === 'low' ? .55 : 1.4 * h), zc(cx)); la = new THREE.Vector3(fp.x, gy + 1.2 * h, zc(fp.x)); }
       else { const cx = cen.x + pan + .3, cz = zc(cx) + 2.6 * k; p = new THREE.Vector3(cx, Math.max(0, H0(cx, cz)) + 3.2, cz); la = new THREE.Vector3(cen.x - .3, gy + .75, zc(cen.x) - .4); }   /* cảnh rộng: đứng trên bờ sau nhìn xuống lòng hào (hào chữ chi, nhìn dọc bị vách che) */
     } else if (Math.abs(gy) > .05) { p.y += gy; la.y += gy; }
     if (s.type === 'veh' && this.battle) { /* nhìn theo xe/máy bay/tàu: chọn chiếc gần giữa khung nhất, máy quay thấp cạnh người lính */
@@ -418,7 +420,9 @@ function buildPlace(scene, place, tod, S) {
     for (const x of [-8, 6]) { const ring = new THREE.Mesh(new THREE.TorusGeometry(.32, .08, 10, 28), mat(0xe8e0d0, .8)); ring.position.set(x, 1.15, -12.2); dg(ring); } }
   else if (place === 'trench') { const TRN = S.env.trench; if (TRN) { const H = S.env.hgt, zc = TRN.zcAt, D = TRN.depth, x0 = TRN.x0 + 3, x1 = TRN.x1 - 3;
       const nrm = x => { const sl = (zc(x + .05) - zc(x)) / .05, l = Math.sqrt(1 + sl * sl); return { sl, nz: 1 / l, nx: -sl / l, ang: Math.atan(sl) }; };
-      const timber = mat(0x5a4128, .9), plank = mat(0x7a5c38, .85), plankD = mat(0x4b3a24, .9);
+      /* gỗ hào ngấm nước, bạc màu, dính bùn: vân ván thật thay cho màu phẳng */
+      const wT = (sd, c, rep) => new THREE.MeshStandardMaterial({ map: plankTex(sd, c, rep), roughness: .97, color: 0x7d756b });
+      const timber = wT(41, [78, 64, 50], [.35, .06]), plank = wT(42, [96, 82, 64], [.45, .035]), plankD = wT(43, [72, 60, 46], [.45, .035]);
       // ván lát đáy hào
       for (let x = x0; x < x1; x += .42) { const n = nrm(x), z = zc(x), b = new THREE.Mesh(new THREE.BoxGeometry(.11, .035, .95), plank); b.position.set(x, -D + .03 + R() * .01, z); b.rotation.y = -n.ang + (R() - .5) * .05; b.castShadow = b.receiveShadow = true; add(b); }
       for (const off of [-.32, .32]) for (let x = x0; x < x1 - 1; x += 1.5) { const n = nrm(x), z = zc(x) + off * n.nz; const r = new THREE.Mesh(new THREE.BoxGeometry(1.5, .05, .07), timber); r.position.set(x + .75, -D + .018, zc(x + .75) + off); r.rotation.y = -nrm(x + .75).ang; add(r); }
