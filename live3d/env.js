@@ -130,7 +130,7 @@ export function buildEnv(scene, renderer, { tod = 'day', weather = '', terrain =
 
   // ---- nước
   let water = null;
-  if (river) { water = new THREE.Mesh(new THREE.PlaneGeometry(SZ, SZ, 120, 120), new THREE.MeshStandardMaterial({ color: 0x173631, roughness: .42, metalness: 0, envMapIntensity: weather === 'rain' ? .06 : .12 })   /* nước đục, phản chiếu trời ít: trời mây sáng không làm mặt sông trắng bệch */); water.rotation.x = -Math.PI / 2; water.position.y = -.25; scene.add(water);
+  if (river) { water = new THREE.Mesh(new THREE.PlaneGeometry(SZ, SZ, 120, 120), new THREE.MeshStandardMaterial({ color: 0x173631, roughness: .42, metalness: 0, envMapIntensity: /rain|storm|fog|overcast|snow/.test(weather) ? .06 : .12 })   /* nước đục, phản chiếu trời ít: trời mây sáng không làm mặt sông trắng bệch */); water.rotation.x = -Math.PI / 2; water.position.y = -.25; scene.add(water);
     const wp = water.geometry.attributes.position, base = Float32Array.from(wp.array); upd.push((dt_, T) => { for (let i = 0; i < wp.count; i++) wp.setZ(i, Math.sin(base[i * 3] * .6 + T * 1.6) * .03 + Math.cos(base[i * 3 + 1] * .8 + T * 1.2) * .03); wp.needsUpdate = true; water.geometry.computeVertexNormals(); }); }
 
   // ---- cỏ (đung đưa theo gió), cây, đá
@@ -167,10 +167,21 @@ export function buildEnv(scene, renderer, { tod = 'day', weather = '', terrain =
 
   // ---- mưa: các vệt rơi quanh camera
   let rain = null;
-  if (weather === 'rain' && !indoor) {   /* trong nhà không có mưa rơi */ const N = 5000, pos = new Float32Array(N * 6), vel = new Float32Array(N), box = [34, 22, 34];
+  if ((weather === 'rain' || weather === 'storm') && !indoor) {   /* trong nhà không có mưa rơi */ const N = 5000, pos = new Float32Array(N * 6), vel = new Float32Array(N), box = [34, 22, 34];
     for (let i = 0; i < N; i++) { pos[i * 6] = (R() - .5) * box[0]; pos[i * 6 + 1] = R() * box[1]; pos[i * 6 + 2] = (R() - .5) * box[2]; vel[i] = 17 + R() * 8; }
     const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.BufferAttribute(pos, 3)); rain = new THREE.LineSegments(rg, new THREE.LineBasicMaterial({ color: 0xb8c8e0, transparent: true, opacity: .32, fog: true })); rain.frustumCulled = false; scene.add(rain);
     scene.fog.far *= .55; hemi.intensity *= .8; sun.intensity *= .45;
     upd.push((d, T, cam) => { const a = rg.attributes.position.array; for (let i = 0; i < N; i++) { const b = i * 6; a[b + 1] -= vel[i] * d; a[b] -= 2.2 * d; if (a[b + 1] < 0) { a[b] = (R() - .5) * box[0]; a[b + 1] = box[1]; a[b + 2] = (R() - .5) * box[2]; } a[b + 3] = a[b] + .07; a[b + 4] = a[b + 1] + .55; a[b + 5] = a[b + 2]; } rg.attributes.position.needsUpdate = true; rain.position.set(cam.position.x, 0, cam.position.z); }); }
-  return { sun, hemi, groundY, hgt, pits, ocean, sea, trench: TR ? { ...TR, zcAt } : null, update: (d, T, cam) => upd.forEach(f => f(d, T, cam)), flatR };
+  /* thời tiết riêng của từng cảnh (không còn một kiểu cho cả video) */
+  if (!indoor && weather === 'storm') {   /* giông: tối hơn mưa, chớp loé sáng cả trời từng đợt */
+    sun.intensity *= .55; hemi.intensity *= .8; scene.fog.far *= .8; const h0 = hemi.intensity, b0 = scene.backgroundIntensity ?? 1, fl = new THREE.DirectionalLight(0xd8e2ff, 0); fl.position.set(-20, 60, -40); scene.add(fl); let nx = 1.5 + R() * 2, on = 0;
+    upd.push((d, T) => { if (T > nx && on <= 0) { on = .28; nx = T + 3 + R() * 5; } if (on > 0) { on -= d; const k = (on > .2 || (on > .06 && on < .12)) ? 1 : .15; fl.intensity = 5 * k; hemi.intensity = h0 * (1 + 3 * k); scene.backgroundIntensity = b0 * (1 + 1.6 * k); } else { fl.intensity = 0; hemi.intensity = h0; scene.backgroundIntensity = b0; } }); }
+  if (!indoor && weather === 'fog') { scene.fog.color.set(tod === 'night' ? 0x2a3038 : 0xaeb4b8); scene.fog.near = 3; scene.fog.far = Math.min(scene.fog.far, 46); sun.intensity *= .45; hemi.intensity *= 1.1; if (scene.background && scene.background.isTexture) scene.backgroundIntensity = (scene.backgroundIntensity ?? 1) * .55; }
+  if (!indoor && weather === 'dust') { scene.fog.color.set(0xa48a66); scene.fog.near = 4; scene.fog.far = Math.min(scene.fog.far, 70); sun.color.lerp(new THREE.Color(0xffc890), .5); sun.intensity *= .7; }
+  if (!indoor && weather === 'overcast') { sun.intensity *= .5; scene.fog.far *= .8; }
+  if (!indoor && weather === 'snow') { const N = 4000, pos = new Float32Array(N * 3), box = [36, 20, 36], ph = new Float32Array(N); for (let i = 0; i < N; i++) { pos[i * 3] = (R() - .5) * box[0]; pos[i * 3 + 1] = R() * box[1]; pos[i * 3 + 2] = (R() - .5) * box[2]; ph[i] = R() * 6.28; }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); const sn = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xf4f6fa, size: .07, transparent: true, opacity: .9, fog: true })); sn.frustumCulled = false; scene.add(sn);
+    scene.fog.color.set(0xc8cdd2); scene.fog.far *= .6; sun.intensity *= .5;
+    upd.push((d, T, cam) => { const a = g.attributes.position.array; for (let i = 0; i < N; i++) { const b = i * 3; a[b + 1] -= (1.1 + (i % 7) * .08) * d; a[b] += Math.sin(T * .8 + ph[i]) * .35 * d; if (a[b + 1] < 0) { a[b] = (R() - .5) * box[0]; a[b + 1] = box[1]; a[b + 2] = (R() - .5) * box[2]; } } g.attributes.position.needsUpdate = true; if (cam) sn.position.set(cam.position.x, 0, cam.position.z); }); }
+  return { sun, hemi, groundY, hgt, pits, ocean, sea, craters: CR, riverZ: river ? riverZ : null, trench: TR ? { ...TR, zcAt } : null, update: (d, T, cam) => upd.forEach(f => f(d, T, cam)), flatR };
 }

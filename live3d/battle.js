@@ -40,7 +40,7 @@ export function makeAA(seed = 1) { const g = new THREE.Group(), steel = new THRE
   const tip = new THREE.Object3D(); tip.position.set(0, 0, 2.15); gun.add(tip); g.userData = { tt, gun, tip }; return g; }
 export class Battle {
   constructor(S, sc, side0, side1) { this.S = S; this.sc = sc; this.scene = S.scene; this.fx = new FX(S.scene, 5 + (sc.t0 | 0)); this.fx.onEvent = (kind, p, g, off) => { const cp = S.cam.position, d = Math.hypot(p.x - cp.x, p.z - cp.z); (window.__ev = window.__ev || []).push({ t: Math.max(0, S.T + off), kind, pan: Math.max(-1, Math.min(1, (p.x - cp.x) / 24)), gain: g / (1 + d / 22) * 1.6 }); }; this.R = rng(77 + (sc.t0 | 0) * 3); this.vs = []; this.crowd = []; this.t = 0; this.n0 = side0?.id || 'us'; this.n1 = side1?.id || 'de'; this.era = S.tl.era || 'ww2'; this.sideA = side0; this.sideB = side1;
-    this.kind = ((sc.war || {}).battle) || (S.POSES.warPlaces.includes(sc.place) ? 'infantry' : 'quiet'); this.vehicles = ((sc.war || {}).vehicles) || []; this.initOrders(); this.build(); }
+    this.kind = ((sc.war || {}).battle) || (S.POSES.warPlaces.includes(sc.place) ? 'infantry' : 'quiet'); this.vehicles = ((sc.war || {}).vehicles) || []; this.initOrders(); this.build(); this.stage(); }
   model(kind, nat) { const list = NAT[kind]; let n = ALIAS[nat] || nat; if (!list) return null; if (!list.includes(n)) n = list[0]; const o = this.S.world.scene.getObjectByName(`W_veh_${kind}_${n}`); if (!o) return null; const c = o.clone(true); fixWorldMats(c); return c; }
   // máy bay / tàu thuyền dựng bằng code
   makeVeh(kind, nat) { const n = ALIAS[nat] || nat, E = this.era;
@@ -76,6 +76,13 @@ export class Battle {
     else if (k === 'infantry') { this.crowdFill(18, 'infantry'); this.shell(.9, 4); fx.addSource('smoke', V3(-12, 0, -22), 2.2, 5); if (R() < .6) this.veh('tank', B, 16, -24, this.face(-1, .5), { vx: -.5, vz: .25, fire: 1 }); }
     else { fx.addSource('smoke', V3(-14, 0, -30), 3, 4); fx.addSource('smoke', V3(15, 0, -36), 3.4, 4); }
     if (this.sc.fx === 'smoke' && k === 'quiet') fx.addSource('smoke', V3(-8, 0, -22), 2, 6); }
+  /* xe tăng / máy bay / tàu chỉ xuất hiện khi lời kể nhắc tới: trước câu đó chúng chờ ngoài khung hình, đúng câu đó mới lăn bánh / bay vào / tiến vào */
+  stage() { if (!this.scripted || !this.vs.length) return; const first = k => { const o = this.olist.find(o => k.includes(o.kind)); return o ? o.t : null; };   /* o.t đã tính từ đầu cảnh */
+    const tT = first(['tank']), aT = first(['air']), nT = first(['naval', 'landing']), sea = this.sc.place === 'sea';
+    for (const v of this.vs) { const grp = v.plane ? aT : v.bob ? (sea ? null : nT) : /tank|halftrack/.test(v.kind) ? tT : null; if (grp == null || grp < .8) continue;
+      v.wait = grp; v.g.visible = false;
+      if (!v.plane && !v.bob && (v.vx || v.vz)) { const sp = Math.hypot(v.vx, v.vz) || 1; v.g.position.x -= v.vx / sp * 12; v.g.position.z -= v.vz / sp * 12; v.vx *= 2.2; v.vz *= 2.2; v.slow = grp + 5; } }
+    (window.__stage = window.__stage || []).push({ scene: this.sc.t0, tank: tT, air: aT, naval: nT }); }
   shell(period, power) { const R = this.R, fx = this.fx; let t = .6; while (t < 40) { const x = (R() - .5) * 38, z = -13 - R() * 26, p = V3(x, 0, z), pw = .55 + R() * .6; fx.at(t, f => { f.explosion(p, pw); f.sparks(p.clone().setY(.6), 10); }); t += period * (this.scripted ? 2 : 1) * (.5 + R()); } }
   // ===== đám đông chiến đấu có hành vi: xung phong theo đợt, nằm bắn, bò, ném lựu đạn, trúng đạn ngã =====
 
@@ -117,7 +124,7 @@ export class Battle {
   casualties(s, n) { const R = this.R; for (const sd of (s >= 0 ? [s] : [0, 1])) { const pool = this.crowd.filter(a => a.sd === sd && !a.dead && a.st !== 'dying' && a.role !== 'march'), k = Math.min(n, pool.length - 3); for (let i = 0; i < k; i++) { const a = pool.splice((R() * pool.length) | 0, 1)[0]; a.doom = Math.min(a.doom, this.t + .3 + i * .5 + R() * .3); } } }
   grenades(s) { const R = this.R; let n = 0; for (const a of this.crowd) if (a.sd === s && !a.dead && n < 3) { a.role = 'thrower'; a.st = 'adv'; a.gT = .1 + n * .6; n++; } }
   enemyFor(v) { const sd = v.sd || 0, p = v.g.position; let best = null, bd = 70; for (const o of this.crowd) { if (o.sd === sd || o.dead) continue; const d = Math.hypot(o.pos.x - p.x, o.pz - p.z); if (d < bd && d > 6) { bd = d; best = { x: o.pos.x, z: o.pz, o }; } }
-    if (!best) for (const o of this.vs) { if ((o.sd || 0) === sd || o.plane || o === v) continue; const d = o.g.position.distanceTo(p); if (d < bd) { bd = d; best = { x: o.g.position.x, z: o.g.position.z, o: null }; } } return best; }
+    if (!best) for (const o of this.vs) { if ((o.sd || 0) === sd || o.plane || o.wait || o === v) continue; const d = o.g.position.distanceTo(p); if (d < bd) { bd = d; best = { x: o.g.position.x, z: o.g.position.z, o: null }; } } return best; }
   barrage(ts, dur) { const fx = this.fx, R = this.R, c = this.centroid(ts), ax = this.cr ? this.cr.axis : V3(1, 0, 0), pp = this.cr ? this.cr.perp : V3(0, 0, 1), n = Math.max(4, Math.round(dur * 2.4)), Hh = this.S.env && this.S.env.hgt && !this.S.env.sea ? this.S.env.hgt : () => 0;
     for (let i = 0; i < n; i++) { const d = (i / n) * dur + R() * .4, p = c.clone().addScaledVector(ax, (R() - .5) * 14).addScaledVector(pp, (R() - .5) * 22); p.y = Hh(p.x, p.z); const pw = .7 + R() * .6;
       fx.at(fx.t + d, f => { f.explosion(p, pw); f.sparks(p.clone().setY(p.y + .6), 10); for (const o of this.crowd) if (!o.dead && o.sd === ts && Math.hypot(o.pos.x - p.x, o.pz - p.z) < 3.4 && R() < .6) o.doom = Math.min(o.doom, this.t + .12 + R() * .3); });
@@ -201,7 +208,8 @@ export class Battle {
   update(dt) { this.t += dt; this.tickOrders(); const fx = this.fx, R = this.R;
     const H = this.S.env && this.S.env.hgt && !this.S.env.sea ? this.S.env.hgt : () => 0;
     const slope = (x, z, yaw, g) => { const fx = -Math.sin(yaw), fz = -Math.cos(yaw), L = 1.6; const hF = H(x + fx * L, z + fz * L), hB = H(x - fx * L, z - fz * L), hR = H(x + fz * L, z - fx * L), hL = H(x - fz * L, z + fx * L); g.rotation.x = Math.atan2(hF - hB, 2 * L) * 1; g.rotation.z = Math.atan2(hR - hL, 2 * L) * -1; };
-    for (const v of this.vs) { if (!v.plane && !v.bob && (v.vx || v.vz || v.sp0)) { const sp = Math.hypot(v.vx, v.vz), p = v.g.position; if (v.sp0 == null) v.sp0 = sp;
+    for (const v of this.vs) { if (v.wait) { if (this.t < v.wait) continue; v.wait = 0; v.g.visible = true; } if (v.slow && this.t > v.slow) { v.vx /= 2.2; v.vz /= 2.2; if (v.sp0) v.sp0 /= 2.2; v.slow = 0; }
+      if (!v.plane && !v.bob && (v.vx || v.vz || v.sp0)) { const sp = Math.hypot(v.vx, v.vz), p = v.g.position; if (v.sp0 == null) v.sp0 = sp;
         const vm = this.scripted ? this.cmd.vmode[v.sd || 0] : 'engage', tr = vm !== 'engage' ? .8 : .35; let spm = 1; if (vm !== 'engage') { const ax = this.cr ? this.cr.axis : V3(1, 0, 0), dr = v.sd ? -1 : 1; if (vm === 'advance' || vm === 'charge' || vm === 'march') { v.tgt = [p.x + ax.x * dr * 40, p.z + ax.z * dr * 40]; spm = vm === 'march' ? 1.2 : vm === 'charge' ? 4 : 3; } else if (vm === 'retreat') { v.tgt = [p.x - ax.x * dr * 50, p.z - ax.z * dr * 50]; spm = 2.4; } else spm = vm === 'quiet' ? .3 : 0; } if (!v.tgt || Math.hypot(p.x - v.tgt[0], p.z - v.tgt[1]) < 4) v.tgt = [(R() - .5) * 70, -8 - R() * 40]; const want = Math.atan2(-(v.tgt[0] - p.x), -(v.tgt[1] - p.z)); let dy = want - v.g.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); v.g.rotation.y += Math.max(-tr * dt, Math.min(tr * dt, dy)); const yw = v.g.rotation.y; v.vx = -Math.sin(yw) * v.sp0 * spm; v.vz = -Math.cos(yw) * v.sp0 * spm; }
       v.g.position.x += v.vx * dt; v.g.position.z += v.vz * dt; if (v.tk) { v.dist += Math.hypot(v.vx, v.vz) * dt; v.tk.userData.update(v.dist); if (v.rec > 0) { v.rec = Math.max(0, v.rec - dt * 1.6); v.tk.userData.gun.position.z = -1.2 + v.rec * .35; } } if (!v.plane && !v.bob) { v.g.position.y = H(v.g.position.x, v.g.position.z) + .02; const ry = v.g.rotation.y; v.g.rotation.order = 'YXZ'; slope(v.g.position.x, v.g.position.z, ry, v.g); } if (v.bob) { v.g.position.y = Math.sin(this.t * 1.4 + v.ph) * .12; v.g.rotation.z = Math.sin(this.t * 1.1 + v.ph) * .03; }
       if (v.plane) { if (v.once) { if (Math.abs(v.g.position.x - v.x0) > 170) this._rm.add(v); else if (v.target && !v.near && Math.abs(v.g.position.x - v.target.x) < (v.kind === 'bomber' ? 3 : 22)) { v.near = true; if (v.kind === 'bomber') this.stick(v, 4); else { v.strafeUntil = this.t + 1.8; v.ft = 0; v.burst = 0; this.casualties(1 - (v.sd || 0), 2); } } } else if (Math.abs(v.g.position.x) > 120) v.g.position.x = -Math.sign(v.vx) * 100; v.g.rotation.z = Math.sin(this.t * .8 + v.ph) * .1; if (v.trail && R() < dt * 30) fx.smoke(v.g.position.clone().addScaledVector(V3(Math.sign(v.vx), 0, 0), -6), .5, .1, true); }
@@ -217,7 +225,7 @@ export class Battle {
   // ===== vũ khí tầm xa và trên không: phòng không bắn máy bay, bom rơi, rocket, pháo lựu =====
   extras(dt, H) {
     const fx = this.fx, R = this.R, S = this.S, T = this.t; if (!this.px) { this.px = { proj: [], aaT: 1.2, bombT: 1.5, rkT: 3, aa: null, hw: new Map() }; }
-    const X = this.px, planes = this.vs.filter(v => v.plane), kind = this.kind || (this.sc.war && this.sc.war.battle) || '';
+    const X = this.px, planes = this.vs.filter(v => v.plane && !v.wait), kind = this.kind || (this.sc.war && this.sc.war.battle) || '';
     const ev = (k, g, p) => S.ev ? S.ev(k, S.T, g, p) : null;
     // 1) pháo phòng không đặt hai bên, bắn đạn vạch đường vào máy bay
     if (planes.length && !X.aa) { X.aa = []; for (const sx of [-1, 1]) { const g = makeAA(sx + 3), x = sx * (13 + R() * 4), z = -7 - R() * 4; g.position.set(x, H(x, z), z); this.scene.add(g); X.aa.push({ g, tt: g.userData.tt, gun: g.userData.gun, tip: g.userData.tip, T: R() * 1.2, burst: 0 }); } }
@@ -230,7 +238,7 @@ export class Battle {
     // 4) pháo lựu / pháo tầm xa bắn: lóe lửa, khói, giật nòng
     for (const v of this.vs) if (v.kind === 'howitzer') { let h = X.hw.get(v); if (h == null) h = 1 + R() * 3; h -= dt; if (h <= 0) { h = 3.5 + R() * 3.5; const f = V3(-Math.sin(v.g.rotation.y), 0, -Math.cos(v.g.rotation.y)), mp = v.g.position.clone().add(f.clone().multiplyScalar(3.2)).add(V3(0, 1.9, 0)); fx.muzzle(mp, f, 2.2); fx.puff('smoke', mp, f.clone().multiplyScalar(2.2), 2.4, .7, 3.4, 0xcfc4a8, 0x8a8576, false, .6, .8, .05); ev('cannon', 1, v.g.position); v.recoil = .4; const tg = v.g.position.clone().add(f.clone().multiplyScalar(26 + R() * 24)); X.proj.push({ k: 'shell', g: null, p: mp.clone(), tgt: tg, t: 0, T: 1.6 + R() * 1.2 }); } X.hw.set(v, h); if (v.recoil > 0) { v.recoil = Math.max(0, v.recoil - dt * .5); } }
     // 3b) máy bay / tàu thuyền: quay cánh quạt, cờ phấp phới, bắn súng máy, pháo hạm nã đạn, bọt nước sau đuôi
-    for (const v of this.vs) { if (v.crew) for (const a of v.crew) a.mixer.update(dt); const ud = v.ac && v.ac.userData; if (!ud) continue; ud.update(T); const k = v.kind;
+    for (const v of this.vs) { if (v.wait) continue; if (v.crew) for (const a of v.crew) a.mixer.update(dt); const ud = v.ac && v.ac.userData; if (!ud) continue; ud.update(T); const k = v.kind;
       if (v.bob && R() < dt * 14 && k !== 'sampan') { const yw = v.g.rotation.y, bk = V3(Math.sin(yw), 0, Math.cos(yw)), sz = k === 'destroyer' ? 50 : k === 'landing_craft' ? 5.5 : 4.5; fx.puff('smoke', v.g.position.clone().addScaledVector(bk, sz).setY(.3).add(V3((R() - .5) * 3, 0, (R() - .5) * 3)), V3(bk.x * 2, .1, bk.z * 2), 3.2, .8, 3.2, 0xdde8ec, 0xf4fafc, false, .55, .6, 0); }
       v.ft = (v.ft == null ? R() * 2 : v.ft) - dt;
       if ((!v.once || this.t < (v.strafeUntil || 0)) && (k === 'fighter' || k === 'helicopter' || k === 'patrol_boat' || k === 'landing_craft' || k === 'bomber')) {

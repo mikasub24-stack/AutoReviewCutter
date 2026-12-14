@@ -55,11 +55,13 @@ export function parseOrders(caps, sc0, sides) {
     // tách thành mệnh đề: mỗi mệnh đề có phe + hành động riêng, mốc giờ chia theo vị trí chữ trong câu
     const parts = []; const sp = /[,;:\u2014\u2013]|\.\s|\sva\s|\sand\s|\sroi\s|\sthi\s|\snhung\s|\sbut\s|\sthen\s|\swhile\s|\sconfident\s/g; let from = 0, m;
     while ((m = sp.exec(full))) { parts.push([from, m.index]); from = m.index + m[0].length; } parts.push([from, full.length]);
+    /* câu phủ định / chỉ nhắc tới («không ai nói về xe tăng», «nobody spoke about the tanks») không phải lệnh: không cho xe tăng hiện ra */
+    const neg = /\b(nobody|no one|never|not|without|didn't|did not)\b|\b(spoke|talked|thought|dreamed|remembered) (of|about)\b|khong ai|chang ai|khong co|chua he|nho ve|noi ve|ke ve/.test(full);
     for (const [i0, i1] of parts) { const txt = full.slice(i0, i1); if (txt.trim().length < 2) continue;
       const t = Math.max(0, T0 + (T1 - T0) * i0 / L), t1 = Math.max(t + .6, T0 + (T1 - T0) * i1 / L);
       const hit = rx.map((r, i) => r && r.test(txt) ? i : -1).filter(i => i >= 0);
       const side = hit.length === 1 ? hit[0] : hit.length > 1 ? -1 : lastSide; if (hit.length) lastSide = side;
-      for (const [kind, re, type] of RULES) if (re.test(txt)) { let sd = side;
+      for (const [kind, re, type] of RULES) if (re.test(txt)) { if (neg && /^(tank|air|naval|landing|artillery)$/.test(kind)) continue; let sd = side;
         // "dội xuống quân Đức", "ném bom vào Đức": nước được nhắc là MỤC TIÊU, bên bắn là phe còn lại
         if (sd >= 0 && hit.length === 1 && ['artillery', 'air', 'naval', 'grenade'].includes(kind)) { const m = rx[sd].exec(txt); if (m) { const pre = txt.slice(Math.max(0, m.index - 22), m.index + 1); if (/(xuong|vao|len|tren|truoc|against|onto|upon|\bon|\bat|toward|towards)\s*(?:[a-z]+\s+){0,2}$/.test(pre)) sd = 1 - sd; } }
         list.push({ t, t1, kind, type, side: sd, text: txt.trim() }); } }
