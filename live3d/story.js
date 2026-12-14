@@ -226,7 +226,7 @@ export class Story {
       case 'medium': p = new THREE.Vector3(fp.x + 1.1 * k, 1.4 * h, fp.z + 3.6 * k); la = new THREE.Vector3(fp.x, 1.25 * h, fp.z); break;
       case 'over': { const o = this.actors.find(a => a !== f) || f, dir = fp.clone().sub(o.pos).setY(0).normalize(); p = fp.clone().addScaledVector(dir, -1.3).add(new THREE.Vector3(.35, 1.55 * h, 0)); la = o.pos.clone().setY(1.4); break; }
       case 'low': { const down = /prone|crawl|hit_dirt|creep|roll/.test(f?.cur || ''); p = new THREE.Vector3(fp.x + 1.0, down ? .45 : .35, fp.z + (down ? 2.4 : 3.2) * k); la = new THREE.Vector3(fp.x, down ? .3 : 1.3 * h, fp.z); break; }
-      case 'high': p = new THREE.Vector3(cen.x + 2, 4.2 * k, cen.z + 6.2 * k); la = new THREE.Vector3(cen.x, .6, cen.z - 1.5); break;
+      case 'high': p = new THREE.Vector3(fp.x + 1.8 * k, 2.4, fp.z + 4.6 * k); la = new THREE.Vector3(fp.x * .5 + cen.x * .5 - .5, 1.0, fp.z - 7); break;   /* toàn cảnh mở đầu: đứng sau-chéo người lính chính, nhìn qua vai ra chiến trường; lính chính ở tiền cảnh, không còn bé ở góc */
       default: p = new THREE.Vector3(cen.x * .4 + pan, 1.7, 8.8 * k); la = new THREE.Vector3(cen.x * .8, 1.15, cen.z);
     }
     if (inTr) { // trong chiến hào: cảnh rộng đứng trên bờ sau nhìn xuống lòng hào; cận/vừa đứng trong hào nhìn dọc theo hào
@@ -234,7 +234,10 @@ export class Story {
       if (['close', 'medium', 'low', 'over'].includes(s.type)) { /* hào chữ chi: chọn phía còn thẳng (đường nhìn không cắt góc vách), đứng gần hơn để không kẹt sau cột ván */
         const L = (s.type === 'close' ? 1.7 : 2.4), bend = sg => { let m = 0; const z0 = zc(fp.x), z1 = zc(fp.x + sg * L); for (let u = .1; u < 1; u += .1) m = Math.max(m, Math.abs(zc(fp.x + sg * L * u) - (z0 + (z1 - z0) * u))); return m; };
         const sg = bend(1) <= bend(-1) ? 1 : -1, cx = fp.x + sg * L; p = new THREE.Vector3(cx, gy + (s.type === 'low' ? .55 : 1.4 * h), zc(cx)); la = new THREE.Vector3(fp.x, gy + 1.2 * h, zc(fp.x)); }
-      else { const cx = cen.x + pan + .3, cz = zc(cx) + 2.6 * k; p = new THREE.Vector3(cx, Math.max(0, H0(cx, cz)) + 3.2, cz); la = new THREE.Vector3(cen.x - .3, gy + .75, zc(cen.x) - .4); }   /* cảnh rộng: đứng trên bờ sau nhìn xuống lòng hào (hào chữ chi, nhìn dọc bị vách che) */
+      else { /* cảnh rộng trong hào: đứng ở đoạn hào thẳng, lùi xa nhất có thể mà không cắt góc vách, cao ngang miệng hào nhìn chéo xuống lính (không nhìn thẳng từ trên xuống) */
+        const c0 = cen.x, bendAt = (sg, L) => { let m = 0; const z0 = zc(c0), z1 = zc(c0 + sg * L); for (let u = .1; u < 1; u += .1) m = Math.max(m, Math.abs(zc(c0 + sg * L * u) - (z0 + (z1 - z0) * u))); return m; };
+        let best = null; for (const L of [5, 4.2, 3.5, 2.8]) { for (const sg of [1, -1]) if (!best && bendAt(sg, L) < .42) best = [sg, L]; if (best) break; } if (!best) best = [1, 2.6];
+        const cx = c0 + best[0] * best[1] * k + pan * .3; p = new THREE.Vector3(cx, gy + 1.95, zc(cx)); la = new THREE.Vector3(c0, gy + .9, zc(c0)); }   /* cảnh rộng: đứng trên bờ sau nhìn xuống lòng hào (hào chữ chi, nhìn dọc bị vách che) */
     } else if (Math.abs(gy) > .05) { p.y += gy; la.y += gy; }
     if (s.type === 'veh' && this.battle) { /* nhìn theo xe/máy bay/tàu: chọn chiếc gần giữa khung nhất, máy quay thấp cạnh người lính */
       const vs = this.battle.vs.filter(v => v.g && v.g.visible !== false && (v.plane ? Math.abs(v.g.position.x) < 70 : Math.abs(v.g.position.x - fp.x) < 90));
@@ -423,6 +426,7 @@ function buildPlace(scene, place, tod, S) {
       /* gỗ hào ngấm nước, bạc màu, dính bùn: vân ván thật thay cho màu phẳng */
       const wT = (sd, c, rep) => new THREE.MeshStandardMaterial({ map: plankTex(sd, c, rep), roughness: .97, color: 0x7d756b });
       const timber = wT(41, [78, 64, 50], [.35, .06]), plank = wT(42, [96, 82, 64], [.45, .035]), plankD = wT(43, [72, 60, 46], [.45, .035]);
+      for (let x = x0 + 2; x < x1; x += 7) { const L = new THREE.PointLight(0xe0d2bc, 2.2, 7, 1.6); L.position.set(x, -D + 1.7, zc(x)); scene.add(L); }   /* ánh trời hắt xuống lòng hào (đèn phụ dịu): lính trong hào không chìm vào bóng tối */
       // ván lát đáy hào
       for (let x = x0; x < x1; x += .42) { const n = nrm(x), z = zc(x), b = new THREE.Mesh(new THREE.BoxGeometry(.11, .035, .95), plank); b.position.set(x, -D + .03 + R() * .01, z); b.rotation.y = -n.ang + (R() - .5) * .05; b.castShadow = b.receiveShadow = true; add(b); }
       for (const off of [-.32, .32]) for (let x = x0; x < x1 - 1; x += 1.5) { const n = nrm(x), z = zc(x) + off * n.nz; const r = new THREE.Mesh(new THREE.BoxGeometry(1.5, .05, .07), timber); r.position.set(x + .75, -D + .018, zc(x + .75) + off); r.rotation.y = -nrm(x + .75).ang; add(r); }

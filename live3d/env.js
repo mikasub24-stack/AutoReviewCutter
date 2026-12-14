@@ -11,9 +11,9 @@ function vnoise(x, z) { const ix = Math.floor(x), iz = Math.floor(z), fx = x - i
 export function fbm(x, z, o = 5) { let a = .5, f = 1, t = 0; for (let i = 0; i < o; i++) { t += a * vnoise(x * f, z * f); a *= .5; f *= 2.03; } return t; }
 
 const TOD = {
-  morning: { hdri: 'kloofendal_misty_morning_puresky', sunAz2: 55, sunH: 2.2, bg: 1, envI: 1.0, sunEl: 14, sunAz: 100, sun: 0xffd9a8, sunI: 2.4, hemi: [0xbcd0ea, 0x7a6a58, .75], fog: 0xcdbfb0, fogN: 120, fogF: 900, exp: 1.0, turb: 6, ray: 2.2 },
-  day:     { hdri: 'kloofendal_48d_partly_cloudy_puresky', sunAz2: 60, sunH: 3.2, bg: 1, envI: .9, sunEl: 48, sunAz: 50, sun: 0xfff3dc, sunI: 2.0, hemi: [0xcfe0f5, 0x6a5a48, .5], fog: 0xaebbc4, fogN: 35, fogF: 380, exp: 1.0, turb: 2.5, ray: 1.8 },
-  evening: { hdri: 'belfast_sunset_puresky', sunAz2: 235, sunH: 2.4, bg: 1, envI: 1.0, sunEl: 5, sunAz: 250, sun: 0xff9a52, sunI: 2.6, hemi: [0x9aa6c8, 0x5a4638, .6], fog: 0xc99a7a, fogN: 40, fogF: 240, exp: .9, turb: 9, ray: 3.0 },
+  morning: { hdri: 'kloofendal_misty_morning_puresky', sunAz2: 55, sunH: 2.2, bg: .8, envI: .9, sunEl: 14, sunAz: 100, sun: 0xffd9a8, sunI: 2.4, hemi: [0xbcd0ea, 0x7a6a58, .75], fog: 0xcdbfb0, fogN: 120, fogF: 900, exp: .92, turb: 6, ray: 2.2 },
+  day:     { hdri: 'kloofendal_48d_partly_cloudy_puresky', sunAz2: 60, sunH: 3.2, bg: .76, envI: .82, sunEl: 48, sunAz: 50, sun: 0xfff3dc, sunI: 2.0, hemi: [0xcfe0f5, 0x6a5a48, .5], fog: 0xaebbc4, fogN: 35, fogF: 380, exp: .9, turb: 2.5, ray: 1.8 },
+  evening: { hdri: 'belfast_sunset_puresky', sunAz2: 235, sunH: 2.4, bg: .88, envI: 1.0, sunEl: 5, sunAz: 250, sun: 0xff9a52, sunI: 2.6, hemi: [0x9aa6c8, 0x5a4638, .6], fog: 0xc99a7a, fogN: 40, fogF: 240, exp: .9, turb: 9, ray: 3.0 },
   night:   { hdri: 'moonlit_golf', sunAz2: 70, sunH: .9, bg: .8, envI: .9, sunEl: -12, sunAz: 200, sun: 0x7f96d8, sunI: 1.5, hemi: [0x3a4a78, 0x1c1c22, 1.1], fog: 0x121a30, fogN: 25, fogF: 170, exp: 1.15, turb: 2, ray: .2 },
 };
 
@@ -130,7 +130,7 @@ export function buildEnv(scene, renderer, { tod = 'day', weather = '', terrain =
 
   // ---- nước
   let water = null;
-  if (river) { water = new THREE.Mesh(new THREE.PlaneGeometry(SZ, SZ, 120, 120), new THREE.MeshStandardMaterial({ color: 0x1f4a44, roughness: .14, metalness: .05, transparent: true, opacity: .93, envMapIntensity: .55 })); water.rotation.x = -Math.PI / 2; water.position.y = -.25; scene.add(water);
+  if (river) { water = new THREE.Mesh(new THREE.PlaneGeometry(SZ, SZ, 120, 120), new THREE.MeshStandardMaterial({ color: 0x173631, roughness: .42, metalness: 0, envMapIntensity: weather === 'rain' ? .06 : .12 })   /* nước đục, phản chiếu trời ít: trời mây sáng không làm mặt sông trắng bệch */); water.rotation.x = -Math.PI / 2; water.position.y = -.25; scene.add(water);
     const wp = water.geometry.attributes.position, base = Float32Array.from(wp.array); upd.push((dt_, T) => { for (let i = 0; i < wp.count; i++) wp.setZ(i, Math.sin(base[i * 3] * .6 + T * 1.6) * .03 + Math.cos(base[i * 3 + 1] * .8 + T * 1.2) * .03); wp.needsUpdate = true; water.geometry.computeVertexNormals(); }); }
 
   // ---- cỏ (đung đưa theo gió), cây, đá

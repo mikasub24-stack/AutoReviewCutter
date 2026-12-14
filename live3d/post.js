@@ -19,8 +19,9 @@ const grade = new ShaderPass({ uniforms: { tDiffuse: { value: null }, uT: { valu
     l = dot(col, vec3(.2126, .7152, .0722)); col = mix(vec3(l), col, .80);
     col = col / (1. + col * .12);
     col = mix(col * vec3(.92, 1.0, 1.06), col * vec3(1.06, 1.0, .92), smoothstep(.1, .8, l));
-    col = (col - .5) * 1.08 + .5 + .01;
-    col = pow(max(col, 0.), vec3(1.06)) * 1.04;
+    col = (col - .5) * 1.08 + .5;
+    col = pow(max(col, 0.), vec3(1.06)) * 1.0;
+    { float lm = dot(col, vec3(.2126, .7152, .0722)), kn = .62; if (lm > kn) { float nl = kn + (lm - kn) / (1. + (lm - kn) * 2.6); col *= nl / lm; } }   /* vai sáng mềm như phim: trời, nước, áo sáng không bị cháy trắng */
     col *= 1. - .18 * smoothstep(.3, .95, r * 1.5);
     
     gl_FragColor = vec4(max(col, 0.), 1.); }` }); comp.addPass(grade); comp.addPass(new OutputPass());
