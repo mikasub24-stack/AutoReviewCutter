@@ -25,6 +25,19 @@ export function slotPos(at, i = 0) {
   return { x, z: -y, seat };   // z của three = -y của Blender (camera ở +z)
 }
 
+// Muse chưa gửi danh sách cú máy (shotPlan): tự chia cảnh thành nhiều cú như phim — mở bằng toàn cảnh, rồi cắt theo từng nhịp hành động
+// (người chạy thì bám theo, chào/đọc thư/ngồi thì cận mặt, bắn/núp thì cảnh vừa hoặc góc thấp, qua vai khi hai người nhìn nhau)
+function autoShots(sc, S) {
+  const acts = sc.actors || [], focus = sc.cam?.focus || acts[0]?.id, war = S.isWar, many = /many/.test(sc.war?.troops || ''), mode = sc.cam?.mode;
+  const out = [{ p: 0, type: war && (many || /armor|air|naval|march/.test(sc.war?.battle || '')) ? 'high' : 'wide', focus }];
+  const beats = []; for (const a of acts) for (const k of a.keys || []) if (k.f > .05 && k.f < .92) beats.push({ f: k.f, id: a.id, pose: String(k.pose || '') });
+  beats.sort((x, y) => x.f - y.f); let last = 0, n = 0;
+  for (const b of beats) { if (b.f * 100 - last < 18) continue; const ps = b.pose, type = /^(run|crouch_run|crawl|creep|walk)/.test(ps) ? 'track' : /salute|letter|photo|sit|hug|chest|cup|sip|phone/.test(ps) ? 'close' : /prone|kneel|crouch|duck|hit_dirt/.test(ps) ? 'low' : acts.length > 1 && n % 2 ? 'over' : 'medium';
+    out.push({ p: Math.round(b.f * 100), type, focus: b.id }); last = b.f * 100; n++; }
+  if (out.length === 1) { out.push({ p: 38, type: acts.length > 1 ? 'medium' : 'low', focus }); out.push({ p: 70, type: mode === 'close' || !war ? 'close' : 'over', focus }); }
+  else if (out[out.length - 1].p < 68) out.push({ p: Math.min(82, out[out.length - 1].p + 24), type: 'close', focus });
+  return out; }
+
 // dáng chiến đấu theo thứ tự người: người 0 giữ đúng dáng kịch bản, người sau đổi sang dáng cùng loại
 const BATTLE_VARY = {
   stand: ['hold_rifle', 'crouch', 'kneel', 'duck'], hold_rifle: ['hold_rifle', 'crouch', 'kneel', 'duck'],
@@ -61,7 +74,7 @@ export class Story {
     if (!sc.noenv) buildPlace(this.scene, sc.place, sc.tod, this);
     const seatSet = new Set(); this.actors = [];
     sc.actors.forEach((row, ai) => this.actors.push(this.makeActor(row, ai, sc, tl)));
-    this.camState = null; this.fxOn = sc.fx;
+    this.camState = null; this.autoPlan = null; this.fxOn = sc.fx;
     { const ev = window.__ev = window.__ev || [], rain = /rain|storm/.test(tl.weather || ''), ph = Math.random(); for (let tt = 0; tt < this.dur; tt += 37.5) ev.push({ t: this.T + tt, kind: 'warbed', seconds: Math.min(38, this.dur - tt + .6), tod: sc.tod, place: sc.place, rain, phase: (i * 1.7 + tt) % 6.28, gain: 1 }); }
     if ((war || sc.war) && !/nb=1/.test(location.search) && !window.__nb) this.battle = new Battle(this, sc, this.sides[this.sideIds[0]], this.sides[this.sideIds[1]]);
   }
@@ -94,10 +107,22 @@ export class Story {
     // chiến trường: lính không đứng thẳng hàng cùng một dáng — mỗi người một dáng (quỳ bắn, nằm ngắm, núp, chạy), lệch chỗ và lệch hướng
     const BV = this.isWar && row.role === 'soldier' ? battleVary(ai, row) : null;
     const keys = (row.keys || [{ f: 0, at: 'stand1', pose: 'stand' }]).map(k => ({ ...k, pose: BV ? BV.pose(this.canon(k.pose)) : this.canon(k.pose), ...slotPos(k.at, ai), ...(k.px != null ? { x: k.px, z: k.pz } : {}) })).map(k => BV && k.px == null ? { ...k, x: k.x + BV.dx, z: k.z + BV.dz, ry: k.ry ?? BV.ry } : k).map(k => this.env && this.env.trench && k.px == null ? { ...k, z: this.env.trench.zcAt(k.x) - .1 } : k).sort((a, b) => a.f - b.f);
+    // lời kể «chạy / bò / đi» mà kịch bản không cho chỗ mới: người vẫn phải di chuyển thật trong lúc nhịp đó kéo dài (không chạy tại chỗ)
+    if (!(this.env && this.env.trench)) { let ox = 0, oz = 0; const dur = this.dur || 5, side = ai % 2 ? -1 : 1;
+      for (let i = 0; i < keys.length; i++) { const k = keys[i], nx = keys[i + 1], same = !nx || (nx.x === k.x && nx.z === k.z); k.x += ox; k.z += oz;
+        const sp = MOVE_SPEED[k.pose] || (/^walk/.test(k.pose) ? 1.1 : 0); if (!sp || !same || k.px != null) continue;
+        const span = ((nx ? nx.f : 1) - k.f) * dur, L = Math.min(this.isWar ? 11 : 4, sp * span * .9), dir = this.isWar ? new THREE.Vector3(side * (.75 + (ai % 3) * .1), 0, -.55 + (ai % 2) * .25).normalize() : new THREE.Vector3(side, 0, .15).normalize();
+        k.drift = { dx: dir.x * L, dz: dir.z * L, t1: nx ? nx.f : 1 }; ox += k.drift.dx; oz += k.drift.dz; } }
     const a = { id: row.id, row, root, m, mixer, keys, war, era, side, cur: null, act: null, pos: new THREE.Vector3(keys[0].x, 0, keys[0].z), yaw: 0, hs, moving: false };
     { const G = gearFor(this, m, row, era, war && !!kit0, keys, side, R, kit0); a.gear = G.out; a.kit = G.kit; a.nade = G.out.nade || null; }
     root.position.copy(a.pos); a.baseY = keys[0].py || 0; root.position.y = a.baseY; this.pose(a, keys[0].pose, false, true); return a;
   }
+
+  // người đứng giữ chỗ vẫn sống: thở, nghiêng người, đảo mắt nhìn quanh, nòng súng nhích theo (cộng thêm lên dáng đang chạy)
+  idleLife(a) { const T = this.T, ph = (a.row?.id || a.id || 'x').charCodeAt(0) * 1.37 + (a.ph = a.ph ?? Math.random() * 6), b = a.bn = a.bn || { sp: a.m.getObjectByName('mixamorigSpine1') || a.m.getObjectByName('mixamorigSpine'), nk: a.m.getObjectByName('mixamorigNeck'), hd: a.m.getObjectByName('mixamorigHead') };
+    const look = Math.sin(T * .37 + ph) * .5 + Math.sin(T * .91 + ph * 2) * .25, war = this.isWar;
+    if (b.sp) { b.sp.rotation.x += Math.sin(T * 1.7 + ph) * .018; b.sp.rotation.y += look * (war ? .08 : .04); }
+    if (b.nk) b.nk.rotation.y += look * (war ? .22 : .12); if (b.hd) b.hd.rotation.x += Math.sin(T * .53 + ph) * .04; }
 
   pose(a, pose, moving, instant = false) {
     const want = moving && this.has('move_' + pose) ? 'move_' + pose : (this.has('once_' + pose) ? 'once_' + pose : (this.has('pose_' + pose) ? 'pose_' + pose : 'pose_stand'));
@@ -111,8 +136,10 @@ export class Story {
     for (const a of this.actors) {
       const ks = a.keys; let i = 0; while (i + 1 < ks.length && u >= ks[i + 1].f) i++; const k = ks[i], nx = ks[i + 1];
       // đang đi từ chỗ k tới chỗ nx nếu hai chỗ khác nhau và tư thế k là tư thế đi
-      let tx = k.x, tz = k.z, moving = false; const mv = MOVE_SPEED[k.pose] || (k.pose.startsWith('walk') ? .8 : 0);
-      if (nx && (nx.x !== k.x || nx.z !== k.z) && mv) { const span = Math.max(.2, (nx.f - k.f) * this.dur); const p = Math.min(1, (u - k.f) * this.dur / span); tx = k.x + (nx.x - k.x) * p; tz = k.z + (nx.z - k.z) * p; moving = p < 1; }
+      let tx = k.x, tz = k.z, moving = false; const mv = MOVE_SPEED[k.pose] || (k.pose.startsWith('walk') ? (k.drift ? 1.1 : .8) : 0);
+      if (k.drift) { const p = Math.min(1, (u - k.f) / Math.max(.01, k.drift.t1 - k.f)); tx = k.x + k.drift.dx * p; tz = k.z + k.drift.dz * p; moving = p < 1; }
+      if (k.drift) { }
+      else if (nx && (nx.x !== k.x || nx.z !== k.z) && mv) { const span = Math.max(.2, (nx.f - k.f) * this.dur); const p = Math.min(1, (u - k.f) * this.dur / span); tx = k.x + (nx.x - k.x) * p; tz = k.z + (nx.z - k.z) * p; moving = p < 1; }
       else if (nx && (nx.x !== k.x || nx.z !== k.z) && u >= nx.f - .0001) { tx = nx.x; tz = nx.z; }
       const target = new THREE.Vector3(tx, 0, tz), d = target.clone().sub(a.pos); const len = d.length();
       a.vel = 0; if (len > .001) { const stepLen = Math.min(len, (mv || 1.2) * dt * 1.0); a.pos.addScaledVector(d.normalize(), stepLen); a.vel = dt > 0 ? stepLen / dt : 0; }
@@ -123,7 +150,7 @@ export class Story {
       let dy = yaw - a.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); a.yaw += dy * Math.min(1, dt * 6); a.root.rotation.y = a.yaw; a.root.position.set(a.pos.x, (a.baseY || 0) + ((this.env && this.env.hgt && !this.env.sea ? this.env.hgt(a.pos.x, a.pos.z) : 0) + (this.env && this.env.sea ? 2.3 : 0)), a.pos.z);
       if (a.cur !== null && (a.pose !== k.pose || a.walking !== walking)) { this.pose(a, k.pose, walking); a.pose = k.pose; a.walking = walking; if (a.nade) a.nade.visible = /grenade/.test(k.pose || ''); }
       if (a.act && /^move_/.test(a.cur || '')) { const nat = MOVE_NAT[a.cur.slice(5)] || 1.3; a.act.timeScale = walking ? Math.max(.55, Math.min(1.45, (a.vel || mv || .8) / nat)) : 1; }   // nhịp bước khớp tốc độ đi: chân không trượt
-      a.mixer.update(dt);
+      a.mixer.update(dt); if (!walking) this.idleLife(a);
       this.updateRifle(a, k);
       this.dieFX(a, k, u); this.throwFX(a, k, u);
     }
@@ -185,7 +212,7 @@ export class Story {
   }
   focusOf(id) { return this.actors.find(a => a.id === id) || this.actors[0]; }
   camera(u, dt) {
-    const sc = this.sc, plan = (sc.shotPlan && sc.shotPlan.length ? sc.shotPlan : [{ p: 0, type: 'wide', focus: sc.cam?.focus }, { p: 58, type: 'close', focus: sc.cam?.focus }]), pct = u * 100;
+    const sc = this.sc, plan = (sc.shotPlan && sc.shotPlan.length ? sc.shotPlan : (this.autoPlan = this.autoPlan || autoShots(sc, this))), pct = u * 100;
     let s = plan[0]; for (const x of plan) if (pct >= x.p) s = x; const f = this.focusOf(s.focus), cen = this.actors.reduce((v, a) => v.add(a.pos), new THREE.Vector3()).multiplyScalar(1 / Math.max(1, this.actors.length));
     const mode = sc.cam?.mode || 'hold', k = mode === 'push' ? 1 - u * .22 : mode === 'pull' ? .86 + u * .22 : 1, pan = mode === 'pan_l' ? (.5 - u) * 2.2 : mode === 'pan_r' ? (u - .5) * 2.2 : 0;
     let p, la; const fp = f ? f.pos : cen, h = (f?.hs || 1);
@@ -196,8 +223,8 @@ export class Story {
       case 'close': p = new THREE.Vector3(fp.x + .6 * k, 1.58 * h, fp.z + 2.7 * k); la = new THREE.Vector3(fp.x, 1.5 * h, fp.z); break;
       case 'medium': p = new THREE.Vector3(fp.x + 1.1 * k, 1.4 * h, fp.z + 3.6 * k); la = new THREE.Vector3(fp.x, 1.25 * h, fp.z); break;
       case 'over': { const o = this.actors.find(a => a !== f) || f, dir = fp.clone().sub(o.pos).setY(0).normalize(); p = fp.clone().addScaledVector(dir, -1.3).add(new THREE.Vector3(.35, 1.55 * h, 0)); la = o.pos.clone().setY(1.4); break; }
-      case 'low': p = new THREE.Vector3(fp.x + 1.0, .35, fp.z + 3.2 * k); la = new THREE.Vector3(fp.x, 1.3 * h, fp.z); break;
-      case 'high': p = new THREE.Vector3(cen.x + 2, 5.5 * k, cen.z + 7 * k); la = new THREE.Vector3(cen.x, .8, cen.z); break;
+      case 'low': { const down = /prone|crawl|hit_dirt|creep|roll/.test(f?.cur || ''); p = new THREE.Vector3(fp.x + 1.0, down ? .45 : .35, fp.z + (down ? 2.4 : 3.2) * k); la = new THREE.Vector3(fp.x, down ? .3 : 1.3 * h, fp.z); break; }
+      case 'high': p = new THREE.Vector3(cen.x + 2, 4.2 * k, cen.z + 6.2 * k); la = new THREE.Vector3(cen.x, .6, cen.z - 1.5); break;
       default: p = new THREE.Vector3(cen.x * .4 + pan, 1.7, 8.8 * k); la = new THREE.Vector3(cen.x * .8, 1.15, cen.z);
     }
     if (inTr) { // trong chiến hào: cảnh rộng đứng trên bờ sau nhìn xuống lòng hào; cận/vừa đứng trong hào nhìn dọc theo hào
@@ -205,10 +232,18 @@ export class Story {
       if (['close', 'medium', 'low', 'over'].includes(s.type)) { const dx = (s.type === 'close' ? 2.2 : 3.4) * k + pan * .3, cx = fp.x + dx; p = new THREE.Vector3(cx, gy + (s.type === 'low' ? .55 : 1.5 * h), zc(cx) + .12); la = new THREE.Vector3(fp.x, gy + 1.25 * h, fp.z); }
       else { const cx = cen.x + pan + .3, cz = zc(cx) + 2.6 * k; p = new THREE.Vector3(cx, Math.max(0, H0(cx, cz)) + 3.2, cz); la = new THREE.Vector3(cen.x - .3, gy + .75, zc(cen.x) - .4); }   /* cảnh rộng: đứng trên bờ sau nhìn xuống lòng hào (hào chữ chi, nhìn dọc bị vách che) */
     } else if (Math.abs(gy) > .05) { p.y += gy; la.y += gy; }
+    if (s.type === 'track' && f && !inTr) { // bám theo người đang chạy: đứng ngang hướng chạy, lùi trước mặt một chút
+      const v = f.root.getWorldDirection(new THREE.Vector3()).setY(0).normalize(), sd = new THREE.Vector3(v.z, 0, -v.x); if (sd.z < 0) sd.negate();
+      p = fp.clone().addScaledVector(sd, 4.2).addScaledVector(v, 1.6); p.y = gy + 1.35; la = fp.clone().addScaledVector(v, 1.2); la.y = gy + 1.0; }
+    // máy quay cầm tay: luôn hơi trôi; giữa trận rung mạnh hơn, giật khi có tiếng nổ gần
+    { const T = this.T, war = this.isWar && this.battle && !/quiet/.test(sc.war?.battle || ''), tight = ['close', 'medium', 'over', 'track', 'low'].includes(s.type);
+      let kick = 0; for (const e of (window.__ev || [])) if (e.t <= T && e.t > T - .6 && /boom|explo|shell|tank|cannon|bomb/.test(e.kind || '')) kick = Math.max(kick, (e.gain || .5) * (1 - (T - e.t) / .6));
+      const amp = (tight ? .012 : .008) + (war ? (tight ? .03 : .02) : 0) + Math.min(.12, kick * .08), n = (a, b) => Math.sin(T * a + b) * .6 + Math.sin(T * a * 2.3 + b * 1.7) * .3 + Math.sin(T * a * 5.1 + b * .3) * .1 * (war ? 2 : 1);
+      this.shake = new THREE.Vector3(n(1.3, 1) * amp, n(1.7, 2) * amp * .8, n(1.1, 3) * amp * .5); this.dof = tight; }
     { const bt = this.battle, hn = bt && bt.hint; // lời kể nhắc tới đâu thì máy quay nghiêng/xoay về đó (cảnh rộng/cao)
       if (hn && bt.t < hn.until && !['close', 'medium', 'low'].includes(s.type)) { const hp = hn.obj ? hn.obj.position : hn.p; la = la.clone().lerp(new THREE.Vector3(hp.x, Math.max(1.1, hp.y * .55), hp.z), .6); p = p.clone(); p.x += (hp.x - p.x) * .3; } }
     if (!this.camState) this.camState = { p: p.clone(), la: la.clone() }; else { const a = 1 - Math.exp(-dt * 3.2); this.camState.p.lerp(p, a); this.camState.la.lerp(la, a); }
-    this.cam.position.copy(this.camState.p); this.cam.lookAt(this.camState.la);
+    this.cam.position.copy(this.camState.p).add(this.shake || new THREE.Vector3()); this.cam.lookAt(this.camState.la.clone().addScaledVector(this.shake || new THREE.Vector3(), .6));
   }
 }
 
