@@ -7,7 +7,6 @@ const path = require('node:path');
 const { execFile } = require('node:child_process');
 const Plan = require('./life-plan.js');
 const { parseChatterbox } = require('./story-voice.cjs');
-const Sfx = require('./maphist-sfx.cjs');
 const WarSound = require('./life-war-sound.cjs');
 const Quality = require('./life-quality.cjs');
 const GpuMeter = require('./gpu-meter.cjs');
@@ -235,8 +234,8 @@ function createLifeService({ getSettings = () => ({}), voice = null, ensureAllow
       let sfx = '';
       if (film) {
         say('Đang ghép tiếng động và lời thoại từng cảnh…', { phase:'mux' });
-        sfx = path.join(temp,'khong-gian-va-tieng-dong.wav');
-        await fs.writeFile(sfx, Sfx.synth(filmCues(timeline), timeline.total, {rate:16000}));
+        const filmWav = WarSound.Samples.render(filmCues(timeline).map(c => c.kind === 'room' ? { ...c, kind: 'warbed', gain: .55, outdoor: /park|lakeside|garden|field|forest|beach|porch/.test(c.place || '') } : c).filter(c => c.kind !== 'warbed' || c.outdoor), timeline.total, { rate: 24000 });   // bản thu thật: bước chân, gió / rừng ở công viên, vườn, bờ hồ; trong nhà, chợ, phố chưa có bản thu nền thì để im
+        if (filmWav) { sfx = path.join(temp,'khong-gian-va-tieng-dong.wav'); await fs.writeFile(sfx, filmWav); }
       } else if (timeline.era) {
         say('Đang tạo tiếng súng, pháo và tiếng nền…', { phase:'mux' });
         const warWav = WarSound.warSound(timeline, undefined, { events: Object.values(liveEv).flat() });   // bản thu thật đặt đúng giờ sự kiện Live3D (không có thì đoán như Blender)

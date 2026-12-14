@@ -6,11 +6,13 @@
 const fs = require('fs');
 const path = require('path');
 
-const DEFAULT_DIR = path.join(__dirname, '..', 'assets', 'sfx');
+// Bản cài: resources/life-assets/sfx (extraResources); chạy từ mã nguồn: assets/sfx.
+const DEFAULT_DIR = (() => { try { const p = process.resourcesPath && path.join(process.resourcesPath, 'life-assets', 'sfx'); if (p && fs.existsSync(p)) return p; } catch { } return path.join(__dirname, '..', 'assets', 'sfx'); })();
 // Âm lượng gốc từng loại (bản thu đã chuẩn hoá đỉnh ~ -1 dBFS khi đóng gói).
 const GAIN = { rifle: .7, mg: .62, cannon: 1, boom: 1, shell: .95, farGun: .32, steps: .5, thud: .45, hit: .35, engine: .55, truck: .4, plane: .45, boat: .4, oars: .35, thunder: .8, warbed: .22, rain: .3 };
 const LOOPS = new Set(['engine', 'truck', 'plane', 'boat', 'oars', 'warbed']);
 // Loại không có thư mục riêng thì mượn thư mục gần nhất.
+const SHELL_LEAD = .85;   // sự kiện «shell» tính từ lúc đạn bắt đầu hú; chưa có bản thu tiếng hú thì chỉ phát tiếng nổ, lùi .85 s cho khớp lúc chạm đất
 const BORROW = { farGun: ['farGun', 'rifle'], shell: ['shell', 'boom'], thud: ['thud', 'hit'], hit: ['hit', 'thud'], truck: ['truck', 'engine'], boat: ['boat', 'oars'], cannon: ['cannon', 'boom'] };
 
 function parseWav(buf) {
@@ -47,14 +49,28 @@ function hasSamples(dir = DEFAULT_DIR) { return Object.keys(loadBank(dir)).lengt
 
 function rngOf(seed) { let s = seed >>> 0 || 1; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
 
-// Chọn bộ bản thu cho một sự kiện. Nền chiến trường chọn theo thời tiết / nơi chốn nếu có thư mục con riêng (warbed-rain, warbed-jungle, warbed-night, warbed-water).
-function poolFor(bank, cue) {
-  if (cue.kind === 'warbed') {
-    const prefer = [cue.storm || cue.rain ? 'warbed-rain' : '', cue.water ? 'warbed-water' : '', cue.place === 'jungle' ? 'warbed-jungle' : '', cue.tod === 'night' ? 'warbed-night' : '', 'warbed'].filter(Boolean);
-    for (const k of prefer) if (bank[k]) return { kind: k, list: bank[k] };
-    return null;
+// Loại súng Live3D gửi kèm (súng trong tay người bắn) → bộ tiếng súng thật tương ứng.
+const GUN_CLASS = { bolt: 'rifle', bolt_bayonet: 'rifle', semi: 'semi', carbine: 'carbine', smg_stick: 'smg', smg_side: 'smg', smg_drum: 'smg', smg_fold: 'smg', lmg_top: 'lmg', lmg_pan: 'lmg', lmg_belt: 'lmg', ak: 'ak', m16: 'm16', pistol: 'pistol', bazooka: 'rocket', panzerschreck: 'rocket', rpg: 'rocket' };
+const FAR_GAIN = .3;   // sự kiện nhỏ hơn mức này (xa máy quay) dùng bản thu ở khoảng cách trung bình
+
+// Chọn bộ bản thu cho một sự kiện: theo loại súng, nước của người bắn, xa/gần; nền theo thời tiết / nơi chốn / giờ.
+function candidates(cue) {
+  const far = (cue.gain == null ? 1 : Number(cue.gain)) < FAR_GAIN, nat = String(cue.nat || '').toLowerCase();
+  const withFar = list => far ? list.flatMap(k => [k + '-far', k]) : list;
+  if (cue.kind === 'rifle') {
+    const cls = GUN_CLASS[cue.gun] || 'rifle';
+    if (cls === 'rocket') return ['rocket'];
+    return withFar([nat && cls + '-' + nat, cls, nat && 'rifle-' + nat, 'rifle'].filter(Boolean));
   }
-  for (const k of BORROW[cue.kind] || [cue.kind]) if (bank[k]) return { kind: k, list: bank[k] };
+  if (cue.kind === 'farGun') return ['farGun', 'rifle-far', 'rifle'];
+  if (cue.kind === 'mg') return withFar(['mg']);
+  if (cue.kind === 'boom') return far ? ['boom-far', 'boom'] : ['boom'];
+  if (cue.kind === 'steps') return [cue.rain || cue.mud ? 'steps-mud' : '', 'steps'].filter(Boolean);
+  if (cue.kind === 'warbed') return [cue.storm || cue.rain ? 'warbed-rain' : '', cue.water ? 'warbed-water' : '', cue.tod === 'night' ? 'warbed-night' : '', /jungle|forest|woods/.test(cue.place || '') ? 'warbed-forest' : '', 'warbed'].filter(Boolean);
+  return BORROW[cue.kind] || [cue.kind];
+}
+function poolFor(bank, cue) {
+  for (const k of candidates(cue)) if (bank[k]) return { kind: k, list: bank[k] };
   return null;
 }
 
@@ -86,11 +102,11 @@ function render(cues, total, { rate = 24000, dir = DEFAULT_DIR, seed = 1 } = {})
     let idx = Math.floor(rnd() * pool.list.length);
     if (pool.list.length > 1 && idx === last[pool.kind]) idx = (idx + 1) % pool.list.length;   // không phát cùng một bản hai lần liền
     last[pool.kind] = idx;
-    const s = pool.list[idx], loop = LOOPS.has(cue.kind);
+    const s = pool.list[idx], loop = LOOPS.has(cue.kind), lead = cue.kind === 'shell' && pool.kind !== 'shell' ? SHELL_LEAD : 0;
     const pitch = loop ? 1 + (rnd() - .5) * .06 : 1 + (rnd() - .5) * .12, step = s.rate / rate * pitch;
     const gain = (GAIN[cue.kind] ?? .5) * Math.max(0, Math.min(2, cue.gain == null ? 1 : Number(cue.gain) || 0)) * (.85 + rnd() * .3);
     const pan = Math.max(-1, Math.min(1, Number(cue.pan) || 0)), a = (pan + 1) * Math.PI / 4, gl = Math.cos(a) * 1.414, gr = Math.sin(a) * 1.414;
-    const len = s.L.length, i0 = Math.floor(cue.t * rate);
+    const len = s.L.length, i0 = Math.floor((cue.t + lead) * rate);
     const outLen = loop ? Math.floor(Math.min(cue.seconds, total - cue.t) * rate) : Math.floor(len / step);
     const fadeIn = loop ? Math.floor(.25 * rate) : 0, fadeOut = Math.floor((loop ? .4 : .05) * rate);
     const xf = Math.min(Math.floor(len * .15), Math.floor(.3 * s.rate));   // nối mềm khi lặp
@@ -119,4 +135,4 @@ function render(cues, total, { rate = 24000, dir = DEFAULT_DIR, seed = 1 } = {})
   return out;
 }
 
-module.exports = { render, loadBank, hasSamples, parseWav, spans, DEFAULT_DIR, GAIN };
+module.exports = { GUN_CLASS, candidates, render, loadBank, hasSamples, parseWav, spans, DEFAULT_DIR, GAIN };

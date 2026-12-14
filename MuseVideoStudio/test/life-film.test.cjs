@@ -7,7 +7,7 @@ const {spawnSync} = require('node:child_process');
 const p=require('../src/life-plan.js');
 const {createLifeWriter}=require('../src/life-write.cjs');
 const {createLifeService,filmCues}=require('../src/life-service.cjs');
-const {synth}=require('../src/maphist-sfx.cjs');
+const {render:synth}=require('../src/war-sfx-samples.cjs');   // tiếng động phim: bản thu thật
 
 function fixture(minutes) {
   const n=p.filmCount(minutes);
@@ -41,7 +41,7 @@ for(const minutes of [15,20]) {
     const cues=filmCues(tl);
     const step=cues.find(x=>x.kind==='steps');assert.ok(Math.abs(step.t-tl.eras[0].dur*.39)<.03);
     assert.equal(cues.filter(c=>c.kind==='room').length,p.filmCount(minutes));
-    const stereo=synth(cues.slice(0,2),Math.ceil(tl.eras[0].dur),{rate:16000});
+    const stereo=synth(cues.filter(c=>c.kind==='steps').slice(0,2),Math.ceil(tl.eras[0].dur),{rate:16000});
     assert.equal(stereo.subarray(0,4).toString(),'RIFF');
     assert.ok(stereo.subarray(44).some(b=>b!==0));
   });
@@ -98,7 +98,7 @@ test('xuất phim 15 phút: FFmpeg thật, tiếng thoại sau cảnh im không 
     assert.ok(pcm(output,at+.2,.6)>.04);
     assert.ok(pcm(output,at-2,.5)<.03);
     const step=filmCues(tl).find(c=>c.kind==='steps');
-    assert.ok(pcm(output,step.t,.12)>pcm(output,1,.12)*1.15);
+    assert.ok(pcm(output,step.t,1.2)>pcm(output,1,1.2)*1.15);
   } finally { await fs.rm(dir,{force:true,recursive:true}); }
 });
 

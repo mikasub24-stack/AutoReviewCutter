@@ -1,0 +1,16 @@
+# Tiếng động thu thật cho truyện chiến tranh / phim (Live3D, Blender)
+
+Mọi file ở đây được cắt từ bản thu âm thật, giấy phép **CC0 1.0 (public domain)**: dùng thương mại, phân phối lại, không cần ghi nguồn.
+Muse không tự tổng hợp tiếng súng, nổ, xe, bước chân hay nền nữa; loại nào chưa có bản thu thì để im.
+
+Nguồn:
+- **The Free Firearm Sound Library** (bộ "Prepared"), ghi âm bởi Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney. CC0. https://opengameart.org/content/the-free-firearm-sound-library
+- **BigSoundBank** (Joseph Sardin), mỗi tiếng ghi "License CC0 (public domain): Free and royalty-free". https://bigsoundbank.com
+- **Battle at sea** và **Explosion somewhere far** trên OpenGameArt, CC0.
+
+Danh sách từng file, nguồn và trang gốc: `NGUON-VA-GIAY-PHEP.json`.
+
+Thư mục = loại tiếng (Live3D gửi sự kiện cùng tên): `rifle`, `rifle-su`, `rifle-jp`, `semi`, `carbine`, `smg`, `smg-su`, `lmg`, `ak`, `m16`, `pistol`, `mg`
+(đuôi `-far` = nghe từ xa), `cannon`, `boom`, `boom-far`, `hit`, `splash`, `steps`, `steps-mud`, `engine`, `truck`, `plane`, `boat`, `oars`,
+`thunder`, `warbed` (gió), `warbed-rain`, `warbed-forest`, `warbed-night`, `warbed-water`, `fire`, `reload`, `shell-case`.
+Thêm bản thu: bỏ file WAV vào thư mục tương ứng, Muse tự chọn ngẫu nhiên.

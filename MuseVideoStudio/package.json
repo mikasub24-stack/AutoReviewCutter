@@ -132,6 +132,15 @@
           "**/*.json",
           "**/*.txt"
         ]
+      },
+      {
+        "from": "assets/sfx",
+        "to": "life-assets/sfx",
+        "filter": [
+          "**/*.wav",
+          "**/*.json",
+          "**/*.md"
+        ]
       }
     ]
   },

@@ -49,3 +49,23 @@ test('tiếng máy xe tăng gửi từng giây được nối thành một vệt
 test('không có thư mục bản thu thì trả về null', () => {
   assert.equal(S.render([{ t: 0, kind: 'rifle' }], 2, { dir: path.join(os.tmpdir(), 'khong-co-sfx-' + Date.now()) }), null);
 });
+
+test('súng chọn đúng bộ tiếng theo loại súng, nước và khoảng cách', () => {
+  assert.deepEqual(S.candidates({ kind: 'rifle', gun: 'smg_stick', nat: 'su', gain: 1 }).slice(0, 2), ['smg-su', 'smg']);
+  assert.equal(S.candidates({ kind: 'rifle', gun: 'bolt', nat: 'jp', gain: .1 })[0], 'rifle-jp-far');
+  assert.deepEqual(S.candidates({ kind: 'rifle', gun: 'panzerschreck' }), ['rocket']);
+  assert.equal(S.candidates({ kind: 'warbed', rain: true })[0], 'warbed-rain');
+});
+
+test('bộ tiếng đóng gói kèm Muse: có súng, nổ, bước chạy, xe, đủ nguồn và giấy phép CC0', () => {
+  const bank = S.loadBank();
+  for (const k of ['rifle', 'smg', 'mg', 'cannon', 'boom', 'steps', 'engine', 'truck', 'plane', 'warbed-rain', 'thunder']) assert.ok(bank[k] && bank[k].length, k);
+  const list = JSON.parse(fs.readFileSync(path.join(S.DEFAULT_DIR, 'NGUON-VA-GIAY-PHEP.json'), 'utf8'));
+  assert.ok(list.length > 50 && list.every(x => /CC0/.test(x.license) && /^https:\/\//.test(x.page)));
+});
+
+test('tiếng tự tổng hợp cho chiến tranh đã bị bỏ khỏi bộ tổng hợp', () => {
+  const Sfx = require('../src/maphist-sfx.cjs');
+  const wav = Sfx.synth([{ t: 0, kind: 'rifle' }, { t: 0, kind: 'engine', seconds: 1 }, { t: 0, kind: 'steps' }], 1, { rate: 8000 });
+  for (let i = 44; i < wav.length; i += 2) assert.equal(wav.readInt16LE(i), 0);
+});

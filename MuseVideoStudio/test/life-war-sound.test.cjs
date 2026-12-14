@@ -51,7 +51,7 @@ test('pháo nổ: tiếng hú đến trước giờ nổ đúng độ dài hú; 
 });
 
 test('warSound trả về WAV hợp lệ, dài bằng video, không im lặng và không vỡ tiếng', () => {
-  const t = W.assignWarFx(timeline()), wav = W.warSound(t, 16000, { synth: true });
+  const t = W.assignWarFx(timeline()), wav = W.warSound(t, 16000);
   assert.equal(wav.toString('latin1', 0, 4), 'RIFF');
   assert.equal(wav.readUInt32LE(24), 16000);
   const frames = (wav.length - 44) / 4;
@@ -86,5 +86,5 @@ test('Live3D: cảnh có sự kiện âm thanh dùng sự kiện đúng giờ; c
   assert.ok(!c.some(x => x.kind === 'farGun' && x.t < 10));          // cảnh 1 dùng sự kiện Live3D, không chồng tiếng đoán
   assert.ok(c.some(x => x.kind === 'warbed' && x.t < 10 && x.rain)); // mưa theo thời tiết của từng cảnh
   assert.ok(c.filter(x => x.kind === 'warbed' && x.t >= 10).every(x => !x.rain));
-  assert.ok(WS.warSound(tl, 8000, { events: ev, synth: true }).length > 44);
+  assert.ok(WS.warSound(tl, 8000, { events: ev }).length > 44);
 });

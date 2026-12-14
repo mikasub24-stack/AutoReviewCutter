@@ -1,0 +1,898 @@
+[
+ {
+  "file": "rifle/B_24P_1.wav",
+  "seconds": 2.2,
+  "lib": "The Free Firearm Sound Library (prepared set) by Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+  "page": "https://opengameart.org/content/the-free-firearm-sound-library",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "rifle/B_24P_2.wav",
+  "seconds": 2.2,
+  "lib": "The Free Firearm Sound Library (prepared set) by Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+  "page": "https://opengameart.org/content/the-free-firearm-sound-library",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "rifle/W_29P_1.wav",
+  "seconds": 2.2,
+  "lib": "The Free Firearm Sound Library (prepared set) by Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+  "page": "https://opengameart.org/content/the-free-firearm-sound-library",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "rifle/W_29P_2.wav",
+  "seconds": 2.2,
+  "lib": "The Free Firearm Sound Library (prepared set) by Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+  "page": "https://opengameart.org/content/the-free-firearm-sound-library",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "rifle-far/B_16P_1.wav",
+  "seconds": 2.2,
+  "lib": "The Free Firearm Sound Library (prepared set) by Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+  "page": "https://opengameart.org/content/the-free-firearm-sound-library",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "rifle-far/B_16P_2.wav",
+  "seconds": 2.2,
+  "lib": "The Free Firearm Sound Library (prepared set) by Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+  "page": "https://opengameart.org/content/the-free-firearm-sound-library",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "rifle-far/W_24P_1.wav",
+  "seconds": 2.2,
+  "lib": "The Free Firearm Sound Library (prepared set) by Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+  "page": "https://opengameart.org/content/the-free-firearm-sound-library",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "rifle-far/W_24P_2.wav",
+  "seconds": 2.2,
+  "lib": "The Free Firearm Sound Library (prepared set) by Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+  "page": "https://opengameart.org/content/the-free-firearm-sound-library",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "rifle-jp/E_25P_1.wav",
+  "seconds": 2.2,
+  "lib": "The Free Firearm Sound Library (prepared set) by Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+  "page": "https://opengameart.org/content/the-free-firearm-sound-library",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "rifle-jp/E_25P_2.wav",
+  "seconds": 2.2,
+  "lib": "The Free Firearm Sound Library (prepared set) by Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+  "page": "https://opengameart.org/content/the-free-firearm-sound-library",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "rifle-jp-far/E_18P_1.wav",
+  "seconds": 2.2,
+  "lib": "The Free Firearm Sound Library (prepared set) by Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+  "page": "https://opengameart.org/content/the-free-firearm-sound-library",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "rifle-jp-far/E_18P_2.wav",
+  "seconds": 2.2,
+  "lib": "The Free Firearm Sound Library (prepared set) by Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+  "page": "https://opengameart.org/content/the-free-firearm-sound-library",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "rifle-su/M_21P_1.wav",
+  "seconds": 2.2,
+  "lib": "The Free Firearm Sound Library (prepared set) by Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+  "page": "https://opengameart.org/content/the-free-firearm-sound-library",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "rifle-su/M_21P_2.wav",
+  "seconds": 2.2,
+  "lib": "The Free Firearm Sound Library (prepared set) by Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+  "page": "https://opengameart.org/content/the-free-firearm-sound-library",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "rifle-su/M_21P_3.wav",
+  "seconds": 2.2,
+  "lib": "The Free Firearm Sound Library (prepared set) by Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+  "page": "https://opengameart.org/content/the-free-firearm-sound-library",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "rifle-su-far/M_26P_1.wav",
+  "seconds": 2.2,
+  "lib": "The Free Firearm Sound Library (prepared set) by Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+  "page": "https://opengameart.org/content/the-free-firearm-sound-library",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "rifle-su-far/M_26P_2.wav",
+  "seconds": 2.2,
+  "lib": "The Free Firearm Sound Library (prepared set) by Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+  "page": "https://opengameart.org/content/the-free-firearm-sound-library",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "rifle-su-far/M_26P_3.wav",
+  "seconds": 2.2,
+  "lib": "The Free Firearm Sound Library (prepared set) by Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+  "page": "https://opengameart.org/content/the-free-firearm-sound-library",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "semi/U_14P_1.wav",
+  "seconds": 2.2,
+  "lib": "The Free Firearm Sound Library (prepared set) by Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+  "page": "https://opengameart.org/content/the-free-firearm-sound-library",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "semi/U_14P_2.wav",
+  "seconds": 2.2,
+  "lib": "The Free Firearm Sound Library (prepared set) by Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+  "page": "https://opengameart.org/content/the-free-firearm-sound-library",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "semi/U_14P_3.wav",
+  "seconds": 2.2,
+  "lib": "The Free Firearm Sound Library (prepared set) by Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+  "page": "https://opengameart.org/content/the-free-firearm-sound-library",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "semi-far/U_19P_1.wav",
+  "seconds": 2.2,
+  "lib": "The Free Firearm Sound Library (prepared set) by Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+  "page": "https://opengameart.org/content/the-free-firearm-sound-library",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "semi-far/U_19P_2.wav",
+  "seconds": 2.2,
+  "lib": "The Free Firearm Sound Library (prepared set) by Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+  "page": "https://opengameart.org/content/the-free-firearm-sound-library",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "semi-far/U_19P_3.wav",
+  "seconds": 2.2,
+  "lib": "The Free Firearm Sound Library (prepared set) by Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+  "page": "https://opengameart.org/content/the-free-firearm-sound-library",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "carbine/I_22P_1.wav",
+  "seconds": 2.2,
+  "lib": "The Free Firearm Sound Library (prepared set) by Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+  "page": "https://opengameart.org/content/the-free-firearm-sound-library",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "carbine/I_22P_2.wav",
+  "seconds": 2.2,
+  "lib": "The Free Firearm Sound Library (prepared set) by Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+  "page": "https://opengameart.org/content/the-free-firearm-sound-library",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "carbine/L_23P_1.wav",
+  "seconds": 2.2,
+  "lib": "The Free Firearm Sound Library (prepared set) by Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+  "page": "https://opengameart.org/content/the-free-firearm-sound-library",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "carbine/L_23P_2.wav",
+  "seconds": 2.2,
+  "lib": "The Free Firearm Sound Library (prepared set) by Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+  "page": "https://opengameart.org/content/the-free-firearm-sound-library",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "carbine-far/I_17P_1.wav",
+  "seconds": 2.2,
+  "lib": "The Free Firearm Sound Library (prepared set) by Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+  "page": "https://opengameart.org/content/the-free-firearm-sound-library",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "carbine-far/L_17P_1.wav",
+  "seconds": 2.2,
+  "lib": "The Free Firearm Sound Library (prepared set) by Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+  "page": "https://opengameart.org/content/the-free-firearm-sound-library",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "carbine-far/L_17P_2.wav",
+  "seconds": 2.2,
+  "lib": "The Free Firearm Sound Library (prepared set) by Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+  "page": "https://opengameart.org/content/the-free-firearm-sound-library",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "smg/G_31P_1.wav",
+  "seconds": 2.2,
+  "lib": "The Free Firearm Sound Library (prepared set) by Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+  "page": "https://opengameart.org/content/the-free-firearm-sound-library",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "smg/G_31P_2.wav",
+  "seconds": 2.2,
+  "lib": "The Free Firearm Sound Library (prepared set) by Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+  "page": "https://opengameart.org/content/the-free-firearm-sound-library",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "smg/G_31P_3.wav",
+  "seconds": 2.2,
+  "lib": "The Free Firearm Sound Library (prepared set) by Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+  "page": "https://opengameart.org/content/the-free-firearm-sound-library",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "smg-far/G_20P_1.wav",
+  "seconds": 1.87,
+  "lib": "The Free Firearm Sound Library (prepared set) by Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+  "page": "https://opengameart.org/content/the-free-firearm-sound-library",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "smg-far/G_20P_2.wav",
+  "seconds": 2.2,
+  "lib": "The Free Firearm Sound Library (prepared set) by Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+  "page": "https://opengameart.org/content/the-free-firearm-sound-library",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "smg-far/G_20P_3.wav",
+  "seconds": 2.2,
+  "lib": "The Free Firearm Sound Library (prepared set) by Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+  "page": "https://opengameart.org/content/the-free-firearm-sound-library",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "smg-su/P_30P_1.wav",
+  "seconds": 2.2,
+  "lib": "The Free Firearm Sound Library (prepared set) by Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+  "page": "https://opengameart.org/content/the-free-firearm-sound-library",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "smg-su/P_30P_2.wav",
+  "seconds": 2.2,
+  "lib": "The Free Firearm Sound Library (prepared set) by Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+  "page": "https://opengameart.org/content/the-free-firearm-sound-library",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "smg-su/P_30P_3.wav",
+  "seconds": 2.2,
+  "lib": "The Free Firearm Sound Library (prepared set) by Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+  "page": "https://opengameart.org/content/the-free-firearm-sound-library",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "smg-su-far/P_16P_1.wav",
+  "seconds": 2.2,
+  "lib": "The Free Firearm Sound Library (prepared set) by Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+  "page": "https://opengameart.org/content/the-free-firearm-sound-library",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "smg-su-far/P_16P_2.wav",
+  "seconds": 2.2,
+  "lib": "The Free Firearm Sound Library (prepared set) by Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+  "page": "https://opengameart.org/content/the-free-firearm-sound-library",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "smg-su-far/P_16P_3.wav",
+  "seconds": 2.2,
+  "lib": "The Free Firearm Sound Library (prepared set) by Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+  "page": "https://opengameart.org/content/the-free-firearm-sound-library",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "lmg/C_28P_1.wav",
+  "seconds": 2.2,
+  "lib": "The Free Firearm Sound Library (prepared set) by Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+  "page": "https://opengameart.org/content/the-free-firearm-sound-library",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "lmg/C_28P_2.wav",
+  "seconds": 2.2,
+  "lib": "The Free Firearm Sound Library (prepared set) by Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+  "page": "https://opengameart.org/content/the-free-firearm-sound-library",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "lmg/C_28P_3.wav",
+  "seconds": 2.2,
+  "lib": "The Free Firearm Sound Library (prepared set) by Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+  "page": "https://opengameart.org/content/the-free-firearm-sound-library",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "lmg-far/C_31P_1.wav",
+  "seconds": 2.2,
+  "lib": "The Free Firearm Sound Library (prepared set) by Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+  "page": "https://opengameart.org/content/the-free-firearm-sound-library",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "lmg-far/C_31P_2.wav",
+  "seconds": 2.2,
+  "lib": "The Free Firearm Sound Library (prepared set) by Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+  "page": "https://opengameart.org/content/the-free-firearm-sound-library",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "ak/C_28P_1.wav",
+  "seconds": 2.2,
+  "lib": "The Free Firearm Sound Library (prepared set) by Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+  "page": "https://opengameart.org/content/the-free-firearm-sound-library",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "ak/C_28P_2.wav",
+  "seconds": 2.2,
+  "lib": "The Free Firearm Sound Library (prepared set) by Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+  "page": "https://opengameart.org/content/the-free-firearm-sound-library",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "ak/C_28P_3.wav",
+  "seconds": 2.2,
+  "lib": "The Free Firearm Sound Library (prepared set) by Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+  "page": "https://opengameart.org/content/the-free-firearm-sound-library",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "ak-far/C_31P_1.wav",
+  "seconds": 2.2,
+  "lib": "The Free Firearm Sound Library (prepared set) by Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+  "page": "https://opengameart.org/content/the-free-firearm-sound-library",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "ak-far/C_31P_2.wav",
+  "seconds": 2.2,
+  "lib": "The Free Firearm Sound Library (prepared set) by Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+  "page": "https://opengameart.org/content/the-free-firearm-sound-library",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "m16/D_32P_1.wav",
+  "seconds": 2.2,
+  "lib": "The Free Firearm Sound Library (prepared set) by Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+  "page": "https://opengameart.org/content/the-free-firearm-sound-library",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "m16/D_32P_2.wav",
+  "seconds": 2.2,
+  "lib": "The Free Firearm Sound Library (prepared set) by Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+  "page": "https://opengameart.org/content/the-free-firearm-sound-library",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "m16-far/D_24P_1.wav",
+  "seconds": 2.2,
+  "lib": "The Free Firearm Sound Library (prepared set) by Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+  "page": "https://opengameart.org/content/the-free-firearm-sound-library",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "m16-far/D_24P_2.wav",
+  "seconds": 2.2,
+  "lib": "The Free Firearm Sound Library (prepared set) by Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+  "page": "https://opengameart.org/content/the-free-firearm-sound-library",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "pistol/A_42P_1.wav",
+  "seconds": 2.2,
+  "lib": "The Free Firearm Sound Library (prepared set) by Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+  "page": "https://opengameart.org/content/the-free-firearm-sound-library",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "pistol/A_42P_2.wav",
+  "seconds": 2.2,
+  "lib": "The Free Firearm Sound Library (prepared set) by Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+  "page": "https://opengameart.org/content/the-free-firearm-sound-library",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "pistol/X_39P_1.wav",
+  "seconds": 2.2,
+  "lib": "The Free Firearm Sound Library (prepared set) by Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+  "page": "https://opengameart.org/content/the-free-firearm-sound-library",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "pistol/X_39P_2.wav",
+  "seconds": 2.2,
+  "lib": "The Free Firearm Sound Library (prepared set) by Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+  "page": "https://opengameart.org/content/the-free-firearm-sound-library",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "pistol/X_39P_3.wav",
+  "seconds": 2.2,
+  "lib": "The Free Firearm Sound Library (prepared set) by Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+  "page": "https://opengameart.org/content/the-free-firearm-sound-library",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "pistol-far/A_34P_1.wav",
+  "seconds": 2.2,
+  "lib": "The Free Firearm Sound Library (prepared set) by Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+  "page": "https://opengameart.org/content/the-free-firearm-sound-library",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "pistol-far/A_34P_2.wav",
+  "seconds": 2.2,
+  "lib": "The Free Firearm Sound Library (prepared set) by Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+  "page": "https://opengameart.org/content/the-free-firearm-sound-library",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "mg/C_29P_1.wav",
+  "seconds": 2.6,
+  "lib": "The Free Firearm Sound Library (prepared set) by Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+  "page": "https://opengameart.org/content/the-free-firearm-sound-library",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "mg/C_29P_2.wav",
+  "seconds": 2.6,
+  "lib": "The Free Firearm Sound Library (prepared set) by Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+  "page": "https://opengameart.org/content/the-free-firearm-sound-library",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "mg/G_33P_1.wav",
+  "seconds": 2.6,
+  "lib": "The Free Firearm Sound Library (prepared set) by Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+  "page": "https://opengameart.org/content/the-free-firearm-sound-library",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "mg/G_33P_2.wav",
+  "seconds": 2.6,
+  "lib": "The Free Firearm Sound Library (prepared set) by Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+  "page": "https://opengameart.org/content/the-free-firearm-sound-library",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "mg/P_32P_1.wav",
+  "seconds": 2.6,
+  "lib": "The Free Firearm Sound Library (prepared set) by Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+  "page": "https://opengameart.org/content/the-free-firearm-sound-library",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "mg/P_32P_2.wav",
+  "seconds": 2.6,
+  "lib": "The Free Firearm Sound Library (prepared set) by Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+  "page": "https://opengameart.org/content/the-free-firearm-sound-library",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "mg-far/C_34P_1.wav",
+  "seconds": 2.6,
+  "lib": "The Free Firearm Sound Library (prepared set) by Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+  "page": "https://opengameart.org/content/the-free-firearm-sound-library",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "mg-far/C_34P_2.wav",
+  "seconds": 2.6,
+  "lib": "The Free Firearm Sound Library (prepared set) by Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+  "page": "https://opengameart.org/content/the-free-firearm-sound-library",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "mg-far/G_22P_1.wav",
+  "seconds": 2.6,
+  "lib": "The Free Firearm Sound Library (prepared set) by Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+  "page": "https://opengameart.org/content/the-free-firearm-sound-library",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "mg-far/G_22P_2.wav",
+  "seconds": 2.6,
+  "lib": "The Free Firearm Sound Library (prepared set) by Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+  "page": "https://opengameart.org/content/the-free-firearm-sound-library",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "mg-far/P_18P_1.wav",
+  "seconds": 2.39,
+  "lib": "The Free Firearm Sound Library (prepared set) by Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+  "page": "https://opengameart.org/content/the-free-firearm-sound-library",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "mg-far/P_18P_2.wav",
+  "seconds": 2.6,
+  "lib": "The Free Firearm Sound Library (prepared set) by Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+  "page": "https://opengameart.org/content/the-free-firearm-sound-library",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "cannon/cannon_fire_1.wav",
+  "seconds": 3.5,
+  "lib": "Battle at sea (OpenGameArt)",
+  "page": "https://opengameart.org/content/battle-at-sea",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "cannon/cannon_fire_low_1.wav",
+  "seconds": 4.0,
+  "lib": "Battle at sea (OpenGameArt)",
+  "page": "https://opengameart.org/content/battle-at-sea",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "boom/blast_hit_1.wav",
+  "seconds": 4.8,
+  "lib": "Battle at sea (OpenGameArt)",
+  "page": "https://opengameart.org/content/battle-at-sea",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "boom/blast_wall_1.wav",
+  "seconds": 1.65,
+  "lib": "Battle at sea (OpenGameArt)",
+  "page": "https://opengameart.org/content/battle-at-sea",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "boom/blast_hit_low_1.wav",
+  "seconds": 5.0,
+  "lib": "Battle at sea (OpenGameArt)",
+  "page": "https://opengameart.org/content/battle-at-sea",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "boom-far/far_1.wav",
+  "seconds": 2.93,
+  "lib": "Explosion somewhere far (OpenGameArt)",
+  "page": "https://opengameart.org/content/explosion-somewhere-far",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "boom-far/far_bang_1.wav",
+  "seconds": 2.5,
+  "lib": "BigSoundBank #1023 «Explosion far Away #1»",
+  "page": "https://bigsoundbank.com/explosion-far-away-s1023.html",
+  "license": "CC0 1.0 (public domain)"
+ },
+ {
+  "file": "splash/1519_1.wav",
+  "seconds": 3.0,
+  "lib": "BigSoundBank #1519 «Splash, Big #1»",
+  "page": "https://bigsoundbank.com/splash-big-1-s1519.html",
+  "license": "CC0 1.0 (public domain)"
+ },
+ {
+  "file": "splash/1521_1.wav",
+  "seconds": 3.0,
+  "lib": "BigSoundBank #1521 «Splash, Big #3»",
+  "page": "https://bigsoundbank.com/splash-big-3-s1521.html",
+  "license": "CC0 1.0 (public domain)"
+ },
+ {
+  "file": "hit/1771_1.wav",
+  "seconds": 0.99,
+  "lib": "BigSoundBank #1771 «Falling sheet steel bar #1»",
+  "page": "https://bigsoundbank.com/falling-sheet-steel-bar-1-s1771.html",
+  "license": "CC0 1.0 (public domain)"
+ },
+ {
+  "file": "hit/1776_1.wav",
+  "seconds": 1.0,
+  "lib": "BigSoundBank #1776 «Fall 2 sheet steel bars #1»",
+  "page": "https://bigsoundbank.com/fall-2-sheet-steel-bars-1-s1776.html",
+  "license": "CC0 1.0 (public domain)"
+ },
+ {
+  "file": "shell-case/1367_1.wav",
+  "seconds": 0.94,
+  "lib": "BigSoundBank #1367 «Cartridge case 7.62mm on concrete #1»",
+  "page": "https://bigsoundbank.com/bullet-case-7-62mm-on-concrete-1-s1367.html",
+  "license": "CC0 1.0 (public domain)"
+ },
+ {
+  "file": "reload/1988_1.wav",
+  "seconds": 0.45,
+  "lib": "BigSoundBank #1988 «Gun, loading #1»",
+  "page": "https://bigsoundbank.com/gun-loading-1-s1988.html",
+  "license": "CC0 1.0 (public domain)"
+ },
+ {
+  "file": "steps/run_grass_1.wav",
+  "seconds": 1.5,
+  "lib": "BigSoundBank #1843 «Running in the Tall Grass»",
+  "page": "https://bigsoundbank.com/running-in-the-tall-grass-s1843.html",
+  "license": "CC0 1.0 (public domain)"
+ },
+ {
+  "file": "steps/run_grass_2.wav",
+  "seconds": 1.5,
+  "lib": "BigSoundBank #1843 «Running in the Tall Grass»",
+  "page": "https://bigsoundbank.com/running-in-the-tall-grass-s1843.html",
+  "license": "CC0 1.0 (public domain)"
+ },
+ {
+  "file": "steps/run_grass_3.wav",
+  "seconds": 1.5,
+  "lib": "BigSoundBank #1843 «Running in the Tall Grass»",
+  "page": "https://bigsoundbank.com/running-in-the-tall-grass-s1843.html",
+  "license": "CC0 1.0 (public domain)"
+ },
+ {
+  "file": "steps/run_grass_4.wav",
+  "seconds": 1.5,
+  "lib": "BigSoundBank #1843 «Running in the Tall Grass»",
+  "page": "https://bigsoundbank.com/running-in-the-tall-grass-s1843.html",
+  "license": "CC0 1.0 (public domain)"
+ },
+ {
+  "file": "steps/run_grass_5.wav",
+  "seconds": 1.5,
+  "lib": "BigSoundBank #1843 «Running in the Tall Grass»",
+  "page": "https://bigsoundbank.com/running-in-the-tall-grass-s1843.html",
+  "license": "CC0 1.0 (public domain)"
+ },
+ {
+  "file": "steps/run_grass_6.wav",
+  "seconds": 1.5,
+  "lib": "BigSoundBank #1843 «Running in the Tall Grass»",
+  "page": "https://bigsoundbank.com/running-in-the-tall-grass-s1843.html",
+  "license": "CC0 1.0 (public domain)"
+ },
+ {
+  "file": "steps/run_hard_1.wav",
+  "seconds": 1.5,
+  "lib": "BigSoundBank #0514 «Footsteps, Shoe on Concrete»",
+  "page": "https://bigsoundbank.com/footsteps-shoe-on-concrete-s0514.html",
+  "license": "CC0 1.0 (public domain)"
+ },
+ {
+  "file": "steps/run_hard_2.wav",
+  "seconds": 1.5,
+  "lib": "BigSoundBank #0514 «Footsteps, Shoe on Concrete»",
+  "page": "https://bigsoundbank.com/footsteps-shoe-on-concrete-s0514.html",
+  "license": "CC0 1.0 (public domain)"
+ },
+ {
+  "file": "steps/run_hard_3.wav",
+  "seconds": 1.5,
+  "lib": "BigSoundBank #0514 «Footsteps, Shoe on Concrete»",
+  "page": "https://bigsoundbank.com/footsteps-shoe-on-concrete-s0514.html",
+  "license": "CC0 1.0 (public domain)"
+ },
+ {
+  "file": "steps/run_hard_4.wav",
+  "seconds": 1.5,
+  "lib": "BigSoundBank #0514 «Footsteps, Shoe on Concrete»",
+  "page": "https://bigsoundbank.com/footsteps-shoe-on-concrete-s0514.html",
+  "license": "CC0 1.0 (public domain)"
+ },
+ {
+  "file": "steps/walk_gravel_1.wav",
+  "seconds": 1.5,
+  "lib": "BigSoundBank #3216 «Footsteps on Gravels #4»",
+  "page": "https://bigsoundbank.com/footsteps-on-gravels-4-s3216.html",
+  "license": "CC0 1.0 (public domain)"
+ },
+ {
+  "file": "steps/walk_gravel_2.wav",
+  "seconds": 1.5,
+  "lib": "BigSoundBank #3216 «Footsteps on Gravels #4»",
+  "page": "https://bigsoundbank.com/footsteps-on-gravels-4-s3216.html",
+  "license": "CC0 1.0 (public domain)"
+ },
+ {
+  "file": "steps/walk_gravel_3.wav",
+  "seconds": 1.5,
+  "lib": "BigSoundBank #3216 «Footsteps on Gravels #4»",
+  "page": "https://bigsoundbank.com/footsteps-on-gravels-4-s3216.html",
+  "license": "CC0 1.0 (public domain)"
+ },
+ {
+  "file": "steps/walk_gravel_4.wav",
+  "seconds": 1.5,
+  "lib": "BigSoundBank #3216 «Footsteps on Gravels #4»",
+  "page": "https://bigsoundbank.com/footsteps-on-gravels-4-s3216.html",
+  "license": "CC0 1.0 (public domain)"
+ },
+ {
+  "file": "steps-mud/mud_1.wav",
+  "seconds": 1.5,
+  "lib": "BigSoundBank #0495 «Steps in the Mud»",
+  "page": "https://bigsoundbank.com/steps-in-the-mud-s0495.html",
+  "license": "CC0 1.0 (public domain)"
+ },
+ {
+  "file": "steps-mud/mud_2.wav",
+  "seconds": 1.5,
+  "lib": "BigSoundBank #0495 «Steps in the Mud»",
+  "page": "https://bigsoundbank.com/steps-in-the-mud-s0495.html",
+  "license": "CC0 1.0 (public domain)"
+ },
+ {
+  "file": "steps-mud/mud_3.wav",
+  "seconds": 1.5,
+  "lib": "BigSoundBank #0495 «Steps in the Mud»",
+  "page": "https://bigsoundbank.com/steps-in-the-mud-s0495.html",
+  "license": "CC0 1.0 (public domain)"
+ },
+ {
+  "file": "steps-mud/mud_4.wav",
+  "seconds": 1.5,
+  "lib": "BigSoundBank #0495 «Steps in the Mud»",
+  "page": "https://bigsoundbank.com/steps-in-the-mud-s0495.html",
+  "license": "CC0 1.0 (public domain)"
+ },
+ {
+  "file": "steps-mud/mud_5.wav",
+  "seconds": 1.5,
+  "lib": "BigSoundBank #0495 «Steps in the Mud»",
+  "page": "https://bigsoundbank.com/steps-in-the-mud-s0495.html",
+  "license": "CC0 1.0 (public domain)"
+ },
+ {
+  "file": "engine/heavy_diesel_low.wav",
+  "seconds": 16.0,
+  "lib": "BigSoundBank #1443 «Truck Engine #2»",
+  "page": "https://bigsoundbank.com/truck-engine-2-s1443.html",
+  "license": "CC0 1.0 (public domain)"
+ },
+ {
+  "file": "truck/truck_diesel.wav",
+  "seconds": 16.0,
+  "lib": "BigSoundBank #1145 «Truck engine»",
+  "page": "https://bigsoundbank.com/truck-engine-s1145.html",
+  "license": "CC0 1.0 (public domain)"
+ },
+ {
+  "file": "truck/truck_diesel_2.wav",
+  "seconds": 14.0,
+  "lib": "BigSoundBank #1443 «Truck Engine #2»",
+  "page": "https://bigsoundbank.com/truck-engine-2-s1443.html",
+  "license": "CC0 1.0 (public domain)"
+ },
+ {
+  "file": "plane/prop_plane_away.wav",
+  "seconds": 10.0,
+  "lib": "BigSoundBank #0501 «Small airplane moving away»",
+  "page": "https://bigsoundbank.com/small-airplane-moving-away-s0501.html",
+  "license": "CC0 1.0 (public domain)"
+ },
+ {
+  "file": "plane/prop_plane_pass.wav",
+  "seconds": 9.0,
+  "lib": "BigSoundBank #2478 «Passage of Small Propeller Plane»",
+  "page": "https://bigsoundbank.com/passage-of-small-propeller-plane-s2478.html",
+  "license": "CC0 1.0 (public domain)"
+ },
+ {
+  "file": "boat/ship_deck.wav",
+  "seconds": 16.0,
+  "lib": "BigSoundBank #0697 «Boat - Back deck»",
+  "page": "https://bigsoundbank.com/boat-back-deck-s0697.html",
+  "license": "CC0 1.0 (public domain)"
+ },
+ {
+  "file": "oars/rowing_fast.wav",
+  "seconds": 14.0,
+  "lib": "BigSoundBank #1513 «Rowing Quickly»",
+  "page": "https://bigsoundbank.com/rowing-quickly-s1513.html",
+  "license": "CC0 1.0 (public domain)"
+ },
+ {
+  "file": "oars/rowing_slow.wav",
+  "seconds": 14.0,
+  "lib": "BigSoundBank #1514 «Rowing slowly»",
+  "page": "https://bigsoundbank.com/rowing-slowly-s1514.html",
+  "license": "CC0 1.0 (public domain)"
+ },
+ {
+  "file": "thunder/thunder.wav",
+  "seconds": 5.5,
+  "lib": "BigSoundBank #1296 «Thunder and Rain on Car Windshield»",
+  "page": "https://bigsoundbank.com/storm-and-rain-on-car-windshield-s1296.html",
+  "license": "CC0 1.0 (public domain)"
+ },
+ {
+  "file": "warbed/wind_trees.wav",
+  "seconds": 24.0,
+  "lib": "BigSoundBank #1450 «Strong wind and trees #1»",
+  "page": "https://bigsoundbank.com/strong-wind-and-trees-1-s1450.html",
+  "license": "CC0 1.0 (public domain)"
+ },
+ {
+  "file": "warbed/wind_grass.wav",
+  "seconds": 24.0,
+  "lib": "BigSoundBank #0908 «Wind in Tall Grass»",
+  "page": "https://bigsoundbank.com/wind-in-tall-grass-s0908.html",
+  "license": "CC0 1.0 (public domain)"
+ },
+ {
+  "file": "warbed-rain/rain_concrete.wav",
+  "seconds": 24.0,
+  "lib": "BigSoundBank #1289 «Rain on concrete»",
+  "page": "https://bigsoundbank.com/rain-on-concrete-s1289.html",
+  "license": "CC0 1.0 (public domain)"
+ },
+ {
+  "file": "warbed-rain/rain_puddle.wav",
+  "seconds": 24.0,
+  "lib": "BigSoundBank #1290 «Rain on Puddle»",
+  "page": "https://bigsoundbank.com/rain-on-puddle-s1290.html",
+  "license": "CC0 1.0 (public domain)"
+ },
+ {
+  "file": "warbed-forest/forest_day.wav",
+  "seconds": 24.0,
+  "lib": "BigSoundBank #0100 «Forest»",
+  "page": "https://bigsoundbank.com/forest-s0100.html",
+  "license": "CC0 1.0 (public domain)"
+ },
+ {
+  "file": "warbed-forest/forest_wind.wav",
+  "seconds": 24.0,
+  "lib": "BigSoundBank #2749 «Forest #4»",
+  "page": "https://bigsoundbank.com/forest-4-s2749.html",
+  "license": "CC0 1.0 (public domain)"
+ },
+ {
+  "file": "warbed-night/meadow_night.wav",
+  "seconds": 24.0,
+  "lib": "BigSoundBank #1880 «Campaign at Night #4»",
+  "page": "https://bigsoundbank.com/campaign-at-night-4-s1880.html",
+  "license": "CC0 1.0 (public domain)"
+ },
+ {
+  "file": "warbed-night/night_insects.wav",
+  "seconds": 24.0,
+  "lib": "BigSoundBank #1470 «Nocturnal Insects #4»",
+  "page": "https://bigsoundbank.com/nocturnal-insects-4-s1470.html",
+  "license": "CC0 1.0 (public domain)"
+ },
+ {
+  "file": "warbed-water/sea_waves.wav",
+  "seconds": 24.0,
+  "lib": "BigSoundBank #0266 «Sea: Waves»",
+  "page": "https://bigsoundbank.com/sea-waves-s0266.html",
+  "license": "CC0 1.0 (public domain)"
+ },
+ {
+  "file": "warbed-water/stream.wav",
+  "seconds": 24.0,
+  "lib": "BigSoundBank #1354 «Small Stream #4»",
+  "page": "https://bigsoundbank.com/small-stream-4-s1354.html",
+  "license": "CC0 1.0 (public domain)"
+ },
+ {
+  "file": "fire/big_fire.wav",
+  "seconds": 16.0,
+  "lib": "BigSoundBank #0987 «Big Branching Fire #1»",
+  "page": "https://bigsoundbank.com/big-branching-fire-1-s0987.html",
+  "license": "CC0 1.0 (public domain)"
+ }
+]

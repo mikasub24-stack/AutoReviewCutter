@@ -22,62 +22,14 @@ function createVoice(rate) {
     boom: () => { const st = { low: 0, band: 0 }; return { dur: 1.5, gain: 1.5, pan: 0, fn: t => sin(TAU * (46 + 120 * exp(-t * 7) * 1) * t) * exp(-t * 3) * .9 + bandNoise(.05 + .1 * exp(-t * 6), 80, 900, .9, st) * exp(-t * 7) * 1.8 }; },
     splash: () => { const st = { low: 0, band: 0 }; return { dur: .6, gain: .14, pan: 0, fn: t => bandNoise(.6, 1800, 6500, .5, st) * exp(-t * 9) * 3 + (t > .1 ? sin(TAU * 640 * (exp((t - .1) * 15) - 1) / 15) * exp(-(t - .1) * 26) * .45 : 0) }; },
     bam: () => { const st = { low: 0, band: 0 }; return { dur: .4, gain: .6, pan: 0, fn: t => sin(TAU * (180 + 520 * exp(-t * 22)) * t) * exp(-t * 11) + bandNoise(.4, 400, 3000, .6, st) * exp(-t * 28) * 1.5 }; },
-    // Hiệu ứng theo cảnh của tab «So sánh song song»: gõ cửa, chuông báo điện thoại, chuông ngân (vui), bước chân, gõ phím.
+    // Hiệu ứng theo cảnh của tab «So sánh song song»: gõ cửa, chuông báo điện thoại, chuông ngân (vui), gõ phím.
+    // (Tiếng súng, nổ, xe, bước chân, nền chiến trường của truyện chiến tranh / phim đã bỏ khỏi đây: chỉ dùng bản thu thật, xem war-sfx-samples.cjs.)
     knock: () => ({ dur: .5, gain: .7, pan: 0, fn: t => { const hit = (x, f) => x < 0 ? 0 : (sin(TAU * f * x) * .8 + sin(TAU * f * 2.1 * x) * .25) * exp(-x * 38) * Math.min(1, x / .002); return hit(t, 170) + hit(t - .17, 160) + .6 * hit(t - .36, 150); } }),
     notify: () => ({ dur: .8, gain: .5, pan: 0, fn: t => { const tone = (x, f) => x < 0 ? 0 : sin(TAU * f * x) * exp(-x * 7) * Math.min(1, x / .004); return tone(t, 880) + .85 * tone(t - .13, 1318.5) + .15 * tone(t, 1760); } }),
     chime: () => ({ dur: 1.6, gain: .55, pan: 0, fn: t => { let v = 0; [[523.25, 0], [659.25, .11], [783.99, .22], [1046.5, .33]].forEach(([f, at]) => { const x = t - at; if (x < 0) return; v += (sin(TAU * f * x) + .3 * sin(TAU * 2 * f * x)) * exp(-x * 3.2) * Math.min(1, x / .004); }); return v * .45; } }),
-    steps: () => { const st = { low: 0, band: 0 }; return { dur: 1.5, gain: .6, pan: 0, fn: t => { let v = 0; for (let i = 0; i < 4; i++) { const x = t - i * .36; if (x >= 0) v += (bandNoise(.06, 90, 420, .6, st) * 2.2 + sin(TAU * 78 * x) * .6) * exp(-x * 26) * Math.min(1, x / .003) * (i % 2 ? .8 : 1); } return v; } }; },
     typing: () => ({ dur: 1.3, gain: .45, pan: 0, fn: t => { let v = 0; [0, .13, .21, .38, .47, .55, .74, .83, .98, 1.07].forEach((at, i) => { const x = t - at; if (x >= 0) v += sin(TAU * (1900 + (i % 3) * 260) * x) * exp(-x * 380); }); return v; } }),
     cup: () => ({dur:.24,gain:.30,pan:0,fn:t=>(sin(TAU*753*t)*exp(-30*t)+.48*sin(TAU*1592*t)*exp(-27*t))*Math.min(1,t/.005)}),
     setdown: () => { const st={low:0,band:0}; return {dur:.25,gain:.25,pan:0,fn:t=>(sin(TAU*97*t)*.55+bandNoise(.1,100,650,.65,st))*exp(-t*34)*Math.min(1,t/.004)}; },
-    room: cue => {
-      const st={low:0,band:0}, loc=cue.place, dur=Math.min(42,Math.max(1,Number(cue.seconds)||1));
-      const outside=['porch','park','street','lakeside','garden','market'].includes(loc);
-      const busy=['market','street','train'].includes(loc);
-      return {dur,gain:outside?.068:.053,pan:0,fn:(t,u)=>{
-        const amp=Math.min(1,t/.35,(dur-t)/.42), drift=.84+.16*sin(TAU*.29*t);
-        return amp * ((1.2*bandNoise(.3,busy?145:70,outside?680:280,.66,st))*drift + (busy?.096*sin(TAU*(loc==='train'?45:57)*t):0));
-      }};
-    },
-    // Truyện chiến tranh: tiếng súng trường gần, tiếng súng xa, đạn pháo (hú rồi nổ), nền gió / côn trùng / mưa. Tự tổng hợp, không dùng mẫu thu âm.
-    rifle: () => { const s1 = { low: 0, band: 0 }, s2 = { low: 0, band: 0 }; return { dur: 1.7, gain: .62, pan: 0, fn: t =>
-      bandNoise(.7, 1400, 7600, .5, s1) * exp(-t * 95) * 2.3 + sin(TAU * (55 + 110 * exp(-t * 20)) * t) * exp(-t * 24) * 1.1 + bandNoise(.2, 180, 1500, .7, s2) * exp(-t * 4.2) * .32 * Math.min(1, t / .03) }; },
-    farGun: () => { const s1 = { low: 0, band: 0 }, s2 = { low: 0, band: 0 }; return { dur: 2.6, gain: .30, pan: 0, fn: t =>
-      bandNoise(.5, 260, 1700, .6, s1) * exp(-t * 30) * 2.2 * Math.min(1, t / .006) + sin(TAU * (48 + 60 * exp(-t * 12)) * t) * exp(-t * 11) * .8 + bandNoise(.1, 90, 700, .8, s2) * exp(-t * 2.2) * .28 * Math.min(1, t / .06) }; },
-    shell: () => { const s1 = { low: 0, band: 0 }, s2 = { low: 0, band: 0 }; return { dur: 3.6, gain: .95, pan: 0, fn: t => {
-      const w = t < .85 ? sin(TAU * (2400 * t - 1900 * t * t / (2 * .85))) * Math.pow(t / .85, 2.2) * .26 + bandNoise(.6, 1500, 4200, .4, s1) * Math.pow(t / .85, 3) * .45 : 0;
-      const x = t - .85, b = x >= 0 ? (sin(TAU * (44 + 130 * exp(-x * 7)) * x) * exp(-x * 2.4) * 1.0 + bandNoise(.1, 70, 1000, .9, s2) * exp(-x * 3.2) * .9) * Math.min(1, x / .004) : 0;
-      return w + b; } }; },
-    warbed: cue => {
-      const st = { low: 0, band: 0 }, s3 = { low: 0, band: 0 }, s4 = { low: 0, band: 0 }, dur = Math.min(42, Math.max(1, Number(cue.seconds) || 1)), ph = Number(cue.phase) || 0;
-      const night = cue.tod === 'night', jungle = cue.place === 'jungle', rain = !!cue.rain;
-      return { dur, gain: .075, pan: 0, fn: t => {
-        const amp = Math.min(1, t / .5, (dur - t) / .6), gust = .55 + .45 * sin(TAU * .11 * t + ph) * sin(TAU * .037 * t + ph * 2);
-        let v = 1.25 * bandNoise(.25, 55, 430, .7, st) * gust;
-        if (night) v += .05 * sin(TAU * 4300 * t) * (sin(TAU * 31 * t) > 0 ? 1 : 0) * (sin(TAU * .37 * t + ph) > .15 ? 1 : 0);
-        if (jungle) v += .035 * sin(TAU * (5200 + 300 * sin(TAU * .5 * t)) * t) * (.5 + .5 * sin(TAU * 8.7 * t));
-        if (rain) v += bandNoise(.6, 1700, 7200, .3, s3) * (cue.storm ? .7 : .42);
-        if (cue.water) v += 1.1 * bandNoise(.3, 120, 900, .55, s4) * (.35 + .65 * Math.pow(.5 + .5 * sin(TAU * .13 * t + ph), 3));   // sóng vỗ / nước chảy: ồ ồ theo nhịp sóng
-        return amp * v; } };
-    },
-    // Tiếng máy móc và chiến trường thêm cho Live3D (mỗi đoạn ~1,25 s, Live3D gửi mỗi giây một đoạn cho mỗi xe đang hiện: ghép lại thành tiếng chạy liền).
-    engine: cue => { const st = { low: 0, band: 0 }, s2 = { low: 0, band: 0 }, dur = Number(cue.seconds) || 1.25; return { dur, gain: .55, pan: 0, fn: t => {   // xe tăng: máy diesel trầm + xích sắt lách cách
-      const amp = Math.min(1, t / .15, (dur - t) / .15), f0 = 31 + 3 * sin(TAU * .7 * t);
-      const motor = (sin(TAU * f0 * t) + .55 * sin(TAU * f0 * 2 * t + 1) + .3 * sin(TAU * f0 * 3.02 * t)) * (.7 + .3 * (sin(TAU * f0 / 4 * t) > 0 ? 1 : 0));
-      const clank = (t * 7.3) % 1 < .07 ? bandNoise(.6, 1800, 5200, .35, s2) * 1.5 : 0;
-      return amp * (motor * .55 + bandNoise(.2, 60, 400, .6, st) * .9 + clank * .5); } }; },
-    truck: cue => { const st = { low: 0, band: 0 }, dur = Number(cue.seconds) || 1.25; return { dur, gain: .3, pan: 0, fn: t => { const amp = Math.min(1, t / .15, (dur - t) / .15), f0 = 46 + 4 * sin(TAU * .5 * t); return amp * ((sin(TAU * f0 * t) + .4 * sin(TAU * f0 * 2 * t)) * .5 + bandNoise(.25, 90, 700, .6, st) * .8); } }; },
-    plane: cue => { const st = { low: 0, band: 0 }, dur = Number(cue.seconds) || 1.25; return { dur, gain: .4, pan: 0, fn: t => {   // máy bay cánh quạt: tiếng ù của động cơ piston + gió
-      const amp = Math.min(1, t / .2, (dur - t) / .2), f0 = 88 + 6 * sin(TAU * .3 * t);
-      return amp * ((sin(TAU * f0 * t) + .6 * sin(TAU * f0 * 2 * t) + .35 * sin(TAU * f0 * 3 * t)) * (.75 + .25 * sin(TAU * 21 * t)) * .45 + bandNoise(.35, 200, 2400, .5, st) * .7); } }; },
-    boat: cue => { const st = { low: 0, band: 0 }, s2 = { low: 0, band: 0 }, dur = Number(cue.seconds) || 1.25; return { dur, gain: .3, pan: 0, fn: t => {   // xuồng máy: máy nổ phành phạch + nước rẽ
-      const amp = Math.min(1, t / .15, (dur - t) / .15), f0 = 38; return amp * ((sin(TAU * f0 * t) + .5 * sin(TAU * f0 * 2 * t)) * ((t * 9) % 1 < .45 ? 1 : .4) * .5 + bandNoise(.5, 600, 3200, .4, s2) * .6 + bandNoise(.2, 80, 500, .6, st) * .4); } }; },
-    oars: cue => { const st = { low: 0, band: 0 }, dur = Number(cue.seconds) || 1.25; return { dur, gain: .3, pan: 0, fn: t => { const ph = (t * .9) % 1; return Math.min(1, t / .1, (dur - t) / .1) * bandNoise(.55, 500, 3500, .45, st) * (ph < .25 ? Math.sin(Math.PI * ph / .25) * 1.6 : .15); } }; },   // chèo thuyền: tiếng nước khua theo nhịp chèo
-    mg: () => { const s1 = { low: 0, band: 0 }; return { dur: .55, gain: .5, pan: 0, fn: t => { let v = 0; for (let i = 0; i < 6; i++) { const x = t - i * .075; if (x >= 0) v += bandNoise(.7, 1200, 6800, .5, s1) * exp(-x * 120) * 2 + sin(TAU * (60 + 90 * exp(-x * 25)) * x) * exp(-x * 30) * .7; } return v; } }; },   // súng máy: loạt 6 phát
-    cannon: () => { const s1 = { low: 0, band: 0 }, s2 = { low: 0, band: 0 }; return { dur: 2.4, gain: 1.2, pan: 0, fn: t => bandNoise(.6, 900, 5000, .5, s1) * exp(-t * 60) * 2.5 + sin(TAU * (38 + 140 * exp(-t * 9)) * t) * exp(-t * 3.2) * 1.1 + bandNoise(.08, 60, 600, .85, s2) * exp(-t * 2.6) * .7 * Math.min(1, t / .02) }; },   // pháo xe tăng: nổ đanh + vang dài
-    thud: () => { const st = { low: 0, band: 0 }; return { dur: .3, gain: .45, pan: 0, fn: t => (sin(TAU * 70 * t) * .8 + bandNoise(.1, 80, 600, .7, st)) * exp(-t * 22) * Math.min(1, t / .003) }; },
-    hit: () => { const st = { low: 0, band: 0 }; return { dur: .2, gain: .35, pan: 0, fn: t => bandNoise(.5, 700, 4000, .5, st) * exp(-t * 45) * 1.6 }; },
-    thunder: () => { const s1 = { low: 0, band: 0 }, s2 = { low: 0, band: 0 }; return { dur: 4.5, gain: .9, pan: 0, fn: t => bandNoise(.5, 800, 5000, .5, s1) * exp(-t * 18) * 1.4 * Math.min(1, t / .01) + bandNoise(.05, 30, 260, .9, s2) * exp(-t * .9) * (.6 + .4 * sin(TAU * 2.3 * t) * sin(TAU * .7 * t)) * 1.6 * Math.min(1, t / .25) }; },   // sấm: tiếng nổ giòn rồi ầm ì kéo dài
     // Editing marks for the split-screen UI. Original synth voices, no recorded effects.
     splitReveal: () => { const st={low:0,band:0}; return {dur:.46,gain:.26,pan:u=>(2*u-1)*.48,fn:(t,u)=>bandNoise(u,240,3900,.63,st)*sin(Math.PI*u)**1.6*2.2}; },
     sceneSwipe: () => { const st={low:0,band:0}; return {dur:.31,gain:.23,pan:0,fn:(t,u)=>bandNoise(u,240,2200,.74,st)*sin(Math.PI*u)**1.6*2.0}; },
