@@ -382,3 +382,17 @@ test('Unreal: lính nền có khung xương và cử động, xe/chim chuyển �
   // máy quay qua vai lùi xa hơn (không nằm trong vai)
   assert.match(rd('life-blender.py'), /pov_cam=\(e-dv\*1\.05\+sd/);
 });
+
+test('mũ không che mặt: bỏ thanh che mũi, không dùng mũ Corinth kín mặt hay mũ trụ', () => {
+  const rd = f => fs.readFileSync(path.join(__dirname, '..', 'src', f), 'utf8');
+  const hum = rd('life-human.py'), gear = rd('life-gear.py');
+  // mũ hiệp sĩ có sẵn: thanh che mũi dồn lên vành mũ
+  assert.match(hum, /def _open_face\(o, eyes\):/);
+  assert.match(hum, /if part == 'helmet_medieval' and eyes_o is not None:\s*\n\s*_open_face\(o, eyes_o\)/);
+  assert.doesNotMatch(hum, /helmet = 'helmet_ancient'/);
+  assert.doesNotMatch(hum, /'ancient': 'helmet_ancient'/);
+  // mũ dựng riêng: không còn thanh dọc giữa mặt, không bộ nào chọn mũ trụ kín mặt
+  const body = s => gear.slice(gear.indexOf(`style == '${s}'`), gear.indexOf('elif style', gear.indexOf(`style == '${s}'`) + 10));
+  for (const s of ['corinthian', 'nasal']) assert.doesNotMatch(body(s), /_obox\(bm, \(0, c\[1\]/, s);
+  assert.doesNotMatch(gear, /\('greathelm', '8A8E92'/);
+});

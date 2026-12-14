@@ -761,7 +761,6 @@ def hat_mesh(style, rng, main, accent, seam=None):
     if style == 'corinthian':       # Hy Lạp: mũ đồng che má, mở phía mặt, mào lông ngựa
         L([(.103, -.006), (.106, .012), (.100, .050), (.082, .088), (.045, .114), (0, .124)], seg=30)
         L([(.104, -.082), (.108, -.046), (.106, -.006)], seg=22, a0=math.radians(62), a1=math.radians(298))
-        _obox(bm, (0, c[1] - .108, z0 + .012), (0, c[1] - .113, z0 - .072), .015, .004, 0, up=(1., 0., 0.))
         _rbox(bm, (0, c[1], z0 + .146), .013, .125, .042, 1, .006)
     elif style == 'galea':          # La Mã: mũ có tấm che gáy, che má, gờ trán
         L([(.100, -.008), (.103, .010), (.097, .048), (.078, .086), (.042, .110), (0, .118)], seg=30)
@@ -771,13 +770,12 @@ def hat_mesh(style, rng, main, accent, seam=None):
             _obox(bm, (sx * .096, c[1] - .010, z0 - .004), (sx * .101, c[1] - .060, z0 - .068), .030, .004, 0, up=(1., 0., 0.))
         if rng.random() < .35:
             _rbox(bm, (0, c[1], z0 + .150), .108, .014, .046, 1, .006)
-    elif style == 'nasal':          # Norman / Bắc Âu: mũ nón có thanh che mũi
+    elif style == 'nasal':          # Norman / Bắc Âu: mũ nón (bỏ thanh che mũi để mặt lộ rõ)
         L([(.103, -.012), (.100, .026), (.082, .072), (.052, .108), (.020, .134), (0, .146)], seg=28)
         L([(.105, -.010), (.108, .004)], seg=28, mat=1)
-        _obox(bm, (0, c[1] - .104, z0 + .036), (0, c[1] - .112, z0 - .060), .013, .004, 0, up=(1., 0., 0.))
     elif style == 'kettle':         # mũ sắt vành rộng
         L([(.205, -.020), (.206, -.012), (.142, .010), (.106, .030), (.098, .066), (.062, .104), (.026, .120), (0, .123)], seg=34, sy=1.10)
-    elif style == 'greathelm':      # mũ trụ (bucket helm) có khe mắt
+    elif style == 'greathelm':      # mũ trụ (bucket helm) có khe mắt: che kín mặt nên không còn bộ nào chọn, giữ lại cho đủ kiểu
         L([(.114, -.100), (.118, -.060), (.117, .030), (.110, .092), (.090, .121), (.050, .134), (0, .137)], seg=26)
         _obox(bm, (-.072, c[1] - .122, z0 + .000), (.072, c[1] - .122, z0 + .000), .011, .004, 1, up=(0., 1., 0.))
         _obox(bm, (0, c[1] - .121, z0 + .010), (0, c[1] - .121, z0 - .070), .011, .004, 1, up=(1., 0., 0.))
@@ -1021,7 +1019,7 @@ _ANC_KIT = {
     'roman': {'heads': [('galea', '9AA0A4', 4), ('galea', 'A88B4A', 3)], 'armor': [('lorica', 5), ('mail', 3), ('surcoat', 1)], 'shield': [('scutum', 6), ('round', 1)], 'arms': [('spear', 6), ('pike', 1), ('crossbow', 1)], 'sword': 1., 'cloak': .3, 'leg': 'bare'},
     'greek': {'heads': [('corinthian', 'B08A44', 5), ('corinthian', 'A07A3A', 2)], 'armor': [('linothorax', 6), ('surcoat', 2)], 'shield': [('hoplon', 7)], 'arms': [('spear', 4), ('pike', 3)], 'sword': .8, 'cloak': .5, 'leg': 'bare'},
     'norse': {'heads': [('nasal', '8C9094', 4), ('hood', '6B5A3E', 1), ('coif', '8A8E92', 2), ('nasal', '70767A', 2)], 'armor': [('mail', 4), ('gambeson', 4), ('surcoat', 1)], 'shield': [('round', 7)], 'arms': [('axe', 3), ('spear', 4)], 'sword': .9, 'cloak': .6, 'leg': 'wrap'},
-    'knight': {'heads': [('nasal', '8C9094', 2), ('kettle', '7C8084', 3), ('greathelm', '8A8E92', 1), ('coif', '8A8E92', 3)], 'armor': [('mail', 4), ('surcoat', 5), ('gambeson', 1)], 'shield': [('kite', 4), ('heater', 3)], 'arms': [('spear', 3), ('halberd', 2), ('crossbow', 2), ('pike', 1)], 'sword': 1., 'cloak': .35, 'leg': 'hose'},
+    'knight': {'heads': [('nasal', '8C9094', 2), ('kettle', '7C8084', 3), ('kettle', '8A8E92', 1), ('coif', '8A8E92', 3)], 'armor': [('mail', 4), ('surcoat', 5), ('gambeson', 1)], 'shield': [('kite', 4), ('heater', 3)], 'arms': [('spear', 3), ('halberd', 2), ('crossbow', 2), ('pike', 1)], 'sword': 1., 'cloak': .35, 'leg': 'hose'},
     'desert': {'heads': [('turban', 'D8D0B8', 4), ('conical', '9AA0A4', 3), ('turban', 'B04A3A', 1)], 'armor': [('mail', 3), ('surcoat', 3), ('lamellar', 2)], 'shield': [('buckler', 4), ('round', 2), ('', 2)], 'arms': [('spear', 4), ('crossbow', 1), ('pike', 1)], 'sword': 1., 'cloak': .3, 'leg': 'wrap'},
     'eastern': {'heads': [('conical', '3A3A3C', 3), ('kettle', '2E2E30', 2), ('conical', '8C5A32', 2)], 'armor': [('lamellar', 6), ('surcoat', 2)], 'shield': [('buckler', 2), ('', 5)], 'arms': [('spear', 3), ('halberd', 2), ('crossbow', 3)], 'sword': 1., 'cloak': .2, 'leg': 'hose'},
 }
@@ -1041,7 +1039,7 @@ def make_kit_ancient(name, idx, role, rng, seed):
     if role == 'officer':
         kit.update(arm='staff' if rng.random() < .0 else 'spear', cloak=True, sword=True, armor=armor if armor != 'gambeson' else 'surcoat')
         if kit['head'] in ('hood', 'turban', 'coif'):
-            kit['head'], kit['head_col'] = {'knight': ('greathelm', '8A8E92'), 'norse': ('nasal', '9AA0A4'), 'desert': ('conical', 'B8A058'), 'eastern': ('conical', 'A03A2A')}.get(style, ('galea', 'A88B4A'))
+            kit['head'], kit['head_col'] = {'knight': ('kettle', '8A8E92'), 'norse': ('nasal', '9AA0A4'), 'desert': ('conical', 'B8A058'), 'eastern': ('conical', 'A03A2A')}.get(style, ('galea', 'A88B4A'))
         kit['shield'] = '' if rng.random() < .5 else kit['shield']
     elif role == 'medic':
         kit.update(arm='staff', shield='', pack='medic', sword=False, head='hood' if style != 'desert' else 'turban', head_col='7A6A4C' if style != 'desert' else 'D8D0B8', armor='tunic')

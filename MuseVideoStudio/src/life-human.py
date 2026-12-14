@@ -698,6 +698,30 @@ def hum_reset():
         gear_reset()
 
 
+def _open_face(o, eyes):
+    """Mũ hiệp sĩ có sẵn có thanh che mũi chạy dọc giữa mặt: dồn các đỉnh của thanh lên sát vành mũ (ngang trên lông mày)
+    để mặt lộ rõ mà không thủng lỗ trên mũ. Tính ở tư thế nghỉ, mặt nhìn về -Y."""
+    if o.get('muse_open'):
+        return 0
+    ev = [eyes.matrix_world @ v.co for v in eyes.data.vertices]
+    if not ev or not o.data.vertices:
+        return 0
+    zn = max(v.z for v in ev) + .02
+    yf = min(v.y for v in ev) + .06
+    mw = o.matrix_world
+    imw = mw.inverted()
+    n = 0
+    for v in o.data.vertices:
+        w = mw @ v.co
+        if w.z < zn and w.y < yf and abs(w.x) < .02:
+            w.z = zn
+            v.co = imw @ w
+            n += 1
+    o.data.update()
+    o['muse_open'] = 1
+    return n
+
+
 class HumanActor:
     def __init__(self, data, seed):
         seed = stable(seed, data['id'], data['role'])
@@ -729,9 +753,10 @@ class HumanActor:
         self.o = base
         self.rig = rig
         era = ERA or 'fiction'
-        helmet = {'ancient': 'helmet_ancient', 'medieval': 'helmet_medieval'}.get(era, 'helmet_ww2')
+        # mũ cổ / trung đại dùng mẫu mũ hiệp sĩ đã bỏ thanh che mũi (_open_face); mũ Corinth có sẵn che kín mặt nên không dùng nữa
+        helmet = 'helmet_medieval' if era in ('ancient', 'medieval') else 'helmet_ww2'
         if era in ('ancient', 'fiction') and self.side == 'b':
-            helmet = 'helmet_ancient'
+            helmet = 'helmet_medieval'
         # trang bị theo nước / thời kỳ / vai (life-gear.py): mũ, thắt lưng, ba lô, súng riêng từng người, màu áo lệch nhẹ, màu da, dáng người
         kit = None
         g_rng = random.Random(seed ^ 0x5EED5)
@@ -792,6 +817,7 @@ class HumanActor:
         hairs = []
         capped = False
         body_obj = None
+        eyes_o = next((o for o in objs if o.get('muse_part') == 'eyes' and o.type == 'MESH'), None)
         for o in list(objs):
             part = o.get('muse_part', '')
             if part == 'body':
@@ -809,6 +835,8 @@ class HumanActor:
                         helmet_tint(o, jitter(kit['head_col'] or '6A6C47', g_rng, .08))
                     except Exception as _e:
                         print('HELMET_TINT_FAIL', _e, flush=True)
+                if part == 'helmet_medieval' and eyes_o is not None:
+                    _open_face(o, eyes_o)
                 o.hide_render = False   # file .blend để mũ ẩn sẵn: mũ được chọn phải hiện ra
                 o.hide_viewport = False
                 capped = True
