@@ -1,7 +1,8 @@
 // Tiếng động cho truyện chiến tranh, ĐỒNG BỘ với hình: lượt bắn của từng người lính, đạn pháo nổ, tiếng súng xa, gió / côn trùng / mưa, bước chân.
 // Hai thứ cần khớp với bộ vẽ Blender được tính ở đây rồi ghi vào dòng thời gian: fireShift của từng người lính (độ lệch chu kỳ bắn) và fxTimes (giờ pháo nổ).
-// Tất cả là âm thanh tự tổng hợp (maphist-sfx.cjs), không dùng mẫu thu âm.
+// Tiếng phát ra là BẢN THU THẬT trong assets/sfx (war-sfx-samples.cjs); bộ tổng hợp maphist-sfx.cjs chỉ còn khi gọi rõ { synth: true }.
 const Sfx = require('./maphist-sfx.cjs');
+const Samples = require('./war-sfx-samples.cjs');
 
 const hash = s => { let h = 2166136261; for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
 const rngOf = seed => { let s = seed >>> 0 || 1; return () => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296; };
@@ -76,6 +77,12 @@ function liveCues(timeline, events) {
   return cues.sort((a, b) => a.t - b.t);
 }
 
-function warSound(timeline, rate = 24000, { events } = {}) { return Sfx.synth(events && events.length ? liveCues(timeline, events) : warCues(timeline), timeline.total, { rate }); }
+// Tiếng động chiến tranh dùng bản thu thật trong assets/sfx (Samples). Tâm đã bỏ tiếng tự tổng hợp, nên khi chưa có bản thu thì trả về null (video không có lớp tiếng động),
+// chỉ khi gọi rõ { synth: true } (bài kiểm tra cũ) mới tổng hợp như trước.
+function warSound(timeline, rate = 24000, { events, dir, synth = false } = {}) {
+  const cues = events && events.length ? liveCues(timeline, events) : warCues(timeline);
+  if (synth) return Sfx.synth(cues, timeline.total, { rate });
+  return Samples.render(cues, timeline.total, { rate, dir, seed: hash(String(timeline.visualSeed || 1)) });
+}
 
-module.exports = { assignWarFx, warCues, liveCues, warSound, fireShiftOf, rainy, FIRE_PERIOD, FIRE_SHOTS, SHELL_LEAD, FIRE_POSES, STEP_POSES };
+module.exports = { Samples, assignWarFx, warCues, liveCues, warSound, fireShiftOf, rainy, FIRE_PERIOD, FIRE_SHOTS, SHELL_LEAD, FIRE_POSES, STEP_POSES };

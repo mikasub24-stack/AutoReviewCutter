@@ -239,8 +239,9 @@ function createLifeService({ getSettings = () => ({}), voice = null, ensureAllow
         await fs.writeFile(sfx, Sfx.synth(filmCues(timeline), timeline.total, {rate:16000}));
       } else if (timeline.era) {
         say('Đang tạo tiếng súng, pháo và tiếng nền…', { phase:'mux' });
-        sfx = path.join(temp,'chien-tranh-tieng-dong.wav');
-        await fs.writeFile(sfx, WarSound.warSound(timeline, undefined, { events: Object.values(liveEv).flat() }));   // có sự kiện Live3D thì tiếng động khớp đúng hình, không thì đoán như Blender
+        const warWav = WarSound.warSound(timeline, undefined, { events: Object.values(liveEv).flat() });   // bản thu thật đặt đúng giờ sự kiện Live3D (không có thì đoán như Blender)
+        if (warWav) { sfx = path.join(temp,'chien-tranh-tieng-dong.wav'); await fs.writeFile(sfx, warWav); }
+        else say('Chưa có bộ tiếng thu thật trong assets/sfx: video không có lớp tiếng động.', { phase:'mux' });
       }
       const audio = audioPlan({ voices: (film ? voices.some(v=>v.file) : full) ? voices : [], music, musicVolume: config.musicVolume, total: timeline.total, introEnd: timeline.introEnd, outroSeconds: film ? 0 : OUTRO, firstInput: 1, sfx });
       if (audio.hasAudio) {
