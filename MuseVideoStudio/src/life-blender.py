@@ -1519,7 +1519,9 @@ def render_all():
                     sky(tuple(c*.72 for c in world_col),haze,1.0 if sc['tod']!='night' else .6)
                     sun(sc['tod'])
         a=None
-        if HUM_OK and ENV_OK and FIN and sc['actors'] and all(row['role'] in WAR_ROLES for row in sc['actors']):
+        # người thật (MakeHuman) cho mọi vai ở cảnh chiến tranh, kể cả dân thường (thư lại, người đưa tin...), và luôn luôn khi xuất sang Unreal:
+        # người khối không có khung xương nên Unreal nhận như tượng đứng yên (video Tâm 14/12: nhân vật như hình nộm)
+        if HUM_OK and sc['actors'] and (T.get('unrealExport') or (ENV_OK and FIN)):
             _before=set(bpy.data.objects.keys())
             try:a=[HumanActor(row,T['visualSeed']) for row in sc['actors']]
             except Exception as _e:
@@ -1597,8 +1599,9 @@ def render_all():
                 if oth is not None:
                     e=actor.eye_w;t_=oth.eye_w;dv=Vector((t_.x-e.x,t_.y-e.y,0))
                     if dv.length>.3:
-                        dv.normalize();sd=Vector((-dv.y,dv.x,0))*(.22 if i%2 else -.22)
-                        pov_cam=(e-dv*.62+sd+Vector((0,0,.07)),t_+Vector((0,0,-.04)));lens=48.;look_at=True
+                        # lùi xa sau vai, lệch ngang hơn, ống kính rộng hơn: bản cũ (.62 m, .22 m, 48 mm) đặt máy quay gần như trong vai, mặt người kia chiếm nửa khung
+                        dv.normalize();sd=Vector((-dv.y,dv.x,0))*(.42 if i%2 else -.42)
+                        pov_cam=(e-dv*1.05+sd+Vector((0,0,.12)),t_+Vector((0,0,-.10)));lens=38.;look_at=True
             motion=sc['cam'].get('mode','hold')
             if motion=='push':dist*=1.04-.08*pr
             if motion=='pull':dist*=.94+.12*pr

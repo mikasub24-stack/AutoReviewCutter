@@ -152,6 +152,35 @@ def import_fbx(path, dest, skeletal, fps):
     return [g for g in got if g]
 
 
+def fix_materials(dest):
+    """Vật liệu có độ trong (tóc, lông mày, lá cây) bộ nhập FBX đặt kiểu trong suốt: Unreal sắp lớp sai, tóc như kính mờ, không nhận ánh sáng hắt.
+    Đổi sang kiểu cắt theo mặt nạ (Masked), hai mặt, nối kênh độ trong vào mặt nạ."""
+    mel = unreal.MaterialEditingLibrary
+    n = 0
+    for p in unreal.EditorAssetLibrary.list_assets(dest, recursive=True):
+        m = unreal.load_asset(p)
+        if not isinstance(m, unreal.Material):
+            continue
+        try:
+            if m.get_editor_property('blend_mode') != unreal.BlendMode.BLEND_TRANSLUCENT:
+                continue
+            node = mel.get_material_property_input_node(m, unreal.MaterialProperty.MP_OPACITY)
+            out = 'A'
+            if hasattr(mel, 'get_material_property_input_node_output_name'):
+                out = mel.get_material_property_input_node_output_name(m, unreal.MaterialProperty.MP_OPACITY) or 'A'
+            m.set_editor_property('blend_mode', unreal.BlendMode.BLEND_MASKED)
+            m.set_editor_property('two_sided', True)
+            setp(m, 'opacity_mask_clip_value', .4)
+            if node is not None:
+                mel.connect_material_property(node, out, unreal.MaterialProperty.MP_OPACITY_MASK)
+            mel.recompile_material(m)
+            unreal.EditorAssetLibrary.save_loaded_asset(m)
+            n += 1
+        except Exception as e:
+            log('bo qua vat lieu', p, e)
+    log('vat lieu trong suot -> masked', n)
+
+
 def first(objs, cls):
     return next((o for o in objs if isinstance(o, cls)), None)
 
@@ -169,14 +198,14 @@ def spawn(cls, loc=(0, 0, 0), rot=None):
     return eas().spawn_actor_from_class(cls, uvec(loc), rot or unreal.Rotator(0, 0, 0))
 
 
-def add_keys(section, frames_vals):
-    """frames_vals: danh sách 9 dãy (vị trí xyz, xoay roll/pitch/yaw, tỉ lệ xyz) hoặc None để bỏ qua kênh."""
+def add_keys(section, frames_vals, start=0):
+    """frames_vals: danh sách 9 dãy (vị trí xyz, xoay roll/pitch/yaw, tỉ lệ xyz) hoặc None để bỏ qua kênh; khoá đầu ở khung start."""
     chans = section.get_all_channels()
     for ch, vals in zip(chans, frames_vals):
         if vals is None:
             continue
         for k, v in enumerate(vals):
-            ch.add_key(unreal.FrameNumber(k), float(v), interpolation=unreal.MovieSceneKeyInterpolation.LINEAR)
+            ch.add_key(unreal.FrameNumber(start + k), float(v), interpolation=unreal.MovieSceneKeyInterpolation.LINEAR)
 
 
 def binding_id(seq, b):
@@ -189,14 +218,14 @@ def binding_id(seq, b):
     raise RuntimeError('Không lấy được mã gắn máy quay')
 
 
-def float_track(binding, prop, path, vals):
+def float_track(binding, prop, path, vals, start=0):
     t = binding.add_track(unreal.MovieSceneFloatTrack)
     t.set_property_name_and_path(prop, path)
     s = t.add_section()
-    s.set_range(0, len(vals))
+    s.set_range(start, start + len(vals))
     ch = s.get_all_channels()[0]
     for k, v in enumerate(vals):
-        ch.add_key(unreal.FrameNumber(k), float(v), interpolation=unreal.MovieSceneKeyInterpolation.LINEAR)
+        ch.add_key(unreal.FrameNumber(start + k), float(v), interpolation=unreal.MovieSceneKeyInterpolation.LINEAR)
 
 
 def add_sky(shot):
@@ -219,7 +248,8 @@ def add_sky(shot):
     fog = spawn(unreal.ExponentialHeightFog)
     fc = fog.get_component_by_class(unreal.ExponentialHeightFogComponent)
     haze = float(sky.get('haze') or 0.)
-    setp(fc, 'fog_density', max(.01, min(.12, haze * 6. + (.04 if rainy else .015))))
+    # sương nhẹ hơn hẳn bản cũ (0,01–0,12): video Tâm 14/12 cả cảnh xám bạc như phủ sương dày
+    setp(fc, 'fog_density', max(.004, min(.04, haze * 2. + (.03 if rainy else .008))))
     for name in ('enable_volumetric_fog', 'volumetric_fog'):   # UE 5.9 đổi tên (log máy Tâm: không có 'volumetric_fog')
         try:
             fc.set_editor_property(name, True)
@@ -230,6 +260,19 @@ def add_sky(shot):
     setp(fc, 'fog_inscattering_luminance', unreal.LinearColor(sk[0] * .5, sk[1] * .5, sk[2] * .5, 1.))
     ppv = spawn(unreal.PostProcessVolume)
     setp(ppv, 'unbound', True)
+    look(ppv)
+
+
+def look(ppv):
+    """Hậu kỳ: tắt nhoè chuyển động (máy quay nhảy giữa các góc làm nhoè cả khung), tắt viền tối, không hạt phim;
+    sáng tự động bắt nhanh để không tối dần rồi sáng dần sau mỗi lần cắt; màu đậm và tương phản hơn một chút (video cũ xám bạc)."""
+    ps = ppv.get_editor_property('settings')
+    for k, v in (('motion_blur_amount', 0.), ('vignette_intensity', 0.), ('film_grain_intensity', 0.),
+                 ('auto_exposure_speed_up', 20.), ('auto_exposure_speed_down', 20.), ('auto_exposure_bias', .3),
+                 ('color_saturation', unreal.Vector4(1.12, 1.12, 1.12, 1.)), ('color_contrast', unreal.Vector4(1.08, 1.08, 1.08, 1.))):
+        setp(ps, 'override_' + k, True)
+        setp(ps, k, v)
+    ppv.set_editor_property('settings', ps)
 
 
 def add_camera(shot, W, H):
@@ -251,37 +294,179 @@ def add_camera(shot, W, H):
     return cam, cc, use_dof
 
 
+def shot_cuts(cams, gap=3):
+    """Khung bắt đầu mỗi góc máy: máy quay nhảy xa (> 0,6 m), quay gắt (> 20 độ) hoặc đổi tiêu cự hẳn giữa hai khung liền nhau."""
+    out, prev = [0], None
+    for k, f in enumerate(cams):
+        L, q, lens = f['cam']['loc'], f['cam']['quat'], float(f['lens'])
+        if prev is not None:
+            dl = math.sqrt(sum((a - b) ** 2 for a, b in zip(L, prev[0])))
+            dq = min(1., abs(sum(a * b for a, b in zip(q, prev[1]))))
+            if (dl > .6 or 2 * math.acos(dq) > .35 or abs(lens - prev[2]) > 6.) and k - out[-1] >= gap:
+                out.append(k)
+        prev = (L, q, lens)
+    return out
+
+
 def camera_sequence(dest, shot, cam, cc, use_dof, n, fps):
-    """Level Sequence của cảnh: máy quay (vị trí, hướng, tiêu cự, lấy nét) từng khung và đường cắt máy quay."""
+    """Level Sequence của cảnh: mỗi góc máy một máy quay riêng (vị trí, hướng, tiêu cự, lấy nét từng khung) và một đoạn cắt máy quay.
+    Một máy quay nhảy chỗ giữa các góc làm Unreal trộn khung trước vào khung sau (bóng mờ, nhoè); đổi máy quay thì Unreal biết là cắt cảnh."""
     seq = TOOLS.create_asset('Seq', dest, unreal.LevelSequence, unreal.LevelSequenceFactoryNew())
     # Giữ độ phân giải nhịp mặc định của Unreal (24000/giây): nếu đặt bằng đúng fps, Movie Render Queue tính ra cảnh dài 0 khung
     # và kết thúc ngay mà không vẽ gì (lỗi gặp trên Unreal 5.9). Mọi khoá và khoảng dưới đây đều tính theo khung hiển thị (fps).
     seq.set_display_rate(unreal.FrameRate(fps, 1))
     seq.set_playback_start(0)
     seq.set_playback_end(n)
-    cb = seq.add_possessable(cam)
-    locs, rots = [], []
+    cams = shot['cam'][:n]
+    starts = shot_cuts(cams) if shot.get('W') else [0]
+    cut = seq.add_track(unreal.MovieSceneCameraCutTrack)
+    for j, s0 in enumerate(starts):
+        s1 = starts[j + 1] if j + 1 < len(starts) else n
+        if j:
+            cam, cc, _ = add_camera(shot, int(shot['W']), int(shot['H']))
+        cam.set_actor_label('MuseCam_%02d' % j)
+        cb = seq.add_possessable(cam)
+        locs, rots = [], []
+        pr = [None, None, None]
+        for f in cams[s0:s1]:
+            L, R = ue_cam(f['cam'])
+            locs.append(L)
+            v = [unwrap(pr[0], R.roll), unwrap(pr[1], R.pitch), unwrap(pr[2], R.yaw)]
+            pr = v
+            rots.append(v)
+        ts = cb.add_track(unreal.MovieScene3DTransformTrack).add_section()
+        ts.set_range(s0, s1)
+        add_keys(ts, [[l[0] for l in locs], [l[1] for l in locs], [l[2] for l in locs], [r[0] for r in rots], [r[1] for r in rots], [r[2] for r in rots], None, None, None], s0)
+        ccb = seq.add_possessable(cc)
+        float_track(ccb, 'CurrentFocalLength', 'CurrentFocalLength', [f['lens'] for f in cams[s0:s1]], s0)
+        if use_dof:
+            float_track(ccb, 'ManualFocusDistance', 'FocusSettings.ManualFocusDistance', [max(10., f['focus'] * 100.) for f in cams[s0:s1]], s0)
+            float_track(ccb, 'CurrentAperture', 'CurrentAperture', [max(1.2, f['fstop']) for f in cams[s0:s1]], s0)
+        cs = cut.add_section()
+        cs.set_range(s0, s1)
+        cs.set_camera_binding_id(binding_id(seq, cb))
+    log('pham vi', seq.get_playback_start(), seq.get_playback_end(), 'khung, goc may', len(starts), starts)
+    return seq
+
+
+def key_transform(ab, shot, aid, n):
+    """Vị trí, hướng, tỉ lệ của một người theo shot.json, khoá từng khung."""
+    L, R, S = [], [], []
     pr = [None, None, None]
     for f in shot['cam']:
-        L, R = ue_cam(f['cam'])
-        locs.append(L)
-        v = [unwrap(pr[0], R.roll), unwrap(pr[1], R.pitch), unwrap(pr[2], R.yaw)]
+        loc, rot, sc3 = ue_obj(f['act'].get(aid))
+        L.append(loc)
+        v = [unwrap(pr[0], rot.roll), unwrap(pr[1], rot.pitch), unwrap(pr[2], rot.yaw)]
         pr = v
-        rots.append(v)
-    ts = cb.add_track(unreal.MovieScene3DTransformTrack).add_section()
-    ts.set_range(0, n)
-    add_keys(ts, [[l[0] for l in locs], [l[1] for l in locs], [l[2] for l in locs], [r[0] for r in rots], [r[1] for r in rots], [r[2] for r in rots], None, None, None])
-    ccb = seq.add_possessable(cc)
-    float_track(ccb, 'CurrentFocalLength', 'CurrentFocalLength', [f['lens'] for f in shot['cam']])
-    if use_dof:
-        float_track(ccb, 'ManualFocusDistance', 'FocusSettings.ManualFocusDistance', [max(10., f['focus'] * 100.) for f in shot['cam']])
-        float_track(ccb, 'CurrentAperture', 'CurrentAperture', [max(1.2, f['fstop']) for f in shot['cam']])
-    cut = seq.add_track(unreal.MovieSceneCameraCutTrack)
-    cs = cut.add_section()
-    cs.set_range(0, n)
-    cs.set_camera_binding_id(binding_id(seq, cb))
-    log('pham vi', seq.get_playback_start(), seq.get_playback_end(), 'khung, cat may', cs.get_start_frame(), cs.get_end_frame())
-    return seq
+        R.append(v)
+        S.append(sc3)
+    s = ab.add_track(unreal.MovieScene3DTransformTrack).add_section()
+    s.set_range(0, n)
+    add_keys(s, [[x[0] for x in L], [x[1] for x in L], [x[2] for x in L], [x[0] for x in R], [x[1] for x in R], [x[2] for x in R],
+                 [x[0] for x in S], [x[1] for x in S], [x[2] for x in S]])
+
+
+def tick_rate(seq):
+    """Số nhịp mỗi giây của Level Sequence (độ dời trong hoạt ảnh tính theo nhịp này)."""
+    for f in (lambda: seq.get_tick_resolution(), lambda: unreal.MovieSceneSequenceExtensions.get_tick_resolution(seq)):
+        try:
+            r = f()
+            return float(r.numerator) / float(r.denominator)
+        except Exception:
+            pass
+    return 24000.
+
+
+CROWD = {}
+FXM = {}
+FX_LOOK = {   # loại hiệu ứng: (phát sáng?, màu, độ đục, độ sáng)
+    'fire': (True, (1., .42, .10), .85, 30.), 'blast': (True, (1., .50, .16), .9, 35.), 'flash': (True, (1., .85, .60), .9, 60.),
+    'muzzle': (True, (1., .78, .40), .95, 90.), 'smoke': (False, (.16, .16, .16), .7, 0.), 'dirt': (False, (.24, .17, .10), .85, 0.),
+    'dust': (False, (.48, .42, .34), .45, 0.), 'spray': (False, (.86, .90, .95), .6, 0.), 'chunk': (False, (.20, .15, .10), 1., 0.),
+}
+
+
+def fx_parent(glow):
+    """Vật liệu gốc cho hiệu ứng: mờ dần ra mép (Fresnel), mờ khi chạm đất (DepthFade); lửa tự phát sáng, khói nhận ánh sáng."""
+    name = 'M_MuseGlow' if glow else 'M_MuseSmoke'
+    path = ROOT + '/Fx/' + name
+    if unreal.EditorAssetLibrary.does_asset_exist(path):
+        return unreal.load_asset(path)
+    mel = unreal.MaterialEditingLibrary
+    m = TOOLS.create_asset(name, ROOT + '/Fx', unreal.Material, unreal.MaterialFactoryNew())
+    m.set_editor_property('blend_mode', unreal.BlendMode.BLEND_TRANSLUCENT)
+    if glow:
+        m.set_editor_property('shading_model', unreal.MaterialShadingModel.MSM_UNLIT)
+    col = mel.create_material_expression(m, unreal.MaterialExpressionVectorParameter, -700, 0)
+    col.set_editor_property('parameter_name', 'Color')
+    op = mel.create_material_expression(m, unreal.MaterialExpressionScalarParameter, -700, 300)
+    op.set_editor_property('parameter_name', 'Opacity')
+    op.set_editor_property('default_value', .8)
+    fr = mel.create_material_expression(m, unreal.MaterialExpressionFresnel, -700, 450)
+    setp(fr, 'exponent', 1.6)
+    om = mel.create_material_expression(m, unreal.MaterialExpressionOneMinus, -500, 450)
+    mul = mel.create_material_expression(m, unreal.MaterialExpressionMultiply, -300, 350)
+    df = mel.create_material_expression(m, unreal.MaterialExpressionDepthFade, -150, 350)
+    setp(df, 'fade_distance_default', 80.)
+    mel.connect_material_expressions(fr, '', om, '')
+    mel.connect_material_expressions(om, '', mul, 'A')
+    mel.connect_material_expressions(op, '', mul, 'B')
+    mel.connect_material_expressions(mul, '', df, 'Opacity')
+    mel.connect_material_property(df, '', unreal.MaterialProperty.MP_OPACITY)
+    if glow:
+        gl = mel.create_material_expression(m, unreal.MaterialExpressionScalarParameter, -700, 150)
+        gl.set_editor_property('parameter_name', 'Glow')
+        gl.set_editor_property('default_value', 30.)
+        em = mel.create_material_expression(m, unreal.MaterialExpressionMultiply, -400, 50)
+        mel.connect_material_expressions(col, '', em, 'A')
+        mel.connect_material_expressions(gl, '', em, 'B')
+        mel.connect_material_property(em, '', unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    else:
+        mel.connect_material_property(col, '', unreal.MaterialProperty.MP_BASE_COLOR)
+    mel.recompile_material(m)
+    unreal.EditorAssetLibrary.save_loaded_asset(m)
+    return m
+
+
+def fx_material(kind):
+    if kind in FXM:
+        return FXM[kind]
+    glow, c, op, g = FX_LOOK.get(kind, FX_LOOK['smoke'])
+    name = 'MI_Fx_' + kind
+    path = ROOT + '/Fx/' + name
+    if unreal.EditorAssetLibrary.does_asset_exist(path):
+        mi = unreal.load_asset(path)
+    else:
+        mel = unreal.MaterialEditingLibrary
+        mi = TOOLS.create_asset(name, ROOT + '/Fx', unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
+        mel.set_material_instance_parent(mi, fx_parent(glow))
+        mel.set_material_instance_vector_parameter_value(mi, 'Color', unreal.LinearColor(c[0], c[1], c[2], 1.))
+        mel.set_material_instance_scalar_parameter_value(mi, 'Opacity', op)
+        if glow:
+            mel.set_material_instance_scalar_parameter_value(mi, 'Glow', g)
+        unreal.EditorAssetLibrary.save_loaded_asset(mi)
+    FXM[kind] = mi
+    return mi
+
+
+def crowd_template(path, fps):
+    """Nhập người mẫu của lính nền một lần cho cả lượt (dùng lại ở các cảnh sau, kể cả lượt trước đã nhập)."""
+    if path in CROWD:
+        return CROWD[path]
+    dest = ROOT + '/Crowd/' + os.path.splitext(os.path.basename(path))[0]
+    got = [unreal.load_asset(p) for p in unreal.EditorAssetLibrary.list_assets(dest, recursive=True)] if unreal.EditorAssetLibrary.does_directory_exist(dest) else []
+    skm, anim = first(got, unreal.SkeletalMesh), first(got, unreal.AnimSequence)
+    if skm is None or anim is None:
+        if not os.path.exists(path):
+            log('thieu nguoi mau linh nen', path)
+            CROWD[path] = None
+            return None
+        got = import_fbx(path, dest, True, fps)
+        fix_materials(dest)
+        skm, anim = first(got, unreal.SkeletalMesh), first(got, unreal.AnimSequence)
+    CROWD[path] = (skm, anim) if skm is not None and anim is not None else None
+    log('nguoi mau linh nen', dest, 'co' if CROWD[path] else 'KHONG nhap duoc')
+    return CROWD[path]
 
 
 def build_scene(sdir, idx):
@@ -336,6 +521,61 @@ def build_scene(sdir, idx):
         act.set_actor_label('Muse_' + a['id'])
         acts.append((a, act, anim))
         log('nguoi', a['id'], 'hoat anh' if anim else 'KHONG co hoat anh')
+    # lính nền: người mẫu có khung xương (dùng chung mọi cảnh), mỗi lính một bản, động tác theo đoạn trong shot.json
+    crowd = []
+    for c in shot.get('crowd') or ():
+        tm = crowd_template(os.path.normpath(os.path.join(sdir, c['fbx'])), fps)
+        if tm is None:
+            continue
+        skm, anim = tm
+        act = spawn(unreal.SkeletalMeshActor)
+        comp = act.get_component_by_class(unreal.SkeletalMeshComponent)
+        comp.set_skinned_asset_and_update(skm) if hasattr(comp, 'set_skinned_asset_and_update') else comp.set_skeletal_mesh(skm)
+        act.set_actor_label('Muse_' + c['id'])
+        crowd.append((c, act, anim))
+    if shot.get('crowd'):
+        log('linh nen', len(crowd), '/', len(shot['crowd']))
+    # vật chuyển động (xe, tàu, chim): mỗi vật một tài sản, vị trí từng khung
+    movers = []
+    for mv_ in shot.get('movers') or ():
+        try:
+            got = import_fbx(os.path.join(sdir, mv_['fbx']), dest + '/Mv/' + mv_['id'], False, fps)
+            sm_ = first(got, unreal.StaticMesh)
+            if sm_ is None:
+                continue
+            act = spawn(unreal.StaticMeshActor)
+            mc = act.static_mesh_component
+            setp(mc, 'mobility', unreal.ComponentMobility.MOVABLE)
+            mc.set_static_mesh(sm_)
+            act.set_actor_label('Muse_' + mv_['id'])
+            movers.append((mv_, act))
+        except Exception as e:
+            log('bo qua vat chuyen dong', mv_.get('id'), e)
+    # hiệu ứng trận đánh: khối cầu vật liệu mờ (lửa phát sáng, khói, đất, bụi, nước bắn), mảnh vỡ; đèn chớp nổ
+    fxs = []
+    for e in shot.get('fx') or ():
+        try:
+            act = spawn(unreal.StaticMeshActor)
+            mc = act.static_mesh_component
+            setp(mc, 'mobility', unreal.ComponentMobility.MOVABLE)
+            mc.set_static_mesh(unreal.load_asset('/Engine/BasicShapes/Cube' if e['kind'] == 'chunk' else '/Engine/BasicShapes/Sphere'))
+            mc.set_material(0, fx_material(e['kind']))
+            setp(mc, 'cast_shadow', e['kind'] == 'chunk')
+            act.set_actor_label('MuseFx_' + e['id'])
+            fxs.append((e, act))
+        except Exception as ex:
+            log('bo qua hieu ung', e.get('id'), ex)
+    fl = None
+    if shot.get('flash'):
+        fl = spawn(unreal.PointLight)
+        lc_ = fl.get_component_by_class(unreal.PointLightComponent)
+        setp(lc_, 'mobility', unreal.ComponentMobility.MOVABLE)
+        setp(lc_, 'attenuation_radius', 4000.)
+        setp(lc_, 'light_color', unreal.Color(255, 170, 90, 255))
+        setp(lc_, 'intensity', 0.)
+    if shot.get('movers') or shot.get('fx'):
+        log('vat chuyen dong', len(movers), 'hieu ung', len(fxs), 'den chop', 'co' if fl else 'khong')
+    fix_materials(dest)
     seq = camera_sequence(dest, shot, cam, cc, use_dof, n, fps)
     for a, act, anim in acts:
         ab = seq.add_possessable(act)
@@ -345,20 +585,47 @@ def build_scene(sdir, idx):
             p = asec.get_editor_property('params')
             p.set_editor_property('animation', anim)
             asec.set_editor_property('params', p)
-        L, R, S = [], [], []
+        key_transform(ab, shot, a['id'], n)
+    tick = tick_rate(seq)
+    for c, act, anim in crowd:
+        ab = seq.add_possessable(act)
+        tr = ab.add_track(unreal.MovieSceneSkeletalAnimationTrack)
+        for s0, s1, t0, rate in c['segs']:
+            asec = tr.add_section()
+            asec.set_range(int(s0), int(s1))
+            p = asec.get_editor_property('params')
+            p.set_editor_property('animation', anim)
+            setp(p, 'start_frame_offset', unreal.FrameNumber(int(round(t0 * tick))))
+            setp(p, 'play_rate', float(rate))
+            asec.set_editor_property('params', p)
+        key_transform(ab, shot, c['id'], n)
+    for mv_, act in movers:
+        key_transform(seq.add_possessable(act), shot, mv_['id'], n)
+    for e, act in fxs:
+        ab = seq.add_possessable(act)
+        sec = ab.add_track(unreal.MovieScene3DTransformTrack).add_section()
+        sec.set_range(0, n)
+        fr_, L, R, S = [], [], [], []
         pr = [None, None, None]
-        for f in shot['cam']:
-            m = f['act'].get(a['id'])
-            loc, rot, sc3 = ue_obj(m)
-            L.append(loc)
-            v = [unwrap(pr[0], rot.roll), unwrap(pr[1], rot.pitch), unwrap(pr[2], rot.yaw)]
+        big = 1. if e['kind'] == 'chunk' else 2.     # khối cầu của Unreal bán kính 50 cm, khối của Blender bán kính 1 m
+        for k, loc, q, sc in e['keys']:
+            l_, r_, s_ = ue_obj({'loc': loc, 'quat': q, 'scale': sc})
+            v = [unwrap(pr[0], r_.roll), unwrap(pr[1], r_.pitch), unwrap(pr[2], r_.yaw)]
             pr = v
-            R.append(v)
-            S.append(sc3)
-        s = ab.add_track(unreal.MovieScene3DTransformTrack).add_section()
-        s.set_range(0, n)
-        add_keys(s, [[x[0] for x in L], [x[1] for x in L], [x[2] for x in L], [x[0] for x in R], [x[1] for x in R], [x[2] for x in R],
-                     [x[0] for x in S], [x[1] for x in S], [x[2] for x in S]])
+            fr_.append(k); L.append(l_); R.append(v); S.append([x * big for x in s_])
+        chans = sec.get_all_channels()
+        for ch, vals in zip(chans, [[x[0] for x in L], [x[1] for x in L], [x[2] for x in L], [x[0] for x in R], [x[1] for x in R], [x[2] for x in R],
+                                    [x[0] for x in S], [x[1] for x in S], [x[2] for x in S]]):
+            for k, v in zip(fr_, vals):
+                ch.add_key(unreal.FrameNumber(int(k)), float(v), interpolation=unreal.MovieSceneKeyInterpolation.LINEAR)
+    if fl is not None:
+        ab = seq.add_possessable(fl)
+        locs = [ue_loc(f[:3]) for f in shot['flash']]
+        sec = ab.add_track(unreal.MovieScene3DTransformTrack).add_section()
+        sec.set_range(0, n)
+        add_keys(sec, [[l[0] for l in locs], [l[1] for l in locs], [l[2] for l in locs], None, None, None, None, None, None])
+        lb = seq.add_possessable(fl.get_component_by_class(unreal.PointLightComponent))
+        float_track(lb, 'Intensity', 'Intensity', [max(0., f[3]) * .6 for f in shot['flash']])
     unreal.EditorAssetLibrary.save_loaded_asset(seq)
     les().save_current_level()
     return {'name': name, 'scene': shot['scene'], 'frames': n, 'fps': fps, 'W': W, 'H': H, 'map': world_path, 'seq': seq.get_path_name()}

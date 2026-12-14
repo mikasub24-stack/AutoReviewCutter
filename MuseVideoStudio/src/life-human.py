@@ -682,6 +682,16 @@ def _tint_suit(mat, top, pants, dirt=0.):
 _USED = {}
 
 
+def _civ_col(h, rng, amt=.10):
+    """Màu áo quần dân thường lệch nhẹ mỗi người, và không quá tối (vân vải ảnh đã sẫm sẵn)."""
+    c = [min(255, max(0, int(int(h[i:i + 2], 16) * (1 + rng.uniform(-amt, amt))))) for i in (0, 2, 4)]
+    y = (.299 * c[0] + .587 * c[1] + .114 * c[2]) / 255
+    if y < .30:
+        t = min(.6, (.30 - y) / .5)
+        c = [int(v * (1 - t) + 200 * t) for v in c]
+    return '%02X%02X%02X' % tuple(c)
+
+
 def hum_reset():
     _USED.clear()
     if globals().get('GEAR_OK'):
@@ -725,8 +735,11 @@ class HumanActor:
         # trang bị theo nước / thời kỳ / vai (life-gear.py): mũ, thắt lưng, ba lô, súng riêng từng người, màu áo lệch nhẹ, màu da, dáng người
         kit = None
         g_rng = random.Random(seed ^ 0x5EED5)
+        civ = self.role not in WAR_ROLES   # dân thường (thư lại, người đưa tin, nông dân...): áo quần thường, không mũ sắt, không trang bị lính
         nat = SIDES[0 if self.side == 'a' else 1].get('id') if (len(SIDES) == 2 and ERA in ('ww2', 'vietnam')) else None
-        if GEAR_OK and ERA in ('ww2', 'vietnam'):
+        if civ:
+            helmet = 'none'
+        elif GEAR_OK and ERA in ('ww2', 'vietnam'):
             try:
                 kit = make_kit(nat, ERA, self.role, g_rng, str(T.get('weather') or ''))
             except Exception as _e:
@@ -765,6 +778,12 @@ class HumanActor:
             hero = not str(data.get('id', '')).startswith('crowd')
             top, pants = _lift(top, .40 if hero else .33), _lift(pants, .36 if hero else .30)
             self.dirt = g_rng.uniform(.05, .95) * (.6 if hero else 1.)
+        elif civ:
+            old_era = era in ('ancient', 'medieval', 'fiction')
+            tops = ('7A5A3A', '8C7B5A', '5E4B3A', '6B3A2E', '4E5A3A', '8A6E4A', 'A08A6A', '3F4A5A') if old_era else ('C8C2B0', '8A9AA8', '6E7A5A', 'A88E6A', '5A6A7A', 'D8D0BE', '7A4A3A')
+            pns = ('4A3E30', '5A4A38', '3E3A34', '6A5A44') if old_era else ('3E3A34', '4A4A50', '5A4E3E', '2E3440')
+            top, pants = _civ_col(g_rng.choice(tops), g_rng), _civ_col(g_rng.choice(pns), g_rng)
+            self.dirt = g_rng.uniform(.05, .35)
         else:
             top, pants = c0, c1
             self.dirt = 0.

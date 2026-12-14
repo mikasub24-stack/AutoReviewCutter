@@ -321,3 +321,64 @@ test('ô video đang dựng bằng Unreal: tệp log từng bước, nút Sao ch
   assert.ok(rd('life-unreal.cjs').includes('Unreal nhập cảnh ${ueScene}/${sceneAll}'));
   assert.match(rd('life-ui.js'), /!build\.done && Number\.isFinite\(build\.stagePct\)/);
 });
+
+test('người phải có khung xương: Blender báo nhân vật không xương thì dừng hẳn, không chạy Unreal; mọi vai dùng người MakeHuman khi xuất Unreal', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ue-bone-'));
+  const proj = path.join(dir, 'proj');
+  const timeline = {total: 1, W: 1280, H: 720, scenes: [{t0: 0, t1: 1}]};
+  const ran = [];
+  const launch = (exe, args) => {
+    const child = new EventEmitter();
+    child.stdout = new PassThrough(); child.stderr = new PassThrough();
+    child.pid = 900; child.exitCode = null; child.signalCode = null; child.kill = () => {};
+    ran.push(exe);
+    setImmediate(() => {
+      child.stdout.write('HUM_FAIL thiếu bộ người\nRuntimeError: UE_NO_SKELETON cảnh 0: nhân vật bero không có khung xương (người khối).\n');
+      child.stdout.end(); child.stderr.end(); child.exitCode = 1; child.emit('close', 1);
+    });
+    return child;
+  };
+  try {
+    const frames = createUnrealFrames(() => ({lifeUnrealProject: proj}), {resolveBlender: async () => 'blender', resolveUnreal: async () => ({exe: 'ue', version: '5.9'}), launch});
+    await assert.rejects(frames({timeline, fps: 3, dir, onFrame: async () => {}}), /không có khung xương, Muse dừng trước khi đưa sang Unreal\. cảnh 0: nhân vật bero/);
+    assert.deepEqual(ran, ['blender']);
+  } finally { fs.rmSync(dir, {recursive: true, force: true}); }
+  const rd = f => fs.readFileSync(path.join(__dirname, '..', 'src', f), 'utf8');
+  // Python: xuất Unreal mà có người không xương thì báo lỗi; người MakeHuman cho mọi vai khi xuất Unreal (không chỉ lính)
+  assert.match(rd('life-unreal.py'), /bare = \[getattr\(o, 'id', '\?'\) for o in actors if o not in hum\]\n    if bare:\n        raise RuntimeError\('UE_NO_SKELETON/);
+  assert.match(rd('life-blender.py'), /if HUM_OK and sc\['actors'\] and \(T\.get\('unrealExport'\) or \(ENV_OK and FIN\)\):/);
+  assert.doesNotMatch(rd('life-blender.py'), /all\(r\.get\('role'\)[^\n]*WAR_ROLES[^\n]*\n\s*a=\[HumanActor/);
+  // vật liệu: nướng ảnh vân, ảnh theo toạ độ thế giới đổi sang UV hộp, không còn làm phẳng thành màu trắng
+  assert.match(rd('life-unreal.py'), /def prep_materials\(objs\):/);
+  assert.match(rd('life-unreal.py'), /prep_materials\(env\)/);
+  assert.match(rd('life-unreal.py'), /box_uv\(me\)/);
+  assert.doesNotMatch(rd('life-unreal.py'), /_flatten_materials\(/);
+  // đồ cầm tay chưa từng hiện thì không đưa sang Unreal
+  assert.match(rd('life-unreal.py'), /if p\.name not in seen:/);
+});
+
+test('Unreal: lính nền có khung xương và cử động, xe/chim chuyển động, lửa khói nổ; mỗi góc máy một máy quay; hậu kỳ không nhoè, không viền tối', () => {
+  const rd = f => fs.readFileSync(path.join(__dirname, '..', 'src', f), 'utf8');
+  const py = rd('life-unreal.py'), ue = rd('life-unreal-ue.py'), bat = rd('life-battle.py');
+  // Blender: lính nền ghi động tác từng khung, dựng người mẫu có khung xương, vật chuyển động và hiệu ứng tách khỏi cảnh tĩnh
+  assert.match(bat, /s\.ckey = \(side, era, vi, group\)/);
+  assert.match(bat, /s\.ckey = \(side, era, vi, 'sapper'\)/);
+  assert.match(py, /def _crowd_template\(key, clips\):/);
+  assert.match(py, /def _crowd_segs\(samples, offs\):/);
+  assert.match(py, /'crowd': crowd_out, 'movers': movers_out, 'fx': fx_out, 'flash': flash/);
+  assert.match(py, /def _moving\(root, track, tpos, frames, skip, shown\):/);
+  assert.match(py, /_nudge\(me, /);
+  // Unreal: nhập người mẫu một lần, đoạn hoạt ảnh theo shot.json; vật chuyển động; khối hiệu ứng; đèn chớp nổ
+  assert.match(ue, /for c in shot\.get\('crowd'\) or \(\):/);
+  assert.match(ue, /setp\(p, 'start_frame_offset', unreal\.FrameNumber/);
+  assert.match(ue, /for mv_ in shot\.get\('movers'\) or \(\):/);
+  assert.match(ue, /for e in shot\.get\('fx'\) or \(\):/);
+  assert.match(ue, /if shot\.get\('flash'\):/);
+  // máy quay: cắt cảnh theo góc máy, mỗi góc một máy quay; hậu kỳ
+  assert.match(ue, /starts = shot_cuts\(cams\) if shot\.get\('W'\) else \[0\]/);
+  for (const k of ['motion_blur_amount', 'vignette_intensity', 'auto_exposure_speed_up']) assert.ok(ue.includes(`('${k}', `), k);
+  assert.match(ue, /fog_density', max\(\.004, min\(\.04/);
+  assert.match(ue, /BLEND_MASKED/);
+  // máy quay qua vai lùi xa hơn (không nằm trong vai)
+  assert.match(rd('life-blender.py'), /pov_cam=\(e-dv\*1\.05\+sd/);
+});

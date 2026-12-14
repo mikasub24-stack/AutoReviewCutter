@@ -1564,8 +1564,11 @@ class Troop:
         s.off = Vector((0, 0, 0))
         group = 'move' if mode == 'walk' else 'advance' if mode == 'advance' else 'still'
         s.group = group
-        bank = _crowd_bank(side, era, rng.randrange(2), group)
+        vi = rng.randrange(2)
+        bank = _crowd_bank(side, era, vi, group)
         s.bank = bank
+        s.ckey = (side, era, vi, group)     # bản Unreal: dựng lại đúng người này có khung xương (life-unreal.py)
+        s.ue = None
         if bank:
             if mode == 'prone' and 'prone_aim' not in bank:      # clips.json cũ: chưa có tư thế nằm
                 s.mode = 'kneel'
@@ -1690,6 +1693,7 @@ class Troop:
             u = min(.999, local * rate / n)
         if clip == 'roll_side' and s.side_dir < 0:      # clip lăn sang trái nhân vật; lăn sang phải thì chạy ngược
             u = 1. - u
+        s.ue = (clip if clip in s.meshes else next(iter(s.meshes)), u, bool(loop) or clip == 'walk_rifle')
         s.o.data = frames[int(u * len(frames)) % len(frames)]
         s.aiming = clip in ('aim', 'crouch_aim', 'prone_aim', 'run_shoot')
         # lăn / trườn sang bên của lính nằm: dời chỗ theo thời gian đã lăn
@@ -4640,7 +4644,10 @@ class Sapper:
     def __init__(s, rng, era, side, start, target, t_arrive, away=9.):
         s.rng = random.Random(rng.random())
         s.a, s.b = Vector(start), Vector(target)
-        s.bank = _crowd_bank(side, era, rng.randrange(2), 'sapper')
+        vi = rng.randrange(2)
+        s.bank = _crowd_bank(side, era, vi, 'sapper')
+        s.ckey = (side, era, vi, 'sapper')
+        s.ue = None
         dist = (s.b - s.a).length
         s.t0 = max(0., t_arrive - dist / 2.2)           # chạy khom 2,2 m/giây cho chân không trượt
         s.ta = t_arrive
@@ -4687,8 +4694,9 @@ class Sapper:
         return s.c, _yaw_to(s.b, s.c), 'prone_aim', ((t - s.tdown) * 8. / clip_len('prone_aim')) % 1., True
 
     def update(s, t):
-        p, yaw, clip, u, _ = s._pos(t)
+        p, yaw, clip, u, loop = s._pos(t)
         if s.o is not None:
+            s.ue = (clip if clip in s.bank else 'run_crouch', u, clip in ('run_crouch', 'run', 'prone_aim'))
             fr = s.bank.get(clip) or s.bank['run_crouch']
             s.o.data = fr[min(len(fr) - 1, int(u * len(fr)))]
             s.o.location = p

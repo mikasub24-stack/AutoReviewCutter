@@ -344,6 +344,9 @@ function createUnrealFrames(getSettings, {resolveBlender, resolveUnreal = () => 
         if (signal?.aborted) throw fatal();
       }
       const scenes = ranges.map(r => sceneDir(r.i));
+      // nhân vật không có khung xương thì dừng hẳn, báo rõ (không để Unreal dựng ra tượng đứng im)
+      const bare = /UE_NO_SKELETON[^\n]*/.exec(b.tail || '');
+      if (bare) throw Error('Nhân vật không có khung xương, Muse dừng trước khi đưa sang Unreal. ' + bare[0].replace(/^UE_NO_SKELETON\s*/, ''));
       for (const s of scenes) if (!fsSync.existsSync(path.join(s, 'shot.json'))) throw Error('Blender chưa xuất xong cảnh cho Unreal: ' + b.tail.trim().split('\n').slice(-7).join('\n'));
 
       // 2. Unreal: dựng level, Level Sequence, hàng đợi vẽ
