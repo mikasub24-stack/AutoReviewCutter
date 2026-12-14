@@ -86,11 +86,14 @@ function markTex(kind) {
   else if (kind === 'de') { const cross = col => { x.fillStyle = col; x.fillRect(-26, -104, 52, 208); x.fillRect(-104, -26, 208, 52); }; x.save(); x.scale(1.03, 1.03); cross('#e9e7dc'); x.restore(); x.save(); x.scale(.93, .93); cross('#0d0d0b'); x.restore(); }
   else if (kind === 'jp') { disc(86, '#ece8dc'); disc(74, '#c1271d'); }
   else if (kind === 'vn') { disc(100, '#cf2a1f'); star(76, 30, '#f5d02c'); }
+  else if (kind === 'fr') { disc(100, '#1f3f8f'); disc(66, '#ecebe3'); disc(34, '#c0271f'); }
+  else if (kind === 'pl') { x.fillStyle = '#ecebe3'; x.fillRect(-100, -100, 100, 100); x.fillRect(0, 0, 100, 100); x.fillStyle = '#c0271f'; x.fillRect(0, -100, 100, 100); x.fillRect(-100, 0, 100, 100); }
+  else if (kind === 'cn') { disc(100, '#1f3f8f'); star(70, 28, '#ecebe3'); }
   else { disc(70, '#e9e7dc'); }
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
 
-export function makeTank({ nation = 'us', dirt = 1, scale = 1 } = {}) {
+export function makeTank({ nation = 'us', dirt = 1, scale = 1, mark = null } = {}) {   /* mark: huy hiệu của nước thật khi dùng mẫu xe nước khác (xe tăng Pháp dùng thân xe Mỹ nhưng mang phù hiệu Pháp) */
   const N = NAT[nation] || NAT.us, root = new THREE.Group(), body = new THREE.Group(); root.add(body);
   const paint = [], dark = [], steel = [], glass = [], HW = 1.2;
   // ---- thân: tiết diện cạnh (x=tiến, y=cao) đùn theo bề ngang, vát cạnh ----
@@ -190,7 +193,7 @@ export function makeTank({ nation = 'us', dirt = 1, scale = 1 } = {}) {
   body.add(bake(paint, N.a, N.b, { wear: dirt, camo: N.camo })); body.add(flat(dark, 0x1f201c, .6, .5)); body.add(flat(steel, 0x4a4a45, .5, .7)); if (glass.length) tur.add(flat(glass, 0x070b0e, .1, .6));
   // ---- huy hiệu chiếu lên mặt tháp ----
   root.updateMatrixWorld(true);
-  const dm = new THREE.MeshStandardMaterial({ map: markTex(N.mark), transparent: true, roughness: .8, polygonOffset: true, polygonOffsetFactor: -4, depthWrite: false }), inv = tur.matrixWorld.clone().invert();
+  const dm = new THREE.MeshStandardMaterial({ map: markTex(mark || N.mark), transparent: true, roughness: .8, polygonOffset: true, polygonOffsetFactor: -4, depthWrite: false }), inv = tur.matrixWorld.clone().invert();
   for (const s of [-1, 1]) {
     const dg = new DecalGeometry(turMesh, new THREE.Vector3(s * 1.0, 1.45 + .27, -.3), new THREE.Euler(0, s * Math.PI / 2, 0), new THREE.Vector3(.8, .8, .7)); dg.applyMatrix4(inv);
     const dmesh = new THREE.Mesh(dg, dm); tur.add(dmesh);

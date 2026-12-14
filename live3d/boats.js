@@ -117,13 +117,13 @@ export function makeLandingCraft({ nation = 'us', scale = 1 } = {}) {
 }
 
 // ---------- thuyền sampan ----------
-export function makeSampan({ scale = 1 } = {}) {
+export function makeSampan({ scale = 1, plain = false } = {}) {   /* plain: thuyền gỗ chèo tay ở châu Âu, không mui tre, người chèo là lính (không nón lá) */
   const root = new THREE.Group(), paint = [], wood = 0x5b4128;
   paint.push(hull([{ z: -3.2, hw: .06, top: .75, bot: .2, pw: 2.2 }, { z: -2.4, hw: .35, top: .5, bot: -.1 }, { z: -.8, hw: .65, top: .42, bot: -.3 }, { z: 1.0, hw: .68, top: .4, bot: -.32 }, { z: 2.4, hw: .45, top: .46, bot: -.2 }, { z: 3.2, hw: .08, top: .8, bot: .2, pw: 2.2 }], 22));
   const pm = paintShip(paint, { side: wood, deck: 0x3a2a1a, below: 0x2a2018, wl: .1, rough: .85, metal: 0, noise: 1.2 }); root.add(pm);
   // mui cong bằng tre đan
   const ribs = [], mat = []; for (let k = 0; k < 20; k++) { const z = -.4 + k * .125; put(ribs, new THREE.TorusGeometry(.62, .018, 5, 16, Math.PI), 0, .42, z, 0, 0, 0, 1, .9, 1); } for (let a = 0; a < 12; a++) { const th = Math.PI * (.04 + a * .084); cyl(ribs, .014, .014, 2.4, Math.cos(th) * .62, .42 + Math.sin(th) * .56, .7, Math.PI / 2, 0, 0, 5); }
-  root.add(solid(ribs, 0x9a8450, .9, 0));   // người chèo thuyền đội nón lá (nhân vật có xương, gắn bởi engine), mái chèo
+  if (!plain) root.add(solid(ribs, 0x9a8450, .9, 0));   // người chèo thuyền đội nón lá (nhân vật có xương, gắn bởi engine), mái chèo
   const oar = new THREE.Group(); oar.position.set(.5, .5, 2.7); oar.rotation.set(.6, 0, -.25); root.add(oar); oar.add(solid([new THREE.CylinderGeometry(.025, .02, 3.0, 6)], 0x6a5030, .9, 0)); const bl = solid([new THREE.BoxGeometry(.18, .6, .02)], 0x6a5030, .9, 0); bl.position.y = -1.4; oar.add(bl);
-  root.userData = { guns: [], kind: 'sampan', slots: [{ p: [0, .36, 2.0], r: Math.PI, pose: 'stand', hat: 'nonla', civ: true }], update(t) { oar.rotation.x = .6 + Math.sin(t * 1.8) * .12; } }; root.scale.setScalar(scale); return root;
+  root.userData = { guns: [], kind: 'sampan', slots: plain ? [{ p: [0, .36, 1.9], r: Math.PI, pose: 'stand' }, { p: [0, .3, -.6], r: Math.PI, pose: 'sit' }] : [{ p: [0, .36, 2.0], r: Math.PI, pose: 'stand', hat: 'nonla', civ: true }], update(t) { oar.rotation.x = .6 + Math.sin(t * 1.8) * .12; } }; root.scale.setScalar(scale); return root;
 }

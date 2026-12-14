@@ -313,7 +313,7 @@ export class Story {
     const boneW = (a, nm) => { a._bn = a._bn || {}; if (a._bn[nm] === undefined) { let b = null; a.root.traverse(q => { if (!b && q.isBone && q.name.endsWith(nm)) b = q; }); a._bn[nm] = b; } const b = a._bn[nm]; return b ? b.getWorldPosition(new THREE.Vector3()) : null; };
     for (let it = 0; it < 6; it++) { let inside = null; for (const a of this.actors) { if (!a.root) continue; const ap = a.root.position;
         if (p.y > ap.y - .1 && p.y < ap.y + 1.95 * (a.hs || 1) && Math.hypot(p.x - ap.x, p.z - ap.z) < .6) { inside = ap; break; }
-        for (const nm of ['Spine2', 'Head', 'Hips']) { const q = boneW(a, nm); if (q && q.distanceTo(p) < (nm === 'Head' ? .55 : .7)) { inside = q; break; } } if (inside) break; }   /* người đang cúi / nghiêng: thân lệch khỏi gốc, xét cả ngực, đầu, hông */
+        for (const nm of ['Spine2', 'Head', 'Hips']) { const q = boneW(a, nm); if (q && q.distanceTo(p) < (nm === 'Head' ? .85 : .75)) { inside = q; break; } } if (inside) break; }   /* người đang cúi / nghiêng: thân lệch khỏi gốc, xét cả ngực, đầu, hông */
       if (!inside) break;
       const away = new THREE.Vector3(p.x - inside.x, 0, p.z - inside.z); if (away.lengthSq() < 1e-4) away.set(p.x - la.x, 0, p.z - la.z); if (away.lengthSq() < 1e-4) away.set(0, 0, 1); away.normalize(); p = p.clone().addScaledVector(away, .35); }
     /* máy quay không bao giờ chui xuống đất (đồi, bờ hố, vách hào) và không nhìn thẳng đứng (hình lộn ngược) */
@@ -335,6 +335,7 @@ const jit = (h, R, a = .07) => { const c = hex(h); c.offsetHSL(0, (R() - .5) * a
 function pickKit(S, row, era, side, R) {
   const base = ((S.kits.KITS[side?.id] || {})[era]) || S.kits.DEFAULT, role = row.role;
   let head = wchoice(R, base.heads), gun = wchoice(R, base.guns)[0], pack = wchoice(R, base.packs)[0], style = head[0];
+  if (/panzerschreck|bazooka|rpg/.test(gun) && !/^[cv]\d/.test(String(row.id || ''))) gun = base.guns[0][0];   /* súng phóng rocket chỉ cho lính trong đám đông trận đánh; nhân vật chính mang súng trường (khỏi ống đen dài chắn khung hình ở trại, phòng họp) */
   if (role === 'officer') { style = 'peaked'; pack = 'none'; gun = era === 'ww2' ? ['carbine', 'smg_stick', 'smg_side'][R() * 3 | 0] : (side?.id === 'vn' ? 'ak' : 'm16'); head = ['peaked', base.pack]; }
   if (role === 'medic') { pack = 'medic'; gun = era === 'ww2' ? 'carbine' : (side?.id === 'vn' ? 'ak' : 'm16'); }
   return { head: style, headCol: head[1] || base.pack, gun, pack, web: base.web, packCol: base.pack, straps: role === 'medic' ? 'h' : base.straps, legs: base.legs, role };
@@ -347,7 +348,7 @@ function gearFor(S, m, row, era, war, keys, side, R, kit) {
   if (kit.pack === 'medic') { colors.pack = hex('D8D4C4'); colors.packroll = hex('C0301F'); }
   const bones = {}; m.traverse(o => { if (o.isBone) bones[o.name] = o; });
   const add = (name) => { const src = S.gear.scene.getObjectByName(name); if (!src) return; const bn = src.parent?.name; const bone = bones[bn]; if (!bone) return;
-    const c = src.clone(true); c.traverse(q => { if (q.isMesh) { q.castShadow = true; q.frustumCulled = false; const mm = Array.isArray(q.material) ? q.material : [q.material]; q.material = mm.map(x => { x = x.clone(); const nm = x.name.replace(/\.\d+$/, ''); if (colors[nm]) x.color = colors[nm].clone(); x.transparent = false; x.metalness = nm === 'fitting' ? .7 : 0; x.roughness = Math.max(.5, x.roughness); return x; }); if (Array.isArray(q.material) && q.material.length === 1) q.material = q.material[0]; } });
+    const c = src.clone(true); c.traverse(q => { if (q.isMesh) { q.castShadow = true; q.frustumCulled = false; const mm = Array.isArray(q.material) ? q.material : [q.material]; q.material = mm.map(x => { x = x.clone(); const nm = x.name.replace(/\.\d+$/, '').replace(/^g_/, ''); if (colors[nm]) x.color = colors[nm].clone(); x.transparent = false; x.metalness = nm === 'fitting' ? .7 : 0; x.roughness = Math.max(.5, x.roughness); return x; }); if (Array.isArray(q.material) && q.material.length === 1) q.material = q.material[0]; } });
     bone.add(c); out.push(c); };
   if (kit.head !== 'm1') add('G_hat_' + kit.head);
   add('G_belt_' + (row.role === 'officer' ? 'officer' : 'soldier'));
