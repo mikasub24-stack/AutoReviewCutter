@@ -17,7 +17,7 @@ const TOD = {
   night:   { hdri: 'moonlit_golf', sunAz2: 70, sunH: .9, bg: .8, envI: .9, sunEl: -12, sunAz: 200, sun: 0x7f96d8, sunI: 1.5, hemi: [0x3a4a78, 0x1c1c22, 1.1], fog: 0x121a30, fogN: 25, fogF: 170, exp: 1.15, turb: 2, ray: .2 },
 };
 
-export function buildEnv(scene, renderer, { tod = 'day', weather = '', terrain = 'plain', river = false, riverZ = 9, seed = 7, flatR = 16, craters = 0, jungle = false, world = null, fixMats = null, hdri = null, groundTex: GTX = null, trench = null, sea = false, pits = [] } = {}) {
+export function buildEnv(scene, renderer, { tod = 'day', weather = '', terrain = 'plain', river = false, riverZ = 9, seed = 7, flatR = 16, craters = 0, jungle = false, world = null, fixMats = null, hdri = null, groundTex: GTX = null, trench = null, sea = false, pits = [], indoor = false } = {}) {
   const P = TOD[tod] || TOD.day, R = rng(seed), upd = [];
   renderer.toneMappingExposure = P.exp;
   // ---- bầu trời + mặt trời
@@ -142,7 +142,7 @@ export function buildEnv(scene, renderer, { tod = 'day', weather = '', terrain =
   const grassDen = (x, z) => { const d = Math.hypot(x, z), g = fbm(x * .05 + seed * 2.3, z * .05 + 11, 3), patch = fbm(x * .22 + 5, z * .22 + 9, 2); let den = .35 + (g - .4) * 1.4; if (d < flatR * .45) den *= .55; return Math.max(.04, Math.min(1, den * (.55 + patch * .9))); };
   const GR = jungle ? 70 : 55; for (let i = 0; i < NG * 6 && ng < NG - 9; i++) { const cx = (R() - .5) * 2 * GR, cz = (R() - .5) * 2 * GR, y0 = hgt(cx, cz); if (y0 < -.1 || (river && y0 < .05) || sea) continue; if (R() > grassDen(cx, cz)) continue; if (trench && Math.abs(cz - (trench.zc ?? -6)) < 3 && cx > (trench.x0 ?? -22) - 3 && cx < (trench.x1 ?? 22) + 3 && hgt(cx, cz) < .05) continue;
     const nb = 5 + ((R() * 5) | 0), tone = fbm(cx * .3 + 2, cz * .3, 2), hMul = .6 + fbm(cx * .09, cz * .09 + 4, 2) * 1.0; for (let k = 0; k < nb && ng < NG; k++) { const x = cx + (R() - .5) * .22, z = cz + (R() - .5) * .22, y = hgt(x, z); p.set(x, y - .01, z); e.set((R() - .5) * .35, R() * 6.28, (R() - .5) * .5); q.setFromEuler(e); const hh = (.14 + R() * .30) * hMul * (Math.abs(x) < 6 && Math.abs(z) < 3.5 ? .4 : 1), ww = .75 + R() * .6;   /* cỏ thấp ở chỗ người diễn: người nằm/quỳ không bị cỏ che mất */ s.set(ww, hh, ww); grass.setMatrixAt(ng, m4.compose(p, q, s)); cc.setHSL(.15 + tone * .05 - R() * .03, .30 + R() * .25, .55 + R() * .25 - tone * .1); grass.setColorAt(ng++, cc); } }
-  grass.count = ng; grass.receiveShadow = true; scene.add(grass); upd.push((d, T) => { wind.value = T; });
+  grass.count = indoor ? 0 : ng;   /* trong nhà: không mọc cỏ xuyên sàn */ grass.receiveShadow = true; scene.add(grass); upd.push((d, T) => { wind.value = T; });
   const NT = terrain === 'plain' ? 260 : jungle ? 1900 : 1500;
   // rừng theo từng cụm (nhiễu), thưa dần vào khu giao tranh, có cây lẻ và bụi rải khắp nơi
   const grove = (x, z) => { const g = fbm(x * .028 + seed * 3.1, z * .028 + 7), core = Math.abs(x) < 17 && z > -32 && z < 9; let pr = Math.min(1, Math.max(.05, (g - .40) * 4.2)); const dd = Math.hypot(x, z); if (core) pr = Math.abs(x) < 12 && z > -16 && z < 16 ? 0 : Math.min(pr, .035);   /* không cây nào mọc giữa máy quay và người diễn */ else if (terrain !== 'plain') { pr = dd < 30 ? Math.min(pr, .08) : dd < 48 ? Math.max(pr * .6, .32) : Math.max(pr, jungle ? .88 : .6); } else if (dd < flatR + 6) pr *= .35; return pr; };
@@ -167,7 +167,7 @@ export function buildEnv(scene, renderer, { tod = 'day', weather = '', terrain =
 
   // ---- mưa: các vệt rơi quanh camera
   let rain = null;
-  if (weather === 'rain') { const N = 5000, pos = new Float32Array(N * 6), vel = new Float32Array(N), box = [34, 22, 34];
+  if (weather === 'rain' && !indoor) {   /* trong nhà không có mưa rơi */ const N = 5000, pos = new Float32Array(N * 6), vel = new Float32Array(N), box = [34, 22, 34];
     for (let i = 0; i < N; i++) { pos[i * 6] = (R() - .5) * box[0]; pos[i * 6 + 1] = R() * box[1]; pos[i * 6 + 2] = (R() - .5) * box[2]; vel[i] = 17 + R() * 8; }
     const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.BufferAttribute(pos, 3)); rain = new THREE.LineSegments(rg, new THREE.LineBasicMaterial({ color: 0xb8c8e0, transparent: true, opacity: .32, fog: true })); rain.frustumCulled = false; scene.add(rain);
     scene.fog.far *= .55; hemi.intensity *= .8; sun.intensity *= .45;
