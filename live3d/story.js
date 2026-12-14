@@ -24,6 +24,19 @@ export function slotPos(at, i = 0) {
   return { x, z: -y, seat };   // z của three = -y của Blender (camera ở +z)
 }
 
+// dáng chiến đấu theo thứ tự người: người 0 giữ đúng dáng kịch bản, người sau đổi sang dáng cùng loại
+const BATTLE_VARY = {
+  stand: ['hold_rifle', 'crouch', 'kneel', 'duck'], hold_rifle: ['hold_rifle', 'crouch', 'kneel', 'duck'],
+  aim_rifle: ['aim_rifle', 'kneel_fire', 'prone_aim', 'crouch'], fire_rifle: ['fire_rifle', 'kneel_fire', 'prone_fire', 'duck'],
+  kneel_fire: ['kneel_fire', 'prone_fire', 'aim_rifle', 'crouch'], crouch: ['crouch', 'kneel', 'duck', 'aim_rifle'],
+  walk_rifle: ['walk_rifle', 'run_rifle', 'crouch_run', 'walk_rifle'], run_rifle: ['run_rifle', 'crouch_run', 'run_fire', 'run_rifle'],
+};
+function battleVary(ai, row) {
+  const R = rng(7000 + ai * 53 + (row.id || 'a').charCodeAt(0) * 3), slot = ai % 4, shift = (ai >> 2) % 4;
+  const dx = (R() - .5) * .9, dz = ai === 0 ? 0 : (R() - .5) * 2.4, ry = ai === 0 ? null : (R() - .5) * 1.1;
+  return { dx, dz, ry, pose: p => { const v = BATTLE_VARY[p]; return v && ai > 0 ? v[(slot + shift) % v.length] : p; } };
+}
+
 export class Story {
   constructor({ scene, renderer, cam, gltf, POSES, gear, guns, kits, world, hdri, groundTex, mtex, places }) { Object.assign(this, { scene, renderer, cam, gltf, POSES, gear, guns, kits, world, hdri, groundTex, mtex, places }); this.clips = Object.fromEntries(gltf.animations.map(a => [a.name, a])); this.actors = []; this.T = 0; this.sceneIx = -1; this.env = null; this.camState = null; }
   canon(p) { p = String(p || 'stand'); return this.POSES.alias[p] || p; }
@@ -61,6 +74,7 @@ export class Story {
     const top = war ? uni[ai % uni.length] : (CIV[row.role] || CIV.man)[0], pants = war ? uni[(ai + 1) % uni.length] : (CIV[row.role] || CIV.man)[1];
     const skin = SKIN[row.skin] || SKIN.tan, cT = hex(top), cP = hex(pants), hs = (HSCALE[row.role] || 1) * (.95 + R() * .1);
     m.scale.setScalar(hs);
+    if (war) { const sx = .93 + R() * .14, sz = .94 + R() * .12; m.scale.set(hs * sx, hs, hs * sz); cT.offsetHSL((R() - .5) * .025, (R() - .5) * .08, (R() - .5) * .07); cP.offsetHSL((R() - .5) * .025, (R() - .5) * .08, (R() - .5) * .06); }
     m.traverse(o => {
       if (!o.isMesh) return; o.castShadow = true; o.frustumCulled = false; const n = o.name.toLowerCase();
       const fix = mt => { mt = mt.clone(); mt.transparent = false; mt.depthWrite = true; mt.side = THREE.FrontSide; mt.alphaTest = 0; mt.metalness = 0; mt.roughness = Math.max(mt.roughness, .6);
@@ -76,7 +90,9 @@ export class Story {
     });
     const root = new THREE.Group(); root.add(m); this.scene.add(root);
     const mixer = new THREE.AnimationMixer(m); this.mixers.push(mixer);
-    const keys = (row.keys || [{ f: 0, at: 'stand1', pose: 'stand' }]).map(k => ({ ...k, pose: this.canon(k.pose), ...slotPos(k.at, ai), ...(k.px != null ? { x: k.px, z: k.pz } : {}) })).map(k => this.env && this.env.trench && k.px == null ? { ...k, z: this.env.trench.zcAt(k.x) - .1 } : k).sort((a, b) => a.f - b.f);
+    // chiến trường: lính không đứng thẳng hàng cùng một dáng — mỗi người một dáng (quỳ bắn, nằm ngắm, núp, chạy), lệch chỗ và lệch hướng
+    const BV = this.isWar && row.role === 'soldier' ? battleVary(ai, row) : null;
+    const keys = (row.keys || [{ f: 0, at: 'stand1', pose: 'stand' }]).map(k => ({ ...k, pose: BV ? BV.pose(this.canon(k.pose)) : this.canon(k.pose), ...slotPos(k.at, ai), ...(k.px != null ? { x: k.px, z: k.pz } : {}) })).map(k => BV && k.px == null ? { ...k, x: k.x + BV.dx, z: k.z + BV.dz, ry: k.ry ?? BV.ry } : k).map(k => this.env && this.env.trench && k.px == null ? { ...k, z: this.env.trench.zcAt(k.x) - .1 } : k).sort((a, b) => a.f - b.f);
     const a = { id: row.id, row, root, m, mixer, keys, war, era, side, cur: null, act: null, pos: new THREE.Vector3(keys[0].x, 0, keys[0].z), yaw: 0, hs, moving: false };
     { const G = gearFor(this, m, row, era, war && !!kit0, keys, side, R, kit0); a.gear = G.out; a.kit = G.kit; a.nade = G.out.nade || null; }
     root.position.copy(a.pos); a.baseY = keys[0].py || 0; root.position.y = a.baseY; this.pose(a, keys[0].pose, false, true); return a;
