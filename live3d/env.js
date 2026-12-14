@@ -130,7 +130,7 @@ export function buildEnv(scene, renderer, { tod = 'day', weather = '', terrain =
 
   // ---- nước
   let water = null;
-  if (river) { water = new THREE.Mesh(new THREE.PlaneGeometry(SZ, SZ, 120, 120), new THREE.MeshStandardMaterial({ color: 0x3a6a86, roughness: .08, metalness: .1, transparent: true, opacity: .82 })); water.rotation.x = -Math.PI / 2; water.position.y = -.25; scene.add(water);
+  if (river) { water = new THREE.Mesh(new THREE.PlaneGeometry(SZ, SZ, 120, 120), new THREE.MeshStandardMaterial({ color: 0x1f4a44, roughness: .14, metalness: .05, transparent: true, opacity: .93, envMapIntensity: .55 })); water.rotation.x = -Math.PI / 2; water.position.y = -.25; scene.add(water);
     const wp = water.geometry.attributes.position, base = Float32Array.from(wp.array); upd.push((dt_, T) => { for (let i = 0; i < wp.count; i++) wp.setZ(i, Math.sin(base[i * 3] * .6 + T * 1.6) * .03 + Math.cos(base[i * 3 + 1] * .8 + T * 1.2) * .03); wp.needsUpdate = true; water.geometry.computeVertexNormals(); }); }
 
   // ---- cỏ (đung đưa theo gió), cây, đá
