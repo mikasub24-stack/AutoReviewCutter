@@ -158,9 +158,9 @@ export function buildEnv(scene, renderer, { tod = 'day', weather = '', terrain =
       for (let i = 0; i < per * 12 && n < per; i++) { const pk = pick(); if (!pk) continue; const x = pk[0], z = pk[1], y = hgt(x, z); if (y < (river ? .15 : -60) || y > (jungle ? 170 : 95) || (!jungle && y > 55 && R() < (y - 55) / 40) || (river && Math.abs(z - (Math.sin(x * .05) * 6 + 9)) < 8)) continue; const sc = R() < .2 ? .25 + R() * .3 : .75 + R() * .9;
         e.set((R() - .5) * .08, R() * 6.28, (R() - .5) * .08); q.setFromEuler(e); p.set(x, y - .05, z); s.set(sc, sc * (.9 + R() * .3), sc); im.setMatrixAt(n, m4.compose(p, q, s)); im.setColorAt(n++, new THREE.Color().setHSL(0, 0, .85 + R() * .3)); }
       im.count = n; im.castShadow = true; im.receiveShadow = true; scene.add(im); } } }
-  { const NR = 150; for (let vv = 0; vv < 4; vv++) { const im = new THREE.InstancedMesh(NAT.rock(seed + vv * 17), new THREE.MeshStandardMaterial({ vertexColors: true, color: 0x8d867d, roughness: 1 }), NR / 4); let n = 0;
-      for (let i = 0; i < NR * 3 && n < NR / 4; i++) { const a = R() * 6.283, d = 11 + R() * 100, x = Math.cos(a) * d, z = Math.sin(a) * d, y = hgt(x, z); if (river && y < 0) continue; const sc = .12 + Math.pow(R(), 3) * 1.3; e.set(0, R() * 6.28, 0); q.setFromEuler(e); p.set(x, y + sc * .05, z); s.set(sc, sc * (.7 + R() * .5), sc); im.setMatrixAt(n++, m4.compose(p, q, s)); }
-      im.count = n; im.castShadow = im.receiveShadow = true; scene.add(im); } }
+  { const NR = 150, CAP = Math.ceil(NR / 4); for (let vv = 0; vv < 4; vv++) { const im = new THREE.InstancedMesh(NAT.rock(seed + vv * 17), new THREE.MeshStandardMaterial({ vertexColors: true, color: 0x8d867d, roughness: 1 }), CAP); let n = 0;
+      for (let i = 0; i < NR * 3 && n < CAP; i++) { const a = R() * 6.283, d = 11 + R() * 100, x = Math.cos(a) * d, z = Math.sin(a) * d, y = hgt(x, z); if (river && y < 0) continue; const sc = .12 + Math.pow(R(), 3) * 1.3; e.set(0, R() * 6.28, 0); q.setFromEuler(e); p.set(x, y + sc * .05, z); s.set(sc, sc * (.7 + R() * .5), sc); im.setMatrixAt(n++, m4.compose(p, q, s)); }
+      im.count = n; im.instanceMatrix.needsUpdate = true; im.castShadow = im.receiveShadow = true; scene.add(im); } }
 
   // ---- mưa: các vệt rơi quanh camera
   let rain = null;
