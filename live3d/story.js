@@ -172,7 +172,7 @@ export class Story {
     const want = moving && this.has('move_' + pose) ? 'move_' + pose : (this.has('once_' + pose) ? 'once_' + pose : (this.has('pose_' + pose) ? 'pose_' + pose : 'pose_stand'));
     if (a.cur === want) return; const cl = this.clips[want], act = a.mixer.clipAction(cl); const once = want.startsWith('once_');
     act.reset(); act.setLoop(once ? THREE.LoopOnce : (want.startsWith('move_') ? THREE.LoopRepeat : THREE.LoopPingPong), Infinity); act.clampWhenFinished = once; act.time = once ? 0 : (a.row.id.charCodeAt(0) % 7) * .1; act.play();
-    if (a.act && !instant) { act.crossFadeFrom(a.act, .25, false); } else if (a.act) a.act.stop(); a.act = act; a.cur = want; this.handProp(a, pose);
+    if (a.act && !instant) { act.crossFadeFrom(a.act, a.fade ?? .25, false); } else if (a.act) a.act.stop(); a.act = act; a.cur = want; this.handProp(a, pose);
   }
   /* đồ cầm tay theo tư thế: thư / giấy, ảnh, cốc, điện thoại, thực đơn (tư thế cầm mà tay trống thì người xem không hiểu) */
   handProp(a, pose) {

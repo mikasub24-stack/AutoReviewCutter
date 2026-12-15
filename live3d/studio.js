@@ -52,8 +52,30 @@ const PRESETS = [
 const story = new Story({ scene, renderer, cam, gltf, POSES, gear, guns, kits, world: null, places: {}, hdri: () => null, mtex: n => mtex(n) || mtex('stone_wall_03'), groundTex: () => mtex('leafy_grass') });
 story.mixers = []; story.sceneIx = 0; story.isWar = true; story.env = null; story.covers = []; story.dur = 10; story.local = 0;
 const POSE_LIST = Object.keys(story.clips).filter(n => /^(pose|move|once)_/.test(n)).map(n => n.replace(/^(pose|move|once)_/, '')).filter((v, i, a) => a.indexOf(v) === i).sort();
-const POSE_VI = { stand: 'Đứng', hold_rifle: 'Cầm súng đứng', aim_rifle: 'Ngắm bắn', walk: 'Đi bộ', walk_rifle: 'Đi cầm súng', run: 'Chạy', run_rifle: 'Chạy cầm súng', crouch: 'Ngồi xổm', crouch_run: 'Chạy khom', kneel: 'Quỳ', kneel_fire: 'Quỳ bắn', prone: 'Nằm', prone_fire: 'Nằm bắn', crawl: 'Bò', salute: 'Chào', sit: 'Ngồi', die: 'Ngã xuống', fall: 'Ngã', throw: 'Ném lựu đạn', hold_letter: 'Cầm thư đọc', talk: 'Nói chuyện', duck: 'Cúi tránh', row: 'Chèo thuyền', reload: 'Thay đạn' };
+const POSE_VI = { stand: 'Đứng', hold_rifle: 'Cầm súng đứng', aim_rifle: 'Ngắm bắn', walk: 'Đi bộ', walk_rifle: 'Đi cầm súng', run: 'Chạy', run_rifle: 'Chạy cầm súng', crouch: 'Ngồi xổm', crouch_run: 'Chạy khom', kneel: 'Quỳ', kneel_fire: 'Quỳ bắn', prone: 'Nằm', prone_fire: 'Nằm bắn', crawl: 'Bò', salute: 'Chào', sit: 'Ngồi', die: 'Ngã xuống', fall: 'Ngã', throw: 'Ném lựu đạn', hold_letter: 'Cầm thư đọc', talk: 'Nói chuyện', duck: 'Cúi tránh', row: 'Chèo thuyền', reload: 'Thay đạn', chest: 'Ôm ngực', creep: 'Rón rén', drop_bag: 'Đặt túi xuống', fire_rifle: 'Bắn súng trường', get_up: 'Đứng dậy', give_bag: 'Đưa túi', hit_dirt: 'Lao xuống đất', hold_flag: 'Cầm cờ', hold_menu: 'Cầm thực đơn', hold_photo: 'Cầm ảnh', hold_spear: 'Cầm giáo', hold_up: 'Giơ tay', hug_self: 'Ôm người', offer: 'Đưa cho', offer_seated: 'Ngồi đưa cho', pick_up: 'Nhặt lên', plant_charge: 'Đặt thuốc nổ', point: 'Chỉ tay', prone_aim: 'Nằm ngắm', roll: 'Lăn người', run_fire: 'Vừa chạy vừa bắn', shrug: 'Nhún vai', signal: 'Ra hiệu', sit_cup: 'Ngồi cầm cốc', sit_hold_up: 'Ngồi giơ tay', sit_phone: 'Ngồi nghe điện thoại', sit_sip: 'Ngồi uống', sit_slump: 'Ngồi gục', sit_table: 'Ngồi bên bàn', stand_bag: 'Đứng xách túi', stand_cane: 'Đứng chống gậy', stand_cup: 'Đứng cầm cốc', stand_phone: 'Đứng nghe điện thoại', stand_rail: 'Tựa lan can', stand_rail_cup: 'Tựa lan can cầm cốc', stand_sip: 'Đứng uống', throw_grenade: 'Ném lựu đạn', walk_bag: 'Xách túi đi', walk_cane: 'Chống gậy đi', walk_spear: 'Cầm giáo đi', wave: 'Vẫy tay', wave_rail_cup: 'Vẫy tay bên lan can', crawl_high: 'Bò cao' };
 const poseName = p => POSE_VI[p] || p.replace(/_/g, ' ');
+const POSE_GROUPS = [['Chiến đấu', /(aim|fire|throw|reload|grenade|duck|charge|hit_dirt|signal)/], ['Di chuyển', /^(walk|run|crawl|creep|roll|get_up|crouch_run|row)/], ['Ngồi, quỳ, nằm', /^(sit|kneel|crouch|prone)/], ['Cầm đồ vật', /(bag|cup|sip|phone|menu|photo|letter|flag|spear|cane|offer|pick_up)/], ['Đứng, cử chỉ', /^(stand|hold|talk|salute|wave|point|shrug|chest|hug)/]];
+const poseGroups = () => { const g = POSE_GROUPS.map(([n]) => [n, []]).concat([['Khác', []]]); for (const p of POSE_LIST) { const i = POSE_GROUPS.findIndex(([, re]) => re.test(p)); g[i < 0 ? g.length - 1 : i][1].push(p); } return g.filter(x => x[1].length); };
+const pickPose = (...c) => c.find(p => POSE_LIST.includes(p)) || 'stand';
+/* chuỗi động tác mẫu: f = mét đi về phía trước mặt, s = mét sang phải, dt = giây kể từ lúc bấm */
+const SEQS = () => [
+  { name: 'Chạy tới nấp rồi bắn', keys: [{ dt: 0, f: 0, s: 0, pose: pickPose('run_rifle', 'run') }, { dt: 2.6, f: 9, s: 0, pose: pickPose('crouch', 'kneel') }, { dt: 3.3, f: 9, s: 0, pose: pickPose('kneel_fire', 'aim_rifle') }] },
+  { name: 'Đi tuần qua lại', keys: [{ dt: 0, f: 0, s: 0, pose: pickPose('walk_rifle', 'walk') }, { dt: 4, f: 5, s: 0, pose: pickPose('walk_rifle', 'walk') }, { dt: 8, f: 0, s: 0, pose: pickPose('hold_rifle', 'stand') }] },
+  { name: 'Ném lựu đạn rồi nấp', keys: [{ dt: 0, f: 0, s: 0, pose: pickPose('hold_rifle', 'stand') }, { dt: .6, f: 0, s: 0, pose: pickPose('throw_grenade') }, { dt: 2.2, f: 0, s: 0, pose: pickPose('duck', 'crouch') }] },
+  { name: 'Bò lên trước rồi nằm bắn', keys: [{ dt: 0, f: 0, s: 0, pose: pickPose('crawl', 'prone') }, { dt: 5, f: 3, s: 0, pose: pickPose('prone_fire', 'prone') }] },
+  { name: 'Trúng đạn, ngã sấp', keys: [{ dt: 0, f: 0, s: 0, pose: pickPose('aim_rifle', 'hold_rifle') }, { dt: 1.4, f: 0, s: 0, pose: pickPose('hit_dirt') }, { dt: 2.4, f: .6, s: 0, pose: pickPose('prone', 'prone_aim') }] },
+  { name: 'Đứng nghiêm chào', keys: [{ dt: 0, f: 0, s: 0, pose: pickPose('stand') }, { dt: .5, f: 0, s: 0, pose: pickPose('salute') }, { dt: 2.8, f: 0, s: 0, pose: pickPose('stand') }] },
+];
+const BLENDS = [[.12, 'Nhanh'], [.3, 'Vừa'], [.8, 'Chậm'], [1.6, 'Rất chậm']];
+const myMoves = () => { let m = []; try { m = JSON.parse(localStorage.getItem('l3s_moves') || '[]'); } catch (e) { } for (const q of (proj.moves || [])) if (!m.some(x => x.name === q.name)) m.push(q); return m; };
+function applySeq(o, seq) { const st = posAt(o, T), ry = st.moving ? st.dir : (st.k.ry || 0), fx = Math.sin(ry), fz = Math.cos(ry), span = Math.max(...seq.keys.map(k => k.dt));
+  o.keys = o.keys.filter(k => k.t < T - .04 || k.t > T + span + .04);
+  for (const q of seq.keys) { const k = { t: +(T + q.dt).toFixed(2), pose: q.pose, x: +(st.x + fx * q.f + fz * q.s).toFixed(2), z: +(st.z + fz * q.f - fx * q.s).toFixed(2), ry: +(ry + (q.dry || 0)).toFixed(3) }; if (q.bones) k.bones = JSON.parse(JSON.stringify(q.bones)); if (q.blend != null) k.blend = q.blend; o.keys.push(k); }
+  o.keys.sort((a, b) => a.t - b.t); if (T + span > proj.dur) { proj.dur = Math.ceil(T + span + 1); $('#dur').value = proj.dur; }
+  commit(`Chuỗi «${seq.name}» lúc ${T.toFixed(1)} giây (${o.name})`); refreshAnim(); drawRuler(); }
+function seqOf(o, name) { const k0 = o.keys[0], ry = k0.ry || 0, fx = Math.sin(ry), fz = Math.cos(ry);
+  return { name, keys: o.keys.map(k => { const dx = k.x - k0.x, dz = k.z - k0.z, q = { dt: +(k.t - k0.t).toFixed(2), f: +(dx * fx + dz * fz).toFixed(2), s: +(dx * fz - dz * fx).toFixed(2), pose: k.pose, dry: +((k.ry || 0) - ry).toFixed(3) }; if (k.bones) q.bones = k.bones; if (k.blend != null) q.blend = k.blend; return q; }) }; }
+
 
 // ---- dự án
 const blank = () => ({ app: 'Live3D Studio', ver: 1, name: 'Dự án mới', created: new Date().toISOString(), era: 'ww2', dur: 10, tod: 'day', objects: [], camKeys: [], assets: {}, history: [], renders: [] });
@@ -174,7 +196,12 @@ function refreshChars() { const lib = JSON.parse(localStorage.getItem('l3s_chars
 function charSel() { const L = sel != null && live.get(sel); return L && L.obj.kind === 'char' ? L : null; }
 function refreshAnim() { const L = charSel(), P = $('#animPane'); if (!L) { P.innerHTML = '<div class="empty">Chọn một người để đặt động tác.</div>'; return; }
   const o = L.obj; let h = `<h4>${o.name}: động tác</h4><p class="note">Chọn động tác rồi bấm «Đặt khung khóa» ở thời điểm muốn. Người sẽ đi từ chỗ này tới chỗ khung khóa sau.</p>`;
-  h += `<label class="f">Động tác lúc ${T.toFixed(1)} giây</label><select id="aPose">${opt(POSE_LIST, curKey(o).pose, POSE_VI)}</select>`;
+  const ck = curKey(o); h += `<label class="f">Động tác lúc ${T.toFixed(1)} giây: <b>${poseName(ck.pose)}</b></label><p class="note">Bấm một động tác để đặt khung khóa ở thời điểm này.</p>`
+    + poseGroups().map(([g, ps]) => `<details class="pg"${g === 'Khác' ? '' : ' open'}><summary>${g} (${ps.length})</summary><div class="poses">${ps.map(p => `<button data-pose="${p}" class="${p === ck.pose ? 'on' : ''}" data-tip="${p}">${poseName(p)}</button>`).join('')}</div></details>`).join('')
+    + `<label class="f">Chuyển sang động tác này</label><select id="aBlend">${BLENDS.map(([v, n]) => `<option value="${v}"${Math.abs((ck.blend ?? .3) - v) < .01 ? ' selected' : ''}>${n} (${v} giây)</option>`).join('')}</select>`;
+  h += `<h4>Chuỗi động tác có sẵn</h4><p class="note">Đặt cả chuỗi bắt đầu từ ${T.toFixed(1)} giây, đi theo hướng người đang quay mặt.</p><div class="poses">${SEQS().map((q, i) => `<button data-seq="${i}">▶ ${q.name}</button>`).join('')}</div>`
+    + (myMoves().length ? `<h4>Chuỗi của bạn</h4><div class="poses">${myMoves().map((q, i) => `<button data-my="${i}">⭐ ${q.name}</button>`).join('')}</div>` : '')
+    + `<div class="row2"><input id="aSeqName" placeholder="Tên chuỗi, ví dụ: Xung phong"><button id="aSeqSave" data-tip="Lưu toàn bộ khung khóa của người này thành chuỗi dùng lại cho người khác">Lưu chuỗi</button></div>`;
   h += '<h4>Các khung khóa</h4>' + o.keys.map((k, i) => `<button data-k="${i}" class="${i === selKey ? 'on' : ''}">◆ ${k.t.toFixed(1)} giây: ${poseName(k.pose)}</button>`).join('') + (o.keys.length > 1 ? `<div style="margin-top:6px"><button id="aDelKey">Xóa khung khóa đang chọn</button></div>` : '');
   const kk = o.keys.find(x => Math.abs(x.t - T) < .05), cur = (kk && kk.bones && kk.bones[jointSel]) || bonesAt(o, T)[jointSel] || [0, 0, 0], J = JOINTS.find(j => j[0] === jointSel);
   h += `<h4>Chỉnh từng bộ phận lúc ${T.toFixed(1)} giây</h4><p class="note">Chọn bộ phận rồi kéo thanh. Dáng đã chỉnh được lưu vào khung khóa ở thời điểm này và chuyển mượt sang khung khóa sau.</p><div class="joints">${JOINTS.map(j => `<button data-j="${j[0]}" class="${j[0] === jointSel ? 'on' : ''}">${j[1]}</button>`).join('')}</div>`
@@ -186,7 +213,11 @@ function refreshAnim() { const L = charSel(), P = $('#animPane'); if (!L) { P.in
   $$('#animPane [data-ax]').forEach(r => { r.oninput = () => { const k = keyHere(), ax = r.dataset.ax; k.bones[jointSel][AX[ax]] = +r.value / 57.3; $('#jv_' + ax).textContent = r.value + '°'; drawRuler(); };
     r.onchange = () => { commit(`Chỉnh ${J[1].toLowerCase()} lúc ${T.toFixed(1)} giây (${o.name})`); }; });
   $('#aZero').onclick = () => { const k = o.keys.find(x => Math.abs(x.t - T) < .05); if (k && k.bones) { k.bones[jointSel] = [0, 0, 0]; commit(`Trả ${J[1].toLowerCase()} về dáng gốc (${o.name})`); refreshAnim(); } };
-  $('#aPose').onchange = e => { setKey(o, e.target.value); };
+  $$('#animPane [data-pose]').forEach(b => b.onclick = () => setKey(o, b.dataset.pose));
+  $('#aBlend').onchange = e => { let k = o.keys.find(x => Math.abs(x.t - T) < .05) || curKey(o); k.blend = +e.target.value; commit(`Chuyển động tác ${BLENDS.find(b => b[0] === k.blend)[1].toLowerCase()} lúc ${k.t.toFixed(1)} giây (${o.name})`); };
+  $$('#animPane [data-seq]').forEach(b => b.onclick = () => applySeq(o, SEQS()[+b.dataset.seq]));
+  $$('#animPane [data-my]').forEach(b => b.onclick = () => applySeq(o, myMoves()[+b.dataset.my]));
+  $('#aSeqSave').onclick = () => { const n = ($('#aSeqName').value || '').trim() || `Chuỗi của ${o.name}`; const m = myMoves().filter(q => q.name !== n); m.push(seqOf(o, n)); localStorage.setItem('l3s_moves', JSON.stringify(m)); proj.moves = m; commit(`Lưu chuỗi động tác «${n}»`); hint(`Đã lưu chuỗi «${n}». Chọn người khác rồi bấm nó trong «Chuỗi của bạn».`); refreshAnim(); };
   $$('#animPane [data-k]').forEach(b => b.onclick = () => { selKey = +b.dataset.k; T = o.keys[selKey].t; refreshAnim(); drawRuler(); });
   const d = $('#aDelKey'); if (d) d.onclick = () => { if (selKey > 0) { o.keys.splice(selKey, 1); selKey = -1; commit('Xóa khung khóa của ' + o.name); refreshAnim(); drawRuler(); } };
 }
@@ -281,11 +312,12 @@ refreshChars(); refreshProj(); drawRuler(); hint('Bấm vào vật hoặc ngư�
 // ---- vòng vẽ
 const clock = new THREE.Clock();
 function frame() { const dt = Math.min(.1, clock.getDelta()); if (playing) { T += dt; if (T >= proj.dur) { T = proj.dur; playing = false; $('#bPlay').innerHTML = '<span class="i">▶</span>Xem thử'; } drawRuler(); }
-  for (const L of live.values()) if (L.actor) { const o = L.obj, a = L.actor, st = posAt(o, T); const pose = st.moving && story.has('move_' + st.k.pose) ? st.k.pose : st.k.pose; story.pose(a, pose, st.moving);
+  for (const L of live.values()) if (L.actor) { const o = L.obj, a = L.actor, st = posAt(o, T); const pose = st.moving && story.has('move_' + st.k.pose) ? st.k.pose : st.k.pose; a.fade = st.k.blend ?? .3; const jump = !playing && Math.abs(T - (L.lastT ?? -9)) > .04; L.lastT = T;
+    if (jump) { a.cur = null; story.pose(a, pose, st.moving, true); if (a.act) { const d = Math.max(.01, a.act.getClip().duration), lt = Math.max(0, T - st.k.t); a.act.time = a.cur.startsWith('once_') ? Math.min(lt, d - .001) : lt % d; } a.mixer.update(0); } else story.pose(a, pose, st.moving);
     if (!drag || drag.start == null || sel !== o.id) { L.root.position.set(o.pos[0] + st.x, o.pos[1], o.pos[2] + st.z); L.root.rotation.y = (o.rot[1] || 0) + (st.moving ? st.dir : (st.k.ry || 0)); }
     a.mixer.update(playing ? dt : dt * .5); applyBones(a, bonesAt(o, T)); try { story.updateRifle(a, { pose }); } catch (e) { } }
   if (playing) { const c = camAt(T); if (c) { cam.position.copy(c.p); orbit.target.copy(c.la); } }
   if (box) box.update(); orbit.update(); renderer.render(scene, cam); requestAnimationFrame(frame); }
 addEventListener('resize', () => { W = VIEW.clientWidth; H = VIEW.clientHeight; renderer.setSize(W, H); cam.aspect = W / H; cam.updateProjectionMatrix(); });
-window.STUDIO = { proj: () => proj, add, update, joint: (id, b, v, t) => { const o = live.get(id).obj; if (t != null) T = t; let k = o.keys.find(x => Math.abs(x.t - T) < .05); if (!k) { const st = posAt(o, T); k = { t: +T.toFixed(2), pose: curKey(o).pose, x: st.x, z: st.z, ry: 0 }; o.keys.push(k); o.keys.sort((a, c) => a.t - c.t); } (k.bones = k.bones || {})[b] = v.map(d => d / 57.3); commit('Chỉnh ' + b); refreshAnim(); drawRuler(); }, addChar, select, setKey, fromMuse, live, cam, orbit, get T() { return T; }, set T(v) { T = v; drawRuler(); }, play: () => $('#bPlay').click(), tab: n => $(`[data-tab="${n}"]`).click(), ready: true };
+window.STUDIO = { proj: () => proj, add, update, joint: (id, b, v, t) => { const o = live.get(id).obj; if (t != null) T = t; let k = o.keys.find(x => Math.abs(x.t - T) < .05); if (!k) { const st = posAt(o, T); k = { t: +T.toFixed(2), pose: curKey(o).pose, x: st.x, z: st.z, ry: 0 }; o.keys.push(k); o.keys.sort((a, c) => a.t - c.t); } (k.bones = k.bones || {})[b] = v.map(d => d / 57.3); commit('Chỉnh ' + b); refreshAnim(); drawRuler(); }, addChar, select, setKey, applySeq: (id, i) => applySeq(live.get(id).obj, SEQS()[i]), seqs: () => SEQS().map(q => q.name), poseGroups, fromMuse, live, cam, orbit, get T() { return T; }, set T(v) { T = v; drawRuler(); }, play: () => $('#bPlay').click(), tab: n => $(`[data-tab="${n}"]`).click(), ready: true };
 frame();
