@@ -6,6 +6,7 @@ import * as NAT from './nature.js';
 import { Battle, fixWorldMats, crossMode } from './battle.js';
 import { FX } from './fx.js';
 import { flagTexture } from './flags.js';
+import { makeBridge, makeVillage, houseStyleFor, makeFortress } from './build.js';
 
 const SLOT_X = [-1.05, 1.06, -2.42, 2.50, 0, 3.62, -3.65, 4.55], SEAT_X = [-.62, .7, -1.95, 1.91, -3.28, 3.18, -4.30, 4.26];
 // hố cá nhân, hố chông, hố hổ, cửa hầm cho trận rừng Việt Nam (vị trí tất định theo cảnh)
@@ -72,7 +73,9 @@ function autoShots(sc, S) {
   out.sort((x, y) => x.p - y.p);
   if (out.length === 1) { out.push({ p: 38, type: acts.length > 1 ? 'medium' : 'low', focus }); out.push({ p: 70, type: mode === 'close' || !war ? 'close' : 'over', focus }); }
   else if (out[out.length - 1].p < 68) out.push({ p: Math.min(82, out[out.length - 1].p + 24), type: 'close', focus });
-  return out; }
+  /* mỗi cú dài ít nhất ~1,6 giây (phim không cắt liên tục như game); cú cuối không quá sát cuối cảnh */
+  const minP = Math.min(40, 160 / dur), kept = [out[0]]; for (const o of out.slice(1)) if (o.p - kept[kept.length - 1].p >= minP && 100 - o.p >= minP * .7) kept.push(o);
+  return kept; }
 
 // dáng chiến đấu theo thứ tự người: người 0 giữ đúng dáng kịch bản, người sau đổi sang dáng cùng loại
 const BATTLE_VARY = {
@@ -144,7 +147,7 @@ export class Story {
     const BV = this.isWar && row.role === 'soldier' ? battleVary(ai, row) : null;
     const keys = (row.keys || [{ f: 0, at: 'stand1', pose: 'stand' }]).map(k => ({ ...k, pose: BV ? BV.pose(this.canon(k.pose)) : this.canon(k.pose), ...slotPos(k.at, ai), ...(k.px != null ? { x: k.px, z: k.pz } : {}) })).map(k => BV && k.px == null ? { ...k, x: k.x + BV.dx, z: k.z + BV.dz, ry: k.ry ?? BV.ry } : k).map(k => this.env && this.env.trench && k.px == null ? { ...k, z: this.env.trench.zcAt(k.x) - .1 } : k).sort((a, b) => a.f - b.f);
     // lời kể «chạy / bò / đi» mà kịch bản không cho chỗ mới: người vẫn phải di chuyển thật trong lúc nhịp đó kéo dài (không chạy tại chỗ)
-    if (!(this.env && this.env.trench)) { let ox = 0, oz = 0; const dur = this.dur || 5, side = ai % 2 ? -1 : 1;
+    if (!(this.env && this.env.trench)) { let ox = 0, oz = 0; const dur = this.dur || 5, side = (this.sceneIx | 0) % 2 ? -1 : 1;   /* cả nhóm đi cùng một hướng (lệch làn chút ít), không ai đi ngược đâm xuyên qua người kia */
       for (let i = 0; i < keys.length; i++) { const k = keys[i], nx = keys[i + 1], same = !nx || (nx.x === k.x && nx.z === k.z); k.x += ox; k.z += oz;
         const sp = MOVE_SPEED[k.pose] || (/^walk/.test(k.pose) ? 1.1 : 0); if (!sp || !same || k.px != null) continue;
         const span = ((nx ? nx.f : 1) - k.f) * dur; let L = Math.min(this.isWar ? 11 : 4, sp * span * .9), dir = this.isWar ? new THREE.Vector3(side * (.75 + (ai % 3) * .1), 0, -.55 + (ai % 2) * .25).normalize() : new THREE.Vector3(side, 0, .15).normalize();
@@ -168,7 +171,20 @@ export class Story {
     const want = moving && this.has('move_' + pose) ? 'move_' + pose : (this.has('once_' + pose) ? 'once_' + pose : (this.has('pose_' + pose) ? 'pose_' + pose : 'pose_stand'));
     if (a.cur === want) return; const cl = this.clips[want], act = a.mixer.clipAction(cl); const once = want.startsWith('once_');
     act.reset(); act.setLoop(once ? THREE.LoopOnce : (want.startsWith('move_') ? THREE.LoopRepeat : THREE.LoopPingPong), Infinity); act.clampWhenFinished = once; act.time = once ? 0 : (a.row.id.charCodeAt(0) % 7) * .1; act.play();
-    if (a.act && !instant) { act.crossFadeFrom(a.act, .25, false); } else if (a.act) a.act.stop(); a.act = act; a.cur = want;
+    if (a.act && !instant) { act.crossFadeFrom(a.act, .25, false); } else if (a.act) a.act.stop(); a.act = act; a.cur = want; this.handProp(a, pose);
+  }
+  /* đồ cầm tay theo tư thế: thư / giấy, ảnh, cốc, điện thoại, thực đơn (tư thế cầm mà tay trống thì người xem không hiểu) */
+  handProp(a, pose) {
+    const kind = /letter|paper|order/.test(pose) ? 'letter' : /photo/.test(pose) ? 'photo' : /cup|sip/.test(pose) ? 'cup' : /phone/.test(pose) ? 'phone' : /menu/.test(pose) ? 'menu' : null;
+    a.props = a.props || {}; for (const [k, o] of Object.entries(a.props)) o.visible = k === kind; if (!kind || a.props[kind]) return;
+    let hand = null; a.root.traverse(o => { if (o.isBone && /RightHand$/.test(o.name)) hand = o; }); if (!hand) return;
+    const ws = new THREE.Vector3(); hand.getWorldScale(ws); const k = 1 / (ws.x || 1), g = new THREE.Group(); g.scale.setScalar(k);
+    const M = (c, r = .9) => new THREE.MeshStandardMaterial({ color: c, roughness: r, side: THREE.DoubleSide });
+    if (kind === 'letter') { const m = new THREE.Mesh(new THREE.PlaneGeometry(.16, .22, 4, 4), M(0xe9e0c8)); const pa = m.geometry.attributes.position; for (let i = 0; i < pa.count; i++) pa.setZ(i, Math.sin(pa.getX(i) * 18) * .006); m.geometry.computeVertexNormals(); m.position.set(0, .1, .03); g.add(m); }
+    else if (kind === 'photo' || kind === 'menu') { const w = kind === 'menu' ? .2 : .1, h = kind === 'menu' ? .3 : .14; const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, .003), M(kind === 'menu' ? 0x5a3a24 : 0xf2efe6)); m.position.set(0, .08, .03); g.add(m); }
+    else if (kind === 'cup') { const m = new THREE.Mesh(new THREE.CylinderGeometry(.04, .034, .09, 16), M(0xe8e4dc, .5)); m.position.set(0, .07, .05); g.add(m); }
+    else { const m = new THREE.Mesh(new THREE.BoxGeometry(.07, .145, .009), M(0x1a1c1e, .35)); m.position.set(0, .08, .03); g.add(m); }
+    g.traverse(q => { if (q.isMesh) { q.castShadow = true; q.frustumCulled = false; } }); hand.add(g); a.props[kind] = g;
   }
 
   step(dt) {
@@ -181,8 +197,12 @@ export class Story {
       if (k.drift) { }
       else if (nx && (nx.x !== k.x || nx.z !== k.z) && mv) { const span = Math.max(.2, (nx.f - k.f) * this.dur); const p = Math.min(1, (u - k.f) * this.dur / span); tx = k.x + (nx.x - k.x) * p; tz = k.z + (nx.z - k.z) * p; moving = p < 1; }
       else if (nx && (nx.x !== k.x || nx.z !== k.z) && u >= nx.f - .0001) { tx = nx.x; tz = nx.z; }
+      /* hai người không đứng / đi cùng một chỗ: đích trùng (hoặc sát) đích của người đã xét thì lệch sang ngang 1 m, đi sát nhau thì đẩy ra, không ai lồng vào ai */
+      for (const o of this.actors) { if (o === a) break; if (!o._tgt) continue; const ex = tx - o._tgt.x, ez = tz - o._tgt.z, de = Math.hypot(ex, ez); if (de < 1.0) { const dx0 = (nx ? nx.x - k.x : 0) || 1, dz0 = (nx ? nx.z - k.z : 0), dl = Math.hypot(dx0, dz0) || 1, px = -dz0 / dl, pz = dx0 / dl, sg = de > .01 && (ex * px + ez * pz) < 0 ? -1 : 1; tx += px * sg * (1.05 - de); tz += pz * sg * (1.05 - de); } }
+      a._tgt = { x: tx, z: tz };
       const target = new THREE.Vector3(tx, 0, tz), d = target.clone().sub(a.pos); const len = d.length();
       a.vel = 0; if (len > .001) { const stepLen = Math.min(len, (mv || 1.2) * dt * 1.0); a.pos.addScaledVector(d.normalize(), stepLen); a.vel = dt > 0 ? stepLen / dt : 0; }
+      for (const o of this.actors) { if (o === a || !o.pos) continue; const sx = a.pos.x - o.pos.x, sz = a.pos.z - o.pos.z, sd = Math.hypot(sx, sz); if (sd < .9) { const k2 = (.9 - sd) * .6; if (sd > .001) { a.pos.x += sx / sd * k2; a.pos.z += sz / sd * k2; } else a.pos.x += k2; } }
       const walking = moving && len > .02;
       if (walking) { a.stepT = (a.stepT ?? 0) - dt; if (a.stepT <= 0) { a.stepT = 1.44; (window.__ev = window.__ev || []).push({ t: this.T, kind: 'steps', gain: .42, pan: Math.max(-1, Math.min(1, (a.pos.x - this.cam.position.x) / 12)) }); } }
       const look = k.look && this.actors.find(o => o.id === k.look);
@@ -201,6 +221,8 @@ export class Story {
 
   // hiệu ứng dùng chung: có chiến trường thì dùng FX của chiến trường, không thì tạo FX nhẹ
   getFX() { if (this.battle) return this.battle.fx; if (!this.fxl) { this.fxl = new FX(this.scene, 3); this.fxl.onEvent = (kind, p, g, off, info) => { const cp = this.cam.position, d = Math.hypot(p.x - cp.x, p.z - cp.z); (window.__ev = window.__ev || []).push({ t: Math.max(0, this.T + off), kind, pan: Math.max(-1, Math.min(1, (p.x - cp.x) / 24)), gain: g / (1 + d / 22) * 1.6, ...(info && info.gun ? { gun: info.gun } : {}), ...(info && info.nat ? { nat: info.nat } : {}) }); }; } return this.fxl; }
+  /* báo cho Muse vật nào Live3D tự dựng, vật nào thay gần đúng (Muse ghi vào nhật ký và cảnh báo nếu hình lệch lời kể) */
+  note(o) { (window.__ev = window.__ev || []).push({ t: Math.max(0, this.T || 0) + .01, kind: 'built', gain: 0, ...o }); }
   ev(kind, t, gain = 1, pos = null) { const cp = this.cam.position; (window.__ev = window.__ev || []).push({ t, kind, pan: pos ? Math.max(-1, Math.min(1, (pos.x - cp.x) / 24)) : 0, gain }); }
   // ném lựu đạn: bay vòng cung từ tay tới đích rồi nổ
   throwFX(a, k, u) {
@@ -297,13 +319,38 @@ export class Story {
     if (s.type === 'track' && f && !inTr) { // bám theo người đang chạy: đứng ngang hướng chạy, lùi trước mặt một chút
       const v = f.root.getWorldDirection(new THREE.Vector3()).setY(0).normalize(), sd = new THREE.Vector3(v.z, 0, -v.x); if (sd.z < 0) sd.negate();
       p = fp.clone().addScaledVector(sd, 4.2).addScaledVector(v, 1.6); p.y = gy + 1.35; la = fp.clone().addScaledVector(v, 1.2); la.y = gy + 1.0; }
+    /* quay như phim, không như máy quay game bám đuôi:
+       - mỗi cú máy cắt dứt khoát (không trôi từ cú này sang cú kia), máy đặt chỗ cố định rồi chỉ di chuyển chậm theo kiểu máy (đẩy vào, trượt ngang, nâng cần), người quay lia theo người được quay hơi trễ
+       - ống kính theo cỡ cảnh: cận dùng ống dài (hậu cảnh nén, mờ), toàn cảnh dùng ống rộng hơn; máy lùi xa tương ứng để giữ cỡ người trong khung
+       - bố cục một phần ba: người được quay lệch sang một bên, chừa khoảng trống phía họ nhìn / chạy tới */
+    const FOV = { wide: 40, high: 36, medium: 30, close: 22, over: 27, low: 32, veh: 34, track: 30 }, fixCam = Array.isArray(sc.cam?.fix);
+    const fov = inTr || fixCam ? 38 : (FOV[s.type] || 38);
+    if (fov !== 38) { const kd = Math.tan(19 * Math.PI / 180) / Math.tan(fov / 2 * Math.PI / 180); p = la.clone().add(p.clone().sub(la).multiplyScalar(kd)); if (this.env && this.env.hgt) { const g2 = this.env.hgt(p.x, p.z); if (p.y < g2 + .35) p.y = g2 + .35; } }
+    if (this.cam.fov !== fov) { this.cam.fov = fov; this.cam.updateProjectionMatrix(); }
+    const thirds = f && ['close', 'medium', 'low', 'track'].includes(s.type) && !inTr;
+    if (thirds) { const dv = la.clone().sub(p).setY(0), dist = Math.max(.5, dv.length()); dv.normalize(); const right = new THREE.Vector3(-dv.z, 0, dv.x), face = f.root.getWorldDirection(new THREE.Vector3()).setY(0);
+      const sg = face.lengthSq() > 1e-4 ? Math.sign(face.normalize().dot(right)) || 1 : ((this._shotIx | 0) % 2 ? 1 : -1), hf = Math.atan(Math.tan(fov / 2 * Math.PI / 180) * (this.cam.aspect || 1.78)); la = la.clone().addScaledVector(right, sg * dist * Math.tan(hf) / 3.2); }
+    const si = plan.indexOf(s);
+    if (fixCam) this.rig = null;
+    else if (this._shotIx !== si || !this.rig || this.rig.sc !== this.sceneIx) { /* cắt sang cú mới: đặt máy, chọn kiểu chuyển động máy cho cả cú */
+      const dur = Math.max(.1, this.sc.t1 - this.sc.t0), nx = plan[si + 1], len = Math.max(.8, ((nx ? nx.p : 100) - s.p) / 100 * dur), d0 = la.clone().sub(p), dist = d0.length(), fw = d0.clone().setY(0).normalize(), sd = new THREE.Vector3(-fw.z, 0, fw.x), R2 = rng(si * 31 + (this.sceneIx | 0) * 7 + 3);
+      const mv = new THREE.Vector3(); if (s.type === 'close' || s.type === 'medium') mv.addScaledVector(fw, dist * .07);   /* đẩy máy vào rất chậm */
+      else if (s.type === 'wide' || s.type === 'high') mv.addScaledVector(sd, (R2() < .5 ? -1 : 1) * Math.min(2.2, dist * .14));   /* trượt ngang trên ray */
+      else if (s.type === 'low') mv.y = .22;   /* cần cẩu nâng nhẹ */
+      else if (s.type === 'over') mv.addScaledVector(sd, (R2() < .5 ? -1 : 1) * .12);
+      this.rig = { sc: this.sceneIx, t0: this.T, len, p0: p.clone(), mv, la: la.clone(), track: s.type === 'track' && !inTr };
+      this._shotIx = si; this.camState = null; }
+    if (this.rig) { const r = this.rig, u2 = Math.min(1, (this.T - r.t0) / r.len), e = u2 * u2 * (3 - 2 * u2);
+      if (r.track) { r.p0.lerp(p, 1 - Math.exp(-dt * 2.2)); p = r.p0.clone(); }   /* máy chạy song song người đang chạy (như xe ray), mượt, không giật theo từng bước */
+      else p = r.p0.clone().addScaledVector(r.mv, e);
+      r.la.lerp(la, 1 - Math.exp(-dt * (r.track ? 3 : 1.8))); la = r.la.clone(); }
     // máy quay cầm tay: luôn hơi trôi; giữa trận rung mạnh hơn, giật khi có tiếng nổ gần
     { const T = this.T, war = this.isWar && this.battle && !/quiet/.test(sc.war?.battle || ''), tight = ['close', 'medium', 'over', 'track', 'low'].includes(s.type);
       let kick = 0; for (const e of (window.__ev || [])) if (e.t <= T && e.t > T - .6 && /boom|explo|shell|tank|cannon|bomb/.test(e.kind || '')) kick = Math.max(kick, (e.gain || .5) * (1 - (T - e.t) / .6));
       const amp = (tight ? .012 : .008) + (war ? (tight ? .03 : .02) : 0) + Math.min(.12, kick * .08), n = (a, b) => Math.sin(T * a + b) * .6 + Math.sin(T * a * 2.3 + b * 1.7) * .3 + Math.sin(T * a * 5.1 + b * .3) * .1 * (war ? 2 : 1);
       this.shake = new THREE.Vector3(n(1.3, 1) * amp, n(1.7, 2) * amp * .8, n(1.1, 3) * amp * .5); this.dof = tight; }
     { const bt = this.battle, hn = bt && bt.hint; // lời kể nhắc tới đâu thì máy quay nghiêng/xoay về đó (cảnh rộng/cao)
-      if (hn && bt.t < hn.until && !TR && !['close', 'medium', 'low', 'veh'].includes(s.type)) {   /* trong chiến hào không quay về phía tiếng nổ xa: sẽ nhìn thẳng vào vách đất */ const hp = hn.obj ? hn.obj.position : hn.p; la = la.clone().lerp(new THREE.Vector3(hp.x, Math.max(1.1, hp.y * .55), hp.z), .6); p = p.clone(); p.x += (hp.x - p.x) * .3; } }
+      if (hn && bt.t < hn.until && !TR && !['close', 'medium', 'low', 'veh'].includes(s.type)) {   /* trong chiến hào không quay về phía tiếng nổ xa: sẽ nhìn thẳng vào vách đất */ const hp = hn.obj ? hn.obj.position : hn.p; la = la.clone().lerp(new THREE.Vector3(hp.x, Math.max(1.1, hp.y * .55), hp.z), .6); if (!this.rig) { p = p.clone(); p.x += (hp.x - p.x) * .3; } } }
     /* không để máy quay chui vào người khác (đầu, vai, tờ giấy đang cầm): người nào đứng chắn ngay trước ống kính thì máy quay né sang bên */
     for (let it = 0; it < 2 && s.type !== 'high'; it++) { const dv = la.clone().sub(p), L = dv.length(); if (L < .01) break; dv.multiplyScalar(1 / L); let hit = null;
       for (const a of this.actors) { if (a === f || !a.root) continue; const ap = a.root.position, top = ap.y + 1.85 * (a.hs || 1);
@@ -322,7 +369,7 @@ export class Story {
     if (Math.hypot(la.x - p.x, la.z - p.z) < .5) { la = la.clone(); const dd = new THREE.Vector3(la.x - p.x, 0, la.z - p.z); if (dd.lengthSq() < 1e-4) dd.set(0, 0, -1); dd.normalize(); la.x = p.x + dd.x * .5; la.z = p.z + dd.z * .5; }
     if (this._shotDbg !== s) { this._shotDbg = s; console.log('SHOT ' + JSON.stringify({ sc: this.sceneIx, T: +this.T.toFixed(2), p: s.p, type: s.type, focus: s.focus, cam: [p.x, p.y, p.z].map(v => +v.toFixed(2)), la: [la.x, la.y, la.z].map(v => +v.toFixed(2)), fp: f ? [f.pos.x, f.pos.z].map(v => +v.toFixed(2)) : null, inTr: !!inTr })); }
     if (Array.isArray(sc.cam?.fix) && sc.cam.fix.length === 6) { p.set(sc.cam.fix[0], sc.cam.fix[1], sc.cam.fix[2]); la.set(sc.cam.fix[3], sc.cam.fix[4], sc.cam.fix[5]); this.camState = null; }   /* máy quay cố định (dùng cho ảnh kiểm tra / bìa) */
-    if (!this.camState) this.camState = { p: p.clone(), la: la.clone() }; else { const a = 1 - Math.exp(-dt * 3.2); this.camState.p.lerp(p, a); this.camState.la.lerp(la, a); }
+    if (!this.camState || this.rig) this.camState = { p: p.clone(), la: la.clone() }; else { const a = 1 - Math.exp(-dt * 3.2); this.camState.p.lerp(p, a); this.camState.la.lerp(la, a); }   /* có cú máy đặt sẵn thì không trôi thêm: chuyển động máy đã mượt, cắt cú là cắt hẳn */
     this.cam.position.copy(this.camState.p).add(this.shake || new THREE.Vector3()); this.cam.lookAt(this.camState.la.clone().addScaledVector(this.shake || new THREE.Vector3(), .6));
   }
 }
@@ -350,8 +397,9 @@ function gearFor(S, m, row, era, war, keys, side, R, kit) {
   const bones = {}; m.traverse(o => { if (o.isBone) bones[o.name] = o; });
   const add = (name) => { const src = S.gear.scene.getObjectByName(name); if (!src) return; const bn = src.parent?.name; const bone = bones[bn]; if (!bone) return;
     const c = src.clone(true); c.traverse(q => { if (q.isMesh) { q.castShadow = true; q.frustumCulled = false; const mm = Array.isArray(q.material) ? q.material : [q.material]; q.material = mm.map(x => { x = x.clone(); const nm = x.name.replace(/\.\d+$/, '').replace(/^g_/, ''); if (colors[nm]) x.color = colors[nm].clone(); x.transparent = false; x.metalness = nm === 'fitting' ? .7 : 0; x.roughness = Math.max(.5, x.roughness); x.envMapIntensity = 1.5; return x; }); if (Array.isArray(q.material) && q.material.length === 1) q.material = q.material[0]; } });
-    bone.add(c); out.push(c); };
-  if (kit.head !== 'm1') add('G_hat_' + kit.head);
+    bone.add(c); out.push(c);
+    if (name === 'G_hat_stahl') { const ws = new THREE.Vector3(); bone.getWorldScale(ws); c.position.y += .014 / (ws.y || 1); }   /* mũ sắt Đức: nhích lên 1,4 cm theo trục đầu, vành mũ không che mắt khi cúi */ };
+  if (kit.head !== 'm1') { add('G_hat_' + kit.head); }
   add('G_belt_' + (row.role === 'officer' ? 'officer' : 'soldier'));
   if (!/ancient|medieval|classic|bronze|iron/.test(String(era || '')) && row.role !== 'medic') { const belt = out[out.length - 1]; let mesh = null; belt && belt.traverse(q => { if (q.isMesh && !mesh) mesh = q; });
     if (mesh) { mesh.geometry.computeBoundingBox(); const bb = mesh.geometry.boundingBox, ex = bb.max.x - bb.min.x, ez = bb.max.z - bb.min.z, ey = bb.max.y - bb.min.y, dim = [ex, ey, ez].sort((a, b) => a - b); const k = dim[2] / .38;
@@ -416,6 +464,14 @@ function warMapTex(seed, w = 1024, h = 704) { const cv = document.createElement(
   for (let k = 0; k < 16; k++) { const ux = rr() * w, uy = rr() * h * .6, red = rr() < .5; c.strokeStyle = red ? 'rgba(160,30,25,.9)' : 'rgba(35,60,140,.9)'; c.lineWidth = 2.5; c.strokeRect(ux, uy, 34, 22); c.beginPath(); c.moveTo(ux, uy); c.lineTo(ux + 34, uy + 22); c.moveTo(ux + 34, uy); c.lineTo(ux, uy + 22); c.stroke(); }
   c.fillStyle = 'rgba(40,30,20,.75)'; c.font = 'bold 22px serif'; for (let k = 0; k < 8; k++) c.fillText(['HILL 112', 'SECTOR B', 'FORD', 'RIDGE', 'X-ROADS', 'BRIDGE', 'DEPOT', 'HQ'][k], rr() * (w - 120), 30 + rr() * (h * .55));
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; }
+/* kịch bản nói cầu gì: war.bridge ('steel'|'stone'|'wood'|'pontoon'|'none', thêm 'broken'), không có thì đoán từ lời kể rồi theo thời kỳ */
+export function bridgeSpec(sc = {}, era = 'ww2') { const w = (sc.war && sc.war.bridge) || '', t = stripV((sc.captions || []).map(c => c.text).join(' '));
+  const broken = /broken|blown|destroy/.test(w) || (sc.war && sc.war.demolish === 'bridge') || /\b(blew|blown|blow up|destroyed|collapsed) (up )?(the )?bridge|bridge (was |had been )?(blown|destroyed|collapsed|down)|cau (bi )?(no|sap|gay|danh sap)|pha cau/.test(t);
+  let type = /steel|stone|wood|pontoon|none/.exec(w)?.[0], why = type ? 'script' : '';
+  if (!type) { if (/pontoon|floating bridge|cau phao/.test(t)) type = 'pontoon'; else if (/stone bridge|arch(ed)? bridge|cau da/.test(t)) type = 'stone'; else if (/wooden bridge|footbridge|cau go|cau tre/.test(t)) type = 'wood'; else if (/(iron|steel|railway|rail) bridge|cau sat/.test(t)) type = 'steel'; if (type) why = 'captions'; }
+  if (!type) { type = /ancient|medieval|feudal|tamquoc|trinh|nguyen|napoleon|fiction/.test(era || '') ? 'stone' : 'steel'; why = 'era'; }
+  return { type, broken, why }; }
+
 function buildPlace(scene, place, tod, S) {
   S.isWar = S.POSES.warPlaces.includes(place);
   const addSeats = () => {
@@ -437,6 +493,13 @@ function buildPlace(scene, place, tod, S) {
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(.035, .05, hh, 10), mat(0x6b4a2a, .7)); pole.position.set(x, y0 + hh / 2, z); add(pole); const ball = new THREE.Mesh(new THREE.SphereGeometry(.07, 12, 8), new THREE.MeshStandardMaterial({ color: 0xc9a227, metalness: .8, roughness: .35 })); ball.position.set(x, y0 + hh + .05, z); add(ball);
     const fw = hh * .38, fh = fw * .625, g = new THREE.PlaneGeometry(fw, fh, 28, 10), cl = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: tx ? 0xffffff : c, map: tx, side: THREE.DoubleSide, roughness: .85 })); cl.position.set(x + fw / 2 + .04, y0 + hh - fh / 2 - .15, z); cl.userData.base = g.attributes.position.array.slice(); add(cl); if (f.rise) cl.userData.rise = { lo: y0 + fh / 2 + .3, hi: cl.position.y }; S.flags.push(cl); };
   if (S.isWar) fl.forEach(addFlag);
+  /* làng, thị trấn trong kịch bản (cover «houses» hoặc nơi «ruins»): Live3D tự dựng nhà theo nước và thời kỳ, đặt phía sau trận địa; đổ nát khi có pháo kích */
+  if (S.isWar && ((S.sc.war && (S.sc.war.cover || []).includes('houses')) || place === 'ruins') && !/^(sea|sky|warroom|train)$/.test(place)) {
+    const w = S.sc.war || {}, sides = S.tl.sides || [], own = (w.country || (w.action === 'attack' ? sides[1] : sides[0]) || {}), style = w.houseStyle || houseStyleFor(own.id || own, S.tl.era);
+    const dmg = place === 'ruins' || (w.cover || []).includes('ruins') ? .75 : /shelling|armor|siege/.test(w.battle || '') ? .45 : /air/.test(w.battle || '') ? .5 : 0;
+    const rz = S.env && S.env.riverZ, vz = place === 'river' && rz != null ? rz - (S.env.riverHalf || 5) - 14 : -30;
+    const v = makeVillage({ style, n: 9, spread: 70, damage: dmg, seed: 41 + (S.sceneIx | 0) * 13, tex: S.mtex, avoid: (x, z, r) => S.env && S.env.riverAt && Math.abs(z + vz - S.env.riverAt(x)) < (S.env.riverHalf || 5) + r });
+    v.position.set(0, 0, vz); add(v); S.note({ what: 'village', style, damage: dmg, made: 'built', why: (w.cover || []).includes('houses') ? 'script' : 'place' }); }
   /* không có cờ trong kịch bản: mỗi phe cắm cờ nước mình phía sau vị trí của phe đó (như bản Blender), để người xem nhận ra hai bên */
   if (S.isWar && !fl.length && (S.tl.sides || []).length === 2 && /^(battlefield|trench|ruins|warcamp|river|beach|jungle)$/.test(place)) { const Rf = rng(31 + (S.sceneIx | 0) * 7), j = () => (Rf() - .5) * 5; addFlag({ side: S.tl.sides[0].id, x: -9 + j(), z: -15 + j(), h: 5.6 }, 0); addFlag({ side: S.tl.sides[1].id, x: 10 + j(), z: -19 + j(), h: 5.6 }, 1); }
   const inst = (geo, mt, list, colFn) => { const im = new THREE.InstancedMesh(geo, mt, list.length), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), sc = new THREE.Vector3(); list.forEach((o, k) => { e.set(o.rx || 0, o.ry || 0, o.rz || 0); q.setFromEuler(e); p.set(o.x, o.y, o.z); sc.set(o.sx || 1, o.sy || 1, o.sz || 1); im.setMatrixAt(k, m4.compose(p, q, sc)); im.setColorAt(k, colFn ? colFn(k) : new THREE.Color().setHSL(0, 0, .8 + R() * .4)); }); im.castShadow = im.receiveShadow = true; scene.add(im); return im; };
@@ -457,9 +520,13 @@ function buildPlace(scene, place, tod, S) {
     for (const [zz, sg] of [[zNear, 1], [zFar, -1]]) { const L = 11, Wd = 6.6, g = new THREE.PlaneGeometry(Wd, L, 8, 14), pa = g.attributes.position, uv = g.attributes.uv; for (let i = 0; i < pa.count; i++) { const v = (pa.getY(i) + L / 2) / L; const edge = Math.abs(pa.getX(i)) / (Wd / 2); pa.setZ(i, zd * (1 - v) - .1 - edge * edge * .5 * v + (NAT.fbm3(pa.getX(i) * .6, pa.getY(i) * .6, 3, 3) - .5) * .12 * v); pa.setX(i, pa.getX(i) * (1 + v * .5)); uv.setXY(i, uv.getX(i) * 3, uv.getY(i) * 4); } g.rotateX(-Math.PI / 2); g.computeVertexNormals(); const m = new THREE.Mesh(g, pbr('dry_ground_01')); m.position.set(bx, 0, zz + sg * L / 2 * (sg > 0 ? 0 : 0) + (sg > 0 ? -0 : 0)); m.rotation.y = sg > 0 ? Math.PI : 0; m.position.z = zz + (sg > 0 ? L / 2 : -L / 2) * 1 - (sg > 0 ? 0 : 0); add(m); }
     return [p, q]; };
   const stake = (x, z, h, lean = 0) => { const g = NAT.tube([new THREE.Vector3(0, 0, 0), new THREE.Vector3(lean * .5, h * .5, 0), new THREE.Vector3(lean, h, 0)], .045, .018, 6); const o = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0x5a4328, roughness: 1 })); o.position.set(x, 0, z); return add(o); };
-  if (place === 'fortress') { S.covers.push({ x: 0, z: -7.2, r: 0, k: 'gate', mark: true }); hedges([[-7.5, -3], [7.5, -3]]); wireRun(-16, -2.6, -1); wireRun(3.2, 16, -1); wall(-9.75, -9, 14.5, 9, 1.8); wall(9.75, -9, 14.5, 9, 1.8);   /* cổng mở thật: tường hai bên, khoảng trống 5 m, lối vào không bị dây thép / chông chắn */
-    { const lg = new THREE.BoxGeometry(5.4, 2.4, 1.9, 12, 6, 2), lu = lg.attributes.uv; for (let i = 0; i < lu.count; i++) lu.setXY(i, lu.getX(i) * 2.2, lu.getY(i)); const li = new THREE.Mesh(lg, pbr('castle_brick_broken_06')); li.position.set(0, 7.8, -9); add(li); }
-    if (!fl.length && /\bflags?\b|\bbanner|\bco (len|bay|tung)|ha co|treo co/.test(stripV(((S.sc && S.sc.captions) || []).map(c => c.text).join(' ').toLowerCase()))) addFlag({ side: ((S.tl.sides || [])[0] || {}).id, x: 2.9, z: -7.3, h: 6.2, rise: true }, 0);   /* «cờ kéo lên» thì có cờ trên cổng, kéo lên dần */ for (const sx of [-12, 12]) { const tw = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 2.7, 12, 28, 6), pbr('castle_brick_broken_06')); const tp = tw.geometry.attributes.uv; for (let i = 0; i < tp.count; i++) tp.setXY(i, tp.getX(i) * 6, tp.getY(i) * 5); tw.position.set(sx, 6, -9); add(tw); } torch(-4.2, -7); torch(4.2, -7); rubble(-6, -6, 2.5, 30); rubble(7, -6.5, 2.2, 24); }
+  if (place === 'fortress') { S.covers.push({ x: 0, z: -7.2, r: 0, k: 'gate', mark: true }); hedges([[-7.5, -3], [7.5, -3]]); wireRun(-16, -2.6, -1); wireRun(3.2, 16, -1);
+    /* pháo đài tự dựng theo thời kỳ: tường đá dày có chân dốc, cổng vòm, lỗ châu mai, vết đạn pháo (không còn hai tấm tường gạch đứng trơ) */
+    { const era = S.tl && S.tl.era, war = (S.sc && S.sc.war) || {}, dmg = /siege|shelling|assault|storm/.test(String(war.battle || '') + ' ' + String(war.fire || '')) ? .65 : .4, ft = makeFortress({ era, damage: dmg, seed: 9 + (S.sceneIx | 0), tex: S.mtex });
+      let gy = 0; if (S.env && S.env.hgt) { gy = 9; for (let x = -22; x <= 22; x += 4) gy = Math.min(gy, S.env.hgt(x, -9.6)); gy = Math.max(-.4, gy); } ft.position.set(0, gy, -9.6); add(ft);
+      for (const x of [-12, -6, 6, 12]) S.covers.push({ x, z: -6.8, r: 1.4, k: 'wall' }); S.note && S.note({ what: 'fortress', made: 'built', old: !!ft.userData.old, damage: dmg }); }
+    if (!fl.length && /\bflags?\b|\bbanner|\bco (len|bay|tung)|ha co|treo co/.test(stripV(((S.sc && S.sc.captions) || []).map(c => c.text).join(' ').toLowerCase()))) addFlag({ side: ((S.tl.sides || [])[0] || {}).id, x: 3.2, z: -6.9, h: 6.2, rise: true }, 0);   /* «cờ kéo lên» thì có cờ trước cổng, kéo lên dần */
+    rubble(-6, -6, 2.5, 30); rubble(7, -6.5, 2.2, 24); }
   else if (place === 'sea') { const deckG = new THREE.Group(); deckG.position.y = 2.3; scene.add(deckG); // boong tàu chiến thật: sàn thép, mạn tàu, lan can, tháp pháo nhỏ, hầm, cuộn dây, phao
     const dg = o => { deckG.add(o); return o; }; const steel = mat(0x4e575c, .6, .35), steelD = mat(0x2f363a, .7, .4), paint = mat(0x5f686d, .62, .25), wood = mat(0x7a5c38, .85);
     const mk = (w, h, d, m, x, y, z, ry = 0) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.rotation.y = ry; o.castShadow = o.receiveShadow = true; dg(o); return o; };
@@ -509,7 +576,10 @@ function buildPlace(scene, place, tod, S) {
         frame(.14, 1.1, .14, fx - .55, gy2 + .45, fz); frame(.14, 1.1, .14, fx + .55, gy2 + .45, fz); frame(1.3, .14, .16, fx, gy2 + 1.0, fz); const dark = new THREE.Mesh(new THREE.BoxGeometry(1.0, .95, .3), new THREE.MeshBasicMaterial({ color: 0x050403 })); dark.position.set(fx, gy2 + .5, fz - .08); add(dark);
         for (let i = 0; i < 18; i++) { const a = R() * 6.28, d = R() * p.r * .8; W('W_fern', p.x + Math.cos(a) * d, p.z + Math.sin(a) * d, R() * 6, .5 + R() * .5); } W('W_bush', fx - 1.2, fz + .4, 1, .7); W('W_bush', fx + 1.3, fz + .5, 2, .6); } }
     add(makeHut(S, -16, -17, .5, 1)); add(makeHut(S, 15, -21, -.7, .9)); add(makeHut(S, -3, -33, .1, 1.1)); for (let i = 0; i < 10; i++) W('W_bamboo', -24 + R() * 48, -14 - R() * 20, R() * 6, .8 + R() * .5); }
-  else if (place === 'river') { bridge(8, 4, -22, 1.5); }
+  else if (place === 'river') { /* cầu tự dựng theo kịch bản: loại cầu, bắc đúng ngang con sông của cảnh, có thể đã bị phá */
+    const sp = bridgeSpec(S.sc, S.tl && S.tl.era), E = S.env; if (sp.type !== 'none' && E && E.riverZ != null) { const bx = 9, zc = E.riverAt ? E.riverAt(bx) : E.riverZ, RH = E.riverHalf || 5;
+      const b = makeBridge({ type: sp.type, broken: sp.broken, span: RH * 2 + 3, width: sp.type === 'pontoon' ? 4.4 : 5.6, waterY: E.waterY ?? -.3, bedY: E.riverDeep ? -3.4 : -.6, seed: 11 + (S.sceneIx | 0), tex: S.mtex });
+      b.position.set(bx, 0, zc); add(b); S.covers.push({ x: bx, z: zc + RH + 4, r: 0, k: 'bridge', mark: true }); S.note({ what: 'bridge', type: sp.type, broken: sp.broken, made: 'built', why: sp.why }); } }
   else if (place === 'warroom') { // phòng chỉ huy dã chiến: sàn ván, tường vữa cũ khung gỗ, trần xà, bàn bản đồ lớn, bản đồ treo tường, đèn treo, điện đài, hòm đạn
     const M = (o) => { o.castShadow = o.receiveShadow = true; scene.add(o); return o; }, Bx = (w, h, d, m, x, y, z, ry = 0) => { const o = M(new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m)); o.position.set(x, y, z); o.rotation.y = ry; return o; };
     const floorT = plankTex(31, [104, 78, 52], [3, 2.2]), floor = new THREE.MeshStandardMaterial({ map: floorT, roughness: .85, color: 0xb0a090 }); Bx(24, .2, 18, floor, 0, .1, -2);
