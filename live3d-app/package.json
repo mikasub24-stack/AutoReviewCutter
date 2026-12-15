@@ -13,13 +13,15 @@
   "appId": "vn.muse.live3d",
   "productName": "Live3D",
   "directories": {
-   "output": "dist"
+   "output": "dist",
+   "buildResources": "build"
   },
   "files": [
+   "build/icon.png",
    "main.cjs",
+   "package.json",
    "preload.cjs",
-   "web/**/*",
-   "package.json"
+   "web/**/*"
   ],
   "win": {
    "target": [
@@ -37,7 +39,8 @@
     }
    ],
    "signAndEditExecutable": false,
-   "artifactName": "Live3D.exe"
+   "artifactName": "Live3D.exe",
+   "icon": "build/icon.ico"
   },
   "compression": "normal",
   "asar": false

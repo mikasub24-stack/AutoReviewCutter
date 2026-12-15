@@ -52,7 +52,7 @@ app.whenReady().then(async () => {
   } else {
     /* cửa sổ làm tay: Live3D Studio (dựng cảnh, nhân vật, động tác, máy quay, lưu dự án .l3d có lịch sử sửa) */
     const shot = process.env.LIVE3D_STUDIO_SHOT; if (shot) { const os = require('node:os'), ud = path.join(os.tmpdir(), 'live3d-studio-' + process.pid); fs.mkdirSync(ud, { recursive: true }); app.setPath('userData', ud); }
-    const win = new BrowserWindow({ width: 1440, height: 900, show: !shot, backgroundColor: '#111', title: 'Live3D Studio', webPreferences: { preload: path.join(__dirname, 'preload.cjs'), backgroundThrottling: false } });
+    const win = new BrowserWindow({ width: 1440, height: 900, show: !shot, backgroundColor: '#111', title: 'Live3D Studio', icon: path.join(__dirname, 'build', 'icon.png'), webPreferences: { preload: path.join(__dirname, 'preload.cjs'), backgroundThrottling: false } });
     win.setMenuBarVisibility(false);
     const pick = async (title, ext) => { const r = await dialog.showOpenDialog(win, { title, filters: [{ name: title, extensions: ext }], properties: ['openFile'] }); return r.canceled ? null : r.filePaths[0]; };
     ipcMain.handle('openMuse', async () => { const f = await pick('Chọn kịch bản Muse (.json)', ['json']); return f ? fs.readFileSync(f, 'utf8') : null; });
