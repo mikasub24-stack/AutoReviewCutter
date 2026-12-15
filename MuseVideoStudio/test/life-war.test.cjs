@@ -161,7 +161,7 @@ test('mô tả trận địa từng cảnh («war»): AI được yêu cầu vi�
   }));
   const { script: norm } = Plan.normalizeScript(Plan.assemble(o, items));
   const tl = Plan.compile(norm, { durations: norm.scenes.map(() => 20) });
-  assert.deepEqual(tl.scenes[2].war, { battle: 'armor', troops: 'few', terrain: 'craters', weather: 'rain', cover: ['ruins'], vehicles: ['tank'] });
+  assert.deepEqual(tl.scenes[2].war, { battle: 'armor', troops: 'few', terrain: 'craters', weather: 'rain', cover: ['ruins'], vehicles: ['tank'], enemy: 'distant', action: 'defend' });
   assert.equal(tl.scenes[1].war, undefined);
   const everyday = Plan.normalizeScript({ ...Plan.assemble(o, items), scenes: Plan.assemble(o, items).scenes.map(s => ({ ...s, place: 'cafe', actors: s.actors.map(a => ({ ...a, beats: [{ s: 0, pose: 'stand', face: 'neutral' }], at: 'stand1' })) })) }).script;
   assert.ok(everyday.scenes.every(s => s.war === undefined));
@@ -181,4 +181,18 @@ test('chiến trường 1.26.43: lô cốt, nhà cửa, thép gai, bộc phá, t
     assert.ok(battle.includes(f), f);
   assert.match(battle, /'sapper': \{/);
   assert.match(battle, /'fall_back': \d+/);
+});
+
+test('cảnh đánh ghi rõ hành động: ai tiến, có địch không, cả đơn vị qua sông một cách', () => {
+  assert.deepEqual(Plan.WAR_SPEC.action, ['attack', 'defend', 'firefight', 'cross', 'march', 'wait', 'retreat']);
+  assert.deepEqual(Plan.warSpecOf({ action: 'Assault', enemy: 'near', cross: 'ford' }), { action: 'attack', enemy: 'close', cross: 'wade' });
+  const river = Plan.warSpecFrom({ battle: 'air', vehicles: ['boat', 'plane'] }, 'A week later the whole company crossed the river. Every man rowed, rifles held high above the water. Planes passed low overhead.');
+  assert.equal(river.cross, 'boat'); assert.equal(river.action, 'cross'); assert.equal(river.enemy, 'none');
+  const tanks = Plan.warSpecFrom({ battle: 'armor', vehicles: ['tank'] }, 'The tanks came out of the tree line in a slow grey row. Our men fired from the shell holes.');
+  assert.equal(tanks.action, 'defend'); assert.equal(tanks.enemy, 'close'); assert.equal(tanks.cross, undefined);   // «row» của xe tăng không phải chèo thuyền
+  assert.equal(Plan.warSpecFrom({ battle: 'quiet' }, 'That night the men sat around a small fire.').enemy, 'none');   // lửa trại không phải tiếng súng
+  assert.deepEqual(Plan.crossCues('Some waded, some rowed, rifles held high.'), { boat: true, wade: true });
+  const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'life-plan.js'), 'utf8');
+  assert.match(src, /vừa nói lội vừa nói đi thuyền/);
+  assert.match(src, /9g\. Trận đánh phải RÕ RÀNG/);
 });

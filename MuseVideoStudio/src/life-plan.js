@@ -457,7 +457,10 @@
     cover: ['trench', 'bunker', 'pillbox', 'sandbags', 'wire', 'ruins', 'houses', 'forest', 'hedgehogs'],
     weather: ['clear', 'overcast', 'rain', 'fog', 'snow', 'dust', 'storm'],
     vehicles: ['tank', 'truck', 'jeep', 'plane', 'helicopter', 'ship', 'boat'],
-    demolish: ['bridge', 'road', 'bunker']
+    demolish: ['bridge', 'road', 'bunker'],
+    action: ['attack', 'defend', 'firefight', 'cross', 'march', 'wait', 'retreat'],   // phe mình làm gì trong cảnh
+    enemy: ['none', 'distant', 'close'],   // địch có mặt và nổ súng không
+    cross: ['boat', 'wade', 'bridge']   // qua sông bằng gì: cả đơn vị một cách
   };
   const WAR_SPEC_ALIAS = { tanks: 'tank', armour: 'armor', artillery: 'shelling', air_raid: 'air', airstrike: 'air', sea: 'naval', calm: 'quiet', none: 'none', lots: 'many', some: 'few',
     hilly: 'hills', crater: 'craters', river: 'riverbank', trenches: 'trench', bunkers: 'bunker', sandbag: 'sandbags', barbed_wire: 'wire', ruin: 'ruins', woods: 'forest',
@@ -465,13 +468,15 @@
     planes: 'plane', aircraft: 'plane', helicopters: 'helicopter', ships: 'ship', warship: 'ship', warships: 'ship', boats: 'boat',
     bridges: 'bridge', blow_bridge: 'bridge', bridge_demolition: 'bridge', roads: 'road', highway: 'road', blow_road: 'road',
     pillboxes: 'pillbox', blockhouse: 'pillbox', blockhouses: 'pillbox', concrete_bunker: 'pillbox', house: 'houses', village: 'houses', buildings: 'houses', building: 'houses', town: 'houses', homes: 'houses',
-    satchel: 'bunker', satchel_charge: 'bunker', demolition_charge: 'bunker', blow_bunker: 'bunker', blow_pillbox: 'bunker', pillbox_demolition: 'bunker' };
+    satchel: 'bunker', satchel_charge: 'bunker', demolition_charge: 'bunker', blow_bunker: 'bunker', blow_pillbox: 'bunker', pillbox_demolition: 'bunker',
+    assault: 'attack', advance: 'attack', charge: 'attack', offensive: 'attack', defence: 'defend', defense: 'defend', hold_line: 'defend', exchange_fire: 'firefight', skirmish: 'firefight', crossing: 'cross', river_crossing: 'cross', waiting: 'wait', watch: 'wait', rest: 'wait', withdraw: 'retreat', withdrawal: 'retreat',
+    absent: 'none', no: 'none', far: 'distant', near: 'close', engaged: 'close', contact: 'close', ford: 'wade', wading: 'wade', rowing: 'boat', raft: 'boat', rafts: 'boat', ferry: 'boat' };
   const specOne = (field, v) => { const k = key(v); const x = WAR_SPEC_ALIAS[k] || k; return WAR_SPEC[field].includes(x) ? x : ''; };
   const specList = (field, v, max) => [...new Set((Array.isArray(v) ? v : String(v || '').split(/[,;/]/)).map(x => specOne(field, x)).filter(Boolean))].slice(0, max);
   function warSpecOf(w) {
     if (!w || typeof w !== 'object') return null;
     const out = {};
-    for (const f of ['battle', 'troops', 'terrain', 'weather', 'demolish']) { const x = specOne(f, w[f]); if (x) out[f] = x; }
+    for (const f of ['battle', 'troops', 'terrain', 'weather', 'demolish', 'action', 'enemy', 'cross']) { const x = specOne(f, w[f]); if (x) out[f] = x; }
     const cover = specList('cover', w.cover, 3), veh = specList('vehicles', w.vehicles, 3);
     if (cover.length) out.cover = cover;
     if (veh.length) out.vehicles = veh;
@@ -485,8 +490,19 @@
     const veh = new Set(out.vehicles || []), add = (k, rx) => { if (veh.size < 3 && rx.test(live)) veh.add(k); };
     add('tank', /\btanks?\b|panzer|armou?red/); add('plane', /\bplanes?\b|aircraft|bombers?\b|fighters? (?:planes?|jets?)|airplane/); add('helicopter', /helicopter|chopper/); add('ship', /\bships?\b|destroyer|warship|battleship|cruiser/); add('boat', /\bboats?\b|landing craft/); add('truck', /\btrucks?\b|lorr(?:y|ies)/);
     if (veh.size) out.vehicles = [...veh];
+    if (!Object.keys(out).length) return null;
+    /* hành động của cảnh: AI không ghi thì đọc từ lời kể, để phần dựng làm đúng điều lời kể nói (không tự bịa một trận đánh) */
+    const crossing = /\bcross\w* (the |a )?(river|stream|water|ford)|\bacross the (river|stream|water)|\bwad(e|ed|ing)\b|\bford\w*|\brow(ed|ing)\b|\browboats?\b|\bferr(y|ied)/.test(live);
+    if (!out.cross && crossing) { const c = crossCues(live); out.cross = c.boat ? 'boat' : c.wade ? 'wade' : /\bbridge\b/.test(live) ? 'bridge' : (out.vehicles || []).includes('boat') ? 'boat' : 'wade'; }
+    const fight = /\b(open(ed)?|return(ed)?|under|gun|rifle|machine-gun) ?fire\b|\bfir(ed|ing)\b|\bfire[ds]? (at|on|from|into)\b|\bsho(t|ot|oting)\b|machine ?gun|\benemy\b|\bbullets?\b|\bshells?\b|\bgrenades?\b|\bmortars?\b|\bsnipers?\b|\btanks? came\b|\bbombs?\b|\bstrafe|\bbarrage/.test(live);
+    if (!out.enemy) out.enemy = fight ? 'close' : out.battle && !/^(quiet|march)$/.test(out.battle) && !crossing ? 'distant' : 'none';
+    if (!out.action) out.action = /\bretreat|\bfell back\b|\bwithdr[ae]w|\bpulled back\b/.test(live) ? 'retreat' : out.cross && crossing ? 'cross'
+      : /\b(we|our \w+|us) (charged|attacked|stormed|advanced|rushed|climbed out)|\bran toward|\bwhistles? blew|\bcharge[ds]?\b|\bassault/.test(live) ? 'attack'
+      : /\bcame (out of|at|toward|over)\b|\b(held|hold) (the|our|on)\b|\bdug in\b|\bdefend|\bfired (back )?from\b/.test(live) ? 'defend'
+      : out.battle === 'march' ? 'march' : out.battle === 'quiet' || !out.battle ? 'wait' : fight ? 'firefight' : 'wait';
     return Object.keys(out).length ? out : null;
   }
+  function crossCues(t) { t = String(t || '').toLowerCase(); return { boat: /\bboats?\b|\brow(ed|ing)\b|\browboats?\b|\bpaddl|\brafts?\b|\bferr(y|ied)|landing craft/.test(t), wade: /\bwad(e|ed|ing)\b|\bfords?\b|waist-deep|knee-deep|through the water/.test(t) }; }
   const moodOf = name => ({ warm: 'warm', cool: 'cool', sad: 'sad', cold: 'cool', gloomy: 'sad', happy: 'warm' }[key(name)] || '');
   const fxOf = name => FX.includes(key(name)) ? key(name) : '';
 
@@ -796,7 +812,8 @@
   const WAR_SCENE_RULES = [
     '9a. NHÓM CHIẾN TRANH: giữ đúng KHÔNG ĐỒ HỌA (không máu, không ai bị bắn / đâm trước mắt người xem; cái chết chỉ gián tiếp: người ngã khuất sau công sự, cắt sang bầu trời hoặc gương mặt người chứng kiến). Dùng pose chiến tranh (hold_rifle, aim_rifle, fire_rifle, salute, crouch, kneel, signal, hold_flag, hold_letter…) ĐÚNG lời kể; pose «hold_spear» chỉ ở thời cổ / hư cấu; pose súng (hold_rifle, aim_rifle, fire_rifle) chỉ khi thời kỳ có súng. Cảnh giao tranh PHẢI có hành động thật: «aim_rifle» rồi «fire_rifle» (bắn về phía trước, xa khung hình), «crouch» nấp, «signal» ra hiệu, và chuyển động thật khi thời kỳ có súng: «crouch_run» / «run_rifle» / «run_fire» sang chỗ nấp mới, «hit_dirt» rạp xuống khi pháo nổ, «prone_fire», «crawl» / «crawl_high» / «roll» sang chỗ bên cạnh, «get_up», «kneel_fire», «throw_grenade», «duck», «reload» (quỳ thay đạn giữa hai loạt bắn), «plant_charge» (đặt bộc phá rồi chạy ra); mỗi người một nhịp riêng, không để lính chỉ đứng cầm súng suốt trận.',
     '9e. Máy quay: cảnh mở đầu tập mở rộng («pull» hoặc «hold») để người xem thấy chỗ; cảnh căng thẳng dùng «push» và «close»; cảnh quan sát hoặc hành quân dùng «pan_l» / «pan_r»; không dùng cùng một kiểu máy ở hai cảnh liền nhau. Cảnh chiến tranh có sẵn máy cầm tay rung nhẹ, rung mạnh khi pháo nổ, và góc thấp ở một số cảnh gần.',
-    '9f. Mỗi cảnh chiến tranh BẮT BUỘC có trường «war» mô tả trận địa để phần mềm dựng cảnh riêng cho cảnh đó (các cảnh, các tập phải khác nhau, bám đúng lời kể): {"battle": ' + WAR_SPEC.battle.join(' | ') + ', "troops": ' + WAR_SPEC.troops.join(' | ') + ' (số lính ở nền), "terrain": ' + WAR_SPEC.terrain.join(' | ') + ', "cover": [tối đa 3 trong ' + WAR_SPEC.cover.join(', ') + '], "weather": ' + WAR_SPEC.weather.join(' | ') + ' (thời tiết riêng của cảnh, hợp với mùa của tập, có thể đổi dần), "vehicles": [tối đa 3 trong ' + WAR_SPEC.vehicles.join(', ') + ', chỉ khi lời kể có], "demolish": bridge | road | bunker (chỉ khi lời kể có đánh sập cầu / phá đường / đánh bộc phá lô cốt)}. Cảnh im lặng, chờ đợi dùng battle «quiet»; đừng để hai cảnh liền nhau giống hệt nhau về battle + terrain + cover. Trận trên biển, chiến hạm (battle «naval», vehicles «ship») thì chọn nơi «sea» (đổ bộ lên bãi biển chọn «landing», sông chọn «river»); chiến hào, hầm ngầm chọn nơi «trench» hoặc cover «trench» / «bunker»; đánh sập cầu chọn nơi «river» và demolish «bridge», phá đường, cắt đường tiếp tế thì demolish «road»; ôm bộc phá đánh lô cốt, hầm ngầm bê tông thì cover «pillbox» và demolish «bunker»; làng mạc, thị trấn, nhà cửa (còn nguyên hoặc bị bắn sập) thì cover «houses»; hàng rào thép gai, cuộn thép gai thì cover «wire».',
+    '9f. Mỗi cảnh chiến tranh BẮT BUỘC có trường «war» mô tả trận địa để phần mềm dựng cảnh riêng cho cảnh đó (các cảnh, các tập phải khác nhau, bám đúng lời kể): {"battle": ' + WAR_SPEC.battle.join(' | ') + ', "troops": ' + WAR_SPEC.troops.join(' | ') + ' (số lính ở nền), "terrain": ' + WAR_SPEC.terrain.join(' | ') + ', "cover": [tối đa 3 trong ' + WAR_SPEC.cover.join(', ') + '], "weather": ' + WAR_SPEC.weather.join(' | ') + ' (thời tiết riêng của cảnh, hợp với mùa của tập, có thể đổi dần), "vehicles": [tối đa 3 trong ' + WAR_SPEC.vehicles.join(', ') + ', chỉ khi lời kể có], "demolish": bridge | road | bunker (chỉ khi lời kể có đánh sập cầu / phá đường / đánh bộc phá lô cốt), "action": ' + WAR_SPEC.action.join(' | ') + ' (phe mình làm gì: attack = phe mình tiến đánh, defend = địch tiến tới, phe mình giữ chỗ bắn trả, firefight = hai bên giữ tuyến bắn nhau, cross = qua sông, march = hành quân, wait = chờ / nghỉ, retreat = rút), "enemy": ' + WAR_SPEC.enemy.join(' | ') + ' (none = trong cảnh không có địch nổ súng; distant = địch ở xa, chỉ nghe tiếng; close = địch ở đầu bên kia trận địa và bắn qua lại), "cross": ' + WAR_SPEC.cross.join(' | ') + ' (chỉ khi qua sông)}. Cảnh im lặng, chờ đợi dùng battle «quiet»; đừng để hai cảnh liền nhau giống hệt nhau về battle + terrain + cover. Trận trên biển, chiến hạm (battle «naval», vehicles «ship») thì chọn nơi «sea» (đổ bộ lên bãi biển chọn «landing», sông chọn «river»); chiến hào, hầm ngầm chọn nơi «trench» hoặc cover «trench» / «bunker»; đánh sập cầu chọn nơi «river» và demolish «bridge», phá đường, cắt đường tiếp tế thì demolish «road»; ôm bộc phá đánh lô cốt, hầm ngầm bê tông thì cover «pillbox» và demolish «bunker»; làng mạc, thị trấn, nhà cửa (còn nguyên hoặc bị bắn sập) thì cover «houses»; hàng rào thép gai, cuộn thép gai thì cover «wire».',
+    '9g. Trận đánh phải RÕ RÀNG như một đơn vị thật: lời kể nói ai tiến, ai giữ, từ đâu về phía nào; mỗi phe đi thành một khối, một hướng, bắn về phía địch trước mặt. «action» và «enemy» khớp đúng lời kể (lời kể không nói có địch bắn thì enemy «none», đừng để phần mềm tự thêm trận đánh). Xe tăng, máy bay thuộc phe nào phải nói rõ trong lời kể («xe tăng địch tiến ra» khác «xe tăng của ta yểm trợ»). Qua sông thì CẢ ĐƠN VỊ một cách: hoặc tất cả lên thuyền, hoặc tất cả lội qua chỗ cạn, hoặc đi qua cầu; KHÔNG viết «người lội người chèo».',
     '9d. Mỗi cảnh chiến tranh có thể thêm trường «fx» (chuỗi, bỏ trống nếu không cần): «gunfire» (tiếng súng và chớp lửa xa phía chân trời), «shelling» (pháo nổ phía xa, bụi và lửa, kèm khói), «smoke» (khói dày trôi qua). Chỉ dùng khi lời kể của cảnh đó nói tới; hiệu ứng luôn ở xa, không rơi vào nhân vật.',
     '9b. «signature» của tập phải hiện ra trong lời kể ở ba cảnh khác nhau (nhắc rõ bằng từ ngữ cụ thể) và cảnh cuối đổi nghĩa của nó. Mỗi cảnh phải làm tình hình đổi (nguy hơn, khác hướng hoặc lộ thông tin mới). Không dùng câu sáo («war changes everything», «silence fell», «little did we know»).',
     '9c. Hai ba cảnh đầu phải nói trong lời kể: thời kỳ, nơi chốn và việc gì đang diễn ra ở mức chung, để người xem hiểu đây là chuyện hư cấu đặt trong bối cảnh lịch sử. Kết thúc bằng hành động trả lời câu hỏi ở đầu, không bằng bài học nói ra.'
@@ -949,6 +966,7 @@
           text.push(`Cảnh ${n}: ít nhất một người phải diễn một hành động hoặc đổi nét mặt.`);
       } else if (w < NARRATION_MIN || w > NARRATION_MAX) text.push(`Cảnh ${n}: lời đọc có ${w} từ, cần ${NARRATION_MIN + 7}–${NARRATION_MAX - 20} từ.`);
       if (outline.era) { const g = graphicIn(raw.narration); if (g) text.push(`Cảnh ${n}: lời đọc có từ đồ họa «${g}». Viết lại KHÔNG ĐỒ HỌA, cái chết chỉ gián tiếp.`); }
+      if (outline.era && P.war) { const c = crossCues(raw.narration); if (c.boat && c.wade) text.push(`Cảnh ${n}: lời đọc vừa nói lội vừa nói đi thuyền. Cả đơn vị qua sông MỘT cách: hoặc tất cả lên thuyền, hoặc tất cả lội ở chỗ cạn; viết lại câu đó và ghi «cross» trong «war».`); }
       const actors = Array.isArray(raw.actors) ? raw.actors : [];
       if (!actors.length) text.push(`Cảnh ${n}: thiếu «actors» (ít nhất người kể «me» hoặc một nhân vật có mặt).`);
       const sentences = splitSentences(raw.narration || '').length;
@@ -1311,7 +1329,7 @@
     MIN_MINUTES, MAX_MINUTES, DEFAULT_MINUTES, SCENE_SECONDS, BATCH, NARRATION_MIN, NARRATION_MAX, LEAD, TAIL, FPS,
     ROLES, ROLE_ALIAS, FACES, FACE_ALIAS, POSES, POSE_ALIAS, PLACES, PLACE_ALIAS, FX, CAMS, TODS, CATEGORIES, categoryOf,
     STORY_DECK, recipeOf, storyHistory, selectRecipe,
-    WAR_ROLES, WAR_ERAS, WAR_KINDS, WAR_SPEC, warSpecOf, WAR_VANTAGE, WAR_WEATHER, selectWarSetup, isWarConfig, isWarPlace, graphicIn, placeNames, roleNames,
+    WAR_ROLES, WAR_ERAS, WAR_KINDS, WAR_SPEC, warSpecOf, warSpecFrom, crossCues, WAR_VANTAGE, WAR_WEATHER, selectWarSetup, isWarConfig, isWarPlace, graphicIn, placeNames, roleNames,
     FILM_SHOTS, FILM_SOUNDS, filmMinutes, filmCount, filmTiming, isFilm,
     STYLE_IDS, options, problems, sceneCount, words, flat, splitSentences, sentenceTimes, captionPieces, estimateSpoken,
     placeOf, placeKnown, roleOf, poseOf, faceOf, camOf, todOf, slotFor,
