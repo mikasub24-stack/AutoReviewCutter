@@ -1,7 +1,9 @@
 // Chép engine từ ../live3d vào ./web (thư mục app đọc). Chạy tự động trước khi chạy/đóng gói.
 const fs = require('fs'), path = require('path');
 const SRC = path.resolve(__dirname, '..', 'live3d'), DST = path.join(__dirname, 'web');
-const FILES = ['storymain.js', 'story.js', 'battle.js', 'orders.js', 'env.js', 'fx.js', 'nature.js', 'ocean.js', 'post.js', 'tank.js', 'aircraft.js', 'boats.js', 'story.html', 'build.js', 'studio.html', 'studio.js', 'kits.json', 'poses_web.json'];
+// tệp gốc: hai trang (dựng video, Studio) và dữ liệu đọc bằng fetch; mọi module JS chúng import được tự lần theo (không còn sót như flags.js)
+const ROOTS = ['story.html', 'studio.html', 'kits.json', 'poses_web.json'];
+const FILES = []; { const seen = new Set(), todo = [...ROOTS]; while (todo.length) { const f = todo.shift(); if (seen.has(f)) continue; seen.add(f); FILES.push(f); const p = path.join(SRC, f); if (!fs.existsSync(p) || !/\.(js|html)$/.test(f)) continue; const t = fs.readFileSync(p, 'utf8'); for (const m of t.matchAll(/(?:from\s*|import\s*\(\s*|src=)['"]\.\/([^'"?]+\.js)['"]/g)) todo.push(m[1]); } }
 if (!fs.existsSync(SRC)) { console.error('Không thấy thư mục engine: ' + SRC); process.exit(1); }
 fs.rmSync(DST, { recursive: true, force: true }); fs.mkdirSync(DST, { recursive: true });
 for (const f of FILES) { const s = path.join(SRC, f); if (!fs.existsSync(s)) { console.error('Thiếu ' + f); process.exit(1); } fs.copyFileSync(s, path.join(DST, f)); }
