@@ -109,11 +109,11 @@
       const rows = wrapRows(clean(q.text), fitChars(font, px, W));
       return `Dialogue: 0,${assTime(q.t0)},${assTime(q.t1)},Sub,,0,0,0,,{\\an2\\pos(${Math.round(W / 2)},${bottom})\\fad(120,120)}${rows.join('\\N')}`;
     });
-    const cpx = Math.round(px * .78), cpx2 = Math.round(px * .58), m = Math.round(W * .045);
+    const cpx = Math.round(px * .9), cpx2 = Math.round(px * .62), spx = Math.round(px * 1.12), m = Math.round(W * .045);
     const cards = cardsOf(timeline, sub).map(c => {
       if (c.kind === 'place') return `Dialogue: 1,${assTime(c.t0)},${assTime(c.t1)},Sub,,0,0,0,,{\\an7\\pos(${m},${Math.round(H * .07)})\\fad(300,400)\\fs${cpx}\\bord${Math.max(2, outline - 1)}}${clean(c.lines[0] || '')}${c.lines[1] ? `\\N{\\fs${cpx2}\\b0\\c&HD8E6EE&}${clean(c.lines[1])}` : ''}`;
-      const box = col => `{\\c${assCol(col)}\\bord${Math.max(2, outline - 1)}}■{\\c&HFFFFFF&}`;
-      return `Dialogue: 1,${assTime(c.t0)},${assTime(c.t1)},Sub,,0,0,0,,{\\an8\\pos(${Math.round(W / 2)},${Math.round(H * .08)})\\fad(300,400)\\fs${cpx}}${box(c.cols[0])} ${clean(c.lines[0])}  {\\fs${cpx2}\\b0}${clean(c.lines[1])}{\\fs${cpx}\\b1}  ${clean(c.lines[2])} ${box(c.cols[1])}`;
+      const box = col => `{\\c${assCol(col)}\\3c&HFFFFFF&\\bord${Math.max(2, Math.round(outline * .6))}}■{\\3c&H000000&\\bord${outline}\\c&HFFFFFF&}`;   /* ô màu phe viền trắng: màu tối (Đức) vẫn thấy rõ */
+      return `Dialogue: 1,${assTime(c.t0)},${assTime(c.t1)},Sub,,0,0,0,,{\\an8\\pos(${Math.round(W / 2)},${Math.round(H * .08)})\\fad(300,400)\\fs${spx}}${box(c.cols[0])} ${clean(c.lines[0])}  {\\fs${cpx2}\\b0}${clean(c.lines[1])}{\\fs${spx}\\b1}  ${clean(c.lines[2])} ${box(c.cols[1])}`;
     });
     return [...head, ...lines, ...cards, ''].join('\n');
   }
