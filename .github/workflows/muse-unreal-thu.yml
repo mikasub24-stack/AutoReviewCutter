@@ -8,6 +8,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 jobs:
   installer:
     runs-on: windows-latest
@@ -56,6 +57,19 @@ jobs:
           $at = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
           Set-Content -Path src/build-info.json -Value ('{"sha":"' + $env:GITHUB_SHA.Substring(0,7) + '","at":"' + $at + '"}') -Encoding utf8NoBOM
           Get-Content src/build-info.json
+      - name: Bring Live3D (draws in place of Blender) into the installer
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $id = gh run list -R $env:GITHUB_REPOSITORY --workflow live3d-exe.yml --branch live3d-engine --status success -L 1 --json databaseId -q '.[0].databaseId'
+          if (-not $id) { Write-Error 'Không có bản Live3D dựng thành công'; exit 1 }
+          gh run download $id -R $env:GITHUB_REPOSITORY -n Live3D-win -D live3d-bin
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Test-Path live3d-bin/Live3D.exe)) { Get-ChildItem live3d-bin | Select-Object -First 20; Write-Error 'Thiếu live3d-bin/Live3D.exe'; exit 1 }
+          $v = node -e "console.log(require('child_process').execFileSync('live3d-bin/Live3D.exe',['--version'],{timeout:60000,windowsHide:true}).toString())"
+          Write-Output "Live3D run $id : $v"
+          if ($v -notmatch 'Live3D') { Write-Error 'Live3D.exe không trả lời --version'; exit 1 }
       - name: Build Windows setup
         shell: pwsh
         run: |
@@ -94,7 +108,7 @@ jobs:
           exe=MuseVideoStudio-Unreal-thu-Setup.exe
           cp "$src" "$exe"
           sha256sum "$exe"
-          printf '%s\n' "BẢN THỬ, không phải bản chính thức." "Chất lượng vẽ chỉ có 2 mức: Ảnh thật 720p (Blender) và Unreal (thử, cần cài Unreal Engine 5 qua Epic Games Launcher)." "Bản chính thức vẫn là muse-studio-v1.26.44." "Commit: $GITHUB_SHA" > notes.txt
+          printf '%s\n' "BẢN THỬ, không phải bản chính thức." "Vẽ bằng Live3D đi kèm bộ cài (không cần Blender); nút «Mở Live3D Studio» để tự tay dựng cảnh, nhân vật. Mức Unreal (thử) vẫn cần Blender và Unreal Engine 5." "Bản chính thức vẫn là muse-studio-v1.26.44." "Commit: $GITHUB_SHA" > notes.txt
           if ! gh release view "$tag" > /dev/null 2>&1; then
             gh release create "$tag" --target "$GITHUB_SHA" --prerelease --title "Muse Video Studio — bản thử Unreal" --notes-file notes.txt
           else

@@ -541,7 +541,8 @@ test('dừng rồi dựng lại nhưng kết quả khác (lời đọc dài hơn
 test('nối vào main.cjs: Blender dựng video và ảnh xem thử riêng cho tab, giữ giới hạn gói và preload', () => {
   const read = f => fs.readFileSync(path.join(__dirname, '../src', f), 'utf8');
   const main = read('main.cjs'), preload = read('preload.cjs'), html = read('index.html'), renderer = read('renderer.js');
-  assert.match(main, /createLifeService\(\{[^}]*ensureAllowed:async\(\)=>\{await licenseManager\.requireLifetime\(LIFE_MESSAGE\);await lifeRuntime\.executable/);
+  assert.match(main, /createLifeService\(\{[^}]*ensureAllowed:async\(\)=>\{await licenseManager\.requireLifetime\(LIFE_MESSAGE\);if\(!useLive3D\(\)\)await lifeRuntime\.executable/, 'bản kèm Live3D không đòi Blender');
+  assert.match(main, /resolveBlender:async\(\)=>useLive3D\(\)\?live3dExe:lifeRuntime\.executable\(\)/, 'vẽ bằng Live3D đi kèm, không có thì Blender');
   assert.match(main, /createLifeWriter\(\{[^}]*ensureAllowed:\(\)=>licenseManager\.requireLifetime\(LIFE_MESSAGE\)/);
   assert.match(main, /renderFrames:opts=>opts\.engine==='UNREAL'\?unrealFrames\(opts\):blenderFrames\(opts\)/);
   assert.match(main, /renderStill:blenderFrames/);
@@ -551,7 +552,7 @@ test('nối vào main.cjs: Blender dựng video và ảnh xem thử riêng cho t
   assert.match(main, /lifeWriter\?\.cancel\(\);lifeService\?\.cancel\(\)/, 'thoát app thì dừng việc đang làm');
   assert.match(main, /lifeFeature\.recover\(\)/);
   const { createLifeFeature } = require('../src/life-main.cjs');
-  const names = ['lifeChooseBlender', 'lifeBlenderThumb', 'lifeMake', 'lifeCancel', 'lifeScript', 'lifeSaveScript', 'lifeRender', 'lifeTitles', 'lifeRemove', 'lifeReveal', 'lifeSave', 'lifeThumbSet', 'lifeThumbSave', 'lifeFont'];
+  const names = ['lifeChooseBlender', 'lifeOpenStudio', 'lifeBlenderThumb', 'lifeMake', 'lifeCancel', 'lifeScript', 'lifeSaveScript', 'lifeRender', 'lifeTitles', 'lifeRemove', 'lifeReveal', 'lifeSave', 'lifeThumbSet', 'lifeThumbSave', 'lifeFont'];
   const feature = createLifeFeature({ fs: fs.promises, path, getSettings: () => ({}), getVoice: () => null, notify() {}, save: async () => {}, atomic: async () => {}, freeStoryId: async () => 'x', trashSaved: async () => 0, dialog: {}, shell: {}, getMain: () => null, guard: async () => {}, writer: { busy: false, status: () => ({}), cancel() {} }, service: { busy: false, status: () => ({}), cancel() {} } });
   assert.deepEqual(Object.keys(feature.handlers).sort(), names.slice().sort());
   const allowed = /\[('[A-Za-z]+',)*'language'[^\]]*\]\.includes\(name\)/.exec(preload)[0];

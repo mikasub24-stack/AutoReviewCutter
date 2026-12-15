@@ -71,6 +71,11 @@ function gpuVramGb({platform=process.platform,run=check}={}){
     .catch(()=>null));
 }
 const isLive3D=exe=>/live3d/i.test(path.basename(String(exe||'')));
+// Live3D đi kèm bộ cài (resources/live3d/Live3D.exe): Muse vẽ bằng Live3D, không cần cài hay tải Blender.
+function bundledLive3D(resources=process.resourcesPath){
+  const exe=resources&&path.join(resources,'live3d',process.platform==='win32'?'Live3D.exe':'live3d');
+  try{return exe&&fsSync.statSync(exe).isFile()?exe:null;}catch{return null;}
+}
 
 const SCENES_PER_RUN=3;                                             // moi lan khoi dong Blender dung vai canh lien tiep (khoi dong ~3 s, khong khoi dong lai cho tung canh)
 const AHEAD=2;                                                      // tien trinh chi duoc chay truoc phan da ghep toi da workers*AHEAD lan: dia khong day len khi 1 tien trinh cham
@@ -207,4 +212,4 @@ function createBlenderFrames(getSettings, {width, height, engine='BLENDER_EEVEE_
     }
   };
 }
-module.exports={findBlender,createBlenderFrames,frameRanges,pickWorkers,assetsDir,gpuVramGb,isLive3D};
+module.exports={findBlender,createBlenderFrames,frameRanges,pickWorkers,assetsDir,gpuVramGb,isLive3D,bundledLive3D};

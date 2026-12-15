@@ -52,7 +52,7 @@
     // Khớp life-quality.cjs: chỉ truyện chiến tranh vẽ ít khung hơn rồi nội suy; truyện khác vẽ đủ 30 khung/giây.
     const Q = { fast: { label: 'Nhanh', fps: 12, res: '720p' }, balanced: { label: 'Cân bằng', fps: 15, res: '720p' }, best: { label: 'Đẹp nhất', fps: 30, res: '1080p' }, photo: { label: 'Ảnh thật (Cycles)', fps: 24, res: '1080p' }, photo720: { label: 'Ảnh thật 720p (Cycles)', fps: 15, res: '720p' }, unreal: { label: 'Unreal (thử)', fps: 15, res: '720p' } };
     const q = category === 'war' ? (Q[quality()] || Q.photo720) : Q.best, frames = Math.ceil(c.minutes * 60 * q.fps);
-    $('lifeCount').textContent = `Video khoảng ${c.minutes} phút = khoảng ${n} cảnh (mỗi cảnh ~${Plan.SCENE_SECONDS} giây lời đọc). Blender phải vẽ khoảng ${frames.toLocaleString('vi-VN')} khung (${q.res}, ${q.fps} khung/giây${q.fps < 30 ? ', rồi nội suy lên 30' : ''}). Thời gian dựng tùy máy: app đo tốc độ sau vài chục khung đầu rồi mới báo giờ còn lại.`;
+    $('lifeCount').textContent = `Video khoảng ${c.minutes} phút = khoảng ${n} cảnh (mỗi cảnh ~${Plan.SCENE_SECONDS} giây lời đọc). Live3D phải vẽ khoảng ${frames.toLocaleString('vi-VN')} khung (${q.res}, ${q.fps} khung/giây${q.fps < 30 ? ', rồi nội suy lên 30' : ''}). Thời gian dựng tùy máy: app đo tốc độ sau vài chục khung đầu rồi mới báo giờ còn lại.`;
   }
   function renderGroups() {
     const box = $('lifeGroups');
@@ -201,6 +201,7 @@
   // ---- ảnh bìa YouTube: vẽ ngay trong giao diện bằng cùng bộ vẽ với video (mặt cận + chữ hook to), 3 ảnh khác nhau, lưu cạnh video
   const THUMB_N = 3;
   $('lifeBlenderStop').addEventListener('click', () => call('lifeCancel'));
+  $('lifeStudio')?.addEventListener('click', async () => { try { await call('lifeOpenStudio',{}); toast('Đang mở Live3D Studio…'); } catch (e) { toast(e.message || String(e)); } });
   $('lifeBlender').addEventListener('click', async () => {
     try { const r=await call('lifeChooseBlender',{});if(r?.path)toast('Đã chọn Blender: '+r.path); }
     catch(e){toast(e.message);}
@@ -431,7 +432,7 @@
       seek.value = String(previousTime ?? (first ? (first.t0 + first.t1) * 0.5 - sc.t0 : Math.min(dur * 0.5, 8)));
       const redraw = async () => {
         const token=preview=(Number(preview)||0)+1, id=edit.runId, at=Number(seek.value), img=$('lifePreview');
-        status.textContent=`Blender đang dựng cảnh ${i+1} tại ${at.toFixed(1)} giây…`;
+        status.textContent=`Live3D đang dựng cảnh ${i+1} tại ${at.toFixed(1)} giây…`;
         seek.disabled=true;
         try {
           const r=await call('lifeBlenderThumb',{runId:id,preview:true,scene:i,seconds:at,script:collect()});

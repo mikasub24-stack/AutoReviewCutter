@@ -10,7 +10,7 @@ const lifeFolder = (output, id) => require('node:path').join(output, FOLDER, Str
 const MUSIC_EXT = /\.(mp3|wav|m4a|aac|ogg|flac)$/i;
 const THUMBS = 3;   // số ảnh bìa mỗi truyện
 
-function createLifeFeature({ fs, path, getSettings, getVoice, notify, save, atomic, freeStoryId, trashSaved, dialog, shell, getMain, ui = (vi, en) => vi, guard, writer, service, renderStill, checkBlender = async () => {}, checkFfmpeg = async () => {}, downloads = () => '' }) {
+function createLifeFeature({ fs, path, getSettings, getVoice, notify, save, atomic, freeStoryId, trashSaved, dialog, shell, getMain, ui = (vi, en) => vi, guard, writer, service, renderStill, checkBlender = async () => {}, openStudio = () => { throw Error('Bản này chưa kèm Live3D.'); }, checkFfmpeg = async () => {}, downloads = () => '' }) {
   let state = { busy: false, phase: '', progress: '', error: '', runId: '' };
   const set = next => { state = { ...next }; notify(); };
   const runs = () => { const s = getSettings(); return s.lifeRuns || (s.lifeRuns = {}); };
@@ -151,6 +151,7 @@ function createLifeFeature({ fs, path, getSettings, getVoice, notify, save, atom
   }
 
   const handlers = {
+    lifeOpenStudio: async () => openStudio(),
     lifeChooseBlender: async () => {
       const picked = await dialog.showOpenDialog(getMain(), {title:'Chọn Blender 4.2 trở lên',properties:['openFile'],...(process.platform==='win32'?{filters:[{name:'Blender',extensions:['exe']}]}:{})});
       if (!picked.canceled && picked.filePaths[0]) {
