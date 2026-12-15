@@ -142,7 +142,7 @@ Cỡ chữ phụ đề. 100% là cỡ mặc định.|Subtitle text size. 100% is
 Vị trí dòng cuối của phụ đề, tính từ trên xuống. Kéo lên để phụ đề cao hơn.|Position of the last subtitle line, measured from the top. Drag up to raise the subtitles.
 Xem trước phụ đề|Subtitle preview
 Đẹp nhất (chậm)|Best (slow)
-Ảnh thật 720p – Cycles (cần card đồ họa rời, nhanh hơn)|Real photo 720p – Cycles (needs a dedicated graphics card, faster)
+Ảnh thật 720p – Live3D (vẽ nhanh)|Real photo 720p – Live3D (fast)
 Unreal (thử) – cần cài Unreal Engine 5|Unreal (test) – needs Unreal Engine 5 installed
 Mở Epic Games Launcher|Open Epic Games Launcher
 Chọn thư mục Unreal…|Choose Unreal folder…
@@ -153,7 +153,7 @@ Chuẩn bị Unreal (dịch shader lần đầu)|Prepare Unreal (first shader co
 Ảnh thật 1080p – Cycles (cần card đồ họa rời, chậm nhất)|Real photo 1080p – Cycles (needs a dedicated graphics card, slowest)
 Cân bằng|Balanced
 Chỉ cho truyện chiến tranh (3D nặng). Nhanh: vẽ 720p, 12 khung/giây. Cân bằng: 720p, 15 khung/giây. Đẹp nhất: 1080p, 30 khung/giây (chậm hơn nhiều lần). Video xuất ra luôn là 1080p 30 khung/giây: phần vẽ nhỏ hơn được phóng lên và nội suy thêm khung.|War stories only (heavy 3D). Fast: draws 720p at 12 fps. Balanced: 720p at 15 fps. Best: 1080p at 30 fps (many times slower). The exported video is always 1080p at 30 fps: the smaller render is upscaled and extra frames are interpolated.
-Mỗi luồng là một tiến trình Blender dựng một nhóm cảnh cùng lúc (chỉ có tác dụng khi video đủ dài, từ khoảng 120 khung hình). Nhiều luồng hơn chỉ nhanh hơn khi CPU và RAM còn rảnh: mỗi luồng tốn khoảng 1–2 GB RAM khi có người thật. «Tự động» tự tính theo CPU và RAM đang rảnh.|Each thread is one Blender process rendering a group of scenes at the same time (only useful for longer videos, from about 120 frames). More threads are only faster while CPU and RAM are free: each thread needs about 1–2 GB of RAM with the realistic people. Automatic picks a number from the free CPU and RAM.
+Mỗi luồng là một tiến trình Live3D dựng một nhóm cảnh cùng lúc (chỉ có tác dụng khi video đủ dài, từ khoảng 120 khung hình). Nhiều luồng hơn chỉ nhanh hơn khi CPU và RAM còn rảnh: mỗi luồng tốn khoảng 1–2 GB RAM khi có người thật. «Tự động» tự tính theo CPU và RAM đang rảnh.|Each thread is one Live3D process rendering a group of scenes at the same time (only useful for longer videos, from about 120 frames). More threads are only faster while CPU and RAM are free: each thread needs about 1–2 GB of RAM with the realistic people. Automatic picks a number from the free CPU and RAM.
 Tự động|Auto
 Mỗi cửa sổ vẽ một đoạn video cùng lúc. Nhiều cửa sổ hơn chỉ nhanh hơn khi CPU và RAM còn rảnh (mỗi cửa sổ tốn thêm vài trăm MB RAM).|Each window renders a different part of the video at the same time. More windows only help when CPU and RAM are free (each window needs a few hundred MB more RAM).
 Tự động làm hết: soạn kịch bản, vẽ, đọc, ghép nhạc, xuất video (bỏ tick để dừng ở kịch bản và xem, sửa trước khi dựng)|Do everything automatically: script, map, narration, music, export (untick to stop at the script and review or edit it before building)

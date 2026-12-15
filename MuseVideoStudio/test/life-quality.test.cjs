@@ -97,7 +97,7 @@ test('«Ảnh thật 720p»: vẫn Cycles nhưng vẽ 720p, 15 khung/giây, ít 
   const html = rd('index.html');
   assert.match(html, /<option value="photo720"/); assert.match(html, /<option value="unreal">/);
   assert.match(rd('life-ui.js'), /\['photo720', 'unreal'\]\.includes\(saved\.quality\)/);
-  assert.match(rd('ui-i18n.js'), /Ảnh thật 720p – Cycles/);
+  assert.match(rd('ui-i18n.js'), /Ảnh thật 720p – Live3D/);
 });
 
 test('mọi mức chất lượng trong ô chọn đều có bản ghi cho ước tính số khung, khớp life-quality.cjs', () => {
