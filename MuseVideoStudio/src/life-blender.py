@@ -257,7 +257,7 @@ def barrel(x,y,col='7A5B3E'):
 _FLAGMAT={}
 def flag_reset():_FLAGMAT.clear()
 def flag_mat(side):
-    # vật liệu cờ thật của phe a / b (ảnh trong assets/env/flags); None nếu thời kỳ không có nước thật, phe Đức, hoặc thiếu ảnh
+    # vật liệu cờ thật của phe a / b (ảnh trong assets/env/flags); None nếu thời kỳ không có nước thật hoặc thiếu ảnh (phe Đức: de_bwr, không có cờ quốc xã)
     if side is None:return None
     if side in _FLAGMAT:return _FLAGMAT[side]
     m=None
@@ -1546,7 +1546,7 @@ def render_all():
         if FIN:
             try:
                 prev=T['scenes'][i-1] if i else None
-                if i==0 or prev['place']!=sc['place'] or prev['tod']!=sc['tod']:
+                if not (SUB.get('burn') and SUB.get('cards',True)) and (i==0 or prev['place']!=sc['place'] or prev['tod']!=sc['tod']):   # thẻ nơi chốn đã in sau cùng bằng ffmpeg (ass) thì không vẽ lại
                     l1=' · '.join(x for x in (CARD_ERA.get(T.get('era',''),''),CARD_TOD.get(sc['tod'],'')) if x)
                     card=make_card(l1,CARD_PLACE.get(sc['place'],''))
                 if wk in ('rain','snow'):wx=make_weather(wk)

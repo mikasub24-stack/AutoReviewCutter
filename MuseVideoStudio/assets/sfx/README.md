@@ -7,6 +7,7 @@ Nguồn:
 - **The Free Firearm Sound Library** (bộ "Prepared"), ghi âm bởi Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney. CC0. https://opengameart.org/content/the-free-firearm-sound-library
 - **BigSoundBank** (Joseph Sardin), mỗi tiếng ghi "License CC0 (public domain): Free and royalty-free". https://bigsoundbank.com
 - **Battle at sea** và **Explosion somewhere far** trên OpenGameArt, CC0.
+- **War on Water: SNDFX** trên OpenGameArt (làm từ bản thu Freesound), CC0: thêm 4 tiếng máy bay cánh quạt bay ngang.
 
 Danh sách từng file, nguồn và trang gốc: `NGUON-VA-GIAY-PHEP.json`.
 
@@ -14,3 +15,6 @@ Thư mục = loại tiếng (Live3D gửi sự kiện cùng tên): `rifle`, `rif
 (đuôi `-far` = nghe từ xa), `cannon`, `boom`, `boom-far`, `hit`, `splash`, `steps`, `steps-mud`, `engine`, `truck`, `plane`, `boat`, `oars`,
 `thunder`, `warbed` (gió), `warbed-rain`, `warbed-forest`, `warbed-night`, `warbed-water`, `fire`, `reload`, `shell-case`.
 Thêm bản thu: bỏ file WAV vào thư mục tương ứng, Muse tự chọn ngẫu nhiên.
+
+Live3D đã gửi sẵn các sự kiện sau nhưng chưa có bản thu thật CC0 nên đang im: `bomb` (bom rơi rít), `dive` (máy bay bổ nhào),
+`rocket` (súng phóng rốc-két), `tracks` (xích xe tăng), `radio` (bộ đàm). Có bản thu thì thả vào thư mục cùng tên là dùng ngay.

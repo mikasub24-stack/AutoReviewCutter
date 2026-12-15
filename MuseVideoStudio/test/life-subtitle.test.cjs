@@ -15,7 +15,7 @@ const tl = (...caps) => ({ scenes: [{ captions: caps.map(([t0, t1, text]) => ({ 
 const hasFfmpeg = spawnSync('ffmpeg', ['-version']).status === 0;
 
 test('chuẩn hóa lựa chọn phụ đề: font lạ về mặc định, cỡ và vị trí bị chặn trong khoảng cho phép', () => {
-  assert.deepEqual(Sub.normalize(undefined), { font: '', size: 1, pos: .898 });
+  assert.deepEqual(Sub.normalize(undefined), { font: '', size: 1, pos: .898, cards: true });
   assert.equal(Sub.normalize({ font: 'khong-co' }).font, '');
   assert.equal(Sub.normalize({ font: 'oswald' }).font, 'oswald');
   assert.equal(Sub.normalize({ size: 99 }).size, Sub.SIZE.max);
@@ -23,7 +23,7 @@ test('chuẩn hóa lựa chọn phụ đề: font lạ về mặc định, cỡ 
   assert.equal(Sub.normalize({ pos: -3 }).pos, Sub.POS.min);
   assert.equal(Sub.normalize({ pos: 5 }).pos, Sub.POS.max);
   assert.equal(Sub.normalize({ size: 'abc', pos: null }).size, 1);
-  assert.deepEqual(Plan.options({ subtitle: { font: 'lato', size: 1.3, pos: .8 } }).subtitle, { font: 'lato', size: 1.3, pos: .8 });
+  assert.deepEqual(Plan.options({ subtitle: { font: 'lato', size: 1.3, pos: .8 } }).subtitle, { font: 'lato', size: 1.3, pos: .8, cards: true });
   assert.deepEqual(Plan.options({}).subtitle, Sub.normalize());
 });
 
@@ -126,4 +126,15 @@ test('nối vào giao diện, IPC, bộ dựng và gói cài', () => {
   assert.ok(svc.includes("[Quality.finishFilter(Q), WAR_LOOK, subFilter]"), 'chữ in SAU màu phim, không bị nhiễu hạt');
   const pkg = JSON.parse(read('package.json'));
   assert.ok(pkg.build.extraResources.some(r => r.from === 'assets/fonts' && r.to === 'life-assets/fonts'));
+});
+
+test('thẻ chữ chiến tranh: nơi chốn + thời kỳ khi đổi cảnh, tên hai phe ở trận đầu, đúng ngôn ngữ, tắt được', () => {
+  const tl = { era: 'ww2', lang: 'vi', sides: [{ id: 'de', name: 'Germany', banner: '3A3C40' }, { id: 'fr', name: 'France', banner: '2A4C8A' }],
+    scenes: [{ t0: 0, t1: 6, place: 'warcamp', tod: 'night', captions: [] }, { t0: 6, t1: 12, place: 'battlefield', tod: 'day', captions: [] }, { t0: 12, t1: 18, place: 'battlefield', tod: 'day', captions: [] }] };
+  const c = Sub.cardsOf(tl, {});
+  assert.deepEqual(c.filter(x => x.kind === 'place').map(x => x.lines[0]), ['Doanh trại', 'Chiến trường']);
+  const sides = c.filter(x => x.kind === 'sides'); assert.equal(sides.length, 1); assert.deepEqual(sides[0].lines, ['Đức', 'đối đầu', 'Pháp']); assert.ok(sides[0].t0 >= 6);
+  assert.equal(Sub.cardsOf({ ...tl, lang: 'en' }, {}).find(x => x.kind === 'sides').lines[0], 'Germany');
+  assert.equal(Sub.cardsOf(tl, { cards: false }).length, 0);
+  assert.match(Sub.ass(tl, {}), /\\an8\\pos\(960,\d+\).*Đức/);
 });

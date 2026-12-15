@@ -35,7 +35,7 @@
   const byId = id => FONTS.find(f => f.id === id) || FONTS[0];
   function normalize(input) {
     const s = input && typeof input === 'object' ? input : {};
-    return { font: byId(String(s.font || '')).id, size: +clamp(num(s.size, SIZE.def), SIZE.min, SIZE.max).toFixed(2), pos: +clamp(num(s.pos, POS.def), POS.min, POS.max).toFixed(3) };
+    return { font: byId(String(s.font || '')).id, size: +clamp(num(s.size, SIZE.def), SIZE.min, SIZE.max).toFixed(2), pos: +clamp(num(s.pos, POS.def), POS.min, POS.max).toFixed(3), cards: s.cards !== false };
   }
   // Số dòng chữ tối đa mỗi hàng khi chữ to lên (chữ to thì ít ký tự hơn trên một hàng)
   const rowChars = size => Math.max(18, Math.round(52 / clamp(num(size, 1), SIZE.min, SIZE.max)));
@@ -64,6 +64,38 @@
   // Danh sách phụ đề [{t0, t1, text}] của cả truyện (thời gian tuyệt đối)
   const captionsOf = timeline => (timeline && Array.isArray(timeline.scenes) ? timeline.scenes : []).flatMap(sc => (Array.isArray(sc.captions) ? sc.captions : []))
     .filter(q => q && Number.isFinite(q.t0) && Number.isFinite(q.t1) && q.t1 > q.t0 && String(q.text || '').trim()).sort((a, b) => a.t0 - b.t0);
+  // Thẻ chữ kiểu phim tài liệu (bật sẵn, sub.cards === false thì tắt): nơi chốn + thời kỳ + giờ ở góc trái khi đổi nơi;
+  // tên hai phe kèm ô màu phe khi trận đánh đầu tiên bắt đầu, để người xem biết ai đánh ai. Ngôn ngữ theo truyện (timeline.lang, hoặc đoán từ phụ đề).
+  const CARD_TXT = {
+    en: { place: { battlefield: 'The battlefield', trench: 'The trench line', ruins: 'A ruined town', fortress: 'The fortress', warcamp: 'The army camp', jungle: 'The jungle trail', warroom: 'Command post', sea: 'At sea', sky: 'In the air', airfield: 'The airfield', hamlet: 'The village', river: 'The river crossing', beach: 'The beach', mountain: 'The mountain pass' },
+      era: { ww1: 'World War I', ww2: 'World War II', vietnam: 'The Vietnam War', korea: 'The Korean War' }, tod: { morning: 'Dawn', day: 'Day', evening: 'Dusk', night: 'Night' }, vs: 'vs',
+      nat: {} },
+    vi: { place: { battlefield: 'Chiến trường', trench: 'Chiến hào', ruins: 'Thị trấn đổ nát', fortress: 'Pháo đài', warcamp: 'Doanh trại', jungle: 'Đường rừng', warroom: 'Sở chỉ huy', sea: 'Trên biển', sky: 'Trên không', airfield: 'Sân bay', hamlet: 'Ngôi làng', river: 'Bến sông', beach: 'Bãi biển', mountain: 'Đèo núi' },
+      era: { ww1: 'Thế chiến thứ nhất', ww2: 'Thế chiến thứ hai', vietnam: 'Chiến tranh Việt Nam', korea: 'Chiến tranh Triều Tiên' }, tod: { morning: 'Rạng sáng', day: 'Ban ngày', evening: 'Chạng vạng', night: 'Ban đêm' }, vs: 'đối đầu',
+      nat: { us: 'Mỹ', gb: 'Anh', fr: 'Pháp', su: 'Liên Xô', de: 'Đức', pl: 'Ba Lan', jp: 'Nhật Bản', it: 'Ý', au: 'Úc', ca: 'Canada', nl: 'Hà Lan', gr: 'Hy Lạp', fi: 'Phần Lan', cn: 'Trung Hoa Dân Quốc', vn: 'Quân đội Bắc Việt', sv: 'Việt Nam Cộng hòa', kr: 'Hàn Quốc', nz: 'New Zealand' } }
+  };
+  const BATTLE = /^(battlefield|trench|ruins|fortress|jungle|river|beach|sea|sky|hamlet|mountain)$/;
+  const langOf = timeline => { const l = String(timeline && timeline.lang || '').toLowerCase(); if (CARD_TXT[l]) return l; const txt = captionsOf(timeline).slice(0, 8).map(q => q.text).join(' '); return /[ăâđêôơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]/i.test(txt) ? 'vi' : 'en'; };
+  const sideName = (sd, L) => { const n = (CARD_TXT[L].nat[sd.id]) || String(sd.name || sd.id || '').replace(/^the\s+/i, ''); return n.charAt(0).toUpperCase() + n.slice(1); };
+  // [{ t0, t1, kind: 'place' | 'sides', lines: [...], cols?: [...] }]
+  function cardsOf(timeline, subInput) {
+    const sub = normalize(subInput); if (!sub.cards || !timeline || !Array.isArray(timeline.scenes) || !timeline.era) return [];
+    const L = langOf(timeline), T = CARD_TXT[L], out = []; let sidesShown = false;
+    timeline.scenes.forEach((sc, i) => {
+      const prev = i ? timeline.scenes[i - 1] : null, t0 = Number(sc.t0) || 0, dur = (Number(sc.t1) || 0) - t0; if (dur < 1.5) return;
+      if (!prev || prev.place !== sc.place || prev.tod !== sc.tod) {
+        const l1 = T.place[sc.place] || '', l2 = [T.era[timeline.era] || '', T.tod[sc.tod] || ''].filter(Boolean).join(' · ');
+        if (l1 || l2) out.push({ t0: t0 + .35, t1: t0 + Math.min(3.4, dur - .2), kind: 'place', lines: [l1, l2].filter(Boolean) });
+      }
+      const sides = Array.isArray(timeline.sides) ? timeline.sides : [];
+      if (!sidesShown && sides.length === 2 && BATTLE.test(String(sc.place || ''))) {
+        const s0 = t0 + 1.0; if (dur < 3) return; sidesShown = true;   /* ở giữa phía trên, thẻ nơi chốn ở góc trái: hai thẻ không đè nhau */
+        out.push({ t0: s0, t1: Math.min(s0 + 3.8, t0 + dur - .1), kind: 'sides', lines: [sideName(sides[0], L), T.vs, sideName(sides[1], L)], cols: [sides[0].banner, sides[1].banner] });
+      }
+    });
+    return out;
+  }
+  const assCol = hex => { const h = String(hex || '').replace(/[^0-9a-f]/gi, '').padStart(6, '0').slice(-6); return `&H${h.slice(4, 6)}${h.slice(2, 4)}${h.slice(0, 2)}&`; };
   // Nội dung tệp ASS cho khung W x H (mặc định 1920 x 1080). Dòng cuối của phụ đề nằm ở sub.pos chiều cao; nhiều dòng thì mọc lên trên.
   function ass(timeline, subInput, W = 1920, H = 1080) {
     const sub = normalize(subInput), font = fontOf(sub), px = Math.round(BASE_PX * sub.size * H / 1080), outline = Math.max(2, Math.round(px * .075)), shadow = Math.max(1, Math.round(px * .03));
@@ -77,7 +109,13 @@
       const rows = wrapRows(clean(q.text), fitChars(font, px, W));
       return `Dialogue: 0,${assTime(q.t0)},${assTime(q.t1)},Sub,,0,0,0,,{\\an2\\pos(${Math.round(W / 2)},${bottom})\\fad(120,120)}${rows.join('\\N')}`;
     });
-    return [...head, ...lines, ''].join('\n');
+    const cpx = Math.round(px * .78), cpx2 = Math.round(px * .58), m = Math.round(W * .045);
+    const cards = cardsOf(timeline, sub).map(c => {
+      if (c.kind === 'place') return `Dialogue: 1,${assTime(c.t0)},${assTime(c.t1)},Sub,,0,0,0,,{\\an7\\pos(${m},${Math.round(H * .07)})\\fad(300,400)\\fs${cpx}\\bord${Math.max(2, outline - 1)}}${clean(c.lines[0] || '')}${c.lines[1] ? `\\N{\\fs${cpx2}\\b0\\c&HD8E6EE&}${clean(c.lines[1])}` : ''}`;
+      const box = col => `{\\c${assCol(col)}\\bord${Math.max(2, outline - 1)}}■{\\c&HFFFFFF&}`;
+      return `Dialogue: 1,${assTime(c.t0)},${assTime(c.t1)},Sub,,0,0,0,,{\\an8\\pos(${Math.round(W / 2)},${Math.round(H * .08)})\\fad(300,400)\\fs${cpx}}${box(c.cols[0])} ${clean(c.lines[0])}  {\\fs${cpx2}\\b0}${clean(c.lines[1])}{\\fs${cpx}\\b1}  ${clean(c.lines[2])} ${box(c.cols[1])}`;
+    });
+    return [...head, ...lines, ...cards, ''].join('\n');
   }
-  return { FONTS, SIZE, POS, byId, normalize, rowChars, centreY, FRAME_H, fontOf, wrapRows, fitChars, captionsOf, ass, BASE_PX };
+  return { FONTS, SIZE, POS, byId, normalize, rowChars, centreY, FRAME_H, fontOf, wrapRows, fitChars, captionsOf, cardsOf, ass, BASE_PX };
 });

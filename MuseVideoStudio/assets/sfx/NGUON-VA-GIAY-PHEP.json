@@ -791,6 +791,34 @@
   "license": "CC0 1.0 (public domain)"
  },
  {
+  "file": "plane/wow_airplane.wav",
+  "seconds": 12.5,
+  "lib": "War on Water: SNDFX (OpenGameArt, made from Freesound recordings)",
+  "page": "https://opengameart.org/content/war-on-water-sndfx",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "plane/wow_airplane1.wav",
+  "seconds": 12.5,
+  "lib": "War on Water: SNDFX (OpenGameArt, made from Freesound recordings)",
+  "page": "https://opengameart.org/content/war-on-water-sndfx",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "plane/wow_airplane2.wav",
+  "seconds": 12.5,
+  "lib": "War on Water: SNDFX (OpenGameArt, made from Freesound recordings)",
+  "page": "https://opengameart.org/content/war-on-water-sndfx",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "plane/wow_airplane3.wav",
+  "seconds": 12.5,
+  "lib": "War on Water: SNDFX (OpenGameArt, made from Freesound recordings)",
+  "page": "https://opengameart.org/content/war-on-water-sndfx",
+  "license": "CC0 1.0"
+ },
+ {
   "file": "boat/ship_deck.wav",
   "seconds": 16.0,
   "lib": "BigSoundBank #0697 «Boat - Back deck»",

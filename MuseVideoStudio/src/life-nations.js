@@ -1,6 +1,6 @@
 // Các nước trong «Truyện chiến tranh» (Thế chiến 2, chiến tranh Việt Nam): màu quân phục (áo, quần, mũ / kim loại) và cờ thật.
 // Cờ là ảnh trong assets/env/flags (tools/flags/make_flags.py dựng từ bộ flag-icons, MIT, và hai lá cờ lịch sử vẽ riêng).
-// Đơn vị, nhân vật vẫn hư cấu. Cờ Đức quốc xã KHÔNG được vẽ: phe Đức dùng quân phục xám xanh và cờ hiệu trơn.
+// Đơn vị, nhân vật vẫn hư cấu. Cờ Đức quốc xã KHÔNG được vẽ, không có chữ vạn: phe Đức dùng quân phục xám xanh, cờ ba sọc đen-trắng-đỏ có chữ thập sắt (de_bwr), xe và máy bay mang chữ thập Balkenkreuz.
 // Thời cổ đại / thế giới hư cấu không dùng nước thật: giữ hai phe màu như cũ.
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
@@ -12,7 +12,7 @@
     gb: { name: 'Britain', flag: 'gb', banner: '1B2A5E', uni: { ww2: ['6E6347', '62593F', '666246'] } },
     fr: { name: 'France', flag: 'fr', banner: '2A4C8A', uni: { ww2: ['7B7253', '6A6249', '6E6650'] } },
     su: { name: 'the Soviet Union', flag: 'su', banner: 'A6231F', uni: { ww2: ['6B6A3E', '4F5A3D', '6A6B48'] } },
-    de: { name: 'Germany', flag: '', banner: '3A3C40', uni: { ww2: ['737A78', '565B5C', '4D5254'] } },
+    de: { name: 'Germany', flag: 'de_bwr', banner: '3A3C40', uni: { ww2: ['737A78', '565B5C', '4D5254'] } },
     pl: { name: 'Poland', flag: 'pl', banner: 'B3262F', uni: { ww2: ['72684A', '5E5840', '6A6D55'] } },
     jp: { name: 'Japan', flag: 'jp', banner: 'B3262F', uni: { ww2: ['A08F4C', '8C7E43', '857B48'] } },
     it: { name: 'Italy', flag: 'it', banner: '2F7A45', uni: { ww2: ['7C8268', '676C58', '6E7462'] } },

@@ -41,7 +41,7 @@ test('lời nhờ Muse nêu hai nước; dòng thời gian mang sides (tên, c�
   const { script: norm } = Plan.normalizeScript(script);
   const tl = Plan.compile(norm, { durations: [20] });
   assert.deepEqual(tl.sides.map(s => s.id), ['gb', 'de']);
-  assert.equal(tl.sides[0].flag, 'gb'); assert.equal(tl.sides[1].flag, '', 'phe Đức không có cờ');
+  assert.equal(tl.sides[0].flag, 'gb'); assert.equal(tl.sides[1].flag, 'de_bwr', 'phe Đức: cờ đen-trắng-đỏ có chữ thập sắt, không phải cờ quốc xã');
   assert.ok(tl.sides.every(s => s.uniform.length === 3 && s.uniform.every(c => /^[0-9A-F]{6}$/i.test(c))));
   const anc = Plan.compile(Plan.normalizeScript({ ...script, era: 'ancient', sides: ['gb', 'de'] }).script, { durations: [20] });
   assert.deepEqual(anc.sides, []);
@@ -56,7 +56,7 @@ test('ảnh cờ: đủ cho mọi cờ cần dùng, đúng tỉ lệ 4:3, có gh
     const b = fs.readFileSync(f); assert.equal(b.toString('latin1', 1, 4), 'PNG');
     assert.equal(b.readUInt32BE(16), 480); assert.equal(b.readUInt32BE(20), 360);
   }
-  assert.equal(N.NATIONS.de.flag, ''); assert.ok(!fs.existsSync(path.join(dir, 'de.png')));
+  assert.equal(N.NATIONS.de.flag, 'de_bwr'); assert.ok(!fs.existsSync(path.join(dir, 'de.png')));
   assert.match(fs.readFileSync(path.join(dir, 'CREDITS.md'), 'utf8'), /MIT/);
   const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
   assert.ok(pkg.build.extraResources.some(r => r.from === 'assets/env' && r.to === 'life-assets/env'), 'assets/env (có cờ) được đóng gói');

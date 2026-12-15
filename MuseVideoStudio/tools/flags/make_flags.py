@@ -3,7 +3,8 @@
 
 Cờ các nước lấy từ gói npm `flag-icons` (MIT, https://github.com/lipis/flag-icons): chạy `npm pack flag-icons`, giải nén,
 rồi `python3 tools/flags/make_flags.py <thư mục package>`. Hai lá cờ lịch sử không có trong gói (Liên Xô `su`, Nam Việt Nam `sv`)
-được vẽ riêng ở đây. Không vẽ cờ Đức quốc xã (xem src/life-nations.cjs).
+được vẽ riêng ở đây. Không vẽ cờ Đức quốc xã (xem src/life-nations.cjs): phe Đức hai cuộc thế chiến dùng `de_bwr`,
+cờ ba sọc đen-trắng-đỏ có chữ thập sắt (Eisernes Kreuz) ở giữa, vẽ bằng Pillow ở đây.
 """
 import json, subprocess, sys
 from pathlib import Path
@@ -34,6 +35,22 @@ SV = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600"><rect width
       '<rect y="225" width="800" height="30" fill="#da251d"/><rect y="285" width="800" height="30" fill="#da251d"/>'
       '<rect y="345" width="800" height="30" fill="#da251d"/></svg>')
 
+def iron_cross(d, cx, cy, r, fill, edge):
+    # chữ thập sắt: bốn cánh hẹp ở giữa, loe ra ở đầu (cross pattée), viền trắng
+    def arm(k, rr, w0, w1):
+        import math
+        a = k * math.pi / 2; ux, uy = math.cos(a), math.sin(a); vx, vy = -uy, ux
+        return [(cx + vx * w0, cy + vy * w0), (cx + ux * rr + vx * w1, cy + uy * rr + vy * w1),
+                (cx + ux * rr - vx * w1, cy + uy * rr - vy * w1), (cx - vx * w0, cy - vy * w0)]
+    for k in range(4): d.polygon(arm(k, r + 9, 20, r * .56 + 9), fill=edge)
+    for k in range(4): d.polygon(arm(k, r, 12, r * .56), fill=fill)
+
+def draw_de(path):
+    from PIL import Image, ImageDraw
+    im = Image.new('RGB', (W, H)); d = ImageDraw.Draw(im)
+    for i, c in enumerate(['#000000', '#ffffff', '#dd0000']): d.rectangle([0, H * i // 3, W, H * (i + 1) // 3], fill=c)
+    iron_cross(d, W / 2, H / 2, 112, '#000000', '#ffffff'); im.save(path)
+
 def render(svg_path, name):
     subprocess.run(['rsvg-convert', '-w', str(W), '-h', str(H), '-o', str(OUT / (name + '.png')), str(svg_path)], check=True)
 
@@ -42,14 +59,15 @@ def main():
     OUT.mkdir(parents=True, exist_ok=True)
     for name, svg in (('su', SU), ('sv', SV)):
         p = OUT / (name + '.svg'); p.write_text(svg, encoding='utf-8'); render(p, name); p.unlink()
+    draw_de(OUT / 'de_bwr.png')
     if pkg:
         for f in FROM_PACKAGE:
             render(pkg / 'flags' / '4x3' / (f + '.svg'), f)
     ids = sorted(p.stem for p in OUT.glob('*.png'))
     (OUT / 'CREDITS.md').write_text(
         '# Cờ\n\nCờ các nước: gói npm `flag-icons` 7.8.0 (MIT, © Panayiotis Lipiridis và cộng sự, https://github.com/lipis/flag-icons).\n'
-        'Cờ Liên Xô (`su`) và Nam Việt Nam (`sv`): vẽ riêng cho dự án này (hình học đơn giản, không có bản quyền).\n'
-        'Dựng bằng tools/flags/make_flags.py. Không có cờ Đức quốc xã.\n\nCó: ' + ', '.join(ids) + '\n', encoding='utf-8')
+        'Cờ Liên Xô (`su`), Nam Việt Nam (`sv`) và cờ Đức đen-trắng-đỏ có chữ thập sắt (`de_bwr`): vẽ riêng cho dự án này (hình học đơn giản, không có bản quyền).\n'
+        'Dựng bằng tools/flags/make_flags.py. Không có cờ Đức quốc xã, không có chữ vạn.\n\nCó: ' + ', '.join(ids) + '\n', encoding='utf-8')
     print(len(ids), 'flags:', ' '.join(ids))
 
 main()
