@@ -391,15 +391,67 @@ try { const a = JSON.parse(localStorage.getItem('l3s_autosave') || 'null'); if (
 if (!proj.history.length) proj.history.push({ at: new Date().toISOString(), what: 'Tạo dự án' });
 refreshChars(); refreshProj(); drawRuler(); hint('Bấm vào vật hoặc người để chọn. Kéo nền để xoay góc nhìn, lăn chuột để phóng to.');
 
-// ---- vòng vẽ
-const clock = new THREE.Clock();
-function frame() { const dt = Math.min(.1, clock.getDelta()); if (playing) { T += dt; if (T >= proj.dur) { T = proj.dur; playing = false; $('#bPlay').innerHTML = '<span class="i">▶</span>Xem thử'; } drawRuler(); }
-  for (const L of live.values()) if (L.actor) { const o = L.obj, a = L.actor, st = posAt(o, T); const pose = st.moving && story.has('move_' + st.k.pose) ? st.k.pose : st.k.pose; a.fade = st.k.blend ?? .3; const jump = !playing && Math.abs(T - (L.lastT ?? -9)) > .04; L.lastT = T;
+// ---- tiếng súng, lửa đầu nòng, vệt đạn, bước chân: chạy khi Xem thử và khi Xuất video
+// Cùng nhịp với Muse: người ở tư thế bắn nổ 3 phát mỗi 1,9 giây, mỗi người lệch nhau một chút theo mã riêng, để không bắn cùng lúc.
+const FIRE_P = /^(fire_rifle|kneel_fire|prone_fire|run_fire)$/, STEP_P = /^(walk|run|crouch_run|creep|crawl)/;
+const hashS = s => { let h = 2166136261; for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
+function handOf(a) { if (a._rh === undefined) { a._rh = null; a.root.traverse(q => { if (!a._rh && q.isBone && /RightHand$/.test(q.name)) a._rh = q; }); } return a._rh; }
+function shoot(L, pose) { const a = L.actor, r = L.root, yaw = r.rotation.y, f = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)), hb = handOf(a), h = /prone/.test(pose) ? .32 : /kneel/.test(pose) ? .95 : 1.38;
+  const mp = hb ? hb.getWorldPosition(new THREE.Vector3()).addScaledVector(f, .75) : r.position.clone().add(new THREE.Vector3(0, h, 0)).addScaledVector(f, .9), fx = story.getFX();
+  fx.muzzle(mp, f, 1, { gun: (a.kit && a.kit.gun) || (L.obj.kit && L.obj.kit.gun) || undefined, nat: L.obj.side }); fx.tracer(mp, mp.clone().addScaledVector(f, 45).setY(Math.max(.2, mp.y - .35)), 110); }
+function liveFx(t0, t1) { if (!(t1 > t0)) return; story.T = t1;
+  for (const L of live.values()) if (L.actor) { const o = L.obj, st = posAt(o, t1), pose = st.k.pose;
+    if (FIRE_P.test(pose)) { const sh = (hashS(o.id) % 11) * .17; for (let c = Math.floor((t0 + sh) / 1.9) - 1; c * 1.9 - sh <= t1; c++) for (const s of [0, .2, .4]) { const ts = c * 1.9 - sh + s; if (ts > t0 && ts <= t1 && ts >= st.k.t) shoot(L, pose); } }
+    if (st.moving && STEP_P.test(pose)) { L.stepT = (L.stepT ?? 0) - (t1 - t0); if (L.stepT <= 0) { L.stepT = /^run|crouch_run/.test(pose) ? .9 : 1.44; story.ev('steps', t1, .42, L.root.position); } } }
+  story.getFX().update(t1 - t0); }
+
+// ---- đặt mọi người vào đúng tư thế, vị trí ở thời điểm T (dùng chung cho xem trực tiếp và xuất video)
+function stepActors(dt, run) {
+  for (const L of live.values()) if (L.actor) { const o = L.obj, a = L.actor, st = posAt(o, T); const pose = st.k.pose; a.fade = st.k.blend ?? .3; const jump = !run && Math.abs(T - (L.lastT ?? -9)) > .04 || L.lastT == null; L.lastT = T;
     if (jump) { if (a.act) a.act.stop(); a.act = null; a.cur = null; story.pose(a, pose, st.moving, true); if (a.act) { const d = Math.max(.01, a.act.getClip().duration), lt = Math.max(0, T - st.k.t); a.act.time = a.cur.startsWith('once_') ? Math.min(lt, d - .001) : lt % d; } a.mixer.update(0); } else story.pose(a, pose, st.moving);
     if (!drag || drag.start == null || sel !== o.id) { L.root.position.set(o.pos[0] + st.x, o.pos[1], o.pos[2] + st.z); L.root.rotation.y = (o.rot[1] || 0) + (st.moving ? st.dir : (st.k.ry || 0)); }
-    a.mixer.update(playing ? dt : dt * .5); applyBones(a, bonesAt(o, T)); try { story.updateRifle(a, { pose }); } catch (e) { } }
+    a.mixer.update(run ? dt : dt * .5); applyBones(a, bonesAt(o, T)); try { story.updateRifle(a, { pose }); } catch (e) { } } }
+
+// ---- vòng vẽ
+const clock = new THREE.Clock(); let exporting = null;
+function frame() { const dt = Math.min(.1, clock.getDelta()); if (exporting) { requestAnimationFrame(frame); return; }
+  const T0 = T; if (playing) { T += dt; if (T >= proj.dur) { T = proj.dur; playing = false; $('#bPlay').innerHTML = '<span class="i">▶</span>Xem thử'; } drawRuler(); }
+  stepActors(dt, playing); if (playing) liveFx(T0, T);
   if (playing) { const c = camAt(T); if (c) { cam.position.copy(c.p); orbit.target.copy(c.la); } }
   if (box) box.update(); orbit.update(); renderer.render(scene, cam); requestAnimationFrame(frame); }
+
+// ---- xuất video: vẽ từng khung đúng nhịp (không phụ thuộc máy nhanh hay chậm), ghi tiếng động đúng giờ, rồi ghép thành MP4 có tiếng
+const EXP_SIZES = { '720': [1280, 720], '1080': [1920, 1080], '480': [854, 480] };
+async function exportVideo(opt = {}) {
+  if (exporting) return; if (!API.exportBegin) { hint('Bản này chưa xuất video được. Hãy mở Live3D Studio từ Muse (nút «Mở Live3D Studio»).'); return null; }
+  const [w, h] = EXP_SIZES[opt.size || '720'] || EXP_SIZES['720'], fps = +opt.fps || 30, n = Math.max(1, Math.round(proj.dur * fps));
+  const job = await API.exportBegin({ name: proj.name, w, h, fps, frames: n, dur: proj.dur }); if (!job) return null;
+  playing = false; $('#bPlay').innerHTML = '<span class="i">▶</span>Xem thử'; if (box) box.visible = false;
+  exporting = { stop: false }; const pr = renderer.getPixelRatio(), p0 = cam.position.clone(), l0 = orbit.target.clone(), T0 = T, asp = cam.aspect, ui = opt.onProgress || (() => { });
+  renderer.setPixelRatio(1); renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix();
+  window.__ev = [{ t: 0, kind: 'warbed', seconds: proj.dur + .6, tod: proj.tod || 'day', place: proj.objects.some(o => o.water || (o.opts && o.opts.water)) ? 'river' : 'field', rain: false, storm: false, water: proj.objects.some(o => o.water), phase: 0, gain: 1 }];
+  for (const L of live.values()) { L.lastT = null; L.stepT = 0; }
+  let res = null; const t0 = performance.now();
+  try {
+    for (let i = 0; i < n; i++) { if (exporting.stop) break; const prevT = T; T = i / fps; stepActors(i ? 1 / fps : 0, true); if (i) liveFx(prevT, T);
+      const c = camAt(T); if (c) { cam.position.copy(c.p); orbit.target.copy(c.la); } cam.lookAt(orbit.target); renderer.render(scene, cam);
+      const blob = await new Promise(r => renderer.domElement.toBlob(r, 'image/jpeg', .92)); await API.exportFrame(i, new Uint8Array(await blob.arrayBuffer()));
+      if (i % 5 === 0 || i === n - 1) { const el = (performance.now() - t0) / 1000, sp = (i + 1) / Math.max(.001, el); ui({ i: i + 1, n, left: (n - i - 1) / sp, speed: sp / fps }); await new Promise(r => setTimeout(r, 0)); } }
+    ui({ i: n, n, left: 0, stage: 'Đang ghép hình và tiếng thành MP4…' });
+    res = await API.exportEnd({ stop: exporting.stop, events: (window.__ev || []).filter(e => e && isFinite(e.t) && e.t >= 0 && e.t < proj.dur) });
+    if (res) res.secs = (performance.now() - t0) / 1000;
+    if (res && res.ok) { proj.renders.push({ at: new Date().toISOString(), file: res.file, w, h, fps, dur: proj.dur, secs: Math.round(res.secs) }); proj.history.push({ at: new Date().toISOString(), what: 'Xuất video ' + w + 'x' + h + ', ' + proj.dur + ' giây' }); saveLocal(); refreshProj(); }
+  } catch (e) { res = { ok: false, error: e.message }; }
+  finally { renderer.setPixelRatio(pr); renderer.setSize(W, H); cam.aspect = asp; cam.updateProjectionMatrix(); cam.position.copy(p0); orbit.target.copy(l0); T = T0; if (box) box.visible = true; for (const L of live.values()) L.lastT = null; exporting = null; drawRuler(); }
+  return res; }
+function exportDialog() { const D = $('#expDlg'); D.style.display = 'flex'; $('#exInfo').textContent = `Cảnh dài ${String(proj.dur).replace('.', ',')} giây. ${proj.camKeys.length ? 'Máy quay đi qua ' + proj.camKeys.length + ' góc đã ghi.' : 'Chưa ghi góc máy nào, video giữ đúng góc nhìn đang thấy.'}`; $('#exBar').style.width = '0'; $('#exMsg').textContent = ''; $('#exGo').disabled = false; $('#exStop').style.display = 'none'; $('#exOpen').style.display = 'none'; }
+$('#bExport').onclick = exportDialog; $('#exClose').onclick = () => { if (exporting) exporting.stop = true; $('#expDlg').style.display = 'none'; }; $('#exStop').onclick = () => { if (exporting) exporting.stop = true; };
+$('#exGo').onclick = async () => { $('#exGo').disabled = true; $('#exStop').style.display = ''; $('#exMsg').textContent = 'Đang chuẩn bị…';
+  const r = await exportVideo({ size: $('#exSize').value, fps: $('#exFps').value, onProgress: p => { $('#exBar').style.width = (p.i / p.n * 100).toFixed(1) + '%'; $('#exMsg').textContent = p.stage || `Khung ${p.i}/${p.n}. Nhanh gấp ${p.speed.toFixed(1).replace('.', ',')} lần thời gian thật, còn khoảng ${Math.ceil(p.left)} giây.`; } });
+  $('#exGo').disabled = false; $('#exStop').style.display = 'none';
+  if (!r) { $('#exMsg').textContent = 'Chưa xuất.'; return; }
+  if (r.ok) { $('#exMsg').textContent = `Xong trong ${Math.round(r.secs)} giây: ${r.file}${r.sound ? '' : ' (chưa có tiếng động: hãy mở Studio từ Muse để có bộ tiếng thật)'}`; $('#exOpen').style.display = ''; $('#exOpen').onclick = () => API.showFile && API.showFile(r.file); }
+  else $('#exMsg').textContent = (r.stopped ? 'Đã dừng. ' : 'Chưa xuất được: ') + (r.error || ''); };
 addEventListener('resize', () => { W = VIEW.clientWidth; H = VIEW.clientHeight; renderer.setSize(W, H); cam.aspect = W / H; cam.updateProjectionMatrix(); });
-window.STUDIO = { proj: () => proj, add, update, joint: (id, b, v, t) => { const o = live.get(id).obj; if (t != null) T = t; let k = o.keys.find(x => Math.abs(x.t - T) < .05); if (!k) { const st = posAt(o, T); k = { t: +T.toFixed(2), pose: curKey(o).pose, x: st.x, z: st.z, ry: 0 }; o.keys.push(k); o.keys.sort((a, c) => a.t - c.t); } (k.bones = k.bones || {})[b] = v.map(d => d / 57.3); commit('Chỉnh ' + b); refreshAnim(); drawRuler(); }, addChar, select, setKey, runDesc, refreshSteps, saveRecipe: (n) => saveRecipe(n, proj.objects), useRecipe: i => useRecipe(myRecipes()[i]), applySeq: (id, i) => applySeq(live.get(id).obj, SEQS()[i]), seqs: () => SEQS().map(q => q.name), poseGroups, fromMuse, live, cam, orbit, get T() { return T; }, set T(v) { T = v; drawRuler(); }, play: () => $('#bPlay').click(), tab: n => $(`[data-tab="${n}"]`).click(), ready: true };
+window.STUDIO = { proj: () => proj, add, update, joint: (id, b, v, t) => { const o = live.get(id).obj; if (t != null) T = t; let k = o.keys.find(x => Math.abs(x.t - T) < .05); if (!k) { const st = posAt(o, T); k = { t: +T.toFixed(2), pose: curKey(o).pose, x: st.x, z: st.z, ry: 0 }; o.keys.push(k); o.keys.sort((a, c) => a.t - c.t); } (k.bones = k.bones || {})[b] = v.map(d => d / 57.3); commit('Chỉnh ' + b); refreshAnim(); drawRuler(); }, addChar, select, setKey, runDesc, refreshSteps, saveRecipe: (n) => saveRecipe(n, proj.objects), useRecipe: i => useRecipe(myRecipes()[i]), applySeq: (id, i) => applySeq(live.get(id).obj, SEQS()[i]), seqs: () => SEQS().map(q => q.name), poseGroups, fromMuse, live, cam, orbit, get T() { return T; }, set T(v) { T = v; drawRuler(); }, play: () => $('#bPlay').click(), exportVideo, tab: n => $(`[data-tab="${n}"]`).click(), ready: true };
 frame();

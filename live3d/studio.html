@@ -50,6 +50,9 @@
   body.advanced .adv { display: block; }
   .xyz { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
   #tip { position: fixed; z-index: 30; background: #fff8e6; color: #222; padding: 6px 9px; border-radius: 6px; max-width: 260px; font-size: 13px; display: none; pointer-events: none; box-shadow: 0 2px 8px rgba(0,0,0,.4); }
+  #expDlg { position: fixed; inset: 0; background: rgba(0,0,0,.6); z-index: 41; display: none; align-items: center; justify-content: center; }
+  #expDlg .card { background: var(--panel); border: 1px solid var(--acc); border-radius: 12px; padding: 22px 26px; width: 520px; }
+  #expDlg h2 { margin: 0 0 8px; color: var(--acc); } #expDlg select { margin-left: 6px; }
   #guide { position: fixed; inset: 0; background: rgba(0,0,0,.6); z-index: 40; display: none; align-items: center; justify-content: center; }
   #guide .card { background: var(--panel); border: 1px solid var(--acc); border-radius: 12px; padding: 22px 26px; width: 460px; }
   #guide h2 { margin: 0 0 8px; color: var(--acc); }
@@ -79,6 +82,7 @@
     <button id="bOpen" data-tip="Mở một dự án Live3D đã lưu (.l3d)"><span class="i">📂</span>Mở</button>
     <button id="bSave" data-tip="Lưu dự án, kèm toàn bộ lịch sử sửa"><span class="i">💾</span>Lưu</button>
     <button id="bMuse" data-tip="Mở một bài Muse thành dự án sửa được: cảnh, nhân vật, động tác, máy quay"><span class="i">🎬</span>Mở bài Muse</button>
+    <button id="bExport" class="big" data-tip="Xuất cảnh thành video MP4 có tiếng súng, tiếng nổ, bước chân đúng giờ trên hình"><span class="i">🎞</span>Xuất video</button>
     <button id="bUndo" data-tip="Hoàn tác bước vừa làm (Ctrl+Z)"><span class="i">↶</span>Hoàn tác</button>
     <button id="bRedo" data-tip="Làm lại bước vừa hoàn tác (Ctrl+Y)"><span class="i">↷</span>Làm lại</button>
     <span class="grow"></span>
@@ -180,6 +184,11 @@
   </footer>
 </div>
 <div id="tip"></div>
+<div id="expDlg"><div class="card"><h2>Xuất video</h2><p id="exInfo"></p>
+  <div style="display:flex;gap:10px;margin:10px 0"><label>Cỡ hình <select id="exSize"><option value="480">480p (thử nhanh)</option><option value="720" selected>720p</option><option value="1080">1080p</option></select></label>
+  <label>Khung mỗi giây <select id="exFps"><option>24</option><option selected>30</option></select></label></div>
+  <div style="height:10px;background:#333;border-radius:5px;overflow:hidden"><div id="exBar" style="height:100%;width:0;background:var(--acc)"></div></div><p id="exMsg" class="note"></p>
+  <div style="display:flex;gap:8px;justify-content:flex-end"><button id="exOpen" style="display:none">📂 Mở thư mục</button><button id="exStop" style="display:none">Dừng</button><button id="exClose">Đóng</button><button id="exGo" class="big">Bắt đầu xuất</button></div></div></div>
 <div id="guide"><div class="card"><h2 id="gT"></h2><p id="gP"></p><div style="display:flex;gap:8px;justify-content:flex-end"><button id="gSkip">Bỏ qua</button><button id="gNext" class="big">Tiếp</button></div></div></div>
 <script type="module" src="./studio.js"></script>
 </body>

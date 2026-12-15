@@ -55,6 +55,30 @@ app.whenReady().then(async () => {
     const win = new BrowserWindow({ width: 1440, height: 900, show: !shot, backgroundColor: '#111', title: 'Live3D Studio', icon: path.join(__dirname, 'build', 'icon.png'), webPreferences: { preload: path.join(__dirname, 'preload.cjs'), backgroundThrottling: false } });
     win.setMenuBarVisibility(false);
     const pick = async (title, ext) => { const r = await dialog.showOpenDialog(win, { title, filters: [{ name: title, extensions: ext }], properties: ['openFile'] }); return r.canceled ? null : r.filePaths[0]; };
+    /* Xuất video từ Studio: trang vẽ từng khung gửi về đây, xong thì ghép tiếng động (bộ tiếng thật của Muse) và FFmpeg thành MP4.
+       Muse mở Studio kèm LIVE3D_FFMPEG (FFmpeg trong cài đặt Muse), LIVE3D_SFX_MODULE và LIVE3D_SFX_DIR (bộ trộn và thư viện tiếng thật). */
+    let EXP = null; const os = require('node:os'), cp = require('node:child_process');
+    ipcMain.handle('exportBegin', async (e, o) => { let file = process.env.LIVE3D_EXPORT_TO;
+      if (!file) { let vd; try { vd = app.getPath('videos'); } catch { vd = app.getPath('documents'); } const r = await dialog.showSaveDialog(win, { title: 'Xuất video', defaultPath: path.join(vd, String(o.name || 'video').replace(/[\\/:*?"<>|]/g, '-') + '.mp4'), filters: [{ name: 'Video MP4', extensions: ['mp4'] }] }); if (r.canceled || !r.filePath) return null; file = r.filePath; }
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'live3d-xuat-')); EXP = { ...o, file, dir, n: 0 }; return { file }; });
+    ipcMain.handle('exportFrame', (e, n, buf) => { if (!EXP) return false; fs.writeFileSync(path.join(EXP.dir, String(n).padStart(7, '0') + '.jpg'), Buffer.from(buf)); EXP.n = Math.max(EXP.n, n + 1); return true; });
+    ipcMain.handle('exportEnd', async (e, o) => { const X = EXP; EXP = null; if (!X) return { ok: false, error: 'chưa bắt đầu' };
+      const clean = () => { try { fs.rmSync(X.dir, { recursive: true, force: true }); } catch { } };
+      if (o && o.stop) { clean(); return { ok: false, stopped: true }; }
+      if (!X.n) { clean(); return { ok: false, error: 'không có khung hình nào' }; }
+      const secs = X.n / X.fps; let wav = null;
+      try { const mod = process.env.LIVE3D_SFX_MODULE; if (mod && fs.existsSync(mod)) { const S = require(mod), clamp = (v, a, b, d) => Math.max(a, Math.min(b, Number.isFinite(+v) ? +v : d));
+          const cues = (o.events || []).filter(c => c && c.kind && c.kind !== 'built' && c.t >= 0 && c.t < secs).map(c => ({ ...c, pan: clamp(c.pan, -1, 1, 0), gain: clamp(c.gain, 0, 2, 1) })).sort((a, b) => a.t - b.t);
+          const buf = S.render(cues, secs, { rate: 24000, dir: process.env.LIVE3D_SFX_DIR || undefined, seed: 7 }); if (buf) { wav = path.join(X.dir, 'tieng-dong.wav'); fs.writeFileSync(wav, buf); } } }
+      catch (err) { console.error('Live3D: không ghép được tiếng động:', err && err.message); wav = null; }
+      const ff = process.env.LIVE3D_FFMPEG || 'ffmpeg', inp = ['-y', '-hide_banner', '-loglevel', 'error', '-framerate', String(X.fps), '-i', path.join(X.dir, '%07d.jpg'), ...(wav ? ['-i', wav] : [])];
+      const tail = [...(wav ? ['-c:a', 'aac', '-b:a', '192k', '-shortest'] : []), '-pix_fmt', 'yuv420p', '-movflags', '+faststart', X.file];
+      const run = args => new Promise(res => { let err = ''; let p; try { p = cp.spawn(ff, args, { windowsHide: true }); } catch (ex) { res({ code: -1, err: ex.message }); return; } p.stderr.on('data', d => err = (err + d).slice(-2000)); p.on('error', ex => res({ code: -1, err: ex.message })); p.on('close', code => res({ code, err })); });
+      let r = await run([...inp, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '19', ...tail]);
+      if (r.code !== 0 && r.code !== -1) r = await run([...inp, '-c:v', 'mpeg4', '-q:v', '3', ...tail]);
+      if (r.code !== 0) { return { ok: false, error: (r.code === -1 ? 'không tìm thấy FFmpeg. Mở Studio từ Muse (Muse có FFmpeg) hoặc cài FFmpeg. ' : 'FFmpeg báo lỗi: ' + String(r.err).trim().split('\n').pop() + '. ') + 'Các khung hình vẫn còn ở ' + X.dir }; }
+      clean(); return { ok: true, file: X.file, sound: !!wav, frames: X.n }; });
+    ipcMain.handle('showFile', (e, f) => { try { require('electron').shell.showItemInFolder(f); } catch { } return true; });
     ipcMain.handle('openMuse', async () => { const f = await pick('Chọn kịch bản Muse (.json)', ['json']); return f ? fs.readFileSync(f, 'utf8') : null; });
     ipcMain.handle('openProject', async () => { const f = await pick('Mở dự án Live3D (.l3d)', ['l3d', 'json']); if (!f) return null; win.setTitle('Live3D Studio - ' + path.basename(f)); return fs.readFileSync(f, 'utf8'); });
     ipcMain.handle('saveProject', async (e, txt, name) => { const r = await dialog.showSaveDialog(win, { title: 'Lưu dự án Live3D', defaultPath: String(name || 'du-an').replace(/[\\/:*?"<>|]/g, '-') + '.l3d', filters: [{ name: 'Dự án Live3D', extensions: ['l3d'] }] }); if (r.canceled) return null; fs.writeFileSync(r.filePath, txt); win.setTitle('Live3D Studio - ' + path.basename(r.filePath)); return r.filePath; });
