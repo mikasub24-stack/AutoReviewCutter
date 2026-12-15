@@ -89,6 +89,21 @@ function envelope(ffmpeg, file, signal) {
   });
 }   // lặng cuối video (giây): nhạc nền mờ dần ra
 
+// Dòng nhật ký «Live3D dựng gì» từ sự kiện kind 'built' của từng cảnh
+const BUILT_NAME = { bridge: 'cầu', tank: 'xe tăng', truck: 'xe tải', jeep: 'xe jeep', plane: 'máy bay', helicopter: 'trực thăng', ship: 'tàu chiến', boat: 'thuyền', bunker: 'lô cốt' };
+const BRIDGE_TYPE = { steel: 'sắt', stone: 'vòm đá', wood: 'gỗ', pontoon: 'phao' };
+function builtLines(liveEv) {
+  const out = [], seen = new Set();
+  for (const [i, list] of Object.entries(liveEv || {})) for (const e of list || []) { if (!e || e.kind !== 'built') continue;
+    const name = BUILT_NAME[e.what] || String(e.what || 'vật'), sc = `Cảnh ${Number(i) + 1}: `;
+    let l = '';
+    if (e.made === 'built') l = sc + name + (e.what === 'bridge' && BRIDGE_TYPE[e.type] ? ' ' + BRIDGE_TYPE[e.type] : '') + (e.broken ? ' (đã bị phá)' : '') + ' tự dựng' + (e.why === 'script' ? ' theo kịch bản' : e.why === 'captions' ? ' theo lời kể' : ' theo thời kỳ (kịch bản không nói loại)');
+    else if (e.made === 'substitute') l = sc + name + ' của ' + (e.asked || '?') + ' chưa có mẫu riêng, dùng mẫu của ' + (e.used || '?') + ' gắn cờ đúng (thay gần đúng)';
+    else if (e.made === 'missing') l = sc + name + ' chưa dựng được nên không có trong hình (chưa dựng được); lời kể có nhắc thì hình đang lệch';
+    if (l && !seen.has(l)) { seen.add(l); out.push(l); } }
+  return out;
+}
+
 function createLifeService({ getSettings = () => ({}), voice = null, ensureAllowed = async () => {}, notify = () => {}, renderFrames } = {}) {
   const state = { busy: false, phase: '', progress: '', done: 0, total: 0, error: '', runId: '', preview: '', previewAt: 0 };
   let controller = null;
@@ -186,7 +201,9 @@ function createLifeService({ getSettings = () => ({}), voice = null, ensureAllow
       const evFile = path.join(resume.dir, 'tieng-dong-live3d.json');
       let liveEv = {}; try { liveEv = JSON.parse(await fs.readFile(evFile, 'utf8')) || {}; } catch { liveEv = {}; }
       liveEv = Object.fromEntries(Object.entries(liveEv).filter(([i]) => resume.done.has(Number(i))));
-      const keepEvents = async info => { for (const i of info.scenes || []) { const sc = timeline.scenes[i]; if (sc) liveEv[i] = info.events.filter(e => e && e.t >= sc.t0 - .01 && e.t < sc.t1); } await fs.writeFile(evFile, JSON.stringify(liveEv)).catch(() => {}); };
+      const keepEvents = async info => { for (const i of info.scenes || []) { const sc = timeline.scenes[i]; if (sc) liveEv[i] = info.events.filter(e => e && e.t >= sc.t0 - .01 && e.t < sc.t1); } await fs.writeFile(evFile, JSON.stringify(liveEv)).catch(() => {}); await noteBuilt(); };
+      /* Live3D báo vật nào tự dựng theo kịch bản, vật nào phải thay gần đúng hoặc chưa dựng được: ghi ra tệp cạnh video và báo ngay, để hình và lời kể không lệch nhau mà không ai biết */
+      const noteBuilt = async () => { const lines = builtLines(liveEv); state.built = lines; const bad = lines.filter(l => /thay gần đúng|chưa dựng được/.test(l)); if (bad.length) say(state.progress, { builtWarn: bad }); await fs.writeFile(path.join(dir, 'live3d-dung-hinh.txt'), lines.join('\n') + '\n').catch(() => {}); };
       let ti = 0, seg = null, inScene = 0;
       try {
         if (todo.length) await renderFrames({
@@ -274,4 +291,4 @@ function createLifeService({ getSettings = () => ({}), voice = null, ensureAllow
   return { make, cancel, status, speak, get busy() { return state.busy; } };
 }
 
-module.exports = { subtitleFor, hasAss, burnSubtitles, createLifeService, OUTRO, envelope, filmCues };
+module.exports = { builtLines, subtitleFor, hasAss, burnSubtitles, createLifeService, OUTRO, envelope, filmCues };

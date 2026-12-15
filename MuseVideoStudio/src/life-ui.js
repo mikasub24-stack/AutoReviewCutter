@@ -280,7 +280,7 @@
   }
   function renderRuns(s) {
     const info = s.life || {}, runs = runsOf(s), write = info.write || {}, build = info.build || {};
-    const key = JSON.stringify([Boolean(s.active), Boolean(s.starting), Boolean(s.merging), info.busy, info.phase, info.progress, info.error, info.runId, write.progress, write.done, write.total, build.progress, build.done, build.total, build.previewAt, build.ueLog, build.stagePct, titlesBusy, thumbBusy,
+    const key = JSON.stringify([Boolean(s.active), Boolean(s.starting), Boolean(s.merging), info.busy, info.phase, info.progress, info.error, info.runId, write.progress, write.done, write.total, build.progress, build.done, build.total, build.previewAt, build.ueLog, build.stagePct, (build.builtWarn || []).join('|'), titlesBusy, thumbBusy,
       runs.map(r => [r.id, r.meta.status || '', r.meta.output || '', r.meta.builtAt || 0, r.meta.error || '', r.meta.name || '', r.meta.publish ? 1 : 0, r.meta.titleList ? r.meta.titleList.at : 0, (r.meta.thumbs || []).map(t => (t ? t.at : 0)).join(',')])]);
     if (key === runsKey) return;
     runsKey = key;
@@ -311,6 +311,7 @@
       else if (meta.status === 'draft') { text.textContent = 'Truyện chưa viết xong. Bấm «Viết tiếp» để Muse làm tiếp từ chỗ dở (phần đã viết được giữ lại).'; text.classList.add('warn'); }
       else if (meta.status === 'script') text.textContent = 'Truyện đã sẵn sàng. Bấm «Xem và sửa truyện» để kiểm tra, hoặc «Dựng video» để làm luôn.';
       const extra = [];
+      if (building && (build.builtWarn || []).length) { const w = node('p', 'restoreRunText warn', 'Hình chưa khớp hẳn kịch bản: ' + build.builtWarn.join('; ') + '.'); extra.push(w); }   /* Live3D báo vật phải thay gần đúng hoặc chưa dựng được */
       if (building && build.preview) { if (liveAt !== build.previewAt) { live.src = localFileUrl(build.preview); liveAt = build.previewAt; } extra.push(live); } else liveAt = 0;
       if (meta.output && meta.status === 'done' && !building) extra.push(publishBox(meta, id));
       if (!building && !writing && ((meta.thumbs || []).some(Boolean) || thumbBusy === id)) extra.push(thumbBox(meta, id));

@@ -242,3 +242,19 @@ test('chuyện thật: lượt viết cảnh mang diễn biến đã ghi chép, 
   const script = Plan.assemble(o, new Map(o.scenes.map((s, i) => [i + 1, { n: i + 1 }])));
   assert.equal(script.history.event, HIST.event); assert.equal(script.scenes[5].phase, 2);
 });
+
+test('cảnh sông: kịch bản ghi được loại cầu để Live3D tự dựng đúng cầu đó', () => {
+  assert.deepEqual(Plan.warSpecOf({ cross: 'bridge', bridge: 'arch' }), { cross: 'bridge', bridge: 'stone' });
+  assert.equal(Plan.warSpecOf({ bridge: 'floating' }).bridge, 'pontoon');
+  assert.equal(Plan.warSpecOf({ bridge: 'railway' }).bridge, 'steel');
+  assert.equal(Plan.warSpecOf({ bridge: 'golden' }), null);
+});
+
+test('Muse ghi lại vật Live3D tự dựng, thay gần đúng hoặc chưa dựng được', () => {
+  const { builtLines } = require('../src/life-service.cjs');
+  const lines = builtLines({ 0: [{ kind: 'rifle', t: 1 }], 1: [{ kind: 'built', what: 'bridge', type: 'wood', broken: true, made: 'built', why: 'script' }, { kind: 'built', what: 'tank', made: 'substitute', asked: 'it', used: 'de' }, { kind: 'built', what: 'truck', made: 'missing' }] });
+  assert.equal(lines.length, 3);
+  assert.match(lines[0], /^Cảnh 2: cầu gỗ \(đã bị phá\) tự dựng theo kịch bản$/);
+  assert.match(lines[1], /thay gần đúng/);
+  assert.match(lines[2], /chưa dựng được/);
+});
