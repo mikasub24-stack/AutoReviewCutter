@@ -133,7 +133,7 @@ function sampleScript() {
     const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('museStudio.life')));
     assert.deepEqual([saved.subFont, Number(saved.subSize), Number(saved.subPos)], ['cinzel', 1.5, 0.7]);
     await page.locator('#lifeRuns button:has-text("Dựng lại")').click();
-    assert.deepEqual((await calls('lifeRender')).at(-1).data.subtitle, { font: 'cinzel', size: 1.5, pos: 0.7 });
+    assert.deepEqual((await calls('lifeRender')).at(-1).data.subtitle, { font: 'cinzel', size: 1.5, pos: 0.7, cards: true });
 
     // 5) Mở lại app: lựa chọn còn nguyên
     await page.reload();
