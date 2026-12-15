@@ -349,7 +349,7 @@ function gearFor(S, m, row, era, war, keys, side, R, kit) {
   if (kit.pack === 'medic') { colors.pack = hex('D8D4C4'); colors.packroll = hex('C0301F'); }
   const bones = {}; m.traverse(o => { if (o.isBone) bones[o.name] = o; });
   const add = (name) => { const src = S.gear.scene.getObjectByName(name); if (!src) return; const bn = src.parent?.name; const bone = bones[bn]; if (!bone) return;
-    const c = src.clone(true); c.traverse(q => { if (q.isMesh) { q.castShadow = true; q.frustumCulled = false; const mm = Array.isArray(q.material) ? q.material : [q.material]; q.material = mm.map(x => { x = x.clone(); const nm = x.name.replace(/\.\d+$/, '').replace(/^g_/, ''); if (colors[nm]) x.color = colors[nm].clone(); x.transparent = false; x.metalness = nm === 'fitting' ? .7 : 0; x.roughness = Math.max(.5, x.roughness); return x; }); if (Array.isArray(q.material) && q.material.length === 1) q.material = q.material[0]; } });
+    const c = src.clone(true); c.traverse(q => { if (q.isMesh) { q.castShadow = true; q.frustumCulled = false; const mm = Array.isArray(q.material) ? q.material : [q.material]; q.material = mm.map(x => { x = x.clone(); const nm = x.name.replace(/\.\d+$/, '').replace(/^g_/, ''); if (colors[nm]) x.color = colors[nm].clone(); x.transparent = false; x.metalness = nm === 'fitting' ? .7 : 0; x.roughness = Math.max(.5, x.roughness); x.envMapIntensity = 1.5; return x; }); if (Array.isArray(q.material) && q.material.length === 1) q.material = q.material[0]; } });
     bone.add(c); out.push(c); };
   if (kit.head !== 'm1') add('G_hat_' + kit.head);
   add('G_belt_' + (row.role === 'officer' ? 'officer' : 'soldier'));

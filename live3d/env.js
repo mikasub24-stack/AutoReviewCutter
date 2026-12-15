@@ -37,7 +37,10 @@ export function buildEnv(scene, renderer, { tod = 'day', weather = '', terrain =
   if (tod === 'night') { const n = 900, pos = new Float32Array(n * 3); for (let i = 0; i < n; i++) { const v = new THREE.Vector3().setFromSphericalCoords(400, Math.acos(R() * .95), R() * 6.283); pos.set([v.x, v.y, v.z], i * 3); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); scene.add(new THREE.Points(g, new THREE.PointsMaterial({ color: 0xdfe8ff, size: 1.6, sizeAttenuation: false, fog: false })));
     const moon = new THREE.Mesh(new THREE.SphereGeometry(9, 24, 16), new THREE.MeshBasicMaterial({ color: 0xeaf0ff, fog: false })); moon.position.copy(sunDir.clone().multiplyScalar(-1).setY(.55).normalize().multiplyScalar(380)); scene.add(moon); }
-  const hemi = new THREE.HemisphereLight(P.hemi[0], P.hemi[1], hdri ? P.hemi[2] * .25 : P.hemi[2]); scene.add(hemi);
+  const hemi = new THREE.HemisphereLight(P.hemi[0], P.hemi[1], hdri ? P.hemi[2] * .6 : P.hemi[2]); scene.add(hemi);
+  /* ánh sáng phụ từ phía máy quay (như tấm hắt sáng khi quay phim): mặt, da và quân phục không bị tối khi nắng chiếu ngược; không đổ bóng */
+  const fill = new THREE.DirectionalLight(tod === 'night' ? 0x8090c0 : 0xe4e8ee, tod === 'night' ? .35 : tod === 'evening' ? .7 : .85); fill.castShadow = false; scene.add(fill, fill.target);
+  const fd = new THREE.Vector3(); upd.push((d, T, cam) => { if (!cam) return; cam.getWorldDirection(fd); fill.position.copy(cam.position).addScaledVector(fd, -6).add(new THREE.Vector3(0, 5, 0)); fill.target.position.copy(cam.position).addScaledVector(fd, 20); fill.target.updateMatrixWorld(); });
   const sun = new THREE.DirectionalLight(P.sun, hdri ? (P.sunH ?? P.sunI) : P.sunI); const sp = tod === 'night' ? sunDir.clone().multiplyScalar(-1).setY(.8).normalize() : sunDir.clone();
   sun.position.copy(sp.multiplyScalar(40)); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
   Object.assign(sun.shadow.camera, { left: -16, right: 16, top: 14, bottom: -14, near: 1, far: 90 }); sun.shadow.bias = -.0004; sun.shadow.normalBias = .03; scene.add(sun);
