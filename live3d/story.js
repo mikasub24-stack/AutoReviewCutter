@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { buildEnv, rng } from './env.js';
 import * as NAT from './nature.js';
-import { Battle, fixWorldMats } from './battle.js';
+import { Battle, fixWorldMats, crossMode } from './battle.js';
 import { FX } from './fx.js';
 import { flagTexture } from './flags.js';
 
@@ -149,7 +149,7 @@ export class Story {
         const sp = MOVE_SPEED[k.pose] || (/^walk/.test(k.pose) ? 1.1 : 0); if (!sp || !same || k.px != null) continue;
         const span = ((nx ? nx.f : 1) - k.f) * dur; let L = Math.min(this.isWar ? 11 : 4, sp * span * .9), dir = this.isWar ? new THREE.Vector3(side * (.75 + (ai % 3) * .1), 0, -.55 + (ai % 2) * .25).normalize() : new THREE.Vector3(side, 0, .15).normalize();
         /* câu kể đang đọc lúc nhịp này bắt đầu nói chạy tới đâu: đi tới đúng chỗ đó (lô cốt, bao cát, tường, hố, cầu, sông, lều, cổng...); nói «lùi / về» thì chạy ngược khỏi địch, «tiến / xung phong» thì về phía địch */
-        let ln = this.lineAt(sc, k.f), g = goalOf(ln); for (const ff of [.25, .5, .75]) { if (g && g.k) break; const l2 = this.lineAt(sc, k.f + ((nx ? nx.f : 1) - k.f) * ff), g2 = goalOf(l2); if (g2 && g2.k) { ln = l2; g = g2; } }   /* nhịp chạy bắt đầu cuối câu trước: lấy chỗ đến ở câu kế tiếp trong lúc đang chạy */ this._wade = /\bwad\w*|cross\w* the (river|stream|water)|through the water|loi (qua|song|nuoc)|vuot song/.test(stripV(ln)); const tg = g && g.k ? this.goalPoint(g.k, k.x, k.z) : null;
+        let ln = this.lineAt(sc, k.f), g = goalOf(ln); for (const ff of [.25, .5, .75]) { if (g && g.k) break; const l2 = this.lineAt(sc, k.f + ((nx ? nx.f : 1) - k.f) * ff), g2 = goalOf(l2); if (g2 && g2.k) { ln = l2; g = g2; } }   /* nhịp chạy bắt đầu cuối câu trước: lấy chỗ đến ở câu kế tiếp trong lúc đang chạy */ const cm = crossMode(sc, (sc.war && sc.war.vehicles) || []); this._cross = cm; this._wade = cm ? cm === 'wade' && /\bwad\w*|cross\w* the (river|stream|water)|through the water|loi (qua|song|nuoc)|vuot song/.test(stripV(ln)) : /\bwad\w*|cross\w* the (river|stream|water)|through the water|loi (qua|song|nuoc)|vuot song/.test(stripV(ln));   /* cảnh đã có thuyền thì không ai lội: cả đơn vị một cách qua sông */ const tg = g && g.k ? this.goalPoint(g.k, k.x, k.z) : null;
         if (tg) { const d = new THREE.Vector3(tg.x - k.x, 0, tg.z - k.z), dl = d.length(); if (dl > .5) { dir = d.normalize(); L = Math.min(dl, Math.max(L, sp * span * 1.15), 16); } k.goal = g.k; }
         else if (g && g.back) dir = new THREE.Vector3(side * .35, 0, 1).normalize(); else if (g && g.fwd) dir = new THREE.Vector3(side * .3, 0, -1).normalize();
         k.drift = { dx: dir.x * L, dz: dir.z * L, t1: nx ? nx.f : 1 }; ox += k.drift.dx; oz += k.drift.dz; } }
@@ -254,7 +254,7 @@ export class Story {
   goalPoint(k, x, z) { const env = this.env || {}, cands = [];
     for (const c of this.covers || []) if (c.k === k) cands.push({ x: c.x, z: c.z + (c.mark ? 1.2 : Math.max(1, c.r * .5 + .6)) });   /* nấp phía sau vật che (phía mình, +z), không chui vào trong */
     if (k === 'crater') for (const [cx, cz, r] of env.craters || []) cands.push({ x: cx, z: cz });
-    if (k === 'river' && env.riverZ != null) { const rc = env.riverAt ? env.riverAt(x + 2) : env.riverZ; cands.push(this._wade ? { x: x + 3, z: rc + (z < rc ? 6.5 : -6.5) } : { x: x + 2, z: rc + 3.2 }); }   /* lội qua: đích là bờ bên kia, nên cả đoạn đi lính lội giữa dòng */   /* «lội / băng qua sông» thì xuống nước (sông sâu tới gối), còn «tới bờ sông» thì đứng trên bờ */
+    if (k === 'river' && env.riverZ != null) { const rc = env.riverAt ? env.riverAt(x + 2) : env.riverZ; cands.push(this._wade ? { x: x + 3, z: rc + (z < rc ? 6.5 : -6.5) } : { x: x + 2, z: rc + (this._cross === 'boat' ? 7.2 : 3.2) }); }   /* đơn vị đi thuyền: người đứng ở mép bờ khô chờ lên thuyền, không lội xuống nước */   /* lội qua: đích là bờ bên kia, nên cả đoạn đi lính lội giữa dòng */   /* «lội / băng qua sông» thì xuống nước (sông sâu tới gối), còn «tới bờ sông» thì đứng trên bờ */
     if (k === 'trench' && env.trench) cands.push({ x, z: env.trench.zcAt(x) });
     if (k === 'trees') cands.push({ x: x + (x > 0 ? 6 : -6), z: z - 13 });
     if (k === 'bunker' && !cands.length) for (const c of this.covers || []) if (c.k === 'wall' || c.k === 'cover') cands.push({ x: c.x, z: c.z + 1.4 });
