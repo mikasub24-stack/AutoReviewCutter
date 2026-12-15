@@ -6,6 +6,12 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import { Story } from './story.js';
 import { makeHouse, makeVillage, makeBridge, makeBunker, makeFortress, houseStyleFor } from './build.js';
+import { makeTank } from './tank.js';
+import { makeFighter, makeBomber, makeHelicopter, makeJet } from './aircraft.js';
+import { makeDestroyer, makePatrolBoat, makeLandingCraft, makeSampan } from './boats.js';
+import { makeAA } from './battle.js';
+import * as NATURE from './nature.js';
+import { parseScene } from './recipe.js';
 
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const VIEW = $('#view'); let W = VIEW.clientWidth, H = VIEW.clientHeight;
@@ -82,8 +88,8 @@ const blank = () => ({ app: 'Live3D Studio', ver: 1, name: 'Dự án mới', cre
 let proj = blank(), sel = null, tool = 'select', T = 0, playing = false, nextId = 1, selKey = -1;
 const live = new Map();   // id -> { obj, root, actor }
 const undoS = [], redoS = [];
-const snap = () => JSON.stringify({ objects: proj.objects, camKeys: proj.camKeys, dur: proj.dur, tod: proj.tod });
-function commit(what) { undoS.push(lastSnap); if (undoS.length > 200) undoS.shift(); redoS.length = 0; lastSnap = snap(); proj.history.push({ at: new Date().toISOString(), what }); saveLocal(); refreshProj(); }
+const snap = () => JSON.stringify({ objects: proj.objects, camKeys: proj.camKeys, dur: proj.dur, tod: proj.tod, era: proj.era, steps: proj.steps || [] });
+function commit(what) { if (batching) return; undoS.push(lastSnap); if (undoS.length > 200) undoS.shift(); redoS.length = 0; lastSnap = snap(); proj.history.push({ at: new Date().toISOString(), what }); saveLocal(); refreshProj(); }
 let lastSnap = snap();
 function restore(s) { const o = JSON.parse(s); Object.assign(proj, o); rebuildAll(); lastSnap = s; select(null); }
 function undo() { if (!undoS.length) return; redoS.push(snap()); restore(undoS.pop()); proj.history.push({ at: new Date().toISOString(), what: 'Hoàn tác' }); saveLocal(); }
@@ -94,11 +100,27 @@ const saveLocal = () => { try { localStorage.setItem('l3s_autosave', JSON.string
 const PRIM = { box: () => new THREE.BoxGeometry(1, 1, 1), sphere: () => new THREE.SphereGeometry(.5, 32, 20), cylinder: () => new THREE.CylinderGeometry(.5, .5, 1, 32), cone: () => new THREE.ConeGeometry(.5, 1, 32), plane: () => new THREE.BoxGeometry(1, .02, 1), torus: () => new THREE.TorusGeometry(.4, .12, 16, 40), capsule: () => new THREE.CapsuleGeometry(.3, .5, 8, 16),
   wedge: () => { const s = new THREE.Shape(); s.moveTo(-.5, -.5); s.lineTo(.5, -.5); s.lineTo(-.5, .5); s.lineTo(-.5, -.5); const g = new THREE.ExtrudeGeometry(s, { depth: 1, bevelEnabled: false }); g.translate(0, 0, -.5); return g; } };
 const PRIM_VI = { box: 'Hộp', sphere: 'Cầu tròn', cylinder: 'Trụ', cone: 'Nón', plane: 'Tấm phẳng', torus: 'Vòng', capsule: 'Viên', wedge: 'Nêm' };
-const BUILD_VI = { house: 'Nhà', village: 'Làng', bridge: 'Cầu', bunker: 'Lô cốt', fortress: 'Pháo đài' };
+const BUILD_VI = { house: 'Nhà', village: 'Làng', bridge: 'Cầu', bunker: 'Lô cốt', fortress: 'Pháo đài', tank: 'Xe tăng', fighter: 'Máy bay chiến đấu', bomber: 'Máy bay ném bom', helicopter: 'Trực thăng', jet: 'Máy bay phản lực', destroyer: 'Tàu chiến', patrol_boat: 'Tàu tuần tra', landing_craft: 'Xuồng đổ bộ', sampan: 'Thuyền gỗ', aa: 'Pháo phòng không', tree: 'Cây', forest: 'Khu rừng', rock: 'Tảng đá', sandbags: 'Ụ bao cát' };
+const VEH = { tank: o => makeTank({ nation: o.nation || 'us', dirt: o.dirt ?? 1 }), fighter: o => makeFighter({ nation: o.nation || 'us' }), bomber: o => makeBomber({ nation: o.nation || 'us' }), helicopter: o => makeHelicopter({ nation: o.nation || 'us' }), jet: o => makeJet({ nation: o.nation || 'us' }), destroyer: o => makeDestroyer({ nation: o.nation || 'us' }), patrol_boat: o => makePatrolBoat({ nation: o.nation || 'us' }), landing_craft: o => makeLandingCraft({ nation: o.nation || 'us' }), sampan: o => makeSampan({}), aa: o => makeAA(o.seed || 1) };
+const VEH_NAT = { tank: ['us', 'de', 'su', 'jp', 'vn', 'gb'], fighter: ['us', 'gb', 'de', 'su', 'jp'], bomber: ['us', 'gb', 'de', 'su'], helicopter: ['us'], jet: ['us', 'su'], destroyer: ['us', 'de', 'jp'], patrol_boat: ['us'], landing_craft: ['us'] };
+const AIR = { fighter: 40, bomber: 60, jet: 50, helicopter: 22 };
+const vcMat = () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .9 });
+const shadowAll = g => { g.traverse(q => { if (q.isMesh) q.castShadow = q.receiveShadow = true; }); return g; };
+function natureThing(b, o) { const g = new THREE.Group();
+  if (b === 'tree') g.add(new THREE.Mesh({ broad: NATURE.broadleaf, pine: NATURE.pine, palm: NATURE.palm }[o.kind || 'broad'](o.seed || 1), vcMat()));
+  else if (b === 'forest') { const R = NATURE.rng(o.seed || 4), f = { broad: NATURE.broadleaf, pine: NATURE.pine, palm: NATURE.palm }[o.kind || 'broad'], geos = [0, 1, 2].map(i => f((o.seed || 4) * 7 + i)), m = vcMat(), sp = o.spread || 30;
+    for (let i = 0; i < (o.n || 24); i++) { const a = R() * 6.283, r = Math.sqrt(R()) * sp / 2, t = new THREE.Mesh(geos[i % 3], m); t.position.set(Math.cos(a) * r, 0, Math.sin(a) * r); t.rotation.y = R() * 6.283; t.scale.setScalar(.8 + R() * .5); g.add(t); } }
+  else if (b === 'rock') { const m = new THREE.MeshStandardMaterial({ color: '#8c8680', roughness: .95, vertexColors: true }), r = new THREE.Mesh(NATURE.rock(o.seed || 3, 1), m); r.position.y = .3; g.add(r); }
+  else if (b === 'sandbags') { const R = NATURE.rng(o.seed || 3), len = o.len || 6, rows = o.rows || 3, per = Math.max(2, Math.round(len / .62)), geo = NATURE.sandbag(o.seed || 3), im = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ color: '#a8976e', roughness: .95 }), per * rows), M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler();
+    let k = 0; for (let r = 0; r < rows; r++) for (let i = 0; i < per; i++) { E.set(0, (R() - .5) * .12, (R() - .5) * .06); Q.setFromEuler(E); M4.compose(new THREE.Vector3(-len / 2 + (i + .5 + (r % 2) * .5) * (len / per), .1 + r * .19, (R() - .5) * .05), Q, new THREE.Vector3(1, 1, 1)); im.setMatrixAt(k++, M4); } im.count = k; g.add(im); }
+  return shadowAll(g); }
+let batching = false;
 const groundY = (prim) => ({ box: .5, sphere: .5, cylinder: .5, cone: .5, plane: .01, torus: .52, capsule: .55, wedge: .5 }[prim] || 0);
 function makeThing(o) {
-  if (o.kind === 'prim') { const m = new THREE.MeshStandardMaterial({ color: o.color || '#9a958c', roughness: .85, metalness: o.metal || 0 }); if (o.tex) { const t = mtex(o.tex); if (t) { const r = Math.max(1, Math.max(...o.scl) / 2); for (const x of Object.values(t)) x.repeat.set(r, r); Object.assign(m, { map: t.diff, normalMap: t.nor, roughnessMap: t.rough }); } }
+  if (o.kind === 'prim') { const m = new THREE.MeshStandardMaterial({ color: o.color || '#9a958c', roughness: o.water ? .12 : .85, metalness: o.water ? .3 : (o.metal || 0) }); if (o.tex) { const t = mtex(o.tex); if (t) { const r = Math.max(1, Math.max(...o.scl) / 2); for (const x of Object.values(t)) x.repeat.set(r, r); Object.assign(m, { map: t.diff, normalMap: t.nor, roughnessMap: t.rough }); } }
     const mesh = new THREE.Mesh(PRIM[o.prim](), m); mesh.castShadow = mesh.receiveShadow = true; const g = new THREE.Group(); mesh.position.y = 0; g.add(mesh); return { root: g }; }
+  if (o.kind === 'build' && VEH[o.build]) { const w = new THREE.Group(); w.add(shadowAll(VEH[o.build](o.opts || {}))); return { root: w }; }
+  if (o.kind === 'build' && ['tree', 'forest', 'rock', 'sandbags'].includes(o.build)) { const w = new THREE.Group(); w.add(natureThing(o.build, o.opts || {})); return { root: w }; }
   if (o.kind === 'build') { const p = { ...o.opts, tex: mtex }; let g;
     if (o.build === 'house') g = makeHouse(p); else if (o.build === 'village') g = makeVillage(p); else if (o.build === 'bridge') g = makeBridge(p); else if (o.build === 'bunker') g = makeBunker(p); else g = makeFortress(p);
     const w = new THREE.Group(); w.add(g); return { root: w }; }
@@ -112,7 +134,7 @@ function makeThing(o) {
 function place(L) { const o = L.obj, r = L.root; r.position.fromArray(o.pos); r.rotation.set(0, o.rot[1] || 0, 0); r.rotation.x = o.rot[0] || 0; r.rotation.z = o.rot[2] || 0; r.scale.fromArray(o.kind === 'char' ? [1, 1, 1] : o.scl); if (o.kind === 'prim') r.children[0].position.y = 0; }
 function build(o) { const L0 = live.get(o.id); if (L0) { scene.remove(L0.root); if (L0.actor) story.mixers = story.mixers.filter(m => m !== L0.actor.mixer); }
   const t = makeThing(o); t.root.userData.sid = o.id; t.root.traverse(q => { q.userData.sid = o.id; }); const L = { obj: o, root: t.root, actor: t.actor }; live.set(o.id, L); scene.add(t.root); place(L); return L; }
-function rebuildAll() { for (const L of live.values()) scene.remove(L.root); live.clear(); story.mixers = []; nextId = 1 + Math.max(0, ...proj.objects.map(o => o.id)); for (const o of proj.objects) build(o); $('#dur').value = proj.dur; $('#pname').textContent = proj.name; refreshChars(); refreshAnim(); drawRuler(); }
+function rebuildAll() { for (const L of live.values()) scene.remove(L.root); live.clear(); story.mixers = []; nextId = 1 + Math.max(0, ...proj.objects.map(o => o.id)); for (const o of proj.objects) build(o); $('#dur').value = proj.dur; $('#pname').textContent = proj.name; refreshChars(); refreshAnim(); drawRuler(); refreshSteps(); refreshRecipes(); }
 
 // ---- thêm vật
 function spot() { const t = orbit.target; return [Math.round(t.x * 2) / 2, 0, Math.round(t.z * 2) / 2]; }
@@ -122,8 +144,64 @@ function add(o, what) { const auto = !o.pos; o.id = nextId++; o.rot = o.rot || [
 function update(id, ch) { const L = live.get(id); if (!L) return; Object.assign(L.obj, ch); if ('opts' in ch || 'side' in ch || 'kit' in ch) build(L.obj); else place(L); select(id); commit('Sửa ' + L.obj.name); }
 $$('[data-add]').forEach(b => b.onclick = () => { const k = b.dataset.add;
   if (PRIM[k]) { const p = spot(); p[1] = groundY(k); add({ kind: 'prim', prim: k, name: PRIM_VI[k], color: '#9a958c', pos: p }, 'Thêm ' + PRIM_VI[k]); return; }
-  const opts = { house: { style: houseStyleFor('de', proj.era), floors: 1, damage: 0, seed: 7 }, village: { style: houseStyleFor('de', proj.era), n: 6, spread: 40, damage: .3, seed: 21 }, bridge: { type: 'stone', span: 20, width: 5.5, broken: false, waterY: -.3, bedY: -2, seed: 3 }, bunker: { kind: 'pillbox', damage: .2, seed: 5 }, fortress: { era: proj.era, damage: .4, seed: 9 } }[k];
+  const opts = { house: { style: houseStyleFor('de', proj.era), floors: 1, damage: 0, seed: 7 }, village: { style: houseStyleFor('de', proj.era), n: 6, spread: 40, damage: .3, seed: 21 }, bridge: { type: 'stone', span: 20, width: 5.5, broken: false, waterY: -.3, bedY: -2, seed: 3 }, bunker: { kind: 'pillbox', damage: .2, seed: 5 }, fortress: { era: proj.era, damage: .4, seed: 9 }, tank: { nation: 'us', dirt: 1 }, fighter: { nation: 'us' }, bomber: { nation: 'us' }, helicopter: { nation: 'us' }, jet: { nation: 'us' }, destroyer: { nation: 'us' }, patrol_boat: { nation: 'us' }, landing_craft: { nation: 'us' }, sampan: {}, aa: { seed: 1 }, tree: { kind: 'broad', seed: 2 }, forest: { kind: 'broad', n: 24, spread: 30, seed: 4 }, rock: { seed: 3 }, sandbags: { len: 6, rows: 3, seed: 3 } }[k];
+  if (k === 'river') { const p = spot(); p[1] = .03; add({ kind: 'prim', prim: 'plane', name: 'Dòng sông', color: '#3f5e66', water: true, scl: [90, 1, 14], pos: p }, 'Thêm dòng sông'); return; }
   add({ kind: 'build', build: k, name: BUILD_VI[k], opts }, 'Thêm ' + BUILD_VI[k]); });
+// ---- dựng bằng mô tả: mỗi câu thành một bước, mỗi bước là đúng thao tác «Thêm» ở trên nên dựng xong vẫn sửa tay được từng vật
+const V1 = new THREE.Vector3(), V2 = new THREE.Vector3();
+const boxOf = ids => { const b = new THREE.Box3(); for (const id of ids) { const L = live.get(id); if (L) b.expandByObject(L.root); } return b; };
+const deckOf = op => ({ stone: 2.6, steel: 1.3, wood: 1.1, pontoon: .2 }[op && op.type] ?? 1.3);
+function runDesc(text) { const P = parseScene(text); if (!P.steps.some(x => x.do !== 'note')) { hint('Chưa nhận ra vật nào trong mô tả. Thử viết như: «3 lính Đức đứng gác cạnh cầu».'); return P; }
+  if (P.era) proj.era = P.era; const t0 = orbit.target, base = [Math.round(t0.x), 0, Math.round(t0.z)]; batching = true;
+  try { for (const st of P.steps) { st.ids = []; if (st.do === 'note') continue;
+    let anchor = null, y = 0; const nb = st.near != null && P.steps[st.near].ids && P.steps[st.near].ids.length ? boxOf(P.steps[st.near].ids) : null;
+    const nearBridge = nb && P.steps[st.near].build === 'bridge' && (st.rel === 'beside' || st.rel === 'front');
+    if (nearBridge) { const c = nb.getCenter(V1); anchor = [c.x + 4, 0, nb.max.z + 1.5]; }
+    else if (nb) { const c = nb.getCenter(V1); anchor = [c.x, 0, c.z]; if (st.rel === 'front') anchor[2] = nb.max.z + 2.5; else if (st.rel === 'behind') anchor[2] = nb.min.z - 1.6; else if (st.rel === 'beside') anchor[0] = nb.max.x + 2.5; else if (st.rel === 'on') y = P.steps[st.near].build === 'bridge' ? deckOf(P.steps[st.near].opts) : nb.max.y; }
+    else { const W = { far: [0, -45], left: [-18, 0], right: [18, 0], front: [0, 9], behind: [0, -16], center: [0, 0] }[st.where]; if (W) anchor = [base[0] + W[0], 0, base[2] + W[1]]; }
+    if (st.do === 'build' && AIR[st.build]) { y = AIR[st.build]; if (!anchor) anchor = [base[0], 0, base[2] - 10]; }
+    const n = Math.max(1, st.n || 1), name = BUILD_VI[st.build] || PRIM_VI[st.prim] || 'Vật';
+    for (let i = 0; i < n; i++) { let o;
+      if (st.do === 'char') { const p = PRESETS.find(q => q.side === st.side && q.role === st.role) || PRESETS.find(q => q.side === st.side) || PRESETS[2]; const era = st.era || p.era || ERA_OF(st.side);
+        o = { kind: 'char', name: `${p.name.replace(/ \d{4}$/, '')}${n > 1 ? ' ' + (i + 1) : ''}`, side: st.side, era, role: st.role, skin: st.side === 'vn' || st.side === 'jp' ? 'olive' : 'fair', height: 1.72 + ((i * 37) % 9) / 100, build: 1, kit: {}, keys: [{ t: 0, pose: st.pose && POSE_LIST.includes(st.pose) ? st.pose : st.role === 'officer' ? 'stand' : 'hold_rifle', x: 0, z: 0, ry: 0 }] }; }
+      else if (st.do === 'build') o = { kind: 'build', build: st.build, name: n > 1 ? `${name} ${i + 1}` : name, opts: { ...st.opts, seed: (st.opts.seed || 1) + i } };
+      else o = { kind: 'prim', prim: st.prim, name: st.water ? st.say : (n > 1 ? `${name} ${i + 1}` : name), color: st.color, water: !!st.water, scl: st.scl.slice() };
+      if (anchor || i > 0) { const a = anchor || st._p, cols = st.do === 'char' ? Math.min(n, 5) : n, sp = st.do === 'char' ? 1.5 : Math.max(4, boxOf(st.ids.slice(0, 1)).getSize(V2).x + 3), c = i % cols, r = Math.floor(i / cols);
+        o.pos = [+(a[0] + (c - (cols - 1) / 2) * sp).toFixed(2), y + (st.do === 'prim' ? (st.water ? .03 : groundY(st.prim) * st.scl[1]) : 0), +(a[2] - r * 1.6).toFixed(2)]; }
+      else if (st.do === 'prim') { o.pos = spot(); o.pos[1] = st.water ? .03 : groundY(st.prim) * st.scl[1]; }
+      add(o, ''); st.ids.push(o.id); if (i === 0 && !anchor) st._p = o.pos.slice(); }
+    /* «bên trái», «phía xa»…: đẩy cả nhóm theo hướng đó tới khi không đè lên vật khác; không đứng giữa sông (trừ tàu thuyền). Không nói chỗ thì xếp dần về phía máy quay. */
+    const boat = st.do === 'build' && /destroyer|patrol_boat|landing_craft|sampan/.test(st.build), air = st.do === 'build' && AIR[st.build];
+    let DIR = { left: [-1, 0], right: [1, 0], far: [0, -1], behind: [0, -1], front: [0, 1] }[st.where] || (st.near == null && !anchor ? [0, 1] : null);
+    if (!air && !st.water && !(st.near != null && (st.rel === 'on' || st.rel === 'over')) && (DIR || !boat)) { const mine = new Set(st.ids), flat = b => { b.min.y = -1; b.max.y = 1; return b; };
+      const solid = proj.objects.filter(o => !mine.has(o.id) && !o.water && !(o.kind === 'build' && AIR[o.build])).map(o => flat(boxOf([o.id]))), wet = boat ? [] : proj.objects.filter(o => o.water && !mine.has(o.id)).map(o => flat(boxOf([o.id])));
+      const move = d => { for (const id of st.ids) { const L = live.get(id); L.obj.pos[0] = +(L.obj.pos[0] + d[0] * 3).toFixed(2); L.obj.pos[2] = +(L.obj.pos[2] + d[1] * 3).toFixed(2); place(L); L.root.updateMatrixWorld(true); } };
+      const hit = list => { const b = flat(boxOf(st.ids)); return list.find(q => q.intersectsBox(b)); };
+      if (DIR && st.near == null) for (let k = 0; k < 60 && hit(solid); k++) move(DIR);
+      for (let k = 0; k < 40; k++) { const w = hit(wet); if (!w) break; const c = boxOf(st.ids).getCenter(V1), wc = w.getCenter(V2), sx = w.max.x - w.min.x, sz = w.max.z - w.min.z; move(sz < sx ? [0, c.z >= wc.z ? 1 : -1] : [c.x >= wc.x ? 1 : -1, 0]); }
+      if (DIR && st.near == null) for (let k = 0; k < 60 && hit(solid); k++) move(DIR); }
+    if (st.do === 'char' && st.charge) for (const id of st.ids) { const L = live.get(id); if (L) { const T0 = T; T = 0; applySeq(L.obj, SEQS()[0]); T = T0; } } } }
+  finally { batching = false; }
+  proj.steps = (proj.steps || []).concat([{ text, at: new Date().toISOString(), steps: P.steps.map(x => ({ say: x.say, ids: x.ids || [], note: x.do === 'note' })) }]);
+  select(null); refreshChars(); refreshAnim(); drawRuler(); commit(`Dựng theo mô tả: ${text.length > 70 ? text.slice(0, 70) + '…' : text}`); refreshSteps(); hint(`Đã dựng ${P.steps.filter(x => x.do !== 'note').length} bước. Bấm một bước để chọn vật của bước đó, rồi sửa như làm tay.`); return P; }
+function refreshSteps() { const B = $('#stepList'); if (!B) return; const ok = id => proj.objects.some(o => o.id === id), runs = (proj.steps || []).slice(-4).reverse();
+  B.innerHTML = runs.map((r, ri) => `<div class="run"><div class="note">«${r.text.length > 90 ? r.text.slice(0, 90) + '…' : r.text}»</div>${r.steps.map((x, i) => x.note ? `<div class="stepnote">${x.say}</div>` : `<div class="step"><button data-st="${ri}:${i}" ${x.ids.some(ok) ? '' : 'disabled'}>${i + 1}. ${x.say}</button><button data-sx="${ri}:${i}" data-tip="Xóa vật của bước này">✕</button></div>`).join('')}</div>`).join('');
+  const get = v => { const [a, b] = v.split(':').map(Number); return runs[a].steps[b]; };
+  $$('#stepList [data-st]').forEach(b => b.onclick = () => { const x = get(b.dataset.st), id = x.ids.find(ok); if (id != null) { select(id); const c = boxOf(x.ids.filter(ok)).getCenter(V1); orbit.target.copy(c); } });
+  $$('#stepList [data-sx]').forEach(b => b.onclick = () => { const x = get(b.dataset.sx); for (const id of x.ids) { const L = live.get(id); if (L) { scene.remove(L.root); live.delete(id); } } proj.objects = proj.objects.filter(o => !x.ids.includes(o.id)); select(null); commit('Xóa bước: ' + x.say); refreshSteps(); refreshChars(); }); }
+$('#descGo').onclick = () => { const t = $('#descIn').value.trim(); if (!t) return hint('Gõ vài câu mô tả cảnh trước, ví dụ: «Một cây cầu đá bắc qua sông. 3 lính Đức đứng gác cạnh cầu».'); runDesc(t); };
+
+// ---- mẫu: vật làm tay lưu lại thành chuỗi thao tác «Thêm», dùng lại ở chỗ khác hoặc dự án khác
+const myRecipes = () => { let m = []; try { m = JSON.parse(localStorage.getItem('l3s_recipes') || '[]'); } catch (e) { } for (const q of (proj.recipes || [])) if (!m.some(x => x.name === q.name)) m.push(q); return m; };
+function saveRecipe(name, objs) { if (!objs.length) return hint('Chưa có vật nào để lưu.'); const c = objs.reduce((a, o) => [a[0] + o.pos[0] / objs.length, a[1] + o.pos[2] / objs.length], [0, 0]);
+  const r = { name, objs: objs.map(o => { const q = JSON.parse(JSON.stringify(o)); delete q.id; q.pos = [+(o.pos[0] - c[0]).toFixed(2), o.pos[1], +(o.pos[2] - c[1]).toFixed(2)]; return q; }) };
+  if (r.objs.some(o => o.kind === 'glb')) r.assets = Object.fromEntries(r.objs.filter(o => o.kind === 'glb').map(o => [o.asset, proj.assets[o.asset]]));
+  const m = myRecipes().filter(x => x.name !== name); m.push(r); try { localStorage.setItem('l3s_recipes', JSON.stringify(m)); } catch (e) { hint('Mẫu quá lớn để lưu trong máy, đã lưu vào dự án này.'); } proj.recipes = m; commit(`Lưu mẫu «${name}»`); refreshRecipes(); hint(`Đã lưu mẫu «${name}» (${objs.length} vật).`); }
+function useRecipe(r) { const t0 = orbit.target; batching = true; let first = null; try { if (r.assets) Object.assign(proj.assets, r.assets); for (const q of r.objs) { const o = JSON.parse(JSON.stringify(q)); o.pos = [+(t0.x + q.pos[0]).toFixed(2), q.pos[1], +(t0.z + q.pos[2]).toFixed(2)]; add(o, ''); if (first == null) first = o.id; } } finally { batching = false; }
+  select(first); commit(`Dùng mẫu «${r.name}»`); refreshChars(); }
+function refreshRecipes() { const B = $('#recipeList'); if (!B) return; const m = myRecipes(); B.innerHTML = m.length ? m.map((r, i) => `<button data-rc="${i}" data-tip="Thêm cả mẫu vào chỗ đang nhìn">⭐ ${r.name} (${r.objs.length})</button>`).join('') : '<div class="empty">Chưa có mẫu nào.</div>'; $$('#recipeList [data-rc]').forEach(b => b.onclick = () => useRecipe(myRecipes()[+b.dataset.rc])); }
+$('#recSel').onclick = () => { const L = sel != null && live.get(sel); if (!L) return hint('Chọn một vật trước.'); saveRecipe(($('#recName').value || '').trim() || L.obj.name, [L.obj]); };
+$('#recAll').onclick = () => saveRecipe(($('#recName').value || '').trim() || proj.name, proj.objects);
 for (const p of PRESETS) { const b = document.createElement('button'); b.innerHTML = `<span class="i">🪖</span>${p.name}`; b.dataset.tip = 'Thêm một người theo mẫu này, rồi chỉnh vóc dáng, mặt, quân phục ở cột phải'; b.onclick = () => addChar(p); $('#charPresets').append(b); }
 function addChar(p, tpl) { const era = p.era || ERA_OF(p.side); add({ kind: 'char', name: p.name, side: p.side, era, role: p.role || 'soldier', skin: 'fair', height: 1.78, build: 1, kit: {}, keys: [{ t: 0, pose: p.role === 'officer' ? 'stand' : 'hold_rifle', x: 0, z: 0, ry: 0 }], ...(tpl || {}) }, 'Thêm người: ' + p.name); }
 $('#bImport').onclick = () => $('#fImport').click();
@@ -166,6 +244,10 @@ function showProps(onlyNums) {
     if (o.build === 'bridge') h += field('Loại cầu', `<select data-o="type">${opt(['steel', 'stone', 'wood', 'pontoon'], p.type, { steel: 'Cầu sắt', stone: 'Cầu vòm đá', wood: 'Cầu gỗ', pontoon: 'Cầu phao' })}</select>`) + field('Chiều dài (m)', `<input type="range" data-o="span" min="8" max="60" step="1" value="${p.span}">`) + field('Cầu bị đánh sập', `<select data-o="broken">${opt(['false', 'true'], String(p.broken), { false: 'Còn nguyên', true: 'Sập nhịp giữa' })}</select>`);
     if (o.build === 'bunker') h += field('Loại', `<select data-o="kind">${opt(['pillbox', 'casemate', 'dugout'], p.kind, { pillbox: 'Lô cốt tròn', casemate: 'Ụ pháo bê tông', dugout: 'Hầm gỗ đất' })}</select>`);
     if (o.build === 'fortress') h += field('Thời kỳ', `<select data-o="era">${opt(['ww2', 'ww1', 'medieval', 'ancient'], p.era, { ww2: 'Thế chiến 2', ww1: 'Thế chiến 1', medieval: 'Trung cổ', ancient: 'Cổ đại' })}</select>`);
+    if (VEH_NAT[o.build]) h += field('Nước', `<select data-o="nation">${opt(VEH_NAT[o.build], p.nation, Object.fromEntries(VEH_NAT[o.build].map(s => [s, (NAT[s] || [s])[0]])))}</select>`);
+    if (o.build === 'tree' || o.build === 'forest') h += field('Loại cây', `<select data-o="kind">${opt(['broad', 'pine', 'palm'], p.kind, { broad: 'Cây lá rộng', pine: 'Cây thông', palm: 'Cây dừa, cọ' })}</select>`);
+    if (o.build === 'forest') h += field('Số cây', `<input type="range" data-o="n" min="4" max="80" step="1" value="${p.n}">`) + field('Rộng (m)', `<input type="range" data-o="spread" min="8" max="120" step="1" value="${p.spread}">`);
+    if (o.build === 'sandbags') h += field('Dài (m)', `<input type="range" data-o="len" min="1" max="20" step=".5" value="${p.len}">`) + field('Số lớp', `<input type="range" data-o="rows" min="1" max="6" step="1" value="${p.rows}">`);
     if ('damage' in p) h += field('Mức hư hại', `<input type="range" data-o="damage" min="0" max="1" step=".05" value="${p.damage}">`);
     h += field('Biến thể (đổi để ra hình khác)', `<input type="range" data-o="seed" min="1" max="99" step="1" value="${p.seed || 1}">`); }
   if (o.kind === 'char') { const sides = Object.keys(NAT), k = o.kit || {};
@@ -313,11 +395,11 @@ refreshChars(); refreshProj(); drawRuler(); hint('Bấm vào vật hoặc ngư�
 const clock = new THREE.Clock();
 function frame() { const dt = Math.min(.1, clock.getDelta()); if (playing) { T += dt; if (T >= proj.dur) { T = proj.dur; playing = false; $('#bPlay').innerHTML = '<span class="i">▶</span>Xem thử'; } drawRuler(); }
   for (const L of live.values()) if (L.actor) { const o = L.obj, a = L.actor, st = posAt(o, T); const pose = st.moving && story.has('move_' + st.k.pose) ? st.k.pose : st.k.pose; a.fade = st.k.blend ?? .3; const jump = !playing && Math.abs(T - (L.lastT ?? -9)) > .04; L.lastT = T;
-    if (jump) { a.cur = null; story.pose(a, pose, st.moving, true); if (a.act) { const d = Math.max(.01, a.act.getClip().duration), lt = Math.max(0, T - st.k.t); a.act.time = a.cur.startsWith('once_') ? Math.min(lt, d - .001) : lt % d; } a.mixer.update(0); } else story.pose(a, pose, st.moving);
+    if (jump) { if (a.act) a.act.stop(); a.act = null; a.cur = null; story.pose(a, pose, st.moving, true); if (a.act) { const d = Math.max(.01, a.act.getClip().duration), lt = Math.max(0, T - st.k.t); a.act.time = a.cur.startsWith('once_') ? Math.min(lt, d - .001) : lt % d; } a.mixer.update(0); } else story.pose(a, pose, st.moving);
     if (!drag || drag.start == null || sel !== o.id) { L.root.position.set(o.pos[0] + st.x, o.pos[1], o.pos[2] + st.z); L.root.rotation.y = (o.rot[1] || 0) + (st.moving ? st.dir : (st.k.ry || 0)); }
     a.mixer.update(playing ? dt : dt * .5); applyBones(a, bonesAt(o, T)); try { story.updateRifle(a, { pose }); } catch (e) { } }
   if (playing) { const c = camAt(T); if (c) { cam.position.copy(c.p); orbit.target.copy(c.la); } }
   if (box) box.update(); orbit.update(); renderer.render(scene, cam); requestAnimationFrame(frame); }
 addEventListener('resize', () => { W = VIEW.clientWidth; H = VIEW.clientHeight; renderer.setSize(W, H); cam.aspect = W / H; cam.updateProjectionMatrix(); });
-window.STUDIO = { proj: () => proj, add, update, joint: (id, b, v, t) => { const o = live.get(id).obj; if (t != null) T = t; let k = o.keys.find(x => Math.abs(x.t - T) < .05); if (!k) { const st = posAt(o, T); k = { t: +T.toFixed(2), pose: curKey(o).pose, x: st.x, z: st.z, ry: 0 }; o.keys.push(k); o.keys.sort((a, c) => a.t - c.t); } (k.bones = k.bones || {})[b] = v.map(d => d / 57.3); commit('Chỉnh ' + b); refreshAnim(); drawRuler(); }, addChar, select, setKey, applySeq: (id, i) => applySeq(live.get(id).obj, SEQS()[i]), seqs: () => SEQS().map(q => q.name), poseGroups, fromMuse, live, cam, orbit, get T() { return T; }, set T(v) { T = v; drawRuler(); }, play: () => $('#bPlay').click(), tab: n => $(`[data-tab="${n}"]`).click(), ready: true };
+window.STUDIO = { proj: () => proj, add, update, joint: (id, b, v, t) => { const o = live.get(id).obj; if (t != null) T = t; let k = o.keys.find(x => Math.abs(x.t - T) < .05); if (!k) { const st = posAt(o, T); k = { t: +T.toFixed(2), pose: curKey(o).pose, x: st.x, z: st.z, ry: 0 }; o.keys.push(k); o.keys.sort((a, c) => a.t - c.t); } (k.bones = k.bones || {})[b] = v.map(d => d / 57.3); commit('Chỉnh ' + b); refreshAnim(); drawRuler(); }, addChar, select, setKey, runDesc, refreshSteps, saveRecipe: (n) => saveRecipe(n, proj.objects), useRecipe: i => useRecipe(myRecipes()[i]), applySeq: (id, i) => applySeq(live.get(id).obj, SEQS()[i]), seqs: () => SEQS().map(q => q.name), poseGroups, fromMuse, live, cam, orbit, get T() { return T; }, set T(v) { T = v; drawRuler(); }, play: () => $('#bPlay').click(), tab: n => $(`[data-tab="${n}"]`).click(), ready: true };
 frame();

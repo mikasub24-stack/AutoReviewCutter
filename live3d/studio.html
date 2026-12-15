@@ -61,6 +61,10 @@
   .poses { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin: 4px 0 6px; }
   .poses button { padding: 6px 4px; font-size: 12px; justify-content: center; }
   details.pg { margin: 4px 0; } details.pg summary { cursor: pointer; font-size: 12px; opacity: .85; padding: 3px 0; }
+  textarea { width: 100%; background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 6px 7px; font: inherit; resize: vertical; }
+  button.wide { width: 100%; justify-content: center; margin-top: 6px; }
+  #stepList .run { margin: 8px 0; } #stepList .step { display: flex; gap: 4px; margin: 3px 0; } #stepList .step button:first-child { flex: 1; text-align: left; justify-content: flex-start; font-size: 12px; }
+  #stepList .step button:last-child { width: 30px; justify-content: center; } #stepList .stepnote { font-size: 12px; color: #e0a54a; margin: 3px 0; }
   .row2 { display: flex; gap: 4px; margin-top: 6px; } .row2 input { flex: 1; min-width: 0; }
   .empty { color: var(--mute); padding: 8px 0; }
   .note { color: var(--mute); font-size: 12px; margin-top: 8px; }
@@ -101,6 +105,10 @@
       <button data-tab="proj">🗂 Dự án</button>
     </div>
     <div class="pane show" id="p-add">
+      <h4>Dựng bằng mô tả</h4>
+      <textarea id="descIn" rows="4" placeholder="Ví dụ: Năm 1944, một ngôi làng 8 nhà bị phá ở phía xa. Một cây cầu đá bắc qua sông. 3 lính Đức đứng gác cạnh cầu. 2 xe tăng Mỹ phía sau."></textarea>
+      <button id="descGo" class="wide" data-tip="Mỗi câu thành một bước dựng. Dựng xong vẫn chọn và sửa từng vật như làm tay"><span class="i">✨</span>Dựng theo mô tả</button>
+      <div id="stepList"></div>
       <h4>Người</h4>
       <div class="grid2" id="charPresets"></div>
       <h4>Công trình (tự dựng)</h4>
@@ -110,6 +118,27 @@
         <button data-add="bridge" data-tip="Cầu sắt, vòm đá, gỗ hoặc cầu phao"><span class="i">🌉</span>Cầu</button>
         <button data-add="bunker" data-tip="Lô cốt, công sự, hầm"><span class="i">🛖</span>Lô cốt</button>
         <button data-add="fortress" data-tip="Pháo đài, thành cổ có cổng vòm"><span class="i">🏰</span>Pháo đài</button>
+      </div>
+      <h4>Xe, máy bay, tàu</h4>
+      <div class="grid2">
+        <button data-add="tank" data-tip="Xe tăng theo nước"><span class="i">🛡</span>Xe tăng</button>
+        <button data-add="aa" data-tip="Pháo phòng không"><span class="i">🎯</span>Pháo phòng không</button>
+        <button data-add="fighter"><span class="i">✈</span>Máy bay chiến đấu</button>
+        <button data-add="bomber"><span class="i">🛩</span>Máy bay ném bom</button>
+        <button data-add="helicopter"><span class="i">🚁</span>Trực thăng</button>
+        <button data-add="jet"><span class="i">🛫</span>Phản lực</button>
+        <button data-add="destroyer"><span class="i">🚢</span>Tàu chiến</button>
+        <button data-add="patrol_boat"><span class="i">🚤</span>Tàu tuần tra</button>
+        <button data-add="landing_craft"><span class="i">⛴</span>Xuồng đổ bộ</button>
+        <button data-add="sampan"><span class="i">🛶</span>Thuyền gỗ</button>
+      </div>
+      <h4>Thiên nhiên, công sự</h4>
+      <div class="grid2">
+        <button data-add="tree"><span class="i">🌳</span>Cây</button>
+        <button data-add="forest" data-tip="Nhiều cây rải tự nhiên, chỉnh số cây và độ rộng"><span class="i">🌲</span>Khu rừng</button>
+        <button data-add="rock"><span class="i">🪨</span>Tảng đá</button>
+        <button data-add="sandbags" data-tip="Ụ bao cát, chỉnh dài và số lớp"><span class="i">🧱</span>Ụ bao cát</button>
+        <button data-add="river" data-tip="Mặt nước sông, hồ"><span class="i">🌊</span>Sông</button>
       </div>
       <h4>Hình khối</h4>
       <div class="grid2">
@@ -122,6 +151,11 @@
         <button data-add="wedge" data-tip="Khối nêm, làm mái, dốc"><span class="i">◢</span>Nêm</button>
         <button data-add="capsule"><span class="i">💊</span>Viên</button>
       </div>
+      <h4>Mẫu của bạn</h4>
+      <p class="note">Lưu vật đã làm tay thành mẫu, lần sau bấm là có lại đúng như vậy ở chỗ đang nhìn.</p>
+      <div class="grid2" id="recipeList"></div>
+      <div class="row2"><input id="recName" placeholder="Tên mẫu, ví dụ: Chốt gác cầu"><button id="recSel" data-tip="Lưu vật đang chọn thành mẫu">Lưu vật chọn</button></div>
+      <button id="recAll" class="wide" data-tip="Lưu tất cả vật trong cảnh thành một mẫu">Lưu cả cảnh thành mẫu</button>
       <h4>Từ máy khác</h4>
       <button id="bImport" data-tip="Nhập mô hình .glb (xuất từ Blender hoặc app khác)"><span class="i">📥</span>Nhập tệp .glb</button>
       <input type="file" id="fImport" accept=".glb,.gltf" style="display:none">
