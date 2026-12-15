@@ -1,0 +1,103 @@
+name: Build Muse Live3D QA installer (artifact only)
+on:
+  push:
+    branches: [muse-live3d-qa]
+    paths: ['.github/workflows/muse-live3d-qa.yml', 'MuseVideoStudio/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: MuseVideoStudio
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: MuseVideoStudio/package-lock.json
+      - name: Apply and validate Muse sound patch
+        shell: pwsh
+        run: |
+          Push-Location ..
+          git apply --check MuseVideoStudio/qa-live3d/Muse-live3d-sound.patch
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git apply MuseVideoStudio/qa-live3d/Muse-live3d-sound.patch
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Pop-Location
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Verify Blender-related behavior
+        run: node --test test/life-blender-install.test.cjs test/life-blender-parallel.test.cjs test/life.test.cjs test/life-war.test.cjs test/life-assets.test.cjs test/account-lease.test.cjs test/life-war-sound.test.cjs test/life-nations.test.cjs test/life-quality.test.cjs test/life-subtitle.test.cjs test/life-publish.test.cjs test/life-places.test.cjs test/gpu-meter.test.cjs test/life-motion.test.cjs test/startup-state.test.cjs test/download-capture.test.cjs test/license.test.cjs test/main-lifecycle.test.cjs test/life-mocap.test.cjs test/life-resume.test.cjs test/life-unreal.test.cjs test/life-film.test.cjs
+      - name: GPU meter smoke (informational)
+        continue-on-error: true
+        run: |
+          node -e "require('./src/gpu-meter.cjs').sample().then(r => console.log(r ? ('GPU counters - engines ' + r.engines.length + ', adapters ' + r.mem.length) : 'GPU counters unavailable on this runner'))"
+      - name: Check syntax before packaging
+        shell: pwsh
+        run: |
+          foreach ($source in (Get-ChildItem src -Recurse -File | Where-Object { $_.Extension -in '.js','.cjs' })) {
+            node --check $source.FullName
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+      - name: Verify menu downloads actual clip bytes in Edge
+        shell: cmd
+        run: |
+          set "CHROMIUM_PATH=C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
+          if not exist "%CHROMIUM_PATH%" set "CHROMIUM_PATH=C:\Program Files\Microsoft\Edge\Application\msedge.exe"
+          set "MUSE_TRACKER_VIDEO_FIXTURE=test\fixtures\solid-blue.webm"
+          node test/download-menu-smoke.cjs
+      - name: Verify subtitle controls in Edge
+        shell: cmd
+        run: |
+          set "CHROMIUM_PATH=C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
+          if not exist "%CHROMIUM_PATH%" set "CHROMIUM_PATH=C:\Program Files\Microsoft\Edge\Application\msedge.exe"
+          node test/life-subtitle-smoke.cjs
+      - name: Stamp build (shown in the Unreal box)
+        shell: pwsh
+        run: |
+          $at = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+          Set-Content -Path src/build-info.json -Value ('{"sha":"' + $env:GITHUB_SHA.Substring(0,7) + '","at":"' + $at + '"}') -Encoding utf8NoBOM
+          Get-Content src/build-info.json
+      - name: Bring Live3D (draws in place of Blender) into the installer
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $id = 49529258568 # pinned renderer source 64be0c43
+          if (-not $id) { Write-Error 'Không có bản Live3D dựng thành công'; exit 1 }
+          gh run download $id -R $env:GITHUB_REPOSITORY -n Live3D-win -D live3d-bin
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Test-Path live3d-bin/Live3D.exe)) { Get-ChildItem live3d-bin | Select-Object -First 20; Write-Error 'Thiếu live3d-bin/Live3D.exe'; exit 1 }
+          $v = node -e "console.log(require('child_process').execFileSync('live3d-bin/Live3D.exe',['--version'],{timeout:60000,windowsHide:true}).toString())"
+          Write-Output "Live3D run $id : $v"
+          if (-not ("$v" -match 'Live3D')) { Write-Error 'Live3D.exe không trả lời --version'; exit 1 }
+      - name: Stage patched Live3D engine and verify Studio is unchanged
+        shell: pwsh
+        run: |
+          $studio = @('studio.js', 'studio.html') | ForEach-Object { (Get-FileHash (Join-Path 'live3d-bin/resources/app/web' $_)).Hash }
+          node qa-live3d/stage-live3d-qa.cjs live3d-bin qa-live3d/Live3D-auto-story.patch
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $after = @('studio.js', 'studio.html') | ForEach-Object { (Get-FileHash (Join-Path 'live3d-bin/resources/app/web' $_)).Hash }
+          if (Compare-Object $studio $after) { throw 'Studio files changed' }
+      - name: Build Windows setup
+        shell: pwsh
+        run: |
+          node tools/build-installer.cjs 2>&1 | Tee-Object -FilePath installer-build.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify installation, shortcuts, launch and uninstall
+        shell: pwsh
+        run: |
+          & ./tools/test-installer.ps1 2>&1 | Tee-Object -FilePath installer-smoke.log
+      - name: Upload installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MuseVideoStudio-Live3D-QA-Windows-Setup
+          path: MuseVideoStudio/dist/MuseVideoStudio-*-Setup.exe
+          if-no-files-found: error
+          retention-days: 30
