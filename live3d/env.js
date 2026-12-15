@@ -132,7 +132,12 @@ export function buildEnv(scene, renderer, { tod = 'day', weather = '', terrain =
 
   // ---- nước
   let water = null;
-  if (river) { water = new THREE.Mesh(new THREE.PlaneGeometry(SZ, SZ, 120, 120), new THREE.MeshStandardMaterial({ color: riverDeep ? 0x0b1d1a : 0x3a564c, roughness: riverDeep ? .5 : .5, metalness: 0, envMapIntensity: riverDeep ? .05 : /rain|storm|fog|overcast|snow/.test(weather) ? .06 : .12 })   /* nước đục, phản chiếu trời ít: trời mây sáng không làm mặt sông trắng bệch */); water.rotation.x = -Math.PI / 2; water.position.y = WY; scene.add(water);
+  /* mặt nước thật: bản đồ pháp tuyến gợn sóng (tự sinh, lặp lại) trôi theo dòng chảy, phản chiếu trời ở góc xiên, lòng sông sâu màu sẫm xanh nâu */
+  const rip = (() => { const N = 256, d = new Uint8Array(N * N * 4), ht = (x, y) => { let h = 0; for (const [fx, fy, a, ph] of [[1, 0, 1, 0], [2, 1, .6, 1.3], [3, -2, .45, 2.1], [5, 3, .3, .7], [7, -5, .22, 4.2], [11, 6, .14, 2.9], [13, -9, .1, 5.1]]) h += a * Math.sin(6.2832 * (fx * x + fy * y) / N + ph); return h; };
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const dx = ht(x + 1, y) - ht(x - 1, y), dy = ht(x, y + 1) - ht(x, y - 1), nx = -dx * 1.6, ny = -dy * 1.6, l = Math.hypot(nx, ny, 1), i = (y * N + x) * 4; d[i] = (nx / l * .5 + .5) * 255; d[i + 1] = (ny / l * .5 + .5) * 255; d[i + 2] = (1 / l * .5 + .5) * 255; d[i + 3] = 255; }
+    const t = new THREE.DataTexture(d, N, N, THREE.RGBAFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(SZ / 6, SZ / 6); t.needsUpdate = true; return t; })();
+  if (river) { water = new THREE.Mesh(new THREE.PlaneGeometry(SZ, SZ, 120, 120), new THREE.MeshStandardMaterial({ color: riverDeep ? 0x122a24 : 0x4a5f50, roughness: riverDeep ? .14 : .22, metalness: .05, normalMap: rip, normalScale: new THREE.Vector2(riverDeep ? .55 : .35, riverDeep ? .55 : .35), envMapIntensity: /rain|storm|fog|overcast|snow/.test(weather) ? .35 : .65 })); water.rotation.x = -Math.PI / 2; water.position.y = WY; scene.add(water);
+    upd.push((dt_, T) => { rip.offset.set(-T * (riverDeep ? .09 : .04), T * .012); });
     const wp = water.geometry.attributes.position, base = Float32Array.from(wp.array); upd.push((dt_, T) => { for (let i = 0; i < wp.count; i++) wp.setZ(i, riverDeep ? Math.sin(base[i * 3] * .45 - T * 2.4) * .07 + Math.sin(base[i * 3] * 1.3 + base[i * 3 + 1] * .7 - T * 3.1) * .035 : Math.sin(base[i * 3] * .6 + T * 1.6) * .03 + Math.cos(base[i * 3 + 1] * .8 + T * 1.2) * .03);   /* sông sâu: sóng chạy theo dòng chảy */ wp.needsUpdate = true; water.geometry.computeVertexNormals(); }); }
 
   // ---- cỏ (đung đưa theo gió), cây, đá
