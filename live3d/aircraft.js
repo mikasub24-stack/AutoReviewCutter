@@ -69,8 +69,8 @@ const FSPEC = {
   jp: { up: 0xa5a98c, lo: 0xa5a98c, camo: 0, mk: 'jp', span: 12.0, c0: 2.4, c1: 1.0, nose: 'radial', canopy: 'bubble', guns: 2, spin: 0x2a2a25, rough: .55, metal: .15, len: 9.0, round: 1 },
 };
 
-export function makeFighter({ nation = 'us', scale = 1 } = {}) {
-  const S = FSPEC[nation] || FSPEC.us, root = new THREE.Group(), L = S.len, half = S.span / 2, zn = -L / 2 + .2;
+export function makeFighter({ nation = 'us', scale = 1, insignia = null } = {}) {   /* insignia: phù hiệu nước thật khi mượn thân máy bay nước khác */
+  const S = FSPEC[nation] ? { ...FSPEC[nation], own: 1 } : FSPEC.us, root = new THREE.Group(), L = S.len, half = S.span / 2, zn = -L / 2 + .2;
   const paint = [], dark = [], metal = [], glass = [];
   // thân
   const rad = S.nose === 'radial';
@@ -104,7 +104,7 @@ export function makeFighter({ nation = 'us', scale = 1 } = {}) {
   if (S.nosecol) { const ring = new THREE.Mesh(new THREE.CylinderGeometry(.4, .42, .3, 22), new THREE.MeshStandardMaterial({ color: S.nosecol, roughness: .5 })); ring.rotation.x = Math.PI / 2; ring.position.set(0, .0, zn + .55); root.add(ring); }
   const prop = propeller(rad ? 1.55 : 1.5, rad ? 3 : 3, .25); prop.position.set(0, 0, zn - .25); root.add(prop);
   // huy hiệu
-  mark(root, pm, S.mk, [{ p: [half * .62, 0, .1], n: [0, 1, 0], s: 1.5, d: 1.2 }, { p: [-half * .62, 0, .1], n: [0, 1, 0], s: 1.5, d: 1.2 }, { p: [0, .15, L / 2 - 2.0], n: [1, 0, 0], s: 1.2, d: 1.8 }]);
+  mark(root, pm, insignia || (S.own ? S.mk : nation), [{ p: [half * .62, 0, .1], n: [0, 1, 0], s: 1.5, d: 1.2 }, { p: [-half * .62, 0, .1], n: [0, 1, 0], s: 1.5, d: 1.2 }, { p: [0, .15, L / 2 - 2.0], n: [1, 0, 0], s: 1.2, d: 1.8 }]);
   root.userData = { guns: gunTips, prop, nation, kind: 'fighter', slots: [{ p: [0, -.38, rad ? -.15 : -.2], r: Math.PI, pose: 'sit' }], update(t) { prop.rotation.z = t * 90; } };
   root.scale.setScalar(scale); return root;
 }
@@ -116,8 +116,8 @@ const BSPEC = {
   de: { n: 2, up: 0x55603f, lo: 0x8aa0ae, camo: 1, camoB: 0x3e4733, mk: 'de', span: 22.5, len: 16.4, rx: 1.15, ry: 1.3, rough: .55, metal: .15 },
   su: { n: 2, up: 0x46583b, lo: 0x8aaac2, camo: 1, camoB: 0x5b5a44, mk: 'su', span: 17.2, len: 12.6, rx: 1.0, ry: 1.1, rough: .55, metal: .15 },
 };
-export function makeBomber({ nation = 'us', scale = 1 } = {}) {
-  const S = BSPEC[nation] || BSPEC.us, root = new THREE.Group(), L = S.len, half = S.span / 2, paint = [], dark = [], metal = [], glass = [], tips = [];
+export function makeBomber({ nation = 'us', scale = 1, insignia = null } = {}) {   /* insignia: phù hiệu nước thật khi mượn thân máy bay nước khác */
+  const S = BSPEC[nation] ? { ...BSPEC[nation], own: 1 } : BSPEC.us, root = new THREE.Group(), L = S.len, half = S.span / 2, paint = [], dark = [], metal = [], glass = [], tips = [];
   const zn = -L * .46, rx = S.rx, ry = S.ry;
   const secs = [{ z: zn, rx: .15, ry: .2, cy: -.15 }, { z: zn + .9, rx: rx * .62, ry: ry * .6, cy: -.05 }, { z: zn + 2.4, rx: rx * .9, ry: ry * .88, cy: .05 }, { z: -L * .18, rx, ry, cy: .1 }, { z: L * .12, rx: rx * .96, ry: ry * .96, cy: .1 }, { z: L * .32, rx: rx * .62, ry: ry * .66, cy: .22 }, { z: L * .46, rx: rx * .22, ry: ry * .3, cy: .4 }, { z: L * .5, rx: .06, ry: .12, cy: .45 }];
   paint.push(loft(secs, 32));
@@ -141,7 +141,7 @@ export function makeBomber({ nation = 'us', scale = 1 } = {}) {
   box(dark, rx * 1.1, .03, 4.2, 0, -ry * .93, -.4, 0, 0, 0);
   const pm = paintMesh(paint, S.up, S.lo, S.camoB || S.up, { camo: S.camo, rough: S.rough, metal: S.metal, ns: .5 }); root.add(pm); root.add(solid(dark, 0x1c1d1b, .6, .5)); root.add(solid(metal, 0x777873, .4, .7));
   root.add(new THREE.Mesh(mergeGeometries(glass.map(g => g.index ? g.toNonIndexed() : g)), glassMat()));
-  mark(root, pm, S.mk, [{ p: [half * .7, 0, -.4], n: [0, 1, 0], s: 3.0, d: 1.6 }, { p: [-half * .7, 0, -.4], n: [0, 1, 0], s: 3.0, d: 1.6 }, { p: [0, .5, L * .27], n: [1, 0, 0], s: 2.2, d: 2.6 }]);
+  mark(root, pm, insignia || (S.own ? S.mk : nation), [{ p: [half * .7, 0, -.4], n: [0, 1, 0], s: 3.0, d: 1.6 }, { p: [-half * .7, 0, -.4], n: [0, 1, 0], s: 3.0, d: 1.6 }, { p: [0, .5, L * .27], n: [1, 0, 0], s: 2.2, d: 2.6 }]);
   root.userData = { guns: tips, props, bomb, nation, kind: 'bomber', slots: [{ p: [-.5, .62, -L * .2], r: Math.PI, pose: 'sit' }, { p: [.5, .62, -L * .2], r: Math.PI, pose: 'sit' }], update(t) { props.forEach((p, i) => p.rotation.z = t * 80 + i); } };
   root.scale.setScalar(scale); return root;
 }
@@ -182,8 +182,8 @@ const JSPEC = {
   su: { up: 0xb4b7b6, lo: 0xb4b7b6, camo: 0, mk: 'su', delta: 1 },
   vn: { up: 0xb4b7b6, lo: 0xb4b7b6, camo: 0, mk: 'vn', delta: 1 },
 };
-export function makeJet({ nation = 'us', scale = 1 } = {}) {
-  const S = JSPEC[nation] || JSPEC.us, root = new THREE.Group(), paint = [], dark = [], metal = [], glass = [], tips = [], L = 14;
+export function makeJet({ nation = 'us', scale = 1, insignia = null } = {}) {   /* insignia: phù hiệu nước thật khi mượn thân máy bay nước khác */
+  const S = JSPEC[nation] ? { ...JSPEC[nation], own: 1 } : JSPEC.us, root = new THREE.Group(), paint = [], dark = [], metal = [], glass = [], tips = [], L = 14;
   paint.push(loft([{ z: -L / 2, rx: .06, ry: .06 }, { z: -L / 2 + 1.2, rx: .34, ry: .36 }, { z: -L / 2 + 3.2, rx: .6, ry: .62 }, { z: -1.2, rx: .78, ry: .72, cy: .05 }, { z: 1.8, rx: .8, ry: .7 }, { z: 4.4, rx: .65, ry: .6 }, { z: L / 2 - .3, rx: .5, ry: .5 }, { z: L / 2, rx: .44, ry: .44 }], 28));
   const wst = []; for (let i = 0; i <= 6; i++) { const u = i / 6; const sweep = S.delta ? 3.8 : 2.8; wst.push({ x: .7 + u * 3.9, y: -.1 + (S.delta ? 0 : -u * .15) + (S.delta ? 0 : u * 0), zLE: -.5 + u * sweep, chord: (S.delta ? 4.8 : 4.4) - u * (S.delta ? 3.9 : 2.8), thick: .05 }); } const wR = wing(wst); paint.push(wR, mirror(wR));
   const th = []; for (let i = 0; i <= 3; i++) { const u = i / 3; th.push({ x: .5 + u * 1.8, y: .05 + (S.delta ? 0 : -.1 * u), zLE: 4.6 + u * 1.2, chord: 1.8 - .8 * u, thick: .06 }); } const tR = wing(th); paint.push(tR, mirror(tR));
@@ -196,6 +196,6 @@ export function makeJet({ nation = 'us', scale = 1 } = {}) {
   for (const s of [-1, 1]) for (const x of [1.9, 3.3]) { put(metal, new THREE.CylinderGeometry(.1, .1, 2.6, 10), s * x, -.35, 0, Math.PI / 2, 0, 0); put(metal, new THREE.ConeGeometry(.1, .35, 10), s * x, -.35, -1.45, -Math.PI / 2, 0, 0); for (const z of [.9, 1.2]) box(metal, .02, .4, .35, s * x, -.35, z, 0, 0, 0); const o = new THREE.Object3D(); o.position.set(s * x, -.35, -1.7); root.add(o); tips.push(o); }
   cyl(dark, .04, .04, .8, .45, -.25, -L / 2 + 2.4, Math.PI / 2, 0, 0, 8); { const o = new THREE.Object3D(); o.position.set(.45, -.25, -L / 2 + 1.9); root.add(o); tips.push(o); }
   const pm = paintMesh(paint, S.up, S.lo, S.camoB || S.up, { camo: S.camo, rough: .4, metal: .35 }); root.add(pm); root.add(solid(dark, 0x1a1b19, .6, .5)); root.add(solid(metal, 0x8a8b86, .3, .8)); root.add(new THREE.Mesh(mergeGeometries(glass.map(g => g.index ? g.toNonIndexed() : g)), glassMat()));
-  mark(root, pm, S.mk, [{ p: [3.4, 0, 1.2], n: [0, 1, 0], s: 1.4, d: 1.2 }, { p: [-3.4, 0, 1.2], n: [0, 1, 0], s: 1.4, d: 1.2 }, { p: [0, 1.5, 5.0], n: [1, 0, 0], s: 1.2, d: 1.2 }]);
+  mark(root, pm, insignia || (S.own ? S.mk : nation), [{ p: [3.4, 0, 1.2], n: [0, 1, 0], s: 1.4, d: 1.2 }, { p: [-3.4, 0, 1.2], n: [0, 1, 0], s: 1.4, d: 1.2 }, { p: [0, 1.5, 5.0], n: [1, 0, 0], s: 1.2, d: 1.2 }]);
   root.userData = { guns: tips, nation, kind: 'jet', slots: [{ p: [0, -.26, -3.2], r: Math.PI, pose: 'sit' }], update() { } }; root.scale.setScalar(scale); return root;
 }

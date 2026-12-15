@@ -88,7 +88,14 @@ function markTex(kind) {
   else if (kind === 'vn') { disc(100, '#cf2a1f'); star(76, 30, '#f5d02c'); }
   else if (kind === 'fr') { disc(100, '#1f3f8f'); disc(66, '#ecebe3'); disc(34, '#c0271f'); }
   else if (kind === 'pl') { x.fillStyle = '#ecebe3'; x.fillRect(-100, -100, 100, 100); x.fillRect(0, 0, 100, 100); x.fillStyle = '#c0271f'; x.fillRect(0, -100, 100, 100); x.fillRect(-100, 0, 100, 100); }
-  else if (kind === 'cn') { disc(100, '#1f3f8f'); star(70, 28, '#ecebe3'); }
+  else if (kind === 'cn' || kind === 'tw') { disc(100, '#1f3f8f'); star(70, 28, '#ecebe3'); }
+  else if (kind === 'au' || kind === 'ca' || kind === 'nz') { disc(100, '#1e3a86'); disc(66, '#ecebe3'); disc(34, '#b9322a'); }   /* phù hiệu vòng tròn kiểu Khối Thịnh vượng chung */
+  else if (kind === 'it') { disc(100, '#2a7a45'); disc(66, '#ecebe3'); disc(34, '#c0271f'); }
+  else if (kind === 'nl') { disc(100, '#c0271f'); disc(66, '#ecebe3'); disc(34, '#1f3f8f'); }
+  else if (kind === 'gr') { disc(100, '#1f5fae'); disc(66, '#ecebe3'); disc(34, '#1f5fae'); }
+  else if (kind === 'fi') { disc(100, '#ecebe3'); disc(70, '#1f4a8c'); disc(36, '#ecebe3'); }   /* vòng xanh-trắng, không dùng phù hiệu cũ có chữ vạn */
+  else if (kind === 'kr') { disc(100, '#ecebe3'); x.fillStyle = '#c0271f'; x.beginPath(); x.arc(0, 0, 70, Math.PI, 0); x.fill(); x.fillStyle = '#1f3f8f'; x.beginPath(); x.arc(0, 0, 70, 0, Math.PI); x.fill(); }
+  else if (kind === 'sv') { disc(100, '#e8c33a'); x.fillStyle = '#c0271f'; for (let i = -1; i <= 1; i++) x.fillRect(-90, i * 26 - 8, 180, 16); }
   else { disc(70, '#e9e7dc'); }
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }

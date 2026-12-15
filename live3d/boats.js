@@ -1,5 +1,6 @@
 // Tàu thuyền dựng bằng code: khu trục hạm, tàu tuần tra sông PBR, xuồng đổ bộ LCVP, thuyền sampan.
 // Mũi hướng -Z, mực nước y=0. userData: { guns:[Object3D], turrets:[{yaw,tip}], update(t) }
+import { flagCanvas } from './flags.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { put, box, cyl, ball, lathe, weather, fbm, ss } from './tank.js';
@@ -32,7 +33,7 @@ function flagTex(n) {
   const star = (cx, cy, R, r, f) => { x.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r : R; x.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr); } x.closePath(); x.fillStyle = f; x.fill(); };
   if (n === 'us') { for (let i = 0; i < 13; i++) { x.fillStyle = i % 2 ? '#e8e6de' : '#b22234'; x.fillRect(0, i * H / 13, W, H / 13 + 1); } x.fillStyle = '#3c3b6e'; x.fillRect(0, 0, W * .42, H * 7 / 13); x.fillStyle = '#eee'; for (let r = 0; r < 4; r++) for (let c = 0; c < 5; c++) { x.fillRect(10 + c * 14, 10 + r * 14, 4, 4); } }
   else if (n === 'jp') { x.fillStyle = '#f0eee6'; x.fillRect(0, 0, W, H); x.fillStyle = '#c1272d'; x.beginPath(); x.arc(W * .4, H / 2, H * .3, 0, 6.2832); x.fill(); for (let i = 0; i < 16; i++) { const a = i / 16 * 6.2832; x.beginPath(); x.moveTo(W * .4, H / 2); x.lineTo(W * .4 + Math.cos(a - .09) * H * .95, H / 2 + Math.sin(a - .09) * H * .95); x.lineTo(W * .4 + Math.cos(a + .09) * H * .95, H / 2 + Math.sin(a + .09) * H * .95); x.fill(); } }
-  else if (n === 'de') { x.fillStyle = '#b8201c'; x.fillRect(0, 0, W, H); x.fillStyle = '#eee'; x.fillRect(0, 0, W * .36, H * .5); x.fillStyle = '#111'; x.fillRect(W * .15, 0, W * .06, H * .5); x.fillRect(0, H * .22, W * .36, H * .06); }
+  else if (n !== 'gb' && n !== 'vn' && n !== 'su' && flagCanvas(n)) { x.drawImage(flagCanvas(n), 0, 0, W, H); }   /* các nước còn lại (Đức: đen-trắng-đỏ có chữ thập sắt) dùng chung bộ cờ flags.js */
   else if (n === 'gb') { x.fillStyle = '#eee'; x.fillRect(0, 0, W, H); x.fillStyle = '#b42a26'; x.fillRect(0, 0, W * .46, H * .5); x.fillStyle = '#eee'; x.fillRect(W * .2, 0, W * .06, H * .5); x.fillRect(0, H * .22, W * .46, H * .06); x.fillStyle = '#b42a26'; x.fillRect(W * .215, 0, W * .03, H * .5); x.fillRect(0, H * .235, W * .46, H * .03); }
   else if (n === 'vn') { x.fillStyle = '#d4281d'; x.fillRect(0, 0, W, H); star(W / 2, H / 2, 40, 16, '#f6d12e'); }
   else if (n === 'su') { x.fillStyle = '#b8201c'; x.fillRect(0, 0, W, H); star(30, 28, 20, 8, '#f3d54a'); }

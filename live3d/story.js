@@ -5,6 +5,7 @@ import { buildEnv, rng } from './env.js';
 import * as NAT from './nature.js';
 import { Battle, fixWorldMats } from './battle.js';
 import { FX } from './fx.js';
+import { flagTexture } from './flags.js';
 
 const SLOT_X = [-1.05, 1.06, -2.42, 2.50, 0, 3.62, -3.65, 4.55], SEAT_X = [-.62, .7, -1.95, 1.91, -3.28, 3.18, -4.30, 4.26];
 // hố cá nhân, hố chông, hố hổ, cửa hầm cho trận rừng Việt Nam (vị trí tất định theo cảnh)
@@ -199,7 +200,7 @@ export class Story {
   }
 
   // hiệu ứng dùng chung: có chiến trường thì dùng FX của chiến trường, không thì tạo FX nhẹ
-  getFX() { if (this.battle) return this.battle.fx; if (!this.fxl) { this.fxl = new FX(this.scene, 3); this.fxl.onEvent = (kind, p, g, off) => { const cp = this.cam.position, d = Math.hypot(p.x - cp.x, p.z - cp.z); (window.__ev = window.__ev || []).push({ t: Math.max(0, this.T + off), kind, pan: Math.max(-1, Math.min(1, (p.x - cp.x) / 24)), gain: g / (1 + d / 22) * 1.6 }); }; } return this.fxl; }
+  getFX() { if (this.battle) return this.battle.fx; if (!this.fxl) { this.fxl = new FX(this.scene, 3); this.fxl.onEvent = (kind, p, g, off, info) => { const cp = this.cam.position, d = Math.hypot(p.x - cp.x, p.z - cp.z); (window.__ev = window.__ev || []).push({ t: Math.max(0, this.T + off), kind, pan: Math.max(-1, Math.min(1, (p.x - cp.x) / 24)), gain: g / (1 + d / 22) * 1.6, ...(info && info.gun ? { gun: info.gun } : {}), ...(info && info.nat ? { nat: info.nat } : {}) }); }; } return this.fxl; }
   ev(kind, t, gain = 1, pos = null) { const cp = this.cam.position; (window.__ev = window.__ev || []).push({ t, kind, pan: pos ? Math.max(-1, Math.min(1, (pos.x - cp.x) / 24)) : 0, gain }); }
   // ném lựu đạn: bay vòng cung từ tay tới đích rồi nổ
   throwFX(a, k, u) {
@@ -430,34 +431,14 @@ function buildPlace(scene, place, tod, S) {
   const torch = (x, z) => { box(.1, 2.6, .1, 0x5a4125, x, 1.3, z); const fl = new THREE.Mesh(new THREE.SphereGeometry(.16, 10, 10), new THREE.MeshBasicMaterial({ color: 0xffb04a })); fl.position.set(x, 2.75, z); scene.add(fl); const L = new THREE.PointLight(0xff9a40, tod === 'night' ? 40 : 14, 14, 1.5); L.position.set(x, 2.8, z); scene.add(L); S.flick = S.flick || []; S.flick.push([L, fl, tod === 'night' ? 40 : 14]); };
   S.flick = []; S.flags = [];
   // cờ: đúng quốc kỳ từng nước, vị trí theo kịch bản (sc.flags) hoặc ngẫu nhiên theo cảnh, không cố định
-  const flagTex = id => { const W = 512, H = 320, c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d'); const bands = (cols, vert) => cols.forEach((col, i) => { x.fillStyle = col; vert ? x.fillRect(W * i / cols.length, 0, W / cols.length + 1, H) : x.fillRect(0, H * i / cols.length, W, H / cols.length + 1); });
-    const star = (cx, cy, r, col, rot = -Math.PI / 2) => { x.fillStyle = col; x.beginPath(); for (let i = 0; i < 10; i++) { const rr = i % 2 ? r * .382 : r, an = rot + i * Math.PI / 5; x.lineTo(cx + Math.cos(an) * rr, cy + Math.sin(an) * rr); } x.closePath(); x.fill(); };
-    switch (id) {
-      case 'us': bands(Array.from({ length: 13 }, (_, i) => i % 2 ? '#ffffff' : '#b22234'), false); x.fillStyle = '#3c3b6e'; x.fillRect(0, 0, W * .4, H * 7 / 13); for (let r = 0; r < 5; r++) for (let q = 0; q < 6; q++) star(W * .4 * (q + .5) / 6, H * 7 / 13 * (r + .5) / 5, 9, '#fff'); break;
-      case 'gb': x.fillStyle = '#012169'; x.fillRect(0, 0, W, H); x.strokeStyle = '#fff'; x.lineWidth = 56; x.beginPath(); x.moveTo(0, 0); x.lineTo(W, H); x.moveTo(W, 0); x.lineTo(0, H); x.stroke(); x.strokeStyle = '#c8102e'; x.lineWidth = 20; x.stroke(); x.fillStyle = '#fff'; x.fillRect(W / 2 - 50, 0, 100, H); x.fillRect(0, H / 2 - 50, W, 100); x.fillStyle = '#c8102e'; x.fillRect(W / 2 - 30, 0, 60, H); x.fillRect(0, H / 2 - 30, W, 60); break;
-      case 'fr': bands(['#0055a4', '#ffffff', '#ef4135'], true); break;
-      case 'de': bands(['#000000', '#dd0000', '#ffce00'], false); break;
-      case 'it': bands(['#009246', '#ffffff', '#ce2b37'], true); break;
-      case 'pl': bands(['#ffffff', '#dc143c'], false); break;
-      case 'nl': bands(['#ae1c28', '#ffffff', '#21468b'], false); break;
-      case 'su': x.fillStyle = '#cc0000'; x.fillRect(0, 0, W, H); star(70, 70, 34, '#ffd700'); x.fillStyle = '#ffd700'; x.beginPath(); x.arc(70, 115, 0, 0, 6.3); x.fill(); break;
-      case 'jp': x.fillStyle = '#fff'; x.fillRect(0, 0, W, H); x.fillStyle = '#bc002d'; x.beginPath(); x.arc(W / 2, H / 2, H * .3, 0, 6.283); x.fill(); break;
-      case 'vn': x.fillStyle = '#da251d'; x.fillRect(0, 0, W, H); star(W / 2, H / 2 + 8, 100, '#ffff00'); break;
-      case 'cn': x.fillStyle = '#de2910'; x.fillRect(0, 0, W, H); star(90, 80, 56, '#ffde00'); [[170, 30], [200, 70], [200, 120], [170, 160]].forEach(([a, b]) => star(a, b, 18, '#ffde00', 0)); break;
-      case 'kr': x.fillStyle = '#fff'; x.fillRect(0, 0, W, H); x.fillStyle = '#cd2e3a'; x.beginPath(); x.arc(W / 2, H / 2, 70, Math.PI, 0); x.fill(); x.fillStyle = '#0047a0'; x.beginPath(); x.arc(W / 2, H / 2, 70, 0, Math.PI); x.fill(); break;
-      case 'au': case 'nz': x.fillStyle = '#012169'; x.fillRect(0, 0, W, H); x.fillStyle = '#fff'; x.fillRect(0, 0, W * .5, H * .5); x.fillStyle = '#c8102e'; x.fillRect(W * .22, 0, W * .06, H * .5); x.fillRect(0, H * .22, W * .5, H * .06); [[.75, .25], [.62, .6], [.87, .6], [.75, .85]].forEach(([a, b]) => star(W * a, H * b, 20, '#fff')); break;
-      case 'ca': x.fillStyle = '#fff'; x.fillRect(0, 0, W, H); x.fillStyle = '#d52b1e'; x.fillRect(0, 0, W * .25, H); x.fillRect(W * .75, 0, W * .25, H); x.beginPath(); x.moveTo(W / 2, H * .18); x.lineTo(W * .6, H * .45); x.lineTo(W * .66, H * .4); x.lineTo(W * .62, H * .68); x.lineTo(W * .5, H * .62); x.lineTo(W * .38, H * .68); x.lineTo(W * .34, H * .4); x.lineTo(W * .4, H * .45); x.closePath(); x.fill(); break;
-      case 'fi': x.fillStyle = '#fff'; x.fillRect(0, 0, W, H); x.fillStyle = '#003580'; x.fillRect(W * .25, 0, 90, H); x.fillRect(0, H / 2 - 45, W, 90); break;
-      case 'gr': bands(Array.from({ length: 9 }, (_, i) => i % 2 ? '#fff' : '#0d5eaf'), false); x.fillStyle = '#0d5eaf'; x.fillRect(0, 0, H * 5 / 9, H * 5 / 9); x.fillStyle = '#fff'; x.fillRect(H * 5 / 18 - 12, 0, 24, H * 5 / 9); x.fillRect(0, H * 5 / 18 - 12, H * 5 / 9, 24); break;
-      case 'sv': x.fillStyle = '#006aa7'; x.fillRect(0, 0, W, H); x.fillStyle = '#fecc00'; x.fillRect(W * .3, 0, 70, H); x.fillRect(0, H / 2 - 35, W, 70); break;
-      default: return null;
-    }
-    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
+  const flagTex = id => flagTexture(id, S.tl.era || 'ww2');
   const fl = (S.sc.flags && S.sc.flags.length ? S.sc.flags : []);
-  const addFlag = (f, k) => { const sd = (S.tl.sides || []).find(q => q.id === f.side) || (S.tl.sides || [])[k % 2] || {}, hh = f.h || 5.2, x = f.x, z = f.z, y0 = f.y || 0, c = sd.banner ? hex(sd.banner) : new THREE.Color(0xb03a2e), tx = sd.flag === '' ? null : flagTex(sd.id);   /* Muse để trống cờ (phe Đức Thế chiến 2): cờ hiệu trơn màu phe, không vẽ cờ đen-đỏ-vàng sai thời */
+  const addFlag = (f, k) => { const sd = (S.tl.sides || []).find(q => q.id === f.side) || (S.tl.sides || [])[k % 2] || {}, hh = f.h || 5.2, x = f.x, z = f.z, y0 = f.y || 0, c = sd.banner ? hex(sd.banner) : new THREE.Color(0xb03a2e), tx = flagTex(sd.flag || sd.id);   /* cờ đúng thời: Đức hai cuộc thế chiến là đen-trắng-đỏ có chữ thập sắt (không chữ vạn), Trung Quốc 1937-45 là Trung Hoa Dân Quốc */
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(.035, .05, hh, 10), mat(0x6b4a2a, .7)); pole.position.set(x, y0 + hh / 2, z); add(pole); const ball = new THREE.Mesh(new THREE.SphereGeometry(.07, 12, 8), new THREE.MeshStandardMaterial({ color: 0xc9a227, metalness: .8, roughness: .35 })); ball.position.set(x, y0 + hh + .05, z); add(ball);
     const fw = hh * .38, fh = fw * .625, g = new THREE.PlaneGeometry(fw, fh, 28, 10), cl = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: tx ? 0xffffff : c, map: tx, side: THREE.DoubleSide, roughness: .85 })); cl.position.set(x + fw / 2 + .04, y0 + hh - fh / 2 - .15, z); cl.userData.base = g.attributes.position.array.slice(); add(cl); if (f.rise) cl.userData.rise = { lo: y0 + fh / 2 + .3, hi: cl.position.y }; S.flags.push(cl); };
   if (S.isWar) fl.forEach(addFlag);
+  /* không có cờ trong kịch bản: mỗi phe cắm cờ nước mình phía sau vị trí của phe đó (như bản Blender), để người xem nhận ra hai bên */
+  if (S.isWar && !fl.length && (S.tl.sides || []).length === 2 && /^(battlefield|trench|ruins|warcamp|river|beach|jungle)$/.test(place)) { const Rf = rng(31 + (S.sceneIx | 0) * 7), j = () => (Rf() - .5) * 5; addFlag({ side: S.tl.sides[0].id, x: -9 + j(), z: -15 + j(), h: 5.6 }, 0); addFlag({ side: S.tl.sides[1].id, x: 10 + j(), z: -19 + j(), h: 5.6 }, 1); }
   const inst = (geo, mt, list, colFn) => { const im = new THREE.InstancedMesh(geo, mt, list.length), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), sc = new THREE.Vector3(); list.forEach((o, k) => { e.set(o.rx || 0, o.ry || 0, o.rz || 0); q.setFromEuler(e); p.set(o.x, o.y, o.z); sc.set(o.sx || 1, o.sy || 1, o.sz || 1); im.setMatrixAt(k, m4.compose(p, q, sc)); im.setColorAt(k, colFn ? colFn(k) : new THREE.Color().setHSL(0, 0, .8 + R() * .4)); }); im.castShadow = im.receiveShadow = true; scene.add(im); return im; };
   const vcol = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .95 });
   const bags = (x0, z0, len, rows, ry = 0) => { (S.covers = S.covers || []).push({ x: x0, z: z0, r: Math.max(1.4, len / 2), k: 'sandbags' }); const L = []; const c = Math.cos(ry), sn = Math.sin(ry); for (let r = 0; r < rows; r++) for (let i = 0; i < len / .62; i++) { const u = i * .62 - len / 2 + (r % 2) * .31 + (R() - .5) * .04; L.push({ x: x0 + u * c, y: .1 + r * .19, z: z0 - u * sn + (R() - .5) * .04, ry: ry + (R() - .5) * .25, rz: (R() - .5) * .12, sx: .95 + R() * .15, sy: .95 + R() * .2, sz: 1 }); } inst(NAT.sandbag(3), vcol, L, () => new THREE.Color(.55 + R() * .18, .56 + R() * .16, .44 + R() * .12)); };   // bao cát nhuốm bùn đất, không trắng
