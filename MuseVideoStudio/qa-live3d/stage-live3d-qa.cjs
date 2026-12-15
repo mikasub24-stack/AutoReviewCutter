@@ -19,8 +19,11 @@ try {
     fs.writeFileSync(path.join(work,name),raw.replace(/\r\n/g,'\n'));
   }
   assert(!fs.existsSync(path.join(target,'auto-film.js')),'Already patched: start from the pinned clean Windows artifact');
-  execFileSync('git',['apply','--check',patch],{cwd:scratch,stdio:'inherit'});
-  execFileSync('git',['apply',patch],{cwd:scratch,stdio:'inherit'});
+  // Normalize the patch itself as well as the renderer files. Windows checkout may convert both to CRLF.
+  const normalizedPatch=path.join(scratch,'overlay.patch');
+  fs.writeFileSync(normalizedPatch,fs.readFileSync(patch,'utf8').replace(/\r\n/g,'\n'));
+  execFileSync('git',['-c','core.autocrlf=false','apply','--check',normalizedPatch],{cwd:scratch,stdio:'inherit'});
+  execFileSync('git',['-c','core.autocrlf=false','apply',normalizedPatch],{cwd:scratch,stdio:'inherit'});
   fs.writeFileSync(path.join(scratch,'package.json'),'{"type":"module"}\n');
   for(const name of next) execFileSync(process.execPath,['--check',path.join(work,name)],{stdio:'inherit'});
   assert.match(fs.readFileSync(path.join(work,'storymain.js'),'utf8'),/prepareAutomaticTimeline\(await window\.live3d\.spec\(\)\)/);
