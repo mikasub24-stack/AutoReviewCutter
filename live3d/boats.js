@@ -118,6 +118,24 @@ export function makeLandingCraft({ nation = 'us', scale = 1 } = {}) {
 }
 
 // ---------- thuyền sampan ----------
+// xuồng công binh vải bạt (qua sông thời Thế chiến 2): thành thấp, lính QUỲ hai bên và cùng nhịp mái chèo; slots pose «paddle»
+export function makeAssaultBoat({ scale = 1 } = {}) {
+  const root = new THREE.Group(), paint = [];
+  paint.push(hull([{ z: -2.9, hw: .12, top: .5, bot: .15, pw: 2.2 }, { z: -2.3, hw: .55, top: .4, bot: -.15 }, { z: -1.0, hw: .78, top: .36, bot: -.26 }, { z: 1.2, hw: .8, top: .36, bot: -.26 }, { z: 2.6, hw: .74, top: .38, bot: -.22 }, { z: 2.85, hw: .7, top: .4, bot: -.15, pw: 6 }], 22));
+  root.add(paintShip(paint, { side: 0x4d5135, deck: 0x34372a, below: 0x2a2c22, wl: .05, rough: .9, metal: 0, noise: 1.4 }));
+  const rim = []; for (const sx of [-1, 1]) { const g = new THREE.BoxGeometry(.08, .1, 4.9); g.translate(sx * .76, .38, .1); rim.push(g); } root.add(solid(rim, 0x2c2e22, .85, 0));
+  const seats = [], paddles = [];
+  for (const z of [-1.6, -.35, .9, 2.0]) for (const sx of [-1, 1]) {
+    if (z === 2.0 && sx === -1) continue;   /* người lái ở đuôi, một bên */
+    seats.push({ p: [sx * .4, .34, z], r: Math.PI, pose: 'paddle' });
+    const pv = new THREE.Group(); pv.position.set(sx * .86, .95, z - .1); pv.rotation.z = sx * .32; root.add(pv);
+    const sh = solid([new THREE.CylinderGeometry(.022, .022, 1.55, 6)], 0x6b5435, .85, 0); sh.position.y = -.72; pv.add(sh);
+    const bl = solid([new THREE.BoxGeometry(.02, .5, .17)], 0x5c472c, .85, 0); bl.position.y = -1.42; pv.add(bl);
+    paddles.push(pv);
+  }
+  root.userData = { guns: [], kind: 'assault_boat', slots: seats, update(t) { const a = Math.sin(t * 2.3); for (const pv of paddles) pv.rotation.x = a * .55 - .1; } };
+  root.scale.setScalar(scale); return root;
+}
 export function makeSampan({ scale = 1, plain = false } = {}) {   /* plain: thuyền gỗ chèo tay ở châu Âu, không mui tre, người chèo là lính (không nón lá) */
   const root = new THREE.Group(), paint = [], wood = 0x5b4128;
   paint.push(hull([{ z: -3.2, hw: .06, top: .75, bot: .2, pw: 2.2 }, { z: -2.4, hw: .35, top: .5, bot: -.1 }, { z: -.8, hw: .65, top: .42, bot: -.3 }, { z: 1.0, hw: .68, top: .4, bot: -.32 }, { z: 2.4, hw: .45, top: .46, bot: -.2 }, { z: 3.2, hw: .08, top: .8, bot: .2, pw: 2.2 }], 22));

@@ -17,7 +17,9 @@ const TOD = {
   night:   { hdri: 'moonlit_golf', sunAz2: 70, sunH: .9, bg: .8, envI: .9, sunEl: -12, sunAz: 200, sun: 0x7f96d8, sunI: 1.5, hemi: [0x3a4a78, 0x1c1c22, 1.1], fog: 0x121a30, fogN: 25, fogF: 170, exp: 1.15, turb: 2, ray: .2 },
 };
 
-export function buildEnv(scene, renderer, { tod = 'day', weather = '', terrain = 'plain', river = false, riverZ = 9, seed = 7, flatR = 16, craters = 0, jungle = false, world = null, fixMats = null, hdri = null, groundTex: GTX = null, trench = null, sea = false, pits = [], indoor = false } = {}) {
+export function buildEnv(scene, renderer, { tod = 'day', weather = '', terrain = 'plain', river = false, riverZ = 9, seed = 7, flatR = 16, craters = 0, jungle = false, world = null, fixMats = null, hdri = null, groundTex: GTX = null, trench = null, sea = false, pits = [], indoor = false, riverDeep = false } = {}) {
+  /* sông sâu (qua bằng thuyền / cầu): rộng ~20 m, lòng sâu, nước sẫm chảy; sông cạn (lội qua): hẹp, nước nông sáng màu, lộ bãi cát */
+  const RH = river ? (riverDeep ? 10 : 5) : 0, WY = riverDeep ? -.3 : -.25;
   const P = TOD[tod] || TOD.day, R = rng(seed), upd = [];
   renderer.toneMappingExposure = P.exp;
   // ---- bầu trời + mặt trời
@@ -58,7 +60,7 @@ export function buildEnv(scene, renderer, { tod = 'day', weather = '', terrain =
     const mount = terrain === 'mountain' ? Math.pow(Math.max(0, fbm(x * .012 + 3, z * .012 + 9, 6) - .3), 1.4) * 150 : 0;
     let h = k * (big * (jungle ? 46 : 26) + mount * (jungle ? 1.35 : 1)) + (1 - k) * (fbm(x * .35, z * .35, 3) - .5) * .08;
     if (jungle || terrain === 'mountain') { const m2 = THREE.MathUtils.smoothstep(d, 80, 340); if (m2 > 0) { const rn = fbm(x * .0055 + 20 + seed, z * .0055 + 40, 5); h += m2 * (Math.pow(1 - Math.abs(2 * rn - 1), 2.0) * 190 + (fbm(x * .035, z * .035, 4) - .5) * 14); } }
-    if (river) { const c = Math.sin(x * .05) * 6 + riverZ, w = Math.abs(z - c); const f = THREE.MathUtils.smoothstep(w, 2.6, 7); h = h * f + (-.8 * (1 - f)) * 1; }
+    if (river) { const c = Math.sin(x * .05) * 6 + riverZ, w = Math.abs(z - c); const f = riverDeep ? THREE.MathUtils.smoothstep(w, RH - 3.5, RH + 2.5) : THREE.MathUtils.smoothstep(w, 2.6, 7); h = h * f + ((riverDeep ? -3.4 : -.55) * (1 - f)) * 1; }
     for (const cr of CR) { const d = Math.hypot(x - cr[0], z - cr[1]) / cr[2]; if (d < 1.6) h += d < 1 ? -cr[3] * (1 - d * d) * (1 - d * d * .3) : cr[3] * .28 * Math.exp(-(d - 1) * 6) * (1.6 - d); }
     if (sea) return -40 + (fbm(x * .02, z * .02, 3) - .5) * 6;
     base0 = h; return h + trenchH(x, z) + pitH(x, z); };
@@ -130,8 +132,8 @@ export function buildEnv(scene, renderer, { tod = 'day', weather = '', terrain =
 
   // ---- nước
   let water = null;
-  if (river) { water = new THREE.Mesh(new THREE.PlaneGeometry(SZ, SZ, 120, 120), new THREE.MeshStandardMaterial({ color: 0x173631, roughness: .42, metalness: 0, envMapIntensity: /rain|storm|fog|overcast|snow/.test(weather) ? .06 : .12 })   /* nước đục, phản chiếu trời ít: trời mây sáng không làm mặt sông trắng bệch */); water.rotation.x = -Math.PI / 2; water.position.y = -.25; scene.add(water);
-    const wp = water.geometry.attributes.position, base = Float32Array.from(wp.array); upd.push((dt_, T) => { for (let i = 0; i < wp.count; i++) wp.setZ(i, Math.sin(base[i * 3] * .6 + T * 1.6) * .03 + Math.cos(base[i * 3 + 1] * .8 + T * 1.2) * .03); wp.needsUpdate = true; water.geometry.computeVertexNormals(); }); }
+  if (river) { water = new THREE.Mesh(new THREE.PlaneGeometry(SZ, SZ, 120, 120), new THREE.MeshStandardMaterial({ color: riverDeep ? 0x0b1d1a : 0x3a564c, roughness: riverDeep ? .5 : .5, metalness: 0, envMapIntensity: riverDeep ? .05 : /rain|storm|fog|overcast|snow/.test(weather) ? .06 : .12 })   /* nước đục, phản chiếu trời ít: trời mây sáng không làm mặt sông trắng bệch */); water.rotation.x = -Math.PI / 2; water.position.y = WY; scene.add(water);
+    const wp = water.geometry.attributes.position, base = Float32Array.from(wp.array); upd.push((dt_, T) => { for (let i = 0; i < wp.count; i++) wp.setZ(i, riverDeep ? Math.sin(base[i * 3] * .45 - T * 2.4) * .07 + Math.sin(base[i * 3] * 1.3 + base[i * 3 + 1] * .7 - T * 3.1) * .035 : Math.sin(base[i * 3] * .6 + T * 1.6) * .03 + Math.cos(base[i * 3 + 1] * .8 + T * 1.2) * .03);   /* sông sâu: sóng chạy theo dòng chảy */ wp.needsUpdate = true; water.geometry.computeVertexNormals(); }); }
 
   // ---- cỏ (đung đưa theo gió), cây, đá
   // cỏ thật: lá thon cong, mỗi bụi 5-9 lá, cao thấp khác nhau, màu từ gốc tối tới ngọn vàng khô, rải theo cụm đất và rừng
@@ -148,7 +150,7 @@ export function buildEnv(scene, renderer, { tod = 'day', weather = '', terrain =
   const grove = (x, z) => { const g = fbm(x * .028 + seed * 3.1, z * .028 + 7), core = Math.abs(x) < 17 && z > -32 && z < 9; let pr = Math.min(1, Math.max(.05, (g - .40) * 4.2)); const dd = Math.hypot(x, z); if (core) pr = Math.abs(x) < 12 && z > -16 && z < 16 ? 0 : Math.min(pr, .035);   /* không cây nào mọc giữa máy quay và người diễn */ else if (terrain !== 'plain') { pr = dd < 30 ? Math.min(pr, .08) : dd < 48 ? Math.max(pr * .6, .32) : Math.max(pr, jungle ? .88 : .6); } else if (dd < flatR + 6) pr *= .35; return pr; };
   const pick = () => { for (let t = 0; t < 40; t++) { const x = (R() * 2 - 1) * 124, z = (R() * 2 - 1) * 124; if (Math.hypot(x, z) < 8) continue; if (R() < grove(x, z)) return [x, z]; } return null; };
   if (world && fixMats) { const names = jungle ? [['W_palm', 3], ['W_tree_broad_0', 1], ['W_tree_broad_1', 1], ['W_bamboo', 2], ['W_tree_pine_0', 1]] : terrain === 'mountain' ? [['W_tree_pine_0', 3], ['W_tree_pine_1', 3], ['W_tree_pine_2', 3], ['W_tree_broad_0', 1]] : [['W_tree_broad_0', 2], ['W_tree_broad_1', 2], ['W_tree_broad_2', 2], ['W_tree_pine_0', 1], ['W_tree_pine_1', 1]]; const tot = names.reduce((a2, b2) => a2 + b2[1], 0);
-    for (const [nm, w] of names) { const src = world.scene.getObjectByName(nm); if (!src) continue; const per = Math.max(3, Math.round(NT * w / tot)), spots = []; for (let i = 0; i < per * 14 && spots.length < per; i++) { const pk = pick(); if (!pk) continue; const x = pk[0], z = pk[1], y = hgt(x, z); if (y < (river ? .15 : -60) || y > (jungle ? 170 : 95) || (!jungle && y > 55 && R() < (y - 55) / 40) || (river && Math.abs(z - (Math.sin(x * .05) * 6 + riverZ)) < 8)) continue; const bush = R() < .22; spots.push([x, y, z, bush ? .28 + R() * .3 : .55 + R() * 1.0, R() * 6.28, .85 + R() * .3, .9 + R() * .2, (R() - .5) * .1, (R() - .5) * .1, R(), R()]); }
+    for (const [nm, w] of names) { const src = world.scene.getObjectByName(nm); if (!src) continue; const per = Math.max(3, Math.round(NT * w / tot)), spots = []; for (let i = 0; i < per * 14 && spots.length < per; i++) { const pk = pick(); if (!pk) continue; const x = pk[0], z = pk[1], y = hgt(x, z); if (y < (river ? .15 : -60) || y > (jungle ? 170 : 95) || (!jungle && y > 55 && R() < (y - 55) / 40) || (river && Math.abs(z - (Math.sin(x * .05) * 6 + riverZ)) < RH + 3)) continue; const bush = R() < .22; spots.push([x, y, z, bush ? .28 + R() * .3 : .55 + R() * 1.0, R() * 6.28, .85 + R() * .3, .9 + R() * .2, (R() - .5) * .1, (R() - .5) * .1, R(), R()]); }
       src.updateMatrixWorld(true); const clone = src.clone(true); fixMats(clone); clone.updateMatrixWorld(true);
       clone.traverse(ch => { if (!ch.isMesh) return; const im = new THREE.InstancedMesh(ch.geometry, ch.material, spots.length), local = ch.matrixWorld.clone(), mn = (Array.isArray(ch.material) ? ch.material[0] : ch.material).name || '', leaf = /foliage|leaf|leaves|needle|palm|bamboo/i.test(mn);
         // mỗi cây một khác: cao/thấp, tán rộng/hẹp, hơi nghiêng; lá đậm nhạt và ngả vàng khác nhau, thân sẫm màu (không trắng bệch)
@@ -158,7 +160,7 @@ export function buildEnv(scene, renderer, { tod = 'day', weather = '', terrain =
   if (world && fixMats && !sea && !indoor) { const under = [['W_fern', jungle ? 900 : 620, .55, 1.15], ['W_bush', jungle ? 420 : 300, .5, 1.05]];
     for (const [nm, N, s0, s1] of under) { const src = world.scene.getObjectByName(nm); if (!src) continue; const spots = [];
       for (let i = 0; i < N * 10 && spots.length < N; i++) { let x, z; if (R() < .6) { const pk = pick(); if (!pk) continue; x = pk[0] + (R() - .5) * 9; z = pk[1] + (R() - .5) * 9; } else { const a = R() * 6.283, d = 14 + Math.pow(R(), 1.6) * 70; x = Math.cos(a) * d; z = Math.sin(a) * d; }
-        if (Math.abs(x) < 13 && z > -18 && z < 17) continue; const y = hgt(x, z); if (y < (river ? .15 : -.3) || y > 95) continue; if (river && Math.abs(z - (Math.sin(x * .05) * 6 + riverZ)) < 7.5) continue;
+        if (Math.abs(x) < 13 && z > -18 && z < 17) continue; const y = hgt(x, z); if (y < (river ? .15 : -.3) || y > 95) continue; if (river && Math.abs(z - (Math.sin(x * .05) * 6 + riverZ)) < RH + 2.5) continue;
         if (TR && Math.abs(z - zcAt(x)) < 4 && x > TR.x0 - 4 && x < TR.x1 + 4) continue; for (const [cx, cz, r] of CR) if (Math.hypot(x - cx, z - cz) < r + .8) { x = null; break; } if (x == null) continue;
         spots.push([x, y, z, s0 + R() * (s1 - s0), R() * 6.28, R(), R()]); }
       src.updateMatrixWorld(true); const clone = src.clone(true); fixMats(clone); clone.updateMatrixWorld(true);
@@ -170,7 +172,7 @@ export function buildEnv(scene, renderer, { tod = 'day', weather = '', terrain =
   const mats = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .92, side: THREE.DoubleSide });
   for (const [kind, w] of kinds) { const V = 3, per = Math.round(NT * w / kinds.reduce((a2, b2) => a2 + b2[1], 0) / V); for (let vv = 0; vv < V; vv++) { const geo = kind === 'palm' ? NAT.palm(seed * 7 + vv) : kind === 'pine' ? NAT.pine(seed * 5 + vv) : NAT.broadleaf(seed * 3 + vv, jungle ? [.27, .36, .11] : [.22 + vv * .02, .30, .14]);
       const im = new THREE.InstancedMesh(geo, mats, per); let n = 0;
-      for (let i = 0; i < per * 12 && n < per; i++) { const pk = pick(); if (!pk) continue; const x = pk[0], z = pk[1], y = hgt(x, z); if (y < (river ? .15 : -60) || y > (jungle ? 170 : 95) || (!jungle && y > 55 && R() < (y - 55) / 40) || (river && Math.abs(z - (Math.sin(x * .05) * 6 + riverZ)) < 8)) continue; const sc = R() < .2 ? .25 + R() * .3 : .75 + R() * .9;
+      for (let i = 0; i < per * 12 && n < per; i++) { const pk = pick(); if (!pk) continue; const x = pk[0], z = pk[1], y = hgt(x, z); if (y < (river ? .15 : -60) || y > (jungle ? 170 : 95) || (!jungle && y > 55 && R() < (y - 55) / 40) || (river && Math.abs(z - (Math.sin(x * .05) * 6 + riverZ)) < RH + 3)) continue; const sc = R() < .2 ? .25 + R() * .3 : .75 + R() * .9;
         e.set((R() - .5) * .08, R() * 6.28, (R() - .5) * .08); q.setFromEuler(e); p.set(x, y - .05, z); s.set(sc, sc * (.9 + R() * .3), sc); im.setMatrixAt(n, m4.compose(p, q, s)); im.setColorAt(n++, new THREE.Color().setHSL(0, 0, .85 + R() * .3)); }
       im.count = n; im.castShadow = true; im.receiveShadow = true; scene.add(im); } } }
   { const NR = 150, CAP = Math.ceil(NR / 4); for (let vv = 0; vv < 4; vv++) { const im = new THREE.InstancedMesh(NAT.rock(seed + vv * 17), new THREE.MeshStandardMaterial({ vertexColors: true, color: 0x8d867d, roughness: 1 }), CAP); let n = 0;
@@ -195,5 +197,5 @@ export function buildEnv(scene, renderer, { tod = 'day', weather = '', terrain =
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); const sn = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xf4f6fa, size: .07, transparent: true, opacity: .9, fog: true })); sn.frustumCulled = false; scene.add(sn);
     scene.fog.color.set(0xc8cdd2); scene.fog.far *= .6; sun.intensity *= .5;
     upd.push((d, T, cam) => { const a = g.attributes.position.array; for (let i = 0; i < N; i++) { const b = i * 3; a[b + 1] -= (1.1 + (i % 7) * .08) * d; a[b] += Math.sin(T * .8 + ph[i]) * .35 * d; if (a[b + 1] < 0) { a[b] = (R() - .5) * box[0]; a[b + 1] = box[1]; a[b + 2] = (R() - .5) * box[2]; } } g.attributes.position.needsUpdate = true; if (cam) sn.position.set(cam.position.x, 0, cam.position.z); }); }
-  return { sun, hemi, groundY, hgt, pits, ocean, sea, craters: CR, riverZ: river ? riverZ : null, riverAt: river ? (x => Math.sin(x * .05) * 6 + riverZ) : null, trench: TR ? { ...TR, zcAt } : null, update: (d, T, cam) => upd.forEach(f => f(d, T, cam)), flatR };
+  return { sun, hemi, groundY, hgt, pits, ocean, sea, craters: CR, riverZ: river ? riverZ : null, riverHalf: RH, waterY: WY, riverDeep: !!(river && riverDeep), riverAt: river ? (x => Math.sin(x * .05) * 6 + riverZ) : null, trench: TR ? { ...TR, zcAt } : null, update: (d, T, cam) => upd.forEach(f => f(d, T, cam)), flatR };
 }
