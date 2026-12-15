@@ -188,7 +188,7 @@ test('cài đặt trong app: báo chưa có Unreal, mở Launcher hoặc trang t
   await setup.handlers.lifeUnrealOpenEpic();
   assert.deepEqual(opened, [EPIC_DOWNLOAD, EPIC_UE]);
   await assert.rejects(setup.handlers.lifeUnrealPrepare(), /Unreal Engine 5/);
-  const rd = f => fs.readFileSync(path.join(__dirname, '..', 'src', f), 'utf8');
+  const rd = f => fs.readFileSync(path.join(__dirname, '..', 'src', f), 'utf8').replace(/\r\n/g, '\n');   // Windows CI lấy mã với xuống dòng CRLF
   for (const id of ['lifeUnrealBox', 'lifeUnrealLogBox', 'lifeUnrealLog', 'lifeUnrealEpic', 'lifeUnrealRecheck', 'lifeUnrealChoose', 'lifeUnrealPrepare', 'lifeUnrealStop']) assert.match(rd('index.html'), new RegExp(`id="${id}"`));
   for (const name of ['lifeUnrealCheck', 'lifeUnrealOpenEpic', 'lifeUnrealChoose', 'lifeUnrealPrepare', 'lifeUnrealStop']) assert.match(rd('preload.cjs'), new RegExp(`'${name}'`));
   assert.match(rd('main.cjs'), /\.\.\.unrealSetup\.handlers/);
@@ -242,7 +242,7 @@ test('chuẩn bị Unreal: đọc log ra số shader còn lại, khung mẫu đ�
   ueProgress('LogMovieRenderPipeline: Display: [MuseWarm] Frame 3/8 rendered', p);
   assert.equal(p.frame, 3); assert.equal(p.frames, 8);
   assert.match(p.last, /^LogMovieRenderPipeline: Display/);
-  const fs2 = require('node:fs'), rd = f => fs2.readFileSync(path.join(__dirname, '..', 'src', f), 'utf8');
+  const fs2 = require('node:fs'), rd = f => fs2.readFileSync(path.join(__dirname, '..', 'src', f), 'utf8').replace(/\r\n/g, '\n');
   assert.match(rd('index.html'), /id="lifeUnrealProgress"/); assert.match(rd('index.html'), /id="lifeUnrealLast"/);
   assert.doesNotMatch(rd('index.html').match(/<div id="lifeUnrealBox"[\s\S]*?<\/div>/)[0], /style="/, 'CSP không cho style nội dòng');
 });
@@ -273,7 +273,7 @@ test('lỗi Unreal: nút sao chép lỗi kèm toàn bộ log và mở thư mục
   assert.equal(r.file, ''); assert.match(copied, /^Muse - log Unreal/);
   await setup.handlers.lifeUnrealOpenLog();
   assert.match(opened, /MuseUnreal.Saved$/);
-  const rd = f => fs.readFileSync(path.join(__dirname, '..', 'src', f), 'utf8');
+  const rd = f => fs.readFileSync(path.join(__dirname, '..', 'src', f), 'utf8').replace(/\r\n/g, '\n');   // Windows CI lấy mã với xuống dòng CRLF
   for (const name of ['lifeUnrealCopyLog', 'lifeUnrealOpenLog']) assert.match(rd('preload.cjs'), new RegExp(`'${name}'`));
   for (const id of ['lifeUnrealCopyLog', 'lifeUnrealOpenLog']) assert.match(rd('index.html'), new RegExp(`id="${id}"`));
   assert.match(rd('life-unreal-setup.cjs'), /Log đầy đủ: \(\.\+\?\)/);
@@ -312,7 +312,7 @@ test('ô video đang dựng bằng Unreal: tệp log từng bước, nút Sao ch
     await setup.handlers.lifeUnrealOpenLog({file});
     assert.deepEqual(shown, [file]);
   } finally { fs.rmSync(proj, {recursive: true, force: true}); }
-  const rd = f => fs.readFileSync(path.join(__dirname, '..', 'src', f), 'utf8');
+  const rd = f => fs.readFileSync(path.join(__dirname, '..', 'src', f), 'utf8').replace(/\r\n/g, '\n');   // Windows CI lấy mã với xuống dòng CRLF
   assert.match(rd('life-service.cjs'), /info\.log\) \{ state\.ueLog = info\.log/);
   assert.match(rd('life-ui.js'), /const ueLog = mine && build\.ueLog;/);
   assert.match(rd('life-ui.js'), /call\('lifeUnrealCopyLog', \{ file: ueLog/);
@@ -343,7 +343,7 @@ test('người phải có khung xương: Blender báo nhân vật không xương
     await assert.rejects(frames({timeline, fps: 3, dir, onFrame: async () => {}}), /không có khung xương, Muse dừng trước khi đưa sang Unreal\. cảnh 0: nhân vật bero/);
     assert.deepEqual(ran, ['blender']);
   } finally { fs.rmSync(dir, {recursive: true, force: true}); }
-  const rd = f => fs.readFileSync(path.join(__dirname, '..', 'src', f), 'utf8');
+  const rd = f => fs.readFileSync(path.join(__dirname, '..', 'src', f), 'utf8').replace(/\r\n/g, '\n');   // Windows CI lấy mã với xuống dòng CRLF
   // Python: xuất Unreal mà có người không xương thì báo lỗi; người MakeHuman cho mọi vai khi xuất Unreal (không chỉ lính)
   assert.match(rd('life-unreal.py'), /bare = \[getattr\(o, 'id', '\?'\) for o in actors if o not in hum\]\n    if bare:\n        raise RuntimeError\('UE_NO_SKELETON/);
   assert.match(rd('life-blender.py'), /if HUM_OK and sc\['actors'\] and \(T\.get\('unrealExport'\) or \(ENV_OK and FIN\)\):/);
@@ -358,7 +358,7 @@ test('người phải có khung xương: Blender báo nhân vật không xương
 });
 
 test('Unreal: lính nền có khung xương và cử động, xe/chim chuyển động, lửa khói nổ; mỗi góc máy một máy quay; hậu kỳ không nhoè, không viền tối', () => {
-  const rd = f => fs.readFileSync(path.join(__dirname, '..', 'src', f), 'utf8');
+  const rd = f => fs.readFileSync(path.join(__dirname, '..', 'src', f), 'utf8').replace(/\r\n/g, '\n');   // Windows CI lấy mã với xuống dòng CRLF
   const py = rd('life-unreal.py'), ue = rd('life-unreal-ue.py'), bat = rd('life-battle.py');
   // Blender: lính nền ghi động tác từng khung, dựng người mẫu có khung xương, vật chuyển động và hiệu ứng tách khỏi cảnh tĩnh
   assert.match(bat, /s\.ckey = \(side, era, vi, group\)/);
@@ -384,7 +384,7 @@ test('Unreal: lính nền có khung xương và cử động, xe/chim chuyển �
 });
 
 test('mũ không che mặt: bỏ thanh che mũi, không dùng mũ Corinth kín mặt hay mũ trụ', () => {
-  const rd = f => fs.readFileSync(path.join(__dirname, '..', 'src', f), 'utf8');
+  const rd = f => fs.readFileSync(path.join(__dirname, '..', 'src', f), 'utf8').replace(/\r\n/g, '\n');   // Windows CI lấy mã với xuống dòng CRLF
   const hum = rd('life-human.py'), gear = rd('life-gear.py');
   // mũ hiệp sĩ có sẵn: thanh che mũi dồn lên vành mũ
   assert.match(hum, /def _open_face\(o, eyes\):/);
