@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Live3D Studio</title>
+<style>
+  :root { --bg: #16181b; --panel: #1f2227; --panel2: #272b31; --line: #343941; --text: #e8e6e1; --mute: #9aa0a8; --acc: #e0a54a; --acc2: #4a8fe0; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 14px/1.35 "Segoe UI", system-ui, sans-serif; overflow: hidden; }
+  #app { display: grid; grid-template: "top top top top" 52px "tools left view right" 1fr "tools left time right" 150px / 76px 250px 1fr 270px; height: 100%; }
+  header { grid-area: top; display: flex; align-items: center; gap: 6px; padding: 0 10px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  header .logo { font-weight: 700; font-size: 17px; margin-right: 10px; color: var(--acc); }
+  header .grow { flex: 1; }
+  header .pname { color: var(--mute); margin-right: 8px; }
+  button { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 7px 11px; font: inherit; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+  button:hover { border-color: var(--acc); }
+  button.on { background: var(--acc); color: #1a1a1a; border-color: var(--acc); }
+  button.big { background: var(--acc); color: #1a1a1a; font-weight: 600; }
+  button .i { font-size: 17px; }
+  #tools { grid-area: tools; background: var(--panel); border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; padding: 8px 6px; }
+  #tools button { flex-direction: column; gap: 2px; padding: 8px 2px; font-size: 12px; }
+  #tools button .i { font-size: 22px; }
+  #left, #right { background: var(--panel); overflow-y: auto; }
+  #left { grid-area: left; border-right: 1px solid var(--line); }
+  #right { grid-area: right; border-left: 1px solid var(--line); padding: 10px; }
+  .tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 8px; border-bottom: 1px solid var(--line); }
+  .tabs button { justify-content: center; padding: 6px 2px; font-size: 13px; }
+  .pane { padding: 10px; display: none; }
+  .pane.show { display: block; }
+  h4 { margin: 12px 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--mute); }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .grid2 button { flex-direction: column; padding: 10px 4px; font-size: 13px; }
+  .grid2 button .i { font-size: 24px; }
+  #view { grid-area: view; position: relative; overflow: hidden; background: #0d0e10; }
+  #view canvas { display: block; }
+  #hint { position: absolute; left: 10px; bottom: 10px; background: rgba(0,0,0,.55); padding: 6px 10px; border-radius: 6px; color: #ddd; pointer-events: none; max-width: 70%; }
+  #time { grid-area: time; background: var(--panel); border-top: 1px solid var(--line); padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; }
+  #time .row { display: flex; align-items: center; gap: 8px; }
+  #ruler { position: relative; flex: 1; height: 86px; background: var(--panel2); border-radius: 6px; overflow: hidden; }
+  #ruler .lane { position: absolute; left: 0; right: 0; height: 22px; border-bottom: 1px solid var(--line); }
+  #ruler .lane span { position: absolute; left: 6px; top: 3px; font-size: 11px; color: var(--mute); }
+  #ruler .key { position: absolute; top: 4px; width: 12px; height: 12px; margin-left: -6px; transform: rotate(45deg); background: var(--acc); border: 1px solid #000; cursor: pointer; }
+  #ruler .key.sel { background: #fff; }
+  #ruler .head { position: absolute; top: 0; bottom: 0; width: 2px; background: #ff5a4a; }
+  label.f { display: block; margin: 7px 0 2px; color: var(--mute); font-size: 12px; }
+  input, select { width: 100%; background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 6px 7px; font: inherit; }
+  input[type=range] { padding: 0; }
+  input[type=color] { height: 34px; padding: 2px; }
+  .adv { display: none; }
+  body.advanced .adv { display: block; }
+  .xyz { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+  #tip { position: fixed; z-index: 30; background: #fff8e6; color: #222; padding: 6px 9px; border-radius: 6px; max-width: 260px; font-size: 13px; display: none; pointer-events: none; box-shadow: 0 2px 8px rgba(0,0,0,.4); }
+  #guide { position: fixed; inset: 0; background: rgba(0,0,0,.6); z-index: 40; display: none; align-items: center; justify-content: center; }
+  #guide .card { background: var(--panel); border: 1px solid var(--acc); border-radius: 12px; padding: 22px 26px; width: 460px; }
+  #guide h2 { margin: 0 0 8px; color: var(--acc); }
+  #guide p { color: #d8d6d0; }
+  .list { display: flex; flex-direction: column; gap: 4px; }
+  .list button { justify-content: flex-start; }
+  .empty { color: var(--mute); padding: 8px 0; }
+  .note { color: var(--mute); font-size: 12px; margin-top: 8px; }
+</style>
+<script type="importmap">{ "imports": { "three": "./vendor/three.module.js", "three/addons/": "./vendor/addons/" } }</script>
+</head>
+<body>
+<div id="app">
+  <header>
+    <span class="logo">Live3D Studio</span>
+    <button id="bNew" data-tip="Bắt đầu một dự án trống"><span class="i">📄</span>Mới</button>
+    <button id="bOpen" data-tip="Mở một dự án Live3D đã lưu (.l3d)"><span class="i">📂</span>Mở</button>
+    <button id="bSave" data-tip="Lưu dự án, kèm toàn bộ lịch sử sửa"><span class="i">💾</span>Lưu</button>
+    <button id="bMuse" data-tip="Mở một bài Muse thành dự án sửa được: cảnh, nhân vật, động tác, máy quay"><span class="i">🎬</span>Mở bài Muse</button>
+    <button id="bUndo" data-tip="Hoàn tác bước vừa làm (Ctrl+Z)"><span class="i">↶</span>Hoàn tác</button>
+    <button id="bRedo" data-tip="Làm lại bước vừa hoàn tác (Ctrl+Y)"><span class="i">↷</span>Làm lại</button>
+    <span class="grow"></span>
+    <span class="pname" id="pname">Dự án mới</span>
+    <button id="bMode" data-tip="Chế độ nâng cao hiện thêm số đo chính xác và công cụ sửa chi tiết">Chế độ: Cơ bản</button>
+    <button id="bHelp" data-tip="Xem lại hướng dẫn nhanh"><span class="i">❓</span></button>
+  </header>
+  <aside id="tools">
+    <button data-tool="select" class="on" data-tip="Bấm vào vật hoặc người để chọn. Kéo chuột trên nền để xoay góc nhìn, lăn chuột để phóng to."><span class="i">👆</span>Chọn</button>
+    <button data-tool="move" data-tip="Kéo vật đã chọn trên mặt đất. Giữ Shift để nâng lên, hạ xuống."><span class="i">✥</span>Di chuyển</button>
+    <button data-tool="rotate" data-tip="Kéo sang trái, phải để xoay vật đã chọn."><span class="i">⟳</span>Xoay</button>
+    <button data-tool="scale" data-tip="Kéo lên, xuống để phóng to, thu nhỏ vật đã chọn."><span class="i">⤢</span>To nhỏ</button>
+    <button id="bDup" data-tip="Nhân đôi vật đang chọn"><span class="i">⧉</span>Nhân đôi</button>
+    <button id="bDel" data-tip="Xóa vật đang chọn"><span class="i">🗑</span>Xóa</button>
+    <button id="bFocus" data-tip="Đưa góc nhìn tới vật đang chọn"><span class="i">🎯</span>Nhìn tới</button>
+  </aside>
+  <nav id="left">
+    <div class="tabs">
+      <button data-tab="add" class="on">➕ Thêm</button>
+      <button data-tab="chars">🧍 Nhân vật</button>
+      <button data-tab="anim">🏃 Động tác</button>
+      <button data-tab="camera">🎥 Máy quay</button>
+      <button data-tab="scene">🌄 Cảnh</button>
+      <button data-tab="proj">🗂 Dự án</button>
+    </div>
+    <div class="pane show" id="p-add">
+      <h4>Người</h4>
+      <div class="grid2" id="charPresets"></div>
+      <h4>Công trình (tự dựng)</h4>
+      <div class="grid2">
+        <button data-add="house" data-tip="Nhà dân theo nước và thời kỳ, có thể bị phá"><span class="i">🏠</span>Nhà</button>
+        <button data-add="village" data-tip="Cả dãy nhà hai bên đường"><span class="i">🏘</span>Làng</button>
+        <button data-add="bridge" data-tip="Cầu sắt, vòm đá, gỗ hoặc cầu phao"><span class="i">🌉</span>Cầu</button>
+        <button data-add="bunker" data-tip="Lô cốt, công sự, hầm"><span class="i">🛖</span>Lô cốt</button>
+        <button data-add="fortress" data-tip="Pháo đài, thành cổ có cổng vòm"><span class="i">🏰</span>Pháo đài</button>
+      </div>
+      <h4>Hình khối</h4>
+      <div class="grid2">
+        <button data-add="box"><span class="i">⬛</span>Hộp</button>
+        <button data-add="sphere"><span class="i">⚪</span>Cầu tròn</button>
+        <button data-add="cylinder"><span class="i">🛢</span>Trụ</button>
+        <button data-add="cone"><span class="i">🔺</span>Nón</button>
+        <button data-add="plane"><span class="i">▭</span>Tấm phẳng</button>
+        <button data-add="torus"><span class="i">⭕</span>Vòng</button>
+        <button data-add="wedge" data-tip="Khối nêm, làm mái, dốc"><span class="i">◢</span>Nêm</button>
+        <button data-add="capsule"><span class="i">💊</span>Viên</button>
+      </div>
+      <h4>Từ máy khác</h4>
+      <button id="bImport" data-tip="Nhập mô hình .glb (xuất từ Blender hoặc app khác)"><span class="i">📥</span>Nhập tệp .glb</button>
+      <input type="file" id="fImport" accept=".glb,.gltf" style="display:none">
+    </div>
+    <div class="pane" id="p-chars"><div class="list" id="charList"></div><p class="note">Nhân vật bạn tạo được lưu vào thư viện, dùng lại cho các tập sau.</p></div>
+    <div class="pane" id="p-anim"><div id="animPane"></div></div>
+    <div class="pane" id="p-camera"><div id="camPane"></div></div>
+    <div class="pane" id="p-scene"><div id="scenePane"></div></div>
+    <div class="pane" id="p-proj"><div id="projPane"></div></div>
+  </nav>
+  <main id="view"><div id="hint">Bấm vào vật hoặc người để chọn. Kéo nền để xoay góc nhìn.</div></main>
+  <aside id="right"><div id="props"><div class="empty">Chưa chọn gì. Bấm vào một vật trong khung hình, hoặc thêm vật từ cột bên trái.</div></div></aside>
+  <footer id="time">
+    <div class="row">
+      <button id="bPlay" data-tip="Xem thử chuyển động"><span class="i">▶</span>Xem thử</button>
+      <button id="bKey" data-tip="Ghi tư thế và vị trí hiện tại của người đang chọn vào thời điểm này"><span class="i">◆</span>Đặt khung khóa</button>
+      <span id="tlabel">0,0 / 10,0 giây</span>
+      <span style="flex:1"></span>
+      <label style="color:var(--mute)">Độ dài cảnh (giây)</label><input id="dur" type="number" min="1" max="120" step="1" value="10" style="width:70px">
+    </div>
+    <div class="row"><div id="ruler"></div></div>
+  </footer>
+</div>
+<div id="tip"></div>
+<div id="guide"><div class="card"><h2 id="gT"></h2><p id="gP"></p><div style="display:flex;gap:8px;justify-content:flex-end"><button id="gSkip">Bỏ qua</button><button id="gNext" class="big">Tiếp</button></div></div></div>
+<script type="module" src="./studio.js"></script>
+</body>
+</html>

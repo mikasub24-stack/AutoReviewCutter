@@ -50,10 +50,21 @@ app.whenReady().then(async () => {
       out('MUSE_DONE'); setTimeout(() => app.exit(0), 200);
     } catch (e) { console.error('Live3D lỗi:', e && e.message); app.exit(2); }
   } else {
-    const win = new BrowserWindow({ width: 1280, height: 760, backgroundColor: '#111', title: 'Live3D', webPreferences: { preload: path.join(__dirname, 'preload.cjs'), backgroundThrottling: false } });
+    /* cửa sổ làm tay: Live3D Studio (dựng cảnh, nhân vật, động tác, máy quay, lưu dự án .l3d có lịch sử sửa) */
+    const shot = process.env.LIVE3D_STUDIO_SHOT; if (shot) { const os = require('node:os'), ud = path.join(os.tmpdir(), 'live3d-studio-' + process.pid); fs.mkdirSync(ud, { recursive: true }); app.setPath('userData', ud); }
+    const win = new BrowserWindow({ width: 1440, height: 900, show: !shot, backgroundColor: '#111', title: 'Live3D Studio', webPreferences: { preload: path.join(__dirname, 'preload.cjs'), backgroundThrottling: false } });
     win.setMenuBarVisibility(false);
-    const open = async (file) => { if (!file) { const r = await dialog.showOpenDialog(win, { title: 'Chọn kịch bản Muse (.json)', filters: [{ name: 'Kịch bản', extensions: ['json'] }], properties: ['openFile'] }); if (r.canceled) return; file = r.filePaths[0]; } timeline = JSON.parse(fs.readFileSync(file, 'utf8')); const W = 1280, H = 720; await win.loadURL(`http://127.0.0.1:${port}/story.html?play=1&w=${W}&h=${H}`); win.setTitle('Live3D - ' + path.basename(file)); };
-    const f0 = argv.find(a => /\.json$/i.test(a)); await open(f0 || null);
+    const pick = async (title, ext) => { const r = await dialog.showOpenDialog(win, { title, filters: [{ name: title, extensions: ext }], properties: ['openFile'] }); return r.canceled ? null : r.filePaths[0]; };
+    ipcMain.handle('openMuse', async () => { const f = await pick('Chọn kịch bản Muse (.json)', ['json']); return f ? fs.readFileSync(f, 'utf8') : null; });
+    ipcMain.handle('openProject', async () => { const f = await pick('Mở dự án Live3D (.l3d)', ['l3d', 'json']); if (!f) return null; win.setTitle('Live3D Studio - ' + path.basename(f)); return fs.readFileSync(f, 'utf8'); });
+    ipcMain.handle('saveProject', async (e, txt, name) => { const r = await dialog.showSaveDialog(win, { title: 'Lưu dự án Live3D', defaultPath: String(name || 'du-an').replace(/[\\/:*?"<>|]/g, '-') + '.l3d', filters: [{ name: 'Dự án Live3D', extensions: ['l3d'] }] }); if (r.canceled) return null; fs.writeFileSync(r.filePath, txt); win.setTitle('Live3D Studio - ' + path.basename(r.filePath)); return r.filePath; });
+    const f0 = argv.find(a => /\.json$/i.test(a)); if (f0) timeline = JSON.parse(fs.readFileSync(f0, 'utf8'));
+    await win.loadURL(`http://127.0.0.1:${port}/studio.html${shot ? '?noguide' : ''}`);
+    if (shot) { win.webContents.on('console-message', (e, lv, msg) => { if (lv >= 2) console.error('[page]', String(msg).slice(0, 300)); });
+      const ok = await win.webContents.executeJavaScript('new Promise(r => { const t0 = Date.now(), t = setInterval(() => { if (window.STUDIO && window.STUDIO.ready) { clearInterval(t); r(true); } else if (Date.now() - t0 > 240000) { clearInterval(t); r(false); } }, 200); })');
+      if (!ok) { console.error('studio không nạp xong'); app.exit(2); return; }
+      const steps = (process.env.LIVE3D_EVAL || '').split('\n#SHOT\n'); for (let i = 0; i < steps.length; i++) { try { await win.webContents.executeJavaScript(`(async () => { ${steps[i]} })()`); } catch (e) { console.error('eval', i, e.message); } await new Promise(r => setTimeout(r, 2500)); const img = await win.webContents.capturePage(); fs.writeFileSync(`${shot}_${i}.png`, img.toPNG()); out('SHOT ' + i); }
+      app.exit(0); return; }
     app.on('window-all-closed', () => app.quit());
   }
 });
