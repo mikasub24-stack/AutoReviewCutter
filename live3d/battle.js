@@ -89,7 +89,7 @@ export class Battle {
     /* qua sông: thuyền rời bờ phe mình, cả đơn vị quỳ chèo cùng nhịp, cập bờ bên kia thì dừng; thời có súng dùng xuồng công binh, thời cổ dùng thuyền gỗ */
     const RH = env.riverHalf || 5, WY = env.waterY != null ? env.waterY : -.25, river = this.sc.place === 'river';
     for (const [i, x] of [[0, -13], [1, -2], [2, 11]]) { const kd = river ? (this.era === 'ancient' ? 'sampan' : 'assault_boat') : small ? 'sampan' : 'landing_craft', z = river ? at(x) + RH - 2.5 - R() * 1.5 : at(x) + (R() - .5) * 1.5, sp = river ? .8 + R() * .2 : .55 + R() * .25;
-      const v = this.veh(kd, this.n0, x, z, this.face(.12 * (i - 1), -1), { vx: .12 * (i - 1) * sp, vz: -sp, bob: 1, by: kd === 'assault_boat' ? WY - .28 : -.32, calm: this.calm }); if (v) { v.river = true; if (river) v.stopZ = at(x) - RH + 2.2; } } }
+      const v = this.veh(kd, this.n0, x, z, this.face(.12 * (i - 1), -1), { vx: .12 * (i - 1) * sp, vz: -sp, bob: 1, by: kd === 'assault_boat' ? WY - .14 : -.32, calm: this.calm }); if (v) { v.river = true; if (river) v.stopZ = at(x) - RH + 2.2; } } }
   /* xe tăng / máy bay / tàu chỉ xuất hiện khi lời kể nhắc tới: trước câu đó chúng chờ ngoài khung hình, đúng câu đó mới lăn bánh / bay vào / tiến vào */
   stage() { if (!this.scripted || !this.vs.length) return; const first = k => { const o = this.olist.find(o => k.includes(o.kind)); return o ? o.t : null; };   /* o.t đã tính từ đầu cảnh */
     const tT = first(['tank']), aT = first(['air']), nT = first(['naval', 'landing']), sea = this.sc.place === 'sea';
