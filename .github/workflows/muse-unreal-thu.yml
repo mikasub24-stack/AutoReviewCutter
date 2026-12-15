@@ -69,7 +69,7 @@ jobs:
           if (-not (Test-Path live3d-bin/Live3D.exe)) { Get-ChildItem live3d-bin | Select-Object -First 20; Write-Error 'Thiếu live3d-bin/Live3D.exe'; exit 1 }
           $v = node -e "console.log(require('child_process').execFileSync('live3d-bin/Live3D.exe',['--version'],{timeout:60000,windowsHide:true}).toString())"
           Write-Output "Live3D run $id : $v"
-          if ($v -notmatch 'Live3D') { Write-Error 'Live3D.exe không trả lời --version'; exit 1 }
+          if (-not ("$v" -match 'Live3D')) { Write-Error 'Live3D.exe không trả lời --version'; exit 1 }
       - name: Build Windows setup
         shell: pwsh
         run: |
