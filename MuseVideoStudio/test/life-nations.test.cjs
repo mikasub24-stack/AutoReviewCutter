@@ -36,7 +36,7 @@ test('lời nhờ Muse nêu hai nước; dòng thời gian mang sides (tên, c�
   const cfg = Plan.options({ category: 'war', era: 'ww2', warKind: 'human', minutes: 6, warSetup: { era: 'ww2', kind: 'human', vantage: 'a nurse', weather: 'snow', sides: ['gb', 'de'] }, history: [] });
   assert.deepEqual(cfg.warSetup.sides, ['gb', 'de']);
   const ins = Plan.buildOutlineInstruction(cfg);
-  assert.match(ins, /Hai phe: Britain và Germany/);
+  assert.match(ins, /Hai phe gợi ý: Britain và Germany/);
   const script = { title: 'Two Lamps', hook: 'h', era: 'ww2', sides: ['gb', 'de'], cast: [{ id: 'me', role: 'soldier', side: 'a' }], scenes: [{ n: 1, place: 'trench', tod: 'day', narration: 'x '.repeat(60), actors: [{ id: 'me', at: Plan.PLACES.trench.stands[0], beats: [{ s: 0, pose: 'hold_rifle', face: 'neutral' }] }] }] };
   const { script: norm } = Plan.normalizeScript(script);
   const tl = Plan.compile(norm, { durations: [20] });

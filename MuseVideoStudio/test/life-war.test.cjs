@@ -15,6 +15,8 @@ function warConfig(extra = {}) {
   const recipe = Plan.selectRecipe({ category: 'war', kind: 'human', history: [] });
   return Plan.options({ category: 'war', era: 'ww2', warKind: 'human', minutes: 6, storyRecipe: recipe.id, warSetup, history: [], ...extra });
 }
+const HIST = { event: 'The Waal crossing at Nijmegen', date: '20 September 1944', place: 'Nijmegen, the Netherlands', people: ['Major Julian Cook, 3rd Battalion, 504th Parachute Infantry Regiment'], sources: ['A Bridge Too Far, Cornelius Ryan'], sequence: [{ when: 'early afternoon', what: 'The battalion waits behind the embankment for the canvas boats to arrive.' }, { when: 'about three o\'clock', what: 'Under a smoke screen every man carries the boats to the water and rows across the Waal.' }, { when: 'late afternoon', what: 'They land on the far bank and attack north toward the railway bridge.' }, { when: 'evening', what: 'The bridges over the Waal are taken.' }], meaning: 'Ordinary men crossed open water in daylight because the whole plan depended on it.', unsure: ['How many boats made the second trip'] };
+const phaseAt = i => i < 2 ? 0 : Math.min(4, 1 + Math.floor((i - 2) / 3));
 function outlineJson(over = {}) {
   const places = ['warcamp', 'trench', 'warcamp', 'ruins', 'trench', 'battlefield', 'warroom', 'trench'];
   return JSON.stringify({
@@ -25,7 +27,8 @@ function outlineJson(over = {}) {
     signature: 'A trench lamp trimmed by someone unseen every night, its wick pattern the unit’s private signal.',
     theme: 'The corporal trusts a small unglamorous habit over the radio and it saves the unit.', weather: 'thin fog at dawn',
     cast: [{ id: 'me', role: 'soldier', side: 'a', skin: 'olive', facial: 'mustache', note: 'Anh, signals corporal' }, { id: 'sgt', role: 'officer', side: 'a', skin: 'tan', facial: 'beard', note: 'the sergeant' }, { id: 'nurse', role: 'medic', side: 'a', skin: 'fair', note: 'field medic' }],
-    scenes: Array.from({ length: 16 }, (_, i) => ({ n: i + 1, place: places[i % places.length], tod: ['morning', 'day', 'evening', 'night'][i % 4], title: `Moment ${i + 1}`, summary: `The corporal checks the lamp and counts the names again, scene ${i + 1}, and finds one more gap in the line.` })),
+    scenes: Array.from({ length: 16 }, (_, i) => ({ n: i + 1, place: places[i % places.length], tod: ['morning', 'day', 'evening', 'night'][i % 4], title: `Moment ${i + 1}`, summary: `The corporal checks the lamp and counts the names again, scene ${i + 1}, and finds one more gap in the line.`, phase: phaseAt(i) })),
+    history: HIST,
     ...over
   });
 }
@@ -54,7 +57,9 @@ test('chọn công thức: nhóm chiến tranh chỉ lấy công thức chiến 
 test('prompt dàn ý chiến tranh có đủ ràng buộc: điểm nhấn, độc, không đồ họa, thời kỳ và thời tiết từ công cụ', () => {
   const cfg = warConfig();
   const ins = Plan.buildOutlineInstruction(cfg);
-  for (const must of ['signature', 'KHÔNG ĐỒ HỌA', 'ĐỘC, KHÔNG CHUNG CHUNG', cfg.warSetup.vantage, cfg.warSetup.weather]) assert.ok(ins.includes(must), 'prompt có: ' + must);
+  for (const must of ['signature', 'KHÔNG ĐỒ HỌA', 'SỰ THẬT TRƯỚC HẾT', 'DIỄN BIẾN THEO THỨ TỰ THẬT', 'Ý NGHĨA CHO NGƯỜI XEM', '"history"', '"phase":1', cfg.warSetup.vantage, cfg.warSetup.weather]) assert.ok(ins.includes(must), 'prompt có: ' + must);
+  const fic = Plan.buildOutlineInstruction(Plan.options({ category: 'war', era: 'fiction', warKind: 'human', minutes: 6, warSetup: Plan.selectWarSetup({ era: 'fiction', kind: 'human', rand: seeded(5) }), history: [] }));
+  assert.ok(fic.includes('ĐỘC, KHÔNG CHUNG CHUNG') && !fic.includes('"history"'), 'thời kỳ hư cấu giữ lối truyện dựng');
   assert.ok(/Thế chiến|World War|Second World War|1939|1945/i.test(ins), 'nêu thời kỳ');
   for (const role of Plan.WAR_ROLES) assert.ok(ins.includes(role));
   const scenes = Plan.buildScenesInstruction(warConfig(), Plan.parseOutline(outlineJson(), warConfig()), { marker: 'w1w2', range: [1, 4] });
@@ -195,4 +200,45 @@ test('cảnh đánh ghi rõ hành động: ai tiến, có địch không, cả �
   const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'life-plan.js'), 'utf8');
   assert.match(src, /vừa nói lội vừa nói đi thuyền/);
   assert.match(src, /9g\. Trận đánh phải RÕ RÀNG/);
+});
+
+test('chuyện thật: tự chọn không rơi vào thời kỳ hư cấu, góc kể là người / đơn vị có thật', () => {
+  let hist = [];
+  for (let i = 0; i < 30; i++) {
+    const s = Plan.selectWarSetup({ history: hist, rand: seeded(300 + i) });
+    assert.notEqual(s.era, 'fiction');
+    assert.ok(!Plan.WAR_VANTAGE[s.era].includes(s.vantage), 'góc kể không phải nghề hư cấu');
+    hist = [{ era: s.era, vantage: s.vantage }, ...hist];
+  }
+  assert.equal(Plan.selectWarSetup({ era: 'fiction', rand: seeded(1) }).era, 'fiction', 'người dùng chọn hư cấu thì vẫn được');
+});
+
+test('chuyện thật: dàn ý phải có trận có thật, nguồn, ý nghĩa và cảnh theo đúng thứ tự diễn biến', () => {
+  const o = Plan.parseOutline(outlineJson(), warConfig());
+  assert.equal(o.history.event, HIST.event); assert.equal(o.history.sequence.length, 4); assert.deepEqual(o.history.sources, HIST.sources);
+  assert.deepEqual(o.scenes.map(s => s.phase).slice(0, 6), [0, 0, 1, 1, 1, 2]);
+  const err = over => { try { Plan.parseOutline(outlineJson(over), warConfig()); return ''; } catch (e) { return e.message + ' ' + (e.fix || ''); } };
+  assert.match(err({ history: undefined }), /chưa nêu chuyện thật/);
+  assert.match(err({ history: { ...HIST, sources: [] } }), /thiếu nguồn/);
+  assert.match(err({ history: { ...HIST, meaning: '' } }), /ý nghĩa cho người xem/);
+  assert.match(err({ history: { ...HIST, sequence: HIST.sequence.slice(0, 2) } }), /thiếu diễn biến thật/);
+  const back = JSON.parse(outlineJson()); back.scenes[8].phase = 1; back.scenes[3].phase = 3;
+  assert.match(err(back), /không theo thứ tự diễn biến thật/);
+  const done = warConfig({ history: [{ title: 'Boats On The Waal', event: 'The Waal crossing at Nijmegen', era: 'ww2', createdAt: 1 }] });
+  assert.throws(() => Plan.parseOutline(outlineJson(), done), e => /đã làm ở một tập trước/.test(e.fix || e.message));
+  const sides = Plan.parseOutline(outlineJson({ sides: ['us', 'de'] }), warConfig());
+  assert.deepEqual(sides.sides, ['us', 'de'], 'chuyện thật lấy hai phe đúng trận đã chọn');
+});
+
+test('chuyện thật: lượt viết cảnh mang diễn biến đã ghi chép, nguồn, ý nghĩa; lời đọc ngôi thứ ba; qua sông khớp mốc', () => {
+  const o = Plan.parseOutline(outlineJson(), warConfig());
+  const ins = Plan.buildScenesInstruction(warConfig(), o, { marker: 'h1', range: [3, 6] });
+  for (const must of ['CHUYỆN THẬT: The Waal crossing at Nijmegen', 'NGUỒN: A Bridge Too Far', 'DIỄN BIẾN ĐÃ GHI CHÉP', 'rows across the Waal', 'Ý NGHĨA CHO NGƯỜI XEM', '9h.', 'NGÔI THỨ BA', 'DIỄN BIẾN THẬT mốc 2']) assert.ok(ins.includes(must), 'lượt cảnh có: ' + must);
+  const n = o.scenes.findIndex(s => s.phase === 2 && Plan.PLACES[s.place].war) + 1;
+  assert.ok(n > 0);
+  const items = new Map([[n, { n, narration: 'Some of them waded into the shallows while the paratroopers pushed off the bank. ' + 'They kept low and counted strokes. '.repeat(6), actors: [{ id: 'me', at: Plan.PLACES[o.scenes[n - 1].place].stands[0], beats: [{ s: 0, pose: 'crouch', face: 'stiff' }] }] }]]);
+  const r = Plan.checkScenes(items, [n, n], o);
+  assert.ok(r.issues.some(x => /diễn biến thật ghi qua sông bằng thuyền/.test(x.text || x)), JSON.stringify(r.issues).slice(0, 300));
+  const script = Plan.assemble(o, new Map(o.scenes.map((s, i) => [i + 1, { n: i + 1 }])));
+  assert.equal(script.history.event, HIST.event); assert.equal(script.scenes[5].phase, 2);
 });

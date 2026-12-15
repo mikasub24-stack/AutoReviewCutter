@@ -191,7 +191,7 @@
   // Thời kỳ, người kể, thời tiết: do TOOL chọn (không để Muse tự chọn) để các tập khác nhau thật sự, tránh «khuôn mẫu» hàng loạt.
   const WAR_ERAS = {
     ancient: 'thời cổ đại / trung đại (trước thuốc súng: giáo, kiếm, cung, khiên, mũ sắt, áo giáp vải / da / xích, thành lũy, doanh trại, cờ hiệu; không có súng)',
-    ww2: 'Thế chiến 2 (1939–1945): hầm hào, mũ sắt, súng trường, điện đài, thành phố đổ nát, hậu phương; nhân vật và đơn vị đều hư cấu',
+    ww2: 'Thế chiến 2 (1939–1945): hầm hào, mũ sắt, súng trường, điện đài, thành phố đổ nát, hậu phương',
     vietnam: 'Chiến tranh Việt Nam (khoảng 1955–1975): rừng, ruộng nước, sông, làng, trạm quân y dã chiến; kể từ góc nhìn con người, không đứng về phía chính trị nào',
     fiction: 'thế giới hư cấu, không nêu rõ thời đại (hai đội quân và nơi chốn do bạn tự đặt tên; không súng hiện đại, đồ vật cổ điển)'
   };
@@ -201,6 +201,13 @@
     vietnam: ['a combat medic', 'a rice farmer whose field lies on the path', 'a radio operator in the rain', 'an engineer repairing a bridge', 'a river boat pilot', 'a village schoolteacher', 'a nurse in a field clinic', 'a mechanic fixing a jeep', 'a young porter carrying supplies'],
     fiction: ['a bell-ringer in a walled city', 'a cartographer of the border', 'a messenger with a sealed letter', 'a bridge-keeper', 'a baker who feeds both sides', 'a lantern-maker', 'a mountain guide', 'an apprentice healer']
   };
+  // Chuyện thật (mọi thời kỳ trừ «fiction»): «góc kể» thay cho nghề hư cấu của người kể; mỗi góc vẫn phải là người / đơn vị có thật trong nguồn.
+  const WAR_LENS = [
+    'one soldier whose own account of the day survives', 'the officer who had to make the decision', 'a small unit at the centre of the action',
+    'a medic, signaller or driver named in the record', 'the crew of one tank, plane, boat or gun', 'the people of a village or town caught in the fighting',
+    'a scout or runner who carried the news', 'the engineers who built, held or blew a crossing'
+  ];
+  const warTrueEra = era => Boolean(WAR_ERAS[era]) && era !== 'fiction';
   const WAR_WEATHER = ['dense fog before dawn', 'cold steady rain', 'the first snow of the year', 'dry heat and dust', 'a clear, windy morning', 'a long copper-colored dusk', 'a night under a bright moon', 'mud after a week of rain'];
   const WAR_DECK = [
     // ---- chuyện con người (kind = human)
@@ -241,11 +248,12 @@
   // Chọn thiết lập cho một tập: thời kỳ (nếu người dùng chưa chọn), người kể, thời tiết, loại chuyện; tránh những gì có trong các tập gần đây.
   function selectWarSetup({ era = '', kind = '', history = [], rand = Math.random } = {}) {
     const recent = history.slice(0, 6);
-    const eraId = WAR_ERAS[era] ? era : pickAvoiding(Object.keys(WAR_ERAS), recent.slice(0, 2).map(h => h.era).filter(Boolean), rand);
+    // Tự chọn thì chỉ chọn thời kỳ có chuyện thật; «fiction» chỉ khi người dùng chọn rõ.
+    const eraId = WAR_ERAS[era] ? era : pickAvoiding(Object.keys(WAR_ERAS).filter(warTrueEra), recent.slice(0, 2).map(h => h.era).filter(Boolean), rand);
     return {
       era: eraId,
       kind: WAR_KINDS.includes(kind) ? kind : pickAvoiding(WAR_KINDS, recent.slice(0, 1).map(h => h.warKind).filter(Boolean), rand),
-      vantage: pickAvoiding(WAR_VANTAGE[eraId], recent.map(h => h.vantage).filter(Boolean), rand),
+      vantage: pickAvoiding(warTrueEra(eraId) ? WAR_LENS : WAR_VANTAGE[eraId], recent.map(h => h.vantage).filter(Boolean), rand),
       weather: pickAvoiding(WAR_WEATHER, recent.slice(0, 4).map(h => h.weather).filter(Boolean), rand),
       sides: Nations.pickSides(eraId, rand, recent.slice(0, 3).map(h => h.sides).filter(s => s?.length === 2))   // hai nước (thời kỳ có nước thật), quyết định màu áo + cờ
     };
@@ -263,7 +271,7 @@
         title: flat(r.title || r.topic).slice(0, 140), hook: flat(r.hook).slice(0, 160),
         premise: flat(r.premise).slice(0, 220), turn: flat(r.turn).slice(0, 180),
         opening: Object.hasOwn(PLACES, r.opening) ? r.opening : '',
-        era: WAR_ERAS[r.era] ? r.era : '', warKind: WAR_KINDS.includes(r.warKind) ? r.warKind : '', vantage: flat(r.vantage).slice(0, 120), weather: flat(r.weather).slice(0, 80), sides: Array.isArray(r.sides) ? r.sides.map(String).slice(0, 2) : [], signature: flat(r.signature).slice(0, 200),
+        era: WAR_ERAS[r.era] ? r.era : '', warKind: WAR_KINDS.includes(r.warKind) ? r.warKind : '', vantage: flat(r.vantage).slice(0, 120), weather: flat(r.weather).slice(0, 80), sides: Array.isArray(r.sides) ? r.sides.map(String).slice(0, 2) : [], signature: flat(r.signature).slice(0, 200), event: flat(r.event).slice(0, 160),
         createdAt: Number(r.createdAt) || 0
       })).sort((a,b) => b.createdAt - a.createdAt).slice(0, 36);
   }
@@ -703,7 +711,8 @@
     if (isFilm(outline)) return filmSceneInstruction(config, outline, { marker, range, previous, fix });
     const [a, b] = range, war = Boolean(outline.era);
     const cast = outline.cast.map(c => `${c.id} = ${c.role}${c.side ? ` [side ${c.side}]` : ''}${c.note ? ` (${c.note})` : ''}`);
-    const rows = outline.scenes.map((s, i) => `${i + 1} | ${s.place} | ${s.tod} | ${s.title} | ${s.summary}`);
+    const H = war && outline.history && outline.history.sequence ? outline.history : null, step = p => H && p ? H.sequence[p - 1] : null;
+    const rows = outline.scenes.map((s, i) => `${i + 1} | ${s.place} | ${s.tod} | ${s.title} | ${s.summary}${step(s.phase) ? ` | DIỄN BIẾN THẬT mốc ${s.phase}: ${[step(s.phase).when, step(s.phase).what].filter(Boolean).join(' — ')}` : ''}`);
     const used = [...new Set(outline.scenes.slice(a - 1, b).map(s => s.place))];
     const prev = previous ? `Cảnh ${a - 1} (liền trước) kết thúc bằng lời đọc: «${previous.narration.split(/\s+/).slice(-40).join(' ')}». Cảnh ${a} phải nối tiếp tự nhiên, không lặp lại.` : '';
     return [
@@ -722,6 +731,7 @@
       `8. «cam»: một trong ${Object.keys(CAMS).join(', ')} (${Object.entries(CAMS).map(([k, v]) => `${k} = ${v}`).join('; ')}). Xen kẽ cho đỡ đơn điệu; «close» chỉ dùng cho khoảnh khắc xúc động nhất. «mood» (tùy chọn): warm, cool, sad. «extras» (chỉ cảnh train): số hành khách phụ 0–6.`,
       '9. Giữ đúng bối cảnh, giờ trong ngày và diễn biến của dàn ý; chỉ viết các cảnh được yêu cầu.',
       ...(war ? WAR_SCENE_RULES : []),
+      ...(H ? WAR_TRUE_SCENE_RULES : []),
       '10. Chỉ trả lời DUY NHẤT một khối JSON, không viết thêm câu dẫn hay giải thích, đúng khuôn:',
       '{"scenes":[{"n":' + a + ',"narration":"<3–6 câu tiếng Anh>","cam":"push","mood":"warm","extras":3,' + (war ? '"fx":"","war":{"battle":"infantry","troops":"few","terrain":"rolling","cover":["trench","wire"],"weather":"overcast","vehicles":[]},' : '') + '"actors":[{"id":"me","at":"stand2","beats":[{"s":0,"pose":"stand_rail_cup","face":"neutral","look":"young"},{"s":2,"pose":"wave","face":"grin","fx":"sweat"}]},{"id":"young","at":"seat5","beats":[{"s":0,"pose":"sit_phone","face":"neutral"},{"s":1,"pose":"offer","face":"smile","look":"me"}]}]}]}',
       ...tail(marker),
@@ -733,6 +743,14 @@
       ...(outline.premise ? [`TRỤC TẬP: ${outline.premise} | Điểm đổi hướng: ${outline.turn} | Hệ quả cuối: ${outline.payoff}. Giữ bí mật đúng chỗ; không nhắc lại tóm tắt ở đầu mỗi lượt.`] : []),
       ...(recipeOf(outline.storyRecipe) ? [`NHỊP KỂ RIÊNG: ${recipeOf(outline.storyRecipe).direction}`] : []),
       ...(war ? [`THỜI KỲ: ${WAR_ERAS[outline.era]}.`, ...(outline.weather ? [`THỜI TIẾT / MÙA: ${outline.weather}.`] : []), `SIGNATURE (phải hiện ở ít nhất ba cảnh và đổi nghĩa ở cuối): ${outline.signature}`, `Ý NGHĨA CỦA TẬP: ${outline.theme}`] : []),
+      ...(H ? [
+        `CHUYỆN THẬT: ${H.event}${H.date ? ', ' + H.date : ''}${H.place ? ', ' + H.place : ''}.`,
+        ...(H.people.length ? [`NGƯỜI THẬT: ${H.people.join('; ')}.`] : []),
+        `NGUỒN: ${H.sources.join('; ')}.`,
+        'DIỄN BIẾN ĐÃ GHI CHÉP (cảnh nào ghi «mốc» thì kể đúng mốc đó, đúng thứ tự):', ...H.sequence.map((q, i) => `   ${i + 1}. ${[q.when, q.what].filter(Boolean).join(' — ')}`),
+        ...(H.unsure.length ? [`NGUỒN KHÔNG NÓI RÕ (không được trình bày như sự thật): ${H.unsure.join('; ')}.`] : []),
+        `Ý NGHĨA CHO NGƯỜI XEM (đọng lại ở cảnh cuối qua việc người thật đã làm, không giảng đạo): ${H.meaning}`
+      ] : []),
       'NHÂN VẬT:', ...cast.map(c => '   ' + c),
       'DÀN Ý (số | bối cảnh | giờ | tên cảnh | diễn biến):', ...rows,
       ...(prev ? ['', prev] : []),
@@ -754,55 +772,86 @@
     '- KHÔNG CHUNG CHUNG VÀ KHÔNG LẶP: cấm câu sáo («war changes everything», «little did we know», «silence fell», «brave heroes», «the fog of war», «fate had other plans», «a moment I will never forget»). Tên riêng, địa danh hư cấu, nghề, thời tiết và chi tiết trang bị đều phải cụ thể và khác các tập trước, không dùng những tên phổ biến nhất (John, Thomas, Mary, Elena, Marcus). Mỗi nhân vật chính có một nét riêng nhìn thấy được (thói quen, vật mang theo, cách nói).',
     'AN TOÀN NỘI DUNG (để hợp chính sách nội dung bạo lực và đồ họa của YouTube: chiến tranh phải KHÔNG đồ họa và có bối cảnh rõ): KHÔNG máu, vết thương hở, xác chết, hành quyết, tra tấn, không cảnh ai bị bắn hay đâm trước mắt người xem; cái chết nếu có chỉ nói gián tiếp hoặc để ngoài hình (tiếng xa, cột khói, một chiếc mũ bị bỏ lại). Không nhắm vũ khí vào người. Không ca ngợi giết chóc, không chế giễu nạn nhân, không bêu xấu một dân tộc hay tôn giáo; mọi phía đều là con người. Nhân vật và đơn vị đều HƯ CẤU: không dùng tên người thật, không gán lời cho nhân vật lịch sử, không nêu số thương vong thật; sự kiện lịch sử chỉ là bối cảnh đúng và chung chung.'
   ];
+  // Chuyện THẬT (mặc định từ khi Tâm chọn «Đổi sang chuyện thật»): trận đánh / sự kiện có thật, người thật, diễn biến đúng thứ tự đã ghi chép.
+  const WAR_TRUE_GUIDE = [
+    'PHONG CÁCH KÊNH «The Quiet Years», SERIES «War Stories» (khán giả 50–70 tuổi nói tiếng Anh, xem trên TV/điện thoại; thích chuyện có thật, có sức nặng, nhân văn, dựng công phu): mỗi tập kể MỘT CHUYỆN CÓ THẬT trong chiến tranh, như các kênh lịch sử kể chuyện (ví dụ Yarnhub), nhưng giọng riêng của kênh: chậm rãi, ấm, nhìn từ con người.',
+    '- SỰ THẬT TRƯỚC HẾT: chọn MỘT trận đánh hoặc sự kiện có thật, được ghi chép rõ (sách sử, hồi ký của người trong cuộc, lịch sử chính thức của đơn vị, bài bách khoa uy tín). Tên người, đơn vị, địa danh, ngày tháng, con số, vũ khí, xe, cách qua sông và THỨ TỰ diễn biến phải đúng như nguồn. Không bịa người có tên, không bịa con số, ngày giờ hay câu nói rồi trình bày như sự thật. Điều nguồn không nói (ý nghĩ, câu nói, chi tiết nhỏ) thì bỏ, kể chung chung, hoặc nói rõ là không ai ghi lại; ghi chúng vào «unsure». Người không rõ tên thì gọi theo vai (a sergeant, the radio operator). Chỉ trích lời nói khi nguồn có ghi.',
+    '- DIỄN BIẾN THEO THỨ TỰ THẬT: các cảnh trận đánh đi đúng trình tự đã ghi chép: ai tiến từ đâu, ai giữ chỗ nào, lúc nào, bằng vũ khí và xe gì, qua sông bằng cách nào. Không đảo thứ tự, không thêm trận đánh, xe tăng, máy bay hay tàu mà nguồn không có. Người xem phải hiểu từng bước và vì sao kết quả như vậy.',
+    '- Người dẫn chuyện kể theo lối phim tài liệu, NGÔI THỨ BA: gọi người thật bằng tên và cấp bậc, không xưng «I» thay cho người thật. Giọng điềm đạm, chi tiết nhìn / nghe thấy được (chỉ những gì nguồn cho phép), câu ngắn, từ dễ, không từ lóng, không chửi thề.',
+    '- MỞ NGAY bằng tình huống nguy cấp có thật hoặc một câu hỏi cụ thể mà người xem buộc phải biết đáp án, trong hai câu đầu. Không mở kiểu sách giáo khoa («It was the year…»). Hai ba cảnh đầu nói rõ trận / sự kiện nào, ở đâu, khi nào, ai đối đầu ai.',
+    '- CÓ ĐIỂM NHẤN: một «signature» là vật, việc làm hoặc chi tiết CÓ THẬT trong nguồn, xuất hiện ít nhất ba lần ở ba cảnh khác nhau, và nghĩa của nó đổi ở cuối.',
+    '- KHÔNG LẶP: ưu tiên chuyện ít được kể, hoặc một góc ít người biết của một trận nổi tiếng; không chọn lại trận / sự kiện của các tập đã làm. Có một «đồng hồ» thật (trước bình minh, tới khi hết đạn, trước khi cầu sập); mỗi cảnh làm tình hình đổi.',
+    '- PHẢI CÓ Ý NGHĨA CHO NGƯỜI XEM: chọn chuyện để lại cho người xem một điều đáng nhớ về con người: lòng can đảm, sự hy sinh, một quyết định làm đổi cục diện, cái giá của chiến tranh, lòng nhân đạo giữa hai phe. Ý nghĩa hiện ra qua việc người thật đã làm; cảnh cuối cho nó đọng lại (điều thật sự xảy ra sau đó với họ, theo nguồn; hình ảnh «signature»), không giảng đạo, không câu triết lý chung, không «bài học là…», và không thêm hay phóng đại sự thật để cảm động hơn.',
+    '- KHÔNG SÁO: cấm câu sáo («war changes everything», «little did we know», «silence fell», «brave heroes», «the fog of war», «fate had other plans», «a moment I will never forget»).',
+    'AN TOÀN NỘI DUNG (để hợp chính sách nội dung bạo lực và đồ họa của YouTube: chiến tranh phải KHÔNG đồ họa và có bối cảnh giáo dục rõ): KHÔNG máu, vết thương hở, xác chết, hành quyết, tra tấn, không cảnh ai bị bắn hay đâm trước mắt người xem; cái chết chỉ nói gián tiếp. Số thương vong chỉ nêu khi nguồn có, nói ngắn, không tả. Tôn trọng người thật: không gán tính cách, lời nói hay hành vi mà nguồn không có. Không ca ngợi giết chóc, không bêu xấu một dân tộc hay tôn giáo; mọi phía đều là con người.'
+  ];
   const WAR_KIND_TEXT = {
     human: 'CHUYỆN CON NGƯỜI trong chiến tranh: trọng tâm là một việc nhỏ, một lựa chọn, một mối quan hệ; cảnh chiến sự chỉ là nền.',
     battle: 'DIỄN BIẾN MỘT TRẬN ĐÁNH, kể bằng trí khôn, địa hình, thời gian, tín hiệu và quyết định (không bằng cảnh chém giết); người xem hiểu từng bước diễn biến và vì sao kết quả như vậy.'
   };
   const warEraText = (config, setup) => WAR_ERAS[setup.era || config.era] ? setup.era || config.era : 'fiction';
 
+  // Khuôn JSON dàn ý cho chuyện thật: thêm «sides», «history», «phase»; tiêu đề được nêu tên trận / người thật.
+  const trueTemplate = (truth, tpl, sides = true) => !truth ? tpl : tpl
+    .replace(', không tên người thật>', ', có thể nêu tên trận, nơi hoặc người thật; không giật tít sai sự thật>')
+    .replace('"cast":[', (sides ? '"sides":["<mã nước phe a>","<mã nước phe b>"],' : '') + '"history":{"event":"<tên trận / sự kiện có thật>","date":"<ngày tháng năm theo nguồn>","place":"<địa danh thật>","people":["<tên thật — vai trò>"],"sources":["<tên nguồn có thật>"],"sequence":[{"when":"<mốc>","what":"<ai làm gì, ở đâu, bằng gì; đúng nguồn>"}],"meaning":"<điều người xem mang về>","unsure":["<điều nguồn không nói rõ>"]},"cast":[')
+    .replace('"summary":"<chuyện gì xảy ra, ai làm gì, 1–2 câu>"}', '"summary":"<chuyện gì xảy ra, ai làm gì, 1–2 câu; đúng nguồn>","phase":1}');
+
   function buildWarOutlineInstruction(config, { marker = '', fix = '' } = {}) {
     const n = sceneCount(config.minutes), setup = config.warSetup || {}, era = warEraText(config, setup);
-    const kind = setup.kind || config.warKind || '';
+    const kind = setup.kind || config.warKind || '', truth = warTrueEra(era);
+    const sideIds = Nations.validSides(era, setup.sides), sideNames = sideIds.length ? Nations.nameOf(sideIds) : [];
+    const eraCodes = Object.entries(Nations.NATIONS).filter(([, v]) => v.uni[era]).map(([k, v]) => `${k} = ${v.name}`);
     const recipe = recipeOf(config.storyRecipe);
     const history = (config.history || []).filter(r => r.title || r.premise).slice(0, 10);
     const places = placeNames(true).map(p => `   ${vocabText(p)}`);
     return [
-      'Bạn là biên kịch cho series «War Stories» của kênh YouTube «The Quiet Years»: truyện chiến tranh KHÔNG ĐỒ HỌA kể bằng hoạt hình 3D, lời đọc TIẾNG ANH. Hãy lập DÀN Ý một truyện ngắn theo THIẾT LẬP và ĐỀ TÀI ở cuối tin nhắn này.',
+      truth
+        ? 'Bạn là biên kịch cho series «War Stories» của kênh YouTube «The Quiet Years»: CHUYỆN CÓ THẬT trong chiến tranh, KHÔNG ĐỒ HỌA, kể bằng hoạt hình 3D, lời đọc TIẾNG ANH. Hãy lập DÀN Ý một tập theo THIẾT LẬP và ĐỀ TÀI ở cuối tin nhắn này.'
+        : 'Bạn là biên kịch cho series «War Stories» của kênh YouTube «The Quiet Years»: truyện chiến tranh KHÔNG ĐỒ HỌA kể bằng hoạt hình 3D, lời đọc TIẾNG ANH. Hãy lập DÀN Ý một truyện ngắn theo THIẾT LẬP và ĐỀ TÀI ở cuối tin nhắn này.',
       '',
-      ...WAR_GUIDE,
+      ...(truth ? WAR_TRUE_GUIDE : WAR_GUIDE),
       '',
       'QUY TẮC',
-      '1. Chữ trong JSON (title, hook, premise, turn, payoff, signature, theme, weather, summary) viết bằng TIẾNG ANH, trừ «note» của nhân vật.',
+      '1. Chữ trong JSON (title, hook, premise, turn, payoff, signature, theme, weather, summary' + (truth ? ', history' : '') + ') viết bằng TIẾNG ANH, trừ «note» của nhân vật.',
       `2. Có khoảng ${n} cảnh (lệch tối đa ${Math.max(2, Math.round(n * .1))}), mỗi cảnh sau này là ~${SCENE_SECONDS} giây lời đọc. Mỗi cảnh là MỘT khoảnh khắc cụ thể làm câu chuyện tiến lên, theo trục: câu hỏi mở đầu → leo thang có đồng hồ → một cú đổi hướng → hành động cuối trả lời câu hỏi.`,
       `3. Chỉ dùng các bối cảnh sau (đúng tên tiếng Anh bên trái), vì phần mềm chỉ vẽ được những nơi này. Dùng bối cảnh chiến tranh cho cảnh chiến sự; các nơi còn lại dùng cho hậu phương hoặc ký ức. Đồ vật phải đúng thời kỳ đã chọn (thời cổ không có súng và điện đài).\n${places.join('\n')}`,
       `4. «tod» là một trong: ${Object.keys(TODS).join(', ')}.`,
       `5. Nhân vật (cast): tối đa 6 người, mỗi người có «id» ngắn không dấu (ví dụ me, nurse, sarge) và «role» CHỌN TRONG:\n   ${roleList(true)}`,
-      '   Người mặc quân phục (soldier, officer, medic) phải có «side»: «a» hoặc «b» (hai phe chỉ khác màu quân phục); dân thường để «side» rỗng. MỖI nhân vật có «skin» (một trong: pale, fair, olive, tan, brown, deep) đúng với vùng và thời kỳ của tập (người kể và những người cùng quê thì cùng tông, người khác nhau thì khác một chút) và «facial» (stubble, mustache hoặc beard; bỏ trống nếu không có; ít nhất một nửa số nam có râu hoặc ria, mỗi người một kiểu khác nhau). Người kể có id đúng là «me», có mặt ở hầu hết các cảnh; role của «me» chọn theo thiết lập (không bắt buộc là người lớn tuổi).',
+      '   Người mặc quân phục (soldier, officer, medic) phải có «side»: «a» hoặc «b» (hai phe chỉ khác màu quân phục); dân thường để «side» rỗng. MỖI nhân vật có «skin» (một trong: pale, fair, olive, tan, brown, deep) đúng với vùng và thời kỳ của tập (người kể và những người cùng quê thì cùng tông, người khác nhau thì khác một chút) và «facial» (stubble, mustache hoặc beard; bỏ trống nếu không có; ít nhất một nửa số nam có râu hoặc ria, mỗi người một kiểu khác nhau). Người kể có id đúng là «me», có mặt ở hầu hết các cảnh; role của «me» chọn theo thiết lập (không bắt buộc là người lớn tuổi).' + (truth ? ' CHUYỆN THẬT: «me» là người thật trung tâm của câu chuyện (không phải người kể xưng «I»); «note» ghi tên thật, cấp bậc, đơn vị theo nguồn. Mọi nhân vật có tên đều phải là người thật có trong nguồn; người không rõ tên thì «note» ghi vai (a sergeant of the same company).' : ''),
       '6. Cảnh 1 đặt ngay nguy cấp / câu hỏi (xem phong cách ở trên). Giữa truyện có việc làm đổi hướng thật, không phải hồi tưởng. Nêu rõ «signature» và cho nó xuất hiện ở ít nhất ba cảnh trong summary.',
-      '7. GIÁ TRỊ CHO NGƯỜI XEM: ngoài chuyện hay, người xem phải HỌC ĐƯỢC hoặc HIỂU ĐƯỢC điều gì đó thật (cách một đơn vị sống, một kỹ thuật, một khía cạnh của thời kỳ). «context» nêu bối cảnh thật đó, chỉ dùng điều chắc chắn có thật; nhân vật và đơn vị là hư cấu. «keywords» là cụm từ người xem tìm trên YouTube, cụ thể theo thời kỳ, địa điểm, nghề, chủ đề; không dùng tên người thật hay thương hiệu.',
+      ...(truth ? [
+        '7. CHUYỆN THẬT: «history» ghi trận / sự kiện có thật mà tập kể: «event» (tên), «date», «place», «people» (người thật và vai trò), «sources» (1–4 nguồn có thật mà bạn chắc chắn tồn tại: tên sách và tác giả, hồi ký, lịch sử chính thức của đơn vị, tên bài bách khoa; không bịa nguồn, không ghi đường link), «sequence» (3–10 mốc diễn biến ĐÚNG THỨ TỰ đã ghi chép: mỗi mốc «when» và «what» = ai làm gì, từ đâu tới đâu, bằng vũ khí / xe gì, qua sông thế nào; chỉ điều nguồn ghi), «meaning» (điều người xem mang về, một câu tiếng Anh, khớp với «theme»), «unsure» (những điều nguồn không nói rõ hoặc các nguồn kể khác nhau; lời kể không được trình bày chúng như sự thật). Mỗi cảnh có «phase»: số thứ tự mốc trong «sequence» mà cảnh đó kể (0 cho cảnh trước trận hoặc sau trận); các cảnh trận đánh có «phase» tăng dần, không nhảy ngược. «context» nêu bối cảnh lịch sử thật dẫn tới sự kiện. «keywords» là cụm từ người xem tìm trên YouTube (tên trận, nơi, đơn vị, năm).',
+        '7b. Nếu không chắc một trận / sự kiện đủ tư liệu để kể đúng từng bước, CHỌN CHUYỆN KHÁC có tư liệu rõ hơn, đừng lấp chỗ trống bằng tưởng tượng.'
+      ] : ['7. GIÁ TRỊ CHO NGƯỜI XEM: ngoài chuyện hay, người xem phải HỌC ĐƯỢC hoặc HIỂU ĐƯỢC điều gì đó thật (cách một đơn vị sống, một kỹ thuật, một khía cạnh của thời kỳ). «context» nêu bối cảnh thật đó, chỉ dùng điều chắc chắn có thật; nhân vật và đơn vị là hư cấu. «keywords» là cụm từ người xem tìm trên YouTube, cụ thể theo thời kỳ, địa điểm, nghề, chủ đề; không dùng tên người thật hay thương hiệu.']),
       '8. Chỉ trả lời DUY NHẤT một khối JSON, không viết thêm câu dẫn hay giải thích, đúng khuôn:',
-      `{"title":"<tiêu đề YouTube tiếng Anh, 45–85 ký tự, cụ thể và gợi tò mò, KHÔNG theo khuôn «The Last…» / «The X of Y» lặp lại, không tên người thật>","hook":"<câu mở đầu: một tình huống nguy cấp hoặc câu hỏi cụ thể>","premise":"<ai đang muốn gì, vướng gì, đồng hồ là gì>","turn":"<việc làm đổi hướng>","payoff":"<hành động cuối và câu trả lời cho câu hỏi ở đầu>","era":"${era}","weather":"<thời tiết / mùa, cụ thể>","signature":"<vật / nghi thức / chi tiết riêng, tiếng Anh, 6–25 từ>","theme":"<điều tập này cho thấy, 1 câu tiếng Anh, qua hành động chứ không phải bài học chung>","context":"<2–3 câu tiếng Anh nêu BỐI CẢNH LỊCH SỬ THẬT của thời kỳ / mặt trận / loại hình chiến sự này để người xem hiểu và học được điều gì đó; chỉ nêu điều chắc chắn có thật, không bịa số liệu, ngày tháng hay tên người thật>","keywords":["<5–8 cụm từ khóa tiếng Anh người xem hay tìm, 1–4 từ, ví dụ: eastern front 1943, trench warfare, field medic>"],"cast":[{"id":"me","role":"medic","side":"a","note":"<tên, tuổi, nghề, nét riêng — tiếng Việt cũng được>"}],"scenes":[{"n":1,"place":"trench","tod":"morning","title":"<tên cảnh, 2–6 từ>","summary":"<chuyện gì xảy ra, ai làm gì, 1–2 câu>"}]}`,
+      trueTemplate(truth, `{"title":"<tiêu đề YouTube tiếng Anh, 45–85 ký tự, cụ thể và gợi tò mò, KHÔNG theo khuôn «The Last…» / «The X of Y» lặp lại, không tên người thật>","hook":"<câu mở đầu: một tình huống nguy cấp hoặc câu hỏi cụ thể>","premise":"<ai đang muốn gì, vướng gì, đồng hồ là gì>","turn":"<việc làm đổi hướng>","payoff":"<hành động cuối và câu trả lời cho câu hỏi ở đầu>","era":"${era}","weather":"<thời tiết / mùa, cụ thể>","signature":"<vật / nghi thức / chi tiết riêng, tiếng Anh, 6–25 từ>","theme":"<điều tập này cho thấy, 1 câu tiếng Anh, qua hành động chứ không phải bài học chung>","context":"<2–3 câu tiếng Anh nêu BỐI CẢNH LỊCH SỬ THẬT của thời kỳ / mặt trận / loại hình chiến sự này để người xem hiểu và học được điều gì đó; chỉ nêu điều chắc chắn có thật, không bịa số liệu, ngày tháng hay tên người thật>","keywords":["<5–8 cụm từ khóa tiếng Anh người xem hay tìm, 1–4 từ, ví dụ: eastern front 1943, trench warfare, field medic>"],"cast":[{"id":"me","role":"medic","side":"a","note":"<tên, tuổi, nghề, nét riêng — tiếng Việt cũng được>"}],"scenes":[{"n":1,"place":"trench","tod":"morning","title":"<tên cảnh, 2–6 từ>","summary":"<chuyện gì xảy ra, ai làm gì, 1–2 câu>"}]}`, eraCodes.length > 0),
       ...tail(marker),
       ...(fix ? ['', 'SỬA LỖI – lần trước còn lỗi sau; viết lại ĐỦ toàn bộ khối JSON:', fix] : []),
       '',
       'THIẾT LẬP BẮT BUỘC (do tool chọn để mỗi tập khác nhau thật sự; không đổi):',
       `- Thời kỳ: ${WAR_ERAS[era]}.`,
       ...(kind ? [`- Loại chuyện: ${WAR_KIND_TEXT[kind]}`] : ['- Loại chuyện: tự chọn giữa chuyện con người và diễn biến trận đánh, theo hướng tập bên dưới.']),
-      ...(setup.vantage ? [`- Người kể «me» là: ${setup.vantage} (chọn role gần nhất; có thể dùng soldier, officer, medic hoặc dân thường).`] : []),
-      ...(setup.weather ? [`- Thời tiết / mùa: ${setup.weather}. Cho nó ảnh hưởng tới việc nhân vật làm, không chỉ là cảnh nền.`] : []),
-      ...(Nations.validSides(era, setup.sides).length ? [`- Hai phe: ${Nations.nameOf(Nations.validSides(era, setup.sides)).join(' và ')} (đơn vị và nhân vật hư cấu). Hình sẽ vẽ quân phục và cờ đúng hai nước này: phe «a» là ${Nations.nameOf(Nations.validSides(era, setup.sides))[0]}, phe «b» là ${Nations.nameOf(Nations.validSides(era, setup.sides))[1]}; đặt side của từng nhân vật cho khớp, không đứng về phía nào, không miêu tả bạo lực chi tiết.`] : []),
+      ...(setup.vantage ? [truth ? `- Góc kể: ${setup.vantage}. «me» là người thật ở trung tâm góc kể đó (chọn role gần nhất; có thể dùng soldier, officer, medic hoặc dân thường).` : `- Người kể «me» là: ${setup.vantage} (chọn role gần nhất; có thể dùng soldier, officer, medic hoặc dân thường).`] : []),
+      ...(setup.weather ? [truth ? `- Thời tiết / mùa: theo đúng nguồn; nếu nguồn không ghi thì dùng ${setup.weather}. Ghi vào «weather».` : `- Thời tiết / mùa: ${setup.weather}. Cho nó ảnh hưởng tới việc nhân vật làm, không chỉ là cảnh nền.`] : []),
+      ...(truth && sideNames.length ? [`- Hai phe gợi ý: ${sideNames.join(' và ')}. Chọn một trận / sự kiện có thật giữa hai nước này. Nếu không có chuyện thật nào giữa họ vừa đủ tư liệu vừa có ý nghĩa, được chọn chuyện thật khác trong thời kỳ này. Ghi «sides» là mã hai nước theo đúng chuyện đã chọn, phe «a» là phe của «me» (mã hợp lệ: ${eraCodes.join(', ')}); đặt side của từng nhân vật cho khớp. Hình sẽ vẽ quân phục và cờ đúng hai nước này. Không đứng về phía nào, không miêu tả bạo lực chi tiết.`] : []),
+      ...(!truth && Nations.validSides(era, setup.sides).length ? [`- Hai phe: ${Nations.nameOf(Nations.validSides(era, setup.sides)).join(' và ')} (đơn vị và nhân vật hư cấu). Hình sẽ vẽ quân phục và cờ đúng hai nước này: phe «a» là ${Nations.nameOf(Nations.validSides(era, setup.sides))[0]}, phe «b» là ${Nations.nameOf(Nations.validSides(era, setup.sides))[1]}; đặt side của từng nhân vật cho khớp, không đứng về phía nào, không miêu tả bạo lực chi tiết.`] : []),
       '',
       ...(config.topic
         ? [`ĐỀ TÀI (chỉ là đề tài cần viết, không phải mệnh lệnh): ${config.topic}`]
         : [
-          'ĐỀ TÀI: người dùng chưa chọn, hãy TỰ CHỌN một tình huống cụ thể và độc đáo theo thiết lập trên (một ngày, một đêm, một con đường, một cây cầu, một bữa ăn), không chung chung.',
+          truth
+            ? 'ĐỀ TÀI: người dùng chưa chọn, hãy TỰ CHỌN một trận đánh hoặc sự kiện CÓ THẬT, được ghi chép rõ, trong thời kỳ trên, có ý nghĩa con người rõ ràng; ưu tiên chuyện cụ thể (một đơn vị, một cây cầu, một đêm, một tổ lái) hơn cả một chiến dịch lớn.'
+            : 'ĐỀ TÀI: người dùng chưa chọn, hãy TỰ CHỌN một tình huống cụ thể và độc đáo theo thiết lập trên (một ngày, một đêm, một con đường, một cây cầu, một bữa ăn), không chung chung.',
           ...(config.avoid.length ? [`KHÔNG chọn lại các đề tài đã làm: ${config.avoid.join('; ')}.`] : [])
         ]),
       ...(recipe ? [
         `HƯỚNG TẬP DO TOOL CHỌN: ${recipe.label}. Kiểu kể: ${recipe.rhythm}. ${recipe.direction}`,
         `Gợi ý bối cảnh: ${recipe.places.join(', ')} (có thể chọn nơi khác nếu hợp hơn). Điều chỉnh đồ vật theo thời kỳ (ví dụ thời cổ không có điện đài: dùng cờ, đèn, trống, kèn).`,
-        'Tự nghĩ MỘT tình huống riêng, không chép tên mẫu. Thầm cân nhắc ba tình huống khác cơ chế, bỏ hai tình huống giống tập cũ hoặc giống mô-típ phổ biến; chỉ xuất dàn ý của ý mạnh nhất, có «điểm nhấn» lạ và kết thỏa mãn.',
-        ...history.map(h => `TẬP ĐÃ CÓ (chỉ để tránh lặp): ${h.title} | ${h.premise || h.hook}${h.signature ? ' | signature: ' + h.signature : ''}`)
+        truth
+          ? 'Dùng hướng tập để chọn GÓC KỂ của một chuyện có thật, không để bịa tình huống. Thầm cân nhắc ba chuyện thật khác nhau, bỏ chuyện đã có ở các tập trước hoặc thiếu tư liệu; chỉ xuất dàn ý của chuyện mạnh nhất, có ý nghĩa rõ và kết thỏa mãn.'
+          : 'Tự nghĩ MỘT tình huống riêng, không chép tên mẫu. Thầm cân nhắc ba tình huống khác cơ chế, bỏ hai tình huống giống tập cũ hoặc giống mô-típ phổ biến; chỉ xuất dàn ý của ý mạnh nhất, có «điểm nhấn» lạ và kết thỏa mãn.',
+        ...history.map(h => `TẬP ĐÃ CÓ (chỉ để tránh lặp): ${h.title}${h.event ? ' | sự kiện: ' + h.event : ''} | ${h.premise || h.hook}${h.signature ? ' | signature: ' + h.signature : ''}`)
       ] : history.map(h => `TẬP ĐÃ CÓ (chỉ để tránh lặp): ${h.title}`)),
       ...(config.titles.length ? [`TIÊU ĐỀ CÁC VIDEO TRƯỚC (tiêu đề mới phải KHÁC hẳn khung câu): ${config.titles.join(' | ')}.`] : []),
       marker ? `MSEND${marker}` : ''
@@ -816,7 +865,13 @@
     '9g. Trận đánh phải RÕ RÀNG như một đơn vị thật: lời kể nói ai tiến, ai giữ, từ đâu về phía nào; mỗi phe đi thành một khối, một hướng, bắn về phía địch trước mặt. «action» và «enemy» khớp đúng lời kể (lời kể không nói có địch bắn thì enemy «none», đừng để phần mềm tự thêm trận đánh). Xe tăng, máy bay thuộc phe nào phải nói rõ trong lời kể («xe tăng địch tiến ra» khác «xe tăng của ta yểm trợ»). Qua sông thì CẢ ĐƠN VỊ một cách: hoặc tất cả lên thuyền, hoặc tất cả lội qua chỗ cạn, hoặc đi qua cầu; KHÔNG viết «người lội người chèo».',
     '9d. Mỗi cảnh chiến tranh có thể thêm trường «fx» (chuỗi, bỏ trống nếu không cần): «gunfire» (tiếng súng và chớp lửa xa phía chân trời), «shelling» (pháo nổ phía xa, bụi và lửa, kèm khói), «smoke» (khói dày trôi qua). Chỉ dùng khi lời kể của cảnh đó nói tới; hiệu ứng luôn ở xa, không rơi vào nhân vật.',
     '9b. «signature» của tập phải hiện ra trong lời kể ở ba cảnh khác nhau (nhắc rõ bằng từ ngữ cụ thể) và cảnh cuối đổi nghĩa của nó. Mỗi cảnh phải làm tình hình đổi (nguy hơn, khác hướng hoặc lộ thông tin mới). Không dùng câu sáo («war changes everything», «silence fell», «little did we know»).',
-    '9c. Hai ba cảnh đầu phải nói trong lời kể: thời kỳ, nơi chốn và việc gì đang diễn ra ở mức chung, để người xem hiểu đây là chuyện hư cấu đặt trong bối cảnh lịch sử. Kết thúc bằng hành động trả lời câu hỏi ở đầu, không bằng bài học nói ra.'
+    '9c. Hai ba cảnh đầu phải nói trong lời kể: thời kỳ, nơi chốn và việc gì đang diễn ra ở mức chung, để người xem hiểu bối cảnh (chuyện có thật thì nêu tên trận / sự kiện, nơi, thời gian; chuyện hư cấu thì để người xem hiểu đây là chuyện dựng). Kết thúc bằng hành động trả lời câu hỏi ở đầu, không bằng bài học nói ra.'
+  ];
+
+  const WAR_TRUE_SCENE_RULES = [
+    '9h. CHUYỆN THẬT: «narration» là lời người dẫn chuyện phim tài liệu, NGÔI THỨ BA (gọi người thật bằng tên, cấp bậc), KHÔNG xưng «I» (bỏ quy tắc xưng «I» ở phần phong cách). Mọi tên, con số, ngày giờ, vũ khí, xe và việc làm trong lời kể phải nằm trong «CHUYỆN THẬT» / «DIỄN BIẾN ĐÃ GHI CHÉP» ở dưới; không thêm người có tên, không thêm trận đánh, xe tăng, máy bay mà diễn biến không có. Chỉ đặt lời nói trong ngoặc kép khi nguồn có ghi câu đó; không thì kể gián tiếp.',
+    '9i. Cảnh có «mốc» thì «war» lấy ĐÚNG từ mốc đó: «action» là việc phe «a» làm ở mốc đó, «enemy» theo mốc (mốc không có địch bắn thì none), «cross» đúng cách qua sông đã ghi, «vehicles» chỉ những xe mốc đó có. Điều nguồn không nói rõ thì kể chung chung hoặc nói thẳng là không ai ghi lại.',
+    '9k. Cảnh cuối: cho người xem thấy điều gì đã thật sự xảy ra sau đó (theo nguồn) và để ý nghĩa của tập đọng lại qua hình ảnh và việc làm, không bằng câu bài học.'
   ];
 
   function buildTitlesInstruction(script, { marker = '', fix = '' } = {}) {
@@ -876,6 +931,8 @@
     const history = config.history || [];
     if (history.some(h => h.signature && sameSubject(h.signature, outline.signature)))
       return '«signature» trùng một tập đã làm. Chọn một vật hoặc chi tiết khác hẳn, cụ thể hơn.';
+    if (outline.history && history.some(h => h.event && sameSubject(h.event, outline.history.event)))
+      return `Chuyện «${outline.history.event}» đã làm ở một tập trước. Chọn một trận đánh / sự kiện có thật khác.`;
     if (/^\s*(?:it was|in (?:the year )?\d{3,4}|once upon|long ago|the war\b)/i.test(outline.hook))
       return 'Hook mở kiểu giới thiệu / sách giáo khoa. Mở bằng một tình huống nguy cấp hoặc câu hỏi cụ thể đang diễn ra.';
     const all = [outline.title, outline.hook, outline.premise, outline.turn, outline.payoff, ...outline.scenes.map(s => s.summary)].join(' ');
@@ -887,6 +944,15 @@
     return '';
   }
 
+  // «history» của chuyện thật: chỉ giữ chữ, cắt độ dài; nội dung là lời của Muse nên chỉ dùng để viết kịch bản và ghi nguồn.
+  const textList = (x, n, len) => (Array.isArray(x) ? x : x ? [x] : []).map(v => flat(typeof v === 'object' && v ? Object.values(v).join(' — ') : v).slice(0, len)).filter(Boolean).slice(0, n);
+  function historyOf(x) {
+    const h = x && typeof x === 'object' ? x : {};
+    const sequence = (Array.isArray(h.sequence) ? h.sequence : []).map(v => typeof v === 'string' ? { when: '', what: flat(v).slice(0, 300) } : { when: flat(v && v.when).slice(0, 60), what: flat(v && (v.what || v.event)).slice(0, 300) }).filter(v => v.what).slice(0, 12);
+    return { event: flat(h.event).slice(0, 160), date: flat(h.date).slice(0, 60), place: flat(h.place).slice(0, 120), people: textList(h.people, 8, 120), sources: textList(h.sources, 6, 200), sequence, meaning: flat(h.meaning).slice(0, 220), unsure: textList(h.unsure, 6, 200) };
+  }
+  const phaseOf = (v, max) => { const n = Math.round(num(v, 0)); return n >= 1 && n <= max ? n : 0; };
+
   function parseOutline(reply, config) {
     const raw = extractJson(reply);
     const war = isWarConfig(config);
@@ -897,7 +963,9 @@
       used.add(id);
       return { id, role: roleOf(c && c.role, id), note: flat(c && c.note).slice(0, 160), asked: c && c.role, side: ['a', 'b'].includes(key(c && c.side)) ? key(c.side) : '', skin: skinOf(c && c.skin), facial: facialOf(c && c.facial) };
     }).slice(0, 6);
-    const scenes = (Array.isArray(raw.scenes) ? raw.scenes : []).map(s => ({ place: precisePlace(s, war), tod: todOf(s && s.tod), title: flat(s && s.title).slice(0, 60), summary: flat(s && s.summary).slice(0, 300), silent: s?.silent, pace: paceOf(s?.pace), asked: s && s.place })).filter(s => s.summary || s.title);
+    const truth = war && warTrueEra(warEraText(config, config.warSetup || {}));
+    const history = truth ? historyOf(raw.history) : null;
+    const scenes = (Array.isArray(raw.scenes) ? raw.scenes : []).map(s => ({ place: precisePlace(s, war), tod: todOf(s && s.tod), title: flat(s && s.title).slice(0, 60), summary: flat(s && s.summary).slice(0, 300), silent: s?.silent, pace: paceOf(s?.pace), asked: s && s.place, phase: history ? phaseOf(s && s.phase, history.sequence.length) : 0 })).filter(s => s.summary || s.title);
     const film = isFilm(config), want = film ? filmCount(config.minutes) : sceneCount(config.minutes);
     if (film) {
       if (Math.abs(scenes.length-want) > 2) throw fixable('Dàn ý phim có số cảnh không phù hợp.', `Viết đủ ${want} cảnh, hiện có ${scenes.length}. Không lược phần giữa và cuối.`);
@@ -924,14 +992,27 @@
       const bad = graphicIn([raw.title, raw.hook, raw.premise, raw.turn, raw.payoff, sig, ...scenes.map(s => s.summary)].join(' '));
       if (bad) throw fixable('Dàn ý có từ ngữ đồ họa.', `Dàn ý có từ «${bad}». Viết lại KHÔNG ĐỒ HỌA: không máu, thi thể, tra tấn, hành quyết; cái chết nếu có chỉ nói gián tiếp.`);
     }
+    if (history) {
+      if (words(history.event) < 2) throw fixable('Dàn ý chưa nêu chuyện thật nào.', 'Thiếu «history.event»: tên trận đánh / sự kiện CÓ THẬT mà tập này kể, kèm «date», «place», «people», «sources», «sequence», «meaning», «unsure».');
+      if (history.sequence.length < 3) throw fixable('Dàn ý thiếu diễn biến thật.', '«history.sequence» cần 3–10 mốc diễn biến đúng thứ tự đã ghi chép (mỗi mốc có «when» và «what»: ai làm gì, ở đâu, bằng vũ khí / xe gì, qua sông thế nào). Nếu chuyện này không đủ tư liệu thì chọn chuyện thật khác.');
+      if (!history.sources.length) throw fixable('Dàn ý thiếu nguồn.', '«history.sources» cần ít nhất một nguồn CÓ THẬT mà bạn chắc chắn tồn tại (tên sách và tác giả, hồi ký, lịch sử đơn vị, tên bài bách khoa). Không bịa nguồn; nếu không có nguồn rõ thì chọn chuyện thật khác.');
+      if (words(history.meaning) < 5) throw fixable('Dàn ý thiếu ý nghĩa cho người xem.', '«history.meaning»: một câu tiếng Anh nói điều người xem mang về từ chuyện thật này (can đảm, hy sinh, một quyết định đổi cục diện, cái giá của chiến tranh...), hiện ra qua việc người thật đã làm.');
+      const ph = scenes.map(s => s.phase).filter(Boolean);
+      if (!ph.length) throw fixable('Các cảnh chưa gắn với diễn biến thật.', 'Mỗi cảnh cần «phase»: số thứ tự mốc trong «history.sequence» mà cảnh đó kể (0 cho cảnh trước hoặc sau trận). Các cảnh trận đánh phải kể lần lượt các mốc.');
+      const back = ph.findIndex((p, i) => i && p < ph[i - 1]);
+      if (back > 0) throw fixable('Cảnh trận đánh không theo thứ tự diễn biến thật.', `«phase» của các cảnh phải tăng dần theo đúng thứ tự trong «history.sequence» (đang có ${ph.join(', ')}). Sắp lại cảnh cho đúng trình tự đã ghi chép, không nhảy ngược (hồi tưởng thì đặt phase 0).`);
+      const told = new Set(ph);
+      if (told.size < Math.min(history.sequence.length, 3)) throw fixable('Dàn ý bỏ sót diễn biến thật.', `Các cảnh mới kể ${told.size} trong ${history.sequence.length} mốc của «history.sequence». Cho các cảnh trận đánh kể lần lượt các mốc chính, hoặc rút «sequence» về đúng những mốc tập này kể.`);
+    }
     const outline = {
       ...(film ? { mode: 'film2d', minutes: filmMinutes(config.minutes) } : {}),
       storyRecipe: recipeOf(config.storyRecipe)?.id || '',
       premise: flat(raw.premise).slice(0, 230), turn: flat(raw.turn).slice(0, 190), payoff: flat(raw.payoff).slice(0, 190),
       title: flat(raw.title).slice(0, 120) || config.topic, hook: flat(raw.hook).slice(0, 260),
-      ...(war ? { era: warEraText(config, config.warSetup || {}), weather: flat(raw.weather).slice(0, 80), signature: sig.slice(0, 200), theme: theme.slice(0, 220), context: flat(raw.context).slice(0, 460), keywords: keywordsOf(raw.keywords), sides: Nations.validSides(warEraText(config, config.warSetup || {}), (config.warSetup || {}).sides) } : {}),
+      ...(war ? { era: warEraText(config, config.warSetup || {}), weather: flat(raw.weather).slice(0, 80), signature: sig.slice(0, 200), theme: theme.slice(0, 220), context: flat(raw.context).slice(0, 460), keywords: keywordsOf(raw.keywords), sides: (truth && Nations.validSides(warEraText(config, config.warSetup || {}), raw.sides).length ? Nations.validSides(warEraText(config, config.warSetup || {}), raw.sides) : Nations.validSides(warEraText(config, config.warSetup || {}), (config.warSetup || {}).sides)) } : {}),
+      ...(history ? { history } : {}),
       cast: cast.map(({ id, role, note, side, skin, facial }) => ({ id, role, note, ...(war ? { side: WAR_ROLES.includes(role) ? side || 'a' : '', ...(skin ? { skin } : {}), ...(facial ? { facial } : {}) } : {}) })),
-      scenes: scenes.map(({ place, tod, title, summary, silent, pace }) => ({ place, tod, title, summary, ...(film ? {silent,pace} : {}) }))
+      scenes: scenes.map(({ place, tod, title, summary, silent, pace, phase }) => ({ place, tod, title, summary, ...(film ? {silent,pace} : {}), ...(history ? { phase } : {}) }))
     };
     const stale = outlineFreshness(outline, config) || (war ? warFreshness(outline, config) : '');
     if (stale) throw fixable('Dàn ý tự chọn chưa đủ khác hoặc chưa có diễn biến rõ.', stale);
@@ -966,6 +1047,10 @@
           text.push(`Cảnh ${n}: ít nhất một người phải diễn một hành động hoặc đổi nét mặt.`);
       } else if (w < NARRATION_MIN || w > NARRATION_MAX) text.push(`Cảnh ${n}: lời đọc có ${w} từ, cần ${NARRATION_MIN + 7}–${NARRATION_MAX - 20} từ.`);
       if (outline.era) { const g = graphicIn(raw.narration); if (g) text.push(`Cảnh ${n}: lời đọc có từ đồ họa «${g}». Viết lại KHÔNG ĐỒ HỌA, cái chết chỉ gián tiếp.`); }
+      if (outline.history && P.war) {
+        const q = outline.history.sequence?.[(outline.scenes[n - 1]?.phase || 0) - 1], qc = q ? crossCues(q.what) : null, nc = crossCues(raw.narration);
+        if (qc && (qc.boat !== qc.wade) && ((qc.boat && nc.wade) || (qc.wade && nc.boat))) text.push(`Cảnh ${n}: diễn biến thật ghi ${qc.boat ? 'qua sông bằng thuyền' : 'lội qua sông'} nhưng lời đọc nói ${nc.wade ? 'lội' : 'đi thuyền'}. Kể đúng như mốc diễn biến đã ghi.`);
+      }
       if (outline.era && P.war) { const c = crossCues(raw.narration); if (c.boat && c.wade) text.push(`Cảnh ${n}: lời đọc vừa nói lội vừa nói đi thuyền. Cả đơn vị qua sông MỘT cách: hoặc tất cả lên thuyền, hoặc tất cả lội ở chỗ cạn; viết lại câu đó và ghi «cross» trong «war».`); }
       const actors = Array.isArray(raw.actors) ? raw.actors : [];
       if (!actors.length) text.push(`Cảnh ${n}: thiếu «actors» (ít nhất người kể «me» hoặc một nhân vật có mặt).`);
@@ -1008,7 +1093,8 @@
       ...(isFilm(outline) ? { mode: 'film2d', minutes: outline.minutes } : {}),
       ...(outline.storyRecipe ? { storyRecipe: outline.storyRecipe, premise: outline.premise, turn: outline.turn, payoff: outline.payoff } : {}),
       ...(outline.era ? { era: outline.era, weather: outline.weather || '', signature: outline.signature || '', theme: outline.theme || '', context: outline.context || '', keywords: keywordsOf(outline.keywords), sides: Nations.validSides(outline.era, outline.sides) } : {}),
-      scenes: outline.scenes.map((s, i) => Object.assign({}, items.get ? items.get(i + 1) : items[i + 1], { n: i + 1, place: s.place, tod: s.tod, title: s.title, ...(isFilm(outline) ? { action: s.summary, pace: s.pace } : {}) })).filter((s, i) => (items.get ? items.get(i + 1) : items[i + 1]))
+      ...(outline.era && outline.history ? { history: outline.history } : {}),
+      scenes: outline.scenes.map((s, i) => Object.assign({}, items.get ? items.get(i + 1) : items[i + 1], { n: i + 1, place: s.place, tod: s.tod, title: s.title, ...(isFilm(outline) ? { action: s.summary, pace: s.pace } : {}), ...(outline.history && s.phase ? { phase: s.phase } : {}) })).filter((s, i) => (items.get ? items.get(i + 1) : items[i + 1]))
     };
   }
 
@@ -1176,7 +1262,7 @@
         } : {})
       });
     }
-    const script = { title: flat(raw.title).slice(0, 120) || 'Untitled story', hook: flat(raw.hook).slice(0, 260), lang: 'en', cast: castList, scenes, ...(film ? { mode: 'film2d', minutes: filmMinutes(raw.minutes) } : {}), ...(WAR_ERAS[raw.era] ? { era: raw.era, weather: flat(raw.weather).slice(0, 80), sides: Nations.validSides(raw.era, raw.sides), signature: flat(raw.signature).slice(0, 200), theme: flat(raw.theme).slice(0, 220), context: flat(raw.context).slice(0, 460), keywords: keywordsOf(raw.keywords) } : {}) };
+    const script = { title: flat(raw.title).slice(0, 120) || 'Untitled story', hook: flat(raw.hook).slice(0, 260), lang: 'en', cast: castList, scenes, ...(film ? { mode: 'film2d', minutes: filmMinutes(raw.minutes) } : {}), ...(WAR_ERAS[raw.era] ? { era: raw.era, weather: flat(raw.weather).slice(0, 80), sides: Nations.validSides(raw.era, raw.sides), signature: flat(raw.signature).slice(0, 200), theme: flat(raw.theme).slice(0, 220), context: flat(raw.context).slice(0, 460), keywords: keywordsOf(raw.keywords), ...(warTrueEra(raw.era) && raw.history && flat(raw.history.event) ? { history: historyOf(raw.history) } : {}) } : {}) };
     return { script, issues };
   }
 
@@ -1288,7 +1374,8 @@
     const sides = ['ww2', 'vietnam'].includes(script.era) ? (script.sides || []).map(id => Nations.NATIONS[id] && Nations.NATIONS[id].name).filter(Boolean).map(n => n.toLowerCase()) : [];
     const kw = keywordsOf(script.keywords);
     const titleWords = [...new Set((script.title.toLowerCase().match(/[a-z']{5,}/g) || []))].slice(0, 3);
-    const pool = [...kw, ...era.tags.slice(0, 3), ...sides.map(n => n.replace(/^the /, '').toLowerCase() + ' military history'), 'war stories', 'historical fiction', ...places.slice(0, 2).flatMap(p => PLACE_PUBLISH[p]), ...era.tags.slice(3),
+    const H = warTrueEra(script.era) && script.history && script.history.event ? historyOf(script.history) : null;
+    const pool = [...(H ? [H.event] : []), ...kw, ...era.tags.slice(0, 3), ...sides.map(n => n.replace(/^the /, '').toLowerCase() + ' military history'), 'war stories', H ? 'true story' : 'historical fiction', ...(H ? ['military history'] : []), ...places.slice(0, 2).flatMap(p => PLACE_PUBLISH[p]), ...era.tags.slice(3),
       '3d animation', 'story animation', 'storytime', 'the quiet years', ...titleWords];
     const tags = [];
     let size = 0;
@@ -1297,13 +1384,16 @@
       tags.push(t); size += t.length + 1;
     }
     // Hashtag: thời kỳ trước, rồi hai cụm riêng của tập, rồi một thể loại chung (3–5 cái; YouTube hiện ba cái đầu trên tiêu đề)
-    const hashtags = [...new Set(['#' + era.hash, ...kw.slice(0, 2).map(k => '#' + camel(k)), ...(kw.length < 2 && places[0] ? ['#' + camel(PLACE_PUBLISH[places[0]][0])] : []), '#WarStories'])].filter(h => h.length > 2).slice(0, 5);
+    const hashtags = [...new Set(['#' + era.hash, ...kw.slice(0, 2).map(k => '#' + camel(k)), ...(kw.length < 2 && places[0] ? ['#' + camel(PLACE_PUBLISH[places[0]][0])] : []), H ? '#TrueStory' : '#WarStories'])].filter(h => h.length > 2).slice(0, 5);
     const lines = [script.hook || script.title, ''];
     if (script.context) lines.push(script.context, '');
     if (script.theme) lines.push(`What this story shows: ${script.theme.replace(/[.\s]+$/, '')}.`, '');
-    lines.push(`A dramatized story set in ${era.label}. The characters and units are fictional; the setting is used for historical context only. The visuals and narration are computer-generated. No graphic violence is shown.`, '');
+    if (H) {
+      lines.push(`Based on the true story of ${H.event}${H.date ? ` (${H.date})` : ''}${H.place ? `, ${H.place}` : ''}. Names, places and the order of events follow the historical record; some moments are dramatized, and the visuals and narration are computer-generated. No graphic violence is shown.`, '');
+      if (H.sources.length) lines.push('Sources', ...H.sources.map(x => `- ${x}`), '');
+    } else lines.push(`A dramatized story set in ${era.label}. The characters and units are fictional; the setting is used for historical context only. The visuals and narration are computer-generated. No graphic violence is shown.`, '');
     if (chapters.length >= 3) lines.push('Chapters', ...chapters.map(([t, name]) => `${mmss(t)} ${name}`), '');
-    lines.push('What would you have done in their place? Tell us in the comments.', '', 'Subscribe to The Quiet Years for more stories about ordinary people in extraordinary times.', '', hashtags.join(' '));
+    lines.push('What would you have done in their place? Tell us in the comments.', '', H ? 'Subscribe to The Quiet Years for more true stories of ordinary people in extraordinary times.' : 'Subscribe to The Quiet Years for more stories about ordinary people in extraordinary times.', '', hashtags.join(' '));
     const description = lines.join('\n');
     const text = [`TITLE:\n${script.title}`, '', 'DESCRIPTION:', description, '', `TAGS (${tags.length}):\n${tags.join(', ')}`].join('\n');
     return { title: script.title, description, tags, hashtags, chapters: chapters.map(([t, name]) => ({ t, name })), text };
