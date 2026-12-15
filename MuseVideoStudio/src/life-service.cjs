@@ -90,14 +90,15 @@ function envelope(ffmpeg, file, signal) {
 }   // lặng cuối video (giây): nhạc nền mờ dần ra
 
 // Dòng nhật ký «Live3D dựng gì» từ sự kiện kind 'built' của từng cảnh
-const BUILT_NAME = { bridge: 'cầu', tank: 'xe tăng', truck: 'xe tải', jeep: 'xe jeep', plane: 'máy bay', helicopter: 'trực thăng', ship: 'tàu chiến', boat: 'thuyền', bunker: 'lô cốt' };
+const BUILT_NAME = { bridge: 'cầu', tank: 'xe tăng', truck: 'xe tải', jeep: 'xe jeep', plane: 'máy bay', helicopter: 'trực thăng', ship: 'tàu chiến', boat: 'thuyền', bunker: 'lô cốt', village: 'làng', fortress: 'pháo đài' };
+const HOUSE_KIND = { euro_brick: 'nhà gạch châu Âu', euro_stone: 'nhà đá châu Âu', plaster: 'nhà trát vữa', timber: 'nhà gỗ', viet_tile: 'nhà ngói Việt', viet_thatch: 'nhà tranh Việt' };
 const BRIDGE_TYPE = { steel: 'sắt', stone: 'vòm đá', wood: 'gỗ', pontoon: 'phao' };
 function builtLines(liveEv) {
   const out = [], seen = new Set();
   for (const [i, list] of Object.entries(liveEv || {})) for (const e of list || []) { if (!e || e.kind !== 'built') continue;
     const name = BUILT_NAME[e.what] || String(e.what || 'vật'), sc = `Cảnh ${Number(i) + 1}: `;
     let l = '';
-    if (e.made === 'built') l = sc + name + (e.what === 'bridge' && BRIDGE_TYPE[e.type] ? ' ' + BRIDGE_TYPE[e.type] : '') + (e.broken ? ' (đã bị phá)' : '') + ' tự dựng' + (e.why === 'script' ? ' theo kịch bản' : e.why === 'captions' ? ' theo lời kể' : ' theo thời kỳ (kịch bản không nói loại)');
+    if (e.made === 'built') l = sc + name + (e.what === 'bridge' && BRIDGE_TYPE[e.type] ? ' ' + BRIDGE_TYPE[e.type] : '') + (e.what === 'village' && HOUSE_KIND[e.style] ? ' ' + HOUSE_KIND[e.style] : '') + (e.what === 'fortress' ? (e.old ? ' kiểu thành cổ' : ' tường đá dày, lỗ châu mai') : '') + (e.broken || e.damage > .3 ? ' (đã bị phá)' : '') + ' tự dựng' + (e.why === 'script' ? ' theo kịch bản' : e.why === 'captions' ? ' theo lời kể' : ' theo thời kỳ (kịch bản không nói loại)');
     else if (e.made === 'substitute') l = sc + name + ' của ' + (e.asked || '?') + ' chưa có mẫu riêng, dùng mẫu của ' + (e.used || '?') + ' gắn cờ đúng (thay gần đúng)';
     else if (e.made === 'missing') l = sc + name + ' chưa dựng được nên không có trong hình (chưa dựng được); lời kể có nhắc thì hình đang lệch';
     if (l && !seen.has(l)) { seen.add(l); out.push(l); } }
