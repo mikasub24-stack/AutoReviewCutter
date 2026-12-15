@@ -24,6 +24,11 @@ try {
   fs.writeFileSync(normalizedPatch,fs.readFileSync(patch,'utf8').replace(/\r\n/g,'\n'));
   execFileSync('git',['-c','core.autocrlf=false','apply','--check',normalizedPatch],{cwd:scratch,stdio:'inherit'});
   execFileSync('git',['-c','core.autocrlf=false','apply',normalizedPatch],{cwd:scratch,stdio:'inherit'});
+  const battlePath=path.join(work,'battle.js');
+  const battle=fs.readFileSync(battlePath,'utf8');
+  const incident='this.t += dt; this.tickOrders(); const fx';
+  assert.equal(battle.split(incident).length,2,'Expected exactly one automatic background-order call');
+  fs.writeFileSync(battlePath,battle.replace(incident,'this.t += dt; if (!(this.S.autoFilm && this.sc.quietStage)) this.tickOrders(); const fx'));
   fs.writeFileSync(path.join(scratch,'package.json'),'{"type":"module"}\n');
   for(const name of next) execFileSync(process.execPath,['--check',path.join(work,name)],{stdio:'inherit'});
   assert.match(fs.readFileSync(path.join(work,'storymain.js'),'utf8'),/prepareAutomaticTimeline\(await window\.live3d\.spec\(\)\)/);
