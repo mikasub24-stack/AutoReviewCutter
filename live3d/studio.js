@@ -176,11 +176,40 @@ function refreshAnim() { const L = charSel(), P = $('#animPane'); if (!L) { P.in
   const o = L.obj; let h = `<h4>${o.name}: động tác</h4><p class="note">Chọn động tác rồi bấm «Đặt khung khóa» ở thời điểm muốn. Người sẽ đi từ chỗ này tới chỗ khung khóa sau.</p>`;
   h += `<label class="f">Động tác lúc ${T.toFixed(1)} giây</label><select id="aPose">${opt(POSE_LIST, curKey(o).pose, POSE_VI)}</select>`;
   h += '<h4>Các khung khóa</h4>' + o.keys.map((k, i) => `<button data-k="${i}" class="${i === selKey ? 'on' : ''}">◆ ${k.t.toFixed(1)} giây: ${poseName(k.pose)}</button>`).join('') + (o.keys.length > 1 ? `<div style="margin-top:6px"><button id="aDelKey">Xóa khung khóa đang chọn</button></div>` : '');
+  const kk = o.keys.find(x => Math.abs(x.t - T) < .05), cur = (kk && kk.bones && kk.bones[jointSel]) || bonesAt(o, T)[jointSel] || [0, 0, 0], J = JOINTS.find(j => j[0] === jointSel);
+  h += `<h4>Chỉnh từng bộ phận lúc ${T.toFixed(1)} giây</h4><p class="note">Chọn bộ phận rồi kéo thanh. Dáng đã chỉnh được lưu vào khung khóa ở thời điểm này và chuyển mượt sang khung khóa sau.</p><div class="joints">${JOINTS.map(j => `<button data-j="${j[0]}" class="${j[0] === jointSel ? 'on' : ''}">${j[1]}</button>`).join('')}</div>`
+    + J[2].map(([ax, lab]) => `<label class="f">${lab}: <b id="jv_${ax}">${Math.round(cur[AX[ax]] * 57.3)}°</b></label><input type="range" data-ax="${ax}" min="-120" max="120" step="1" value="${Math.round(cur[AX[ax]] * 57.3)}">`).join('')
+    + `<div style="margin-top:6px"><button id="aZero">Trả bộ phận này về dáng gốc</button></div>`;
   P.innerHTML = `<div class="list">${h}</div>`;
+  $$('#animPane [data-j]').forEach(b => b.onclick = () => { jointSel = b.dataset.j; refreshAnim(); });
+  const keyHere = () => { let k = o.keys.find(x => Math.abs(x.t - T) < .05); if (!k) { const st = posAt(o, T); k = { t: +T.toFixed(2), pose: curKey(o).pose, x: st.x, z: st.z, ry: curKey(o).ry || 0 }; o.keys.push(k); o.keys.sort((a, b) => a.t - b.t); } k.bones = k.bones || {}; if (!k.bones[jointSel]) k.bones[jointSel] = (bonesAt(o, T)[jointSel] || [0, 0, 0]).slice(); return k; };
+  $$('#animPane [data-ax]').forEach(r => { r.oninput = () => { const k = keyHere(), ax = r.dataset.ax; k.bones[jointSel][AX[ax]] = +r.value / 57.3; $('#jv_' + ax).textContent = r.value + '°'; drawRuler(); };
+    r.onchange = () => { commit(`Chỉnh ${J[1].toLowerCase()} lúc ${T.toFixed(1)} giây (${o.name})`); }; });
+  $('#aZero').onclick = () => { const k = o.keys.find(x => Math.abs(x.t - T) < .05); if (k && k.bones) { k.bones[jointSel] = [0, 0, 0]; commit(`Trả ${J[1].toLowerCase()} về dáng gốc (${o.name})`); refreshAnim(); } };
   $('#aPose').onchange = e => { setKey(o, e.target.value); };
   $$('#animPane [data-k]').forEach(b => b.onclick = () => { selKey = +b.dataset.k; T = o.keys[selKey].t; refreshAnim(); drawRuler(); });
   const d = $('#aDelKey'); if (d) d.onclick = () => { if (selKey > 0) { o.keys.splice(selKey, 1); selKey = -1; commit('Xóa khung khóa của ' + o.name); refreshAnim(); drawRuler(); } };
 }
+// chỉnh từng bộ phận: độ lệch (radian) cộng lên dáng có sẵn, lưu trong khung khóa, chuyển mượt giữa hai khung
+const JOINTS = [
+  ['Head', 'Đầu', [['x', 'Cúi / ngửa'], ['y', 'Quay trái / phải'], ['z', 'Nghiêng']]],
+  ['Neck', 'Cổ', [['x', 'Cúi / ngửa'], ['y', 'Quay']]],
+  ['Spine1', 'Thân trên', [['x', 'Gập / ưỡn'], ['y', 'Xoay'], ['z', 'Nghiêng sang bên']]],
+  ['Hips', 'Hông', [['x', 'Chúi / ngả'], ['y', 'Xoay']]],
+  ['RightArm', 'Cánh tay phải', [['x', 'Đưa trước / sau'], ['z', 'Giơ lên / hạ xuống'], ['y', 'Xoay']]],
+  ['RightForeArm', 'Khuỷu tay phải', [['z', 'Gập / duỗi'], ['y', 'Xoay cẳng tay']]],
+  ['LeftArm', 'Cánh tay trái', [['x', 'Đưa trước / sau'], ['z', 'Giơ lên / hạ xuống'], ['y', 'Xoay']]],
+  ['LeftForeArm', 'Khuỷu tay trái', [['z', 'Gập / duỗi'], ['y', 'Xoay cẳng tay']]],
+  ['RightUpLeg', 'Đùi phải', [['x', 'Đá trước / sau'], ['z', 'Dang ra']]],
+  ['RightLeg', 'Gối phải', [['x', 'Gập gối']]],
+  ['LeftUpLeg', 'Đùi trái', [['x', 'Đá trước / sau'], ['z', 'Dang ra']]],
+  ['LeftLeg', 'Gối trái', [['x', 'Gập gối']]],
+];
+const AX = { x: 0, y: 1, z: 2 };
+function bonesAt(o, t) { const ks = o.keys; let i = 0; while (i + 1 < ks.length && t >= ks[i + 1].t) i++; const k = ks[i], n = ks[i + 1], u = n ? Math.max(0, Math.min(1, (t - k.t) / Math.max(.01, n.t - k.t))) : 0, e = u * u * (3 - 2 * u), out = {};
+  for (const [b] of JOINTS) { const A = (k.bones || {})[b], B = n && (n.bones || {})[b]; if (!A && !B) continue; const a = A || [0, 0, 0], c = B || [0, 0, 0]; out[b] = n ? a.map((v, j) => v + (c[j] - v) * e) : a; } return out; }
+function applyBones(a, bones) { a.bn2 = a.bn2 || {}; for (const [b, v] of Object.entries(bones)) { const bn = a.bn2[b] || (a.bn2[b] = a.m.getObjectByName('mixamorig' + b)); if (!bn) continue; bn.rotation.x += v[0]; bn.rotation.y += v[1]; bn.rotation.z += v[2]; } }
+let jointSel = 'RightArm';
 const curKey = o => { let k = o.keys[0]; for (const x of o.keys) if (x.t <= T + 1e-6) k = x; return k; };
 function setKey(o, pose) { const L = live.get(o.id); let k = o.keys.find(x => Math.abs(x.t - T) < .05); const dx = o.pos[0], dz = o.pos[2];
   if (!k) { k = { t: +T.toFixed(2), pose: pose || curKey(o).pose, x: 0, z: 0, ry: 0 }; o.keys.push(k); o.keys.sort((a, b) => a.t - b.t); }
@@ -254,9 +283,9 @@ const clock = new THREE.Clock();
 function frame() { const dt = Math.min(.1, clock.getDelta()); if (playing) { T += dt; if (T >= proj.dur) { T = proj.dur; playing = false; $('#bPlay').innerHTML = '<span class="i">▶</span>Xem thử'; } drawRuler(); }
   for (const L of live.values()) if (L.actor) { const o = L.obj, a = L.actor, st = posAt(o, T); const pose = st.moving && story.has('move_' + st.k.pose) ? st.k.pose : st.k.pose; story.pose(a, pose, st.moving);
     if (!drag || drag.start == null || sel !== o.id) { L.root.position.set(o.pos[0] + st.x, o.pos[1], o.pos[2] + st.z); L.root.rotation.y = (o.rot[1] || 0) + (st.moving ? st.dir : (st.k.ry || 0)); }
-    a.mixer.update(playing ? dt : dt * .5); try { story.updateRifle(a, { pose }); } catch (e) { } }
+    a.mixer.update(playing ? dt : dt * .5); applyBones(a, bonesAt(o, T)); try { story.updateRifle(a, { pose }); } catch (e) { } }
   if (playing) { const c = camAt(T); if (c) { cam.position.copy(c.p); orbit.target.copy(c.la); } }
   if (box) box.update(); orbit.update(); renderer.render(scene, cam); requestAnimationFrame(frame); }
 addEventListener('resize', () => { W = VIEW.clientWidth; H = VIEW.clientHeight; renderer.setSize(W, H); cam.aspect = W / H; cam.updateProjectionMatrix(); });
-window.STUDIO = { proj: () => proj, add, update, addChar, select, setKey, fromMuse, live, cam, orbit, get T() { return T; }, set T(v) { T = v; drawRuler(); }, play: () => $('#bPlay').click(), tab: n => $(`[data-tab="${n}"]`).click(), ready: true };
+window.STUDIO = { proj: () => proj, add, update, joint: (id, b, v, t) => { const o = live.get(id).obj; if (t != null) T = t; let k = o.keys.find(x => Math.abs(x.t - T) < .05); if (!k) { const st = posAt(o, T); k = { t: +T.toFixed(2), pose: curKey(o).pose, x: st.x, z: st.z, ry: 0 }; o.keys.push(k); o.keys.sort((a, c) => a.t - c.t); } (k.bones = k.bones || {})[b] = v.map(d => d / 57.3); commit('Chỉnh ' + b); refreshAnim(); drawRuler(); }, addChar, select, setKey, fromMuse, live, cam, orbit, get T() { return T; }, set T(v) { T = v; drawRuler(); }, play: () => $('#bPlay').click(), tab: n => $(`[data-tab="${n}"]`).click(), ready: true };
 frame();
