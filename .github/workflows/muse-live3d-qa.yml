@@ -85,6 +85,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $after = @('studio.js', 'studio.html') | ForEach-Object { (Get-FileHash (Join-Path 'live3d-bin/resources/app/web' $_)).Hash }
           if (Compare-Object $studio $after) { throw 'Studio files changed' }
+      - name: Verify narrative opening and quiet beats
+        run: node qa-live3d/verify-story-rhythm.cjs
       - name: Build Windows setup
         shell: pwsh
         run: |
