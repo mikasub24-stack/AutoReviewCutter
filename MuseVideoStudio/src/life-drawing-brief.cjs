@@ -13,7 +13,7 @@ const sources = (config, outline, n) => {
   return { title: clip(s.title,500), summary:clip(s.summary,1800), place:s.place, time:s.tod, description:clip(config.topic,2400) };
 };
 const fail = msg => { throw Object.assign(Error(msg),{fixable:true,fix:msg}); };
-const groundKeys=new Set(['widthM','tileM','heightM','edge','growth','beside','vistaM','minClumps','growthRangeM']);
+const groundKeys=new Set(['widthM','tileM','heightM','edge','growth','beside','vistaM','minClumps','growthRangeM','vines']);
 const within=(v,range)=>Number.isFinite(v)&&v>=range[0]-1e-8&&v<=range[1]+1e-8;
 const interval=(r,lo,hi)=>Array.isArray(r)&&r.length===2&&r.every(v=>Number.isFinite(v)&&v>=lo&&v<=hi)&&r[0]<=r[1];
 function grounded(kind, g) {
@@ -27,6 +27,7 @@ function grounded(kind, g) {
   if(g.growth!==undefined&&!(kind==='groundcover'&&g.growth==='wild')&&!(kind==='grove'&&['broadleaf','shrub','bamboo','nua','palm','pine'].includes(g.growth)))return null;
   if(g.minClumps!==undefined&&(kind!=='grove'||!Number.isInteger(g.minClumps)||g.minClumps<1||g.minClumps>55))return null;
   if(g.growthRangeM!==undefined&&(kind!=='grove'||!interval(g.growthRangeM,.12,20)))return null;
+  if(g.vines!==undefined&&(kind!=='grove'||!['broadleaf','palm'].includes(g.growth)||!Number.isInteger(g.vines)||g.vines<1||g.vines>90))return null;
   if(g.beside!==undefined){
     const q=g.beside;
     if(kind!=='groundcover'||!plain(q)||Object.keys(q).some(k=>!['ref','side','maxM','clearM'].includes(k))||
@@ -44,7 +45,7 @@ function instruction(config, outline, numbers, marker, fix='') {
     'Mỗi cảnh có 1–18 features; chọn tất cả chi tiết then chốt và ít nhất một chi tiết bám lời. source là cụm TRÍCH NGUYÊN VĂN title/summary/description của chính cảnh, không dịch; detail nói cụ thể cần thấy gì. Nếu dự đoán phần chưa nêu rõ, ghi vào notes, đừng giả làm thông tin đã nêu. Ghi hành động thấy được, vị trí tương đối, góc để thấy chi tiết vào notes (tối đa 400 ký tự).',
     `Mỗi feature là {id,source,detail,form,trait?,finish?,count?,attachedTo?}. form bắt buộc chọn ${[...forms].join(', ')}. Chọn hình thật phù hợp: thanh uốn dùng sweep; thân đổi tiết diện dùng loft; lỗ thật dùng hollow với loft/vessel/revolve. trait tùy chọn: patchy (groundcover có mảng cỏ tách nhau), staggered (paving lát so le), curved (sweep có điểm không thẳng hàng), loop (sweep khép kín), hollow (loft có thành hoặc vessel có lòng). finish chỉ ghi khi cần phân biệt vật liệu, chọn ${[...finishes].join(', ')}. count từ 1 đến 12 khi cần đúng số bản sao. attachedTo là ID feature khác khi phải gắn bộ phận vào nó, chỉ dùng nếu cả hai có thể làm bằng node. Không dùng trait không kiểm được.`,
     'NỀN VÀ LỐI ĐI: với chi tiết mặt đất ảnh hưởng hình: ghi ground:{widthM:[min,max],edge:"dirt"} cho lối đất có bề rộng và mép không đều; cho sân lát có thể ghi ground:{tileM:[[min_rộng,max_rộng],[min_dài,max_dài]]}. Với cỏ dại ghi ground:{growth:"wild",heightM:[min,max],beside:{ref:"ID_lối_đi",side:"left"|"right"|"both",maxM:khoảng_cách_tối_đa_từ_tim_lối,clearM:bề_rộng_tối_thiểu_phải_chừa}}. Khi góc rộng phải thấy cỏ tới xa, thêm feature form:"terrain", ground:{vistaM:khoảng_cách_nhìn_tới_cỏ_tính_từ_máy}, chọn 10–100 m; Muse phải chỉ cây cỏ thành lớp gần, giữa, xa theo hướng góc rộng đầu tiên. Trái/phải nhìn theo chiều điểm đầu tới điểm cuối lối. Dùng patches có vị trí thật và avoid đủ rộng dọc lối. Chỉ dùng trường áp dụng; nếu không có kích cỡ chính xác, dùng khoảng hợp lý theo mô tả và nói đó là ước lượng trong notes, không bịa thành dữ kiện lịch sử.',
-    'Rừng Việt Nam: nếu lời có cả tre và nứa, liệt kê hai feature form grove, ground:{growth:"bamboo"} và ground:{growth:"nua"}. Ghi minClumps (ít nhất bao nhiêu cụm) và growthRangeM:[thấp,cao] khi cần phân lớp. Tán cây gỗ dùng broadleaf, bụi thấp dùng shrub; không tính một nhóm tán tròn là tre hoặc nứa. Chọn địa hình và từng lớp gần/giữa/xa. Nhà dân dưới tán là mô tả hình ảnh trong cảnh, không sinh sơ đồ che giấu hay tác chiến.',
+    'Rừng Việt Nam: nếu lời có cả tre và nứa, liệt kê hai feature form grove, ground:{growth:"bamboo"} và ground:{growth:"nua"}. Ghi minClumps (ít nhất bao nhiêu cụm) và growthRangeM:[thấp,cao] khi cần phân lớp. Tán cây gỗ dùng broadleaf, bụi thấp dùng shrub; dây leo rủ từ tán ghi vines:số_sợi (1–90) ngay trên grove broadleaf/palm. Rừng rậm/rừng già/rừng nhiệt đới phải có ít nhất hai tầng grove broadleaf (tầng cao và tầng giữa, growthRangeM khác nhau) cùng một tầng bụi shrub; không tính một nhóm tán tròn là tre hoặc nứa. Chọn địa hình và từng lớp gần/giữa/xa. Nhà dân dưới tán là mô tả hình ảnh trong cảnh, không sinh sơ đồ che giấu hay tác chiến.',
     'Nếu nhà theo vùng có chi tiết nhận diện, thêm architecture:{country,region,period,style,roof,wall,entry,porch,pitchRatio?} vào feature form shelter. country/region/period lấy từ nguồn hoặc ghi hư cấu, style house/stiltHouse, roof tile/thatch/slate, wall plaster/timberBoards/stoneCourses/woven, entry lattice/postDoor/tallWindows; porch là có hiên hay không. pitchRatio nếu dùng là khoảng tỉ lệ mái (không phải đơn vị mét). Đừng chỉ đổi quốc gia trong nhãn: bản vẽ phải đổi hình dáng và vật liệu ở những phần đã nêu.',
     'Trận đánh: mỗi đơn vị lời kể nhắc tới (một tốp lính, một đội xe tăng, trực thăng...) là một feature form:"unit", unit:{kind:"infantry"|"tank"|"truck"|"jeep"|"halftrack"|"howitzer"|"helicopter",side:"a"|"b",actions:["advance"|"retreat"|"fire"|"hold"|"move"|"prone"|"fall",...]} ghi đúng các việc lời kể nói đơn vị đó làm, theo thứ tự. Bước 2 phải dựng đơn vị đó trong nativeStage.battle với đủ các việc ấy.',
     'Khi thời tiết/bầu trời quan trọng, dùng feature form:"light", atmosphere:{mode:"broken"|"overcast"|"dawn",coverageRange:[min,max]?}. Đừng chỉ đổi màu phông; nếu mô tả có mây che hoặc mây thưa, bắt buộc vẽ chế độ mây tương ứng. Mưa phùn, mưa, sương mù ghi thêm weather:{kind:"drizzle"|"rain"|"mist",density:[thấp,cao]?} trên cùng feature light.',
@@ -70,6 +71,9 @@ const CONCEPTS=[
   {name:'mái tranh',re:W('mái tranh|mái lá|mái rạ|mái cọ|thatch'),ok:f=>(f.form==='shelter'&&f.architecture?.roof==='thatch')||f.form==='roof',how:'form shelter có architecture.roof "thatch"'},
   {name:'mây',re:W('mây|clouds?|cloudy|overcast'),ok:f=>f.form==='light'&&!!f.atmosphere,how:'form light có atmosphere'},
   {name:'lối đất',re:W('đường đất|đường mòn|lối đất|lối mòn|lối đi|con đường|dirt road|path|trail'),ok:f=>f.form==='ribbon'||f.form==='paving',how:'form ribbon'},
+  {name:'rừng',re:W('rừng|cánh rừng|bìa rừng|ven rừng|jungle|forest|woods'),ok:f=>f.form==='grove'&&['broadleaf','palm','pine'].includes(f.ground?.growth),how:'form grove có ground.growth "broadleaf" (hoặc palm/pine theo vùng)'},
+  {name:'rừng nhiều tầng',re:W('rừng rậm|rừng già|rừng nhiệt đới|rừng nguyên sinh|rậm rạp|um tùm|dense jungle|rainforest|jungle'),okAll:fs=>fs.filter(f=>f.form==='grove'&&f.ground?.growth==='broadleaf').length>=2&&fs.some(f=>f.form==='grove'&&f.ground?.growth==='shrub'),how:'ít nhất hai grove broadleaf (tầng cao, tầng giữa) và một grove shrub'},
+  {name:'dây leo',re:W('dây leo|dây rừng|dây mây|lianas?|vines?'),ok:f=>f.form==='grove'&&Number.isInteger(f.ground?.vines),how:'grove broadleaf có ground.vines (số sợi dây leo)'},
   {name:'cỏ',re:W('cỏ|cỏ dại|bãi cỏ|grass|weeds'),ok:f=>f.form==='groundcover'||(f.form==='terrain'),how:'form groundcover'},
 ];
 function mentioned(text){
@@ -82,7 +86,7 @@ function mentioned(text){
   return out;
 }
 function omissions(text,features){
-  return mentioned(text).filter(c=>!features.some(c.ok)).map(c=>`mô tả có «${c.hit}» nhưng bản bóc tách bỏ sót (${c.name}); thêm một chi tiết ${c.how} với source trích đúng cụm đó`);
+  return mentioned(text).filter(c=>!(c.okAll?c.okAll(features):features.some(c.ok))).map(c=>`mô tả có «${c.hit}» nhưng bản bóc tách bỏ sót (${c.name}); thêm một chi tiết ${c.how} với source trích đúng cụm đó`);
 }
 function check(raw, config, outline, numbers) {
   if(!Array.isArray(raw?.briefs)||raw.briefs.length!==numbers.length) fail('Phải có đúng một bản bóc tách mỗi cảnh yêu cầu.');
@@ -194,7 +198,7 @@ function groundIssues(scene,brief,linked) {
   }
   const covers=(x,z,avoid)=>avoid.some(([x0,z0,x1,z1])=>x>=x0&&x<=x1&&z>=z0&&z<=z1);
   for(const f of brief.features)if(f.ground){
-    const {widthM,tileM,heightM,edge,growth,beside,vistaM,minClumps,growthRangeM}=f.ground;
+    const {widthM,tileM,heightM,edge,growth,beside,vistaM,minClumps,growthRangeM,vines}=f.ground;
     if(vistaM!==undefined){
       const cam=ready.cameras?.[0], cover=ready.terrain?.grassMosaic?.covers;
       const valid=Array.isArray(cam?.eye)&&Array.isArray(cam?.target)&&Array.isArray(cover)&&cover.length>=3;
@@ -226,6 +230,7 @@ function groundIssues(scene,brief,linked) {
       if(edge&&g.edge!==edge)issues.push(`${f.id}: thiếu mép đường đất hòa với nền.`);
       if(growth&&g.growth!==growth)issues.push(`${f.id}: phải dựng đúng lớp cây ${growth==='wild'?'cỏ dại':growth}, không thay bằng loại mặc định.`);
       if(minClumps&&(!Number.isInteger(g.count)||g.count<minClumps))issues.push(`${f.id}: cần ít nhất ${minClumps} cụm cây tách biệt.`);
+      if(vines&&(!Number.isInteger(g.vines)||g.vines<Math.ceil(vines*.6)))issues.push(`${f.id}: thiếu dây leo: cần khoảng ${vines} sợi vines trên grove này.`);
       if(growthRangeM&&(!Array.isArray(g.height)||g.height.some(h=>!within(h,growthRangeM))))issues.push(`${f.id}: tầng cây phải trong khoảng ${growthRangeM.join('–')} m.`);
     }
     if(beside){
