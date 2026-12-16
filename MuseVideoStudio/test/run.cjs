@@ -58,6 +58,7 @@ require('./life-subtitle.test.cjs');
 require('./life-publish.test.cjs');
 require('./gpu-meter.test.cjs');
 require('./life-motion.test.cjs');
+require('./life-airdrop.test.cjs');
 require('./life-blender-install.test.cjs');
 require('./life-blender-parallel.test.cjs');
 require('./flow-runner.test.cjs');

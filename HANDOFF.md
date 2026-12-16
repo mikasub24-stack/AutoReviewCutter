@@ -27,12 +27,16 @@ Live3D và Muse là hai lịch sử riêng trong cùng repo (Live3D: gốc là `
 - Live3D: dây leo (`nature.js lianas`), bụi lá không còn đen, gỗ có vân và bớt rực, người đứng thẳng gối (`native-rig.js straightenStandingLegs`), sửa nhận xương `mixamorigSpine/Hips`.
 
 ## Đang làm (thứ tự)
-1. **Thả dù** (Live3D `live3d/airdrop.js`, `aircraft.js makeTransport`): sự kiện trận `kind:"airdrop"` (hàng: bao A-22 hoặc thùng gỗ trên đế, dù hàng G-12) và `kind:"paradrop"` (lính dù, dù tròn T-10, tiếp đất lăn rồi đứng dậy). Máy bay: `cv2` Caribou, `cv7` Buffalo, `c123` Provider, `c130` Hercules, `c47` Dakota. Còn phải: nối vào `native-battle.js` (event + update), thêm vào validator (`BATTLE_EV`, khoá `aircraft,cargo,canopy,from,altitude,side`, máy bay phải có trong `period.items`), chép validator sang Muse, Muse chỉ cho thả dù khi nguồn ghi có.
+1. **Thả dù** — phần lớn đã xong:
+   - Live3D `live3d/airdrop.js` + `aircraft.js makeTransport`: sự kiện trận `kind:"airdrop"` (bao A-22 hoặc thùng gỗ trên đế, dù hàng G-12) và `kind:"paradrop"` (lính dù, dù tròn T-10, tay nắm dây dù, chạm đất lăn rồi đứng dậy). Máy bay `cv2` Caribou, `cv7` Buffalo, `c123` Provider, `c130` Hercules, `c47` Dakota; dốc sau hạ khi thả. Đã nối `native-battle.js`, validator (`BATTLE_EV`, khoá `aircraft,cargo,canopy,from,altitude,side`, máy bay phải có trong `period.items`, năm không sớm hơn năm máy bay ra đời, kiện đầu phải chạm đất trong cảnh).
+   - Muse: prompt trận đánh (`src/life-plan.js`) dặn chỉ thả dù khi nguồn ghi; `src/life-airdrop.cjs` chặn airdrop/paradrop nếu lời kể không nói có thả dù/nhảy dù (gọi trong `life-write.cjs explainNativeStage`). Kiểm thử `test/life-airdrop.test.cjs`.
+   - Còn: xem lại cảnh lính dù và góc máy rơi/tiếp đất trong bản render; bỏ dòng `DROPDBG` trong `airdrop.js` nếu còn.
    - Nguồn Plei Me (19–25/10/1965): tiếp tế bằng dù từ CV-2 Caribou (Đại đội Không vận 92), CV-7 Buffalo, C-123 thả đêm; có kiện rơi ngoài đồn và một kiện đè chết hai người. Quân tiếp viện (Biệt động quân) đến bằng **trực thăng**, đổ quân cách đồn ~5 km về phía đông bắc, không nhảy dù.
-2. Render clip vài cảnh Plei Me liên tiếp với máy quay kiểu phim (toàn/trung/cận, không giật, không mất chủ thể); rà cỏ lá lay, áo, dáng đi, diễn biến trận, không khối trơn, nhà theo vùng; sửa chỗ chưa đạt.
-3. Build (chủ repo đã đồng ý cho cuối đợt): đẩy `live3d-fixes` → fast-forward `live3d-engine` (build Live3D.exe, icon mẫu 3 "người mẫu" đã có trong nguồn), rồi gộp `muse-live3d-work` → `muse-unreal-thu` và đẩy (build bộ cài Muse kèm Live3D). Tải tệp cài từ release `muse-studio-unreal-thu`.
+2. **Máy quay kiểu phim** (`live3d/native-film.js`, bật trong `story.js`): cảnh trận có `cameraMode:"film"` (hoặc chỉ có 1 camera) thì máy tự cắt toàn/trung/cận theo diễn biến (đơn vị di chuyển, bắn, ngã, nổ, thả dù), giữ trục 180°, tránh lùm cây, làm mượt. Cỏ lá lay theo gió mặc định (`native-stage.js sway`, `light.breeze` mặc định .45).
+3. Render clip vài cảnh Plei Me liên tiếp (`/root/l3e2e/plei/sim3.cjs` trên máy dựng), rà cỏ lá lay, áo, dáng đi, diễn biến trận, không khối trơn, nhà theo vùng; sửa chỗ chưa đạt.
+4. Build (chủ repo đã đồng ý cho cuối đợt): đẩy `live3d-fixes` → fast-forward `live3d-engine` (build Live3D.exe, icon mẫu 3 "người mẫu" đã có trong nguồn), rồi gộp `muse-live3d-work` → `muse-unreal-thu` và đẩy (build bộ cài Muse kèm Live3D). Tải tệp cài từ release `muse-studio-unreal-thu`.
 
 ## Chạy kiểm thử
-- Muse: `cd MuseVideoStudio && for t in life life-war life-live3d-errors life-quality life-film life-war-sound life-model-steps life-forest life-places life-nations life-motion life-assets; do node --test test/$t.test.cjs; done`
+- Muse: `cd MuseVideoStudio && for t in life life-war life-live3d-errors life-quality life-film life-war-sound life-model-steps life-forest life-places life-nations life-motion life-assets life-airdrop; do node --test test/$t.test.cjs; done`
 - Live3D: `cd live3d && node --test tests/shape.test.mjs`
 - Vẽ thử không màn hình (Linux): chạy Live3D bằng Electron trong `xvfb-run`, đưa timeline JSON và thư mục ra; ảnh khung ra dạng `0000001.jpg` kèm `events.json` (tiếng động theo giờ).
