@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as Nature from './nature.js';
 import {nativeWeather} from './native-clouds.js';
 import { fracturedPlank, scenicBridge } from './native-bridge-detail.js';
@@ -117,6 +118,33 @@ function easedBox(w,h,d,r){
   return geom;
 }
 function support(mesh, shadows=true){mesh.castShadow=shadows;mesh.receiveShadow=true;return mesh;}
+// Tường bao cát: từng bao vải gai phồng, xếp so le từng lớp, lệch nhẹ, màu bao khác nhau (không phải một khối dài trơn).
+function sandbagWall(a,b,height,depth,mat,seed){
+  const r=rng(seed),bagL=.58,bagW=.34,bagH=.16,d=b.clone().sub(a).setY(0),len=d.length(),courses=Math.max(1,Math.round(height/bagH)),rows=Math.max(1,Math.round(depth/bagW));
+  const proto=new THREE.SphereGeometry(1,14,8);const pp=proto.attributes.position;
+  for(let k=0;k<pp.count;k++){let x=pp.getX(k),y=pp.getY(k),z=pp.getZ(k);
+    const sx=Math.sign(x)*Math.pow(Math.abs(x),.45),sz=Math.sign(z)*Math.pow(Math.abs(z),.55);   /* gần hình hộp bo tròn, mép bao gấp */
+    pp.setXYZ(k,sx*bagL/2,y*bagH/2*(1-.25*Math.abs(sx)**4),sz*bagW/2);}
+  proto.computeVertexNormals();
+  const geos=[],col=new THREE.Color(),c0=new THREE.Color('#9b8a63');
+  for(let c=0;c<courses;c++)for(let w=0;w<rows;w++){
+    const off=(c%2)*bagL*.5,n=Math.ceil((len-off)/bagL);
+    for(let i=0;i<n;i++){
+      const u=off+(i+.5)*bagL;if(u>len+.05)break;
+      const g=proto.clone(),sag=c===courses-1?.92+.08*r():1;
+      g.scale(1+(r()-.5)*.08,sag*(1+(r()-.5)*.15),1+(r()-.5)*.1);
+      g.rotateY((r()-.5)*.12);g.rotateZ((r()-.5)*.05);
+      g.translate(u-len/2+(r()-.5)*.04,bagH*(c+.5)*.93,(w-(rows-1)/2)*bagW+(r()-.5)*.05);
+      col.copy(c0).multiplyScalar(.78+.3*r()).lerp(new THREE.Color('#6d6a4c'),r()*.35);
+      const cs=new Float32Array(g.attributes.position.count*3);for(let k=0;k<cs.length;k+=3){const f=.9+.1*r();cs[k]=col.r*f;cs[k+1]=col.g*f;cs[k+2]=col.b*f;}
+      g.setAttribute('color',new THREE.BufferAttribute(cs,3));geos.push(g.index?g.toNonIndexed():g);
+    }
+  }
+  const geo=mergeGeometries(geos),m=mat.clone();m.vertexColors=true;m.color=new THREE.Color('#ffffff');
+  const mesh=support(new THREE.Mesh(geo,m));
+  mesh.position.set((a.x+b.x)/2,Math.min(a.y,b.y)-height/2,(a.z+b.z)/2);mesh.rotation.y=Math.atan2(-d.z,d.x);
+  mesh.userData.nativeSandbags={courses,rows};return mesh;
+}
 function bracedBox(g,a,b,width,depth,mat) {
   const d=b.clone().sub(a),mesh=support(new THREE.Mesh(new THREE.BoxGeometry(width,d.length(),depth),mat));
   mesh.position.copy(a).addScaledVector(d,.5);mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize());g.add(mesh);
@@ -719,7 +747,8 @@ export function buildNativeScene(scene,renderer,s,actorIds=[],skyLight=null,libr
     else if(o.kind==='profile'){
       const sh=new THREE.Shape(o.points.map(x=>new THREE.Vector2(...x)));
       const g=new THREE.ExtrudeGeometry(sh,{depth:o.depth,bevelEnabled:false,steps:1});metricSurface(g,o,m);local.add(support(new THREE.Mesh(g,m)));
-    }else if(o.kind==='beam')bracedBox(local,V(o.from),V(o.to),o.width,o.thick,m);
+    }else if(o.kind==='beam'&&o.style==='sandbags')local.add(sandbagWall(V(o.from),V(o.to),o.width,o.thick,m,(s.seed??23)+[...o.id].reduce((h,ch)=>h*31+ch.charCodeAt(0)>>>0,7)));
+    else if(o.kind==='beam')bracedBox(local,V(o.from),V(o.to),o.width,o.thick,m);
     else if(o.kind==='model'){
       // Vật dựng theo từng bước (Xưởng vẽ hoặc Muse viết): mỗi bộ phận, mỗi vật liệu là một lưới riêng có tên để soát và bấm chọn.
       const MK=globalThis.Live3DMeshKit,r=MK.run({steps:o.steps},{materials:new Set(Object.keys(mats))});
