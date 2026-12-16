@@ -7,6 +7,16 @@ const {createInterface} = require('node:readline');
 const {promisify} = require('node:util');
 const check = promisify(execFile);
 
+
+// Dòng báo lỗi cho người dùng: bỏ các dòng cảnh báo kỹ thuật (Electron đổi API, three.js đổi tên lớp, log trang) để chỉ còn câu nói rõ lỗi.
+const TAIL_NOISE=/^\[\d+:\d+\/[\d.]+:(?:ERROR|WARNING|INFO|VERBOSE)|deprecated|DeprecationWarning|^\(electron\)|^\[page\]|^\(node:\d+\)|--trace-warnings|redirector\.gvt1|GPU process|Fontconfig|dbus|libva|ALSA|^\s*at\s/i;
+function tailLines(tail,live3d,max){
+  const all=String(tail||'').split('\n').map(x=>x.trim()).filter(Boolean);
+  let keep=all.filter(x=>!TAIL_NOISE.test(x));
+  if(live3d){const own=keep.filter(x=>/^Live3D/i.test(x));if(own.length) keep=own;}
+  return (keep.length?keep:all).slice(-max).join('\n');
+}
+
 async function findBlender(configured) {
   const error = 'Không tìm thấy Blender 4.2+. Cài Blender, hoặc chọn blender.exe trong tab Truyện đời thường.';
   if (configured && !path.isAbsolute(configured)) throw Error(error);
@@ -180,7 +190,7 @@ function createBlenderFrames(getSettings, {width, height, engine='BLENDER_EEVEE_
           return runBatch(b,k);
         }
         if(spawnError || code!==0 || !complete || count!==wanted){
-          throw Error((live3d?'Live3D':'Blender')+' chưa dựng xong: '+ (spawnError?.message || b.tail.trim().split('\n').slice(-7).join('\n') || `${count} khung.`));
+          throw Error((live3d?'Live3D':'Blender')+' chưa dựng xong: '+ (spawnError?.message || tailLines(b.tail,live3d,7) || `${count} khung.`));
         }
       };
 
@@ -203,7 +213,7 @@ function createBlenderFrames(getSettings, {width, height, engine='BLENDER_EEVEE_
       await pumping;
       if(failure) throw failure;
       if(signal?.aborted) throw fatal();
-      if(delivered!==wantedTotal) throw Error('Blender chưa dựng xong: '+(batches.map(b=>b.tail.trim().split('\n').slice(-3).join('\n')).filter(Boolean).join('\n')||`${delivered}/${wantedTotal} khung.`));
+      if(delivered!==wantedTotal) throw Error((live3d?'Live3D':'Blender')+' chưa dựng xong: '+(batches.map(b=>tailLines(b.tail,live3d,3)).filter(Boolean).join('\n')||`${delivered}/${wantedTotal} khung.`));
     } finally {
       signal?.removeEventListener('abort',onAbort);
       for(const t of timers) clearTimeout(t);
@@ -212,4 +222,4 @@ function createBlenderFrames(getSettings, {width, height, engine='BLENDER_EEVEE_
     }
   };
 }
-module.exports={findBlender,createBlenderFrames,frameRanges,pickWorkers,assetsDir,gpuVramGb,isLive3D,bundledLive3D};
+module.exports={findBlender,createBlenderFrames,frameRanges,pickWorkers,assetsDir,gpuVramGb,isLive3D,bundledLive3D,tailLines};

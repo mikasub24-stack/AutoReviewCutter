@@ -100,6 +100,7 @@ function builtLines(liveEv) {
     let l = '';
     if (e.made === 'built') l = sc + name + (e.what === 'bridge' && BRIDGE_TYPE[e.type] ? ' ' + BRIDGE_TYPE[e.type] : '') + (e.what === 'village' && HOUSE_KIND[e.style] ? ' ' + HOUSE_KIND[e.style] : '') + (e.what === 'fortress' ? (e.old ? ' kiểu thành cổ' : ' tường đá dày, lỗ châu mai') : '') + (e.broken || e.damage > .3 ? ' (đã bị phá)' : '') + ' tự dựng' + (e.why === 'script' ? ' theo kịch bản' : e.why === 'captions' ? ' theo lời kể' : ' theo thời kỳ (kịch bản không nói loại)');
     else if (e.made === 'substitute') l = sc + name + ' của ' + (e.asked || '?') + ' chưa có mẫu riêng, dùng mẫu của ' + (e.used || '?') + ' gắn cờ đúng (thay gần đúng)';
+    else if (e.made === 'fallback') l = sc + 'gặp lỗi khi vẽ' + (e.err ? ' (' + String(e.err).slice(0, 90) + ')' : '') + ', đã vẽ ' + (e.mode === 2 ? 'nốt cảnh bằng khung hình cuối đã có' : 'lại cảnh giản lược, không có trận đánh nền') + ' để bài vẫn xong (thay gần đúng)';
     else if (e.made === 'missing') l = sc + name + ' chưa dựng được nên không có trong hình (chưa dựng được); lời kể có nhắc thì hình đang lệch';
     if (l && !seen.has(l)) { seen.add(l); out.push(l); } }
   return out;
