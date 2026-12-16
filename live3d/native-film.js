@@ -1,0 +1,144 @@
+// Máy quay kiểu phim cho cảnh trận đánh dựng theo kịch bản (nativeStage.battle).
+// Kịch bản chỉ cần một góc toàn để mở cảnh; khi render, mỗi diễn biến (đơn vị đi, bắn, ngã, pháo, thả dù, trực thăng)
+// được cắt thành cú máy riêng: toàn → trung bám theo → qua vai → phản ứng, không lặp cùng cỡ cảnh liền nhau.
+// Máy luôn ở một phía của trục hai phe (luật 180°), chuyển động mượt (không giật), luôn nhìn vào chủ thể đang sống,
+// không đặt máy trong rừng hay sau tán cây che mất chủ thể.
+import * as THREE from 'three';
+import { unitAt } from './native-battle-plan.js';
+
+const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
+const MIN_SHOT = 2.6, MAX_SHOT = 6.5;   // giây
+
+export class NativeFilm {
+  constructor(S, B, stage) {
+    this.S = S; this.B = B; this.stage = stage; this.dur = Math.max(1, S.dur || 10);
+    const H = (x, z) => (S.env?.hgt ? S.env.hgt(x, z) : 0); this.H = H;
+    const plan = B.plan, cam0 = stage.cameras[0];
+    // trục hai phe
+    const side = sd => { const us = plan.units.filter(u => (u.side === 'b') === sd); const c = V3(0, 0, 0); for (const u of us) { const s = unitAt(u, 0); c.x += s.x; c.z += s.z; } return us.length ? c.multiplyScalar(1 / us.length) : c; };
+    const A = side(false), Bc = side(true); this.mid = A.clone().add(Bc).multiplyScalar(.5);
+    const line = Bc.clone().sub(A).setY(0); if (line.lengthSq() < 1) line.set(0, 0, 1); line.normalize();
+    let perp = V3(line.z, 0, -line.x); const e0 = V3(...cam0.eye).sub(this.mid).setY(0); if (perp.dot(e0) < 0) perp.negate(); this.perp = perp;
+    this.span = Math.max(20, A.distanceTo(Bc));
+    // rừng và tán cây để tránh đặt máy
+    this.groves = (stage.objects || []).filter(o => o.kind === 'grove' && o.area && o.height && o.height[1] > 3).map(o => { const at = o.at || [0, 0, 0], w = o.area[0] / 2 + 1, d = o.area[1] / 2 + 1; return [at[0] - w, at[2] - d, at[0] + w, at[2] + d, o.height[1]]; });
+    const size = stage.terrain?.size; this.half = size ? [size[0] / 2 - 5, size[1] / 2 - 5] : null;
+    this.cam0 = cam0;
+    this.shots = this.plan(plan, cam0);
+    this.eye = null; this.aim = null; this.cur = -1;
+  }
+  // danh sách cú máy theo diễn biến
+  plan(plan, cam0) {
+    const beats = [];
+    for (const u of plan.units) for (const [i, k] of u.keys.entries()) {
+      const nx = u.keys[i + 1], moving = ['move', 'advance', 'retreat'].includes(k.do) && nx;
+      const kind = u.kind === 'helicopter' ? 'veh' : moving ? (k.do === 'retreat' ? 'retreat' : 'move') : k.do === 'fire' || (k.do === 'prone' && k.target) ? 'fire' : k.losses ? 'loss' : k.do === 'hold' ? 'hold' : 'fire';
+      if (kind === 'hold' && i === 0) continue;
+      // quân nấp trong rừng thì máy không quay được (chỉ thấy tán lá): bỏ nhịp đó, trừ khi nó đang đi ra khỏi rừng
+      { const a = unitAt(u, k.p), b2 = nx ? unitAt(u, nx.p) : a; if (this.inGrove(a.x, a.z) && this.inGrove(b2.x, b2.z)) continue; }
+      beats.push({ p: k.p, kind: k.losses ? 'loss' : kind, unit: u, target: k.target, w: u.kind === 'helicopter' ? 3 : moving ? 2 : k.losses ? 3 : 1 });
+    }
+    for (const e of plan.events || []) beats.push({ p: e.p, kind: e.kind === 'airdrop' || e.kind === 'paradrop' ? 'drop' : 'blast', ev: e, w: e.kind === 'airdrop' || e.kind === 'paradrop' ? 5 : 2 });
+    beats.sort((a, b) => a.p - b.p || b.w - a.w);
+    // gộp các nhịp quá sát: giữ nhịp quan trọng hơn
+    const secs = p => p / 100 * this.dur, keep = [];
+    for (const b of beats) { const last = keep[keep.length - 1]; if (last && secs(b.p - last.p) < MIN_SHOT) { if (b.w > last.w) keep[keep.length - 1] = { ...b, p: last.p }; continue; } keep.push(b); }
+    const shots = [{ p: 0, type: 'establish', cam0 }];
+    const first = keep.length ? keep[0].p : 100;
+    if (secs(first) < MIN_SHOT && keep.length) keep[0] = { ...keep[0], p: Math.min(100, MIN_SHOT / this.dur * 100) };
+    const alt = { move: ['track', 'front'], retreat: ['track', 'wide'], fire: ['ots', 'reaction'], loss: ['medium', 'wide'], hold: ['medium', 'wide'], blast: ['reaction', 'wide'], veh: ['veh', 'wide'], drop: ['lookup', 'descent', 'landing'] };
+    for (const [i, b] of keep.entries()) {
+      const end = i + 1 < keep.length ? keep[i + 1].p : 100, len = secs(end - b.p), types = alt[b.kind];
+      const n = b.kind === 'drop' ? Math.max(1, Math.min(3, Math.floor(len / MIN_SHOT))) : len > MAX_SHOT ? Math.min(types.length, Math.ceil(len / MAX_SHOT)) : 1;
+      for (let j = 0; j < n; j++) {
+        let type = types[j % types.length];
+        const prev = shots[shots.length - 1];
+        if (prev.type === type || (prev.type === 'establish' && type === 'wide')) type = types[(j + 1) % types.length] === type ? 'medium' : types[(j + 1) % types.length];
+        shots.push({ p: b.p + (end - b.p) * j / n, type, beat: b });
+      }
+    }
+    return shots;
+  }
+  unitCentre(def) { const u = this.B.unitById(def.id); return u ? this.B.centre(u) : (s => [s.x, s.z])(unitAt(def, this.B.pNow())); }
+  inGrove(x, z) { return this.groves.some(r => x > r[0] + 1 && x < r[2] - 1 && z > r[1] + 1 && z < r[3] - 1); }
+  dirOf(d) { return d?.dir ? d.dir.clone() : V3(1, 0, 0); }
+  dropOf(b) { return (this.B.drops || []).find(d => d.e === b.ev); }
+  // chỗ đặt máy và điểm nhìn mong muốn ở thời điểm p
+  want(shot, p) {
+    const H = this.H, perp = this.perp, B = this.B;
+    if (shot.type === 'establish') {
+      const c = shot.cam0, k = p / Math.max(1, (this.shots[1]?.p ?? 100));
+      const eye = V3(...c.eye), aim = V3(...c.target); eye.lerp(aim, .07 * k); eye.y += .6 * k;
+      return { eye, aim, fov: c.fov ?? 48 };
+    }
+    const b = shot.beat;
+    if (b.ev && b.kind === 'drop') {
+      const d = this.dropOf(b), at = V3(b.ev.at[0], H(b.ev.at[0], b.ev.at[1]), b.ev.at[1]);
+      // máy đứng ngang đường bay (không đứng trên hàng dù rơi, dù xẹp không trùm lên máy), cùng phía với góc toàn
+      const fd = this.dirOf(d), perp = V3(fd.z, 0, -fd.x); if (perp.dot(this.perp) < 0) perp.negate();
+      const loads = d ? d.loads.filter(L => L.P) : [], air = loads.filter(L => !L.landed), any = loads.length ? loads : null, up = L => L.P.position.clone().add(V3(0, (L.chute.userData.lineLen || 6) * .75, 0));
+      const subj = shot.type === 'lookup' ? (air.length ? up(air[0]) : d?.plane.parent ? d.plane.position.clone() : at.clone().setY(at.y + 40)) :
+        shot.type === 'descent' ? (loads.length ? loads.reduce((v, L) => v.add(L.landed ? L.pos.clone().setY(H(L.pos.x, L.pos.z) + 2) : up(L)), V3(0, 0, 0)).multiplyScalar(1 / loads.length) : at.clone().setY(at.y + 8)) :
+        (any ? any.reduce((v, L) => v.add(L.pos), V3(0, 0, 0)).multiplyScalar(1 / any.length).setY(at.y + 1.2) : at.clone().setY(at.y + 1.5));
+      if (shot.type === 'lookup') { const eye = at.clone().addScaledVector(perp, 16).add(V3(0, 1.6, 0)); return { eye, aim: subj, fov: 52 }; }
+      if (shot.type === 'descent') { const eye = at.clone().addScaledVector(perp, 34).add(V3(0, 4, 0)); return { eye, aim: subj, fov: 46 }; }
+      // tiếp đất: bám một người/kiện rơi gần tâm bãi (giữ nguyên suốt cú máy), máy đặt ở mặt đất cạnh chỗ nó chạm
+      if (loads.length && (shot.hero == null || (d && d.loads.length < d.n))) { let best = null, bd = 1e9; for (const L of loads) { const dd = Math.hypot(L.pos.x - at.x, L.pos.z - at.z); if (dd < bd) { bd = dd; best = L; } } shot.hero = best.i; }
+      const hero = loads.find(L => L.i === shot.hero);
+      if (hero) {
+        const g = V3(hero.pos.x, H(hero.pos.x, hero.pos.z), hero.pos.z), aim = hero.landed ? g.clone().add(V3(0, 1, 0)) : g.clone().add(V3(0, 1 + Math.min(7, Math.max(0, hero.pos.y - g.y)) * .55, 0));   /* nhìn chỗ sắp chạm đất, người dù đi từ trên khung xuống */
+        const far = d?.men ? 14 : 22, eye = g.clone().addScaledVector(perp, far).addScaledVector(fd, -far * .35).add(V3(0, d?.men ? 1.7 : 2.4, 0)); return { eye, aim, fov: hero.landed ? 34 : 40 };
+      }
+      const eye = subj.clone().addScaledVector(perp, 13).add(V3(0, 1.8, 0)); return { eye, aim: subj, fov: 36 };
+    }
+    if (b.ev) {   // pháo, bom, napan, khói: nhìn từ phía quân đang bị bắn hoặc toàn cảnh vùng nổ
+      const at = V3(b.ev.at[0], 0, b.ev.at[1]); at.y = H(at.x, at.z);
+      if (shot.type === 'wide') return { eye: at.clone().addScaledVector(perp, 45).add(V3(0, 10, 0)), aim: at.clone().add(V3(0, 2, 0)), fov: 46 };
+      const toMid = this.mid.clone().sub(at).setY(0); if (toMid.lengthSq() < 1) toMid.copy(perp); toMid.normalize();
+      return { eye: at.clone().addScaledVector(toMid, 22).addScaledVector(perp, 10).add(V3(0, 2.4, 0)), aim: at.clone().add(V3(0, 2.5, 0)), fov: 40 };
+    }
+    const u = b.unit, [cx, cz] = this.unitCentre(u), c = V3(cx, H(cx, cz), cz);
+    const yaw = B.heading(u, p), fwd = V3(Math.sin(yaw), 0, Math.cos(yaw));
+    if (shot.type === 'veh') { const hy = c.y + (u.altitude ?? 14); const hc = V3(cx, hy, cz); return { eye: hc.clone().addScaledVector(perp, 30).addScaledVector(fwd, 14).setY(c.y + Math.max(3, (u.altitude ?? 14) * .55)), aim: hc, fov: 40 }; }
+    const tg = b.target && B.plan.units.find(x => x.id === b.target);
+    const tc = tg ? (q => V3(q[0], H(q[0], q[1]), q[1]))(this.unitCentre(tg)) : c.clone().addScaledVector(fwd, 20);
+    const toT = tc.clone().sub(c).setY(0); if (toT.lengthSq() < 1) toT.copy(fwd); toT.normalize();
+    switch (shot.type) {
+      case 'track': return { eye: c.clone().addScaledVector(perp, 13).addScaledVector(fwd, -3).add(V3(0, 3.2, 0)), aim: c.clone().addScaledVector(fwd, 3.5).add(V3(0, 1.2, 0)), fov: 36 };
+      case 'front': return { eye: c.clone().addScaledVector(fwd, 15).addScaledVector(perp, 4.5).add(V3(0, 1.1, 0)), aim: c.clone().add(V3(0, 1.3, 0)), fov: 33 };
+      case 'ots': return { eye: c.clone().addScaledVector(toT, -5).addScaledVector(perp, 2.6).add(V3(0, 1.9, 0)), aim: tc.clone().add(V3(0, 1, 0)), fov: 32 };
+      case 'reaction': { const r = tc.clone(); return { eye: r.clone().addScaledVector(perp, 9).addScaledVector(toT, 4).add(V3(0, 1.7, 0)), aim: r.add(V3(0, 1, 0)), fov: 32 }; }
+      case 'medium': return { eye: c.clone().addScaledVector(perp, 9).addScaledVector(toT, -3).add(V3(0, 1.8, 0)), aim: c.clone().add(V3(0, .9, 0)), fov: 34 };
+      default: return { eye: c.clone().lerp(tc, .5).addScaledVector(perp, this.span * 1.1 + 14).add(V3(0, 9, 0)), aim: c.clone().lerp(tc, .5).add(V3(0, 1.5, 0)), fov: 46 };
+    }
+  }
+  // không đặt máy trong rừng, không để tán cây che giữa máy và chủ thể, không chui xuống đất
+  clear(eye, aim) {
+    const H = this.H, half = this.half;
+    if (half) { eye.x = Math.max(-half[0], Math.min(half[0], eye.x)); eye.z = Math.max(-half[1], Math.min(half[1], eye.z)); }
+    for (let it = 0; it < 40; it++) { const g = this.groves.find(r => eye.x > r[0] && eye.x < r[2] && eye.z > r[1] && eye.z < r[3] && eye.y < H(eye.x, eye.z) + r[4]); if (!g) break; eye.lerp(aim, .08); }
+    for (let it = 0; it < 30; it++) {
+      let hit = false;
+      for (let i = 1; i < 12 && !hit; i++) { const q = eye.clone().lerp(aim, i / 12); hit = this.groves.some(r => q.x > r[0] && q.x < r[2] && q.z > r[1] && q.z < r[3] && q.y < H(q.x, q.z) + r[4] * .85); }
+      if (!hit) return this.ground(eye);
+      if (eye.y > H(eye.x, eye.z) + 9) return null;   // không nâng máy thành góc nhìn từ trời xuống tán cây: báo bị che
+      eye.y += 1.2;
+    }
+    return null;
+  }
+  ground(eye) { eye.y = Math.max(eye.y, this.H(eye.x, eye.z) + 1.0); return eye; }
+  camera(cam, u, dt) {
+    const p = u * 100; let i = 0; while (i + 1 < this.shots.length && this.shots[i + 1].p <= p) i++;
+    const shot = this.shots[i]; let w = this.want(shot, p);
+    if (!this.clear(w.eye, w.aim)) { const c = this.cam0; w = { eye: V3(...c.eye), aim: V3(...c.target), fov: c.fov ?? 48 }; this.ground(w.eye); }   // bị tán cây che: về góc toàn mở cảnh
+    const cut = i !== this.cur || !this.eye; this.cur = i;
+    if (cut) { this.eye = w.eye.clone(); this.aim = w.aim.clone(); this.fov = w.fov; }
+    else { const ke = 1 - Math.exp(-Math.max(0, dt) / .9), ka = 1 - Math.exp(-Math.max(0, dt) / .45); this.eye.lerp(w.eye, ke); this.aim.lerp(w.aim, ka); this.fov += (w.fov - this.fov) * ke; }
+    // máy cầm tay rất nhẹ, không rung giật
+    const t = this.S.T || 0, n = (a, b) => Math.sin(t * a + b) * .6 + Math.sin(t * a * 2.3 + b) * .3;
+    const hand = ['establish', 'wide', 'descent'].includes(shot.type) ? .015 : .035;
+    cam.position.copy(this.eye).add(V3(n(1.1, 1) * hand, n(1.4, 2) * hand * .7, n(.9, 3) * hand));
+    cam.fov = this.fov; cam.updateProjectionMatrix(); cam.lookAt(this.aim);
+    return { p: cam.position.clone(), la: this.aim.clone(), shot: shot.type };
+  }
+}

@@ -199,3 +199,62 @@ export function makeJet({ nation = 'us', scale = 1, insignia = null } = {}) {   
   mark(root, pm, insignia || (S.own ? S.mk : nation), [{ p: [3.4, 0, 1.2], n: [0, 1, 0], s: 1.4, d: 1.2 }, { p: [-3.4, 0, 1.2], n: [0, 1, 0], s: 1.4, d: 1.2 }, { p: [0, 1.5, 5.0], n: [1, 0, 0], s: 1.2, d: 1.2 }]);
   root.userData = { guns: tips, nation, kind: 'jet', slots: [{ p: [0, -.26, -3.2], r: Math.PI, pose: 'sit' }], update() { } }; root.scale.setScalar(scale); return root;
 }
+
+// ---------- máy bay vận tải thả dù (dựng bằng code, kích thước thật theo mét) ----------
+// cv2 = DHC-4/CV-2 Caribou (Lục quân Mỹ, sơn ô liu), cv7 = DHC-5/CV-7 Buffalo (đuôi chữ T, động cơ tuabin),
+// c123 = C-123 Provider (Không quân Mỹ, năm 1965 còn để kim loại trần), c130 = C-130 Hercules (4 động cơ),
+// c47 = C-47 Dakota (cánh thấp, không có cửa sau, thả qua cửa hông).
+export const TRANSPORTS = {
+  cv2: { len: 22.1, span: 29.2, R: 1.32, wing: 'high', eng: 2, radial: 1, prop: 2.05, blades: 3, tail: 'conv', fin: 4.6, ramp: 1, up: 0x4c4f37, lo: 0x4c4f37, metal: .08, rough: .62 },
+  cv7: { len: 24.1, span: 29.3, R: 1.4, wing: 'high', eng: 2, radial: 0, prop: 2.2, blades: 3, tail: 'T', fin: 5.2, ramp: 1, up: 0x4c4f37, lo: 0x4c4f37, metal: .08, rough: .62 },
+  c123: { len: 23.1, span: 33.5, R: 1.55, wing: 'high', eng: 2, radial: 1, prop: 2.1, blades: 3, tail: 'conv', fin: 5.0, ramp: 1, up: 0xb1b3ae, lo: 0xa7a9a4, metal: .45, rough: .42 },
+  c130: { len: 29.8, span: 40.4, R: 1.75, wing: 'high', eng: 4, radial: 0, prop: 2.05, blades: 4, tail: 'conv', fin: 5.6, ramp: 1, up: 0xa9aca8, lo: 0xa2a5a1, metal: .4, rough: .45 },
+  c47: { len: 19.4, span: 29.0, R: 1.18, wing: 'low', eng: 2, radial: 1, prop: 1.75, blades: 3, tail: 'conv', fin: 3.4, ramp: 0, up: 0xaeb0ac, lo: 0xa6a8a3, metal: .45, rough: .42 },
+};
+export function makeTransport({ type = 'cv2', nation = 'us' } = {}) {
+  const S = TRANSPORTS[type] || TRANSPORTS.cv2, root = new THREE.Group(), paint = [], dark = [], glass = [], metal = [];
+  const L = S.len, R = S.R, z = f => -L / 2 + f * L, up = S.ramp;
+  // thân: mũi tròn, khoang hàng gần như hộp bo tròn, đuôi vểnh lên để lộ cửa sau (hoặc thon đều với C-47)
+  const secs = up ? [[0, .16, .2, .08], [.035, .58, .62, .06], [.09, .9, .92, .02], [.17, 1, 1, 0], [.56, 1, 1, 0], [.66, .88, .8, .24], [.8, .55, .46, .62], [.93, .26, .24, .88], [1, .12, .14, .96]]
+    : [[0, .14, .18, -.02], [.04, .6, .65, 0], [.11, .93, .95, 0], [.2, 1, 1, 0], [.5, .98, .98, .03], [.7, .72, .72, .2], [.88, .38, .4, .38], [1, .1, .12, .45]];
+  paint.push(loft(secs.map(([f, rx, ry, cy]) => ({ z: z(f), rx: rx * R, ry: ry * R, cy: cy * R, pw: up ? 2.6 : 2.2 })), 32));
+  // kính buồng lái: hai dải kính hai bên mũi và kính chắn gió
+  for (const s of [-1, 1]) put(glass, new THREE.BoxGeometry(.04, .42, 1.3), s * R * .86, R * .48, z(.075), 0, s * .32, s * .18);
+  put(glass, new THREE.BoxGeometry(R * 1.2, .5, .05), 0, R * .62, z(.052), -.62, 0, 0);
+  // cánh
+  const b = S.span / 2, c0 = S.span * .118, c1 = c0 * .55, wy = S.wing === 'high' ? R * .98 : -R * .55, wz = z(S.wing === 'high' ? .3 : .28);
+  const sts = []; for (let i = 0; i <= 6; i++) { const u = i / 6, gull = type === 'cv2' ? Math.min(u, .3) * 1.1 + Math.max(0, u - .3) * .12 : u * (S.wing === 'low' ? .9 : .25); sts.push({ x: .2 + u * (b - .2), y: wy + gull, zLE: wz + u * (c0 - c1) * .3, chord: c0 + (c1 - c0) * u, thick: .15 - .04 * u }); }
+  const wR = wing(sts); paint.push(wR, mirror(wR));
+  if (S.wing === 'high') for (const s of [-1, 1]) put(paint, new THREE.BoxGeometry(R * .9, .35, c0 * .9), s * R * .25, R * .9, wz + c0 * .45, 0, 0, 0); // gốc cánh nối nóc thân
+  const wingAt = x => { const u = (Math.abs(x) - .2) / (b - .2); const st = sts[Math.min(5, Math.floor(u * 6))]; return { y: st.y, zLE: st.zLE }; };
+  // động cơ + cánh quạt
+  const props = [], ex = S.eng === 2 ? [b * .3] : [b * .24, b * .47];
+  for (const x0 of ex) for (const s of [-1, 1]) { const x = s * x0, w = wingAt(x), ny = w.y - (S.radial ? .55 : .45), r = S.radial ? .78 : .55, lenN = S.radial ? c0 * 1.05 : c0 * 1.5;
+    paint.push(loft([{ z: w.zLE - 1.15, rx: r * .82, ry: r * .82, cx: x, cy: ny }, { z: w.zLE - .7, rx: r, ry: r, cx: x, cy: ny }, { z: w.zLE + lenN * .55, rx: r * .9, ry: r * .95, cx: x, cy: ny - .05 }, { z: w.zLE + lenN, rx: r * .3, ry: r * .4, cx: x, cy: ny + .1 }], 22));
+    if (S.radial) put(dark, new THREE.CylinderGeometry(r * .78, r * .78, .08, 24), x, ny, w.zLE - 1.17, Math.PI / 2, 0, 0); // mặt trước nắp động cơ hình sao
+    put(metal, new THREE.ConeGeometry(.28, .55, 16), x, ny, w.zLE - 1.45, -Math.PI / 2, 0, 0);
+    const pr = propeller(S.prop, S.blades, .22); pr.position.set(x, ny, w.zLE - 1.3); root.add(pr); props.push(pr); }
+  // đuôi
+  const tz = z(up ? .84 : .82), ty = (up ? .62 : .3) * R + R * (up ? .35 : .65), fh = S.fin, fc = L * .2;
+  const fin = []; for (let i = 0; i <= 5; i++) { const u = i / 5; fin.push({ y: ty + u * fh, x0: 0, zLE: tz - fc * .25 + u * fc * .42, chord: fc * (1 - .45 * u), thick: .1 }); } paint.push(wing(fin, true));
+  if (type === 'c123' || type === 'c130') put(paint, new THREE.BoxGeometry(.25, fh * .35, fc * .6), 0, ty + fh * .1, tz - fc * .45, .5, 0, 0); // gờ sống lưng trước vây đuôi
+  const hy = S.tail === 'T' ? ty + fh * .98 : ty + .15, hz = S.tail === 'T' ? tz + fc * .3 : tz, hb = S.span * .2, hc = L * .13;
+  const hs = []; for (let i = 0; i <= 3; i++) { const u = i / 3; hs.push({ x: .15 + u * hb, y: hy + u * .1, zLE: hz + u * hc * .2, chord: hc * (1 - .4 * u), thick: .08 }); } const hR = wing(hs); paint.push(hR, mirror(hR));
+  // cửa sau: lòng khoang tối + tấm dốc hạ xuống khi thả
+  let ramp = null, door = null;
+  if (up) {
+    const ang = Math.atan2(.72 * R, .14 * L), hole = new THREE.Mesh(new THREE.PlaneGeometry(R * 1.3, L * .155), new THREE.MeshBasicMaterial({ color: 0x0b0b0a, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3 }));
+    hole.position.set(0, -R * .2 - .06, z(.73)); hole.rotation.x = Math.PI / 2 - ang; hole.visible = false; root.add(hole); door = hole;
+    ramp = new THREE.Group(); ramp.position.set(0, -R * .78, z(.6)); root.add(ramp);
+    const rg = []; put(rg, new THREE.BoxGeometry(R * 1.45, .1, L * .13), 0, 0, L * .065); ramp.add(paintMesh(rg, S.lo, S.lo, S.lo, { rough: S.rough, metal: S.metal }));
+    ramp.rotation.x = -.54; ramp.visible = false;
+  } else { door = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 1.7), new THREE.MeshBasicMaterial({ color: 0x0c0c0b, side: THREE.DoubleSide })); door.position.set(-R * 1.0, R * .05, z(.66)); door.rotation.y = Math.PI / 2; door.visible = false; root.add(door); }
+  const pm = paintMesh(paint, S.up, S.lo, S.up, { rough: S.rough, metal: S.metal, dust: .55 });
+  root.add(pm); if (dark.length) root.add(solid(dark, 0x161614, .7, .2)); if (metal.length) root.add(solid(metal, 0x55575a, .4, .6));
+  if (glass.length) root.add(new THREE.Mesh(mergeGeometries(glass.map(g => g.index ? g.toNonIndexed() : g)), glassMat()));
+  mark(root, pm, nation === 'vn' || nation === 'sv' ? 'vn' : 'us', [{ p: [R * .98, R * .25, z(.6)], n: [1, 0, 0], s: 1.6, d: 1.2 }, { p: [-R * .98, R * .25, z(.6)], n: [-1, 0, 0], s: 1.6, d: 1.2 }]);
+  // cửa thả: điểm hàng/người rời máy bay (trong hệ toạ độ máy bay)
+  const exit = up ? new THREE.Vector3(0, -R * .55, z(.74)) : new THREE.Vector3(-R * 1.05, -R * .2, z(.66));
+  root.userData = { kind: 'transport', type, nation, exit, length: L, props, openRamp(k) { if (ramp) { ramp.visible = k > .02; ramp.rotation.x = .08 - (1 - k) * .62; } if (door) door.visible = k > .15; }, update(t) { for (const [i, p] of props.entries()) p.rotation.z = t * 38 + i; } };
+  return root;
+}

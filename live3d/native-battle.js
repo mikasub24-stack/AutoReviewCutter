@@ -2,6 +2,7 @@
 // Không có AI tự chọn chỗ chạy hay tự bắn lung tung: vị trí, hướng, hành động, thương vong đều do nativeStage.battle quy định.
 import * as THREE from 'three';
 import { Battle } from './battle.js';
+import { AirDrop } from './airdrop.js';
 
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 const AIR = new Set(['helicopter', 'fighter', 'bomber']);
@@ -70,6 +71,7 @@ export class NativeBattle extends Battle {
       for (const a of unit.men) this.stepMan(a, unit, s, k, yaw, speed, tc, shooting, dt, H);
       for (const v of unit.cars) this.stepCar(v, unit, s, k, yaw, speed, tc, shooting, dt, H);
     }
+    for (const d of this.drops || []) d.update(dt);
     for (const v of this._rm) { this.scene.remove(v.g); const i = this.vs.indexOf(v); if (i >= 0) this.vs.splice(i, 1); } this._rm.clear();
     for (const v of this.vs) { if (v.crew) for (const a of v.crew) a.mixer.update(dt); const ud = v.ac && v.ac.userData; if (ud && ud.update) ud.update(this.t); }   /* chỉ quay cánh quạt và cử động tổ lái, không thêm pháo phòng không hay bom ngoài kịch bản */
     fx.update(dt);
@@ -128,6 +130,7 @@ export class NativeBattle extends Battle {
     }
   }
   event(e, H) {
+    if (e.kind === 'airdrop' || e.kind === 'paradrop') { (this.drops = this.drops || []).push(new AirDrop(this, e, H)); return; }
     const fx = this.fx, R = this.R, n = e.count ?? (e.kind === 'airstrike' ? 4 : e.kind === 'shell' ? 5 : 1), r = e.radius ?? 6;
     for (let i = 0; i < n; i++) {
       const x = e.at[0] + (R() - .5) * 2 * r, z = e.at[1] + (R() - .5) * 2 * r, at = V3(x, H(x, z), z), t = fx.t + i * (e.kind === 'airstrike' ? .22 : .55) + R() * .2;

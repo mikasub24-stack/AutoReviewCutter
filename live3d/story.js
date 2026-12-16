@@ -7,6 +7,7 @@ import { Battle, fixWorldMats, crossMode } from './battle.js';
 import { NativeBattle } from './native-battle.js';
 import { FX } from './fx.js';
 import { foliageLift, scenicAirHeight } from './auto-film.js';
+import { NativeFilm } from './native-film.js';
 import { buildNativeScene } from './native-stage.js';
 import { nativeLegRig, nativeHandRig, nativeWristPose, stabilizePlantedFoot, calibrateBoots, levelNativeBoots, keepToeAboveDeck, makeNativeGaze, restoreGaze, nativeStageGaze, makeNativeHumanPolish, resetNativeHuman, nativeHumanPosture, nativeRelaxedArms, nativeDisplacementGait, straightenStandingLegs } from './native-rig.js';
 import { flagTexture } from './flags.js';
@@ -120,7 +121,7 @@ export class Story {
     sc.actors.forEach((row, ai) => this.actors.push(this.makeActor(row, ai, sc, tl)));
     this.camState = null; this.autoPlan = null; this.fxOn = sc.fx; this.blasts = []; this.rig = null; this._lastMove = null;
     { const ev = window.__ev = window.__ev || [], rain = /rain|storm/.test(weather), storm = /storm/.test(weather), water = /sea|beach|river|coast|harbo|port|ship/.test(sc.place || '') || !!(this.env && this.env.riverZ != null), ph = Math.random(); for (let tt = 0; tt < this.dur; tt += 37.5) ev.push({ t: this.T + tt, kind: 'warbed', seconds: Math.min(38, this.dur - tt + .6), tod: sc.tod, place: sc.place, rain, storm, water, phase: (i * 1.7 + tt) % 6.28, gain: 1 }); }
-    if (native) { if (native.battle) this.battle = new NativeBattle(this, sc, this.sides[this.sideIds[0]], this.sides[this.sideIds[1]], native.battle); }   /* cách dựng mới: chỉ có trận khi kịch bản ghi rõ từng đơn vị đi đâu, làm gì, lúc nào */
+    if (native) { if (native.battle) { this.battle = new NativeBattle(this, sc, this.sides[this.sideIds[0]], this.sides[this.sideIds[1]], native.battle); this.battle.stage = native; } }   /* cách dựng mới: chỉ có trận khi kịch bản ghi rõ từng đơn vị đi đâu, làm gì, lúc nào */
     else if ((war || sc.war) && !(this.autoFilm && sc.place === 'warroom' && sc.war?.battle === 'quiet') && !/nb=1/.test(location.search) && !window.__nb) this.battle = new Battle(this, sc, this.sides[this.sideIds[0]], this.sides[this.sideIds[1]]);
   }
 
@@ -457,6 +458,12 @@ export class Story {
   focusOf(id) { return this.actors.find(a => a.id === id) || this.actors[0]; }
   camera(u, dt) {
     if (this.autoFilm && this.env?.cursor) {
+      // Cảnh trận theo kịch bản: kịch bản chỉ ghi một góc mở cảnh (hoặc ghi rõ cameraMode:'film') thì máy quay tự cắt cú máy theo diễn biến.
+      const ns = this.sc.nativeStage, bt = this.battle;
+      if (bt?.plan && ns && (ns.cameraMode === 'film' || (ns.cameraMode !== 'script' && ns.cameras?.length === 1))) {
+        bt.film = bt.film || new NativeFilm(this, bt, ns);
+        this.camState = bt.film.camera(this.cam, u, dt); this.dof = false; this.shake = null; return;
+      }
       this.camState=this.env.cursor(this.cam,u,this.actors);this.dof=false;this.shake=null;return;
     }
     const sc = this.sc, plan = (sc.shotPlan && sc.shotPlan.length ? sc.shotPlan : (this.autoPlan = this.autoPlan || autoShots(sc, this))), pct = u * 100;

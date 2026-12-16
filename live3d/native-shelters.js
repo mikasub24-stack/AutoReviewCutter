@@ -14,6 +14,22 @@ function cloth(g,m,fn,nu=28,nv=20){
  }
  const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(p,3));geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geo.setIndex(i);geo.computeVertexNormals();return add(g,geo,m);
 }
+const tentTex=new Map();
+function canvasTent(base){
+ const col=base?.color?base.color.clone():new T.Color(0x7b8166),key=col.getHexString();
+ if(!tentTex.has(key)){
+  const n=256,cv=document.createElement('canvas');cv.width=cv.height=n;const x=cv.getContext('2d');
+  const c0=new T.Color().setRGB(.37,.38,.27,T.SRGBColorSpace).lerp(col.clone(),.05);   /* bạt quân dụng màu ô liu bạc (không theo màu vải sáng của cảnh); getHexString đã ra sRGB */
+  x.fillStyle='#'+c0.getHexString();x.fillRect(0,0,n,n);
+  let sd=7;const r=()=>((sd=(sd*16807)%2147483647)/2147483647);
+  for(let i=0;i<5200;i++){const l=r()<.5?255:0;x.fillStyle=`rgba(${l},${l},${l},${.015+r()*.03})`;x.fillRect(r()*n,r()*n,1+r()*3,1);}
+  for(let i=0;i<14;i++){const gx=r()*n,gy=r()*n,gr=x.createRadialGradient(gx,gy,2,gx,gy,10+r()*34);gr.addColorStop(0,`rgba(40,36,22,${.05+r()*.08})`);gr.addColorStop(1,'rgba(40,36,22,0)');x.fillStyle=gr;x.fillRect(0,0,n,n);}
+  for(let k=1;k<5;k++){const sx=k*n/5;x.fillStyle='rgba(30,28,18,.22)';x.fillRect(sx-1,0,2,n);x.fillStyle='rgba(255,255,240,.07)';x.fillRect(sx+1,0,1,n);}
+  const gb=x.createLinearGradient(0,0,0,n*.22);gb.addColorStop(0,'rgba(70,52,30,.45)');gb.addColorStop(1,'rgba(70,52,30,0)');   /* ảnh lật dọc: mép trên ảnh là chân vách (t=1) */x.fillStyle=gb;x.fillRect(0,0,n,n);
+  const tx=new T.CanvasTexture(cv);tx.colorSpace=T.SRGBColorSpace;tx.anisotropy=4;tentTex.set(key,tx);
+ }
+ const m=new T.MeshStandardMaterial({color:0xffffff,map:tentTex.get(key),roughness:.93,side:T.DoubleSide});return m;
+}
 export function scenicShelter({style='house',size=[5,3,4],stilts=false,roof='tile',architecture=null}={},base){
  const [w,h,d]=size,g=new T.Group();g.name='Live3D '+style;
  const timber=mat(0x52392a),frame=mat(0x76513a),dark=mat(0x332d23),reed=mat(0x927344);
@@ -31,16 +47,31 @@ export function scenicShelter({style='house',size=[5,3,4],stilts=false,roof='til
   return g;
  }
  if(style==='tent'){
-  const textile=base||mat(0x7b8166),a=w*.5;
-  for(const sign of [-1,1])cloth(g,textile,(u,t)=>{
-   const x=(u-.5)*w,y=h*(1-t)-h*.032*Math.sin(u*Math.PI)*Math.sin(t*Math.PI)+h*.014*Math.sin(u*44)*t*t;
-   return [x,y,sign*d*.5*t];
-  });
-  // Back curtain and two pulled-back front flaps, leaving a visible doorway.
-  for(const x of [-a,a])for(const side of [-1,1])cloth(g,textile,(u,t)=>{
-   const f=x>0?.35:1,z=side*d*.5*t*(.08+(f-.08)*u);
-   return [x+(x<0?.012:-.012)*Math.sin(Math.PI*u)*t,h*(1-t),z];},15,12);
-  rod(g,timber,v(-a,0,0),v(-a,h,0),.035);rod(g,timber,v(a,0,0),v(a,h,0),.035);
+  // Lều vải quân dụng (kiểu GP nhỏ): vách thấp, mái dốc võng giữa khung, cửa trước vén, cột, xà nóc, dây chằng và cọc.
+  const textile=canvasTent(base),rope=mat(0x8c7d5c,.95),pole=mat(0x4a3a28),inside=new T.MeshBasicMaterial({color:0x14130f,side:T.DoubleSide});
+  const a=w*.5,c=d*.5,wallH=h*.36,ov=.22,nSeg=Math.max(2,Math.round(w/1.4));
+  const roofY=(u,t)=>h-(h-wallH)*t-.06*h*Math.sin(u*Math.PI)*Math.sin(t*Math.PI)-.045*Math.abs(Math.sin(u*Math.PI*nSeg))*t*t*t;
+  for(const sign of [-1,1]){
+   cloth(g,textile,(u,t)=>[(u-.5)*(w+.08),roofY(u,Math.min(1,t*1.12))-(t>.893?(t-.893)*1.6:0),sign*(c+ov)*t],30,18);
+   // vách: hơi phồng giữa, chân vách loe ra (diềm đất)
+   cloth(g,textile,(u,t)=>{const y=wallH*(1-t);return [(u-.5)*w,y,sign*(c+.025*Math.sin(u*Math.PI)*Math.sin(t*Math.PI)+(t>.86?(t-.86)*.9:0))];},24,6);
+  }
+  // vách hồi sau kín; hồi trước có cửa hai mảnh vén buộc sang hai bên
+  const gable=(x,z0,z1,lift)=>cloth(g,textile,(u,t)=>{const z=z0+(z1-z0)*u,top=wallH+(h-wallH)*(1-Math.abs(z)/c);return [x+lift*Math.sin(Math.PI*u)*(1-t),top*(1-t),z];},14,10);
+  gable(-a,-c,c,-.02);
+  gable(a,-c,-.32,.02);gable(a,.32,c,.02);
+  for(const sgn of [-1,1])cloth(g,textile,(u,t)=>{const z=sgn*(.32+.25*u*(1-t*.6)),top=wallH+(h-wallH)*(1-Math.abs(sgn*.32)/c);return [a+.04+.06*u,(top*.92)*(1-t)+.35*t*t,z];},6,8);
+  const hole=new T.Mesh(new T.PlaneGeometry(.66,h*.9),inside);hole.position.set(a-.25,h*.45,0);hole.rotation.y=Math.PI/2;g.add(hole);
+  // khung
+  for(const x of [-a,a])rod(g,pole,v(x,0,0),v(x,h+.12,0),.045);
+  rod(g,pole,v(-a,h-.02,0),v(a,h-.02,0),.04);
+  // dây chằng và cọc dọc hai mái
+  for(const sign of [-1,1])for(let i=0;i<=nSeg;i++){
+   const x=-a+w*i/nSeg,e=v(x,wallH+.02,sign*(c+.02)),k=v(x+(i===0?-.35:i===nSeg?.35:0),0,sign*(c+1.25));
+   rod(g,rope,e,k.clone().add(v(0,.08,0)),.009);
+   add(g,new T.CylinderGeometry(.025,.018,.32,6),pole,k.clone().add(v(0,.12,0))).rotation.z=sign*.25;
+  }
+  for(const x of [-a,a]){const k=v(x+Math.sign(x)*1.4,0,0);rod(g,rope,v(x,h+.1,0),k.clone().add(v(0,.08,0)),.01);add(g,new T.CylinderGeometry(.025,.018,.32,6),pole,k.clone().add(v(0,.12,0)));}
   return g;
  }
  const stilt=style==='stiltHouse'||stilts, floor=stilt?h*.26:h*.035;

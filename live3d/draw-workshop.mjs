@@ -42,7 +42,7 @@ function normalize(raw){
   if(!Object.hasOwn(opFields,kind))throw Error(x.id+': công cụ hình chưa được hỗ trợ trong Xưởng vẽ.');
   if(typeof x.color!=='string'||!/^#[a-f\d]{6}$/i.test(x.color))throw Error(x.id+': màu không hợp lệ.');
   const finish=x.finish??'matte';
-  if(!['matte','wood','metal','stone','fabric'].includes(finish))throw Error(x.id+': vật liệu không hợp lệ.');
+  if(!['matte','wood','metal','stone','fabric','paint'].includes(finish))throw Error(x.id+': vật liệu không hợp lệ.');
   const part=Object.fromEntries(opFields[kind].filter(k=>Object.hasOwn(x.part,k)).map(k=>[k,clone(x.part[k])]));
   // Narrow the payload of nested sections to recognized numeric vertex fields.
   if(kind==='loft'&&Array.isArray(part.sections))part.sections=part.sections.map(q=>({y:q?.y,rim:q?.rim}));
@@ -50,7 +50,7 @@ function normalize(raw){
   if(x.parent!==undefined&&(typeof x.parent!=='string'||x.parent===x.id))throw Error(x.id+': liên kết bộ phận sai.');
   return {id:x.id,label:String(x.label||names[kind]).trim().slice(0,55)||names[kind],at:[...x.at],yaw:x.yaw,color:x.color,finish,part,...(x.parent?{parent:x.parent}:{})};
  });
- const palette={};for(const [k,v] of Object.entries(raw.palette||{})){if(!/^[a-z][a-z0-9_]{0,15}$/.test(k)||!['matte','wood','metal','stone','fabric'].includes(v?.finish)||!/^#[a-f\d]{6}$/i.test(v?.color||''))throw Error('Bảng vật liệu có màu không hợp lệ: '+k);palette[k]={finish:v.finish,color:v.color};}
+ const palette={};for(const [k,v] of Object.entries(raw.palette||{})){if(!/^[a-z][a-z0-9_]{0,15}$/.test(k)||!['matte','wood','metal','stone','fabric','paint'].includes(v?.finish)||!/^#[a-f\d]{6}$/i.test(v?.color||''))throw Error('Bảng vật liệu có màu không hợp lệ: '+k);palette[k]={finish:v.finish,color:v.color};}
  const d={version:1,format:'live3d-drawing',title:String(raw.title||'Bản vẽ mới').slice(0,75),objects,palette};
  compile(d);return d;
 }
@@ -137,7 +137,7 @@ function controls(o){
  const top=elem('div',null,'row');top.append(label('Tên đối tượng',name));
  const cb=elem('input');cb.type='color';cb.value=o.color;cb.dataset.field='color';cb.onchange=()=>mutate(()=>o.color=cb.value,'Đã đổi màu.');
  const sel=elem('select');sel.dataset.field='finish';
- for(const [v,t] of Object.entries({matte:'Mờ',wood:'Gỗ',metal:'Kim loại',stone:'Đá',fabric:'Vải'})){const op=elem('option',t);op.value=v;sel.append(op);}
+ for(const [v,t] of Object.entries({matte:'Mờ',wood:'Gỗ',metal:'Kim loại',stone:'Đá',fabric:'Vải',paint:'Sơn trên gỗ'})){const op=elem('option',t);op.value=v;sel.append(op);}
  sel.value=o.finish;sel.onchange=()=>mutate(()=>o.finish=sel.value,'Đã đổi vật liệu.');
  const c=elem('div',null,'row');c.append(label('Màu',cb),label('Vật liệu',sel));container.append(top,c);
  const parent=elem('select');parent.dataset.field='parent';
@@ -283,7 +283,7 @@ $('frame').onclick=()=>center(get());
 $('saveDoc').onclick=()=>{download(fileName()+'.l3d-drawing.json',doc);status('Đã tải bản vẽ chỉnh sửa được.');};
 // ===== Tạo hình cũ (Studio) gộp vào đây: bản vẽ bộ phận cũ đổi thành chuỗi bước của Dựng tự do, sửa tiếp được bằng mọi công cụ =====
 const isOldShape=raw=>raw&&raw.format!=='live3d-drawing'&&Array.isArray(raw.parts)&&raw.parts.length&&raw.parts.every(p=>p&&typeof p.kind==='string');
-const FIN={wood:'wood',bamboo:'wood',thatch:'fabric',leaf:'matte',metal:'metal',bronze:'metal',brass:'metal',ceramic:'stone',glaze:'stone',stone:'stone',cloth:'fabric',fabric:'fabric',paper:'matte',clay:'stone'};
+const FIN={wood:'wood',bamboo:'wood',thatch:'fabric',leaf:'matte',metal:'metal',bronze:'metal',brass:'metal',ceramic:'stone',glaze:'stone',stone:'stone',cloth:'fabric',fabric:'fabric',paper:'matte',clay:'stone',paint:'paint',painted:'paint'};
 function oldToSteps(spec){
  const steps=[],palette={},roots=[],MK=globalThis.Live3DMeshKit,byId=new Map(spec.parts.map(p=>[p.id,p]));
  const offset=p=>{let o=[0,0,0],q=p,guard=0;while(q&&guard++<20){o=o.map((v,j)=>v+(q.pos?.[j]??0));q=q.attach&&byId.get(q.attach);}return o;};
