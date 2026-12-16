@@ -60,6 +60,9 @@ export function roomCoverage(dur, first, reaction, kind, beat, captions = [], st
     out.push({p:pct(close),type:'pair',move:'hold',focus:first});
   return out;
 }
+const VEH_NAT={tank:['us','de','su','jp','vn','gb'],truck:['us','de','su'],jeep:['us','de','su'],halftrack:['us','de'],howitzer:['us','de','su'],helicopter:['us','sv']};
+const VEH_ALIAS={gb:'gb',fr:'us',pl:'su',it:'de',au:'us',ca:'us',nl:'us',gr:'us',fi:'su',cn:'su',sv:'us',kr:'us',nz:'us'};
+function vehicleModelFor(kind,nat){const L=VEH_NAT[kind];return !!L&&(L.includes(nat)||L.includes(VEH_ALIAS[nat]));}
 export function prepareAutomaticTimeline(t) {
   const context = {
     forestRegion: t.era === 'vietnam' && t.scenes.some(s => FOREST_CONTEXT.test((s.captions || []).map(c => c.text || '').join(' '))),
@@ -72,13 +75,16 @@ export function prepareAutomaticTimeline(t) {
       catch(e){throw new Error('Cảnh '+(i+1)+' («'+(t.eras?.[i]?.title||s.title||'chưa đặt tên')+'»): '+e.message,{cause:e});}
       if (t.era) {
         if(!stage.period) throw new Error('Cảnh '+(i+1)+': thiếu năm, địa bàn hoặc danh sách phục trang/đạo cụ.');
-        throw new Error('Cảnh '+(i+1)+': chưa có danh mục tài sản lịch sử đã xác minh cho trình dựng cảnh mới; không tự chọn mẫu khác.');
+        /* phục trang theo phe (tl.sides) và xe theo nước (danh mục của battle.js) là cùng bộ tài sản cách dựng cũ đã dùng cho thời kỳ này; xe không có mẫu của nước đó thì báo lỗi, không thay mẫu khác */
+        const sideIds=(t.sides||[]).map(x=>x.id);
+        if(stage.battle&&sideIds.length<2) throw new Error('Cảnh '+(i+1)+': trận đánh cần hai phe trong tl.sides.');
+        for(const u of stage.battle?.units||[]){ if(u.kind==='infantry')continue; const nat=sideIds[u.side==='b'?1:0]; if(!vehicleModelFor(u.kind,nat)) throw new Error('Cảnh '+(i+1)+': chưa có mẫu '+u.kind+' của phe '+nat+' cho thời kỳ này; không tự chọn mẫu khác.'); }
       }
       const placed = actors.map(a=>({...a,keys:stage.blocking[a.id].map(k=>({
         f:k.p/100, at:'stand1', px:k.at[0], py:k.at[1], pz:k.at[2],
         pose:k.pose, face:k.face||'neutral', ry:k.yaw??0, ...(k.gaze?{gaze:k.gaze}:{}),
       }))}));
-      return {...s,nativeStage:stage,actors:placed,place:'native_stage',war:undefined,fx:undefined,quietStage:true};
+      return stage.battle?{...s,nativeStage:stage,actors:placed,place:'native_stage',war:{...(s.war||{}),battle:'infantry',scripted:'native'},quietStage:false}:{...s,nativeStage:stage,actors:placed,place:'native_stage',war:undefined,fx:undefined,quietStage:true};
     }
     const actors = safeActors(s.actors), aerialTerrain = aerialScenery(s, context);
     const cam = { ...s.cam };

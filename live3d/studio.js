@@ -254,7 +254,7 @@ function showProps(onlyNums) {
   const L = sel != null && live.get(sel), P = $('#props'); if (!L) { P.innerHTML = '<div class="empty">Chưa chọn gì. Bấm vào một vật trong khung hình, hoặc thêm vật từ cột bên trái.</div>'; return; }
   const o = L.obj; if (onlyNums) { for (const [k, i] of [['pos', 0], ['pos', 1], ['pos', 2]]) { const e = $(`#n_${k}${i}`); if (e) e.value = o[k][i]; } const r = $('#n_ry'); if (r) r.value = Math.round(o.rot[1] * 57.3); return; }
   let h = `<label class="f">Tên</label><input id="pName" value="${o.name.replace(/"/g, '&quot;')}">`;
-  if (o.kind === 'shape') h += `<button id="pShapeEdit" class="wide">🛠 Sửa từng bộ phận của hình này</button>`;
+  if (o.kind === 'shape') h += `<button id="pShapeEdit" class="wide">🛠 Sửa hình này trong Xưởng vẽ</button>`;
   if (o.kind === 'prim') h += field('Màu', `<input type="color" id="pColor" value="${o.color}">`) + field('Vân bề mặt', `<select id="pTex"><option value="">Màu trơn</option>${opt(TEX, o.tex, TEX_VI)}</select>`) + field('Độ bóng kim loại', `<input type="range" id="pMetal" min="0" max="1" step=".05" value="${o.metal || 0}">`);
   if (o.kind === 'build') { const p = o.opts;
     if (o.build === 'house' || o.build === 'village') h += field('Kiểu nhà', `<select data-o="style">${opt(['euro_brick', 'euro_stone', 'plaster', 'timber', 'viet_tile', 'viet_thatch'], p.style, { euro_brick: 'Nhà gạch châu Âu', euro_stone: 'Nhà đá châu Âu', plaster: 'Nhà trát vữa', timber: 'Nhà khung gỗ', viet_tile: 'Nhà ngói Việt', viet_thatch: 'Nhà tranh Việt' })}</select>`);
@@ -278,7 +278,7 @@ function showProps(onlyNums) {
   P.innerHTML = h;
   const ch = (fn, what, rebuild = true) => e => { fn(e.target.value); if (rebuild) build(o); else place(L); select(o.id); commit(what + ' ' + o.name); };
   $('#pName').onchange = e => { o.name = e.target.value || o.name; commit('Đổi tên'); refreshChars(); };
-  if ($('#pShapeEdit')) $('#pShapeEdit').onclick = () => { shapeEd = o.id; $$('[data-tab]').forEach(x => x.classList.toggle('on', x.dataset.tab === 'shape')); $$('.pane').forEach(q => q.classList.toggle('show', q.id === 'p-shape')); refreshShape(); };
+  if ($('#pShapeEdit')) $('#pShapeEdit').onclick = () => { /* Tạo hình đã gộp vào Xưởng vẽ: hình cũ mở thành chuỗi bước để sửa bằng cùng bộ công cụ */ try { localStorage.setItem('live3d.openShapeInWorkshop', JSON.stringify(o.spec || {})); } catch { } $('#bWorkshop').click(); };
   if (o.kind === 'prim') { $('#pColor').oninput = e => { o.color = e.target.value; L.root.children[0].material.color.set(o.color); }; $('#pColor').onchange = () => commit('Đổi màu ' + o.name); $('#pTex').onchange = ch(v => { o.tex = v || null; if (v) o.color = '#ffffff'; }, 'Đổi vân'); $('#pMetal').onchange = ch(v => { o.metal = +v; }, 'Đổi độ bóng'); }
   $$('#props [data-o]').forEach(e => e.onchange = ch(v => { o.opts[e.dataset.o] = e.dataset.o === 'broken' ? v === 'true' : (isNaN(+v) || e.tagName === 'SELECT' ? v : +v); }, 'Chỉnh'));
   if (o.kind === 'char') { $('#cSide').onchange = ch(v => { o.side = v; o.era = ERA_OF(v); }, 'Đổi nước'); $('#cEra').onchange = ch(v => { o.era = v; }, 'Đổi thời kỳ'); $('#cRole').onchange = ch(v => { o.role = v; }, 'Đổi vai'); $('#cH').onchange = ch(v => { o.height = +v; }, 'Đổi chiều cao'); $('#cB').onchange = ch(v => { o.build = +v; }, 'Đổi vóc người'); $('#cSkin').onchange = ch(v => { o.skin = v; }, 'Đổi màu da');

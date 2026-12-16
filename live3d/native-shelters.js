@@ -49,7 +49,7 @@ export function scenicShelter({style='house',size=[5,3,4],stilts=false,roof='til
  if(architecture)g.userData.nativeArchitecture={...architecture,stilt,roof};
  const wall=base||mat(0xb1a27c);
  const rw=w*(porch?.55:.53),rz=d*(porch?.57:.54),rise=h*pitch;
- const roofMat=roof==='thatch'?mat(0x7e643b):roof==='slate'?mat(0x857b62):mat(0x744230);
+ const roofMat=roof==='thatch'?mat(0x7e643b):roof==='slate'?mat(0x857b62):mat(0x3e271d);
  cub(g,frame,0,floor,0,w,.065*h,d);
  if(stilt){
   for(const x of [-w*.45,0,w*.45])for(const z of [-d*.43,d*.43]){
@@ -81,6 +81,9 @@ export function scenicShelter({style='house',size=[5,3,4],stilts=false,roof='til
   inst.count=actual;inst.name=name+' '+skin;inst.castShadow=inst.receiveShadow=true;g.add(inst);
  }
  clad('Rear wall',wall,0,floor+wallH/2,-d*.47,w*.93,wallH,d*.055,'front',-1);
+ // Đầu hồi: tam giác vách từ đỉnh vách lên tới nóc ở hai đầu nhà, nhìn ngang không còn hở trống dưới mái.
+ { const zw=d*.47,top=t=>eave+rise*(1-Math.min(1,t)),sh=new T.Shape([new T.Vector2(-zw,eave-.02),new T.Vector2(zw,eave-.02),new T.Vector2(zw,top(zw/rz)),new T.Vector2(0,eave+rise-.03),new T.Vector2(-zw,top(zw/rz))]);
+   for(const s of [-1,1]){const geo=new T.ExtrudeGeometry(sh,{depth:w*.04,bevelEnabled:false});geo.translate(0,0,-w*.02);geo.rotateY(Math.PI/2);const gab=add(g,geo,wall,v(s*w*.455,0,0));gab.name='Gable wall';} }
  for(const s of [-1,1]){
   clad('Side wall',wall,s*w*.455,floor+wallH/2,0,w*.04,wallH,d*.94,'side',s);
   const zFront=d*(porch?.28:.457), pane=entry==='tallWindows';
@@ -136,9 +139,7 @@ export function scenicShelter({style='house',size=[5,3,4],stilts=false,roof='til
    const tone=roof==='thatch'?0x836a42+(k%4)*0x030302:roof==='slate'?0x766d5a+(k%5)*0x040403:0x6e402c+(k%5)*0x040303;
    if(!tileGroups.has(tone))tileGroups.set(tone,{m:mat(tone),pieces:[]});
    const {m,pieces}=tileGroups.get(tone),u=k/40;
-   if(roof==='tile')for(let j=0;j<8;j++){
-    const t=j/8;pTile(u,t,pieces);
-   }else if(roof==='slate'){
+   if(roof==='tile'){if(k===0)yinYangTiles(side);}else if(roof==='slate'){
     if(k%2===0&&k<40)for(let j=0;j<10;j++){
       const u1=(k+1)/40,t=(j+.5)/10,a=v(...profile(u1,t));a.y+=.032;
       const geom=new T.BoxGeometry(rw*2/20*.92,.035,Math.hypot(rz,rise)/10*.99);
@@ -147,6 +148,22 @@ export function scenicShelter({style='house',size=[5,3,4],stilts=false,roof='til
    }else{
     const a=v(...profile(u,.26)),b=v(...profile(u,1));a.y+=.018;b.y+=.023;rod(g,m,a,b,w*.008);
    }
+  }
+  // Ngói âm dương: hàng ngói âm (lòng máng ngửa lên, rộng) xen hàng ngói dương (úp lên khe giữa hai hàng âm, hẹp),
+  // mỗi hàng chia thành từng lớp viên chồng mí từ nóc xuống diềm; màu nâu đỏ cũ, viên đậm nhạt khác nhau.
+  function yinYangTiles(side){
+   const P=(u,t)=>v(...profile(u,t)),span=rw*2,cols=Math.max(8,Math.round(span/.13)),slopeL=P(.5,0).distanceTo(P(.5,1)),courses=Math.max(4,Math.round(slopeL/.32));
+   const groups=[[],[],[],[]],hash=(a,b)=>{const f=Math.sin(a*12.99+b*78.23+side*3.1)*43758.55;return f-Math.floor(f);};
+   for(let c=0;c<cols;c++){const yang=c%2===1,u=(c+.5)/cols;
+    for(let j=0;j<courses;j++){
+     const t0=j/courses,t1=Math.min(1.03,(j+.94)/courses),a=P(u,t0),b0=P(u,t1),across=P(Math.min(1,u+.01),t0).sub(P(Math.max(0,u-.01),t0)).normalize(),n0=new T.Vector3().crossVectors(across,b0.clone().sub(a).normalize());if(n0.y<0)n0.negate();
+     const b=b0.clone().addScaledVector(n0,.045),dir=b.clone().sub(a),len=dir.length();dir.normalize();const n=new T.Vector3().crossVectors(across,dir);if(n.y<0)n.negate();   /* mép dưới mỗi viên nhô lên đè viên dưới: thấy rõ từng lớp ngói */
+     const r=yang?.05:.075,geo=new T.CylinderGeometry(r*1.1,r,len,9,1,true,yang?-Math.PI/2:Math.PI/2,Math.PI);
+     const M=new T.Matrix4().makeBasis(across,dir,n);geo.applyMatrix4(M);
+     const c0=a.clone().lerp(b,.5).addScaledVector(n,yang?.06:.075);geo.translate(c0.x,c0.y,c0.z);
+     groups[(yang?2:0)+(hash(c,j)<.5?0:1)].push(geo);
+    }}
+   [[0x8c7464],[0x7e685a],[0x6f6156],[0x86705f]].forEach(([col],i)=>{if(groups[i].length){const part=add(g,mergeGeometries(groups[i],false),mat(col,.97));part.name=i<2?'Concave yin tiles':'Convex yang tiles';groups[i].forEach(x=>x.dispose());}});
   }
   function pTile(u,t,pieces){
    const a=v(...profile(u,t)),b=v(...profile(u,t+.137));a.y+=.017;b.y+=.018;const delta=b.clone().sub(a),geom=new T.CylinderGeometry(w*.007,w*.007,delta.length(),8);const q=new T.Quaternion().setFromUnitVectors(v(0,1,0),delta.normalize());geom.applyQuaternion(q);const c=a.lerp(b,.5);geom.translate(c.x,c.y,c.z);pieces.push(geom);

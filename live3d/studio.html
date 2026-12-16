@@ -108,7 +108,7 @@
       <button data-tab="chars">🧍 Nhân vật</button>
       <button data-tab="anim">🏃 Động tác</button>
       <button data-tab="camera">🎥 Máy quay</button>
-      <button data-tab="shape">🛠 Tạo hình</button>
+      <button data-tab="shape" data-tip="Tạo hình đã gộp vào Xưởng vẽ: bấm để mở Xưởng vẽ">🛠 Tạo hình (Xưởng vẽ)</button>
       <button data-tab="scene">🌄 Cảnh</button>
       <button data-tab="proj">🗂 Dự án</button>
     </div>
@@ -205,6 +205,7 @@
 (() => {
   const d=document.querySelector('#drawWorkshopDialog'), f=document.querySelector('#drawWorkshopFrame');
   document.querySelector('#bWorkshop').addEventListener('click',()=>{if(!f.hasAttribute('src'))f.src='./draw-workshop.html';d.showModal();});
+  document.querySelector('[data-tab="shape"]').addEventListener('click',e=>{e.stopImmediatePropagation();document.querySelector('#bWorkshop').click();},true);
   document.querySelector('#closeWorkshop').addEventListener('click',()=>d.close());
 })();
 </script>

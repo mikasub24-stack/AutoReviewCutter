@@ -28,10 +28,12 @@ export function broadleaf(seed, hue = [.27, .5, .22]) { const R = rng(seed), par
 // Forest bamboo is generated as distinct jointed culms and real leaf planes,
 // not a tinted crown on a tree trunk. These are two illustrative silhouettes.
 function culmClump(seed,slender){
+  // Tre và nứa khác nhau thấy được từ xa: tre bụi chặt, thân to sẫm, ngọn cong vồng ra ngoài, lá từ lưng chừng thân,
+  // gốc có cành tăm gai; nứa mọc thưa, thân mảnh thẳng, lóng dài, vỏ xanh xám phấn trắng, lá chỉ chùm ở ngọn.
   const R=rng(seed),parts=[];
-  const slenderStems=slender?11:8, culms=slenderStems+Math.floor(R()*4);
-  const [hh,rr,curve]=slender?[5.8,.037,1.70]:[7.1,.066,.96];
-  const cull=slender?.44:.56;
+  const P=slender
+    ?{stems:7+Math.floor(R()*4),hh:6.4,rr:.034,curve:.32,pow:2,base:[.45,1.05],joint:.78,skin:[.21,.27,.22],ring:[.19,.16,.36],cull:.72,branches:5,twig:0,leaf:[.205,.42,.36],leafLen:.52,leafW:.07,lean:.10}
+    :{stems:11+Math.floor(R()*5),hh:7.4,rr:.072,curve:1.55,pow:3,base:[.10,.38],joint:.42,skin:[.26,.52,.21],ring:[.24,.45,.15],cull:.44,branches:7,twig:6,leaf:[.27,.55,.20],leafLen:.46,leafW:.12,lean:0};
   function blade(base,dir,len,span,hue,sat,light){
     const side=new THREE.Vector3(-dir.z*.93,.16,dir.x*.93).normalize();
     const p=[...base.toArray()],mid=base.clone().addScaledVector(dir,len*.53),tip=base.clone().addScaledVector(dir,len);
@@ -41,32 +43,37 @@ function culmClump(seed,slender){
     const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));g.setIndex([0,1,2,0,2,3,1,4,2,2,4,3]);g.computeVertexNormals();
     return paint(strip(g),(_,co,i)=>co.setHSL(hue+i%2*.012,sat,light+(i%3)*.013));
   }
-  for(let i=0;i<culms;i++){
-    const az=6.283*i/culms+R()*.7,dx=Math.cos(az),dz=Math.sin(az),base=.24+R()*.47,h=hh*(.63+.41*R());
-    const reach=curve*(.48+R()*1.07),r=rr*(.72+R()*.58),x=dx*base,z=dz*base;
-    const q=t=>new THREE.Vector3(x+dx*reach*t*t,h*t,z+dz*reach*t*t);
-    const skin=slender?.27+R()*.045:.20+R()*.055;
-    const shaft=tube([q(0),q(.28),q(.57),q(.81),q(1)],r,r*.28,7);
-    const joints=Math.max(9,Math.floor(h/(slender?.43:.55)));
-    parts.push(paint(strip(shaft),(v,co)=>{const f=v.y/h*joints,joint=1-Math.min(1,Math.abs(f-Math.round(f))*18);
-      co.setHSL(skin+.019*Math.sin(v.y),.42,.28+R()*.018+joint*.10);}));
-    // A few modeled rings resolve in a medium close shot; the others are in vertex color.
-    for(let j=2;j<joints;j+=2){
-      const t=j/joints,k=r*(1-.72*t),ring=new THREE.CylinderGeometry(k*1.06,k*1.055,.022,7,1,true);
+  for(let i=0;i<P.stems;i++){
+    const az=6.283*i/P.stems+R()*.7,dx=Math.cos(az),dz=Math.sin(az),base=P.base[0]+R()*(P.base[1]-P.base[0]),h=P.hh*(.66+.40*R());
+    const reach=P.curve*(.6+R()*.8)+P.lean*h,r=P.rr*(.75+R()*.5),x=dx*base,z=dz*base;
+    const q=t=>new THREE.Vector3(x+dx*reach*Math.pow(t,P.pow),h*t-(slender?0:.08*h*Math.pow(t,6)),z+dz*reach*Math.pow(t,P.pow));
+    const shaft=tube([q(0),q(.25),q(.5),q(.72),q(.88),q(1)],r,r*(slender?.42:.25),7);
+    const joints=Math.max(6,Math.floor(h/P.joint)),[sh,ss,sl]=P.skin;
+    parts.push(paint(strip(shaft),(v,co)=>{const f=v.y/h*joints,joint=1-Math.min(1,Math.abs(f-Math.round(f))*18),bloom=slender?.04*Math.sin(v.y*3.1)+.03:0;
+      co.setHSL(sh+.015*Math.sin(v.y),ss,sl+R()*.02+bloom+joint*(slender?.12:.07));}));
+    for(let j=1;j<joints;j+=(slender?1:2)){
+      const t=j/joints,k=r*(1-.6*t),ring=new THREE.CylinderGeometry(k*(slender?1.12:1.07),k*1.05,slender?.03:.024,7,1,true);
       ring.translate(...q(t).toArray());
-      parts.push(paint(strip(ring),(_,co)=>co.setHSL(skin,.41,.36)));
+      parts.push(paint(strip(ring),(_,co)=>co.setHSL(...P.ring)));
     }
-    for(let j=0;j<6;j++){
-      const ht=cull+(1-cull)*(.11+.80*j/6),from=q(ht),a=az+(R()-.5)*2.45+j*.9;
-      const stemL=(slender?.9:1.24)*(.55+R()*.62),u=new THREE.Vector3(Math.cos(a),.09+R()*.21,Math.sin(a)),end=from.clone().addScaledVector(u,stemL);
-      end.y-=.12;
-      parts.push(paint(strip(tube([from,from.clone().lerp(end,.53),end],r*.20,r*.023,4)),(_,co)=>co.setHex(0x46551e)));
-      for(let k=0;k<12;k++){
-        const t=.30+k/17, root=from.clone().lerp(end,t),a2=a+((k%2)?1:-1)*(.42+R()*.6);
+    // tre: cành tăm có gai ở gốc, không lá
+    for(let j=0;j<P.twig;j++){
+      const ht=.05+.22*j/P.twig,from=q(ht),a=az+(R()-.5)*3;
+      const end=from.clone().add(new THREE.Vector3(Math.cos(a)*.55,(R()-.2)*.25,Math.sin(a)*.55));
+      parts.push(paint(strip(tube([from,from.clone().lerp(end,.5).add(new THREE.Vector3(0,.05,0)),end],r*.13,r*.03,3)),(_,co)=>co.setHSL(.09,.32,.26)));
+    }
+    for(let j=0;j<P.branches;j++){
+      const ht=P.cull+(1-P.cull)*(.06+.88*j/P.branches),from=q(ht),a=az+(R()-.5)*2.45+j*.9;
+      const stemL=(slender?.7:1.3)*(.55+R()*.62),u=new THREE.Vector3(Math.cos(a),(slender?.35:.09)+R()*.21,Math.sin(a)),end=from.clone().addScaledVector(u,stemL);
+      end.y-=slender?.02:.16;
+      parts.push(paint(strip(tube([from,from.clone().lerp(end,.53),end],r*.22,r*.03,4)),(_,co)=>co.setHSL(sh,ss*.8,sl*.9)));
+      const n=slender?9:13;
+      for(let k=0;k<n;k++){
+        const t=.25+k/(n+5), root=from.clone().lerp(end,t),a2=a+((k%2)?1:-1)*(.42+R()*.6);
         root.y+=(R()-.5)*.14;
-        const dir=new THREE.Vector3(Math.cos(a2),.25*(R()-.35),Math.sin(a2)).normalize();
-        const len=(slender?.46:.49)*(.57+R()*.83),color=slender?.26:.23,dry=R()<.08;
-        parts.push(blade(root,dir,len,len*(slender?.075:.115),dry?.124:color+R()*.048,dry?.46:.55,.22+R()*.15));
+        const dir=new THREE.Vector3(Math.cos(a2),(slender?-.55:.25)*(R()-.2),Math.sin(a2)).normalize();
+        const len=P.leafLen*(.6+R()*.8),dry=R()<.07,[lh,ls,ll]=P.leaf;
+        parts.push(blade(root,dir,len,len*P.leafW,dry?.124:lh+R()*.03,dry?.46:ls,ll+R()*.1));
       }
     }
   }

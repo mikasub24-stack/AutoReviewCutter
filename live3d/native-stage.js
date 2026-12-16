@@ -6,6 +6,7 @@ import { scenicShelter } from './native-shelters.js';
 import { scenicWatercraft } from './native-watercraft.js';
 
 // A closed data format, never executable code from a story prompt.
+import './mesh-kit.js';
 import './native-validate.js';
 const {checkNativeScene,checkPeriodBrief}=globalThis.Live3DSceneValidator;
 export {checkNativeScene,checkPeriodBrief};
@@ -196,6 +197,25 @@ export function buildNativeScene(scene,renderer,s,actorIds=[],skyLight=null,libr
   const S=THREE.MathUtils.smoothstep;
   const L=THREE.MathUtils.lerp;
   const edge=(water,x,z)=>water.d-water.r+(shore?.variation??.15)*(.72*Math.sin(x*.81+z*.71)+.28*Math.sin(z*1.27-x*1.49));
+  // Ruộng bậc thang: sườn dốc (drop) được bậc hoá theo đường đồng mức; mỗi bậc là mặt ruộng phẳng
+  // và một bờ dốc cao rise. Bờ ruộng uốn theo địa hình (wander), không thẳng như bậc cầu thang.
+  const terraces=(s.objects||[]).filter(o=>o.kind==='terraces').map(o=>{const a=o.at??[0,0,0],steps=o.drop/o.rise,dep=o.size[1]/steps;
+    return {o,x:a[0],z:a[2],c:Math.cos(o.yaw??0),q:Math.sin(o.yaw??0),w:o.size[0],d:o.size[1],drop:o.drop,rise:o.rise,wander:o.wander??.5,
+      g:THREE.MathUtils.clamp((.3+.35*o.rise)/dep,.1,.42),dk:THREE.MathUtils.clamp(.55/dep,.05,.26),base:h0+(a[1]||0)};});
+  function preY(x,z){let y=baseHeight(x,z);for(const f of hills){const dx=x-f.center[0],dz=z-f.center[1],u=(dx*f.c+dz*f.q)/f.radius[0],v=(-dx*f.q+dz*f.c)/f.radius[1],r=Math.hypot(u,v);if(r>=1)continue;y+=(f.kind==='basin'?-1:1)*f.height*Math.pow(1-THREE.MathUtils.smoothstep(r,0,1),f.kind==='ridge'?.73:1.25);}return y;}
+  function terraceAt(t,x,z,y){
+    const dx=x-t.x,dz=z-t.z,lx=dx*t.c-dz*t.q,lz=dx*t.q+dz*t.c;
+    const S=THREE.MathUtils.smoothstep,ax=Math.abs(lx);
+    // Sườn đồi chứa ruộng: dốc tiếp lên phía sau và thoải dần hai bên, không thành một gò bậc giữa đồng bằng.
+    const hill=(1-S(ax,t.w/2-1,t.w/2+9))*(lz>t.d/2?1-S(lz,t.d/2-1,t.d/2+2.5):1-S(-lz-t.d/2,8,26));
+    if(hill<=0)return null;
+    const m=(1-S(ax,t.w/2-2.2,t.w/2+1.4))*(1-S(Math.abs(lz),t.d/2-2.2,t.d/2+1.4));
+    const wav=t.wander*t.rise*(.9*Math.sin(lx*.29+lz*.06+t.x)+.4*Math.sin(lx*.77-lz*.19)+.2*Math.sin(lx*1.9+lz*.4));
+    const ys=y+t.drop*(.5-Math.max(lz,-t.d/2-12)/t.d)*hill+wav*m, r=(ys-t.base)/t.rise, k=Math.floor(r), f=r-k;
+    const dike=Math.min(.17,t.rise*.32)*(1-S(f,t.dk*.35,t.dk));   /* bờ ruộng đắp cao ở mép ngoài mỗi thửa giữ nước */
+    const yq=t.base+t.rise*(k+S(f,1-t.g,1))+dike, full=S(m,.5,.93);
+    return {y:THREE.MathUtils.lerp(ys,yq,full),k,level:t.base+t.rise*k,plate:f<1-t.g&&m>.97,riser:f>=1-t.g,m:full,lx,lz};
+  }
   const hgt=(x,z,knownWater)=>{
     let y=baseHeight(x,z);
     for(const f of hills){
@@ -204,6 +224,7 @@ export function buildNativeScene(scene,renderer,s,actorIds=[],skyLight=null,libr
       const peak=1-THREE.MathUtils.smoothstep(r,0,1);
       y+=(f.kind==='basin'?-1:1)*f.height*Math.pow(peak,f.kind==='ridge'?.73:1.25);
     }
+    for(const t of terraces){const q=terraceAt(t,x,z,y);if(q)y=q.y;}
     const water=knownWater??waterAt(x,z);
     if(shore&&water&&water.id===shore.water){
       const e=edge(water,x,z);
@@ -241,7 +262,8 @@ export function buildNativeScene(scene,renderer,s,actorIds=[],skyLight=null,libr
     return p*(mosaic?.strength??.86);
   };
   const res=shore?Math.min(188,Math.max(112,Math.ceil(Math.max(w,d)*2.75))):hills.length?112:76;
-  const terrain=new THREE.PlaneGeometry(w,d,res,res);terrain.rotateX(-Math.PI/2);
+  const resT=terraces.length?Math.max(res,Math.min(330,Math.ceil(Math.max(w,d)*4.6))):res;
+  const terrain=new THREE.PlaneGeometry(w,d,resT,resT);terrain.rotateX(-Math.PI/2);
   const colors=[],coverage=[],pos=terrain.attributes.position;
   for(let i=0;i<pos.count;i++){
     const x=pos.getX(i),z=pos.getZ(i), water=shore?waterAt(x,z):null;
@@ -250,7 +272,10 @@ export function buildNativeScene(scene,renderer,s,actorIds=[],skyLight=null,libr
     const mud=water?.id===shore?.water&&shore ? (1-S(y-water.y,.11,.68))*(1-S(edge(water,x,z),.6,shore.slope+1.8)) : 0;
     const specs=shore?.water?.length ? .049*Math.cos(z*4.72+x*3.55)*Math.sin(x*2.19-z*1.81):0;
     if(mosaic)coverage.push(groundTint(x,z));
-    colors.push(shade*(1-mud*.17)+specs,shade*(1-mud*.32)+specs,shade*(1-mud*.49)+specs);
+    let tr=1,tg=1,tb=1;
+    for(const t of terraces){const q=terraceAt(t,x,z,preY(x,z));if(!q||q.m<.3)continue;
+      if(q.riser){tr=L(1,.62,q.m);tg=L(1,.86,q.m);tb=L(1,.5,q.m);}else{const wet=(t.o.crop??'flooded')==='dry'?.12:.34;tr=L(1,1-wet,q.m);tg=L(1,1-wet*.8,q.m);tb=L(1,1-wet*.7,q.m);}}
+    colors.push((shade*(1-mud*.17)+specs)*tr,(shade*(1-mud*.32)+specs)*tg,(shade*(1-mud*.49)+specs)*tb);
   }
   terrain.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
   terrain.computeVertexNormals();const gm=mats[s.terrain.mat].clone();gm.vertexColors=true;
@@ -283,6 +308,52 @@ export function buildNativeScene(scene,renderer,s,actorIds=[],skyLight=null,libr
     gm.customProgramCacheKey=()=> 'native-ground-grass-mosaic-v1';
   }
   const land=support(new THREE.Mesh(terrain,gm),false);land.name='native_terrain';group.add(land);
+  // Nền không đen: màu Muse chọn nhân với ảnh vân đất làm tối hai lần, nên khi có vân đất chỉ giữ sắc độ của màu;
+  // không có vân thì giữ độ sáng tối thiểu của đất thật dưới trời.
+  {const hsl={};gm.color.getHSL(hsl);if(groundPbr){const mean={coast_sand_01:114,brown_mud_02:68,dry_ground_01:121,mud_forest_diff:36,burned_ground_01:85,forest_ground_04:90,leafy_grass:131,red_laterite_soil_stones:68}[s.terrain.texture]??100,lin=Math.pow(mean/255,2.2);gm.color.setHSL(hsl.h,Math.min(hsl.s*.8,.4),.75).multiplyScalar(THREE.MathUtils.clamp(.095/(lin*.52),.8,2.6));gm.userData.albedo=gm.color.clone().multiplyScalar(lin);}   /* vân đất tối (bùn) được nâng để mặt đất dưới trời có độ sáng thật, không thành đen */else if(hsl.l<.3)gm.color.setHSL(hsl.h,hsl.s,.3);}
+  // Chân trời không lộ mép: một vạt đất rộng quanh khu cảnh, nối liền mép nền rồi lên đồi xa và tan vào sương,
+  // nên nhìn xa không thấy cạnh của mặt phẳng.
+  {
+    const N=88,hw=w/2,hd=d/2,FAR=1400,map=(t,h)=>{const a=Math.abs(t);return Math.sign(t)*(a<=.3?h*a/.3:h+Math.pow((a-.3)/.7,2.2)*FAR);};
+    const g=new THREE.PlaneGeometry(2,2,N,N);g.rotateX(-Math.PI/2);const ps=g.attributes.position,cols=[];
+    const base=gm.userData.albedo||gm.color.clone(),leafy=(s.objects||[]).filter(o=>o.kind==='grove'&&mats[o.mat]),far=base.clone();
+    if(leafy.length)far.lerp(mats[leafy[0].mat].color,.55);
+    for(let i=0;i<ps.count;i++){
+      const x=map(ps.getX(i),hw),z=map(ps.getZ(i),hd),cx=THREE.MathUtils.clamp(x,-hw,hw),cz=THREE.MathUtils.clamp(z,-hd,hd),dd=Math.hypot(x-cx,z-cz);
+      let y;
+      if(dd<.01)y=hgt(x,z)-.45;
+      else{const e=hgt(cx*.995,cz*.995),hill=6+9*Math.sin(x*.011+1.3)*Math.cos(z*.009-.4)+5*Math.sin(x*.027-z*.019);y=L(e-.04,Math.max(e,hill+(dd>300?(dd-300)*.035:0)),S(dd,8,260))-.04;}
+      ps.setXYZ(i,x,y,z);const k=S(dd,0,90);cols.push(L(1,far.r/Math.max(.001,base.r),k),L(1,far.g/Math.max(.001,base.g),k),L(1,far.b/Math.max(.001,base.b),k));
+    }
+    g.setAttribute('color',new THREE.Float32BufferAttribute(cols.map(v=>Math.min(1.6,v)*.9),3));g.computeVertexNormals();
+    const sm=new THREE.MeshStandardMaterial({color:base.clone(),vertexColors:true,roughness:.97,metalness:0});
+    const skirt=new THREE.Mesh(g,sm);skirt.name='native_horizon';skirt.receiveShadow=true;group.add(skirt);
+  }
+  for(const t of terraces){
+    const crop=t.o.crop??'flooded',R=random,step=.22,nx=Math.ceil(t.w/step),nz=Math.ceil(t.d/step),wx=[],idx=[],rice=[];
+    const at=(i,j)=>{const lx=-t.w/2+i*step,lz=-t.d/2+j*step,x=t.x+lx*t.c+lz*t.q,z=t.z-lx*t.q+lz*t.c;return [x,z,terraceAt(t,x,z,preY(x,z))];};
+    const grid=[];for(let j=0;j<=nz;j++){grid.push([]);for(let i=0;i<=nx;i++)grid[j].push(at(i,j));}
+    const cell=(i,j)=>{if(i<0||j<0||i>=nx||j>=nz)return null;const c=[grid[j][i],grid[j][i+1],grid[j+1][i+1],grid[j+1][i]];
+      const lo=c.reduce((a,v)=>v[2]&&v[2].m>.97&&(!a||v[2].k<a.k)?v[2]:a,null);
+      return lo&&c.every(v=>v[2]&&v[2].m>.985&&v[2].y>=lo.level-.004&&v[2].y<=lo.level+t.rise*.55)?{c,lo}:null;};
+    for(let j=0;j<nz;j++)for(let i=0;i<nx;i++){
+      const q=cell(i,j);if(!q)continue;const {c,lo}=q;
+      // chừa một ô quanh mép: nước nằm trong lòng thửa, bờ đất che mép, không thò ra ngoài bờ
+      if(![[-1,0],[1,0],[0,-1],[0,1]].every(([a,b])=>{const n=cell(i+a,j+b);return n&&n.lo.k===lo.k;})&&c.some(v=>v[2].y<lo.level+.02))continue;
+      const y=lo.level;
+      if(crop!=='dry'){const b=wx.length/3;for(const v of c)wx.push(v[0],y+.045,v[1]);idx.push(b,b+2,b+1,b,b+3,b+2);}
+      if((crop!=='flooded'||R()<.08)&&c.every(v=>v[2].plate&&v[2].k===lo.k))for(let n=0;n<3;n++){const u=R(),v=R(),x=L(L(c[0][0],c[1][0],u),L(c[3][0],c[2][0],u),v),z=L(L(c[0][1],c[1][1],u),L(c[3][1],c[2][1],u),v);rice.push([x,y,z]);}
+    }
+    if(idx.length){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(wx,3));g.setIndex(idx);g.computeVertexNormals();
+      const wm=new THREE.MeshStandardMaterial({color:0x7a735c,roughness:.2,metalness:0,transparent:true,opacity:.86,envMapIntensity:.9,polygonOffset:true,polygonOffsetFactor:-1});
+      const paddy=new THREE.Mesh(g,wm);paddy.name='Paddy water '+t.o.id;paddy.receiveShadow=true;group.add(paddy);}
+    if(rice.length){const xyz=[],col=[],green=crop==='dry'?[.48,.42,.25]:[.30,.47,.17];
+      for(const [x,y,z] of rice){const h=(crop==='dry'?.12:.26)+R()*.14;for(let b=0;b<6;b++){const a=R()*Math.PI*2,lean=.04+R()*.08,ox=Math.cos(a)*.008,oz=Math.sin(a)*.008,tx=x+Math.cos(a)*lean,tz=z+Math.sin(a)*lean,k=.75+R()*.3;
+        xyz.push(x-oz,y,z+ox, x+oz,y,z-ox, tx,y+h,tz, x+oz,y,z-ox, x-oz,y,z+ox, tx,y+h,tz);for(let v=0;v<6;v++)col.push(green[0]*k,green[1]*k,green[2]*k);}}
+      const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(xyz,3));g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));
+      g.setAttribute('normal',new THREE.Float32BufferAttribute(xyz.map((_,i)=>i%3===1?1:0),3));
+      const m=new THREE.Mesh(g,new THREE.MeshStandardMaterial({vertexColors:true,roughness:.85,side:THREE.DoubleSide}));m.name='Rice '+t.o.id;m.castShadow=true;group.add(m);}
+  }
   const motion=[], deckSurfaces=[], waterTime={value:0}, breezeTime={value:0};
   const plankCache=new Map();
   function plankGeometry(w,h,d) {
@@ -587,6 +658,14 @@ export function buildNativeScene(scene,renderer,s,actorIds=[],skyLight=null,libr
       const sh=new THREE.Shape(o.points.map(x=>new THREE.Vector2(...x)));
       const g=new THREE.ExtrudeGeometry(sh,{depth:o.depth,bevelEnabled:false,steps:1});metricSurface(g,o,m);local.add(support(new THREE.Mesh(g,m)));
     }else if(o.kind==='beam')bracedBox(local,V(o.from),V(o.to),o.width,o.thick,m);
+    else if(o.kind==='model'){
+      // Vật dựng theo từng bước (Xưởng vẽ hoặc Muse viết): mỗi bộ phận, mỗi vật liệu là một lưới riêng có tên để soát và bấm chọn.
+      const MK=globalThis.Live3DMeshKit,r=MK.run({steps:o.steps},{materials:new Set(Object.keys(mats))});
+      const holder=new THREE.Group();holder.name='Model '+o.id;if(o.scale)holder.scale.setScalar(o.scale);
+      for(const b of MK.toBuffers(r)){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(b.positions,3));g.setAttribute('normal',new THREE.BufferAttribute(b.normals,3));g.setAttribute('uv',new THREE.BufferAttribute(b.uvs,2));
+        const mesh=new THREE.Mesh(g,mats[b.mat]??m);mesh.name=o.id+':'+b.part+':'+b.mat;mesh.castShadow=mesh.receiveShadow=true;holder.add(mesh);}
+      local.add(holder);
+    }
     else if(o.kind==='bridge')local.add(scenicBridge(o,m));
     else if(o.kind==='shelter')local.add(scenicShelter(o,m));
     else if(o.kind==='watercraft')local.add(scenicWatercraft(o,m));
@@ -685,25 +764,28 @@ export function buildNativeScene(scene,renderer,s,actorIds=[],skyLight=null,libr
         const fence=o.patches?.length?o.height[1]*1.16+.06:0;
         if(random()>P*.9*patchiness(wx,wz)||(o.avoid||[]).some(b=>wx>=b[0]-fence&&wx<=b[2]+fence&&wz>=b[1]-fence&&wz<=b[3]+fence))continue;
         n++;
-        for(let j=0;j<(wild?7:5);j++){
-          const az=(j*1.256+random()*.8),vx=Math.cos(az),vz=Math.sin(az);
-          const h=o.height[0]+random()*(o.height[1]-o.height[0]), reach=h*(.22+random()*.85), width=h*(.035+random()*.12)*(wild&&j>=5?1.58:1);
+        const blades=wild?16:10;   /* một khóm cỏ thật là nhiều lá mảnh (0.5–2 cm), vài lá cỏ dại bản rộng hơn, không phải vài lá to như rau */
+        for(let j=0;j<blades;j++){
+          const az=(j*2.4+random()*.9),vx=Math.cos(az),vz=Math.sin(az);
+          const h=(o.height[0]+random()*(o.height[1]-o.height[0]))*(.55+.45*random()), reach=h*(.08+random()*.42), width=wild&&j>=14?h*(.035+random()*.03):Math.min(.02,h*(.012+random()*.022));
           const dry=wild&&random()<.22;
           const y=hgt(wx,wz)-loc.y-.013, shift=(random()-.5)*.12,k=xyz.length/3;
           for(let i=0;i<=3;i++){
             const t=i/3,f=1-t, bend=reach*t*t, dy=h*(t-.29*t*t*t);
             for(const sign of [-1,1]){
-              const w=Math.max(.001,width*(wild&&j>=5?Math.sin(Math.PI*(.09+.91*t))*f:f*f))*sign;
+              const w=Math.max(.001,width*(wild&&j>=14?Math.sin(Math.PI*(.09+.91*t))*f:f*.7+.3*f*f))*sign;
               xyz.push(x+vx*bend-vz*w+shift,y+dy,z+vz*bend+vx*w);uv.push((sign+1)*.5,t);
               const c=.38+t*.49+random()*.17;rgb.push(c*(dry?1.57:1.07),c,c*(dry?1.20:.78));
             }
-            if(i){const a=k+(i-1)*2;indices.push(a,a+1,a+2,a+1,a+3,a+2);}
+            if(i){const a=k+(i-1)*2;indices.push(a,a+1,a+2,a+1,a+3,a+2, a,a+2,a+1,a+1,a+2,a+3);}   /* cả hai mặt lá đều là mặt trước: lá ngược nắng không bị lật pháp tuyến thành đen */
           }
         }
       }
       const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(xyz,3));
-      g.setAttribute('color',new THREE.Float32BufferAttribute(rgb,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setIndex(indices);g.computeVertexNormals();
+      g.setAttribute('color',new THREE.Float32BufferAttribute(rgb,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setIndex(indices);
+      { const nrm=new Float32Array(xyz.length);for(let i=1;i<nrm.length;i+=3)nrm[i]=1;g.setAttribute('normal',new THREE.BufferAttribute(nrm,3)); }   /* cỏ nhận sáng như mặt đất dưới nó (pháp tuyến hướng lên), không thành mảng đen khi nhìn ngược nắng */
       const detail=m.clone();detail.vertexColors=true;
+      { const hsl={};detail.color.getHSL(hsl);detail.color.setHSL(hsl.h,hsl.s*.8,Math.max(hsl.l,.36)); }   /* cỏ dưới trời phải sáng gần bằng đất, màu lá Muse chọn nhân với vân lá dễ thành đen */
       if(s.light.breeze>0){
         detail.onBeforeCompile=sh=>{
           sh.uniforms.breezeTime=breezeTime;sh.uniforms.breezeStrength={value:s.light.breeze};
@@ -731,7 +813,7 @@ export function buildNativeScene(scene,renderer,s,actorIds=[],skyLight=null,libr
       const species=Nature[o.growth], loc=local.position, R=rng((s.seed??23)^o.id.length*433);
       for(let variant=0;variant<3;variant++){
         const gm=species(Math.floor(R()*100000));gm.computeBoundingBox();
-        const mat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.93,color:m.color.clone().lerp(new THREE.Color(0xffffff),cane?.79:.53),side:THREE.DoubleSide});
+        const mat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.93,color:cane?new THREE.Color(0xffffff).lerp(m.color,.12):m.color.clone().lerp(new THREE.Color(0xffffff),.53),side:THREE.DoubleSide});
         const n=Math.ceil((o.count-variant)/3);if(!n){gm.dispose();mat.dispose();continue;}
         const mm=new THREE.InstancedMesh(gm,mat,n), obj=new THREE.Object3D();
         if(cane)mm.name=o.growth==='bamboo'?'Jointed bamboo clumps':'Slender nua clumps';
@@ -769,6 +851,33 @@ export function buildNativeScene(scene,renderer,s,actorIds=[],skyLight=null,libr
   }
   renderer.toneMappingExposure=1.02;scene.environment=null;scene.background=new THREE.Color(s.light.sky);
   if(s.light.atmosphere)group.add(nativeWeather({seed:s.seed??23,...s.light.atmosphere},s.light));
+  // Mưa phùn / mưa / sương: hạt mưa là vệt mảnh rơi theo gió quanh máy quay, sương là các lớp mờ sát mặt đất.
+  let rain=null;
+  const wx=s.light.weather;
+  if(wx&&wx.kind!=='mist'){
+    const drizzle=wx.kind==='drizzle',den=wx.density??.5,N=Math.round((drizzle?5200:3400)*den),B=[34,16,34];
+    const len=drizzle?.16:.62,speed=drizzle?3.2:9.5,wind=(wx.wind??0)*(drizzle?1.6:3.2),R=rng((s.seed??23)+71);
+    const seeds=new Float32Array(N*3);for(let i=0;i<N*3;i++)seeds[i]=R();
+    const pos=new Float32Array(N*6),g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(pos,3));
+    const lm=new THREE.LineBasicMaterial({color:drizzle?0xd6dde2:0xc9d2d8,transparent:true,opacity:drizzle?.34:.42,depthWrite:false,fog:true});
+    const lines=new THREE.LineSegments(g,lm);lines.name='Native rain '+wx.kind;lines.frustumCulled=false;group.add(lines);
+    rain={update(time,cam){const c=cam?cam.position:new THREE.Vector3();
+      for(let i=0;i<N;i++){const a=seeds[i*3],b=seeds[i*3+1],e=seeds[i*3+2];
+        const fall=((e*B[1]-time*speed*(.85+.3*a))%B[1]+B[1])%B[1];
+        const x=c.x+((a*B[0]+time*wind-c.x)%B[0]+B[0])%B[0]-B[0]/2+c.x*0, z=c.z+((b*B[2]-c.z)%B[2]+B[2])%B[2]-B[2]/2, y=c.y-4+fall;
+        const o=i*6;pos[o]=x;pos[o+1]=y;pos[o+2]=z;pos[o+3]=x-wind/speed*len;pos[o+4]=y+len;pos[o+5]=z;}
+      g.attributes.position.needsUpdate=true;}};
+    rain.update(0,null);
+    // mặt đất ướt dưới mưa: bớt nhám để bắt ánh trời
+    group.traverse(o=>{if(o.name==='native_terrain'&&o.material){o.material.roughness=Math.min(o.material.roughness,drizzle?.82:.7);}});
+  }
+  if(wx?.kind==='mist'){
+    const c=document.createElement('canvas');c.width=c.height=256;const x=c.getContext('2d'),gr=x.createRadialGradient(128,128,8,128,128,128);
+    gr.addColorStop(0,'rgba(255,255,255,.9)');gr.addColorStop(1,'rgba(255,255,255,0)');x.fillStyle=gr;x.fillRect(0,0,256,256);
+    const tex=new THREE.CanvasTexture(c),R=rng((s.seed??23)+97),n=Math.round(10+18*(wx.density??.5));
+    for(let i=0;i<n;i++){const m=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.MeshBasicMaterial({map:tex,color:s.light.sky,transparent:true,opacity:.16+.2*(wx.density??.5),depthWrite:false}));
+      m.rotation.x=-Math.PI/2;const sc=12+R()*22;m.scale.set(sc,sc*(.5+R()*.5),1);m.position.set((R()-.5)*w*1.2,h0+.6+R()*3.2,(R()-.5)*d*1.2);m.name='Native mist';group.add(m);}
+  }
   if(skyLight?.tex){
     // Local HDR light is bundled with the renderer; retain the generated sky
     // and scenery, but give water and rough materials directional reflections.
@@ -878,6 +987,7 @@ export function buildNativeScene(scene,renderer,s,actorIds=[],skyLight=null,libr
   }
   return {hgt,deckAt,floorAt,deckTopMax,groundY:h0,hemi,sun,flatR:120,cursor,update(dt,time,cam,u){
     waterTime.value=time;breezeTime.value=time;
+    if(rain)rain.update(time,cam);
     for(const [o,keys,yaw] of motion){
       const [a,b,f]=segment(keys,u*100);o.position.copy(V(a.at)).lerp(V(b.at),f);
       o.rotation.y=THREE.MathUtils.lerp(a.yaw??yaw,b.yaw??yaw,f);
