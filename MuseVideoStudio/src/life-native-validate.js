@@ -166,6 +166,8 @@ function checkNativeScene(s, actorIds=[]) {
       if(Math.hypot(...o.from.map((v,i)=>v-o.to[i]))<.2)die(p+': đầu cuối trùng nhau');
       number(o.width,.06,30,p+'.width');number(o.thick,.015,5,p+'.thick');
       if(o.kind==='bridge'&&!['bamboo','iron','log'].includes(o.style))die(p+': cầu tre, cầu sắt hoặc cầu độc mộc');
+      if(o.kind==='beam'&&o.style!=null&&o.style!=='sandbags')die(p+'.style: beam chỉ có kiểu sandbags (tường bao cát)');
+      if(o.kind==='beam'&&o.style==='sandbags'&&(Math.abs(o.from[1]-o.to[1])>.6||o.width<.3||o.width>2.4))die(p+': tường bao cát nằm ngang, cao (width) 0.3–2.4 m');
       if(o.kind==='planks'){
         if(!Number.isInteger(o.count)||o.count<2||o.count>100)die(p+'.count');
         if(o.missing!=null&&(!Array.isArray(o.missing)||o.missing.some(v=>!Number.isInteger(v)||v<0||v>=o.count)))die(p+'.missing');

@@ -53,3 +53,15 @@ test('prompt trận đánh dặn chỉ thả dù khi nguồn ghi', () => {
   assert.match(src, /kind:"paradrop"/);
   assert.match(src, /cameraMode:"film"/);
 });
+
+test('lời kể có bao cát thì phải dựng tường bao cát, không khối trơn', () => {
+  const { sandbagIssues } = require('../src/life-war-detail.cjs');
+  const plain = [{ kind: 'beam', id: 'bao_cat', mat: Object.keys(FIX.nativeStage.materials)[0], from: [-13, .45, -5], to: [13, .45, -5], width: .7, thick: .9 }];
+  assert.equal(sandbagIssues('Lính giữ trại nấp sau hàng bao cát.', plain).length, 1);
+  assert.deepEqual(sandbagIssues('Lính giữ trại nấp sau hàng bao cát.', [{ ...plain[0], style: 'sandbags' }]), []);
+  assert.deepEqual(sandbagIssues('Trời mưa suốt đêm.', plain), []);
+  const ns = clone(); ns.objects.push({ ...plain[0], id: 'tuong_cat', style: 'sandbags' });
+  assert.doesNotThrow(() => checkNativeScene(ns, FIX.actors));
+  ns.objects[ns.objects.length - 1].style = 'brick';
+  assert.throws(() => checkNativeScene(ns, FIX.actors), /sandbags/);
+});
