@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { makePost, setGrade } from './post.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { Story } from './story.js';
+import { prepareAutomaticTimeline, withSceneContext } from './auto-film.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
@@ -16,7 +17,7 @@ document.body.appendChild(renderer.domElement);
 const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(38, W / H, .05, 600);
 async function glb() { try { const r = await fetch('./assets/h01.glb'); if (r.ok) return await new GLTFLoader().parseAsync(await r.arrayBuffer(), './'); } catch (e) { } const m = await import('./glb_data.js'); const b = Uint8Array.from(atob(m.default), c => c.charCodeAt(0)); return new GLTFLoader().parseAsync(b.buffer, './'); }
 const gltf = await glb(); const POSES = await (await fetch('./poses_web.json')).json();
-const tl = window.live3d ? await window.live3d.spec() : await (await fetch(Q.get('tl') || './timeline.json')).json();
+const tl = window.live3d ? prepareAutomaticTimeline(await window.live3d.spec()) : await (await fetch(Q.get('tl') || './timeline.json')).json();
 const gear = await new GLTFLoader().parseAsync(await (await fetch('./assets/gear.glb')).arrayBuffer(), './'), guns = await new GLTFLoader().parseAsync(await (await fetch('./assets/guns.glb')).arrayBuffer(), './'), kits = await (await fetch('./kits.json')).json(), world = await new GLTFLoader().parseAsync(await (await fetch('./assets/world.glb')).arrayBuffer(), './'); { const w2 = await new GLTFLoader().parseAsync(await (await fetch('./assets/world2.glb')).arrayBuffer(), './'); for (const c of [...w2.scene.children]) world.scene.add(c); } for (const wn of ['war_aa_gun', 'war_pillbox', 'war_pillbox_big', 'war_pillbox_round']) { try { const w3 = await new GLTFLoader().parseAsync(await (await fetch(`./assets/${wn}.glb`)).arrayBuffer(), './'); for (const c of [...w3.scene.children]) world.scene.add(c); } catch (e) { } }
 const HD = { morning: 'kloofendal_misty_morning_puresky', day: 'kloofendal_48d_partly_cloudy_puresky', evening: 'belfast_sunset_puresky', night: 'moonlit_golf', overcast: 'kloofendal_overcast_puresky', rain: 'kloofendal_overcast_puresky' };
 console.log('stage gltf ok'); const hmeta = await (await fetch('./assets/env/hdri/hdri.json')).json(), hcache = {}; const rl = new RGBELoader();
@@ -25,7 +26,7 @@ const places = {}; for (const k of ['home','cafe','kitchen','bedroom','office','
 for (const k of [...Object.keys(places).map(x => 'seat_' + x), 'seat_train_nb', 'table']) { try { places[k] = await new GLTFLoader().parseAsync(await (await fetch(`./assets/${k}.glb`)).arrayBuffer(), './'); } catch (e) { } }
 console.log('stage hdri ok'); const tcache = {}, tl_ = new THREE.TextureLoader(); const GRD = { battlefield: 'brown_mud_02', trench: 'mud_forest', ruins: 'dry_ground_01', fortress: 'dry_ground_01', warcamp: 'forest_ground_04', jungle: 'forest_ground_04', hamlet: 'leafy_grass', mountain: 'forest_ground_04', river: 'leafy_grass', desert: 'coast_sand_01', landing: 'coast_sand_01', snow: 'dry_ground_01', airfield: 'leafy_grass' };
 for (const n of new Set([...Object.values(GRD), 'forest_ground_04', 'broken_brick_wall', 'castle_brick_broken_06', 'stone_wall_03', 'rock_boulder_cracked'])) { const L = f => tl_.loadAsync(`./assets/env/textures/${n}/${n}_${f}.jpg`); const [d, nr, rg] = await Promise.all([L('diff'), L('nor'), L('rough')]); d.colorSpace = THREE.SRGBColorSpace; tcache[n] = { diff: d, nor: nr, rough: rg }; }
-console.log('stage tex ok'); const story = new Story({ scene, renderer, cam, gltf, POSES, gear, guns, kits, world, places, mtexF: 1, hdri: (tod, weather) => { const h = hcache[/rain|storm|fog|snow|overcast/.test(weather || '') && !/evening|night/.test(tod) ? HD.rain : HD[tod] || HD.day]   /* mưa lúc tối/đêm vẫn là trời tối, không thành ban ngày */; return h; }, mtex: n => { const c = tcache[n]; const r = {}; for (const [k, v] of Object.entries(c)) { const x = v.clone(); x.needsUpdate = true; x.wrapS = x.wrapT = THREE.RepeatWrapping; x.anisotropy = 16; r[k] = x; } return r; }, groundTex: place => { const c = tcache[GRD[place] || 'forest_ground_04']; return { diff: c.diff.clone(), nor: c.nor.clone(), rough: c.rough.clone() }; } }); story.load(tl);
+console.log('stage tex ok'); const story = new Story({ scene, renderer, cam, gltf, POSES, gear, guns, kits, world, places, mtexF: 1, hdri: (tod, weather) => { const h = hcache[/rain|storm|fog|snow|overcast/.test(weather || '') && !/evening|night/.test(tod) ? HD.rain : HD[tod] || HD.day]   /* mưa lúc tối/đêm vẫn là trời tối, không thành ban ngày */; return h; }, mtex: n => { const c = tcache[n]; const r = {}; for (const [k, v] of Object.entries(c)) { const x = v.clone(); x.needsUpdate = true; x.wrapS = x.wrapT = THREE.RepeatWrapping; x.anisotropy = 16; r[k] = x; } return r; }, groundTex: place => { const c = tcache[GRD[place] || 'forest_ground_04']; return { diff: c.diff.clone(), nor: c.nor.clone(), rough: c.rough.clone() }; } }); story.autoFilm = Boolean(window.live3d); story.load(tl);
 // hậu kỳ phim: xóa phông, vầng sáng, chỉnh màu (đổ bóng xanh, sáng ấm), hạt phim, tối góc, lệch màu nhẹ ở rìa
 const { comp, grade, bokeh } = makePost(renderer, scene, cam, W, H); { const gk = setGrade(grade, tl.grade || (tl.visualSeed ? (Number(tl.visualSeed) || [...String(tl.visualSeed)].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261)) : 'classic')); console.log('GRADE', gk); }
 let started = -1;
@@ -45,9 +46,9 @@ window.__renderRun = async (fps, only) => {
     if (only && !only.includes(i)) continue;
     const start = Math.ceil(sc[i].t0 * fps - 1e-7) + 1, end = Math.ceil((i === last ? tl.total : sc[i].t1) * fps - 1e-7);
     if (end < start) continue;
-    window.__startScene(i);
-    let lt = (start - 1) / fps - sc[i].t0; while (lt > 1e-6) { const d = Math.min(1 / fps, lt); story.step(d); lt -= d; }
-    for (let f = start; f <= end; f++) { window.__frame(f > start ? 1 / fps : 0); await window.live3d.frame(f, window.__cap()); }
+    withSceneContext(i, null, () => window.__startScene(i));
+    let lt = (start - 1) / fps - sc[i].t0; while (lt > 1e-6) { const d = Math.min(1 / fps, lt); withSceneContext(i, start, () => story.step(d)); lt -= d; }
+    for (let f = start; f <= end; f++) { const data = withSceneContext(i, f, () => { window.__frame(f > start ? 1 / fps : 0); return window.__cap(); }); await window.live3d.frame(f, data); }
   }
 };
 if (Q.get('play')) {
