@@ -115,3 +115,24 @@ export function groundTex() { const S = 1024, c = document.createElement('canvas
   const nt = new THREE.DataTexture(nd, S, S); nt.wrapS = nt.wrapT = THREE.RepeatWrapping; nt.needsUpdate = true; nt.anisotropy = 16; return { map: t, normal: nt }; }
 export function stone(seed) { const g = sm(new THREE.BoxGeometry(1, 1, 1, 7, 7, 7)), p = g.attributes.position, v = new THREE.Vector3(); for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const l = v.length() || 1, sph = v.clone().multiplyScalar(.62 / l * 1.0); v.lerp(sph, .22); const n = fbm3(v.x * 3 + seed, v.y * 3, v.z * 3, 4); v.multiplyScalar(.9 + n * .22); p.setXYZ(i, v.x, v.y, v.z); }
   g.computeVertexNormals(); return paint(strip(g), (v2, c) => { const n = fbm3(v2.x * 6, v2.y * 6, v2.z * 6, 4); c.setHSL(.08 + n * .03, .10 + n * .08, .10 + n * .10); }); }
+
+// Dây leo rừng nhiệt đới: sợi thân gỗ rủ từ tán (độ võng kiểu xích), xoắn nhẹ, lá hình tim dọc sợi.
+export function lianas(R,o,ground,blocked){
+  const parts=[];let made=0;
+  for(let t=0;made<o.vines&&t<o.vines*12;t++){
+    const x=(R()-.5)*o.area[0],z=(R()-.5)*o.area[1];if(blocked(x,z))continue;
+    const top=o.height[0]*.6+R()*(o.height[1]*.9-o.height[0]*.6),g0=ground(x,z),a=R()*6.283,span=1.2+R()*3.2;
+    const ex=x+Math.cos(a)*span,ez=z+Math.sin(a)*span,reach=R()<.65?ground(ex,ez)+.05+R()*.3:g0+top*(.25+R()*.4);
+    const pts=[];for(let i=0;i<=10;i++){const u=i/10,sag=Math.sin(u*Math.PI)*(.4+R()*.15)*span*.5,w=Math.sin(u*9+a)*.06;
+      pts.push(new THREE.Vector3(x+(ex-x)*Math.pow(u,1.5)+w,g0+top+(reach-g0-top)*Math.pow(u,.8)-sag*(1-u),z+(ez-z)*Math.pow(u,1.5)-w));}
+    const r=.018+R()*.03,hue=[.08+R()*.04,.32,.17+R()*.06];
+    parts.push(paint(strip(tube(pts,r,r*.55,5)),(v,c)=>{const n=vnoise(v.x*6,v.y*6,v.z*6);c.setHSL(hue[0],hue[1],hue[2]*(.75+n*.5));}));
+    const curve=new THREE.CatmullRomCurve3(pts),nl=6+(R()*10|0);
+    for(let j=0;j<nl;j++){const u=.05+R()*.9,p=curve.getPoint(u),sz=.09+R()*.13,ang=R()*6.283,d=new THREE.Vector3(Math.cos(ang),-.35-R()*.4,Math.sin(ang)).normalize();
+      const side=new THREE.Vector3(-d.z,0,d.x).normalize(),m=p.clone().addScaledVector(d,sz*.55),tip=p.clone().addScaledVector(d,sz);
+      const gg=new THREE.BufferGeometry();gg.setAttribute('position',new THREE.Float32BufferAttribute([...p.toArray(),...m.clone().addScaledVector(side,sz*.42).toArray(),...tip.toArray(),...m.clone().addScaledVector(side,-sz*.42).toArray()],3));
+      gg.setIndex([0,1,2,0,2,3]);gg.computeVertexNormals();const L=.18+R()*.12;parts.push(paint(strip(gg),(_,c)=>c.setHSL(.26+R()*.05,.48,L)));}
+    made++;
+  }
+  return parts.length?mergeGeometries(parts):null;
+}

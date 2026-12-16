@@ -8,7 +8,7 @@ import { NativeBattle } from './native-battle.js';
 import { FX } from './fx.js';
 import { foliageLift, scenicAirHeight } from './auto-film.js';
 import { buildNativeScene } from './native-stage.js';
-import { nativeLegRig, nativeHandRig, nativeWristPose, stabilizePlantedFoot, calibrateBoots, levelNativeBoots, keepToeAboveDeck, makeNativeGaze, restoreGaze, nativeStageGaze, makeNativeHumanPolish, resetNativeHuman, nativeHumanPosture, nativeRelaxedArms, nativeDisplacementGait } from './native-rig.js';
+import { nativeLegRig, nativeHandRig, nativeWristPose, stabilizePlantedFoot, calibrateBoots, levelNativeBoots, keepToeAboveDeck, makeNativeGaze, restoreGaze, nativeStageGaze, makeNativeHumanPolish, resetNativeHuman, nativeHumanPosture, nativeRelaxedArms, nativeDisplacementGait, straightenStandingLegs } from './native-rig.js';
 import { flagTexture } from './flags.js';
 import { makeBridge, makeVillage, houseStyleFor, makeFortress } from './build.js';
 
@@ -199,8 +199,10 @@ export class Story {
         if(!b.isBone)return;
         if(/(?:Left|Right)(?:UpLeg|Leg|Foot|ToeBase)$/.test(b.name))a.stageLegs.push([b,b.quaternion.clone()]);
         if(/(?:Left|Right)ToeBase$/.test(b.name))a.stageFeet.push(b);
-        if(/:Spine[123]?$/.test(b.name))a.stageSpine.push([b,b.quaternion.clone()]);
-        const body=/:Hips$/.test(b.name)||/:Spine2$/.test(b.name), knee=/(?:Left|Right)Leg$/.test(b.name), limb=/(?:Left|Right)(?:Hand|Foot|ForeArm)$/.test(b.name);
+        // Tên xương có thể là «mixamorig:Spine» hoặc «mixamorigSpine» tùy bộ nhân vật.
+        if(/(?:^|:|mixamorig)Spine[123]?$/.test(b.name))a.stageSpine.push([b,b.quaternion.clone()]);
+        if(/(?:^|:|mixamorig)Hips$/.test(b.name))a.stageHips=[b,b.position.clone()];
+        const body=/(?:^|:|mixamorig)Hips$/.test(b.name)||/(?:^|:|mixamorig)Spine2$/.test(b.name), knee=/(?:Left|Right)Leg$/.test(b.name), limb=/(?:Left|Right)(?:Hand|Foot|ForeArm)$/.test(b.name);
         if(body||knee||limb)a.nativeLow.push([b,body?.12:knee?.065:.047]);
       });
       if(naturalCivilian)a.humanPolish=makeNativeHumanPolish(root);
@@ -336,6 +338,9 @@ export class Story {
         // deep squat in the reused pose without changing torso, hands or face.
         a.stanceWeight=Math.min(.9,(a.stanceWeight||0)+Math.max(dt,0)*3.6);
         for(const [bone,rest] of a.stageLegs)bone.quaternion.slerp(rest,a.stanceWeight);
+        // Clip đứng tái dùng còn hạ hông (dáng ngồi xổm): duỗi chân mà không nâng hông thì bàn chân lún, bộ đặt chân lại gập gối thành dáng khom. Trả hông về độ cao đứng thẳng.
+        if(a.stageHips){const [hip,rest]=a.stageHips;hip.position.y=THREE.MathUtils.lerp(hip.position.y,rest.y,a.stanceWeight);}
+        straightenStandingLegs(a,a.stanceWeight);
       }else if(a.stageLegs?.length)a.stanceWeight=Math.max(0,(a.stanceWeight||0)-dt*5);
       if(a.stageFeet?.length && !walking && /^(walk|stand|point|offer|stand_phone|hold_letter|wave)$/.test(k.pose)){
         const targetHeight=a.root.position.y;

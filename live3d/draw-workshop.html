@@ -23,6 +23,7 @@
 <section class="panel"><h2>Xem hình 3D</h2><div id="preview" aria-label="Khung xem hình 3D"></div><div class="row" style="margin-top:9px"><button id="frame">Đưa vật vào giữa</button><span class="subtle">Kéo để xoay · Shift + kéo để dời · lăn để thu phóng</span></div></section>
 <section class="panel inspector"><h2>Chỉnh hình</h2><div id="props"></div><section class="group" id="modelSection" hidden><h2>Dựng tự do</h2>
 <div class="row" id="selModes"><span class="subtle">Chọn:</span><button data-mode="vert">Đỉnh</button><button data-mode="edge">Cạnh</button><button data-mode="face">Mặt</button><button data-mode="">Xoay khung</button><button id="selAll">Chọn hết</button><button id="selNone">Bỏ chọn</button></div>
+<div class="row"><label class="subtle" for="dragAxis">Kéo theo:</label><select id="dragAxis"><option value="">Tự do (mặt: theo pháp tuyến)</option><option value="x">Trục X (đỏ)</option><option value="y">Trục Y (lục, lên xuống)</option><option value="z">Trục Z (lam)</option></select><span class="subtle">Phím X, Y, Z khi đang kéo</span></div>
 <p class="subtle" id="selInfo"></p>
 <div class="row"><label class="label">Giá trị (m / độ / số)<input type="number" id="opVal" value="0.1" step="0.01"></label><label class="label">Trục<select id="opAxis"><option>x</option><option selected>y</option><option>z</option></select></label></div>
 <div class="toolgrid" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-top:6px" id="ops">

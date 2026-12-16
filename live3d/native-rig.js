@@ -70,6 +70,32 @@ export function stabilizePlantedFoot(actor,dt,ground,walking) {
 }
 
 
+// Người đứng (đứng, chỉ, đưa đồ, vẫy): duỗi thẳng gối từ hông xuống, giữ độ rộng hai bàn chân và hướng cổ chân.
+// Tư thế nghỉ của bộ khung có thể đã khuỵu gối, nên không thể chỉ trả xương về tư thế nghỉ.
+export function straightenStandingLegs(actor,weight){
+  const rigs=actor.nativeLegs;
+  if(!rigs?.length||!(weight>0))return;
+  actor.root.updateMatrixWorld(true);
+  const fwd=new THREE.Vector3(Math.sin(actor.yaw||0),0,Math.cos(actor.yaw||0));
+  for(const r of rigs){
+    const A=pt(r.upper),B=pt(r.lower),C=pt(r.ankle),l1=A.distanceTo(B),l2=B.distanceTo(C);
+    if(l1<.08||l2<.08)continue;
+    const ankleQ=r.ankle.getWorldQuaternion(new THREE.Quaternion());
+    const horiz=C.clone().sub(A);horiz.y=0;horiz.multiplyScalar(.55);
+    const len=(l1+l2)*.988, drop=Math.sqrt(Math.max(0,len*len-horiz.lengthSq()));
+    const goal=C.clone().lerp(A.clone().add(horiz).add(new THREE.Vector3(0,-drop,0)),weight);
+    const D=goal.clone().sub(A),d=THREE.MathUtils.clamp(D.length(),Math.abs(l1-l2)+.012,l1+l2-.004);
+    if(D.lengthSq()<1e-6)continue;D.normalize();
+    const x=(l1*l1-l2*l2+d*d)/(2*d), pole=fwd.clone().addScaledVector(D,-fwd.dot(D));
+    if(pole.lengthSq()<1e-6)continue;
+    const K=A.clone().addScaledVector(D,x).addScaledVector(pole.normalize(),Math.sqrt(Math.max(0,l1*l1-x*x)));
+    rotateToward(r.upper,r.lower,K);
+    rotateToward(r.lower,r.ankle,A.clone().addScaledVector(D,d));
+    r.ankle.quaternion.copy(r.ankle.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(ankleQ));
+    r.ankle.updateWorldMatrix(false,true);
+  }
+}
+
 export function nativeHandRig(root) {
   const list=[];
   for(const side of ['Left','Right']){

@@ -182,6 +182,7 @@ function checkNativeScene(s, actorIds=[]) {
       vec(o.area,2,.6,130,p+'.area');vec(o.height,2,.12,20,p+'.height');needMat(o.trunk);
       if(!Number.isInteger(o.count)||o.count<1||o.count>370||o.height[0]>o.height[1])die(p+'.count/height');
       if(['bamboo','nua'].includes(o.growth)&&o.count>55)die(p+'.count: tối đa 55 bụi tre/nứa trong một vùng');
+      if(o.vines!=null&&(!Number.isInteger(o.vines)||o.vines<1||o.vines>90||!['broadleaf','palm'].includes(o.growth)||o.height[1]<4))die(p+'.vines: dây leo 1–90 sợi, chỉ cho rừng broadleaf/palm cao từ 4 m');
       if(o.avoid!=null){
         if(!Array.isArray(o.avoid)||o.avoid.length>20)die(p+'.avoid');
         for(const v of o.avoid){vec(v,4,-130,130,p+'.avoid');if(v[0]>=v[2]||v[1]>=v[3])die(p+'.avoid');}

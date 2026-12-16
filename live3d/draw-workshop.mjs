@@ -85,7 +85,7 @@ function mutate(f,msg){const before=state();try{f();return transact(before,msg);
 function reserve(){let i=1;while(doc.objects.some(o=>o.id==='o'+i))i++;return 'o'+i;}
 function create(kind){
  if(kind==='freehand'){if(create('sweep')===false)return;freeDraw=true;sketch(get());sketchTools(get());status('Rê chuột trong bản vẽ để đi nét tay; thả chuột để tạo thanh 3D.');return true;}
- if(kind==='model')return mutate(()=>{active=reserve();sel=null;const o={id:active,label:names.model,at:[doc.objects.length*.85,0,0],yaw:0,color:colors[doc.objects.length%colors.length],finish:'wood',part:{kind:'model',steps:[{op:'base',id:'than',shape:'box',size:[.6,.6,.6],mat:'m_'+active}]}};doc.objects.push(o);selMode='face';},'Đã tạo khối gốc. Bấm chọn mặt/cạnh/đỉnh trên hình 3D rồi đùn, vát, cắt, kéo… mỗi thao tác thành một bước dựng.');
+ if(kind==='model')return mutate(()=>{active=reserve();sel=null;const o={id:active,label:names.model,at:[doc.objects.length*.85,0,0],yaw:0,color:['#7d6043','#8a6d4b','#6e5639'][doc.objects.length%3],finish:'wood',part:{kind:'model',steps:[{op:'base',id:'than',shape:'box',size:[.6,.6,.6],mat:'m_'+active}]}};doc.objects.push(o);selMode='face';},'Đã tạo khối gốc. Bấm chọn mặt/cạnh/đỉnh trên hình 3D rồi đùn, vát, cắt, kéo… mỗi thao tác thành một bước dựng.');
  if(!Object.hasOwn(standard,kind))return false;
  return mutate(()=>{active=reserve();ptIndex=secIndex=0;adding=freeDraw=false;const o={id:active,label:names[kind],at:[doc.objects.length*.85,0,0],yaw:0,color:colors[doc.objects.length%colors.length],finish:'matte',part:{kind,...clone(standard[kind])}};doc.objects.push(o);},'Đã tạo hình. Sửa các điểm bên phải để tạo dáng riêng.');
 }
@@ -383,13 +383,21 @@ function pickDown(e){
  selInfo();drawOverlay(get());return true;
 }
 function pickMove(e){
- if(!pickDrag||e.pointerId!==pickDrag.id)return false;
+ if(!pickDrag||(e.pointerId!==undefined&&e.pointerId!==pickDrag.id))return false;if(e.clientX!==undefined)pickDrag.last={clientX:e.clientX,clientY:e.clientY,pointerId:pickDrag.id};
  const r=renderer.domElement.getBoundingClientRect(),m=new T.Vector2((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);ray.setFromCamera(m,camera);
  const q=new T.Vector3();if(!ray.ray.intersectPlane(pickDrag.plane,q))return true;
  const d=q.sub(pickDrag.start),inv=new T.Matrix4().copy(overlay.matrixWorld).invert().setPosition(0,0,0);d.applyMatrix4(inv);
  let v=[d.x,d.y,d.z];
+ const axis=$('dragAxis')?.value;
+ if(axis){
+  // Khóa theo trục: lấy điểm trên trục (đi qua chỗ bắt đầu kéo) gần tia chuột nhất, nên kéo chính xác cả khi trục gần hướng nhìn.
+  const a=new T.Vector3(axis==='x'?1:0,axis==='y'?1:0,axis==='z'?1:0),aw=a.clone().transformDirection(overlay.matrixWorld),o0=pickDrag.start,r0=ray.ray.origin,rd=ray.ray.direction;
+  const w=o0.clone().sub(r0),b=aw.dot(rd),den=1-b*b;let t=0;
+  if(den>1e-5)t=(b*w.dot(rd)-w.dot(aw))/den;else t=v.reduce((s,x,j)=>s+x*a.getComponent(j),0);
+  t=Math.max(-50,Math.min(50,t));v=[a.x*t,a.y*t,a.z*t];
+ }
  // Kéo một mặt: trượt theo pháp tuyến của mặt (kéo ra / đẩy vào), như kéo mặt trong Blender. Đỉnh, cạnh: kéo tự do song song màn hình.
- if(selMode==='face'&&sel?.faces.size===1&&solved){const M=solved.parts.get(sel.part),n=MK.faceNormal(M,M.f[[...sel.faces][0]]),k=v.reduce((a,x,j)=>a+x*n[j],0);v=n.map(x=>x*k);}
+ if(!axis&&selMode==='face'&&sel?.faces.size===1&&solved){const M=solved.parts.get(sel.part),n=MK.faceNormal(M,M.f[[...sel.faces][0]]),k=v.reduce((a,x,j)=>a+x*n[j],0);v=n.map(x=>x*k);}
  pickDrag.by=v.map(x=>Math.round(x*1000)/1000);
  const o=get();const sid='s_'+stepNo(pickDrag.base);o.part.steps=[...clone(pickDrag.base),...selSteps(sid),{op:'move',sel:sid,by:pickDrag.by}];
  try{redraw3D();drawOverlay(o);status('Đang kéo: '+pickDrag.by.map(x=>x.toFixed(3)).join(', ')+' m');}catch(err){status(err.message,true);}return true;
@@ -477,6 +485,7 @@ $('templates').onchange=()=>{const t=tplList()[+$('templates').value];$('templat
 tplMenu();
 window.addEventListener('keydown',e=>{if(['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName)||get()?.part.kind!=='model')return;const k=e.key.toLowerCase();
  if(k==='1')$('selModes').querySelector('[data-mode="vert"]').click();if(k==='2')$('selModes').querySelector('[data-mode="edge"]').click();if(k==='3')$('selModes').querySelector('[data-mode="face"]').click();
+ if(['x','y','z'].includes(k)&&!e.ctrlKey&&!e.metaKey){const s=$('dragAxis');s.value=s.value===k?'':k;status(s.value?'Kéo theo trục '+k.toUpperCase()+'.':'Kéo tự do.');if(pickDrag?.last)pickMove(pickDrag.last);}
  if(k==='e')$('ops').querySelector('[data-op="extrude"]').click();if(k==='i')$('ops').querySelector('[data-op="inset"]').click();if(k==='escape')$('selNone').click();});
 
 // ===== Xem cảnh Live3D, kể cả trận đánh có diễn biến: cùng sơ đồ trận (unitAt, slot) mà bộ render dùng =====

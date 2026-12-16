@@ -23,7 +23,9 @@ function texture(m,seed) {
   const n=96, c=document.createElement('canvas');c.width=c.height=n;const ctx=c.getContext('2d'), data=ctx.createImageData(n,n), r=rng(seed);
   for(let y=0;y<n;y++)for(let x=0;x<n;x++){
     const p=(x+y*n)*4, a=2*Math.PI*x/n, b=2*Math.PI*y/n;
-    const pattern=m.finish==='wood'?14*Math.sin(b*13+.48*Math.sin(a*2))+9*Math.sin(b*29+.42*Math.sin(a*3)):m.finish==='fabric'?6*Math.cos(a*17)*Math.cos(b*17):12*Math.sin(a*3)*Math.cos(b*4)+9*Math.cos(a*7+b*3);
+    // Gỗ: vân sớm/muộn chạy dọc, sợi mảnh, thêm vết mắt gỗ và loang nhẹ để không ra màu phẳng.
+    const knot=Math.exp(-((Math.sin(a*1)*.5+.5-.3)**2+(Math.sin(b*2)*.5+.5-.6)**2)*60);
+    const pattern=m.finish==='wood'?16*Math.sin(b*11+1.1*Math.sin(a*2)+knot*6)+8*Math.sin(b*37+.6*Math.sin(a*5))+5*Math.sin(a*61+b*3)-30*knot-6*Math.cos(a*2+b):m.finish==='fabric'?6*Math.cos(a*17)*Math.cos(b*17):12*Math.sin(a*3)*Math.cos(b*4)+9*Math.cos(a*7+b*3);
     const v=Math.max(0,Math.min(255,219+pattern+(r()-.5)*(m.finish==="wood"?56:37)));
     data.data[p]=data.data[p+1]=data.data[p+2]=v;data.data[p+3]=255;
   }
@@ -124,7 +126,9 @@ export function buildNativeScene(scene,renderer,s,actorIds=[],skyLight=null,libr
   const random=rng(s.seed??23), mats={};
   for(const [id,m] of Object.entries(s.materials)){
     const seed=Math.floor(random()*2147483647);
-    mats[id]=new THREE.MeshStandardMaterial({color:m.color,map:m.craft?null:texture(m,seed),roughness:m.finish==='water'?.26:m.finish==='metal'?.47:m.finish==='glass'?.18:.86,metalness:m.finish==='metal'?.52:0,transparent:m.finish==='glass',opacity:m.finish==='glass'?.45:1,side:THREE.DoubleSide});
+    // Gỗ trần ngoài trời bạc màu: giảm độ rực của màu khai báo để gỗ không ra đỏ/cam chói.
+    const tone=new THREE.Color(m.color);if(m.finish==='wood'){const hsl={};tone.getHSL(hsl);tone.setHSL(hsl.h,Math.min(hsl.s,.42)*.82,hsl.l);}
+    mats[id]=new THREE.MeshStandardMaterial({color:tone,map:m.craft?null:texture(m,seed),roughness:m.finish==='water'?.26:m.finish==='metal'?.47:m.finish==='glass'?.18:.86,metalness:m.finish==='metal'?.52:0,transparent:m.finish==='glass',opacity:m.finish==='glass'?.45:1,side:THREE.DoubleSide});
     if(m.craft){
       const q=mats[id];Object.assign(q,craftSurface(m.craft,seed));
       q.roughness=m.craft==='glazed_clay'?.73:1;
@@ -485,11 +489,19 @@ export function buildNativeScene(scene,renderer,s,actorIds=[],skyLight=null,libr
           return m;
         };
         const mat=Array.isArray(child.material)?child.material.map(copyMat):copyMat(child.material);
-        const mm=new THREE.InstancedMesh(child.geometry.clone(),mat,placements.length);
+        const geo=child.geometry.clone();
+        if(leaf&&o.growth==='shrub'&&geo.attributes.normal){
+          // Lá bụi/dương xỉ là các tấm phẳng có pháp tuyến chĩa ngang/xuống nên bị đen khi nhìn ngang: bẻ pháp tuyến hướng lên trời như cỏ thật.
+          const up=new THREE.Vector3(0,1,0).transformDirection(new THREE.Matrix4().copy(child.matrixWorld).invert()),nrm=geo.attributes.normal,v=new THREE.Vector3();
+          for(let i=0;i<nrm.count;i++){v.fromBufferAttribute(nrm,i);if(v.dot(up)<0)v.negate();v.multiplyScalar(.35).addScaledVector(up,1).normalize();nrm.setXYZ(i,v.x,v.y,v.z);}
+          nrm.needsUpdate=true;
+        }
+        const mm=new THREE.InstancedMesh(geo,mat,placements.length);
         const offset=new THREE.Matrix4().makeTranslation(-center.x,-bounds.min.y,-center.z).multiply(child.matrixWorld);
         for(const [i,[tr,shade]] of placements.entries()){
           mm.setMatrixAt(i,tr.clone().multiply(offset));
-          const c=leaf?mats[o.mat].color.clone().lerp(new THREE.Color(0xffffff),.72).multiplyScalar(shade):mats[o.trunk].color.clone().lerp(new THREE.Color(0xffffff),.65).multiplyScalar(shade);
+          // Ảnh lá bụi/dương xỉ trong thư viện tối hơn lá cây to khoảng 2,5 lần: nâng sáng để bụi không thành mảng đen.
+          const c=leaf?mats[o.mat].color.clone().lerp(new THREE.Color(0xffffff),.72).multiplyScalar(shade*(o.growth==='shrub'?2.6:1)):mats[o.trunk].color.clone().lerp(new THREE.Color(0xffffff),.65).multiplyScalar(shade);
           mm.setColorAt(i,c);
         }
         local.add(support(mm,o.count<=150));
@@ -841,6 +853,12 @@ export function buildNativeScene(scene,renderer,s,actorIds=[],skyLight=null,libr
           crown.setColorAt(i*3+j,new THREE.Color().setScalar(.64+random()*.47));
         }i++;
       }crown.count=i*3;branches.count=i;local.add(support(crown),support(branches));
+    }
+    if(o.kind==='grove'&&o.vines){
+      // Dây leo rủ từ tán xuống: phần lớn chạm đất, một số lơ lửng, có lá dọc sợi.
+      const loc=local.position,R=rng((s.seed??23)^Array.from(o.id).reduce((h,c)=>Math.imul(h,31)^c.charCodeAt(0),97));
+      const g=Nature.lianas(R,o,(x,z)=>hgt(x+loc.x,z+loc.z)-loc.y,(x,z)=>(o.avoid||[]).some(b=>x+loc.x>=b[0]&&x+loc.x<=b[2]&&z+loc.z>=b[1]&&z+loc.z<=b[3]));
+      if(g)local.add(support(new THREE.Mesh(g,new THREE.MeshStandardMaterial({vertexColors:true,roughness:.9,side:THREE.DoubleSide})),o.vines<=40));
     }
     if(o.kind==='watercraft'&&o.waterAnchor){
       const w=waterAt(local.position.x,local.position.z,o.waterAnchor);
