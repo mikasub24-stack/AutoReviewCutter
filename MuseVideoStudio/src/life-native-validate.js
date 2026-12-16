@@ -1,13 +1,14 @@
 const die = (p) => { throw new Error('Dựng cảnh 3D: ' + p); };
+const meshKit=()=>{if(typeof module==='object'&&module.exports){try{return require('./mesh-kit.js');}catch{return require('./life-mesh-kit.js');}}if(!globalThis.Live3DMeshKit)die('thiếu bộ dựng hình mesh-kit.js');return globalThis.Live3DMeshKit;};
 const number = (x,min,max,p) => Number.isFinite(x)&&x>=min&&x<=max?x:die(p);
 const vec = (a,n,lo,hi,p) => Array.isArray(a)&&a.length===n?a.map(v=>number(v,lo,hi,p)):die(p);
 const color = (v,p) => typeof v==='string'&&/^#[a-f\d]{6}$/i.test(v)?v:die(p);
-const kinds=new Set(['box','cylinder','sphere','profile','planks','beam','grove','ribbon','groundcover','bridge','shelter','watercraft','planter','seedling','vessel','sweep','loft','paving','revolve']);
+const kinds=new Set(['box','cylinder','sphere','profile','planks','beam','grove','ribbon','groundcover','bridge','shelter','watercraft','planter','seedling','vessel','sweep','loft','paving','revolve','terraces','model']);
 const finishes=new Set(['wood','stone','ground','fabric','metal','water','leaf','glass','matte','brick']);
 
 function checkNativeScene(s, actorIds=[]) {
   if (!s || s.version!==1) die('version phải là 1');
-  const allowed = new Set(['version','seed','terrain','materials','objects','cameras','light','blocking','period','actorFinish','actorMotion']);
+  const allowed = new Set(['version','seed','terrain','materials','objects','cameras','light','blocking','period','actorFinish','actorMotion','battle']);
   for(const k of Object.keys(s)) if(!allowed.has(k)) die('không hỗ trợ thuộc tính '+k);
   number(s.seed??23,0,2147483647,'seed');
   if (s.period !== undefined) checkPeriodBrief(s.period, actorIds);
@@ -198,6 +199,26 @@ function checkNativeScene(s, actorIds=[]) {
       needMat(o.jointMat);
       if(mats[o.jointMat].surface||o.motion||o.roll)die(p+': sân lát cố định, ron không dùng surface');
     }
+    if(o.kind==='model'){
+      // Vật dựng tự do: chạy thật chuỗi bước để báo đúng bước thiếu/sai (cùng bộ dựng với Xưởng vẽ).
+      const MK=meshKit();if(o.roll)die(p+': model không dùng roll, xoay bằng bước rotate');
+      if(o.scale!==undefined)number(o.scale,.05,20,p+'.scale');
+      let r;try{r=MK.run({steps:o.steps},{materials:new Set(Object.keys(mats))});}catch(e){die(p+' «'+o.id+'»: '+e.message);}
+      const b=MK.bounds(r),sc=o.scale??1;if(Math.max(...b.hi.map((x,j)=>(x-b.lo[j])*sc))>60)die(p+' «'+o.id+'»: vật lớn quá 60 m');
+    }
+    if(o.kind==='terraces'){
+      // Ruộng bậc thang: một sườn dốc được bậc hoá theo đường đồng mức.
+      if(mats[o.mat].finish!=='ground')die(p+': ruộng bậc thang dùng vật liệu finish ground');
+      if(o.roll||o.motion)die(p+': ruộng bậc thang cố định, không nghiêng hay di chuyển');
+      vec(o.size,2,4,90,p+'.size [rộng, sâu] (m)');number(o.drop,1,30,p+'.drop: độ cao từ bậc trên cùng xuống bậc dưới cùng (m)');
+      number(o.rise,.25,1.8,p+'.rise: chiều cao một bờ bậc (m)');
+      const steps=o.drop/o.rise;if(steps<2||steps>26)die(p+': drop/rise = '+steps.toFixed(1)+' bậc, cần 2–26 bậc');
+      if(o.size[1]/steps<.9)die(p+': mỗi bậc chỉ sâu '+(o.size[1]/steps).toFixed(2)+' m, cần ít nhất 0.9 m (tăng size[1] hoặc rise)');
+      if(!['flooded','rice','dry'].includes(o.crop??'flooded'))die(p+'.crop: flooded, rice hoặc dry');
+      if(o.wander!==undefined)number(o.wander,0,1,p+'.wander: độ uốn của bờ ruộng');
+      const half=s.terrain.size.map(v=>v/2),a=o.at??[0,0,0],r=Math.hypot(o.size[0],o.size[1])/2;
+      if(Math.abs(a[0])+r>half[0]+2||Math.abs(a[2])+r>half[1]+2)die(p+': ruộng bậc thang tràn ra ngoài mặt đất (thu nhỏ size hoặc dời at)');
+    }
     if(o.kind==='groundcover'){
       if(o.growth!==undefined&&o.growth!=='wild')die(p+'.growth: cỏ chỉ nhận wild');
       vec(o.area,2,.4,100,p+'.area');vec(o.height,2,.035,1.25,p+'.height');
@@ -231,6 +252,13 @@ function checkNativeScene(s, actorIds=[]) {
         !['broken','overcast','dawn'].includes(l.mode))die('light.atmosphere: broken, overcast hoặc dawn');
     if(l.coverage!==undefined)number(l.coverage,0.1,.93,'light.atmosphere.coverage');
     if(l.seed!==undefined&&(!Number.isInteger(l.seed)||l.seed<0||l.seed>2147483647))die('light.atmosphere.seed');
+  }
+  if(s.light.weather!==undefined){
+    const q=s.light.weather;
+    if(!q||typeof q!=='object'||Array.isArray(q)||Object.keys(q).some(k=>!['kind','density','wind'].includes(k))||!['drizzle','rain','mist'].includes(q.kind))die('light.weather: {kind: drizzle|rain|mist, density, wind}');
+    number(q.density??.5,.05,1,'light.weather.density');number(q.wind??0,-1,1,'light.weather.wind');
+    if(q.kind!=='mist'&&s.light.atmosphere?.mode!=='overcast')die('light.weather: mưa cần trời u ám (light.atmosphere.mode overcast)');
+    if(q.kind==='mist'&&!(s.light.fog<=90))die('light.weather: sương mù cần light.fog ≤ 90');
   }
   if(s.light.breeze!==undefined)number(s.light.breeze,0,1,'light.breeze');
   if(s.light.fog!=null)number(s.light.fog,10,140,'light.fog');
@@ -276,6 +304,7 @@ function checkNativeScene(s, actorIds=[]) {
     }
   }
   for(const id of actorIds)if(!Object.hasOwn(s.blocking||{},id))die('thiếu vị trí cho '+id);
+  if(s.battle!==undefined)checkBattle(s.battle,s.terrain.size,s.period);
   // In a declared clear detail shot, prevent cutting straight through the
   // walking actor at the current cue. This is a conservative central-ray test
   // in the stage plane, not a claim about all bodies/framing in the final shot.
@@ -312,6 +341,74 @@ function checkPeriodBrief(p,actorIds) {
     if(a.kind==='wardrobe'&&!actorIds.includes(a.actor))die('không tìm thấy nhân vật của '+a.id);
   }
   for(const id of actorIds)if(!p.items.some(a=>a.kind==='wardrobe'&&a.actor===id))die('chưa khai báo phục trang cho '+id);
+}
+
+// Trận đánh theo kịch bản: mỗi đơn vị có đường đi và việc làm theo thứ tự lời kể.
+// Kiểm cả diễn biến: tiến công phải lại gần mục tiêu, rút lui phải xa ra, bắn phải có mục tiêu ở phe kia,
+// không ai chạy nhanh hơn sức người hay sức xe, thương vong không vượt quân số.
+const BATTLE_KINDS={infantry:7,tank:15,truck:18,jeep:22,halftrack:15,howitzer:0,helicopter:60};
+const BATTLE_DO=['hold','move','advance','fire','retreat','prone','fall'];
+const BATTLE_EV=['shell','airstrike','napalm','smoke','flare'];
+function checkBattle(b,size,period){
+  if(!b||typeof b!=='object'||Array.isArray(b))die('battle');
+  for(const k of Object.keys(b))if(!['units','events','seconds'].includes(k))die('battle không hỗ trợ '+k);
+  const secs=b.seconds==null?30:number(b.seconds,3,900,'battle.seconds');
+  if(!Array.isArray(b.units)||b.units.length<2||b.units.length>12)die('battle.units: cần 2 đến 12 đơn vị');
+  const lim=[size[0]/2+60,size[1]/2+60],ids=new Map(),sides=new Set();let men=0;
+  const at=(a,p)=>{vec(a,2,-400,400,p);if(Math.abs(a[0])>lim[0]||Math.abs(a[1])>lim[1])die(p+' nằm ngoài khu cảnh');return a;};
+  for(const [i,u] of b.units.entries()){
+    const p='battle.units['+i+']';
+    if(!u||typeof u.id!=='string'||!/^[a-z][a-z0-9_]{0,35}$/.test(u.id)||ids.has(u.id))die(p+'.id');
+    for(const k of Object.keys(u))if(!['id','side','kind','count','formation','spacing','altitude','keys','label'].includes(k))die(p+' không hỗ trợ '+k);
+    if(!['a','b'].includes(u.side))die(p+'.side phải là a hoặc b');
+    if(!Object.hasOwn(BATTLE_KINDS,u.kind))die(p+'.kind chưa hỗ trợ '+u.kind);
+    if(!Number.isInteger(u.count)||u.count<1||u.count>(u.kind==='infantry'?24:6))die(p+'.count');
+    if(u.formation!=null&&!['line','column','wedge','scatter'].includes(u.formation))die(p+'.formation');
+    if(u.spacing!=null)number(u.spacing,.8,30,p+'.spacing');
+    if(u.altitude!=null&&(u.kind!=='helicopter'||!Number.isFinite(u.altitude)||u.altitude<4||u.altitude>80))die(p+'.altitude');
+    if(u.kind==='infantry')men+=u.count;
+    ids.set(u.id,u);sides.add(u.side);
+  }
+  if(sides.size<2)die('battle cần đơn vị của cả hai phe');
+  if(men>90)die('battle: tổng bộ binh tối đa 90');
+  const pos=(u,p)=>{const k=u.keys;let i=0;while(i+1<k.length&&k[i+1].p<=p)i++;const a=k[i],c=k[i+1];if(!c||['hold','fire','prone','fall'].includes(a.do))return a.at;const t=(p-a.p)/(c.p-a.p);return[a.at[0]+(c.at[0]-a.at[0])*t,a.at[1]+(c.at[1]-a.at[1])*t];};
+  for(const u of ids.values()){
+    const p='battle.'+u.id;let lost=0;
+    checkKeys(u.keys,p+'.keys',k=>{
+      for(const q of Object.keys(k))if(!['p','line','at','do','target','losses','face','cover'].includes(q))die(p+'.keys không hỗ trợ '+q);
+      at(k.at,p+'.at');if(!BATTLE_DO.includes(k.do))die(p+'.do chưa hỗ trợ '+k.do);
+      if(k.face!=null)at(k.face,p+'.face');
+      if(k.losses!=null){if(!Number.isInteger(k.losses)||k.losses<1)die(p+'.losses');lost+=k.losses;}
+      if(k.target!=null){const t=ids.get(k.target);if(!t)die(p+'.target không có đơn vị '+k.target);if(t.side===u.side)die(p+' nhắm vào đơn vị cùng phe '+k.target);}
+      if(k.do==='fire'&&k.target==null)die(p+': bắn cần target');
+      if(k.do==='advance'&&k.target==null)die(p+': tiến công cần target');
+      if(u.kind!=='infantry'&&k.do==='prone')die(p+': chỉ bộ binh mới nằm bắn');
+    });
+    if(lost>u.count)die(p+': thương vong '+lost+' vượt quân số '+u.count);
+    const k=u.keys;
+    for(let i=0;i+1<k.length;i++){
+      const a=k[i],c=k[i+1],d=Math.hypot(c.at[0]-a.at[0],c.at[1]-a.at[1]);
+      const moving=['move','advance','retreat'].includes(a.do);
+      if(!moving&&d>.5)die(p+': mốc p='+a.p+' là '+a.do+' (đứng tại chỗ) nhưng mốc sau ở chỗ khác; đoạn di chuyển phải là move, advance hoặc retreat');
+      if(moving&&d<1)die(p+': mốc p='+a.p+' là '+a.do+' nhưng không đi đâu');
+      if(moving){const v=d/((c.p-a.p)/100*secs);if(BATTLE_KINDS[u.kind]===0||v>BATTLE_KINDS[u.kind])die(p+': từ p='+a.p+' đến p='+c.p+' đi '+Math.round(d)+' m trong '+((c.p-a.p)/100*secs).toFixed(1)+' giây, nhanh quá sức của '+u.kind+' (kéo dài khoảng mốc hoặc rút ngắn quãng đường)');}
+      const tg=a.target&&ids.get(a.target);
+      if(moving&&tg){const t0=pos(tg,a.p),t1=pos(tg,c.p),d0=Math.hypot(t0[0]-a.at[0],t0[1]-a.at[1]),d1=Math.hypot(t1[0]-c.at[0],t1[1]-c.at[1]);
+        if(a.do==='advance'&&d1>=d0-1)die(p+': tiến công từ p='+a.p+' nhưng không lại gần '+a.target+' (lại xa ra hoặc đi ngang)');
+        if(a.do==='retreat'&&d1<=d0+1)die(p+': rút lui từ p='+a.p+' nhưng lại tiến về phía '+a.target);}
+      if(a.do==='retreat'&&!tg){const foes=[...ids.values()].filter(o=>o.side!==u.side),f0=foes.map(o=>pos(o,a.p)),near=(q,F)=>Math.min(...F.map(f=>Math.hypot(f[0]-q[0],f[1]-q[1])));
+        if(near(c.at,foes.map(o=>pos(o,c.p)))<=near(a.at,f0)+1)die(p+': rút lui từ p='+a.p+' nhưng lại gần quân địch hơn');}
+    }
+  }
+  if(b.events!=null){
+    if(!Array.isArray(b.events)||b.events.length>24)die('battle.events');
+    let prev=-1;for(const [i,e] of b.events.entries()){const p='battle.events['+i+']';
+      for(const q of Object.keys(e||{}))if(!['p','line','kind','at','radius','count'].includes(q))die(p+' không hỗ trợ '+q);
+      const t=number(e.p,0,100,p+'.p');if(t<prev)die('battle.events phải theo thứ tự thời gian');prev=t;
+      if(!BATTLE_EV.includes(e.kind))die(p+'.kind chưa hỗ trợ '+e.kind);at(e.at,p+'.at');
+      if(e.radius!=null)number(e.radius,1,40,p+'.radius');if(e.count!=null&&(!Number.isInteger(e.count)||e.count<1||e.count>12))die(p+'.count');}
+  }
+  if(period){const veh=[...ids.values()].filter(u=>u.kind!=='infantry');for(const u of veh)if(!period.items.some(it=>it.kind==='vehicle'&&(it.id===u.kind||it.id.startsWith(u.kind+'_')||it.unit===u.id)))die('battle.'+u.id+': '+u.kind+' chưa có trong danh sách phương tiện theo thời kỳ (period.items)');}
 }
 function checkKeys(ks,p,fn) {
   if(!Array.isArray(ks)||!ks.length||ks.length>14||ks[0]?.p!==0)die(p+': cần bắt đầu p=0');

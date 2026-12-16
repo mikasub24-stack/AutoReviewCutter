@@ -10,7 +10,7 @@ const modAngle=r=>Math.atan2(Math.sin(r),Math.cos(r));
 const directions={origin:[0,0,0],front:[0,0,1],back:[0,0,-1],right:[1,0,0],left:[-1,0,0],top:[0,1,0]};
 const rotate=([x,y,z],yaw)=>[Math.cos(yaw)*x+Math.sin(yaw)*z,y,-Math.sin(yaw)*x+Math.cos(yaw)*z];
 const add=(a,b)=>a.map((x,i)=>x+b[i]);
-const SAFE_PART=new Set(['box','sphere','cylinder','profile','beam','ribbon','groundcover','grove','shelter','watercraft','bridge','planks','planter','seedling','vessel','sweep','loft','paving','revolve']);
+const SAFE_PART=new Set(['box','sphere','cylinder','profile','beam','ribbon','groundcover','grove','shelter','watercraft','bridge','planks','planter','seedling','vessel','sweep','loft','paving','revolve','terraces','model']);
 const objectData=o=>o&&typeof o==='object'&&!Array.isArray(o);
 
 function compileNativeLayout(stage) {

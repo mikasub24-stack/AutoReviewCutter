@@ -1,7 +1,7 @@
 'use strict';
 const {compileNativeLayout}=require('./life-native-layout.js');
 // A separate, grounded interpretation of the story. JSON data only; never executable.
-const forms = new Set(['box','cylinder','sphere','profile','planks','beam','grove','ribbon','groundcover','bridge','shelter','watercraft','planter','seedling','vessel','sweep','loft','wall','roof','cabinet','row','grid','stairs','terrain','light','paving','actor','revolve']);
+const forms = new Set(['model','box','cylinder','sphere','profile','planks','beam','grove','ribbon','groundcover','bridge','shelter','watercraft','planter','seedling','vessel','sweep','loft','wall','roof','cabinet','row','grid','stairs','terrain','light','paving','actor','revolve','unit','terraces']);
 const finishes = new Set(['wood','stone','ground','fabric','metal','water','leaf','glass','matte','brick']);
 const traits = new Set(['curved','loop','hollow','patchy','staggered']);
 const id = v => typeof v === 'string' && /^[a-z][a-z0-9_]{0,39}$/.test(v);
@@ -46,13 +46,43 @@ function instruction(config, outline, numbers, marker, fix='') {
     'NỀN VÀ LỐI ĐI: với chi tiết mặt đất ảnh hưởng hình: ghi ground:{widthM:[min,max],edge:"dirt"} cho lối đất có bề rộng và mép không đều; cho sân lát có thể ghi ground:{tileM:[[min_rộng,max_rộng],[min_dài,max_dài]]}. Với cỏ dại ghi ground:{growth:"wild",heightM:[min,max],beside:{ref:"ID_lối_đi",side:"left"|"right"|"both",maxM:khoảng_cách_tối_đa_từ_tim_lối,clearM:bề_rộng_tối_thiểu_phải_chừa}}. Khi góc rộng phải thấy cỏ tới xa, thêm feature form:"terrain", ground:{vistaM:khoảng_cách_nhìn_tới_cỏ_tính_từ_máy}, chọn 10–100 m; Muse phải chỉ cây cỏ thành lớp gần, giữa, xa theo hướng góc rộng đầu tiên. Trái/phải nhìn theo chiều điểm đầu tới điểm cuối lối. Dùng patches có vị trí thật và avoid đủ rộng dọc lối. Chỉ dùng trường áp dụng; nếu không có kích cỡ chính xác, dùng khoảng hợp lý theo mô tả và nói đó là ước lượng trong notes, không bịa thành dữ kiện lịch sử.',
     'Rừng Việt Nam: nếu lời có cả tre và nứa, liệt kê hai feature form grove, ground:{growth:"bamboo"} và ground:{growth:"nua"}. Ghi minClumps (ít nhất bao nhiêu cụm) và growthRangeM:[thấp,cao] khi cần phân lớp. Tán cây gỗ dùng broadleaf, bụi thấp dùng shrub; không tính một nhóm tán tròn là tre hoặc nứa. Chọn địa hình và từng lớp gần/giữa/xa. Nhà dân dưới tán là mô tả hình ảnh trong cảnh, không sinh sơ đồ che giấu hay tác chiến.',
     'Nếu nhà theo vùng có chi tiết nhận diện, thêm architecture:{country,region,period,style,roof,wall,entry,porch,pitchRatio?} vào feature form shelter. country/region/period lấy từ nguồn hoặc ghi hư cấu, style house/stiltHouse, roof tile/thatch/slate, wall plaster/timberBoards/stoneCourses/woven, entry lattice/postDoor/tallWindows; porch là có hiên hay không. pitchRatio nếu dùng là khoảng tỉ lệ mái (không phải đơn vị mét). Đừng chỉ đổi quốc gia trong nhãn: bản vẽ phải đổi hình dáng và vật liệu ở những phần đã nêu.',
-    'Khi thời tiết/bầu trời quan trọng, dùng feature form:"light", atmosphere:{mode:"broken"|"overcast"|"dawn",coverageRange:[min,max]?}. Đừng chỉ đổi màu phông; nếu mô tả có mây che hoặc mây thưa, bắt buộc vẽ chế độ mây tương ứng.',
+    'Trận đánh: mỗi đơn vị lời kể nhắc tới (một tốp lính, một đội xe tăng, trực thăng...) là một feature form:"unit", unit:{kind:"infantry"|"tank"|"truck"|"jeep"|"halftrack"|"howitzer"|"helicopter",side:"a"|"b",actions:["advance"|"retreat"|"fire"|"hold"|"move"|"prone"|"fall",...]} ghi đúng các việc lời kể nói đơn vị đó làm, theo thứ tự. Bước 2 phải dựng đơn vị đó trong nativeStage.battle với đủ các việc ấy.',
+    'Khi thời tiết/bầu trời quan trọng, dùng feature form:"light", atmosphere:{mode:"broken"|"overcast"|"dawn",coverageRange:[min,max]?}. Đừng chỉ đổi màu phông; nếu mô tả có mây che hoặc mây thưa, bắt buộc vẽ chế độ mây tương ứng. Mưa phùn, mưa, sương mù ghi thêm weather:{kind:"drizzle"|"rain"|"mist",density:[thấp,cao]?} trên cùng feature light.',
+    'VẬT KHÔNG CÓ CÔNG CỤ SẴN (đồ vật, khí tài, dụng cụ lạ): dùng form:"model" và ghi build:{parts:["tên bộ phận",...],ops:["extrude"|"inset"|"bevel"|"cut"|"subdivide"|"revolve"|"sweep"|"boolean"|"mirror"|"array"|"solidify"|"join",...]} nêu từng bộ phận thấy được và những thao tác dựng bắt buộc để ra đúng dáng (lỗ thật cần boolean, chi tiết đối xứng cần mirror, cụm lặp quanh trục cần array, gờ/viền cần inset+extrude, cạnh mòn cần bevel). Bước 2 phải dựng chuỗi bước đó trong part:{kind:"model",steps:[...]}.',
+    'Ruộng bậc thang là feature form:"terraces" riêng (không thay bằng cỏ hay sườn đồi trơn). KHÔNG BỎ SÓT: mọi thứ thấy được mà title/summary (và description nếu chỉ một cảnh) nêu ra như ruộng bậc thang, mưa, sương, tre, nứa, mái ngói, mái tranh, mây, lối đất, cỏ đều phải có feature tương ứng; bản bóc tách thiếu sẽ bị trả lại.',
     ...(config.cinematic ? ['CHỦ THỂ KHÔNG ĐƯỢC LÀ HÌNH KHỐI TẠM: cho ít nhất một feature visualRole:"hero" hoặc "featured" cho thứ trọng tâm của cảnh. Nhà/cây/đạo cụ nhận diện phải có cấu tạo thật; box, sphere, cylinder, beam đơn chỉ làm thành phần phụ, không làm cả vật chính. Nếu trọng tâm là người, dùng form:"actor" và ID của nhân vật đã có trong kịch bản. Ghi các chi tiết riêng (mái, cửa, khung, vân, chỗ nối) khi chúng có ý nghĩa, không gom thành một hộp.'] : []),
     'Chỉ trả JSON {"briefs":[{"n":1,"notes":"<vị trí, hành động, điều camera cần thấy>","features":[{"id":"ma_ngan","source":"<cụm gốc>","detail":"<chi tiết hữu hình>","form":"<loại>"}]}]}. Giữ đúng số n đã cho.',
     JSON.stringify(numbers.map(n=>({n,...sources(config,outline,n)}))),
     fix && 'SỬA BẢN HIỂU TRƯỚC: '+fix,
     `Kết thúc bằng dấu sau trên một dòng riêng:\nMSDONE${marker}\nMSEND${marker}`
   ].filter(Boolean).join('\n');
+}
+// Những thứ hữu hình mà mô tả gốc nêu ra thì bản bóc tách không được bỏ sót: mỗi khái niệm cần một chi tiết đúng loại.
+const W=(re)=>new RegExp('(?<![\\p{L}\\p{N}])(?:'+re+')(?![\\p{L}\\p{N}])','iu');
+const NEG=/(?:không|chẳng|chưa|hết|tạnh|ngớt|no|without)\s+(?:\S+\s+)?$/iu;
+const CONCEPTS=[
+  {name:'ruộng bậc thang',re:W('ruộng bậc thang|nương bậc thang|bậc thang|terraces?|terraced fields?'),ok:f=>f.form==='terraces',how:'form terraces'},
+  {name:'mưa',re:W('mưa phùn|mưa bụi|mưa rào|mưa lâm thâm|mưa|drizzle|rain'),ok:f=>f.form==='light'&&['drizzle','rain'].includes(f.weather?.kind),how:'form light có weather {kind:"drizzle" hoặc "rain"}'},
+  {name:'sương mù',re:W('sương mù|sương giăng|sương phủ|sương sớm|mist|fog'),ok:f=>f.form==='light'&&f.weather?.kind==='mist',how:'form light có weather {kind:"mist"}'},
+  {name:'tre',re:W('tre|lũy tre|luỹ tre|bamboo'),ok:f=>f.form==='grove'&&f.ground?.growth==='bamboo',how:'form grove có ground.growth "bamboo"'},
+  {name:'nứa',re:W('nứa|vầu'),ok:f=>f.form==='grove'&&f.ground?.growth==='nua',how:'form grove có ground.growth "nua"'},
+  {name:'mái ngói',re:W('mái ngói|ngói âm dương|ngói ta|ngói'),ok:f=>(f.form==='shelter'&&f.architecture?.roof==='tile')||f.form==='roof',how:'form shelter có architecture.roof "tile"'},
+  {name:'mái tranh',re:W('mái tranh|mái lá|mái rạ|mái cọ|thatch'),ok:f=>(f.form==='shelter'&&f.architecture?.roof==='thatch')||f.form==='roof',how:'form shelter có architecture.roof "thatch"'},
+  {name:'mây',re:W('mây|clouds?|cloudy|overcast'),ok:f=>f.form==='light'&&!!f.atmosphere,how:'form light có atmosphere'},
+  {name:'lối đất',re:W('đường đất|đường mòn|lối đất|lối mòn|lối đi|con đường|dirt road|path|trail'),ok:f=>f.form==='ribbon'||f.form==='paving',how:'form ribbon'},
+  {name:'cỏ',re:W('cỏ|cỏ dại|bãi cỏ|grass|weeds'),ok:f=>f.form==='groundcover'||(f.form==='terrain'),how:'form groundcover'},
+];
+function mentioned(text){
+  const out=[];
+  for(const c of CONCEPTS){
+    const re=new RegExp(c.re.source,'giu');let m,hit=null;
+    while((m=re.exec(text))){if(!NEG.test(text.slice(Math.max(0,m.index-24),m.index))){hit=m[0];break;}}
+    if(hit)out.push({...c,hit});
+  }
+  return out;
+}
+function omissions(text,features){
+  return mentioned(text).filter(c=>!features.some(c.ok)).map(c=>`mô tả có «${c.hit}» nhưng bản bóc tách bỏ sót (${c.name}); thêm một chi tiết ${c.how} với source trích đúng cụm đó`);
 }
 function check(raw, config, outline, numbers) {
   if(!Array.isArray(raw?.briefs)||raw.briefs.length!==numbers.length) fail('Phải có đúng một bản bóc tách mỗi cảnh yêu cầu.');
@@ -75,6 +105,9 @@ function check(raw, config, outline, numbers) {
       const ground=grounded(form,f.ground);
       const architecture=f.architecture;
       const atmosphere=f.atmosphere;
+      const weather=f.weather;
+      if(weather!==undefined&&(form!=='light'||!plain(weather)||Object.keys(weather).some(k=>!['kind','density'].includes(k))||!['drizzle','rain','mist'].includes(weather.kind)||(weather.density!==undefined&&!interval(weather.density,.05,1))))
+        fail(`Cảnh ${n}, ${f.id}: thời tiết cần weather:{kind: drizzle|rain|mist, density?:[thấp,cao]}.`);
       if(atmosphere!==undefined&&(form!=='light'||!plain(atmosphere)||Object.keys(atmosphere).some(k=>!['mode','coverageRange'].includes(k))||
         !['broken','overcast','dawn'].includes(atmosphere.mode)||(atmosphere.coverageRange!==undefined&&!interval(atmosphere.coverageRange,.10,.93))))
         fail(`Cảnh ${n}, ${f.id}: loại trời mây hoặc phạm vi phủ mây không hợp lệ.`);
@@ -87,14 +120,28 @@ function check(raw, config, outline, numbers) {
           !['lattice','postDoor','tallWindows'].includes(q.entry)||typeof q.porch!=='boolean'||(q.pitchRatio!==undefined&&!interval(q.pitchRatio,.2,.63)))
           fail(`Cảnh ${n}, ${f.id}: thiếu vùng/niên đại hoặc đặc điểm nhà có thể kiểm.`);
       }
+      const build=f.build;
+      const BUILD_OPS=['extrude','inset','bevel','cut','subdivide','revolve','sweep','boolean','mirror','array','solidify','join','merge','move','scale','rotate','remove','material'];
+      if(build!==undefined||form==='model'){
+        if(form!=='model'||!plain(build)||Object.keys(build).some(k=>!['parts','ops'].includes(k))||!Array.isArray(build.parts)||!build.parts.length||build.parts.length>16||build.parts.some(x=>typeof x!=='string'||!x.trim()||x.length>40)||
+          !Array.isArray(build.ops)||!build.ops.length||build.ops.length>12||build.ops.some(o=>!BUILD_OPS.includes(o)))
+          fail(`Cảnh ${n}, ${f.id}: vật dựng từng bước cần build:{parts:[bộ phận thấy được],ops:[thao tác dựng bắt buộc]}.`);
+      }
+      const unit=f.unit;
+      if(unit!==undefined||form==='unit'){
+        if(form!=='unit'||!plain(unit)||Object.keys(unit).some(k=>!['kind','side','actions'].includes(k))||!['infantry','tank','truck','jeep','halftrack','howitzer','helicopter'].includes(unit.kind)||!['a','b'].includes(unit.side)||
+          (unit.actions!==undefined&&(!Array.isArray(unit.actions)||unit.actions.length>8||unit.actions.some(a=>!['advance','retreat','fire','hold','move','prone','fall'].includes(a)))))
+          fail(`Cảnh ${n}, ${f.id}: đơn vị trận đánh cần unit:{kind,side,actions?} hợp lệ.`);
+      }
       if(ground===null) fail(`Cảnh ${n}, ${f.id}: yêu cầu mặt đất chưa đúng kiểu, đơn vị mét hoặc phạm vi.`);
       if(trait!==undefined&&(!traits.has(trait)||(trait==='hollow'?!['loft','vessel','revolve'].includes(form):trait==='patchy'?form!=='groundcover':trait==='staggered'?form!=='paving':form!=='sweep'))) fail(`Cảnh ${n}, ${f.id}: trait không hợp với hình đã chọn.`);
       if(finish!==undefined&&!finishes.has(finish)) fail(`Cảnh ${n}, ${f.id}: vật liệu không hỗ trợ.`);
       if(count!==undefined&&(!Number.isInteger(count)||count<1||count>12||(['terrain','light'].includes(form)&&count!==1))) fail(`Cảnh ${n}, ${f.id}: số lượng ngoài phạm vi.`);
       if(attachedTo!==undefined&&(!id(attachedTo)||attachedTo===f.id||['terrain','light'].includes(form))) fail(`Cảnh ${n}, ${f.id}: điểm nối không hợp lệ.`);
-      return {id:f.id,source:f.source,detail:f.detail,form,trait,finish,count,attachedTo,ground,architecture,atmosphere,visualRole:f.visualRole};
+      return {id:f.id,source:f.source,detail:f.detail,form,trait,finish,count,attachedTo,ground,architecture,atmosphere,visualRole:f.visualRole,...(unit?{unit}:{}),...(weather?{weather}:{}),...(build?{build}:{})};
     });
     if(config.cinematic&&!clean.some(f=>['hero','featured'].includes(f.visualRole))) fail(`Cảnh ${n}: chưa khai báo chủ thể thật bằng visualRole.`);
+    {const own=[src.title,src.summary,outline.scenes.length===1?src.description:''].join(' . ');const miss=omissions(own,clean);if(miss.length)fail(`Cảnh ${n}: `+miss.join('; ')+'.');}
     const byId = new Map(clean.map(f=>[f.id,f]));
     for (const f of clean) {
       if(f.ground?.beside&&byId.get(f.ground.beside.ref)?.form!=='ribbon') fail(`Cảnh ${n}, ${f.id}: beside.ref phải trỏ vào lối đi ribbon trong chính cảnh.`);
@@ -113,7 +160,7 @@ function forDrawing(base, briefs) {
   const extra=[
     'BƯỚC 2/2: VẼ THEO BẢN MUSE ĐÃ BÓC TÁCH. Những chi tiết dưới đây bắt buộc phải có. Không gộp chúng vào cùng một ID và không đổi loại hình hay bỏ lỗ rỗng.',
     'Mỗi scene phải trả thêm `drawingLinks` cạnh nativeStage: {"id_chi_tiet":["id_node_hoac_object"]}. Mỗi ID chỉ dùng cho 1 chi tiết, mảng dài đúng count (mặc định 1). Nếu chi tiết là terrain hay light, dùng ["@terrain"] hoặc ["@light"]. Nếu attachedTo, mỗi node của chi tiết phải thực sự có near.on trỏ vào ID của phần được gắn. Với finish, kiểm tra vật liệu của hình trong nativeStage.materials. Chọn góc quay thấy được phần cần nhấn, dựa vào notes.',
-    'Nếu feature là actor, liên kết ["@actor:ID của cast"] vào drawingLinks. Trong chế độ phim, giữ chủ thể không phải hình khối tạm và ghi frame/purpose ở từng mốc máy theo yêu cầu.',
+    'Nếu feature là actor, liên kết ["@actor:ID của cast"] vào drawingLinks. Nếu feature là unit, liên kết ["@unit:ID đơn vị trong nativeStage.battle"]. Trong chế độ phim, giữ chủ thể không phải hình khối tạm và ghi frame/purpose ở từng mốc máy theo yêu cầu.',
     'Với ground, kiểm lại bề rộng đường/viên, edge, growth, cao độ cỏ và mảng cỏ hai bên. Nếu beside.clearM có số, avoid phải phủ hành lang đó dọc toàn lối (nhiều ô vùng cho lối cong), không chỉ né một điểm.',
     JSON.stringify(briefs)
   ].join('\n');
@@ -230,6 +277,7 @@ function verify(scene, brief, {cinematic=false}={}) {
   if(plain(st.terrain))parts.set('@terrain',{g:{...st.terrain,kind:'terrain'}});
   if(plain(st.light))parts.set('@light',{g:{...st.light,kind:'light'}});
   for(const a of Array.isArray(scene.actors)?scene.actors:[])if(a&&id(a.id)&&(st.layout?.cast?.[a.id]||st.blocking?.[a.id]))parts.set('@actor:'+a.id,{g:{kind:'actor'}});
+  for(const u of Array.isArray(st.battle?.units)?st.battle.units:[])if(u&&id(u.id))parts.set('@unit:'+u.id,{g:{kind:'unit',unit:u}});
   const linked=new Map();
   for(const f of brief.features){
     const a=Object.hasOwn(links,f.id)?links[f.id]:null;
@@ -246,6 +294,22 @@ function verify(scene, brief, {cinematic=false}={}) {
         const sky=g.atmosphere;
         if(sky?.mode!==f.atmosphere.mode)errors.push(`${f.id}: còn thiếu lớp mây dạng ${f.atmosphere.mode}, không thay bằng nền một màu.`);
         if(f.atmosphere.coverageRange&&!within(sky?.coverage,f.atmosphere.coverageRange))errors.push(`${f.id}: độ phủ mây chưa đúng khoảng yêu cầu.`);
+      }
+      if(f.weather){
+        const w=g.weather;
+        if(w?.kind!==f.weather.kind)errors.push(`${f.id}: thiếu thời tiết ${f.weather.kind} trong light.weather (mô tả có nêu).`);
+        else if(f.weather.density&&!within(w.density??.5,f.weather.density))errors.push(`${f.id}: độ dày ${f.weather.kind} chưa đúng khoảng yêu cầu.`);
+      }
+      if(f.build){
+        // Chuỗi bước dựng phải có đủ thao tác và đủ số bộ phận mà bản bóc tách nêu; sai thì nói rõ bước thiếu.
+        const steps=Array.isArray(g.steps)?g.steps:[],ops=new Set(steps.map(s=>s&&s.op)),roots=steps.filter(s=>s&&['base','revolve','sweep'].includes(s.op)).length;
+        for(const o of f.build.ops)if(!ops.has(o))errors.push(`${f.id}: chuỗi bước của ${key} thiếu bước «${o}» (bản bóc tách cần nó để ra đúng dáng).`);
+        if(roots<Math.min(f.build.parts.length,steps.length?99:1))errors.push(`${f.id}: ${key} mới dựng ${roots} bộ phận, bản bóc tách nêu ${f.build.parts.length} (${f.build.parts.join(', ')}); thêm bước base/revolve/sweep cho bộ phận còn thiếu.`);
+      }
+      if(f.unit){
+        const u=g.unit,acts=(u.keys||[]).map(k=>k.do);
+        if(u.kind!==f.unit.kind||u.side!==f.unit.side)errors.push(`${f.id}: đơn vị ${key} phải là ${f.unit.kind} của phe ${f.unit.side}.`);
+        let at=0;for(const a of f.unit.actions||[]){const j=acts.indexOf(a,at);if(j<0){errors.push(`${f.id}: đơn vị ${key} thiếu việc «${a}» (hoặc sai thứ tự) mà lời kể nói.`);break;}at=j;}
       }
       if(f.architecture){
         const h=f.architecture, a=g.architecture;
