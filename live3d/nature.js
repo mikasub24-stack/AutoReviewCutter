@@ -25,6 +25,56 @@ export function broadleaf(seed, hue = [.27, .5, .22]) { const R = rng(seed), par
   for (let i = 0; i < nb; i++) { const a = R() * 6.28 + i, up = .35 + R() * .5, len = 1.4 + R() * 1.4, s = new THREE.Vector3(lean * (.5 + R() * .4), h * (.55 + R() * .35), 0), e = new THREE.Vector3(s.x + Math.cos(a) * len, s.y + len * up, Math.sin(a) * len), mid = s.clone().lerp(e, .5).add(new THREE.Vector3(0, .25, 0));
     parts.push(bark(tube([s, mid, e], .07, .02, 6), [.28, .2, .14])); parts.push(clump(e.x, e.y + .35, e.z, 1.0 + R() * .7, R, hue)); }
   parts.push(clump(top.x, top.y + .9, top.z, 1.6 + R() * .5, R, hue)); return mergeGeometries(parts); }
+// Forest bamboo is generated as distinct jointed culms and real leaf planes,
+// not a tinted crown on a tree trunk. These are two illustrative silhouettes.
+function culmClump(seed,slender){
+  const R=rng(seed),parts=[];
+  const slenderStems=slender?11:8, culms=slenderStems+Math.floor(R()*4);
+  const [hh,rr,curve]=slender?[5.8,.037,1.70]:[7.1,.066,.96];
+  const cull=slender?.44:.56;
+  function blade(base,dir,len,span,hue,sat,light){
+    const side=new THREE.Vector3(-dir.z*.93,.16,dir.x*.93).normalize();
+    const p=[...base.toArray()],mid=base.clone().addScaledVector(dir,len*.53),tip=base.clone().addScaledVector(dir,len);
+    mid.y+=len*.10;tip.y-=len*.13;
+    p.push(...mid.clone().addScaledVector(side,-span).toArray(),...mid.clone().add(new THREE.Vector3(0,span*.24,0)).toArray(),
+      ...mid.clone().addScaledVector(side,span).toArray(),...tip.toArray());
+    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));g.setIndex([0,1,2,0,2,3,1,4,2,2,4,3]);g.computeVertexNormals();
+    return paint(strip(g),(_,co,i)=>co.setHSL(hue+i%2*.012,sat,light+(i%3)*.013));
+  }
+  for(let i=0;i<culms;i++){
+    const az=6.283*i/culms+R()*.7,dx=Math.cos(az),dz=Math.sin(az),base=.24+R()*.47,h=hh*(.63+.41*R());
+    const reach=curve*(.48+R()*1.07),r=rr*(.72+R()*.58),x=dx*base,z=dz*base;
+    const q=t=>new THREE.Vector3(x+dx*reach*t*t,h*t,z+dz*reach*t*t);
+    const skin=slender?.27+R()*.045:.20+R()*.055;
+    const shaft=tube([q(0),q(.28),q(.57),q(.81),q(1)],r,r*.28,7);
+    const joints=Math.max(9,Math.floor(h/(slender?.43:.55)));
+    parts.push(paint(strip(shaft),(v,co)=>{const f=v.y/h*joints,joint=1-Math.min(1,Math.abs(f-Math.round(f))*18);
+      co.setHSL(skin+.019*Math.sin(v.y),.42,.28+R()*.018+joint*.10);}));
+    // A few modeled rings resolve in a medium close shot; the others are in vertex color.
+    for(let j=2;j<joints;j+=2){
+      const t=j/joints,k=r*(1-.72*t),ring=new THREE.CylinderGeometry(k*1.06,k*1.055,.022,7,1,true);
+      ring.translate(...q(t).toArray());
+      parts.push(paint(strip(ring),(_,co)=>co.setHSL(skin,.41,.36)));
+    }
+    for(let j=0;j<6;j++){
+      const ht=cull+(1-cull)*(.11+.80*j/6),from=q(ht),a=az+(R()-.5)*2.45+j*.9;
+      const stemL=(slender?.9:1.24)*(.55+R()*.62),u=new THREE.Vector3(Math.cos(a),.09+R()*.21,Math.sin(a)),end=from.clone().addScaledVector(u,stemL);
+      end.y-=.12;
+      parts.push(paint(strip(tube([from,from.clone().lerp(end,.53),end],r*.20,r*.023,4)),(_,co)=>co.setHex(0x46551e)));
+      for(let k=0;k<12;k++){
+        const t=.30+k/17, root=from.clone().lerp(end,t),a2=a+((k%2)?1:-1)*(.42+R()*.6);
+        root.y+=(R()-.5)*.14;
+        const dir=new THREE.Vector3(Math.cos(a2),.25*(R()-.35),Math.sin(a2)).normalize();
+        const len=(slender?.46:.49)*(.57+R()*.83),color=slender?.26:.23,dry=R()<.08;
+        parts.push(blade(root,dir,len,len*(slender?.075:.115),dry?.124:color+R()*.048,dry?.46:.55,.22+R()*.15));
+      }
+    }
+  }
+  return mergeGeometries(parts);
+}
+export function bamboo(seed){return culmClump(seed,false);}
+export function nua(seed){return culmClump(seed,true);}
+
 export function pine(seed, hue = [.33, .42, .13]) { const R = rng(seed), parts = [], H = 7 + R() * 3.5, n = 8 + (R() * 3 | 0);
   parts.push(bark(tube([new THREE.Vector3(0, 0, 0), new THREE.Vector3((R() - .5) * .2, H * .5, 0), new THREE.Vector3((R() - .5) * .2, H, 0)], .22, .03, 8, 1.3), [.26, .19, .13]));
   for (let t = 0; t < n; t++) { const u = t / (n - 1), y0 = 1.6 + u * (H - 2.1), Rt = (1 - u) * 2.1 + .35, ph = R() * 6.28, A = 22, B = 4, pos = [], idx = [];

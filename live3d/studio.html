@@ -82,6 +82,7 @@
     <button id="bNew" data-tip="Bắt đầu một dự án trống"><span class="i">📄</span>Mới</button>
     <button id="bOpen" data-tip="Mở một dự án Live3D đã lưu (.l3d)"><span class="i">📂</span>Mở</button>
     <button id="bSave" data-tip="Lưu dự án, kèm toàn bộ lịch sử sửa"><span class="i">💾</span>Lưu</button>
+    <button id="bWorkshop" data-tip="Tự vẽ và chỉnh các điểm của hình 3D; không thay đổi cảnh đang mở"><span class="i">✎</span>Xưởng vẽ</button>
     <button id="bMuse" data-tip="Mở một bài Muse thành dự án sửa được: cảnh, nhân vật, động tác, máy quay"><span class="i">🎬</span>Mở bài Muse</button>
     <button id="bExport" class="big" data-tip="Xuất cảnh thành video MP4 có tiếng súng, tiếng nổ, bước chân đúng giờ trên hình"><span class="i">🎞</span>Xuất video</button>
     <button id="bUndo" data-tip="Hoàn tác bước vừa làm (Ctrl+Z)"><span class="i">↶</span>Hoàn tác</button>
@@ -196,5 +197,16 @@
   <div style="display:flex;gap:8px;justify-content:flex-end"><button id="exOpen" style="display:none">📂 Mở thư mục</button><button id="exStop" style="display:none">Dừng</button><button id="exClose">Đóng</button><button id="exGo" class="big">Bắt đầu xuất</button></div></div></div>
 <div id="guide"><div class="card"><h2 id="gT"></h2><p id="gP"></p><div style="display:flex;gap:8px;justify-content:flex-end"><button id="gSkip">Bỏ qua</button><button id="gNext" class="big">Tiếp</button></div></div></div>
 <script type="module" src="./studio.js"></script>
+<dialog id="drawWorkshopDialog" style="width:min(96vw,1400px);height:min(94vh,930px);padding:8px;background:#15212b;border:1px solid #54707b;color:white">
+  <button id="closeWorkshop" style="margin-bottom:5px">Đóng Xưởng vẽ</button>
+  <iframe title="Xưởng vẽ Live3D" id="drawWorkshopFrame" style="display:block;width:100%;height:calc(100% - 33px);border:none"></iframe>
+</dialog>
+<script>
+(() => {
+  const d=document.querySelector('#drawWorkshopDialog'), f=document.querySelector('#drawWorkshopFrame');
+  document.querySelector('#bWorkshop').addEventListener('click',()=>{if(!f.hasAttribute('src'))f.src='./draw-workshop.html';d.showModal();});
+  document.querySelector('#closeWorkshop').addEventListener('click',()=>d.close());
+})();
+</script>
 </body>
 </html>

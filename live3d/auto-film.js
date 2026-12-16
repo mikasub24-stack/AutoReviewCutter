@@ -1,3 +1,5 @@
+import { checkNativeScene } from './native-stage.js';
+import './native-layout.js';
 // Automatic rendering only. Do not mutate the authored script or the Studio editor.
 const GESTURE = /^(point|signal|salute|wave)$/;
 const MASONRY = /\b(?:castle|citadel|stone (?:fortress|walls?)|masonry|brick (?:fort|walls?))\b/i;
@@ -21,9 +23,64 @@ function safeActors(rows) {
     return { ...a, keys: keys.length ? keys : [{ f: 0, at: 'stand1', pose: 'stand', face: 'neutral' }] };
   });
 }
+const FOREST_CONTEXT = /\b(?:forest|forests|forested|jungle|woodland|wooded|highland|highlands|treeline|tree line)\b/i;
+const OPEN_SKY_CONTEXT = /\b(?:open plains?|open grasslands?|over (?:the )?(?:sea|ocean|coast|desert)|treeless|bare hills?)\b/i;
+export function aerialScenery(scene, context) {
+  if (scene.place !== 'sky') return undefined;
+  if (scene.aerialTerrain === 'open' || scene.aerialTerrain === 'forest') return scene.aerialTerrain;
+  const line = (scene.captions || []).map(c => c.text || '').join(' ');
+  if (OPEN_SKY_CONTEXT.test(line)) return 'open';
+  return FOREST_CONTEXT.test(line) || context.forestRegion ? 'forest' : undefined;
+}
+export function roomVisualAction(title, prose) {
+  const line = (title || '') + ' ' + (prose || '');
+  if (/\b(?:radio|handset|called? for help|calls? for help|radioed|wireless)\b/i.test(line)) return 'receive';
+  if (/\b(?:letter|papers?|written report|typed report|document)\b/i.test(line)) return 'paper';
+  if (/\b(?:maps?|charts?|plans? relief|plans? next move|coordinates? support)\b/i.test(line)) return 'map';
+  return null;
+}
+// Cut on an action that actually exists on the staged timeline, not a percentage
+// of the scene. Keep a short lead-in and hold the object until the action ends.
+export function roomCoverage(dur, first, reaction, kind, beat, captions = [], start = 0) {
+  if (!beat || !kind) return [
+    {p:0,type:'pair',move:'hold',focus:first},
+    ...(dur>5?[{p:62,type:'medium',move:'hold',focus:reaction}]:[]),
+  ];
+  const pct = sec => sec/dur*100;
+  const reveal = Math.max(1.15, beat.start*dur-.2);
+  const release = Math.max(reveal+1.65,beat.end*dur+.2);
+  const out = [{p:0,type:'pair',move:'hold',focus:first}];
+  if (dur-reveal<1.5) return out;
+  out.push({p:pct(reveal),type:kind==='map'?'table':'medium',move:'hold',focus:first});
+  if (dur-release<1.55) return out;
+  out.push({p:pct(release),type:'medium',move:'hold',focus:reaction});
+  // Return to the room for a final spoken paragraph only when it has time to read.
+  const close = captions[captions.length-1]?.t0 - start;
+  if (Number.isFinite(close) && close>=release+3 && close<=dur-2.25)
+    out.push({p:pct(close),type:'pair',move:'hold',focus:first});
+  return out;
+}
 export function prepareAutomaticTimeline(t) {
+  const context = {
+    forestRegion: t.era === 'vietnam' && t.scenes.some(s => FOREST_CONTEXT.test((s.captions || []).map(c => c.text || '').join(' '))),
+  };
   return { ...t, scenes: t.scenes.map((s, i) => {
-    const actors = safeActors(s.actors);
+    if (Object.hasOwn(s,'nativeStage')) {
+      const actors = safeActors(s.actors);
+      let stage;
+      try{stage=checkNativeScene(globalThis.Live3DLayout.compileNativeLayout(s.nativeStage),actors.map(a=>a.id));}
+      catch(e){throw new Error('Cảnh '+(i+1)+' («'+(t.eras?.[i]?.title||s.title||'chưa đặt tên')+'»): '+e.message,{cause:e});}
+      if (t.era) {
+        if(!stage.period) throw new Error('Cảnh '+(i+1)+': thiếu năm, địa bàn hoặc danh sách phục trang/đạo cụ.');
+        throw new Error('Cảnh '+(i+1)+': chưa có danh mục tài sản lịch sử đã xác minh cho trình dựng cảnh mới; không tự chọn mẫu khác.');
+      }
+      const placed = actors.map(a=>({...a,keys:stage.blocking[a.id].map(k=>({
+        f:k.p/100, at:'stand1', px:k.at[0], py:k.at[1], pz:k.at[2],
+        pose:k.pose, face:k.face||'neutral', ry:k.yaw??0, ...(k.gaze?{gaze:k.gaze}:{}),
+      }))}));
+      return {...s,nativeStage:stage,actors:placed,place:'native_stage',war:undefined,fx:undefined,quietStage:true};
+    }
+    const actors = safeActors(s.actors), aerialTerrain = aerialScenery(s, context);
     const cam = { ...s.cam };
     if (!Array.isArray(cam.fix) || cam.fix.length !== 6 || !cam.fix.every(Number.isFinite)) delete cam.fix;
     const ids = new Set(actors.map(a => a.id));
@@ -54,14 +111,16 @@ export function prepareAutomaticTimeline(t) {
         const reveal = Math.round(Math.min(.54, 2.55/dur)*100);
         shotPlan = [{p:0,type:'close',move:'hold',focus:cam.focus},{p: Math.max(6,reveal),type:'wide',move:'hold',focus:cam.focus}];
       }
-      return { ...s, actors:cast, cam, shotPlan, place, war, quietStage:isQuiet };
+      return { ...s, actors:cast, cam, shotPlan, place, war, quietStage:isQuiet, aerialTerrain };
     }
     // An authored instruction to gesture is a beat, not a pose to hold for the scene.
     // Keep deliberate head turns, assign eye-lines when none were supplied, and avoid
     // opening a second competing gesture while the first person still has the floor.
     const first = actors.find(a => a.id === cam.focus) || actors[0], dur = Math.max(.1, s.t1 - s.t0);
     const cap = Math.min(.28, 1.3 / dur);
-    const deskContext = /\b(?:plan\w*|report\w*|map|request\w*|call\w*|brief\w*|coordinat\w*)\b/i.test(prose);
+    const roomAction = roomVisualAction(t.eras?.[i]?.title || s.title, prose);
+    const deskContext = Boolean(roomAction) || /\b(?:plan\w*|report\w*|map|request\w*|call\w*|brief\w*|coordinat\w*)\b/i.test(prose);
+    let roomBeat;
     const staged = actors.map((a, order) => {
       const look = actors.find(b => b.id !== a.id)?.id;
       let keys = a.keys.map(k => ({ ...k, look: ids.has(k.look) ? k.look : look }));
@@ -75,21 +134,32 @@ export function prepareAutomaticTimeline(t) {
         }
         if (deskContext && dur > 5 && order < 4) {
           const px = order % 2 === 0 ? -1.1 - .85*Math.floor(order/2) : 1.1 + .85*Math.floor(order/2);
-          const pz = order < 2 ? -1.0 : .25; // in front of desk, not through it
+          const pz = order < 2 ? (roomAction ? -1.72 : -1.0) : .25; // in front of desk, not through it
           keys = keys.map(k => ({ ...k, px, pz }));
           if (a === first) {
             const arrival = Math.min(.30, 1.8/dur), head = keys[0];
             const end = Math.min(.98, arrival + (head.pose === 'offer' ? cap : 0));
             keys = [{ ...head, f:0, pose:'walk', pz:pz+1.0 }, { ...head, f:arrival }, ...keys.filter(k => k.f>end)];
             if (head.pose === 'offer') keys.push(neutral({ ...head, f:end }));
+            if (roomAction) {
+              const stop = Math.min(.63,arrival+(roomAction === 'receive' ? 3.15 : 2.25)/dur);
+              const pose = roomAction === 'receive' ? 'stand_phone' : roomAction === 'paper' ? 'hold_letter' : 'point';
+              const action = { ...head, f:arrival, pose };
+              if (roomAction === 'map') { delete action.look; action.ry=Math.PI; }
+              keys = [keys[0],action,{...neutral(head),f:stop},...keys.filter(k=>k.f>stop+.001)];
+              roomBeat = { start:arrival, end:stop };
+            }
             keys.sort((a,b)=>a.f-b.f);
           }
         }
       }
       return { ...a, keys };
     });
-    if (!shotPlan?.length && !cam.fix) shotPlan = [{ p: 0, type: 'pair', focus: first.id }, ...(dur > 5 ? [{ p: 62, type: 'medium', focus: actors.find(a => a.id !== first.id).id }] : [])];
-    return { ...s, actors: staged, cam, shotPlan, place, war, quietStage:isQuiet };
+    if (!shotPlan?.length && !cam.fix) {
+      const reaction=actors.find(a => a.id !== first.id).id;
+      shotPlan=roomCoverage(dur,first.id,reaction,roomAction,roomBeat,s.captions,s.t0);
+    }
+    return { ...s, actors: staged, cam, shotPlan, place, war, quietStage:isQuiet, roomAction };
   }) };
 }
 export function withSceneContext(i, f, fn) {
@@ -141,4 +211,14 @@ export function foliageLift(subject, camera, canopyBounds) {
     lift=Math.max(lift,desiredCameraY-camera.y);
   }
   return Math.min(12,lift);
+}
+
+// Placement of an exterior shot's CG prop in the landscape; not a flight model.
+export function scenicAirHeight(x,z,h,trees,ground) {
+  let want = Math.max(h,ground + 4.5);
+  for (const t of trees) {
+    const d=Math.hypot(t.x-x,t.z-z);
+    if (d<t.r+5.5) want=Math.max(want,t.top+3.8);
+  }
+  return want;
 }
