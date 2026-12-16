@@ -33,7 +33,8 @@ app.whenReady().then(async () => {
     const T = JSON.parse(fs.readFileSync(spec, 'utf8')); timeline = T; only = T.only || null; fs.mkdirSync(outDir, { recursive: true });
     const W = Math.max(64, Math.round(T.W || 1280)), H = Math.max(64, Math.round(T.H || 720)), fps = T.fps || 30;
     const win = new BrowserWindow({ show: false, width: W, height: H, useContentSize: true, webPreferences: { preload: path.join(__dirname, 'preload.cjs'), backgroundThrottling: false, contextIsolation: true } });
-    const pageErr = []; win.webContents.on('console-message', (e, lv, msg) => { if (lv >= 3) pageErr.push(String(msg).slice(0, 200)); if (lv >= 2 || process.env.LIVE3D_DEBUG) console.error('[page]', msg.slice(0, 300)); });
+    const pageErr = [];   /* chỉ lỗi thật của trang ra stderr (Muse hiện cho người dùng); cảnh báo «deprecated» của thư viện chỉ hiện khi LIVE3D_DEBUG */
+    win.webContents.on('console-message', e => { const lv = e.level, msg = String(e.message || ''); if (lv === 'error') { pageErr.push(msg.slice(0, 200)); console.error(msg.startsWith('Live3D') ? msg.slice(0, 400) : '[page] ' + msg.slice(0, 300)); } else if (process.env.LIVE3D_DEBUG) console.error('[page]', msg.slice(0, 300)); });
     win.webContents.on('did-fail-load', (e, code, desc) => { console.error('Live3D: không mở được trang vẽ', code, desc); });
     app.on('child-process-gone', (e, d) => { if (d.type === 'GPU') console.error('Live3D: tiến trình card đồ họa dừng', d.reason, d.exitCode); });
     win.webContents.on('render-process-gone', (e, d) => { console.error('Live3D: trang vẽ bị dừng (' + d.reason + ', mã ' + d.exitCode + ')'); process.exit(3); });
@@ -84,7 +85,7 @@ app.whenReady().then(async () => {
     ipcMain.handle('saveProject', async (e, txt, name) => { const r = await dialog.showSaveDialog(win, { title: 'Lưu dự án Live3D', defaultPath: String(name || 'du-an').replace(/[\\/:*?"<>|]/g, '-') + '.l3d', filters: [{ name: 'Dự án Live3D', extensions: ['l3d'] }] }); if (r.canceled) return null; fs.writeFileSync(r.filePath, txt); win.setTitle('Live3D Studio - ' + path.basename(r.filePath)); return r.filePath; });
     const f0 = argv.find(a => /\.json$/i.test(a)); if (f0) timeline = JSON.parse(fs.readFileSync(f0, 'utf8'));
     await win.loadURL(`http://127.0.0.1:${port}/studio.html${shot ? '?noguide' : ''}`);
-    if (shot) { win.webContents.on('console-message', (e, lv, msg) => { if (lv >= 2) console.error('[page]', String(msg).slice(0, 300)); });
+    if (shot) { win.webContents.on('console-message', e => { if (e.level === 'error' || e.level === 'warning') console.error('[page]', String(e.message || '').slice(0, 300)); });
       const ok = await win.webContents.executeJavaScript('new Promise(r => { const t0 = Date.now(), t = setInterval(() => { if (window.STUDIO && window.STUDIO.ready) { clearInterval(t); r(true); } else if (Date.now() - t0 > 240000) { clearInterval(t); r(false); } }, 200); })');
       if (!ok) { console.error('studio không nạp xong'); app.exit(2); return; }
       const steps = (process.env.LIVE3D_EVAL || '').split('\n#SHOT\n'); for (let i = 0; i < steps.length; i++) { try { await win.webContents.executeJavaScript(`(async () => { ${steps[i]} })()`); } catch (e) { console.error('eval', i, e.message); } await new Promise(r => setTimeout(r, 2500)); const img = await win.webContents.capturePage(); fs.writeFileSync(`${shot}_${i}.png`, img.toPNG()); out('SHOT ' + i); }

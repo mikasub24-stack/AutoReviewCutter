@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { makePost, setGrade } from './post.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { Story } from './story.js';
-import { prepareAutomaticTimeline, withSceneContext } from './auto-film.js';
+import { prepareAutomaticTimeline } from './auto-film.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
@@ -41,14 +41,26 @@ if (Q.get('scene') !== null) { ensure(+Q.get('scene')); const s = +Q.get('at') |
 
 // ---- chế độ Live3D: dựng khung hình theo giao thức của Muse (cảnh -> khung -> JPEG) và xem trực tiếp
 window.__renderRun = async (fps, only) => {
-  const sc = tl.scenes, last = sc.length - 1;
+  /* Một cảnh lỗi không được làm hỏng cả bài: lỗi ở cảnh nào thì ghi rõ cảnh đó, vẽ lại cảnh ấy ở chế độ giản lược (không trận đánh nền) từ đúng khung đang dở;
+     vẫn lỗi thì giữ nguyên khung đã vẽ cuối cho hết cảnh. Muse luôn nhận đủ khung, đúng thứ tự, và được báo cảnh nào bị vẽ giản lược. */
+  const sc = tl.scenes, last = sc.length - 1, nb0 = window.__nb; let lastCap = null;
+  const where = e => { const m = String(e && e.stack || '').split('\n').map(x => /\/([a-z0-9_]+\.js):(\d+)/i.exec(x)).find(Boolean); return m ? ` (${m[1]}:${m[2]})` : ''; };
   for (let i = 0; i < sc.length; i++) {
     if (only && !only.includes(i)) continue;
     const start = Math.ceil(sc[i].t0 * fps - 1e-7) + 1, end = Math.ceil((i === last ? tl.total : sc[i].t1) * fps - 1e-7);
     if (end < start) continue;
-    withSceneContext(i, null, () => window.__startScene(i));
-    let lt = (start - 1) / fps - sc[i].t0; while (lt > 1e-6) { const d = Math.min(1 / fps, lt); withSceneContext(i, start, () => story.step(d)); lt -= d; }
-    for (let f = start; f <= end; f++) { const data = withSceneContext(i, f, () => { window.__frame(f > start ? 1 / fps : 0); return window.__cap(); }); await window.live3d.frame(f, data); }
+    let mode = 0, f = start, err = '';
+    const begin = upto => { window.__nb = mode ? 1 : nb0; window.__startScene(i); let lt = (upto - 1) / fps - sc[i].t0; while (lt > 1e-6) { const d = Math.min(1 / fps, lt); story.step(d); lt -= d; } };
+    try { begin(start); } catch (e) { err = (e && e.message || String(e)) + where(e); console.error(`Live3D: cảnh ${i + 1} lỗi khi dựng: ${err}`); mode = 1; try { begin(start); } catch (e2) { mode = 2; } }
+    for (; f <= end; f++) {
+      if (mode < 2) { try { window.__frame(f > start ? 1 / fps : 0); lastCap = window.__cap(); }
+        catch (e) { if (!err) err = (e && e.message || String(e)) + where(e); console.error(`Live3D: cảnh ${i + 1} lỗi ở khung ${f}: ${(e && e.message) || e}${where(e)}`);
+          if (mode === 0) { mode = 1; try { begin(f); window.__frame(0); lastCap = window.__cap(); } catch (e2) { mode = 2; } } else mode = 2; } }
+      if (!lastCap) { try { renderer.setClearColor(0x000000, 1); renderer.clear(); lastCap = window.__cap(); } catch (e) { } }
+      await window.live3d.frame(f, lastCap);
+    }
+    if (err) { (window.__ev = window.__ev || []).push({ t: sc[i].t0 + .01, kind: 'built', gain: 0, what: 'scene', made: 'fallback', err: err.slice(0, 160), mode }); }
+    window.__nb = nb0;
   }
 };
 if (Q.get('play')) {
