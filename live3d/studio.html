@@ -69,6 +69,7 @@
   #stepList .run { margin: 8px 0; } #stepList .step { display: flex; gap: 4px; margin: 3px 0; } #stepList .step button:first-child { flex: 1; text-align: left; justify-content: flex-start; font-size: 12px; }
   #stepList .step button:last-child { width: 30px; justify-content: center; } #stepList .stepnote { font-size: 12px; color: #e0a54a; margin: 3px 0; }
   .row2 { display: flex; gap: 4px; margin-top: 6px; } .row2 input { flex: 1; min-width: 0; }
+  details.part { border: 1px solid var(--line, #333); border-radius: 8px; padding: 4px 8px; margin: 6px 0; } details.part summary { cursor: pointer; font-weight: 600; padding: 4px 0; } .note.warn { color: #f0b35a; }
   .empty { color: var(--mute); padding: 8px 0; }
   .note { color: var(--mute); font-size: 12px; margin-top: 8px; }
 </style>
@@ -106,6 +107,7 @@
       <button data-tab="chars">🧍 Nhân vật</button>
       <button data-tab="anim">🏃 Động tác</button>
       <button data-tab="camera">🎥 Máy quay</button>
+      <button data-tab="shape">🛠 Tạo hình</button>
       <button data-tab="scene">🌄 Cảnh</button>
       <button data-tab="proj">🗂 Dự án</button>
     </div>
@@ -168,6 +170,7 @@
     <div class="pane" id="p-chars"><div class="list" id="charList"></div><p class="note">Nhân vật bạn tạo được lưu vào thư viện, dùng lại cho các tập sau.</p></div>
     <div class="pane" id="p-anim"><div id="animPane"></div></div>
     <div class="pane" id="p-camera"><div id="camPane"></div></div>
+    <div class="pane" id="p-shape"><div id="shapePane"></div></div>
     <div class="pane" id="p-scene"><div id="scenePane"></div></div>
     <div class="pane" id="p-proj"><div id="projPane"></div></div>
   </nav>

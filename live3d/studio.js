@@ -12,6 +12,9 @@ import { makeDestroyer, makePatrolBoat, makeLandingCraft, makeSampan } from './b
 import { makeAA } from './battle.js';
 import * as NATURE from './nature.js';
 import { parseScene } from './recipe.js';
+import { makeShapeKit } from './shape.js';
+import { reviewShape, normalizeShape, KINDS, MATERIALS } from './shape-spec.js';
+const SHAPE = makeShapeKit(THREE);
 
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const VIEW = $('#view'); let W = VIEW.clientWidth, H = VIEW.clientHeight;
@@ -121,6 +124,7 @@ function natureThing(b, o) { const g = new THREE.Group();
 let batching = false;
 const groundY = (prim) => ({ box: .5, sphere: .5, cylinder: .5, cone: .5, plane: .01, torus: .52, capsule: .55, wedge: .5 }[prim] || 0);
 function makeThing(o) {
+  if (o.kind === 'shape') { const w = new THREE.Group(), g = SHAPE.buildShape(o.spec || {}); w.add(g); return { root: w }; }
   if (o.kind === 'prim') { const m = new THREE.MeshStandardMaterial({ color: o.color || '#9a958c', roughness: o.water ? .12 : .85, metalness: o.water ? .3 : (o.metal || 0) }); if (o.tex) { const t = mtex(o.tex); if (t) { const r = Math.max(1, Math.max(...o.scl) / 2); for (const x of Object.values(t)) x.repeat.set(r, r); Object.assign(m, { map: t.diff, normalMap: t.nor, roughnessMap: t.rough }); } }
     const mesh = new THREE.Mesh(PRIM[o.prim](), m); mesh.castShadow = mesh.receiveShadow = true; const g = new THREE.Group(); mesh.position.y = 0; g.add(mesh); return { root: g }; }
   if (o.kind === 'build' && VEH[o.build]) { const w = new THREE.Group(); w.add(shadowAll(VEH[o.build](o.opts || {}))); return { root: w }; }
@@ -250,6 +254,7 @@ function showProps(onlyNums) {
   const L = sel != null && live.get(sel), P = $('#props'); if (!L) { P.innerHTML = '<div class="empty">Chưa chọn gì. Bấm vào một vật trong khung hình, hoặc thêm vật từ cột bên trái.</div>'; return; }
   const o = L.obj; if (onlyNums) { for (const [k, i] of [['pos', 0], ['pos', 1], ['pos', 2]]) { const e = $(`#n_${k}${i}`); if (e) e.value = o[k][i]; } const r = $('#n_ry'); if (r) r.value = Math.round(o.rot[1] * 57.3); return; }
   let h = `<label class="f">Tên</label><input id="pName" value="${o.name.replace(/"/g, '&quot;')}">`;
+  if (o.kind === 'shape') h += `<button id="pShapeEdit" class="wide">🛠 Sửa từng bộ phận của hình này</button>`;
   if (o.kind === 'prim') h += field('Màu', `<input type="color" id="pColor" value="${o.color}">`) + field('Vân bề mặt', `<select id="pTex"><option value="">Màu trơn</option>${opt(TEX, o.tex, TEX_VI)}</select>`) + field('Độ bóng kim loại', `<input type="range" id="pMetal" min="0" max="1" step=".05" value="${o.metal || 0}">`);
   if (o.kind === 'build') { const p = o.opts;
     if (o.build === 'house' || o.build === 'village') h += field('Kiểu nhà', `<select data-o="style">${opt(['euro_brick', 'euro_stone', 'plaster', 'timber', 'viet_tile', 'viet_thatch'], p.style, { euro_brick: 'Nhà gạch châu Âu', euro_stone: 'Nhà đá châu Âu', plaster: 'Nhà trát vữa', timber: 'Nhà khung gỗ', viet_tile: 'Nhà ngói Việt', viet_thatch: 'Nhà tranh Việt' })}</select>`);
@@ -273,6 +278,7 @@ function showProps(onlyNums) {
   P.innerHTML = h;
   const ch = (fn, what, rebuild = true) => e => { fn(e.target.value); if (rebuild) build(o); else place(L); select(o.id); commit(what + ' ' + o.name); };
   $('#pName').onchange = e => { o.name = e.target.value || o.name; commit('Đổi tên'); refreshChars(); };
+  if ($('#pShapeEdit')) $('#pShapeEdit').onclick = () => { shapeEd = o.id; $$('[data-tab]').forEach(x => x.classList.toggle('on', x.dataset.tab === 'shape')); $$('.pane').forEach(q => q.classList.toggle('show', q.id === 'p-shape')); refreshShape(); };
   if (o.kind === 'prim') { $('#pColor').oninput = e => { o.color = e.target.value; L.root.children[0].material.color.set(o.color); }; $('#pColor').onchange = () => commit('Đổi màu ' + o.name); $('#pTex').onchange = ch(v => { o.tex = v || null; if (v) o.color = '#ffffff'; }, 'Đổi vân'); $('#pMetal').onchange = ch(v => { o.metal = +v; }, 'Đổi độ bóng'); }
   $$('#props [data-o]').forEach(e => e.onchange = ch(v => { o.opts[e.dataset.o] = e.dataset.o === 'broken' ? v === 'true' : (isNaN(+v) || e.tagName === 'SELECT' ? v : +v); }, 'Chỉnh'));
   if (o.kind === 'char') { $('#cSide').onchange = ch(v => { o.side = v; o.era = ERA_OF(v); }, 'Đổi nước'); $('#cEra').onchange = ch(v => { o.era = v; }, 'Đổi thời kỳ'); $('#cRole').onchange = ch(v => { o.role = v; }, 'Đổi vai'); $('#cH').onchange = ch(v => { o.height = +v; }, 'Đổi chiều cao'); $('#cB').onchange = ch(v => { o.build = +v; }, 'Đổi vóc người'); $('#cSkin').onchange = ch(v => { o.skin = v; }, 'Đổi màu da');
@@ -425,8 +431,78 @@ function fromMuse(tl) { const scs = (tl.scenes || []).filter(Boolean); if (!scs.
   proj.history.push({ at: new Date().toISOString(), what: `Mở bài Muse «${tl.title || ''}»: ${scs.length} cảnh, dựng sẵn bối cảnh, người, máy quay` }); undoS.length = redoS.length = 0; rebuildAll(); lastSnap = snap(); refreshProj(); saveLocal();
   hint(`Đã mở ${scs.length} cảnh của bài Muse. Chọn cảnh ở ô trên cùng, sửa như làm tay, rồi «Xuất video» chọn «Cả bài».`); }
 
+
+// ---- Tạo hình: dựng vật mới từ bộ phận (thân tiện tròn, thanh uốn, khối bo cạnh, ống, vòng, tấm cắt…), mỗi bộ phận có số đo, vị trí, vật liệu, số lượng.
+// Cùng một bản vẽ với Muse: hình người dùng tạo lưu vào thư viện; bài Muse gửi bản vẽ thì dựng bằng đúng bộ này. Không lấy mẫu có sẵn thay vào.
+const KIND_DEF = { box: { w: .5, h: .5, d: .5 }, cylinder: { r: .15, h: .6 }, cone: { r: .2, h: .5 }, sphere: { r: .2 }, torus: { R: .2, r: .03 }, lathe: { profile: [[.05, 0], [.18, .05], [.2, .25], [.12, .4]] }, tube: { path: [[0, 0, 0], [.1, .3, 0], [0, .6, 0]], r: .02 }, extrude: { outline: [[0, 0], [.6, 0], [.6, .4], [0, .4]], depth: .05 }, plane: { w: 1, d: 1 } };
+const DIM_VI = { w: 'Rộng', h: 'Cao', d: 'Sâu', r: 'Bán kính', rTop: 'Bán kính đỉnh', R: 'Bán kính vòng', wall: 'Thành dày (rỗng)', depth: 'Dày', arc: 'Cung (độ)', cut: 'Phần giữ (0,5 = nửa)', taper: 'Thuôn ngọn', round: 'Bo cạnh' };
+const DIMS = { box: ['w', 'h', 'd', 'round', 'wall'], cylinder: ['r', 'rTop', 'h', 'wall'], cone: ['r', 'rTop', 'h', 'wall'], sphere: ['r', 'cut', 'wall'], torus: ['R', 'r', 'arc'], lathe: ['wall'], tube: ['r', 'taper'], extrude: ['depth'], plane: ['w', 'd'] };
+const PTS = { lathe: ['profile', 'Hồ sơ từ đáy lên: bán kính,cao; …'], tube: ['path', 'Đường đi của thanh: x,y,z; …'], extrude: ['outline', 'Đường viền: x,y; …'] };
+const myShapes = () => { let m = []; try { m = JSON.parse(localStorage.getItem('l3s_shapes') || '[]'); } catch (e) { } for (const q of (proj.shapes || [])) if (!m.some(x => x.name === q.name)) m.push(q); return m; };
+function saveShapeLib(spec) { const m = myShapes().filter(x => x.name !== spec.name); m.push(spec); try { localStorage.setItem('l3s_shapes', JSON.stringify(m)); } catch (e) { } proj.shapes = (proj.shapes || []).filter(x => x.name !== spec.name).concat([spec]); }
+const ptsTxt = a => (a || []).map(q => q.map(v => +(+v).toFixed(3)).join(',')).join('; ');
+const txtPts = (t, n) => String(t || '').split(';').map(x => x.split(',').map(v => parseFloat(v.replace(/\s/g, '')))).filter(q => q.length === n && q.every(Number.isFinite));
+let shapeEd = null;   // id của vật hình đang sửa
+function newShape(name) { const spec = { name: name || 'Hình mới', parts: [{ id: 'than', name: 'thân', kind: 'lathe', ...JSON.parse(JSON.stringify(KIND_DEF.lathe)), wall: .015, mat: { type: 'ceramic' } }] };
+  add({ kind: 'shape', name: spec.name, spec }, 'Tạo hình mới «' + spec.name + '»'); shapeEd = sel; refreshShape(); }
+function placeShape(spec) { add({ kind: 'shape', name: spec.name, spec: JSON.parse(JSON.stringify(spec)) }, 'Đặt hình «' + spec.name + '» từ thư viện'); shapeEd = sel; refreshShape(); }
+function editShapePart(o, i, ch, what) { const p = o.spec.parts[i]; Object.assign(p, ch); for (const k of Object.keys(ch)) if (ch[k] === undefined || ch[k] === '') delete p[k]; build(o); select(o.id); commit(what || 'Sửa bộ phận «' + (p.name || p.id) + '»'); refreshShape(); }
+function refreshShape() {
+  const P = $('#shapePane'); if (!P) return; const L = shapeEd != null && live.get(shapeEd), lib = myShapes();
+  let h = `<button id="shNew" class="wide">➕ Tạo hình mới</button>`;
+  if (lib.length) h += `<h4>Thư viện hình (${lib.length})</h4>` + lib.map((q, i) => `<button data-shlib="${i}">${q.name.replace(/</g, '&lt;')} · ${q.parts.length} bộ phận</button>`).join('');
+  const here = proj.objects.filter(o => o.kind === 'shape'); if (here.length) h += `<h4>Hình trong cảnh</h4>` + here.map(o => `<button data-shobj="${o.id}"${o.id === shapeEd ? ' class="on"' : ''}>${o.name.replace(/</g, '&lt;')}</button>`).join('');
+  if (!L || L.obj.kind !== 'shape') { P.innerHTML = h + `<p class="note">Tạo vật mới bằng cách ghép bộ phận: thân tiện tròn (bình, bát, chum), thanh uốn (quai, khung, cành), khối bo cạnh, ống, vòng, tấm cắt theo đường viền. Mỗi bộ phận có số đo theo mét, vật liệu và số lượng. Lưu vào thư viện để dùng lại.</p>`; bindShape(null); return; }
+  const o = L.obj, sp = o.spec, rv = reviewShape(sp), ids = sp.parts.map(q => q.id);
+  h += `<h4>Đang sửa: ${o.name.replace(/</g, '&lt;')}</h4><label class="f">Tên hình</label><input id="shName" value="${(sp.name || '').replace(/"/g, '&quot;')}">`;
+  h += rv.ok ? `<p class="note">✅ Bản vẽ đủ: ${sp.parts.length} bộ phận, các bộ phận nối với nhau.</p>` : `<p class="note warn">⚠ ${rv.problems.map(x => x.replace(/</g, '&lt;')).join('<br>⚠ ')}</p>`;
+  sp.parts.forEach((p, i) => {
+    const dims = (DIMS[p.kind] || []).map(k => `<label class="f">${DIM_VI[k] || k}</label><input type="number" step="0.005" data-shd="${i}" data-k="${k}" value="${p[k] ?? ''}" placeholder="${k === 'wall' ? '0 = đặc' : ''}">`).join('');
+    const pts = PTS[p.kind] ? `<label class="f">${PTS[p.kind][1]}</label><input data-shp="${i}" data-k="${PTS[p.kind][0]}" data-n="${p.kind === 'tube' ? 3 : 2}" value="${ptsTxt(p[PTS[p.kind][0]])}">` : '';
+    const rp = p.repeat || {};
+    h += `<details class="part"${i === sp.parts.length - 1 ? ' open' : ''}><summary>${i + 1}. ${(p.name || p.id).replace(/</g, '&lt;')} · ${KINDS[p.kind] ? KINDS[p.kind].vi : p.kind}${rp.n > 1 ? ' × ' + rp.n : ''}</summary>
+      <label class="f">Tên bộ phận</label><input data-shn="${i}" value="${(p.name || '').replace(/"/g, '&quot;')}">
+      <label class="f">Kiểu tạo hình</label><select data-shk="${i}">${opt(Object.keys(KINDS), p.kind, Object.fromEntries(Object.entries(KINDS).map(([k, v]) => [k, v.vi])))}</select>
+      ${dims}${pts}
+      <label class="f">Vị trí x, y, z (m)</label><div class="row2">${[0, 1, 2].map(a => `<input type="number" step="0.01" data-shpos="${i}" data-a="${a}" value="${(p.pos || [0, 0, 0])[a]}">`).join('')}</div>
+      <label class="f">Xoay x, y, z (độ)</label><div class="row2">${[0, 1, 2].map(a => `<input type="number" step="5" data-shrot="${i}" data-a="${a}" value="${(p.rot || [0, 0, 0])[a]}">`).join('')}</div>
+      <label class="f">Co giãn x, y, z</label><div class="row2">${[0, 1, 2].map(a => `<input type="number" step="0.05" data-shscl="${i}" data-a="${a}" value="${(Array.isArray(p.scl) ? p.scl : [1, 1, 1])[a]}">`).join('')}</div>
+      <label class="f">Vật liệu</label><select data-shm="${i}">${opt(Object.keys(MATERIALS), (p.mat && p.mat.type) || p.mat || 'wood', Object.fromEntries(Object.entries(MATERIALS).map(([k, v]) => [k, v.vi])))}</select>
+      <label class="f">Màu riêng</label><input type="color" data-shc="${i}" value="${(p.mat && p.mat.color) || MATERIALS[(p.mat && p.mat.type) || p.mat || 'wood'].color}">
+      <label class="f">Số lượng và cách xếp</label><div class="row2"><input type="number" min="1" max="400" data-shrn="${i}" value="${rp.n || 1}"><select data-shrm="${i}">${opt(['line', 'ring', 'grid'], rp.mode || 'line', { line: 'Thành hàng', ring: 'Quanh trục (vòng)', grid: 'Thành lưới' })}</select></div>
+      <div class="row2"><input type="number" step="0.01" data-shrs="${i}" value="${rp.mode === 'ring' ? (rp.radius || 0) : ((rp.step || [0, 0, 0]).find(v => v) || 0)}" title="Khoảng cách giữa các bản (thành hàng) hoặc bán kính vòng"></div>
+      <label class="f">Gắn vào</label><select data-sha="${i}"><option value="">(đứng riêng)</option>${opt(ids.filter(x => x !== p.id), p.attach || '')}</select>
+      <div class="row2"><button data-shdup="${i}">⧉ Nhân đôi</button><button data-shdel="${i}">🗑 Bỏ</button></div></details>`;
+  });
+  h += `<label class="f">Thêm bộ phận</label><select id="shAdd"><option value="">Chọn kiểu…</option>${opt(Object.keys(KINDS), '', Object.fromEntries(Object.entries(KINDS).map(([k, v]) => [k, v.vi])))}</select>
+    <div class="row2"><button id="shSave">💾 Lưu vào thư viện</button><button id="shCopy">📋 Chép bản vẽ</button></div>`;
+  P.innerHTML = h; bindShape(o);
+}
+function bindShape(o) {
+  $('#shNew').onclick = () => newShape(prompt('Tên hình mới?', 'Hình mới') || 'Hình mới');
+  $$('#shapePane [data-shlib]').forEach(b => b.onclick = () => placeShape(myShapes()[+b.dataset.shlib]));
+  $$('#shapePane [data-shobj]').forEach(b => b.onclick = () => { shapeEd = +b.dataset.shobj; select(shapeEd); refreshShape(); });
+  if (!o) return; const sp = o.spec, num = v => v === '' ? undefined : +v;
+  $('#shName').onchange = e => { sp.name = o.name = e.target.value.trim() || sp.name; commit('Đổi tên hình'); refreshShape(); };
+  $$('#shapePane [data-shd]').forEach(e => e.onchange = () => editShapePart(o, +e.dataset.shd, { [e.dataset.k]: num(e.value) }));
+  $$('#shapePane [data-shp]').forEach(e => e.onchange = () => { const v = txtPts(e.value, +e.dataset.n); if (v.length >= 2) editShapePart(o, +e.dataset.shp, { [e.dataset.k]: v }); else hint('Cần ít nhất 2 điểm, mỗi điểm cách nhau dấu chấm phẩy.'); });
+  $$('#shapePane [data-shn]').forEach(e => e.onchange = () => editShapePart(o, +e.dataset.shn, { name: e.value.trim() || undefined }));
+  $$('#shapePane [data-shk]').forEach(e => e.onchange = () => { const i = +e.dataset.shk, p = sp.parts[i], keep = { id: p.id, name: p.name, pos: p.pos, rot: p.rot, mat: p.mat, repeat: p.repeat, attach: p.attach }; sp.parts[i] = { ...keep, kind: e.value, ...JSON.parse(JSON.stringify(KIND_DEF[e.value])) }; build(o); select(o.id); commit('Đổi kiểu bộ phận'); refreshShape(); });
+  for (const [k, key] of [['shpos', 'pos'], ['shrot', 'rot'], ['shscl', 'scl']]) $$(`#shapePane [data-${k}]`).forEach(e => e.onchange = () => { const i = +e.dataset[k], p = sp.parts[i], v = (Array.isArray(p[key]) ? p[key] : key === 'scl' ? [1, 1, 1] : [0, 0, 0]).slice(); v[+e.dataset.a] = +e.value || (key === 'scl' ? 1 : 0); editShapePart(o, i, { [key]: v }); });
+  $$('#shapePane [data-shm]').forEach(e => e.onchange = () => editShapePart(o, +e.dataset.shm, { mat: { type: e.value } }));
+  $$('#shapePane [data-shc]').forEach(e => e.onchange = () => { const i = +e.dataset.shc, p = sp.parts[i]; editShapePart(o, i, { mat: { type: (p.mat && p.mat.type) || p.mat || 'wood', color: e.value } }); });
+  const rep = i => { const n = +$(`[data-shrn="${i}"]`).value || 1, mode = $(`[data-shrm="${i}"]`).value, d = +$(`[data-shrs="${i}"]`).value || 0; return n <= 1 ? { repeat: undefined } : { repeat: mode === 'ring' ? { n, mode, radius: d } : mode === 'grid' ? { n, mode, cols: Math.ceil(Math.sqrt(n)), step: [d || .3, 0, d || .3] } : { n, mode, step: [d || .3, 0, 0] } }; };
+  $$('#shapePane [data-shrn],#shapePane [data-shrm],#shapePane [data-shrs]').forEach(e => e.onchange = () => { const i = +(e.dataset.shrn ?? e.dataset.shrm ?? e.dataset.shrs); editShapePart(o, i, rep(i), 'Đổi số lượng'); });
+  $$('#shapePane [data-sha]').forEach(e => e.onchange = () => editShapePart(o, +e.dataset.sha, { attach: e.value || undefined }));
+  $$('#shapePane [data-shdup]').forEach(b => b.onclick = () => { const p = JSON.parse(JSON.stringify(sp.parts[+b.dataset.shdup])); let n = 2; while (sp.parts.some(q => q.id === p.id + n)) n++; p.id = p.id + n; p.name = (p.name || p.id) + ' ' + n; p.pos = (p.pos || [0, 0, 0]).map((v, a) => a === 0 ? +(v + .3).toFixed(3) : v); sp.parts.push(p); build(o); select(o.id); commit('Nhân đôi bộ phận'); refreshShape(); });
+  $$('#shapePane [data-shdel]').forEach(b => b.onclick = () => { if (sp.parts.length < 2) { hint('Hình cần ít nhất một bộ phận.'); return; } const [q] = sp.parts.splice(+b.dataset.shdel, 1); for (const p of sp.parts) if (p.attach === q.id) delete p.attach; build(o); select(o.id); commit('Bỏ bộ phận «' + (q.name || q.id) + '»'); refreshShape(); });
+  $('#shAdd').onchange = e => { const k = e.target.value; if (!k) return; let n = sp.parts.length + 1; while (sp.parts.some(q => q.id === 'p' + n)) n++; sp.parts.push({ id: 'p' + n, name: KINDS[k].vi + ' ' + n, kind: k, ...JSON.parse(JSON.stringify(KIND_DEF[k])), pos: [0, 0, 0], mat: { type: 'wood' } }); build(o); select(o.id); commit('Thêm bộ phận ' + KINDS[k].vi); refreshShape(); };
+  $('#shSave').onclick = () => { const { spec } = normalizeShape(sp); if (!spec) return; saveShapeLib(JSON.parse(JSON.stringify(sp))); commit('Lưu hình «' + sp.name + '» vào thư viện'); hint('Đã lưu «' + sp.name + '» vào thư viện hình. Bấm tên trong thư viện để đặt thêm vào cảnh khác.'); refreshShape(); };
+  $('#shCopy').onclick = () => { const t = JSON.stringify(sp, null, 1); try { navigator.clipboard.writeText(t); hint('Đã chép bản vẽ hình.'); } catch (e) { prompt('Bản vẽ hình', t); } };
+}
+
 // ---- tab, chế độ, gợi ý, hướng dẫn lần đầu
-$$('[data-tab]').forEach(b => b.onclick = () => { $$('[data-tab]').forEach(x => x.classList.toggle('on', x === b)); $$('.pane').forEach(p => p.classList.toggle('show', p.id === 'p-' + b.dataset.tab)); ({ chars: refreshChars, anim: refreshAnim, camera: refreshCam, scene: refreshScene, proj: refreshProj }[b.dataset.tab] || (() => { }))(); });
+$$('[data-tab]').forEach(b => b.onclick = () => { $$('[data-tab]').forEach(x => x.classList.toggle('on', x === b)); $$('.pane').forEach(p => p.classList.toggle('show', p.id === 'p-' + b.dataset.tab)); ({ chars: refreshChars, anim: refreshAnim, camera: refreshCam, scene: refreshScene, proj: refreshProj, shape: refreshShape }[b.dataset.tab] || (() => { }))(); });
 $('#bMode').onclick = () => { document.body.classList.toggle('advanced'); $('#bMode').textContent = 'Chế độ: ' + (document.body.classList.contains('advanced') ? 'Nâng cao' : 'Cơ bản'); };
 const tipEl = $('#tip'); addEventListener('mouseover', e => { const t = e.target.closest('[data-tip]'); if (!t) { tipEl.style.display = 'none'; return; } tipEl.textContent = t.dataset.tip; tipEl.style.display = 'block'; const r = t.getBoundingClientRect(); tipEl.style.left = Math.min(innerWidth - 270, r.right + 8) + 'px'; tipEl.style.top = r.top + 'px'; });
 const GUIDE = [['Chào mừng tới Live3D Studio', 'Ở đây bạn tự tay dựng cảnh, tạo nhân vật, đặt động tác và máy quay. Mọi lần sửa đều được ghi lại kèm ngày giờ.'], ['1. Thêm người và vật', 'Cột trái, mục Thêm: bấm «Lính Đức 1944» hay «Nhà», «Cầu», «Pháo đài». Vật hiện ở giữa khung hình.'], ['2. Chỉnh', 'Bấm vào vật để chọn. Cột phải đổi nước, quân phục, chiều cao, kiểu nhà, mức hư hại. Công cụ bên trái để kéo, xoay, đổi cỡ.'], ['3. Cho chuyển động', 'Chọn người, mở mục Động tác, chọn «Chạy cầm súng», dời thanh thời gian ở dưới, kéo người tới chỗ mới rồi bấm «Đặt khung khóa». Bấm Xem thử để xem.']];
@@ -510,5 +586,5 @@ $('#exGo').onclick = async () => { $('#exGo').disabled = true; $('#exStop').styl
   if (r.ok) { $('#exMsg').textContent = `Xong trong ${Math.round(r.secs)} giây: ${r.file}${r.sound ? '' : ' (chưa có tiếng động: hãy mở Studio từ Muse để có bộ tiếng thật)'}`; $('#exOpen').style.display = ''; $('#exOpen').onclick = () => API.showFile && API.showFile(r.file); }
   else $('#exMsg').textContent = (r.stopped ? 'Đã dừng. ' : 'Chưa xuất được: ') + (r.error || ''); };
 addEventListener('resize', () => { W = VIEW.clientWidth; H = VIEW.clientHeight; renderer.setSize(W, H); cam.aspect = W / H; cam.updateProjectionMatrix(); });
-window.STUDIO = { proj: () => proj, add, update, joint: (id, b, v, t) => { const o = live.get(id).obj; if (t != null) T = t; let k = o.keys.find(x => Math.abs(x.t - T) < .05); if (!k) { const st = posAt(o, T); k = { t: +T.toFixed(2), pose: curKey(o).pose, x: st.x, z: st.z, ry: 0 }; o.keys.push(k); o.keys.sort((a, c) => a.t - c.t); } (k.bones = k.bones || {})[b] = v.map(d => d / 57.3); commit('Chỉnh ' + b); refreshAnim(); drawRuler(); }, addChar, select, setKey, runDesc, openScene, addScene, scenes: () => (saveCur(), proj.scenes.length), applyTod, refreshSteps, saveRecipe: (n) => saveRecipe(n, proj.objects), useRecipe: i => useRecipe(myRecipes()[i]), applySeq: (id, i) => applySeq(live.get(id).obj, SEQS()[i]), seqs: () => SEQS().map(q => q.name), poseGroups, fromMuse, live, cam, orbit, get T() { return T; }, set T(v) { T = v; drawRuler(); }, play: () => $('#bPlay').click(), exportVideo, tab: n => $(`[data-tab="${n}"]`).click(), ready: true };
+window.STUDIO = { proj: () => proj, view: (p, t) => { cam.position.set(...p); orbit.target.set(...t); orbit.update(); }, clear: () => { for (const L of live.values()) scene.remove(L.root); live.clear(); proj.objects = []; select(null); }, addShape: spec => { placeShape(spec); return sel; }, shapes: myShapes, saveShape: saveShapeLib, reviewShape, editShape: id => { shapeEd = id; refreshShape(); }, add, update, joint: (id, b, v, t) => { const o = live.get(id).obj; if (t != null) T = t; let k = o.keys.find(x => Math.abs(x.t - T) < .05); if (!k) { const st = posAt(o, T); k = { t: +T.toFixed(2), pose: curKey(o).pose, x: st.x, z: st.z, ry: 0 }; o.keys.push(k); o.keys.sort((a, c) => a.t - c.t); } (k.bones = k.bones || {})[b] = v.map(d => d / 57.3); commit('Chỉnh ' + b); refreshAnim(); drawRuler(); }, addChar, select, setKey, runDesc, openScene, addScene, scenes: () => (saveCur(), proj.scenes.length), applyTod, refreshSteps, saveRecipe: (n) => saveRecipe(n, proj.objects), useRecipe: i => useRecipe(myRecipes()[i]), applySeq: (id, i) => applySeq(live.get(id).obj, SEQS()[i]), seqs: () => SEQS().map(q => q.name), poseGroups, fromMuse, live, cam, orbit, get T() { return T; }, set T(v) { T = v; drawRuler(); }, play: () => $('#bPlay').click(), exportVideo, tab: n => $(`[data-tab="${n}"]`).click(), ready: true };
 frame();
