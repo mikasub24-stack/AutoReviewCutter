@@ -5,6 +5,9 @@
 const { randomBytes } = require('node:crypto');
 const { createMuseAsk, infra } = require('./muse-ask.cjs');
 const defaultPlan = require('./life-plan.js');
+const Drawing = require('./life-drawing-brief.cjs');
+const { compileNativeLayout } = require('./life-native-layout.js');
+const { checkNativeScene } = require('./life-native-validate.js');
 
 const ATTEMPTS = 3;
 
@@ -39,29 +42,69 @@ function createLifeWriter({ plan = defaultPlan, dom, openMuse, getMuse, getSetti
     throw last || Error('Muse chưa lập được dàn ý. Bấm làm lại.');
   }
 
-  async function writeRange({ muse, config, outline, range, previous, signal, label, have = new Map() }) {
+  function explainNativeStage(raw){
+    const plan3d=raw?.nativeStage,layout=plan3d?.layout;
+    const validLayout=Array.isArray(layout?.nodes)&&layout.nodes.length>0&&
+      (Array.isArray(layout.shots)||Array.isArray(plan3d?.cameras))&&(layout.cast||plan3d?.blocking);
+    const validDirect=Array.isArray(plan3d?.objects)&&plan3d.objects.length>0&&Array.isArray(plan3d.cameras)&&plan3d.blocking;
+    if(!plan3d||plan3d.version!==1||!(validLayout||validDirect))return 'chưa có bản dựng nativeStage đầy đủ.';
+    try{checkNativeScene(compileNativeLayout(plan.bindNativeCueTimes(plan3d,raw.narration)),(Array.isArray(raw.actors)?raw.actors:[]).map(a=>a.id));}catch(e){return e.message;}
+    return '';
+  }
+  async function understandDrawings(muse, config, outline, numbers, signal) {
+    let fix = '';
+    const label = 'Bóc tách chi tiết cảnh ' + numbers.join(', ');
+    for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
+      check(signal);
+      const marker = newMarker();
+      say(attempt ? label + ' · kiểm lại bản hiểu…' : label + ' từ mô tả…', { phase: 'scenes' });
+      const reply = await askOnce(muse, Drawing.instruction(config, outline, numbers, marker, fix), marker, signal, label, attempt);
+      if (reply == null) continue;
+      try { return Drawing.check(plan.extractJson(reply), config, outline, numbers); }
+      catch (e) { if (!e.fixable) throw e; fix = e.fix; }
+    }
+    throw Error(label + ': Muse chưa hiểu rõ mô tả. ' + fix + ' Bấm «Viết tiếp» để thử lại.');
+  }
+  async function writeRange({ muse, config, outline, range, previous, signal, label, have = new Map(), drawings, onUnderstood }) {
     const good = new Map();
     for (let n = range[0]; n <= range[1]; n++) if (have.has(n)) good.set(n, have.get(n));   // làm tiếp: chỉ hỏi lại những cảnh còn thiếu
     const todo = [];
     for (let n = range[0]; n <= range[1]; n++) if (!good.has(n)) todo.push(n);
+    if (config.nativeStage) {
+      const unread = todo.filter(n => !drawings.has(n));
+      if (unread.length) {
+        const newBriefs = await understandDrawings(muse, config, outline, unread, signal);
+        for (const [n, brief] of newBriefs) drawings.set(n, brief);
+        onUnderstood();
+      }
+    }
     let want = todo.length ? [todo[0], todo[todo.length - 1]] : range, fix = '';
     for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
       check(signal);
       const marker = newMarker();
       say(`${label} · chuẩn bị yêu cầu…`, { phase: 'scenes' });
       const prior = good.get(want[0]-1) || have.get(want[0]-1) || previous;
-      const reply = await askOnce(muse, plan.buildScenesInstruction(config, outline, { marker, range: want, previous: prior, fix }), marker, signal, label, attempt);
+      const request = plan.buildScenesInstruction(config, outline, { marker, range: want, previous: prior, fix });
+      const briefs = config.nativeStage ? [...drawings.values()].filter(b => b.n >= want[0] && b.n <= want[1] && !good.has(b.n)) : [];
+      const reply = await askOnce(muse, config.nativeStage ? Drawing.forDrawing(request, briefs) : request, marker, signal, label, attempt);
       if (reply == null) continue;
       let items;
       try { items = plan.parseScenes(reply); }
       catch (e) { if (!e.fixable) throw e; fix = e.fix; continue; }
       const result = plan.checkScenes(items, want, outline);
+      if(config.nativeStage){for(const [n,raw] of items) {
+        if(n<want[0]||n>want[1]||good.has(n))continue;
+        const reasons = Drawing.verify(raw,drawings.get(n),{cinematic:config.cinematic});
+        const geometry = explainNativeStage(raw);
+        if(geometry) reasons.push(geometry);
+        if(reasons.length) {result.bad.push(n);result.issues.push('Cảnh '+n+': '+reasons.join(' '));}
+      }}
       const bad = new Set([...result.missing, ...result.bad]);
       for (const [n, raw] of items) if (n >= want[0] && n <= want[1] && !bad.has(n) && !good.has(n)) good.set(n, raw);
       const left = [];
       for (let n = range[0]; n <= range[1]; n++) if (!good.has(n)) left.push(n);
       // Lượt cuối: nhận bản còn lỗi nhỏ (tên pose lạ, chỗ ngồi sai… sẽ được chuẩn hóa) miễn là có lời đọc đủ dài.
-      if (left.length && attempt === ATTEMPTS - 1 && !plan.isFilm(outline)) {
+      if (left.length && attempt === ATTEMPTS - 1 && !plan.isFilm(outline) && !config.nativeStage) {
         for (const n of left) { const raw = items.get(n); if (raw && plan.words(raw.narration) >= 20) good.set(n, raw); }
       }
       const rest = [];
@@ -72,7 +115,7 @@ function createLifeWriter({ plan = defaultPlan, dom, openMuse, getMuse, getSetti
     }
     const left = [];
     for (let n = range[0]; n <= range[1]; n++) if (!good.has(n)) left.push(n);
-    throw Object.assign(Error(`Muse viết thiếu hoặc sai cảnh ${left.join(', ')}. Bấm «Viết tiếp» để Muse làm tiếp từ chỗ này.`), { partial: good });
+    throw Object.assign(Error(`Muse viết thiếu hoặc sai cảnh ${left.join(', ')}. Bấm «Viết tiếp» để Muse làm tiếp từ chỗ này.${config.nativeStage && fix ? ' Còn lỗi: ' + fix.split('\n').slice(0,-1).join(' ').slice(0,480) : ''}`), { partial: good });
   }
 
   // Mượn một tài khoản Muse rảnh (nhiều tài khoản thì chọn tài khoản đang rảnh).
@@ -132,10 +175,24 @@ function createLifeWriter({ plan = defaultPlan, dom, openMuse, getMuse, getSetti
       onOutline(outline);
       state.total = outline.scenes.length;
       const items = new Map();
-      for (const [k, v] of Object.entries((resume && resume.items) || {})) { const n = Number(k); if (v && Number.isInteger(n) && n >= 1 && n <= outline.scenes.length) items.set(n, v); }
-      const draft = () => ({ outline, items: Object.fromEntries(items) });
+      for (const [k, v] of Object.entries((resume && resume.items) || {})) { const n = Number(k); if (v && Number.isInteger(n) && n >= 1 && n <= outline.scenes.length && (!config.nativeStage||!explainNativeStage(v))) items.set(n, v); }
+      const drawings = new Map();
+      if (config.nativeStage) {
+        for (const b of Array.isArray(resume?.drawingBriefs) ? resume.drawingBriefs : []) {
+          if (!Number.isInteger(b?.n) || b.n < 1 || b.n > outline.scenes.length) continue;
+          try { drawings.set(b.n, Drawing.check({briefs:[b]}, config, outline, [b.n]).get(b.n)); }
+          catch (e) { if (!e.fixable) throw e; }
+        }
+        for (const [n, raw] of items) {
+          if (drawings.has(n) && Drawing.verify(raw, drawings.get(n),{cinematic:config.cinematic}).length) items.delete(n);
+          else if ((config.cinematic || raw.drawingLinks) && !drawings.has(n)) items.delete(n);
+          // Legacy draft entries retain prior behavior only outside the new cinema mode.
+        }
+      }
+      const draft = () => ({ outline, items: Object.fromEntries(items), ...(config.nativeStage ? {drawingBriefs:[...drawings.values()]} : {}) });
       const batches = [];
-      for (let a = 1; a <= outline.scenes.length; a += plan.BATCH) batches.push([a, Math.min(outline.scenes.length, a + plan.BATCH - 1)]);
+      const step=config.nativeStage?Math.min(3,plan.BATCH):plan.BATCH;
+      for (let a = 1; a <= outline.scenes.length; a += step) batches.push([a, Math.min(outline.scenes.length, a + step - 1)]);
       for (let i = 0; i < batches.length; i++) {
         const range = batches[i];
         const complete = Array.from({ length: range[1] - range[0] + 1 }, (_, k) => range[0] + k).every(n => items.has(n));
@@ -144,7 +201,7 @@ function createLifeWriter({ plan = defaultPlan, dom, openMuse, getMuse, getSetti
         const last = items.get(range[0] - 1);
         const previous = last ? { narration: String(last.narration || ''), actors: last.actors } : null;
         try {
-          const got = await writeRange({ muse, config, outline, range, previous, signal, label, have: items });
+          const got = await writeRange({ muse, config, outline, range, previous, signal, label, have: items, drawings, onUnderstood: () => onDraft(draft()) });
           for (const [n, raw] of got) items.set(n, raw);
         } catch (e) {
           for (const [n, raw] of e.partial || []) items.set(n, raw);
