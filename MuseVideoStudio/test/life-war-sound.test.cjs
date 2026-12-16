@@ -88,3 +88,15 @@ test('Live3D: cảnh có sự kiện âm thanh dùng sự kiện đúng giờ; c
   assert.ok(c.filter(x => x.kind === 'warbed' && x.t >= 10).every(x => !x.rain));
   assert.ok(WS.warSound(tl, 8000, { events: ev }).length > 44);
 });
+
+test('Live3D: cảnh Live3D đã vẽ mà im tiếng (cảnh lặng) không bị chèn tiếng súng đoán; tiếng nền dưới lời kể nhỏ đi', () => {
+  const WS = require('../src/life-war-sound.cjs');
+  const tl = { visualSeed: 5, total: 20, weather: '', scenes: [
+    { t0: 0, t1: 10, tod: 'day', place: 'warcamp', fx: 'gunfire', war: {}, actors: [], captions: [{ t0: 2, t1: 6, text: 'x' }] },
+    { t0: 10, t1: 20, tod: 'day', place: 'warcamp', fx: 'gunfire', war: {}, actors: [] } ] };
+  const c = WS.liveCues(tl, [{ t: 3, kind: 'farGun', gain: 1 }, { t: 3, kind: 'farGun', gain: 1 }], [0, 1]);
+  assert.ok(!c.some(x => x.kind === 'farGun' && x.t >= 10));      // cảnh 2 Live3D vẽ không có tiếng súng: không đoán thêm
+  const fg = c.filter(x => x.kind === 'farGun' && x.t < 10);
+  assert.equal(fg.length, 1);                                       // sự kiện trùng (hai lô vẽ cùng cảnh) chỉ tính một
+  assert.equal(fg[0].gain, .5);                                     // tiếng nền trùng lời kể nhỏ đi một nửa
+});
