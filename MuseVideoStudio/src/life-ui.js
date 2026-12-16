@@ -14,7 +14,7 @@
   const live = Object.assign(document.createElement('img'), { className: 'restoreLive', alt: 'Khung hình đang vẽ' });
   let liveAt = 0, category = Plan.categoryOf(saved.category) ? saved.category : '', music = saved.music || '', titlesBusy = '', thumbBusy = '', thumbDrawer = null, runsKey = '', shownVoiceKey = '', listening = false, audio = null, lastState = null, advancedShown = false;
   const refresh = async () => { runsKey = ''; const st = await call('state'); if (st) render(st); };
-  const remember = () => { saved = { ...saved, topic: $('lifeTopic').value, category, era: $('lifeEra').value, warKind: $('lifeWarKind').value, mode: $('lifeMode').value, minutes: $('lifeMinutes').value, narrator: $('lifeNarrator').value, style: $('lifeStyle').value, tempo: tempo(), voiceVolume: voiceVolume(), engine: engineAuto ? saved.engine : engine(), musicVolume: musicVolume(), workers: $('lifeWorkers').value, quality: $('lifeQuality').value, subFont: $('lifeSubFont').value, subSize: $('lifeSubSize').value, subPos: $('lifeSubPos').value, music, emotion: emotion(), auto: $('lifeAuto').checked }; try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch { /* không lưu được thì thôi */ } };
+  const remember = () => { saved = { ...saved, nativeStage: $('lifeNativeStage')?.checked === true, topic: $('lifeTopic').value, category, era: $('lifeEra').value, warKind: $('lifeWarKind').value, mode: $('lifeMode').value, minutes: $('lifeMinutes').value, narrator: $('lifeNarrator').value, style: $('lifeStyle').value, tempo: tempo(), voiceVolume: voiceVolume(), engine: engineAuto ? saved.engine : engine(), musicVolume: musicVolume(), workers: $('lifeWorkers').value, quality: $('lifeQuality').value, subFont: $('lifeSubFont').value, subSize: $('lifeSubSize').value, subPos: $('lifeSubPos').value, music, emotion: emotion(), auto: $('lifeAuto').checked }; try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch { /* không lưu được thì thôi */ } };
   const tempo = () => Math.min(1.3, Math.max(0.7, Number($('lifeTempo').value) || 1));
   const voiceVolume = () => { const n = Number($('lifeVoiceVol').value); return Number.isFinite(n) ? Math.min(2, Math.max(0.3, n)) : 1; };
   const engine = () => ($('lifeEngine').value === 'edge' ? 'edge' : 'chatterbox');
@@ -36,7 +36,7 @@
   const quality = () => $('lifeQuality').value || 'photo720';
   const subtitle = () => window.lifeSubtitle.normalize({ font: $('lifeSubFont').value, size: $('lifeSubSize').value, pos: $('lifeSubPos').value });
   const workers = () => Math.min(16, Math.max(0, Math.round(Number($('lifeWorkers').value) || 0)));
-  const config = () => Plan.options({ topic: $('lifeTopic').value, category, era: $('lifeEra').value, warKind: $('lifeWarKind').value, mode: $('lifeMode').value, minutes: $('lifeMinutes').value, narrator: $('lifeNarrator').value });
+  const config = () => Plan.options({ nativeStage: $('lifeNativeStage')?.checked === true, topic: $('lifeTopic').value, category, era: $('lifeEra').value, warKind: $('lifeWarKind').value, mode: $('lifeMode').value, minutes: $('lifeMinutes').value, narrator: $('lifeNarrator').value });
 
   // ---- form
   const MINUTES = [8, 10, 12, 15, 18, 20];
@@ -63,7 +63,7 @@
     if ($('lifeMode').value === 'film2d') { $('lifeCreate').textContent = cur ? 'Làm phim 3D theo đề tài này' : 'Muse tự chọn và làm phim 3D'; return; }
     $('lifeCreate').textContent = cur ? 'Viết truyện này và làm video' : group ? `Muse chọn truyện «${group.label}» và làm video` : 'Muse tự chọn truyện và làm video';
   }
-  function pickGroup(id) { category = category === id ? '' : id; remember(); renderGroups(); renderMusic(); renderCount(); }
+  function pickGroup(id) { category = category === id ? '' : id; updateTopicField(); remember(); renderGroups(); renderMusic(); renderCount(); }
   function renderMusic() {
     $('lifeMusicName').textContent = music ? 'Nhạc nền: ' + base(music) : category === 'war' ? 'Chưa chọn file: truyện chiến tranh dùng nhạc căng thẳng có sẵn (tự soạn, không bản quyền). Kéo âm lượng về 0 để tắt.' : 'Không nhạc nền (chỉ có giọng đọc).';
     $('lifeMusicClear').hidden = !music;
@@ -360,7 +360,7 @@
     if (!voiceOk()) return;
     $('lifeCreate').disabled = true;
     try {
-      const fresh = await call('lifeMake', { topic: c.topic, category: c.category, era: c.era, warKind: c.warKind, mode: c.mode, minutes: c.minutes, narrator: c.narrator, style: $('lifeStyle').value, voice: $('lifeVoice').value, emotion: emotion(), tempo: tempo(), voiceVolume: voiceVolume(), music, musicVolume: musicVolume(), workers: workers(), quality: quality(), subtitle: subtitle(), auto: $('lifeAuto').checked });
+      const fresh = await call('lifeMake', { topic: c.topic, category: c.category, era: c.era, warKind: c.warKind, mode: c.mode, minutes: c.minutes, narrator: c.narrator, nativeStage: c.nativeStage, style: $('lifeStyle').value, voice: $('lifeVoice').value, emotion: emotion(), tempo: tempo(), voiceVolume: voiceVolume(), music, musicVolume: musicVolume(), workers: workers(), quality: quality(), subtitle: subtitle(), auto: $('lifeAuto').checked });
       if (fresh) {
         $('lifeForm').open = false;
         toast(!c.topic ? 'Muse đang chọn truyện và viết. Tên truyện hiện ở danh sách ngay khi có dàn ý.' : $('lifeAuto').checked ? 'Muse đang viết truyện. Các bước vẽ, đọc, ghép nhạc sẽ tự chạy tiếp.' : 'Muse đang viết truyện. Viết xong bạn xem và sửa rồi bấm «Dựng video».');
@@ -556,6 +556,22 @@
   $('lifeMode').value = saved.mode === 'film2d' ? 'film2d' : 'story';
   fillSelects();
   $('lifeTopic').value = saved.topic || '';
+  const nativeToggle = document.createElement('input');
+  nativeToggle.type = 'checkbox'; nativeToggle.id = 'lifeNativeStage';
+  nativeToggle.checked = saved.nativeStage === true;
+  const nativeLabel = node('label','mapField');
+  nativeLabel.append(nativeToggle,node('span','','Tự dựng cảnh mới trong Live3D (thử nghiệm)'));
+  const nativeHint=node('small','hint','Muse đọc mô tả, tách từng chi tiết rồi gửi lệnh vẽ cho Live3D. Thiếu chi tiết thì Muse làm lại cảnh đó. Không cần Blender.');
+  const oldTopicHint = $('lifeTopic').placeholder;
+  const updateTopicField = () => {
+    const native = nativeToggle.checked && (category === 'war' || $('lifeMode').value !== 'film2d');
+    $('lifeTopic').maxLength = native ? 2400 : 300;
+    $('lifeTopic').placeholder = native ? 'Mô tả cảnh, hình dáng, chất liệu, vị trí và chi tiết bắt buộc' : oldTopicHint;
+  };
+  $('lifeTopic').insertAdjacentElement('afterend',nativeHint);
+  $('lifeTopic').insertAdjacentElement('afterend',nativeLabel);
+  nativeToggle.addEventListener('change',()=>{updateTopicField();remember();});
+  updateTopicField();
   $('lifeNarrator').value = ['man', 'woman'].includes(saved.narrator) ? saved.narrator : '';
   $('lifeStyle').value = 'clear';
   $('lifeEra').value = Plan.WAR_ERAS[saved.era] ? saved.era : '';
@@ -596,7 +612,7 @@
   showSub();
   const showTempo = () => { $('lifeTempoOut').textContent = tempo().toFixed(2) + '×'; $('lifeVoiceVolOut').textContent = Math.round(voiceVolume() * 100) + '%'; };
   showTempo(); renderMusic(); renderCount(); renderGroups();
-  $('lifeMode').onchange = () => { fillSelects($('lifeMinutes').value); remember(); renderCount(); renderGroups(); };
+  $('lifeMode').onchange = () => { fillSelects($('lifeMinutes').value); updateTopicField(); remember(); renderCount(); renderGroups(); };
   $('lifeMinutes').onchange = () => { remember(); renderCount(); };
   $('lifeNarrator').onchange = remember;
   $('lifeEra').onchange = remember;
