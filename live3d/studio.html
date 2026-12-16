@@ -87,6 +87,7 @@
     <button id="bRedo" data-tip="Làm lại bước vừa hoàn tác (Ctrl+Y)"><span class="i">↷</span>Làm lại</button>
     <span class="grow"></span>
     <span class="pname" id="pname">Dự án mới</span>
+    <select id="sceneSel" data-tip="Chọn cảnh để sửa. Một dự án có thể có nhiều cảnh nối nhau thành cả bài." style="max-width:220px"></select>
     <button id="bMode" data-tip="Chế độ nâng cao hiện thêm số đo chính xác và công cụ sửa chi tiết">Chế độ: Cơ bản</button>
     <button id="bHelp" data-tip="Xem lại hướng dẫn nhanh"><span class="i">❓</span></button>
   </header>
@@ -185,6 +186,7 @@
 </div>
 <div id="tip"></div>
 <div id="expDlg"><div class="card"><h2>Xuất video</h2><p id="exInfo"></p>
+  <label class="f">Xuất</label><select id="exWhat" style="width:100%"></select>
   <div style="display:flex;gap:10px;margin:10px 0"><label>Cỡ hình <select id="exSize"><option value="480">480p (thử nhanh)</option><option value="720" selected>720p</option><option value="1080">1080p</option></select></label>
   <label>Khung mỗi giây <select id="exFps"><option>24</option><option selected>30</option></select></label></div>
   <div style="height:10px;background:#333;border-radius:5px;overflow:hidden"><div id="exBar" style="height:100%;width:0;background:var(--acc)"></div></div><p id="exMsg" class="note"></p>

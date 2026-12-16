@@ -32,7 +32,11 @@ const tcache = {}, tl_ = new THREE.TextureLoader();
 await Promise.all(TEX.map(async n => { const L = f => tl_.loadAsync(`./assets/env/textures/${n}/${n}_${f}.jpg`); try { const [d, nr, rg] = await Promise.all([L('diff'), L('nor'), L('rough')]); d.colorSpace = THREE.SRGBColorSpace; tcache[n] = { diff: d, nor: nr, rough: rg }; } catch (e) { } }));
 const mtex = n => { const c = tcache[n]; if (!c) return null; const r = {}; for (const [k, v] of Object.entries(c)) { const x = v.clone(); x.needsUpdate = true; x.wrapS = x.wrapT = THREE.RepeatWrapping; x.anisotropy = 8; r[k] = x; } return r; };
 try { const hd = await new RGBELoader().loadAsync('./assets/env/hdri/kloofendal_48d_partly_cloudy_puresky.hdr'); hd.mapping = THREE.EquirectangularReflectionMapping; scene.environment = hd; scene.background = hd; scene.backgroundBlurriness = .02; } catch (e) { scene.background = new THREE.Color(0x8aa4bf); }
-const sun = new THREE.DirectionalLight(0xfff1dc, 2.4); sun.position.set(18, 26, 12); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -40, right: 40, top: 40, bottom: -40, far: 120 }); scene.add(sun, new THREE.HemisphereLight(0xcfe0ff, 0x4a4030, .6));
+const sun = new THREE.DirectionalLight(0xfff1dc, 2.4); sun.position.set(18, 26, 12); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -40, right: 40, top: 40, bottom: -40, far: 120 }); const hemi = new THREE.HemisphereLight(0xcfe0ff, 0x4a4030, .6); scene.add(sun, hemi);
+// giờ trong ngày đổi màu, độ sáng, hướng nắng và độ sáng bầu trời (mỗi cảnh một giờ riêng)
+const TOD = { day: { c: 0xfff1dc, i: 2.4, p: [18, 26, 12], h: .6, env: 1, exp: 1 }, morning: { c: 0xffd6a8, i: 2.0, p: [34, 13, 14], h: .5, env: .8, exp: 1 }, evening: { c: 0xffa063, i: 1.7, p: [-34, 10, 10], h: .38, env: .55, exp: .95 }, dusk: { c: 0xff8a5a, i: 1.0, p: [-36, 5, 6], h: .3, env: .3, exp: .9 }, night: { c: 0x9fb4e0, i: .5, p: [-12, 30, -14], h: .16, env: .1, exp: 1.1 } };
+const TOD_VI = { day: 'Ban ngày', morning: 'Sáng sớm', evening: 'Chiều tà', dusk: 'Hoàng hôn', night: 'Ban đêm' };
+function applyTod(t) { const L = TOD[t] || TOD.day; sun.color.setHex(L.c); sun.intensity = L.i; sun.position.fromArray(L.p); hemi.intensity = L.h; scene.environmentIntensity = L.env; scene.backgroundIntensity = L.env; renderer.toneMappingExposure = L.exp; }
 const gT = mtex('leafy_grass'); if (gT) for (const t of Object.values(gT)) t.repeat.set(40, 40);
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshStandardMaterial(gT ? { map: gT.diff, normalMap: gT.nor, roughnessMap: gT.rough, roughness: 1 } : { color: 0x6a7048 })); ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
 const grid = new THREE.GridHelper(60, 60, 0x000000, 0x000000); grid.material.opacity = .12; grid.material.transparent = true; grid.position.y = .01; scene.add(grid);
@@ -88,13 +92,13 @@ const blank = () => ({ app: 'Live3D Studio', ver: 1, name: 'Dự án mới', cre
 let proj = blank(), sel = null, tool = 'select', T = 0, playing = false, nextId = 1, selKey = -1;
 const live = new Map();   // id -> { obj, root, actor }
 const undoS = [], redoS = [];
-const snap = () => JSON.stringify({ objects: proj.objects, camKeys: proj.camKeys, dur: proj.dur, tod: proj.tod, era: proj.era, steps: proj.steps || [] });
+const snap = () => JSON.stringify({ objects: proj.objects, camKeys: proj.camKeys, dur: proj.dur, tod: proj.tod, fx: proj.fx || '', sname: proj.sname || '', era: proj.era, steps: proj.steps || [] });
 function commit(what) { if (batching) return; undoS.push(lastSnap); if (undoS.length > 200) undoS.shift(); redoS.length = 0; lastSnap = snap(); proj.history.push({ at: new Date().toISOString(), what }); saveLocal(); refreshProj(); }
 let lastSnap = snap();
 function restore(s) { const o = JSON.parse(s); Object.assign(proj, o); rebuildAll(); lastSnap = s; select(null); }
 function undo() { if (!undoS.length) return; redoS.push(snap()); restore(undoS.pop()); proj.history.push({ at: new Date().toISOString(), what: 'Hoàn tác' }); saveLocal(); }
 function redo() { if (!redoS.length) return; undoS.push(snap()); restore(redoS.pop()); proj.history.push({ at: new Date().toISOString(), what: 'Làm lại' }); saveLocal(); }
-const saveLocal = () => { try { localStorage.setItem('l3s_autosave', JSON.stringify(proj)); } catch (e) { } };
+const saveLocal = () => { try { saveCur(); localStorage.setItem('l3s_autosave', JSON.stringify(proj)); } catch (e) { } };
 
 // ---- dựng từng vật trong dự án thành hình 3D
 const PRIM = { box: () => new THREE.BoxGeometry(1, 1, 1), sphere: () => new THREE.SphereGeometry(.5, 32, 20), cylinder: () => new THREE.CylinderGeometry(.5, .5, 1, 32), cone: () => new THREE.ConeGeometry(.5, 1, 32), plane: () => new THREE.BoxGeometry(1, .02, 1), torus: () => new THREE.TorusGeometry(.4, .12, 16, 40), capsule: () => new THREE.CapsuleGeometry(.3, .5, 8, 16),
@@ -134,7 +138,17 @@ function makeThing(o) {
 function place(L) { const o = L.obj, r = L.root; r.position.fromArray(o.pos); r.rotation.set(0, o.rot[1] || 0, 0); r.rotation.x = o.rot[0] || 0; r.rotation.z = o.rot[2] || 0; r.scale.fromArray(o.kind === 'char' ? [1, 1, 1] : o.scl); if (o.kind === 'prim') r.children[0].position.y = 0; }
 function build(o) { const L0 = live.get(o.id); if (L0) { scene.remove(L0.root); if (L0.actor) story.mixers = story.mixers.filter(m => m !== L0.actor.mixer); }
   const t = makeThing(o); t.root.userData.sid = o.id; t.root.traverse(q => { q.userData.sid = o.id; }); const L = { obj: o, root: t.root, actor: t.actor }; live.set(o.id, L); scene.add(t.root); place(L); return L; }
-function rebuildAll() { for (const L of live.values()) scene.remove(L.root); live.clear(); story.mixers = []; nextId = 1 + Math.max(0, ...proj.objects.map(o => o.id)); for (const o of proj.objects) build(o); $('#dur').value = proj.dur; $('#pname').textContent = proj.name; refreshChars(); refreshAnim(); drawRuler(); refreshSteps(); refreshRecipes(); }
+// ---- nhiều cảnh trong một dự án: cảnh đang sửa nằm ngay trong proj (objects, camKeys, dur…), các cảnh khác cất trong proj.scenes
+const SCN = ['sname', 'dur', 'tod', 'fx', 'objects', 'camKeys', 'steps', 'muse'];
+function sceneOf() { const o = {}; for (const k of SCN) if (proj[k] !== undefined) o[k] = proj[k]; return JSON.parse(JSON.stringify(o)); }
+function saveCur() { if (!proj.scenes || !proj.scenes.length) { proj.scenes = [sceneOf()]; proj.cur = 0; } else proj.scenes[proj.cur || 0] = sceneOf(); }
+function openScene(i, quiet) { saveCur(); const sc = proj.scenes[i]; if (!sc) return; proj.cur = i; for (const k of SCN) proj[k] = undefined; Object.assign(proj, JSON.parse(JSON.stringify(sc))); proj.objects = proj.objects || []; proj.camKeys = proj.camKeys || []; proj.dur = proj.dur || 10; undoS.length = redoS.length = 0; try { select(null); } catch (e) { } T = 0; rebuildAll(); lastSnap = snap(); if ($('#p-scene').classList.contains('show')) refreshScene(); if (!quiet) hint(`Đang sửa ${sceneLabel(i)}.`); }
+const sceneLabel = i => { const sc = (proj.scenes || [])[i] || proj; return `Cảnh ${i + 1}${sc.sname ? ': ' + sc.sname : ''} (${String(sc.dur || 10).replace('.', ',')} giây)`; };
+function refreshSceneSel() { const S = $('#sceneSel'); if (!S) return; const n = (proj.scenes || []).length || 1; S.innerHTML = Array.from({ length: n }, (_, i) => `<option value="${i}"${i === (proj.cur || 0) ? ' selected' : ''}>${sceneLabel(i)}</option>`).join('') + '<option value="new">➕ Thêm cảnh mới</option>'; }
+function addScene(copy) { saveCur(); const n = proj.scenes.length; proj.scenes.push(copy ? { ...sceneOf(), sname: (proj.sname || 'Cảnh ' + ((proj.cur || 0) + 1)) + ' (bản sao)' } : { sname: '', dur: 10, tod: proj.tod || 'day', fx: '', objects: [], camKeys: [], steps: [] }); proj.history.push({ at: new Date().toISOString(), what: copy ? 'Nhân đôi cảnh' : 'Thêm cảnh ' + (n + 1) }); openScene(n); }
+function dropScene() { if (!proj.scenes || proj.scenes.length < 2) return; const i = proj.cur || 0; proj.scenes.splice(i, 1); proj.cur = Math.max(0, i - 1); const sc = proj.scenes[proj.cur]; for (const k of SCN) proj[k] = undefined; Object.assign(proj, JSON.parse(JSON.stringify(sc))); undoS.length = redoS.length = 0; try { select(null); } catch (e) { } rebuildAll(); lastSnap = snap(); proj.history.push({ at: new Date().toISOString(), what: 'Xóa cảnh ' + (i + 1) }); saveLocal(); }
+$('#sceneSel').onchange = e => { const v = e.target.value; if (v === 'new') addScene(false); else openScene(+v); if ($('#p-scene').classList.contains('show')) refreshScene(); };
+function rebuildAll() { applyTod(proj.tod); refreshSceneSel(); for (const L of live.values()) scene.remove(L.root); live.clear(); story.mixers = []; nextId = 1 + Math.max(0, ...proj.objects.map(o => o.id)); for (const o of proj.objects) build(o); $('#dur').value = proj.dur; $('#pname').textContent = proj.name; refreshChars(); refreshAnim(); drawRuler(); refreshSteps(); refreshRecipes(); }
 
 // ---- thêm vật
 function spot() { const t = orbit.target; return [Math.round(t.x * 2) / 2, 0, Math.round(t.z * 2) / 2]; }
@@ -358,7 +372,21 @@ function camAt(t) { const K = proj.camKeys; if (!K.length) return null; let i = 
 
 // ---- cảnh và dự án
 function refreshScene() { $('#scenePane').innerHTML = `<label class="f">Thời kỳ của cả dự án</label><select id="sEra">${opt(['ww2', 'vietnam', 'ww1', 'medieval', 'ancient'], proj.era, { ww2: 'Thế chiến 2', vietnam: 'Chiến tranh Việt Nam', ww1: 'Thế chiến 1', medieval: 'Trung cổ', ancient: 'Cổ đại' })}</select><p class="note">Thời kỳ quyết định kiểu nhà, pháo đài và trang bị mặc định.</p>`;
-  $('#sEra').onchange = e => { proj.era = e.target.value; commit('Đổi thời kỳ'); }; }
+  const n = (proj.scenes || []).length || 1;
+  $('#scenePane').innerHTML += `<h4>Cảnh đang sửa</h4><label class="f">Tên cảnh</label><input id="sName" value="${String(proj.sname || '').replace(/"/g, '&quot;')}" placeholder="Ví dụ: Chiến hào lúc sáng">
+    <label class="f">Giờ trong ngày</label><select id="sTod">${opt(Object.keys(TOD), proj.tod || 'day', TOD_VI)}</select>
+    <label class="f">Hiệu ứng cả cảnh</label><select id="sFx">${opt(Object.keys(FX_VI), proj.fx || '', FX_VI)}</select>
+    ${proj.muse && proj.muse.captions && proj.muse.captions.length ? `<p class="note">Lời kể của cảnh này trong bài Muse: ${proj.muse.captions.map(c => c.text).join(' ').replace(/</g, '&lt;').slice(0, 400)}</p>` : ''}
+    <h4>Các cảnh (${n})</h4>${Array.from({ length: n }, (_, i) => `<button data-sc="${i}"${i === (proj.cur || 0) ? ' class="on"' : ''}>${sceneLabel(i)}</button>`).join('')}
+    <div class="row2"><button id="sAdd">➕ Cảnh mới</button><button id="sDup">⧉ Nhân đôi cảnh này</button></div>${n > 1 ? '<button id="sDel">🗑 Xóa cảnh này</button>' : ''}
+    <p class="note">Khi xuất video, chọn «Cả bài» để nối mọi cảnh theo thứ tự này.</p>`;
+  $('#sEra').onchange = e => { proj.era = e.target.value; commit('Đổi thời kỳ'); };
+  $('#sName').onchange = e => { proj.sname = e.target.value.trim(); commit('Đổi tên cảnh'); refreshSceneSel(); refreshScene(); };
+  $('#sTod').onchange = e => { proj.tod = e.target.value; applyTod(proj.tod); commit('Giờ trong ngày: ' + TOD_VI[proj.tod]); };
+  $('#sFx').onchange = e => { proj.fx = e.target.value; commit('Hiệu ứng cảnh: ' + FX_VI[proj.fx]); };
+  $$('#scenePane [data-sc]').forEach(b => b.onclick = () => { openScene(+b.dataset.sc); refreshScene(); });
+  $('#sAdd').onclick = () => { addScene(false); refreshScene(); }; $('#sDup').onclick = () => { addScene(true); refreshScene(); };
+  if ($('#sDel')) $('#sDel').onclick = () => { if (confirm('Xóa ' + sceneLabel(proj.cur || 0) + '?')) { dropScene(); refreshScene(); } }; }
 function refreshProj() { const P = $('#projPane'); if (!P) return; const h = proj.history.slice(-60).reverse();
   P.innerHTML = `<label class="f">Tên dự án</label><input id="prName" value="${proj.name.replace(/"/g, '&quot;')}"><p class="note">Tạo lúc ${new Date(proj.created).toLocaleString('vi-VN')}. ${proj.history.length} lần sửa đã ghi, ${proj.renders.length} lần xuất video.</p>
   <h4>Lịch sử sửa (bằng chứng tự làm)</h4><div style="font-size:12px;color:#c8c4bc;max-height:340px;overflow:auto">${h.map(x => `<div>${new Date(x.at).toLocaleString('vi-VN')}: ${x.what}</div>`).join('') || 'Chưa có.'}</div>`;
@@ -367,15 +395,35 @@ function refreshProj() { const P = $('#projPane'); if (!P) return; const h = pro
 // ---- mở, lưu
 const API = window.live3d || {};
 $('#bNew').onclick = () => { if (proj.objects.length && !confirm('Bắt đầu dự án mới? Dự án hiện tại nên được lưu trước.')) return; proj = blank(); undoS.length = redoS.length = 0; rebuildAll(); lastSnap = snap(); select(null); proj.history.push({ at: new Date().toISOString(), what: 'Tạo dự án' }); refreshProj(); };
-$('#bSave').onclick = async () => { proj.history.push({ at: new Date().toISOString(), what: 'Lưu dự án' }); const txt = JSON.stringify(proj); if (API.saveProject) { const r = await API.saveProject(txt, proj.name); if (r) hint('Đã lưu: ' + r); } else { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'application/json' })); a.download = proj.name + '.l3d'; a.click(); } saveLocal(); refreshProj(); };
+$('#bSave').onclick = async () => { saveCur(); proj.history.push({ at: new Date().toISOString(), what: 'Lưu dự án' }); const txt = JSON.stringify(proj); if (API.saveProject) { const r = await API.saveProject(txt, proj.name); if (r) hint('Đã lưu: ' + r); } else { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'application/json' })); a.download = proj.name + '.l3d'; a.click(); } saveLocal(); refreshProj(); };
 $('#bOpen').onclick = async () => { let txt = null; if (API.openProject) txt = await API.openProject(); else txt = await new Promise(res => { const i = document.createElement('input'); i.type = 'file'; i.accept = '.l3d,.json'; i.onchange = async () => res(i.files[0] ? await i.files[0].text() : null); i.click(); }); if (!txt) return; try { const p = JSON.parse(txt); if (p.app !== 'Live3D Studio') throw new Error('không phải tệp dự án Live3D'); proj = Object.assign(blank(), p); undoS.length = redoS.length = 0; rebuildAll(); lastSnap = snap(); proj.history.push({ at: new Date().toISOString(), what: 'Mở dự án' }); refreshProj(); } catch (e) { hint('Không mở được: ' + e.message); } };
 $('#bMuse').onclick = async () => { let txt = null; if (API.openMuse) txt = await API.openMuse(); else txt = await new Promise(res => { const i = document.createElement('input'); i.type = 'file'; i.accept = '.json'; i.onchange = async () => res(i.files[0] ? await i.files[0].text() : null); i.click(); }); if (txt) fromMuse(JSON.parse(txt)); };
 // bài Muse thành dự án: mỗi người trong cảnh đầu thành nhân vật sửa được, giữ khung khóa động tác theo thời gian
-function fromMuse(tl, sceneIx = 0) { const sc = tl.scenes[sceneIx]; if (!sc) return; proj = blank(); proj.name = (tl.title || 'Bài Muse') + ' · cảnh ' + (sceneIx + 1); proj.era = tl.era || 'ww2'; proj.dur = Math.max(1, +(sc.t1 - sc.t0).toFixed(1)); proj.muse = { title: tl.title || '', scene: sceneIx, place: sc.place, captions: sc.captions || [] };
-  const sides = (tl.sides || []).map(s => s.id); let id = 1;
-  (sc.actors || []).forEach((r, ai) => { const side = r.side === 'a' ? sides[0] : r.side === 'b' ? sides[1] : (r.side || sides[0] || 'de'); const x0 = (ai % 4) * 1.6 - 2.4, z0 = Math.floor(ai / 4) * 1.6;
-    proj.objects.push({ id: id++, kind: 'char', name: r.name || r.id || 'Người ' + (ai + 1), side: NAT[side] ? side : 'de', era: proj.era, role: ['soldier', 'officer', 'medic'].includes(r.role) ? r.role : 'soldier', skin: r.skin || 'fair', height: 1.78, build: 1, kit: {}, pos: [x0, 0, z0], rot: [0, 0, 0], scl: [1, 1, 1], keys: (r.keys || [{ f: 0, pose: 'stand' }]).map(k => ({ t: +(k.f * proj.dur).toFixed(2), pose: story.canon(k.pose), x: 0, z: 0, ry: 0 })) }); });
-  proj.history.push({ at: new Date().toISOString(), what: `Mở bài Muse «${proj.muse.title}», cảnh ${sceneIx + 1} (${sc.place})` }); undoS.length = redoS.length = 0; rebuildAll(); lastSnap = snap(); refreshProj(); hint(`Đã mở cảnh ${sceneIx + 1}: ${(sc.actors || []).length} người. Bấm vào từng người để sửa.`); }
+const PLACE_DESC = { trench: 'Ụ bao cát. Lô cốt phía sau', battlefield: 'Ụ bao cát. Khu rừng phía xa. Tảng đá bên trái', warcamp: 'Làng 4 nhà phía sau', warroom: 'Nhà phía sau', river: 'Sông. Cây cầu bắc qua sông', fortress: 'Pháo đài phía sau', sea: 'Sông. Tàu chiến phía xa', ruins: 'Làng 6 nhà bị phá phía sau', village: 'Làng 8 nhà phía sau', town: 'Làng 10 nhà phía sau', city: 'Làng 10 nhà bị phá phía sau', forest: 'Khu rừng phía sau', jungle: 'Khu rừng phía sau', mountain: 'Tảng đá. Khu rừng phía xa', beach: 'Sông. Xuồng đổ bộ trên sông', sky: '' };
+const natWord = id => String((NAT[id] || NAT.us)[0]).replace(/\s*\(.*\)/, '');
+function museDesc(sc, tl) { const w = sc.war || {}, cover = [].concat(w.cover || []), veh = [].concat(w.vehicles || []), nat = natWord(((tl.sides || [])[0] || {}).id || 'us'), out = [PLACE_DESC[sc.place] ?? 'Khu rừng phía xa'];
+  if (cover.includes('bunker') && !/Lô cốt/.test(out[0])) out.push('Lô cốt phía sau'); if ((cover.includes('sandbags') || cover.includes('trench')) && !/bao cát/.test(out[0])) out.push('Ụ bao cát');
+  if (veh.includes('tank')) out.push(`Xe tăng ${nat} bên phải`); if (veh.includes('plane')) out.push(`Máy bay tiêm kích ${nat} trên trời`); if (veh.includes('ship')) out.push(`Tàu chiến ${nat} phía xa`); if (veh.includes('boat')) out.push(/Sông/.test(out.join()) ? 'Thuyền gỗ trên sông' : 'Sông. Thuyền gỗ trên sông');
+  return out.filter(Boolean).join('. '); }
+function fromMuse(tl) { const scs = (tl.scenes || []).filter(Boolean); if (!scs.length) return; const sides = (tl.sides || []).map(s => s.id);
+  proj = blank(); proj.name = tl.title || 'Bài Muse'; proj.era = tl.era || 'ww2'; proj.scenes = []; proj.muse = undefined;
+  scs.forEach((sc, si) => { for (const k of SCN) proj[k] = undefined; proj.cur = si; proj.objects = []; proj.camKeys = []; proj.steps = []; proj.dur = Math.max(1, +(sc.t1 - sc.t0).toFixed(1)); proj.tod = TOD[sc.tod] ? sc.tod : 'day'; proj.fx = FX_VI[sc.fx] ? sc.fx : (sc.war && sc.war.battle === 'shelling' ? 'shelling' : ''); proj.sname = String(sc.place || '');
+    proj.muse = { title: tl.title || '', scene: si, place: sc.place, captions: sc.captions || [] }; rebuildAll();
+    const d = museDesc(sc, tl); if (d) runDesc(d);
+    const bags = proj.objects.find(o => o.build === 'sandbags'); let gx = 0, gz = -1.4;
+    if (bags) { gx = bags.pos[0]; gz = bags.pos[2] - 1.4; } else { let zf = -99; for (const L of live.values()) { if (L.actor) continue; const b = new THREE.Box3().setFromObject(L.root); if (b.isEmpty() || b.min.y > 6 || b.max.z < -22 || Math.min(Math.abs(b.min.x), Math.abs(b.max.x)) > 14 && b.min.x * b.max.x > 0) continue; zf = Math.max(zf, b.max.z); } gz = zf > -99 ? Math.min(40, zf + 1.6) : 0; }
+    batching = true; let ia = 0, ib = 0;
+    (sc.actors || []).forEach((r, ai) => { const side = r.side === 'a' ? sides[0] : r.side === 'b' ? sides[1] : (r.side || sides[0] || 'de'), B = r.side === 'b' && sides.length > 1, k = B ? ib++ : ia++;
+      const x0 = gx + (k % 5) * 1.6 - 3.2, z0 = B ? gz + 24 + Math.floor(k / 5) * 1.6 : gz - Math.floor(k / 5) * 1.6, mk = q => parseInt(String(q && q.at || '').replace(/\D/g, '') || '0'), m0 = mk((r.keys || [])[0]);
+      const o = { id: nextId++, kind: 'char', name: r.name || r.id || 'Người ' + (ai + 1), side: NAT[side] ? side : 'de', era: proj.era, role: ['soldier', 'officer', 'medic'].includes(r.role) ? r.role : 'soldier', skin: r.skin || 'fair', height: 1.78, build: 1, kit: {}, pos: [x0, 0, z0], rot: [0, B ? Math.PI : 0, 0], scl: [1, 1, 1],
+        keys: (r.keys || [{ f: 0, pose: 'stand' }]).map(q => ({ t: +((q.f || 0) * proj.dur).toFixed(2), pose: story.canon(q.pose || 'stand'), x: m0 && mk(q) ? (mk(q) - m0) * 1.8 : 0, z: 0, ry: 0 })) };
+      proj.objects.push(o); build(o); });
+    batching = false;
+    proj.camKeys = [{ t: 0, p: [gx + 7.5, 2.5, gz + 10], la: [gx, 1.1, gz], fov: cam.fov }, { t: proj.dur, p: [gx + 5.2, 1.9, gz + 7.6], la: [gx, 1.1, gz], fov: cam.fov }];
+    proj.scenes[si] = sceneOf(); });
+  proj.cur = 0; const sc0 = proj.scenes[0]; for (const k of SCN) proj[k] = undefined; Object.assign(proj, JSON.parse(JSON.stringify(sc0)));
+  proj.history.push({ at: new Date().toISOString(), what: `Mở bài Muse «${tl.title || ''}»: ${scs.length} cảnh, dựng sẵn bối cảnh, người, máy quay` }); undoS.length = redoS.length = 0; rebuildAll(); lastSnap = snap(); refreshProj(); saveLocal();
+  hint(`Đã mở ${scs.length} cảnh của bài Muse. Chọn cảnh ở ô trên cùng, sửa như làm tay, rồi «Xuất video» chọn «Cả bài».`); }
 
 // ---- tab, chế độ, gợi ý, hướng dẫn lần đầu
 $$('[data-tab]').forEach(b => b.onclick = () => { $$('[data-tab]').forEach(x => x.classList.toggle('on', x === b)); $$('.pane').forEach(p => p.classList.toggle('show', p.id === 'p-' + b.dataset.tab)); ({ chars: refreshChars, anim: refreshAnim, camera: refreshCam, scene: refreshScene, proj: refreshProj }[b.dataset.tab] || (() => { }))(); });
@@ -403,7 +451,12 @@ function liveFx(t0, t1) { if (!(t1 > t0)) return; story.T = t1;
   for (const L of live.values()) if (L.actor) { const o = L.obj, st = posAt(o, t1), pose = st.k.pose;
     if (FIRE_P.test(pose)) { const sh = (hashS(o.id) % 11) * .17; for (let c = Math.floor((t0 + sh) / 1.9) - 1; c * 1.9 - sh <= t1; c++) for (const s of [0, .2, .4]) { const ts = c * 1.9 - sh + s; if (ts > t0 && ts <= t1 && ts >= st.k.t) shoot(L, pose); } }
     if (st.moving && STEP_P.test(pose)) { L.stepT = (L.stepT ?? 0) - (t1 - t0); if (L.stepT <= 0) { L.stepT = /^run|crouch_run/.test(pose) ? .9 : 1.44; story.ev('steps', t1, .42, L.root.position); } } }
-  story.getFX().update(t1 - t0); }
+  sceneFx(t0, t1); story.getFX().update(t1 - t0); }
+const FX_VI = { '': 'Không', shelling: 'Pháo nổ quanh cảnh', gunfire: 'Tiếng súng xa, vệt đạn', smoke: 'Khói chiến trường' };
+function sceneFx(t0, t1) { const f = proj.fx, fx = story.getFX(); if (!f) return; const V = (x, y, z) => new THREE.Vector3(x, y, z);
+  if (f === 'shelling') { const P = 2.7; for (let c = Math.floor(t0 / P) - 1; c * P <= t1; c++) { const h = hashS('pn' + c), ts = c * P + .8 + (h % 100) / 100 * 1.3; if (ts > t0 && ts <= t1) fx.explosion(V((h % 51) - 25, 0, -9 - ((h >>> 8) % 26)), 1.1); } }
+  if (f === 'gunfire') { const P = 1.1; for (let c = Math.floor(t0 / P) - 1; c * P <= t1; c++) { const h = hashS('sx' + c), ts = c * P + (h % 100) / 100 * .9; if (ts > t0 && ts <= t1) { const a = V((h % 41) - 20, 1.2, -26 - (h >>> 9) % 14), b = a.clone().add(V(((h >>> 4) % 21) - 10, -.6, 30)); fx.tracer(a, b, 140); story.ev('farGun', ts, .6, a); } } }
+  if (f === 'smoke') { const P = .45; for (let c = Math.floor(t0 / P); c * P <= t1; c++) { const ts = c * P; if (ts > t0 && ts <= t1) { const h = hashS('kh' + (c % 3)); fx.smoke(V((h % 41) - 20, 0, -14 - (h >>> 8) % 16), 2.6, 1.2); } } } }
 
 // ---- đặt mọi người vào đúng tư thế, vị trí ở thời điểm T (dùng chung cho xem trực tiếp và xuất video)
 function stepActors(dt, run) {
@@ -424,34 +477,38 @@ function frame() { const dt = Math.min(.1, clock.getDelta()); if (exporting) { r
 const EXP_SIZES = { '720': [1280, 720], '1080': [1920, 1080], '480': [854, 480] };
 async function exportVideo(opt = {}) {
   if (exporting) return; if (!API.exportBegin) { hint('Bản này chưa xuất video được. Hãy mở Live3D Studio từ Muse (nút «Mở Live3D Studio»).'); return null; }
-  const [w, h] = EXP_SIZES[opt.size || '720'] || EXP_SIZES['720'], fps = +opt.fps || 30, n = Math.max(1, Math.round(proj.dur * fps));
-  const job = await API.exportBegin({ name: proj.name, w, h, fps, frames: n, dur: proj.dur }); if (!job) return null;
-  playing = false; $('#bPlay').innerHTML = '<span class="i">▶</span>Xem thử'; if (box) box.visible = false;
+  saveCur(); const cur0 = proj.cur || 0, list = opt.all && proj.scenes.length > 1 ? proj.scenes.map((_, i) => i) : [cur0];
+  const [w, h] = EXP_SIZES[opt.size || '720'] || EXP_SIZES['720'], fps = +opt.fps || 30, ns = list.map(i => Math.max(1, Math.round((proj.scenes[i].dur || 10) * fps))), n = ns.reduce((a, b) => a + b, 0), total = n / fps;
+  const job = await API.exportBegin({ name: proj.name + (list.length === 1 && proj.scenes.length > 1 ? ' - canh ' + (cur0 + 1) : ''), w, h, fps, frames: n, dur: total }); if (!job) return null;
+  playing = false; $('#bPlay').innerHTML = '<span class="i">▶</span>Xem thử'; if (box) box.visible = false; grid.visible = false;
   exporting = { stop: false }; const pr = renderer.getPixelRatio(), p0 = cam.position.clone(), l0 = orbit.target.clone(), T0 = T, asp = cam.aspect, ui = opt.onProgress || (() => { });
   renderer.setPixelRatio(1); renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix();
-  window.__ev = [{ t: 0, kind: 'warbed', seconds: proj.dur + .6, tod: proj.tod || 'day', place: proj.objects.some(o => o.water || (o.opts && o.opts.water)) ? 'river' : 'field', rain: false, storm: false, water: proj.objects.some(o => o.water), phase: 0, gain: 1 }];
-  for (const L of live.values()) { L.lastT = null; L.stepT = 0; }
-  let res = null; const t0 = performance.now();
+  window.__ev = []; let res = null, fi = 0, base = 0; const t0 = performance.now();
   try {
-    for (let i = 0; i < n; i++) { if (exporting.stop) break; const prevT = T; T = i / fps; stepActors(i ? 1 / fps : 0, true); if (i) liveFx(prevT, T);
-      const c = camAt(T); if (c) { cam.position.copy(c.p); orbit.target.copy(c.la); } cam.lookAt(orbit.target); renderer.render(scene, cam);
-      const blob = await new Promise(r => renderer.domElement.toBlob(r, 'image/jpeg', .92)); await API.exportFrame(i, new Uint8Array(await blob.arrayBuffer()));
-      if (i % 5 === 0 || i === n - 1) { const el = (performance.now() - t0) / 1000, sp = (i + 1) / Math.max(.001, el); ui({ i: i + 1, n, left: (n - i - 1) / sp, speed: sp / fps }); await new Promise(r => setTimeout(r, 0)); } }
+    for (let q = 0; q < list.length && !exporting.stop; q++) { if (list.length > 1 || list[q] !== cur0) openScene(list[q], true); const e0 = window.__ev.length, nq = ns[q];
+      window.__ev.push({ t: 0, kind: 'warbed', seconds: proj.dur + .6, tod: proj.tod || 'day', place: proj.objects.some(o => o.water) ? 'river' : 'field', rain: false, storm: false, water: proj.objects.some(o => o.water), phase: q, gain: 1 });
+      for (const L of live.values()) { L.lastT = null; L.stepT = 0; }
+      for (let i = 0; i < nq; i++, fi++) { if (exporting.stop) break; const prevT = T; T = i / fps; stepActors(i ? 1 / fps : 0, true); if (i) liveFx(prevT, T);
+        const c = camAt(T); if (c) { cam.position.copy(c.p); orbit.target.copy(c.la); } cam.lookAt(orbit.target); renderer.render(scene, cam);
+        const blob = await new Promise(r => renderer.domElement.toBlob(r, 'image/jpeg', .92)); await API.exportFrame(fi, new Uint8Array(await blob.arrayBuffer()));
+        if (fi % 5 === 0 || fi === n - 1) { const el = (performance.now() - t0) / 1000, sp = (fi + 1) / Math.max(.001, el); ui({ i: fi + 1, n, left: (n - fi - 1) / sp, speed: sp / fps, scene: list.length > 1 ? `Cảnh ${q + 1}/${list.length}. ` : '' }); await new Promise(r => setTimeout(r, 0)); } }
+      for (let j = e0; j < window.__ev.length; j++) { const e = window.__ev[j]; if (e && isFinite(e.t)) e.t = e.t < proj.dur ? e.t + base : NaN; }
+      base += nq / fps; }
     ui({ i: n, n, left: 0, stage: 'Đang ghép hình và tiếng thành MP4…' });
-    res = await API.exportEnd({ stop: exporting.stop, events: (window.__ev || []).filter(e => e && isFinite(e.t) && e.t >= 0 && e.t < proj.dur) });
+    res = await API.exportEnd({ stop: exporting.stop, events: (window.__ev || []).filter(e => e && isFinite(e.t) && e.t >= 0 && e.t < total) });
     if (res) res.secs = (performance.now() - t0) / 1000;
-    if (res && res.ok) { proj.renders.push({ at: new Date().toISOString(), file: res.file, w, h, fps, dur: proj.dur, secs: Math.round(res.secs) }); proj.history.push({ at: new Date().toISOString(), what: 'Xuất video ' + w + 'x' + h + ', ' + proj.dur + ' giây' }); saveLocal(); refreshProj(); }
+    if (res && res.ok) { proj.renders.push({ at: new Date().toISOString(), file: res.file, w, h, fps, dur: +total.toFixed(2), scenes: list.length, secs: Math.round(res.secs) }); proj.history.push({ at: new Date().toISOString(), what: 'Xuất video ' + w + 'x' + h + ', ' + (list.length > 1 ? list.length + ' cảnh, ' : '') + total.toFixed(1) + ' giây' }); saveLocal(); refreshProj(); }
   } catch (e) { res = { ok: false, error: e.message }; }
-  finally { renderer.setPixelRatio(pr); renderer.setSize(W, H); cam.aspect = asp; cam.updateProjectionMatrix(); cam.position.copy(p0); orbit.target.copy(l0); T = T0; if (box) box.visible = true; for (const L of live.values()) L.lastT = null; exporting = null; drawRuler(); }
+  finally { renderer.setPixelRatio(pr); renderer.setSize(W, H); cam.aspect = asp; cam.updateProjectionMatrix(); cam.position.copy(p0); orbit.target.copy(l0); T = T0; if (box) box.visible = true; grid.visible = true; if ((proj.cur || 0) !== cur0) openScene(cur0, true); for (const L of live.values()) L.lastT = null; exporting = null; drawRuler(); }
   return res; }
-function exportDialog() { const D = $('#expDlg'); D.style.display = 'flex'; $('#exInfo').textContent = `Cảnh dài ${String(proj.dur).replace('.', ',')} giây. ${proj.camKeys.length ? 'Máy quay đi qua ' + proj.camKeys.length + ' góc đã ghi.' : 'Chưa ghi góc máy nào, video giữ đúng góc nhìn đang thấy.'}`; $('#exBar').style.width = '0'; $('#exMsg').textContent = ''; $('#exGo').disabled = false; $('#exStop').style.display = 'none'; $('#exOpen').style.display = 'none'; }
+function exportDialog() { const D = $('#expDlg'); D.style.display = 'flex'; saveCur(); const ns = proj.scenes.length, tot = proj.scenes.reduce((a, c) => a + (+c.dur || 10), 0); $('#exWhat').innerHTML = ns > 1 ? `<option value="all" selected>Cả bài: ${ns} cảnh, ${tot.toFixed(1).replace('.', ',')} giây</option><option value="one">Chỉ ${sceneLabel(proj.cur || 0)}</option>` : `<option value="one">Cảnh này: ${String(proj.dur).replace('.', ',')} giây</option>`; $('#exInfo').textContent = proj.camKeys.length ? `Máy quay đi qua ${proj.camKeys.length} góc đã ghi.` : 'Cảnh này chưa ghi góc máy nào, video giữ đúng góc nhìn đang thấy.'; $('#exBar').style.width = '0'; $('#exMsg').textContent = ''; $('#exGo').disabled = false; $('#exStop').style.display = 'none'; $('#exOpen').style.display = 'none'; }
 $('#bExport').onclick = exportDialog; $('#exClose').onclick = () => { if (exporting) exporting.stop = true; $('#expDlg').style.display = 'none'; }; $('#exStop').onclick = () => { if (exporting) exporting.stop = true; };
 $('#exGo').onclick = async () => { $('#exGo').disabled = true; $('#exStop').style.display = ''; $('#exMsg').textContent = 'Đang chuẩn bị…';
-  const r = await exportVideo({ size: $('#exSize').value, fps: $('#exFps').value, onProgress: p => { $('#exBar').style.width = (p.i / p.n * 100).toFixed(1) + '%'; $('#exMsg').textContent = p.stage || `Khung ${p.i}/${p.n}. Nhanh gấp ${p.speed.toFixed(1).replace('.', ',')} lần thời gian thật, còn khoảng ${Math.ceil(p.left)} giây.`; } });
+  const r = await exportVideo({ all: $('#exWhat').value === 'all', size: $('#exSize').value, fps: $('#exFps').value, onProgress: p => { $('#exBar').style.width = (p.i / p.n * 100).toFixed(1) + '%'; $('#exMsg').textContent = p.stage || `${p.scene || ''}Khung ${p.i}/${p.n}. Nhanh gấp ${p.speed.toFixed(1).replace('.', ',')} lần thời gian thật, còn khoảng ${Math.ceil(p.left)} giây.`; } });
   $('#exGo').disabled = false; $('#exStop').style.display = 'none';
   if (!r) { $('#exMsg').textContent = 'Chưa xuất.'; return; }
   if (r.ok) { $('#exMsg').textContent = `Xong trong ${Math.round(r.secs)} giây: ${r.file}${r.sound ? '' : ' (chưa có tiếng động: hãy mở Studio từ Muse để có bộ tiếng thật)'}`; $('#exOpen').style.display = ''; $('#exOpen').onclick = () => API.showFile && API.showFile(r.file); }
   else $('#exMsg').textContent = (r.stopped ? 'Đã dừng. ' : 'Chưa xuất được: ') + (r.error || ''); };
 addEventListener('resize', () => { W = VIEW.clientWidth; H = VIEW.clientHeight; renderer.setSize(W, H); cam.aspect = W / H; cam.updateProjectionMatrix(); });
-window.STUDIO = { proj: () => proj, add, update, joint: (id, b, v, t) => { const o = live.get(id).obj; if (t != null) T = t; let k = o.keys.find(x => Math.abs(x.t - T) < .05); if (!k) { const st = posAt(o, T); k = { t: +T.toFixed(2), pose: curKey(o).pose, x: st.x, z: st.z, ry: 0 }; o.keys.push(k); o.keys.sort((a, c) => a.t - c.t); } (k.bones = k.bones || {})[b] = v.map(d => d / 57.3); commit('Chỉnh ' + b); refreshAnim(); drawRuler(); }, addChar, select, setKey, runDesc, refreshSteps, saveRecipe: (n) => saveRecipe(n, proj.objects), useRecipe: i => useRecipe(myRecipes()[i]), applySeq: (id, i) => applySeq(live.get(id).obj, SEQS()[i]), seqs: () => SEQS().map(q => q.name), poseGroups, fromMuse, live, cam, orbit, get T() { return T; }, set T(v) { T = v; drawRuler(); }, play: () => $('#bPlay').click(), exportVideo, tab: n => $(`[data-tab="${n}"]`).click(), ready: true };
+window.STUDIO = { proj: () => proj, add, update, joint: (id, b, v, t) => { const o = live.get(id).obj; if (t != null) T = t; let k = o.keys.find(x => Math.abs(x.t - T) < .05); if (!k) { const st = posAt(o, T); k = { t: +T.toFixed(2), pose: curKey(o).pose, x: st.x, z: st.z, ry: 0 }; o.keys.push(k); o.keys.sort((a, c) => a.t - c.t); } (k.bones = k.bones || {})[b] = v.map(d => d / 57.3); commit('Chỉnh ' + b); refreshAnim(); drawRuler(); }, addChar, select, setKey, runDesc, openScene, addScene, scenes: () => (saveCur(), proj.scenes.length), applyTod, refreshSteps, saveRecipe: (n) => saveRecipe(n, proj.objects), useRecipe: i => useRecipe(myRecipes()[i]), applySeq: (id, i) => applySeq(live.get(id).obj, SEQS()[i]), seqs: () => SEQS().map(q => q.name), poseGroups, fromMuse, live, cam, orbit, get T() { return T; }, set T(v) { T = v; drawRuler(); }, play: () => $('#bPlay').click(), exportVideo, tab: n => $(`[data-tab="${n}"]`).click(), ready: true };
 frame();
