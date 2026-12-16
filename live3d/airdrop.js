@@ -29,6 +29,7 @@ function makeChute(D, color, gores, lineLen) {
   const g = new THREE.Group(), R = D / 2 * .7, depth = R * .78, thMax = Math.PI / 2 * 1.05;
   const canopy = new THREE.Mesh(canopyGeo(R, depth, gores), new THREE.MeshStandardMaterial({ color, vertexColors: true, roughness: .93, side: THREE.DoubleSide, emissive: new THREE.Color(color).multiplyScalar(.32) })   /* vải dù mỏng: nhìn từ dưới lên vẫn thấy ánh sáng xuyên qua, không đen kịt */);
   canopy.position.y = lineLen - depth * Math.cos(thMax); canopy.castShadow = true; g.add(canopy);
+  canopy.geometry.computeBoundingBox(); canopy.userData.y0 = canopy.position.y; canopy.userData.minY = canopy.geometry.boundingBox.min.y;
   const pts = [], n = Math.min(gores, 16);
   for (let j = 0; j < n; j++) { const ph = j / n * Math.PI * 2; pts.push(0, 0, 0, Math.cos(ph) * R * Math.sin(thMax), lineLen, Math.sin(ph) * R * Math.sin(thMax)); }
   const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
@@ -156,8 +157,12 @@ export class AirDrop {
       // dù đổ nghiêng theo chiều gió và xẹp, dây chùng
       const c = THREE.MathUtils.smoothstep(L.age - L.landT, 0, 2.6);
       L.P.position.set(L.pos.x, g + L.drop, L.pos.z);
-      L.chute.rotation.set(0, 0, 0); L.chute.rotation.y = L.drift; L.chute.rotateX(c * 1.42);
-      L.chute.scale.set(1 + .15 * c, 1 - .82 * c, 1 + .1 * c); L.chute.position.y = -c * (L.drop - .3);
+      // vải dù sụp xuống thành một tấm nằm bẹp trên đất, kéo dài về phía gió (không dựng đứng như cái quạt)
+      const cn = L.chute.userData.canopy, sy = 1 - .95 * c, gl = -L.drop + .04, k2 = c * c;
+      L.chute.rotation.set(0, L.drift, 0); L.chute.scale.set(1, 1, 1); L.chute.position.y = 0;
+      cn.scale.set(1 + .18 * c, sy, 1 + .4 * c);
+      cn.position.set(0, cn.userData.y0 + (gl - sy * cn.userData.minY - cn.userData.y0) * (.35 * c + .65 * k2), (L.chute.userData.R * .95 + 1.2) * c);
+      cn.rotation.x = Math.sin(c * Math.PI) * .45;
       L.chute.userData.lines.material.opacity = .75 * (1 - c);
     }
     if (L.a) this.stepMan(L, dt, g);

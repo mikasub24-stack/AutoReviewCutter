@@ -21,7 +21,9 @@ export class NativeFilm {
     let perp = V3(line.z, 0, -line.x); const e0 = V3(...cam0.eye).sub(this.mid).setY(0); if (perp.dot(e0) < 0) perp.negate(); this.perp = perp;
     this.span = Math.max(20, A.distanceTo(Bc));
     // rừng và tán cây để tránh đặt máy
-    this.groves = (stage.objects || []).filter(o => o.kind === 'grove' && o.area && o.height && o.height[1] > 3).map(o => { const at = o.at || [0, 0, 0], w = o.area[0] / 2 + 1, d = o.area[1] / 2 + 1; return [at[0] - w, at[2] - d, at[0] + w, at[2] + d, o.height[1]]; });
+    this.groves = (stage.objects || []).filter(o => o.kind === 'grove' && o.area && o.height && o.height[1] > 1.2).map(o => { const at = o.at || [0, 0, 0], w = o.area[0] / 2 + 1, d = o.area[1] / 2 + 1; return [at[0] - w, at[2] - d, at[0] + w, at[2] + d, o.height[1]]; });
+    // lều, nhà cũng che tầm nhìn: tính như vật chắn để máy không đứng sau lều mà quay
+    for (const o of stage.objects || []) if (o.kind === 'shelter' && o.at && o.size) { const r = Math.max(o.size[0], o.size[2]) / 2 + .6; this.groves.push([o.at[0] - r, o.at[2] - r, o.at[0] + r, o.at[2] + r, o.size[1]]); }
     const size = stage.terrain?.size; this.half = size ? [size[0] / 2 - 5, size[1] / 2 - 5] : null;
     this.cam0 = cam0;
     this.shots = this.plan(plan, cam0);
@@ -35,8 +37,11 @@ export class NativeFilm {
       const kind = u.kind === 'helicopter' ? 'veh' : moving ? (k.do === 'retreat' ? 'retreat' : 'move') : k.do === 'fire' || (k.do === 'prone' && k.target) ? 'fire' : k.losses ? 'loss' : k.do === 'hold' ? 'hold' : 'fire';
       if (kind === 'hold' && i === 0) continue;
       // quân nấp trong rừng thì máy không quay được (chỉ thấy tán lá): bỏ nhịp đó, trừ khi nó đang đi ra khỏi rừng
-      { const a = unitAt(u, k.p), b2 = nx ? unitAt(u, nx.p) : a; if (this.inGrove(a.x, a.z) && this.inGrove(b2.x, b2.z)) continue; }
-      beats.push({ p: k.p, kind: k.losses ? 'loss' : kind, unit: u, target: k.target, w: u.kind === 'helicopter' ? 3 : moving ? 2 : k.losses ? 3 : 1 });
+      let p0 = k.p;
+      { const a = unitAt(u, k.p), b2 = nx ? unitAt(u, nx.p) : a; if (this.inGrove(a.x, a.z) && this.inGrove(b2.x, b2.z)) continue;
+        // đi từ trong rừng ra: cắt vào lúc quân vừa ló ra bìa rừng, không quay tán lá trống
+        if (this.inGrove(a.x, a.z) && nx) for (let q = k.p; q <= nx.p; q += (nx.p - k.p) / 40) { const c = unitAt(u, q); if (!this.inGrove(c.x, c.z)) { p0 = q; break; } } }
+      beats.push({ p: p0, kind: k.losses ? 'loss' : kind, unit: u, target: k.target, w: u.kind === 'helicopter' ? 3 : moving ? 2 : k.losses ? 3 : 1 });
     }
     for (const e of plan.events || []) beats.push({ p: e.p, kind: e.kind === 'airdrop' || e.kind === 'paradrop' ? 'drop' : 'blast', ev: e, w: e.kind === 'airdrop' || e.kind === 'paradrop' ? 5 : 2 });
     beats.sort((a, b) => a.p - b.p || b.w - a.w);
@@ -60,7 +65,7 @@ export class NativeFilm {
     return shots;
   }
   unitCentre(def) { const u = this.B.unitById(def.id); return u ? this.B.centre(u) : (s => [s.x, s.z])(unitAt(def, this.B.pNow())); }
-  inGrove(x, z) { return this.groves.some(r => x > r[0] + 1 && x < r[2] - 1 && z > r[1] + 1 && z < r[3] - 1); }
+  inGrove(x, z) { return this.groves.some(r => r[4] > 3 && x > r[0] + 1 && x < r[2] - 1 && z > r[1] + 1 && z < r[3] - 1); }
   dirOf(d) { return d?.dir ? d.dir.clone() : V3(1, 0, 0); }
   dropOf(b) { return (this.B.drops || []).find(d => d.e === b.ev); }
   // chỗ đặt máy và điểm nhìn mong muốn ở thời điểm p
@@ -87,7 +92,9 @@ export class NativeFilm {
       const hero = loads.find(L => L.i === shot.hero);
       if (hero) {
         const g = V3(hero.pos.x, H(hero.pos.x, hero.pos.z), hero.pos.z), aim = hero.landed ? g.clone().add(V3(0, 1, 0)) : g.clone().add(V3(0, 1 + Math.min(7, Math.max(0, hero.pos.y - g.y)) * .55, 0));   /* nhìn chỗ sắp chạm đất, người dù đi từ trên khung xuống */
-        const far = d?.men ? 14 : 22, eye = g.clone().addScaledVector(perp, far).addScaledVector(fd, -far * .35).add(V3(0, d?.men ? 1.7 : 2.4, 0)); return { eye, aim, fov: hero.landed ? 34 : 40 };
+        const far = d?.men ? 14 : 22, up = V3(0, d?.men ? 1.7 : 2.4, 0);
+        const cand = [[perp, -.35], [perp.clone().negate(), -.35], [fd, -1], [perp, .6], [perp.clone().negate(), .6]].map(([s, k]) => g.clone().addScaledVector(s, s === fd ? 0 : far).addScaledVector(fd, far * k).add(up));
+        const eye = cand.find(e => this.see(e, aim)) || cand[0]; return { eye, aim, fov: hero.landed ? 34 : 40 };   /* đứng chỗ không bị lều/bụi che */
       }
       const eye = subj.clone().addScaledVector(perp, 13).add(V3(0, 1.8, 0)); return { eye, aim: subj, fov: 36 };
     }
@@ -109,10 +116,14 @@ export class NativeFilm {
       case 'ots': return { eye: c.clone().addScaledVector(toT, -5).addScaledVector(perp, 2.6).add(V3(0, 1.9, 0)), aim: tc.clone().add(V3(0, 1, 0)), fov: 32 };
       case 'reaction': { const r = tc.clone(); return { eye: r.clone().addScaledVector(perp, 9).addScaledVector(toT, 4).add(V3(0, 1.7, 0)), aim: r.add(V3(0, 1, 0)), fov: 32 }; }
       case 'medium': return { eye: c.clone().addScaledVector(perp, 9).addScaledVector(toT, -3).add(V3(0, 1.8, 0)), aim: c.clone().add(V3(0, .9, 0)), fov: 34 };
-      default: return { eye: c.clone().lerp(tc, .5).addScaledVector(perp, this.span * 1.1 + 14).add(V3(0, 9, 0)), aim: c.clone().lerp(tc, .5).add(V3(0, 1.5, 0)), fov: 46 };
+      default: return { eye: c.clone().lerp(tc, .5).addScaledVector(perp, this.span * .6 + 10).add(V3(0, 6, 0)), aim: c.clone().lerp(tc, .5).add(V3(0, 1.5, 0)), fov: 44 };
     }
   }
   // không đặt máy trong rừng, không để tán cây che giữa máy và chủ thể, không chui xuống đất
+  see(eye, aim) {   // đường nhìn không vướng lều, bụi, rừng
+    for (let i = 1; i < 12; i++) { const q = eye.clone().lerp(aim, i / 12); if (this.groves.some(r => q.x > r[0] && q.x < r[2] && q.z > r[1] && q.z < r[3] && q.y < this.H(q.x, q.z) + r[4] * .85)) return false; }
+    return true;
+  }
   clear(eye, aim) {
     const H = this.H, half = this.half;
     if (half) { eye.x = Math.max(-half[0], Math.min(half[0], eye.x)); eye.z = Math.max(-half[1], Math.min(half[1], eye.z)); }
