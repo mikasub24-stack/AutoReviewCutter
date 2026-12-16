@@ -30,12 +30,17 @@ Live3D và Muse là hai lịch sử riêng trong cùng repo (Live3D: gốc là `
 1. **Thả dù** — phần lớn đã xong:
    - Live3D `live3d/airdrop.js` + `aircraft.js makeTransport`: sự kiện trận `kind:"airdrop"` (bao A-22 hoặc thùng gỗ trên đế, dù hàng G-12) và `kind:"paradrop"` (lính dù, dù tròn T-10, tay nắm dây dù, chạm đất lăn rồi đứng dậy). Máy bay `cv2` Caribou, `cv7` Buffalo, `c123` Provider, `c130` Hercules, `c47` Dakota; dốc sau hạ khi thả. Đã nối `native-battle.js`, validator (`BATTLE_EV`, khoá `aircraft,cargo,canopy,from,altitude,side`, máy bay phải có trong `period.items`, năm không sớm hơn năm máy bay ra đời, kiện đầu phải chạm đất trong cảnh).
    - Muse: prompt trận đánh (`src/life-plan.js`) dặn chỉ thả dù khi nguồn ghi; `src/life-airdrop.cjs` chặn airdrop/paradrop nếu lời kể không nói có thả dù/nhảy dù (gọi trong `life-write.cjs explainNativeStage`). Kiểm thử `test/life-airdrop.test.cjs`.
-   - Còn: xem lại cảnh lính dù và góc máy rơi/tiếp đất trong bản render; bỏ dòng `DROPDBG` trong `airdrop.js` nếu còn.
+   - Đã rà bản render Plei Me cảnh 3: máy bay, dù rơi, dù hàng chạm đất nằm xẹp trên đất (không dựng đứng), máy quay đứng vuông góc đường bay và tự né lều/bụi để thấy lính ra nhặt hàng. Lính dù (paradrop) mới thử riêng, chưa có cảnh lịch sử nào dùng.
    - Nguồn Plei Me (19–25/10/1965): tiếp tế bằng dù từ CV-2 Caribou (Đại đội Không vận 92), CV-7 Buffalo, C-123 thả đêm; có kiện rơi ngoài đồn và một kiện đè chết hai người. Quân tiếp viện (Biệt động quân) đến bằng **trực thăng**, đổ quân cách đồn ~5 km về phía đông bắc, không nhảy dù.
 2. **Tường bao cát** (`live3d/native-stage.js sandbagWall`): `kind:"beam",style:"sandbags"` xếp từng bao so le, không còn khối trơn; Muse chặn cảnh có «bao cát» mà dựng khối trơn (`src/life-war-detail.cjs`).
 3. **Máy quay kiểu phim** (`live3d/native-film.js`, bật trong `story.js`): cảnh trận có `cameraMode:"film"` (hoặc chỉ có 1 camera) thì máy tự cắt toàn/trung/cận theo diễn biến (đơn vị di chuyển, bắn, ngã, nổ, thả dù), giữ trục 180°, tránh lùm cây, làm mượt. Cỏ lá lay theo gió mặc định (`native-stage.js sway`, `light.breeze` mặc định .45).
-4. Render clip vài cảnh Plei Me liên tiếp (`/root/l3e2e/plei/sim3.cjs` trên máy dựng), rà cỏ lá lay, áo, dáng đi, diễn biến trận, không khối trơn, nhà theo vùng; sửa chỗ chưa đạt.
-5. Build (chủ repo đã đồng ý cho cuối đợt): đẩy `live3d-fixes` → fast-forward `live3d-engine` (build Live3D.exe, icon mẫu 3 "người mẫu" đã có trong nguồn), rồi gộp `muse-live3d-work` → `muse-unreal-thu` và đẩy (build bộ cài Muse kèm Live3D). Tải tệp cài từ release `muse-studio-unreal-thu`.
+4. (Đang làm) Render clip vài cảnh Plei Me liên tiếp (`/root/l3e2e/plei/sim3.cjs` trên máy dựng), rà cỏ lá lay, áo, dáng đi, diễn biến trận, không khối trơn, nhà theo vùng; sửa chỗ chưa đạt.
+5. (Đang làm) Build (chủ repo đã đồng ý cho cuối đợt; `live3d-engine` đã lên bbae1ee): đẩy `live3d-fixes` → fast-forward `live3d-engine` (build Live3D.exe, icon mẫu 3 "người mẫu" đã có trong nguồn), rồi gộp `muse-live3d-work` → `muse-unreal-thu` và đẩy (build bộ cài Muse kèm Live3D). Tải tệp cài từ release `muse-studio-unreal-thu`.
+
+## Còn dở / nên làm tiếp
+- Thỉnh thoảng một cành cây lọt vào khung khi quay ngước lên (cảnh thả dù).
+- Quần áo và dáng đi mới rà sơ qua ở khung hình rộng, chưa soi cận.
+- Bao cát hơi nhạt màu.
 
 ## Chạy kiểm thử
 - Muse: `cd MuseVideoStudio && for t in life life-war life-live3d-errors life-quality life-film life-war-sound life-model-steps life-forest life-places life-nations life-motion life-assets life-airdrop; do node --test test/$t.test.cjs; done`
