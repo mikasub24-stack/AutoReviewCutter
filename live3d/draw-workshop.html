@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Xưởng vẽ Live3D</title>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/addons/"}}</script>
+<style>
+:root{color-scheme:dark;font:14px/1.45 system-ui,sans-serif;--back:#10171e;--panel:#18232d;--line:#30404e;--text:#e9f3f4;--muted:#a8bcc8;--accent:#5ee0b0}*{box-sizing:border-box}body{margin:0;background:var(--back);color:var(--text)}button,input,select,textarea{font:inherit;color:inherit;border:1px solid var(--line);background:#233341;border-radius:7px;padding:.42em .56em}button{cursor:pointer}button:hover{border-color:var(--accent)}button:disabled{opacity:.4;cursor:default}.accent{background:#246451}.subtle{color:var(--muted);font-size:.9em}.bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:12px 18px;border-bottom:1px solid var(--line);background:#14202a}.bar h1{font-size:21px;margin:0 16px 0 0;white-space:nowrap}.bar button{padding:7px 10px}.dashboard{display:grid;grid-template-columns:190px minmax(300px,1.35fr) minmax(295px,1fr);gap:10px;padding:12px;max-width:1600px;margin:auto}.panel{background:var(--panel);min-width:0;border:1px solid var(--line);border-radius:10px;padding:11px}.panel h2{font-size:16px;margin:0 0 10px}.toolgrid{display:grid;gap:7px}.toolgrid button{text-align:left;padding:7px 8px}.group{margin-top:15px;border-top:1px solid var(--line);padding-top:12px}.row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.position{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}.position input{width:100%;min-width:0}.label{display:block;flex:1;color:var(--muted);font-size:12px}.label input,.label select{display:block;min-width:0;width:100%}#objects{display:grid;gap:5px;list-style:none;padding:0;margin:8px 0;max-height:270px;overflow:auto}#objects button{width:100%;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#objects button[aria-selected="true"]{border-color:var(--accent);background:#244b45}#preview{height:482px;position:relative;background:#1a2833;border-radius:9px;overflow:hidden;touch-action:none}#preview canvas{display:block;width:100%;height:100%}#sketch{width:100%;height:306px;background:#101b24;border:1px solid var(--line);border-radius:8px;touch-action:none}#sketch circle{cursor:grab}#sketch[data-tool="add"]{cursor:crosshair}#status{margin:1px auto 14px;padding:9px 13px;max-width:1574px;width:calc(100% - 24px);background:#1b2a33;border:1px solid var(--line);border-radius:7px;min-height:35px}#status[data-error="true"]{border-color:#e59d77;color:#ffd7bf}dialog{max-width:85vw;background:#192833;color:var(--text);border:1px solid var(--line);border-radius:12px}textarea{width:660px;max-width:75vw;height:420px;display:block}@media(max-width:1000px){.dashboard{grid-template-columns:155px 1fr}.inspector{grid-column:2}#preview{height:380px}}@media(max-width:650px){.dashboard{display:block}.panel{margin-bottom:10px}#preview{height:320px}.toolgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style></head>
+<body>
+<header class="bar"><h1>Xưởng vẽ Live3D <small class="subtle">· thử nghiệm</small></h1>
+<button id="newDoc">Trang mới</button><button id="openDoc">Mở bản vẽ</button><input type="file" id="file" accept=".json" hidden>
+<button id="saveDoc" class="accent">Lưu bản vẽ</button><button id="exportStage">Xuất cảnh Live3D</button>
+<button id="undo">Hoàn tác</button><button id="redo">Làm lại</button><button id="json">Dữ liệu hình</button>
+</header>
+<main class="dashboard">
+<aside class="panel"><h2>Tạo hình</h2><div class="toolgrid" id="tools">
+<button data-kind="freehand">✎ Vẽ nét tay</button>
+<button data-kind="profile">▱ Đùn biên dạng</button><button data-kind="sweep">⌁ Uốn thanh / ống</button>
+<button data-kind="revolve">◉ Xoay biên dạng</button><button data-kind="loft">◇ Nối tiết diện</button>
+<button data-kind="box">□ Khối phụ</button>
+</div><section class="group"><h2>Đối tượng</h2><div class="row"><button id="duplicate">Nhân bản</button><button id="remove">Xóa</button></div><ul id="objects" role="listbox" aria-label="Đối tượng"></ul></section></aside>
+<section class="panel"><h2>Xem hình 3D</h2><div id="preview" aria-label="Khung xem hình 3D"></div><div class="row" style="margin-top:9px"><button id="frame">Đưa vật vào giữa</button><span class="subtle">Kéo để xoay · Shift + kéo để dời · lăn để thu phóng</span></div></section>
+<section class="panel inspector"><h2>Chỉnh hình</h2><div id="props"></div><section class="group" id="sketchSection">
+<div class="row" id="sketchTools"></div><p class="subtle" id="guide"></p><svg id="sketch" aria-label="Bản vẽ điểm" viewBox="0 0 480 300" preserveAspectRatio="xMidYMid meet"></svg>
+<div class="row" id="pointInputs" style="margin-top:6px"></div>
+</section></section>
+</main><div id="status" role="status"></div>
+<dialog id="editor"><h2>Thông số hình đang chọn</h2><textarea id="raw" spellcheck="false"></textarea><div class="row" style="margin-top:8px"><button id="applyRaw">Áp dụng</button><button id="closeRaw">Đóng</button></div></dialog>
+<script src="./native-layout.js"></script>
+<script type="module" src="./draw-workshop.mjs"></script></body></html>
