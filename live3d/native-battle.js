@@ -75,6 +75,7 @@ export class NativeBattle extends Battle {
     }
     if (this.pre) { this.volley(dt, p, H); this.stepMissiles(dt, H); }
     for (const d of this.drops || []) d.update(dt);
+    this.stepRocks(dt, H);
     for (const v of this._rm) { this.scene.remove(v.g); const i = this.vs.indexOf(v); if (i >= 0) this.vs.splice(i, 1); } this._rm.clear();
     for (const v of this.vs) { if (v.crew) for (const a of v.crew) a.mixer.update(dt); const ud = v.ac && v.ac.userData; if (ud && ud.update) ud.update(this.t); }   /* chỉ quay cánh quạt và cử động tổ lái, không thêm pháo phòng không hay bom ngoài kịch bản */
     fx.update(dt);
@@ -177,8 +178,65 @@ export class NativeBattle extends Battle {
       if (R() < .35) fx.at(fx.t + .3, f => f.explosion(tp, .4));
     }
   }
+  // đá tảng lăn: thả từ sườn núi / đỉnh vách (from, không ghi thì tự leo dốc từ chỗ rơi tới), lăn theo độ dốc thật của địa hình,
+  // nảy khi gặp gờ, rơi khi qua mép vách, tung bụi khi chạm đất, dừng ở lòng đèo. Người đến mốc ngã theo lời kể thì ngã khi đá tới;
+  // người khác không bị đá xuyên qua: đá bị đẩy tránh sang bên.
+  rockfall(e, H) {
+    const R = this.R, n = e.count ?? 5, at = e.at, r0 = e.radius ?? 4;
+    let from = e.from;
+    if (!from) { const h0 = H(at[0], at[1]); let best = -1e9; from = [at[0], at[1] + 12];   // chỗ cao gần nhất quanh chỗ đá rơi tới (sườn đèo, đỉnh vách)
+      for (let i = 0; i < 24; i++) { const a = i / 24 * Math.PI * 2; for (let d = 6; d <= 50; d += 2) { const x = at[0] + Math.sin(a) * d, z = at[1] + Math.cos(a) * d, g = H(x, z) - h0, sc = Math.min(g, 22) - .25 * d; if (g > 5 && sc > best) { best = sc; from = [x, z]; } } } }
+    const src = this.scene.getObjectByName('native_boulders');
+    const geo = src ? src.geometry : new THREE.IcosahedronGeometry(1, 2), mat = src ? src.material.clone() : new THREE.MeshStandardMaterial({ color: 0x8d8679, roughness: .95 });
+    if (src && src.instanceColor) { const c = new THREE.Color(); src.getColorAt(0, c); mat.color.copy(c); }   // cùng màu đá tảng sẵn trên sườn (bản thường không có màu theo từng tảng)
+    this.rocks = this.rocks || [];
+    for (let i = 0; i < n; i++) this.fx.at(this.fx.t + i * .5 + R() * .4, () => {
+      const r = .45 + R() * R() * 1.0, m = new THREE.Mesh(geo, mat), x = from[0] + (R() - .5) * 7, z = from[1] + (R() - .5) * 7;
+      m.scale.set(r * (.9 + R() * .3), r * (.78 + R() * .25), r * (.9 + R() * .3)); m.rotation.set(R() * 6.3, R() * 6.3, R() * 6.3);
+      m.position.set(x, H(x, z) + r * .82, z); m.castShadow = true; m.receiveShadow = true; this.scene.add(m);
+      this.rocks.push({ m, r, vx: (at[0] - x) * .02, vz: (at[1] - z) * .02, vy: 0, air: false, rest: 0, tx: at[0] + (R() - .5) * 2 * r0, tz: at[1] + (R() - .5) * 2 * r0 });
+      this.fx.puff('smoke', V3(x, H(x, z) + .2, z), V3(0, .5, 0), .9 + r, .4, 1.2, 0x8a7a5e, 0xa89878, false, .35, .5, .1);
+    });
+    this.setHint?.(V3(at[0], 0, at[1]), this.t + 3);
+  }
+  stepRocks(dt, H) {
+    if (!this.rocks || !this.rocks.length) return;
+    const R = this.R, G = 9.8, ax = new THREE.Vector3(), h = Math.min(dt, .05), steps = Math.max(1, Math.ceil(dt / h));
+    for (const k of this.rocks) {
+      if (k.rest > 1.2) continue;
+      for (let st = 0; st < steps; st++) {
+        const d = dt / steps, p = k.m.position, e = .5;
+        const gx = (H(p.x + e, p.z) - H(p.x - e, p.z)) / (2 * e), gz = (H(p.x, p.z + e) - H(p.x, p.z - e)) / (2 * e), gl = Math.hypot(gx, gz);
+        let sp = Math.hypot(k.vx, k.vz);
+        if (!k.air) {
+          const s = G * .71 / Math.sqrt(1 + gl * gl), dx = k.tx - p.x, dz = k.tz - p.z, dd = Math.hypot(dx, dz) || 1, pull = dd > 2 ? 1.2 : 0;   // lăn theo dốc (5/7 g), kéo nhẹ về chỗ lời kể nói đá rơi tới
+          k.vx += (-gx * s + dx / dd * pull) * d; k.vz += (-gz * s + dz / dd * pull) * d;
+          sp = Math.hypot(k.vx, k.vz); const dec = Math.min(sp, (gl < .1 ? 2.2 : .4) * d); if (sp > 1e-4) { k.vx -= k.vx / sp * dec; k.vz -= k.vz / sp * dec; }
+          sp = Math.hypot(k.vx, k.vz); if (sp > 14) { k.vx *= 14 / sp; k.vz *= 14 / sp; sp = 14; }
+          if (sp > 3.5 && R() < d * (gl > .6 ? 2.6 : .9)) { k.air = true; k.vy = 1 + R() * sp * .32; }   // gặp gờ đá: nảy lên
+        } else k.vy -= G * d;
+        // người sắp ngã theo mốc lời kể thì ngã khi đá tới; người khác: đá bị đẩy tránh, không xuyên qua người
+        for (const u of this.units) for (const a of u.men) { if (a.dead) continue; const mx = a.pos.x - p.x, mz = a.pz - p.z, md = Math.hypot(mx, mz), lim = k.r + .45; if (md > lim) continue;
+          if (a.doom != null && a.doom > this.t && a.doom < this.t + 8) { a.doom = this.t; continue; }
+          if (md > .01) { p.x -= mx / md * (lim - md); p.z -= mz / md * (lim - md); const vn = (k.vx * mx + k.vz * mz) / md; if (vn > 0) { k.vx -= mx / md * vn * 1.6; k.vz -= mz / md * vn * 1.6; } } }
+        p.x += k.vx * d; p.z += k.vz * d;
+        const gy = H(p.x, p.z) + k.r * .82;
+        if (k.air) { p.y += k.vy * d; if (p.y <= gy) { p.y = gy;   // chạm sườn: giữ phần vận tốc dọc theo mặt dốc, bật lại một phần theo pháp tuyến
+            const nl = Math.sqrt(1 + gl * gl), nx = -gx / nl, ny = 1 / nl, nz = -gz / nl, vn = k.vx * nx + k.vy * ny + k.vz * nz, hit = Math.max(0, -vn);
+            k.vx = (k.vx - vn * nx) * .82; k.vy = (k.vy - vn * ny) * .82; k.vz = (k.vz - vn * nz) * .82;
+            if (hit > 2.4) { k.vx += nx * hit * .3; k.vy += ny * hit * .3; k.vz += nz * hit * .3; } else { k.air = false; k.vy = 0; }
+            this.fx.puff('smoke', V3(p.x, gy - k.r * .5, p.z), V3(0, .8, 0), 1.4 + k.r * 1.2 + hit * .1, .9 + k.r * .6, 2.6 + k.r * 1.4, 0x8a7a5e, 0xa89878, false, .35, .5, .12); } }
+        else if (sp > 2 && gy < p.y - .3 - sp * d * gl) { k.air = true; k.vy = -(gx * k.vx + gz * k.vz) < 0 ? gx * k.vx + gz * k.vz : 0; }   // qua mép vách: rơi tự do
+        else p.y = gy;
+        if (sp > .01) { ax.set(k.vz / sp, 0, -k.vx / sp); k.m.rotateOnWorldAxis(ax, sp * d / k.r); }
+        if (!k.air && sp > 2.2 && R() < d * 7) this.fx.puff('smoke', V3(p.x, gy - k.r * .6, p.z), V3(0, .4, 0), .5 + k.r, .4, 1, 0x8a7a5e, 0xa89878, false, .3, .5, .08);
+        if (!k.air && sp < .15 && gl < .3) { k.vx = k.vz = 0; k.rest += d; } else k.rest = 0;
+      }
+    }
+  }
   event(e, H) {
     if (e.kind === 'airdrop' || e.kind === 'paradrop') { (this.drops = this.drops || []).push(new AirDrop(this, e, H)); return; }
+    if (e.kind === 'rockfall') { this.rockfall(e, H); return; }
     const fx = this.fx, R = this.R, n = e.count ?? (e.kind === 'airstrike' ? 4 : e.kind === 'shell' ? 5 : 1), r = e.radius ?? 6;
     for (let i = 0; i < n; i++) {
       const x = e.at[0] + (R() - .5) * 2 * r, z = e.at[1] + (R() - .5) * 2 * r, at = V3(x, H(x, z), z), t = fx.t + i * (e.kind === 'airstrike' ? .22 : .55) + R() * .2;
