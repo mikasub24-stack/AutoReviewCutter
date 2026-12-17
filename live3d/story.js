@@ -5,7 +5,7 @@ import { buildEnv, rng } from './env.js';
 import * as NAT from './nature.js';
 import { Battle, fixWorldMats, crossMode } from './battle.js';
 import { NativeBattle } from './native-battle.js';
-import { buildKit } from './kit-build.js';
+import { buildKit, bareLegGeometry, footGeometry } from './kit-build.js';
 import { FX } from './fx.js';
 import { foliageLift, scenicAirHeight } from './auto-film.js';
 import { NativeFilm } from './native-film.js';
@@ -159,7 +159,7 @@ export class Story {
         }
         o.material.roughness = .92; o.material.onBeforeCompile = sh => { sh.uniforms.cT = { value: cT }; sh.uniforms.cP = { value: cP }; sh.uniforms.uBare = uBare;
         sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vRY;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRY = position.y;');
-        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vRY; uniform vec3 cT; uniform vec3 cP; uniform float uBare;').replace('#include <color_fragment>', '#include <color_fragment>\nfloat bareLeg = uBare * (1.0 - smoothstep(.90, .95, vRY));\ndiffuseColor.rgb = mix(cP, cT, smoothstep(.90, .95, vRY)) * mix('+(textureFinish?'clamp(.53 + .94 * pow(max(.0001,dot(diffuseColor.rgb,vec3(.2126,.7152,.0722))),.38),.55,1.08)':'(.75 + .25 * diffuseColor.r)')+', .96, bareLeg);').replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (uBare > .5 && vRY < .905) discard;'); };   /* chân trần (váy ngắn, xà cạp): bỏ phần quần của bộ đồ mẫu, lộ chân thật của thân người bên dưới */
+        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vRY; uniform vec3 cT; uniform vec3 cP; uniform float uBare;').replace('#include <color_fragment>', '#include <color_fragment>\nfloat bareLeg = uBare * (1.0 - smoothstep(.90, .95, vRY));\ndiffuseColor.rgb = mix(cP, cT, smoothstep(.90, .95, vRY)) * mix('+(textureFinish?'clamp(.53 + .94 * pow(max(.0001,dot(diffuseColor.rgb,vec3(.2126,.7152,.0722))),.38),.55,1.08)':'(.75 + .25 * diffuseColor.r)')+', .96, bareLeg);').replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mix(normal, nonPerturbedNormal, uBare * (1.0 - smoothstep(.90, .95, vRY))));').replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, .6, uBare * (1.0 - smoothstep(.90, .95, vRY)));'); };   /* chân trần: da trơn (hình chân dựng lại ở kit-build bareLegGeometry) */
         if(textureFinish)o.material.customProgramCacheKey=()=> 'native-textured-cloth-1';
         o.material.needsUpdate = true; }
     });
@@ -205,6 +205,18 @@ export class Story {
     if (war && !kit0 && row.ancientKit) {   /* bộ trang phục chi tiết Muse gửi (kit-spec.js): dựng từng phần theo loại, chất liệu, màu, kích thước */
       const K = buildKit(m, row.ancientKit, R, SKIN[row.skin] || SKIN.tan); a.gear.push(...K); a.spear = true; a.bow = row.ancientKit.parts.weapon.type === 'bow';
       cT.set(K.top).offsetHSL(0, 0, (R() - .5) * .05); cP.set(K.pants).offsetHSL(0, 0, (R() - .5) * .04); uBare.value = K.bareLegs ? 1 : 0;
+      m.traverse(o => { if (!o.isSkinnedMesh) return; const nm = o.name.toLowerCase();
+        if (K.bareLegs && nm.includes('casualsuit')) o.geometry = bareLegGeometry(o, .1, .905, .8);
+        if (nm.includes('shoes') && K.feet !== 'boots') {   /* dép quai, chân đất: bỏ giày đen của mẫu, cổ chân thon, mu bàn chân màu da, đế da */
+          o.geometry = footGeometry(K.bareLegs ? bareLegGeometry(o, .13, .32, .31, 8) : o.geometry); const zr = o.geometry.userData.zr || [-.1, .15];
+          const sk = new THREE.Color(K.skin), so = new THREE.Color(K.feetColor || '#6a4a2a'), mode = K.feet === 'bare' ? 1 : 0, mt = o.material; mt.map = null; mt.color.set('#ffffff'); mt.roughness = .66;
+          mt.onBeforeCompile = sh => { sh.uniforms.uSk = { value: sk }; sh.uniforms.uSo = { value: so }; sh.uniforms.uZr = { value: new THREE.Vector2(zr[0], zr[1]) };
+            sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vFY; varying float vFZ;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvFY = position.y; vFZ = position.z;');
+            sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vFY; varying float vFZ; uniform vec3 uSk; uniform vec3 uSo; uniform vec2 uZr;')
+              .replace('#include <color_fragment>', '#include <color_fragment>\nfloat ft = clamp((vFZ - uZr.x) / max(uZr.y - uZr.x, 1e-3), 0., 1.); float band = max(max(1. - smoothstep(.012, .02, abs(ft - .47)), 1. - smoothstep(.012, .02, abs(ft - .64))), (1. - smoothstep(.006, .011, abs(vFY - .082))) * (1. - smoothstep(.4, .48, ft))); band = max(band, (1. - smoothstep(.05, .07, vFY)) * (1. - smoothstep(.1, .16, ft)));\nfloat skinF = ' + (mode ? '1.0' : 'smoothstep(.026, .04, vFY) * (1. - band)') + ';\ndiffuseColor.rgb = mix(uSo * .9, uSk, skinF);')
+              .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mix(normal, nonPerturbedNormal, skinF));'); };
+          mt.customProgramCacheKey = () => 'kit-foot-' + mode; mt.needsUpdate = true; }
+        else if (nm.includes('shoes')) { o.material.color.set(K.feetColor || '#5a3a22'); o.material.map = null; o.material.needsUpdate = true; } });
       if (K.hideHair) m.traverse(o => { if (o.isMesh && o.name.toLowerCase().includes('short02')) o.visible = false; }); }
     else if (war && !kit0 && PRE_GUN.test(era)) { a.gear.push(...ancientArms(m, side, R)); a.spear = true; }   /* thời trước thuốc súng: giáo và khiên dựng tại chỗ, màu khiên theo phe */
     root.position.copy(a.pos); a.baseY = keys[0].py || 0; root.position.y = a.baseY;

@@ -124,21 +124,12 @@ export function buildKit(m, kit, R, skinHex) {
     if (!armour) { const belt = new THREE.Mesh(new THREE.CylinderGeometry(1.03, 1.03, .04, 28, 1, true), mat('#5a3e24', 'leather')); belt.scale.set(rx * .95, 1, rz * 1.08); put(B.hips, wrap(belt), new THREE.Vector3(cx, hipY + .07, cz)); }
   }
 
-  // ---- chân trần dưới váy (story.js bỏ phần quần của bộ đồ mẫu): đùi và bắp chân tròn trơn theo xương, màu đúng màu da thân người
-  if (P.legs.type === 'bare' || P.legs.type === 'greaves') {
-    const skinM = new THREE.MeshStandardMaterial({ color: bodySkin(m, skinHex), roughness: .62 });
-    const limb = (b0, k0, ka, top, mid, low, bulge) => { if (!W[b0] || !W[k0]) return; const a = W[b0].clone(), b = W[k0].clone(), h = a.distanceTo(b);
-      const pts = []; for (let i = 0; i <= 12; i++) { const u = i / 12, r = THREE.MathUtils.lerp(top, low, u) + mid * Math.sin(Math.PI * Math.min(1, u / bulge * .5)) * (1 - u) ; pts.push(new THREE.Vector2(Math.max(.012, r), h / 2 - u * h)); }
-      pts.unshift(new THREE.Vector2(.001, h / 2 + top * .6)); pts.push(new THREE.Vector2(.001, -h / 2 - low * .6));
-      const g = new THREE.Mesh(new THREE.LatheGeometry(pts, 20), skinM); g.scale.set(1, 1, .9); const w = new THREE.Group(); w.add(g); put(B[b0], w, a.clone().lerp(b, .5), along(b, a)); };
-    for (const s of ['l', 'r']) { limb(s + 'ul', s + 'l', null, .078, .006, .052, .4); limb(s + 'l', s + 'ft', null, .05, .016, .032, .55); }
-  }
   // ---- giáp ống chân, quai dép
   if (P.legs.type === 'greaves') for (const [k, f] of [['ll', 'lft'], ['rl', 'rft']]) { if (!W[k] || !W[f]) continue;
-    const a = W[k].clone().add(new THREE.Vector3(0, -.03, 0)), b = W[f].clone().add(new THREE.Vector3(0, .07, 0)), h = a.distanceTo(b), gr = new THREE.Mesh(new THREE.CylinderGeometry(.062, .05, h, 18, 2, true, -Math.PI * .75, Math.PI * 1.5), mat(P.legs.color, P.legs.material));
-    gr.rotation.y = Math.PI; const g = new THREE.Group(); g.add(gr); put(B[k], g, a.clone().lerp(b, .5).add(new THREE.Vector3(0, 0, .008)), along(b, a)); }
+    const a = W[k].clone().add(new THREE.Vector3(0, -.075, 0)), b = W[f].clone().add(new THREE.Vector3(0, .075, 0)), h = a.distanceTo(b), gr = new THREE.Mesh(new THREE.CylinderGeometry(.08, .062, h, 18, 2, true, -Math.PI * .62, Math.PI * 1.24), mat(P.legs.color, P.legs.material));
+    const g = new THREE.Group();   /* xà cạp ôm mặt trước ống chân, hở phía sau */ g.add(gr); put(B[k], g, a.clone().lerp(b, .5).add(new THREE.Vector3(0, 0, .008)), along(b, a)); }
   if (P.legs.type === 'wraps') for (const k of ['ll', 'rl']) { if (!W[k]) continue; const f = k === 'll' ? W.lft : W.rft; if (!f) continue; for (let i = 0; i < 5; i++) { const y = W[k].clone().lerp(f, .15 + i * .15), band = new THREE.Mesh(new THREE.TorusGeometry(.055, .008, 5, 16), mat(P.legs.color, P.legs.material)); band.rotation.x = Math.PI / 2 + .2; put(B[k], wrap(band), y); } }
-  if (P.feet.type === 'sandals') for (const k of ['lft', 'rft']) { if (!W[k]) continue; for (const dy of [.02, .07]) { const s = new THREE.Mesh(new THREE.TorusGeometry(.05, .006, 5, 14), mat(P.feet.color, 'leather')); s.rotation.x = Math.PI / 2; put(B[k], wrap(s), W[k].clone().add(new THREE.Vector3(0, dy, 0))); } }
+  /* dép quai: quai vẽ thẳng lên mặt bàn chân trong story.js (footGeometry + shader), không còn vòng nổi lơ lửng */
 
   // ---- khiên ở cẳng tay trái
   const sh = P.shield;
@@ -197,6 +188,59 @@ export function buildKit(m, kit, R, skinHex) {
     const L = { xiphos: .6, kopis: .65, akinakes: .45, gladius: .65, dagger: .3 }[P.sidearm.type], g = new THREE.Group(), sc = new THREE.Mesh(new THREE.BoxGeometry(.06, L, .025), mat('#3a2a1c', 'leather')), hilt = new THREE.Mesh(new THREE.CylinderGeometry(.014, .014, .12, 6), mat('#5a3e24', 'wood'));
     hilt.position.y = L / 2 + .06; g.add(sc, hilt); put(B.hips, g, new THREE.Vector3(cx - rx * 1.02, hipY - .05, cz + .02), new THREE.Quaternion().setFromEuler(new THREE.Euler(.5, 0, .12)));
   }
-  out.hideHair = hideHair; out.bareLegs = P.legs.type === 'bare' || P.legs.type === 'greaves'; out.top = CLOTH.test(P.torso.material || 'linen') ? '#' + dye(P.torso.color).getHexString() : P.torso.color; out.pants = P.legs.type === 'trousers' || P.legs.type === 'wraps' ? '#' + dye(P.legs.color).getHexString() : '#' + new THREE.Color(skinHex).lerp(new THREE.Color('#e8c0a0'), .3).getHexString();   /* chân trần: màu da sáng hơn một chút để không giống quần đỏ */
+  out.hideHair = hideHair; out.bareLegs = P.legs.type === 'bare' || P.legs.type === 'greaves'; out.skin = '#' + bodySkin(m, skinHex).getHexString(); out.feet = P.feet.type; out.feetColor = P.feet.color; out.top = CLOTH.test(P.torso.material || 'linen') ? '#' + dye(P.torso.color).getHexString() : P.torso.color; out.pants = P.legs.type === 'trousers' || P.legs.type === 'wraps' ? '#' + dye(P.legs.color).getHexString() : '#' + bodySkin(m, skinHex).getHexString();   /* chân trần: màu da sáng hơn một chút để không giống quần đỏ */
   return out;
+}
+
+
+// Chân trần từ chính phần quần của bộ đồ mẫu (đã gắn xương, gập gối đúng): làm trơn hết nếp vải rồi thu vào
+// theo dáng đùi, gối, bắp chân, cổ chân quanh trục xương chân. Tính một lần cho mỗi hình gốc, các lính dùng chung.
+const legCache = new WeakMap();
+export function bareLegGeometry(mesh, yLo, yHi, fadeTop, smoothIters = 14) {
+  const src = mesh.geometry, key = yLo + ':' + yHi, per = legCache.get(src) || {}; if (per[key]) return per[key];
+  const sk = mesh.skeleton; if (!sk) return src;
+  const g = src.clone(), P = g.attributes.position, n = P.count, S = THREE.MathUtils.smoothstep;
+  const boneAt = re => { const i = sk.bones.findIndex(b => re.test(b.name)); return i < 0 ? null : new THREE.Vector3().setFromMatrixPosition(sk.boneInverses[i].clone().invert()); };
+  const side = { l: [boneAt(/LeftUpLeg$/), boneAt(/LeftLeg$/), boneAt(/LeftFoot$/)], r: [boneAt(/RightUpLeg$/), boneAt(/RightLeg$/), boneAt(/RightFoot$/)] };
+  if ([...side.l, ...side.r].some(v => !v)) return src;
+  const bm = mesh.bindMatrix, bmi = mesh.bindMatrixInverse, v = new THREE.Vector3();
+  // gộp đỉnh trùng (đường may UV) để làm trơn không nứt
+  const keyOf = i => Math.round(P.getX(i) * 2e4) + ',' + Math.round(P.getY(i) * 2e4) + ',' + Math.round(P.getZ(i) * 2e4);
+  const grp = new Int32Array(n), first = [], map = new Map();
+  for (let i = 0; i < n; i++) { const k = keyOf(i); let gI = map.get(k); if (gI === undefined) { gI = first.length; map.set(k, gI); first.push(i); } grp[i] = gI; }
+  const G = first.length, pos = new Float32Array(G * 3), w = new Float32Array(G);
+  for (let a = 0; a < G; a++) { v.fromBufferAttribute(P, first[a]); const y = v.y; w[a] = y > yLo && y < yHi ? (1 - S(y, fadeTop, yHi)) * S(y, yLo, yLo + .04) : 0; v.applyMatrix4(bm); pos[a * 3] = v.x; pos[a * 3 + 1] = v.y; pos[a * 3 + 2] = v.z; }
+  const nb = Array.from({ length: G }, () => new Set()), idx = g.index ? g.index.array : null, tri = idx ? idx.length : n;
+  for (let t = 0; t < tri; t += 3) { const a = grp[idx ? idx[t] : t], b = grp[idx ? idx[t + 1] : t + 1], c = grp[idx ? idx[t + 2] : t + 2]; if (!w[a] && !w[b] && !w[c]) continue; nb[a].add(b).add(c); nb[b].add(a).add(c); nb[c].add(a).add(b); }
+  const tmp = new Float32Array(G * 3);
+  for (let it = 0; it < smoothIters * 2; it++) { const f = it % 2 ? -.53 : .5; tmp.set(pos);
+    for (let a = 0; a < G; a++) { if (!w[a] || !nb[a].size) continue; let x = 0, y = 0, z = 0; for (const b of nb[a]) { x += tmp[b * 3]; y += tmp[b * 3 + 1]; z += tmp[b * 3 + 2]; } const k = nb[a].size, s = f * w[a];
+      pos[a * 3] += s * (x / k - tmp[a * 3]); pos[a * 3 + 1] += s * (y / k - tmp[a * 3 + 1]); pos[a * 3 + 2] += s * (z / k - tmp[a * 3 + 2]); } }
+  // thu về dáng chân thật quanh trục xương: đùi to dần lên hông, gối nhỏ, bắp chân phồng phía sau, cổ chân thon
+  const R = s => s < 1 ? THREE.MathUtils.lerp(.084, .052, Math.pow(s, .8)) : (s -= 1, s < .28 ? THREE.MathUtils.lerp(.05, .058, s / .28) : THREE.MathUtils.lerp(.058, .033, Math.min(1, (s - .28) / .62)));
+  const q = new THREE.Vector3(), d = new THREE.Vector3(), best = new THREE.Vector3();
+  for (let a = 0; a < G; a++) { if (!w[a]) continue; v.set(pos[a * 3], pos[a * 3 + 1], pos[a * 3 + 2]);
+    const L = Math.abs(v.x - side.l[0].x) < Math.abs(v.x - side.r[0].x) ? side.l : side.r; let bd = 1e9, bs = 0;
+    for (let sgm = 0; sgm < 2; sgm++) { const A = L[sgm], Bp = L[sgm + 1]; d.subVectors(Bp, A); const u = THREE.MathUtils.clamp(q.subVectors(v, A).dot(d) / d.lengthSq(), 0, 1); q.copy(A).addScaledVector(d, u); const dd = q.distanceToSquared(v); if (dd < bd) { bd = dd; bs = sgm + u; best.copy(q); } }
+    const r = q.subVectors(v, best), len = r.length(); if (len < 1e-5) continue;
+    let target = R(bs); const back = r.z < 0 && bs > 1.05 && bs < 1.6 ? 1.12 : 1;   /* bắp chân phồng phía sau */
+    target *= back; const nl = THREE.MathUtils.lerp(len, target, .85 * w[a] * S(len, .006, .02));
+    v.copy(best).addScaledVector(r, nl / len); pos[a * 3] = v.x; pos[a * 3 + 1] = v.y; pos[a * 3 + 2] = v.z; }
+  for (let i = 0; i < n; i++) { const a = grp[i]; if (!w[a]) continue; v.set(pos[a * 3], pos[a * 3 + 1], pos[a * 3 + 2]).applyMatrix4(bmi); P.setXYZ(i, v.x, v.y, v.z); }
+  const N0 = src.attributes.normal; P.needsUpdate = true; g.computeVertexNormals(); if (N0) { const N = g.attributes.normal; for (let i = 0; i < n; i++) if (!w[grp[i]]) N.setXYZ(i, N0.getX(i), N0.getY(i), N0.getZ(i)); }   /* phần áo không đổi giữ pháp tuyến gốc */
+  per[key] = g; legCache.set(src, per); return g;
+}
+
+/* dáng bàn chân cho giày mẫu khi đi dép hay chân đất: hạ mu giày, thu bề ngang về sát bàn chân; trả thêm khoảng gót-mũi (userData.zr) để vẽ quai */
+const footCache = new WeakMap();
+export function footGeometry(src) {
+  const c = footCache.get(src); if (c) return c;
+  const g = src.clone(), P = g.attributes.position, n = P.count, S = THREE.MathUtils.smoothstep;
+  let sl = [0, 0], sr = [0, 0], z0 = 1e9, z1 = -1e9;
+  for (let i = 0; i < n; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i); if (y < .04) { const s = x > 0 ? sl : sr; s[0] += x; s[1]++; } if (y < .1) { z0 = Math.min(z0, z); z1 = Math.max(z1, z); } }
+  const cl = sl[1] ? sl[0] / sl[1] : .1, cr = sr[1] ? sr[0] / sr[1] : -.1;
+  for (let i = 0; i < n; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i), cx = x > 0 ? cl : cr, k = 1 - S(y, .11, .16);
+    if (!k) continue; const top = y > .03 ? .03 + (y - .03) * .74 : y, toe = S((z - z0) / Math.max(1e-3, z1 - z0), .55, 1);
+    P.setXYZ(i, cx + (x - cx) * (1 - .14 * k), THREE.MathUtils.lerp(y, top - toe * Math.max(0, y - .03) * .18, k), z); }
+  P.needsUpdate = true; g.computeVertexNormals(); g.userData.zr = [z0, z1]; footCache.set(src, g); return g;
 }
