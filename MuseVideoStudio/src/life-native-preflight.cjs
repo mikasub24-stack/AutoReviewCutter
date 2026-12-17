@@ -3,7 +3,7 @@
 // không tự thử lại (thử lại cũng hỏng y như cũ). Cùng luật với Live3D auto-film.js.
 const OLD_ERAS = new Set(['ancient', 'fiction']);
 const PeriodKits = require('./life-period-kits.cjs');
-const { compileNativeLayout } = require('./life-native-layout.js');
+const { compileNativeLayout, liftLandNodes } = require('./life-native-layout.js');
 const { checkNativeScene } = require('./life-native-validate.js');
 const actorIds = (sc) => (Array.isArray(sc && sc.actors) ? sc.actors : []).filter(a => a && typeof a === 'object' && typeof a.id === 'string' && a.id.length).map(a => a.id);
 const GUNPOWDER_EVENTS = new Set(['shell', 'airstrike', 'napalm', 'flare', 'airdrop', 'paradrop']);
@@ -15,7 +15,7 @@ function nativeStageIssues(timeline) {
     if (!ns) return;
     const name0 = `Cảnh ${i + 1} («${(timeline.eras && timeline.eras[i] && timeline.eras[i].title) || sc.title || 'chưa đặt tên'}»)`;
     // dựng thử bố cục và soát đúng như Live3D sẽ làm: lỗi chắc chắn thì báo ngay, không mở cửa sổ vẽ để chờ
-    if (ns.terrain) try { checkNativeScene(compileNativeLayout(ns), actorIds(sc)); }
+    if (ns.terrain) try { checkNativeScene(compileNativeLayout(ns, { quiet: true }), actorIds(sc)); }
     catch (e) { out.push(`${name0}: ${String(e && e.message || e).replace(/^Dựng cảnh 3D:\s*/, '')}.`); return; }
     const name = `Cảnh ${i + 1} («${(timeline.eras && timeline.eras[i] && timeline.eras[i].title) || sc.title || 'chưa đặt tên'}»)`;
     if (era && !ns.period) out.push(`${name}: thiếu năm, địa bàn hoặc danh sách phục trang/đạo cụ (period) của cảnh thời ${era}.`);
@@ -33,6 +33,7 @@ function nativeStageIssues(timeline) {
 
 // Hình Muse viết mà Live3D chưa có cách dựng riêng: Live3D dựng tạm bằng địa hình hoặc bỏ qua. Ghi vào nhật ký để biết mà sửa lệnh vẽ.
 function nativeStageNotes(timeline) {
+  enrichNativeStages(timeline);
   const out = [];
   (timeline && timeline.scenes || []).forEach((sc, i) => {
     const ns = sc && sc.nativeStage; if (!ns || !ns.layout) return;
@@ -42,10 +43,27 @@ function nativeStageNotes(timeline) {
   return out;
 }
 
+// Muse hiểu mùa của truyện: truyện mùa đông, tuyết (vd. Cổng Ba Tư tháng 1) thì cảnh ngoài trời có tuyết phủ dù lệnh vẽ cũ quên ghi terrain.snow.
+const SNOW = /\bsnow|snowy|blizzard|tuyết/i, WINTER = /\bwinter|frost|frozen|mùa đông|giá rét/i;
+// Lệnh vẽ cũ viết núi, đồi, tuyết thành hình con (kind "terrain"...): Muse viết lại thành terrain.features/snow/relief
+// để Live3D dựng đúng dãy núi, không phải đoán.
+function enrichNativeStages(timeline) {
+  const story = String(timeline && timeline.weather || '');
+  (timeline && timeline.scenes || []).forEach(sc => {
+    if (sc && sc.nativeStage && sc.nativeStage.layout && sc.nativeStage.terrain) { const r = liftLandNodes(sc.nativeStage); if (r.moved.length) sc.nativeStage = r.stage; }
+    const t = sc && sc.nativeStage && sc.nativeStage.terrain; if (!t || t.snow != null) return;
+    const said = (Array.isArray(sc.captions) ? sc.captions.map(c => c && c.text || '').join(' ') : '') + ' ' + String(sc.narration || '');
+    if (SNOW.test(said)) t.snow = .7;
+    else if (SNOW.test(story) || WINTER.test(story) || WINTER.test(said)) t.snow = .45;
+  });
+  return timeline;
+}
+
 function assertNativeStages(timeline) {
   // trận thời trước thuốc súng: mỗi đơn vị phải có bộ trang phục chi tiết; Muse tự mở rộng chỗ mơ hồ/thiếu rồi kiểm lại
+  enrichNativeStages(timeline);
   const issues = [...nativeStageIssues(timeline), ...PeriodKits.expandBattleKits(timeline)];
   if (issues.length) throw Object.assign(Error('Live3D không thể nạp cảnh: ' + issues.slice(0, 4).join(' ') + (issues.length > 4 ? ` (còn ${issues.length - 4} lỗi nữa)` : '') + ' Viết lại cảnh đó trong tab Truyện rồi dựng tiếp; các cảnh đã vẽ xong được giữ.'), { code: 'LIVE3D_INVALID_SCENE' });
 }
 
-module.exports = { nativeStageIssues, nativeStageNotes, assertNativeStages };
+module.exports = { nativeStageIssues, nativeStageNotes, enrichNativeStages, assertNativeStages };
