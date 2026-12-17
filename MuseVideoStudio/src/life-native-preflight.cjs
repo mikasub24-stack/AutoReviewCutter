@@ -17,7 +17,7 @@ function nativeStageIssues(timeline) {
     const used = new Set((battle.units || []).map(u => u && u.side === 'b' ? 'b' : 'a'));
     if (used.size < 2) out.push(`${name}: trận đánh chỉ có đơn vị phe ${[...used].join('') || 'nào'}; cần đơn vị của cả phe a và phe b.`);
     if (OLD_ERAS.has(era)) {
-      for (const u of battle.units || []) if (u && u.kind && u.kind !== 'infantry') out.push(`${name}: thời trước thuốc súng không có «${u.kind}» (đơn vị ${u.id}); chỉ dùng bộ binh.`);
+      for (const u of battle.units || []) if (u && u.kind && u.kind !== 'infantry' && u.kind !== 'cavalry') out.push(`${name}: thời trước thuốc súng không có «${u.kind}» (đơn vị ${u.id}); chỉ dùng bộ binh và kỵ binh.`);
       for (const e of battle.events || []) if (e && GUNPOWDER_EVENTS.has(e.kind)) out.push(`${name}: thời trước thuốc súng không có sự kiện «${e.kind}».`);
     }
   });

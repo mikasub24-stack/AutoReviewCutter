@@ -12,6 +12,8 @@ function sandbagIssues(text, objects) {
 const PASS = /\bđèo\b|hẻm\s+núi|khe\s+núi|cổng\s+ba\s+tư|\bmountain\s+pass\b|\bthe\s+pass\b|\bgorge\b|\bdefile\b|persian\s+gates|thermopylae/iu;
 /* Đá lăn từ vách xuống (Ariobarzanes cho lăn đá xuống quân Macedonia): lời kể có lăn đá thì trận phải có sự kiện rockfall. */
 const ROCKS = /lăn\s+đá|đá\s+lăn|đẩy\s+đá|đá\s+tảng\s+(lăn|rơi|đổ)|ném\s+đá\s+xuống|rolled?\s+(down\s+)?(rocks|boulders|stones)|(rocks|boulders|stones)\s+(were\s+)?(rolled|hurled|thrown|crashed|tumbled)|rockfall|landslide/iu;
+/* Kỵ binh thời trước thuốc súng (vd. hetairoi của Alexander): lời kể có kỵ binh thì trận phải có đơn vị cavalry cưỡi ngựa. */
+const HORSE = /kỵ\s+binh|kị\s+binh|kỵ\s+sĩ|cưỡi\s+ngựa|ngựa\s+chiến|cavalry|horsemen|horseback|\bhetairoi\b|companion\s+cavalry|\bcataphracts?\b/iu;
 const WALL = /tường\s+đá|lũy\s+đá|xây\s+tường|walled|stone\s+wall|\bwall(ed)?\s+(off|the\s+pass)|rampart/iu;
 function passIssues(text, plan3d) {
   const said = String(text || ''), out = [], s = plan3d || {}, ter = s.terrain || {};
@@ -27,6 +29,9 @@ function passIssues(text, plan3d) {
   }
   if (ROCKS.test(said) && !(Array.isArray(s.battle?.events) && s.battle.events.some(e => e && e.kind === 'rockfall')))
     out.push('lời kể có lăn đá từ vách xuống: thêm battle.events {line,kind:"rockfall",at:[x,z] chỗ đá rơi tới (giữa quân bị đá lăn trúng),from:[x,z] trên sườn núi hoặc đỉnh vách cách at 10–40 m,radius 3–8,count 4–12}; đặt losses ở đơn vị bị trúng cùng câu kể.');
+  const year = Number(s.period?.year);
+  if (HORSE.test(said) && Number.isFinite(year) && year < 1500 && Array.isArray(s.battle?.units) && !s.battle.units.some(u => u && u.kind === 'cavalry'))
+    out.push('lời kể có kỵ binh: thêm battle.units {id,side,kind:"cavalry",count 2–12,formation:"wedge"|"column"|"line",keys:[...]} cho toán kỵ binh ấy (phần mềm dựng người cưỡi ngựa), kèm period.items kind:"kit" cho người cưỡi; không thay bằng bộ binh.');
   return out;
 }
 module.exports = { sandbagIssues, passIssues };

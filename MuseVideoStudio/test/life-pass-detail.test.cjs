@@ -28,3 +28,11 @@ test('lời kể có lăn đá mà trận không có rockfall thì bị yêu c�
   plan.battle.events.push({ kind: 'rockfall', p: 30, at: [0, 8] });
   assert.deepEqual(passIssues('The Persians rolled boulders down onto the Macedonians.', plan), []);
 });
+test('lời kể có kỵ binh thời cổ mà trận không có cavalry thì bị yêu cầu thêm; thời hiện đại thì không', () => {
+  const plan = { period: { year: -330 }, battle: { units: [{ id: 'phalanx', side: 'a', kind: 'infantry' }, { id: 'persians', side: 'b', kind: 'infantry' }] } };
+  const out = passIssues('Alexander led the Companion cavalry around the flank.', plan);
+  assert.equal(out.length, 1); assert.match(out[0], /cavalry/);
+  plan.battle.units.push({ id: 'hetairoi', side: 'a', kind: 'cavalry' });
+  assert.equal(passIssues('Alexander led the Companion cavalry around the flank.', plan).length, 0);
+  assert.equal(passIssues('The 1st Cavalry Division landed by helicopter.', { period: { year: 1965 }, battle: { units: [] } }).length, 0);
+});
