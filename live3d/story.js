@@ -481,6 +481,7 @@ export class Story {
           M = new THREE.Matrix4().makeBasis(ex, ey, ez).setPosition(O); rf.matrix.copy(M).scale(new THREE.Vector3(a.hs, a.hs, a.hs)); rf.matrixAutoUpdate = false; rf.updateMatrixWorld(true);
           const gw = g => g.clone().applyMatrix4(rf.matrixWorld), pole = (s) => a.root.localToWorld(Rs.clone().lerp(Ls, .5).addScaledVector(up, -1).addScaledVector(left, s * .9).addScaledVector(fwd, -.25)).sub(a.root.localToWorld(Rs.clone().lerp(Ls, .5)));
           armIK(bone('RightArm'), bone('RightForeArm'), bone('RightHand'), gw(GRIP_R), pole(-1)); armIK(bone('LeftArm'), bone('LeftForeArm'), bone('LeftHand'), gw(GRIP_L2), pole(.6));
+          if (/^prone_/.test(k.pose)) liftHead(bone('Neck'), bone('Head'), a.root.localToWorld(Ls.clone()).sub(a.root.localToWorld(Rs.clone())).normalize(), PRONE_LIFT);   /* nằm bắn: ngóc đầu, mắt nhìn theo nòng */
           return; }
         if (gun) { const R = a.root.worldToLocal(bone('RightHand').getWorldPosition(new THREE.Vector3())), L = a.root.worldToLocal(bone('LeftHand').getWorldPosition(new THREE.Vector3()));
           const u = L.clone().sub(R), vz = GRIP_L.z - GRIP_R.z, yL = Math.sqrt(Math.max(1e-6, u.lengthSq() - vz * vz)), th = Math.atan2(vz, yL), ey0 = u.clone().normalize(); let ex0 = new THREE.Vector3().crossVectors(ey0, new THREE.Vector3(0, 1, 0)); if (ex0.length() < 1e-4) ex0.set(1, 0, 0); ex0.normalize();
@@ -659,6 +660,10 @@ const HOLD_RIFLE = /(^|_)(rifle|aim|fire)|^run_|crouch|crawl|prone|creep|roll|kn
 const GRIP_R = new THREE.Vector3(0, -.031, -.069), GRIP_L = new THREE.Vector3(0, .33, -.019); const GRIP_L2 = new THREE.Vector3(0, .21, -.03);   /* tay trái đỡ ốp lót tay gần hơn, cánh tay không duỗi thẳng */
 /* cách cầm súng theo dáng: ngắm/bắn thì tì vai, đứng/đi thì thủ súng thấp, chạy thì xách chéo ngực; các dáng khác giữ cách cũ */
 function rifleHold(p) { if (/^(aim_rifle|fire_rifle|kneel_fire|run_fire|prone_fire|prone_aim)$/.test(p)) return 'aim'; if (/^(hold_rifle|walk_rifle|walk_carry|kneel|crouch)$/.test(p)) return 'ready'; if (/^(run_rifle|run_plain|run|crouch_run|creep)$/.test(p)) return 'port'; return null; }
+/* ngóc đầu khi nằm: ngửa cổ và đầu quanh trục vai (trái người lính), tổng góc ang; cổ gánh 60% */
+const PRONE_LIFT = 1.0;
+function liftHead(neck, head, leftW, ang) { const rot = (b, f) => { if (!b) return; const q = new THREE.Quaternion().setFromAxisAngle(leftW, -ang * f), w = b.getWorldQuaternion(new THREE.Quaternion()), pw = b.parent.getWorldQuaternion(new THREE.Quaternion()); b.quaternion.copy(pw.invert().multiply(q.multiply(w))); b.updateWorldMatrix(false, true); };
+  rot(neck, .6); rot(head, .4); }
 /* IK hai đoạn cho tay: vai cố định, khuỷu ra theo hướng pole, bàn tay tới đích (toạ độ thế giới) */
 function armIK(arm, fore, hand, target, pole) { if (!arm || !fore || !hand) return; arm.updateWorldMatrix(true, true);
   const S = arm.getWorldPosition(new THREE.Vector3()), E = fore.getWorldPosition(new THREE.Vector3()), Hn = hand.getWorldPosition(new THREE.Vector3()), la = S.distanceTo(E), lb = E.distanceTo(Hn);
