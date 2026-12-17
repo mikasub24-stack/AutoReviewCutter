@@ -30,9 +30,14 @@ Live3D và Muse là hai lịch sử riêng trong cùng repo (Live3D: gốc là `
 
 - Bộ trang phục chi tiết bắt buộc (`kit-spec.js`, Muse có bản sao `src/life-kit-spec.js`): trận thời trước thuốc súng, mỗi đơn vị bộ binh cần `period.items` kind `kit` (mũ, thân, chân, giày dép, khiên, vũ khí: loại, chất liệu, màu, kích thước). `auto-film.js` từ chối và nêu đúng trường thiếu. `kit-build.js` dựng từng phần theo xương: mũ tiara/phrygian/corinthian/attic/boeotian/conical có mào, giáp vải lanh/giáp đồng/vảy/lưới, váy giáp pteruges, vạt áo có nếp, giáp ống chân, quai dép, khiên aspis/round/pelte (cẳng tay), spara/thureos/scutum (dựng thẳng trước người), giáo/sarissa/lao/kiếm/rìu, cung tay trái, bao tên, kiếm đeo hông.
 
+- Đèo núi (`native-stage.js`): `terrain.rock` 0–1 (sườn dốc lộ vách đá: vân đá chiếu ba mặt, màu `terrain.rockMat`, đỉnh đẩy lởm chởm và bậc lớp đá), `terrain.boulders` 0–1 (đá tảng trên sườn); vạt đất chân trời chìm sâu trong khu cảnh để không lòi lên chỗ chân vách. Tường đá khan: `beam` `style:"stones"` (đá hộc xếp so le, chân cắm xuống đất, đỉnh sứt). Muse: hướng dẫn đèo trong `life-plan.js`, chặn lời kể có đèo/tường đá mà dựng bãi phẳng hoặc khối trơn (`life-war-detail.cjs passIssues`).
+- Áo vải thời cổ (`kit-build.js dye`): hạ độ bão hoà màu vải (len, lanh, nỉ). Chân trần dưới váy (giáp ống chân hoặc `legs:"bare"`): bỏ phần quần của bộ đồ mẫu, dựng đùi và bắp chân trơn màu da thân người (`story.js uBare`, `kit-build.js bodySkin`).
+- Màu phim (`post.js`): tương phản tính quanh xám giữa theo mắt nhìn; trước đây quanh .5 tuyến tính nên vùng tối bị cắt về 0 và màu tối bị đẩy rực (áo tím trong bóng thành tím gắt).
+- Máy quay (`native-film.js clear`): bụi thấp cũng được chừa khoảng 1,8 m, máy không đứng sát bụi (hết bụi lá tối che nửa khung cảnh 1 Plei Me).
+
 ## Còn thô (việc tiếp theo)
-- Trận cổ: áo quần vẫn kiểu hiện đại, chưa giáp vải lanh/giáp ống chân, khiên đơn giản, chưa sarissa, chưa khiên mây Ba Tư, chưa cung; địa hình chưa có đèo và tường.
-- Kế hoạch: Muse soạn mô tả chi tiết từng loại lính/đồ vật (bộ phận, kích thước, chất liệu, nét thời kỳ, các bước dựng), qua cổng kiểm bắt buộc; Live3D dựng theo mô tả và từ chối nếu thiếu, nêu đúng trường thiếu.
+- Chân trần là ống trơn theo xương, nhìn gần còn hơi giống ma-nơ-canh; giày đen của mẫu vẫn còn dưới quai dép.
+- Kiểm thêm ánh sáng ngược nắng trong khe núi hẹp (vách khuất nắng khá tối).
 
 ## Đã xong (đợt 16/12)
 - Xưởng vẽ Live3D (`live3d/draw-workshop.*`): chọn đỉnh/cạnh/mặt, kéo, khoá theo trục X/Y/Z (chọn ô hoặc bấm phím khi đang kéo), đùn/vát/cắt/chia mịn, lưu mẫu; vật liệu mới **Sơn trên gỗ** (`finish:"paint"`: sơn bạc màu, tróc mép lộ gỗ).

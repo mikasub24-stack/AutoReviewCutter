@@ -3,6 +3,20 @@
 // đúng loại, chất liệu, màu và kích thước Muse gửi; không có mục nào thì không dựng thay bằng khối trơn.
 import * as THREE from 'three';
 
+// Vải nhuộm thời cổ (thuốc nhuộm cây, ốc, đất): màu trầm, không rực như vải công nghiệp; giữ sắc nhưng hạ độ bão hoà.
+const CLOTH = /^(wool|linen|felt|cotton|silk|hemp)$/;
+export function dye(c) { const k = new THREE.Color(c), h = {}; k.getHSL(h, THREE.SRGBColorSpace); const s = h.s > .08 ? .08 + (h.s - .08) * .3 : h.s; return k.setHSL(h.h, s, Math.min(.82, h.l * .96 + .03), THREE.SRGBColorSpace); }
+// Màu da thật của thân người mẫu: màu vật liệu human.body nhân màu trung bình của ảnh da (đọc một lần qua canvas nhỏ).
+const skinCache = new Map();
+function bodySkin(model, skinHex) {
+  let mt = null; model.traverse(o => { if (!mt && o.isMesh && o.name === 'base') for (const q of [].concat(o.material)) if (/human\.body/i.test(q.name || '')) mt = q; });
+  const fallback = new THREE.Color(skinHex).lerp(new THREE.Color('#e8c0a0'), .35); if (!mt) return fallback;
+  const img = mt.map?.image; let avg = skinCache.get(img);
+  if (img && avg === undefined) { avg = null; try { const c = document.createElement('canvas'); c.width = c.height = 16; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(img, 0, 0, 16, 16);
+    const d = x.getImageData(0, 0, 16, 16).data; let r = 0, g = 0, b = 0, n = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 200) { r += d[i]; g += d[i + 1]; b += d[i + 2]; n++; }
+    if (n) avg = new THREE.Color().setRGB(r / n / 255, g / n / 255, b / n / 255, THREE.SRGBColorSpace); } catch { avg = null; } skinCache.set(img, avg); }
+  return avg ? mt.color.clone().multiply(avg) : mt.color.clone().multiply(fallback);
+}
 const MAT_LOOK = { bronze: { r: .42, m: .35 }, iron: { r: .5, m: .3 }, linen: { r: .9, m: 0 }, felt: { r: .97, m: 0 }, wool: { r: .95, m: 0 }, leather: { r: .78, m: 0 },
   wicker: { r: .9, m: 0 }, wood: { r: .8, m: 0 }, hide: { r: .85, m: 0 }, cornel: { r: .7, m: 0 }, horn: { r: .6, m: 0 }, none: { r: .9, m: 0 } };
 const texCache = new Map();
@@ -49,7 +63,7 @@ export function buildKit(m, kit, R, skinHex) {
   const wrap = (o) => { const g = new THREE.Group(); g.add(o); return g; };   /* put() đặt lại scale của vật gắn vào xương: bọc vào nhóm để giữ hình dạng đã co giãn */
   const along = (a, b) => new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
   const jit = (c, l = .05) => new THREE.Color(c).offsetHSL((R() - .5) * .02, 0, (R() - .5) * l);
-  const mat = (col, material, extra = {}) => { const L = MAT_LOOK[material] || MAT_LOOK.linen; return new THREE.MeshStandardMaterial({ color: jit(col), roughness: L.r, metalness: L.m, side: THREE.DoubleSide, ...extra }); };
+  const mat = (col, material, extra = {}) => { const L = MAT_LOOK[material] || MAT_LOOK.linen; return new THREE.MeshStandardMaterial({ color: CLOTH.test(material || 'linen') ? dye(jit(col)) : jit(col), roughness: L.r, metalness: L.m, side: THREE.DoubleSide, ...extra }); };
   const B = { hips: bone(/Hips$/), sp1: bone(/Spine1$/), sp2: bone(/Spine2$/), neck: bone(/Neck$/), head: bone(/Head$/), top: bone(/HeadTop_End$/), la: bone(/LeftArm$/), ra: bone(/RightArm$/),
     lf: bone(/LeftForeArm$/), lh: bone(/LeftHand$/), rh: bone(/RightHand$/), ll: bone(/LeftLeg$/), rl: bone(/RightLeg$/), lft: bone(/LeftFoot$/), rft: bone(/RightFoot$/), lul: bone(/LeftUpLeg$/), rul: bone(/RightUpLeg$/) };
   const W = {}; for (const [k, b] of Object.entries(B)) if (b) W[k] = wpos(b);
@@ -110,6 +124,15 @@ export function buildKit(m, kit, R, skinHex) {
     if (!armour) { const belt = new THREE.Mesh(new THREE.CylinderGeometry(1.03, 1.03, .04, 28, 1, true), mat('#5a3e24', 'leather')); belt.scale.set(rx * .95, 1, rz * 1.08); put(B.hips, wrap(belt), new THREE.Vector3(cx, hipY + .07, cz)); }
   }
 
+  // ---- chân trần dưới váy (story.js bỏ phần quần của bộ đồ mẫu): đùi và bắp chân tròn trơn theo xương, màu đúng màu da thân người
+  if (P.legs.type === 'bare' || P.legs.type === 'greaves') {
+    const skinM = new THREE.MeshStandardMaterial({ color: bodySkin(m, skinHex), roughness: .62 });
+    const limb = (b0, k0, ka, top, mid, low, bulge) => { if (!W[b0] || !W[k0]) return; const a = W[b0].clone(), b = W[k0].clone(), h = a.distanceTo(b);
+      const pts = []; for (let i = 0; i <= 12; i++) { const u = i / 12, r = THREE.MathUtils.lerp(top, low, u) + mid * Math.sin(Math.PI * Math.min(1, u / bulge * .5)) * (1 - u) ; pts.push(new THREE.Vector2(Math.max(.012, r), h / 2 - u * h)); }
+      pts.unshift(new THREE.Vector2(.001, h / 2 + top * .6)); pts.push(new THREE.Vector2(.001, -h / 2 - low * .6));
+      const g = new THREE.Mesh(new THREE.LatheGeometry(pts, 20), skinM); g.scale.set(1, 1, .9); const w = new THREE.Group(); w.add(g); put(B[b0], w, a.clone().lerp(b, .5), along(b, a)); };
+    for (const s of ['l', 'r']) { limb(s + 'ul', s + 'l', null, .078, .006, .052, .4); limb(s + 'l', s + 'ft', null, .05, .016, .032, .55); }
+  }
   // ---- giáp ống chân, quai dép
   if (P.legs.type === 'greaves') for (const [k, f] of [['ll', 'lft'], ['rl', 'rft']]) { if (!W[k] || !W[f]) continue;
     const a = W[k].clone().add(new THREE.Vector3(0, -.03, 0)), b = W[f].clone().add(new THREE.Vector3(0, .07, 0)), h = a.distanceTo(b), gr = new THREE.Mesh(new THREE.CylinderGeometry(.062, .05, h, 18, 2, true, -Math.PI * .75, Math.PI * 1.5), mat(P.legs.color, P.legs.material));
@@ -174,6 +197,6 @@ export function buildKit(m, kit, R, skinHex) {
     const L = { xiphos: .6, kopis: .65, akinakes: .45, gladius: .65, dagger: .3 }[P.sidearm.type], g = new THREE.Group(), sc = new THREE.Mesh(new THREE.BoxGeometry(.06, L, .025), mat('#3a2a1c', 'leather')), hilt = new THREE.Mesh(new THREE.CylinderGeometry(.014, .014, .12, 6), mat('#5a3e24', 'wood'));
     hilt.position.y = L / 2 + .06; g.add(sc, hilt); put(B.hips, g, new THREE.Vector3(cx - rx * 1.02, hipY - .05, cz + .02), new THREE.Quaternion().setFromEuler(new THREE.Euler(.5, 0, .12)));
   }
-  out.hideHair = hideHair; out.top = P.torso.color; out.pants = P.legs.type === 'trousers' || P.legs.type === 'wraps' ? P.legs.color : '#' + new THREE.Color(skinHex).lerp(new THREE.Color('#e8c0a0'), .3).getHexString();   /* chân trần: màu da sáng hơn một chút để không giống quần đỏ */
+  out.hideHair = hideHair; out.bareLegs = P.legs.type === 'bare' || P.legs.type === 'greaves'; out.top = CLOTH.test(P.torso.material || 'linen') ? '#' + dye(P.torso.color).getHexString() : P.torso.color; out.pants = P.legs.type === 'trousers' || P.legs.type === 'wraps' ? '#' + dye(P.legs.color).getHexString() : '#' + new THREE.Color(skinHex).lerp(new THREE.Color('#e8c0a0'), .3).getHexString();   /* chân trần: màu da sáng hơn một chút để không giống quần đỏ */
   return out;
 }

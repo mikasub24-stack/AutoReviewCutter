@@ -25,7 +25,7 @@ export class NativeFilm {
     // lều, nhà cũng che tầm nhìn: tính như vật chắn để máy không đứng sau lều mà quay
     for (const o of stage.objects || []) if (o.kind === 'shelter' && o.at && o.size) { const r = Math.max(o.size[0], o.size[2]) / 2 + .6; this.groves.push([o.at[0] - r, o.at[2] - r, o.at[0] + r, o.at[2] + r, o.size[1]]); }
     // tán cây chìa ra khỏi mép khu rừng vài mét: máy không đứng dưới tán (cành lọt ngang khung khi ngửa máy nhìn lên)
-    this.crowns = this.groves.map(r => { const pad = r[4] > 3 ? Math.min(6, Math.max(2.5, r[4] * .32)) : .8; return [r[0] - pad, r[1] - pad, r[2] + pad, r[3] + pad, r[4] + 1.5]; });
+    this.crowns = this.groves.map(r => { const pad = r[4] > 3 ? Math.min(6, Math.max(2.5, r[4] * .32)) : 1.8;   /* bụi thấp cũng chừa khoảng: máy đứng sát bụi thì lá to che nửa khung */ return [r[0] - pad, r[1] - pad, r[2] + pad, r[3] + pad, r[4] + 1.5]; });
     const size = stage.terrain?.size; this.half = size ? [size[0] / 2 - 5, size[1] / 2 - 5] : null;
     this.cam0 = cam0;
     this.shots = this.plan(plan, cam0);
@@ -143,7 +143,7 @@ export class NativeFilm {
   clear(eye, aim) {
     const H = this.H, half = this.half;
     if (half) { eye.x = Math.max(-half[0], Math.min(half[0], eye.x)); eye.z = Math.max(-half[1], Math.min(half[1], eye.z)); }
-    for (let it = 0; it < 40; it++) { const g = this.crowns.find(r => r[4] > 4.5 && eye.x > r[0] && eye.x < r[2] && eye.z > r[1] && eye.z < r[3] && eye.y < H(eye.x, eye.z) + r[4]); if (!g) break; eye.lerp(aim, .08); }
+    for (let it = 0; it < 40; it++) { const g = this.crowns.find(r => eye.x > r[0] && eye.x < r[2] && eye.z > r[1] && eye.z < r[3] && eye.y < H(eye.x, eye.z) + r[4]); if (!g) break; eye.lerp(aim, .08); }
     for (let it = 0; it < 30; it++) {
       let hit = false;
       for (let i = 1; i < 12 && !hit; i++) { const q = eye.clone().lerp(aim, i / 12); hit = this.groves.some(r => q.x > r[0] && q.x < r[2] && q.z > r[1] && q.z < r[3] && q.y < H(q.x, q.z) + r[4] * .85); }

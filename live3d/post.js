@@ -19,7 +19,7 @@ const grade = new ShaderPass({ uniforms: { tDiffuse: { value: null }, uT: { valu
     l = dot(col, vec3(.2126, .7152, .0722)); col = mix(vec3(l), col, uSat);
     col = col / (1. + col * .05);
     col = mix(col * uLo, col * uHi, smoothstep(.1, .8, l));
-    col = (col - .5) * uCon + .5 + uLift;
+    col = pow(max(col, 0.), vec3(1. / 2.2)); col = (col - .5) * uCon + .5 + uLift; col = pow(max(col, 0.), vec3(2.2));   /* tương phản quanh xám giữa theo mắt nhìn (không quanh .5 tuyến tính): vùng tối không bị cắt về 0, màu tối không bị đẩy rực */
     col = pow(max(col, 0.), vec3(1.06)) * 1.0;
     { float lm = dot(col, vec3(.2126, .7152, .0722)), kn = .8; if (lm > kn) { float nl = kn + (lm - kn) / (1. + (lm - kn) * 1.6); col *= nl / lm; } }   /* vai sáng mềm như phim: trời, nước, áo sáng không bị cháy trắng */
     col *= 1. - uVig * smoothstep(.3, .95, r * 1.5);

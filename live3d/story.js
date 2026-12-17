@@ -134,7 +134,7 @@ export class Story {
     const kit0 = war && (era === 'ww2' || era === 'vietnam') ? pickKit(this, row, era, side, R) : null; if (kit0 && row.kit) Object.assign(kit0, row.kit);   /* nhân vật tạo tay trong Live3D Studio: mũ, súng, ba lô chọn sẵn */ const helmetM = kit0 ? (kit0.head === 'm1' ? 'm1' : null) : helmet;
     const uni = side?.uniform || ['6a6a4a', '5a5a3a', '60604a'];
     const top = war ? uni[ai % uni.length] : (CIV[row.role] || CIV.man)[0], pants = war ? uni[(ai + 1) % uni.length] : (CIV[row.role] || CIV.man)[1];
-    const skin = SKIN[row.skin] || SKIN.tan, cT = hex(top), cP = hex(pants), hs = row.height ? row.height / 1.78 : (HSCALE[row.role] || 1) * (.95 + R() * .1);
+    const skin = SKIN[row.skin] || SKIN.tan, cT = hex(top), cP = hex(pants), uBare = { value: 0 }, hs = row.height ? row.height / 1.78 : (HSCALE[row.role] || 1) * (.95 + R() * .1);
     m.scale.setScalar(hs);
     if (row.build != null) m.scale.set(hs * row.build, hs, hs * (.5 + row.build * .5));
     else if (war) { const sx = .93 + R() * .14, sz = .94 + R() * .12; m.scale.set(hs * sx, hs, hs * sz); cT.offsetHSL((R() - .5) * .025, (R() - .5) * .08, (R() - .5) * .07); cP.offsetHSL((R() - .5) * .025, (R() - .5) * .08, (R() - .5) * .06); }
@@ -157,9 +157,9 @@ export class Story {
           if(Number.isFinite(o.material.clearcoat))o.material.clearcoat*=.07;
           o.material.userData.nativeSoftCloth=true;
         }
-        o.material.roughness = .92; o.material.onBeforeCompile = sh => { sh.uniforms.cT = { value: cT }; sh.uniforms.cP = { value: cP };
+        o.material.roughness = .92; o.material.onBeforeCompile = sh => { sh.uniforms.cT = { value: cT }; sh.uniforms.cP = { value: cP }; sh.uniforms.uBare = uBare;
         sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vRY;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRY = position.y;');
-        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vRY; uniform vec3 cT; uniform vec3 cP;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(cP, cT, smoothstep(.90, .95, vRY)) * '+(textureFinish?'clamp(.53 + .94 * pow(max(.0001,dot(diffuseColor.rgb,vec3(.2126,.7152,.0722))),.38),.55,1.08)':'(.75 + .25 * diffuseColor.r)')+';'); };
+        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vRY; uniform vec3 cT; uniform vec3 cP; uniform float uBare;').replace('#include <color_fragment>', '#include <color_fragment>\nfloat bareLeg = uBare * (1.0 - smoothstep(.90, .95, vRY));\ndiffuseColor.rgb = mix(cP, cT, smoothstep(.90, .95, vRY)) * mix('+(textureFinish?'clamp(.53 + .94 * pow(max(.0001,dot(diffuseColor.rgb,vec3(.2126,.7152,.0722))),.38),.55,1.08)':'(.75 + .25 * diffuseColor.r)')+', .96, bareLeg);').replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (uBare > .5 && vRY < .905) discard;'); };   /* chân trần (váy ngắn, xà cạp): bỏ phần quần của bộ đồ mẫu, lộ chân thật của thân người bên dưới */
         if(textureFinish)o.material.customProgramCacheKey=()=> 'native-textured-cloth-1';
         o.material.needsUpdate = true; }
     });
@@ -204,7 +204,7 @@ export class Story {
     { const G = gearFor(this, m, row, era, war && !!kit0, keys, side, R, kit0); a.gear = G.out; a.kit = G.kit; a.nade = G.out.nade || null; }
     if (war && !kit0 && row.ancientKit) {   /* bộ trang phục chi tiết Muse gửi (kit-spec.js): dựng từng phần theo loại, chất liệu, màu, kích thước */
       const K = buildKit(m, row.ancientKit, R, SKIN[row.skin] || SKIN.tan); a.gear.push(...K); a.spear = true; a.bow = row.ancientKit.parts.weapon.type === 'bow';
-      cT.set(K.top).offsetHSL(0, 0, (R() - .5) * .05); cP.set(K.pants).offsetHSL(0, 0, (R() - .5) * .04);
+      cT.set(K.top).offsetHSL(0, 0, (R() - .5) * .05); cP.set(K.pants).offsetHSL(0, 0, (R() - .5) * .04); uBare.value = K.bareLegs ? 1 : 0;
       if (K.hideHair) m.traverse(o => { if (o.isMesh && o.name.toLowerCase().includes('short02')) o.visible = false; }); }
     else if (war && !kit0 && PRE_GUN.test(era)) { a.gear.push(...ancientArms(m, side, R)); a.spear = true; }   /* thời trước thuốc súng: giáo và khiên dựng tại chỗ, màu khiên theo phe */
     root.position.copy(a.pos); a.baseY = keys[0].py || 0; root.position.y = a.baseY;

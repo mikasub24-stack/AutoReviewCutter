@@ -118,6 +118,70 @@ function easedBox(w,h,d,r){
   return geom;
 }
 function support(mesh, shadows=true){mesh.castShadow=shadows;mesh.receiveShadow=true;return mesh;}
+// Độ sáng tuyến tính trung bình của từng kênh ảnh đá: chia ra để màu Muse gửi là màu trung bình thật của đá, ảnh chỉ thêm vân.
+const ROCK_MEAN=[187,149,113].map(v=>Math.pow(v/255,2.2));
+// Một hòn đá: hộp chia ô, bo tròn góc rồi méo ngẫu nhiên, vân đá chiếu theo mặt nên mỗi hòn mang vân riêng.
+function rockLump(r,sx,sy,sz,round=.38,bump=.16){
+  let g=new THREE.BoxGeometry(1,1,1,3,2,3);g.deleteAttribute('normal');g.deleteAttribute('uv');g=mergeGeometriesSafe(g);
+  const p=g.attributes.position,ph=[r()*6.3,r()*6.3,r()*6.3];
+  for(let k=0;k<p.count;k++){
+    const v=new THREE.Vector3(p.getX(k),p.getY(k),p.getZ(k)),n=v.clone().normalize().multiplyScalar(.62);
+    v.lerp(n,round);const w=1+bump*(Math.sin(v.x*7.1+ph[0])*Math.cos(v.z*6.3+ph[1])+.6*Math.sin(v.y*8.7+ph[2]));
+    p.setXYZ(k,v.x*sx*w,v.y*sy*(1+(w-1)*.5),v.z*sz*w);
+  }
+  g=g.toNonIndexed();g.computeVertexNormals();
+  const q=g.attributes.position,uv=new Float32Array(q.count*2),a=new THREE.Vector3(),b=new THREE.Vector3(),c=new THREE.Vector3(),ou=r()*4,ov=r()*4;
+  for(let t=0;t<q.count;t+=3){a.fromBufferAttribute(q,t);b.fromBufferAttribute(q,t+1);c.fromBufferAttribute(q,t+2);
+    const nn=b.clone().sub(a).cross(c.clone().sub(a));const ax=Math.abs(nn.x),ay=Math.abs(nn.y),az=Math.abs(nn.z);
+    for(let j=0;j<3;j++){const v=[a,b,c][j];let u,w;if(ay>=ax&&ay>=az){u=v.x;w=v.z;}else if(ax>=az){u=v.z;w=v.y;}else{u=v.x;w=v.y;}uv[(t+j)*2]=u*.55+ou;uv[(t+j)*2+1]=w*.55+ov;}}
+  g.setAttribute('uv',new THREE.BufferAttribute(uv,2));return g;
+}
+function mergeGeometriesSafe(g){ // gộp đỉnh trùng của hộp để méo không làm nứt mặt
+  const p=g.attributes.position,map=new Map(),pos=[],remap=new Uint32Array(p.count);
+  for(let k=0;k<p.count;k++){const key=[p.getX(k),p.getY(k),p.getZ(k)].map(v=>Math.round(v*1e4)).join(',');
+    if(!map.has(key)){map.set(key,pos.length/3);pos.push(p.getX(k),p.getY(k),p.getZ(k));}remap[k]=map.get(key);}
+  const idx=g.index?Array.from(g.index.array,i=>remap[i]):Array.from(remap);
+  const out=new THREE.BufferGeometry();out.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));out.setIndex(idx);return out;
+}
+function rockMaterial(base,tex){
+  const m=new THREE.MeshStandardMaterial({color:'#ffffff',vertexColors:true,roughness:.93,metalness:0});
+  if(tex?.diff){m.map=tex.diff;m.normalMap=tex.nor||null;m.roughnessMap=tex.rough||null;if(m.normalMap)m.normalScale.setScalar(.9);
+    for(const t of [m.map,m.normalMap,m.roughnessMap])if(t){t.wrapS=t.wrapT=THREE.RepeatWrapping;t.needsUpdate=true;}}
+  m.userData.nativeOwnedPbr=!!tex?.diff;m.userData.rockBase=base;return m;
+}
+function rockColor(out,base,f,tex){ // màu đỉnh: màu đá Muse gửi ÷ độ sáng trung bình của ảnh vân
+  out.copy(base).multiplyScalar(f);if(tex?.diff){out.r/=ROCK_MEAN[0]*1.05;out.g/=ROCK_MEAN[1]*1.05;out.b/=ROCK_MEAN[2]*1.05;}return out;
+}
+// Tường đá khan (Ariobarzanes chặn đèo): đá hộc to nhỏ khác nhau xếp so le từng lớp, chân tường to, đỉnh lởm chởm,
+// chân tường cắm sâu xuống đất để chỗ đất lồi lõm không hở chân.
+function stoneWall(a,b,height,depth,mat,seed,tex){
+  const r=rng(seed),d=b.clone().sub(a).setY(0),len=d.length(),sink=1.1,geos=[],col=new THREE.Color();
+  const base=(mat.color?mat.color.clone():new THREE.Color('#857d6e')),grey=new THREE.Color('#77746c'),ochre=new THREE.Color('#8f7a58'),dirt=new THREE.Color('#5c5444');
+  let y=-sink,c=0;
+  while(y<height-.08){
+    const top=y>height-.5,ch=Math.min(height-y,top?.22+r()*.18:.26+r()*.2),rows=Math.max(1,Math.round(depth*(1-.18*Math.max(0,y)/height)/.55)),
+      dw=depth*(1-.18*Math.max(0,y)/height);
+    for(let w=0;w<rows;w++){
+      let u=-(c%2)*.35-r()*.3;
+      while(u<len){
+        const sl=.42+r()*.62,h=ch*(.85+r()*.3)*(top?.7+r()*.6:1),sd=dw/rows*(1.02+r()*.12);
+        if(top&&r()<.12){u+=sl;continue;}   /* đỉnh tường sứt vài chỗ */
+        const g=rockLump(r,sl*1.04,h,sd,.3+r()*.15,.1+r()*.08);
+        g.rotateY((r()-.5)*.14);g.rotateZ((r()-.5)*.08);
+        const cx=Math.min(len,u+sl/2);g.translate(cx-len/2,y+h/2,(w-(rows-1)/2)*dw/rows+(r()-.5)*.05);
+        col.copy(base).lerp(r()<.5?grey:ochre,r()*.35).multiplyScalar(.74+.34*r()).lerp(dirt,Math.max(0,.35-.35*(y+sink)/(sink+.8)));
+        rockColor(col,col.clone(),1,tex);
+        const cs=new Float32Array(g.attributes.position.count*3),pp=g.attributes.position;
+        for(let k=0;k<cs.length;k+=3){const yy=(pp.getY(k/3)-y)/h,f=.8+.2*Math.min(1,yy*1.6);cs[k]=col.r*f;cs[k+1]=col.g*f;cs[k+2]=col.b*f;}
+        g.setAttribute('color',new THREE.BufferAttribute(cs,3));geos.push(g);u+=sl;
+      }
+    }
+    y+=ch;c++;
+  }
+  const mesh=support(new THREE.Mesh(mergeGeometries(geos),rockMaterial(base,tex)));
+  mesh.position.set((a.x+b.x)/2,Math.min(a.y,b.y)-height/2,(a.z+b.z)/2);mesh.rotation.y=Math.atan2(-d.z,d.x);
+  mesh.userData.nativeStones={courses:c};return mesh;
+}
 // Tường bao cát: từng bao vải gai phồng, xếp so le từng lớp, lệch nhẹ, màu bao khác nhau (không phải một khối dài trơn).
 function sandbagWall(a,b,height,depth,mat,seed){
   const r=rng(seed),bagL=.58,bagW=.34,bagH=.16,d=b.clone().sub(a).setY(0),len=d.length(),courses=Math.max(1,Math.round(height/bagH)),rows=Math.max(1,Math.round(depth/bagW));
@@ -318,11 +382,22 @@ export function buildNativeScene(scene,renderer,s,actorIds=[],skyLight=null,libr
   const res=shore?Math.min(188,Math.max(112,Math.ceil(Math.max(w,d)*2.75))):hills.length?112:76;
   const resT=terraces.length?Math.max(res,Math.min(330,Math.ceil(Math.max(w,d)*4.6))):res;
   const terrain=new THREE.PlaneGeometry(w,d,resT,resT);terrain.rotateX(-Math.PI/2);
-  const colors=[],coverage=[],pos=terrain.attributes.position;
+  const colors=[],coverage=[],rocky=[],pos=terrain.attributes.position,rockAmt=s.terrain.rock??0;
   for(let i=0;i<pos.count;i++){
     const x=pos.getX(i),z=pos.getZ(i), water=shore?waterAt(x,z):null;
     const y=hgt(x,z,water);pos.setY(i,y);
-    const shade=.86+.075*Math.sin(x*.6+z*.3)+.055*Math.cos(z*.32-x*.23);
+    let shade=.86+.075*Math.sin(x*.6+z*.3)+.055*Math.cos(z*.32-x*.23);
+    if(rockAmt){   /* sườn dốc lộ đá: độ dốc tính từ chính mặt đất, có vân lớp đá nằm ngang */
+      const e=.7,sl=Math.hypot(hgt(x+e,z,water)-hgt(x-e,z,water),hgt(x,z+e,water)-hgt(x,z-e,water))/(2*e);
+      const rk=rockAmt*S(sl+.14*Math.sin(x*.37+z*.71)+.09*Math.sin(x*1.3-z*.9),.38,.8);rocky.push(rk);
+      if(rk>.02){   /* vách đá lởm chởm: đẩy đỉnh ra/vào theo hướng dốc và bậc lớp đá, không phải mặt đồi trơn */
+        const gx=hgt(x+e,z,water)-hgt(x-e,z,water),gz=hgt(x,z+e,water)-hgt(x,z-e,water),gl=Math.hypot(gx,gz)||1;
+        const n=.5*Math.sin(x*.83+z*.41+y*.3)*Math.cos(z*.67-x*.29)+.32*Math.sin(x*2.1+y*1.7-z*.4)+.22*Math.sin(z*1.9-y*2.3+x*.7)+.12*Math.sin(x*4.3+z*3.9);
+        const ledge=((y*.45+.3*Math.sin(x*.23+z*.19))%1+1)%1,step=(ledge<.22?ledge/.22:1)-.5;
+        const out=rk*(n*1.05+step*.55);pos.setX(i,x-gx/gl*out);pos.setZ(i,z-gz/gl*out);pos.setY(i,y+rk*.35*n);
+      }
+      shade*=L(1,.84+.16*Math.sin(y*2.3+1.4*Math.sin(x*.21+z*.17))+.06*Math.sin(y*7.9+x*.5),rk);
+    }
     const mud=water?.id===shore?.water&&shore ? (1-S(y-water.y,.11,.68))*(1-S(edge(water,x,z),.6,shore.slope+1.8)) : 0;
     const specs=shore?.water?.length ? .049*Math.cos(z*4.72+x*3.55)*Math.sin(x*2.19-z*1.81):0;
     if(mosaic)coverage.push(groundTint(x,z));
@@ -361,7 +436,50 @@ export function buildNativeScene(scene,renderer,s,actorIds=[],skyLight=null,libr
     };
     gm.customProgramCacheKey=()=> 'native-ground-grass-mosaic-v1';
   }
+  const rockTex=rockAmt||s.terrain.boulders?textureLibrary?.('rock_boulder_cracked'):null;
+  const rockBase=(s.terrain.rockMat&&mats[s.terrain.rockMat]?.color?.clone())||new THREE.Color('#8a8477');
+  if(rockAmt&&rockTex?.diff){
+    terrain.setAttribute('rockMix',new THREE.Float32BufferAttribute(rocky,1));
+    rockTex.diff.wrapS=rockTex.diff.wrapT=THREE.RepeatWrapping;rockTex.diff.needsUpdate=true;
+    const tint=new THREE.Vector3(rockBase.r,rockBase.g,rockBase.b).multiplyScalar(1/.9);
+    const prev=gm.onBeforeCompile,prevKey=gm.customProgramCacheKey?.bind(gm);
+    gm.onBeforeCompile=(shader,r)=>{
+      if(prev&&prev!==THREE.Material.prototype.onBeforeCompile)prev(shader,r);
+      shader.uniforms.rockMap={value:rockTex.diff};shader.uniforms.uRockTint={value:tint};
+      shader.vertexShader=shader.vertexShader
+        .replace('#include <common>','#include <common>\nattribute float rockMix; varying float vRockMix; varying vec3 vRockW; varying vec3 vRockN;')
+        .replace('#include <begin_vertex>','#include <begin_vertex>\nvRockMix=rockMix; vRockW=(modelMatrix*vec4(transformed,1.0)).xyz; vRockN=normalize(mat3(modelMatrix)*objectNormal);');
+      shader.fragmentShader=shader.fragmentShader
+        .replace('#include <common>','#include <common>\nuniform sampler2D rockMap; uniform vec3 uRockTint; varying float vRockMix; varying vec3 vRockW; varying vec3 vRockN;')
+        .replace('#include <map_fragment>',`#include <map_fragment>
+          if(vRockMix>.004){
+            vec3 bw=pow(abs(normalize(vRockN)),vec3(4.0));bw/=dot(bw,vec3(1.0));
+            vec3 rk=texture2D(rockMap,vRockW.zy*.21).rgb*bw.x+texture2D(rockMap,vRockW.xz*.21).rgb*bw.y+texture2D(rockMap,vRockW.xy*.21).rgb*bw.z;
+            vec3 rk2=texture2D(rockMap,vRockW.zy*.047+.31).rgb*bw.x+texture2D(rockMap,vRockW.xz*.047+.31).rgb*bw.y+texture2D(rockMap,vRockW.xy*.047+.31).rgb*bw.z;
+            float rl=dot(rk,vec3(.3,.59,.11)),rd=pow(rl/max(.02,dot(rk2,vec3(.3,.59,.11))*.6+.14),1.45);   /* chỉ lấy độ sáng của vân (khe nứt, lớp đá), màu do Muse gửi */
+            diffuseColor.rgb=mix(diffuseColor.rgb,uRockTint*rd*(.8+.2*rk/max(vec3(.02),vec3(rl))),vRockMix);
+          }`);
+    };
+    gm.customProgramCacheKey=()=>(prevKey?prevKey():'')+'|native-rock-slopes-v1';
+  }
   const land=support(new THREE.Mesh(terrain,gm),false);land.name='native_terrain';group.add(land);
+  if(s.terrain.boulders){   /* đá tảng lăn đầy sườn đèo và lòng khe, to nhỏ khác nhau, cắm một phần xuống đất */
+    const R=rng((s.seed??23)+911),want=Math.min(900,Math.round(s.terrain.boulders*w*d/22)),kinds=[0,1,2,3].map(()=>rockLump(R,1,.72,.9,.42,.2));
+    const lists=kinds.map(()=>[]),m4=new THREE.Matrix4(),q=new THREE.Quaternion(),e3=new THREE.Euler();
+    for(let n=0,tries=0;n<want&&tries<want*14;tries++){
+      const x=(R()-.5)*w*.96,z=(R()-.5)*d*.96,e=.8,sl=Math.hypot(hgt(x+e,z)-hgt(x-e,z),hgt(x,z+e)-hgt(x,z-e))/(2*e);
+      if(R()>Math.max(S(sl,.28,.75),sl>.12?.05:0))continue;
+      const sz=(.35+Math.pow(R(),2.2)*2.1)*(sl>.5?1:.6);
+      e3.set((R()-.5)*.6,R()*6.28,(R()-.5)*.6);q.setFromEuler(e3);
+      m4.compose(new THREE.Vector3(x,hgt(x,z)-sz*.22,z),q,new THREE.Vector3(sz*(.8+R()*.5),sz*(.6+R()*.4),sz*(.8+R()*.5)));
+      lists[n%4].push([m4.clone(),.72+.38*R(),R()]);n++;
+    }
+    const mat=rockMaterial(rockBase,rockTex);mat.vertexColors=false;
+    const grey=new THREE.Color('#77746c'),moss=new THREE.Color('#6c6a4c'),col=new THREE.Color();
+    kinds.forEach((g,k)=>{if(!lists[k].length)return;const im=new THREE.InstancedMesh(g,mat,lists[k].length);
+      lists[k].forEach(([mm,f,h],i)=>{im.setMatrixAt(i,mm);col.copy(rockBase).lerp(h<.5?grey:moss,h*.4);rockColor(col,col.clone(),f,rockTex);im.setColorAt(i,col);});
+      im.instanceMatrix.needsUpdate=true;if(im.instanceColor)im.instanceColor.needsUpdate=true;im.name='native_boulders';support(im);group.add(im);});
+  }
   // Nền không đen: màu Muse chọn nhân với ảnh vân đất làm tối hai lần, nên khi có vân đất chỉ giữ sắc độ của màu;
   // không có vân thì giữ độ sáng tối thiểu của đất thật dưới trời.
   {const hsl={};gm.color.getHSL(hsl);if(groundPbr){const mean={coast_sand_01:114,brown_mud_02:68,dry_ground_01:121,mud_forest_diff:36,burned_ground_01:85,forest_ground_04:90,leafy_grass:131,red_laterite_soil_stones:68}[s.terrain.texture]??100,lin=Math.pow(mean/255,2.2);gm.color.setHSL(hsl.h,Math.min(hsl.s*.8,.4),.75).multiplyScalar(THREE.MathUtils.clamp(.095/(lin*.52),.8,2.6));gm.userData.albedo=gm.color.clone().multiplyScalar(lin);}   /* vân đất tối (bùn) được nâng để mặt đất dưới trời có độ sáng thật, không thành đen */else if(hsl.l<.3)gm.color.setHSL(hsl.h,hsl.s,.3);}
@@ -375,7 +493,7 @@ export function buildNativeScene(scene,renderer,s,actorIds=[],skyLight=null,libr
     for(let i=0;i<ps.count;i++){
       const x=map(ps.getX(i),hw),z=map(ps.getZ(i),hd),cx=THREE.MathUtils.clamp(x,-hw,hw),cz=THREE.MathUtils.clamp(z,-hd,hd),dd=Math.hypot(x-cx,z-cz);
       let y;
-      if(dd<.01)y=hgt(x,z)-.45;
+      if(dd<.01)y=hgt(x,z)-(Math.abs(x)<hw*.985&&Math.abs(z)<hd*.985?9:.45);   /* trong khu cảnh vạt đất chìm sâu, không lòi lên chỗ chân vách lõm */
       else{const e=hgt(cx*.995,cz*.995),hill=6+9*Math.sin(x*.011+1.3)*Math.cos(z*.009-.4)+5*Math.sin(x*.027-z*.019);y=L(e-.04,Math.max(e,hill+(dd>300?(dd-300)*.035:0)),S(dd,8,260))-.04;}
       ps.setXYZ(i,x,y,z);const k=S(dd,0,90);cols.push(L(1,far.r/Math.max(.001,base.r),k),L(1,far.g/Math.max(.001,base.g),k),L(1,far.b/Math.max(.001,base.b),k));
     }
@@ -750,7 +868,8 @@ export function buildNativeScene(scene,renderer,s,actorIds=[],skyLight=null,libr
     else if(o.kind==='profile'){
       const sh=new THREE.Shape(o.points.map(x=>new THREE.Vector2(...x)));
       const g=new THREE.ExtrudeGeometry(sh,{depth:o.depth,bevelEnabled:false,steps:1});metricSurface(g,o,m);local.add(support(new THREE.Mesh(g,m)));
-    }else if(o.kind==='beam'&&o.style==='sandbags')local.add(sandbagWall(V(o.from),V(o.to),o.width,o.thick,m,(s.seed??23)+[...o.id].reduce((h,ch)=>h*31+ch.charCodeAt(0)>>>0,7)));
+    }else if(o.kind==='beam'&&o.style==='stones')local.add(stoneWall(V(o.from),V(o.to),o.width,o.thick,m,(s.seed??23)+[...o.id].reduce((h,ch)=>h*31+ch.charCodeAt(0)>>>0,7),textureLibrary?.('rock_boulder_cracked')));
+    else if(o.kind==='beam'&&o.style==='sandbags')local.add(sandbagWall(V(o.from),V(o.to),o.width,o.thick,m,(s.seed??23)+[...o.id].reduce((h,ch)=>h*31+ch.charCodeAt(0)>>>0,7)));
     else if(o.kind==='beam')bracedBox(local,V(o.from),V(o.to),o.width,o.thick,m);
     else if(o.kind==='model'){
       // Vật dựng theo từng bước (Xưởng vẽ hoặc Muse viết): mỗi bộ phận, mỗi vật liệu là một lưới riêng có tên để soát và bấm chọn.
