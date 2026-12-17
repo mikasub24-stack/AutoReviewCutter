@@ -179,7 +179,7 @@ function isCurved(p) {
 function groundIssues(scene,brief,linked) {
   if(!brief.features.some(f=>f.ground))return [];
   let ready;
-  try { ready=compileNativeLayout(scene.nativeStage); }
+  try { ready=compileNativeLayout(scene.nativeStage,{strict:true}); }
   catch(e) { return [String(e.message)]; }
   if(!Array.isArray(ready?.objects))return ['thiếu hình học đã dựng để đối chiếu mặt đất.'];
   const geom=new Map(ready.objects.filter(x=>plain(x)).map(x=>[x.id,x])), issues=[];

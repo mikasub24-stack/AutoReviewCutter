@@ -34,7 +34,7 @@ function checkNativeScene(s, actorIds=[]) {
   if(!s.terrain)die('thiếu terrain');
   vec(s.terrain.size,2,4,180,'terrain.size'); number(s.terrain.relief??0,0,18,'terrain.relief');
   number(s.terrain.height??0,-12,12,'terrain.height');needMat(s.terrain.mat);if(mats[s.terrain.mat].surface)die('địa hình dùng terrain.texture, không dùng surface');
-  number(s.terrain.rock??0,0,1,'terrain.rock (đá lộ trên sườn dốc 0–1)');number(s.terrain.boulders??0,0,1,'terrain.boulders (đá tảng 0–1)');
+  number(s.terrain.rock??0,0,1,'terrain.rock (đá lộ trên sườn dốc 0–1)');number(s.terrain.boulders??0,0,1,'terrain.boulders (đá tảng 0–1)');number(s.terrain.snow??0,0,1,'terrain.snow (tuyết phủ 0–1)');
   if(s.terrain.rockMat!=null)needMat(s.terrain.rockMat);
   if(s.terrain.landform!=null&&!['plain','ridge','dunes','coast'].includes(s.terrain.landform))die('địa hình chưa hỗ trợ');
   if(s.terrain.features!=null){

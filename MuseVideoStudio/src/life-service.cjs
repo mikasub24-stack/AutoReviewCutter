@@ -180,6 +180,7 @@ function createLifeService({ getSettings = () => ({}), voice = null, ensureAllow
       for (const sp of spoken) envs.push(sp ? await envelope(t.ffmpeg, sp.file, signal) : null);
       if (signal.aborted) throw stopped();
       const timeline = Plan.compile(script, { durations: spoken.map(s => (s ? s.seconds : 0)), fps: FPS, style: config.style, envs });
+      for (const note of NativePreflight.nativeStageNotes(timeline)) say(note);
       NativePreflight.assertNativeStages(timeline);   // trận đánh thiếu phe / vũ khí sai thời: báo đúng cảnh trước khi mở cửa sổ vẽ, không tự thử lại
       if (timeline.era) timeline.sub = subtitleFor(config.subtitle);   // font / cỡ / vị trí phụ đề do người dùng chọn
       if (timeline.era) WarSound.assignWarFx(timeline);   // giờ bắn / giờ pháo nổ: bộ vẽ và tiếng động dùng chung để khớp nhau
