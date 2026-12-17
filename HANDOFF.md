@@ -1,6 +1,6 @@
 # HANDOFF — Muse + Live3D (cập nhật mỗi lần đẩy)
 
-Ghi chú để người/trợ lý khác (Codex…) làm tiếp từ repo. Cập nhật: 2026-12-16.
+Ghi chú để người/trợ lý khác (Codex…) làm tiếp từ repo. Cập nhật: 2026-12-17.
 
 ## Nhánh và việc của từng nhánh
 
@@ -20,6 +20,17 @@ Live3D và Muse là hai lịch sử riêng trong cùng repo (Live3D: gốc là `
 - Trước khi đẩy: fetch và gộp phần người khác đã đẩy; không force-push.
 - Không âm thanh tổng hợp (chỉ dùng mẫu WAV trong `assets/sfx/<loại>/`); không mẫu 3D tạo bằng AI (dựng bằng code trong Live3D).
 - Muse giữ bản sao y hệt của Live3D: `src/life-native-validate.js` = `live3d/native-validate.js`, `src/life-native-layout.js` = `live3d/native-layout.js`, `src/life-mesh-kit.js` = `live3d/mesh-kit.js`. Sửa bên Live3D thì chép sang.
+
+## Đã xong (đợt 17/12)
+- Trận thời cổ (`story.js ancientArms`, `native-battle.js`): giáo gắn vào xương tay phải (dựng đứng), khiên tròn màu phe ở cẳng tay trái, ném lao, loạt tên (`volley`, `missile`), không tiếng súng khi thời kỳ trước thuốc súng. `auto-film.js` báo rõ phe thiếu và đơn vị/sự kiện không hợp thời.
+- `native-validate.js`: năm trước Công nguyên ghi số âm (-330); năm 0 hoặc ngoài -3500..2100 bị từ chối. Muse có bản sao y hệt.
+- Máy quay (`native-film.js`): cảnh nhìn lên/hạ dù chọn chỗ đặt máy không nằm dưới tán cây (hết cành cây chắn khung); khi cắt sang cảnh theo đơn vị mà lính chưa vào khung thì giữ cảnh trước tối đa 2,5 s (hết khoảng trống đầu cảnh).
+- Bao cát (`native-stage.js sandbagWall`): lấy màu vật liệu Muse gửi, nếp và đáy bao sẫm hơn, hàng dưới ngả màu đất; không đổi ánh sáng.
+- Dáng đi: lệnh `move` không bắn dùng `move_walk_carry` (chân, lưng theo nhịp đi bộ thẳng người, tay giữ súng), hết dáng khom áp sát.
+
+## Còn thô (việc tiếp theo)
+- Trận cổ: áo quần vẫn kiểu hiện đại, chưa giáp vải lanh/giáp ống chân, khiên đơn giản, chưa sarissa, chưa khiên mây Ba Tư, chưa cung; địa hình chưa có đèo và tường.
+- Kế hoạch: Muse soạn mô tả chi tiết từng loại lính/đồ vật (bộ phận, kích thước, chất liệu, nét thời kỳ, các bước dựng), qua cổng kiểm bắt buộc; Live3D dựng theo mô tả và từ chối nếu thiếu, nêu đúng trường thiếu.
 
 ## Đã xong (đợt 16/12)
 - Xưởng vẽ Live3D (`live3d/draw-workshop.*`): chọn đỉnh/cạnh/mặt, kéo, khoá theo trục X/Y/Z (chọn ô hoặc bấm phím khi đang kéo), đùn/vát/cắt/chia mịn, lưu mẫu; vật liệu mới **Sơn trên gỗ** (`finish:"paint"`: sơn bạc màu, tróc mép lộ gỗ).
