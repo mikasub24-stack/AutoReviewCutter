@@ -357,7 +357,7 @@ function checkPeriodBrief(p,actorIds) {
 // không ai chạy nhanh hơn sức người hay sức xe, thương vong không vượt quân số.
 const BATTLE_KINDS={infantry:7,tank:15,truck:18,jeep:22,halftrack:15,howitzer:0,helicopter:60};
 const BATTLE_DO=['hold','move','advance','fire','retreat','prone','fall'];
-const BATTLE_EV=['shell','airstrike','napalm','smoke','flare','airdrop','paradrop'];
+const BATTLE_EV=['shell','airstrike','napalm','smoke','flare','airdrop','paradrop','rockfall'];   // rockfall: đá tảng lăn từ sườn núi, vách đèo xuống chỗ at
 const DROP_PLANES=['cv2','cv7','c123','c130','c47'],DROP_YEARS={cv2:1961,cv7:1964,c123:1955,c130:1956,c47:1941},DROP_FALL={airdrop:8.4,paradrop:6.7};
 function checkBattle(b,size,period){
   if(!b||typeof b!=='object'||Array.isArray(b))die('battle');
@@ -414,10 +414,11 @@ function checkBattle(b,size,period){
     if(!Array.isArray(b.events)||b.events.length>24)die('battle.events');
     let prev=-1;for(const [i,e] of b.events.entries()){const p='battle.events['+i+']';
       const drop=e&&['airdrop','paradrop'].includes(e.kind);
-      for(const q of Object.keys(e||{}))if(!['p','line','kind','at','radius','count',...(drop?['aircraft','cargo','canopy','from','altitude','side']:[])].includes(q))die(p+' không hỗ trợ '+q);
+      for(const q of Object.keys(e||{}))if(!['p','line','kind','at','radius','count',...(drop?['aircraft','cargo','canopy','from','altitude','side']:e?.kind==='rockfall'?['from']:[])].includes(q))die(p+' không hỗ trợ '+q);
       const t=number(e.p,0,100,p+'.p');if(t<prev)die('battle.events phải theo thứ tự thời gian');prev=t;
       if(!BATTLE_EV.includes(e.kind))die(p+'.kind chưa hỗ trợ '+e.kind);at(e.at,p+'.at');
       if(e.radius!=null)number(e.radius,1,40,p+'.radius');if(e.count!=null&&(!Number.isInteger(e.count)||e.count<1||e.count>12))die(p+'.count');
+      if(e.kind==='rockfall'&&e.from!=null){at(e.from,p+'.from');const d=Math.hypot(e.from[0]-e.at[0],e.from[1]-e.at[1]);if(d<6||d>150)die(p+'.from: chỗ đá bắt đầu lăn phải cách chỗ đá rơi tới 6–150 m (trên sườn núi hoặc đỉnh vách)');}
       if(drop){
         if(!DROP_PLANES.includes(e.aircraft))die(p+'.aircraft: máy bay thả dù phải là một trong '+DROP_PLANES.join(', ')+' (đúng loại nguồn ghi)');
         if(e.kind==='airdrop'&&e.cargo!=null&&!['a22','crates'].includes(e.cargo))die(p+'.cargo: a22 hoặc crates');

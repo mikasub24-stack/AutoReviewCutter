@@ -10,6 +10,8 @@ function sandbagIssues(text, objects) {
 /* Đèo núi và tường đá chặn đèo (vd. Cổng Ba Tư, Ariobarzanes): lời kể có đèo thì địa hình phải có hai dãy núi kẹp khe hẹp và sườn lộ đá,
    có tường đá chặn đèo thì dựng tường đá khan (beam style "stones"), không để bãi phẳng hay một khối hộp. */
 const PASS = /\bđèo\b|hẻm\s+núi|khe\s+núi|cổng\s+ba\s+tư|\bmountain\s+pass\b|\bthe\s+pass\b|\bgorge\b|\bdefile\b|persian\s+gates|thermopylae/iu;
+/* Đá lăn từ vách xuống (Ariobarzanes cho lăn đá xuống quân Macedonia): lời kể có lăn đá thì trận phải có sự kiện rockfall. */
+const ROCKS = /lăn\s+đá|đá\s+lăn|đẩy\s+đá|đá\s+tảng\s+(lăn|rơi|đổ)|ném\s+đá\s+xuống|rolled?\s+(down\s+)?(rocks|boulders|stones)|(rocks|boulders|stones)\s+(were\s+)?(rolled|hurled|thrown|crashed|tumbled)|rockfall|landslide/iu;
 const WALL = /tường\s+đá|lũy\s+đá|xây\s+tường|walled|stone\s+wall|\bwall(ed)?\s+(off|the\s+pass)|rampart/iu;
 function passIssues(text, plan3d) {
   const said = String(text || ''), out = [], s = plan3d || {}, ter = s.terrain || {};
@@ -23,6 +25,8 @@ function passIssues(text, plan3d) {
     if (!list.some(o => o && (o.kind === 'beam' || o.part?.kind === 'beam') && (o.style ?? o.part?.style) === 'stones'))
       out.push('lời kể có tường đá chặn: dựng beam style:"stones" (tường đá khan) ngang qua khe, from/to nằm ngang, width là chiều cao 1.5–3 m, thick là bề dày 0.8–1.5 m, hai đầu cắm vào sườn núi, không dùng khối hộp trơn.');
   }
+  if (ROCKS.test(said) && !(Array.isArray(s.battle?.events) && s.battle.events.some(e => e && e.kind === 'rockfall')))
+    out.push('lời kể có lăn đá từ vách xuống: thêm battle.events {line,kind:"rockfall",at:[x,z] chỗ đá rơi tới (giữa quân bị đá lăn trúng),from:[x,z] trên sườn núi hoặc đỉnh vách cách at 10–40 m,radius 3–8,count 4–12}; đặt losses ở đơn vị bị trúng cùng câu kể.');
   return out;
 }
 module.exports = { sandbagIssues, passIssues };

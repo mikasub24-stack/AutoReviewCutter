@@ -20,3 +20,11 @@ test('có tường đá mà dựng khối hộp thì bị yêu cầu tường đ
 test('cảnh không có đèo hay tường thì không đòi gì', () => {
   assert.deepEqual(passIssues('Quân tiến qua đồng cỏ.', { terrain: {}, objects: [] }), []);
 });
+test('lời kể có lăn đá mà trận không có rockfall thì bị yêu cầu thêm', () => {
+  const plan = { terrain: {}, objects: [], battle: { events: [{ kind: 'smoke', p: 10, at: [0, 0] }] } };
+  const out = passIssues('Quân Ba Tư lăn đá từ vách xuống đầu quân Macedonia.', plan);
+  assert.equal(out.length, 1);
+  assert.match(out[0], /rockfall/);
+  plan.battle.events.push({ kind: 'rockfall', p: 30, at: [0, 8] });
+  assert.deepEqual(passIssues('The Persians rolled boulders down onto the Macedonians.', plan), []);
+});
