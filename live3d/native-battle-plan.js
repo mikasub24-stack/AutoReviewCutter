@@ -12,7 +12,7 @@ export function unitAt(unit, p) {
 }
 // Chỗ đứng của từng người trong đội hình, tính theo hướng đơn vị đang nhìn.
 export function slot(unit, j, n, yaw) {
-  const sp = unit.spacing ?? (unit.kind === 'infantry' ? 2.2 : 9), f = unit.formation || 'line', fx = Math.cos(yaw), fz = -Math.sin(yaw), bx = Math.sin(yaw), bz = Math.cos(yaw);
+  const sp = unit.spacing ?? (unit.kind === 'infantry' ? 2.2 : unit.kind === 'cavalry' ? 3.2 : 9), f = unit.formation || 'line', fx = Math.cos(yaw), fz = -Math.sin(yaw), bx = Math.sin(yaw), bz = Math.cos(yaw);
   let s = 0, b = 0;   // s: ngang mặt đơn vị, b: lùi về sau
   if (f === 'column') { s = (j % 2 ? .6 : -.6); b = Math.floor(j / 2) * sp; }
   else if (f === 'wedge') { const r = Math.ceil(j / 2); s = (j % 2 ? 1 : -1) * r * sp * .8; b = r * sp * .7; }

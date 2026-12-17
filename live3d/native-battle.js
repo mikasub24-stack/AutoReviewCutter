@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { Battle } from './battle.js';
 import { AirDrop } from './airdrop.js';
+import { buildHorse } from './horse.js';
 
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 const AIR = new Set(['helicopter', 'fighter', 'bomber']);
@@ -13,6 +14,18 @@ const PRE_GUN = /ancient|medieval|classic|bronze|iron|fiction/;   // thời trư
 import { unitAt, slot } from './native-battle-plan.js';
 export { unitAt, slot };
 
+// người ngồi trên ngựa: dáng ngồi ghế được sửa thành ngồi cưỡi: hai đùi dạng ra ôm sườn ngựa, cẳng chân buông xuôi (thời cổ không có bàn đạp)
+const _q = new THREE.Quaternion(), _w = new THREE.Quaternion(), _p = new THREE.Quaternion();
+function worldTurn(b, axis, ang) { if (!b) return; _q.setFromAxisAngle(axis, ang); b.getWorldQuaternion(_w); b.parent.getWorldQuaternion(_p); b.quaternion.copy(_p.invert().multiply(_q.multiply(_w))); b.updateWorldMatrix(false, true); }
+function straddle(a) {
+  const bone = n => a.m.getObjectByName('mixamorig' + n); a.root.updateMatrixWorld(true);
+  const side = V3(Math.cos(a.yaw), 0, -Math.sin(a.yaw));
+  for (const [nm, sg] of [['Left', 1], ['Right', -1]]) {
+    worldTurn(bone(nm + 'UpLeg'), UP, sg * STRADDLE.abd); worldTurn(bone(nm + 'UpLeg'), side, STRADDLE.thigh);
+    worldTurn(bone(nm + 'Leg'), side, STRADDLE.knee);
+  }
+}
+const STRADDLE = { abd: .42, thigh: .55, knee: -.35 }, UP = new THREE.Vector3(0, 1, 0);
 export class NativeBattle extends Battle {
   constructor(S, sc, side0, side1, plan) { NativeBattle._plan = plan; super(S, sc, side0, side1); }
   initOrders() { this.plan = NativeBattle._plan; NativeBattle._plan = null; this.olist = []; this.oi = 0; this.scripted = false; this._rm = new Set(); this.hint = null; this.cmd = { mode: ['engage', 'engage'], vmode: ['engage', 'engage'], until: [0, 0], vuntil: [0, 0], setT: [-1, -1], fireUntil: 0, navalUntil: 0, airUntil: 0 }; }
@@ -24,7 +37,7 @@ export class NativeBattle extends Battle {
     for (const u of plan.units) {
       const sd = u.side === 'b' ? 1 : 0, side = sd ? this.sideB : this.sideA, nat = (side && (side.nat || side.id)) || (sd ? this.n1 : this.n0);
       const st = unitAt(u, 0), yaw0 = this.heading(u, 0), unit = { def: u, sd, men: [], cars: [], lost: 0 };
-      if (u.kind === 'infantry') {
+      if (u.kind === 'infantry' || u.kind === 'cavalry') {
         for (let j = 0; j < u.count; j++) {
           const kitSpec = ((this.sc.nativeStage && this.sc.nativeStage.period && this.sc.nativeStage.period.items) || []).find(it => it && it.kind === 'kit' && it.unit === u.id);
           const row = { id: u.id + '_' + j, role: 'soldier', side: side?.id, skin: ['tan', 'olive', 'brown', 'fair'][j % 4], keys: [{ f: 0, at: 'stand1', pose: 'stand' }], ...(kitSpec ? { ancientKit: kitSpec } : {}) };
@@ -32,6 +45,10 @@ export class NativeBattle extends Battle {
           const [ox, oz] = slot(u, j, u.count, yaw0); a.pos.set(st.x + ox, 0, st.z + oz); a.pz = a.pos.z; a.sd = sd; a.yaw = yaw0; a.root.rotation.y = yaw0; a.dead = false; a.doom = 1e9; a.fireT = this.R() * 1.2; a.slot = j; a.unit = unit; a.cur = null;
           a.root.position.set(a.pos.x, H(a.pos.x, a.pz), a.pz);
           this.setAct(a, this.pre ? ['pose_hold_spear', 'pose_stand'] : ['pose_hold_rifle', 'pose_stand']); this.crowd.push(a); unit.men.push(a);
+          if (u.kind === 'cavalry') {   // kỵ binh: mỗi người một con ngựa dựng thủ tục, khăn yên theo màu phe
+            const hz = buildHorse({ seed: 17 + this.units.length * 31 + j * 7, cloth: [[0x7a2a22, 0x8a6a2a, 0x5a2a3a], [0x2a3a6a, 0x3a4a2a, 0x4a2a5a]][sd][j % 3] });
+            hz.group.position.set(a.pos.x, H(a.pos.x, a.pz), a.pz); hz.group.rotation.y = yaw0; this.scene.add(hz.group); a.horse = hz; a.hv = 0; this.setAct(a, ['pose_sit', 'pose_stand']);
+          }
         }
       } else {
         for (let j = 0; j < u.count; j++) {
@@ -81,6 +98,7 @@ export class NativeBattle extends Battle {
     fx.update(dt);
   }
   stepMan(a, unit, s, k, yaw, speed, tc, shooting, dt, H) {
+    if (a.horse) return this.stepRider(a, unit, s, k, yaw, speed, tc, shooting, dt, H);
     const S = this.S, R = this.R, fx = this.fx; a.mixer.update(dt);
     if (a.dead) { a.deadT += dt; a.baseY = H(a.pos.x, a.pz); a.root.position.set(a.pos.x, a.baseY, a.pz); S.dieFX(a, { pose: 'die', f: 1, dir: a.dd }, 1 + a.deadT / S.dur); return; }
     if (this.t > a.doom) { a.dead = true; a.st = 'dying'; a.deadT = 0; a.dd = k.do === 'retreat' ? 'front' : 'back'; this.setAct(a, ['pose_stand']); fx.puff('smoke', V3(a.pos.x, H(a.pos.x, a.pz) + .3, a.pz), V3(0, .3, 0), 1.2, .5, 1.5, 0x9a8e78, 0xbdb39c, false, .3, .6, .1); return; }
@@ -177,6 +195,33 @@ export class NativeBattle extends Battle {
       v.ft = .9 + R() * .6; const tp = V3(tc[0] + (R() - .5) * 8, H(tc[0], tc[1]), tc[1] + (R() - .5) * 8), mp = p.clone().setY(p.y - .8); fx.muzzle(mp, tp.clone().sub(mp).normalize(), 1.2, { kind: 'mg', nat: v.nat }); fx.tracer(mp, tp, 150);
       if (R() < .35) fx.at(fx.t + .3, f => f.explosion(tp, .4));
     }
+  }
+  // kỵ binh: ngựa đi đúng đường, đúng lúc như bộ binh nhưng nhanh hơn; người ngồi giữa lưng, hai chân kẹp hai bên sườn ngựa.
+  // Đến mốc ngã: người rơi xuống đất cạnh ngựa, ngựa đứng lại. Gần mục tiêu thì phóng lao, xa thì cung thủ phía sau bắn tên (volley).
+  stepRider(a, unit, s, k, yaw, speed, tc, shooting, dt, H) {
+    const S = this.S, R = this.R, fx = this.fx, hz = a.horse, hg = hz.group; a.mixer.update(dt);
+    if (a.dead) { hz.update(dt, 0); a.deadT += dt; a.baseY = H(a.pos.x, a.pz); a.root.position.set(a.pos.x, a.baseY, a.pz); S.dieFX(a, { pose: 'die', f: 1, dir: a.dd }, 1 + a.deadT / S.dur); return; }
+    if (this.t > a.doom) { a.dead = true; a.st = 'dying'; a.deadT = 0; a.dd = 'back'; this.setAct(a, ['pose_stand']);
+      const sx = Math.cos(a.yaw), sz = -Math.sin(a.yaw); a.pos.x = hg.position.x + sx * 1.1; a.pz = hg.position.z + sz * 1.1; a.pos.z = a.pz;   // ngã xuống đất bên sườn ngựa
+      fx.puff('smoke', V3(a.pos.x, H(a.pos.x, a.pz) + .3, a.pz), V3(0, .3, 0), 1.4, .6, 1.8, 0x9a8e78, 0xbdb39c, false, .3, .6, .1); return; }
+    const n = unit.def.count, [ox, oz] = slot(unit.def, a.slot, n, k.do === 'retreat' && s.moving ? yaw + Math.PI : yaw);
+    const wx = s.x + ox, wz = s.z + oz, dx = wx - a.pos.x, dz = wz - a.pz, d = Math.hypot(dx, dz);
+    const vmax = Math.max(speed * 1.2, 2.5), want = Math.min(vmax, d / Math.max(dt, 1e-3), d > .3 ? vmax : 0);
+    a.hv += clamp(want - a.hv, -4 * dt, 3 * dt); a.hv = Math.max(0, a.hv);   // ngựa tăng tốc, hãm dần chứ không dừng phắt
+    const step = Math.min(d, a.hv * dt); if (d > .02) { a.pos.x += dx / d * step; a.pz += dz / d * step; a.pos.z = a.pz; }
+    let face = d > .4 ? Math.atan2(dx, dz) : yaw; if (shooting && tc && d < .4) face = Math.atan2(tc[0] - a.pos.x, tc[1] - a.pz);
+    const dy = Math.atan2(Math.sin(face - a.yaw), Math.cos(face - a.yaw)); a.yaw += clamp(dy, -1.6 * dt, 1.6 * dt);
+    const gy = H(a.pos.x, a.pz), ahead = H(a.pos.x + Math.sin(a.yaw) * 1.1, a.pz + Math.cos(a.yaw) * 1.1), back = H(a.pos.x - Math.sin(a.yaw) * 1.1, a.pz - Math.cos(a.yaw) * 1.1);
+    hg.position.set(a.pos.x, gy, a.pz); hg.rotation.set(0, 0, 0); hg.rotateY(a.yaw); hg.rotateX(-Math.atan2(ahead - back, 2.2) * .8);   // ngựa ngả theo dốc
+    hz.update(dt, step / Math.max(dt, 1e-4));
+    hg.updateMatrixWorld(true); const seat = hz.saddle.getWorldPosition(new THREE.Vector3());
+    if (a.cn !== 'pose_sit') { a.cn = null; this.setAct(a, ['pose_sit', 'pose_stand']); }
+    a.root.rotation.y = a.yaw; a.root.position.copy(seat); a.root.updateMatrixWorld(true);   // đặt hông người đúng giữa lưng ngựa
+    const hip = a.m.getObjectByName('mixamorigHips'); if (hip) a.root.position.add(seat.clone().sub(hip.getWorldPosition(new THREE.Vector3())));
+    straddle(a);
+    if (this.pre && shooting && tc && (a.fireT -= dt) <= 0) { const dd = Math.hypot(tc[0] - a.pos.x, tc[1] - a.pz); a.fireT = 2.4 + R() * 2.6;
+      if (dd < 40 && a.slot % 2 === 0) { const wa = Math.atan2(tc[0] - a.pos.x, tc[1] - a.pz), f3 = V3(Math.sin(wa), 0, Math.cos(wa)), aim = V3(tc[0] + (R() - .5) * 6, 0, tc[1] + (R() - .5) * 6); aim.y = H(aim.x, aim.z);
+        this.missile('javelin', seat.clone().setY(seat.y + .7).addScaledVector(f3, .5), aim); } }
   }
   // đá tảng lăn: thả từ sườn núi / đỉnh vách (from, không ghi thì tự leo dốc từ chỗ rơi tới), lăn theo độ dốc thật của địa hình,
   // nảy khi gặp gờ, rơi khi qua mép vách, tung bụi khi chạm đất, dừng ở lòng đèo. Người đến mốc ngã theo lời kể thì ngã khi đá tới;
