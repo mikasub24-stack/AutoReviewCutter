@@ -28,6 +28,8 @@ Live3D và Muse là hai lịch sử riêng trong cùng repo (Live3D: gốc là `
 - Bao cát (`native-stage.js sandbagWall`): lấy màu vật liệu Muse gửi, nếp và đáy bao sẫm hơn, hàng dưới ngả màu đất; không đổi ánh sáng.
 - Dáng đi: lệnh `move` không bắn dùng `move_walk_carry` (chân, lưng theo nhịp đi bộ thẳng người, tay giữ súng), hết dáng khom áp sát.
 
+- Bộ trang phục chi tiết bắt buộc (`kit-spec.js`, Muse có bản sao `src/life-kit-spec.js`): trận thời trước thuốc súng, mỗi đơn vị bộ binh cần `period.items` kind `kit` (mũ, thân, chân, giày dép, khiên, vũ khí: loại, chất liệu, màu, kích thước). `auto-film.js` từ chối và nêu đúng trường thiếu. `kit-build.js` dựng từng phần theo xương: mũ tiara/phrygian/corinthian/attic/boeotian/conical có mào, giáp vải lanh/giáp đồng/vảy/lưới, váy giáp pteruges, vạt áo có nếp, giáp ống chân, quai dép, khiên aspis/round/pelte (cẳng tay), spara/thureos/scutum (dựng thẳng trước người), giáo/sarissa/lao/kiếm/rìu, cung tay trái, bao tên, kiếm đeo hông.
+
 ## Còn thô (việc tiếp theo)
 - Trận cổ: áo quần vẫn kiểu hiện đại, chưa giáp vải lanh/giáp ống chân, khiên đơn giản, chưa sarissa, chưa khiên mây Ba Tư, chưa cung; địa hình chưa có đèo và tường.
 - Kế hoạch: Muse soạn mô tả chi tiết từng loại lính/đồ vật (bộ phận, kích thước, chất liệu, nét thời kỳ, các bước dựng), qua cổng kiểm bắt buộc; Live3D dựng theo mô tả và từ chối nếu thiếu, nêu đúng trường thiếu.

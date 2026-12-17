@@ -5,6 +5,7 @@ import { buildEnv, rng } from './env.js';
 import * as NAT from './nature.js';
 import { Battle, fixWorldMats, crossMode } from './battle.js';
 import { NativeBattle } from './native-battle.js';
+import { buildKit } from './kit-build.js';
 import { FX } from './fx.js';
 import { foliageLift, scenicAirHeight } from './auto-film.js';
 import { NativeFilm } from './native-film.js';
@@ -129,7 +130,7 @@ export class Story {
     const stable=Array.from(row.id).reduce((h,c)=>Math.imul(h^c.charCodeAt(0),16777619),2166136261);
     const G = this.gltf, R = rng(this.autoFilm && sc.nativeStage ? stable : 1000 + ai * 31 + (this.sceneIx + 1) * 7 + row.id.charCodeAt(0));
     const m = SkeletonUtils.clone(G.scene), sid = row.side === 'a' ? this.sideIds[0] : row.side === 'b' ? this.sideIds[1] : row.side, side = this.sides[sid] || this.sides[this.sideIds[ai % Math.max(1, this.sideIds.length)]] || null,   /* kịch bản Muse ghi phe 'a' / 'b' = phe thứ nhất / thứ hai; trước đây không khớp nên nhân vật chính lẫn quân phục hai nước */ war = WAR_ROLES.includes(row.role), era = tl.era || 'fiction';
-    const helmet = !war ? null : era === 'ancient' ? (R() < .5 ? 'corinthian' : 'casco') : era === 'medieval' ? 'casco' : (era === 'fiction' ? null : 'm1');
+    const helmet = !war || row.ancientKit ? null : era === 'ancient' ? (R() < .5 ? 'corinthian' : 'casco') : era === 'medieval' ? 'casco' : (era === 'fiction' ? null : 'm1');
     const kit0 = war && (era === 'ww2' || era === 'vietnam') ? pickKit(this, row, era, side, R) : null; if (kit0 && row.kit) Object.assign(kit0, row.kit);   /* nhân vật tạo tay trong Live3D Studio: mũ, súng, ba lô chọn sẵn */ const helmetM = kit0 ? (kit0.head === 'm1' ? 'm1' : null) : helmet;
     const uni = side?.uniform || ['6a6a4a', '5a5a3a', '60604a'];
     const top = war ? uni[ai % uni.length] : (CIV[row.role] || CIV.man)[0], pants = war ? uni[(ai + 1) % uni.length] : (CIV[row.role] || CIV.man)[1];
@@ -201,7 +202,11 @@ export class Story {
         k.drift = { dx: dir.x * L, dz: dir.z * L, t1: nx ? nx.f : 1 }; ox += k.drift.dx; oz += k.drift.dz; } }
     const a = { id: row.id, row, root, m, mixer, keys, war, era, side, cur: null, act: null, pos: new THREE.Vector3(keys[0].x, 0, keys[0].z), yaw: 0, hs, moving: false };
     { const G = gearFor(this, m, row, era, war && !!kit0, keys, side, R, kit0); a.gear = G.out; a.kit = G.kit; a.nade = G.out.nade || null; }
-    if (war && !kit0 && PRE_GUN.test(era)) { a.gear.push(...ancientArms(m, side, R)); a.spear = true; }   /* thời trước thuốc súng: giáo và khiên dựng tại chỗ, màu khiên theo phe */
+    if (war && !kit0 && row.ancientKit) {   /* bộ trang phục chi tiết Muse gửi (kit-spec.js): dựng từng phần theo loại, chất liệu, màu, kích thước */
+      const K = buildKit(m, row.ancientKit, R, SKIN[row.skin] || SKIN.tan); a.gear.push(...K); a.spear = true; a.bow = row.ancientKit.parts.weapon.type === 'bow';
+      cT.set(K.top).offsetHSL(0, 0, (R() - .5) * .05); cP.set(K.pants).offsetHSL(0, 0, (R() - .5) * .04);
+      if (K.hideHair) m.traverse(o => { if (o.isMesh && o.name.toLowerCase().includes('short02')) o.visible = false; }); }
+    else if (war && !kit0 && PRE_GUN.test(era)) { a.gear.push(...ancientArms(m, side, R)); a.spear = true; }   /* thời trước thuốc súng: giáo và khiên dựng tại chỗ, màu khiên theo phe */
     root.position.copy(a.pos); a.baseY = keys[0].py || 0; root.position.y = a.baseY;
     const staged = this.autoFilm && !!sc.nativeStage;
     if(staged){

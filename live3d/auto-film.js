@@ -1,5 +1,6 @@
 import { checkNativeScene } from './native-stage.js';
 import './native-layout.js';
+import './kit-spec.js';
 // Automatic rendering only. Do not mutate the authored script or the Studio editor.
 const GESTURE = /^(point|signal|salute|wave)$/;
 const MASONRY = /\b(?:castle|citadel|stone (?:fortress|walls?)|masonry|brick (?:fort|walls?))\b/i;
@@ -79,6 +80,7 @@ export function prepareAutomaticTimeline(t) {
         const sideIds=(t.sides||[]).map(x=>x.id);
         if(stage.battle&&sideIds.length<2) throw new Error('Cảnh '+(i+1)+': trận đánh cần hai phe trong tl.sides nhưng chỉ có '+sideIds.length+' phe'+(sideIds.length?' ('+sideIds.join(', ')+')':'')+' (thời kỳ '+t.era+'). Muse phải gửi hai phe (mã nước hoặc dân tộc) cho truyện có trận đánh.');
         if(stage.battle&&(t.era==='ancient'||t.era==='fiction')){ for(const u of stage.battle.units||[]) if(u.kind!=='infantry') throw new Error('Cảnh '+(i+1)+': chưa hỗ trợ «'+u.kind+'» (đơn vị '+u.id+') ở thời trước thuốc súng; chỉ dùng bộ binh.'); for(const e of stage.battle.events||[]) if(/^(shell|airstrike|napalm|flare|airdrop|paradrop)$/.test(e.kind)) throw new Error('Cảnh '+(i+1)+': chưa hỗ trợ sự kiện «'+e.kind+'» ở thời trước thuốc súng.'); }
+        try{ globalThis.Live3DKitSpec.checkBattleKits(stage,t.era); }catch(e){ throw new Error('Cảnh '+(i+1)+': '+String(e.message).replace(/^Dựng cảnh 3D: /,'')+'. Live3D không vẽ hình khối thay cho chi tiết còn thiếu.'); }
         for(const u of stage.battle?.units||[]){ if(u.kind==='infantry')continue; const nat=sideIds[u.side==='b'?1:0]; if(!vehicleModelFor(u.kind,nat)) throw new Error('Cảnh '+(i+1)+': chưa có mẫu '+u.kind+' của phe '+nat+' cho thời kỳ này; không tự chọn mẫu khác.'); }
       }
       const placed = actors.map(a=>({...a,keys:stage.blocking[a.id].map(k=>({

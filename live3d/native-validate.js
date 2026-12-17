@@ -338,7 +338,8 @@ function checkPeriodBrief(p,actorIds) {
   if(!Array.isArray(p.items)||p.items.length>70)die('cần danh sách phục trang, phương tiện và đạo cụ theo thời kỳ');
   const refs=new Set();
   for(const a of p.items){
-    if(!a||typeof a.id!=='string'||!a.id.trim()||refs.has(a.id)||!['wardrobe','vehicle','equipment','building'].includes(a.kind))die('mục kiểm thời kỳ chưa hợp lệ');
+    if(!a||typeof a.id!=='string'||!a.id.trim()||refs.has(a.id)||!['wardrobe','vehicle','equipment','building','kit'].includes(a.kind))die('mục kiểm thời kỳ chưa hợp lệ');
+    if(a.kind==='kit'&&(typeof a.unit!=='string'||!a.unit))die(a.id+': bộ trang phục cần unit (id đơn vị trong battle)');
     refs.add(a.id);
     if(!p.regions.includes(a.region))die('sai quốc gia/vùng ở '+a.id);
     if(!Number.isInteger(a.from)||!Number.isInteger(a.to)||a.from>a.to)die('chưa có khoảng năm cho '+a.id);

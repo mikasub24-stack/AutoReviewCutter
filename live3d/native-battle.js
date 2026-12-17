@@ -26,7 +26,8 @@ export class NativeBattle extends Battle {
       const st = unitAt(u, 0), yaw0 = this.heading(u, 0), unit = { def: u, sd, men: [], cars: [], lost: 0 };
       if (u.kind === 'infantry') {
         for (let j = 0; j < u.count; j++) {
-          const row = { id: u.id + '_' + j, role: 'soldier', side: side?.id, skin: ['tan', 'olive', 'brown', 'fair'][j % 4], keys: [{ f: 0, at: 'stand1', pose: 'stand' }] };
+          const kitSpec = ((this.sc.nativeStage && this.sc.nativeStage.period && this.sc.nativeStage.period.items) || []).find(it => it && it.kind === 'kit' && it.unit === u.id);
+          const row = { id: u.id + '_' + j, role: 'soldier', side: side?.id, skin: ['tan', 'olive', 'brown', 'fair'][j % 4], keys: [{ f: 0, at: 'stand1', pose: 'stand' }], ...(kitSpec ? { ancientKit: kitSpec } : {}) };
           const a = S.makeActor(row, 200 + this.units.length * 30 + j, this.sc, S.tl); S.actors = S.actors.filter(o => o !== a);
           const [ox, oz] = slot(u, j, u.count, yaw0); a.pos.set(st.x + ox, 0, st.z + oz); a.pz = a.pos.z; a.sd = sd; a.yaw = yaw0; a.root.rotation.y = yaw0; a.dead = false; a.doom = 1e9; a.fireT = this.R() * 1.2; a.slot = j; a.unit = unit; a.cur = null;
           a.root.position.set(a.pos.x, H(a.pos.x, a.pz), a.pz);
