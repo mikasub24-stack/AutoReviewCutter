@@ -32,7 +32,7 @@ test('selectWarSetup chọn hai nước cho ww2 / vietnam, không có ở cổ �
   assert.equal(seen.size, 3, '3 tập liên tiếp dùng 3 cặp khác nhau');
 });
 
-test('lời nhờ Muse nêu hai nước; dòng thời gian mang sides (tên, cờ, màu áo) tới Blender; cổ đại thì rỗng', () => {
+test('lời nhờ Muse nêu hai nước; dòng thời gian mang sides (tên, cờ, màu áo) tới Blender; cổ đại vẫn đủ hai phe', () => {
   const cfg = Plan.options({ category: 'war', era: 'ww2', warKind: 'human', minutes: 6, warSetup: { era: 'ww2', kind: 'human', vantage: 'a nurse', weather: 'snow', sides: ['gb', 'de'] }, history: [] });
   assert.deepEqual(cfg.warSetup.sides, ['gb', 'de']);
   const ins = Plan.buildOutlineInstruction(cfg);
@@ -44,7 +44,7 @@ test('lời nhờ Muse nêu hai nước; dòng thời gian mang sides (tên, c�
   assert.equal(tl.sides[0].flag, 'gb'); assert.equal(tl.sides[1].flag, 'de_bwr', 'phe Đức: cờ đen-trắng-đỏ có chữ thập sắt, không phải cờ quốc xã');
   assert.ok(tl.sides.every(s => s.uniform.length === 3 && s.uniform.every(c => /^[0-9A-F]{6}$/i.test(c))));
   const anc = Plan.compile(Plan.normalizeScript({ ...script, era: 'ancient', sides: ['gb', 'de'] }).script, { durations: [20] });
-  assert.deepEqual(anc.sides, []);
+  assert.deepEqual(anc.sides.map(s => s.id), ['host_a', 'host_b'], 'cổ đại không dùng nước thời nay; không nhận ra dân tộc thì vẫn đủ hai phe chung');
   const noSides = Plan.compile(Plan.normalizeScript({ ...script, sides: undefined }).script, { durations: [20] });
   assert.equal(N.validSides('ww2', noSides.sides.map(s => s.id)).length, 2, 'thiếu sides thì chọn ổn định theo tên truyện');
 });
@@ -70,4 +70,19 @@ test('bộ vẽ Blender dùng sides: màu áo theo nước, cờ thật ở cộ
   assert.match(py('life-human.py'), /build_flag\(side_col\(self\.side, 0\), self\.side\)/);
   assert.match(py('life-env.py'), /def flag_pole/);
   assert.ok(fs.readFileSync(path.join(root, 'src', 'index.html'), 'utf8').indexOf('life-nations.js') < fs.readFileSync(path.join(root, 'src', 'index.html'), 'utf8').indexOf('life-plan.js'), 'life-nations.js nạp trước life-plan.js');
+});
+
+test('truyện cổ đại có trận đánh: Muse nhận ra hai dân tộc từ nguồn (Ariobarzanes giữ Cổng Ba Tư chặn Alexander)', () => {
+  const script = { title: 'Ariobarzanes Walled the Pass and Stopped Alexander', hook: 'h', era: 'ancient',
+    cast: [{ id: 'me', role: 'soldier', side: 'a', name: 'Ariobarzanes', notes: 'Persian satrap' }, { id: 'alex', role: 'officer', side: 'b', name: 'Alexander', notes: 'king of Macedon' }],
+    scenes: [{ n: 1, place: 'battlefield', tod: 'day', narration: 'x '.repeat(60), actors: [{ id: 'me', at: Plan.PLACES.battlefield.stands[0], beats: [{ s: 0, pose: 'stand', face: 'neutral' }] }] }] };
+  const tl = Plan.compile(Plan.normalizeScript(script).script, { durations: [20] });
+  assert.deepEqual(tl.sides.map(s => s.id), ['persia', 'macedon']);
+  assert.ok(tl.sides.every(s => s.uniform.length === 3 && /^[0-9A-F]{6}$/i.test(s.banner) && !s.flag), 'thời cổ: màu áo và màu khiên, không cờ nước');
+  assert.ok(N.validSides('ancient', ['persia', 'macedon']).length === 2);
+  // chỉ tên truyện cũng đủ nhận ra; truyện không có dân tộc trong danh mục thì hai phe chung, không bao giờ rỗng
+  assert.deepEqual(N.sidesOf('ancient', [], 1, { all: 'Ariobarzanes Walled the Pass and Stopped Alexander' }).map(s => s.id), ['persia', 'macedon']);
+  assert.deepEqual(N.sidesOf('ancient', [], 1, { all: 'Two kings by the river' }).map(s => s.id), ['host_a', 'host_b']);
+  assert.deepEqual(N.sidesOf('fiction', [], 1, {}).map(s => s.id), ['host_a', 'host_b']);
+  assert.deepEqual(N.sidesOf('ancient', ['rome', 'carthage'], 1, {}).map(s => s.id), ['rome', 'carthage'], 'Muse ghi sẵn hai dân tộc thì giữ nguyên');
 });

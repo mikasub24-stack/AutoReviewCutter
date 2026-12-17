@@ -248,4 +248,4 @@ function createBlenderFrames(getSettings, {width, height, engine='BLENDER_EEVEE_
     }
   };
 }
-module.exports={findBlender,createBlenderFrames,frameRanges,pickWorkers,assetsDir,gpuVramGb,isLive3D,bundledLive3D,tailLines};
+module.exports={findBlender,createBlenderFrames,frameRanges,pickWorkers,assetsDir,gpuVramGb,isLive3D,bundledLive3D,tailLines,invalidSceneLine};

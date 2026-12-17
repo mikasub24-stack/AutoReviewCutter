@@ -333,7 +333,7 @@ function checkNativeScene(s, actorIds=[]) {
 // A script's declared date can disqualify an obvious mismatch; it cannot
 // certify that a historical-looking mesh really belongs to a place and date.
 function checkPeriodBrief(p,actorIds) {
-  if(!p||!Number.isInteger(p.year)||p.year<1000||p.year>2100)die('cần năm cụ thể để kiểm thời kỳ');
+  if(!p||!Number.isInteger(p.year)||p.year<-3500||p.year>2100||p.year===0)die('cần năm cụ thể để kiểm thời kỳ (năm trước Công nguyên ghi số âm, ví dụ -330)');
   if(!Array.isArray(p.regions)||!p.regions.length||p.regions.length>12||p.regions.some(r=>typeof r!=='string'||!r.trim()||r.length>80))die('cần quốc gia hoặc vùng của cảnh');
   if(!Array.isArray(p.items)||p.items.length>70)die('cần danh sách phục trang, phương tiện và đạo cụ theo thời kỳ');
   const refs=new Set();

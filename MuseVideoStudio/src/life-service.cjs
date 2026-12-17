@@ -16,6 +16,7 @@ const Subtitle = require('./life-subtitle.js');
 const { checkTools } = require('./merge.cjs');
 // Màu phim tài liệu cho truyện chiến tranh: ngả ấm, bớt rực, đen hơi nhấc, hào quang nhẹ ở vùng sáng, tối góc, hạt phim mịn.
 const WAR_LOOK = "unsharp=5:5:0.85:5:5:0,eq=contrast=1.10:saturation=0.80:gamma=0.95,colorbalance=rs=.05:bs=-.05:rm=.05:bm=-.04:rh=.06:bh=-.06,curves=all='0/0.035 0.5/0.5 1/0.95',split[a][b];[b]gblur=sigma=7:steps=1,eq=brightness=-0.10:contrast=1.3[g];[a][g]blend=all_mode=screen:all_opacity=.30,vignette=angle=PI/4.5,noise=alls=6:allf=t+u";
+const NativePreflight = require('./life-native-preflight.cjs');
 const { audioPlan, videoArgs, writeChunk, cleanName, run, num, FPS, MUSIC_EXT } = require('./maphist-service.cjs');
 
 let APP_VERSION = '';
@@ -179,6 +180,7 @@ function createLifeService({ getSettings = () => ({}), voice = null, ensureAllow
       for (const sp of spoken) envs.push(sp ? await envelope(t.ffmpeg, sp.file, signal) : null);
       if (signal.aborted) throw stopped();
       const timeline = Plan.compile(script, { durations: spoken.map(s => (s ? s.seconds : 0)), fps: FPS, style: config.style, envs });
+      NativePreflight.assertNativeStages(timeline);   // trận đánh thiếu phe / vũ khí sai thời: báo đúng cảnh trước khi mở cửa sổ vẽ, không tự thử lại
       if (timeline.era) timeline.sub = subtitleFor(config.subtitle);   // font / cỡ / vị trí phụ đề do người dùng chọn
       if (timeline.era) WarSound.assignWarFx(timeline);   // giờ bắn / giờ pháo nổ: bộ vẽ và tiếng động dùng chung để khớp nhau
       if (timeline.era && !music && config.musicVolume > 0) music = builtinWarMusic(timeline);   // không chọn file nhạc: dùng bản nhạc căng thẳng có sẵn (tự soạn, không bản quyền)
