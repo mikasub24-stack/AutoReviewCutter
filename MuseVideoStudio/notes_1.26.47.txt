@@ -1,0 +1,9 @@
+Muse Video Studio 1.26.47 · Windows
+
+Bản này gồm toàn bộ 1.26.46, thêm:
+
+- Vẽ qua đêm: khi đang dựng video, Muse chặn máy tự ngủ (màn hình vẫn có thể tắt).
+- Lỗi lặt vặt (Blender tắt bất ngờ, thiếu RAM tạm thời…): Muse tự thử lại tối đa 4 lần, mỗi lần cách 30 giây, các cảnh đã vẽ xong được giữ nên chỉ vẽ tiếp chỗ dở. Bấm «Dừng» thì không thử lại.
+
+Không đổi: tốc độ vẽ. «Ảnh thật» vẫn rất chậm; muốn nhanh hãy dùng «Cân bằng» hoặc video ngắn.
+Chưa có: tự mở lại và vẽ tiếp sau khi tắt Muse hoặc khởi động lại máy; tự tắt máy khi vẽ xong.

@@ -755,12 +755,14 @@ class HumanActor:
         era = ERA or 'fiction'
         # mũ cổ / trung đại dùng mẫu mũ hiệp sĩ đã bỏ thanh che mũi (_open_face); mũ Corinth có sẵn che kín mặt nên không dùng nữa
         helmet = 'helmet_medieval' if era in ('ancient', 'medieval') else 'helmet_ww2'
+        self.civ = self.role not in WAR_ROLES     # dân thường: áo thường, không mũ, không súng
+        self.hs = {'child': .70, 'young_woman': .95, 'woman': .95, 'elder_woman': .93, 'elder_man': .97}.get(self.role, 1.) if self.civ else 1.   # trẻ con, phụ nữ, người già thấp hơn
         if era in ('ancient', 'fiction') and self.side == 'b':
             helmet = 'helmet_medieval'
         # trang bị theo nước / thời kỳ / vai (life-gear.py): mũ, thắt lưng, ba lô, súng riêng từng người, màu áo lệch nhẹ, màu da, dáng người
         kit = None
         g_rng = random.Random(seed ^ 0x5EED5)
-        civ = self.role not in WAR_ROLES   # dân thường (thư lại, người đưa tin, nông dân...): áo quần thường, không mũ sắt, không trang bị lính
+        civ = self.civ   # dân thường (thư lại, người đưa tin, nông dân...): áo quần thường, không mũ sắt, không trang bị lính
         nat = SIDES[0 if self.side == 'a' else 1].get('id') if (len(SIDES) == 2 and ERA in ('ww2', 'vietnam')) else None
         if civ:
             helmet = 'none'
@@ -780,6 +782,8 @@ class HumanActor:
         self.kit = kit
         if kit:
             self.wd = {'officer': .98, 'medic': .95}.get(self.role, 1.) * g_rng.uniform(.92, 1.10)
+        if self.civ:
+            helmet = 'none'
         if kit:
             if kit.get('ancient'):
                 helmet = 'none'
@@ -856,6 +860,11 @@ class HumanActor:
         if capped or (kit and kit['head'] not in ('m1_asset', 'bare')):   # tóc xuyên qua mũ nên giấu đi khi có mũ
             for h_ in hairs:
                 h_.hide_render = True
+        if GEAR_OK:
+            try:
+                skin_detail([body_obj])
+            except Exception as _e:
+                print('SKIN_DETAIL_FAIL', _e, flush=True)
         if GEAR_OK and data.get('skin'):
             try:
                 skin_tint([body_obj], str(data.get('skin')))
@@ -970,7 +979,7 @@ class HumanActor:
         self.applied = (basis, hips)
         self.o.location = (0., 0., 0.)
         self.o.rotation_euler.z = 0.
-        self.o.scale = (self.wd, self.wd, 1.)
+        self.o.scale = (self.wd * self.hs, self.wd * self.hs, self.hs)
         rb = self.rig.matrix_basis
         for ob in (self.spear, self.flag, self.letter):
             ob.hide_render = True
@@ -1050,7 +1059,7 @@ class HumanActor:
             px, py = xy
         sit = (pose.startswith('sit') or pose in ('offer_seated', 'hold_menu')) and slots[k['at']][2]
         self.o.location = (px, py, 0.)
-        self.o.scale = (self.wd, self.wd, 1.)
+        self.o.scale = (self.wd * self.hs, self.wd * self.hs, self.hs)
         target = other.get(k.get('look'))
         if not target:
             target = (px + .38 * (1 if px < 0 else -1), py - 1.8)
@@ -1122,7 +1131,7 @@ class HumanActor:
         # vị trí mắt và hướng nhìn thật (cho góc máy qua ống ngắm / qua vai)
         hh = self.rig.matrix_basis @ (H['mixamorig:Head'] + Vector((0, -.085, .095)))
         cy_, sy_ = math.cos(yaw), math.sin(yaw)
-        hh = Vector((hh.x * self.wd, hh.y * self.wd, hh.z))
+        hh = Vector((hh.x * self.wd * self.hs, hh.y * self.wd * self.hs, hh.z * self.hs))
         self.eye_w = Vector((px + cy_ * hh.x - sy_ * hh.y, py + sy_ * hh.x + cy_ * hh.y, hh.z))
         self.face = Vector((math.sin(yaw), -math.cos(yaw), 0.))
         self.pose_now = pose

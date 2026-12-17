@@ -1354,6 +1354,28 @@ def _ui_mat(name,color):
 def _ui_flags(o):
     o.visible_shadow=False;o.visible_glossy=False;o.visible_diffuse=False;o.visible_transmission=False
 
+def _lift_cam(cam, limit=8.):
+    """Máy quay nằm DƯỚI mặt đất / trong khối đặc thì thấy toàn mặt trong (đen), chỉ còn mưa gắn máy quay lòi ra: một vùng nêm sáng có rìa chéo rồi cả khung đen.
+    Bắn tia từ máy quay lên trên: trúng mặt sau của một khối (pháp tuyến cùng chiều tia) nghĩa là máy đang ở trong khối đó. Khi ấy nâng máy lên trên mặt đó .3 m.
+    Dưới cầu hay tán cây (tia trúng mặt trước, pháp tuyến ngược chiều) thì giữ nguyên. Trả về True nếu đã nâng."""
+    try:
+        dg = bpy.context.evaluated_depsgraph_get()
+        o = Vector(cam.matrix_world.translation)
+        moved = False
+        for _ in range(4):
+            ok, loc, nor, _i, _ob, _m = S.ray_cast(dg, o, Vector((0, 0, 1)), distance=limit)
+            if not ok or nor.dot(Vector((0, 0, 1))) <= 0 or _ob is None or _ob.parent is cam:   # đồ gắn máy quay (mưa, chữ, thẻ, ống ngắm) không tính
+                break
+            o = Vector((o.x, o.y, loc.z + .3))
+            moved = True
+        if moved and cam.parent is None:
+            cam.location.z = o.z
+        return moved
+    except Exception as _e:
+        print('LIFT_CAM_FAIL', _e, flush=True)
+        return False
+
+
 def make_card(line1,line2):
     """Thẻ tiêu đề kiểu phim tài liệu ở góc trên trái: vạch dọc + dòng nhỏ (thời kỳ · thời điểm) + dòng lớn (địa điểm)."""
     mats=[];items=[]
@@ -1381,7 +1403,7 @@ def make_weather(kind):
     mat=bpy.data.materials.new('Weather');mat.use_nodes=True;nt=mat.node_tree;nt.nodes.clear()
     N=nt.nodes;Lk=nt.links
     tc=N.new('ShaderNodeTexCoord');mp=[];nz=[];mr=[]
-    cfg=[((760,9,1),.745,.80),((1150,16,1),.755,.81),((1600,24,1),.76,.815)] if kind=='rain' else [((46,32,1),0,0),((100,70,1),0,0),((210,150,1),0,0)]
+    cfg=[((760,9,1),.775,.825),((1150,16,1),.785,.835),((1600,24,1),.79,.84)] if kind=='rain' else [((46,32,1),0,0),((100,70,1),0,0),((210,150,1),0,0)]
     mxn=None
     for k,(sc,lo,hi) in enumerate(cfg):
         m=N.new('ShaderNodeMapping');m.inputs['Scale'].default_value=sc
@@ -1404,7 +1426,7 @@ def make_weather(kind):
         if mxn is None:mxn=r
         else:
             mm=N.new('ShaderNodeMath');mm.operation='MAXIMUM';Lk.new(mxn.outputs[0],mm.inputs[0]);Lk.new(r.outputs[0],mm.inputs[1]);mxn=mm
-    amt=N.new('ShaderNodeMath');amt.operation='MULTIPLY';amt.inputs[1].default_value=.30 if kind=='rain' else .85;Lk.new(mxn.outputs[0],amt.inputs[0])
+    amt=N.new('ShaderNodeMath');amt.operation='MULTIPLY';amt.inputs[1].default_value=.22 if kind=='rain' else .85;Lk.new(mxn.outputs[0],amt.inputs[0])
     tr=N.new('ShaderNodeBsdfTransparent');em=N.new('ShaderNodeEmission');em.inputs[0].default_value=(.82,.86,.92,1) if kind=='rain' else (1,1,1,1);em.inputs[1].default_value=1.5
     mix=N.new('ShaderNodeMixShader');out=N.new('ShaderNodeOutputMaterial')
     Lk.new(amt.outputs[0],mix.inputs[0]);Lk.new(tr.outputs[0],mix.inputs[1]);Lk.new(em.outputs[0],mix.inputs[2]);Lk.new(mix.outputs[0],out.inputs[0])
@@ -1632,7 +1654,9 @@ def render_all():
                 cam.location=pov_cam[0]+Vector((.006*math.sin(global_t*1.7),0,.005*math.sin(global_t*2.9)))
                 tz=pov_cam[1]
                 aim(cam,(tz.x,tz.y,tz.z))
-            else:aim(cam,(x,y-.07,tz))
+            else:
+                _lift_cam(cam)
+                aim(cam,(x,y-.07,tz))
             if HAVE_BATTLE and FIN and not pov_cam:
                 _rl=battle_roll(global_t)
                 if _rl:cam.rotation_euler.rotate_axis('Z',_rl)

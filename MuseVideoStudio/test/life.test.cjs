@@ -996,3 +996,39 @@ test('Muse viết: hết tài khoản khác thì báo rõ, không lặp mãi và
   assert.deepEqual(events, ['fail 0', 'release 0']);
   assert.equal(w.busy, false);
 });
+
+
+test('dựng video: lỗi lặt vặt tự thử lại, chặn máy ngủ rồi nhả, bấm Dừng thì không thử lại', async () => {
+  const { createLifeFeature, lifeFolder } = require('../src/life-main.cjs');
+  const out = tmp(), settings = { output: out, language: 'vi', lifeRuns: { r1: { name: 'x', status: 'script', voice: 'en-US-GuyNeural', quality: 'balanced' } } };
+  fs.mkdirSync(lifeFolder(out, 'r1'), { recursive: true });
+  fs.writeFileSync(path.join(lifeFolder(out, 'r1'), 'kich-ban.json'), JSON.stringify({ title: 't', scenes: [] }));
+  let calls = 0, fail = 2, held = 0, freed = 0, svc;
+  const mk = () => ({ busy: false, status: () => ({}), cancel() { svc.stopped = true; }, async make(o) {
+    calls++;
+    if (svc.stopped) { const a = Error('x'); a.name = 'AbortError'; throw a; }
+    if (calls <= fail) throw Error('Blender thoát bất ngờ');
+    const f = path.join(o.dir, 'v.mp4'); fs.writeFileSync(f, 'x'); return { output: f, seconds: 5, scenes: 1, issues: [] };
+  } });
+  const voice = { status: () => ({ ready: { edge: true }, edgeVoices: [{ id: 'en-US-GuyNeural', lang: 'en', name: 'Guy' }] }) };
+  const mkf = () => createLifeFeature({ fs: fs.promises, path, getSettings: () => settings, getVoice: () => voice, notify() {}, save: async () => {}, atomic: async () => {}, freeStoryId: async b => b, trashSaved: async () => {}, dialog: {}, shell: {}, getMain: () => null, guard: async () => {}, writer: { busy: false, status: () => ({}), cancel() {} }, service: svc, renderStill: null, keepAwake: () => { held++; return () => { freed++; }; }, retryDelayMs: 20, maxTries: 4 });
+  svc = mk(); let f = mkf();
+  await f.handlers.lifeRender({ runId: 'r1' });
+  for (let i = 0; i < 200 && f.busy; i++) await new Promise(r => setTimeout(r, 20));
+  assert.equal(calls, 3, 'lỗi 2 lần rồi thành công ở lần 3'); assert.equal(settings.lifeRuns.r1.status, 'done'); assert.equal(held, 1); assert.equal(freed, 1);
+  // lỗi mãi: dừng sau maxTries, vẫn nhả khóa máy ngủ
+  calls = 0; fail = 99; settings.lifeRuns.r1.status = 'script'; settings.lifeRuns.r1.output = '';
+  svc = mk(); f = mkf();
+  await f.handlers.lifeRender({ runId: 'r1' });
+  for (let i = 0; i < 300 && f.busy; i++) await new Promise(r => setTimeout(r, 20));
+  assert.equal(calls, 4); assert.match(settings.lifeRuns.r1.error, /Blender thoát/); assert.equal(freed, 2);
+  // bấm Dừng trong lúc chờ thử lại: không thử lại nữa
+  calls = 0; settings.lifeRuns.r1.error = '';
+  svc = mk(); f = mkf();
+  const slow = createLifeFeature({ fs: fs.promises, path, getSettings: () => settings, getVoice: () => voice, notify() {}, save: async () => {}, atomic: async () => {}, freeStoryId: async b => b, trashSaved: async () => {}, dialog: {}, shell: {}, getMain: () => null, guard: async () => {}, writer: { busy: false, status: () => ({}), cancel() {} }, service: svc, renderStill: null, keepAwake: () => () => { freed++; }, retryDelayMs: 5000, maxTries: 4 });
+  await slow.handlers.lifeRender({ runId: 'r1' });
+  await new Promise(r => setTimeout(r, 150));
+  await slow.handlers.lifeCancel();
+  for (let i = 0; i < 100 && slow.busy; i++) await new Promise(r => setTimeout(r, 20));
+  assert.equal(calls, 1, 'Dừng thì không gọi lại'); assert.equal(settings.lifeRuns.r1.error, '');
+});

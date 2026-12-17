@@ -1,0 +1,13 @@
+Muse Video Studio 1.26.45 · Windows
+
+Bản này gồm toàn bộ 1.26.44, thêm:
+
+- Da nhân vật bớt «nhựa / búp bê» khi quay cận mặt: lỗ chân lông đủ lớn để thấy ở 720p (trước đây nhỏ hơn một điểm ảnh), tán xạ dưới da mạnh hơn, bỏ lớp bóng nhựa, nhám hơn. Chỉ đổi vật liệu da, không đổi hình dạng mặt.
+
+- Mưa nhẹ hơn (ít vệt và mờ hơn).
+- Chống vệt đen: nếu máy quay nằm dưới mặt đất / trong khối đặc (ví dụ bờ sông trũng, cảnh máy quay thấp) thì tự nâng lên 0,3 m trên mặt đó. Đã thử riêng bằng Blender (dưới đất, trong khối, dưới cầu), nhưng chưa tái hiện được vệt đen gốc nên chưa dám chắc đó là nguyên nhân duy nhất.
+
+Chưa sửa / chưa kiểm chứng:
+- Nhân vật vẫn là người dựng 3D (MakeHuman), KHÔNG phải người thật: dáng mặt, mũ sắt phẳng và râu tóc dạng khối vẫn còn nét đồ chơi.
+- Mức «Ảnh thật (Cycles)» rất chậm (đo thấy khoảng 0,14 khung/giây ở 720p trên một máy có card đồ họa): hãy dùng «Cân bằng» hoặc làm video ngắn.
+- Vệt đen: nếu vẫn còn sau bản này, hãy gửi lại khung hình và tên cảnh.
