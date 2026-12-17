@@ -4,8 +4,16 @@ const path = require('node:path');
 const os = require('node:os');
 const {spawn,execFile} = require('node:child_process');
 const {createInterface} = require('node:readline');
+const {StringDecoder} = require('node:string_decoder');
 const {promisify} = require('node:util');
 const check = promisify(execFile);
+
+// Chỉ nhận lỗi kiểm dữ liệu cảnh có dòng báo rõ, không suy từ mã thoát hay timeout.
+function invalidSceneLine(line) {
+  const match = /(?:Uncaught (?:Type)?Error:\s*|Live3D lỗi:\s*)(Cảnh\s+\d+\s*:\s*[^\r\n]+)/iu.exec(line);
+  if (!match || !/(?:cần\s|thiếu\s|(?:không|chưa) hợp lệ|chưa hỗ trợ|sai kiểu)/iu.test(match[1])) return null;
+  return Object.assign(Error('Live3D không thể nạp cảnh: ' + match[1].trim().slice(0, 400)), {code:'LIVE3D_INVALID_SCENE'});
+}
 
 async function findBlender(configured) {
   const error = 'Không tìm thấy Blender 4.2+. Cài Blender, hoặc chọn blender.exe trong tab Truyện đời thường.';
@@ -122,26 +130,44 @@ function createBlenderFrames(getSettings, {width, height, engine='BLENDER_EEVEE_
         children.add(child);
         onInfo?.({pids:[...children].map(c=>c.pid).filter(Boolean)});   // để app đo phần GPU do Blender chiếm
         let spawnError=null, complete=false, count=0, timer;
+        const batchLabel=b.only?.length ? `cảnh ${b.only[0]+1}–${b.only.at(-1)+1}` : 'lô vẽ';
+        onInfo?.({renderEvent:`Đang nạp ${batchLabel} (khung ${b.first}–${b.last}).`});
         child.once('error',e=>{spawnError=e;});
         const closed=new Promise(resolve=>child.once('close',resolve));
         const note=chunk=>{b.tail=(b.tail+chunk.toString()+'\n').slice(-5000);};
-        child.stderr.on('data',note);
+        const decoder=new StringDecoder('utf8');
+        let fragment='';
+        const diagnose=line=>{
+          const fatalScene=invalidSceneLine(line);
+          if(!fatalScene || failure || signal?.aborted) return;
+          onInfo?.({renderEvent:fatalScene.message+' Không thử lại tự động.'});
+          fail(fatalScene);
+        };
+        child.stderr.on('data',chunk=>{
+          fragment+=decoder.write(chunk);
+          const lines=fragment.split(/\r?\n/);
+          fragment=lines.pop().slice(-5000);
+          for(const line of lines){note(line);diagnose(line);}
+        });
         const arm=()=>{clearTimeout(timer);timers.delete(timer);timer=setTimeout(()=>child.kill('SIGKILL'),5*60*1000);timer.unref();timers.add(timer);};
         arm();
         const lines=createInterface({input:child.stdout});
         for await(const line of lines){
           if(line==='MUSE_DONE'){complete=true;continue;}
           const hit=/^MUSE_FRAME (\d+)$/.exec(line);
-          if(!hit){note(line);continue;}
+          if(!hit){note(line);diagnose(line);continue;}
           arm();
           if(failure||ctl.signal.aborted) break;
           const f=Number(hit[1]);
           if(f!==b.first+count || f>b.last) throw Error('Blender trả khung hình không đúng thứ tự.');
           count++;
+          if(count===1) onInfo?.({renderEvent:`Đã vẽ khung đầu của ${batchLabel}: khung ${f}.`});
           ready.set(f,b);pump();
         }
         clearTimeout(timer);timers.delete(timer);
         const code=await closed;
+        fragment+=decoder.end();
+        if(fragment){note(fragment);diagnose(fragment);}
         children.delete(child);
         onInfo?.({pids:[...children].map(c=>c.pid).filter(Boolean)});
         if(failure||signal?.aborted) return;

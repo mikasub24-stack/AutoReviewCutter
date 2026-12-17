@@ -77,6 +77,8 @@ function createLifeFeature({ fs, path, getSettings, getVoice, notify, save, atom
     set({ busy: true, phase: 'build', progress: ui('Đang chuẩn bị dựng video…', 'Preparing the video…'), error: '', runId: id });
     meta.status = 'building'; meta.error = ''; await save(); notify();
     cancelled = false;
+    delete meta.renderTrace;
+    const collectTrace = () => { const b = service.status?.(); if (b?.runId === id && Array.isArray(b.renderTrace)) meta.renderTrace = [...(meta.renderTrace || []), ...b.renderTrace].slice(-40); };
     const release = keepAwake();
     try {
       const script = await readJson(scriptFile(id));
@@ -86,9 +88,11 @@ function createLifeFeature({ fs, path, getSettings, getVoice, notify, save, atom
       for (let attempt = 1; ; attempt++) {
         try {
           result = await service.make({ runId: id, dir: dirOf(id), name: meta.name, config: { voice: meta.voice, emotion: meta.emotion, tempo: meta.tempo, voiceVolume: meta.voiceVolume, music: meta.music, musicVolume: meta.musicVolume, workers: meta.workers, quality: meta.quality, subtitle: meta.subtitle, style: meta.style }, script });
+          collectTrace();
           break;
         } catch (err) {
-          if (err.name === 'AbortError' || cancelled || attempt >= maxTries) throw err;
+          collectTrace();
+          if (err.name === 'AbortError' || err.code === 'LIVE3D_INVALID_SCENE' || cancelled || attempt >= maxTries) throw err;
           set({ busy: true, phase: 'build', progress: ui(`Vẽ gặp lỗi (lần ${attempt}/${maxTries}): ${String(err.message).slice(0, 120)}. Tự thử lại sau ${Math.round(retryDelayMs / 1000)} giây, các cảnh đã vẽ xong được giữ.`, `Rendering hit an error (try ${attempt}/${maxTries}): ${String(err.message).slice(0, 120)}. Retrying in ${Math.round(retryDelayMs / 1000)} s; finished scenes are kept.`), error: '', runId: id });
           for (let w = 0; w < retryDelayMs && !cancelled; w += 250) await new Promise(r => setTimeout(r, Math.min(250, retryDelayMs - w)));
           if (cancelled) { const a = Error('aborted'); a.name = 'AbortError'; throw a; }

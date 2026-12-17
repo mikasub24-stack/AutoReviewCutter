@@ -280,8 +280,8 @@
   }
   function renderRuns(s) {
     const info = s.life || {}, runs = runsOf(s), write = info.write || {}, build = info.build || {};
-    const key = JSON.stringify([Boolean(s.active), Boolean(s.starting), Boolean(s.merging), info.busy, info.phase, info.progress, info.error, info.runId, write.progress, write.done, write.total, build.progress, build.done, build.total, build.previewAt, titlesBusy, thumbBusy,
-      runs.map(r => [r.id, r.meta.status || '', r.meta.output || '', r.meta.builtAt || 0, r.meta.error || '', r.meta.name || '', r.meta.publish ? 1 : 0, r.meta.titleList ? r.meta.titleList.at : 0, (r.meta.thumbs || []).map(t => (t ? t.at : 0)).join(',')])]);
+    const key = JSON.stringify([Boolean(s.active), Boolean(s.starting), Boolean(s.merging), info.busy, info.phase, info.progress, info.error, info.runId, write.progress, write.done, write.total, build.progress, build.done, build.total, build.previewAt, (build.renderTrace || []).join('|'), titlesBusy, thumbBusy,
+      runs.map(r => [r.id, r.meta.status || '', r.meta.output || '', r.meta.builtAt || 0, r.meta.error || '', (r.meta.renderTrace || []).join('|'), r.meta.name || '', r.meta.publish ? 1 : 0, r.meta.titleList ? r.meta.titleList.at : 0, (r.meta.thumbs || []).map(t => (t ? t.at : 0)).join(',')])]);
     if (key === runsKey) return;
     runsKey = key;
     const hint = $('lifeRunHint');
@@ -317,6 +317,10 @@
       if (meta.output && meta.status === 'done' && !building) { const video = node('video', 'restoreVideo'); video.controls = true; video.preload = 'metadata'; video.src = localFileUrl(meta.output); extra.push(video); }
       const actions = node('div', 'restoreRunActions');
       const busy = Boolean(info.busy || s.active || s.starting || s.merging || s.packaging);
+      const active = build.runId === id;
+      const trace = [...new Set([...(meta.renderTrace || []), ...(active ? build.renderTrace || [] : [])])].slice(-40);
+      const renderLog = [active ? build.progress : '', active && build.total > 0 ? `Khung đã ghép: ${build.done || 0}/${build.total}` : '', ...trace, err].filter(Boolean).join('\n');
+      if (renderLog) actions.append(copyButton('Sao chép log', 'Muse · Log dựng\n'+(meta.name || id)+'\n\n'+renderLog, 'Đã sao chép log dựng. Bấm Ctrl+V để dán.'));
       if (writing || building) actions.append(button(writing ? 'Dừng viết' : 'Dừng dựng', 'secondary', async () => { await call('lifeCancel'); await refresh(); }));
       else {
         if (meta.status === 'draft') actions.append(button('Viết tiếp', 'primary', async () => { if (!voiceOk()) return; const r = await call('lifeMake', { resumeId: id, auto: $('lifeAuto').checked, voice: $('lifeVoice').value, emotion: emotion(), tempo: tempo(), voiceVolume: voiceVolume() }); if (r) await refresh(); }, busy));

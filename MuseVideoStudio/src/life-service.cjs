@@ -142,7 +142,7 @@ function createLifeService({ getSettings = () => ({}), voice = null, ensureAllow
     if (music) await fs.access(music).catch(() => { throw Error('Không mở được file nhạc nền. Chọn lại file nhạc.'); });
     controller = new AbortController();
     const signal = controller.signal;
-    Object.assign(state, { busy: true, phase: 'prepare', progress: 'Đang chuẩn bị…', done: 0, total: 0, error: '', runId, preview: '', previewAt: 0 });
+    Object.assign(state, { busy: true, phase: 'prepare', progress: 'Đang chuẩn bị…', done: 0, total: 0, error: '', runId, preview: '', previewAt: 0, renderTrace: [] });
     notify();
     const temp = path.join(dir, '.dang-dung');
     const stopped = () => Object.assign(Error('Đã dừng.'), { name: 'AbortError' });
@@ -176,7 +176,7 @@ function createLifeService({ getSettings = () => ({}), voice = null, ensureAllow
       const silent = path.join(temp, 'hinh.mp4');
       const reused = resume.frames;
       Object.assign(state, { phase: 'render', done: reused, total: frames });
-      say(resume.done.size ? `Tiếp tục dựng: dùng lại ${resume.done.size}/${ranges.length} cảnh đã vẽ xong, vẽ nốt phần còn lại…` : `Đang vẽ khung hình 0/${frames}…`);
+      say(resume.done.size ? `Tiếp tục dựng: dùng lại ${resume.done.size}/${ranges.length} cảnh đã vẽ xong, vẽ nốt phần còn lại…` : `Đang chuẩn bị bộ vẽ · 0/${frames} khung hình`);
       // Tốc độ đo từ khung đầu tiên (không tính lúc mở Blender, nạp cảnh); vài chục khung đầu chỉ báo «đang đo tốc độ…» thay vì giờ còn lại sai
       const SPEED_WARMUP = 30;
       let firstAt = 0;
@@ -184,19 +184,25 @@ function createLifeService({ getSettings = () => ({}), voice = null, ensureAllow
       const gpuMeter = GpuMeter.start({ pids: () => blenderPids, onSample: text => { gpuText = text; } });   // mức GPU hiện trên dòng tiến độ
       const todo = ranges.filter(r => !resume.done.has(r.i));
       let ti = 0, seg = null, inScene = 0;
+      let lastRenderSignal = Date.now(), heartbeatText = state.progress;
+      const heartbeat = setInterval(() => {
+        const seconds = Math.floor((Date.now() - lastRenderSignal) / 1000);
+        if (seconds >= 10) say(`${heartbeatText} · ${seconds} giây chưa nhận thêm khung`);
+      }, 5000);
+      heartbeat.unref?.();
       try {
         if (todo.length) await renderFrames({
-          timeline, dir: temp, cacheDir: path.join(dir, '.linh-nen'), skip: [...resume.done.keys()], fps: Q.fps, width: Q.w, height: Q.h, samples: Q.samples, ...(Q.engine ? { engine: Q.engine } : {}), signal, workers: config.workers, onInfo: info => { if (info && info.pids) { blenderPids = info.pids; return; } windows = Number(info && info.workers) || 0; restarts = Number(info && info.restarts) || 0; if (restarts) say(`Một cửa sổ vẽ bị treo, đã mở lại với ${windows} cửa sổ (lần ${restarts})…`); },
+          timeline, dir: temp, cacheDir: path.join(dir, '.linh-nen'), skip: [...resume.done.keys()], fps: Q.fps, width: Q.w, height: Q.h, samples: Q.samples, ...(Q.engine ? { engine: Q.engine } : {}), signal, workers: config.workers, onInfo: info => { if (info?.renderEvent) { const line = `[${new Date().toLocaleTimeString('vi-VN',{hour12:false})}] ${info.renderEvent}`; state.renderTrace = [...state.renderTrace.slice(-39), line]; if (info.restarts) restarts = info.restarts; lastRenderSignal=Date.now(); heartbeatText=`${info.renderEvent} · ${written}/${frames} khung đã ghép`; say(heartbeatText); return; } if (info && info.pids) { blenderPids = info.pids; return; } windows = Number(info && info.workers) || 0; restarts = Number(info && info.restarts) || 0; if (restarts) say(`Một cửa sổ vẽ bị treo, đã mở lại với ${windows} cửa sổ (lần ${restarts})…`); },
           onFrame: async buffer => {
             if (signal.aborted) return { stop: true };
             const r = todo[ti];
             if (!r) throw Error('Blender trả thừa khung hình.');
             if (!seg) { seg = openSegment(t.ffmpeg, segmentArgs({ fps: Q.fps, out: resume.partPath(r.i) }), signal); inScene = 0; }
             await seg.write(Buffer.from(buffer));
-            inScene++; written++; fresh++;
+            inScene++; written++; fresh++; lastRenderSignal=Date.now();
             if (inScene === r.end - r.start + 1) { const done = seg; seg = null; await done.end(); await resume.record(r.i, inScene); ti++; }
             if (fresh === 1) firstAt = Date.now();
-            if (fresh % 15 === 0 || written === frames) {
+            if (fresh === 1 || fresh % 15 === 0 || written === frames) {
               const measured = fresh > SPEED_WARMUP, speed = measured ? (fresh - 1) / Math.max(.001, (Date.now() - firstAt) / 1000) : 0, left = Math.max(0, Math.round((frames - written) / Math.max(speed, .1)));
               const rate = measured ? `${speed.toFixed(speed < 1 ? 2 : 1)} khung/giây` : 'đang đo tốc độ…';
               const extra = { done: written };
@@ -205,12 +211,13 @@ function createLifeService({ getSettings = () => ({}), voice = null, ensureAllow
                 await fs.writeFile(file, Buffer.from(buffer));
                 Object.assign(extra, { preview: file, previewAt: Date.now() });
               } catch { /* không có xem trước thì thôi */ }
-              say(`Đang vẽ khung hình ${written}/${frames} · ${rate}${windows > 1 ? ` (${windows} cửa sổ vẽ song song${restarts ? `, đã tự mở lại ${restarts} lần` : ''})` : ''}${measured ? ` · còn khoảng ${left >= 60 ? Math.round(left / 60) + ' phút' : left + ' giây'}` : ''}${gpuText ? ` · ${gpuText}` : ''}`, extra);
+              heartbeatText=`Đang vẽ khung hình ${written}/${frames} · ${rate}${windows > 1 ? ` (${windows} cửa sổ vẽ song song${restarts ? `, đã tự mở lại ${restarts} lần` : ''})` : ''}${measured ? ` · còn khoảng ${left >= 60 ? Math.round(left / 60) + ' phút' : left + ' giây'}` : ''}${gpuText ? ` · ${gpuText}` : ''}`;
+              say(heartbeatText, extra);
             }
             return { stop: false };
           }
         });
-      } finally { gpuMeter.stop(); if (seg) await seg.cancel().catch(() => {}); }
+      } finally { clearInterval(heartbeat); gpuMeter.stop(); if (seg) await seg.cancel().catch(() => {}); }
       if (signal.aborted) throw stopped();
       if (ti < todo.length || written < frames) throw Error(`Chỉ vẽ được ${written}/${frames} khung hình. Bấm Dựng video để vẽ nốt phần còn lại.`);
       // Ghép các đoạn cảnh thành một video, qua phóng + nội suy + màu phim + phụ đề (một lượt duy nhất cho cả phim)
