@@ -9,7 +9,7 @@ const Drawing = require('./life-drawing-brief.cjs');
 const { compileNativeLayout } = require('./life-native-layout.js');
 const { checkNativeScene } = require('./life-native-validate.js');
 const { dropSourceIssues } = require('./life-airdrop.cjs');
-const { sandbagIssues } = require('./life-war-detail.cjs');
+const { sandbagIssues, passIssues } = require('./life-war-detail.cjs');
 
 const ATTEMPTS = 3;
 
@@ -52,7 +52,7 @@ function createLifeWriter({ plan = defaultPlan, dom, openMuse, getMuse, getSetti
     if(!plan3d||plan3d.version!==1||!(validLayout||validDirect))return 'chưa có bản dựng nativeStage đầy đủ.';
     try{checkNativeScene(compileNativeLayout(plan.bindNativeCueTimes(plan3d,raw.narration)),(Array.isArray(raw.actors)?raw.actors:[]).map(a=>a.id));}catch(e){return e.message;}
     const said=[raw.title,raw.summary,raw.description,raw.narration].filter(x=>typeof x==='string').join('\n');
-    const drops=[...dropSourceIssues(said,plan3d.battle?.events),...sandbagIssues(said,[...(plan3d.objects||[]),...(plan3d.layout?.nodes||[])])];
+    const drops=[...dropSourceIssues(said,plan3d.battle?.events),...sandbagIssues(said,[...(plan3d.objects||[]),...(plan3d.layout?.nodes||[])]),...passIssues(said,plan3d)];
     if(drops.length)return drops.join(' ');
     return '';
   }

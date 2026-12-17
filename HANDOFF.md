@@ -27,13 +27,15 @@ Live3D và Muse là hai lịch sử riêng trong cùng repo (Live3D: gốc là `
 - Kiểm trước khi gửi Live3D: `src/life-native-preflight.cjs` (gọi trong `life-service.cjs` ngay sau `Plan.compile`) báo lỗi rõ «Live3D không thể nạp cảnh: …» nếu thiếu phe, đơn vị một phe, xe/pháo hoặc sự kiện thuốc súng ở thời cổ, thiếu `period`.
 - Năm trước Công nguyên ghi số âm (-330); lời nhắc cho AI và bộ kiểm cùng sửa (bộ kiểm cũ chặn năm < 1000).
 - Phần Live3D (giáo, khiên, lao, tên; máy quay tránh tán cây; bao cát; dáng đi thẳng): nhánh `live3d-fixes`.
-- Phiên bản Muse ở nhánh này là 1.26.47, bản Tâm đang cài là 1.26.54: nâng số phiên bản trước lần build tới.
+- Phiên bản Muse nâng lên 1.26.55 cho lần build ngày 17/12 (bản Tâm đang cài là 1.26.54).
 
 - Bộ trang phục chi tiết bắt buộc cho trận thời trước thuốc súng: `src/life-period-kits.cjs` soạn `period.items` kind `kit` cho từng đơn vị bộ binh (thư viện Ba Tư, Macedonia, Hy Lạp, La Mã; theo vai cung thủ, lính lao, phalanx, hoplite, immortals; đổi tên mơ hồ như hoplon, pike về loại dựng được), kiểm bằng `src/life-kit-spec.js` (= Live3D `kit-spec.js`), gọi trong `life-native-preflight.cjs`. Lời nhắc AI trong `life-plan.js` mô tả đủ trường. Kiểm thử: `test/life-period-kits.test.cjs`.
+- Đèo núi và tường đá: `src/life-plan.js` hướng dẫn AI dựng đèo (hai dãy ridge, `terrain.rock`, `terrain.boulders`, `terrain.rockMat`) và tường đá khan (`beam` `style:"stones"`); `src/life-war-detail.cjs passIssues` chặn lời kể có đèo/tường đá mà dựng bãi phẳng hoặc khối trơn (gọi trong `life-write.cjs`). Bộ kiểm `src/life-native-validate.js` y hệt bản Live3D. Kiểm thử: `test/life-pass-detail.test.cjs`.
+- Live3D cùng đợt (nhánh `live3d-fixes`, e8491ff): vách đá, đá tảng, tường đá khan; áo vải cổ màu trầm; chân trần dưới váy; màu phim không cắt vùng tối; máy quay không đứng sát bụi.
 
 ## Việc tiếp theo
 - Thời hiện đại vẫn dùng hệ quân phục cũ (màu theo phe, mũ, súng); chưa áp bộ trang phục chi tiết.
-- Cảnh Ariobarzanes: địa hình đèo núi và tường đá, màu áo bớt sặc; đánh giá bằng ảnh cận.
+- Chân trần thời cổ còn là ống trơn theo xương (Live3D), nhìn gần hơi giống ma-nơ-canh.
 
 ## Đã xong (đợt 16/12)
 - Xưởng vẽ Live3D (`live3d/draw-workshop.*`): chọn đỉnh/cạnh/mặt, kéo, khoá theo trục X/Y/Z (chọn ô hoặc bấm phím khi đang kéo), đùn/vát/cắt/chia mịn, lưu mẫu; vật liệu mới **Sơn trên gỗ** (`finish:"paint"`: sơn bạc màu, tróc mép lộ gỗ).

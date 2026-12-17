@@ -34,6 +34,8 @@ function checkNativeScene(s, actorIds=[]) {
   if(!s.terrain)die('thiếu terrain');
   vec(s.terrain.size,2,4,180,'terrain.size'); number(s.terrain.relief??0,0,18,'terrain.relief');
   number(s.terrain.height??0,-12,12,'terrain.height');needMat(s.terrain.mat);if(mats[s.terrain.mat].surface)die('địa hình dùng terrain.texture, không dùng surface');
+  number(s.terrain.rock??0,0,1,'terrain.rock (đá lộ trên sườn dốc 0–1)');number(s.terrain.boulders??0,0,1,'terrain.boulders (đá tảng 0–1)');
+  if(s.terrain.rockMat!=null)needMat(s.terrain.rockMat);
   if(s.terrain.landform!=null&&!['plain','ridge','dunes','coast'].includes(s.terrain.landform))die('địa hình chưa hỗ trợ');
   if(s.terrain.features!=null){
     if(!Array.isArray(s.terrain.features)||s.terrain.features.length>16)die('terrain.features');
@@ -166,7 +168,8 @@ function checkNativeScene(s, actorIds=[]) {
       if(Math.hypot(...o.from.map((v,i)=>v-o.to[i]))<.2)die(p+': đầu cuối trùng nhau');
       number(o.width,.06,30,p+'.width');number(o.thick,.015,5,p+'.thick');
       if(o.kind==='bridge'&&!['bamboo','iron','log'].includes(o.style))die(p+': cầu tre, cầu sắt hoặc cầu độc mộc');
-      if(o.kind==='beam'&&o.style!=null&&o.style!=='sandbags')die(p+'.style: beam chỉ có kiểu sandbags (tường bao cát)');
+      if(o.kind==='beam'&&o.style!=null&&!['sandbags','stones'].includes(o.style))die(p+'.style: beam chỉ có kiểu sandbags (tường bao cát) hoặc stones (tường đá khan)');
+      if(o.kind==='beam'&&o.style==='stones'&&(Math.abs(o.from[1]-o.to[1])>1.2||o.width<.4||o.width>4.5||o.thick<.4||o.thick>3))die(p+': tường đá nằm ngang, cao (width) 0.4–4.5 m, dày (thick) 0.4–3 m');
       if(o.kind==='beam'&&o.style==='sandbags'&&(Math.abs(o.from[1]-o.to[1])>.6||o.width<.3||o.width>2.4))die(p+': tường bao cát nằm ngang, cao (width) 0.3–2.4 m');
       if(o.kind==='planks'){
         if(!Number.isInteger(o.count)||o.count<2||o.count>100)die(p+'.count');
