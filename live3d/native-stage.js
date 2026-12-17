@@ -383,6 +383,7 @@ export function buildNativeScene(scene,renderer,s,actorIds=[],skyLight=null,libr
   const resT=terraces.length?Math.max(res,Math.min(330,Math.ceil(Math.max(w,d)*4.6))):res;
   const terrain=new THREE.PlaneGeometry(w,d,resT,resT);terrain.rotateX(-Math.PI/2);
   const colors=[],coverage=[],rocky=[],pos=terrain.attributes.position,rockAmt=s.terrain.rock??0;
+  const snowAmt=s.terrain.snow??0,snowy=[],snowLine=2.5+(1-snowAmt)*16;   /* tuyết phủ: dày trên cao và chỗ bằng, mỏng loang lổ dưới thấp, không bám vách dốc */
   for(let i=0;i<pos.count;i++){
     const x=pos.getX(i),z=pos.getZ(i), water=shore?waterAt(x,z):null;
     const y=hgt(x,z,water);pos.setY(i,y);
@@ -397,6 +398,12 @@ export function buildNativeScene(scene,renderer,s,actorIds=[],skyLight=null,libr
         const out=rk*(n*1.05+step*.55);pos.setX(i,x-gx/gl*out);pos.setZ(i,z-gz/gl*out);pos.setY(i,y+rk*.35*n);
       }
       shade*=L(1,.84+.16*Math.sin(y*2.3+1.4*Math.sin(x*.21+z*.17))+.06*Math.sin(y*7.9+x*.5),rk);
+    }
+    if(snowAmt){
+      const e=.7,sl=Math.hypot(hgt(x+e,z,water)-hgt(x-e,z,water),hgt(x,z+e,water)-hgt(x,z-e,water))/(2*e);
+      const nz=.5+.25*Math.sin(x*.41+z*.23)+.15*Math.sin(x*1.7-z*1.3)+.1*Math.sin(z*3.1+x*2.3);
+      const high=S(y+3*(nz-.5),snowLine,snowLine+5), low=S(snowAmt,.45,1)*S(nz,.42,.7)*.85, flat=1-S(sl,.55+.25*snowAmt+.55*high,1.25+.3*snowAmt+.9*high);
+      snowy.push(Math.min(1,(high+low*(1-high))*flat*(water&&y<water.y+.15?0:1)));
     }
     const mud=water?.id===shore?.water&&shore ? (1-S(y-water.y,.11,.68))*(1-S(edge(water,x,z),.6,shore.slope+1.8)) : 0;
     const specs=shore?.water?.length ? .049*Math.cos(z*4.72+x*3.55)*Math.sin(x*2.19-z*1.81):0;
@@ -462,6 +469,27 @@ export function buildNativeScene(scene,renderer,s,actorIds=[],skyLight=null,libr
     };
     gm.customProgramCacheKey=()=>(prevKey?prevKey():'')+'|native-rock-slopes-v1';
   }
+  if(snowAmt&&snowy.length===pos.count){
+    terrain.setAttribute('snowMix',new THREE.Float32BufferAttribute(snowy,1));
+    const prev=gm.onBeforeCompile,prevKey=gm.customProgramCacheKey?.bind(gm);
+    gm.onBeforeCompile=(shader,r)=>{
+      if(prev&&prev!==THREE.Material.prototype.onBeforeCompile)prev(shader,r);
+      shader.vertexShader=shader.vertexShader
+        .replace('#include <common>','#include <common>\nattribute float snowMix; varying float vSnowMix; varying vec3 vSnowW;')
+        .replace('#include <begin_vertex>','#include <begin_vertex>\nvSnowMix=snowMix; vSnowW=(modelMatrix*vec4(transformed,1.0)).xyz;');
+      shader.fragmentShader=shader.fragmentShader
+        .replace('#include <common>','#include <common>\nvarying float vSnowMix; varying vec3 vSnowW;')
+        .replace('#include <alphatest_fragment>',`#include <alphatest_fragment>
+          if(vSnowMix>.004){
+            float g=.5+.5*sin(vSnowW.x*3.7+vSnowW.z*2.9)*sin(vSnowW.z*4.3-vSnowW.x*1.7);
+            float m=smoothstep(.08,.55,vSnowMix+.18*(g-.5));
+            vec3 sn=vec3(.86,.89,.94)*(.9+.1*g);
+            diffuseColor.rgb=mix(diffuseColor.rgb,sn,m);
+          }`)
+        .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\n roughnessFactor=mix(roughnessFactor,.62,smoothstep(.08,.55,vSnowMix));');
+    };
+    gm.customProgramCacheKey=()=>(prevKey?prevKey():'')+'|native-snow-v1';
+  }
   const land=support(new THREE.Mesh(terrain,gm),false);land.name='native_terrain';group.add(land);
   if(s.terrain.boulders){   /* đá tảng lăn đầy sườn đèo và lòng khe, to nhỏ khác nhau, cắm một phần xuống đất */
     const R=rng((s.seed??23)+911),want=Math.min(900,Math.round(s.terrain.boulders*w*d/22)),kinds=[0,1,2,3].map(()=>rockLump(R,1,.72,.9,.42,.2));
@@ -474,7 +502,7 @@ export function buildNativeScene(scene,renderer,s,actorIds=[],skyLight=null,libr
       m4.compose(new THREE.Vector3(x,hgt(x,z)-sz*.22,z),q,new THREE.Vector3(sz*(.8+R()*.5),sz*(.6+R()*.4),sz*(.8+R()*.5)));
       lists[n%4].push([m4.clone(),.72+.38*R(),R()]);n++;
     }
-    const mat=rockMaterial(rockBase,rockTex);mat.vertexColors=false;
+    const mat=rockMaterial(rockBase,rockTex);mat.vertexColors=false;if(snowAmt)mat.color.lerp(new THREE.Color('#e4e8ee'),.28*snowAmt);
     const grey=new THREE.Color('#77746c'),moss=new THREE.Color('#6c6a4c'),col=new THREE.Color();
     kinds.forEach((g,k)=>{if(!lists[k].length)return;const im=new THREE.InstancedMesh(g,mat,lists[k].length);
       lists[k].forEach(([mm,f,h],i)=>{im.setMatrixAt(i,mm);col.copy(rockBase).lerp(h<.5?grey:moss,h*.4);rockColor(col,col.clone(),f,rockTex);im.setColorAt(i,col);});
