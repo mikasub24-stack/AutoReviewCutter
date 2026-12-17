@@ -126,7 +126,10 @@ function sandbagWall(a,b,height,depth,mat,seed){
     const sx=Math.sign(x)*Math.pow(Math.abs(x),.45),sz=Math.sign(z)*Math.pow(Math.abs(z),.55);   /* gần hình hộp bo tròn, mép bao gấp */
     pp.setXYZ(k,sx*bagL/2,y*bagH/2*(1-.25*Math.abs(sx)**4),sz*bagW/2);}
   proto.computeVertexNormals();
-  const geos=[],col=new THREE.Color(),c0=new THREE.Color('#9b8a63');
+  // màu bao theo đúng màu Muse gửi (vật liệu của tường), không dùng một màu be cứng; bao vải gai đầy cát thì sẫm và ngả xám-lục hơn vải mới
+  const geos=[],col=new THREE.Color(),base=mat.color?mat.color.clone():new THREE.Color('#8a7c5c'),c0=base.clone().lerp(new THREE.Color('#6b6248'),.25),dirt=new THREE.Color('#57503a');
+  const shade=new Float32Array(pp.count);for(let k=0;k<pp.count;k++){const y=pp.getY(k)/(bagH/2),x=Math.abs(pp.getX(k))/(bagL/2),z=Math.abs(pp.getZ(k))/(bagW/2);
+    shade[k]=(.74+.26*Math.min(1,(y+1)*.75))*(1-.16*Math.max(0,x-.82)/.18)*(1-.1*Math.max(0,z-.8)/.2);}   /* đáy bao và mép gấp tối hơn: khe giữa các bao rõ, không phẳng một mảng sáng */
   for(let c=0;c<courses;c++)for(let w=0;w<rows;w++){
     const off=(c%2)*bagL*.5,n=Math.ceil((len-off)/bagL);
     for(let i=0;i<n;i++){
@@ -135,8 +138,8 @@ function sandbagWall(a,b,height,depth,mat,seed){
       g.scale(1+(r()-.5)*.08,sag*(1+(r()-.5)*.15),1+(r()-.5)*.1);
       g.rotateY((r()-.5)*.12);g.rotateZ((r()-.5)*.05);
       g.translate(u-len/2+(r()-.5)*.04,bagH*(c+.5)*.93,(w-(rows-1)/2)*bagW+(r()-.5)*.05);
-      col.copy(c0).multiplyScalar(.78+.3*r()).lerp(new THREE.Color('#6d6a4c'),r()*.35);
-      const cs=new Float32Array(g.attributes.position.count*3);for(let k=0;k<cs.length;k+=3){const f=.9+.1*r();cs[k]=col.r*f;cs[k+1]=col.g*f;cs[k+2]=col.b*f;}
+      col.copy(c0).multiplyScalar(.82+.22*r()).lerp(dirt,r()*.3+(courses>1?.18*(1-c/(courses-1)):0));   /* lớp dưới bám bùn đất */
+      const cs=new Float32Array(g.attributes.position.count*3);for(let k=0;k<cs.length;k+=3){const f=shade[k/3]*(.93+.07*r());cs[k]=col.r*f;cs[k+1]=col.g*f;cs[k+2]=col.b*f;}
       g.setAttribute('color',new THREE.BufferAttribute(cs,3));geos.push(g.index?g.toNonIndexed():g);
     }
   }

@@ -180,6 +180,12 @@ export class Story {
       const arms=walk.tracks.filter(upper).map(t=>{const c=t.clone();c.scale(run.duration/walk.duration);return c;});
       this.clips.move_run_spear=new THREE.AnimationClip('move_run_spear',run.duration,[...run.tracks.filter(t=>!upper(t)).map(t=>t.clone()),...arms]);
     }
+    if(!this.clips.move_walk_carry&&this.clips.move_walk&&this.clips.move_walk_rifle){
+      // đi hành quân thẳng người: chân, hông, lưng lấy nhịp đi bộ thường (không khom); tay giữ súng theo nhịp đi cầm súng
+      const walk=this.clips.move_walk,grip=this.clips.move_walk_rifle,upper=t=>/Shoulder|Arm|Hand|Finger/.test(t.name);
+      const arms=grip.tracks.filter(upper).map(t=>{const c=t.clone();c.scale(walk.duration/grip.duration);return c;});
+      this.clips.move_walk_carry=new THREE.AnimationClip('move_walk_carry',walk.duration,[...walk.tracks.filter(t=>!upper(t)).map(t=>t.clone()),...arms]);
+    }
     // chiến trường: lính không đứng thẳng hàng cùng một dáng — mỗi người một dáng (quỳ bắn, nằm ngắm, núp, chạy), lệch chỗ và lệch hướng
     const BV = !sc.nativeStage && this.isWar && row.role === 'soldier' ? battleVary(ai, row) : null;
     const keys = (row.keys || [{ f: 0, at: 'stand1', pose: 'stand' }]).map(k => ({ ...k, pose: this.autoFilm&&sc.nativeStage&&k.pose==='run' ? 'run_plain' : BV ? BV.pose(this.canon(k.pose)) : this.canon(k.pose), ...slotPos(k.at, ai), ...(k.px != null ? { x: k.px, z: k.pz } : {}) })).map(k => BV && k.px == null ? { ...k, x: k.x + BV.dx, z: k.z + BV.dz, ry: k.ry ?? BV.ry } : k).map(k => this.env && this.env.trench && k.px == null ? { ...k, z: this.env.trench.zcAt(k.x) - .1 } : k).sort((a, b) => a.f - b.f);

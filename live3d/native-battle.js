@@ -109,12 +109,12 @@ export class NativeBattle extends Battle {
           fx.at(fx.t + .42, () => { if (!a.dead) this.missile('javelin', V3(a.pos.x, y, a.pz).addScaledVector(f3, .5), aim); }); } }
       return;
     }
-    if (moving) this.setAct(a, k.do === 'advance' && shooting && sp < 3.6 ? ['move_run_fire', 'move_run_rifle'] : sp > RUN ? (a.slot % 3 === 1 ? ['move_crouch_run', 'move_run_rifle'] : ['move_run_rifle']) : ['move_walk_rifle', 'pose_walk_rifle']);
+    if (moving) this.setAct(a, k.do === 'advance' && shooting && sp < 3.6 ? ['move_run_fire', 'move_run_rifle'] : sp > RUN ? (a.slot % 3 === 1 ? ['move_crouch_run', 'move_run_rifle'] : ['move_run_rifle']) : k.do === 'move' && !shooting ? ['move_walk_carry', 'move_walk_rifle', 'pose_walk_rifle'] : ['move_walk_rifle', 'pose_walk_rifle']);
     else if (k.do === 'prone') this.setAct(a, shooting ? ['pose_prone_fire', 'pose_prone_aim'] : ['pose_prone_aim', 'pose_stand']);
     else if (k.do === 'fire') this.setAct(a, a.slot % 3 === 2 ? ['pose_prone_fire', 'pose_prone_aim'] : ['pose_kneel_fire', 'pose_aim_rifle', 'pose_fire_rifle']);
     else if (k.do === 'fall') this.setAct(a, ['pose_crouch', 'pose_stand']);
     else this.setAct(a, a.slot === 0 && k.do === 'hold' ? ['pose_point', 'pose_hold_rifle'] : ['pose_hold_rifle', 'pose_stand']);
-    if (a.act && /^move_/.test(a.cn || '')) a.act.timeScale = clamp(sp / ({ run_rifle: 3.8, run_fire: 3.3, crouch_run: 2.3, walk_rifle: 1.35 }[a.cn.slice(5)] || 1.4), .55, 1.45);
+    if (a.act && /^move_/.test(a.cn || '')) a.act.timeScale = clamp(sp / ({ run_rifle: 3.8, run_fire: 3.3, crouch_run: 2.3, walk_rifle: 1.35, walk_carry: 1.3 }[a.cn.slice(5)] || 1.4), .55, 1.45);
     // bắn đúng mục tiêu mà mốc ghi, không bắn khi không có mục tiêu
     if (shooting && tc && (a.fireT -= dt) <= 0) {
       a.fireT = (k.do === 'fire' || k.do === 'prone' ? .7 : 1.3) * (.6 + R() * .8);
