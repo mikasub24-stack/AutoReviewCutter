@@ -8,6 +8,7 @@ const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 const AIR = new Set(['helicopter', 'fighter', 'bomber']);
 const RUN = 2.4;   // trên tốc độ này (m/s) bộ binh chạy, dưới thì đi
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const PRE_GUN = /ancient|medieval|classic|bronze|iron|fiction/;   // thời trước thuốc súng: giáo, khiên, lao, tên; không chớp nòng, không vệt đạn
 
 import { unitAt, slot } from './native-battle-plan.js';
 export { unitAt, slot };
@@ -19,7 +20,7 @@ export class NativeBattle extends Battle {
   stage() { }
   build() {
     const S = this.S, plan = this.plan, H = this.H();
-    this.units = []; this.evDone = new Set();
+    this.units = []; this.evDone = new Set(); this.pre = PRE_GUN.test(String(this.era || '')); this.miss = []; this.volT = new Map();
     for (const u of plan.units) {
       const sd = u.side === 'b' ? 1 : 0, side = sd ? this.sideB : this.sideA, nat = (side && (side.nat || side.id)) || (sd ? this.n1 : this.n0);
       const st = unitAt(u, 0), yaw0 = this.heading(u, 0), unit = { def: u, sd, men: [], cars: [], lost: 0 };
@@ -29,7 +30,7 @@ export class NativeBattle extends Battle {
           const a = S.makeActor(row, 200 + this.units.length * 30 + j, this.sc, S.tl); S.actors = S.actors.filter(o => o !== a);
           const [ox, oz] = slot(u, j, u.count, yaw0); a.pos.set(st.x + ox, 0, st.z + oz); a.pz = a.pos.z; a.sd = sd; a.yaw = yaw0; a.root.rotation.y = yaw0; a.dead = false; a.doom = 1e9; a.fireT = this.R() * 1.2; a.slot = j; a.unit = unit; a.cur = null;
           a.root.position.set(a.pos.x, H(a.pos.x, a.pz), a.pz);
-          this.setAct(a, ['pose_hold_rifle', 'pose_stand']); this.crowd.push(a); unit.men.push(a);
+          this.setAct(a, this.pre ? ['pose_hold_spear', 'pose_stand'] : ['pose_hold_rifle', 'pose_stand']); this.crowd.push(a); unit.men.push(a);
         }
       } else {
         for (let j = 0; j < u.count; j++) {
@@ -71,6 +72,7 @@ export class NativeBattle extends Battle {
       for (const a of unit.men) this.stepMan(a, unit, s, k, yaw, speed, tc, shooting, dt, H);
       for (const v of unit.cars) this.stepCar(v, unit, s, k, yaw, speed, tc, shooting, dt, H);
     }
+    if (this.pre) { this.volley(dt, p, H); this.stepMissiles(dt, H); }
     for (const d of this.drops || []) d.update(dt);
     for (const v of this._rm) { this.scene.remove(v.g); const i = this.vs.indexOf(v); if (i >= 0) this.vs.splice(i, 1); } this._rm.clear();
     for (const v of this.vs) { if (v.crew) for (const a of v.crew) a.mixer.update(dt); const ud = v.ac && v.ac.userData; if (ud && ud.update) ud.update(this.t); }   /* chỉ quay cánh quạt và cử động tổ lái, không thêm pháo phòng không hay bom ngoài kịch bản */
@@ -92,6 +94,21 @@ export class NativeBattle extends Battle {
     a.root.position.set(a.pos.x, H(a.pos.x, a.pz), a.pz);
     // tư thế theo việc đang làm
     const sp = moving ? Math.max(speed, step / Math.max(dt, 1e-4)) : 0;
+    if (this.pre) {
+      a.throwT = Math.max(0, (a.throwT || 0) - dt);
+      if (moving) this.setAct(a, sp > RUN ? ['move_run_spear', 'move_run_plain', 'clip_run'] : ['move_walk_spear', 'pose_walk_spear']);
+      else if (a.throwT > 0) { /* đang ném lao: để hết động tác */ }
+      else if (k.do === 'prone' || k.do === 'fall') this.setAct(a, ['pose_crouch', 'pose_hold_spear']);
+      else this.setAct(a, a.slot === 0 && k.do === 'hold' ? ['pose_point', 'pose_hold_spear'] : ['pose_hold_spear', 'pose_stand']);
+      if (a.act && /^move_/.test(a.cn || '')) a.act.timeScale = clamp(sp / ({ run_spear: 3.8, run_plain: 2.7, walk_spear: 1.35 }[a.cn.slice(5)] || 2.7), .55, 1.45);
+      // phóng lao về đúng mục tiêu mốc ghi khi đủ gần; xa hơn thì cung thủ phía sau bắn tên (xem volley)
+      if (shooting && tc && !moving && (a.fireT -= dt) <= 0) { const d = Math.hypot(tc[0] - a.pos.x, tc[1] - a.pz);
+        a.fireT = 2.2 + R() * 2.4;
+        if (d < 42 && a.slot % 2 === 0) { a.cn = null; this.setAct(a, ['clip_throw', 'once_throw_grenade'], true); a.throwT = 1.1;
+          const wa = Math.atan2(tc[0] - a.pos.x, tc[1] - a.pz), f3 = V3(Math.sin(wa), 0, Math.cos(wa)), y = H(a.pos.x, a.pz) + 1.75, aim = V3(tc[0] + (R() - .5) * 7, 0, tc[1] + (R() - .5) * 7); aim.y = H(aim.x, aim.z);
+          fx.at(fx.t + .42, () => { if (!a.dead) this.missile('javelin', V3(a.pos.x, y, a.pz).addScaledVector(f3, .5), aim); }); } }
+      return;
+    }
     if (moving) this.setAct(a, k.do === 'advance' && shooting && sp < 3.6 ? ['move_run_fire', 'move_run_rifle'] : sp > RUN ? (a.slot % 3 === 1 ? ['move_crouch_run', 'move_run_rifle'] : ['move_run_rifle']) : ['move_walk_rifle', 'pose_walk_rifle']);
     else if (k.do === 'prone') this.setAct(a, shooting ? ['pose_prone_fire', 'pose_prone_aim'] : ['pose_prone_aim', 'pose_stand']);
     else if (k.do === 'fire') this.setAct(a, a.slot % 3 === 2 ? ['pose_prone_fire', 'pose_prone_aim'] : ['pose_kneel_fire', 'pose_aim_rifle', 'pose_fire_rifle']);
@@ -106,6 +123,36 @@ export class NativeBattle extends Battle {
       fx.tracer(mp, V3(tc[0] + (R() - .5) * 6, H(tc[0], tc[1]) + 1, tc[1] + (R() - .5) * 6), 110);
     }
     const rf = (a.gear || []).find(g => g.userData.rifle); if (rf) S.updateRifle?.(a, { pose: (a.cn || '').replace(/^(pose|move|clip|once)_/, '') });
+  }
+  // tên bắn theo loạt từ hàng cung thủ phía sau đơn vị (ngoài khung hình), rơi vào mục tiêu mốc ghi khi còn xa
+  volley(dt, p, H) {
+    const R = this.R;
+    for (const unit of this.units) { const u = unit.def, k = unitAt(u, p).key; if (!k.target || k.do !== 'fire') continue;
+      const tgU = this.unitById(k.target); if (!tgU || !unit.men.some(a => !a.dead)) continue; const c = this.centre(unit), tc = this.centre(tgU), d = Math.hypot(tc[0] - c[0], tc[1] - c[1]); if (d < 30) continue;
+      let t = this.volT.get(unit) ?? R() * 1.5; t -= dt;
+      if (t <= 0) { t = 3 + R() * 2.5; const ux = (tc[0] - c[0]) / d, uz = (tc[1] - c[1]) / d;
+        for (let i = 0; i < 9; i++) { const sd = (i - 4) * 1.6 + (R() - .5), back = 9 + R() * 4, o = V3(c[0] - ux * back - uz * sd, 0, c[1] - uz * back + ux * sd); o.y = H(o.x, o.z) + 1.6;
+          const g = V3(tc[0] + (R() - .5) * 12, 0, tc[1] + (R() - .5) * 12); g.y = H(g.x, g.z); this.fx.at(this.fx.t + i * .06 + R() * .1, () => this.missile('arrow', o, g)); } }
+      this.volT.set(unit, t); }
+  }
+  missile(kind, from, to) {
+    const arrow = kind === 'arrow', g = new THREE.Group(), L = arrow ? .85 : 1.9;
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(arrow ? .006 : .014, arrow ? .006 : .016, L, 5), new THREE.MeshStandardMaterial({ color: arrow ? 0x8a6a42 : 0x6b4a2a, roughness: .8 })); shaft.rotation.x = Math.PI / 2; g.add(shaft);
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(arrow ? .012 : .026, arrow ? .06 : .16, 4), new THREE.MeshStandardMaterial({ color: 0x9a968c, roughness: .4, metalness: .8 })); tip.rotation.x = Math.PI / 2; tip.position.z = L / 2; g.add(tip);
+    if (arrow) { const fl = new THREE.Mesh(new THREE.PlaneGeometry(.04, .12), new THREE.MeshStandardMaterial({ color: 0xd8d0bc, roughness: .9, side: THREE.DoubleSide })); fl.rotation.x = Math.PI / 2; fl.position.z = -L / 2 + .07; g.add(fl); }
+    g.traverse(q => { if (q.isMesh) { q.castShadow = true; q.frustumCulled = false; } });
+    const d = from.distanceTo(to), T = arrow ? 1.1 + d / 55 : .55 + d / 22, h = arrow ? 3 + d * .16 : 1 + d * .14;
+    g.position.copy(from); this.scene.add(g); this.miss.push({ g, a: from.clone(), b: to.clone(), T, h, t: 0, L, stuck: 0 });
+  }
+  stepMissiles(dt, H) {
+    const at = (m, u) => m.a.clone().lerp(m.b, u).setY(m.a.y + (m.b.y - m.a.y) * u + 4 * m.h * u * (1 - u));
+    for (let i = this.miss.length - 1; i >= 0; i--) { const m = this.miss[i];
+      if (m.stuck) { m.stuck += dt; if (m.stuck > 8) { this.scene.remove(m.g); this.miss.splice(i, 1); } continue; }
+      m.t += dt; const u = Math.min(1, m.t / m.T), p = at(m, u), dir = at(m, Math.min(1, u + .02)).sub(at(m, Math.max(0, Math.min(1, u + .02) - .04))).normalize();
+      m.g.position.copy(p); m.g.lookAt(p.clone().add(dir));
+      if (u >= 1) { const gy = H(p.x, p.z); m.g.position.copy(p).addScaledVector(dir, -m.L * .3); m.g.position.y = Math.max(m.g.position.y, gy + m.L * .15); m.stuck = 1e-3;   /* cắm xuống đất, bụi nhẹ */
+        this.fx.puff('smoke', V3(p.x, gy + .1, p.z), V3(0, .4, 0), .35, .25, .6, 0x8a7a5e, 0xa89878, false, .35, .5, .1); }
+    }
   }
   stepCar(v, unit, s, k, yaw, speed, tc, shooting, dt, H) {
     const R = this.R, fx = this.fx, air = v.plane, [ox, oz] = slot(unit.def, v.slot, unit.def.count, yaw);

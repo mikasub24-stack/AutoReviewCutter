@@ -174,6 +174,12 @@ export class Story {
         this.clips.move_run_plain=new THREE.AnimationClip('move_run_plain',run.duration,[...run.tracks.filter(t=>!upper(t)).map(t=>t.clone()),...arms]);
       }
     }
+    if(!this.clips.move_run_spear&&this.clips.move_run_rifle&&this.clips.move_walk_spear){
+      // chạy cầm giáo: chân lấy nhịp chạy, tay giữ giáo theo nhịp đi cầm giáo (không có sẵn clip chạy cầm giáo)
+      const run=this.clips.move_run_rifle,walk=this.clips.move_walk_spear,upper=t=>/Shoulder|Arm|Hand|Finger/.test(t.name);
+      const arms=walk.tracks.filter(upper).map(t=>{const c=t.clone();c.scale(run.duration/walk.duration);return c;});
+      this.clips.move_run_spear=new THREE.AnimationClip('move_run_spear',run.duration,[...run.tracks.filter(t=>!upper(t)).map(t=>t.clone()),...arms]);
+    }
     // chiến trường: lính không đứng thẳng hàng cùng một dáng — mỗi người một dáng (quỳ bắn, nằm ngắm, núp, chạy), lệch chỗ và lệch hướng
     const BV = !sc.nativeStage && this.isWar && row.role === 'soldier' ? battleVary(ai, row) : null;
     const keys = (row.keys || [{ f: 0, at: 'stand1', pose: 'stand' }]).map(k => ({ ...k, pose: this.autoFilm&&sc.nativeStage&&k.pose==='run' ? 'run_plain' : BV ? BV.pose(this.canon(k.pose)) : this.canon(k.pose), ...slotPos(k.at, ai), ...(k.px != null ? { x: k.px, z: k.pz } : {}) })).map(k => BV && k.px == null ? { ...k, x: k.x + BV.dx, z: k.z + BV.dz, ry: k.ry ?? BV.ry } : k).map(k => this.env && this.env.trench && k.px == null ? { ...k, z: this.env.trench.zcAt(k.x) - .1 } : k).sort((a, b) => a.f - b.f);
@@ -189,6 +195,7 @@ export class Story {
         k.drift = { dx: dir.x * L, dz: dir.z * L, t1: nx ? nx.f : 1 }; ox += k.drift.dx; oz += k.drift.dz; } }
     const a = { id: row.id, row, root, m, mixer, keys, war, era, side, cur: null, act: null, pos: new THREE.Vector3(keys[0].x, 0, keys[0].z), yaw: 0, hs, moving: false };
     { const G = gearFor(this, m, row, era, war && !!kit0, keys, side, R, kit0); a.gear = G.out; a.kit = G.kit; a.nade = G.out.nade || null; }
+    if (war && !kit0 && PRE_GUN.test(era)) { a.gear.push(...ancientArms(m, side, R)); a.spear = true; }   /* thời trước thuốc súng: giáo và khiên dựng tại chỗ, màu khiên theo phe */
     root.position.copy(a.pos); a.baseY = keys[0].py || 0; root.position.y = a.baseY;
     const staged = this.autoFilm && !!sc.nativeStage;
     if(staged){
@@ -221,6 +228,7 @@ export class Story {
     if (b.nk) b.nk.rotation.y += look * (war ? .22 : .12); if (b.hd) b.hd.rotation.x += Math.sin(T * .53 + ph) * .04; }
 
   pose(a, pose, moving, instant = false) {
+    if (a.spear && SPEAR_POSE[pose] && this.has((moving ? 'move_' : 'pose_') + SPEAR_POSE[pose])) pose = SPEAR_POSE[pose];   /* lính cầm giáo không đứng dáng cầm súng */
     const want = moving && this.has('move_' + pose) ? 'move_' + pose : (this.has('once_' + pose) ? 'once_' + pose : (this.has('pose_' + pose) ? 'pose_' + pose : 'pose_stand'));
     if (a.cur === want) return; const cl = this.clips[want], act = a.mixer.clipAction(cl); const once = want.startsWith('once_') || (a.nativeLegs?.length && want==='move_roll');
     act.reset(); act.setLoop(once ? THREE.LoopOnce : (want.startsWith('move_') ? THREE.LoopRepeat : THREE.LoopPingPong), Infinity); act.clampWhenFinished = once; act.time = once ? 0 : (a.row.id.charCodeAt(0) % 7) * .1; act.play();
@@ -416,7 +424,7 @@ export class Story {
     const t = Math.max(0, (u - k.f) * this.dur), dir = k.dir === 'front' ? 1 : k.dir === 'left' ? 2 : k.dir === 'right' ? 3 : 0;
     const hit = E.smoothstep(t, 0, .12) * (1 - E.smoothstep(t, .12, .5)), fall = E.smoothstep(t, .1, .95), knee = Math.sin(Math.min(1, t / .95) * Math.PI) * .9 + E.smoothstep(t, .95, 1.6) * .0;
     const sgn = dir === 0 ? -1 : 1;
-    if (!a.dieEv || a.dieEv !== k.f) { a.dieEv = k.f; this.ev('rifle', this.T - .03, .5, { x: a.pos.x - 8, z: a.pos.z - 14 }); this.ev('hit', this.T, .8, a.pos); this.ev('thud', this.T + .8, .9, a.pos); }
+    if (!a.dieEv || a.dieEv !== k.f) { a.dieEv = k.f; if (!PRE_GUN.test(String(this.tl?.era || ''))) this.ev('rifle', this.T - .03, .5, { x: a.pos.x - 8, z: a.pos.z - 14 });   /* thời trước thuốc súng: không có tiếng súng trước khi ngã */ this.ev('hit', this.T, .8, a.pos); this.ev('thud', this.T + .8, .9, a.pos); }
     if (fall > .2 && !a.drop) { const rf = (a.gear || []).find(g => g.userData.rifle); if (rf) { this.scene.attach(rf); a.drop = { rf, v: new THREE.Vector3((Math.random() - .5) * .8, 1.1, (Math.random() - .5) * .8), w: new THREE.Vector3(3, 1, 2) }; } }
     if (a.drop) { const d = a.drop, dt = 1 / 30; if (d.rf.position.y > (a.baseY || 0) + .06) { d.v.y -= 9.8 * dt; d.rf.position.addScaledVector(d.v, dt); d.rf.rotation.x += d.w.x * dt; d.rf.rotation.z += d.w.z * dt; } else { d.rf.position.y = (a.baseY || 0) + .06; } }
     // giật lúc trúng
@@ -625,6 +633,30 @@ function pickKit(S, row, era, side, R) {
 }
 
 function makeNade(S) { const pts = []; const prof = [[0, 0], [.018, 0], [.03, .012], [.034, .035], [.032, .058], [.024, .078], [.012, .088], [.011, .098], [0, .1]]; for (const [r, y] of prof) pts.push(new THREE.Vector2(r, y)); const g = new THREE.LatheGeometry(pts, 14); g.computeVertexNormals(); const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0x4a5236, roughness: .55, metalness: .25 })); const lev = new THREE.Mesh(new THREE.BoxGeometry(.008, .07, .012), new THREE.MeshStandardMaterial({ color: 0x6a6a60, roughness: .5, metalness: .6 })); lev.position.set(.036, .06, 0); const gr = new THREE.Group(); gr.add(m, lev); gr.traverse(q => { if (q.isMesh) { q.castShadow = true; q.frustumCulled = false; } }); return gr; }
+const PRE_GUN = /ancient|medieval|classic|bronze|iron|fiction/;
+const SPEAR_POSE = { hold_rifle: 'hold_spear', stand: 'hold_spear', aim_rifle: 'hold_spear', fire_rifle: 'hold_spear', kneel_fire: 'hold_spear', walk_rifle: 'walk_spear', walk: 'walk_spear', run_rifle: 'run_spear', run_fire: 'run_spear', run_plain: 'run_spear', crouch_run: 'run_spear' };
+// Giáo và khiên dựng bằng hình khối có bo tròn, đặt theo tọa độ tư thế T gốc rồi gắn vào xương (như trang thử main.js)
+function ancientArms(m, side, R) {
+  const out = [], bone = re => { let b = null; m.traverse(o => { if (!b && o.isBone && re.test(o.name)) b = o; }); return b; };
+  m.updateMatrixWorld(true); const inv = new THREE.Matrix4().copy(m.matrixWorld).invert();
+  const wpos = b => new THREE.Vector3().setFromMatrixPosition(new THREE.Matrix4().multiplyMatrices(inv, b.matrixWorld));
+  const putW = (b, obj, p, r = [0, 0, 0]) => { const bm = new THREE.Matrix4().multiplyMatrices(inv, b.matrixWorld), want = new THREE.Matrix4().compose(p, new THREE.Quaternion().setFromEuler(new THREE.Euler(...r)), new THREE.Vector3(1, 1, 1));
+    new THREE.Matrix4().multiplyMatrices(bm.clone().invert(), want).decompose(obj.position, obj.quaternion, obj.scale); obj.traverse(q => { if (q.isMesh) { q.castShadow = true; q.frustumCulled = false; } }); b.add(obj); out.push(obj); };
+  const mat = (c, r = .7, mt = 0) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: mt });
+  const rh = bone(/RightHand$/), lf = bone(/LeftForeArm$/), lh = bone(/LeftHand$/);
+  const uni = (side && side.uniform) || ['7a3a2a', '5a4636', 'a08a5a'], face = new THREE.Color('#' + String(side?.banner || uni[0]).replace('#', '')).offsetHSL((R() - .5) * .02, 0, (R() - .5) * .06), bronze = 0xa2793c;
+  if (rh) { const g = new THREE.Group(), wood = mat(new THREE.Color(0x6b4a2a).offsetHSL(0, 0, (R() - .5) * .05).getHex(), .82);
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(.017, .021, 2.5, 8), wood); shaft.position.y = .35;
+    const tip = new THREE.Mesh(new THREE.CylinderGeometry(0, .032, .3, 4), mat(0xb4b2a8, .35, .85)); tip.scale.z = .35; tip.position.y = 1.75;
+    const butt = new THREE.Mesh(new THREE.CylinderGeometry(.022, .012, .12, 6), mat(bronze, .45, .7)); butt.position.y = -.96; g.add(shaft, tip, butt);
+    { const ws = new THREE.Vector3(); rh.getWorldScale(ws); g.rotation.set(0, 0, Math.PI / 2); g.scale.setScalar(1 / (ws.x || 1)); g.traverse(q => { if (q.isMesh) { q.castShadow = true; q.frustumCulled = false; } }); rh.add(g); out.push(g); }   /* trục giữa nắm tay của xương bàn tay phải: giáo dựng đứng, mũi lên, đuôi chạm gần đất khi đứng (đã thử 6 hướng) */
+    g.userData.spear = true; }
+  if (lf && lh) { const g = new THREE.Group(), r0 = .4 + R() * .04;
+    const disc = new THREE.Mesh(new THREE.SphereGeometry(r0, 28, 10, 0, Math.PI * 2, 0, .42), mat(face, .62)); disc.rotation.x = Math.PI / 2; disc.position.z = -r0 * .9;   /* khiên tròn hơi khum (kiểu hoplon), mặt quay ra ngoài */
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(r0 * Math.sin(.42), .022, 8, 32), mat(bronze, .45, .7)); rim.position.z = r0 * (Math.cos(.42) - .9);
+    g.add(disc, rim); const p = wpos(lf).add(wpos(lh)).multiplyScalar(.5); p.z += .1; putW(lf, g, p); g.userData.shield = true; }
+  return out;
+}
 function gearFor(S, m, row, era, war, keys, side, R, kit) {
   const out = []; if (!war || !kit) return { out, kit: null };
   const colors = { hat: jit(kit.headCol || kit.packCol, R, .06), web: jit(kit.web, R, .05), pouch: jit(kit.packCol, R, .06), canteen: jit(kit.packCol, R, .08), pack: jit(kit.packCol, R, .08), packroll: jit(kit.packCol, R, .1), legs: jit(kit.packCol, R, .07), hatband: hex('3A2E22'), fitting: hex('5A5648') };
