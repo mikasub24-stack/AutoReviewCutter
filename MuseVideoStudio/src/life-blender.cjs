@@ -20,8 +20,8 @@ function tailLines(tail,live3d,max){
 
 // Chỉ nhận lỗi kiểm dữ liệu cảnh có dòng báo rõ, không suy từ mã thoát hay timeout.
 function invalidSceneLine(line) {
-  const match = /(?:Uncaught (?:Type)?Error:\s*|Live3D lỗi:\s*)(Cảnh\s+\d+\s*:\s*[^\r\n]+)/iu.exec(line);
-  if (!match || !/(?:cần\s|thiếu\s|(?:không|chưa) hợp lệ|chưa hỗ trợ|sai kiểu)/iu.test(match[1])) return null;
+  const match = /(?:Uncaught (?:Type)?Error:\s*|Live3D lỗi:\s*)(Cảnh\s+\d+(?:\s*\([^)\r\n]*\))?\s*:\s*[^\r\n]+)/iu.exec(line);   // «Cảnh 3 (tên cảnh): …» cũng là lỗi dữ liệu cảnh
+  if (!match || !/(?:Dựng cảnh 3D:|cần\s|thiếu\s|(?:không|chưa) hợp lệ|chưa hỗ trợ|chưa có\s|sai kiểu)/iu.test(match[1])) return null;
   return Object.assign(Error('Live3D không thể nạp cảnh: ' + match[1].trim().slice(0, 400)), {code:'LIVE3D_INVALID_SCENE'});
 }
 
