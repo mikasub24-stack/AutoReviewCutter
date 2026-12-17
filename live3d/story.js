@@ -658,7 +658,7 @@ export class Story {
 const HOLD_RIFLE = /(^|_)(rifle|aim|fire)|^run_|crouch|crawl|prone|creep|roll|kneel|reload|grenade|hit_dirt|duck|get_up|plant/;
 const GRIP_R = new THREE.Vector3(0, -.031, -.069), GRIP_L = new THREE.Vector3(0, .33, -.019); const GRIP_L2 = new THREE.Vector3(0, .21, -.03);   /* tay trái đỡ ốp lót tay gần hơn, cánh tay không duỗi thẳng */
 /* cách cầm súng theo dáng: ngắm/bắn thì tì vai, đứng/đi thì thủ súng thấp, chạy thì xách chéo ngực; các dáng khác giữ cách cũ */
-function rifleHold(p) { if (/^(aim_rifle|fire_rifle|kneel_fire|run_fire)$/.test(p)) return 'aim'; if (/^(hold_rifle|walk_rifle|walk_carry|kneel|crouch)$/.test(p)) return 'ready'; if (/^(run_rifle|run_plain|run|crouch_run|creep)$/.test(p)) return 'port'; return null; }
+function rifleHold(p) { if (/^(aim_rifle|fire_rifle|kneel_fire|run_fire|prone_fire|prone_aim)$/.test(p)) return 'aim'; if (/^(hold_rifle|walk_rifle|walk_carry|kneel|crouch)$/.test(p)) return 'ready'; if (/^(run_rifle|run_plain|run|crouch_run|creep)$/.test(p)) return 'port'; return null; }
 /* IK hai đoạn cho tay: vai cố định, khuỷu ra theo hướng pole, bàn tay tới đích (toạ độ thế giới) */
 function armIK(arm, fore, hand, target, pole) { if (!arm || !fore || !hand) return; arm.updateWorldMatrix(true, true);
   const S = arm.getWorldPosition(new THREE.Vector3()), E = fore.getWorldPosition(new THREE.Vector3()), Hn = hand.getWorldPosition(new THREE.Vector3()), la = S.distanceTo(E), lb = E.distanceTo(Hn);
