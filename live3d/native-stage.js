@@ -1232,7 +1232,19 @@ export function buildNativeScene(scene,renderer,s,actorIds=[],skyLight=null,libr
       }
     }
   }
-  return {hgt,deckAt,floorAt,deckTopMax,groundY:h0,hemi,sun,flatR:120,cursor,update(dt,time,cam,u){
+  // vật đặc của bố cục (tường, cổng, nhà, khối đá...): máy quay tránh đứng sau chúng mà quay vào tường
+  const solids=[];
+  group.updateMatrixWorld(true);
+  for(const part of s.objects||[]){
+    if(!['box','profile','beam','shelter','sweep','loft','cylinder'].includes(part.kind))continue;
+    const o=group.getObjectByName(part.id);if(!o)continue;
+    const meshes=[];o.traverse(m=>{if((m.isMesh||m.isInstancedMesh)&&!(Array.isArray(m.material)?m.material:[m.material]).some(a=>a.transparent))meshes.push(m);});
+    if(!meshes.length)continue;
+    const box=new THREE.Box3().setFromObject(o),sz=box.getSize(new THREE.Vector3());
+    if(sz.y<1.1||Math.max(sz.x,sz.z)<.8)continue;   // nền, bậc thấp, đồ nhỏ không che máy
+    solids.push({id:part.id,box,meshes});
+  }
+  return {hgt,deckAt,floorAt,deckTopMax,groundY:h0,hemi,sun,flatR:120,cursor,solids,update(dt,time,cam,u){
     waterTime.value=time;breezeTime.value=time;
     if(rain)rain.update(time,cam);
     for(const [o,keys,yaw] of motion){

@@ -140,16 +140,41 @@ export class NativeFilm {
     for (let i = 1; i < 16; i++) if (inC(eye.clone().lerp(aim, i / 16))) return false;
     return true;
   }
+  // đường nhìn bị sườn núi, tường/cổng/nhà của bố cục, hay người lính (khiên mây cao) sát ống kính chắn kín
+  hard(eye, aim) {
+    const H = this.H, len = eye.distanceTo(aim);
+    for (let i = 1; i < 11; i++) { const q = eye.clone().lerp(aim, i / 12); if (q.y < H(q.x, q.z) + .1) return true; }
+    const sol = this.S.env?.solids;
+    if (sol?.length && len > .6) {
+      const dir = aim.clone().sub(eye).normalize(), ray = this._ray = this._ray || new THREE.Raycaster();
+      ray.set(eye, dir); ray.near = .05; ray.far = len - .35;
+      for (const o of sol) {
+        if (o.box.clone().expandByScalar(.4).containsPoint(aim)) continue;   // chính vật đang được quay
+        if (!ray.ray.intersectsBox(o.box)) continue;
+        if (ray.intersectObjects(o.meshes, false).length) return true;
+      }
+    }
+    const men = []; for (const u of this.B.units || []) for (const a of u.men || []) if (!a.dead && a.pos) men.push(a);
+    if (men.length) for (let i = 1; i <= 8; i++) {
+      const q = eye.clone().lerp(aim, Math.min(.35, 2.2 / Math.max(1, len)) * i / 8);
+      for (const a of men) { const z = a.pz ?? a.pos.z; if (Math.hypot(q.x - a.pos.x, q.z - z) < .75 && q.y < H(a.pos.x, z) + 2.45) return true; }
+    }
+    return false;
+  }
   clear(eye, aim) {
     const H = this.H, half = this.half;
     if (half) { eye.x = Math.max(-half[0], Math.min(half[0], eye.x)); eye.z = Math.max(-half[1], Math.min(half[1], eye.z)); }
     for (let it = 0; it < 40; it++) { const g = this.crowns.find(r => eye.x > r[0] && eye.x < r[2] && eye.z > r[1] && eye.z < r[3] && eye.y < H(eye.x, eye.z) + r[4]); if (!g) break; eye.lerp(aim, .08); }
-    for (let it = 0; it < 30; it++) {
-      let hit = false;
-      for (let i = 1; i < 12 && !hit; i++) { const q = eye.clone().lerp(aim, i / 12); hit = this.groves.some(r => q.x > r[0] && q.x < r[2] && q.z > r[1] && q.z < r[3] && q.y < H(q.x, q.z) + r[4] * .85); }
-      if (!hit) return this.ground(eye);
-      if (eye.y > H(eye.x, eye.z) + 9) return null;   // không nâng máy thành góc nhìn từ trời xuống tán cây: báo bị che
-      eye.y += 1.2;
+    const grove = e => { for (let i = 1; i < 12; i++) { const q = e.clone().lerp(aim, i / 12); if (this.groves.some(r => q.x > r[0] && q.x < r[2] && q.z > r[1] && q.z < r[3] && q.y < H(q.x, q.z) + r[4] * .85)) return true; } return false; };
+    // bị che: nâng máy dần (tối đa ~9 m trên mặt đất); vẫn che thì tiến máy lại gần chủ thể, qua khỏi vật chắn
+    const start = this.ground(eye.clone());
+    for (const pull of [0, .15, .3, .45, .6]) {
+      const e = start.clone().lerp(aim, pull); if (pull && e.distanceTo(aim) < 3) break; this.ground(e);
+      for (let it = 0; it < 9; it++) {
+        if (!grove(e) && !this.hard(e, aim)) { eye.copy(e); return eye; }
+        if (e.y > H(e.x, e.z) + 9) break;   // không nâng máy thành góc nhìn từ trời xuống
+        e.y += 1.2;
+      }
     }
     return null;
   }
@@ -166,7 +191,7 @@ export class NativeFilm {
     const p = u * 100; let i = 0; while (i + 1 < this.shots.length && this.shots[i + 1].p <= p) i++;
     if (this.cur >= 0 && i > this.cur && this.shots[i].beat?.unit && (p - this.shots[i].p) / 100 * this.dur < 2.5 && this.seen(this.shots[i], p, cam) < .34) i = this.cur;   /* giữ cú trước tới khi quân hiện rõ, tối đa 2,5 giây */
     const shot = this.shots[i]; let w = this.want(shot, p);
-    if (!this.clear(w.eye, w.aim)) { const c = this.cam0; w = { eye: V3(...c.eye), aim: V3(...c.target), fov: c.fov ?? 48 }; this.ground(w.eye); }   // bị tán cây che: về góc toàn mở cảnh
+    if (!this.clear(w.eye, w.aim)) { const c = this.cam0; w = { eye: V3(...c.eye), aim: V3(...c.target), fov: c.fov ?? 48 }; if (!this.clear(w.eye, w.aim)) this.ground(w.eye); }   // bị tán cây che: về góc toàn mở cảnh
     const cut = i !== this.cur || !this.eye; this.cur = i;
     if (cut) { this.eye = w.eye.clone(); this.aim = w.aim.clone(); this.fov = w.fov; }
     else { const ke = 1 - Math.exp(-Math.max(0, dt) / .9), ka = 1 - Math.exp(-Math.max(0, dt) / .45); this.eye.lerp(w.eye, ke); this.aim.lerp(w.aim, ka); this.fov += (w.fov - this.fov) * ke; }
