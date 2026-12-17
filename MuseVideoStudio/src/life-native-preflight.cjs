@@ -2,6 +2,7 @@
 // Soát dữ liệu cảnh dựng mới (nativeStage) trước khi mở các cửa sổ vẽ: lỗi dữ liệu thì báo đúng cảnh, đúng chỗ thiếu,
 // không tự thử lại (thử lại cũng hỏng y như cũ). Cùng luật với Live3D auto-film.js.
 const OLD_ERAS = new Set(['ancient', 'fiction']);
+const PeriodKits = require('./life-period-kits.cjs');
 const GUNPOWDER_EVENTS = new Set(['shell', 'airstrike', 'napalm', 'flare', 'airdrop', 'paradrop']);
 
 function nativeStageIssues(timeline) {
@@ -24,7 +25,8 @@ function nativeStageIssues(timeline) {
 }
 
 function assertNativeStages(timeline) {
-  const issues = nativeStageIssues(timeline);
+  // trận thời trước thuốc súng: mỗi đơn vị phải có bộ trang phục chi tiết; Muse tự mở rộng chỗ mơ hồ/thiếu rồi kiểm lại
+  const issues = [...nativeStageIssues(timeline), ...PeriodKits.expandBattleKits(timeline)];
   if (issues.length) throw Object.assign(Error('Live3D không thể nạp cảnh: ' + issues.slice(0, 4).join(' ') + (issues.length > 4 ? ` (còn ${issues.length - 4} lỗi nữa)` : '') + ' Viết lại cảnh đó trong tab Truyện rồi dựng tiếp; các cảnh đã vẽ xong được giữ.'), { code: 'LIVE3D_INVALID_SCENE' });
 }
 

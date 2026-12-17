@@ -29,8 +29,11 @@ Live3D và Muse là hai lịch sử riêng trong cùng repo (Live3D: gốc là `
 - Phần Live3D (giáo, khiên, lao, tên; máy quay tránh tán cây; bao cát; dáng đi thẳng): nhánh `live3d-fixes`.
 - Phiên bản Muse ở nhánh này là 1.26.47, bản Tâm đang cài là 1.26.54: nâng số phiên bản trước lần build tới.
 
+- Bộ trang phục chi tiết bắt buộc cho trận thời trước thuốc súng: `src/life-period-kits.cjs` soạn `period.items` kind `kit` cho từng đơn vị bộ binh (thư viện Ba Tư, Macedonia, Hy Lạp, La Mã; theo vai cung thủ, lính lao, phalanx, hoplite, immortals; đổi tên mơ hồ như hoplon, pike về loại dựng được), kiểm bằng `src/life-kit-spec.js` (= Live3D `kit-spec.js`), gọi trong `life-native-preflight.cjs`. Lời nhắc AI trong `life-plan.js` mô tả đủ trường. Kiểm thử: `test/life-period-kits.test.cjs`.
+
 ## Việc tiếp theo
-- Cổng kiểm bắt buộc cho lệnh vẽ: mỗi loại lính và đồ vật phải có bộ phận, kích thước, chất liệu, nét thời kỳ, các bước dựng; Muse tự mở rộng mục mơ hồ rồi kiểm lại; Live3D từ chối và nêu đúng trường thiếu. Đánh giá bằng ảnh cận, không chỉ bằng bộ kiểm.
+- Thời hiện đại vẫn dùng hệ quân phục cũ (màu theo phe, mũ, súng); chưa áp bộ trang phục chi tiết.
+- Cảnh Ariobarzanes: địa hình đèo núi và tường đá, màu áo bớt sặc; đánh giá bằng ảnh cận.
 
 ## Đã xong (đợt 16/12)
 - Xưởng vẽ Live3D (`live3d/draw-workshop.*`): chọn đỉnh/cạnh/mặt, kéo, khoá theo trục X/Y/Z (chọn ô hoặc bấm phím khi đang kéo), đùn/vát/cắt/chia mịn, lưu mẫu; vật liệu mới **Sơn trên gỗ** (`finish:"paint"`: sơn bạc màu, tróc mép lộ gỗ).
