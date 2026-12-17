@@ -1,6 +1,6 @@
 # HANDOFF — Muse + Live3D (cập nhật mỗi lần đẩy)
 
-Ghi chú để người/trợ lý khác (Codex…) làm tiếp từ repo. Cập nhật: 2026-12-16.
+Ghi chú để người/trợ lý khác (Codex…) làm tiếp từ repo. Cập nhật: 2026-12-17.
 
 ## Nhánh và việc của từng nhánh
 
@@ -20,6 +20,17 @@ Live3D và Muse là hai lịch sử riêng trong cùng repo (Live3D: gốc là `
 - Trước khi đẩy: fetch và gộp phần người khác đã đẩy; không force-push.
 - Không âm thanh tổng hợp (chỉ dùng mẫu WAV trong `assets/sfx/<loại>/`); không mẫu 3D tạo bằng AI (dựng bằng code trong Live3D).
 - Muse giữ bản sao y hệt của Live3D: `src/life-native-validate.js` = `live3d/native-validate.js`, `src/life-native-layout.js` = `live3d/native-layout.js`, `src/life-mesh-kit.js` = `live3d/mesh-kit.js`. Sửa bên Live3D thì chép sang.
+
+## Đã xong (đợt 17/12)
+- Gộp nhánh chẩn đoán của Codex (`muse-live3d-diagnostics-source`, 36a70dd) vào `muse-live3d-work`, giữ cả hai bên. Hồ sơ lỗi: `MuseVideoStudio/docs/live3d-handoff-2026-12-17.md`.
+- Lỗi chặn cảnh 1 «trận đánh cần hai phe trong tl.sides» (Ariobarzanes, thời cổ): gốc là thời cổ không có dữ liệu dân tộc nên `tl.sides` rỗng. `src/life-nations.js` thêm các dân tộc cổ/trung đại (Ba Tư, Macedonia, Hy Lạp, La Mã…) và đoán phe từ lời kể; không bao giờ trả rỗng cho thời cổ/giả tưởng.
+- Kiểm trước khi gửi Live3D: `src/life-native-preflight.cjs` (gọi trong `life-service.cjs` ngay sau `Plan.compile`) báo lỗi rõ «Live3D không thể nạp cảnh: …» nếu thiếu phe, đơn vị một phe, xe/pháo hoặc sự kiện thuốc súng ở thời cổ, thiếu `period`.
+- Năm trước Công nguyên ghi số âm (-330); lời nhắc cho AI và bộ kiểm cùng sửa (bộ kiểm cũ chặn năm < 1000).
+- Phần Live3D (giáo, khiên, lao, tên; máy quay tránh tán cây; bao cát; dáng đi thẳng): nhánh `live3d-fixes`.
+- Phiên bản Muse ở nhánh này là 1.26.47, bản Tâm đang cài là 1.26.54: nâng số phiên bản trước lần build tới.
+
+## Việc tiếp theo
+- Cổng kiểm bắt buộc cho lệnh vẽ: mỗi loại lính và đồ vật phải có bộ phận, kích thước, chất liệu, nét thời kỳ, các bước dựng; Muse tự mở rộng mục mơ hồ rồi kiểm lại; Live3D từ chối và nêu đúng trường thiếu. Đánh giá bằng ảnh cận, không chỉ bằng bộ kiểm.
 
 ## Đã xong (đợt 16/12)
 - Xưởng vẽ Live3D (`live3d/draw-workshop.*`): chọn đỉnh/cạnh/mặt, kéo, khoá theo trục X/Y/Z (chọn ô hoặc bấm phím khi đang kéo), đùn/vát/cắt/chia mịn, lưu mẫu; vật liệu mới **Sơn trên gỗ** (`finish:"paint"`: sơn bạc màu, tróc mép lộ gỗ).
