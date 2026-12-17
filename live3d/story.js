@@ -468,6 +468,20 @@ export class Story {
     const rf = (a.gear || []).find(g => g.userData.rifle);
     if (rf) { a.root.updateMatrixWorld(true); const gun = HOLD_RIFLE.test(k.pose) && !/^(salute|stand|sit|talk|throw)/.test(k.pose), bone = n => a.m.getObjectByName('mixamorig' + n);
         let M;
+        const cls = gun || k.pose === 'walk_carry' ? rifleHold(k.pose) : null;   /* walk_carry: chân đi bộ, tay ôm súng */
+        if (cls) { const loc = n => a.root.worldToLocal(bone(n).getWorldPosition(new THREE.Vector3())), Rs = loc('RightArm'), Ls = loc('LeftArm'), up = new THREE.Vector3(0, 1, 0);
+          const left = Ls.clone().sub(Rs).setY(0); if (left.lengthSq() < 1e-6) left.set(1, 0, 0); left.normalize(); const fwd = new THREE.Vector3().crossVectors(left, up).normalize(), hs = a.hs || 1, rF = new THREE.Vector3(0, 0, 1), rL = new THREE.Vector3(1, 0, 0);   /* ngực xoay nghiêng theo thế đứng bắn, nòng vẫn hướng về phía người lính nhìn (trục gốc +z) */
+          const pocket = Rs.clone().addScaledVector(left, .07 * hs).addScaledVector(fwd, .05 * hs).addScaledVector(up, -.035 * hs); let d, base;
+          if (cls === 'aim') { d = loc('LeftHand').sub(pocket).normalize(); const dy = d.y;   /* báng tì vai phải, nòng đi qua tay trái, mắt ngắm theo nòng */
+            if (d.dot(rF) < .6 || dy < -.5 || dy > .45) d = rF.clone().addScaledVector(up, -.06).normalize(); base = pocket; }
+          else if (cls === 'ready') { d = rF.clone().multiplyScalar(Math.cos(.62)).addScaledVector(up, -Math.sin(.62)).addScaledVector(rL, .14).normalize(); base = pocket.clone().addScaledVector(up, -.03 * hs); }   /* thủ súng thấp: báng ở vai, nòng chúc xuống trước mặt */
+          else { d = up.clone().multiplyScalar(.74).addScaledVector(left, .62).addScaledVector(fwd, .2).normalize(); base = loc('Spine1').addScaledVector(fwd, .2 * hs).addScaledVector(left, -.12 * hs).addScaledVector(up, -.2 * hs); }   /* xách súng chéo ngực khi chạy */
+          const ey = d, ex = new THREE.Vector3().crossVectors(ey, up).normalize(), ez = new THREE.Vector3().crossVectors(ex, ey), butt = rf.userData.butt ?? -.36;
+          const O = cls === 'port' ? base.clone().addScaledVector(ey, -GRIP_R.y * hs).addScaledVector(ez, -GRIP_R.z * hs) : base.clone().addScaledVector(ey, -butt * hs);
+          M = new THREE.Matrix4().makeBasis(ex, ey, ez).setPosition(O); rf.matrix.copy(M).scale(new THREE.Vector3(a.hs, a.hs, a.hs)); rf.matrixAutoUpdate = false; rf.updateMatrixWorld(true);
+          const gw = g => g.clone().applyMatrix4(rf.matrixWorld), pole = (s) => a.root.localToWorld(Rs.clone().lerp(Ls, .5).addScaledVector(up, -1).addScaledVector(left, s * .9).addScaledVector(fwd, -.25)).sub(a.root.localToWorld(Rs.clone().lerp(Ls, .5)));
+          armIK(bone('RightArm'), bone('RightForeArm'), bone('RightHand'), gw(GRIP_R), pole(-1)); armIK(bone('LeftArm'), bone('LeftForeArm'), bone('LeftHand'), gw(GRIP_L2), pole(.6));
+          return; }
         if (gun) { const R = a.root.worldToLocal(bone('RightHand').getWorldPosition(new THREE.Vector3())), L = a.root.worldToLocal(bone('LeftHand').getWorldPosition(new THREE.Vector3()));
           const u = L.clone().sub(R), vz = GRIP_L.z - GRIP_R.z, yL = Math.sqrt(Math.max(1e-6, u.lengthSq() - vz * vz)), th = Math.atan2(vz, yL), ey0 = u.clone().normalize(); let ex0 = new THREE.Vector3().crossVectors(ey0, new THREE.Vector3(0, 1, 0)); if (ex0.length() < 1e-4) ex0.set(1, 0, 0); ex0.normalize();
           const ez0 = new THREE.Vector3().crossVectors(ex0, ey0), ey = ey0.clone().multiplyScalar(Math.cos(th)).addScaledVector(ez0, -Math.sin(th)), ez = ey0.clone().multiplyScalar(Math.sin(th)).addScaledVector(ez0, Math.cos(th));
@@ -642,7 +656,18 @@ export class Story {
 
 
 const HOLD_RIFLE = /(^|_)(rifle|aim|fire)|^run_|crouch|crawl|prone|creep|roll|kneel|reload|grenade|hit_dirt|duck|get_up|plant/;
-const GRIP_R = new THREE.Vector3(0, -.031, -.069), GRIP_L = new THREE.Vector3(0, .33, -.019);
+const GRIP_R = new THREE.Vector3(0, -.031, -.069), GRIP_L = new THREE.Vector3(0, .33, -.019); const GRIP_L2 = new THREE.Vector3(0, .21, -.03);   /* tay trái đỡ ốp lót tay gần hơn, cánh tay không duỗi thẳng */
+/* cách cầm súng theo dáng: ngắm/bắn thì tì vai, đứng/đi thì thủ súng thấp, chạy thì xách chéo ngực; các dáng khác giữ cách cũ */
+function rifleHold(p) { if (/^(aim_rifle|fire_rifle|kneel_fire|run_fire)$/.test(p)) return 'aim'; if (/^(hold_rifle|walk_rifle|walk_carry|kneel|crouch)$/.test(p)) return 'ready'; if (/^(run_rifle|run_plain|run|crouch_run|creep)$/.test(p)) return 'port'; return null; }
+/* IK hai đoạn cho tay: vai cố định, khuỷu ra theo hướng pole, bàn tay tới đích (toạ độ thế giới) */
+function armIK(arm, fore, hand, target, pole) { if (!arm || !fore || !hand) return; arm.updateWorldMatrix(true, true);
+  const S = arm.getWorldPosition(new THREE.Vector3()), E = fore.getWorldPosition(new THREE.Vector3()), Hn = hand.getWorldPosition(new THREE.Vector3()), la = S.distanceTo(E), lb = E.distanceTo(Hn);
+  const st = target.clone().sub(S); let c = st.length(); if (c < 1e-4) return; const dir = st.clone().divideScalar(c); c = Math.min(c, (la + lb) * .999); const tg = S.clone().addScaledVector(dir, c);
+  const x = (la * la - lb * lb + c * c) / (2 * c), h = Math.sqrt(Math.max(0, la * la - x * x)), pp = pole.clone().addScaledVector(dir, -pole.dot(dir)); if (pp.lengthSq() < 1e-8) pp.set(0, -1, 0); pp.normalize();
+  const elbow = S.clone().addScaledVector(dir, x).addScaledVector(pp, h);
+  const turn = (b, child, to) => { const a0 = b.getWorldPosition(new THREE.Vector3()), from = child.getWorldPosition(new THREE.Vector3()).sub(a0).normalize(), want = to.clone().sub(a0).normalize(); if (from.lengthSq() < 1e-8 || want.lengthSq() < 1e-8) return;
+    const q = new THREE.Quaternion().setFromUnitVectors(from, want), w = b.getWorldQuaternion(new THREE.Quaternion()), pw = b.parent.getWorldQuaternion(new THREE.Quaternion()); b.quaternion.copy(pw.invert().multiply(q.multiply(w))); b.updateWorldMatrix(false, true); };
+  turn(arm, fore, elbow); turn(fore, hand, tg); }
 function wchoice(R, rows) { let t = rows.reduce((a, r) => a + r[r.length - 1], 0), x = R() * t; for (const r of rows) { x -= r[r.length - 1]; if (x <= 0) return r; } return rows[rows.length - 1]; }
 const jit = (h, R, a = .07) => { const c = hex(h); c.offsetHSL(0, (R() - .5) * a, (R() - .5) * a); return c; };
 
@@ -700,7 +725,7 @@ function gearFor(S, m, row, era, war, keys, side, R, kit) {
   if (kit.legs) { add(`G_legs_${kit.legs}_Right`); add(`G_legs_${kit.legs}_Left`); }
   // súng
   const gs = S.guns.scene.getObjectByName('GUN_' + kit.gun) || S.guns.scene.getObjectByName('GUN_bolt');
-  if (gs) { const w = new THREE.Group(), g2 = gs.clone(true); g2.position.set(0, 0, 0); g2.quaternion.identity(); g2.scale.set(1, 1, 1); g2.traverse(q => { if (q.isMesh) { q.castShadow = true; q.frustumCulled = false; q.material = q.material.clone(); q.material.roughness = Math.max(.35, q.material.roughness); } }); w.add(g2); w.userData.rifle = true; m.parent.add(w); out.push(w); }
+  if (gs) { const w = new THREE.Group(), g2 = gs.clone(true); g2.position.set(0, 0, 0); g2.quaternion.identity(); g2.scale.set(1, 1, 1); g2.traverse(q => { if (q.isMesh) { q.castShadow = true; q.frustumCulled = false; q.material = q.material.clone(); q.material.roughness = Math.max(.35, q.material.roughness); } }); w.add(g2); w.userData.rifle = true; w.userData.butt = new THREE.Box3().setFromObject(g2).min.y; m.parent.add(w); out.push(w); }
   return { out, kit };
 }
 // ---- địa điểm: bố cục chung cho từng loại (chưa đủ mọi địa điểm của Muse)

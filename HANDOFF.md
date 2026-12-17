@@ -35,8 +35,13 @@ Live3D và Muse là hai lịch sử riêng trong cùng repo (Live3D: gốc là `
 - Màu phim (`post.js`): tương phản tính quanh xám giữa theo mắt nhìn; trước đây quanh .5 tuyến tính nên vùng tối bị cắt về 0 và màu tối bị đẩy rực (áo tím trong bóng thành tím gắt).
 - Máy quay (`native-film.js clear`): bụi thấp cũng được chừa khoảng 1,8 m, máy không đứng sát bụi (hết bụi lá tối che nửa khung cảnh 1 Plei Me).
 
+## Đã xong (17/12 tối, chưa build)
+- Chân trần: `kit-build.js bareLegGeometry` làm trơn và thu lưới quần mẫu về dáng chân theo xương (đùi, gối, bắp chân, cổ chân); bỏ ống tròn và `discard`.
+- Giày: `footGeometry` hạ mu giày, thu ngang; shader trong `story.js` vẽ đế, quai mu, quai cổ chân, quai gót lên bàn chân; chân đất toàn màu da; ủng tô màu da thuộc.
+- Xà cạp quay ra mặt trước ống chân, bắt đầu dưới gối.
+- Cầm súng (`story.js rifleHold` + `armIK`): ngắm/bắn báng tì vai, nòng theo hướng nhìn; đứng/đi (cả `walk_carry`) thủ súng thấp; chạy xách chéo ngực; hai tay IK nắm báng cầm và ốp lót tay.
+
 ## Còn thô (việc tiếp theo)
-- Chân trần là ống trơn theo xương, nhìn gần còn hơi giống ma-nơ-canh; giày đen của mẫu vẫn còn dưới quai dép.
 - Kiểm thêm ánh sáng ngược nắng trong khe núi hẹp (vách khuất nắng khá tối).
 
 ## Đã xong (đợt 16/12)
