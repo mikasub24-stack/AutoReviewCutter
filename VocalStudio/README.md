@@ -2,6 +2,12 @@
 
 Ứng dụng Windows x64 để hát trên beat, thu micro qua sound card và mix vocal tại máy. Dự án nằm trong `VocalStudio/`, nhánh `vocal-studio`, không sửa Chùa Việt Online.
 
+## 1.5.3 · FX ngay trên màn hình hát
+
+Kéo **Vang**, **Đuôi vang**, **Echo**, **Màu ấm**, **Dịu gắt** và **Lọc ồn** ngay tại màn hình hát. Không cần nạp plugin để có các hiệu ứng này. Auto-Tune tiếp tục dùng riêng trên đường mic; beat và WAV micro gốc không bị chỉnh. Các giá trị dùng chung với FX khi xuất vocal, và được lưu trong phiên thu. Giọng tai nghe chỉ chỉnh mức nghe tại tai nghe, không đổi bản xuất.
+
+Vang stereo thêm phản xạ sớm và lọc phần đuôi; Echo có lọc riêng để tiếng lặp không lấn lời. Đây là FX có sẵn của Vocal Studio, không đóng gói TDR, Kilohearts hay FabFilter. Giữ nguyên thông số Auto-Tune và các giá trị đã lưu khi cài đè. Để so nhanh, thử Vang rõ, sau đó kéo lượng vang/đuôi vang theo ý thích.
+
 ## 1.5.2 · Tách âm lượng giọng kiểm âm
 
 Màn hình hát có **FX: BẬT/TẮT** để đổi thật (tách khỏi nút Mở menu FX) và **Vang rõ** để nghe được khác biệt. Vang rõ đặt reverb 34%/đuôi 1,8 giây và bật FX tích hợp, không đổi EQ, Auto-Tune hoặc echo. Đổi sang Vang ẩn để nghe nhẹ hơn. Thử bằng cách dừng nhạc, ngân một chữ rồi ngắt; Direct Out phần cứng nếu bật có thể che tiếng đã xử lý.

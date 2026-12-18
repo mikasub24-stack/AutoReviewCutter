@@ -106,13 +106,18 @@ void VocalChain::prepare(double sr) {
         c.colorBandOut.configure(Biquad::lowPass,rate,1900,.707);
         c.colorTailLow.configure(Biquad::highPass,rate,155,.707);
         c.colorTailHigh.configure(Biquad::lowPass,rate,5100,.707);
+        // Filter the returns, never the direct voice or Antares input.
+        c.roomLow.configure(Biquad::highPass,rate,160,.707);
+        c.roomHigh.configure(Biquad::lowPass,rate,6500,.707);
+        c.echoLow.configure(Biquad::highPass,rate,210,.707);
+        c.echoHigh.configure(Biquad::lowPass,rate,4400,.707);
     }
     setParameters(p);reset();
 }
 void VocalChain::reset() noexcept {
     dryPrimed=ambiencePrimed=false;colorNow=0;
     envelope=essEnvelope=reduction=0;compression=1;levelPower=levelDb=harshPower=harshGain=roomPower=0;levelAmount=tameAmount=duckAmount=0;
-    for(auto& c:channels){ c.high.reset();c.warmth.reset();c.presence.reset();c.ess.reset();c.tame.reset();c.harsh.reset();c.colorBody.reset();c.colorEdge.reset();c.colorBandIn.reset();c.colorBandOut.reset();c.colorTailLow.reset();c.colorTailHigh.reset();c.echo.reset();c.preDelay.reset();for(auto& d:c.comb)d.reset();for(auto& d:c.allpass)d.reset();c.damping.fill(0); }
+    for(auto& c:channels){ c.high.reset();c.warmth.reset();c.presence.reset();c.ess.reset();c.tame.reset();c.harsh.reset();c.colorBody.reset();c.colorEdge.reset();c.colorBandIn.reset();c.colorBandOut.reset();c.colorTailLow.reset();c.colorTailHigh.reset();c.roomLow.reset();c.roomHigh.reset();c.echoLow.reset();c.echoHigh.reset();c.echo.reset();c.preDelay.reset();for(auto& d:c.comb)d.reset();for(auto& d:c.allpass)d.reset();c.damping.fill(0); }
 }
 void VocalChain::setParameters(const VocalParameters& value) noexcept {
     p=value;p.ratio=std::clamp(p.ratio,1.0f,12.0f);p.deEss=std::clamp(p.deEss,0.0f,1.0f);p.reverb=std::clamp(p.reverb,0.0f,.4f);p.delay=std::clamp(p.delay,0.0f,.3f);
@@ -152,8 +157,10 @@ void VocalChain::processDry(float& left, float& right) noexcept {
 }
 void VocalChain::processAmbience(float& left,float& right) noexcept {
     if(p.bypass)return;
-    if(!ambiencePrimed){reverbNow=p.reverb;delayNow=p.delay;ambiencePrimed=true;}
-    else{reverbNow+=(p.reverb-reverbNow)*controlRate;delayNow+=(p.delay-delayNow)*controlRate;}
+    if(!ambiencePrimed){reverbNow=p.reverb;delayNow=p.delay;roomFeedbackNow=roomFeedback;ambiencePrimed=true;}
+    else{reverbNow+=(p.reverb-reverbNow)*controlRate;delayNow+=(p.delay-delayNow)*controlRate;
+        for(std::size_t j=0;j<roomFeedback.size();++j)roomFeedbackNow[j]+=(roomFeedback[j]-roomFeedbackNow[j])*controlRate;
+    }
     // Post-tuner color only. No lookahead, pitch shifting, dry duplicate, or changes to the raw WAV.
     colorNow+=(p.studioColor-colorNow)*controlRate;
     if(p.studioColor==0&&colorNow>0&&colorNow<1e-5f){
@@ -176,15 +183,18 @@ void VocalChain::processAmbience(float& left,float& right) noexcept {
     float wet[2]={0,0},echoWet[2]={0,0},drySignal[2]={0,0};
     for(int i=0;i<2;++i) {
         auto& c=channels[static_cast<std::size_t>(i)];float dry=signal[i];drySignal[i]=dry;
-        const float echo=c.echo.tap(delaySamples);c.echo.push(dry+echo*p.delayFeedback);echoWet[i]=echo;
-        const float excitation=preDelaySamples>0?c.preDelay.tap(preDelaySamples):dry;c.preDelay.push(dry);
+        const float echo=c.echo.tap(delaySamples);c.echo.push(dry+echo*p.delayFeedback);echoWet[i]=c.echoHigh.tick(c.echoLow.tick(echo));
+        const float excitation=preDelaySamples>0?c.preDelay.tap(preDelaySamples):dry;
+        const auto earlyTap=[&](double seconds){return c.preDelay.tap(preDelaySamples+static_cast<std::size_t>(rate*seconds));};
+        const float early=.28f*earlyTap(.011+i*.002)+.19f*earlyTap(.019+i*.003)-.11f*earlyTap(.027-i*.002);
+        c.preDelay.push(dry);
         float room=0;
-        for(std::size_t j=0;j<4;++j) {const auto n=static_cast<std::size_t>(rate*(combTimes[j]+i*.0013));const float v=c.comb[j].tap(n);c.damping[j]=(1-p.damping)*v+p.damping*c.damping[j];c.comb[j].push(excitation+c.damping[j]*roomFeedback[j]);room+=v*.25f;}
+        for(std::size_t j=0;j<4;++j) {const auto n=static_cast<std::size_t>(rate*(combTimes[j]+i*.0013));const float v=c.comb[j].tap(n);c.damping[j]=(1-p.damping)*v+p.damping*c.damping[j];c.comb[j].push(excitation+c.damping[j]*roomFeedbackNow[j]);room+=v*.25f;}
         for(std::size_t j=0;j<2;++j) {const auto n=static_cast<std::size_t>(rate*(allpassTimes[j]+i*.00013));room=c.allpass[j].diffuse(room,n);}
-        wet[i]=room;
+        wet[i]=c.roomHigh.tick(c.roomLow.tick(room+early));
     }
     const float middle=(wet[0]+wet[1])*.5f,side=(wet[0]-wet[1])*.5f*p.width;
-    left=drySignal[0]*(1-reverbNow*.3f)+(middle+side)*reverbNow*wetGain+echoWet[0]*delayNow*wetGain;right=drySignal[1]*(1-reverbNow*.3f)+(middle-side)*reverbNow*wetGain+echoWet[1]*delayNow*wetGain;
+    left=drySignal[0]+(middle+side)*reverbNow*wetGain+echoWet[0]*delayNow*wetGain;right=drySignal[1]+(middle-side)*reverbNow*wetGain+echoWet[1]*delayNow*wetGain;
     // A little band-limited room blooms at phrase endings. Don't change the
     // dry gain, the existing reverb/echo amount, or Antares' input.
     if(colorNow>0){

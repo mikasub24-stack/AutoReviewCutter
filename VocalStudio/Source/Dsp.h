@@ -80,6 +80,7 @@ public:
 private:
     struct Channel {
         Biquad high, warmth, presence, ess, tame, harsh, colorBody, colorEdge, colorBandIn, colorBandOut, colorTailLow, colorTailHigh;
+        Biquad roomLow, roomHigh, echoLow, echoHigh;
         Delay echo,preDelay;
         std::array<Delay, 4> comb;
         std::array<float, 4> damping {};
@@ -96,7 +97,7 @@ private:
     float gainNow=1,makeupNow=1,reverbNow=0,delayNow=0,colorNow=0;
     bool dryPrimed=false,ambiencePrimed=false;
     std::size_t delaySamples = 1,preDelaySamples=1;
-    std::array<float,4> roomFeedback{};
+    std::array<float,4> roomFeedback{},roomFeedbackNow{};
 };
 class Limiter {
 public:

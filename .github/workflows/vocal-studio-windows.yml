@@ -71,7 +71,7 @@ jobs:
         shell: pwsh
         run: |
           $install = Join-Path $env:RUNNER_TEMP 'VocalStudioInstalled'
-          $setup = Start-Process "$PWD/dist/VocalStudio-1.5.2-Setup.exe" -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=$install") -Wait -PassThru
+          $setup = Start-Process "$PWD/dist/VocalStudio-1.5.3-Setup.exe" -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=$install") -Wait -PassThru
           if ($setup.ExitCode -ne 0 -or !(Test-Path "$install/VocalStudio.exe")) { throw 'Installer failed' }
           $report = Join-Path $PWD 'dist/InstalledSelfTest.json'
           $test = Start-Process "$install/VocalStudio.exe" -WorkingDirectory $PWD -ArgumentList @('--self-test','--report',"`"$report`"") -Wait -PassThru
@@ -86,7 +86,7 @@ jobs:
         if: always()
         with:
           name: VocalStudio-Windows
-          path: dist/VocalStudio-1.5.2-Setup.exe
+          path: dist/VocalStudio-1.5.3-Setup.exe
           if-no-files-found: warn
       - uses: actions/upload-artifact@v4
         if: always()

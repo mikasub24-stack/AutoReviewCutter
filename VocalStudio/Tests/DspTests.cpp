@@ -27,6 +27,26 @@ int main(){try{
  for(double rate:{44100.,48000.,96000.,192000.}){vocal::VocalChain chain;chain.prepare(rate);chain.setParameters(vocal::preset(2));double energy=0;for(int i=0;i<static_cast<int>(rate*2);++i){float a=.18f*std::sin(static_cast<float>(i*2*vocal::pi*220/rate)),b=a;chain.process(a,b);check(std::isfinite(a)&&std::abs(a)<10,"stable vocal chain");energy+=a*a;}check(energy>1,"vocal chain not silent");}
  vocal::VocalChain a,b;a.prepare(48000);b.prepare(48000);auto p=vocal::preset(1);a.setParameters(p);b.setParameters(p);for(int i=0;i<9000;++i){float x=.2f*std::sin(i*.03f),y=x,u=x,v=x;a.process(x,y);b.process(u,v);check(x==u&&y==v,"deterministic block-independent DSP");}
  p.bypass=true;a.setParameters(p);l=.123f;rr=-.456f;a.process(l,rr);check(l==.123f&&rr==-.456f,"bit exact FX bypass");
+ // Post-Auto-Tune studio ambience is a parallel return: amount does not turn down
+ // the immediate vocal, and either slider can run without the other.
+ auto measureSpace=[](float reverb,float echo){
+  vocal::VocalChain fx;fx.prepare(48000);vocal::VocalParameters q;
+  q.reverb=reverb;q.delay=echo;q.delayMs=240;q.delayFeedback=.28f;
+  q.preDelayMs=25;q.decaySeconds=1.6f;fx.setParameters(q);
+  double room=0,repeat=0,stereo=0;
+  for(int i=0;i<48000;++i){
+   float a=i==0?.2f:0,b=a; fx.processAmbience(a,b);
+   check(std::isfinite(a)&&std::isfinite(b),"ambience output finite");
+   if(i==0)check(a==.2f&&b==.2f,"room/echo mix retains the direct gain");
+   if(i>=480&&i<4000){room+=a*a+b*b;stereo+=(a-b)*(a-b);}
+   if(i>=11520&&i<11800)repeat+=a*a+b*b;
+  }
+  if(reverb>0)check(room>1e-5&&stereo>1e-5,"room produces stereo reflections");
+  else check(room==0,"echo does not inject any room");
+  if(echo>0&&reverb==0)check(repeat>1e-5,"echo repeats at its delay time");
+  if(echo==0&&reverb==0)check(repeat==0,"zero sends produce no tail");
+ };
+ measureSpace(.3f,0);measureSpace(0,.2f);measureSpace(0,0);
  std::vector<float> source(96000);for(std::size_t i=0;i<source.size();++i)source[i]=static_cast<float>(std::sin(i*2*vocal::pi*32000/96000));auto converted=vocal::resampleBandlimited(source.data(),source.size(),96000,48000);check(converted.size()==48000,"resampling duration");double alias=0;for(std::size_t i=100;i+100<converted.size();++i)alias+=converted[i]*converted[i];check(alias/47800<.00001,"downsampling suppresses alias frequencies");
  std::cout<<"PASS: unity-gain diffuser, DSP headroom, limiter latency, EQ, four sample rates, bypass and determinism\n";return 0;
 }catch(const std::exception& e){std::cerr<<"FAIL: "<<e.what()<<'\n';return 1;}}
