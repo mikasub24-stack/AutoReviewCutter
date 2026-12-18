@@ -5,6 +5,7 @@
 //   Loại nào chưa có bản thu thì im, không thay bằng tiếng tự tạo.
 const fs = require('fs');
 const path = require('path');
+const Ambient = require('./life-ambience.cjs');
 
 // Bản cài: resources/life-assets/sfx (extraResources); chạy từ mã nguồn: assets/sfx.
 const DEFAULT_DIR = (() => { try { const p = process.resourcesPath && path.join(process.resourcesPath, 'life-assets', 'sfx'); if (p && fs.existsSync(p)) return p; } catch { } return path.join(__dirname, '..', 'assets', 'sfx'); })();
@@ -90,15 +91,25 @@ function spans(cues) {
 }
 
 // cues → Buffer WAV 16-bit stereo dài `total` giây. Trả về null nếu không có bản thu nào.
-function render(cues, total, { rate = 24000, dir = DEFAULT_DIR, seed = 1 } = {}) {
+function render(cues, total, { rate = 24000, dir = DEFAULT_DIR, seed = 1, sceneAmbience = [] } = {}) {
   const bank = loadBank(dir);
-  if (!Object.keys(bank).length) return null;
+  if (!Object.keys(bank).length && !sceneAmbience.length) return null;
+  const clean = sceneAmbience.length ? (cues || []).filter(c => c.kind !== 'warbed') : (cues || []);
+  const raw = [];
+  for (const c of sceneAmbience) {
+    if (c.kind === 'sceneAir' && !c.room) { const b = { ...c, kind:'warbed', gain: c.exposed ? .42 : .30 }; if (poolFor(bank,b)) { clean.push(b); continue; } }
+    if (c.kind === 'sceneFoot' && clean.some(e => e.kind === 'steps' && Math.abs(e.t-c.t)<.24 && poolFor(bank,e))) continue;
+    raw.push(c);
+  }
   const n = Math.max(1, Math.ceil(total * rate)), L = new Float32Array(n), R = new Float32Array(n), rnd = rngOf(seed * 2654435761);
   const last = {};
-  for (const cue of spans(cues || [])) {
+  let emitted = false;
+  for (const cue of raw) emitted = Ambient.renderFallback(cue,L,R,rate) || emitted;
+  for (const cue of spans(clean)) {
     if (!(cue.t >= 0) || cue.t >= total) continue;
     const pool = poolFor(bank, cue);
     if (!pool) continue;
+    emitted = true;
     let idx = Math.floor(rnd() * pool.list.length);
     if (pool.list.length > 1 && idx === last[pool.kind]) idx = (idx + 1) % pool.list.length;   // không phát cùng một bản hai lần liền
     last[pool.kind] = idx;
@@ -126,6 +137,7 @@ function render(cues, total, { rate = 24000, dir = DEFAULT_DIR, seed = 1 } = {})
       L[i0 + i] += (m * gl + side) * gain * env; R[i0 + i] += (m * gr - side) * gain * env;
     }
   }
+  if (!emitted && sceneAmbience.length) return null;
   let peak = 0;
   for (let i = 0; i < n; i++) peak = Math.max(peak, Math.abs(L[i]), Math.abs(R[i]));
   const scale = peak > .89 ? .89 / peak : 1, out = Buffer.alloc(44 + n * 4);

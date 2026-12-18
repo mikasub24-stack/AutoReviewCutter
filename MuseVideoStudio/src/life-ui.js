@@ -171,21 +171,22 @@
     const input = node('input', 'publishTitle'); input.type = 'text'; input.readOnly = true; input.value = title; input.onfocus = () => input.select();
     const row = node('div', 'publishRow'); row.append(input, copyButton('Sao chép tiêu đề', title, 'Đã sao chép tiêu đề.'));
     body.append(row);
-    const tl = meta.titleList, ideas = node('div', 'publishIdeas');
+    const tl = meta.titleList, ideas = node('div', 'publishIdeas'), warTitles = Plan.warTitleMode(meta);
     if (tl && tl.titles && tl.titles.length) {
-      ideas.append(node('small', 'hint', `Muse viết ${tl.titles.length} tiêu đề khác (bấm Sao chép cái bạn chọn):`));
+      ideas.append(node('small', 'hint', warTitles ? `${tl.offline ? 'Gợi ý tại chỗ' : 'Muse viết'}: ${tl.titles.length} tiêu đề tiếng Anh (Sao chép chỉ lấy tiếng Anh):` : `Muse viết ${tl.titles.length} tiêu đề khác (bấm Sao chép cái bạn chọn):`));
       tl.titles.forEach((x, i) => {
         const n = i + 1, inp = node('input', 'publishIdea'), r = node('div', 'publishRow'); inp.type = 'text'; inp.readOnly = true; inp.value = x.t; inp.onfocus = () => inp.select();
         r.append(inp, copyButton('Sao chép', x.t, 'Đã sao chép tiêu đề.'));
         ideas.append(r);
-        const tags = [n === tl.best ? 'Đề xuất: hút nhấp nhất' : '', n === tl.safe && n !== tl.best ? 'Trung thực nhất' : ''].filter(Boolean);
+        if (x.vi) ideas.append(node('small', 'hint', 'Nghĩa tiếng Việt: ' + x.vi));
+        const tags = [n === tl.best ? 'Đề xuất: hút nhấp nhất' : '', n === tl.safe && n !== tl.best ? (warTitles ? 'Cách diễn đạt thận trọng' : 'Trung thực nhất') : ''].filter(Boolean);
         if (tags.length) { const b = node('small', 'hint', tags.join(' · ')); b.style.cssText = 'color:#2fb98f;font-weight:600;'; ideas.append(b); }
       });
-      if (tl.reason) ideas.append(node('small', 'hint', tl.reason));
     }
-    if (meta.status === 'done' || meta.status === 'script') ideas.append(button(titlesBusy === id ? 'Muse đang viết tiêu đề…' : tl ? 'Viết lại 10 tiêu đề' : 'Muse viết 10 tiêu đề hút nhấp', 'secondary', async () => {
+    if (tl?.reason) ideas.append(node('small', 'hint', tl.reason));
+    if (meta.status === 'done' || meta.status === 'script') ideas.append(button(titlesBusy === id ? 'Muse đang viết tiêu đề…' : warTitles ? (tl ? 'Gợi ý lại tiêu đề tiếng Anh' : 'Gợi ý tiêu đề tiếng Anh + nghĩa Việt') : (tl ? 'Viết lại 10 tiêu đề' : 'Muse viết 10 tiêu đề hút nhấp'), 'secondary', async () => {
       titlesBusy = id; runsKey = ''; render(lastState);
-      try { const r = await call('lifeTitles', { runId: id }); if (r) toast('Muse đã viết 10 tiêu đề. Xem trong khung «Thông tin đăng YouTube».'); }
+      try { const r = await call('lifeTitles', { runId: id }); if (warTitles) { if (r?.titles?.length) toast(`Có ${r.titles.length} gợi ý tiêu đề${r.offline ? ' tại chỗ' : ''}.`); else if (r?.reason) toast(r.reason); } else if (r) toast('Muse đã viết 10 tiêu đề. Xem trong khung «Thông tin đăng YouTube».'); }
       finally { titlesBusy = ''; await refresh(); }
     }, Boolean(titlesBusy)));
     body.append(ideas);
@@ -208,14 +209,22 @@
   });
   async function drawBlenderThumb(ctx,id,index,text){
     const r=await call('lifeBlenderThumb',{runId:id,index});
-    if(!r?.image)throw Error('Blender chưa trả ảnh bìa.');
+    if(!r?.image)throw Error('Bộ dựng chưa trả ảnh bìa.');
     const image=await createImageBitmap(new Blob([r.image],{type:'image/jpeg'}));
     const g=ctx.canvas.getContext('2d');g.drawImage(image,0,0,1920,1080);image.close();
-    if(text){
+    if(text && r.source==='live3d'){
+      const band=g.createLinearGradient(0,800,0,1080);
+      band.addColorStop(0,'rgba(12,10,8,0)');band.addColorStop(1,'rgba(12,10,8,.85)');
+      g.fillStyle=band;g.fillRect(0,800,1920,280);
+      g.font='bold 104px Georgia, serif';g.textAlign='center';g.textBaseline='middle';
+      g.lineJoin='round';g.lineWidth=10;g.strokeStyle='#211a11';g.fillStyle='#f4dfab';
+      g.strokeText(text,960,964,1690);g.fillText(text,960,964,1690);
+    } else if(text){
       g.font='900 112px system-ui';g.textAlign='center';g.textBaseline='middle';
       g.lineJoin='round';g.lineWidth=14;g.strokeStyle='#18161a';g.fillStyle='#fff2bd';
       g.strokeText(text,960,914,1690);g.fillText(text,960,914,1690);
     }
+    return r.moment;
   }
   async function thumbJpeg(canvas) {
     let bytes = null;
@@ -242,13 +251,16 @@
       const m = freshMeta(id, meta), ctx = await thumbPrepare(id, m);
       if (!ctx) return;
       const moments = Plan.thumbMoments(ctx.tl, THUMB_N), texts = Plan.thumbTexts(ctx.script, m.titleList);
-      for (let i = 0; i < moments.length; i++) {
-        const spec = { ...moments[i], theme: i }, text = texts.length ? texts[i % texts.length].text : '';
-        await drawBlenderThumb(ctx,id,i,text);
+      const count = ctx.tl.era ? (m.nativeThumbFrames?.length || ctx.tl.scenes.filter(s => s.nativeStage).length) : moments.length;
+      if (!count && ctx.tl.era) throw Error('Chưa có cảnh Live3D để làm ảnh bìa.');
+      for (let i = 0; i < Math.min(THUMB_N,count); i++) {
+        const text = texts.length ? texts[i % texts.length].text : '';
+        const actual = await drawBlenderThumb(ctx,id,i,text);
+        const spec = { ...(actual || moments[i]), theme: i };
         await call('lifeThumbSet', { runId: id, index: i, image: await thumbJpeg(ctx.canvas), text, spec });
         await new Promise(r => setTimeout(r, 0));          // nhường giao diện giữa các ảnh
       }
-      toast(`Đã vẽ ${moments.length} ảnh bìa. Xem trong thẻ truyện, bấm «Lưu…» để chép ra nơi khác.`);
+      toast(`Đã vẽ ${Math.min(THUMB_N,count)} ảnh bìa. Xem trong thẻ truyện, bấm «Lưu…» để chép ra nơi khác.`);
     } catch (e) { toast('Không vẽ được ảnh bìa: ' + e.message); }
     finally { thumbBusy = ''; await refresh(); }
   }
@@ -281,7 +293,7 @@
   }
   function renderRuns(s) {
     const info = s.life || {}, runs = runsOf(s), write = info.write || {}, build = info.build || {};
-    const key = JSON.stringify([Boolean(s.active), Boolean(s.starting), Boolean(s.merging), info.busy, info.phase, info.progress, info.error, info.runId, write.progress, write.done, write.total, build.progress, build.done, build.total, build.previewAt, build.ueLog, build.stagePct, (build.builtWarn || []).join('|'), (build.renderTrace || []).join('|'), titlesBusy, thumbBusy,
+    const key = JSON.stringify([Boolean(s.active), Boolean(s.starting), Boolean(s.merging), info.busy, info.phase, info.progress, info.error, info.runId, write.progress, write.done, write.total, build.phase, build.progress, build.done, build.total, build.previewAt, build.ueLog, build.stagePct, (build.builtWarn || []).join('|'), (build.renderTrace || []).join('|'), titlesBusy, thumbBusy,
       runs.map(r => [r.id, r.meta.status || '', r.meta.output || '', r.meta.builtAt || 0, r.meta.error || '', (r.meta.renderTrace || []).join('|'), r.meta.name || '', r.meta.publish ? 1 : 0, r.meta.titleList ? r.meta.titleList.at : 0, (r.meta.thumbs || []).map(t => (t ? t.at : 0)).join(',')])]);
     if (key === runsKey) return;
     runsKey = key;
@@ -292,7 +304,7 @@
     $('lifeBlender').disabled = Boolean(info.busy);
     if (settingUp) hint.textContent = 'Đang chuẩn bị Blender';
     else if (info.busy && info.phase === 'write') hint.textContent = `Đang viết truyện · ${write.done || 0}/${write.total || '?'} cảnh`;
-    else if (info.busy && info.phase === 'build') hint.textContent = build.total ? `Đang dựng video · ${Math.round(100 * (build.done || 0) / build.total)}%` : 'Đang dựng video';
+    else if (info.busy && info.phase === 'build') hint.textContent = build.phase === 'mux' ? (build.progress || 'Đang xuất MP4') : build.total ? `Đang dựng video · ${Math.round(100 * (build.done || 0) / build.total)}%` : 'Đang dựng video';
     hint.hidden = !info.busy; $('lifeIdleHint').hidden = Boolean(info.busy);
     $('lifeRuns').replaceChildren(...runs.map(({ id, meta }) => {
       const mine = info.runId === id, writing = mine && info.busy && info.phase === 'write', building = mine && info.busy && info.phase === 'build';
@@ -302,7 +314,7 @@
       top.append(title, node('span', '', writing ? 'Đang viết truyện' : building ? 'Đang dựng video' : (STATUS[meta.status] || '') + (meta.scenes ? ` · ${meta.scenes} cảnh` : '') + (meta.seconds ? ` · ${Math.floor(meta.seconds / 60)}:${String(meta.seconds % 60).padStart(2, '0')}` : '')));
       const bar = node('div', 'autoBar'); bar.setAttribute('role', 'progressbar');
       const fill = document.createElement('i');
-      const pct = writing ? (write.done || 0) / Math.max(1, write.total || 1) : building ? (!build.done && Number.isFinite(build.stagePct) ? build.stagePct : (build.done || 0) / Math.max(1, build.total || 1)) : meta.status === 'done' ? 1 : 0;
+      const pct = writing ? (write.done || 0) / Math.max(1, write.total || 1) : building ? (build.phase === 'mux' ? (build.stagePct ?? 0) : !build.done && Number.isFinite(build.stagePct) ? build.stagePct : (build.done || 0) / Math.max(1, build.total || 1)) : meta.status === 'done' ? 1 : 0;
       fill.style.width = Math.round(100 * pct) + '%'; bar.append(fill);
       const text = node('p', 'restoreRunText');
       if (writing) text.textContent = write.progress || info.progress || 'Muse đang viết truyện…';
@@ -314,14 +326,14 @@
       const extra = [];
       if (building && (build.builtWarn || []).length) { const w = node('p', 'restoreRunText warn', 'Hình chưa khớp hẳn kịch bản: ' + build.builtWarn.join('; ') + '.'); extra.push(w); }   /* Live3D báo vật phải thay gần đúng hoặc chưa dựng được */
       if (building && build.preview) { if (liveAt !== build.previewAt) { live.src = localFileUrl(build.preview); liveAt = build.previewAt; } extra.push(live); } else liveAt = 0;
-      if (meta.output && meta.status === 'done' && !building) extra.push(publishBox(meta, id));
+      if (!building && ((meta.output && meta.status === 'done') || (meta.status === 'script' && Plan.warTitleMode(meta)))) extra.push(publishBox(meta, id));
       if (!building && !writing && ((meta.thumbs || []).some(Boolean) || thumbBusy === id)) extra.push(thumbBox(meta, id));
       if (meta.output && meta.status === 'done' && !building) { const video = node('video', 'restoreVideo'); video.controls = true; video.preload = 'metadata'; video.src = localFileUrl(meta.output); extra.push(video); }
       const actions = node('div', 'restoreRunActions');
       const busy = Boolean(info.busy || s.active || s.starting || s.merging || s.packaging);
       const active = build.runId === id;
       const trace = [...new Set([...(meta.renderTrace || []), ...(active ? build.renderTrace || [] : [])])].slice(-40);
-      const renderLog = [active ? build.progress : '', active && build.total > 0 ? `Khung đã ghép: ${build.done || 0}/${build.total}` : '', ...trace, err].filter(Boolean).join('\n');
+      const renderLog = [active ? build.progress : '', active && build.total > 0 ? `Khung cảnh đã xử lý: ${build.done || 0}/${build.total}` : '', ...trace, err].filter(Boolean).join('\n');
       if (renderLog) actions.append(copyButton('Sao chép log', 'Muse · Log dựng\n'+(meta.name || id)+'\n\n'+renderLog, 'Đã sao chép log dựng. Bấm Ctrl+V để dán.'));
       if (writing || building) actions.append(button(writing ? 'Dừng viết' : 'Dừng dựng', 'secondary', async () => { await call('lifeCancel'); await refresh(); }));
       // Dựng bằng Unreal: luôn có nút lấy log trên ô video đang dựng (và khi vừa lỗi), không cần đợi lỗi

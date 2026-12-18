@@ -90,9 +90,9 @@ function liveCues(timeline, events, coveredScenes = []) {
 }
 
 // Tiếng động chiến tranh: bản thu thật trong assets/sfx đặt đúng giờ từng sự kiện. Không có bộ bản thu thì trả về null (video không có lớp tiếng động), không tổng hợp.
-function warSound(timeline, rate = 24000, { events, coveredScenes, dir } = {}) {
+function warSound(timeline, rate = 24000, { events, coveredScenes, dir, sceneAmbience } = {}) {
   const cues = events?.length || coveredScenes?.length ? liveCues(timeline, events, coveredScenes) : warCues(timeline);
-  return Samples.render(cues, timeline.total, { rate, dir, seed: hash(String(timeline.visualSeed || 1)) });
+  return Samples.render(cues, timeline.total, { rate, dir, seed: hash(String(timeline.visualSeed || 1)), sceneAmbience });
 }
 
 module.exports = { Samples, assignWarFx, warCues, liveCues, warSound, fireShiftOf, rainy, FIRE_PERIOD, FIRE_SHOTS, SHELL_LEAD, FIRE_POSES, STEP_POSES };

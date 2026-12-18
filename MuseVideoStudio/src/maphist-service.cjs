@@ -23,10 +23,24 @@ const matchingArtFile = (entry, fingerprint) => entry?.fingerprint === fingerpri
 
 
 // Chạy ffmpeg; `feed(stdin)` đẩy dữ liệu vào đầu vào (khung hình). Dừng được ngay khi bấm Dừng.
-function run(file, args, { signal, timeout = 3 * 3600000, feed = null, cwd } = {}) {
+function run(file, args, { signal, timeout = 3 * 3600000, feed = null, cwd, onProgress } = {}) {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(Object.assign(Error('Đã dừng.'), { name: 'AbortError' }));
-    const child = spawn(file, args, { windowsHide: true, shell: false, ...(cwd ? { cwd } : {}), stdio: [feed ? 'pipe' : 'ignore', 'ignore', 'pipe'] });
+    const child = spawn(file, onProgress ? ['-progress', 'pipe:1', '-nostats', ...args] : args, { windowsHide: true, shell: false, ...(cwd ? { cwd } : {}), stdio: [feed ? 'pipe' : 'ignore', onProgress ? 'pipe' : 'ignore', 'pipe'] });
+    if (onProgress) {
+      let buffer = '', report = {};
+      child.stdout.setEncoding('utf8');
+      child.stdout.on('data', chunk => {
+        const lines = (buffer + chunk).split('\n'); buffer = lines.pop().slice(-1024);
+        for (const line of lines) {
+          const at = line.indexOf('=');
+          if (at < 1) continue;
+          const key = line.slice(0, at), value = line.slice(at + 1).trim();
+          if (key === 'progress') { onProgress(report); report = {}; }
+          else if (['frame','out_time_us','out_time_ms','speed','total_size'].includes(key)) report[key] = value;
+        }
+      });
+    }
     let err = '', first = '', timedOut = false, feedError = null, spawnError = null, feeding;
     const input = new AbortController();
     const stop = () => { input.abort(); child.kill(); };

@@ -248,7 +248,7 @@ function createLifeWriter({ plan = defaultPlan, dom, openMuse, getMuse, getSetti
         const marker = newMarker();
         const reply = await askOnce(muse, plan.buildTitlesInstruction(script, { marker, fix }), marker, signal, 'Viết 10 tiêu đề', attempt);
         if (reply == null) continue;
-        try { const out = plan.parseTitles(reply); say(`Muse đã viết ${out.titles.length} tiêu đề`, { phase: 'done' }); return out; }
+        try { const out = plan.parseTitles(reply, { script }); say(`Muse đã viết ${out.titles.length} tiêu đề`, { phase: 'done' }); return out; }
         catch (e) { if (!e.fixable) throw e; last = e; fix = e.fix; }
       }
       throw last || Error('Muse chưa viết được tiêu đề. Bấm làm lại.');

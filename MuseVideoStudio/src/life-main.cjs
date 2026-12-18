@@ -6,6 +6,10 @@ const { assetsDir } = require('./life-blender.cjs');
 const { parseChatterbox, normExaggeration } = require('./story-voice.cjs');
 
 const FOLDER = 'TruyenDoiThuong';
+const WarThumb = require('./life-war-thumb.cjs');
+const NamedLeads = require('./life-lead-portrait.cjs');
+const ScenicPersepolis = require('./scenic-persepolis.cjs');
+const NativePreflight = require('./life-native-preflight.cjs');
 const lifeFolder = (output, id) => require('node:path').join(output, FOLDER, String(id || 'Truyen').replace(/[^\w-]/g, '') || 'Truyen');
 const MUSIC_EXT = /\.(mp3|wav|m4a|aac|ogg|flac)$/i;
 const THUMBS = 3;   // số ảnh bìa mỗi truyện
@@ -51,11 +55,11 @@ function createLifeFeature({ fs, path, getSettings, getVoice, notify, save, atom
     return (list.find(v => v.id === id) || prefer.map(p => list.find(v => v.id === p)).find(Boolean) || list[0]).id;
   }
 
-  async function checks() {
+  async function checks({ ffmpeg = true } = {}) {
     if (state.busy || writer.busy || service.busy) throw Error(ui('Đang làm video truyện, chờ xong hoặc bấm Dừng.', 'A story video is in progress. Wait for it to finish or press Stop.'));
     await guard();
     if (!getSettings().output) throw Error(ui('Chọn thư mục lưu video trước.', 'Choose the folder where videos are saved first.'));
-    await checkFfmpeg();
+    if (ffmpeg) await checkFfmpeg();
   }
 
   async function runTitles(id) {
@@ -64,8 +68,14 @@ function createLifeFeature({ fs, path, getSettings, getVoice, notify, save, atom
     const raw = await readJson(scriptFile(id));
     if (!raw) throw Error(ui('Chưa có truyện.', 'There is no story yet.'));
     const { script } = Plan.normalizeScript(raw);
-    const out = await writer.titles({ script });
-    meta.titleList = { titles: out.titles.map(t => ({ t })), best: out.best, safe: out.safe, reason: out.reason, thumbs: Array.isArray(out.thumbs) ? out.thumbs : [], at: Date.now() };
+    let out;
+    try { out = await writer.titles({ script }); }
+    catch (error) {
+      if (!Plan.warTitleMode(script) || error?.name === 'AbortError') throw error;
+      out = Plan.warTitleFallback(script);
+    }
+    const cachedThumbs = Array.isArray(meta.titleList?.thumbs) ? meta.titleList.thumbs : [];
+    meta.titleList = { titles: out.titles.map((t,i) => ({ t, ...(out.meanings?.[i] ? { vi:out.meanings[i] } : {}) })), best: out.best, safe: out.safe, reason: out.reason, thumbs: Array.isArray(out.thumbs) && (!out.offline || out.thumbs.length) ? out.thumbs : cachedThumbs, ...(out.offline ? { offline:true } : {}), at: Date.now() };
     await save(); notify();
     return out;
   }
@@ -99,7 +109,7 @@ function createLifeFeature({ fs, path, getSettings, getVoice, notify, save, atom
           if (cancelled) { const a = Error('aborted'); a.name = 'AbortError'; throw a; }
         }
       }
-      Object.assign(meta, { status: 'done', output: result.output, seconds: Math.round(result.seconds), scenes: result.scenes, builtAt: Date.now(), error: '', publish: result.publish || null, publishFile: result.publishFile || '' });
+      Object.assign(meta, { status: 'done', output: result.output, seconds: Math.round(result.seconds), scenes: result.scenes, builtAt: Date.now(), error: '', publish: result.publish || null, publishFile: result.publishFile || '', nativeThumbFrames: result.nativeThumbFrames || [] });
       set({ busy: false, phase: 'done', progress: ui('Video truyện đã dựng xong', 'The story video is ready'), error: '', runId: id });
     } catch (e) {
       const stopped = e.name === 'AbortError' || cancelled;
@@ -199,16 +209,30 @@ function createLifeFeature({ fs, path, getSettings, getVoice, notify, save, atom
       if(!raw) throw Error('Chưa có truyện để dựng ảnh.');
       const {script}=Plan.normalizeScript(raw);
       const timeline=Plan.compile(script,{style:meta.style});
+      const index=Math.max(0,Math.min(2,Math.floor(Number(data.index)||0)));
+      const war=!preview && Boolean(timeline.era);
+      if(war) {
+        ScenicPersepolis.applyPersepolisDressing(timeline,script);
+        NamedLeads.planLeadPortraits(timeline,script);
+      }
+      if(war && meta.nativeThumbFrames?.[index]){
+        const image=await fs.readFile(WarThumb.thumbPath(dirOf(id),index)).catch(()=>null);
+        if(image) return {image, source:'live3d', moment:meta.nativeThumbFrames[index]};
+      }
       const pick=preview ? {scene:Math.max(0,Math.min(timeline.scenes.length-1,Math.floor(Number(data.scene)||0))),lt:Number(data.seconds)||0}
-        : Plan.thumbMoments(timeline,THUMBS)[Math.max(0,Math.min(2,Math.floor(Number(data.index)||0)))];
-      if(!pick || !timeline.scenes[pick.scene])throw Error('Không tìm được cảnh để dựng ảnh.');
+        : (war ? WarThumb.commanderMoments(timeline,THUMBS) : Plan.thumbMoments(timeline,THUMBS))[index];
+      if(!pick || !timeline.scenes[pick.scene])throw Error(war ? 'Chưa có cảnh Live3D để làm ảnh bìa. Không dùng ảnh hoặc cảnh thay thế.' : 'Không tìm được cảnh để dựng ảnh.');
       const sc=timeline.scenes[pick.scene], duration=sc.t1-sc.t0;
       const fraction=Math.max(0,Math.min(.98,(Number(pick.lt)||0)/Math.max(.05,duration)));
-      const staged={...sc,t0:0,t1:1/timeline.fps,captions:[],shotPlan:preview ? sc.shotPlan : [{p:0,type:pick.type||'close',focus:pick.focus}]};
+      const staged={...sc,t0:0,t1:war ? duration : 1/timeline.fps,captions:[],...(war ? {
+        noFadeIn:true,noFadeOut:true,opening:false,chapter:undefined,
+        ...(sc.namedPortrait?{namedPortrait:{...sc.namedPortrait,t0:sc.namedPortrait.t0-sc.t0,t1:sc.namedPortrait.t1-sc.t0}}:{})
+      } : {}),shotPlan:preview || war ? sc.shotPlan : [{p:0,type:pick.type||'close',focus:pick.focus}]};
+      if(war) NativePreflight.assertNativeStages({...timeline,scenes:[staged]});
       if (!sc.nativeStage && !await prepareBlender()) return null;
       let jpg;
-      await renderStill({dir:dirOf(id),fps:timeline.fps,timeline:{...timeline,W:preview?960:timeline.W,H:preview?540:timeline.H,total:1/timeline.fps,thumbPhase:fraction,thumbDur:duration,scenes:[staged]},onFrame:(bytes)=>{jpg=bytes;}});
-      return {image:jpg};
+      await renderStill({dir:dirOf(id),requireLive3D:war,fps:timeline.fps,timeline:{...timeline,W:preview?960:timeline.W,H:preview?540:timeline.H,total:1/timeline.fps,thumbPhase:fraction,thumbDur:duration,...(war?{thumbLiveAt:fraction*duration,thumbLiveStrict:true}:{}),scenes:[staged]},onFrame:(bytes)=>{jpg=bytes;}});
+      return {image:jpg,...(war ? {source:'live3d',moment:pick} : {})};
     },
     // Gõ đề tài (hoặc để trống cho Muse tự chọn). auto=true: viết xong dựng luôn; false: chỉ viết truyện để xem và sửa.
     lifeMake: async data => {
@@ -291,9 +315,9 @@ function createLifeFeature({ fs, path, getSettings, getVoice, notify, save, atom
       return { issues };
     },
     lifeTitles: async data => {
-      await checks();
       const id = String(data?.runId || ''), meta = runs()[id];
       if (!meta) throw Error(ui('Không thấy truyện này.', 'That story was not found.'));
+      await checks({ ffmpeg:!Plan.warTitleMode(meta) });
       return runTitles(id);
     },
     // Ảnh bìa YouTube: giao diện vẽ ảnh JPEG (cùng bộ vẽ với video) rồi gửi về đây để lưu cạnh video: <thư mục truyện>/anh-bia/anh-bia-N.jpg.

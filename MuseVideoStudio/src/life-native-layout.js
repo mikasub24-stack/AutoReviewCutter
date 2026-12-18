@@ -13,7 +13,11 @@ const add=(a,b)=>a.map((x,i)=>x+b[i]);
 const SAFE_PART=new Set(['box','sphere','cylinder','profile','beam','ribbon','groundcover','grove','shelter','watercraft','bridge','planks','planter','seedling','vessel','sweep','loft','paving','revolve','terraces','model']);
 const objectData=o=>o&&typeof o==='object'&&!Array.isArray(o);
 
-function compileNativeLayout(stage) {
+/* Núi, đồi, vách, tuyết viết thành hình con: dựng bằng địa hình (terrain.features, terrain.snow) thay vì chặn cả video */
+const LANDISH=/terrain|landform|height|mountain|peak|ridge|hill|cliff|crag|slope|range|summit|massif|mound|knoll|bluff|escarp|n[uú]i|đồi|vách|đỉnh/i;
+const SNOWISH=/snow|tuyết|winter|\bice\b|icy|frost|glacier|bang/i;
+function compileNativeLayout(stage, opts={}) {
+  const strict=opts&&opts.strict===true, quiet=opts&&opts.quiet===true, land=[], notes=[], landed=[]; let snow=0, relief=0;
   if(!objectData(stage)||!own(stage,'layout'))return stage;
   const spec=stage.layout;
   if(!objectData(spec)||!Array.isArray(spec.nodes)||!spec.nodes.length||spec.nodes.length>25)fail('layout','cần từ 1 đến 25 thành phần');
@@ -21,7 +25,7 @@ function compileNativeLayout(stage) {
   const pending=new Map(), out=[...(Array.isArray(stage.objects)?stage.objects:[])], built=new Map(), visiting=new Set();
   for(const node of spec.nodes){
     if(!objectData(node)||typeof node.id!=='string'||!idPattern.test(node.id)||pending.has(node.id))fail('layout','tên thành phần không hợp lệ hoặc bị trùng');
-    if(!['part','wall','stairs','roof','row','grid','cabinet'].includes(node.kind))fail(node.id,'chưa có cách dựng «'+node.kind+'»');
+    if(!['part','wall','stairs','roof','row','grid','cabinet'].includes(node.kind)&&(strict||typeof node.id!=='string'))fail(node.id,'chưa có cách dựng «'+node.kind+'»');
     if(own(node,'at')===own(node,'near'))fail(node.id,'chọn đúng một cách đặt: at hoặc near');
     pending.set(node.id,node);
   }
@@ -63,6 +67,12 @@ function compileNativeLayout(stage) {
       const skinData=skin?{wallSiding:{direction:skin.direction,pitch,mat:skin.mat,phase:at[axis],face:skin.face??'front'}}:{};
       box(n,r,key,at,dims,n.mat,skinData);
     };
+    /* tường đá kín (không cửa, không ốp ván) dựng thành tường đá khan xếp từng tảng, không phải một khối hộp trơn */
+    const mf=stage.materials&&objectData(stage.materials[n.mat])?stage.materials[n.mat].finish:null;
+    if(!n.openings.length&&!skin&&mf==='stone'&&h>=.4&&h<=4.5&&d>=.4&&d<=3&&n.style!=='block'){
+      put(n,'stones',r.origin,r.yaw,{kind:'beam',style:'stones',from:[-w/2,h/2,0],to:[w/2,h/2,0],width:h,thick:d,mat:n.mat});
+      r.span=[w,h,d];r.focus=r.at([0,h*.48,0]);r.mark('front',[0,h*.42,d/2]);r.mark('top',[0,h,0]);return;
+    }
     let edge=-w/2;
     const openings=n.openings.map(o=>{
       if(!objectData(o)||typeof o.id!=='string'||!idPattern.test(o.id)||!['rect','arch'].includes(o.kind))fail(n.id,'cửa chưa có hình hợp lệ');
@@ -186,7 +196,11 @@ function compileNativeLayout(stage) {
     r.span=dimensions.map((a,k)=>a+Math.abs(u[k])*(count[0]-1)+Math.abs(v[k])*(count[1]-1));
   }
   function part(n,r){
-    if(!objectData(n.part)||!SAFE_PART.has(n.part.kind))fail(n.id,'hình con chưa hỗ trợ');
+    if(!objectData(n.part)||!SAFE_PART.has(n.part.kind)){
+      const said=[n.id,n.kind,n.part?.kind,n.part?.mat,n.part?.label].filter(x=>typeof x==='string').join(' ');
+      if(strict)fail(n.id,'hình con «'+(n.part?.kind??n.kind)+'» chưa hỗ trợ; núi, đồi, vách đèo dựng bằng terrain.features (ridge/hill) và tuyết phủ dùng terrain.snow 0–1, không làm hình con. Hình con chỉ dùng: '+[...SAFE_PART].join(', '));
+      return landFallback(n,r,said);
+    }
     if(own(n.part,'at')||own(n.part,'yaw')||own(n.part,'id'))fail(n.id,'đặt vị trí ở node, không đặt trong part');
     put(n,'',r.origin,r.yaw,n.part);
     if(Array.isArray(n.part.size)&&n.part.size.length===3)r.span=size(n.part.size,3,.015,80,n.id);
@@ -268,12 +282,31 @@ function compileNativeLayout(stage) {
     }
     r.span=[w,h,d];r.focus=r.at([0,h*.53,0]);r.mark('worktop',[0,h,0]);
   }
+  function landFallback(n,r,said){
+    const sz=Array.isArray(n.part?.size)&&n.part.size.length===3&&n.part.size.every(Number.isFinite)?n.part.size:Array.isArray(n.size)&&n.size.length===3&&n.size.every(Number.isFinite)?n.size:null;
+    const isSnow=SNOWISH.test(said), isLand=LANDISH.test(said);
+    if(isSnow)snow=Math.max(snow,isLand?.8:.6);
+    const sub=n.part&&Array.isArray(n.part.features)?n.part.features.filter(f=>objectData(f)&&['hill','basin','ridge'].includes(f.kind)&&Array.isArray(f.center)&&f.center.length===2&&f.center.every(Number.isFinite)&&Array.isArray(f.radius)&&f.radius.length===2&&f.radius.every(Number.isFinite)&&Number.isFinite(f.height)):[];
+    if(sub.length){   /* lớp địa hình viết lồng trong hình con (kind "terrain"): ghép đúng từng dãy núi vào địa hình chung, dời theo chỗ đặt */
+      for(const f of sub){const c=add(r.origin,rotate([f.center[0],0,f.center[1]],r.yaw));
+        land.push({kind:f.kind,center:[Math.max(-90,Math.min(90,c[0])),Math.max(-90,Math.min(90,c[2]))],radius:f.radius.map(v=>Math.max(1.5,Math.min(70,Math.abs(v)))),height:Math.max(.1,Math.min(35,Math.abs(f.height))),yaw:modAngle(r.yaw+(Number.isFinite(f.yaw)?f.yaw:0))});}
+      if(Number.isFinite(n.part.relief))relief=Math.max(relief,Math.min(18,n.part.relief));
+      const top=Math.max(...sub.map(f=>Math.abs(f.height)));r.span=[40,top,40];r.focus=r.at([0,top*.6,0]);r.mark('top',[0,top,0]);
+    }else if(isLand){
+      const w=sz?Math.abs(sz[0]):40,h=sz?Math.abs(sz[1]):22,d=sz?Math.abs(sz[2]):60,c=r.origin;
+      land.push({kind:/hill|mound|knoll|đồi/i.test(said)&&!/ridge|range|cliff|vách|dãy/i.test(said)?'hill':'ridge',center:[Math.max(-90,Math.min(90,c[0])),Math.max(-90,Math.min(90,c[2]))],
+        radius:[Math.max(1.5,Math.min(70,w/2)),Math.max(1.5,Math.min(70,d/2))],height:Math.max(.5,Math.min(35,h)),yaw:modAngle(r.yaw)});
+      r.span=[w,h,d];r.focus=r.at([0,h*.6,0]);r.mark('top',[0,h,0]);
+    }
+    if(!isSnow&&!isLand&&!sub.length)notes.push(n.id);else landed.push(n.id);
+    if(!quiet&&typeof console!=='undefined')console.warn('Bố cục Live3D · '+n.id+': hình con «'+(n.part?.kind??n.kind)+'» chưa hỗ trợ, '+(isLand||isSnow||sub.length?'dựng bằng địa hình':'bỏ qua')+'.');
+  }
   function visit(id){
     if(built.has(id))return built.get(id);
     if(visiting.has(id))fail(id,'vòng lặp tham chiếu bố cục');
     const n=pending.get(id);if(!n)fail(id,'không có thành phần này');
     visiting.add(id);const q=originFor(n),r=frame(n,q.p,q.yaw);
-    ({wall,stairs,roof,row,grid,part,cabinet}[n.kind])(n,r);
+    ({wall,stairs,roof,row,grid,part,cabinet}[n.kind]||part)(n,r);
     visiting.delete(id);built.set(id,r);return r;
   }
   for(const id of pending.keys())visit(id);
@@ -315,8 +348,38 @@ function compileNativeLayout(stage) {
     }));
   }
   const {layout,...rest}=stage;
+  if(land.length||snow||relief){
+    const t={...(rest.terrain||{})};
+    if(land.length)t.features=[...(Array.isArray(t.features)?t.features:[]),...land].slice(0,16);
+    if(snow)t.snow=Math.max(Number(t.snow)||0,snow);
+    if(relief)t.relief=Math.max(Number(t.relief)||0,relief);
+    if(land.length&&!(Number(t.rock)>=.3))t.rock=.55;
+    rest.terrain=t;
+  }
+  if(opts&&objectData(opts.report)){opts.report.landed=landed.slice();opts.report.skipped=notes.slice();}
   return {...rest,objects:out,cameras,blocking};
 }
 
-if(typeof module==='object'&&module.exports)module.exports={compileNativeLayout};
-else globalThis.Live3DLayout=Object.freeze({compileNativeLayout});
+// Lệnh vẽ cũ hay viết núi, đồi, tuyết thành một hình con (kind "terrain", "mountain"...). Viết lại cho đúng:
+// chuyển chúng vào terrain.features / terrain.snow / terrain.relief và bỏ nút đó khỏi layout,
+// để lệnh gửi sang Live3D toàn là thứ dựng được thật. Nút nào còn được nút khác dựa vào thì giữ nguyên.
+function liftLandNodes(stage){
+  if(!objectData(stage)||!objectData(stage.layout)||!Array.isArray(stage.layout.nodes))return {stage,moved:[],skipped:[]};
+  const report={};let built;
+  try{built=compileNativeLayout(stage,{quiet:true,report});}catch(e){return {stage,moved:[],skipped:[]};}
+  const moved=report.landed||[];if(!moved.length)return {stage,moved:[],skipped:report.skipped||[]};
+  const keep=stage.layout.nodes.filter(n=>!moved.includes(n&&n.id));
+  const rest=JSON.stringify({nodes:keep,shots:stage.layout.shots,cameras:stage.cameras,blocking:stage.blocking});
+  if(moved.some(id=>rest.includes('"'+id+'"')))return {stage,moved:[],skipped:report.skipped||[]};
+  const layout={...stage.layout,nodes:keep};
+  if(Array.isArray(layout.required))layout.required=layout.required.filter(id=>!moved.includes(id));   /* núi đã thành địa hình, vẫn có trong cảnh */
+  if(!keep.length){   /* layout chỉ có núi: bỏ hẳn layout, giữ máy quay đã dựng */
+    if(!built.cameras?.length)return {stage,moved:[],skipped:report.skipped||[]};
+    const {layout:_,...bare}=stage;return {stage:{...bare,terrain:built.terrain,cameras:built.cameras},moved,skipped:report.skipped||[]};
+  }
+  return {stage:{...stage,terrain:built.terrain,layout},moved,skipped:report.skipped||[]};
+}
+
+
+if(typeof module==='object'&&module.exports)module.exports={compileNativeLayout,liftLandNodes};
+else globalThis.Live3DLayout=Object.freeze({compileNativeLayout,liftLandNodes});

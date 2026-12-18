@@ -99,8 +99,9 @@ const SCENES_PER_RUN=3;                                             // moi lan k
 const AHEAD=2;                                                      // tien trinh chi duoc chay truoc phan da ghep toi da workers*AHEAD lan: dia khong day len khi 1 tien trinh cham
 
 function createBlenderFrames(getSettings, {width, height, engine='BLENDER_EEVEE_NEXT', resolveBlender = () => findBlender(getSettings().lifeBlender), launch = spawn, cpus, freeGb, readVram}={}) {
-  return async ({timeline,fps,signal,onFrame,onInfo,dir,workers=0,width:w2,height:h2,samples,engine:e2,fastHaze,cacheDir,skip=[]})=>{
+  return async ({timeline,fps,signal,onFrame,onInfo,dir,workers=0,width:w2,height:h2,samples,engine:e2,fastHaze,cacheDir,skip=[], requireLive3D=false})=>{
     const exe=await resolveBlender();
+    if (requireLive3D && !isLive3D(exe)) throw Error('Ảnh bìa chiến tranh phải dựng bằng Live3D.');
     if(signal?.aborted) throw signal.reason;
     const m=await fs.mkdtemp(path.join(dir,'blender-'));
     const fatal = () => Object.assign(Error('Đã dừng.'), {name:'AbortError'});

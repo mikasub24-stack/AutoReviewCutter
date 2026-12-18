@@ -802,7 +802,7 @@
   ];
   // Chuyện THẬT (mặc định từ khi Tâm chọn «Đổi sang chuyện thật»): trận đánh / sự kiện có thật, người thật, diễn biến đúng thứ tự đã ghi chép.
   const WAR_TRUE_GUIDE = [
-    'PHONG CÁCH KÊNH «The Quiet Years», SERIES «War Stories» (khán giả 50–70 tuổi nói tiếng Anh, xem trên TV/điện thoại; thích chuyện có thật, có sức nặng, nhân văn, dựng công phu): mỗi tập kể MỘT CHUYỆN CÓ THẬT trong chiến tranh, như các kênh lịch sử kể chuyện (ví dụ Yarnhub), nhưng giọng riêng của kênh: chậm rãi, ấm, nhìn từ con người.',
+    'PHONG CÁCH KÊNH «Foxhole Letters», phim lịch sử 3D (khán giả nói tiếng Anh, thích chuyện có thật, có sức nặng, nhân văn, dựng công phu): mỗi tập kể MỘT CHUYỆN CÓ THẬT trong chiến tranh, như các kênh lịch sử kể chuyện (ví dụ Yarnhub), nhưng giọng riêng của kênh: chậm rãi, ấm, nhìn từ con người.',
     '- SỰ THẬT TRƯỚC HẾT: chọn MỘT trận đánh hoặc sự kiện có thật, được ghi chép rõ (sách sử, hồi ký của người trong cuộc, lịch sử chính thức của đơn vị, bài bách khoa uy tín). Tên người, đơn vị, địa danh, ngày tháng, con số, vũ khí, xe, cách qua sông và THỨ TỰ diễn biến phải đúng như nguồn. Không bịa người có tên, không bịa con số, ngày giờ hay câu nói rồi trình bày như sự thật. Điều nguồn không nói (ý nghĩ, câu nói, chi tiết nhỏ) thì bỏ, kể chung chung, hoặc nói rõ là không ai ghi lại; ghi chúng vào «unsure». Người không rõ tên thì gọi theo vai (a sergeant, the radio operator). Chỉ trích lời nói khi nguồn có ghi.',
     '- DIỄN BIẾN THEO THỨ TỰ THẬT: các cảnh trận đánh đi đúng trình tự đã ghi chép: ai tiến từ đâu, ai giữ chỗ nào, lúc nào, bằng vũ khí và xe gì, qua sông bằng cách nào. Không đảo thứ tự, không thêm trận đánh, xe tăng, máy bay hay tàu mà nguồn không có. Người xem phải hiểu từng bước và vì sao kết quả như vậy.',
     '- Người dẫn chuyện kể theo lối phim tài liệu, NGÔI THỨ BA: gọi người thật bằng tên và cấp bậc, không xưng «I» thay cho người thật. Giọng điềm đạm, chi tiết nhìn / nghe thấy được (chỉ những gì nguồn cho phép), câu ngắn, từ dễ, không từ lóng, không chửi thề.',
@@ -810,6 +810,7 @@
     '- CÓ ĐIỂM NHẤN: một «signature» là vật, việc làm hoặc chi tiết CÓ THẬT trong nguồn, xuất hiện ít nhất ba lần ở ba cảnh khác nhau, và nghĩa của nó đổi ở cuối.',
     '- KHÔNG LẶP: ưu tiên chuyện ít được kể, hoặc một góc ít người biết của một trận nổi tiếng; không chọn lại trận / sự kiện của các tập đã làm. Có một «đồng hồ» thật (trước bình minh, tới khi hết đạn, trước khi cầu sập); mỗi cảnh làm tình hình đổi.',
     '- PHẢI CÓ Ý NGHĨA CHO NGƯỜI XEM: chọn chuyện để lại cho người xem một điều đáng nhớ về con người: lòng can đảm, sự hy sinh, một quyết định làm đổi cục diện, cái giá của chiến tranh, lòng nhân đạo giữa hai phe. Ý nghĩa hiện ra qua việc người thật đã làm; cảnh cuối cho nó đọng lại (điều thật sự xảy ra sau đó với họ, theo nguồn; hình ảnh «signature»), không giảng đạo, không câu triết lý chung, không «bài học là…», và không thêm hay phóng đại sự thật để cảm động hơn.',
+    '- GIÁ TRỊ CỤ THỂ: sau phần kết, người xem phải nói được điều mới họ hiểu về thời kỳ hoặc một quyết định đã ảnh hưởng đến những người trong chuyện. Dùng một chi tiết kiểm chứng được để cho thấy nguyên nhân và hệ quả. Nếu sử liệu bất đồng, nói rõ chỗ nào còn tranh luận; đừng biến suy đoán thành chuyện chắc chắn.',
     '- KHÔNG SÁO: cấm câu sáo («war changes everything», «little did we know», «silence fell», «brave heroes», «the fog of war», «fate had other plans», «a moment I will never forget»).',
     'AN TOÀN NỘI DUNG (để hợp chính sách nội dung bạo lực và đồ họa của YouTube: chiến tranh phải KHÔNG đồ họa và có bối cảnh giáo dục rõ): KHÔNG máu, vết thương hở, xác chết, hành quyết, tra tấn, không cảnh ai bị bắn hay đâm trước mắt người xem; cái chết chỉ nói gián tiếp. Số thương vong chỉ nêu khi nguồn có, nói ngắn, không tả. Tôn trọng người thật: không gán tính cách, lời nói hay hành vi mà nguồn không có. Không ca ngợi giết chóc, không bêu xấu một dân tộc hay tôn giáo; mọi phía đều là con người.'
   ];
@@ -898,21 +899,91 @@
   ];
 
   const WAR_TRUE_SCENE_RULES = [
+    '9j. KHI CÓ TƯỚNG ĐƯỢC NÊU TÊN: nếu sử liệu và lời kể đặt một vị chỉ huy có tên ngay trong cảnh, dùng đúng id đã có trong cast, sắp một nhịp người đó hiện rõ ở trung/cận cảnh, không chìm giữa đám đông. Giữ nhất quán diện mạo, sắc áo và phục trang đúng địa phương/thời kỳ; nhận diện qua khuôn mặt, dáng hoặc áo, không qua đạo cụ gây bạo lực. Không đưa người vắng mặt vào cảnh, không bịa lời nói hoặc quyền chỉ huy.',
     '9h. CHUYỆN THẬT: «narration» là lời người dẫn chuyện phim tài liệu, NGÔI THỨ BA (gọi người thật bằng tên, cấp bậc), KHÔNG xưng «I» (bỏ quy tắc xưng «I» ở phần phong cách). Mọi tên, con số, ngày giờ, vũ khí, xe và việc làm trong lời kể phải nằm trong «CHUYỆN THẬT» / «DIỄN BIẾN ĐÃ GHI CHÉP» ở dưới; không thêm người có tên, không thêm trận đánh, xe tăng, máy bay mà diễn biến không có. Chỉ đặt lời nói trong ngoặc kép khi nguồn có ghi câu đó; không thì kể gián tiếp.',
     '9i. Cảnh có «mốc» thì «war» lấy ĐÚNG từ mốc đó: «action» là việc phe «a» làm ở mốc đó, «enemy» theo mốc (mốc không có địch bắn thì none), «cross» đúng cách qua sông đã ghi, «vehicles» chỉ những xe mốc đó có. Điều nguồn không nói rõ thì kể chung chung hoặc nói thẳng là không ai ghi lại.',
     '9k. Cảnh cuối: cho người xem thấy điều gì đã thật sự xảy ra sau đó (theo nguồn) và để ý nghĩa của tập đọng lại qua hình ảnh và việc làm, không bằng câu bài học.'
   ];
 
+  // Editorial intent only. Never read source URLs or rewrite the story to
+  // make a suggested title fit. All public titles remain English.
+  const warTitleMode = script => Boolean(script && (WAR_ERAS[script.era] || script.category === 'war'));
+  const englishTitle = t => flat(t).replace(/[.。]+$/, '').trim();
+  const editorialRisk = /https?:|www\.|\b(?:won the war|won the battle|defeated alexander|alexander (?:lost|was defeated)|ended the war|changed history forever|single[- ]handedly|never lost|never defeated|annihilated|exterminated|secret they|shocking truth)\b/i;
+  const editorialText = script => {
+    const h = historyOf(script?.history);
+    return [script?.title, script?.hook, script?.context, script?.premise, script?.turn, script?.payoff, h.event, h.place,
+      h.meaning, ...h.people, ...h.sequence.map(v=>v.what), ...(script?.scenes || []).flatMap(v=>[v.title,v.summary,v.action,v.narration])]
+      .map(flat).filter(Boolean).join(' ').slice(0,65000);
+  };
+  const genericTitleWords = new Set(('battle war story true history untold film against what happened how does have could held makes why when then where this moment stakes behind question half day stand after before inside opened made fight turn turning last final stopped saved changed pushed hero heroes decision real took cost caused first comes about happened turning point fought there unknown impossible').split(' '));
+  function hasWarAnchor(t, script) {
+    const tokens = s => [...String(s).toLowerCase().matchAll(/[a-z]{4,}/g)].map(x=>x[0]);
+    const evidence = new Set(tokens(editorialText(script)));
+    return tokens(t).some(w=>evidence.has(w)&&!genericTitleWords.has(w));
+  }
+  function warTitleFallback(script) {
+    const h=historyOf(script?.history), ev=editorialText(script), titles=[], meanings=[];
+    const add=(en,vi)=>{ en=englishTitle(en); if(en.length>=25&&en.length<=100&&!editorialRisk.test(en)&&!titles.includes(en)){titles.push(en);meanings.push(vi);} };
+    const persian=/persian gates?/i.test(ev), ariob=/ariobarzanes/i.test(ev), alex=/alexander/i.test(ev);
+    if(persian&&ariob&&alex) {
+      const wall=/\b(?:stone )?wall\b/i.test(ev);
+      const keyPersepolis=/persepolis/i.test(ev)&&/\b(delay(?:ed)?|buy time|bought time|turned back)\b/i.test(ev);
+      const lostPersepolis=keyPersepolis&&/(?:persepolis.{0,35}\b(?:fell|captur(?:ed|e)|lost|taken)\b|\b(?:captured|took|seized|lost)\b(?:\s+the\s+city\s+of)?\s+persepolis)/i.test(ev);
+      if(lostPersepolis) add('He Forced Alexander to Retreat. Why Did Persepolis Still Fall?', 'Ông buộc Alexander phải rút lui. Vì sao Persepolis vẫn thất thủ?');
+      if(wall) add('One Wall at the Persian Gates. What Did It Buy Ariobarzanes?', 'Một bức tường ở Cổng Ba Tư. Nó đã giúp Ariobarzanes đổi lấy điều gì?');
+      if(keyPersepolis&&!lostPersepolis) add('Ariobarzanes Delayed Alexander. Could He Save Persepolis?', 'Ariobarzanes cầm chân được Alexander. Nhưng ông có cứu được Persepolis?');
+      add('Ariobarzanes and Alexander at the Persian Gates: What Was at Stake?', 'Ariobarzanes và Alexander tại Cổng Ba Tư: Điều gì đang bị đặt cược?');
+      if(wall) add('Why Did One Stone Wall Matter at the Persian Gates?', 'Vì sao một bức tường đá lại quan trọng ở Cổng Ba Tư?');
+      add('At the Persian Gates, What Was Ariobarzanes Trying to Protect?', 'Tại Cổng Ba Tư, Ariobarzanes muốn bảo vệ điều gì?');
+    } else {
+      const bare=englishTitle(h.event || (!editorialRisk.test(script?.title || '') ? script?.title : ''))
+        .replace(/^the\s+/i,'').replace(/[?!]$/,'');
+      const place=englishTitle(h.place).replace(/^in\s+/i,'');
+      const named=bare.length<=55&&bare.length>=4?bare:(place.length<=44&&place.length>=4?place:'');
+      const fixed=[
+        [ /\bbridge\b/i.test(ev) && /\briver\b/i.test(ev),'a bridge and a river','cây cầu và dòng sông' ],
+        [ /\bwall\b/i.test(ev) && /\b(?:mountain|pass)\b/i.test(ev),'a wall and a mountain pass','bức tường và con đèo' ],
+        [ /\b(?:snow|winter|blizzard)\b/i.test(ev),'the winter conditions','điều kiện mùa đông' ],
+        [ /\b(?:harbor|harbour|port)\b/i.test(ev),'the harbor','bến cảng' ],
+        [ /\b(?:village|hamlet)\b/i.test(ev),'the village','ngôi làng' ]
+      ].find(x=>x[0]);
+      if(named&&fixed) {
+        add(`${named}: Why Did ${fixed[1]} Matter?`,`${named}: Vì sao ${fixed[2]} lại quan trọng?`);
+        add(`What Was at Stake Near ${fixed[1]}? | ${named}`,`Điều gì bị đặt cược gần ${fixed[2]}? | ${named}`);
+      }
+      if(named) {
+        add(`${named}: What Was Really at Stake?`,`${named}: Điều gì thực sự bị đặt cược?`);
+        add(`What Is Easy to Miss About ${named}?`,`Có điều gì dễ bị bỏ qua trong câu chuyện ${named}?`);
+      }
+    }
+    return {titles, meanings, best:titles.length?1:0,safe:titles.length,reason:titles.length?'Gợi ý tại chỗ dựa trên các chi tiết có trong kịch bản.':'Kịch bản chưa có tên hoặc chi tiết đủ rõ để gợi ý tiêu đề mà không đoán thêm.',thumbs:[],offline:true};
+  }
+
   function buildTitlesInstruction(script, { marker = '', fix = '' } = {}) {
-    const story = script.scenes.map((s, i) => `${i + 1}. ${s.title || ''}: ${flat(s.action || s.narration).slice(0, 110)}`).join('\n');
+    const war = warTitleMode(script);
+    const story = script.scenes.map((s, i) => `${i + 1}. ${s.title || ''}: ${flat(s.action || (war && s.summary) || s.narration).slice(0, war?240:110)}`).join('\n');
+    const h = war ? historyOf(script.history) : null;
     return [
-      'Bạn là chuyên gia đặt tiêu đề YouTube cho kênh «The Quiet Years» (truyện đời thường bằng tranh minh họa, khán giả 50–70 tuổi nói tiếng Anh). Dựa vào truyện ở dưới, viết 10 tiêu đề tiếng Anh khác nhau.',
+      war
+        ? 'Bạn viết tiêu đề YouTube cho Foxhole Letters, phim lịch sử 3D. Viết 10 tiêu đề tiếng Anh khác nhau, mỗi tiêu đề có nghĩa tiếng Việt tương ứng để người dựng duyệt.'
+        : 'Bạn là chuyên gia đặt tiêu đề YouTube cho kênh «The Quiet Years» (truyện đời thường bằng tranh minh họa, khán giả 50–70 tuổi nói tiếng Anh). Dựa vào truyện ở dưới, viết 10 tiêu đề tiếng Anh khác nhau.',
+      ...(war ? [
+        'Mỗi tiêu đề cần một mâu thuẫn hoặc câu hỏi riêng làm người xem tò mò và ít nhất một chi tiết nhận diện có thật trong bài: tên, địa danh, vật thể hoặc lựa chọn. Đặt điểm gây tò mò lên đầu; không làm 10 biến thể đồng nghĩa.',
+        'Không bịa chiến thắng/thất bại vĩnh viễn, lời nói, con số, động cơ hay chi tiết chưa được xác nhận; không biến cầm chân tạm thời thành đánh bại chung cuộc. Chỉ dùng kết cục rõ ở phần sau truyện; nếu còn tranh cãi, đặt câu hỏi mở mà không ngầm khẳng định nó đã xảy ra. Không chèn link.'
+      ] : []),
       'QUY TẮC: 45–90 ký tự; cụ thể (nêu đúng khoảnh khắc/chi tiết của truyện), gợi tò mò nhưng KHÔNG đánh lừa, không viết hoa toàn bộ, không emoji; đa dạng khung câu.',
       'Viết thêm 3 dòng chữ cho ẢNH BÌA (chữ in to trên hình): mỗi dòng 2–4 từ tiếng Anh, tối đa 24 ký tự, lấy từ quyết định, đồ vật hoặc hành động chính của riêng tập này. Tránh câu dùng được cho bất kỳ video nào như "DO YOU REMEMBER ME?" / "DO I KNOW YOU?". Ba dòng phải khác góc nhìn nhau, KHÔNG chép lại tiêu đề, không emoji, không dấu chấm cuối.',
-      'Trả lời DUY NHẤT một khối JSON: {"titles":["...","..."],"best":<số thứ tự tiêu đề hút nhấp nhất, 1–10>,"safe":<số thứ tự tiêu đề trung thực nhất>,"reason":"<1–2 câu tiếng Việt vì sao>","thumbs":["<chữ ảnh bìa 1>","<chữ ảnh bìa 2>","<chữ ảnh bìa 3>"]}',
+      war
+        ? 'Trả lời DUY NHẤT một khối JSON: {"titles":[{"en":"<tiêu đề tiếng Anh>","vi":"<nghĩa tiếng Việt sát nội dung>"}, ...],"best":1,"safe":2,"reason":"<1–2 câu tiếng Việt vì sao>","thumbs":["<chữ ảnh bìa 1>","<chữ ảnh bìa 2>","<chữ ảnh bìa 3>"]}'
+        : 'Trả lời DUY NHẤT một khối JSON: {"titles":["...","..."],"best":<số thứ tự tiêu đề hút nhấp nhất, 1–10>,"safe":<số thứ tự tiêu đề trung thực nhất>,"reason":"<1–2 câu tiếng Việt vì sao>","thumbs":["<chữ ảnh bìa 1>","<chữ ảnh bìa 2>","<chữ ảnh bìa 3>"]}',
       ...tail(marker),
       ...(fix ? ['', 'SỬA LỖI:', fix] : []),
-      '', `TÊN HIỆN TẠI: ${script.title}`, '', 'TRUYỆN:', story, marker ? `MSEND${marker}` : ''
+      '', `TÊN HIỆN TẠI: ${script.title}`,
+      ...(war ? [`MỞ BÀI: ${flat(script.hook)}`,`BỐI CẢNH: ${flat(script.context)}`,`BƯỚC NGOẶT VÀ KẾT: ${flat(script.turn)} / ${flat(script.payoff)}`,
+        `SỰ KIỆN, ĐỊA DANH, NGƯỜI: ${h.event} / ${h.place} / ${h.people.join('; ')}`,
+        `DIỄN BIẾN ĐÃ GHI: ${h.sequence.map(v=>v.what).join(' | ')}`,`ĐIỂM CÒN TRANH CÃI: ${h.unsure.join('; ')}`] : []),
+      '', 'TRUYỆN:', story, marker ? `MSEND${marker}` : ''
     ].filter((line, index, all) => line !== '' || (index > 0 && all[index - 1] !== '' && index < all.length - 1)).join('\n');
   }
 
@@ -1127,13 +1198,25 @@
     };
   }
 
-  function parseTitles(reply) {
-    const raw = extractJson(reply);
-    const titles = (Array.isArray(raw.titles) ? raw.titles : []).map(t => flat(t)).filter(t => t.length >= 25 && t.length <= 120);
-    if (titles.length < 5) throw fixable('Muse viết quá ít tiêu đề.', `Chỉ có ${titles.length} tiêu đề hợp lệ (mỗi tiêu đề 25–120 ký tự). Viết lại đủ 10 tiêu đề.`);
-    const pick = v => { const n = Math.round(num(v, 0)); return n >= 1 && n <= titles.length ? n : 0; };
+  function parseTitles(reply, { script } = {}) {
+    const raw = extractJson(reply), war = warTitleMode(script);
+    const seen = new Set();
+    const rows = (Array.isArray(raw.titles) ? raw.titles : []).map((v,i) => ({
+      old:i+1, en:war?englishTitle(v?.en):flat(v), vi:war?flat(v?.vi):''
+    })).filter(x => {
+      if(war) {
+        const key=x.en.toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+        if(x.en.length<25||x.en.length>100||!x.vi||x.vi.toLowerCase()===x.en.toLowerCase()||x.vi.length>250||editorialRisk.test(x.en)||/https?:|www\./i.test(x.vi)||!hasWarAnchor(x.en,script)||seen.has(key))return false;
+        seen.add(key);
+      } else if(x.en.length<25 || x.en.length>120) return false;
+      return true;
+    }).slice(0,war?10:undefined);
+    if (rows.length < 5) throw fixable('Muse viết quá ít tiêu đề.', war
+      ? `Chỉ có ${rows.length} tiêu đề tiếng Anh có nghĩa tiếng Việt và chi tiết đúng bài. Viết lại đủ 10; không bịa kết cục, không lặp tiêu đề.`
+      : `Chỉ có ${rows.length} tiêu đề hợp lệ (mỗi tiêu đề 25–120 ký tự). Viết lại đủ 10 tiêu đề.`);
+    const pick = v => { const n = Math.round(num(v, 0)); return war ? rows.findIndex(x=>x.old===n)+1 : (n>=1&&n<=rows.length?n:0); };
     const thumbs = []; for (const t of Array.isArray(raw.thumbs) ? raw.thumbs : []) { const c = thumbTextOf(t); if (c && !thumbs.some(o => o.toLowerCase() === c.toLowerCase())) thumbs.push(c); }
-    return { titles, best: pick(raw.best) || 1, safe: pick(raw.safe), reason: flat(raw.reason).slice(0, 600), thumbs: thumbs.slice(0, 3) };
+    return { titles:rows.map(x=>x.en), ...(war?{meanings:rows.map(x=>x.vi)}:{}), best: pick(raw.best) || 1, safe: pick(raw.safe), reason: flat(raw.reason).slice(0, 600), thumbs: thumbs.slice(0, 3) };
   }
 
   // ---------------------------------------------------------------- ảnh bìa YouTube
@@ -1437,7 +1520,7 @@
     const titleWords = [...new Set((script.title.toLowerCase().match(/[a-z']{5,}/g) || []))].slice(0, 3);
     const H = warTrueEra(script.era) && script.history && script.history.event ? historyOf(script.history) : null;
     const pool = [...(H ? [H.event] : []), ...kw, ...era.tags.slice(0, 3), ...sides.map(n => n.replace(/^the /, '').toLowerCase() + ' military history'), 'war stories', H ? 'true story' : 'historical fiction', ...(H ? ['military history'] : []), ...places.slice(0, 2).flatMap(p => PLACE_PUBLISH[p]), ...era.tags.slice(3),
-      '3d animation', 'story animation', 'storytime', 'the quiet years', ...titleWords];
+      'cinematic 3d history', 'historical drama', 'foxhole letters', ...titleWords];
     const tags = [];
     let size = 0;
     for (const t of [...new Set(pool.map(x => x.toLowerCase().trim()).filter(x => x && x.length <= 30))]) {
@@ -1445,17 +1528,19 @@
       tags.push(t); size += t.length + 1;
     }
     // Hashtag: thời kỳ trước, rồi hai cụm riêng của tập, rồi một thể loại chung (3–5 cái; YouTube hiện ba cái đầu trên tiêu đề)
-    const hashtags = [...new Set(['#' + era.hash, ...kw.slice(0, 2).map(k => '#' + camel(k)), ...(kw.length < 2 && places[0] ? ['#' + camel(PLACE_PUBLISH[places[0]][0])] : []), H ? '#TrueStory' : '#WarStories'])].filter(h => h.length > 2).slice(0, 5);
-    const lines = [script.hook || script.title, ''];
+    const hashtags = [...new Set(['#' + era.hash, ...kw.slice(0, 2).map(k => '#' + camel(k)),
+      ...(places[0] ? ['#' + camel(PLACE_PUBLISH[places[0]][0])] : []), '#HistoricalDrama', '#FoxholeLetters',
+      H ? '#MilitaryHistory' : '#WarStories'])].filter(h => h.length > 2).slice(0, 6);
+    const lines = [hashtags.slice(0,3).join(' '), '', script.hook || script.title, ''];
     if (script.context) lines.push(script.context, '');
     if (script.theme) lines.push(`What this story shows: ${script.theme.replace(/[.\s]+$/, '')}.`, '');
     if (H) {
       lines.push(`Based on the true story of ${H.event}${H.date ? ` (${H.date})` : ''}${H.place ? `, ${H.place}` : ''}. Names, places and the order of events follow the historical record; some moments are dramatized, and the visuals and narration are computer-generated. No graphic violence is shown.`, '');
-      if (H.sources.length) lines.push('Sources', ...H.sources.map(x => `- ${x}`), '');
     } else lines.push(`A dramatized story set in ${era.label}. The characters and units are fictional; the setting is used for historical context only. The visuals and narration are computer-generated. No graphic violence is shown.`, '');
     if (chapters.length >= 3) lines.push('Chapters', ...chapters.map(([t, name]) => `${mmss(t)} ${name}`), '');
-    lines.push('What would you have done in their place? Tell us in the comments.', '', H ? 'Subscribe to The Quiet Years for more true stories of ordinary people in extraordinary times.' : 'Subscribe to The Quiet Years for more stories about ordinary people in extraordinary times.', '', hashtags.join(' '));
-    const description = lines.join('\n');
+    lines.push('If you enjoyed this film, give it a like and subscribe to Foxhole Letters for more cinematic stories from military history.', '', hashtags.slice(3).join(' '));
+    const noLinks = text => String(text).replace(/\[([^\]]+)\]\(https?:\/\/[^\s)]+\)/gi, '$1').replace(/(?:https?:\/\/|www\.)[^\s<>]+/gi, '').trimEnd();
+    const description = lines.map(noLinks).join('\n').replace(/\n{3,}/g, '\n\n').trim();
     const text = [`TITLE:\n${script.title}`, '', 'DESCRIPTION:', description, '', `TAGS (${tags.length}):\n${tags.join(', ')}`].join('\n');
     return { title: script.title, description, tags, hashtags, chapters: chapters.map(([t, name]) => ({ t, name })), text };
   }
@@ -1484,7 +1569,7 @@
     FILM_SHOTS, FILM_SOUNDS, filmMinutes, filmCount, filmTiming, isFilm,
     STYLE_IDS, options, problems, sceneCount, words, flat, splitSentences, sentenceTimes, captionPieces, estimateSpoken,
     placeOf, placeKnown, roleOf, poseOf, faceOf, camOf, todOf, slotFor,
-    buildOutlineInstruction, buildScenesInstruction, buildTitlesInstruction, extractJson, parseOutline, parseScenes, checkScenes, fixText, assemble, parseTitles,
+    buildOutlineInstruction, buildScenesInstruction, buildTitlesInstruction, extractJson, parseOutline, parseScenes, checkScenes, fixText, assemble, parseTitles, warTitleMode, warTitleFallback,
     normalizeScript, bindNativeCueTimes, compile, publishPack, thumbTextOf, thumbTexts, thumbMoments
   };
 });
