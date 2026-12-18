@@ -38,6 +38,15 @@ int main(){try{
         for(int n:{3,7,10})detected.section.notes[n]=1./3;
         for(int j=0;j<6;++j){++detected.revision;tracker.observe(detected,false,true);}
         check(tracker.get().tonic==2,"a borrowed chord cannot change the held key");
+        detected.section={3,false,.91};
+        for(int n:{3,5,7,8,10,0,2})detected.section.notes[n]=detected.section.recent[n]=1./7;
+        for(int j=0;j<4;++j){
+            ++detected.revision;
+            detected.section.tonic=j%2?0:3;
+            detected.section.minor=(j%2)!=0;
+            tracker.observe(detected,false,true);
+        }
+        check(tracker.get().tonic==3&&!tracker.get().minor,"relative candidates agree on the new note set");
         tracker.clear(2);tracker.observe(detected,false,true);
         check(tracker.get().tonic==-1,"reject stale analysis");
     }

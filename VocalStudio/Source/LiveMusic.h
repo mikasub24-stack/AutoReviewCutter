@@ -27,8 +27,12 @@ public:
         if(found.generation!=epoch||found.revision!=lastRevision+1)resetVotes();
         epoch=found.generation;lastRevision=found.revision;
         const auto& s=found.section;
-        if(s.tonic<0||s.tonic>=12||s.confidence<.62){resetVotes();return;}
-        if(s.tonic==held.tonic&&s.minor==held.minor){resetVotes();return;}
+        if(s.tonic<0||s.tonic>=12||!(s.confidence>=.48)){resetVotes();return;}
+        const auto asMajor=[](int tonic,bool minor){return (tonic+(minor?3:0))%12;};
+        // E.g. D major and B minor have the same set of allowed notes.
+        // Preserve the held mode for a lift instead of toggling relatives.
+        const int family=asMajor(s.tonic,s.minor);
+        if(family==asMajor(held.tonic,held.minor)){resetVotes();return;}
         const auto fit=[](const std::array<double,12>& bins,int key,bool minor){
             const int major=minor?(key+3)%12:key;
             double coverage=0;
@@ -38,16 +42,23 @@ public:
         int distinct=0;
         for(double v:s.notes)if(v>.052)++distinct;
         const double delta=fit(s.notes,s.tonic,s.minor)-fit(s.notes,held.tonic,held.minor);
-        const double now=fit(s.recent,s.tonic,s.minor)-fit(s.recent,held.tonic,held.minor);
-        // A lone triad, a relative major/minor or a borrowed chord is not enough.
-        if(distinct<5||delta<.075||now<-.02){resetVotes();return;}
-        if(candidate!=s.tonic||candidateMinor!=s.minor){
-            resetVotes();candidate=s.tonic;candidateMinor=s.minor;
-        }
+        const double recentFit=fit(s.recent,s.tonic,s.minor);
+        const double now=recentFit-fit(s.recent,held.tonic,held.minor);
+        // Require evidence outside the old scale. A strong new section can
+        // begin while much of the longer window still belongs to the old key.
+        const bool recentShift=recentFit>.69&&now>.21;
+        const bool outside=delta>.075||(delta>.045&&now>.125&&recentFit>.70);
+        if(distinct<5||now<-.02||(!outside&&!recentShift)){resetVotes();return;}
+        if(candidate!=family){resetVotes();candidate=family;}
         ++votes;
-        pending=votes>=2 && delta>.17 && now>.11;
-        if(votes>=(delta>.17?3:4)){
-            held={s.tonic,s.minor,s.confidence,found.generation,found.revision};
+        if(s.minor!=held.minor)++otherMode;
+        if(s.confidence>=.62)++strongVotes;
+        if(recentShift)++strongRecent;else strongRecent=0;
+        if(strongRecent>=2 || (votes>=2&&delta>.145&&now>.10))pending=true;
+        if(votes>5)pending=false; // ambiguous windows must not latch the hold
+        if(votes>=(delta>.17?3:4)&&strongVotes>=2&&outside&&delta>.085){
+            const bool minor=otherMode==votes&&strongVotes>=3?s.minor:held.minor;
+            held={(family+(minor?9:0))%12,minor,s.confidence,found.generation,found.revision};
             resetVotes();
         }
     }
@@ -58,9 +69,9 @@ private:
     std::uint64_t earliest=0;
     LiveKey held{};
     std::uint64_t epoch=0,lastRevision=0;
-    int candidate=-1,votes=0;
-    bool candidateMinor=false,pending=false;
-    void resetVotes() noexcept {candidate=-1;votes=0;pending=false;}
+    int candidate=-1,votes=0,strongVotes=0,strongRecent=0,otherMode=0;
+    bool pending=false;
+    void resetVotes() noexcept {candidate=-1;votes=strongRecent=strongVotes=otherMode=0;pending=false;}
 };
 struct LiveStatistics {std::uint64_t inputFrames=0,outputFrames=0,droppedFrames=0,underflows=0;std::size_t queuedFrames=0;};
 // The browser's audio is intercepted before device playback. This stream never
