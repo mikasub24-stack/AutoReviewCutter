@@ -73,8 +73,11 @@ jobs:
       - name: Build Windows setup
         shell: pwsh
         run: |
+          # Defender quét file vừa chép làm Windows khoá tạm (EBUSY) giữa lúc đóng gói: loại thư mục làm việc khỏi quét (không được thì bỏ qua; build-installer.cjs còn tự thử lại).
+          try { Add-MpPreference -ExclusionPath $env:GITHUB_WORKSPACE -ErrorAction Stop } catch { Write-Output "Không đặt được loại trừ Defender: $($_.Exception.Message)" }
           node tools/build-installer.cjs 2>&1 | Tee-Object -FilePath installer-build.log
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Test-Path "dist/MuseVideoStudio-*-Setup.exe")) { Write-Error 'Không dựng được bộ cài (thiếu file Setup)'; exit 1 }
       - name: Verify installation, shortcuts, launch and uninstall
         shell: pwsh
         run: |

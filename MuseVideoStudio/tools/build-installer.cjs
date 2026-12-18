@@ -16,7 +16,7 @@ if (withLive3D) {
   }
 }
 console.log(withLive3D?'Kèm Live3D từ live3d-bin':'Không có live3d-bin: bộ cài không kèm Live3D');
-build({targets:Platform.WINDOWS.createTarget('nsis',Arch.x64),publish:'never',config:{
+const options={targets:Platform.WINDOWS.createTarget('nsis',Arch.x64),publish:'never',config:{
  ...base,
  extraResources:[...(base.extraResources||[]),...(withLive3D?[{from:'live3d-bin',to:'live3d',filter:['**/*']}]:[])],
  win:{...base.win,target:'nsis',artifactName:`MuseVideoStudio-${version}-Setup.exe`},
@@ -24,4 +24,21 @@ build({targets:Platform.WINDOWS.createTarget('nsis',Arch.x64),publish:'never',co
   createDesktopShortcut:'always',createStartMenuShortcut:true,shortcutName:'Muse Video Studio',
   include:require('node:path').join(__dirname,'installer-shortcuts.nsh'),
   deleteAppDataOnUninstall:false,runAfterFinish:true,installerLanguages:['en_US','vi_VN'],displayLanguageSelector:true}
-}}).catch(error=>{console.error(error);process.exitCode=1;});
+}};
+// Windows đôi khi khoá tạm một file vừa chép (virus scan / indexer) → electron-builder báo EBUSY ngẫu nhiên ở file bất kỳ.
+// Lỗi này không phải do mã nguồn: dọn thư mục đóng gói dở rồi dựng lại, tối đa 4 lần; lỗi khác thì dừng ngay.
+const transient=e=>/EBUSY|EPERM|EMFILE|resource busy or locked/i.test(String(e&&(e.code||'')+' '+(e&&e.message||e)));
+(async()=>{
+ const path=require('node:path'),dist=path.join(__dirname,'..','dist');
+ for(let attempt=1;;attempt++){
+  try{await build(options);break;}
+  catch(error){
+   if(attempt>=4||!transient(error)){console.error(error);process.exitCode=1;return;}
+   console.error(`Lần ${attempt}: Windows khoá file tạm thời (${error.code||error.message}), dọn và dựng lại…`);
+   fs.rmSync(path.join(dist,'win-unpacked'),{recursive:true,force:true,maxRetries:5,retryDelay:500});
+   await new Promise(r=>setTimeout(r,5000*attempt));
+  }
+ }
+ // Không có file Setup thì coi như lỗi (trước đây bước này có thể báo xanh dù chưa dựng được).
+ if(!fs.existsSync(path.join(dist,`MuseVideoStudio-${version}-Setup.exe`))){console.error('Thiếu file Setup sau khi dựng');process.exitCode=1;}
+})();
