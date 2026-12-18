@@ -391,8 +391,13 @@ void VocalChain::processAmbience(float& left,float& right,bool openRoom,float* r
         if(!openRoom && p.v3Color>0.f){
             // The reference's offset early stereo returns. Do not add any
             // hidden reverb when the user sets the long-room slider to zero.
-            const auto position=static_cast<std::size_t>(rate*(i==0?.086:.109));
-            bloom[i]=c.v3BloomHigh.tick(c.v3BloomLow.tick(c.preDelay.tap(position)));
+            // Work V3's diffuse early returns are offset between ears. Reuse
+            // the prepared delay line, with no delay on the direct vocal.
+            const auto at=[&](double seconds){return c.preDelay.tap(static_cast<std::size_t>(rate*seconds));};
+            const float reflections=
+                .074f*at(i==0?.040:.054)+.051f*at(i==0?.076:.067)+
+                .038f*at(i==0?.113:.129)+.052f*at(i==0?.086:.109);
+            bloom[i]=c.v3BloomHigh.tick(c.v3BloomLow.tick(reflections));
         }
         c.preDelay.push(dry);
         float room=0;
@@ -413,7 +418,7 @@ void VocalChain::processAmbience(float& left,float& right,bool openRoom,float* r
         wetR+=(wetMud[1].tick(wetR)-wetR)*stage.wetTone;
         widenWet(wetL,wetR,stage.side);
     }
-    const float stereoBloom=(.076f+.014f*(1.f-activity))*p.v3Color
+    const float stereoBloom=(.88f+.48f*(1.f-activity))*p.v3Color
         *std::clamp(reverbNow/.18f,0.f,1.45f);
     wetL+=echoWet[0]*echoMix+bloom[0]*stereoBloom;
     wetR+=echoWet[1]*echoMix+bloom[1]*stereoBloom;
