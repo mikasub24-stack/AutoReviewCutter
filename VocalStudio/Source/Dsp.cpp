@@ -83,17 +83,23 @@ void VocalChain::prepare(double sr) {
     attack=static_cast<float>(std::exp(-1/(rate*.005)));release=static_cast<float>(std::exp(-1/(rate*.090)));essRelease=static_cast<float>(std::exp(-1/(rate*.045)));
     controlRate=static_cast<float>(1-std::exp(-1/(rate*.02)));
     powerRate=static_cast<float>(1-std::exp(-1/(rate*.05)));levelUp=static_cast<float>(1-std::exp(-1/(rate*.7)));levelDown=static_cast<float>(1-std::exp(-1/(rate*.08)));tameAttack=static_cast<float>(1-std::exp(-1/(rate*.005)));tameRelease=static_cast<float>(1-std::exp(-1/(rate*.12)));roomAttack=static_cast<float>(1-std::exp(-1/(rate*.01)));roomRelease=static_cast<float>(1-std::exp(-1/(rate*.18)));
+    for(auto& c:channels) {
+        c.colorBody.configure(Biquad::lowShelf,rate,390,.707,3.2);
+        c.colorEdge.configure(Biquad::peak,rate,3100,1.05,-3.8);
+        c.colorBandIn.configure(Biquad::bandPass,rate,520,.64);
+        c.colorBandOut.configure(Biquad::lowPass,rate,1900,.707);
+    }
     setParameters(p);reset();
 }
 void VocalChain::reset() noexcept {
-    dryPrimed=ambiencePrimed=false;
+    dryPrimed=ambiencePrimed=false;colorNow=0;
     envelope=essEnvelope=reduction=0;compression=1;levelPower=levelDb=harshPower=harshGain=roomPower=0;levelAmount=tameAmount=duckAmount=0;
-    for(auto& c:channels){ c.high.reset();c.warmth.reset();c.presence.reset();c.ess.reset();c.tame.reset();c.harsh.reset();c.echo.reset();c.preDelay.reset();for(auto& d:c.comb)d.reset();for(auto& d:c.allpass)d.reset();c.damping.fill(0); }
+    for(auto& c:channels){ c.high.reset();c.warmth.reset();c.presence.reset();c.ess.reset();c.tame.reset();c.harsh.reset();c.colorBody.reset();c.colorEdge.reset();c.colorBandIn.reset();c.colorBandOut.reset();c.echo.reset();c.preDelay.reset();for(auto& d:c.comb)d.reset();for(auto& d:c.allpass)d.reset();c.damping.fill(0); }
 }
 void VocalChain::setParameters(const VocalParameters& value) noexcept {
     p=value;p.ratio=std::clamp(p.ratio,1.0f,12.0f);p.deEss=std::clamp(p.deEss,0.0f,1.0f);p.reverb=std::clamp(p.reverb,0.0f,.4f);p.delay=std::clamp(p.delay,0.0f,.3f);
     p.decaySeconds=std::clamp(p.decaySeconds,.3f,4.0f);p.damping=std::clamp(p.damping,.05f,.95f);p.width=std::clamp(p.width,0.0f,1.5f);p.delayFeedback=std::clamp(p.delayFeedback,0.0f,.65f);p.deharsh=std::clamp(p.deharsh,0.0f,1.0f);
-    p.leveling=std::clamp(p.leveling,0.0f,1.0f);p.dynamicTame=std::clamp(p.dynamicTame,0.0f,1.0f);p.reverbDuck=std::clamp(p.reverbDuck,0.0f,1.0f);
+    p.leveling=std::clamp(p.leveling,0.0f,1.0f);p.dynamicTame=std::clamp(p.dynamicTame,0.0f,1.0f);p.reverbDuck=std::clamp(p.reverbDuck,0.0f,1.0f);p.studioColor=std::isfinite(p.studioColor)?std::clamp(p.studioColor,0.0f,1.0f):0;
     preDelaySamples=static_cast<std::size_t>(rate*std::clamp(p.preDelayMs,0.0f,100.0f)/1000);
     constexpr double combTimes[4]={.0297,.0371,.0411,.0437};for(int j=0;j<4;++j)roomFeedback[j]=static_cast<float>(std::pow(.001,combTimes[j]/p.decaySeconds));
     preGain=dbToGain(p.inputDb);makeup=dbToGain(p.makeupDb);
@@ -130,6 +136,21 @@ void VocalChain::processAmbience(float& left,float& right) noexcept {
     if(p.bypass)return;
     if(!ambiencePrimed){reverbNow=p.reverb;delayNow=p.delay;ambiencePrimed=true;}
     else{reverbNow+=(p.reverb-reverbNow)*controlRate;delayNow+=(p.delay-delayNow)*controlRate;}
+    // Post-tuner color only. No lookahead, pitch shifting, dry duplicate, or changes to the raw WAV.
+    colorNow+=(p.studioColor-colorNow)*controlRate;
+    if(p.studioColor==0&&colorNow>0&&colorNow<1e-5f){
+        colorNow=0;
+        for(auto& c:channels){
+            c.colorBody.reset();c.colorEdge.reset();c.colorBandIn.reset();c.colorBandOut.reset();
+        }
+    }
+    auto color=[this](Channel& c,float x) noexcept {
+        const float shaped=c.colorEdge.tick(c.colorBody.tick(x));
+        const float band=c.colorBandIn.tick(x);
+        const float bend=c.colorBandOut.tick(band/(1+.85f*band*band)-band);
+        return x+(shaped*.958f+bend*.18f-x)*colorNow;
+    };
+    if(colorNow>0){left=color(channels[0],left);right=color(channels[1],right);}
     const float signal[2]={left,right};duckAmount+=(p.reverbDuck-duckAmount)*controlRate;
     const float power=static_cast<float>(std::min(16.0,(static_cast<double>(left)*left+static_cast<double>(right)*right)*.5));roomPower+=(power-roomPower)*(power>roomPower?roomAttack:roomRelease);const float activity=std::clamp((10*std::log10(std::max(1e-12f,roomPower))+36)/20,0.0f,1.0f);const float wetGain=1-.75f*duckAmount*activity;
     constexpr double combTimes[4]={.0297,.0371,.0411,.0437};
