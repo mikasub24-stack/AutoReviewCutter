@@ -579,6 +579,7 @@ export function buildNativeScene(scene,renderer,s,actorIds=[],skyLight=null,libr
       const m=new THREE.Mesh(g,new THREE.MeshStandardMaterial({vertexColors:true,roughness:.85,side:THREE.DoubleSide}));m.name='Rice '+t.o.id;m.castShadow=true;group.add(m);}
   }
   const motion=[], deckSurfaces=[], waterTime={value:0}, breezeTime={value:0};
+  const foliageMeshes=[];
   // Gió nhẹ mặc định: cỏ, lá, cây luôn lay trừ khi kịch bản ghi rõ breeze:0 (lặng gió).
   const breeze=s.light.breeze??.45;
   // Cây/bụi dạng nhân bản: thân đung đưa theo bình phương độ cao (gốc đứng yên), lá rung nhanh hơn.
@@ -1119,6 +1120,7 @@ export function buildNativeScene(scene,renderer,s,actorIds=[],skyLight=null,libr
       if(!w||w.d>w.r*.92)die('vị trí thuyền nằm ngoài mặt nước: '+o.id);
       local.position.y=w.y+(o.style==='raft'?.035:o.size[1]*(o.style==='cargo'?.74:.51));
     }
+    if(o.kind==='grove')local.traverse(q=>{if(q.isInstancedMesh)foliageMeshes.push(q);});
     group.add(local);if(o.motion)motion.push([local,o.motion,o.yaw??0]);
   }
   renderer.toneMappingExposure=1.02;scene.environment=null;scene.background=new THREE.Color(s.light.sky);
@@ -1269,7 +1271,63 @@ export function buildNativeScene(scene,renderer,s,actorIds=[],skyLight=null,libr
     if(sz.y<1.1||Math.max(sz.x,sz.z)<.8)continue;   // nền, bậc thấp, đồ nhỏ không che máy
     solids.push({id:part.id,box,meshes});
   }
-  return {hgt,deckAt,floorAt,deckTopMax,groundY:h0,hemi,sun,flatR:120,cursor,solids,update(dt,time,cam,u){
+  // Máy quay phim «dọn cảnh»: tán lá, bụi, dương xỉ chắn giữa ống kính và chủ thể (hoặc áp sát ống kính, hoặc choán cả khung) thì ẩn đi
+  // trong cú máy đó, như đoàn phim dời cây ra khỏi khung. Chỉ ẩn trong lúc máy quay, hết cú máy (cắt cảnh) thì hiện lại; thân cây mảnh không bị ẩn.
+  let cutReg=null;
+  const m4=new THREE.Matrix4(), zero=new THREE.Matrix4().makeScale(0,0,0), pv=new THREE.Matrix4(), v3=new THREE.Vector3(), corners=Array.from({length:8},()=>new THREE.Vector3());
+  function cutBuild(){
+    group.updateMatrixWorld(true);cutReg=[];
+    for(const mesh of foliageMeshes){
+      const g=mesh.geometry;if(!g.boundingBox)g.computeBoundingBox();const bb=g.boundingBox,n=mesh.count,box=new Float32Array(n*6),mat=new Float32Array(n*16),hid=new Uint8Array(n),use=new Uint8Array(n),t=new THREE.Box3();
+      for(let i=0;i<n;i++){
+        mesh.getMatrixAt(i,m4);m4.toArray(mat,i*16);t.copy(bb).applyMatrix4(m4.premultiply(mesh.matrixWorld));
+        box[i*6]=t.min.x;box[i*6+1]=t.min.y;box[i*6+2]=t.min.z;box[i*6+3]=t.max.x;box[i*6+4]=t.max.y;box[i*6+5]=t.max.z;
+        const w=Math.max(t.max.x-t.min.x,t.max.z-t.min.z),h=t.max.y-t.min.y;use[i]=(w<1&&h>3*w)?0:1;   // thân, cột mảnh: bỏ qua
+      }
+      cutReg.push({mesh,n,box,mat,hid,use});
+    }
+  }
+  function cutFoliage(eye,aim,cam,reset){
+    if(!foliageMeshes.length)return 0;
+    if(!cutReg)cutBuild();
+    let changed=0;
+    if(reset)for(const r of cutReg){let any=false;for(let i=0;i<r.n;i++)if(r.hid[i]){r.hid[i]=0;m4.fromArray(r.mat,i*16);r.mesh.setMatrixAt(i,m4);any=true;}if(any){r.mesh.instanceMatrix.needsUpdate=true;changed++;}}
+    cam.updateMatrixWorld(true);pv.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);
+    const dx=aim.x-eye.x,dy=aim.y-eye.y,dz=aim.z-eye.z,len=Math.hypot(dx,dy,dz)||1,ix=dx/len,iy=dy/len,iz=dz/len,far=Math.max(0,len-2.2);
+    for(const r of cutReg){
+      let any=false;
+      for(let i=0;i<r.n;i++){
+        if(r.hid[i]||!r.use[i])continue;
+        const b=r.box,o=i*6,x0=b[o]-.15,y0=b[o+1]-.15,z0=b[o+2]-.15,x1=b[o+3]+.15,y1=b[o+4]+.15,z1=b[o+5]+.15;
+        // 1. nằm trên đường nhìn tới chủ thể (trừ 2 m cuối: chính chủ thể và cây sát bên)
+        let t0=0,t1=far;
+        for(const [a,d,lo,hi] of [[eye.x,ix,x0,x1],[eye.y,iy,y0,y1],[eye.z,iz,z0,z1]]){
+          if(Math.abs(d)<1e-6){if(a<lo||a>hi){t1=-1;break;}continue;}
+          let u=(lo-a)/d,w=(hi-a)/d;if(u>w){const q=u;u=w;w=q;}if(u>t0)t0=u;if(w<t1)t1=w;if(t0>t1)break;
+        }
+        let hide=t0<=t1&&t1>0;
+        if(!hide){
+          // 2. nằm trong khung hình: sát ống kính, hoặc choán phần lớn khung
+          const cx=Math.max(x0,Math.min(eye.x,x1))-eye.x,cy=Math.max(y0,Math.min(eye.y,y1))-eye.y,cz=Math.max(z0,Math.min(eye.z,z1))-eye.z,dist=Math.hypot(cx,cy,cz);
+          if(dist<len-2.2){
+            let mnx=9,mny=9,mxx=-9,mxy=-9,front=0,k=0;
+            for(const X of [x0,x1])for(const Y of [y0,y1])for(const Z of [z0,z1]){v3.set(X,Y,Z).applyMatrix4(pv);corners[k++].set(v3.x,v3.y,v3.z);}
+            // phép chiếu: z<1 là phía trước máy
+            for(const c of corners){if(c.z<1&&c.z>-1){front++;if(c.x<mnx)mnx=c.x;if(c.x>mxx)mxx=c.x;if(c.y<mny)mny=c.y;if(c.y>mxy)mxy=c.y;}}
+            if(front){
+              const ox=Math.max(0,Math.min(mxx,1)-Math.max(mnx,-1)),oy=Math.max(0,Math.min(mxy,1)-Math.max(mny,-1));
+              if(dist<5&&ox>0&&oy>0)hide=true;                              // áp sát ống kính
+              else if(ox*oy/4>.07&&dist<len*.8)hide=true;                  // choán >7% khung, ở gần máy hơn chủ thể
+            }
+          }
+        }
+        if(hide){r.hid[i]=1;r.mesh.setMatrixAt(i,zero);any=true;}
+      }
+      if(any){r.mesh.instanceMatrix.needsUpdate=true;changed++;}
+    }
+    return changed;
+  }
+  return {hgt,deckAt,floorAt,deckTopMax,groundY:h0,hemi,sun,flatR:120,cursor,solids,cutFoliage,update(dt,time,cam,u){
     waterTime.value=time;breezeTime.value=time;
     if(rain)rain.update(time,cam);
     for(const [o,keys,yaw] of motion){

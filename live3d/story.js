@@ -108,7 +108,26 @@ export class Story {
     if (this.battle) { this.battle.dispose(); this.battle = null; }
     this.fxl = null; this.nades = [];
     for (const o of [...this.scene.children]) { this.scene.remove(o); o.traverse?.(q => { q.geometry?.dispose?.(); const m = q.material; if (m) (Array.isArray(m) ? m : [m]).forEach(x => { x.map?.dispose?.(); if(x.userData?.nativeOwnedPbr){x.normalMap?.dispose?.();x.roughnessMap?.dispose?.();} x.dispose?.(); }); }); }
-    this.actors = []; this.mixers = [];
+    this.actors = []; this.mixers = []; this.flags = [];
+  }
+
+  // Cờ từng phe trong cảnh trận dựng theo kịch bản (kịch bản không ghi cờ): quốc kỳ đúng nước, cắm phía sau đội hình của phe đó, bay theo gió.
+  addNativeFlags(native) {
+    const sides = this.tl.sides || [], units = native.battle?.units || []; this.flags = [];
+    if (sides.length < 2 || !units.length) return;
+    const centre = side => { const us = units.filter(u => (u.side === 'b') === side && u.keys?.[0]?.at); if (!us.length) return null; const c = [0, 0]; for (const u of us) { c[0] += u.keys[0].at[0]; c[1] += u.keys[0].at[1]; } return [c[0] / us.length, c[1] / us.length]; };
+    const A = centre(false), B = centre(true); if (!A && !B) return;
+    const hgt = this.env?.hgt || (() => 0), era = this.tl.era || 'ww2';
+    sides.slice(0, 2).forEach((sd, k) => {
+      const me = k ? B : A, you = k ? A : B; if (!me) return;
+      const away = you ? [me[0] - you[0], me[1] - you[1]] : [0, -1], L = Math.hypot(away[0], away[1]) || 1, ux = away[0] / L, uz = away[1] / L;
+      const x = me[0] + ux * 6 + -uz * 3.5, z = me[1] + uz * 6 + ux * 3.5, y0 = hgt(x, z), hh = 5.6, tx = flagTexture(sd.flag || sd.id, era);
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(.035, .05, hh, 10), new THREE.MeshStandardMaterial({ color: 0x6b4a2a, roughness: .7 })); pole.position.set(x, y0 + hh / 2, z); pole.castShadow = true;
+      const ball = new THREE.Mesh(new THREE.SphereGeometry(.07, 12, 8), new THREE.MeshStandardMaterial({ color: 0xc9a227, metalness: .8, roughness: .35 })); ball.position.set(x, y0 + hh + .05, z);
+      const fw = hh * .38, fh = fw * .625, g = new THREE.PlaneGeometry(fw, fh, 28, 10), col = sd.banner ? new THREE.Color('#' + sd.banner) : new THREE.Color(0xb03a2e);
+      const cl = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: tx ? 0xffffff : col, map: tx, side: THREE.DoubleSide, roughness: .85 })); cl.position.set(x + fw / 2 + .04, y0 + hh - fh / 2 - .15, z); cl.userData.base = g.attributes.position.array.slice(); cl.castShadow = true;
+      this.scene.add(pole, ball, cl); this.flags.push(cl);
+    });
   }
 
   startScene(i) {
@@ -122,7 +141,7 @@ export class Story {
     sc.actors.forEach((row, ai) => this.actors.push(this.makeActor(row, ai, sc, tl)));
     this.camState = null; this.autoPlan = null; this.fxOn = sc.fx; this.blasts = []; this.rig = null; this._lastMove = null;
     { const ev = window.__ev = window.__ev || [], rain = /rain|storm/.test(weather), storm = /storm/.test(weather), water = /sea|beach|river|coast|harbo|port|ship/.test(sc.place || '') || !!(this.env && this.env.riverZ != null), ph = Math.random(); for (let tt = 0; tt < this.dur; tt += 37.5) ev.push({ t: this.T + tt, kind: 'warbed', seconds: Math.min(38, this.dur - tt + .6), tod: sc.tod, place: sc.place, rain, storm, water, phase: (i * 1.7 + tt) % 6.28, gain: 1 }); }
-    if (native) { if (native.battle) { this.battle = new NativeBattle(this, sc, this.sides[this.sideIds[0]], this.sides[this.sideIds[1]], native.battle); this.battle.stage = native; } }   /* cách dựng mới: chỉ có trận khi kịch bản ghi rõ từng đơn vị đi đâu, làm gì, lúc nào */
+    if (native) { if (native.battle) { this.battle = new NativeBattle(this, sc, this.sides[this.sideIds[0]], this.sides[this.sideIds[1]], native.battle); this.battle.stage = native; this.addNativeFlags(native); } }   /* cách dựng mới: chỉ có trận khi kịch bản ghi rõ từng đơn vị đi đâu, làm gì, lúc nào */
     else if ((war || sc.war) && !(this.autoFilm && sc.place === 'warroom' && sc.war?.battle === 'quiet') && !/nb=1/.test(location.search) && !window.__nb) this.battle = new Battle(this, sc, this.sides[this.sideIds[0]], this.sides[this.sideIds[1]]);
   }
 
