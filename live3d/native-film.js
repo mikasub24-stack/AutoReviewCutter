@@ -183,6 +183,7 @@ export class NativeFilm {
         if (ray.intersectObjects(o.meshes, false).length) return true;
       }
     }
+    for (const f of this.S.flags || []) { const q = f.userData?.pole; if (q && Math.hypot(eye.x - q[0], eye.z - q[2]) < 2.2 && eye.y < q[1] + q[3] + 1) return true; }   // cột cờ sát ống kính
     // ống kính không sát người lính hay thân xe: người đứng sát máy thì vải áo che gần hết khung
     for (const u of this.B.units || []) {
       for (const a of u.men || []) { if (a.dead || !a.pos) continue; const z = a.pz ?? a.pos.z; if (Math.hypot(eye.x - a.pos.x, eye.z - z) < 1.8 && eye.y < H(a.pos.x, z) + 2.8) return true; }
@@ -198,13 +199,16 @@ export class NativeFilm {
   // phần khung hình bị vật đặc ở gần (lều, tường, nhà) che: bắn lưới tia qua khung, đếm tia trúng vật nằm trước chủ thể.
   // Quá ~30% là máy đang đứng sát vách lều, người xem chỉ thấy vải: chọn chỗ khác.
   occluded(eye, aim, fov) {
-    const sol = this.S.env?.solids, len = eye.distanceTo(aim); if (!sol?.length || len < 1.5) return 0;
+    const sol = this.S.env?.solids || [], len = eye.distanceTo(aim); if (len < 1.5) return 0;
     const cam = this._fc = this._fc || new THREE.PerspectiveCamera(); cam.position.copy(eye); cam.fov = fov || 40; cam.aspect = this.aspect || 16 / 9; cam.updateProjectionMatrix(); cam.lookAt(aim); cam.updateMatrixWorld(true);
-    const near = sol.filter(o => !o.box.clone().expandByScalar(.4).containsPoint(aim) && o.box.distanceToPoint(eye) < len * .85); if (!near.length) return 0;
+    const near = sol.filter(o => !o.box.clone().expandByScalar(.4).containsPoint(aim) && o.box.distanceToPoint(eye) < len * .85);
+    const H = this.H, h0 = H(eye.x, eye.z);
     const ray = this._cray = this._cray || new THREE.Raycaster(), xs = [-.85, -.45, 0, .45, .85], ys = [-.7, 0, .7]; let hit = 0;
     ray.near = .05; ray.far = len * .85;
     for (const y of ys) for (const x of xs) {
       ray.setFromCamera({ x, y }, cam);
+      // sườn đồi, gò cao hơn chỗ máy đứng ≥2,5 m chắn ngang trước chủ thể (không tính mặt đất thấp thoải)
+      { const o0 = ray.ray.origin, d0 = ray.ray.direction; let hill = false; for (let i = 1; i <= 14 && !hill; i++) { const t = len * .7 * i / 14, qx = o0.x + d0.x * t, qy = o0.y + d0.y * t, qz = o0.z + d0.z * t, g = H(qx, qz); if (qy < g + .2 && g > h0 + 2.5) hill = true; } if (hill) { hit++; continue; } }
       for (const o of near) { if (!ray.ray.intersectsBox(o.box)) continue; if (ray.intersectObjects(o.meshes, false).length) { hit++; break; } }
     }
     return hit / (xs.length * ys.length);
