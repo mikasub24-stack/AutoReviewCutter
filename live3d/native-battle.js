@@ -4,9 +4,11 @@ import * as THREE from 'three';
 import { Battle } from './battle.js';
 import { AirDrop } from './airdrop.js';
 import { buildHorse } from './horse.js';
+import { makeGalley } from './boats.js';
 
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 const AIR = new Set(['helicopter', 'fighter', 'bomber']);
+const SHIPS = new Set(['galley', 'destroyer', 'patrol_boat', 'landing_craft', 'sampan']);   // tàu thuyền: đi trên mặt nước y=0, nhấp nhô, có bọt sóng; có thể chìm
 const RUN = 2.4;   // trên tốc độ này (m/s) bộ binh chạy, dưới thì đi
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const PRE_GUN = /ancient|medieval|classic|bronze|iron|fiction/;   // thời trước thuốc súng: giáo, khiên, lao, tên; không chớp nòng, không vệt đạn
@@ -69,14 +71,14 @@ export class NativeBattle extends Battle {
   }
   foeNear(a, rad = 3.4) {
     let best = null, bd = rad * rad;
-    for (const u of this.units) for (const b of u.men) { if (b.dead || b.sd === a.sd || b === a) continue; const dx = b.pos.x - a.pos.x, dz = b.pz - a.pz, d2 = dx * dx + dz * dz; if (d2 < bd) { bd = d2; best = b; } }
+    for (const u of this.units) for (const b of u.men) { if (b.dead || b.sd === a.sd || b === a || Math.abs((b.hy || 0) - (a.hy || 0)) > 2.2) continue; const dx = b.pos.x - a.pos.x, dz = b.pz - a.pz, d2 = dx * dx + dz * dz; if (d2 < bd) { bd = d2; best = b; } }
     return best;
   }
   // nhát đâm/chém trúng: có xác suất làm đối thủ ngã (không phụ thuộc mốc kịch bản). Giữ lại đa số quân: tối đa 35% mỗi đơn vị, luôn còn ≥ nửa, người cầm cờ/chỉ huy (slot 0) chỉ ngã theo mốc kịch bản.
   alive(u) { return u.men.reduce((c, m) => c + (m.dead || m.doom < 1e8 ? 0 : 1), 0); }
   strike(a, p = .24) {
     const foe = a.foe; if (!foe || foe.dead || foe.doom < 1e8 || foe.slot === 0 || !foe.unit) return false;
-    if (Math.hypot(foe.pos.x - a.pos.x, foe.pz - a.pz) > 3.2) return false;
+    if (Math.hypot(foe.pos.x - a.pos.x, foe.pz - a.pz) > 3.2 || Math.abs((foe.hy || 0) - (a.hy || 0)) > 2.2) return false;
     const fu = foe.unit, n = fu.def.count; fu.autoLost = fu.autoLost || 0;
     if (fu.autoLost >= Math.floor(n * .35) || this.alive(fu) <= Math.ceil(n * .5) || this.R() > p) return false;
     fu.autoLost++; foe.doom = this.t + .12 + this.R() * .3; foe.dd = 'back'; return true;
@@ -90,7 +92,7 @@ export class NativeBattle extends Battle {
     const sp0b = (a.gear || []).find(g => g.userData && g.userData.spear), bl = !sp0b && (a.gear || []).find(g => g.parent && /RightHand$/.test(g.parent.name || '') && !(g.userData && g.userData.spear));
     if (!sp0b && !bl) { a.thrP = null; return; }   // cung thủ, người không vũ khí: không đâm/chém
     const ph = a.thrP, e = ph < .3 ? ph / .3 : ph < .5 ? 1 : 1 - (ph - .5) / .5, k = e * e * (3 - 2 * e);
-    const hp3 = V3(a.pos.x, H(a.pos.x, a.pz) + 1.3, a.pz);
+    const hp3 = V3(a.pos.x, H(a.pos.x, a.pz) + (a.hy || 0) + 1.3, a.pz);
     if (bl) {   // kiếm: vút gió lúc bổ xuống, kim loại va nhau lúc trúng
       if (ph < .1) { a.sw1 = a.sw2 = false; } if (ph >= .2 && !a.sw1) { a.sw1 = true; this.fx.emit('swish', hp3, .4, 0, null); } if (ph >= .45 && !a.sw2) { a.sw2 = true; this.fx.emit('clash', hp3, .35, 0, null); this.strike(a); }
     } else { if (!a.thrHit && ph >= .3) { a.thrHit = true; this.fx.emit('spearhit', hp3, .3, 0, null); this.strike(a); } if (ph < .3) a.thrHit = false; }   // giáo đâm vào khiên gỗ/mây
@@ -112,7 +114,7 @@ export class NativeBattle extends Battle {
     // mũi giáo chĩa vào ngực kẻ địch khi đâm (trục dọc giáo là +Y cục bộ; cán nằm trong tay phải)
     const sp = (a.gear || []).find(g => g.userData && g.userData.spear), foe = a.foe, tipL = sp ? this.tipAxis(sp) : null;
     if (sp && sp.parent && foe && k > .02) {
-      const hp = sp.parent.getWorldPosition(V3(0, 0, 0)), aim = V3(foe.pos.x, H(foe.pos.x, foe.pz) + 1.25, foe.pz).sub(hp).normalize(), cq = sp.getWorldQuaternion(new THREE.Quaternion()), cur = tipL.clone().applyQuaternion(cq).normalize();
+      const hp = sp.parent.getWorldPosition(V3(0, 0, 0)), aim = V3(foe.pos.x, H(foe.pos.x, foe.pz) + (foe.hy || 0) + 1.25, foe.pz).sub(hp).normalize(), cq = sp.getWorldQuaternion(new THREE.Quaternion()), cur = tipL.clone().applyQuaternion(cq).normalize();
       const dir = cur.clone().lerp(aim, Math.min(1, k * 1.15)).normalize(); const nq = new THREE.Quaternion().setFromUnitVectors(cur, dir).multiply(cq);
       sp.parent.getWorldQuaternion(pq); sp.quaternion.copy(pq.invert().multiply(nq));
     }
@@ -133,6 +135,23 @@ export class NativeBattle extends Battle {
     const sp = spine.getWorldPosition(V3(0, 0, 0)), cl = new THREE.Shape(); cl.moveTo(-.22, 0); cl.lineTo(.22, 0); cl.lineTo(.36, -.88); cl.lineTo(-.36, -.88); cl.closePath();
     const cloak = new THREE.Mesh(new THREE.ShapeGeometry(cl), new THREE.MeshStandardMaterial({ color: dark, side: THREE.DoubleSide, roughness: .9 }));
     attach(spine, cloak, sp.clone().addScaledVector(fwd, -.16).add(V3(0, .14, 0)));
+  }
+  // chiến thuyền chèo thời cổ dựng riêng; tàu hiện đại dùng bộ dựng sẵn của lớp cơ sở
+  makeVeh(kind, nat) { if (kind === 'galley') return makeGalley({ nation: nat, side: this._vsd || 0 }); return super.makeVeh(kind, nat); }
+  veh(kind, nat, x, z, yaw, opt = {}) { this._vsd = opt.sd; return super.veh(kind, nat, x, z, yaw, opt); }
+  // thủy thủ thời cổ mặc bộ trang phục của đơn vị (period.items kind:"kit" unit:<id tàu>), cầm giáo; thời nay dùng lớp cơ sở
+  crewVehicle(v) {
+    if (!this.pre) return super.crewVehicle(v);
+    const ud = v.ac && v.ac.userData; if (!ud || !ud.slots || !ud.slots.length) return;
+    const S = this.S, R = this.R, items = ((this.sc.nativeStage && this.sc.nativeStage.period && this.sc.nativeStage.period.items) || []).filter(it => it && it.kind === 'kit');
+    const uid = v.scriptedUnit && v.scriptedUnit.def && v.scriptedUnit.def.id, kitSpec = items.find(it => it.unit === uid) || items.find(it => (this.plan.units.find(u => u.id === it.unit) || {}).side === (v.sd ? 'b' : 'a'));
+    const side = v.sd ? this.sideB : this.sideA; v.crew = [];
+    ud.slots.forEach((sl, i) => { try {
+      const row = { id: 'v' + (this.vs.length * 20 + i), role: 'soldier', side: side?.id, skin: ['tan', 'fair', 'olive', 'brown'][(i + this.vs.length) % 4], keys: [{ f: 0, at: 'stand1', pose: 'stand' }], ...(kitSpec ? { ancientKit: kitSpec } : {}) };
+      const a = S.makeActor(row, 300 + this.vs.length * 20 + i, this.sc, S.tl); S.actors = S.actors.filter(o => o !== a);
+      v.ac.add(a.root); a.root.position.set(sl.p[0], sl.p[1], sl.p[2]); a.root.rotation.y = sl.r || 0; a.cur = null; a.baseY = sl.p[1]; a.hy = 0;
+      this.setAct(a, ['pose_hold_spear', 'pose_stand']); if (a.act) a.act.time = R() * 1.2; v.crew.push(a);
+    } catch (e) { console.warn('crew', e.message); } });
   }
   tickOrders() { }
   stage() { }
@@ -190,6 +209,7 @@ export class NativeBattle extends Battle {
       const u = unit.def, s = unitAt(u, p), k = s.key, yaw = this.heading(u, p);
       // thương vong đúng mốc lời kể nói
       if (k.losses && !unit.lossKeys?.has(s.i)) { (unit.lossKeys = unit.lossKeys || new Set()).add(s.i); let n = k.losses; for (const a of unit.men.slice().reverse()) if (n > 0 && !a.dead) { a.doom = this.t + (k.losses - n) * .45 + .2; n--; } for (const v of unit.cars) if (n-- > 0 && !v.burning) { v.burning = true; fx.explosion(v.g.position.clone().setY(v.g.position.y + 1), 1.2); fx.addSource?.('smoke', v.g.position.clone().setY(v.g.position.y + 1.5), 1.4, 8); } }
+      unit.hi = s.to && s.moving ? (k.high || 0) + ((s.to.high || 0) - (k.high || 0)) * s.u : (k.high || 0);   // đứng trên tường, đài, tháp: độ cao mét so với mặt đất (đi lên dốc/cầu thang thì tăng dần)
       const speed = s.moving && s.to ? Math.hypot(s.to.at[0] - k.at[0], s.to.at[1] - k.at[1]) / Math.max(.1, (s.to.p - k.p) / 100 * this.S.dur) : 0;
       const tgU = k.target && this.unitById(k.target), tc = tgU ? this.centre(tgU) : null;
       const shooting = tgU && (k.do === 'fire' || k.do === 'advance' || (k.do === 'retreat' && k.cover) || k.do === 'prone');
@@ -205,13 +225,14 @@ export class NativeBattle extends Battle {
     for (const d of this.drops || []) d.update(dt);
     this.stepRocks(dt, H);
     for (const v of this._rm) { this.scene.remove(v.g); const i = this.vs.indexOf(v); if (i >= 0) this.vs.splice(i, 1); } this._rm.clear();
-    for (const v of this.vs) { if (v.crew) for (const a of v.crew) a.mixer.update(dt); const ud = v.ac && v.ac.userData; if (ud && ud.update) ud.update(this.t); }   /* chỉ quay cánh quạt và cử động tổ lái, không thêm pháo phòng không hay bom ngoài kịch bản */
+    for (const v of this.vs) { if (v.crew) for (const a of v.crew) { a.mixer.update(dt); if (this.pre && SHIPS.has(v.kind)) { this.unmod(a); this.idle(a); } } const ud = v.ac && v.ac.userData; if (ud && ud.update) ud.update(this.t); }   /* chỉ quay cánh quạt và cử động tổ lái, không thêm pháo phòng không hay bom ngoài kịch bản */
     fx.update(dt);
   }
   stepMan(a, unit, s, k, yaw, speed, tc, shooting, dt, H) {
     if (a.horse) return this.stepRider(a, unit, s, k, yaw, speed, tc, shooting, dt, H);
     const S = this.S, R = this.R, fx = this.fx; a.mixer.update(dt); this.unmod(a);
-    if (a.dead) { a.deadT += dt; a.baseY = H(a.pos.x, a.pz); a.root.position.set(a.pos.x, a.baseY, a.pz); S.dieFX(a, { pose: 'die', f: 1, dir: a.dd }, 1 + a.deadT / S.dur); return; }
+    if (!a.dead) a.hy = unit.hi || 0;
+    if (a.dead) { a.deadT += dt; a.baseY = H(a.pos.x, a.pz) + (a.hy || 0); a.root.position.set(a.pos.x, a.baseY, a.pz); S.dieFX(a, { pose: 'die', f: 1, dir: a.dd }, 1 + a.deadT / S.dur); return; }
     if (this.t > a.doom) { a.dead = true; a.st = 'dying'; a.deadT = 0; a.dd = k.do === 'retreat' ? 'front' : 'back'; this.setAct(a, ['pose_stand']); fx.puff('smoke', V3(a.pos.x, H(a.pos.x, a.pz) + .3, a.pz), V3(0, .3, 0), 1.2, .5, 1.5, 0x9a8e78, 0xbdb39c, false, .3, .6, .1); return; }
     const n = unit.def.count, [ox, oz] = slot(unit.def, a.slot, n, k.do === 'retreat' && s.moving ? yaw + Math.PI : yaw);
     const wx = s.x + ox, wz = s.z + oz, dx = wx - a.pos.x, dz = wz - a.pz, d = Math.hypot(dx, dz);
@@ -222,7 +243,8 @@ export class NativeBattle extends Battle {
     let face = moving && d > .25 ? Math.atan2(dx, dz) : yaw;
     if (shooting && tc && !moving) face = Math.atan2(tc[0] - a.pos.x, tc[1] - a.pz);
     let dy = Math.atan2(Math.sin(face - a.yaw), Math.cos(face - a.yaw)); a.yaw += clamp(dy, -5 * dt, 5 * dt); a.root.rotation.y = a.yaw;
-    a.root.position.set(a.pos.x, H(a.pos.x, a.pz), a.pz);
+    a.root.position.set(a.pos.x, H(a.pos.x, a.pz) + a.hy, a.pz);
+    const thi = (k.target && this.unitById(k.target) && this.unitById(k.target).hi) || 0;
     // tư thế theo việc đang làm
     const sp = moving ? Math.max(speed, step / Math.max(dt, 1e-4)) : 0;
     if (this.pre) {
@@ -241,7 +263,7 @@ export class NativeBattle extends Battle {
       if (shooting && tc && !moving && (a.fireT -= dt) <= 0) { const d = Math.hypot(tc[0] - a.pos.x, tc[1] - a.pz);
         a.fireT = 2.2 + R() * 2.4;
         if (d < 42 && a.slot % 2 === 0) { a.cn = null; this.setAct(a, ['clip_throw', 'once_throw_grenade'], true); a.throwT = 1.1;
-          const wa = Math.atan2(tc[0] - a.pos.x, tc[1] - a.pz), f3 = V3(Math.sin(wa), 0, Math.cos(wa)), y = H(a.pos.x, a.pz) + 1.75, aim = V3(tc[0] + (R() - .5) * 7, 0, tc[1] + (R() - .5) * 7); aim.y = H(aim.x, aim.z);
+          const wa = Math.atan2(tc[0] - a.pos.x, tc[1] - a.pz), f3 = V3(Math.sin(wa), 0, Math.cos(wa)), y = H(a.pos.x, a.pz) + a.hy + 1.75, aim = V3(tc[0] + (R() - .5) * 7, 0, tc[1] + (R() - .5) * 7); aim.y = H(aim.x, aim.z) + thi;
           fx.at(fx.t + .42, () => { if (!a.dead) this.missile('javelin', V3(a.pos.x, y, a.pz).addScaledVector(f3, .5), aim); }); } }
       if (!moving && !foe && !(a.throwT > 0) && k.do !== 'prone' && k.do !== 'fall') this.idle(a);
       return;
@@ -255,9 +277,9 @@ export class NativeBattle extends Battle {
     // bắn đúng mục tiêu mà mốc ghi, không bắn khi không có mục tiêu
     if (shooting && tc && (a.fireT -= dt) <= 0) {
       a.fireT = (k.do === 'fire' || k.do === 'prone' ? .7 : 1.3) * (.6 + R() * .8);
-      const wa = Math.atan2(tc[0] - a.pos.x, tc[1] - a.pz), f3 = V3(Math.sin(wa), 0, Math.cos(wa)), y = H(a.pos.x, a.pz) + (/prone/.test(a.cn || '') ? .35 : /kneel/.test(a.cn || '') ? .9 : 1.35);
+      const wa = Math.atan2(tc[0] - a.pos.x, tc[1] - a.pz), f3 = V3(Math.sin(wa), 0, Math.cos(wa)), y = H(a.pos.x, a.pz) + a.hy + (/prone/.test(a.cn || '') ? .35 : /kneel/.test(a.cn || '') ? .9 : 1.35);
       const mp = V3(a.pos.x, y, a.pz).addScaledVector(f3, 1.0); fx.muzzle(mp, f3, 1, { gun: a.kit && a.kit.gun, nat: (a.side && a.side.id) || (a.sd ? this.n1 : this.n0) });
-      fx.tracer(mp, V3(tc[0] + (R() - .5) * 6, H(tc[0], tc[1]) + 1, tc[1] + (R() - .5) * 6), 110);
+      fx.tracer(mp, V3(tc[0] + (R() - .5) * 6, H(tc[0], tc[1]) + thi + 1, tc[1] + (R() - .5) * 6), 110);
     }
     if (!moving && k.do === 'hold') this.idle(a);
     const rf = (a.gear || []).find(g => g.userData.rifle); if (rf) S.updateRifle?.(a, { pose: (a.cn || '').replace(/^(pose|move|clip|once)_/, '') });
@@ -269,8 +291,8 @@ export class NativeBattle extends Battle {
       const tgU = this.unitById(k.target); if (!tgU || !unit.men.some(a => !a.dead)) continue; const c = this.centre(unit), tc = this.centre(tgU), d = Math.hypot(tc[0] - c[0], tc[1] - c[1]); if (d < 30) continue;
       let t = this.volT.get(unit) ?? R() * 1.5; t -= dt;
       if (t <= 0) { t = 3 + R() * 2.5; const ux = (tc[0] - c[0]) / d, uz = (tc[1] - c[1]) / d;
-        for (let i = 0; i < 9; i++) { const sd = (i - 4) * 1.6 + (R() - .5), back = 9 + R() * 4, o = V3(c[0] - ux * back - uz * sd, 0, c[1] - uz * back + ux * sd); o.y = H(o.x, o.z) + 1.6;
-          const g = V3(tc[0] + (R() - .5) * 12, 0, tc[1] + (R() - .5) * 12); g.y = H(g.x, g.z); this.fx.at(this.fx.t + i * .06 + R() * .1, () => this.missile('arrow', o, g)); } }
+        for (let i = 0; i < 9; i++) { const sd = (i - 4) * 1.6 + (R() - .5), back = 9 + R() * 4, o = V3(c[0] - ux * back - uz * sd, 0, c[1] - uz * back + ux * sd); o.y = H(o.x, o.z) + (unit.hi || 0) + 1.6;
+          const g = V3(tc[0] + (R() - .5) * 12, 0, tc[1] + (R() - .5) * 12); g.y = H(g.x, g.z) + (tgU.hi || 0); this.fx.at(this.fx.t + i * .06 + R() * .1, () => this.missile('arrow', o, g)); } }
       this.volT.set(unit, t); }
   }
   missile(kind, from, to) {
@@ -304,7 +326,55 @@ export class NativeBattle extends Battle {
         if ((this.arrN = (this.arrN || 0) + 1) % 3 === 0) this.fx.emit('arrowhit', V3(p.x, gy + .3, p.z), .3, 0, null); }   /* tên cắm xuống: cứ ba mũi phát một tiếng, khỏi thành tràng */
     }
   }
+  // tàu thuyền: đi trên mặt nước (y=0), quay chậm, nhấp nhô theo sóng, có bọt sóng; galley chèo và bắn tên, tàu hiện đại bắn pháo/súng máy; trúng đòn thì cháy, nghiêng rồi chìm
+  stepShip(v, unit, s, k, yaw, speed, tc, shooting, dt, H) {
+    const R = this.R, fx = this.fx, g = v.g, p = g.position, ud = (v.ac && v.ac.userData) || {}, half = ud.half || ({ destroyer: 54, patrol_boat: 5, landing_craft: 6, sampan: 3.2 }[v.kind] || 8), t = this.t, big = half > 12;
+    g.rotation.order = 'YXZ';
+    if (v.burning) {
+      v.sinkT = (v.sinkT || 0) + dt; const f = Math.min(1, v.sinkT / (big ? 18 : 9));
+      p.y = -f * f * (half * .3 + 3); g.rotation.z = (v.sd ? -1 : 1) * f * .55; g.rotation.x = -f * .2;
+      if (ud.tick) ud.tick(dt, 0);
+      if (f < .92 && R() < dt * 6) fx.puff('smoke', p.clone().add(V3((R() - .5) * half * .5, 2.5 + (1 - f) * 2, (R() - .5) * half * .7)), V3(0, 1.8, 0), 3.5, 1, 4.5, 0x2a2622, 0x5a544c, false, .5, .3, .3);
+      if (f < .75 && R() < dt * 3) fx.puff('fire', p.clone().add(V3((R() - .5) * half * .4, 2.4, (R() - .5) * half * .6)), V3(0, 1.2, 0), .5, .6, .8, 0xfff4c0, 0xff7a20, true, .9, 1, 0);
+      if (f >= 1) g.visible = false;
+      return;
+    }
+    const [ox, oz] = slot(unit.def, v.slot, unit.def.count, yaw);
+    const wx = s.x + ox, wz = s.z + oz, dx = wx - p.x, dz = wz - p.z, d = Math.hypot(dx, dz), vmax = Math.max(speed * 1.2, .9), step = Math.min(d, vmax * dt);
+    if (d > .05) { p.x += dx / d * step; p.z += dz / d * step; }
+    const face = d > 1.5 ? Math.atan2(-dx, -dz) : this.face(Math.sin(yaw), Math.cos(yaw)), tr = big ? .3 : .6, dy = Math.atan2(Math.sin(face - g.rotation.y), Math.cos(face - g.rotation.y));
+    g.rotation.y += clamp(dy, -tr * dt, tr * dt);
+    const sz = Math.min(1, half / 24), spd = step / Math.max(dt, 1e-4), mv = spd > .35;
+    p.y = Math.sin(t * .8 + v.ph) * .1 * (.4 + sz); g.rotation.x = Math.sin(t * .62 + v.ph * 1.7) * .014 * (1.3 - sz * .6); g.rotation.z = Math.sin(t * .5 + v.ph) * .022 * (1.3 - sz * .6) - clamp(dy, -.3, .3) * .05;
+    if (ud.tick) ud.tick(dt, mv ? clamp(spd / 3.5, .3, 1) : (shooting ? .12 : .25));
+    // bọt sóng ở mũi và vệt nước sau lái
+    const fw = V3(-Math.sin(g.rotation.y), 0, -Math.cos(g.rotation.y));
+    if (mv) {
+      if (R() < dt * 16) fx.puff('smoke', p.clone().addScaledVector(fw, half * .9).setY(.3).add(V3((R() - .5) * half * .08, 0, (R() - .5) * half * .08)), V3(-fw.z * (R() - .5) * 2, .5, fw.x * (R() - .5) * 2), .5 + sz * 1.2, .5, 1.2 + sz * 2, 0xeef6f8, 0xffffff, false, .55, .5, 0);
+      if (R() < dt * 10) fx.puff('smoke', p.clone().addScaledVector(fw, -half * .95).setY(.25), V3(-fw.x * 1.5, .1, -fw.z * 1.5), 1 + sz * 2, .7, 2.4 + sz * 3, 0xdde8ec, 0xf4fafc, false, .5, .5, 0);
+      if ((v.snd = (v.snd ?? R() * 1.5) - dt) <= 0) { v.snd = 2.2 + R() * 1.2; fx.emit(v.kind === 'sampan' || v.kind === 'galley' ? 'oars' : 'boat', p.clone().setY(.3), big ? .55 : .35, 0, null); }
+    }
+    if (!shooting || !tc) return;
+    v.fire = (v.fire ?? R() * 2) - dt; if (v.fire > 0) return;
+    const tp0 = V3(tc[0] + (R() - .5) * 12, 0, tc[1] + (R() - .5) * 12);
+    if (v.kind === 'galley') {   // thủy thủ trên boong bắn loạt tên về phía tàu địch
+      v.fire = 2.4 + R() * 2.2; const crew = (v.crew || []).filter(a => !a.dead);
+      for (let i = 0; i < Math.min(5, crew.length); i++) { const o = crew[(R() * crew.length) | 0].root.getWorldPosition(V3(0, 0, 0)); o.y += 1.6; const to = V3(tc[0] + (R() - .5) * 16, 0, tc[1] + (R() - .5) * 16); fx.at(fx.t + i * .1 + R() * .1, () => this.missile('arrow', o, to)); }
+    } else if (v.kind === 'destroyer') {   // pháo hạm: vài tháp pháo xoay về mục tiêu, nổ đúng mục tiêu hoặc rơi xuống nước
+      v.fire = 3 + R() * 3; const ang = Math.atan2(-(tc[0] - p.x), -(tc[1] - p.z)), f3 = V3(-Math.sin(ang), 0, -Math.cos(ang));
+      g.updateMatrixWorld(true);
+      (ud.turrets || []).slice(0, 2 + ((R() * 2) | 0)).forEach((T, i) => {
+        T.yaw.rotation.y = ang - g.rotation.y; g.updateMatrixWorld(true); const mp = V3(0, 0, 0); T.tip.getWorldPosition(mp); const tp = V3(tc[0] + (R() - .5) * 16, 0, tc[1] + (R() - .5) * 16), hit = R() < .35, dist = mp.distanceTo(tp);
+        fx.at(fx.t + i * .35, () => { fx.muzzle(mp, f3, 1.8, { kind: 'cannon', nat: v.nat }); fx.tracer(mp, tp, 220, 0xffe0a0); });
+        fx.at(fx.t + i * .35 + dist / 220, f => { if (hit) { tp.y = 3; f.explosion(tp, 1.3); f.puff('smoke', tp.clone().setY(4), V3(0, 2, 0), 3, 1, 5, 0x2a2622, 0x5a544c, false, .6, .4, .2); } else f.puff('smoke', tp.clone().setY(.5), V3(0, 6, 0), 1.6, .8, 3.4, 0xe8f2f6, 0xffffff, false, .8, .6, .2); });
+      });
+    } else {   // tàu nhỏ: súng máy bắn từng loạt vệt đạn
+      v.fire = .9 + R() * .9; const guns = ud.guns || [];
+      for (let i = 0; i < 3 && guns.length; i++) { const mp = V3(0, 0, 0); guns[(R() * guns.length) | 0].getWorldPosition(mp); const tp = V3(tp0.x, 1 + R() * 2, tp0.z); fx.at(fx.t + i * .07, f => { f.muzzle(mp, tp.clone().sub(mp).normalize(), .8, { kind: 'mg', nat: v.nat }); f.tracer(mp, tp, 240, 0xffe29a); }); }
+    }
+  }
   stepCar(v, unit, s, k, yaw, speed, tc, shooting, dt, H) {
+    if (SHIPS.has(v.kind)) return this.stepShip(v, unit, s, k, yaw, speed, tc, shooting, dt, H);
     const R = this.R, fx = this.fx, air = v.plane, [ox, oz] = slot(unit.def, v.slot, unit.def.count, yaw);
     const wx = s.x + ox, wz = s.z + oz, p = v.g.position, dx = wx - p.x, dz = wz - p.z, d = Math.hypot(dx, dz);
     if (v.burning) { if (R() < dt * 6) fx.puff('smoke', p.clone().add(V3((R() - .5), 1.4, (R() - .5))), V3(0, 1.2, 0), 3.5, 1, 4, 0x2a2622, 0x5a544c, false, .5, .3, .3); return; }

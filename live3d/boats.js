@@ -146,3 +146,45 @@ export function makeSampan({ scale = 1, plain = false } = {}) {   /* plain: thuy
   const oar = new THREE.Group(); oar.position.set(.5, .5, 2.7); oar.rotation.set(.6, 0, -.25); root.add(oar); oar.add(solid([new THREE.CylinderGeometry(.025, .02, 3.0, 6)], 0x6a5030, .9, 0)); const bl = solid([new THREE.BoxGeometry(.18, .6, .02)], 0x6a5030, .9, 0); bl.position.y = -1.4; oar.add(bl);
   root.userData = { guns: [], kind: 'sampan', slots: plain ? [{ p: [0, .36, 1.9], r: Math.PI, pose: 'stand' }, { p: [0, .3, -.6], r: Math.PI, pose: 'sit' }] : [{ p: [0, .36, 2.0], r: Math.PI, pose: 'stand', hat: 'nonla', civ: true }], update(t) { oar.rotation.x = .6 + Math.sin(t * 1.8) * .12; } }; root.scale.setScalar(scale); return root;
 }
+
+// ---------- chiến thuyền chèo (galley / trireme) thời cổ ----------
+// Thân gỗ dài ~38 m rộng ~5 m, mũi húc đồng, hai hàng mái chèo mỗi bên, khiên tròn dọc mạn, cột buồm cuốn buồm, lái cong cao.
+// userData.tick(dt, rate): rate 0 = mái chèo xếp lên, 1 = chèo hết sức. slots: chỗ đứng cho lính trên boong (mũi hướng -Z, mực nước y=0).
+export function makeGalley({ nation = 'x', side = 0, scale = 1, oars = 14, sail = false } = {}) {
+  const PAL = [{ hull: 0x6a4a2c, trim: 0x8e2f25, shield: 0x8e2f25, sailC: 0xe8dcc0 }, { hull: 0x4a3a2a, trim: 0x2f3f7a, shield: 0x2f3f7a, sailC: 0xd8cfb0 }][side === 1 ? 1 : 0];
+  const root = new THREE.Group(), paint = [], dark = [], wood = [], bronze = [], shA = [], shB = [], bosses = [];
+  const secs = [{ z: -18.6, hw: .06, top: 1.0, bot: .25, pw: 2.2 }, { z: -17.4, hw: .55, top: 1.15, bot: -.1 }, { z: -14, hw: 1.5, top: 1.3, bot: -.6 }, { z: -8, hw: 2.1, top: 1.4, bot: -.85 }, { z: 0, hw: 2.45, top: 1.4, bot: -.95 }, { z: 8, hw: 2.15, top: 1.45, bot: -.8 }, { z: 13, hw: 1.5, top: 1.9, bot: -.45 }, { z: 16.2, hw: .85, top: 2.9, bot: -.1 }, { z: 17.4, hw: .3, top: 3.9, bot: .6, pw: 2.2 }];
+  const hwAt = z => { for (let i = 0; i + 1 < secs.length; i++) if (z <= secs[i + 1].z) { const a = secs[i], b = secs[i + 1], t = (z - a.z) / (b.z - a.z); return a.hw + (b.hw - a.hw) * t; } return secs[secs.length - 1].hw; };
+  paint.push(hull(secs, 30));
+  // mũi húc đồng + sống mũi, mắt vẽ hai bên, bệ lái cong
+  put(bronze, new THREE.ConeGeometry(.36, 2.7, 10), 0, .05, -19.2, -Math.PI / 2, 0, 0); put(bronze, new THREE.ConeGeometry(.3, 1.6, 8), 0, .55, -19.0, -Math.PI / 2, 0, 0); box(wood, .28, .35, 2.4, 0, -.05, -17.6, 0, 0, 0);
+  for (const s of [-1, 1]) { put(shA, new THREE.SphereGeometry(.22, 10, 8), s * .62, 1.0, -16.6); put(dark, new THREE.SphereGeometry(.1, 8, 6), s * .78, 1.02, -16.62); }
+  box(wood, .3, 2.8, .5, 0, 3.1, 16.9, -.35, 0, 0); put(wood, new THREE.SphereGeometry(.28, 10, 8), 0, 4.6, 17.4); box(wood, .14, 2.0, .14, 0, 3.3, 17.8, -.9, 0, 0);
+  // lan can, sàn đi giữa, băng chèo
+  for (const s of [-1, 1]) { for (let z = -12; z <= 11; z += 1.6) box(wood, .08, .55, .08, s * (hwAt(z) - .08), 1.7, z, 0, 0, 0); for (let z = -12; z < 11; z += 1.6) { const a = hwAt(z), b = hwAt(z + 1.6); box(wood, .07, .07, 1.65, s * ((a + b) / 2 - .08), 1.95, z + .8, 0, s * Math.atan2(b - a, 1.6) * -1, 0); } }
+  box(wood, 1.4, .07, 24, 0, 1.46, -1, 0, 0, 0); for (let z = -11; z <= 10; z += 2.2) box(wood, 4.0, .08, .35, 0, 1.4, z, 0, 0, 0);
+  // khiên tròn treo dọc mạn, xen hai màu
+  let n = 0; for (const s of [-1, 1]) for (let z = -13; z <= 12; z += 1.35, n++) { const g = new THREE.CylinderGeometry(.46, .46, .06, 18); const arr = n % 2 ? shA : shB; put(arr, g, s * (hwAt(z) + .09), 1.5, z, 0, 0, Math.PI / 2); put(bosses, new THREE.SphereGeometry(.12, 8, 6), s * (hwAt(z) + .15), 1.5, z); }
+  // cột buồm, vòm cuốn buồm
+  cyl(wood, .16, .2, 9.6, 0, 6.2, -2.5, 0, 0, 0, 10); cyl(wood, .09, .09, 8.6, 0, 10.2, -2.5, 0, 0, Math.PI / 2, 8);
+  const sailG = [];
+  if (sail) { box(sailG, 7.8, 5.0, .05, 0, 7.5, -2.5, 0, 0, 0); } else cyl(sailG, .32, .32, 7.8, 0, 9.7, -2.5, 0, 0, Math.PI / 2, 12);
+  root.add(paintShip(paint, { side: PAL.hull, deck: 0x8a6a42, below: 0x2e2218, wl: .1, rough: .85, metal: 0, noise: 1.3, ns: .8 }));
+  root.add(solid(wood, 0x7a5a38, .85, 0)); root.add(solid(dark, 0x1c1a18, .8, .1)); root.add(solid(bronze, 0x9a7a3a, .45, .75)); root.add(solid(shA, PAL.shield, .75, .05)); root.add(solid(shB, 0xc9a45a, .6, .25)); root.add(solid(bosses, 0xb88a3a, .4, .8)); root.add(solid(sailG, PAL.sailC, .95, 0));
+  // dải màu ở mép thân
+  { const tr = []; for (const s of [-1, 1]) for (let z = -13; z < 12; z += 1) { const a = hwAt(z), b = hwAt(z + 1); box(tr, .1, .22, 1.05, s * ((a + b) / 2 + .02), 1.18, z + .5, 0, s * -Math.atan2(b - a, 1), 0); } root.add(solid(tr, PAL.trim, .8, 0)); }
+  // mái chèo: gốc xoay ở mạn thuyền, chia hai nhóm theo mạn, vung theo nhịp chung
+  const pivots = [];
+  for (const s of [-1, 1]) for (let i = 0; i < oars; i++) {
+    const z = -11 + i * (19 / (oars - 1)), pv = new THREE.Group(); pv.position.set(s * (hwAt(z) + .02), 1.1, z); pv.rotation.order = 'YZX'; const g = new THREE.Group(); g.rotation.y = s < 0 ? Math.PI : 0; g.add(pv); root.add(g); g.position.copy(pv.position); pv.position.set(0, 0, 0);
+    const parts = []; cyl(parts, .045, .035, 5.0, 1.5, 0, 0, 0, 0, Math.PI / 2, 8); box(parts, 1.0, .05, .22, 3.8, 0, 0, 0, 0, 0); box(parts, .5, .22, .22, -.8, 0, 0, 0, 0, 0);
+    pv.add(solid(parts, 0x8a6a42, .8, 0)); pivots.push({ pv, ph: (i * .0) + (s < 0 ? 0 : 0), s });
+  }
+  const flagU = flag(root, 0, 4.9, 17.7, 2.2, 1.4, nation);
+  const slots = []; const zs = [-11, -8, -5, -2, 1, 4, 7, 10]; zs.forEach((z, i) => { const sd = i % 2 ? 1 : -1; slots.push({ p: [sd * 1.15, 1.46, z + (i % 4) * .15], r: sd * Math.PI / 2 + (i % 3 - 1) * .12, pose: 'stand' }); });
+  slots.push({ p: [0, 2.7, 15.2], r: Math.PI, pose: 'stand' }, { p: [0, 1.46, -13.2], r: Math.PI, pose: 'stand' });
+  const ud = { guns: [], kind: 'galley', nation, slots, half: 18.6, depth: 1.0, amp: 0, ph: 0, update(t) { flagU(t); },
+    tick(dt, rate) { this.amp += (rate - this.amp) * Math.min(1, dt * 2.2); this.ph += dt * (1.6 + 1.6 * this.amp); const sw = Math.sin(this.ph), up = Math.max(0, Math.cos(this.ph));
+      for (const o of pivots) { o.pv.rotation.y = this.amp * .42 * sw; o.pv.rotation.z = -.12 - this.amp * .42 + this.amp * .32 * up; } } };
+  ud.tick(1, 0); root.userData = ud; root.scale.setScalar(scale); return root;
+}

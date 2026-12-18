@@ -63,7 +63,7 @@ export function roomCoverage(dur, first, reaction, kind, beat, captions = [], st
 }
 const VEH_NAT={tank:['us','de','su','jp','vn','gb'],truck:['us','de','su'],jeep:['us','de','su'],halftrack:['us','de'],howitzer:['us','de','su'],helicopter:['us','sv']};
 const VEH_ALIAS={gb:'gb',fr:'us',pl:'su',it:'de',au:'us',ca:'us',nl:'us',gr:'us',fi:'su',cn:'su',sv:'us',kr:'us',nz:'us'};
-function vehicleModelFor(kind,nat){const L=VEH_NAT[kind];return !!L&&(L.includes(nat)||L.includes(VEH_ALIAS[nat]));}
+function vehicleModelFor(kind,nat){if(['galley','destroyer','patrol_boat','landing_craft','sampan'].includes(kind))return true;const L=VEH_NAT[kind];return !!L&&(L.includes(nat)||L.includes(VEH_ALIAS[nat]));}
 export function prepareAutomaticTimeline(t) {
   const context = {
     forestRegion: t.era === 'vietnam' && t.scenes.some(s => FOREST_CONTEXT.test((s.captions || []).map(c => c.text || '').join(' '))),
@@ -79,7 +79,7 @@ export function prepareAutomaticTimeline(t) {
         /* phục trang theo phe (tl.sides) và xe theo nước (danh mục của battle.js) là cùng bộ tài sản cách dựng cũ đã dùng cho thời kỳ này; xe không có mẫu của nước đó thì báo lỗi, không thay mẫu khác */
         const sideIds=(t.sides||[]).map(x=>x.id);
         if(stage.battle&&sideIds.length<2) throw new Error('Cảnh '+(i+1)+': trận đánh cần hai phe trong tl.sides nhưng chỉ có '+sideIds.length+' phe'+(sideIds.length?' ('+sideIds.join(', ')+')':'')+' (thời kỳ '+t.era+'). Muse phải gửi hai phe (mã nước hoặc dân tộc) cho truyện có trận đánh.');
-        if(stage.battle&&(t.era==='ancient'||t.era==='fiction')){ for(const u of stage.battle.units||[]) if(u.kind!=='infantry'&&u.kind!=='cavalry') throw new Error('Cảnh '+(i+1)+': chưa hỗ trợ «'+u.kind+'» (đơn vị '+u.id+') ở thời trước thuốc súng; chỉ dùng bộ binh và kỵ binh.'); for(const e of stage.battle.events||[]) if(/^(shell|airstrike|napalm|flare|airdrop|paradrop)$/.test(e.kind)) throw new Error('Cảnh '+(i+1)+': chưa hỗ trợ sự kiện «'+e.kind+'» ở thời trước thuốc súng.'); }
+        if(stage.battle&&(t.era==='ancient'||t.era==='fiction')){ for(const u of stage.battle.units||[]) if(u.kind!=='infantry'&&u.kind!=='cavalry'&&u.kind!=='galley') throw new Error('Cảnh '+(i+1)+': chưa hỗ trợ «'+u.kind+'» (đơn vị '+u.id+') ở thời trước thuốc súng; chỉ dùng bộ binh, kỵ binh và galley (chiến thuyền chèo).'); for(const e of stage.battle.events||[]) if(/^(shell|airstrike|napalm|flare|airdrop|paradrop)$/.test(e.kind)) throw new Error('Cảnh '+(i+1)+': chưa hỗ trợ sự kiện «'+e.kind+'» ở thời trước thuốc súng.'); }
         try{ globalThis.Live3DKitSpec.checkBattleKits(stage,t.era); }catch(e){ throw new Error('Cảnh '+(i+1)+': '+String(e.message).replace(/^Dựng cảnh 3D: /,'')+'. Live3D không vẽ hình khối thay cho chi tiết còn thiếu.'); }
         for(const u of stage.battle?.units||[]){ if(u.kind==='infantry'||u.kind==='cavalry')continue; const nat=sideIds[u.side==='b'?1:0]; if(!vehicleModelFor(u.kind,nat)) throw new Error('Cảnh '+(i+1)+': chưa có mẫu '+u.kind+' của phe '+nat+' cho thời kỳ này; không tự chọn mẫu khác.'); }
       }
