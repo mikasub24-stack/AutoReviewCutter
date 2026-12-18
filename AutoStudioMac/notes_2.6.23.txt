@@ -1,0 +1,22 @@
+AutoStudio 2.6.23 • Windows
+
+Tab Tạo video tự động, xuất xong:
+- Có tiếng chuông khi xuất xong (cả khi bạn đang ở cửa sổ khác).
+- Hiện khung nổi ở góc dưới bên phải màn hình, luôn nằm trên cùng: nút «Xem video» (mở bằng trình phát mặc định), «Mở thư mục» và «Đóng». Trước đây chỉ có một dòng trong cửa sổ, không có tiếng.
+- Tab Edit xuất xong cũng có tiếng chuông.
+- Mình mới thử logic bằng giả lập; kiểu cửa sổ nổi (luôn trên cùng) và phát chuông trên Windows thật cần bạn thử tay một lần.
+
+Tab Edit, thêm công cụ (ý tưởng theo các app dựng video như MiniCut; MiniCut không công khai mã nguồn nên đây là phần tự viết):
+- Chỉnh màu từng clip: Độ sáng, Tương phản, Bão hòa, Độ ấm.
+- Bộ lọc màu có sẵn: Đen trắng, Cổ điển, Ấm, Lạnh, Điện ảnh, Tươi.
+- Mờ dần vào / mờ dần ra cho clip (cả hình và tiếng), dùng làm chuyển cảnh đơn giản giữa hai clip.
+- Xoay clip 90° / 180° / 270°.
+- Nút «Đặt lại màu»; clip có chỉnh có dấu ✦ trên timeline.
+- Hình vẽ 2D: chữ nhật, bo góc, elip, tam giác, sao, mũi tên 4 hướng, đường ngang; đổi màu nền, màu viền, độ dày viền, bo góc; kéo thả, co giãn, đặt thời gian, hiệu ứng vào / ra như lớp ảnh. Hình được vẽ lại đúng kích thước khi xuất nên không bị mờ.
+- Khung xem và bản xuất dùng chung một công thức màu (đã đối chiếu với ffmpeg thật, lệch tối đa vài mức xám do nén video).
+
+Chưa có (so với MiniCut): keyframe, chuyển cảnh nhiều kiểu, mặt nạ / mask, phát ngược, xuất WebM / MKV / GIF, tách nền đối tượng.
+
+Kiểm thử: giao diện Edit mới đã chạy trên Tk thật (màn hình ảo Linux) cùng bộ kiểm thử Edit cũ; xuất ffmpeg thật cho màu, xoay, mờ dần, hình vẽ. Chưa chạy trên máy Windows có 4K / AV1 thật.
+
+Bản này gồm các thay đổi của 2.6.22 (sửa lỗi hết RAM khi xuất AV1 / 4K).

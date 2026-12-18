@@ -3,6 +3,9 @@ import math, os, re, shutil, subprocess, tempfile, time, unicodedata
 from functools import lru_cache
 from pathlib import Path
 
+import edit_adjust
+import edit_shapes
+
 NOWIN = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 VIDEO = {".mp4",".mov",".mkv",".m4v",".avi",".webm",".mts"}
 PICTURE = {".png",".jpg",".jpeg",".jfif",".webp",".bmp",".tif",".tiff"}
@@ -604,6 +607,7 @@ def cut_clip(clips,index,t,mode,fps=30):
     cut=a+delta*sp                                         # vach phat tinh theo TIMELINE -> doi sang giay nguon theo toc do
     if min(cut-a,b-cut)/sp<.04:raise ValueError("Đặt vạch phát vào bên trong clip, không sát mép.")
     left=dict(old,**{"out":cut});right=dict(old,**{"in":cut})
+    left.pop("fo",None);right.pop("fi",None)              # mo dan vao chi o dau clip, mo dan ra chi o cuoi: cat doi thi moi nua giu mot dau
     if mode=="head":pieces=[right];selected=index;playhead=before
     elif mode=="tail":pieces=[left];selected=index;playhead=before+delta
     elif mode=="split":pieces=[left,right];selected=index+1;playhead=before+delta
@@ -782,7 +786,9 @@ def slice_clips(clips,a,b):
         if hi-lo<.001:continue
         sp=clip_speed(c)
         i0=float(c.get("in",0))+(lo-c0)*sp
-        out.append(dict(c,**{"in":i0,"out":i0+(hi-lo)*sp}))
+        piece=dict(c,**{"in":i0,"out":i0+(hi-lo)*sp})
+        if edit_adjust.has_fade(c):piece.update(_t0=lo-c0,_dur=d)      # mo dan tinh theo ca clip, khong theo manh vua cat
+        out.append(piece)
     return out
 
 def window_frames(t0,t1,fps):
@@ -811,6 +817,7 @@ def build(ff,p,tmp,encoder,output,opts=None,part="all",window=None,tag=""):
         clips=slice_clips(p["clips"],t0,t1);dur=base=t1-t0
         layers=[o for o in p["layers"] if float(o.get("end",full))>t0-.05 and float(o.get("start",0))<t1+.05]
         if not clips:raise ValueError("Khoảng xuất song song không có hình.")
+    layers=edit_shapes.materialize(layers,w,h,rect)          # hinh ve 2D: PNG dung kich thuoc luc xuat (net sac, day net theo chieu cao khung)
     want_v=part!="audio"
     silent=opts.get("audio")=="Không âm thanh" or part=="video"      # silent: khong tao day tieng (hoac chi xuat hinh)
     if not silent and len(p["audio"])>AUDIO_MAX: raise ValueError("Quá nhiều lớp tiếng cho một lệnh xuất (tối đa %d); Edit tự trộn sẵn giọng khi xuất, hãy xuất lại."%AUDIO_MAX)
@@ -837,10 +844,13 @@ def build(ff,p,tmp,encoder,output,opts=None,part="all",window=None,tag=""):
         blank=",drawbox=x=0:y=0:w=iw:h=ih:color=black:t=fill" if c.get("blank") else ""      # hang Video bi an: hinh den (tieng giu nguyen)
         flip=("hflip," if "h" in str(c.get("flip") or "") else "")+("vflip," if "v" in str(c.get("flip") or "") else "")        # lat ngang / doc (soi guong) truoc khi co khung
         place=xform_filter(w,h,c) if has_xform(c) else f"scale={w}:{h}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2"      # hinh bi keo / co gian: dat theo (zoom, ox, oy); khong thi vua khung nhu cu
-        if want_v:f.append(f"[{idx}:v]{flip}{place},setsar=1{blank}{slow},fps={fps},format=yuv420p,setpts=PTS-STARTPTS[v{i}]")
+        pre=edit_adjust.ffmpeg_pre(c)                      # xoay + chinh mau / bo loc: truoc buoc dat hinh vao khung (thanh den hai ben khong bi doi mau)
+        lo=float(c.get("_t0",0.));whole=float(c.get("_dur",amount(c)))       # doan xuat song song cat giua clip: mo dan van tinh theo ca clip
+        fade=edit_adjust.ffmpeg_fade_video(c,whole,lo)
+        if want_v:f.append(f"[{idx}:v]{flip}{pre}{place},setsar=1{blank}{slow},fps={fps},format=yuv420p{fade},setpts=PTS-STARTPTS[v{i}]")
         if silent:pass
         elif c.get("audio") and gain>0:
-            f.append(f"[{idx}:a]aresample=48000,aformat=channel_layouts=stereo,asetpts=PTS-STARTPTS{tempo_chain(sp)},volume={gain:.4f},apad,atrim=duration={amount(c):.6f}[b{i}]")
+            f.append(f"[{idx}:a]aresample=48000,aformat=channel_layouts=stereo,asetpts=PTS-STARTPTS{tempo_chain(sp)},volume={gain:.4f}{edit_adjust.ffmpeg_fade_audio(c,whole,lo)},apad,atrim=duration={amount(c):.6f}[b{i}]")
         else:
             f.append(f"anullsrc=r=48000:cl=stereo,atrim=duration={amount(c):.6f}[b{i}]")
         idx+=1
@@ -972,7 +982,7 @@ def render(ff,p,dest,auto=True,notify=lambda s:None,cancel=None,opts=None):
     dest=Path(dest).resolve()
     if dest.suffix.lower() not in (".mp4",".mov"): raise ValueError("Tệp xuất cần có đuôi .mp4 hoặc .mov.")
     if opts and "Chỉ CPU" in str(opts.get("encoder","")):auto=False
-    all_inputs=[Path(x["path"]).resolve() for x in [*p.get("clips",[]),*p.get("audio",[]),*(l for l in p.get("layers",[]) if l["kind"] in ("image","video"))] if not x.get("gap")]
+    all_inputs=[Path(x["path"]).resolve() for x in [*p.get("clips",[]),*p.get("audio",[]),*(l for l in p.get("layers",[]) if l["kind"] in ("image","video") and not l.get("shape"))] if not x.get("gap")]
     for path in all_inputs:
         if path==dest: raise ValueError("Không thể ghi đè lên tệp nguồn.")
         if not path.is_file(): raise ValueError("Thiếu tệp: "+path.name)

@@ -14,6 +14,7 @@ from tkinter import filedialog, messagebox, ttk
 from PIL import Image, ImageDraw, ImageFilter, ImageTk
 
 import theme
+import notifysound
 import edit_export_ui
 from edit_timeline import centre_snap
 import appinfo, edit_render as core, edit_style, projects, speakers, suite, tabs, tools, voicefx
@@ -54,27 +55,43 @@ class RoundedPanel(tk.Frame):
                         fill=theme.PANEL,outline=theme.PANEL_BORDER,width=1,tags=("panel-border",))
 
 
-class ExportNotice(tk.Frame):
-    """Root-level, non-modal notice. Staying in another tab doesn't hide it."""
+class ExportNotice(tk.Toplevel):
+    """Floating card (always on top, no title bar) when «Tạo video tự động» finishes exporting: chime + «Xem video», «Mở thư mục», «Đóng».
+    It is its own window, so it shows over other tabs, other apps and a minimized AutoStudio. Non-modal: it never steals focus or blocks work."""
+    WIDTH=360
+    MARGIN=(24,76)                      # distance from the screen's right / bottom edge (leaves the taskbar free)
     def __init__(self, host, path, open_folder, show_error):
         super().__init__(host,bg=theme.PANEL,highlightthickness=1,highlightbackground=theme.PANEL_BORDER)
+        self.withdraw()                 # build off-screen first, then place and show (no flash in the wrong corner)
         self.path=Path(path)
+        for attempt in (lambda:self.overrideredirect(True),lambda:self.attributes("-topmost",True)):
+            try:attempt()
+            except tk.TclError:pass
         head=tk.Frame(self,bg=theme.PANEL)
-        head.pack(fill="x",padx=13,pady=(9,2))
-        tk.Label(head,text="Xuất video xong",font=theme.FONTB,fg=theme.TEXT,bg=theme.PANEL).pack(side="left")
-        self.dismiss=theme.Btn(head,"Đóng",self.destroy,kind="soft",padx=7,pady=4,font=theme.FONTS)
+        head.pack(fill="x",padx=14,pady=(11,2))
+        tk.Label(head,text="✓  Xuất video xong",font=theme.FONTB,fg=theme.ACCENT,bg=theme.PANEL).pack(side="left")
+        self.dismiss=theme.Btn(head,"Đóng",self.destroy,kind="soft",padx=8,pady=4,font=theme.FONTS)
         self.dismiss.pack(side="right",padx=(14,0))
-        tk.Label(self,text=self.path.name,anchor="w",justify="left",wraplength=300,
-                 font=theme.FONTS,fg=theme.MUTED,bg=theme.PANEL).pack(fill="x",padx=13,pady=(0,5))
+        tk.Label(self,text=self.path.name,anchor="w",justify="left",wraplength=self.WIDTH-30,
+                 font=theme.FONTS,fg=theme.MUTED,bg=theme.PANEL).pack(fill="x",padx=14,pady=(0,8))
 
-        def reveal():
-            try:open_folder(self.path.parent)
+        def run(target):
+            try:open_folder(target)
             except OSError as exc:show_error(exc)
 
-        self.open_folder_button=theme.Btn(self,"Mở thư mục",reveal,kind="primary",padx=9,pady=5,font=theme.FONTS)
-        self.open_folder_button.pack(anchor="w",padx=13,pady=(0,10))
-        self.place(relx=1,rely=1,x=-18,y=-22,width=330,anchor="se")
+        row=tk.Frame(self,bg=theme.PANEL)
+        row.pack(fill="x",padx=14,pady=(0,12))
+        self.watch_button=theme.Btn(row,"▶  Xem video",lambda:run(self.path),kind="primary",padx=11,pady=6,font=theme.FONTS)
+        self.watch_button.pack(side="left")
+        self.open_folder_button=theme.Btn(row,"Mở thư mục",lambda:run(self.path.parent),kind="soft",padx=11,pady=6,font=theme.FONTS)
+        self.open_folder_button.pack(side="left",padx=(8,0))
+        self.update_idletasks()
+        w=self.WIDTH;h=self.winfo_reqheight()
+        x=max(0,self.winfo_screenwidth()-w-self.MARGIN[0]);y=max(0,self.winfo_screenheight()-h-self.MARGIN[1])
+        self.geometry(f"{w}x{h}+{x}+{y}")
+        self.deiconify()
         self.lift()
+        notifysound.chime(self)         # the sound never raises: a missing speaker must not hide the card or fail the export
 
     @classmethod
     def show(cls, host, value, open_folder, show_error):

@@ -16,6 +16,9 @@ import edit_stream
 import edit_ask
 import edit_fontpick
 import edit_fonts
+import edit_adjust
+import edit_shapes
+import notifysound
 
 # Mau + chu lay tu theme.py (dung chung voi cac tab khac, doi o tab «Giao dien» la Edit doi theo)
 BG=T.BG; PANEL=T.PANEL; PANEL2=T.PANEL2; INPUT=T.INPUT; WHITE=T.TEXT; MUTED=T.MUTED; MINT=T.ACCENT; BORDER=T.BORDER
@@ -23,6 +26,8 @@ UI=osx.UI
 HEAD_SLOT=22                    # be rong moi o nut (an / khoa / tat tieng) o dau hang
 TL_X=148                       # be rong cot dau hang cua timeline (px): ten hang + nut an / khoa / tat tieng
 FONT=T.FONT; FONTB=T.FONTB; FONTS=T.FONTS; CAPTION=(UI,10,"bold")
+SHP_FIELDS=("shp_t","shp_fill","shp_line","shp_lw","shp_rad")      # o rieng cua lop hinh ve 2D (xem edit_shapes)
+ADJ_FIELDS=("adj_flt","adj_br","adj_ct","adj_sa","adj_wm","adj_fi","adj_fo","adj_turn")      # o chinh mau / bo loc / mo dan / xoay cua clip (xem edit_adjust)
 KINDS={"blur":"Che mờ","image":"Ảnh / logo","video":"Video chồng","text":"Chữ / SRT","audio":"Âm thanh"}
 
 MIN_TL_ZOOM=.25  # Cho phép thu ra ngoài điểm kết thúc, không kéo giãn clip.
@@ -96,7 +101,7 @@ class Page(tk.Frame):
         self.res=tk.StringVar(value=self.p["size"])
         self.fps=tk.StringVar(value="30")
         self.scale=tk.DoubleVar(value=0)
-        self.fields={n:tk.StringVar() for n in ("text","font","look","start","end","speed","gain","semitones","voice_fx","size","opacity","strength","bg_round","anim_in","anim_loop","anim_out","zoom","ox","oy")}
+        self.fields={n:tk.StringVar() for n in ("text","font","look","start","end","speed","gain","semitones","voice_fx","size","opacity","strength","bg_round","anim_in","anim_loop","anim_out","zoom","ox","oy")+ADJ_FIELDS+SHP_FIELDS}
         self.pitch=tk.BooleanVar()
         T.setup_style(self)
         style=ttk.Style(self)
@@ -118,7 +123,7 @@ class Page(tk.Frame):
         self._button(head,"＋ Video",self.add_video).pack(side="left",padx=2)
         self._button(head,"＋ Ảnh / logo",self.add_image).pack(side="left",padx=2)
         T.Btn(head,"✨ Nhãn dán",self.open_stickers,kind="violet",padx=12,pady=5,font=T.FONTB).pack(side="left",padx=2)
-        self._menu(head,"＋ Lớp",[("Thêm chữ",self.add_text),("Thêm video chồng (hình trong hình)…",self.add_video_overlay),("Thêm vùng che mờ",self.add_blur),("Đặt chữ phụ đề lên vùng che mờ",self.subs_on_blur),("Thêm âm thanh",self.add_audio),("Thêm nhạc nền tự tạo (miễn bản quyền)…",self.add_bgm),("Nhập giọng từng câu (thư mục Lồng tiếng)…",self.import_pieces),("Nhập phụ đề SRT",self.add_srt),("Phụ đề tự động từ lời nói (video / audio đang chọn)…",self.auto_subs)]).pack(side="left",padx=2)
+        self._menu(head,"＋ Lớp",[("Thêm chữ",self.add_text),("Thêm video chồng (hình trong hình)…",self.add_video_overlay),("Thêm vùng che mờ",self.add_blur),("Thêm hình vẽ 2D",[(n,lambda t=t:self.add_shape(t)) for n,t in edit_shapes.SHAPES]),("Đặt chữ phụ đề lên vùng che mờ",self.subs_on_blur),("Thêm âm thanh",self.add_audio),("Thêm nhạc nền tự tạo (miễn bản quyền)…",self.add_bgm),("Nhập giọng từng câu (thư mục Lồng tiếng)…",self.import_pieces),("Nhập phụ đề SRT",self.add_srt),("Phụ đề tự động từ lời nói (video / audio đang chọn)…",self.auto_subs)]).pack(side="left",padx=2)
         sep()
         self.scan_button=self._button(head,"Dò sub",self.scan_subs);self.scan_button.pack(side="left",padx=2)
         self.align_button=self._button(head,"🎯 Tự căn audio",self.auto_align);self.align_button.pack(side="left",padx=2)
@@ -214,7 +219,12 @@ class Page(tk.Frame):
         return tk.Menu(self,tearoff=False,bg=T.PANEL2,fg=T.TEXT,activebackground=T.ACCENT,activeforeground="#ffffff",relief="flat",bd=0,font=T.FONT)
     def _menu(self,parent,label,items):
         m=self._new_menu()
-        for n,action in items:m.add_command(label=n,command=action)
+        for n,action in items:
+            if isinstance(action,(list,tuple)):                       # muc con: (ten, [(ten con, ham), ...])
+                sub=self._new_menu()
+                for sn,sa in action:sub.add_command(label=sn,command=sa)
+                m.add_cascade(label=n,menu=sub)
+            else:m.add_command(label=n,command=action)
         w=T.Btn(parent,label+"  ▾",None,kind="soft",padx=11,pady=5,font=FONTB)
         w.configure(command=lambda:self._popup(m,w))
         return w
@@ -303,7 +313,10 @@ class Page(tk.Frame):
         self.slide_vars={}
         for name,caption in (("text","Nội dung"),("font","Font chữ"),("size","Cỡ chữ (%)"),("start",""),("end",""),("opacity","Độ mờ"),("bg_round","Bo góc nền"),("speed",""),("gain",""),("semitones","Cao độ (nửa cung)"),("voice_fx","Bộ lọc giọng"),("strength","Độ mờ"),
                              ("anim_in","Hiệu ứng vào"),("anim_loop","Hiệu ứng lặp"),("anim_out","Hiệu ứng ra"),
-                             ("zoom","Thu phóng hình (%)"),("ox","Lệch ngang (%)"),("oy","Lệch dọc (%)")):
+                             ("zoom","Thu phóng hình (%)"),("ox","Lệch ngang (%)"),("oy","Lệch dọc (%)"),
+                             ("adj_flt","Bộ lọc màu"),("adj_br","Độ sáng"),("adj_ct","Tương phản"),("adj_sa","Bão hòa"),("adj_wm","Độ ấm"),
+                             ("adj_fi","Mờ dần vào (s)"),("adj_fo","Mờ dần ra (s)"),("adj_turn","Xoay (độ)"),
+                             ("shp_t","Hình vẽ"),("shp_fill","Màu nền"),("shp_line","Màu viền"),("shp_lw","Viền dày (%)"),("shp_rad","Bo góc (%)")):
             if name in SECOND:continue
             r=tk.Frame(pane,bg=PANEL); r.pack(fill="x",padx=10,pady=2)
             self.inspect_rows[name]=r
@@ -342,8 +355,8 @@ class Page(tk.Frame):
             if name=="font":                                      # chon font kieu CapCut: bam thang vao o la hien danh sach, khong mui ten
                 picker=self.font_picker=edit_fontpick.FontPicker(r,self.fields["font"],bundle+sorted(set(font.families(self))-set(bundle)),files={k:str(v) for k,v in core.bundled_fonts().items()},command=self.apply_font)
                 picker.pack(side="right",fill="x",expand=True,padx=(4,0));continue
-            options={"anim_in":core.ENTER,"anim_loop":core.LOOP,"anim_out":core.EXIT,"voice_fx":core.VOICE_CHOICES}.get(name)
-            obj=ttk.Combobox(r,textvariable=self.fields[name],values=options,width=13,state="readonly" if name.startswith("anim_") or name=="voice_fx" else "normal") if options is not None else T.entry(r,self.fields[name],width=15,font=FONT)
+            options={"anim_in":core.ENTER,"anim_loop":core.LOOP,"anim_out":core.EXIT,"voice_fx":core.VOICE_CHOICES,"adj_flt":edit_adjust.FILTER_NAMES,"shp_t":edit_shapes.NAMES,"shp_fill":edit_shapes.COLOR_NAMES,"shp_line":edit_shapes.COLOR_NAMES,"adj_turn":tuple(str(t) for t in edit_adjust.TURNS)}.get(name)
+            obj=ttk.Combobox(r,textvariable=self.fields[name],values=options,width=13,state="readonly" if name.startswith("anim_") or name in ("voice_fx","adj_flt","adj_turn","shp_t") else "normal") if options is not None else T.entry(r,self.fields[name],width=15,font=FONT)
             obj.pack(side="right",fill="x",expand=True,padx=(4,0));obj.bind("<Return>",lambda e:self.apply())
             if options is not None:obj.bind("<<ComboboxSelected>>",lambda e:self.apply())
         self.rows_end=tk.Frame(pane,bg=PANEL,height=1);self.rows_end.pack(fill="x")      # moc: cac hang duoc pack `before` no
@@ -356,6 +369,7 @@ class Page(tk.Frame):
         self.xform_buttons=tk.Frame(pane,bg=PANEL)           # clip hang Video: dua hinh ve vua khung / lap day khung (keo / co gian ngay trong khung xem)
         T.Btn(self.xform_buttons,"Vừa khung",lambda:self.fit_clip("fit"),kind="soft",padx=8,pady=4,font=FONTS).pack(side="left")
         T.Btn(self.xform_buttons,"Lấp đầy khung",lambda:self.fit_clip("fill"),kind="soft",padx=8,pady=4,font=FONTS).pack(side="left",padx=(6,0))
+        T.Btn(self.xform_buttons,"Đặt lại màu",self.reset_adjust,kind="soft",padx=8,pady=4,font=FONTS).pack(side="left",padx=(6,0))
         self.pitch_control=T.Switch(pane,"Đổi cao độ theo tốc độ",self.pitch,font=FONTS)
         for w_ in (self.pitch_control.cv,self.pitch_control.lb):w_.bind("<ButtonRelease-1>",lambda e:self.after(30,self.apply),add="+")
         self.palette_box=tk.Frame(pane,bg=PANEL)
@@ -526,6 +540,7 @@ class Page(tk.Frame):
             if group=="clips":return "▶  "+Path(o["path"]).name
             if group=="audio":return "♪  "+Path(o["path"]).name
             if o["kind"]=="text":return "T  "+o["text"].replace("\n"," ")
+            if o["kind"]=="image" and o.get("shape"):return "◆  "+edit_shapes.describe(o["shape"])
             if o["kind"]=="image":return "▣  "+Path(o["path"]).name
             if o["kind"]=="video":return "▤  "+Path(o["path"]).name
             return "◌  "+f"{o['start']:.1f}s → {o['end']:.1f}s"
@@ -739,6 +754,23 @@ class Page(tk.Frame):
         if self._export_lock():return
         s=edit_ask.ask_text(self,"Chữ mới","Nhập chữ cần hiển thị:",multiline=True)
         if s:self.layer("text",dict(text=s,font="Be Vietnam Pro",font_file="@Be Vietnam Pro",look=core.PLAIN_LOOK,x=.5,y=.86,size=.06),length=5.)   # chu moi la chu NGUYEN (khong vien / bong / nen), chon kieu o bang thuoc tinh; mac dinh 5 giay nhu CapCut; keo mep phai de keo dai
+    def add_shape(self,shape_id="rect"):
+        """Them hinh ve 2D (chu nhat, elip, mui ten...) tai vach phat: lop anh co khoa `shape`, chinh mau / vien / co gian trong bang thuoc tinh."""
+        if self._export_lock():return
+        shape=edit_shapes.new(shape_id)
+        W,H=core.SIZES[self.p["size"]];m=min(W,H)
+        wh={"rect":(.5,.32),"round":(.5,.32),"ellipse":(.46,.32),"triangle":(.36,.32),"star":(.32,.32),"arrow_r":(.5,.22),"arrow_l":(.5,.22),
+            "arrow_u":(.2,.4),"arrow_d":(.2,.4),"line":(.5,.012*H/m)}[shape_id]
+        wf=core.clamp(m*wh[0]/W,.02,1);hf=core.clamp(m*wh[1]/H,.02,1)
+        ww,hh=core.rect(dict(w=wf,h=hf),W,H,False)[2:]
+        n=sum(1 for l in self.p["layers"] if l["kind"]=="image")
+        st=self.t;total=core.length(self.p);dur=5.
+        en=st+dur if total<=0 else min(total,st+dur)
+        if en-st<.3:st=max(0,en-dur);en=max(en,st+.3)
+        rec=dict(kind="image",path=edit_shapes.ready(shape,ww,hh,H),shape=shape,start=st,end=en,x=.5+(n%5)*.03,y=.45+(n%5)*.03,w=wf,h=hf)
+        self.checkpoint();self.p["layers"].append(rec)
+        self.sel=("layers",len(self.p["layers"])-1);self.refresh()
+        self.message.set("Đã thêm hình vẽ — kéo trong khung xem để đổi chỗ / co giãn, đổi màu và viền ở bảng thuộc tính.")
     def add_blur(self):
         self.layer("blur",dict(x=core.SUB_X,y=core.SUB_Y,w=.85,h=.12,strength=16))
     def add_audio(self):
@@ -1111,13 +1143,19 @@ class Page(tk.Frame):
         elif self.sel[0]=="clips":
             self.ins.set(Path(o["path"]).name[:36]);data=dict(start=o["in"],end=o["out"],speed=core.clip_speed(o))
             ox,oy=core.clip_shift(o);data.update(zoom=f"{core.clip_zoom(o)*100:g}",ox=f"{ox*100:.1f}".rstrip("0").rstrip("."),oy=f"{oy*100:.1f}".rstrip("0").rstrip("."))
+            data.update(edit_adjust.field_values(o))
         else:
-            self.ins.set(KINDS[o["kind"]]+(" · "+Path(o["path"]).name[:19] if "path" in o else ""))
+            self.ins.set(KINDS[o["kind"]]+(" · "+Path(o["path"]).name[:19] if "path" in o and not o.get("shape") else ""))
             data={**o, "speed":core.displayed_voice_rate(o)} if o["kind"]=="audio" else o
-        allowed=({"start","end"}|({"speed"} if Path(o["path"]).suffix.lower() not in core.PICTURE else set())|({"zoom","ox","oy"} if not o.get("gap") else set())) if self.sel and self.sel[0]=="clips" else {
+            if o.get("kind")=="image" and o.get("shape"):
+                self.ins.set("Hình vẽ 2D · "+edit_shapes.IDS.get(o["shape"].get("t"),""));data={**o,**edit_shapes.field_values(o["shape"])}
+        allowed=({"start","end"}|({"speed"} if Path(o["path"]).suffix.lower() not in core.PICTURE else set())|({"zoom","ox","oy"}|set(ADJ_FIELDS) if not o.get("gap") else set())) if self.sel and self.sel[0]=="clips" else {
             "text":{"text","font","size","start","end","opacity","anim_in","anim_loop","anim_out"},
             "image":{"start","end","opacity","anim_in","anim_loop","anim_out"},"video":{"start","end","opacity","gain"},"blur":{"start","end","strength"},
             "audio":{"start","end","speed","gain","semitones","voice_fx"}}.get(data.get("kind"),set())
+        if data.get("kind")=="image" and data.get("shape"):
+            allowed|=set(SHP_FIELDS)
+            if data["shape"].get("t")!="round":allowed.discard("shp_rad")
         if data.get("kind")=="text" and core.palette(data.get("look"))[2]:
             allowed.add("bg_round")
         for k,r in self.inspect_rows.items():
@@ -1276,6 +1314,7 @@ class Page(tk.Frame):
                     ox,oy=num("ox","0")/100,num("oy","0")/100
                     if not (-1<=ox<=1 and -1<=oy<=1):raise ValueError("Độ lệch hình từ −100 đến 100 (% chiều rộng / cao khung hình, 0 = giữa khung).")
                     self._set_xform(o,z,ox,oy)
+                    edit_adjust.apply_fields(o,{k[4:]:(self.fields[k].get() if k in self.fields else "") for k in ADJ_FIELDS},core.amount(o))      # chinh mau / bo loc / mo dan / xoay (kiem tra va ghi vao clip)
             else:
                 a=float(self.fields["start"].get());b=float(self.fields["end"].get())
                 if not 0<=a<b:raise ValueError("Mốc kết thúc phải lớn hơn mốc bắt đầu.")
@@ -1285,6 +1324,9 @@ class Page(tk.Frame):
                         v=self.fields[k].get() or "Không"
                         if v=="Không":o.pop(k,None)
                         else:o[k]=v
+                if o["kind"]=="image" and o.get("shape"):                      # hinh ve 2D: kiem tra o nhap, ve lai PNG dung kich thuoc hop
+                    o["shape"]=edit_shapes.apply_fields(o["shape"],{k[4:]:(self.fields[k].get() if k in self.fields else "") for k in SHP_FIELDS})
+                    W,H=core.SIZES[self.p["size"]];o["path"]=edit_shapes.ready(o["shape"],*core.rect(o,W,H,False)[2:],H)
                 if o["kind"] in ("text","image","video"):
                     op=float(str(self.fields["opacity"].get() or "100").replace(",","."))
                     if not 10<=op<=100:raise ValueError("Độ mờ từ 10 đến 100 (100 = rõ hẳn, 10 = gần trong suốt).")
@@ -1379,8 +1421,10 @@ class Page(tk.Frame):
         if c.get("gap"):return None
         asp=None
         fr=self.frame
-        if fr is not None and fr.height>0 and abs(fr.width/fr.height-w/h)>.005*w/h:asp=fr.width/fr.height          # khung da vua hinh (khong vien den): ti le dung theo hinh
-        if asp is None:asp=self._clip_aspect(c)
+        if fr is not None and fr.height>0:
+            fa=edit_adjust.turn_aspect(fr.width/fr.height,c)                      # clip xoay 90 / 270: rong <-> cao
+            if abs(fa-w/h)>.005*w/h:asp=fa          # khung da vua hinh (khong vien den): ti le dung theo hinh
+        if asp is None:asp=edit_adjust.turn_aspect(self._clip_aspect(c),c)
         fw,fh=(float(w),w/asp) if asp>w/h else (h*asp,float(h))
         x0,y0,x1,y1=core.xform_rect(w,h,fw,fh,c)
         return dict(i=i,box=(x+x0,y+y0,x+x1,y+y1),cx=x+(x0+x1)/2,cy=y+(y0+y1)/2,pw=x1-x0,ph=y1-y0,fw=fw,fh=fh)
@@ -1391,8 +1435,16 @@ class Page(tk.Frame):
         if old is None or old.get("gap"):return
         o=copy.copy(old);z=1.
         if mode=="fill":
-            W,H=core.SIZES[self.p["size"]];asp=self._clip_aspect(o);fa=W/H;z=max(asp/fa,fa/asp)
+            W,H=core.SIZES[self.p["size"]];asp=edit_adjust.turn_aspect(self._clip_aspect(o),o);fa=W/H;z=max(asp/fa,fa/asp)
         self._set_xform(o,z,0.,0.)
+        if o!=old:
+            self.checkpoint();self.p["clips"][self.sel[1]]=o;self.refresh()
+    def reset_adjust(self):
+        """Dua mau, bo loc, mo dan va xoay cua clip dang chon ve mac dinh (xoa het khoa)."""
+        if self._export_lock() or not self.sel or self.sel[0]!="clips":return
+        old=self.current()
+        if old is None or old.get("gap"):return
+        o=copy.copy(old);edit_adjust.reset(o)
         if o!=old:
             self.checkpoint();self.p["clips"][self.sel[1]]=o;self.refresh()
     def _sync_xform_fields(self,c):
@@ -2074,6 +2126,7 @@ class Page(tk.Frame):
                     how=self.jobs_text(enc,self._export_jobs)
                     gpu=self.fallback_text(fell)                                  # GPU phai bo giua chung: noi ro ly do (da ghi vao SmartCutData\edit_export_log.txt)
                     self.message.set(f"Đã lưu {Path(target).name} · {how} · {sec:.1f} giây.{more}"+("  ⚠ Có vấn đề, xem hộp thoại." if problems else "  ✓ Đã kiểm tra: đủ hình, đủ tiếng.")+(f"  ⚠ {gpu}" if gpu else ""))
+                    notifysound.chime(self)                                          # tieng chuong bao xuat xong (khong bao gio loi; hop thoai ben duoi van hien nhu cu)
                     if problems:
                         messagebox.showwarning("Video xuất ra có vấn đề","Đã lưu "+Path(target).name+" nhưng kiểm tra thấy:\n\n• "+"\n• ".join(problems)+"\n\nBạn nên xuất lại hoặc kiểm tra nguồn trước khi dùng.",parent=self)
                     if messagebox.askyesno("Đã xuất video",f"Đã lưu video ({how}, {sec:.1f} giây).{more}"+(f"\n⚠ {gpu}" if gpu else "")+"\nMở video để xem?",parent=self):
@@ -2194,8 +2247,13 @@ class Page(tk.Frame):
         im=Image.new("RGB",(w,h),"black");boxes=[]
         hidden={k for k,r in (("image",1),("video",1),("blur",2),("text",3)) if core.lane_flag(self.p,r,"hide")}      # hang bi an (👁 dau hang): khong ve trong khung xem
         if self.frame is not None and not core.lane_flag(self.p,0,"hide"):
-            a=ImageOps.contain(self.frame,(w,h));at=((w-a.width)//2,(h-a.height)//2)
             cur=self._clip_at_playhead()
+            src=self.frame
+            if cur is not None and not edit_adjust.is_default(cur):          # xoay / mau / mo dan: cung cong thuc voi luc xuat (edit_adjust)
+                starts,_,_=self._clip_table();k=max(0,bisect.bisect_right(starts,self.t)-1)
+                try:src=edit_adjust.preview(src,cur,self.t-starts[k],core.amount(cur))
+                except Exception:src=self.frame
+            a=ImageOps.contain(src,(w,h));at=((w-a.width)//2,(h-a.height)//2)
             if cur is not None and core.has_xform(cur):                # hinh bi keo / co gian: cung cong thuc voi luc xuat (edit_render.xform_filter)
                 z=core.clip_zoom(cur);ox,oy=core.clip_shift(cur)
                 sw,sh=max(2,round(a.width*z)),max(2,round(a.height*z))
@@ -2218,6 +2276,13 @@ class Page(tk.Frame):
                 op=core.opacity(l)
                 if op<1:pic.putalpha(pic.getchannel("A").point(lambda v,op=op:int(v*op)))
                 im.paste(pic,(a+(ww-pic.width)//2,b+(hh-pic.height)//2),pic)
+            elif l.get("shape"):                           # hinh ve 2D: ve lai dung kich thuoc hop (cung cong thuc voi luc xuat), net khong bi meo khi co giac
+                try:
+                    pic=edit_shapes.render_cached(l["shape"],ww,hh,h).copy()
+                    op=core.opacity(l)
+                    if op<1:pic.putalpha(pic.getchannel("A").point(lambda v,op=op:int(v*op)))
+                    im.paste(pic,(a,b),pic)
+                except ValueError:pass
             else:
                 try:
                     with Image.open(l["path"]) as img:
@@ -2416,13 +2481,13 @@ class Page(tk.Frame):
             if r==0:
                 for i,o in enumerate(self.p["clips"]):
                     end=pos+core.amount(o)
-                    mark=("  ⇋" if o.get("flip") else "")+(f"  {core.clip_speed(o):g}×" if abs(core.clip_speed(o)-1)>=.0005 else "")          # ⇋ da lat · toc do
+                    mark=("  ⇋" if o.get("flip") else "")+(f"  {core.clip_speed(o):g}×" if abs(core.clip_speed(o)-1)>=.0005 else "")+("  ✦" if not edit_adjust.is_default(o) else "")          # ⇋ da lat · toc do · ✦ co mau / mo dan / xoay
                     if not o.get("gap"):values.append((("clips",i),pos,end,Path(o["path"]).name+mark))
                     pos=end
             elif r==4:
                 values=[(("audio",i),o["start"],o["end"],TLm.audio_caption(o)) for i,o in enumerate(self.p["audio"])]
             else:
-                values=[(("layers",i),o["start"],o["end"],o.get("text",Path(o.get("path","Che mờ")).name)) for i,o in enumerate(self.p["layers"]) if o["kind"] in (("image","video"),("blur",),("text",))[r-1]]
+                values=[(("layers",i),o["start"],o["end"],o.get("text",edit_shapes.describe(o["shape"]) if o.get("shape") else Path(o.get("path","Che mờ")).name)) for i,o in enumerate(self.p["layers"]) if o["kind"] in (("image","video"),("blur",),("text",))[r-1]]
             rowmap={};nsub=1
             if r in (1,2,3,4) and len(values)>1:               # lop chong nhau -> chia hang nho trong cung mot lan (am thanh toi da 3 hang)
                 ids,nsub=TLm.stack_rows([(v[1],v[2]) for v in values],TLm.MAX_ROWS)
