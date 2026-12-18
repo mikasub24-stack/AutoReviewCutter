@@ -4,7 +4,7 @@
 
 ## Bản sửa đang kiểm thử · Ấm dày phòng thu
 
-Trong **Vocal studio · Mượt giọng**, bấm **Bật Ấm dày phòng thu** rồi chỉnh **Màu ấm dày · nghe A/B**. Màu xử lý sau Auto-Tune, trước vang: nâng thân giọng, giảm vùng dễ nghe chua và thêm màu nhẹ ở trung trầm. Bật/tắt riêng, không thay EQ/Antares đã đặt, không tăng vang, không chèn bản sao giọng hoặc tạo rung. Không thêm lookahead, không sửa WAV micro. Dự án cũ không có thiết lập này mặc định 0%; bản xuất có FX dùng cùng màu khi bật. Chất giọng thật và độ trễ trên UPod Pro vẫn cần thử A/B.
+Trong **Vocal studio · Mượt giọng**, bấm **Bật Ấm dày phòng thu** rồi chỉnh **Màu ấm dày · nghe A/B**. Màu xử lý sau Auto-Tune, trước vang: nâng thân giọng, giảm vùng dễ nghe chua và thêm màu nhẹ ở trung trầm. Bật/tắt riêng, không thay EQ/Antares đã đặt. Preset thêm đuôi vang có lọc nhẹ: lùi khi đang hát và mở ra sau câu. Không tăng núm reverb/echo đang có, không chèn bản sao giọng hoặc tạo rung. Không thêm lookahead, không sửa WAV micro. Dự án cũ không có thiết lập này mặc định 0%; bản xuất có FX dùng cùng màu khi bật. Chất giọng thật và độ trễ trên UPod Pro vẫn cần thử A/B.
 
 ## Bản sửa đang kiểm thử · kiểm âm ít trễ
 

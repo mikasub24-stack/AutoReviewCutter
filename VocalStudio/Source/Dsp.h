@@ -71,7 +71,7 @@ public:
     float gainReductionDb() const noexcept { return reduction; }
 private:
     struct Channel {
-        Biquad high, warmth, presence, ess, tame, harsh, colorBody, colorEdge, colorBandIn, colorBandOut;
+        Biquad high, warmth, presence, ess, tame, harsh, colorBody, colorEdge, colorBandIn, colorBandOut, colorTailLow, colorTailHigh;
         Delay echo,preDelay;
         std::array<Delay, 4> comb;
         std::array<float, 4> damping {};

@@ -88,13 +88,15 @@ void VocalChain::prepare(double sr) {
         c.colorEdge.configure(Biquad::peak,rate,3100,1.05,-3.8);
         c.colorBandIn.configure(Biquad::bandPass,rate,520,.64);
         c.colorBandOut.configure(Biquad::lowPass,rate,1900,.707);
+        c.colorTailLow.configure(Biquad::highPass,rate,155,.707);
+        c.colorTailHigh.configure(Biquad::lowPass,rate,5100,.707);
     }
     setParameters(p);reset();
 }
 void VocalChain::reset() noexcept {
     dryPrimed=ambiencePrimed=false;colorNow=0;
     envelope=essEnvelope=reduction=0;compression=1;levelPower=levelDb=harshPower=harshGain=roomPower=0;levelAmount=tameAmount=duckAmount=0;
-    for(auto& c:channels){ c.high.reset();c.warmth.reset();c.presence.reset();c.ess.reset();c.tame.reset();c.harsh.reset();c.colorBody.reset();c.colorEdge.reset();c.colorBandIn.reset();c.colorBandOut.reset();c.echo.reset();c.preDelay.reset();for(auto& d:c.comb)d.reset();for(auto& d:c.allpass)d.reset();c.damping.fill(0); }
+    for(auto& c:channels){ c.high.reset();c.warmth.reset();c.presence.reset();c.ess.reset();c.tame.reset();c.harsh.reset();c.colorBody.reset();c.colorEdge.reset();c.colorBandIn.reset();c.colorBandOut.reset();c.colorTailLow.reset();c.colorTailHigh.reset();c.echo.reset();c.preDelay.reset();for(auto& d:c.comb)d.reset();for(auto& d:c.allpass)d.reset();c.damping.fill(0); }
 }
 void VocalChain::setParameters(const VocalParameters& value) noexcept {
     p=value;p.ratio=std::clamp(p.ratio,1.0f,12.0f);p.deEss=std::clamp(p.deEss,0.0f,1.0f);p.reverb=std::clamp(p.reverb,0.0f,.4f);p.delay=std::clamp(p.delay,0.0f,.3f);
@@ -141,7 +143,7 @@ void VocalChain::processAmbience(float& left,float& right) noexcept {
     if(p.studioColor==0&&colorNow>0&&colorNow<1e-5f){
         colorNow=0;
         for(auto& c:channels){
-            c.colorBody.reset();c.colorEdge.reset();c.colorBandIn.reset();c.colorBandOut.reset();
+            c.colorBody.reset();c.colorEdge.reset();c.colorBandIn.reset();c.colorBandOut.reset();c.colorTailLow.reset();c.colorTailHigh.reset();
         }
     }
     auto color=[this](Channel& c,float x) noexcept {
@@ -167,6 +169,14 @@ void VocalChain::processAmbience(float& left,float& right) noexcept {
     }
     const float middle=(wet[0]+wet[1])*.5f,side=(wet[0]-wet[1])*.5f*p.width;
     left=drySignal[0]*(1-reverbNow*.3f)+(middle+side)*reverbNow*wetGain+echoWet[0]*delayNow*wetGain;right=drySignal[1]*(1-reverbNow*.3f)+(middle-side)*reverbNow*wetGain+echoWet[1]*delayNow*wetGain;
+    // A little band-limited room blooms at phrase endings. Don't change the
+    // dry gain, the existing reverb/echo amount, or Antares' input.
+    if(colorNow>0){
+        const float lift=.085f*colorNow*(1-.84f*activity)*(1-reverbNow/.4f);
+        auto roomTail=[](Channel& c,float x) noexcept {return c.colorTailHigh.tick(c.colorTailLow.tick(x));};
+        left+=roomTail(channels[0],middle+side)*lift;
+        right+=roomTail(channels[1],middle-side)*lift;
+    }
 }
 void Limiter::prepare(double sr) {lookahead=std::max<std::size_t>(1,static_cast<std::size_t>(sr*.001));for(auto& d:delay)d.prepare(sr,.003);recovery=static_cast<float>(std::exp(-1/(sr*.080)));reset();}
 void Limiter::reset() noexcept {gain=1;hold=0;for(auto& d:delay)d.reset();}

@@ -37,6 +37,12 @@ int runStudioSelfTests(const juce::String& commandLine){
             check(engine.fixTuneArtifacts().wasOk(),"fix before immediate project save");
             check(engine.saveProject(project).wasOk()&&engine.loadProject(project).wasOk(),"save/load immediately after fix");
             check(!engine.canUndoTuneArtifacts()&&std::abs(parameter("Retune Speed")->getText(parameter("Retune Speed")->getValue(),128).getFloatValue()-35)<.51f&&parameter("Humanize")->getValue()>.49f,"plugin fix settings persist; undo snapshot cannot cross plugin reload");
+            {auto damaged=juce::JSON::parse(project);check(damaged["plugin"].isObject(),"saved VST3 state exists");
+            damaged["plugin"].getDynamicObject()->setProperty("state","invalid encoded state");
+            auto badFile=project.getSiblingFile("InvalidVSTState.vocalstudio");
+            check(badFile.replaceWithText(juce::JSON::toString(damaged)),"write malformed state fixture");
+            auto* current=engine.pluginInstance();
+            check(engine.loadProject(badFile).failed()&&engine.pluginInstance()==current,"malformed Antares state must not replace open session");}
             parameter("Retune Speed")->setValueNotifyingHost(oldRetune);parameter("Humanize")->setValueNotifyingHost(0);parameter("Flex-Tune")->setValueNotifyingHost(0);parameter("Formant")->setValueNotifyingHost(0);
             parameter("Retune Speed")->setValueNotifyingHost(parameter("Retune Speed")->getValueForText("80 ms"));parameter("Humanize")->setValueNotifyingHost(.8f);
             check(engine.fixTuneArtifacts().wasOk(),"apply over already gentle tuning");
