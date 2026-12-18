@@ -182,6 +182,30 @@ function stoneWall(a,b,height,depth,mat,seed,tex){
   mesh.position.set((a.x+b.x)/2,Math.min(a.y,b.y)-height/2,(a.z+b.z)/2);mesh.rotation.y=Math.atan2(-d.z,d.x);
   mesh.userData.nativeStones={courses:c};return mesh;
 }
+// Tường đá khối đẽo (tường thành, cổng thành Ba Tư): từng khối đá vuông cạnh, xếp thành hàng đều, mạch so le,
+// mỗi khối màu hơi khác, mép vát nhẹ; chân tường nhô ra làm bệ. Không phải một tấm hộp in vân.
+function ashlarWall(a,b,height,depth,mat,seed,tex){
+  const r=rng(seed),d=b.clone().sub(a).setY(0),len=d.length(),sink=.5,geos=[],col=new THREE.Color(),gap=.05;
+  const base=(mat.color?mat.color.clone():new THREE.Color('#8a8378')),warm=new THREE.Color('#9a8668'),cool=new THREE.Color('#7b7a74'),dirt=new THREE.Color('#5c5444');
+  const courses=Math.max(1,Math.round((height+sink)/.55)),ch=(height+sink)/courses;
+  for(let c=0;c<courses;c++){
+    const y=-sink+c*ch,plinth=c<2&&height>1.6,dep=depth*(plinth?1.07:1);
+    let u=-(c%2)*.55-r()*.2;
+    while(u<len){
+      let sl=.85+r()*.75;if(u+sl>len)sl=Math.max(.2,len-u);
+      const x0=Math.max(0,u),x1=Math.min(len,u+sl),bw=x1-x0;if(bw<.12){u+=sl;continue;}
+      const g=rockLump(r,bw-gap,ch-gap,dep*(.98+r()*.04),.06,.025);
+      g.translate((x0+x1)/2-len/2,y+ch/2,(r()-.5)*.03);
+      col.copy(base).lerp(r()<.5?warm:cool,r()*.3).multiplyScalar(.8+.28*r()).lerp(dirt,Math.max(0,.3-.3*(y+sink)/(sink+.9)));
+      rockColor(col,col.clone(),1,tex);
+      const cs=new Float32Array(g.attributes.position.count*3);for(let k=0;k<cs.length;k+=3){cs[k]=col.r;cs[k+1]=col.g;cs[k+2]=col.b;}
+      g.setAttribute('color',new THREE.BufferAttribute(cs,3));geos.push(g);u+=sl;
+    }
+  }
+  const mesh=support(new THREE.Mesh(mergeGeometries(geos),rockMaterial(base,tex)));
+  mesh.position.set((a.x+b.x)/2,Math.min(a.y,b.y)-height/2,(a.z+b.z)/2);mesh.rotation.y=Math.atan2(-d.z,d.x);
+  mesh.userData.nativeAshlar={courses};return mesh;
+}
 // Tường bao cát: từng bao vải gai phồng, xếp so le từng lớp, lệch nhẹ, màu bao khác nhau (không phải một khối dài trơn).
 function sandbagWall(a,b,height,depth,mat,seed){
   const r=rng(seed),bagL=.58,bagW=.34,bagH=.16,d=b.clone().sub(a).setY(0),len=d.length(),courses=Math.max(1,Math.round(height/bagH)),rows=Math.max(1,Math.round(depth/bagW));
@@ -897,6 +921,7 @@ export function buildNativeScene(scene,renderer,s,actorIds=[],skyLight=null,libr
       const sh=new THREE.Shape(o.points.map(x=>new THREE.Vector2(...x)));
       const g=new THREE.ExtrudeGeometry(sh,{depth:o.depth,bevelEnabled:false,steps:1});metricSurface(g,o,m);local.add(support(new THREE.Mesh(g,m)));
     }else if(o.kind==='beam'&&o.style==='stones')local.add(stoneWall(V(o.from),V(o.to),o.width,o.thick,m,(s.seed??23)+[...o.id].reduce((h,ch)=>h*31+ch.charCodeAt(0)>>>0,7),textureLibrary?.('rock_boulder_cracked')));
+    else if(o.kind==='beam'&&o.style==='ashlar')local.add(ashlarWall(V(o.from),V(o.to),o.width,o.thick,m,(s.seed??23)+[...o.id].reduce((h,ch)=>h*31+ch.charCodeAt(0)>>>0,7),textureLibrary?.('rock_boulder_cracked')));
     else if(o.kind==='beam'&&o.style==='sandbags')local.add(sandbagWall(V(o.from),V(o.to),o.width,o.thick,m,(s.seed??23)+[...o.id].reduce((h,ch)=>h*31+ch.charCodeAt(0)>>>0,7)));
     else if(o.kind==='beam')bracedBox(local,V(o.from),V(o.to),o.width,o.thick,m);
     else if(o.kind==='model'){
