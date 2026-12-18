@@ -2,9 +2,9 @@
 namespace {juce::String u(const char* s){return juce::String::fromUTF8(s);}}
 KaraokePage::KaraokePage(StudioMain& main):owner(main),browser(main.engine.liveMusic){
     auto& e=owner.engine;auto* settings=owner.settings();e.liveMode=true;e.liveMusic->setSemitones(settings->getIntValue("liveTranspose",0));e.liveMusic->gain=static_cast<float>(settings->getDoubleValue("liveMusicGain",.7));e.monitor=settings->getBoolValue("liveMonitor",false);e.inputChannel=juce::jmax(0,settings->getIntValue("liveInputChannel",0));
-    for(juce::Component* c:std::initializer_list<juce::Component*>{&browser,&search,&open,&back,&home,&down,&up,&reset,&advanced,&devices,&fx,&antares,&loadPlugin,&mic,&record,&softReverb,&autoEq,&polish,&fixTune,&refreshLatency,&title,&offset,&key,&status,&musicLabel,&micLabel,&reverbLabel,&delayLabel,&noiseLabel,&antaresState,&music,&micGain,&reverb,&delay,&noise,&keySelect,&scaleSelect,&autoKey,&fastMonitor})addAndMakeVisible(c);
+    for(juce::Component* c:std::initializer_list<juce::Component*>{&browser,&search,&open,&back,&home,&down,&up,&reset,&advanced,&devices,&fx,&antares,&loadPlugin,&mic,&record,&softReverb,&autoEq,&polish,&fixTune,&refreshLatency,&title,&offset,&key,&status,&musicLabel,&micLabel,&reverbLabel,&delayLabel,&noiseLabel,&antaresState,&monitorLabel,&music,&micGain,&reverb,&delay,&noise,&monitorVocal,&keySelect,&scaleSelect,&autoKey,&fastMonitor})addAndMakeVisible(c);
     addAndMakeVisible(sidebar);sidebar.setViewedComponent(&controls,false);sidebar.setScrollBarsShown(true,false);
-    for(juce::Component* c:std::initializer_list<juce::Component*>{&down,&up,&reset,&devices,&fx,&antares,&loadPlugin,&mic,&record,&softReverb,&autoEq,&polish,&fixTune,&refreshLatency,&offset,&key,&status,&musicLabel,&micLabel,&reverbLabel,&delayLabel,&noiseLabel,&antaresState,&music,&micGain,&reverb,&delay,&noise,&keySelect,&scaleSelect,&autoKey,&input,&fastMonitor})controls.addAndMakeVisible(c);
+    for(juce::Component* c:std::initializer_list<juce::Component*>{&down,&up,&reset,&devices,&fx,&antares,&loadPlugin,&mic,&record,&softReverb,&autoEq,&polish,&fixTune,&refreshLatency,&offset,&key,&status,&musicLabel,&micLabel,&reverbLabel,&delayLabel,&noiseLabel,&antaresState,&monitorLabel,&music,&micGain,&reverb,&delay,&noise,&monitorVocal,&keySelect,&scaleSelect,&autoKey,&input,&fastMonitor})controls.addAndMakeVisible(c);
     input.setTextWhenNothingSelected(u("Ngõ micro"));input.onChange=[this]{owner.engine.inputChannel=input.getSelectedItemIndex();};
     title.setText(u("VOCAL STUDIO  /  HÁT VỚI YOUTUBE"),juce::dontSendNotification);title.setFont(juce::Font(22,juce::Font::bold));title.setColour(juce::Label::textColourId,juce::Colour(0xff6fe1c7));
     auto button=[](juce::TextButton& b,const char* text,std::function<void()> action){b.setButtonText(u(text));b.onClick=std::move(action);};
@@ -39,6 +39,15 @@ KaraokePage::KaraokePage(StudioMain& main):owner(main),browser(main.engine.liveM
     button(polish,"Vocal studio · Mượt giọng",[this]{owner.showPolish();});
     button(autoEq,"Hát 1 bài → Cân EQ",[this]{owner.showAutoEq();});
     auto slider=[](juce::Slider& s,double lo,double hi,double step){s.setRange(lo,hi,step);s.setSliderStyle(juce::Slider::LinearHorizontal);s.setTextBoxStyle(juce::Slider::TextBoxRight,false,65,22);};slider(music,0,1.5,.01);music.setValue(e.liveMusic->gain.load(),juce::dontSendNotification);music.onValueChange=[this]{owner.engine.liveMusic->gain=static_cast<float>(music.getValue());};slider(micGain,-24,12,.1);micGain.setTextValueSuffix(" dB");micGain.setValue(e.inputDb.load(),juce::dontSendNotification);micGain.onValueChange=[this]{owner.engine.inputDb=static_cast<float>(micGain.getValue());};slider(reverb,0,.4,.01);reverb.onValueChange=[this]{owner.engine.reverb=static_cast<float>(reverb.getValue());};slider(delay,0,.3,.01);delay.onValueChange=[this]{owner.engine.delay=static_cast<float>(delay.getValue());};
+    const double savedMonitor=settings->getDoubleValue("karaokeMonitorVocalDb",0.0);
+    e.monitorVocalDb.store(std::isfinite(savedMonitor)?static_cast<float>(juce::jlimit(-18.0,18.0,savedMonitor)):0.0f);
+    monitorLabel.setText(u("Giọng tai nghe"),juce::dontSendNotification);
+    slider(monitorVocal,-18,18,.5);monitorVocal.setTextValueSuffix(" dB");
+    monitorVocal.setValue(e.monitorVocalDb.load(),juce::dontSendNotification);
+    monitorVocal.onValueChange=[this]{
+        owner.engine.monitorVocalDb.store(static_cast<float>(monitorVocal.getValue()));
+        owner.settings()->setValue("karaokeMonitorVocalDb",monitorVocal.getValue());
+    };
     noiseLabel.setText(u("Lọc ồn nhẹ"),juce::dontSendNotification);
     slider(noise,0,100,1);noise.setTextValueSuffix(" %");
     noise.onValueChange=[this]{if(!owner.isBusy())owner.engine.noiseReduction=static_cast<float>(noise.getValue()*.01);};
@@ -78,6 +87,8 @@ void KaraokePage::timerCallback(){if(!isVisible())return;auto& e=owner.engine;e.
     if(!noise.isMouseButtonDown())noise.setValue(e.noiseReduction.load()*100,juce::dontSendNotification);
     refreshLatency.setEnabled(!owner.isBusy()&&!e.monitor.load()&&!e.isRecording()&&!e.isPlaying()&&!e.isEqListening()&&e.pluginInstance());
     info+="\n"+e.karaokeLatencySummary();
+    info+=u("\nGiọng kiểm âm sau FX: ")+juce::String(vocal::gainToDb(e.monitorVocalPeak.load()),0)
+        +u(" dBFS trước master. Núm Giọng tai nghe không đổi beat hay WAV gốc.");
     info+=u("\nMuốn giữ Auto-Tune: trong Antares chọn Live/Low Latency nếu có, tắt kiểm âm rồi bấm Cập nhật trễ Antares.");
     if(e.noiseReduction.load()>0)info+=u("\nLọc ồn nhẹ hạ nền lúc ngắt câu, không tách tiếng nói/quạt khi đang hát. WAV gốc không đổi.");
     if(e.fastKaraokeMonitor.load())info+=u("\nÍt trễ đang bật · giữ FX tích hợp; không nghe Auto-Tune. Tự dò vẫn có thể gửi Key/Scale.");
@@ -88,7 +99,9 @@ void KaraokePage::timerCallback(){if(!isVisible())return;auto& e=owner.engine;e.
     if(browser.error().isNotEmpty())info+="\nYouTube: "+browser.error();if(browser.advertisement())info+=u("\nĐang phát quảng cáo · tạm chờ dò tone bài.");
     info+=u("\n\nUPod Pro: Mic with DSP OFF · Mixing OFF. Tắt Direct Out khi kiểm âm phần mềm.\n\nThu giọng lưu WAV micro gốc; mở Studio để mix và xuất file.");if(status.getText()!=info)status.setText(info,false);repaint();
 }
-void KaraokePage::resized(){const int w=getWidth(),h=getHeight(),x=w-310;title.setBounds(20,12,w-330,40);advanced.setBounds(w-190,18,170,30);back.setBounds(20,66,40,32);home.setBounds(68,66,90,32);search.setBounds(168,66,x-282,32);open.setBounds(x-104,66,94,32);browser.setBounds(20,110,x-30,h-130);sidebar.setBounds(x,64,300,h-80);controls.setSize(290,1450);const int sx=0;int y=0;devices.setBounds(sx,y,140,30);mic.setBounds(sx+146,y,144,30);y+=38;input.setBounds(sx,y,290,28);y+=34;fastMonitor.setBounds(sx,y,290,29);y+=34;refreshLatency.setBounds(sx,y,290,30);y+=36;offset.setBounds(sx,y,290,48);y+=58;down.setBounds(sx,y,140,52);up.setBounds(sx+150,y,140,52);y+=62;reset.setBounds(sx+50,y,190,30);y+=40;key.setBounds(sx,y,290,28);y+=32;antaresState.setBounds(sx,y,290,28);y+=32;autoKey.setBounds(sx,y,290,26);y+=31;keySelect.setBounds(sx,y,140,28);scaleSelect.setBounds(sx+150,y,140,28);y+=37;
+void KaraokePage::resized(){const int w=getWidth(),h=getHeight(),x=w-310;title.setBounds(20,12,w-330,40);advanced.setBounds(w-190,18,170,30);back.setBounds(20,66,40,32);home.setBounds(68,66,90,32);search.setBounds(168,66,x-282,32);open.setBounds(x-104,66,94,32);browser.setBounds(20,110,x-30,h-130);sidebar.setBounds(x,64,300,h-80);controls.setSize(290,1510);const int sx=0;int y=0;devices.setBounds(sx,y,140,30);mic.setBounds(sx+146,y,144,30);y+=38;
+    monitorLabel.setBounds(sx,y,108,29);monitorVocal.setBounds(sx+108,y,182,29);y+=36;
+    input.setBounds(sx,y,290,28);y+=34;fastMonitor.setBounds(sx,y,290,29);y+=34;refreshLatency.setBounds(sx,y,290,30);y+=36;offset.setBounds(sx,y,290,48);y+=58;down.setBounds(sx,y,140,52);up.setBounds(sx+150,y,140,52);y+=62;reset.setBounds(sx+50,y,190,30);y+=40;key.setBounds(sx,y,290,28);y+=32;antaresState.setBounds(sx,y,290,28);y+=32;autoKey.setBounds(sx,y,290,26);y+=31;keySelect.setBounds(sx,y,140,28);scaleSelect.setBounds(sx+150,y,140,28);y+=37;
     for(auto pair:std::initializer_list<std::pair<juce::Label*,juce::Slider*>>{{&musicLabel,&music},{&micLabel,&micGain},{&reverbLabel,&reverb},{&delayLabel,&delay},{&noiseLabel,&noise}}){pair.first->setBounds(sx,y,92,27);pair.second->setBounds(sx+92,y,198,27);y+=32;}
     fixTune.setBounds(sx,y,290,36);y+=44;polish.setBounds(sx,y,290,32);y+=40;autoEq.setBounds(sx,y,290,32);y+=40;softReverb.setBounds(sx,y,90,30);fx.setBounds(sx+98,y,192,30);y+=39;loadPlugin.setBounds(sx,y,165,30);antares.setBounds(sx+173,y,117,30);y+=39;record.setBounds(sx,y,290,32);y+=42;status.setBounds(sx,y,290,430);}
 void KaraokePage::paint(juce::Graphics& g){g.fillAll(juce::Colour(0xff10151e));g.setColour(juce::Colour(0xff222c3a));g.drawVerticalLine(getWidth()-322,64,static_cast<float>(getHeight()-20));}

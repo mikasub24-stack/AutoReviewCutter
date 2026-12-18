@@ -2,6 +2,10 @@
 
 Ứng dụng Windows x64 để hát trên beat, thu micro qua sound card và mix vocal tại máy. Dự án nằm trong `VocalStudio/`, nhánh `vocal-studio`, không sửa Chùa Việt Online.
 
+## 1.5.2 · Tách âm lượng giọng kiểm âm
+
+Khi hát với YouTube, dùng núm **Giọng tai nghe** ngay dưới nút Mic. Nó nâng/hạ riêng giọng nghe lại sau Auto-Tune, EQ và vang; không đổi âm lượng nhạc, gain micro, file WAV mộc hoặc bản xuất. Mặc định 0 dB, ghi nhớ trên máy. Thử +3 đến +6 dB rồi nghe tai nghe; nếu cả bản mix chạm limiter, hạ nhạc trước khi tăng tiếp. Chỉ số **Mic** vẫn là đầu vào, **Giọng kiểm âm sau FX** là mức trước master. Không thay đổi dự án hay cấp phép Antares.
+
 ## Bản sửa đang kiểm thử · chỉnh EQ riêng
 
 **Hát 1 bài → Cân EQ**: lấy đề xuất từ bản thu mộc hoặc bấm **Chỉnh EQ tay**. Cột A hiện giá trị ban đầu; các thanh B chỉnh lọc ù, thân giọng 240 Hz, độ rõ 3,2 kHz, dịu gắt và giảm xì. Với núm dB: âm là cắt, dương là nâng. Kéo thanh để nghe B, bấm A để so, **Lưu B làm EQ riêng** mới ghi vào phiên và preset. Không tự đổi gain mic, Antares, compressor hay vang. B chỉnh tay không tự tính lại bù mức; cân nhắc khi nghe đối chiếu. Đóng cửa sổ bỏ bản nghe thử, không ghi đè bản đã lưu.

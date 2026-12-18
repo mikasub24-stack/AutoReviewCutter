@@ -115,6 +115,7 @@ public:
     std::atomic<float> leveling{0},dynamicTame{0},reverbDuck{0},studioColor{0},noiseReduction{0};
     std::atomic<float> decaySeconds{1.2f},preDelayMs{20},damping{.65f},width{1},delayFeedback{.27f},deharsh{0};
     std::atomic<float> inputPeak{0},outputPeak{0},inputRms{0},gainReduction{0};
+    std::atomic<float> monitorVocalDb{0},monitorVocalPeak{0}; // karaoke phones only
     std::atomic<bool> inputClipped{false},inputPresent{false};
     std::atomic<juce::int64> capturedFrames{0};
     juce::String lastDeviceError;
@@ -151,7 +152,7 @@ private:
     std::array<vocal::Delay,2> musicDelay;
     juce::File sessionDirectory,recordFile;
     double recordStart=0;
-    float currentMaster=1,smoothing=.001f;
+    float currentMaster=1,currentMonitorVocalGain=1,smoothing=.001f;
     bool callbackAttached=false,offline=false,testMode=false;
     std::atomic<bool> heldForUnknownKey{false};
     std::atomic<bool> suspending{false};
