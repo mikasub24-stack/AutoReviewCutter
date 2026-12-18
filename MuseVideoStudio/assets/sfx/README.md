@@ -21,3 +21,4 @@ Live3D đã gửi sẵn các sự kiện sau nhưng chưa có bản thu thật C
 
 Trận thời cổ: Live3D gửi thêm `arrow` (tên bay), `javelin` (lao), `hoof` (vó ngựa phi theo đội kỵ binh); chưa có bản thu thật CC0 nên đang im.
 Bước hành quân (`steps`) và đá lăn nảy xuống sườn (`boom`) dùng bản thu có sẵn. Muốn có tiếng kiếm khiên, tên, vó ngựa: thả WAV CC0 vào thư mục tên trùng (`arrow`, `javelin`, `hoof`) và ghi nguồn vào `NGUON-VA-GIAY-PHEP.json`.
+Giáp lá cà thời cổ: Live3D gửi `clash` (mũi giáo chạm địch); chưa có bản thu kiếm khiên riêng nên mượn bản `hit` (kim loại va nhau). Thả WAV vào `assets/sfx/clash` để thay.

@@ -5,4 +5,6 @@ Gộp bản 1.26.58 với các sửa Live3D (nhánh live3d-fixes). Mọi file Li
 - Camera phim: kiểm tra vật che (lưới tia 5x3), khoảng cách tới cột cờ, nới điều kiện khi hẻm núi hẹp.
 - Cờ Ba Tư (đĩa mặt trời có cánh) và Macedon (mặt trời 16 tia) có huy hiệu; tướng (người đầu mỗi đơn vị cổ đại) mặc áo choàng và mào lông theo màu cờ.
 - Âm thanh: tiếng bước hành quân theo đơn vị, đá lăn nảy, thêm sự kiện `arrow`, `javelin`, `hoof`. Ba loại sau chưa có bản thu CC0 nên im; thả WAV vào `assets/sfx/<loại>` là tự phát. Không tổng hợp âm thanh.
-- Giới hạn đã biết: chưa có động tác đâm/chém cận chiến thời cổ; chưa thử trên kịch bản Ba Tư thật (chỉ thử bằng cảnh tự dựng); cảnh có lính sát mép bản đồ có thể thấy nền xám.
+- Cận chiến thời cổ: lính trong tầm 3,4 m của địch quay mặt vào địch và đâm giáo theo nhịp (xoay xương tay/thân, mũi giáo chĩa đúng địch), phát sự kiện `clash` mượn bản thu `hit`. Chỉ là động tác đâm; chưa có chém kiếm, chưa tự gây thương vong (người ngã vẫn theo mốc kịch bản).
+- Camera bỏ chỗ đứng sát vách dốc (tia trong 5 m đầu đã đâm vào sườn cao hơn máy).
+- Giới hạn đã biết: chưa có chém kiếm; chưa thử trên kịch bản Ba Tư thật (chỉ thử bằng cảnh tự dựng); cảnh có lính sát mép bản đồ có thể thấy nền xám.

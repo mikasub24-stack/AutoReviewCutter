@@ -208,7 +208,10 @@ export class NativeFilm {
     for (const y of ys) for (const x of xs) {
       ray.setFromCamera({ x, y }, cam);
       // sườn đồi, gò cao hơn chỗ máy đứng ≥1,2 m chắn ngang trong 60% đường tới chủ thể trước chủ thể (không tính mặt đất thấp thoải)
-      { const o0 = ray.ray.origin, d0 = ray.ray.direction; let hill = false; for (let i = 1; i <= 14 && !hill; i++) { const t = len * .6 * i / 14, qx = o0.x + d0.x * t, qy = o0.y + d0.y * t, qz = o0.z + d0.z * t, g = H(qx, qz); if (qy < g + .2 && g > h0 + 1.2) hill = true; } if (hill) { hit++; continue; } }
+      { const o0 = ray.ray.origin, d0 = ray.ray.direction; let hill = false; for (let i = 1; i <= 14 && !hill; i++) { const t = len * .6 * i / 14, qx = o0.x + d0.x * t, qy = o0.y + d0.y * t, qz = o0.z + d0.z * t, g = H(qx, qz); if (qy < g + .2 && g > h0 + 1.2) hill = true; }
+        // máy đứng sát vách dốc: trong 5 m đầu tia đã đâm vào sườn cao hơn chỗ máy đứng ≥0,6 m (nửa khung chỉ thấy đất dốc)
+        if (!hill) for (let t = 1; t <= 5 && !hill; t++) { const qx = o0.x + d0.x * t, qy = o0.y + d0.y * t, qz = o0.z + d0.z * t, g = H(qx, qz); if (g > h0 + .6 && qy < g + .1) hill = true; }
+        if (hill) { hit++; continue; } }
       for (const o of near) { if (!ray.ray.intersectsBox(o.box)) continue; if (ray.intersectObjects(o.meshes, false).length) { hit++; break; } }
     }
     return hit / (xs.length * ys.length);

@@ -60,7 +60,7 @@ function warCues(timeline) {
 
 // Live3D gửi kèm danh sách sự kiện âm thanh đúng giờ trên hình (súng, súng máy, pháo xe tăng, nổ, bước chân, động cơ xe tăng / xe tải / máy bay / xuồng, chèo, nền gió-mưa-sóng).
 // Cảnh nào có sự kiện Live3D thì dùng sự kiện đó thay cho công thức đoán (công thức viết cho Blender); cảnh không có thì giữ công thức. Mưa giông thêm tiếng sấm.
-const LIVE_KINDS = new Set(['rifle', 'mg', 'cannon', 'boom', 'shell', 'farGun', 'steps', 'thud', 'hit', 'warbed', 'engine', 'truck', 'plane', 'boat', 'oars', 'thunder', 'bomb', 'dive', 'tracks', 'radio', 'arrow', 'javelin', 'hoof']);
+const LIVE_KINDS = new Set(['rifle', 'mg', 'cannon', 'boom', 'shell', 'farGun', 'steps', 'thud', 'hit', 'warbed', 'engine', 'truck', 'plane', 'boat', 'oars', 'thunder', 'bomb', 'dive', 'tracks', 'radio', 'arrow', 'javelin', 'hoof', 'clash']);
 function liveCues(timeline, events, coveredScenes = []) {
   const covered = new Set(coveredScenes);
   const background = new Set(['farGun', 'shell', 'warbed', 'engine', 'truck', 'plane', 'boat', 'thunder']);

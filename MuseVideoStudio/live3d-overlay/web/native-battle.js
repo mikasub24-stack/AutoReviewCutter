@@ -30,6 +30,45 @@ export class NativeBattle extends Battle {
   constructor(S, sc, side0, side1, plan) { NativeBattle._plan = plan; super(S, sc, side0, side1); }
   initOrders() { this.plan = NativeBattle._plan; NativeBattle._plan = null; this.olist = []; this.oi = 0; this.scripted = false; this._rm = new Set(); this.hint = null; this.cmd = { mode: ['engage', 'engage'], vmode: ['engage', 'engage'], until: [0, 0], vuntil: [0, 0], setT: [-1, -1], fireUntil: 0, navalUntil: 0, airUntil: 0 }; }
   // Tướng / chỉ huy đơn vị thời cổ: mũ có lông đuôi ngựa dọc đỉnh mũ và áo choàng màu phe (gắn vào xương, đi theo người).
+  // Cận chiến thời cổ: kẻ địch còn sống trong tầm giáp lá cà thì quay mặt về phía nó và đâm theo chu kỳ.
+  // Không có clip đâm trong kho động tác nên xoay xương trên nền tư thế cầm giáo (tay phải đưa tới, thân ngả về trước); nhịp đâm lệch nhau từng người.
+  // hướng từ chỗ cầm tới mũi giáo, theo toạ độ cục bộ của giáo (cạnh dài nhất của hộp bao, phía xa gốc hơn)
+  tipAxis(sp) {
+    if (sp.userData.tipL) return sp.userData.tipL;
+    sp.updateMatrixWorld(true); const inv = new THREE.Matrix4().copy(sp.matrixWorld).invert(), box = new THREE.Box3();
+    sp.traverse(o => { if (o.isMesh && o.geometry) { o.geometry.computeBoundingBox(); box.union(o.geometry.boundingBox.clone().applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld))); } });
+    const e = [[box.min.x, box.max.x], [box.min.y, box.max.y], [box.min.z, box.max.z]].map(([l, h]) => Math.abs(h) > Math.abs(l) ? h : l), ab = e.map(Math.abs), i = ab.indexOf(Math.max(...ab)), v = V3(0, 0, 0);
+    v.setComponent(i, Math.sign(e[i]) || 1); return (sp.userData.tipL = v);
+  }
+  spearRest(a) { if (!a.spQ0) return; const sp = (a.gear || []).find(g => g.userData && g.userData.spear); if (sp) sp.quaternion.copy(a.spQ0); }
+  foeNear(a) {
+    let best = null, bd = 3.4 * 3.4;
+    for (const u of this.units) for (const b of u.men) { if (b.dead || b.sd === a.sd || b === a) continue; const dx = b.pos.x - a.pos.x, dz = b.pz - a.pz, d2 = dx * dx + dz * dz; if (d2 < bd) { bd = d2; best = b; } }
+    return best;
+  }
+  thrust(a, dt, H) {
+    const m = a.m; if (!m) return;
+    const bone = n => m.getObjectByName('mixamorig' + n) || m.getObjectByName('mixamorig:' + n);
+    a.thrT = (a.thrT ?? this.R() * 1.6) - dt; if (a.thrT <= 0) { a.thrT = 1.3 + this.R() * .9; a.thrP = 0; }
+    const sp0 = (a.gear || []).find(g => g.userData && g.userData.spear); if (sp0 && !a.spQ0) a.spQ0 = sp0.quaternion.clone();
+    if (a.thrP == null) { this.spearRest(a); return; } a.thrP += dt / .55; if (a.thrP > 1) { a.thrP = null; this.spearRest(a); return; }
+    const ph = a.thrP, e = ph < .3 ? ph / .3 : ph < .5 ? 1 : 1 - (ph - .5) / .5, k = e * e * (3 - 2 * e);
+    if (!a.thrHit && ph >= .3) { a.thrHit = true; this.fx.emit('clash', V3(a.pos.x, H(a.pos.x, a.pz) + 1.3, a.pz), .3, 0, null); } if (ph < .3) a.thrHit = false;
+    a.root.updateMatrixWorld(true);
+    const f = V3(Math.sin(a.yaw), 0, Math.cos(a.yaw)), up = V3(0, 1, 0), lat = new THREE.Vector3().crossVectors(f, up), q = new THREE.Quaternion(), pq = new THREE.Quaternion(), wq = new THREE.Quaternion();
+    const swing = (b, axis, ang) => { if (!b || !b.parent) return; b.parent.getWorldQuaternion(pq); b.getWorldQuaternion(wq); q.setFromAxisAngle(axis, ang); wq.premultiply(q); b.quaternion.copy(pq.invert().multiply(wq)); b.updateMatrixWorld(true); };
+    swing(bone('Spine1') || bone('Spine'), lat.clone().negate(), .30 * k);
+    swing(bone('RightArm'), lat, 1.0 * k);
+    swing(bone('RightForeArm'), lat, .45 * k);
+    swing(bone('LeftArm'), lat, .5 * k);
+    // mũi giáo chĩa vào ngực kẻ địch khi đâm (trục dọc giáo là +Y cục bộ; cán nằm trong tay phải)
+    const sp = (a.gear || []).find(g => g.userData && g.userData.spear), foe = a.foe, tipL = sp ? this.tipAxis(sp) : null;
+    if (sp && sp.parent && foe && k > .02) {
+      const hp = sp.parent.getWorldPosition(V3(0, 0, 0)), aim = V3(foe.pos.x, H(foe.pos.x, foe.pz) + 1.25, foe.pz).sub(hp).normalize(), cq = sp.getWorldQuaternion(new THREE.Quaternion()), cur = tipL.clone().applyQuaternion(cq).normalize();
+      const dir = cur.clone().lerp(aim, Math.min(1, k * 1.15)).normalize(); const nq = new THREE.Quaternion().setFromUnitVectors(cur, dir).multiply(cq);
+      sp.parent.getWorldQuaternion(pq); sp.quaternion.copy(pq.invert().multiply(nq));
+    }
+  }
   dressLeader(a, side) {
     const m = a.m; if (!m || a.leaderDressed) return; a.leaderDressed = true;
     const bone = n => m.getObjectByName('mixamorig' + n) || m.getObjectByName('mixamorig:' + n), head = bone('Head'), spine = bone('Spine2') || bone('Spine1') || bone('Spine'); if (!head || !spine) return;
@@ -140,7 +179,12 @@ export class NativeBattle extends Battle {
     const sp = moving ? Math.max(speed, step / Math.max(dt, 1e-4)) : 0;
     if (this.pre) {
       a.throwT = Math.max(0, (a.throwT || 0) - dt);
+      if (!moving && this.t > (a.foeT || 0)) { a.foeT = this.t + .3 + this.R() * .25; a.foe = this.foeNear(a); }
+      const foe = !moving && a.foe && !a.foe.dead ? a.foe : null;
+      if (foe) { const fy = Math.atan2(foe.pos.x - a.pos.x, foe.pz - a.pz), dd = Math.atan2(Math.sin(fy - a.yaw), Math.cos(fy - a.yaw)); a.yaw += clamp(dd, -6 * dt, 6 * dt); a.root.rotation.y = a.yaw; }
+      if (!foe && a.spQ0) { this.spearRest(a); a.thrP = null; }
       if (moving) this.setAct(a, sp > RUN ? ['move_run_spear', 'move_run_plain', 'clip_run'] : ['move_walk_spear', 'pose_walk_spear']);
+      else if (foe) { this.setAct(a, ['pose_hold_spear', 'pose_stand']); this.thrust(a, dt, H); }
       else if (a.throwT > 0) { /* đang ném lao: để hết động tác */ }
       else if (k.do === 'prone' || k.do === 'fall') this.setAct(a, ['pose_crouch', 'pose_hold_spear']);
       else this.setAct(a, a.slot === 0 && k.do === 'hold' ? ['pose_point', 'pose_hold_spear'] : ['pose_hold_spear', 'pose_stand']);
