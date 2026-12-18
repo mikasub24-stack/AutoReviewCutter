@@ -54,8 +54,8 @@ float Biquad::tick(float x) noexcept {
 }
 void V3Tone::prepare(double rate) noexcept {
     for(auto& f:bands){
-        f.low.configure(Biquad::peak,rate,205,1.16,-3.3);
-        f.heart.configure(Biquad::peak,rate,650,.69,8.0);
+        f.low.configure(Biquad::peak,rate,205,1.16,-4.0);
+        f.heart.configure(Biquad::peak,rate,605,.72,9.8);
         f.body.configure(Biquad::peak,rate,1200,1.05,1.45);
         f.diction.configure(Biquad::peak,rate,2350,.77,3.7);
         f.bite.configure(Biquad::bandPass,rate,std::min(3150.,rate*.31),1.2);
@@ -403,7 +403,7 @@ void VocalChain::processAmbience(float& left,float& right,bool openRoom,float* r
         wetR+=(wetMud[1].tick(wetR)-wetR)*stage.wetTone;
         widenWet(wetL,wetR,stage.side);
     }
-    const float stereoBloom=(.058f+.012f*(1.f-activity))*p.v3Color
+    const float stereoBloom=(.076f+.014f*(1.f-activity))*p.v3Color
         *std::clamp(reverbNow/.18f,0.f,1.45f);
     wetL+=echoWet[0]*echoMix+bloom[0]*stereoBloom;
     wetR+=echoWet[1]*echoMix+bloom[1]*stereoBloom;
