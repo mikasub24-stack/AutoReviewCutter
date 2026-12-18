@@ -19,8 +19,10 @@ Thêm bản thu: bỏ file WAV vào thư mục tương ứng, Muse tự chọn n
 Live3D đã gửi sẵn các sự kiện sau nhưng chưa có bản thu thật CC0 nên đang im: `bomb` (bom rơi rít), `dive` (máy bay bổ nhào),
 `rocket` (súng phóng rốc-két), `tracks` (xích xe tăng), `radio` (bộ đàm). Có bản thu thì thả vào thư mục cùng tên là dùng ngay.
 
-Trận thời cổ: Live3D gửi thêm `arrow` (tên bay), `javelin` (lao), `hoof` (vó ngựa phi theo đội kỵ binh); chưa có bản thu thật CC0 nên đang im.
+Trận thời cổ: Live3D gửi thêm `arrow` (tên bay), `javelin` (lao), `hoof` (vó ngựa phi theo đội kỵ binh); đã có bản thu thật (xem dòng cuối).
 Bước hành quân (`steps`) và đá lăn nảy xuống sườn (`boom`) dùng bản thu có sẵn. Muốn có tiếng kiếm khiên, tên, vó ngựa: thả WAV CC0 vào thư mục tên trùng (`arrow`, `javelin`, `hoof`) và ghi nguồn vào `NGUON-VA-GIAY-PHEP.json`.
 Giáp lá cà thời cổ: Live3D gửi `swish` (kiếm vút gió), `clash` (kim loại va nhau), `spearhit` (mũi giáo đâm khiên gỗ/mây, dùng chung thư mục `arrowhit`), `arrowhit` (tên cắm xuống, cứ ba mũi một tiếng).
 Các bản thu này lấy từ gói Kenney Impact Sounds và RPG Audio (CC0 1.0), ghi nguồn trong `NGUON-VA-GIAY-PHEP.json`. Tên và lao bay dùng lại tiếng vút gió thật của dao (`swish`, nhỏ tiếng) vì chưa có bản thu CC0 riêng. Chưa có bản thu CC0 cho tiếng dây cung, vó ngựa (`hoof`) và tiếng hô nên các loại đó vẫn im; thả WAV vào thư mục tên trùng là tự phát.
 Hải chiến: tàu gửi `oars` (mái chèo khua nước, mỗi 2–3 giây khi chiến thuyền chèo đang chạy) và `boat` (máy tàu) cùng `cannon`/`boom`/`rifle` khi bắn; dùng lại các thư mục `oars`, `boat`, `cannon`, `boom` có sẵn, không thêm bản thu mới.
+
+Bổ sung: `arrow` (tiếng bật dây cung, MedicineStorm), `hoof` (vó ngựa, EZduzziteh; loại phát liền mạch), `shout` (hò xông trận) và `grunt` (rên khi ngã) (HaelDB). Nguồn: mục OpenGameArt tương ứng (CC0), lấy từ bản sao CC0 của zuujis-cc0 trên GitHub; ghi trong `NGUON-VA-GIAY-PHEP.json`, có test `life-sfx-provenance` kiểm mỗi file đều có nguồn và CC0.

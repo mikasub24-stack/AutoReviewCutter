@@ -622,7 +622,16 @@ export function buildNativeScene(scene,renderer,s,actorIds=[],skyLight=null,libr
     };
     gm.customProgramCacheKey=()=>(prevKey?prevKey():'')+'|native-snow-v1';
   }
-  const land=support(new THREE.Mesh(terrain,gm),false);land.name='native_terrain';group.add(land);
+  const land=support(new THREE.Mesh(terrain,gm),false);land.name='native_terrain';land.userData.water=s.materials[s.terrain.mat]?.finish==='water';group.add(land);
+  {   /* đất kéo dài ra ngoài mép bản đồ (thoải dần về độ cao nền, xa dần ngả màu sương trời): máy quay nhìn lệch mép không còn thấy khoảng xám trống */
+    const E=Math.min(560,Math.max(w,d)*16),n=34,ax=(half)=>{const a=[],b=[],i0=half-1;for(let k=0;k<=n;k++){const t=Math.pow(k/n,2.2);a.push(-(E*t+(1-t)*i0));b.push(E*t+(1-t)*i0);}return [a.reverse(),b];},[xa,xb]=ax(w/2),[za,zb]=ax(d/2),xs=[...xa,...xb],zs=[...za,...zb];
+    const nx=n,nz=n,pv=[],uvs=[],cl=[],idx=[],fade=Math.min(300,E*.6),haze=new THREE.Color(s.light.sky||'#b8c4cc'),gc=gm.color||new THREE.Color(1,1,1);let mr=0,mg=0,mb=0;for(let i=0;i<colors.length;i+=3){mr+=colors[i];mg+=colors[i+1];mb+=colors[i+2];}const nc=Math.max(1,colors.length/3);mr/=nc;mg/=nc;mb/=nc;
+    for(let j=0;j<zs.length;j++)for(let i=0;i<xs.length;i++){const x=xs[i],z=zs[j],cx=THREE.MathUtils.clamp(x,-w/2,w/2),cz=THREE.MathUtils.clamp(z,-d/2,d/2),out=Math.hypot(x-cx,z-cz),hz=THREE.MathUtils.smoothstep(out,70,E)*.85;
+      pv.push(x,h0+(hgt(cx,cz)-h0)*(1-THREE.MathUtils.smoothstep(out,0,fade))-(out>0?.03:.1),z);uvs.push(x/w+.5,.5-z/d);cl.push(THREE.MathUtils.lerp(mr,haze.r/Math.max(.18,gc.r)*1.6,hz),THREE.MathUtils.lerp(mg,haze.g/Math.max(.18,gc.g)*1.6,hz),THREE.MathUtils.lerp(mb,haze.b/Math.max(.18,gc.b)*1.6,hz));}
+    for(let j=0;j<zs.length-1;j++)for(let i=0;i<xs.length-1;i++){if(i===nx&&j===nz)continue;const a0=j*xs.length+i,a1=a0+1,b0=a0+xs.length,b1=b0+1;idx.push(a0,b0,a1,a1,b0,b1);}
+    const ag=new THREE.BufferGeometry();ag.setAttribute('position',new THREE.Float32BufferAttribute(pv,3));ag.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2));ag.setAttribute('color',new THREE.Float32BufferAttribute(cl,3));ag.setIndex(idx);ag.computeVertexNormals();
+    const apron=support(new THREE.Mesh(ag,gm),false);apron.name='native_apron';group.add(apron);
+  }
   if(s.terrain.boulders){   /* đá tảng lăn đầy sườn đèo và lòng khe, to nhỏ khác nhau, cắm một phần xuống đất */
     const R=rng((s.seed??23)+911),want=Math.min(900,Math.round(s.terrain.boulders*w*d/22)),kinds=[0,1,2,3].map(()=>rockLump(R,1,.72,.9,.42,.2));
     const lists=kinds.map(()=>[]),m4=new THREE.Matrix4(),q=new THREE.Quaternion(),e3=new THREE.Euler();

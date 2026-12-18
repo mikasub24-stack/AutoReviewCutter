@@ -992,5 +992,229 @@
   "lib": "Kenney RPG Audio (Kenney, kenney.nl)",
   "page": "https://kenney.nl/assets/rpg-audio",
   "license": "CC0 1.0"
+ },
+ {
+  "file": "arrow/longbow_1.wav",
+  "seconds": 0.29,
+  "lib": "Medieval sound effects - Weapon Textures (MedicineStorm, OpenGameArt) — English Longbow Shoot",
+  "page": "https://opengameart.org/content/medieval-sound-effects-weapon-textures",
+  "license": "CC0 1.0 (bản sao CC0 của zuujis-cc0 từ mục OpenGameArt; chưa đối chiếu trực tiếp trang gốc)"
+ },
+ {
+  "file": "arrow/longbow_2.wav",
+  "seconds": 0.29,
+  "lib": "Medieval sound effects - Weapon Textures (MedicineStorm, OpenGameArt) — English Longbow Shoot",
+  "page": "https://opengameart.org/content/medieval-sound-effects-weapon-textures",
+  "license": "CC0 1.0 (bản sao CC0 của zuujis-cc0 từ mục OpenGameArt; chưa đối chiếu trực tiếp trang gốc)"
+ },
+ {
+  "file": "arrow/longbow_3.wav",
+  "seconds": 0.28,
+  "lib": "Medieval sound effects - Weapon Textures (MedicineStorm, OpenGameArt) — English Longbow Shoot",
+  "page": "https://opengameart.org/content/medieval-sound-effects-weapon-textures",
+  "license": "CC0 1.0 (bản sao CC0 của zuujis-cc0 từ mục OpenGameArt; chưa đối chiếu trực tiếp trang gốc)"
+ },
+ {
+  "file": "arrow/longbow_4.wav",
+  "seconds": 0.3,
+  "lib": "Medieval sound effects - Weapon Textures (MedicineStorm, OpenGameArt) — English Longbow Shoot",
+  "page": "https://opengameart.org/content/medieval-sound-effects-weapon-textures",
+  "license": "CC0 1.0 (bản sao CC0 của zuujis-cc0 từ mục OpenGameArt; chưa đối chiếu trực tiếp trang gốc)"
+ },
+ {
+  "file": "arrow/longbow_5.wav",
+  "seconds": 0.29,
+  "lib": "Medieval sound effects - Weapon Textures (MedicineStorm, OpenGameArt) — English Longbow Shoot",
+  "page": "https://opengameart.org/content/medieval-sound-effects-weapon-textures",
+  "license": "CC0 1.0 (bản sao CC0 của zuujis-cc0 từ mục OpenGameArt; chưa đối chiếu trực tiếp trang gốc)"
+ },
+ {
+  "file": "arrow/longbow_6.wav",
+  "seconds": 0.27,
+  "lib": "Medieval sound effects - Weapon Textures (MedicineStorm, OpenGameArt) — English Longbow Shoot",
+  "page": "https://opengameart.org/content/medieval-sound-effects-weapon-textures",
+  "license": "CC0 1.0 (bản sao CC0 của zuujis-cc0 từ mục OpenGameArt; chưa đối chiếu trực tiếp trang gốc)"
+ },
+ {
+  "file": "hoof/trot_1.wav",
+  "seconds": 5.2,
+  "lib": "Horse Trotting (EZduzziteh, OpenGameArt)",
+  "page": "https://opengameart.org/content/horse-trotting",
+  "license": "CC0 1.0 (bản sao CC0 của zuujis-cc0 từ mục OpenGameArt; chưa đối chiếu trực tiếp trang gốc)"
+ },
+ {
+  "file": "hoof/trot_2.wav",
+  "seconds": 5.4,
+  "lib": "Horse Trotting (EZduzziteh, OpenGameArt)",
+  "page": "https://opengameart.org/content/horse-trotting",
+  "license": "CC0 1.0 (bản sao CC0 của zuujis-cc0 từ mục OpenGameArt; chưa đối chiếu trực tiếp trang gốc)"
+ },
+ {
+  "file": "hoof/canter_1.wav",
+  "seconds": 4.0,
+  "lib": "Horse Trotting (EZduzziteh, OpenGameArt), nhanh 1,3 lần (giữ cao độ)",
+  "page": "https://opengameart.org/content/horse-trotting",
+  "license": "CC0 1.0 (bản sao CC0 của zuujis-cc0 từ mục OpenGameArt; chưa đối chiếu trực tiếp trang gốc)"
+ },
+ {
+  "file": "shout/1yell1.wav",
+  "seconds": 0.6,
+  "lib": "Male Grunt/Yelling sounds (HaelDB, OpenGameArt)",
+  "page": "https://opengameart.org/content/male-gruntyelling-sounds",
+  "license": "CC0 1.0 (bản sao CC0 của zuujis-cc0 từ mục OpenGameArt; chưa đối chiếu trực tiếp trang gốc)"
+ },
+ {
+  "file": "shout/1yell3.wav",
+  "seconds": 0.96,
+  "lib": "Male Grunt/Yelling sounds (HaelDB, OpenGameArt)",
+  "page": "https://opengameart.org/content/male-gruntyelling-sounds",
+  "license": "CC0 1.0 (bản sao CC0 của zuujis-cc0 từ mục OpenGameArt; chưa đối chiếu trực tiếp trang gốc)"
+ },
+ {
+  "file": "shout/1yell5.wav",
+  "seconds": 0.77,
+  "lib": "Male Grunt/Yelling sounds (HaelDB, OpenGameArt)",
+  "page": "https://opengameart.org/content/male-gruntyelling-sounds",
+  "license": "CC0 1.0 (bản sao CC0 của zuujis-cc0 từ mục OpenGameArt; chưa đối chiếu trực tiếp trang gốc)"
+ },
+ {
+  "file": "shout/1yell7.wav",
+  "seconds": 0.68,
+  "lib": "Male Grunt/Yelling sounds (HaelDB, OpenGameArt)",
+  "page": "https://opengameart.org/content/male-gruntyelling-sounds",
+  "license": "CC0 1.0 (bản sao CC0 của zuujis-cc0 từ mục OpenGameArt; chưa đối chiếu trực tiếp trang gốc)"
+ },
+ {
+  "file": "shout/1yell9.wav",
+  "seconds": 0.5,
+  "lib": "Male Grunt/Yelling sounds (HaelDB, OpenGameArt)",
+  "page": "https://opengameart.org/content/male-gruntyelling-sounds",
+  "license": "CC0 1.0 (bản sao CC0 của zuujis-cc0 từ mục OpenGameArt; chưa đối chiếu trực tiếp trang gốc)"
+ },
+ {
+  "file": "shout/1yell11.wav",
+  "seconds": 0.97,
+  "lib": "Male Grunt/Yelling sounds (HaelDB, OpenGameArt)",
+  "page": "https://opengameart.org/content/male-gruntyelling-sounds",
+  "license": "CC0 1.0 (bản sao CC0 của zuujis-cc0 từ mục OpenGameArt; chưa đối chiếu trực tiếp trang gốc)"
+ },
+ {
+  "file": "shout/2yell1.wav",
+  "seconds": 0.59,
+  "lib": "Male Grunt/Yelling sounds (HaelDB, OpenGameArt)",
+  "page": "https://opengameart.org/content/male-gruntyelling-sounds",
+  "license": "CC0 1.0 (bản sao CC0 của zuujis-cc0 từ mục OpenGameArt; chưa đối chiếu trực tiếp trang gốc)"
+ },
+ {
+  "file": "shout/2yell3.wav",
+  "seconds": 1.0,
+  "lib": "Male Grunt/Yelling sounds (HaelDB, OpenGameArt)",
+  "page": "https://opengameart.org/content/male-gruntyelling-sounds",
+  "license": "CC0 1.0 (bản sao CC0 của zuujis-cc0 từ mục OpenGameArt; chưa đối chiếu trực tiếp trang gốc)"
+ },
+ {
+  "file": "shout/2yell5.wav",
+  "seconds": 1.75,
+  "lib": "Male Grunt/Yelling sounds (HaelDB, OpenGameArt)",
+  "page": "https://opengameart.org/content/male-gruntyelling-sounds",
+  "license": "CC0 1.0 (bản sao CC0 của zuujis-cc0 từ mục OpenGameArt; chưa đối chiếu trực tiếp trang gốc)"
+ },
+ {
+  "file": "shout/2yell7.wav",
+  "seconds": 0.87,
+  "lib": "Male Grunt/Yelling sounds (HaelDB, OpenGameArt)",
+  "page": "https://opengameart.org/content/male-gruntyelling-sounds",
+  "license": "CC0 1.0 (bản sao CC0 của zuujis-cc0 từ mục OpenGameArt; chưa đối chiếu trực tiếp trang gốc)"
+ },
+ {
+  "file": "shout/3yell1.wav",
+  "seconds": 1.65,
+  "lib": "Male Grunt/Yelling sounds (HaelDB, OpenGameArt)",
+  "page": "https://opengameart.org/content/male-gruntyelling-sounds",
+  "license": "CC0 1.0 (bản sao CC0 của zuujis-cc0 từ mục OpenGameArt; chưa đối chiếu trực tiếp trang gốc)"
+ },
+ {
+  "file": "shout/3yell3.wav",
+  "seconds": 0.56,
+  "lib": "Male Grunt/Yelling sounds (HaelDB, OpenGameArt)",
+  "page": "https://opengameart.org/content/male-gruntyelling-sounds",
+  "license": "CC0 1.0 (bản sao CC0 của zuujis-cc0 từ mục OpenGameArt; chưa đối chiếu trực tiếp trang gốc)"
+ },
+ {
+  "file": "shout/3yell5.wav",
+  "seconds": 0.97,
+  "lib": "Male Grunt/Yelling sounds (HaelDB, OpenGameArt)",
+  "page": "https://opengameart.org/content/male-gruntyelling-sounds",
+  "license": "CC0 1.0 (bản sao CC0 của zuujis-cc0 từ mục OpenGameArt; chưa đối chiếu trực tiếp trang gốc)"
+ },
+ {
+  "file": "shout/3yell7.wav",
+  "seconds": 0.89,
+  "lib": "Male Grunt/Yelling sounds (HaelDB, OpenGameArt)",
+  "page": "https://opengameart.org/content/male-gruntyelling-sounds",
+  "license": "CC0 1.0 (bản sao CC0 của zuujis-cc0 từ mục OpenGameArt; chưa đối chiếu trực tiếp trang gốc)"
+ },
+ {
+  "file": "shout/yell2.wav",
+  "seconds": 1.51,
+  "lib": "Male Grunt/Yelling sounds (HaelDB, OpenGameArt)",
+  "page": "https://opengameart.org/content/male-gruntyelling-sounds",
+  "license": "CC0 1.0 (bản sao CC0 của zuujis-cc0 từ mục OpenGameArt; chưa đối chiếu trực tiếp trang gốc)"
+ },
+ {
+  "file": "shout/yell4.wav",
+  "seconds": 1.04,
+  "lib": "Male Grunt/Yelling sounds (HaelDB, OpenGameArt)",
+  "page": "https://opengameart.org/content/male-gruntyelling-sounds",
+  "license": "CC0 1.0 (bản sao CC0 của zuujis-cc0 từ mục OpenGameArt; chưa đối chiếu trực tiếp trang gốc)"
+ },
+ {
+  "file": "shout/yell6.wav",
+  "seconds": 0.99,
+  "lib": "Male Grunt/Yelling sounds (HaelDB, OpenGameArt)",
+  "page": "https://opengameart.org/content/male-gruntyelling-sounds",
+  "license": "CC0 1.0 (bản sao CC0 của zuujis-cc0 từ mục OpenGameArt; chưa đối chiếu trực tiếp trang gốc)"
+ },
+ {
+  "file": "grunt/3grunt1.wav",
+  "seconds": 0.5,
+  "lib": "Male Grunt/Yelling sounds (HaelDB, OpenGameArt)",
+  "page": "https://opengameart.org/content/male-gruntyelling-sounds",
+  "license": "CC0 1.0 (bản sao CC0 của zuujis-cc0 từ mục OpenGameArt; chưa đối chiếu trực tiếp trang gốc)"
+ },
+ {
+  "file": "grunt/3grunt2.wav",
+  "seconds": 0.73,
+  "lib": "Male Grunt/Yelling sounds (HaelDB, OpenGameArt)",
+  "page": "https://opengameart.org/content/male-gruntyelling-sounds",
+  "license": "CC0 1.0 (bản sao CC0 của zuujis-cc0 từ mục OpenGameArt; chưa đối chiếu trực tiếp trang gốc)"
+ },
+ {
+  "file": "grunt/3grunt3.wav",
+  "seconds": 0.5,
+  "lib": "Male Grunt/Yelling sounds (HaelDB, OpenGameArt)",
+  "page": "https://opengameart.org/content/male-gruntyelling-sounds",
+  "license": "CC0 1.0 (bản sao CC0 của zuujis-cc0 từ mục OpenGameArt; chưa đối chiếu trực tiếp trang gốc)"
+ },
+ {
+  "file": "grunt/3grunt4.wav",
+  "seconds": 0.26,
+  "lib": "Male Grunt/Yelling sounds (HaelDB, OpenGameArt)",
+  "page": "https://opengameart.org/content/male-gruntyelling-sounds",
+  "license": "CC0 1.0 (bản sao CC0 của zuujis-cc0 từ mục OpenGameArt; chưa đối chiếu trực tiếp trang gốc)"
+ },
+ {
+  "file": "grunt/3grunt5.wav",
+  "seconds": 0.37,
+  "lib": "Male Grunt/Yelling sounds (HaelDB, OpenGameArt)",
+  "page": "https://opengameart.org/content/male-gruntyelling-sounds",
+  "license": "CC0 1.0 (bản sao CC0 của zuujis-cc0 từ mục OpenGameArt; chưa đối chiếu trực tiếp trang gốc)"
+ },
+ {
+  "file": "grunt/3grunt6.wav",
+  "seconds": 1.14,
+  "lib": "Male Grunt/Yelling sounds (HaelDB, OpenGameArt)",
+  "page": "https://opengameart.org/content/male-gruntyelling-sounds",
+  "license": "CC0 1.0 (bản sao CC0 của zuujis-cc0 từ mục OpenGameArt; chưa đối chiếu trực tiếp trang gốc)"
  }
 ]
