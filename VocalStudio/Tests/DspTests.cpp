@@ -35,6 +35,42 @@ int main(){try{
         check(g==1.f,"no boost without backing");
     }
  }
+ for(double sr:{44100.,48000.,96000.}){
+    vocal::V3Finish polish;polish.prepare(sr);
+    auto trial=[&](bool processing){
+        polish.reset();std::array<double,5> e{};
+        for(int n=0;n<int(sr*.99);++n){
+            const auto t=n/sr;
+            const auto sine=[&](double hz){return std::sin(2*vocal::pi*hz*t);};
+            const bool air=t>=.34&&t<.60;
+            float x=static_cast<float>(air?.013*(sine(2703)+sine(4375)+sine(5157)+sine(440)):(t<.34?.14:.036)*(sine(197)+.31*sine(394)));
+            float l=x,r=x;
+            polish.process(x,l,r,processing?.8f:0.f);
+            check(l==r&&std::isfinite(l)&&std::abs(l)<1.f,"stable stereo-linked V3 finish");
+            if(!processing)check(l==x,"finish neutral with V3 disabled");
+            if(t>.20&&t<.33)e[0]+=l*l;
+            if(t>.34&&t<.35)e[1]+=l*l;
+            if(t>.48&&t<.58)e[2]+=l*l;
+            if(t>.62&&t<.65)e[3]+=l*l;
+            if(t>.84&&t<.98)e[4]+=l*l;
+        }
+        return e;
+    };
+    const auto raw=trial(false),wet=trial(true);
+    check(wet==trial(true),"repeatable reset");
+    check(wet[1]>.24*raw[1]&&wet[2]<.32*raw[2]&&wet[3]>.55*raw[3],"preserve onset, soften breath, reopen on vowel");
+    check(wet[4]/wet[0]>1.7*raw[4]/raw[0],"reduce sustained syllable level spread");
+    vocal::VocalChain a,b;a.prepare(sr);b.prepare(sr);
+    auto q=vocal::preset(5);a.setParameters(q);q.reverb=0;q.delay=.2f;q.decaySeconds=3.6f;b.setParameters(q);
+    double diff=0;
+    for(int i=0;i<int(sr*.35);++i){
+        float x=.08f*std::sin(float(2*vocal::pi*190*i/sr)),l=x,r=x,u=x,v=x,al,ar,bl,br;
+        a.processAmbience(l,r,false,&al,&ar);b.processAmbience(u,v,false,&bl,&br);
+        check(al==bl&&ar==br,"V3 dry vocal is sample-identical when editing room and echo");
+        diff+=(l-u)*(l-u)+(r-v)*(r-v);
+    }
+    check(diff>.01,"V3 wet signal responds to room controls");
+ }
  check(std::abs(vocal::rideDryVocal(.30f,.20f,1.5f)-.40f)<1e-6f
        &&vocal::rideDryVocal(.07f,0,1.7f)==.07f,"rider must not boost wet returns");
  check(std::abs(vocal::dbToGain(-6)-.501187f)<.00001f,"dB conversion");

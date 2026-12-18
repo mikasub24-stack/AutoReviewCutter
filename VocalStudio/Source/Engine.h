@@ -124,7 +124,11 @@ public:
     void setSessionDirectory(juce::File dir) {sessionDirectory=std::move(dir);}
     const juce::File& session() const noexcept {return sessionDirectory;}
     juce::Result saveProject(const juce::File&,const vocal::EqSettings* storedEq=nullptr);
-    juce::Result loadProject(const juce::File&);
+    juce::Result loadProject(const juce::File&,bool importLiveSetup=false);
+    static bool isAutoTune(const juce::PluginDescription& desc){
+        const auto name=desc.name.toLowerCase().retainCharacters("abcdefghijklmnopqrstuvwxyz");
+        return name.contains("autotune")&&desc.manufacturerName.containsIgnoreCase("antares");
+    }
     void newProject();
     juce::var projectState(const vocal::EqSettings* storedEq=nullptr) const;
     void createDemo();
@@ -170,6 +174,10 @@ private:
     std::unique_ptr<juce::AudioPluginInstance> plugin;
     juce::AudioBuffer<float> vocalBus,musicBus,monoInput,alignedDry,roomInput,roomSmall,roomPlate;
     juce::MidiBuffer midi;
+    // Dedicated live state. A prior Studio take cannot seed a reverb or compressor tail.
+    vocal::VocalChain v3Mic,v3RoomFx;
+    vocal::VoiceRide liveRider;
+    vocal::Limiter liveLimiter;
     vocal::VoiceRide rider;
     vocal::V3DirectLevel v3DirectLevel;
     vocal::VocalChain playbackFx,monitorFx,vocalAmbience;

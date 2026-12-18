@@ -2,6 +2,16 @@
 
 Ứng dụng Windows x64 để hát trên beat, thu micro qua sound card và mix vocal tại máy. Dự án nằm trong `VocalStudio/`, nhánh `vocal-studio`, không sửa Chùa Việt Online.
 
+## 1.5.12 · V3 Live
+
+Khi bật mic, giọng đi qua một đường V3 duy nhất. Bộ xử lý tự cân âm lượng từng âm tiết, giảm hơi lấy vào kéo dài và làm rõ nguyên âm. Tùy chỉnh vang dài, đuôi và echo trực tiếp trên màn hình hát. Trong Vang V3, nút Đặt lại vang V3 đưa hiệu ứng phòng về mức ban đầu.
+
+Bản này dùng phần nén, lọc xì và màu giọng tích hợp. App không tự nạp thêm FabFilter, không áp dụng EQ, lọc ồn, mức tổng hay vang từ phiên Studio cũ. Khi cài đè, app tạo phiên V3 riêng và giữ gain mic hợp lệ cùng trạng thái Antares Auto-Tune nhận diện được. Phần chỉnh tông và thiết bị nằm trong mục Micro, tông và Auto-Tune. Tắt Direct Out trên sound card để tránh nghe lẫn giọng mộc khi kiểm âm qua app.
+
+Thư mục thu cho phép tìm WAV mic gốc. Ứng dụng không sửa WAV cũ. Khi hát trực tiếp, V3 không căn lại thời điểm từng chữ như trong bản hậu kỳ.
+
+## Lịch sử phiên bản
+
 ## 1.5.11 · Chỉ dùng V3 Live khi hát
 
 - Mở **Hát với YouTube**, bật mic để nghe V3 qua tai nghe. Nếu dùng kiểm âm qua app, tắt Direct Out trên sound card để tránh nghe lẫn giọng mộc.

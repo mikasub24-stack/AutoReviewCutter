@@ -45,12 +45,12 @@ void StudioEngine::prepareForTest(double sr,int block){testMode=true;withAudioSt
 void StudioEngine::withAudioStopped(const std::function<void()>& edit){const bool attached=callbackAttached;suspending.store(true);if(attached){devices.removeAudioCallback(this);callbackAttached=false;}try{edit();}catch(...){if(attached){devices.addAudioCallback(this);callbackAttached=true;}suspending=false;throw;}if(attached){devices.addAudioCallback(this);callbackAttached=true;}suspending.store(false);}
 void StudioEngine::prepare(double sr,int block){
     sampleRate.store(sr>0?sr:48000);currentBlock.store(juce::jlimit(16,8192,block));const auto n=currentBlock.load();
-    vocalBus.setSize(2,n);roomInput.setSize(2,n);roomSmall.setSize(2,n);roomPlate.setSize(2,n);space.prepare(rate(),n);for(auto& f:spaceWetMud)f.configure(vocal::Biquad::peak,rate(),310,.8,-3.0);vendorRack.prepare(rate(),n);musicBus.setSize(2,n);monoInput.setSize(1,n);alignedDry.setSize(2,n);liveTuneBlend.prepare(rate());clipHoldSamples=0;inputClipped.store(false);playbackFx.prepare(rate());monitorFx.prepare(rate());vocalAmbience.prepare(rate());rider.prepare(rate());v3DirectLevel.prepare(rate());limiter.prepare(rate());micNoise.prepare(rate());playbackNoise.prepare(rate());
+    vocalBus.setSize(2,n);roomInput.setSize(2,n);roomSmall.setSize(2,n);roomPlate.setSize(2,n);space.prepare(rate(),n);for(auto& f:spaceWetMud)f.configure(vocal::Biquad::peak,rate(),310,.8,-3.0);vendorRack.prepare(rate(),n);musicBus.setSize(2,n);monoInput.setSize(1,n);alignedDry.setSize(2,n);liveTuneBlend.prepare(rate());clipHoldSamples=0;inputClipped.store(false);playbackFx.prepare(rate());monitorFx.prepare(rate());vocalAmbience.prepare(rate());v3Mic.prepare(rate());v3RoomFx.prepare(rate());liveRider.prepare(rate());liveLimiter.prepare(rate());rider.prepare(rate());v3DirectLevel.prepare(rate());limiter.prepare(rate());micNoise.prepare(rate());playbackNoise.prepare(rate());
     for(auto& d:musicDelay)d.prepare(rate(),2.1);smoothing=static_cast<float>(1-std::exp(-1/(rate()*.020)));currentMaster=vocal::dbToGain(masterDb.load());
     if(plugin){plugin->setPlayConfigDetails(pluginInputs.load(),pluginOutputs.load(),rate(),n);plugin->prepareToPlay(rate(),n);pluginLatency.store(juce::jlimit(0,static_cast<int>(rate()*2),plugin->getLatencySamples()));const double tail=plugin->getTailLengthSeconds();pluginTailSeconds.store(std::isfinite(tail)?juce::jlimit(0.0,30.0,tail):0);}
     resetProcessing();
 }
-void StudioEngine::resetProcessing(){currentMaster=vocal::dbToGain(masterDb.load());currentMonitorVocalGain=1;monitorVocalPeak.store(0);monitorEffectsPeak.store(0);playbackFx.reset();monitorFx.reset();vocalAmbience.reset();rider.reset();v3DirectLevel.reset();space.reset();vendorRack.reset();spaceShortGain=spaceLongGain=spaceEnv=spaceGlue=spaceSpread=spaceDistance=0;for(auto& f:spaceWetMud)f.reset();limiter.reset();micNoise.reset();playbackNoise.reset();liveTuneBlend.reset();liveTuneWasActive=false;for(auto& d:musicDelay)d.reset();if(plugin)plugin->reset();for(auto& t:tracks){const float p=juce::jlimit(-1.0f,1.0f,t->pan.load());const float g=vocal::dbToGain(t->gainDb.load())*(t->audio.getNumChannels()>1?1.41421356f:1.0f);t->leftGain=g*std::cos((p+1)*static_cast<float>(vocal::pi)*.25f);t->rightGain=g*std::sin((p+1)*static_cast<float>(vocal::pi)*.25f);}}
+void StudioEngine::resetProcessing(){currentMaster=vocal::dbToGain(masterDb.load());currentMonitorVocalGain=1;monitorVocalPeak.store(0);monitorEffectsPeak.store(0);playbackFx.reset();monitorFx.reset();vocalAmbience.reset();v3Mic.reset();v3RoomFx.reset();liveRider.reset();liveLimiter.reset();rider.reset();v3DirectLevel.reset();space.reset();vendorRack.reset();spaceShortGain=spaceLongGain=spaceEnv=spaceGlue=spaceSpread=spaceDistance=0;for(auto& f:spaceWetMud)f.reset();limiter.reset();micNoise.reset();playbackNoise.reset();liveTuneBlend.reset();liveTuneWasActive=false;for(auto& d:musicDelay)d.reset();if(plugin)plugin->reset();for(auto& t:tracks){const float p=juce::jlimit(-1.0f,1.0f,t->pan.load());const float g=vocal::dbToGain(t->gainDb.load())*(t->audio.getNumChannels()>1?1.41421356f:1.0f);t->leftGain=g*std::cos((p+1)*static_cast<float>(vocal::pi)*.25f);t->rightGain=g*std::sin((p+1)*static_cast<float>(vocal::pi)*.25f);}}
 void StudioEngine::audioDeviceAboutToStart(juce::AudioIODevice* device){if(!device)return;if(recording.load()&&!suspending.load()){recordingFault.store(2);activeWriter.store(nullptr);recording.store(false);}driverInputLatency.store(device->getInputLatencyInSamples());driverOutputLatency.store(device->getOutputLatencyInSamples());prepare(device->getCurrentSampleRate(),device->getCurrentBufferSizeSamples());}
 void StudioEngine::audioDeviceStopped(){if(recording.load()&&!suspending.load()){recordingFault.store(2);activeWriter.store(nullptr);recording.store(false);}inputPresent.store(false);}
 void StudioEngine::audioDeviceError(const juce::String& error){juce::ignoreUnused(error);recordingFault.store(2);}
@@ -64,7 +64,8 @@ void StudioEngine::selectPreset(int i){const auto personal=eqSettings();const au
     highPass=p.highPassHz;warmth=p.warmthDb;presence=p.presenceDb;threshold=p.thresholdDb;ratio=p.ratio;makeup=p.makeupDb;deEss=p.deEss;reverb=p.reverb;shortReverb=p.shortReverb;delay=p.delay;delayMs=p.delayMs;decaySeconds=p.decaySeconds;preDelayMs=p.preDelayMs;damping=p.damping;width=p.width;delayFeedback=p.delayFeedback;deharsh=p.deharsh;leveling=p.leveling;dynamicTame=p.dynamicTame;reverbDuck=p.reverbDuck;if(i==4)applyEq(personal);}
 vocal::VocalParameters StudioEngine::liveV3Parameters() const noexcept {
     auto p=vocal::preset(5);
-    p.inputDb=inputDb.load();
+    const auto trim=inputDb.load();
+    p.inputDb=std::isfinite(trim)?juce::jlimit(-24.f,12.f,trim):0.f;
     p.shortReverb=v3Room.shortReverb.load();
     p.reverb=v3Room.reverb.load();
     p.decaySeconds=v3Room.decaySeconds.load();
@@ -90,9 +91,14 @@ void StudioEngine::audioDeviceIOCallbackWithContext(const float* const* inputs,i
     // Select one profile per audio callback, including the post-plugin FX returns.
     const bool useV3=liveV3.load()&&liveMode.load()&&!eqListening.load()&&!calibrationInputOnly.load();
     auto p=useV3?liveV3Parameters():parameters();
-    if(vendorRack.active(vocal::VendorVocalRack::Compressor)){p.ratio=1;p.makeupDb=0;}
-    if(vendorRack.active(vocal::VendorVocalRack::DeEsser))p.deEss=0;
-    playbackFx.setParameters(p);monitorFx.setParameters(p);vocalAmbience.setParameters(p);
+    if(useV3){
+        v3Mic.setParameters(p);
+        v3RoomFx.setParameters(p);
+    }else{
+        if(vendorRack.active(vocal::VendorVocalRack::Compressor)){p.ratio=1;p.makeupDb=0;}
+        if(vendorRack.active(vocal::VendorVocalRack::DeEsser))p.deEss=0;
+        playbackFx.setParameters(p);monitorFx.setParameters(p);vocalAmbience.setParameters(p);
+    }
     const int maxBlock=currentBlock.load();
     for(int offset=0;offset<count;offset+=maxBlock){const int n=juce::jmin(maxBlock,count-offset);float* out[2]={numOutputs>0&&outputs[0]?outputs[0]+offset:nullptr,numOutputs>1&&outputs[1]?outputs[1]+offset:nullptr};
         processChunk(input?input+offset:nullptr,out,juce::jmin(2,numOutputs),n,true,true,p,useV3);}
@@ -102,13 +108,20 @@ void StudioEngine::processChunk(const float* input,float* const* output,int chan
     if(recordInput){if(auto* w=activeWriter.load()){auto* raw=monoInput.getWritePointer(0);for(int i=0;i<count;++i)raw[i]=input?input[i]:0;const float* data[]={raw};if(w->write(data,count))capturedFrames.fetch_add(count);else{recordingFault.store(1);activeWriter.store(nullptr);recording.store(false);playing.store(false);}}}
     bool anySolo=false;for(const auto& t:tracks)if(t->solo.load())anySolo=true;
     const bool audition=eqListening.load();
-    if(rolling&&(!liveMode.load()||audition)&&!calibrationInputOnly.load()){for(std::size_t trackIndex=0;trackIndex<(audition?1:tracks.size());++trackIndex){auto& t=audition?*eqAudition:*tracks[trackIndex];if(!audition&&(t.mute.load()||(anySolo&&!t.solo.load())))continue;auto& bus=t.vocal?vocalBus:musicBus;const float pan=juce::jlimit(-1.0f,1.0f,t.pan.load());const float g=vocal::dbToGain(t.gainDb.load())*(t.audio.getNumChannels()>1?1.41421356f:1.0f);const float gl=g*std::cos((pan+1)*static_cast<float>(vocal::pi)*.25f),gr=g*std::sin((pan+1)*static_cast<float>(vocal::pi)*.25f);
+    if(!useV3&&rolling&&(!liveMode.load()||audition)&&!calibrationInputOnly.load()){for(std::size_t trackIndex=0;trackIndex<(audition?1:tracks.size());++trackIndex){auto& t=audition?*eqAudition:*tracks[trackIndex];if(!audition&&(t.mute.load()||(anySolo&&!t.solo.load())))continue;auto& bus=t.vocal?vocalBus:musicBus;const float pan=juce::jlimit(-1.0f,1.0f,t.pan.load());const float g=vocal::dbToGain(t.gainDb.load())*(t.audio.getNumChannels()>1?1.41421356f:1.0f);const float gl=g*std::cos((pan+1)*static_cast<float>(vocal::pi)*.25f),gr=g*std::sin((pan+1)*static_cast<float>(vocal::pi)*.25f);
         for(int i=0;i<count;++i){t.leftGain+=(gl-t.leftGain)*smoothing;t.rightGain+=(gr-t.rightGain)*smoothing;const double seconds=static_cast<double>(startFrame+i)/sr-t.start;if(seconds<0||seconds>=t.duration())continue;const double position=(seconds+t.trimIn)*t.sourceRate;const auto frame=static_cast<juce::int64>(position);if(frame<0||frame>=t.audio.getNumSamples())continue;const int a=static_cast<int>(frame),b=juce::jmin(a+1,t.audio.getNumSamples()-1);const float blend=static_cast<float>(position-frame);const int right=t.audio.getNumChannels()>1?1:0;const float l=t.audio.getSample(0,a)+(t.audio.getSample(0,b)-t.audio.getSample(0,a))*blend;const float r=t.audio.getSample(right,a)+(t.audio.getSample(right,b)-t.audio.getSample(right,a))*blend;bus.addSample(0,i,l*t.leftGain);bus.addSample(1,i,r*t.rightGain);}}
     }
     if(liveMonitor&&liveMode.load()&&!audition)liveMusic->render(musicBus.getWritePointer(0),musicBus.getWritePointer(1),count,sr);
     const bool calibration=calibrationInputOnly.load();
-    const float noise=(fx.bypass||calibration)?0.0f:noiseReduction.load();
+    const float noise=(useV3||fx.bypass||calibration)?0.0f:noiseReduction.load();
     for(int i=0;i<count;++i){
+        if(useV3){
+            // One mic only. Neither the Studio transport nor its expander feeds this bus.
+            float l=monitor.load()&&input?input[i]*.70710678f:0.f,r=l;
+            v3Mic.processDry(l,r);
+            vocalBus.setSample(0,i,l);vocalBus.setSample(1,i,r);
+            continue;
+        }
         float l=vocalBus.getSample(0,i),r=vocalBus.getSample(1,i);
         if(!calibration&&!fx.bypass)playbackNoise.process(l,r,noise);
         playbackFx.processDry(l,r);
@@ -139,16 +152,17 @@ void StudioEngine::processChunk(const float* input,float* const* output,int chan
         liveTuneBlend.mix(alignedDry.getSample(0,i),alignedDry.getSample(1,i),l[i],r[i]);
     }
     // The independent insert rack runs only on the vocal, post-Antares.
-    if(!fx.bypass&&!calibration)vendorRack.process(vocalBus,count,fx.v3Color>0.f);
+    if(!useV3&&!fx.bypass&&!calibration)vendorRack.process(vocalBus,count,fx.v3Color>0.f);
     // Antares receives the dry vocal; ambience returns are added afterwards.
     float effects=0;
     const bool mixOpenRoom=!useV3&&openRoom.load()&&space.isReady()&&!fx.bypass&&!calibration;
     if(!calibration){
+        auto& ambience=useV3?v3RoomFx:vocalAmbience;
         auto* dryL=roomInput.getWritePointer(0);auto* dryR=roomInput.getWritePointer(1);
         for(int i=0;i<count;++i){
             float l=vocalBus.getSample(0,i),r=vocalBus.getSample(1,i);
-            vocalAmbience.processAmbience(l,r,mixOpenRoom,&dryL[i],&dryR[i]);
-            effects=juce::jmax(effects,vocalAmbience.effectsPeak());
+            ambience.processAmbience(l,r,mixOpenRoom,&dryL[i],&dryR[i]);
+            effects=juce::jmax(effects,ambience.effectsPeak());
             vocalBus.setSample(0,i,l);vocalBus.setSample(1,i,r);
         }
         if(mixOpenRoom){
@@ -201,11 +215,14 @@ void StudioEngine::processChunk(const float* input,float* const* output,int chan
     const float liveColor=phonesVocal&&allowRide?fx.v3Color:0.f;
     if(liveColor<=0.f)v3DirectLevel.reset();
     float phonesPeak=0;
-    float maximum=0;const float targetMaster=vocal::dbToGain(masterDb.load());
-    for(int i=0;i<count;++i){float ml=musicBus.getSample(0,i),mr=musicBus.getSample(1,i);const float delayedLeft=latency>0?musicDelay[0].tap(latency):ml,delayedRight=latency>0?musicDelay[1].tap(latency):mr;musicDelay[0].push(ml);musicDelay[1].push(mr);ml=delayedLeft;mr=delayedRight;currentMaster+=(targetMaster-currentMaster)*smoothing;currentMonitorVocalGain+=(phonesTarget-currentMonitorVocalGain)*smoothing;
+    auto& beatRider=useV3?liveRider:rider;
+    auto& ceiling=useV3?liveLimiter:limiter;
+    float maximum=0;
+    const float targetMaster=vocal::dbToGain(useV3?-3.f:masterDb.load());
+    for(int i=0;i<count;++i){float ml=musicBus.getSample(0,i),mr=musicBus.getSample(1,i);const float delayedLeft=latency>0?musicDelay[0].tap(latency):ml,delayedRight=latency>0?musicDelay[1].tap(latency):mr;musicDelay[0].push(ml);musicDelay[1].push(mr);ml=delayedLeft;mr=delayedRight;if(useV3)currentMaster=targetMaster;else currentMaster+=(targetMaster-currentMaster)*smoothing;currentMonitorVocalGain+=(phonesTarget-currentMonitorVocalGain)*smoothing;
         const float directL=allowRide?roomInput.getSample(0,i):0.f;
         const float directR=allowRide?roomInput.getSample(1,i):0.f;
-        const float byBeat=allowRide?rider.next(directL,directR,ml,mr,mixRide):1.f;
+        const float byBeat=allowRide?beatRider.next(directL,directR,ml,mr,mixRide):1.f;
         // Use the larger of voice make-up and beat rider, not their sum.
         const float byVoice=liveColor>0.f?v3DirectLevel.next(directL,directR,liveColor):1.f;
         const float lift=std::max(byBeat,byVoice);
@@ -214,8 +231,8 @@ void StudioEngine::processChunk(const float* input,float* const* output,int chan
         const float vl=vocal::rideDryVocal(vocalBus.getSample(0,i),directL,lift)*trim;
         const float vr=vocal::rideDryVocal(vocalBus.getSample(1,i),directR,lift)*trim;
         if(phonesVocal)phonesPeak=juce::jmax(phonesPeak,std::abs(vl),std::abs(vr));
-        float l=(ml+vl)*currentMaster,r=(mr+vr)*currentMaster;limiter.process(l,r);maximum=juce::jmax(maximum,std::abs(l),std::abs(r));if(channels>0&&output[0])output[0][i]=l;if(channels>1&&output[1])output[1][i]=r;}
-    monitorVocalPeak.store(phonesPeak);outputPeak.store(maximum);gainReduction.store(juce::jmax(playbackFx.gainReductionDb(),monitorFx.gainReductionDb()));
+        float l=(ml+vl)*currentMaster,r=(mr+vr)*currentMaster;ceiling.process(l,r);maximum=juce::jmax(maximum,std::abs(l),std::abs(r));if(channels>0&&output[0])output[0][i]=l;if(channels>1&&output[1])output[1][i]=r;}
+    monitorVocalPeak.store(phonesPeak);outputPeak.store(maximum);gainReduction.store(useV3?v3Mic.gainReductionDb():juce::jmax(playbackFx.gainReductionDb(),monitorFx.gainReductionDb()));
     if(rolling){positionFrames.store(startFrame+count);if(!recording.load()&&!offline&&position()>(audition?eqAudition->duration():duration())+effectTailSeconds()){playing.store(false);eqListening=false;}}
 }
 juce::Result StudioEngine::readTrack(const juce::File& file,bool isVocal,std::unique_ptr<StudioTrack>& result){
@@ -323,8 +340,25 @@ juce::var StudioEngine::projectState(const vocal::EqSettings* storedEq) const {
     return juce::var(state);
 }
 juce::Result StudioEngine::saveProject(const juce::File& file,const vocal::EqSettings* storedEq){if(file.getParentDirectory().createDirectory().failed())return juce::Result::fail(juce::String::fromUTF8("Không tạo được thư mục dự án."));juce::TemporaryFile temp(file);if(!temp.getFile().replaceWithText(juce::JSON::toString(projectState(storedEq),true)))return juce::Result::fail(juce::String::fromUTF8("Không ghi được dự án tạm."));if(!temp.overwriteTargetFileWithTemporary())return juce::Result::fail(juce::String::fromUTF8("Không cập nhật được dự án. Dữ liệu cũ được giữ nguyên."));return juce::Result::ok();}
-juce::Result StudioEngine::loadProject(const juce::File& file){
-    if(isRecording())return juce::Result::fail(juce::String::fromUTF8("Dừng thu trước khi mở dự án."));playing.store(false);const auto state=juce::JSON::parse(file);if(!state.isObject()||static_cast<int>(state["schema"])!=1||!state["tracks"].isArray())return juce::Result::fail(juce::String::fromUTF8("Định dạng dự án không hợp lệ."));
+juce::Result StudioEngine::loadProject(const juce::File& file,bool importLiveSetup){
+    if(isRecording())return juce::Result::fail(juce::String::fromUTF8("Dừng thu trước khi mở dự án."));playing.store(false);auto state=juce::JSON::parse(file);if(!state.isObject()||static_cast<int>(state["schema"])!=1||!state["tracks"].isArray())return juce::Result::fail(juce::String::fromUTF8("Định dạng dự án không hợp lệ."));
+    if(importLiveSetup){
+        // Migrate only input trim and a positively identified tuner into the
+        // new live session. Never open or resave old takes or recoveries here.
+        if(!tracks.empty()||plugin)return juce::Result::fail("Live setup requires a fresh session.");
+        auto fresh=projectState();
+        const auto trim=static_cast<float>(state["fx"]["inputDb"]);
+        fresh["fx"].getDynamicObject()->setProperty("inputDb",std::isfinite(trim)?juce::jlimit(-24.f,12.f,trim):0.f);
+        if(state["plugin"].isObject()){
+            juce::PluginDescription desc;
+            auto xml=juce::parseXML(state["plugin"]["description"].toString());
+            if(xml&&desc.loadFromXml(*xml)&&isAutoTune(desc)){
+                for(auto name:{"plugin","toneLink","pluginBypassed","keyHold"})
+                    if(state.hasProperty(name))fresh.getDynamicObject()->setProperty(name,state[name]);
+            }
+        }
+        state=fresh;
+    }
     std::vector<std::unique_ptr<StudioTrack>> loaded;
     for(const auto& row:*state["tracks"].getArray()){if(loaded.size()>=24)return juce::Result::fail(juce::String::fromUTF8("Giới hạn 24 track trong phiên bản này."));std::unique_ptr<StudioTrack> t;auto path=file.getParentDirectory().getChildFile(row["file"].toString());auto result=readTrack(path,static_cast<bool>(row["vocal"]),t);if(result.failed())return result;
         if(row.hasProperty("originalFile")){t->originalFile=file.getParentDirectory().getChildFile(row["originalFile"].toString());t->originalTrimIn=static_cast<double>(row["originalTrimIn"]);t->originalTrimOut=static_cast<double>(row["originalTrimOut"]);}
@@ -349,7 +383,7 @@ juce::Result StudioEngine::loadProject(const juce::File& file){
     if(state["plugin"].isObject()){juce::PluginDescription desc;auto xml=juce::parseXML(state["plugin"]["description"].toString());if(!xml||!desc.loadFromXml(*xml))return juce::Result::fail(juce::String::fromUTF8("Thông tin VST3 không hợp lệ."));juce::String error;next=pluginFormats.createPluginInstance(desc,rate(),blockSize(),error);if(!next)return juce::Result::fail(juce::String::fromUTF8("Không khôi phục được VST3: ")+error);nextChannels=configureVocalPlugin(*next);if(nextChannels.first==0)return juce::Result::fail(juce::String::fromUTF8("VST3 không hỗ trợ bus vocal mono/stereo."));const auto savedState=state["plugin"]["state"].toString();if(savedState.isNotEmpty()&&!pluginState.fromBase64Encoding(savedState))return juce::Result::fail(juce::String::fromUTF8("Không đọc được thiết lập VST3 đã lưu. File phiên được giữ nguyên."));if(pluginState.getSize()>0)next->setStateInformation(pluginState.getData(),static_cast<int>(pluginState.getSize()));}
     const auto profile=state["voiceProfile"];if(static_cast<bool>(profile["valid"])){const double low=static_cast<double>(profile["low"]),high=static_cast<double>(profile["high"]),median=static_cast<double>(profile["median"]);if(std::isfinite(low)&&std::isfinite(high)&&std::isfinite(median)&&low>=33&&high<=96&&high-low>=4&&high-low<=48){voiceProfile={true,low,high,median,static_cast<double>(profile["seconds"])};}}
     songTonic=state.hasProperty("songTonic")?juce::jlimit(-1,11,static_cast<int>(state["songTonic"])):-1;songMinor=static_cast<bool>(state["songMinor"]);songKeySource=state["songKeySource"].toString();toneLink=PluginToneLink::fromState(state["toneLink"]);const bool nextBypass=static_cast<bool>(state["pluginBypassed"]);heldForUnknownKey=static_cast<bool>(state["keyHold"]);
-    withAudioStopped([&]{if(plugin)plugin->releaseResources();plugin=std::move(next);tuneUndo.clear();tuneFixStatus={};pluginInputs=nextChannels.first;pluginOutputs=nextChannels.second;pluginBypassed=nextBypass;eqListening=false;eqAudition.reset();tracks=std::move(loaded);sessionDirectory=file.getParentDirectory();positionFrames.store(0);const auto fx=state["fx"];auto value=[&](const char* key,float fallback){return fx.hasProperty(key)?static_cast<float>(fx[key]):fallback;};fxBypass.store(static_cast<bool>(fx["bypass"]));const auto unit=[&](const char* key){const auto v=value(key,0);return std::isfinite(v)?juce::jlimit(0.f,1.f,v):0.f;};bodyLift=unit("bodyLift");nasalCut=unit("nasalCut");edgeCut=unit("edgeCut");lofi=unit("lofi");openRoom=static_cast<bool>(fx["openRoom"]);preparedEq=static_cast<bool>(fx["preparedEq"]);v3Color=unit("v3Color");ride=unit("ride");air=unit("air");unmud=unit("unmud");roomGlue=unit("roomGlue");roomSpread=unit("roomSpread");roomDistance=unit("roomDistance");inputDb=value("inputDb",0);highPass=value("highPass",80);warmth=value("warmth",-2);presence=value("presence",2);threshold=value("threshold",-18);ratio=value("ratio",3);makeup=value("makeup",2);deEss=value("deEss",.35f);reverb=value("reverb",.1f);const auto shortFx=value("shortReverb",0);shortReverb=std::isfinite(shortFx)?juce::jlimit(0.0f,.3f,shortFx):0.0f;delay=value("delay",.04f);delayMs=value("delayMs",240);decaySeconds=value("decaySeconds",1.2f);preDelayMs=value("preDelayMs",20);damping=value("damping",.65f);width=value("width",1);delayFeedback=value("delayFeedback",.27f);deharsh=value("deharsh",0);leveling=juce::jlimit(0.0f,1.0f,value("leveling",0));dynamicTame=juce::jlimit(0.0f,1.0f,value("dynamicTame",0));reverbDuck=juce::jlimit(0.0f,1.0f,value("reverbDuck",0));const auto color=value("studioColor",0);studioColor=std::isfinite(color)?juce::jlimit(0.0f,1.0f,color):0.0f;const auto noise=value("noiseReduction",0);noiseReduction=std::isfinite(noise)?juce::jlimit(0.0f,1.0f,noise):0.0f;masterDb=state.hasProperty("masterDb")?static_cast<float>(state["masterDb"]):-3;pluginLatency.store(0);pluginTailSeconds.store(0);prepare(rate(),blockSize());});if(plugin){if(toneLink.identity!=pluginToneIdentity(*plugin)||!toneLink.complete())scanToneLink();if(toneLink.complete()&&toneLink.enabled&&songTonic>=0&&!isPluginBypassed())sendSongKey();}return juce::Result::ok();
+    withAudioStopped([&]{if(plugin)plugin->releaseResources();plugin=std::move(next);tuneUndo.clear();tuneFixStatus={};pluginInputs=nextChannels.first;pluginOutputs=nextChannels.second;pluginBypassed=nextBypass;eqListening=false;eqAudition.reset();tracks=std::move(loaded);if(!importLiveSetup)sessionDirectory=file.getParentDirectory();positionFrames.store(0);const auto fx=state["fx"];auto value=[&](const char* key,float fallback){return fx.hasProperty(key)?static_cast<float>(fx[key]):fallback;};fxBypass.store(static_cast<bool>(fx["bypass"]));const auto unit=[&](const char* key){const auto v=value(key,0);return std::isfinite(v)?juce::jlimit(0.f,1.f,v):0.f;};bodyLift=unit("bodyLift");nasalCut=unit("nasalCut");edgeCut=unit("edgeCut");lofi=unit("lofi");openRoom=static_cast<bool>(fx["openRoom"]);preparedEq=static_cast<bool>(fx["preparedEq"]);v3Color=unit("v3Color");ride=unit("ride");air=unit("air");unmud=unit("unmud");roomGlue=unit("roomGlue");roomSpread=unit("roomSpread");roomDistance=unit("roomDistance");inputDb=value("inputDb",0);highPass=value("highPass",80);warmth=value("warmth",-2);presence=value("presence",2);threshold=value("threshold",-18);ratio=value("ratio",3);makeup=value("makeup",2);deEss=value("deEss",.35f);reverb=value("reverb",.1f);const auto shortFx=value("shortReverb",0);shortReverb=std::isfinite(shortFx)?juce::jlimit(0.0f,.3f,shortFx):0.0f;delay=value("delay",.04f);delayMs=value("delayMs",240);decaySeconds=value("decaySeconds",1.2f);preDelayMs=value("preDelayMs",20);damping=value("damping",.65f);width=value("width",1);delayFeedback=value("delayFeedback",.27f);deharsh=value("deharsh",0);leveling=juce::jlimit(0.0f,1.0f,value("leveling",0));dynamicTame=juce::jlimit(0.0f,1.0f,value("dynamicTame",0));reverbDuck=juce::jlimit(0.0f,1.0f,value("reverbDuck",0));const auto color=value("studioColor",0);studioColor=std::isfinite(color)?juce::jlimit(0.0f,1.0f,color):0.0f;const auto noise=value("noiseReduction",0);noiseReduction=std::isfinite(noise)?juce::jlimit(0.0f,1.0f,noise):0.0f;masterDb=state.hasProperty("masterDb")?static_cast<float>(state["masterDb"]):-3;pluginLatency.store(0);pluginTailSeconds.store(0);prepare(rate(),blockSize());});if(plugin){if(toneLink.identity!=pluginToneIdentity(*plugin)||!toneLink.complete())scanToneLink();if(toneLink.complete()&&toneLink.enabled&&songTonic>=0&&!isPluginBypassed())sendSongKey();}return juce::Result::ok();
 }
 void StudioEngine::newProject(){if(isRecording())return;songTonic=-1;songKeySource={};playing.store(false);withAudioStopped([&]{eqListening=false;eqAudition.reset();tracks.clear();if(plugin)plugin->releaseResources();plugin.reset();tuneUndo.clear();tuneFixStatus={};pluginBypassed=false;heldForUnknownKey=false;toneLink=PluginToneLink{};toneLinkStatus={};pluginLatency.store(0);pluginTailSeconds.store(0);positionFrames.store(0);selectPreset(5);studioColor=0;noiseReduction=0;masterDb=-3;resetProcessing();});}
 juce::Result StudioEngine::exportMix(const juce::File& destination,std::atomic<bool>& cancel,std::atomic<float>& progress,int vocalIndex){

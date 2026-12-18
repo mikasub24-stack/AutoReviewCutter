@@ -106,6 +106,24 @@ private:
     std::array<Bands,2> bands;
     float amount=0,voice=0,ess=0,edge=0,rise=0,fall=0,slew=0;
 };
+// Causal level and tone correction for V3. Analysis uses only past samples.
+// The direct path is never buffered and both ears use the same control signal.
+class V3Finish {
+public:
+    void prepare(double rate) noexcept;
+    void reset() noexcept;
+    void process(float detector,float& left,float& right,float mix) noexcept;
+private:
+    struct FilterBank { Biquad focus,shine,exciter,top,body,upper,lower,airCut,airCut2; };
+    std::array<FilterBank,2> filters;
+    Biquad low,bright;
+    float lowPower=0,highPower=0,inputPower=0,envelope=0,reference=0;
+    float breath=0,smoothDb=0,clarity=0,amount=0;
+    float fast=0,slow=0,track=0,history=0,rise=0,fall=0,opening=0,closing=0,relax=0;
+    double phase=0,increment=0;
+    int hold=0,breathStart=0,breathFull=0;
+};
+
 // The aligned backing is a detector only. The rider never writes to the music bus.
 class VoiceRide {
 public:
@@ -187,6 +205,7 @@ private:
     VocalParameters p;
     VocalMixStrip mixStrip;
     V3Tone v3;
+    V3Finish finish;
     std::array<Biquad,2> lofiHigh,lofiLow,airShelf,essSense,lowMud,wetMud;
     float airNow=0,unmudNow=0,glueNow=0,spreadNow=0,distanceNow=0,essSensePower=0,airWidePower=0;
     float airDetectAttack=.01f,airDetectRelease=.001f;

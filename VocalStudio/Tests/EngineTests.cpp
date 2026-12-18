@@ -42,6 +42,77 @@ int runStudioSelfTests(const juce::String& commandLine){
                   "karaoke preset processes the actual monitor and has a stereo tail with FX on only");
             passed.add("V3 Live overrides old bypass, produces stereo mic returns and keeps its color with the returns muted");
         }
+        {
+            const auto imported=argument("--legacy-profile");
+            const auto fixture=imported.isEmpty()?directory.getChildFile("LiveLegacy.vocalstudio"):juce::File(imported);
+            if(imported.isEmpty()){
+                auto legacy=engine.projectState();
+                auto* fx=legacy["fx"].getDynamicObject();
+                fx->setProperty("karaokeDefaultInitialized",true);fx->setProperty("bypass",true);
+                fx->setProperty("noiseReduction",1.0);fx->setProperty("inputDb",-3.5);
+                fx->setProperty("highPass",175);fx->setProperty("warmth",6);fx->setProperty("lofi",1);
+                fx->setProperty("reverb",.4);fx->setProperty("delay",.3);fx->setProperty("decaySeconds",4);
+                legacy.getDynamicObject()->setProperty("masterDb",-24);
+                check(fixture.replaceWithText(juce::JSON::toString(legacy)),"write old FX fixture");
+            }
+            const auto untouched=fixture.loadFileAsString();
+            auto live=std::make_unique<StudioEngine>();
+            live->prepareForTest();live->setSessionDirectory(directory);live->setKaraokeMode(true);
+            auto render=[&]{
+                live->prepareForTest(48000,256);live->monitor=true;
+                std::vector<float> samples;
+                juce::AudioBuffer<float> in(1,256),out(2,256);
+                const float* mic[]={in.getReadPointer(0)};
+                for(int k=0;k<168;++k){
+                    for(int j=0;j<256;++j){
+                        const auto n=256*k+j;
+                        const double t=n/48000.;
+                        const double db=k<18?.003:(k<60?.076:(k<88?.018:0.));
+                        in.setSample(0,j,float(db*(std::sin(2*vocal::pi*201*t)+.36*std::sin(2*vocal::pi*402*t))));
+                    }
+                    live->audioDeviceIOCallbackWithContext(mic,1,out.getArrayOfWritePointers(),2,256,{});
+                    for(int j=0;j<256;++j)for(int c=0;c<2;++c){
+                        const auto v=out.getSample(c,j);check(std::isfinite(v),"finite callback");
+                        samples.push_back(v);
+                    }
+                }
+                return samples;
+            };
+            live->newProject();live->inputDb=-3.5f;
+            const auto clean=render();
+            check(live->loadProject(fixture,true).wasOk(),"migrate previous settings");
+            check(live->inputDb.load()==-3.5f && live->session()==directory && live->noiseReduction.load()==0.f
+                  && !live->fxBypass.load() && live->getTracks().empty(),"migrate trim only into new V3 session");
+            check(render()==clean,"migrated and clean callback differ");
+            check(live->loadProject(fixture).wasOk() && live->fxBypass.load() && live->noiseReduction.load()==1.f
+                  && live->reverb.load()>.39f && live->masterDb.load()<-20.f,"extreme legacy profile actually loaded");
+            check(render()==clean,"full legacy project leaks through live bypass");
+            live->fxBypass=false;live->openRoom=true;live->studioColor=1;live->preparedEq=true;
+            live->masterDb=6;live->noiseReduction=1;live->lofi=1;live->v3Color=0;live->ride=0;
+            check(render()==clean,"legacy FX, master, noise or room leaked into V3");
+            live->v3Room.shortReverb=0;live->v3Room.reverb=0;live->v3Room.delay=0;
+            const auto dryOnly=render();
+            live->v3Room.delay=.12f;
+            const auto echoOnly=render();
+            live->v3Room.delay=0;live->v3Room.reverb=.26f;
+            const auto roomOnly=render();
+            live->v3Room.decaySeconds=.4f;
+            const auto shorter=render();
+            double voice=0,reverbEnergy=0,echoEnergy=0,shortEnergy=0;
+            for(size_t i=0;i<clean.size();++i){
+                if(i<2*240)check(dryOnly[i]==clean[i]&&roomOnly[i]==clean[i]&&echoOnly[i]==clean[i],
+                                    "return controls changed the leading direct sample");
+                if(i<2*15000)voice+=dryOnly[i]*dryOnly[i];
+                if(i>2*25000){
+                    reverbEnergy+=roomOnly[i]*roomOnly[i];echoEnergy+=echoOnly[i]*echoOnly[i];
+                    shortEnergy+=shorter[i]*shorter[i];
+                    check(std::abs(dryOnly[i])<1.e-5f,"unrequested hidden tail");
+                }
+            }
+            check(voice>.01 && echoEnergy>1.e-6 && reverbEnergy>shortEnergy*1.05 && shortEnergy>1.e-8,"independent echo, room and decay");
+            check(fixture.loadFileAsString()==untouched,"old session was modified");
+            passed.add("V3 mic A/B: identical 86016 stereo sample values on clean, migrated and extreme legacy FX profiles; wet-only echo and reverb");
+        }
         auto started=engine.startRecording(directory);check(started.wasOk(),"start recording: "+started.getErrorMessage());constexpr int block=256,blocks=20;juce::AudioBuffer<float> input(1,block),out(2,block);for(int n=0;n<blocks;++n){for(int i=0;i<block;++i)input.setSample(0,i,.125f*std::sin(static_cast<float>((n*block+i)*.04)));const float* source[]={input.getReadPointer(0)};engine.audioDeviceIOCallbackWithContext(source,1,out.getArrayOfWritePointers(),2,block,{});}
         juce::File take;double position=0;auto finished=engine.finishRecording(take,position);check(finished.wasOk(),"finish recording: "+finished.getErrorMessage());std::unique_ptr<juce::AudioFormatReader> raw(engine.formats.createReaderFor(take));check(raw!=nullptr&&raw->lengthInSamples==block*blocks&&raw->bitsPerSample==24&&raw->numChannels==1,"24-bit dry WAV sample count");juce::AudioBuffer<float> dry(1,block*blocks);check(raw->read(&dry,0,dry.getNumSamples(),0,true,false),"read dry file");for(int i=0;i<dry.getNumSamples();++i)check(std::abs(dry.getSample(0,i)-.125f*std::sin(static_cast<float>(i*.04)))<.000001,"raw recording must remain unprocessed");raw.reset();passed.add("dry recording: exact frames, mono 24-bit and unchanged input");
         std::unique_ptr<StudioTrack> track;check(engine.readTrack(take,true,track).wasOk(),"import recorded track");track->start=0;engine.addTrack(std::move(track));const auto project=directory.getChildFile("Test.vocalstudio");check(engine.saveProject(project).wasOk(),"save project");check(engine.loadProject(project).wasOk(),"reload project");check(engine.getTracks().size()==1,"track state reload");passed.add("atomic project save and state reload");

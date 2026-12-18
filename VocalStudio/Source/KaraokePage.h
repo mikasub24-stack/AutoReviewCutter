@@ -7,7 +7,6 @@ public:
     ~KaraokePage() override;
     void resized() override;
     void paint(juce::Graphics&) override;
-    void leave();
     void pauseMusic(){browser.pause();}
     void probe(){browser.runAudioProbe();}
     float capturedPeak() const{return browser.capturedPeak();}
@@ -22,20 +21,19 @@ private:
         double initial=0;
     };
     std::array<RoomControl,11> room;
-    juce::Label v3Label,liveSignal,rackResult;
-    juce::String lastRackResult;
+    juce::Label v3Label,liveSignal;
     juce::ToggleButton followSections;
     bool wasAd=false;
     juce::TextEditor search;
-    juce::TextButton open,back,home,down,up,reset,advanced,devices,antares,loadPlugin,mic,record,fixTune,redetectTone,refreshLatency,loadRack;
-    juce::Label title,offset,key,musicLabel,micLabel,noiseLabel,antaresState,monitorLabel;
+    juce::TextButton open,back,home,down,up,reset,takes,devices,antares,loadPlugin,mic,record,fixTune,redetectTone,refreshLatency;
+    juce::Label title,offset,key,musicLabel,micLabel,antaresState,monitorLabel;
     juce::TextEditor status;
     juce::Viewport sidebar;juce::Component controls;
     juce::ComboBox input;
     juce::AudioPluginInstance* lastPlugin=nullptr;
-    juce::Slider music,micGain,noise,monitorVocal;
+    juce::Slider music,micGain,monitorVocal;
     juce::ComboBox keySelect,scaleSelect;
-    juce::ToggleButton autoKey,fastMonitor;
+    juce::ToggleButton autoKey;
     vocal::LiveToneLock toneLock;
     bool forceToneSend=true;int lastKey=-2;bool lastMinor=false;
     void change(int);void timerCallback() override;void sendKey();
