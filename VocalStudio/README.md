@@ -2,6 +2,16 @@
 
 Ứng dụng Windows x64 để hát trên beat, thu micro qua sound card và mix vocal tại máy. Dự án nằm trong `VocalStudio/`, nhánh `vocal-studio`, không sửa Chùa Việt Online.
 
+## 1.5.6 · Mix phòng thu khi hát
+
+**Phòng thu** bật EQ cắt sẵn, cân câu, nén, giảm xì, vang ngắn/dài và echo. Nút **EQ cắt sẵn** nghe A/B mà không ghi đè EQ riêng. Lo-fi là một thanh riêng, bắt đầu ở 0 cho phiên mới. Nút **Vang Room / Studio mới** dùng Signalsmith Basics (hai đường wet riêng; bản cũ giữ cấu hình đã lưu). Phần tiếng mic trực tiếp tiếp tục nghe khi không dùng reverb.
+
+**Tự nạp FX đã cài** chỉ tìm FabFilter Pro-C 2 / Pro-DS trong thư mục VST3 chuẩn. Tắt mic nghe và dừng thu/phát trước khi nạp. App dùng bộ xử lý có sẵn nếu không nạp được hoặc không xác minh đúng Threshold, kênh stereo và độ trễ 0 mẫu trên plugin. Không đóng gói FabFilter; chưa hỗ trợ quét mọi WaveShell hay chuyển toàn bộ chuỗi Cubase. EQ, vang và echo dùng xử lý trong app; preset không thay đổi Auto-Tune. Hai plugin ngoài là phiên chạy hiện tại, không tự nạp lại sau khởi động.
+
+## 1.5.6 · Fix méo = gửi đúng tone
+
+Trên màn hình hát, app dò tone từ nhạc, giữ kết quả đã đủ tin cậy cho bài YouTube đang hát và cộng mức nâng/hạ cung trước khi gửi Key/Scale. Không tự đổi tone theo từng câu, khi tua, hoặc trong quảng cáo. **Dò lại** bỏ tone đã giữ để phân tích lại; có thể chọn đúng Key/Scale bằng tay nếu cần. **Fix méo · Gửi tone** gửi lại tone đã xác nhận, không chỉnh Retune, Humanize, Flex-Tune hay Formant. Trong Studio phiên thu vẫn lưu tone và trạng thái plugin. Không tự khôi phục tham số đã thay trên bản cũ vì không có giá trị gốc đáng tin.
+
 ## 1.5.5 · Preset Phòng thu và tín hiệu FX
 
 Preset **Phòng thu** bật hai lớp reverb và echo trên mic, không sửa Antares, EQ hay gain đầu vào. Đuôi reverb dài được làm dày hơn; mức trả hiệu ứng được nâng nhưng không đổi đường tiếng trực tiếp. Các thanh Vang ngắn/Vang dài/Echo khi kéo lên sẽ bỏ tắt FX. Dòng **Tín hiệu hiệu ứng** chỉ đo vang và echo từ engine, trước âm lượng kiểm âm và master; không phải mic peak hay phép đo ở thiết bị phần cứng.

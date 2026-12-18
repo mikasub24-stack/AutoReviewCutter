@@ -15,15 +15,16 @@ public:
 private:
     StudioMain& owner;YouTubeBrowser browser;
     juce::TextEditor search;
-    juce::TextButton open,back,home,down,up,reset,advanced,devices,fx,antares,loadPlugin,mic,record,softReverb,clearReverb,fxEnable,autoEq,polish,fixTune,refreshLatency;
-    juce::Label title,offset,key,musicLabel,micLabel,reverbLabel,delayLabel,noiseLabel,antaresState,monitorLabel,fxTitle,colorLabel,smoothLabel,tailLabel,shortRoomLabel,returnsLabel;
+    juce::TextButton open,back,home,down,up,reset,advanced,devices,fx,antares,loadPlugin,mic,record,softReverb,clearReverb,fxEnable,autoEq,polish,fixTune,redetectTone,refreshLatency,loadRack;
+    juce::Label title,offset,key,musicLabel,micLabel,reverbLabel,delayLabel,noiseLabel,antaresState,monitorLabel,fxTitle,colorLabel,smoothLabel,tailLabel,shortRoomLabel,returnsLabel,bodyLabel,nasalLabel,edgeLabel,lofiLabel,essLabel,compLabel,compReading;
     juce::TextEditor status;
     juce::Viewport sidebar;juce::Component controls;
     juce::ComboBox input;
     juce::AudioPluginInstance* lastPlugin=nullptr;
-    juce::Slider music,micGain,reverb,delay,noise,monitorVocal,color,smooth,tail,shortRoom;
+    juce::Slider music,micGain,reverb,delay,noise,monitorVocal,color,smooth,tail,shortRoom,body,nasal,edge,lofi,ess,comp;
     juce::ComboBox keySelect,scaleSelect;
-    juce::ToggleButton autoKey,fastMonitor;
-    std::uint64_t revision=~std::uint64_t(0);int lastKey=-2;bool lastMinor=false;
+    juce::ToggleButton autoKey,fastMonitor,modernRoom,eqReady;
+    vocal::LiveToneLock toneLock;
+    bool forceToneSend=true;int lastKey=-2;bool lastMinor=false;
     void change(int);void timerCallback() override;void sendKey();
 };

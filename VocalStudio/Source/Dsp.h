@@ -1,5 +1,7 @@
 #pragma once
 #include <array>
+#include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <vector>
 
@@ -15,6 +17,8 @@ float dbToGain(float db) noexcept;
 float gainToDb(float gain) noexcept;
 struct VocalParameters {
     bool bypass = false;
+    bool preparedEq = false;
+    float bodyLift=0,nasalCut=0,edgeCut=0,lofi=0;
     float inputDb = 0, highPassHz = 80, warmthDb = -2, presenceDb = 2;
     float thresholdDb = -18, ratio = 3, makeupDb = 2, deEss = .35f;
     float shortReverb = 0, reverb = .10f, delay = .04f, delayMs = 240;
@@ -33,6 +37,50 @@ public:
 private:
     double b0 = 1, b1 = 0, b2 = 0, a1 = 0, a2 = 0, z1 = 0, z2 = 0;
 };
+class VocalMixStrip {
+public:
+    void prepare(double sampleRate) noexcept {
+        const auto rate=std::clamp(sampleRate,8000.,192000.);
+        const double centres[]{185,930,3100};
+        const double q[]{.78,1.3,1.15};
+        for(auto& channel:bands)for(int i=0;i<3;++i) {
+            channel[i].configure(Biquad::bandPass,rate,centres[i],q[i]);
+            channel[i].reset();
+        }
+        attack=static_cast<float>(1-std::exp(-1/(rate*.012)));
+        release=static_cast<float>(1-std::exp(-1/(rate*.120)));
+        reset();
+    }
+    void reset() noexcept{for(auto& side:bands)for(auto& b:side)b.reset();energy.fill(0);gain.fill(0);wide=0;}
+    // Three independent controls, processing only the direct vocal, not the beat.
+    // This shapes frequency bands; it does not shift a note or synthesize a new one.
+    void process(float& left,float& right,float low,float nasal,float sharp) noexcept {
+        const float a[2]={left,right};
+        float current[2][3];
+        const float power=(left*left+right*right)*.5f;
+        update(wide,power);
+        for(int j=0;j<3;++j){
+            for(int i=0;i<2;++i)current[i][j]=bands[i][j].tick(a[i]);
+            const float band=(current[0][j]*current[0][j]+current[1][j]*current[1][j])*.5f;
+            update(energy[j],band);
+            const float weight=energy[j]/std::max(wide,1e-8f);
+            const float gate=std::clamp((wide-0.00006f)/0.00024f,0.f,1.f);
+            const float amount=std::clamp(j==0?low:j==1?nasal:sharp,0.f,1.f);
+            const float target=j==0?
+                .48f*amount*gate*std::clamp((weight-.12f)*2.4f,0.f,1.f):
+                -.54f*amount*gate*std::clamp((weight-.17f)*2.1f,0.f,1.f);
+            const float alpha=std::abs(target)>std::abs(gain[j])?attack:release;
+            gain[j]+=(target-gain[j])*alpha;
+        }
+        for(int j=0;j<3;++j){left+=current[0][j]*gain[j];right+=current[1][j]*gain[j];}
+    }
+private:
+    void update(float& z,float v) const noexcept {z+=(v-z)*(v>z?attack:release);}
+    std::array<std::array<Biquad,3>,2> bands;
+    std::array<float,3> energy{},gain{};
+    float wide=0,attack=0,release=0;
+};
+
 class Delay {
 public:
     void prepare(double rate, double maximumSeconds);
@@ -75,7 +123,7 @@ public:
     void setParameters(const VocalParameters&) noexcept;
     void process(float& left, float& right) noexcept;
     void processDry(float& left,float& right) noexcept;
-    void processAmbience(float& left,float& right) noexcept;
+    void processAmbience(float& left,float& right,bool openRoom=false,float* roomL=nullptr,float* roomR=nullptr) noexcept;
     float gainReductionDb() const noexcept { return reduction; }
     float effectsPeak() const noexcept { return wetPeak; }
 private:
@@ -92,6 +140,9 @@ private:
     };
     std::array<Channel, 2> channels;
     VocalParameters p;
+    VocalMixStrip mixStrip;
+    std::array<Biquad,2> lofiHigh,lofiLow;
+    float lofiNow=0;
     double rate = 48000;
     float envelope = 0, essEnvelope = 0, compression = 1, reduction = 0;
     float levelPower=0,levelDb=0,harshPower=0,harshGain=0,roomPower=0;

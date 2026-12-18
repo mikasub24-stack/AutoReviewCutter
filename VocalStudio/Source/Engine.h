@@ -2,6 +2,8 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "Dsp.h"
+#include "OpenStudioRoom.h"
+#include "VendorVocalRack.h"
 #include "AutoEq.h"
 #include "LiveMusic.h"
 #include "Pitch.h"
@@ -58,6 +60,9 @@ public:
     juce::Result startRecording(const juce::File& directory);
     juce::Result finishRecording(juce::File& completed,double& startSeconds);
     juce::Result exportMix(const juce::File&,std::atomic<bool>& cancel,std::atomic<float>& progress,int vocalIndex=-1);
+    juce::String loadVocalRack();
+    bool vendorCompressorActive() const noexcept { return vendorRack.active(vocal::VendorVocalRack::Compressor); }
+    bool vendorDeEsserActive() const noexcept { return vendorRack.active(vocal::VendorVocalRack::DeEsser); }
     juce::Result installPlugin(std::unique_ptr<juce::AudioPluginInstance>);
     void removePlugin();
     std::shared_ptr<vocal::LiveMusic> liveMusic=std::make_shared<vocal::LiveMusic>();
@@ -114,6 +119,8 @@ public:
     std::atomic<float> inputDb{0},highPass{80},warmth{-2},presence{2},threshold{-18},ratio{3},makeup{2},deEss{.35f},reverb{.10f},delay{.04f},delayMs{240},masterDb{-3},manualOffsetMs{0};
     std::atomic<float> leveling{0},dynamicTame{0},reverbDuck{0},studioColor{0},noiseReduction{0};
     std::atomic<float> shortReverb{0}, monitorEffectsPeak{0};
+    std::atomic<float> bodyLift{0},nasalCut{0},edgeCut{0},lofi{0};
+    std::atomic<bool> openRoom{false},preparedEq{false};
     std::atomic<float> decaySeconds{1.2f},preDelayMs{20},damping{.65f},width{1},delayFeedback{.27f},deharsh{0};
     std::atomic<float> inputPeak{0},outputPeak{0},inputRms{0},gainReduction{0};
     std::atomic<float> monitorVocalDb{0},monitorVocalPeak{0}; // karaoke phones only
@@ -142,9 +149,12 @@ private:
     std::unique_ptr<juce::AudioFormatWriter::ThreadedWriter> writer;
     std::atomic<juce::AudioFormatWriter::ThreadedWriter*> activeWriter{nullptr};
     std::unique_ptr<juce::AudioPluginInstance> plugin;
-    juce::AudioBuffer<float> vocalBus,musicBus,monoInput,alignedDry;
+    juce::AudioBuffer<float> vocalBus,musicBus,monoInput,alignedDry,roomInput,roomSmall,roomPlate;
     juce::MidiBuffer midi;
     vocal::VocalChain playbackFx,monitorFx,vocalAmbience;
+    vocal::OpenStudioRoom space;
+    vocal::VendorVocalRack vendorRack;
+    float spaceShortGain=0,spaceLongGain=0,spaceEnv=0;
     vocal::Limiter limiter;
     vocal::NoiseExpander micNoise,playbackNoise;
     vocal::LiveTuneBlend liveTuneBlend;

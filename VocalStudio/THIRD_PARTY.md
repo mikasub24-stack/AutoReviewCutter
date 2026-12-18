@@ -13,3 +13,8 @@ Corresponding application source and fixed dependency identifiers are provided w
 ## Chromium Embedded Framework (CEF)
 
 Windows browser runtime: CEF 156.0.15+gcf671c0+chromium-156.0.8078.80, official minimal distribution from https://cef-builds.spotifycdn.com/ . Download SHA1 b690e035689ee20ba9d2500ac8953815bc7ed46a. CEF BSD license is copied as CEF-LICENSE.txt alongside the runtime; Chromium and other dependency notices are available through the browser's chrome://credits page. Browser sandbox uses the official CEF bootstrap.exe; the application code is in VocalStudio.dll. See https://github.com/chromiumembedded/cef and https://chromiumembedded.github.io/cef/ .
+
+## Signalsmith Audio Basics / DSP (studio room)
+- Basics pinned 369e906e03760ec219d07b06fa06dc4fd099f377; DSP pinned ca390d28c41ea5108a528e2e81faa4088f2f8ac8.
+- Copyright Signalsmith Audio Ltd. / Geraint Luff. MIT notices included under ThirdParty/Signalsmith/{Basics,Dsp}/LICENSE.txt and installed licenses.
+- Local one-line modification: reset diffuser delay4 with the other lines on session reset.

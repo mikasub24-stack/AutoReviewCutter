@@ -18,24 +18,22 @@ juce::Result StudioEngine::sendSongKey(){if(isPlaying()||isRecording())return ju
 // Never release/reprepare a plug-in or detach the device callback during singing.
 juce::Result StudioEngine::setLiveSongKey(int tonic,bool minor){
     songTonic=tonic;songMinor=minor;songKeySource="YouTube live";
-    if(!plugin||!toneLink.enabled)return juce::Result::ok();
+    if(!plugin||!toneLink.enabled){
+        toneLinkStatus=!plugin?u("Chưa nạp Auto-Tune; chưa gửi Key/Scale."):u("Tự gửi Key/Scale đang tắt.");
+        return juce::Result::ok();
+    }
     if(tonic<0||tonic>11){if(!pluginBypassed.load()||heldForUnknownKey){heldForUnknownKey=true;pluginBypassed=true;}toneLinkStatus=u("Đang nghe nhạc để dò tone · Antares tạm bypass");return juce::Result::ok();}
-    if(pluginBypassed.load()&&!heldForUnknownKey)return juce::Result::ok();
+    if(pluginBypassed.load()&&!heldForUnknownKey){toneLinkStatus=u("Auto-Tune đang bypass thủ công; chưa gửi Key/Scale.");return juce::Result::ok();}
     auto result=applyPluginTone(*plugin,toneLink,tonic,minor);
     if(result.wasOk()){pluginBypassed=false;heldForUnknownKey=false;toneLinkStatus=u("Đã gửi Key/Scale: ")+juce::String(vocal::noteName(60+tonic))+(minor?" minor":" major");}
     else{heldForUnknownKey=true;pluginBypassed=true;toneLinkStatus=result.getErrorMessage();}return result;
 }
 
 juce::Result StudioEngine::fixTuneArtifacts(){
-    auto fail=[this](const juce::String& text){tuneFixStatus=text;return juce::Result::fail(text);};
-    if(isPlaying()||isRecording()||isEqListening())return fail(u("Dừng phát/thu/nghe bản thu trước khi Fix méo Auto-Tune."));
-    if(!plugin)return fail(u("Nạp Antares VST3 đã cài trên máy trước."));
-    if(isPluginBypassed())return fail(u("Antares đang bypass. Chọn tone đúng rồi bật plugin để nghe; Fix méo không tự bật plugin."));
-    if(songTonic<0||!toneLink.enabled||!toneLink.complete())return fail(u("Chưa rõ tone hoặc chưa ghép Key/Scale. Dò/chọn tone bài và ghép Antares trước; không đoán tone."));
-    if(!tuneUndo.empty())return fail(u("Đã có một lần Fix méo. Hoàn tác trước nếu muốn áp dụng lại."));
-    juce::Result result=juce::Result::ok();juce::String report;
-    withAudioStopped([&]{auto checked=applyPluginTone(*plugin,toneLink,songTonic,songMinor);if(checked.failed()){result=checked;return;}result=applyNaturalTuning(*plugin,tuneUndo,report);resetProcessing();});
-    tuneFixStatus=result.wasOk()?u("Đã xác nhận Key/Scale hiện tại và áp dụng kiểu kéo nhẹ. Không phải bộ cứu clipping.\n")+report+u("\nChỉ một tuner realtime trên vocal; tool đã chặn chỉnh phô offline khi Antares hoạt động. Vocal đã in Auto-Tune từ trước phải dùng WAV gốc. Nghe thử rồi Hoàn tác nếu không hợp."):result.getErrorMessage();
+    if(isPlaying()||isRecording()||isEqListening())return juce::Result::fail(u("Dừng phát/thu ở Studio trước khi gửi lại tone."));
+    if(songTonic<0||songTonic>11)return juce::Result::fail(u("Chưa xác nhận được Key/Scale của bài."));
+    auto result=sendSongKey();
+    tuneFixStatus=result.wasOk()?u("Đã gửi và xác nhận Key/Scale. Không đổi các thiết lập khác của Auto-Tune."):result.getErrorMessage();
     return result;
 }
 juce::Result StudioEngine::undoTuneArtifacts(){

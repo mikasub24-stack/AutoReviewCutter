@@ -89,6 +89,37 @@ int main(){try{
   q.bypass=true;fx.setParameters(q);float l=.12f,r=.08f;fx.processAmbience(l,r);
   check(l==.12f&&r==.08f&&fx.effectsPeak()==0,"bypass clears wet meter and preserves direct vocal");
  }
+ // The external stereo room receives the direct vocal exactly once. It
+ // must suppress both legacy reverbs, but must never suppress the direct vocal.
+ {vocal::VocalChain chain;chain.prepare(48000);vocal::VocalParameters q;
+  q.reverb=.4f;q.shortReverb=.3f;q.delay=0;chain.setParameters(q);
+  for(int i=0;i<48000;++i){
+   const float dry=i==0?.21f:0;
+   float a=dry,b=dry,feedL=-1,feedR=-1;
+   chain.processAmbience(a,b,true,&feedL,&feedR);
+   check(a==dry&&b==dry&&feedL==dry&&feedR==dry&&chain.effectsPeak()==0,
+   "external room gets a clean single send with legacy reverb muted");
+  }
+  q.bypass=true;chain.setParameters(q);float a=.9f,b=.9f,L=-1,R=-1;
+  chain.processAmbience(a,b,true,&L,&R);
+  check(a==.9f&&b==.9f&&L==0&&R==0,"bypass never feeds external room");
+ }
+ // Prepared EQ is a gain-neutral alternative curve: it cuts the harsh
+ // band without changing the standalone peak meter or other saved knobs.
+ for(double hz:{185.,930.,3100.,8500.}){
+  vocal::VocalChain raw,mix;raw.prepare(48000);mix.prepare(48000);vocal::VocalParameters p;
+  p.reverb=0;p.delay=0;p.bodyLift=.1f;raw.setParameters(p);
+  p.preparedEq=true;mix.setParameters(p);double before=0,after=0;
+  for(int i=0;i<48000;++i){
+   float l=.17f*std::sin(2*vocal::pi*hz*i/48000),r=l,a=l,b=r;
+   raw.processAmbience(l,r);mix.processAmbience(a,b);
+   if(i>24000){before+=l*l;after+=a*a;}
+  }
+  const auto db=10*std::log10(after/before);
+  if(hz==185.)check(db>.5&&db<2.,"prepared EQ supports low body gently");
+  else if(hz<4000.)check(db< -1&&db> -4,"prepared EQ tames only nasal or sharp band");
+  else check(std::abs(db)<.3,"prepared EQ leaves top air");
+ }
  std::vector<float> source(96000);for(std::size_t i=0;i<source.size();++i)source[i]=static_cast<float>(std::sin(i*2*vocal::pi*32000/96000));auto converted=vocal::resampleBandlimited(source.data(),source.size(),96000,48000);check(converted.size()==48000,"resampling duration");double alias=0;for(std::size_t i=100;i+100<converted.size();++i)alias+=converted[i]*converted[i];check(alias/47800<.00001,"downsampling suppresses alias frequencies");
  std::cout<<"PASS: unity-gain diffuser, DSP headroom, limiter latency, EQ, four sample rates, bypass and determinism\n";return 0;
 }catch(const std::exception& e){std::cerr<<"FAIL: "<<e.what()<<'\n';return 1;}}

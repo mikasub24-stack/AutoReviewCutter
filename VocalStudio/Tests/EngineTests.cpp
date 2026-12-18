@@ -26,31 +26,24 @@ int runStudioSelfTests(const juce::String& commandLine){
             check(engine.fixTuneArtifacts().failed(),"fix requires a confirmed song key");
             check(engine.setSongKey(2,false,"fix fixture shifted D major").wasOk(),"set shifted song key before fix");
             engine.setPluginBypassed(true);check(engine.fixTuneArtifacts().failed()&&engine.isPluginBypassed(),"fix preserves explicit bypass");engine.setPluginBypassed(false);
-            const float oldRetune=parameter("Retune Speed")->getValue(),oldRoot=parameter("Key")->getValue();
-            check(engine.fixTuneArtifacts().wasOk()&&engine.canUndoTuneArtifacts(),"apply natural tuning through real VST3 controls");
-            check(std::abs(parameter("Retune Speed")->getText(parameter("Retune Speed")->getValue(),128).getFloatValue()-35)<.51f,"retune uses displayed milliseconds with nonlinear range");
-            check(std::abs(parameter("Humanize")->getValue()-.5f)<.001f&&std::abs(parameter("Flex-Tune")->getValue()-.2f)<.001f&&parameter("Formant")->getValue()>.99f,"verified humanize flex and formant values");
-            check(parameter("Key")->getValue()==oldRoot&&engine.fixTuneArtifacts().failed(),"fix preserves shifted key and refuses stacked undo");
-            parameter("Humanize")->setValueNotifyingHost(.8f);check(engine.undoTuneArtifacts().failed()&&std::abs(parameter("Humanize")->getValue()-.8f)<.001f,"undo never overwrites subsequent manual edits");
-            parameter("Humanize")->setValueNotifyingHost(.5f);check(engine.undoTuneArtifacts().wasOk()&&!engine.canUndoTuneArtifacts(),"undo accepted after restoring fix snapshot");
-            check(std::abs(parameter("Retune Speed")->getValue()-oldRetune)<.001f&&parameter("Formant")->getValue()<.01f,"undo restores original tuning controls");
-            check(engine.fixTuneArtifacts().wasOk(),"fix before immediate project save");
-            check(engine.saveProject(project).wasOk()&&engine.loadProject(project).wasOk(),"save/load immediately after fix");
-            check(!engine.canUndoTuneArtifacts()&&std::abs(parameter("Retune Speed")->getText(parameter("Retune Speed")->getValue(),128).getFloatValue()-35)<.51f&&parameter("Humanize")->getValue()>.49f,"plugin fix settings persist; undo snapshot cannot cross plugin reload");
+            auto snapshotOther=[&]{std::vector<float> vals;for(auto* param:engine.pluginInstance()->getParameters())
+                if(param->getName(128)!="Key"&&param->getName(128)!="Scale")vals.push_back(param->getValue());return vals;};
+            const auto beforeFix=snapshotOther();
+            parameter("Key")->setValueNotifyingHost(0.0f);
+            parameter("Scale")->setValueNotifyingHost(.5f);
+            check(engine.fixTuneArtifacts().wasOk(),"send only confirmed Key/Scale");
+            check(std::abs(parameter("Key")->getValue()-9.0f/11.0f)<.0001f&&parameter("Scale")->getValue()>.99f,"correct a manually drifted plugin key and scale");
+            check(snapshotOther()==beforeFix&&!engine.canUndoTuneArtifacts(),"no other VST3 setting changes when fixing tone");
+            check(engine.saveProject(project).wasOk()&&engine.loadProject(project).wasOk(),"persist tone with installed VST3 state");
+            check(engine.songTonic==2&&!engine.songMinor&&snapshotOther()==beforeFix,"stored tone and other settings survive reopening");
             {auto damaged=juce::JSON::parse(project);check(damaged["plugin"].isObject(),"saved VST3 state exists");
             damaged["plugin"].getDynamicObject()->setProperty("state","invalid encoded state");
             auto badFile=project.getSiblingFile("InvalidVSTState.vocalstudio");
             check(badFile.replaceWithText(juce::JSON::toString(damaged)),"write malformed state fixture");
             auto* current=engine.pluginInstance();
             check(engine.loadProject(badFile).failed()&&engine.pluginInstance()==current,"malformed Antares state must not replace open session");}
-            parameter("Retune Speed")->setValueNotifyingHost(oldRetune);parameter("Humanize")->setValueNotifyingHost(0);parameter("Flex-Tune")->setValueNotifyingHost(0);parameter("Formant")->setValueNotifyingHost(0);
-            parameter("Retune Speed")->setValueNotifyingHost(parameter("Retune Speed")->getValueForText("80 ms"));parameter("Humanize")->setValueNotifyingHost(.8f);
-            check(engine.fixTuneArtifacts().wasOk(),"apply over already gentle tuning");
-            check(parameter("Retune Speed")->getText(parameter("Retune Speed")->getValue(),128).getFloatValue()>79&&parameter("Humanize")->getValue()>.79f,"never accelerate gentle retune or reduce existing humanize");
-            check(engine.undoTuneArtifacts().wasOk(),"undo second tuning pass");
-            parameter("Retune Speed")->setValueNotifyingHost(oldRetune);parameter("Humanize")->setValueNotifyingHost(0);
-            check(engine.play().wasOk(),"transport for fix guard");check(engine.fixTuneArtifacts().failed(),"fix cannot interrupt playing transport");engine.stop();
-            passed.add("Fix Auto-Tune actual VST3 units/nonlinear range, shifted key, optional controls, undo and manual-edit/transport/bypass guards");
+            check(engine.play().wasOk(),"transport for send guard");check(engine.fixTuneArtifacts().failed(),"studio send cannot interrupt playing transport");engine.stop();
+            passed.add("Fix tone restores only Key/Scale and preserves all other VST3 controls and project state");
             const int keyOrder[]={3,4,5,6,7,8,9,10,11,0,1,2};for(int note=0;note<12;++note){check(engine.setSongKey(note,(note%2)!=0,"fixture beat key").wasOk(),"send and confirm Key/Scale");auto* root=parameter("Key");auto* scale=parameter("Scale");check(root&&scale&&!root->isAutomatable()&&!scale->isAutomatable()&&std::abs(root->getValue()-keyOrder[note]/11.0f)<.0001f,"public non-automatable controls accept stopped-transport Key changes in actual plugin order");check(std::abs(scale->getValue()-((note%2)? .5f:1.0f))<.0001f,"Major/Minor mapped using plugin labels");}check(engine.setSongKey(-1,false,"unclear new song").failed()&&engine.isPluginBypassed()&&engine.songTonic==-1,"unknown song key must bypass tuning instead of reusing prior key");check(engine.setSongKey(11,true,"new confirmed song key").wasOk()&&!engine.isPluginBypassed(),"confirmed key resumes only automatic hold bypass");engine.setPluginBypassed(true);check(engine.setSongKey(0,false,"manual bypass preserved").wasOk()&&engine.isPluginBypassed(),"new key must preserve user's explicit bypass");engine.setPluginBypassed(false);check(engine.setSongKey(11,true,"fixture beat key").wasOk(),"restore expected key after bypass test");passed.add("unknown key never reuses prior song tuning; valid key resumes auto hold and preserves manual bypass");// Verify controller changes reach the actual VST3 audio processor while recording.
             auto* liveProbe=parameter("Live Probe");check(liveProbe!=nullptr,"live probe parameter");liveProbe->setValueNotifyingHost(1);engine.liveMode=true;engine.monitor=true;engine.fxBypass=true;engine.masterDb=0;check(engine.startRecording(directory).wasOk(),"start uninterrupted live key recording");juce::AudioBuffer<float> liveInput(1,256),liveOut(2,256);for(int i=0;i<256;++i)liveInput.setSample(0,i,.1f);const float* liveSource[]={liveInput.getReadPointer(0)};int liveBlocks=0;
             // Eight 256-sample blocks cover the 25 ms live fade, fixture delay, and limiter. Still require every raw frame.
@@ -68,8 +61,8 @@ int runStudioSelfTests(const juce::String& commandLine){
                 &&std::abs(sample.getSample(0,0)-.1f)<.000002f,"monitor boost does not change the recorded raw WAV");}check(liveTake!=take,"consecutive takes within one second must have different final files");{std::unique_ptr<juce::AudioFormatReader> firstTake(engine.formats.createReaderFor(take));juce::AudioBuffer<float> preservedDry(1,dry.getNumSamples());check(firstTake&&firstTake->lengthInSamples==dry.getNumSamples()&&firstTake->read(&preservedDry,0,dry.getNumSamples(),0,true,false),"first take retained after rapid consecutive recording");for(int i=0;i<dry.getNumSamples();++i)check(std::abs(preservedDry.getSample(0,i)-dry.getSample(0,i))<.000001,"new recording must never replace previous raw take");}engine.stop();engine.liveMode=false;engine.monitor=false;liveProbe->setValueNotifyingHost(0);passed.add("live 12-key VST3 processor changes preserve uninterrupted dry microphone recording");
             {
                 const auto previousReverb=engine.reverb.load(),previousDelay=engine.delay.load(),previousColor=engine.studioColor.load(),previousDuck=engine.reverbDuck.load();
-                auto measureTail=[&](bool bypass){
-                    engine.liveMode=true;engine.monitor=true;engine.reverb=.34f;engine.delay=0;
+                auto measureTail=[&](bool bypass,bool useNewRoom=false){
+                    engine.liveMode=true;engine.monitor=true;engine.openRoom=useNewRoom;engine.reverb=.34f;engine.delay=0;
                     engine.studioColor=0;engine.reverbDuck=.3f;engine.fxBypass=bypass;engine.prepareForTest();
                     double tail=0;
                     for(int j=0;j<105;++j){
@@ -81,6 +74,9 @@ int runStudioSelfTests(const juce::String& commandLine){
                 };
                 const double withRoom=measureTail(false),withoutRoom=measureTail(true);
                 check(withRoom>1e-5&&withoutRoom<1e-10,"karaoke headphones must carry real reverb tail when FX is enabled, and none when bypassed");
+                const double newRoom=measureTail(false,true),newBypass=measureTail(true,true);
+                check(newRoom>1e-5&&newBypass<1e-10,"new studio send stays audible in live output after the input is silent");
+                engine.openRoom=false;
                 engine.liveMode=false;engine.monitor=false;engine.fxBypass=true;engine.reverb=previousReverb;engine.delay=previousDelay;engine.studioColor=previousColor;engine.reverbDuck=previousDuck;engine.prepareForTest();
             }
             passed.add("karaoke live monitor returns audible room tail with FX on and removes it when bypassed");
