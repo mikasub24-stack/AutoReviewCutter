@@ -40,12 +40,17 @@ int runStudioSelfTests(const juce::String& commandLine){
         {
             auto v3Project=directory.getChildFile("V3.vocalstudio");
             const auto gainBefore=engine.inputDb.load();
-            engine.selectPreset(5);
+            check(engine.ensureKaraokeDefault(),"first entry enables the default live preset");
+            engine.reverb=.215f;
+            check(!engine.ensureKaraokeDefault()&&std::abs(engine.reverb.load()-.215f)<.0001f,
+                  "re-entering live must not reset a custom reverb");
             check(engine.inputDb.load()==gainBefore&&engine.v3Color.load()==.8f&&engine.ride.load()==.8f,"V3 preserves microphone trim");
             engine.v3Color=.68f;
             check(engine.saveProject(v3Project).wasOk(),"save V3 state");
             engine.v3Color=0;engine.ride=0;
             check(engine.loadProject(v3Project).wasOk()&&std::abs(engine.v3Color.load()-.68f)<.0001f&&std::abs(engine.ride.load()-.8f)<.0001f,"load V3 state");
+            check(!engine.ensureKaraokeDefault()&&std::abs(engine.reverb.load()-.215f)<.0001f,
+                  "reopening preserves live V3 and the saved reverb");
             check(engine.loadProject(project).wasOk()&&engine.v3Color.load()==0&&engine.ride.load()==0,"restore neutral project");
             passed.add("V3 vocal color, rider, input trim and project round trip");
         }

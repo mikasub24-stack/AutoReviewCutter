@@ -104,6 +104,7 @@ public:
     double latencyMs() const noexcept;
     juce::String deviceSummary(bool showLatency=true) const;
     void selectPreset(int index);
+    bool ensureKaraokeDefault();
     void studioPolish();
     void setSessionDirectory(juce::File dir) {sessionDirectory=std::move(dir);}
     const juce::File& session() const noexcept {return sessionDirectory;}
@@ -122,6 +123,8 @@ public:
     std::atomic<float> bodyLift{0},nasalCut{0},edgeCut{0},lofi{0};
     std::atomic<bool> openRoom{false},preparedEq{false};
     std::atomic<float> v3Color{0},ride{0};
+    // Project UI state, not read by the audio thread.
+    bool karaokeDefaultInitialized=false;
     std::atomic<float> air{0},unmud{0},roomGlue{0},roomSpread{0},roomDistance{0};
     std::atomic<float> decaySeconds{1.2f},preDelayMs{20},damping{.65f},width{1},delayFeedback{.27f},deharsh{0};
     std::atomic<float> inputPeak{0},outputPeak{0},inputRms{0},gainReduction{0};
