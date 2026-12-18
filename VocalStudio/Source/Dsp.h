@@ -17,7 +17,7 @@ struct VocalParameters {
     bool bypass = false;
     float inputDb = 0, highPassHz = 80, warmthDb = -2, presenceDb = 2;
     float thresholdDb = -18, ratio = 3, makeupDb = 2, deEss = .35f;
-    float reverb = .10f, delay = .04f, delayMs = 240;
+    float shortReverb = 0, reverb = .10f, delay = .04f, delayMs = 240;
     float leveling=0,dynamicTame=0,reverbDuck=0,studioColor=0;
     float decaySeconds=1.2f,preDelayMs=20,damping=.65f,width=1,delayFeedback=.27f,deharsh=0;
 };
@@ -80,7 +80,10 @@ public:
 private:
     struct Channel {
         Biquad high, warmth, presence, ess, tame, harsh, colorBody, colorEdge, colorBandIn, colorBandOut, colorTailLow, colorTailHigh;
-        Biquad roomLow, roomHigh, echoLow, echoHigh;
+        Biquad roomLow, roomHigh, echoLow, echoHigh, shortLow, shortHigh;
+        std::array<Delay,3> shortComb;
+        std::array<std::size_t,3> shortSamples{};
+        std::array<float,3> shortFeedback{};
         Delay echo,preDelay;
         std::array<Delay, 4> comb;
         std::array<float, 4> damping {};
@@ -94,7 +97,7 @@ private:
     float levelAmount=0,tameAmount=0,duckAmount=0,controlRate=.001f;
     float powerRate=.001f,levelUp=.001f,levelDown=.001f,tameAttack=.001f,tameRelease=.001f,roomAttack=.001f,roomRelease=.001f;
     float preGain = 1, makeup = 1, attack = .99f, release = .999f, essRelease = .999f;
-    float gainNow=1,makeupNow=1,reverbNow=0,delayNow=0,colorNow=0;
+    float gainNow=1,makeupNow=1,reverbNow=0,shortNow=0,delayNow=0,colorNow=0;
     bool dryPrimed=false,ambiencePrimed=false;
     std::size_t delaySamples = 1,preDelaySamples=1;
     std::array<float,4> roomFeedback{},roomFeedbackNow{};

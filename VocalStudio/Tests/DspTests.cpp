@@ -47,6 +47,26 @@ int main(){try{
   if(echo==0&&reverb==0)check(repeat==0,"zero sends produce no tail");
  };
  measureSpace(.3f,0);measureSpace(0,.2f);measureSpace(0,0);
+ // Two returns can sound together but neither changes the direct signal.
+ for(double sr:{44100.,48000.,96000.}){
+  vocal::VocalChain shortOnly,longOnly,both;
+  shortOnly.prepare(sr);longOnly.prepare(sr);both.prepare(sr);
+  vocal::VocalParameters param;param.delay=0;param.decaySeconds=2.4f;
+  param.reverb=0;param.shortReverb=.24f;shortOnly.setParameters(param);
+  param.reverb=.28f;param.shortReverb=0;longOnly.setParameters(param);
+  param.shortReverb=.24f;both.setParameters(param);
+  double shortEarly=0,shortLate=0,longLate=0;
+  for(int i=0;i<int(sr*2);++i){
+   const float input=i==0?.18f:0;
+   float sl=input,srChannel=input,ll=input,lr=input,bl=input,br=input;
+   shortOnly.processAmbience(sl,srChannel);longOnly.processAmbience(ll,lr);both.processAmbience(bl,br);
+   check(std::abs(bl-(sl+ll-input))<2e-7f&&std::abs(br-(srChannel+lr-input))<2e-7f,"two parallel returns sum without doubling direct sound");
+   if(i<int(sr*.1))shortEarly+=i>0?sl*sl+srChannel*srChannel:0;
+   if(i>int(sr*.55)){shortLate+=sl*sl+srChannel*srChannel;longLate+=ll*ll+lr*lr;}
+  }
+  check(shortEarly>1e-5&&shortLate<shortEarly*1e-5&&longLate>shortLate*100,"short room is audible early and distinct from a long tail");
+ }
+
  std::vector<float> source(96000);for(std::size_t i=0;i<source.size();++i)source[i]=static_cast<float>(std::sin(i*2*vocal::pi*32000/96000));auto converted=vocal::resampleBandlimited(source.data(),source.size(),96000,48000);check(converted.size()==48000,"resampling duration");double alias=0;for(std::size_t i=100;i+100<converted.size();++i)alias+=converted[i]*converted[i];check(alias/47800<.00001,"downsampling suppresses alias frequencies");
  std::cout<<"PASS: unity-gain diffuser, DSP headroom, limiter latency, EQ, four sample rates, bypass and determinism\n";return 0;
 }catch(const std::exception& e){std::cerr<<"FAIL: "<<e.what()<<'\n';return 1;}}
