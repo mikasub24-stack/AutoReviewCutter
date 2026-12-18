@@ -61,6 +61,7 @@ public:
     juce::Result finishRecording(juce::File& completed,double& startSeconds);
     juce::Result exportMix(const juce::File&,std::atomic<bool>& cancel,std::atomic<float>& progress,int vocalIndex=-1);
     juce::String loadVocalRack();
+    bool vendorColorEqActive() const noexcept { return vendorRack.active(vocal::VendorVocalRack::ColorEq); }
     bool vendorCompressorActive() const noexcept { return vendorRack.active(vocal::VendorVocalRack::Compressor); }
     bool vendorDeEsserActive() const noexcept { return vendorRack.active(vocal::VendorVocalRack::DeEsser); }
     juce::Result installPlugin(std::unique_ptr<juce::AudioPluginInstance>);

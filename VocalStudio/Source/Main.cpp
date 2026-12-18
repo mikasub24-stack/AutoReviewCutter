@@ -14,11 +14,28 @@ int runStudioSelfTests(const juce::String& commandLine);
 class VocalStudioApplication final : public juce::JUCEApplication {
 public:
     const juce::String getApplicationName() override {return "VocalStudio";}
-    const juce::String getApplicationVersion() override {return "1.5.8";}
+    const juce::String getApplicationVersion() override {return "1.5.10";}
     bool moreThanOneInstanceAllowed() override {return false;}
     void initialise(const juce::String& commandLine) override {
         juce::File::getCurrentWorkingDirectory().getChildFile("BrowserStartup.log").appendText("JUCE initialise\n");
         if(commandLine.contains("--self-test")){const int code=runStudioSelfTests(commandLine);setApplicationReturnValue(code);quit();return;}
+        const auto probeArgs=juce::StringArray::fromTokens(commandLine,true);
+        const int pluginProbe=probeArgs.indexOf("--v3-plugin-probe");
+        if(pluginProbe>=0){
+            if(pluginProbe+1>=probeArgs.size()){setApplicationReturnValue(2);quit();return;}
+            StudioEngine engine;
+            engine.prepareForTest();
+            const auto result=engine.loadVocalRack();
+            auto* data=new juce::DynamicObject();
+            data->setProperty("result",result);
+            data->setProperty("colorEqVerified",engine.vendorColorEqActive());
+            data->setProperty("compressorVerified",engine.vendorCompressorActive());
+            data->setProperty("deEsserVerified",engine.vendorDeEsserActive());
+            const auto report=juce::File(probeArgs[pluginProbe+1].unquoted());
+            const bool saved=report.replaceWithText(juce::JSON::toString(juce::var(data)));
+            setApplicationReturnValue(!saved?2:engine.vendorColorEqActive()?0:3);
+            quit();return;
+        }
         window=std::make_unique<Window>();
         juce::File::getCurrentWorkingDirectory().getChildFile("BrowserStartup.log").appendText("Window ready\n");
         if(commandLine.contains("--demo")){window->main->loadDemo();window->main->showQuickMode(false);}

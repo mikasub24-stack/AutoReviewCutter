@@ -9,13 +9,13 @@ namespace vocal {
 // stereo, known modules can enter the real-time insert path.
 class VendorVocalRack {
 public:
-    enum Slot { Compressor, DeEsser, Count };
+    enum Slot { Compressor, DeEsser, ColorEq, Count };
     void prepare(double rate,int maxBlock);
     void reset();
     juce::String loadKnown(juce::AudioPluginFormatManager&);
     bool active(Slot slot) const noexcept;
     bool any() const noexcept;
-    void process(juce::AudioBuffer<float>& stereo,int frames);
+    void process(juce::AudioBuffer<float>& stereo,int frames,bool includeColor=true);
     bool installForTest(Slot,std::unique_ptr<juce::AudioPluginInstance> next);
 private:
     bool qualify(std::unique_ptr<juce::AudioPluginInstance>&);

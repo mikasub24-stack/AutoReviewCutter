@@ -226,13 +226,16 @@ void KaraokePage::timerCallback(){if(!isVisible())return;auto& e=owner.engine;e.
     const auto wetText=e.fxBypass.load()?u("FX: Tắt"):(wet>.001f?u("Vang: Có tín hiệu"):u("Vang: Chờ tiếng"));
     liveSignal.setText(micText+"  |  "+wetText,juce::dontSendNotification);
     const bool compLoaded=e.vendorCompressorActive(),essLoaded=e.vendorDeEsserActive();
+    const bool eqLoaded=v3On&&e.vendorColorEqActive();
     juce::String rack=u("FX: ");
     if(e.fxBypass.load())rack+=u("Đang tắt");
-    else if(!compLoaded&&!essLoaded)rack+=u("Bộ có sẵn trong app");
+    else if(!compLoaded&&!essLoaded&&!eqLoaded)rack+=u("Bộ có sẵn trong app");
     else{
-        if(compLoaded)rack+="Pro-C 2";
-        if(compLoaded&&essLoaded)rack+=" + ";
-        if(essLoaded)rack+="Pro-DS";
+        juce::StringArray plugins;
+        if(eqLoaded)plugins.add("Pro-Q 3");
+        if(compLoaded)plugins.add("Pro-C 2");
+        if(essLoaded)plugins.add("Pro-DS");
+        rack+=plugins.joinIntoString(" + ");
     }
     if(lastRackResult.isNotEmpty()){
         rack+="\n"+lastRackResult;

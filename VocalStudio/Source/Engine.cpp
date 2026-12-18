@@ -128,7 +128,7 @@ void StudioEngine::processChunk(const float* input,float* const* output,int chan
         liveTuneBlend.mix(alignedDry.getSample(0,i),alignedDry.getSample(1,i),l[i],r[i]);
     }
     // The independent insert rack runs only on the vocal, post-Antares.
-    if(!fxBypass.load()&&!calibration)vendorRack.process(vocalBus,count);
+    if(!fxBypass.load()&&!calibration)vendorRack.process(vocalBus,count,v3Color.load()>0.f);
     // Antares receives the dry vocal; ambience returns are added afterwards.
     float effects=0;
     const bool mixOpenRoom=openRoom.load()&&space.isReady()&&!fxBypass.load()&&!calibration;
