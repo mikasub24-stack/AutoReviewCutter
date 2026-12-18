@@ -5,6 +5,7 @@ const OLD_ERAS = new Set(['ancient', 'fiction']);
 const PeriodKits = require('./life-period-kits.cjs');
 const { compileNativeLayout, liftLandNodes } = require('./life-native-layout.js');
 const { checkNativeScene } = require('./life-native-validate.js');
+const { dressScenes } = require('./life-set-dressing.cjs');
 const actorIds = (sc) => (Array.isArray(sc && sc.actors) ? sc.actors : []).filter(a => a && typeof a === 'object' && typeof a.id === 'string' && a.id.length).map(a => a.id);
 const GUNPOWDER_EVENTS = new Set(['shell', 'airstrike', 'napalm', 'flare', 'airdrop', 'paradrop']);
 
@@ -34,7 +35,7 @@ function nativeStageIssues(timeline) {
 // Hình Muse viết mà Live3D chưa có cách dựng riêng: Live3D dựng tạm bằng địa hình hoặc bỏ qua. Ghi vào nhật ký để biết mà sửa lệnh vẽ.
 function nativeStageNotes(timeline) {
   enrichNativeStages(timeline);
-  const out = [];
+  const out = Array.isArray(timeline && timeline.__dressed) ? [...timeline.__dressed] : [];
   (timeline && timeline.scenes || []).forEach((sc, i) => {
     const ns = sc && sc.nativeStage; if (!ns || !ns.layout) return;
     try { compileNativeLayout(ns, { strict: true }); }
@@ -56,6 +57,7 @@ function enrichNativeStages(timeline) {
     if (SNOW.test(said)) t.snow = .7;
     else if (SNOW.test(story) || WINTER.test(story) || WINTER.test(said)) t.snow = .45;
   });
+  if (timeline && !timeline.__dressed) { const said = dressScenes(timeline); Object.defineProperty(timeline, '__dressed', { value: said, enumerable: false }); }
   return timeline;
 }
 

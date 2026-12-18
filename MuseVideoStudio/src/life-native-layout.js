@@ -62,7 +62,11 @@ function compileNativeLayout(stage, opts={}) {
     if(skin&&(typeof skin.mat!=='string'||!skin.mat))fail(n.id,'siding cần vật liệu');
     const pitch=skin?finite(skin.pitch??.21,.085,.55,n.id):0;
     if(skin&&Math.ceil((skin.direction==='vertical'?w:h)/pitch)>150)fail(n.id,'tối đa 150 hàng ván trên một tường');
+    const mf0=stage.materials&&objectData(stage.materials[n.mat])?stage.materials[n.mat].finish:null;
+    const ashlar=!skin&&mf0==='stone'&&n.style!=='block'&&d>=.2&&d<=5&&h<=14;
     const panel=(key,at,dims)=>{
+      /* tường đá có cửa: trụ, bậu, lanh tô xây bằng đá khối đẽo xếp hàng, không phải tấm hộp in vân */
+      if(ashlar&&dims[0]>=.2&&dims[1]>=.15){put(n,key,r.origin,r.yaw,{kind:'beam',style:'ashlar',from:[at[0]-dims[0]/2,at[1],at[2]],to:[at[0]+dims[0]/2,at[1],at[2]],width:dims[1],thick:dims[2],mat:n.mat});return;}
       const axis=skin?.direction==='vertical'?0:1;
       const skinData=skin?{wallSiding:{direction:skin.direction,pitch,mat:skin.mat,phase:at[axis],face:skin.face??'front'}}:{};
       box(n,r,key,at,dims,n.mat,skinData);
@@ -121,6 +125,14 @@ function compileNativeLayout(stage, opts={}) {
     }
     const end=w/2-edge;
     panel('pier_end',[(edge+w/2)/2,h/2,0],[end,h,d]);
+    /* tường thành, tường cổng (đá, cao, có cổng vòm hoặc tên là thành/pháo đài): răng cưa bậc kiểu Ba Tư trên đỉnh */
+    if(ashlar&&h>=3.2&&w>=4&&(openings.some(o=>o.kind==='arch')||/city|fort|rampart|battlement|citadel|gate|thành|lũy|thanh_/i.test(n.id))&&n.crenel!==false){
+      const k=Math.max(2,Math.min(10,Math.floor((w-.4)/1.4))),pitch=(w-.4)/k,mw=Math.min(1.1,pitch*.58),x0=-(k-1)*pitch/2,md=Math.min(d*.5,.7),mz=d/2-md/2;   /* tối đa 10 răng: tường dài thì răng thưa ra, không vượt số hình của cảnh */
+      for(let i=0;i<k;i++){const x=x0+i*pitch;
+        put(n,'merlon'+i,r.origin,r.yaw,{kind:'beam',style:'ashlar',from:[x-mw/2,h+.25,mz],to:[x+mw/2,h+.25,mz],width:.5,thick:md,mat:n.mat});
+        put(n,'merlon'+i+'_cap',r.origin,r.yaw,{kind:'beam',style:'ashlar',from:[x-mw*.3,h+.68,mz],to:[x+mw*.3,h+.68,mz],width:.36,thick:md*.85,mat:n.mat});}
+      put(n,'walkway',r.origin,r.yaw,{kind:'beam',style:'ashlar',from:[-w/2,h+.1,-md/2],to:[w/2,h+.1,-md/2],width:.2,thick:Math.max(.2,d-md),mat:n.mat});
+    }
     r.span=[w,h,d];r.focus=r.at([0,h*.48,0]);
     r.mark('front',[0,h*.42,d/2]);r.mark('top',[0,h,0]);
   }

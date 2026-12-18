@@ -168,7 +168,8 @@ function checkNativeScene(s, actorIds=[]) {
       if(Math.hypot(...o.from.map((v,i)=>v-o.to[i]))<.2)die(p+': đầu cuối trùng nhau');
       number(o.width,.06,30,p+'.width');number(o.thick,.015,5,p+'.thick');
       if(o.kind==='bridge'&&!['bamboo','iron','log'].includes(o.style))die(p+': cầu tre, cầu sắt hoặc cầu độc mộc');
-      if(o.kind==='beam'&&o.style!=null&&!['sandbags','stones'].includes(o.style))die(p+'.style: beam chỉ có kiểu sandbags (tường bao cát) hoặc stones (tường đá khan)');
+      if(o.kind==='beam'&&o.style!=null&&!['sandbags','stones','ashlar'].includes(o.style))die(p+'.style: beam chỉ có kiểu sandbags (tường bao cát), stones (tường đá khan) hoặc ashlar (tường đá khối đẽo)');
+      if(o.kind==='beam'&&o.style==='ashlar'&&(Math.abs(o.from[1]-o.to[1])>1.2||o.width<.15||o.width>14||o.thick<.2||o.thick>5))die(p+': tường đá khối nằm ngang, cao (width) 0.15–14 m, dày (thick) 0.2–5 m');
       if(o.kind==='beam'&&o.style==='stones'&&(Math.abs(o.from[1]-o.to[1])>1.2||o.width<.4||o.width>4.5||o.thick<.4||o.thick>3))die(p+': tường đá nằm ngang, cao (width) 0.4–4.5 m, dày (thick) 0.4–3 m');
       if(o.kind==='beam'&&o.style==='sandbags'&&(Math.abs(o.from[1]-o.to[1])>.6||o.width<.3||o.width>2.4))die(p+': tường bao cát nằm ngang, cao (width) 0.3–2.4 m');
       if(o.kind==='planks'){
