@@ -2,6 +2,13 @@
 
 Ghi chú để người/trợ lý khác (Codex…) làm tiếp từ repo. Cập nhật: 2026-12-17.
 
+## Cập nhật 18/12 (nền Muse 1.26.58)
+- `muse-live3d-work` giờ gồm bản 1.26.58 (`muse-v1.26.58-source`, 55bdccf) cộng các commit Muse mới. Bản 1.26.58 chưa nâng số; build tiếp theo là 1.26.59.
+- **Quan trọng:** `tools/build-installer.cjs` chép sáu file trong `MuseVideoStudio/live3d-overlay/web` đè lên Live3D lấy từ nhánh `live3d-engine` (native-layout, native-stage, story, storymain, stage-named-portrait, stage-picture-guard). Sửa nào ở `live3d/native-stage.js`, `story.js`, `native-layout.js` muốn tới bộ cài Muse thì phải gộp cả vào overlay (gộp 3 chiều, giữ phần Scenic: Persepolis, cận cảnh nhân vật, khung ảnh). `native-film.js` và các file Live3D khác không có trong overlay nên lấy từ bản dựng `live3d-engine`: đẩy `live3d-fixes` sang `live3d-engine` và đợi dựng xong **trước** khi đẩy `muse-unreal-thu`.
+- `src/life-native-layout.js` = `live3d-overlay/web/native-layout.js` = `live3d/native-layout.js`.
+- Đã gộp vào overlay: máy quay dọn lá chắn ống kính (`cutFoliage`), thùng lơ lửng rơi xuống đất, cờ hai phe, tường đá khối. `native-film.js` (máy quay tránh vách lều, gò đồi, cột cờ) ở `live3d-fixes`.
+- Còn dở: cảnh có lính đứng sát mép bản đồ nhỏ (vd. cảnh 18 truyện Bến Hét, bản đồ 48×56) máy có thể lộ khoảng xám ngoài mép; nên để Muse không đặt đội hình sát mép.
+
 ## Nhánh và việc của từng nhánh
 
 | Nhánh | Nội dung | Đẩy lên có tự build không |
