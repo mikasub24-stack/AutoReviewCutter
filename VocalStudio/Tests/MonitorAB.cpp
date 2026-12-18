@@ -37,6 +37,13 @@ bool render(const juce::File& src,const juce::File& dst,bool plugins,bool bypass
             break;
         }
         if(!e.pluginInstance() || !e.isAntaresActive()) return false;
+        e.scanToneLink();
+        if(!e.toneLink.complete()){
+            std::cerr<<e.toneLinkStatus.toStdString()<<std::endl;return false;
+        }
+        // Local probe state only. Check the same unknown->known transition as live.
+        e.toneLink.enabled=true;
+        if(e.setLiveSongKey(-1,false).failed() || !e.isWaitingForAntaresKey()) return false;
         const auto state=e.setLiveSongKey(tonic,minor);
         if(state.failed()){std::cerr<<state.getErrorMessage().toStdString()<<std::endl;return false;}
         if(e.isWaitingForAntaresKey() || e.isPluginBypassed()) return false;
