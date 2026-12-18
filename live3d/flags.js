@@ -37,6 +37,22 @@ export function flagCanvas(id, era = 'ww2') {
     case 'fi': x.fillStyle = '#fff'; x.fillRect(0, 0, W, H); x.fillStyle = '#003580'; x.fillRect(W * .25, 0, 90, H); x.fillRect(0, H / 2 - 45, W, 90); break;
     case 'gr': bands(Array.from({ length: 9 }, (_, i) => i % 2 ? '#fff' : '#0d5eaf'), false); x.fillStyle = '#0d5eaf'; x.fillRect(0, 0, H * 5 / 9, H * 5 / 9); x.fillStyle = '#fff'; x.fillRect(H * 5 / 18 - 12, 0, 24, H * 5 / 9); x.fillRect(0, H * 5 / 18 - 12, H * 5 / 9, 24); break;
     case 'sv': x.fillStyle = '#ffd200'; x.fillRect(0, 0, W, H); x.fillStyle = '#da251d'; for (let k = 0; k < 3; k++) x.fillRect(0, H * (.375 + k * .1), W, H * .05); break;   /* sv = Nam Việt Nam (Muse), không phải Thụy Điển */
+    // Thời cổ: cờ hiệu vẽ tay bằng canvas (Ba Tư: đĩa mặt trời có cánh, vua Achaemenid; Macedonia: sao mặt trời Vergina của nhà Argead)
+    case 'persia': case 'persian': case 'achaemenid': {
+      x.fillStyle = '#4a2358'; x.fillRect(0, 0, W, H);
+      x.strokeStyle = '#d9ac3a'; x.lineWidth = 14; x.strokeRect(12, 12, W - 24, H - 24); x.lineWidth = 3; x.strokeRect(30, 30, W - 60, H - 60);
+      const cx = W / 2, cy = H / 2 + 4, gold = '#e3b73e', deep = '#a8801f';
+      for (const s of [-1, 1]) for (let l = 0; l < 3; l++) { x.fillStyle = l % 2 ? deep : gold; x.beginPath(); x.moveTo(cx + s * 34, cy - 26 + l * 15); x.lineTo(cx + s * (212 - l * 30), cy - 40 + l * 14); x.lineTo(cx + s * (198 - l * 30), cy - 18 + l * 14); x.lineTo(cx + s * 34, cy - 8 + l * 15); x.closePath(); x.fill(); }
+      x.fillStyle = gold; for (let k = -1; k <= 1; k++) { x.beginPath(); x.moveTo(cx + k * 8, cy + 30); x.lineTo(cx + k * 40 - 10, cy + 92); x.lineTo(cx + k * 40 + 10, cy + 92); x.closePath(); x.fill(); }
+      x.fillStyle = gold; x.beginPath(); x.arc(cx, cy, 38, 0, 6.283); x.fill(); x.strokeStyle = '#4a2358'; x.lineWidth = 5; x.beginPath(); x.arc(cx, cy, 27, 0, 6.283); x.stroke(); x.fillStyle = deep; x.beginPath(); x.arc(cx, cy, 15, 0, 6.283); x.fill();
+      break; }
+    case 'macedon': case 'macedonia': case 'macedonian': {
+      x.fillStyle = '#8c1d2a'; x.fillRect(0, 0, W, H);
+      x.strokeStyle = '#e8c04a'; x.lineWidth = 12; x.strokeRect(12, 12, W - 24, H - 24);
+      const cx = W / 2, cy = H / 2, gold = '#f0c53a';
+      x.fillStyle = gold; for (let i = 0; i < 16; i++) { const a = i * Math.PI / 8, r = i % 2 ? 86 : 118, w = .12; x.beginPath(); x.moveTo(cx + Math.cos(a - w) * 34, cy + Math.sin(a - w) * 34); x.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r); x.lineTo(cx + Math.cos(a + w) * 34, cy + Math.sin(a + w) * 34); x.closePath(); x.fill(); }
+      x.beginPath(); x.arc(cx, cy, 38, 0, 6.283); x.fill(); x.fillStyle = '#8c1d2a'; x.beginPath(); x.arc(cx, cy, 25, 0, 6.283); x.fill(); x.fillStyle = gold; x.beginPath(); x.arc(cx, cy, 13, 0, 6.283); x.fill();
+      break; }
     default: return null;
   }
 

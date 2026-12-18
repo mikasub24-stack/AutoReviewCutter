@@ -29,6 +29,24 @@ const STRADDLE = { abd: .42, thigh: .55, knee: -.35 }, UP = new THREE.Vector3(0,
 export class NativeBattle extends Battle {
   constructor(S, sc, side0, side1, plan) { NativeBattle._plan = plan; super(S, sc, side0, side1); }
   initOrders() { this.plan = NativeBattle._plan; NativeBattle._plan = null; this.olist = []; this.oi = 0; this.scripted = false; this._rm = new Set(); this.hint = null; this.cmd = { mode: ['engage', 'engage'], vmode: ['engage', 'engage'], until: [0, 0], vuntil: [0, 0], setT: [-1, -1], fireUntil: 0, navalUntil: 0, airUntil: 0 }; }
+  // Tướng / chỉ huy đơn vị thời cổ: mũ có lông đuôi ngựa dọc đỉnh mũ và áo choàng màu phe (gắn vào xương, đi theo người).
+  dressLeader(a, side) {
+    const m = a.m; if (!m || a.leaderDressed) return; a.leaderDressed = true;
+    const bone = n => m.getObjectByName('mixamorig' + n) || m.getObjectByName('mixamorig:' + n), head = bone('Head'), spine = bone('Spine2') || bone('Spine1') || bone('Spine'); if (!head || !spine) return;
+    const col = new THREE.Color('#' + String(side?.banner || 'b03a2e').replace('#', '')), dark = col.clone().multiplyScalar(.6);
+    a.root.updateMatrixWorld(true);
+    const yaw = a.root.rotation.y, R = new THREE.Matrix4().makeRotationY(yaw), fwd = V3(Math.sin(yaw), 0, Math.cos(yaw));
+    const attach = (b, obj, wp) => { b.updateWorldMatrix(true, false); const loc = new THREE.Matrix4().copy(b.matrixWorld).invert().multiply(new THREE.Matrix4().makeTranslation(wp.x, wp.y, wp.z).multiply(R)); loc.decompose(obj.position, obj.quaternion, obj.scale); obj.traverse(q => { if (q.isMesh) { q.castShadow = true; q.frustumCulled = false; } }); b.add(obj); };
+    // lông mũ: dải cong dọc từ trán ra gáy, dựng trên đỉnh mũ
+    const top = m.getObjectByName('mixamorigHeadTop_End'), hp = (top || head).getWorldPosition(V3(0, 0, 0)); if (!top) hp.y += .22;
+    const cr = new THREE.Shape(); cr.moveTo(.2, -.02); cr.bezierCurveTo(.26, .2, .04, .3, -.12, .2); cr.bezierCurveTo(-.22, .15, -.24, .02, -.26, -.14); cr.lineTo(-.2, -.1); cr.bezierCurveTo(-.12, .08, .0, .12, .14, .02); cr.closePath();
+    const crest = new THREE.Mesh(new THREE.ShapeGeometry(cr, 10), new THREE.MeshStandardMaterial({ color: col, side: THREE.DoubleSide, roughness: .85 })); crest.geometry.rotateY(Math.PI / 2);
+    attach(head, crest, hp.clone().add(V3(0, -.03, 0)));
+    // áo choàng: tấm vải xoè dần xuống từ vai, buông sau lưng
+    const sp = spine.getWorldPosition(V3(0, 0, 0)), cl = new THREE.Shape(); cl.moveTo(-.22, 0); cl.lineTo(.22, 0); cl.lineTo(.36, -.88); cl.lineTo(-.36, -.88); cl.closePath();
+    const cloak = new THREE.Mesh(new THREE.ShapeGeometry(cl), new THREE.MeshStandardMaterial({ color: dark, side: THREE.DoubleSide, roughness: .9 }));
+    attach(spine, cloak, sp.clone().addScaledVector(fwd, -.16).add(V3(0, .14, 0)));
+  }
   tickOrders() { }
   stage() { }
   build() {
@@ -45,6 +63,7 @@ export class NativeBattle extends Battle {
           const [ox, oz] = slot(u, j, u.count, yaw0); a.pos.set(st.x + ox, 0, st.z + oz); a.pz = a.pos.z; a.sd = sd; a.yaw = yaw0; a.root.rotation.y = yaw0; a.dead = false; a.doom = 1e9; a.fireT = this.R() * 1.2; a.slot = j; a.unit = unit; a.cur = null;
           a.root.position.set(a.pos.x, H(a.pos.x, a.pz), a.pz);
           this.setAct(a, this.pre ? ['pose_hold_spear', 'pose_stand'] : ['pose_hold_rifle', 'pose_stand']); this.crowd.push(a); unit.men.push(a);
+          if (j === 0 && this.pre) this.dressLeader(a, side);   // người đứng đầu đội hình thời cổ là tướng / chỉ huy: lông mũ và áo choàng màu phe
           if (u.kind === 'cavalry') {   // kỵ binh: mỗi người một con ngựa dựng thủ tục, khăn yên theo màu phe
             const hz = buildHorse({ seed: 17 + this.units.length * 31 + j * 7, cloth: [[0x7a2a22, 0x8a6a2a, 0x5a2a3a], [0x2a3a6a, 0x3a4a2a, 0x4a2a5a]][sd][j % 3] });
             hz.group.position.set(a.pos.x, H(a.pos.x, a.pz), a.pz); hz.group.rotation.y = yaw0; this.scene.add(hz.group); a.horse = hz; a.hv = 0; this.setAct(a, ['pose_sit', 'pose_stand']);
@@ -89,6 +108,11 @@ export class NativeBattle extends Battle {
       const shooting = tgU && (k.do === 'fire' || k.do === 'advance' || (k.do === 'retreat' && k.cover) || k.do === 'prone');
       for (const a of unit.men) this.stepMan(a, unit, s, k, yaw, speed, tc, shooting, dt, H);
       for (const v of unit.cars) this.stepCar(v, unit, s, k, yaw, speed, tc, shooting, dt, H);
+      // tiếng bước hành quân cả đơn vị (bản thu bước chân thật, mỗi đợt ~1,4 s); kỵ binh gửi sự kiện «hoof» (có bản thu trong assets/sfx/hoof thì tự phát, chưa có thì im)
+      if (s.moving && speed > .6 && (u.kind === 'infantry' || u.kind === 'cavalry')) {
+        const alive = unit.men.reduce((n, a) => n + (a.dead ? 0 : 1), 0);
+        if (alive) { unit.stepT = (unit.stepT ?? 0) - dt; if (unit.stepT <= 0) { unit.stepT = 1.2 + R() * .35; fx.emit(u.kind === 'cavalry' ? 'hoof' : 'steps', V3(s.x, H(s.x, s.z), s.z), Math.min(.7, .15 + .03 * alive), 0, null); } }
+      }
     }
     if (this.pre) { this.volley(dt, p, H); this.stepMissiles(dt, H); }
     for (const d of this.drops || []) d.update(dt);
@@ -156,6 +180,7 @@ export class NativeBattle extends Battle {
       this.volT.set(unit, t); }
   }
   missile(kind, from, to) {
+    this.fx.emit(kind === 'arrow' ? 'arrow' : 'javelin', from, .45, 0, null);   // chưa có bản thu thật thì im; thả WAV vào assets/sfx/arrow, assets/sfx/javelin là tự phát
     const arrow = kind === 'arrow', g = new THREE.Group(), L = arrow ? .85 : 1.9;
     const shaft = new THREE.Mesh(new THREE.CylinderGeometry(arrow ? .006 : .014, arrow ? .006 : .016, L, 5), new THREE.MeshStandardMaterial({ color: arrow ? 0x8a6a42 : 0x6b4a2a, roughness: .8 })); shaft.rotation.x = Math.PI / 2; g.add(shaft);
     const tip = new THREE.Mesh(new THREE.ConeGeometry(arrow ? .012 : .026, arrow ? .06 : .16, 4), new THREE.MeshStandardMaterial({ color: 0x9a968c, roughness: .4, metalness: .8 })); tip.rotation.x = Math.PI / 2; tip.position.z = L / 2; g.add(tip);
@@ -266,7 +291,7 @@ export class NativeBattle extends Battle {
           if (md > .01) { p.x -= mx / md * (lim - md); p.z -= mz / md * (lim - md); const vn = (k.vx * mx + k.vz * mz) / md; if (vn > 0) { k.vx -= mx / md * vn * 1.6; k.vz -= mz / md * vn * 1.6; } } }
         p.x += k.vx * d; p.z += k.vz * d;
         const gy = H(p.x, p.z) + k.r * .82;
-        if (k.air) { p.y += k.vy * d; if (p.y <= gy) { p.y = gy;   // chạm sườn: giữ phần vận tốc dọc theo mặt dốc, bật lại một phần theo pháp tuyến
+        if (k.air) { p.y += k.vy * d; if (p.y <= gy) { p.y = gy; if (this.t > (k.snd || 0)) { k.snd = this.t + .6; this.fx.emit('boom', V3(p.x, p.y, p.z), Math.min(.55, .16 + k.r * .28), 0, null); }   // chạm sườn: giữ phần vận tốc dọc theo mặt dốc, bật lại một phần theo pháp tuyến
             const nl = Math.sqrt(1 + gl * gl), nx = -gx / nl, ny = 1 / nl, nz = -gz / nl, vn = k.vx * nx + k.vy * ny + k.vz * nz, hit = Math.max(0, -vn);
             k.vx = (k.vx - vn * nx) * .82; k.vy = (k.vy - vn * ny) * .82; k.vz = (k.vz - vn * nz) * .82;
             if (hit > 2.4) { k.vx += nx * hit * .3; k.vy += ny * hit * .3; k.vz += nz * hit * .3; } else { k.air = false; k.vy = 0; }
