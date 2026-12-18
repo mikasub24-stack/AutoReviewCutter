@@ -60,7 +60,7 @@ public:
     void editAutoEqBand(vocal::EqBand,float);
     bool canEditAutoEqCandidate() const;
     vocal::EqSettings eqBaseline() const {return eqBefore;}
-    bool eqRecording=false,eqPreview=false,eqManual=false;
+    bool eqRecording=false,eqPreview=false,eqManual=false,eqPreviewB=false;
 
     void learnVoiceFromSelected();
     void recordVoiceSample();

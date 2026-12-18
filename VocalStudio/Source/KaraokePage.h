@@ -16,7 +16,7 @@ private:
     StudioMain& owner;YouTubeBrowser browser;
     juce::TextEditor search;
     juce::TextButton open,back,home,down,up,reset,advanced,devices,fx,antares,loadPlugin,mic,record,softReverb,autoEq,polish,fixTune,refreshLatency;
-    juce::Label title,offset,key,musicLabel,micLabel,reverbLabel,delayLabel,noiseLabel;
+    juce::Label title,offset,key,musicLabel,micLabel,reverbLabel,delayLabel,noiseLabel,antaresState;
     juce::TextEditor status;
     juce::Viewport sidebar;juce::Component controls;
     juce::ComboBox input;

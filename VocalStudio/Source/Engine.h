@@ -76,6 +76,7 @@ public:
     juce::String songKeySource,toneLinkStatus;
     bool isPluginBypassed() const noexcept {return pluginBypassed.load();}
     bool isAntaresActive() const;
+    bool isWaitingForAntaresKey() const noexcept {return heldForUnknownKey.load();}
     juce::Result fixTuneArtifacts();
     juce::Result undoTuneArtifacts();
     void keepTuneChanges();

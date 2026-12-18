@@ -57,6 +57,8 @@ public:
         const bool busy=owner.isBusy(),recording=owner.engine.isRecording(),valid=owner.canEditAutoEqCandidate();
         record.setEnabled(!busy&&(!recording||owner.eqRecording));record.setButtonText(owner.eqRecording?u("Dừng thu → Phân tích"):u("Thu bài để cân EQ"));
         analyse.setEnabled(owner.canEdit()&&owner.selected>=0);manual.setEnabled(!busy&&!recording);
+        a.setButtonText(owner.eqPreview&&!owner.eqPreviewB?u("A · ĐANG NGHE"):u("A · EQ trước"));
+        b.setButtonText(owner.eqPreview&&owner.eqPreviewB?u("B · ĐANG NGHE THỬ"):u("B · EQ đang chỉnh"));
         a.setEnabled(valid);b.setEnabled(valid);save.setEnabled(valid);restore.setEnabled(!busy&&owner.eqPreview);
         load.setEnabled(!busy&&!recording);cancel.setEnabled(busy);listen.setEnabled(!busy&&!recording);
         listen.setButtonText(owner.engine.isEqListening()?u("Dừng nghe bản thu"):u("Nghe bản thu A/B"));

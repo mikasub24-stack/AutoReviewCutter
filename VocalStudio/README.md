@@ -162,6 +162,8 @@ CMake lấy JUCE và ASIO SDK ở commit cố định. Source ứng dụng AGPL-
 
 ## 1.5.1 · Kiểm âm Antares và lọc nền nhẹ
 
+Màn hình hát hiện chữ **BẬT/TẮT** cho mic, FX, vang, echo, lọc ồn, tự dò tone và chế độ ít trễ. Auto-Tune có trạng thái riêng cho chưa nạp, bypass, chờ tone hoặc không nghe do chọn ít trễ. Bảng Mượt giọng cho thấy từng FX đang bật hay bị bypass chung; bảng EQ đánh dấu đang nghe A hay B.
+
 Để vẫn nghe Antares, giữ kiểm âm thường. Chọn Live / Low Latency trong phiên bản Antares có hỗ trợ, tắt kiểm âm và dừng thu/phát rồi bấm **Cập nhật trễ Antares**. App đọc lại số mẫu trễ do plugin báo, không tự đổi Key/Scale hoặc tham số Antares. Chưa đo với UPod Pro và plugin thương mại của người dùng.
 
 **Lọc ồn nhẹ** mặc định 0%, giảm nền mềm giữa các câu trước compressor/Auto-Tune và không thêm lookahead. Nó không tách người nói hoặc tiếng quạt trộn trong lúc hát. WAV gốc không bị sửa; bản xuất có FX dùng thiết lập lọc hiện tại. Bộ cài giữ cùng AppId và thư mục thiết lập, nên thoát app trước khi cài đè.
