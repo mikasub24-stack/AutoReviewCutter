@@ -6,7 +6,7 @@ namespace {
 // No audio device or microphone is opened. Feed mono PCM into the same
 // callback and block size that monitor the user's voice during karaoke.
 bool render(const juce::File& src,const juce::File& dst,bool plugins,bool bypass,float phonesDb,
-            const juce::File& tuner,int tonic,bool minor){
+            const juce::File& tuner,int tonic,bool minor,bool lowLatency){
     if(!src.existsAsFile()||dst.exists()||dst==src)return false;
     StudioEngine e;
     std::unique_ptr<juce::AudioFormatReader> reader(e.formats.createReaderFor(src));
@@ -47,6 +47,38 @@ bool render(const juce::File& src,const juce::File& dst,bool plugins,bool bypass
         const auto state=e.setLiveSongKey(tonic,minor);
         if(state.failed()){std::cerr<<state.getErrorMessage().toStdString()<<std::endl;return false;}
         if(e.isWaitingForAntaresKey() || e.isPluginBypassed()) return false;
+        if(lowLatency){
+            // Only use an explicitly published, human-readable latency choice.
+            // Do not touch global configuration or guess a hidden parameter ID.
+            juce::AudioProcessorParameter* chosen=nullptr;float want=0.f;int matches=0;
+            for(auto* param:e.pluginInstance()->getParameters()){
+                if(!param)continue;
+                const auto name=param->getName(128).trim().toLowerCase();
+                if(!name.contains("latency"))continue;
+                const auto steps=param->getNumSteps();
+                std::cout<<"latency_param="<<name.toStdString()<<" steps="<<steps
+                         <<" current="<<param->getText(param->getValue(),64).toStdString()<<std::endl;
+                // Text for the current normalized value is available for every JUCE parameter.
+                for(int i=0;steps>=2&&steps<=8&&i<steps;++i){
+                    const float value=static_cast<float>(i)/(steps-1);
+                    const auto label=param->getText(value,64).trim().toLowerCase();
+                    const bool namedSwitch=(name=="low latency"||name=="use low latency"||name=="low latency mode")
+                        && (label=="on"||label=="enabled"||label=="yes"||label=="true");
+                    if(namedSwitch||label=="low latency"){chosen=param;want=value;++matches;}
+                }
+            }
+            if(matches!=1||!chosen){std::cerr<<"No unique host-visible low-latency choice"<<std::endl;return false;}
+            chosen->setValueNotifyingHost(want);
+            if(std::abs(chosen->getValue()-want)>0.015f) return false;
+            // Allow the locally instantiated VST3 to consume its parameter queue before reading latency.
+            juce::AudioBuffer<float> silence(2,block);juce::MidiBuffer midi;
+            auto* v=e.pluginInstance();
+            for(int i=0;i<16;++i){silence.clear();v->processBlock(silence,midi);}
+            e.monitor=false;
+            const auto latency=e.refreshAntaresLatency();
+            e.monitor=true;
+            if(latency.failed()){std::cerr<<latency.getErrorMessage().toStdString()<<std::endl;return false;}
+        }
         std::cout<<"tuner="<<e.pluginName().toStdString()
                  <<" plugin_latency_samples="<<e.effectivePluginLatency()
                  <<" tonic="<<tonic<<" minor="<<minor<<std::endl;
@@ -83,12 +115,13 @@ bool render(const juce::File& src,const juce::File& dst,bool plugins,bool bypass
 int main(int argc,char** argv){
     if(argc<3){std::cerr<<"Input mono WAV, output WAV, optionally --plugins, --dry, --phone-db=N, or --tune-path=VST3 --key=0..11 [--minor]\n";return 2;}
     juce::ScopedJuceInitialiser_GUI gui;
-    bool plugins=false,bypass=false,minor=false;float db=0;int tonic=-1;juce::File tuner;
+    bool plugins=false,bypass=false,minor=false,lowLatency=false;float db=0;int tonic=-1;juce::File tuner;
     for(int n=3;n<argc;++n){
         const juce::String arg(argv[n]);
         if(arg=="--plugins")plugins=true;
         else if(arg=="--dry")bypass=true;
         else if(arg=="--minor")minor=true;
+        else if(arg=="--try-low-latency")lowLatency=true;
         else if(arg.startsWith("--key=")){
             const auto key=arg.substring(6);
             if(key.isEmpty()||key.length()>2||!key.containsOnly("0123456789"))return 2;
@@ -100,5 +133,5 @@ int main(int argc,char** argv){
         else return 2;
     }
     return render(juce::File::getCurrentWorkingDirectory().getChildFile(argv[1]),
-                  juce::File::getCurrentWorkingDirectory().getChildFile(argv[2]),plugins,bypass,db,tuner,tonic,minor)?0:1;
+                  juce::File::getCurrentWorkingDirectory().getChildFile(argv[2]),plugins,bypass,db,tuner,tonic,minor,lowLatency)?0:1;
 }
