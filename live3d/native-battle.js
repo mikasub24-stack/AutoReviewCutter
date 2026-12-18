@@ -78,11 +78,24 @@ export class NativeBattle extends Battle {
     a.thrT = (a.thrT ?? this.R() * 1.6) - dt; if (a.thrT <= 0) { a.thrT = 1.3 + this.R() * .9; a.thrP = 0; }
     const sp0 = (a.gear || []).find(g => g.userData && g.userData.spear); if (sp0 && !a.spQ0) a.spQ0 = sp0.quaternion.clone();
     if (a.thrP == null) { this.spearRest(a); return; } a.thrP += dt / .55; if (a.thrP > 1) { a.thrP = null; this.spearRest(a); return; }
+    const sp0b = (a.gear || []).find(g => g.userData && g.userData.spear), bl = !sp0b && (a.gear || []).find(g => g.parent && /RightHand$/.test(g.parent.name || '') && !(g.userData && g.userData.spear));
+    if (!sp0b && !bl) { a.thrP = null; return; }   // cung thủ, người không vũ khí: không đâm/chém
     const ph = a.thrP, e = ph < .3 ? ph / .3 : ph < .5 ? 1 : 1 - (ph - .5) / .5, k = e * e * (3 - 2 * e);
-    if (!a.thrHit && ph >= .3) { a.thrHit = true; this.fx.emit('clash', V3(a.pos.x, H(a.pos.x, a.pz) + 1.3, a.pz), .3, 0, null); } if (ph < .3) a.thrHit = false;
+    const hp3 = V3(a.pos.x, H(a.pos.x, a.pz) + 1.3, a.pz);
+    if (bl) {   // kiếm: vút gió lúc bổ xuống, kim loại va nhau lúc trúng
+      if (ph < .1) { a.sw1 = a.sw2 = false; } if (ph >= .2 && !a.sw1) { a.sw1 = true; this.fx.emit('swish', hp3, .4, 0, null); } if (ph >= .45 && !a.sw2) { a.sw2 = true; this.fx.emit('clash', hp3, .35, 0, null); }
+    } else { if (!a.thrHit && ph >= .3) { a.thrHit = true; this.fx.emit('spearhit', hp3, .3, 0, null); } if (ph < .3) a.thrHit = false; }   // giáo đâm vào khiên gỗ/mây
     a.root.updateMatrixWorld(true);
     const f = V3(Math.sin(a.yaw), 0, Math.cos(a.yaw)), up = V3(0, 1, 0), lat = new THREE.Vector3().crossVectors(f, up), q = new THREE.Quaternion(), pq = new THREE.Quaternion(), wq = new THREE.Quaternion();
     const swing = (b, axis, ang) => { if (!b || !b.parent) return; this.track(a, b); b.parent.getWorldQuaternion(pq); b.getWorldQuaternion(wq); q.setFromAxisAngle(axis, ang); wq.premultiply(q); b.quaternion.copy(pq.invert().multiply(wq)); this.tracked(a, b); b.updateMatrixWorld(true); };
+    if (bl) {   // chém kiếm/rìu: giơ cao qua vai (ph 0–.3), bổ chéo xuống trước mặt (.3–.5), thu về
+      const w = ph < .3 ? Math.sin(ph / .3 * Math.PI / 2) : ph < .5 ? 1 - ((ph - .3) / .2) ** 2 : 0, r = ph < .3 ? ph / .3 : ph < .5 ? 1 : 1 - (ph - .5) / .5;
+      const arm = ph < .3 ? 2.6 * w : ph < .5 ? 2.6 - 2.2 * (1 - w) : .4 * Math.max(0, 1 - (ph - .5) / .5);
+      const lean = ph < .3 ? -.22 * r : ph < .5 ? -.22 + .62 * ((ph - .3) / .2) : .4 * Math.max(0, 1 - (ph - .5) / .5);
+      swing(bone('Spine1') || bone('Spine'), lat.clone().negate(), lean);
+      swing(bone('RightArm'), lat, arm); swing(bone('RightForeArm'), lat, .5 * Math.min(1, arm)); swing(bone('LeftArm'), lat, .3 * Math.min(1, arm));
+      return;
+    }
     swing(bone('Spine1') || bone('Spine'), lat.clone().negate(), .30 * k);
     swing(bone('RightArm'), lat, 1.0 * k);
     swing(bone('RightForeArm'), lat, .45 * k);
@@ -268,7 +281,8 @@ export class NativeBattle extends Battle {
       m.t += dt; const u = Math.min(1, m.t / m.T), p = at(m, u), dir = at(m, Math.min(1, u + .02)).sub(at(m, Math.max(0, Math.min(1, u + .02) - .04))).normalize();
       m.g.position.copy(p); m.g.lookAt(p.clone().add(dir));
       if (u >= 1) { const gy = H(p.x, p.z); m.g.position.copy(p).addScaledVector(dir, -m.L * .3); m.g.position.y = Math.max(m.g.position.y, gy + m.L * .15); m.stuck = 1e-3;   /* cắm xuống đất, bụi nhẹ */
-        this.fx.puff('smoke', V3(p.x, gy + .1, p.z), V3(0, .4, 0), .35, .25, .6, 0x8a7a5e, 0xa89878, false, .35, .5, .1); }
+        this.fx.puff('smoke', V3(p.x, gy + .1, p.z), V3(0, .4, 0), .35, .25, .6, 0x8a7a5e, 0xa89878, false, .35, .5, .1);
+        if ((this.arrN = (this.arrN || 0) + 1) % 3 === 0) this.fx.emit('arrowhit', V3(p.x, gy + .3, p.z), .3, 0, null); }   /* tên cắm xuống: cứ ba mũi phát một tiếng, khỏi thành tràng */
     }
   }
   stepCar(v, unit, s, k, yaw, speed, tc, shooting, dt, H) {
