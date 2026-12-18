@@ -69,6 +69,10 @@ Live3D và Muse là hai lịch sử riêng trong cùng repo (Live3D: gốc là `
 - Quần áo và dáng đi mới rà sơ qua ở khung hình rộng, chưa soi cận.
 - Bao cát hơi nhạt màu.
 
+## Cập nhật 18/12 tối muộn: bản 1.26.61
+- 1.26.60 build lần đầu lỗi EBUSY ngẫu nhiên (Windows khoá file lúc electron-builder chép): `tools/build-installer.cjs` giờ tự dựng lại tối đa 4 lần khi gặp EBUSY/EPERM, workflow loại thư mục khỏi Defender và báo lỗi nếu thiếu file Setup.
+- Lỗi thật khi viết truyện (Hengyang): `src/life-drawing-brief.cjs` đòi `ground.edge:"dirt"` cho đường ray và sông (Live3D cấm edge trên nước/kim loại → AI không thể làm đúng, bấm «Viết tiếp» vẫn lặp lỗi), và AI nối chi tiết nền vào tên khối bố cục thay vì `@terrain`. Sửa: Muse tự nối terrain/light vào `nativeStage.terrain/light`; chỉ đòi mép đất khi vật liệu là finish `ground`; prompt bước 1 nói rõ edge chỉ cho lối đất. Thêm: lượt viết cuối (ATTEMPTS-1) trong `life-write.cjs` nhận cảnh có hình hợp lệ nhưng lệch chi tiết bản bóc tách (ghi vào log), thay vì dừng cả truyện. Test: `test/life-drawing-autolink.test.cjs`.
+
 ## Chạy kiểm thử
 - Muse: `cd MuseVideoStudio && for t in life life-war life-live3d-errors life-quality life-film life-war-sound life-model-steps life-forest life-places life-nations life-motion life-assets life-airdrop; do node --test test/$t.test.cjs; done`
 - Live3D: `cd live3d && node --test tests/shape.test.mjs`

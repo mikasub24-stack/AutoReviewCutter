@@ -44,7 +44,7 @@ function instruction(config, outline, numbers, marker, fix='') {
     'Liệt kê riêng từng chi tiết thấy được làm vật hoặc nơi đó có nét riêng: đường viền, thân, chân, quai, lỗ rỗng, cụm lặp, chất liệu, kích cỡ, điểm nối, phần chuyển động và góc cần thấy. Tách hai bộ phận khác nhau thành hai ID; không gom mọi thứ vào ID của một khối. Không biến “có miệng rỗng” thành “tô màu tối”.',
     'Mỗi cảnh có 1–18 features; chọn tất cả chi tiết then chốt và ít nhất một chi tiết bám lời. source là cụm TRÍCH NGUYÊN VĂN title/summary/description của chính cảnh, không dịch; detail nói cụ thể cần thấy gì. Nếu dự đoán phần chưa nêu rõ, ghi vào notes, đừng giả làm thông tin đã nêu. Ghi hành động thấy được, vị trí tương đối, góc để thấy chi tiết vào notes (tối đa 400 ký tự).',
     `Mỗi feature là {id,source,detail,form,trait?,finish?,count?,attachedTo?}. form bắt buộc chọn ${[...forms].join(', ')}. Chọn hình thật phù hợp: thanh uốn dùng sweep; thân đổi tiết diện dùng loft; lỗ thật dùng hollow với loft/vessel/revolve. trait tùy chọn: patchy (groundcover có mảng cỏ tách nhau), staggered (paving lát so le), curved (sweep có điểm không thẳng hàng), loop (sweep khép kín), hollow (loft có thành hoặc vessel có lòng). finish chỉ ghi khi cần phân biệt vật liệu, chọn ${[...finishes].join(', ')}. count từ 1 đến 12 khi cần đúng số bản sao. attachedTo là ID feature khác khi phải gắn bộ phận vào nó, chỉ dùng nếu cả hai có thể làm bằng node. Không dùng trait không kiểm được.`,
-    'NỀN VÀ LỐI ĐI: với chi tiết mặt đất ảnh hưởng hình: ghi ground:{widthM:[min,max],edge:"dirt"} cho lối đất có bề rộng và mép không đều; cho sân lát có thể ghi ground:{tileM:[[min_rộng,max_rộng],[min_dài,max_dài]]}. Với cỏ dại ghi ground:{growth:"wild",heightM:[min,max],beside:{ref:"ID_lối_đi",side:"left"|"right"|"both",maxM:khoảng_cách_tối_đa_từ_tim_lối,clearM:bề_rộng_tối_thiểu_phải_chừa}}. Khi góc rộng phải thấy cỏ tới xa, thêm feature form:"terrain", ground:{vistaM:khoảng_cách_nhìn_tới_cỏ_tính_từ_máy}, chọn 10–100 m; Muse phải chỉ cây cỏ thành lớp gần, giữa, xa theo hướng góc rộng đầu tiên. Trái/phải nhìn theo chiều điểm đầu tới điểm cuối lối. Dùng patches có vị trí thật và avoid đủ rộng dọc lối. Chỉ dùng trường áp dụng; nếu không có kích cỡ chính xác, dùng khoảng hợp lý theo mô tả và nói đó là ước lượng trong notes, không bịa thành dữ kiện lịch sử.',
+    'NỀN VÀ LỐI ĐI: với chi tiết mặt đất ảnh hưởng hình: ghi ground:{widthM:[min,max],edge:"dirt"} cho lối đất thật có bề rộng và mép không đều (edge CHỈ dùng cho lối đất; đường ray, sông, đường nhựa hay đường lát KHÔNG ghi edge); cho sân lát có thể ghi ground:{tileM:[[min_rộng,max_rộng],[min_dài,max_dài]]}. Với cỏ dại ghi ground:{growth:"wild",heightM:[min,max],beside:{ref:"ID_lối_đi",side:"left"|"right"|"both",maxM:khoảng_cách_tối_đa_từ_tim_lối,clearM:bề_rộng_tối_thiểu_phải_chừa}}. Khi góc rộng phải thấy cỏ tới xa, thêm feature form:"terrain", ground:{vistaM:khoảng_cách_nhìn_tới_cỏ_tính_từ_máy}, chọn 10–100 m; Muse phải chỉ cây cỏ thành lớp gần, giữa, xa theo hướng góc rộng đầu tiên. Trái/phải nhìn theo chiều điểm đầu tới điểm cuối lối. Dùng patches có vị trí thật và avoid đủ rộng dọc lối. Chỉ dùng trường áp dụng; nếu không có kích cỡ chính xác, dùng khoảng hợp lý theo mô tả và nói đó là ước lượng trong notes, không bịa thành dữ kiện lịch sử.',
     'Rừng Việt Nam: nếu lời có cả tre và nứa, liệt kê hai feature form grove, ground:{growth:"bamboo"} và ground:{growth:"nua"}. Ghi minClumps (ít nhất bao nhiêu cụm) và growthRangeM:[thấp,cao] khi cần phân lớp. Tán cây gỗ dùng broadleaf, bụi thấp dùng shrub; dây leo rủ từ tán ghi vines:số_sợi (1–90) ngay trên grove broadleaf/palm. Rừng rậm/rừng già/rừng nhiệt đới phải có ít nhất hai tầng grove broadleaf (tầng cao và tầng giữa, growthRangeM khác nhau) cùng một tầng bụi shrub; không tính một nhóm tán tròn là tre hoặc nứa. Chọn địa hình và từng lớp gần/giữa/xa. Nhà dân dưới tán là mô tả hình ảnh trong cảnh, không sinh sơ đồ che giấu hay tác chiến.',
     'Nếu nhà theo vùng có chi tiết nhận diện, thêm architecture:{country,region,period,style,roof,wall,entry,porch,pitchRatio?} vào feature form shelter. country/region/period lấy từ nguồn hoặc ghi hư cấu, style house/stiltHouse, roof tile/thatch/slate, wall plaster/timberBoards/stoneCourses/woven, entry lattice/postDoor/tallWindows; porch là có hiên hay không. pitchRatio nếu dùng là khoảng tỉ lệ mái (không phải đơn vị mét). Đừng chỉ đổi quốc gia trong nhãn: bản vẽ phải đổi hình dáng và vật liệu ở những phần đã nêu.',
     'Trận đánh: mỗi đơn vị lời kể nhắc tới (một tốp lính, một đội xe tăng, trực thăng...) là một feature form:"unit", unit:{kind:"infantry"|"cavalry"|"tank"|"truck"|"jeep"|"halftrack"|"howitzer"|"helicopter",side:"a"|"b",actions:["advance"|"retreat"|"fire"|"hold"|"move"|"prone"|"fall",...]} ghi đúng các việc lời kể nói đơn vị đó làm, theo thứ tự. Bước 2 phải dựng đơn vị đó trong nativeStage.battle với đủ các việc ấy.',
@@ -227,7 +227,9 @@ function groundIssues(scene,brief,linked) {
       if(widthM&&!within(g.kind==='paving'?g.size?.[0]:g.width,widthM))issues.push(`${f.id}: bề rộng phải trong khoảng ${widthM.join('–')} m.`);
       if(tileM&&!tileM.every((r,i)=>within(g.tile?.[i],r)))issues.push(`${f.id}: kích thước viên gạch không nằm trong khoảng đã chốt.`);
       if(heightM&&(!Array.isArray(g.height)||g.height.some(x=>!within(x,heightM))))issues.push(`${f.id}: chiều cao cỏ phải trong khoảng ${heightM.join('–')} m.`);
-      if(edge&&g.edge!==edge)issues.push(`${f.id}: thiếu mép đường đất hòa với nền.`);
+      // Mép đất chỉ có trên lối đất thật (vật liệu finish ground); Live3D cấm edge trên nước, kim loại, đá lát. Đường ray, sông… không bị đòi.
+      const fin=scene.nativeStage?.materials?.[g.mat]?.finish;
+      if(edge&&g.edge!==edge&&(fin===undefined||fin==='ground'))issues.push(`${f.id}: thiếu mép đường đất hòa với nền.`);
       if(growth&&g.growth!==growth)issues.push(`${f.id}: phải dựng đúng lớp cây ${growth==='wild'?'cỏ dại':growth}, không thay bằng loại mặc định.`);
       if(minClumps&&(!Number.isInteger(g.count)||g.count<minClumps))issues.push(`${f.id}: cần ít nhất ${minClumps} cụm cây tách biệt.`);
       if(vines&&(!Number.isInteger(g.vines)||g.vines<Math.ceil(vines*.6)))issues.push(`${f.id}: thiếu dây leo: cần khoảng ${vines} sợi vines trên grove này.`);
@@ -285,7 +287,10 @@ function verify(scene, brief, {cinematic=false}={}) {
   for(const u of Array.isArray(st.battle?.units)?st.battle.units:[])if(u&&id(u.id))parts.set('@unit:'+u.id,{g:{kind:'unit',unit:u}});
   const linked=new Map();
   for(const f of brief.features){
-    const a=Object.hasOwn(links,f.id)?links[f.id]:null;
+    let a=Object.hasOwn(links,f.id)?links[f.id]:null;
+    // Nền (terrain) và ánh sáng (light) luôn là nativeStage.terrain / nativeStage.light của chính cảnh: Muse tự nối,
+    // không bắt AI nhớ viết "@terrain" (AI hay nối vào tên một khối bố cục cùng tên rồi bị trả lại mãi).
+    if(['terrain','light'].includes(f.form)&&plain(st[f.form])&&!(Array.isArray(a)&&a.length===1&&a[0]==='@'+f.form))a=['@'+f.form];
     if(!Array.isArray(a)||a.length!==(f.count||1)||a.some(x=>typeof x!=='string')){
       errors.push(`${f.id}: thiếu ID hình hoặc sai số lượng (cần ${f.count||1}).`);continue;
     }
@@ -294,7 +299,10 @@ function verify(scene, brief, {cinematic=false}={}) {
       if(used.has(key)){errors.push(`${f.id}: hình ${key} đã dùng cho chi tiết khác.`);continue;}
       used.add(key);
       const part=parts.get(key), g=part?.g;
-      if(!g||g.kind!==f.form){errors.push(`${f.id}: ${key} phải có hình thật loại ${f.form}.`);continue;}
+      if(!g||g.kind!==f.form){
+        errors.push(['terrain','light'].includes(f.form)
+          ?`${f.id}: cảnh phải có nativeStage.${f.form} thật (đừng thay bằng khối bố cục); drawingLinks.${f.id} = ["@${f.form}"].`
+          :`${f.id}: ${key} phải có hình thật loại ${f.form}.`);continue;}
       if(f.atmosphere){
         const sky=g.atmosphere;
         if(sky?.mode!==f.atmosphere.mode)errors.push(`${f.id}: còn thiếu lớp mây dạng ${f.atmosphere.mode}, không thay bằng nền một màu.`);

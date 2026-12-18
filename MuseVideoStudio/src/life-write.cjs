@@ -102,6 +102,11 @@ function createLifeWriter({ plan = defaultPlan, dom, openMuse, getMuse, getSetti
         const reasons = Drawing.verify(raw,drawings.get(n),{cinematic:config.cinematic});
         const geometry = explainNativeStage(raw);
         if(geometry) reasons.push(geometry);
+        // Lượt cuối: cảnh dựng được hẳn (hình hợp lệ) mà chỉ lệch vài chi tiết so với bản bóc tách thì nhận luôn và ghi chú, không dừng cả truyện bắt người dùng bấm «Viết tiếp».
+        if(reasons.length&&attempt===ATTEMPTS-1&&!geometry){
+          say(`Cảnh ${n}: nhận bản vẽ còn lệch chi tiết (${reasons.join(' ').slice(0,260)})`,{phase:'scenes'});
+          continue;
+        }
         if(reasons.length) {result.bad.push(n);result.issues.push('Cảnh '+n+': '+reasons.join(' '));}
       }}
       const bad = new Set([...result.missing, ...result.bad]);
