@@ -4,6 +4,8 @@
 
 ## 1.5.2 · Tách âm lượng giọng kiểm âm
 
+Màn hình hát có **FX: BẬT/TẮT** để đổi thật (tách khỏi nút Mở menu FX) và **Vang rõ** để nghe được khác biệt. Vang rõ đặt reverb 34%/đuôi 1,8 giây và bật FX tích hợp, không đổi EQ, Auto-Tune hoặc echo. Đổi sang Vang ẩn để nghe nhẹ hơn. Thử bằng cách dừng nhạc, ngân một chữ rồi ngắt; Direct Out phần cứng nếu bật có thể che tiếng đã xử lý.
+
 Khi hát với YouTube, dùng núm **Giọng tai nghe** ngay dưới nút Mic. Nó nâng/hạ riêng giọng nghe lại sau Auto-Tune, EQ và vang; không đổi âm lượng nhạc, gain micro, file WAV mộc hoặc bản xuất. Mặc định 0 dB, ghi nhớ trên máy. Thử +3 đến +6 dB rồi nghe tai nghe; nếu cả bản mix chạm limiter, hạ nhạc trước khi tăng tiếp. Chỉ số **Mic** vẫn là đầu vào, **Giọng kiểm âm sau FX** là mức trước master. Không thay đổi dự án hay cấp phép Antares.
 
 ## Bản sửa đang kiểm thử · chỉnh EQ riêng
