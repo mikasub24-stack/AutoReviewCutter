@@ -126,7 +126,7 @@ export class Story {
       const ball = new THREE.Mesh(new THREE.SphereGeometry(.07, 12, 8), new THREE.MeshStandardMaterial({ color: 0xc9a227, metalness: .8, roughness: .35 })); ball.position.set(x, y0 + hh + .05, z);
       const fw = hh * .38, fh = fw * .625, g = new THREE.PlaneGeometry(fw, fh, 28, 10), col = sd.banner ? new THREE.Color('#' + sd.banner) : new THREE.Color(0xb03a2e);
       const cl = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: tx ? 0xffffff : col, map: tx, side: THREE.DoubleSide, roughness: .85 })); cl.position.set(x + fw / 2 + .04, y0 + hh - fh / 2 - .15, z); cl.userData.base = g.attributes.position.array.slice(); cl.castShadow = true;
-      this.scene.add(pole, ball, cl); this.flags.push(cl);
+      cl.userData.pole = [x, y0, z, hh]; this.scene.add(pole, ball, cl); this.flags.push(cl);   // cột cờ: máy quay không đứng sát cột
     });
   }
 
