@@ -10,11 +10,13 @@ int runStudioSelfTests(const juce::String& commandLine){
         // track and without assuming an external plugin is installed.
         {
             StudioEngine live;live.prepareForTest();live.liveMode=true;live.monitor=true;
-            live.masterDb=0;live.selectPreset(5);
+            live.masterDb=0;live.fxBypass=true;live.openRoom=true;
+            live.v3Color=0;live.ride=0;live.reverb=0;live.delay=0;
             juce::AudioBuffer<float> micBlock(1,256),monitorBlock(2,256);
             const float* microphone[]={micBlock.getReadPointer(0)};
-            auto probe=[&](bool bypass){
-                live.fxBypass=bypass;live.prepareForTest();
+            auto probe=[&](bool karaoke){
+                live.setKaraokeMode(karaoke);
+                live.prepareForTest();
                 double voice=0,tail=0,difference=0;
                 for(int blockIndex=0;blockIndex<110;++blockIndex){
                     for(int i=0;i<256;++i){const int sample=blockIndex*256+i;
@@ -29,30 +31,49 @@ int runStudioSelfTests(const juce::String& commandLine){
                 }
                 return std::array<double,3>{voice,tail,difference};
             };
-            const auto on=probe(false),off=probe(true);
+            const auto on=probe(true),off=probe(false);
+            live.v3Room.shortReverb=0;live.v3Room.reverb=0;live.v3Room.delay=0;
+            const auto noRoom=probe(true);
+            check(noRoom[1]<1e-8 && noRoom[0]>.01 && std::abs(noRoom[0]-off[0])>1.e-4,
+                  "turning down all rooms keeps V3 vocal processing on the mic");
+            check(live.fxBypass.load()&&live.openRoom.load()&&live.v3Color.load()==0,
+                  "live V3 never rewrites the Studio mix");
             check(on[0]>.01&&off[0]>.01&&on[1]>1e-6&&on[2]>1e-8&&off[1]<1e-10,
                   "karaoke preset processes the actual monitor and has a stereo tail with FX on only");
-            passed.add("V3 Live sends audible stereo effects to the real microphone monitor callback");
+            passed.add("V3 Live overrides old bypass, produces stereo mic returns and keeps its color with the returns muted");
         }
         auto started=engine.startRecording(directory);check(started.wasOk(),"start recording: "+started.getErrorMessage());constexpr int block=256,blocks=20;juce::AudioBuffer<float> input(1,block),out(2,block);for(int n=0;n<blocks;++n){for(int i=0;i<block;++i)input.setSample(0,i,.125f*std::sin(static_cast<float>((n*block+i)*.04)));const float* source[]={input.getReadPointer(0)};engine.audioDeviceIOCallbackWithContext(source,1,out.getArrayOfWritePointers(),2,block,{});}
         juce::File take;double position=0;auto finished=engine.finishRecording(take,position);check(finished.wasOk(),"finish recording: "+finished.getErrorMessage());std::unique_ptr<juce::AudioFormatReader> raw(engine.formats.createReaderFor(take));check(raw!=nullptr&&raw->lengthInSamples==block*blocks&&raw->bitsPerSample==24&&raw->numChannels==1,"24-bit dry WAV sample count");juce::AudioBuffer<float> dry(1,block*blocks);check(raw->read(&dry,0,dry.getNumSamples(),0,true,false),"read dry file");for(int i=0;i<dry.getNumSamples();++i)check(std::abs(dry.getSample(0,i)-.125f*std::sin(static_cast<float>(i*.04)))<.000001,"raw recording must remain unprocessed");raw.reset();passed.add("dry recording: exact frames, mono 24-bit and unchanged input");
         std::unique_ptr<StudioTrack> track;check(engine.readTrack(take,true,track).wasOk(),"import recorded track");track->start=0;engine.addTrack(std::move(track));const auto project=directory.getChildFile("Test.vocalstudio");check(engine.saveProject(project).wasOk(),"save project");check(engine.loadProject(project).wasOk(),"reload project");check(engine.getTracks().size()==1,"track state reload");passed.add("atomic project save and state reload");
         {
             auto v3Project=directory.getChildFile("V3.vocalstudio");
-            const auto gainBefore=engine.inputDb.load();
-            check(engine.ensureKaraokeDefault(),"first entry enables the default live preset");
-            engine.reverb=.215f;
-            check(!engine.ensureKaraokeDefault()&&std::abs(engine.reverb.load()-.215f)<.0001f,
-                  "re-entering live must not reset a custom reverb");
-            check(engine.inputDb.load()==gainBefore&&engine.v3Color.load()==.8f&&engine.ride.load()==.8f,"V3 preserves microphone trim");
+            // Imitate an existing project already initialized by 1.5.9-10, saved with FX off.
+            auto old=engine.projectState();
+            old["fx"].getDynamicObject()->setProperty("karaokeDefaultInitialized",true);
+            const auto oldProject=directory.getChildFile("OldLive.vocalstudio");
+            check(oldProject.replaceWithText(juce::JSON::toString(old))&&engine.loadProject(oldProject).wasOk(),"open older live mix");
+            engine.inputDb=-3.5f;engine.setKaraokeMode(true);
+            const auto initial=engine.liveV3Parameters();
+            check(!initial.bypass && initial.inputDb==-3.5f && initial.v3Color==.8f && initial.ride==.8f
+                  && initial.reverb==.18f && initial.decaySeconds==1.65f && initial.delay==.025f,
+                  "V3 defaults ignore the prior bypass and keep microphone gain");
+            engine.v3Room.decaySeconds=2.35f;engine.v3Room.reverb=.21f;engine.v3Room.delay=.04f;
+            engine.setKaraokeMode(false);
+            check(engine.fxBypass.load()&&engine.v3Color.load()==0,"old Studio mix remains unchanged");
+            engine.setKaraokeMode(true);
+            const auto adjusted=engine.liveV3Parameters();
+            check(adjusted.v3Color==.8f&&adjusted.reverb==.21f&&adjusted.delay==.04f&&adjusted.decaySeconds==2.35f,
+                  "room changes survive reentry and preserve V3 color");
+            engine.setKaraokeMode(false);
+            engine.selectPreset(5);engine.reverb=.215f;
             engine.v3Color=.68f;
             check(engine.saveProject(v3Project).wasOk(),"save V3 state");
             engine.v3Color=0;engine.ride=0;
             check(engine.loadProject(v3Project).wasOk()&&std::abs(engine.v3Color.load()-.68f)<.0001f&&std::abs(engine.ride.load()-.8f)<.0001f,"load V3 state");
-            check(!engine.ensureKaraokeDefault()&&std::abs(engine.reverb.load()-.215f)<.0001f,
-                  "reopening preserves live V3 and the saved reverb");
+            check(std::abs(engine.reverb.load()-.215f)<.0001f && engine.liveV3Parameters().reverb==.21f,
+                  "studio and live room settings remain independent");
             check(engine.loadProject(project).wasOk()&&engine.v3Color.load()==0&&engine.ride.load()==0,"restore neutral project");
-            passed.add("V3 vocal color, rider, input trim and project round trip");
+            passed.add("V3 on legacy sessions, independent live reverb controls, input trim and Studio round trip");
         }
         {const auto count=engine.getTracks().size();engine.liveMode=true;engine.monitor=true;engine.getTracks()[0]->mute=true;check(engine.auditionOriginal(0).wasOk(),"audition raw microphone in live YouTube mode");juce::AudioBuffer<float> auditionOut(2,256),unwantedMic(1,256);for(int i=0;i<256;++i)unwantedMic.setSample(0,i,.5f);const float* mic[]={unwantedMic.getReadPointer(0)};for(int b=0;b<8;++b){engine.audioDeviceIOCallbackWithContext(mic,1,auditionOut.getArrayOfWritePointers(),2,256,{});for(int i=0;i<256;++i){const int n=b*256+i;if(n>=100)check(std::abs(auditionOut.getSample(0,i)-dry.getSample(0,n-48)*.70710678f)<.00002,"A/B audition must hear only original mic file, not live mic or timeline mute/solo");}}engine.stop();engine.seek(0);engine.liveMode=false;engine.monitor=false;engine.getTracks()[0]->mute=false;check(!engine.isEqListening()&&engine.getTracks().size()==count,"audition must not add, remove or overwrite source tracks");passed.add("A/B auditions original microphone alone, suppresses live input and preserves project tracks");}{const auto accepted=engine.eqSettings();auto preview=accepted;preview.highPass=60;preview.presence=-2;engine.applyEq(preview);check(engine.saveProject(project,&accepted).wasOk(),"save accepted EQ while B is only a preview");check(vocal::sameEq(engine.eqSettings(),preview),"autosave must not interrupt live EQ preview");check(engine.loadProject(project).wasOk()&&vocal::sameEq(engine.eqSettings(),accepted),"unaccepted preview must not become project EQ on reload");engine.applyEq(preview);check(engine.saveProject(project).wasOk()&&engine.loadProject(project).wasOk()&&vocal::sameEq(engine.eqSettings(),preview),"accepted EQ persists in project");engine.applyEq(accepted);check(engine.saveProject(project).wasOk(),"restore original project EQ");passed.add("EQ A/B autosave keeps accepted settings without changing live preview; accepted EQ round-trips");}
         {std::atomic<bool> cancelled{false};std::atomic<float> renderProgress{0};vocal::PitchAnalysis analysis;check(engine.analyseTrack(0,analysis,cancelled,renderProgress).wasOk()&&analysis.medianHz>250&&analysis.medianHz<350,"native engine pitch analysis");vocal::PitchOptions options;options.semitones=2;std::unique_ptr<StudioTrack> rendered;check(engine.renderPitchTrack(0,options,rendered,cancelled,renderProgress).wasOk()&&rendered,"native pitch render");check(rendered->audio.getNumSamples()==dry.getNumSamples()&&rendered->originalFile==take&&rendered->file!=take,"pitch render preserves duration and original path");engine.replaceTrack(0,std::move(rendered));check(engine.saveProject(project).wasOk()&&engine.loadProject(project).wasOk(),"save and reload pitch source history");check(engine.exportMix(take,cancelled,renderProgress,0).failed(),"processed vocal cannot overwrite its historical original WAV");std::unique_ptr<StudioTrack> original;check(engine.restoreOriginalTrack(0,original).wasOk()&&original->file==take,"restore original source after project reload");engine.replaceTrack(0,std::move(original));check(engine.saveProject(project).wasOk(),"save restored project");passed.add("native pitch analysis, render, exact duration and original restoration after project reload");}

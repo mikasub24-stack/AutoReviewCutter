@@ -2,6 +2,13 @@
 
 Ứng dụng Windows x64 để hát trên beat, thu micro qua sound card và mix vocal tại máy. Dự án nằm trong `VocalStudio/`, nhánh `vocal-studio`, không sửa Chùa Việt Online.
 
+## 1.5.11 · Chỉ dùng V3 Live khi hát
+
+- Mở **Hát với YouTube**, bật mic để nghe V3 qua tai nghe. Nếu dùng kiểm âm qua app, tắt Direct Out trên sound card để tránh nghe lẫn giọng mộc.
+- **Vang V3** cho phép chỉnh vang dài, đuôi, vang ngắn, echo, độ rộng và các thông số phòng. App nhớ riêng các mức này. **Đặt lại vang V3** chỉ khôi phục phần vang.
+- Màu V3, nén, giảm xì và nâng giọng tự chạy kể cả khi phiên thu cũ lưu FX tắt. Các thay đổi của Studio không thay được màu giọng khi hát với YouTube. Antares, gain đầu vào và âm lượng tai nghe vẫn độc lập.
+- Phiên Studio mới dùng V3. Các phiên thu cũ giữ bản mix đã lưu. WAV mic vẫn là bản gốc.
+
 ## 1.5.8 · V3 và chuyển tông khi hát live
 
 - Trong **Hát với YouTube**, bấm **V3 · Giọng nổi** một lần để đặt EQ, nén, giảm xì, vang ngắn 8%, vang dài 15%, đuôi 1,4 giây, trễ trước vang 52 ms và echo 4%. Preset dùng bộ vang tích hợp, giữ gain mic, âm lượng nhạc và thiết lập Antares. Phiên cũ chỉ đổi hiệu ứng khi bạn chọn preset hoặc chỉnh thanh.
@@ -124,7 +131,7 @@ Nhạc trình duyệt được đưa riêng qua bộ đổi tone; micro đi qua 
 3. **Nhập beat** hoặc kéo WAV/MP3/FLAC vào timeline. File được sao chép vào thư mục Audio của phiên.
 4. Nếu dùng Direct Monitor trên sound card, giữ **Kiểm âm FX** tắt. Nếu muốn nghe vocal qua hiệu ứng, dùng tai nghe, tắt Direct Monitor rồi bật Kiểm âm FX.
 5. Bấm **THU** hoặc R. Giọng gốc được lưu WAV mono 24-bit, hiệu ứng không ghi đè vào file gốc. Bấm Dừng để hoàn tất và kiểm tra bản thu.
-6. Chọn preset Clean Vocal / Warm Ballad / Pop Presence / Soft Room rồi điều chỉnh các núm. Các track được đánh dấu **Track giọng hát** đi qua vocal bus; beat giữ riêng.
+6. V3 là mặc định khi hát. Dùng Vang V3 để chỉnh tiếng vang, đuôi và echo. Trong Studio, nút Đặt lại V3 áp dụng màu V3 cho phiên thu.
 7. Dừng phát và **Xuất WAV** để render mix stereo 24-bit. Export bù độ trễ plugin và limiter, thêm tail hiệu ứng; file nguồn được giữ nguyên.
 
 ## Chỉnh sửa và VST3

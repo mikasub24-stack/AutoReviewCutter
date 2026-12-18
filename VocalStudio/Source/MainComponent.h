@@ -104,7 +104,7 @@ private:
     juce::TextButton toolsButton{juce::String::fromUTF8("Vang / Tone / Chỉnh phô")};
     juce::TextButton pluginButton{juce::String::fromUTF8("Nạp VST3")},editorButton{juce::String::fromUTF8("Mở FX")},removePluginButton{juce::String::fromUTF8("Bỏ VST3")};
     juce::ToggleButton monitoring{juce::String::fromUTF8("Kiểm âm FX")},bypass{"Bypass vocal FX"},mute{"Mute"},solo{"Solo"},vocalType{juce::String::fromUTF8("Track giọng hát")};
-    juce::ComboBox inputSelect,presetSelect;
+    juce::ComboBox inputSelect;juce::TextButton presetSelect;
     juce::Slider trackGain,trackPan,master,zoom;
     juce::Label trackTitle,trackInfo,positionLabel,deviceLabel,statusLabel,pluginLabel,gainLabel,panLabel,masterLabel;
     std::array<std::unique_ptr<Knob>,10> knobs;
