@@ -2,9 +2,9 @@
 namespace {juce::String u(const char* s){return juce::String::fromUTF8(s);}}
 KaraokePage::KaraokePage(StudioMain& main):owner(main),browser(main.engine.liveMusic){
     auto& e=owner.engine;auto* settings=owner.settings();e.liveMode=true;e.liveMusic->setSemitones(settings->getIntValue("liveTranspose",0));e.liveMusic->gain=static_cast<float>(settings->getDoubleValue("liveMusicGain",.7));e.monitor=settings->getBoolValue("liveMonitor",false);e.inputChannel=juce::jmax(0,settings->getIntValue("liveInputChannel",0));
-    for(juce::Component* c:std::initializer_list<juce::Component*>{&browser,&search,&open,&back,&home,&down,&up,&reset,&advanced,&devices,&fx,&antares,&loadPlugin,&mic,&record,&softReverb,&clearReverb,&fxEnable,&autoEq,&polish,&fixTune,&redetectTone,&refreshLatency,&loadRack,&title,&offset,&key,&status,&musicLabel,&micLabel,&reverbLabel,&delayLabel,&noiseLabel,&antaresState,&monitorLabel,&fxTitle,&colorLabel,&smoothLabel,&tailLabel,&shortRoomLabel,&returnsLabel,&shortRoom,&bodyLabel,&nasalLabel,&edgeLabel,&lofiLabel,&essLabel,&body,&nasal,&edge,&lofi,&ess,&comp,&compLabel,&compReading,&modernRoom,&eqReady,&color,&smooth,&tail,&music,&micGain,&reverb,&delay,&noise,&monitorVocal,&keySelect,&scaleSelect,&autoKey,&fastMonitor})addAndMakeVisible(c);
+    for(juce::Component* c:std::initializer_list<juce::Component*>{&browser,&search,&open,&back,&home,&down,&up,&reset,&advanced,&devices,&fx,&antares,&loadPlugin,&mic,&record,&softReverb,&clearReverb,&fxEnable,&autoEq,&polish,&fixTune,&redetectTone,&refreshLatency,&loadRack,&title,&offset,&key,&status,&musicLabel,&micLabel,&reverbLabel,&delayLabel,&noiseLabel,&antaresState,&monitorLabel,&fxTitle,&colorLabel,&smoothLabel,&tailLabel,&shortRoomLabel,&returnsLabel,&shortRoom,&bodyLabel,&nasalLabel,&edgeLabel,&lofiLabel,&essLabel,&body,&nasal,&edge,&lofi,&ess,&comp,&compLabel,&compReading,&airLabel,&unmudLabel,&glueLabel,&spreadLabel,&distanceLabel,&air,&unmud,&glue,&spread,&distance,&modernRoom,&eqReady,&color,&smooth,&tail,&music,&micGain,&reverb,&delay,&noise,&monitorVocal,&keySelect,&scaleSelect,&autoKey,&fastMonitor})addAndMakeVisible(c);
     addAndMakeVisible(sidebar);sidebar.setViewedComponent(&controls,false);sidebar.setScrollBarsShown(true,false);
-    for(juce::Component* c:std::initializer_list<juce::Component*>{&down,&up,&reset,&devices,&fx,&antares,&loadPlugin,&mic,&record,&softReverb,&clearReverb,&fxEnable,&autoEq,&polish,&fixTune,&redetectTone,&refreshLatency,&loadRack,&offset,&key,&status,&musicLabel,&micLabel,&reverbLabel,&delayLabel,&noiseLabel,&antaresState,&monitorLabel,&fxTitle,&colorLabel,&smoothLabel,&tailLabel,&shortRoomLabel,&returnsLabel,&shortRoom,&bodyLabel,&nasalLabel,&edgeLabel,&lofiLabel,&essLabel,&body,&nasal,&edge,&lofi,&ess,&comp,&compLabel,&compReading,&modernRoom,&eqReady,&color,&smooth,&tail,&music,&micGain,&reverb,&delay,&noise,&monitorVocal,&keySelect,&scaleSelect,&autoKey,&input,&fastMonitor})controls.addAndMakeVisible(c);
+    for(juce::Component* c:std::initializer_list<juce::Component*>{&down,&up,&reset,&devices,&fx,&antares,&loadPlugin,&mic,&record,&softReverb,&clearReverb,&fxEnable,&autoEq,&polish,&fixTune,&redetectTone,&refreshLatency,&loadRack,&offset,&key,&status,&musicLabel,&micLabel,&reverbLabel,&delayLabel,&noiseLabel,&antaresState,&monitorLabel,&fxTitle,&colorLabel,&smoothLabel,&tailLabel,&shortRoomLabel,&returnsLabel,&shortRoom,&bodyLabel,&nasalLabel,&edgeLabel,&lofiLabel,&essLabel,&body,&nasal,&edge,&lofi,&ess,&comp,&compLabel,&compReading,&airLabel,&unmudLabel,&glueLabel,&spreadLabel,&distanceLabel,&air,&unmud,&glue,&spread,&distance,&modernRoom,&eqReady,&color,&smooth,&tail,&music,&micGain,&reverb,&delay,&noise,&monitorVocal,&keySelect,&scaleSelect,&autoKey,&input,&fastMonitor})controls.addAndMakeVisible(c);
     input.setTextWhenNothingSelected(u("Ngõ micro"));input.onChange=[this]{owner.engine.inputChannel=input.getSelectedItemIndex();};
     title.setText(u("VOCAL STUDIO  /  HÁT VỚI YOUTUBE"),juce::dontSendNotification);title.setFont(juce::Font(22,juce::Font::bold));title.setColour(juce::Label::textColourId,juce::Colour(0xff6fe1c7));
     auto button=[](juce::TextButton& b,const char* text,std::function<void()> action){b.setButtonText(u(text));b.onClick=std::move(action);};
@@ -91,6 +91,11 @@ KaraokePage::KaraokePage(StudioMain& main):owner(main),browser(main.engine.liveM
     };
     setupMix(body,e.bodyLift);setupMix(nasal,e.nasalCut);setupMix(edge,e.edgeCut);
     setupMix(lofi,e.lofi);setupMix(ess,e.deEss);
+    setupMix(air,e.air);setupMix(unmud,e.unmud);setupMix(glue,e.roomGlue);
+    setupMix(spread,e.roomSpread);setupMix(distance,e.roomDistance);
+    airLabel.setText(u("Sáng / Air"),juce::dontSendNotification);unmudLabel.setText(u("Bớt đục"),juce::dontSendNotification);
+    glueLabel.setText(u("Vang quyện"),juce::dontSendNotification);
+    spreadLabel.setText(u("Rộng phòng"),juce::dontSendNotification);distanceLabel.setText(u("Độ xa"),juce::dontSendNotification);
     slider(comp,0,100,1);comp.setTextValueSuffix(" %");
     comp.onValueChange=[this]{
         if(owner.isBusy())return;
@@ -111,7 +116,7 @@ KaraokePage::KaraokePage(StudioMain& main):owner(main),browser(main.engine.liveM
     };
     modernRoom.setButtonText(u("Vang Room / Studio mới"));
     modernRoom.onClick=[this]{if(owner.isBusy())return;owner.engine.openRoom=modernRoom.getToggleState();if(!owner.engine.isRecording())owner.save();};
-    for(auto* control:{&shortRoom,&reverb,&delay,&tail,&color,&smooth,&noise,&body,&nasal,&edge,&lofi,&ess,&comp}){
+    for(auto* control:{&shortRoom,&reverb,&delay,&tail,&color,&smooth,&noise,&body,&nasal,&edge,&lofi,&ess,&comp,&air,&unmud,&glue,&spread,&distance}){
         control->onDragEnd=[this]{if(!owner.isBusy()&&!owner.engine.isRecording())owner.save();};
     }
     const double savedMonitor=settings->getDoubleValue("karaokeMonitorVocalDb",0.0);
@@ -177,7 +182,8 @@ void KaraokePage::timerCallback(){if(!isVisible())return;auto& e=owner.engine;e.
     sync(tail,e.decaySeconds.load());sync(color,e.studioColor.load()*100);
     sync(smooth,e.dynamicTame.load()*100);sync(noise,e.noiseReduction.load()*100);
     sync(body,e.bodyLift.load()*100);sync(nasal,e.nasalCut.load()*100);sync(edge,e.edgeCut.load()*100);
-    sync(lofi,e.lofi.load()*100);sync(ess,e.deEss.load()*100);sync(comp,e.leveling.load()*100);
+    sync(lofi,e.lofi.load()*100);sync(ess,e.deEss.load()*100);sync(comp,e.leveling.load()*100);sync(air,e.air.load()*100);sync(unmud,e.unmud.load()*100);
+    sync(glue,e.roomGlue.load()*100);sync(spread,e.roomSpread.load()*100);sync(distance,e.roomDistance.load()*100);
     modernRoom.setEnabled(!owner.isBusy());modernRoom.setToggleState(e.openRoom.load(),juce::dontSendNotification);
     eqReady.setEnabled(!owner.isBusy());eqReady.setToggleState(e.preparedEq.load(),juce::dontSendNotification);
     const bool micOn=e.monitor.load(),quick=e.fastKaraokeMonitor.load(),fxOn=!e.fxBypass.load();
@@ -239,7 +245,7 @@ void KaraokePage::timerCallback(){if(!isVisible())return;auto& e=owner.engine;e.
     if(browser.error().isNotEmpty())info+="\nYouTube: "+browser.error();if(browser.advertisement())info+=u("\nĐang phát quảng cáo · tạm chờ dò tone bài.");
     info+=u("\n\nUPod Pro: Mic with DSP OFF · Mixing OFF. Tắt Direct Out khi kiểm âm phần mềm.\n\nThu giọng lưu WAV micro gốc; mở Studio để mix và xuất file.");if(status.getText()!=info)status.setText(info,false);repaint();
 }
-void KaraokePage::resized(){const int w=getWidth(),h=getHeight(),x=w-310;title.setBounds(20,12,w-330,40);advanced.setBounds(w-190,18,170,30);back.setBounds(20,66,40,32);home.setBounds(68,66,90,32);search.setBounds(168,66,x-282,32);open.setBounds(x-104,66,94,32);browser.setBounds(20,110,x-30,h-130);sidebar.setBounds(x,64,300,h-80);controls.setSize(290,2060);const int sx=0;int y=0;devices.setBounds(sx,y,140,30);mic.setBounds(sx+146,y,144,30);y+=38;
+void KaraokePage::resized(){const int w=getWidth(),h=getHeight(),x=w-310;title.setBounds(20,12,w-330,40);advanced.setBounds(w-190,18,170,30);back.setBounds(20,66,40,32);home.setBounds(68,66,90,32);search.setBounds(168,66,x-282,32);open.setBounds(x-104,66,94,32);browser.setBounds(20,110,x-30,h-130);sidebar.setBounds(x,64,300,h-80);controls.setSize(290,2230);const int sx=0;int y=0;devices.setBounds(sx,y,140,30);mic.setBounds(sx+146,y,144,30);y+=38;
     monitorLabel.setBounds(sx,y,108,29);monitorVocal.setBounds(sx+108,y,182,29);y+=36;
     musicLabel.setBounds(sx,y,112,26);music.setBounds(sx+112,y,178,26);y+=30;
     record.setBounds(sx,y,290,31);y+=40;
@@ -249,8 +255,8 @@ void KaraokePage::resized(){const int w=getWidth(),h=getHeight(),x=w-310;title.s
     loadRack.setBounds(sx,y,290,30);y+=36;
     modernRoom.setBounds(sx,y,290,25);y+=30;
     for(auto pair:std::initializer_list<std::pair<juce::Label*,juce::Slider*>>{
-        {&bodyLabel,&body},{&nasalLabel,&nasal},{&edgeLabel,&edge},{&compLabel,&comp},{&essLabel,&ess},{&lofiLabel,&lofi},
-        {&shortRoomLabel,&shortRoom},{&reverbLabel,&reverb},{&tailLabel,&tail},{&delayLabel,&delay},
+        {&bodyLabel,&body},{&airLabel,&air},{&unmudLabel,&unmud},{&nasalLabel,&nasal},{&edgeLabel,&edge},{&compLabel,&comp},{&essLabel,&ess},{&lofiLabel,&lofi},
+        {&shortRoomLabel,&shortRoom},{&reverbLabel,&reverb},{&tailLabel,&tail},{&glueLabel,&glue},{&spreadLabel,&spread},{&distanceLabel,&distance},{&delayLabel,&delay},
         {&colorLabel,&color},{&smoothLabel,&smooth},{&noiseLabel,&noise}}){
         pair.first->setBounds(sx,y,130,26);pair.second->setBounds(sx+130,y,160,26);y+=30;
     }

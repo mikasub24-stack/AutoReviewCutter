@@ -16,12 +16,12 @@ private:
     StudioMain& owner;YouTubeBrowser browser;
     juce::TextEditor search;
     juce::TextButton open,back,home,down,up,reset,advanced,devices,fx,antares,loadPlugin,mic,record,softReverb,clearReverb,fxEnable,autoEq,polish,fixTune,redetectTone,refreshLatency,loadRack;
-    juce::Label title,offset,key,musicLabel,micLabel,reverbLabel,delayLabel,noiseLabel,antaresState,monitorLabel,fxTitle,colorLabel,smoothLabel,tailLabel,shortRoomLabel,returnsLabel,bodyLabel,nasalLabel,edgeLabel,lofiLabel,essLabel,compLabel,compReading;
+    juce::Label title,offset,key,musicLabel,micLabel,reverbLabel,delayLabel,noiseLabel,antaresState,monitorLabel,fxTitle,colorLabel,smoothLabel,tailLabel,shortRoomLabel,returnsLabel,bodyLabel,nasalLabel,edgeLabel,lofiLabel,essLabel,compLabel,compReading,airLabel,unmudLabel,glueLabel,spreadLabel,distanceLabel;
     juce::TextEditor status;
     juce::Viewport sidebar;juce::Component controls;
     juce::ComboBox input;
     juce::AudioPluginInstance* lastPlugin=nullptr;
-    juce::Slider music,micGain,reverb,delay,noise,monitorVocal,color,smooth,tail,shortRoom,body,nasal,edge,lofi,ess,comp;
+    juce::Slider music,micGain,reverb,delay,noise,monitorVocal,color,smooth,tail,shortRoom,body,nasal,edge,lofi,ess,comp,air,unmud,glue,spread,distance;
     juce::ComboBox keySelect,scaleSelect;
     juce::ToggleButton autoKey,fastMonitor,modernRoom,eqReady;
     vocal::LiveToneLock toneLock;

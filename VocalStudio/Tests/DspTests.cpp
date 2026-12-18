@@ -120,6 +120,32 @@ int main(){try{
   else if(hz<4000.)check(db< -1&&db> -4,"prepared EQ tames only nasal or sharp band");
   else check(std::abs(db)<.3,"prepared EQ leaves top air");
  }
+ // Additional vocal controls start at zero. Depth and width are independent,
+ // and mid/side width of a return never lowers the vocal's direct level.
+ {
+  const auto neutral=vocal::roomMix(.9f,0,0,0),singing=vocal::roomMix(1,1,0,0),pause=vocal::roomMix(0,1,0,0),wide=vocal::roomMix(0,0,1,0),far=vocal::roomMix(0,0,0,.5f);
+  check(neutral.direct==1&&neutral.side==1&&neutral.shortGain==1&&neutral.longGain==1&&neutral.echoGain==1,"new room controls preserve previous presets at zero");
+  check(singing.direct==1&&singing.longGain<.7f&&pause.longGain>1.12f,"glue moves the return during phrases and lets it breathe in pauses");
+  check(wide.direct==1&&wide.side>1.5f&&far.direct<1&&far.longGain>1&&far.direct>.9f,"depth and width are independently bounded");
+  float l=.08f,r=.02f;vocal::widenWet(l,r,wide.side);
+  check(std::abs((l+r)*.5f-.05f)<1e-7f&&l-r>.09f,"wider effects preserve their mono sum");
+ }
+ for(double rate:{44100.,48000.,96000.}){
+  auto vocalEq=[&](double hz,float air,float cut){
+   vocal::VocalChain ch;ch.prepare(rate);vocal::VocalParameters q;
+   q.reverb=0;q.delay=0;q.air=air;q.unmud=cut;ch.setParameters(q);
+   double in=0,out=0;
+   for(int i=0;i<static_cast<int>(rate);++i){
+    float src=.1f*std::sin(2*vocal::pi*hz*i/rate),a=src,b=src;ch.processAmbience(a,b);
+    check(std::isfinite(a)&&std::abs(a)<.3f,"air and trim are stable and bounded");
+    if(i>rate*.5){in+=src*src;out+=a*a;}
+   }
+   return 10*std::log10(out/in);
+  };
+  check(std::abs(vocalEq(350,0,0))<1e-5,"Air EQ comes off on all existing projects");
+  check(vocalEq(12500,1,0)>2.1&&vocalEq(6900,1,0)<.25,"air shelf lifts top while protecting sibilant band");
+  check(vocalEq(335,0,1)<-3&&vocalEq(2500,0,1)>-.4,"mud cut removes low mids without lowering entire vocal");
+ }
  std::vector<float> source(96000);for(std::size_t i=0;i<source.size();++i)source[i]=static_cast<float>(std::sin(i*2*vocal::pi*32000/96000));auto converted=vocal::resampleBandlimited(source.data(),source.size(),96000,48000);check(converted.size()==48000,"resampling duration");double alias=0;for(std::size_t i=100;i+100<converted.size();++i)alias+=converted[i]*converted[i];check(alias/47800<.00001,"downsampling suppresses alias frequencies");
  std::cout<<"PASS: unity-gain diffuser, DSP headroom, limiter latency, EQ, four sample rates, bypass and determinism\n";return 0;
 }catch(const std::exception& e){std::cerr<<"FAIL: "<<e.what()<<'\n';return 1;}}

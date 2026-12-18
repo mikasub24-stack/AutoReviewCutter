@@ -18,7 +18,7 @@ float gainToDb(float gain) noexcept;
 struct VocalParameters {
     bool bypass = false;
     bool preparedEq = false;
-    float bodyLift=0,nasalCut=0,edgeCut=0,lofi=0;
+    float bodyLift=0,nasalCut=0,edgeCut=0,lofi=0,air=0,unmud=0,glue=0,spread=0,distance=0;
     float inputDb = 0, highPassHz = 80, warmthDb = -2, presenceDb = 2;
     float thresholdDb = -18, ratio = 3, makeupDb = 2, deEss = .35f;
     float shortReverb = 0, reverb = .10f, delay = .04f, delayMs = 240;
@@ -30,13 +30,22 @@ std::vector<float> resampleBandlimited(const float*,std::size_t,double fromRate,
 
 class Biquad {
 public:
-    enum Type { highPass, lowPass, lowShelf, peak, bandPass };
+    enum Type { highPass, lowPass, lowShelf, highShelf, peak, bandPass };
     void configure(Type, double rate, double hz, double q, double db = 0) noexcept;
     float tick(float sample) noexcept;
     void reset() noexcept { z1 = z2 = 0; }
 private:
     double b0 = 1, b1 = 0, b2 = 0, a1 = 0, a2 = 0, z1 = 0, z2 = 0;
 };
+struct WetRoomMix {
+    float shortGain=1,longGain=1,echoGain=1,direct=1,side=1,wetTone=0;
+};
+WetRoomMix roomMix(float activity,float glue,float spread,float distance) noexcept;
+inline void widenWet(float& l,float& r,float sideGain) noexcept{
+    if(sideGain==1.f)return;
+    const float side=(l-r)*.5f*(sideGain-1.f);
+    l+=side;r-=side;
+}
 class VocalMixStrip {
 public:
     void prepare(double sampleRate) noexcept {
@@ -141,7 +150,9 @@ private:
     std::array<Channel, 2> channels;
     VocalParameters p;
     VocalMixStrip mixStrip;
-    std::array<Biquad,2> lofiHigh,lofiLow;
+    std::array<Biquad,2> lofiHigh,lofiLow,airShelf,essSense,lowMud,wetMud;
+    float airNow=0,unmudNow=0,glueNow=0,spreadNow=0,distanceNow=0,essSensePower=0,airWidePower=0;
+    float airDetectAttack=.01f,airDetectRelease=.001f;
     float lofiNow=0;
     double rate = 48000;
     float envelope = 0, essEnvelope = 0, compression = 1, reduction = 0;

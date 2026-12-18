@@ -121,6 +121,7 @@ public:
     std::atomic<float> shortReverb{0}, monitorEffectsPeak{0};
     std::atomic<float> bodyLift{0},nasalCut{0},edgeCut{0},lofi{0};
     std::atomic<bool> openRoom{false},preparedEq{false};
+    std::atomic<float> air{0},unmud{0},roomGlue{0},roomSpread{0},roomDistance{0};
     std::atomic<float> decaySeconds{1.2f},preDelayMs{20},damping{.65f},width{1},delayFeedback{.27f},deharsh{0};
     std::atomic<float> inputPeak{0},outputPeak{0},inputRms{0},gainReduction{0};
     std::atomic<float> monitorVocalDb{0},monitorVocalPeak{0}; // karaoke phones only
@@ -154,7 +155,8 @@ private:
     vocal::VocalChain playbackFx,monitorFx,vocalAmbience;
     vocal::OpenStudioRoom space;
     vocal::VendorVocalRack vendorRack;
-    float spaceShortGain=0,spaceLongGain=0,spaceEnv=0;
+    float spaceShortGain=0,spaceLongGain=0,spaceEnv=0,spaceGlue=0,spaceSpread=0,spaceDistance=0;
+    std::array<vocal::Biquad,2> spaceWetMud;
     vocal::Limiter limiter;
     vocal::NoiseExpander micNoise,playbackNoise;
     vocal::LiveTuneBlend liveTuneBlend;

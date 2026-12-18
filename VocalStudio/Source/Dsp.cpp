@@ -29,6 +29,11 @@ void Biquad::configure(Type type, double sr, double hz, double q, double db) noe
         n0=A*((A+1)-(A-1)*c+t);n1=2*A*((A-1)-(A+1)*c);n2=A*((A+1)-(A-1)*c-t);
         d0=(A+1)+(A-1)*c+t;d1=-2*((A-1)+(A+1)*c);d2=(A+1)+(A-1)*c-t;
     }
+    if (type == highShelf) {
+        const double t=std::sqrt(2*A)*s;
+        n0=A*((A+1)+(A-1)*c+t);n1=-2*A*((A-1)+(A+1)*c);n2=A*((A+1)+(A-1)*c-t);
+        d0=(A+1)-(A-1)*c+t;d1=2*((A-1)-(A+1)*c);d2=(A+1)-(A-1)*c-t;
+    }
     b0=n0/d0;b1=n1/d0;b2=n2/d0;a1=d1/d0;a2=d2/d0;
 }
 float Biquad::tick(float x) noexcept {
@@ -93,14 +98,32 @@ void LiveTuneBlend::mix(float alignedL,float alignedR,float& left,float& right) 
     if(gain==0){left=alignedL;right=alignedR;return;}
     if(gain<1){left=alignedL+(left-alignedL)*gain;right=alignedR+(right-alignedR)*gain;}
 }
+WetRoomMix roomMix(float activity,float glue,float spread,float distance) noexcept {
+    const auto unit=[](float x){return std::isfinite(x)?std::clamp(x,0.f,1.f):0.f;};
+    activity=unit(activity);glue=unit(glue);spread=unit(spread);distance=unit(distance);
+    WetRoomMix mix;
+    mix.shortGain=(1+.25f*distance)*(1-.12f*glue*activity);
+    mix.longGain=(1+.20f*distance)*(1+glue*(.16f-.53f*activity));
+    mix.echoGain=1-.24f*glue*activity;
+    mix.direct=1-.165f*distance;
+    mix.side=1+.60f*spread;
+    mix.wetTone=glue;
+    return mix;
+}
 void VocalChain::prepare(double sr) {
     rate=std::clamp(sr,8000.0,384000.0);
     mixStrip.prepare(rate);
     for(int i=0;i<2;++i){
         lofiHigh[i].configure(Biquad::highPass,rate,330,.707);
         lofiLow[i].configure(Biquad::lowPass,rate,3200,.707);
+        airShelf[i].configure(Biquad::highShelf,rate,std::min(9500.0,rate*.32),.707,3.5);
+        essSense[i].configure(Biquad::bandPass,rate,std::min(6900.0,rate*.32),1.35);
+        lowMud[i].configure(Biquad::peak,rate,335,.88,-3.5);
+        wetMud[i].configure(Biquad::peak,rate,310,.8,-3.0);
     }
     for(auto& c:channels) { c.echo.prepare(rate,2.01);c.preDelay.prepare(rate,.15);for(auto& d:c.comb)d.prepare(rate,.06);for(auto& d:c.allpass)d.prepare(rate,.009); }
+    airDetectAttack=static_cast<float>(1-std::exp(-1/(rate*.004)));
+    airDetectRelease=static_cast<float>(1-std::exp(-1/(rate*.075)));
     attack=static_cast<float>(std::exp(-1/(rate*.005)));release=static_cast<float>(std::exp(-1/(rate*.090)));essRelease=static_cast<float>(std::exp(-1/(rate*.045)));
     controlRate=static_cast<float>(1-std::exp(-1/(rate*.02)));
     powerRate=static_cast<float>(1-std::exp(-1/(rate*.05)));levelUp=static_cast<float>(1-std::exp(-1/(rate*.7)));levelDown=static_cast<float>(1-std::exp(-1/(rate*.08)));tameAttack=static_cast<float>(1-std::exp(-1/(rate*.005)));tameRelease=static_cast<float>(1-std::exp(-1/(rate*.12)));roomAttack=static_cast<float>(1-std::exp(-1/(rate*.01)));roomRelease=static_cast<float>(1-std::exp(-1/(rate*.18)));
@@ -131,7 +154,8 @@ void VocalChain::prepare(double sr) {
 }
 void VocalChain::reset() noexcept {
     dryPrimed=ambiencePrimed=false;colorNow=0;wetPeak=0;lofiNow=0;mixStrip.reset();
-    for(int i=0;i<2;++i){lofiHigh[i].reset();lofiLow[i].reset();}
+    for(int i=0;i<2;++i){lofiHigh[i].reset();lofiLow[i].reset();airShelf[i].reset();essSense[i].reset();lowMud[i].reset();wetMud[i].reset();}
+    airNow=unmudNow=glueNow=spreadNow=distanceNow=essSensePower=airWidePower=0;
     envelope=essEnvelope=reduction=0;compression=1;levelPower=levelDb=harshPower=harshGain=roomPower=0;levelAmount=tameAmount=duckAmount=0;
     for(auto& c:channels){ c.high.reset();c.warmth.reset();c.presence.reset();c.ess.reset();c.tame.reset();c.harsh.reset();c.colorBody.reset();c.colorEdge.reset();c.colorBandIn.reset();c.colorBandOut.reset();c.colorTailLow.reset();c.colorTailHigh.reset();c.shortLow.reset();c.shortHigh.reset();for(auto& d:c.shortComb)d.reset();c.roomLow.reset();c.roomHigh.reset();c.echoLow.reset();c.echoHigh.reset();c.echo.reset();c.preDelay.reset();for(auto& d:c.comb)d.reset();for(auto& d:c.allpass)d.reset();c.damping.fill(0); }
 }
@@ -139,6 +163,7 @@ void VocalChain::setParameters(const VocalParameters& value) noexcept {
     p=value;
     const auto amount=[](float v){return std::isfinite(v)?std::clamp(v,0.f,1.f):0.f;};
     p.bodyLift=amount(p.bodyLift);p.nasalCut=amount(p.nasalCut);p.edgeCut=amount(p.edgeCut);p.lofi=amount(p.lofi);
+    p.air=amount(p.air);p.unmud=amount(p.unmud);p.glue=amount(p.glue);p.spread=amount(p.spread);p.distance=amount(p.distance);
     // Apply a reversible starting curve without overwriting personal controls.
     // Keep the existing high-pass and per-user EQ, gain, de-esser and Antares.
     if(p.preparedEq){
@@ -187,6 +212,17 @@ void VocalChain::processAmbience(float& left,float& right,bool openRoom,float* r
     if(roomL)*roomL=0;if(roomR)*roomR=0;
     if(p.bypass)return;
     mixStrip.process(left,right,p.bodyLift,p.nasalCut,p.edgeCut);
+    airNow+=(p.air-airNow)*controlRate;unmudNow+=(p.unmud-unmudNow)*controlRate;
+    glueNow+=(p.glue-glueNow)*controlRate;spreadNow+=(p.spread-spreadNow)*controlRate;distanceNow+=(p.distance-distanceNow)*controlRate;
+    if(p.air==0&&airNow<1e-6f)airNow=0;
+    if(p.unmud==0&&unmudNow<1e-6f)unmudNow=0;
+    const float a=essSense[0].tick(left),b=essSense[1].tick(right);
+    auto follow=[this](float& mem,float level){mem+=(level-mem)*(level>mem?airDetectAttack:airDetectRelease);};
+    follow(essSensePower,.5f*(a*a+b*b));follow(airWidePower,.5f*(left*left+right*right));
+    const float ratioEss=essSensePower/std::max(1e-9f,airWidePower);
+    const float airy=airNow*(1-std::clamp((ratioEss-.25f)*1.7f,0.f,1.f));
+    auto shapeAir=[&](float x,int i){x+=(lowMud[i].tick(x)-x)*unmudNow;return x+(airShelf[i].tick(x)-x)*airy;};
+    left=shapeAir(left,0);right=shapeAir(right,1);
     lofiNow+=(p.lofi-lofiNow)*controlRate;
     auto texture=[this](float x,int i){
         const float band=lofiLow[i].tick(lofiHigh[i].tick(x));
@@ -241,13 +277,20 @@ void VocalChain::processAmbience(float& left,float& right,bool openRoom,float* r
     }
     const float middle=(wet[0]+wet[1])*.5f,side=(wet[0]-wet[1])*.5f*p.width;
     // Parallel returns are calibrated against the unchanged direct voice.
-    const float longMix=openRoom?0:2.0f*reverbNow*wetGain;
-    const float echoMix=1.35f*delayNow*wetGain;
-    const float shortMix=openRoom?0:1.6f*shortNow*(1-.32f*duckAmount*activity);
-    const float wetL=(middle+side)*longMix+echoWet[0]*echoMix+shortWet[0]*shortMix;
-    const float wetR=(middle-side)*longMix+echoWet[1]*echoMix+shortWet[1]*shortMix;
+    const auto stage=roomMix(activity,glueNow,spreadNow,distanceNow);
+    const float longMix=openRoom?0:2.0f*reverbNow*wetGain*stage.longGain;
+    const float echoMix=1.35f*delayNow*wetGain*stage.echoGain;
+    const float shortMix=openRoom?0:1.6f*shortNow*(1-.32f*duckAmount*activity)*stage.shortGain;
+    float wetL=(middle+side)*longMix+shortWet[0]*shortMix;
+    float wetR=(middle-side)*longMix+shortWet[1]*shortMix;
+    if(!openRoom){
+        wetL+=(wetMud[0].tick(wetL)-wetL)*stage.wetTone;
+        wetR+=(wetMud[1].tick(wetR)-wetR)*stage.wetTone;
+        widenWet(wetL,wetR,stage.side);
+    }
+    wetL+=echoWet[0]*echoMix;wetR+=echoWet[1]*echoMix;
     wetPeak=std::max(std::abs(wetL),std::abs(wetR));
-    left=drySignal[0]+wetL;right=drySignal[1]+wetR;
+    left=drySignal[0]*stage.direct+wetL;right=drySignal[1]*stage.direct+wetR;
     // A little band-limited room blooms at phrase endings. Don't change the
     // dry gain, the existing reverb/echo amount, or Antares' input.
     if(colorNow>0&&!openRoom){

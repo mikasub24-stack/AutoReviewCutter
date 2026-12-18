@@ -2,6 +2,12 @@
 
 Ứng dụng Windows x64 để hát trên beat, thu micro qua sound card và mix vocal tại máy. Dự án nằm trong `VocalStudio/`, nhánh `vocal-studio`, không sửa Chùa Việt Online.
 
+## 1.5.7 · Sáng vocal và không gian phòng
+
+- **Sáng / Air** tăng độ thoáng của giọng chính; giảm phần nâng khi có âm xì. **Bớt đục** giảm trung trầm riêng, không giảm cả giọng.
+- **Vang quyện** lọc bớt vùng đục ở tiếng vang, hạ vang trong câu hát rồi để đuôi hồi lại. **Rộng phòng** chỉ mở phần stereo của vang, không kéo giọng chính sang hai bên. **Độ xa** lùi nhẹ giọng trực tiếp và tăng tỷ lệ tiếng phòng.
+- Cả năm thanh bắt đầu về 0 cho phiên cũ. Phiên không áp lại preset, không thay tone, beat, mic gốc hay mức vang đã lưu. Tất cả các thanh được lưu riêng trong phiên. Muốn nghe theo bảng cũ, trả các thanh mới về 0.
+
 ## 1.5.6 · Mix phòng thu khi hát
 
 **Phòng thu** bật EQ cắt sẵn, cân câu, nén, giảm xì, vang ngắn/dài và echo. Nút **EQ cắt sẵn** nghe A/B mà không ghi đè EQ riêng. Lo-fi là một thanh riêng, bắt đầu ở 0 cho phiên mới. Nút **Vang Room / Studio mới** dùng Signalsmith Basics (hai đường wet riêng; bản cũ giữ cấu hình đã lưu). Phần tiếng mic trực tiếp tiếp tục nghe khi không dùng reverb.
