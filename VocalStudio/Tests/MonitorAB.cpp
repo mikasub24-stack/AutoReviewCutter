@@ -62,7 +62,9 @@ bool render(const juce::File& src,const juce::File& dst,bool plugins,bool bypass
                 for(int i=0;steps>=2&&steps<=8&&i<steps;++i){
                     const float value=static_cast<float>(i)/(steps-1);
                     const auto label=param->getText(value,64).trim().toLowerCase();
-                    const bool namedSwitch=(name=="low latency"||name=="use low latency"||name=="low latency mode")
+                    // Auto-Tune Pro 10.1 exports the explicit on/off latency removal control.
+                    // Its meaning is verified separately by measured audio and reported samples.
+                    const bool namedSwitch=(name=="low latency"||name=="use low latency"||name=="low latency mode"||name=="latency removal")
                         && (label=="on"||label=="enabled"||label=="yes"||label=="true");
                     if(namedSwitch||label=="low latency"){chosen=param;want=value;++matches;}
                 }
