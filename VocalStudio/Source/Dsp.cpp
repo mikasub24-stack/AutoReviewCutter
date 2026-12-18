@@ -55,7 +55,7 @@ float Biquad::tick(float x) noexcept {
 void V3Tone::prepare(double rate) noexcept {
     for(auto& f:bands){
         f.low.configure(Biquad::peak,rate,205,1.16,-4.0);
-        f.heart.configure(Biquad::peak,rate,605,.72,9.8);
+        f.heart.configure(Biquad::peak,rate,605,.72,11.5);
         f.body.configure(Biquad::peak,rate,1200,1.05,1.45);
         f.diction.configure(Biquad::peak,rate,2350,.77,3.7);
         f.bite.configure(Biquad::bandPass,rate,std::min(3150.,rate*.31),1.2);
@@ -106,7 +106,7 @@ void V3Tone::process(float& l,float& r,float target) noexcept {
     };
     update(voice,toned);update(ess,airy);update(edge,hard);
     const float base=std::max(1.e-7f,voice);
-    const float sibilance=std::clamp((ess/base-.052f)*2.0f,0.f,.72f);
+    const float sibilance=std::clamp((ess/base-.025f)*3.2f,0.f,.72f);
     const float hardEdge=std::clamp((edge/base-.14f)*1.12f,0.f,.50f);
     auto shape=[&](int k){
         const float y=toned[k]-sibilance*airy[k]-hardEdge*hard[k];
@@ -422,6 +422,14 @@ void VocalChain::processAmbience(float& left,float& right,bool openRoom,float* r
         *std::clamp(reverbNow/.18f,0.f,1.45f);
     wetL+=echoWet[0]*echoMix+bloom[0]*stereoBloom;
     wetR+=echoWet[1]*echoMix+bloom[1]*stereoBloom;
+    // Correct the wet stereo component only; the direct vocal and the mono
+    // return are untouched. Widen a little more as the phrase releases.
+    if(!openRoom && p.v3Color>0.f){
+        const float center=.5f*(wetL+wetR);
+        const float width=1.f+p.v3Color*(1.55f+.28f*(1.f-activity));
+        const float across=.5f*(wetL-wetR)*width;
+        wetL=center+across;wetR=center-across;
+    }
     wetPeak=std::max(std::abs(wetL),std::abs(wetR));
     left=drySignal[0]*stage.direct+wetL;right=drySignal[1]*stage.direct+wetR;
     // A little band-limited room blooms at phrase endings. Don't change the
