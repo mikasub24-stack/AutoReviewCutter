@@ -133,6 +133,11 @@ juce::Array<juce::File> pluginRoots(){
     add(juce::File::getSpecialLocation(juce::File::userHomeDirectory).getFullPathName(),"AppData/Local/Programs/Common/VST3");
     add(juce::SystemStats::getEnvironmentVariable("CommonProgramW6432",{}),"VST3");
     add(juce::SystemStats::getEnvironmentVariable("CommonProgramFiles",{}),"VST3");
+    // FabFilter's installer can put its named modules in a vendor directory.
+    // Keep discovery limited to the known names and do not scan arbitrary DLLs.
+    const auto standardRoots=roots;
+    for(const auto& root:standardRoots)
+        roots.addIfNotAlreadyThere(root.getChildFile("FabFilter"));
    #endif
     return roots;
 }
