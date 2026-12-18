@@ -102,7 +102,7 @@ public:
     void reset() noexcept;
     void process(float& l,float& r,float target) noexcept;
 private:
-    struct Bands { Biquad low,heart,diction,bite,hiss,drive,returnBand; };
+    struct Bands { Biquad low,heart,body,diction,bite,hiss,drive,returnBand; };
     std::array<Bands,2> bands;
     float amount=0,voice=0,ess=0,edge=0,rise=0,fall=0,slew=0;
 };
@@ -115,6 +115,16 @@ public:
 private:
     float voice=0,music=0,activity=0,boost=0;
     float attack=0,release=0,average=0,up=0,down=0;
+};
+// Dry-only make-up for a softly sung live vocal. The activity gate prevents
+// chasing breath/noise; the peak cap keeps a loud vowel out of the limiter.
+class V3DirectLevel {
+public:
+    void prepare(double rate) noexcept;
+    void reset() noexcept {level=peak=boost=0;}
+    float next(float l,float r,float amount) noexcept;
+private:
+    float level=0,peak=0,boost=0,blend=0,rise=0,fall=0,up=0,down=0;
 };
 class Delay {
 public:
@@ -164,7 +174,7 @@ public:
 private:
     struct Channel {
         Biquad high, warmth, presence, ess, tame, harsh, colorBody, colorEdge, colorBandIn, colorBandOut, colorTailLow, colorTailHigh;
-        Biquad roomLow, roomHigh, echoLow, echoHigh, shortLow, shortHigh;
+        Biquad roomLow, roomHigh, echoLow, echoHigh, shortLow, shortHigh, v3BloomLow, v3BloomHigh;
         std::array<Delay,3> shortComb;
         std::array<std::size_t,3> shortSamples{};
         std::array<float,3> shortFeedback{};

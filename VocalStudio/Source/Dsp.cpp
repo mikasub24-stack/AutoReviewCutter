@@ -54,20 +54,21 @@ float Biquad::tick(float x) noexcept {
 }
 void V3Tone::prepare(double rate) noexcept {
     for(auto& f:bands){
-        f.low.configure(Biquad::peak,rate,205,1.16,-2.4);
-        f.heart.configure(Biquad::peak,rate,535,.90,2.5);
-        f.diction.configure(Biquad::peak,rate,2500,.73,3.4);
+        f.low.configure(Biquad::peak,rate,205,1.16,-4.0);
+        f.heart.configure(Biquad::peak,rate,605,.72,11.5);
+        f.body.configure(Biquad::peak,rate,1200,1.05,1.45);
+        f.diction.configure(Biquad::peak,rate,2350,.77,3.7);
         f.bite.configure(Biquad::bandPass,rate,std::min(3150.,rate*.31),1.2);
         f.hiss.configure(Biquad::bandPass,rate,std::min(6100.,rate*.39),1.65);
-        f.drive.configure(Biquad::lowPass,rate,950,.72);
-        f.returnBand.configure(Biquad::bandPass,rate,880,.85);
+        f.drive.configure(Biquad::lowPass,rate,720,.72);
+        f.returnBand.configure(Biquad::bandPass,rate,1590,.71);
     }
     auto a=[rate](double t){return static_cast<float>(1-std::exp(-1/(rate*t)));};
     rise=a(.003);fall=a(.064);slew=a(.018);reset();
 }
 void V3Tone::reset() noexcept {
     for(auto& f:bands){
-        f.low.reset();f.heart.reset();f.diction.reset();f.bite.reset();
+        f.low.reset();f.heart.reset();f.body.reset();f.diction.reset();f.bite.reset();
         f.hiss.reset();f.drive.reset();f.returnBand.reset();
     }
     amount=voice=ess=edge=0;
@@ -83,9 +84,20 @@ void V3Tone::process(float& l,float& r,float target) noexcept {
         const float x=src[k];
         const float v=f.drive.tick(x);
         // Soft asymmetric parallel harmonics, band limited on both sides.
-        const float d=v/(1.f+4.f*std::abs(v));
-        const float body=f.returnBand.tick(d*std::abs(d)*2.f+d*d*2.6f);
-        toned[k]=f.diction.tick(f.heart.tick(f.low.tick(x)))+body;
+        // Causal equivalent of the reference's parallel vowel saturation.
+        // Remove the small-signal linear part so the dry gain stays stable.
+        const float bias=.3274774f;  // tanh(0.34)
+        const float d=(std::tanh(16.f*v+.34f)-bias)*.069987f-v;
+        // Work V3's last pass enriches sustained vowels with a level-
+        // normalized parallel harmonic. Estimate body RMS causally from
+        // the short running vocal envelope instead of the whole phrase.
+        const float env=std::clamp(.62f*std::sqrt(std::max(0.f,voice))+.012f,.012f,.45f);
+        const float n=std::clamp(v/env,-4.f,4.f);
+        const float vowel=std::clamp((voice-.00003f)/.00026f,0.f,1.f)
+            *(1.f-std::clamp((ess/std::max(voice,1.e-7f)-.055f)*3.f,0.f,.9f));
+        const float enrichment=(std::tanh(1.15f*n+.30f)-.2913126f-.89f*n)*env;
+        const float body=f.returnBand.tick(.57f*d+.48f*vowel*enrichment);
+        toned[k]=f.diction.tick(f.body.tick(f.heart.tick(f.low.tick(x))))+body;
         airy[k]=f.hiss.tick(toned[k]);hard[k]=f.bite.tick(toned[k]);
     }
     auto update=[this](float& power,const float* a){
@@ -94,7 +106,7 @@ void V3Tone::process(float& l,float& r,float target) noexcept {
     };
     update(voice,toned);update(ess,airy);update(edge,hard);
     const float base=std::max(1.e-7f,voice);
-    const float sibilance=std::clamp((ess/base-.065f)*1.7f,0.f,.72f);
+    const float sibilance=std::clamp((ess/base-.025f)*3.2f,0.f,.72f);
     const float hardEdge=std::clamp((edge/base-.14f)*1.12f,0.f,.50f);
     auto shape=[&](int k){
         const float y=toned[k]-sibilance*airy[k]-hardEdge*hard[k];
@@ -127,6 +139,26 @@ float VoiceRide::next(float l,float r,float ml,float mr,float mix) noexcept {
     const float target=gate*std::min(1.f,mix)*wanted;
     boost+=(target-boost)*(target>boost?up:down);
     return 1+boost;
+}
+void V3DirectLevel::prepare(double rate) noexcept {
+    const auto rateCoef=[rate](double seconds){return static_cast<float>(1-std::exp(-1/(std::max(8000.0,rate)*seconds)));};
+    blend=rateCoef(.085);rise=rateCoef(.008);fall=rateCoef(.10);
+    up=rateCoef(.10);down=rateCoef(.035);reset();
+}
+float V3DirectLevel::next(float l,float r,float amount) noexcept {
+    if(!std::isfinite(l)||!std::isfinite(r)||!std::isfinite(amount)||amount<=0.f){reset();return 1.f;}
+    const float absPeak=std::max(std::abs(l),std::abs(r));
+    const float power=std::min(.5f*(l*l+r*r),4.f);
+    level+=(power-level)*blend;
+    peak+=(absPeak-peak)*(absPeak>peak?rise:fall);
+    const float gate=std::clamp((level-.000022f)/.00023f,0.f,1.f);
+    // Raise the softer sustained direct vocal without using input gain:
+    // it would otherwise push the FabFilter compressor harder.
+    const float target=std::clamp(.215f/std::sqrt(std::max(level,.00002f))-1.f,0.f,2.80f)
+        *gate*std::clamp(amount,0.f,1.f);
+    boost+=(target-boost)*(target>boost?up:down);
+    const float cap=std::max(1.f,.53f/std::max(.001f,std::max(peak,absPeak)));
+    return std::min(1.f+boost,cap);
 }
 void Delay::prepare(double sr, double seconds) { data.assign(std::max<std::size_t>(4,static_cast<std::size_t>(sr*seconds)+2),0);cursor=0; }
 void Delay::reset() noexcept { std::fill(data.begin(),data.end(),0.0f);cursor=0; }
@@ -218,6 +250,8 @@ void VocalChain::prepare(double sr) {
         c.colorBandOut.configure(Biquad::lowPass,rate,1900,.707);
         c.colorTailLow.configure(Biquad::highPass,rate,155,.707);
         c.colorTailHigh.configure(Biquad::lowPass,rate,5100,.707);
+        c.v3BloomLow.configure(Biquad::highPass,rate,350,.707);
+        c.v3BloomHigh.configure(Biquad::lowPass,rate,5600,.707);
         // Filter the returns, never the direct voice or Antares input.
         c.roomLow.configure(Biquad::highPass,rate,160,.707);
         c.roomHigh.configure(Biquad::lowPass,rate,6500,.707);
@@ -241,7 +275,7 @@ void VocalChain::reset() noexcept {
     for(int i=0;i<2;++i){lofiHigh[i].reset();lofiLow[i].reset();airShelf[i].reset();essSense[i].reset();lowMud[i].reset();wetMud[i].reset();}
     airNow=unmudNow=glueNow=spreadNow=distanceNow=essSensePower=airWidePower=0;
     envelope=essEnvelope=reduction=0;compression=1;levelPower=levelDb=harshPower=harshGain=roomPower=0;levelAmount=tameAmount=duckAmount=0;
-    for(auto& c:channels){ c.high.reset();c.warmth.reset();c.presence.reset();c.ess.reset();c.tame.reset();c.harsh.reset();c.colorBody.reset();c.colorEdge.reset();c.colorBandIn.reset();c.colorBandOut.reset();c.colorTailLow.reset();c.colorTailHigh.reset();c.shortLow.reset();c.shortHigh.reset();for(auto& d:c.shortComb)d.reset();c.roomLow.reset();c.roomHigh.reset();c.echoLow.reset();c.echoHigh.reset();c.echo.reset();c.preDelay.reset();for(auto& d:c.comb)d.reset();for(auto& d:c.allpass)d.reset();c.damping.fill(0); }
+    for(auto& c:channels){ c.high.reset();c.warmth.reset();c.presence.reset();c.ess.reset();c.tame.reset();c.harsh.reset();c.colorBody.reset();c.colorEdge.reset();c.colorBandIn.reset();c.colorBandOut.reset();c.colorTailLow.reset();c.colorTailHigh.reset();c.shortLow.reset();c.shortHigh.reset();c.v3BloomLow.reset();c.v3BloomHigh.reset();for(auto& d:c.shortComb)d.reset();c.roomLow.reset();c.roomHigh.reset();c.echoLow.reset();c.echoHigh.reset();c.echo.reset();c.preDelay.reset();for(auto& d:c.comb)d.reset();for(auto& d:c.allpass)d.reset();c.damping.fill(0); }
 }
 void VocalChain::setParameters(const VocalParameters& value) noexcept {
     p=value;
@@ -338,7 +372,7 @@ void VocalChain::processAmbience(float& left,float& right,bool openRoom,float* r
     const float power=static_cast<float>(std::min(16.0,(static_cast<double>(left)*left+static_cast<double>(right)*right)*.5));roomPower+=(power-roomPower)*(power>roomPower?roomAttack:roomRelease);const float activity=std::clamp((10*std::log10(std::max(1e-12f,roomPower))+36)/20,0.0f,1.0f);const float wetGain=1-.75f*duckAmount*activity;
     constexpr double combTimes[]{.0199,.0239,.0297,.0313,.0371,.0411,.0437,.0531};
     constexpr double allpassTimes[]{.005,.0033,.0017};
-    float wet[2]={0,0},shortWet[2]={0,0},echoWet[2]={0,0},drySignal[2]={0,0};
+    float wet[2]={0,0},shortWet[2]={0,0},echoWet[2]={0,0},drySignal[2]={0,0},bloom[2]={0,0};
     for(int i=0;i<2;++i) {
         auto& c=channels[static_cast<std::size_t>(i)];float dry=signal[i];drySignal[i]=dry;
         const float echo=c.echo.tap(delaySamples);c.echo.push(dry+echo*p.delayFeedback);echoWet[i]=c.echoHigh.tick(c.echoLow.tick(echo));
@@ -354,6 +388,17 @@ void VocalChain::processAmbience(float& left,float& right,bool openRoom,float* r
             small+=v*.23f;
         }
         shortWet[i]=c.shortHigh.tick(c.shortLow.tick(small));
+        if(!openRoom && p.v3Color>0.f){
+            // The reference's offset early stereo returns. Do not add any
+            // hidden reverb when the user sets the long-room slider to zero.
+            // Work V3's diffuse early returns are offset between ears. Reuse
+            // the prepared delay line, with no delay on the direct vocal.
+            const auto at=[&](double seconds){return c.preDelay.tap(static_cast<std::size_t>(rate*seconds));};
+            const float reflections=
+                .074f*at(i==0?.040:.054)+.051f*at(i==0?.076:.067)+
+                .038f*at(i==0?.113:.129)+.052f*at(i==0?.086:.109);
+            bloom[i]=c.v3BloomHigh.tick(c.v3BloomLow.tick(reflections));
+        }
         c.preDelay.push(dry);
         float room=0;
         for(std::size_t j=0;j<c.comb.size();++j) {const auto n=static_cast<std::size_t>(rate*(combTimes[j]+i*.0013));const float v=c.comb[j].tap(n);c.damping[j]=(1-p.damping)*v+p.damping*c.damping[j];c.comb[j].push(excitation+c.damping[j]*roomFeedbackNow[j]);room+=v*.175f;}
@@ -373,7 +418,18 @@ void VocalChain::processAmbience(float& left,float& right,bool openRoom,float* r
         wetR+=(wetMud[1].tick(wetR)-wetR)*stage.wetTone;
         widenWet(wetL,wetR,stage.side);
     }
-    wetL+=echoWet[0]*echoMix;wetR+=echoWet[1]*echoMix;
+    const float stereoBloom=(.88f+.48f*(1.f-activity))*p.v3Color
+        *std::clamp(reverbNow/.18f,0.f,1.45f);
+    wetL+=echoWet[0]*echoMix+bloom[0]*stereoBloom;
+    wetR+=echoWet[1]*echoMix+bloom[1]*stereoBloom;
+    // Correct the wet stereo component only; the direct vocal and the mono
+    // return are untouched. Widen a little more as the phrase releases.
+    if(!openRoom && p.v3Color>0.f){
+        const float center=.5f*(wetL+wetR);
+        const float width=1.f+p.v3Color*(1.55f+.28f*(1.f-activity));
+        const float across=.5f*(wetL-wetR)*width;
+        wetL=center+across;wetR=center-across;
+    }
     wetPeak=std::max(std::abs(wetL),std::abs(wetR));
     left=drySignal[0]*stage.direct+wetL;right=drySignal[1]*stage.direct+wetR;
     // A little band-limited room blooms at phrase endings. Don't change the

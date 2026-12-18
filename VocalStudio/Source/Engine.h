@@ -158,6 +158,7 @@ private:
     juce::AudioBuffer<float> vocalBus,musicBus,monoInput,alignedDry,roomInput,roomSmall,roomPlate;
     juce::MidiBuffer midi;
     vocal::VoiceRide rider;
+    vocal::V3DirectLevel v3DirectLevel;
     vocal::VocalChain playbackFx,monitorFx,vocalAmbience;
     vocal::OpenStudioRoom space;
     vocal::VendorVocalRack vendorRack;
