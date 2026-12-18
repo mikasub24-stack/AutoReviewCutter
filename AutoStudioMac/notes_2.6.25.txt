@@ -1,0 +1,13 @@
+AutoStudio 2.6.25 • Windows
+
+Tab Edit, sao chép / dán thuộc tính:
+- Ctrl+Shift+C sao chép thuộc tính của clip hoặc lớp đang chọn; Ctrl+Shift+V dán vào clip / lớp khác cùng loại. Ctrl+C / Ctrl+V thường vẫn sao chép cả clip như trước (trước đây Ctrl+Shift+C bị hiểu nhầm là Ctrl+C).
+- Clip video: tốc độ, âm lượng, thu phóng, lệch, lật, bộ lọc màu, độ sáng / tương phản / bão hòa / độ ấm, mờ dần vào / ra, xoay. Clip ảnh chỉ lấy các mục không liên quan tới tiếng và tốc độ.
+- Lớp chữ: font, cỡ, kiểu chữ, nền bo, viền, độ mờ, hiệu ứng vào / lặp / ra (không đổi nội dung, vị trí, thời gian). Ảnh / hình vẽ 2D: độ mờ, hiệu ứng, màu nền / viền / độ dày viền / bo góc (hình dạng giữ nguyên). Video chồng, che mờ, âm thanh cũng có phần tương ứng.
+- Dán vào nhiều mục cùng lúc: chọn nhóm (kéo khung / Shift+bấm) rồi Ctrl+Shift+V; mục khác loại hoặc hàng bị khóa được bỏ qua và báo số lượng. Cả lần dán chỉ là một bước Ctrl+Z.
+- Dán đúng như nguồn: mục nguồn không chỉnh thì đích cũng được xóa chỉnh đó. Đổi tốc độ làm clip ngắn lại thì mờ dần vào / ra tự co cho vừa.
+- Có thêm hai mục «Sao chép thuộc tính» / «Dán thuộc tính» trong nút «Thêm ▾» của bảng thuộc tính.
+
+Kiểm thử: 14 test mới (quy tắc chép / dán và phím bấm trên Tk thật, kể cả Caps Lock không bị nhầm thành Shift), toàn bộ test Edit cũ vẫn pass. Chưa thử tay trên Windows.
+
+Bản này gồm toàn bộ thay đổi của 2.6.24 (tốc độ / âm lượng riêng từng clip) và 2.6.23: xem notes_2.6.24.txt, notes_2.6.23.txt.

@@ -17,6 +17,7 @@ import edit_ask
 import edit_fontpick
 import edit_fonts
 import edit_adjust
+import edit_attrs
 import edit_shapes
 import notifysound
 
@@ -193,9 +194,11 @@ class Page(tk.Frame):
             canvas.bind("<space>",self.toggle_play)
             canvas.bind("<KeyPress>",self._global_key)                                              # chac an: bam trong khung xem / timeline thi Z / X dung o day, khong phu thuoc bind_all
         for case in ("c","C"):
-            self.timeline.bind("<Control-KeyPress-"+case+">", self.copy_main_clips)
+            self.timeline.bind("<Control-KeyPress-"+case+">", self.copy_key)               # Ctrl+C: sao chep clip · Ctrl+Shift+C: sao chep thuoc tinh
+            self.preview.bind("<Control-KeyPress-"+case+">", self.copy_attrs_key)           # trong khung xem chi co Ctrl+Shift+C (thuoc tinh)
         for case in ("v","V"):
-            self.timeline.bind("<Control-KeyPress-"+case+">", self.paste_main_clips)
+            self.timeline.bind("<Control-KeyPress-"+case+">", self.paste_key)
+            self.preview.bind("<Control-KeyPress-"+case+">", self.paste_attrs_key)
         self.timeline.bind("<Escape>",self._clear_group)
         self.timeline.bind("<MouseWheel>",lambda e:self.scroll_tracks(-1 if e.delta>0 else 1))          # lan chuot: cuon cac hang len / xuong (nhu CapCut); Ctrl + lan: phong / thu; Shift + lan chi de tam cho bang cam ung ngang (khong ghi trong huong dan)
         self.timeline.bind("<Button-4>",lambda e:self.scroll_tracks(-1))
@@ -619,6 +622,56 @@ class Page(tk.Frame):
             return "break"
         self._clip_clipboard=[copy.deepcopy(self.p["clips"][i]) for i in ids]
         self.message.set(f"Đã sao chép {len(ids)} clip Video. Đặt vạch phát rồi bấm Ctrl+V.")
+        return "break"
+
+    def copy_key(self,event=None):
+        """Ctrl+C va Ctrl+Shift+C cung phim: xet phim Shift THAT (state & 1), khong xet chu hoa do Caps Lock."""
+        return self.copy_attrs() if event is not None and event.state&0x1 else self.copy_main_clips(event)
+    def paste_key(self,event=None):
+        return self.paste_attrs() if event is not None and event.state&0x1 else self.paste_main_clips(event)
+    def copy_attrs_key(self,event=None):
+        if event is not None and event.state&0x1:return self.copy_attrs()
+    def paste_attrs_key(self,event=None):
+        if event is not None and event.state&0x1:return self.paste_attrs()
+    def copy_attrs(self,event=None):
+        """Ctrl+Shift+C: nho thuoc tinh (kieu, mau, toc do, am luong, hieu ung...) cua mot clip / lop de dan cho cai khac cung loai."""
+        keys=self._group_selection or ({self.sel} if self.sel else ())
+        if len(keys)!=1:
+            self.message.set("Chọn đúng một clip hoặc lớp để sao chép thuộc tính (Ctrl+Shift+C).");return "break"
+        group,i=next(iter(keys))
+        try:snap=edit_attrs.copy_attrs(group,self.p[group][i])
+        except (IndexError,KeyError,ValueError):snap=None
+        if snap is None:
+            self.message.set("Mục này không có thuộc tính để sao chép (khoảng trống hoặc loại không hỗ trợ).");return "break"
+        self._attr_clipboard=snap
+        self.message.set(f"Đã sao chép thuộc tính của {edit_attrs.describe(snap)}. Chọn clip / lớp cùng loại (hoặc cả cụm) rồi bấm Ctrl+Shift+V.")
+        return "break"
+    def paste_attrs(self,event=None):
+        """Ctrl+Shift+V: dat thuoc tinh da chep len clip / lop dang chon (hoac ca cum chon), chi nhung muc CUNG LOAI; mot buoc hoan tac."""
+        if self._export_lock():return "break"
+        snap=getattr(self,"_attr_clipboard",None)
+        if snap is None:
+            self.message.set("Chưa sao chép thuộc tính: chọn một clip / lớp rồi bấm Ctrl+Shift+C.");return "break"
+        keys=sorted(self._group_selection or ({self.sel} if self.sel else ()))
+        if not keys:
+            self.message.set("Chọn clip hoặc lớp cần dán thuộc tính.");return "break"
+        items=[];locked=0
+        for group,i in keys:
+            if not 0<=i<len(self.p[group]):continue
+            if self._locked((group,i),say=False):locked+=1;continue
+            items.append((group,i,self.p[group][i]))
+        changed,skipped=edit_attrs.paste_many(snap,items)
+        extra=(f" Bỏ qua {skipped} mục không phải {edit_attrs.describe(snap)}." if skipped else "")+(f" {locked} mục ở hàng đang khóa không đổi." if locked else "")
+        if not changed:
+            self.message.set(("Không có gì thay đổi: thuộc tính đã giống nhau." if not skipped and not locked else "Không dán được.")+extra);return "break"
+        self.checkpoint()
+        W,H=core.SIZES[self.p["size"]]
+        for group,i,new in changed:
+            if new.get("kind")=="image" and new.get("shape"):new["path"]=edit_shapes.ready(new["shape"],*core.rect(new,W,H,False)[2:],H)      # hinh ve: PNG khop mau moi
+            self.p[group][i]=new
+        self._ctab=None
+        self.refresh()
+        self.message.set(f"Đã dán thuộc tính cho {len(changed)} mục.{extra} Ctrl+Z để hoàn tác.")
         return "break"
 
     def paste_main_clips(self,event=None):
@@ -1188,7 +1241,10 @@ class Page(tk.Frame):
         if self.sel and self.sel[0]=="clips":
             m.add_command(label="Đưa clip trước",command=lambda:self.reorder(-1))
             m.add_command(label="Đưa clip sau",command=lambda:self.reorder(1))
-        if o:m.add_command(label="Xóa lớp/clip",command=self.remove)
+        if o:
+            m.add_command(label="Sao chép thuộc tính  (Ctrl+Shift+C)",command=self.copy_attrs)
+            m.add_command(label="Dán thuộc tính  (Ctrl+Shift+V)",command=self.paste_attrs)
+            m.add_command(label="Xóa lớp/clip",command=self.remove)
         self.more.configure(state="normal" if o else "disabled")
         previous=getattr(self,"_active_menu",None);self._active_menu=m;self._more_menu=m
         if previous:previous.destroy()
@@ -1815,7 +1871,7 @@ class Page(tk.Frame):
         if self.__dict__.get("play_start") is not None or self.__dict__.get("play_token") is not None:self.on_hide()
         self.t=0.;self.scale.set(0.);self.reveal_playhead();self.draw_timeline();self.draw()
     def keys_text(self):
-        return "Z / X · Ctrl+lăn   Giãn / thu\nLăn chuột   Cuộn các hàng\nS / Q / W   Tách / cắt đầu / đuôi\nF   Lật ngang clip (soi gương)\nDelete   Xóa lớp đang chọn\nCtrl+C / V   Sao chép / dán clip Video\nKéo mép   Cắt / nới clip\nCtrl+Z / Y   Hoàn tác / làm lại\nN / P   Hút gắn / hút đoạn chính\n~   Liên kết cả dòng sub\n← / →   Lùi / tới %d khung (Shift: 1 khung)\nC   Về đầu bản dựng"%self.jump_frames_now()
+        return "Z / X · Ctrl+lăn   Giãn / thu\nLăn chuột   Cuộn các hàng\nS / Q / W   Tách / cắt đầu / đuôi\nF   Lật ngang clip (soi gương)\nDelete   Xóa lớp đang chọn\nCtrl+C / V   Sao chép / dán clip Video\nCtrl+Shift+C / V   Sao chép / dán thuộc tính\nKéo mép   Cắt / nới clip\nCtrl+Z / Y   Hoàn tác / làm lại\nN / P   Hút gắn / hút đoạn chính\n~   Liên kết cả dòng sub\n← / →   Lùi / tới %d khung (Shift: 1 khung)\nC   Về đầu bản dựng"%self.jump_frames_now()
     def jump_frames_now(self):
         try:return max(1,min(self.JUMP_MAX,int(self.__dict__.get("jump_frames") or self.JUMP_FRAMES)))
         except (TypeError,ValueError):return self.JUMP_FRAMES
