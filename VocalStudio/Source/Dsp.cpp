@@ -60,8 +60,8 @@ void V3Tone::prepare(double rate) noexcept {
         f.diction.configure(Biquad::peak,rate,2350,.77,3.7);
         f.bite.configure(Biquad::bandPass,rate,std::min(3150.,rate*.31),1.2);
         f.hiss.configure(Biquad::bandPass,rate,std::min(6100.,rate*.39),1.65);
-        f.drive.configure(Biquad::lowPass,rate,950,.72);
-        f.returnBand.configure(Biquad::bandPass,rate,880,.85);
+        f.drive.configure(Biquad::lowPass,rate,720,.72);
+        f.returnBand.configure(Biquad::bandPass,rate,1590,.71);
     }
     auto a=[rate](double t){return static_cast<float>(1-std::exp(-1/(rate*t)));};
     rise=a(.003);fall=a(.064);slew=a(.018);reset();
@@ -88,7 +88,15 @@ void V3Tone::process(float& l,float& r,float target) noexcept {
         // Remove the small-signal linear part so the dry gain stays stable.
         const float bias=.3274774f;  // tanh(0.34)
         const float d=(std::tanh(16.f*v+.34f)-bias)*.069987f-v;
-        const float body=f.returnBand.tick(.57f*d);
+        // Work V3's last pass enriches sustained vowels with a level-
+        // normalized parallel harmonic. Estimate body RMS causally from
+        // the short running vocal envelope instead of the whole phrase.
+        const float env=std::clamp(.62f*std::sqrt(std::max(0.f,voice))+.012f,.012f,.45f);
+        const float n=std::clamp(v/env,-4.f,4.f);
+        const float vowel=std::clamp((voice-.00003f)/.00026f,0.f,1.f)
+            *(1.f-std::clamp((ess/std::max(voice,1.e-7f)-.055f)*3.f,0.f,.9f));
+        const float enrichment=(std::tanh(1.15f*n+.30f)-.2913126f-.89f*n)*env;
+        const float body=f.returnBand.tick(.57f*d+.48f*vowel*enrichment);
         toned[k]=f.diction.tick(f.body.tick(f.heart.tick(f.low.tick(x))))+body;
         airy[k]=f.hiss.tick(toned[k]);hard[k]=f.bite.tick(toned[k]);
     }
@@ -144,7 +152,9 @@ float V3DirectLevel::next(float l,float r,float amount) noexcept {
     level+=(power-level)*blend;
     peak+=(absPeak-peak)*(absPeak>peak?rise:fall);
     const float gate=std::clamp((level-.000022f)/.00023f,0.f,1.f);
-    const float target=std::clamp(.148f/std::sqrt(std::max(level,.00002f))-1.f,0.f,1.50f)
+    // Raise the softer sustained direct vocal without using input gain:
+    // it would otherwise push the FabFilter compressor harder.
+    const float target=std::clamp(.215f/std::sqrt(std::max(level,.00002f))-1.f,0.f,2.80f)
         *gate*std::clamp(amount,0.f,1.f);
     boost+=(target-boost)*(target>boost?up:down);
     const float cap=std::max(1.f,.53f/std::max(.001f,std::max(peak,absPeak)));
