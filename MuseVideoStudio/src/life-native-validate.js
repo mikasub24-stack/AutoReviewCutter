@@ -34,7 +34,7 @@ function checkNativeScene(s, actorIds=[]) {
   if(!s.terrain)die('thiếu terrain');
   vec(s.terrain.size,2,4,180,'terrain.size'); number(s.terrain.relief??0,0,18,'terrain.relief');
   number(s.terrain.height??0,-12,12,'terrain.height');needMat(s.terrain.mat);if(mats[s.terrain.mat].surface)die('địa hình dùng terrain.texture, không dùng surface');
-  number(s.terrain.rock??0,0,1,'terrain.rock (đá lộ trên sườn dốc 0–1)');number(s.terrain.boulders??0,0,1,'terrain.boulders (đá tảng 0–1)');
+  number(s.terrain.rock??0,0,1,'terrain.rock (đá lộ trên sườn dốc 0–1)');number(s.terrain.boulders??0,0,1,'terrain.boulders (đá tảng 0–1)');number(s.terrain.snow??0,0,1,'terrain.snow (tuyết phủ 0–1)');
   if(s.terrain.rockMat!=null)needMat(s.terrain.rockMat);
   if(s.terrain.landform!=null&&!['plain','ridge','dunes','coast'].includes(s.terrain.landform))die('địa hình chưa hỗ trợ');
   if(s.terrain.features!=null){
@@ -168,7 +168,8 @@ function checkNativeScene(s, actorIds=[]) {
       if(Math.hypot(...o.from.map((v,i)=>v-o.to[i]))<.2)die(p+': đầu cuối trùng nhau');
       number(o.width,.06,30,p+'.width');number(o.thick,.015,5,p+'.thick');
       if(o.kind==='bridge'&&!['bamboo','iron','log'].includes(o.style))die(p+': cầu tre, cầu sắt hoặc cầu độc mộc');
-      if(o.kind==='beam'&&o.style!=null&&!['sandbags','stones'].includes(o.style))die(p+'.style: beam chỉ có kiểu sandbags (tường bao cát) hoặc stones (tường đá khan)');
+      if(o.kind==='beam'&&o.style!=null&&!['sandbags','stones','ashlar'].includes(o.style))die(p+'.style: beam chỉ có kiểu sandbags (tường bao cát), stones (tường đá khan) hoặc ashlar (tường đá khối đẽo)');
+      if(o.kind==='beam'&&o.style==='ashlar'&&(Math.abs(o.from[1]-o.to[1])>1.2||o.width<.15||o.width>14||o.thick<.2||o.thick>5))die(p+': tường đá khối nằm ngang, cao (width) 0.15–14 m, dày (thick) 0.2–5 m');
       if(o.kind==='beam'&&o.style==='stones'&&(Math.abs(o.from[1]-o.to[1])>1.2||o.width<.4||o.width>4.5||o.thick<.4||o.thick>3))die(p+': tường đá nằm ngang, cao (width) 0.4–4.5 m, dày (thick) 0.4–3 m');
       if(o.kind==='beam'&&o.style==='sandbags'&&(Math.abs(o.from[1]-o.to[1])>.6||o.width<.3||o.width>2.4))die(p+': tường bao cát nằm ngang, cao (width) 0.3–2.4 m');
       if(o.kind==='planks'){
@@ -355,9 +356,9 @@ function checkPeriodBrief(p,actorIds) {
 // Trận đánh theo kịch bản: mỗi đơn vị có đường đi và việc làm theo thứ tự lời kể.
 // Kiểm cả diễn biến: tiến công phải lại gần mục tiêu, rút lui phải xa ra, bắn phải có mục tiêu ở phe kia,
 // không ai chạy nhanh hơn sức người hay sức xe, thương vong không vượt quân số.
-const BATTLE_KINDS={infantry:7,tank:15,truck:18,jeep:22,halftrack:15,howitzer:0,helicopter:60};
+const BATTLE_KINDS={infantry:7,cavalry:14,tank:15,truck:18,jeep:22,halftrack:15,howitzer:0,helicopter:60};
 const BATTLE_DO=['hold','move','advance','fire','retreat','prone','fall'];
-const BATTLE_EV=['shell','airstrike','napalm','smoke','flare','airdrop','paradrop'];
+const BATTLE_EV=['shell','airstrike','napalm','smoke','flare','airdrop','paradrop','rockfall'];   // rockfall: đá tảng lăn từ sườn núi, vách đèo xuống chỗ at
 const DROP_PLANES=['cv2','cv7','c123','c130','c47'],DROP_YEARS={cv2:1961,cv7:1964,c123:1955,c130:1956,c47:1941},DROP_FALL={airdrop:8.4,paradrop:6.7};
 function checkBattle(b,size,period){
   if(!b||typeof b!=='object'||Array.isArray(b))die('battle');
@@ -372,11 +373,11 @@ function checkBattle(b,size,period){
     for(const k of Object.keys(u))if(!['id','side','kind','count','formation','spacing','altitude','keys','label'].includes(k))die(p+' không hỗ trợ '+k);
     if(!['a','b'].includes(u.side))die(p+'.side phải là a hoặc b');
     if(!Object.hasOwn(BATTLE_KINDS,u.kind))die(p+'.kind chưa hỗ trợ '+u.kind);
-    if(!Number.isInteger(u.count)||u.count<1||u.count>(u.kind==='infantry'?24:6))die(p+'.count');
+    if(!Number.isInteger(u.count)||u.count<1||u.count>(u.kind==='infantry'?24:u.kind==='cavalry'?12:6))die(p+'.count');
     if(u.formation!=null&&!['line','column','wedge','scatter'].includes(u.formation))die(p+'.formation');
     if(u.spacing!=null)number(u.spacing,.8,30,p+'.spacing');
     if(u.altitude!=null&&(u.kind!=='helicopter'||!Number.isFinite(u.altitude)||u.altitude<4||u.altitude>80))die(p+'.altitude');
-    if(u.kind==='infantry')men+=u.count;
+    if(u.kind==='infantry'||u.kind==='cavalry')men+=u.count;
     ids.set(u.id,u);sides.add(u.side);
   }
   if(sides.size<2)die('battle cần đơn vị của cả hai phe');
@@ -414,10 +415,11 @@ function checkBattle(b,size,period){
     if(!Array.isArray(b.events)||b.events.length>24)die('battle.events');
     let prev=-1;for(const [i,e] of b.events.entries()){const p='battle.events['+i+']';
       const drop=e&&['airdrop','paradrop'].includes(e.kind);
-      for(const q of Object.keys(e||{}))if(!['p','line','kind','at','radius','count',...(drop?['aircraft','cargo','canopy','from','altitude','side']:[])].includes(q))die(p+' không hỗ trợ '+q);
+      for(const q of Object.keys(e||{}))if(!['p','line','kind','at','radius','count',...(drop?['aircraft','cargo','canopy','from','altitude','side']:e?.kind==='rockfall'?['from']:[])].includes(q))die(p+' không hỗ trợ '+q);
       const t=number(e.p,0,100,p+'.p');if(t<prev)die('battle.events phải theo thứ tự thời gian');prev=t;
       if(!BATTLE_EV.includes(e.kind))die(p+'.kind chưa hỗ trợ '+e.kind);at(e.at,p+'.at');
       if(e.radius!=null)number(e.radius,1,40,p+'.radius');if(e.count!=null&&(!Number.isInteger(e.count)||e.count<1||e.count>12))die(p+'.count');
+      if(e.kind==='rockfall'&&e.from!=null){at(e.from,p+'.from');const d=Math.hypot(e.from[0]-e.at[0],e.from[1]-e.at[1]);if(d<6||d>150)die(p+'.from: chỗ đá bắt đầu lăn phải cách chỗ đá rơi tới 6–150 m (trên sườn núi hoặc đỉnh vách)');}
       if(drop){
         if(!DROP_PLANES.includes(e.aircraft))die(p+'.aircraft: máy bay thả dù phải là một trong '+DROP_PLANES.join(', ')+' (đúng loại nguồn ghi)');
         if(e.kind==='airdrop'&&e.cargo!=null&&!['a22','crates'].includes(e.cargo))die(p+'.cargo: a22 hoặc crates');
@@ -433,7 +435,7 @@ function checkBattle(b,size,period){
         if(period&&!period.items.some(it=>it.kind==='vehicle'&&(it.id===e.aircraft||it.id.startsWith(e.aircraft+'_'))))die(p+': máy bay '+e.aircraft+' chưa có trong danh sách phương tiện theo thời kỳ (period.items)');
       }}
   }
-  if(period){const veh=[...ids.values()].filter(u=>u.kind!=='infantry');for(const u of veh)if(!period.items.some(it=>it.kind==='vehicle'&&(it.id===u.kind||it.id.startsWith(u.kind+'_')||it.unit===u.id)))die('battle.'+u.id+': '+u.kind+' chưa có trong danh sách phương tiện theo thời kỳ (period.items)');}
+  if(period){const veh=[...ids.values()].filter(u=>u.kind!=='infantry'&&u.kind!=='cavalry');for(const u of veh)if(!period.items.some(it=>it.kind==='vehicle'&&(it.id===u.kind||it.id.startsWith(u.kind+'_')||it.unit===u.id)))die('battle.'+u.id+': '+u.kind+' chưa có trong danh sách phương tiện theo thời kỳ (period.items)');}
 }
 function checkKeys(ks,p,fn) {
   if(!Array.isArray(ks)||!ks.length||ks.length>14||ks[0]?.p!==0)die(p+': cần bắt đầu p=0');

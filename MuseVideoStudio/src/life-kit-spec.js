@@ -45,12 +45,12 @@ function checkKitParts(parts, where) {
   return parts;
 }
 
-// Trận thời trước thuốc súng: mỗi đơn vị bộ binh phải có một bộ trang phục chi tiết.
+// Trận thời trước thuốc súng: mỗi đơn vị bộ binh và kỵ binh phải có một bộ trang phục chi tiết.
 function checkBattleKits(stage, era) {
   const b = stage && stage.battle; if (!b || !PRE_GUN_ERA.test(String(era || ''))) return;
   const items = (stage.period && stage.period.items) || [];
   for (const u of b.units || []) {
-    if (!u || u.kind !== 'infantry') continue;
+    if (!u || (u.kind !== 'infantry' && u.kind !== 'cavalry')) continue;
     const k = items.find(it => it && it.kind === 'kit' && it.unit === u.id);
     if (!k) kitDie('battle.' + u.id + ': chưa có bộ trang phục chi tiết (period.items kind:"kit" unit:"' + u.id + '" với mũ, thân, chân, giày dép, khiên, vũ khí: loại, chất liệu, màu, kích thước)');
     checkKitParts(k.parts, 'period.items[' + k.id + ']');

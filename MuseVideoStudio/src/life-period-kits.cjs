@@ -85,6 +85,8 @@ function expandKit(unit, people, year, uni, given) {
     const o = paint(Object.fromEntries(Object.entries(ov).filter(([k]) => k !== 'shieldFor')), uni); base = { ...base, ...o };
     if (ov.weapon && ov.weapon.type === 'bow') base.shield = ov.shieldFor && ov.shieldFor[people] ? base.shield : { type: 'none' };
   }
+  // kỵ binh: giáo ngắn cầm một tay (xyston) và kiếm cong, không mang khiên bộ binh, trừ khi vai đã chọn cung/lao
+  if (unit.kind === 'cavalry' && !ROLES.slice(0, 2).some(([re]) => re.test(label))) base = { ...base, weapon: { type: 'spear', material: 'cornel', color: '#6b4a2a', length: 3.0 }, shield: { type: 'none' }, sidearm: { type: 'kopis' } };
   const out = {};
   for (const slot of [...Object.keys(Spec.KIT_SLOTS), 'sidearm']) {
     const g = normalizePart(slot, given && given[slot]), b = base[slot];
@@ -108,7 +110,7 @@ function expandBattleKits(timeline) {
     const ns = sc && sc.nativeStage, b = ns && ns.battle; if (!b || !ns.period) return;
     const items = Array.isArray(ns.period.items) ? ns.period.items : (ns.period.items = []), year = ns.period.year, region = (ns.period.regions || [])[0];
     for (const u of b.units || []) {
-      if (!u || u.kind !== 'infantry') continue;
+      if (!u || (u.kind !== 'infantry' && u.kind !== 'cavalry')) continue;
       const side = sides[u.side === 'b' ? 1 : 0] || {}, people = side.id || (u.side === 'b' ? 'host_b' : 'host_a');
       let k = items.find(it => it && it.kind === 'kit' && it.unit === u.id);
       const parts = expandKit(u, people, year, side.uniform || [], k && k.parts);

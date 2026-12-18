@@ -232,6 +232,7 @@ function createLifeService({ getSettings = () => ({}), voice = null, ensureAllow
       ScenicPersepolis.applyPersepolisDressing(timeline, script);
       ScenicPersepolis.checkPersepolisScenery(timeline, script);
       NamedLeads.planLeadPortraits(timeline, script);
+      for (const note of NativePreflight.nativeStageNotes(timeline)) say(note);
       NativePreflight.assertNativeStages(timeline);   // trận đánh thiếu phe / vũ khí sai thời: báo đúng cảnh trước khi mở cửa sổ vẽ, không tự thử lại
       if (timeline.era) timeline.sub = subtitleFor(config.subtitle);   // font / cỡ / vị trí phụ đề do người dùng chọn
       if (timeline.era) WarSound.assignWarFx(timeline);   // giờ bắn / giờ pháo nổ: bộ vẽ và tiếng động dùng chung để khớp nhau

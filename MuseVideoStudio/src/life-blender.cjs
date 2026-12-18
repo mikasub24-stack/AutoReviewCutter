@@ -20,8 +20,8 @@ function tailLines(tail,live3d,max){
 
 // Chỉ nhận lỗi kiểm dữ liệu cảnh có dòng báo rõ, không suy từ mã thoát hay timeout.
 function invalidSceneLine(line) {
-  const match = /(?:Uncaught (?:Type)?Error:\s*|Live3D lỗi:\s*)(Cảnh\s+\d+\s*:\s*[^\r\n]+)/iu.exec(line);
-  if (!match || !/(?:cần\s|thiếu\s|(?:không|chưa) hợp lệ|chưa hỗ trợ|sai kiểu)/iu.test(match[1])) return null;
+  const match = /(?:Uncaught (?:Type)?Error:\s*|Live3D lỗi:\s*)(Cảnh\s+\d+(?:\s*\([^)\r\n]*\))?\s*:\s*[^\r\n]+)/iu.exec(line);   // «Cảnh 3 (tên cảnh): …» cũng là lỗi dữ liệu cảnh
+  if (!match || !/(?:Dựng cảnh 3D:|cần\s|thiếu\s|(?:không|chưa) hợp lệ|chưa hỗ trợ|chưa có\s|sai kiểu)/iu.test(match[1])) return null;
   return Object.assign(Error('Live3D không thể nạp cảnh: ' + match[1].trim().slice(0, 400)), {code:'LIVE3D_INVALID_SCENE'});
 }
 
@@ -167,7 +167,8 @@ function createBlenderFrames(getSettings, {width, height, engine='BLENDER_EEVEE_
         onInfo?.({pids:[...children].map(c=>c.pid).filter(Boolean)});   // để app đo phần GPU do Blender chiếm
         let spawnError=null, complete=false, count=0, timer;
         const batchLabel=b.only?.length ? `cảnh ${b.only[0]+1}–${b.only.at(-1)+1}` : 'lô vẽ';
-        onInfo?.({renderEvent:`Đang nạp ${batchLabel} (khung ${b.first}–${b.last}).`});
+        const waitB=batchOf(next), waitLabel=waitB&&waitB!==b&&waitB.only?.length?`cảnh ${waitB.only[0]+1}–${waitB.only.at(-1)+1}`:'';   // khung ghép theo thứ tự: báo lô video đang chờ, không chỉ lô vừa mở
+        onInfo?.({renderEvent:`Đang nạp ${batchLabel} (khung ${b.first}–${b.last}).${waitLabel?` Video đang chờ khung ${next} của ${waitLabel}.`:''}`});
         child.once('error',e=>{spawnError=e;});
         const closed=new Promise(resolve=>child.once('close',resolve));
         const note=chunk=>{b.tail=(b.tail+chunk.toString()+'\n').slice(-5000);};
