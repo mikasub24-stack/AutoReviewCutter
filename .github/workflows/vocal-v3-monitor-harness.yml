@@ -1,0 +1,24 @@
+name: Vocal Studio live monitor A/B harness
+on:
+  push:
+    branches: [vocal-v3-monitor-ab]
+    paths:
+      - .github/workflows/vocal-v3-monitor-harness.yml
+      - VocalStudio/**
+permissions:
+  contents: read
+jobs:
+  monitor-probe:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure diagnostic only
+        run: cmake -S VocalStudio -B build/monitor -A x64 -DVOCAL_MONITOR_HARNESS_ONLY=ON
+      - name: Compile audio callback diagnostic
+        run: cmake --build build/monitor --config Release --parallel 2 --target VocalStudioMonitorAB
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VocalStudio-MonitorAB
+          path: build/monitor/VocalStudioMonitorAB_artefacts/Release/VocalStudioMonitorAB.exe
+          if-no-files-found: error

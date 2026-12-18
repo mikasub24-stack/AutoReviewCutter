@@ -13,6 +13,25 @@ if(WIN32)
 endif()
 add_library(VocalDsp STATIC Source/Dsp.cpp Source/Pitch.cpp Source/VoiceFit.cpp Source/LiveMusic.cpp Source/AutoEq.cpp)
 target_include_directories(VocalDsp PUBLIC Source PRIVATE ThirdParty)
+# Private development harness; build the microphone callback without CEF,
+# the GUI, drivers, or an installer. Uses the same Engine.cpp as the app.
+option(VOCAL_MONITOR_HARNESS_ONLY "Build only the live monitor A/B harness" OFF)
+if(VOCAL_MONITOR_HARNESS_ONLY)
+  juce_add_console_app(VocalStudioMonitorAB PRODUCT_NAME "VocalStudioMonitorAB")
+  target_sources(VocalStudioMonitorAB PRIVATE Tests/MonitorAB.cpp
+    Source/Engine.cpp Source/EnginePitch.cpp Source/EngineTone.cpp Source/PluginTone.cpp
+    Source/VendorVocalRack.cpp Source/OpenStudioRoom.cpp)
+  target_include_directories(VocalStudioMonitorAB PRIVATE
+    Source ThirdParty/Signalsmith/Basics/include ThirdParty/Signalsmith/Dsp/include)
+  target_compile_definitions(VocalStudioMonitorAB PRIVATE
+    JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_PLUGINHOST_VST3=1 JUCE_VST3_CAN_REPLACE_VST2=0)
+  if(MSVC)
+    target_compile_options(VocalStudioMonitorAB PRIVATE /utf-8)
+    target_compile_options(VocalDsp PRIVATE /utf-8)
+  endif()
+  target_link_libraries(VocalStudioMonitorAB PRIVATE VocalDsp juce::juce_audio_utils juce::juce_audio_processors juce::juce_gui_extra juce::juce_recommended_config_flags)
+  return()
+endif()
 if(WIN32)
   # Current CEF's sandbox bootstrap loads the app as a DLL before starting any
   # untrusted subprocess. Keep JUCE's main app in the same sandboxed lifecycle.
