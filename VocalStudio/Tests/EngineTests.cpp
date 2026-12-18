@@ -6,6 +6,34 @@ int runStudioSelfTests(const juce::String& commandLine){
     const auto args=juce::StringArray::fromTokens(commandLine,true);const auto argument=[&](const char* name){const int i=args.indexOf(name);return i>=0&&i+1<args.size()?args[i+1].unquoted():juce::String{};};
     const auto output=argument("--report");const auto directory=juce::File::getSpecialLocation(juce::File::tempDirectory).getNonexistentChildFile("VocalStudio-SelfTest",{},false);directory.createDirectory();juce::StringArray passed;juce::String failure;
     try {StudioEngine engine;engine.prepareForTest();engine.setSessionDirectory(directory);engine.fxBypass.store(true);engine.masterDb.store(0);engine.latencyCompensation.store(false);
+        // Test the same live device callback used by karaoke, with no playback
+        // track and without assuming an external plugin is installed.
+        {
+            StudioEngine live;live.prepareForTest();live.liveMode=true;live.monitor=true;
+            live.masterDb=0;live.selectPreset(5);
+            juce::AudioBuffer<float> micBlock(1,256),monitorBlock(2,256);
+            const float* microphone[]={micBlock.getReadPointer(0)};
+            auto probe=[&](bool bypass){
+                live.fxBypass=bypass;live.prepareForTest();
+                double voice=0,tail=0,difference=0;
+                for(int blockIndex=0;blockIndex<110;++blockIndex){
+                    for(int i=0;i<256;++i){const int sample=blockIndex*256+i;
+                        micBlock.setSample(0,i,blockIndex<42?.15f*std::sin(2*vocal::pi*220*sample/48000.):0.f);
+                    }
+                    live.audioDeviceIOCallbackWithContext(microphone,1,monitorBlock.getArrayOfWritePointers(),2,256,{});
+                    for(int i=0;i<256;++i){const float l=monitorBlock.getSample(0,i),r=monitorBlock.getSample(1,i);
+                        check(std::isfinite(l)&&std::isfinite(r)&&std::abs(l)<1,"finite bounded live output");
+                        if(blockIndex>=25&&blockIndex<41)voice+=l*l;
+                        if(blockIndex>=52&&blockIndex<84){tail+=l*l+r*r;difference+=(l-r)*(l-r);}
+                    }
+                }
+                return std::array<double,3>{voice,tail,difference};
+            };
+            const auto on=probe(false),off=probe(true);
+            check(on[0]>.01&&off[0]>.01&&on[1]>1e-6&&on[2]>1e-8&&off[1]<1e-10,
+                  "karaoke preset processes the actual monitor and has a stereo tail with FX on only");
+            passed.add("V3 Live sends audible stereo effects to the real microphone monitor callback");
+        }
         auto started=engine.startRecording(directory);check(started.wasOk(),"start recording: "+started.getErrorMessage());constexpr int block=256,blocks=20;juce::AudioBuffer<float> input(1,block),out(2,block);for(int n=0;n<blocks;++n){for(int i=0;i<block;++i)input.setSample(0,i,.125f*std::sin(static_cast<float>((n*block+i)*.04)));const float* source[]={input.getReadPointer(0)};engine.audioDeviceIOCallbackWithContext(source,1,out.getArrayOfWritePointers(),2,block,{});}
         juce::File take;double position=0;auto finished=engine.finishRecording(take,position);check(finished.wasOk(),"finish recording: "+finished.getErrorMessage());std::unique_ptr<juce::AudioFormatReader> raw(engine.formats.createReaderFor(take));check(raw!=nullptr&&raw->lengthInSamples==block*blocks&&raw->bitsPerSample==24&&raw->numChannels==1,"24-bit dry WAV sample count");juce::AudioBuffer<float> dry(1,block*blocks);check(raw->read(&dry,0,dry.getNumSamples(),0,true,false),"read dry file");for(int i=0;i<dry.getNumSamples();++i)check(std::abs(dry.getSample(0,i)-.125f*std::sin(static_cast<float>(i*.04)))<.000001,"raw recording must remain unprocessed");raw.reset();passed.add("dry recording: exact frames, mono 24-bit and unchanged input");
         std::unique_ptr<StudioTrack> track;check(engine.readTrack(take,true,track).wasOk(),"import recorded track");track->start=0;engine.addTrack(std::move(track));const auto project=directory.getChildFile("Test.vocalstudio");check(engine.saveProject(project).wasOk(),"save project");check(engine.loadProject(project).wasOk(),"reload project");check(engine.getTracks().size()==1,"track state reload");passed.add("atomic project save and state reload");

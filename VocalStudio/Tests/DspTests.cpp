@@ -22,7 +22,7 @@ int main(){try{
             }
             return std::sqrt(a/b);
         };
-        check(energy(530)>1.15&&energy(6100)<.94,"vowel lift with sibilant control");
+        check(energy(530)>1.09&&energy(6100)<.96,"vowel lift with sibilant control");
         tone.reset();float a=.07f,b=-.01f;tone.process(a,b,0);
         check(a==.07f&&b==-.01f,"V3 zero is neutral");
         float g=1;
@@ -35,6 +35,8 @@ int main(){try{
         check(g==1.f,"no boost without backing");
     }
  }
+ check(std::abs(vocal::rideDryVocal(.30f,.20f,1.5f)-.40f)<1e-6f
+       &&vocal::rideDryVocal(.07f,0,1.7f)==.07f,"rider must not boost wet returns");
  check(std::abs(vocal::dbToGain(-6)-.501187f)<.00001f,"dB conversion");
  vocal::Delay d;d.prepare(48000,.1);d.push(1);check(d.tap(1)==1,"delay exact sample");d.reset();check(d.tap(1)==0,"delay clears");
  // A diffuser may spread an impulse or rotate phase, but must not boost colour.

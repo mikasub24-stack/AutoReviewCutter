@@ -13,11 +13,11 @@ VocalParameters preset(int i) noexcept {
     if(i==4){p.leveling=.7f;p.dynamicTame=.55f;p.reverbDuck=.65f;p.thresholdDb=-18;p.ratio=2.5f;p.makeupDb=1.5f;p.reverb=.09f;p.delay=.025f;p.delayMs=260;p.delayFeedback=.18f;p.decaySeconds=1.3f;p.preDelayMs=28;p.damping=.7f;p.width=.85f;}
     if(i==5){
         p.v3Color=.80f;p.ride=.80f;
-        p.highPassHz=82;p.warmthDb=-2;p.presenceDb=2.2f;p.air=.25f;
+        p.highPassHz=82;p.warmthDb=-2;p.presenceDb=2.2f;p.air=.31f;p.unmud=.31f;
         p.leveling=.62f;p.dynamicTame=.32f;p.thresholdDb=-23;p.ratio=2.55f;p.makeupDb=2.5f;p.deEss=.48f;
-        p.shortReverb=.08f;p.reverb=.15f;p.delay=.04f;p.delayMs=175;p.delayFeedback=.14f;
-        p.decaySeconds=1.4f;p.preDelayMs=52;p.damping=.59f;p.width=1.06f;
-        p.glue=.42f;p.spread=.32f;p.distance=0;p.reverbDuck=.60f;
+        p.shortReverb=.055f;p.reverb=.18f;p.delay=.025f;p.delayMs=175;p.delayFeedback=.14f;
+        p.decaySeconds=1.65f;p.preDelayMs=52;p.damping=.59f;p.width=1.06f;
+        p.glue=.42f;p.spread=.32f;p.distance=0;p.reverbDuck=.74f;
     }
     return p;
 }
@@ -55,8 +55,8 @@ float Biquad::tick(float x) noexcept {
 void V3Tone::prepare(double rate) noexcept {
     for(auto& f:bands){
         f.low.configure(Biquad::peak,rate,205,1.16,-2.4);
-        f.heart.configure(Biquad::peak,rate,535,.85,4.2);
-        f.diction.configure(Biquad::peak,rate,2100,.63,4.1);
+        f.heart.configure(Biquad::peak,rate,535,.90,2.5);
+        f.diction.configure(Biquad::peak,rate,2500,.73,3.4);
         f.bite.configure(Biquad::bandPass,rate,std::min(3150.,rate*.31),1.2);
         f.hiss.configure(Biquad::bandPass,rate,std::min(6100.,rate*.39),1.65);
         f.drive.configure(Biquad::lowPass,rate,950,.72);

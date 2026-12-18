@@ -14,7 +14,8 @@ public:
     std::uint64_t captured() const{return browser.capturedFrames();}
 private:
     StudioMain& owner;YouTubeBrowser browser;
-    juce::TextButton v3Preset;
+    juce::TextButton v3Preset,showDetails;
+    bool detailsVisible=false;
     juce::Label v3Label,rideLabel;
     juce::Slider v3Color,ride;
     juce::ToggleButton followSections;

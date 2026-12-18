@@ -5,7 +5,7 @@ KaraokePage::KaraokePage(StudioMain& main):owner(main),browser(main.engine.liveM
     for(juce::Component* c:std::initializer_list<juce::Component*>{&browser,&search,&open,&back,&home,&down,&up,&reset,&advanced,&devices,&fx,&antares,&loadPlugin,&mic,&record,&softReverb,&clearReverb,&fxEnable,&autoEq,&polish,&fixTune,&redetectTone,&refreshLatency,&loadRack,&title,&offset,&key,&status,&musicLabel,&micLabel,&reverbLabel,&delayLabel,&noiseLabel,&antaresState,&monitorLabel,&fxTitle,&colorLabel,&smoothLabel,&tailLabel,&shortRoomLabel,&returnsLabel,&shortRoom,&bodyLabel,&nasalLabel,&edgeLabel,&lofiLabel,&essLabel,&body,&nasal,&edge,&lofi,&ess,&comp,&compLabel,&compReading,&airLabel,&unmudLabel,&glueLabel,&spreadLabel,&distanceLabel,&air,&unmud,&glue,&spread,&distance,&modernRoom,&eqReady,&color,&smooth,&tail,&music,&micGain,&reverb,&delay,&noise,&monitorVocal,&keySelect,&scaleSelect,&autoKey,&fastMonitor})addAndMakeVisible(c);
     addAndMakeVisible(sidebar);sidebar.setViewedComponent(&controls,false);sidebar.setScrollBarsShown(true,false);
     for(juce::Component* c:std::initializer_list<juce::Component*>{&down,&up,&reset,&devices,&fx,&antares,&loadPlugin,&mic,&record,&softReverb,&clearReverb,&fxEnable,&autoEq,&polish,&fixTune,&redetectTone,&refreshLatency,&loadRack,&offset,&key,&status,&musicLabel,&micLabel,&reverbLabel,&delayLabel,&noiseLabel,&antaresState,&monitorLabel,&fxTitle,&colorLabel,&smoothLabel,&tailLabel,&shortRoomLabel,&returnsLabel,&shortRoom,&bodyLabel,&nasalLabel,&edgeLabel,&lofiLabel,&essLabel,&body,&nasal,&edge,&lofi,&ess,&comp,&compLabel,&compReading,&airLabel,&unmudLabel,&glueLabel,&spreadLabel,&distanceLabel,&air,&unmud,&glue,&spread,&distance,&modernRoom,&eqReady,&color,&smooth,&tail,&music,&micGain,&reverb,&delay,&noise,&monitorVocal,&keySelect,&scaleSelect,&autoKey,&input,&fastMonitor})controls.addAndMakeVisible(c);
-    for(juce::Component* c:std::initializer_list<juce::Component*>{&v3Preset,&v3Label,&rideLabel,&v3Color,&ride,&followSections})
+    for(juce::Component* c:std::initializer_list<juce::Component*>{&v3Preset,&showDetails,&v3Label,&rideLabel,&v3Color,&ride,&followSections})
         controls.addAndMakeVisible(c);
     input.setTextWhenNothingSelected(u("Ngõ micro"));input.onChange=[this]{owner.engine.inputChannel=input.getSelectedItemIndex();};
     title.setText(u("VOCAL STUDIO  /  HÁT VỚI YOUTUBE"),juce::dontSendNotification);title.setFont(juce::Font(22,juce::Font::bold));title.setColour(juce::Label::textColourId,juce::Colour(0xff6fe1c7));
@@ -19,6 +19,11 @@ KaraokePage::KaraokePage(StudioMain& main):owner(main),browser(main.engine.liveM
         owner.status(u("V3 · Giữ gain mic và Auto-Tune. Giảm Màu V3 để nghe tự nhiên hơn. Nổi trên nhạc chỉ nâng giọng khi có beat."));
         if(!owner.engine.isRecording())owner.save();
         timerCallback();
+    });
+    button(showDetails,"Tùy chỉnh nâng cao",[this]{
+        detailsVisible=!detailsVisible;
+        showDetails.setButtonText(u(detailsVisible?"Ẩn tùy chỉnh":"Tùy chỉnh nâng cao"));
+        resized();
     });
     v3Preset.setColour(juce::TextButton::buttonColourId,juce::Colour(0xff176156));
     v3Preset.setTooltip(u("Áp lại EQ, nén, màu giọng, vang và echo V3. Giữ gain mic, nhạc và Antares."));
@@ -205,6 +210,8 @@ void KaraokePage::timerCallback(){if(!isVisible())return;auto& e=owner.engine;e.
     };
     sync(v3Color,e.v3Color.load()*100);sync(ride,e.ride.load()*100);
     v3Preset.setEnabled(!owner.isBusy());
+    const bool v3On=!e.fxBypass.load()&&e.v3Color.load()>0;
+    v3Preset.setButtonText(u(v3On?"V3 Live · Đã bật":"Bật V3 Live"));
     followSections.setEnabled(autoKey.getToggleState()&&!owner.isBusy());
     sync(shortRoom,e.shortReverb.load()*100);sync(reverb,e.reverb.load()*100);sync(delay,e.delay.load()*100);
     sync(tail,e.decaySeconds.load());sync(color,e.studioColor.load()*100);
@@ -277,9 +284,20 @@ void KaraokePage::resized(){const int w=getWidth(),h=getHeight(),x=w-310;title.s
     monitorLabel.setBounds(sx,y,108,29);monitorVocal.setBounds(sx+108,y,182,29);y+=36;
     musicLabel.setBounds(sx,y,112,26);music.setBounds(sx+112,y,178,26);y+=30;
     record.setBounds(sx,y,290,31);y+=40;
+    v3Preset.setBounds(sx,y,290,32);y+=37;
+    showDetails.setBounds(sx,y,290,30);y+=35;
+    for(int n=0;n<controls.getNumChildComponents();++n){
+        auto* c=controls.getChildComponent(n);
+        const bool basic=c==&devices||c==&mic||c==&monitorLabel||c==&monitorVocal
+            ||c==&musicLabel||c==&music||c==&record||c==&v3Preset||c==&showDetails||c==&status;
+        c->setVisible(basic||detailsVisible);
+    }
+    if(!detailsVisible){
+        sidebar.setViewPosition(0,0);
+        status.setBounds(sx,y,290,370);controls.setSize(290,y+374);return;
+    }
     fxTitle.setBounds(sx,y,290,26);y+=28;
     fxEnable.setBounds(sx,y,290,30);y+=34;returnsLabel.setBounds(sx,y,290,24);y+=26;
-    v3Preset.setBounds(sx,y,290,30);y+=34;
     v3Label.setBounds(sx,y,130,26);v3Color.setBounds(sx+130,y,160,26);y+=30;
     rideLabel.setBounds(sx,y,130,26);ride.setBounds(sx+130,y,160,26);y+=32;
     eqReady.setBounds(sx,y,290,25);y+=29;
@@ -295,5 +313,5 @@ void KaraokePage::resized(){const int w=getWidth(),h=getHeight(),x=w-310;title.s
     softReverb.setBounds(sx,y,90,30);clearReverb.setBounds(sx+98,y,86,30);fx.setBounds(sx+192,y,98,30);y+=38;
     input.setBounds(sx,y,290,28);y+=34;fastMonitor.setBounds(sx,y,290,29);y+=34;refreshLatency.setBounds(sx,y,290,30);y+=36;offset.setBounds(sx,y,290,48);y+=58;down.setBounds(sx,y,140,52);up.setBounds(sx+150,y,140,52);y+=62;reset.setBounds(sx+50,y,190,30);y+=40;key.setBounds(sx,y,290,28);y+=32;antaresState.setBounds(sx,y,290,28);y+=32;autoKey.setBounds(sx,y,290,26);y+=29;followSections.setBounds(sx,y,290,26);y+=31;keySelect.setBounds(sx,y,140,28);scaleSelect.setBounds(sx+150,y,140,28);y+=37;
     micLabel.setBounds(sx,y,105,27);micGain.setBounds(sx+105,y,185,27);y+=32;
-    fixTune.setBounds(sx,y,190,36);redetectTone.setBounds(sx+198,y,92,36);y+=44;polish.setBounds(sx,y,290,32);y+=40;autoEq.setBounds(sx,y,290,32);y+=40;loadPlugin.setBounds(sx,y,165,30);antares.setBounds(sx+173,y,117,30);y+=39;status.setBounds(sx,y,290,430);}
+    fixTune.setBounds(sx,y,190,36);redetectTone.setBounds(sx+198,y,92,36);y+=44;polish.setBounds(sx,y,290,32);y+=40;autoEq.setBounds(sx,y,290,32);y+=40;loadPlugin.setBounds(sx,y,165,30);antares.setBounds(sx+173,y,117,30);y+=39;status.setBounds(sx,y,290,430);controls.setSize(290,y+434);}
 void KaraokePage::paint(juce::Graphics& g){g.fillAll(juce::Colour(0xff10151e));g.setColour(juce::Colour(0xff222c3a));g.drawVerticalLine(getWidth()-322,64,static_cast<float>(getHeight()-20));}

@@ -12,6 +12,10 @@ constexpr MonitorRoute monitorRoute(bool live, bool quick, bool active, bool hol
     const bool transition=live&&(active||hold);
     return {active,transition,transition||active?latency:0};
 }
+// Add gain to the direct vocal, without riding the independent FX returns.
+constexpr float rideDryVocal(float mixed, float dry, float gain) noexcept {
+    return mixed + dry * (gain - 1.f);
+}
 constexpr double pi = 3.14159265358979323846;
 float dbToGain(float db) noexcept;
 float gainToDb(float gain) noexcept;

@@ -184,8 +184,10 @@ void StudioEngine::processChunk(const float* input,float* const* output,int chan
     float maximum=0;const float targetMaster=vocal::dbToGain(masterDb.load());
     for(int i=0;i<count;++i){float ml=musicBus.getSample(0,i),mr=musicBus.getSample(1,i);const float delayedLeft=latency>0?musicDelay[0].tap(latency):ml,delayedRight=latency>0?musicDelay[1].tap(latency):mr;musicDelay[0].push(ml);musicDelay[1].push(mr);ml=delayedLeft;mr=delayedRight;currentMaster+=(targetMaster-currentMaster)*smoothing;currentMonitorVocalGain+=(phonesTarget-currentMonitorVocalGain)*smoothing;
         const float lift=allowRide?rider.next(roomInput.getSample(0,i),roomInput.getSample(1,i),ml,mr,mixRide):1.f;
-        const float trim=lift*(phonesVocal?currentMonitorVocalGain:1.0f);
-        const float vl=vocalBus.getSample(0,i)*trim,vr=vocalBus.getSample(1,i)*trim;
+        const float trim=phonesVocal?currentMonitorVocalGain:1.0f;
+        // A closer vocal should not raise the room or echo with it.
+        const float vl=vocal::rideDryVocal(vocalBus.getSample(0,i),allowRide?roomInput.getSample(0,i):0.f,lift)*trim;
+        const float vr=vocal::rideDryVocal(vocalBus.getSample(1,i),allowRide?roomInput.getSample(1,i):0.f,lift)*trim;
         if(phonesVocal)phonesPeak=juce::jmax(phonesPeak,std::abs(vl),std::abs(vr));
         float l=(ml+vl)*currentMaster,r=(mr+vr)*currentMaster;limiter.process(l,r);maximum=juce::jmax(maximum,std::abs(l),std::abs(r));if(channels>0&&output[0])output[0][i]=l;if(channels>1&&output[1])output[1][i]=r;}
     monitorVocalPeak.store(phonesPeak);outputPeak.store(maximum);gainReduction.store(juce::jmax(playbackFx.gainReductionDb(),monitorFx.gainReductionDb()));
