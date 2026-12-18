@@ -15,13 +15,13 @@ public:
 private:
     StudioMain& owner;YouTubeBrowser browser;
     juce::TextEditor search;
-    juce::TextButton open,back,home,down,up,reset,advanced,devices,fx,antares,loadPlugin,mic,record,softReverb,autoEq,polish,fixTune;
-    juce::Label title,offset,key,musicLabel,micLabel,reverbLabel,delayLabel;
+    juce::TextButton open,back,home,down,up,reset,advanced,devices,fx,antares,loadPlugin,mic,record,softReverb,autoEq,polish,fixTune,refreshLatency;
+    juce::Label title,offset,key,musicLabel,micLabel,reverbLabel,delayLabel,noiseLabel;
     juce::TextEditor status;
     juce::Viewport sidebar;juce::Component controls;
     juce::ComboBox input;
     juce::AudioPluginInstance* lastPlugin=nullptr;
-    juce::Slider music,micGain,reverb,delay;
+    juce::Slider music,micGain,reverb,delay,noise;
     juce::ComboBox keySelect,scaleSelect;
     juce::ToggleButton autoKey,fastMonitor;
     std::uint64_t revision=~std::uint64_t(0);int lastKey=-2;bool lastMinor=false;

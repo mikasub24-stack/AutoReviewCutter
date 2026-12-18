@@ -47,6 +47,14 @@ private:
 };
 // Per-sample live transition. The untreated path is delayed by the VST's
 // declared latency, so switching tune on/off does not shift the beat.
+class NoiseExpander {
+public:
+    void prepare(double rate) noexcept;
+    void reset() noexcept {peak=amount=0;gain=1;}
+    void process(float& l,float& r,float strength) noexcept;
+private:
+    float peak=0,amount=0,gain=1,detectorRise=1,detectorFall=1,open=1,close=1;
+};
 class LiveTuneBlend {
 public:
     void prepare(double rate);

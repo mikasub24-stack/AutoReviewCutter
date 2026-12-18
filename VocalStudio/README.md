@@ -159,3 +159,9 @@ ctest --test-dir build/vocal -C Release --output-on-failure
 ```
 
 CMake lấy JUCE và ASIO SDK ở commit cố định. Source ứng dụng AGPL-3.0-or-later; xem LICENSE.txt và THIRD_PARTY.md. Micro và bản thu lưu trên máy; trình duyệt YouTube kết nối tới YouTube như trình duyệt thông thường và không được cấp quyền micro/camera. CEF Windows x64 stable 156.0.15 được ghim version và checksum trong cmake/Browser.cmake.
+
+## 1.5.1 · Kiểm âm Antares và lọc nền nhẹ
+
+Để vẫn nghe Antares, giữ kiểm âm thường. Chọn Live / Low Latency trong phiên bản Antares có hỗ trợ, tắt kiểm âm và dừng thu/phát rồi bấm **Cập nhật trễ Antares**. App đọc lại số mẫu trễ do plugin báo, không tự đổi Key/Scale hoặc tham số Antares. Chưa đo với UPod Pro và plugin thương mại của người dùng.
+
+**Lọc ồn nhẹ** mặc định 0%, giảm nền mềm giữa các câu trước compressor/Auto-Tune và không thêm lookahead. Nó không tách người nói hoặc tiếng quạt trộn trong lúc hát. WAV gốc không bị sửa; bản xuất có FX dùng thiết lập lọc hiện tại. Bộ cài giữ cùng AppId và thư mục thiết lập, nên thoát app trước khi cài đè.

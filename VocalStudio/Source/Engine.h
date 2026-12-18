@@ -63,6 +63,7 @@ public:
     std::shared_ptr<vocal::LiveMusic> liveMusic=std::make_shared<vocal::LiveMusic>();
     std::atomic<bool> liveMode{false},fastKaraokeMonitor{false};
     juce::String karaokeLatencySummary() const;
+    juce::Result refreshAntaresLatency();
     juce::Result setLiveSongKey(int tonic,bool minor);
     juce::Result auditionOriginal(int);
     bool isEqListening() const noexcept{return eqListening.load();}
@@ -110,7 +111,7 @@ public:
     std::atomic<bool> monitor{false},fxBypass{false},latencyCompensation{true};
     std::atomic<int> inputChannel{0},recordingFault{0};
     std::atomic<float> inputDb{0},highPass{80},warmth{-2},presence{2},threshold{-18},ratio{3},makeup{2},deEss{.35f},reverb{.10f},delay{.04f},delayMs{240},masterDb{-3},manualOffsetMs{0};
-    std::atomic<float> leveling{0},dynamicTame{0},reverbDuck{0},studioColor{0};
+    std::atomic<float> leveling{0},dynamicTame{0},reverbDuck{0},studioColor{0},noiseReduction{0};
     std::atomic<float> decaySeconds{1.2f},preDelayMs{20},damping{.65f},width{1},delayFeedback{.27f},deharsh{0};
     std::atomic<float> inputPeak{0},outputPeak{0},inputRms{0},gainReduction{0};
     std::atomic<bool> inputClipped{false},inputPresent{false};
@@ -142,6 +143,7 @@ private:
     juce::MidiBuffer midi;
     vocal::VocalChain playbackFx,monitorFx,vocalAmbience;
     vocal::Limiter limiter;
+    vocal::NoiseExpander micNoise,playbackNoise;
     vocal::LiveTuneBlend liveTuneBlend;
     bool liveTuneWasActive=false;
     int clipHoldSamples=0; // audio thread only (or while callback is detached)

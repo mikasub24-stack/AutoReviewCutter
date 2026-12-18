@@ -50,6 +50,22 @@ float Delay::diffuse(float sample,std::size_t samples) noexcept {
     push(sample+.5f*output);
     return output;
 }
+void NoiseExpander::prepare(double rate) noexcept {
+    const auto alpha=[rate](double seconds){return static_cast<float>(1-std::exp(-1/(std::max(1.0,rate)*seconds)));};
+    detectorRise=alpha(.001);detectorFall=alpha(.085);open=alpha(.0015);close=alpha(.135);reset();
+}
+void NoiseExpander::process(float& l,float& r,float strength) noexcept {
+    strength=std::isfinite(strength)?std::clamp(strength,0.0f,1.0f):0.0f;
+    if(strength==0&&amount==0)return;
+    const float instant=std::max(std::isfinite(l)?std::abs(l):0.0f,std::isfinite(r)?std::abs(r):0.0f);
+    peak+=(instant-peak)*(instant>peak?detectorRise:detectorFall);
+    amount+=(strength-amount)*close;
+    const float t=std::clamp((peak-.0025f)/(.014f-.0025f),0.0f,1.0f);
+    const float target=1.0f-.75f*amount*(1.0f-t*t*(3.0f-2.0f*t));
+    gain+=(target-gain)*(target>gain?open:close);
+    if(strength==0&&amount<1e-5f&&std::abs(gain-1)<1e-5f){reset();return;}
+    l*=gain;r*=gain;
+}
 void LiveTuneBlend::prepare(double rate) {
     for(auto& channel:dry)channel.prepare(rate,2.1);
     step=static_cast<float>(1/std::max(1.0,rate*.025));
