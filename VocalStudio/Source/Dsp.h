@@ -39,6 +39,21 @@ private:
     std::vector<float> data;
     std::size_t cursor = 0;
 };
+// Per-sample live transition. The untreated path is delayed by the VST's
+// declared latency, so switching tune on/off does not shift the beat.
+class LiveTuneBlend {
+public:
+    void prepare(double rate);
+    void reset() noexcept;
+    bool beginBlock(bool wet,std::size_t latency) noexcept;
+    void capture(float dryL,float dryR,float& alignedL,float& alignedR) noexcept;
+    void mix(float alignedL,float alignedR,float& left,float& right) noexcept;
+private:
+    std::array<Delay,2> dry;
+    std::size_t latency=0,warm=0,readySamples=0;
+    float gain=0,step=1;
+    bool running=false,requested=false;
+};
 class VocalChain {
 public:
     void prepare(double sampleRate);
@@ -64,6 +79,8 @@ private:
     float levelAmount=0,tameAmount=0,duckAmount=0,controlRate=.001f;
     float powerRate=.001f,levelUp=.001f,levelDown=.001f,tameAttack=.001f,tameRelease=.001f,roomAttack=.001f,roomRelease=.001f;
     float preGain = 1, makeup = 1, attack = .99f, release = .999f, essRelease = .999f;
+    float gainNow=1,makeupNow=1,reverbNow=0,delayNow=0;
+    bool dryPrimed=false,ambiencePrimed=false;
     std::size_t delaySamples = 1,preDelaySamples=1;
     std::array<float,4> roomFeedback{};
 };

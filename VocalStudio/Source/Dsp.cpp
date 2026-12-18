@@ -50,6 +50,33 @@ float Delay::diffuse(float sample,std::size_t samples) noexcept {
     push(sample+.5f*output);
     return output;
 }
+void LiveTuneBlend::prepare(double rate) {
+    for(auto& channel:dry)channel.prepare(rate,2.1);
+    step=static_cast<float>(1/std::max(1.0,rate*.025));
+    reset();
+}
+void LiveTuneBlend::reset() noexcept {
+    gain=0; warm=latency=readySamples=0; running=requested=false;
+}
+bool LiveTuneBlend::beginBlock(bool wet,std::size_t delayFrames) noexcept {
+    latency=delayFrames;requested=wet;
+    if(wet&&!running)warm=latency;
+    if(!wet)warm=0;
+    running=wet||gain>0;
+    return running;
+}
+void LiveTuneBlend::capture(float dryL,float dryR,float& alignedL,float& alignedR) noexcept {
+    alignedL=latency?(readySamples>=latency?dry[0].tap(latency):0):dryL;
+    alignedR=latency?(readySamples>=latency?dry[1].tap(latency):0):dryR;
+    dry[0].push(dryL);dry[1].push(dryR);
+    if(readySamples<dry[0].capacity())++readySamples;
+}
+void LiveTuneBlend::mix(float alignedL,float alignedR,float& left,float& right) noexcept {
+    if(warm>0){--warm;left=alignedL;right=alignedR;return;}
+    gain=requested?std::min(1.0f,gain+step):std::max(0.0f,gain-step);
+    if(gain==0){left=alignedL;right=alignedR;return;}
+    if(gain<1){left=alignedL+(left-alignedL)*gain;right=alignedR+(right-alignedR)*gain;}
+}
 void VocalChain::prepare(double sr) {
     rate=std::clamp(sr,8000.0,384000.0);
     for(auto& c:channels) { c.echo.prepare(rate,2.01);c.preDelay.prepare(rate,.15);for(auto& d:c.comb)d.prepare(rate,.06);for(auto& d:c.allpass)d.prepare(rate,.009); }
@@ -59,6 +86,7 @@ void VocalChain::prepare(double sr) {
     setParameters(p);reset();
 }
 void VocalChain::reset() noexcept {
+    dryPrimed=ambiencePrimed=false;
     envelope=essEnvelope=reduction=0;compression=1;levelPower=levelDb=harshPower=harshGain=roomPower=0;levelAmount=tameAmount=duckAmount=0;
     for(auto& c:channels){ c.high.reset();c.warmth.reset();c.presence.reset();c.ess.reset();c.tame.reset();c.harsh.reset();c.echo.reset();c.preDelay.reset();for(auto& d:c.comb)d.reset();for(auto& d:c.allpass)d.reset();c.damping.fill(0); }
 }
@@ -75,7 +103,9 @@ void VocalChain::setParameters(const VocalParameters& value) noexcept {
 void VocalChain::process(float& left,float& right) noexcept {processDry(left,right);processAmbience(left,right);}
 void VocalChain::processDry(float& left, float& right) noexcept {
     if(p.bypass) return;
-    float x[2]={left*preGain,right*preGain}, ess[2]={0,0};
+    if(!dryPrimed){gainNow=preGain;makeupNow=makeup;dryPrimed=true;}
+    else{gainNow+=(preGain-gainNow)*controlRate;makeupNow+=(makeup-makeupNow)*controlRate;}
+    float x[2]={left*gainNow,right*gainNow}, ess[2]={0,0};
     for(int i=0;i<2;++i) { auto& c=channels[static_cast<std::size_t>(i)];x[i]=c.presence.tick(c.warmth.tick(c.high.tick(x[i]))); }
     levelAmount+=(p.leveling-levelAmount)*controlRate;tameAmount+=(p.dynamicTame-tameAmount)*controlRate;
     const float power=static_cast<float>(std::min(16.0,(static_cast<double>(x[0])*x[0]+static_cast<double>(x[1])*x[1])*.5));levelPower+=(power-levelPower)*powerRate;
@@ -94,10 +124,12 @@ void VocalChain::processDry(float& left, float& right) noexcept {
     const float essPeak=std::max(std::abs(ess[0]),std::abs(ess[1]));
     essEnvelope=std::max(essPeak,essRelease*essEnvelope);
     const float deEss=std::clamp((essEnvelope-.035f)*6,0.0f,.85f)*p.deEss;
-    for(int i=0;i<2;++i){auto& channel=channels[static_cast<std::size_t>(i)];float value=(x[i]-ess[i]*deEss)*compression*makeup;value=value*(1-p.deharsh*.5f)+channel.tame.tick(value)*p.deharsh*.5f;if(i==0)left=value;else right=value;}
+    for(int i=0;i<2;++i){auto& channel=channels[static_cast<std::size_t>(i)];float value=(x[i]-ess[i]*deEss)*compression*makeupNow;value=value*(1-p.deharsh*.5f)+channel.tame.tick(value)*p.deharsh*.5f;if(i==0)left=value;else right=value;}
 }
 void VocalChain::processAmbience(float& left,float& right) noexcept {
     if(p.bypass)return;
+    if(!ambiencePrimed){reverbNow=p.reverb;delayNow=p.delay;ambiencePrimed=true;}
+    else{reverbNow+=(p.reverb-reverbNow)*controlRate;delayNow+=(p.delay-delayNow)*controlRate;}
     const float signal[2]={left,right};duckAmount+=(p.reverbDuck-duckAmount)*controlRate;
     const float power=static_cast<float>(std::min(16.0,(static_cast<double>(left)*left+static_cast<double>(right)*right)*.5));roomPower+=(power-roomPower)*(power>roomPower?roomAttack:roomRelease);const float activity=std::clamp((10*std::log10(std::max(1e-12f,roomPower))+36)/20,0.0f,1.0f);const float wetGain=1-.75f*duckAmount*activity;
     constexpr double combTimes[4]={.0297,.0371,.0411,.0437};
@@ -113,7 +145,7 @@ void VocalChain::processAmbience(float& left,float& right) noexcept {
         wet[i]=room;
     }
     const float middle=(wet[0]+wet[1])*.5f,side=(wet[0]-wet[1])*.5f*p.width;
-    left=drySignal[0]*(1-p.reverb*.3f)+(middle+side)*p.reverb*wetGain+echoWet[0]*p.delay*wetGain;right=drySignal[1]*(1-p.reverb*.3f)+(middle-side)*p.reverb*wetGain+echoWet[1]*p.delay*wetGain;
+    left=drySignal[0]*(1-reverbNow*.3f)+(middle+side)*reverbNow*wetGain+echoWet[0]*delayNow*wetGain;right=drySignal[1]*(1-reverbNow*.3f)+(middle-side)*reverbNow*wetGain+echoWet[1]*delayNow*wetGain;
 }
 void Limiter::prepare(double sr) {lookahead=std::max<std::size_t>(1,static_cast<std::size_t>(sr*.001));for(auto& d:delay)d.prepare(sr,.003);recovery=static_cast<float>(std::exp(-1/(sr*.080)));reset();}
 void Limiter::reset() noexcept {gain=1;hold=0;for(auto& d:delay)d.reset();}

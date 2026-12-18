@@ -76,6 +76,7 @@ public:
     bool isAntaresActive() const;
     juce::Result fixTuneArtifacts();
     juce::Result undoTuneArtifacts();
+    void keepTuneChanges();
     bool canUndoTuneArtifacts() const noexcept{return !tuneUndo.empty();}
     juce::String tuneFixStatus;
 
@@ -83,7 +84,10 @@ public:
     juce::Result setSongKey(int tonic,bool minor,const juce::String& source);
     juce::Result sendSongKey();
     void scanToneLink();
-    int effectivePluginLatency() const noexcept {return (pluginBypassed.load()||calibrationInputOnly.load())?0:pluginLatency.load();}
+    int effectivePluginLatency() const noexcept {
+        const bool autoHold=liveMode.load()&&!eqListening.load()&&heldForUnknownKey.load();
+        return (calibrationInputOnly.load()||(pluginBypassed.load()&&!autoHold))?0:pluginLatency.load();
+    }
     juce::AudioPluginInstance* pluginInstance() const noexcept {return plugin.get();}
     juce::String pluginName() const {return plugin ? plugin->getName() : juce::String::fromUTF8("VST3: chưa chọn");}
     juce::StringArray inputNames() const;
@@ -133,15 +137,19 @@ private:
     std::unique_ptr<juce::AudioFormatWriter::ThreadedWriter> writer;
     std::atomic<juce::AudioFormatWriter::ThreadedWriter*> activeWriter{nullptr};
     std::unique_ptr<juce::AudioPluginInstance> plugin;
-    juce::AudioBuffer<float> vocalBus,musicBus,monoInput;
+    juce::AudioBuffer<float> vocalBus,musicBus,monoInput,alignedDry;
     juce::MidiBuffer midi;
     vocal::VocalChain playbackFx,monitorFx,vocalAmbience;
     vocal::Limiter limiter;
+    vocal::LiveTuneBlend liveTuneBlend;
+    bool liveTuneWasActive=false;
+    int clipHoldSamples=0; // audio thread only (or while callback is detached)
     std::array<vocal::Delay,2> musicDelay;
     juce::File sessionDirectory,recordFile;
     double recordStart=0;
     float currentMaster=1,smoothing=.001f;
-    bool callbackAttached=false,offline=false,testMode=false,heldForUnknownKey=false;
+    bool callbackAttached=false,offline=false,testMode=false;
+    std::atomic<bool> heldForUnknownKey{false};
     std::atomic<bool> suspending{false};
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(StudioEngine)
 };

@@ -39,7 +39,7 @@ public:
     void importAudio(const juce::File&,bool vocal);
     void record();
     void stop();
-    void save();
+    bool save();
     void status(const juce::String&);
     juce::String userStatus() const{return currentStatus;}
     bool isBusy() const noexcept {return busy;}

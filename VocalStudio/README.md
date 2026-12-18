@@ -2,6 +2,12 @@
 
 Ứng dụng Windows x64 để hát trên beat, thu micro qua sound card và mix vocal tại máy. Dự án nằm trong `VocalStudio/`, nhánh `vocal-studio`, không sửa Chùa Việt Online.
 
+## Bản sửa đang kiểm thử · kiểm âm mượt hơn
+
+- Khi màn hình hát tự bỏ/lấy lại Auto-Tune theo tone bài, chuyển qua lại trong khoảng 25 ms. Đường giọng không qua Antares và nhạc dùng cùng độ trễ trong lúc tự chuyển. Không can thiệp Retune, Key/Scale hay màu giọng ở phần chuyển này. Gain đầu vào, gain bù, lượng echo và reverb thay đổi dần khi chỉnh, không nhảy mức ngay.
+- Nút **Giữ chỉnh tay, bỏ hoàn tác cũ** không sửa tham số Antares; chỉ bỏ trạng thái cũ để có thể áp dụng Fix méo lại. **Lưu/Ctrl+S** chỉ báo thành công nếu thực sự ghi được dự án. Cảnh báo **MIC CLIP** giữ khoảng một giây sau lần quá tải gần nhất rồi tự tắt nếu tín hiệu an toàn.
+- Không thay đổi WAV micro gốc, chuỗi xuất offline, hay preset đã lưu. Không phải sửa méo do gain phần cứng. Đã kiểm DSP bằng tín hiệu tổng hợp; vẫn cần nghe A/B trên Windows với UPod Pro và Antares có giấy phép trước khi coi là đã hết khựng trên máy thật.
+
 ## 1.5 · Fix méo Auto-Tune
 
 Nút **Fix méo Auto-Tune** ngay màn hình hát mở bảng có **Áp dụng · Kéo nhẹ hơn**, **Hoàn tác Fix méo**, **Mở Antares** và báo cáo từng tham số. Đây là giảm kiểu kéo nốt quá gắt, không phải phục hồi clipping và không bảo đảm hết mọi méo. Dừng thu/phát/nghe bản thu trước khi áp dụng. Nạp Antares VST3 có giấy phép, ghép Key/Scale và chờ dò/chọn tone đúng trước. Khi nâng/hạ nhạc trong YouTube, Key/Scale theo tone đầu ra như trước; nếu dò nhầm Major/Minor hoặc bài chuyển giọng thì chọn tay/kiểm tra lại. Không tự bật plugin bạn đã bypass.
