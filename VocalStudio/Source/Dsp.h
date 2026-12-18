@@ -4,6 +4,12 @@
 #include <vector>
 
 namespace vocal {
+struct MonitorRoute {bool wet,transition;int pluginDelay;};
+constexpr MonitorRoute monitorRoute(bool live, bool quick, bool active, bool hold, int latency) noexcept {
+    if(live&&quick)return {false,false,0};
+    const bool transition=live&&(active||hold);
+    return {active,transition,transition||active?latency:0};
+}
 constexpr double pi = 3.14159265358979323846;
 float dbToGain(float db) noexcept;
 float gainToDb(float gain) noexcept;

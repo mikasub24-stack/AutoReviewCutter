@@ -5,6 +5,15 @@
 #include <stdexcept>
 void check(bool pass,const char* why){if(!pass)throw std::runtime_error(why);}
 int main(){try{
+    constexpr int delay=512;
+    constexpr auto karaoke=vocal::monitorRoute(true,false,true,false,delay);
+    constexpr auto quick=vocal::monitorRoute(true,true,true,false,delay);
+    constexpr auto hold=vocal::monitorRoute(true,false,false,true,delay);
+    constexpr auto exportRoute=vocal::monitorRoute(false,true,true,false,delay);
+    static_assert(karaoke.wet&&karaoke.transition&&karaoke.pluginDelay==delay);
+    static_assert(!quick.wet&&!quick.transition&&quick.pluginDelay==0);
+    static_assert(!hold.wet&&hold.transition&&hold.pluginDelay==delay);
+    static_assert(exportRoute.wet&&!exportRoute.transition&&exportRoute.pluginDelay==delay);
     for(int rate:{44100,48000,96000}){
         vocal::LiveTuneBlend transition;transition.prepare(rate);
         constexpr std::size_t latency=193;

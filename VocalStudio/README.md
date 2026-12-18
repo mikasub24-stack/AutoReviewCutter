@@ -2,6 +2,12 @@
 
 Ứng dụng Windows x64 để hát trên beat, thu micro qua sound card và mix vocal tại máy. Dự án nằm trong `VocalStudio/`, nhánh `vocal-studio`, không sửa Chùa Việt Online.
 
+## Bản sửa đang kiểm thử · kiểm âm ít trễ
+
+Ở màn hình hát: **Tắt micro** (chỉ tắt đường nghe), dừng thu nếu đang thu rồi chọn **Kiểm âm ít trễ (không nghe Auto-Tune)**. Bật micro và phát lại nhạc. Chế độ này giữ EQ, nén, giảm âm xì, vang và delay tích hợp nhưng bỏ VST3 khỏi đường nghe karaoke và bỏ đoạn bù trễ VST của beat. Không tự bật ở lần mở ứng dụng sau. Nó không tháo hoặc thay tham số plugin và không tắt tự dò/gửi Key/Scale đã ghép. Bỏ chọn để nghe Antares lại. Không sửa WAV gốc, không dời track cũ; xuất offline vẫn dùng thiết lập plugin như trước.
+
+Dòng **Kiểm âm ~… ms** là phép tính từ độ trễ driver báo và độ trễ xử lý app biết, không thay cho đo loopback và không tính trễ Bluetooth. Dùng tai nghe có dây; khi nghe phần mềm, tắt Direct Out trên UPod để không nghe hai giọng. Nếu vẫn trễ, chọn Windows Audio/WASAPI + UPod Pro ở 48 kHz và thử buffer 128 hoặc 256 nếu driver có và không rè. Không tự ép buffer. Muốn nghe Auto-Tune lúc hát thì dùng chế độ thường, và thử chế độ Live/Low Latency trên bản Antares nếu plugin đó có. Chưa đo trên UPod thật.
+
 ## Bản sửa đang kiểm thử · kiểm âm mượt hơn
 
 - Khi màn hình hát tự bỏ/lấy lại Auto-Tune theo tone bài, chuyển qua lại trong khoảng 25 ms. Đường giọng không qua Antares và nhạc dùng cùng độ trễ trong lúc tự chuyển. Không can thiệp Retune, Key/Scale hay màu giọng ở phần chuyển này. Gain đầu vào, gain bù, lượng echo và reverb thay đổi dần khi chỉnh, không nhảy mức ngay.

@@ -23,7 +23,7 @@ private:
     juce::AudioPluginInstance* lastPlugin=nullptr;
     juce::Slider music,micGain,reverb,delay;
     juce::ComboBox keySelect,scaleSelect;
-    juce::ToggleButton autoKey;
+    juce::ToggleButton autoKey,fastMonitor;
     std::uint64_t revision=~std::uint64_t(0);int lastKey=-2;bool lastMinor=false;
     void change(int);void timerCallback() override;void sendKey();
 };

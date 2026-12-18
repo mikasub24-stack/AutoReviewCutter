@@ -80,9 +80,12 @@ void StudioEngine::processChunk(const float* input,float* const* output,int chan
     }
     if(liveMonitor&&liveMode.load()&&!audition)liveMusic->render(musicBus.getWritePointer(0),musicBus.getWritePointer(1),count,sr);
     for(int i=0;i<count;++i){float l=vocalBus.getSample(0,i),r=vocalBus.getSample(1,i);playbackFx.processDry(l,r);if(liveMonitor&&monitor.load()&&input&&!audition){float a=input[i]*.70710678f,b=a;if(!calibrationInputOnly.load())monitorFx.processDry(a,b);l+=a;r+=b;}vocalBus.setSample(0,i,l);vocalBus.setSample(1,i,r);}
-    const bool wet=plugin&&!pluginBypassed.load()&&!calibrationInputOnly.load();
-    const bool liveTransition=liveMonitor&&liveMode.load()&&!audition&&plugin&&!calibrationInputOnly.load()&&(wet||heldForUnknownKey.load());
-    const auto latency=static_cast<std::size_t>(liveTransition?pluginLatency.load():(wet?pluginLatency.load():0));
+    const bool pluginReady=plugin&&!calibrationInputOnly.load();
+    const bool isLiveKaraoke=liveMonitor&&liveMode.load()&&!audition;
+    const auto route=vocal::monitorRoute(isLiveKaraoke,fastKaraokeMonitor.load(),
+        pluginReady&&!pluginBypassed.load(),pluginReady&&heldForUnknownKey.load(),pluginLatency.load());
+    const bool wet=route.wet,liveTransition=route.transition;
+    const auto latency=static_cast<std::size_t>(route.pluginDelay);
     if(liveTuneWasActive&&!liveTransition)liveTuneBlend.reset();
     liveTuneWasActive=liveTransition;
     const bool processPlugin=liveTransition?liveTuneBlend.beginBlock(wet,latency):wet;
@@ -135,7 +138,7 @@ juce::Result StudioEngine::startRecording(const juce::File& dir){
     recordFile=dir.getNonexistentChildFile("Take_"+juce::Time::getCurrentTime().formatted("%Y%m%d_%H%M%S")+"_"+juce::Uuid().toString(),".recording.wav",false);
     auto stream=recordFile.createOutputStream();if(!stream)return juce::Result::fail(juce::String::fromUTF8("Không ghi được vào ổ đĩa."));
     juce::WavAudioFormat wav;auto* raw=wav.createWriterFor(stream.get(),rate(),1,24,{},0);if(!raw)return juce::Result::fail(juce::String::fromUTF8("Không tạo được WAV 24-bit."));stream.release();
-    withAudioStopped([&]{writer=std::make_unique<juce::AudioFormatWriter::ThreadedWriter>(raw,diskThread,262144);writer->setFlushInterval(16384);recordingFault.store(0);inputClipped.store(false);capturedFrames.store(0);recordStart=position();if(latencyCompensation.load())recordStart-=(driverInputLatency.load()+driverOutputLatency.load()+effectivePluginLatency()+static_cast<int>(limiter.latency()))/rate();recordStart+=manualOffsetMs.load()/1000.0;resetProcessing();activeWriter.store(writer.get());recording.store(true);playing.store(true);});
+    withAudioStopped([&]{writer=std::make_unique<juce::AudioFormatWriter::ThreadedWriter>(raw,diskThread,262144);writer->setFlushInterval(16384);recordingFault.store(0);inputClipped.store(false);capturedFrames.store(0);recordStart=position();if(latencyCompensation.load())recordStart-=(driverInputLatency.load()+driverOutputLatency.load()+((liveMode.load()&&fastKaraokeMonitor.load())?0:effectivePluginLatency())+static_cast<int>(limiter.latency()))/rate();recordStart+=manualOffsetMs.load()/1000.0;resetProcessing();activeWriter.store(writer.get());recording.store(true);playing.store(true);});
     return juce::Result::ok();
 }
 juce::Result StudioEngine::finishRecording(juce::File& completed,double& startSeconds){
@@ -151,8 +154,19 @@ juce::Result StudioEngine::finishRecording(juce::File& completed,double& startSe
 juce::Result StudioEngine::installPlugin(std::unique_ptr<juce::AudioPluginInstance> next){if(isRecording()||isPlaying())return juce::Result::fail(juce::String::fromUTF8("Dừng phát/thu trước khi đổi plugin."));if(!next)return juce::Result::fail(juce::String::fromUTF8("Plugin không hợp lệ."));const auto channels=configureVocalPlugin(*next);if(channels.first==0)return juce::Result::fail(juce::String::fromUTF8("Plugin cần có bus mono hoặc stereo cho vocal."));withAudioStopped([&]{if(plugin)plugin->releaseResources();plugin=std::move(next);tuneUndo.clear();tuneFixStatus={};pluginInputs=channels.first;pluginOutputs=channels.second;pluginBypassed=false;heldForUnknownKey=false;prepare(rate(),blockSize());});scanToneLink();if(songTonic>=0&&toneLink.complete()&&toneLink.enabled)setSongKey(songTonic,songMinor,songKeySource);return juce::Result::ok();}
 void StudioEngine::removePlugin(){if(isRecording()||isPlaying())return;withAudioStopped([&]{if(plugin)plugin->releaseResources();plugin.reset();tuneUndo.clear();tuneFixStatus={};pluginBypassed=false;heldForUnknownKey=false;toneLink=PluginToneLink{};toneLinkStatus={};pluginLatency.store(0);pluginTailSeconds.store(0);resetProcessing();});}
 juce::StringArray StudioEngine::inputNames() const {juce::StringArray names;if(auto* d=devices.getCurrentAudioDevice()){const auto active=d->getActiveInputChannels();const auto all=d->getInputChannelNames();for(int i=0;i<all.size();++i)if(active[i])names.add(all[i]);}return names;}
+juce::String StudioEngine::karaokeLatencySummary() const {
+    if(!devices.getCurrentAudioDevice())return juce::String::fromUTF8("Chưa có thiết bị để ước tính độ trễ.");
+    const double scale=1000.0/rate();
+    const auto route=vocal::monitorRoute(true,fastKaraokeMonitor.load(),plugin&&!pluginBypassed.load(),
+        plugin&&heldForUnknownKey.load(),pluginLatency.load());
+    const auto hardware=(driverInputLatency.load()+driverOutputLatency.load())*scale;
+    const auto processing=(route.pluginDelay+static_cast<int>(limiter.latency()))*scale;
+    return juce::String::fromUTF8("Kiểm âm ~")+juce::String(hardware+processing,1)+" ms"
+        +juce::String::fromUTF8(" · driver ")+juce::String(hardware,1)+" ms · VST "+juce::String(route.pluginDelay*scale,1)
+        +juce::String::fromUTF8(" ms (ước tính, không phải đo loopback)");
+}
 double StudioEngine::latencyMs() const noexcept{return 1000*(driverInputLatency.load()+driverOutputLatency.load()+effectivePluginLatency()+static_cast<int>(limiter.latency()))/rate();}
-juce::String StudioEngine::deviceSummary() const {auto* d=devices.getCurrentAudioDevice();if(!d)return juce::String::fromUTF8("Chưa chọn sound card");return d->getTypeName()+juce::String::fromUTF8(" · ")+juce::String(rate()/1000,1)+juce::String::fromUTF8(" kHz · ")+juce::String(blockSize())+juce::String::fromUTF8(" samples · ")+juce::String(latencyMs(),1)+" ms";}
+juce::String StudioEngine::deviceSummary(bool showLatency) const {auto* d=devices.getCurrentAudioDevice();if(!d)return juce::String::fromUTF8("Chưa chọn sound card");return d->getTypeName()+juce::String::fromUTF8(" · ")+juce::String(rate()/1000,1)+juce::String::fromUTF8(" kHz · ")+juce::String(blockSize())+juce::String::fromUTF8(" samples")+(showLatency?juce::String::fromUTF8(" · ")+juce::String(latencyMs(),1)+" ms":juce::String{});}
 
 juce::Result StudioEngine::ensureSampleRate(){
     for(auto& track:tracks){if(std::abs(track->sourceRate-rate())<.01)continue;

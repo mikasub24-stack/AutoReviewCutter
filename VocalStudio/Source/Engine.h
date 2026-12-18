@@ -61,7 +61,8 @@ public:
     juce::Result installPlugin(std::unique_ptr<juce::AudioPluginInstance>);
     void removePlugin();
     std::shared_ptr<vocal::LiveMusic> liveMusic=std::make_shared<vocal::LiveMusic>();
-    std::atomic<bool> liveMode{false};
+    std::atomic<bool> liveMode{false},fastKaraokeMonitor{false};
+    juce::String karaokeLatencySummary() const;
     juce::Result setLiveSongKey(int tonic,bool minor);
     juce::Result auditionOriginal(int);
     bool isEqListening() const noexcept{return eqListening.load();}
@@ -94,7 +95,7 @@ public:
     double rate() const noexcept {return sampleRate.load();}
     int blockSize() const noexcept {return currentBlock.load();}
     double latencyMs() const noexcept;
-    juce::String deviceSummary() const;
+    juce::String deviceSummary(bool showLatency=true) const;
     void selectPreset(int index);
     void studioPolish();
     void setSessionDirectory(juce::File dir) {sessionDirectory=std::move(dir);}
