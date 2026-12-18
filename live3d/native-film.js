@@ -207,8 +207,8 @@ export class NativeFilm {
     ray.near = .05; ray.far = len * .85;
     for (const y of ys) for (const x of xs) {
       ray.setFromCamera({ x, y }, cam);
-      // sườn đồi, gò cao hơn chỗ máy đứng ≥2,5 m chắn ngang trước chủ thể (không tính mặt đất thấp thoải)
-      { const o0 = ray.ray.origin, d0 = ray.ray.direction; let hill = false; for (let i = 1; i <= 14 && !hill; i++) { const t = len * .7 * i / 14, qx = o0.x + d0.x * t, qy = o0.y + d0.y * t, qz = o0.z + d0.z * t, g = H(qx, qz); if (qy < g + .2 && g > h0 + 2.5) hill = true; } if (hill) { hit++; continue; } }
+      // sườn đồi, gò cao hơn chỗ máy đứng ≥1,2 m chắn ngang trong 60% đường tới chủ thể trước chủ thể (không tính mặt đất thấp thoải)
+      { const o0 = ray.ray.origin, d0 = ray.ray.direction; let hill = false; for (let i = 1; i <= 14 && !hill; i++) { const t = len * .6 * i / 14, qx = o0.x + d0.x * t, qy = o0.y + d0.y * t, qz = o0.z + d0.z * t, g = H(qx, qz); if (qy < g + .2 && g > h0 + 1.2) hill = true; } if (hill) { hit++; continue; } }
       for (const o of near) { if (!ray.ray.intersectsBox(o.box)) continue; if (ray.intersectObjects(o.meshes, false).length) { hit++; break; } }
     }
     return hit / (xs.length * ys.length);
@@ -224,19 +224,24 @@ export class NativeFilm {
     // Giữ nguyên cỡ cảnh, quay quanh chủ thể sang bên khác, rồi mới thử lại gần / xa, nâng máy; nhớ chỗ đã chọn để cú máy không nhảy chỗ.
     const off = eye.clone().sub(aim), hd = Math.max(3, Math.hypot(off.x, off.z)), a0 = Math.atan2(off.x, off.z), h0 = Math.max(.8, off.y);
     const make = ([k, s, r]) => { const a = a0 + k * .3, d = hd * s, e = V3(aim.x + Math.sin(a) * d, 0, aim.z + Math.cos(a) * d); clampE(e); e.y = Math.max(aim.y + h0 * Math.min(1.1, s + .15), H(e.x, e.z) + 1.0) + r; return e; };
-    const tryPick = pick => { const e = make(pick); return fit(e) ? e : null; };
+    // Hai mức: chặt (không trong tán cây, không sau rừng) rồi nới (chỉ cần không bị đồi, tường, người sát ống kính chắn; lá chắn thì cutFoliage dọn).
+    // Hẻm núi hẹp, rừng dày: mức chặt hết chỗ, trước đây cả cảnh dính vào góc toàn mở cảnh; nới thì vẫn cắt được trung cảnh, cận cảnh.
+    const levels = [fit, e => !this.hard(e, aim)];
+    const tryPick = (pick, lv) => { const e = make(pick); return levels[lv](e) ? e : null; };
     // chỗ đã chọn giữ nguyên chừng nào còn ≤45% khung bị vách che (tránh nhảy chỗ liên tục)
-    if (memo && memo.pick) { const e = tryPick(memo.pick); if (e && this.occluded(e, aim, fov) <= .45) { eye.copy(e); return eye; } }
-    let best = null, bc = 9;
+    if (memo && memo.pick) { const e = tryPick(memo.pick, memo.lv || 0); if (e && this.occluded(e, aim, fov) <= .45) { eye.copy(e); return eye; } }
     const order = [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6, 7, -7, 9];
-    for (const r of [0, 1.6, 3.2, 6]) for (const s of [1, .82, 1.22, .66]) for (const k of order) {
-      if (s * hd < 3.2) continue;
-      const pick = [k, s, r], e = tryPick(pick); if (!e) continue;
-      const c = this.occluded(e, aim, fov);
-      if (c <= .3) { if (memo) memo.pick = pick; eye.copy(e); return eye; }
-      if (c < bc) { bc = c; best = [pick, e]; }   // không có chỗ nào thoáng hẳn: lấy chỗ ít bị che nhất
+    for (let lv = 0; lv < levels.length; lv++) {
+      let best = null, bc = 9;
+      for (const r of [0, 1.6, 3.2, 6]) for (const s of [1, .82, 1.22, .66]) for (const k of order) {
+        if (s * hd < 3.2) continue;
+        const pick = [k, s, r], e = tryPick(pick, lv); if (!e) continue;
+        const c = this.occluded(e, aim, fov);
+        if (c <= .3) { if (memo) { memo.pick = pick; memo.lv = lv; } eye.copy(e); return eye; }
+        if (c < bc) { bc = c; best = [pick, e]; }   // không có chỗ nào thoáng hẳn: lấy chỗ ít bị che nhất
+      }
+      if (best) { if (memo) { memo.pick = best[0]; memo.lv = lv; } eye.copy(best[1]); return eye; }
     }
-    if (best) { if (memo) memo.pick = best[0]; eye.copy(best[1]); return eye; }
     return null;
   }
   // tỉ lệ người (hoặc xe) của đơn vị nằm trong khung và không bị rừng che, nếu đặt máy theo cú này
