@@ -1144,12 +1144,13 @@ class Page(tk.Frame):
             self.ins.set(Path(o["path"]).name[:36]);data=dict(start=o["in"],end=o["out"],speed=core.clip_speed(o))
             ox,oy=core.clip_shift(o);data.update(zoom=f"{core.clip_zoom(o)*100:g}",ox=f"{ox*100:.1f}".rstrip("0").rstrip("."),oy=f"{oy*100:.1f}".rstrip("0").rstrip("."))
             data.update(edit_adjust.field_values(o))
+            data["gain"]="%g"%round(core.clip_gain(o,self.p.get("source_gain",.25)),3)           # am luong tieng goc cua clip: rieng neu co, khong thi am luong goc chung
         else:
             self.ins.set(KINDS[o["kind"]]+(" · "+Path(o["path"]).name[:19] if "path" in o and not o.get("shape") else ""))
             data={**o, "speed":core.displayed_voice_rate(o)} if o["kind"]=="audio" else o
             if o.get("kind")=="image" and o.get("shape"):
                 self.ins.set("Hình vẽ 2D · "+edit_shapes.IDS.get(o["shape"].get("t"),""));data={**o,**edit_shapes.field_values(o["shape"])}
-        allowed=({"start","end"}|({"speed"} if Path(o["path"]).suffix.lower() not in core.PICTURE else set())|({"zoom","ox","oy"}|set(ADJ_FIELDS) if not o.get("gap") else set())) if self.sel and self.sel[0]=="clips" else {
+        allowed=({"start","end"}|({"speed"}|({"gain"} if o.get("audio") else set()) if Path(o["path"]).suffix.lower() not in core.PICTURE else set())|({"zoom","ox","oy"}|set(ADJ_FIELDS) if not o.get("gap") else set())) if self.sel and self.sel[0]=="clips" else {
             "text":{"text","font","size","start","end","opacity","anim_in","anim_loop","anim_out"},
             "image":{"start","end","opacity","anim_in","anim_loop","anim_out"},"video":{"start","end","opacity","gain"},"blur":{"start","end","strength"},
             "audio":{"start","end","speed","gain","semitones","voice_fx"}}.get(data.get("kind"),set())
@@ -1158,8 +1159,11 @@ class Page(tk.Frame):
             if data["shape"].get("t")!="round":allowed.discard("shp_rad")
         if data.get("kind")=="text" and core.palette(data.get("look"))[2]:
             allowed.add("bg_round")
-        for k,r in self.inspect_rows.items():
-            if k in allowed:r.pack(fill="x",padx=7,pady=(1,2),before=self.rows_end)
+        on={id(r) for k,r in self.inspect_rows.items() if k in allowed};done=set()
+        for k,r in self.inspect_rows.items():             # hang ghep doi (Bat dau|Ket thuc, Toc do|Am luong) dung chung MOT khung: hien neu MOT trong hai o duoc phep (truoc day o thu hai khong duoc phep thi an ca hang → clip video mat o Toc do)
+            if id(r) in done:continue
+            done.add(id(r))
+            if id(r) in on:r.pack(fill="x",padx=7,pady=(1,2),before=self.rows_end)
             else:r.pack_forget()
         for key,(half,side) in self.pair_halves.items():
             if key in allowed:half.pack(side=side)
@@ -1307,6 +1311,13 @@ class Page(tk.Frame):
                     if abs(sp-1)<.0005:o.pop("speed",None)
                     else:o["speed"]=round(sp,4)
                     if (b-a)/sp<.04:raise ValueError("Clip sau khi đổi tốc độ quá ngắn (dưới 0,04 giây).")
+                    if o.get("audio") and "gain" in self.fields:                      # am luong rieng cua clip (bang am luong goc chung thi bo khoa, clip theo am luong chung)
+                        base=self.p.get("source_gain",.25)
+                        try:vg=float(str(self.fields["gain"].get() or "%g"%base).replace(",","."))
+                        except ValueError:raise ValueError("Âm lượng clip phải là số.")
+                        if not 0<=vg<=core.VOICE_GAIN_MAX:raise ValueError("Âm lượng clip từ 0 (tắt tiếng) đến %g× (1 = nguyên gốc)."%core.VOICE_GAIN_MAX)
+                        if abs(vg-base)<.0005:o.pop("gain",None)
+                        else:o["gain"]=round(vg,3)
                 if not o.get("gap"):
                     num=lambda k,d:float(str(self.fields[k].get() or d).replace(",","."))
                     z=num("zoom","100")/100
@@ -2481,7 +2492,7 @@ class Page(tk.Frame):
             if r==0:
                 for i,o in enumerate(self.p["clips"]):
                     end=pos+core.amount(o)
-                    mark=("  ⇋" if o.get("flip") else "")+(f"  {core.clip_speed(o):g}×" if abs(core.clip_speed(o)-1)>=.0005 else "")+("  ✦" if not edit_adjust.is_default(o) else "")          # ⇋ da lat · toc do · ✦ co mau / mo dan / xoay
+                    mark=("  ⇋" if o.get("flip") else "")+(f"  {core.clip_speed(o):g}×" if abs(core.clip_speed(o)-1)>=.0005 else "")+("  ✦" if not edit_adjust.is_default(o) else "")+(f"  ♪×{o['gain']:g}" if "gain" in o else "")          # ⇋ da lat · toc do · ✦ co mau / mo dan / xoay
                     if not o.get("gap"):values.append((("clips",i),pos,end,Path(o["path"]).name+mark))
                     pos=end
             elif r==4:

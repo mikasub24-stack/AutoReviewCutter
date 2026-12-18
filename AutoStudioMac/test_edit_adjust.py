@@ -211,6 +211,76 @@ class Render(unittest.TestCase):
         self.assertLess(rms(3.8), 0.35 * rms(1.0))
 
 
+@unittest.skipUnless(FF, "can ffmpeg tren PATH")
+class ClipVolume(unittest.TestCase):
+    """Am luong rieng cua tung clip video (khoa `gain` cua clip; khong co thi theo am luong goc chung)."""
+
+    @classmethod
+    def setUpClass(cls):
+        import array
+        cls.array = array
+        cls.d = Path(tempfile.mkdtemp(prefix="vol-"))
+        cls.tone = cls.d / "tone.mp4"
+        subprocess.run([FF, "-y", "-loglevel", "error", "-f", "lavfi", "-i", "color=c=gray:s=160x90:r=25:d=8", "-f", "lavfi", "-i", "sine=f=440:d=8:r=48000",
+                        "-shortest", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", str(cls.tone)], check=True)
+        R.SIZES["640 × 360"] = (640, 360)
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.d, ignore_errors=True)
+        R.SIZES.pop("640 × 360", None)
+
+    def render(self, name, gains, base=.5, lanes=None):
+        clips = [dict(path=str(self.tone), **{"in": i * 2., "out": i * 2. + 2.}, max=8., audio=True, **({"gain": g} if g is not None else {})) for i, g in enumerate(gains)]
+        p = dict(clips=clips, audio=[], size="640 × 360", fps=25, source_gain=base, layers=[])
+        if lanes:
+            p["lanes"] = lanes
+            p = R.visible_project(p)                                             # nut tat tieng hang duoc ap truoc khi xuat (nhu app lam)
+        out = self.d / (name + ".mp4")
+        R.render(FF, p, out, auto=False)
+        return out
+
+    def rms(self, video, at):
+        r = subprocess.run([FF, "-v", "error", "-ss", str(at), "-t", "0.5", "-i", str(video), "-vn", "-f", "s16le", "-ac", "1", "-ar", "8000", "pipe:1"], capture_output=True)
+        a = self.array.array("h", r.stdout[:len(r.stdout) // 2 * 2])
+        return (sum(x * x for x in a) / max(1, len(a))) ** .5
+
+    def test_helper(self):
+        self.assertEqual(R.clip_gain({}, .25), .25)
+        self.assertEqual(R.clip_gain({"gain": 2}, .25), 2)
+        self.assertEqual(R.clip_gain({"gain": 99}, .25), R.VOICE_GAIN_MAX)
+        self.assertEqual(R.clip_gain({"gain": -3}, .25), 0)
+
+    def test_each_clip_has_its_own_volume_and_the_rest_follow_the_base(self):
+        v = self.render("own", [None, .1, 0., 1.0], base=.5)                     # clip 1 nho di, clip 2 tat tieng, clip 3 to hon
+        loud, quiet, mute = self.rms(v, .6), self.rms(v, 2.6), self.rms(v, 4.6)
+        self.assertGreater(loud, 1000)
+        self.assertAlmostEqual(quiet / loud, .2, delta=.04)
+        self.assertLess(mute, 5)
+        self.assertAlmostEqual(self.rms(v, 6.6) / loud, 2.0, delta=.3)
+
+    def test_changing_the_base_moves_only_clips_without_their_own_volume(self):
+        a = self.render("base_a", [None, .25], base=.25)
+        b = self.render("base_b", [None, .25], base=1.0)
+        self.assertAlmostEqual(self.rms(b, .6) / self.rms(a, .6), 4.0, delta=.6)           # clip theo goc: x4
+        self.assertAlmostEqual(self.rms(b, 2.6) / self.rms(a, 2.6), 1.0, delta=.12)         # clip co am luong rieng: giu nguyen
+
+    def test_muting_the_video_lane_silences_clips_with_their_own_volume_too(self):
+        v = self.render("mute", [None, 2.0], base=.5, lanes={"0": {"mute": True}})
+        self.assertLess(self.rms(v, .6), 5)
+        self.assertLess(self.rms(v, 2.6), 5)
+
+    def test_expected_audible_follows_clip_volumes(self):
+        clip = lambda **k: dict(path=str(self.tone), **{"in": 0., "out": 2.}, max=6., audio=True, **k)
+        self.assertFalse(R.expected_audible(dict(clips=[clip()], audio=[], layers=[], source_gain=0)))
+        self.assertTrue(R.expected_audible(dict(clips=[clip(gain=1.)], audio=[], layers=[], source_gain=0)))
+        self.assertFalse(R.expected_audible(dict(clips=[clip(gain=0.)], audio=[], layers=[], source_gain=1)))
+
+    def test_cutting_keeps_the_volume_on_both_pieces(self):
+        out, _, _ = R.cut_clip([clip(gain=1.5)], 0, 2., "split")
+        self.assertEqual([c.get("gain") for c in out], [1.5, 1.5])
+
+
 if CHILD:
     class Var:
         def __init__(self, v=None):

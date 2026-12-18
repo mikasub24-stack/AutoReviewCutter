@@ -192,6 +192,51 @@ class RealTk(unittest.TestCase):
         self.root.update()
         self.assertEqual(len(pg.p["layers"]), n0 + 1)                                    # lui lai duoc tung buoc
 
+    def test_video_clip_shows_speed_and_volume_and_applies_them(self):
+        """Clip video: o «Toc do ×» va «Am luong ×» phai HIEN (truoc day ca hang bi an) va ghi dung vao clip; clip anh thi khong co ca hai."""
+        pg = self.page
+        vid = self.d / "v.mp4"
+        vid.write_bytes(b"\0" * 64)                                              # chi can duoi .mp4 de bang thuoc tinh hien o video (khong giai ma o day)
+        pg.p["clips"] = [dict(path=str(vid), **{"in": 0., "out": 6.}, max=8., audio=True), dict(path=str(vid), **{"in": 0., "out": 4.}, max=8., audio=False),
+                         dict(path=str(self.png), **{"in": 0., "out": 3.}, max=3600., audio=False)]
+        pg.p["source_gain"] = .25
+        pg.sel = ("clips", 0)
+        pg.inspect()
+        self.root.update()
+        row = pg.inspect_rows["speed"]
+        self.assertTrue(row.winfo_manager(), "hang Toc do / Am luong phai hien cho clip video")
+        self.assertTrue(pg.pair_halves["speed"][0].winfo_manager())
+        self.assertTrue(pg.pair_halves["gain"][0].winfo_manager())
+        self.assertEqual(pg.fields["gain"].get(), "0.25")                         # hien am luong dang ap dung (goc chung)
+        pg.fields["speed"].set("1,5");pg.fields["gain"].set("1")
+        self.assertTrue(pg.apply())
+        c = pg.p["clips"][0]
+        self.assertEqual((c["speed"], c["gain"]), (1.5, 1.0))
+        self.assertEqual(len(pg.undo), 1)
+        pg.fields["gain"].set("0,25")                                             # bang am luong chung: bo khoa rieng
+        self.assertTrue(pg.apply())
+        self.assertNotIn("gain", pg.p["clips"][0])
+        errors = []
+        pg.err = lambda e: errors.append(str(e))
+        try:
+            pg.fields["gain"].set("9")
+            self.assertFalse(pg.apply())
+            pg.fields["gain"].set("abc")
+            self.assertFalse(pg.apply())
+            self.assertEqual(len(errors), 2)
+            self.assertIn("Âm lượng clip", errors[0])
+        finally:
+            del pg.err
+        pg.sel = ("clips", 1)                                                     # clip video khong co tieng: chi con toc do
+        pg.inspect()
+        self.root.update()
+        self.assertTrue(pg.pair_halves["speed"][0].winfo_manager())
+        self.assertFalse(pg.pair_halves["gain"][0].winfo_manager())
+        pg.sel = ("clips", 2)                                                     # clip anh: khong toc do, khong am luong
+        pg.inspect()
+        self.root.update()
+        self.assertFalse(pg.inspect_rows["speed"].winfo_manager())
+
 
 if __name__ == "__main__":
     unittest.main()

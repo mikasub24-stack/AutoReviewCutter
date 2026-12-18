@@ -1,0 +1,10 @@
+AutoStudio 2.6.24 • Windows
+
+Tab Edit, clip video:
+- Sửa lỗi ô «Tốc độ ×» không hiện ở clip video (cả hàng Tốc độ / Âm lượng bị ẩn nhầm). Giờ chọn clip video là thấy và chỉnh được tốc độ.
+- Thêm «Âm lượng ×» riêng cho từng clip video (0 = tắt tiếng clip đó, 1 = tiếng gốc, tối đa 6,3). Clip chưa chỉnh vẫn theo nút «Âm lượng» chung. Dùng cho cả xem thử có tiếng và xuất MP4. Tắt tiếng cả hàng Video thì tắt hết kể cả clip có âm lượng riêng.
+- Clip có âm lượng riêng hiện «♪×số» trên timeline; cắt clip thì hai nửa giữ cùng âm lượng.
+
+Kiểm thử: đo tiếng thật bằng ffmpeg (clip nhỏ đi đúng tỷ lệ, clip tắt tiếng im lặng, đổi âm lượng chung chỉ ảnh hưởng clip chưa chỉnh) và giao diện Edit chạy trên Tk thật. Chưa thử tay trên Windows.
+
+Bản này gồm toàn bộ thay đổi của 2.6.23 (chuông + khung nổi khi xuất xong, chỉnh màu / bộ lọc / mờ dần / xoay, hình vẽ 2D): xem notes_2.6.23.txt.

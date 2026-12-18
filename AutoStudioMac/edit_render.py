@@ -636,7 +636,7 @@ def visible_project(p):
     if not any(lane_flag(p,r,f) for r in range(5) for f in ("hide","mute")):return p
     q=dict(p)
     if lane_flag(p,0,"hide"):q["clips"]=[dict(c,blank=True) for c in p.get("clips",[])]
-    if lane_flag(p,0,"mute"):q["source_gain"]=0
+    if lane_flag(p,0,"mute"):q["source_gain"]=0;q["clips"]=[dict(c,gain=0.) for c in q.get("clips",[])]      # tat tieng hang Video: ca am luong rieng cua tung clip
     hide={"image":lane_flag(p,1,"hide"),"video":lane_flag(p,1,"hide"),"blur":lane_flag(p,2,"hide"),"text":lane_flag(p,3,"hide")}
     mute1=lane_flag(p,1,"mute")
     layers=[]
@@ -722,6 +722,10 @@ def center_range(extent,inside=False):
     k=(.5-OUT_VISIBLE)*e
     return -k,1+k
 
+
+def clip_gain(c,base):
+    """Am luong tieng goc cua MOT clip (nhan, 1 = nguyen goc): khoa `gain` cua clip neu co, khong thi am luong goc chung cua ban dung (`base`)."""
+    return clamp(c.get("gain",base),0,VOICE_GAIN_MAX)
 
 def rect(o,w,h,inside=True):
     """Hop cua lop. inside=True (che mo): luon nam trong khung. inside=False (anh / logo / video chong): duoc keo ra sat va ra ngoai mep
@@ -827,7 +831,8 @@ def build(ff,p,tmp,encoder,output,opts=None,part="all",window=None,tag=""):
     for i,c in enumerate(clips):
         # A silent source still contributes its exact duration; don't reopen
         # the video for an audio-only job just to synthesize that silence.
-        if not want_v and not (c.get("audio") and gain>0):
+        cg=clip_gain(c,gain)                                   # am luong rieng cua clip (neu co) thay cho am luong goc chung
+        if not want_v and not (c.get("audio") and cg>0):
             f.append(f"anullsrc=r=48000:cl=stereo,atrim=duration={amount(c):.6f}[b{i}]")
             continue
         sp=clip_speed(c)
@@ -849,8 +854,8 @@ def build(ff,p,tmp,encoder,output,opts=None,part="all",window=None,tag=""):
         fade=edit_adjust.ffmpeg_fade_video(c,whole,lo)
         if want_v:f.append(f"[{idx}:v]{flip}{pre}{place},setsar=1{blank}{slow},fps={fps},format=yuv420p{fade},setpts=PTS-STARTPTS[v{i}]")
         if silent:pass
-        elif c.get("audio") and gain>0:
-            f.append(f"[{idx}:a]aresample=48000,aformat=channel_layouts=stereo,asetpts=PTS-STARTPTS{tempo_chain(sp)},volume={gain:.4f}{edit_adjust.ffmpeg_fade_audio(c,whole,lo)},apad,atrim=duration={amount(c):.6f}[b{i}]")
+        elif c.get("audio") and cg>0:
+            f.append(f"[{idx}:a]aresample=48000,aformat=channel_layouts=stereo,asetpts=PTS-STARTPTS{tempo_chain(sp)},volume={cg:.4f}{edit_adjust.ffmpeg_fade_audio(c,whole,lo)},apad,atrim=duration={amount(c):.6f}[b{i}]")
         else:
             f.append(f"anullsrc=r=48000:cl=stereo,atrim=duration={amount(c):.6f}[b{i}]")
         idx+=1
@@ -1122,11 +1127,12 @@ def mix_audio(ff,p,dest,start=0.,span=600.,cancel=None):
     g=clamp(p.get("source_gain",.25),0,VOICE_GAIN_MAX)
     for i,c in enumerate(p["clips"]):
         d=amount(c);c0,c1=pos,pos+d;pos=c1
-        if c.get("audio") and g>0 and Path(c["path"]).suffix.lower() not in PICTURE and c1>start and c0<end:
+        cg=clip_gain(c,g)
+        if c.get("audio") and cg>0 and Path(c["path"]).suffix.lower() not in PICTURE and c1>start and c0<end:
             a0,a1=max(c0,start),min(c1,end)                      # doan cua clip nam trong cua so nghe
             sp=clip_speed(c)
             cmd+=["-ss",f"{float(c.get('in',0))+(a0-c0)*sp:.6f}","-t",f"{(a1-a0)*sp:.6f}","-i",c["path"]]
-            f.append(f"[{idx}:a]aresample=48000,aformat=channel_layouts=stereo,asetpts=PTS-STARTPTS{tempo_chain(sp)},volume={g:.4f},atrim=duration={a1-a0:.6f},adelay={round((a0-start)*1000)}:all=1[b{i}]")
+            f.append(f"[{idx}:a]aresample=48000,aformat=channel_layouts=stereo,asetpts=PTS-STARTPTS{tempo_chain(sp)},volume={cg:.4f},atrim=duration={a1-a0:.6f},adelay={round((a0-start)*1000)}:all=1[b{i}]")
             tags.append(f"[b{i}]");idx+=1;real=True
     for j,a in enumerate(p["audio"]):
         st=clamp(a.get("start",0),0,total);te=clamp(a["end"],st,total)-st
@@ -1167,7 +1173,8 @@ def mix_audio(ff,p,dest,start=0.,span=600.,cancel=None):
 def expected_audible(p,opts=None):
     """Ban dung nay co tieng nao duoc ky vong khi xuat khong (clip co tieng va am luong goc > 0, giong, video chong co tieng)."""
     if opts and opts.get("audio")=="Không âm thanh":return False
-    if clamp(p.get("source_gain",.25),0,VOICE_GAIN_MAX)>0 and any(c.get("audio") and Path(c["path"]).suffix.lower() not in PICTURE for c in p.get("clips",[])):return True
+    base=clamp(p.get("source_gain",.25),0,VOICE_GAIN_MAX)
+    if any(c.get("audio") and clip_gain(c,base)>0 and Path(c["path"]).suffix.lower() not in PICTURE for c in p.get("clips",[])):return True
     if any(clamp(a.get("gain",1),0,VOICE_GAIN_MAX)>0 and a.get("end",0)>a.get("start",0) for a in p.get("audio",[])):return True
     return any(l.get("kind")=="video" and l.get("audio") and clamp(l.get("gain",0),0,2)>0 for l in p.get("layers",[]))
 
