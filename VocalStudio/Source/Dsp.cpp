@@ -55,8 +55,8 @@ float Biquad::tick(float x) noexcept {
 void V3Tone::prepare(double rate) noexcept {
     for(auto& f:bands){
         f.low.configure(Biquad::peak,rate,205,1.16,-2.4);
-        f.heart.configure(Biquad::peak,rate,535,.90,2.5);
-        f.diction.configure(Biquad::peak,rate,2500,.73,3.4);
+        f.heart.configure(Biquad::peak,rate,710,.89,4.5);
+        f.diction.configure(Biquad::peak,rate,2350,.77,3.7);
         f.bite.configure(Biquad::bandPass,rate,std::min(3150.,rate*.31),1.2);
         f.hiss.configure(Biquad::bandPass,rate,std::min(6100.,rate*.39),1.65);
         f.drive.configure(Biquad::lowPass,rate,950,.72);
@@ -127,6 +127,24 @@ float VoiceRide::next(float l,float r,float ml,float mr,float mix) noexcept {
     const float target=gate*std::min(1.f,mix)*wanted;
     boost+=(target-boost)*(target>boost?up:down);
     return 1+boost;
+}
+void V3DirectLevel::prepare(double rate) noexcept {
+    const auto rateCoef=[rate](double seconds){return static_cast<float>(1-std::exp(-1/(std::max(8000.0,rate)*seconds)));};
+    blend=rateCoef(.085);rise=rateCoef(.008);fall=rateCoef(.10);
+    up=rateCoef(.10);down=rateCoef(.035);reset();
+}
+float V3DirectLevel::next(float l,float r,float amount) noexcept {
+    if(!std::isfinite(l)||!std::isfinite(r)||!std::isfinite(amount)||amount<=0.f){reset();return 1.f;}
+    const float absPeak=std::max(std::abs(l),std::abs(r));
+    const float power=std::min(.5f*(l*l+r*r),4.f);
+    level+=(power-level)*blend;
+    peak+=(absPeak-peak)*(absPeak>peak?rise:fall);
+    const float gate=std::clamp((level-.000022f)/.00023f,0.f,1.f);
+    const float target=std::clamp(.125f/std::sqrt(std::max(level,.00002f))-1.f,0.f,1.25f)
+        *gate*std::clamp(amount,0.f,1.f);
+    boost+=(target-boost)*(target>boost?up:down);
+    const float cap=std::max(1.f,.53f/std::max(.001f,std::max(peak,absPeak)));
+    return std::min(1.f+boost,cap);
 }
 void Delay::prepare(double sr, double seconds) { data.assign(std::max<std::size_t>(4,static_cast<std::size_t>(sr*seconds)+2),0);cursor=0; }
 void Delay::reset() noexcept { std::fill(data.begin(),data.end(),0.0f);cursor=0; }

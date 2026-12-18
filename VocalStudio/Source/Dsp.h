@@ -116,6 +116,16 @@ private:
     float voice=0,music=0,activity=0,boost=0;
     float attack=0,release=0,average=0,up=0,down=0;
 };
+// Dry-only make-up for a softly sung live vocal. The activity gate prevents
+// chasing breath/noise; the peak cap keeps a loud vowel out of the limiter.
+class V3DirectLevel {
+public:
+    void prepare(double rate) noexcept;
+    void reset() noexcept {level=peak=boost=0;}
+    float next(float l,float r,float amount) noexcept;
+private:
+    float level=0,peak=0,boost=0,blend=0,rise=0,fall=0,up=0,down=0;
+};
 class Delay {
 public:
     void prepare(double rate, double maximumSeconds);

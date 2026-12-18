@@ -45,12 +45,12 @@ void StudioEngine::prepareForTest(double sr,int block){testMode=true;withAudioSt
 void StudioEngine::withAudioStopped(const std::function<void()>& edit){const bool attached=callbackAttached;suspending.store(true);if(attached){devices.removeAudioCallback(this);callbackAttached=false;}try{edit();}catch(...){if(attached){devices.addAudioCallback(this);callbackAttached=true;}suspending=false;throw;}if(attached){devices.addAudioCallback(this);callbackAttached=true;}suspending.store(false);}
 void StudioEngine::prepare(double sr,int block){
     sampleRate.store(sr>0?sr:48000);currentBlock.store(juce::jlimit(16,8192,block));const auto n=currentBlock.load();
-    vocalBus.setSize(2,n);roomInput.setSize(2,n);roomSmall.setSize(2,n);roomPlate.setSize(2,n);space.prepare(rate(),n);for(auto& f:spaceWetMud)f.configure(vocal::Biquad::peak,rate(),310,.8,-3.0);vendorRack.prepare(rate(),n);musicBus.setSize(2,n);monoInput.setSize(1,n);alignedDry.setSize(2,n);liveTuneBlend.prepare(rate());clipHoldSamples=0;inputClipped.store(false);playbackFx.prepare(rate());monitorFx.prepare(rate());vocalAmbience.prepare(rate());rider.prepare(rate());limiter.prepare(rate());micNoise.prepare(rate());playbackNoise.prepare(rate());
+    vocalBus.setSize(2,n);roomInput.setSize(2,n);roomSmall.setSize(2,n);roomPlate.setSize(2,n);space.prepare(rate(),n);for(auto& f:spaceWetMud)f.configure(vocal::Biquad::peak,rate(),310,.8,-3.0);vendorRack.prepare(rate(),n);musicBus.setSize(2,n);monoInput.setSize(1,n);alignedDry.setSize(2,n);liveTuneBlend.prepare(rate());clipHoldSamples=0;inputClipped.store(false);playbackFx.prepare(rate());monitorFx.prepare(rate());vocalAmbience.prepare(rate());rider.prepare(rate());v3DirectLevel.prepare(rate());limiter.prepare(rate());micNoise.prepare(rate());playbackNoise.prepare(rate());
     for(auto& d:musicDelay)d.prepare(rate(),2.1);smoothing=static_cast<float>(1-std::exp(-1/(rate()*.020)));currentMaster=vocal::dbToGain(masterDb.load());
     if(plugin){plugin->setPlayConfigDetails(pluginInputs.load(),pluginOutputs.load(),rate(),n);plugin->prepareToPlay(rate(),n);pluginLatency.store(juce::jlimit(0,static_cast<int>(rate()*2),plugin->getLatencySamples()));const double tail=plugin->getTailLengthSeconds();pluginTailSeconds.store(std::isfinite(tail)?juce::jlimit(0.0,30.0,tail):0);}
     resetProcessing();
 }
-void StudioEngine::resetProcessing(){currentMaster=vocal::dbToGain(masterDb.load());currentMonitorVocalGain=1;monitorVocalPeak.store(0);monitorEffectsPeak.store(0);playbackFx.reset();monitorFx.reset();vocalAmbience.reset();rider.reset();space.reset();vendorRack.reset();spaceShortGain=spaceLongGain=spaceEnv=spaceGlue=spaceSpread=spaceDistance=0;for(auto& f:spaceWetMud)f.reset();limiter.reset();micNoise.reset();playbackNoise.reset();liveTuneBlend.reset();liveTuneWasActive=false;for(auto& d:musicDelay)d.reset();if(plugin)plugin->reset();for(auto& t:tracks){const float p=juce::jlimit(-1.0f,1.0f,t->pan.load());const float g=vocal::dbToGain(t->gainDb.load())*(t->audio.getNumChannels()>1?1.41421356f:1.0f);t->leftGain=g*std::cos((p+1)*static_cast<float>(vocal::pi)*.25f);t->rightGain=g*std::sin((p+1)*static_cast<float>(vocal::pi)*.25f);}}
+void StudioEngine::resetProcessing(){currentMaster=vocal::dbToGain(masterDb.load());currentMonitorVocalGain=1;monitorVocalPeak.store(0);monitorEffectsPeak.store(0);playbackFx.reset();monitorFx.reset();vocalAmbience.reset();rider.reset();v3DirectLevel.reset();space.reset();vendorRack.reset();spaceShortGain=spaceLongGain=spaceEnv=spaceGlue=spaceSpread=spaceDistance=0;for(auto& f:spaceWetMud)f.reset();limiter.reset();micNoise.reset();playbackNoise.reset();liveTuneBlend.reset();liveTuneWasActive=false;for(auto& d:musicDelay)d.reset();if(plugin)plugin->reset();for(auto& t:tracks){const float p=juce::jlimit(-1.0f,1.0f,t->pan.load());const float g=vocal::dbToGain(t->gainDb.load())*(t->audio.getNumChannels()>1?1.41421356f:1.0f);t->leftGain=g*std::cos((p+1)*static_cast<float>(vocal::pi)*.25f);t->rightGain=g*std::sin((p+1)*static_cast<float>(vocal::pi)*.25f);}}
 void StudioEngine::audioDeviceAboutToStart(juce::AudioIODevice* device){if(!device)return;if(recording.load()&&!suspending.load()){recordingFault.store(2);activeWriter.store(nullptr);recording.store(false);}driverInputLatency.store(device->getInputLatencyInSamples());driverOutputLatency.store(device->getOutputLatencyInSamples());prepare(device->getCurrentSampleRate(),device->getCurrentBufferSizeSamples());}
 void StudioEngine::audioDeviceStopped(){if(recording.load()&&!suspending.load()){recordingFault.store(2);activeWriter.store(nullptr);recording.store(false);}inputPresent.store(false);}
 void StudioEngine::audioDeviceError(const juce::String& error){juce::ignoreUnused(error);recordingFault.store(2);}
@@ -187,14 +187,21 @@ void StudioEngine::processChunk(const float* input,float* const* output,int chan
     const bool allowRide=!calibration&&!fxBypass.load();
     const float mixRide=allowRide?ride.load():0.f;
     if(!allowRide)rider.reset();
+    const float liveColor=phonesVocal&&allowRide?v3Color.load():0.f;
+    if(liveColor<=0.f)v3DirectLevel.reset();
     float phonesPeak=0;
     float maximum=0;const float targetMaster=vocal::dbToGain(masterDb.load());
     for(int i=0;i<count;++i){float ml=musicBus.getSample(0,i),mr=musicBus.getSample(1,i);const float delayedLeft=latency>0?musicDelay[0].tap(latency):ml,delayedRight=latency>0?musicDelay[1].tap(latency):mr;musicDelay[0].push(ml);musicDelay[1].push(mr);ml=delayedLeft;mr=delayedRight;currentMaster+=(targetMaster-currentMaster)*smoothing;currentMonitorVocalGain+=(phonesTarget-currentMonitorVocalGain)*smoothing;
-        const float lift=allowRide?rider.next(roomInput.getSample(0,i),roomInput.getSample(1,i),ml,mr,mixRide):1.f;
+        const float directL=allowRide?roomInput.getSample(0,i):0.f;
+        const float directR=allowRide?roomInput.getSample(1,i):0.f;
+        const float byBeat=allowRide?rider.next(directL,directR,ml,mr,mixRide):1.f;
+        // Use the larger of voice make-up and beat rider, not their sum.
+        const float byVoice=liveColor>0.f?v3DirectLevel.next(directL,directR,liveColor):1.f;
+        const float lift=std::max(byBeat,byVoice);
         const float trim=phonesVocal?currentMonitorVocalGain:1.0f;
         // A closer vocal should not raise the room or echo with it.
-        const float vl=vocal::rideDryVocal(vocalBus.getSample(0,i),allowRide?roomInput.getSample(0,i):0.f,lift)*trim;
-        const float vr=vocal::rideDryVocal(vocalBus.getSample(1,i),allowRide?roomInput.getSample(1,i):0.f,lift)*trim;
+        const float vl=vocal::rideDryVocal(vocalBus.getSample(0,i),directL,lift)*trim;
+        const float vr=vocal::rideDryVocal(vocalBus.getSample(1,i),directR,lift)*trim;
         if(phonesVocal)phonesPeak=juce::jmax(phonesPeak,std::abs(vl),std::abs(vr));
         float l=(ml+vl)*currentMaster,r=(mr+vr)*currentMaster;limiter.process(l,r);maximum=juce::jmax(maximum,std::abs(l),std::abs(r));if(channels>0&&output[0])output[0][i]=l;if(channels>1&&output[1])output[1][i]=r;}
     monitorVocalPeak.store(phonesPeak);outputPeak.store(maximum);gainReduction.store(juce::jmax(playbackFx.gainReductionDb(),monitorFx.gainReductionDb()));
