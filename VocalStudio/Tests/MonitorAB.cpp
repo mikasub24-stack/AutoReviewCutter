@@ -5,7 +5,8 @@
 namespace {
 // No audio device or microphone is opened. Feed mono PCM into the same
 // callback and block size that monitor the user's voice during karaoke.
-bool render(const juce::File& src,const juce::File& dst,bool plugins,bool bypass,float phonesDb){
+bool render(const juce::File& src,const juce::File& dst,bool plugins,bool bypass,float phonesDb,
+            const juce::File& tuner,int tonic,bool minor){
     if(!src.existsAsFile()||dst.exists()||dst==src)return false;
     StudioEngine e;
     std::unique_ptr<juce::AudioFormatReader> reader(e.formats.createReaderFor(src));
@@ -19,12 +20,35 @@ bool render(const juce::File& src,const juce::File& dst,bool plugins,bool bypass
         const auto verified=e.loadVocalRack();
         std::cerr<<verified.toStdString()<<std::endl;
     }
+    e.fxBypass=bypass;e.liveMode=true;e.monitor=true;e.monitorVocalDb.store(phonesDb);
+    e.fastKaraokeMonitor=false;
+    if(tuner != juce::File{}){
+        if(!tuner.exists() || tonic<0 || tonic>11) return false;
+        juce::OwnedArray<juce::PluginDescription> descriptions;
+        for(auto* f:e.pluginFormats.getFormats())
+            if(f && f->getName()=="VST3") f->findAllTypesForFile(descriptions,tuner.getFullPathName());
+        for(auto* d:descriptions){
+            if(!d || !d->manufacturerName.containsIgnoreCase("Antares") || !d->name.containsIgnoreCase("Auto-Tune")) continue;
+            juce::String error;
+            auto instance=e.pluginFormats.createPluginInstance(*d,rate,block,error);
+            if(!instance){std::cerr<<error.toStdString()<<std::endl; continue;}
+            const auto result=e.installPlugin(std::move(instance));
+            if(result.failed()){std::cerr<<result.getErrorMessage().toStdString()<<std::endl;continue;}
+            break;
+        }
+        if(!e.pluginInstance() || !e.isAntaresActive()) return false;
+        const auto state=e.setLiveSongKey(tonic,minor);
+        if(state.failed()){std::cerr<<state.getErrorMessage().toStdString()<<std::endl;return false;}
+        if(e.isWaitingForAntaresKey() || e.isPluginBypassed()) return false;
+        std::cout<<"tuner="<<e.pluginName().toStdString()
+                 <<" plugin_latency_samples="<<e.effectivePluginLatency()
+                 <<" tonic="<<tonic<<" minor="<<minor<<std::endl;
+    }
     auto stream=dst.createOutputStream();if(!stream)return false;
     juce::WavAudioFormat wav;
     std::unique_ptr<juce::AudioFormatWriter> output(wav.createWriterFor(stream.get(),rate,2,24,{},0));
     if(!output)return false;
     stream.release();
-    e.fxBypass=bypass;e.liveMode=true;e.monitor=true;e.monitorVocalDb.store(phonesDb);
     juce::AudioBuffer<float> input(1,block),mon(2,block);
     const float* mic[]={input.getReadPointer(0)};
     bool finite=true;float maxAmp=0;
@@ -50,16 +74,24 @@ bool render(const juce::File& src,const juce::File& dst,bool plugins,bool bypass
 }
 }
 int main(int argc,char** argv){
-    if(argc<3){std::cerr<<"Input mono WAV, output WAV, optionally --plugins, --dry or --phone-db=N\n";return 2;}
+    if(argc<3){std::cerr<<"Input mono WAV, output WAV, optionally --plugins, --dry, --phone-db=N, or --tune-path=VST3 --key=0..11 [--minor]\n";return 2;}
     juce::ScopedJuceInitialiser_GUI gui;
-    bool plugins=false,bypass=false;float db=0;
+    bool plugins=false,bypass=false,minor=false;float db=0;int tonic=-1;juce::File tuner;
     for(int n=3;n<argc;++n){
         const juce::String arg(argv[n]);
         if(arg=="--plugins")plugins=true;
         else if(arg=="--dry")bypass=true;
+        else if(arg=="--minor")minor=true;
+        else if(arg.startsWith("--key=")){
+            const auto key=arg.substring(6);
+            if(key.isEmpty()||key.length()>2||!key.containsOnly("0123456789"))return 2;
+            tonic=key.getIntValue();if(tonic>11)return 2;
+        }
+        else if(arg.startsWith("--tune-path="))
+            tuner=juce::File::getCurrentWorkingDirectory().getChildFile(arg.substring(12));
         else if(arg.startsWith("--phone-db="))db=juce::jlimit(-6.f,6.f,arg.fromFirstOccurrenceOf("=",false,false).getFloatValue());
         else return 2;
     }
     return render(juce::File::getCurrentWorkingDirectory().getChildFile(argv[1]),
-                  juce::File::getCurrentWorkingDirectory().getChildFile(argv[2]),plugins,bypass,db)?0:1;
+                  juce::File::getCurrentWorkingDirectory().getChildFile(argv[2]),plugins,bypass,db,tuner,tonic,minor)?0:1;
 }
