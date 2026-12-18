@@ -36,6 +36,36 @@ void estimateKey(PitchAnalysis& result){
     std::array<int,24> order{};std::iota(order.begin(),order.end(),0);std::sort(order.begin(),order.end(),[&](int a,int b){return scores[a]>scores[b];});const int best=order[0];result.tonic=best%12;result.minor=best>=12;const double margin=scores[best]-scores[order[1]];result.keyConfidence=std::clamp(.3+margin*3+std::max(0.0,scores[best]-.5)*.5,0.0,.95);result.alternative=noteName(60+order[1]%12)+(order[1]>=12?" minor":" major");
 }
 }
+SectionKey analyseSection(const std::vector<float>& samples48k){
+    SectionKey out;
+    const auto n=std::min<std::size_t>(samples48k.size(),48000*34/10);
+    if(n<48000*2)return out;
+    const auto x=resampleBandlimited(samples48k.data()+samples48k.size()-n,n,48000,analysisRate);
+    PitchAnalysis a;
+    int count=0,recentCount=0;
+    for(std::size_t end=x.size();end>=4096;end-=1200){
+        const auto* start=x.data()+end-4096;
+        double power=0;
+        for(int i=0;i<4096;++i)power+=start[i]*start[i];
+        if(power<.000002*4096)continue;
+        std::array<double,12> frame{};
+        addSpectralChroma(start,frame);
+        ++count;
+        const bool recent=x.size()-end<12000;
+        if(recent)++recentCount;
+        for(int i=0;i<12;++i){
+            a.chroma[i]+=frame[i];
+            if(recent)out.recent[i]+=frame[i];
+        }
+    }
+    if(recentCount<6)return {};
+    for(double& v:out.recent)v/=recentCount;
+    if(count<19)return out;
+    estimateKey(a);
+    for(int i=0;i<12;++i)out.notes[i]=a.chroma[i]/count;
+    out.tonic=a.tonic;out.minor=a.minor;out.confidence=a.keyConfidence;
+    return out;
+}
 std::string noteName(double midi){static const char* names[]={"C","C#","D","D#","E","F","F#","G","G#","A","A#","B"};const int note=static_cast<int>(std::llround(midi));return names[(note%12+12)%12];}
 double nearestScaleNote(double midi,int tonic,bool minor){if(tonic<0)return std::round(midi);constexpr int major[]={0,2,4,5,7,9,11},naturalMinor[]={0,2,3,5,7,8,10};double best=std::round(midi),distance=100;for(int note=static_cast<int>(std::floor(midi))-12;note<=static_cast<int>(std::ceil(midi))+12;++note){const int pitchClass=((note-tonic)%12+12)%12;for(int degreeIndex=0;degreeIndex<7;++degreeIndex)if(pitchClass==(minor?naturalMinor[degreeIndex]:major[degreeIndex])&&std::abs(note-midi)<distance){best=note;distance=std::abs(note-midi);}}return best;}
 PitchAnalysis analysePitch(const AudioChannels& input,double rate,bool monophonic,std::atomic<bool>& cancel,std::atomic<float>& progress){

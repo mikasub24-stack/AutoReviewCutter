@@ -2,6 +2,13 @@
 
 Ứng dụng Windows x64 để hát trên beat, thu micro qua sound card và mix vocal tại máy. Dự án nằm trong `VocalStudio/`, nhánh `vocal-studio`, không sửa Chùa Việt Online.
 
+## 1.5.8 · V3 và chuyển tông khi hát live
+
+- Trong **Hát với YouTube**, bấm **V3 · Giọng nổi** một lần để đặt EQ, nén, giảm xì, vang ngắn 8%, vang dài 15%, đuôi 1,4 giây, trễ trước vang 52 ms và echo 4%. Preset dùng bộ vang tích hợp, giữ gain mic, âm lượng nhạc và thiết lập Antares. Phiên cũ chỉ đổi hiệu ứng khi bạn chọn preset hoặc chỉnh thanh.
+- **Màu V3** bắt đầu ở 80% sau khi chọn preset. Kéo về 60–70% để giữ thêm màu giọng gốc. 0% bỏ riêng phần tạo màu. **Nổi trên nhạc** so mức giọng với nhạc đã căn trễ. Ở 80%, giọng có thể tăng tối đa khoảng 5 dB. Nhạc không bị hạ. Khi không có nhạc, xuất giọng riêng sẽ không có phần nâng theo nhạc. WAV mic thu gốc vẫn giữ nguyên.
+- **Tự theo chuyển tông trong bài** mặc định bật cùng chế độ tự dò. Ứng dụng nghe nhạc trước khi dịch cung, cộng mức dịch đúng một lần và gửi Key/Scale khi đủ bằng chứng qua nhiều lần đo. Khi nghi ngờ chuyển tông rõ, app có thể tạm nhả Auto-Tune rồi tự nối lại. Một hợp âm riêng lẻ chưa đủ để đổi. Tắt tùy chọn này nếu muốn khóa tông đầu. Thay đổi có thể trễ vài giây, đặc biệt khi đoạn đầu có ít nốt. Phải nạp và ghép Key/Scale với Antares, bật tự gửi và tắt kiểm âm ít trễ để nghe plugin.
+- V3 xử lý trực tiếp sau plugin, không chỉnh nốt hoặc căn thời gian thủ công như khi hậu kỳ. Bản này không kèm plugin thương mại, bản thu hay dữ liệu cá nhân.
+
 ## 1.5.7 · Sáng vocal và không gian phòng
 
 - **Sáng / Air** tăng độ thoáng của giọng chính; giảm phần nâng khi có âm xì. **Bớt đục** giảm trung trầm riêng, không giảm cả giọng.
@@ -16,7 +23,7 @@
 
 ## 1.5.6 · Fix méo = gửi đúng tone
 
-Trên màn hình hát, app dò tone từ nhạc, giữ kết quả đã đủ tin cậy cho bài YouTube đang hát và cộng mức nâng/hạ cung trước khi gửi Key/Scale. Không tự đổi tone theo từng câu, khi tua, hoặc trong quảng cáo. **Dò lại** bỏ tone đã giữ để phân tích lại; có thể chọn đúng Key/Scale bằng tay nếu cần. **Fix méo · Gửi tone** gửi lại tone đã xác nhận, không chỉnh Retune, Humanize, Flex-Tune hay Formant. Trong Studio phiên thu vẫn lưu tone và trạng thái plugin. Không tự khôi phục tham số đã thay trên bản cũ vì không có giá trị gốc đáng tin.
+Trên màn hình hát, app dò tone từ nhạc, giữ kết quả đã đủ tin cậy cho bài YouTube đang hát và cộng mức nâng/hạ cung trước khi gửi Key/Scale. Khi tắt theo chuyển tông, ứng dụng giữ tông đầu. Trong quảng cáo, ứng dụng ngừng gửi tone. **Dò lại** bỏ tone đã giữ để phân tích lại; có thể chọn đúng Key/Scale bằng tay nếu cần. **Fix méo · Gửi tone** gửi lại tone đã xác nhận, không chỉnh Retune, Humanize, Flex-Tune hay Formant. Trong Studio phiên thu vẫn lưu tone và trạng thái plugin. Không tự khôi phục tham số đã thay trên bản cũ vì không có giá trị gốc đáng tin.
 
 ## 1.5.5 · Preset Phòng thu và tín hiệu FX
 
@@ -106,7 +113,7 @@ Nhạc trình duyệt được đưa riêng qua bộ đổi tone; micro đi qua 
 
 **Vang ẩn** là preset reverb/delay nhẹ. Micro qua EQ/compressor/de-esser rồi Antares; reverb/delay đặt sau Antares để vang không làm rối bộ dò nốt. Có thanh Reverb/Delay và menu FX chi tiết; không bật DSP phần cứng cùng lúc nếu không muốn chồng vang. Cảnh báo MIC CLIP nhắc giảm gain vật lý; không thể phục hồi hoàn toàn giọng méo đã quá tải ở đầu vào.
 
-**Tự dò tone → Antares** nghe nhạc gốc trước khi chuyển, chờ vài giây có nhiều nốt rõ và hai cửa sổ phân tích đồng ý; cộng mức ± bán âm rồi gửi Key/Scale cho VST3 đã ghép. Không cộng dồn tone qua mỗi lần bấm. Bài mới/đổi video/quảng cáo làm bỏ key cũ; chờ dò lại hoặc tắt tự dò để chọn Key/Scale gốc bằng tay. Cập nhật tham số trực tiếp không dừng thiết bị âm thanh. Dò tone có thể nhầm Major/Minor tương đối hoặc không theo kịp bài chuyển giọng; luôn nghe đối chiếu. Chưa thử với Antares có giấy phép và UPod Pro thật của bạn. Nếu plugin không công khai/không xác nhận Key/Scale, app báo lỗi và giữ bypass để tránh kéo sai nốt. Antares và giấy phép phải có sẵn trên máy; app không kèm plugin thương mại.
+**Tự dò tone → Antares** nghe nhạc gốc trước khi chuyển, chờ vài giây có nhiều nốt rõ và hai cửa sổ phân tích đồng ý; cộng mức ± bán âm rồi gửi Key/Scale cho VST3 đã ghép. Không cộng dồn tone qua mỗi lần bấm. Đổi video làm bỏ key cũ, quảng cáo tạm ngừng gửi; chờ dò lại hoặc tắt tự dò để chọn Key/Scale gốc bằng tay. Cập nhật tham số trực tiếp không dừng thiết bị âm thanh. Dò tone có thể nhầm Major/Minor tương đối hoặc không theo kịp bài chuyển giọng; luôn nghe đối chiếu. Chưa thử với Antares có giấy phép và UPod Pro thật của bạn. Nếu plugin không công khai/không xác nhận Key/Scale, app báo lỗi và giữ bypass để tránh kéo sai nốt. Antares và giấy phép phải có sẵn trên máy; app không kèm plugin thương mại.
 
 **Thu giọng** lưu WAV micro gốc, không ghi nhạc YouTube hay hiệu ứng vào WAV này. **Studio nâng cao** giữ toàn bộ timeline/nhập beat/mix/xuất WAV và quy trình đo quãng giọng cũ là tùy chọn. Nhạc YouTube bị tạm dừng khi vào Studio.
 

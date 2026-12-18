@@ -9,6 +9,38 @@
 #include <stdexcept>
 namespace {void check(bool ok,const char* msg){if(!ok)throw std::runtime_error(msg);}}
 int main(){try{
+    {
+        vocal::LiveToneLock tracker;
+        vocal::LiveKey detected{0,false,.9,1,1};
+        tracker.observe(detected,false,true);
+        // Real 48kHz triad progressions, transposed twice during one video.
+        std::vector<float> passage;
+        for(int shift:{1,2}){
+            passage.clear();
+            const int progression[][3]={{60,64,67},{65,69,72},{67,71,74},{60,64,67}};
+            for(int i=0;i<4*48000;++i){
+                float v=0;
+                for(int note:progression[i/48000])
+                    v+=static_cast<float>(.1*std::sin(2*vocal::pi*440*std::pow(2.,(note+shift-69)/12.)*i/48000));
+                passage.push_back(v);
+            }
+            detected.section=vocal::analyseSection(passage);
+            check(detected.section.tonic==shift,"live harmony pitch classes");
+            ++detected.revision;
+            for(int j=0;j<40;++j)tracker.observe(detected,false,true);
+            check(tracker.get().tonic==shift-1&&!tracker.waiting(),"polling is not additional key evidence");
+            ++detected.revision;tracker.observe(detected,true,true);
+            check(tracker.get().tonic==shift-1,"ads do not change key");
+            for(int j=0;j<4;++j){++detected.revision;tracker.observe(detected,false,true);}
+            check(tracker.get().tonic==shift&&!tracker.waiting(),"auto-follow confirmed modulation");
+        }
+        detected.section.tonic=3;detected.section.notes.fill(0);
+        for(int n:{3,7,10})detected.section.notes[n]=1./3;
+        for(int j=0;j<6;++j){++detected.revision;tracker.observe(detected,false,true);}
+        check(tracker.get().tonic==2,"a borrowed chord cannot change the held key");
+        tracker.clear(2);tracker.observe(detected,false,true);
+        check(tracker.get().tonic==-1,"reject stale analysis");
+    }
     vocal::LiveMusic live;live.gain=1;live.start();std::atomic<bool> cancel{false};std::atomic<float> progress{0};
     constexpr int block=480,rate=48000;std::array<float,block> source{},left{},right{};std::uint64_t frame=0;
     for(int semitones:{0,-1,1,-12,12}){

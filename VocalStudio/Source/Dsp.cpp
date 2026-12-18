@@ -11,6 +11,14 @@ VocalParameters preset(int i) noexcept {
     if (i == 2) { p.highPassHz=95; p.warmthDb=-3; p.presenceDb=3; p.thresholdDb=-22; p.ratio=4; p.makeupDb=4; p.deEss=.55f; p.reverb=.08f; p.delay=.06f; p.delayMs=190;p.decaySeconds=.85f;p.preDelayMs=18; }
     if (i == 3) { p.highPassHz=75; p.presenceDb=.5f; p.ratio=2; p.makeupDb=1; p.reverb=.06f;p.decaySeconds=.5f;p.preDelayMs=8; p.delay=0; }
     if(i==4){p.leveling=.7f;p.dynamicTame=.55f;p.reverbDuck=.65f;p.thresholdDb=-18;p.ratio=2.5f;p.makeupDb=1.5f;p.reverb=.09f;p.delay=.025f;p.delayMs=260;p.delayFeedback=.18f;p.decaySeconds=1.3f;p.preDelayMs=28;p.damping=.7f;p.width=.85f;}
+    if(i==5){
+        p.v3Color=.80f;p.ride=.80f;
+        p.highPassHz=82;p.warmthDb=-2;p.presenceDb=2.2f;p.air=.25f;
+        p.leveling=.62f;p.dynamicTame=.32f;p.thresholdDb=-23;p.ratio=2.55f;p.makeupDb=2.5f;p.deEss=.48f;
+        p.shortReverb=.08f;p.reverb=.15f;p.delay=.04f;p.delayMs=175;p.delayFeedback=.14f;
+        p.decaySeconds=1.4f;p.preDelayMs=52;p.damping=.59f;p.width=1.06f;
+        p.glue=.42f;p.spread=.32f;p.distance=0;p.reverbDuck=.60f;
+    }
     return p;
 }
 void Biquad::configure(Type type, double sr, double hz, double q, double db) noexcept {
@@ -43,6 +51,82 @@ float Biquad::tick(float x) noexcept {
     if (std::abs(z1)<1e-25) z1=0;
     if (std::abs(z2)<1e-25) z2=0;
     return std::isfinite(y) ? static_cast<float>(y) : 0.0f;
+}
+void V3Tone::prepare(double rate) noexcept {
+    for(auto& f:bands){
+        f.low.configure(Biquad::peak,rate,205,1.16,-2.4);
+        f.heart.configure(Biquad::peak,rate,535,.85,4.2);
+        f.diction.configure(Biquad::peak,rate,2100,.63,4.1);
+        f.bite.configure(Biquad::bandPass,rate,std::min(3150.,rate*.31),1.2);
+        f.hiss.configure(Biquad::bandPass,rate,std::min(6100.,rate*.39),1.65);
+        f.drive.configure(Biquad::lowPass,rate,950,.72);
+        f.returnBand.configure(Biquad::bandPass,rate,880,.85);
+    }
+    auto a=[rate](double t){return static_cast<float>(1-std::exp(-1/(rate*t)));};
+    rise=a(.003);fall=a(.064);slew=a(.018);reset();
+}
+void V3Tone::reset() noexcept {
+    for(auto& f:bands){
+        f.low.reset();f.heart.reset();f.diction.reset();f.bite.reset();
+        f.hiss.reset();f.drive.reset();f.returnBand.reset();
+    }
+    amount=voice=ess=edge=0;
+}
+void V3Tone::process(float& l,float& r,float target) noexcept {
+    if(target==0 && amount==0)return;
+    amount+=(target-amount)*slew;
+    if(target==0&&amount<1e-5f){reset();return;}
+    const float src[]{l,r};
+    float airy[2],hard[2],toned[2];
+    for(int k=0;k<2;++k){
+        auto& f=bands[k];
+        const float x=src[k];
+        const float v=f.drive.tick(x);
+        // Soft asymmetric parallel harmonics, band limited on both sides.
+        const float d=v/(1.f+4.f*std::abs(v));
+        const float body=f.returnBand.tick(d*std::abs(d)*2.f+d*d*2.6f);
+        toned[k]=f.diction.tick(f.heart.tick(f.low.tick(x)))+body;
+        airy[k]=f.hiss.tick(toned[k]);hard[k]=f.bite.tick(toned[k]);
+    }
+    auto update=[this](float& power,const float* a){
+        const float value=.5f*(a[0]*a[0]+a[1]*a[1]);
+        power+=(value-power)*(value>power?rise:fall);
+    };
+    update(voice,toned);update(ess,airy);update(edge,hard);
+    const float base=std::max(1.e-7f,voice);
+    const float sibilance=std::clamp((ess/base-.065f)*1.7f,0.f,.72f);
+    const float hardEdge=std::clamp((edge/base-.14f)*1.12f,0.f,.50f);
+    auto shape=[&](int k){
+        const float y=toned[k]-sibilance*airy[k]-hardEdge*hard[k];
+        return src[k]+amount*(y*.96f-src[k]);
+    };
+    l=shape(0);r=shape(1);
+}
+void VoiceRide::prepare(double rate) noexcept {
+    auto a=[rate](double t){return static_cast<float>(1-std::exp(-1/(rate*t)));};
+    attack=a(.010);release=a(.090);average=a(.135);up=a(.12);down=a(.060);reset();
+}
+float VoiceRide::next(float l,float r,float ml,float mr,float mix) noexcept {
+    if(!std::isfinite(mix)||mix<=0){
+        if(boost==0)return 1;
+        boost-=boost*down;
+        if(boost<1e-5f)reset();
+        return 1+boost;
+    }
+    auto energy=[](float a,float b){
+        const float e=.5f*(a*a+b*b);
+        return std::isfinite(e)?std::min(e,16.f):0.f;
+    };
+    const float power=energy(l,r);
+    voice+=(power-voice)*average;
+    music+=(energy(ml,mr)-music)*average;
+    activity+=(power-activity)*(power>activity?attack:release);
+    const float gate=std::clamp((activity-.000025f)/.00022f,0.f,1.f)
+                    *std::clamp((music-.00001f)/.00014f,0.f,1.f);
+    const float wanted=std::clamp(std::sqrt(1.95f*music/std::max(voice,.0001f))-1.f,0.f,.995f);
+    const float target=gate*std::min(1.f,mix)*wanted;
+    boost+=(target-boost)*(target>boost?up:down);
+    return 1+boost;
 }
 void Delay::prepare(double sr, double seconds) { data.assign(std::max<std::size_t>(4,static_cast<std::size_t>(sr*seconds)+2),0);cursor=0; }
 void Delay::reset() noexcept { std::fill(data.begin(),data.end(),0.0f);cursor=0; }
@@ -112,7 +196,7 @@ WetRoomMix roomMix(float activity,float glue,float spread,float distance) noexce
 }
 void VocalChain::prepare(double sr) {
     rate=std::clamp(sr,8000.0,384000.0);
-    mixStrip.prepare(rate);
+    mixStrip.prepare(rate);v3.prepare(rate);
     for(int i=0;i<2;++i){
         lofiHigh[i].configure(Biquad::highPass,rate,330,.707);
         lofiLow[i].configure(Biquad::lowPass,rate,3200,.707);
@@ -153,7 +237,7 @@ void VocalChain::prepare(double sr) {
     setParameters(p);reset();
 }
 void VocalChain::reset() noexcept {
-    dryPrimed=ambiencePrimed=false;colorNow=0;wetPeak=0;lofiNow=0;mixStrip.reset();
+    dryPrimed=ambiencePrimed=false;colorNow=0;wetPeak=0;lofiNow=0;mixStrip.reset();v3.reset();
     for(int i=0;i<2;++i){lofiHigh[i].reset();lofiLow[i].reset();airShelf[i].reset();essSense[i].reset();lowMud[i].reset();wetMud[i].reset();}
     airNow=unmudNow=glueNow=spreadNow=distanceNow=essSensePower=airWidePower=0;
     envelope=essEnvelope=reduction=0;compression=1;levelPower=levelDb=harshPower=harshGain=roomPower=0;levelAmount=tameAmount=duckAmount=0;
@@ -163,7 +247,7 @@ void VocalChain::setParameters(const VocalParameters& value) noexcept {
     p=value;
     const auto amount=[](float v){return std::isfinite(v)?std::clamp(v,0.f,1.f):0.f;};
     p.bodyLift=amount(p.bodyLift);p.nasalCut=amount(p.nasalCut);p.edgeCut=amount(p.edgeCut);p.lofi=amount(p.lofi);
-    p.air=amount(p.air);p.unmud=amount(p.unmud);p.glue=amount(p.glue);p.spread=amount(p.spread);p.distance=amount(p.distance);
+    p.v3Color=amount(p.v3Color);p.air=amount(p.air);p.unmud=amount(p.unmud);p.glue=amount(p.glue);p.spread=amount(p.spread);p.distance=amount(p.distance);
     // Apply a reversible starting curve without overwriting personal controls.
     // Keep the existing high-pass and per-user EQ, gain, de-esser and Antares.
     if(p.preparedEq){
@@ -248,6 +332,7 @@ void VocalChain::processAmbience(float& left,float& right,bool openRoom,float* r
         return x+(shaped*.958f+bend*.18f-x)*colorNow;
     };
     if(colorNow>0){left=color(channels[0],left);right=color(channels[1],right);}
+    v3.process(left,right,p.v3Color);
     if(roomL)*roomL=left;if(roomR)*roomR=right;
     const float signal[2]={left,right};duckAmount+=(p.reverbDuck-duckAmount)*controlRate;
     const float power=static_cast<float>(std::min(16.0,(static_cast<double>(left)*left+static_cast<double>(right)*right)*.5));roomPower+=(power-roomPower)*(power>roomPower?roomAttack:roomRelease);const float activity=std::clamp((10*std::log10(std::max(1e-12f,roomPower))+36)/20,0.0f,1.0f);const float wetGain=1-.75f*duckAmount*activity;

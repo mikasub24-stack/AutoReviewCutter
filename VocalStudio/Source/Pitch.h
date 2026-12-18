@@ -18,6 +18,14 @@ struct PitchOptions {
 };
 using AudioChannels=std::vector<std::vector<float>>;
 PitchAnalysis analysePitch(const AudioChannels&,double rate,bool monophonic,std::atomic<bool>& cancel,std::atomic<float>& progress);
+// Rolling key analysis runs outside the audio callback.
+struct SectionKey {
+    int tonic=-1;
+    bool minor=false;
+    double confidence=0;
+    std::array<double,12> notes{}, recent{};
+};
+SectionKey analyseSection(const std::vector<float>& samples48k);
 AudioChannels repairLightClipping(const AudioChannels&,double rate);
 AudioChannels processPitch(const AudioChannels&,double rate,const PitchOptions&,const PitchAnalysis*,std::atomic<bool>& cancel,std::atomic<float>& progress);
 std::string noteName(double midi);

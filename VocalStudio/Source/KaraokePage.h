@@ -14,6 +14,11 @@ public:
     std::uint64_t captured() const{return browser.capturedFrames();}
 private:
     StudioMain& owner;YouTubeBrowser browser;
+    juce::TextButton v3Preset;
+    juce::Label v3Label,rideLabel;
+    juce::Slider v3Color,ride;
+    juce::ToggleButton followSections;
+    bool wasAd=false;
     juce::TextEditor search;
     juce::TextButton open,back,home,down,up,reset,advanced,devices,fx,antares,loadPlugin,mic,record,softReverb,clearReverb,fxEnable,autoEq,polish,fixTune,redetectTone,refreshLatency,loadRack;
     juce::Label title,offset,key,musicLabel,micLabel,reverbLabel,delayLabel,noiseLabel,antaresState,monitorLabel,fxTitle,colorLabel,smoothLabel,tailLabel,shortRoomLabel,returnsLabel,bodyLabel,nasalLabel,edgeLabel,lofiLabel,essLabel,compLabel,compReading,airLabel,unmudLabel,glueLabel,spreadLabel,distanceLabel;

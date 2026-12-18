@@ -6,6 +6,35 @@
 #include <stdexcept>
 void check(bool ok,const char* what){if(!ok)throw std::runtime_error(what);}
 int main(){try{
+ {
+    auto v3=vocal::preset(5);
+    check(v3.v3Color==.8f&&v3.ride==.8f&&v3.delay<.06f&&v3.reverbDuck>.5f,"V3 default voicing and room");
+    for(double sr:{44100.,48000.,96000.}){
+        vocal::V3Tone tone;tone.prepare(sr);
+        vocal::VoiceRide rider;rider.prepare(sr);
+        auto energy=[&](double hz){
+            tone.reset();double a=0,b=0;
+            for(int i=0;i<int(sr*.5);++i){
+                float x=.09f*std::sin(2*vocal::pi*hz*i/sr),y=x;
+                tone.process(x,y,.8f);
+                check(x==y&&std::isfinite(x),"V3 keeps centre stable");
+                if(i>int(sr*.2)){a+=x*x;b+=.09*.09*std::pow(std::sin(2*vocal::pi*hz*i/sr),2);}
+            }
+            return std::sqrt(a/b);
+        };
+        check(energy(530)>1.15&&energy(6100)<.94,"vowel lift with sibilant control");
+        tone.reset();float a=.07f,b=-.01f;tone.process(a,b,0);
+        check(a==.07f&&b==-.01f,"V3 zero is neutral");
+        float g=1;
+        for(int i=0;i<int(sr);++i)g=rider.next(.032f,.032f,.09f,.09f,.8f);
+        check(g>1.6f&&g<1.81f,"bounded vocal lift");
+        for(int i=0;i<int(sr);++i)g=rider.next(0,0,.1f,.1f,.8f);
+        check(g<1.001f,"ride releases on vocal gaps");
+        rider.reset();
+        for(int i=0;i<int(sr);++i)g=rider.next(.032f,.032f,0,0,.8f);
+        check(g==1.f,"no boost without backing");
+    }
+ }
  check(std::abs(vocal::dbToGain(-6)-.501187f)<.00001f,"dB conversion");
  vocal::Delay d;d.prepare(48000,.1);d.push(1);check(d.tap(1)==1,"delay exact sample");d.reset();check(d.tap(1)==0,"delay clears");
  // A diffuser may spread an impulse or rotate phase, but must not boost colour.

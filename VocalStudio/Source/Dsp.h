@@ -18,6 +18,7 @@ float gainToDb(float gain) noexcept;
 struct VocalParameters {
     bool bypass = false;
     bool preparedEq = false;
+    float v3Color=0,ride=0;
     float bodyLift=0,nasalCut=0,edgeCut=0,lofi=0,air=0,unmud=0,glue=0,spread=0,distance=0;
     float inputDb = 0, highPassHz = 80, warmthDb = -2, presenceDb = 2;
     float thresholdDb = -18, ratio = 3, makeupDb = 2, deEss = .35f;
@@ -90,6 +91,27 @@ private:
     float wide=0,attack=0,release=0;
 };
 
+// Post-tuner vowel tone. Never transpose the voice or trigger another tuner.
+class V3Tone {
+public:
+    void prepare(double rate) noexcept;
+    void reset() noexcept;
+    void process(float& l,float& r,float target) noexcept;
+private:
+    struct Bands { Biquad low,heart,diction,bite,hiss,drive,returnBand; };
+    std::array<Bands,2> bands;
+    float amount=0,voice=0,ess=0,edge=0,rise=0,fall=0,slew=0;
+};
+// The aligned backing is a detector only. The rider never writes to the music bus.
+class VoiceRide {
+public:
+    void prepare(double rate) noexcept;
+    void reset() noexcept {voice=music=activity=boost=0;}
+    float next(float dryL,float dryR,float backingL,float backingR,float mix) noexcept;
+private:
+    float voice=0,music=0,activity=0,boost=0;
+    float attack=0,release=0,average=0,up=0,down=0;
+};
 class Delay {
 public:
     void prepare(double rate, double maximumSeconds);
@@ -150,6 +172,7 @@ private:
     std::array<Channel, 2> channels;
     VocalParameters p;
     VocalMixStrip mixStrip;
+    V3Tone v3;
     std::array<Biquad,2> lofiHigh,lofiLow,airShelf,essSense,lowMud,wetMud;
     float airNow=0,unmudNow=0,glueNow=0,spreadNow=0,distanceNow=0,essSensePower=0,airWidePower=0;
     float airDetectAttack=.01f,airDetectRelease=.001f;

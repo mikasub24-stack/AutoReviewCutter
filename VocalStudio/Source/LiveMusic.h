@@ -1,28 +1,66 @@
 #pragma once
+#include "Pitch.h"
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <string>
 namespace vocal {
-struct LiveKey {int tonic=-1;bool minor=false;double confidence=0;std::uint64_t generation=0,revision=0;};
-// A confirmed key belongs to a song, not to the latest analysis window.
+struct LiveKey {int tonic=-1;bool minor=false;double confidence=0;std::uint64_t generation=0,revision=0;SectionKey section{};};
+// Never count UI polls as independent evidence. An accepted modulation
+// requires a progression, multiple fresh windows and a better fitting scale.
 class LiveToneLock {
 public:
     bool select(const std::string& id,std::uint64_t generation){
         if(id==identity)return false;
         identity=id;clear(generation);return true;
     }
-    void clear(std::uint64_t generation) noexcept {held={}; earliest=generation;}
-    void observe(const LiveKey& found,bool advertisement) noexcept {
-        if(held.tonic<0&&!advertisement&&found.generation>=earliest
-           &&found.tonic>=0&&found.tonic<12&&found.confidence>=.55)held=found;
+    void clear(std::uint64_t generation) noexcept {held={}; earliest=generation;lastRevision=0;resetVotes();}
+    void observe(const LiveKey& found,bool advertisement,bool follow=false) noexcept {
+        if(advertisement||found.generation<earliest){resetVotes();return;}
+        if(held.tonic<0){
+            if(found.tonic>=0&&found.tonic<12&&found.confidence>=.55)held=found;
+            lastRevision=found.revision;return;
+        }
+        if(!follow){resetVotes();lastRevision=found.revision;return;}
+        if(found.revision==lastRevision)return;
+        if(found.generation!=epoch||found.revision!=lastRevision+1)resetVotes();
+        epoch=found.generation;lastRevision=found.revision;
+        const auto& s=found.section;
+        if(s.tonic<0||s.tonic>=12||s.confidence<.62){resetVotes();return;}
+        if(s.tonic==held.tonic&&s.minor==held.minor){resetVotes();return;}
+        const auto fit=[](const std::array<double,12>& bins,int key,bool minor){
+            const int major=minor?(key+3)%12:key;
+            double coverage=0;
+            for(int d:{0,2,4,5,7,9,11})coverage+=bins[(major+d)%12];
+            return coverage;
+        };
+        int distinct=0;
+        for(double v:s.notes)if(v>.052)++distinct;
+        const double delta=fit(s.notes,s.tonic,s.minor)-fit(s.notes,held.tonic,held.minor);
+        const double now=fit(s.recent,s.tonic,s.minor)-fit(s.recent,held.tonic,held.minor);
+        // A lone triad, a relative major/minor or a borrowed chord is not enough.
+        if(distinct<5||delta<.075||now<-.02){resetVotes();return;}
+        if(candidate!=s.tonic||candidateMinor!=s.minor){
+            resetVotes();candidate=s.tonic;candidateMinor=s.minor;
+        }
+        ++votes;
+        pending=votes>=2 && delta>.17 && now>.11;
+        if(votes>=(delta>.17?3:4)){
+            held={s.tonic,s.minor,s.confidence,found.generation,found.revision};
+            resetVotes();
+        }
     }
+    bool waiting() const noexcept {return pending;}
     LiveKey get() const noexcept {return held;}
 private:
     std::string identity;
     std::uint64_t earliest=0;
     LiveKey held{};
+    std::uint64_t epoch=0,lastRevision=0;
+    int candidate=-1,votes=0;
+    bool candidateMinor=false,pending=false;
+    void resetVotes() noexcept {candidate=-1;votes=0;pending=false;}
 };
 struct LiveStatistics {std::uint64_t inputFrames=0,outputFrames=0,droppedFrames=0,underflows=0;std::size_t queuedFrames=0;};
 // The browser's audio is intercepted before device playback. This stream never
