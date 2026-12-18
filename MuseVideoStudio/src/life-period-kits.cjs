@@ -93,6 +93,7 @@ function expandKit(unit, people, year, uni, given) {
     if (!g) { if (b) out[slot] = { ...b }; continue; }
     const d = Spec.KIT_SLOTS[slot], m = { ...b, ...Object.fromEntries(Object.entries(g).filter(([, v]) => v !== undefined)) };
     if (d && !d.types.includes(m.type)) m.type = b.type;   // loại AI viết không dựng được: dùng loại đúng thời kỳ
+    if (slot === 'head' && b && m.type !== b.type && g.crest === undefined) delete m.crest;   // mào của mũ thư viện không theo sang loại mũ khác mà AI đã chọn (mũ chóp trung cổ không có mào lông ngựa kiểu Hy Lạp)
     if (d && !d.materials.includes(m.material)) m.material = b.material && d.materials.includes(b.material) ? b.material : d.materials[0];
     if (slot === 'shield' && m.type !== 'none' && !sizeOk(m.type, m.size)) { const lim = Spec.SHIELD_SIZE[m.type]; m.size = typeof lim[0] === 'number' ? +((lim[0] + lim[1]) / 2).toFixed(2) : lim.map(r => +((r[0] + r[1]) / 2).toFixed(2)); }
     if (slot === 'weapon' && m.type !== b.type && !(Number.isFinite(m.length) && m.length >= Spec.WEAPON_LEN[m.type][0] && m.length <= Spec.WEAPON_LEN[m.type][1])) { const l = Spec.WEAPON_LEN[m.type]; m.length = +((l[0] + l[1]) / 2).toFixed(2); }

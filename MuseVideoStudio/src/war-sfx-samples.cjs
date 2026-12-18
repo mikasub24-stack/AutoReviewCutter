@@ -14,7 +14,7 @@ const GAIN = { clash: .55, swish: .4, arrowhit: .4, spearhit: .45, arrow: .35, j
 const LOOPS = new Set(['engine', 'truck', 'plane', 'boat', 'oars', 'warbed']);
 // Loại không có thư mục riêng thì mượn thư mục gần nhất.
 const SHELL_LEAD = .85;   // sự kiện «shell» tính từ lúc đạn bắt đầu hú; chưa có bản thu tiếng hú thì chỉ phát tiếng nổ, lùi .85 s cho khớp lúc chạm đất
-const BORROW = { clash: ['clash', 'hit'], spearhit: ['arrowhit'], farGun: ['farGun', 'rifle'], shell: ['shell', 'boom'], thud: ['thud', 'hit'], hit: ['hit', 'thud'], truck: ['truck', 'engine'], boat: ['boat', 'oars'], cannon: ['cannon', 'boom'] };
+const BORROW = { clash: ['clash', 'hit'], spearhit: ['arrowhit'], arrow: ['arrow', 'swish'], javelin: ['javelin', 'swish'], farGun: ['farGun', 'rifle'], shell: ['shell', 'boom'], thud: ['thud', 'hit'], hit: ['hit', 'thud'], truck: ['truck', 'engine'], boat: ['boat', 'oars'], cannon: ['cannon', 'boom'] };
 
 function parseWav(buf) {
   if (buf.toString('ascii', 0, 4) !== 'RIFF' || buf.toString('ascii', 8, 12) !== 'WAVE') return null;
