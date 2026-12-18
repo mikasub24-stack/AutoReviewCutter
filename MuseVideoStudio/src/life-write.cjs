@@ -11,10 +11,12 @@ const { checkNativeScene } = require('./life-native-validate.js');
 const { dropSourceIssues } = require('./life-airdrop.cjs');
 const { sandbagIssues, passIssues } = require('./life-war-detail.cjs');
 const { repairBattle } = require('./life-battle-repair.cjs');
+const Gap = require('./life-model-gap.cjs');
+const Seeds = require('./life-model-seeds.cjs');
 
 const ATTEMPTS = 3;
 
-function createLifeWriter({ plan = defaultPlan, dom, openMuse, getMuse, getSettings, delay, notify = () => {}, isBusy = () => false, leaseAccount = null, ensureAllowed = async () => {}, timing = {}, ask: askOverride = null }) {
+function createLifeWriter({ plan = defaultPlan, dom, openMuse, getMuse, getSettings, delay, notify = () => {}, isBusy = () => false, leaseAccount = null, ensureAllowed = async () => {}, timing = {}, ask: askOverride = null, modelLibrary = null }) {
   const state = { busy: false, progress: '', error: '', done: 0, total: 0, phase: '' };
   let controller = null;
   const say = (progress, extra = {}) => { Object.assign(state, { progress }, extra); notify(); };
@@ -130,6 +132,40 @@ function createLifeWriter({ plan = defaultPlan, dom, openMuse, getMuse, getSetti
     throw Object.assign(Error(`Muse viết thiếu hoặc sai cảnh ${left.join(', ')}. Bấm «Viết tiếp» để Muse làm tiếp từ chỗ này.${config.nativeStage && fix ? ' Còn lỗi: ' + fix.split('\n').slice(0,-1).join(' ').slice(0,480) : ''}`), { partial: good });
   }
 
+  // Xe / pháo thiếu mẫu 3D có sẵn của nước đó (vd. pháo lựu của Nhật): Muse nhận ra «hình này chưa có», nhờ ChatMuse viết lệnh vẽ chi tiết
+  // đúng mẫu thật, kiểm bằng bộ dựng hình thật (chạy được, đúng cỡ, đủ chi tiết), rồi lưu vào truyện (script.drawnModels) và thư viện dùng chung.
+  // Lúc dựng video, mẫu tự vẽ được gắn vào cảnh thay cho đơn vị, chạy theo đúng đường đi. Chưa ChatMuse nào đạt thì dùng mẫu viết sẵn của app.
+  async function drawGaps({ muse, script, signal }) {
+    const done = [], drawn = script.drawnModels && typeof script.drawnModels === 'object' && !Array.isArray(script.drawnModels) ? { ...script.drawnModels } : {};
+    const need = [...Gap.collect(script).values()];
+    for (let i = 0; i < need.length; i++) {
+      const gap = need[i], who = `${gap.kind} của ${Gap.natName(gap.nat)}`;
+      const valid = m => { try { return m && Array.isArray(m.steps) ? Gap.parseModel(m, gap) : null; } catch { return null; } };
+      let model = valid(drawn[gap.key]) || valid(modelLibrary && modelLibrary.get(gap.key));
+      if (model) { drawn[gap.key] = model; continue; }
+      let fix = '', last = null;
+      for (let attempt = 0; attempt < ATTEMPTS && !model; attempt++) {
+        check(signal);
+        const label = `Vẽ chi tiết ${who} (${i + 1}/${need.length})`, marker = newMarker();
+        say(attempt ? label + ' · sửa theo góp ý của Live3D…' : label + ' · Live3D chưa có mẫu, nhờ Muse viết lệnh vẽ…', { phase: 'models' });
+        const reply = await askOnce(muse, Gap.buildRequest(gap, { marker, fix }), marker, signal, label, attempt);
+        if (reply == null) continue;
+        try { model = Gap.parseModel(plan.extractJson(reply), gap); }
+        catch (e) { if (!e.fixable) throw e; last = e; fix = e.fix; }
+      }
+      if (!model) {
+        const seed = Seeds.seed(gap.kind, gap.nat), ok = valid(seed);
+        if (!ok) throw Object.assign(Error(`Muse chưa vẽ được ${who} đạt yêu cầu chi tiết sau ${ATTEMPTS} lần${last ? ': ' + last.fix.slice(0, 300) : ''}. Bấm làm lại, phần đã viết được giữ.`), { partial: true });
+        model = ok; say(`Muse chưa viết được ${who} đạt, dùng mẫu vẽ sẵn của app (chi tiết, đúng cỡ).`, { phase: 'models' });
+      }
+      drawn[gap.key] = model;
+      if (modelLibrary) try { modelLibrary.set(gap.key, model); } catch { /* thư viện hỏng thì bỏ, mẫu vẫn nằm trong truyện */ }
+      done.push(`${who}: ${model.name || 'đã vẽ'} (${model.steps.length} bước)`);
+    }
+    if (need.length) script.drawnModels = drawn;
+    return done;
+  }
+
   // Mượn một tài khoản Muse rảnh (nhiều tài khoản thì chọn tài khoản đang rảnh).
   async function lend(busyMessage, tabMessage) {
     let lease = null;
@@ -226,6 +262,7 @@ function createLifeWriter({ plan = defaultPlan, dom, openMuse, getMuse, getSetti
       }
       const raw = plan.assemble(outline, items);
       if (raw.scenes.length !== outline.scenes.length) throw Error(`Truyện mới có ${raw.scenes.length}/${outline.scenes.length} cảnh. Bấm «Viết tiếp».`);
+      if (config.nativeStage && Gap.collect(raw).size) await drawGaps({ muse, script: raw, signal });
       say(`Muse đã viết xong truyện (${raw.scenes.length} cảnh)`, { phase: 'done' });
       return { script: raw, outline, config };
     } catch (error) {
@@ -270,8 +307,31 @@ function createLifeWriter({ plan = defaultPlan, dom, openMuse, getMuse, getSetti
     }
   }
 
+  // Truyện đã viết sẵn mà còn đơn vị thiếu mẫu 3D (viết trước khi có bước vẽ bù): vẽ bù rồi trả về danh sách việc đã làm; script được sửa tại chỗ.
+  async function heal({ script }) {
+    if (!script || !Gap.collect(script).size) return [];
+    if (state.busy) throw Error('Muse đang soạn truyện. Chờ xong hoặc bấm Dừng.');
+    const lease = await lend('Mọi tài khoản Muse đang mở đều bận. Chờ xong rồi bấm lại.', 'Dừng hàng đợi và các thao tác trình duyệt trước khi nhờ Muse vẽ chi tiết.');
+    controller = new AbortController();
+    const signal = controller.signal;
+    Object.assign(state, { busy: true, error: '', progress: 'Muse đang vẽ chi tiết phần còn thiếu…', done: 0, total: 0, phase: 'models' });
+    notify();
+    try {
+      const { muse } = await openAccount(lease, signal);
+      return await drawGaps({ muse, script, signal });
+    } catch (error) {
+      state.error = error.name === 'AbortError' ? '' : String(error.message);
+      if (error.noComposer && lease && lease.fail) lease.fail();
+      throw error;
+    } finally {
+      state.busy = false; controller = null;
+      if (lease) lease.release();
+      notify();
+    }
+  }
+
   function cancel() { controller?.abort(); }
-  return { write, titles: writeTitles, cancel, status, get busy() { return state.busy; } };
+  return { write, titles: writeTitles, heal, cancel, status, get busy() { return state.busy; } };
 }
 
 module.exports = { createLifeWriter };

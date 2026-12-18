@@ -6,6 +6,7 @@ const PeriodKits = require('./life-period-kits.cjs');
 const { compileNativeLayout, liftLandNodes } = require('./life-native-layout.js');
 const { checkNativeScene } = require('./life-native-validate.js');
 const { dressScenes } = require('./life-set-dressing.cjs');
+const ModelGap = require('./life-model-gap.cjs');
 const actorIds = (sc) => (Array.isArray(sc && sc.actors) ? sc.actors : []).filter(a => a && typeof a === 'object' && typeof a.id === 'string' && a.id.length).map(a => a.id);
 const GUNPOWDER_EVENTS = new Set(['shell', 'airstrike', 'napalm', 'flare', 'airdrop', 'paradrop']);
 
@@ -35,7 +36,7 @@ function nativeStageIssues(timeline) {
 // Hình Muse viết mà Live3D chưa có cách dựng riêng: Live3D dựng tạm bằng địa hình hoặc bỏ qua. Ghi vào nhật ký để biết mà sửa lệnh vẽ.
 function nativeStageNotes(timeline) {
   enrichNativeStages(timeline);
-  const out = Array.isArray(timeline && timeline.__dressed) ? [...timeline.__dressed] : [];
+  const out = [...(Array.isArray(timeline && timeline.__dressed) ? timeline.__dressed : []), ...((timeline && timeline.__drawn && timeline.__drawn.notes) || [])];
   (timeline && timeline.scenes || []).forEach((sc, i) => {
     const ns = sc && sc.nativeStage; if (!ns || !ns.layout) return;
     try { compileNativeLayout(ns, { strict: true }); }
@@ -58,13 +59,15 @@ function enrichNativeStages(timeline) {
     else if (SNOW.test(story) || WINTER.test(story) || WINTER.test(said)) t.snow = .45;
   });
   if (timeline && !timeline.__dressed) { const said = dressScenes(timeline); Object.defineProperty(timeline, '__dressed', { value: said, enumerable: false }); }
+  // Xe / pháo thiếu mẫu 3D của nước đó: gắn mẫu Muse đã vẽ (timeline.drawnModels) thay cho đơn vị; chỗ chưa có mẫu vẽ được báo ở nativeStageIssues.
+  if (timeline && !timeline.__drawn) { const r = ModelGap.applyDrawn(timeline); Object.defineProperty(timeline, '__drawn', { value: r, enumerable: false }); }
   return timeline;
 }
 
 function assertNativeStages(timeline) {
   // trận thời trước thuốc súng: mỗi đơn vị phải có bộ trang phục chi tiết; Muse tự mở rộng chỗ mơ hồ/thiếu rồi kiểm lại
   enrichNativeStages(timeline);
-  const issues = [...nativeStageIssues(timeline), ...PeriodKits.expandBattleKits(timeline)];
+  const issues = [...nativeStageIssues(timeline), ...((timeline && timeline.__drawn && timeline.__drawn.left) || []), ...PeriodKits.expandBattleKits(timeline)];
   if (issues.length) throw Object.assign(Error('Live3D không thể nạp cảnh: ' + issues.slice(0, 4).join(' ') + (issues.length > 4 ? ` (còn ${issues.length - 4} lỗi nữa)` : '') + ' Viết lại cảnh đó trong tab Truyện rồi dựng tiếp; các cảnh đã vẽ xong được giữ.'), { code: 'LIVE3D_INVALID_SCENE' });
 }
 

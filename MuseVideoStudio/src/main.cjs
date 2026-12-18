@@ -56,6 +56,7 @@ const {takenAccounts,pickAccount}=require('./account-pick.cjs');
 const {createMapService,artFingerprint,matchingArtFile}=require('./maphist-service.cjs');
 const {createWindowFrames}=require('./maphist-frames.cjs');
 const {createLifeWriter}=require('./life-write.cjs');
+const {createModelLibrary}=require('./life-model-library.cjs');
 const {createLifeService}=require('./life-service.cjs');
 const {createBlenderFrames}=require('./life-blender.cjs');
 const {createUnrealFrames}=require('./life-unreal.cjs');
@@ -1596,7 +1597,7 @@ app.whenReady().then(async () => {
   const unrealFrames=createUnrealFrames(()=>settings,{resolveBlender:lifeRuntime.executable});
   unrealSetup=createUnrealSetup({getSettings:()=>settings,save,notify,shell,dialog,clipboard,getMain:()=>main});   // bản thử: tìm, hướng dẫn cài, chuẩn bị Unreal trong app   // bản thử: chất lượng «Unreal (thử)» vẽ bằng Unreal Engine
   lifeService=createLifeService({getSettings:()=>settings,voice:voiceService,ensureAllowed:async()=>{await licenseManager.requireLifetime(LIFE_MESSAGE);if(!useLive3D())await lifeRuntime.executable();},notify,isNativeRenderer:useLive3D,renderFrames:opts=>opts.engine==='UNREAL'?unrealFrames(opts):blenderFrames(opts)});
-  lifeWriter=createLifeWriter({dom,openMuse,getMuse:index=>browsers.get(index),getSettings:()=>settings,delay,notify,isBusy:()=>accountOperationBusy()||resettingAccounts.size>0,leaseAccount:owner=>leaseMuseAccount(owner),ensureAllowed:()=>licenseManager.requireLifetime(LIFE_MESSAGE)});
+  lifeWriter=createLifeWriter({dom,openMuse,getMuse:index=>browsers.get(index),getSettings:()=>settings,delay,notify,isBusy:()=>accountOperationBusy()||resettingAccounts.size>0,leaseAccount:owner=>leaseMuseAccount(owner),ensureAllowed:()=>licenseManager.requireLifetime(LIFE_MESSAGE),modelLibrary:createModelLibrary(path.join(app.getPath('userData'),'life-model-library.json'))});
   lifeFeature=createLifeFeature({fs,path,getSettings:()=>settings,getVoice:()=>voiceService,notify,save,atomic,freeStoryId,trashSaved,dialog,shell,getMain:()=>main,ui,downloads:()=>app.getPath('downloads'),writer:lifeWriter,service:lifeService,checkBlender:async o=>useLive3D()?live3dExe:lifeRuntime.prepare(o),openStudio:()=>{if(!live3dExe)throw Error('Bản này chưa kèm Live3D.');const sx=require('./war-sfx-samples.cjs'),env={...process.env,LIVE3D_FFMPEG:settings.ffmpeg||'ffmpeg',LIVE3D_SFX_MODULE:require.resolve('./war-sfx-samples.cjs'),LIVE3D_SFX_DIR:sx.DEFAULT_DIR};   /* Studio xuất video bằng FFmpeg của Muse và bộ tiếng thật của Muse */
     require('node:child_process').spawn(live3dExe,[],{detached:true,stdio:'ignore',windowsHide:false,env}).unref();return true;},renderStill:blenderFrames,
     guard:async()=>{if(merging||packaging)throw Error(ui('Chờ xử lý đầu ra xong trước khi làm video truyện.','Wait for the output step to finish before making a story video.'));if(mapState.busy||mapWriter?.busy||mapService?.busy)throw Error(ui('Đang làm video bản đồ, chờ xong hoặc bấm Dừng.','A map video is in progress. Wait for it to finish or press Stop.'));await licenseManager.requireLifetime(LIFE_MESSAGE);if(queue.active||starting)throw Error(ui('Hàng đợi đang chạy. Dừng hàng đợi trước khi làm video truyện.','The queue is running. Stop the queue before making a story video.'));},

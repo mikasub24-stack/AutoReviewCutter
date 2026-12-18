@@ -1375,7 +1375,7 @@
         } : {})
       });
     }
-    const script = { title: flat(raw.title).slice(0, 120) || 'Untitled story', hook: flat(raw.hook).slice(0, 260), lang: 'en', cast: castList, scenes, ...(film ? { mode: 'film2d', minutes: filmMinutes(raw.minutes) } : {}), ...(WAR_ERAS[raw.era] ? { era: raw.era, weather: flat(raw.weather).slice(0, 80), sides: Nations.validSides(raw.era, raw.sides), signature: flat(raw.signature).slice(0, 200), theme: flat(raw.theme).slice(0, 220), context: flat(raw.context).slice(0, 460), keywords: keywordsOf(raw.keywords), ...(warTrueEra(raw.era) && raw.history && flat(raw.history.event) ? { history: historyOf(raw.history) } : {}) } : {}) };
+    const script = { title: flat(raw.title).slice(0, 120) || 'Untitled story', hook: flat(raw.hook).slice(0, 260), lang: 'en', cast: castList, scenes, ...(raw.drawnModels && typeof raw.drawnModels === 'object' && !Array.isArray(raw.drawnModels) ? { drawnModels: raw.drawnModels } : {}), ...(film ? { mode: 'film2d', minutes: filmMinutes(raw.minutes) } : {}), ...(WAR_ERAS[raw.era] ? { era: raw.era, weather: flat(raw.weather).slice(0, 80), sides: Nations.validSides(raw.era, raw.sides), signature: flat(raw.signature).slice(0, 200), theme: flat(raw.theme).slice(0, 220), context: flat(raw.context).slice(0, 460), keywords: keywordsOf(raw.keywords), ...(warTrueEra(raw.era) && raw.history && flat(raw.history.event) ? { history: historyOf(raw.history) } : {}) } : {}) };
     return { script, issues };
   }
 
@@ -1491,7 +1491,7 @@
       if (i === 0) { sc.opening = true; return; }
       if (sc.t0 - last >= 75 && title && t - sc.t0 > 40) { last = sc.t0; sc.chapter = { n: ++chap, title }; sc.opening = true; }
     });
-    return { W: 1920, H: 1080, fps, visualSeed: storySeed(script.title), total: +t.toFixed(3), scenes, eras, introEnd: film ? 0 : 0.04, lead: LEAD, ...(film ? {mode:'film2d'} : {}), ...(script.era ? { era: script.era, weather: script.weather || '', sides: Nations.sidesOf(script.era, script.sides, storySeed(script.title), sideContext(script)) } : {}), style: STYLE_IDS.includes(style) ? style : 'flat', title: script.title, byline: BYLINE };
+    return { W: 1920, H: 1080, fps, visualSeed: storySeed(script.title), total: +t.toFixed(3), scenes, eras, introEnd: film ? 0 : 0.04, lead: LEAD, ...(film ? {mode:'film2d'} : {}), ...(script.era ? { era: script.era, weather: script.weather || '', sides: Nations.sidesOf(script.era, script.sides, storySeed(script.title), sideContext(script)) } : {}), ...(script.drawnModels ? { drawnModels: script.drawnModels } : {}), style: STYLE_IDS.includes(style) ? style : 'flat', title: script.title, byline: BYLINE };
   }
 
   // Cụm từ khóa người xem hay tìm: chữ thường, 1–4 từ, không trùng, tối đa 8

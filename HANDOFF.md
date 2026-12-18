@@ -81,6 +81,12 @@ Live3D và Muse là hai lịch sử riêng trong cùng repo (Live3D: gốc là `
 - Hengyang cảnh 29: `src/life-battle-repair.cjs` (`repairBattle`) tự sửa lỗi nhỏ trong `nativeStage.battle` trước khi soát (pháo howitzer không đi được → đứng yên và đứng bắn; move/advance/retreat không đi đâu → hold; hold mà mốc sau ở chỗ khác → move). Gọi trong `explainNativeStage` của `src/life-write.cjs`, sửa thẳng vào bản nháp nên cảnh lưu cũng đã sạch. Nếu thêm loại đơn vị tốc độ 0 mới trong `BATTLE_KINDS` của `life-native-validate.js` thì thêm vào `IMMOBILE` ở file này.
 - Test mới `test/life-battle-repair.test.cjs` (5 test, gồm cả quy trình viết truyện với Muse giả). `node --test test/life-*.test.cjs` 196/196.
 
+## Cập nhật 18/12 đêm: bản 1.26.64
+- Thiếu mẫu xe / pháo của nước đó (Hengyang cảnh 29: pháo jp): `src/life-model-gap.cjs` (bảng `VEH_NAT/VEH_ALIAS` PHẢI khớp `live3d-overlay/web/auto-film.js`, có test so sánh; `collect/buildRequest/parseModel/applyDrawn/complete`), `src/life-model-seeds.cjs` (mẫu vẽ sẵn dự phòng, hiện chỉ pháo), `src/life-model-library.cjs` (thư viện trên máy).
+- Luồng: `life-write.cjs` `drawGaps` (cuối `write()` và `heal({script})`) → `script.drawnModels` (giữ qua `normalizeScript` + `compile` trong `life-plan.js`) → `life-native-preflight.cjs` `enrichNativeStages` gọi `applyDrawn` (đổi đơn vị thiếu mẫu thành object `kind:'model'` có `motion`, thêm kíp lính nếu cần, thêm đạn nổ) → `assertNativeStages` báo chỗ còn thiếu. `life-main.cjs` `runBuild` gọi `writer.heal` cho truyện cũ.
+- Không dùng mô hình 3D do AI sinh ra lưới: Muse chỉ viết *danh sách bước* của bộ dựng hình Live3D (`life-mesh-kit.js`), kiểm bằng chính bộ dựng đó.
+- Test mới `test/life-model-gap.test.cjs` (12 test). `node --test test/life-*.test.cjs` 208/208. Chưa thử với ChatMuse thật và Live3D thật; vật tự vẽ chưa có bánh quay / nòng giật.
+
 ## Chạy kiểm thử
 - Muse: `cd MuseVideoStudio && for t in life life-war life-live3d-errors life-quality life-film life-war-sound life-model-steps life-forest life-places life-nations life-motion life-assets life-airdrop; do node --test test/$t.test.cjs; done`
 - Live3D: `cd live3d && node --test tests/shape.test.mjs`

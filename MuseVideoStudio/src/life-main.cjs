@@ -10,6 +10,7 @@ const WarThumb = require('./life-war-thumb.cjs');
 const NamedLeads = require('./life-lead-portrait.cjs');
 const ScenicPersepolis = require('./scenic-persepolis.cjs');
 const NativePreflight = require('./life-native-preflight.cjs');
+const ModelGap = require('./life-model-gap.cjs');
 const lifeFolder = (output, id) => require('node:path').join(output, FOLDER, String(id || 'Truyen').replace(/[^\w-]/g, '') || 'Truyen');
 const MUSIC_EXT = /\.(mp3|wav|m4a|aac|ogg|flac)$/i;
 const THUMBS = 3;   // số ảnh bìa mỗi truyện
@@ -94,6 +95,12 @@ function createLifeFeature({ fs, path, getSettings, getVoice, notify, save, atom
       const script = await readJson(scriptFile(id));
       if (!script) throw Error(ui('Chưa có truyện để dựng.', 'There is no story to build yet.'));
       if (meta.nativeStage && script.scenes.some(s=>!s.nativeStage)) throw Error('Còn cảnh chưa có bản dựng Live3D mới. Không tự lấy cảnh mẫu thay.');
+      // Truyện có xe / pháo mà Live3D chưa có mẫu của nước đó (và chưa được vẽ bù): nhờ Muse viết lệnh vẽ chi tiết rồi mới dựng, không bắt viết lại truyện.
+      if (meta.nativeStage && writer.heal && ModelGap.collect(script).size && !ModelGap.complete(script)) {
+        set({ busy: true, phase: 'build', progress: ui('Live3D chưa có mẫu xe / pháo của nước này: Muse đang vẽ chi tiết…', 'Live3D has no model for this vehicle / gun yet: Muse is drawing it in detail…'), error: '', runId: id });
+        const said = await writer.heal({ script });
+        if (said.length) { await atomic(scriptFile(id), script); meta.drawNotes = said; }
+      }
       let result;
       // Lỗi lặt vặt (Blender tắt, thiếu RAM tạm thời…): tự thử lại, các cảnh đã vẽ xong được giữ nên chỉ vẽ tiếp chỗ dở. Bấm Dừng thì không thử lại.
       for (let attempt = 1; ; attempt++) {
