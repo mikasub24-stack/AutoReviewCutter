@@ -16,7 +16,8 @@ private:
     StudioMain& owner;YouTubeBrowser browser;
     juce::TextButton v3Preset,showDetails;
     bool detailsVisible=false;
-    juce::Label v3Label,rideLabel;
+    juce::Label v3Label,rideLabel,liveSignal,rackResult;
+    juce::String lastRackResult;
     juce::Slider v3Color,ride;
     juce::ToggleButton followSections;
     bool wasAd=false;

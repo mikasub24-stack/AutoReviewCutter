@@ -5,7 +5,7 @@ KaraokePage::KaraokePage(StudioMain& main):owner(main),browser(main.engine.liveM
     for(juce::Component* c:std::initializer_list<juce::Component*>{&browser,&search,&open,&back,&home,&down,&up,&reset,&advanced,&devices,&fx,&antares,&loadPlugin,&mic,&record,&softReverb,&clearReverb,&fxEnable,&autoEq,&polish,&fixTune,&redetectTone,&refreshLatency,&loadRack,&title,&offset,&key,&status,&musicLabel,&micLabel,&reverbLabel,&delayLabel,&noiseLabel,&antaresState,&monitorLabel,&fxTitle,&colorLabel,&smoothLabel,&tailLabel,&shortRoomLabel,&returnsLabel,&shortRoom,&bodyLabel,&nasalLabel,&edgeLabel,&lofiLabel,&essLabel,&body,&nasal,&edge,&lofi,&ess,&comp,&compLabel,&compReading,&airLabel,&unmudLabel,&glueLabel,&spreadLabel,&distanceLabel,&air,&unmud,&glue,&spread,&distance,&modernRoom,&eqReady,&color,&smooth,&tail,&music,&micGain,&reverb,&delay,&noise,&monitorVocal,&keySelect,&scaleSelect,&autoKey,&fastMonitor})addAndMakeVisible(c);
     addAndMakeVisible(sidebar);sidebar.setViewedComponent(&controls,false);sidebar.setScrollBarsShown(true,false);
     for(juce::Component* c:std::initializer_list<juce::Component*>{&down,&up,&reset,&devices,&fx,&antares,&loadPlugin,&mic,&record,&softReverb,&clearReverb,&fxEnable,&autoEq,&polish,&fixTune,&redetectTone,&refreshLatency,&loadRack,&offset,&key,&status,&musicLabel,&micLabel,&reverbLabel,&delayLabel,&noiseLabel,&antaresState,&monitorLabel,&fxTitle,&colorLabel,&smoothLabel,&tailLabel,&shortRoomLabel,&returnsLabel,&shortRoom,&bodyLabel,&nasalLabel,&edgeLabel,&lofiLabel,&essLabel,&body,&nasal,&edge,&lofi,&ess,&comp,&compLabel,&compReading,&airLabel,&unmudLabel,&glueLabel,&spreadLabel,&distanceLabel,&air,&unmud,&glue,&spread,&distance,&modernRoom,&eqReady,&color,&smooth,&tail,&music,&micGain,&reverb,&delay,&noise,&monitorVocal,&keySelect,&scaleSelect,&autoKey,&input,&fastMonitor})controls.addAndMakeVisible(c);
-    for(juce::Component* c:std::initializer_list<juce::Component*>{&v3Preset,&showDetails,&v3Label,&rideLabel,&v3Color,&ride,&followSections})
+    for(juce::Component* c:std::initializer_list<juce::Component*>{&v3Preset,&showDetails,&liveSignal,&rackResult,&v3Label,&rideLabel,&v3Color,&ride,&followSections})
         controls.addAndMakeVisible(c);
     input.setTextWhenNothingSelected(u("Ngõ micro"));input.onChange=[this]{owner.engine.inputChannel=input.getSelectedItemIndex();};
     title.setText(u("VOCAL STUDIO  /  HÁT VỚI YOUTUBE"),juce::dontSendNotification);title.setFont(juce::Font(22,juce::Font::bold));title.setColour(juce::Label::textColourId,juce::Colour(0xff6fe1c7));
@@ -78,8 +78,16 @@ KaraokePage::KaraokePage(StudioMain& main):owner(main),browser(main.engine.liveM
         autoKey.setToggleState(true,juce::dontSendNotification);
         auto& m=*owner.engine.liveMusic;m.beginSong();toneLock.clear(m.key().generation);forceToneSend=true;sendKey();
     });
+    for(auto* label:{&liveSignal,&rackResult}){
+        label->setFont(juce::Font(juce::FontOptions(12.0f)));
+        label->setJustificationType(juce::Justification::centredLeft);
+        label->setColour(juce::Label::textColourId,juce::Colour(0xffb2c4d6));
+    }
     button(loadRack,"Tự nạp FX đã cài",[this]{
-        if(owner.isBusy())return;owner.status(owner.engine.loadVocalRack());timerCallback();
+        if(owner.isBusy())return;
+        lastRackResult=owner.engine.loadVocalRack();
+        owner.status(lastRackResult);
+        timerCallback();
     });
     button(polish,"Vocal studio · Mượt giọng",[this]{owner.showPolish();});
     button(autoEq,"Hát 1 bài → Cân EQ",[this]{owner.showAutoEq();});
@@ -212,6 +220,25 @@ void KaraokePage::timerCallback(){if(!isVisible())return;auto& e=owner.engine;e.
     v3Preset.setEnabled(!owner.isBusy());
     const bool v3On=!e.fxBypass.load()&&e.v3Color.load()>0;
     v3Preset.setButtonText(u(v3On?"V3 Live · Đã bật":"Bật V3 Live"));
+    const auto processed=e.monitorVocalPeak.load(),wet=e.monitorEffectsPeak.load();
+    const auto micText=!e.monitor.load()?u("Mic trong app: Tắt"):
+        (processed>.001f?u("Mic qua app: Có tiếng"):u("Mic qua app: Chờ tiếng"));
+    const auto wetText=e.fxBypass.load()?u("FX: Tắt"):(wet>.001f?u("Vang: Có tín hiệu"):u("Vang: Chờ tiếng"));
+    liveSignal.setText(micText+"  |  "+wetText,juce::dontSendNotification);
+    const bool compLoaded=e.vendorCompressorActive(),essLoaded=e.vendorDeEsserActive();
+    juce::String rack=u("FX: ");
+    if(e.fxBypass.load())rack+=u("Đang tắt");
+    else if(!compLoaded&&!essLoaded)rack+=u("Bộ có sẵn trong app");
+    else{
+        if(compLoaded)rack+="Pro-C 2";
+        if(compLoaded&&essLoaded)rack+=" + ";
+        if(essLoaded)rack+="Pro-DS";
+    }
+    if(lastRackResult.isNotEmpty()){
+        rack+="\n"+lastRackResult;
+        rackResult.setTooltip(lastRackResult);
+    }
+    rackResult.setText(rack,juce::dontSendNotification);
     followSections.setEnabled(autoKey.getToggleState()&&!owner.isBusy());
     sync(shortRoom,e.shortReverb.load()*100);sync(reverb,e.reverb.load()*100);sync(delay,e.delay.load()*100);
     sync(tail,e.decaySeconds.load());sync(color,e.studioColor.load()*100);
@@ -285,11 +312,12 @@ void KaraokePage::resized(){const int w=getWidth(),h=getHeight(),x=w-310;title.s
     musicLabel.setBounds(sx,y,112,26);music.setBounds(sx+112,y,178,26);y+=30;
     record.setBounds(sx,y,290,31);y+=40;
     v3Preset.setBounds(sx,y,290,32);y+=37;
+    liveSignal.setBounds(sx,y,290,26);y+=29;
     showDetails.setBounds(sx,y,290,30);y+=35;
     for(int n=0;n<controls.getNumChildComponents();++n){
         auto* c=controls.getChildComponent(n);
         const bool basic=c==&devices||c==&mic||c==&monitorLabel||c==&monitorVocal
-            ||c==&musicLabel||c==&music||c==&record||c==&v3Preset||c==&showDetails||c==&status;
+            ||c==&musicLabel||c==&music||c==&record||c==&v3Preset||c==&showDetails||c==&liveSignal||c==&status;
         c->setVisible(basic||detailsVisible);
     }
     if(!detailsVisible){
@@ -301,7 +329,8 @@ void KaraokePage::resized(){const int w=getWidth(),h=getHeight(),x=w-310;title.s
     v3Label.setBounds(sx,y,130,26);v3Color.setBounds(sx+130,y,160,26);y+=30;
     rideLabel.setBounds(sx,y,130,26);ride.setBounds(sx+130,y,160,26);y+=32;
     eqReady.setBounds(sx,y,290,25);y+=29;
-    loadRack.setBounds(sx,y,290,30);y+=36;
+    loadRack.setBounds(sx,y,290,30);y+=32;
+    rackResult.setBounds(sx,y,290,62);y+=66;
     modernRoom.setBounds(sx,y,290,25);y+=30;
     for(auto pair:std::initializer_list<std::pair<juce::Label*,juce::Slider*>>{
         {&bodyLabel,&body},{&airLabel,&air},{&unmudLabel,&unmud},{&nasalLabel,&nasal},{&edgeLabel,&edge},{&compLabel,&comp},{&essLabel,&ess},{&lofiLabel,&lofi},
