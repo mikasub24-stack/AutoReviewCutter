@@ -2,6 +2,10 @@
 
 Ứng dụng Windows x64 để hát trên beat, thu micro qua sound card và mix vocal tại máy. Dự án nằm trong `VocalStudio/`, nhánh `vocal-studio`, không sửa Chùa Việt Online.
 
+## Bản sửa đang kiểm thử · chỉnh EQ riêng
+
+**Hát 1 bài → Cân EQ**: lấy đề xuất từ bản thu mộc hoặc bấm **Chỉnh EQ tay**. Cột A hiện giá trị ban đầu; các thanh B chỉnh lọc ù, thân giọng 240 Hz, độ rõ 3,2 kHz, dịu gắt và giảm xì. Với núm dB: âm là cắt, dương là nâng. Kéo thanh để nghe B, bấm A để so, **Lưu B làm EQ riêng** mới ghi vào phiên và preset. Không tự đổi gain mic, Antares, compressor hay vang. B chỉnh tay không tự tính lại bù mức; cân nhắc khi nghe đối chiếu. Đóng cửa sổ bỏ bản nghe thử, không ghi đè bản đã lưu.
+
 ## Bản sửa đang kiểm thử · Ấm dày phòng thu
 
 Trong **Vocal studio · Mượt giọng**, bấm **Bật Ấm dày phòng thu** rồi chỉnh **Màu ấm dày · nghe A/B**. Màu xử lý sau Auto-Tune, trước vang: nâng thân giọng, giảm vùng dễ nghe chua và thêm màu nhẹ ở trung trầm. Bật/tắt riêng, không thay EQ/Antares đã đặt. Preset thêm đuôi vang có lọc nhẹ: lùi khi đang hát và mở ra sau câu. Không tăng núm reverb/echo đang có, không chèn bản sao giọng hoặc tạo rung. Không thêm lookahead, không sửa WAV micro. Dự án cũ không có thiết lập này mặc định 0%; bản xuất có FX dùng cùng màu khi bật. Chất giọng thật và độ trễ trên UPod Pro vẫn cần thử A/B.

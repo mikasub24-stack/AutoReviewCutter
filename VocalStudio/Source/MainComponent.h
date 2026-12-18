@@ -56,7 +56,11 @@ public:
     void listenAutoEq();void pauseMusicForEq();
     void recordAutoEq();void analyseAutoEq();void previewAutoEq(bool);void saveAutoEq();void loadAutoEq();void cancelAutoEq();
     vocal::EqRecommendation eqSuggestion;juce::String eqStatus;
-    bool eqRecording=false,eqPreview=false;
+    void beginManualEq();
+    void editAutoEqBand(vocal::EqBand,float);
+    bool canEditAutoEqCandidate() const;
+    vocal::EqSettings eqBaseline() const {return eqBefore;}
+    bool eqRecording=false,eqPreview=false,eqManual=false;
 
     void learnVoiceFromSelected();
     void recordVoiceSample();

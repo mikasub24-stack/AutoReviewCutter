@@ -9,6 +9,20 @@ void fft(std::array<std::complex<double>,nfft>& a){for(int i=1,j=0;i<nfft;++i){i
 double rms(const std::vector<float>& audio,const EqSettings& eq){VocalParameters p;p.inputDb=eq.inputDb;p.highPassHz=eq.highPass;p.warmthDb=eq.warmth;p.presenceDb=eq.presence;p.deharsh=eq.deharsh;p.deEss=eq.deEss;p.thresholdDb=0;p.ratio=1;p.makeupDb=0;p.reverb=p.delay=0;VocalChain chain;chain.prepare(rate);chain.setParameters(p);double power=0;for(float v:audio){float l=v,r=v;chain.processDry(l,r);power+=static_cast<double>(l)*l;}return std::sqrt(power/std::max<std::size_t>(1,audio.size()));}
 }
 bool EqSettings::valid() const noexcept{return std::isfinite(highPass)&&highPass>=40&&highPass<=180&&std::isfinite(warmth)&&warmth>=-8&&warmth<=6&&std::isfinite(presence)&&presence>=-6&&presence<=8&&std::isfinite(deharsh)&&deharsh>=0&&deharsh<=1&&std::isfinite(deEss)&&deEss>=0&&deEss<=1&&std::isfinite(inputDb)&&inputDb>=-24&&inputDb<=12;}
+bool changeEqBand(EqSettings& settings,EqBand band,float value) noexcept {
+    auto edited=settings;
+    switch(band){
+        case EqBand::lowCut: edited.highPass=value;break;
+        case EqBand::body: edited.warmth=value;break;
+        case EqBand::clarity: edited.presence=value;break;
+        case EqBand::tame: edited.deharsh=value;break;
+        case EqBand::sibilance: edited.deEss=value;break;
+        default:return false;
+    }
+    if(!edited.valid())return false;
+    settings=edited;
+    return true;
+}
 bool sameEq(const EqSettings& a,const EqSettings& b) noexcept{return std::abs(a.highPass-b.highPass)<.001&&std::abs(a.warmth-b.warmth)<.001&&std::abs(a.presence-b.presence)<.001&&std::abs(a.deharsh-b.deharsh)<.001&&std::abs(a.deEss-b.deEss)<.001&&std::abs(a.inputDb-b.inputDb)<.001;}
 EqRecommendation recommendEq(const AudioChannels& input,double sourceRate,const EqSettings& before,std::atomic<bool>& cancel,std::atomic<float>& progress){EqRecommendation result;auto fail=[&](const char* text){result.message=text;return result;};if(!before.valid()||input.empty()||input.size()>2||!std::isfinite(sourceRate)||sourceRate<16000||sourceRate>192000||input[0].size()<sourceRate*5)return fail("Cần ít nhất 5 giây micro khô ở sample rate từ 16 kHz; hát nhiều câu thấp/cao, không dùng beat.");for(const auto& c:input)if(c.size()!=input[0].size())return fail("Các kênh âm thanh không cùng độ dài.");
     // At most twelve five-second excerpts distributed over the entire song.
