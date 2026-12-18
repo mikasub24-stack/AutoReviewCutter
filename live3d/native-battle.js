@@ -5,6 +5,7 @@ import { Battle } from './battle.js';
 import { AirDrop } from './airdrop.js';
 import { buildHorse } from './horse.js';
 import { makeGalley } from './boats.js';
+import { makeOcean } from './ocean.js';
 
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 const AIR = new Set(['helicopter', 'fighter', 'bomber']);
@@ -203,6 +204,12 @@ export class NativeBattle extends Battle {
   }
   update(dt) {
     this.t += dt; const fx = this.fx, R = this.R, H = this.H(), p = this.pNow();
+    // biển thật có sóng (ocean.js): có đơn vị tàu thì thay mặt đất phẳng bằng mặt biển nhấp nhô, tàu nhấp nhô theo sóng
+    if (this._sea === undefined) {
+      this._sea = this.units.some(u => SHIPS.has(u.def.kind));
+      if (this._sea) { const land = this.scene.getObjectByName('native_terrain'); const wt = !!(land && land.userData.water); this.ocean = makeOcean(this.scene, { size: 1500, y: wt ? 0 : -.04, wave: .32, seg: 300, color: wt && land.material && land.material.color ? '#' + land.material.color.getHexString() : '#1f5f78' }); if (wt) { land.visible = false; const ap = this.scene.getObjectByName('native_apron'); if (ap) ap.visible = false; } }   /* mặt đất là mặt nước: thay bằng biển; còn lại (bãi biển, đảo) biển phủ phần đất thấp hơn 0 */
+    }
+    if (this.ocean) this.ocean.update(dt, this.t);
     // sự kiện có giờ: pháo, không kích, khói, pháo sáng
     for (const [i, e] of (this.plan.events || []).entries()) if (!this.evDone.has(i) && e.p <= p) { this.evDone.add(i); this.event(e, H); }
     for (const unit of this.units) {
@@ -221,6 +228,15 @@ export class NativeBattle extends Battle {
         if (alive) { unit.stepT = (unit.stepT ?? 0) - dt; if (unit.stepT <= 0) { unit.stepT = 1.2 + R() * .35; fx.emit(u.kind === 'cavalry' ? 'hoof' : 'steps', V3(s.x, H(s.x, s.z), s.z), Math.min(.7, .15 + .03 * alive), 0, null); } }
       }
     }
+    // hò xông trận: bộ binh, kỵ binh đang tiến (advance) tới địch gần ≤ 45 m thì hò từng đợt (bản thu giọng nam thật trong assets/sfx/shout)
+    for (const unit of this.units) {
+      const u = unit.def; if (u.kind !== 'infantry' && u.kind !== 'cavalry') continue;
+      const s = unitAt(u, p), k = s.key, tgU = k.target && this.unitById(k.target); if (k.do !== 'advance' || !tgU) { unit.shoutT = 0; continue; }
+      const alive = unit.men.reduce((n, a) => n + (a.dead ? 0 : 1), 0), tc = this.centre(tgU); if (!alive) continue;
+      if (Math.hypot(tc[0] - s.x, tc[1] - s.z) > 45) continue;
+      unit.shoutT = (unit.shoutT ?? 0) - dt;
+      if (unit.shoutT <= 0) { unit.shoutT = 1.6 + R() * 1.6; const n = Math.min(3, 1 + (alive / 6 | 0)); for (let i = 0; i < n; i++) fx.emit('shout', V3(s.x + (R() - .5) * 6, H(s.x, s.z) + (unit.hi || 0) + 1.5, s.z + (R() - .5) * 6), Math.min(.7, .3 + .02 * alive), i * (.12 + R() * .3), null); }
+    }
     if (this.pre) { this.volley(dt, p, H); this.stepMissiles(dt, H); }
     for (const d of this.drops || []) d.update(dt);
     this.stepRocks(dt, H);
@@ -233,7 +249,7 @@ export class NativeBattle extends Battle {
     const S = this.S, R = this.R, fx = this.fx; a.mixer.update(dt); this.unmod(a);
     if (!a.dead) a.hy = unit.hi || 0;
     if (a.dead) { a.deadT += dt; a.baseY = H(a.pos.x, a.pz) + (a.hy || 0); a.root.position.set(a.pos.x, a.baseY, a.pz); S.dieFX(a, { pose: 'die', f: 1, dir: a.dd }, 1 + a.deadT / S.dur); return; }
-    if (this.t > a.doom) { a.dead = true; a.st = 'dying'; a.deadT = 0; a.dd = k.do === 'retreat' ? 'front' : 'back'; this.setAct(a, ['pose_stand']); fx.puff('smoke', V3(a.pos.x, H(a.pos.x, a.pz) + .3, a.pz), V3(0, .3, 0), 1.2, .5, 1.5, 0x9a8e78, 0xbdb39c, false, .3, .6, .1); return; }
+    if (this.t > a.doom) { a.dead = true; a.st = 'dying'; a.deadT = 0; a.dd = k.do === 'retreat' ? 'front' : 'back'; fx.emit('grunt', V3(a.pos.x, H(a.pos.x, a.pz) + 1.4, a.pz), .55, 0, null); this.setAct(a, ['pose_stand']); fx.puff('smoke', V3(a.pos.x, H(a.pos.x, a.pz) + .3, a.pz), V3(0, .3, 0), 1.2, .5, 1.5, 0x9a8e78, 0xbdb39c, false, .3, .6, .1); return; }
     const n = unit.def.count, [ox, oz] = slot(unit.def, a.slot, n, k.do === 'retreat' && s.moving ? yaw + Math.PI : yaw);
     const wx = s.x + ox, wz = s.z + oz, dx = wx - a.pos.x, dz = wz - a.pz, d = Math.hypot(dx, dz);
     // đi tới chỗ của mình trong đội hình (không nhảy cóc): tốc độ tối đa có giới hạn
@@ -296,7 +312,7 @@ export class NativeBattle extends Battle {
       this.volT.set(unit, t); }
   }
   missile(kind, from, to) {
-    this.fx.emit(kind === 'arrow' ? 'arrow' : 'javelin', from, .45, 0, null);   // chưa có bản thu thật thì im; thả WAV vào assets/sfx/arrow, assets/sfx/javelin là tự phát
+    this.fx.emit(kind === 'arrow' ? 'arrow' : 'javelin', from, .45, 0, null); if (kind === 'arrow') this.fx.emit('swish', from, .2, .05, null);   // chưa có bản thu thật thì im; thả WAV vào assets/sfx/arrow, assets/sfx/javelin là tự phát
     const arrow = kind === 'arrow', g = new THREE.Group(), L = arrow ? .85 : 1.9;
     const shaft = new THREE.Mesh(new THREE.CylinderGeometry(arrow ? .006 : .014, arrow ? .006 : .016, L, 5), new THREE.MeshStandardMaterial({ color: arrow ? 0x8a6a42 : 0x6b4a2a, roughness: .8 })); shaft.rotation.x = Math.PI / 2; g.add(shaft);
     const tip = new THREE.Mesh(new THREE.ConeGeometry(arrow ? .012 : .026, arrow ? .06 : .16, 4), new THREE.MeshStandardMaterial({ color: 0x9a968c, roughness: .4, metalness: .8 })); tip.rotation.x = Math.PI / 2; tip.position.z = L / 2; g.add(tip);
@@ -345,7 +361,7 @@ export class NativeBattle extends Battle {
     const face = d > 1.5 ? Math.atan2(-dx, -dz) : this.face(Math.sin(yaw), Math.cos(yaw)), tr = big ? .3 : .6, dy = Math.atan2(Math.sin(face - g.rotation.y), Math.cos(face - g.rotation.y));
     g.rotation.y += clamp(dy, -tr * dt, tr * dt);
     const sz = Math.min(1, half / 24), spd = step / Math.max(dt, 1e-4), mv = spd > .35;
-    p.y = Math.sin(t * .8 + v.ph) * .1 * (.4 + sz); g.rotation.x = Math.sin(t * .62 + v.ph * 1.7) * .014 * (1.3 - sz * .6); g.rotation.z = Math.sin(t * .5 + v.ph) * .022 * (1.3 - sz * .6) - clamp(dy, -.3, .3) * .05;
+    p.y = (this.ocean ? this.ocean.height(p.x, p.z, t) * .8 : 0) + Math.sin(t * .8 + v.ph) * .1 * (.4 + sz); g.rotation.x = Math.sin(t * .62 + v.ph * 1.7) * .014 * (1.3 - sz * .6); g.rotation.z = Math.sin(t * .5 + v.ph) * .022 * (1.3 - sz * .6) - clamp(dy, -.3, .3) * .05;
     if (ud.tick) ud.tick(dt, mv ? clamp(spd / 3.5, .3, 1) : (shooting ? .12 : .25));
     // bọt sóng ở mũi và vệt nước sau lái
     const fw = V3(-Math.sin(g.rotation.y), 0, -Math.cos(g.rotation.y));
