@@ -901,9 +901,16 @@ export function buildNativeScene(scene,renderer,s,actorIds=[],skyLight=null,libr
         const low=Math.min(hgt(x,z),hgt(x+r,z),hgt(x-r,z),hgt(x,z+r),hgt(x,z-r))-.13;
         height=Math.max(.04,top-low);off=(b-height)/2;
       }
-      const geom=o.kind==='box'?(o.edgeRadius?easedBox(a,b,c,o.edgeRadius):new THREE.BoxGeometry(a,b,c)):o.kind==='sphere'?new THREE.SphereGeometry(.5,18,12).scale(a,b,c):new THREE.CylinderGeometry(a/2,c/2,height,18);
+      let geom=o.kind==='box'?(o.edgeRadius?easedBox(a,b,c,o.edgeRadius):new THREE.BoxGeometry(a,b,c)):o.kind==='sphere'?new THREE.SphereGeometry(.5,18,12).scale(a,b,c):new THREE.CylinderGeometry(a/2,c/2,height,18);
+      // Tấm đất/lát mỏng (≤ 0,35 m) đặt tại độ cao tuyệt đối sẽ nổi hoặc lún trên địa hình gồ ghề, lộ cạnh như cái pallet: phủ theo mặt địa hình, viền chìm xuống.
+      if(o.kind==='box'&&b<=.35&&a>=2&&c>=2&&!o.roll&&!o.walkSurface&&!o.groundSupport&&!o.motion&&!o.float&&!o.attachedTo&&!o.edgeRadius){
+        geom=new THREE.BoxGeometry(a,b,c,Math.max(1,Math.min(48,Math.ceil(a/1.2))),1,Math.max(1,Math.min(48,Math.ceil(c/1.2))));
+        const P=geom.attributes.position,cs=Math.cos(o.yaw??0),sn=Math.sin(o.yaw??0),at=local.position;
+        for(let i=0;i<P.count;i++){const lx=P.getX(i),lz=P.getZ(i),wx=at.x+lx*cs+lz*sn,wz=at.z-lx*sn+lz*cs;P.setY(i,hgt(wx,wz)-at.y+(P.getY(i)>0?.045:-.14));}
+        geom.computeVertexNormals(); if(o.mat&&o.mat===s.terrain?.mat)geom.userData.sameAsGround=true;   // cùng chất liệu với nền: tấm chỉ lộ mép chữ nhật, bỏ không vẽ
+      }
       metricSurface(geom,o,m);
-      const mesh=support(new THREE.Mesh(geom,m));mesh.position.y=off;local.add(mesh);
+      const mesh=support(new THREE.Mesh(geom,m));mesh.position.y=off;if(geom.userData.sameAsGround)mesh.visible=false;local.add(mesh);
       if(o.roofSkin)local.add(roofFinish(o,m));
       if(o.wallSiding)addWallSiding(local,o);
       if(o.kind==='box'&&o.walkSurface)deckSurfaces.push(mesh);

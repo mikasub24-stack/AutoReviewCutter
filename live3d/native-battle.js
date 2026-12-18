@@ -41,6 +41,32 @@ export class NativeBattle extends Battle {
     v.setComponent(i, Math.sign(e[i]) || 1); return (sp.userData.tipL = v);
   }
   spearRest(a) { if (!a.spQ0) return; const sp = (a.gear || []).find(g => g.userData && g.userData.spear); if (sp) sp.quaternion.copy(a.spQ0); }
+  // three.js chỉ ghi lại xương khi giá trị clip đổi: với tư thế tĩnh, xoay xương thêm mỗi khung sẽ cộng dồn mãi.
+  // Nên mỗi khung trả xương đã chỉnh về giá trị gốc (nếu clip chưa ghi đè) rồi mới áp độ lệch mới.
+  unmod(a) { const T = a.tr; if (!T) return; for (const [bn, st] of T) if (st.on) { if (bn.quaternion.equals(st.m)) bn.quaternion.copy(st.b); st.on = false; } }
+  track(a, bn) { const T = a.tr || (a.tr = new Map()); let st = T.get(bn); if (!st) { st = { b: new THREE.Quaternion(), m: new THREE.Quaternion(), on: false }; T.set(bn, st); } if (!st.on) { st.b.copy(bn.quaternion); st.on = true; } return st; }
+  tracked(a, bn) { const st = a.tr && a.tr.get(bn); if (st) st.m.copy(bn.quaternion); }
+  // Quân đứng yên (hold) không còn là tượng: thở, đổi trọng tâm, đảo mắt nhìn quanh. Xoay nhẹ xương trên nền tư thế đứng, nhịp lệch nhau từng người
+  // (kho động tác không có clip đứng nghỉ sống động). Biên độ nhỏ để không làm giáo/khiên gắn tay lệch.
+  idle(a) {
+    const m = a.m; if (!m) return;
+    let I = a.idl; if (!I) { const R = this.R, r = () => R() * 6.283; I = a.idl = { b: null, p: [r(), r(), r(), r(), r(), r()], f: [.21 + R() * .08, .09 + R() * .06, .27 + R() * .1, .16 + R() * .08, .05 + R() * .04], A: .7 + R() * .6 };
+      const bone = n => m.getObjectByName('mixamorig' + n) || m.getObjectByName('mixamorig:' + n);
+      I.b = { sp1: bone('Spine1'), sp2: bone('Spine2'), hd: bone('Head'), nk: bone('Neck'), hp: bone('Hips'), ra: bone('RightArm'), la: bone('LeftArm') }; }
+    const t = this.t, q = this._iq = this._iq || new THREE.Quaternion(), e = this._ie = this._ie || new THREE.Euler(), { b, p, f, A } = I;
+    const rot = (bn, x, y, z) => { if (!bn) return; this.track(a, bn); e.set(x, y, z, 'XYZ'); q.setFromEuler(e); bn.quaternion.multiply(q); this.tracked(a, bn); };
+    const S = Math.sin, k = 6.283;
+    const breath = S(k * f[0] * t + p[0]);                      // thở
+    const shift = S(k * f[1] * t + p[1]);                       // đổi chân trụ
+    const look = S(k * f[2] * t + p[2]) * .6 + S(k * f[3] * t + p[3]) * .4, tilt = S(k * f[4] * t + p[4]);   // đảo mắt
+    rot(b.hp, 0, .05 * A * shift, .07 * A * shift);
+    rot(b.sp1, .03 * A * breath, .07 * A * shift, -.06 * A * shift);
+    rot(b.sp2, .04 * A * breath, .08 * A * look, 0);
+    rot(b.nk, .05 * A * tilt, .3 * A * look, 0);
+    rot(b.hd, .06 * A * tilt, .4 * A * look, .04 * A * tilt);
+    rot(b.ra, .06 * A * breath, 0, .05 * A * shift);
+    rot(b.la, .06 * A * breath, 0, -.05 * A * shift);
+  }
   foeNear(a) {
     let best = null, bd = 3.4 * 3.4;
     for (const u of this.units) for (const b of u.men) { if (b.dead || b.sd === a.sd || b === a) continue; const dx = b.pos.x - a.pos.x, dz = b.pz - a.pz, d2 = dx * dx + dz * dz; if (d2 < bd) { bd = d2; best = b; } }
@@ -56,7 +82,7 @@ export class NativeBattle extends Battle {
     if (!a.thrHit && ph >= .3) { a.thrHit = true; this.fx.emit('clash', V3(a.pos.x, H(a.pos.x, a.pz) + 1.3, a.pz), .3, 0, null); } if (ph < .3) a.thrHit = false;
     a.root.updateMatrixWorld(true);
     const f = V3(Math.sin(a.yaw), 0, Math.cos(a.yaw)), up = V3(0, 1, 0), lat = new THREE.Vector3().crossVectors(f, up), q = new THREE.Quaternion(), pq = new THREE.Quaternion(), wq = new THREE.Quaternion();
-    const swing = (b, axis, ang) => { if (!b || !b.parent) return; b.parent.getWorldQuaternion(pq); b.getWorldQuaternion(wq); q.setFromAxisAngle(axis, ang); wq.premultiply(q); b.quaternion.copy(pq.invert().multiply(wq)); b.updateMatrixWorld(true); };
+    const swing = (b, axis, ang) => { if (!b || !b.parent) return; this.track(a, b); b.parent.getWorldQuaternion(pq); b.getWorldQuaternion(wq); q.setFromAxisAngle(axis, ang); wq.premultiply(q); b.quaternion.copy(pq.invert().multiply(wq)); this.tracked(a, b); b.updateMatrixWorld(true); };
     swing(bone('Spine1') || bone('Spine'), lat.clone().negate(), .30 * k);
     swing(bone('RightArm'), lat, 1.0 * k);
     swing(bone('RightForeArm'), lat, .45 * k);
@@ -162,7 +188,7 @@ export class NativeBattle extends Battle {
   }
   stepMan(a, unit, s, k, yaw, speed, tc, shooting, dt, H) {
     if (a.horse) return this.stepRider(a, unit, s, k, yaw, speed, tc, shooting, dt, H);
-    const S = this.S, R = this.R, fx = this.fx; a.mixer.update(dt);
+    const S = this.S, R = this.R, fx = this.fx; a.mixer.update(dt); this.unmod(a);
     if (a.dead) { a.deadT += dt; a.baseY = H(a.pos.x, a.pz); a.root.position.set(a.pos.x, a.baseY, a.pz); S.dieFX(a, { pose: 'die', f: 1, dir: a.dd }, 1 + a.deadT / S.dur); return; }
     if (this.t > a.doom) { a.dead = true; a.st = 'dying'; a.deadT = 0; a.dd = k.do === 'retreat' ? 'front' : 'back'; this.setAct(a, ['pose_stand']); fx.puff('smoke', V3(a.pos.x, H(a.pos.x, a.pz) + .3, a.pz), V3(0, .3, 0), 1.2, .5, 1.5, 0x9a8e78, 0xbdb39c, false, .3, .6, .1); return; }
     const n = unit.def.count, [ox, oz] = slot(unit.def, a.slot, n, k.do === 'retreat' && s.moving ? yaw + Math.PI : yaw);
@@ -195,6 +221,7 @@ export class NativeBattle extends Battle {
         if (d < 42 && a.slot % 2 === 0) { a.cn = null; this.setAct(a, ['clip_throw', 'once_throw_grenade'], true); a.throwT = 1.1;
           const wa = Math.atan2(tc[0] - a.pos.x, tc[1] - a.pz), f3 = V3(Math.sin(wa), 0, Math.cos(wa)), y = H(a.pos.x, a.pz) + 1.75, aim = V3(tc[0] + (R() - .5) * 7, 0, tc[1] + (R() - .5) * 7); aim.y = H(aim.x, aim.z);
           fx.at(fx.t + .42, () => { if (!a.dead) this.missile('javelin', V3(a.pos.x, y, a.pz).addScaledVector(f3, .5), aim); }); } }
+      if (!moving && !foe && !(a.throwT > 0) && k.do !== 'prone' && k.do !== 'fall') this.idle(a);
       return;
     }
     if (moving) this.setAct(a, k.do === 'advance' && shooting && sp < 3.6 ? ['move_run_fire', 'move_run_rifle'] : sp > RUN ? (a.slot % 3 === 1 ? ['move_crouch_run', 'move_run_rifle'] : ['move_run_rifle']) : k.do === 'move' && !shooting ? ['move_walk_carry', 'move_walk_rifle', 'pose_walk_rifle'] : ['move_walk_rifle', 'pose_walk_rifle']);
@@ -210,6 +237,7 @@ export class NativeBattle extends Battle {
       const mp = V3(a.pos.x, y, a.pz).addScaledVector(f3, 1.0); fx.muzzle(mp, f3, 1, { gun: a.kit && a.kit.gun, nat: (a.side && a.side.id) || (a.sd ? this.n1 : this.n0) });
       fx.tracer(mp, V3(tc[0] + (R() - .5) * 6, H(tc[0], tc[1]) + 1, tc[1] + (R() - .5) * 6), 110);
     }
+    if (!moving && k.do === 'hold') this.idle(a);
     const rf = (a.gear || []).find(g => g.userData.rifle); if (rf) S.updateRifle?.(a, { pose: (a.cn || '').replace(/^(pose|move|clip|once)_/, '') });
   }
   // tên bắn theo loạt từ hàng cung thủ phía sau đơn vị (ngoài khung hình), rơi vào mục tiêu mốc ghi khi còn xa
