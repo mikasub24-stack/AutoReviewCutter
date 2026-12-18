@@ -233,7 +233,8 @@ export class NativeFilm {
     const order = [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6, 7, -7, 9];
     for (let lv = 0; lv < levels.length; lv++) {
       let best = null, bc = 9;
-      for (const r of [0, 1.6, 3.2, 6]) for (const s of [1, .82, 1.22, .66]) for (const k of order) {
+      // mức nới thêm cú máy cao (cần cẩu) và xa: hẻm núi hai bên dốc, nhìn từ trên cao xuống lòng hẻm mới thấy quân
+      for (const r of lv ? [0, 1.6, 3.2, 6, 10, 16] : [0, 1.6, 3.2, 6]) for (const s of lv ? [1, .82, 1.22, .66, 1.6] : [1, .82, 1.22, .66]) for (const k of order) {
         if (s * hd < 3.2) continue;
         const pick = [k, s, r], e = tryPick(pick, lv); if (!e) continue;
         const c = this.occluded(e, aim, fov);

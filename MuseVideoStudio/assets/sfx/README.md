@@ -18,3 +18,6 @@ Thêm bản thu: bỏ file WAV vào thư mục tương ứng, Muse tự chọn n
 
 Live3D đã gửi sẵn các sự kiện sau nhưng chưa có bản thu thật CC0 nên đang im: `bomb` (bom rơi rít), `dive` (máy bay bổ nhào),
 `rocket` (súng phóng rốc-két), `tracks` (xích xe tăng), `radio` (bộ đàm). Có bản thu thì thả vào thư mục cùng tên là dùng ngay.
+
+Trận thời cổ: Live3D gửi thêm `arrow` (tên bay), `javelin` (lao), `hoof` (vó ngựa phi theo đội kỵ binh); chưa có bản thu thật CC0 nên đang im.
+Bước hành quân (`steps`) và đá lăn nảy xuống sườn (`boom`) dùng bản thu có sẵn. Muốn có tiếng kiếm khiên, tên, vó ngựa: thả WAV CC0 vào thư mục tên trùng (`arrow`, `javelin`, `hoof`) và ghi nguồn vào `NGUON-VA-GIAY-PHEP.json`.
