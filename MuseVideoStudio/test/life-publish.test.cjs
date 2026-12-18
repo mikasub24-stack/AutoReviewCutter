@@ -45,18 +45,18 @@ test('gói đăng truyện chiến tranh: mô tả có bối cảnh thật, đi�
   const o = Plan.parseOutline(outlineJson(), cfg()), script = { ...o, lang: 'en', cast: o.cast };
   script.scenes = o.scenes;
   const pack = Plan.publishPack(script, timelineOf(script));
-  assert.match(pack.description, /^The radio will click once more/);
+  assert.ok(pack.description.startsWith(pack.hashtags.slice(0, 3).join(' ') + '\n\nThe radio will click once more'), 'ba hashtag đầu bài, rồi tới câu mở');
   assert.ok(pack.description.includes(o.context), 'có bối cảnh lịch sử');
   assert.match(pack.description, /What this story shows: The corporal trusts/);
   assert.match(pack.description, /Based on the true story of The Waal crossing at Nijmegen \(20 September 1944\), Nijmegen, the Netherlands\./); assert.match(pack.description, /computer-generated/);
-  assert.match(pack.description, /\nSources\n- A Bridge Too Far, Cornelius Ryan\n/); assert.ok(!/fictional/.test(pack.description));
+  assert.ok(!/fictional/.test(pack.description));   // bản 58: mô tả không còn mục Sources
   assert.match(pack.description, /\nChapters\n0:00 Intro\n/);
   assert.equal(pack.chapters[0].t, 0);
   assert.ok(pack.chapters.length >= 3 && pack.chapters.every((c, i, a) => !i || c.t - a[i - 1].t >= 10), 'chương cách nhau ≥ 10 giây như YouTube yêu cầu');
-  assert.ok(pack.hashtags.length >= 3 && pack.hashtags.length <= 5, pack.hashtags.join(' '));
-  assert.equal(pack.hashtags[0], '#WW2'); assert.ok(pack.hashtags.includes('#SignalCorps') && pack.hashtags.includes('#TrueStory'));
+  assert.ok(pack.hashtags.length >= 3 && pack.hashtags.length <= 6, pack.hashtags.join(' '));
+  assert.equal(pack.hashtags[0], '#WW2'); assert.ok(pack.hashtags.includes('#SignalCorps') && pack.hashtags.includes('#FoxholeLetters'));
   assert.ok(pack.hashtags.every(h => /^#[A-Za-z0-9]+$/.test(h)), 'hashtag không có dấu cách / ký tự lạ');
-  assert.ok(pack.description.trim().endsWith(pack.hashtags.join(' ')));
+  assert.ok(pack.description.trim().endsWith(pack.hashtags.slice(3).join(' ')), 'các hashtag còn lại nằm cuối bài');
 });
 
 test('truyện thời kỳ hư cấu vẫn ghi chú hư cấu, không nhận là chuyện thật', () => {
