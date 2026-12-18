@@ -105,6 +105,11 @@ jobs:
             build/vocal/VocalStudio_artefacts/Release/Browser*.log
             build/vocal/VocalStudio_artefacts/Release/Browser*Test.json
           if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VocalStudio-PluginProbe
+          path: build/vocal/VocalStudioPluginProbe_artefacts/Release/VocalStudioPluginProbe.exe
+          if-no-files-found: error
       - uses: actions/cache/save@v4
         if: always()
         with:
