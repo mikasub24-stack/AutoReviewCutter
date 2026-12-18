@@ -1,6 +1,6 @@
-# Muse Video Studio 1.26.59
+# Muse Video Studio 1.26.60
 
-Gộp bản 1.26.58 với các sửa Live3D (nhánh live3d-fixes). Mọi file Live3D đổi đều nằm trong `live3d-overlay/web`, nên một lần build Muse là đủ, không cần build lại Live3D.
+Bản 1.26.59 đã build ngày 18/12 (14:52); bản này gộp thêm các sửa Live3D (nhánh live3d-fixes) dưới đây. Mọi file Live3D đổi đều nằm trong `live3d-overlay/web`, nên một lần build Muse là đủ, không cần build lại Live3D.
 
 - Camera phim: kiểm tra vật che (lưới tia 5x3), khoảng cách tới cột cờ, nới điều kiện khi hẻm núi hẹp.
 - Cờ Ba Tư (đĩa mặt trời có cánh) và Macedon (mặt trời 16 tia) có huy hiệu; tướng (người đầu mỗi đơn vị cổ đại) mặc áo choàng và mào lông theo màu cờ.

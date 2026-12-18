@@ -2,6 +2,9 @@
 
 Ghi chú để người/trợ lý khác (Codex…) làm tiếp từ repo. Cập nhật: 2026-12-17.
 
+## Cập nhật 18/12 tối: bản 1.26.60
+- 1.26.59 đã build (ce1553b, 14:52 giờ VN). Bản 1.26.60 gộp: lính đứng trên tường (`high`), hải chiến (galley, khu trục hạm, xuồng, biển có sóng), mặt đất kéo dài ngoài mép bản đồ, âm thanh thật mới (dây cung, vó ngựa, hò hét, rên), nhạc nền ghi nguồn. Chi tiết: `MuseVideoStudio/docs/muse-1.26.60-notes.md`. Cảnh 18 Bến Hét hết nền xám.
+
 ## Cập nhật 18/12 (nền Muse 1.26.58)
 - `muse-live3d-work` giờ gồm bản 1.26.58 (`muse-v1.26.58-source`, 55bdccf) cộng các commit Muse mới. Bản 1.26.58 chưa nâng số; build tiếp theo là 1.26.59.
 - **Quan trọng:** `tools/build-installer.cjs` chép mọi file `.js` trong `MuseVideoStudio/live3d-overlay/web` đè lên Live3D lấy từ nhánh `live3d-engine`. Overlay hiện mang **toàn bộ file Live3D đã sửa** so với bản dựng `live3d-engine` 0261d79: native-layout, native-stage, story, storymain, stage-named-portrait, stage-picture-guard (Scenic) cùng native-film, native-battle, native-battle-plan, native-validate, kit-spec, auto-film, horse. Vì vậy **một lần build Muse là đủ, không cần dựng lại Live3D riêng** (bản dựng `live3d-engine` cũ vẫn là nền). Đã chạy thử đúng cách ghép này (engine cũ + overlay) trong trình duyệt: cảnh nạp và vẽ bình thường.
