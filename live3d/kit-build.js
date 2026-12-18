@@ -111,14 +111,14 @@ export function buildKit(m, kit, R, skinHex) {
     if (tr.trim) for (const y of [h / 2 - .015, -h / 2 + .02]) { const band = new THREE.Mesh(new THREE.CylinderGeometry(1.02, 1.02, .035, 28, 1, true), mat(tr.trim, 'linen')); band.scale.set(rx, 1, rz); band.position.y = y; g.add(band); }
     if (tr.type === 'muscle') { for (const sx of [-1, 1]) { const pec = new THREE.Mesh(new THREE.SphereGeometry(.07, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), mat(tr.color, tr.material)); pec.rotation.x = Math.PI / 2; pec.scale.set(1, .35, .7); pec.position.set(sx * rx * .42, h * .22, rz * .86); g.add(pec); } }
     put(B.sp1 || B.hips, g, new THREE.Vector3(cx, hipY + .05 + h / 2, cz));
-    // pteruges: dải da/vải treo quanh hông, hai lớp so le
-    const pg = new THREE.Group(), n = 16, pm = mat(tr.trim || tr.color, tr.trim ? 'linen' : tr.material);
+    // pteruges: dải da/vải treo quanh hông, hai lớp so le (áo giáp xích thời trung cổ không có: vạt xích dài tới đùi/gối thay thế, dựng ở phần váy bên dưới)
+    if (tr.type !== 'mail') { const pg = new THREE.Group(), n = 16, pm = mat(tr.trim || tr.color, tr.trim ? 'linen' : tr.material);
     for (let L = 0; L < 2; L++) for (let i = 0; i < n; i++) { const a = (i + L * .5) / n * Math.PI * 2, s = new THREE.Mesh(new THREE.BoxGeometry(.058, .2 - L * .05, .012), pm); s.position.set(Math.sin(a) * rx * 1.05, -.1 + L * .03, Math.cos(a) * rz * 1.12); s.rotation.y = a; s.rotation.x = -.12; pg.add(s); }
-    put(B.hips, pg, new THREE.Vector3(cx, hipY + .02, cz));
+    put(B.hips, pg, new THREE.Vector3(cx, hipY + .02, cz)); }
   }
   { // váy áo: áo chẽn dài (tunic/robe) hoặc áo lót dưới giáp
-    const len = { hip: .1, thigh: .26, knee: .44 }[tr.length || (tr.type === 'robe' ? 'knee' : 'thigh')] + (tr.type === 'robe' ? .1 : 0), col = armour ? (P.legs.type === 'trousers' ? P.legs.color : '#d9cfb6') : tr.color;
-    const sk = new THREE.Mesh(skirtGeo(1, tr.type === 'robe' ? 1.45 : 1.3, len, armour ? 18 : 13), mat(col, armour ? 'linen' : tr.material)); sk.scale.set(rx * .95, 1, rz * 1.15);
+    const len = { hip: .1, thigh: .26, knee: .44 }[tr.length || (tr.type === 'robe' ? 'knee' : 'thigh')] + (tr.type === 'robe' ? .1 : 0), hauberk = tr.type === 'mail', col = hauberk ? tr.color : armour ? (P.legs.type === 'trousers' ? P.legs.color : '#d9cfb6') : tr.color;
+    const sk = new THREE.Mesh(skirtGeo(1, tr.type === 'robe' ? 1.45 : 1.3, len, armour ? 18 : 13), hauberk ? mat(col, tr.material, look) : mat(col, armour ? 'linen' : tr.material)); sk.scale.set(rx * .95, 1, rz * 1.15);
     put(B.hips, wrap(sk), new THREE.Vector3(cx, hipY + .02 - len / 2, cz));
     if (!armour && tr.trim) { const hem = new THREE.Mesh(new THREE.CylinderGeometry(1.29, 1.3, .03, 28, 1, true), mat(tr.trim, 'linen')); hem.scale.copy(sk.scale); put(B.hips, wrap(hem), new THREE.Vector3(cx, hipY + .02 - len + .015, cz)); }
     if (!armour) { const belt = new THREE.Mesh(new THREE.CylinderGeometry(1.03, 1.03, .04, 28, 1, true), mat('#5a3e24', 'leather')); belt.scale.set(rx * .95, 1, rz * 1.08); put(B.hips, wrap(belt), new THREE.Vector3(cx, hipY + .07, cz)); }

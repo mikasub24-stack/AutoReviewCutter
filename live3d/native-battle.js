@@ -67,10 +67,19 @@ export class NativeBattle extends Battle {
     rot(b.ra, .06 * A * breath, 0, .05 * A * shift);
     rot(b.la, .06 * A * breath, 0, -.05 * A * shift);
   }
-  foeNear(a) {
-    let best = null, bd = 3.4 * 3.4;
+  foeNear(a, rad = 3.4) {
+    let best = null, bd = rad * rad;
     for (const u of this.units) for (const b of u.men) { if (b.dead || b.sd === a.sd || b === a) continue; const dx = b.pos.x - a.pos.x, dz = b.pz - a.pz, d2 = dx * dx + dz * dz; if (d2 < bd) { bd = d2; best = b; } }
     return best;
+  }
+  // nhát đâm/chém trúng: có xác suất làm đối thủ ngã (không phụ thuộc mốc kịch bản). Giữ lại đa số quân: tối đa 35% mỗi đơn vị, luôn còn ≥ nửa, người cầm cờ/chỉ huy (slot 0) chỉ ngã theo mốc kịch bản.
+  alive(u) { return u.men.reduce((c, m) => c + (m.dead || m.doom < 1e8 ? 0 : 1), 0); }
+  strike(a, p = .24) {
+    const foe = a.foe; if (!foe || foe.dead || foe.doom < 1e8 || foe.slot === 0 || !foe.unit) return false;
+    if (Math.hypot(foe.pos.x - a.pos.x, foe.pz - a.pz) > 3.2) return false;
+    const fu = foe.unit, n = fu.def.count; fu.autoLost = fu.autoLost || 0;
+    if (fu.autoLost >= Math.floor(n * .35) || this.alive(fu) <= Math.ceil(n * .5) || this.R() > p) return false;
+    fu.autoLost++; foe.doom = this.t + .12 + this.R() * .3; foe.dd = 'back'; return true;
   }
   thrust(a, dt, H) {
     const m = a.m; if (!m) return;
@@ -83,8 +92,8 @@ export class NativeBattle extends Battle {
     const ph = a.thrP, e = ph < .3 ? ph / .3 : ph < .5 ? 1 : 1 - (ph - .5) / .5, k = e * e * (3 - 2 * e);
     const hp3 = V3(a.pos.x, H(a.pos.x, a.pz) + 1.3, a.pz);
     if (bl) {   // kiếm: vút gió lúc bổ xuống, kim loại va nhau lúc trúng
-      if (ph < .1) { a.sw1 = a.sw2 = false; } if (ph >= .2 && !a.sw1) { a.sw1 = true; this.fx.emit('swish', hp3, .4, 0, null); } if (ph >= .45 && !a.sw2) { a.sw2 = true; this.fx.emit('clash', hp3, .35, 0, null); }
-    } else { if (!a.thrHit && ph >= .3) { a.thrHit = true; this.fx.emit('spearhit', hp3, .3, 0, null); } if (ph < .3) a.thrHit = false; }   // giáo đâm vào khiên gỗ/mây
+      if (ph < .1) { a.sw1 = a.sw2 = false; } if (ph >= .2 && !a.sw1) { a.sw1 = true; this.fx.emit('swish', hp3, .4, 0, null); } if (ph >= .45 && !a.sw2) { a.sw2 = true; this.fx.emit('clash', hp3, .35, 0, null); this.strike(a); }
+    } else { if (!a.thrHit && ph >= .3) { a.thrHit = true; this.fx.emit('spearhit', hp3, .3, 0, null); this.strike(a); } if (ph < .3) a.thrHit = false; }   // giáo đâm vào khiên gỗ/mây
     a.root.updateMatrixWorld(true);
     const f = V3(Math.sin(a.yaw), 0, Math.cos(a.yaw)), up = V3(0, 1, 0), lat = new THREE.Vector3().crossVectors(f, up), q = new THREE.Quaternion(), pq = new THREE.Quaternion(), wq = new THREE.Quaternion();
     const swing = (b, axis, ang) => { if (!b || !b.parent) return; this.track(a, b); b.parent.getWorldQuaternion(pq); b.getWorldQuaternion(wq); q.setFromAxisAngle(axis, ang); wq.premultiply(q); b.quaternion.copy(pq.invert().multiply(wq)); this.tracked(a, b); b.updateMatrixWorld(true); };
@@ -274,6 +283,15 @@ export class NativeBattle extends Battle {
     const d = from.distanceTo(to), T = arrow ? 1.1 + d / 55 : .55 + d / 22, h = arrow ? 3 + d * .16 : 1 + d * .14;
     g.position.copy(from); this.scene.add(g); this.miss.push({ g, a: from.clone(), b: to.clone(), T, h, t: 0, L, stuck: 0 });
   }
+  // mũi tên rơi trúng người đứng gần chỗ cắm thì có thể hạ người đó (cùng giới hạn như đâm/chém)
+  arrowHit(p) {
+    let best = null, bd = 1.1 * 1.1;
+    for (const u of this.units) for (const b of u.men) { if (b.dead || b.doom < 1e8 || b.slot === 0) continue; const dx = b.pos.x - p.x, dz = b.pz - p.z, d2 = dx * dx + dz * dz; if (d2 < bd) { bd = d2; best = b; } }
+    if (!best || !best.unit || this.R() > .22) return;
+    const fu = best.unit, n = fu.def.count; fu.autoLost = fu.autoLost || 0;
+    if (fu.autoLost >= Math.floor(n * .35) || this.alive(fu) <= Math.ceil(n * .5)) return;
+    fu.autoLost++; best.doom = this.t + .1 + this.R() * .3; best.dd = 'back';
+  }
   stepMissiles(dt, H) {
     const at = (m, u) => m.a.clone().lerp(m.b, u).setY(m.a.y + (m.b.y - m.a.y) * u + 4 * m.h * u * (1 - u));
     for (let i = this.miss.length - 1; i >= 0; i--) { const m = this.miss[i];
@@ -282,6 +300,7 @@ export class NativeBattle extends Battle {
       m.g.position.copy(p); m.g.lookAt(p.clone().add(dir));
       if (u >= 1) { const gy = H(p.x, p.z); m.g.position.copy(p).addScaledVector(dir, -m.L * .3); m.g.position.y = Math.max(m.g.position.y, gy + m.L * .15); m.stuck = 1e-3;   /* cắm xuống đất, bụi nhẹ */
         this.fx.puff('smoke', V3(p.x, gy + .1, p.z), V3(0, .4, 0), .35, .25, .6, 0x8a7a5e, 0xa89878, false, .35, .5, .1);
+        this.arrowHit(p);
         if ((this.arrN = (this.arrN || 0) + 1) % 3 === 0) this.fx.emit('arrowhit', V3(p.x, gy + .3, p.z), .3, 0, null); }   /* tên cắm xuống: cứ ba mũi phát một tiếng, khỏi thành tràng */
     }
   }
@@ -310,7 +329,7 @@ export class NativeBattle extends Battle {
   // kỵ binh: ngựa đi đúng đường, đúng lúc như bộ binh nhưng nhanh hơn; người ngồi giữa lưng, hai chân kẹp hai bên sườn ngựa.
   // Đến mốc ngã: người rơi xuống đất cạnh ngựa, ngựa đứng lại. Gần mục tiêu thì phóng lao, xa thì cung thủ phía sau bắn tên (volley).
   stepRider(a, unit, s, k, yaw, speed, tc, shooting, dt, H) {
-    const S = this.S, R = this.R, fx = this.fx, hz = a.horse, hg = hz.group; a.mixer.update(dt);
+    const S = this.S, R = this.R, fx = this.fx, hz = a.horse, hg = hz.group; a.mixer.update(dt); this.unmod(a);
     if (a.dead) { hz.update(dt, 0); a.deadT += dt; a.baseY = H(a.pos.x, a.pz); a.root.position.set(a.pos.x, a.baseY, a.pz); S.dieFX(a, { pose: 'die', f: 1, dir: a.dd }, 1 + a.deadT / S.dur); return; }
     if (this.t > a.doom) { a.dead = true; a.st = 'dying'; a.deadT = 0; a.dd = 'back'; this.setAct(a, ['pose_stand']);
       const sx = Math.cos(a.yaw), sz = -Math.sin(a.yaw); a.pos.x = hg.position.x + sx * 1.1; a.pz = hg.position.z + sz * 1.1; a.pos.z = a.pz;   // ngã xuống đất bên sườn ngựa
@@ -330,6 +349,11 @@ export class NativeBattle extends Battle {
     a.root.rotation.y = a.yaw; a.root.position.copy(seat); a.root.updateMatrixWorld(true);   // đặt hông người đúng giữa lưng ngựa
     const hip = a.m.getObjectByName('mixamorigHips'); if (hip) a.root.position.add(seat.clone().sub(hip.getWorldPosition(new THREE.Vector3())));
     straddle(a);
+    if (this.pre) {   // kỵ binh có giáo/kiếm: đâm, chém kẻ địch lao tới sát
+      if (this.t > (a.foeT || 0)) { a.foeT = this.t + .3 + R() * .25; a.foe = this.foeNear(a, 3.6); }
+      const foe = a.foe && !a.foe.dead ? a.foe : null;
+      if (foe) this.thrust(a, dt, H); else if (a.spQ0) { this.spearRest(a); a.thrP = null; }
+    }
     if (this.pre && shooting && tc && (a.fireT -= dt) <= 0) { const dd = Math.hypot(tc[0] - a.pos.x, tc[1] - a.pz); a.fireT = 2.4 + R() * 2.6;
       if (dd < 40 && a.slot % 2 === 0) { const wa = Math.atan2(tc[0] - a.pos.x, tc[1] - a.pz), f3 = V3(Math.sin(wa), 0, Math.cos(wa)), aim = V3(tc[0] + (R() - .5) * 6, 0, tc[1] + (R() - .5) * 6); aim.y = H(aim.x, aim.z);
         this.missile('javelin', seat.clone().setY(seat.y + .7).addScaledVector(f3, .5), aim); } }
