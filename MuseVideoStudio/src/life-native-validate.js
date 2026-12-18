@@ -65,7 +65,11 @@ function checkNativeScene(s, actorIds=[]) {
   const ids=new Set();
   for(const [i,o] of s.objects.entries()){
     const p='đối tượng '+(i+1);
-    if(!o||typeof o.id!=='string'||! /^[a-z][a-z0-9_]{0,35}$/.test(o.id)||ids.has(o.id)||!kinds.has(o.kind))die(p+' không hợp lệ hoặc dạng hình chưa hỗ trợ');
+    const why=!o||typeof o.id!=='string'?'thiếu id chuỗi'
+      :!/^[a-z][a-z0-9_]{0,35}$/.test(o.id)?`id «${String(o.id).slice(0,48)}» sai: chỉ dùng a-z, 0-9, _; bắt đầu bằng chữ thường; tối đa 36 ký tự`
+      :ids.has(o.id)?`id «${o.id}» bị trùng với một đối tượng khác trong cùng cảnh`
+      :!kinds.has(o.kind)?`dạng «${String(o.kind).slice(0,32)}» chưa hỗ trợ (chỉ có: ${[...kinds].join(', ')})`:'';
+    if(why)die(p+' không hợp lệ hoặc dạng hình chưa hỗ trợ: '+why);
     ids.add(o.id);needMat(o.mat);
     if(mats[o.mat].surface&&!['box','profile'].includes(o.kind))die(p+'.surface chỉ dùng hộp và biên dạng đùn');
     vec(o.at??[0,0,0],3,-120,120,p+'.at');

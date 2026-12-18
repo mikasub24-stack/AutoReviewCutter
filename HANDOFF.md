@@ -73,6 +73,10 @@ Live3D và Muse là hai lịch sử riêng trong cùng repo (Live3D: gốc là `
 - 1.26.60 build lần đầu lỗi EBUSY ngẫu nhiên (Windows khoá file lúc electron-builder chép): `tools/build-installer.cjs` giờ tự dựng lại tối đa 4 lần khi gặp EBUSY/EPERM, workflow loại thư mục khỏi Defender và báo lỗi nếu thiếu file Setup.
 - Lỗi thật khi viết truyện (Hengyang): `src/life-drawing-brief.cjs` đòi `ground.edge:"dirt"` cho đường ray và sông (Live3D cấm edge trên nước/kim loại → AI không thể làm đúng, bấm «Viết tiếp» vẫn lặp lỗi), và AI nối chi tiết nền vào tên khối bố cục thay vì `@terrain`. Sửa: Muse tự nối terrain/light vào `nativeStage.terrain/light`; chỉ đòi mép đất khi vật liệu là finish `ground`; prompt bước 1 nói rõ edge chỉ cho lối đất. Thêm: lượt viết cuối (ATTEMPTS-1) trong `life-write.cjs` nhận cảnh có hình hợp lệ nhưng lệch chi tiết bản bóc tách (ghi vào log), thay vì dừng cả truyện. Test: `test/life-drawing-autolink.test.cjs`.
 
+## Cập nhật 18/12 đêm: bản 1.26.62
+- Hengyang lần 2: `life-drawing-brief.cjs verify` cho nhiều chi tiết cùng nối `@terrain`/`@light` (nền, ánh sáng chỉ có một); `life-native-validate.js` (và bản sao trong `live3d-overlay/web/native-validate.js`, giữ y hệt) báo rõ đối tượng sai vì id / trùng / dạng nào; id chi tiết bản bóc tách tối đa 36 ký tự như id đối tượng. Bản `live3d/native-validate.js` ở `live3d-fixes` chưa chép (chỉ đổi câu báo lỗi, chưa đẩy để khỏi kích build Live3D); chép sang khi sửa Live3D lần tới.
+- Test mới trong `test/life-drawing-autolink.test.cjs`. Sandbox không có `qrcode` / `playwright-core` nên 64 test license / Flow / main không chạy được ở đây (không liên quan thay đổi này).
+
 ## Chạy kiểm thử
 - Muse: `cd MuseVideoStudio && for t in life life-war life-live3d-errors life-quality life-film life-war-sound life-model-steps life-forest life-places life-nations life-motion life-assets life-airdrop; do node --test test/$t.test.cjs; done`
 - Live3D: `cd live3d && node --test tests/shape.test.mjs`

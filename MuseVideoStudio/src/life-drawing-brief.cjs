@@ -4,7 +4,7 @@ const {compileNativeLayout}=require('./life-native-layout.js');
 const forms = new Set(['model','box','cylinder','sphere','profile','planks','beam','grove','ribbon','groundcover','bridge','shelter','watercraft','planter','seedling','vessel','sweep','loft','wall','roof','cabinet','row','grid','stairs','terrain','light','paving','actor','revolve','unit','terraces']);
 const finishes = new Set(['wood','stone','ground','fabric','metal','water','leaf','glass','matte','brick']);
 const traits = new Set(['curved','loop','hollow','patchy','staggered']);
-const id = v => typeof v === 'string' && /^[a-z][a-z0-9_]{0,39}$/.test(v);
+const id = v => typeof v === 'string' && /^[a-z][a-z0-9_]{0,35}$/.test(v);   // 36 ký tự như id đối tượng của Live3D (ID chi tiết được dùng lại làm ID hình)
 const plain = v => v && typeof v === 'object' && !Array.isArray(v);
 const norm = s => String(s || '').normalize('NFC').replace(/\s+/gu,' ').trim().toLowerCase();
 const clip = (s,n) => String(s || '').slice(0,n);
@@ -98,7 +98,9 @@ function check(raw, config, outline, numbers) {
     if(typeof notes!=='string'||notes.trim().length<6||notes.length>400||!Array.isArray(features)||features.length<1||features.length>18) fail(`Cảnh ${n}: cần ghi chú cụ thể và 1–18 chi tiết.`);
     const ids = new Set();
     const clean = features.map(f=>{
-      if(!plain(f)||!id(f.id)||ids.has(f.id)||!forms.has(f.form)) fail(`Cảnh ${n}: ID trùng/không hợp lệ hoặc loại hình không hỗ trợ.`);
+      if(!plain(f)||!id(f.id)||ids.has(f.id)||!forms.has(f.form)) fail(`Cảnh ${n}: ID trùng/không hợp lệ hoặc loại hình không hỗ trợ` + (!plain(f) ? ' (chi tiết phải là một đối tượng).'
+        : !id(f.id) ? ` (id «${String(f.id).slice(0, 48)}» sai: chỉ a-z, 0-9, _; bắt đầu bằng chữ thường; tối đa 36 ký tự).`
+        : ids.has(f.id) ? ` (id «${f.id}» bị trùng trong cảnh).` : ` («${String(f.form).slice(0, 32)}» không nằm trong: ${[...forms].join(', ')}).`));
       ids.add(f.id);
       if(typeof f.source!=='string'||norm(f.source).length<3||f.source.length>150||!strings.some(s=>s.includes(norm(f.source)))) fail(`Cảnh ${n}, ${f.id}: source phải trích từ lời gốc của cảnh.`);
       if(typeof f.detail!=='string'||f.detail.trim().length<6||f.detail.length>180) fail(`Cảnh ${n}, ${f.id}: mô tả rõ chi tiết cần thấy.`);
@@ -296,7 +298,10 @@ function verify(scene, brief, {cinematic=false}={}) {
     }
     linked.set(f.id,a);
     for(const key of a){
-      if(used.has(key)){errors.push(`${f.id}: hình ${key} đã dùng cho chi tiết khác.`);continue;}
+      // Nền và ánh sáng của một cảnh chỉ có MỘT (nativeStage.terrain / .light): nhiều chi tiết (đất thành phố, đường ray, sông...)
+      // cùng mô tả nền đó nên cùng nối vào @terrain là đúng; các hình khác vẫn chỉ dành cho một chi tiết.
+      const shared=key==='@terrain'||key==='@light';
+      if(!shared&&used.has(key)){errors.push(`${f.id}: hình ${key} đã dùng cho chi tiết khác.`);continue;}
       used.add(key);
       const part=parts.get(key), g=part?.g;
       if(!g||g.kind!==f.form){

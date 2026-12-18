@@ -76,3 +76,34 @@ test('lượt cuối nhận cảnh vẽ được nhưng còn lệch chi tiết, 
   assert.equal(out.script.scenes.length, 33);
   assert.ok(progress.length > 0);
 });
+
+// Lỗi thật (Hengyang, lần 2): cảnh nào cũng báo «city_ground: hình @terrain đã dùng cho chi tiết khác» + «đối tượng N không hợp lệ»
+// (không nói sai ở đâu nên AI không sửa được). Nền / ánh sáng chỉ có một nên nhiều chi tiết cùng nối vào được.
+const multiOutline = { scenes: [{ title: 'Ga Hành Dương', summary: 'Nền thành phố, bờ sông và sông Tương.', place: 'city', tod: 'day' }] };
+const multiBrief = { briefs: [{ n: 1, notes: 'Toàn cảnh thành phố, sông bên phải, trời nhiều mây.', features: [
+  { id: 'city_ground', source: 'Nền thành phố', detail: 'mặt đất phố xá', form: 'terrain' },
+  { id: 'river_bank', source: 'bờ sông', detail: 'bờ sông đất', form: 'terrain' },
+  { id: 'xiang_river', source: 'sông Tương', detail: 'dòng sông', form: 'ribbon', ground: { widthM: [8, 20] } },
+] }] };
+
+test('hai chi tiết cùng là nền của cảnh: cùng nối @terrain, không còn báo «đã dùng cho chi tiết khác»', () => {
+  const b = [...Drawing.check(multiBrief, config, multiOutline, [1]).values()][0];
+  const errs = Drawing.verify({ nativeStage: stage(), drawingLinks: { city_ground: ['@terrain'], river_bank: ['@terrain'], xiang_river: ['xiang_river'] } }, b);
+  assert.ok(!errs.some(e => /đã dùng cho chi tiết khác/.test(e)), errs.join(' | '));
+});
+
+test('AI nối một dải sông vào @terrain: lỗi trỏ đúng dải sông, không đổ cho chi tiết nền', () => {
+  const b = [...Drawing.check(multiBrief, config, multiOutline, [1]).values()][0];
+  const errs = Drawing.verify({ nativeStage: stage(), drawingLinks: { city_ground: ['city_ground'], river_bank: ['@terrain'], xiang_river: ['@terrain'] } }, b);
+  assert.ok(errs.some(e => /xiang_river.*@terrain.*ribbon/.test(e)), errs.join(' | '));
+  assert.ok(!errs.some(e => /city_ground.*đã dùng/.test(e)), errs.join(' | '));
+});
+
+const { checkNativeScene } = require('../src/life-native-validate.js');
+test('đối tượng sai: lỗi nói rõ id hay dạng nào và vì sao', () => {
+  const messageFor = bad => { const st = stage(); st.objects.push(bad); try { checkNativeScene(st); } catch (e) { return e.message; } return ''; };
+  assert.match(messageFor({ id: 'Railway_Main', kind: 'box', mat: 'dat', at: [0, 0, 0], size: [1, 1, 1] }), /đối tượng 4 không hợp lệ.*«Railway_Main» sai.*chữ thường/);
+  assert.match(messageFor({ id: 'city_ground', kind: 'box', mat: 'dat', at: [0, 0, 0], size: [1, 1, 1] }), /đối tượng 4 không hợp lệ.*«city_ground» bị trùng/);
+  assert.match(messageFor({ id: 'tracks', kind: 'rail', mat: 'ray', path: [[0, 0, 0], [5, 0, 0]] }), /đối tượng 4 không hợp lệ.*«rail» chưa hỗ trợ.*ribbon/);
+  assert.match(messageFor({ id: 'a'.repeat(40), kind: 'box', mat: 'dat', at: [0, 0, 0], size: [1, 1, 1] }), /sai.*tối đa 36/);
+});
