@@ -32,7 +32,10 @@ int runStudioSelfTests(const juce::String& commandLine){
             parameter("Key")->setValueNotifyingHost(0.0f);
             parameter("Scale")->setValueNotifyingHost(.5f);
             check(engine.fixTuneArtifacts().wasOk(),"send only confirmed Key/Scale");
-            check(std::abs(parameter("Key")->getValue()-9.0f/11.0f)<.0001f&&parameter("Scale")->getValue()>.99f,"correct a manually drifted plugin key and scale");
+            check(std::abs(parameter("Key")->getValue()-5.0f/11.0f)<.0001f
+                  &&parameter("Key")->getCurrentValueAsText()=="D"
+                  &&parameter("Scale")->getCurrentValueAsText()=="Major",
+                  "correct a manually drifted plugin key and scale");
             check(snapshotOther()==beforeFix&&!engine.canUndoTuneArtifacts(),"no other VST3 setting changes when fixing tone");
             check(engine.saveProject(project).wasOk()&&engine.loadProject(project).wasOk(),"persist tone with installed VST3 state");
             check(engine.songTonic==2&&!engine.songMinor&&snapshotOther()==beforeFix,"stored tone and other settings survive reopening");
