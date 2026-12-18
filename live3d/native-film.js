@@ -183,6 +183,11 @@ export class NativeFilm {
         if (ray.intersectObjects(o.meshes, false).length) return true;
       }
     }
+    // ống kính không sát người lính hay thân xe: người đứng sát máy thì vải áo che gần hết khung
+    for (const u of this.B.units || []) {
+      for (const a of u.men || []) { if (a.dead || !a.pos) continue; const z = a.pz ?? a.pos.z; if (Math.hypot(eye.x - a.pos.x, eye.z - z) < 1.8 && eye.y < H(a.pos.x, z) + 2.8) return true; }
+      for (const v of u.cars || []) { const g = v.g && v.g.position; if (g && Math.hypot(eye.x - g.x, eye.z - g.z) < 5 && eye.y < g.y + 3.8) return true; }
+    }
     const men = []; for (const u of this.B.units || []) for (const a of u.men || []) if (!a.dead && a.pos) men.push(a);
     if (men.length) for (let i = 1; i <= 8; i++) {
       const q = eye.clone().lerp(aim, Math.min(.35, 2.2 / Math.max(1, len)) * i / 8);

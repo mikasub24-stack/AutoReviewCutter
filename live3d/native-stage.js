@@ -580,6 +580,7 @@ export function buildNativeScene(scene,renderer,s,actorIds=[],skyLight=null,libr
   }
   const motion=[], deckSurfaces=[], waterTime={value:0}, breezeTime={value:0};
   const foliageMeshes=[];
+  const placed=[];
   // Gió nhẹ mặc định: cỏ, lá, cây luôn lay trừ khi kịch bản ghi rõ breeze:0 (lặng gió).
   const breeze=s.light.breeze??.45;
   // Cây/bụi dạng nhân bản: thân đung đưa theo bình phương độ cao (gốc đứng yên), lá rung nhanh hơn.
@@ -1121,7 +1122,39 @@ export function buildNativeScene(scene,renderer,s,actorIds=[],skyLight=null,libr
       local.position.y=w.y+(o.style==='raft'?.035:o.size[1]*(o.style==='cargo'?.74:.51));
     }
     if(o.kind==='grove')local.traverse(q=>{if(q.isInstancedMesh)foliageMeshes.push(q);});
+    placed.push([o,local]);
     group.add(local);if(o.motion)motion.push([local,o.motion,o.yaw??0]);
+  }
+  // Trọng lực: thùng, hộp, thùng phuy nhỏ đặt lơ lửng mà không dính, không tựa vào vật nào thì rơi xuống chỗ đỡ gần nhất (mặt đất hoặc mặt trên vật bên dưới).
+  // Vật chạm / nằm trong vật khác (biển gắn cột, ván trên giá) giữ nguyên; vật lớn hơn 3,2 m, vật có motion, vật đánh dấu float:true giữ nguyên.
+  {
+    group.updateMatrixWorld(true);
+    const solid=placed.filter(([o])=>!['grove','groundcover','ribbon','terraces'].includes(o.kind)).map(([o,l])=>[l,new THREE.Box3().setFromObject(l),o.kind==='shelter']);
+    const tents=placed.filter(([o])=>o.kind==='shelter').map(([o,l])=>new THREE.Box3().setFromObject(l));   // mái lều dốc: không làm chỗ đặt thùng
+    for(const [o,l] of placed){
+      if(!['box','cylinder'].includes(o.kind)||o.motion||o.float||o.attachedTo)continue;
+      const b=new THREE.Box3().setFromObject(l),sz=b.getSize(new THREE.Vector3());if(Math.max(sz.x,sz.y,sz.z)>3.2||!isFinite(sz.y))continue;
+      // đang nằm trên (hoặc trong) khu đất của một lều: dời ngang tới chỗ trống gần nhất (không đè lều nào) rồi mới rơi xuống đất
+      {
+        const onTent=bb=>tents.some(c=>!(c.max.x<bb.min.x-.25||c.min.x>bb.max.x+.25||c.max.z<bb.min.z-.25||c.min.z>bb.max.z+.25));
+        if(onTent(b)){
+          let moved=false;
+          for(const d of [1.4,2.4,3.4,4.6,6.2,8])for(let k=0;k<8&&!moved;k++){
+            const a=k*Math.PI/4,dx=Math.cos(a)*d,dz=Math.sin(a)*d,t=b.clone().translate(new THREE.Vector3(dx,0,dz));
+            if(!onTent(t)){l.position.x+=dx;l.position.z+=dz;b.copy(t);moved=true;}
+          }
+        }
+      }
+      const e=b.clone().expandByScalar(.12);let touch=false,top=-Infinity;
+      for(const [x,z] of [[b.min.x,b.min.z],[b.max.x,b.min.z],[b.min.x,b.max.z],[b.max.x,b.max.z],[(b.min.x+b.max.x)/2,(b.min.z+b.max.z)/2]])top=Math.max(top,hgt(x,z));
+      for(const [l2,c,isTent] of solid){
+        if(l2===l)continue;
+        if(c.max.x<b.min.x||c.min.x>b.max.x||c.max.z<b.min.z||c.min.z>b.max.z){if(e.intersectsBox(c))touch=true;continue;}
+        if(c.max.y<=b.min.y+.3){if(!isTent)top=Math.max(top,c.max.y);}else if(e.intersectsBox(c))touch=true;
+      }
+      const gap=b.min.y-top;if(!touch&&gap>.35)l.position.y-=gap;
+    }
+    group.updateMatrixWorld(true);
   }
   renderer.toneMappingExposure=1.02;scene.environment=null;scene.background=new THREE.Color(s.light.sky);
   if(s.light.atmosphere)group.add(nativeWeather({seed:s.seed??23,...s.light.atmosphere},s.light));
