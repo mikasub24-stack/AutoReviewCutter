@@ -356,7 +356,7 @@ function checkPeriodBrief(p,actorIds) {
 // Trận đánh theo kịch bản: mỗi đơn vị có đường đi và việc làm theo thứ tự lời kể.
 // Kiểm cả diễn biến: tiến công phải lại gần mục tiêu, rút lui phải xa ra, bắn phải có mục tiêu ở phe kia,
 // không ai chạy nhanh hơn sức người hay sức xe, thương vong không vượt quân số.
-const BATTLE_KINDS={infantry:7,cavalry:14,tank:15,truck:18,jeep:22,halftrack:15,howitzer:0,helicopter:60};
+const BATTLE_KINDS={infantry:7,cavalry:14,tank:15,truck:18,jeep:22,halftrack:15,howitzer:0,helicopter:60,galley:7,destroyer:16,patrol_boat:20,landing_craft:9,sampan:3};   // tàu thuyền: galley (chiến thuyền chèo thời cổ), destroyer (khu trục hạm), patrol_boat, landing_craft, sampan; đặt trên mặt nước y=0
 const BATTLE_DO=['hold','move','advance','fire','retreat','prone','fall'];
 const BATTLE_EV=['shell','airstrike','napalm','smoke','flare','airdrop','paradrop','rockfall'];   // rockfall: đá tảng lăn từ sườn núi, vách đèo xuống chỗ at
 const DROP_PLANES=['cv2','cv7','c123','c130','c47'],DROP_YEARS={cv2:1961,cv7:1964,c123:1955,c130:1956,c47:1941},DROP_FALL={airdrop:8.4,paradrop:6.7};
@@ -386,8 +386,8 @@ function checkBattle(b,size,period){
   for(const u of ids.values()){
     const p='battle.'+u.id;let lost=0;
     checkKeys(u.keys,p+'.keys',k=>{
-      for(const q of Object.keys(k))if(!['p','line','at','do','target','losses','face','cover'].includes(q))die(p+'.keys không hỗ trợ '+q);
-      at(k.at,p+'.at');if(!BATTLE_DO.includes(k.do))die(p+'.do chưa hỗ trợ '+k.do);
+      for(const q of Object.keys(k))if(!['p','line','at','do','target','losses','face','cover','high'].includes(q))die(p+'.keys không hỗ trợ '+q);
+      at(k.at,p+'.at');if(k.high!=null){number(k.high,0,40,p+'.high');if(u.kind!=='infantry')die(p+'.high: chỉ bộ binh mới đứng trên tường, tháp (độ cao mét so với mặt đất, 0 đến 40)');}if(!BATTLE_DO.includes(k.do))die(p+'.do chưa hỗ trợ '+k.do);
       if(k.face!=null)at(k.face,p+'.face');
       if(k.losses!=null){if(!Number.isInteger(k.losses)||k.losses<1)die(p+'.losses');lost+=k.losses;}
       if(k.target!=null){const t=ids.get(k.target);if(!t)die(p+'.target không có đơn vị '+k.target);if(t.side===u.side)die(p+' nhắm vào đơn vị cùng phe '+k.target);}

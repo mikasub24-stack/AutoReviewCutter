@@ -111,7 +111,7 @@ function expandBattleKits(timeline) {
     const ns = sc && sc.nativeStage, b = ns && ns.battle; if (!b || !ns.period) return;
     const items = Array.isArray(ns.period.items) ? ns.period.items : (ns.period.items = []), year = ns.period.year, region = (ns.period.regions || [])[0];
     for (const u of b.units || []) {
-      if (!u || (u.kind !== 'infantry' && u.kind !== 'cavalry')) continue;
+      if (!u || (u.kind !== 'infantry' && u.kind !== 'cavalry' && u.kind !== 'galley')) continue;
       const side = sides[u.side === 'b' ? 1 : 0] || {}, people = side.id || (u.side === 'b' ? 'host_b' : 'host_a');
       let k = items.find(it => it && it.kind === 'kit' && it.unit === u.id);
       const parts = expandKit(u, people, year, side.uniform || [], k && k.parts);

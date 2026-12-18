@@ -9,10 +9,14 @@ import { unitAt } from './native-battle-plan.js';
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 const MIN_SHOT = 2.6, MAX_SHOT = 6.5;   // giây
 
+/* hệ số cỡ tàu cho vị trí máy quay (khu trục hạm ~108 m, chiến thuyền chèo ~38 m, xuồng ~10 m) */
+/* nửa dài, nửa rộng, cao của từng loại tàu (m) để máy không chui vào thân tàu */
+const SHIPD = { destroyer: [54, 6.5, 30], galley: [19, 4.5, 14], patrol_boat: [8, 2.4, 6], landing_craft: [8, 3.2, 5], sampan: [3.5, 1.2, 3] };
+const SHIPF = { destroyer: 3.6, galley: 2.0, patrol_boat: 1.5, landing_craft: 1.5, sampan: 1 };
 export class NativeFilm {
   constructor(S, B, stage) {
     this.S = S; this.B = B; this.stage = stage; this.dur = Math.max(1, S.dur || 10);
-    const H = (x, z) => (S.env?.hgt ? S.env.hgt(x, z) : 0); this.H = H;
+    const H0 = (x, z) => (S.env?.hgt ? S.env.hgt(x, z) : 0), SEA = new Set(['galley', 'destroyer', 'patrol_boat', 'landing_craft', 'sampan']), sea = ((B.plan && B.plan.units) || []).some(u => SEA.has(u.kind)), H = sea ? (x, z) => Math.max(H0(x, z), 0) : H0; this.sea = sea; this.H = H;   // trận biển: mặt nước (y=0) là mặt đất của camera, không chui xuống đáy biển
     const plan = B.plan, cam0 = stage.cameras[0];
     // trục hai phe
     const side = sd => { const us = plan.units.filter(u => (u.side === 'b') === sd); const c = V3(0, 0, 0); for (const u of us) { const s = unitAt(u, 0); c.x += s.x; c.z += s.z; } return us.length ? c.multiplyScalar(1 / us.length) : c; };
@@ -100,7 +104,22 @@ export class NativeFilm {
   dirOf(d) { return d?.dir ? d.dir.clone() : V3(1, 0, 0); }
   dropOf(b) { return (this.B.drops || []).find(d => d.e === b.ev); }
   // chỗ đặt máy và điểm nhìn mong muốn ở thời điểm p
+  // máy không được nằm trong thân tàu (nhìn từ trong ra thấy tối đen): đẩy ra ngoài mạn tàu gần nhất
   want(shot, p) {
+    const w = this.wantRaw(shot, p);
+    if (!this.sea || !w || !w.eye) return w;
+    for (let pass = 0; pass < 2; pass++) for (const u of this.B.units || []) for (const v of u.cars || []) {
+      const dm = SHIPD[v.kind]; if (!dm || !v.g || !v.g.visible) continue;
+      const g = v.g.position, yw = v.g.rotation.y, dx = w.eye.x - g.x, dz = w.eye.z - g.z, cs = Math.cos(yw), sn = Math.sin(yw);
+      const lx = dx * cs - dz * sn, lz = dx * sn + dz * cs, hb = dm[1] + 3, hl = dm[0] + 3;
+      if (Math.abs(lx) >= hb || Math.abs(lz) >= hl || w.eye.y > g.y + dm[2]) continue;
+      const ex = hb - Math.abs(lx), ez = hl - Math.abs(lz);
+      let nx = lx, nz = lz; if (ex <= ez) nx = (lx < 0 ? -1 : 1) * (hb + 6); else nz = (lz < 0 ? -1 : 1) * (hl + 6);
+      w.eye.x = g.x + nx * cs + nz * sn; w.eye.z = g.z - nx * sn + nz * cs; w.eye.y = Math.max(w.eye.y, g.y + dm[2] * .22);
+    }
+    return w;
+  }
+  wantRaw(shot, p) {
     const H = this.H, perp = this.perp, B = this.B;
     if (shot.type === 'establish') {
       const c = shot.cam0, k = p / Math.max(1, (this.shots[1]?.p ?? 100));
@@ -141,20 +160,22 @@ export class NativeFilm {
       const toMid = this.mid.clone().sub(at).setY(0); if (toMid.lengthSq() < 1) toMid.copy(perp); toMid.normalize();
       return { eye: at.clone().addScaledVector(toMid, 22).addScaledVector(perp, 10).add(V3(0, 2.4, 0)), aim: at.clone().add(V3(0, 2.5, 0)), fov: 40 };
     }
-    const u = b.unit, [cx, cz] = this.unitCentre(u), c = V3(cx, H(cx, cz), cz);
+    const u = b.unit, [cx, cz] = this.unitCentre(u), c = V3(cx, H(cx, cz) + (this.B.unitById(u.id)?.hi || 0), cz);
     const yaw = B.heading(u, p), fwd = V3(Math.sin(yaw), 0, Math.cos(yaw));
     if (shot.type === 'veh') { const hy = c.y + (u.altitude ?? 14); const hc = V3(cx, hy, cz); return { eye: hc.clone().addScaledVector(perp, 30).addScaledVector(fwd, 14).setY(c.y + Math.max(3, (u.altitude ?? 14) * .55)), aim: hc, fov: 40 }; }
     const tg = b.target && B.plan.units.find(x => x.id === b.target);
-    const tc = tg ? (q => V3(q[0], H(q[0], q[1]), q[1]))(this.unitCentre(tg)) : c.clone().addScaledVector(fwd, 20);
+    const tc = tg ? (q => V3(q[0], H(q[0], q[1]) + (this.B.unitById(tg.id)?.hi || 0), q[1]))(this.unitCentre(tg)) : c.clone().addScaledVector(fwd, 20);
     const toT = tc.clone().sub(c).setY(0); if (toT.lengthSq() < 1) toT.copy(fwd); toT.normalize();
+    // tàu lớn (khu trục hạm dài ~100 m): mọi khoảng đặt máy nhân theo cỡ tàu, nếu không máy nằm sát thân tàu, không thấy thủy thủ
+    const f = SHIPF[u.kind] || 1, fy = Math.pow(f, .8), ft = SHIPF[tg?.kind] || 1, fyt = Math.pow(ft, .8);
     switch (shot.type) {
-      case 'track': return { eye: c.clone().addScaledVector(perp, 13).addScaledVector(fwd, -3).add(V3(0, 3.2, 0)), aim: c.clone().addScaledVector(fwd, 3.5).add(V3(0, 1.2, 0)), fov: 36 };
-      case 'front': return { eye: c.clone().addScaledVector(fwd, 15).addScaledVector(perp, 4.5).add(V3(0, 1.1, 0)), aim: c.clone().add(V3(0, 1.3, 0)), fov: 33 };
-      case 'ots': return { eye: c.clone().addScaledVector(toT, -5).addScaledVector(perp, 2.6).add(V3(0, 1.9, 0)), aim: tc.clone().add(V3(0, 1, 0)), fov: 32 };
-      case 'reaction': { const r = tc.clone(); return { eye: r.clone().addScaledVector(perp, 9).addScaledVector(toT, 4).add(V3(0, 1.7, 0)), aim: r.add(V3(0, 1, 0)), fov: 32 }; }
-      case 'medium': return { eye: c.clone().addScaledVector(perp, 9).addScaledVector(toT, -3).add(V3(0, 1.8, 0)), aim: c.clone().add(V3(0, .9, 0)), fov: 34 };
+      case 'track': return { eye: c.clone().addScaledVector(perp, 13 * f).addScaledVector(fwd, -3 * f).add(V3(0, 3.2 * fy, 0)), aim: c.clone().addScaledVector(fwd, 3.5 * f).add(V3(0, 1.2 * fy, 0)), fov: 36 };
+      case 'front': return { eye: c.clone().addScaledVector(fwd, 15 * f).addScaledVector(perp, 4.5 * f).add(V3(0, 1.1 * fy, 0)), aim: c.clone().add(V3(0, 1.3 * fy, 0)), fov: 33 };
+      case 'ots': return { eye: c.clone().addScaledVector(toT, -5 * f).addScaledVector(perp, 2.6 * f).add(V3(0, 1.9 * fy, 0)), aim: tc.clone().add(V3(0, 1 * fyt, 0)), fov: 32 };
+      case 'reaction': { const r = tc.clone(); return { eye: r.clone().addScaledVector(perp, 9 * ft).addScaledVector(toT, 4 * ft).add(V3(0, 1.7 * fyt, 0)), aim: r.add(V3(0, 1 * fyt, 0)), fov: 32 }; }
+      case 'medium': return { eye: c.clone().addScaledVector(perp, 9 * f).addScaledVector(toT, -3 * f).add(V3(0, 1.8 * fy, 0)), aim: c.clone().add(V3(0, .9 * fy, 0)), fov: 34 };
       default: { const m = tg ? c.clone().lerp(tc, .5) : c.clone().addScaledVector(fwd, 3);   /* không có địch đích: ngắm vào đơn vị, không ngắm khoảng trống 10 m phía trước */
-        return { eye: m.clone().addScaledVector(perp, this.span * .6 + 10).add(V3(0, 6, 0)), aim: m.clone().add(V3(0, 1.5, 0)), fov: 44 }; }
+        return { eye: m.clone().addScaledVector(perp, this.span * .6 + 10).add(V3(0, 6 * Math.max(f, ft), 0)), aim: m.clone().add(V3(0, 1.5 * Math.max(fy, fyt), 0)), fov: 44 }; }
     }
   }
   // không đặt máy trong rừng, không để tán cây che giữa máy và chủ thể, không chui xuống đất
@@ -223,7 +244,7 @@ export class NativeFilm {
   // Chủ thể của cú máy (quân của đơn vị đang quay): điểm ngực từng người còn sống, tối đa 36 điểm
   subjOf(shot) {
     const id = shot.beat?.unit?.id; if (!id || shot.type === 'establish') return null; const u = this.B.unitById(id); if (!u) return null;
-    const pts = []; for (const a of u.men) if (!a.dead && a.pos) pts.push(V3(a.pos.x, this.H(a.pos.x, a.pz ?? a.pos.z) + 1.3, a.pz ?? a.pos.z)); for (const v of u.cars || []) if (v.g) pts.push(v.g.position.clone().add(V3(0, 1, 0)));
+    const pts = []; for (const a of u.men) if (!a.dead && a.pos) pts.push(V3(a.pos.x, this.H(a.pos.x, a.pz ?? a.pos.z) + (a.hy || 0) + 1.3, a.pz ?? a.pos.z)); for (const v of u.cars || []) if (v.g) pts.push(v.g.position.clone().add(V3(0, 1, 0)));
     if (!pts.length) return null; const st = Math.max(1, Math.ceil(pts.length / 36)); return pts.filter((_, i) => i % st === 0);
   }
   // tỉ lệ chủ thể lọt khung không bị sườn đồi che, và bề ngang (NDC) của nhóm lọt khung: quá nhỏ là chỉ thấy đất với vài chấm người
