@@ -922,5 +922,75 @@
   "lib": "BigSoundBank #0987 «Big Branching Fire #1»",
   "page": "https://bigsoundbank.com/big-branching-fire-1-s0987.html",
   "license": "CC0 1.0 (public domain)"
+ },
+ {
+  "file": "clash/impact_metal_heavy_000.wav",
+  "seconds": 0.16,
+  "lib": "Kenney Impact Sounds (Kenney, kenney.nl)",
+  "page": "https://kenney.nl/assets/impact-sounds",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "clash/impact_metal_heavy_001.wav",
+  "seconds": 0.36,
+  "lib": "Kenney Impact Sounds (Kenney, kenney.nl)",
+  "page": "https://kenney.nl/assets/impact-sounds",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "clash/impact_metal_heavy_002.wav",
+  "seconds": 0.11,
+  "lib": "Kenney Impact Sounds (Kenney, kenney.nl)",
+  "page": "https://kenney.nl/assets/impact-sounds",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "clash/impact_metal_light_002.wav",
+  "seconds": 0.23,
+  "lib": "Kenney Impact Sounds (Kenney, kenney.nl)",
+  "page": "https://kenney.nl/assets/impact-sounds",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "arrowhit/impact_wood_medium_000.wav",
+  "seconds": 0.33,
+  "lib": "Kenney Impact Sounds (Kenney, kenney.nl)",
+  "page": "https://kenney.nl/assets/impact-sounds",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "arrowhit/impact_wood_medium_004.wav",
+  "seconds": 0.33,
+  "lib": "Kenney Impact Sounds (Kenney, kenney.nl)",
+  "page": "https://kenney.nl/assets/impact-sounds",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "arrowhit/impact_plank_medium_000.wav",
+  "seconds": 0.78,
+  "lib": "Kenney Impact Sounds (Kenney, kenney.nl)",
+  "page": "https://kenney.nl/assets/impact-sounds",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "arrowhit/impact_plank_medium_002.wav",
+  "seconds": 0.78,
+  "lib": "Kenney Impact Sounds (Kenney, kenney.nl)",
+  "page": "https://kenney.nl/assets/impact-sounds",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "swish/knife_slice.wav",
+  "seconds": 0.6,
+  "lib": "Kenney RPG Audio (Kenney, kenney.nl)",
+  "page": "https://kenney.nl/assets/rpg-audio",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "swish/knife_slice_2.wav",
+  "seconds": 0.57,
+  "lib": "Kenney RPG Audio (Kenney, kenney.nl)",
+  "page": "https://kenney.nl/assets/rpg-audio",
+  "license": "CC0 1.0"
  }
 ]

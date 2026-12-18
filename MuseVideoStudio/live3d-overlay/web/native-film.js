@@ -153,7 +153,8 @@ export class NativeFilm {
       case 'ots': return { eye: c.clone().addScaledVector(toT, -5).addScaledVector(perp, 2.6).add(V3(0, 1.9, 0)), aim: tc.clone().add(V3(0, 1, 0)), fov: 32 };
       case 'reaction': { const r = tc.clone(); return { eye: r.clone().addScaledVector(perp, 9).addScaledVector(toT, 4).add(V3(0, 1.7, 0)), aim: r.add(V3(0, 1, 0)), fov: 32 }; }
       case 'medium': return { eye: c.clone().addScaledVector(perp, 9).addScaledVector(toT, -3).add(V3(0, 1.8, 0)), aim: c.clone().add(V3(0, .9, 0)), fov: 34 };
-      default: return { eye: c.clone().lerp(tc, .5).addScaledVector(perp, this.span * .6 + 10).add(V3(0, 6, 0)), aim: c.clone().lerp(tc, .5).add(V3(0, 1.5, 0)), fov: 44 };
+      default: { const m = tg ? c.clone().lerp(tc, .5) : c.clone().addScaledVector(fwd, 3);   /* không có địch đích: ngắm vào đơn vị, không ngắm khoảng trống 10 m phía trước */
+        return { eye: m.clone().addScaledVector(perp, this.span * .6 + 10).add(V3(0, 6, 0)), aim: m.clone().add(V3(0, 1.5, 0)), fov: 44 }; }
     }
   }
   // không đặt máy trong rừng, không để tán cây che giữa máy và chủ thể, không chui xuống đất
@@ -211,12 +212,32 @@ export class NativeFilm {
       { const o0 = ray.ray.origin, d0 = ray.ray.direction; let hill = false; for (let i = 1; i <= 14 && !hill; i++) { const t = len * .6 * i / 14, qx = o0.x + d0.x * t, qy = o0.y + d0.y * t, qz = o0.z + d0.z * t, g = H(qx, qz); if (qy < g + .2 && g > h0 + 1.2) hill = true; }
         // máy đứng sát vách dốc: trong 5 m đầu tia đã đâm vào sườn cao hơn chỗ máy đứng ≥0,6 m (nửa khung chỉ thấy đất dốc)
         if (!hill) for (let t = 1; t <= 5 && !hill; t++) { const qx = o0.x + d0.x * t, qy = o0.y + d0.y * t, qz = o0.z + d0.z * t, g = H(qx, qz); if (g > h0 + .6 && qy < g + .1) hill = true; }
+        // tia chạm sườn DỐC (độ dốc > ~24°) trong nửa đường tới chủ thể: máy đứng trên/cạnh sườn đồi, nửa khung toàn đất dốc dù sườn không cao hơn chỗ máy
+        if (!hill) for (let i = 1; i <= 12 && !hill; i++) { const t = len * .55 * i / 12, qx = o0.x + d0.x * t, qy = o0.y + d0.y * t, qz = o0.z + d0.z * t, g = H(qx, qz);
+          if (qy < g + .05) { const gl = Math.hypot(H(qx + .7, qz) - H(qx - .7, qz), H(qx, qz + .7) - H(qx, qz - .7)) / 1.4; if (gl > .45) hill = true; break; } }
         if (hill) { hit++; continue; } }
       for (const o of near) { if (!ray.ray.intersectsBox(o.box)) continue; if (ray.intersectObjects(o.meshes, false).length) { hit++; break; } }
     }
     return hit / (xs.length * ys.length);
   }
-  clear(eye, aim, memo, fov) {
+  // Chủ thể của cú máy (quân của đơn vị đang quay): điểm ngực từng người còn sống, tối đa 36 điểm
+  subjOf(shot) {
+    const id = shot.beat?.unit?.id; if (!id || shot.type === 'establish') return null; const u = this.B.unitById(id); if (!u) return null;
+    const pts = []; for (const a of u.men) if (!a.dead && a.pos) pts.push(V3(a.pos.x, this.H(a.pos.x, a.pz ?? a.pos.z) + 1.3, a.pz ?? a.pos.z)); for (const v of u.cars || []) if (v.g) pts.push(v.g.position.clone().add(V3(0, 1, 0)));
+    if (!pts.length) return null; const st = Math.max(1, Math.ceil(pts.length / 36)); return pts.filter((_, i) => i % st === 0);
+  }
+  // tỉ lệ chủ thể lọt khung không bị sườn đồi che, và bề ngang (NDC) của nhóm lọt khung: quá nhỏ là chỉ thấy đất với vài chấm người
+  vis(eye, aim, fov, subj) {
+    const H = this.H, cam = this._vc = this._vc || new THREE.PerspectiveCamera(); cam.position.copy(eye); cam.fov = fov || 40; cam.aspect = this.aspect || 16 / 9; cam.updateProjectionMatrix(); cam.lookAt(aim); cam.updateMatrixWorld(true);
+    let n = 0, lo = 9, hi = -9; const q = V3(0, 0, 0);
+    for (const P of subj) {
+      q.copy(P).project(cam); if (q.z >= 1 || Math.abs(q.x) > .92 || Math.abs(q.y) > .92) continue;
+      let blocked = false; for (let i = 1; i <= 8 && !blocked; i++) { const t = i / 9, x = eye.x + (P.x - eye.x) * t, y = eye.y + (P.y - eye.y) * t, z = eye.z + (P.z - eye.z) * t; if (y < H(x, z) + .05) blocked = true; }
+      if (blocked) continue; n++; if (q.x < lo) lo = q.x; if (q.x > hi) hi = q.x;
+    }
+    return { frac: n / subj.length, w: n ? hi - lo : 0 };
+  }
+  clear(eye, aim, memo, fov, subj) {
     const H = this.H, half = this.half;
     const clampE = e => { if (half) { e.x = Math.max(-half[0], Math.min(half[0], e.x)); e.z = Math.max(-half[1], Math.min(half[1], e.z)); } return e; };
     const inCrown = e => this.inCrownAt(e);
@@ -232,17 +253,18 @@ export class NativeFilm {
     const levels = [fit, e => !this.hard(e, aim)];
     const tryPick = (pick, lv) => { const e = make(pick); return levels[lv](e) ? e : null; };
     // chỗ đã chọn giữ nguyên chừng nào còn ≤45% khung bị vách che (tránh nhảy chỗ liên tục)
-    if (memo && memo.pick) { const e = tryPick(memo.pick, memo.lv || 0); if (e && this.occluded(e, aim, fov) <= .45) { eye.copy(e); return eye; } }
+    if (memo && memo.pick) { const e = tryPick(memo.pick, memo.lv || 0); if (e && this.occluded(e, aim, fov) <= .45 && (!subj || this.vis(e, aim, fov, subj).frac >= .3)) { eye.copy(e); return eye; } }
     const order = [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6, 7, -7, 9];
     for (let lv = 0; lv < levels.length; lv++) {
       let best = null, bc = 9;
       // mức nới thêm cú máy cao (cần cẩu) và xa: hẻm núi hai bên dốc, nhìn từ trên cao xuống lòng hẻm mới thấy quân
-      for (const r of lv ? [0, 1.6, 3.2, 6, 10, 16] : [0, 1.6, 3.2, 6]) for (const s of lv ? [1, .82, 1.22, .66, 1.6] : [1, .82, 1.22, .66]) for (const k of order) {
+      for (const r of lv ? [0, 1.6, 3.2, 6, 10, 16] : [0, 1.6, 3.2, 6]) for (const s of subj ? (lv ? [1, .82, 1.22, .66, 1.6, .5, .4] : [1, .82, 1.22, .66, .5]) : (lv ? [1, .82, 1.22, .66, 1.6] : [1, .82, 1.22, .66])) for (const k of order) {
         if (s * hd < 3.2) continue;
         const pick = [k, s, r], e = tryPick(pick, lv); if (!e) continue;
-        const c = this.occluded(e, aim, fov);
-        if (c <= .3) { if (memo) { memo.pick = pick; memo.lv = lv; } eye.copy(e); return eye; }
-        if (c < bc) { bc = c; best = [pick, e]; }   // không có chỗ nào thoáng hẳn: lấy chỗ ít bị che nhất
+        const c0 = this.occluded(e, aim, fov);
+        const v = subj ? this.vis(e, aim, fov, subj) : null, c = c0 + (v ? (1 - v.frac) * .8 + (v.w < .3 ? (.3 - v.w) * 1.5 : 0) : 0);
+        if (c0 <= .1 && (!v || (v.frac >= .55 && v.w >= .3))) { if (memo) { memo.pick = pick; memo.lv = lv; } eye.copy(e); return eye; }
+        if (c < bc) { bc = c; best = [pick, e]; }   // không có chỗ nào thoáng hẳn và thấy rõ chủ thể: lấy chỗ tốt nhất
       }
       if (best) { if (memo) { memo.pick = best[0]; memo.lv = lv; } eye.copy(best[1]); return eye; }
     }
@@ -251,7 +273,7 @@ export class NativeFilm {
   // tỉ lệ người (hoặc xe) của đơn vị nằm trong khung và không bị rừng che, nếu đặt máy theo cú này
   seen(shot, p, cam) {
     const u = this.B.unitById(shot.beat.unit.id); if (!u) return 1; const live = [...u.men.filter(a => !a.dead).map(a => V3(a.pos.x, this.H(a.pos.x, a.pz) + 1.3, a.pz)), ...u.cars.map(v => v.g.position.clone().add(V3(0, 1, 0)))]; if (!live.length) return 1;
-    const w = this.want(shot, p); this.aspect = cam.aspect; if (!this.clear(w.eye, w.aim, shot, w.fov)) return 0;
+    const w = this.want(shot, p); this.aspect = cam.aspect; if (!this.clear(w.eye, w.aim, shot, w.fov, this.subjOf(shot))) return 0;
     const c = this._probe = this._probe || cam.clone(); c.position.copy(w.eye); c.fov = w.fov; c.aspect = cam.aspect; c.updateProjectionMatrix(); c.lookAt(w.aim); c.updateMatrixWorld(true);
     let n = 0; for (const q of live) { const s = q.clone().project(c); if (s.z < 1 && Math.abs(s.x) < .92 && Math.abs(s.y) < .92 && this.see(w.eye, q) && !this.groves.some(r => !r[5] && q.x > r[0] + .5 && q.x < r[2] - .5 && q.z > r[1] + .5 && q.z < r[3] - .5 && !this.lane(r, q.x, q.z))) n++; }
     return n / live.length;
@@ -264,7 +286,7 @@ export class NativeFilm {
     // máy trôi chậm suốt cú (đẩy vào + trượt ngang), không đứng im nhiều giây: cảnh chỉ có người đứng cũng có chuyển động máy
     if (!w.open && shot.type !== 'establish') { const e = this.shots[i + 1] ? this.shots[i + 1].p : 100, k = Math.max(0, Math.min(1, (p - shot.p) / Math.max(1, e - shot.p))); const d = w.aim.clone().sub(w.eye).setY(0); if (d.lengthSq() > .01) { d.normalize(); const side = V3(-d.z, 0, d.x); w.eye.lerp(w.aim, .09 * k); w.eye.addScaledVector(side, (k - .5) * 1.6 * (shot.dir || 1)); } }
     this.aspect = cam.aspect;
-    if (!this.clear(w.eye, w.aim, shot, w.fov)) { const c = this.cam0; w = { eye: V3(...c.eye), aim: V3(...c.target), fov: c.fov ?? 48 }; if (!this.clear(w.eye, w.aim)) this.ground(w.eye); }   // bị tán cây che: về góc toàn mở cảnh
+    if (!this.clear(w.eye, w.aim, shot, w.fov, this.subjOf(shot))) { const c = this.cam0; w = { eye: V3(...c.eye), aim: V3(...c.target), fov: c.fov ?? 48 }; if (!this.clear(w.eye, w.aim)) this.ground(w.eye); }   // bị tán cây che: về góc toàn mở cảnh
     const cut = i !== this.cur || !this.eye; this.cur = i;
     if (cut) { this.eye = w.eye.clone(); this.aim = w.aim.clone(); this.fov = w.fov; }
     else { const ke = 1 - Math.exp(-Math.max(0, dt) / .9), ka = 1 - Math.exp(-Math.max(0, dt) / .45); this.eye.lerp(w.eye, ke); this.aim.lerp(w.aim, ka); this.fov += (w.fov - this.fov) * ke; }
