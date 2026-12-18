@@ -195,7 +195,21 @@ export class NativeFilm {
     }
     return false;
   }
-  clear(eye, aim, memo) {
+  // phần khung hình bị vật đặc ở gần (lều, tường, nhà) che: bắn lưới tia qua khung, đếm tia trúng vật nằm trước chủ thể.
+  // Quá ~30% là máy đang đứng sát vách lều, người xem chỉ thấy vải: chọn chỗ khác.
+  occluded(eye, aim, fov) {
+    const sol = this.S.env?.solids, len = eye.distanceTo(aim); if (!sol?.length || len < 1.5) return 0;
+    const cam = this._fc = this._fc || new THREE.PerspectiveCamera(); cam.position.copy(eye); cam.fov = fov || 40; cam.aspect = this.aspect || 16 / 9; cam.updateProjectionMatrix(); cam.lookAt(aim); cam.updateMatrixWorld(true);
+    const near = sol.filter(o => !o.box.clone().expandByScalar(.4).containsPoint(aim) && o.box.distanceToPoint(eye) < len * .85); if (!near.length) return 0;
+    const ray = this._cray = this._cray || new THREE.Raycaster(), xs = [-.85, -.45, 0, .45, .85], ys = [-.7, 0, .7]; let hit = 0;
+    ray.near = .05; ray.far = len * .85;
+    for (const y of ys) for (const x of xs) {
+      ray.setFromCamera({ x, y }, cam);
+      for (const o of near) { if (!ray.ray.intersectsBox(o.box)) continue; if (ray.intersectObjects(o.meshes, false).length) { hit++; break; } }
+    }
+    return hit / (xs.length * ys.length);
+  }
+  clear(eye, aim, memo, fov) {
     const H = this.H, half = this.half;
     const clampE = e => { if (half) { e.x = Math.max(-half[0], Math.min(half[0], e.x)); e.z = Math.max(-half[1], Math.min(half[1], e.z)); } return e; };
     const inCrown = e => this.inCrownAt(e);
@@ -207,19 +221,24 @@ export class NativeFilm {
     const off = eye.clone().sub(aim), hd = Math.max(3, Math.hypot(off.x, off.z)), a0 = Math.atan2(off.x, off.z), h0 = Math.max(.8, off.y);
     const make = ([k, s, r]) => { const a = a0 + k * .3, d = hd * s, e = V3(aim.x + Math.sin(a) * d, 0, aim.z + Math.cos(a) * d); clampE(e); e.y = Math.max(aim.y + h0 * Math.min(1.1, s + .15), H(e.x, e.z) + 1.0) + r; return e; };
     const tryPick = pick => { const e = make(pick); return fit(e) ? e : null; };
-    if (memo && memo.pick) { const e = tryPick(memo.pick); if (e) { eye.copy(e); return eye; } }
+    // chỗ đã chọn giữ nguyên chừng nào còn ≤45% khung bị vách che (tránh nhảy chỗ liên tục)
+    if (memo && memo.pick) { const e = tryPick(memo.pick); if (e && this.occluded(e, aim, fov) <= .45) { eye.copy(e); return eye; } }
+    let best = null, bc = 9;
     const order = [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6, 7, -7, 9];
     for (const r of [0, 1.6, 3.2, 6]) for (const s of [1, .82, 1.22, .66]) for (const k of order) {
       if (s * hd < 3.2) continue;
-      const pick = [k, s, r], e = tryPick(pick);
-      if (e) { if (memo) memo.pick = pick; eye.copy(e); return eye; }
+      const pick = [k, s, r], e = tryPick(pick); if (!e) continue;
+      const c = this.occluded(e, aim, fov);
+      if (c <= .3) { if (memo) memo.pick = pick; eye.copy(e); return eye; }
+      if (c < bc) { bc = c; best = [pick, e]; }   // không có chỗ nào thoáng hẳn: lấy chỗ ít bị che nhất
     }
+    if (best) { if (memo) memo.pick = best[0]; eye.copy(best[1]); return eye; }
     return null;
   }
   // tỉ lệ người (hoặc xe) của đơn vị nằm trong khung và không bị rừng che, nếu đặt máy theo cú này
   seen(shot, p, cam) {
     const u = this.B.unitById(shot.beat.unit.id); if (!u) return 1; const live = [...u.men.filter(a => !a.dead).map(a => V3(a.pos.x, this.H(a.pos.x, a.pz) + 1.3, a.pz)), ...u.cars.map(v => v.g.position.clone().add(V3(0, 1, 0)))]; if (!live.length) return 1;
-    const w = this.want(shot, p); if (!this.clear(w.eye, w.aim, shot)) return 0;
+    const w = this.want(shot, p); this.aspect = cam.aspect; if (!this.clear(w.eye, w.aim, shot, w.fov)) return 0;
     const c = this._probe = this._probe || cam.clone(); c.position.copy(w.eye); c.fov = w.fov; c.aspect = cam.aspect; c.updateProjectionMatrix(); c.lookAt(w.aim); c.updateMatrixWorld(true);
     let n = 0; for (const q of live) { const s = q.clone().project(c); if (s.z < 1 && Math.abs(s.x) < .92 && Math.abs(s.y) < .92 && this.see(w.eye, q) && !this.groves.some(r => !r[5] && q.x > r[0] + .5 && q.x < r[2] - .5 && q.z > r[1] + .5 && q.z < r[3] - .5 && !this.lane(r, q.x, q.z))) n++; }
     return n / live.length;
@@ -231,7 +250,8 @@ export class NativeFilm {
     const shot = this.shots[i]; let w = this.want(shot, p);
     // máy trôi chậm suốt cú (đẩy vào + trượt ngang), không đứng im nhiều giây: cảnh chỉ có người đứng cũng có chuyển động máy
     if (!w.open && shot.type !== 'establish') { const e = this.shots[i + 1] ? this.shots[i + 1].p : 100, k = Math.max(0, Math.min(1, (p - shot.p) / Math.max(1, e - shot.p))); const d = w.aim.clone().sub(w.eye).setY(0); if (d.lengthSq() > .01) { d.normalize(); const side = V3(-d.z, 0, d.x); w.eye.lerp(w.aim, .09 * k); w.eye.addScaledVector(side, (k - .5) * 1.6 * (shot.dir || 1)); } }
-    if (!this.clear(w.eye, w.aim, shot)) { const c = this.cam0; w = { eye: V3(...c.eye), aim: V3(...c.target), fov: c.fov ?? 48 }; if (!this.clear(w.eye, w.aim)) this.ground(w.eye); }   // bị tán cây che: về góc toàn mở cảnh
+    this.aspect = cam.aspect;
+    if (!this.clear(w.eye, w.aim, shot, w.fov)) { const c = this.cam0; w = { eye: V3(...c.eye), aim: V3(...c.target), fov: c.fov ?? 48 }; if (!this.clear(w.eye, w.aim)) this.ground(w.eye); }   // bị tán cây che: về góc toàn mở cảnh
     const cut = i !== this.cur || !this.eye; this.cur = i;
     if (cut) { this.eye = w.eye.clone(); this.aim = w.aim.clone(); this.fov = w.fov; }
     else { const ke = 1 - Math.exp(-Math.max(0, dt) / .9), ka = 1 - Math.exp(-Math.max(0, dt) / .45); this.eye.lerp(w.eye, ke); this.aim.lerp(w.aim, ka); this.fov += (w.fov - this.fov) * ke; }
