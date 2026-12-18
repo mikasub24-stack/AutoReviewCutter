@@ -77,6 +77,10 @@ Live3D và Muse là hai lịch sử riêng trong cùng repo (Live3D: gốc là `
 - Hengyang lần 2: `life-drawing-brief.cjs verify` cho nhiều chi tiết cùng nối `@terrain`/`@light` (nền, ánh sáng chỉ có một); `life-native-validate.js` (và bản sao trong `live3d-overlay/web/native-validate.js`, giữ y hệt) báo rõ đối tượng sai vì id / trùng / dạng nào; id chi tiết bản bóc tách tối đa 36 ký tự như id đối tượng. Bản `live3d/native-validate.js` ở `live3d-fixes` chưa chép (chỉ đổi câu báo lỗi, chưa đẩy để khỏi kích build Live3D); chép sang khi sửa Live3D lần tới.
 - Test mới trong `test/life-drawing-autolink.test.cjs`. Sandbox không có `qrcode` / `playwright-core` nên 64 test license / Flow / main không chạy được ở đây (không liên quan thay đổi này).
 
+## Cập nhật 18/12 khuya: bản 1.26.63
+- Hengyang cảnh 29: `src/life-battle-repair.cjs` (`repairBattle`) tự sửa lỗi nhỏ trong `nativeStage.battle` trước khi soát (pháo howitzer không đi được → đứng yên và đứng bắn; move/advance/retreat không đi đâu → hold; hold mà mốc sau ở chỗ khác → move). Gọi trong `explainNativeStage` của `src/life-write.cjs`, sửa thẳng vào bản nháp nên cảnh lưu cũng đã sạch. Nếu thêm loại đơn vị tốc độ 0 mới trong `BATTLE_KINDS` của `life-native-validate.js` thì thêm vào `IMMOBILE` ở file này.
+- Test mới `test/life-battle-repair.test.cjs` (5 test, gồm cả quy trình viết truyện với Muse giả). `node --test test/life-*.test.cjs` 196/196.
+
 ## Chạy kiểm thử
 - Muse: `cd MuseVideoStudio && for t in life life-war life-live3d-errors life-quality life-film life-war-sound life-model-steps life-forest life-places life-nations life-motion life-assets life-airdrop; do node --test test/$t.test.cjs; done`
 - Live3D: `cd live3d && node --test tests/shape.test.mjs`
