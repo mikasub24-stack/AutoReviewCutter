@@ -37,6 +37,8 @@ int main(){try{
   for(int i=0;i<48000;++i){
    float a=i==0?.2f:0,b=a; fx.processAmbience(a,b);
    check(std::isfinite(a)&&std::isfinite(b),"ambience output finite");
+   const float dry=i==0?.2f:0;
+   check(std::abs(fx.effectsPeak()-std::max(std::abs(a-dry),std::abs(b-dry)))<1e-7f,"FX meter measures returns, not direct vocal");
    if(i==0)check(a==.2f&&b==.2f,"room/echo mix retains the direct gain");
    if(i>=480&&i<4000){room+=a*a+b*b;stereo+=(a-b)*(a-b);}
    if(i>=11520&&i<11800)repeat+=a*a+b*b;
@@ -67,6 +69,26 @@ int main(){try{
   check(shortEarly>1e-5&&shortLate<shortEarly*1e-5&&longLate>shortLate*100,"short room is audible early and distinct from a long tail");
  }
 
+ // Smoke-test the audible studio preset on a vocal-like phrase. It should
+ // stay present at the phrase end and retain direct definition.
+ {
+  vocal::VocalChain fx;fx.prepare(48000);vocal::VocalParameters q;
+  q.shortReverb=.15f;q.reverb=.28f;q.delay=.12f;q.delayMs=230;q.delayFeedback=.25f;
+  q.decaySeconds=1.9f;q.preDelayMs=33;q.damping=.63f;q.reverbDuck=.27f;fx.setParameters(q);
+  double direct=0,tail=0;
+  for(int i=0;i<40000;++i){
+   const double t=i/48000.,phi=2*vocal::pi*(207*t+.2*std::sin(2*vocal::pi*4.8*t));
+   const float input=i<24000?static_cast<float>((.18*std::sin(phi)+.062*std::sin(phi*3)+.043*std::sin(phi*5))*(.76+.24*std::sin(t*11))):0;
+   float l=input,r=input;fx.processAmbience(l,r);
+   if(i>=4800&&i<24000)direct+=input*input;
+   if(i>=24000)tail+=l*l;
+   check(std::isfinite(l)&&std::abs(l)<.65f,"studio preset stays in range on test phrase");
+  }
+  const double ratio=(tail/16000)/(direct/19200);
+  check(ratio>.025&&ratio<.32,"studio preset tail audible but not louder than direct");
+  q.bypass=true;fx.setParameters(q);float l=.12f,r=.08f;fx.processAmbience(l,r);
+  check(l==.12f&&r==.08f&&fx.effectsPeak()==0,"bypass clears wet meter and preserves direct vocal");
+ }
  std::vector<float> source(96000);for(std::size_t i=0;i<source.size();++i)source[i]=static_cast<float>(std::sin(i*2*vocal::pi*32000/96000));auto converted=vocal::resampleBandlimited(source.data(),source.size(),96000,48000);check(converted.size()==48000,"resampling duration");double alias=0;for(std::size_t i=100;i+100<converted.size();++i)alias+=converted[i]*converted[i];check(alias/47800<.00001,"downsampling suppresses alias frequencies");
  std::cout<<"PASS: unity-gain diffuser, DSP headroom, limiter latency, EQ, four sample rates, bypass and determinism\n";return 0;
 }catch(const std::exception& e){std::cerr<<"FAIL: "<<e.what()<<'\n';return 1;}}

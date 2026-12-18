@@ -50,7 +50,7 @@ void StudioEngine::prepare(double sr,int block){
     if(plugin){plugin->setPlayConfigDetails(pluginInputs.load(),pluginOutputs.load(),rate(),n);plugin->prepareToPlay(rate(),n);pluginLatency.store(juce::jlimit(0,static_cast<int>(rate()*2),plugin->getLatencySamples()));const double tail=plugin->getTailLengthSeconds();pluginTailSeconds.store(std::isfinite(tail)?juce::jlimit(0.0,30.0,tail):0);}
     resetProcessing();
 }
-void StudioEngine::resetProcessing(){currentMaster=vocal::dbToGain(masterDb.load());currentMonitorVocalGain=1;monitorVocalPeak.store(0);playbackFx.reset();monitorFx.reset();vocalAmbience.reset();limiter.reset();micNoise.reset();playbackNoise.reset();liveTuneBlend.reset();liveTuneWasActive=false;for(auto& d:musicDelay)d.reset();if(plugin)plugin->reset();for(auto& t:tracks){const float p=juce::jlimit(-1.0f,1.0f,t->pan.load());const float g=vocal::dbToGain(t->gainDb.load())*(t->audio.getNumChannels()>1?1.41421356f:1.0f);t->leftGain=g*std::cos((p+1)*static_cast<float>(vocal::pi)*.25f);t->rightGain=g*std::sin((p+1)*static_cast<float>(vocal::pi)*.25f);}}
+void StudioEngine::resetProcessing(){currentMaster=vocal::dbToGain(masterDb.load());currentMonitorVocalGain=1;monitorVocalPeak.store(0);monitorEffectsPeak.store(0);playbackFx.reset();monitorFx.reset();vocalAmbience.reset();limiter.reset();micNoise.reset();playbackNoise.reset();liveTuneBlend.reset();liveTuneWasActive=false;for(auto& d:musicDelay)d.reset();if(plugin)plugin->reset();for(auto& t:tracks){const float p=juce::jlimit(-1.0f,1.0f,t->pan.load());const float g=vocal::dbToGain(t->gainDb.load())*(t->audio.getNumChannels()>1?1.41421356f:1.0f);t->leftGain=g*std::cos((p+1)*static_cast<float>(vocal::pi)*.25f);t->rightGain=g*std::sin((p+1)*static_cast<float>(vocal::pi)*.25f);}}
 void StudioEngine::audioDeviceAboutToStart(juce::AudioIODevice* device){if(!device)return;if(recording.load()&&!suspending.load()){recordingFault.store(2);activeWriter.store(nullptr);recording.store(false);}driverInputLatency.store(device->getInputLatencyInSamples());driverOutputLatency.store(device->getOutputLatencyInSamples());prepare(device->getCurrentSampleRate(),device->getCurrentBufferSizeSamples());}
 void StudioEngine::audioDeviceStopped(){if(recording.load()&&!suspending.load()){recordingFault.store(2);activeWriter.store(nullptr);recording.store(false);}inputPresent.store(false);}
 void StudioEngine::audioDeviceError(const juce::String& error){juce::ignoreUnused(error);recordingFault.store(2);}
@@ -112,7 +112,11 @@ void StudioEngine::processChunk(const float* input,float* const* output,int chan
         liveTuneBlend.mix(alignedDry.getSample(0,i),alignedDry.getSample(1,i),l[i],r[i]);
     }
     // Antares receives the dry vocal; ambience returns are added afterwards.
-    if(!calibrationInputOnly.load())for(int i=0;i<count;++i){float l=vocalBus.getSample(0,i),r=vocalBus.getSample(1,i);vocalAmbience.processAmbience(l,r);vocalBus.setSample(0,i,l);vocalBus.setSample(1,i,r);}
+    float effects=0;
+    if(!calibrationInputOnly.load())for(int i=0;i<count;++i){float l=vocalBus.getSample(0,i),r=vocalBus.getSample(1,i);vocalAmbience.processAmbience(l,r);effects=juce::jmax(effects,vocalAmbience.effectsPeak());vocalBus.setSample(0,i,l);vocalBus.setSample(1,i,r);}
+    // Hold briefly across callback blocks so phone users can see an echo tail.
+    const float hold=std::exp(-static_cast<float>(count)/(static_cast<float>(rate())*.30f));
+    monitorEffectsPeak.store(isLiveKaraoke&&monitor.load()&&!fxBypass.load()?juce::jmax(effects,monitorEffectsPeak.load()*hold):0);
     // A separate phone fader after Antares, color and FX returns. The dry recorder
     // above and offline rendering never pass through this fader.
     const bool phonesVocal=isLiveKaraoke&&monitor.load()&&!calibration;

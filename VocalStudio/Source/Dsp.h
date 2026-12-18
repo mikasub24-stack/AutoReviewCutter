@@ -77,6 +77,7 @@ public:
     void processDry(float& left,float& right) noexcept;
     void processAmbience(float& left,float& right) noexcept;
     float gainReductionDb() const noexcept { return reduction; }
+    float effectsPeak() const noexcept { return wetPeak; }
 private:
     struct Channel {
         Biquad high, warmth, presence, ess, tame, harsh, colorBody, colorEdge, colorBandIn, colorBandOut, colorTailLow, colorTailHigh;
@@ -85,9 +86,9 @@ private:
         std::array<std::size_t,3> shortSamples{};
         std::array<float,3> shortFeedback{};
         Delay echo,preDelay;
-        std::array<Delay, 4> comb;
-        std::array<float, 4> damping {};
-        std::array<Delay, 2> allpass;
+        std::array<Delay, 8> comb;
+        std::array<float, 8> damping {};
+        std::array<Delay, 3> allpass;
     };
     std::array<Channel, 2> channels;
     VocalParameters p;
@@ -100,7 +101,8 @@ private:
     float gainNow=1,makeupNow=1,reverbNow=0,shortNow=0,delayNow=0,colorNow=0;
     bool dryPrimed=false,ambiencePrimed=false;
     std::size_t delaySamples = 1,preDelaySamples=1;
-    std::array<float,4> roomFeedback{},roomFeedbackNow{};
+    float wetPeak=0;
+    std::array<float,8> roomFeedback{},roomFeedbackNow{};
 };
 class Limiter {
 public:

@@ -2,6 +2,10 @@
 
 Ứng dụng Windows x64 để hát trên beat, thu micro qua sound card và mix vocal tại máy. Dự án nằm trong `VocalStudio/`, nhánh `vocal-studio`, không sửa Chùa Việt Online.
 
+## 1.5.5 · Preset Phòng thu và tín hiệu FX
+
+Preset **Phòng thu** bật hai lớp reverb và echo trên mic, không sửa Antares, EQ hay gain đầu vào. Đuôi reverb dài được làm dày hơn; mức trả hiệu ứng được nâng nhưng không đổi đường tiếng trực tiếp. Các thanh Vang ngắn/Vang dài/Echo khi kéo lên sẽ bỏ tắt FX. Dòng **Tín hiệu hiệu ứng** chỉ đo vang và echo từ engine, trước âm lượng kiểm âm và master; không phải mic peak hay phép đo ở thiết bị phần cứng.
+
 ## 1.5.4 · Hai lớp vang trộn đồng thời
 
 **Vang ngắn** là một phòng nhỏ khoảng 0,44 giây cho thân giọng. **Vang dài** để ngân cuối câu; thanh **Đuôi vang dài** chỉnh riêng thời gian của lớp này. **Echo** vẫn là tiếng lặp riêng. Hai lớp vang chạy đồng thời trên vocal sau Auto-Tune, không thêm độ trễ vào giọng trực tiếp. Bản cũ giữ mức vang đã lưu ở Vang dài; Vang ngắn mặc định 0. Hai mức được lưu riêng trong phiên. Preset Vang ẩn / Vang rõ phối cả hai lớp mà không đổi Antares hay WAV mic gốc.
