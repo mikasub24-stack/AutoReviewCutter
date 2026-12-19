@@ -87,6 +87,9 @@ Live3D và Muse là hai lịch sử riêng trong cùng repo (Live3D: gốc là `
 - Không dùng mô hình 3D do AI sinh ra lưới: Muse chỉ viết *danh sách bước* của bộ dựng hình Live3D (`life-mesh-kit.js`), kiểm bằng chính bộ dựng đó.
 - Test mới `test/life-model-gap.test.cjs` (12 test). `node --test test/life-*.test.cjs` 208/208. Chưa thử với ChatMuse thật và Live3D thật; vật tự vẽ chưa có bánh quay / nòng giật.
 
+## Cập nhật 19/12: bản 1.26.65
+- Lệnh vẽ mẫu (`life-model-gap.cjs` `buildRequest`) thiếu dòng `MSEND<marker>` cuối → `muse-ask.cjs` không thấy «echo» → lỗi «Không thấy yêu cầu hiện trong chat Muse». Mọi lệnh gửi qua `ask()` PHẢI kết thúc bằng MSDONE-dặn + `MSEND<marker>`. Test mới dùng `readChatReply` thật. `node --test test/life-*.test.cjs` 209/209.
+
 ## Chạy kiểm thử
 - Muse: `cd MuseVideoStudio && for t in life life-war life-live3d-errors life-quality life-film life-war-sound life-model-steps life-forest life-places life-nations life-motion life-assets life-airdrop; do node --test test/$t.test.cjs; done`
 - Live3D: `cd live3d && node --test tests/shape.test.mjs`

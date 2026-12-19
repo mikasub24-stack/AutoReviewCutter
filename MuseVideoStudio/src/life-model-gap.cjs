@@ -81,7 +81,7 @@ function buildRequest(gap, { marker = '', fix = '' } = {}) {
     'MATERIALS: {"id":{"finish":"wood"|"stone"|"ground"|"fabric"|"metal"|"water"|"leaf"|"glass"|"matte"|"brick"|"paint","color":"#RRGGBB"}} 3–12 vật liệu, id chữ thường / số / gạch dưới tối đa 24 ký tự.',
     'Trả về DUY NHẤT một JSON (không markdown, không giải thích): {"name":"tên mẫu thật","materials":{...},"steps":[...]}',
     ...(fix ? ['LẦN TRƯỚC CHƯA ĐẠT: ' + fix + ' Sửa lại và trả về JSON đầy đủ.'] : []),
-    ...(marker ? [`(dòng cuối cùng của trả lời chỉ gồm đúng một từ: MSDONE${marker})`] : []),
+    ...(marker ? [`(dòng cuối cùng của trả lời chỉ gồm đúng một từ: MSDONE${marker})`, `MSEND${marker}`] : []),
   ].join('\n');
 }
 

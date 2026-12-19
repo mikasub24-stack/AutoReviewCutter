@@ -71,6 +71,22 @@ test('lệnh nhờ Muse nêu đúng vật, nước, quy ước, yêu cầu ghép
   for (const must of ['howitzer', 'Japan', '+Z', 'y=0', 'MỘT vật duy nhất', 'LẦN TRƯỚC CHƯA ĐẠT: cao 3.4 m', 'MSDONEabc']) assert.ok(q.includes(must), must);
 });
 
+// Lỗi thật (log 11:54): lệnh thiếu dòng mốc cuối MSEND nên app không thấy tin nhắn trong chat Muse: «Không thấy yêu cầu hiện trong chat Muse».
+test('lệnh gửi Muse kết thúc bằng mốc MSEND (để app nhận ra tin đã hiện) và đọc được trả lời qua đúng bộ đọc chat thật', () => {
+  const { readChatReply } = require('../src/muse-text.cjs');
+  const marker = 'a1b2c3', q = Gap.buildRequest(GAP, { marker });
+  assert.ok(q.trimEnd().endsWith('MSEND' + marker), 'dòng cuối phải là MSEND');
+  const args = { endMarker: 'MSEND' + marker, doneMarker: 'MSDONE' + marker };
+  const old = globalThis.document;
+  try {
+    globalThis.document = { body: { innerText: 'Bạn\n' + q } };
+    assert.equal(readChatReply(args).echo, true, 'sau khi gửi: thấy tin của mình');
+    globalThis.document = { body: { innerText: 'Bạn\n' + q + '\nMuse\n{"name":"x"}\nMSDONE' + marker } };
+    const r = readChatReply(args);
+    assert.equal(r.done, true); assert.deepEqual(plan.extractJson(r.text), { name: 'x' });
+  } finally { globalThis.document = old; }
+});
+
 const timelineOf = (drawn) => {
   const s = script(); if (drawn) s.drawnModels = drawn;
   const { script: norm } = plan.normalizeScript({ title: 'T', ...s, scenes: [{ narration: 'Một câu khá dài để dựng cảnh này cho đủ chữ trong lời đọc nhé.', ...s.scenes[0] }] });
