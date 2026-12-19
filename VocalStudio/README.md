@@ -2,6 +2,12 @@
 
 Ứng dụng Windows x64 để hát trên beat, thu micro qua sound card và mix vocal tại máy. Dự án nằm trong `VocalStudio/`, nhánh `vocal-studio`, không sửa Chùa Việt Online.
 
+## 1.5.13 · Chọn V3 Live hoặc V4 Live
+
+Trên màn hình Hát, chọn **V3 Live** hoặc **V4 Live**. Nút sáng là giọng đang nghe. Khi cài đè từ 1.5.12, app giữ V3 và các mức vang cũ. Những lần sau app mở lại giọng đã chọn.
+
+V4 giữ nguyên đầu vào Auto-Tune, cân nhẹ âm lượng từng chữ, làm rõ nguyên âm, giảm độ gắt và mở rộng phần vang khi ngắt câu. Vang dài mặc định 26,5%, đuôi 2,05 giây, Echo 3,5%. Mỗi lựa chọn có phần vang riêng. Nút đặt lại chỉ tác động tới vang của giọng đang chọn. Cả hai dùng chung thiết bị, gain mic, âm lượng nhạc, kiểm âm và Auto-Tune. WAV vẫn thu giọng gốc.
+
 ## 1.5.12 · V3 Live
 
 Khi bật mic, giọng đi qua một đường V3 duy nhất. Bộ xử lý tự cân âm lượng từng âm tiết, giảm hơi lấy vào kéo dài và làm rõ nguyên âm. Tùy chỉnh vang dài, đuôi và echo trực tiếp trên màn hình hát. Trong Vang V3, nút Đặt lại vang V3 đưa hiệu ứng phòng về mức ban đầu.

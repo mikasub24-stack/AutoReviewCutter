@@ -8,7 +8,10 @@ public:
     void resized() override;
     void paint(juce::Graphics&) override;
     void pauseMusic(){browser.pause();}
-    void probe(){browser.runAudioProbe();}
+    void probe(bool chooseV4){
+        if(chooseV4)selectV4.onClick();
+        browser.runAudioProbe();
+    }
     float capturedPeak() const{return browser.capturedPeak();}
     std::uint64_t captured() const{return browser.capturedFrames();}
 private:
@@ -18,10 +21,17 @@ private:
     struct RoomControl {
         juce::Label label;
         juce::Slider slider;
-        double initial=0;
+        std::array<double,2> defaults{};
+        std::array<std::atomic<float>*,2> targets{};
+        juce::String property;
+        double scale=1;
     };
     std::array<RoomControl,11> room;
-    juce::Label v3Label,liveSignal;
+    juce::Label liveSignal;
+    juce::TextButton selectV3,selectV4;
+    bool useV4=false;
+    void selectStyle(bool);
+    void updateRoomTitle();
     juce::ToggleButton followSections;
     bool wasAd=false;
     juce::TextEditor search;

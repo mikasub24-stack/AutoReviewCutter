@@ -60,7 +60,7 @@ StudioMain::StudioMain():canvas(*this){setLookAndFeel(&look);setWantsKeyboardFoc
         if(restored.wasOk()){
             projectFile=previous;
             pluginLabel.setText(engine.pluginName(),juce::dontSendNotification);
-            status(juce::String::fromUTF8("V3 Live đã sẵn sàng."));
+            status(juce::String::fromUTF8("Sẵn sàng hát live."));
         }else{
             newSession();
             status(restored.getErrorMessage());
@@ -160,7 +160,7 @@ void StudioMain::showQuickMode(bool enabled){
         karaoke->setBounds(getLocalBounds());karaoke->setVisible(true);karaoke->toFront(false);
     }else{if(karaoke)karaoke->setVisible(false);syncKnobs();}
 }
-void StudioMain::startBrowserProbe(){if(auto* page=dynamic_cast<KaraokePage*>(karaoke.get()))page->probe();}
+void StudioMain::startBrowserProbe(bool chooseV4){if(auto* page=dynamic_cast<KaraokePage*>(karaoke.get()))page->probe(chooseV4);}
 std::uint64_t StudioMain::browserCaptured() const{if(auto* page=dynamic_cast<KaraokePage*>(karaoke.get()))return page->captured();return 0;}
 
 float StudioMain::browserPeak() const{if(auto* page=dynamic_cast<KaraokePage*>(karaoke.get()))return page->capturedPeak();return 0;}

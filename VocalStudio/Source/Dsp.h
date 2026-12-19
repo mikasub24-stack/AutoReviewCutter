@@ -22,6 +22,7 @@ float gainToDb(float gain) noexcept;
 struct VocalParameters {
     bool bypass = false;
     bool preparedEq = false;
+    bool liveV4 = false;
     float v3Color=0,ride=0;
     float bodyLift=0,nasalCut=0,edgeCut=0,lofi=0,air=0,unmud=0,glue=0,spread=0,distance=0;
     float inputDb = 0, highPassHz = 80, warmthDb = -2, presenceDb = 2;
@@ -31,6 +32,7 @@ struct VocalParameters {
     float decaySeconds=1.2f,preDelayMs=20,damping=.65f,width=1,delayFeedback=.27f,deharsh=0;
 };
 VocalParameters preset(int index) noexcept;
+VocalParameters livePreset(bool useV4) noexcept;
 std::vector<float> resampleBandlimited(const float*,std::size_t,double fromRate,double toRate);
 
 class Biquad {
@@ -112,13 +114,13 @@ class V3Finish {
 public:
     void prepare(double rate) noexcept;
     void reset() noexcept;
-    void process(float detector,float& left,float& right,float mix) noexcept;
+    void process(float detector,float& left,float& right,float mix,bool useV4=false) noexcept;
 private:
-    struct FilterBank { Biquad focus,shine,exciter,top,body,upper,lower,airCut,airCut2; };
+    struct FilterBank { Biquad focus,shine,exciter,top,body,upper,lower,airCut,airCut2,cloud,definition,soften; };
     std::array<FilterBank,2> filters;
     Biquad low,bright;
     float lowPower=0,highPower=0,inputPower=0,envelope=0,reference=0;
-    float breath=0,smoothDb=0,clarity=0,amount=0;
+    float style=0,breath=0,smoothDb=0,clarity=0,amount=0;
     float fast=0,slow=0,track=0,history=0,rise=0,fall=0,opening=0,closing=0,relax=0;
     double phase=0,increment=0;
     int hold=0,breathStart=0,breathFull=0;
@@ -129,7 +131,7 @@ class VoiceRide {
 public:
     void prepare(double rate) noexcept;
     void reset() noexcept {voice=music=activity=boost=0;}
-    float next(float dryL,float dryR,float backingL,float backingR,float mix) noexcept;
+    float next(float dryL,float dryR,float backingL,float backingR,float mix,bool useV4=false) noexcept;
 private:
     float voice=0,music=0,activity=0,boost=0;
     float attack=0,release=0,average=0,up=0,down=0;
@@ -209,7 +211,7 @@ private:
     std::array<Biquad,2> lofiHigh,lofiLow,airShelf,essSense,lowMud,wetMud;
     float airNow=0,unmudNow=0,glueNow=0,spreadNow=0,distanceNow=0,essSensePower=0,airWidePower=0;
     float airDetectAttack=.01f,airDetectRelease=.001f;
-    float lofiNow=0;
+    float lofiNow=0,liveStyle=0;
     double rate = 48000;
     float envelope = 0, essEnvelope = 0, compression = 1, reduction = 0;
     float levelPower=0,levelDb=0,harshPower=0,harshGain=0,roomPower=0;

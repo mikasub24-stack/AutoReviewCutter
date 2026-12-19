@@ -72,7 +72,7 @@ public:
     void openSoundCard(){showDevices();}
     juce::PropertiesFile* settings(){return preferences.getUserSettings();}
     void showQuickMode(bool);
-    void startBrowserProbe();
+    void startBrowserProbe(bool chooseV4=false);
     std::uint64_t browserCaptured() const;
     float browserPeak() const;
     void chooseAntaresPlugin(){choosePlugin();}

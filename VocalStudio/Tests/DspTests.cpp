@@ -6,6 +6,42 @@
 #include <stdexcept>
 void check(bool ok,const char* what){if(!ok)throw std::runtime_error(what);}
 int main(){try{
+ for(double rate:{44100.,48000.,96000.}){
+    auto a=vocal::livePreset(false),b=vocal::livePreset(true);
+    check(!a.liveV4&&b.liveV4&&a.v3Color==b.v3Color&&b.decaySeconds>a.decaySeconds,"two live profiles");
+    vocal::VocalChain old,stage,dry;old.prepare(rate);stage.prepare(rate);dry.prepare(rate);
+    old.setParameters(a);stage.setParameters(b);
+    auto muted=b;muted.shortReverb=muted.reverb=muted.delay=0;
+    dry.setParameters(muted);
+    double change=0,stereo=0,baseline=0,tail=0;
+    for(int i=0;i<int(rate*1.35);++i){
+        const double t=i/rate;
+        const float x=t<.68?float(.09*std::sin(2*vocal::pi*191*t)+.013*std::sin(2*vocal::pi*1910*t)):0.f;
+        float l=x,r=x,u=x,v=x,j=x,k=x,ol,orr,sl,sr,dl,dr;
+        old.processDry(l,r);stage.processDry(u,v);dry.processDry(j,k);
+        check(l==u&&r==v,"V4 changed the pre-tuner mic");
+        old.processAmbience(l,r,false,&ol,&orr);stage.processAmbience(u,v,false,&sl,&sr);dry.processAmbience(j,k,false,&dl,&dr);
+        check(dl==sl&&dr==sr&&j==dl&&k==dr,"V4 dry is independent of FX and silent returns really mute");
+        check(std::isfinite(u)&&std::isfinite(v)&&std::abs(u)<1&&std::abs(v)<1,"V4 finite and bounded");
+        change+=(ol-sl)*(ol-sl);stereo+=(u-v)*(u-v);baseline+=(l-r)*(l-r);
+        if(t>.83)tail+=u*u+v*v;
+    }
+    check(change>.01&&stereo>baseline*1.2&&tail>1.e-5,"V4 dry change, stereo and late energy");
+    for(int i=0;i<int(rate);++i){
+        if(i%512==0)stage.setParameters((i/512)%2?a:b);
+        float l=float(.09*std::sin(2*vocal::pi*173*i/rate)),r=l;
+        stage.process(l,r);
+        check(std::isfinite(l+r)&&std::max(std::abs(l),std::abs(r))<1,"rapid live selection");
+    }
+    vocal::VoiceRide light,strong;
+    light.prepare(rate);strong.prepare(rate);
+    float g=1,h=1;
+    for(int i=0;i<int(rate);++i){
+        g=light.next(.045f,.045f,.08f,.08f,.8f);
+        h=strong.next(.045f,.045f,.08f,.08f,.8f,true);
+    }
+    check(h>g+.15f&&h<=2.201f,"V4 bounded backing adaptation");
+ }
  {
     auto v3=vocal::preset(5);
     check(v3.v3Color==.8f&&v3.ride==.8f&&v3.delay<.06f&&v3.reverbDuck>.5f,"V3 default voicing and room");

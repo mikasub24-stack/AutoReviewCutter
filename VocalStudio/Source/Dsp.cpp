@@ -21,6 +21,16 @@ VocalParameters preset(int i) noexcept {
     }
     return p;
 }
+VocalParameters livePreset(bool useV4) noexcept {
+    auto p=preset(5);
+    if(useV4){
+        // Same pre-tuner signal and one mic bus. The variation is post-tuner.
+        p.liveV4=true;
+        p.reverb=.265f;p.shortReverb=.055f;p.delay=.035f;
+        p.decaySeconds=2.05f;p.glue=.51f;p.spread=.56f;p.reverbDuck=.79f;
+    }
+    return p;
+}
 void Biquad::configure(Type type, double sr, double hz, double q, double db) noexcept {
     sr = std::clamp(sr, 8000.0, 384000.0);
     hz = std::clamp(hz, 10.0, sr * .45);
@@ -123,6 +133,9 @@ void V3Finish::prepare(double rate) noexcept {
     bright.configure(Biquad::highPass,rate,1700,.72);
     increment=(rate>=32000.)?2.*pi*5730./rate:0.;
     for(auto& b:filters){
+        b.cloud.configure(Biquad::peak,rate,315,.90,-2.5);
+        b.definition.configure(Biquad::peak,rate,1880,.84,3.25);
+        b.soften.configure(Biquad::peak,rate,std::min(5700.,rate*.36),.82,-3.2);
         b.focus.configure(Biquad::peak,rate,2600,.86,7.6);
         b.body.configure(Biquad::peak,rate,550,1.4,1.25);
         b.shine.configure(Biquad::highShelf,rate,std::min(8300.,rate*.35),.71,2.6);
@@ -136,17 +149,19 @@ void V3Finish::prepare(double rate) noexcept {
     reset();
 }
 void V3Finish::reset() noexcept {
-    for(auto& b:filters){b.focus.reset();b.shine.reset();b.exciter.reset();b.top.reset();b.body.reset();b.lower.reset();b.upper.reset();b.airCut.reset();b.airCut2.reset();}
+    for(auto& b:filters){b.focus.reset();b.shine.reset();b.exciter.reset();b.top.reset();b.body.reset();b.lower.reset();b.upper.reset();b.airCut.reset();b.airCut2.reset();b.cloud.reset();b.definition.reset();b.soften.reset();}
     low.reset();bright.reset();
     lowPower=highPower=inputPower=envelope=reference=0;
-    breath=smoothDb=clarity=amount=0;
+    style=breath=smoothDb=clarity=amount=0;
     hold=0;phase=0;
 }
-void V3Finish::process(float detector,float& left,float& right,float mix) noexcept {
+void V3Finish::process(float detector,float& left,float& right,float mix,bool useV4) noexcept {
     if(mix<=0.f&&amount==0.f)return;
     const auto unit=[](float a){return std::clamp(a,0.f,1.f);};
     amount+=(unit(mix*1.25f)-amount)*relax;
     if(mix<=0.f&&amount<1.e-5f){reset();return;}
+    style+=((useV4?1.f:0.f)-style)*relax;
+    if(!useV4&&style<1.e-5f)style=0;
     const float bass=low.tick(detector),high=bright.tick(detector);
     inputPower+=(detector*detector-inputPower)*fast;
     lowPower+=(bass*bass-lowPower)*fast;
@@ -169,7 +184,8 @@ void V3Finish::process(float detector,float& left,float& right,float mix) noexce
     envelope+=(power-envelope)*slow;
     const float voiced=unit((lower-.07f)*4.2f)*unit((inputPower-.0000025f)*40000.f);
     const float goal=std::clamp((-25.f-10.f*std::log10(std::max(envelope,1.e-10f)))*.49f,-4.5f,4.2f);
-    const float target=goal>0.f?goal*voiced:goal;
+    const float shapedGoal=goal+style*std::clamp(.39f*goal,-1.25f,1.55f);
+    const float target=shapedGoal>0.f?shapedGoal*voiced:shapedGoal;
     smoothDb+=(target-smoothDb)*(target<smoothDb?rise:fall);
     const float gain=dbToGain(amount*(smoothDb-15.f*breath));
     // Open the presence band only on voiced audio lacking upper harmonics.
@@ -189,6 +205,17 @@ void V3Finish::process(float detector,float& left,float& right,float mix) noexce
         const float highBand=b.upper.tick(b.lower.tick(brightened));
         const float airReturn=b.airCut2.tick(b.airCut.tick(highBand*carrier));
         const float polished=x+amount*clarity*(brightened-x+1.25f*sheen+1.55f*airReturn);
+        if(style>0.f){
+            // Hold soft vowels in the centre. Ease off on breaths, fricatives
+            // and bright notes instead of applying a fixed high shelf.
+            const float vowel=clarity*(1.f-breath);
+            const float lean=b.cloud.tick(polished);
+            const float open=b.definition.tick(lean);
+            const float crisp=lean+vowel*(open-lean);
+            const float soft=b.soften.tick(crisp);
+            const float balance=crisp+unit((upper-.085f)*5.f)*(soft-crisp);
+            return gain*(polished+style*(balance-polished));
+        }
         return gain*polished;
     };
     left=shape(filters[0],left);right=shape(filters[1],right);
@@ -198,7 +225,7 @@ void VoiceRide::prepare(double rate) noexcept {
     auto a=[rate](double t){return static_cast<float>(1-std::exp(-1/(rate*t)));};
     attack=a(.010);release=a(.090);average=a(.135);up=a(.12);down=a(.060);reset();
 }
-float VoiceRide::next(float l,float r,float ml,float mr,float mix) noexcept {
+float VoiceRide::next(float l,float r,float ml,float mr,float mix,bool useV4) noexcept {
     if(!std::isfinite(mix)||mix<=0){
         if(boost==0)return 1;
         boost-=boost*down;
@@ -215,7 +242,7 @@ float VoiceRide::next(float l,float r,float ml,float mr,float mix) noexcept {
     activity+=(power-activity)*(power>activity?attack:release);
     const float gate=std::clamp((activity-.000025f)/.00022f,0.f,1.f)
                     *std::clamp((music-.00001f)/.00014f,0.f,1.f);
-    const float wanted=std::clamp(std::sqrt(1.95f*music/std::max(voice,.0001f))-1.f,0.f,.995f);
+    const float wanted=std::clamp(std::sqrt((useV4?3.f:1.95f)*music/std::max(voice,.0001f))-1.f,0.f,useV4?1.50f:.995f);
     const float target=gate*std::min(1.f,mix)*wanted;
     boost+=(target-boost)*(target>boost?up:down);
     return 1+boost;
@@ -351,7 +378,7 @@ void VocalChain::prepare(double sr) {
     setParameters(p);reset();
 }
 void VocalChain::reset() noexcept {
-    dryPrimed=ambiencePrimed=false;colorNow=0;wetPeak=0;lofiNow=0;mixStrip.reset();v3.reset();finish.reset();
+    dryPrimed=ambiencePrimed=false;colorNow=0;wetPeak=0;lofiNow=liveStyle=0;mixStrip.reset();v3.reset();finish.reset();
     for(int i=0;i<2;++i){lofiHigh[i].reset();lofiLow[i].reset();airShelf[i].reset();essSense[i].reset();lowMud[i].reset();wetMud[i].reset();}
     airNow=unmudNow=glueNow=spreadNow=distanceNow=essSensePower=airWidePower=0;
     envelope=essEnvelope=reduction=0;compression=1;levelPower=levelDb=harshPower=harshGain=roomPower=0;levelAmount=tameAmount=duckAmount=0;
@@ -448,7 +475,9 @@ void VocalChain::processAmbience(float& left,float& right,bool openRoom,float* r
     if(colorNow>0){left=color(channels[0],left);right=color(channels[1],right);}
     const float detector=.5f*(left+right);
     v3.process(left,right,p.v3Color);
-    finish.process(detector,left,right,p.v3Color);
+    finish.process(detector,left,right,p.v3Color,p.liveV4);
+    liveStyle+=((p.liveV4?1.f:0.f)-liveStyle)*controlRate;
+    if(!p.liveV4&&liveStyle<1.e-5f)liveStyle=0;
     if(roomL)*roomL=left;if(roomR)*roomR=right;
     const float signal[2]={left,right};duckAmount+=(p.reverbDuck-duckAmount)*controlRate;
     const float power=static_cast<float>(std::min(16.0,(static_cast<double>(left)*left+static_cast<double>(right)*right)*.5));roomPower+=(power-roomPower)*(power>roomPower?roomAttack:roomRelease);const float activity=std::clamp((10*std::log10(std::max(1e-12f,roomPower))+36)/20,0.0f,1.0f);const float wetGain=1-.75f*duckAmount*activity;
@@ -490,7 +519,10 @@ void VocalChain::processAmbience(float& left,float& right,bool openRoom,float* r
     const float middle=(wet[0]+wet[1])*.5f,side=(wet[0]-wet[1])*.5f*p.width;
     // Parallel returns are calibrated against the unchanged direct voice.
     const auto stage=roomMix(activity,glueNow,spreadNow,distanceNow);
-    const float longMix=openRoom?0:2.0f*reverbNow*wetGain*stage.longGain;
+    // Slightly stronger centre in the release so the ending survives mono
+    // playback. All tails still follow the user's long-room and duck controls.
+    const float releaseLift=1.f+liveStyle*duckAmount*(1.f-activity)*.55f;
+    const float longMix=openRoom?0:2.0f*reverbNow*wetGain*stage.longGain*releaseLift;
     const float echoMix=1.35f*delayNow*wetGain*stage.echoGain;
     const float shortMix=openRoom?0:1.6f*shortNow*(1-.32f*duckAmount*activity)*stage.shortGain;
     float wetL=(middle+side)*longMix+shortWet[0]*shortMix;
@@ -507,7 +539,7 @@ void VocalChain::processAmbience(float& left,float& right,bool openRoom,float* r
     // Correct the wet stereo component only; the direct vocal and the mono
     // return are untouched. Widen a little more as the phrase releases.
     if(!openRoom && p.v3Color>0.f){
-        const float center=.5f*(wetL+wetR);
+        const float center=.5f*(wetL+wetR)*(1.f+.40f*liveStyle);
         const float width=1.f+p.v3Color*(1.55f+.28f*(1.f-activity));
         const float across=.5f*(wetL-wetR)*width;
         wetL=center+across;wetR=center-across;

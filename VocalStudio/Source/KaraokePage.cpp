@@ -8,7 +8,7 @@ KaraokePage::KaraokePage(StudioMain& main):owner(main),browser(main.engine.liveM
         &down,&up,&reset,&devices,&antares,&loadPlugin,&mic,&record,&fixTune,&redetectTone,
         &refreshLatency,&offset,&key,&status,&musicLabel,&micLabel,&antaresState,
         &monitorLabel,&music,&micGain,&monitorVocal,&keySelect,&scaleSelect,&autoKey,&input,
-        &roomToggle,&resetRoom,&showDetails,&liveSignal,&v3Label,&followSections})
+        &roomToggle,&resetRoom,&showDetails,&liveSignal,&selectV3,&selectV4,&followSections})
         controls.addAndMakeVisible(c);
     input.setTextWhenNothingSelected(u("Ngõ micro"));input.onChange=[this]{owner.engine.inputChannel=input.getSelectedItemIndex();};
     title.setText(u("VOCAL STUDIO  /  HÁT VỚI YOUTUBE"),juce::dontSendNotification);title.setFont(juce::Font(22,juce::Font::bold));title.setColour(juce::Label::textColourId,juce::Colour(0xff6fe1c7));
@@ -16,12 +16,17 @@ KaraokePage::KaraokePage(StudioMain& main):owner(main),browser(main.engine.liveM
     button(open,"Mở / Tìm",[this]{browser.navigate(search.getText());});button(back,"←",[this]{browser.back();});button(home,"YouTube",[this]{browser.home();});search.setTextToShowWhenEmpty(u("Dán link YouTube hoặc nhập tên bài karaoke…"),juce::Colour(0xff8290a3));search.onReturnKey=[this]{browser.navigate(search.getText());};
     button(down,"−½ cung",[this]{change(-1);});button(up,"+½ cung",[this]{change(1);});button(reset,"Về tone gốc",[this]{owner.engine.liveMusic->setSemitones(0);sendKey();});down.setColour(juce::TextButton::buttonColourId,juce::Colour(0xff19564e));up.setColour(juce::TextButton::buttonColourId,juce::Colour(0xff19564e));
     button(takes,"Thư mục thu",[this]{owner.engine.session().getChildFile("Audio").revealToUser();});button(devices,"Sound card",[this]{owner.openSoundCard();});button(antares,"Mở Antares",[this]{owner.openAntaresEditor();});button(loadPlugin,"Chọn Antares VST3",[this]{owner.chooseAntaresPlugin();});button(mic,"Bật micro",[this]{auto& e=owner.engine;e.monitor=!e.monitor.load();});button(record,"Thu giọng",[this]{owner.record();});
-    v3Label.setText(u("V3 LIVE   ·   1.5.12"),juce::dontSendNotification);
-    v3Label.setFont(juce::Font(juce::FontOptions(17.0f,juce::Font::bold)));
-    v3Label.setColour(juce::Label::textColourId,juce::Colour(0xff6fe1c7));
-    button(roomToggle,"Vang V3  ·  Chỉnh thêm",[this]{
+    button(selectV3,"V3 Live",[this]{ selectStyle(false); });
+    button(selectV4,"V4 Live",[this]{ selectStyle(true); });
+    for(auto* choice:{&selectV3,&selectV4}){
+        choice->setColour(juce::TextButton::buttonColourId,juce::Colour(0xff232f40));
+        choice->setColour(juce::TextButton::buttonOnColourId,juce::Colour(0xff72e2c7));
+        choice->setColour(juce::TextButton::textColourOnId,juce::Colour(0xff0a2924));
+        choice->setColour(juce::TextButton::textColourOffId,juce::Colour(0xffe3eaf4));
+    }
+    button(roomToggle,"Chỉnh thêm",[this]{
         roomVisible=!roomVisible;
-        roomToggle.setButtonText(u(roomVisible?"Vang V3  ·  Thu gọn":"Vang V3  ·  Chỉnh thêm"));
+        updateRoomTitle();
         resized();
     });
     roomToggle.setColour(juce::TextButton::buttonColourId,juce::Colour(0xff176156));
@@ -31,7 +36,7 @@ KaraokePage::KaraokePage(StudioMain& main):owner(main),browser(main.engine.liveM
         resized();
     });
     button(resetRoom,"Đặt lại vang V3",[this]{
-        for(auto& row:room)row.slider.setValue(row.initial,juce::sendNotificationSync);
+        for(auto& row:room)row.slider.setValue(row.defaults[useV4],juce::sendNotificationSync);
         owner.settings()->saveIfNeeded();
     });
     button(refreshLatency,"Cập nhật trễ Antares",[this]{
@@ -62,37 +67,42 @@ KaraokePage::KaraokePage(StudioMain& main):owner(main),browser(main.engine.liveM
         label->setColour(juce::Label::textColourId,juce::Colour(0xffb2c4d6));
     }
     auto slider=[](juce::Slider& s,double lo,double hi,double step){s.setRange(lo,hi,step);s.setSliderStyle(juce::Slider::LinearHorizontal);s.setTextBoxStyle(juce::Slider::TextBoxRight,false,65,22);};slider(music,0,1.5,.01);music.setValue(e.liveMusic->gain.load(),juce::dontSendNotification);music.onValueChange=[this]{owner.engine.liveMusic->gain=static_cast<float>(music.getValue());};slider(micGain,-24,12,.1);micGain.setTextValueSuffix(" dB");micGain.setValue(e.inputDb.load(),juce::dontSendNotification);micGain.onValueChange=[this]{owner.engine.inputDb=static_cast<float>(micGain.getValue());};
-    const auto defaults=vocal::preset(5);
-    auto& wet=e.v3Room;
-    auto addRoom=[&](int i,const char* name,const char* property,std::atomic<float>& value,
-                     float initial,double maximum,double step=.5,double scale=100.,double minimum=0.,const char* suffix=" %"){
+    const auto three=vocal::livePreset(false),four=vocal::livePreset(true);
+    auto addRoom=[&](int i,const char* name,const char* property,auto field,auto param,
+                     double maximum,double step=.5,double scale=100.,double minimum=0.,const char* suffix=" %"){
         auto& row=room[static_cast<size_t>(i)];
         controls.addAndMakeVisible(row.label);controls.addAndMakeVisible(row.slider);
         row.label.setText(u(name),juce::dontSendNotification);
         slider(row.slider,minimum,maximum,step);row.slider.setTextValueSuffix(suffix);
-        row.initial=initial*scale;
-        row.slider.setDoubleClickReturnValue(true,row.initial);
-        const juce::String keyName=juce::String("v3OnlyRoom.")+property;
-        const auto saved=settings->getDoubleValue(keyName,row.initial);
-        row.slider.setValue(std::isfinite(saved)?juce::jlimit(minimum,maximum,saved):row.initial,juce::dontSendNotification);
-        value.store(static_cast<float>(row.slider.getValue()/scale));
-        row.slider.onValueChange=[this,control=&row.slider,target=&value,keyName,scale]{
-            const double v=control->getValue();
-            target->store(static_cast<float>(v/scale));
-            owner.settings()->setValue(keyName,v);
+        row.property=property;row.scale=scale;
+        row.defaults={three.*param*scale,four.*param*scale};
+        row.targets={&(e.v3Room.*field),&(e.v4Room.*field)};
+        for(int k=0;k<2;++k){
+            const auto keyName=juce::String(k?"v4LiveRoom.":"v3OnlyRoom.")+property;
+            const double saved=settings->getDoubleValue(keyName,row.defaults[k]);
+            row.slider.setValue(std::isfinite(saved)?juce::jlimit(minimum,maximum,saved):row.defaults[k],juce::dontSendNotification);
+            row.targets[k]->store(static_cast<float>(row.slider.getValue()/scale));
+        }
+        row.slider.onValueChange=[this,control=&row]{
+            const double v=control->slider.getValue();
+            control->targets[useV4]->store(static_cast<float>(v/control->scale));
+            owner.settings()->setValue(juce::String(useV4?"v4LiveRoom.":"v3OnlyRoom.")+control->property,v);
         };
     };
-    addRoom(0,"Vang dài","long",wet.reverb,defaults.reverb,40);
-    addRoom(1,"Đuôi vang","tail",wet.decaySeconds,defaults.decaySeconds,4,.05,1,.3," s");
-    addRoom(2,"Echo","echo",wet.delay,defaults.delay,30);
-    addRoom(3,"Vang ngắn","short",wet.shortReverb,defaults.shortReverb,30);
-    addRoom(4,"Vang quyện","glue",wet.glue,defaults.glue,100,1);
-    addRoom(5,"Rộng phòng","width",wet.spread,defaults.spread,100,1);
-    addRoom(6,"Độ xa","distance",wet.distance,defaults.distance,100,1);
-    addRoom(7,"Vang né giọng","duck",wet.reverbDuck,defaults.reverbDuck,100,1);
-    addRoom(8,"Trễ đầu vang","predelay",wet.preDelayMs,defaults.preDelayMs,100,1,1,0," ms");
-    addRoom(9,"Trễ echo","echoTime",wet.delayMs,defaults.delayMs,800,1,1,40," ms");
-    addRoom(10,"Lặp echo","echoRepeat",wet.delayFeedback,defaults.delayFeedback,65,1);
+    using Bank=StudioEngine::V3Room;
+    using Params=vocal::VocalParameters;
+    addRoom(0,"Vang dài","long",&Bank::reverb,&Params::reverb,40);
+    addRoom(1,"Đuôi vang","tail",&Bank::decaySeconds,&Params::decaySeconds,4,.05,1,.3," s");
+    addRoom(2,"Echo","echo",&Bank::delay,&Params::delay,30);
+    addRoom(3,"Vang ngắn","short",&Bank::shortReverb,&Params::shortReverb,30);
+    addRoom(4,"Vang quyện","glue",&Bank::glue,&Params::glue,100,1);
+    addRoom(5,"Rộng phòng","width",&Bank::spread,&Params::spread,100,1);
+    addRoom(6,"Độ xa","distance",&Bank::distance,&Params::distance,100,1);
+    addRoom(7,"Vang né giọng","duck",&Bank::reverbDuck,&Params::reverbDuck,100,1);
+    addRoom(8,"Trễ đầu vang","predelay",&Bank::preDelayMs,&Params::preDelayMs,100,1,1,0," ms");
+    addRoom(9,"Trễ echo","echoTime",&Bank::delayMs,&Params::delayMs,800,1,1,40," ms");
+    addRoom(10,"Lặp echo","echoRepeat",&Bank::delayFeedback,&Params::delayFeedback,65,1);
+    selectStyle(settings->getIntValue("liveVoiceVersion",3)==4);
     const double savedMonitor=settings->getDoubleValue("v3OnlyMonitorDb",0.0);
     e.monitorVocalDb.store(std::isfinite(savedMonitor)?static_cast<float>(juce::jlimit(-18.0,18.0,savedMonitor)):0.0f);
     monitorLabel.setText(u("Giọng tai nghe"),juce::dontSendNotification);
@@ -110,6 +120,24 @@ KaraokePage::KaraokePage(StudioMain& main):owner(main),browser(main.engine.liveM
     keySelect.addItemList({"C","C# / Db","D","D# / Eb","E","F","F# / Gb","G","G# / Ab","A","A# / Bb","B"},1);keySelect.setSelectedId(settings->getIntValue("liveManualKey",1),juce::dontSendNotification);scaleSelect.addItem("Major",1);scaleSelect.addItem("Minor",2);scaleSelect.setSelectedId(settings->getIntValue("liveManualScale",1),juce::dontSendNotification);keySelect.onChange=[this]{sendKey();};scaleSelect.onChange=[this]{sendKey();};
     e.monitor=restoreMic;
     browser.navigate(settings->getValue("liveURL","https://www.youtube.com/"));timerCallback();startTimerHz(10);
+}
+void KaraokePage::updateRoomTitle(){
+    const auto name=useV4?"V4":"V3";
+    roomToggle.setButtonText(u("Vang ")+name+u(roomVisible?"  ·  Thu gọn":"  ·  Chỉnh thêm"));
+    resetRoom.setButtonText(u("Đặt lại vang ")+name);
+}
+void KaraokePage::selectStyle(bool four){
+    // Restore only the selected bank. No notifications or writes to the other one.
+    useV4=four;
+    for(auto& row:room){
+        row.slider.setDoubleClickReturnValue(true,row.defaults[four]);
+        row.slider.setValue(row.targets[four]->load()*row.scale,juce::dontSendNotification);
+    }
+    selectV3.setToggleState(!four,juce::dontSendNotification);
+    selectV4.setToggleState(four,juce::dontSendNotification);
+    updateRoomTitle();
+    owner.engine.useV4.store(four);
+    owner.settings()->setValue("liveVoiceVersion",four?4:3);
 }
 KaraokePage::~KaraokePage(){stopTimer();auto* p=owner.settings();p->setValue("liveTranspose",owner.engine.liveMusic->semitones());p->setValue("v3OnlyBackingGain",owner.engine.liveMusic->gain.load());p->setValue("liveMonitor",owner.engine.monitor.load());p->setValue("liveInputChannel",owner.engine.inputChannel.load());p->setValue("liveFollowSections",followSections.getToggleState());p->setValue("liveAutoKey",autoKey.getToggleState());p->setValue("liveManualKey",keySelect.getSelectedId());p->setValue("liveManualScale",scaleSelect.getSelectedId());if(browser.address().startsWith("https://"))p->setValue("liveURL",browser.address());}
 void KaraokePage::change(int step){auto& m=*owner.engine.liveMusic;m.setSemitones(m.semitones()+step);sendKey();timerCallback();}
@@ -162,7 +190,7 @@ void KaraokePage::timerCallback(){if(!isVisible())return;auto& e=owner.engine;co
     const auto micText=!e.monitor.load()?u("Mic trong app: Tắt"):
         (processed>.001f?u("Mic qua app: Có tiếng"):u("Mic qua app: Chờ tiếng"));
     const auto wetText=wet>.001f?u("Vang có tín hiệu"):u("Vang chờ tiếng");
-    liveSignal.setText(micOn?micText+"  |  "+wetText:u("Bật mic để nghe V3 qua tai nghe"),juce::dontSendNotification);
+    liveSignal.setText(micOn?micText+"  |  "+wetText:u(useV4?"Bật mic để nghe V4 qua tai nghe":"Bật mic để nghe V3 qua tai nghe"),juce::dontSendNotification);
     followSections.setEnabled(autoKey.getToggleState()&&!owner.isBusy());
     mic.setButtonText(micOn?u("Mic: BẬT · Tắt"):u("Mic: TẮT · Bật"));
     mic.setColour(juce::TextButton::buttonColourId,micOn?juce::Colour(0xff19564e):juce::Colour(0xff2a3544));
@@ -185,7 +213,7 @@ void KaraokePage::timerCallback(){if(!isVisible())return;auto& e=owner.engine;co
 }
 void KaraokePage::resized(){const int w=getWidth(),h=getHeight(),x=w-310;title.setBounds(20,12,w-330,40);takes.setBounds(w-190,18,170,30);back.setBounds(20,66,40,32);home.setBounds(68,66,90,32);search.setBounds(168,66,x-282,32);open.setBounds(x-104,66,94,32);browser.setBounds(20,110,x-30,h-130);sidebar.setBounds(x,64,300,h-80);
     const int sx=0;int y=0;
-    v3Label.setBounds(sx,y,290,28);y+=32;
+    selectV3.setBounds(sx,y,140,33);selectV4.setBounds(sx+146,y,144,33);y+=40;
     devices.setBounds(sx,y,140,32);mic.setBounds(sx+146,y,144,32);y+=36;
     liveSignal.setBounds(sx,y,290,24);y+=31;
     monitorLabel.setBounds(sx,y,108,29);monitorVocal.setBounds(sx+108,y,182,29);y+=34;

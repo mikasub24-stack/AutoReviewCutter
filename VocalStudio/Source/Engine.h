@@ -105,7 +105,7 @@ public:
     double latencyMs() const noexcept;
     juce::String deviceSummary(bool showLatency=true) const;
     void selectPreset(int index);
-    // Independent from the saved Studio mix. The live page always uses V3.
+    // Independent live banks. A single selector is sampled once per audio callback.
     struct V3Room {
         explicit V3Room(const vocal::VocalParameters& p)
             : shortReverb(p.shortReverb), reverb(p.reverb), decaySeconds(p.decaySeconds),
@@ -113,13 +113,14 @@ public:
               glue(p.glue), spread(p.spread), distance(p.distance), reverbDuck(p.reverbDuck) {}
         std::atomic<float> shortReverb,reverb,decaySeconds,preDelayMs,delay,delayMs,delayFeedback;
         std::atomic<float> glue,spread,distance,reverbDuck;
-    } v3Room{vocal::preset(5)};
+    } v3Room{vocal::livePreset(false)},v4Room{vocal::livePreset(true)};
+    std::atomic<bool> useV4{false};
     void setKaraokeMode(bool enabled) noexcept {
         if(enabled) liveV3.store(true);
         liveMode.store(enabled);
         if(!enabled) liveV3.store(false);
     }
-    vocal::VocalParameters liveV3Parameters() const noexcept;
+    vocal::VocalParameters liveParameters() const noexcept;
     void studioPolish();
     void setSessionDirectory(juce::File dir) {sessionDirectory=std::move(dir);}
     const juce::File& session() const noexcept {return sessionDirectory;}

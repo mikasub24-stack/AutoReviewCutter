@@ -80,6 +80,10 @@ int runStudioSelfTests(const juce::String& commandLine){
             };
             live->newProject();live->inputDb=-3.5f;
             const auto clean=render();
+            live->useV4=true;
+            const auto four=render();
+            check(four!=clean,"live selection reaches the monitor");
+            live->useV4=false;
             check(live->loadProject(fixture,true).wasOk(),"migrate previous settings");
             check(live->inputDb.load()==-3.5f && live->session()==directory && live->noiseReduction.load()==0.f
                   && !live->fxBypass.load() && live->getTracks().empty(),"migrate trim only into new V3 session");
@@ -110,6 +114,21 @@ int runStudioSelfTests(const juce::String& commandLine){
                 }
             }
             check(voice>.01 && echoEnergy>1.e-6 && reverbEnergy>shortEnergy*1.05 && shortEnergy>1.e-8,"independent echo, room and decay");
+            live->useV4=true;
+            check(render()==four,"V3 edits or old Studio settings leaked into V4");
+            live->v4Room.shortReverb=0;live->v4Room.reverb=0;live->v4Room.delay=0;
+            const auto dryFour=render();
+            check(dryFour!=dryOnly && dryFour!=four,"V4 dry and room are independent");
+            live->v4Room.delay=.12f;
+            const auto echoFour=render();
+            live->v4Room.delay=0;live->v4Room.reverb=.25f;
+            const auto roomFour=render();
+            check(roomFour!=echoFour && roomFour!=dryFour && echoFour!=dryFour,"V4 independent echo and room");
+            for(size_t i=0;i<2*240;++i)
+                check(dryFour[i]==four[i] && dryFour[i]==roomFour[i] && dryFour[i]==echoFour[i],"V4 dry onset");
+            live->useV4=false;
+            check(render()==shorter,"V4 settings did not stay in their own bank");
+            passed.add("V4 mic A/B: distinct dry, independent wet returns, identical clean and legacy V4, V3 restored");
             check(fixture.loadFileAsString()==untouched,"old session was modified");
             passed.add("V3 mic A/B: identical 86016 stereo sample values on clean, migrated and extreme legacy FX profiles; wet-only echo and reverb");
         }
@@ -124,7 +143,7 @@ int runStudioSelfTests(const juce::String& commandLine){
             const auto oldProject=directory.getChildFile("OldLive.vocalstudio");
             check(oldProject.replaceWithText(juce::JSON::toString(old))&&engine.loadProject(oldProject).wasOk(),"open older live mix");
             engine.inputDb=-3.5f;engine.setKaraokeMode(true);
-            const auto initial=engine.liveV3Parameters();
+            const auto initial=engine.liveParameters();
             check(!initial.bypass && initial.inputDb==-3.5f && initial.v3Color==.8f && initial.ride==.8f
                   && initial.reverb==.18f && initial.decaySeconds==1.65f && initial.delay==.025f,
                   "V3 defaults ignore the prior bypass and keep microphone gain");
@@ -132,7 +151,7 @@ int runStudioSelfTests(const juce::String& commandLine){
             engine.setKaraokeMode(false);
             check(engine.fxBypass.load()&&engine.v3Color.load()==0,"old Studio mix remains unchanged");
             engine.setKaraokeMode(true);
-            const auto adjusted=engine.liveV3Parameters();
+            const auto adjusted=engine.liveParameters();
             check(adjusted.v3Color==.8f&&adjusted.reverb==.21f&&adjusted.delay==.04f&&adjusted.decaySeconds==2.35f,
                   "room changes survive reentry and preserve V3 color");
             engine.setKaraokeMode(false);
@@ -141,7 +160,7 @@ int runStudioSelfTests(const juce::String& commandLine){
             check(engine.saveProject(v3Project).wasOk(),"save V3 state");
             engine.v3Color=0;engine.ride=0;
             check(engine.loadProject(v3Project).wasOk()&&std::abs(engine.v3Color.load()-.68f)<.0001f&&std::abs(engine.ride.load()-.8f)<.0001f,"load V3 state");
-            check(std::abs(engine.reverb.load()-.215f)<.0001f && engine.liveV3Parameters().reverb==.21f,
+            check(std::abs(engine.reverb.load()-.215f)<.0001f && engine.liveParameters().reverb==.21f,
                   "studio and live room settings remain independent");
             check(engine.loadProject(project).wasOk()&&engine.v3Color.load()==0&&engine.ride.load()==0,"restore neutral project");
             passed.add("V3 on legacy sessions, independent live reverb controls, input trim and Studio round trip");

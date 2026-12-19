@@ -62,21 +62,23 @@ void StudioEngine::selectPreset(int i){const auto personal=eqSettings();const au
         bodyLift=p.bodyLift;nasalCut=p.nasalCut;edgeCut=p.edgeCut;lofi=p.lofi;
     }else inputDb=p.inputDb;
     highPass=p.highPassHz;warmth=p.warmthDb;presence=p.presenceDb;threshold=p.thresholdDb;ratio=p.ratio;makeup=p.makeupDb;deEss=p.deEss;reverb=p.reverb;shortReverb=p.shortReverb;delay=p.delay;delayMs=p.delayMs;decaySeconds=p.decaySeconds;preDelayMs=p.preDelayMs;damping=p.damping;width=p.width;delayFeedback=p.delayFeedback;deharsh=p.deharsh;leveling=p.leveling;dynamicTame=p.dynamicTame;reverbDuck=p.reverbDuck;if(i==4)applyEq(personal);}
-vocal::VocalParameters StudioEngine::liveV3Parameters() const noexcept {
-    auto p=vocal::preset(5);
+vocal::VocalParameters StudioEngine::liveParameters() const noexcept {
+    const bool four=useV4.load();
+    const auto& room=four?v4Room:v3Room;
+    auto p=vocal::livePreset(four);
     const auto trim=inputDb.load();
     p.inputDb=std::isfinite(trim)?juce::jlimit(-24.f,12.f,trim):0.f;
-    p.shortReverb=v3Room.shortReverb.load();
-    p.reverb=v3Room.reverb.load();
-    p.decaySeconds=v3Room.decaySeconds.load();
-    p.preDelayMs=v3Room.preDelayMs.load();
-    p.delay=v3Room.delay.load();
-    p.delayMs=v3Room.delayMs.load();
-    p.delayFeedback=v3Room.delayFeedback.load();
-    p.glue=v3Room.glue.load();
-    p.spread=v3Room.spread.load();
-    p.distance=v3Room.distance.load();
-    p.reverbDuck=v3Room.reverbDuck.load();
+    p.shortReverb=room.shortReverb.load();
+    p.reverb=room.reverb.load();
+    p.decaySeconds=room.decaySeconds.load();
+    p.preDelayMs=room.preDelayMs.load();
+    p.delay=room.delay.load();
+    p.delayMs=room.delayMs.load();
+    p.delayFeedback=room.delayFeedback.load();
+    p.glue=room.glue.load();
+    p.spread=room.spread.load();
+    p.distance=room.distance.load();
+    p.reverbDuck=room.reverbDuck.load();
     return p;
 }
 void StudioEngine::audioDeviceIOCallbackWithContext(const float* const* inputs,int numInputs,float* const* outputs,int numOutputs,int count,const juce::AudioIODeviceCallbackContext&){
@@ -90,7 +92,7 @@ void StudioEngine::audioDeviceIOCallbackWithContext(const float* const* inputs,i
     inputClipped.store(clipHoldSamples>0);
     // Select one profile per audio callback, including the post-plugin FX returns.
     const bool useV3=liveV3.load()&&liveMode.load()&&!eqListening.load()&&!calibrationInputOnly.load();
-    auto p=useV3?liveV3Parameters():parameters();
+    auto p=useV3?liveParameters():parameters();
     if(useV3){
         v3Mic.setParameters(p);
         v3RoomFx.setParameters(p);
@@ -222,7 +224,7 @@ void StudioEngine::processChunk(const float* input,float* const* output,int chan
     for(int i=0;i<count;++i){float ml=musicBus.getSample(0,i),mr=musicBus.getSample(1,i);const float delayedLeft=latency>0?musicDelay[0].tap(latency):ml,delayedRight=latency>0?musicDelay[1].tap(latency):mr;musicDelay[0].push(ml);musicDelay[1].push(mr);ml=delayedLeft;mr=delayedRight;if(useV3)currentMaster=targetMaster;else currentMaster+=(targetMaster-currentMaster)*smoothing;currentMonitorVocalGain+=(phonesTarget-currentMonitorVocalGain)*smoothing;
         const float directL=allowRide?roomInput.getSample(0,i):0.f;
         const float directR=allowRide?roomInput.getSample(1,i):0.f;
-        const float byBeat=allowRide?beatRider.next(directL,directR,ml,mr,mixRide):1.f;
+        const float byBeat=allowRide?beatRider.next(directL,directR,ml,mr,mixRide,fx.liveV4):1.f;
         // Use the larger of voice make-up and beat rider, not their sum.
         const float byVoice=liveColor>0.f?v3DirectLevel.next(directL,directR,liveColor):1.f;
         const float lift=std::max(byBeat,byVoice);
