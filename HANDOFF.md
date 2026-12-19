@@ -93,6 +93,9 @@ Live3D và Muse là hai lịch sử riêng trong cùng repo (Live3D: gốc là `
 ## Cập nhật 19/12: bản 1.26.66
 - `life-model-gap.cjs` `looseShells` + kiểm trong `parseModel`: lưới chia thành khối liền nhau (chung đỉnh), khối cách cụm thân > 6 cm là lơ lửng → lỗi `fixable` kèm hướng dẫn pivot / array. Mẫu thật của ChatMuse lưu ở `test/fixtures/muse-howitzer-reply.json` (nòng lơ lửng, bu-lông rơi). `merge` của mesh-kit chỉ nối đồ thị, KHÔNG kiểm hình học. `node --test test/life-*.test.cjs` 210/210.
 
+## Cập nhật 19/12: bản 1.26.67
+- Lính đi xuyên người ngã: thêm `live3d-overlay/web/native-crowd.js` (module thuần, lưới ô 3 m): `Crowd.begin/addDead/addStill/clearTarget/move`. `native-battle.js` dựng bản đồ xác mỗi khung (`update`), `stepMan` dời đích đứng ra khỏi xác, bước đi lách (thử hướng lệch dần, không bao giờ bước vào vùng cấm `BODY_R` .85 m) và quay mặt theo bước thật. Kẹt ≥ 1 s gần như đứng yên thì `_ghost` 1,5 s đi thẳng (tường xác kín). Chưa áp cho `stepRider` (kỵ binh) và xe. `node --test test/life-crowd.test.cjs` 11 test; `test/life-*.test.cjs` 221/221. Chưa dựng thử bằng GPU thật trong sandbox.
+
 ## Chạy kiểm thử
 - Muse: `cd MuseVideoStudio && for t in life life-war life-live3d-errors life-quality life-film life-war-sound life-model-steps life-forest life-places life-nations life-motion life-assets life-airdrop; do node --test test/$t.test.cjs; done`
 - Live3D: `cd live3d && node --test tests/shape.test.mjs`
