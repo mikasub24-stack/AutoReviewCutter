@@ -6,8 +6,10 @@
 #include <vst.h>
 #include <juce_gui_extra/juce_gui_extra.h>
 #include <cstring>
+#include "RoomClient.h"
 
 struct LegacyLiveEffect::Data {
+    std::unique_ptr<RoomClient> room;
     HMODULE module=nullptr;
     vst_effect_t* effect=nullptr;
     double sampleRate=48000;
@@ -112,7 +114,16 @@ std::unique_ptr<LegacyLiveEffect> LegacyLiveEffect::open(const juce::File& path,
     d.id=bank.id;d.sampleRate=sr;d.block=n;
     d.module=LoadLibraryExW(path.getFullPathName().toWideCharPointer(),nullptr,
                            LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR|LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
-    if(!d.module)return {};
+    if(!d.module){
+        if(GetLastError()!=ERROR_BAD_EXE_FORMAT||
+           !((bank.id==0x41415262u&&path.getFileName().equalsIgnoreCase("ArtsAcousticReverb.dll"))||
+             (bank.id==0x54657374u&&path.getFileName().equalsIgnoreCase("RoomTest32.dll"))))return {};
+        d.room=std::make_unique<RoomClient>();
+        d.room->file=path;d.room->id=bank.id;
+        d.room->payload.assign(bank.payload.begin(),bank.payload.end());
+        if(!d.room->start(sr,n))return {};
+        return instance;
+    }
     using Entry=vst_effect_t*(VST_FUNCTION_INTERFACE*)(vst_host_callback_t);
     const auto entry=reinterpret_cast<Entry>(GetProcAddress(d.module,"VSTPluginMain"));
     if(!entry)return {};
@@ -140,6 +151,7 @@ std::unique_ptr<LegacyLiveEffect> LegacyLiveEffect::open(const juce::File& path,
 }
 bool LegacyLiveEffect::prepare(double sr,int n){
 #if JUCE_WINDOWS
+    if(data->room)return data->room->start(sr,n);
     if(!data->configure(sr,n))return false;
     data->inputCopy.setSize(data->effect->num_inputs,n);
     data->resume();return true;
@@ -154,22 +166,26 @@ void LegacyLiveEffect::release(){
 }
 void LegacyLiveEffect::reset(){
 #if JUCE_WINDOWS
+    if(data->room){data->room->reset();return;}
     if(data->active){data->suspend();data->resume();}
 #endif
 }
-void LegacyLiveEffect::process(juce::AudioBuffer<float>& z,int n){
+bool LegacyLiveEffect::process(juce::AudioBuffer<float>& z,int n){
 #if JUCE_WINDOWS
     auto& d=*data;
+    if(d.room)return d.room->render(z,n);
     for(int c=0;c<inputs();++c)d.inputCopy.copyFrom(c,0,z,c,0,n);
     const float* in[2]={d.inputCopy.getReadPointer(0),inputs()==2?d.inputCopy.getReadPointer(1):nullptr};
     float* out[2]={z.getWritePointer(0),outputs()==2?z.getWritePointer(1):nullptr};
     d.effect->process_float(d.effect,in,out,n);
+    return true;
 #else
-    juce::ignoreUnused(z,n);
+    juce::ignoreUnused(z,n);return false;
 #endif
 }
 int LegacyLiveEffect::latency()const{
 #if JUCE_WINDOWS
+    if(data->room)return data->room->bus?data->room->bus->delay+2*data->room->block:-1;
     return data->effect->delay;
 #else
     return 0;
@@ -177,6 +193,7 @@ int LegacyLiveEffect::latency()const{
 }
 int LegacyLiveEffect::inputs()const{
 #if JUCE_WINDOWS
+    if(data->room)return 2;
     return data->effect->num_inputs;
 #else
     return 0;
@@ -184,6 +201,7 @@ int LegacyLiveEffect::inputs()const{
 }
 int LegacyLiveEffect::outputs()const{
 #if JUCE_WINDOWS
+    if(data->room)return 2;
     return data->effect->num_outputs;
 #else
     return 0;
@@ -192,6 +210,7 @@ int LegacyLiveEffect::outputs()const{
 
 bool LegacyLiveEffect::hasEditor()const{
 #if JUCE_WINDOWS
+    if(data->room)return data->room->bus&&data->room->bus->editor!=0;
     return data->effect&&(data->effect->flags&VST_EFFECT_FLAG_EDITOR);
 #else
     return false;
@@ -200,6 +219,12 @@ bool LegacyLiveEffect::hasEditor()const{
 std::unique_ptr<juce::Component> LegacyLiveEffect::createEditor(){
 #if JUCE_WINDOWS
     if(!hasEditor())return {};
+    if(auto* r=data->room.get()){
+        InterlockedExchange(&r->bus->show,1);SetEvent(r->work);
+        auto note=std::make_unique<juce::Label>();
+        note->setText(juce::String::fromUTF8("Chỉnh vang trong cửa sổ ArtsAcousticReverb 32 bit."),juce::dontSendNotification);
+        note->setSize(390,48);return note;
+    }
     vst_rect_t* rect=nullptr;
     data->dispatch(VST_EFFECT_OPCODE_EDITOR_GET_RECT,0,0,&rect);
     const int w=rect?rect->right-rect->left:640,h=rect?rect->bottom-rect->top:420;

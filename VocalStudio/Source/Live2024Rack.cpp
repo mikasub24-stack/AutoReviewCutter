@@ -56,8 +56,9 @@ juce::Array<juce::File> legacyFiles(const live2024::Effect& e){
     auto name=u(e.name.c_str())+".dll";
     const auto root=juce::SystemStats::getEnvironmentVariable("ProgramW6432",
                      juce::SystemStats::getEnvironmentVariable("ProgramFiles",{}));
-    if(juce::File::isAbsolutePath(root)){
-        auto base=juce::File(root);
+    for(const auto& folder:{root,juce::SystemStats::getEnvironmentVariable("ProgramFiles(x86)",{})}){
+        if(!juce::File::isAbsolutePath(folder)||(folder!=root&&e.name!="ArtsAcousticReverb"))continue;
+        auto base=juce::File(folder);
         for(const auto* dir:{"VSTPlugins","Steinberg/VSTPlugins","Common Files/VST2"}){
             auto path=base.getChildFile(dir).getChildFile(name);
             if(path.existsAsFile())files.addIfNotAlreadyThere(path);
@@ -99,7 +100,7 @@ bool Live2024Rack::Insert::process(juce::AudioBuffer<float>& stereo,int n,juce::
         if(out==2)stereo.clear(1,0,n);
     }
     juce::AudioBuffer<float> view(stereo.getArrayOfWritePointers(),std::max(in,out),n);
-    events.clear();if(plugin)plugin->processBlock(view,events);else legacy->process(view,n);
+    events.clear();if(plugin)plugin->processBlock(view,events);else if(!legacy->process(view,n))return false;
     if(out==1)stereo.copyFrom(1,0,stereo,0,0,n);
     for(int c=0;c<2;++c)for(int i=0;i<n;++i)
         if(!std::isfinite(stereo.getSample(c,i))||std::abs(stereo.getSample(c,i))>12.f)return false;
@@ -198,7 +199,9 @@ std::unique_ptr<Live2024Rack> Live2024Rack::load(const live2024::Profile& p,juce
                 if(!legacy)continue;
                 const auto in=legacy->inputs(),out=legacy->outputs();
                 Insert insert{{},std::move(legacy),in,out};
-                if(!qualifies(insert,effect))continue;
+                // An asynchronous room cannot be clocked by a tight offline loop.
+                if(effect.name!="ArtsAcousticReverb"&&!qualifies(insert,effect))continue;
+                if(insert.latency()<0||insert.latency()>int(sr*.25))continue;
                 insert.reset();
                 rack->chains[at(effect.bus)].push_back(std::move(insert));
                 ui.legacy=rack->chains[at(effect.bus)].back().legacy.get();
@@ -231,7 +234,8 @@ void Live2024Rack::prepare(double sr,int n){
         path[i]+=j.latency();
     }
     latencies={path[Mic],path[Beat],path[Mic]+path[Verb],path[Mic]+path[Plate],path[Mic]+path[Echo]};
-    phaseDelay=*std::max_element(latencies.begin(),latencies.end());masterLatency=path[Master];
+    // Reverb already has predelay. Do not delay the dry monitor or beat for a wet return.
+    phaseDelay=std::max(path[Mic],path[Beat]);masterLatency=path[Master];
     if(phaseDelay+masterLatency>int(sr*.5))checked=false;
 }
 void Live2024Rack::reset(){

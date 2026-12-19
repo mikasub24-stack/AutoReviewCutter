@@ -40,7 +40,53 @@ juce::Result recoverRecording(const juce::File& source,juce::File& recovered){
 
 StudioEngine::StudioEngine(){formats.registerBasicFormats();pluginFormats.addDefaultFormats();diskThread.startThread();prepare(48000,256);}
 StudioEngine::~StudioEngine(){activeWriter.store(nullptr);if(callbackAttached)devices.removeAudioCallback(this);writer.reset();diskThread.stopThread(5000);devices.closeAudioDevice();if(liveSlot)liveSlot->releaseResources();}
-juce::String StudioEngine::openDevice(const juce::String& saved){auto xml=juce::parseXML(saved);auto error=devices.initialise(2,2,xml.get(),true);lastDeviceError=error;if(error.isEmpty()){devices.addAudioCallback(this);callbackAttached=true;}return error;}
+juce::String StudioEngine::openDevice(const juce::String& saved){
+    auto xml=juce::parseXML(saved);
+   #if JUCE_WINDOWS
+    // The browser feeds LiveMusic directly. Never send the mix back to ASIO Link.
+    auto compact=[](juce::String s){return s.toLowerCase().retainCharacters("abcdefghijklmnopqrstuvwxyz0123456789");};
+    auto physical=[&](const juce::String& s){
+        const auto x=compact(s);
+        return s.isNotEmpty()&&!x.contains("asio")&&!x.contains("vadpro")&&!x.contains("virtual")
+            &&!x.contains("voicemeeter")&&!x.contains("cableinput")&&!x.contains("cableoutput");
+    };
+    const auto priorIn=xml?xml->getStringAttribute("audioInputDeviceName"):juce::String{};
+    const auto priorOut=xml?xml->getStringAttribute("audioOutputDeviceName"):juce::String{};
+    bool valid=false;
+    for(auto* type:devices.getAvailableDeviceTypes()){
+        type->scanForDevices();
+        if(xml&&type->getTypeName()==xml->getStringAttribute("deviceType")&&physical(priorIn)&&physical(priorOut)
+           &&type->getDeviceNames(true).contains(priorIn)&&type->getDeviceNames(false).contains(priorOut)){valid=true;break;}
+    }
+    if(!valid){
+        xml.reset();
+        for(auto* type:devices.getAvailableDeviceTypes()){
+            auto choose=[&](bool input){
+                const auto names=type->getDeviceNames(input);
+                for(const auto& name:names)if(physical(name)&&compact(name).contains("usbaudiocodec"))return name;
+                const auto name=names[type->getDefaultDeviceIndex(input)];
+                return physical(name)?name:juce::String{};
+            };
+            const auto in=choose(true),out=choose(false);
+            if(in.isEmpty()||out.isEmpty())continue;
+            xml=std::make_unique<juce::XmlElement>("DEVICESETUP");
+            xml->setAttribute("deviceType",type->getTypeName());
+            xml->setAttribute("audioInputDeviceName",in);
+            xml->setAttribute("audioOutputDeviceName",out);
+            break;
+        }
+        if(!xml){
+            lastDeviceError=juce::String::fromUTF8("Chọn mic và tai nghe trực tiếp trong Sound card.");
+            devices.addAudioCallback(this);callbackAttached=true;
+            return lastDeviceError;
+        }
+    }
+   #endif
+    auto error=devices.initialise(2,2,xml.get(),false);
+    lastDeviceError=error;
+    devices.addAudioCallback(this);callbackAttached=true;
+    return error;
+}
 // Only the packaged module beside this executable. Never scan the user's
 // VST folders or use the Studio insert selection for this slot.
 bool StudioEngine::loadLiveLevel(){
@@ -187,6 +233,10 @@ void StudioEngine::processChunk(const float* input,float* const* output,int chan
     const bool calibration=calibrationInputOnly.load();
     const float liveTrim=useV3?vocal::dbToGain(fx.inputDb):1.f;
     const bool liveInput=liveMonitor&&monitor.load()&&input;
+    if(useV3&&liveMonitor&&!calibration&&referenceFaulted()){
+        monitor=false;
+        return;
+    }
     if(useV3&&liveMonitor&&!calibration&&live2024Active()){
         const float phones=referenceVocalDb.load();
         const float g=vocal::dbToGain(std::isfinite(phones)?std::clamp(phones,-18.f,18.f):0.f);

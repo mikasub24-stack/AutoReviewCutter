@@ -12,7 +12,7 @@ public:
     bool prepare(double,int);
     void release();
     void reset();
-    void process(juce::AudioBuffer<float>&,int);
+    bool process(juce::AudioBuffer<float>&,int);
     int latency() const;
     int inputs() const;
     int outputs() const;

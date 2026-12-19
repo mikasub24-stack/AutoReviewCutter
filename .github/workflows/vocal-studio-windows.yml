@@ -19,7 +19,7 @@ jobs:
           path: build/vocal
           key: vocal-browser156-v1-${{ github.sha }}
           restore-keys: vocal-browser156-v1-
-      - name: Configure native Windows app and ASIO
+      - name: Configure native Windows app and Windows Audio
         run: cmake -S VocalStudio -B build/vocal -A x64 -DVOCAL_BUILD_TESTS=ON
       - name: Build app and test VST3
         run: cmake --build build/vocal --config Release --parallel 2
@@ -71,8 +71,8 @@ jobs:
         shell: pwsh
         run: |
           $install = Join-Path $env:RUNNER_TEMP 'VocalStudioInstalled'
-          $setup = Start-Process "$PWD/dist/VocalStudio-1.5.26-Setup.exe" -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=$install") -Wait -PassThru
-          if ($setup.ExitCode -ne 0 -or !(Test-Path "$install/VocalStudio.exe")) { throw 'Installer failed' }
+          $setup = Start-Process "$PWD/dist/VocalStudio-1.5.27-Setup.exe" -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=$install") -Wait -PassThru
+          if ($setup.ExitCode -ne 0 -or !(Test-Path "$install/VocalStudio.exe") -or !(Test-Path "$install/VocalRoom32.exe")) { throw 'Installer failed' }
           $report = Join-Path $PWD 'dist/InstalledSelfTest.json'
           $test = Start-Process "$install/VocalStudio.exe" -WorkingDirectory $PWD -ArgumentList @('--self-test','--report',"`"$report`"") -Wait -PassThru
           if ($test.ExitCode -ne 0) { throw 'Installed executable self-test failed' }
@@ -86,7 +86,7 @@ jobs:
         if: always()
         with:
           name: VocalStudio-Windows
-          path: dist/VocalStudio-1.5.26-Setup.exe
+          path: dist/VocalStudio-1.5.27-Setup.exe
           if-no-files-found: warn
       - uses: actions/upload-artifact@v4
         if: always()
@@ -203,7 +203,7 @@ jobs:
             $node.SetAttribute('val',$kv.Value)
           }
           $oldV3.Save($prefs)
-          $new = (Resolve-Path 'new/VocalStudio-1.5.26-Setup.exe').Path
+          $new = (Resolve-Path 'new/VocalStudio-1.5.27-Setup.exe').Path
           Invoke-Checked $new $setupArgs
           Invoke-Checked $app $probe
           $live = Get-Content "$install/BrowserSelfTest.json" -Raw | ConvertFrom-Json
@@ -216,9 +216,9 @@ jobs:
           if (!$switched.passed -or $switched.selectedVoice -ne 4 -or [Math]::Abs($switched.reverb - .265) -gt .0001) { throw 'V4 selector failed' }
           Invoke-Checked $app $probe
           $v4 = Get-Content "$install/BrowserSelfTest.json" -Raw | ConvertFrom-Json
-          if (!$v4.passed -or !$v4.levelVst -or $v4.selectedVoice -ne 4 -or $v4.gainDb -ne -3.5 -or $v4.activeRack -or
-              [Math]::Abs($v4.reverb - .265) -gt .0001 -or [Math]::Abs($v4.v3Reverb - .21) -gt .0001 -or
-              [Math]::Abs($v4.delay - .035) -gt .0001 -or [Math]::Abs($v4.decay - 2.05) -gt .0001) { throw 'V4 restore or isolation failed' }
+          if (!$v4.passed -or !$v4.levelVst -or $v4.selectedVoice -ne 3 -or $v4.gainDb -ne -3.5 -or $v4.activeRack -or
+              [Math]::Abs($v4.reverb - .21) -gt .0001 -or [Math]::Abs($v4.v3Reverb - .21) -gt .0001 -or
+              [Math]::Abs($v4.delay - .04) -gt .0001 -or [Math]::Abs($v4.decay - 1.45) -gt .0001) { throw 'Legacy voice displaced V3' }
           if ($beforeV3 -ne (Get-FileHash $sessionV3).Hash) { throw '1.5.13 project modified' }
           $report = Join-Path $PWD 'UpgradeSelfTest.json' 
           Invoke-Checked $app @('--self-test','--report',('"'+$report+'"'),'--legacy-profile',('"'+$legacy+'"'))
@@ -228,7 +228,7 @@ jobs:
           [xml]$now = Get-Content $prefs -Raw
           $saved = $now.SelectSingleNode('//VALUE[@name="v3OnlySession"]').GetAttribute('val')
           if ($saved -eq $legacy -or !(Test-Path $saved)) { throw 'Live session not isolated' }
-          [PSCustomObject]@{from='1.5.11';intermediate='1.5.13';to='1.5.26';v3ProjectIntact=$true;restoredV4=$v4;installerSha256=(Get-FileHash $new).Hash;originalSessionIntact=$true;originalWavIntact=$true;live=$live;comparison=($result.checks -match 'V[34] mic A/B')} | ConvertTo-Json -Depth 6 | Tee-Object -FilePath Upgrade.json
+          [PSCustomObject]@{from='1.5.11';intermediate='1.5.13';to='1.5.27';v3ProjectIntact=$true;afterLegacyVoice=$v4;installerSha256=(Get-FileHash $new).Hash;originalSessionIntact=$true;originalWavIntact=$true;live=$live;comparison=($result.checks -match 'V[34] mic A/B')} | ConvertTo-Json -Depth 6 | Tee-Object -FilePath Upgrade.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:

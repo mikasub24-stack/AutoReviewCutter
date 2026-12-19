@@ -18,7 +18,12 @@ juce::Result StudioEngine::sendSongKey(){if(isPlaying()||isRecording())return ju
 // Never release/reprepare a plug-in or detach the device callback during singing.
 juce::Result StudioEngine::setLiveSongKey(int tonic,bool minor){
     songTonic=tonic;songMinor=minor;songKeySource="YouTube live";
-    if(live2024Active())return live2024Rack->sendSongKey(tonic,minor);
+    if(live2024Active()){
+        const auto sent=live2024Rack->sendSongKey(tonic,minor);
+        toneLinkStatus=sent.failed()?sent.getErrorMessage():tonic<0?u("PJ · giữ tông hiện tại khi chờ nhạc"):
+            u("PJ · Auto-Tune đã nhận ")+juce::String(vocal::noteName(60+tonic))+(minor?" minor":" major");
+        return sent;
+    }
     if(!plugin||!toneLink.enabled){
         toneLinkStatus=!plugin?u("Chưa nạp Auto-Tune; chưa gửi Key/Scale."):u("Tự gửi Key/Scale đang tắt.");
         return juce::Result::ok();

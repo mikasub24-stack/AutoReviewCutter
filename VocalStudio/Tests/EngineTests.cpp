@@ -219,6 +219,19 @@ int runStudioSelfTests(const juce::String& commandLine){
         std::atomic<bool> cancel{false};std::atomic<float> progress{0};const auto mix=directory.getChildFile("Mix.wav");check(engine.exportMix(mix,cancel,progress).wasOk(),"export mix");std::unique_ptr<juce::AudioFormatReader> reader(engine.formats.createReaderFor(mix));check(reader&&reader->bitsPerSample==24&&reader->numChannels==2,"stereo 24-bit export");juce::AudioBuffer<float> first(2,block*blocks);check(reader->read(&first,0,first.getNumSamples(),0,true,true),"read export");for(int i=100;i<first.getNumSamples()-100;++i)check(std::abs(first.getSample(0,i)-dry.getSample(0,i)*.70710678f)<.00001,"export alignment: compensate limiter latency");reader.reset();passed.add("offline WAV export and sample-aligned limiter compensation");
         engine.fxBypass=false;engine.reverb=0;engine.delay=.3f;engine.delayMs=800;engine.delayFeedback=.65f;engine.threshold=0;engine.ratio=1;engine.makeup=0;const auto tailMix=directory.getChildFile("LongEcho.wav");check(engine.exportMix(tailMix,cancel,progress).wasOk(),"export extended echo tail");{std::unique_ptr<juce::AudioFormatReader> tail(engine.formats.createReaderFor(tailMix));juce::AudioBuffer<float> late(2,4096);check(tail&&tail->lengthInSamples>48000*10&&tail->read(&late,0,4096,static_cast<juce::int64>(48000*4.8),true,true),"extended tail length and read");check(late.getMagnitude(0,4096)>.00001f,"late echo beyond three seconds must remain in mix");}engine.selectPreset(0);engine.fxBypass=true;passed.add("extended delay/reverb export tail preserves audible late echoes");
         const auto preserved=directory.getChildFile("Preserve.wav");preserved.replaceWithText("existing data");cancel.store(true);check(engine.exportMix(preserved,cancel,progress).failed(),"export cancellation");check(preserved.loadFileAsString()=="existing data","cancel must preserve destination");cancel.store(false);passed.add("cancel-safe output without replacing existing file");
+        if(const auto file=argument("--room-fixture");file.isNotEmpty()){
+            const std::array<std::uint8_t,4> bank{0,0,2,0};
+            auto room=LegacyLiveEffect::open(juce::File(file),{0x54657374,bank},48000,256);
+            check(room&&room->latency()==512,"load isolated Win32 room");
+            juce::AudioBuffer<float> block(2,256);
+            for(int k=0;k<6;++k){
+                for(int i=0;i<256;++i){block.setSample(0,i,.8f);block.setSample(1,i,-.6f);}
+                room->process(block,256);
+                if(k>=2)check(std::abs(block.getSample(0,255)-.4f)<1.e-6f&&std::abs(block.getSample(1,255)+.3f)<1.e-6f,"32-bit stereo return");
+                juce::Thread::sleep(35);
+            }
+            passed.add("Win32 room worker, bank recall and audio round trip");
+        }
         if(const auto file=argument("--legacy-fixture");file.isNotEmpty()){
             const std::array<std::uint8_t,4> state{0,0,2,0};
             auto legacy=LegacyLiveEffect::open(juce::File(file),{0x54657374,state},48000,256);
