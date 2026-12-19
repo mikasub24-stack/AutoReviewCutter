@@ -9,7 +9,7 @@ namespace vocal {
 // stereo, known modules can enter the real-time insert path.
 class VendorVocalRack {
 public:
-    enum Slot { Compressor, DeEsser, ColorEq, ShortRoom, LongRoom, Echo, Count };
+    enum Slot { Compressor, DeEsser, ColorEq, ShortRoom, LongRoom, Echo, Saturation, Count };
     void prepare(double rate,int maxBlock);
     void reset();
     juce::String loadKnown(juce::AudioPluginFormatManager&,bool liveProfile=false);

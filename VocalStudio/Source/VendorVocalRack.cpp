@@ -168,9 +168,10 @@ bool wetProgram(juce::AudioPluginInstance& p,VendorVocalRack::Slot slot){
     return setExternalTail(p,slot,slot==VendorVocalRack::ShortRoom?.48f:slot==VendorVocalRack::LongRoom?1.65f:.175f,
                            slot==VendorVocalRack::ShortRoom?0.f:52.f,14.f);
 }
-bool colorCurve(juce::AudioPluginInstance& p,bool cutOnly){
-    const float hz[]{cutOnly?262.f:210.f,2350.f},db[]{cutOnly?-2.8f:-1.6f,2.4f};
-    for(int i=0;i<(cutOnly?1:2);++i){
+bool colorCurve(juce::AudioPluginInstance& p,bool live){
+    constexpr float liveHz[]{77.f,265.f,3100.f,5600.f,1330.f},liveDb[]{0.f,-2.6f,-.8f,1.3f,1.45f};
+    constexpr float studioHz[]{210.f,2350.f},studioDb[]{-1.6f,2.4f};
+    for(int i=0;i<(live?5:2);++i){
         const int n=i+1;
         auto* used=forBand(p,n,{"used"});
         auto* enabled=forBand(p,n,{"enabled","enable","active","state"});
@@ -180,8 +181,15 @@ bool colorCurve(juce::AudioPluginInstance& p,bool cutOnly){
         auto* shape=forBand(p,n,{"shape","type","filtertype"});
         auto* freq=forBand(p,n,{"frequency","freq"});
         auto* gain=forBand(p,n,{"gain"});
-        if(!shape||!freq||!gain||!setBandChoice(*shape,{"bell","peak","peaking"})
-           ||!setBandReal(*freq,hz[i],true)||!setBandReal(*gain,db[i],false))return false;
+        if(!shape||!freq||!gain)return false;
+        const bool shapeOk=live&&i==0?setBandChoice(*shape,{"lowcut","highpass"}):
+            live&&i==3?setBandChoice(*shape,{"highshelf"}):setBandChoice(*shape,{"bell","peak","peaking"});
+        if(!shapeOk||!setBandReal(*freq,live?liveHz[i]:studioHz[i],true)
+           ||(!(live&&i==0)&&!setBandReal(*gain,live?liveDb[i]:studioDb[i],false)))return false;
+        if(live&&i==2){
+            if(auto* dyn=forBand(p,n,{"dynamicrange","dynamicsrange"}))
+                setBandReal(*dyn,-2.1f,false);
+        }
     }
     return true;
 }
@@ -205,10 +213,12 @@ bool measuredColorCurve(juce::AudioPluginInstance& p,double rate,int blockSize,b
         }
         return std::array<double,2>{std::sqrt(out[0]/in),std::sqrt(out[1]/in)};
     };
-    const auto low=gain(cutOnly?262.:210.),presence=gain(2350.);p.reset();
+    const auto low=gain(cutOnly?265.:210.),presence=gain(cutOnly?1330.:2350.);
+    const auto top=cutOnly?gain(8100.):std::array<double,2>{1.,1.};p.reset();
     for(int channel=0;channel<2;++channel)
-        if(low[channel]<(cutOnly?.64:.55)||low[channel]>(cutOnly?.81:.95)
-           ||presence[channel]<(cutOnly?.94:1.10)||presence[channel]>(cutOnly?1.06:1.65))
+        if(low[channel]<(cutOnly?.60:.55)||low[channel]>(cutOnly?.88:.95)
+           ||presence[channel]<(cutOnly?1.04:1.10)||presence[channel]>(cutOnly?1.35:1.65)
+           ||(cutOnly&&(top[channel]<1.02||top[channel]>1.31)))
             return false;
     return true;
 }
@@ -300,6 +310,29 @@ bool VendorVocalRack::installForTest(Slot slot,std::unique_ptr<juce::AudioPlugin
     if(inserts[slot])inserts[slot]->releaseResources();
     inserts[slot]=std::move(next);valid[slot]=true;return true;
 }
+namespace {
+bool liveOptoProgram(juce::AudioPluginInstance& p){
+    auto* style=uniqueControl(p,{"style"});auto* atk=uniqueControl(p,{"attack"});
+    auto* rel=uniqueControl(p,{"release"});auto* makeup=uniqueControl(p,{"autogain"});
+    auto* ahead=uniqueControl(p,{"lookaheadenabled"});
+    if(!style||!atk||!rel||!makeup||!ahead
+        ||!setBandChoice(*style,{"opto"})||!setBandChoice(*makeup,{"off","disabled","false","0"})
+        ||!setBandChoice(*ahead,{"off","disabled","false","0"})
+        ||!setUnit(*atk,.016f,true,.003f)||!setUnit(*rel,.122f,true,.012f))return false;
+    auto* ratio=uniqueControl(p,{"ratio"});
+    if(ratio){
+        auto isThree=[&](float raw){const auto v=ratio->getText(raw,128);return v.contains(":")&&std::abs(v.getFloatValue()-3.f)<.12f;};
+        const auto raw=ratio->getValueForText("3.00:1");
+        if(isThree(raw))ratio->setValueNotifyingHost(raw);
+    }
+    return true;
+}
+bool saturnProgram(juce::AudioPluginInstance& p){
+    auto* style=forBand(p,1,{"style"});auto* drive=forBand(p,1,{"drive"});auto* mix=uniqueControl(p,{"mix"});
+    return style&&drive&&mix&&setBandChoice(*style,{"warmtube"})
+        &&setUnit(*drive,39.f,false,2.f)&&setUnit(*mix,42.f,false,2.f);
+}
+}
 juce::String VendorVocalRack::loadKnown(juce::AudioPluginFormatManager& formats,bool liveProfile){
     constexpr struct Spec{Slot slot;const char* file;const char* id;float threshold;} known[]{
         {Compressor,"FabFilter Pro-C 2.vst3","fabfilterproc2",-18.f},
@@ -307,7 +340,8 @@ juce::String VendorVocalRack::loadKnown(juce::AudioPluginFormatManager& formats,
         {ColorEq,"FabFilter Pro-Q 3.vst3","fabfilterproq3",0.f},
         {ShortRoom,"FabFilter Pro-R.vst3","fabfilterpror",0.f},
         {LongRoom,"FabFilter Pro-R.vst3","fabfilterpror",0.f},
-        {Echo,"FabFilter Timeless 2.vst3","fabfiltertimeless2",0.f}
+        {Echo,"FabFilter Timeless 2.vst3","fabfiltertimeless2",0.f},
+        {Saturation,"FabFilter Saturn 2.vst3","fabfiltersaturn2",0.f}
     };
     auto roots=pluginRoots();
     juce::StringArray enabled,internal;
@@ -338,12 +372,15 @@ juce::String VendorVocalRack::loadKnown(juce::AudioPluginFormatManager& formats,
                     inserts[slot]=std::move(p);valid[slot]=true;loaded=true;
                 }else p->releaseResources();
             }
+        }else if(slot==Saturation){
+            if(p&&saturnProgram(*p))loaded=installForTest(slot,std::move(p));
         }else if(slot>=ShortRoom){
             if(p&&wetProgram(*p,slot)&&qualify(p,true)){
                 if(inserts[slot])inserts[slot]->releaseResources();
                 inserts[slot]=std::move(p);valid[slot]=true;loaded=true;
             }
-        }else if(p&&adjustDb(*p,"Threshold",threshold)){
+        }else if(p&&adjustDb(*p,"Threshold",liveProfile&&slot==Compressor?-27.f:threshold)){
+            if(liveProfile&&slot==Compressor&&!liveOptoProgram(*p))continue;
             if(slot==DeEsser){
                 if(auto* mode=uniqueControl(*p,{"bandprocessing","processingmode","processing","bandmode"}))
                     setBandChoice(*mode,{"wideband","wide"});
@@ -357,7 +394,7 @@ juce::String VendorVocalRack::loadKnown(juce::AudioPluginFormatManager& formats,
         }
         if(loaded)enabled.add(inserts[slot]->getName());
         else internal.add(slot==Compressor?u("Nén"):slot==DeEsser?u("Giảm xì"):
-            slot==ColorEq?u("EQ V3"):slot==ShortRoom?u("Vang ngắn"):slot==LongRoom?u("Vang dài"):u("Echo"));
+            slot==ColorEq?u("EQ V3"):slot==ShortRoom?u("Vang ngắn"):slot==LongRoom?u("Vang dài"):slot==Echo?u("Echo"):u("Màu ấm"));
 
     }
     return (enabled.isEmpty()?u("Chưa bật được plugin ngoài đã kiểm tra."):u("Đang dùng: ")+enabled.joinIntoString(", "))

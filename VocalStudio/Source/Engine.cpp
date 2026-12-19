@@ -210,6 +210,7 @@ void StudioEngine::processChunk(const float* input,float* const* output,int chan
     const auto musicLatency=latency+static_cast<std::size_t>(shiftFormant?liveFormantDelay.load():0);
     if(useV3){
         const bool installedColor=liveColorRack.processSlot(vocal::VendorVocalRack::ColorEq,vocalBus,count);
+        liveColorRack.processSlot(vocal::VendorVocalRack::Saturation,vocalBus,count);
         const bool installedComp=liveColorRack.processSlot(vocal::VendorVocalRack::Compressor,vocalBus,count);
         const bool installedDeEss=liveColorRack.processSlot(vocal::VendorVocalRack::DeEsser,vocalBus,count);
         if(liveSlot&&liveVstReady.load()&&!installedColor&&!installedComp&&!installedDeEss){

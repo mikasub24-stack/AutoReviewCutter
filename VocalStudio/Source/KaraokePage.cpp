@@ -146,7 +146,7 @@ KaraokePage::KaraokePage(StudioMain& main):owner(main),browser(main.engine.liveM
     });
     const bool previousV4=settings->getIntValue("liveVoiceVersion",3)==4;
     if(!settings->getBoolValue("liveToneBanksV1",false)){
-        const auto legacy=[&](const char* name){return settings->getDoubleValue(juce::String("liveTone.")+name,0.);};
+        const auto legacy=[&](const juce::String& name){return settings->getDoubleValue(juce::String("liveTone.")+name,0.);};
         const bool oldPro=(legacy("low")<=-5.5&&legacy("front")>=7.&&legacy("clear")>=4.5&&legacy("smooth")>=50.);
         const auto softer=vocal::proVoiceTone();
         const float replaced[]{softer.lowDb,softer.bodyDb,softer.frontDb,softer.clearDb,softer.sweet*100.f,softer.smooth*100.f,softer.doubled*100.f};
@@ -299,6 +299,7 @@ void KaraokePage::timerCallback(){if(!isVisible())return;auto& e=owner.engine;co
             e.livePluginFound(slot)?u(": thấy, chưa nạp · nội bộ"):u(": không thấy · nội bộ"));
     };
     info+="\n"+liveFxStatus(vocal::VendorVocalRack::ColorEq,"Pro-Q 3 (EQ)");
+    info+="\n"+liveFxStatus(vocal::VendorVocalRack::Saturation,"Saturn 2 (màu ấm)");
     info+="\n"+liveFxStatus(vocal::VendorVocalRack::Compressor,"Pro-C 2 (nén)");
     info+="\n"+liveFxStatus(vocal::VendorVocalRack::DeEsser,"Pro-DS (giảm xì)");
     info+="\n"+liveFxStatus(vocal::VendorVocalRack::ShortRoom,"Pro-R (phòng)");
@@ -343,7 +344,7 @@ void KaraokePage::resized(){const int w=getWidth(),h=getHeight(),x=w-310;title.s
         &offset,&micLabel,&micGain,&keySelect,&scaleSelect,&autoKey,&input,
         &followSections})c->setVisible(detailsVisible);
     if(!detailsVisible){
-        status.setBounds(sx,y,290,224);controls.setSize(290,y+232);return;
+        status.setBounds(sx,y,290,252);controls.setSize(290,y+260);return;
     }
     input.setBounds(sx,y,290,28);y+=34;refreshLatency.setBounds(sx,y,290,30);y+=36;offset.setBounds(sx,y,290,48);y+=58;down.setBounds(sx,y,140,52);up.setBounds(sx+150,y,140,52);y+=62;reset.setBounds(sx+50,y,190,30);y+=40;autoKey.setBounds(sx,y,290,26);y+=29;followSections.setBounds(sx,y,290,26);y+=31;keySelect.setBounds(sx,y,140,28);scaleSelect.setBounds(sx+150,y,140,28);y+=37;
     micLabel.setBounds(sx,y,105,27);micGain.setBounds(sx+105,y,185,27);y+=32;
