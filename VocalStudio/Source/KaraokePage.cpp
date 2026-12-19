@@ -209,7 +209,9 @@ void KaraokePage::timerCallback(){if(!isVisible())return;auto& e=owner.engine;co
     antaresState.setColour(juce::Label::textColourId,e.pluginInstance()&&!e.isPluginBypassed()?onColour:offColour);
     refreshLatency.setEnabled(!owner.isBusy()&&!e.monitor.load()&&!e.isRecording()&&!e.isPlaying()&&!e.isEqListening()&&e.pluginInstance());
     auto info=e.karaokeLatencySummary();
-    info+=e.liveInstalledColorActive()?u("\nEQ mic: FabFilter Pro-Q 3"):u("\nEQ mic: bộ có sẵn");
+    info+=e.liveInstalledColorActive()?u("\nPro-Q 3: ĐÃ NẠP · cắt ồm mic"):
+        e.liveInstalledColorFound()?u("\nPro-Q 3: TÌM THẤY, CHƯA NẠP · dùng EQ có sẵn"):
+        u("\nPro-Q 3: KHÔNG TÌM THẤY · dùng EQ có sẵn");
     if(detailsVisible)info+="\n"+e.deviceSummary(false)+"\n"+e.pluginName()+"\n"+e.toneLinkStatus;
     micLabel.setFont(12);micLabel.setText("Mic "+juce::String(vocal::gainToDb(e.inputPeak.load()),0)+" dBFS",juce::dontSendNotification);
     if(e.inputClipped.load())info+=u("\n\nMIC CLIP: giảm núm gain trên UPod Pro. Méo do quá tải đầu vào không thể sửa hoàn toàn bằng phần mềm.");

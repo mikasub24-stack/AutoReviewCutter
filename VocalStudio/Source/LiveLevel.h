@@ -55,8 +55,8 @@ public:
             auto& b=channel[j];
             const float clean=std::isfinite(x[j])?std::clamp(x[j],-5.f,5.f):0.f;
             const float base=b.weight.tick(b.hp.tick(clean));
-            const float internalColor=b.clarity.tick(b.mud.tick(base));
-            x[j]=externalColor?base:internalColor;
+            const float internalMudCut=b.mud.tick(base);
+            x[j]=b.clarity.tick(externalColor?base:internalMudCut);
             const float h=b.sidechain.tick(x[j]),m=b.edge.tick(x[j]);
             const float lo=b.low.tick(x[j]);low+=lo*lo;
             wide+=x[j]*x[j];ess+=h*h;edge+=m*m;

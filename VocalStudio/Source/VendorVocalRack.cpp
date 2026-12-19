@@ -79,9 +79,9 @@ bool setBandReal(juce::AudioProcessorParameter& p,float expected,bool frequency)
     }
     return false;
 }
-bool colorCurve(juce::AudioPluginInstance& p){
-    constexpr float hz[]{210.f,2350.f},db[]{-1.6f,2.4f};
-    for(int i=0;i<2;++i){
+bool colorCurve(juce::AudioPluginInstance& p,bool cutOnly){
+    const float hz[]{cutOnly?262.f:210.f,2350.f},db[]{cutOnly?-4.4f:-1.6f,2.4f};
+    for(int i=0;i<(cutOnly?1:2);++i){
         const int n=i+1;
         auto* used=forBand(p,n,{"used"});
         auto* enabled=forBand(p,n,{"enabled","enable","active","state"});
@@ -96,7 +96,7 @@ bool colorCurve(juce::AudioPluginInstance& p){
     }
     return true;
 }
-bool measuredColorCurve(juce::AudioPluginInstance& p,double rate,int blockSize){
+bool measuredColorCurve(juce::AudioPluginInstance& p,double rate,int blockSize,bool cutOnly){
     juce::AudioBuffer<float> b(2,blockSize);
     juce::MidiBuffer events;events.ensureSize(8192);
     const int blocks=juce::jmax(8,static_cast<int>(rate*.13/blockSize));
@@ -116,9 +116,10 @@ bool measuredColorCurve(juce::AudioPluginInstance& p,double rate,int blockSize){
         }
         return std::array<double,2>{std::sqrt(out[0]/in),std::sqrt(out[1]/in)};
     };
-    const auto low=gain(210.),presence=gain(2350.);p.reset();
+    const auto low=gain(cutOnly?262.:210.),presence=gain(2350.);p.reset();
     for(int channel=0;channel<2;++channel)
-        if(low[channel]<.55||low[channel]>.95||presence[channel]<1.10||presence[channel]>1.65)
+        if(low[channel]<(cutOnly?.52:.55)||low[channel]>(cutOnly?.71:.95)
+           ||presence[channel]<(cutOnly?.94:1.10)||presence[channel]>(cutOnly?1.06:1.65))
             return false;
     return true;
 }
@@ -204,6 +205,7 @@ juce::String VendorVocalRack::loadKnown(juce::AudioPluginFormatManager& formats,
         for(const auto& base:roots){
             const auto file=base.getChildFile(module);
             if(!file.exists())continue;
+            if(slot==ColorEq)colorFileFound=true;
             juce::OwnedArray<juce::PluginDescription> descriptions;
             for(auto* format:formats.getFormats())
                 if(format&&format->getName()=="VST3")format->findAllTypesForFile(descriptions,file.getFullPathName());
@@ -217,8 +219,8 @@ juce::String VendorVocalRack::loadKnown(juce::AudioPluginFormatManager& formats,
         // If control verification fails, do not present an untouched factory preset as a tuned mix.
         bool loaded=false;
         if(slot==ColorEq){
-            if(p&&colorCurve(*p)&&qualify(p)){
-                if(measuredColorCurve(*p,sampleRate,maximum)){
+            if(p&&colorCurve(*p,colorOnly)&&qualify(p)){
+                if(measuredColorCurve(*p,sampleRate,maximum,colorOnly)){
                     if(inserts[slot])inserts[slot]->releaseResources();
                     inserts[slot]=std::move(p);valid[slot]=true;loaded=true;
                 }else p->releaseResources();

@@ -39,6 +39,7 @@ public:
     juce::String openDevice(const juce::String& savedXml={});
     bool loadLiveLevel();
     void loadLiveInstalledColor();
+    bool liveInstalledColorFound() const noexcept { return liveColorRack.colorModuleFound(); }
     bool liveInstalledColorActive() const noexcept { return liveColorRack.active(vocal::VendorVocalRack::ColorEq); }
     std::atomic<bool> liveVstReady{false};
     std::atomic<juce::int64> liveVstFrames{0};
