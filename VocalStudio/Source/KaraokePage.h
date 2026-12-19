@@ -27,7 +27,8 @@ private:
         double scale=1;
     };
     std::array<RoomControl,11> room;
-    juce::Label liveSignal;
+    juce::Label liveSignal,levelLabel;
+    juce::int64 previousFrames=0;
     juce::TextButton selectV3,selectV4;
     bool useV4=false;
     void selectStyle(bool);

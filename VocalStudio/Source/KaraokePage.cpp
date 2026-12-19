@@ -8,7 +8,7 @@ KaraokePage::KaraokePage(StudioMain& main):owner(main),browser(main.engine.liveM
         &down,&up,&reset,&devices,&antares,&loadPlugin,&mic,&record,&fixTune,&redetectTone,
         &refreshLatency,&offset,&key,&status,&musicLabel,&micLabel,&antaresState,
         &monitorLabel,&music,&micGain,&monitorVocal,&keySelect,&scaleSelect,&autoKey,&input,
-        &roomToggle,&resetRoom,&showDetails,&liveSignal,&selectV3,&selectV4,&followSections})
+        &roomToggle,&resetRoom,&showDetails,&liveSignal,&levelLabel,&selectV3,&selectV4,&followSections})
         controls.addAndMakeVisible(c);
     input.setTextWhenNothingSelected(u("Ngõ micro"));input.onChange=[this]{owner.engine.inputChannel=input.getSelectedItemIndex();};
     title.setText(u("VOCAL STUDIO  /  HÁT VỚI YOUTUBE"),juce::dontSendNotification);title.setFont(juce::Font(22,juce::Font::bold));title.setColour(juce::Label::textColourId,juce::Colour(0xff6fe1c7));
@@ -61,7 +61,7 @@ KaraokePage::KaraokePage(StudioMain& main):owner(main),browser(main.engine.liveM
         autoKey.setToggleState(true,juce::dontSendNotification);
         auto& m=*owner.engine.liveMusic;m.beginSong();toneLock.clear(m.key().generation);forceToneSend=true;sendKey();
     });
-    {auto* label=&liveSignal;
+    for(auto* label:{&liveSignal,&levelLabel}){
         label->setFont(juce::Font(juce::FontOptions(12.0f)));
         label->setJustificationType(juce::Justification::centredLeft);
         label->setColour(juce::Label::textColourId,juce::Colour(0xffb2c4d6));
@@ -187,10 +187,17 @@ void KaraokePage::timerCallback(){if(!isVisible())return;auto& e=owner.engine;co
     const bool micOn=e.monitor.load();
     const auto onColour=juce::Colour(0xff69ddc3),offColour=juce::Colour(0xffadb9ca);
     const auto processed=e.monitorVocalPeak.load(),wet=e.monitorEffectsPeak.load();
-    const auto micText=!e.monitor.load()?u("Mic trong app: Tắt"):
-        (processed>.001f?u("Mic qua app: Có tiếng"):u("Mic qua app: Chờ tiếng"));
+    const auto frames=e.liveVstFrames.load();
+    const bool inUse=e.liveVstReady.load()&&frames>previousFrames&&micOn&&e.inputPresent.load();
+    previousFrames=frames;
+    const auto levelState=!e.liveVstReady.load()?u("Cân giọng nội bộ · VST3 chưa nạp"):
+        inUse?u("Live Level VST3 · đang xử lý mic"):u("Live Level VST3 · đã nạp");
+    levelLabel.setText(levelState,juce::dontSendNotification);
+    levelLabel.setColour(juce::Label::textColourId,inUse?onColour:offColour);
+    const auto micText=processed>.001f?u("Giọng có tín hiệu"):u("Chờ tiếng hát");
     const auto wetText=wet>.001f?u("Vang có tín hiệu"):u("Vang chờ tiếng");
-    liveSignal.setText(micOn?micText+"  |  "+wetText:u(useV4?"Bật mic để nghe V4 qua tai nghe":"Bật mic để nghe V3 qua tai nghe"),juce::dontSendNotification);
+    liveSignal.setText(!micOn?u(useV4?"Bật mic để nghe V4 qua tai nghe":"Bật mic để nghe V3 qua tai nghe"):
+        !e.inputPresent.load()?u("Kiểm tra ngõ mic trong Sound card"):micText+"  |  "+wetText,juce::dontSendNotification);
     followSections.setEnabled(autoKey.getToggleState()&&!owner.isBusy());
     mic.setButtonText(micOn?u("Mic: BẬT · Tắt"):u("Mic: TẮT · Bật"));
     mic.setColour(juce::TextButton::buttonColourId,micOn?juce::Colour(0xff19564e):juce::Colour(0xff2a3544));
@@ -206,7 +213,7 @@ void KaraokePage::timerCallback(){if(!isVisible())return;auto& e=owner.engine;co
     micLabel.setFont(12);micLabel.setText("Mic "+juce::String(vocal::gainToDb(e.inputPeak.load()),0)+" dBFS",juce::dontSendNotification);
     if(e.inputClipped.load())info+=u("\n\nMIC CLIP: giảm núm gain trên UPod Pro. Méo do quá tải đầu vào không thể sửa hoàn toàn bằng phần mềm.");
     if(browser.error().isNotEmpty())info+="\nYouTube: "+browser.error();if(browser.advertisement())info+=u("\nĐang phát quảng cáo · tạm chờ dò tone bài.");
-    if(detailsVisible)info+=u("\n\nTắt Direct Out trên UPod khi dùng tai nghe qua app. File WAV lưu giọng gốc.\n\n")+owner.userStatus();
+    if(detailsVisible)info+=u("\n\nTai nghe phát giọng đã xử lý. File WAV lưu giọng gốc.\n\n")+owner.userStatus();
     if(!detailsVisible&&owner.userStatus().isNotEmpty())info+="\n"+owner.userStatus();
     if(status.getText()!=info)status.setText(info,false);
     repaint();
@@ -215,7 +222,8 @@ void KaraokePage::resized(){const int w=getWidth(),h=getHeight(),x=w-310;title.s
     const int sx=0;int y=0;
     selectV3.setBounds(sx,y,140,33);selectV4.setBounds(sx+146,y,144,33);y+=40;
     devices.setBounds(sx,y,140,32);mic.setBounds(sx+146,y,144,32);y+=36;
-    liveSignal.setBounds(sx,y,290,24);y+=31;
+    levelLabel.setBounds(sx,y,290,21);y+=21;
+    liveSignal.setBounds(sx,y,290,22);y+=26;
     monitorLabel.setBounds(sx,y,108,29);monitorVocal.setBounds(sx+108,y,182,29);y+=34;
     musicLabel.setBounds(sx,y,112,26);music.setBounds(sx+112,y,178,26);y+=36;
     for(size_t i=0;i<room.size();++i){

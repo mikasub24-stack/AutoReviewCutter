@@ -23,6 +23,10 @@ VocalParameters preset(int i) noexcept {
 }
 VocalParameters livePreset(bool useV4) noexcept {
     auto p=preset(5);
+    p.liveLevel=true;
+    // The monitor insert owns the transfer curve, EQ and de-esser.
+    p.ratio=1.f;p.makeupDb=p.leveling=p.dynamicTame=p.deEss=0.f;
+    p.air=p.unmud=p.presenceDb=p.warmthDb=0.f;
     if(useV4){
         // Same pre-tuner signal and one mic bus. The variation is post-tuner.
         p.liveV4=true;
@@ -349,6 +353,12 @@ void VocalChain::prepare(double sr) {
     airDetectRelease=static_cast<float>(1-std::exp(-1/(rate*.075)));
     attack=static_cast<float>(std::exp(-1/(rate*.005)));release=static_cast<float>(std::exp(-1/(rate*.090)));essRelease=static_cast<float>(std::exp(-1/(rate*.045)));
     controlRate=static_cast<float>(1-std::exp(-1/(rate*.02)));
+    for(auto& b:liveBands){
+        b.chest.configure(Biquad::peak,rate,596,.84,4.7);
+        b.note.configure(Biquad::peak,rate,1160,.84,3.1);
+        b.focus.configure(Biquad::peak,rate,2200,.86,2.3);
+        b.air.configure(Biquad::highShelf,rate,std::min(5300.,rate*.32),.76,2.25);
+    }
     powerRate=static_cast<float>(1-std::exp(-1/(rate*.05)));levelUp=static_cast<float>(1-std::exp(-1/(rate*.7)));levelDown=static_cast<float>(1-std::exp(-1/(rate*.08)));tameAttack=static_cast<float>(1-std::exp(-1/(rate*.005)));tameRelease=static_cast<float>(1-std::exp(-1/(rate*.12)));roomAttack=static_cast<float>(1-std::exp(-1/(rate*.01)));roomRelease=static_cast<float>(1-std::exp(-1/(rate*.18)));
     for(auto& c:channels) {
         c.colorBody.configure(Biquad::lowShelf,rate,390,.707,3.2);
@@ -378,6 +388,7 @@ void VocalChain::prepare(double sr) {
     setParameters(p);reset();
 }
 void VocalChain::reset() noexcept {
+    for(auto& b:liveBands){b.chest.reset();b.note.reset();b.focus.reset();b.air.reset();}
     dryPrimed=ambiencePrimed=false;colorNow=0;wetPeak=0;lofiNow=liveStyle=0;mixStrip.reset();v3.reset();finish.reset();
     for(int i=0;i<2;++i){lofiHigh[i].reset();lofiLow[i].reset();airShelf[i].reset();essSense[i].reset();lowMud[i].reset();wetMud[i].reset();}
     airNow=unmudNow=glueNow=spreadNow=distanceNow=essSensePower=airWidePower=0;
@@ -454,7 +465,7 @@ void VocalChain::processAmbience(float& left,float& right,bool openRoom,float* r
         return x+(1.2f*band/(1.f+1.1f*band*band)-x)*lofiNow*.84f;
     };
     left=texture(left,0);right=texture(right,1);
-    if(!ambiencePrimed){reverbNow=p.reverb;shortNow=p.shortReverb;delayNow=p.delay;roomFeedbackNow=roomFeedback;ambiencePrimed=true;}
+    if(!ambiencePrimed){if(p.liveLevel)liveStyle=p.liveV4?1.f:0.f;reverbNow=p.reverb;shortNow=p.shortReverb;delayNow=p.delay;roomFeedbackNow=roomFeedback;ambiencePrimed=true;}
     else{reverbNow+=(p.reverb-reverbNow)*controlRate;shortNow+=(p.shortReverb-shortNow)*controlRate;delayNow+=(p.delay-delayNow)*controlRate;
         for(std::size_t j=0;j<roomFeedback.size();++j)roomFeedbackNow[j]+=(roomFeedback[j]-roomFeedbackNow[j])*controlRate;
     }
@@ -473,14 +484,29 @@ void VocalChain::processAmbience(float& left,float& right,bool openRoom,float* r
         return x+(shaped*.958f+bend*.18f-x)*colorNow;
     };
     if(colorNow>0){left=color(channels[0],left);right=color(channels[1],right);}
-    const float detector=.5f*(left+right);
-    v3.process(left,right,p.v3Color);
-    finish.process(detector,left,right,p.v3Color,p.liveV4);
-    liveStyle+=((p.liveV4?1.f:0.f)-liveStyle)*controlRate;
-    if(!p.liveV4&&liveStyle<1.e-5f)liveStyle=0;
+    if(p.liveLevel){
+        // Morph the *single* post-insert signal, retaining the already levelled
+        // input for the room send. No V3 breath attenuation on soft words.
+        const float target=p.liveV4?1.f:0.f;
+        liveStyle+=(target-liveStyle)*controlRate;
+        if(std::abs(target-liveStyle)<1.e-5f)liveStyle=target;
+        auto body=[](LiveBand& b,float x){
+            return .928f*b.air.tick(b.focus.tick(b.note.tick(b.chest.tick(x))));
+        };
+        const float l4=body(liveBands[0],left),r4=body(liveBands[1],right);
+        v3.process(left,right,.60f);
+        left=left*(1.f-liveStyle)+l4*liveStyle;
+        right=right*(1.f-liveStyle)+r4*liveStyle;
+    }else{
+        const float detector=.5f*(left+right);
+        v3.process(left,right,p.v3Color);
+        finish.process(detector,left,right,p.v3Color,p.liveV4);
+        liveStyle+=((p.liveV4?1.f:0.f)-liveStyle)*controlRate;
+        if(!p.liveV4&&liveStyle<1.e-5f)liveStyle=0;
+    }
     if(roomL)*roomL=left;if(roomR)*roomR=right;
     const float signal[2]={left,right};duckAmount+=(p.reverbDuck-duckAmount)*controlRate;
-    const float power=static_cast<float>(std::min(16.0,(static_cast<double>(left)*left+static_cast<double>(right)*right)*.5));roomPower+=(power-roomPower)*(power>roomPower?roomAttack:roomRelease);const float activity=std::clamp((10*std::log10(std::max(1e-12f,roomPower))+36)/20,0.0f,1.0f);const float wetGain=1-.75f*duckAmount*activity;
+    const float power=static_cast<float>(std::min(16.0,(static_cast<double>(left)*left+static_cast<double>(right)*right)*.5));roomPower+=(power-roomPower)*(power>roomPower?roomAttack:roomRelease*(p.liveLevel?2.55f:1.f));const float activity=std::clamp((10*std::log10(std::max(1e-12f,roomPower))+36)/20,0.0f,1.0f);const float wetGain=1-(p.liveLevel?.635f:.75f)*duckAmount*activity;
     constexpr double combTimes[]{.0199,.0239,.0297,.0313,.0371,.0411,.0437,.0531};
     constexpr double allpassTimes[]{.005,.0033,.0017};
     float wet[2]={0,0},shortWet[2]={0,0},echoWet[2]={0,0},drySignal[2]={0,0},bloom[2]={0,0};
@@ -521,9 +547,11 @@ void VocalChain::processAmbience(float& left,float& right,bool openRoom,float* r
     const auto stage=roomMix(activity,glueNow,spreadNow,distanceNow);
     // Slightly stronger centre in the release so the ending survives mono
     // playback. All tails still follow the user's long-room and duck controls.
-    const float releaseLift=1.f+liveStyle*duckAmount*(1.f-activity)*.55f;
+    const float releaseLift=p.liveLevel?
+        (.99f-.09f*liveStyle)*(1.f+.43f*duckAmount*(1.f-activity)):
+        1.f+liveStyle*duckAmount*(1.f-activity)*.55f;
     const float longMix=openRoom?0:2.0f*reverbNow*wetGain*stage.longGain*releaseLift;
-    const float echoMix=1.35f*delayNow*wetGain*stage.echoGain;
+    const float echoMix=(p.liveLevel?2.55f:1.35f)*delayNow*wetGain*stage.echoGain;
     const float shortMix=openRoom?0:1.6f*shortNow*(1-.32f*duckAmount*activity)*stage.shortGain;
     float wetL=(middle+side)*longMix+shortWet[0]*shortMix;
     float wetR=(middle-side)*longMix+shortWet[1]*shortMix;
@@ -532,15 +560,15 @@ void VocalChain::processAmbience(float& left,float& right,bool openRoom,float* r
         wetR+=(wetMud[1].tick(wetR)-wetR)*stage.wetTone;
         widenWet(wetL,wetR,stage.side);
     }
-    const float stereoBloom=(.88f+.48f*(1.f-activity))*p.v3Color
+    const float stereoBloom=(p.liveLevel?.72f:1.f)*(.88f+.48f*(1.f-activity))*p.v3Color
         *std::clamp(reverbNow/.18f,0.f,1.45f);
     wetL+=echoWet[0]*echoMix+bloom[0]*stereoBloom;
     wetR+=echoWet[1]*echoMix+bloom[1]*stereoBloom;
     // Correct the wet stereo component only; the direct vocal and the mono
     // return are untouched. Widen a little more as the phrase releases.
     if(!openRoom && p.v3Color>0.f){
-        const float center=.5f*(wetL+wetR)*(1.f+.40f*liveStyle);
-        const float width=1.f+p.v3Color*(1.55f+.28f*(1.f-activity));
+        const float center=.5f*(wetL+wetR)*(p.liveLevel?1.16f:1.f+.40f*liveStyle);
+        const float width=1.f+p.v3Color*((p.liveLevel?.48f:1.55f)+.28f*(1.f-activity));
         const float across=.5f*(wetL-wetR)*width;
         wetL=center+across;wetR=center-across;
     }

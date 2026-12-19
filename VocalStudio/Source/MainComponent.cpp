@@ -53,6 +53,7 @@ StudioMain::StudioMain():canvas(*this){setLookAndFeel(&look);setWantsKeyboardFoc
     positionLabel.setFont(juce::Font(27,juce::Font::bold));trackTitle.setFont(juce::Font(17,juce::Font::bold));statusLabel.setColour(juce::Label::textColourId,mutedText);deviceLabel.setColour(juce::Label::textColourId,mutedText);pluginLabel.setText(engine.pluginName(),juce::dontSendNotification);trackInfo.setColour(juce::Label::textColourId,mutedText);trackInfo.setJustificationType(juce::Justification::topLeft);
     const juce::File previous(settings()->getValue("v3OnlySession"));
     const juce::File legacy(settings()->getValue("lastProject"));
+    engine.loadLiveLevel();
     engine.setKaraokeMode(true);
     const auto deviceError=engine.openDevice(settings()->getValue("deviceXml"));
     if(previous.existsAsFile()){

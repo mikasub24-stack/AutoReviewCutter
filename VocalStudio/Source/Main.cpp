@@ -14,7 +14,7 @@ int runStudioSelfTests(const juce::String& commandLine);
 class VocalStudioApplication final : public juce::JUCEApplication {
 public:
     const juce::String getApplicationName() override {return "VocalStudio";}
-    const juce::String getApplicationVersion() override {return "1.5.13";}
+    const juce::String getApplicationVersion() override {return "1.5.14";}
     bool moreThanOneInstanceAllowed() override {return false;}
     void initialise(const juce::String& commandLine) override {
         juce::File::getCurrentWorkingDirectory().getChildFile("BrowserStartup.log").appendText("JUCE initialise\n");
@@ -50,6 +50,7 @@ public:
         obj->setProperty("delay",live.delay);
         obj->setProperty("decay",live.decaySeconds);
         obj->setProperty("legacyNoise",main->engine.noiseReduction.load());
+        obj->setProperty("levelVst",main->engine.liveVstReady.load());
         obj->setProperty("activeRack",main->engine.vendorColorEqActive()||main->engine.vendorCompressorActive()||main->engine.vendorDeEsserActive());
         obj->setProperty("capturedFrames",static_cast<juce::int64>(frames));obj->setProperty("processedFrames",static_cast<juce::int64>(stats.outputFrames));obj->setProperty("inputFrames",static_cast<juce::int64>(stats.inputFrames));obj->setProperty("sandboxEnabled",true);obj->setProperty("capturePeak",main->browserPeak());obj->setProperty("passed",frames>48000&&stats.inputFrames>48000&&main->browserPeak()>.01f);report.replaceWithText(juce::JSON::toString(juce::var(obj)));setApplicationReturnValue(frames>48000&&stats.inputFrames>48000&&main->browserPeak()>.01f?0:1);quit();});}
         const auto args=juce::StringArray::fromTokens(commandLine,true);const int shot=args.indexOf("--screenshot");
@@ -61,7 +62,7 @@ public:
 private:
     class Window final : public juce::DocumentWindow {
     public:
-        Window():DocumentWindow(juce::String::fromUTF8("Vocal Studio 1.5.13 · V3 / V4 Live"),juce::Colour(0xff10151e),DocumentWindow::allButtons){setUsingNativeTitleBar(true);main=new StudioMain();setContentOwned(main,true);setResizable(true,true);setResizeLimits(1000,620,2560,1600);const auto* display=juce::Desktop::getInstance().getDisplays().getPrimaryDisplay();const auto area=display?display->userArea:juce::Rectangle<int>(0,0,1360,950);centreWithSize(juce::jmin(getWidth(),area.getWidth()-30),juce::jmin(getHeight(),area.getHeight()-50));setVisible(true);main->grabKeyboardFocus();}
+        Window():DocumentWindow(juce::String::fromUTF8("Vocal Studio 1.5.14 · V3 / V4 Live"),juce::Colour(0xff10151e),DocumentWindow::allButtons){setUsingNativeTitleBar(true);main=new StudioMain();setContentOwned(main,true);setResizable(true,true);setResizeLimits(1000,620,2560,1600);const auto* display=juce::Desktop::getInstance().getDisplays().getPrimaryDisplay();const auto area=display?display->userArea:juce::Rectangle<int>(0,0,1360,950);centreWithSize(juce::jmin(getWidth(),area.getWidth()-30),juce::jmin(getHeight(),area.getHeight()-50));setVisible(true);main->grabKeyboardFocus();}
         void closeButtonPressed() override {juce::JUCEApplication::getInstance()->systemRequestedQuit();}
         StudioMain* main=nullptr;
     };

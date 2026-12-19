@@ -22,7 +22,7 @@ float gainToDb(float gain) noexcept;
 struct VocalParameters {
     bool bypass = false;
     bool preparedEq = false;
-    bool liveV4 = false;
+    bool liveV4 = false,liveLevel=false;
     float v3Color=0,ride=0;
     float bodyLift=0,nasalCut=0,edgeCut=0,lofi=0,air=0,unmud=0,glue=0,spread=0,distance=0;
     float inputDb = 0, highPassHz = 80, warmthDb = -2, presenceDb = 2;
@@ -206,6 +206,8 @@ private:
     std::array<Channel, 2> channels;
     VocalParameters p;
     VocalMixStrip mixStrip;
+    struct LiveBand {Biquad chest,note,air,focus;};
+    std::array<LiveBand,2> liveBands;
     V3Tone v3;
     V3Finish finish;
     std::array<Biquad,2> lofiHigh,lofiLow,airShelf,essSense,lowMud,wetMud;

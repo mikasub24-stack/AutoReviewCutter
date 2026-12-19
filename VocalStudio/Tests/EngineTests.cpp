@@ -6,6 +6,46 @@ int runStudioSelfTests(const juce::String& commandLine){
     const auto args=juce::StringArray::fromTokens(commandLine,true);const auto argument=[&](const char* name){const int i=args.indexOf(name);return i>=0&&i+1<args.size()?args[i+1].unquoted():juce::String{};};
     const auto output=argument("--report");const auto directory=juce::File::getSpecialLocation(juce::File::tempDirectory).getNonexistentChildFile("VocalStudio-SelfTest",{},false);directory.createDirectory();juce::StringArray passed;juce::String failure;
     try {StudioEngine engine;engine.prepareForTest();engine.setSessionDirectory(directory);engine.fxBypass.store(true);engine.masterDb.store(0);engine.latencyCompensation.store(false);
+        // Exercise the actual shipped VST3, including mixed block lengths,
+        // the two monitor profiles and the independent fallback path.
+        {
+            auto host=std::make_unique<StudioEngine>();
+            auto reference=std::make_unique<StudioEngine>();
+            check(host->loadLiveLevel(),"load LiveFX/VocalStudio Live Level.vst3");
+            for(auto* unit:{host.get(),reference.get()}){
+                unit->prepareForTest(48000,256);
+                unit->setKaraokeMode(true);unit->monitor=true;
+                unit->fxBypass=true;unit->noiseReduction=1;
+            }
+            juce::AudioBuffer<float> input(1,256),output(2,256),expected(2,256);
+            const float* microphone[]={input.getReadPointer(0)};
+            int count=0;
+            double diff=0,voice=0,stereo=0,tail=0;
+            for(int block=0;block<400;++block){
+                host->useV4=block>=180;reference->useV4=block>=180;
+                const int size=block%3==0?113:256;
+                for(int i=0;i<size;++i){
+                    const float a=block<60?.008f:(block<306?.084f:0.f);
+                    input.setSample(0,i,a*float(std::sin(2*vocal::pi*(count+i)*221/48000.)));
+                }
+                host->audioDeviceIOCallbackWithContext(microphone,1,output.getArrayOfWritePointers(),2,size,{});
+                reference->audioDeviceIOCallbackWithContext(microphone,1,expected.getArrayOfWritePointers(),2,size,{});
+                count+=size;
+                for(int i=0;i<size;++i){
+                    const float l=output.getSample(0,i),r=output.getSample(1,i);
+                    const float dl=l-expected.getSample(0,i),dr=r-expected.getSample(1,i);
+                    diff+=dl*dl+dr*dr;voice+=l*l+r*r;
+                    if(block>210&&block<300)stereo+=(l-r)*(l-r);
+                    if(block>340)tail+=l*l+r*r;
+                }
+            }
+            check(host->liveVstReady.load()&&host->liveVstFrames.load()==count,"monitor skipped installed VST3");
+            check(voice>1&&diff<voice*.00001&&stereo>.001&&tail>.001,"VST3/software monitor, singing and stereo release");
+            host->setKaraokeMode(false);
+            host->audioDeviceIOCallbackWithContext(microphone,1,output.getArrayOfWritePointers(),2,256,{});
+            check(host->liveVstFrames.load()==count,"monitor VST processed Studio audio");
+            passed.add("Live Level VST3 in V3/V4 monitor, stereo under sustained notes and tail, fallback matched, Studio isolated");
+        }
         // Test the same live device callback used by karaoke, with no playback
         // track and without assuming an external plugin is installed.
         {

@@ -2,6 +2,7 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "Dsp.h"
+#include "LiveLevel.h"
 #include "OpenStudioRoom.h"
 #include "VendorVocalRack.h"
 #include "AutoEq.h"
@@ -36,6 +37,9 @@ public:
     juce::AudioFormatManager formats;
     juce::AudioPluginFormatManager pluginFormats;
     juce::String openDevice(const juce::String& savedXml={});
+    bool loadLiveLevel();
+    std::atomic<bool> liveVstReady{false};
+    std::atomic<juce::int64> liveVstFrames{0};
     void prepareForTest(double sampleRate=48000,int blockSize=256);
     void withAudioStopped(const std::function<void()>& edit);
     juce::Result readTrack(const juce::File&,bool vocal,std::unique_ptr<StudioTrack>& result);
@@ -176,7 +180,10 @@ private:
     juce::AudioBuffer<float> vocalBus,musicBus,monoInput,alignedDry,roomInput,roomSmall,roomPlate;
     juce::MidiBuffer midi;
     // Dedicated live state. A prior Studio take cannot seed a reverb or compressor tail.
-    vocal::VocalChain v3Mic,v3RoomFx;
+    std::unique_ptr<juce::AudioPluginInstance> liveSlot;
+    juce::MidiBuffer levelMidi;
+    vocal::LiveLevel liveFallback;
+    vocal::VocalChain v3RoomFx;
     vocal::VoiceRide liveRider;
     vocal::Limiter liveLimiter;
     vocal::VoiceRide rider;

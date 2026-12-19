@@ -1,4 +1,5 @@
 #include "Dsp.h"
+#include "LiveLevel.h"
 #include <cmath>
 #include <cstdlib>
 #include <iostream>
@@ -7,6 +8,26 @@
 void check(bool ok,const char* what){if(!ok)throw std::runtime_error(what);}
 int main(){try{
  for(double rate:{44100.,48000.,96000.}){
+    {
+        vocal::LiveLevel insert;
+        insert.prepare(rate);
+        auto measure=[&](float amp,double hz){
+            double sum=0;
+            for(int i=0;i<int(rate*.65);++i){
+                float l=amp*float(std::sin(2*vocal::pi*hz*i/rate)),r=l;
+                insert.process(l,r);
+                check(l==r&&std::isfinite(l),"linked mic");
+                if(i>rate*.48)sum+=l*l;
+            }
+            return std::sqrt(sum/(rate*.17));
+        };
+        const auto small=measure(.01f,220),big=measure(.1f,220),again=measure(.01f,220);
+        check(big>small&&big<small*5&&std::abs(small-again)<.02*small,"live dynamic range and recovery");
+        check(measure(.0003f,220)>.0001,"fading vowel was gated");
+        insert.reset();const auto boom=measure(.001f,235);
+        insert.reset();const auto clarity=measure(.001f,1420);
+        check(clarity>1.3*boom,"live low-mid control");
+    }
     auto a=vocal::livePreset(false),b=vocal::livePreset(true);
     check(!a.liveV4&&b.liveV4&&a.v3Color==b.v3Color&&b.decaySeconds>a.decaySeconds,"two live profiles");
     vocal::VocalChain old,stage,dry;old.prepare(rate);stage.prepare(rate);dry.prepare(rate);

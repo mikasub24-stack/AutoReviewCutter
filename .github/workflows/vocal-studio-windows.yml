@@ -71,7 +71,7 @@ jobs:
         shell: pwsh
         run: |
           $install = Join-Path $env:RUNNER_TEMP 'VocalStudioInstalled'
-          $setup = Start-Process "$PWD/dist/VocalStudio-1.5.13-Setup.exe" -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=$install") -Wait -PassThru
+          $setup = Start-Process "$PWD/dist/VocalStudio-1.5.14-Setup.exe" -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=$install") -Wait -PassThru
           if ($setup.ExitCode -ne 0 -or !(Test-Path "$install/VocalStudio.exe")) { throw 'Installer failed' }
           $report = Join-Path $PWD 'dist/InstalledSelfTest.json'
           $test = Start-Process "$install/VocalStudio.exe" -WorkingDirectory $PWD -ArgumentList @('--self-test','--report',"`"$report`"") -Wait -PassThru
@@ -81,12 +81,12 @@ jobs:
           if ($browser.ExitCode -ne 0) { throw 'Installed Chromium runtime/sandbox/audio probe failed' }
           Copy-Item "$install/BrowserSelfTest.json" dist/InstalledBrowserSelfTest.json
           $probe = Get-Content dist/InstalledBrowserSelfTest.json -Raw | ConvertFrom-Json
-          if (!$probe.passed) { throw 'Installed browser returned a failed signal verification' }
+          if (!$probe.passed -or !$probe.levelVst) { throw 'Installed browser returned a failed signal verification' }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: VocalStudio-Windows
-          path: dist/VocalStudio-1.5.13-Setup.exe
+          path: dist/VocalStudio-1.5.14-Setup.exe
           if-no-files-found: warn
       - uses: actions/upload-artifact@v4
         if: always()
@@ -116,7 +116,7 @@ jobs:
           path: build/vocal
           key: vocal-browser156-v1-${{ github.sha }}
   upgrade:
-    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[upgrade-1.5.12]')
+    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[upgrade-1.5.13]')
     needs: windows
     runs-on: windows-latest
     permissions:
@@ -131,11 +131,11 @@ jobs:
           run-id: 50330956820
           github-token: ${{ github.token }}
           path: old
-      - name: Download pinned 1.5.12 installer
+      - name: Download pinned 1.5.13 installer
         uses: actions/download-artifact@v4
         with:
           name: VocalStudio-Windows
-          run-id: 50335046714
+          run-id: 50445906906
           github-token: ${{ github.token }}
           path: intermediate
       - uses: actions/download-artifact@v4
@@ -189,13 +189,13 @@ jobs:
           $session | ConvertTo-Json -Depth 20 | Set-Content $legacy -Encoding utf8
           $before = (Get-FileHash $legacy).Hash
           $micBefore = (Get-FileHash $wav).Hash
-          $mid = (Resolve-Path 'intermediate/VocalStudio-1.5.12-Setup.exe').Path
-          if ((Get-FileHash $mid).Hash -ne '490a2191846c2242bd589a8bf6b9031a62ecbf49f6b78128e4e16e44fbbd93e6') { throw '1.5.12 installer mismatch' }
+          $mid = (Resolve-Path 'intermediate/VocalStudio-1.5.13-Setup.exe').Path
+          if ((Get-FileHash $mid).Hash -ne '0354e647b4123dd522cbdaa7f4bf8f38a59de219855da495f7074299933915ea') { throw '1.5.13 installer mismatch' }
           Invoke-Checked $mid $setupArgs
           Invoke-Checked $app $probe
           [xml]$oldV3 = Get-Content $prefs -Raw
           $sessionV3 = $oldV3.SelectSingleNode('//VALUE[@name="v3OnlySession"]').GetAttribute('val')
-          if (!(Test-Path $sessionV3) -or $sessionV3 -eq $legacy) { throw 'Missing 1.5.12 session' }
+          if (!(Test-Path $sessionV3) -or $sessionV3 -eq $legacy) { throw 'Missing 1.5.13 session' }
           $beforeV3 = (Get-FileHash $sessionV3).Hash
           foreach ($kv in @{'v3OnlyRoom.long'='21';'v3OnlyRoom.tail'='1.45';'v3OnlyRoom.echo'='4'}.GetEnumerator()) {
             $node = $oldV3.SelectSingleNode("//VALUE[@name='$($kv.Key)']")
@@ -203,12 +203,12 @@ jobs:
             $node.SetAttribute('val',$kv.Value)
           }
           $oldV3.Save($prefs)
-          $new = (Resolve-Path 'new/VocalStudio-1.5.13-Setup.exe').Path
+          $new = (Resolve-Path 'new/VocalStudio-1.5.14-Setup.exe').Path
           Invoke-Checked $new $setupArgs
           Invoke-Checked $app $probe
           $live = Get-Content "$install/BrowserSelfTest.json" -Raw | ConvertFrom-Json
           $live | ConvertTo-Json
-          if (!$live.passed -or $live.selectedVoice -ne 3 -or $live.gainDb -ne -3.5 -or $live.activeRack -or $live.legacyNoise -ne 0 -or $live.monitorDb -ne 0 -or
+          if (!$live.passed -or !$live.levelVst -or $live.selectedVoice -ne 3 -or $live.gainDb -ne -3.5 -or $live.activeRack -or $live.legacyNoise -ne 0 -or $live.monitorDb -ne 0 -or
               [Math]::Abs($live.liveV3 - 0.8) -gt .0001 -or [Math]::Abs($live.reverb - 0.21) -gt .0001 -or
               [Math]::Abs($live.delay - 0.04) -gt .0001 -or [Math]::Abs($live.decay - 1.45) -gt .0001) { throw 'Legacy FX changed V3 startup' }
           Invoke-Checked $app ($probe + @('--test-select-v4'))
@@ -216,10 +216,10 @@ jobs:
           if (!$switched.passed -or $switched.selectedVoice -ne 4 -or [Math]::Abs($switched.reverb - .265) -gt .0001) { throw 'V4 selector failed' }
           Invoke-Checked $app $probe
           $v4 = Get-Content "$install/BrowserSelfTest.json" -Raw | ConvertFrom-Json
-          if (!$v4.passed -or $v4.selectedVoice -ne 4 -or $v4.gainDb -ne -3.5 -or $v4.activeRack -or
+          if (!$v4.passed -or !$v4.levelVst -or $v4.selectedVoice -ne 4 -or $v4.gainDb -ne -3.5 -or $v4.activeRack -or
               [Math]::Abs($v4.reverb - .265) -gt .0001 -or [Math]::Abs($v4.v3Reverb - .21) -gt .0001 -or
               [Math]::Abs($v4.delay - .035) -gt .0001 -or [Math]::Abs($v4.decay - 2.05) -gt .0001) { throw 'V4 restore or isolation failed' }
-          if ($beforeV3 -ne (Get-FileHash $sessionV3).Hash) { throw '1.5.12 project modified' }
+          if ($beforeV3 -ne (Get-FileHash $sessionV3).Hash) { throw '1.5.13 project modified' }
           $report = Join-Path $PWD 'UpgradeSelfTest.json' 
           Invoke-Checked $app @('--self-test','--report',('"'+$report+'"'),'--legacy-profile',('"'+$legacy+'"'))
           $result = Get-Content $report -Raw | ConvertFrom-Json
@@ -228,7 +228,7 @@ jobs:
           [xml]$now = Get-Content $prefs -Raw
           $saved = $now.SelectSingleNode('//VALUE[@name="v3OnlySession"]').GetAttribute('val')
           if ($saved -eq $legacy -or !(Test-Path $saved)) { throw 'Live session not isolated' }
-          [PSCustomObject]@{from='1.5.11';intermediate='1.5.12';to='1.5.13';v3ProjectIntact=$true;restoredV4=$v4;installerSha256=(Get-FileHash $new).Hash;originalSessionIntact=$true;originalWavIntact=$true;live=$live;comparison=($result.checks -match 'V[34] mic A/B')} | ConvertTo-Json -Depth 6 | Tee-Object -FilePath Upgrade.json
+          [PSCustomObject]@{from='1.5.11';intermediate='1.5.13';to='1.5.14';v3ProjectIntact=$true;restoredV4=$v4;installerSha256=(Get-FileHash $new).Hash;originalSessionIntact=$true;originalWavIntact=$true;live=$live;comparison=($result.checks -match 'V[34] mic A/B')} | ConvertTo-Json -Depth 6 | Tee-Object -FilePath Upgrade.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
