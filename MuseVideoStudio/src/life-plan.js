@@ -313,11 +313,11 @@
     const recipe = recipeOf(config.storyRecipe);
     if (!recipe || config.topic) return '';
     const history = config.history || [];
-    const lead = t => flat(t).toLowerCase().replace(/[^a-z0-9 ]/g, '').split(/\s+/).filter(Boolean).slice(0, 2).join(' ');
-    if (lead(outline.title).includes(' ') && history.slice(0, 4).some(r => lead(r.title) === lead(outline.title)))
-      return 'Tiêu đề mở bằng cùng khuôn với một tập gần đây («' + lead(outline.title) + '…»). Đặt tiêu đề theo hành động hoặc vật cụ thể của riêng chuyện này, không lặp cách mở.';
     if (history.some(r => sameSubject(r.title, outline.title) || sameSubject(r.hook, outline.hook) || sameSubject(r.premise, outline.premise) || sameSubject(r.turn, outline.turn)))
       return 'Ý tưởng, cú chuyển hoặc cách mở này quá giống tập đã làm. Đổi tình huống gốc và hệ quả, không chỉ đổi tên hoặc năm.';
+    const span = t => (flat(t).toLowerCase().match(/\b(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\d+)[ -](?:days?|nights?|hours?|weeks?)\b/) || [])[0] || '';
+    if (span(outline.title) && history.slice(0, 4).some(r => span(r.title) === span(outline.title)))
+      return 'Tiêu đề lặp cụm «' + span(outline.title) + '» của một tập gần đây. Đặt tiêu đề theo hành động hoặc vật cụ thể của riêng chuyện này; con số ngày/giờ chỉ nêu khi đúng sử liệu và khác tập trước.';
     const start = [outline.title, outline.hook, outline.premise, ...outline.scenes.slice(0, 2).map(s => s.summary)].join(' ');
     if (reunion(start) && (recipe.id !== 'passing' || history.slice(0,5).some(h => reunion(h.title + ' ' + h.premise))))
       return 'Không lặp mô-típ vật cũ / người cũ quay lại sau nhiều năm. Mở bằng việc đang xảy ra và một việc nhân vật tự làm ngay hôm nay.';
