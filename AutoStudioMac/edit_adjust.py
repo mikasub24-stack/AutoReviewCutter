@@ -3,16 +3,20 @@
 
 Khoa luu thang trong clip (bo han khoa khi ve mac dinh, project cu khong doi):
   flt  ten bo loc (FILTERS)           br  do sang   -100..100     ct  tuong phan -100..100
-  sa   bao hoa  -100..100             wm  do am (lanh <-> am) -100..100
+  sa   bao hoa  -100..100             wm  do am (lanh <-> am) -100..100       hu  sac do -100..100 (xoay mau +-90 do)
+  fxblur fxsharp fxvig fxgrain fxpix fxpost  hieu ung 0..100 (xem edit_fx.py)
   fi   mo dan vao (giay)              fo  mo dan ra (giay)        turn  xoay 0 / 90 / 180 / 270 do (thuan chieu kim dong ho)
 
 Mau: anh RGB 0..1 -> (1) ma tran 3x3, cat 0..1 -> (2) moi kenh  v*C + K, cat 0..1.  Xuat ffmpeg = colorchannelmixer (1) + lutrgb (2); khung xem = numpy cung hai buoc.
 Mo dan: nhan sang / mau / tieng voi he so F(t) = min(1, (t+lo)/fi, (tong-lo-t)/fo) (t = giay tren timeline ke tu dau clip; lo = phan clip da bi cat ra o doan xuat song song)."""
 import math
 
+import edit_fx
+
 BR_RANGE = 0.30            # do sang +-100 = cong them +-0,30 (thang 0..1)
 CT_SPAN = 0.50             # tuong phan +-100 = he so 1 +- 0,5 (quanh xam trung binh)
 WARM = 0.08                # do am +-100 = +-0,08 cho kenh do (+) va xanh duong (-)
+HUE_DEG = 0.9              # sac do +-100 = xoay +-90 do
 LUMA = (0.2126, 0.7152, 0.0722)
 TURNS = (0, 90, 180, 270)
 FADE_MAX = 30.0
@@ -35,6 +39,15 @@ def sat_matrix(s):
     return [[(s if i == j else 0.0) + (1.0 - s) * LUMA[j] for j in range(3)] for i in range(3)]
 
 
+def hue_matrix(deg):
+    """Xoay sac do `deg` do quanh truc xam (cong thuc feColorMatrix hueRotate)."""
+    a = math.radians(deg)
+    c, s = math.cos(a), math.sin(a)
+    return [[0.213 + c * 0.787 - s * 0.213, 0.715 - c * 0.715 - s * 0.715, 0.072 - c * 0.072 + s * 0.928],
+            [0.213 - c * 0.213 + s * 0.143, 0.715 + c * 0.285 + s * 0.140, 0.072 - c * 0.072 - s * 0.283],
+            [0.213 - c * 0.213 - s * 0.787, 0.715 - c * 0.715 + s * 0.715, 0.072 + c * 0.928 + s * 0.072]]
+
+
 def _contrast_k(c, bright=0.0):
     return 0.5 * (1.0 - c) + bright
 
@@ -48,6 +61,18 @@ FILTERS = {
     "Lạnh": (_diag(0.92, 1.0, 1.08), 1.0, 0.0),
     "Điện ảnh": (_mul(sat_matrix(0.88), _diag(1.05, 1.0, 0.95)), 1.12, 0.0),
     "Tươi": (sat_matrix(1.35), 1.06, 0.0),
+    "Phim cũ": (_mul(sat_matrix(0.78), _diag(1.06, 1.0, 0.86)), 0.88, 0.05),
+    "Nắng vàng": (_mul(sat_matrix(1.18), _diag(1.10, 1.03, 0.82)), 1.04, 0.02),
+    "Hoàng hôn": (_mul(sat_matrix(1.25), [[1.10, 0.05, 0.0], [0.0, 0.92, 0.0], [0.0, 0.0, 0.80]]), 1.08, 0.0),
+    "Mát lạnh": (_mul(sat_matrix(0.95), _diag(0.88, 1.0, 1.12)), 1.02, 0.0),
+    "Pastel": (sat_matrix(0.72), 0.80, 0.10),
+    "Tương phản cao": (sat_matrix(1.12), 1.35, -0.03),
+    "Kịch tính": (sat_matrix(0.70), 1.30, -0.05),
+    "Matte": (sat_matrix(0.90), 0.86, 0.06),
+    "Neon": (_mul(sat_matrix(1.65), _diag(0.96, 1.0, 1.10)), 1.15, -0.01),
+    "Xanh rêu": (_mul(sat_matrix(0.9), _diag(0.92, 1.06, 0.88)), 1.03, 0.0),
+    "Hồng phấn": (_mul(sat_matrix(1.05), _diag(1.08, 0.94, 1.04)), 0.95, 0.04),
+    "Đen trắng cứng": ([list(LUMA)] * 3, 1.45, -0.04),
 }
 FILTER_NAMES = tuple(FILTERS)
 
@@ -86,7 +111,7 @@ def fade_out(c):
 def has_color(c):
     if c.get("gap"):
         return False
-    return bool(filter_name(c)) or any(abs(_num(c, k, -100, 100)) >= 0.5 for k in ("br", "ct", "sa", "wm"))
+    return bool(filter_name(c)) or any(abs(_num(c, k, -100, 100)) >= 0.5 for k in ("br", "ct", "sa", "wm", "hu"))
 
 
 def has_fade(c):
@@ -98,7 +123,7 @@ def has_turn(c):
 
 
 def is_default(c):
-    return not (has_color(c) or has_fade(c) or has_turn(c))
+    return not (has_color(c) or has_fade(c) or has_turn(c) or edit_fx.has_fx(c))
 
 
 def color_params(c):
@@ -107,6 +132,9 @@ def color_params(c):
     sa = _num(c, "sa", -100, 100) / 100.0
     s = 1.0 + sa                                              # -100 -> 0 (den trang), +100 -> 2
     m = _mul(sat_matrix(s), m0)
+    hu = _num(c, "hu", -100, 100)
+    if abs(hu) >= 0.5:
+        m = _mul(hue_matrix(hu * HUE_DEG), m)
     m = [[max(-2.0, min(2.0, v)) for v in row] for row in m]  # colorchannelmixer chi nhan -2..2
     ct = 1.0 + _num(c, "ct", -100, 100) / 100.0 * CT_SPAN
     br = _num(c, "br", -100, 100) / 100.0 * BR_RANGE
@@ -135,7 +163,7 @@ def ffmpeg_turn(c):
 
 def ffmpeg_pre(c):
     """Xoay roi chinh mau (sau buoc lat, truoc buoc dat hinh)."""
-    return ffmpeg_turn(c) + ffmpeg_color(c)
+    return ffmpeg_turn(c) + ffmpeg_color(c) + edit_fx.ffmpeg(c)
 
 
 def turn_aspect(aspect, c):
@@ -171,6 +199,21 @@ def _fade_expr(c, total, lo):
     return "max(0,%s)" % expr
 
 
+def fade_curve(c, n, sr, total, lo=0.0):
+    """Mang float32 do dai n (he so 0..1 theo tung mau) cho lop AM THANH da bi cat thanh `total` giay; None neu khong co mo dan. Cung cong thuc voi ffmpeg_fade_audio."""
+    if n <= 0 or not has_fade(c):
+        return None
+    import numpy as np
+    t = np.arange(n, dtype=np.float64) / float(sr)
+    f = np.ones(n, dtype=np.float64)
+    fi, fo = fade_in(c), fade_out(c)
+    if fi >= 0.05:
+        f = np.minimum(f, (t + lo) / fi)
+    if fo >= 0.05:
+        f = np.minimum(f, (total - lo - t) / fo)
+    return np.clip(f, 0.0, 1.0).astype(np.float32)
+
+
 def ffmpeg_fade_video(c, total, lo=0.0):
     """',eq=...' lam sang / mau tat dan ve den (chi khi clip co mo dan); dat sau fps+format=yuv420p, thoi gian da bat dau tu 0."""
     if not has_fade(c):
@@ -198,7 +241,7 @@ def preview(im, c, t=0.0, total=None):
     if turn:
         out = out.transpose({90: Image.Transpose.ROTATE_270, 180: Image.Transpose.ROTATE_180, 270: Image.Transpose.ROTATE_90}[turn])    # thuan chieu kim dong ho
     f = fade_factor(c, t, total if total is not None else float("inf")) if has_fade(c) else 1.0
-    if not has_color(c) and f >= 0.999:
+    if not has_color(c) and not edit_fx.has_fx(c) and f >= 0.999:
         return out
     import numpy as np
     x = np.asarray(out.convert("RGB"), dtype=np.float32) / 255.0
@@ -206,9 +249,12 @@ def preview(im, c, t=0.0, total=None):
         m, ct, k = color_params(c)
         x = np.clip(x @ np.asarray(m, dtype=np.float32).T, 0.0, 1.0)
         x = np.clip(x * ct + np.asarray(k, dtype=np.float32), 0.0, 1.0)
+    out = Image.fromarray((x * 255.0 + 0.5).astype("uint8"), "RGB")
+    if edit_fx.has_fx(c):
+        out = edit_fx.preview(out, c, t)
     if f < 0.999:
-        x = x * f
-    return Image.fromarray((x * 255.0 + 0.5).astype("uint8"), "RGB")
+        out = Image.fromarray((np.asarray(out, dtype=np.float32) * f + 0.5).astype("uint8"), "RGB")
+    return out
 
 
 def describe(c):
@@ -218,6 +264,7 @@ def describe(c):
         out.append(filter_name(c))
     elif has_color(c):
         out.append("chỉnh màu")
+    out.extend(edit_fx.describe(c)[:2])
     if has_fade(c):
         out.append("mờ dần")
     if has_turn(c):
@@ -227,14 +274,15 @@ def describe(c):
 
 # ---- o nhap cua bang thuoc tinh (edit_tab) -----------------------------------------------------------------------------------
 
-KEYS = ("flt", "br", "ct", "sa", "wm", "fi", "fo", "turn")
+KEYS = ("flt", "br", "ct", "sa", "wm", "hu", "fi", "fo", "turn") + edit_fx.KEYS
 
 
 def field_values(c):
     """Gia tri hien tren o nhap («adj_...»): mac dinh la «Không» / 0."""
     g = lambda k: "%g" % round(_num(c, k, -100, 100), 2)
-    return {"adj_flt": filter_name(c) or "Không", "adj_br": g("br"), "adj_ct": g("ct"), "adj_sa": g("sa"), "adj_wm": g("wm"),
-            "adj_fi": "%g" % round(fade_in(c), 2), "adj_fo": "%g" % round(fade_out(c), 2), "adj_turn": str(turn_of(c))}
+    return {"adj_flt": filter_name(c) or "Không", "adj_br": g("br"), "adj_ct": g("ct"), "adj_sa": g("sa"), "adj_wm": g("wm"), "adj_hu": g("hu"),
+            "adj_fi": "%g" % round(fade_in(c), 2), "adj_fo": "%g" % round(fade_out(c), 2), "adj_turn": str(turn_of(c)),
+            **{"adj_" + k: "%g" % round(edit_fx.value(c, k), 1) for k in edit_fx.KEYS}}
 
 
 def _read(f, key, lo, hi, label):
@@ -258,9 +306,12 @@ def apply_fields(o, f, total):
     if name not in FILTERS:
         raise ValueError("Bộ lọc màu không có trong danh sách.")
     new["flt"] = name if name != "Không" else None
-    for k, label in (("br", "Độ sáng"), ("ct", "Tương phản"), ("sa", "Bão hòa"), ("wm", "Độ ấm")):
+    for k, label in (("br", "Độ sáng"), ("ct", "Tương phản"), ("sa", "Bão hòa"), ("wm", "Độ ấm"), ("hu", "Sắc độ")):
         v = _read(f, k, -100, 100, label)
         new[k] = round(v, 1) if abs(v) >= 0.5 else None
+    for k in edit_fx.KEYS:
+        v = _read(f, k, 0, 100, edit_fx.LABELS[k])
+        new[k] = round(v, 1) if v >= 0.5 else None
     fi = _read(f, "fi", 0, FADE_MAX, "Mờ dần vào (giây)")
     fo = _read(f, "fo", 0, FADE_MAX, "Mờ dần ra (giây)")
     fi, fo = (fi if fi >= 0.05 else 0.0), (fo if fo >= 0.05 else 0.0)

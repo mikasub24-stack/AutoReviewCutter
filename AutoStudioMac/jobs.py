@@ -101,6 +101,51 @@ def text_pcm(engine, text, voice, rate, limit, trim, cancel, join=0.12, pitch=0.
     return np.concatenate(arrs[:-1])
 
 
+def run_edit_tts(engine, items, voice, rate, limit, trim, folder, progress, cancel, pitch=0.0, link=False, comma=0.0, stamp=None, clone=None, clone_name=None):
+    """Edit: doc tung dong chu thanh MOT file wav rieng moi dong (khong ghep, khong xoa gi). items: [(chu, bat_dau_giay, ben_do_giay)].
+    clone + clone_name: doc bang giong ★ (VieNeu offline, ninhdon.cloneproxy.CloneVoices) thay cho CapCut (toc do di qua ffmpeg atempo).
+    Tra ve [{path, start, slot, dur, text}] theo dung thu tu; dong rong bi bo qua. Huy -> engine.Cancelled."""
+    os.makedirs(folder, exist_ok=True)
+    stamp = stamp or time.strftime("%Y%m%d_%H%M%S")
+    todo = [(str(t).strip(), float(st), float(slot or 0)) for t, st, slot in items if str(t).strip()]
+    if not todo:
+        raise TtsError("không có chữ để đọc")
+    pcms = {}
+    if clone is not None:
+        why = clone.check([clone_name])
+        if why:
+            raise TtsError(why)
+        more = {"comma": _comma(comma)} if _comma(comma) > 0 else {}
+        try:
+            res, errs = clone.synth_many([t for t, _, _ in todo], clone_name, cancel, audio.decode,
+                                         progress=lambda d, n: progress(int(100 * d / max(1, n)), "Giọng ★ %s: dòng %d/%d…" % (clone_name, d, n)), log=log,
+                                         af=_clone_af(rate, pitch, link), trim=trim, **more)
+        except Cancelled:
+            raise
+        except Exception as ex:
+            if cancel():
+                raise Cancelled("Đã dừng")
+            raise TtsError("Giọng ★ %s: %s" % (clone_name, ex))
+        if errs:
+            k = min(errs)
+            raise TtsError("Giọng ★ %s, dòng %d (%s…): %s" % (clone_name, k + 1, todo[k][0][:30], errs[k]))
+        pcms = res
+    out = []
+    for k, (text, start, slot) in enumerate(todo):
+        if clone is None:
+            progress(int(100 * k / len(todo)), "Đang đọc dòng %d/%d…" % (k + 1, len(todo)))
+            pcm = text_pcm(engine, text, voice, rate, limit, trim, cancel, pitch=pitch, link=link, local_rate=False, comma=comma)
+        else:
+            if k not in pcms:
+                raise TtsError("Giọng ★ %s không tạo được dòng %d." % (clone_name, k + 1))
+            pcm = pcms[k]
+        path = os.path.join(folder, "%s_%03d.wav" % (stamp, k + 1))
+        audio.write_wav(path, pcm)
+        out.append(dict(path=path, start=start, slot=slot, dur=len(pcm) / float(audio.SR), text=text))
+    progress(100, "Đã đọc %d dòng." % len(out))
+    return out
+
+
 def _parallel(items, fn, workers, cancel, progress=None, abort_after=5):
     """Chay fn(item) song song, giu thu tu. Tra ve (results{i: val}, errors{i: exc}). Nhieu loi lien tiep ngay tu dau -> dung som."""
     res, errs = {}, {}

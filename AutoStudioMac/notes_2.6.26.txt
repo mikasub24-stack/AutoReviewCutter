@@ -1,0 +1,22 @@
+AutoStudio 2.6.26 • Windows
+
+Tab Edit nâng cao hơn:
+- Thanh kéo nhỏ, bo tròn, bóng thay cho các ô gõ số: Độ sáng, Tương phản, Bão hòa, Độ ấm, Sắc độ, Thu phóng, Lệch ngang / dọc, Âm lượng, Cao độ, Mờ dần vào / ra. Kéo là khung xem đổi ngay (cả lần kéo chỉ là một bước Ctrl+Z); bấm đúp thanh để đặt lại.
+- Tốc độ clip: hàng nút bấm 0.25× · 0.5× · 0.75× · 1× · 1.5× · 2× · 3× · 4× (nút đang dùng sáng lên). Ô gõ số vẫn còn cho giá trị lạ (0,1×–4×).
+- Dòng âm thanh: nút tốc độ 0.5×–2×, thanh Âm lượng (0–630%), Cao độ (−12…+12 nửa cung), Mờ dần vào / ra (mới; nghe thử, xuất MP4 và trộn sẵn giọng đều ăn theo), cùng Bộ lọc giọng như trước.
+- Hiệu ứng hình cho clip: Làm mờ, Sắc nét, Viền tối, Nhiễu hạt, Pixel, Áp phích (mỗi cái một thanh 0–100) và Sắc độ (xoay màu ±90°). Thêm 12 bộ lọc màu: Phim cũ, Nắng vàng, Hoàng hôn, Mát lạnh, Pastel, Tương phản cao, Kịch tính, Matte, Neon, Xanh rêu, Hồng phấn, Đen trắng cứng. Sao chép / dán thuộc tính (Ctrl+Shift+C / V) chép cả hiệu ứng mới. «Đặt lại» xóa màu, hiệu ứng, mờ dần, xoay.
+- Khung xem dùng chung công thức với file xuất; riêng «Sắc nét» và «Nhiễu hạt» chỉ gần giống (kích thước hạt / độ nét phụ thuộc độ phân giải video).
+
+TTS ngay trong Edit:
+- Chọn lớp chữ → «🔊 Đọc chữ này», hoặc «🔊 Đọc tất cả phụ đề» (các dòng phụ đề theo thứ tự thời gian; không có phụ đề thì đọc mọi lớp chữ).
+- «Giọng đọc»: giọng CapCut đang chọn ở tab Lồng tiếng, hoặc một giọng ★ clone (đọc offline bằng VieNeu, cần đã cài ở tab Trình đọc văn bản).
+- Mỗi dòng thành một clip giọng riêng đặt đúng mốc bắt đầu của chữ, không xóa giọng cũ. Đọc dài hơn thời gian hiện chữ thì tự tăng tốc (tối đa 2×) cho khỏi đè câu sau.
+- Trước khi đọc đặt được Bộ lọc giọng, Cao độ, Âm lượng, Tốc độ cho các clip mới; sau đó từng clip vẫn chỉnh được ở bảng thuộc tính (nút tốc độ, thanh âm lượng / cao độ / mờ dần, bộ lọc giọng), «⇉ Áp cho tất cả giọng» áp một lần cho cả loạt.
+
+Font: thêm Barlow Bold (đủ dấu tiếng Việt, giấy phép OFL).
+
+Kiểm thử: test mới cho thanh kéo, 6 hiệu ứng và bộ lọc màu so với ffmpeg thật, mờ dần âm thanh (trộn sẵn và xuất), đọc chữ bằng máy TTS giả (CapCut và giọng ★), giao diện trên Tk thật; toàn bộ test Edit cũ vẫn pass. Chưa gọi CapCut / VieNeu thật và chưa thử tay trên Windows.
+
+Chưa có trong bản này: chuyển cảnh, chuyển động vào / ra của clip, mặt nạ, keyframe.
+
+Bản này gồm toàn bộ thay đổi của 2.6.25 (sao chép / dán thuộc tính): xem notes_2.6.25.txt.

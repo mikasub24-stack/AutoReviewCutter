@@ -7,7 +7,7 @@ NAME = "Auto Studio"
 SLUG = "AutoStudio"                           # ten tep / thu muc / exe (khong dau cach)
 TAGLINE = "Dịch · Lồng tiếng · Khớp hình"
 SUBTITLE = "Giọng CapCut theo tệp SRT, chèn thẳng vào project, tự căn chỉnh video theo lời đọc"
-VERSION = "2.6.25"
+VERSION = "2.6.26"
 OLD_NAMES = ("CapCutTTS",)                    # ten cu: thu muc du lieu cu duoc chuyen sang ten moi lan dau chay
 TRACK = "TTS_CapCut"                          # ten track audio trong CapCut (giu nguyen de project cu van nhan ra)
 BAK_TAG = ".bak_autostudio_"                     # duoi ban sao luu draft_content.json
@@ -40,6 +40,13 @@ def self_cmd(args=()):
 
 # Lich su phien ban (moi nhat truoc). Hien trong hop thoai 'Có gì mới' va ghi vao README.
 CHANGELOG = [
+    ("2.6.26", [
+        "Edit nâng cao: thanh kéo nhỏ, bo tròn, bóng thay ô gõ số (độ sáng, tương phản, bão hòa, độ ấm, sắc độ, thu phóng, lệch, âm lượng, cao độ, mờ dần). Kéo là thấy ngay trên khung xem; bấm đúp thanh để đặt lại.",
+        "Tốc độ clip: nút bấm kiểu CapCut 0.25× · 0.5× · 0.75× · 1× · 1.5× · 2× · 3× · 4×. Dòng âm thanh cũng có nút tốc độ 0.5×–2×, thanh âm lượng, cao độ và mờ dần vào / ra.",
+        "Hiệu ứng hình cho clip: làm mờ, sắc nét, viền tối, nhiễu hạt, pixel, áp phích, xoay sắc độ; thêm 12 bộ lọc màu (Phim cũ, Nắng vàng, Hoàng hôn, Mát lạnh, Pastel, Tương phản cao, Kịch tính, Matte, Neon, Xanh rêu, Hồng phấn, Đen trắng cứng). Khung xem và file xuất dùng chung công thức.",
+        "Chữ / phụ đề: nút «🔊 Đọc chữ này» và «🔊 Đọc tất cả phụ đề» đọc bằng giọng CapCut đang chọn hoặc giọng ★ clone, thêm clip giọng mới đúng vị trí chữ (không xóa giọng cũ). Đặt trước bộ lọc giọng, cao độ, âm lượng, tốc độ cho clip mới; clip nào cũng chỉnh tiếp được.",
+        "Font: thêm Barlow Bold (đủ dấu tiếng Việt).",
+    ]),
     ("2.6.18", [
         "Tab Tự động: giữ video nguồn đang chọn trên Windows để không xóa hoặc đổi tên nhầm. Bỏ video, chọn video khác hoặc thoát app để mở khóa.",
     ]),

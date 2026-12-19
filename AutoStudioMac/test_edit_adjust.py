@@ -344,7 +344,7 @@ if CHILD:
             self.assertEqual(len(pg.undo), 1)                                    # da mac dinh: khong them buoc
 
         def test_picture_clips_and_gap_get_the_right_rows(self):
-            self.assertEqual(len(edit_tab.ADJ_FIELDS), 8)
+            self.assertEqual(len(edit_tab.ADJ_FIELDS), 9 + len(edit_tab.edit_fx.KEYS))
             self.assertTrue(set(edit_tab.ADJ_FIELDS) <= set(self.pg.fields))
 
 

@@ -242,7 +242,7 @@ PLAIN_LOOK = LOOKS[4]        # "Chữ thường": chu trang nguyen, khong vien /
 BUNDLED_FONTS = {"Bangers":"Bangers-Regular.ttf","Be Vietnam Pro":"bevietnampro.ttf","Anton":"anton.ttf",
                  "Montserrat":"montserrat.ttf","Lato":"lato.ttf","Open Sans":"opensans.ttf","Barlow":"barlow.ttf",
                  "Lora":"lora.ttf","Lexend":"lexend.ttf","Nunito":"nunito.ttf","Oswald":"oswald.ttf",
-                 "Montserrat Bold":"montserrat-bold.ttf","Montserrat ExtraBold":"Montserrat-ExtraBold.ttf","Oswald Bold":"oswald-bold.ttf",
+                 "Montserrat Bold":"montserrat-bold.ttf","Montserrat ExtraBold":"Montserrat-ExtraBold.ttf","Oswald Bold":"oswald-bold.ttf","Barlow Bold":"barlow-bold.ttf",
                  "Paytone One":"paytoneone.ttf","Baloo 2 ExtraBold":"baloo2-extrabold.ttf","Grandstander ExtraBold":"grandstander-extrabold.ttf"}
 PALETTES = (
     ("#ffffff","#05070a",None,False),("#ffffff",None,None,True),
@@ -945,8 +945,9 @@ def build(ff,p,tmp,encoder,output,opts=None,part="all",window=None,tag=""):
         cmd.extend(("-i",a["path"]))
         delay=round((st-t0)*1000) if window else round(st*1000)
         chain=f"[{idx}:a]{voice_filters(a)},atrim=duration={max(.01,te-seek):.6f},asetpts=PTS-STARTPTS"
-        if window and st<t0:chain+=f",atrim=start={t0-st-seek:.6f},asetpts=PTS-STARTPTS";delay=0
-        f.append(f"{chain},volume={clamp(a.get('gain',1),0,VOICE_GAIN_MAX):.4f},adelay={max(0,delay)}:all=1[voice{j}]")
+        lo=0.
+        if window and st<t0:chain+=f",atrim=start={t0-st-seek:.6f},asetpts=PTS-STARTPTS";delay=0;lo=t0-st
+        f.append(f"{chain}{edit_adjust.ffmpeg_fade_audio(a,te,lo)},volume={clamp(a.get('gain',1),0,VOICE_GAIN_MAX):.4f},adelay={max(0,delay)}:all=1[voice{j}]")
         tags.append(f"[voice{j}]");idx+=1
     for j,o in enumerate(p["layers"]):                   # tieng cua video chong (mac dinh tat; dat Am luong > 0 de nghe)
         g=clamp(o.get("gain",0),0,2)
@@ -1139,7 +1140,7 @@ def mix_audio(ff,p,dest,start=0.,span=600.,cancel=None):
         if te<=0 or st+te<=start or st>=end or clamp(a.get("gain",1),0,VOICE_GAIN_MAX)<=0:continue
         a0,a1=max(st,start),min(st+te,end)
         cmd.extend(("-i",a["path"]))
-        f.append(f"[{idx}:a]{voice_filters(a)},atrim=start={a0-st:.6f}:duration={max(.01,a1-a0):.6f},asetpts=PTS-STARTPTS,volume={clamp(a.get('gain',1),0,VOICE_GAIN_MAX):.4f},adelay={round((a0-start)*1000)}:all=1[voice{j}]")
+        f.append(f"[{idx}:a]{voice_filters(a)},atrim=start={a0-st:.6f}:duration={max(.01,a1-a0):.6f},asetpts=PTS-STARTPTS{edit_adjust.ffmpeg_fade_audio(a,te,a0-st)},volume={clamp(a.get('gain',1),0,VOICE_GAIN_MAX):.4f},adelay={round((a0-start)*1000)}:all=1[voice{j}]")
         tags.append(f"[voice{j}]");idx+=1;real=True
     for j,o in enumerate(p["layers"]):
         vg=clamp(o.get("gain",0),0,2)

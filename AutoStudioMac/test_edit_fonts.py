@@ -16,7 +16,7 @@ try:
 except ImportError:
     HAS_FT = False
 
-NEW = ("Montserrat Bold", "Montserrat ExtraBold", "Oswald Bold", "Paytone One", "Baloo 2 ExtraBold", "Grandstander ExtraBold")
+NEW = ("Montserrat Bold", "Montserrat ExtraBold", "Oswald Bold", "Barlow Bold", "Paytone One", "Baloo 2 ExtraBold", "Grandstander ExtraBold")
 TEXT = "Xin chào các bạn ếữặỗờƠơƯưĐđẳẵ ẤẬỆỔỜỨỰ"
 
 
@@ -29,7 +29,7 @@ class FontFiles(unittest.TestCase):
     @unittest.skipUnless(HAS_FT, "can fonttools")
     def test_vietnamese_coverage(self):
         from fontTools.ttLib import TTFont
-        for n in ("Montserrat", "Montserrat Bold", "Montserrat ExtraBold", "Oswald", "Oswald Bold", "Anton", "Bangers", "Nunito", "Paytone One", "Baloo 2 ExtraBold", "Grandstander ExtraBold"):
+        for n in ("Montserrat", "Montserrat Bold", "Montserrat ExtraBold", "Oswald", "Oswald Bold", "Barlow Bold", "Anton", "Bangers", "Nunito", "Paytone One", "Baloo 2 ExtraBold", "Grandstander ExtraBold"):
             cmap = TTFont(str(R.bundled_fonts()[n])).getBestCmap()
             miss = [c for c in set(TEXT) if c != " " and ord(c) not in cmap]
             if n == "Bangers":
@@ -45,6 +45,17 @@ class FontFiles(unittest.TestCase):
             self.assertNotIn("fvar", f, n)
             self.assertEqual(f["OS/2"].usWeightClass, w, n)
             self.assertEqual(f["name"].getDebugName(1), n, n)
+
+    @unittest.skipUnless(HAS_FT, "can fonttools")
+    def test_barlow_bold_is_a_real_static_bold(self):
+        from fontTools.ttLib import TTFont
+        f = TTFont(str(R.bundled_fonts()["Barlow Bold"]))
+        self.assertNotIn("fvar", f)
+        self.assertEqual(f["OS/2"].usWeightClass, 700)
+        self.assertEqual((f["name"].getDebugName(1), f["name"].getDebugName(2)), ("Barlow", "Bold"))
+        reg = TTFont(str(R.bundled_fonts()["Barlow"]))
+        self.assertGreater(f["hmtx"]["a"][0] * reg["head"].unitsPerEm, 0)
+        self.assertNotEqual(f["hmtx"]["m"][0] / f["head"].unitsPerEm, reg["hmtx"]["m"][0] / reg["head"].unitsPerEm)   # chữ đậm rộng hơn chữ thường
 
 
 @unittest.skipUnless(FF, "can ffmpeg tren PATH")

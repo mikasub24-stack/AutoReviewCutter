@@ -17,6 +17,8 @@ import edit_ask
 import edit_fontpick
 import edit_fonts
 import edit_adjust
+import edit_fx
+import edit_slider
 import edit_attrs
 import edit_shapes
 import notifysound
@@ -28,7 +30,8 @@ HEAD_SLOT=22                    # be rong moi o nut (an / khoa / tat tieng) o da
 TL_X=148                       # be rong cot dau hang cua timeline (px): ten hang + nut an / khoa / tat tieng
 FONT=T.FONT; FONTB=T.FONTB; FONTS=T.FONTS; CAPTION=(UI,10,"bold")
 SHP_FIELDS=("shp_t","shp_fill","shp_line","shp_lw","shp_rad")      # o rieng cua lop hinh ve 2D (xem edit_shapes)
-ADJ_FIELDS=("adj_flt","adj_br","adj_ct","adj_sa","adj_wm","adj_fi","adj_fo","adj_turn")      # o chinh mau / bo loc / mo dan / xoay cua clip (xem edit_adjust)
+ADJ_FIELDS=("adj_flt","adj_br","adj_ct","adj_sa","adj_wm","adj_hu","adj_fi","adj_fo","adj_turn")+tuple("adj_"+k for k in edit_fx.KEYS)      # o chinh mau / bo loc / mo dan / xoay cua clip (xem edit_adjust)
+TTS_AUTO="Giọng đang chọn ở tab Lồng tiếng"
 KINDS={"blur":"Che mờ","image":"Ảnh / logo","video":"Video chồng","text":"Chữ / SRT","audio":"Âm thanh"}
 
 MIN_TL_ZOOM=.25  # Cho phép thu ra ngoài điểm kết thúc, không kéo giãn clip.
@@ -88,6 +91,14 @@ class Page(tk.Frame):
     JUMP_FRAMES=10                       # ← / → (khong Shift): nhay bay nhieu khung, mac dinh 10 nhu CapCut (Cai dat > Chinh sua > "Tien hoac lui nhieu khung hinh"); Shift + ← / → = nhich dung 1 khung
     JUMP_MAX=600
     AUTOSAVE_MS=8000                     # tu luu ban dung moi 8 giay (chi ghi khi co thay doi) - thoat app / sap nguon / dang xuat van khong mat ban dung
+    # Thanh keo bong nho thay o go so: ten o -> (thap, cao, buoc, dinh dang, giua (hai chieu) hoac None, mac dinh khi bam dup, ap truc tiep len khung xem khi keo)
+    GLOSS={"adj_br":(-100,100,1,"%d",0,0,True),"adj_ct":(-100,100,1,"%d",0,0,True),"adj_sa":(-100,100,1,"%d",0,0,True),"adj_wm":(-100,100,1,"%d",0,0,True),"adj_hu":(-100,100,1,"%d",0,0,True),
+           **{"adj_"+k:(0,100,1,"%d",None,0,True) for k in edit_fx.KEYS},
+           "adj_fi":(0,30,.1,"%.1fs",None,0,True),"adj_fo":(0,30,.1,"%.1fs",None,0,True),
+           "zoom":(10,400,1,"%d%%",None,100,True),"ox":(-100,100,1,"%d%%",0,0,True),"oy":(-100,100,1,"%d%%",0,0,True),
+           "gain":(0,core.VOICE_GAIN_MAX,.05,lambda v:"%d%%"%round(v*100),None,None,False),"semitones":(-12,12,.5,"%+.1f",0,0,False)}
+    SPEED_CLIP=(.25,.5,.75,1.,1.5,2.,3.,4.)         # nut toc do kieu CapCut (clip hang Video)
+    SPEED_VOICE=(.5,.75,1.,1.25,1.5,2.)             # nut toc do cua lop am thanh (so voi toc do goc cua tep)
     SLIDERS={"opacity":(10,100,"%d%%"),"strength":(1,35,"%d"),"bg_round":(0,100,"%d%%")}       # Độ mờ lớp / độ mờ che mờ: thanh kéo thay cho ô gõ số (lo, hi, định dạng chữ hiện bên trái)
     def __init__(self,parent,app):
         super().__init__(parent,bg=BG)
@@ -310,15 +321,17 @@ class Page(tk.Frame):
         self.scroll_view.bind("<Configure>",self.fit_inspector);pane.bind("<Configure>",self.fit_inspector)
         self.inspect_rows={}
         # Hai o gon tren mot hang de bang chinh du cho man hinh thap (laptop 1366x768): thoi gian, co chu + do mo, toc do + am luong.
-        PAIRS={"start":("end","Bắt đầu (s)","Kết thúc (s)"),"speed":("gain","Tốc độ ×","Âm lượng ×")}
+        PAIRS={"start":("end","Bắt đầu (s)","Kết thúc (s)")}
         SECOND={v[0] for v in PAIRS.values()}
         self.pair_halves={}
         self.slide_vars={}
-        for name,caption in (("text","Nội dung"),("font","Font chữ"),("size","Cỡ chữ (%)"),("start",""),("end",""),("opacity","Độ mờ"),("bg_round","Bo góc nền"),("speed",""),("gain",""),("semitones","Cao độ (nửa cung)"),("voice_fx","Bộ lọc giọng"),("strength","Độ mờ"),
+        self.gloss={}
+        for name,caption in (("text","Nội dung"),("font","Font chữ"),("size","Cỡ chữ (%)"),("start",""),("end",""),("opacity","Độ mờ"),("bg_round","Bo góc nền"),("speed","Tốc độ"),("gain","Âm lượng"),("semitones","Cao độ"),("adj_fi","Mờ dần vào"),("adj_fo","Mờ dần ra"),("voice_fx","Bộ lọc giọng"),("strength","Độ mờ"),
                              ("anim_in","Hiệu ứng vào"),("anim_loop","Hiệu ứng lặp"),("anim_out","Hiệu ứng ra"),
-                             ("zoom","Thu phóng hình (%)"),("ox","Lệch ngang (%)"),("oy","Lệch dọc (%)"),
-                             ("adj_flt","Bộ lọc màu"),("adj_br","Độ sáng"),("adj_ct","Tương phản"),("adj_sa","Bão hòa"),("adj_wm","Độ ấm"),
-                             ("adj_fi","Mờ dần vào (s)"),("adj_fo","Mờ dần ra (s)"),("adj_turn","Xoay (độ)"),
+                             ("zoom","Thu phóng"),("ox","Lệch ngang"),("oy","Lệch dọc"),
+                             ("sec_adj","MÀU SẮC"),("adj_flt","Bộ lọc màu"),("adj_br","Độ sáng"),("adj_ct","Tương phản"),("adj_sa","Bão hòa"),("adj_wm","Độ ấm"),("adj_hu","Sắc độ"),
+                             ("sec_fx","HIỆU ỨNG"),*(("adj_"+k,edit_fx.LABELS[k]) for k in edit_fx.KEYS),
+                             ("adj_turn","Xoay (độ)"),
                              ("shp_t","Hình vẽ"),("shp_fill","Màu nền"),("shp_line","Màu viền"),("shp_lw","Viền dày (%)"),("shp_rad","Bo góc (%)")):
             if name in SECOND:continue
             r=tk.Frame(pane,bg=PANEL); r.pack(fill="x",padx=10,pady=2)
@@ -346,6 +359,22 @@ class Page(tk.Frame):
                 self.fields["text"].trace_add("write",self._text_changed)               # go chu la ap len khung xem ngay (khong phai doi bam «Lưu»)
                 self.text_box.bind("<FocusOut>",lambda e:self.live_text(),add="+")
                 continue
+            if name.startswith("sec_"):                          # tieu de nhom (MAU SAC / HIEU UNG)
+                tk.Label(r,text=caption,bg=PANEL,fg=MINT,anchor="w",font=(UI,8,"bold")).pack(fill="x",pady=(6,0));continue
+            if name=="speed":                                   # toc do: hang nut bam kieu CapCut + o go so nho cho gia tri la
+                head=tk.Frame(r,bg=PANEL);head.pack(fill="x")
+                tk.Label(head,text=caption,bg=PANEL,fg=MUTED,anchor="w",width=14,font=FONTS).pack(side="left")
+                tk.Label(head,text="×",bg=PANEL,fg=MUTED,font=FONTS).pack(side="right",padx=(2,0))
+                box=T.entry(head,self.fields["speed"],width=6,font=FONT);box.pack(side="right");box.bind("<Return>",lambda e:self.apply())
+                self.speed_grid=tk.Frame(r,bg=PANEL);self.speed_grid.pack(fill="x",pady=(3,0));self.speed_buttons=[];self.speed_kind=None
+                self.fields["speed"].trace_add("write",lambda *a:self._paint_speed())
+                continue
+            if name in self.GLOSS:                              # thanh keo bong nho (edit_slider): keo la thay doi, bam dup = dat lai
+                tk.Label(r,text=caption,bg=PANEL,fg=MUTED,anchor="w",width=11,font=FONTS).pack(side="left")
+                lo,hi,step,fmt,zero,default,live=self.GLOSS[name]
+                bar=edit_slider.GlossSlider(r,self.fields[name],lo,hi,step=step,fmt=fmt,zero=zero,default=self._gain_default if name=="gain" else default,
+                                            live=(lambda v,n=name:self.live_param(n)) if live else None,done=lambda n=name:self.param_done(n),width=100)
+                bar.pack(side="right",fill="x",expand=True,padx=(4,0));self.gloss[name]=bar;continue
             tk.Label(r,text=caption,bg=PANEL,fg=MUTED,anchor="w",width=14,font=FONTS).pack(side="left")
             if name in self.SLIDERS:
                 lo,hi,fmt=self.SLIDERS[name]
@@ -369,10 +398,27 @@ class Page(tk.Frame):
         self.voice_listening=False
         self.voice_all=T.Btn(self.voice_buttons,"⇉ Áp cho tất cả giọng",self.apply_voice_all,kind="soft",padx=8,pady=4,font=FONTS)
         self.voice_all.pack(side="left",padx=(6,0))
+        self.tts_buttons=tk.Frame(pane,bg=PANEL)             # lop chu: doc bang giong CapCut (giong + toc do dang chon o tab Long tieng)
+        vr=tk.Frame(self.tts_buttons,bg=PANEL);vr.pack(fill="x",pady=(0,4))
+        tk.Label(vr,text="Giọng đọc",bg=PANEL,fg=MUTED,anchor="w",width=11,font=FONTS).pack(side="left")
+        self.tts_voice=tk.StringVar(value=TTS_AUTO)
+        self.tts_combo=ttk.Combobox(vr,textvariable=self.tts_voice,values=(TTS_AUTO,),state="readonly",width=20,postcommand=self._tts_voices)
+        self.tts_combo.pack(side="left",fill="x",expand=True)
+        self.tts_fx=tk.StringVar(value="Không");self.tts_pitch=tk.StringVar(value="0");self.tts_gain=tk.StringVar(value="1");self.tts_speed=tk.StringVar(value="1")      # kieu giong cho clip MOI (sau do tung clip van chinh rieng o bang tren)
+        fr=tk.Frame(self.tts_buttons,bg=PANEL);fr.pack(fill="x",pady=(0,2))
+        tk.Label(fr,text="Bộ lọc giọng",bg=PANEL,fg=MUTED,anchor="w",width=11,font=FONTS).pack(side="left")
+        ttk.Combobox(fr,textvariable=self.tts_fx,values=core.VOICE_CHOICES,state="readonly",width=20).pack(side="left",fill="x",expand=True)
+        for var,cap,lo,hi,step,fmt,zero,default in ((self.tts_pitch,"Cao độ",-12,12,.5,"%+.1f",0,0),(self.tts_gain,"Âm lượng",0,core.VOICE_GAIN_MAX,.05,lambda v:"%d%%"%round(v*100),None,1),(self.tts_speed,"Tốc độ",.5,2,.05,"%.2f×",None,1)):
+            sr=tk.Frame(self.tts_buttons,bg=PANEL);sr.pack(fill="x",pady=(0,2))
+            tk.Label(sr,text=cap,bg=PANEL,fg=MUTED,anchor="w",width=11,font=FONTS).pack(side="left")
+            edit_slider.GlossSlider(sr,var,lo,hi,step=step,fmt=fmt,zero=zero,default=default,width=100).pack(side="right",fill="x",expand=True,padx=(4,0))
+        br=tk.Frame(self.tts_buttons,bg=PANEL);br.pack(fill="x",pady=(2,0))
+        T.Btn(br,"🔊 Đọc chữ này",lambda:self.read_text_layers("one"),kind="soft",padx=8,pady=4,font=FONTS).pack(side="left")
+        T.Btn(br,"🔊 Đọc tất cả phụ đề",lambda:self.read_text_layers("all"),kind="soft",padx=8,pady=4,font=FONTS).pack(side="left",padx=(6,0))
         self.xform_buttons=tk.Frame(pane,bg=PANEL)           # clip hang Video: dua hinh ve vua khung / lap day khung (keo / co gian ngay trong khung xem)
         T.Btn(self.xform_buttons,"Vừa khung",lambda:self.fit_clip("fit"),kind="soft",padx=8,pady=4,font=FONTS).pack(side="left")
         T.Btn(self.xform_buttons,"Lấp đầy khung",lambda:self.fit_clip("fill"),kind="soft",padx=8,pady=4,font=FONTS).pack(side="left",padx=(6,0))
-        T.Btn(self.xform_buttons,"Đặt lại màu",self.reset_adjust,kind="soft",padx=8,pady=4,font=FONTS).pack(side="left",padx=(6,0))
+        T.Btn(self.xform_buttons,"Đặt lại",self.reset_adjust,kind="soft",padx=8,pady=4,font=FONTS).pack(side="left",padx=(6,0))
         self.pitch_control=T.Switch(pane,"Đổi cao độ theo tốc độ",self.pitch,font=FONTS)
         for w_ in (self.pitch_control.cv,self.pitch_control.lb):w_.bind("<ButtonRelease-1>",lambda e:self.after(30,self.apply),add="+")
         self.palette_box=tk.Frame(pane,bg=PANEL)
@@ -884,6 +930,52 @@ class Page(tk.Frame):
         self.refresh()
         self.message.set(("Giọng mới thay giọng + phụ đề cũ (giữ video)"+(f"; bản cũ đã lưu ở {bak}" if bak else "")+". Ctrl+Z để lấy lại." if fresh else "Đã thêm giọng"+(" và phụ đề" if cues else "")+"; chọn clip video nếu chưa có hình."))
         return True
+    def _tts_voices(self):
+        """Mo o «Giọng đọc»: nap lai danh sach (giong CapCut dang chon + cac giong ★ clone moi them)."""
+        try:vals=tuple(getattr(self.app,"tts_voice_choices",lambda:[TTS_AUTO])())
+        except Exception:vals=(TTS_AUTO,)
+        self.tts_combo.configure(values=vals or (TTS_AUTO,))
+        if self.tts_voice.get() not in vals:self.tts_voice.set(vals[0])
+    def read_text_layers(self,scope):
+        """«Đọc chữ này» / «Đọc tất cả phụ đề»: đọc chữ bằng giọng CapCut (giọng + tốc độ đang chọn ở tab Lồng tiếng) và thêm clip giọng MỚI ngay vị trí chữ.
+        Không xóa giọng cũ (khác nút gửi giọng từ tab khác). Đọc dài hơn thời gian chữ hiện thì tự tăng tốc (tối đa 2×) cho khỏi đè câu sau."""
+        if self._export_lock():return
+        o=self.current()
+        if scope=="one":
+            layers=[o] if o is not None and self.sel and self.sel[0]=="layers" and o.get("kind")=="text" else []
+        else:
+            texts=[l for l in self.p["layers"] if l.get("kind")=="text"]
+            layers=sorted([l for l in texts if core.is_sub_line(l)] or texts,key=lambda l:l["start"])
+        items=[(str(l.get("text","")).strip(),float(l["start"]),float(l["end"])-float(l["start"])) for l in layers if str(l.get("text","")).strip()]
+        if not items:
+            self.message.set("Chưa có chữ để đọc: chọn một lớp chữ có nội dung.");return
+        run=getattr(self.app,"tts_for_edit",None)
+        if run is None:
+            self.err(ValueError("Chưa có bộ đọc TTS trong ứng dụng."));return
+        voice=self.tts_voice.get()
+        star=voice.startswith("★ ")                                    # giong ★ clone (VieNeu offline); con lai = giong CapCut dang chon o tab Long tieng
+        self.message.set("Đang đọc %d dòng chữ bằng %s…"%(len(items),voice if star else "giọng CapCut"))
+        run(items,self.add_tts_clips,voice=voice) if star else run(items,self.add_tts_clips)
+    def _tts_style(self):
+        """Kieu giong cho clip TTS moi (o «Bộ lọc giọng / Cao độ / Âm lượng / Tốc độ» ngay duoi nut doc); gia tri loi thi dung mac dinh."""
+        def num(var,lo,hi,default):
+            try:return core.clamp(float(str(var.get()).replace(",",".")),lo,hi)
+            except (ValueError,tk.TclError):return default
+        return dict(fx=self.tts_fx.get(),semitones=num(self.tts_pitch,-12,12,0.),gain=num(self.tts_gain,0,core.VOICE_GAIN_MAX,1.),speed=num(self.tts_speed,.5,2.,1.))
+    def add_tts_clips(self,results):
+        """Them cac clip giong da doc (moi dong 1 clip, dung `start` cua chu). Dai hon cho chu (slot) thi tang toc toi da 2× cho vua."""
+        if not results or self._export_lock():return
+        self.checkpoint();first=len(self.p["audio"]);fast=0;style=self._tts_style()
+        for r in results:
+            dur=float(r["dur"]);st=float(r["start"]);slot=float(r.get("slot") or 0);sp=1.
+            if slot>.2 and dur>slot*1.02:sp=core.clamp(dur/slot,1.,2.);fast+=1
+            sp=core.clamp(sp*style["speed"],.5,2.)
+            item=dict(kind="audio",path=r["path"],start=st,end=st+dur/sp,raw=dur,gain=style["gain"],speed=round(sp,3),pitch=False,role="voice",label="Đọc: "+str(r.get("text",""))[:24])
+            if style["fx"] in core.VOICE_CHOICES[1:]:item["voice_fx"]=style["fx"]
+            if abs(style["semitones"])>=.01:item["semitones"]=round(style["semitones"],2)
+            self.p["audio"].append(item)
+        self.sel=("audio",first);self.refresh()
+        self.message.set("Đã thêm %d clip giọng đọc đúng vị trí chữ%s. Chỉnh tốc độ / âm lượng / cao độ ở bảng bên phải; Ctrl+Z để bỏ."%(len(results),f" ({fast} dòng được tăng tốc cho vừa chữ)" if fast else ""))
     def import_srt_voice(self, pieces, cues, source, source_gain, gain, style=None, voice_name=None, voice_rate=None, video_rate=1.):
         """Transfer processed voice; keep video clips and manually edited layers in place."""
         if self.rendering or self.aligning or self.scan_token:
@@ -1200,13 +1292,13 @@ class Page(tk.Frame):
             data["gain"]="%g"%round(core.clip_gain(o,self.p.get("source_gain",.25)),3)           # am luong tieng goc cua clip: rieng neu co, khong thi am luong goc chung
         else:
             self.ins.set(KINDS[o["kind"]]+(" · "+Path(o["path"]).name[:19] if "path" in o and not o.get("shape") else ""))
-            data={**o, "speed":core.displayed_voice_rate(o)} if o["kind"]=="audio" else o
+            data={**o,"speed":core.displayed_voice_rate(o),"adj_fi":"%g"%round(float(o.get("fi",0) or 0),2),"adj_fo":"%g"%round(float(o.get("fo",0) or 0),2)} if o["kind"]=="audio" else o
             if o.get("kind")=="image" and o.get("shape"):
                 self.ins.set("Hình vẽ 2D · "+edit_shapes.IDS.get(o["shape"].get("t"),""));data={**o,**edit_shapes.field_values(o["shape"])}
-        allowed=({"start","end"}|({"speed"}|({"gain"} if o.get("audio") else set()) if Path(o["path"]).suffix.lower() not in core.PICTURE else set())|({"zoom","ox","oy"}|set(ADJ_FIELDS) if not o.get("gap") else set())) if self.sel and self.sel[0]=="clips" else {
+        allowed=({"start","end"}|({"speed"}|({"gain"} if o.get("audio") else set()) if Path(o["path"]).suffix.lower() not in core.PICTURE else set())|({"zoom","ox","oy","sec_adj","sec_fx"}|set(ADJ_FIELDS) if not o.get("gap") else set())) if self.sel and self.sel[0]=="clips" else {
             "text":{"text","font","size","start","end","opacity","anim_in","anim_loop","anim_out"},
             "image":{"start","end","opacity","anim_in","anim_loop","anim_out"},"video":{"start","end","opacity","gain"},"blur":{"start","end","strength"},
-            "audio":{"start","end","speed","gain","semitones","voice_fx"}}.get(data.get("kind"),set())
+            "audio":{"start","end","speed","gain","semitones","voice_fx","adj_fi","adj_fo"}}.get(data.get("kind"),set())
         if data.get("kind")=="image" and data.get("shape"):
             allowed|=set(SHP_FIELDS)
             if data["shape"].get("t")!="round":allowed.discard("shp_rad")
@@ -1228,6 +1320,8 @@ class Page(tk.Frame):
             self.voice_buttons.pack(anchor="w",padx=7,pady=(2,4),before=self.rows_end)
         else:
             self.pitch_control.pack_forget();self.voice_buttons.pack_forget()
+        if data.get("kind")=="text" and self.sel and self.sel[0]=="layers":self.tts_buttons.pack(anchor="w",padx=7,pady=(4,2),before=self.rows_end)
+        else:self.tts_buttons.pack_forget()
         if data.get("kind")=="text":
             self.palette_box.pack(fill="x",padx=7,pady=(2,0),before=self.rows_end)
             self.all_button.pack(side="left",padx=2,before=self.more)
@@ -1257,6 +1351,9 @@ class Page(tk.Frame):
             if k=="opacity":v.set(f"{core.opacity(data)*100:g}")
             if k=="semitones":v.set(str(round(float(value or 0),2)).rstrip("0").rstrip(".") if value not in ("",None) else "0")
         self.pitch.set(bool(data.get("pitch")))
+        gl=self.gloss.get("gain")
+        if gl is not None:gl.hi=2. if data.get("kind")=="video" else float(core.VOICE_GAIN_MAX);gl._draw()
+        self._fill_speed_buttons("voice" if data.get("kind")=="audio" else "clip");self._paint_speed()
         self._filling=True
         try:
             for key,var in self.slide_vars.items():
@@ -1265,6 +1362,68 @@ class Page(tk.Frame):
         finally:self._filling=False
         self._text_for=(self.sel,id(o)) if o is not None and data.get("kind")=="text" and self.sel and self.sel[0]=="layers" else None      # o «Nội dung» dang chua chu cua lop nay
         self.show_preset_name();self.draw_tiles()
+    def _gain_default(self):
+        """Gia tri khi bam dup thanh Am luong: clip = am luong goc chung, lop giong = 100 %, video chong = tat tieng."""
+        o=self.current()
+        if o is None:return 1.
+        if self.sel[0]=="clips":return self.p.get("source_gain",.25)
+        return 1. if o.get("kind")=="audio" else 0.
+    def _fill_speed_buttons(self,kind):
+        """Hang nut toc do: clip hinh 0,25x...4x; lop giong 0,5x...2x (so voi toc do goc). Dung lai nut cu neu cung loai."""
+        if self.__dict__.get("speed_kind")==kind:return
+        self.speed_kind=kind
+        for b,_ in self.speed_buttons:b.destroy()
+        self.speed_buttons=[];values=self.SPEED_VOICE if kind=="voice" else self.SPEED_CLIP;per=3 if kind=="voice" else 4
+        for i,v in enumerate(values):
+            b=T.Btn(self.speed_grid,"%g×"%v,lambda v=v:self.set_speed(v),kind="soft",padx=4,pady=3,font=FONTS,minwidth=42)
+            b.grid(row=i//per,column=i%per,padx=2,pady=2,sticky="ew");self.speed_grid.grid_columnconfigure(i%per,weight=1)
+            self.speed_buttons.append((b,v))
+    def _speed_base(self):
+        o=self.current()
+        return core.baked_voice_rate(o) if o is not None and self.sel and self.sel[0]=="audio" and o.get("kind")=="audio" else 1.
+    def set_speed(self,v):
+        """Bam nut toc do: dat o Toc do roi luu nhu khi go so (co hoan tac, kiem tra gioi han)."""
+        if self.current() is None:return
+        self.fields["speed"].set("%g"%round(v*self._speed_base(),3));self.apply()
+    def _paint_speed(self):
+        """To sang nut toc do dang dung."""
+        try:cur=float(str(self.fields["speed"].get()).replace(",","."))/self._speed_base()
+        except (ValueError,ZeroDivisionError):cur=None
+        for b,v in self.__dict__.get("speed_buttons",()):
+            try:b.configure(kind="seg_on" if cur is not None and abs(cur-v)<.003 else "soft")
+            except tk.TclError:pass
+    def live_param(self,name):
+        """Keo thanh mau / hieu ung / mo dan / thu phong cua clip: ap ngay vao clip va ve lai khung xem (ca lan keo la MOT buoc Ctrl+Z); tha chuot moi dung lai timeline."""
+        if self.__dict__.get("_filling") or not self.sel or self.sel[0]!="clips":return
+        if self._export_lock():
+            self._filling=True
+            try:self.inspect()
+            finally:self._filling=False
+            return
+        o=self.current()
+        if o is None or o.get("gap"):return
+        try:
+            if name in ("adj_fi","adj_fo"):                      # mo dan vao + ra khong qua do dai clip: keo cai nay thi cai kia co lai
+                total=core.amount(o);other="adj_fo" if name=="adj_fi" else "adj_fi"
+                a=float(self.fields[name].get() or 0);b=float(self.fields[other].get() or 0)
+                if a+b>total:self.fields[other].set("%g"%round(max(0.,total-a),2))
+            new=copy.copy(o)
+            if name in ("zoom","ox","oy"):
+                num=lambda k,d:float(str(self.fields[k].get() or d).replace(",","."))
+                self._set_xform(new,num("zoom","100")/100,num("ox","0")/100,num("oy","0")/100)
+            else:
+                edit_adjust.apply_fields(new,{k[4:]:(self.fields[k].get() if k in self.fields else "") for k in ADJ_FIELDS},core.amount(new))
+        except (ValueError,KeyError,tk.TclError):return
+        if new==o:return
+        if not self.__dict__.get("_slide_undo"):
+            self.checkpoint();self._slide_undo=True
+        o.clear();o.update(new)
+        self.draw(request=False)
+    def param_done(self,name):
+        """Tha thanh keo: thanh clip (ap truc tiep) thi dung lai timeline; thanh khac (am luong, cao do, mo dan cua giong…) thi luu nhu bam «Lưu»."""
+        if self.__dict__.get("_slide_undo"):
+            self._slide_undo=False;self.refresh();return
+        if not self.GLOSS[name][6]:self.apply()
     def slider_live(self,name):
         """Keo thanh Độ mờ: áp ngay vào lớp và vẽ lại khung xem (cả lần kéo chỉ tính một bước Ctrl+Z); thả chuột mới dựng lại timeline."""
         if self.__dict__.get("_filling") or not self.sel or self.sel[0]!="layers":return
@@ -1418,6 +1577,16 @@ class Page(tk.Frame):
                     fx=self.fields["voice_fx"].get()
                     if fx in core.VOICE_CHOICES[1:]:o["voice_fx"]=fx
                     else:o.pop("voice_fx",None)
+                    fades=[]
+                    for k,label in (("adj_fi","Mờ dần vào"),("adj_fo","Mờ dần ra")):
+                        try:fv=float(str(self.fields[k].get() or "0").replace(",","."))
+                        except ValueError:raise ValueError(label+" phải là số (giây).")
+                        if not 0<=fv<=edit_adjust.FADE_MAX:raise ValueError(label+" từ 0 đến %g giây."%edit_adjust.FADE_MAX)
+                        fades.append(fv if fv>=.05 else 0.)
+                    if sum(fades)>o["end"]-o["start"]+1e-6:raise ValueError("Mờ dần vào + ra (%g + %g giây) dài hơn lớp âm thanh (%.2f giây)."%(fades[0],fades[1],o["end"]-o["start"]))
+                    for k,fv in zip(("fi","fo"),fades):
+                        if fv:o[k]=round(fv,2)
+                        else:o.pop(k,None)
                 if o["kind"]=="video":
                     vg=float(str(self.fields["gain"].get() or "0").replace(",","."))
                     if not 0<=vg<=2:raise ValueError("Âm lượng video chồng từ 0 (tắt tiếng) đến 2.")

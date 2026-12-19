@@ -2059,6 +2059,48 @@ class App(tk.Tk):
         except Exception as exc:
             messagebox.showerror("Edit video", "Không thêm được giọng đã tạo vào Edit:\n%s" % exc, parent=self)
 
+    EDIT_VOICE_AUTO = "Giọng đang chọn ở tab Lồng tiếng"
+
+    def tts_voice_choices(self):
+        """Danh sach giong cho nut doc chu cua Edit: [giong CapCut dang chon o tab Long tieng] + cac giong ★ clone dang co tren may."""
+        names = []
+        try:
+            names = self.clone_voices().names()
+        except Exception as e:
+            eng.log("tts_voice_choices: %r" % e)
+        return [self.EDIT_VOICE_AUTO] + ["★ " + n for n in names]
+
+    def tts_for_edit(self, items, done, voice=None):
+        """Edit -> doc cac dong chu. voice None = giong CapCut dang chon o tab Long tieng; '★ Ten' = giong clone (VieNeu offline, khong can mang).
+        items: [(chu, bat_dau_giay, ben_do_giay)]; xong thi goi done([{path, start, slot, dur, text}]) o luong chinh (Edit them clip giong dung cho chu)."""
+        if not items:
+            return None
+        clone = cname = None
+        if voice and str(voice).startswith("★ "):
+            cname = str(voice)[2:]
+            clone = self.clone_voices()
+            why = clone.check([cname])
+            if why:
+                messagebox.showinfo("Giọng ★", why, parent=self)
+                return None
+        elif not self.voice_ready():
+            return None
+        c = self.common()
+        folder = os.path.join(os.path.expanduser("~"), appinfo.DATA_DIR, "edit_tts")
+
+        def fn(job):
+            try:
+                res = jobs.run_edit_tts(getattr(job, "engine", None), items, c["voice"], c["rate"], c["limit"], c["trim"], folder, job.prog, job.cancel,
+                                        pitch=c["pitch"], link=c["link"], comma=c["comma"], clone=clone, clone_name=cname)
+            finally:
+                if clone is not None:
+                    clone.close()                                            # tha model giong ★ khoi RAM
+            if clone is None:
+                self.q.put(("api", "API CapCut · hoạt động", GREEN))
+            job.done(res, "Đã đọc %d dòng chữ trong Edit%s." % (len(res), (" bằng giọng ★ " + cname) if cname else ""))
+            job.call(lambda: done(res))
+        return self.launch("text", "Đọc chữ trong Edit", fn, need_engine=clone is None, start_text="Đang đọc chữ…")
+
     def open_cuts_in_edit(self, cuts, narration=None, cues=None, bgm=None):
         """SmartCut -> Edit: cac canh [(video, bat dau, do dai)] (+ giong review) mo thang trong Edit, khong can xuat file hay project CapCut."""
         self.show_tab("edit")

@@ -1,0 +1,310 @@
+"""Tab Edit nang cao voi Tk THAT (2.6.26): thanh keo bong, nut toc do kieu CapCut, hieu ung / bo loc moi, mo dan + am luong + cao do cua lop am thanh.
+Bo qua neu may khong co man hinh / Tk; tren Windows CI chay that."""
+import os, sys, tempfile, time, unittest
+from pathlib import Path
+from types import SimpleNamespace
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+try:
+    import tkinter as tk
+    from PIL import Image
+    ROOT = tk.Tk()
+    ROOT.withdraw()
+    ROOT.destroy()
+    HAVE_TK = True
+except Exception:
+    HAVE_TK = False
+
+
+@unittest.skipUnless(HAVE_TK, "can Tk that va man hinh")
+class ProTk(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        import edit_tab, edit_adjust, edit_fx
+        cls.T, cls.A, cls.FX = edit_tab, edit_adjust, edit_fx
+        cls.d = Path(tempfile.mkdtemp(prefix="protk-"))
+        im = Image.new("RGB", (640, 360), (60, 120, 200))
+        im.paste((230, 60, 60), (0, 0, 320, 180))
+        cls.png = cls.d / "pic.png"
+        im.save(cls.png)
+        cls.vid = cls.d / "v.mp4"
+        cls.vid.write_bytes(b"\0" * 64)
+        cls.root = tk.Tk()
+        cls.root.geometry("1420x900+10+10")
+        cls.root.configure(bg=edit_tab.BG)
+        cls.page = edit_tab.Page(cls.root, SimpleNamespace())
+        cls.page.pack(fill="both", expand=True)
+        cls.root.update_idletasks()
+        cls.root.update()
+
+    @classmethod
+    def tearDownClass(cls):
+        try:
+            cls.root.destroy()
+        except Exception:
+            pass
+
+    def setUp(self):
+        pg = self.page
+        pg.p["clips"] = [dict(path=str(self.vid), **{"in": 0., "out": 6.}, max=8., audio=True), dict(path=str(self.png), **{"in": 0., "out": 4.}, max=3600., audio=False)]
+        pg.p["audio"], pg.p["layers"] = [dict(kind="audio", path=str(self.vid), start=1., end=5., raw=4., gain=1., speed=1., pitch=False)], []
+        pg.p["source_gain"] = .25
+        pg.undo, pg.redo = [], []
+        pg.sel, pg.t = ("clips", 0), 1.
+        pg.frame = None
+        pg.frame_key = None
+        for var, v in ((pg.tts_fx, "Không"), (pg.tts_pitch, "0"), (pg.tts_gain, "1"), (pg.tts_speed, "1"), (pg.tts_voice, "Giọng đang chọn ở tab Lồng tiếng")):
+            var.set(v)
+        pg.inspect()
+        self.root.update()
+
+    def test_every_new_row_is_a_slider_and_shows_for_a_video_clip(self):
+        pg = self.page
+        for k in ("adj_br", "adj_ct", "adj_sa", "adj_wm", "adj_hu", "adj_fi", "adj_fo", "zoom", "ox", "oy", "gain") + tuple("adj_" + k for k in self.FX.KEYS):
+            self.assertIn(k, pg.gloss, k)
+            self.assertTrue(pg.inspect_rows[k].winfo_manager(), k)
+        self.assertTrue(pg.inspect_rows["sec_fx"].winfo_manager())
+
+    def test_dragging_applies_live_and_is_one_undo_step(self):
+        pg = self.page
+        pg.fields["adj_br"].set("30")
+        pg.live_param("adj_br")
+        self.assertEqual(pg.p["clips"][0]["br"], 30.)
+        pg.fields["adj_br"].set("55")
+        pg.live_param("adj_br")
+        pg.fields["adj_fxblur"].set("40")
+        pg.live_param("adj_fxblur")
+        c = pg.p["clips"][0]
+        self.assertEqual((c["br"], c["fxblur"]), (55., 40.))
+        self.assertEqual(len(pg.undo), 1, "ca lan keo chi la MOT buoc Ctrl+Z")
+        pg.param_done("adj_br")
+        self.assertEqual(len(pg.undo), 1)
+        self.assertEqual(pg.fields["adj_br"].get(), "55")
+        pg.do_undo()
+        self.assertTrue(self.A.is_default(pg.p["clips"][0]))
+        pg.fields["adj_br"].set("0")
+        pg.live_param("adj_br")                                                 # ve 0 thi bo khoa, khong them buoc
+        self.assertEqual(len(pg.undo), 0)
+
+    def test_real_mouse_on_the_slider_changes_the_value(self):
+        pg = self.page
+        bar = pg.gloss["adj_sa"]
+        self.root.update()
+        w = bar.winfo_width()
+        bar.event_generate("<Button-1>", x=int(w * .2), y=10)
+        self.root.update()
+        v = float(pg.fields["adj_sa"].get())
+        self.assertLess(v, -20)
+        self.assertEqual(pg.p["clips"][0]["sa"], v)
+        bar.event_generate("<B1-Motion>", x=int(w * .62), y=10)
+        bar.event_generate("<ButtonRelease-1>", x=int(w * .62), y=10)
+        self.root.update()
+        self.assertGreater(pg.p["clips"][0]["sa"], -5)
+        self.assertEqual(len(pg.undo), 1)
+        for ev in ("<Button-1>", "<ButtonRelease-1>", "<Button-1>", "<ButtonRelease-1>"):      # bam dup = ve 0
+            bar.event_generate(ev, x=int(w * .3), y=10)
+        self.root.update()
+        self.assertNotIn("sa", pg.p["clips"][0])
+
+    def test_speed_buttons_set_speed_and_light_up(self):
+        pg = self.page
+        self.assertEqual([v for _, v in pg.speed_buttons], list(pg.SPEED_CLIP))
+        pg.set_speed(2.)
+        self.assertEqual(pg.p["clips"][0]["speed"], 2.)
+        self.assertEqual(len(pg.undo), 1)
+        pg.set_speed(.25)
+        self.assertEqual(pg.p["clips"][0]["speed"], .25)
+        lit = [v for b, v in pg.speed_buttons if b._kind == "seg_on"]
+        self.assertEqual(lit, [.25])
+        pg.set_speed(1.)
+        self.assertNotIn("speed", pg.p["clips"][0])
+        errors = []
+        pg.err = lambda e: errors.append(str(e))
+        try:
+            pg.fields["speed"].set("9")
+            self.assertFalse(pg.apply())
+        finally:
+            del pg.err
+        self.assertTrue(errors)
+
+    def test_audio_item_has_speed_buttons_volume_pitch_and_fades(self):
+        pg = self.page
+        pg.sel = ("audio", 0)
+        pg.inspect()
+        self.root.update()
+        self.assertEqual([v for _, v in pg.speed_buttons], list(pg.SPEED_VOICE))
+        for k in ("speed", "gain", "semitones", "adj_fi", "adj_fo"):
+            self.assertTrue(pg.inspect_rows[k].winfo_manager(), k)
+        self.assertFalse(pg.inspect_rows["adj_br"].winfo_manager())
+        pg.fields["gain"].set("1.8")
+        pg.fields["semitones"].set("3")
+        pg.fields["adj_fi"].set("0.5")
+        pg.fields["adj_fo"].set("1")
+        self.assertTrue(pg.apply())
+        a = pg.p["audio"][0]
+        self.assertEqual((a["gain"], a["semitones"], a["fi"], a["fo"]), (1.8, 3.0, .5, 1.0))
+        self.assertEqual(len(pg.undo), 1)
+        pg.set_speed(1.5)
+        self.assertEqual(pg.p["audio"][0]["speed"], 1.5)
+        errors = []
+        pg.err = lambda e: errors.append(str(e))
+        try:
+            pg.fields["adj_fi"].set("30")
+            self.assertFalse(pg.apply())
+        finally:
+            del pg.err
+        self.assertIn("Mờ dần", errors[0])
+        pg.fields["adj_fi"].set("0")
+        pg.fields["adj_fo"].set("0")
+        self.assertTrue(pg.apply())
+        self.assertNotIn("fi", pg.p["audio"][0])
+        self.assertNotIn("fo", pg.p["audio"][0])
+
+    def test_video_layer_volume_slider_goes_to_2(self):
+        pg = self.page
+        pg.p["layers"] = [dict(kind="video", path=str(self.vid), start=0., end=3., audio=True, x=.5, y=.5, w=.3, **{"in": 0.}, gain=0.)]
+        pg.sel = ("layers", 0)
+        pg.inspect()
+        self.assertEqual(pg.gloss["gain"].hi, 2.)
+        pg.sel = ("clips", 0)
+        pg.inspect()
+        self.assertEqual(pg.gloss["gain"].hi, float(self.T.core.VOICE_GAIN_MAX))
+
+    def test_vignette_slider_darkens_the_corners_of_the_preview(self):
+        pg = self.page
+        pg.p["clips"] = [dict(path=str(self.png), **{"in": 0., "out": 6.}, max=3600., audio=False)]
+        pg.sel, pg.t = ("clips", 0), 1.
+        pg.refresh()
+        end = time.monotonic() + 15
+        while pg.frame is None and time.monotonic() < end:
+            self.root.update()
+            time.sleep(.03)
+        self.assertIsNotNone(pg.frame)
+        pg.fields["adj_fxvig"].set("100")
+        pg.live_param("adj_fxvig")
+        self.assertEqual(pg.p["clips"][0]["fxvig"], 100.)
+        shown = []
+        real = self.T.ImageTk.PhotoImage
+        self.T.ImageTk.PhotoImage = lambda *a, **k: (shown.append(a[0]) if a and hasattr(a[0], "getbbox") else None, real(*a, **k))[1]
+        try:
+            pg.draw(request=False)
+        finally:
+            self.T.ImageTk.PhotoImage = real
+        im = shown[-1].convert("L")
+        w, h = im.size
+        bb = im.getbbox()
+        cx, cy = (bb[0] + bb[2]) // 2, (bb[1] + bb[3]) // 2
+        corner = im.getpixel((bb[0] + 3, bb[1] + 3))
+        self.assertLess(corner, 40, "goc anh phai toi di")
+        self.assertGreater(im.getpixel((cx, cy)), 40)
+
+    def _texts(self):
+        pg = self.page
+        mk = lambda t, a, b, **kw: dict(kind="text", text=t, start=a, end=b, x=.5, y=.8, size=.048, look="Trắng", font="Arial", **kw)
+        pg.p["layers"] = [mk("Xin chào các bạn", 1., 3., sub=True), mk("Chữ thêm tay", 8., 9.), mk("Tạm biệt", 4., 6., sub=True)]
+        pg.undo, pg.redo = [], []
+
+    def test_text_layer_shows_the_tts_buttons_and_reads_one_line(self):
+        pg = self.page
+        self._texts()
+        pg.sel = ("layers", 1)
+        pg.inspect()
+        self.root.update()
+        self.assertTrue(pg.tts_buttons.winfo_manager())
+        got = []
+        pg.app = SimpleNamespace(tts_for_edit=lambda items, cb, voice=None: got.append((items, cb)))
+        pg.read_text_layers("one")
+        items, cb = got[0]
+        self.assertEqual(items, [("Chữ thêm tay", 8., 1.)])
+        cb([dict(path="a.wav", start=8., slot=1., dur=2.5, text="Chữ thêm tay")])
+        a = pg.p["audio"][-1]
+        self.assertEqual((a["start"], a["role"], a["raw"]), (8., "voice", 2.5))
+        self.assertEqual(a["speed"], 2.0)                                       # dai hon cho chu -> tang toc toi da 2x
+        self.assertAlmostEqual(a["end"], 8. + 2.5 / 2.0, places=3)
+        self.assertEqual(len(pg.p["audio"]), 2)                                 # giong cu van con
+        self.assertEqual(len(pg.undo), 1)
+        pg.do_undo()
+        self.assertEqual(len(pg.p["audio"]), 1)
+        pg.sel = ("clips", 0)
+        pg.inspect()
+        self.assertFalse(pg.tts_buttons.winfo_manager())
+
+    def test_read_all_subtitles_uses_only_sub_lines_in_time_order(self):
+        pg = self.page
+        self._texts()
+        pg.sel = ("layers", 0)
+        got = []
+        pg.app = SimpleNamespace(tts_for_edit=lambda items, cb, voice=None: got.append((items, cb)))
+        pg.read_text_layers("all")
+        items, cb = got[0]
+        self.assertEqual([i[0] for i in items], ["Xin chào các bạn", "Tạm biệt"])
+        self.assertEqual([i[1] for i in items], [1., 4.])
+        cb([dict(path="a.wav", start=1., slot=2., dur=1.5, text="Xin chào các bạn"), dict(path="b.wav", start=4., slot=2., dur=1.0, text="Tạm biệt")])
+        new = pg.p["audio"][1:]
+        self.assertEqual([(a["start"], a["speed"]) for a in new], [(1., 1.), (4., 1.)])      # vua cho chu: giu toc do 1
+        self.assertEqual(pg.sel, ("audio", 1))
+        self.assertEqual(len(pg.undo), 1)
+
+    def test_new_tts_clips_take_the_chosen_filter_pitch_volume_and_speed(self):
+        pg = self.page
+        self._texts()
+        pg.sel = ("layers", 0)
+        pg.tts_fx.set(self.T.core.VOICE_CHOICES[1])
+        pg.tts_pitch.set("3")
+        pg.tts_gain.set("1.5")
+        pg.tts_speed.set("1.25")
+        pg.add_tts_clips([dict(path="a.wav", start=1., slot=5., dur=2., text="Xin chào")])
+        a = pg.p["audio"][-1]
+        self.assertEqual((a["voice_fx"], a["semitones"], a["gain"], a["speed"]), (self.T.core.VOICE_CHOICES[1], 3.0, 1.5, 1.25))
+        self.assertAlmostEqual(a["end"], 1. + 2. / 1.25, places=3)
+        pg.sel = ("audio", len(pg.p["audio"]) - 1)
+        pg.inspect()
+        self.assertEqual((pg.fields["voice_fx"].get(), pg.fields["gain"].get()), (self.T.core.VOICE_CHOICES[1], "1.5"))   # chinh tiep tung clip duoc o bang thuoc tinh
+        pg.tts_fx.set("Không"); pg.tts_pitch.set("x"); pg.tts_gain.set("99"); pg.tts_speed.set("0")
+        pg.add_tts_clips([dict(path="b.wav", start=9., slot=0, dur=1., text="b")])
+        b = pg.p["audio"][-1]
+        self.assertEqual((b.get("voice_fx"), b.get("semitones"), b["gain"], b["speed"]), (None, None, float(self.T.core.VOICE_GAIN_MAX), .5))
+
+    def test_clone_voice_choice_is_passed_to_the_app(self):
+        pg = self.page
+        self._texts()
+        pg.sel = ("layers", 0)
+        got = []
+        pg.app = SimpleNamespace(tts_for_edit=lambda items, cb, voice=None: got.append(voice), tts_voice_choices=lambda: ["Giọng đang chọn ở tab Lồng tiếng", "★ Chị Hoa"])
+        pg._tts_voices()
+        self.assertEqual(tuple(pg.tts_combo["values"]), ("Giọng đang chọn ở tab Lồng tiếng", "★ Chị Hoa"))
+        pg.read_text_layers("one")
+        pg.tts_voice.set("★ Chị Hoa")
+        pg.read_text_layers("one")
+        self.assertEqual(got, [None, "★ Chị Hoa"])
+        pg.app = SimpleNamespace(tts_for_edit=lambda items, cb, voice=None: got.append(voice), tts_voice_choices=lambda: ["Giọng đang chọn ở tab Lồng tiếng"])
+        pg._tts_voices()                                                         # giong ★ da bi xoa: tu ve giong mac dinh
+        self.assertEqual(pg.tts_voice.get(), "Giọng đang chọn ở tab Lồng tiếng")
+
+    def test_no_text_or_no_engine_says_so_and_does_nothing(self):
+        pg = self.page
+        pg.p["layers"] = []
+        pg.app = SimpleNamespace(tts_for_edit=lambda *a: self.fail("khong duoc goi"))
+        pg.sel = ("clips", 0)
+        pg.read_text_layers("all")
+        self.assertIn("Chưa có chữ", pg.message.get())
+        self._texts()
+        pg.app = SimpleNamespace()
+        errors = []
+        pg.err = lambda e: errors.append(str(e))
+        try:
+            pg.read_text_layers("all")
+        finally:
+            del pg.err
+        self.assertTrue(errors)
+
+    def test_reset_clears_effects_too(self):
+        pg = self.page
+        pg.p["clips"][0].update(fxblur=30., fxpix=20., hu=15., flt="Neon")
+        pg.reset_adjust()
+        self.assertTrue(self.A.is_default(pg.p["clips"][0]))
+
+
+if __name__ == "__main__":
+    unittest.main()

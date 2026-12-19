@@ -205,8 +205,7 @@ class RealTk(unittest.TestCase):
         self.root.update()
         row = pg.inspect_rows["speed"]
         self.assertTrue(row.winfo_manager(), "hang Toc do / Am luong phai hien cho clip video")
-        self.assertTrue(pg.pair_halves["speed"][0].winfo_manager())
-        self.assertTrue(pg.pair_halves["gain"][0].winfo_manager())
+        self.assertTrue(pg.inspect_rows["gain"].winfo_manager(), "Am luong: thanh keo hien cho clip co tieng")
         self.assertEqual(pg.fields["gain"].get(), "0.25")                         # hien am luong dang ap dung (goc chung)
         pg.fields["speed"].set("1,5");pg.fields["gain"].set("1")
         self.assertTrue(pg.apply())
@@ -230,8 +229,8 @@ class RealTk(unittest.TestCase):
         pg.sel = ("clips", 1)                                                     # clip video khong co tieng: chi con toc do
         pg.inspect()
         self.root.update()
-        self.assertTrue(pg.pair_halves["speed"][0].winfo_manager())
-        self.assertFalse(pg.pair_halves["gain"][0].winfo_manager())
+        self.assertTrue(pg.inspect_rows["speed"].winfo_manager())
+        self.assertFalse(pg.inspect_rows["gain"].winfo_manager())
         pg.sel = ("clips", 2)                                                     # clip anh: khong toc do, khong am luong
         pg.inspect()
         self.root.update()

@@ -20,6 +20,7 @@ from pathlib import Path
 
 import numpy as np
 
+import edit_adjust
 import edit_render as R
 
 SR = 48000
@@ -209,6 +210,9 @@ def premix(ff, layers, dur, out_wav, cancel=None, notify=lambda s: None):
                 if arr is None:
                     raise ValueError("Không đọc được file giọng: " + Path(a["path"]).name)
                 arr = arr[:int(round(te * SR)) * 2] * np.float32(R.clamp(a.get("gain", 1), 0, R.VOICE_GAIN_MAX))
+                env = edit_adjust.fade_curve(a, len(arr) // 2, SR, te)         # mo dan vao / ra cua lop (tinh theo ca lop)
+                if env is not None:
+                    arr = (arr.reshape(-1, 2) * env[:, None]).reshape(-1)
                 mix.add(int(round(st * SR)) * 2, arr)
             nxt = items[b + BATCH][0] if b + BATCH < len(items) else None
             mix.flush((int(round(nxt * SR)) if nxt is not None else total) * 2)
