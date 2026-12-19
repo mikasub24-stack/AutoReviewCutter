@@ -17,7 +17,7 @@ int main(){try{
             std::mt19937 g(3);std::normal_distribution<float> n(0,.1f);
             for(int i=0;i<int(rate);++i){const float a=n(g),b=n(g);float l=a,r=b;t.process(l,r);check(l==a&&r==b,"zero bypass");}
         }
-        {   // Fitted colour: less boom, more presence, same loudness in the phones.
+        {   // Natural preset: avoid both honk and harsh presence; preserve phone loudness.
             // Measured without the doubler, whose copies comb-filter pure tones.
             auto colour=vocal::proVoiceTone();colour.doubled=0;
             vocal::VoiceTone t;t.prepare(rate);t.setTarget(colour);
@@ -29,7 +29,7 @@ int main(){try{
             const auto from=std::size_t(rate*2.5);
             const double before=20*std::log10(tone(in,3200,rate,from)/tone(in,150,rate,from));
             const double after=20*std::log10(tone(out,3200,rate,from)/tone(out,150,rate,from));
-            check(after-before>2,"presence over boom");
+            check(std::abs(after-before)<2.0,"natural preset must not hollow out the body or overboost presence");
             double pi=0,po=0;for(std::size_t i=from;i<in.size();++i){pi+=in[i]*in[i];po+=out[i]*out[i];}
             check(std::abs(10*std::log10(po/pi))<2.5,"loudness held");
         }

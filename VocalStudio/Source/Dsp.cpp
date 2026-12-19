@@ -354,10 +354,10 @@ void VocalChain::prepare(double sr) {
     attack=static_cast<float>(std::exp(-1/(rate*.005)));release=static_cast<float>(std::exp(-1/(rate*.090)));essRelease=static_cast<float>(std::exp(-1/(rate*.045)));
     controlRate=static_cast<float>(1-std::exp(-1/(rate*.02)));
     for(auto& b:liveBands){
-        b.chest.configure(Biquad::peak,rate,596,.84,4.7);
-        b.note.configure(Biquad::peak,rate,1160,.84,3.1);
-        b.focus.configure(Biquad::peak,rate,2200,.86,2.3);
-        b.air.configure(Biquad::highShelf,rate,std::min(5300.,rate*.32),.76,2.25);
+        b.chest.configure(Biquad::peak,rate,440,.75,1.6);
+        b.note.configure(Biquad::peak,rate,1160,.84,.65);
+        b.focus.configure(Biquad::peak,rate,2200,.86,.85);
+        b.air.configure(Biquad::highShelf,rate,std::min(5300.,rate*.32),.76,1.35);
     }
     powerRate=static_cast<float>(1-std::exp(-1/(rate*.05)));levelUp=static_cast<float>(1-std::exp(-1/(rate*.7)));levelDown=static_cast<float>(1-std::exp(-1/(rate*.08)));tameAttack=static_cast<float>(1-std::exp(-1/(rate*.005)));tameRelease=static_cast<float>(1-std::exp(-1/(rate*.12)));roomAttack=static_cast<float>(1-std::exp(-1/(rate*.01)));roomRelease=static_cast<float>(1-std::exp(-1/(rate*.18)));
     for(auto& c:channels) {
@@ -491,10 +491,10 @@ void VocalChain::processAmbience(float& left,float& right,bool openRoom,float* r
         liveStyle+=(target-liveStyle)*controlRate;
         if(std::abs(target-liveStyle)<1.e-5f)liveStyle=target;
         auto body=[](LiveBand& b,float x){
-            return .928f*b.air.tick(b.focus.tick(b.note.tick(b.chest.tick(x))));
+            return .97f*b.air.tick(b.focus.tick(b.note.tick(b.chest.tick(x))));
         };
         const float l4=body(liveBands[0],left),r4=body(liveBands[1],right);
-        v3.process(left,right,.60f);
+        v3.process(left,right,.32f);
         left=left*(1.f-liveStyle)+l4*liveStyle;
         right=right*(1.f-liveStyle)+r4*liveStyle;
     }else{

@@ -21,13 +21,13 @@ public:
     void prepare(double sr) noexcept {
         sr=std::clamp(sr,8000.,192000.);
         for(auto& b:channel){
-            b.hp.configure(Biquad::highPass,sr,86,.71);
-            b.weight.configure(Biquad::lowShelf,sr,212,.72,-4.5);
+            b.hp.configure(Biquad::highPass,sr,74,.71);
+            b.weight.configure(Biquad::lowShelf,sr,212,.72,-1.25);
             b.low.configure(Biquad::lowPass,sr,620,.71);
-            b.mud.configure(Biquad::peak,sr,262,.90,-4.4);
-            b.clarity.configure(Biquad::peak,sr,2150,.82,3.45);
+            b.mud.configure(Biquad::peak,sr,262,.90,-2.8);
+            b.clarity.configure(Biquad::peak,sr,2150,.82,1.05);
             b.sidechain.configure(Biquad::bandPass,sr,std::min(6270.,sr*.35),1.55);
-            b.ess.configure(Biquad::peak,sr,std::min(6300.,sr*.35),1.2,-9.5);
+            b.ess.configure(Biquad::peak,sr,std::min(6300.,sr*.35),1.2,-7.0);
             b.edge.configure(Biquad::bandPass,sr,std::min(3450.,sr*.29),1.1);
             b.soft.configure(Biquad::peak,sr,std::min(3350.,sr*.29),.85,-4.0);
         }

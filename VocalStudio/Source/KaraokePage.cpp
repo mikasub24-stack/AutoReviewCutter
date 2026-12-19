@@ -110,13 +110,12 @@ KaraokePage::KaraokePage(StudioMain& main):owner(main),browser(main.engine.liveM
         slider(row.slider,minimum,maximum,step);row.slider.setTextValueSuffix(suffix);
         row.slider.setDoubleClickReturnValue(true,0.);
         row.target=&target;row.property=property;row.scale=scale;
-        const double saved=settings->getDoubleValue(juce::String("liveTone.")+property,0.);
-        row.slider.setValue(std::isfinite(saved)?juce::jlimit(minimum,maximum,saved):0.,juce::dontSendNotification);
-        target.store(static_cast<float>(row.slider.getValue()/scale));
+        row.slider.setValue(0.,juce::dontSendNotification);
+        target.store(0.f);
         row.slider.onValueChange=[this,control=&row]{
             const double v=control->slider.getValue();
             control->target->store(static_cast<float>(v/control->scale));
-            owner.settings()->setValue(juce::String("liveTone.")+control->property,v);
+            owner.settings()->setValue(juce::String(useV4?"liveTone4.":"liveTone3.")+control->property,v);
         };
     };
     addTone(0,"Trầm","low",e.toneLow,-12,6,.5," dB");
@@ -137,7 +136,22 @@ KaraokePage::KaraokePage(StudioMain& main):owner(main),browser(main.engine.liveM
         owner.settings()->saveIfNeeded();
         owner.status(u("Đã trả màu giọng về gốc. Vang giữ nguyên."));
     });
-    selectStyle(settings->getIntValue("liveVoiceVersion",3)==4);
+    const bool previousV4=settings->getIntValue("liveVoiceVersion",3)==4;
+    if(!settings->getBoolValue("liveToneBanksV1",false)){
+        const auto legacy=[&](const char* name){return settings->getDoubleValue(juce::String("liveTone.")+name,0.);};
+        const bool oldPro=(legacy("low")<=-5.5&&legacy("front")>=7.&&legacy("clear")>=4.5&&legacy("smooth")>=50.);
+        const auto softer=vocal::proVoiceTone();
+        const float replaced[]{softer.lowDb,softer.bodyDb,softer.frontDb,softer.clearDb,softer.sweet*100.f,softer.smooth*100.f,softer.doubled*100.f};
+        const auto prefix=juce::String(previousV4?"liveTone4.":"liveTone3.");
+        for(size_t i=0;i<tone.size();++i){
+            const auto saved=legacy(tone[i].property);
+            if(std::isfinite(saved))settings->setValue(prefix+tone[i].property,oldPro?static_cast<double>(replaced[i]):saved);
+        }
+        // Legacy keys remain available to old installers; both known presets start independently now.
+        settings->setValue("liveToneBanksV1",true);
+        settings->saveIfNeeded();
+    }
+    selectStyle(previousV4);
     const double savedMonitor=settings->getDoubleValue("v3OnlyMonitorDb",0.0);
     e.monitorVocalDb.store(std::isfinite(savedMonitor)?static_cast<float>(juce::jlimit(-18.0,18.0,savedMonitor)):0.0f);
     monitorLabel.setText(u("Giọng tai nghe"),juce::dontSendNotification);
@@ -172,7 +186,7 @@ void KaraokePage::applyProVoice(){
     static_assert(std::size(values)==std::tuple_size<decltype(tone)>::value);
     for(size_t i=0;i<tone.size();++i)tone[i].slider.setValue(values[i],juce::sendNotificationSync);
     owner.settings()->saveIfNeeded();
-    owner.status(u("Giọng thợ: V4, bớt ù, giọng nổi và trong, ngọt, nén chặt, giọng đôi, vang ướt hơn khi hát. Muốn bám nốt như video, để Retune nhanh trong Antares."));
+    owner.status(u("Giọng thợ: V4, giữ thân giọng, giảm gắt nhẹ và đuôi vang vừa. Không đổi Auto-Tune."));
 }
 void KaraokePage::updateRoomTitle(){
     const auto name=useV4?"V4":"V3";
@@ -185,6 +199,12 @@ void KaraokePage::selectStyle(bool four){
     for(auto& row:room){
         row.slider.setDoubleClickReturnValue(true,row.defaults[four]);
         row.slider.setValue(row.targets[four]->load()*row.scale,juce::dontSendNotification);
+    }
+    const auto tonePrefix=juce::String(four?"liveTone4.":"liveTone3.");
+    for(auto& row:tone){
+        const auto saved=owner.settings()->getDoubleValue(tonePrefix+row.property,0.);
+        row.slider.setValue(std::isfinite(saved)?juce::jlimit(row.slider.getMinimum(),row.slider.getMaximum(),saved):0.,juce::dontSendNotification);
+        row.target->store(static_cast<float>(row.slider.getValue()/row.scale));
     }
     selectV3.setToggleState(!four,juce::dontSendNotification);
     selectV4.setToggleState(four,juce::dontSendNotification);

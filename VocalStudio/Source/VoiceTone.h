@@ -23,12 +23,12 @@ struct VoiceToneSettings {
 };
 // Values fitted offline by rendering a dry male take through the V4 monitor
 // path and matching the long-term band balance of the two reference clips.
-inline VoiceToneSettings proVoiceTone() noexcept {return {-6.f,1.5f,9.f,8.f,.85f,.7f,.55f};}
+inline VoiceToneSettings proVoiceTone() noexcept {return {-1.3f,.8f,1.5f,1.4f,.16f,.28f,0.f};}
 // Matching V4 room for the same fit: wetter while singing (less ducking),
 // longer tail and a short slap echo. Units follow the Hát screen sliders.
 struct ProVoiceRoom {
-    float longPercent=30,tailSeconds=2.4f,echoPercent=6,shortPercent=6,gluePercent=50,widthPercent=75;
-    float duckPercent=55,preDelayMs=45,echoMs=280,echoRepeatPercent=30;
+    float longPercent=24,tailSeconds=2.1f,echoPercent=3,shortPercent=6,gluePercent=49,widthPercent=67;
+    float duckPercent=74,preDelayMs=45,echoMs=235,echoRepeatPercent=18;
 };
 
 class VoiceTone {

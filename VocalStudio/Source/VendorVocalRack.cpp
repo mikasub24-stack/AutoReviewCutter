@@ -169,7 +169,7 @@ bool wetProgram(juce::AudioPluginInstance& p,VendorVocalRack::Slot slot){
                            slot==VendorVocalRack::ShortRoom?0.f:52.f,14.f);
 }
 bool colorCurve(juce::AudioPluginInstance& p,bool cutOnly){
-    const float hz[]{cutOnly?262.f:210.f,2350.f},db[]{cutOnly?-4.4f:-1.6f,2.4f};
+    const float hz[]{cutOnly?262.f:210.f,2350.f},db[]{cutOnly?-2.8f:-1.6f,2.4f};
     for(int i=0;i<(cutOnly?1:2);++i){
         const int n=i+1;
         auto* used=forBand(p,n,{"used"});
@@ -207,7 +207,7 @@ bool measuredColorCurve(juce::AudioPluginInstance& p,double rate,int blockSize,b
     };
     const auto low=gain(cutOnly?262.:210.),presence=gain(2350.);p.reset();
     for(int channel=0;channel<2;++channel)
-        if(low[channel]<(cutOnly?.52:.55)||low[channel]>(cutOnly?.71:.95)
+        if(low[channel]<(cutOnly?.64:.55)||low[channel]>(cutOnly?.81:.95)
            ||presence[channel]<(cutOnly?.94:1.10)||presence[channel]>(cutOnly?1.06:1.65))
             return false;
     return true;
