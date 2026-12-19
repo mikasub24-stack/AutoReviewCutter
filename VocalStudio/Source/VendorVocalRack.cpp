@@ -23,12 +23,27 @@ bool adjustDb(juce::AudioPluginInstance& p,const juce::String& name,float value)
         target=param;
     }
     if(!target)return false;
-    const float a=target->getValueForText(juce::String(value,1)+" dB");
-    if(!std::isfinite(a)||a<0||a>1)return false;
-    const auto expected=target->getText(a,128).trim();
-    if(!expected.containsIgnoreCase("dB")||std::abs(expected.getFloatValue()-value)>.35f)return false;
+    const auto read=[&](float a){
+        const auto s=target->getText(a,128).trim().toLowerCase();
+        if(s.contains("inf")&&s.startsWithChar('-'))return -160.f;
+        if(!s.contains("db")||!s.containsAnyOf("0123456789"))return 999.f;
+        return s.getFloatValue();
+    };
+    float a=target->getValueForText(juce::String(value,1)+" dB");
+    const auto good=[&](float raw){return std::isfinite(raw)&&raw>=0&&raw<=1&&std::abs(read(raw)-value)<.35f;};
+    if(!good(a)){
+        if(read(0.f)>value||read(1.f)<value||read(1.f)>200.f)return false;
+        float lo=0.f,hi=1.f;
+        for(int i=0;i<22;++i){
+            const float mid=.5f*(lo+hi),actual=read(mid);
+            if(actual>200.f)return false;
+            if(actual<value)lo=mid;else hi=mid;
+        }
+        a=.5f*(lo+hi);
+        if(!good(a))return false;
+    }
     target->setValueNotifyingHost(a);
-    return std::abs(target->getValue()-a)<.003f;
+    return good(target->getValue());
 }
 // Configuration is attempted only on a new verified FabFilter instance.
 // Numeric VST automation values come from the plug-in's own display parser.
@@ -243,8 +258,14 @@ bool VendorVocalRack::qualify(std::unique_ptr<juce::AudioPluginInstance>& p,bool
     for(int i=1;i<stereo.outputBuses.size();++i)stereo.outputBuses.set(i,juce::AudioChannelSet::disabled());
     if(!p->setBusesLayout(stereo)||p->getTotalNumInputChannels()!=2||p->getTotalNumOutputChannels()!=2)return false;
     p->setRateAndBufferSizeDetails(sampleRate,maximum);p->prepareToPlay(sampleRate,maximum);
-    if(p->getLatencySamples()!=0){p->releaseResources();return false;}
     juce::AudioBuffer<float> synthetic(2,maximum);synthetic.clear();
+    // Some VST3s update PDC only after the processing thread consumes automation.
+    if(p->getLatencySamples()!=0){
+        for(int block=0;block<3&&p->getLatencySamples()!=0;++block){
+            synthetic.clear();midi.clear();p->processBlock(synthetic,midi);
+        }
+        if(p->getLatencySamples()!=0){p->releaseResources();return false;}
+    }
     if(wet){
         double early=0,tail=0;
         for(int frame=0;frame<static_cast<int>(sampleRate*1.8);frame+=maximum){
@@ -268,7 +289,7 @@ bool VendorVocalRack::qualify(std::unique_ptr<juce::AudioPluginInstance>& p,bool
             synthetic.setSample(0,i,x);synthetic.setSample(1,i,x);
         }
         midi.clear();p->processBlock(synthetic,midi);
-        if(!sane(synthetic,maximum)){p->releaseResources();return false;}
+        if(!sane(synthetic,maximum)||p->getLatencySamples()!=0){p->releaseResources();return false;}
         for(int i=0;i<maximum;++i)out+=std::abs(synthetic.getSample(0,i));
     }
     if(out<maximum*.003){p->releaseResources();return false;}
