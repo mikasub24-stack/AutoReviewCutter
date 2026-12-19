@@ -96,6 +96,9 @@ Live3D và Muse là hai lịch sử riêng trong cùng repo (Live3D: gốc là `
 ## Cập nhật 19/12: bản 1.26.67
 - Lính đi xuyên người ngã: thêm `live3d-overlay/web/native-crowd.js` (module thuần, lưới ô 3 m): `Crowd.begin/addDead/addStill/clearTarget/move`. `native-battle.js` dựng bản đồ xác mỗi khung (`update`), `stepMan` dời đích đứng ra khỏi xác, bước đi lách (thử hướng lệch dần, không bao giờ bước vào vùng cấm `BODY_R` .85 m) và quay mặt theo bước thật. Kẹt ≥ 1 s gần như đứng yên thì `_ghost` 1,5 s đi thẳng (tường xác kín). Chưa áp cho `stepRider` (kỵ binh) và xe. `node --test test/life-crowd.test.cjs` 11 test; `test/life-*.test.cjs` 221/221. Chưa dựng thử bằng GPU thật trong sandbox.
 
+## Cập nhật 19/12: bản 1.26.68
+- Video chiến trận không có tiếng súng, tiếng nổ: Live3D ghi mọi sự kiện âm thanh (`window.__ev`) theo `story.T`, nhưng `T` chỉ cộng dần từ 0 khi mở trang, không đặt về giờ đầu cảnh. Vẽ theo lô (`only`, nhiều cửa sổ, tiếp tục dựng) hoặc cảnh đầu không bắt đầu từ 0 thì giờ lệch, `keepEvents` (life-service) lọc theo `sc.t0..sc.t1` nên bỏ hết; cảnh `covered` mà rỗng thì `liveCues` không dùng công thức dự phòng → im lặng. Sửa: `story.js` `startScene` đặt `this.T = sc.t0`. Test `test/life-event-clock.test.cjs`. Cảnh đã vẽ bằng bản cũ giữ sự kiện sai trong `tieng-dong-live3d.json`: phải dựng lại (không tiếp tục) mới có tiếng.
+
 ## Chạy kiểm thử
 - Muse: `cd MuseVideoStudio && for t in life life-war life-live3d-errors life-quality life-film life-war-sound life-model-steps life-forest life-places life-nations life-motion life-assets life-airdrop; do node --test test/$t.test.cjs; done`
 - Live3D: `cd live3d && node --test tests/shape.test.mjs`

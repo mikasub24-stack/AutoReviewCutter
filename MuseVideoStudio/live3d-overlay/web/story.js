@@ -131,7 +131,7 @@ export class Story {
   }
 
   startScene(i) {
-    this.dispose(); this._airCameraLift = null; this._airCameraSide = null; this.covers = []; this.scenerySolids = []; this._airViewSubject = null; const tl = this.tl, sc = tl.scenes[i]; this.sceneIx = i; this.t0 = sc.t0; this.dur = Math.max(.1, sc.t1 - sc.t0); this.sc = sc; this.local = 0; this.mixers = [];
+    this.dispose(); this._airCameraLift = null; this._airCameraSide = null; this.covers = []; this.scenerySolids = []; this._airViewSubject = null; const tl = this.tl, sc = tl.scenes[i]; this.sceneIx = i; this.t0 = sc.t0; this.T = Number.isFinite(sc.t0) ? sc.t0 : (this.T || 0); /* T là giờ trên cả video: tiếng súng, nổ, bước chân ghi theo T; vẽ một phần các cảnh (nhiều cửa sổ, tiếp tục dựng) mà không đặt T thì giờ sự kiện lệch và Muse bỏ hết */ this.dur = Math.max(.1, sc.t1 - sc.t0); this.sc = sc; this.local = 0; this.mixers = [];
     const war = this.POSES.warPlaces.includes(sc.place), weather = sceneWeather(sc); this.weather = weather;
     const rough = ['battlefield', 'ruins', 'fortress', 'jungle', 'mountain', 'hamlet', 'trench', 'warcamp', 'landing'].includes(sc.place);
     const native = this.autoFilm && sc.nativeStage;
