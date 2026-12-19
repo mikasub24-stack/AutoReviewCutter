@@ -120,10 +120,12 @@ KaraokePage::KaraokePage(StudioMain& main):owner(main),browser(main.engine.liveM
         };
     };
     addTone(0,"Trầm","low",e.toneLow,-12,6,.5," dB");
-    addTone(1,"Dày / đục","body",e.toneBody,-9,6,.5," dB");
+    addTone(1,"Dày / ấm","body",e.toneBody,-9,6,.5," dB");
     addTone(2,"Nổi","front",e.toneFront,-6,12,.5," dB");
     addTone(3,"Trong","clear",e.toneClear,-6,12,.5," dB");
-    addTone(4,"Mượt","smooth",e.toneSmooth,0,100,1," %",100.);
+    addTone(4,"Ngọt","sweet",e.toneSweet,0,100,1," %",100.);
+    addTone(5,"Mượt","smooth",e.toneSmooth,0,100,1," %",100.);
+    addTone(6,"Giọng đôi","double",e.toneDouble,0,100,1," %",100.);
     controls.addAndMakeVisible(toneTitle);controls.addAndMakeVisible(proVoice);controls.addAndMakeVisible(toneReset);
     toneTitle.setText(u("MÀU GIỌNG · nghe ngay khi hát"),juce::dontSendNotification);
     toneTitle.setFont(juce::Font(13,juce::Font::bold));
@@ -166,10 +168,11 @@ void KaraokePage::applyProVoice(){
         {"echoTime",pro.echoMs},{"echoRepeat",pro.echoRepeatPercent}};
     for(auto& row:room)for(const auto& [name,value]:rooms)if(row.property==name)row.slider.setValue(value,juce::sendNotificationSync);
     const auto colour=vocal::proVoiceTone();
-    const float values[]{colour.lowDb,colour.bodyDb,colour.frontDb,colour.clearDb,colour.smooth*100.f};
+    const float values[]{colour.lowDb,colour.bodyDb,colour.frontDb,colour.clearDb,colour.sweet*100.f,colour.smooth*100.f,colour.doubled*100.f};
+    static_assert(std::size(values)==std::tuple_size<decltype(tone)>::value);
     for(size_t i=0;i<tone.size();++i)tone[i].slider.setValue(values[i],juce::sendNotificationSync);
     owner.settings()->saveIfNeeded();
-    owner.status(u("Giọng thợ: V4, bớt ù, đẩy giọng nổi và trong, nén mượt, vang ướt hơn khi hát. Chỉnh tiếp từng thanh Màu giọng nếu cần."));
+    owner.status(u("Giọng thợ: V4, bớt ù, giọng nổi và trong, ngọt, nén chặt, giọng đôi, vang ướt hơn khi hát. Muốn bám nốt như video, để Retune nhanh trong Antares."));
 }
 void KaraokePage::updateRoomTitle(){
     const auto name=useV4?"V4":"V3";

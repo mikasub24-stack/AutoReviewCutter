@@ -35,7 +35,7 @@ private:
         juce::String property;
         double scale=1;
     };
-    std::array<ToneControl,5> tone;
+    std::array<ToneControl,7> tone;
     juce::Label toneTitle;
     juce::TextButton proVoice,toneReset;
     void applyProVoice();

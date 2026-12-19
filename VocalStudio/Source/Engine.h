@@ -125,7 +125,7 @@ public:
     } v3Room{vocal::livePreset(false)},v4Room{vocal::livePreset(true)};
     std::atomic<bool> useV4{false};
     // Live voice colour on the Hát screen; shared by V3 and V4, monitor path only.
-    std::atomic<float> toneLow{0},toneBody{0},toneFront{0},toneClear{0},toneSmooth{0};
+    std::atomic<float> toneLow{0},toneBody{0},toneFront{0},toneClear{0},toneSmooth{0},toneSweet{0},toneDouble{0};
     void setKaraokeMode(bool enabled) noexcept {
         if(enabled) liveV3.store(true);
         liveMode.store(enabled);

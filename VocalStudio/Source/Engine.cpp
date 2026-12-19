@@ -219,7 +219,7 @@ void StudioEngine::processChunk(const float* input,float* const* output,int chan
         }
         // The singer's own colour follows the level/EQ insert and feeds the room,
         // so the reverb carries the same tone. All sliders at 0 bypass it.
-        liveTone.setTarget({toneLow.load(),toneBody.load(),toneFront.load(),toneClear.load(),toneSmooth.load()});
+        liveTone.setTarget({toneLow.load(),toneBody.load(),toneFront.load(),toneClear.load(),toneSmooth.load(),toneSweet.load(),toneDouble.load()});
         {
             auto* l=vocalBus.getWritePointer(0);auto* r=vocalBus.getWritePointer(1);
             for(int i=0;i<count;++i)liveTone.process(l[i],r[i]);

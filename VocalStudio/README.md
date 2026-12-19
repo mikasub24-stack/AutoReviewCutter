@@ -4,11 +4,11 @@
 
 ## Bản sửa đang kiểm thử · Màu giọng và Giọng thợ khi hát
 
-- Màn hình Hát có phần **Màu giọng**, nghe ngay qua kiểm âm: **Trầm** (quanh 140 Hz, kéo âm để bớt ù), **Dày / đục** (quanh 320 Hz), **Nổi** (quanh 2 kHz, đẩy giọng lên trước nhạc), **Trong** (từ 7,5 kHz) và **Mượt** (nén nhẹ để chữ to nhỏ đều hơn). Dùng chung cho V3 và V4, app nhớ trên máy. Bấm đúp một thanh để về 0, **Màu gốc** trả cả năm thanh về 0.
+- Màn hình Hát có phần **Màu giọng**, nghe ngay qua kiểm âm: **Trầm** (dưới 120 Hz, kéo âm để bớt ù), **Dày / ấm** (quanh 250 Hz, kéo lên thêm ấm và hơi dày), **Nổi** (rộng quanh 1,7 kHz, đẩy giọng lên trên nhạc), **Trong** (từ 6 kHz, có thêm bộ tạo âm cao cho mic tối), **Ngọt** (chỉ dịu vùng 2,5–5 kHz khi nó gắt lên, thêm độ mịn ở trên cao), **Mượt** (nén cho chữ to nhỏ đều) và **Giọng đôi** (hai lớp giọng lệch nhẹ hai bên cho giọng dày, rộng). Dùng chung cho V3 và V4, app nhớ trên máy. Bấm đúp một thanh để về 0, **Màu gốc** trả cả bảy thanh về 0.
 - Tất cả ở 0 thì giọng giữ nguyên như trước. Khi chỉnh, app giữ âm lượng giọng trong tai nghe gần như cũ và tự dịu âm xì khi đẩy Nổi/Trong.
-- **Giọng thợ · như video mẫu** chọn V4, đặt Màu giọng (Trầm −9, Dày −2,5, Nổi +7,5, Trong +5 dB, Mượt 55%) và vang V4 ướt hơn khi hát (vang dài 30%, đuôi 2,4 s, echo 6% · 280 ms). Các mức này được khớp bằng cách cho bản thu giọng mộc qua đường V4 rồi so cân bằng dải tần, độ rộng stereo và độ đều âm lượng với hai clip mẫu. Không đổi Auto-Tune: muốn bám nốt như clip mẫu, thử Retune khoảng 20–30 ms, Humanize khoảng 30, Flex-Tune 0 trong Antares.
+- **Giọng thợ · như video mẫu** chọn V4, đặt Màu giọng (Trầm −6, Dày +1,5, Nổi +9, Trong +8 dB, Ngọt 70%, Mượt 85%, Giọng đôi 55%) và vang V4 ướt hơn khi hát (vang dài 30%, đuôi 2,4 s, echo 6% · 280 ms). Các mức được chỉnh bằng cách cho bản thu giọng mộc qua đường V4, trộn trên beat thử, rồi so cân bằng dải tần, độ rộng stereo và độ đều âm lượng với hai clip mẫu.
+- Cảm giác "đã qua xử lý" như clip mẫu phần lớn đến từ Auto-Tune. Nút này không đổi Antares: để bám nốt như clip mẫu, đặt Retune nhanh (khoảng 5–20 ms), Humanize thấp, Flex-Tune 0 trong Antares.
 - Chỉ nằm trên đường kiểm âm. WAV vẫn là mic gốc. Chưa nghe thử trên máy thật.
-
 ## 1.5.14 · Live Level VST3 khi hát
 
 - V3 và V4 đều dùng **VocalStudio Live Level** đi kèm bộ cài. Plugin cân chữ nhỏ và nốt mạnh, giảm ù trầm và dịu âm xì. Dòng trạng thái dưới nút Mic cho biết plugin đã nạp hay đang xử lý. Nếu thiếu plugin, ứng dụng dùng cùng bộ xử lý nội bộ.
