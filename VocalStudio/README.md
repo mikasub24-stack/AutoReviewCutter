@@ -2,6 +2,9 @@
 
 Ứng dụng Windows x64 để hát trên beat, thu micro qua sound card và mix vocal tại máy. Dự án nằm trong `VocalStudio/`, nhánh `vocal-studio`, không sửa Chùa Việt Online.
 
+## 1.5.30 · Nạp project HÁT LIVE 2024 không sập cả project
+**Nạp project HÁT LIVE 2024 (1.5.30):** mỗi plugin được nạp trong vùng bắt lỗi riêng; plugin sập (ví dụ 0xc0000005) chỉ làm hỏng đúng ô đó, không kéo cả project. Plugin lỗi giữa chừng không bị huỷ để WaveShell không bị gỡ/nạp lại. App ghi từng bước vào `%APPDATA%\VocalStudio\Presets\HAT-LIVE-2024.trace.log` (tên plugin, lý do từng ô lỗi, module gây sập) và hiện tóm tắt trong bảng PJ.
+
 ## Bản sửa đang kiểm thử · Màu giọng và Giọng thợ khi hát
 
 - Màn hình Hát có phần **Màu giọng**, nghe ngay qua kiểm âm: **Trầm** (dưới 120 Hz, kéo âm để bớt ù), **Dày / ấm** (quanh 250 Hz, kéo lên thêm ấm và hơi dày), **Nổi** (rộng quanh 1,7 kHz, đẩy giọng lên trên nhạc), **Trong** (từ 6 kHz, có thêm bộ tạo âm cao cho mic tối), **Ngọt** (chỉ dịu vùng 2,5–5 kHz khi nó gắt lên, thêm độ mịn ở trên cao), **Mượt** (nén cho chữ to nhỏ đều) và **Giọng đôi** (hai lớp giọng lệch nhẹ hai bên cho giọng dày, rộng). Dùng chung cho V3 và V4, app nhớ trên máy. Bấm đúp một thanh để về 0, **Màu gốc** trả cả bảy thanh về 0.

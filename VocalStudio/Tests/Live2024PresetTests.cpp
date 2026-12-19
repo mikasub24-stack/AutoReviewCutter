@@ -1,6 +1,10 @@
 #include <cstring>
 #include "LegacyLiveState.h"
 #include "Live2024Vst3Id.h"
+#include "Live2024Guard.h"
+#include <filesystem>
+#include <fstream>
+#include <sstream>
 #include <iostream>
 #include <stdexcept>
 using S=std::string;
@@ -54,6 +58,24 @@ int main(){try{
  check(!live2024::legacyBank(fx),"mismatched legacy plugin ID rejected");
  fx.cid="56535454657374000000000000000000";fx.component.pop_back();
  check(!live2024::legacyBank(fx),"truncated legacy bank rejected");
+ {
+   // A plug-in crash must become a per-slot failure and every step must reach the trace file at once.
+   const auto path=std::filesystem::temp_directory_path()/"live2024-guard-test.log";
+   live2024::setTraceFile(path,true);
+   live2024::trace("first step");live2024::trace("second step");
+   std::ifstream in(path,std::ios::binary);std::stringstream text;text<<in.rdbuf();
+   check(text.str().find("first step")!=std::string::npos&&text.str().find("second step")!=std::string::npos,"trace lines written");
+   int ran=0;
+   check(live2024::guarded([&]{++ran;})&&ran==1,"guarded call runs once");
+   check(!live2024::guarded([]{throw std::runtime_error("boom");})&&live2024::lastFault().find("boom")!=std::string::npos,"C++ exception reported");
+#if defined(_WIN32)
+   check(!live2024::guarded([]{*static_cast<volatile int*>(nullptr)=1;})&&live2024::lastFault().find("0xC0000005")!=std::string::npos,
+         "access violation inside a plug-in is caught and named");
+   check(live2024::guarded([&]{++ran;})&&ran==2,"guard keeps working after a fault");
+#endif
+   live2024::setTraceFile({},false);
+   std::error_code ignored;std::filesystem::remove(path,ignored);
+ }
  f.pop_back();
  check(!live2024::parse(std::span(reinterpret_cast<const std::uint8_t*>(f.data()),f.size())),"truncated CPR rejected");
 }catch(const std::exception& e){std::cerr<<e.what()<<"\n";return 1;}

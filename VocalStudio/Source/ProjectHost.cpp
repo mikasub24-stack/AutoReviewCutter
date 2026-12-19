@@ -1,5 +1,6 @@
 #include "ProjectHost.h"
 #include "Pitch.h"
+#include "Live2024Guard.h"
 #define NOMINMAX
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -44,6 +45,17 @@ String step(int stage){
         default:return tr("Đọc project");
     }
 }
+// The crash, or the reason a slot failed, as written by the plug-in process one line at a time.
+String traceTail(const juce::File& file){
+    if(!file.existsAsFile()||file.getSize()>8*1024*1024)return {};
+    auto lines=juce::StringArray::fromLines(file.loadFileAsString());
+    lines.removeEmptyStrings();
+    juce::StringArray out;
+    for(const auto& line:lines)
+        if(line.contains("RESULT:")||line.contains("CRASH")||line.contains("FAULT")||line.contains("=== load"))out.add(line.trim());
+    for(int i=std::max(0,lines.size()-6);i<lines.size();++i)out.add("... "+lines[i].trim());
+    return out.joinIntoString("\n");
+}
 struct Panel final:juce::DocumentWindow {
     Panel(String title,std::unique_ptr<juce::Component> c):DocumentWindow(title,juce::Colours::darkgrey,closeButton){
         setUsingNativeTitleBar(true);
@@ -85,6 +97,7 @@ int worker(Shared& s,HANDLE work){
     std::unique_ptr<Live2024Rack> rack;
     auto progress=[&](int i,int stage,int status){
         put(s.slot,i);put(s.stage,stage);
+        live2024::trace("  step slot="+std::to_string(i+1)+" stage="+std::to_string(stage)+" status="+std::to_string(status));
         if(status&&i>=0&&i<20){
             if(status>0)InterlockedOr(&s.good,1<<i);
             else InterlockedOr(&s.bad,1<<i);
@@ -99,6 +112,9 @@ int worker(Shared& s,HANDLE work){
     }else{
         juce::MemoryBlock bytes;
         juce::File file{String(s.path)};
+        live2024::setTraceFile(std::filesystem::path(file.getSiblingFile(file.getFileNameWithoutExtension()+".trace.log")
+                                   .getFullPathName().toWideCharPointer()),true);
+        live2024::trace("plug-in process started, pid="+std::to_string(int(GetCurrentProcessId())));
         if(file.getSize()<=0||file.getSize()>64*1024*1024||!file.loadFileAsData(bytes))return 5;
         auto profile=live2024::parse(std::span(static_cast<const uint8_t*>(bytes.getData()),bytes.getSize()));
         if(!profile)return 6;
@@ -143,6 +159,7 @@ int worker(Shared& s,HANDLE work){
 int runProjectHost(const juce::String& token){
     if(token.length()!=32||!token.containsOnly("0123456789abcdefABCDEF"))return 1;
     SetErrorMode(SEM_FAILCRITICALERRORS|SEM_NOGPFAULTERRORBOX|SEM_NOOPENFILEERRORBOX);
+    live2024::installProcessFaultTrace();
     const auto key=std::string("Local\\VocalProject")+token.toStdString();
     HANDLE map=OpenFileMappingA(FILE_MAP_ALL_ACCESS,FALSE,key.c_str());
     HANDLE event=OpenEventA(SYNCHRONIZE|EVENT_MODIFY_STATE,FALSE,(key+"W").c_str());
@@ -150,6 +167,7 @@ int runProjectHost(const juce::String& token){
     auto* bus=static_cast<Shared*>(MapViewOfFile(map,FILE_MAP_ALL_ACCESS,0,0,sizeof(Shared)));
     if(!bus)return 3;
     const auto code=worker(*bus,event);
+    live2024::trace("plug-in process leaving, code="+std::to_string(code));
     UnmapViewOfFile(bus);CloseHandle(event);CloseHandle(map);
     return code;
 }
@@ -157,6 +175,7 @@ int runProjectHost(const juce::String& token){
 struct ProjectHost::Impl {
     HANDLE map=nullptr,event=nullptr,job=nullptr,process=nullptr;
     Shared* bus=nullptr;
+    juce::File trace;
     double last=0;
     int marker=-1,requested=0;
     uint32_t read=0;
@@ -181,6 +200,7 @@ bool ProjectHost::start(const juce::File& file,double rate,int n,int fixture){
     d.event=CreateEventA(nullptr,FALSE,FALSE,(key+"W").c_str());
     if(!d.bus||!d.event||GetLastError()==ERROR_ALREADY_EXISTS)return false;
     auto& s=*d.bus;
+    d.trace=file.getSiblingFile(file.getFileNameWithoutExtension()+".trace.log");
     s.rate=rate;s.block=n;s.slot=-1;s.fixture=fixture;
     std::wstring path(file.getFullPathName().toWideCharPointer());
     if(path.size()>=4096)return false;
@@ -244,6 +264,10 @@ ProjectHost::State ProjectHost::poll(){
         const int bit=1<<j;
         const auto result=(good&bit)?tr("Đã nạp"):(bad&bit)?tr("Lỗi"):j==i?(out.loading?tr("Đang thử"):tr("Bị ngắt")):tr("Chưa thử");
         out.detail+="\n"+String(j+1)+". "+name(j)+"  "+result;
+    }
+    if(!out.loading&&!out.active){
+        const auto tail=traceTail(d.trace);
+        if(tail.isNotEmpty())out.detail+="\n\n"+tr("Nhật ký chi tiết")+" ("+d.trace.getFullPathName()+"):\n"+tail;
     }
     if(out.loading)out.detail=position+"\n"+out.detail;
     live=out.active;

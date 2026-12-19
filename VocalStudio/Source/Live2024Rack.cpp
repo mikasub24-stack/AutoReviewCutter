@@ -1,21 +1,37 @@
 #include "Live2024Rack.h"
 #include "Live2024Vst3Id.h"
+#include "Live2024Guard.h"
+#include <vector>
 namespace {
 juce::String u(const char* x){return juce::String::fromUTF8(x);}
 struct ApplyPreset : juce::ExtensionsVisitor {
     const live2024::Effect& source;
     bool same=false,loaded=false;
+    int stateBytes=0,presetBytes=0;
+    std::string found;
     explicit ApplyPreset(const live2024::Effect& f):source(f){}
     void visitVST3Client(const VST3Client& v) override {
         const auto current=v.getPreset();
+        stateBytes=int(current.getSize());
         if(current.getSize()<48)return;
         const auto* bytes=static_cast<const char*>(current.getData());
+        found.assign(bytes+8,32);
+        for(auto& c:found)if(c<32||c>126)c='?';
         same=std::string_view(bytes,4)=="VST3"&&std::string_view(bytes+8,32)==source.cid;
         if(!same)return;
         const auto p=live2024::preset(source);
+        presetBytes=int(p.size());
         loaded=!p.empty()&&v.setPreset(juce::MemoryBlock(p.data(),p.size()));
     }
 };
+// A third-party instance that failed half-way is never destroyed while this process lives: tearing down a
+// half-initialised WaveShell class, or unloading the shell between slots, is what ended the previous builds.
+void keep(std::unique_ptr<juce::AudioPluginInstance> instance){
+    static auto* graveyard=new std::vector<std::unique_ptr<juce::AudioPluginInstance>>();
+    if(instance)graveyard->push_back(std::move(instance));
+}
+juce::String fault(){return juce::String(live2024::lastFault());}
+void note(const juce::String& line){live2024::trace(line.toStdString());}
 juce::String id(juce::String s){return s.toLowerCase().retainCharacters("abcdefghijklmnopqrstuvwxyz0123456789");}
 juce::Array<juce::File> pluginFiles(){
     juce::Array<juce::File> roots,files;
@@ -73,7 +89,13 @@ juce::Array<juce::File> legacyFiles(const live2024::Effect& e){
     return files;
 }
 std::pair<int,int> stereoOrMono(juce::AudioPluginInstance& p){
-    p.disableNonMainBuses();
+    if(p.getBusCount(true)>1||p.getBusCount(false)>1)p.disableNonMainBuses();
+    // The plug-in's own default is what the project was saved with (RVox Mono is mono, RVerb Stereo is stereo).
+    // Renegotiating it needlessly makes some shells fail, so ask only when the default is unusable.
+    {
+        const int in=p.getTotalNumInputChannels(),out=p.getTotalNumOutputChannels();
+        if(p.getBusCount(true)>0&&p.getBusCount(false)>0&&(in==1||in==2)&&(out==1||out==2))return {in,out};
+    }
     for(const auto& [i,o]:std::array<std::pair<int,int>,4>{{{2,2},{1,1},{1,2},{2,1}}}){
         auto b=p.getBusesLayout();if(b.inputBuses.isEmpty()||b.outputBuses.isEmpty())break;
         b.inputBuses.set(0,i==1?juce::AudioChannelSet::mono():juce::AudioChannelSet::stereo());
@@ -110,6 +132,8 @@ std::unique_ptr<Live2024Rack> Live2024Rack::load(const live2024::Profile& p,juce
                                                 double sr,int n,juce::String& report,const std::function<void(int,int,int)>& progress){
     auto rack=std::make_unique<Live2024Rack>();
     const auto files=pluginFiles();
+    note("=== load begin: rate="+juce::String(sr)+" block="+juce::String(n)+" candidate plug-in files="+juce::String(files.size()));
+    for(const auto& file:files)note("  found "+file.getFullPathName());
     struct Inventory {juce::File file;std::vector<juce::PluginDescription> descriptions;bool scanned=false;};
     std::vector<Inventory> inventory;
     for(const auto& file:files)inventory.push_back({file,{},false});
@@ -138,19 +162,25 @@ std::unique_ptr<Live2024Rack> Live2024Rack::load(const live2024::Profile& p,juce
         const bool canBeSilent=at(effect.bus)==Verb||at(effect.bus)==Plate||at(effect.bus)==Echo
             ||effect.name=="NS1 Mono"||effect.name=="Auto-Key"||effect.name=="Auto-Tune Pro"
             ||effect.name=="SoundShifter Pitch Stereo";
-        return finite&&(canBeSilent||outEnergy>=1.e-10)&&insert.latency()>=0&&insert.latency()<=int(sr*.25);
+        const bool ok=finite&&(canBeSilent||outEnergy>=1.e-10)&&insert.latency()>=0&&insert.latency()<=int(sr*.25);
+        note("    signal test: finite="+juce::String(finite?1:0)+" energy="+juce::String(outEnergy,12)
+             +" latency="+juce::String(insert.latency())+" silentOk="+juce::String(canBeSilent?1:0)+" -> "+(ok?"pass":"fail"));
+        return ok;
     };
     for(const auto& effect:p.effects){
         const int slotIndex=int(rack->slots.size());
         progress(slotIndex,1,0);
         const auto label=u(effect.bus.c_str())+" "+juce::String(effect.slot)+" · "+u(effect.name.c_str());
+        note("--- slot "+juce::String(slotIndex+1)+"/20  "+label+"  cid="+juce::String(effect.cid));
         rack->slots.push_back({label});
         auto& ui=rack->slots.back();
-        bool loaded=false,seen=false,mismatch=false;
+        bool loaded=false,seen=false,mismatch=false,shellFile=false;
+        juce::String why;
         for(auto& entry:inventory){
             if(!fromFileFor(entry.file,effect))continue;
             std::vector<juce::PluginDescription> exactShell;
             if(id(entry.file.getFileNameWithoutExtension()).startsWith("waveshell")){
+                shellFile=true;
                 // Shell discovery can initialise every instrument, including ones absent from this project.
                 // JUCE's direct creation matches the factory name and UID before initialising a class.
                 if(const auto pluginId=live2024::normalisedVst3Id(effect.cid)){
@@ -161,15 +191,19 @@ std::unique_ptr<Live2024Rack> Live2024Rack::load(const live2024::Profile& p,juce
                     desc.uniqueId=*pluginId;
                     desc.deprecatedUid=*pluginId;
                     exactShell.push_back(std::move(desc));
-                }
+                }else why=u("mã plugin trong project không hợp lệ");
             }else if(!entry.scanned){
                 entry.scanned=true;
                 juce::OwnedArray<juce::PluginDescription> descriptions;
-                for(int i=0;i<formats.getNumFormats();++i){
-                    auto* f=formats.getFormat(i);
-                    if(f&&f->getName()=="VST3")f->findAllTypesForFile(descriptions,entry.file.getFullPathName());
-                }
+                note("  scanning "+entry.file.getFileName());
+                if(!live2024::guarded([&]{
+                    for(int i=0;i<formats.getNumFormats();++i){
+                        auto* f=formats.getFormat(i);
+                        if(f&&f->getName()=="VST3")f->findAllTypesForFile(descriptions,entry.file.getFullPathName());
+                    }
+                })){why=u("plugin sập khi quét · ")+fault();note("  CRASH while scanning: "+fault());continue;}
                 for(auto* d:descriptions)if(d)entry.descriptions.push_back(*d);
+                note("  scan found "+juce::String(int(entry.descriptions.size()))+" class(es)");
             }
             const auto& descriptions=id(entry.file.getFileNameWithoutExtension()).startsWith("waveshell")?exactShell:entry.descriptions;
             for(const auto& description:descriptions){
@@ -178,18 +212,50 @@ std::unique_ptr<Live2024Rack> Live2024Rack::load(const live2024::Profile& p,juce
                     &&!(want.startsWith("fabfilter")&&"fabfilter"+x==want))continue;
                 seen=true;juce::String error;
                 progress(slotIndex,exactShell.empty()?2:8,0);
-                auto plugin=formats.createPluginInstance(description,sr,n,error);
-                if(!plugin)continue;
+                note("  create name='"+description.name+"' uid="+juce::String(description.uniqueId)+" file="+entry.file.getFileName());
+                std::unique_ptr<juce::AudioPluginInstance> plugin;
+                if(!live2024::guarded([&]{plugin=formats.createPluginInstance(description,sr,n,error);})){
+                    why=u("plugin sập khi mở · ")+fault();note("  CRASH in create: "+fault());continue;
+                }
+                if(!plugin){
+                    why=u("không mở được plugin")+(error.isNotEmpty()?" · "+error:juce::String());
+                    note("  create failed: "+error);continue;
+                }
+                note("  created: "+plugin->getName());
                 progress(slotIndex,3,0);
-                auto [in,out]=stereoOrMono(*plugin);
-                if(in==0)continue;
-                ApplyPreset check(effect);plugin->getExtensions(check);
-                if(!check.same){mismatch=true;continue;}
-                if(!check.loaded)continue;
+                int in=0,out=0;
+                if(!live2024::guarded([&]{const auto layout=stereoOrMono(*plugin);in=layout.first;out=layout.second;})){
+                    why=u("plugin sập khi chọn kênh vào/ra · ")+fault();note("  CRASH in channel layout: "+fault());
+                    keep(std::move(plugin));continue;
+                }
+                if(in==0){why=u("không chọn được cấu hình kênh");note("  no usable channel layout");keep(std::move(plugin));continue;}
+                note("  channels in="+juce::String(in)+" out="+juce::String(out));
+                ApplyPreset check(effect);
+                if(!live2024::guarded([&]{plugin->getExtensions(check);})){
+                    why=u("plugin sập khi đọc/nạp preset · ")+fault();note("  CRASH in preset: "+fault());
+                    keep(std::move(plugin));continue;
+                }
+                note("  preset: state="+juce::String(check.stateBytes)+" bytes, plug-in id='"+juce::String(check.found)
+                     +"', same="+juce::String(check.same?1:0)+", loaded="+juce::String(check.loaded?1:0)
+                     +", sent="+juce::String(check.presetBytes)+" bytes");
+                if(!check.same){
+                    mismatch=true;
+                    why=check.stateBytes<48?u("plugin không trả được trạng thái để đối chiếu mã"):u("khác mã plugin");
+                    keep(std::move(plugin));continue;
+                }
+                if(!check.loaded){why=u("plugin không nhận preset của project");keep(std::move(plugin));continue;}
                 progress(slotIndex,4,0);
                 Insert insert{std::move(plugin),{},in,out};
-                if(!insert.prepare(sr,n)||!qualifies(insert,effect))continue;
-                insert.reset();
+                bool prepared=false,qualified=false;
+                if(!live2024::guarded([&]{
+                    prepared=insert.prepare(sr,n);
+                    if(prepared){qualified=qualifies(insert,effect);if(qualified)insert.reset();}
+                })){
+                    why=u("plugin sập khi thử âm thanh · ")+fault();note("  CRASH in signal test: "+fault());
+                    keep(std::move(insert.plugin));continue;
+                }
+                if(!prepared){why=u("plugin không nhận cấu hình âm thanh");note("  prepare failed");keep(std::move(insert.plugin));continue;}
+                if(!qualified){why=u("không đạt thử tín hiệu");keep(std::move(insert.plugin));continue;}
                 ui.modern=insert.plugin.get();
                 if(effect.bus=="MIC"&&effect.name=="Auto-Tune Pro")rack->autoTune=insert.plugin.get();
                 rack->chains[at(effect.bus)].push_back(std::move(insert));
@@ -201,13 +267,17 @@ std::unique_ptr<Live2024Rack> Live2024Rack::load(const live2024::Profile& p,juce
             for(const auto& path:legacyFiles(effect)){
                 seen=true;
                 progress(slotIndex,2,0);
-                auto legacy=LegacyLiveEffect::open(path,*bank,sr,n);
-                if(!legacy)continue;
+                note("  legacy open "+path.getFullPathName());
+                std::unique_ptr<LegacyLiveEffect> legacy;
+                if(!live2024::guarded([&]{legacy=LegacyLiveEffect::open(path,*bank,sr,n);})){
+                    why=u("plugin VST2 sập khi mở · ")+fault();note("  CRASH in legacy open: "+fault());continue;
+                }
+                if(!legacy){why=u("không mở được plugin VST2");note("  legacy open failed");continue;}
                 const auto in=legacy->inputs(),out=legacy->outputs();
                 Insert insert{{},std::move(legacy),in,out};
                 // An asynchronous room cannot be clocked by a tight offline loop.
-                if(effect.name!="ArtsAcousticReverb"&&!qualifies(insert,effect))continue;
-                if(insert.latency()<0||insert.latency()>int(sr*.25))continue;
+                if(effect.name!="ArtsAcousticReverb"&&!qualifies(insert,effect)){why=u("không đạt thử tín hiệu");continue;}
+                if(insert.latency()<0||insert.latency()>int(sr*.25)){why=u("độ trễ plugin không hợp lệ");continue;}
                 insert.reset();
                 rack->chains[at(effect.bus)].push_back(std::move(insert));
                 ui.legacy=rack->chains[at(effect.bus)].back().legacy.get();
@@ -215,11 +285,18 @@ std::unique_ptr<Live2024Rack> Live2024Rack::load(const live2024::Profile& p,juce
             }
         }
         progress(slotIndex,4,loaded?1:-1);
-        if(!loaded)missing.add(label+(mismatch?u(" · khác mã plugin"):seen?u(" · chưa nhận preset hoặc không đạt thử tín hiệu"):u(" · chưa tìm thấy bản tương thích")));
+        if(!loaded){
+            if(why.isEmpty())why=!seen&&shellFile?u("WaveShell có nhưng không dựng được mô tả plugin")
+                :!seen&&effect.name!="ArtsAcousticReverb"&&id(u(effect.name.c_str())).startsWith("fabfilter")?u("chưa tìm thấy bản FabFilter tương thích")
+                :seen?u("chưa nhận preset hoặc không đạt thử tín hiệu"):u("chưa tìm thấy bản tương thích");
+            missing.add(label+" · "+why);
+        }
+        note("  RESULT: "+juce::String(loaded?"loaded":"FAILED - "+why));
     }
     for(std::size_t i=0;i<3;++i){rack->send[i]=vocal::dbToGain(float(p.micSendDb[i]));rack->fxGain[i]=vocal::dbToGain(float(p.returnDb[i]));}
     rack->micGain=vocal::dbToGain(float(p.micDb));rack->beatGain=vocal::dbToGain(float(p.beatDb));rack->masterGain=vocal::dbToGain(float(p.masterDb));
     rack->checked=missing.isEmpty()&&succeeded.size()==20;
+    note("=== load end: "+juce::String(succeeded.size())+"/20 loaded");
     progress(-1,5,0);
     rack->prepare(sr,n);
     if(rack->ready()&&rack->autoTune){progress(10,7,0);rack->songLink=discoverPluginTone(*rack->autoTune);progress(-1,5,0);}
