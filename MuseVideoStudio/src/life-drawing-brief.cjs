@@ -307,6 +307,8 @@ function verify(scene, brief, {cinematic=false}={}) {
       if(!g||g.kind!==f.form){
         errors.push(['terrain','light'].includes(f.form)
           ?`${f.id}: cảnh phải có nativeStage.${f.form} thật (đừng thay bằng khối bố cục); drawingLinks.${f.id} = ["@${f.form}"].`
+          :f.form==='model'
+          ?`${f.id}: ${key} là vật tự vẽ nên phải là part:{kind:"model",mat,steps:[...]} (node bố cục: {id:"${key}",kind:"part",at:[x,y,z],part:{kind:"model",...}}); hiện đang là «${g?.kind||'không có'}» - đổi sang kind:"model" và dựng chuỗi bước${f.build?` (bộ phận: ${f.build.parts.join(', ')}; thao tác: ${f.build.ops.join(', ')})`:''}, không thay bằng shelter/box/roof.`
           :`${f.id}: ${key} phải có hình thật loại ${f.form}.`);continue;}
       if(f.atmosphere){
         const sky=g.atmosphere;

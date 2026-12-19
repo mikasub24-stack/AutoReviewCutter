@@ -64,6 +64,7 @@ require('./life-event-clock.test.cjs');
 require('./life-sight.test.cjs');
 require('./life-war-sound-jitter.test.cjs');
 require('./life-battle-motion.test.cjs');
+require('./life-layout-repair.test.cjs');
 require('./life-blender-install.test.cjs');
 require('./life-blender-parallel.test.cjs');
 require('./flow-runner.test.cjs');

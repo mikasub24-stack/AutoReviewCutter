@@ -11,6 +11,7 @@ const { checkNativeScene } = require('./life-native-validate.js');
 const { dropSourceIssues } = require('./life-airdrop.cjs');
 const { sandbagIssues, passIssues } = require('./life-war-detail.cjs');
 const { repairBattle } = require('./life-battle-repair.cjs');
+const { repairLayoutKinds } = require('./life-layout-repair.cjs');
 const Gap = require('./life-model-gap.cjs');
 const Seeds = require('./life-model-seeds.cjs');
 
@@ -53,6 +54,7 @@ function createLifeWriter({ plan = defaultPlan, dom, openMuse, getMuse, getSetti
       (Array.isArray(layout.shots)||Array.isArray(plan3d?.cameras))&&(layout.cast||plan3d?.blocking);
     const validDirect=Array.isArray(plan3d?.objects)&&plan3d.objects.length>0&&Array.isArray(plan3d.cameras)&&plan3d.blocking;
     if(!plan3d||plan3d.version!==1||!(validLayout||validDirect))return 'chưa có bản dựng nativeStage đầy đủ.';
+    repairLayoutKinds(plan3d);   // «kind:"shelter"» ở node bố cục → bọc vào node part (lỗi lặp lại ở cảnh vật tự vẽ)
     if(plan3d.battle)repairBattle(plan3d.battle);   // lỗi nhỏ trong diễn biến trận (pháo «move» đứng yên…) tự sửa, không bắt viết lại cả cảnh
     try{checkNativeScene(compileNativeLayout(plan.bindNativeCueTimes(plan3d,raw.narration),{strict:true}),(Array.isArray(raw.actors)?raw.actors:[]).map(a=>a.id));}catch(e){return e.message;}
     const said=[raw.title,raw.summary,raw.description,raw.narration].filter(x=>typeof x==='string').join('\n');

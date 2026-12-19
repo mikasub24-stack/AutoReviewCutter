@@ -123,6 +123,11 @@ Live3D và Muse là hai lịch sử riêng trong cùng repo (Live3D: gốc là `
 - Chất lượng kịch bản (kich-ban.json Hengyang: 55 cảnh x ~45 chữ, văn tóm tắt, không có người để theo, mỗi cảnh chốt bằng câu châm ngôn; công thức `wb_siege` còn dặn «không bằng cảnh chém giết» nên cảnh trận đứng yên). Sửa lời dặn trong `src/life-plan.js`: `wb_siege` (xen đợt tấn công cụ thể), quy tắc dàn ý 2b (khoảnh khắc vẽ được + sợi chỉ người thường), quy tắc 1 của bước viết cảnh (một khoảnh khắc nhìn thấy, đổi cách mở, tối đa 1/6 cảnh có câu chốt). Kịch bản đã viết không đổi: phải viết lại trong app.
 - Bản 1.26.72 (mức 1080p) bị hủy build và gộp vào 1.26.73.
 
+## Cập nhật 19/12: bản 1.26.74
+- Truyện Constantinople kẹt ở cảnh 53/54: AI ghi `kind:"shelter"` ngay node `layout.nodes` (chỉ có part/wall/stairs/roof/row/grid/cabinet) và vật form «model» (broken_aqueduct, icon) không phải `part.kind:"model"`. `src/life-layout-repair.cjs` (`repairLayoutKinds`) bọc node sai vào node part, gọi trong `explainNativeStage` (life-write.cjs). `life-drawing-brief.cjs` (verify): lời báo cho form model nêu cách viết đúng + bộ phận + thao tác. Test `test/life-layout-repair.test.cjs`.
+- `wb_siege` đổi nhãn «Giữ thành theo ngày» (nhãn cũ «Mười ngày giữ thành» lọt vào lời dặn nên AI kể 10 ngày dù sử khác); thêm kiểm tiêu đề trùng 2 chữ đầu với 4 tập gần nhất (`outlineFreshness`).
+- Chưa thử với dữ liệu thật của truyện Constantinople (thư mục Tu-chon-3 chưa kết nối); đã dựng lại lỗi bằng tình huống mô phỏng.
+
 ## Chạy kiểm thử
 - Muse: `cd MuseVideoStudio && for t in life life-war life-live3d-errors life-quality life-film life-war-sound life-model-steps life-forest life-places life-nations life-motion life-assets life-airdrop; do node --test test/$t.test.cjs; done`
 - Live3D: `cd live3d && node --test tests/shape.test.mjs`
