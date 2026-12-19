@@ -16,8 +16,8 @@ KaraokePage::KaraokePage(StudioMain& main):owner(main),browser(main.engine.liveM
     button(open,"Mở / Tìm",[this]{browser.navigate(search.getText());});button(back,"←",[this]{browser.back();});button(home,"YouTube",[this]{browser.home();});search.setTextToShowWhenEmpty(u("Dán link YouTube hoặc nhập tên bài karaoke…"),juce::Colour(0xff8290a3));search.onReturnKey=[this]{browser.navigate(search.getText());};
     button(down,"−½ cung",[this]{change(-1);});button(up,"+½ cung",[this]{change(1);});button(reset,"Về tone gốc",[this]{owner.engine.liveMusic->setSemitones(0);sendKey();});down.setColour(juce::TextButton::buttonColourId,juce::Colour(0xff19564e));up.setColour(juce::TextButton::buttonColourId,juce::Colour(0xff19564e));
     button(takes,"Thư mục thu",[this]{owner.engine.session().getChildFile("Audio").revealToUser();});button(devices,"Sound card",[this]{owner.openSoundCard();});button(antares,"Mở Antares",[this]{owner.openAntaresEditor();});button(loadPlugin,"Chọn Antares VST3",[this]{owner.chooseAntaresPlugin();});button(mic,"Bật micro",[this]{auto& e=owner.engine;e.monitor=!e.monitor.load();});button(record,"Thu giọng",[this]{owner.record();});
-    button(selectV3,"V3 Live",[this]{ selectStyle(false); });
-    button(selectV4,"V4 Live",[this]{ selectStyle(true); });
+    button(selectV3,"V3 Live",[this]{ chooseVocalStyle(false); });
+    button(selectV4,"V4 Live",[this]{ chooseVocalStyle(true); });
     for(auto* choice:{&selectV3,&selectV4}){
         choice->setColour(juce::TextButton::buttonColourId,juce::Colour(0xff232f40));
         choice->setColour(juce::TextButton::buttonOnColourId,juce::Colour(0xff72e2c7));
@@ -127,6 +127,7 @@ KaraokePage::KaraokePage(StudioMain& main):owner(main),browser(main.engine.liveM
     addTone(6,"Giọng đôi","double",e.toneDouble,0,100,1," %",100.);
     controls.addAndMakeVisible(toneTitle);controls.addAndMakeVisible(proVoice);controls.addAndMakeVisible(toneReset);controls.addAndMakeVisible(formantSwitch);
     controls.addAndMakeVisible(live2024Button);
+    controls.addAndMakeVisible(installLive2024Button);
     controls.addAndMakeVisible(referencePlugins);
     button(referencePlugins,"Mở plugin HÁT LIVE 2024",[this]{
         const auto slots=owner.engine.referenceSlots();
@@ -154,33 +155,22 @@ KaraokePage::KaraokePage(StudioMain& main):owner(main),browser(main.engine.liveM
             q.referenceEditor=std::make_unique<EditorWindow>(q.owner.engine.referenceSlots()[choice-1],std::move(panel));
         });
     });
-    button(live2024Button,"Nạp HÁT LIVE 2024 (.cpr)",[this]{
-        auto& engine=owner.engine;
-        if(engine.monitor.load()||engine.isRecording()||engine.isPlaying()){
-            owner.status(u("Tắt mic, dừng phát và thu trước khi đổi preset."));
-            return;
+    live2024LocalFile=owner.settings()->getFile().getSiblingFile("Presets").getChildFile("HAT-LIVE-2024.cpr");
+    live2024Installed=live2024LocalFile.existsAsFile();
+    button(live2024Button,"HÁT LIVE 2024",[this]{
+        if(!canSwitchLive2024())return;
+        if(owner.engine.live2024Active()){
+            owner.engine.disableLive2024();
+            rememberLive2024(false);
+            owner.status(u("Đã về V3/V4. Preset HÁT LIVE 2024 vẫn lưu trên máy."));
+        }else if(live2024Installed){
+            useInstalledLive2024();
+        }else{
+            installLive2024();
         }
-        referenceEditor.reset();
-        if(engine.live2024Active()){
-            engine.disableLive2024();
-            live2024Report.clear();
-            owner.status(u("Đã tắt HÁT LIVE 2024. Giữ nguyên V3/V4."));
-            return;
-        }
-        live2024Chooser=std::make_unique<juce::FileChooser>(u("Chọn bản HÁT LIVE 2024.cpr"),juce::File{},"*.cpr");
-        auto safe=juce::Component::SafePointer<KaraokePage>(this);
-        live2024Chooser->launchAsync(juce::FileBrowserComponent::openMode|juce::FileBrowserComponent::canSelectFiles,
-            [safe](const juce::FileChooser& fc){
-                if(!safe)return;
-                const auto file=fc.getResult();if(!file.existsAsFile())return;
-                safe->owner.status(u("Đang đối chiếu 20 ô plugin đã lưu với plugin trên máy."));
-                juce::MessageManager::callAsync([safe,file]{
-                    if(!safe)return;
-                    safe->live2024Report=safe->owner.engine.loadLive2024(file);
-                    safe->owner.status(safe->live2024Report);
-                    safe->resized();
-                });
-            });
+    });
+    button(installLive2024Button,"Cài project HÁT LIVE 2024 (.cpr)",[this]{
+        if(canSwitchLive2024())installLive2024();
     });
     e.liveFormantEnabled.store(settings->getBoolValue("liveFormantStudio",false));
     button(formantSwitch,"Đổi chất giọng: TẮT",[this]{
@@ -239,14 +229,79 @@ KaraokePage::KaraokePage(StudioMain& main):owner(main),browser(main.engine.liveM
     followSections.onClick=[this]{sendKey();};
     autoKey.setButtonText(u("Tự dò tone → Antares"));autoKey.setToggleState(settings->getBoolValue("liveAutoKey",true),juce::dontSendNotification);autoKey.onClick=[this]{forceToneSend=true;sendKey();};
     keySelect.addItemList({"C","C# / Db","D","D# / Eb","E","F","F# / Gb","G","G# / Ab","A","A# / Bb","B"},1);keySelect.setSelectedId(settings->getIntValue("liveManualKey",1),juce::dontSendNotification);scaleSelect.addItem("Major",1);scaleSelect.addItem("Minor",2);scaleSelect.setSelectedId(settings->getIntValue("liveManualScale",1),juce::dontSendNotification);keySelect.onChange=[this]{sendKey();};scaleSelect.onChange=[this]{sendKey();};
-    e.monitor=restoreMic;
+    const bool restoreReference=live2024Installed&&settings->getBoolValue("live2024AutoStart",true);
+    e.monitor=restoreReference?false:restoreMic;
+    if(restoreReference){
+        auto safe=juce::Component::SafePointer<KaraokePage>(this);
+        juce::MessageManager::callAsync([safe,restoreMic]{
+            if(!safe)return;
+            if(!safe->canSwitchLive2024())return;
+            safe->useInstalledLive2024();
+            if(safe->owner.engine.live2024Active())
+                safe->owner.engine.monitor=restoreMic;
+        });
+    }
     browser.navigate(settings->getValue("liveURL","https://www.youtube.com/"));timerCallback();startTimerHz(10);
+}
+bool KaraokePage::canSwitchLive2024(){
+    auto& e=owner.engine;
+    if(!loadingLive2024&&!e.monitor.load()&&!e.isRecording()&&!e.isPlaying())return true;
+    owner.status(u(loadingLive2024?"Đang nạp HÁT LIVE 2024.":"Tắt mic, dừng phát và thu trước khi đổi preset."));
+    return false;
+}
+void KaraokePage::rememberLive2024(bool enable){
+    auto* settings=owner.settings();
+    settings->setValue("live2024AutoStart",enable);
+    settings->saveIfNeeded();
+}
+void KaraokePage::useInstalledLive2024(){
+    if(!canSwitchLive2024())return;
+    loadingLive2024=true;
+    referenceEditor.reset();
+    live2024Report=owner.engine.loadLive2024(live2024LocalFile);
+    hasLive2024Slots=!owner.engine.referenceSlots().isEmpty();
+    loadingLive2024=false;
+    rememberLive2024(true);
+    if(owner.engine.live2024Active())
+        owner.status(u("HÁT LIVE 2024 đang chạy trong VocalStudio. Mở plugin để chỉnh.")+"\n"+live2024Report);
+    else
+        owner.status(u("Chưa bật HÁT LIVE 2024. V3/V4 không bị thay đổi.")+"\n"+live2024Report);
+    resized();
+}
+void KaraokePage::installLive2024(){
+    live2024Chooser=std::make_unique<juce::FileChooser>(u("Chọn project HÁT LIVE 2024"),juce::File{},"*.cpr");
+    auto safe=juce::Component::SafePointer<KaraokePage>(this);
+    live2024Chooser->launchAsync(juce::FileBrowserComponent::openMode|juce::FileBrowserComponent::canSelectFiles,
+        [safe](const juce::FileChooser& chooser){
+            if(!safe)return;
+            const auto project=chooser.getResult();
+            if(!project.existsAsFile()||!safe->canSwitchLive2024())return;
+            safe->owner.status(u("Đang kiểm tra project HÁT LIVE 2024…"));
+            juce::MessageManager::callAsync([safe,project]{
+                if(!safe||!safe->canSwitchLive2024())return;
+                juce::MemoryBlock bytes;
+                if(project.getSize()<=0||project.getSize()>64*1024*1024||!project.loadFileAsData(bytes)||
+                   !live2024::parse(std::span(static_cast<const std::uint8_t*>(bytes.getData()),bytes.getSize()))){
+                    safe->owner.status(u("File này chưa khớp project HÁT LIVE 2024. Preset cũ giữ nguyên."));
+                    return;
+                }
+                const auto& cached=safe->live2024LocalFile;
+                if(cached!=project&&(!cached.getParentDirectory().createDirectory().wasOk()||
+                                    !cached.replaceWithData(bytes.getData(),bytes.getSize()))){
+                    safe->owner.status(u("Không lưu được preset trên máy. Project gốc không bị chỉnh."));
+                    return;
+                }
+                safe->live2024Installed=true;
+                safe->useInstalledLive2024();
+            });
+        });
 }
 void KaraokePage::applyProVoice(){
     // One tap: V4 room plus the fitted colour. Every value stays on its own
     // slider, so the singer can adjust from here or go back with Màu gốc and
     // Đặt lại vang V4. Auto-Tune settings are not touched.
-    selectStyle(true);
+    if(owner.engine.live2024Active()&&!canSwitchLive2024())return;
+    chooseVocalStyle(true);
     const vocal::ProVoiceRoom pro;
     const std::pair<const char*,float> rooms[]{
         {"long",pro.longPercent},{"tail",pro.tailSeconds},{"echo",pro.echoPercent},{"short",pro.shortPercent},
@@ -264,6 +319,14 @@ void KaraokePage::updateRoomTitle(){
     const auto name=useV4?"V4":"V3";
     roomToggle.setButtonText(u("Vang ")+name+u(roomVisible?"  ·  Thu gọn":"  ·  Chỉnh thêm"));
     resetRoom.setButtonText(u("Đặt lại vang ")+name);
+}
+void KaraokePage::chooseVocalStyle(bool four){
+    if(owner.engine.live2024Active()){
+        if(!canSwitchLive2024())return;
+        owner.engine.disableLive2024();
+    }
+    if(live2024Installed)rememberLive2024(false);
+    selectStyle(four);
 }
 void KaraokePage::selectStyle(bool four){
     // Restore only the selected bank. No notifications or writes to the other one.
@@ -337,8 +400,11 @@ void KaraokePage::timerCallback(){if(!isVisible())return;auto& e=owner.engine;co
         monitorLabel.setText(u(useReference?"Độ nổi giọng":"Giọng tai nghe"),juce::dontSendNotification);
     }
     if(!monitorVocal.isMouseButtonDown())monitorVocal.setValue(useReference?e.referenceVocalDb.load():e.monitorVocalDb.load(),juce::dontSendNotification);
-    referencePlugins.setEnabled(live2024Report.isNotEmpty());
-    live2024Button.setButtonText(u(useReference?"Tắt HÁT LIVE 2024":"Nạp HÁT LIVE 2024 (.cpr)"));
+    referencePlugins.setEnabled(hasLive2024Slots);
+    live2024Button.setButtonText(u(useReference?"Tắt HÁT LIVE 2024":live2024Installed?"Dùng HÁT LIVE 2024 đã cài":"Cài HÁT LIVE 2024 lần đầu"));
+    installLive2024Button.setVisible(live2024Installed);
+    selectV3.setToggleState(!useReference&&!useV4,juce::dontSendNotification);
+    selectV4.setToggleState(!useReference&&useV4,juce::dontSendNotification);
     const bool shift=e.liveFormantEnabled.load();
     formantSwitch.setEnabled(!useReference);
     if(!music.isMouseButtonDown())music.setValue(useReference?e.referenceBeatBalance.load():e.liveMusic->gain.load(),juce::dontSendNotification);
@@ -404,6 +470,7 @@ void KaraokePage::resized(){const int w=getWidth(),h=getHeight(),x=w-310;title.s
     proVoice.setBounds(sx,y,290,33);y+=39;
     formantSwitch.setBounds(sx,y,290,32);y+=36;
     live2024Button.setBounds(sx,y,290,34);y+=40;
+    if(live2024Installed){ installLive2024Button.setBounds(sx,y,290,30);y+=36; }
     referencePlugins.setBounds(sx,y,290,32);y+=38;
     toneTitle.setBounds(sx,y,190,24);toneReset.setBounds(sx+196,y,94,24);y+=28;
     for(auto& row:tone){row.label.setBounds(sx,y,108,28);row.slider.setBounds(sx+108,y,182,28);y+=31;}

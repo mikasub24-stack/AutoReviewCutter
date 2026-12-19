@@ -37,10 +37,17 @@ private:
     };
     std::array<ToneControl,7> tone;
     juce::Label toneTitle;
-    juce::TextButton proVoice,toneReset,formantSwitch,live2024Button,referencePlugins;
+    juce::TextButton proVoice,toneReset,formantSwitch,live2024Button,installLive2024Button,referencePlugins;
     std::unique_ptr<juce::DocumentWindow> referenceEditor;
     std::unique_ptr<juce::FileChooser> live2024Chooser;
     juce::String live2024Report;
+    juce::File live2024LocalFile;
+    bool live2024Installed=false,loadingLive2024=false,hasLive2024Slots=false;
+    bool canSwitchLive2024();
+    void useInstalledLive2024();
+    void installLive2024();
+    void rememberLive2024(bool);
+    void chooseVocalStyle(bool);
     void applyProVoice();
     juce::Label liveSignal,levelLabel;
     juce::int64 previousFrames=0;
