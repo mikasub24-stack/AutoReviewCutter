@@ -37,7 +37,8 @@ private:
     };
     std::array<ToneControl,7> tone;
     juce::Label toneTitle;
-    juce::TextButton proVoice,toneReset,formantSwitch,live2024Button;
+    juce::TextButton proVoice,toneReset,formantSwitch,live2024Button,referencePlugins;
+    std::unique_ptr<juce::DocumentWindow> referenceEditor;
     std::unique_ptr<juce::FileChooser> live2024Chooser;
     juce::String live2024Report;
     void applyProVoice();
@@ -56,6 +57,7 @@ private:
     juce::Viewport sidebar;juce::Component controls;
     juce::ComboBox input;
     juce::AudioPluginInstance* lastPlugin=nullptr;
+    bool lastReference=false,lastReferenceSlider=false;
     juce::Slider music,micGain,monitorVocal;
     juce::ComboBox keySelect,scaleSelect;
     juce::ToggleButton autoKey;

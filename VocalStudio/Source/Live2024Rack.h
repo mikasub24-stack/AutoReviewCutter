@@ -1,6 +1,8 @@
 #pragma once
 #include "Live2024Preset.h"
 #include "Dsp.h"
+#include "LegacyLiveEffect.h"
+#include "PluginTone.h"
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <memory>
 
@@ -11,18 +13,25 @@ public:
     ~Live2024Rack();
     void prepare(double rate,int block);
     void reset();
+    juce::Result sendSongKey(int note,bool minor);
+    juce::StringArray slotLabels() const;
+    bool slotEditable(int) const;
+    std::unique_ptr<juce::Component> slotEditor(int);
     bool ready() const noexcept {return checked;}
     int delaySamples() const noexcept {return phaseDelay+masterLatency;}
-    void render(const float* mic,bool monitoring,float phoneGain,const juce::AudioBuffer<float>& beat,
+    void render(const float* mic,bool monitoring,float phoneGain,float balance,const juce::AudioBuffer<float>& beat,
                 float* const* outputs,int channels,int frames);
     std::atomic<float> micPeak{0.f},mixPeak{0.f},fxPeak{0.f};
 private:
     struct Insert {
         std::unique_ptr<juce::AudioPluginInstance> plugin;
+        std::unique_ptr<LegacyLiveEffect> legacy;
         int in=2,out=2;
+        void release(){if(plugin)plugin->releaseResources();if(legacy)legacy->release();}
+        void reset(){if(plugin)plugin->reset();if(legacy)legacy->reset();}
         bool process(juce::AudioBuffer<float>&,int,juce::MidiBuffer&);
         bool prepare(double,int);
-        int latency() const{return plugin->getLatencySamples();}
+        int latency() const{return plugin?plugin->getLatencySamples():legacy->latency();}
     };
     using Chain=std::vector<Insert>;
     enum Bus {Mic,Beat,Verb,Plate,Echo,Master,Count};
@@ -33,7 +42,17 @@ private:
     float micGain=1,beatGain=1,masterGain=1;
     juce::AudioBuffer<float> voice,beatWork,result;
     std::array<juce::AudioBuffer<float>,3> returns;
+    struct Slot {
+        juce::String label;
+        juce::AudioPluginInstance* modern=nullptr;
+        LegacyLiveEffect* legacy=nullptr;
+    };
+    std::vector<Slot> slots;
     juce::MidiBuffer midi;
+    juce::AudioPluginInstance* autoTune=nullptr;
+    PluginToneLink songLink;
+    float backingMix=1.f;
+    float gainSmoothing=.004f;
     std::atomic<bool> checked{false};
     int phaseDelay=0,masterLatency=0,maximum=0;
     bool run(Bus,juce::AudioBuffer<float>&,int count);

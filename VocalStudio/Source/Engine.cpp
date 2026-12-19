@@ -188,9 +188,10 @@ void StudioEngine::processChunk(const float* input,float* const* output,int chan
     const float liveTrim=useV3?vocal::dbToGain(fx.inputDb):1.f;
     const bool liveInput=liveMonitor&&monitor.load()&&input;
     if(useV3&&liveMonitor&&!calibration&&live2024Active()){
-        const float phones=monitorVocalDb.load();
+        const float phones=referenceVocalDb.load();
         const float g=vocal::dbToGain(std::isfinite(phones)?std::clamp(phones,-18.f,18.f):0.f);
-        live2024Rack->render(input,liveInput,g,musicBus,output,channels,count);
+        const auto balance=referenceBeatBalance.load();
+        live2024Rack->render(input,liveInput,g,std::isfinite(balance)?std::clamp(balance,0.f,1.5f):1.f,musicBus,output,channels,count);
         monitorVocalPeak=live2024Rack->micPeak.load();monitorEffectsPeak=live2024Rack->fxPeak.load();
         outputPeak=live2024Rack->mixPeak.load();
         return;

@@ -18,6 +18,7 @@ juce::Result StudioEngine::sendSongKey(){if(isPlaying()||isRecording())return ju
 // Never release/reprepare a plug-in or detach the device callback during singing.
 juce::Result StudioEngine::setLiveSongKey(int tonic,bool minor){
     songTonic=tonic;songMinor=minor;songKeySource="YouTube live";
+    if(live2024Active())return live2024Rack->sendSongKey(tonic,minor);
     if(!plugin||!toneLink.enabled){
         toneLinkStatus=!plugin?u("Chưa nạp Auto-Tune; chưa gửi Key/Scale."):u("Tự gửi Key/Scale đang tắt.");
         return juce::Result::ok();

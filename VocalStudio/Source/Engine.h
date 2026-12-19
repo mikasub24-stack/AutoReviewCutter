@@ -43,8 +43,12 @@ public:
     bool loadLiveLevel();
     juce::String loadLive2024(const juce::File&);
     void disableLive2024();
+    juce::StringArray referenceSlots()const{return live2024Rack?live2024Rack->slotLabels():juce::StringArray{};}
+    bool referenceSlotEditable(int i)const{return live2024Rack&&live2024Rack->slotEditable(i);}
+    std::unique_ptr<juce::Component> referenceSlotEditor(int i){return live2024Rack?live2024Rack->slotEditor(i):nullptr;}
     bool live2024Active() const noexcept{return referenceEnabled.load()&&live2024Rack&&live2024Rack->ready();}
     std::atomic<bool> referenceEnabled{false};
+    std::atomic<float> referenceBeatBalance{1.f},referenceVocalDb{0.f};
     void loadLiveInstalledColor();
     void updateInstalledAmbience();
     bool livePluginFound(vocal::VendorVocalRack::Slot slot) const noexcept { return liveColorRack.moduleFound(slot); }

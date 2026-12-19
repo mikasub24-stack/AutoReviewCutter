@@ -18,3 +18,5 @@ Windows browser runtime: CEF 156.0.15+gcf671c0+chromium-156.0.8078.80, official 
 - Basics pinned 369e906e03760ec219d07b06fa06dc4fd099f377; DSP pinned ca390d28c41ea5108a528e2e81faa4088f2f8ac8.
 - Copyright Signalsmith Audio Ltd. / Geraint Luff. MIT notices included under ThirdParty/Signalsmith/{Basics,Dsp}/LICENSE.txt and installed licenses.
 - Local one-line modification: reset diffuser delay4 with the other lines on session reset.
+
+- **Legacy plug-in ABI headers**: Xaymar/Dirks, BSD-3-Clause, pinned at `339d4f31590bf77c0d0d248e09a380ac6285e069`. Used for interoperating with installed legacy effects; no third-party effect binaries or licenses are included. See `ThirdParty/LegacyABI-LICENSE.txt`.

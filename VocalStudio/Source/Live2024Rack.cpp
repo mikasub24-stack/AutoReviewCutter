@@ -46,6 +46,30 @@ bool fromFileFor(const juce::File& file,const live2024::Effect& e){
         return f.contains(name);
     return f.startsWith("waveshell");
 }
+juce::Array<juce::File> legacyFiles(const live2024::Effect& e){
+    juce::Array<juce::File> files;
+   #if JUCE_WINDOWS
+    // Restrict legacy loading to known effect filenames, under system-managed
+    // plugin folders. The CPR never supplies a filesystem path or a DLL.
+    if(e.name!="T-RackS CS"&&e.name!="ArtsAcousticReverb"&&e.name!="Auto-Key")return files;
+    auto name=u(e.name.c_str())+".dll";
+    const auto root=juce::SystemStats::getEnvironmentVariable("ProgramW6432",
+                     juce::SystemStats::getEnvironmentVariable("ProgramFiles",{}));
+    if(juce::File::isAbsolutePath(root)){
+        auto base=juce::File(root);
+        for(const auto* dir:{"VSTPlugins","Steinberg/VSTPlugins","Common Files/VST2"}){
+            auto path=base.getChildFile(dir).getChildFile(name);
+            if(path.existsAsFile())files.addIfNotAlreadyThere(path);
+            auto dirPath=base.getChildFile(dir);
+            if(dirPath.isDirectory())for(const auto& match:dirPath.findChildFiles(juce::File::findFiles,true,name))
+                if(match.getFileName().equalsIgnoreCase(name))files.addIfNotAlreadyThere(match);
+        }
+    }
+   #else
+    juce::ignoreUnused(e);
+   #endif
+    return files;
+}
 std::pair<int,int> stereoOrMono(juce::AudioPluginInstance& p){
     p.disableNonMainBuses();
     for(const auto& [i,o]:std::array<std::pair<int,int>,4>{{{2,2},{1,1},{1,2},{2,1}}}){
@@ -58,9 +82,10 @@ std::pair<int,int> stereoOrMono(juce::AudioPluginInstance& p){
 }
 }
 Live2024Rack::~Live2024Rack(){
-    for(auto& list:chains)for(auto& insert:list)if(insert.plugin)insert.plugin->releaseResources();
+    for(auto& list:chains)for(auto& insert:list)insert.release();
 }
 bool Live2024Rack::Insert::prepare(double sr,int n){
+    if(legacy)return legacy->prepare(sr,n)&&legacy->inputs()==in&&legacy->outputs()==out;
     if(!plugin)return false;
     plugin->releaseResources();plugin->setRateAndBufferSizeDetails(sr,n);
     plugin->prepareToPlay(sr,n);
@@ -73,7 +98,7 @@ bool Live2024Rack::Insert::process(juce::AudioBuffer<float>& stereo,int n,juce::
         if(out==2)stereo.clear(1,0,n);
     }
     juce::AudioBuffer<float> view(stereo.getArrayOfWritePointers(),std::max(in,out),n);
-    events.clear();plugin->processBlock(view,events);
+    events.clear();if(plugin)plugin->processBlock(view,events);else legacy->process(view,n);
     if(out==1)stereo.copyFrom(1,0,stereo,0,0,n);
     for(int c=0;c<2;++c)for(int i=0;i<n;++i)
         if(!std::isfinite(stereo.getSample(c,i))||std::abs(stereo.getSample(c,i))>12.f)return false;
@@ -90,8 +115,33 @@ std::unique_ptr<Live2024Rack> Live2024Rack::load(const live2024::Profile& p,juce
     const auto at=[](const std::string& bus){
         return bus=="MIC"?Mic:bus=="BEAT"?Beat:bus=="VERB"?Verb:bus=="VERB 2"?Plate:bus=="DELAY"?Echo:Master;
     };
+    const auto qualifies=[&](Insert& insert,const live2024::Effect& effect){
+        juce::AudioBuffer<float> signal(2,n);
+        juce::MidiBuffer events;events.ensureSize(4096);
+        bool finite=true;
+        double outEnergy=0;
+        for(int block=0;block<12&&finite;++block){
+            for(int i=0;i<n;++i){
+                const float s=.045f*std::sin(6.283185307179586*463.*(block*n+i)/sr);
+                signal.setSample(0,i,s);signal.setSample(1,i,s);
+            }
+            finite=insert.process(signal,n,events);
+            if(block>=6)for(int i=0;i<n;++i){
+                const float x=signal.getSample(0,i);
+                outEnergy+=double(x)*x;
+            }
+        }
+        // Delays, pitch correction and hard gates need not respond to this short tone.
+        // For ordinary EQ/compression a silent load is insufficient.
+        const bool canBeSilent=at(effect.bus)==Verb||at(effect.bus)==Plate||at(effect.bus)==Echo
+            ||effect.name=="NS1 Mono"||effect.name=="Auto-Key"||effect.name=="Auto-Tune Pro"
+            ||effect.name=="SoundShifter Pitch Stereo";
+        return finite&&(canBeSilent||outEnergy>=1.e-10)&&insert.latency()>=0&&insert.latency()<=int(sr*.25);
+    };
     for(const auto& effect:p.effects){
         const auto label=u(effect.bus.c_str())+" "+juce::String(effect.slot)+" · "+u(effect.name.c_str());
+        rack->slots.push_back({label});
+        auto& ui=rack->slots.back();
         bool loaded=false,seen=false,mismatch=false;
         for(auto& entry:inventory){
             if(!fromFileFor(entry.file,effect))continue;
@@ -116,36 +166,29 @@ std::unique_ptr<Live2024Rack> Live2024Rack::load(const live2024::Profile& p,juce
                 if(!check.loaded)continue;
                 auto [in,out]=stereoOrMono(*plugin);
                 if(in==0)continue;
-                Insert insert{std::move(plugin),in,out};
-                if(!insert.prepare(sr,n))continue;
-                juce::AudioBuffer<float> signal(2,n);
-                juce::MidiBuffer events;events.ensureSize(4096);
-                bool finite=true;
-                double outEnergy=0;
-                for(int block=0;block<12&&finite;++block){
-                    for(int i=0;i<n;++i){
-                        const float s=.045f*std::sin(6.283185307179586*463.*(block*n+i)/sr);
-                        signal.setSample(0,i,s);signal.setSample(1,i,s);
-                    }
-                    finite=insert.process(signal,n,events);
-                    if(block>=6)for(int i=0;i<n;++i){
-                        const float x=signal.getSample(0,i);
-                        outEnergy+=double(x)*x;
-                    }
-                }
-                // Delays, pitch correction and hard gates need not respond to this short tone.
-                // For ordinary EQ/compression a silent load is insufficient.
-                const bool canBeSilent=at(effect.bus)==Verb||at(effect.bus)==Plate||at(effect.bus)==Echo
-                    ||effect.name=="NS1 Mono"||effect.name=="Auto-Key"||effect.name=="Auto-Tune Pro"
-                    ||effect.name=="SoundShifter Pitch Stereo";
-                if(!finite||(!canBeSilent&&outEnergy<1.e-10)||insert.latency()<0||insert.latency()>int(sr*.25)){
-                    insert.plugin->releaseResources();continue;
-                }
-                insert.plugin->reset();
+                Insert insert{std::move(plugin),{},in,out};
+                if(!insert.prepare(sr,n)||!qualifies(insert,effect))continue;
+                insert.reset();
+                ui.modern=insert.plugin.get();
+                if(effect.bus=="MIC"&&effect.name=="Auto-Tune Pro")rack->autoTune=insert.plugin.get();
                 rack->chains[at(effect.bus)].push_back(std::move(insert));
                 succeeded.add(label);loaded=true;break;
             }
             if(loaded)break;
+        }
+        if(!loaded)if(const auto bank=live2024::legacyBank(effect)){
+            for(const auto& path:legacyFiles(effect)){
+                seen=true;
+                auto legacy=LegacyLiveEffect::open(path,*bank,sr,n);
+                if(!legacy)continue;
+                const auto in=legacy->inputs(),out=legacy->outputs();
+                Insert insert{{},std::move(legacy),in,out};
+                if(!qualifies(insert,effect))continue;
+                insert.reset();
+                rack->chains[at(effect.bus)].push_back(std::move(insert));
+                ui.legacy=rack->chains[at(effect.bus)].back().legacy.get();
+                succeeded.add(label+" (legacy)");loaded=true;break;
+            }
         }
         if(!loaded)missing.add(label+(mismatch?u(" · khác mã plugin"):seen?u(" · chưa nhận preset hoặc không đạt thử tín hiệu"):u(" · chưa tìm thấy bản tương thích")));
     }
@@ -153,14 +196,15 @@ std::unique_ptr<Live2024Rack> Live2024Rack::load(const live2024::Profile& p,juce
     rack->micGain=vocal::dbToGain(float(p.micDb));rack->beatGain=vocal::dbToGain(float(p.beatDb));rack->masterGain=vocal::dbToGain(float(p.masterDb));
     rack->checked=missing.isEmpty()&&succeeded.size()==20;
     rack->prepare(sr,n);
+    if(rack->ready()&&rack->autoTune)rack->songLink=discoverPluginTone(*rack->autoTune);
     report=u("HÁT LIVE 2024: ")+juce::String(succeeded.size())+u("/20 ô nhận đúng mã và trạng thái.");
     if(!missing.isEmpty())report+=u("\nChưa bật để tránh sai màu:\n")+missing.joinIntoString("\n");
     else if(!rack->ready())report+=u("\nĐủ plugin nhưng cấu hình âm thanh hoặc độ trễ chưa đạt.");
-    else report+=u("\nĐã nạp tuyến riêng MIC, BEAT, 3 FX và MASTER. Auto-Tune giữ key lưu trong project.");
+    else report+=u("\nĐã nạp tuyến riêng MIC, BEAT, 3 FX và MASTER. Tự gửi tone khi plugin công khai đủ Key/Scale.");
     return rack;
 }
 void Live2024Rack::prepare(double sr,int n){
-    maximum=n;phaseDelay=0;masterLatency=0;
+    maximum=n;phaseDelay=0;masterLatency=0;gainSmoothing=float(1.-std::exp(-1./(.020*sr)));
     voice.setSize(2,n);beatWork.setSize(2,n);result.setSize(2,n);
     for(auto& b:returns)b.setSize(2,n);
     for(auto& a:delay)for(auto& line:a)line.prepare(sr,2.);
@@ -177,13 +221,35 @@ void Live2024Rack::prepare(double sr,int n){
 }
 void Live2024Rack::reset(){
     for(auto& a:delay)for(auto& line:a)line.reset();
-    for(auto& list:chains)for(auto& insert:list)insert.plugin->reset();
+    for(auto& list:chains)for(auto& insert:list)insert.reset();
+}
+juce::Result Live2024Rack::sendSongKey(int note,bool minor){
+    if(!ready()||!autoTune||!songLink.complete())return juce::Result::fail(u("Auto-Tune của PJ chưa công khai đủ Key/Scale; giữ nguyên tone của dự án."));
+    if(note<0)return juce::Result::ok(); // Keep the project setting until the analysis yields a reliable key.
+    return applyPluginTone(*autoTune,songLink,note,minor);
+}
+juce::StringArray Live2024Rack::slotLabels()const{
+    juce::StringArray out;
+    for(const auto& slot:slots)out.add(slot.label+(slot.modern||slot.legacy?u(" · Đã nạp"):u(" · Chưa nạp")));
+    return out;
+}
+bool Live2024Rack::slotEditable(int i)const{
+    if(i<0||std::size_t(i)>=slots.size())return false;
+    const auto& s=slots[std::size_t(i)];
+    return s.modern||(s.legacy&&s.legacy->hasEditor());
+}
+std::unique_ptr<juce::Component> Live2024Rack::slotEditor(int i){
+    if(!slotEditable(i))return {};
+    auto& s=slots[std::size_t(i)];
+    if(s.legacy)return s.legacy->createEditor();
+    if(auto* editor=s.modern->createEditorIfNeeded())return std::unique_ptr<juce::Component>(editor);
+    return std::make_unique<juce::GenericAudioProcessorEditor>(*s.modern);
 }
 bool Live2024Rack::run(Bus b,juce::AudioBuffer<float>& z,int n){
     for(auto& ins:chains[b])if(!ins.process(z,n,midi))return false;
     return true;
 }
-void Live2024Rack::render(const float* mic,bool monitoring,float phoneGain,const juce::AudioBuffer<float>& beat,
+void Live2024Rack::render(const float* mic,bool monitoring,float phoneGain,float balance,const juce::AudioBuffer<float>& beat,
                          float* const* output,int channels,int n){
     if(!checked||n<=0||n>maximum)return;
     auto fail=[this]{checked=false;micPeak=0;mixPeak=0;fxPeak=0;};
@@ -195,7 +261,6 @@ void Live2024Rack::render(const float* mic,bool monitoring,float phoneGain,const
     if(!run(Mic,voice,n)||!run(Beat,beatWork,n)){fail();return;}
     for(int c=0;c<2;++c){
         voice.applyGain(c,0,n,micGain*phoneGain);
-        beatWork.applyGain(c,0,n,beatGain);
         for(std::size_t j=0;j<3;++j)returns[j].copyFrom(c,0,voice.getReadPointer(c),n,send[j]);
     }
     for(std::size_t j=0;j<3;++j){
@@ -208,12 +273,15 @@ void Live2024Rack::render(const float* mic,bool monitoring,float phoneGain,const
         d.push(x);return y;
     };
     float p=0,w=0;
-    for(int c=0;c<2;++c)for(int i=0;i<n;++i){
+    for(int i=0;i<n;++i){
+      backingMix+=(balance-backingMix)*gainSmoothing;
+      for(int c=0;c<2;++c){
         const auto v=align(0,c,voice.getSample(c,i));
-        const auto m=align(1,c,beatWork.getSample(c,i));
+        const auto m=align(1,c,beatWork.getSample(c,i)*beatGain*backingMix);
         float f=0;for(int j=0;j<3;++j)f+=align(j+2,c,returns[j].getSample(c,i));
         p=std::max(p,std::abs(v));w=std::max(w,std::abs(f));
         result.setSample(c,i,m+v+f);
+      }
     }
     if(!run(Master,result,n)){fail();return;}
     float max=0;

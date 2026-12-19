@@ -66,7 +66,7 @@ KaraokePage::KaraokePage(StudioMain& main):owner(main),browser(main.engine.liveM
         label->setJustificationType(juce::Justification::centredLeft);
         label->setColour(juce::Label::textColourId,juce::Colour(0xffb2c4d6));
     }
-    auto slider=[](juce::Slider& s,double lo,double hi,double step){s.setRange(lo,hi,step);s.setSliderStyle(juce::Slider::LinearHorizontal);s.setTextBoxStyle(juce::Slider::TextBoxRight,false,65,22);};slider(music,0,1.5,.01);music.setValue(e.liveMusic->gain.load(),juce::dontSendNotification);music.onValueChange=[this]{owner.engine.liveMusic->gain=static_cast<float>(music.getValue());};slider(micGain,-24,12,.1);micGain.setTextValueSuffix(" dB");micGain.setValue(e.inputDb.load(),juce::dontSendNotification);micGain.onValueChange=[this]{owner.engine.inputDb=static_cast<float>(micGain.getValue());};
+    auto slider=[](juce::Slider& s,double lo,double hi,double step){s.setRange(lo,hi,step);s.setSliderStyle(juce::Slider::LinearHorizontal);s.setTextBoxStyle(juce::Slider::TextBoxRight,false,65,22);};slider(music,0,1.5,.01);music.setValue(e.liveMusic->gain.load(),juce::dontSendNotification);music.onValueChange=[this]{auto& eng=owner.engine;const auto g=static_cast<float>(music.getValue());if(eng.live2024Active()){eng.referenceBeatBalance=g;owner.settings()->setValue("live2024BeatBalance",g);}else eng.liveMusic->gain=g;};slider(micGain,-24,12,.1);micGain.setTextValueSuffix(" dB");micGain.setValue(e.inputDb.load(),juce::dontSendNotification);micGain.onValueChange=[this]{owner.engine.inputDb=static_cast<float>(micGain.getValue());};
     const auto three=vocal::livePreset(false),four=vocal::livePreset(true);
     auto addRoom=[&](int i,const char* name,const char* property,auto field,auto param,
                      double maximum,double step=.5,double scale=100.,double minimum=0.,const char* suffix=" %"){
@@ -127,12 +127,40 @@ KaraokePage::KaraokePage(StudioMain& main):owner(main),browser(main.engine.liveM
     addTone(6,"Giọng đôi","double",e.toneDouble,0,100,1," %",100.);
     controls.addAndMakeVisible(toneTitle);controls.addAndMakeVisible(proVoice);controls.addAndMakeVisible(toneReset);controls.addAndMakeVisible(formantSwitch);
     controls.addAndMakeVisible(live2024Button);
+    controls.addAndMakeVisible(referencePlugins);
+    button(referencePlugins,"Mở plugin HÁT LIVE 2024",[this]{
+        const auto slots=owner.engine.referenceSlots();
+        if(slots.isEmpty()){owner.status(u("Nạp file HÁT LIVE 2024 trước để thấy các ô plugin."));return;}
+        juce::PopupMenu menu;
+        for(int i=0;i<slots.size();++i)
+            menu.addItem(i+1,slots[i],owner.engine.referenceSlotEditable(i));
+        auto safe=juce::Component::SafePointer<KaraokePage>(this);
+        menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(referencePlugins),[safe](int choice){
+            if(!safe||choice<=0)return;
+            auto& q=*safe;
+            q.referenceEditor.reset();
+            auto panel=q.owner.engine.referenceSlotEditor(choice-1);
+            if(!panel){q.owner.status(u("Ô này không có bảng chỉnh dùng được."));return;}
+            struct EditorWindow : juce::DocumentWindow {
+                EditorWindow(const juce::String& label,std::unique_ptr<juce::Component> editor)
+                :DocumentWindow(label,juce::Colours::darkgrey,closeButton){
+                    setUsingNativeTitleBar(true);
+                    const int w=editor->getWidth(),h=editor->getHeight();
+                    setContentOwned(editor.release(),true);
+                    centreWithSize(w,h);setVisible(true);
+                }
+                void closeButtonPressed()override{setVisible(false);clearContentComponent();}
+            };
+            q.referenceEditor=std::make_unique<EditorWindow>(q.owner.engine.referenceSlots()[choice-1],std::move(panel));
+        });
+    });
     button(live2024Button,"Nạp HÁT LIVE 2024 (.cpr)",[this]{
         auto& engine=owner.engine;
         if(engine.monitor.load()||engine.isRecording()||engine.isPlaying()){
             owner.status(u("Tắt mic, dừng phát và thu trước khi đổi preset."));
             return;
         }
+        referenceEditor.reset();
         if(engine.live2024Active()){
             engine.disableLive2024();
             live2024Report.clear();
@@ -145,7 +173,7 @@ KaraokePage::KaraokePage(StudioMain& main):owner(main),browser(main.engine.liveM
             [safe](const juce::FileChooser& fc){
                 if(!safe)return;
                 const auto file=fc.getResult();if(!file.existsAsFile())return;
-                safe->owner.status(u("Đang đối chiếu 20 plugin đã lưu với VST3 trên máy."));
+                safe->owner.status(u("Đang đối chiếu 20 ô plugin đã lưu với plugin trên máy."));
                 juce::MessageManager::callAsync([safe,file]{
                     if(!safe)return;
                     safe->live2024Report=safe->owner.engine.loadLive2024(file);
@@ -193,7 +221,15 @@ KaraokePage::KaraokePage(StudioMain& main):owner(main),browser(main.engine.liveM
     monitorLabel.setText(u("Giọng tai nghe"),juce::dontSendNotification);
     slider(monitorVocal,-18,18,.5);monitorVocal.setTextValueSuffix(" dB");
     monitorVocal.setValue(e.monitorVocalDb.load(),juce::dontSendNotification);
+    e.referenceVocalDb=float(juce::jlimit(-6.0,6.0,settings->getDoubleValue("live2024VocalDb",0.0)));
+    e.referenceBeatBalance=float(juce::jlimit(0.0,1.5,settings->getDoubleValue("live2024BeatBalance",1.0)));
     monitorVocal.onValueChange=[this]{
+        if(owner.engine.live2024Active()){
+            const auto value=juce::jlimit(-6.0,6.0,monitorVocal.getValue());
+            owner.engine.referenceVocalDb=float(value);
+            owner.settings()->setValue("live2024VocalDb",value);
+            return;
+        }
         owner.engine.monitorVocalDb.store(static_cast<float>(monitorVocal.getValue()));
         owner.settings()->setValue("v3OnlyMonitorDb",monitorVocal.getValue());
     };
@@ -282,23 +318,30 @@ void KaraokePage::sendKey(){
     const int base=automatic?locked.tonic:keySelect.getSelectedId()-1;
     const bool minor=automatic?locked.minor:scaleSelect.getSelectedId()==2;
     const int note=changing||base<0?-1:(base+music.semitones()+24)%12;
-    if(!ad&& (note!=lastKey||minor!=lastMinor||lastPlugin!=e.pluginInstance()||forceToneSend)){
+    if(!ad&& (note!=lastKey||minor!=lastMinor||lastPlugin!=e.pluginInstance()||lastReference!=e.live2024Active()||forceToneSend)){
         const auto sent=e.setLiveSongKey(note,minor);
-        lastPlugin=e.pluginInstance();lastKey=note;lastMinor=minor;forceToneSend=false;
+        lastPlugin=e.pluginInstance();lastReference=e.live2024Active();lastKey=note;lastMinor=minor;forceToneSend=false;
         if(sent.failed())owner.status(sent.getErrorMessage());
     }
     const auto text=changing?u("Chuyển tông · chờ xác nhận…"):note<0?u("Đang nghe nhạc để dò tone…"):
         (follow?u("Đang theo tông "):automatic?u("Giữ tông "):u("Chọn tay "))+juce::String(vocal::noteName(60+note))+(minor?" minor":" major");
     key.setText(ad?u("Quảng cáo · không gửi tone mới"):text,juce::dontSendNotification);
 }
-void KaraokePage::timerCallback(){if(!isVisible())return;auto& e=owner.engine;const auto names=e.inputNames();if(input.getNumItems()!=names.size()||(names.size()>0&&input.getItemText(0)!=names[0])){input.clear(juce::dontSendNotification);input.addItemList(names,1);}input.setSelectedItemIndex(e.inputChannel.load(),juce::dontSendNotification);if(!e.live2024Active())sendKey();const int n=e.liveMusic->semitones();offset.setText((n>0?"+":"")+juce::String(n)+u(" bán âm"),juce::dontSendNotification);down.setEnabled(n>-12);up.setEnabled(n<12);keySelect.setEnabled(!autoKey.getToggleState());scaleSelect.setEnabled(!autoKey.getToggleState());record.setButtonText(e.isRecording()?u("Dừng thu giọng"):u("Thu giọng"));
+void KaraokePage::timerCallback(){if(!isVisible())return;auto& e=owner.engine;const auto names=e.inputNames();if(input.getNumItems()!=names.size()||(names.size()>0&&input.getItemText(0)!=names[0])){input.clear(juce::dontSendNotification);input.addItemList(names,1);}input.setSelectedItemIndex(e.inputChannel.load(),juce::dontSendNotification);sendKey();const int n=e.liveMusic->semitones();offset.setText((n>0?"+":"")+juce::String(n)+u(" bán âm"),juce::dontSendNotification);down.setEnabled(n>-12);up.setEnabled(n<12);keySelect.setEnabled(!autoKey.getToggleState());scaleSelect.setEnabled(!autoKey.getToggleState());record.setButtonText(e.isRecording()?u("Dừng thu giọng"):u("Thu giọng"));
     if(!micGain.isMouseButtonDown())micGain.setValue(e.inputDb.load(),juce::dontSendNotification);
     const bool micOn=e.monitor.load();
     const bool useReference=e.live2024Active();
+    if(useReference!=lastReferenceSlider){
+        lastReferenceSlider=useReference;
+        monitorVocal.setRange(useReference?-6:-18,useReference?6:18,.5);
+        monitorLabel.setText(u(useReference?"Độ nổi giọng":"Giọng tai nghe"),juce::dontSendNotification);
+    }
+    if(!monitorVocal.isMouseButtonDown())monitorVocal.setValue(useReference?e.referenceVocalDb.load():e.monitorVocalDb.load(),juce::dontSendNotification);
+    referencePlugins.setEnabled(live2024Report.isNotEmpty());
     live2024Button.setButtonText(u(useReference?"Tắt HÁT LIVE 2024":"Nạp HÁT LIVE 2024 (.cpr)"));
     const bool shift=e.liveFormantEnabled.load();
     formantSwitch.setEnabled(!useReference);
-    music.setEnabled(!useReference);
+    if(!music.isMouseButtonDown())music.setValue(useReference?e.referenceBeatBalance.load():e.liveMusic->gain.load(),juce::dontSendNotification);
     formantSwitch.setButtonText(u(shift?"Đổi chất giọng: BẬT":"Đổi chất giọng: TẮT"));
     formantSwitch.setColour(juce::TextButton::buttonColourId,juce::Colour(shift?0xff176156:0xff2a3544));
     const auto onColour=juce::Colour(0xff69ddc3),offColour=juce::Colour(0xffadb9ca);
@@ -312,7 +355,7 @@ void KaraokePage::timerCallback(){if(!isVisible())return;auto& e=owner.engine;co
     levelLabel.setColour(juce::Label::textColourId,inUse?onColour:offColour);
     const auto micText=processed>.001f?u("Giọng có tín hiệu"):u("Chờ tiếng hát");
     const auto wetText=wet>.001f?u("Vang có tín hiệu"):u("Vang chờ tiếng");
-    liveSignal.setText(!micOn?u(useV4?"Bật mic để nghe V4 qua tai nghe":"Bật mic để nghe V3 qua tai nghe"):
+    liveSignal.setText(!micOn?u(useReference?"Bật mic để nghe HÁT LIVE 2024":useV4?"Bật mic để nghe V4 qua tai nghe":"Bật mic để nghe V3 qua tai nghe"):
         !e.inputPresent.load()?u("Kiểm tra ngõ mic trong Sound card"):micText+"  |  "+wetText,juce::dontSendNotification);
     followSections.setEnabled(autoKey.getToggleState()&&!owner.isBusy());
     mic.setButtonText(micOn?u("Mic: BẬT · Tắt"):u("Mic: TẮT · Bật"));
@@ -361,6 +404,7 @@ void KaraokePage::resized(){const int w=getWidth(),h=getHeight(),x=w-310;title.s
     proVoice.setBounds(sx,y,290,33);y+=39;
     formantSwitch.setBounds(sx,y,290,32);y+=36;
     live2024Button.setBounds(sx,y,290,34);y+=40;
+    referencePlugins.setBounds(sx,y,290,32);y+=38;
     toneTitle.setBounds(sx,y,190,24);toneReset.setBounds(sx+196,y,94,24);y+=28;
     for(auto& row:tone){row.label.setBounds(sx,y,108,28);row.slider.setBounds(sx+108,y,182,28);y+=31;}
     y+=6;

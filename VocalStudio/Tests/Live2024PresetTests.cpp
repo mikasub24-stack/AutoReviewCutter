@@ -1,5 +1,5 @@
 #include <cstring>
-#include "Live2024Preset.h"
+#include "LegacyLiveState.h"
 #include <iostream>
 #include <stdexcept>
 using S=std::string;
@@ -32,6 +32,20 @@ int main(){try{
  auto p=live2024::parse(std::span(reinterpret_cast<const std::uint8_t*>(f.data()),f.size()));
  check(p&&p->effects.size()==20&&p->micDb==-1.0&&p->micSendDb[2]==-11.,"exact layout and gains");
  auto preset=live2024::preset(p->effects[13]);check(preset.size()>100&&!std::memcmp(preset.data(),"VST3",4),"native preset");
+ live2024::Effect fx;
+ fx.cid="56535454657374000000000000000000";
+ S bank="VstW";be(bank,8,4);be(bank,1,4);be(bank,0,4);
+ bank+="CcnK";be(bank,156,4);bank+="FBCh";be(bank,2,4);bank+="Test";be(bank,1,4);
+ bank.append(172-bank.size(),0);be(bank,4,4);bank+="abcd";
+ fx.component.assign(bank.begin(),bank.end());
+ auto parsed=live2024::legacyBank(fx);
+ check(parsed&&parsed->id==0x54657374&&parsed->payload.size()==4&&parsed->payload.front()=='a',"exact legacy bank route");
+ fx.component[175]=7;
+ check(!live2024::legacyBank(fx),"invalid legacy payload size rejected");
+ fx.component[175]=4;fx.cid[6]='0';
+ check(!live2024::legacyBank(fx),"mismatched legacy plugin ID rejected");
+ fx.cid="56535454657374000000000000000000";fx.component.pop_back();
+ check(!live2024::legacyBank(fx),"truncated legacy bank rejected");
  f.pop_back();
  check(!live2024::parse(std::span(reinterpret_cast<const std::uint8_t*>(f.data()),f.size())),"truncated CPR rejected");
 }catch(const std::exception& e){std::cerr<<e.what()<<"\n";return 1;}
