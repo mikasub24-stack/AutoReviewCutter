@@ -107,24 +107,49 @@ bool setUnit(juce::AudioProcessorParameter& p,float value,bool seconds,float tol
     }
     return false;
 }
+bool setTimelessRatio(juce::AudioProcessorParameter& p,float desired){
+    const auto read=[&](float raw){
+        const auto s=p.getText(raw,128).trim();
+        return s.containsAnyOf("0123456789")?s.getFloatValue()*(s.contains("%")?.01f:1.f):-1.f;
+    };
+    if(std::abs(read(p.getValue())-desired)<=.012f)return true;
+    if(read(0.f)<0.f||read(0.f)>desired+.012f||read(1.f)<desired-.012f)return false;
+    float lo=0.f,hi=1.f;
+    for(int i=0;i<20;++i){
+        const float mid=.5f*(lo+hi);
+        const auto x=read(mid);
+        if(x<0.f)return false;
+        if(x<desired)lo=mid;else hi=mid;
+    }
+    const float raw=desired==0.f?0.f:.5f*(lo+hi);
+    if(std::abs(read(raw)-desired)>.012f)return false;
+    p.setValueNotifyingHost(raw);
+    return std::abs(read(p.getValue())-desired)<=.012f;
+}
 bool setExternalTail(juce::AudioPluginInstance& p,VendorVocalRack::Slot slot,float time,float preMs,float feedback){
     if(slot==VendorVocalRack::Echo){
-        if(auto* sync=uniqueControl(p,{"sync","temposync","delaysync"}))
-            if(!setBandChoice(*sync,{"off","free","nosync","0","false"}))return false;
-        auto* left=uniqueControl(p,{"delaytime","leftdelay","delayleft","leftdelaytime","delaytimeleft","delayl","delaytimel"});
-        auto* right=uniqueControl(p,{"rightdelay","delayright","rightdelaytime","delaytimeright","delayr","delaytimer"});
-        auto* fb=uniqueControl(p,{"feedback","delayfeedback","leftfeedback","feedbackleft"});
-        auto* fbR=uniqueControl(p,{"rightfeedback","feedbackright"});
-        return left&&fb&&setUnit(*left,time,true,.010f)&&(!right||setUnit(*right,time,true,.010f))
-            &&setUnit(*fb,feedback,false,2.f)&&(!fbR||setUnit(*fbR,feedback,false,2.f));
+        auto* syncL=uniqueControl(p,{"delay1sync"});auto* syncR=uniqueControl(p,{"delay2sync"});
+        auto* left=uniqueControl(p,{"delay1time"});auto* right=uniqueControl(p,{"delay2time"});
+        auto* fb=uniqueControl(p,{"delay1feedback"});auto* fbR=uniqueControl(p,{"delay2feedback"});
+        auto* crossL=uniqueControl(p,{"delay1crossfeedback"});auto* crossR=uniqueControl(p,{"delay2crossfeedback"});
+        return syncL&&syncR&&left&&right&&fb&&fbR&&crossL&&crossR
+            &&setBandChoice(*syncL,{"free"})&&setBandChoice(*syncR,{"free"})
+            &&setUnit(*left,time,true,.010f)&&setUnit(*right,time,true,.010f)
+            &&setTimelessRatio(*fb,feedback*.01f)&&setTimelessRatio(*fbR,feedback*.01f)
+            &&setTimelessRatio(*crossL,0.f)&&setTimelessRatio(*crossR,0.f);
     }
     auto* space=uniqueControl(p,{"space"});
     auto* pre=uniqueControl(p,{"predelay"});
     return space&&pre&&setUnit(*space,time,true,.12f)&&setUnit(*pre,preMs*.001f,true,.010f);
 }
 bool wetProgram(juce::AudioPluginInstance& p,VendorVocalRack::Slot slot){
-    auto* mix=uniqueControl(p,{"mix","drywet","wetdry","outputmix"});
-    if(!mix||!setUnit(*mix,100.f,false,1.f))return false;
+    if(slot==VendorVocalRack::Echo){
+        auto* dry=uniqueControl(p,{"dryenabled"});
+        if(!dry||!setBandChoice(*dry,{"disabled","off","false","0"})||!adjustDb(p,"Wet Level",0.f))return false;
+    }else{
+        auto* mix=uniqueControl(p,{"mix","drywet","wetdry","outputmix"});
+        if(!mix||!setUnit(*mix,100.f,false,1.f))return false;
+    }
     return setExternalTail(p,slot,slot==VendorVocalRack::ShortRoom?.48f:slot==VendorVocalRack::LongRoom?1.65f:.175f,
                            slot==VendorVocalRack::ShortRoom?0.f:52.f,14.f);
 }
@@ -299,11 +324,11 @@ juce::String VendorVocalRack::loadKnown(juce::AudioPluginFormatManager& formats,
             }
         }else if(p&&adjustDb(*p,"Threshold",threshold)){
             if(slot==DeEsser){
-                if(auto* mode=uniqueControl(*p,{"processingmode","processing","bandmode"}))
+                if(auto* mode=uniqueControl(*p,{"bandprocessing","processingmode","processing","bandmode"}))
                     setBandChoice(*mode,{"wideband","wide"});
                 if(auto* os=uniqueControl(*p,{"oversampling"}))setBandChoice(*os,{"off","1x","none"});
                 if(auto* look=uniqueControl(*p,{"lookaheadenable","lookaheadenabled","lookaheadon","lookaheadactive"}))
-                    setBandChoice(*look,{"off","0","disabled","false"});
+                    setBandChoice(*look,{"off","0","disabled","false","no"});
                 if(auto* time=uniqueControl(*p,{"lookahead","lookaheadtime"}))
                     setUnit(*time,0.f,true,.0002f);
             }
