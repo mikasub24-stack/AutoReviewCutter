@@ -16,6 +16,7 @@ const PRE_GUN = /ancient|medieval|classic|bronze|iron|fiction/;   // thời trư
 
 import { unitAt, slot } from './native-battle-plan.js';
 import { Crowd } from './native-crowd.js';
+import { blockedByGround } from './native-sight.js';
 export { unitAt, slot };
 
 // người ngồi trên ngựa: dáng ngồi ghế được sửa thành ngồi cưỡi: hai đùi dạng ra ôm sườn ngựa, cẳng chân buông xuôi (thời cổ không có bàn đạp)
@@ -299,8 +300,10 @@ export class NativeBattle extends Battle {
     if (shooting && tc && (a.fireT -= dt) <= 0) {
       a.fireT = (k.do === 'fire' || k.do === 'prone' ? .7 : 1.3) * (.6 + R() * .8);
       const wa = Math.atan2(tc[0] - a.pos.x, tc[1] - a.pz), f3 = V3(Math.sin(wa), 0, Math.cos(wa)), y = H(a.pos.x, a.pz) + a.hy + (/prone/.test(a.cn || '') ? .35 : /kneel/.test(a.cn || '') ? .9 : 1.35);
-      const mp = V3(a.pos.x, y, a.pz).addScaledVector(f3, 1.0); fx.muzzle(mp, f3, 1, { gun: a.kit && a.kit.gun, nat: (a.side && a.side.id) || (a.sd ? this.n1 : this.n0) });
-      fx.tracer(mp, V3(tc[0] + (R() - .5) * 6, H(tc[0], tc[1]) + thi + 1, tc[1] + (R() - .5) * 6), 110);
+      const mp = V3(a.pos.x, y, a.pz).addScaledVector(f3, 1.0), info = { gun: a.kit && a.kit.gun, nat: (a.side && a.side.id) || (a.sd ? this.n1 : this.n0) };
+      const aimP = V3(tc[0] + (R() - .5) * 6, H(tc[0], tc[1]) + thi + 1, tc[1] + (R() - .5) * 6);
+      if (blockedByGround(H, mp, aimP)) fx.emit('rifle', mp, .38, 0, info);   /* mục tiêu khuất sau đồi, gò: nghe tiếng bắn, không có tia lửa, đạn ghim vào sườn đồi */
+      else { fx.muzzle(mp, f3, 1, info); fx.tracer(mp, aimP, 110); }
     }
     if (!moving && k.do === 'hold') this.idle(a);
     const rf = (a.gear || []).find(g => g.userData.rifle); if (rf) S.updateRifle?.(a, { pose: (a.cn || '').replace(/^(pose|move|clip|once)_/, '') });

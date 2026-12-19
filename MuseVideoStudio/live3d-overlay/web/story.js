@@ -10,6 +10,7 @@ import { FX } from './fx.js';
 import { foliageLift, scenicAirHeight } from './auto-film.js';
 import { NativeFilm } from './native-film.js';
 import { buildNativeScene } from './native-stage.js';
+import { flattenFightHills, moveBlockersOffFight } from './native-sight.js';
 import { nativeLegRig, nativeHandRig, nativeWristPose, stabilizePlantedFoot, calibrateBoots, levelNativeBoots, keepToeAboveDeck, makeNativeGaze, restoreGaze, nativeStageGaze, makeNativeHumanPolish, resetNativeHuman, nativeHumanPosture, nativeRelaxedArms, nativeDisplacementGait, straightenStandingLegs } from './native-rig.js';
 import { flagTexture } from './flags.js';
 import { makeBridge, makeVillage, houseStyleFor, makeFortress } from './build.js';
@@ -134,8 +135,9 @@ export class Story {
     this.dispose(); this._airCameraLift = null; this._airCameraSide = null; this.covers = []; this.scenerySolids = []; this._airViewSubject = null; const tl = this.tl, sc = tl.scenes[i]; this.sceneIx = i; this.t0 = sc.t0; this.T = Number.isFinite(sc.t0) ? sc.t0 : (this.T || 0); /* T là giờ trên cả video: tiếng súng, nổ, bước chân ghi theo T; vẽ một phần các cảnh (nhiều cửa sổ, tiếp tục dựng) mà không đặt T thì giờ sự kiện lệch và Muse bỏ hết */ this.dur = Math.max(.1, sc.t1 - sc.t0); this.sc = sc; this.local = 0; this.mixers = [];
     const war = this.POSES.warPlaces.includes(sc.place), weather = sceneWeather(sc); this.weather = weather;
     const rough = ['battlefield', 'ruins', 'fortress', 'jungle', 'mountain', 'hamlet', 'trench', 'warcamp', 'landing'].includes(sc.place);
-    const native = this.autoFilm && sc.nativeStage;
+    const native = this.autoFilm && sc.nativeStage && flattenFightHills(sc.nativeStage);   /* đồi cao nằm đúng chỗ đánh nhau thì hạ thành gò: thấy lính, không chỉ thấy vách đồi */
     this.env = native ? buildNativeScene(this.scene,this.renderer,native,sc.actors.map(a=>a.id),this.hdri?.(sc.tod||"day",""),this.world,fixWorldMats,this.mtex) : sc.noenv ? { hgt: () => 0, groundY: 0, update() { }, flatR: 60, sun: null, hemi: null } : buildEnv(this.scene, this.renderer, { aerialCamera: this.autoFilm && sc.place === 'sky', tod: sc.tod || 'day', weather, terrain: ['mountain', 'jungle', 'landing'].includes(sc.place) ? 'mountain' : 'plain', river: sc.place === 'river' || sc.place === 'lakeside', riverDeep: sc.place === 'river' && crossMode(sc, (sc.war && sc.war.vehicles) || []) !== 'wade',   /* qua bằng thuyền / cầu thì sông phải sâu; lội thì sông cạn */ indoor: sc.place === 'warroom', enclosedSet: this.autoFilm && sc.place === 'warroom', riverZ: sc.place === 'river' ? (crossMode(sc, (sc.war && sc.war.vehicles) || []) !== 'wade' ? -14 : -8) : 9,   /* bến sông thời chiến: sông chảy trước mặt người diễn, không nằm sau lưng máy quay */ seed: 11 + i * 7, craters: ['battlefield', 'ruins', 'trench', 'hamlet'].includes(sc.place) ? 10 : 0, jungle: sc.place === 'jungle' || (this.autoFilm && sc.place === 'sky' && sc.aerialTerrain === 'forest'), sea: sc.place === 'sea', pits: sc.place === 'jungle' ? vcPits(11 + i * 7) : [], trench: sc.place === 'trench' ? (sc.trench || {}) : null, world: this.world, fixMats: fixWorldMats, hdri: this.hdri ? this.hdri(sc.tod || 'day', weather) : null, groundTex: this.groundTex ? this.groundTex(this.autoFilm && sc.place === 'sky' && sc.aerialTerrain === 'forest' ? 'jungle' : sc.place) : null });
+    if (native && this.env && this.env.solids) moveBlockersOffFight(this.env, native);   /* khối đá, vách cao nằm đúng chỗ lính đứng thì dời ra làm phông nền phía sau bên đang tiến */
     if (!native && !sc.noenv) buildPlace(this.scene, sc.place, sc.tod, this);
     const seatSet = new Set(); this.actors = [];
     sc.actors.forEach((row, ai) => this.actors.push(this.makeActor(row, ai, sc, tl)));

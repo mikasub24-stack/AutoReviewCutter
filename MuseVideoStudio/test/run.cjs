@@ -61,6 +61,7 @@ require('./life-motion.test.cjs');
 require('./life-airdrop.test.cjs');
 require('./life-crowd.test.cjs');
 require('./life-event-clock.test.cjs');
+require('./life-sight.test.cjs');
 require('./life-blender-install.test.cjs');
 require('./life-blender-parallel.test.cjs');
 require('./flow-runner.test.cjs');

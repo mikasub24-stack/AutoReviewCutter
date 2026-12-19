@@ -103,6 +103,11 @@ Live3D và Muse là hai lịch sử riêng trong cùng repo (Live3D: gốc là `
 - Video chiến trận ra hình đen ở 1.26.67/1.26.68: `native-battle.js` gán `this.crowd = new Crowd()` ghi đè `this.crowd` là MẢNG lính của `Battle` (engine: `push`, `filter`, `for...of`) → `this.crowd.push is not a function (battle.js:48)` → storymain vẽ giản lược rồi khung đen. Đổi bản đồ né xác thành `this.walk`. Test `life-crowd.test.cjs` có chốt không gán lại `this.crowd`.
 - Cách dựng thử Live3D không GPU trong sandbox (bắt được lỗi trên): `git archive github/live3d-engine live3d live3d-app`, `node live3d-app/sync-web.cjs`, chép `live3d-overlay/web/*.js` đè lên `live3d-app/web`, rồi `LIVE3D_SOFT=1 LIVE3D_NOSANDBOX=1 xvfb-run -a electron --no-sandbox . -- spec.json outdir` (spec = timeline có `only:[i]`, `W,H` nhỏ, `fps` thấp, cảnh cắt ngắn). Đọc lỗi trong log (`Live3D: cảnh N lỗi khi dựng`) và `events.json`.
 
+## Cập nhật 19/12: bản 1.26.70
+- Cảnh chiến trận chỉ thấy vách đồi (Hengyang cảnh 45/46): kịch bản (kich-ban.json) dựng `southern_hills` là khối `loft` đá 24x16x10 m ở [0,0,-18] đúng chỗ `battle.units` (tiến công về [0,-16], [0,-24]) nên lính lọt vào khối, đạn ghim vào vách. `live3d-overlay/web/native-sight.js`: `flattenFightHills` (terrain.features kind hill cao > 2,2 m mà có mốc lính trong vòng thì hạ còn 2,2 m), `moveBlockersOffFight` (env.solids cao >= 3 m, rộng >= 5 m, diện tích >= 60 m2 mà đè lên mốc lính thì dời ra sau bên tiến công, tối đa 28 m; mốc `high` bỏ qua), `blockedByGround` (native-battle: mục tiêu khuất sau đồi thì chỉ phát tiếng `rifle` gain .38, không tia lửa/đạn). Gọi trong story.js (ngay trước và sau buildNativeScene). Test `life-sight.test.cjs`.
+- Mốc battle trong kich-ban.json dùng `line` (số dòng lời kể), Live3D nhận `p` (phần trăm 0-100): khi dựng thử một cảnh lấy từ kich-ban phải đổi line/maxLine*100 và bỏ đơn vị `howitzer` (cần mẫu vẽ riêng).
+- Thời tiết `warSetup.weather` «dry heat and dust» làm nền đất cằn (Hồ Nam thật thì xanh): chưa có luật tự chọn nền theo nơi và mùa của truyện.
+
 ## Chạy kiểm thử
 - Muse: `cd MuseVideoStudio && for t in life life-war life-live3d-errors life-quality life-film life-war-sound life-model-steps life-forest life-places life-nations life-motion life-assets life-airdrop; do node --test test/$t.test.cjs; done`
 - Live3D: `cd live3d && node --test tests/shape.test.mjs`
