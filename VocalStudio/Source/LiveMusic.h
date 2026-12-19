@@ -82,7 +82,7 @@ public:
     LiveMusic(const LiveMusic&)=delete;LiveMusic& operator=(const LiveMusic&)=delete;
     void start();void stop();
     std::size_t push(const float* const* channels,int numChannels,int frames) noexcept;
-    void render(float* left,float* right,int frames,double outputRate) noexcept;
+    void render(float* left,float* right,int frames,double outputRate,bool projectGain=false) noexcept;
     void beginSong();
     void setSemitones(int) noexcept;
     int semitones() const noexcept;

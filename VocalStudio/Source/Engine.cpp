@@ -68,6 +68,28 @@ bool StudioEngine::loadLiveLevel(){
     }
     return false;
 }
+juce::String StudioEngine::loadLive2024(const juce::File& file){
+    if(monitor.load()||isRecording()||isPlaying())
+        return juce::String::fromUTF8("Tắt mic và dừng phát/thu trước khi nạp preset.");
+    if(!file.existsAsFile()||file.getSize()<=0||file.getSize()>64*1024*1024)
+        return juce::String::fromUTF8("File Cubase không hợp lệ hoặc quá lớn.");
+    juce::MemoryBlock bytes;
+    if(!file.loadFileAsData(bytes))return juce::String::fromUTF8("Không đọc được file .cpr.");
+    const auto p=live2024::parse(std::span(static_cast<const std::uint8_t*>(bytes.getData()),bytes.getSize()));
+    if(!p)return juce::String::fromUTF8("File chưa khớp cấu trúc HÁT LIVE 2024 đã xác minh. Không đổi đường tiếng.");
+    juce::String report;
+    auto rack=Live2024Rack::load(*p,pluginFormats,rate(),blockSize(),report);
+    withAudioStopped([&]{
+        referenceEnabled=false;
+        live2024Rack=std::move(rack);
+        resetProcessing();
+        referenceEnabled=live2024Rack&&live2024Rack->ready();
+    });
+    return report;
+}
+void StudioEngine::disableLive2024(){
+    withAudioStopped([&]{referenceEnabled=false;resetProcessing();});
+}
 void StudioEngine::loadLiveInstalledColor(){
     if(!callbackAttached)liveColorRack.loadKnown(pluginFormats,true);
 }
@@ -83,7 +105,7 @@ void StudioEngine::withAudioStopped(const std::function<void()>& edit){const boo
 void StudioEngine::prepare(double sr,int block){
     sampleRate.store(sr>0?sr:48000);currentBlock.store(juce::jlimit(16,8192,block));const auto n=currentBlock.load();
     vocalBus.setSize(2,n);roomInput.setSize(2,n);roomSmall.setSize(2,n);roomPlate.setSize(2,n);liveEchoBus.setSize(2,n);space.prepare(rate(),n);for(auto& f:spaceWetMud)f.configure(vocal::Biquad::peak,rate(),310,.8,-3.0);vendorRack.prepare(rate(),n);liveColorRack.prepare(rate(),n);musicBus.setSize(2,n);monoInput.setSize(1,n);alignedDry.setSize(2,n);liveTuneBlend.prepare(rate());clipHoldSamples=0;inputClipped.store(false);playbackFx.prepare(rate());monitorFx.prepare(rate());vocalAmbience.prepare(rate());v3RoomFx.prepare(rate());liveTone.prepare(rate());liveRider.prepare(rate());liveLimiter.prepare(rate());rider.prepare(rate());v3DirectLevel.prepare(rate());limiter.prepare(rate());micNoise.prepare(rate());playbackNoise.prepare(rate());
-    liveFallback.prepare(rate());liveFormant.prepare(rate(),n);liveFormantDelay=liveFormant.latency();
+    liveFallback.prepare(rate());if(live2024Rack)live2024Rack->prepare(rate(),n);liveFormant.prepare(rate(),n);liveFormantDelay=liveFormant.latency();
     levelMidi.ensureSize(256);
     if(liveSlot){
         liveSlot->releaseResources();
@@ -95,7 +117,7 @@ void StudioEngine::prepare(double sr,int block){
     if(plugin){plugin->setPlayConfigDetails(pluginInputs.load(),pluginOutputs.load(),rate(),n);plugin->prepareToPlay(rate(),n);pluginLatency.store(juce::jlimit(0,static_cast<int>(rate()*2),plugin->getLatencySamples()));const double tail=plugin->getTailLengthSeconds();pluginTailSeconds.store(std::isfinite(tail)?juce::jlimit(0.0,30.0,tail):0);}
     resetProcessing();
 }
-void StudioEngine::resetProcessing(){currentMaster=vocal::dbToGain(masterDb.load());currentMonitorVocalGain=1;monitorVocalPeak.store(0);monitorEffectsPeak.store(0);playbackFx.reset();monitorFx.reset();vocalAmbience.reset();liveFallback.reset();liveTone.reset();liveFormant.reset();liveFormantWas=false;if(liveSlot)liveSlot->reset();v3RoomFx.reset();liveRider.reset();liveLimiter.reset();rider.reset();v3DirectLevel.reset();space.reset();vendorRack.reset();liveColorRack.reset();liveReturnGain={};spaceShortGain=spaceLongGain=spaceEnv=spaceGlue=spaceSpread=spaceDistance=0;for(auto& f:spaceWetMud)f.reset();limiter.reset();micNoise.reset();playbackNoise.reset();liveTuneBlend.reset();liveTuneWasActive=false;for(auto& d:musicDelay)d.reset();if(plugin)plugin->reset();for(auto& t:tracks){const float p=juce::jlimit(-1.0f,1.0f,t->pan.load());const float g=vocal::dbToGain(t->gainDb.load())*(t->audio.getNumChannels()>1?1.41421356f:1.0f);t->leftGain=g*std::cos((p+1)*static_cast<float>(vocal::pi)*.25f);t->rightGain=g*std::sin((p+1)*static_cast<float>(vocal::pi)*.25f);}}
+void StudioEngine::resetProcessing(){currentMaster=vocal::dbToGain(masterDb.load());currentMonitorVocalGain=1;monitorVocalPeak.store(0);monitorEffectsPeak.store(0);playbackFx.reset();monitorFx.reset();vocalAmbience.reset();liveFallback.reset();if(live2024Rack)live2024Rack->reset();liveTone.reset();liveFormant.reset();liveFormantWas=false;if(liveSlot)liveSlot->reset();v3RoomFx.reset();liveRider.reset();liveLimiter.reset();rider.reset();v3DirectLevel.reset();space.reset();vendorRack.reset();liveColorRack.reset();liveReturnGain={};spaceShortGain=spaceLongGain=spaceEnv=spaceGlue=spaceSpread=spaceDistance=0;for(auto& f:spaceWetMud)f.reset();limiter.reset();micNoise.reset();playbackNoise.reset();liveTuneBlend.reset();liveTuneWasActive=false;for(auto& d:musicDelay)d.reset();if(plugin)plugin->reset();for(auto& t:tracks){const float p=juce::jlimit(-1.0f,1.0f,t->pan.load());const float g=vocal::dbToGain(t->gainDb.load())*(t->audio.getNumChannels()>1?1.41421356f:1.0f);t->leftGain=g*std::cos((p+1)*static_cast<float>(vocal::pi)*.25f);t->rightGain=g*std::sin((p+1)*static_cast<float>(vocal::pi)*.25f);}}
 void StudioEngine::audioDeviceAboutToStart(juce::AudioIODevice* device){if(!device)return;if(recording.load()&&!suspending.load()){recordingFault.store(2);activeWriter.store(nullptr);recording.store(false);}driverInputLatency.store(device->getInputLatencyInSamples());driverOutputLatency.store(device->getOutputLatencyInSamples());prepare(device->getCurrentSampleRate(),device->getCurrentBufferSizeSamples());}
 void StudioEngine::audioDeviceStopped(){if(recording.load()&&!suspending.load()){recordingFault.store(2);activeWriter.store(nullptr);recording.store(false);}inputPresent.store(false);}
 void StudioEngine::audioDeviceError(const juce::String& error){juce::ignoreUnused(error);recordingFault.store(2);}
@@ -161,10 +183,18 @@ void StudioEngine::processChunk(const float* input,float* const* output,int chan
     if(!useV3&&rolling&&(!liveMode.load()||audition)&&!calibrationInputOnly.load()){for(std::size_t trackIndex=0;trackIndex<(audition?1:tracks.size());++trackIndex){auto& t=audition?*eqAudition:*tracks[trackIndex];if(!audition&&(t.mute.load()||(anySolo&&!t.solo.load())))continue;auto& bus=t.vocal?vocalBus:musicBus;const float pan=juce::jlimit(-1.0f,1.0f,t.pan.load());const float g=vocal::dbToGain(t.gainDb.load())*(t.audio.getNumChannels()>1?1.41421356f:1.0f);const float gl=g*std::cos((pan+1)*static_cast<float>(vocal::pi)*.25f),gr=g*std::sin((pan+1)*static_cast<float>(vocal::pi)*.25f);
         for(int i=0;i<count;++i){t.leftGain+=(gl-t.leftGain)*smoothing;t.rightGain+=(gr-t.rightGain)*smoothing;const double seconds=static_cast<double>(startFrame+i)/sr-t.start;if(seconds<0||seconds>=t.duration())continue;const double position=(seconds+t.trimIn)*t.sourceRate;const auto frame=static_cast<juce::int64>(position);if(frame<0||frame>=t.audio.getNumSamples())continue;const int a=static_cast<int>(frame),b=juce::jmin(a+1,t.audio.getNumSamples()-1);const float blend=static_cast<float>(position-frame);const int right=t.audio.getNumChannels()>1?1:0;const float l=t.audio.getSample(0,a)+(t.audio.getSample(0,b)-t.audio.getSample(0,a))*blend;const float r=t.audio.getSample(right,a)+(t.audio.getSample(right,b)-t.audio.getSample(right,a))*blend;bus.addSample(0,i,l*t.leftGain);bus.addSample(1,i,r*t.rightGain);}}
     }
-    if(liveMonitor&&liveMode.load()&&!audition)liveMusic->render(musicBus.getWritePointer(0),musicBus.getWritePointer(1),count,sr);
+    if(liveMonitor&&liveMode.load()&&!audition)liveMusic->render(musicBus.getWritePointer(0),musicBus.getWritePointer(1),count,sr,useV3&&live2024Active());
     const bool calibration=calibrationInputOnly.load();
     const float liveTrim=useV3?vocal::dbToGain(fx.inputDb):1.f;
     const bool liveInput=liveMonitor&&monitor.load()&&input;
+    if(useV3&&liveMonitor&&!calibration&&live2024Active()){
+        const float phones=monitorVocalDb.load();
+        const float g=vocal::dbToGain(std::isfinite(phones)?std::clamp(phones,-18.f,18.f):0.f);
+        live2024Rack->render(input,liveInput,g,musicBus,output,channels,count);
+        monitorVocalPeak=live2024Rack->micPeak.load();monitorEffectsPeak=live2024Rack->fxPeak.load();
+        outputPeak=live2024Rack->mixPeak.load();
+        return;
+    }
     const float noise=(useV3||fx.bypass||calibration)?0.0f:noiseReduction.load();
     for(int i=0;i<count;++i){
         if(useV3){
@@ -411,6 +441,7 @@ juce::String StudioEngine::karaokeLatencySummary() const {
     const auto route=vocal::monitorRoute(true,fastKaraokeMonitor.load(),plugin&&!pluginBypassed.load(),
         plugin&&heldForUnknownKey.load(),pluginLatency.load());
     const auto hardware=(driverInputLatency.load()+driverOutputLatency.load())*scale;
+    if(live2024Active())return juce::String::fromUTF8("HÁT LIVE 2024 · Kiểm âm ~")+juce::String(hardware+live2024Rack->delaySamples()*scale,1)+juce::String::fromUTF8(" ms (ước tính)");
     const int formant=liveFormantEnabled.load()?liveFormantDelay.load():0;
     const auto processing=(route.pluginDelay+formant+static_cast<int>(liveLimiter.latency()))*scale;
     return juce::String::fromUTF8("Kiểm âm ~")+juce::String(hardware+processing,1)+" ms"

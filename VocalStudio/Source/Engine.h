@@ -11,6 +11,7 @@
 #include "VoiceFit.h"
 #include "VoiceTone.h"
 #include "LiveFormant.h"
+#include "Live2024Rack.h"
 #include "PluginTone.h"
 #include <atomic>
 #include <functional>
@@ -40,6 +41,10 @@ public:
     juce::AudioPluginFormatManager pluginFormats;
     juce::String openDevice(const juce::String& savedXml={});
     bool loadLiveLevel();
+    juce::String loadLive2024(const juce::File&);
+    void disableLive2024();
+    bool live2024Active() const noexcept{return referenceEnabled.load()&&live2024Rack&&live2024Rack->ready();}
+    std::atomic<bool> referenceEnabled{false};
     void loadLiveInstalledColor();
     void updateInstalledAmbience();
     bool livePluginFound(vocal::VendorVocalRack::Slot slot) const noexcept { return liveColorRack.moduleFound(slot); }
@@ -195,6 +200,7 @@ private:
     vocal::LiveLevel liveFallback;
     vocal::VoiceTone liveTone;
     vocal::LiveFormant liveFormant;
+    std::unique_ptr<Live2024Rack> live2024Rack;
     bool liveFormantWas=false;
     vocal::VocalChain v3RoomFx;
     vocal::VoiceRide liveRider;

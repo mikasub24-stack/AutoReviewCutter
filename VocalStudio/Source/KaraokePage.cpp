@@ -126,6 +126,34 @@ KaraokePage::KaraokePage(StudioMain& main):owner(main),browser(main.engine.liveM
     addTone(5,"Mượt","smooth",e.toneSmooth,0,100,1," %",100.);
     addTone(6,"Giọng đôi","double",e.toneDouble,0,100,1," %",100.);
     controls.addAndMakeVisible(toneTitle);controls.addAndMakeVisible(proVoice);controls.addAndMakeVisible(toneReset);controls.addAndMakeVisible(formantSwitch);
+    controls.addAndMakeVisible(live2024Button);
+    button(live2024Button,"Nạp HÁT LIVE 2024 (.cpr)",[this]{
+        auto& engine=owner.engine;
+        if(engine.monitor.load()||engine.isRecording()||engine.isPlaying()){
+            owner.status(u("Tắt mic, dừng phát và thu trước khi đổi preset."));
+            return;
+        }
+        if(engine.live2024Active()){
+            engine.disableLive2024();
+            live2024Report.clear();
+            owner.status(u("Đã tắt HÁT LIVE 2024. Giữ nguyên V3/V4."));
+            return;
+        }
+        live2024Chooser=std::make_unique<juce::FileChooser>(u("Chọn bản HÁT LIVE 2024.cpr"),juce::File{},"*.cpr");
+        auto safe=juce::Component::SafePointer<KaraokePage>(this);
+        live2024Chooser->launchAsync(juce::FileBrowserComponent::openMode|juce::FileBrowserComponent::canSelectFiles,
+            [safe](const juce::FileChooser& fc){
+                if(!safe)return;
+                const auto file=fc.getResult();if(!file.existsAsFile())return;
+                safe->owner.status(u("Đang đối chiếu 20 plugin đã lưu với VST3 trên máy."));
+                juce::MessageManager::callAsync([safe,file]{
+                    if(!safe)return;
+                    safe->live2024Report=safe->owner.engine.loadLive2024(file);
+                    safe->owner.status(safe->live2024Report);
+                    safe->resized();
+                });
+            });
+    });
     e.liveFormantEnabled.store(settings->getBoolValue("liveFormantStudio",false));
     button(formantSwitch,"Đổi chất giọng: TẮT",[this]{
         auto& engine=owner.engine;
@@ -263,10 +291,14 @@ void KaraokePage::sendKey(){
         (follow?u("Đang theo tông "):automatic?u("Giữ tông "):u("Chọn tay "))+juce::String(vocal::noteName(60+note))+(minor?" minor":" major");
     key.setText(ad?u("Quảng cáo · không gửi tone mới"):text,juce::dontSendNotification);
 }
-void KaraokePage::timerCallback(){if(!isVisible())return;auto& e=owner.engine;const auto names=e.inputNames();if(input.getNumItems()!=names.size()||(names.size()>0&&input.getItemText(0)!=names[0])){input.clear(juce::dontSendNotification);input.addItemList(names,1);}input.setSelectedItemIndex(e.inputChannel.load(),juce::dontSendNotification);sendKey();const int n=e.liveMusic->semitones();offset.setText((n>0?"+":"")+juce::String(n)+u(" bán âm"),juce::dontSendNotification);down.setEnabled(n>-12);up.setEnabled(n<12);keySelect.setEnabled(!autoKey.getToggleState());scaleSelect.setEnabled(!autoKey.getToggleState());record.setButtonText(e.isRecording()?u("Dừng thu giọng"):u("Thu giọng"));
+void KaraokePage::timerCallback(){if(!isVisible())return;auto& e=owner.engine;const auto names=e.inputNames();if(input.getNumItems()!=names.size()||(names.size()>0&&input.getItemText(0)!=names[0])){input.clear(juce::dontSendNotification);input.addItemList(names,1);}input.setSelectedItemIndex(e.inputChannel.load(),juce::dontSendNotification);if(!e.live2024Active())sendKey();const int n=e.liveMusic->semitones();offset.setText((n>0?"+":"")+juce::String(n)+u(" bán âm"),juce::dontSendNotification);down.setEnabled(n>-12);up.setEnabled(n<12);keySelect.setEnabled(!autoKey.getToggleState());scaleSelect.setEnabled(!autoKey.getToggleState());record.setButtonText(e.isRecording()?u("Dừng thu giọng"):u("Thu giọng"));
     if(!micGain.isMouseButtonDown())micGain.setValue(e.inputDb.load(),juce::dontSendNotification);
     const bool micOn=e.monitor.load();
+    const bool useReference=e.live2024Active();
+    live2024Button.setButtonText(u(useReference?"Tắt HÁT LIVE 2024":"Nạp HÁT LIVE 2024 (.cpr)"));
     const bool shift=e.liveFormantEnabled.load();
+    formantSwitch.setEnabled(!useReference);
+    music.setEnabled(!useReference);
     formantSwitch.setButtonText(u(shift?"Đổi chất giọng: BẬT":"Đổi chất giọng: TẮT"));
     formantSwitch.setColour(juce::TextButton::buttonColourId,juce::Colour(shift?0xff176156:0xff2a3544));
     const auto onColour=juce::Colour(0xff69ddc3),offColour=juce::Colour(0xffadb9ca);
@@ -298,13 +330,17 @@ void KaraokePage::timerCallback(){if(!isVisible())return;auto& e=owner.engine;co
         return u(name)+(e.livePluginActive(slot)?u(": ĐÃ NẠP"):
             e.livePluginFound(slot)?u(": thấy, chưa nạp · nội bộ"):u(": không thấy · nội bộ"));
     };
-    info+="\n"+liveFxStatus(vocal::VendorVocalRack::ColorEq,"Pro-Q 3 (EQ)");
+    if(useReference)info+=u("\nĐang dùng chuỗi HÁT LIVE 2024. Các thanh V3/V4 không chồng vào.");
+    else info+="\n"+liveFxStatus(vocal::VendorVocalRack::ColorEq,"Pro-Q 3 (EQ)");
+    if(!useReference){
     info+="\n"+liveFxStatus(vocal::VendorVocalRack::Saturation,"Saturn 2 (màu ấm)");
     info+="\n"+liveFxStatus(vocal::VendorVocalRack::Compressor,"Pro-C 2 (nén)");
     info+="\n"+liveFxStatus(vocal::VendorVocalRack::DeEsser,"Pro-DS (giảm xì)");
     info+="\n"+liveFxStatus(vocal::VendorVocalRack::ShortRoom,"Pro-R (phòng)");
     info+="\n"+liveFxStatus(vocal::VendorVocalRack::LongRoom,"Pro-R (đuôi vang)");
     info+="\n"+liveFxStatus(vocal::VendorVocalRack::Echo,"Timeless 2 (echo)");
+    }
+    if(live2024Report.isNotEmpty()&&owner.userStatus()!=live2024Report)info+="\n"+live2024Report;
     if(detailsVisible)info+="\n"+e.deviceSummary(false)+"\n"+e.pluginName()+"\n"+e.toneLinkStatus;
     micLabel.setFont(12);micLabel.setText("Mic "+juce::String(vocal::gainToDb(e.inputPeak.load()),0)+" dBFS",juce::dontSendNotification);
     if(e.inputClipped.load())info+=u("\n\nMIC CLIP: giảm núm gain trên UPod Pro. Méo do quá tải đầu vào không thể sửa hoàn toàn bằng phần mềm.");
@@ -324,6 +360,7 @@ void KaraokePage::resized(){const int w=getWidth(),h=getHeight(),x=w-310;title.s
     musicLabel.setBounds(sx,y,112,26);music.setBounds(sx+112,y,178,26);y+=36;
     proVoice.setBounds(sx,y,290,33);y+=39;
     formantSwitch.setBounds(sx,y,290,32);y+=36;
+    live2024Button.setBounds(sx,y,290,34);y+=40;
     toneTitle.setBounds(sx,y,190,24);toneReset.setBounds(sx+196,y,94,24);y+=28;
     for(auto& row:tone){row.label.setBounds(sx,y,108,28);row.slider.setBounds(sx+108,y,182,28);y+=31;}
     y+=6;

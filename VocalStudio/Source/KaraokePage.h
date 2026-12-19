@@ -37,7 +37,9 @@ private:
     };
     std::array<ToneControl,7> tone;
     juce::Label toneTitle;
-    juce::TextButton proVoice,toneReset,formantSwitch;
+    juce::TextButton proVoice,toneReset,formantSwitch,live2024Button;
+    std::unique_ptr<juce::FileChooser> live2024Chooser;
+    juce::String live2024Report;
     void applyProVoice();
     juce::Label liveSignal,levelLabel;
     juce::int64 previousFrames=0;
