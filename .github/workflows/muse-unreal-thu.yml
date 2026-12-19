@@ -108,14 +108,20 @@ jobs:
           tag=muse-studio-unreal-thu   # khác tên nhánh để git không lẫn tag với nhánh
           src=$(find art -name 'MuseVideoStudio-*-Setup.exe' | head -1)
           test -f "$src"
-          exe=MuseVideoStudio-Unreal-thu-Setup.exe
+          ver=$(basename "$src" | sed -E 's/^MuseVideoStudio-(.*)-Setup\.exe$/\1/')
+          test -n "$ver"
+          exe="MuseVideoStudio-${ver}-Unreal-thu-Setup.exe"   # tên file ghi rõ bản để phân biệt mới cũ
           cp "$src" "$exe"
           sha256sum "$exe"
-          printf '%s\n' "BẢN THỬ, không phải bản chính thức." "Vẽ bằng Live3D đi kèm bộ cài (không cần Blender); nút «Mở Live3D Studio» để tự tay dựng cảnh, nhân vật. Mức Unreal (thử) vẫn cần Blender và Unreal Engine 5." "Bản chính thức vẫn là muse-studio-v1.26.44." "Commit: $GITHUB_SHA" > notes.txt
+          printf '%s\n' "Phiên bản: $ver" "BẢN THỬ, không phải bản chính thức." "Vẽ bằng Live3D đi kèm bộ cài (không cần Blender); nút «Mở Live3D Studio» để tự tay dựng cảnh, nhân vật. Mức Unreal (thử) vẫn cần Blender và Unreal Engine 5." "Bản chính thức vẫn là muse-studio-v1.26.44." "Commit: $GITHUB_SHA" > notes.txt
           if ! gh release view "$tag" > /dev/null 2>&1; then
             gh release create "$tag" --target "$GITHUB_SHA" --prerelease --title "Muse Video Studio — bản thử Unreal" --notes-file notes.txt
           else
             gh release edit "$tag" --prerelease --notes-file notes.txt
           fi
           gh release upload "$tag" "$exe" --clobber
+          # chỉ giữ bộ cài của bản mới nhất: xóa các bộ cài tên cũ (kể cả tên không ghi bản) để không lẫn mới cũ
+          gh release view "$tag" --json assets --jq '.assets[].name | select(endswith("Setup.exe"))' | while read -r n; do
+            if [ "$n" != "$exe" ]; then gh release delete-asset "$tag" "$n" --yes; fi
+          done
           gh release view "$tag" --json url,assets --jq '.url, (.assets[]|[.name,.size,.updatedAt]|@tsv)'
