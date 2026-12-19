@@ -90,6 +90,9 @@ Live3D và Muse là hai lịch sử riêng trong cùng repo (Live3D: gốc là `
 ## Cập nhật 19/12: bản 1.26.65
 - Lệnh vẽ mẫu (`life-model-gap.cjs` `buildRequest`) thiếu dòng `MSEND<marker>` cuối → `muse-ask.cjs` không thấy «echo» → lỗi «Không thấy yêu cầu hiện trong chat Muse». Mọi lệnh gửi qua `ask()` PHẢI kết thúc bằng MSDONE-dặn + `MSEND<marker>`. Test mới dùng `readChatReply` thật. `node --test test/life-*.test.cjs` 209/209.
 
+## Cập nhật 19/12: bản 1.26.66
+- `life-model-gap.cjs` `looseShells` + kiểm trong `parseModel`: lưới chia thành khối liền nhau (chung đỉnh), khối cách cụm thân > 6 cm là lơ lửng → lỗi `fixable` kèm hướng dẫn pivot / array. Mẫu thật của ChatMuse lưu ở `test/fixtures/muse-howitzer-reply.json` (nòng lơ lửng, bu-lông rơi). `merge` của mesh-kit chỉ nối đồ thị, KHÔNG kiểm hình học. `node --test test/life-*.test.cjs` 210/210.
+
 ## Chạy kiểm thử
 - Muse: `cd MuseVideoStudio && for t in life life-war life-live3d-errors life-quality life-film life-war-sound life-model-steps life-forest life-places life-nations life-motion life-assets life-airdrop; do node --test test/$t.test.cjs; done`
 - Live3D: `cd live3d && node --test tests/shape.test.mjs`

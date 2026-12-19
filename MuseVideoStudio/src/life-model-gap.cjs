@@ -66,7 +66,7 @@ function collect(script) {
   return out;
 }
 
-const STEP_SPEC = 'CÁC BƯỚC (bộ dựng hình tự do của Live3D, đơn vị mét): {op:"base",id,shape:"box"|"cylinder"|"cone"|"sphere"|"torus"|"plane"|"profile",size:[rộng,cao,sâu] hoặc r,h,r2,R,outline+depth,at?:[x,y,z],mat} (hộp, trụ đứng với đáy ở y=0; torus R vòng lớn, r ống); {op:"revolve",id,profile:[[bán_kính,cao],...],segments?,mat} (tiện quanh trục y: nòng, bánh, trục, tháp); {op:"sweep",id,path:[[x,y,z],...],radius,sides?,taper?,closed?,mat}; {op:"select",id,part,faces:"top"|"bottom"|"front"|"back"|"left"|"right"|[chỉ số],within?:{min,max}} rồi {op:"extrude",sel,distance,scale?} / {op:"inset",sel,amount,depth?} / {op:"material",sel,mat}; {op:"move",part,by:[dx,dy,dz]}; {op:"scale",part,by}; {op:"rotate",part,axis:"x"|"y"|"z",deg,pivot?:[x,y,z]} (quay quanh tâm bộ phận, hoặc quanh pivot); {op:"bevel",part,width}; {op:"subdivide",part,levels}; {op:"mirror",part,axis,at?} (làm nửa bên kia đối xứng); {op:"array",part,count,offset:[dx,dy,dz] hoặc deg+axis} (lặp: mắt xích, nan hoa, bu-lông, cánh quạt); {op:"solidify",part,thickness}; {op:"boolean",a,b,mode:"union"|"subtract"|"intersect"} (khoét lỗ thật hoặc gộp khối); {op:"join",part,to,from,at,offset?}; {op:"merge",id,parts:[...]}. Tối đa 200 bước, id bộ phận chữ thường/số/gạch dưới tối đa 31 ký tự, mọi mặt phải có vật liệu đã khai báo.';
+const STEP_SPEC = 'CÁC BƯỚC (bộ dựng hình tự do của Live3D, đơn vị mét): {op:"base",id,shape:"box"|"cylinder"|"cone"|"sphere"|"torus"|"plane"|"profile",size:[rộng,cao,sâu] hoặc r,h,r2,R,outline+depth,at?:[x,y,z],mat} (hộp, trụ đứng với đáy ở y=0; torus R vòng lớn, r ống); {op:"revolve",id,profile:[[bán_kính,cao],...],segments?,mat} (tiện quanh trục y: nòng, bánh, trục, tháp); {op:"sweep",id,path:[[x,y,z],...],radius,sides?,taper?,closed?,mat}; {op:"select",id,part,faces:"top"|"bottom"|"front"|"back"|"left"|"right"|[chỉ số],within?:{min,max}} rồi {op:"extrude",sel,distance,scale?} / {op:"inset",sel,amount,depth?} / {op:"material",sel,mat}; {op:"move",part,by:[dx,dy,dz]}; {op:"scale",part,by}; {op:"rotate",part,axis:"x"|"y"|"z",deg,pivot?:[x,y,z]} (CHÚ Ý: không ghi pivot thì quay quanh TÂM bộ phận; vật dựng ở gốc rồi xoay thì ghi pivot:[0,0,0] rồi mới move); {op:"bevel",part,width}; {op:"subdivide",part,levels}; {op:"mirror",part,axis,at?} (làm nửa bên kia đối xứng); {op:"array",part,count,offset:[dx,dy,dz] hoặc deg+axis} (lặp: mắt xích, nan hoa, bu-lông, cánh quạt; deg+axis quay quanh trục đi qua GỐC TỌA ĐỘ nên dựng vật lặp quanh gốc, array xong mới move tới chỗ đặt); {op:"solidify",part,thickness}; {op:"boolean",a,b,mode:"union"|"subtract"|"intersect"} (khoét lỗ thật hoặc gộp khối); {op:"join",part,to,from,at,offset?}; {op:"merge",id,parts:[...]}. Tối đa 200 bước, id bộ phận chữ thường/số/gạch dưới tối đa 31 ký tự, mọi mặt phải có vật liệu đã khai báo.';
 
 function buildRequest(gap, { marker = '', fix = '' } = {}) {
   const s = SPEC[gap.kind], nation = natName(gap.nat);
@@ -89,6 +89,37 @@ const fail = fix => Object.assign(Error(fix), { fixable: true, fix });
 const size = (lo, hi, k) => hi[k] - lo[k];
 const inside = (v, r) => v >= r[0] && v <= r[1];
 
+// Các «khối» liền nhau (chung đỉnh) của lưới đã dựng; khối nào không chạm (cách ≤ 6 cm) vào cụm thân chính là khối lơ lửng / rơi rời.
+function looseShells(r) {
+  const key = (x, y, z) => Math.round(x * 1e4) + ',' + Math.round(y * 1e4) + ',' + Math.round(z * 1e4);
+  const id = new Map(), par = [];
+  const find = i => { while (par[i] !== i) { par[i] = par[par[i]]; i = par[i]; } return i; };
+  const idOf = (x, y, z) => { const k = key(x, y, z); let v = id.get(k); if (v === undefined) { v = par.length; id.set(k, v); par.push(v); } return v; };
+  const tris = [];
+  for (const buf of MK.toBuffers(r)) {
+    const P = buf.positions;
+    for (let i = 0; i + 8 < P.length; i += 9) { const a = idOf(P[i], P[i + 1], P[i + 2]), b = idOf(P[i + 3], P[i + 4], P[i + 5]), c = idOf(P[i + 6], P[i + 7], P[i + 8]); tris.push([a, i, P, buf]); par[find(b)] = find(a); par[find(c)] = find(a); }
+  }
+  const sh = new Map();
+  for (const [a, i, P] of tris) {
+    const root = find(a); let o = sh.get(root);
+    if (!o) sh.set(root, o = { lo: [1e9, 1e9, 1e9], hi: [-1e9, -1e9, -1e9], n: 0 });
+    o.n++;
+    for (let v = 0; v < 3; v++) for (let k = 0; k < 3; k++) { const x = P[i + v * 3 + k]; if (x < o.lo[k]) o.lo[k] = x; if (x > o.hi[k]) o.hi[k] = x; }
+  }
+  const list = [...sh.values()];
+  if (list.length < 2) return { shells: list.length, loose: [], body: list[0] || null };
+  const gapOf = (a, b) => Math.hypot(...[0, 1, 2].map(k => Math.max(0, a.lo[k] - b.hi[k], b.lo[k] - a.hi[k])));
+  const grp = list.map((_, i) => i), gf = i => { while (grp[i] !== i) { grp[i] = grp[grp[i]]; i = grp[i]; } return i; };
+  for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) if (gapOf(list[i], list[j]) <= .06) grp[gf(j)] = gf(i);
+  const weight = new Map(); list.forEach((o, i) => weight.set(gf(i), (weight.get(gf(i)) || 0) + o.n));
+  const main = [...weight.entries()].sort((a, b) => b[1] - a[1])[0][0];
+  const body = { lo: [1e9, 1e9, 1e9], hi: [-1e9, -1e9, -1e9], n: 0 };
+  list.forEach((o, i) => { if (gf(i) === main) for (let k = 0; k < 3; k++) { body.lo[k] = Math.min(body.lo[k], o.lo[k]); body.hi[k] = Math.max(body.hi[k], o.hi[k]); body.n += o.n; } });
+  const loose = list.filter((_, i) => gf(i) !== main).map(o => ({ ...o, away: Math.min(...list.filter((_, i) => gf(i) === main).map(m => gapOf(o, m))) })).sort((a, b) => Math.hypot(...[0, 1, 2].map(k => b.hi[k] - b.lo[k])) - Math.hypot(...[0, 1, 2].map(k => a.hi[k] - a.lo[k])));
+  return { shells: list.length, loose, body };
+}
+
 // Kiểm một mẫu do Muse viết; trả về {name, materials, steps}. Sai thì ném lỗi có thể sửa (fixable) kèm lời chỉ đúng chỗ.
 function parseModel(raw, gap) {
   const s = SPEC[gap.kind];
@@ -108,6 +139,12 @@ function parseModel(raw, gap) {
   let r;
   try { r = MK.run({ steps }, { materials: new Set(Object.keys(mats)) }); } catch (e) { throw fail('Live3D chạy chuỗi bước và báo: ' + e.message); }
   for (const [id, M] of r.parts) if (M.f.some(f => !f.m)) throw fail(`bộ phận «${id}» có mặt chưa có vật liệu: thêm mat vào bước tạo nó (hoặc bước material).`);
+  const sh = looseShells(r);
+  if (sh.loose.length) {
+    const f = v => v.toFixed(2), c = o => `(${[0, 1, 2].map(k => f((o.lo[k] + o.hi[k]) / 2)).join(', ')})`, dims = o => [0, 1, 2].map(k => f(o.hi[k] - o.lo[k])).join('×');
+    const ex = sh.loose.slice(0, 3).map(o => `khối cỡ ${dims(o)} m ở ${c(o)} cách thân ${f(o.away)} m`).join('; ');
+    throw fail(`${sh.loose.length} khối lơ lửng / rơi rời, không chạm vào thân (thân chính chiếm x ${f(sh.body.lo[0])}…${f(sh.body.hi[0])}, y ${f(sh.body.lo[1])}…${f(sh.body.hi[1])}, z ${f(sh.body.lo[2])}…${f(sh.body.hi[2])}): ${ex}. Nguyên nhân hay gặp: «rotate» không ghi pivot thì quay quanh TÂM bộ phận rồi «move» đi lệch; vật dựng ở gốc (revolve / cylinder trục y) thì ghi pivot:[0,0,0] khi rotate rồi mới move tới chỗ đặt. «array» có deg+axis quay quanh trục đi qua GỐC TỌA ĐỘ (0,0,0): dựng vật lặp (bu-lông, nan hoa) quanh gốc, array xong mới move. Đặt lại để mọi khối chạm hoặc lồng vào thân.`);
+  }
   const b = MK.bounds(r), L = size(b.lo, b.hi, 2), W = size(b.lo, b.hi, 0), H = size(b.lo, b.hi, 1);
   const got = `dài ${L.toFixed(2)} m (z), rộng ${W.toFixed(2)} m (x), cao ${H.toFixed(2)} m (y)`;
   if (!inside(L, s.len) || !inside(W, s.wid) || !inside(H, s.hgt)) throw fail(`cỡ vật sai: hiện ${got}; ${s.name} thật dài ${s.len.join('–')} m, rộng ${s.wid.join('–')} m, cao ${s.hgt.join('–')} m. Đổi kích thước các bộ phận cho đúng cỡ thật.`);
@@ -217,4 +254,4 @@ function complete(script) {
   return true;
 }
 
-module.exports = { VEH_NAT, VEH_ALIAS, SPEC, KINDS, hasModel, keyOf, natName, missingModels, collect, complete, buildRequest, parseModel, applyDrawn };
+module.exports = { looseShells, VEH_NAT, VEH_ALIAS, SPEC, KINDS, hasModel, keyOf, natName, missingModels, collect, complete, buildRequest, parseModel, applyDrawn };

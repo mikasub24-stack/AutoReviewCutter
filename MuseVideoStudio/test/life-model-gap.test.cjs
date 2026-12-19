@@ -71,6 +71,17 @@ test('lệnh nhờ Muse nêu đúng vật, nước, quy ước, yêu cầu ghép
   for (const must of ['howitzer', 'Japan', '+Z', 'y=0', 'MỘT vật duy nhất', 'LẦN TRƯỚC CHƯA ĐẠT: cao 3.4 m', 'MSDONEabc']) assert.ok(q.includes(must), must);
 });
 
+// Mẫu pháo do ChatMuse thật trả về (19/12): đúng ý nhưng nòng bị đặt lơ lửng (rotate quanh tâm rồi move) và bu-lông rơi xuống đất (array quanh gốc).
+// Bộ kiểm phải bắt đúng chỗ này và chỉ cho Muse cách sửa; không được nhận mẫu hỏng, cũng không được báo sai chuyện «cỡ».
+test('mẫu thật của ChatMuse có nòng lơ lửng / bu-lông rơi: bị chặn, nêu khối lớn nhất trước và gợi ý pivot / array', () => {
+  const real = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'muse-howitzer-reply.json'), 'utf8'));
+  assert.throws(() => Gap.parseModel(real, GAP), e => e.fixable && /khối lơ lửng/.test(e.fix) && /2\.88 m/.test(e.fix.split(';')[0]) && /pivot:\[0,0,0\]/.test(e.fix) && /GỐC TỌA ĐỘ/.test(e.fix) && !/cỡ vật sai/.test(e.fix));
+  const r = MK.run({ steps: real.steps }, { materials: new Set(Object.keys(real.materials)) });
+  assert.ok(Gap.looseShells(r).loose.length >= 5);
+  const seed = Seeds.seed('howitzer', 'jp');
+  assert.equal(Gap.looseShells(MK.run({ steps: seed.steps }, { materials: new Set(Object.keys(seed.materials)) })).loose.length, 0, 'mẫu vẽ sẵn của app không có khối rời');
+});
+
 // Lỗi thật (log 11:54): lệnh thiếu dòng mốc cuối MSEND nên app không thấy tin nhắn trong chat Muse: «Không thấy yêu cầu hiện trong chat Muse».
 test('lệnh gửi Muse kết thúc bằng mốc MSEND (để app nhận ra tin đã hiện) và đọc được trả lời qua đúng bộ đọc chat thật', () => {
   const { readChatReply } = require('../src/muse-text.cjs');
