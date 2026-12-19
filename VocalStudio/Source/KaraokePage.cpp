@@ -169,7 +169,7 @@ KaraokePage::KaraokePage(StudioMain& main):owner(main),browser(main.engine.liveM
             installLive2024();
         }
     });
-    button(installLive2024Button,"Cài project HÁT LIVE 2024 (.cpr)",[this]{
+    button(installLive2024Button,"Nạp project",[this]{
         if(canSwitchLive2024())installLive2024();
     });
     e.liveFormantEnabled.store(settings->getBoolValue("liveFormantStudio",false));
@@ -269,7 +269,7 @@ void KaraokePage::useInstalledLive2024(){
     resized();
 }
 void KaraokePage::installLive2024(){
-    live2024Chooser=std::make_unique<juce::FileChooser>(u("Chọn project HÁT LIVE 2024"),juce::File{},"*.cpr");
+    live2024Chooser=std::make_unique<juce::FileChooser>(u("Chọn project (.cpr)"),juce::File{},"*.cpr");
     auto safe=juce::Component::SafePointer<KaraokePage>(this);
     live2024Chooser->launchAsync(juce::FileBrowserComponent::openMode|juce::FileBrowserComponent::canSelectFiles,
         [safe](const juce::FileChooser& chooser){
@@ -401,7 +401,7 @@ void KaraokePage::timerCallback(){if(!isVisible())return;auto& e=owner.engine;co
     }
     if(!monitorVocal.isMouseButtonDown())monitorVocal.setValue(useReference?e.referenceVocalDb.load():e.monitorVocalDb.load(),juce::dontSendNotification);
     referencePlugins.setEnabled(hasLive2024Slots);
-    live2024Button.setButtonText(u(useReference?"Tắt HÁT LIVE 2024":live2024Installed?"Dùng HÁT LIVE 2024 đã cài":"Cài HÁT LIVE 2024 lần đầu"));
+    live2024Button.setButtonText(u(useReference?"Tắt HÁT LIVE 2024":live2024Installed?"Dùng HÁT LIVE 2024 đã cài":"Nạp project"));
     installLive2024Button.setVisible(live2024Installed);
     selectV3.setToggleState(!useReference&&!useV4,juce::dontSendNotification);
     selectV4.setToggleState(!useReference&&useV4,juce::dontSendNotification);
