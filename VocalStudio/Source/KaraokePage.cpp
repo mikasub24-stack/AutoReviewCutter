@@ -208,10 +208,18 @@ void KaraokePage::timerCallback(){if(!isVisible())return;auto& e=owner.engine;co
     antaresState.setText(tuneText,juce::dontSendNotification);
     antaresState.setColour(juce::Label::textColourId,e.pluginInstance()&&!e.isPluginBypassed()?onColour:offColour);
     refreshLatency.setEnabled(!owner.isBusy()&&!e.monitor.load()&&!e.isRecording()&&!e.isPlaying()&&!e.isEqListening()&&e.pluginInstance());
+    e.updateInstalledAmbience();
     auto info=e.karaokeLatencySummary();
-    info+=e.liveInstalledColorActive()?u("\nPro-Q 3: ĐÃ NẠP · cắt ồm mic"):
-        e.liveInstalledColorFound()?u("\nPro-Q 3: TÌM THẤY, CHƯA NẠP · dùng EQ có sẵn"):
-        u("\nPro-Q 3: KHÔNG TÌM THẤY · dùng EQ có sẵn");
+    const auto liveFxStatus=[&](vocal::VendorVocalRack::Slot slot,const char* name){
+        return u(name)+(e.livePluginActive(slot)?u(": ĐÃ NẠP"):
+            e.livePluginFound(slot)?u(": thấy, chưa nạp · nội bộ"):u(": không thấy · nội bộ"));
+    };
+    info+="\n"+liveFxStatus(vocal::VendorVocalRack::ColorEq,"Pro-Q 3 (EQ)");
+    info+="\n"+liveFxStatus(vocal::VendorVocalRack::Compressor,"Pro-C 2 (nén)");
+    info+="\n"+liveFxStatus(vocal::VendorVocalRack::DeEsser,"Pro-DS (giảm xì)");
+    info+="\n"+liveFxStatus(vocal::VendorVocalRack::ShortRoom,"Pro-R (phòng)");
+    info+="\n"+liveFxStatus(vocal::VendorVocalRack::LongRoom,"Pro-R (đuôi vang)");
+    info+="\n"+liveFxStatus(vocal::VendorVocalRack::Echo,"Timeless 2 (echo)");
     if(detailsVisible)info+="\n"+e.deviceSummary(false)+"\n"+e.pluginName()+"\n"+e.toneLinkStatus;
     micLabel.setFont(12);micLabel.setText("Mic "+juce::String(vocal::gainToDb(e.inputPeak.load()),0)+" dBFS",juce::dontSendNotification);
     if(e.inputClipped.load())info+=u("\n\nMIC CLIP: giảm núm gain trên UPod Pro. Méo do quá tải đầu vào không thể sửa hoàn toàn bằng phần mềm.");
@@ -246,7 +254,7 @@ void KaraokePage::resized(){const int w=getWidth(),h=getHeight(),x=w-310;title.s
         &offset,&micLabel,&micGain,&keySelect,&scaleSelect,&autoKey,&input,
         &followSections})c->setVisible(detailsVisible);
     if(!detailsVisible){
-        status.setBounds(sx,y,290,100);controls.setSize(290,y+108);return;
+        status.setBounds(sx,y,290,224);controls.setSize(290,y+232);return;
     }
     input.setBounds(sx,y,290,28);y+=34;refreshLatency.setBounds(sx,y,290,30);y+=36;offset.setBounds(sx,y,290,48);y+=58;down.setBounds(sx,y,140,52);up.setBounds(sx+150,y,140,52);y+=62;reset.setBounds(sx+50,y,190,30);y+=40;autoKey.setBounds(sx,y,290,26);y+=29;followSections.setBounds(sx,y,290,26);y+=31;keySelect.setBounds(sx,y,140,28);scaleSelect.setBounds(sx+150,y,140,28);y+=37;
     micLabel.setBounds(sx,y,105,27);micGain.setBounds(sx+105,y,185,27);y+=32;

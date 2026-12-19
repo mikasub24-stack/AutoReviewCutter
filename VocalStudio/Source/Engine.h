@@ -39,8 +39,9 @@ public:
     juce::String openDevice(const juce::String& savedXml={});
     bool loadLiveLevel();
     void loadLiveInstalledColor();
-    bool liveInstalledColorFound() const noexcept { return liveColorRack.colorModuleFound(); }
-    bool liveInstalledColorActive() const noexcept { return liveColorRack.active(vocal::VendorVocalRack::ColorEq); }
+    void updateInstalledAmbience();
+    bool livePluginFound(vocal::VendorVocalRack::Slot slot) const noexcept { return liveColorRack.moduleFound(slot); }
+    bool livePluginActive(vocal::VendorVocalRack::Slot slot) const noexcept { return liveColorRack.active(slot); }
     std::atomic<bool> liveVstReady{false};
     std::atomic<juce::int64> liveVstFrames{0};
     void prepareForTest(double sampleRate=48000,int blockSize=256);
@@ -194,6 +195,9 @@ private:
     vocal::VocalChain playbackFx,monitorFx,vocalAmbience;
     vocal::OpenStudioRoom space;
     vocal::VendorVocalRack vendorRack,liveColorRack;
+    juce::AudioBuffer<float> liveEchoBus;
+    std::array<float,4> lastLiveAmbience{-1.f,-1.f,-1.f,-1.f};
+    std::array<float,3> liveReturnGain{};
     float spaceShortGain=0,spaceLongGain=0,spaceEnv=0,spaceGlue=0,spaceSpread=0,spaceDistance=0;
     std::array<vocal::Biquad,2> spaceWetMud;
     vocal::Limiter limiter;

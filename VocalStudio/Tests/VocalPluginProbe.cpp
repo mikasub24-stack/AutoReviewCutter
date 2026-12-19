@@ -11,7 +11,12 @@ int main(int argc,char** argv){
     auto* report=new juce::DynamicObject();
     report->setProperty("result",status);
     report->setProperty("liveCut",liveCut);
-    report->setProperty("colorFileFound",rack.colorModuleFound());
+    report->setProperty("colorFileFound",rack.moduleFound(vocal::VendorVocalRack::ColorEq));
+    report->setProperty("compressorFileFound",rack.moduleFound(vocal::VendorVocalRack::Compressor));
+    report->setProperty("deEsserFileFound",rack.moduleFound(vocal::VendorVocalRack::DeEsser));
+    report->setProperty("shortRoomVerified",rack.active(vocal::VendorVocalRack::ShortRoom));
+    report->setProperty("longRoomVerified",rack.active(vocal::VendorVocalRack::LongRoom));
+    report->setProperty("echoVerified",rack.active(vocal::VendorVocalRack::Echo));
     report->setProperty("colorEqVerified",rack.active(vocal::VendorVocalRack::ColorEq));
     report->setProperty("compressorVerified",rack.active(vocal::VendorVocalRack::Compressor));
     report->setProperty("deEsserVerified",rack.active(vocal::VendorVocalRack::DeEsser));

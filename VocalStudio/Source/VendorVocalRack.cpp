@@ -79,6 +79,55 @@ bool setBandReal(juce::AudioProcessorParameter& p,float expected,bool frequency)
     }
     return false;
 }
+juce::AudioProcessorParameter* uniqueControl(juce::AudioPluginInstance& p,std::initializer_list<const char*> keys){
+    juce::AudioProcessorParameter* found=nullptr;
+    for(auto* param:p.getParameters()){
+        if(!param)continue;
+        const auto key=token(param->getName(128));
+        for(auto* k:keys)if(key==k){if(found&&found!=param)return nullptr;found=param;break;}
+    }
+    return found;
+}
+bool setUnit(juce::AudioProcessorParameter& p,float value,bool seconds,float tolerance){
+    auto verify=[&](float a){
+        const auto s=p.getText(a,128).trim().toLowerCase();
+        if(!std::isfinite(a)||a<0||a>1||!s.containsAnyOf("0123456789"))return false;
+        const float n=s.getFloatValue();
+        if(seconds){
+            if(!s.contains("s"))return false;
+            return std::abs(n*(s.contains("ms")?.001f:1.f)-value)<=tolerance;
+        }
+        return s.contains("%")&&std::abs(n-value)<=tolerance;
+    };
+    if(verify(p.getValue()))return true;
+    const juce::String labels[]{juce::String(value,3)+(seconds?" s":" %"),juce::String(seconds?value*1000.f:value,2)+(seconds?" ms":"%")};
+    for(const auto& label:labels){
+        const auto a=p.getValueForText(label);
+        if(verify(a)){p.setValueNotifyingHost(a);if(verify(p.getValue()))return true;}
+    }
+    return false;
+}
+bool setExternalTail(juce::AudioPluginInstance& p,VendorVocalRack::Slot slot,float time,float preMs,float feedback){
+    if(slot==VendorVocalRack::Echo){
+        if(auto* sync=uniqueControl(p,{"sync","temposync","delaysync"}))
+            if(!setBandChoice(*sync,{"off","free","nosync","0","false"}))return false;
+        auto* left=uniqueControl(p,{"delaytime","leftdelay","delayleft","leftdelaytime","delaytimeleft","delayl","delaytimel"});
+        auto* right=uniqueControl(p,{"rightdelay","delayright","rightdelaytime","delaytimeright","delayr","delaytimer"});
+        auto* fb=uniqueControl(p,{"feedback","delayfeedback","leftfeedback","feedbackleft"});
+        auto* fbR=uniqueControl(p,{"rightfeedback","feedbackright"});
+        return left&&fb&&setUnit(*left,time,true,.010f)&&(!right||setUnit(*right,time,true,.010f))
+            &&setUnit(*fb,feedback,false,2.f)&&(!fbR||setUnit(*fbR,feedback,false,2.f));
+    }
+    auto* space=uniqueControl(p,{"space"});
+    auto* pre=uniqueControl(p,{"predelay"});
+    return space&&pre&&setUnit(*space,time,true,.12f)&&setUnit(*pre,preMs*.001f,true,.010f);
+}
+bool wetProgram(juce::AudioPluginInstance& p,VendorVocalRack::Slot slot){
+    auto* mix=uniqueControl(p,{"mix","drywet","wetdry","outputmix"});
+    if(!mix||!setUnit(*mix,100.f,false,1.f))return false;
+    return setExternalTail(p,slot,slot==VendorVocalRack::ShortRoom?.48f:slot==VendorVocalRack::LongRoom?1.65f:.175f,
+                           slot==VendorVocalRack::ShortRoom?0.f:52.f,14.f);
+}
 bool colorCurve(juce::AudioPluginInstance& p,bool cutOnly){
     const float hz[]{cutOnly?262.f:210.f,2350.f},db[]{cutOnly?-4.4f:-1.6f,2.4f};
     for(int i=0;i<(cutOnly?1:2);++i){
@@ -159,7 +208,7 @@ bool VendorVocalRack::active(Slot slot) const noexcept {
     return valid[i].load()&&inserts[i]&&inserts[i]->getLatencySamples()==0;
 }
 bool VendorVocalRack::any() const noexcept{return active(Compressor)||active(DeEsser)||active(ColorEq);}
-bool VendorVocalRack::qualify(std::unique_ptr<juce::AudioPluginInstance>& p){
+bool VendorVocalRack::qualify(std::unique_ptr<juce::AudioPluginInstance>& p,bool wet){
     if(!p)return false;
     auto stereo=p->getBusesLayout();
     if(stereo.inputBuses.isEmpty()||stereo.outputBuses.isEmpty())return false;
@@ -171,6 +220,21 @@ bool VendorVocalRack::qualify(std::unique_ptr<juce::AudioPluginInstance>& p){
     p->setRateAndBufferSizeDetails(sampleRate,maximum);p->prepareToPlay(sampleRate,maximum);
     if(p->getLatencySamples()!=0){p->releaseResources();return false;}
     juce::AudioBuffer<float> synthetic(2,maximum);synthetic.clear();
+    if(wet){
+        double early=0,tail=0;
+        for(int frame=0;frame<static_cast<int>(sampleRate*1.8);frame+=maximum){
+            synthetic.clear();
+            if(frame==0){synthetic.setSample(0,0,.2f);synthetic.setSample(1,0,.2f);}
+            midi.clear();p->processBlock(synthetic,midi);
+            if(!sane(synthetic,maximum)||p->getLatencySamples()!=0){p->releaseResources();return false;}
+            for(int i=0;i<maximum;++i)for(int c=0;c<2;++c){
+                const auto x=synthetic.getSample(c,i);
+                if(frame+i<static_cast<int>(sampleRate*.004))early+=x*x;else tail+=x*x;
+            }
+        }
+        if(early>.0003||tail<1.e-7){p->releaseResources();return false;}
+        p->reset();return true;
+    }
     double out=0;
     for(int block=0;block<6;++block){
         for(int i=0;i<maximum;++i){
@@ -190,22 +254,25 @@ bool VendorVocalRack::installForTest(Slot slot,std::unique_ptr<juce::AudioPlugin
     if(inserts[slot])inserts[slot]->releaseResources();
     inserts[slot]=std::move(next);valid[slot]=true;return true;
 }
-juce::String VendorVocalRack::loadKnown(juce::AudioPluginFormatManager& formats,bool colorOnly){
+juce::String VendorVocalRack::loadKnown(juce::AudioPluginFormatManager& formats,bool liveProfile){
     constexpr struct Spec{Slot slot;const char* file;const char* id;float threshold;} known[]{
         {Compressor,"FabFilter Pro-C 2.vst3","fabfilterproc2",-18.f},
         {DeEsser,"FabFilter Pro-DS.vst3","fabfilterprods",-25.f},
-        {ColorEq,"FabFilter Pro-Q 3.vst3","fabfilterproq3",0.f}
+        {ColorEq,"FabFilter Pro-Q 3.vst3","fabfilterproq3",0.f},
+        {ShortRoom,"FabFilter Pro-R.vst3","fabfilterpror",0.f},
+        {LongRoom,"FabFilter Pro-R.vst3","fabfilterpror",0.f},
+        {Echo,"FabFilter Timeless 2.vst3","fabfiltertimeless2",0.f}
     };
     auto roots=pluginRoots();
     juce::StringArray enabled,internal;
     for(auto [slot,module,id,threshold]:known){
-        if(colorOnly&&slot!=ColorEq)continue;
+        if(!liveProfile&&slot>=ShortRoom)continue;
         if(active(slot)){enabled.add(inserts[slot]->getName());continue;}
         std::unique_ptr<juce::AudioPluginInstance> p;
         for(const auto& base:roots){
             const auto file=base.getChildFile(module);
             if(!file.exists())continue;
-            if(slot==ColorEq)colorFileFound=true;
+            discovered[slot]=true;
             juce::OwnedArray<juce::PluginDescription> descriptions;
             for(auto* format:formats.getFormats())
                 if(format&&format->getName()=="VST3")format->findAllTypesForFile(descriptions,file.getFullPathName());
@@ -219,21 +286,41 @@ juce::String VendorVocalRack::loadKnown(juce::AudioPluginFormatManager& formats,
         // If control verification fails, do not present an untouched factory preset as a tuned mix.
         bool loaded=false;
         if(slot==ColorEq){
-            if(p&&colorCurve(*p,colorOnly)&&qualify(p)){
-                if(measuredColorCurve(*p,sampleRate,maximum,colorOnly)){
+            if(p&&colorCurve(*p,liveProfile)&&qualify(p)){
+                if(measuredColorCurve(*p,sampleRate,maximum,liveProfile)){
                     if(inserts[slot])inserts[slot]->releaseResources();
                     inserts[slot]=std::move(p);valid[slot]=true;loaded=true;
                 }else p->releaseResources();
             }
-        }else if(p&&adjustDb(*p,"Threshold",threshold))
+        }else if(slot>=ShortRoom){
+            if(p&&wetProgram(*p,slot)&&qualify(p,true)){
+                if(inserts[slot])inserts[slot]->releaseResources();
+                inserts[slot]=std::move(p);valid[slot]=true;loaded=true;
+            }
+        }else if(p&&adjustDb(*p,"Threshold",threshold)){
+            if(slot==DeEsser){
+                if(auto* mode=uniqueControl(*p,{"processingmode","processing","bandmode"}))
+                    setBandChoice(*mode,{"wideband","wide"});
+                if(auto* os=uniqueControl(*p,{"oversampling"}))setBandChoice(*os,{"off","1x","none"});
+                if(auto* look=uniqueControl(*p,{"lookaheadenable","lookaheadenabled","lookaheadon","lookaheadactive"}))
+                    setBandChoice(*look,{"off","0","disabled","false"});
+                if(auto* time=uniqueControl(*p,{"lookahead","lookaheadtime"}))
+                    setUnit(*time,0.f,true,.0002f);
+            }
             loaded=installForTest(slot,std::move(p));
+        }
         if(loaded)enabled.add(inserts[slot]->getName());
-        else internal.add(slot==Compressor?u("Nén"):slot==DeEsser?u("Giảm xì"):u("EQ V3"));
+        else internal.add(slot==Compressor?u("Nén"):slot==DeEsser?u("Giảm xì"):
+            slot==ColorEq?u("EQ V3"):slot==ShortRoom?u("Vang ngắn"):slot==LongRoom?u("Vang dài"):u("Echo"));
 
     }
     return (enabled.isEmpty()?u("Chưa bật được plugin ngoài đã kiểm tra."):u("Đang dùng: ")+enabled.joinIntoString(", "))
         +(internal.isEmpty()?juce::String{}:u(" · Bộ có sẵn: ")+internal.joinIntoString(", "))
         +u(" · Vang có sẵn; Auto-Tune độc lập.");
+}
+void VendorVocalRack::setLiveAmbience(float longSec,float preDelayMs,float echoMs,float feedback){
+    if(active(LongRoom)&&!setExternalTail(*inserts[LongRoom],LongRoom,longSec,preDelayMs,0.f))valid[LongRoom]=false;
+    if(active(Echo)&&!setExternalTail(*inserts[Echo],Echo,echoMs*.001f,0.f,feedback*100.f))valid[Echo]=false;
 }
 bool VendorVocalRack::processSlot(Slot slot,juce::AudioBuffer<float>& stereo,int frames){
     if(frames<=0||frames>maximum||stereo.getNumChannels()<2||!active(slot))return false;

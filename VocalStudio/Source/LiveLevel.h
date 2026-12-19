@@ -48,7 +48,7 @@ public:
         attenuation.value=smooth.value=ceiling.value=0;level.value=4.f;
         voiced.value=air.value=history.value=energy.value=peakCatch.value=0;
     }
-    void process(float& l,float& r,bool externalColor=false) noexcept {
+    void process(float& l,float& r,bool externalColor=false,bool externalComp=false,bool externalDeEss=false) noexcept {
         float x[]{l,r};
         float wide=0,ess=0,edge=0,low=0;
         for(int j=0;j<2;++j){
@@ -72,17 +72,19 @@ public:
         const float soft=smooth.next(unit((harshPower.next(.5f*edge)*inv-.16f)*2.65f));
         for(int j=0;j<2;++j){
             auto& b=channel[j];
-            x[j]+=(.23f+.77f*s)*(b.ess.tick(x[j])-x[j]);
+            const float filteredEss=b.ess.tick(x[j]);
+            if(!externalDeEss)x[j]+=(.23f+.77f*s)*(filteredEss-x[j]);
             x[j]+=soft*(b.soft.tick(x[j])-x[j]);
         }
         // Use a linked continuous slope, never open/close a threshold on quiet syllables.
         const float avg=syllable.next(.5f*(x[0]*x[0]+x[1]*x[1]));
         const float rmsDb=10.f*std::log10(std::max(1.e-10f,avg));
         const float goal=std::clamp((-21.8f-rmsDb)*.75f,-18.f,16.0f);
-        const float lift=level.next(goal);
+        const float internalLift=level.next(goal);
+        const float lift=externalComp?std::clamp(internalLift,0.f,9.f):internalLift;
         const float body=peak.next(std::max(std::abs(x[0]),std::abs(x[1])));
         const float guard=ceiling.next(std::max(0.f,20.f*std::log10(std::max(body,.00001f)) + lift + 10.f));
-        const float makeup=dbToGain(9.45f+lift-.73f*guard-2.7f*s-17.f*airDb);
+        const float makeup=dbToGain(9.45f+lift-.73f*guard-(externalDeEss?0.f:2.7f*s)-17.f*airDb);
         const float fastPeak=peakCatch.next(std::max(std::abs(x[0]),std::abs(x[1]))*makeup);
         const float gain=makeup*std::min(1.f,.60f/std::max(.001f,fastPeak));
         l=x[0]*gain;r=x[1]*gain;
