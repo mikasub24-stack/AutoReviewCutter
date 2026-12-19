@@ -12,10 +12,11 @@ public:
     enum Slot { Compressor, DeEsser, ColorEq, Count };
     void prepare(double rate,int maxBlock);
     void reset();
-    juce::String loadKnown(juce::AudioPluginFormatManager&);
+    juce::String loadKnown(juce::AudioPluginFormatManager&,bool colorOnly=false);
     bool active(Slot slot) const noexcept;
     bool any() const noexcept;
     void process(juce::AudioBuffer<float>& stereo,int frames,bool includeColor=true);
+    bool processSlot(Slot,juce::AudioBuffer<float>& stereo,int frames);
     bool installForTest(Slot,std::unique_ptr<juce::AudioPluginInstance> next);
 private:
     bool qualify(std::unique_ptr<juce::AudioPluginInstance>&);

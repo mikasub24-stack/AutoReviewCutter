@@ -27,6 +27,20 @@ int main(){try{
         insert.reset();const auto boom=measure(.001f,235);
         insert.reset();const auto clarity=measure(.001f,1420);
         check(clarity>1.3*boom,"live low-mid control");
+        auto weakNote=[&](bool external){
+            insert.reset();
+            double power=0;
+            const int n=int(rate*.5);
+            for(int i=0;i<n;++i){
+                float l=.0015f*float(std::sin(2*vocal::pi*262*i/rate)),r=l;
+                insert.process(l,r,external);
+                check(l==r&&std::isfinite(l),"external EQ preserves stereo-linked leveling");
+                if(i>n/2)power+=l*l;
+            }
+            return power;
+        };
+        const auto native=weakNote(false),external=weakNote(true);
+        check(external>1.08*native&&native>1.e-8,"external EQ replaces internal EQ without losing quiet notes");
     }
     auto a=vocal::livePreset(false),b=vocal::livePreset(true);
     check(!a.liveV4&&b.liveV4&&a.v3Color==b.v3Color&&b.decaySeconds>a.decaySeconds,"two live profiles");

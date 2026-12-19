@@ -189,7 +189,7 @@ bool VendorVocalRack::installForTest(Slot slot,std::unique_ptr<juce::AudioPlugin
     if(inserts[slot])inserts[slot]->releaseResources();
     inserts[slot]=std::move(next);valid[slot]=true;return true;
 }
-juce::String VendorVocalRack::loadKnown(juce::AudioPluginFormatManager& formats){
+juce::String VendorVocalRack::loadKnown(juce::AudioPluginFormatManager& formats,bool colorOnly){
     constexpr struct Spec{Slot slot;const char* file;const char* id;float threshold;} known[]{
         {Compressor,"FabFilter Pro-C 2.vst3","fabfilterproc2",-18.f},
         {DeEsser,"FabFilter Pro-DS.vst3","fabfilterprods",-25.f},
@@ -198,6 +198,7 @@ juce::String VendorVocalRack::loadKnown(juce::AudioPluginFormatManager& formats)
     auto roots=pluginRoots();
     juce::StringArray enabled,internal;
     for(auto [slot,module,id,threshold]:known){
+        if(colorOnly&&slot!=ColorEq)continue;
         if(active(slot)){enabled.add(inserts[slot]->getName());continue;}
         std::unique_ptr<juce::AudioPluginInstance> p;
         for(const auto& base:roots){
@@ -232,17 +233,18 @@ juce::String VendorVocalRack::loadKnown(juce::AudioPluginFormatManager& formats)
         +(internal.isEmpty()?juce::String{}:u(" · Bộ có sẵn: ")+internal.joinIntoString(", "))
         +u(" · Vang có sẵn; Auto-Tune độc lập.");
 }
+bool VendorVocalRack::processSlot(Slot slot,juce::AudioBuffer<float>& stereo,int frames){
+    if(frames<=0||frames>maximum||stereo.getNumChannels()<2||!active(slot))return false;
+    for(int c=0;c<2;++c)backup.copyFrom(c,0,stereo,c,0,frames);
+    juce::AudioBuffer<float> view(stereo.getArrayOfWritePointers(),2,frames);
+    midi.clear();inserts[slot]->processBlock(view,midi);
+    if(sane(view,frames)&&inserts[slot]->getLatencySamples()==0)return true;
+    for(int c=0;c<2;++c)stereo.copyFrom(c,0,backup,c,0,frames);
+    valid[slot]=false;
+    return false;
+}
 void VendorVocalRack::process(juce::AudioBuffer<float>& stereo,int frames,bool includeColor){
-    if(frames<=0||frames>maximum||stereo.getNumChannels()<2)return;
-    for(auto slot:{ColorEq,Compressor,DeEsser}){
-        if(!active(slot)||(slot==ColorEq&&!includeColor))continue;
-        for(int c=0;c<2;++c)backup.copyFrom(c,0,stereo,c,0,frames);
-        juce::AudioBuffer<float> view(stereo.getArrayOfWritePointers(),2,frames);
-        midi.clear();inserts[slot]->processBlock(view,midi);
-        if(!sane(view,frames)||inserts[slot]->getLatencySamples()!=0){
-            for(int c=0;c<2;++c)stereo.copyFrom(c,0,backup,c,0,frames);
-            valid[slot]=false;
-        }
-    }
+    for(auto slot:{ColorEq,Compressor,DeEsser})
+        if(slot!=ColorEq||includeColor)processSlot(slot,stereo,frames);
 }
 }

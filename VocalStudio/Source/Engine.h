@@ -38,6 +38,8 @@ public:
     juce::AudioPluginFormatManager pluginFormats;
     juce::String openDevice(const juce::String& savedXml={});
     bool loadLiveLevel();
+    void loadLiveInstalledColor();
+    bool liveInstalledColorActive() const noexcept { return liveColorRack.active(vocal::VendorVocalRack::ColorEq); }
     std::atomic<bool> liveVstReady{false};
     std::atomic<juce::int64> liveVstFrames{0};
     void prepareForTest(double sampleRate=48000,int blockSize=256);
@@ -190,7 +192,7 @@ private:
     vocal::V3DirectLevel v3DirectLevel;
     vocal::VocalChain playbackFx,monitorFx,vocalAmbience;
     vocal::OpenStudioRoom space;
-    vocal::VendorVocalRack vendorRack;
+    vocal::VendorVocalRack vendorRack,liveColorRack;
     float spaceShortGain=0,spaceLongGain=0,spaceEnv=0,spaceGlue=0,spaceSpread=0,spaceDistance=0;
     std::array<vocal::Biquad,2> spaceWetMud;
     vocal::Limiter limiter;

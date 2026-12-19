@@ -54,6 +54,7 @@ StudioMain::StudioMain():canvas(*this){setLookAndFeel(&look);setWantsKeyboardFoc
     const juce::File previous(settings()->getValue("v3OnlySession"));
     const juce::File legacy(settings()->getValue("lastProject"));
     engine.loadLiveLevel();
+    engine.loadLiveInstalledColor();
     engine.setKaraokeMode(true);
     const auto deviceError=engine.openDevice(settings()->getValue("deviceXml"));
     if(previous.existsAsFile()){

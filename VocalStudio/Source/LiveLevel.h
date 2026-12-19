@@ -48,13 +48,15 @@ public:
         attenuation.value=smooth.value=ceiling.value=0;level.value=4.f;
         voiced.value=air.value=history.value=energy.value=peakCatch.value=0;
     }
-    void process(float& l,float& r) noexcept {
+    void process(float& l,float& r,bool externalColor=false) noexcept {
         float x[]{l,r};
         float wide=0,ess=0,edge=0,low=0;
         for(int j=0;j<2;++j){
             auto& b=channel[j];
             const float clean=std::isfinite(x[j])?std::clamp(x[j],-5.f,5.f):0.f;
-            x[j]=b.clarity.tick(b.mud.tick(b.weight.tick(b.hp.tick(clean))));
+            const float base=b.weight.tick(b.hp.tick(clean));
+            const float internalColor=b.clarity.tick(b.mud.tick(base));
+            x[j]=externalColor?base:internalColor;
             const float h=b.sidechain.tick(x[j]),m=b.edge.tick(x[j]);
             const float lo=b.low.tick(x[j]);low+=lo*lo;
             wide+=x[j]*x[j];ess+=h*h;edge+=m*m;
