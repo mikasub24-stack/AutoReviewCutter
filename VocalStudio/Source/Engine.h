@@ -9,6 +9,7 @@
 #include "LiveMusic.h"
 #include "Pitch.h"
 #include "VoiceFit.h"
+#include "VoiceTone.h"
 #include "PluginTone.h"
 #include <atomic>
 #include <functional>
@@ -123,6 +124,8 @@ public:
         std::atomic<float> glue,spread,distance,reverbDuck;
     } v3Room{vocal::livePreset(false)},v4Room{vocal::livePreset(true)};
     std::atomic<bool> useV4{false};
+    // Live voice colour on the Hát screen; shared by V3 and V4, monitor path only.
+    std::atomic<float> toneLow{0},toneBody{0},toneFront{0},toneClear{0},toneSmooth{0};
     void setKaraokeMode(bool enabled) noexcept {
         if(enabled) liveV3.store(true);
         liveMode.store(enabled);
@@ -187,6 +190,7 @@ private:
     std::unique_ptr<juce::AudioPluginInstance> liveSlot;
     juce::MidiBuffer levelMidi;
     vocal::LiveLevel liveFallback;
+    vocal::VoiceTone liveTone;
     vocal::VocalChain v3RoomFx;
     vocal::VoiceRide liveRider;
     vocal::Limiter liveLimiter;

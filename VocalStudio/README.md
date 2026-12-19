@@ -2,6 +2,13 @@
 
 Ứng dụng Windows x64 để hát trên beat, thu micro qua sound card và mix vocal tại máy. Dự án nằm trong `VocalStudio/`, nhánh `vocal-studio`, không sửa Chùa Việt Online.
 
+## Bản sửa đang kiểm thử · Màu giọng và Giọng thợ khi hát
+
+- Màn hình Hát có phần **Màu giọng**, nghe ngay qua kiểm âm: **Trầm** (quanh 140 Hz, kéo âm để bớt ù), **Dày / đục** (quanh 320 Hz), **Nổi** (quanh 2 kHz, đẩy giọng lên trước nhạc), **Trong** (từ 7,5 kHz) và **Mượt** (nén nhẹ để chữ to nhỏ đều hơn). Dùng chung cho V3 và V4, app nhớ trên máy. Bấm đúp một thanh để về 0, **Màu gốc** trả cả năm thanh về 0.
+- Tất cả ở 0 thì giọng giữ nguyên như trước. Khi chỉnh, app giữ âm lượng giọng trong tai nghe gần như cũ và tự dịu âm xì khi đẩy Nổi/Trong.
+- **Giọng thợ · như video mẫu** chọn V4, đặt Màu giọng (Trầm −9, Dày −2,5, Nổi +7,5, Trong +5 dB, Mượt 55%) và vang V4 ướt hơn khi hát (vang dài 30%, đuôi 2,4 s, echo 6% · 280 ms). Các mức này được khớp bằng cách cho bản thu giọng mộc qua đường V4 rồi so cân bằng dải tần, độ rộng stereo và độ đều âm lượng với hai clip mẫu. Không đổi Auto-Tune: muốn bám nốt như clip mẫu, thử Retune khoảng 20–30 ms, Humanize khoảng 30, Flex-Tune 0 trong Antares.
+- Chỉ nằm trên đường kiểm âm. WAV vẫn là mic gốc. Chưa nghe thử trên máy thật.
+
 ## 1.5.14 · Live Level VST3 khi hát
 
 - V3 và V4 đều dùng **VocalStudio Live Level** đi kèm bộ cài. Plugin cân chữ nhỏ và nốt mạnh, giảm ù trầm và dịu âm xì. Dòng trạng thái dưới nút Mic cho biết plugin đã nạp hay đang xử lý. Nếu thiếu plugin, ứng dụng dùng cùng bộ xử lý nội bộ.
