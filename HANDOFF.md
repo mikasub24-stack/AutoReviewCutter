@@ -119,6 +119,10 @@ Live3D và Muse là hai lịch sử riêng trong cùng repo (Live3D: gốc là `
 - Ô chất lượng tab Truyện đời thường có 3 mức: `photo720` (mặc định), `live1080` (mới: 1920×1080 thật, 15 khung/giây nội suy lên 30, 12 mẫu, fastHaze), `unreal`. Thêm ở `life-quality.cjs` (PRESETS), `index.html`, `life-ui.js` (bảng ước tính + danh sách mức đã lưu), `life-plan.js` (options), `ui-i18n.js`; `test/life-quality.test.cjs` cập nhật (trước đó ghim «chỉ còn 2 mức»).
 - Đã dựng thử một khung 1920×1080 bằng Live3D vẽ mềm trong sandbox: ra đúng 1920×1080. Chưa đo thời gian trên GPU thật.
 
+## Cập nhật 19/12: bản 1.26.73
+- Chất lượng kịch bản (kich-ban.json Hengyang: 55 cảnh x ~45 chữ, văn tóm tắt, không có người để theo, mỗi cảnh chốt bằng câu châm ngôn; công thức `wb_siege` còn dặn «không bằng cảnh chém giết» nên cảnh trận đứng yên). Sửa lời dặn trong `src/life-plan.js`: `wb_siege` (xen đợt tấn công cụ thể), quy tắc dàn ý 2b (khoảnh khắc vẽ được + sợi chỉ người thường), quy tắc 1 của bước viết cảnh (một khoảnh khắc nhìn thấy, đổi cách mở, tối đa 1/6 cảnh có câu chốt). Kịch bản đã viết không đổi: phải viết lại trong app.
+- Bản 1.26.72 (mức 1080p) bị hủy build và gộp vào 1.26.73.
+
 ## Chạy kiểm thử
 - Muse: `cd MuseVideoStudio && for t in life life-war life-live3d-errors life-quality life-film life-war-sound life-model-steps life-forest life-places life-nations life-motion life-assets life-airdrop; do node --test test/$t.test.cjs; done`
 - Live3D: `cd live3d && node --test tests/shape.test.mjs`
