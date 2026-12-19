@@ -29,7 +29,7 @@ UI=osx.UI
 HEAD_SLOT=22                    # be rong moi o nut (an / khoa / tat tieng) o dau hang
 TL_X=148                       # be rong cot dau hang cua timeline (px): ten hang + nut an / khoa / tat tieng
 FONT=T.FONT; FONTB=T.FONTB; FONTS=T.FONTS; CAPTION=(UI,10,"bold")
-SHP_FIELDS=("shp_t","shp_fill","shp_line","shp_lw","shp_rad")      # o rieng cua lop hinh ve 2D (xem edit_shapes)
+SHP_FIELDS=("shp_t","shp_fill","shp_fill2","shp_gdir","shp_line","shp_lw","shp_rad")      # o rieng cua lop hinh ve 2D (xem edit_shapes)
 ADJ_FIELDS=("adj_flt","adj_br","adj_ct","adj_sa","adj_wm","adj_hu","adj_fi","adj_fo","adj_turn")+tuple("adj_"+k for k in edit_fx.KEYS)      # o chinh mau / bo loc / mo dan / xoay cua clip (xem edit_adjust)
 TTS_AUTO="Giọng đang chọn ở tab Lồng tiếng"
 KINDS={"blur":"Che mờ","image":"Ảnh / logo","video":"Video chồng","text":"Chữ / SRT","audio":"Âm thanh"}
@@ -110,6 +110,7 @@ class Page(tk.Frame):
         self.scan_token=None;self.suggestions=[];self.suggest_source=None;self.aligning=False
         self.tzoom=1.;self.tleft=0.;self.tvy=0;self._max_vy=0;self._ime_on=None;self._ime_ok=None;self._ime_targets=()
         self.message=tk.StringVar(value="Thêm video hoặc chuyển giọng từ tab Lồng tiếng CapCut.")
+        self.pen=False;self._pen_pts=None;self.pen_color=tk.StringVar(value="Đỏ");self.pen_lw=tk.StringVar(value="0.8")
         self.res=tk.StringVar(value=self.p["size"])
         self.fps=tk.StringVar(value="30")
         self.scale=tk.DoubleVar(value=0)
@@ -135,7 +136,7 @@ class Page(tk.Frame):
         self._button(head,"＋ Video",self.add_video).pack(side="left",padx=2)
         self._button(head,"＋ Ảnh / logo",self.add_image).pack(side="left",padx=2)
         T.Btn(head,"✨ Nhãn dán",self.open_stickers,kind="violet",padx=12,pady=5,font=T.FONTB).pack(side="left",padx=2)
-        self._menu(head,"＋ Lớp",[("Thêm chữ",self.add_text),("Thêm video chồng (hình trong hình)…",self.add_video_overlay),("Thêm vùng che mờ",self.add_blur),("Thêm hình vẽ 2D",[(n,lambda t=t:self.add_shape(t)) for n,t in edit_shapes.SHAPES]),("Đặt chữ phụ đề lên vùng che mờ",self.subs_on_blur),("Thêm âm thanh",self.add_audio),("Thêm nhạc nền tự tạo (miễn bản quyền)…",self.add_bgm),("Nhập giọng từng câu (thư mục Lồng tiếng)…",self.import_pieces),("Nhập phụ đề SRT",self.add_srt),("Phụ đề tự động từ lời nói (video / audio đang chọn)…",self.auto_subs)]).pack(side="left",padx=2)
+        self._menu(head,"＋ Lớp",[("Thêm chữ",self.add_text),("Thêm video chồng (hình trong hình)…",self.add_video_overlay),("Thêm vùng che mờ",self.add_blur),("Thêm hình vẽ 2D",[(n,lambda t=t:self.add_shape(t)) for n,t in edit_shapes.SHAPES]),("Vẽ tay bằng bút ngay trên khung xem…",self.start_pen),("Đặt chữ phụ đề lên vùng che mờ",self.subs_on_blur),("Thêm âm thanh",self.add_audio),("Thêm nhạc nền tự tạo (miễn bản quyền)…",self.add_bgm),("Nhập giọng từng câu (thư mục Lồng tiếng)…",self.import_pieces),("Nhập phụ đề SRT",self.add_srt),("Phụ đề tự động từ lời nói (video / audio đang chọn)…",self.auto_subs)]).pack(side="left",padx=2)
         sep()
         self.scan_button=self._button(head,"Dò sub",self.scan_subs);self.scan_button.pack(side="left",padx=2)
         self.align_button=self._button(head,"🎯 Tự căn audio",self.auto_align);self.align_button.pack(side="left",padx=2)
@@ -149,6 +150,13 @@ class Page(tk.Frame):
         tk.Label(self.ocrbar,text="Đề xuất che mờ",bg=PANEL,fg=MINT,font=FONTB,padx=9,pady=3).pack(side="left")
         self.accept_button=self._button(self.ocrbar,"Áp dụng",self.accept_suggestions);self.accept_button.pack(side="left",padx=2)
         self.drop_button=self._button(self.ocrbar,"Bỏ",self.drop_suggestions);self.drop_button.pack(side="left",padx=2)
+        self.penbar=tk.Frame(self,bg=PANEL,highlightbackground=BORDER,highlightthickness=1)          # thanh but ve tay: hien khi bam «Vẽ tay…»
+        tk.Label(self.penbar,text="✎ Vẽ tay: kéo chuột trên khung xem",bg=PANEL,fg=MINT,font=FONTB,padx=9,pady=3).pack(side="left")
+        tk.Label(self.penbar,text="Màu",bg=PANEL,fg=MUTED,font=FONTS).pack(side="left",padx=(8,2))
+        self.pen_combo=ttk.Combobox(self.penbar,textvariable=self.pen_color,values=edit_shapes.COLOR_NAMES[1:],width=11,state="normal");self.pen_combo.pack(side="left")
+        tk.Label(self.penbar,text="Nét dày (%)",bg=PANEL,fg=MUTED,font=FONTS).pack(side="left",padx=(10,2))
+        self.pen_slider=edit_slider.GlossSlider(self.penbar,self.pen_lw,.2,6,step=.1,fmt="%g",default=.8,width=130);self.pen_slider.pack(side="left",padx=(0,8))
+        self._button(self.penbar,"Xong",self.stop_pen,accent=True).pack(side="left",padx=2)
         tk.Label(self,textvariable=self.message,bg=BG,fg=MUTED,font=FONTS,anchor="w",justify="left").pack(side="bottom",fill="x",padx=12,pady=(2,4))
         self.bar=tk.Frame(self,bg=PANEL,highlightbackground=BORDER,highlightthickness=1)      # thanh tien trinh: hien khi xuat video / tu can / phu de tu dong
         self.bar_title=tk.Label(self.bar,text="",bg=PANEL,fg=WHITE,font=FONTB,padx=10,pady=5,anchor="w");self.bar_title.pack(side="left")
@@ -332,7 +340,7 @@ class Page(tk.Frame):
                              ("sec_adj","MÀU SẮC"),("adj_flt","Bộ lọc màu"),("adj_br","Độ sáng"),("adj_ct","Tương phản"),("adj_sa","Bão hòa"),("adj_wm","Độ ấm"),("adj_hu","Sắc độ"),
                              ("sec_fx","HIỆU ỨNG"),*(("adj_"+k,edit_fx.LABELS[k]) for k in edit_fx.KEYS),
                              ("adj_turn","Xoay (độ)"),
-                             ("shp_t","Hình vẽ"),("shp_fill","Màu nền"),("shp_line","Màu viền"),("shp_lw","Viền dày (%)"),("shp_rad","Bo góc (%)")):
+                             ("shp_t","Hình vẽ"),("shp_fill","Màu nền"),("shp_fill2","Màu thứ hai"),("shp_gdir","Chuyển màu"),("shp_line","Màu viền"),("shp_lw","Viền dày (%)"),("shp_rad","Bo góc (%)")):
             if name in SECOND:continue
             r=tk.Frame(pane,bg=PANEL); r.pack(fill="x",padx=10,pady=2)
             self.inspect_rows[name]=r
@@ -387,8 +395,8 @@ class Page(tk.Frame):
             if name=="font":                                      # chon font kieu CapCut: bam thang vao o la hien danh sach, khong mui ten
                 picker=self.font_picker=edit_fontpick.FontPicker(r,self.fields["font"],bundle+sorted(set(font.families(self))-set(bundle)),files={k:str(v) for k,v in core.bundled_fonts().items()},command=self.apply_font)
                 picker.pack(side="right",fill="x",expand=True,padx=(4,0));continue
-            options={"anim_in":core.ENTER,"anim_loop":core.LOOP,"anim_out":core.EXIT,"voice_fx":core.VOICE_CHOICES,"adj_flt":edit_adjust.FILTER_NAMES,"shp_t":edit_shapes.NAMES,"shp_fill":edit_shapes.COLOR_NAMES,"shp_line":edit_shapes.COLOR_NAMES,"adj_turn":tuple(str(t) for t in edit_adjust.TURNS)}.get(name)
-            obj=ttk.Combobox(r,textvariable=self.fields[name],values=options,width=13,state="readonly" if name.startswith("anim_") or name in ("voice_fx","adj_flt","adj_turn","shp_t") else "normal") if options is not None else T.entry(r,self.fields[name],width=15,font=FONT)
+            options={"anim_in":core.ENTER,"anim_loop":core.LOOP,"anim_out":core.EXIT,"voice_fx":core.VOICE_CHOICES,"adj_flt":edit_adjust.FILTER_NAMES,"shp_t":edit_shapes.NAMES,"shp_fill":edit_shapes.COLOR_NAMES,"shp_fill2":edit_shapes.COLOR_NAMES,"shp_gdir":edit_shapes.GDIR_NAMES,"shp_line":edit_shapes.COLOR_NAMES,"adj_turn":tuple(str(t) for t in edit_adjust.TURNS)}.get(name)
+            obj=ttk.Combobox(r,textvariable=self.fields[name],values=options,width=13,state="readonly" if name.startswith("anim_") or name in ("voice_fx","adj_flt","adj_turn","shp_t","shp_gdir") else "normal") if options is not None else T.entry(r,self.fields[name],width=15,font=FONT)
             obj.pack(side="right",fill="x",expand=True,padx=(4,0));obj.bind("<Return>",lambda e:self.apply())
             if options is not None:obj.bind("<<ComboboxSelected>>",lambda e:self.apply())
         self.rows_end=tk.Frame(pane,bg=PANEL,height=1);self.rows_end.pack(fill="x")      # moc: cac hang duoc pack `before` no
@@ -859,7 +867,8 @@ class Page(tk.Frame):
         shape=edit_shapes.new(shape_id)
         W,H=core.SIZES[self.p["size"]];m=min(W,H)
         wh={"rect":(.5,.32),"round":(.5,.32),"ellipse":(.46,.32),"triangle":(.36,.32),"star":(.32,.32),"arrow_r":(.5,.22),"arrow_l":(.5,.22),
-            "arrow_u":(.2,.4),"arrow_d":(.2,.4),"line":(.5,.012*H/m)}[shape_id]
+            "arrow_u":(.2,.4),"arrow_d":(.2,.4),"line":(.5,.012*H/m),"heart":(.34,.32),"bubble":(.46,.34),"cloud":(.46,.3),"hexagon":(.4,.34),"pentagon":(.36,.34),
+            "diamond":(.34,.38),"plus":(.28,.28),"bolt":(.24,.4),"check":(.3,.26),"ring":(.34,.34),"moon":(.3,.34),"star6":(.34,.34)}[shape_id]
         wf=core.clamp(m*wh[0]/W,.02,1);hf=core.clamp(m*wh[1]/H,.02,1)
         ww,hh=core.rect(dict(w=wf,h=hf),W,H,False)[2:]
         n=sum(1 for l in self.p["layers"] if l["kind"]=="image")
@@ -870,6 +879,67 @@ class Page(tk.Frame):
         self.checkpoint();self.p["layers"].append(rec)
         self.sel=("layers",len(self.p["layers"])-1);self.refresh()
         self.message.set("Đã thêm hình vẽ — kéo trong khung xem để đổi chỗ / co giãn, đổi màu và viền ở bảng thuộc tính.")
+    # ---- but ve tay: keo chuot tren khung xem -> mot lop net ve (hinh `free`), moi net mot lop, Ctrl+Z bo tung net
+    def start_pen(self):
+        if self._export_lock():return
+        self.pen=True;self._pen_pts=None
+        try:self.penbar.pack(fill="x",padx=9,pady=(0,2),before=self.dock)
+        except tk.TclError:self.penbar.pack(fill="x",padx=9,pady=(0,2))
+        try:self.preview.configure(cursor="pencil")
+        except tk.TclError:pass
+        self.message.set("Vẽ tay: kéo chuột trên khung xem để vẽ, thả chuột là xong một nét (mỗi nét là một lớp, Ctrl+Z để bỏ). Bấm «Xong» hoặc Esc để thoát chế độ vẽ.")
+    def stop_pen(self):
+        self.pen=False;self._pen_pts=None
+        self.penbar.pack_forget()
+        try:self.preview.delete("pen");self.preview.configure(cursor="")
+        except tk.TclError:pass
+        self._preview_hover=""
+        self.message.set("Đã thoát chế độ vẽ tay. Bấm vào nét để chọn, kéo để đổi chỗ, chỉnh màu / độ dày ở bảng thuộc tính.")
+    def _pen_style(self):
+        """(mau hex, do day %) dang chon o thanh but; sai thi dung mac dinh."""
+        try:col=edit_shapes.color(self.pen_color.get()) or edit_shapes.COLORS[0][1]
+        except ValueError:col=edit_shapes.COLORS[0][1]
+        try:lw=min(max(float(str(self.pen_lw.get()).replace(",",".")),.1),edit_shapes.LW_MAX)
+        except ValueError:lw=.8
+        return col,lw
+    def _pen_xy(self,e):
+        gx,gy,gw,gh=self.geom()
+        return (e.x-gx)/gw,(e.y-gy)/gh
+    def _pen_press(self,e):
+        if self._export_lock():return
+        self._pen_pts=[self._pen_xy(e)]
+        try:self.preview.delete("pen")
+        except tk.TclError:pass
+    def _pen_motion(self,e):
+        pts=self._pen_pts
+        if not pts:return
+        gx,gy,gw,gh=self.geom();x,y=self._pen_xy(e);px,py=pts[-1]
+        if abs(x-px)*gw<1.5 and abs(y-py)*gh<1.5:return
+        pts.append((x,y))
+        col,lw=self._pen_style()
+        try:self.preview.create_line(gx+px*gw,gy+py*gh,gx+x*gw,gy+y*gh,fill=col,width=max(1,lw/100*gh),capstyle="round",tags="pen")
+        except tk.TclError:pass
+    def _pen_release(self,e):
+        pts=self._pen_pts;self._pen_pts=None
+        try:self.preview.delete("pen")
+        except tk.TclError:pass
+        if not pts:return
+        if len(pts)==1 or max(abs(pts[0][0]-pts[-1][0]),abs(pts[0][1]-pts[-1][1]))<1e-6 and len(pts)<3:pts=pts+[pts[0]]       # cham mot cai: dau cham tron
+        try:self.add_pen_stroke(pts)
+        except ValueError as ex:self.message.set(str(ex))
+        except Exception as ex:self.err(ex)
+    def add_pen_stroke(self,pts):
+        """pts = cac diem (phan so khung 0..1): them mot lop net ve tay tai vach phat."""
+        if self._export_lock():return
+        col,lw=self._pen_style();W,H=core.SIZES[self.p["size"]]
+        shape,geom=edit_shapes.fit_stroke(pts,W,H,col,lw)
+        ww,hh=core.rect(dict(w=geom["w"],h=geom["h"]),W,H,False)[2:]
+        total=core.length(self.p);st=self.t;dur=5.
+        en=st+dur if total<=0 else min(total,st+dur)
+        if en-st<.3:st=max(0,en-dur);en=max(en,st+.3)
+        rec=dict(kind="image",path=edit_shapes.ready(shape,ww,hh,H),shape=shape,start=st,end=en,x=geom["x"],y=geom["y"],w=geom["w"],h=geom["h"])
+        self.checkpoint();self.p["layers"].append(rec)
+        self.sel=("layers",len(self.p["layers"])-1);self.refresh()
     def add_blur(self):
         self.layer("blur",dict(x=core.SUB_X,y=core.SUB_Y,w=.85,h=.12,strength=16))
     def add_audio(self):
@@ -1301,7 +1371,10 @@ class Page(tk.Frame):
             "audio":{"start","end","speed","gain","semitones","voice_fx","adj_fi","adj_fo"}}.get(data.get("kind"),set())
         if data.get("kind")=="image" and data.get("shape"):
             allowed|=set(SHP_FIELDS)
-            if data["shape"].get("t")!="round":allowed.discard("shp_rad")
+            st_=data["shape"].get("t")
+            if st_!="round":allowed.discard("shp_rad")
+            if st_ in edit_shapes.STROKE_ONLY:allowed-={"shp_fill2","shp_gdir"}           # duong / dau tich / net ve tay: mot mau
+            if st_==edit_shapes.FREE:allowed-={"shp_t","shp_line"}                          # net ve tay: khong doi sang hinh khac, khong co vien
         if data.get("kind")=="text" and core.palette(data.get("look"))[2]:
             allowed.add("bg_round")
         on={id(r) for k,r in self.inspect_rows.items() if k in allowed};done=set()
@@ -2017,6 +2090,7 @@ class Page(tk.Frame):
             if w is not None and w.winfo_toplevel() is not self.winfo_toplevel():return          # dang o hop thoai khac
         except (tk.TclError,KeyError):return                                                      # (KeyError: danh sach tha xuong cua o chon dang mo)
         if self._typing_in_field(w):return
+        if (self.__dict__.get("pen") is True) and getattr(e,"keysym","")=="Escape":self.stop_pen();return
         act=TLm.key_action(getattr(e,"keysym",""),getattr(e,"char",""),int(getattr(e,"state",0) or 0),os.name=="nt",
                            getattr(e,"keycode",None))
         if act is None:return
@@ -3063,6 +3137,12 @@ class Page(tk.Frame):
         return -1 if abs(px-a)<=6 else 1 if abs(px-d)<=6 else 0
     def p_hover(self,e):
         if self.drag:return
+        if (self.__dict__.get("pen") is True):
+            if self.__dict__.get("_preview_hover")!="pencil":
+                self._preview_hover="pencil"
+                try:self.preview.configure(cursor="pencil")
+                except tk.TclError:pass
+            return
         cursor=""
         if not self.rendering and self.sel and self.sel[0]=="layers":
             j=self.sel[1];layer=self.p["layers"][j]
@@ -3080,6 +3160,7 @@ class Page(tk.Frame):
             except tk.TclError:pass
     def p_press(self,e):
         self.on_hide();self.preview.focus_set()
+        if (self.__dict__.get("pen") is True) and not self.rendering:self._pen_press(e);return
         group=self._group_selection
         self._group_selection=frozenset()
         if self.rendering:
@@ -3128,6 +3209,7 @@ class Page(tk.Frame):
                 if abs(px-cx)<=r and abs(py-cy)<=r:return (sx,sy)
         return False
     def p_motion(self,e):
+        if self.__dict__.get("_pen_pts") is not None:self._pen_motion(e);return
         if self.drag and self.drag[0]=="vclip":self._vclip_drag(e);return
         if not self.drag or self.drag[0]!="view":return
         if self._export_lock(say=False):self.drag=None;return
@@ -3168,6 +3250,7 @@ class Page(tk.Frame):
     def drag_checkpoint(self,orig):
         if not getattr(self,"drag_recorded",False):self.checkpoint();self.drag_recorded=True
     def release(self,e):
+        if self.__dict__.get("_pen_pts") is not None:self._pen_release(e);return
         had=self.drag
         if had and had[0]=="marquee" and self._marquee_rect is not None:
             self._marquee_rect=None

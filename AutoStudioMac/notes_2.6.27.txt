@@ -1,0 +1,10 @@
+Auto Studio 2.6.27 - Edit: vẽ 2D
+
+- 12 hình có sẵn mới (tổng 22): Trái tim, Bong bóng thoại, Mây, Lục giác, Ngũ giác, Hình thoi, Dấu cộng, Tia chớp, Dấu tích, Vòng tròn, Trăng khuyết, Sao 6 cánh. ＋ Lớp → Thêm hình vẽ 2D.
+- Tô màu chuyển: chọn «Màu nền», rồi «Màu thứ hai» và «Chuyển màu» (Ngang, Dọc, Chéo ↘, Chéo ↗, Tròn). «Màu thứ hai» = Không thì quay lại một màu.
+- Vẽ tay: ＋ Lớp → «Vẽ tay bằng bút ngay trên khung xem…». Hiện thanh bút (màu, độ dày). Kéo chuột trên khung xem, thả chuột là xong một nét.
+  Mỗi nét là một lớp hình riêng: bấm để chọn, kéo đổi chỗ, co giãn, đổi màu và độ dày ở bảng thuộc tính, đặt thời gian, Ctrl+Z bỏ từng nét.
+  Bấm «Xong» hoặc Esc để thoát chế độ vẽ. Bấm một cái (không kéo) = một chấm tròn.
+- Nét vẽ được lọc điểm và làm mượt, vẽ lại đúng độ phân giải lúc xuất nên luôn sắc nét.
+
+Chưa có (để các bản sau): mặt nạ clip, chuyển cảnh, chuyển động vào/ra cho clip, keyframe, nét vẽ chạy dần (trim path).

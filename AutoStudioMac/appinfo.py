@@ -7,7 +7,7 @@ NAME = "Auto Studio"
 SLUG = "AutoStudio"                           # ten tep / thu muc / exe (khong dau cach)
 TAGLINE = "Dịch · Lồng tiếng · Khớp hình"
 SUBTITLE = "Giọng CapCut theo tệp SRT, chèn thẳng vào project, tự căn chỉnh video theo lời đọc"
-VERSION = "2.6.26"
+VERSION = "2.6.27"
 OLD_NAMES = ("CapCutTTS",)                    # ten cu: thu muc du lieu cu duoc chuyen sang ten moi lan dau chay
 TRACK = "TTS_CapCut"                          # ten track audio trong CapCut (giu nguyen de project cu van nhan ra)
 BAK_TAG = ".bak_autostudio_"                     # duoi ban sao luu draft_content.json
@@ -40,6 +40,12 @@ def self_cmd(args=()):
 
 # Lich su phien ban (moi nhat truoc). Hien trong hop thoai 'Có gì mới' va ghi vao README.
 CHANGELOG = [
+    ("2.6.27", [
+        "Vẽ 2D: thêm 12 hình có sẵn (Trái tim, Bong bóng thoại, Mây, Lục giác, Ngũ giác, Hình thoi, Dấu cộng, Tia chớp, Dấu tích, Vòng tròn, Trăng khuyết, Sao 6 cánh), tổng 22 hình.",
+        "Tô màu chuyển cho hình: chọn «Màu thứ hai» và «Chuyển màu» (ngang, dọc, chéo, tròn) ở bảng thuộc tính.",
+        "Vẽ tay: ＋ Lớp → «Vẽ tay bằng bút…», kéo chuột ngay trên khung xem. Chọn màu và độ dày nét ở thanh bút. Mỗi nét là một lớp riêng: kéo, co giãn, đổi màu / độ dày, đặt thời gian, Ctrl+Z bỏ từng nét. Nét tự được lọc điểm và làm mượt, xuất video nét sắc ở mọi độ phân giải.",
+        "Sao chép / dán thuộc tính (Ctrl+Shift+C / V) mang theo cả màu chuyển.",
+    ]),
     ("2.6.26", [
         "Edit nâng cao: thanh kéo nhỏ, bo tròn, bóng thay ô gõ số (độ sáng, tương phản, bão hòa, độ ấm, sắc độ, thu phóng, lệch, âm lượng, cao độ, mờ dần). Kéo là thấy ngay trên khung xem; bấm đúp thanh để đặt lại.",
         "Tốc độ clip: nút bấm kiểu CapCut 0.25× · 0.5× · 0.75× · 1× · 1.5× · 2× · 3× · 4×. Dòng âm thanh cũng có nút tốc độ 0.5×–2×, thanh âm lượng, cao độ và mờ dần vào / ra.",

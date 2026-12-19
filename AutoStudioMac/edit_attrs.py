@@ -78,7 +78,7 @@ def paste_attrs(snap, group, o):
     if kind == "image" and "shape" in snap and isinstance(o.get("shape"), dict):
         src = snap["shape"]
         keep = {"t": edit_shapes.normalize(o["shape"])["t"]}
-        for k in ("fill", "line", "lw", "rad"):
+        for k in ("fill", "fill2", "gdir", "line", "lw", "rad"):
             if k in src:
                 keep[k] = src[k]
         keep = edit_shapes.normalize(keep)
