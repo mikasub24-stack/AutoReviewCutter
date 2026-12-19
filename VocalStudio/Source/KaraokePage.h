@@ -27,7 +27,7 @@ private:
         double scale=1;
     };
     std::array<RoomControl,11> room;
-    // Màu giọng: shared by V3 and V4, saved on this computer.
+    // Saved independently for V3 and V4.
     struct ToneControl {
         juce::Label label;
         juce::Slider slider;
@@ -37,7 +37,7 @@ private:
     };
     std::array<ToneControl,7> tone;
     juce::Label toneTitle;
-    juce::TextButton proVoice,toneReset;
+    juce::TextButton proVoice,toneReset,formantSwitch;
     void applyProVoice();
     juce::Label liveSignal,levelLabel;
     juce::int64 previousFrames=0;

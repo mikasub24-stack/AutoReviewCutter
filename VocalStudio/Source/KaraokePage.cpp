@@ -125,7 +125,15 @@ KaraokePage::KaraokePage(StudioMain& main):owner(main),browser(main.engine.liveM
     addTone(4,"Ngọt","sweet",e.toneSweet,0,100,1," %",100.);
     addTone(5,"Mượt","smooth",e.toneSmooth,0,100,1," %",100.);
     addTone(6,"Giọng đôi","double",e.toneDouble,0,100,1," %",100.);
-    controls.addAndMakeVisible(toneTitle);controls.addAndMakeVisible(proVoice);controls.addAndMakeVisible(toneReset);
+    controls.addAndMakeVisible(toneTitle);controls.addAndMakeVisible(proVoice);controls.addAndMakeVisible(toneReset);controls.addAndMakeVisible(formantSwitch);
+    e.liveFormantEnabled.store(settings->getBoolValue("liveFormantStudio",false));
+    button(formantSwitch,"Đổi chất giọng: TẮT",[this]{
+        auto& engine=owner.engine;
+        if(engine.monitor.load()){owner.status(u("Tắt mic trước khi đổi để tránh giật tiếng kiểm âm."));return;}
+        const bool enable=!engine.liveFormantEnabled.load();
+        engine.liveFormantEnabled.store(enable);
+        owner.settings()->setValue("liveFormantStudio",enable);owner.settings()->saveIfNeeded();
+    });
     toneTitle.setText(u("MÀU GIỌNG · nghe ngay khi hát"),juce::dontSendNotification);
     toneTitle.setFont(juce::Font(13,juce::Font::bold));
     toneTitle.setColour(juce::Label::textColourId,juce::Colour(0xff6fe1c7));
@@ -258,6 +266,9 @@ void KaraokePage::sendKey(){
 void KaraokePage::timerCallback(){if(!isVisible())return;auto& e=owner.engine;const auto names=e.inputNames();if(input.getNumItems()!=names.size()||(names.size()>0&&input.getItemText(0)!=names[0])){input.clear(juce::dontSendNotification);input.addItemList(names,1);}input.setSelectedItemIndex(e.inputChannel.load(),juce::dontSendNotification);sendKey();const int n=e.liveMusic->semitones();offset.setText((n>0?"+":"")+juce::String(n)+u(" bán âm"),juce::dontSendNotification);down.setEnabled(n>-12);up.setEnabled(n<12);keySelect.setEnabled(!autoKey.getToggleState());scaleSelect.setEnabled(!autoKey.getToggleState());record.setButtonText(e.isRecording()?u("Dừng thu giọng"):u("Thu giọng"));
     if(!micGain.isMouseButtonDown())micGain.setValue(e.inputDb.load(),juce::dontSendNotification);
     const bool micOn=e.monitor.load();
+    const bool shift=e.liveFormantEnabled.load();
+    formantSwitch.setButtonText(u(shift?"Đổi chất giọng: BẬT":"Đổi chất giọng: TẮT"));
+    formantSwitch.setColour(juce::TextButton::buttonColourId,juce::Colour(shift?0xff176156:0xff2a3544));
     const auto onColour=juce::Colour(0xff69ddc3),offColour=juce::Colour(0xffadb9ca);
     const auto processed=e.monitorVocalPeak.load(),wet=e.monitorEffectsPeak.load();
     const auto frames=e.liveVstFrames.load();
@@ -311,6 +322,7 @@ void KaraokePage::resized(){const int w=getWidth(),h=getHeight(),x=w-310;title.s
     monitorLabel.setBounds(sx,y,108,29);monitorVocal.setBounds(sx+108,y,182,29);y+=34;
     musicLabel.setBounds(sx,y,112,26);music.setBounds(sx+112,y,178,26);y+=36;
     proVoice.setBounds(sx,y,290,33);y+=39;
+    formantSwitch.setBounds(sx,y,290,32);y+=36;
     toneTitle.setBounds(sx,y,190,24);toneReset.setBounds(sx+196,y,94,24);y+=28;
     for(auto& row:tone){row.label.setBounds(sx,y,108,28);row.slider.setBounds(sx+108,y,182,28);y+=31;}
     y+=6;

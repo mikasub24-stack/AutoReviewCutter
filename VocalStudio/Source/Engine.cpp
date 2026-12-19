@@ -83,7 +83,7 @@ void StudioEngine::withAudioStopped(const std::function<void()>& edit){const boo
 void StudioEngine::prepare(double sr,int block){
     sampleRate.store(sr>0?sr:48000);currentBlock.store(juce::jlimit(16,8192,block));const auto n=currentBlock.load();
     vocalBus.setSize(2,n);roomInput.setSize(2,n);roomSmall.setSize(2,n);roomPlate.setSize(2,n);liveEchoBus.setSize(2,n);space.prepare(rate(),n);for(auto& f:spaceWetMud)f.configure(vocal::Biquad::peak,rate(),310,.8,-3.0);vendorRack.prepare(rate(),n);liveColorRack.prepare(rate(),n);musicBus.setSize(2,n);monoInput.setSize(1,n);alignedDry.setSize(2,n);liveTuneBlend.prepare(rate());clipHoldSamples=0;inputClipped.store(false);playbackFx.prepare(rate());monitorFx.prepare(rate());vocalAmbience.prepare(rate());v3RoomFx.prepare(rate());liveTone.prepare(rate());liveRider.prepare(rate());liveLimiter.prepare(rate());rider.prepare(rate());v3DirectLevel.prepare(rate());limiter.prepare(rate());micNoise.prepare(rate());playbackNoise.prepare(rate());
-    liveFallback.prepare(rate());
+    liveFallback.prepare(rate());liveFormant.prepare(rate(),n);liveFormantDelay=liveFormant.latency();
     levelMidi.ensureSize(256);
     if(liveSlot){
         liveSlot->releaseResources();
@@ -95,7 +95,7 @@ void StudioEngine::prepare(double sr,int block){
     if(plugin){plugin->setPlayConfigDetails(pluginInputs.load(),pluginOutputs.load(),rate(),n);plugin->prepareToPlay(rate(),n);pluginLatency.store(juce::jlimit(0,static_cast<int>(rate()*2),plugin->getLatencySamples()));const double tail=plugin->getTailLengthSeconds();pluginTailSeconds.store(std::isfinite(tail)?juce::jlimit(0.0,30.0,tail):0);}
     resetProcessing();
 }
-void StudioEngine::resetProcessing(){currentMaster=vocal::dbToGain(masterDb.load());currentMonitorVocalGain=1;monitorVocalPeak.store(0);monitorEffectsPeak.store(0);playbackFx.reset();monitorFx.reset();vocalAmbience.reset();liveFallback.reset();liveTone.reset();if(liveSlot)liveSlot->reset();v3RoomFx.reset();liveRider.reset();liveLimiter.reset();rider.reset();v3DirectLevel.reset();space.reset();vendorRack.reset();liveColorRack.reset();liveReturnGain={};spaceShortGain=spaceLongGain=spaceEnv=spaceGlue=spaceSpread=spaceDistance=0;for(auto& f:spaceWetMud)f.reset();limiter.reset();micNoise.reset();playbackNoise.reset();liveTuneBlend.reset();liveTuneWasActive=false;for(auto& d:musicDelay)d.reset();if(plugin)plugin->reset();for(auto& t:tracks){const float p=juce::jlimit(-1.0f,1.0f,t->pan.load());const float g=vocal::dbToGain(t->gainDb.load())*(t->audio.getNumChannels()>1?1.41421356f:1.0f);t->leftGain=g*std::cos((p+1)*static_cast<float>(vocal::pi)*.25f);t->rightGain=g*std::sin((p+1)*static_cast<float>(vocal::pi)*.25f);}}
+void StudioEngine::resetProcessing(){currentMaster=vocal::dbToGain(masterDb.load());currentMonitorVocalGain=1;monitorVocalPeak.store(0);monitorEffectsPeak.store(0);playbackFx.reset();monitorFx.reset();vocalAmbience.reset();liveFallback.reset();liveTone.reset();liveFormant.reset();liveFormantWas=false;if(liveSlot)liveSlot->reset();v3RoomFx.reset();liveRider.reset();liveLimiter.reset();rider.reset();v3DirectLevel.reset();space.reset();vendorRack.reset();liveColorRack.reset();liveReturnGain={};spaceShortGain=spaceLongGain=spaceEnv=spaceGlue=spaceSpread=spaceDistance=0;for(auto& f:spaceWetMud)f.reset();limiter.reset();micNoise.reset();playbackNoise.reset();liveTuneBlend.reset();liveTuneWasActive=false;for(auto& d:musicDelay)d.reset();if(plugin)plugin->reset();for(auto& t:tracks){const float p=juce::jlimit(-1.0f,1.0f,t->pan.load());const float g=vocal::dbToGain(t->gainDb.load())*(t->audio.getNumChannels()>1?1.41421356f:1.0f);t->leftGain=g*std::cos((p+1)*static_cast<float>(vocal::pi)*.25f);t->rightGain=g*std::sin((p+1)*static_cast<float>(vocal::pi)*.25f);}}
 void StudioEngine::audioDeviceAboutToStart(juce::AudioIODevice* device){if(!device)return;if(recording.load()&&!suspending.load()){recordingFault.store(2);activeWriter.store(nullptr);recording.store(false);}driverInputLatency.store(device->getInputLatencyInSamples());driverOutputLatency.store(device->getOutputLatencyInSamples());prepare(device->getCurrentSampleRate(),device->getCurrentBufferSizeSamples());}
 void StudioEngine::audioDeviceStopped(){if(recording.load()&&!suspending.load()){recordingFault.store(2);activeWriter.store(nullptr);recording.store(false);}inputPresent.store(false);}
 void StudioEngine::audioDeviceError(const juce::String& error){juce::ignoreUnused(error);recordingFault.store(2);}
@@ -204,6 +204,10 @@ void StudioEngine::processChunk(const float* input,float* const* output,int chan
     }
     // This insert always follows the optional tuner, including while the
     // tuner waits for a key. It never sees backing audio or the raw WAV writer.
+    const bool shiftFormant=useV3&&liveFormantEnabled.load();
+    if(shiftFormant!=liveFormantWas){liveFormant.reset();liveFormantWas=shiftFormant;}
+    if(shiftFormant)liveFormant.process(vocalBus.getWritePointer(0),vocalBus.getWritePointer(1),count);
+    const auto musicLatency=latency+static_cast<std::size_t>(shiftFormant?liveFormantDelay.load():0);
     if(useV3){
         const bool installedColor=liveColorRack.processSlot(vocal::VendorVocalRack::ColorEq,vocalBus,count);
         const bool installedComp=liveColorRack.processSlot(vocal::VendorVocalRack::Compressor,vocalBus,count);
@@ -315,7 +319,7 @@ void StudioEngine::processChunk(const float* input,float* const* output,int chan
     auto& ceiling=useV3?liveLimiter:limiter;
     float maximum=0;
     const float targetMaster=vocal::dbToGain(useV3?-3.f:masterDb.load());
-    for(int i=0;i<count;++i){float ml=musicBus.getSample(0,i),mr=musicBus.getSample(1,i);const float delayedLeft=latency>0?musicDelay[0].tap(latency):ml,delayedRight=latency>0?musicDelay[1].tap(latency):mr;musicDelay[0].push(ml);musicDelay[1].push(mr);ml=delayedLeft;mr=delayedRight;if(useV3)currentMaster=targetMaster;else currentMaster+=(targetMaster-currentMaster)*smoothing;currentMonitorVocalGain+=(phonesTarget-currentMonitorVocalGain)*smoothing;
+    for(int i=0;i<count;++i){float ml=musicBus.getSample(0,i),mr=musicBus.getSample(1,i);const float delayedLeft=musicLatency>0?musicDelay[0].tap(musicLatency):ml,delayedRight=musicLatency>0?musicDelay[1].tap(musicLatency):mr;musicDelay[0].push(ml);musicDelay[1].push(mr);ml=delayedLeft;mr=delayedRight;if(useV3)currentMaster=targetMaster;else currentMaster+=(targetMaster-currentMaster)*smoothing;currentMonitorVocalGain+=(phonesTarget-currentMonitorVocalGain)*smoothing;
         const float directL=allowRide?roomInput.getSample(0,i):0.f;
         const float directR=allowRide?roomInput.getSample(1,i):0.f;
         const float byBeat=allowRide?beatRider.next(directL,directR,ml,mr,mixRide,fx.liveV4):1.f;
@@ -406,9 +410,11 @@ juce::String StudioEngine::karaokeLatencySummary() const {
     const auto route=vocal::monitorRoute(true,fastKaraokeMonitor.load(),plugin&&!pluginBypassed.load(),
         plugin&&heldForUnknownKey.load(),pluginLatency.load());
     const auto hardware=(driverInputLatency.load()+driverOutputLatency.load())*scale;
-    const auto processing=(route.pluginDelay+static_cast<int>(limiter.latency()))*scale;
+    const int formant=liveFormantEnabled.load()?liveFormantDelay.load():0;
+    const auto processing=(route.pluginDelay+formant+static_cast<int>(liveLimiter.latency()))*scale;
     return juce::String::fromUTF8("Kiểm âm ~")+juce::String(hardware+processing,1)+" ms"
         +juce::String::fromUTF8(" · driver ")+juce::String(hardware,1)+" ms · VST "+juce::String(route.pluginDelay*scale,1)
+        +(formant?juce::String::fromUTF8(" ms · đổi màu ")+juce::String(formant*scale,1):juce::String{})
         +juce::String::fromUTF8(" ms (ước tính, không phải đo loopback)");
 }
 double StudioEngine::latencyMs() const noexcept{return 1000*(driverInputLatency.load()+driverOutputLatency.load()+effectivePluginLatency()+static_cast<int>(limiter.latency()))/rate();}

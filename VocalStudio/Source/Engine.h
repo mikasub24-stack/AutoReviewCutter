@@ -10,6 +10,7 @@
 #include "Pitch.h"
 #include "VoiceFit.h"
 #include "VoiceTone.h"
+#include "LiveFormant.h"
 #include "PluginTone.h"
 #include <atomic>
 #include <functional>
@@ -76,6 +77,8 @@ public:
     juce::Result installPlugin(std::unique_ptr<juce::AudioPluginInstance>);
     void removePlugin();
     std::shared_ptr<vocal::LiveMusic> liveMusic=std::make_shared<vocal::LiveMusic>();
+    std::atomic<bool> liveFormantEnabled{false};
+    std::atomic<int> liveFormantDelay{0};
     std::atomic<bool> liveMode{false},fastKaraokeMonitor{false};
     juce::String karaokeLatencySummary() const;
     juce::Result refreshAntaresLatency();
@@ -191,6 +194,8 @@ private:
     juce::MidiBuffer levelMidi;
     vocal::LiveLevel liveFallback;
     vocal::VoiceTone liveTone;
+    vocal::LiveFormant liveFormant;
+    bool liveFormantWas=false;
     vocal::VocalChain v3RoomFx;
     vocal::VoiceRide liveRider;
     vocal::Limiter liveLimiter;
