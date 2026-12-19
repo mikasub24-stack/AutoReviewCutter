@@ -7,7 +7,7 @@ NAME = "Auto Studio"
 SLUG = "AutoStudio"                           # ten tep / thu muc / exe (khong dau cach)
 TAGLINE = "Dịch · Lồng tiếng · Khớp hình"
 SUBTITLE = "Giọng CapCut theo tệp SRT, chèn thẳng vào project, tự căn chỉnh video theo lời đọc"
-VERSION = "2.6.27"
+VERSION = "2.6.28"
 OLD_NAMES = ("CapCutTTS",)                    # ten cu: thu muc du lieu cu duoc chuyen sang ten moi lan dau chay
 TRACK = "TTS_CapCut"                          # ten track audio trong CapCut (giu nguyen de project cu van nhan ra)
 BAK_TAG = ".bak_autostudio_"                     # duoi ban sao luu draft_content.json
@@ -40,6 +40,9 @@ def self_cmd(args=()):
 
 # Lich su phien ban (moi nhat truoc). Hien trong hop thoai 'Có gì mới' va ghi vao README.
 CHANGELOG = [
+    ("2.6.28", [
+        "Tạo video tự động: bấm Tiếp tục sau khi Gemini / ChatGPT đổi danh sách model thì dùng model đang hiện ở ô Model, không còn báo «Không chọn được model» vì model cũ lưu trong tác vụ dở dang.",
+    ]),
     ("2.6.27", [
         "Vẽ 2D: thêm 12 hình có sẵn (Trái tim, Bong bóng thoại, Mây, Lục giác, Ngũ giác, Hình thoi, Dấu cộng, Tia chớp, Dấu tích, Vòng tròn, Trăng khuyết, Sao 6 cánh), tổng 22 hình.",
         "Tô màu chuyển cho hình: chọn «Màu thứ hai» và «Chuyển màu» (ngang, dọc, chéo, tròn) ở bảng thuộc tính.",

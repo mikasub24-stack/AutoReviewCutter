@@ -1,0 +1,5 @@
+Auto Studio 2.6.28 - Tạo video tự động: sửa Tiếp tục dùng model cũ
+
+- Tác vụ dở dang lưu cứng tên model (ví dụ «4 Hydrogen»). Khi trang AI đổi danh sách model, bấm Tiếp tục vẫn tìm model cũ và dừng với lỗi «Không chọn được model».
+- Nay Tiếp tục dùng model đang hiện ở ô «Model AI» (cùng trang dịch / API với tác vụ), rồi ghi lại vào tác vụ. Chọn «Mặc định (giữ nguyên)» hoặc model mới trong danh sách rồi bấm Tiếp tục là chạy tiếp, không phải tạo lại tác vụ.
+- Muốn tránh lỗi này ở lần sau: chọn lại model rồi bấm «Lưu preset».

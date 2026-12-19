@@ -37,6 +37,21 @@ def profile_from_choices(cfg,mode,key,model,prompt):
     return p
 
 
+def follow_model_box(profile, mode, key, box):
+    """Viec dang do giu model cu trong job. Neu nguoi dung da doi o Model (cung trang/API dich) thi dung model dang hien, khong dung model cu
+    (trang doi danh sach model: '4 Hydrogen' bien mat thi Tiep tuc cu bao 'khong tim thay model'). Tra ve CHINH profile neu khong doi gi."""
+    if not profile or not profile.get("mode") or mode != profile.get("mode"):
+        return profile
+    if key != (profile.get("api_kind") if mode == "api" else profile.get("site")):
+        return profile
+    model = str(box or "").strip()
+    if not model or model == str(profile.get("model", "")).strip():
+        return profile
+    out = dict(profile)
+    out["model"] = model
+    return out
+
+
 def apply_translation_profile(cfg, profile):
     out=copy.deepcopy(cfg)
     out.update((k,profile[k]) for k in PROFILE_KEYS if k in profile)

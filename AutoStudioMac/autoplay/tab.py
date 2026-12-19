@@ -870,6 +870,10 @@ class Page(tk.Frame):
             self.ai_model.set(str(d.get("model","")))
         self.refresh_models(reset=not self.ai_model.get())
 
+    def translator_choice(self):
+        try:return self._translator_map[self.translate_source.get()]
+        except (KeyError,AttributeError):return (None,None)
+
     def refresh_models(self,reset=False):
         from subvoice import store
         mode,key=self._translator_map[self.translate_source.get()]
@@ -1130,6 +1134,10 @@ class Page(tk.Frame):
         if not self.job.state.get("input_srt") and p["method"]=="bilibili" and not self.app.lic_ok("asrbili"):
             raise ValueError("Cần quyền dùng tab Lấy sub Bilibili.")
         profile=p.get("translation_profile",{})
+        live=choices.follow_model_box(profile,*self.translator_choice(),self.ai_model.get())
+        if live is not profile:                                       # Tiep tuc viec do: o Model dang hien thang model cu luu cung trong job (model cu co the khong con tren trang)
+            profile=p["translation_profile"]=live
+            self.job.save()
         cfg=choices.apply_translation_profile(cfg,profile)
         cfg["autoplay_model"]=profile.get("model","")
         if "prompt_text" in p:prompt=p["prompt_text"]
