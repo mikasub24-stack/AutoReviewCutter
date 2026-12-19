@@ -326,7 +326,7 @@ function createLifeService({ getSettings = () => ({}), voice = null, ensureAllow
         if (filmWav) { sfx = path.join(temp,'khong-gian-va-tieng-dong.wav'); await fs.writeFile(sfx, filmWav); }
       } else if (timeline.era) {
         stage('Đang chuẩn bị tiếng môi trường và tiếng động theo cảnh…');
-        const warWav = WarSound.warSound(timeline, undefined, { events: sceneEvents, coveredScenes: Object.keys(liveEv).map(Number), sceneAmbience: ambience });   // bản thu thật đặt đúng giờ sự kiện Live3D (không có thì đoán như Blender)
+        const warWav = WarSound.warSound(timeline, undefined, { events: sceneEvents, coveredScenes: Object.keys(liveEv).map(Number), sceneAmbience: ambience, fps: Q.fps });   // bản thu thật đặt đúng giờ sự kiện Live3D (không có thì đoán như Blender)
         if (warWav) { sfx = path.join(temp,'chien-tranh-tieng-dong.wav'); await fs.writeFile(sfx, warWav); }
         else say('Không có tiếng môi trường phù hợp với các cảnh đã dựng.', { phase:'mux' });
       }

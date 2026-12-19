@@ -108,6 +108,13 @@ Live3D và Muse là hai lịch sử riêng trong cùng repo (Live3D: gốc là `
 - Mốc battle trong kich-ban.json dùng `line` (số dòng lời kể), Live3D nhận `p` (phần trăm 0-100): khi dựng thử một cảnh lấy từ kich-ban phải đổi line/maxLine*100 và bỏ đơn vị `howitzer` (cần mẫu vẽ riêng).
 - Thời tiết `warSetup.weather` «dry heat and dust» làm nền đất cằn (Hồ Nam thật thì xanh): chưa có luật tự chọn nền theo nơi và mùa của truyện.
 
+## Cập nhật 19/12: bản 1.26.71
+- Cảnh đánh đứng yên (kịch bản AI nghèo): `live3d-overlay/web/native-motion.js` (`enrichBattleMotion(plan, secs)`, hàm thuần, trả bản sao) được gọi trong `NativeBattle.initOrders`; chỉ đụng đơn vị bộ binh có đường đi dưới 10 m, không có `cover`/`high`. Xử lý bên thủ trước, bên công sau, rồi soát lại toàn bộ bằng luật giống `checkBattle` (tiến công phải lại gần mục tiêu THEO CHỖ MỤC TIÊU Ở LÚC ĐÓ); đơn vị nào sai luật thì trả về mốc gốc. `__motion` là thuộc tính không liệt kê (bộ soát cấm thuộc tính lạ). Test: `test/life-battle-motion.test.cjs` (đừng nhầm với `life-motion.test.cjs` có sẵn của bộ vẽ người).
+- Lính bắn nhắm đúng một người địch (`native-battle.js`, `a.slot*5 + fireN`), không rải ±3 m quanh tâm.
+- Tiếng súng "pẹt pẹt": `spreadImpulses` trong `src/life-war-sound.cjs` (rải giờ trong một khung + trần mật độ rifle 16/mg 10/farGun 8 mỗi giây), `warSound` nhận `fps` từ `life-service.cjs` (`Q.fps`). Chỉ áp cho đường có sự kiện Live3D, `liveCues` vẫn giữ giờ gốc. Test: `test/life-war-sound-jitter.test.cjs`.
+- Lời dặn viết kịch bản (`src/life-plan.js`, mục TRẬN ĐÁNH CÓ DIỄN BIẾN) thêm đoạn "DÀN DỰNG NHƯ PHIM".
+- Chưa kiểm được bằng tai: chỉ đo phổ bao hình; vẽ thử cảnh 45 bằng Electron vẽ mềm cho thấy lính chạy tiến, nằm bắn, ngã, không lỗi.
+
 ## Chạy kiểm thử
 - Muse: `cd MuseVideoStudio && for t in life life-war life-live3d-errors life-quality life-film life-war-sound life-model-steps life-forest life-places life-nations life-motion life-assets life-airdrop; do node --test test/$t.test.cjs; done`
 - Live3D: `cd live3d && node --test tests/shape.test.mjs`

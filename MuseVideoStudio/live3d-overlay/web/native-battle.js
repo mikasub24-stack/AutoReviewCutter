@@ -17,6 +17,7 @@ const PRE_GUN = /ancient|medieval|classic|bronze|iron|fiction/;   // thời trư
 import { unitAt, slot } from './native-battle-plan.js';
 import { Crowd } from './native-crowd.js';
 import { blockedByGround } from './native-sight.js';
+import { enrichBattleMotion } from './native-motion.js';
 export { unitAt, slot };
 
 // người ngồi trên ngựa: dáng ngồi ghế được sửa thành ngồi cưỡi: hai đùi dạng ra ôm sườn ngựa, cẳng chân buông xuôi (thời cổ không có bàn đạp)
@@ -33,7 +34,7 @@ function straddle(a) {
 const STRADDLE = { abd: .42, thigh: .55, knee: -.35 }, UP = new THREE.Vector3(0, 1, 0);
 export class NativeBattle extends Battle {
   constructor(S, sc, side0, side1, plan) { NativeBattle._plan = plan; super(S, sc, side0, side1); }
-  initOrders() { this.plan = NativeBattle._plan; NativeBattle._plan = null; this.olist = []; this.oi = 0; this.scripted = false; this._rm = new Set(); this.hint = null; this.cmd = { mode: ['engage', 'engage'], vmode: ['engage', 'engage'], until: [0, 0], vuntil: [0, 0], setT: [-1, -1], fireUntil: 0, navalUntil: 0, airUntil: 0 }; }
+  initOrders() { this.plan = enrichBattleMotion(NativeBattle._plan, this.S.dur); NativeBattle._plan = null; this.olist = []; this.oi = 0; this.scripted = false; this._rm = new Set(); this.hint = null; this.cmd = { mode: ['engage', 'engage'], vmode: ['engage', 'engage'], until: [0, 0], vuntil: [0, 0], setT: [-1, -1], fireUntil: 0, navalUntil: 0, airUntil: 0 }; }
   // Tướng / chỉ huy đơn vị thời cổ: mũ có lông đuôi ngựa dọc đỉnh mũ và áo choàng màu phe (gắn vào xương, đi theo người).
   // Cận chiến thời cổ: kẻ địch còn sống trong tầm giáp lá cà thì quay mặt về phía nó và đâm theo chu kỳ.
   // Không có clip đâm trong kho động tác nên xoay xương trên nền tư thế cầm giáo (tay phải đưa tới, thân ngả về trước); nhịp đâm lệch nhau từng người.
@@ -301,7 +302,8 @@ export class NativeBattle extends Battle {
       a.fireT = (k.do === 'fire' || k.do === 'prone' ? .7 : 1.3) * (.6 + R() * .8);
       const wa = Math.atan2(tc[0] - a.pos.x, tc[1] - a.pz), f3 = V3(Math.sin(wa), 0, Math.cos(wa)), y = H(a.pos.x, a.pz) + a.hy + (/prone/.test(a.cn || '') ? .35 : /kneel/.test(a.cn || '') ? .9 : 1.35);
       const mp = V3(a.pos.x, y, a.pz).addScaledVector(f3, 1.0), info = { gun: a.kit && a.kit.gun, nat: (a.side && a.side.id) || (a.sd ? this.n1 : this.n0) };
-      const aimP = V3(tc[0] + (R() - .5) * 6, H(tc[0], tc[1]) + thi + 1, tc[1] + (R() - .5) * 6);
+      const tu = k.target && this.unitById(k.target), foes = tu ? tu.men.filter(m => !m.dead) : [], foe = foes.length ? foes[(a.slot * 5 + (a.fireN = (a.fireN || 0) + (R() < .35 ? 1 : 0))) % foes.length] : null;   /* nhắm một người địch cụ thể (đổi mục tiêu thỉnh thoảng) thay vì rải ngẫu nhiên quanh tâm đơn vị: loạt đạn có hướng, không loạn xạ */
+      const aimP = foe ? V3(foe.pos.x + (R() - .5) * 1.6, H(foe.pos.x, foe.pz) + 1 + (R() - .5) * .5, foe.pz + (R() - .5) * 1.6) : V3(tc[0] + (R() - .5) * 6, H(tc[0], tc[1]) + thi + 1, tc[1] + (R() - .5) * 6);
       if (blockedByGround(H, mp, aimP)) fx.emit('rifle', mp, .38, 0, info);   /* mục tiêu khuất sau đồi, gò: nghe tiếng bắn, không có tia lửa, đạn ghim vào sườn đồi */
       else { fx.muzzle(mp, f3, 1, info); fx.tracer(mp, aimP, 110); }
     }

@@ -89,10 +89,36 @@ function liveCues(timeline, events, coveredScenes = []) {
   return cues.sort((a, b) => a.t - b.t);
 }
 
+// Live3D ghi giờ sự kiện theo KHUNG HÌNH (15 khung/giây = lưới 66,7 ms): nhiều lính bắn trong cùng một khung thì cùng một giờ, cả loạt dội vào một điểm rồi im tới khung sau — nghe thành tiếng "pẹt pẹt" nhịp 15 Hz thay vì tiếng súng.
+// Gỡ lưới đó (rải mỗi phát lệch ngẫu nhiên-nhưng-cố-định trong đúng một khung, không bao giờ lùi trước giờ thật) và giới hạn mật độ: tai chỉ phân biệt được cỡ mười mấy phát một giây, hơn nữa chỉ thành tiếng ù đặc.
+const IMPULSE = new Set(['rifle', 'mg', 'cannon', 'boom', 'hit', 'thud', 'steps', 'clash', 'arrowhit', 'spearhit', 'bomb', 'farGun', 'arrow', 'javelin']);
+const SHOT_CAP = { rifle: 16, mg: 10, farGun: 8 };   // số phát tối đa trong mọi khoảng 1 giây, theo loại
+function spreadImpulses(cues, { fps = 15, seed = 1, cap = SHOT_CAP } = {}) {
+  const frame = 1 / Math.max(1, Number(fps) || 15), nth = new Map(), out = [];
+  for (const c of cues) {
+    if (!IMPULSE.has(c.kind)) { out.push(c); continue; }
+    const k = c.kind + '|' + c.t, n = nth.get(k) || 0; nth.set(k, n + 1);
+    const u = (hash(`${seed}|${k}|${c.pan}|${n}`) % 100000) / 100000;   // 0..1, cố định cho cùng một sự kiện
+    out.push({ ...c, t: c.t + u * frame });
+  }
+  out.sort((a, b) => a.t - b.t);
+  const window = {}, drop = new Set();
+  out.forEach((c, i) => {
+    const lim = cap[c.kind]; if (!lim) return;
+    const w = (window[c.kind] = (window[c.kind] || []).filter(j => out[j].t > c.t - 1));
+    if (w.length < lim) { w.push(i); return; }
+    let q = w[0]; for (const j of w) if ((out[j].gain ?? 1) < (out[q].gain ?? 1)) q = j;   // đầy: phát nhỏ nhất trong khoảng giây này nhường chỗ cho phát to hơn rõ rệt
+    if ((c.gain ?? 1) > (out[q].gain ?? 1) * 1.25) { drop.add(q); w.splice(w.indexOf(q), 1, i); } else drop.add(i);
+  });
+  return out.filter((_, i) => !drop.has(i));
+}
+
 // Tiếng động chiến tranh: bản thu thật trong assets/sfx đặt đúng giờ từng sự kiện. Không có bộ bản thu thì trả về null (video không có lớp tiếng động), không tổng hợp.
-function warSound(timeline, rate = 24000, { events, coveredScenes, dir, sceneAmbience } = {}) {
-  const cues = events?.length || coveredScenes?.length ? liveCues(timeline, events, coveredScenes) : warCues(timeline);
+function warSound(timeline, rate = 24000, { events, coveredScenes, dir, sceneAmbience, fps } = {}) {
+  const live = !!(events?.length || coveredScenes?.length);
+  let cues = live ? liveCues(timeline, events, coveredScenes) : warCues(timeline);
+  if (live) cues = spreadImpulses(cues, { fps, seed: hash(String(timeline.visualSeed || 1)) });
   return Samples.render(cues, timeline.total, { rate, dir, seed: hash(String(timeline.visualSeed || 1)), sceneAmbience });
 }
 
-module.exports = { Samples, assignWarFx, warCues, liveCues, warSound, fireShiftOf, rainy, FIRE_PERIOD, FIRE_SHOTS, SHELL_LEAD, FIRE_POSES, STEP_POSES };
+module.exports = { Samples, assignWarFx, warCues, liveCues, spreadImpulses, warSound, fireShiftOf, rainy, FIRE_PERIOD, FIRE_SHOTS, SHELL_LEAD, FIRE_POSES, STEP_POSES };
