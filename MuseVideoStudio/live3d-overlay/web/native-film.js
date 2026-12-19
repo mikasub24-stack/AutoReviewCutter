@@ -4,7 +4,7 @@
 // Máy luôn ở một phía của trục hai phe (luật 180°), chuyển động mượt (không giật), luôn nhìn vào chủ thể đang sống,
 // không đặt máy trong rừng hay sau tán cây che mất chủ thể.
 import * as THREE from 'three';
-import { unitAt } from './native-battle-plan.js';
+import { unitAt, slot } from './native-battle-plan.js';
 
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 const MIN_SHOT = 2.6, MAX_SHOT = 6.5;   // giây
@@ -57,18 +57,39 @@ export class NativeFilm {
     const shots = [{ p: 0, type: 'establish', cam0 }];
     const first = keep.length ? keep[0].p : 100;
     if (secs(first) < MIN_SHOT && keep.length) keep[0] = { ...keep[0], p: Math.min(100, MIN_SHOT / this.dur * 100) };
-    const alt = { move: ['track', 'front'], retreat: ['track', 'wide'], fire: ['ots', 'reaction'], loss: ['medium', 'wide'], hold: ['medium', 'wide'], blast: ['reaction', 'wide'], veh: ['veh', 'wide'], drop: ['lookup', 'descent', 'landing'] };
+    const alt = { move: ['chase', 'track', 'low', 'front'], retreat: ['track', 'low', 'wide'], fire: ['push', 'ots', 'low', 'reaction'], loss: ['medium', 'reaction', 'low'], hold: ['medium', 'sweep', 'push', 'crane'], blast: ['reaction', 'crane', 'wide'], veh: ['veh', 'wide'], drop: ['lookup', 'descent', 'landing'] };
+    // «chase» (máy đi sau lưng quân) và «front» (máy ở phía địch) là hai bên trục: không cắt thẳng từ cái này sang cái kia (luật 180°)
+    const BAD = new Set(['chase>front', 'front>chase', 'chase>reaction', 'reaction>chase', 'low>front', 'front>low']);
     for (const [i, b] of keep.entries()) {
       const end = i + 1 < keep.length ? keep[i + 1].p : 100, len = secs(end - b.p), types = alt[b.kind];
       const n = b.kind === 'drop' ? Math.max(1, Math.min(3, Math.floor(len / MIN_SHOT))) : len > MAX_SHOT ? Math.min(types.length, Math.ceil(len / MAX_SHOT)) : 1;
       for (let j = 0; j < n; j++) {
-        let type = types[j % types.length];
-        const prev = shots[shots.length - 1];
-        if (prev.type === type || (prev.type === 'establish' && type === 'wide')) type = types[(j + 1) % types.length] === type ? 'medium' : types[(j + 1) % types.length];
+        const prev = shots[shots.length - 1], bad = t => prev.type === t || BAD.has(prev.type + '>' + t) || (prev.type === 'establish' && (t === 'wide' || t === 'crane'));
+        let type = types[(j + i) % types.length];   // mỗi nhịp bắt đầu ở một kiểu khác nhau: không lặp một mẫu cho cả cảnh
+        for (let q = 0; q < types.length && bad(type); q++) type = types[(types.indexOf(type) + 1) % types.length];
+        if (bad(type)) type = prev.type === 'medium' ? 'low' : 'medium';
         shots.push({ p: b.p + (end - b.p) * j / n, type, beat: b });
       }
     }
-    return this.cover(shots, keep);
+    return this.glides(this.cover(shots, keep));
+  }
+  // Hai cú máy liền nhau bám hai chủ thể cách xa nhau (≥14 m, hai cánh quân, hai phe): không cắt cứng mà LIA từ bên này sang bên kia
+  // (máy trôi chậm tới khung mới trong ~2,5 giây) để người xem thấy đường đi của trận.
+  glides(shots) {
+    const inf = this.B.plan.units.filter(u => u.kind === 'infantry');
+    for (const sh of shots) if (sh.type === 'sweep' && sh.beat && sh.beat.unit) {   // lia sang đơn vị cùng phe ở xa nhất (cánh bên kia), không có thì sang đơn vị địch được nhắm
+      const me = sh.beat.unit, c0 = unitAt(me, sh.p), mates = inf.filter(u => u !== me && u.side === me.side).map(u => [u, (q => Math.hypot(q.x - c0.x, q.z - c0.z))(unitAt(u, sh.p))]).sort((a, b) => b[1] - a[1]);
+      sh.alt = mates.length && mates[0][1] > 4 ? mates[0][0] : (sh.beat.target && this.B.plan.units.find(u => u.id === sh.beat.target)) || inf.find(u => u.side !== me.side) || null;
+    }
+    for (let i = 1; i < shots.length; i++) {
+      const a = shots[i - 1], b = shots[i];
+      if (b.type === 'establish' || !a.beat || !b.beat || !a.beat.unit || !b.beat.unit || a.beat.ev || b.beat.ev) continue;
+      if (['veh', 'lookup', 'descent', 'landing'].includes(b.type) || ['veh', 'lookup', 'descent', 'landing'].includes(a.type)) continue;
+      if ((b.p - a.p) / 100 * this.dur < MIN_SHOT) continue;
+      const pa = unitAt(a.beat.unit, b.p), pb = unitAt(b.beat.unit, b.p);
+      if (Math.hypot(pa.x - pb.x, pa.z - pb.z) >= 14) b.glide = true;
+    }
+    return shots;
   }
   // Cảnh ít diễn biến (đơn vị chỉ đứng «hold», không bắn, không đi): không để một góc toàn đứng im cả cảnh.
   // Sau góc mở cảnh, cắt tiếp các cú trung / từ phía trước / qua vai quanh từng đơn vị, mỗi cú vài giây, đổi phe để hai bên cùng được thấy.
@@ -83,10 +104,10 @@ export class NativeFilm {
       const s = shots[i], nx = shots[i + 1], end = nx ? nx.p : 100, len = secs(end - s.p);
       out.push(s);
       if (s.type !== 'establish' && !(s.beat && s.beat.kind === 'hold')) continue;
-      const open = s.type === 'establish' ? 4.2 : MAX_SHOT;   // góc mở cảnh giữ ~4 giây rồi mới cắt
+      const open = s.type === 'establish' ? 3.4 : MAX_SHOT;   // góc mở cảnh (đang trôi chậm vào cảnh) giữ ~3,4 giây rồi mới cắt
       if (len <= open + MIN_SHOT) continue;
-      const kinds = ['medium', 'front', 'ots', 'track', 'reaction'];
-      const from = s.p + open / this.dur * 100, pieces = Math.max(1, Math.round((end - from) / 100 * this.dur / 5.2));
+      const kinds = ['medium', 'sweep', 'push', 'low', 'ots', 'crane', 'track', 'reaction', 'front'];
+      const from = s.p + open / this.dur * 100, pieces = Math.max(1, Math.round((end - from) / 100 * this.dur / 4.4));
       for (let j = 0; j < pieces; j++) {
         const u = pool[n % pool.length], tgt = (u.side === 'b' ? ally : foe)[0];
         const type = kinds[(n + j) % kinds.length];
@@ -122,9 +143,13 @@ export class NativeFilm {
   wantRaw(shot, p) {
     const H = this.H, perp = this.perp, B = this.B;
     if (shot.type === 'establish') {
-      const c = shot.cam0, k = p / Math.max(1, (this.shots[1]?.p ?? 100));
-      const eye = V3(...c.eye), aim = V3(...c.target); eye.lerp(aim, .07 * k); eye.y += .6 * k;
-      return { eye, aim, fov: c.fov ?? 48 };
+      const c = shot.cam0, k = Math.max(0, Math.min(1, p / Math.max(1, (this.shots[1]?.p ?? 100)))), e = k * k * (3 - 2 * k);
+      const eye = V3(...c.eye), aim = V3(...c.target), f1 = this.shots[1]?.beat?.unit, at = f1 ? (q => V3(q[0], this.H(q[0], q[1]) + 1.2, q[1]))(this.unitCentre(f1)) : this.mid.clone();
+      // cú crane hạ xuống: máy trượt ngang ~4 m, tiến vào ~28% và hạ thấp ~30% về phía nơi sắp có việc; điểm nhìn dần dịch theo
+      const sd = V3(-(aim.z - eye.z), 0, aim.x - eye.x).setY(0); if (sd.lengthSq() > 1e-4) sd.normalize();
+      eye.addScaledVector(sd, -3 + 6 * e).lerp(at.clone().setY(eye.y), .28 * e); eye.y = Math.max(this.H(eye.x, eye.z) + 1.6, eye.y * (1 - .3 * e));
+      aim.lerp(at, .45 * e);
+      return { eye, aim, fov: (c.fov ?? 48) - 6 * e };
     }
     const b = shot.beat;
     if (b.ev && b.kind === 'drop') {
@@ -168,7 +193,19 @@ export class NativeFilm {
     const toT = tc.clone().sub(c).setY(0); if (toT.lengthSq() < 1) toT.copy(fwd); toT.normalize();
     // tàu lớn (khu trục hạm dài ~100 m): mọi khoảng đặt máy nhân theo cỡ tàu, nếu không máy nằm sát thân tàu, không thấy thủy thủ
     const f = SHIPF[u.kind] || 1, fy = Math.pow(f, .8), ft = SHIPF[tg?.kind] || 1, fyt = Math.pow(ft, .8);
+    const kk = Math.max(0, Math.min(1, shot.k || 0)), ez = kk * kk * (3 - 2 * kk);
     switch (shot.type) {
+      // máy chạy sau lưng quân, ngang vai, nhìn qua đầu họ về phía địch: người xem thấy mình tiến cùng đoàn quân
+      case 'chase': return { eye: c.clone().addScaledVector(toT, -7.5 * f).addScaledVector(perp, 1.6 * f).add(V3(0, 1.75 * fy, 0)), aim: c.clone().addScaledVector(toT, 11 * f).add(V3(0, 1.3 * fy, 0)), fov: 40 };
+      // máy sát mặt đất bên cạnh đội hình, ngước lên: lính cao lớn, sát khói bụi
+      case 'low': return { eye: c.clone().addScaledVector(perp, 5.5 * f).addScaledVector(toT, -2.5 * f).add(V3(0, .45 * fy, 0)), aim: c.clone().addScaledVector(toT, 3 * f).add(V3(0, 1.45 * fy, 0)), fov: 38 };
+      // cần cẩu: bắt đầu thấp sau đội hình rồi vút lên cao, thấy cả chiến trường
+      case 'crane': return { eye: c.clone().addScaledVector(perp, (7 + 15 * ez) * f).addScaledVector(toT, -(6 + 8 * ez) * f).add(V3(0, (1.7 + 10 * ez) * fy, 0)), aim: c.clone().lerp(tc, .25 * ez).add(V3(0, 1.1 * fy, 0)), fov: 40 };
+      // đẩy máy chậm vào đội hình đang bắn từ phía trước chếch
+      case 'push': return { eye: c.clone().addScaledVector(toT, (16 - 8 * ez) * f).addScaledVector(perp, (6 - 2 * ez) * f).add(V3(0, 1.2 * fy, 0)), aim: c.clone().add(V3(0, 1.2 * fy, 0)), fov: 34 };
+      // lia ngang: điểm nhìn trượt từ đơn vị này sang đơn vị kia (cánh trái sang cánh phải, hoặc sang phía địch) trong khi máy trôi chậm
+      case 'sweep': { const o = shot.alt ? this.unitCentre(shot.alt) : null, b2 = o ? V3(o[0], H(o[0], o[1]) + 1.2, o[1]) : (tg ? tc.clone() : c.clone().addScaledVector(perp, -14 * f)), m = c.clone().lerp(b2, .5);
+        const a0 = c.clone().add(V3(0, 1.2 * fy, 0)); return { eye: m.clone().addScaledVector(perp, (this.span * .45 + 9) * f).add(V3(0, 3.2 * fy, 0)).addScaledVector(toT, 2 * f), aim: a0.lerp(b2, ez), fov: 38 }; }
       case 'track': return { eye: c.clone().addScaledVector(perp, 13 * f).addScaledVector(fwd, -3 * f).add(V3(0, 3.2 * fy, 0)), aim: c.clone().addScaledVector(fwd, 3.5 * f).add(V3(0, 1.2 * fy, 0)), fov: 36 };
       case 'front': return { eye: c.clone().addScaledVector(fwd, 15 * f).addScaledVector(perp, 4.5 * f).add(V3(0, 1.1 * fy, 0)), aim: c.clone().add(V3(0, 1.3 * fy, 0)), fov: 33 };
       case 'ots': return { eye: c.clone().addScaledVector(toT, -5 * f).addScaledVector(perp, 2.6 * f).add(V3(0, 1.9 * fy, 0)), aim: tc.clone().add(V3(0, 1 * fyt, 0)), fov: 32 };
@@ -300,20 +337,54 @@ export class NativeFilm {
     return n / live.length;
   }
   ground(eye) { eye.y = Math.max(eye.y, this.H(eye.x, eye.z) + 1.0); return eye; }
+  // vị trí từng người đang đứng (xy phẳng): lấy người thật trong trận, chưa dựng thì tính theo kế hoạch
+  men() {
+    const out = []; let live = 0;
+    for (const un of this.B.units || []) for (const a of un.men || []) if (a && !a.dead && a.pos) { out.push(a.pos.x, a.pz); live++; }
+    if (live) return out;
+    const p = this.B.pNow ? this.B.pNow() : 0;
+    for (const q of (this.B.plan && this.B.plan.units) || []) { if (q.kind !== 'infantry') continue; const s = unitAt(q, p); for (let j = 0; j < q.count; j++) { const [ox, oz] = slot(q, j, q.count, 0); out.push(s.x + ox, s.z + oz); } }
+    return out;
+  }
+  // vùng đệm quanh lính: máy ở tầm đầu người không chui vào giữa đội hình hay đâm vào một người (đẩy ra ngoài bán kính R)
+  away(eye, R = 2.3) {
+    if (eye.y > 3.2) return eye;
+    const m = this.men();
+    for (let it = 0; it < 4; it++) {
+      let bi = -1, bd = R;
+      for (let i = 0; i < m.length; i += 2) { const d = Math.hypot(eye.x - m[i], eye.z - m[i + 1]); if (d < bd) { bd = d; bi = i; } }
+      if (bi < 0) break;
+      let dx = eye.x - m[bi], dz = eye.z - m[bi + 1]; const d = Math.hypot(dx, dz);
+      if (d < 1e-3) { dx = 1; dz = 0; } else { dx /= d; dz /= d; }
+      eye.x = m[bi] + dx * R; eye.z = m[bi + 1] + dz * R;
+    }
+    // đứng giữa đội hình dày thì đẩy ra từ một người sẽ chạm người khác: tìm chỗ trống gần nhất quanh máy, không có thì nâng máy lên khỏi đầu người
+    const near = (x, z) => { let b = 1e9; for (let i = 0; i < m.length; i += 2) { const d = Math.hypot(x - m[i], z - m[i + 1]); if (d < b) b = d; } return b; };
+    if (m.length && near(eye.x, eye.z) < R * .8) {
+      let done = false;
+      for (let r = 1.5; r <= 14 && !done; r += 1.5) for (let a = 0; a < 12; a++) { const x = eye.x + Math.cos(a * Math.PI / 6) * r, z = eye.z + Math.sin(a * Math.PI / 6) * r; if (near(x, z) >= R * .9) { eye.x = x; eye.z = z; done = true; break; } }
+      if (!done) eye.y = Math.max(eye.y, 3.6);
+    }
+    return eye;
+  }
   camera(cam, u, dt) {
     const p = u * 100; let i = 0; while (i + 1 < this.shots.length && this.shots[i + 1].p <= p) i++;
     if (this.cur >= 0 && i > this.cur && this.shots[i].beat?.unit && (p - this.shots[i].p) / 100 * this.dur < 2.5 && this.seen(this.shots[i], p, cam) < .34) i = this.cur;   /* giữ cú trước tới khi quân hiện rõ, tối đa 2,5 giây */
-    const shot = this.shots[i]; let w = this.want(shot, p);
+    const shot = this.shots[i]; { const e1 = this.shots[i + 1] ? this.shots[i + 1].p : 100; shot.k = Math.max(0, Math.min(1, (p - shot.p) / Math.max(1e-3, e1 - shot.p))); }
+    let w = this.want(shot, p);
     // máy trôi chậm suốt cú (đẩy vào + trượt ngang), không đứng im nhiều giây: cảnh chỉ có người đứng cũng có chuyển động máy
-    if (!w.open && shot.type !== 'establish') { const e = this.shots[i + 1] ? this.shots[i + 1].p : 100, k = Math.max(0, Math.min(1, (p - shot.p) / Math.max(1, e - shot.p))); const d = w.aim.clone().sub(w.eye).setY(0); if (d.lengthSq() > .01) { d.normalize(); const side = V3(-d.z, 0, d.x); w.eye.lerp(w.aim, .09 * k); w.eye.addScaledVector(side, (k - .5) * 1.6 * (shot.dir || 1)); } }
+    if (!w.open && !['establish', 'crane', 'push', 'sweep', 'chase'].includes(shot.type)) { const e = this.shots[i + 1] ? this.shots[i + 1].p : 100, k = Math.max(0, Math.min(1, (p - shot.p) / Math.max(1, e - shot.p))); const d = w.aim.clone().sub(w.eye).setY(0); if (d.lengthSq() > .01) { d.normalize(); const side = V3(-d.z, 0, d.x); w.eye.lerp(w.aim, .09 * k); w.eye.addScaledVector(side, (k - .5) * 1.6 * (shot.dir || 1)); } }
     this.aspect = cam.aspect;
     if (!this.clear(w.eye, w.aim, shot, w.fov, this.subjOf(shot))) { const c = this.cam0; w = { eye: V3(...c.eye), aim: V3(...c.target), fov: c.fov ?? 48 }; if (!this.clear(w.eye, w.aim)) this.ground(w.eye); }   // bị tán cây che: về góc toàn mở cảnh
-    const cut = i !== this.cur || !this.eye; this.cur = i;
-    if (cut) { this.eye = w.eye.clone(); this.aim = w.aim.clone(); this.fov = w.fov; }
-    else { const ke = 1 - Math.exp(-Math.max(0, dt) / .9), ka = 1 - Math.exp(-Math.max(0, dt) / .45); this.eye.lerp(w.eye, ke); this.aim.lerp(w.aim, ka); this.fov += (w.fov - this.fov) * ke; }
+    const first = i !== this.cur || !this.eye, glide = first && !!this.eye && !!shot.glide, cut = first && !glide; this.cur = i;
+    if (glide) this.glideLeft = 2.6;
+    if (cut) { this.eye = w.eye.clone(); this.aim = w.aim.clone(); this.fov = w.fov; this.glideLeft = 0; }
+    else { const g = (this.glideLeft || 0) > 0, ke = 1 - Math.exp(-Math.max(0, dt) / (g ? 1.15 : .9)), ka = 1 - Math.exp(-Math.max(0, dt) / (g ? .7 : .45)); this.glideLeft = Math.max(0, (this.glideLeft || 0) - Math.max(0, dt)); this.eye.lerp(w.eye, ke); this.aim.lerp(w.aim, ka); this.fov += (w.fov - this.fov) * ke; }
+    this.away(this.eye);   // không đâm vào lính
     // máy cầm tay rất nhẹ, không rung giật
     const t = this.S.T || 0, n = (a, b) => Math.sin(t * a + b) * .6 + Math.sin(t * a * 2.3 + b) * .3;
-    const hand = ['establish', 'wide', 'descent'].includes(shot.type) ? .015 : .035;
+    let hand = ['establish', 'wide', 'descent', 'crane', 'sweep'].includes(shot.type) ? .02 : shot.type === 'chase' || shot.type === 'low' ? .075 : .05;   // chạy theo quân thì rung nhiều hơn (máy cầm tay), cú rộng thì êm
+    if (shot.beat && shot.beat.kind === 'blast') hand *= 1 + 5 * Math.exp(-Math.max(0, ((p - shot.p) / 100 * this.dur)) / .45);   // đạn pháo nổ: máy giật rồi ổn dần
     cam.position.copy(this.eye).add(V3(n(1.1, 1) * hand, n(1.4, 2) * hand * .7, n(.9, 3) * hand));
     cam.fov = this.fov; cam.updateProjectionMatrix(); cam.lookAt(this.aim);
     this._cutT = (this._cutT || 0) + Math.max(0, dt);

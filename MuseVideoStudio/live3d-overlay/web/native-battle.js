@@ -34,7 +34,7 @@ function straddle(a) {
 const STRADDLE = { abd: .42, thigh: .55, knee: -.35 }, UP = new THREE.Vector3(0, 1, 0);
 export class NativeBattle extends Battle {
   constructor(S, sc, side0, side1, plan) { NativeBattle._plan = plan; super(S, sc, side0, side1); }
-  initOrders() { this.plan = enrichBattleMotion(NativeBattle._plan, this.S.dur); NativeBattle._plan = null; this.olist = []; this.oi = 0; this.scripted = false; this._rm = new Set(); this.hint = null; this.cmd = { mode: ['engage', 'engage'], vmode: ['engage', 'engage'], until: [0, 0], vuntil: [0, 0], setT: [-1, -1], fireUntil: 0, navalUntil: 0, airUntil: 0 }; }
+  initOrders() { this.plan = enrichBattleMotion(NativeBattle._plan, this.S.dur, { war: this.sc && this.sc.war, pre: PRE_GUN.test(String(this.era || '')) }); NativeBattle._plan = null; this.olist = []; this.oi = 0; this.scripted = false; this._rm = new Set(); this.hint = null; this.cmd = { mode: ['engage', 'engage'], vmode: ['engage', 'engage'], until: [0, 0], vuntil: [0, 0], setT: [-1, -1], fireUntil: 0, navalUntil: 0, airUntil: 0 }; }
   // Tướng / chỉ huy đơn vị thời cổ: mũ có lông đuôi ngựa dọc đỉnh mũ và áo choàng màu phe (gắn vào xương, đi theo người).
   // Cận chiến thời cổ: kẻ địch còn sống trong tầm giáp lá cà thì quay mặt về phía nó và đâm theo chu kỳ.
   // Không có clip đâm trong kho động tác nên xoay xương trên nền tư thế cầm giáo (tay phải đưa tới, thân ngả về trước); nhịp đâm lệch nhau từng người.
@@ -148,7 +148,7 @@ export class NativeBattle extends Battle {
     if (!this.pre) return super.crewVehicle(v);
     const ud = v.ac && v.ac.userData; if (!ud || !ud.slots || !ud.slots.length) return;
     const S = this.S, R = this.R, items = ((this.sc.nativeStage && this.sc.nativeStage.period && this.sc.nativeStage.period.items) || []).filter(it => it && it.kind === 'kit');
-    const uid = v.scriptedUnit && v.scriptedUnit.def && v.scriptedUnit.def.id, kitSpec = items.find(it => it.unit === uid) || items.find(it => (this.plan.units.find(u => u.id === it.unit) || {}).side === (v.sd ? 'b' : 'a'));
+    const uid = v.scriptedUnit && v.scriptedUnit.def && (v.scriptedUnit.def.parent || v.scriptedUnit.def.id), kitSpec = items.find(it => it.unit === uid) || items.find(it => (this.plan.units.find(u => u.id === it.unit) || {}).side === (v.sd ? 'b' : 'a'));
     const side = v.sd ? this.sideB : this.sideA; v.crew = [];
     ud.slots.forEach((sl, i) => { try {
       const row = { id: 'v' + (this.vs.length * 20 + i), role: 'soldier', side: side?.id, skin: ['tan', 'fair', 'olive', 'brown'][(i + this.vs.length) % 4], keys: [{ f: 0, at: 'stand1', pose: 'stand' }], ...(kitSpec ? { ancientKit: kitSpec } : {}) };
@@ -167,7 +167,7 @@ export class NativeBattle extends Battle {
       const st = unitAt(u, 0), yaw0 = this.heading(u, 0), unit = { def: u, sd, men: [], cars: [], lost: 0 };
       if (u.kind === 'infantry' || u.kind === 'cavalry') {
         for (let j = 0; j < u.count; j++) {
-          const kitSpec = ((this.sc.nativeStage && this.sc.nativeStage.period && this.sc.nativeStage.period.items) || []).find(it => it && it.kind === 'kit' && it.unit === u.id);
+          const kitSpec = ((this.sc.nativeStage && this.sc.nativeStage.period && this.sc.nativeStage.period.items) || []).find(it => it && it.kind === 'kit' && it.unit === (u.parent || u.id));
           const row = { id: u.id + '_' + j, role: 'soldier', side: side?.id, skin: ['tan', 'olive', 'brown', 'fair'][j % 4], keys: [{ f: 0, at: 'stand1', pose: 'stand' }], ...(kitSpec ? { ancientKit: kitSpec } : {}) };
           const a = S.makeActor(row, 200 + this.units.length * 30 + j, this.sc, S.tl); S.actors = S.actors.filter(o => o !== a);
           const [ox, oz] = slot(u, j, u.count, yaw0); a.pos.set(st.x + ox, 0, st.z + oz); a.pz = a.pos.z; a.sd = sd; a.yaw = yaw0; a.root.rotation.y = yaw0; a.dead = false; a.doom = 1e9; a.fireT = this.R() * 1.2; a.slot = j; a.unit = unit; a.cur = null;
@@ -255,10 +255,14 @@ export class NativeBattle extends Battle {
     if (!a.dead) a.hy = unit.hi || 0;
     if (a.dead) { a.deadT += dt; a.baseY = H(a.pos.x, a.pz) + (a.hy || 0); a.root.position.set(a.pos.x, a.baseY, a.pz); S.dieFX(a, { pose: 'die', f: 1, dir: a.dd }, 1 + a.deadT / S.dur); return; }
     if (this.t > a.doom) { a.dead = true; a.st = 'dying'; a.deadT = 0; a.dd = k.do === 'retreat' ? 'front' : 'back'; fx.emit('grunt', V3(a.pos.x, H(a.pos.x, a.pz) + 1.4, a.pz), .55, 0, null); this.setAct(a, ['pose_stand']); fx.puff('smoke', V3(a.pos.x, H(a.pos.x, a.pz) + .3, a.pz), V3(0, .3, 0), 1.2, .5, 1.5, 0x9a8e78, 0xbdb39c, false, .3, .6, .1); return; }
-    const n = unit.def.count, [ox, oz] = slot(unit.def, a.slot, n, k.do === 'retreat' && s.moving ? yaw + Math.PI : yaw);
-    const [wx, wz] = this.walk.clearTarget(s.x + ox, s.z + oz, a.slot | 0), dx = wx - a.pos.x, dz = wz - a.pz, d = Math.hypot(dx, dz);   // chỗ đứng trùng người nằm thì dời ra mép
+    // mỗi người một nhịp: người này chậm hơn người kia vài phần giây khi cả đội đổi trạng thái (chạy lên, dừng lại), có tốc độ riêng và hơi lệch khỏi chỗ đứng chuẩn;
+    // nhờ vậy cả đội không chuyển động đồng loạt như máy: người đầu hàng chạy trước, người cuối hàng chạy theo sau, dừng cũng không cùng một lúc
+    if (a.lagS === undefined) { const h = ((a.slot + 1) * 2654435761 + (unit.def.count | 0) * 40503) >>> 0, q = (h % 1000) / 1000; a.lagS = a.slot === 0 ? 0 : q * q * .95; a.spd = .86 + ((h >>> 10) % 1000) / 1000 * .3; a.wob = (h >>> 20) % 628 / 100; }
+    const sp0 = a.lagS > .03 && s.moving !== undefined ? unitAt(unit.def, Math.max(0, this.pNow() - a.lagS / Math.max(.1, this.S.dur) * 100)) : s;
+    const n = unit.def.count, [ox0, oz0] = slot(unit.def, a.slot, n, k.do === 'retreat' && s.moving ? yaw + Math.PI : yaw), jit = k.do === 'prone' ? .12 : .4, ox = ox0 + Math.sin(this.t * .33 + a.wob) * jit, oz = oz0 + Math.cos(this.t * .27 + a.wob * 1.3) * jit;
+    const [wx, wz] = this.walk.clearTarget(sp0.x + ox, sp0.z + oz, a.slot | 0), dx = wx - a.pos.x, dz = wz - a.pz, d = Math.hypot(dx, dz);   // chỗ đứng trùng người nằm thì dời ra mép
     // đi tới chỗ của mình trong đội hình (không nhảy cóc): tốc độ tối đa có giới hạn
-    const vmax = Math.max(speed * 1.25, 1.2), step = Math.min(d, vmax * dt);
+    const vmax = Math.max(speed * 1.25, 1.2) * (a.spd || 1), step = Math.min(d, vmax * dt);
     let mvx = dx, mvz = dz;
     if (d > .02) { const q = this.walk.move(a.pos.x, a.pz, dx, dz, d, step, a.slot | 0, a, this.t, vmax); mvx = q[0] - a.pos.x; mvz = q[1] - a.pz; a.pos.x = q[0]; a.pz = q[1]; }
     const moving = d > .25 || (s.moving && speed > .15);

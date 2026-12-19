@@ -128,6 +128,12 @@ Live3D và Muse là hai lịch sử riêng trong cùng repo (Live3D: gốc là `
 - `wb_siege` đổi nhãn «Giữ thành theo ngày» (nhãn cũ «Mười ngày giữ thành» lọt vào lời dặn nên AI kể 10 ngày dù sử khác); thêm kiểm tiêu đề trùng 2 chữ đầu với 4 tập gần nhất (`outlineFreshness`).
 - Chưa thử với dữ liệu thật của truyện Constantinople (thư mục Tu-chon-3 chưa kết nối); đã dựng lại lỗi bằng tình huống mô phỏng.
 
+## Cập nhật 20/12: bản 1.26.75
+- Cảnh đánh trận 3D viết lại theo «tiến trình trận»: `live3d-overlay/web/native-motion.js` (mười cách đánh: assault, defense, barrage, counter, relief, meeting, ambush, flank, delay, recon; tách cánh/trinh sát/dự bị bằng `carve`, đường đi dựng bằng `Route`, mọi khóa qua `repair()` nên luôn hợp luật `checkBattle`). Gọi từ `NativeBattle.initOrders` với gợi ý `{war, pre}`; nhóm tách ra có thuộc tính ẩn `parent` để tra bộ trang phục (`it.unit === (u.parent || u.id)`).
+- `src/life-plan.js`: `WAR_SPEC.tactic` / `WAR_SPEC.result`, đoán từ lời kể khi AI bỏ trống, đoạn lời dặn «TIẾN TRÌNH TRẬN», `battleFloor()` đặt sàn thời lượng cảnh đánh. Hai tệp gương `src/life-native-validate.js` / `src/life-native-layout.js` không đổi.
+- `native-film.js`: thêm kiểu cú máy chase/low/crane/push/sweep, lướt máy giữa hai nhóm xa nhau, máy giật khi pháo nổ, `away()` giữ máy cách lính ≥ 2,3 m. `native-battle.js`: mỗi người một nhịp trễ/tốc độ/lệch chỗ riêng.
+- Kiểm thử mới: `test/life-battle-tactics.test.cjs`, `test/life-battle-film.test.cjs` (đã đăng ký trong `test/run.cjs`). Chưa xem được hình dựng thật (không có GPU trong sandbox): cần xem một đoạn thật sau khi cài bản này.
+
 ## Chạy kiểm thử
 - Muse: `cd MuseVideoStudio && for t in life life-war life-live3d-errors life-quality life-film life-war-sound life-model-steps life-forest life-places life-nations life-motion life-assets life-airdrop; do node --test test/$t.test.cjs; done`
 - Live3D: `cd live3d && node --test tests/shape.test.mjs`
