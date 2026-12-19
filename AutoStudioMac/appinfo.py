@@ -42,6 +42,8 @@ def self_cmd(args=()):
 CHANGELOG = [
     ("2.6.28", [
         "Tạo video tự động: bấm Tiếp tục sau khi Gemini / ChatGPT đổi danh sách model thì dùng model đang hiện ở ô Model, không còn báo «Không chọn được model» vì model cũ lưu trong tác vụ dở dang.",
+        "Edit: kéo hoặc thu phóng một clip Video trong khung xem thì áp cùng thu phóng và vị trí cho mọi clip Video (công tắc «Áp cho mọi clip» ở bảng thuộc tính, bật sẵn). Quét chọn một cụm clip rồi kéo trong khung xem thì chỉ áp cho cụm đó. Nút «Áp ngay» chép thu phóng và vị trí của clip đang chọn cho các clip còn lại; «Vừa khung» / «Lấp đầy khung» cũng áp cho cả nhóm. Ctrl+Z hoàn tác một lần cho cả nhóm.",
+        "Font: thêm Barlow Italic và Barlow Bold Italic (chữ nghiêng, đủ dấu tiếng Việt).",
     ]),
     ("2.6.27", [
         "Vẽ 2D: thêm 12 hình có sẵn (Trái tim, Bong bóng thoại, Mây, Lục giác, Ngũ giác, Hình thoi, Dấu cộng, Tia chớp, Dấu tích, Vòng tròn, Trăng khuyết, Sao 6 cánh), tổng 22 hình.",

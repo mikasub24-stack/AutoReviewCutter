@@ -16,7 +16,7 @@ try:
 except ImportError:
     HAS_FT = False
 
-NEW = ("Montserrat Bold", "Montserrat ExtraBold", "Oswald Bold", "Barlow Bold", "Paytone One", "Baloo 2 ExtraBold", "Grandstander ExtraBold")
+NEW = ("Montserrat Bold", "Montserrat ExtraBold", "Oswald Bold", "Barlow Bold", "Barlow Italic", "Barlow Bold Italic", "Paytone One", "Baloo 2 ExtraBold", "Grandstander ExtraBold")
 TEXT = "Xin chào các bạn ếữặỗờƠơƯưĐđẳẵ ẤẬỆỔỜỨỰ"
 
 
@@ -29,7 +29,7 @@ class FontFiles(unittest.TestCase):
     @unittest.skipUnless(HAS_FT, "can fonttools")
     def test_vietnamese_coverage(self):
         from fontTools.ttLib import TTFont
-        for n in ("Montserrat", "Montserrat Bold", "Montserrat ExtraBold", "Oswald", "Oswald Bold", "Barlow Bold", "Anton", "Bangers", "Nunito", "Paytone One", "Baloo 2 ExtraBold", "Grandstander ExtraBold"):
+        for n in ("Montserrat", "Montserrat Bold", "Montserrat ExtraBold", "Oswald", "Oswald Bold", "Barlow Bold", "Barlow Italic", "Barlow Bold Italic", "Anton", "Bangers", "Nunito", "Paytone One", "Baloo 2 ExtraBold", "Grandstander ExtraBold"):
             cmap = TTFont(str(R.bundled_fonts()[n])).getBestCmap()
             miss = [c for c in set(TEXT) if c != " " and ord(c) not in cmap]
             if n == "Bangers":
@@ -95,3 +95,38 @@ class Weights(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BarlowItalic(unittest.TestCase):
+    """Barlow nghieng (CapCut co, Auto Studio truoc 2.6.28 chua co): Italic + Bold Italic, file tinh, du dau tieng Viet, that su nghieng."""
+    @unittest.skipUnless(HAS_FT, "can fonttools")
+    def test_real_static_italic_files(self):
+        from fontTools.ttLib import TTFont
+        for key, weight, sub, bold in (("Barlow Italic", 400, "Italic", False), ("Barlow Bold Italic", 700, "Bold Italic", True)):
+            f = TTFont(str(R.bundled_fonts()[key]))
+            self.assertNotIn("fvar", f, key)
+            self.assertEqual(f["OS/2"].usWeightClass, weight, key)
+            self.assertEqual((f["name"].getDebugName(1), f["name"].getDebugName(2)), ("Barlow", sub), key)
+            self.assertTrue(f["OS/2"].fsSelection & 1, "bit nghieng " + key)
+            self.assertEqual(bool(f["head"].macStyle & 1), bold, key)
+            self.assertTrue(f["head"].macStyle & 2, key)
+            self.assertLess(f["post"].italicAngle, 0, key)
+            cmap = f.getBestCmap()
+            self.assertEqual([c for c in set(TEXT + "Có thể thêm logo kênh ỳỷỹỵ") if c != " " and ord(c) not in cmap], [], key)
+
+    def test_renders_slanted_and_bolder_than_upright(self):
+        from PIL import Image, ImageDraw, ImageFont
+        def ink(name):
+            font = ImageFont.truetype(str(R.bundled_fonts()[name]), 80)
+            im = Image.new("L", (900, 140), 0)
+            ImageDraw.Draw(im).text((20, 10), "Điểm HIỆU lll", font=font, fill=255)
+            return im
+        upright, slanted = ink("Barlow Bold"), ink("Barlow Bold Italic")
+        def lean(im):                                                   # trong tam cac cot muc o nua tren so voi nua duoi: nghieng sang phai thi nua tren lech phai
+            w, h = im.size
+            def cx(box):
+                c = im.crop(box); px = c.load(); xs = [x for x in range(c.size[0]) for y in range(c.size[1]) if px[x, y] > 128]
+                return sum(xs) / len(xs)
+            return cx((0, 0, w, h // 2)) - cx((0, h // 2, w, h))
+        self.assertGreater(lean(slanted) - lean(upright), 3.0)
+        self.assertGreater(sum(slanted.getdata()), sum(ink("Barlow Italic").getdata()))   # Bold Italic dam hon Italic

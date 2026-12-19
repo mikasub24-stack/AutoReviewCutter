@@ -116,6 +116,7 @@ class Page(tk.Frame):
         self.scale=tk.DoubleVar(value=0)
         self.fields={n:tk.StringVar() for n in ("text","font","look","start","end","speed","gain","semitones","voice_fx","size","opacity","strength","bg_round","anim_in","anim_loop","anim_out","zoom","ox","oy")+ADJ_FIELDS+SHP_FIELDS}
         self.pitch=tk.BooleanVar()
+        self.xform_all=tk.BooleanVar(value=True)         # keo / thu phong mot clip Video thi ap cho moi clip (hoac cho ca cum quet chon)
         T.setup_style(self)
         style=ttk.Style(self)
         style.configure("Edit.Horizontal.TScale",background=T.ACCENT,troughcolor=INPUT,bordercolor=BORDER,lightcolor=T.ACCENT,darkcolor=T.ACCENT,gripcount=0)
@@ -424,9 +425,13 @@ class Page(tk.Frame):
         T.Btn(br,"🔊 Đọc chữ này",lambda:self.read_text_layers("one"),kind="soft",padx=8,pady=4,font=FONTS).pack(side="left")
         T.Btn(br,"🔊 Đọc tất cả phụ đề",lambda:self.read_text_layers("all"),kind="soft",padx=8,pady=4,font=FONTS).pack(side="left",padx=(6,0))
         self.xform_buttons=tk.Frame(pane,bg=PANEL)           # clip hang Video: dua hinh ve vua khung / lap day khung (keo / co gian ngay trong khung xem)
-        T.Btn(self.xform_buttons,"Vừa khung",lambda:self.fit_clip("fit"),kind="soft",padx=8,pady=4,font=FONTS).pack(side="left")
-        T.Btn(self.xform_buttons,"Lấp đầy khung",lambda:self.fit_clip("fill"),kind="soft",padx=8,pady=4,font=FONTS).pack(side="left",padx=(6,0))
-        T.Btn(self.xform_buttons,"Đặt lại",self.reset_adjust,kind="soft",padx=8,pady=4,font=FONTS).pack(side="left",padx=(6,0))
+        xrow=tk.Frame(self.xform_buttons,bg=PANEL);xrow.pack(anchor="w")
+        T.Btn(xrow,"Vừa khung",lambda:self.fit_clip("fit"),kind="soft",padx=8,pady=4,font=FONTS).pack(side="left")
+        T.Btn(xrow,"Lấp đầy khung",lambda:self.fit_clip("fill"),kind="soft",padx=8,pady=4,font=FONTS).pack(side="left",padx=(6,0))
+        T.Btn(xrow,"Đặt lại",self.reset_adjust,kind="soft",padx=8,pady=4,font=FONTS).pack(side="left",padx=(6,0))
+        arow=tk.Frame(self.xform_buttons,bg=PANEL);arow.pack(anchor="w",pady=(4,0))          # «Ap cho moi clip»: bat thi keo / thu phong 1 clip la ca hang Video theo
+        T.Switch(arow,"Áp cho mọi clip",self.xform_all,font=FONTS).pack(side="left")
+        T.Btn(arow,"Áp ngay",self.apply_xform_all,kind="soft",padx=8,pady=4,font=FONTS).pack(side="left",padx=(10,0))
         self.pitch_control=T.Switch(pane,"Đổi cao độ theo tốc độ",self.pitch,font=FONTS)
         for w_ in (self.pitch_control.cv,self.pitch_control.lb):w_.bind("<ButtonRelease-1>",lambda e:self.after(30,self.apply),add="+")
         self.palette_box=tk.Frame(pane,bg=PANEL)
@@ -1491,6 +1496,7 @@ class Page(tk.Frame):
         if not self.__dict__.get("_slide_undo"):
             self.checkpoint();self._slide_undo=True
         o.clear();o.update(new)
+        if name in ("zoom","ox","oy") and self.sel and self.sel[0]=="clips":self._broadcast_xform(self.sel[1])
         self.draw(request=False)
     def param_done(self,name):
         """Tha thanh keo: thanh clip (ap truc tiep) thi dung lai timeline; thanh khac (am luong, cao do, mo dan cua giong…) thi luu nhu bam «Lưu»."""
@@ -1701,6 +1707,42 @@ class Page(tk.Frame):
         for k,v,tol in (("zoom",round(z,4),.001),("ox",round(core.clamp(ox,-1,1),4),.0005),("oy",round(core.clamp(oy,-1,1),4),.0005)):
             if abs(v-(1. if k=="zoom" else 0.))<tol:o.pop(k,None)
             else:o[k]=v
+    def _xform_all_on(self):
+        v=self.__dict__.get("xform_all")
+        return bool(v.get()) if v is not None else False
+    def _xform_targets(self,i,force_all=False):
+        """Cac clip hang Video nhan CUNG thu phong / do lech voi clip i: cum quet chon (tu 2 clip, co clip i) uu tien; khong thi moi clip khi bat «Ap cho moi clip» (hoac force_all). Bo khoang trong va clip tren hang dang khoa."""
+        n=len(self.p["clips"]);scope=self.__dict__.get("_xform_scope")
+        if scope and i in scope:idx=sorted(scope)
+        elif force_all or self._xform_all_on():idx=range(n)
+        else:return [i]
+        out=[k for k in idx if 0<=k<n and not self.p["clips"][k].get("gap") and not self._locked(("clips",k),say=False)]
+        return out if i in out else [i]
+    def _broadcast_xform(self,i,force_all=False):
+        """Chep thu phong + do lech cua clip i sang cac clip cung nhom (xem _xform_targets). Tra ve so clip khac da doi."""
+        src=self.p["clips"][i];z=core.clip_zoom(src);ox,oy=core.clip_shift(src);n=0
+        for k in self._xform_targets(i,force_all):
+            if k==i:continue
+            c=self.p["clips"][k];before=(core.clip_zoom(c),core.clip_shift(c))
+            self._set_xform(c,z,ox,oy)
+            if (core.clip_zoom(c),core.clip_shift(c))!=before:n+=1
+        self._xform_n=max(self.__dict__.get("_xform_n",0),n)
+        return n
+    def apply_xform_all(self):
+        """Nut «Ap ngay»: dat thu phong + vi tri cua clip dang chon cho moi clip hang Video (hoac ca cum quet chon)."""
+        if self._export_lock() or not self.sel or self.sel[0]!="clips":return
+        o=self.current()
+        if o is None or o.get("gap"):return
+        dirty,redo=self.dirty,self.redo
+        self.checkpoint()
+        n=self._broadcast_xform(self.sel[1],force_all=True)
+        self._xform_n=0
+        if not n:
+            if self.undo:self.undo.pop()
+            self.dirty,self.redo=dirty,redo
+            self.message.set("Mọi clip đã có cùng thu phóng và vị trí.");return
+        self.refresh()
+        self.message.set(f"Đã áp thu phóng {core.clip_zoom(o)*100:g}% và vị trí cho thêm {n} clip. Ctrl+Z để hoàn tác.")
     def _clip_aspect(self,c):
         """Ti le rong / cao that cua hinh (anh doc tieu de, video do bang ffmpeg mot lan roi nho)."""
         path=str(c.get("path",""));cache=self.__dict__.setdefault("_asp_cache",{});bad=self.__dict__.setdefault("_asp_bad",set())
@@ -1742,12 +1784,18 @@ class Page(tk.Frame):
         if self._export_lock() or not self.sel or self.sel[0]!="clips":return
         old=self.current()
         if old is None or old.get("gap"):return
-        o=copy.copy(old);z=1.
-        if mode=="fill":
-            W,H=core.SIZES[self.p["size"]];asp=edit_adjust.turn_aspect(self._clip_aspect(o),o);fa=W/H;z=max(asp/fa,fa/asp)
-        self._set_xform(o,z,0.,0.)
-        if o!=old:
-            self.checkpoint();self.p["clips"][self.sel[1]]=o;self.refresh()
+        new={}
+        for k in self._xform_targets(self.sel[1]):                 # moi clip tinh theo ti le hinh rieng cua no
+            c=self.p["clips"][k];o=copy.copy(c);z=1.
+            if mode=="fill":
+                W,H=core.SIZES[self.p["size"]];asp=edit_adjust.turn_aspect(self._clip_aspect(o),o);fa=W/H;z=max(asp/fa,fa/asp)
+            self._set_xform(o,z,0.,0.)
+            if o!=c:new[k]=o
+        if new:
+            self.checkpoint()
+            for k,o in new.items():self.p["clips"][k]=o
+            self.refresh()
+            if len(new)>1:self.message.set(f"Đã áp «{'Lấp đầy khung' if mode=='fill' else 'Vừa khung'}» cho {len(new)} clip. Ctrl+Z để hoàn tác.")
     def reset_adjust(self):
         """Dua mau, bo loc, mo dan va xoay cua clip dang chon ve mac dinh (xoa het khoa)."""
         if self._export_lock() or not self.sel or self.sel[0]!="clips":return
@@ -1787,6 +1835,7 @@ class Page(tk.Frame):
         if not grip and not fine:
             nx,ny,guides=TLm.centre_snap(.5+ox,.5+oy,w,h);ox,oy=nx-.5,ny-.5
         self._set_xform(c,z,ox,oy);self._guides=guides
+        self._broadcast_xform(st["i"])
         self._sync_xform_fields(c);self.draw()
     def apply_voice_all(self):
         if self.rendering or self.aligning or not self.sel or self.sel[0]!="audio":return
@@ -3163,6 +3212,9 @@ class Page(tk.Frame):
         if (self.__dict__.get("pen") is True) and not self.rendering:self._pen_press(e);return
         group=self._group_selection
         self._group_selection=frozenset()
+        cg={i for lane,i in group if lane=="clips"}
+        self._xform_scope=cg if len(cg)>=2 else None                  # quet chon nhieu clip roi keo 1 clip trong khung xem: ap cho ca cum
+        self._xform_n=0
         if self.rendering:
             for j,(x,y,x2,y2) in getattr(self,"boxes",[]):
                 if x-6<=e.x<=x2+6 and y-6<=e.y<=y2+6:self._export_lock();break
@@ -3252,6 +3304,7 @@ class Page(tk.Frame):
     def release(self,e):
         if self.__dict__.get("_pen_pts") is not None:self._pen_release(e);return
         had=self.drag
+        moved_all=bool(had and had[0]=="vclip" and self.drag_recorded and self.undo and self.p["clips"]!=self.undo[-1]["clips"])     # keo that su doi clip (khong phai keo ra roi tra ve cho cu)
         if had and had[0]=="marquee" and self._marquee_rect is not None:
             self._marquee_rect=None
             if self._group_selection:self.message.set(f"Đã chọn {len(self._group_selection)} đoạn/lớp. Bấm Delete để xóa cả cụm.")
@@ -3263,7 +3316,9 @@ class Page(tk.Frame):
             if self.undo and self.p["clips"]==self.undo[-1]["clips"]:
                 self.undo.pop();self.dirty=had[3]["dirty"];self.redo=had[3]["redo"]
             else:self.message.set("Đã chỉnh mép clip. Không đổi mốc giọng hay phụ đề. Ctrl+Z để hoàn tác.")
-        self.drag=None;self.drag_recorded=False;self._snap_t=None;self._guides=None;self._link=None;self.refresh()
+        done=self.__dict__.get("_xform_n",0) if moved_all else 0
+        self.drag=None;self.drag_recorded=False;self._snap_t=None;self._guides=None;self._link=None;self._xform_scope=None;self._xform_n=0;self.refresh()
+        if done:self.message.set(f"Đã áp cùng thu phóng và vị trí cho thêm {done} clip. Ctrl+Z để hoàn tác một lần cả cụm. Tắt «Áp cho mọi clip» nếu chỉ muốn đổi một clip.")
     def save(self):
         p=filedialog.asksaveasfilename(parent=self,defaultextension=".autoedit.json",filetypes=[("Bản dựng AutoStudio","*.autoedit.json")])
         if p:

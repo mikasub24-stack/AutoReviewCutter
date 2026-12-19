@@ -3,3 +3,10 @@ Auto Studio 2.6.28 - Tạo video tự động: sửa Tiếp tục dùng model c�
 - Tác vụ dở dang lưu cứng tên model (ví dụ «4 Hydrogen»). Khi trang AI đổi danh sách model, bấm Tiếp tục vẫn tìm model cũ và dừng với lỗi «Không chọn được model».
 - Nay Tiếp tục dùng model đang hiện ở ô «Model AI» (cùng trang dịch / API với tác vụ), rồi ghi lại vào tác vụ. Chọn «Mặc định (giữ nguyên)» hoặc model mới trong danh sách rồi bấm Tiếp tục là chạy tiếp, không phải tạo lại tác vụ.
 - Muốn tránh lỗi này ở lần sau: chọn lại model rồi bấm «Lưu preset».
+
+Edit: áp thu phóng / vị trí cho mọi clip
+- Kéo hoặc thu phóng một clip Video trong khung xem: mọi clip Video nhận cùng thu phóng và vị trí (công tắc «Áp cho mọi clip» ở bảng thuộc tính, bật sẵn; tắt đi thì chỉ đổi clip đang chọn).
+- Quét chọn một cụm clip rồi kéo trong khung xem: chỉ áp cho cụm đã chọn.
+- Nút «Áp ngay»: chép thu phóng và vị trí của clip đang chọn cho mọi clip. «Vừa khung» / «Lấp đầy khung» cũng áp cho cả nhóm (mỗi clip tính theo tỉ lệ hình riêng). Khoảng trống và clip trên hàng đang khóa được bỏ qua. Ctrl+Z hoàn tác một lần cho cả nhóm.
+
+Font: thêm Barlow Italic và Barlow Bold Italic (chữ nghiêng, đủ dấu tiếng Việt). Chọn ở ô Font chữ.

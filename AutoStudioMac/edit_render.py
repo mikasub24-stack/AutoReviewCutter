@@ -242,7 +242,7 @@ PLAIN_LOOK = LOOKS[4]        # "Chữ thường": chu trang nguyen, khong vien /
 BUNDLED_FONTS = {"Bangers":"Bangers-Regular.ttf","Be Vietnam Pro":"bevietnampro.ttf","Anton":"anton.ttf",
                  "Montserrat":"montserrat.ttf","Lato":"lato.ttf","Open Sans":"opensans.ttf","Barlow":"barlow.ttf",
                  "Lora":"lora.ttf","Lexend":"lexend.ttf","Nunito":"nunito.ttf","Oswald":"oswald.ttf",
-                 "Montserrat Bold":"montserrat-bold.ttf","Montserrat ExtraBold":"Montserrat-ExtraBold.ttf","Oswald Bold":"oswald-bold.ttf","Barlow Bold":"barlow-bold.ttf",
+                 "Montserrat Bold":"montserrat-bold.ttf","Montserrat ExtraBold":"Montserrat-ExtraBold.ttf","Oswald Bold":"oswald-bold.ttf","Barlow Bold":"barlow-bold.ttf","Barlow Italic":"barlow-italic.ttf","Barlow Bold Italic":"barlow-bold-italic.ttf",
                  "Paytone One":"paytoneone.ttf","Baloo 2 ExtraBold":"baloo2-extrabold.ttf","Grandstander ExtraBold":"grandstander-extrabold.ttf"}
 PALETTES = (
     ("#ffffff","#05070a",None,False),("#ffffff",None,None,True),

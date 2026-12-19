@@ -1,6 +1,6 @@
 """Tab Edit: chon ti le khung hinh (menu duoi trinh phat) + keo / co gian hinh clip hang Video trong khung xem, xuat ra dung nhu da xem.
 Phan 1: ham tinh toan va bo loc ffmpeg that (can ffmpeg). Phan 2: logic giao dien chay voi Tk gia (fake_tk) trong tien trinh con, giong test_edit_lanes_ui."""
-import os, shutil, subprocess, sys, tempfile, unittest
+import copy, os, shutil, subprocess, sys, tempfile, unittest
 from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -431,6 +431,102 @@ if CHILD:
             self.assertEqual(pg.fields["zoom"].get(), f"{pg.p['clips'][0]['zoom'] * 100:g}")
             pg.release(ev(bx1 + 70, by1 + 50))
 
+    def make_many(n=4, **kw):
+        pg = make(pic=(4, 3))
+        pg.p["clips"] = [dict(path="/x/%d.png" % i, **{"in": 0., "out": 6.}, max=6., audio=False) for i in range(n)]
+        for i in range(n):
+            pg._asp_cache["/x/%d.png" % i] = 4 / 3
+        pg._clip_table = lambda: ([6. * i for i in range(n)], None, None)
+        pg.t, pg.sel = 1., ("clips", 0)
+        pg.current = lambda: pg.p["clips"][pg.sel[1]]
+        pg.checkpoint = lambda: (pg.undo.append({"clips": copy.deepcopy(pg.p["clips"])}), setattr(pg, "dirty", True))
+        pg.xform_all = Var(kw.get("all_on", False))
+        return pg
+
+    class ApplyAll(unittest.TestCase):
+        def drag_inside(self, pg, dx=60):
+            x, y, w, h = pg.geom()
+            g = pg._xform_geo(x, y, w, h)
+            pg.p_press(ev(g["cx"], g["cy"]))
+            pg.p_motion(ev(g["cx"] + dx // 2, g["cy"]))
+            pg.p_motion(ev(g["cx"] + dx, g["cy"]))
+            pg.release(ev(g["cx"] + dx, g["cy"]))
+            return w
+
+        def test_switch_off_only_the_dragged_clip_changes(self):
+            pg = make_many(all_on=False)
+            self.drag_inside(pg)
+            self.assertIn("ox", pg.p["clips"][0])
+            self.assertTrue(all("ox" not in c for c in pg.p["clips"][1:]))
+
+        def test_switch_on_drag_moves_every_video_clip_by_the_same_amount_in_one_undo_step(self):
+            pg = make_many(all_on=True)
+            w = self.drag_inside(pg)
+            xs = [c.get("ox") for c in pg.p["clips"]]
+            self.assertTrue(all(abs(x - 60 / w) < 1e-3 for x in xs), xs)
+            self.assertEqual(len(pg.undo), 1)
+            self.assertNotIn("ox", pg.undo[0]["clips"][2], "buoc hoan tac giu nguyen trang thai truoc khi keo cho moi clip")
+            self.assertIn("thêm 3 clip", pg.message.get())
+
+        def test_corner_zoom_is_copied_to_all(self):
+            pg = make_many(all_on=True)
+            x, y, w, h = pg.geom()
+            g = pg._xform_geo(x, y, w, h)
+            bx0, by0, bx1, by1 = g["box"]
+            pg.p_press(ev(bx1, by1))
+            pg.p_motion(ev(bx1 + 40, by1 + 30))
+            pg.p_motion(ev(bx1 + 80, by1 + 60))
+            pg.release(ev(bx1 + 80, by1 + 60))
+            zs = {c.get("zoom") for c in pg.p["clips"]}
+            self.assertEqual(len(zs), 1)
+            self.assertGreater(next(iter(zs)), 1.0)
+
+        def test_gaps_and_locked_clips_are_skipped(self):
+            pg = make_many(all_on=True)
+            pg.p["clips"][1] = {"gap": True, "out": 6., "in": 0., "path": ""}
+            pg._locked = lambda key, say=True: key == ("clips", 3)
+            self.drag_inside(pg)
+            self.assertIn("ox", pg.p["clips"][2])
+            self.assertNotIn("ox", pg.p["clips"][1])
+            self.assertNotIn("ox", pg.p["clips"][3])
+
+        def test_marquee_group_applies_only_to_the_group_even_when_switch_is_off(self):
+            pg = make_many(n=5, all_on=False)
+            pg._group_selection = frozenset({("clips", 0), ("clips", 1), ("clips", 4)})
+            pg.sel = None
+            x, y, w, h = pg.geom()
+            pg.sel = ("clips", 0)
+            g = pg._xform_geo(x, y, w, h)
+            pg.sel = None
+            pg.p_press(ev(g["cx"], g["cy"]))                                # bam vao hinh: chon clip tai vach phat, cum quet chon duoc nho cho lan keo nay
+            pg.p_motion(ev(g["cx"] + 30, g["cy"]))
+            pg.p_motion(ev(g["cx"] + 70, g["cy"]))
+            pg.release(ev(g["cx"] + 70, g["cy"]))
+            have = [i for i, c in enumerate(pg.p["clips"]) if "ox" in c]
+            self.assertEqual(have, [0, 1, 4])
+            self.assertIsNone(pg.__dict__.get("_xform_scope"))
+
+        def test_apply_now_button_copies_to_all_even_with_switch_off_and_is_undoable(self):
+            pg = make_many(all_on=False)
+            pg.p["clips"][0].update(zoom=1.4, ox=.1)
+            pg.apply_xform_all()
+            self.assertTrue(all(c.get("zoom") == 1.4 and c.get("ox") == .1 for c in pg.p["clips"]))
+            self.assertEqual(len(pg.undo), 1)
+            pg.undo.clear()
+            pg.apply_xform_all()                                            # da giong het: khong them buoc hoan tac
+            self.assertEqual(pg.undo, [])
+            self.assertIn("cùng", pg.message.get())
+
+        def test_fit_fill_uses_each_clips_own_aspect(self):
+            pg = make_many(all_on=True)
+            pg._asp_cache["/x/1.png"] = 16 / 9
+            pg.fit_clip("fill")
+            z = [c.get("zoom") for c in pg.p["clips"]]
+            self.assertGreater(z[0], 1.0)                                   # 4:3 trong khung 16:9: phong de lap day
+            self.assertIsNone(z[1])                                         # 16:9 da vua khung
+            self.assertEqual(z[0], z[2])
+
+
     class Inspector(unittest.TestCase):
         def setUp(self):
             self.pg = make()
@@ -529,7 +625,7 @@ class Runner(unittest.TestCase):
     @unittest.skipIf(CHILD, "dang chay trong tien trinh con")
     def test_headless_ui_logic(self):
         env = dict(os.environ, AUTOSTUDIO_FAKE_TK="1")
-        r = subprocess.run([sys.executable, "-m", "unittest", "test_edit_xform.Ratio", "test_edit_xform.Geometry", "test_edit_xform.Dragging",
+        r = subprocess.run([sys.executable, "-m", "unittest", "test_edit_xform.Ratio", "test_edit_xform.Geometry", "test_edit_xform.Dragging", "test_edit_xform.ApplyAll",
                             "test_edit_xform.Inspector", "test_edit_xform.Preview"], cwd=HERE, env=env, capture_output=True, text=True, timeout=300)
         self.assertEqual(r.returncode, 0, r.stdout[-3000:] + r.stderr[-4000:])
 
