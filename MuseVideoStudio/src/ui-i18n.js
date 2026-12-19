@@ -143,6 +143,7 @@ Vị trí dòng cuối của phụ đề, tính từ trên xuống. Kéo lên đ
 Xem trước phụ đề|Subtitle preview
 Đẹp nhất (chậm)|Best (slow)
 Ảnh thật 720p – Live3D (vẽ nhanh)|Real photo 720p – Live3D (fast)
+Ảnh thật 1080p – Live3D (nét hơn, vẽ lâu hơn ~2 lần)|Real photo 1080p – Live3D (sharper, about 2x slower)
 Unreal (thử) – cần cài Unreal Engine 5|Unreal (test) – needs Unreal Engine 5 installed
 Mở Epic Games Launcher|Open Epic Games Launcher
 Chọn thư mục Unreal…|Choose Unreal folder…

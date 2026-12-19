@@ -96,7 +96,7 @@ test('«Ảnh thật 720p»: vẫn Cycles nhưng vẽ 720p, 15 khung/giây, ít 
   assert.equal(require('../src/life-plan.js').options({ quality: 'photo7200' }).quality, 'balanced');
   const html = rd('index.html');
   assert.match(html, /<option value="photo720"/); assert.match(html, /<option value="unreal">/);
-  assert.match(rd('life-ui.js'), /\['photo720', 'unreal'\]\.includes\(saved\.quality\)/);
+  assert.match(rd('life-ui.js'), /\['photo720', 'live1080', 'unreal'\]\.includes\(saved\.quality\)/);
   assert.match(rd('ui-i18n.js'), /Ảnh thật 720p – Live3D/);
 });
 
@@ -105,7 +105,7 @@ test('mọi mức chất lượng trong ô chọn đều có bản ghi cho ướ
   const html = rd('index.html'), ui = rd('life-ui.js');
   const sel = html.match(/<select id="lifeQuality">([\s\S]*?)<\/select>/)[1];
   const ids = [...sel.matchAll(/<option value="([^"]+)"/g)].map(m => m[1]);
-  assert.deepEqual(ids.sort(), ['photo720', 'unreal'], 'bản thử: ô chọn chỉ còn 2 mức');
+  assert.deepEqual(ids.sort(), ['live1080', 'photo720', 'unreal'], 'bản thử: ô chọn có 3 mức (Live3D 720p, Live3D 1080p, Unreal)');
   for (const id of ids) assert.ok(Q.PRESETS[id], 'mức trong ô chọn phải có trong life-quality.cjs: ' + id);
   for (const id of ids) {
     const m = ui.match(new RegExp(id + ": \\{ label: '[^']*', fps: (\\d+), res: '(\\d+)p' \\}"));
@@ -113,4 +113,13 @@ test('mọi mức chất lượng trong ô chọn đều có bản ghi cho ướ
     assert.equal(Number(m[1]), Q.PRESETS[id].fps, id + ': số khung/giây trong ước tính');
     assert.equal(Number(m[2]), Q.PRESETS[id].h, id + ': độ phân giải trong ước tính');
   }
+});
+
+test('«Ảnh thật 1080p – Live3D»: vẽ đúng 1920×1080 (không phóng), 15 khung/giây rồi nội suy lên 30, chọn được và lưu được', () => {
+  const p = Q.presetOf('live1080'), q720 = Q.presetOf('photo720');
+  assert.equal(p.id, 'live1080'); assert.equal(p.w, 1920); assert.equal(p.h, 1080); assert.equal(p.fps, 15);
+  assert.equal(p.samples, q720.samples); assert.equal(p.fastHaze, true);
+  assert.equal(Q.finishFilter(p), 'framerate=fps=30:interp_start=0:interp_end=255:scene=8', 'không phóng ảnh, chỉ nội suy khung');
+  assert.ok(Math.abs(Q.plan('live1080', 600).speedup * 2.25 - Q.plan('photo720', 600).speedup) < .01 * Q.plan('photo720', 600).speedup, 'nặng gấp 2,25 lần bản 720p');
+  assert.equal(require('../src/life-plan.js').options({ quality: 'live1080' }).quality, 'live1080');
 });
