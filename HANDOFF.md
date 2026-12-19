@@ -99,6 +99,10 @@ Live3D và Muse là hai lịch sử riêng trong cùng repo (Live3D: gốc là `
 ## Cập nhật 19/12: bản 1.26.68
 - Video chiến trận không có tiếng súng, tiếng nổ: Live3D ghi mọi sự kiện âm thanh (`window.__ev`) theo `story.T`, nhưng `T` chỉ cộng dần từ 0 khi mở trang, không đặt về giờ đầu cảnh. Vẽ theo lô (`only`, nhiều cửa sổ, tiếp tục dựng) hoặc cảnh đầu không bắt đầu từ 0 thì giờ lệch, `keepEvents` (life-service) lọc theo `sc.t0..sc.t1` nên bỏ hết; cảnh `covered` mà rỗng thì `liveCues` không dùng công thức dự phòng → im lặng. Sửa: `story.js` `startScene` đặt `this.T = sc.t0`. Test `test/life-event-clock.test.cjs`. Cảnh đã vẽ bằng bản cũ giữ sự kiện sai trong `tieng-dong-live3d.json`: phải dựng lại (không tiếp tục) mới có tiếng.
 
+## Cập nhật 19/12: bản 1.26.69
+- Video chiến trận ra hình đen ở 1.26.67/1.26.68: `native-battle.js` gán `this.crowd = new Crowd()` ghi đè `this.crowd` là MẢNG lính của `Battle` (engine: `push`, `filter`, `for...of`) → `this.crowd.push is not a function (battle.js:48)` → storymain vẽ giản lược rồi khung đen. Đổi bản đồ né xác thành `this.walk`. Test `life-crowd.test.cjs` có chốt không gán lại `this.crowd`.
+- Cách dựng thử Live3D không GPU trong sandbox (bắt được lỗi trên): `git archive github/live3d-engine live3d live3d-app`, `node live3d-app/sync-web.cjs`, chép `live3d-overlay/web/*.js` đè lên `live3d-app/web`, rồi `LIVE3D_SOFT=1 LIVE3D_NOSANDBOX=1 xvfb-run -a electron --no-sandbox . -- spec.json outdir` (spec = timeline có `only:[i]`, `W,H` nhỏ, `fps` thấp, cảnh cắt ngắn). Đọc lỗi trong log (`Live3D: cảnh N lỗi khi dựng`) và `events.json`.
+
 ## Chạy kiểm thử
 - Muse: `cd MuseVideoStudio && for t in life life-war life-live3d-errors life-quality life-film life-war-sound life-model-steps life-forest life-places life-nations life-motion life-assets life-airdrop; do node --test test/$t.test.cjs; done`
 - Live3D: `cd live3d && node --test tests/shape.test.mjs`

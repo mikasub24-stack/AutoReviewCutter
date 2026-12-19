@@ -128,10 +128,12 @@ test('tọa độ âm và ranh giới ô lưới không làm sót xác', async (
 test('native-battle.js dùng native-crowd: dựng bản đồ xác mỗi khung, dời chỗ đứng, lách khi đi, quay mặt theo bước thật', () => {
   const src = fs.readFileSync(path.join(WEB, 'native-battle.js'), 'utf8');
   assert.match(src, /import \{ Crowd \} from '\.\/native-crowd\.js'/);
-  assert.match(src, /this\.crowd = new Crowd\(\)/);
-  assert.match(src, /this\.crowd\.begin\(\)[^\n]*addDead\(m\.pos\.x, m\.pz, m\)/);
-  assert.match(src, /this\.crowd\.clearTarget\(/);
-  assert.match(src, /this\.crowd\.move\(a\.pos\.x, a\.pz,[^;]*a, this\.t, vmax\)/);
+  assert.match(src, /this\.walk = new Crowd\(\)/);
+  // Battle (engine) giữ this.crowd là MẢNG mọi người lính (push, filter, for...of): không được ghi đè bằng bản đồ né xác, nếu không cảnh chiến trận báo lỗi và ra khung đen.
+  assert.doesNotMatch(src, /this\.crowd = (?!\[)/, 'không gán lại this.crowd (mảng của Battle)');
+  assert.match(src, /this\.walk\.begin\(\)[^\n]*addDead\(m\.pos\.x, m\.pz, m\)/);
+  assert.match(src, /this\.walk\.clearTarget\(/);
+  assert.match(src, /this\.walk\.move\(a\.pos\.x, a\.pz,[^;]*a, this\.t, vmax\)/);
   assert.match(src, /a\._still = /);
   const crowdSrc = fs.readFileSync(path.join(WEB, 'native-crowd.js'), 'utf8');
   assert.doesNotMatch(crowdSrc, /from 'three'/, 'module né xác phải thuần, chạy được không cần THREE');

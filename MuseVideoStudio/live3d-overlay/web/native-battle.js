@@ -159,7 +159,7 @@ export class NativeBattle extends Battle {
   stage() { }
   build() {
     const S = this.S, plan = this.plan, H = this.H();
-    this.units = []; this.crowd = new Crowd(); this.evDone = new Set(); this.pre = PRE_GUN.test(String(this.era || '')); this.miss = []; this.volT = new Map();
+    this.units = []; this.walk = new Crowd(); this.evDone = new Set(); this.pre = PRE_GUN.test(String(this.era || '')); this.miss = []; this.volT = new Map();
     for (const u of plan.units) {
       const sd = u.side === 'b' ? 1 : 0, side = sd ? this.sideB : this.sideA, nat = (side && (side.nat || side.id)) || (sd ? this.n1 : this.n0);
       const st = unitAt(u, 0), yaw0 = this.heading(u, 0), unit = { def: u, sd, men: [], cars: [], lost: 0 };
@@ -214,7 +214,7 @@ export class NativeBattle extends Battle {
     // sự kiện có giờ: pháo, không kích, khói, pháo sáng
     for (const [i, e] of (this.plan.events || []).entries()) if (!this.evDone.has(i) && e.p <= p) { this.evDone.add(i); this.event(e, H); }
     // người đã ngã nằm lại chỗ cũ, người đang đi phải lách qua chứ không giẫm xuyên (native-crowd.js)
-    this.crowd.begin(); for (const un of this.units) for (const m of un.men) { if (m.horse) continue; if (m.dead) this.crowd.addDead(m.pos.x, m.pz, m); else if (m._still) this.crowd.addStill(m.pos.x, m.pz, m); }
+    this.walk.begin(); for (const un of this.units) for (const m of un.men) { if (m.horse) continue; if (m.dead) this.walk.addDead(m.pos.x, m.pz, m); else if (m._still) this.walk.addStill(m.pos.x, m.pz, m); }
     for (const unit of this.units) {
       const u = unit.def, s = unitAt(u, p), k = s.key, yaw = this.heading(u, p);
       // thương vong đúng mốc lời kể nói
@@ -254,11 +254,11 @@ export class NativeBattle extends Battle {
     if (a.dead) { a.deadT += dt; a.baseY = H(a.pos.x, a.pz) + (a.hy || 0); a.root.position.set(a.pos.x, a.baseY, a.pz); S.dieFX(a, { pose: 'die', f: 1, dir: a.dd }, 1 + a.deadT / S.dur); return; }
     if (this.t > a.doom) { a.dead = true; a.st = 'dying'; a.deadT = 0; a.dd = k.do === 'retreat' ? 'front' : 'back'; fx.emit('grunt', V3(a.pos.x, H(a.pos.x, a.pz) + 1.4, a.pz), .55, 0, null); this.setAct(a, ['pose_stand']); fx.puff('smoke', V3(a.pos.x, H(a.pos.x, a.pz) + .3, a.pz), V3(0, .3, 0), 1.2, .5, 1.5, 0x9a8e78, 0xbdb39c, false, .3, .6, .1); return; }
     const n = unit.def.count, [ox, oz] = slot(unit.def, a.slot, n, k.do === 'retreat' && s.moving ? yaw + Math.PI : yaw);
-    const [wx, wz] = this.crowd.clearTarget(s.x + ox, s.z + oz, a.slot | 0), dx = wx - a.pos.x, dz = wz - a.pz, d = Math.hypot(dx, dz);   // chỗ đứng trùng người nằm thì dời ra mép
+    const [wx, wz] = this.walk.clearTarget(s.x + ox, s.z + oz, a.slot | 0), dx = wx - a.pos.x, dz = wz - a.pz, d = Math.hypot(dx, dz);   // chỗ đứng trùng người nằm thì dời ra mép
     // đi tới chỗ của mình trong đội hình (không nhảy cóc): tốc độ tối đa có giới hạn
     const vmax = Math.max(speed * 1.25, 1.2), step = Math.min(d, vmax * dt);
     let mvx = dx, mvz = dz;
-    if (d > .02) { const q = this.crowd.move(a.pos.x, a.pz, dx, dz, d, step, a.slot | 0, a, this.t, vmax); mvx = q[0] - a.pos.x; mvz = q[1] - a.pz; a.pos.x = q[0]; a.pz = q[1]; }
+    if (d > .02) { const q = this.walk.move(a.pos.x, a.pz, dx, dz, d, step, a.slot | 0, a, this.t, vmax); mvx = q[0] - a.pos.x; mvz = q[1] - a.pz; a.pos.x = q[0]; a.pz = q[1]; }
     const moving = d > .25 || (s.moving && speed > .15);
     a._still = !moving && d < .3;
     let face = moving && d > .25 ? (Math.hypot(mvx, mvz) > step * .25 ? Math.atan2(mvx, mvz) : Math.atan2(dx, dz)) : yaw;   // mặt quay theo hướng thật đang bước (lách qua xác thì quay theo đường lách)
