@@ -230,7 +230,7 @@ KaraokePage::KaraokePage(StudioMain& main):owner(main),browser(main.engine.liveM
     followSections.onClick=[this]{sendKey();};
     autoKey.setButtonText(u("Tự dò tone → Antares"));autoKey.setToggleState(settings->getBoolValue("liveAutoKey",true),juce::dontSendNotification);autoKey.onClick=[this]{forceToneSend=true;sendKey();};
     keySelect.addItemList({"C","C# / Db","D","D# / Eb","E","F","F# / Gb","G","G# / Ab","A","A# / Bb","B"},1);keySelect.setSelectedId(settings->getIntValue("liveManualKey",1),juce::dontSendNotification);scaleSelect.addItem("Major",1);scaleSelect.addItem("Minor",2);scaleSelect.setSelectedId(settings->getIntValue("liveManualScale",1),juce::dontSendNotification);keySelect.onChange=[this]{sendKey();};scaleSelect.onChange=[this]{sendKey();};
-    const bool restoreReference=live2024Installed&&settings->getBoolValue("live2024AutoStart",true);
+    const bool restoreReference=live2024Installed&&settings->getBoolValue("live2024AutoStartVerified",false);
     e.monitor=restoreReference?false:restoreMic;
     if(restoreReference){
         auto safe=juce::Component::SafePointer<KaraokePage>(this);
@@ -252,17 +252,19 @@ bool KaraokePage::canSwitchLive2024(){
 }
 void KaraokePage::rememberLive2024(bool enable){
     auto* settings=owner.settings();
-    settings->setValue("live2024AutoStart",enable);
+    settings->setValue("live2024AutoStartVerified",enable);
     settings->saveIfNeeded();
 }
 void KaraokePage::useInstalledLive2024(){
     if(!canSwitchLive2024())return;
     loadingLive2024=true;
+    // If a third-party plug-in blocks or terminates the app, don't repeat the attempt on startup.
+    rememberLive2024(false);
     referenceEditor.reset();
     live2024Report=owner.engine.loadLive2024(live2024LocalFile);
     hasLive2024Slots=!owner.engine.referenceSlots().isEmpty();
     loadingLive2024=false;
-    rememberLive2024(true);
+    rememberLive2024(owner.engine.live2024Active());
     if(owner.engine.live2024Active())
         owner.status(u("HÁT LIVE 2024 đang chạy trong VocalStudio. Mở plugin để chỉnh.")+"\n"+live2024Report);
     else

@@ -1,4 +1,5 @@
 #include "Live2024Rack.h"
+#include "Live2024Vst3Id.h"
 namespace {
 juce::String u(const char* x){return juce::String::fromUTF8(x);}
 struct ApplyPreset : juce::ExtensionsVisitor {
@@ -145,7 +146,20 @@ std::unique_ptr<Live2024Rack> Live2024Rack::load(const live2024::Profile& p,juce
         bool loaded=false,seen=false,mismatch=false;
         for(auto& entry:inventory){
             if(!fromFileFor(entry.file,effect))continue;
-            if(!entry.scanned){
+            std::vector<juce::PluginDescription> exactShell;
+            if(id(entry.file.getFileNameWithoutExtension()).startsWith("waveshell")){
+                // Shell discovery can initialise every instrument, including ones absent from this project.
+                // JUCE's direct creation matches the factory name and UID before initialising a class.
+                if(const auto pluginId=live2024::normalisedVst3Id(effect.cid)){
+                    juce::PluginDescription desc;
+                    desc.fileOrIdentifier=entry.file.getFullPathName();
+                    desc.pluginFormatName="VST3";
+                    desc.name=desc.descriptiveName=u(effect.name.c_str());
+                    desc.uniqueId=*pluginId;
+                    desc.deprecatedUid=*pluginId;
+                    exactShell.push_back(std::move(desc));
+                }
+            }else if(!entry.scanned){
                 entry.scanned=true;
                 juce::OwnedArray<juce::PluginDescription> descriptions;
                 for(int i=0;i<formats.getNumFormats();++i){
@@ -154,7 +168,8 @@ std::unique_ptr<Live2024Rack> Live2024Rack::load(const live2024::Profile& p,juce
                 }
                 for(auto* d:descriptions)if(d)entry.descriptions.push_back(*d);
             }
-            for(const auto& description:entry.descriptions){
+            const auto& descriptions=id(entry.file.getFileNameWithoutExtension()).startsWith("waveshell")?exactShell:entry.descriptions;
+            for(const auto& description:descriptions){
                 const auto x=id(description.name),want=id(u(effect.name.c_str()));
                 if(x!=want&&id(description.manufacturerName+description.name)!=want
                     &&!(want.startsWith("fabfilter")&&"fabfilter"+x==want))continue;

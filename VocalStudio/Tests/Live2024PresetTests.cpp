@@ -1,5 +1,6 @@
 #include <cstring>
 #include "LegacyLiveState.h"
+#include "Live2024Vst3Id.h"
 #include <iostream>
 #include <stdexcept>
 using S=std::string;
@@ -12,6 +13,10 @@ static void state(S& s,SV tag,SV bytes){s+=tag;s.append("\0\0\x02\0\x07"sv);be(s
 static void level(S& s,double x){s.append("AnchorValue\0\0\x04"sv);be(s,std::bit_cast<std::uint64_t>(x),8);}
 static void size(S& s){S n;be(n,s.size()-12,4);s.replace(4,4,n);}
 int main(){try{
+ check(live2024::normalisedVst3Id("00000001000000020000000300000004")==31810,"normalised class ID words for direct loading");
+ check(live2024::normalisedVst3Id("0000000100000002000000030000000a")==31816,"accept lower case FUID hex");
+ check(!live2024::normalisedVst3Id("0000000100000002000000030000000G"),"reject invalid hex");
+ check(!live2024::normalisedVst3Id("0"),"reject short class ID");
  S f="RIFF0000NUNDROOT";
  for(std::size_t i=0;i<live2024::layout.size();++i){
     if(i==0||i==2||i==4||i==6||i==9||i==18)level(f,i==9?-1.0:0.0);
