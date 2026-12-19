@@ -30,7 +30,7 @@ juce::Array<juce::File> pluginFiles(){
         for(const auto& file:root.findChildFiles(juce::File::findFilesAndDirectories,true,"*.vst3")){
             const auto name=id(file.getFileNameWithoutExtension());
             // Only known installed families in standard directories, never a binary next to the project.
-            if((name.startsWith("waveshell")&&!name.contains("soundgrid"))||name.contains("fabfilterproq3")
+            if(live2024::allowedShell(file.getFileName().toLowerCase().toStdString())||name.contains("fabfilterproq3")
               ||name.contains("fabfilterproc2")||name.contains("autotunepro")||name=="autokey"
               ||name.contains("red2eq")||name.contains("artsacoustic")||name.contains("tracks"))
                 files.addIfNotAlreadyThere(file);
@@ -45,7 +45,7 @@ bool fromFileFor(const juce::File& file,const live2024::Effect& e){
     if(name=="autokey")return f.contains(name);
     if(name=="red2eq"||name=="trackscs"||name=="artsacousticreverb")
         return f.contains(name);
-    return f.startsWith("waveshell");
+    return live2024::allowedShell(file.getFileName().toLowerCase().toStdString());
 }
 juce::Array<juce::File> legacyFiles(const live2024::Effect& e){
     juce::Array<juce::File> files;
@@ -89,7 +89,7 @@ Live2024Rack::~Live2024Rack(){
 bool Live2024Rack::Insert::prepare(double sr,int n){
     if(legacy)return legacy->prepare(sr,n)&&legacy->inputs()==in&&legacy->outputs()==out;
     if(!plugin)return false;
-    plugin->releaseResources();plugin->setRateAndBufferSizeDetails(sr,n);
+    plugin->setRateAndBufferSizeDetails(sr,n);
     plugin->prepareToPlay(sr,n);
     return plugin->getTotalNumInputChannels()==in&&plugin->getTotalNumOutputChannels()==out;
 }
@@ -177,16 +177,16 @@ std::unique_ptr<Live2024Rack> Live2024Rack::load(const live2024::Profile& p,juce
                 if(x!=want&&id(description.manufacturerName+description.name)!=want
                     &&!(want.startsWith("fabfilter")&&"fabfilter"+x==want))continue;
                 seen=true;juce::String error;
-                progress(slotIndex,2,0);
+                progress(slotIndex,exactShell.empty()?2:8,0);
                 auto plugin=formats.createPluginInstance(description,sr,n,error);
                 if(!plugin)continue;
                 progress(slotIndex,3,0);
+                auto [in,out]=stereoOrMono(*plugin);
+                if(in==0)continue;
                 ApplyPreset check(effect);plugin->getExtensions(check);
                 if(!check.same){mismatch=true;continue;}
                 if(!check.loaded)continue;
                 progress(slotIndex,4,0);
-                auto [in,out]=stereoOrMono(*plugin);
-                if(in==0)continue;
                 Insert insert{std::move(plugin),{},in,out};
                 if(!insert.prepare(sr,n)||!qualifies(insert,effect))continue;
                 insert.reset();

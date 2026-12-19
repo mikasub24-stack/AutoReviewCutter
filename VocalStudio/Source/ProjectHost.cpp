@@ -40,6 +40,7 @@ String step(int stage){
         case 5:return tr("Ghép đường tiếng");
         case 6:return tr("Mở bảng chỉnh");
         case 7:return tr("Gửi tông");
+        case 8:return tr("WaveShell1 V10");
         default:return tr("Đọc project");
     }
 }

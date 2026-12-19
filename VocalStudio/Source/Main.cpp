@@ -14,7 +14,7 @@ int runStudioSelfTests(const juce::String& commandLine);
 class VocalStudioApplication final : public juce::JUCEApplication {
 public:
     const juce::String getApplicationName() override {return "VocalStudio";}
-    const juce::String getApplicationVersion() override {return "1.5.28";}
+    const juce::String getApplicationVersion() override {return "1.5.29";}
     bool moreThanOneInstanceAllowed() override {return false;}
     void initialise(const juce::String& commandLine) override {
         juce::File::getCurrentWorkingDirectory().getChildFile("BrowserStartup.log").appendText("JUCE initialise\n");
@@ -62,7 +62,7 @@ public:
 private:
     class Window final : public juce::DocumentWindow {
     public:
-        Window():DocumentWindow(juce::String::fromUTF8("Vocal Studio 1.5.28 · V3 / HÁT LIVE 2024"),juce::Colour(0xff10151e),DocumentWindow::allButtons){setUsingNativeTitleBar(true);main=new StudioMain();setContentOwned(main,true);setResizable(true,true);setResizeLimits(1000,620,2560,1600);const auto* display=juce::Desktop::getInstance().getDisplays().getPrimaryDisplay();const auto area=display?display->userArea:juce::Rectangle<int>(0,0,1360,950);centreWithSize(juce::jmin(getWidth(),area.getWidth()-30),juce::jmin(getHeight(),area.getHeight()-50));setVisible(true);main->grabKeyboardFocus();}
+        Window():DocumentWindow(juce::String::fromUTF8("Vocal Studio 1.5.29 · V3 / HÁT LIVE 2024"),juce::Colour(0xff10151e),DocumentWindow::allButtons){setUsingNativeTitleBar(true);main=new StudioMain();setContentOwned(main,true);setResizable(true,true);setResizeLimits(1000,620,2560,1600);const auto* display=juce::Desktop::getInstance().getDisplays().getPrimaryDisplay();const auto area=display?display->userArea:juce::Rectangle<int>(0,0,1360,950);centreWithSize(juce::jmin(getWidth(),area.getWidth()-30),juce::jmin(getHeight(),area.getHeight()-50));setVisible(true);main->grabKeyboardFocus();}
         void closeButtonPressed() override {juce::JUCEApplication::getInstance()->systemRequestedQuit();}
         StudioMain* main=nullptr;
     };
@@ -84,6 +84,38 @@ bool allowSandboxRuntimeRead(){
 CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE instance,LPWSTR commandLine,int,void* sandbox,cef_version_info_t*){
     const auto processArgs=juce::StringArray::fromTokens(juce::String(GetCommandLineW()),true);
     const auto cmd=processArgs.size()==2?processArgs[1].unquoted():juce::String{};
+    if(cmd=="--check-live-project"){
+        juce::ScopedJuceInitialiser_GUI gui;
+        const auto dir=juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory).getChildFile("VocalStudio/Presets");
+        const auto file=dir.getChildFile("HAT-LIVE-2024.cpr");
+        if(!file.existsAsFile())return 2;
+        const auto report=dir.getChildFile("ProjectCheck.log");
+        ProjectHost host;
+        if(!host.start(file,48000,256))return 3;
+        juce::String previous;
+        for(int i=0;i<3000;++i){
+            auto state=host.poll();
+            auto line=state.title+"\n"+state.detail;
+            if(line!=previous){report.replaceWithText(line);previous=line;}
+            if(!state.loading){
+                if(!state.active)return 4;
+                juce::AudioBuffer<float> beat(2,256),out(2,256);
+                beat.clear();float source[256]{};
+                for(int block=0;block<180;++block){
+                    for(int k=0;k<256;++k)source[k]=float(.08*std::sin((block*256+k)*0.032));
+                    out.clear();host.render(source,true,1.f,.8f,beat,out.getArrayOfWritePointers(),2,256);
+                    juce::Thread::sleep(7);
+                    if(!host.ready())break;
+                }
+                state=host.poll();
+                report.replaceWithText(state.title+"\n"+state.detail+"\nMic peak "+juce::String(host.micPeak.load(),6)
+                    +"  FX peak "+juce::String(host.fxPeak.load(),6)+"  Mix peak "+juce::String(host.mixPeak.load(),6));
+                return state.active?0:5;
+            }
+            juce::Thread::sleep(60);
+        }
+        return 6;
+    }
     if(cmd.startsWith("--project-host="))
         return runProjectHost(cmd.fromFirstOccurrenceOf("=",false,false));
     const auto trace=juce::File::getCurrentWorkingDirectory().getChildFile("BrowserStartup.log");if(!juce::String(commandLine).contains("--type="))trace.appendText("Bootstrap main\n");

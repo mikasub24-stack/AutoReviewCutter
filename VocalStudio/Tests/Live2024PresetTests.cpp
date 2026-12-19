@@ -37,6 +37,9 @@ int main(){try{
  auto p=live2024::parse(std::span(reinterpret_cast<const std::uint8_t*>(f.data()),f.size()));
  check(p&&p->effects.size()==20&&p->micDb==-1.0&&p->micSendDb[2]==-11.,"exact layout and gains");
  auto preset=live2024::preset(p->effects[13]);check(preset.size()>100&&!std::memcmp(preset.data(),"VST3",4),"native preset");
+ check(live2024::allowedShell("waveshell1-vst3 10.0_x64.vst3"),"project Waves shell");
+ for(auto wrong:{"waveshell2-vst3 10.0_x64.vst3","waveshell-vst3 9.7_x64.vst3","waveshell1-vst3 10.0_x86.vst3"})
+     check(!live2024::allowedShell(wrong),"unrelated or wrong architecture shell rejected");
  live2024::Effect fx;
  fx.cid="56535454657374000000000000000000";
  S bank="VstW";be(bank,8,4);be(bank,1,4);be(bank,0,4);

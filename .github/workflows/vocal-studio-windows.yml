@@ -71,7 +71,7 @@ jobs:
         shell: pwsh
         run: |
           $install = Join-Path $env:RUNNER_TEMP 'VocalStudioInstalled'
-          $setup = Start-Process "$PWD/dist/VocalStudio-1.5.28-Setup.exe" -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=$install") -Wait -PassThru
+          $setup = Start-Process "$PWD/dist/VocalStudio-1.5.29-Setup.exe" -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=$install") -Wait -PassThru
           if ($setup.ExitCode -ne 0 -or !(Test-Path "$install/VocalStudio.exe") -or !(Test-Path "$install/VocalRoom32.exe")) { throw 'Installer failed' }
           $report = Join-Path $PWD 'dist/InstalledSelfTest.json'
           $test = Start-Process "$install/VocalStudio.exe" -WorkingDirectory $PWD -ArgumentList @('--self-test','--report',"`"$report`"") -Wait -PassThru
@@ -86,7 +86,7 @@ jobs:
         if: always()
         with:
           name: VocalStudio-Windows
-          path: dist/VocalStudio-1.5.28-Setup.exe
+          path: dist/VocalStudio-1.5.29-Setup.exe
           if-no-files-found: warn
       - uses: actions/upload-artifact@v4
         if: always()
@@ -203,7 +203,7 @@ jobs:
             $node.SetAttribute('val',$kv.Value)
           }
           $oldV3.Save($prefs)
-          $new = (Resolve-Path 'new/VocalStudio-1.5.28-Setup.exe').Path
+          $new = (Resolve-Path 'new/VocalStudio-1.5.29-Setup.exe').Path
           Invoke-Checked $new $setupArgs
           Invoke-Checked $app $probe
           $live = Get-Content "$install/BrowserSelfTest.json" -Raw | ConvertFrom-Json
@@ -228,7 +228,7 @@ jobs:
           [xml]$now = Get-Content $prefs -Raw
           $saved = $now.SelectSingleNode('//VALUE[@name="v3OnlySession"]').GetAttribute('val')
           if ($saved -eq $legacy -or !(Test-Path $saved)) { throw 'Live session not isolated' }
-          [PSCustomObject]@{from='1.5.11';intermediate='1.5.13';to='1.5.28';v3ProjectIntact=$true;afterLegacyVoice=$v4;installerSha256=(Get-FileHash $new).Hash;originalSessionIntact=$true;originalWavIntact=$true;live=$live;comparison=($result.checks -match 'V[34] mic A/B')} | ConvertTo-Json -Depth 6 | Tee-Object -FilePath Upgrade.json
+          [PSCustomObject]@{from='1.5.11';intermediate='1.5.13';to='1.5.29';v3ProjectIntact=$true;afterLegacyVoice=$v4;installerSha256=(Get-FileHash $new).Hash;originalSessionIntact=$true;originalWavIntact=$true;live=$live;comparison=($result.checks -match 'V[34] mic A/B')} | ConvertTo-Json -Depth 6 | Tee-Object -FilePath Upgrade.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
