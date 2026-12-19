@@ -155,6 +155,7 @@ KaraokePage::KaraokePage(StudioMain& main):owner(main),browser(main.engine.liveM
             q.referenceEditor=std::make_unique<EditorWindow>(q.owner.engine.referenceSlots()[choice-1],std::move(panel));
         });
     });
+    // Store the owner's imported project outside the app folder so install-over preserves it.
     live2024LocalFile=owner.settings()->getFile().getSiblingFile("Presets").getChildFile("HAT-LIVE-2024.cpr");
     live2024Installed=live2024LocalFile.existsAsFile();
     button(live2024Button,"HÁT LIVE 2024",[this]{
