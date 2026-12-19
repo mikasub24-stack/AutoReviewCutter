@@ -20,8 +20,7 @@ juce::Result StudioEngine::setLiveSongKey(int tonic,bool minor){
     songTonic=tonic;songMinor=minor;songKeySource="YouTube live";
     if(live2024Active()){
         const auto sent=live2024Rack->sendSongKey(tonic,minor);
-        toneLinkStatus=sent.failed()?sent.getErrorMessage():tonic<0?u("PJ · giữ tông hiện tại khi chờ nhạc"):
-            u("PJ · Auto-Tune đã nhận ")+juce::String(vocal::noteName(60+tonic))+(minor?" minor":" major");
+        toneLinkStatus=sent.failed()?sent.getErrorMessage():tonic<0?u("PJ · chờ tông bài"):u("PJ · đang gửi tông");
         return sent;
     }
     if(!plugin||!toneLink.enabled){

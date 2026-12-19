@@ -38,7 +38,16 @@ private:
     std::array<ToneControl,7> tone;
     juce::Label toneTitle;
     juce::TextButton proVoice,toneReset,formantSwitch,live2024Button,installLive2024Button,referencePlugins;
-    std::unique_ptr<juce::DocumentWindow> referenceEditor;
+    std::unique_ptr<ProjectHost> pendingProject;
+    juce::Label projectState;
+    juce::TextButton projectDetails,cancelProject;
+    juce::TextEditor projectList;
+    double projectFraction=0;
+    juce::ProgressBar projectProgress{projectFraction};
+    bool expandedProject=false;
+    void projectNotice(const juce::String&,const juce::String&,bool failure=false);
+    void updateProject();
+    void cancelLoad();
     std::unique_ptr<juce::FileChooser> live2024Chooser;
     juce::String live2024Report;
     juce::File live2024LocalFile;

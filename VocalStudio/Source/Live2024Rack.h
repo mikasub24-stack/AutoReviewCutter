@@ -5,11 +5,12 @@
 #include "PluginTone.h"
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <memory>
+#include <functional>
 
 class Live2024Rack {
 public:
     static std::unique_ptr<Live2024Rack> load(const live2024::Profile&,juce::AudioPluginFormatManager&,
-                                            double rate,int block,juce::String& report);
+                                            double rate,int block,juce::String& report,const std::function<void(int,int,int)>& progress);
     ~Live2024Rack();
     void prepare(double rate,int block);
     void reset();

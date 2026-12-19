@@ -11,7 +11,7 @@
 #include "VoiceFit.h"
 #include "VoiceTone.h"
 #include "LiveFormant.h"
-#include "Live2024Rack.h"
+#include "ProjectHost.h"
 #include "PluginTone.h"
 #include <atomic>
 #include <functional>
@@ -41,11 +41,12 @@ public:
     juce::AudioPluginFormatManager pluginFormats;
     juce::String openDevice(const juce::String& savedXml={});
     bool loadLiveLevel();
-    juce::String loadLive2024(const juce::File&);
+    bool activateProject(std::unique_ptr<ProjectHost>);
+    ProjectHost::State pollProject(){return live2024Rack?live2024Rack->poll():ProjectHost::State{};}
     void disableLive2024();
     juce::StringArray referenceSlots()const{return live2024Rack?live2024Rack->slotLabels():juce::StringArray{};}
     bool referenceSlotEditable(int i)const{return live2024Rack&&live2024Rack->slotEditable(i);}
-    std::unique_ptr<juce::Component> referenceSlotEditor(int i){return live2024Rack?live2024Rack->slotEditor(i):nullptr;}
+    bool showProjectSlot(int i){return live2024Rack&&live2024Rack->show(i);}
     bool referenceFaulted() const noexcept{return referenceEnabled.load()&&!live2024Active();}
     bool live2024Active() const noexcept{return referenceEnabled.load()&&live2024Rack&&live2024Rack->ready();}
     std::atomic<bool> referenceEnabled{false};
@@ -205,7 +206,7 @@ private:
     vocal::LiveLevel liveFallback;
     vocal::VoiceTone liveTone;
     vocal::LiveFormant liveFormant;
-    std::unique_ptr<Live2024Rack> live2024Rack;
+    std::unique_ptr<ProjectHost> live2024Rack;
     bool liveFormantWas=false;
     vocal::VocalChain v3RoomFx;
     vocal::VoiceRide liveRider;

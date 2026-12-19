@@ -114,27 +114,24 @@ bool StudioEngine::loadLiveLevel(){
     }
     return false;
 }
-juce::String StudioEngine::loadLive2024(const juce::File& file){
-    if(monitor.load()||isRecording()||isPlaying())
-        return juce::String::fromUTF8("Tắt mic và dừng phát/thu trước khi nạp preset.");
-    if(!file.existsAsFile()||file.getSize()<=0||file.getSize()>64*1024*1024)
-        return juce::String::fromUTF8("File Cubase không hợp lệ hoặc quá lớn.");
-    juce::MemoryBlock bytes;
-    if(!file.loadFileAsData(bytes))return juce::String::fromUTF8("Không đọc được file .cpr.");
-    const auto p=live2024::parse(std::span(static_cast<const std::uint8_t*>(bytes.getData()),bytes.getSize()));
-    if(!p)return juce::String::fromUTF8("File chưa khớp cấu trúc HÁT LIVE 2024 đã xác minh. Không đổi đường tiếng.");
-    juce::String report;
-    auto rack=Live2024Rack::load(*p,pluginFormats,rate(),blockSize(),report);
-    withAudioStopped([&]{
-        referenceEnabled=false;
-        live2024Rack=std::move(rack);
-        resetProcessing();
-        referenceEnabled=live2024Rack&&live2024Rack->ready();
-    });
-    return report;
+bool StudioEngine::activateProject(std::unique_ptr<ProjectHost> next){
+    if(!next||!next->ready()||isRecording()||isPlaying()||isEqListening())return false;
+    {
+        const juce::ScopedLock guard(devices.getAudioCallbackLock());
+        next->prepare(rate(),blockSize());
+        if(!next->ready())return false;
+        live2024Rack.swap(next);
+        referenceEnabled=true;
+    }
+    return true;
 }
 void StudioEngine::disableLive2024(){
-    withAudioStopped([&]{referenceEnabled=false;resetProcessing();});
+    std::unique_ptr<ProjectHost> old;
+    {
+        const juce::ScopedLock guard(devices.getAudioCallbackLock());
+        referenceEnabled=false;
+        old.swap(live2024Rack);
+    }
 }
 void StudioEngine::loadLiveInstalledColor(){
     if(!callbackAttached)liveColorRack.loadKnown(pluginFormats,true);

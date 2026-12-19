@@ -219,6 +219,40 @@ int runStudioSelfTests(const juce::String& commandLine){
         std::atomic<bool> cancel{false};std::atomic<float> progress{0};const auto mix=directory.getChildFile("Mix.wav");check(engine.exportMix(mix,cancel,progress).wasOk(),"export mix");std::unique_ptr<juce::AudioFormatReader> reader(engine.formats.createReaderFor(mix));check(reader&&reader->bitsPerSample==24&&reader->numChannels==2,"stereo 24-bit export");juce::AudioBuffer<float> first(2,block*blocks);check(reader->read(&first,0,first.getNumSamples(),0,true,true),"read export");for(int i=100;i<first.getNumSamples()-100;++i)check(std::abs(first.getSample(0,i)-dry.getSample(0,i)*.70710678f)<.00001,"export alignment: compensate limiter latency");reader.reset();passed.add("offline WAV export and sample-aligned limiter compensation");
         engine.fxBypass=false;engine.reverb=0;engine.delay=.3f;engine.delayMs=800;engine.delayFeedback=.65f;engine.threshold=0;engine.ratio=1;engine.makeup=0;const auto tailMix=directory.getChildFile("LongEcho.wav");check(engine.exportMix(tailMix,cancel,progress).wasOk(),"export extended echo tail");{std::unique_ptr<juce::AudioFormatReader> tail(engine.formats.createReaderFor(tailMix));juce::AudioBuffer<float> late(2,4096);check(tail&&tail->lengthInSamples>48000*10&&tail->read(&late,0,4096,static_cast<juce::int64>(48000*4.8),true,true),"extended tail length and read");check(late.getMagnitude(0,4096)>.00001f,"late echo beyond three seconds must remain in mix");}engine.selectPreset(0);engine.fxBypass=true;passed.add("extended delay/reverb export tail preserves audible late echoes");
         const auto preserved=directory.getChildFile("Preserve.wav");preserved.replaceWithText("existing data");cancel.store(true);check(engine.exportMix(preserved,cancel,progress).failed(),"export cancellation");check(preserved.loadFileAsString()=="existing data","cancel must preserve destination");cancel.store(false);passed.add("cancel-safe output without replacing existing file");
+        {
+            auto waitFor=[](ProjectHost& child){
+                ProjectHost::State state;
+                for(int step=0;step<600;++step){
+                    state=child.poll();
+                    if(!state.loading)break;
+                    juce::Thread::sleep(20);
+                }
+                return state;
+            };
+            const auto fake=directory.getChildFile("fixture.cpr");
+            ProjectHost failed;
+            check(failed.start(fake,48000,256,1),"start isolated project crash fixture");
+            const auto report=waitFor(failed);
+            check(!report.loading&&!report.active&&report.done==1&&report.detail.contains("FabFilter Pro-Q 3")
+                  &&report.detail.contains("ArtsAcousticReverb")&&report.detail.contains("0x47"),
+                  "process exit survives, preserves completed slot, name and exit code: "+report.detail);
+            passed.add("Isolated PJ exit after slot one preserves progress and failed slot, main app survives");
+            ProjectHost normal;
+            check(normal.start(fake,48000,256,2),"restart project after abrupt exit");
+            const auto loaded=waitFor(normal);
+            check(loaded.active&&loaded.done==20,"project worker ready");
+            juce::AudioBuffer<float> beat(2,256),out(2,256);
+            float source[256]{};
+            for(int i=0;i<256;++i){source[i]=.25f;beat.setSample(0,i,.2f);beat.setSample(1,i,-.2f);}
+            for(int k=0;k<6;++k){
+                out.clear();
+                normal.render(source,true,.8f,.5f,beat,out.getArrayOfWritePointers(),2,256);
+                juce::Thread::sleep(30);
+            }
+            check(std::abs(out.getSample(0,100)-.3f)<.00001f&&std::abs(out.getSample(1,100)-.1f)<.00001f,
+                  "separate IPC mic and stereo music");
+            passed.add("PJ retry after worker exit, 20 progress markers and stereo audio transport");
+        }
         if(const auto file=argument("--room-fixture");file.isNotEmpty()){
             const std::array<std::uint8_t,4> bank{0,0,2,0};
             auto room=LegacyLiveEffect::open(juce::File(file),{0x54657374,bank},48000,256);

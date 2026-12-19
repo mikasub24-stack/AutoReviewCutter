@@ -107,7 +107,7 @@ bool Live2024Rack::Insert::process(juce::AudioBuffer<float>& stereo,int n,juce::
     return true;
 }
 std::unique_ptr<Live2024Rack> Live2024Rack::load(const live2024::Profile& p,juce::AudioPluginFormatManager& formats,
-                                                double sr,int n,juce::String& report){
+                                                double sr,int n,juce::String& report,const std::function<void(int,int,int)>& progress){
     auto rack=std::make_unique<Live2024Rack>();
     const auto files=pluginFiles();
     struct Inventory {juce::File file;std::vector<juce::PluginDescription> descriptions;bool scanned=false;};
@@ -141,6 +141,8 @@ std::unique_ptr<Live2024Rack> Live2024Rack::load(const live2024::Profile& p,juce
         return finite&&(canBeSilent||outEnergy>=1.e-10)&&insert.latency()>=0&&insert.latency()<=int(sr*.25);
     };
     for(const auto& effect:p.effects){
+        const int slotIndex=int(rack->slots.size());
+        progress(slotIndex,1,0);
         const auto label=u(effect.bus.c_str())+" "+juce::String(effect.slot)+" · "+u(effect.name.c_str());
         rack->slots.push_back({label});
         auto& ui=rack->slots.back();
@@ -175,11 +177,14 @@ std::unique_ptr<Live2024Rack> Live2024Rack::load(const live2024::Profile& p,juce
                 if(x!=want&&id(description.manufacturerName+description.name)!=want
                     &&!(want.startsWith("fabfilter")&&"fabfilter"+x==want))continue;
                 seen=true;juce::String error;
+                progress(slotIndex,2,0);
                 auto plugin=formats.createPluginInstance(description,sr,n,error);
                 if(!plugin)continue;
+                progress(slotIndex,3,0);
                 ApplyPreset check(effect);plugin->getExtensions(check);
                 if(!check.same){mismatch=true;continue;}
                 if(!check.loaded)continue;
+                progress(slotIndex,4,0);
                 auto [in,out]=stereoOrMono(*plugin);
                 if(in==0)continue;
                 Insert insert{std::move(plugin),{},in,out};
@@ -195,6 +200,7 @@ std::unique_ptr<Live2024Rack> Live2024Rack::load(const live2024::Profile& p,juce
         if(!loaded)if(const auto bank=live2024::legacyBank(effect)){
             for(const auto& path:legacyFiles(effect)){
                 seen=true;
+                progress(slotIndex,2,0);
                 auto legacy=LegacyLiveEffect::open(path,*bank,sr,n);
                 if(!legacy)continue;
                 const auto in=legacy->inputs(),out=legacy->outputs();
@@ -208,13 +214,15 @@ std::unique_ptr<Live2024Rack> Live2024Rack::load(const live2024::Profile& p,juce
                 succeeded.add(label+" (legacy)");loaded=true;break;
             }
         }
+        progress(slotIndex,4,loaded?1:-1);
         if(!loaded)missing.add(label+(mismatch?u(" · khác mã plugin"):seen?u(" · chưa nhận preset hoặc không đạt thử tín hiệu"):u(" · chưa tìm thấy bản tương thích")));
     }
     for(std::size_t i=0;i<3;++i){rack->send[i]=vocal::dbToGain(float(p.micSendDb[i]));rack->fxGain[i]=vocal::dbToGain(float(p.returnDb[i]));}
     rack->micGain=vocal::dbToGain(float(p.micDb));rack->beatGain=vocal::dbToGain(float(p.beatDb));rack->masterGain=vocal::dbToGain(float(p.masterDb));
     rack->checked=missing.isEmpty()&&succeeded.size()==20;
+    progress(-1,5,0);
     rack->prepare(sr,n);
-    if(rack->ready()&&rack->autoTune)rack->songLink=discoverPluginTone(*rack->autoTune);
+    if(rack->ready()&&rack->autoTune){progress(10,7,0);rack->songLink=discoverPluginTone(*rack->autoTune);progress(-1,5,0);}
     report=u("HÁT LIVE 2024: ")+juce::String(succeeded.size())+u("/20 ô nhận đúng mã và trạng thái.");
     if(!missing.isEmpty())report+=u("\nChưa bật để tránh sai màu:\n")+missing.joinIntoString("\n");
     else if(!rack->ready())report+=u("\nĐủ plugin nhưng cấu hình âm thanh hoặc độ trễ chưa đạt.");
@@ -230,7 +238,7 @@ void Live2024Rack::prepare(double sr,int n){
     if(!checked)return;
     std::array<int,Count> path{};
     for(std::size_t i=0;i<chains.size();++i)for(auto& j:chains[i]){
-        if(!j.prepare(sr,n)||j.latency()<0||j.latency()>int(sr*.25)){checked=false;return;}
+        if(j.latency()<0||j.latency()>int(sr*.25)){checked=false;return;}
         path[i]+=j.latency();
     }
     latencies={path[Mic],path[Beat],path[Mic]+path[Verb],path[Mic]+path[Plate],path[Mic]+path[Echo]};
