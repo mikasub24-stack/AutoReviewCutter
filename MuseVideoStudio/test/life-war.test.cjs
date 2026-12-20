@@ -258,3 +258,14 @@ test('Muse ghi lại vật Live3D tự dựng, thay gần đúng hoặc chưa d�
   assert.match(lines[1], /thay gần đúng/);
   assert.match(lines[2], /chưa dựng được/);
 });
+
+test('truyện chiến tranh đọc chậm hơn một chút và không bao giờ nhanh hơn 1×; truyện thường giữ nguyên tốc độ người dùng chọn', () => {
+  const war = { scenes: [{ narration: 'x', war: { battle: 'infantry' } }] }, plain = { scenes: [{ narration: 'x' }] };
+  assert.equal(Plan.narrationTempo(war, 1), .92);
+  assert.equal(Plan.narrationTempo(war, 1.3), .92, 'người dùng chỉnh nhanh vẫn bị giữ ở mức đọc thường');
+  assert.equal(Plan.narrationTempo(war, .8), .74);
+  assert.equal(Plan.narrationTempo(plain, 1.15), 1.15);
+  assert.equal(Plan.narrationTempo(null, 1), 1);
+  const svc = fs.readFileSync(path.join(__dirname, '..', 'src', 'life-service.cjs'), 'utf8');
+  assert.match(svc, /tempo: Plan\.narrationTempo\(script, config\.tempo\)/);
+});

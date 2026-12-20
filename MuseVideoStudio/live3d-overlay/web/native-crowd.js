@@ -1,5 +1,6 @@
 // Đám đông trên chiến trường: lính còn sống đi vòng người đã ngã, không giẫm xuyên qua xác; lính đang đi cũng né người đứng yên chắn đường.
 // Module thuần (không cần THREE) để chạy được trong bài kiểm và trong render Live3D.
+import { pushOutOfWalls } from './native-field.js';
 export const BODY_R = .85;      // m: bán kính vùng cấm cứng quanh người nằm (nửa thân dài ~.9 m); hàng người nằm cách nhau 2,2 m vẫn còn khe ≥ .5 m để lách qua
 export const MAN_R = .6;        // m: né người đứng yên khi đang đi (chỉ lách, không đẩy cứng)
 const REACH = 1.8;              // m: bắt đầu lách khi xác còn cách thế này phía trước
@@ -8,7 +9,9 @@ const CELL = 3;
 const key = (ix, iz) => ix * 100003 + iz;
 
 export class Crowd {
-  constructor() { this.dead = new Map(); this.still = new Map(); this.nDead = 0; }
+  constructor() { this.dead = new Map(); this.still = new Map(); this.nDead = 0; this.walls = []; }
+  // tường công sự (bao cát, cọc, lô cốt…) dạng viên thuốc {ax,az,bx,bz,r}: người đi không xuyên qua, gặp thì trượt dọc tường
+  setWalls(list) { this.walls = Array.isArray(list) ? list : []; }
   begin() { this.dead.clear(); this.still.clear(); this.nDead = 0; }
   _put(map, x, z, ref) {
     const k = key(Math.floor(x / CELL), Math.floor(z / CELL));
@@ -23,6 +26,7 @@ export class Crowd {
   }
   // Chỗ đích nằm trong vùng cấm của một xác thì dời ra sát mép vùng đó (vẫn gần chỗ cũ nhất).
   clearTarget(x, z, salt = 0) {
+    if (this.walls.length) [x, z] = pushOutOfWalls(this.walls, x, z, .4);
     if (!this.nDead) return [x, z];
     for (let pass = 0; pass < 3; pass++) {
       let moved = false;
@@ -41,6 +45,10 @@ export class Crowd {
   // st (tuỳ chọn) = đối tượng giữ trạng thái của người đó; now = giờ (giây); vmax = tốc độ tối đa m/s: nếu cả giây qua gần như không nhúc nhích được (kẹt giữa xác) thì
   // trong 1,5 s tới bỏ qua việc né để đi thẳng — thà chân chạm xác một chút còn hơn đứng im giậm chân tại chỗ.
   move(px, pz, dx, dz, dist, step, salt = 0, st = null, now = 0, vmax = 0) {
+    const q = this._move(px, pz, dx, dz, dist, step, salt, st, now, vmax);
+    return this.walls.length ? pushOutOfWalls(this.walls, q[0], q[1], .35) : q;
+  }
+  _move(px, pz, dx, dz, dist, step, salt = 0, st = null, now = 0, vmax = 0) {
     if (dist < 1e-9 || step <= 0) return [px, pz];
     if (st) {
       if ((st._ghost || 0) > now) return [px + dx / dist * step, pz + dz / dist * step];

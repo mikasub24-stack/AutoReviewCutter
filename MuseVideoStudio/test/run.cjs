@@ -60,6 +60,8 @@ require('./gpu-meter.test.cjs');
 require('./life-motion.test.cjs');
 require('./life-airdrop.test.cjs');
 require('./life-crowd.test.cjs');
+require('./life-move.test.cjs');
+require('./life-field.test.cjs');
 require('./life-event-clock.test.cjs');
 require('./life-sight.test.cjs');
 require('./life-war-sound-jitter.test.cjs');

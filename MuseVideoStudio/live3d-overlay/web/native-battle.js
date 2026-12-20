@@ -16,8 +16,10 @@ const PRE_GUN = /ancient|medieval|classic|bronze|iron|fiction/;   // thời trư
 
 import { unitAt, slot } from './native-battle-plan.js';
 import { Crowd } from './native-crowd.js';
+import { newWalker, stepWalker, formationYaw, formationRadius, effectiveDef, headingOf, newVehicle, stepVehicle, separate, lineBlockedBy, RUN_CAP } from './native-move.js';
 import { blockedByGround } from './native-sight.js';
 import { enrichBattleMotion } from './native-motion.js';
+import { buildCover } from './native-cover.js';
 export { unitAt, slot };
 
 // người ngồi trên ngựa: dáng ngồi ghế được sửa thành ngồi cưỡi: hai đùi dạng ra ôm sườn ngựa, cẳng chân buông xuôi (thời cổ không có bàn đạp)
@@ -161,10 +163,13 @@ export class NativeBattle extends Battle {
   stage() { }
   build() {
     const S = this.S, plan = this.plan, H = this.H();
-    this.units = []; this.walk = new Crowd(); this.evDone = new Set(); this.pre = PRE_GUN.test(String(this.era || '')); this.miss = []; this.volT = new Map();
+    this.units = []; this.walk = new Crowd(); this.cover = null;
+    // công sự + gò cát đúng chỗ hai bên đứng bắn; lỗi dựng không được làm hỏng cả cảnh
+    try { this.cover = buildCover(this.scene, S, plan, { sc: this.sc, pre: PRE_GUN.test(String(this.era || '')), sea: plan.units.some(u => SHIPS.has(u.kind)) && !plan.units.some(u => u.kind === 'infantry') }); if (this.cover) this.walk.setWalls(this.cover.walls); } catch (e) { console.warn('cover', e && e.message); this.cover = null; }
+    this.evDone = new Set(); this.pre = PRE_GUN.test(String(this.era || '')); this.miss = []; this.volT = new Map();
     for (const u of plan.units) {
       const sd = u.side === 'b' ? 1 : 0, side = sd ? this.sideB : this.sideA, nat = (side && (side.nat || side.id)) || (sd ? this.n1 : this.n0);
-      const st = unitAt(u, 0), yaw0 = this.heading(u, 0), unit = { def: u, sd, men: [], cars: [], lost: 0 };
+      const st = unitAt(u, 0), yaw0 = this.heading(u, 0), unit = { def: u, sd, men: [], cars: [], lost: 0, fy: yaw0 };
       if (u.kind === 'infantry' || u.kind === 'cavalry') {
         for (let j = 0; j < u.count; j++) {
           const kitSpec = ((this.sc.nativeStage && this.sc.nativeStage.period && this.sc.nativeStage.period.items) || []).find(it => it && it.kind === 'kit' && it.unit === (u.parent || u.id));
@@ -193,18 +198,29 @@ export class NativeBattle extends Battle {
   pNow() { return clamp(this.t / Math.max(.1, this.S.dur) * 100, 0, 100); }
   unitById(id) { return this.units.find(u => u.def.id === id); }
   centre(unit) { const live = [...unit.men.filter(a => !a.dead).map(a => [a.pos.x, a.pz]), ...unit.cars.map(v => [v.g.position.x, v.g.position.z])]; if (!live.length) { const s = unitAt(unit.def, this.pNow()); return [s.x, s.z]; } return live.reduce((m, q) => [m[0] + q[0] / live.length, m[1] + q[1] / live.length], [0, 0]); }
-  // hướng nhìn của đơn vị: đi thì nhìn theo đường (lùi thì vẫn chạy về sau, ngoái lại khi bắn), đứng thì nhìn mục tiêu hoặc theo face
-  heading(u, p) {
-    const s = unitAt(u, p), k = s.key;
-    const tg = k.target && this.plan.units.find(x => x.id === k.target);
-    if (k.face) return Math.atan2(k.face[0] - s.x, k.face[1] - s.z);
-    if (s.moving && s.to) return Math.atan2(s.to.at[0] - k.at[0], s.to.at[1] - k.at[1]);
-    if (tg) { const t = unitAt(tg, p); return Math.atan2(t.x - s.x, t.z - s.z); }
-    const nx = u.keys[s.i + 1], pv = u.keys[s.i - 1];
-    if (nx) return Math.atan2(nx.at[0] - k.at[0], nx.at[1] - k.at[1]) || 0;
-    if (pv) return Math.atan2(k.at[0] - pv.at[0], k.at[1] - pv.at[1]) || 0;
-    return 0;
+  // đội hình đang dùng: đang đi mà đội hình là «rải» thì thành hàng ngang (tiến đánh) hoặc hàng dọc (hành quân), giữ nguyên suốt một chặng
+  effDef(unit, s, k) { return effectiveDef(unit, unit.def, s, k); }
+  friendlyInWay(a, tx, tz) {
+    const list = []; for (const un of this.units) if (un.sd === a.sd) for (const m of un.men) if (m !== a && !m.dead && !m.horse && Math.abs(m.pos.x - a.pos.x) < 16 && Math.abs(m.pz - a.pz) < 16) list.push({ x: m.pos.x, z: m.pz });
+    return list.length > 0 && lineBlockedBy(a.pos.x, a.pz, tx, tz, list, .6);
   }
+  // xe không xuyên qua xe khác, tường công sự hay người: xe đẩy nhau ra, người bị xe đẩy ra mép thân xe
+  keepApart() {
+    const items = []; for (const un of this.units) for (const v of un.cars) if (!v.plane && !SHIPS.has(v.kind)) items.push({ v, x: v.g.position.x, z: v.g.position.z, r: v.kind === 'tank' ? 3.2 : 2.4, w: v.burning ? 0 : .5 });
+    if (!items.length) return;
+    const sync = q => { q.v.g.position.x = q.x; q.v.g.position.z = q.z; if (q.v.mv) { q.v.mv.x = q.x; q.v.mv.z = q.z; } };
+    if (this.cover) for (const q of items) if (!q.v.burning) { const [x, z] = this.cover.pushOut(q.x, q.z, q.r * .8); if (x !== q.x || z !== q.z) { q.x = x; q.z = z; sync(q); } }
+    if (items.length > 1 && separate(items, 2)) for (const q of items) if (!q.v.burning) sync(q);
+    for (const q of items) for (const un of this.units) for (const a of un.men) {
+      if (a.dead || a.horse) continue;
+      const dx = a.pos.x - q.x, dz = a.pz - q.z, m = q.r + .35; if (Math.abs(dx) > m || Math.abs(dz) > m) continue;
+      const d = Math.hypot(dx, dz); if (d >= m) continue;
+      const nx = d > 1e-3 ? dx / d : 1, nz = d > 1e-3 ? dz / d : 0;
+      a.pos.x = q.x + nx * m; a.pz = a.pos.z = q.z + nz * m; a.root.position.x = a.pos.x; a.root.position.z = a.pz;
+    }
+  }
+  // hướng nhìn của đơn vị: đi thì nhìn theo đường (lùi thì vẫn chạy về sau, ngoái lại khi bắn), đứng thì nhìn mục tiêu hoặc theo face
+  heading(u, p) { return headingOf(this.plan.units, u, p, unitAt); }
   update(dt) {
     this.t += dt; const fx = this.fx, R = this.R, H = this.H(), p = this.pNow();
     // biển thật có sóng (ocean.js): có đơn vị tàu thì thay mặt đất phẳng bằng mặt biển nhấp nhô, tàu nhấp nhô theo sóng
@@ -218,7 +234,10 @@ export class NativeBattle extends Battle {
     // người đã ngã nằm lại chỗ cũ, người đang đi phải lách qua chứ không giẫm xuyên (native-crowd.js)
     this.walk.begin(); for (const un of this.units) for (const m of un.men) { if (m.horse) continue; if (m.dead) this.walk.addDead(m.pos.x, m.pz, m); else if (m._still) this.walk.addStill(m.pos.x, m.pz, m); }
     for (const unit of this.units) {
-      const u = unit.def, s = unitAt(u, p), k = s.key, yaw = this.heading(u, p);
+      const u = unit.def, s = unitAt(u, p), k = s.key;
+      // hướng đội hình đổi từ từ (không nhảy theo từng mốc nên cả đội không xoay vòng); đi thì đội hình có hàng lối, đứng thì dàn theo mệnh lệnh
+      unit.fdef = this.effDef(unit, s, k);
+      const yaw = unit.fy = formationYaw(unit.fy, this.heading(u, p), dt, !!s.moving, formationRadius(unit.fdef, u.count, slot), (unit.fdef.formation || 'line') === 'line');
       // thương vong đúng mốc lời kể nói
       if (k.losses && !unit.lossKeys?.has(s.i)) { (unit.lossKeys = unit.lossKeys || new Set()).add(s.i); let n = k.losses; for (const a of unit.men.slice().reverse()) if (n > 0 && !a.dead) { a.doom = this.t + (k.losses - n) * .45 + .2; n--; } for (const v of unit.cars) if (n-- > 0 && !v.burning) { v.burning = true; fx.explosion(v.g.position.clone().setY(v.g.position.y + 1), 1.2); fx.addSource?.('smoke', v.g.position.clone().setY(v.g.position.y + 1.5), 1.4, 8); } }
       unit.hi = s.to && s.moving ? (k.high || 0) + ((s.to.high || 0) - (k.high || 0)) * s.u : (k.high || 0);   // đứng trên tường, đài, tháp: độ cao mét so với mặt đất (đi lên dốc/cầu thang thì tăng dần)
@@ -233,6 +252,7 @@ export class NativeBattle extends Battle {
         if (alive) { unit.stepT = (unit.stepT ?? 0) - dt; if (unit.stepT <= 0) { unit.stepT = 1.2 + R() * .35; fx.emit(u.kind === 'cavalry' ? 'hoof' : 'steps', V3(s.x, H(s.x, s.z), s.z), Math.min(.7, .15 + .03 * alive), 0, null); } }
       }
     }
+    this.keepApart();
     // hò xông trận: bộ binh, kỵ binh đang tiến (advance) tới địch gần ≤ 45 m thì hò từng đợt (bản thu giọng nam thật trong assets/sfx/shout)
     for (const unit of this.units) {
       const u = unit.def; if (u.kind !== 'infantry' && u.kind !== 'cavalry') continue;
@@ -259,33 +279,36 @@ export class NativeBattle extends Battle {
     // nhờ vậy cả đội không chuyển động đồng loạt như máy: người đầu hàng chạy trước, người cuối hàng chạy theo sau, dừng cũng không cùng một lúc
     if (a.lagS === undefined) { const h = ((a.slot + 1) * 2654435761 + (unit.def.count | 0) * 40503) >>> 0, q = (h % 1000) / 1000; a.lagS = a.slot === 0 ? 0 : q * q * .95; a.spd = .86 + ((h >>> 10) % 1000) / 1000 * .3; a.wob = (h >>> 20) % 628 / 100; }
     const sp0 = a.lagS > .03 && s.moving !== undefined ? unitAt(unit.def, Math.max(0, this.pNow() - a.lagS / Math.max(.1, this.S.dur) * 100)) : s;
-    const n = unit.def.count, [ox0, oz0] = slot(unit.def, a.slot, n, k.do === 'retreat' && s.moving ? yaw + Math.PI : yaw), jit = k.do === 'prone' ? .12 : .4, ox = ox0 + Math.sin(this.t * .33 + a.wob) * jit, oz = oz0 + Math.cos(this.t * .27 + a.wob * 1.3) * jit;
-    const [wx, wz] = this.walk.clearTarget(sp0.x + ox, sp0.z + oz, a.slot | 0), dx = wx - a.pos.x, dz = wz - a.pz, d = Math.hypot(dx, dz);   // chỗ đứng trùng người nằm thì dời ra mép
-    // đi tới chỗ của mình trong đội hình (không nhảy cóc): tốc độ tối đa có giới hạn
-    const vmax = Math.max(speed * 1.25, 1.2) * (a.spd || 1), step = Math.min(d, vmax * dt);
-    let mvx = dx, mvz = dz;
-    if (d > .02) { const q = this.walk.move(a.pos.x, a.pz, dx, dz, d, step, a.slot | 0, a, this.t, vmax); mvx = q[0] - a.pos.x; mvz = q[1] - a.pz; a.pos.x = q[0]; a.pz = q[1]; }
-    const moving = d > .25 || (s.moving && speed > .15);
-    a._still = !moving && d < .3;
-    let face = moving && d > .25 ? (Math.hypot(mvx, mvz) > step * .25 ? Math.atan2(mvx, mvz) : Math.atan2(dx, dz)) : yaw;   // mặt quay theo hướng thật đang bước (lách qua xác thì quay theo đường lách)
-    if (shooting && tc && !moving) face = Math.atan2(tc[0] - a.pos.x, tc[1] - a.pz);
-    let dy = Math.atan2(Math.sin(face - a.yaw), Math.cos(face - a.yaw)); a.yaw += clamp(dy, -5 * dt, 5 * dt); a.root.rotation.y = a.yaw;
+    // hàng lối: đội hình theo hướng đã làm mượt (không nhảy theo từng mốc nên cả đội không quay vòng); đứng yên thì đứng yên hẳn, không lắc
+    const fdef = unit.fdef || unit.def, n = unit.def.count, [ox0, oz0] = slot(fdef, a.slot, n, yaw), still = !s.moving, jit = still ? 0 : .12;
+    let tx = sp0.x + ox0 + Math.sin(this.t * .33 + a.wob) * jit, tz = sp0.z + oz0 + Math.cos(this.t * .27 + a.wob * 1.3) * jit;
+    // đứng bắn thì nấp sau công sự gần nhất phía địch (bao cát, hầm, lô cốt), không đứng giữa bãi trống
+    a._cov = false;
+    if (still && this.cover && (k.do === 'fire' || k.do === 'hold' || k.do === 'prone') && tc) { const q = this.cover.shelter(unit.def.id, a.slot | 0, unit.def.count | 0, s.x, s.z, tc[0], tc[1]); if (q) { tx = q[0]; tz = q[1]; a._cov = true; } }
+    const [wx, wz] = this.walk.clearTarget(tx, tz, a.slot | 0);   // chỗ đứng trùng người nằm thì dời ra mép
+    const w = a.w || (a.w = newWalker(a.pos.x, a.pz, a.yaw, a.slot | 0, unit.def.count | 0));
+    w.x = a.pos.x; w.z = a.pz;
+    stepWalker(w, { tx: wx, tz: wz, moving: !!s.moving, uspeed: speed, uyaw: yaw, enemyYaw: shooting && tc ? Math.atan2(tc[0] - a.pos.x, tc[1] - a.pz) : null,
+      bound: !this.pre && k.do === 'advance' && !!shooting, t: this.t, move: (px, pz, ddx, ddz, dd, st) => this.walk.move(px, pz, ddx, ddz, dd, st, a.slot | 0, a, this.t, RUN_CAP) }, dt);
+    a.pos.x = w.x; a.pz = w.z; a.pos.z = w.z; a.yaw = w.yaw; a.root.rotation.y = a.yaw;
     a.root.position.set(a.pos.x, H(a.pos.x, a.pz) + a.hy, a.pz);
+    const moving = w.gait !== 'idle', d = Math.hypot(wx - a.pos.x, wz - a.pz);
+    a._still = !moving && d < .6;
     const thi = (k.target && this.unitById(k.target) && this.unitById(k.target).hi) || 0;
     // tư thế theo việc đang làm
-    const sp = moving ? Math.max(speed, step / Math.max(dt, 1e-4)) : 0;
+    const sp = w.vm;
     if (this.pre) {
       a.throwT = Math.max(0, (a.throwT || 0) - dt);
       if (!moving && this.t > (a.foeT || 0)) { a.foeT = this.t + .3 + this.R() * .25; a.foe = this.foeNear(a); }
       const foe = !moving && a.foe && !a.foe.dead ? a.foe : null;
       if (foe) { const fy = Math.atan2(foe.pos.x - a.pos.x, foe.pz - a.pz), dd = Math.atan2(Math.sin(fy - a.yaw), Math.cos(fy - a.yaw)); a.yaw += clamp(dd, -6 * dt, 6 * dt); a.root.rotation.y = a.yaw; }
       if (!foe && a.spQ0) { this.spearRest(a); a.thrP = null; }
-      if (moving) this.setAct(a, sp > RUN ? ['move_run_spear', 'move_run_plain', 'clip_run'] : ['move_walk_spear', 'pose_walk_spear']);
+      if (moving) this.setAct(a, w.gait === 'run' ? ['move_run_spear', 'move_run_plain', 'clip_run'] : ['move_walk_spear', 'pose_walk_spear']);
       else if (foe) { this.setAct(a, ['pose_hold_spear', 'pose_stand']); this.thrust(a, dt, H); }
       else if (a.throwT > 0) { /* đang ném lao: để hết động tác */ }
       else if (k.do === 'prone' || k.do === 'fall') this.setAct(a, ['pose_crouch', 'pose_hold_spear']);
       else this.setAct(a, a.slot === 0 && k.do === 'hold' ? ['pose_point', 'pose_hold_spear'] : ['pose_hold_spear', 'pose_stand']);
-      if (a.act && /^move_/.test(a.cn || '')) a.act.timeScale = clamp(sp / ({ run_spear: 3.8, run_plain: 2.7, walk_spear: 1.35 }[a.cn.slice(5)] || 2.7), .55, 1.45);
+      if (a.act && /^move_/.test(a.cn || '')) a.act.timeScale = clamp(sp / ({ run_spear: 3.8, run_plain: 2.7, walk_spear: 1.35 }[a.cn.slice(5)] || 2.7), .45, 1.9);
       // phóng lao về đúng mục tiêu mốc ghi khi đủ gần; xa hơn thì cung thủ phía sau bắn tên (xem volley)
       if (shooting && tc && !moving && (a.fireT -= dt) <= 0) { const d = Math.hypot(tc[0] - a.pos.x, tc[1] - a.pz);
         a.fireT = 2.2 + R() * 2.4;
@@ -295,12 +318,14 @@ export class NativeBattle extends Battle {
       if (!moving && !foe && !(a.throwT > 0) && k.do !== 'prone' && k.do !== 'fall') this.idle(a);
       return;
     }
-    if (moving) this.setAct(a, k.do === 'advance' && shooting && sp < 3.6 ? ['move_run_fire', 'move_run_rifle'] : sp > RUN ? (a.slot % 3 === 1 ? ['move_crouch_run', 'move_run_rifle'] : ['move_run_rifle']) : k.do === 'move' && !shooting ? ['move_walk_carry', 'move_walk_rifle', 'pose_walk_rifle'] : ['move_walk_rifle', 'pose_walk_rifle']);
+    if (moving) this.setAct(a, k.do === 'advance' && shooting && sp < 3.6 ? ['move_run_fire', 'move_run_rifle'] : w.gait === 'run' ? (a.slot % 3 === 1 ? ['move_crouch_run', 'move_run_rifle'] : ['move_run_rifle']) : k.do === 'move' && !shooting ? ['move_walk_carry', 'move_walk_rifle', 'pose_walk_rifle'] : ['move_walk_rifle', 'pose_walk_rifle']);
+    else if (w.halt && shooting) this.setAct(a, ['pose_kneel_fire', 'pose_aim_rifle', 'pose_fire_rifle']);   // tiến vừa bắn: nửa đội dừng quỳ bắn khi nửa kia chạy lên
     else if (k.do === 'prone') this.setAct(a, shooting ? ['pose_prone_fire', 'pose_prone_aim'] : ['pose_prone_aim', 'pose_stand']);
+    else if (a._cov && (k.do === 'fire' || k.do === 'hold')) this.setAct(a, shooting ? ['pose_kneel_fire', 'pose_aim_rifle', 'pose_fire_rifle'] : ['pose_kneel_fire', 'pose_aim_rifle', 'pose_hold_rifle']);   // nấp sau tường bao cát: quỳ, thò súng qua mép tường
     else if (k.do === 'fire') this.setAct(a, a.slot % 3 === 2 ? ['pose_prone_fire', 'pose_prone_aim'] : ['pose_kneel_fire', 'pose_aim_rifle', 'pose_fire_rifle']);
     else if (k.do === 'fall') this.setAct(a, ['pose_crouch', 'pose_stand']);
     else this.setAct(a, a.slot === 0 && k.do === 'hold' ? ['pose_point', 'pose_hold_rifle'] : ['pose_hold_rifle', 'pose_stand']);
-    if (a.act && /^move_/.test(a.cn || '')) a.act.timeScale = clamp(sp / ({ run_rifle: 3.8, run_fire: 3.3, crouch_run: 2.3, walk_rifle: 1.35, walk_carry: 1.3 }[a.cn.slice(5)] || 1.4), .55, 1.45);
+    if (a.act && /^move_/.test(a.cn || '')) a.act.timeScale = clamp(sp / ({ run_rifle: 3.8, run_fire: 3.3, crouch_run: 2.3, walk_rifle: 1.35, walk_carry: 1.3 }[a.cn.slice(5)] || 1.4), .45, 1.9);
     // bắn đúng mục tiêu mà mốc ghi, không bắn khi không có mục tiêu
     if (shooting && tc && (a.fireT -= dt) <= 0) {
       a.fireT = (k.do === 'fire' || k.do === 'prone' ? .7 : 1.3) * (.6 + R() * .8);
@@ -308,7 +333,8 @@ export class NativeBattle extends Battle {
       const mp = V3(a.pos.x, y, a.pz).addScaledVector(f3, 1.0), info = { gun: a.kit && a.kit.gun, nat: (a.side && a.side.id) || (a.sd ? this.n1 : this.n0) };
       const tu = k.target && this.unitById(k.target), foes = tu ? tu.men.filter(m => !m.dead) : [], foe = foes.length ? foes[(a.slot * 5 + (a.fireN = (a.fireN || 0) + (R() < .35 ? 1 : 0))) % foes.length] : null;   /* nhắm một người địch cụ thể (đổi mục tiêu thỉnh thoảng) thay vì rải ngẫu nhiên quanh tâm đơn vị: loạt đạn có hướng, không loạn xạ */
       const aimP = foe ? V3(foe.pos.x + (R() - .5) * 1.6, H(foe.pos.x, foe.pz) + 1 + (R() - .5) * .5, foe.pz + (R() - .5) * 1.6) : V3(tc[0] + (R() - .5) * 6, H(tc[0], tc[1]) + thi + 1, tc[1] + (R() - .5) * 6);
-      if (blockedByGround(H, mp, aimP)) fx.emit('rifle', mp, .38, 0, info);   /* mục tiêu khuất sau đồi, gò: nghe tiếng bắn, không có tia lửa, đạn ghim vào sườn đồi */
+      if (this.friendlyInWay(a, aimP.x, aimP.z)) a.fireT = .3;   /* người mình đứng trước nòng súng: chờ, không bắn xuyên qua */
+      else if (blockedByGround(H, mp, aimP)) fx.emit('rifle', mp, .38, 0, info);   /* mục tiêu khuất sau đồi, gò: nghe tiếng bắn, không có tia lửa, đạn ghim vào sườn đồi */
       else { fx.muzzle(mp, f3, 1, info); fx.tracer(mp, aimP, 110); }
     }
     if (!moving && k.do === 'hold') this.idle(a);
@@ -408,10 +434,19 @@ export class NativeBattle extends Battle {
     const R = this.R, fx = this.fx, air = v.plane, [ox, oz] = slot(unit.def, v.slot, unit.def.count, yaw);
     const wx = s.x + ox, wz = s.z + oz, p = v.g.position, dx = wx - p.x, dz = wz - p.z, d = Math.hypot(dx, dz);
     if (v.burning) { if (R() < dt * 6) fx.puff('smoke', p.clone().add(V3((R() - .5), 1.4, (R() - .5))), V3(0, 1.2, 0), 3.5, 1, 4, 0x2a2622, 0x5a544c, false, .5, .3, .3); return; }
-    const vmax = Math.max(speed * 1.2, air ? 8 : 2), step = Math.min(d, vmax * dt);
-    if (d > .02) { p.x += dx / d * step; p.z += dz / d * step; }
-    const face = d > .4 ? Math.atan2(-dx, -dz) : this.face(Math.sin(yaw), Math.cos(yaw));
-    let dy = Math.atan2(Math.sin(face - v.g.rotation.y), Math.cos(face - v.g.rotation.y)); v.g.rotation.y += clamp(dy, -1.2 * dt, 1.2 * dt);
+    let step;
+    if (air) {
+      const vmax = Math.max(speed * 1.2, 8); step = Math.min(d, vmax * dt);
+      if (d > .02) { p.x += dx / d * step; p.z += dz / d * step; }
+      const face = d > .4 ? Math.atan2(-dx, -dz) : this.face(Math.sin(yaw), Math.cos(yaw));
+      let dy = Math.atan2(Math.sin(face - v.g.rotation.y), Math.cos(face - v.g.rotation.y)); v.g.rotation.y += clamp(dy, -1.2 * dt, 1.2 * dt);
+    } else {
+      // xe mặt đất lái như xe thật: chạy theo hướng mũi, quay có tốc độ giới hạn, chưa quay xong thì chậm hoặc quay tại chỗ, tới chỗ thì đứng yên (không xoay vòng, không trượt ngang)
+      const m = v.mv || (v.mv = newVehicle(p.x, p.z, v.g.rotation.y - Math.PI, v.kind === 'tank' ? 3.2 : 2.4));
+      m.x = p.x; m.z = p.z;
+      stepVehicle(m, { tx: wx, tz: wz, vmax: Math.max(speed * 1.2, 2.2), uyaw: Number.isFinite(yaw) ? yaw : m.h }, dt);
+      p.x = m.x; p.z = m.z; v.g.rotation.y = m.h + Math.PI; step = m.step;
+    }
     if (air) { p.y = H(p.x, p.z) + (unit.def.altitude ?? 14) + v.slot * 2 + Math.sin(this.t * 1.3 + v.slot) * .3; if (v.ac?.userData?.rotor) v.ac.userData.rotor.rotation.y += dt * 30; }
     else p.y = H(p.x, p.z) + .02;
     if (v.tk) { v.dist += step; v.tk.userData.update(v.dist); if (v.rec > 0) { v.rec = Math.max(0, v.rec - dt * 1.6); v.tk.userData.gun.position.z = -1.2 + v.rec * .35; } }

@@ -220,7 +220,7 @@
     ['wh_night', 'Ca đêm của người cứu thương', 'war', 'warcamp ruins clinic', 'ba quyết định trong một đêm', 'Một đêm, ba quyết định nối nhau (ai chăm trước, dùng vật tư cuối cùng cho ai, có đánh thức chỉ huy không). Không tả vết thương; chỉ tả người, hơi thở, đèn, tiếng bước chân. Kết: bình minh cho thấy hệ quả cả ba quyết định bằng hình ảnh yên lặng.'],
     ['wh_bell', 'Tiếng chuông bị cấm', 'war', 'fortress ruins market', 'giữ một nghi thức', 'Có một âm thanh / nghi lễ / thói quen hằng ngày (chuông, kèn, bữa trà) mà một bên lệnh dừng hoặc cả hai bên đều nhớ. Người kể quyết định giữ nó. Mỗi lần nó vang lên thay đổi một người nghe. Kết: lần cuối nó vang là lúc nó có sức nặng nhất, và cho thấy tại sao nó đáng giữ.'],
     // ---- diễn biến trận đánh (kind = battle)
-    ['wb_siege', 'Giữ thành theo ngày', 'war', 'fortress warroom ruins', 'đếm ngược theo ngày', 'Ghi rõ «Day 1…Day N» trong lời kể, N là số ngày THẬT của cuộc vây theo nguồn (có thể 3 ngày, có thể 50 ngày; không mặc định mười, không dùng chữ «ten days» làm khuôn tiêu đề). Mỗi ngày một vấn đề thực tế (nước, thang, cổng, tin tức) giải bằng trí khôn VÀ bằng hành động nhìn thấy được: xen giữa là các đợt tấn công cụ thể, mỗi đợt MỘT cách đánh khác (pháo vây, xung phong ban đêm, đào hầm, bó lựu đạn, lửa), để trí khôn thắng ở đâu thì thấy quân đánh ở đó. Đích đến: thành thoát vây, đàm phán hoặc bị bỏ lại có chủ ý; một chi tiết nhỏ ở ngày 1 quyết định ngày cuối.'],
+    ['wb_siege', 'Giữ thành theo diễn biến', 'war', 'fortress warroom ruins', 'thời gian trôi bằng vật cụ thể', 'KHÔNG dùng nhãn «Day 1 / Day 2 …» làm khung kể và không mở cảnh nào bằng số ngày. Chỉ nhắc số ngày THẬT của cuộc vây theo nguồn (có thể 3 ngày, có thể 50 ngày; không mặc định mười, không dùng chữ «ten days» làm khuôn tiêu đề) một hai lần ở chỗ có nghĩa (lúc quyết định, lúc kết). Thời gian trôi qua phải NHÌN và NGHE được: số đạn còn lại, giếng cạn dần, một chỗ ngồi trống, tiếng pháo đổi hướng, vết nứt rộng ra. Mỗi cảnh mở bằng một kiểu khác (hành động, âm thanh, lời nói, vật), có MỘT chi tiết chỉ có trong chuyện này; giữa các cảnh là các đợt đánh cụ thể, mỗi đợt MỘT cách khác (pháo vây, xung phong ban đêm, đào hầm, bó lựu đạn, lửa), để trí khôn thắng ở đâu thì thấy quân đánh ở đó. Đích đến: thành thoát vây, đàm phán hoặc bị bỏ lại có chủ ý; một chi tiết nhỏ lúc đầu quyết định lúc cuối.'],
     ['wb_pass', 'Giữ con đèo', 'war', 'battlefield jungle trench', 'địa hình và thời gian', 'Một nhóm nhỏ phải làm chậm một lực lượng lớn qua đèo đủ lâu để người khác thoát. Dựa vào địa hình, mưu mẹo và thời điểm (mốc giờ cụ thể), không dựa vào số lượng. Kết: họ đạt được mục tiêu, cái giá là một thứ cụ thể được để lại, và người kể biết điều đó có ý nghĩa gì.'],
     ['wb_river', 'Một con sông phải qua', 'war', 'jungle battlefield warcamp', 'chuẩn bị – qua sông – sau đó', 'Ba phần rõ: chuẩn bị (ai làm gì, vật gì thiếu), qua sông (sương, nước, tiếng động), sau khi qua (đếm lại, một thứ bị bỏ lại bên kia bờ). Điểm căng nằm ở tiếng động và ánh sáng chứ không phải đánh nhau. Kết: một vật hoặc người từ bờ bên kia trở lại đúng lúc.'],
     ['wb_ambush', 'Cuộc phục kích không nổ súng', 'war', 'jungle trench battlefield', 'dấu hiệu nhỏ', 'Một nhóm phát hiện sắp bị phục kích nhờ MỘT dấu hiệu nhỏ (chim bay, bụi, mùi khói, đồ vật đặt sai chỗ). Cả tập là chuỗi suy luận bằng quan sát, mỗi cảnh thêm một manh mối. Kết thúc bằng một lựa chọn không bắn, và hệ quả của việc đó.'],
@@ -928,6 +928,7 @@
     '9j. KHI CÓ TƯỚNG ĐƯỢC NÊU TÊN: nếu sử liệu và lời kể đặt một vị chỉ huy có tên ngay trong cảnh, dùng đúng id đã có trong cast, sắp một nhịp người đó hiện rõ ở trung/cận cảnh, không chìm giữa đám đông. Giữ nhất quán diện mạo, sắc áo và phục trang đúng địa phương/thời kỳ; nhận diện qua khuôn mặt, dáng hoặc áo, không qua đạo cụ gây bạo lực. Không đưa người vắng mặt vào cảnh, không bịa lời nói hoặc quyền chỉ huy.',
     '9h. CHUYỆN THẬT: «narration» là lời người dẫn chuyện phim tài liệu, NGÔI THỨ BA (gọi người thật bằng tên, cấp bậc), KHÔNG xưng «I» (bỏ quy tắc xưng «I» ở phần phong cách). Mọi tên, con số, ngày giờ, vũ khí, xe và việc làm trong lời kể phải nằm trong «CHUYỆN THẬT» / «DIỄN BIẾN ĐÃ GHI CHÉP» ở dưới; không thêm người có tên, không thêm trận đánh, xe tăng, máy bay mà diễn biến không có. Chỉ đặt lời nói trong ngoặc kép khi nguồn có ghi câu đó; không thì kể gián tiếp.',
     '9i. Cảnh có «mốc» thì «war» lấy ĐÚNG từ mốc đó: «action» là việc phe «a» làm ở mốc đó, «enemy» theo mốc (mốc không có địch bắn thì none), «cross» đúng cách qua sông đã ghi, «vehicles» chỉ những xe mốc đó có. Điều nguồn không nói rõ thì kể chung chung hoặc nói thẳng là không ai ghi lại.',
+    '9l. LỜI KỂ PHẢI HẤP DẪN, KHÔNG RẬP KHUÔN: không đánh số «Day 1, Day 2…», «Hour 3», «Chapter N» ở đầu cảnh và không dùng cùng một khuôn câu mở ở hai cảnh liền nhau. Mỗi cảnh mở bằng một thứ người nghe tò mò muốn biết tiếp (một việc bất thường, một âm thanh, một câu nói, một vật), có ít nhất một chi tiết cụ thể chỉ có trong chuyện này; thời gian trôi qua thể hiện bằng thứ đã đổi (số đạn, nước, người vắng mặt), không bằng nhãn ngày giờ. Số ngày chỉ nêu khi nguồn ghi và có nghĩa với diễn biến.',
     '9k. Cảnh cuối: cho người xem thấy điều gì đã thật sự xảy ra sau đó (theo nguồn) và để ý nghĩa của tập đọng lại qua hình ảnh và việc làm, không bằng câu bài học.'
   ];
 
@@ -1157,9 +1158,13 @@
   function checkScenes(items, range, outline) {
     const missing = [], bad = [], issues = [];
     const ids = new Set(outline.cast.map(c => c.id));
+    let prevFrame = '';
     for (let n = range[0]; n <= range[1]; n++) {
       const raw = items.get(n), text = [];
-      if (!raw) { missing.push(n); continue; }
+      if (!raw) { missing.push(n); prevFrame = ''; continue; }
+      const frame = (String(raw.narration || '').match(/^\W*((?:day|night|hour|week)\s+(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve))\b/i) || [])[1] || '';
+      if (frame && prevFrame) text.push(`Cảnh ${n}: mở bằng nhãn «${frame}» giống cảnh liền trước. Đừng đánh số ngày/giờ làm khuôn: mở bằng một việc, âm thanh hoặc lời nói cụ thể của riêng cảnh này; thời gian trôi qua thể hiện bằng thứ đã đổi (số đạn, nước, người vắng mặt).`);
+      prevFrame = frame;
       const place = outline.scenes[n - 1] ? outline.scenes[n - 1].place : 'home', P = PLACES[place] || PLACES.home, slots = new Set([...P.seats, ...P.stands]);
       const film = isFilm(outline), quiet = outline.scenes[n-1]?.silent;
       const w = words(raw.narration);
@@ -1457,6 +1462,12 @@
   }
   // Thời lượng tối thiểu của cảnh chiến tranh có giao tranh: trinh sát / pháo mở màn → đợt tiến đầu → đợt thứ hai → cao trào → kết cục.
   // Cảnh yên (battle «quiet», không có địch nổ súng) giữ nguyên theo lời kể; cảnh có chiến cụ thể thì ít nhất 30 giây (cách đánh nhiều tầng như phục kích, bao vây, vừa đánh vừa lui: 36 giây).
+  // Tốc độ đọc thật khi làm giọng. Truyện chiến tranh: người xem vừa nghe vừa theo dõi trận trên hình nên đọc chậm hơn một chút (×0,92) và không bao giờ nhanh hơn 1×
+  // (người dùng chỉnh nhanh hơn thì vẫn bị giữ ở mức đọc thường); thời lượng cảnh do độ dài giọng thật quyết định nên cảnh tự dài ra theo, không ép đọc cho kịp.
+  function narrationTempo(script, tempo) {
+    const t = clamp(num(tempo, 1), .7, 1.3), war = !!script && Array.isArray(script.scenes) && script.scenes.some(sc => sc && sc.war && typeof sc.war === 'object');
+    return war ? Math.round(clamp(Math.min(t, 1) * .92, .7, 1) * 100) / 100 : t;
+  }
   function battleFloor(sc) {
     const w = sc && sc.war; if (!w || typeof w !== 'object') return 0;
     if (w.battle === 'quiet' || w.battle === 'march' || w.enemy === 'none') return 0;
@@ -1600,7 +1611,7 @@
     STORY_DECK, recipeOf, storyHistory, selectRecipe,
     WAR_ROLES, WAR_ERAS, WAR_KINDS, WAR_SPEC, warSpecOf, warSpecFrom, crossCues, WAR_VANTAGE, WAR_WEATHER, selectWarSetup, isWarConfig, isWarPlace, graphicIn, placeNames, roleNames,
     FILM_SHOTS, FILM_SOUNDS, filmMinutes, filmCount, filmTiming, isFilm,
-    STYLE_IDS, options, problems, sceneCount, words, flat, splitSentences, sentenceTimes, captionPieces, estimateSpoken,
+    STYLE_IDS, options, problems, sceneCount, narrationTempo, words, flat, splitSentences, sentenceTimes, captionPieces, estimateSpoken,
     placeOf, placeKnown, roleOf, poseOf, faceOf, camOf, todOf, slotFor,
     buildOutlineInstruction, buildScenesInstruction, buildTitlesInstruction, extractJson, parseOutline, parseScenes, checkScenes, fixText, assemble, parseTitles, warTitleMode, warTitleFallback,
     normalizeScript, bindNativeCueTimes, compile, publishPack, thumbTextOf, thumbTexts, thumbMoments

@@ -2,6 +2,11 @@
 
 Ghi chú để người/trợ lý khác (Codex…) làm tiếp từ repo. Cập nhật: 2026-12-17.
 
+## Cập nhật 20/12: bản 1.26.76 (đánh trận không còn quay vòng, có công sự và đồi cát)
+- Mới trong `MuseVideoStudio/live3d-overlay/web`: `native-move.js` (bước đi lính, lái xe, hướng đội hình; thuần), `native-field.js` (bố trí công sự + gò đất; thuần), `native-cover.js` (dựng hình bằng THREE, bọc `S.env.hgt` để gò đất tính vào độ cao). `native-battle.js` nối cả ba; `native-crowd.js` có tường (`setWalls`). Chi tiết: `docs/muse-1.26.76-notes.md`.
+- Bài kiểm mới `life-move`, `life-field` đã đăng ký trong `test/run.cjs`. Chạy từng file `node --test test/life-*.test.cjs` (cả bộ `run.cjs` mất > 5 phút).
+- Chưa kiểm bằng video thật: xem trên máy người dùng (xe tăng, nấp sau tường, đồi cát trên mặt đất có kết cấu).
+
 ## Cập nhật 18/12 tối: bản 1.26.60
 - 1.26.59 đã build (ce1553b, 14:52 giờ VN). Bản 1.26.60 gộp: lính đứng trên tường (`high`), hải chiến (galley, khu trục hạm, xuồng, biển có sóng), mặt đất kéo dài ngoài mép bản đồ, âm thanh thật mới (dây cung, vó ngựa, hò hét, rên), nhạc nền ghi nguồn. Chi tiết: `MuseVideoStudio/docs/muse-1.26.60-notes.md`. Cảnh 18 Bến Hét hết nền xám.
 

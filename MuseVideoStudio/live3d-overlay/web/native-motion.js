@@ -154,7 +154,7 @@ function assault(X, o) {
   const { T, f, rnd } = X, att = X.mainOf(o.att), defU = X.foeOf(att);
   if (!att || !defU) return null;
   const A0 = att.keys[0].at, B0 = defU.keys[0].at, D = dist(A0, B0), fa = norm([B0[0] - A0[0], B0[1] - A0[1]]), la = [-fa[1], fa[0]];
-  const F = clamp(D - 9.5, 0, 22), legs = F >= 7 ? 2 : F >= 3.5 ? 1 : 0, W = clamp(D * .18, 3, 8), result = o.result || resultOf(X, o.att);
+  const F = clamp(D - 9.5, 0, 22), legs = F >= 7 ? 2 : F >= 3.5 ? 1 : 0, W = clamp(D * .3, 5, 13), result = o.result || resultOf(X, o.att);
   if (att.count < 4 || D < 11) return null;
   const nS = o.scouts !== false && att.count >= 9 && D >= 15 ? (att.count >= 14 ? 3 : 2) : 0, rest = att.count - nS, nL = Math.ceil(rest / 2), nR = rest - nL;
   const ap = nS ? carve(att, [nL, nS, nR], ['l', 'sc', 'r'], fa, X.taken) : carve(att, [nL, nR], ['l', 'r'], fa, X.taken);
@@ -174,7 +174,7 @@ function assault(X, o) {
     r.wait(f(open), 'hold');
     bounds.forEach(([a, b], i) => {
       fire(r, f(a), Dn);
-      const fr = (i + 1) / bounds.length * lastFrac, to = mv(g.start, F * fr, fa, sgn * W * (.5 + .5 * fr), la);
+      const fr = (i + 1) / bounds.length * lastFrac, to = mv(g.start, F * fr, fa, sgn * W * (.45 + .55 * Math.min(1, fr * 1.1)), la);   // hai cánh càng gần càng dạt ra hai bên để vây
       r.go(to, 'advance', { target: Dn }, f(b - a));
     });
     return r;
@@ -182,7 +182,7 @@ function assault(X, o) {
   const rL = step(gl, bL, +1, .92), rR = step(gr, bR, -1, .92);
   // kết cục
   const tR = o.counterFlag ? .7 : .84, tail = (r, mode, g) => {
-    if (mode === 'breach') { r.wait(f(.86), 'fire', { target: Dn }); if (F >= 5) r.go(mv(r.pos, 3.2, fa, 0, la), 'advance', { target: Dn }, f(.1)); return r.end('fire', { target: Dn }); }
+    if (mode === 'breach') { r.wait(f(.86), 'fire', { target: Dn }); if (F >= 5) r.go(mv(r.pos, 3.2, fa, (g === gl ? -1 : 1) * W * .35, la), 'advance', { target: Dn }, f(.1)); return r.end('fire', { target: Dn }); }   // ôm vào từ hai sườn
     if (mode === 'repulse') { r.wait(f(tR + rnd() * .03), 'fire', { target: Dn, ...L(lossSched(g, 1)[0]) }); r.go(mv(r.pos, -5.5, fa, g === gl ? .6 : -.6, la), 'retreat', { target: Dn }, f(.1)); return r.end('fire', { target: Dn, ...L(lossSched(g, 0, 1)[1]) }); }
     return r.end('fire', { target: Dn });
   };
@@ -202,7 +202,7 @@ function assault(X, o) {
   if (o.barrage) rd.wait(f(.44), 'prone', L(l1));     // nằm nép dưới pháo
   fire(rd, f(.30), gl.id).go(shiftL, 'move', {}, 2.2).wait(f(.50), 'fire', { target: gl.id, ...L(o.barrage ? 0 : l1) });
   if (o.counterFlag) rd.wait(f(.56), 'fire', { target: gl.id }).go(mv(rd.pos, 5, fa, 0, la), 'advance', { target: gr.id }, f(.12)).wait(f(.76), 'fire', { target: gr.id, ...L(l2) });
-  else rd.wait(f(.58), 'fire', { target: gl.id }).go(shiftR, 'move', {}, 2.2).wait(f(.76), 'fire', { target: gr.id, ...L(l2) });
+  else rd.wait(f(.58), 'fire', { target: gl.id }).wait(f(.76), 'fire', { target: gr.id, ...L(l2) });   // quay súng sang cánh thứ hai, không chạy qua chạy lại
   let kD;
   if (o.counterFlag) kD = rd.end('fire', { target: gr.id, ...L(l3) });
   else if (result === 'breach') { rd.wait(f(.84), 'fire', { target: gr.id, ...L(l3) }); rd.go(mv(rd.pos, -6, fa, 0, la), 'retreat', { target: gr.id }, f(.1)); kD = rd.end('prone', { target: gr.id }); }
@@ -395,9 +395,10 @@ function legacy(u, units, secs, combat, rnd) {
     const leg = total / n, runT = Math.max(1.4, leg / 2.8), cycle = (T * .9 - 1.2) / n;
     if (leg / runT > SPEED_MAX || cycle <= runT + .8) return null;
     let at = s0, lost = Math.min(3, Math.floor(u.count * .2));
+    const oblique = (rnd() < .5 ? -1 : 1) * clamp(D * .14, 3, 9);   // tiến chếch về một sườn địch (vây đánh) chứ không chỉ lao thẳng
     push(0, at, 'fire', { target: foe.id });
     for (let i = 0; i < n; i++) {
-      const ta = 1.2 + i * cycle, to = lerp(s0, f0, (leg * (i + 1)) / D);
+      const ta = 1.2 + i * cycle, lat = oblique * (i + 1) / n, c0 = lerp(s0, f0, (leg * (i + 1)) / D), to = [c0[0] + perp[0] * lat, c0[1] + perp[1] * lat];
       push(ta, at, 'advance', { target: foe.id });
       const arrive = push(ta + runT, to, 'fire', { target: foe.id, ...(i >= 1 && lost > 0 ? (lost--, { losses: 1 }) : {}) });
       if (!arrive) break; at = to;

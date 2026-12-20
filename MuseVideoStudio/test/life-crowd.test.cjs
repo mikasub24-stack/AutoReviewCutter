@@ -133,7 +133,7 @@ test('native-battle.js dùng native-crowd: dựng bản đồ xác mỗi khung, 
   assert.doesNotMatch(src, /this\.crowd = (?!\[)/, 'không gán lại this.crowd (mảng của Battle)');
   assert.match(src, /this\.walk\.begin\(\)[^\n]*addDead\(m\.pos\.x, m\.pz, m\)/);
   assert.match(src, /this\.walk\.clearTarget\(/);
-  assert.match(src, /this\.walk\.move\(a\.pos\.x, a\.pz,[^;]*a, this\.t, vmax\)/);
+  assert.match(src, /this\.walk\.move\([^;]*a, this\.t, RUN_CAP\)/);   // bước đi nay do native-move.js (stepWalker) gọi Crowd.move để né xác và tường
   assert.match(src, /a\._still = /);
   const crowdSrc = fs.readFileSync(path.join(WEB, 'native-crowd.js'), 'utf8');
   assert.doesNotMatch(crowdSrc, /from 'three'/, 'module né xác phải thuần, chạy được không cần THREE');
