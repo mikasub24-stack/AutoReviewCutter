@@ -6,6 +6,9 @@
 #include <vst.h>
 #include <juce_gui_extra/juce_gui_extra.h>
 #include <cstring>
+#include <algorithm>
+#include <string>
+#include <vector>
 #include "RoomClient.h"
 #include "Live2024Guard.h"
 
@@ -150,14 +153,36 @@ std::unique_ptr<LegacyLiveEffect> LegacyLiveEffect::open(const juce::File& path,
     // The plugin owns any licensing checks. Only load the ordinary FXB payload
     // into the exact ID and verify the state rather than guessing success.
     std::vector<std::uint8_t> chunk(bank.payload.begin(),bank.payload.end());
+    // State the plug-in holds before it is given the project's data, to tell "took it" from "ignored it".
+    std::vector<std::uint8_t> initial;
+    {
+        void* seen=nullptr;
+        const auto size=d.dispatch(VST_EFFECT_OPCODE_GET_CHUNK_DATA,0,0,&seen);
+        if(seen&&size>0&&size<=1024*1024)initial.assign(static_cast<const std::uint8_t*>(seen),static_cast<const std::uint8_t*>(seen)+size);
+    }
     const auto loaded=d.dispatch(VST_EFFECT_OPCODE_SET_CHUNK_DATA,0,intptr_t(chunk.size()),chunk.data());
     void* observed=nullptr;
     const auto got=d.dispatch(VST_EFFECT_OPCODE_GET_CHUNK_DATA,0,0,&observed);
     const bool same=observed&&got==intptr_t(bank.payload.size())
         &&std::memcmp(observed,bank.payload.data(),bank.payload.size())==0;
+    // Some plug-ins (T-RackS CS) report the same chunk length but rewrite a few bytes (counters, stamps) when they
+    // re-serialise it. The same length with at least 97% of the bytes equal is the project's state; a plug-in that
+    // ignored the data would show its initial state, which the log also records.
+    std::size_t equal=0,firstDiff[6]={},diffs=0;
+    if(observed&&got==intptr_t(bank.payload.size())){
+        const auto* o=static_cast<const std::uint8_t*>(observed);
+        for(std::size_t i=0;i<chunk.size();++i){if(o[i]==chunk[i])++equal;else{if(diffs<6)firstDiff[diffs]=i;++diffs;}}
+    }
+    const double likeness=!chunk.empty()&&got==intptr_t(chunk.size())?double(equal)/double(chunk.size()):0.;
+    double initialLikeness=0.;
+    if(initial.size()==chunk.size()){std::size_t q=0;for(std::size_t i=0;i<chunk.size();++i)if(initial[i]==chunk[i])++q;initialLikeness=double(q)/double(chunk.size());}
+    std::string where;for(std::size_t i=0;i<std::min<std::size_t>(diffs,6);++i)where+=(i?",":"")+std::to_string(firstDiff[i]);
     live2024::trace("    legacy state: sent="+std::to_string(chunk.size())+"B setChunk="+std::to_string(std::int64_t(loaded))
-                    +" readBack="+std::to_string(std::int64_t(got))+"B identical="+std::to_string(same?1:0));
-    if(loaded<0||(!same&&(loaded==0||!observed||got<=0||got>1024*1024)))return refuse("plug-in did not accept the project's state");
+                    +" readBack="+std::to_string(std::int64_t(got))+"B identical="+std::to_string(same?1:0)
+                    +" likeness="+std::to_string(likeness)+" differingBytes="+std::to_string(diffs)+" firstAt=["+where+"]"
+                    +" initialBytes="+std::to_string(initial.size())+" initialLikeness="+std::to_string(initialLikeness));
+    const bool nearlySame=observed&&got==intptr_t(chunk.size())&&likeness>=.97;
+    if(loaded<0||(!same&&!nearlySame&&(loaded==0||!observed||got<=0||got>1024*1024)))return refuse("plug-in did not accept the project's state");
     if(!instance->prepare(sr,n))return refuse("prepare failed");
     return instance;
 #else

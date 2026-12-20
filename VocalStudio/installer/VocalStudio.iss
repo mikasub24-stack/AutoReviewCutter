@@ -7,7 +7,7 @@
 [Setup]
 AppId={{3BEE7FF2-E9DE-47C8-A770-B8D4E2E3AE1C}
 AppName=Vocal Studio
-AppVersion=1.5.31
+AppVersion=1.5.32
 AppPublisher=VocalStudio
 DefaultDirName={localappdata}\Programs\VocalStudio
 DefaultGroupName=Vocal Studio
@@ -16,11 +16,12 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 DisableProgramGroupPage=yes
 OutputDir={#OutputDir}
-OutputBaseFilename=VocalStudio-1.5.31-Setup
+OutputBaseFilename=VocalStudio-1.5.32-Setup
 Compression=lzma2
 SolidCompression=yes
 CloseApplications=yes
 UninstallDisplayIcon={app}\VocalStudio.exe
+SetupIconFile=..\assets\VocalStudio.ico
 WizardStyle=modern
 LicenseFile=..\LICENSE.txt
 [Tasks]

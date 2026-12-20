@@ -2,6 +2,7 @@
 #include "Live2024Vst3Id.h"
 #include "Live2024Guard.h"
 #include <vector>
+#include <fstream>
 namespace {
 juce::String u(const char* x){return juce::String::fromUTF8(x);}
 struct ApplyPreset : juce::ExtensionsVisitor {
@@ -60,7 +61,24 @@ struct Restore {
     double toProject=0,beforeToProject=0;
     juce::String detail;
 };
-Restore restoreState(juce::AudioProcessor& plugin,const live2024::Effect& e){
+// Lets the plug-in's own timers and posted messages run (some plug-ins apply a restored state a moment later).
+void pump(int milliseconds){
+    const auto end=juce::Time::getMillisecondCounter()+juce::uint32(milliseconds);
+    while(juce::Time::getMillisecondCounter()<end){
+      #if JUCE_WINDOWS
+        MSG msg{};
+        while(PeekMessageW(&msg,nullptr,0,0,PM_REMOVE)){TranslateMessage(&msg);DispatchMessageW(&msg);}
+      #endif
+        juce::Thread::sleep(15);
+    }
+}
+void dump(const juce::String& name,const std::vector<std::uint8_t>& bytes){
+    const auto& trace=live2024::traceFilePath();
+    if(trace.empty()||bytes.empty())return;
+    std::ofstream out(trace.parent_path()/name.toStdString(),std::ios::binary|std::ios::trunc);
+    out.write(reinterpret_cast<const char*>(bytes.data()),std::streamsize(bytes.size()));
+}
+Restore restoreState(juce::AudioProcessor& plugin,const live2024::Effect& e,double sr,int blockSize,int slotNumber){
     Restore r;
     const auto before=componentState(plugin);
     juce::XmlElement state("VST3PluginState");
@@ -69,17 +87,42 @@ Restore restoreState(juce::AudioProcessor& plugin,const live2024::Effect& e){
         state.createNewChildElement("IEditController")->addTextElement(juce::MemoryBlock(e.controller.data(),e.controller.size()).toBase64Encoding());
     juce::MemoryBlock block;
     juce::AudioProcessor::copyXmlToBinary(state,block);
-    plugin.setStateInformation(block.getData(),int(block.getSize()));
-    const auto after=componentState(plugin);
-    r.before=before.size();r.after=after.size();r.wanted=e.component.size();
-    r.toProject=likeness(after,e.component);r.beforeToProject=likeness(before,e.component);
+    r.before=before.size();r.wanted=e.component.size();
+    r.beforeToProject=likeness(before,e.component);
+    auto last=before;
     // Accepted when the plug-in now reports the project's data (or already did), or when its state clearly moved away from
     // its default. A plug-in that ignored the data reports exactly the state it had, which differs from the project's.
-    r.accepted=!after.empty()&&(r.toProject>=.98||r.beforeToProject>=.98||after!=before);
-    r.detail="before="+juce::String(int(r.before))+"B after="+juce::String(int(r.after))+"B project="+juce::String(int(r.wanted))
-        +"B  likeness(after,project)="+juce::String(r.toProject,3)+" likeness(before,project)="+juce::String(r.beforeToProject,3)
-        +" changed="+juce::String(after!=before?1:0)+"\n    project head: "+head(e.component)+"\n    before  head: "+head(before)
-        +"\n    after   head: "+head(after);
+    auto judge=[&](const std::vector<std::uint8_t>& after,const juce::String& label){
+        last=after;
+        r.after=after.size();r.toProject=likeness(after,e.component);
+        r.accepted=!after.empty()&&(r.toProject>=.98||r.beforeToProject>=.98||after!=before);
+        r.detail+=label+": after="+juce::String(int(r.after))+"B likeness(after,project)="+juce::String(r.toProject,3)
+            +" changed="+juce::String(after!=before?1:0)+" -> "+(r.accepted?"accepted":"not accepted")+"\n    ";
+    };
+    r.detail="before="+juce::String(int(r.before))+"B project="+juce::String(int(r.wanted))+"B likeness(before,project)="
+        +juce::String(r.beforeToProject,3)+"\n    project head: "+head(e.component)+"\n    before  head: "+head(before)+"\n    ";
+    plugin.setStateInformation(block.getData(),int(block.getSize()));
+    judge(componentState(plugin),"first restore");
+    // CLA-2A (and possibly others) keep their previous state until their own messages run, or until they are active.
+    if(!r.accepted){
+        pump(800);
+        judge(componentState(plugin),"after letting the plug-in's messages run 0.8 s");
+    }
+    if(!r.accepted){
+        plugin.setRateAndBufferSizeDetails(sr,blockSize);
+        plugin.prepareToPlay(sr,blockSize);
+        plugin.setStateInformation(block.getData(),int(block.getSize()));
+        pump(800);
+        judge(componentState(plugin),"restored again after activating the plug-in");
+    }
+    if(!r.accepted){
+        // Keep the bytes so the difference can be examined without running the plug-in again.
+        const auto n=juce::String(slotNumber).paddedLeft('0',2);
+        dump("HAT-LIVE-2024.slot"+n+".project.bin",e.component);
+        dump("HAT-LIVE-2024.slot"+n+".before.bin",before);
+        dump("HAT-LIVE-2024.slot"+n+".after.bin",last);
+        r.detail+="bytes saved as HAT-LIVE-2024.slot"+n+".*.bin next to this log\n    ";
+    }
     return r;
 }
 // A third-party instance that failed half-way is never destroyed while this process lives: tearing down a
@@ -305,7 +348,7 @@ std::unique_ptr<Live2024Rack> Live2024Rack::load(const live2024::Profile& p,juce
                     // Strict VST3 load refused (Waves controllers do this); restore the way a DAW does and verify by reading back.
                     note("  strict preset load refused; restoring state through the plug-in's own state call");
                     Restore restored;
-                    if(!live2024::guarded([&]{restored=restoreState(*plugin,effect);})){
+                    if(!live2024::guarded([&]{restored=restoreState(*plugin,effect,sr,n,slotIndex+1);})){
                         why=u("plugin sập khi nạp trạng thái · ")+fault();note("  CRASH in state restore: "+fault());
                         keep(std::move(plugin));continue;
                     }

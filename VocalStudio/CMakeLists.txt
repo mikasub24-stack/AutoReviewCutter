@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(VocalStudio VERSION 1.5.31 LANGUAGES CXX)
+project(VocalStudio VERSION 1.5.32 LANGUAGES CXX)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -17,10 +17,10 @@ if(WIN32)
   # Current CEF's sandbox bootstrap loads the app as a DLL before starting any
   # untrusted subprocess. Keep JUCE's main app in the same sandboxed lifecycle.
   add_library(VocalStudio SHARED)
-  target_compile_definitions(VocalStudio PRIVATE JUCE_STANDALONE_APPLICATION=1 JUCE_APPLICATION_NAME_STRING="VocalStudio" JUCE_APPLICATION_VERSION_STRING="1.5.31")
+  target_compile_definitions(VocalStudio PRIVATE JUCE_STANDALONE_APPLICATION=1 JUCE_APPLICATION_NAME_STRING="VocalStudio" JUCE_APPLICATION_VERSION_STRING="1.5.32")
   set_target_properties(VocalStudio PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/VocalStudio_artefacts/$<CONFIG>")
 else()
-  juce_add_gui_app(VocalStudio VERSION 1.5.31 PRODUCT_NAME "VocalStudio" COMPANY_NAME "VocalStudio" BUNDLE_ID "studio.vocal.personal")
+  juce_add_gui_app(VocalStudio VERSION 1.5.32 PRODUCT_NAME "VocalStudio" COMPANY_NAME "VocalStudio" BUNDLE_ID "studio.vocal.personal")
 endif()
 target_sources(VocalStudio PRIVATE Source/ProjectHost.cpp Source/Live2024Rack.cpp Source/LegacyLiveEffect.cpp Source/VendorVocalRack.cpp Source/OpenStudioRoom.cpp Source/Main.cpp Source/YouTubeBrowser.cpp Source/KaraokePage.cpp Source/Engine.cpp Source/EnginePitch.cpp Source/EngineTone.cpp Source/PluginTone.cpp Source/MainComponent.cpp Source/MainAutoEq.cpp Source/PolishPanel.cpp Source/TuneFixPanel.cpp Source/AutoEqPanel.cpp Source/MainFit.cpp Source/VocalTools.cpp Source/TuneWorkflow.cpp Tests/EngineTests.cpp)
 target_include_directories(VocalStudio PRIVATE ThirdParty ThirdParty/Signalsmith/Basics/include ThirdParty/Signalsmith/Dsp/include)
@@ -32,6 +32,12 @@ endif()
 target_link_libraries(VocalStudio PRIVATE VocalDsp juce::juce_audio_utils juce::juce_audio_processors juce::juce_gui_extra PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_lto_flags)
 if(WIN32)
   include(cmake/Browser.cmake)
+  # The browser bootstrap is copied to VocalStudio.exe by Browser.cmake; give that executable the application icon.
+  add_executable(SetExeIcon tools/SetExeIcon.cpp)
+  target_compile_definitions(SetExeIcon PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
+  add_dependencies(VocalStudio SetExeIcon)
+  add_custom_command(TARGET VocalStudio POST_BUILD
+    COMMAND SetExeIcon "$<TARGET_FILE_DIR:VocalStudio>/VocalStudio.exe" "${CMAKE_CURRENT_SOURCE_DIR}/assets/VocalStudio.ico")
   if(MSVC)
     include(ExternalProject)
     ExternalProject_Add(VocalRoomWorker
