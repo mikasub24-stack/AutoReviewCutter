@@ -2,6 +2,7 @@
 #include "MainComponent.h"
 #include "StudioCards.h"
 #include "YouTubeBrowser.h"
+#include "RackView.h"
 class KaraokePage final : public juce::Component,private juce::Timer {
 public:
     explicit KaraokePage(StudioMain&);
@@ -39,6 +40,11 @@ private:
     std::array<ToneControl,7> tone;
     juce::Label toneTitle;
     juce::TextButton proVoice,toneReset,formantSwitch,live2024Button,installLive2024Button,referencePlugins,openAntares;
+    // Declared before the window so the window is gone first.
+    std::unique_ptr<RackController> rack;
+    std::unique_ptr<RackWindow> rackWindow;
+    juce::TextButton openRack;
+    void showRack();
     std::unique_ptr<ProjectHost> pendingProject;
     NoticeCard projectState;
     juce::TextButton projectDetails,cancelProject;

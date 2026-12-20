@@ -2,6 +2,7 @@
 #include "Live2024Vst3Id.h"
 #include "Live2024Guard.h"
 #include <vector>
+#include <algorithm>
 #include <fstream>
 namespace {
 juce::String u(const char* x){return juce::String::fromUTF8(x);}
@@ -241,7 +242,7 @@ bool Live2024Rack::Insert::prepare(double sr,int n){
     return plugin->getTotalNumInputChannels()==in&&plugin->getTotalNumOutputChannels()==out;
 }
 bool Live2024Rack::Insert::process(juce::AudioBuffer<float>& stereo,int n,juce::MidiBuffer& events){
-    if(broken)return true;
+    if(broken||bypass.get())return true;
     const bool canKeep=keep.getNumSamples()>=n&&stereo.getNumChannels()>=2;
     if(canKeep)for(int c=0;c<2;++c)keep.copyFrom(c,0,stereo,c,0,n);
     if(in==1){
@@ -482,7 +483,7 @@ std::unique_ptr<Live2024Rack> Live2024Rack::load(const live2024::Profile& p,juce
     return rack;
 }
 void Live2024Rack::prepare(double sr,int n){
-    maximum=n;phaseDelay=0;masterLatency=0;gainSmoothing=float(1.-std::exp(-1./(.020*sr)));
+    maximum=n;rate=sr;phaseDelay=0;masterLatency=0;gainSmoothing=float(1.-std::exp(-1./(.020*sr)));
     voice.setSize(2,n);beatWork.setSize(2,n);result.setSize(2,n);
     for(auto& b:returns)b.setSize(2,n);
     for(auto& a:delay)for(auto& line:a)line.prepare(sr,2.);
@@ -508,6 +509,124 @@ juce::Result Live2024Rack::sendSongKey(int note,bool minor){
     if(!ready()||!autoTune||!songLink.complete())return juce::Result::fail(u("Auto-Tune của PJ chưa công khai đủ Key/Scale; giữ nguyên tone của dự án."));
     if(note<0)return juce::Result::ok(); // Keep the project setting until the analysis yields a reliable key.
     return applyPluginTone(*autoTune,songLink,note,minor);
+}
+int Live2024Rack::chainLatency(int bus) const{
+    int total=0;
+    if(bus>=0&&bus<Count)for(const auto& j:chains[std::size_t(bus)])total+=std::max(0,j.latency());
+    return total;
+}
+void Live2024Rack::refreshLatency(){
+    std::array<int,Count> path{};
+    for(int i=0;i<Count;++i)path[std::size_t(i)]=chainLatency(i);
+    latencies={path[Mic],path[Beat],path[Mic]+path[Verb],path[Mic]+path[Plate],path[Mic]+path[Echo]};
+    phaseDelay=path[Mic];masterLatency=path[Master];
+}
+std::vector<Live2024Rack::InsertInfo> Live2024Rack::describe() const{
+    std::vector<InsertInfo> list;
+    for(int b=0;b<Count;++b)for(const auto& ins:chains[std::size_t(b)]){
+        const int id=ins.slotNo-1;
+        if(id<0||std::size_t(id)>=slots.size())continue;
+        InsertInfo info;
+        info.id=id;info.bus=b;info.bypass=ins.bypass.get()!=0;
+        info.broken=ins.broken||(brokenMask.load()&(1u<<id));
+        info.legacy=ins.legacy!=nullptr;
+        info.editable=slotEditable(id);
+        info.name=slots[std::size_t(id)].label;
+        list.push_back(std::move(info));
+    }
+    return list;
+}
+int Live2024Rack::addPlugin(const juce::PluginDescription& description,juce::AudioPluginFormatManager& formats,int busIndex,int position,
+                            double sr,int n,std::mutex& structure,juce::String& error){
+    if(busIndex<0||busIndex>=Count){error=u("Đường tiếng không hợp lệ");return -1;}
+    int id=-1;
+    for(std::size_t i=20;i<slots.size();++i)if(slots[i].dead){id=int(i);break;}
+    if(id<0){
+        if(slots.size()>=std::size_t(maxSlots)){error=u("Đã đủ số plugin tối đa của rack");return -1;}
+        id=int(slots.size());
+    }
+    note("=== add plug-in '"+description.name+"' to bus "+juce::String(busIndex)+" as id "+juce::String(id));
+    std::unique_ptr<juce::AudioPluginInstance> plugin;
+    if(!live2024::guarded([&]{plugin=formats.createPluginInstance(description,sr,n,error);})){
+        error=u("Plugin sập khi mở · ")+fault();note("  CRASH in create: "+fault());return -1;
+    }
+    if(!plugin){if(error.isEmpty())error=u("Không mở được plugin");note("  create failed: "+error);return -1;}
+    int in=0,out=0;
+    if(!live2024::guarded([&]{const auto layout=stereoOrMono(*plugin);in=layout.first;out=layout.second;})){
+        error=u("Plugin sập khi chọn kênh vào/ra · ")+fault();note("  CRASH in channel layout: "+fault());
+        keep(std::move(plugin));return -1;
+    }
+    if(in==0){error=u("Plugin không có cấu hình kênh dùng được");keep(std::move(plugin));return -1;}
+    Insert insert{std::move(plugin),{},in,out};
+    insert.slotNo=id+1;
+    bool prepared=false;
+    if(!live2024::guarded([&]{prepared=insert.prepare(sr,n);if(prepared)insert.reset();})){
+        error=u("Plugin sập khi chuẩn bị âm thanh · ")+fault();note("  CRASH in prepare: "+fault());
+        keep(std::move(insert.plugin));return -1;
+    }
+    if(!prepared){error=u("Plugin không nhận cấu hình âm thanh của PJ");keep(std::move(insert.plugin));return -1;}
+    if(insert.latency()<0||chainLatency(busIndex)+insert.latency()>int(sr*.25)){
+        error=u("Plugin này trễ quá nhiều cho hát live");keep(std::move(insert.plugin));return -1;
+    }
+    auto label=description.name;
+    if(description.manufacturerName.isNotEmpty())label+=" · "+description.manufacturerName;
+    {
+        std::lock_guard<std::mutex> lock(structure);
+        auto& chain=chains[std::size_t(busIndex)];
+        const int at=position<0?int(chain.size()):std::clamp(position,0,int(chain.size()));
+        auto* raw=insert.plugin.get();
+        chain.insert(chain.begin()+at,std::move(insert));
+        if(std::size_t(id)==slots.size())slots.push_back({label,raw,nullptr,false});
+        else slots[std::size_t(id)]={label,raw,nullptr,false};
+        brokenMask.fetch_and(~(1u<<id));
+        refreshLatency();
+    }
+    note("  added: id="+juce::String(id)+" latency="+juce::String(chainLatency(busIndex)));
+    return id;
+}
+bool Live2024Rack::removeInsert(int id,std::mutex& structure){
+    if(id<0||std::size_t(id)>=slots.size()||slots[std::size_t(id)].dead)return false;
+    static auto* graveyard=new std::vector<Insert>();
+    Insert* gone=nullptr;
+    {
+        std::lock_guard<std::mutex> lock(structure);
+        for(auto& chain:chains){
+            for(auto it=chain.begin();it!=chain.end();++it){
+                if(it->slotNo!=id+1)continue;
+                if(it->plugin&&it->plugin.get()==autoTune)autoTune=nullptr;
+                graveyard->push_back(std::move(*it));
+                chain.erase(it);
+                gone=&graveyard->back();
+                break;
+            }
+            if(gone)break;
+        }
+        if(!gone)return false;
+        auto& slot=slots[std::size_t(id)];
+        slot.modern=nullptr;slot.legacy=nullptr;slot.dead=true;slot.label={};
+        refreshLatency();
+    }
+    live2024::guarded([&]{gone->release();});
+    note("=== removed id "+juce::String(id));
+    return true;
+}
+bool Live2024Rack::moveInsert(int id,int position,std::mutex& structure){
+    std::lock_guard<std::mutex> lock(structure);
+    for(auto& chain:chains){
+        for(std::size_t from=0;from<chain.size();++from){
+            if(chain[from].slotNo!=id+1)continue;
+            const auto to=std::size_t(std::clamp(position,0,int(chain.size())-1));
+            if(to==from)return true;
+            if(from<to)std::rotate(chain.begin()+std::ptrdiff_t(from),chain.begin()+std::ptrdiff_t(from)+1,chain.begin()+std::ptrdiff_t(to)+1);
+            else std::rotate(chain.begin()+std::ptrdiff_t(to),chain.begin()+std::ptrdiff_t(from),chain.begin()+std::ptrdiff_t(from)+1);
+            return true;
+        }
+    }
+    return false;
+}
+bool Live2024Rack::setBypass(int id,bool on){
+    for(auto& chain:chains)for(auto& ins:chain)if(ins.slotNo==id+1){ins.bypass.set(on?1:0);return true;}
+    return false;
 }
 juce::StringArray Live2024Rack::slotLabels()const{
     juce::StringArray out;

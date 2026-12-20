@@ -53,6 +53,10 @@ public:
     bool referenceSlotEditable(int i)const{return live2024Rack&&live2024Rack->slotEditable(i);}
     // The plug-in's own window for a HÁT LIVE slot, opened here on a second instance; edits go back into the live plug-in.
     bool showProjectSlot(int i);
+    void closeProjectSlot(int i);
+    // The running HÁT LIVE project (nullptr while none is active), and the callback that reports edits made in a plug-in window.
+    ProjectHost* project() const noexcept{return live2024Active()?live2024Rack.get():nullptr;}
+    std::function<void(int)> slotEdited;
     std::function<void(const juce::String&)> slotMessage;
     bool referenceFaulted() const noexcept{return referenceEnabled.load()&&!live2024Active();}
     bool live2024Active() const noexcept{return referenceEnabled.load()&&live2024Rack&&live2024Rack->ready();}

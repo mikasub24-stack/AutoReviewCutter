@@ -18,6 +18,7 @@ struct Packet {
     float gain,balance,voicePeak,wetPeak,masterPeak;
     float mic[limit],music[2][limit],output[2][limit];
 };
+struct TableEntry {LONG id,bus,flags;char name[96];};
 struct Shared {
     int block,fixture,delay;
     double rate;
@@ -27,6 +28,12 @@ struct Shared {
     // The main process opens a plug-in's window on a second instance: it asks for a slot's state (exportReq), the project host answers in
     // stateOut and counts exportSeq; edits travel back through stateIn and importSeq.
     volatile LONG exportReq,exportSeq,exportSize,importSeq,importSlot,importSize;
+    // The rack as it is now (the project host publishes it after every change; tableSeq is odd while it is being written), and one
+    // command at a time from the main process: add / remove / bypass / move an insert while the project plays.
+    volatile LONG tableSeq,tableCount;
+    TableEntry table[32];
+    volatile LONG cmdSeq,cmdDone,cmdKind,cmdA,cmdB,cmdSize,cmdResult;
+    char cmdError[256],cmdData[8192];
     char error[4096];
     char stateOut[stateLimit],stateIn[stateLimit];
     Packet queue[capacity];
@@ -141,6 +148,26 @@ int worker(Shared& s,HANDLE work){
     }
     std::unique_ptr<Panel> window;
     int windowSlot=-1;          // which slot's plug-in window is open (0-based), or -1
+    int seenCmd=0;
+    // The rack as the main process sees it: every insert with its bus, bypass and whether its window can be opened.
+    const auto publish=[&]{
+        if(!rack)return;
+        const auto list=rack->describe();
+        InterlockedIncrement(&s.tableSeq);
+        int k=0;
+        const LONG editable=get(s.editable),faulted=get(s.faulted);
+        for(const auto& x:list){
+            if(k>=32)break;
+            auto& e=s.table[k++];
+            const bool open=x.editable&&(editable&(LONG(1)<<x.id))&&!(faulted&(LONG(1)<<x.id));
+            e.id=x.id;e.bus=x.bus;
+            e.flags=(x.bypass?1:0)|(x.broken?2:0)|(open?4:0)|(x.legacy?8:0);
+            std::memset(e.name,0,sizeof(e.name));
+            x.name.copyToUTF8(e.name,sizeof(e.name));
+        }
+        put(s.tableCount,k);
+        InterlockedIncrement(&s.tableSeq);
+    };
     unsigned seenBroken=0;
     int uiFaults=0,seenImport=0;
     std::mutex uiLock;
@@ -154,9 +181,10 @@ int worker(Shared& s,HANDLE work){
     };
     // A plug-in that crashed is never touched again: its window is only hidden and then left alone, and its button is switched off.
     const auto retire=[&](int slot,const char* why){
-        if(slot<0||slot>=20)return;
+        if(slot<0||slot>=Live2024Rack::maxSlots)return;
         InterlockedAnd(&s.editable,~(1L<<slot));
         InterlockedOr(&s.faulted,1L<<slot);
+        publish();
         live2024::trace(std::string("  slot ")+std::to_string(slot+1)+" switched off: "+why);
         if(window&&windowSlot==slot){
             std::lock_guard<std::mutex> lock(uiLock);
@@ -165,6 +193,7 @@ int worker(Shared& s,HANDLE work){
         }
     };
     std::thread dsp([&]{audio(s,work,rack.get(),uiLock);});
+    publish();
     put(s.slot,-1);put(s.phase,1);
     while(!get(s.stop)&&get(s.phase)==1){
         MsgWaitForMultipleObjects(0,nullptr,FALSE,12,QS_ALLINPUT);
@@ -181,13 +210,13 @@ int worker(Shared& s,HANDLE work){
         if(rack){
             const unsigned now=rack->brokenSlots();
             if(now!=seenBroken){
-                for(int i=0;i<20;++i)if((now&~seenBroken)&(1u<<i))retire(i,"it crashed while processing sound and is bypassed");
+                for(int i=0;i<Live2024Rack::maxSlots;++i)if((now&~seenBroken)&(1u<<i))retire(i,"it crashed while processing sound and is bypassed");
                 seenBroken=now;
             }
         }
         if(window&&!window->isVisible())closeWindow();
         const int editor=InterlockedExchange(&s.editor,0)-1;
-        if(rack&&editor>=0&&editor<20&&rack->slotEditable(editor)){
+        if(rack&&editor>=0&&editor<Live2024Rack::maxSlots&&rack->slotEditable(editor)){
             progress(editor,6,0);closeWindow();
             Panel* made=nullptr;
             bool clean;
@@ -203,12 +232,13 @@ int worker(Shared& s,HANDLE work){
                 // The plug-in crashed while its window opened. Keep the project running and stop offering that window.
                 live2024::trace("EDITOR FAULT slot="+std::to_string(editor+1)+": "+live2024::lastFault());
                 InterlockedAnd(&s.editable,~(1L<<editor));
+                publish();
             }
             put(s.slot,-1);
         }
         if(rack){
             const int ask=InterlockedExchange(&s.exportReq,0)-1;
-            if(ask>=0&&ask<20){
+            if(ask>=0&&ask<Live2024Rack::maxSlots){
                 juce::MemoryBlock packed;bool ok;
                 {std::lock_guard<std::mutex> lock(uiLock);ok=rack->exportSlot(ask,packed);}
                 if(ok&&packed.getSize()<=std::size_t(stateLimit)){std::memcpy(s.stateOut,packed.getData(),packed.getSize());put(s.exportSize,LONG(packed.getSize()));}
@@ -219,10 +249,44 @@ int worker(Shared& s,HANDLE work){
             if(arrived!=seenImport){
                 seenImport=arrived;
                 const int slot=int(get(s.importSlot)),size=int(get(s.importSize));
-                if(slot>=0&&slot<20&&size>0&&size<=stateLimit){
+                if(slot>=0&&slot<Live2024Rack::maxSlots&&size>0&&size<=stateLimit){
                     std::lock_guard<std::mutex> lock(uiLock);
                     if(rack->importSlot(slot,s.stateIn,std::size_t(size)))live2024::trace("  state of slot "+std::to_string(slot+1)+" updated from the plug-in window ("+std::to_string(size)+" bytes)");
                 }
+            }
+        }
+        if(rack){
+            const int cmd=int(get(s.cmdSeq));
+            if(cmd!=seenCmd){
+                seenCmd=cmd;
+                const int kind=int(get(s.cmdKind)),a=int(get(s.cmdA)),b=int(get(s.cmdB)),size=int(get(s.cmdSize));
+                int result=-1;
+                juce::String error;
+                progress(-1,5,0);
+                if(kind==1){
+                    juce::PluginDescription description;
+                    const auto xml=size>0&&size<int(sizeof(s.cmdData))?juce::parseXML(String::fromUTF8(s.cmdData,size)):nullptr;
+                    if(xml&&description.loadFromXml(*xml)){
+                        result=rack->addPlugin(description,formats,a,b,s.rate,s.block,uiLock,error);
+                        if(result>=0)InterlockedOr(&s.editable,LONG(1)<<result);
+                    }else error=tr("Không đọc được mô tả plugin");
+                }else if(kind==2){
+                    if(window&&windowSlot==a)closeWindow();
+                    result=rack->removeInsert(a,uiLock)?0:-1;
+                    if(result==0)InterlockedAnd(&s.editable,~(LONG(1)<<a));
+                    else error=tr("Không xóa được insert");
+                }else if(kind==3){
+                    result=rack->setBypass(a,b!=0)?0:-1;
+                }else if(kind==4){
+                    result=rack->moveInsert(a,b,uiLock)?0:-1;
+                }
+                s.delay=rack->delaySamples();
+                publish();
+                std::memset(s.cmdError,0,sizeof(s.cmdError));
+                error.copyToUTF8(s.cmdError,sizeof(s.cmdError));
+                put(s.cmdResult,result);
+                put(s.cmdDone,cmd);
+                put(s.slot,-1);
             }
         }
         const int key=InterlockedExchange(&s.key,0);
@@ -259,6 +323,9 @@ struct ProjectHost::Impl {
     double last=0;
     int marker=-1,requested=0;
     int exportSeen=0;
+    bool exportPending=false;
+    double exportAsked=0;
+    juce::File file;
     uint32_t read=0;
     int offset=0,prime=0;
     std::atomic<bool> failed{false};
@@ -283,6 +350,7 @@ bool ProjectHost::start(const juce::File& file,double rate,int n,int fixture){
     if(!d.bus||!d.event||GetLastError()==ERROR_ALREADY_EXISTS)return false;
     auto& s=*d.bus;
     d.trace=file.getSiblingFile(file.getFileNameWithoutExtension()+".trace.log");
+    d.file=file;
     s.rate=rate;s.block=n;s.slot=-1;s.fixture=fixture;
     std::wstring path(file.getFullPathName().toWideCharPointer());
     if(path.size()>=4096)return false;
@@ -367,7 +435,7 @@ int ProjectHost::delaySamples() const noexcept{return impl->bus?impl->bus->delay
 juce::StringArray ProjectHost::slotLabels() const{
     juce::StringArray list;if(ready())for(int i=0;i<20;++i)list.add(name(i));return list;
 }
-bool ProjectHost::slotEditable(int i) const{return ready()&&i>=0&&i<20&&(get(impl->bus->editable)&(1<<i));}
+bool ProjectHost::slotEditable(int i) const{return ready()&&i>=0&&i<Live2024Rack::maxSlots&&(get(impl->bus->editable)&(1<<i));}
 bool ProjectHost::show(int i){
     if(!slotEditable(i))return false;
     put(impl->bus->editor,i+1);
@@ -375,18 +443,25 @@ bool ProjectHost::show(int i){
     return true;
 }
 bool ProjectHost::requestState(int i){
-    if(!ready()||i<0||i>=20)return false;
+    if(!ready()||i<0||i>=Live2024Rack::maxSlots)return false;
     auto& d=*impl;
+    if(exportBusy())return false;
+    d.exportPending=true;d.exportAsked=juce::Time::getMillisecondCounterHiRes();
     d.exportSeen=int(get(d.bus->exportSeq));
     put(d.bus->exportSize,0);
     put(d.bus->exportReq,i+1);
     return true;
 }
+bool ProjectHost::exportBusy() const{
+    auto& d=*impl;
+    return d.exportPending&&juce::Time::getMillisecondCounterHiRes()-d.exportAsked<4000;
+}
 int ProjectHost::pollState(juce::MemoryBlock& packed){
     auto& d=*impl;
-    if(!d.bus||!d.process)return -1;
-    if(WaitForSingleObject(d.process,0)!=WAIT_TIMEOUT)return -1;
+    if(!d.bus||!d.process){d.exportPending=false;return -1;}
+    if(WaitForSingleObject(d.process,0)!=WAIT_TIMEOUT){d.exportPending=false;return -1;}
     if(int(get(d.bus->exportSeq))==d.exportSeen)return 0;
+    d.exportPending=false;
     const int size=int(get(d.bus->exportSize));
     if(size<=0||size>stateLimit)return -1;
     packed.replaceAll(d.bus->stateOut,std::size_t(size));
@@ -394,11 +469,64 @@ int ProjectHost::pollState(juce::MemoryBlock& packed){
 }
 bool ProjectHost::sendState(int i,const void* data,std::size_t size){
     auto& d=*impl;
-    if(!ready()||!d.bus||i<0||i>=20||!data||!size||size>std::size_t(stateLimit))return false;
+    if(!ready()||!d.bus||i<0||i>=Live2024Rack::maxSlots||!data||!size||size>std::size_t(stateLimit))return false;
     std::memcpy(d.bus->stateIn,data,size);
     put(d.bus->importSlot,i);put(d.bus->importSize,LONG(size));
     InterlockedIncrement(&d.bus->importSeq);
     return true;
+}
+std::vector<ProjectHost::InsertRow> ProjectHost::inserts() const{
+    std::vector<InsertRow> list;
+    auto& d=*impl;
+    if(!d.bus)return list;
+    auto& s=*d.bus;
+    for(int attempt=0;attempt<4;++attempt){
+        const LONG before=get(s.tableSeq);
+        if(before&1)continue;
+        list.clear();
+        const int count=std::clamp(int(get(s.tableCount)),0,32);
+        for(int k=0;k<count;++k){
+            const auto& e=s.table[k];
+            InsertRow row;
+            row.id=int(e.id);row.bus=int(e.bus);
+            row.bypass=(e.flags&1)!=0;row.broken=(e.flags&2)!=0;row.editable=(e.flags&4)!=0;row.legacy=(e.flags&8)!=0;
+            char text[96];
+            std::memcpy(text,e.name,sizeof(text));text[95]=0;
+            row.name=String::fromUTF8(text);
+            list.push_back(std::move(row));
+        }
+        if(get(s.tableSeq)==before)break;
+    }
+    return list;
+}
+unsigned ProjectHost::insertsVersion() const noexcept{return impl->bus?unsigned(get(impl->bus->tableSeq)):0u;}
+juce::File ProjectHost::projectFile() const{return impl->file;}
+bool ProjectHost::commandBusy() const{
+    auto& d=*impl;
+    return d.bus&&get(d.bus->cmdSeq)!=get(d.bus->cmdDone);
+}
+bool ProjectHost::sendCommand(int kind,int a,int b,const void* data,std::size_t size){
+    auto& d=*impl;
+    if(!ready()||!d.bus||commandBusy()||size>=sizeof(d.bus->cmdData))return false;
+    auto& s=*d.bus;
+    if(size&&data)std::memcpy(s.cmdData,data,size);
+    put(s.cmdKind,kind);put(s.cmdA,a);put(s.cmdB,b);put(s.cmdSize,LONG(size));
+    InterlockedIncrement(&s.cmdSeq);
+    SetEvent(d.event);
+    return true;
+}
+bool ProjectHost::addInsert(int bus,int position,const juce::String& descriptionXml){
+    const auto text=descriptionXml.toStdString();
+    return sendCommand(1,bus,position,text.data(),text.size());
+}
+bool ProjectHost::removeInsert(int id){return sendCommand(2,id,0,nullptr,0);}
+bool ProjectHost::bypassInsert(int id,bool on){return sendCommand(3,id,on?1:0,nullptr,0);}
+bool ProjectHost::moveInsert(int id,int position){return sendCommand(4,id,position,nullptr,0);}
+int ProjectHost::commandResult(juce::String& error) const{
+    auto& d=*impl;
+    if(!d.bus||commandBusy())return -2;
+    error=String::fromUTF8(d.bus->cmdError,int(strnlen_s(d.bus->cmdError,sizeof(d.bus->cmdError))));
+    return int(get(d.bus->cmdResult));
 }
 juce::Result ProjectHost::sendSongKey(int note,bool minor){
     if(!ready())return juce::Result::fail(tr("PJ chưa sẵn sàng"));

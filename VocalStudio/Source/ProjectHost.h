@@ -28,9 +28,24 @@ public:
     int pollState(juce::MemoryBlock& packed);
     bool sendState(int,const void*,std::size_t);
     unsigned id() const noexcept{return identity;}
+    bool exportBusy() const;
+    juce::File projectFile() const;
+    // The rack as it is now: every insert in chain order per bus. Ids 0..19 are the project's own slots; the user's plug-ins get 20+.
+    struct InsertRow {int id=0,bus=0;bool bypass=false,broken=false,editable=false,legacy=false;juce::String name;};
+    std::vector<InsertRow> inserts() const;
+    unsigned insertsVersion() const noexcept;     // changes whenever the rack changed
+    // One command at a time, answered by the project host a moment later (adding a plug-in can take a few seconds).
+    bool commandBusy() const;
+    bool addInsert(int bus,int position,const juce::String& descriptionXml);   // position -1 = at the end
+    bool removeInsert(int id);
+    bool bypassInsert(int id,bool on);
+    bool moveInsert(int id,int position);
+    // Valid once commandBusy() is false: the new id (add) or 0 (others) on success, below 0 on failure; -2 while still busy.
+    int commandResult(juce::String& error) const;
     juce::Result sendSongKey(int,bool);
     std::atomic<float> micPeak{0},fxPeak{0},mixPeak{0};
 private:
+    bool sendCommand(int kind,int a,int b,const void* data,std::size_t size);
     unsigned identity=0;
     struct Impl;
     std::unique_ptr<Impl> impl;

@@ -1,6 +1,7 @@
 #include "MainComponent.h"
 #include "AppIcon.h"
 #include "YouTubeBrowser.h"
+#include "PluginCatalog.h"
 #include "include/cef_app.h"
 #include "include/cef_sandbox_win.h"
 #include <aclapi.h>
@@ -15,7 +16,7 @@ int runStudioSelfTests(const juce::String& commandLine);
 class VocalStudioApplication final : public juce::JUCEApplication {
 public:
     const juce::String getApplicationName() override {return "VocalStudio";}
-    const juce::String getApplicationVersion() override {return "1.5.35";}
+    const juce::String getApplicationVersion() override {return "1.6.0";}
     bool moreThanOneInstanceAllowed() override {return false;}
     void initialise(const juce::String& commandLine) override {
         juce::File::getCurrentWorkingDirectory().getChildFile("BrowserStartup.log").appendText("JUCE initialise\n");
@@ -63,7 +64,7 @@ public:
 private:
     class Window final : public juce::DocumentWindow {
     public:
-        Window():DocumentWindow(juce::String::fromUTF8("Vocal Studio 1.5.35 · V3 / HÁT LIVE"),juce::Colour(0xff10151e),DocumentWindow::allButtons){setUsingNativeTitleBar(true);main=new StudioMain();setContentOwned(main,true);setResizable(true,true);setResizeLimits(1000,620,2560,1600);const auto* display=juce::Desktop::getInstance().getDisplays().getPrimaryDisplay();const auto area=display?display->userArea:juce::Rectangle<int>(0,0,1360,950);centreWithSize(juce::jmin(getWidth(),area.getWidth()-30),juce::jmin(getHeight(),area.getHeight()-50));setVisible(true);applyAppIcon();main->grabKeyboardFocus();}
+        Window():DocumentWindow(juce::String::fromUTF8("Vocal Studio 1.6.0 · V3 / HÁT LIVE"),juce::Colour(0xff10151e),DocumentWindow::allButtons){setUsingNativeTitleBar(true);main=new StudioMain();setContentOwned(main,true);setResizable(true,true);setResizeLimits(1000,620,2560,1600);const auto* display=juce::Desktop::getInstance().getDisplays().getPrimaryDisplay();const auto area=display?display->userArea:juce::Rectangle<int>(0,0,1360,950);centreWithSize(juce::jmin(getWidth(),area.getWidth()-30),juce::jmin(getHeight(),area.getHeight()-50));setVisible(true);applyAppIcon();main->grabKeyboardFocus();}
         void closeButtonPressed() override {juce::JUCEApplication::getInstance()->systemRequestedQuit();}
         // Title bar and taskbar icon (the executable carries the same icon for Explorer and shortcuts).
         void applyAppIcon(){
@@ -126,6 +127,8 @@ CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE instance,LPWSTR commandLine,int,vo
     }
     if(cmd.startsWith("--project-host="))
         return runProjectHost(cmd.fromFirstOccurrenceOf("=",false,false));
+    if(cmd.startsWith("--scan-plugins="))
+        return runPluginScan(cmd.fromFirstOccurrenceOf("=",false,false));
     const auto trace=juce::File::getCurrentWorkingDirectory().getChildFile("BrowserStartup.log");if(!juce::String(commandLine).contains("--type="))trace.appendText("Bootstrap main\n");
     CefMainArgs args(instance);const int child=CefExecuteProcess(args,nullptr,sandbox);if(child>=0)return child;
     const bool tests=juce::String(commandLine).contains("--self-test");bool initialized=false;

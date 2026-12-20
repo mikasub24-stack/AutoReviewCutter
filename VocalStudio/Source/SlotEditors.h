@@ -16,6 +16,11 @@ public:
     ~SlotEditors() override;
     // False only when nothing could be asked of the project host.
     bool open(ProjectHost& host,int slot,double rate,int block);
+    // Closes (hides, never destroys) the window of a slot that was removed from the rack.
+    void closeSlot(unsigned hostId,int slot);
+    bool waitingForProject() const noexcept{return waiting.slot>=0;}
+    // Called after an edit made in a plug-in window was handed to the live plug-in.
+    std::function<void(int)> edited;
 private:
     struct Entry;
     struct Waiting {unsigned host=0;int slot=-1;double deadline=0,rate=48000;int block=480;};

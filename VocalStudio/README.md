@@ -2,6 +2,15 @@
 
 Ứng dụng Windows x64 để hát trên beat, thu micro qua sound card và mix vocal tại máy. Dự án nằm trong `VocalStudio/`, nhánh `vocal-studio`, không sửa Chùa Việt Online.
 
+## 1.6.0 · Bàn làm việc: thêm, xóa, tắt/bật, kéo đổi thứ tự insert như Cubase
+- Nút **Bàn làm việc: insert và mixer** (trang HÁT LIVE, khi PJ đang chạy) mở một cửa sổ riêng: danh sách 6 track (MIC, NHẠC, VERB, PLATE, ECHO, MASTER), insert của track đang chọn ở giữa, mixer dọc nằm dưới.
+- Mỗi insert: nút tròn bật/tắt (bypass), **nhấp đúp hoặc nút Mở** để mở bảng plugin (luôn nổi trên cùng), mũi tên lên/xuống hoặc **kéo dòng** để đổi thứ tự, ✕ để xóa. Nút tròn ở đầu cột bật/tắt cả track.
+- **Thêm plugin**: nút "+ Thêm plugin…" lấy từ danh sách plugin VST3 đã quét trong máy; chọn xong plugin được nạp ngay vào PJ đang chạy (tiến trình PJ làm, app không bị đứng) và tự mở bảng chỉnh.
+- **Quét plugin trong máy** chạy ở một tiến trình riêng (`VocalStudio.exe --scan-plugins=…`), kết quả lưu ở `%APPDATA%\VocalStudio\Rack\plugins.xml`. Plugin nào sập lúc quét bị đưa vào danh sách đen và quét tiếp, không kéo app theo.
+- **Rack của bạn được giữ**: sau mỗi thay đổi (thêm, xóa, tắt/bật, đổi thứ tự, chỉnh trong bảng plugin) app tự lưu vào `%APPDATA%\VocalStudio\Rack\<tên PJ>.rack.xml` và tự áp lại lên PJ ở lần nạp sau. Nút "Xóa rack đã lưu" đưa lần nạp sau về đúng file PJ gốc.
+- Mixer: fader MIC (mức giọng) và NHẠC (mức beat) chỉnh được ngay, nối với hai thanh trượt của trang chính; mỗi track có đồng hồ mức. Ba đường FX dùng chung một đồng hồ vì PJ chỉ báo mức FX gộp.
+- Giới hạn: tối đa 31 insert (20 của PJ + 11 thêm); ô VST2 cũ (ArtsAcousticReverb) bật/tắt, xóa, đổi thứ tự được nhưng không lưu trạng thái riêng; plugin thêm vào phải là VST3 hiệu ứng, độ trễ dưới 0,25 giây.
+
 ## 1.5.35 · Plugin sập khi mở bảng hoặc khi xử lý âm không còn làm PJ chết
 - Log thật của 1.5.34: mở bảng FabFilter chỉ làm xám ô đó, nhưng mở bảng SuperTap (Waves) thì Waves sập 0,25 giây sau, **ngoài** vùng bảo vệ, và PJ chết.
 - Hai chỗ chạy mã plugin còn hở đã được bọc: (1) vòng nhận thông điệp cửa sổ (vẽ, timer, chuột của bảng plugin); (2) `processBlock` trên luồng âm thanh. Plugin sập ở (1): cửa sổ bị ẩn và bỏ lại, nút ô đó xám. Plugin sập ở (2): bị bỏ qua từ đó, khối âm đi tiếp nguyên như lúc vào, PJ vẫn chạy.

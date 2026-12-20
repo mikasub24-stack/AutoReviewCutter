@@ -6,6 +6,8 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <memory>
 #include <functional>
+#include <mutex>
+#include <vector>
 
 class Live2024Rack {
 public:
@@ -27,6 +29,19 @@ public:
     void render(const float* mic,bool monitoring,float phoneGain,float balance,const juce::AudioBuffer<float>& beat,
                 float* const* outputs,int channels,int frames);
     std::atomic<float> micPeak{0.f},mixPeak{0.f},fxPeak{0.f};
+    // --- Editing the rack while it plays (project host UI thread only) ---
+    static constexpr int maxSlots=31;     // ids 0..19 are the project's slots, the rest are plug-ins the user adds
+    static constexpr int busTotal=6;      // MIC, BEAT, VERB, PLATE, DELAY, MASTER
+    struct InsertInfo {int id=0,bus=0;bool bypass=false,broken=false,editable=false,legacy=false;juce::String name;};
+    std::vector<InsertInfo> describe() const;
+    // Builds a VST3 plug-in, prepares it and puts it in `bus` at `position` (-1 = end). The slow part runs without the lock; only the
+    // moment of linking it in holds `structure`, which keeps the audio thread out. Returns the new id, or -1 with `error` filled.
+    int addPlugin(const juce::PluginDescription&,juce::AudioPluginFormatManager&,int bus,int position,double rate,int block,
+                  std::mutex& structure,juce::String& error);
+    // A removed plug-in is released and then left alone for good (never destroyed): tearing third-party code down is where it crashes.
+    bool removeInsert(int id,std::mutex& structure);
+    bool moveInsert(int id,int position,std::mutex& structure);
+    bool setBypass(int id,bool on);
     // Bit i-1 is set once slot i crashed while processing and was bypassed.
     unsigned brokenSlots() const noexcept {return brokenMask.load();}
 private:
@@ -38,8 +53,9 @@ private:
         bool broken=false;                 // the plug-in crashed or gave up while processing: it is skipped from now on and never touched again
         bool strict=false;                 // while a plug-in is being tested at load, bad output is a failure; live, the block is passed on unchanged
         int badBlocks=0;
-        int slotNo=0;                      // 1..20, for the trace and the window
+        int slotNo=0;                      // id+1, for the trace and the window
         juce::AudioBuffer<float> keep;     // the block as it came in, to hand on unchanged when the plug-in crashes
+        juce::Atomic<int> bypass{0};       // the user switched it off: the block goes through unchanged
         void release(){if(plugin)plugin->releaseResources();if(legacy)legacy->release();}
         void reset(){if(plugin)plugin->reset();if(legacy)legacy->reset();}
         bool process(juce::AudioBuffer<float>&,int,juce::MidiBuffer&);
@@ -59,6 +75,7 @@ private:
         juce::String label;
         juce::AudioPluginInstance* modern=nullptr;
         LegacyLiveEffect* legacy=nullptr;
+        bool dead=false;                   // removed by the user
     };
     std::vector<Slot> slots;
     juce::MidiBuffer midi;
@@ -68,5 +85,8 @@ private:
     float gainSmoothing=.004f;
     std::atomic<bool> checked{false};
     int phaseDelay=0,masterLatency=0,maximum=0;
+    double rate=48000;
+    void refreshLatency();
+    int chainLatency(int bus) const;
     bool run(Bus,juce::AudioBuffer<float>&,int count);
 };

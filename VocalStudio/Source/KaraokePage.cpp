@@ -130,6 +130,7 @@ KaraokePage::KaraokePage(StudioMain& main):owner(main),browser(main.engine.liveM
     controls.addAndMakeVisible(installLive2024Button);
     controls.addAndMakeVisible(referencePlugins);
     controls.addAndMakeVisible(openAntares);
+    controls.addAndMakeVisible(openRack);
     for(auto* c:std::initializer_list<juce::Component*>{&projectState,&projectList,&projectDetails,&cancelProject,&projectProgress})
         controls.addChildComponent(c);
     projectState.setFont(juce::Font(juce::FontOptions(14.f)));
@@ -159,6 +160,8 @@ KaraokePage::KaraokePage(StudioMain& main):owner(main),browser(main.engine.liveM
                 q.owner.status(u("Không mở được bảng chỉnh plugin."));
         });
     });
+    rack=std::make_unique<RackController>(owner.engine);
+    button(openRack,"Bàn làm việc: insert và mixer",[this]{showRack();});
     button(openAntares,"Mở Antares",[this]{
         const auto slots=owner.engine.referenceSlots();
         int index=-1;
@@ -259,6 +262,15 @@ void KaraokePage::rememberLive2024(bool enable){
     auto* settings=owner.settings();
     settings->setValue("live2024AutoStartVerified",enable);
     settings->saveIfNeeded();
+}
+void KaraokePage::showRack(){
+    if(!rack)return;
+    if(!rackWindow)rackWindow=std::make_unique<RackWindow>(*rack,owner.engine,[this](RackView& view){
+        view.setVocalDb=[this](double db){monitorVocal.setValue(db,juce::sendNotificationSync);};
+        view.setBeat=[this](double gain){music.setValue(gain,juce::sendNotificationSync);};
+    });
+    rackWindow->setVisible(true);
+    rackWindow->toFront(true);
 }
 void KaraokePage::projectNotice(const juce::String& title,const juce::String& detail,bool failure){
     projectState.accent=failure?studiocards::warnColour:loadingLive2024?studiocards::busyColour:studiocards::okColour;
@@ -565,6 +577,8 @@ void KaraokePage::resized(){const int w=getWidth(),h=getHeight(),x=w-310;title.s
     musicLabel.setBounds(sx,y,112,26);music.setBounds(sx+112,y,178,26);y+=36;
     installLive2024Button.setVisible(live2024Installed);
     if(live2024Installed){installLive2024Button.setBounds(sx,y,290,30);y+=36;}
+    openRack.setVisible(hasLive2024Slots);
+    if(hasLive2024Slots){openRack.setBounds(sx,y,290,36);y+=42;}
     referencePlugins.setVisible(hasLive2024Slots);
     if(hasLive2024Slots){referencePlugins.setBounds(sx,y,290,32);y+=38;}
     openAntares.setVisible(hasLive2024Slots);

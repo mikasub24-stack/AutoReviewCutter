@@ -48,11 +48,15 @@ bool SlotEditors::open(ProjectHost& host,int slot,double rate,int block){
         return true;
     }
     if(waiting.slot>=0){say(u("Đang mở một bảng plugin, đợi một chút."));return true;}
+    if(host.exportBusy()){say(u("PJ đang bận lấy cấu hình plugin khác, bấm lại sau một chút."));return true;}
     if(!host.requestState(slot))return false;
     waiting={host.id(),slot,juce::Time::getMillisecondCounterHiRes()+6000,rate,block};
     say(u("Đang lấy cấu hình ô ")+juce::String(slot+1)+u(" từ PJ…"));
     startTimer(40);
     return true;
+}
+void SlotEditors::closeSlot(unsigned hostId,int slot){
+    for(auto& e:entries)if(!e->dead&&e->host==hostId&&e->slot==slot)retire(*e,{});
 }
 void SlotEditors::retire(Entry& e,const juce::String& why){
     e.dead=true;
@@ -118,7 +122,7 @@ void SlotEditors::sync(Entry& e){
     const bool settled=(now==e.seen);
     e.seen=now;
     if(settled||flush||t-e.changedAt>1500){
-        if(host->sendState(e.slot,now.getData(),now.getSize())){e.sent=now;e.changedAt=0;}
+        if(host->sendState(e.slot,now.getData(),now.getSize())){e.sent=now;e.changedAt=0;if(edited)edited(e.slot);}
     }
 }
 void SlotEditors::timerCallback(){
