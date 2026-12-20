@@ -141,6 +141,10 @@ KaraokePage::KaraokePage(StudioMain& main):owner(main),browser(main.engine.liveM
         resized();
     });
     button(cancelProject,"Huỷ nạp",[this]{cancelLoad();});
+    {
+        auto safe=juce::Component::SafePointer<KaraokePage>(this);
+        owner.engine.slotMessage=[safe](const juce::String& text){if(safe)safe->owner.status(text);};
+    }
     button(referencePlugins,"Mở plugin HÁT LIVE",[this]{
         const auto slots=owner.engine.referenceSlots();
         if(slots.isEmpty()){owner.status(u("Nạp file HÁT LIVE trước để thấy các ô plugin."));return;}
@@ -160,9 +164,8 @@ KaraokePage::KaraokePage(StudioMain& main):owner(main),browser(main.engine.liveM
         int index=-1;
         for(int i=0;i<slots.size();++i)if(slots[i].containsIgnoreCase("Auto-Tune")){index=i;break;}
         if(index<0){owner.status(u("HÁT LIVE chưa có ô Auto-Tune."));return;}
-        if(!owner.engine.referenceSlotEditable(index)){owner.status(u("Bảng Antares không mở được trong PJ (plugin tự sập khi mở). PJ vẫn chạy; tông vẫn được gửi tự động."));return;}
+        if(!owner.engine.referenceSlotEditable(index)){owner.status(u("Bảng Antares không dùng được ở ô này (plugin đã bị tắt sau khi sập). PJ vẫn chạy; tông vẫn được gửi tự động."));return;}
         if(!owner.engine.showProjectSlot(index))owner.status(u("Không mở được bảng Antares."));
-        else owner.status(u("Đang mở bảng Antares…"));
     });
     // Store the owner's imported project outside the app folder so install-over preserves it.
     live2024LocalFile=owner.settings()->getFile().getSiblingFile("Presets").getChildFile("HAT-LIVE-2024.cpr");

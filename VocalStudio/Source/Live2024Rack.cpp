@@ -500,6 +500,35 @@ bool Live2024Rack::slotEditable(int i)const{
     const auto& s=slots[std::size_t(i)];
     return s.modern||(s.legacy&&s.legacy->hasEditor());
 }
+bool Live2024Rack::exportSlot(int i,juce::MemoryBlock& packed){
+    if(i<0||std::size_t(i)>=slots.size()||(brokenMask.load()&(1u<<i)))return false;
+    auto* plugin=slots[std::size_t(i)].modern;
+    if(!plugin)return false;
+    juce::MemoryBlock state;juce::String xml;
+    const bool clean=live2024::guarded([&]{
+        juce::PluginDescription description;
+        plugin->fillInPluginDescription(description);
+        if(const auto element=description.createXml())xml=element->toString();
+        plugin->getStateInformation(state);
+    });
+    if(!clean){note("  EXPORT FAULT slot "+juce::String(i+1)+": "+fault());return false;}
+    if(xml.isEmpty()||state.getSize()==0)return false;
+    const auto text=xml.toStdString();
+    const auto length=std::uint32_t(text.size());
+    packed.setSize(0);
+    packed.append(&length,sizeof(length));
+    packed.append(text.data(),text.size());
+    packed.append(state.getData(),state.getSize());
+    return true;
+}
+bool Live2024Rack::importSlot(int i,const void* data,std::size_t size){
+    if(i<0||std::size_t(i)>=slots.size()||(brokenMask.load()&(1u<<i))||!data||!size)return false;
+    auto* plugin=slots[std::size_t(i)].modern;
+    if(!plugin)return false;
+    const bool clean=live2024::guarded([&]{plugin->setStateInformation(data,int(size));});
+    if(!clean)note("  IMPORT FAULT slot "+juce::String(i+1)+": "+fault());
+    return clean;
+}
 std::unique_ptr<juce::Component> Live2024Rack::slotEditor(int i){
     if(!slotEditable(i))return {};
     auto& s=slots[std::size_t(i)];

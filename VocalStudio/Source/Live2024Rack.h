@@ -17,6 +17,10 @@ public:
     juce::Result sendSongKey(int note,bool minor);
     juce::StringArray slotLabels() const;
     bool slotEditable(int) const;
+    // One slot's plug-in identity and state, packed as [uint32 length][description XML][state bytes], so the main process can open
+    // the plug-in's own window on a second instance, and the edited state can be put back. Both calls are guarded.
+    bool exportSlot(int,juce::MemoryBlock&);
+    bool importSlot(int,const void*,std::size_t);
     std::unique_ptr<juce::Component> slotEditor(int);
     bool ready() const noexcept {return checked;}
     int delaySamples() const noexcept {return phaseDelay+masterLatency;}

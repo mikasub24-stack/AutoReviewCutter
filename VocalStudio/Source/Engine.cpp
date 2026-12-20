@@ -125,6 +125,14 @@ bool StudioEngine::activateProject(std::unique_ptr<ProjectHost> next){
     }
     return true;
 }
+bool StudioEngine::showProjectSlot(int i){
+    auto* host=live2024Rack.get();
+    if(!host||!host->slotEditable(i))return false;
+    if(!slotEditors)slotEditors=std::make_unique<SlotEditors>(pluginFormats,
+        [this]{return live2024Rack.get();},[this]{return parkedProject.get();},
+        [this](const juce::String& text){if(slotMessage)slotMessage(text);});
+    return slotEditors->open(*host,i,rate(),blockSize());
+}
 void StudioEngine::disableLive2024(bool park){
     std::unique_ptr<ProjectHost> old;
     {

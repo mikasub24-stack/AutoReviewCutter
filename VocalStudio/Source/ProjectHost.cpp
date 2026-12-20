@@ -6,12 +6,13 @@
 #include <windows.h>
 #include <thread>
 #include <mutex>
+#include <cstring>
 #include <cmath>
 
 namespace {
 using String=juce::String;
 String tr(const char* s){return String::fromUTF8(s);}
-constexpr int capacity=12,limit=8192;
+constexpr int capacity=12,limit=8192,stateLimit=512*1024;
 struct Packet {
     int n,monitor;
     float gain,balance,voicePeak,wetPeak,masterPeak;
@@ -23,7 +24,11 @@ struct Shared {
     wchar_t path[4096];
     volatile LONG stop,phase,slot,done,good,bad,editable,stage,faulted;
     volatile LONG submitted,completed,reset,editor,key,ack;
+    // The main process opens a plug-in's window on a second instance: it asks for a slot's state (exportReq), the project host answers in
+    // stateOut and counts exportSeq; edits travel back through stateIn and importSeq.
+    volatile LONG exportReq,exportSeq,exportSize,importSeq,importSlot,importSize;
     char error[4096];
+    char stateOut[stateLimit],stateIn[stateLimit];
     Packet queue[capacity];
 };
 LONG get(volatile LONG& src){return InterlockedCompareExchange(&src,0,0);}
@@ -137,7 +142,7 @@ int worker(Shared& s,HANDLE work){
     std::unique_ptr<Panel> window;
     int windowSlot=-1;          // which slot's plug-in window is open (0-based), or -1
     unsigned seenBroken=0;
-    int uiFaults=0;
+    int uiFaults=0,seenImport=0;
     std::mutex uiLock;
     // Closing a plug-in window calls into the plug-in too: do it with processing paused, and never destroy what a fault touched.
     const auto closeWindow=[&]{
@@ -201,6 +206,25 @@ int worker(Shared& s,HANDLE work){
             }
             put(s.slot,-1);
         }
+        if(rack){
+            const int ask=InterlockedExchange(&s.exportReq,0)-1;
+            if(ask>=0&&ask<20){
+                juce::MemoryBlock packed;bool ok;
+                {std::lock_guard<std::mutex> lock(uiLock);ok=rack->exportSlot(ask,packed);}
+                if(ok&&packed.getSize()<=std::size_t(stateLimit)){std::memcpy(s.stateOut,packed.getData(),packed.getSize());put(s.exportSize,LONG(packed.getSize()));}
+                else put(s.exportSize,-1);
+                InterlockedIncrement(&s.exportSeq);
+            }
+            const int arrived=int(get(s.importSeq));
+            if(arrived!=seenImport){
+                seenImport=arrived;
+                const int slot=int(get(s.importSlot)),size=int(get(s.importSize));
+                if(slot>=0&&slot<20&&size>0&&size<=stateLimit){
+                    std::lock_guard<std::mutex> lock(uiLock);
+                    if(rack->importSlot(slot,s.stateIn,std::size_t(size)))live2024::trace("  state of slot "+std::to_string(slot+1)+" updated from the plug-in window ("+std::to_string(size)+" bytes)");
+                }
+            }
+        }
         const int key=InterlockedExchange(&s.key,0);
         if(key&&rack){
             progress(10,7,0);
@@ -234,6 +258,7 @@ struct ProjectHost::Impl {
     juce::File trace;
     double last=0;
     int marker=-1,requested=0;
+    int exportSeen=0;
     uint32_t read=0;
     int offset=0,prime=0;
     std::atomic<bool> failed{false};
@@ -243,7 +268,8 @@ struct ProjectHost::Impl {
         for(auto h:{process,job,event,map})if(h)CloseHandle(h);
     }
 };
-ProjectHost::ProjectHost():impl(std::make_unique<Impl>()){}
+namespace{std::atomic<unsigned> hostCounter{0};}
+ProjectHost::ProjectHost():identity(++hostCounter),impl(std::make_unique<Impl>()){}
 ProjectHost::~ProjectHost()=default;
 bool ProjectHost::start(const juce::File& file,double rate,int n,int fixture){
     auto& d=*impl;
@@ -346,6 +372,32 @@ bool ProjectHost::show(int i){
     if(!slotEditable(i))return false;
     put(impl->bus->editor,i+1);
     if(impl->process)AllowSetForegroundWindow(GetProcessId(impl->process));
+    return true;
+}
+bool ProjectHost::requestState(int i){
+    if(!ready()||i<0||i>=20)return false;
+    auto& d=*impl;
+    d.exportSeen=int(get(d.bus->exportSeq));
+    put(d.bus->exportSize,0);
+    put(d.bus->exportReq,i+1);
+    return true;
+}
+int ProjectHost::pollState(juce::MemoryBlock& packed){
+    auto& d=*impl;
+    if(!d.bus||!d.process)return -1;
+    if(WaitForSingleObject(d.process,0)!=WAIT_TIMEOUT)return -1;
+    if(int(get(d.bus->exportSeq))==d.exportSeen)return 0;
+    const int size=int(get(d.bus->exportSize));
+    if(size<=0||size>stateLimit)return -1;
+    packed.replaceAll(d.bus->stateOut,std::size_t(size));
+    return 1;
+}
+bool ProjectHost::sendState(int i,const void* data,std::size_t size){
+    auto& d=*impl;
+    if(!ready()||!d.bus||i<0||i>=20||!data||!size||size>std::size_t(stateLimit))return false;
+    std::memcpy(d.bus->stateIn,data,size);
+    put(d.bus->importSlot,i);put(d.bus->importSize,LONG(size));
+    InterlockedIncrement(&d.bus->importSeq);
     return true;
 }
 juce::Result ProjectHost::sendSongKey(int note,bool minor){

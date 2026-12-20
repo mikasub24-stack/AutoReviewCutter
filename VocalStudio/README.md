@@ -7,7 +7,9 @@
 - Hai chỗ chạy mã plugin còn hở đã được bọc: (1) vòng nhận thông điệp cửa sổ (vẽ, timer, chuột của bảng plugin); (2) `processBlock` trên luồng âm thanh. Plugin sập ở (1): cửa sổ bị ẩn và bỏ lại, nút ô đó xám. Plugin sập ở (2): bị bỏ qua từ đó, khối âm đi tiếp nguyên như lúc vào, PJ vẫn chạy.
 - Luồng do chính plugin tự tạo (timer, vẽ) sập mà không bắt được thì luồng đó bị treo lại thay vì giết cả PJ.
 - Nhật ký ghi rõ luồng nào sập (`thread=ui`, `audio`, hoặc `plug-in own thread`) và dòng `AUDIO FAULT`, `UI FAULT`, `slot N switched off`.
-- Giới hạn: đây là chặn hậu quả. Nguyên nhân plugin sập khi mở bảng nằm trong DLL của hãng; nếu plugin vẫn sập thì ô đó bị tắt chứ chưa mở được bảng.
+- **Bấm ô nào mở đúng bảng plugin đó**: bảng plugin không còn mở trong tiến trình PJ (nơi FabFilter, Waves, Antares cứ sập). App chính nạp một bản plugin thứ hai với đúng cấu hình đang chạy trong PJ, hiện cửa sổ như trong DAW, và chỉnh gì ở đó thì khoảng một phần tư giây sau khi ngừng chỉnh được áp ngược vào plugin đang phát tiếng. Ô VST2 hoặc ô không lấy được cấu hình thì mở bảng trong PJ như cũ.
+- Giới hạn: bản thứ hai chỉ để chỉnh nên không nhận âm thanh: bảng hiện đúng núm và đường cong nhưng đồng hồ/phổ tín hiệu có thể đứng yên. Chặn hậu quả ở dưới là lớp dự phòng.
+- Đây là chặn hậu quả. Nguyên nhân plugin sập khi mở bảng nằm trong DLL của hãng; nếu plugin vẫn sập thì ô đó bị tắt chứ chưa mở được bảng.
 
 ## 1.5.34 · Hết trễ giọng, nút Mở Antares, mở bảng plugin không làm PJ chết
 - HÁT LIVE: giọng không còn bị giữ lại để khớp với đường nhạc. Log thật cho thấy SoundShifter ở đường BEAT báo trễ 6946 mẫu (~157 ms) và PJ làm trễ cả giọng theo nó (máy báo ~196 ms). Nay giọng nghe ngay; chỉ đường nhạc nhanh hơn giọng mới bị làm trễ cho khớp.

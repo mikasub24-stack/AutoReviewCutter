@@ -22,9 +22,16 @@ public:
     juce::StringArray slotLabels() const;
     bool slotEditable(int) const;
     bool show(int);
+    // Asks the project host for the plug-in identity and state of one slot; pollState returns 0 while waiting, 1 when `packed` holds
+    // [uint32 length][description XML][state bytes], -1 when it cannot be had. sendState puts an edited state back into the live plug-in.
+    bool requestState(int);
+    int pollState(juce::MemoryBlock& packed);
+    bool sendState(int,const void*,std::size_t);
+    unsigned id() const noexcept{return identity;}
     juce::Result sendSongKey(int,bool);
     std::atomic<float> micPeak{0},fxPeak{0},mixPeak{0};
 private:
+    unsigned identity=0;
     struct Impl;
     std::unique_ptr<Impl> impl;
     std::atomic<bool> live{false};

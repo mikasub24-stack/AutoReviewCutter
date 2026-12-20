@@ -12,6 +12,7 @@
 #include "VoiceTone.h"
 #include "LiveFormant.h"
 #include "ProjectHost.h"
+#include "SlotEditors.h"
 #include "PluginTone.h"
 #include <atomic>
 #include <functional>
@@ -50,7 +51,9 @@ public:
     bool hasParkedProject() const noexcept{return parkedProject!=nullptr;}
     juce::StringArray referenceSlots()const{return live2024Rack?live2024Rack->slotLabels():juce::StringArray{};}
     bool referenceSlotEditable(int i)const{return live2024Rack&&live2024Rack->slotEditable(i);}
-    bool showProjectSlot(int i){return live2024Rack&&live2024Rack->show(i);}
+    // The plug-in's own window for a HÁT LIVE slot, opened here on a second instance; edits go back into the live plug-in.
+    bool showProjectSlot(int i);
+    std::function<void(const juce::String&)> slotMessage;
     bool referenceFaulted() const noexcept{return referenceEnabled.load()&&!live2024Active();}
     bool live2024Active() const noexcept{return referenceEnabled.load()&&live2024Rack&&live2024Rack->ready();}
     std::atomic<bool> referenceEnabled{false};
@@ -212,6 +215,7 @@ private:
     vocal::LiveFormant liveFormant;
     std::unique_ptr<ProjectHost> live2024Rack;
     std::unique_ptr<ProjectHost> parkedProject;
+    std::unique_ptr<SlotEditors> slotEditors;
     bool liveFormantWas=false;
     vocal::VocalChain v3RoomFx;
     vocal::VoiceRide liveRider;
