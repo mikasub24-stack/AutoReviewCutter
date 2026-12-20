@@ -96,7 +96,12 @@ int WINAPI wWinMain(HINSTANCE module,HINSTANCE,PWSTR cmd,int){
                         SetWindowPos(panel,nullptr,0,0,rect.right-rect.left,rect.bottom-rect.top,SWP_NOMOVE|SWP_NOZORDER);}
                 }
             }
-            if(panel){ShowWindow(panel,SW_SHOW);SetForegroundWindow(panel);}
+            if(panel){
+                // A background process may not take the foreground, so the window is made topmost: it can never sink behind the main window or the browser.
+                ShowWindow(panel,SW_SHOWNORMAL);
+                SetWindowPos(panel,HWND_TOPMOST,0,0,0,0,SWP_NOMOVE|SWP_NOSIZE|SWP_SHOWWINDOW);
+                BringWindowToTop(panel);SetForegroundWindow(panel);
+            }
         }
         MSG m{};
         for(int i=0;i<32&&PeekMessageW(&m,nullptr,0,0,PM_REMOVE);++i){TranslateMessage(&m);DispatchMessageW(&m);}

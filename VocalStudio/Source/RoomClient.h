@@ -70,8 +70,14 @@ struct RoomClient {
     }
     bool render(juce::AudioBuffer<float>& z,int n){
         if(failed||!bus||n<=0||n>block)return false;
+        // Only a helper that has exited ends this: a busy one (its window is opening) costs a few silent wet blocks, nothing more.
+        if(process&&WaitForSingleObject(process,0)!=WAIT_TIMEOUT){failed=true;return false;}
         const auto seq=uint32_t(bus->submitted);
-        if(seq-read>=livebridge::capacity){failed=true;return false;}
+        const auto done=uint32_t(InterlockedCompareExchange(&bus->completed,0,0));
+        if(seq-done>=livebridge::capacity){      // the helper is not keeping up: drop what is queued and try again next block
+            read=done;offset=0;z.clear(0,n);++misses;return true;
+        }
+        if(seq-read>=livebridge::capacity){read=done;offset=0;}
         auto& b=bus->packets[seq%livebridge::capacity];
         b.size=n;
         for(int c=0;c<2;++c)std::copy_n(z.getReadPointer(c),n,b.input[c]);
@@ -79,10 +85,7 @@ struct RoomClient {
         z.clear(0,n);
         int pos=std::min(warmup,n);warmup-=pos;
         while(pos<n){
-            if(read==uint32_t(InterlockedCompareExchange(&bus->completed,0,0))){
-                if(++misses>5)failed=true;
-                return !failed;
-            }
+            if(read==uint32_t(InterlockedCompareExchange(&bus->completed,0,0))){++misses;return true;}   // wet not ready yet: silence
             auto& pkt=bus->packets[read%livebridge::capacity];
             if(pkt.size<=offset||pkt.size>block)return false;
             const int size=std::min(n-pos,pkt.size-offset);

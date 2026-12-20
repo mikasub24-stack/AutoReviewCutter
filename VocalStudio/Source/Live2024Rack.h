@@ -35,7 +35,9 @@ private:
         std::unique_ptr<juce::AudioPluginInstance> plugin;
         std::unique_ptr<LegacyLiveEffect> legacy;
         int in=2,out=2;
-        bool broken=false;                 // the plug-in crashed while processing: it is skipped from now on and never touched again
+        bool broken=false;                 // the plug-in crashed or gave up while processing: it is skipped from now on and never touched again
+        bool strict=false;                 // while a plug-in is being tested at load, bad output is a failure; live, the block is passed on unchanged
+        int badBlocks=0;
         int slotNo=0;                      // 1..20, for the trace and the window
         juce::AudioBuffer<float> keep;     // the block as it came in, to hand on unchanged when the plug-in crashes
         void release(){if(plugin)plugin->releaseResources();if(legacy)legacy->release();}

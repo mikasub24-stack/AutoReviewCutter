@@ -261,10 +261,28 @@ bool Live2024Rack::Insert::process(juce::AudioBuffer<float>& stereo,int n,juce::
         if(canKeep)for(int c=0;c<2;++c)stereo.copyFrom(c,0,keep,c,0,n);
         return true;
     }
-    if(!ok)return false;
+    const auto passThrough=[&]{if(canKeep)for(int c=0;c<2;++c)stereo.copyFrom(c,0,keep,c,0,n);};
+    if(!ok){
+        // A VST2 helper that has exited or a plug-in that refused the block. Live, that costs this one effect, not the project.
+        if(strict||!canKeep)return false;
+        broken=true;passThrough();
+        live2024::trace("AUDIO STOP slot="+std::to_string(slotNo)+" (plug-in bypassed from now on): it stopped answering");
+        return true;
+    }
     if(out==1)stereo.copyFrom(1,0,stereo,0,0,n);
-    for(int c=0;c<2;++c)for(int i=0;i<n;++i)
-        if(!std::isfinite(stereo.getSample(c,i))||std::abs(stereo.getSample(c,i))>12.f)return false;
+    bool bad=false;
+    for(int c=0;c<2&&!bad;++c)for(int i=0;i<n;++i)
+        if(!std::isfinite(stereo.getSample(c,i))||std::abs(stereo.getSample(c,i))>12.f){bad=true;break;}
+    if(bad){
+        if(strict||!canKeep)return false;
+        passThrough();
+        if(++badBlocks>=20){
+            broken=true;
+            live2024::trace("AUDIO STOP slot="+std::to_string(slotNo)+" (plug-in bypassed from now on): unusable sound for 20 blocks in a row");
+        }
+        return true;
+    }
+    badBlocks=0;
     return true;
 }
 std::unique_ptr<Live2024Rack> Live2024Rack::load(const live2024::Profile& p,juce::AudioPluginFormatManager& formats,
@@ -281,6 +299,7 @@ std::unique_ptr<Live2024Rack> Live2024Rack::load(const live2024::Profile& p,juce
         return bus=="MIC"?Mic:bus=="BEAT"?Beat:bus=="VERB"?Verb:bus=="VERB 2"?Plate:bus=="DELAY"?Echo:Master;
     };
     const auto qualifies=[&](Insert& insert,const live2024::Effect& effect){
+        struct Strict{Insert& i;explicit Strict(Insert& x):i(x){i.strict=true;}~Strict(){i.strict=false;}} strictTest(insert);
         juce::AudioBuffer<float> signal(2,n);
         juce::MidiBuffer events;events.ensureSize(4096);
         bool finite=true;

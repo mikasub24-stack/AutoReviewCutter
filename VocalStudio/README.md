@@ -8,6 +8,7 @@
 - Luồng do chính plugin tự tạo (timer, vẽ) sập mà không bắt được thì luồng đó bị treo lại thay vì giết cả PJ.
 - Nhật ký ghi rõ luồng nào sập (`thread=ui`, `audio`, hoặc `plug-in own thread`) và dòng `AUDIO FAULT`, `UI FAULT`, `slot N switched off`.
 - **Bấm ô nào mở đúng bảng plugin đó**: bảng plugin không còn mở trong tiến trình PJ (nơi FabFilter, Waves, Antares cứ sập). App chính nạp một bản plugin thứ hai với đúng cấu hình đang chạy trong PJ, hiện cửa sổ như trong DAW, và chỉnh gì ở đó thì khoảng một phần tư giây sau khi ngừng chỉnh được áp ngược vào plugin đang phát tiếng. Ô VST2 hoặc ô không lấy được cấu hình thì mở bảng trong PJ như cũ.
+- **Một plugin trục trặc không còn giết PJ**: ô VST2 (ArtsAcousticReverb chạy qua tiến trình 32 bit) chậm hoặc bận lúc mở cửa sổ thì chỉ mất vài khối vang, không còn ngắt PJ; plugin trả âm hỏng hoặc dừng trả lời thì bị bỏ qua, âm đi tiếp nguyên. Cửa sổ của ô VST2 32 bit và cửa sổ plugin mở ở app chính luôn nổi lên trên, không chìm xuống sau cửa sổ khác.
 - Giới hạn: bản thứ hai chỉ để chỉnh nên không nhận âm thanh: bảng hiện đúng núm và đường cong nhưng đồng hồ/phổ tín hiệu có thể đứng yên. Chặn hậu quả ở dưới là lớp dự phòng.
 - Đây là chặn hậu quả. Nguyên nhân plugin sập khi mở bảng nằm trong DLL của hãng; nếu plugin vẫn sập thì ô đó bị tắt chứ chưa mở được bảng.
 

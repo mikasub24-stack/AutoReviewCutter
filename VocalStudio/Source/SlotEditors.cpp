@@ -13,7 +13,11 @@ public:
         setUsingNativeTitleBar(true);
         const int w=editor->getWidth(),h=editor->getHeight();
         setContentOwned(editor,true);
-        centreWithSize(w,h);setVisible(true);toFront(true);
+        centreWithSize(w,h);
+        setAlwaysOnTop(true);   // never sinks behind the main window or the browser
+        setVisible(true);toFront(true);
+        juce::Process::makeForegroundProcess();
+        juce::Timer::callAfterDelay(200,[safe=juce::Component::SafePointer<juce::Component>(this)]{if(safe){safe->setAlwaysOnTop(true);safe->toFront(true);}});
     }
     void closeButtonPressed() override{setVisible(false);if(onHide)onHide();}
     std::function<void()> onHide;
