@@ -141,9 +141,9 @@ KaraokePage::KaraokePage(StudioMain& main):owner(main),browser(main.engine.liveM
         resized();
     });
     button(cancelProject,"Huỷ nạp",[this]{cancelLoad();});
-    button(referencePlugins,"Mở plugin HÁT LIVE 2024",[this]{
+    button(referencePlugins,"Mở plugin HÁT LIVE",[this]{
         const auto slots=owner.engine.referenceSlots();
-        if(slots.isEmpty()){owner.status(u("Nạp file HÁT LIVE 2024 trước để thấy các ô plugin."));return;}
+        if(slots.isEmpty()){owner.status(u("Nạp file HÁT LIVE trước để thấy các ô plugin."));return;}
         juce::PopupMenu menu;
         for(int i=0;i<slots.size();++i)
             menu.addItem(i+1,slots[i],owner.engine.referenceSlotEditable(i));
@@ -158,7 +158,7 @@ KaraokePage::KaraokePage(StudioMain& main):owner(main),browser(main.engine.liveM
     // Store the owner's imported project outside the app folder so install-over preserves it.
     live2024LocalFile=owner.settings()->getFile().getSiblingFile("Presets").getChildFile("HAT-LIVE-2024.cpr");
     live2024Installed=live2024LocalFile.existsAsFile();
-    button(live2024Button,"HÁT LIVE 2024",[this]{
+    button(live2024Button,"HÁT LIVE",[this]{
         if(!canSwitchLive2024())return;
         if(owner.engine.live2024Active())return;
         if(live2024Installed){
@@ -233,7 +233,7 @@ KaraokePage::KaraokePage(StudioMain& main):owner(main),browser(main.engine.liveM
         auto log=live2024LocalFile.getSiblingFile("HAT-LIVE-2024.log");
         if(log.existsAsFile()&&log.getSize()<65536)
             projectNotice(u("V3 đang chạy · xem lần nạp PJ trước"),log.loadFileAsString());
-        else projectNotice(u("Đã lưu project · chưa bật PJ"),u("Chọn HÁT LIVE 2024 để kiểm tra 20 ô plugin."));
+        else projectNotice(u("Đã lưu project · chưa bật PJ"),u("Chọn HÁT LIVE để kiểm tra 20 ô plugin."));
     }
     browser.navigate(settings->getValue("liveURL","https://www.youtube.com/"));timerCallback();startTimerHz(10);
 }
@@ -275,7 +275,7 @@ void KaraokePage::useInstalledLive2024(){
     rememberLive2024(false);
     expandedProject=false;projectFraction=0;
     sidebar.setViewPosition(0,0);
-    projectNotice(u("Đang mở HÁT LIVE 2024 · 0/20"),u("Đang khởi động tiến trình plugin…"));
+    projectNotice(u("Đang mở HÁT LIVE · 0/20"),u("Đang khởi động tiến trình plugin…"));
     auto& e=owner.engine;
     pendingProject=std::make_unique<ProjectHost>();
     if(!pendingProject->start(live2024LocalFile,e.rate(),e.blockSize())){
@@ -306,7 +306,7 @@ void KaraokePage::updateProject(){
         hasLive2024Slots=true;forceToneSend=true;
         live2024LocalFile.getSiblingFile("HAT-LIVE-2024.log").replaceWithText(result.title+"\n"+result.detail);
         projectNotice(result.title,result.detail);
-        owner.status(u("Đang hát qua HÁT LIVE 2024."));
+        owner.status(u("Đang hát qua HÁT LIVE."));
     }else{
         pendingProject.reset();
         if(result.active)result.title=u("Dừng thu và kiểm tra sound card rồi nạp lại.");
@@ -479,7 +479,7 @@ void KaraokePage::timerCallback(){updateProject();if(!isVisible())return;auto& e
     levelLabel.setColour(juce::Label::textColourId,inUse?onColour:offColour);
     const auto micText=processed>.001f?u("Giọng có tín hiệu"):u("Chờ tiếng hát");
     const auto wetText=wet>.001f?u("Vang có tín hiệu"):u("Vang chờ tiếng");
-    liveSignal.setText(!micOn?u(useReference?"Bật mic để nghe HÁT LIVE 2024":useV4?"Bật mic để nghe V4 qua tai nghe":"Bật mic để nghe V3 qua tai nghe"):
+    liveSignal.setText(!micOn?u(useReference?"Bật mic để nghe HÁT LIVE":useV4?"Bật mic để nghe V4 qua tai nghe":"Bật mic để nghe V3 qua tai nghe"):
         !e.inputPresent.load()?u("Kiểm tra ngõ mic trong Sound card"):micText+"  |  "+wetText,juce::dontSendNotification);
     followSections.setEnabled(autoKey.getToggleState()&&!owner.isBusy());
     mic.setButtonText(micOn?u("Mic: BẬT · Tắt"):u("Mic: TẮT · Bật"));
@@ -497,7 +497,7 @@ void KaraokePage::timerCallback(){updateProject();if(!isVisible())return;auto& e
         return u(name)+(e.livePluginActive(slot)?u(": ĐÃ NẠP"):
             e.livePluginFound(slot)?u(": thấy, chưa nạp · nội bộ"):u(": không thấy · nội bộ"));
     };
-    if(useReference)info+=u("\nĐang dùng chuỗi HÁT LIVE 2024. Các thanh V3 không chồng vào.");
+    if(useReference)info+=u("\nĐang dùng chuỗi HÁT LIVE. Các thanh V3 không chồng vào.");
     else info+="\n"+liveFxStatus(vocal::VendorVocalRack::ColorEq,"Pro-Q 3 (EQ)");
     if(!useReference){
     info+="\n"+liveFxStatus(vocal::VendorVocalRack::Saturation,"Saturn 2 (màu ấm)");

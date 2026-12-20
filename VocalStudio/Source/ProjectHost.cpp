@@ -253,7 +253,7 @@ ProjectHost::State ProjectHost::poll(){
             out.title=tr("Đang nạp ")+String(std::clamp(i+1,0,20))+"/20  ·  "+String(seconds)+" s\n"+position;
         }
     }else{
-        out.active=true;out.title=tr("HÁT LIVE 2024 · đã nạp 20/20");
+        out.active=true;out.title=tr("HÁT LIVE · đã nạp 20/20");
         const int ack=get(s.ack);
         out.tone=!d.requested?tr("PJ · chờ tông bài"):ack==-d.requested?tr("PJ · không xác nhận được Key/Scale"):
            ack==d.requested?tr("PJ · Auto-Tune đã nhận ")+String(vocal::noteName(60+(ack-1)%12))+(ack>12?" minor":" major"):

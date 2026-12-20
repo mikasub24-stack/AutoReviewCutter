@@ -489,7 +489,7 @@ juce::String StudioEngine::karaokeLatencySummary() const {
     const auto route=vocal::monitorRoute(true,fastKaraokeMonitor.load(),plugin&&!pluginBypassed.load(),
         plugin&&heldForUnknownKey.load(),pluginLatency.load());
     const auto hardware=(driverInputLatency.load()+driverOutputLatency.load())*scale;
-    if(live2024Active())return juce::String::fromUTF8("HÁT LIVE 2024 · Kiểm âm ~")+juce::String(hardware+live2024Rack->delaySamples()*scale,1)+juce::String::fromUTF8(" ms (ước tính)");
+    if(live2024Active())return juce::String::fromUTF8("HÁT LIVE · Kiểm âm ~")+juce::String(hardware+live2024Rack->delaySamples()*scale,1)+juce::String::fromUTF8(" ms (ước tính)");
     const int formant=liveFormantEnabled.load()?liveFormantDelay.load():0;
     const auto processing=(route.pluginDelay+formant+static_cast<int>(liveLimiter.latency()))*scale;
     return juce::String::fromUTF8("Kiểm âm ~")+juce::String(hardware+processing,1)+" ms"

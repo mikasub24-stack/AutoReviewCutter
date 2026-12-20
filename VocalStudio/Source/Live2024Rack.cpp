@@ -415,7 +415,7 @@ std::unique_ptr<Live2024Rack> Live2024Rack::load(const live2024::Profile& p,juce
     progress(-1,5,0);
     rack->prepare(sr,n);
     if(rack->ready()&&rack->autoTune){progress(10,7,0);rack->songLink=discoverPluginTone(*rack->autoTune);progress(-1,5,0);}
-    report=u("HÁT LIVE 2024: ")+juce::String(succeeded.size())+u("/20 ô nhận đúng mã và trạng thái.");
+    report=u("HÁT LIVE: ")+juce::String(succeeded.size())+u("/20 ô nhận đúng mã và trạng thái.");
     if(!missing.isEmpty())report+=u("\nChưa bật để tránh sai màu:\n")+missing.joinIntoString("\n");
     else if(!rack->ready())report+=u("\nĐủ plugin nhưng cấu hình âm thanh hoặc độ trễ chưa đạt.");
     else report+=u("\nĐã nạp tuyến riêng MIC, BEAT, 3 FX và MASTER. Tự gửi tone khi plugin công khai đủ Key/Scale.");
