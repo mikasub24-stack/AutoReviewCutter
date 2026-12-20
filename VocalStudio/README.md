@@ -2,6 +2,13 @@
 
 Ứng dụng Windows x64 để hát trên beat, thu micro qua sound card và mix vocal tại máy. Dự án nằm trong `VocalStudio/`, nhánh `vocal-studio`, không sửa Chùa Việt Online.
 
+## 1.5.35 · Plugin sập khi mở bảng hoặc khi xử lý âm không còn làm PJ chết
+- Log thật của 1.5.34: mở bảng FabFilter chỉ làm xám ô đó, nhưng mở bảng SuperTap (Waves) thì Waves sập 0,25 giây sau, **ngoài** vùng bảo vệ, và PJ chết.
+- Hai chỗ chạy mã plugin còn hở đã được bọc: (1) vòng nhận thông điệp cửa sổ (vẽ, timer, chuột của bảng plugin); (2) `processBlock` trên luồng âm thanh. Plugin sập ở (1): cửa sổ bị ẩn và bỏ lại, nút ô đó xám. Plugin sập ở (2): bị bỏ qua từ đó, khối âm đi tiếp nguyên như lúc vào, PJ vẫn chạy.
+- Luồng do chính plugin tự tạo (timer, vẽ) sập mà không bắt được thì luồng đó bị treo lại thay vì giết cả PJ.
+- Nhật ký ghi rõ luồng nào sập (`thread=ui`, `audio`, hoặc `plug-in own thread`) và dòng `AUDIO FAULT`, `UI FAULT`, `slot N switched off`.
+- Giới hạn: đây là chặn hậu quả. Nguyên nhân plugin sập khi mở bảng nằm trong DLL của hãng; nếu plugin vẫn sập thì ô đó bị tắt chứ chưa mở được bảng.
+
 ## 1.5.34 · Hết trễ giọng, nút Mở Antares, mở bảng plugin không làm PJ chết
 - HÁT LIVE: giọng không còn bị giữ lại để khớp với đường nhạc. Log thật cho thấy SoundShifter ở đường BEAT báo trễ 6946 mẫu (~157 ms) và PJ làm trễ cả giọng theo nó (máy báo ~196 ms). Nay giọng nghe ngay; chỉ đường nhạc nhanh hơn giọng mới bị làm trễ cho khớp.
 - Thêm nút **Mở Antares** ngay dưới "Mở plugin HÁT LIVE" khi PJ đang chạy.

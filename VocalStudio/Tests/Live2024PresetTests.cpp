@@ -7,6 +7,7 @@
 #include <sstream>
 #include <iostream>
 #include <stdexcept>
+#include <thread>
 using S=std::string;
 using SV=std::string_view;
 using namespace std::literals;
@@ -73,6 +74,13 @@ int main(){try{
          "access violation inside a plug-in is caught and named");
    check(live2024::guarded([&]{++ran;})&&ran==2,"guard keeps working after a fault");
 #endif
+   // Each thread says what it is; a thread a plug-in made itself says nothing, and is parked instead of ending the project.
+   live2024::threadTag()="ui";
+   check(std::string_view(live2024::threadTag())=="ui","thread tag is set");
+   bool foreignUntagged=false;
+   std::thread other([&]{foreignUntagged=live2024::threadTag()==nullptr;});other.join();
+   check(foreignUntagged,"a thread of someone else carries no tag");
+   live2024::threadTag()=nullptr;
    live2024::setTraceFile({},false);
    std::error_code ignored;std::filesystem::remove(path,ignored);
  }

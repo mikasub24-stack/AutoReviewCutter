@@ -77,9 +77,15 @@ inline int recordFault(EXCEPTION_POINTERS* info){
     else std::snprintf(faultBuffer(),640,"0x%08lX in %s+0x%llX",code,base,offset);
     return EXCEPTION_EXECUTE_HANDLER;
 }
+// A thread of ours says what it is ("ui", "audio"); a thread that never did is one the plug-in made itself.
+inline const char*& threadTag(){static thread_local const char* tag=nullptr;return tag;}
 inline LONG WINAPI processFault(EXCEPTION_POINTERS* info){
     recordFault(info);
-    trace(std::string("PROCESS FAULT (not inside a guarded call): ")+faultBuffer());
+    const char* tag=threadTag();
+    trace(std::string("PROCESS FAULT (not inside a guarded call, thread=")+(tag?tag:"plug-in own thread")+"): "+faultBuffer());
+    // A thread the plug-in started for itself (timer, renderer) cannot be guarded from here. Ending the whole project because
+    // of it is worse than losing that thread: park it for good and keep the audio running.
+    if(!tag){trace("  that thread is parked; the project keeps running");for(;;)Sleep(INFINITE);}
     return EXCEPTION_EXECUTE_HANDLER;
 }
 // Only for the plug-in child process: names the crashing module in the trace before the process ends.
@@ -94,6 +100,7 @@ inline bool guardedImpl(void(*fn)(void*),void* context){
 inline bool guardedImpl(void(*fn)(void*),void* context){fn(context);return true;}
 #endif
 #else
+inline const char*& threadTag(){static thread_local const char* tag=nullptr;return tag;}
 inline void installProcessFaultTrace(){}
 inline bool guardedImpl(void(*fn)(void*),void* context){fn(context);return true;}
 #endif

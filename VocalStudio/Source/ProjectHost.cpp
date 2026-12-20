@@ -21,7 +21,7 @@ struct Shared {
     int block,fixture,delay;
     double rate;
     wchar_t path[4096];
-    volatile LONG stop,phase,slot,done,good,bad,editable,stage;
+    volatile LONG stop,phase,slot,done,good,bad,editable,stage,faulted;
     volatile LONG submitted,completed,reset,editor,key,ack;
     char error[4096];
     Packet queue[capacity];
@@ -66,6 +66,7 @@ struct Panel final:juce::DocumentWindow {
     void closeButtonPressed() override {setVisible(false);}
 };
 void audio(Shared& s,HANDLE work,Live2024Rack* rack,std::mutex& uiLock){
+    live2024::threadTag()="audio";
     SetThreadPriority(GetCurrentThread(),THREAD_PRIORITY_HIGHEST);
     juce::ScopedNoDenormals noDenormals;
     while(!get(s.stop)){
@@ -95,6 +96,7 @@ void audio(Shared& s,HANDLE work,Live2024Rack* rack,std::mutex& uiLock){
     }
 }
 int worker(Shared& s,HANDLE work){
+    live2024::threadTag()="ui";
     if(s.block<16||s.block>limit||!std::isfinite(s.rate)||s.rate<8000||s.rate>384000||s.path[4095])return 4;
     juce::ScopedJuceInitialiser_GUI gui;
     juce::AudioPluginFormatManager formats;
@@ -133,13 +135,29 @@ int worker(Shared& s,HANDLE work){
         s.delay=rack->delaySamples();
     }
     std::unique_ptr<Panel> window;
+    int windowSlot=-1;          // which slot's plug-in window is open (0-based), or -1
+    unsigned seenBroken=0;
+    int uiFaults=0;
     std::mutex uiLock;
     // Closing a plug-in window calls into the plug-in too: do it with processing paused, and never destroy what a fault touched.
     const auto closeWindow=[&]{
         if(!window)return;
         std::lock_guard<std::mutex> lock(uiLock);
         auto* raw=window.release();
+        windowSlot=-1;
         if(!live2024::guarded([&]{delete raw;}))live2024::trace("EDITOR CLOSE FAULT (ignored): "+live2024::lastFault());
+    };
+    // A plug-in that crashed is never touched again: its window is only hidden and then left alone, and its button is switched off.
+    const auto retire=[&](int slot,const char* why){
+        if(slot<0||slot>=20)return;
+        InterlockedAnd(&s.editable,~(1L<<slot));
+        InterlockedOr(&s.faulted,1L<<slot);
+        live2024::trace(std::string("  slot ")+std::to_string(slot+1)+" switched off: "+why);
+        if(window&&windowSlot==slot){
+            std::lock_guard<std::mutex> lock(uiLock);
+            auto* raw=window.release();windowSlot=-1;
+            live2024::guarded([&]{raw->setVisible(false);});   // never deleted
+        }
     };
     std::thread dsp([&]{audio(s,work,rack.get(),uiLock);});
     put(s.slot,-1);put(s.phase,1);
@@ -148,7 +166,19 @@ int worker(Shared& s,HANDLE work){
         MSG msg{};
         for(int i=0;i<64&&PeekMessageW(&msg,nullptr,0,0,PM_REMOVE);++i){
             if(msg.message==WM_QUIT){put(s.stop,1);break;}
-            TranslateMessage(&msg);DispatchMessageW(&msg);
+            const bool clean=live2024::guarded([&]{TranslateMessage(&msg);DispatchMessageW(&msg);});
+            if(!clean){
+                // A plug-in window crashed while handling its own message (paint, timer, mouse). Keep the project running.
+                if(++uiFaults<=20)live2024::trace("UI FAULT slot="+std::to_string(windowSlot+1)+": "+live2024::lastFault());
+                retire(windowSlot,"its window crashed");
+            }
+        }
+        if(rack){
+            const unsigned now=rack->brokenSlots();
+            if(now!=seenBroken){
+                for(int i=0;i<20;++i)if((now&~seenBroken)&(1u<<i))retire(i,"it crashed while processing sound and is bypassed");
+                seenBroken=now;
+            }
         }
         if(window&&!window->isVisible())closeWindow();
         const int editor=InterlockedExchange(&s.editor,0)-1;
@@ -163,7 +193,7 @@ int worker(Shared& s,HANDLE work){
                     if(view)made=new Panel(name(editor),std::move(view));
                 });
             }
-            if(clean)window.reset(made);
+            if(clean){window.reset(made);windowSlot=editor;}
             else{
                 // The plug-in crashed while its window opened. Keep the project running and stop offering that window.
                 live2024::trace("EDITOR FAULT slot="+std::to_string(editor+1)+": "+live2024::lastFault());

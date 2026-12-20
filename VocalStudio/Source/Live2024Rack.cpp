@@ -233,6 +233,7 @@ Live2024Rack::~Live2024Rack(){
     for(auto& list:chains)for(auto& insert:list)insert.release();
 }
 bool Live2024Rack::Insert::prepare(double sr,int n){
+    keep.setSize(2,std::max(n,1),false,false,true);
     if(legacy)return legacy->prepare(sr,n)&&legacy->inputs()==in&&legacy->outputs()==out;
     if(!plugin)return false;
     plugin->setRateAndBufferSizeDetails(sr,n);
@@ -240,13 +241,27 @@ bool Live2024Rack::Insert::prepare(double sr,int n){
     return plugin->getTotalNumInputChannels()==in&&plugin->getTotalNumOutputChannels()==out;
 }
 bool Live2024Rack::Insert::process(juce::AudioBuffer<float>& stereo,int n,juce::MidiBuffer& events){
+    if(broken)return true;
+    const bool canKeep=keep.getNumSamples()>=n&&stereo.getNumChannels()>=2;
+    if(canKeep)for(int c=0;c<2;++c)keep.copyFrom(c,0,stereo,c,0,n);
     if(in==1){
         auto* l=stereo.getWritePointer(0);const auto* r=stereo.getReadPointer(1);
         for(int i=0;i<n;++i)l[i]=.5f*(l[i]+r[i]);
         if(out==2)stereo.clear(1,0,n);
     }
     juce::AudioBuffer<float> view(stereo.getArrayOfWritePointers(),std::max(in,out),n);
-    events.clear();if(plugin)plugin->processBlock(view,events);else if(!legacy->process(view,n))return false;
+    events.clear();
+    bool ok=true;
+    const bool clean=live2024::guarded([&]{if(plugin)plugin->processBlock(view,events);else ok=legacy->process(view,n);});
+    if(!clean){
+        // The plug-in crashed on the audio thread. Keep the project alive: skip this plug-in from now on (it is never destroyed,
+        // whatever it touched is unusable) and pass the block on as it came in.
+        broken=true;
+        live2024::trace("AUDIO FAULT slot="+std::to_string(slotNo)+" (plug-in bypassed from now on): "+live2024::lastFault());
+        if(canKeep)for(int c=0;c<2;++c)stereo.copyFrom(c,0,keep,c,0,n);
+        return true;
+    }
+    if(!ok)return false;
     if(out==1)stereo.copyFrom(1,0,stereo,0,0,n);
     for(int c=0;c<2;++c)for(int i=0;i<n;++i)
         if(!std::isfinite(stereo.getSample(c,i))||std::abs(stereo.getSample(c,i))>12.f)return false;
@@ -281,6 +296,7 @@ std::unique_ptr<Live2024Rack> Live2024Rack::load(const live2024::Profile& p,juce
                 outEnergy+=double(x)*x;
             }
         }
+        if(insert.broken){note("    signal test: the plug-in crashed while processing -> fail");return false;}
         // Delays, pitch correction and hard gates need not respond to this short tone.
         // For ordinary EQ/compression a silent load is insufficient.
         const bool canBeSilent=at(effect.bus)==Verb||at(effect.bus)==Plate||at(effect.bus)==Echo
@@ -384,6 +400,7 @@ std::unique_ptr<Live2024Rack> Live2024Rack::load(const live2024::Profile& p,juce
                 }
                 progress(slotIndex,4,0);
                 Insert insert{std::move(plugin),{},in,out};
+                insert.slotNo=slotIndex+1;
                 bool prepared=false,qualified=false;
                 if(!live2024::guarded([&]{
                     prepared=insert.prepare(sr,n);
@@ -413,6 +430,7 @@ std::unique_ptr<Live2024Rack> Live2024Rack::load(const live2024::Profile& p,juce
                 if(!legacy){why=u("không mở được plugin VST2");note("  legacy open failed");continue;}
                 const auto in=legacy->inputs(),out=legacy->outputs();
                 Insert insert{{},std::move(legacy),in,out};
+                insert.slotNo=slotIndex+1;
                 // An asynchronous room cannot be clocked by a tight offline loop.
                 if(effect.name!="ArtsAcousticReverb"&&!qualifies(insert,effect)){why=u("không đạt thử tín hiệu");continue;}
                 if(insert.latency()<0||insert.latency()>int(sr*.25)){why=u("độ trễ plugin không hợp lệ");continue;}
@@ -490,7 +508,10 @@ std::unique_ptr<juce::Component> Live2024Rack::slotEditor(int i){
     return std::make_unique<juce::GenericAudioProcessorEditor>(*s.modern);
 }
 bool Live2024Rack::run(Bus b,juce::AudioBuffer<float>& z,int n){
-    for(auto& ins:chains[b])if(!ins.process(z,n,midi))return false;
+    for(auto& ins:chains[b]){
+        if(!ins.process(z,n,midi))return false;
+        if(ins.broken&&ins.slotNo>0)brokenMask.fetch_or(1u<<(ins.slotNo-1));
+    }
     return true;
 }
 void Live2024Rack::render(const float* mic,bool monitoring,float phoneGain,float balance,const juce::AudioBuffer<float>& beat,

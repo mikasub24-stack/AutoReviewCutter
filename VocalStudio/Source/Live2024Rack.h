@@ -23,11 +23,17 @@ public:
     void render(const float* mic,bool monitoring,float phoneGain,float balance,const juce::AudioBuffer<float>& beat,
                 float* const* outputs,int channels,int frames);
     std::atomic<float> micPeak{0.f},mixPeak{0.f},fxPeak{0.f};
+    // Bit i-1 is set once slot i crashed while processing and was bypassed.
+    unsigned brokenSlots() const noexcept {return brokenMask.load();}
 private:
+    std::atomic<unsigned> brokenMask{0};
     struct Insert {
         std::unique_ptr<juce::AudioPluginInstance> plugin;
         std::unique_ptr<LegacyLiveEffect> legacy;
         int in=2,out=2;
+        bool broken=false;                 // the plug-in crashed while processing: it is skipped from now on and never touched again
+        int slotNo=0;                      // 1..20, for the trace and the window
+        juce::AudioBuffer<float> keep;     // the block as it came in, to hand on unchanged when the plug-in crashes
         void release(){if(plugin)plugin->releaseResources();if(legacy)legacy->release();}
         void reset(){if(plugin)plugin->reset();if(legacy)legacy->reset();}
         bool process(juce::AudioBuffer<float>&,int,juce::MidiBuffer&);
