@@ -7,6 +7,7 @@
 #include <juce_gui_extra/juce_gui_extra.h>
 #include <cstring>
 #include "RoomClient.h"
+#include "Live2024Guard.h"
 
 struct LegacyLiveEffect::Data {
     std::unique_ptr<RoomClient> room;
@@ -108,32 +109,44 @@ LegacyLiveEffect::~LegacyLiveEffect()=default;
 std::unique_ptr<LegacyLiveEffect> LegacyLiveEffect::open(const juce::File& path,live2024::LegacyBank bank,
                                                         double sr,int n){
 #if JUCE_WINDOWS
-    if(!path.existsAsFile()||!path.hasFileExtension("dll")||bank.payload.empty())return {};
+    // Every refusal says why in the trace, so a plug-in that will not open can be diagnosed from the log alone.
+    auto refuse=[&](const char* why)->std::unique_ptr<LegacyLiveEffect>{live2024::trace(std::string("    legacy open refused: ")+why);return {};};
+    if(!path.existsAsFile()||!path.hasFileExtension("dll")||bank.payload.empty())return refuse("file missing, not a .dll, or empty bank");
     auto instance=std::unique_ptr<LegacyLiveEffect>(new LegacyLiveEffect());
     auto& d=*instance->data;
     d.id=bank.id;d.sampleRate=sr;d.block=n;
     d.module=LoadLibraryExW(path.getFullPathName().toWideCharPointer(),nullptr,
                            LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR|LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
     if(!d.module){
-        if(GetLastError()!=ERROR_BAD_EXE_FORMAT||
+        const auto error=GetLastError();
+        live2024::trace("    LoadLibrary failed, Windows error "+std::to_string(unsigned(error))+" for "+path.getFileName().toStdString());
+        if(error!=ERROR_BAD_EXE_FORMAT||
            !((bank.id==0x41415262u&&path.getFileName().equalsIgnoreCase("ArtsAcousticReverb.dll"))||
-             (bank.id==0x54657374u&&path.getFileName().equalsIgnoreCase("RoomTest32.dll"))))return {};
+             (bank.id==0x54657374u&&path.getFileName().equalsIgnoreCase("RoomTest32.dll"))))return refuse("module did not load");
         d.room=std::make_unique<RoomClient>();
         d.room->file=path;d.room->id=bank.id;
         d.room->payload.assign(bank.payload.begin(),bank.payload.end());
-        if(!d.room->start(sr,n))return {};
+        if(!d.room->start(sr,n))return refuse("32-bit room helper did not start");
         return instance;
     }
     using Entry=vst_effect_t*(VST_FUNCTION_INTERFACE*)(vst_host_callback_t);
-    const auto entry=reinterpret_cast<Entry>(GetProcAddress(d.module,"VSTPluginMain"));
-    if(!entry)return {};
+    // VST 2.4 plug-ins export VSTPluginMain; older ones export "main" for the same entry point.
+    auto entry=reinterpret_cast<Entry>(GetProcAddress(d.module,"VSTPluginMain"));
+    if(!entry)entry=reinterpret_cast<Entry>(GetProcAddress(d.module,"main"));
+    if(!entry)return refuse("no VSTPluginMain or main export");
     Data::loading=&d;d.effect=entry(&Data::host);Data::loading=nullptr;
-    if(!d.effect||std::uint32_t(d.effect->magic_number)!=VST_MAGICNUMBER||!d.effect->control)return {};
+    if(!d.effect)return refuse("entry point returned no effect");
+    if(std::uint32_t(d.effect->magic_number)!=VST_MAGICNUMBER||!d.effect->control)return refuse("not a VST2 effect (magic number)");
     d.effect->host_internal=&d;
     d.dispatch(VST_EFFECT_OPCODE_CREATE);d.opened=true;
     auto& e=*d.effect;
-    if(std::uint32_t(e.unique_id)!=bank.id||!e.process_float||
-       !(e.flags&VST_EFFECT_FLAG_CHUNKS)||!d.configure(sr,n))return {};
+    live2024::trace("    legacy effect: id="+std::to_string(std::uint32_t(e.unique_id))+" wanted="+std::to_string(bank.id)
+                    +" flags="+std::to_string(std::uint32_t(e.flags))+" in="+std::to_string(e.num_inputs)+" out="+std::to_string(e.num_outputs)
+                    +" float="+std::to_string(e.process_float?1:0)+" chunks="+std::to_string((e.flags&VST_EFFECT_FLAG_CHUNKS)?1:0));
+    if(std::uint32_t(e.unique_id)!=bank.id)return refuse("plug-in id differs from the project's");
+    if(!e.process_float)return refuse("no float processing");
+    if(!(e.flags&VST_EFFECT_FLAG_CHUNKS))return refuse("plug-in does not store its state as a chunk");
+    if(!d.configure(sr,n))return refuse("sample rate / block size / channels not accepted");
     // The plugin owns any licensing checks. Only load the ordinary FXB payload
     // into the exact ID and verify the state rather than guessing success.
     std::vector<std::uint8_t> chunk(bank.payload.begin(),bank.payload.end());
@@ -142,8 +155,10 @@ std::unique_ptr<LegacyLiveEffect> LegacyLiveEffect::open(const juce::File& path,
     const auto got=d.dispatch(VST_EFFECT_OPCODE_GET_CHUNK_DATA,0,0,&observed);
     const bool same=observed&&got==intptr_t(bank.payload.size())
         &&std::memcmp(observed,bank.payload.data(),bank.payload.size())==0;
-    if(loaded<0||(!same&&(loaded==0||!observed||got<=0||got>1024*1024)))return {};
-    if(!instance->prepare(sr,n))return {};
+    live2024::trace("    legacy state: sent="+std::to_string(chunk.size())+"B setChunk="+std::to_string(std::int64_t(loaded))
+                    +" readBack="+std::to_string(std::int64_t(got))+"B identical="+std::to_string(same?1:0));
+    if(loaded<0||(!same&&(loaded==0||!observed||got<=0||got>1024*1024)))return refuse("plug-in did not accept the project's state");
+    if(!instance->prepare(sr,n))return refuse("prepare failed");
     return instance;
 #else
     juce::ignoreUnused(path,bank,sr,n);return {};

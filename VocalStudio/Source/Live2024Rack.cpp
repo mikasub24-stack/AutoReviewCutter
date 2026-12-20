@@ -24,6 +24,64 @@ struct ApplyPreset : juce::ExtensionsVisitor {
         loaded=!p.empty()&&v.setPreset(juce::MemoryBlock(p.data(),p.size()));
     }
 };
+// The strict VST3 preset load above only succeeds if the component state, the controller's setComponentState and the
+// controller's setState all answer "ok". The Waves controllers answer "not implemented"/"false" to the secondary calls even
+// though their processing component accepts the state, so every Waves slot was refused. This is the restore a DAW performs:
+// JUCE sets the component state, mirrors it into the controller and ignores the secondary result codes. It returns nothing,
+// so acceptance is judged by reading the component state back and comparing it with the project's data.
+std::vector<std::uint8_t> componentState(juce::AudioProcessor& plugin){
+    juce::MemoryBlock block;
+    plugin.getStateInformation(block);
+    if(const auto xml=juce::AudioProcessor::getXmlFromBinary(block.getData(),int(block.getSize())))
+        if(const auto* c=xml->getChildByName("IComponent")){
+            juce::MemoryBlock bytes;
+            if(bytes.fromBase64Encoding(c->getAllSubText())){
+                const auto* p=static_cast<const std::uint8_t*>(bytes.getData());
+                return std::vector<std::uint8_t>(p,p+bytes.getSize());
+            }
+        }
+    return {};
+}
+double likeness(const std::vector<std::uint8_t>& a,const std::vector<std::uint8_t>& b){
+    if(a.empty()||b.empty())return 0;
+    const auto n=std::min(a.size(),b.size());
+    std::size_t same=0;
+    for(std::size_t i=0;i<n;++i)if(a[i]==b[i])++same;
+    return double(same)/double(std::max(a.size(),b.size()));
+}
+juce::String head(const std::vector<std::uint8_t>& v){
+    juce::String text;
+    for(std::size_t i=0;i<std::min<std::size_t>(v.size(),24);++i)text+=juce::String::toHexString(int(v[i])).paddedLeft('0',2)+" ";
+    return text.trim();
+}
+struct Restore {
+    bool accepted=false;
+    std::size_t before=0,after=0,wanted=0;
+    double toProject=0,beforeToProject=0;
+    juce::String detail;
+};
+Restore restoreState(juce::AudioProcessor& plugin,const live2024::Effect& e){
+    Restore r;
+    const auto before=componentState(plugin);
+    juce::XmlElement state("VST3PluginState");
+    state.createNewChildElement("IComponent")->addTextElement(juce::MemoryBlock(e.component.data(),e.component.size()).toBase64Encoding());
+    if(!e.controller.empty())
+        state.createNewChildElement("IEditController")->addTextElement(juce::MemoryBlock(e.controller.data(),e.controller.size()).toBase64Encoding());
+    juce::MemoryBlock block;
+    juce::AudioProcessor::copyXmlToBinary(state,block);
+    plugin.setStateInformation(block.getData(),int(block.getSize()));
+    const auto after=componentState(plugin);
+    r.before=before.size();r.after=after.size();r.wanted=e.component.size();
+    r.toProject=likeness(after,e.component);r.beforeToProject=likeness(before,e.component);
+    // Accepted when the plug-in now reports the project's data (or already did), or when its state clearly moved away from
+    // its default. A plug-in that ignored the data reports exactly the state it had, which differs from the project's.
+    r.accepted=!after.empty()&&(r.toProject>=.98||r.beforeToProject>=.98||after!=before);
+    r.detail="before="+juce::String(int(r.before))+"B after="+juce::String(int(r.after))+"B project="+juce::String(int(r.wanted))
+        +"B  likeness(after,project)="+juce::String(r.toProject,3)+" likeness(before,project)="+juce::String(r.beforeToProject,3)
+        +" changed="+juce::String(after!=before?1:0)+"\n    project head: "+head(e.component)+"\n    before  head: "+head(before)
+        +"\n    after   head: "+head(after);
+    return r;
+}
 // A third-party instance that failed half-way is never destroyed while this process lives: tearing down a
 // half-initialised WaveShell class, or unloading the shell between slots, is what ended the previous builds.
 void keep(std::unique_ptr<juce::AudioPluginInstance> instance){
@@ -243,7 +301,21 @@ std::unique_ptr<Live2024Rack> Live2024Rack::load(const live2024::Profile& p,juce
                     why=check.stateBytes<48?u("plugin không trả được trạng thái để đối chiếu mã"):u("khác mã plugin");
                     keep(std::move(plugin));continue;
                 }
-                if(!check.loaded){why=u("plugin không nhận preset của project");keep(std::move(plugin));continue;}
+                if(!check.loaded){
+                    // Strict VST3 load refused (Waves controllers do this); restore the way a DAW does and verify by reading back.
+                    note("  strict preset load refused; restoring state through the plug-in's own state call");
+                    Restore restored;
+                    if(!live2024::guarded([&]{restored=restoreState(*plugin,effect);})){
+                        why=u("plugin sập khi nạp trạng thái · ")+fault();note("  CRASH in state restore: "+fault());
+                        keep(std::move(plugin));continue;
+                    }
+                    note("  state restore: "+restored.detail);
+                    if(!restored.accepted){
+                        why=u("plugin không nhận preset của project (trạng thái không đổi sau khi nạp)");
+                        keep(std::move(plugin));continue;
+                    }
+                    note("  state restore accepted");
+                }
                 progress(slotIndex,4,0);
                 Insert insert{std::move(plugin),{},in,out};
                 bool prepared=false,qualified=false;

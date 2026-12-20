@@ -2,6 +2,9 @@
 
 Ứng dụng Windows x64 để hát trên beat, thu micro qua sound card và mix vocal tại máy. Dự án nằm trong `VocalStudio/`, nhánh `vocal-studio`, không sửa Chùa Việt Online.
 
+## 1.5.31 · Nạp được plugin Waves của project HÁT LIVE 2024
+**Nạp project HÁT LIVE 2024 (1.5.31):** bản 1.5.30 nạp được 10/20 ô; toàn bộ plugin Waves (RVerb, SuperTap, SoundShifter, NS1, RVox, CLA-2A, RDeEsser, C4, L2) bị từ chối vì hàm nạp preset VST3 "nghiêm" coi bước đồng bộ phụ của bộ điều khiển Waves là lỗi dù phần xử lý âm thanh đã nhận preset. Nay khi hàm nghiêm bị từ chối, app nạp trạng thái theo đường JUCE dùng cho DAW (bỏ qua mã lỗi phụ, vẫn đồng bộ bộ điều khiển) rồi **đọc lại trạng thái để kiểm tra**: chỉ nhận khi plugin trả đúng dữ liệu của project hoặc trạng thái đã đổi khỏi mặc định; nếu trạng thái không đổi thì vẫn để tắt để khỏi sai màu. T-RackS CS (VST2) nay ghi rõ lý do từng bước vào `HAT-LIVE-2024.trace.log` (lỗi LoadLibrary, mã plugin, trạng thái nạp) và thử thêm điểm vào `main` của VST2 đời cũ. Chưa kiểm thử được trong môi trường dựng (không có Waves/T-RackS thật): cần chạy thử trên máy có các plugin.
+
 ## 1.5.30 · Nạp project HÁT LIVE 2024 không sập cả project
 **Nạp project HÁT LIVE 2024 (1.5.30):** mỗi plugin được nạp trong vùng bắt lỗi riêng; plugin sập (ví dụ 0xc0000005) chỉ làm hỏng đúng ô đó, không kéo cả project. Plugin lỗi giữa chừng không bị huỷ để WaveShell không bị gỡ/nạp lại. App ghi từng bước vào `%APPDATA%\VocalStudio\Presets\HAT-LIVE-2024.trace.log` (tên plugin, lý do từng ô lỗi, module gây sập) và hiện tóm tắt trong bảng PJ.
 
