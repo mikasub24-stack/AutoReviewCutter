@@ -2,6 +2,10 @@
 
 Ghi chú để người/trợ lý khác (Codex…) làm tiếp từ repo. Cập nhật: 2026-12-17.
 
+## Cập nhật 20/12: bản 1.26.77 (Syracuse: bỏ thuyền khi chìm, hết lội nước tới gối, cảnh biển không phủ cát sa mạc)
+- `native-battle.js` thêm `abandonShip`; `native-move.js` thêm `newOverboard/stepOverboard/dryGround`; `native-cover.js` `looksDesert(sc,col,coast)` theo lời kể/ven biển, không theo màu đất; `native-stage.js` đổi `coast_sand_01` → `dry_ground_01` khi không có bờ nước; `src/life-plan.js` thêm lời dặn cảnh ven biển. Bài kiểm mới `life-ship-crew`. Chi tiết: `docs/muse-1.26.77-notes.md`.
+- Cảnh biển có bộ binh giữa nước: `native-quay-plan.js` (thuần) + `native-quay.js` dựng bến đá; `native-stage.js` mặc định `dry_ground_01` cho nền `ground` trong cảnh có trận đánh. Chưa xem bằng video thật; còn mở: lính chưa đứng trên boong tàu tĩnh (đứng trên bến cạnh tàu).
+
 ## Cập nhật 20/12: bản 1.26.76 (đánh trận không còn quay vòng, có công sự và đồi cát)
 - Mới trong `MuseVideoStudio/live3d-overlay/web`: `native-move.js` (bước đi lính, lái xe, hướng đội hình; thuần), `native-field.js` (bố trí công sự + gò đất; thuần), `native-cover.js` (dựng hình bằng THREE, bọc `S.env.hgt` để gò đất tính vào độ cao). `native-battle.js` nối cả ba; `native-crowd.js` có tường (`setWalls`). Chi tiết: `docs/muse-1.26.76-notes.md`.
 - Bài kiểm mới `life-move`, `life-field` đã đăng ký trong `test/run.cjs`. Chạy từng file `node --test test/life-*.test.cjs` (cả bộ `run.cjs` mất > 5 phút).

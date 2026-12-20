@@ -547,7 +547,12 @@ export function buildNativeScene(scene,renderer,s,actorIds=[],skyLight=null,libr
   }
   terrain.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
   terrain.computeVertexNormals();const gm=mats[s.terrain.mat].clone();gm.vertexColors=true;
-  const groundPbr=s.terrain.texture&&textureLibrary ? textureLibrary(s.terrain.texture):null;
+  // Nền «ground» tự vẽ có vân sin lớn, dưới trời mưa trông như cát gợn sóng: cảnh thành phố / trận đánh không nói sa mạc, không có bờ biển
+  // thì dùng ảnh đất khô vùng Địa Trung Hải. Cát ven biển (coast_sand_01) chỉ hợp bãi biển và sa mạc: phủ lên cả nền thành phố cũng thành sa mạc.
+  const desertWords=/desert|sahara|gobi|sa m[aạ]c|libya|dune|beach|b[aã]i bi[eể]n|b[aã]i c[aá]t/i.test(JSON.stringify([s.period,s.battle&&s.battle.note]));
+  const plainLand=!s.terrain.shoreline&&!['dunes','coast'].includes(s.terrain.landform)&&!desertWords;
+  const groundTexture=s.terrain.texture==='coast_sand_01'&&plainLand?'dry_ground_01':s.terrain.texture||(s.battle&&mats[s.terrain.mat]?.finish==='ground'&&plainLand?'dry_ground_01':undefined);
+  const groundPbr=groundTexture&&textureLibrary ? textureLibrary(groundTexture):null;
   if(groundPbr){
     gm.map=groundPbr.diff;gm.normalMap=groundPbr.nor;gm.roughnessMap=groundPbr.rough;
     gm.normalScale.set(.58,.58);gm.roughness=.94;gm.userData.nativeOwnedPbr=true;
@@ -651,7 +656,7 @@ export function buildNativeScene(scene,renderer,s,actorIds=[],skyLight=null,libr
   }
   // Nền không đen: màu Muse chọn nhân với ảnh vân đất làm tối hai lần, nên khi có vân đất chỉ giữ sắc độ của màu;
   // không có vân thì giữ độ sáng tối thiểu của đất thật dưới trời.
-  {const hsl={};gm.color.getHSL(hsl);if(groundPbr){const mean={coast_sand_01:114,brown_mud_02:68,dry_ground_01:121,mud_forest_diff:36,burned_ground_01:85,forest_ground_04:90,leafy_grass:131,red_laterite_soil_stones:68}[s.terrain.texture]??100,lin=Math.pow(mean/255,2.2);gm.color.setHSL(hsl.h,Math.min(hsl.s*.8,.4),.75).multiplyScalar(THREE.MathUtils.clamp(.095/(lin*.52),.8,2.6));gm.userData.albedo=gm.color.clone().multiplyScalar(lin);}   /* vân đất tối (bùn) được nâng để mặt đất dưới trời có độ sáng thật, không thành đen */else if(hsl.l<.3)gm.color.setHSL(hsl.h,hsl.s,.3);}
+  {const hsl={};gm.color.getHSL(hsl);if(groundPbr){const mean={coast_sand_01:114,brown_mud_02:68,dry_ground_01:121,mud_forest_diff:36,burned_ground_01:85,forest_ground_04:90,leafy_grass:131,red_laterite_soil_stones:68}[groundTexture]??100,lin=Math.pow(mean/255,2.2);gm.color.setHSL(hsl.h,Math.min(hsl.s*.8,.4),.75).multiplyScalar(THREE.MathUtils.clamp(.095/(lin*.52),.8,2.6));gm.userData.albedo=gm.color.clone().multiplyScalar(lin);}   /* vân đất tối (bùn) được nâng để mặt đất dưới trời có độ sáng thật, không thành đen */else if(hsl.l<.3)gm.color.setHSL(hsl.h,hsl.s,.3);}
   // Chân trời không lộ mép: một vạt đất rộng quanh khu cảnh, nối liền mép nền rồi lên đồi xa và tan vào sương,
   // nên nhìn xa không thấy cạnh của mặt phẳng.
   {

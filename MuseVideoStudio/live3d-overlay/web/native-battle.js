@@ -15,8 +15,10 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const PRE_GUN = /ancient|medieval|classic|bronze|iron|fiction/;   // thời trước thuốc súng: giáo, khiên, lao, tên; không chớp nòng, không vệt đạn
 
 import { unitAt, slot } from './native-battle-plan.js';
+import { buildQuay } from './native-quay.js';
+import { quayRects, boatBoxes, unitSpots } from './native-quay-plan.js';
 import { Crowd } from './native-crowd.js';
-import { newWalker, stepWalker, formationYaw, formationRadius, effectiveDef, headingOf, newVehicle, stepVehicle, separate, lineBlockedBy, RUN_CAP } from './native-move.js';
+import { newWalker, stepWalker, formationYaw, formationRadius, effectiveDef, headingOf, newVehicle, stepVehicle, separate, lineBlockedBy, newOverboard, stepOverboard, dryGround, RUN_CAP } from './native-move.js';
 import { blockedByGround } from './native-sight.js';
 import { enrichBattleMotion } from './native-motion.js';
 import { buildCover } from './native-cover.js';
@@ -165,7 +167,9 @@ export class NativeBattle extends Battle {
     const S = this.S, plan = this.plan, H = this.H();
     this.units = []; this.walk = new Crowd(); this.cover = null;
     // công sự + gò cát đúng chỗ hai bên đứng bắn; lỗi dựng không được làm hỏng cả cảnh
-    try { this.cover = buildCover(this.scene, S, plan, { sc: this.sc, pre: PRE_GUN.test(String(this.era || '')), sea: plan.units.some(u => SHIPS.has(u.kind)) && !plan.units.some(u => u.kind === 'infantry') }); if (this.cover) this.walk.setWalls(this.cover.walls); } catch (e) { console.warn('cover', e && e.message); this.cover = null; }
+    try { this.cover = buildCover(this.scene, S, plan, { sc: this.sc, pre: PRE_GUN.test(String(this.era || '')), coast: plan.units.some(u => SHIPS.has(u.kind)), sea: plan.units.some(u => SHIPS.has(u.kind)) && !plan.units.some(u => u.kind === 'infantry') }); if (this.cover) this.walk.setWalls(this.cover.walls); } catch (e) { console.warn('cover', e && e.message); this.cover = null; }
+    // cảnh trên mặt biển mà kịch bản đặt bộ binh giữa nước: dựng bến đá dưới chân lính (người không đứng được trên nước)
+    this.quay = null; try { this.quay = this.makeQuay(); } catch (e) { console.warn('quay', e && e.message); this.quay = null; }
     this.evDone = new Set(); this.pre = PRE_GUN.test(String(this.era || '')); this.miss = []; this.volT = new Map();
     for (const u of plan.units) {
       const sd = u.side === 'b' ? 1 : 0, side = sd ? this.sideB : this.sideA, nat = (side && (side.nat || side.id)) || (sd ? this.n1 : this.n0);
@@ -193,6 +197,13 @@ export class NativeBattle extends Battle {
       }
       this.units.push(unit);
     }
+  }
+  makeQuay() {
+    const land = this.scene.getObjectByName('native_terrain'); if (!land || !land.userData.water || !this.S.env || !this.S.env.hgt) return null;
+    if (this.plan.units.some(u => SHIPS.has(u.kind))) return null;   // tàu thật có boong riêng
+    const spots = unitSpots(this.plan.units, (u, p) => this.heading(u, p), slot); if (!spots.length) return null;
+    const boats = boatBoxes((this.sc.nativeStage && this.sc.nativeStage.objects) || []);
+    return buildQuay(this.scene, this.S, quayRects(spots), boats);
   }
   H() { return this.S.env && this.S.env.hgt ? (x, z) => this.S.env.hgt(x, z) : () => 0; }
   pNow() { return clamp(this.t / Math.max(.1, this.S.dur) * 100, 0, 100); }
@@ -225,8 +236,8 @@ export class NativeBattle extends Battle {
     this.t += dt; const fx = this.fx, R = this.R, H = this.H(), p = this.pNow();
     // biển thật có sóng (ocean.js): có đơn vị tàu thì thay mặt đất phẳng bằng mặt biển nhấp nhô, tàu nhấp nhô theo sóng
     if (this._sea === undefined) {
-      this._sea = this.units.some(u => SHIPS.has(u.def.kind));
-      if (this._sea) { const land = this.scene.getObjectByName('native_terrain'); const wt = !!(land && land.userData.water); this.ocean = makeOcean(this.scene, { size: 1500, y: wt ? 0 : -.04, wave: .32, seg: 300, color: wt && land.material && land.material.color ? '#' + land.material.color.getHexString() : '#1f5f78' }); if (wt) { land.visible = false; const ap = this.scene.getObjectByName('native_apron'); if (ap) ap.visible = false; } }   /* mặt đất là mặt nước: thay bằng biển; còn lại (bãi biển, đảo) biển phủ phần đất thấp hơn 0 */
+      this._sea = this.units.some(u => SHIPS.has(u.def.kind)) || !!this.quay;   // có bến đá thì cũng là cảnh biển: mặt nước thật có sóng
+      if (this._sea) { const land = this.scene.getObjectByName('native_terrain'); const wt = !!(land && land.userData.water); this._wl = wt ? 0 : -.04; this.ocean = makeOcean(this.scene, { size: 1500, y: wt ? 0 : -.04, wave: this.quay ? .2 : .32, seg: 300, color: wt && land.material && land.material.color ? '#' + land.material.color.getHexString() : '#1f5f78' }); if (wt) { land.visible = false; const ap = this.scene.getObjectByName('native_apron'); if (ap) ap.visible = false; } }   /* mặt đất là mặt nước: thay bằng biển; còn lại (bãi biển, đảo) biển phủ phần đất thấp hơn 0 */
     }
     if (this.ocean) this.ocean.update(dt, this.t);
     // sự kiện có giờ: pháo, không kích, khói, pháo sáng
@@ -266,7 +277,7 @@ export class NativeBattle extends Battle {
     for (const d of this.drops || []) d.update(dt);
     this.stepRocks(dt, H);
     for (const v of this._rm) { this.scene.remove(v.g); const i = this.vs.indexOf(v); if (i >= 0) this.vs.splice(i, 1); } this._rm.clear();
-    for (const v of this.vs) { if (v.crew) for (const a of v.crew) { a.mixer.update(dt); if (this.pre && SHIPS.has(v.kind)) { this.unmod(a); this.idle(a); } } const ud = v.ac && v.ac.userData; if (ud && ud.update) ud.update(this.t); }   /* chỉ quay cánh quạt và cử động tổ lái, không thêm pháo phòng không hay bom ngoài kịch bản */
+    for (const v of this.vs) { if (v.crew) for (const a of v.crew) { a.mixer.update(dt); if (this.pre && SHIPS.has(v.kind)) { if (v.burning) this.abandonShip(v, a, dt); else { this.unmod(a); this.idle(a); } } } const ud = v.ac && v.ac.userData; if (ud && ud.update) ud.update(this.t); }   /* chỉ quay cánh quạt và cử động tổ lái, không thêm pháo phòng không hay bom ngoài kịch bản */
     fx.update(dt);
   }
   stepMan(a, unit, s, k, yaw, speed, tc, shooting, dt, H) {
@@ -285,7 +296,9 @@ export class NativeBattle extends Battle {
     // đứng bắn thì nấp sau công sự gần nhất phía địch (bao cát, hầm, lô cốt), không đứng giữa bãi trống
     a._cov = false;
     if (still && this.cover && (k.do === 'fire' || k.do === 'hold' || k.do === 'prone') && tc) { const q = this.cover.shelter(unit.def.id, a.slot | 0, unit.def.count | 0, s.x, s.z, tc[0], tc[1]); if (q) { tx = q[0]; tz = q[1]; a._cov = true; } }
-    const [wx, wz] = this.walk.clearTarget(tx, tz, a.slot | 0);   // chỗ đứng trùng người nằm thì dời ra mép
+    let [wx, wz] = this.walk.clearTarget(tx, tz, a.slot | 0);   // chỗ đứng trùng người nằm thì dời ra mép
+    // bờ biển: chỗ đứng thấp hơn mặt nước thì dời lên chỗ khô (không để lính lội nước tới gối)
+    if (this.ocean && !a.horse) { const wl = (this._wl ?? 0) + .3; if (H(wx, wz) < wl) { const c = a._dry; if (!c || Math.abs(c.tx - wx) + Math.abs(c.tz - wz) > 1.2) { const q = dryGround(H, wx, wz, wl); a._dry = { tx: wx, tz: wz, x: q[0], z: q[1] }; } wx = a._dry.x; wz = a._dry.z; } }
     const w = a.w || (a.w = newWalker(a.pos.x, a.pz, a.yaw, a.slot | 0, unit.def.count | 0));
     w.x = a.pos.x; w.z = a.pz;
     stepWalker(w, { tx: wx, tz: wz, moving: !!s.moving, uspeed: speed, uyaw: yaw, enemyYaw: shooting && tc ? Math.atan2(tc[0] - a.pos.x, tc[1] - a.pz) : null,
@@ -381,6 +394,25 @@ export class NativeBattle extends Battle {
         this.arrowHit(p);
         if ((this.arrN = (this.arrN || 0) + 1) % 3 === 0) this.fx.emit('arrowhit', V3(p.x, gy + .3, p.z), .3, 0, null); }   /* tên cắm xuống: cứ ba mũi phát một tiếng, khỏi thành tràng */
     }
+  }
+  // tàu bốc cháy và đang chìm: lính trên boong lần lượt nhảy xuống nước (không ai đứng yên hay «đi bộ» trên boong nghiêng), nổi một lúc rồi chìm
+  abandonShip(v, a, dt) {
+    if (a.gone) return;
+    const R = this.R, fx = this.fx, ud = (v.ac && v.ac.userData) || {}, big = (ud.half || 8) > 12, st = v.sinkT || 0;
+    if (a.leave === undefined) a.leave = st + .3 + R() * (big ? 5 : 2.2);
+    if (!a.out) {
+      this.unmod(a); this.idle(a);
+      if (st < a.leave) { this.setAct(a, ['pose_crouch', 'pose_stand']); return; }
+      const w = a.root.getWorldPosition(V3(0, 0, 0)), p = v.g.position;
+      a.out = newOverboard(w.x, w.y, w.z, w.x - p.x, w.z - p.z, R);
+      if (a.root.parent) a.root.parent.remove(a.root); this.scene.add(a.root);
+      a.root.rotation.set(0, a.out.yaw, 0); this.setAct(a, ['pose_crouch', 'pose_stand']);
+    }
+    const o = a.out, wy = this.ocean ? this.ocean.height(o.x, o.z, this.t) * .8 : 0;
+    stepOverboard(o, dt, wy);
+    a.root.position.set(o.x, o.y, o.z);
+    if (o.splash) { o.splash = false; fx.puff('smoke', V3(o.x, wy + .2, o.z), V3(0, 1.2, 0), .6, .5, 1.8, 0xeef6f8, 0xffffff, false, .55, .5, 0); }
+    if (o.done) { a.gone = true; a.root.visible = false; }
   }
   // tàu thuyền: đi trên mặt nước (y=0), quay chậm, nhấp nhô theo sóng, có bọt sóng; galley chèo và bắn tên, tàu hiện đại bắn pháo/súng máy; trúng đòn thì cháy, nghiêng rồi chìm
   stepShip(v, unit, s, k, yaw, speed, tc, shooting, dt, H) {

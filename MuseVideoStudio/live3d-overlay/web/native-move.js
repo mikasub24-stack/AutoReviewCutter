@@ -146,3 +146,33 @@ export function headingOf(units, u, p, unitAt) {
   if (pv) return Math.atan2(k.at[0] - pv.at[0], k.at[1] - pv.at[1]) || 0;
   return 0;
 }
+
+// Lính trên tàu đang chìm: không đứng yên trên boong nghiêng mà nhảy xuống nước, bơi một lúc rồi chìm hẳn.
+// newOverboard(vị trí thế giới, hướng ra ngoài mạn, R): vòng cung ngắn (nhảy ra xa mạn, rơi theo trọng lực).
+export function newOverboard(x, y, z, dx, dz, R = Math.random) {
+  const l = Math.hypot(dx, dz) || 1, out = 1.4 + R() * 1.8;
+  return { x, y, z, vx: dx / l * out, vz: dz / l * out, vy: 2 + R() * 1.6, t: 0, t0: 0, wet: false, splash: false, done: false, yaw: Math.atan2(dx, dz) };
+}
+// Một bước: bay → chạm nước (splash=true đúng một lần) → nổi 2,6 s (đầu và vai trên mặt nước) → chìm dần 3,2 s → done.
+export function stepOverboard(o, dt, waterY = 0) {
+  o.t += dt;
+  if (!o.wet) {
+    o.vy -= 9.8 * dt; o.x += o.vx * dt; o.z += o.vz * dt; o.y += o.vy * dt;
+    if (o.y <= waterY && o.vy < 0) { o.wet = true; o.y = waterY - .2; o.t0 = o.t; o.splash = true; }
+  } else {
+    const s = o.t - o.t0; o.x += o.vx * .1 * dt; o.z += o.vz * .1 * dt;
+    o.y = waterY - .9 - Math.max(0, s - 2.6) * .55;
+    if (s > 5.8) o.done = true;
+  }
+  return o;
+}
+
+// Lính không lội nước tới gối: nếu chỗ đứng thấp hơn mặt nước (cộng biên sóng) thì dời lên chỗ khô gần nhất.
+// Đi ngược dốc trước (cả đội cùng dời về một phía, không tản ra hai bên), rồi mới tìm vòng quanh.
+export function dryGround(hgt, x, z, level, reach = 60) {
+  if (hgt(x, z) >= level) return [x, z];
+  const e = 3, gx = hgt(x + e, z) - hgt(x - e, z), gz = hgt(x, z + e) - hgt(x, z - e), gl = Math.hypot(gx, gz);
+  if (gl > 1e-3) for (let r = 2; r <= reach; r += 2) { const px = x + gx / gl * r, pz = z + gz / gl * r; if (hgt(px, pz) >= level) return [px, pz]; }
+  for (let r = 2; r <= reach; r += 2) { const n = Math.max(8, Math.round(r * .8)); for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r; if (hgt(px, pz) >= level) return [px, pz]; } }
+  return [x, z];
+}

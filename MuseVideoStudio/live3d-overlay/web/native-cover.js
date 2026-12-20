@@ -3,7 +3,10 @@
 import * as THREE from 'three';
 import { layoutField, shelterSpot, pushOutOfWalls } from './native-field.js';
 
-const DESERT_RE = /desert|sahara|libya|gobi|arid|dune|sand\b|sa m[aạ]c|c[aá]t\b|bir hakeim|el alamein|tobruk|negev|sinai|kuwait|iraq/i;
+// cảnh ven biển / có tàu: chỉ coi là sa mạc khi lời kể nói thẳng như vậy (bãi cát ven biển không phải sa mạc)
+const SEA_RE = /\bsea\b|ocean|coast|harbou?r|\bport\b|naval|galley|\bship|\bfleet|\bbay\b|shore|bi[eể]n|c[aả]ng|v[iị]nh|b[oờ] bi[eể]n|h[aả]i qu[aâ]n|chi[eế]n thuy[eề]n|h[aạ]m đ[oộ]i/i;
+const STRICT_DESERT_RE = /desert|sahara|gobi|sa m[aạ]c|libya|negev|sinai|bir hakeim|el alamein|tobruk/i;
+const DESERT_RE = /desert|sahara|libya|gobi|arid|dune|sa m[aạ]c|bir hakeim|el alamein|tobruk|negev|sinai|kuwait|iraq/i;   // «cát» / «sand» một mình là bãi biển, không phải sa mạc
 const hex = c => new THREE.Color(c);
 
 // màu nền đất lấy từ chính mặt đất của cảnh (để gò đất và đất đào ăn khớp)
@@ -13,16 +16,17 @@ function groundColour(land) {
   if (g && g.count > 8) { let r = 0, gg = 0, b = 0, n = 0; const step = Math.max(1, Math.floor(g.count / 40)); for (let i = 0; i < g.count; i += step) { r += g.getX(i); gg += g.getY(i); b += g.getZ(i); n++; } col.multiply(new THREE.Color(r / n, gg / n, b / n)); }
   return col;
 }
-export function looksDesert(sc, col) {
+export function looksDesert(sc, col, coast = false) {
   const text = [sc && sc.title, sc && sc.place, sc && sc.terrain && JSON.stringify(sc.terrain), sc && sc.war && JSON.stringify(sc.war), sc && sc.era].filter(Boolean).join(' ');
-  if (DESERT_RE.test(text)) return true;
-  return !!col && col.r > .42 && col.r - col.b > .16 && col.g > .3;   // đất màu cát
+  if (coast) return false;                                  // có tàu trong trận: ven biển, không có đồi cát
+  if (SEA_RE.test(text)) return STRICT_DESERT_RE.test(text);
+  return DESERT_RE.test(text);                              // chỉ khi lời kể / địa hình nói thẳng là sa mạc; màu đất vàng không đủ
 }
 
 export function buildCover(scene, S, plan, opts = {}) {
-  const { sc = {}, pre = false, sea = false } = opts, land = scene.getObjectByName('native_terrain');
+  const { sc = {}, pre = false, sea = false, coast = false } = opts, land = scene.getObjectByName('native_terrain');
   if (!S.env || !S.env.hgt || (land && land.userData.water)) return null;
-  const ground = groundColour(land), desert = looksDesert(sc, ground);
+  const ground = groundColour(land), desert = looksDesert(sc, ground, coast);
   const field = layoutField(plan, sc.war || {}, { pre, sea, desert, seed: (sc.seed ?? 7) | 0 });
   if (!field.works.length && !field.mounds.length) return null;
   // gò đất nâng cả độ cao mà người, xe và máy quay đi trên đó
