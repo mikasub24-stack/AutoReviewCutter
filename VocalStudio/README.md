@@ -2,6 +2,11 @@
 
 Ứng dụng Windows x64 để hát trên beat, thu micro qua sound card và mix vocal tại máy. Dự án nằm trong `VocalStudio/`, nhánh `vocal-studio`, không sửa Chùa Việt Online.
 
+## 1.5.33 · CLA-2A nhận đúng, giữ plugin khi đổi V3 ↔ HÁT LIVE
+**CLA-2A (MIC 7):** 1.5.32 nạp 19/20. Nhật ký cho thấy plugin đã mang đúng cài đặt của project; hai bản chỉ khác tên preset «Start Me Up» (24 byte), làm lệch mọi byte phía sau nên phép so từng byte chỉ ra 67% và app báo «không nhận preset». Nay app so riêng phần cài đặt XML của Waves và bỏ qua tên preset: giống thì nhận, khác một thông số thì vẫn không nhận (đã thử trên đúng 3 file `slot16.*.bin` của máy; nhật ký có thêm `sameSettings=`).
+
+**Không nạp lại mỗi lần:** đổi sang V3/V4 không đóng tiến trình plugin nữa mà giữ nguyên 20 plugin đã nạp; bấm HÁT LIVE lại là chạy ngay. Nếu tiến trình đã tắt hoặc đổi sound card/độ trễ thì app tự nạp lại như cũ. Chọn «Nạp project» mới thì bỏ bản đang giữ.
+
 ## 1.5.32 · 18/20 → 20/20 ô, có icon app
 **Giao diện (1.5.32):** bỏ màu hồng (nút «Giọng thợ» đổi sang xanh dương đậm); nút có bóng và dải sáng nên nổi lên; thẻ trạng thái PJ có vạch màu bên trái (xanh ngọc = sẵn sàng, xanh dương = đang nạp, hổ phách = cần xem); 20 ô plugin hiện thành 20 thẻ nổi, mỗi thẻ có chấm màu và nhãn Đã nạp / Lỗi / Chưa thử, cuộn được. Mã ở `Source/StudioCards.h`, nút ở `StudioLook::drawButtonBackground`.
 

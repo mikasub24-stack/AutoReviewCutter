@@ -43,7 +43,11 @@ public:
     bool loadLiveLevel();
     bool activateProject(std::unique_ptr<ProjectHost>);
     ProjectHost::State pollProject(){return live2024Rack?live2024Rack->poll():ProjectHost::State{};}
-    void disableLive2024();
+    // park=true keeps the loaded plug-in process so the next HÁT LIVE press resumes at once instead of loading 20 plug-ins again.
+    void disableLive2024(bool park=false);
+    bool resumeParkedProject();
+    void discardParkedProject(){parkedProject.reset();}
+    bool hasParkedProject() const noexcept{return parkedProject!=nullptr;}
     juce::StringArray referenceSlots()const{return live2024Rack?live2024Rack->slotLabels():juce::StringArray{};}
     bool referenceSlotEditable(int i)const{return live2024Rack&&live2024Rack->slotEditable(i);}
     bool showProjectSlot(int i){return live2024Rack&&live2024Rack->show(i);}
@@ -207,6 +211,7 @@ private:
     vocal::VoiceTone liveTone;
     vocal::LiveFormant liveFormant;
     std::unique_ptr<ProjectHost> live2024Rack;
+    std::unique_ptr<ProjectHost> parkedProject;
     bool liveFormantWas=false;
     vocal::VocalChain v3RoomFx;
     vocal::VoiceRide liveRider;

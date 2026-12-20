@@ -271,6 +271,12 @@ void KaraokePage::cancelLoad(){
 }
 void KaraokePage::useInstalledLive2024(){
     if(!canSwitchLive2024())return;
+    if(owner.engine.resumeParkedProject()){
+        hasLive2024Slots=true;forceToneSend=true;
+        projectNotice(u("HÁT LIVE · đã nạp 20/20"),live2024Report);
+        owner.status(u("Đang hát qua HÁT LIVE (dùng lại plugin đã nạp)."));
+        return;
+    }
     loadingLive2024=true;
     rememberLive2024(false);
     expandedProject=false;projectFraction=0;
@@ -338,6 +344,7 @@ void KaraokePage::installLive2024(){
                     return;
                 }
                 safe->live2024Installed=true;
+                safe->owner.engine.discardParkedProject();
                 safe->useInstalledLive2024();
             });
         });
@@ -371,8 +378,8 @@ void KaraokePage::chooseVocalStyle(bool four){
     if(owner.engine.live2024Active()){
         if(!canSwitchLive2024())return;
         hasLive2024Slots=false;
-        projectNotice(u("V3 đang chạy · PJ đã tắt"),live2024Report);
-        owner.engine.disableLive2024();
+        projectNotice(u("V3 đang chạy · PJ tạm tắt, bật lại không cần nạp"),live2024Report);
+        owner.engine.disableLive2024(true);
         forceToneSend=true;
         resized();
         owner.status(u("Đã về V3."));

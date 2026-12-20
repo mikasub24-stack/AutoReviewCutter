@@ -125,13 +125,24 @@ bool StudioEngine::activateProject(std::unique_ptr<ProjectHost> next){
     }
     return true;
 }
-void StudioEngine::disableLive2024(){
+void StudioEngine::disableLive2024(bool park){
     std::unique_ptr<ProjectHost> old;
     {
         const juce::ScopedLock guard(devices.getAudioCallbackLock());
         referenceEnabled=false;
         old.swap(live2024Rack);
     }
+    // A host that is still healthy waits with its 20 plug-ins loaded; a faulted one is simply dropped.
+    if(park&&old&&old->ready())parkedProject=std::move(old);
+}
+bool StudioEngine::resumeParkedProject(){
+    if(!parkedProject||isRecording()||isPlaying()||isEqListening())return false;
+    auto next=std::move(parkedProject);
+    // poll() notices a plug-in process that ended while parked; prepare() (inside activateProject) refuses a changed
+    // sample rate or block size. Either way the caller falls back to a normal load.
+    if(!next->poll().active)return false;
+    next->reset();
+    return activateProject(std::move(next));
 }
 void StudioEngine::loadLiveInstalledColor(){
     if(!callbackAttached)liveColorRack.loadKnown(pluginFormats,true);

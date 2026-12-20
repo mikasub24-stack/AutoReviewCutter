@@ -50,6 +50,27 @@ double likeness(const std::vector<std::uint8_t>& a,const std::vector<std::uint8_
     for(std::size_t i=0;i<n;++i)if(a[i]==b[i])++same;
     return double(same)/double(std::max(a.size(),b.size()));
 }
+// Waves keeps its preset as an XML tree inside a binary frame whose lengths move when a label changes. Only the tree counts,
+// and the preset's display name (SetupName) is a label, not a setting. CLA-2A already held the project's exact settings and
+// differed only by the name «Start Me Up», which shifted every later byte and made the byte-by-byte comparison read 67%.
+std::string presetTree(const std::vector<std::uint8_t>& v){
+    const std::string text(v.begin(),v.end());
+    const std::string close="</PresetChunkXMLTree>";
+    const auto a=text.find("<PresetChunkXMLTree"),b=text.find(close);
+    if(a==std::string::npos||b==std::string::npos||b<a)return {};
+    auto tree=text.substr(a,b+close.size()-a);
+    const std::string label=" SetupName=\"";
+    for(auto at=tree.find(label);at!=std::string::npos;at=tree.find(label,at)){
+        const auto end=tree.find('"',at+label.size());
+        if(end==std::string::npos)break;
+        tree.erase(at,end+1-at);
+    }
+    return tree;
+}
+bool samePreset(const std::vector<std::uint8_t>& a,const std::vector<std::uint8_t>& b){
+    const auto x=presetTree(a);
+    return !x.empty()&&x==presetTree(b);
+}
 juce::String head(const std::vector<std::uint8_t>& v){
     juce::String text;
     for(std::size_t i=0;i<std::min<std::size_t>(v.size(),24);++i)text+=juce::String::toHexString(int(v[i])).paddedLeft('0',2)+" ";
@@ -95,9 +116,11 @@ Restore restoreState(juce::AudioProcessor& plugin,const live2024::Effect& e,doub
     auto judge=[&](const std::vector<std::uint8_t>& after,const juce::String& label){
         last=after;
         r.after=after.size();r.toProject=likeness(after,e.component);
-        r.accepted=!after.empty()&&(r.toProject>=.98||r.beforeToProject>=.98||after!=before);
+        const bool same=samePreset(after,e.component);
+        r.accepted=!after.empty()&&(r.toProject>=.98||r.beforeToProject>=.98||same||after!=before);
         r.detail+=label+": after="+juce::String(int(r.after))+"B likeness(after,project)="+juce::String(r.toProject,3)
-            +" changed="+juce::String(after!=before?1:0)+" -> "+(r.accepted?"accepted":"not accepted")+"\n    ";
+            +" changed="+juce::String(after!=before?1:0)+" sameSettings="+juce::String(same?1:0)
+            +" -> "+(r.accepted?"accepted":"not accepted")+"\n    ";
     };
     r.detail="before="+juce::String(int(r.before))+"B project="+juce::String(int(r.wanted))+"B likeness(before,project)="
         +juce::String(r.beforeToProject,3)+"\n    project head: "+head(e.component)+"\n    before  head: "+head(before)+"\n    ";
