@@ -1,5 +1,6 @@
 #pragma once
 #include "MainComponent.h"
+#include "StudioCards.h"
 #include "YouTubeBrowser.h"
 class KaraokePage final : public juce::Component,private juce::Timer {
 public:
@@ -39,9 +40,10 @@ private:
     juce::Label toneTitle;
     juce::TextButton proVoice,toneReset,formantSwitch,live2024Button,installLive2024Button,referencePlugins;
     std::unique_ptr<ProjectHost> pendingProject;
-    juce::Label projectState;
+    NoticeCard projectState;
     juce::TextButton projectDetails,cancelProject;
-    juce::TextEditor projectList;
+    SlotCards projectCards;
+    juce::Viewport projectList;
     double projectFraction=0;
     juce::ProgressBar projectProgress{projectFraction};
     bool expandedProject=false;

@@ -133,9 +133,8 @@ KaraokePage::KaraokePage(StudioMain& main):owner(main),browser(main.engine.liveM
         controls.addChildComponent(c);
     projectState.setFont(juce::Font(juce::FontOptions(14.f)));
     projectState.setJustificationType(juce::Justification::centredLeft);
-    projectState.setColour(juce::Label::backgroundColourId,juce::Colour(0xff1e2d3a));
     projectProgress.setPercentageDisplay(true);
-    projectList.setMultiLine(true);projectList.setReadOnly(true);projectList.setScrollbarsShown(true);
+    projectList.setViewedComponent(&projectCards,false);projectList.setScrollBarsShown(true,false);projectList.setScrollBarThickness(9);
     button(projectDetails,"Xem 20 ô plugin",[this]{
         expandedProject=!expandedProject;
         resized();
@@ -182,7 +181,7 @@ KaraokePage::KaraokePage(StudioMain& main):owner(main),browser(main.engine.liveM
     toneTitle.setFont(juce::Font(13,juce::Font::bold));
     toneTitle.setColour(juce::Label::textColourId,juce::Colour(0xff6fe1c7));
     button(proVoice,"Giọng thợ · như video mẫu",[this]{applyProVoice();});
-    proVoice.setColour(juce::TextButton::buttonColourId,juce::Colour(0xff8a3a7a));
+    proVoice.setColour(juce::TextButton::buttonColourId,juce::Colour(0xff2f6a9c));
     button(toneReset,"Màu gốc",[this]{
         for(auto& row:tone)row.slider.setValue(0.,juce::sendNotificationSync);
         owner.settings()->saveIfNeeded();
@@ -249,13 +248,14 @@ void KaraokePage::rememberLive2024(bool enable){
     settings->saveIfNeeded();
 }
 void KaraokePage::projectNotice(const juce::String& title,const juce::String& detail,bool failure){
-    auto colour=failure?0xffffb18b:loadingLive2024?0xffffd477:0xff72e2c7;
-    projectState.setColour(juce::Label::textColourId,juce::Colour(colour));
+    projectState.accent=failure?studiocards::warnColour:loadingLive2024?studiocards::busyColour:studiocards::okColour;
+    projectState.repaint();
     projectState.setText(title,juce::dontSendNotification);
     if(live2024Report!=detail){
         live2024Report=detail;
-        projectList.setText(detail,false);
-        projectList.setCaretPosition(0);
+        projectCards.setReport(detail,title);
+        projectCards.setSize(274,projectCards.heightFor(274));
+        projectList.setViewPosition(0,0);
         if((loadingLive2024||failure)&&live2024Installed){
             const auto log=live2024LocalFile.getSiblingFile("HAT-LIVE-2024.log");
             log.getParentDirectory().createDirectory();
@@ -535,7 +535,7 @@ void KaraokePage::resized(){const int w=getWidth(),h=getHeight(),x=w-310;title.s
         projectDetails.setButtonText(u(expandedProject?"Thu gọn báo cáo":"Xem báo cáo plugin"));
         projectDetails.setBounds(0,y,loadingLive2024?180:290,28);
         cancelProject.setBounds(186,y,104,28);y+=32;
-        if(expandedProject){projectList.setBounds(0,y,290,174);y+=180;}
+        if(expandedProject){projectList.setBounds(0,y,290,330);y+=336;}
     }
     devices.setBounds(sx,y,140,32);mic.setBounds(sx+146,y,144,32);y+=36;
     levelLabel.setBounds(sx,y,290,21);y+=21;

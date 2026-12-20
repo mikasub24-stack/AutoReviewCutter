@@ -12,6 +12,17 @@ struct Work final : juce::ThreadPoolJob {std::function<void()> fn;explicit Work(
 class FloatingWindow final : public juce::DocumentWindow {public:std::function<void()> closed;FloatingWindow(const juce::String& title,juce::Component* content,bool owns):DocumentWindow(title,panel,DocumentWindow::closeButton){setUsingNativeTitleBar(true);setContentOwned(content,owns);centreWithSize(juce::jmax(420,content->getWidth()),juce::jmax(300,content->getHeight()));setResizable(true,true);setVisible(true);}void closeButtonPressed() override {setVisible(false);if(closed)closed();}};
 }
 StudioLook::StudioLook(){setColour(juce::ResizableWindow::backgroundColourId,bg);setColour(juce::Label::textColourId,text);setColour(juce::TextButton::buttonColourId,panel);setColour(juce::TextButton::buttonOnColourId,accent.darker(.5f));setColour(juce::TextButton::textColourOffId,text);setColour(juce::TextButton::textColourOnId,text);setColour(juce::ComboBox::backgroundColourId,panel);setColour(juce::ComboBox::outlineColourId,line);setColour(juce::ComboBox::textColourId,text);setColour(juce::PopupMenu::backgroundColourId,panel);setColour(juce::PopupMenu::textColourId,text);setColour(juce::Slider::thumbColourId,accent);setColour(juce::Slider::trackColourId,accent);setColour(juce::Slider::backgroundColourId,line);setColour(juce::Slider::textBoxTextColourId,text);setColour(juce::Slider::textBoxOutlineColourId,line);setColour(juce::ToggleButton::textColourId,text);setColour(juce::ToggleButton::tickColourId,accent);}
+void StudioLook::drawButtonBackground(juce::Graphics& g,juce::Button& b,const juce::Colour& colour,bool over,bool down){
+    // Raised buttons: a soft shadow, a light-to-dark gradient and a thin lighter edge (pressed buttons sink in).
+    const auto r=b.getLocalBounds().toFloat().reduced(2.5f);
+    auto base=b.isEnabled()?colour:colour.withMultipliedAlpha(.55f);
+    if(down)base=base.darker(.18f);else if(over)base=base.brighter(.08f);
+    if(!down)juce::DropShadow(juce::Colours::black.withAlpha(.45f),4,{0,2}).drawForRectangle(g,r.toNearestInt());
+    g.setGradientFill(juce::ColourGradient(base.brighter(down?.0f:.14f),0.f,r.getY(),base.darker(.14f),0.f,r.getBottom(),false));
+    g.fillRoundedRectangle(r,7.f);
+    g.setColour(base.brighter(.35f).withAlpha(.35f));
+    g.drawRoundedRectangle(r.reduced(.5f),7.f,1.f);
+}
 void StudioLook::drawRotarySlider(juce::Graphics& g,int x,int y,int w,int h,float value,float start,float end,juce::Slider&){const auto bounds=juce::Rectangle<float>(static_cast<float>(x),static_cast<float>(y),static_cast<float>(w),static_cast<float>(h)).reduced(7);const auto radius=juce::jmin(bounds.getWidth(),bounds.getHeight())*.5f;const auto c=bounds.getCentre();juce::Path rail,active;rail.addCentredArc(c.x,c.y,radius,radius,0,start,end,true);active.addCentredArc(c.x,c.y,radius,radius,0,start,start+value*(end-start),true);g.setColour(line);g.strokePath(rail,juce::PathStrokeType(3));g.setColour(accent);g.strokePath(active,juce::PathStrokeType(3));g.setColour(juce::Colour(0xff243143));g.fillEllipse(c.x-radius+5,c.y-radius+5,(radius-5)*2,(radius-5)*2);const auto p=c+juce::Point<float>(std::sin(start+value*(end-start)),-std::cos(start+value*(end-start)))*(radius-9);g.setColour(text);g.drawLine(c.x,c.y,p.x,p.y,2);}
 TrackCanvas::TrackCanvas(StudioMain& p):owner(p){setMouseCursor(juce::MouseCursor::NormalCursor);}
 void TrackCanvas::paint(juce::Graphics& g){g.fillAll(bg);g.setColour(panel);g.fillRect(0,0,headerWidth,getHeight());const auto clip=g.getClipBounds();const double visible=(getWidth()-headerWidth)/zoom;
