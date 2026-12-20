@@ -38,7 +38,7 @@ private:
     };
     std::array<ToneControl,7> tone;
     juce::Label toneTitle;
-    juce::TextButton proVoice,toneReset,formantSwitch,live2024Button,installLive2024Button,referencePlugins;
+    juce::TextButton proVoice,toneReset,formantSwitch,live2024Button,installLive2024Button,referencePlugins,openAntares;
     std::unique_ptr<ProjectHost> pendingProject;
     NoticeCard projectState;
     juce::TextButton projectDetails,cancelProject;

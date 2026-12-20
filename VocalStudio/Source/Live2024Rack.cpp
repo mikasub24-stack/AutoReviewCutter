@@ -458,7 +458,9 @@ void Live2024Rack::prepare(double sr,int n){
     }
     latencies={path[Mic],path[Beat],path[Mic]+path[Verb],path[Mic]+path[Plate],path[Mic]+path[Echo]};
     // Reverb already has predelay. Do not delay the dry monitor or beat for a wet return.
-    phaseDelay=std::max(path[Mic],path[Beat]);masterLatency=path[Master];
+    // Live singing: the voice is heard at once. Do not hold it back to match a slow music plug-in (a pitch shifter reports ~157 ms);
+    // the singer follows the music they hear, so only a music path that is FASTER than the voice is delayed to line up with it.
+    phaseDelay=path[Mic];masterLatency=path[Master];
     if(phaseDelay+masterLatency>int(sr*.5))checked=false;
 }
 void Live2024Rack::reset(){

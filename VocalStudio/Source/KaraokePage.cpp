@@ -129,6 +129,7 @@ KaraokePage::KaraokePage(StudioMain& main):owner(main),browser(main.engine.liveM
     controls.addAndMakeVisible(live2024Button);
     controls.addAndMakeVisible(installLive2024Button);
     controls.addAndMakeVisible(referencePlugins);
+    controls.addAndMakeVisible(openAntares);
     for(auto* c:std::initializer_list<juce::Component*>{&projectState,&projectList,&projectDetails,&cancelProject,&projectProgress})
         controls.addChildComponent(c);
     projectState.setFont(juce::Font(juce::FontOptions(14.f)));
@@ -153,6 +154,15 @@ KaraokePage::KaraokePage(StudioMain& main):owner(main),browser(main.engine.liveM
             if(!q.owner.engine.showProjectSlot(choice-1))
                 q.owner.status(u("Không mở được bảng chỉnh plugin."));
         });
+    });
+    button(openAntares,"Mở Antares",[this]{
+        const auto slots=owner.engine.referenceSlots();
+        int index=-1;
+        for(int i=0;i<slots.size();++i)if(slots[i].containsIgnoreCase("Auto-Tune")){index=i;break;}
+        if(index<0){owner.status(u("HÁT LIVE chưa có ô Auto-Tune."));return;}
+        if(!owner.engine.referenceSlotEditable(index)){owner.status(u("Bảng Antares không mở được trong PJ (plugin tự sập khi mở). PJ vẫn chạy; tông vẫn được gửi tự động."));return;}
+        if(!owner.engine.showProjectSlot(index))owner.status(u("Không mở được bảng Antares."));
+        else owner.status(u("Đang mở bảng Antares…"));
     });
     // Store the owner's imported project outside the app folder so install-over preserves it.
     live2024LocalFile=owner.settings()->getFile().getSiblingFile("Presets").getChildFile("HAT-LIVE-2024.cpr");
@@ -466,6 +476,7 @@ void KaraokePage::timerCallback(){updateProject();if(!isVisible())return;auto& e
     }
     if(!monitorVocal.isMouseButtonDown())monitorVocal.setValue(useReference?e.referenceVocalDb.load():e.monitorVocalDb.load(),juce::dontSendNotification);
     referencePlugins.setEnabled(hasLive2024Slots);
+    openAntares.setEnabled(hasLive2024Slots);
     live2024Button.setToggleState(useReference,juce::dontSendNotification);
     installLive2024Button.setVisible(live2024Installed);
     selectV3.setToggleState(!useReference&&!useV4,juce::dontSendNotification);
@@ -553,6 +564,8 @@ void KaraokePage::resized(){const int w=getWidth(),h=getHeight(),x=w-310;title.s
     if(live2024Installed){installLive2024Button.setBounds(sx,y,290,30);y+=36;}
     referencePlugins.setVisible(hasLive2024Slots);
     if(hasLive2024Slots){referencePlugins.setBounds(sx,y,290,32);y+=38;}
+    openAntares.setVisible(hasLive2024Slots);
+    if(hasLive2024Slots){openAntares.setBounds(sx,y,290,32);y+=38;}
     for(auto* c:std::initializer_list<juce::Component*>{&formantSwitch,&toneTitle,&toneReset,&roomToggle})c->setVisible(!pj);
     for(auto& row:tone){row.label.setVisible(!pj);row.slider.setVisible(!pj);}
     for(auto& row:room){row.label.setVisible(false);row.slider.setVisible(false);}

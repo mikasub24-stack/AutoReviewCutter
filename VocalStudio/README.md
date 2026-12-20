@@ -2,6 +2,11 @@
 
 Ứng dụng Windows x64 để hát trên beat, thu micro qua sound card và mix vocal tại máy. Dự án nằm trong `VocalStudio/`, nhánh `vocal-studio`, không sửa Chùa Việt Online.
 
+## 1.5.34 · Hết trễ giọng, nút Mở Antares, mở bảng plugin không làm PJ chết
+- HÁT LIVE: giọng không còn bị giữ lại để khớp với đường nhạc. Log thật cho thấy SoundShifter ở đường BEAT báo trễ 6946 mẫu (~157 ms) và PJ làm trễ cả giọng theo nó (máy báo ~196 ms). Nay giọng nghe ngay; chỉ đường nhạc nhanh hơn giọng mới bị làm trễ cho khớp.
+- Thêm nút **Mở Antares** ngay dưới "Mở plugin HÁT LIVE" khi PJ đang chạy.
+- Mở bảng chỉnh plugin: tạm dừng xử lý âm vài khối trong lúc cửa sổ plugin mở/đóng (không để plugin vừa xử lý vừa dựng giao diện), bọc lệnh mở trong khối bắt lỗi; nếu plugin vẫn tự sập thì PJ vẫn chạy, ô đó chuyển xám và log ghi `EDITOR FAULT`. Log thật lần trước: `0xC0000005 in Auto-Tune Pro.vst3+0x10A560 read of 0x10` khi mở bảng Auto-Tune.
+
 ## 1.5.33 · CLA-2A nhận đúng, giữ plugin khi đổi V3 ↔ HÁT LIVE
 **CLA-2A (MIC 7):** 1.5.32 nạp 19/20. Nhật ký cho thấy plugin đã mang đúng cài đặt của project; hai bản chỉ khác tên preset «Start Me Up» (24 byte), làm lệch mọi byte phía sau nên phép so từng byte chỉ ra 67% và app báo «không nhận preset». Nay app so riêng phần cài đặt XML của Waves và bỏ qua tên preset: giống thì nhận, khác một thông số thì vẫn không nhận (đã thử trên đúng 3 file `slot16.*.bin` của máy; nhật ký có thêm `sameSettings=`).
 

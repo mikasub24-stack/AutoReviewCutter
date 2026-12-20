@@ -5,6 +5,7 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <thread>
+#include <mutex>
 #include <cmath>
 
 namespace {
@@ -64,7 +65,7 @@ struct Panel final:juce::DocumentWindow {
     }
     void closeButtonPressed() override {setVisible(false);}
 };
-void audio(Shared& s,HANDLE work,Live2024Rack* rack){
+void audio(Shared& s,HANDLE work,Live2024Rack* rack,std::mutex& uiLock){
     SetThreadPriority(GetCurrentThread(),THREAD_PRIORITY_HIGHEST);
     juce::ScopedNoDenormals noDenormals;
     while(!get(s.stop)){
@@ -77,7 +78,11 @@ void audio(Shared& s,HANDLE work,Live2024Rack* rack){
             float* out[]={b.output[0],b.output[1]};
             float* in[]={b.music[0],b.music[1]};
             juce::AudioBuffer<float> beat(in,2,b.n);
-            if(rack){
+            std::unique_lock<std::mutex> editorBusy(uiLock,std::try_to_lock);
+            if(rack&&!editorBusy.owns_lock()){   // a plug-in window is being opened or closed: stay silent for these few blocks instead of processing at the same time
+                for(int c=0;c<2;++c)for(int i=0;i<b.n;++i)out[c][i]=0.f;
+                b.voicePeak=b.wetPeak=b.masterPeak=0.f;
+            }else if(rack){
                 rack->render(b.mic,b.monitor!=0,b.gain,b.balance,beat,out,2,b.n);
                 if(!rack->ready()){put(s.phase,-2);return;}
                 b.voicePeak=rack->micPeak.load();b.wetPeak=rack->fxPeak.load();b.masterPeak=rack->mixPeak.load();
@@ -128,7 +133,15 @@ int worker(Shared& s,HANDLE work){
         s.delay=rack->delaySamples();
     }
     std::unique_ptr<Panel> window;
-    std::thread dsp([&]{audio(s,work,rack.get());});
+    std::mutex uiLock;
+    // Closing a plug-in window calls into the plug-in too: do it with processing paused, and never destroy what a fault touched.
+    const auto closeWindow=[&]{
+        if(!window)return;
+        std::lock_guard<std::mutex> lock(uiLock);
+        auto* raw=window.release();
+        if(!live2024::guarded([&]{delete raw;}))live2024::trace("EDITOR CLOSE FAULT (ignored): "+live2024::lastFault());
+    };
+    std::thread dsp([&]{audio(s,work,rack.get(),uiLock);});
     put(s.slot,-1);put(s.phase,1);
     while(!get(s.stop)&&get(s.phase)==1){
         MsgWaitForMultipleObjects(0,nullptr,FALSE,12,QS_ALLINPUT);
@@ -137,12 +150,25 @@ int worker(Shared& s,HANDLE work){
             if(msg.message==WM_QUIT){put(s.stop,1);break;}
             TranslateMessage(&msg);DispatchMessageW(&msg);
         }
-        if(window&&!window->isVisible())window.reset();
+        if(window&&!window->isVisible())closeWindow();
         const int editor=InterlockedExchange(&s.editor,0)-1;
         if(rack&&editor>=0&&editor<20&&rack->slotEditable(editor)){
-            progress(editor,6,0);window.reset();
-            auto view=rack->slotEditor(editor);
-            if(view)window=std::make_unique<Panel>(name(editor),std::move(view));
+            progress(editor,6,0);closeWindow();
+            Panel* made=nullptr;
+            bool clean;
+            {
+                std::lock_guard<std::mutex> lock(uiLock);
+                clean=live2024::guarded([&]{
+                    auto view=rack->slotEditor(editor);
+                    if(view)made=new Panel(name(editor),std::move(view));
+                });
+            }
+            if(clean)window.reset(made);
+            else{
+                // The plug-in crashed while its window opened. Keep the project running and stop offering that window.
+                live2024::trace("EDITOR FAULT slot="+std::to_string(editor+1)+": "+live2024::lastFault());
+                InterlockedAnd(&s.editable,~(1L<<editor));
+            }
             put(s.slot,-1);
         }
         const int key=InterlockedExchange(&s.key,0);
