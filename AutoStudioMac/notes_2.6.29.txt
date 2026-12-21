@@ -1,0 +1,6 @@
+Auto Studio 2.6.29 - SmartCut: bỏ cảnh quảng cáo nền trắng, ưu tiên cảnh đẹp
+
+- Cảnh kiểu quảng cáo app (nền trắng, mockup điện thoại, thẻ tiền tệ, chữ lớn) trước đây lọt qua bộ lọc đồ họa vì bộ lọc chỉ bắt nền đen, thẻ tiêu đề và khung trình duyệt. Nay khung nào sáng trung bình từ 224, từ 64% điểm ảnh phẳng và gần như không có màu thì bị coi là đồ họa: cửa sổ chứa khung đó không bao giờ được chọn.
+- Dùng đúng số liệu đã lưu trong cache phân tích (sáng, độ phẳng, độ bão hòa) nên video đã phân tích không phải quét lại. Muốn bỏ cảnh này khỏi video đã dựng: chạy lại SmartCut.
+- Điểm hình tối thiểu của một cảnh ứng viên nâng từ 0,20 lên 0,30: bỏ bớt cảnh mờ, tối, cháy sáng; thứ tự ưu tiên khớp lời giữ nguyên.
+- Cảnh biển, tuyết, trời nhiều mây vẫn dùng được (không đủ sáng + phẳng + xám như trang trắng).

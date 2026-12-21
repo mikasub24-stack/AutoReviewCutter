@@ -671,6 +671,7 @@ def _rank01(x):
 
 
 STILL = 0.004          # ti le diem anh doi (>14/255) trung binh duoi muc nay = canh tinh
+LIGHT_MEAN, LIGHT_FLAT, LIGHT_SAT = 224, 0.64, 0.09   # trang trang phang: sang TB, ti le diem phang, do bao hoa mau toi da (xem frame_flags)
 
 
 def frame_flags(d):
@@ -683,6 +684,12 @@ def frame_flags(d):
     dflat, pal, flat = d["dflat"], d["pal"], d["flat"]
     black = black | (dflat >= 0.88)
     gfx = ((dflat >= 0.45) & (pal <= 24)) | (dflat >= 0.80) | ((pal <= 6) & (flat >= 0.80))
+    sat = d.get("sat")
+    if sat is not None and len(sat) == n:
+        # Trang trang phang: quang cao / mockup app dien thoai / infographic / slide nen trang (chu, the, khung may tren nen trang).
+        # Chi dung cac so da luu trong cache (khong phan tich lai video): sang TB >= 224, >= 64% diem anh phang, gan nhu khong mau.
+        # Canh that (bai bien, troi nhieu may, tuyet co nguoi) it khi vua sang vua phang vua xam nhu the.
+        gfx = gfx | ((d["mean"] >= LIGHT_MEAN) & (flat >= LIGHT_FLAT) & (np.asarray(sat) <= LIGHT_SAT))
     return black, gfx | screen_mask(d)
 
 

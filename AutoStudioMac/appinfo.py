@@ -7,7 +7,7 @@ NAME = "Auto Studio"
 SLUG = "AutoStudio"                           # ten tep / thu muc / exe (khong dau cach)
 TAGLINE = "Dịch · Lồng tiếng · Khớp hình"
 SUBTITLE = "Giọng CapCut theo tệp SRT, chèn thẳng vào project, tự căn chỉnh video theo lời đọc"
-VERSION = "2.6.28"
+VERSION = "2.6.29"
 OLD_NAMES = ("CapCutTTS",)                    # ten cu: thu muc du lieu cu duoc chuyen sang ten moi lan dau chay
 TRACK = "TTS_CapCut"                          # ten track audio trong CapCut (giu nguyen de project cu van nhan ra)
 BAK_TAG = ".bak_autostudio_"                     # duoi ban sao luu draft_content.json
@@ -40,6 +40,10 @@ def self_cmd(args=()):
 
 # Lich su phien ban (moi nhat truoc). Hien trong hop thoai 'Có gì mới' va ghi vao README.
 CHANGELOG = [
+    ("2.6.29", [
+        "SmartCut: không còn lấy cảnh quảng cáo / mockup app điện thoại / infographic nền trắng (thẻ tiền tệ, chữ to trên nền trắng) làm cảnh phim. Dùng số liệu đã phân tích sẵn nên video cũ không phải quét lại; chạy lại SmartCut để dựng lại.",
+        "SmartCut: cảnh ứng viên phải đạt điểm hình tối thiểu cao hơn (0,30 thay vì 0,20), bỏ bớt cảnh mờ / tối / cháy sáng để ưu tiên cảnh đẹp và khớp lời.",
+    ]),
     ("2.6.28", [
         "Tạo video tự động: bấm Tiếp tục sau khi Gemini / ChatGPT đổi danh sách model thì dùng model đang hiện ở ô Model, không còn báo «Không chọn được model» vì model cũ lưu trong tác vụ dở dang.",
         "Edit: kéo hoặc thu phóng một clip Video trong khung xem thì áp cùng thu phóng và vị trí cho mọi clip Video (công tắc «Áp cho mọi clip» ở bảng thuộc tính, bật sẵn). Quét chọn một cụm clip rồi kéo trong khung xem thì chỉ áp cho cụm đó. Nút «Áp ngay» chép thu phóng và vị trí của clip đang chọn cho các clip còn lại; «Vừa khung» / «Lấp đầy khung» cũng áp cho cả nhóm. Ctrl+Z hoàn tác một lần cho cả nhóm.",

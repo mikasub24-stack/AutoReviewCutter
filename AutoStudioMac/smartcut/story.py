@@ -75,6 +75,7 @@ BODY_TALK = 0.06                   # khong thay mat nhung co khung nguoi >= 6% k
 HARD_FLOOR = 3.0                   # khoang cach nho nhat (giay) giua 2 doan cung video, KHONG BAO GIO ha xuong thap hon (va luon khac canh goc)
 SCENE_LONG, SCENE_LONG_GAP = 30.0, 12.0   # canh goc ngan: moi canh chi lay TOI DA 1 doan; canh goc dai (>= 30s): lay duoc them nhung cach nhau >= 12s
 NB_GAP, NB_HARD = 20.0, 10.0       # 2 canh LIEN TIEP tren dong thoi gian ma cung video: uu tien cach >= 20s trong video goc, KHONG BAO GIO < 10s
+WIN_Q_MIN = 0.30                   # diem hinh trung binh toi thieu cua mot cua so ung vien (nang tu 0.20: bo canh mo / toi / chay sang, uu tien canh dep)
 W_SCENIC = 0.30                    # cong diem canh khong co nguoi to / khong mat to (phong canh, canh dep)
 
 
@@ -103,7 +104,7 @@ def prep_video(path, d, segs, emb, Lmax, step=0.5, pp=None, min_len=None):
             n_gfx += 1                                   # co khung nen den / chu / do hoa
             continue
         seg = q[i0:i1]
-        if len(seg) == 0 or seg.mean() < 0.2 or seg.min() == 0:
+        if len(seg) == 0 or seg.mean() < WIN_Q_MIN or seg.min() == 0:
             n_all -= 1
             continue
         mot = float(d["mfrac"][i0 + 1:i1].mean()) if have_m and i1 - i0 > 1 else 0.05
