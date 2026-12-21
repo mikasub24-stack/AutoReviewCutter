@@ -2,6 +2,10 @@
 
 Ghi chú để người/trợ lý khác (Codex…) làm tiếp từ repo. Cập nhật: 2026-12-17.
 
+## Cập nhật 21/12: bản 1.26.83 (tự sửa vật loft: «đối tượng 2.rim»)
+- Lỗi Wewak cảnh 1: loft có rim thuận kim đồng hồ / lệch số đỉnh / đỉnh lõm → cả cảnh bị trả lại lặp lại. `life-layout-repair.cjs` thêm `repairLofts` / `fixLoft` (đảo chiều, bao lồi cùng số đỉnh, chỉnh wall), gọi ở `life-write.cjs` (`explainNativeStage`) và `life-native-preflight.cjs` (`enrichNativeStages`, truyện đã lưu).
+- KHÔNG sửa `native-validate.js` / `native-layout.js` (hai bản sao). Test: `test/life-layout-repair.test.cjs` (+8). Chưa thử trên truyện Wewak thật; nhật ký người dùng chỉ có «đối tượng 2.rim» (bị cắt), nên không biết chắc kiểu sai nào.
+
 ## Cập nhật 21/12: bản 1.26.82 (ảnh bìa truyện chiến tranh: nhân vật 3D của Muse tách nền + dải chữ đỏ)
 - Thay nhân vật 2D của 1.26.81 bằng nhân vật 3D lấy từ Live3D: `src/life-cutout.cjs` (mới: `pickCast`, `cutoutTimeline` dựng cảnh A/B cùng góc máy, nhân vật có / không có), IPC `lifeThumbCut` ở `life-main.cjs` (hai lần `renderStill` mỗi vai, lưu `anh-bia/cat-<vai>-a|b.jpg`), `life-thumb-text.js` (`diffMatte`, `makeCutout`, `drawBanner`, `composeCut`, `CUT_LAYOUTS`), `life-ui.js` (`loadCuts`, `drawAiThumb`). Muse chỉ còn vẽ nền (`lifeThumbArt` bỏ nhân vật 2D, `castPrompt` đã xóa). `preload.cjs` thêm `lifeThumbCut`. Bài kiểm: `test/life-cutout.test.cjs` (10), `life-ai-thumb.test.cjs` cập nhật (7). Chi tiết ở `docs/muse-1.26.82-notes.md`.
 - CHƯA xem được nhân vật 3D thật (sandbox không chạy Live3D): nếu ảnh thật hỏng thì xem `anh-bia/cat-*-a|b.jpg` trước (hai ảnh phải cùng góc máy, B không có nhân vật), rồi `diffMatte`.

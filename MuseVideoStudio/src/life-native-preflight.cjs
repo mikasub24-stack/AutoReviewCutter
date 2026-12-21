@@ -7,6 +7,7 @@ const { compileNativeLayout, liftLandNodes } = require('./life-native-layout.js'
 const { checkNativeScene } = require('./life-native-validate.js');
 const { dressScenes } = require('./life-set-dressing.cjs');
 const ModelGap = require('./life-model-gap.cjs');
+const { repairLofts } = require('./life-layout-repair.cjs');
 const actorIds = (sc) => (Array.isArray(sc && sc.actors) ? sc.actors : []).filter(a => a && typeof a === 'object' && typeof a.id === 'string' && a.id.length).map(a => a.id);
 const GUNPOWDER_EVENTS = new Set(['shell', 'airstrike', 'napalm', 'flare', 'airdrop', 'paradrop']);
 
@@ -52,6 +53,7 @@ const SNOW = /\bsnow|snowy|blizzard|tuyết/i, WINTER = /\bwinter|frost|frozen|m
 function enrichNativeStages(timeline) {
   const story = String(timeline && timeline.weather || '');
   (timeline && timeline.scenes || []).forEach(sc => {
+    if (sc && sc.nativeStage) repairLofts(sc.nativeStage);   // truyện đã lưu có loft rim sai chiều / lệch đỉnh: chỉnh trước khi vẽ, khỏi viết lại
     if (sc && sc.nativeStage && sc.nativeStage.layout && sc.nativeStage.terrain) { const r = liftLandNodes(sc.nativeStage); if (r.moved.length) sc.nativeStage = r.stage; }
     const t = sc && sc.nativeStage && sc.nativeStage.terrain; if (!t || t.snow != null) return;
     const said = (Array.isArray(sc.captions) ? sc.captions.map(c => c && c.text || '').join(' ') : '') + ' ' + String(sc.narration || '');

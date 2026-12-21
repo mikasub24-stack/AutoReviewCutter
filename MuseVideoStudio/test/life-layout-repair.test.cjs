@@ -100,3 +100,88 @@ test('architecture đúng chuẩn không bị đụng; nhà sàn pitch ≥ 0,54 
   repairLayoutKinds(wrapped); repairArchitecture(wrapped); assert.doesNotThrow(() => compileOk(wrapped));
   assert.equal(fixArchitecture({ kind: 'box' }), '');
 });
+
+// Lỗi thật (Wewak, cảnh 1): «Dựng cảnh 3D: đối tượng 2.rim…» — loft có rim thuận kim đồng hồ, lệch số đỉnh hoặc có đỉnh lõm.
+const { repairLofts } = require('../src/life-layout-repair.cjs');
+const SQ = k => [[-k, -k], [k, -k], [k, k], [-k, k]];           // ngược kim đồng hồ, lồi
+const HEX = k => Array.from({ length: 6 }, (_, i) => [k * Math.cos(i * Math.PI / 3), k * Math.sin(i * Math.PI / 3)]);
+const loft = (rims, extra = {}) => ({ id: 'vase1', kind: 'part', at: [0, 0, 0], part: { kind: 'loft', mat: 'stone', sections: rims.map((rim, i) => ({ y: i * .5, rim })), ...extra } });
+const rimsOf = st => st.layout.nodes[1].part.sections.map(s => s.rim);
+const ccw = r => r.every((a, j) => r.every((m, k) => k === j || k === (j + 1) % r.length || ((r[(j + 1) % r.length][0] - a[0]) * (m[1] - a[1]) - (r[(j + 1) % r.length][1] - a[1]) * (m[0] - a[0])) > 1e-7));
+
+test('loft: rim hợp lệ thì Muse không đụng tới', () => {
+  const ok = stage([ground, loft([SQ(1), SQ(.8), SQ(.5)])]);
+  const copy = structuredClone(ok);
+  assert.doesNotThrow(() => compileOk(ok));
+  assert.deepEqual(repairLofts(ok), []);
+  assert.deepEqual(ok, copy);
+});
+
+test('loft: rim thuận kim đồng hồ bị trả lại; sau khi đảo chiều thì dựng được và đỉnh đầu vẫn là đỉnh đầu', () => {
+  const cw = r => [r[0], ...r.slice(1).reverse()];
+  const bad = stage([ground, loft([cw(SQ(1)), cw(SQ(.7))])]);
+  assert.throws(() => compileOk(structuredClone(bad)), /\.rim phải lồi/);
+  const notes = repairLofts(bad);
+  assert.equal(notes.length, 1); assert.match(notes[0], /vase1/);
+  assert.doesNotThrow(() => compileOk(bad));
+  const [a, b] = rimsOf(bad);
+  assert.deepEqual(a[0], [-1, -1]); assert.deepEqual(b[0], [-.7, -.7]);
+  assert.ok(ccw(a) && ccw(b));
+});
+
+test('loft: lệch số đỉnh giữa các tiết diện: lấy bao lồi, cùng số đỉnh, dựng được', () => {
+  const bad = stage([ground, loft([SQ(1), HEX(.8), SQ(.6)])]);
+  assert.throws(() => compileOk(structuredClone(bad)), /cùng số đỉnh/);
+  assert.equal(repairLofts(bad).length, 1);
+  assert.doesNotThrow(() => compileOk(bad));
+  const rims = rimsOf(bad);
+  assert.equal(new Set(rims.map(r => r.length)).size, 1); assert.ok(rims.every(ccw));
+});
+
+test('loft: có đỉnh lõm hoặc thứ tự xáo trộn: bỏ đỉnh lõm, vẫn dựng được', () => {
+  const dent = [[-1, -1], [0, -.9], [1, -1], [1, 1], [-1, 1]];     // đỉnh thứ hai nằm lõm vào, gần thẳng hàng
+  const crossed = [[-1, -1], [1, 1], [1, -1], [-1, 1]];            // thứ tự xáo trộn (cạnh cắt nhau)
+  for (const [name, r] of Object.entries({ dent, crossed })) {
+    const bad = stage([ground, loft([r, SQ(.8)])]);
+    assert.throws(() => compileOk(structuredClone(bad)), /\.rim/, name);
+    assert.equal(repairLofts(bad).length, 1, name);
+    assert.doesNotThrow(() => compileOk(bad), name);
+    assert.ok(rimsOf(bad).every(ccw), name);
+  }
+});
+
+test('loft: wall dày hơn lòng vật thì giảm cho vừa; lòng quá hẹp thì bỏ wall', () => {
+  const thick = stage([ground, loft([SQ(.12), SQ(.1)], { wall: .09 })]);
+  assert.throws(() => compileOk(structuredClone(thick)), /wall/);
+  assert.equal(repairLofts(thick).length, 1);
+  assert.doesNotThrow(() => compileOk(thick));
+  assert.ok(thick.layout.nodes[1].part.wall < .09 && thick.layout.nodes[1].part.wall >= .005);
+  const over = stage([ground, loft([SQ(.9), SQ(.8)], { wall: .2 })]);   // wall ngoài khoảng 0,005–0,10
+  assert.throws(() => compileOk(structuredClone(over)), /wall/);
+  repairLofts(over); assert.doesNotThrow(() => compileOk(over)); assert.ok(over.layout.nodes[1].part.wall <= .1);
+  const tiny = stage([ground, loft([SQ(.0072), SQ(.006)], { wall: .02 })]);
+  repairLofts(tiny);
+  assert.equal(tiny.layout.nodes[1].part.wall, undefined);
+});
+
+test('loft: tiết diện hỏng hẳn (dưới 3 điểm khác nhau) thì để nguyên cho bộ soát báo', () => {
+  const bad = stage([ground, loft([[[0, 0], [1, 0]], SQ(.5)])]);
+  const copy = structuredClone(bad);
+  assert.deepEqual(repairLofts(bad), []);
+  assert.deepEqual(bad, copy);
+  assert.throws(() => compileOk(bad), /\.rim/);
+});
+
+test('loft: cũng chỉnh được vật nằm thẳng trong stage.objects', () => {
+  const st = { objects: [{ id: 'jar', kind: 'loft', mat: 'stone', sections: [{ y: 0, rim: [...SQ(1)].reverse() }, { y: .5, rim: [...SQ(.7)].reverse() }] }], layout: { nodes: [] } };
+  assert.equal(repairLofts(st).length, 1);
+  assert.ok(st.objects[0].sections.every(s => ccw(s.rim)));
+});
+
+test('truyện đã lưu có loft rim sai: trước khi vẽ Muse chỉnh sẵn, không báo lỗi cảnh', () => {
+  const Pre = require('../src/life-native-preflight.cjs');
+  const cw = r => [r[0], ...r.slice(1).reverse()];
+  const t = { scenes: [{ title: 'Wewak', nativeStage: stage([ground, loft([cw(SQ(1)), HEX(.7)])]) }], eras: [{ title: 'Wewak' }] };
+  assert.throws(() => compileOk(structuredClone(t.scenes[0].nativeStage)), /\.rim/);
+  assert.deepEqual(Pre.nativeStageIssues(Pre.enrichNativeStages(t)), []);
+});
