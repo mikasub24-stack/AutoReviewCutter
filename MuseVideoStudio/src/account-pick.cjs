@@ -12,14 +12,26 @@ function takenAccounts({ leases = [], accountOneBusy = false, queueActive = fals
   return taken;
 }
 // Thứ tự chọn: tài khoản ĐÃ DÙNG ĐƯỢC gần đây (prefer, mới nhất trước) → tài khoản đang mở và rảnh → tài khoản rảnh đã đăng nhập sẵn (canOpen) để app tự mở thêm cửa sổ → tài khoản 1 nếu rảnh và dùng được.
-// Cửa sổ Muse mở sẵn chưa chắc đã đăng nhập (cửa sổ chỉ cần mở là tính «đang mở»), nên tài khoản từng vào được chat luôn được thử trước tài khoản chỉ «đang mở».
+// Cửa sổ Muse mở sẵn chưa chắc đã đăng nhập (cửa sổ chỉ cần mở là tính «đang mở»), nên tài khoản từng vào được chat luôn được thử trước, mở hay chưa mở.
 // unusable: tài khoản tạm bỏ qua (không thấy ô chat / chưa đăng nhập / bị chặn / đang nghỉ vì hết lượt) — không chọn, kể cả tài khoản 1.
 function pickAccount({ taken, isOpen, canOpen = () => false, max = 10, unusable = new Set(), prefer = [] }) {
   const ok = i => !taken.has(i) && !unusable.has(i);
-  for (const i of prefer) if (Number.isInteger(i) && i >= 0 && i < max && ok(i) && (isOpen(i) || canOpen(i))) return i;
+  for (const i of prefer) if (Number.isInteger(i) && i >= 0 && i < max && ok(i)) return i;   // đã từng chạy được việc: app tự mở cửa sổ nếu đang đóng
   for (let i = 0; i < max; i++) if (ok(i) && isOpen(i)) return i;
   for (let i = 0; i < max; i++) if (ok(i) && canOpen(i)) return i;
   return ok(0) ? 0 : -1;
+}
+// Thứ tự thử tài khoản Muse khi thuê (không mở thẳng TK1 chưa đăng nhập):
+//  1) đã vào được chat trong lần chạy này (good, mới nhất cuối → đảo lại);
+//  2) đã lưu từ các lần mở app trước (saved, mới nhất trước) — nếu đã có danh sách lưu (kể cả rỗng) thì chỉ tin danh sách ấy;
+//  3) chưa lưu gì (lần đầu sau khi cập nhật): lấy tài khoản của các việc ĐÃ HOÀN TẤT trong hàng đợi, việc mới xong trước (job.account tính từ 1).
+function preferredAccounts({ good = [], saved = null, jobs = [], max = 10 } = {}) {
+  const out = [], add = i => { if (Number.isInteger(i) && i >= 0 && i < max && !out.includes(i)) out.push(i); };
+  [...good].reverse().forEach(add);
+  if (Array.isArray(saved)) saved.forEach(add);
+  else jobs.filter(j => j && ['completed', 'done'].includes(j.status) && Number(j.account) > 0 && j.finishedAt)
+    .sort((a, b) => String(b.finishedAt).localeCompare(String(a.finishedAt))).forEach(j => add(Number(j.account) - 1));
+  return out;
 }
 const NONE_FREE = 'Mọi tài khoản Muse đang mở đều bận. Chờ xong hoặc đăng nhập thêm một tài khoản Muse khác rồi thử lại.';
 // Lấy tài khoản Muse cho một lượt việc: có leaseAccount thì thuê tài khoản rảnh (tài khoản 1 bận thì dùng tài khoản khác);
@@ -35,4 +47,4 @@ async function acquireAccount({ leaseAccount = null, isBusy = () => false, ensur
   await ensureAllowed();
   return null;
 }
-module.exports = { takenAccounts, pickAccount, acquireAccount, NONE_FREE };
+module.exports = { takenAccounts, pickAccount, preferredAccounts, acquireAccount, NONE_FREE };

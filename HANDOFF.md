@@ -2,6 +2,10 @@
 
 Ghi chú để người/trợ lý khác (Codex…) làm tiếp từ repo. Cập nhật: 2026-12-17.
 
+## Cập nhật 21/12: bản 1.26.85 (vẫn mở TK1 chưa đăng nhập khi vừa mở app)
+- `account-pick.cjs`: `preferredAccounts({good,saved,jobs})` (vừa dùng được → `settings.museGoodAccounts` → lịch sử việc hoàn tất của hàng đợi), `pickAccount({prefer})` không còn đòi cửa sổ mở / file phiên. `main.cjs`: `preferredMuseAccounts`, `rememberMuseAccount` (lưu khi `lease.good()`, xóa khi `fail()` / đăng xuất).
+- Muse chưa dò được «cửa sổ đã đăng nhập chưa» (đã cân nhắc cửa sổ ẩn dò ô chat, bỏ vì không thử được ở sandbox và có thể làm mọi tài khoản trông như chưa đăng nhập). Test: `account-lease.test.cjs` (+2).
+
 ## Cập nhật 21/12: bản 1.26.84 (viết truyện nhảy sang tài khoản Muse chưa đăng nhập)
 - Lỗi: «Viết tiếp» từ bản nháp treo ở cửa sổ TK1 chưa đăng nhập (chỉ bước dàn ý mới đổi tài khoản). `life-write.cjs`: `onAccount` / `swapAccount` bọc dàn ý, từng lượt viết cảnh, `drawGaps`, tiêu đề; `askOnce` không thử lại tại chỗ khi `noComposer`. `main.cjs`: `goodMuseAccounts` + `lease.good()`; `account-pick.cjs`: `pickAccount({ prefer })`; bỏ qua tài khoản lỗi 10 phút.
 - Test: `life.test.cjs` (+1, sửa 1), `account-lease.test.cjs` (+1). Chưa thử trên app thật (sandbox không có cửa sổ Muse). Muse chưa dò được «đã đăng nhập chưa» của cửa sổ; chỉ nhớ tài khoản từng vào được chat.

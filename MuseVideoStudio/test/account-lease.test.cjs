@@ -4,7 +4,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { takenAccounts, pickAccount, acquireAccount, NONE_FREE } = require('../src/account-pick.cjs');
+const { takenAccounts, pickAccount, preferredAccounts, acquireAccount, NONE_FREE } = require('../src/account-pick.cjs');
 const { createPairWriter } = require('../src/pair-write.cjs');
 const { createWildWriter } = require('../src/wild-write.cjs');
 const { fakeMuse: pairFake } = require('./fixtures/pair-fake-muse.cjs');
@@ -104,6 +104,18 @@ test('tài khoản từng vào được chat (prefer) được chọn trước c
   assert.equal(pickAccount({ taken, isOpen: open([0, 1, 2]), prefer: [1, 2] }), 1, 'phần tử đầu của prefer thử trước');
   assert.equal(pickAccount({ taken: new Set([2]), isOpen: open([0, 1, 2]), prefer: [2] }), 0, 'tài khoản tốt đang bận thì dùng tài khoản khác');
   assert.equal(pickAccount({ taken, isOpen: open([0, 1, 2]), prefer: [2], unusable: new Set([2]) }), 0, 'tài khoản bị bỏ qua thì không ưu tiên');
-  assert.equal(pickAccount({ taken, isOpen: open([0]), canOpen: open([3]), prefer: [3] }), 3, 'tài khoản tốt chưa mở nhưng đăng nhập sẵn thì tự mở');
-  assert.equal(pickAccount({ taken, isOpen: open([0]), prefer: [5] }), 0, 'tài khoản tốt đã đóng và không mở lại được thì bỏ qua');
+  assert.equal(pickAccount({ taken, isOpen: open([0]), prefer: [3] }), 3, 'tài khoản tốt đang đóng vẫn được chọn (app tự mở), không mở thẳng tài khoản 1 chưa đăng nhập');
+  assert.equal(pickAccount({ taken, isOpen: open([0]), prefer: [12], max: 10 }), 0, 'chỉ số ngoài phạm vi thì bỏ qua');
+});
+
+test('thứ tự ưu tiên: vừa dùng được → đã lưu → (lần đầu) việc đã hoàn tất trong hàng đợi, không mở thẳng TK1', () => {
+  const job = (account, status, finishedAt) => ({ account, status, finishedAt });
+  const jobs = [job(1, 'failed', '2026-12-21T01:00:00Z'), job(3, 'completed', '2026-12-20T09:00:00Z'), job(2, 'completed', '2026-12-21T08:00:00Z'), job(0, 'completed', '2026-12-21T09:00:00Z'), job(4, 'pending', null), job(2, 'completed', '2026-12-19T09:00:00Z')];
+  assert.deepEqual(preferredAccounts({ jobs }), [1, 2], 'lần đầu: lấy từ việc hoàn tất, mới xong trước, bỏ việc lỗi / chưa xong / chưa gán tài khoản');
+  assert.deepEqual(preferredAccounts({ jobs, saved: [] }), [], 'đã có danh sách lưu (rỗng) thì không quay lại lịch sử');
+  assert.deepEqual(preferredAccounts({ jobs, saved: [4, 2] }), [4, 2]);
+  assert.deepEqual(preferredAccounts({ good: [1, 3], saved: [3, 2], jobs }), [3, 1, 2], 'lần này mới nhất (cuối good) trước, rồi danh sách lưu');
+  assert.deepEqual(preferredAccounts({ saved: [11, -1, 'x', 1.5, 2], max: 10 }), [2], 'chỉ số lạ bị bỏ');
+  assert.deepEqual(preferredAccounts(), []);
+  assert.equal(pickAccount({ taken: new Set(), isOpen: i => i === 0, prefer: preferredAccounts({ jobs }) }), 1, 'TK1 đang mở nhưng chưa từng chạy được: tài khoản có lịch sử được chọn trước');
 });

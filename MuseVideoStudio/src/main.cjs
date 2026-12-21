@@ -52,7 +52,7 @@ const chainFolder=job=>job.kind==='wild'?wildFolder(settings.output,job.storyId)
 const {createStoryAnalyzer}=require('./story-analyze.cjs');
 const mapPlan=require('./maphist-plan.js');
 const {createMapWriter}=require('./maphist-write.cjs');
-const {takenAccounts,pickAccount}=require('./account-pick.cjs');
+const {takenAccounts,pickAccount,preferredAccounts}=require('./account-pick.cjs');
 const {createMapService,artFingerprint,matchingArtFile}=require('./maphist-service.cjs');
 const {createWindowFrames}=require('./maphist-frames.cjs');
 const {createLifeWriter}=require('./life-write.cjs');
@@ -336,6 +336,16 @@ const museLeases = new Map();
 const badMuseAccounts = new Map(), BAD_ACCOUNT_MS = 10 * 60 * 1000;
 // Tài khoản Muse đã vào được chat (viết xong một lượt): lần sau thử nó trước, khỏi nhảy vào cửa sổ chưa đăng nhập. Mới nhất ở cuối.
 const goodMuseAccounts = new Set();
+// Thứ tự thử tài khoản Muse khi thuê (xem preferredAccounts ở account-pick.cjs): tài khoản đã vào được chat, đã lưu (settings.museGoodAccounts), hoặc đã hoàn tất việc trong hàng đợi.
+function preferredMuseAccounts() {
+  return preferredAccounts({ good: [...goodMuseAccounts], saved: settings.museGoodAccounts, jobs: queue.jobs, max: MAX_ACCOUNTS });
+}
+function rememberMuseAccount(index, good) {
+  const before = JSON.stringify(settings.museGoodAccounts || null);
+  const rest = (Array.isArray(settings.museGoodAccounts) ? settings.museGoodAccounts : []).filter(i => i !== index);
+  settings.museGoodAccounts = good ? [index, ...rest].slice(0, MAX_ACCOUNTS) : rest;
+  if (JSON.stringify(settings.museGoodAccounts) !== before) save().catch(() => {});
+}
 function unusableMuseAccounts() {
   const now = Date.now(), out = new Set(queue.exhaustedAccounts());
   for (const [i, t] of badMuseAccounts) { if (t <= now) badMuseAccounts.delete(i); else out.add(i); }
@@ -350,18 +360,18 @@ function leaseMuseAccount(owner) {
   if (testing || starting || stopping || externalLaunches.size || resettingAccounts.size || opening.size) return null;
   // Các việc viết / phân tích đều thuê tài khoản qua museLeases nên tài khoản 1 không còn bị coi là bận chỉ vì có việc đang chạy ở tài khoản khác.
   const taken = takenAccounts({ leases: [...museLeases.keys()], queueActive: queue.active, jobs: queue.jobs, accountCount: settings.accountCount });
-  const pick = pickAccount({ taken, max: MAX_ACCOUNTS, prefer: [...goodMuseAccounts].reverse(), isOpen: i => { const browser = browsers.get(i); return Boolean(browser && !browser.isDestroyed() && browser.museStarted); }, canOpen: hasSavedLogin, unusable: unusableMuseAccounts() });
+  const pick = pickAccount({ taken, max: MAX_ACCOUNTS, prefer: preferredMuseAccounts(), isOpen: i => { const browser = browsers.get(i); return Boolean(browser && !browser.isDestroyed() && browser.museStarted); }, canOpen: hasSavedLogin, unusable: unusableMuseAccounts() });
   if (pick < 0) return null;
   museLeases.set(pick, owner); notify();
   let released = false;
   const release = () => { if (released) return; released = true; if (museLeases.get(pick) === owner) museLeases.delete(pick); notify(); };
   // fail(): tài khoản này không dùng được (thiếu ô chat / chưa đăng nhập) → nhả tài khoản và bỏ qua nó một lúc.
-  return { index: pick, release, good() { goodMuseAccounts.delete(pick); goodMuseAccounts.add(pick); badMuseAccounts.delete(pick); }, fail() { goodMuseAccounts.delete(pick); badMuseAccounts.set(pick, Date.now() + BAD_ACCOUNT_MS); release(); } };
+  return { index: pick, release, good() { goodMuseAccounts.delete(pick); goodMuseAccounts.add(pick); badMuseAccounts.delete(pick); rememberMuseAccount(pick, true); }, fail() { goodMuseAccounts.delete(pick); badMuseAccounts.set(pick, Date.now() + BAD_ACCOUNT_MS); rememberMuseAccount(pick, false); release(); } };
 }
 function logoutAccount(index) {
   validLoginAccount(index);
   if(flushingQuit || accountOperationBusy() || resettingAccounts.size) throw Error('Chờ hàng đợi và các thao tác trình duyệt hoàn tất trước khi đăng xuất.');
-  goodMuseAccounts.delete(index);   // đăng xuất rồi thì không còn là tài khoản «đã dùng được»
+  goodMuseAccounts.delete(index);rememberMuseAccount(index,false);   // đăng xuất rồi thì không còn là tài khoản «đã dùng được»
   resettingAccounts.add(index);notify();
   const task=(async()=>{
     const browserName=({builtin:'Trình duyệt tích hợp',chrome:'Google Chrome',edge:'Microsoft Edge',custom:'Trình duyệt tùy chọn'})[settings.browserChoice];
