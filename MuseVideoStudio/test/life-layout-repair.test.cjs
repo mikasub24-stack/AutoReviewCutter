@@ -49,3 +49,54 @@ test('công thức giữ thành không còn mặc định «mười ngày»: N t
   assert.ok(!/mười ngày/i.test(r.label), r.label);
   assert.match(r.direction, /số ngày THẬT/); assert.match(r.direction, /không mặc định mười/);
 });
+
+// Lỗi thật (Binh Ba, cảnh 1): «Dựng cảnh 3D: đối tượng 1.architecture» ba lần liền, cả truyện dừng.
+const { repairArchitecture, fixArchitecture } = require('../src/life-layout-repair.cjs');
+const house = arch => ({ id: 'house1', kind: 'part', at: [0, 0, 0], part: { kind: 'shelter', style: 'house', size: [6, 4, 5], mat: 'stone', ...(arch === undefined ? {} : { architecture: arch }) } });
+const GOOD = { country: 'Vietnam', region: 'Phuoc Tuy province', period: '1969', wall: 'plaster', entry: 'postDoor', porch: true, pitch: .4 };
+const compileOk = st => checkNativeScene(compileNativeLayout(structuredClone(st), { strict: true }), []);
+
+test('architecture có khóa lạ, kiểu cửa / vách ngoài danh sách, pitch sai: trả lại đúng như nhật ký; sau khi Muse chỉnh thì dựng được', () => {
+  const cases = {
+    'khóa lạ': { ...GOOD, roof: 'tile', floors: 2 },
+    'vách / cửa tự đặt tên': { ...GOOD, wall: 'bamboo wattle', entry: 'wooden shutters' },
+    'pitch ghi phần trăm': { ...GOOD, pitch: 45 },
+    'porch dạng chữ': { ...GOOD, porch: 'yes' },
+    'thừa chữ dài': { ...GOOD, region: 'Phuoc Tuy province, Ba Ria, near the Binh Ba rubber plantation road junction' },
+  };
+  for (const [name, arch] of Object.entries(cases)) {
+    const bad = stage([ground, house(arch)]);
+    assert.throws(() => compileOk(bad), /architecture/, name + ': bộ soát không báo');
+    const notes = repairArchitecture(bad);
+    assert.equal(notes.length, 1, name);
+    assert.doesNotThrow(() => compileOk(bad), name + ': vẫn không dựng được sau khi chỉnh');
+    const q = bad.layout.nodes[1].part.architecture;
+    assert.deepEqual(Object.keys(q).sort(), ['country', 'entry', 'period', 'pitch', 'porch', 'region', 'wall']);
+  }
+  const w = stage([ground, house({ ...GOOD, wall: 'bamboo wattle' })]); repairArchitecture(w);
+  assert.equal(w.layout.nodes[1].part.architecture.wall, 'woven');
+  const p = stage([ground, house({ ...GOOD, pitch: 45 })]); repairArchitecture(p);
+  assert.equal(p.layout.nodes[1].part.architecture.pitch, .45);
+});
+
+test('architecture gắn cho lều / võng, không phải object, hoặc thiếu nước / vùng / thời kỳ: bỏ hẳn (trường tùy chọn), không bịa địa danh', () => {
+  const tent = stage([ground, { ...house(GOOD), part: { ...house(GOOD).part, style: 'tent' } }]);
+  assert.throws(() => compileOk(tent), /architecture/);
+  repairArchitecture(tent); assert.ok(!('architecture' in tent.layout.nodes[1].part)); assert.doesNotThrow(() => compileOk(tent));
+  for (const arch of ['Vietnam 1969', ['x'], null, { ...GOOD, country: '' }, { wall: 'plaster' }]) {
+    const st = stage([ground, house(arch)]); repairArchitecture(st);
+    assert.ok(!('architecture' in st.layout.nodes[1].part), JSON.stringify(arch)); assert.doesNotThrow(() => compileOk(st));
+  }
+});
+
+test('architecture đúng chuẩn không bị đụng; nhà sàn pitch ≥ 0,54 được hạ xuống; objects trực tiếp cũng được sửa; node kind:"shelter" bọc rồi mới sửa', () => {
+  const ok = stage([ground, house(GOOD)]); const before = JSON.stringify(ok);
+  assert.deepEqual(repairArchitecture(ok), []); assert.equal(JSON.stringify(ok), before);
+  const stilt = stage([ground, { ...house(GOOD), part: { ...house(GOOD).part, style: 'stiltHouse', architecture: { ...GOOD, pitch: .6 } } }]);
+  assert.throws(() => compileOk(stilt), /pitch/); repairArchitecture(stilt); assert.ok(stilt.layout.nodes[1].part.architecture.pitch <= .53); assert.doesNotThrow(() => compileOk(stilt));
+  const direct = { objects: [{ id: 'h', kind: 'shelter', style: 'house', size: [6, 4, 5], architecture: { ...GOOD, roof: 'x' } }] };
+  assert.equal(repairArchitecture(direct).length, 1); assert.ok(!('roof' in direct.objects[0].architecture));
+  const wrapped = stage([ground, { id: 'h2', kind: 'shelter', at: [0, 0, 0], style: 'house', size: [6, 4, 5], mat: 'stone', architecture: { ...GOOD, floors: 2 } }]);
+  repairLayoutKinds(wrapped); repairArchitecture(wrapped); assert.doesNotThrow(() => compileOk(wrapped));
+  assert.equal(fixArchitecture({ kind: 'box' }), '');
+});

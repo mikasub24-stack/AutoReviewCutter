@@ -2,6 +2,9 @@
 
 Ghi chú để người/trợ lý khác (Codex…) làm tiếp từ repo. Cập nhật: 2026-12-17.
 
+## Cập nhật 21/12: bản 1.26.78 (Binh Ba: «đối tượng 1.architecture» làm dừng truyện)
+- `src/life-layout-repair.cjs` thêm `repairArchitecture` (gọi ở `life-write.cjs` `explainNativeStage` sau `repairLayoutKinds`); `src/life-plan.js` nhắc rõ luật architecture. Bài kiểm mới trong `test/life-layout-repair.test.cjs`. Chi tiết: `docs/muse-1.26.78-notes.md`.
+
 ## Cập nhật 20/12: bản 1.26.77 (Syracuse: bỏ thuyền khi chìm, hết lội nước tới gối, cảnh biển không phủ cát sa mạc)
 - `native-battle.js` thêm `abandonShip`; `native-move.js` thêm `newOverboard/stepOverboard/dryGround`; `native-cover.js` `looksDesert(sc,col,coast)` theo lời kể/ven biển, không theo màu đất; `native-stage.js` đổi `coast_sand_01` → `dry_ground_01` khi không có bờ nước; `src/life-plan.js` thêm lời dặn cảnh ven biển. Bài kiểm mới `life-ship-crew`. Chi tiết: `docs/muse-1.26.77-notes.md`.
 - Cảnh biển có bộ binh giữa nước: `native-quay-plan.js` (thuần) + `native-quay.js` dựng bến đá; `native-stage.js` mặc định `dry_ground_01` cho nền `ground` trong cảnh có trận đánh. Chưa xem bằng video thật; còn mở: lính chưa đứng trên boong tàu tĩnh (đứng trên bến cạnh tàu).
