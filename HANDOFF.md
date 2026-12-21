@@ -2,6 +2,10 @@
 
 Ghi chú để người/trợ lý khác (Codex…) làm tiếp từ repo. Cập nhật: 2026-12-17.
 
+## Cập nhật 21/12: bản 1.26.79 (Binh Ba: xe tăng đứng im, lính bắn loạn xạ, máy quay quá nhanh)
+- `live3d-overlay/web/native-fire.js` (mới, thuần): `pickFoe`, `pickCar`, `supportTarget`; nối ở `native-battle.js` (`_firingNow/_firingPrev`, vòng đơn vị, `stepMan`). Bài kiểm `test/life-fire.test.cjs`. Chi tiết `docs/muse-1.26.79-notes.md`.
+- `live3d-overlay/web/native-film.js`: máy quay chậm và êm (MIN_SHOT 5,5 / MAX_SHOT 10 giây, cảnh yên cắt /9, còn 5 kiểu cú máy, bám mượt hơn, rung giảm một nửa, gộp nhịp sát nhau). `test/life-battle-film.test.cjs` đổi ngưỡng theo nhịp mới (cần `npm i three --no-save` mới chạy, không có thì skip).
+
 ## Cập nhật 21/12: bản 1.26.78 (Binh Ba: «đối tượng 1.architecture» làm dừng truyện)
 - `src/life-layout-repair.cjs` thêm `repairArchitecture` (gọi ở `life-write.cjs` `explainNativeStage` sau `repairLayoutKinds`); `src/life-plan.js` nhắc rõ luật architecture. Bài kiểm mới trong `test/life-layout-repair.test.cjs`. Chi tiết: `docs/muse-1.26.78-notes.md`.
 

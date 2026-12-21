@@ -16,6 +16,7 @@ const PRE_GUN = /ancient|medieval|classic|bronze|iron|fiction/;   // thời trư
 
 import { unitAt, slot } from './native-battle-plan.js';
 import { buildQuay } from './native-quay.js';
+import { pickFoe, pickCar, supportTarget } from './native-fire.js';
 import { quayRects, boatBoxes, unitSpots } from './native-quay-plan.js';
 import { Crowd } from './native-crowd.js';
 import { newWalker, stepWalker, formationYaw, formationRadius, effectiveDef, headingOf, newVehicle, stepVehicle, separate, lineBlockedBy, newOverboard, stepOverboard, dryGround, RUN_CAP } from './native-move.js';
@@ -244,6 +245,7 @@ export class NativeBattle extends Battle {
     for (const [i, e] of (this.plan.events || []).entries()) if (!this.evDone.has(i) && e.p <= p) { this.evDone.add(i); this.event(e, H); }
     // người đã ngã nằm lại chỗ cũ, người đang đi phải lách qua chứ không giẫm xuyên (native-crowd.js)
     this.walk.begin(); for (const un of this.units) for (const m of un.men) { if (m.horse) continue; if (m.dead) this.walk.addDead(m.pos.x, m.pz, m); else if (m._still) this.walk.addStill(m.pos.x, m.pz, m); }
+    this._firingPrev = this._firingNow; this._firingNow = false;   // đang có đội bộ binh nổ súng thì xe tăng đứng yên cũng yểm trợ
     for (const unit of this.units) {
       const u = unit.def, s = unitAt(u, p), k = s.key;
       // hướng đội hình đổi từ từ (không nhảy theo từng mốc nên cả đội không xoay vòng); đi thì đội hình có hàng lối, đứng thì dàn theo mệnh lệnh
@@ -255,8 +257,11 @@ export class NativeBattle extends Battle {
       const speed = s.moving && s.to ? Math.hypot(s.to.at[0] - k.at[0], s.to.at[1] - k.at[1]) / Math.max(.1, (s.to.p - k.p) / 100 * this.S.dur) : 0;
       const tgU = k.target && this.unitById(k.target), tc = tgU ? this.centre(tgU) : null;
       const shooting = tgU && (k.do === 'fire' || k.do === 'advance' || (k.do === 'retreat' && k.cover) || k.do === 'prone');
+      if (shooting && u.kind === 'infantry') this._firingNow = true;
       for (const a of unit.men) this.stepMan(a, unit, s, k, yaw, speed, tc, shooting, dt, H);
-      for (const v of unit.cars) this.stepCar(v, unit, s, k, yaw, speed, tc, shooting, dt, H);
+      let tcC = tc, shootC = shooting;   // xe tăng đứng yên giữa trận: tự tìm địch gần nhất trong tầm mà bắn
+      if (!shooting && this._firingPrev && (k.do === 'advance' || (!s.moving && k.do !== 'fall' && k.do !== 'retreat')) && unit.cars.some(v => v.kind === 'tank' && !v.burning)) { const sup = supportTarget(unit, this.units, un => this.centre(un)); if (sup) { tcC = this.centre(sup); shootC = true; } }
+      for (const v of unit.cars) this.stepCar(v, unit, s, k, yaw, speed, tcC, shootC, dt, H);
       // tiếng bước hành quân cả đơn vị (bản thu bước chân thật, mỗi đợt ~1,4 s); kỵ binh gửi sự kiện «hoof» (có bản thu trong assets/sfx/hoof thì tự phát, chưa có thì im)
       if (s.moving && speed > .6 && (u.kind === 'infantry' || u.kind === 'cavalry')) {
         const alive = unit.men.reduce((n, a) => n + (a.dead ? 0 : 1), 0);
@@ -344,8 +349,9 @@ export class NativeBattle extends Battle {
       a.fireT = (k.do === 'fire' || k.do === 'prone' ? .7 : 1.3) * (.6 + R() * .8);
       const wa = Math.atan2(tc[0] - a.pos.x, tc[1] - a.pz), f3 = V3(Math.sin(wa), 0, Math.cos(wa)), y = H(a.pos.x, a.pz) + a.hy + (/prone/.test(a.cn || '') ? .35 : /kneel/.test(a.cn || '') ? .9 : 1.35);
       const mp = V3(a.pos.x, y, a.pz).addScaledVector(f3, 1.0), info = { gun: a.kit && a.kit.gun, nat: (a.side && a.side.id) || (a.sd ? this.n1 : this.n0) };
-      const tu = k.target && this.unitById(k.target), foes = tu ? tu.men.filter(m => !m.dead) : [], foe = foes.length ? foes[(a.slot * 5 + (a.fireN = (a.fireN || 0) + (R() < .35 ? 1 : 0))) % foes.length] : null;   /* nhắm một người địch cụ thể (đổi mục tiêu thỉnh thoảng) thay vì rải ngẫu nhiên quanh tâm đơn vị: loạt đạn có hướng, không loạn xạ */
-      const aimP = foe ? V3(foe.pos.x + (R() - .5) * 1.6, H(foe.pos.x, foe.pz) + 1 + (R() - .5) * .5, foe.pz + (R() - .5) * 1.6) : V3(tc[0] + (R() - .5) * 6, H(tc[0], tc[1]) + thi + 1, tc[1] + (R() - .5) * 6);
+      const tu = k.target && this.unitById(k.target), foes = tu ? tu.men.filter(m => !m.dead) : [], foe = foes.length ? pickFoe(foes, [a.pos.x, a.pz], a.slot, a.fireN = (a.fireN || 0) + (R() < .35 ? 1 : 0)) : null;   /* nhắm một người địch cụ thể (đổi mục tiêu thỉnh thoảng) thay vì rải ngẫu nhiên quanh tâm đơn vị: loạt đạn có hướng, không loạn xạ */
+      const car = !foe && tu ? pickCar(tu.cars, [a.pos.x, a.pz]) : null;   /* địch là xe: đạn ghim vào thân xe, không rải khắp quanh xe */
+      const aimP = foe ? V3(foe.pos.x + (R() - .5) * 1.6, H(foe.pos.x, foe.pz) + 1 + (R() - .5) * .5, foe.pz + (R() - .5) * 1.6) : car ? V3(car.g.position.x + (R() - .5) * 1.6, H(car.g.position.x, car.g.position.z) + 1.4 + (R() - .5) * .7, car.g.position.z + (R() - .5) * 2.4) : V3(tc[0] + (R() - .5) * 6, H(tc[0], tc[1]) + thi + 1, tc[1] + (R() - .5) * 6);
       if (this.friendlyInWay(a, aimP.x, aimP.z)) a.fireT = .3;   /* người mình đứng trước nòng súng: chờ, không bắn xuyên qua */
       else if (blockedByGround(H, mp, aimP)) fx.emit('rifle', mp, .38, 0, info);   /* mục tiêu khuất sau đồi, gò: nghe tiếng bắn, không có tia lửa, đạn ghim vào sườn đồi */
       else { fx.muzzle(mp, f3, 1, info); fx.tracer(mp, aimP, 110); }

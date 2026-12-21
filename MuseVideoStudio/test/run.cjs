@@ -63,6 +63,7 @@ require('./life-crowd.test.cjs');
 require('./life-move.test.cjs');
 require('./life-field.test.cjs');
 require('./life-ship-crew.test.cjs');
+require('./life-fire.test.cjs');
 require('./life-event-clock.test.cjs');
 require('./life-sight.test.cjs');
 require('./life-war-sound-jitter.test.cjs');
