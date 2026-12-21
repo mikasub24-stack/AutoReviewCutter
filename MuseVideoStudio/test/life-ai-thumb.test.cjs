@@ -1,5 +1,5 @@
 'use strict';
-// Ảnh bìa AI của truyện chiến tranh: lời nhắc gửi Muse, ngắt chữ, nối IPC, nối vào hàng đợi Muse, vẽ chữ trong giao diện.
+// Ảnh bìa AI kiểu phối ảnh của truyện chiến tranh: lời nhắc gửi Muse (nhân vật 2D nền đen + nền minh họa không người), tách nền, bố cục ghép, chữ ngắn, nối IPC / hàng đợi Muse / giao diện.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -9,45 +9,73 @@ const Thumb = require('../src/life-war-thumb.cjs');
 const Text = require('../src/life-thumb-text.js');
 const read = f => fs.readFileSync(path.join(__dirname, '..', 'src', f), 'utf8');
 
-test('lời nhắc ảnh bìa AI: kể được câu chuyện, tiền cảnh tách nền phối cảnh sâu, không chữ, có khung 3D làm tham chiếu', () => {
-  const p = Thumb.aiThumbPrompt({ title: 'At Binh Ba, Australians Fought Through Homes Still Occupied', hook: 'A tank column drove into a village that was already full of enemy troops.', subjects: ['battle of binh ba', 'australian centurion tanks', '33rd nva regiment', 'phuoc tuy province'], era: 'vietnam', narration: 'An Australian Centurion tank was travelling near Binh Ba when fire struck from the village.', hasFrame: true });
+test('lời nhắc nhân vật: 2D (không 3D), nền đen đặc để tách nền, toàn thân, không chữ, người vô danh', () => {
+  const a = Thumb.castPrompt({ nation: 'Australia', era: 'vietnam', subjects: ['battle of binh ba', 'australian centurion tanks'] });
+  assert.match(a, /2D cartoon chibi character sticker of a soldier of Australia, in the Vietnam War, 1960s/);
+  assert.match(a, /battle of binh ba, australian centurion tanks/);
+  assert.match(a, /PURE SOLID BLACK background/);
+  assert.match(a, /FULL BODY/);
+  assert.match(a, /not 3D, not photorealistic/);
+  assert.match(a, /no pure black clothing/);
+  assert.match(a, /No text, no letters/);
+  assert.match(a, /anonymous, generic, fictional/);
+  assert.match(a, /Brave, determined/);
+  assert.match(Thumb.castPrompt({ nation: 'North Vietnam', era: 'vietnam', foe: true }), /Fierce, menacing/);
+  assert.ok(a.length < 1500, 'gọn: ' + a.length);
+  assert.doesNotMatch(Thumb.castPrompt({ nation: 'X' }), /undefined|null/);
+});
+
+test('lời nhắc nền: minh họa 2D rộng 16:9, KHÔNG có người, kể bối cảnh, chừa vùng trái, không chữ', () => {
+  const p = Thumb.backdropPrompt({ title: 'At Binh Ba, Australians Fought Through Homes Still Occupied', hook: 'A tank column drove into a village already full of enemy troops.', subjects: ['battle of binh ba', 'australian centurion tanks'], era: 'vietnam', narration: 'An Australian Centurion tank was travelling near Binh Ba when fire struck from the village.' });
   assert.match(p, /16:9/);
-  assert.match(p, /tells the story/);
+  assert.match(p, /2D digital illustration/);
+  assert.match(p, /not a 3D render and not a photograph/);
+  assert.match(p, /NO people, NO characters, NO soldiers/);
   assert.match(p, /At Binh Ba, Australians Fought/);
   assert.match(p, /A tank column drove into a village/);
-  assert.match(p, /australian centurion tanks, 33rd nva regiment/);
-  assert.match(p, /attached picture is a frame of a 3D reconstruction/);
-  assert.match(p, /strong depth and perspective/);
-  assert.match(p, /cut out clearly from the background by a thin bright rim light/);
+  assert.match(p, /the Vietnam War, 1960s/);
+  assert.match(p, /australian centurion tanks/);
+  assert.match(p, /left third calmer and darker/);
   assert.match(p, /No text, no letters/);
   assert.match(p, /No gore, no blood/);
-  assert.match(p, /area on the left for a short title/);
-  assert.match(p, /anonymous, generic, fictional/);
-  assert.ok(p.length < 2600, 'lời nhắc gọn: ' + p.length);
-  const none = Thumb.aiThumbPrompt({ title: 'X', hasFrame: false });
-  assert.doesNotMatch(none, /attached picture/);
-  assert.match(Thumb.aiThumbPrompt({ title: 'He said "hi"\nnow' }), /Video title: "He said hi now"\./, 'bỏ ngoặc kép và xuống dòng trong tiêu đề');
+  assert.ok(p.length < 2000, 'gọn: ' + p.length);
+  const long = Thumb.backdropPrompt({ title: 'T'.repeat(400), hook: 'h'.repeat(700), narration: 'n'.repeat(900), subjects: Array.from({ length: 12 }, (_, i) => 's' + i + 'x'.repeat(100)) });
+  assert.ok(long.length < 2000 && !/T{111}/.test(long) && !/n{221}/.test(long) && !/h{241}/.test(long) && !/s5x/.test(long));
+  assert.match(Thumb.backdropPrompt({ title: 'He said "hi"\nnow' }), /The video is "He said hi now"\./);
 });
 
-test('lời nhắc: cắt đoạn kể dài, tiêu đề dài và danh sách chủ thể', () => {
-  const p = Thumb.aiThumbPrompt({ title: 'T'.repeat(400), hook: 'h'.repeat(700), narration: 'n'.repeat(900), era: 'e'.repeat(500), subjects: Array.from({ length: 12 }, (_, i) => 's' + i + 'x'.repeat(100)) });
-  assert.ok(p.length < 2600, 'dài ' + p.length);
-  assert.ok(!/T{111}/.test(p) && !/n{221}/.test(p) && !/e{91}/.test(p) && !/h{241}/.test(p));
-  assert.ok(!/s5x/.test(p), 'chỉ lấy 5 chủ thể đầu');
+test('đường dẫn ảnh Muse vẽ: nv-a, nv-b, nen-N trong anh-bia, bốn đuôi ảnh', () => {
+  const c = Thumb.artCandidates('/x/Truyen/anh-bia', 'nen-2');
+  assert.equal(c.length, 4);
+  assert.ok(c[0].replace(/\\/g, '/').endsWith('/Truyen/anh-bia/nen-2.png'));
+  assert.ok(c[3].replace(/\\/g, '/').endsWith('/nen-2.webp'));
 });
 
-test('ngắt chữ ảnh bìa: HOA, tối đa 3 dòng, cân đối', () => {
+test('ngắt chữ ảnh bìa: HOA, tối đa 2–3 dòng, cân đối', () => {
   assert.deepEqual(Plan.thumbLines('Homes still occupied', 3), ['HOMES', 'STILL', 'OCCUPIED']);
   assert.deepEqual(Plan.thumbLines('Last round loaded', 2), ['LAST ROUND', 'LOADED']);
   assert.ok(Plan.thumbLines('Homes still occupied', 2).length <= 2);
   assert.deepEqual(Plan.thumbLines('Bunker', 3), ['BUNKER']);
   assert.deepEqual(Plan.thumbLines('', 3), []);
-  assert.ok(Plan.thumbLines('one two three four five', 3).length <= 3);
 });
 
-test('vẽ chữ ảnh bìa: cỡ chữ lớn, vừa khung, dòng cuối màu nhấn, không chữ thì không vẽ lớp tối trái', () => {
+test('tách nền đen: nền nối mép thành trong suốt, điểm tối bên trong nhân vật vẫn đục, nền sáng thì giữ nguyên', () => {
+  const w = 64, h = 64, d = new Uint8ClampedArray(w * h * 4);
+  for (let i = 0; i < w * h; i++) { d[i * 4 + 3] = 255; }                       // nền đen đặc
+  for (let y = 16; y < 48; y++) for (let x = 16; x < 48; x++) { const i = (y * w + x) * 4; d[i] = 200; d[i + 1] = 60; d[i + 2] = 40; }   // thân đỏ
+  const eye = (30 * w + 30) * 4; d[eye] = d[eye + 1] = d[eye + 2] = 0;           // mắt đen NẰM TRONG nhân vật
+  assert.equal(Text.cutBlack(d, w, h), true);
+  assert.equal(d[3], 0, 'góc ảnh trong suốt');
+  assert.equal(d[(32 * w + 20) * 4 + 3], 255, 'thân đục');
+  assert.equal(d[eye + 3], 255, 'mắt đen bên trong vẫn đục');
+  const light = new Uint8ClampedArray(w * h * 4).fill(230);
+  assert.equal(Text.cutBlack(light, w, h), false, 'nền sáng: không đoán');
+  assert.equal(light[3], 230);
+});
+
+test('ghép ảnh bìa: nhân vật ở nửa phải, phe ta to hơn ở tiền cảnh, chữ nửa trái, thiếu nhân vật vẫn ghép được', () => {
   const calls = [];
-  const g = new Proxy({ canvasCalls: calls }, {
+  const g = new Proxy({}, {
     get(t, k) {
       if (k in t) return t[k];
       if (k === 'measureText') return s => ({ width: s.length * 68 * (parseFloat((g._font || '').replace(/^900 (\d+(\.\d+)?)px.*/, '$1')) || 100) / 100 });
@@ -56,36 +84,40 @@ test('vẽ chữ ảnh bìa: cỡ chữ lớn, vừa khung, dòng cuối màu nh
     },
     set(t, k, v) { if (k === 'font') t._font = v; t[k] = v; if (k === 'fillStyle') calls.push(['fillStyle', v]); return true; }
   });
-  const r = Text.drawHook(g, ['HOMES', 'STILL', 'OCCUPIED'], { theme: 0 });
-  assert.ok(r.font >= 100 && r.font <= 1080 * 0.2, 'cỡ chữ ' + r.font + ' (chữ ít, không chiếm hết khung)');
-  assert.ok(r.box.x1 <= 1920 * 0.5, 'chữ nằm nửa trái');
-  const fills = calls.filter(c => c[0] === 'fillText').map(c => c[1]);
-  assert.deepEqual(fills, ['HOMES', 'STILL', 'OCCUPIED']);
-  const colors = calls.filter(c => c[0] === 'fillStyle' && typeof c[1] === 'string' && c[1][0] === '#').map(c => c[1]);
-  assert.equal(colors.at(-1), Text.THEMES[0].accent, 'dòng cuối màu nhấn');
-  assert.equal(colors[0], Text.THEMES[0].fill);
-  const empty = Text.drawHook(new Proxy({}, { get: (t, k) => (k === 'createLinearGradient' || k === 'createRadialGradient' ? () => ({ addColorStop() {} }) : () => {}), set: () => true }), [], {});
-  assert.equal(empty.font, 0);
+  const back = { width: 1344, height: 768 }, sticker = { cv: { id: 1 }, w: 500, h: 800 };
+  for (let index = 0; index < 3; index++) {
+    calls.length = 0;
+    const r = Text.compose(g, { back, chars: { hero: sticker, foe: sticker }, index, lines: ['LAST ROUND', 'LOADED'] });
+    assert.equal(r.placed.length, 2);
+    const hero = r.placed.find(p => p.who === 'hero'), foe = r.placed.find(p => p.who === 'foe');
+    for (const p of r.placed) { assert.ok(p.x >= 1920 * 0.4 && p.x + p.w <= 1920 + 40, `ảnh ${index}: nhân vật nằm nửa phải ${Math.round(p.x)}..${Math.round(p.x + p.w)}`); assert.ok(p.y >= 0 && p.y + p.h <= 1080 * 1.02); }
+    assert.ok(r.text.font >= 100 && r.text.font <= 216, 'chữ ít: ' + r.text.font);
+    assert.ok(r.text.box.x1 <= 1920 * 0.5);
+    assert.equal(r.placed[0].who === 'hero' ? hero.h <= foe.h : foe.h <= hero.h, true, 'nhân vật nhỏ (xa) vẽ trước');
+    assert.ok(calls.filter(c => c[0] === 'drawImage').length >= 3, 'nền + 2 nhân vật');
+  }
+  const l0 = Text.LAYOUTS[0]; assert.ok(l0.hero.h > l0.foe.h, 'ảnh 1: phe ta to hơn');
+  const none = Text.compose(g, { back, chars: {}, index: 0, lines: [] });
+  assert.deepEqual(none.placed, []);
+  assert.equal(none.text.font, 0);
 });
 
-test('nối dây: IPC lifeAiThumb, nền lưu cạnh video, hàng đợi Muse, giao diện', () => {
+test('nối dây: IPC lifeThumbArt, nhân vật + nền lưu cạnh video, hàng đợi Muse, giao diện phối ảnh', () => {
   const main = read('main.cjs'), life = read('life-main.cjs'), ui = read('life-ui.js'), html = read('index.html'), pre = read('preload.cjs');
-  assert.match(pre, /'lifeAiThumb'/);
+  assert.match(pre, /'lifeThumbArt'/);
   assert.match(main, /async function museImageFile\(/);
   assert.match(main, /createLifeFeature\(\{museImage:museImageFile,/);
   assert.match(main, /kind:'image',prompt,references:refs,image:refs\[0\]\|\|'',aspect:'16:9'/);
-  assert.match(life, /lifeAiThumb: async data =>/);
-  assert.match(life, /thumbBaseCandidates\(dirOf\(id\),index\)/);
-  assert.match(life, /museImage\(\{prompt,references:hasFrame\?\[frame\]:\[\],dir,name:`nen-ai-\$\{index\+1\}`\}\)/);
+  assert.match(life, /lifeThumbArt: async data =>/);
+  assert.match(life, /WarThumb\.castPrompt\(\{nation:nameOf\(sides\[0\]\)/);
+  assert.match(life, /WarThumb\.castPrompt\(\{nation:nameOf\(sides\[1\]\)[^)]*foe:true/);
+  assert.match(life, /draw\(`nen-\$\{index\+1\}`,WarThumb\.backdropPrompt\(/);
+  assert.match(life, /museImage\(\{prompt,references:\[\],dir,name\}\)/, 'không gắn khung 3D làm tham chiếu');
   assert.match(life, /data\?\.reuse===true/);
-  assert.match(ui, /drawAiThumb\(ctx,id,i,text,false\)/, 'tạo mới: Muse vẽ nền');
-  assert.match(ui, /drawAiThumb\(ctx,id,index,text,true\)/, 'vẽ lại chữ: dùng lại nền');
-  assert.match(ui, /lifeThumbText\.drawHook\(/);
+  assert.match(life, /index===0 \|\| !await find\('nv-a'\)/, 'ảnh 1 vẽ lại nhân vật, ảnh 2–3 dùng lại');
+  assert.match(ui, /drawAiThumb\(ctx,id,i,text,false\)/, 'tạo mới: Muse vẽ');
+  assert.match(ui, /drawAiThumb\(ctx,id,index,text,true\)/, 'vẽ lại chữ: dùng lại ảnh đã vẽ');
+  assert.match(ui, /lifeThumbText\.makeSticker\(/);
+  assert.match(ui, /lifeThumbText\.compose\(/);
   assert.ok(html.indexOf('life-thumb-text.js') > 0 && html.indexOf('life-thumb-text.js') < html.indexOf('life-ui.js'), 'nạp life-thumb-text.js trước life-ui.js');
-});
-
-test('thumbBaseCandidates: đường dẫn nền theo số thứ tự', () => {
-  const c = Thumb.thumbBaseCandidates('/x/Truyen', 1);
-  assert.equal(c.length, 4);
-  assert.ok(c[0].replace(/\\/g, '/').endsWith('/Truyen/anh-bia/nen-ai-2.png'));
 });

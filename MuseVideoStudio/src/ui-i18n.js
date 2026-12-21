@@ -1259,8 +1259,8 @@ Vẽ lại chữ|Redraw text
 Lưu…|Save…
 Chưa có truyện để làm ảnh bìa.|There is no story to make thumbnails from yet.
 Ảnh bìa YouTube 1920×1080 (dưới 2 MB), lưu cạnh video trong thư mục anh-bia. Sửa chữ rồi bấm «Vẽ lại chữ» nếu muốn đổi.|YouTube thumbnails, 1920×1080 (under 2 MB), saved next to the video in the anh-bia folder. Edit the text and press “Redraw text” to change it.
-Ảnh bìa YouTube 1920×1080 (dưới 2 MB), lưu cạnh video trong thư mục anh-bia. Sửa chữ rồi bấm «Vẽ lại chữ» nếu muốn đổi (dùng lại nền, không tốn thêm lượt vẽ).|YouTube thumbnails, 1920×1080 (under 2 MB), saved next to the video in the anh-bia folder. Edit the text and press “Redraw text” to change it (it reuses the background, so no extra image is generated).
-Đang vẽ ảnh bìa… (ảnh do Muse vẽ mất khoảng 1–3 phút mỗi ảnh, đừng chạy hàng đợi khác lúc này)|Drawing thumbnails… (each Muse-drawn image takes about 1–3 minutes; do not run another queue meanwhile)
+Ảnh bìa YouTube 1920×1080 (dưới 2 MB), lưu cạnh video trong thư mục anh-bia. Sửa chữ rồi bấm «Vẽ lại chữ» nếu muốn đổi (dùng lại nền và nhân vật, không tốn thêm lượt vẽ).|YouTube thumbnails, 1920×1080 (under 2 MB), saved next to the video in the anh-bia folder. Edit the text and press “Redraw text” to change it (it reuses the background and characters, so nothing is generated again).
+Đang vẽ ảnh bìa… (Muse vẽ nhân vật và nền mất vài phút, đừng chạy hàng đợi khác lúc này)|Drawing thumbnails… (Muse draws the characters and backgrounds, which takes a few minutes; do not run another queue meanwhile)
 Chưa có ảnh bìa để lưu. Bấm «Tạo ảnh bìa» trước.|There is no thumbnail to save yet. Press “Create thumbnails” first.
 Lưu ảnh bìa về|Save thumbnail
 Số thứ tự ảnh bìa không hợp lệ.|Invalid thumbnail number.
@@ -1320,7 +1320,8 @@ Video truyện đã dựng xong|The story video is ready
       [/^Đã lưu video: (.+)$/,m=>'Video saved: '+m[1]],
       [/^Đã vẽ (\d+) ảnh bìa\. Xem trong thẻ truyện, bấm «Lưu…» để chép ra nơi khác\.$/,m=>'Drew '+m[1]+' thumbnail(s). See them in the story card; press “Save…” to copy one elsewhere.'],
       [/^Đã vẽ lại ảnh bìa (\d+)\.$/,m=>'Redrew thumbnail '+m[1]+'.'],
-      [/^Muse đang vẽ ảnh bìa (\d+)\/(\d+) \(khoảng 1–3 phút mỗi ảnh\)…$/,m=>'Muse is drawing thumbnail '+m[1]+'/'+m[2]+' (about 1–3 minutes each)…'],
+      [/^Muse đang vẽ nhân vật và nền cho ảnh bìa (\d+)\/(\d+) \(khoảng 5–8 phút\)…$/,m=>'Muse is drawing the characters and background for thumbnail '+m[1]+'/'+m[2]+' (about 5–8 minutes)…'],
+      [/^Muse đang vẽ nền cho ảnh bìa (\d+)\/(\d+) \(khoảng 1–3 phút\)…$/,m=>'Muse is drawing the background for thumbnail '+m[1]+'/'+m[2]+' (about 1–3 minutes)…'],
       [/^Đã lưu ảnh bìa: (.+)$/,m=>'Thumbnail saved: '+m[1]],
       [/^Không vẽ được ảnh bìa: (.+)$/,m=>'Could not draw the thumbnails: '+m[1]],
       [/^Không vẽ lại được ảnh bìa: (.+)$/,m=>'Could not redraw the thumbnail: '+m[1]],
@@ -1389,7 +1390,8 @@ Video truyện đã dựng xong|The story video is ready
       [/^Đã lưu video: (.+)$/,m=>'Video saved: '+m[1]],
       [/^Đã vẽ (\d+) ảnh bìa\. Xem trong thẻ truyện, bấm «Lưu…» để chép ra nơi khác\.$/,m=>'Drew '+m[1]+' thumbnail(s). See them in the story card; press “Save…” to copy one elsewhere.'],
       [/^Đã vẽ lại ảnh bìa (\d+)\.$/,m=>'Redrew thumbnail '+m[1]+'.'],
-      [/^Muse đang vẽ ảnh bìa (\d+)\/(\d+) \(khoảng 1–3 phút mỗi ảnh\)…$/,m=>'Muse is drawing thumbnail '+m[1]+'/'+m[2]+' (about 1–3 minutes each)…'],
+      [/^Muse đang vẽ nhân vật và nền cho ảnh bìa (\d+)\/(\d+) \(khoảng 5–8 phút\)…$/,m=>'Muse is drawing the characters and background for thumbnail '+m[1]+'/'+m[2]+' (about 5–8 minutes)…'],
+      [/^Muse đang vẽ nền cho ảnh bìa (\d+)\/(\d+) \(khoảng 1–3 phút\)…$/,m=>'Muse is drawing the background for thumbnail '+m[1]+'/'+m[2]+' (about 1–3 minutes)…'],
       [/^Đã lưu ảnh bìa: (.+)$/,m=>'Thumbnail saved: '+m[1]],
       [/^Không vẽ được ảnh bìa: (.+)$/,m=>'Could not draw the thumbnails: '+m[1]],
       [/^Không vẽ lại được ảnh bìa: (.+)$/,m=>'Could not redraw the thumbnail: '+m[1]],

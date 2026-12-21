@@ -241,34 +241,44 @@ function createLifeFeature({ fs, path, getSettings, getVoice, notify, save, atom
       await renderStill({dir:dirOf(id),requireLive3D:war,fps:timeline.fps,timeline:{...timeline,W:preview?960:timeline.W,H:preview?540:timeline.H,total:1/timeline.fps,thumbPhase:fraction,thumbDur:duration,...(war?{thumbLiveAt:fraction*duration,thumbLiveStrict:true}:{}),scenes:[staged]},onFrame:(bytes)=>{jpg=bytes;}});
       return {image:jpg,...(war ? {source:'live3d',moment:pick} : {})};
     },
-    // Ảnh bìa AI: Muse vẽ NỀN ảnh bìa (khung Live3D của cảnh làm ảnh tham chiếu), chữ hook do giao diện vẽ lên. Nền lưu lại cạnh video
-    // (anh-bia/nen-ai-N.png) để «Vẽ lại chữ» dùng lại, không tốn thêm lượt vẽ. reuse=true: chỉ lấy nền đã có (không có thì trả null).
-    lifeAiThumb: async data => {
+    // Ảnh bìa AI kiểu phối ảnh: Muse vẽ 2 nhân vật 2D (phe ta nv-a, phe địch nv-b; nền đen để app tách nền) dùng chung cả 3 ảnh, và MỘT nền minh họa cho mỗi ảnh (nen-N, không có người).
+    // App ghép lại: nền mờ phía sau, nhân vật tách nền to ở tiền cảnh, chữ ngắn. Mọi ảnh lưu trong anh-bia/ để «Vẽ lại chữ» dùng lại, không tốn thêm lượt vẽ.
+    // reuse=true: chỉ lấy ảnh đã có (chưa có nền thì trả null). Ảnh số 1 (index 0) vẽ lại cả nhân vật; ảnh 2 và 3 dùng lại nhân vật đã có.
+    lifeThumbArt: async data => {
       const id=String(data?.runId||''),meta=runs()[id];
       if(!meta) throw Error('Không thấy truyện này.');
       const index=Math.max(0,Math.min(THUMBS-1,Math.floor(Number(data?.index)||0)));
-      const old=[];
-      for(const f of WarThumb.thumbBaseCandidates(dirOf(id),index)) if(await isFile(f)) old.push(f);
-      if(data?.reuse===true){
-        if(!old.length) return null;
-        return {image:await fs.readFile(old[0]),source:'ai',file:old[0]};
-      }
+      const dir=path.join(dirOf(id),'anh-bia');
+      const find=async name=>{ for(const f of WarThumb.artCandidates(dir,name)) if(await isFile(f)) return f; return ''; };
+      const pack=async()=>{
+        const read=async name=>{ const f=await find(name); return f?await fs.readFile(f):null; };
+        return {back:await read(`nen-${index+1}`),cast:[await read('nv-a'),await read('nv-b')],source:'ai'};
+      };
+      if(data?.reuse===true){ const r=await pack(); return r.back?r:null; }
       if(!museImage) throw Error('Bản này chưa nối được Muse để vẽ ảnh bìa.');
       if(service.busy || state.busy || writer.busy) throw Error('Đang viết hoặc dựng truyện. Chờ xong rồi tạo ảnh bìa.');
       await guard();
       const raw=await readJson(scriptFile(id));
       if(!raw) throw Error('Chưa có truyện để làm ảnh bìa.');
       const {script}=Plan.normalizeScript(raw);
-      const moment=meta.nativeThumbFrames?.[index]||{};
-      const sc=script.scenes?.[Number.isInteger(moment.scene)?moment.scene:index]||script.scenes?.[0]||{};
-      const frame=WarThumb.thumbPath(dirOf(id),index),hasFrame=await isFile(frame);
-      const prompt=WarThumb.aiThumbPrompt({title:script.title,hook:script.hook,context:String(script.context||'').split(/(?<=[.!?])\s+/)[0],narration:sc.narration,hasFrame,
-        subjects:Array.isArray(script.keywords)?script.keywords:[],era:script.era});
-      const dir=path.join(dirOf(id),'anh-bia');
       await fs.mkdir(dir,{recursive:true});
-      const out=await museImage({prompt,references:hasFrame?[frame]:[],dir,name:`nen-ai-${index+1}`});
-      for(const f of old) if(path.resolve(f).toLowerCase()!==path.resolve(out).toLowerCase()) await fs.rm(f,{force:true}).catch(()=>{});
-      return {image:await fs.readFile(out),source:'ai',file:out};
+      const draw=async (name,prompt)=>{
+        const old=[]; for(const f of WarThumb.artCandidates(dir,name)) if(await isFile(f)) old.push(f);
+        const out=await museImage({prompt,references:[],dir,name});
+        for(const f of old) if(path.resolve(f).toLowerCase()!==path.resolve(out).toLowerCase()) await fs.rm(f,{force:true}).catch(()=>{});
+        return out;
+      };
+      const subjects=Array.isArray(script.keywords)?script.keywords:[];
+      const nations=require('./life-nations.js').NATIONS, sides=Array.isArray(script.sides)?script.sides:[];
+      const nameOf=code=>nations[code]?.name||'';
+      if(index===0 || !await find('nv-a') || !await find('nv-b')){
+        await draw('nv-a',WarThumb.castPrompt({nation:nameOf(sides[0])||'the home side',era:script.era,subjects}));
+        await draw('nv-b',WarThumb.castPrompt({nation:nameOf(sides[1])||'the opposing side',era:script.era,foe:true,subjects}));
+      }
+      const scenes=script.scenes||[],moment=meta.nativeThumbFrames?.[index];
+      const sc=scenes[Number.isInteger(moment?.scene)?moment.scene:Math.floor((index+.5)/THUMBS*scenes.length)]||scenes[0]||{};
+      await draw(`nen-${index+1}`,WarThumb.backdropPrompt({title:script.title,hook:script.hook,context:String(script.context||'').split(/(?<=[.!?])\s+/)[0],narration:sc.narration,subjects,era:script.era}));
+      return pack();
     },
     // Gõ đề tài (hoặc để trống cho Muse tự chọn). auto=true: viết xong dựng luôn; false: chỉ viết truyện để xem và sửa.
     lifeMake: async data => {
