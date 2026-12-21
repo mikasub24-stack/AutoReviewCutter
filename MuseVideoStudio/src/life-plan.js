@@ -1294,6 +1294,20 @@
     return out.slice(0, n);
   }
 
+  // Ngắt chữ ảnh bìa thành tối đa maxLines dòng, dòng dài nhất ngắn nhất có thể (chữ HOA). Dùng cho ảnh bìa AI và ảnh bìa vẽ tại chỗ.
+  function thumbLines(text, maxLines = 3) {
+    const ws = String(text == null ? '' : text).toUpperCase().split(/\s+/).filter(Boolean);
+    if (!ws.length) return [];
+    let best = null;
+    const rec = (i, left, cur) => {
+      if (i === ws.length) { const w = Math.max(...cur.map(l => l.join(' ').length)); if (!best || w < best.w) best = { w, lines: cur.map(l => l.join(' ')) }; return; }
+      if (cur.length) rec(i + 1, left, cur.map((l, k) => k === cur.length - 1 ? [...l, ws[i]] : l));
+      if (cur.length < left) rec(i + 1, left, [...cur, [ws[i]]]);
+    };
+    rec(0, Math.max(1, Math.min(maxLines, ws.length)), []);
+    return best ? best.lines : [ws.join(' ')];
+  }
+
   const THUMB_FACE = { surprise: 3, sad: 2.8, laugh: 2.6, worried: 2.2, stiff: 2.2, grin: 1.2, smile: 0.7, think: 0.6 };
   const THUMB_FX = { exclaim: 1.2, question: 1, sweat: 0.8, heart: 0.8, idea: 0.6, sparkle: 0.4 };
   // Chọn n khoảnh khắc đáng làm ảnh bìa từ dòng thời gian đã dựng: nét mặt mạnh nhất (ngạc nhiên, buồn, cười phá, lo), có dấu !/?, gần cao trào ~60% truyện.
@@ -1615,6 +1629,6 @@
     STYLE_IDS, options, problems, sceneCount, narrationTempo, words, flat, splitSentences, sentenceTimes, captionPieces, estimateSpoken,
     placeOf, placeKnown, roleOf, poseOf, faceOf, camOf, todOf, slotFor,
     buildOutlineInstruction, buildScenesInstruction, buildTitlesInstruction, extractJson, parseOutline, parseScenes, checkScenes, fixText, assemble, parseTitles, warTitleMode, warTitleFallback,
-    normalizeScript, bindNativeCueTimes, compile, publishPack, thumbTextOf, thumbTexts, thumbMoments
+    normalizeScript, bindNativeCueTimes, compile, publishPack, thumbTextOf, thumbTexts, thumbLines, thumbMoments
   };
 });

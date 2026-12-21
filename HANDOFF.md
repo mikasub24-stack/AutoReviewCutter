@@ -2,6 +2,9 @@
 
 Ghi chú để người/trợ lý khác (Codex…) làm tiếp từ repo. Cập nhật: 2026-12-17.
 
+## Cập nhật 21/12: bản 1.26.80 (ảnh bìa truyện chiến tranh: Muse vẽ nền AI, app vẽ chữ to)
+- `life-war-thumb.cjs` (`aiThumbPrompt`, `thumbBaseCandidates`), `life-main.cjs` (IPC `lifeAiThumb`, tham số `museImage`), `main.cjs` (`museImageFile`: việc kind image vào hàng đợi Muse, kèm khung Live3D tham chiếu, chờ ≤ 8 phút), `life-thumb-text.js` (mới: `drawCover`, `drawHook`), `life-plan.js` (`thumbLines`), `life-ui.js` (`drawAiThumb`), `preload.cjs`, `index.html`, `ui-i18n.js`. Nền lưu `anh-bia/nen-ai-N.png` để «Vẽ lại chữ» không tốn thêm lượt vẽ. Bài kiểm `test/life-ai-thumb.test.cjs`. Chi tiết `docs/muse-1.26.80-notes.md`.
+
 ## Cập nhật 21/12: bản 1.26.79 (Binh Ba: xe tăng đứng im, lính bắn loạn xạ, máy quay quá nhanh)
 - `live3d-overlay/web/native-fire.js` (mới, thuần): `pickFoe`, `pickCar`, `supportTarget`; nối ở `native-battle.js` (`_firingNow/_firingPrev`, vòng đơn vị, `stepMan`). Bài kiểm `test/life-fire.test.cjs`. Chi tiết `docs/muse-1.26.79-notes.md`.
 - `live3d-overlay/web/native-film.js`: máy quay chậm và êm (MIN_SHOT 5,5 / MAX_SHOT 10 giây, cảnh yên cắt /9, còn 5 kiểu cú máy, bám mượt hơn, rung giảm một nửa, gộp nhịp sát nhau). `test/life-battle-film.test.cjs` đổi ngưỡng theo nhịp mới (cần `npm i three --no-save` mới chạy, không có thì skip).

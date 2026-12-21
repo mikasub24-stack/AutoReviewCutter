@@ -60,4 +60,35 @@ async function captureWarThumbs({ fs, timeline, parts, dir, fps, ffmpeg, signal 
 function thumbPath(dir, index) {
   return path.join(dir, '.khung-bia-live3d', `khung-${index + 1}.jpg`);
 }
-module.exports = { commanderMoments, captureWarThumbs, extractJpeg, thumbPath };
+
+function thumbBaseCandidates(dir, index) {
+  return ['.png', '.jpg', '.jpeg', '.webp'].map(ext => path.join(dir, 'anh-bia', `nen-ai-${index + 1}${ext}`));
+}
+
+const SAFE_PEOPLE = 'People: every person in the picture is an anonymous, generic, fictional individual - not any real person, not a celebrity, politician, athlete or public figure, not a lookalike of anyone. No logos, brand names or trademarks are visible.';
+const flat = v => String(v == null ? '' : v).replace(/[\r\n"]+/g, ' ').replace(/\s+/g, ' ').trim();
+
+// Lời nhắc để Muse vẽ ảnh bìa (không có chữ: chữ do app vẽ lên cho sắc nét và sửa được). Ảnh phải KỂ ĐƯỢC câu chuyện của video chỉ qua một cái nhìn:
+// tiêu đề, câu hook, các chủ thể chính (từ khóa của truyện) và khoảnh khắc của cảnh. Khung Live3D của đúng cảnh làm ảnh tham chiếu.
+function aiThumbPrompt({ title = '', hook = '', context = '', subjects = [], era = '', narration = '', hasFrame = true } = {}) {
+  const about = flat(title).slice(0, 110), line = flat(hook || context).slice(0, 240), when = flat(era).slice(0, 90), scene = flat(narration).slice(0, 220);
+  const list = (Array.isArray(subjects) ? subjects : []).map(v => flat(v).slice(0, 40)).filter(Boolean).slice(0, 5).join(', ');
+  return [
+    'Create a viral YouTube thumbnail: a horizontal 16:9 widescreen image (1920x1080) that tells the story of a war-history documentary at a single glance.',
+    about ? `Video title: "${about}".` : '',
+    line ? `The story: ${line}` : '',
+    when && `Setting: ${when}.`,
+    list && `Show the key elements of this story together in one dramatic composition: ${list}.`,
+    scene && `The moment shown: ${scene}`,
+    hasFrame
+      ? 'The attached picture is a frame of a 3D reconstruction of this scene. Keep the same uniforms, weapons, vehicles, buildings and terrain, but redraw everything as a dramatic, photorealistic cinematic photograph, not a 3D render.'
+      : 'Draw it as a dramatic, photorealistic cinematic photograph.',
+    'Composition like a top-performing documentary thumbnail, with strong depth and perspective: wide-angle lens; the hero (a soldier or a vehicle) very large and sharp in the foreground, cut out clearly from the background by a thin bright rim light and a soft glow, leaning toward the camera; the opposing force or the main action at mid distance; the wider setting far behind, slightly blurred, in warm haze with smoke and an explosion glow; dynamic diagonal lines.',
+    'Vivid, saturated, punchy colors, high contrast, glossy sharp detail; every main element stays readable when the image is shrunk to a small thumbnail.',
+    'Keep a calmer, darker area on the left for a short title.',
+    'No text, no letters, no numbers, no captions, no logos, no watermarks. No gore, no blood, no dead bodies.',
+    SAFE_PEOPLE
+  ].filter(Boolean).join('\n');
+}
+
+module.exports = { commanderMoments, captureWarThumbs, extractJpeg, thumbPath, thumbBaseCandidates, aiThumbPrompt };

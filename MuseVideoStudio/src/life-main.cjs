@@ -25,7 +25,7 @@ function defaultKeepAwake() {
   } catch { return () => {}; }
 }
 
-function createLifeFeature({ fs, path, getSettings, getVoice, notify, save, atomic, freeStoryId, trashSaved, dialog, shell, getMain, ui = (vi, en) => vi, guard, writer, service, renderStill, checkBlender = async () => {}, openStudio = () => { throw Error('Bản này chưa kèm Live3D.'); }, checkFfmpeg = async () => {}, downloads = () => '' , keepAwake = defaultKeepAwake, retryDelayMs = 30000, maxTries = 4}) {
+function createLifeFeature({ fs, path, getSettings, getVoice, notify, save, atomic, freeStoryId, trashSaved, dialog, shell, getMain, ui = (vi, en) => vi, guard, writer, service, renderStill, checkBlender = async () => {}, openStudio = () => { throw Error('Bản này chưa kèm Live3D.'); }, checkFfmpeg = async () => {}, museImage = null, downloads = () => '' , keepAwake = defaultKeepAwake, retryDelayMs = 30000, maxTries = 4}) {
   let state = { busy: false, phase: '', progress: '', error: '', runId: '' };
   const set = next => { state = { ...next }; notify(); };
   const runs = () => { const s = getSettings(); return s.lifeRuns || (s.lifeRuns = {}); };
@@ -240,6 +240,35 @@ function createLifeFeature({ fs, path, getSettings, getVoice, notify, save, atom
       let jpg;
       await renderStill({dir:dirOf(id),requireLive3D:war,fps:timeline.fps,timeline:{...timeline,W:preview?960:timeline.W,H:preview?540:timeline.H,total:1/timeline.fps,thumbPhase:fraction,thumbDur:duration,...(war?{thumbLiveAt:fraction*duration,thumbLiveStrict:true}:{}),scenes:[staged]},onFrame:(bytes)=>{jpg=bytes;}});
       return {image:jpg,...(war ? {source:'live3d',moment:pick} : {})};
+    },
+    // Ảnh bìa AI: Muse vẽ NỀN ảnh bìa (khung Live3D của cảnh làm ảnh tham chiếu), chữ hook do giao diện vẽ lên. Nền lưu lại cạnh video
+    // (anh-bia/nen-ai-N.png) để «Vẽ lại chữ» dùng lại, không tốn thêm lượt vẽ. reuse=true: chỉ lấy nền đã có (không có thì trả null).
+    lifeAiThumb: async data => {
+      const id=String(data?.runId||''),meta=runs()[id];
+      if(!meta) throw Error('Không thấy truyện này.');
+      const index=Math.max(0,Math.min(THUMBS-1,Math.floor(Number(data?.index)||0)));
+      const old=[];
+      for(const f of WarThumb.thumbBaseCandidates(dirOf(id),index)) if(await isFile(f)) old.push(f);
+      if(data?.reuse===true){
+        if(!old.length) return null;
+        return {image:await fs.readFile(old[0]),source:'ai',file:old[0]};
+      }
+      if(!museImage) throw Error('Bản này chưa nối được Muse để vẽ ảnh bìa.');
+      if(service.busy || state.busy || writer.busy) throw Error('Đang viết hoặc dựng truyện. Chờ xong rồi tạo ảnh bìa.');
+      await guard();
+      const raw=await readJson(scriptFile(id));
+      if(!raw) throw Error('Chưa có truyện để làm ảnh bìa.');
+      const {script}=Plan.normalizeScript(raw);
+      const moment=meta.nativeThumbFrames?.[index]||{};
+      const sc=script.scenes?.[Number.isInteger(moment.scene)?moment.scene:index]||script.scenes?.[0]||{};
+      const frame=WarThumb.thumbPath(dirOf(id),index),hasFrame=await isFile(frame);
+      const prompt=WarThumb.aiThumbPrompt({title:script.title,hook:script.hook,context:String(script.context||'').split(/(?<=[.!?])\s+/)[0],narration:sc.narration,hasFrame,
+        subjects:Array.isArray(script.keywords)?script.keywords:[],era:script.era});
+      const dir=path.join(dirOf(id),'anh-bia');
+      await fs.mkdir(dir,{recursive:true});
+      const out=await museImage({prompt,references:hasFrame?[frame]:[],dir,name:`nen-ai-${index+1}`});
+      for(const f of old) if(path.resolve(f).toLowerCase()!==path.resolve(out).toLowerCase()) await fs.rm(f,{force:true}).catch(()=>{});
+      return {image:await fs.readFile(out),source:'ai',file:out};
     },
     // Gõ đề tài (hoặc để trống cho Muse tự chọn). auto=true: viết xong dựng luôn; false: chỉ viết truyện để xem và sửa.
     lifeMake: async data => {

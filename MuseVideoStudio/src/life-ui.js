@@ -226,6 +226,19 @@
     }
     return r.moment;
   }
+  // Ảnh bìa AI (truyện chiến tranh): Muse vẽ NỀN (kèm khung Live3D làm ảnh tham chiếu), app vẽ chữ hook to lên trên.
+  // reuse = true: chỉ dùng nền Muse đã vẽ trước đó (không tốn thêm lượt vẽ); không có nền thì trả null.
+  async function drawAiThumb(ctx, id, index, text, reuse) {
+    const r = await call('lifeAiThumb', { runId: id, index, reuse: reuse === true });
+    if (!r || !r.image) return null;
+    const image = await createImageBitmap(new Blob([r.image]));
+    try { await document.fonts.load('900 100px MapImpact'); } catch { /* dùng font dự phòng */ }
+    const g = ctx.canvas.getContext('2d');
+    g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.clearRect(0, 0, 1920, 1080);
+    lifeThumbText.drawCover(g, image, 1920, 1080); image.close();
+    lifeThumbText.drawHook(g, text ? Plan.thumbLines(text, 2) : [], { theme: index });
+    return { source: 'ai' };
+  }
   async function thumbJpeg(canvas) {
     let bytes = null;
     for (const q of [0.92, 0.85, 0.78, 0.7]) {
@@ -253,9 +266,12 @@
       const moments = Plan.thumbMoments(ctx.tl, THUMB_N), texts = Plan.thumbTexts(ctx.script, m.titleList);
       const count = ctx.tl.era ? (m.nativeThumbFrames?.length || ctx.tl.scenes.filter(s => s.nativeStage).length) : moments.length;
       if (!count && ctx.tl.era) throw Error('Chưa có cảnh Live3D để làm ảnh bìa.');
-      for (let i = 0; i < Math.min(THUMB_N,count); i++) {
+      const total = Math.min(THUMB_N,count);
+      for (let i = 0; i < total; i++) {
         const text = texts.length ? texts[i % texts.length].text : '';
-        const actual = await drawBlenderThumb(ctx,id,i,text);
+        let actual = null;
+        if (ctx.tl.era) { toast(`Muse đang vẽ ảnh bìa ${i + 1}/${total} (khoảng 1–3 phút mỗi ảnh)…`); actual = await drawAiThumb(ctx,id,i,text,false); }
+        if (!actual) actual = await drawBlenderThumb(ctx,id,i,text);
         const spec = { ...(actual || moments[i]), theme: i };
         await call('lifeThumbSet', { runId: id, index: i, image: await thumbJpeg(ctx.canvas), text, spec });
         await new Promise(r => setTimeout(r, 0));          // nhường giao diện giữa các ảnh
@@ -271,7 +287,8 @@
     try {
       const ctx = await thumbPrepare(id, m);
       if (!ctx) return;
-      await drawBlenderThumb(ctx,id,index,text);
+      const ai = ctx.tl.era ? await drawAiThumb(ctx,id,index,text,true) : null;   // «Vẽ lại chữ» dùng lại nền Muse đã vẽ, không tốn thêm lượt
+      if (!ai) await drawBlenderThumb(ctx,id,index,text);
       await call('lifeThumbSet', { runId: id, index, image: await thumbJpeg(ctx.canvas), text, spec: t.spec });
       toast(`Đã vẽ lại ảnh bìa ${index + 1}.`);
     } catch (e) { toast('Không vẽ lại được ảnh bìa: ' + e.message); }
@@ -279,7 +296,7 @@
   }
   function thumbBox(meta, id) {
     const box = node('div', 'lifeThumbs'), grid = node('div', 'lifeThumbGrid');
-    box.append(node('small', 'hint', thumbBusy === id ? 'Đang vẽ ảnh bìa…' : 'Ảnh bìa YouTube 1920×1080 (dưới 2 MB), lưu cạnh video trong thư mục anh-bia. Sửa chữ rồi bấm «Vẽ lại chữ» nếu muốn đổi.'));
+    box.append(node('small', 'hint', thumbBusy === id ? 'Đang vẽ ảnh bìa… (ảnh do Muse vẽ mất khoảng 1–3 phút mỗi ảnh, đừng chạy hàng đợi khác lúc này)' : 'Ảnh bìa YouTube 1920×1080 (dưới 2 MB), lưu cạnh video trong thư mục anh-bia. Sửa chữ rồi bấm «Vẽ lại chữ» nếu muốn đổi (dùng lại nền, không tốn thêm lượt vẽ).'));
     (meta.thumbs || []).forEach((t, i) => {
       if (!t) return;
       const fig = node('div', 'lifeThumb'), img = node('img'), input = node('input'), row = node('div', 'publishRow');
