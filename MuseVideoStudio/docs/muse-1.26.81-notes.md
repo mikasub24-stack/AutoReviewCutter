@@ -9,3 +9,5 @@
 - Ảnh Muse vẽ lưu ở `anh-bia/nv-a`, `nv-b`, `nen-N`: «Vẽ lại chữ» dùng lại, không tốn thêm lượt vẽ. «Tạo 3 ảnh bìa» vẽ lại nhân vật ở ảnh 1 (khoảng 5–8 phút: 2 nhân vật + 1 nền), ảnh 2 và 3 chỉ vẽ nền (1–3 phút mỗi ảnh). Hàng đợi Muse đang chạy thì báo lỗi rõ ràng.
 - Chỉ áp dụng cho truyện có `era` (truyện chiến tranh Live3D); truyện hoạt hình giữ cách vẽ cũ.
 - Kiểm: `test/life-ai-thumb.test.cjs` (7 bài). Đã xem thử khâu ghép (tách nền, viền sticker, bố cục, chữ) trên Chrome không đầu với nhân vật giả; ảnh thật do Muse vẽ chưa xem được trong sandbox nên chất lượng nhân vật và nền phụ thuộc Muse.
+
+> Thay bằng 1.26.82: nhân vật 2D (Muse vẽ trên nền đen) được thay bằng nhân vật 3D của Muse tách nền từ Live3D; Muse chỉ còn vẽ nền. Bản 1.26.81 chưa được dựng thành công.

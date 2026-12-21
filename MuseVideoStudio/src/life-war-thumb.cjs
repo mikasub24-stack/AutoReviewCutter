@@ -61,7 +61,7 @@ function thumbPath(dir, index) {
   return path.join(dir, '.khung-bia-live3d', `khung-${index + 1}.jpg`);
 }
 
-// Các tệp ảnh Muse vẽ cho ảnh bìa nằm trong <thư mục truyện>/anh-bia: nv-a, nv-b (nhân vật 2D hai phe, dùng chung cả 3 ảnh) và nen-N (nền của ảnh N).
+// Các tệp cho ảnh bìa nằm trong <thư mục truyện>/anh-bia: nen-N (nền Muse vẽ cho ảnh N) và cat-<vai>-a|b (hai lần dựng Live3D của một nhân vật 3D, xem life-cutout.cjs).
 function artCandidates(dir, name) {
   return ['.png', '.jpg', '.jpeg', '.webp'].map(ext => path.join(dir, `${name}${ext}`));
 }
@@ -70,21 +70,7 @@ const SAFE_PEOPLE = 'People: every character is an anonymous, generic, fictional
 const flat = v => String(v == null ? '' : v).replace(/[\r\n"]+/g, ' ').replace(/\s+/g, ' ').trim();
 const ERA_TEXT = { vietnam: 'the Vietnam War, 1960s', ww2: 'World War II, 1940s', ancient: 'ancient times', fiction: 'a fantasy world' };
 
-// Nhân vật 2D (kiểu sticker) của MỘT phe: Muse vẽ trên nền đen đặc để app tách nền (cùng cách với nhân vật chibi của tab Bản đồ). foe = phe đối đầu.
-function castPrompt({ nation = '', era = '', foe = false, subjects = [] } = {}) {
-  const who = flat(nation).slice(0, 40) || 'a soldier', when = ERA_TEXT[era] || '';
-  const extra = (Array.isArray(subjects) ? subjects : []).map(v => flat(v).slice(0, 40)).filter(Boolean).slice(0, 3).join(', ');
-  return [
-    `A cute 2D cartoon chibi character sticker of a soldier of ${who}${when ? `, in ${when}` : ''}${extra ? ` (story: ${extra})` : ''}, wearing the accurate uniform and headgear of that army and period, holding a rifle.`,
-    `${foe ? 'Fierce, menacing look.' : 'Brave, determined look.'} Bold clean dark outlines, flat vibrant colors with soft cel shading, oversized round head, small body, dynamic heroic pose leaning slightly toward the viewer.`,
-    'Mid-tone or bright clothes (no pure black clothing, so the whole figure stands out from the black background). FULL BODY from head to feet, centered in the picture.',
-    'Flat 2D illustration, not 3D, not photorealistic. The figure is isolated on a PURE SOLID BLACK background with nothing else in the picture.',
-    'No text, no letters, no numbers, no logos, no watermark, no frame, no border. Square 1:1 composition.',
-    SAFE_PEOPLE
-  ].join('\n');
-}
-
-// Nền ảnh bìa: tranh minh họa 2D rộng, không có người (nhân vật do app ghép lên), kể bối cảnh của truyện. Chừa vùng trái trầm cho tiêu đề.
+// Nền ảnh bìa: tranh minh họa rộng, không có người (nhân vật 3D của Muse do app ghép lên), kể bối cảnh của truyện. Chừa phần dưới và giữa là đất trống, dải chữ đỏ phủ ở đáy.
 function backdropPrompt({ title = '', hook = '', context = '', subjects = [], era = '', narration = '' } = {}) {
   const about = flat(title).slice(0, 110), line = flat(hook || context).slice(0, 240), when = ERA_TEXT[era] || '', scene = flat(narration).slice(0, 220);
   const list = (Array.isArray(subjects) ? subjects : []).map(v => flat(v).slice(0, 40)).filter(Boolean).slice(0, 5).join(', ');
@@ -96,9 +82,9 @@ function backdropPrompt({ title = '', hook = '', context = '', subjects = [], er
     scene && `The place and moment: ${scene}`,
     list && `Show the setting and machines of this story (${list}) at mid and far distance: buildings, terrain, vehicles, smoke and fire.`,
     'NO people, NO characters, NO soldiers in the picture (characters are added later). Strong depth: a blurred dark foreground edge, the action in the middle distance, glowing sky with warm sunset light, drifting smoke and an explosion glow far behind.',
-    'Vivid, saturated, punchy colors and high contrast. Keep the left third calmer and darker for a short title.',
+    'Vivid, saturated, punchy colors and high contrast. Keep the lower third and the middle an open, uncluttered ground or road (characters and a title banner are added on top there), with the main buildings and smoke higher up and further back.',
     'No text, no letters, no numbers, no logos, no watermark. No gore, no blood.'
   ].filter(Boolean).join('\n');
 }
 
-module.exports = { commanderMoments, captureWarThumbs, extractJpeg, thumbPath, artCandidates, castPrompt, backdropPrompt };
+module.exports = { commanderMoments, captureWarThumbs, extractJpeg, thumbPath, artCandidates, backdropPrompt };

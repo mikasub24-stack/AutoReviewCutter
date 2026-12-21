@@ -7,6 +7,7 @@ const { parseChatterbox, normExaggeration } = require('./story-voice.cjs');
 
 const FOLDER = 'TruyenDoiThuong';
 const WarThumb = require('./life-war-thumb.cjs');
+const Cutout = require('./life-cutout.cjs');
 const NamedLeads = require('./life-lead-portrait.cjs');
 const ScenicPersepolis = require('./scenic-persepolis.cjs');
 const NativePreflight = require('./life-native-preflight.cjs');
@@ -241,19 +242,15 @@ function createLifeFeature({ fs, path, getSettings, getVoice, notify, save, atom
       await renderStill({dir:dirOf(id),requireLive3D:war,fps:timeline.fps,timeline:{...timeline,W:preview?960:timeline.W,H:preview?540:timeline.H,total:1/timeline.fps,thumbPhase:fraction,thumbDur:duration,...(war?{thumbLiveAt:fraction*duration,thumbLiveStrict:true}:{}),scenes:[staged]},onFrame:(bytes)=>{jpg=bytes;}});
       return {image:jpg,...(war ? {source:'live3d',moment:pick} : {})};
     },
-    // Ảnh bìa AI kiểu phối ảnh: Muse vẽ 2 nhân vật 2D (phe ta nv-a, phe địch nv-b; nền đen để app tách nền) dùng chung cả 3 ảnh, và MỘT nền minh họa cho mỗi ảnh (nen-N, không có người).
-    // App ghép lại: nền mờ phía sau, nhân vật tách nền to ở tiền cảnh, chữ ngắn. Mọi ảnh lưu trong anh-bia/ để «Vẽ lại chữ» dùng lại, không tốn thêm lượt vẽ.
-    // reuse=true: chỉ lấy ảnh đã có (chưa có nền thì trả null). Ảnh số 1 (index 0) vẽ lại cả nhân vật; ảnh 2 và 3 dùng lại nhân vật đã có.
+    // Ảnh bìa kiểu phối ảnh (truyện chiến tranh): MỘT nền minh họa Muse vẽ cho mỗi ảnh (nen-N, không có người). Nhân vật là nhân vật 3D của Muse (lifeThumbCut).
+    // Mọi ảnh lưu trong anh-bia/ để «Vẽ lại chữ» dùng lại, không tốn thêm lượt vẽ. reuse=true: chỉ lấy ảnh đã có (chưa có nền thì trả null).
     lifeThumbArt: async data => {
       const id=String(data?.runId||''),meta=runs()[id];
       if(!meta) throw Error('Không thấy truyện này.');
       const index=Math.max(0,Math.min(THUMBS-1,Math.floor(Number(data?.index)||0)));
       const dir=path.join(dirOf(id),'anh-bia');
       const find=async name=>{ for(const f of WarThumb.artCandidates(dir,name)) if(await isFile(f)) return f; return ''; };
-      const pack=async()=>{
-        const read=async name=>{ const f=await find(name); return f?await fs.readFile(f):null; };
-        return {back:await read(`nen-${index+1}`),cast:[await read('nv-a'),await read('nv-b')],source:'ai'};
-      };
+      const pack=async()=>{ const f=await find(`nen-${index+1}`); return {back:f?await fs.readFile(f):null,source:'ai'}; };
       if(data?.reuse===true){ const r=await pack(); return r.back?r:null; }
       if(!museImage) throw Error('Bản này chưa nối được Muse để vẽ ảnh bìa.');
       if(service.busy || state.busy || writer.busy) throw Error('Đang viết hoặc dựng truyện. Chờ xong rồi tạo ảnh bìa.');
@@ -262,23 +259,52 @@ function createLifeFeature({ fs, path, getSettings, getVoice, notify, save, atom
       if(!raw) throw Error('Chưa có truyện để làm ảnh bìa.');
       const {script}=Plan.normalizeScript(raw);
       await fs.mkdir(dir,{recursive:true});
-      const draw=async (name,prompt)=>{
-        const old=[]; for(const f of WarThumb.artCandidates(dir,name)) if(await isFile(f)) old.push(f);
-        const out=await museImage({prompt,references:[],dir,name});
-        for(const f of old) if(path.resolve(f).toLowerCase()!==path.resolve(out).toLowerCase()) await fs.rm(f,{force:true}).catch(()=>{});
-        return out;
-      };
       const subjects=Array.isArray(script.keywords)?script.keywords:[];
-      const nations=require('./life-nations.js').NATIONS, sides=Array.isArray(script.sides)?script.sides:[];
-      const nameOf=code=>nations[code]?.name||'';
-      if(index===0 || !await find('nv-a') || !await find('nv-b')){
-        await draw('nv-a',WarThumb.castPrompt({nation:nameOf(sides[0])||'the home side',era:script.era,subjects}));
-        await draw('nv-b',WarThumb.castPrompt({nation:nameOf(sides[1])||'the opposing side',era:script.era,foe:true,subjects}));
-      }
       const scenes=script.scenes||[],moment=meta.nativeThumbFrames?.[index];
       const sc=scenes[Number.isInteger(moment?.scene)?moment.scene:Math.floor((index+.5)/THUMBS*scenes.length)]||scenes[0]||{};
-      await draw(`nen-${index+1}`,WarThumb.backdropPrompt({title:script.title,hook:script.hook,context:String(script.context||'').split(/(?<=[.!?])\s+/)[0],narration:sc.narration,subjects,era:script.era}));
+      const old=[]; for(const f of WarThumb.artCandidates(dir,`nen-${index+1}`)) if(await isFile(f)) old.push(f);
+      const out=await museImage({prompt:WarThumb.backdropPrompt({title:script.title,hook:script.hook,context:String(script.context||'').split(/(?<=[.!?])\s+/)[0],narration:sc.narration,subjects,era:script.era}),references:[],dir,name:`nen-${index+1}`});
+      for(const f of old) if(path.resolve(f).toLowerCase()!==path.resolve(out).toLowerCase()) await fs.rm(f,{force:true}).catch(()=>{});
       return pack();
+    },
+    // Nhân vật 3D của Muse tách nền cho ảnh bìa: với mỗi vai (lính ta, xe, quân địch) dựng Live3D HAI lần cùng góc máy, có và không có nhân vật; giao diện lấy phần khác nhau làm lớp tách nền.
+    // Hai ảnh của mỗi vai lưu ở anh-bia/cat-<vai>-a|b.jpg, dựng một lần dùng chung cả 3 ảnh bìa. reuse=true: chỉ đọc ảnh đã dựng (chưa có thì trả null). Vai nào lỗi thì bỏ vai đó.
+    lifeThumbCut: async data => {
+      const id=String(data?.runId||''),meta=runs()[id];
+      if(!meta) throw Error('Không thấy truyện này.');
+      const dir=path.join(dirOf(id),'anh-bia');
+      const read=async f=>fs.readFile(path.join(dir,f)).catch(()=>null);
+      const raw=await readJson(scriptFile(id));
+      if(!raw) throw Error('Chưa có truyện để làm ảnh bìa.');
+      const {script}=Plan.normalizeScript(raw);
+      const timeline=Plan.compile(script,{style:meta.style});
+      const casts=Cutout.pickCast(timeline), cuts=[];
+      let lastError='';
+      for(const pick of casts){
+        const a=await read(Cutout.fileName(pick,'A')), b=await read(Cutout.fileName(pick,'B'));
+        if(a && b && data?.force!==true){ cuts.push({role:pick.role,kind:pick.kind,a,b}); continue; }
+        if(data?.reuse===true) continue;
+        if(!renderStill) throw Error('Không thể dựng ảnh lúc này.');
+        if(service.busy || state.busy || writer.busy) throw Error('Đang viết hoặc dựng truyện. Chờ xong rồi tạo ảnh bìa.');
+        await guard();
+        await fs.mkdir(dir,{recursive:true});
+        try{
+          const frames={};
+          for(const variant of ['A','B']){
+            const built=Cutout.cutoutTimeline(timeline,pick,variant);
+            NativePreflight.assertNativeStages(built.timeline);
+            let jpg=null;
+            await renderStill({dir:dirOf(id),requireLive3D:true,fps:timeline.fps,timeline:{...built.timeline,W:1920,H:1080,total:1/timeline.fps,thumbPhase:built.liveAt/built.seconds,thumbDur:built.seconds,thumbLiveAt:built.liveAt,thumbLiveStrict:true},onFrame:bytes=>{jpg=bytes;}});
+            if(!jpg) throw Error('Live3D không trả ảnh.');
+            frames[variant]=jpg;
+          }
+          await fs.writeFile(path.join(dir,Cutout.fileName(pick,'A')),frames.A);
+          await fs.writeFile(path.join(dir,Cutout.fileName(pick,'B')),frames.B);
+          cuts.push({role:pick.role,kind:pick.kind,a:frames.A,b:frames.B});
+        }catch(e){ lastError=String(e&&e.message||e); }
+      }
+      if(!cuts.length){ if(data?.reuse===true) return null; throw Error(lastError||'Truyện này chưa có đơn vị nào để dựng nhân vật 3D.'); }
+      return {cuts};
     },
     // Gõ đề tài (hoặc để trống cho Muse tự chọn). auto=true: viết xong dựng luôn; false: chỉ viết truyện để xem và sửa.
     lifeMake: async data => {

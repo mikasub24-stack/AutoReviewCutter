@@ -2,6 +2,10 @@
 
 Ghi chú để người/trợ lý khác (Codex…) làm tiếp từ repo. Cập nhật: 2026-12-17.
 
+## Cập nhật 21/12: bản 1.26.82 (ảnh bìa truyện chiến tranh: nhân vật 3D của Muse tách nền + dải chữ đỏ)
+- Thay nhân vật 2D của 1.26.81 bằng nhân vật 3D lấy từ Live3D: `src/life-cutout.cjs` (mới: `pickCast`, `cutoutTimeline` dựng cảnh A/B cùng góc máy, nhân vật có / không có), IPC `lifeThumbCut` ở `life-main.cjs` (hai lần `renderStill` mỗi vai, lưu `anh-bia/cat-<vai>-a|b.jpg`), `life-thumb-text.js` (`diffMatte`, `makeCutout`, `drawBanner`, `composeCut`, `CUT_LAYOUTS`), `life-ui.js` (`loadCuts`, `drawAiThumb`). Muse chỉ còn vẽ nền (`lifeThumbArt` bỏ nhân vật 2D, `castPrompt` đã xóa). `preload.cjs` thêm `lifeThumbCut`. Bài kiểm: `test/life-cutout.test.cjs` (10), `life-ai-thumb.test.cjs` cập nhật (7). Chi tiết ở `docs/muse-1.26.82-notes.md`.
+- CHƯA xem được nhân vật 3D thật (sandbox không chạy Live3D): nếu ảnh thật hỏng thì xem `anh-bia/cat-*-a|b.jpg` trước (hai ảnh phải cùng góc máy, B không có nhân vật), rồi `diffMatte`.
+
 ## Cập nhật 21/12: bản 1.26.81 (ảnh bìa truyện chiến tranh: phối ảnh, nhân vật 2D tách nền, chữ ít)
 - Thay cách làm của 1.26.80 (ảnh AI nguyên khối có khung 3D tham chiếu). `life-war-thumb.cjs` (`castPrompt` nhân vật 2D nền đen, `backdropPrompt` nền minh họa không người, `artCandidates`), `life-main.cjs` (IPC `lifeThumbArt`: nv-a, nv-b dùng chung, nen-N mỗi ảnh; tham số `museImage`), `main.cjs` (`museImageFile`: việc kind image vào hàng đợi Muse, chờ ≤ 8 phút), `life-thumb-text.js` (mới: `cutBlack`, `makeSticker`, `compose`, `drawHook`), `life-plan.js` (`thumbLines`), `life-ui.js` (`drawAiThumb`), `preload.cjs`, `index.html`, `ui-i18n.js`. Ảnh lưu `anh-bia/` để «Vẽ lại chữ» không tốn lượt vẽ. Bài kiểm `test/life-ai-thumb.test.cjs`. Chi tiết `docs/muse-1.26.81-notes.md`. (1.26.80 đã đẩy với cách ảnh AI nguyên khối; notes `docs/muse-1.26.80-notes.md` giữ làm lịch sử.)
 

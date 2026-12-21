@@ -1,5 +1,5 @@
 'use strict';
-// Ảnh bìa AI kiểu phối ảnh của truyện chiến tranh: lời nhắc gửi Muse (nhân vật 2D nền đen + nền minh họa không người), tách nền, bố cục ghép, chữ ngắn, nối IPC / hàng đợi Muse / giao diện.
+// Ảnh bìa kiểu phối ảnh của truyện chiến tranh: lời nhắc nền Muse vẽ (không người), tách nền, bố cục ghép, dải chữ đỏ ngắn, nối IPC / hàng đợi Muse / giao diện. Nhân vật 3D: xem life-cutout.test.cjs.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -9,23 +9,12 @@ const Thumb = require('../src/life-war-thumb.cjs');
 const Text = require('../src/life-thumb-text.js');
 const read = f => fs.readFileSync(path.join(__dirname, '..', 'src', f), 'utf8');
 
-test('lời nhắc nhân vật: 2D (không 3D), nền đen đặc để tách nền, toàn thân, không chữ, người vô danh', () => {
-  const a = Thumb.castPrompt({ nation: 'Australia', era: 'vietnam', subjects: ['battle of binh ba', 'australian centurion tanks'] });
-  assert.match(a, /2D cartoon chibi character sticker of a soldier of Australia, in the Vietnam War, 1960s/);
-  assert.match(a, /battle of binh ba, australian centurion tanks/);
-  assert.match(a, /PURE SOLID BLACK background/);
-  assert.match(a, /FULL BODY/);
-  assert.match(a, /not 3D, not photorealistic/);
-  assert.match(a, /no pure black clothing/);
-  assert.match(a, /No text, no letters/);
-  assert.match(a, /anonymous, generic, fictional/);
-  assert.match(a, /Brave, determined/);
-  assert.match(Thumb.castPrompt({ nation: 'North Vietnam', era: 'vietnam', foe: true }), /Fierce, menacing/);
-  assert.ok(a.length < 1500, 'gọn: ' + a.length);
-  assert.doesNotMatch(Thumb.castPrompt({ nation: 'X' }), /undefined|null/);
+test('không còn lời nhắc nhân vật 2D: nhân vật là nhân vật 3D của Muse', () => {
+  assert.equal(Thumb.castPrompt, undefined);
+  assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '..', 'src', 'life-war-thumb.cjs'), 'utf8'), /chibi|SOLID BLACK/);
 });
 
-test('lời nhắc nền: minh họa 2D rộng 16:9, KHÔNG có người, kể bối cảnh, chừa vùng trái, không chữ', () => {
+test('lời nhắc nền: minh họa rộng 16:9, KHÔNG có người, kể bối cảnh, chừa đất trống phía dưới, không chữ', () => {
   const p = Thumb.backdropPrompt({ title: 'At Binh Ba, Australians Fought Through Homes Still Occupied', hook: 'A tank column drove into a village already full of enemy troops.', subjects: ['battle of binh ba', 'australian centurion tanks'], era: 'vietnam', narration: 'An Australian Centurion tank was travelling near Binh Ba when fire struck from the village.' });
   assert.match(p, /16:9/);
   assert.match(p, /2D digital illustration/);
@@ -35,7 +24,7 @@ test('lời nhắc nền: minh họa 2D rộng 16:9, KHÔNG có người, kể b
   assert.match(p, /A tank column drove into a village/);
   assert.match(p, /the Vietnam War, 1960s/);
   assert.match(p, /australian centurion tanks/);
-  assert.match(p, /left third calmer and darker/);
+  assert.match(p, /lower third and the middle an open, uncluttered ground/);
   assert.match(p, /No text, no letters/);
   assert.match(p, /No gore, no blood/);
   assert.ok(p.length < 2000, 'gọn: ' + p.length);
@@ -44,7 +33,7 @@ test('lời nhắc nền: minh họa 2D rộng 16:9, KHÔNG có người, kể b
   assert.match(Thumb.backdropPrompt({ title: 'He said "hi"\nnow' }), /The video is "He said hi now"\./);
 });
 
-test('đường dẫn ảnh Muse vẽ: nv-a, nv-b, nen-N trong anh-bia, bốn đuôi ảnh', () => {
+test('đường dẫn ảnh Muse vẽ: nen-N trong anh-bia, bốn đuôi ảnh', () => {
   const c = Thumb.artCandidates('/x/Truyen/anh-bia', 'nen-2');
   assert.equal(c.length, 4);
   assert.ok(c[0].replace(/\\/g, '/').endsWith('/Truyen/anh-bia/nen-2.png'));
@@ -102,22 +91,24 @@ test('ghép ảnh bìa: nhân vật ở nửa phải, phe ta to hơn ở tiền 
   assert.equal(none.text.font, 0);
 });
 
-test('nối dây: IPC lifeThumbArt, nhân vật + nền lưu cạnh video, hàng đợi Muse, giao diện phối ảnh', () => {
+test('nối dây: IPC lifeThumbArt (nền) và lifeThumbCut (nhân vật 3D), hàng đợi Muse, giao diện phối ảnh', () => {
   const main = read('main.cjs'), life = read('life-main.cjs'), ui = read('life-ui.js'), html = read('index.html'), pre = read('preload.cjs');
   assert.match(pre, /'lifeThumbArt'/);
   assert.match(main, /async function museImageFile\(/);
   assert.match(main, /createLifeFeature\(\{museImage:museImageFile,/);
   assert.match(main, /kind:'image',prompt,references:refs,image:refs\[0\]\|\|'',aspect:'16:9'/);
   assert.match(life, /lifeThumbArt: async data =>/);
-  assert.match(life, /WarThumb\.castPrompt\(\{nation:nameOf\(sides\[0\]\)/);
-  assert.match(life, /WarThumb\.castPrompt\(\{nation:nameOf\(sides\[1\]\)[^)]*foe:true/);
-  assert.match(life, /draw\(`nen-\$\{index\+1\}`,WarThumb\.backdropPrompt\(/);
-  assert.match(life, /museImage\(\{prompt,references:\[\],dir,name\}\)/, 'không gắn khung 3D làm tham chiếu');
+  assert.doesNotMatch(life, /castPrompt|nv-a|nv-b/, 'bỏ nhân vật 2D');
+  assert.match(life, /WarThumb\.backdropPrompt\(/);
+  assert.match(life, /museImage\(\{prompt:WarThumb\.backdropPrompt\([^\n]*references:\[\],dir,name:`nen-\$\{index\+1\}`\}\)/, 'không gắn khung 3D làm tham chiếu');
   assert.match(life, /data\?\.reuse===true/);
-  assert.match(life, /index===0 \|\| !await find\('nv-a'\)/, 'ảnh 1 vẽ lại nhân vật, ảnh 2–3 dùng lại');
+  assert.match(pre, /'lifeThumbCut'/);
+  assert.match(life, /lifeThumbCut: async data =>/);
   assert.match(ui, /drawAiThumb\(ctx,id,i,text,false\)/, 'tạo mới: Muse vẽ');
   assert.match(ui, /drawAiThumb\(ctx,id,index,text,true\)/, 'vẽ lại chữ: dùng lại ảnh đã vẽ');
-  assert.match(ui, /lifeThumbText\.makeSticker\(/);
-  assert.match(ui, /lifeThumbText\.compose\(/);
+  assert.match(ui, /lifeThumbText\.makeCutout\(/);
+  assert.match(ui, /lifeThumbText\.composeCut\(/);
+  assert.match(ui, /call\('lifeThumbCut'/);
+  assert.match(ui, /await loadCuts\(ctx, id, false\)/, 'dựng nhân vật 3D một lần trước ảnh đầu');
   assert.ok(html.indexOf('life-thumb-text.js') > 0 && html.indexOf('life-thumb-text.js') < html.indexOf('life-ui.js'), 'nạp life-thumb-text.js trước life-ui.js');
 });
