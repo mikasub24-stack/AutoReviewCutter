@@ -11,10 +11,12 @@ function takenAccounts({ leases = [], accountOneBusy = false, queueActive = fals
   }
   return taken;
 }
-// Thứ tự chọn: tài khoản đang mở và rảnh → tài khoản rảnh đã đăng nhập sẵn (canOpen) để app tự mở thêm cửa sổ → tài khoản 1 nếu rảnh và dùng được.
+// Thứ tự chọn: tài khoản ĐÃ DÙNG ĐƯỢC gần đây (prefer, mới nhất trước) → tài khoản đang mở và rảnh → tài khoản rảnh đã đăng nhập sẵn (canOpen) để app tự mở thêm cửa sổ → tài khoản 1 nếu rảnh và dùng được.
+// Cửa sổ Muse mở sẵn chưa chắc đã đăng nhập (cửa sổ chỉ cần mở là tính «đang mở»), nên tài khoản từng vào được chat luôn được thử trước tài khoản chỉ «đang mở».
 // unusable: tài khoản tạm bỏ qua (không thấy ô chat / chưa đăng nhập / bị chặn / đang nghỉ vì hết lượt) — không chọn, kể cả tài khoản 1.
-function pickAccount({ taken, isOpen, canOpen = () => false, max = 10, unusable = new Set() }) {
+function pickAccount({ taken, isOpen, canOpen = () => false, max = 10, unusable = new Set(), prefer = [] }) {
   const ok = i => !taken.has(i) && !unusable.has(i);
+  for (const i of prefer) if (Number.isInteger(i) && i >= 0 && i < max && ok(i) && (isOpen(i) || canOpen(i))) return i;
   for (let i = 0; i < max; i++) if (ok(i) && isOpen(i)) return i;
   for (let i = 0; i < max; i++) if (ok(i) && canOpen(i)) return i;
   return ok(0) ? 0 : -1;

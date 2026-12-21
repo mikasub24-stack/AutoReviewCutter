@@ -1,0 +1,9 @@
+# Muse Video Studio 1.26.84
+
+Sửa lỗi «Muse lại nhảy sang tài khoản chưa đăng nhập» khi viết truyện (cửa sổ «TK1 · Muse» hiện trang Đăng nhập, tiến độ treo ở «chờ ô chat Muse (đăng nhập nếu cần)…» trong khi tài khoản khác vẫn đang hoạt động).
+
+- **Nguyên nhân**: (1) chỉ bước lập dàn ý mới biết đổi tài khoản khi không thấy ô chat; «Viết tiếp» từ bản nháp (đã có dàn ý) vào thẳng bước viết cảnh nên treo ở tài khoản chưa đăng nhập; (2) chọn tài khoản theo «cửa sổ đang mở» mà cửa sổ chỉ cần mở là tính, đăng nhập hay chưa không ai biết; (3) mỗi lần thiếu ô chat còn chờ thêm một lượt 45 giây rồi mới đổi.
+- **Đổi tài khoản ở mọi bước** (`life-write.cjs`: `onAccount`, `swapAccount`): lập dàn ý, từng lượt viết cảnh (phần đã viết được giữ), vẽ bù chi tiết, viết tiêu đề. Không thấy ô chat → nhả tài khoản, bỏ qua nó, thuê tài khoản khác rồi chạy lại đúng bước đang dở (tối đa 6 lần). Thiếu ô chat không còn bị thử lại tại chỗ (đỡ 45 giây mỗi tài khoản chưa đăng nhập).
+- **Nhớ tài khoản đã dùng được** (`main.cjs` `goodMuseAccounts`, `account-pick.cjs` `prefer`): tài khoản vừa vào được chat được chọn trước tài khoản chỉ «đang mở»; đăng xuất hoặc lỗi thì quên. Tài khoản lỗi được bỏ qua 10 phút (trước là 3 phút) và được dùng lại ngay khi bấm Mở Muse / chạy tay.
+- Kiểm: `test/life.test.cjs` thêm 1 bài («Viết tiếp» từ bản nháp, tài khoản 1 chưa đăng nhập, chuyển sang tài khoản 2, tài khoản hỏng chỉ bị thử một lần; bài này FAIL trên bản cũ), bài chuyển tài khoản cũ sửa theo (đổi ngay ở lượt đầu); `test/account-lease.test.cjs` thêm 1 bài `prefer`.
+- Hạn chế: vừa mở app, chưa có tài khoản nào được nhớ là «đã dùng được», nên lần đầu vẫn có thể thử tài khoản chưa đăng nhập một lần (chờ tối đa 45 giây rồi tự chuyển). Muse chưa tự biết một cửa sổ đã đăng nhập hay chưa; ghi nhớ chỉ dựa vào việc nó từng vào được chat. Các tab viết khác (bản đồ, thú hoang, so sánh) chỉ hưởng phần ưu tiên tài khoản, chưa dùng chung bộ đổi tài khoản ở mọi bước.

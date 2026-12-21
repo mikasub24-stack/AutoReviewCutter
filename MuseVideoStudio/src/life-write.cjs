@@ -31,7 +31,7 @@ function createLifeWriter({ plan = defaultPlan, dom, openMuse, getMuse, getSetti
   // Hỏi Muse một lượt; lỗi hạ tầng (Muse chưa nhận được yêu cầu) thì chờ rồi thử lại một lần.
   async function askOnce(muse, instruction, marker, signal, label, attempt) {
     try { return await ask(muse, instruction, marker, signal, label); }
-    catch (e) { if (!e.infra || attempt) throw e; await wait(2000, signal); return null; }
+    catch (e) { if (e.noComposer || !e.infra || attempt) throw e; await wait(2000, signal); return null; }   // không thấy ô chat (chưa đăng nhập): đổi tài khoản ngay, không chờ thêm 45 giây
   }
 
   async function writeOutline(muse, config, signal) {
@@ -192,6 +192,26 @@ function createLifeWriter({ plan = defaultPlan, dom, openMuse, getMuse, getSetti
     if (!muse) throw infra(`Chưa mở được Muse tài khoản ${account + 1}.`);
     return { account, muse };
   }
+  // Tài khoản Muse không vào được chat (chưa đăng nhập, bị chặn…) ở BẤT KỲ bước nào (lập dàn ý, viết cảnh, vẽ bù, tiêu đề), kể cả khi «Viết tiếp» từ bản nháp:
+  // nhả tài khoản đó, bỏ qua nó một lúc, thuê tài khoản khác (ưu tiên tài khoản vừa dùng được) rồi chạy lại đúng bước đang dở.
+  // h = { lease, muse } do hàm gọi giữ để nhả đúng tài khoản cuối cùng.
+  const MAX_SWAPS = 6;
+  async function swapAccount(h, signal) {
+    const old = h.lease;
+    old.fail();
+    h.lease = null;
+    const next = leaseAccount('life');
+    if (!next) throw Object.assign(Error('Tài khoản Muse vừa dùng không vào được chat và không còn tài khoản nào khác rảnh. Đăng nhập thêm một tài khoản Muse rồi bấm làm lại.'), { infra: true });
+    h.lease = next;
+    say(`Tài khoản ${old.index + 1} chưa đăng nhập hoặc không vào được chat Muse, chuyển sang tài khoản ${next.index + 1}…`);
+    h.muse = (await openAccount(next, signal)).muse;
+  }
+  async function onAccount(h, signal, fn) {
+    for (let swaps = 0; ; swaps++) {
+      try { const out = await fn(h.muse); if (h.lease && h.lease.good) h.lease.good(); return out; }
+      catch (e) { if (!e.noComposer || !h.lease || !h.lease.fail || !leaseAccount || swaps >= MAX_SWAPS) throw e; await swapAccount(h, signal); }
+    }
+  }
 
   // resume = { outline, items:{n: sceneRaw} } từ bản nháp đã lưu. onDraft({outline, items}) được gọi sau mỗi lượt để lưu nháp.
   // Đề tài để trống: Muse tự chọn; onOutline(outline) báo ngay khi có dàn ý (có tên truyện thật).
@@ -199,28 +219,17 @@ function createLifeWriter({ plan = defaultPlan, dom, openMuse, getMuse, getSetti
     if (state.busy) throw Error('Muse đang soạn truyện. Chờ xong hoặc bấm Dừng.');
     const config = plan.options(input), bad = plan.problems(config);
     if (bad.length) throw Error(bad[0]);
-    let lease = await lend('Mọi tài khoản Muse đang mở đều bận. Chờ xong hoặc mở thêm một tài khoản Muse khác rồi bấm «Viết tiếp».', 'Dừng hàng đợi và các thao tác trình duyệt trước khi nhờ Muse soạn truyện.');
+    const h = { lease: await lend('Mọi tài khoản Muse đang mở đều bận. Chờ xong hoặc mở thêm một tài khoản Muse khác rồi bấm «Viết tiếp».', 'Dừng hàng đợi và các thao tác trình duyệt trước khi nhờ Muse soạn truyện.'), muse: null };
     controller = new AbortController();
     const signal = controller.signal;
     Object.assign(state, { busy: true, error: '', progress: 'Đang mở Muse…', done: 0, total: 0, phase: 'outline' });
     notify();
     try {
-      let { muse } = await openAccount(lease, signal);
+      h.muse = (await openAccount(h.lease, signal)).muse;
       let outline = resume && resume.outline && Array.isArray(resume.outline.scenes) && resume.outline.scenes.length && Array.isArray(resume.outline.cast) ? resume.outline : null;
       if (!outline) {
-        // Tài khoản không vào được chat (chưa đăng nhập, bị chặn…) thì tự chuyển sang tài khoản Muse khác, tối đa 3 lần.
-        for (let tries = 0; ; tries++) {
-          try { outline = await writeOutline(muse, config, signal); break; }
-          catch (e) {
-            if (!e.noComposer || !lease || !lease.fail || !leaseAccount || tries >= 3) throw e;
-            lease.fail();
-            const next = leaseAccount('life');
-            if (!next) throw Object.assign(Error('Tài khoản Muse vừa dùng không vào được chat và không còn tài khoản nào khác rảnh. Đăng nhập thêm một tài khoản Muse rồi bấm làm lại.'), { infra: true });
-            say(`Tài khoản ${lease.index + 1} không vào được chat Muse, chuyển sang tài khoản ${next.index + 1}…`, { phase: 'outline' });
-            lease = next;
-            ({ muse } = await openAccount(lease, signal));
-          }
-        }
+        // Tài khoản không vào được chat (chưa đăng nhập, bị chặn…) thì tự chuyển sang tài khoản Muse khác (onAccount).
+        outline = await onAccount(h, signal, muse => writeOutline(muse, config, signal));
         onDraft({ outline, items: {} });
       }
       if (!config.topic) config.topic = outline.title;
@@ -253,7 +262,10 @@ function createLifeWriter({ plan = defaultPlan, dom, openMuse, getMuse, getSetti
         const last = items.get(range[0] - 1);
         const previous = last ? { narration: String(last.narration || ''), actors: last.actors } : null;
         try {
-          const got = await writeRange({ muse, config, outline, range, previous, signal, label, have: items, drawings, onUnderstood: () => onDraft(draft()) });
+          const got = await onAccount(h, signal, async muse => {
+            try { return await writeRange({ muse, config, outline, range, previous, signal, label, have: items, drawings, onUnderstood: () => onDraft(draft()) }); }
+            catch (e) { for (const [n, raw] of e.partial || []) items.set(n, raw); throw e; }   // phần đã viết được giữ lại khi đổi tài khoản giữa lượt
+          });
           for (const [n, raw] of got) items.set(n, raw);
         } catch (e) {
           for (const [n, raw] of e.partial || []) items.set(n, raw);
@@ -266,16 +278,16 @@ function createLifeWriter({ plan = defaultPlan, dom, openMuse, getMuse, getSetti
       }
       const raw = plan.assemble(outline, items);
       if (raw.scenes.length !== outline.scenes.length) throw Error(`Truyện mới có ${raw.scenes.length}/${outline.scenes.length} cảnh. Bấm «Viết tiếp».`);
-      if (config.nativeStage && Gap.collect(raw).size) await drawGaps({ muse, script: raw, signal });
+      if (config.nativeStage && Gap.collect(raw).size) await onAccount(h, signal, muse => drawGaps({ muse, script: raw, signal }));
       say(`Muse đã viết xong truyện (${raw.scenes.length} cảnh)`, { phase: 'done' });
       return { script: raw, outline, config };
     } catch (error) {
       state.error = error.name === 'AbortError' ? '' : String(error.message);
-      if (error.noComposer && lease && lease.fail) lease.fail();
+      if (error.noComposer && h.lease && h.lease.fail) h.lease.fail();
       throw error;
     } finally {
       state.busy = false; controller = null;
-      if (lease) lease.release();
+      if (h.lease) h.lease.release();
       notify();
     }
   }
@@ -283,30 +295,32 @@ function createLifeWriter({ plan = defaultPlan, dom, openMuse, getMuse, getSetti
   // Muse viết 10 tiêu đề YouTube từ truyện đã có. Trả về { titles, best, safe, reason }.
   async function writeTitles({ script }) {
     if (state.busy) throw Error('Muse đang soạn truyện. Chờ xong hoặc bấm Dừng.');
-    const lease = await lend('Mọi tài khoản Muse đang mở đều bận. Chờ xong rồi bấm lại.', 'Dừng hàng đợi và các thao tác trình duyệt trước khi nhờ Muse viết tiêu đề.');
+    const h = { lease: await lend('Mọi tài khoản Muse đang mở đều bận. Chờ xong rồi bấm lại.', 'Dừng hàng đợi và các thao tác trình duyệt trước khi nhờ Muse viết tiêu đề.'), muse: null };
     controller = new AbortController();
     const signal = controller.signal;
     Object.assign(state, { busy: true, error: '', progress: 'Muse đang nghĩ 10 tiêu đề…', done: 0, total: 0, phase: 'titles' });
     notify();
     try {
-      const { muse } = await openAccount(lease, signal);
-      let fix = '', last = null;
-      for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
-        check(signal);
-        const marker = newMarker();
-        const reply = await askOnce(muse, plan.buildTitlesInstruction(script, { marker, fix }), marker, signal, 'Viết 10 tiêu đề', attempt);
-        if (reply == null) continue;
-        try { const out = plan.parseTitles(reply, { script }); say(`Muse đã viết ${out.titles.length} tiêu đề`, { phase: 'done' }); return out; }
-        catch (e) { if (!e.fixable) throw e; last = e; fix = e.fix; }
-      }
-      throw last || Error('Muse chưa viết được tiêu đề. Bấm làm lại.');
+      h.muse = (await openAccount(h.lease, signal)).muse;
+      return await onAccount(h, signal, async muse => {
+        let fix = '', last = null;
+        for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
+          check(signal);
+          const marker = newMarker();
+          const reply = await askOnce(muse, plan.buildTitlesInstruction(script, { marker, fix }), marker, signal, 'Viết 10 tiêu đề', attempt);
+          if (reply == null) continue;
+          try { const out = plan.parseTitles(reply, { script }); say(`Muse đã viết ${out.titles.length} tiêu đề`, { phase: 'done' }); return out; }
+          catch (e) { if (!e.fixable) throw e; last = e; fix = e.fix; }
+        }
+        throw last || Error('Muse chưa viết được tiêu đề. Bấm làm lại.');
+      });
     } catch (error) {
       state.error = error.name === 'AbortError' ? '' : String(error.message);
-      if (error.noComposer && lease && lease.fail) lease.fail();
+      if (error.noComposer && h.lease && h.lease.fail) h.lease.fail();
       throw error;
     } finally {
       state.busy = false; controller = null;
-      if (lease) lease.release();
+      if (h.lease) h.lease.release();
       notify();
     }
   }
@@ -315,21 +329,21 @@ function createLifeWriter({ plan = defaultPlan, dom, openMuse, getMuse, getSetti
   async function heal({ script }) {
     if (!script || !Gap.collect(script).size) return [];
     if (state.busy) throw Error('Muse đang soạn truyện. Chờ xong hoặc bấm Dừng.');
-    const lease = await lend('Mọi tài khoản Muse đang mở đều bận. Chờ xong rồi bấm lại.', 'Dừng hàng đợi và các thao tác trình duyệt trước khi nhờ Muse vẽ chi tiết.');
+    const h = { lease: await lend('Mọi tài khoản Muse đang mở đều bận. Chờ xong rồi bấm lại.', 'Dừng hàng đợi và các thao tác trình duyệt trước khi nhờ Muse vẽ chi tiết.'), muse: null };
     controller = new AbortController();
     const signal = controller.signal;
     Object.assign(state, { busy: true, error: '', progress: 'Muse đang vẽ chi tiết phần còn thiếu…', done: 0, total: 0, phase: 'models' });
     notify();
     try {
-      const { muse } = await openAccount(lease, signal);
-      return await drawGaps({ muse, script, signal });
+      h.muse = (await openAccount(h.lease, signal)).muse;
+      return await onAccount(h, signal, muse => drawGaps({ muse, script, signal }));
     } catch (error) {
       state.error = error.name === 'AbortError' ? '' : String(error.message);
-      if (error.noComposer && lease && lease.fail) lease.fail();
+      if (error.noComposer && h.lease && h.lease.fail) h.lease.fail();
       throw error;
     } finally {
       state.busy = false; controller = null;
-      if (lease) lease.release();
+      if (h.lease) h.lease.release();
       notify();
     }
   }

@@ -2,6 +2,10 @@
 
 Ghi chú để người/trợ lý khác (Codex…) làm tiếp từ repo. Cập nhật: 2026-12-17.
 
+## Cập nhật 21/12: bản 1.26.84 (viết truyện nhảy sang tài khoản Muse chưa đăng nhập)
+- Lỗi: «Viết tiếp» từ bản nháp treo ở cửa sổ TK1 chưa đăng nhập (chỉ bước dàn ý mới đổi tài khoản). `life-write.cjs`: `onAccount` / `swapAccount` bọc dàn ý, từng lượt viết cảnh, `drawGaps`, tiêu đề; `askOnce` không thử lại tại chỗ khi `noComposer`. `main.cjs`: `goodMuseAccounts` + `lease.good()`; `account-pick.cjs`: `pickAccount({ prefer })`; bỏ qua tài khoản lỗi 10 phút.
+- Test: `life.test.cjs` (+1, sửa 1), `account-lease.test.cjs` (+1). Chưa thử trên app thật (sandbox không có cửa sổ Muse). Muse chưa dò được «đã đăng nhập chưa» của cửa sổ; chỉ nhớ tài khoản từng vào được chat.
+
 ## Cập nhật 21/12: bản 1.26.83 (tự sửa vật loft: «đối tượng 2.rim»)
 - Lỗi Wewak cảnh 1: loft có rim thuận kim đồng hồ / lệch số đỉnh / đỉnh lõm → cả cảnh bị trả lại lặp lại. `life-layout-repair.cjs` thêm `repairLofts` / `fixLoft` (đảo chiều, bao lồi cùng số đỉnh, chỉnh wall), gọi ở `life-write.cjs` (`explainNativeStage`) và `life-native-preflight.cjs` (`enrichNativeStages`, truyện đã lưu).
 - KHÔNG sửa `native-validate.js` / `native-layout.js` (hai bản sao). Test: `test/life-layout-repair.test.cjs` (+8). Chưa thử trên truyện Wewak thật; nhật ký người dùng chỉ có «đối tượng 2.rim» (bị cắt), nên không biết chắc kiểu sai nào.

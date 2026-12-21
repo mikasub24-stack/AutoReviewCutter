@@ -333,7 +333,9 @@ function accountOperationBusy() {
 // Tài khoản Muse đang mở mà rảnh để viết kịch bản bản đồ: tài khoản 1 bận (hàng đợi, phân tích truyện…) thì dùng tài khoản khác (xem account-pick.cjs).
 const museLeases = new Map();
 // Tài khoản Muse vừa lỗi (không thấy ô chat, chưa đăng nhập, bị chặn): bỏ qua tạm 3 phút để lần viết sau và lần thử lại dùng tài khoản khác.
-const badMuseAccounts = new Map(), BAD_ACCOUNT_MS = 3 * 60 * 1000;
+const badMuseAccounts = new Map(), BAD_ACCOUNT_MS = 10 * 60 * 1000;
+// Tài khoản Muse đã vào được chat (viết xong một lượt): lần sau thử nó trước, khỏi nhảy vào cửa sổ chưa đăng nhập. Mới nhất ở cuối.
+const goodMuseAccounts = new Set();
 function unusableMuseAccounts() {
   const now = Date.now(), out = new Set(queue.exhaustedAccounts());
   for (const [i, t] of badMuseAccounts) { if (t <= now) badMuseAccounts.delete(i); else out.add(i); }
@@ -348,17 +350,18 @@ function leaseMuseAccount(owner) {
   if (testing || starting || stopping || externalLaunches.size || resettingAccounts.size || opening.size) return null;
   // Các việc viết / phân tích đều thuê tài khoản qua museLeases nên tài khoản 1 không còn bị coi là bận chỉ vì có việc đang chạy ở tài khoản khác.
   const taken = takenAccounts({ leases: [...museLeases.keys()], queueActive: queue.active, jobs: queue.jobs, accountCount: settings.accountCount });
-  const pick = pickAccount({ taken, max: MAX_ACCOUNTS, isOpen: i => { const browser = browsers.get(i); return Boolean(browser && !browser.isDestroyed() && browser.museStarted); }, canOpen: hasSavedLogin, unusable: unusableMuseAccounts() });
+  const pick = pickAccount({ taken, max: MAX_ACCOUNTS, prefer: [...goodMuseAccounts].reverse(), isOpen: i => { const browser = browsers.get(i); return Boolean(browser && !browser.isDestroyed() && browser.museStarted); }, canOpen: hasSavedLogin, unusable: unusableMuseAccounts() });
   if (pick < 0) return null;
   museLeases.set(pick, owner); notify();
   let released = false;
   const release = () => { if (released) return; released = true; if (museLeases.get(pick) === owner) museLeases.delete(pick); notify(); };
   // fail(): tài khoản này không dùng được (thiếu ô chat / chưa đăng nhập) → nhả tài khoản và bỏ qua nó một lúc.
-  return { index: pick, release, fail() { badMuseAccounts.set(pick, Date.now() + BAD_ACCOUNT_MS); release(); } };
+  return { index: pick, release, good() { goodMuseAccounts.delete(pick); goodMuseAccounts.add(pick); badMuseAccounts.delete(pick); }, fail() { goodMuseAccounts.delete(pick); badMuseAccounts.set(pick, Date.now() + BAD_ACCOUNT_MS); release(); } };
 }
 function logoutAccount(index) {
   validLoginAccount(index);
   if(flushingQuit || accountOperationBusy() || resettingAccounts.size) throw Error('Chờ hàng đợi và các thao tác trình duyệt hoàn tất trước khi đăng xuất.');
+  goodMuseAccounts.delete(index);   // đăng xuất rồi thì không còn là tài khoản «đã dùng được»
   resettingAccounts.add(index);notify();
   const task=(async()=>{
     const browserName=({builtin:'Trình duyệt tích hợp',chrome:'Google Chrome',edge:'Microsoft Edge',custom:'Trình duyệt tùy chọn'})[settings.browserChoice];

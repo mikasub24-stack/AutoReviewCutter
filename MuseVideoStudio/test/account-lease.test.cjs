@@ -94,3 +94,16 @@ test('chọn tài khoản: tài khoản hỏng / đang nghỉ bị bỏ qua, k�
   assert.equal(pickAccount({ taken: none, isOpen: open([]), canOpen: open([]), unusable: bad0 }), -1, 'chỉ còn TK1 hỏng thì báo không có tài khoản, không cố dùng TK1');
   assert.equal(pickAccount({ taken: none, isOpen: open([0]), unusable: new Set() }), 0, 'bình thường vẫn dùng TK1');
 });
+
+// Lỗi thật (Wewak): cửa sổ Muse tài khoản 1 mở sẵn nhưng chưa đăng nhập vẫn được chọn trước tài khoản đã đăng nhập.
+test('tài khoản từng vào được chat (prefer) được chọn trước cửa sổ chỉ «đang mở»; bận / bị bỏ qua thì không chọn', () => {
+  const open = list => i => list.includes(i);
+  const taken = new Set();
+  assert.equal(pickAccount({ taken, isOpen: open([0, 1, 2]) }), 0, 'không có thông tin tốt thì như cũ');
+  assert.equal(pickAccount({ taken, isOpen: open([0, 1, 2]), prefer: [2] }), 2);
+  assert.equal(pickAccount({ taken, isOpen: open([0, 1, 2]), prefer: [1, 2] }), 1, 'phần tử đầu của prefer thử trước');
+  assert.equal(pickAccount({ taken: new Set([2]), isOpen: open([0, 1, 2]), prefer: [2] }), 0, 'tài khoản tốt đang bận thì dùng tài khoản khác');
+  assert.equal(pickAccount({ taken, isOpen: open([0, 1, 2]), prefer: [2], unusable: new Set([2]) }), 0, 'tài khoản bị bỏ qua thì không ưu tiên');
+  assert.equal(pickAccount({ taken, isOpen: open([0]), canOpen: open([3]), prefer: [3] }), 3, 'tài khoản tốt chưa mở nhưng đăng nhập sẵn thì tự mở');
+  assert.equal(pickAccount({ taken, isOpen: open([0]), prefer: [5] }), 0, 'tài khoản tốt đã đóng và không mở lại được thì bỏ qua');
+});
