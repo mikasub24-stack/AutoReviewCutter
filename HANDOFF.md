@@ -2,6 +2,9 @@
 
 Ghi chú để người/trợ lý khác (Codex…) làm tiếp từ repo. Cập nhật: 2026-12-17.
 
+## 1.26.88 — phim chiến tranh (máy quay, xuồng, trượt/đè/bắn loạn)
+Xem MuseVideoStudio/docs/muse-1.26.88-notes.md. Chưa kiểm bằng mắt trong Live3D; chờ người dùng dựng lại cảnh Wewak.
+
 ## Cập nhật 22/12: bản 1.26.87 (Zoom khoa học tự chọn ngôn ngữ chữ)
 - `#zoomLang` mặc định `auto` → `zoom-ui.js` quy đổi theo `document.documentElement.lang` (do `ui-i18n.js` ghi); `MutationObserver` dựng lại ô chú thích khi đổi ngôn ngữ app. Cấu hình lưu giá trị gốc (`auto`/`vi`/`en`), lệnh `zoomMake` luôn nhận `vi`/`en`. Test: `zoom-tab-smoke.cjs` bước 7.
 

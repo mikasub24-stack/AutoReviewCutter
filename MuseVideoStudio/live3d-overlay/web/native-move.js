@@ -62,9 +62,9 @@ export function stepWalker(w, c, dt) {
   const disp = Math.hypot(w.x - ox, w.z - oz), inst = dt > 0 ? disp / dt : 0;
   w.vm += (inst - w.vm) * (1 - Math.exp(-dt * 8));
   // dáng đi theo tốc độ đo được, có trễ giữa đi và chạy
-  if (w.gait === 'run') w.gait = w.vm > RUN_OFF ? 'run' : w.vm > .3 ? 'walk' : 'idle';
-  else if (w.gait === 'walk') w.gait = w.vm > RUN_ON ? 'run' : w.vm > .25 ? 'walk' : 'idle';
-  else w.gait = w.vm > .4 ? (w.vm > RUN_ON ? 'run' : 'walk') : 'idle';
+  if (w.gait === 'run') w.gait = w.vm > RUN_OFF ? 'run' : w.vm > .12 ? 'walk' : 'idle';
+  else if (w.gait === 'walk') w.gait = w.vm > RUN_ON ? 'run' : w.vm > .12 ? 'walk' : 'idle';
+  else w.gait = w.vm > .2 ? (w.vm > RUN_ON ? 'run' : 'walk') : 'idle';
   w.ts = w.gait === 'run' ? clamp(w.vm / RUN_REF, .55, 1.7) : w.gait === 'walk' ? clamp(w.vm / WALK_REF, .5, 1.75) : 1;
   // hướng mặt: đang bước thật thì theo hướng bước; gần như đứng yên thì nhìn địch (hoặc hướng đội hình). Có trễ để không quay qua quay lại.
   if (w.mv ? w.vm < .6 : w.vm > 1.3) w.mv = !w.mv;

@@ -26,6 +26,17 @@ import { buildCover } from './native-cover.js';
 export { unitAt, slot };
 
 // người ngồi trên ngựa: dáng ngồi ghế được sửa thành ngồi cưỡi: hai đùi dạng ra ôm sườn ngựa, cẳng chân buông xuôi (thời cổ không có bàn đạp)
+const SEATS = 8, BOAT_DECK = .34;
+// xuồng cao su quân sự: thân nhọn mũi, mạn phao, sàn, máy đuôi (mũi theo +z)
+function makeBoat() {
+  const g = new THREE.Group(), hull = new THREE.MeshStandardMaterial({ color: 0x3f4438, roughness: .85 }), deck = new THREE.MeshStandardMaterial({ color: 0x55513f, roughness: .9 }), dark = new THREE.MeshStandardMaterial({ color: 0x1d1f1e, roughness: .6, metalness: .3 });
+  const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; g.add(m); return m; };
+  const tube = new THREE.CatmullRomCurve3([[-1.05, -2.9], [-1.2, 0], [-1.05, 2.1], [0, 3.3], [1.05, 2.1], [1.2, 0], [1.05, -2.9]].map(([x, z]) => V3(x, .34, z)));
+  add(new THREE.TubeGeometry(tube, 48, .34, 10), hull, 0, 0, 0);
+  add(new THREE.BoxGeometry(2.1, .3, 5), deck, 0, .17, -.4); add(new THREE.BoxGeometry(1.3, .3, 1.2), deck, 0, .17, 2.3);
+  add(new THREE.BoxGeometry(2.2, .55, .18), dark, 0, .45, -2.9); add(new THREE.BoxGeometry(.4, .55, .45), dark, 0, .85, -3.15); add(new THREE.CylinderGeometry(.07, .07, .9, 8), dark, 0, .15, -3.2);
+  g.name = 'native_boat'; return g;
+}
 const _q = new THREE.Quaternion(), _w = new THREE.Quaternion(), _p = new THREE.Quaternion();
 function worldTurn(b, axis, ang) { if (!b) return; _q.setFromAxisAngle(axis, ang); b.getWorldQuaternion(_w); b.parent.getWorldQuaternion(_p); b.quaternion.copy(_p.invert().multiply(_q.multiply(_w))); b.updateWorldMatrix(false, true); }
 function straddle(a) {
@@ -166,9 +177,11 @@ export class NativeBattle extends Battle {
   stage() { }
   build() {
     const S = this.S, plan = this.plan, H = this.H();
-    this.units = []; this.walk = new Crowd(); this.cover = null;
+    this.units = []; this.walk = new Crowd(); this.cover = null; this.boats = [];
+    this.afloat = this.findAfloat();
     // công sự + gò cát đúng chỗ hai bên đứng bắn; lỗi dựng không được làm hỏng cả cảnh
-    try { this.cover = buildCover(this.scene, S, plan, { sc: this.sc, pre: PRE_GUN.test(String(this.era || '')), coast: plan.units.some(u => SHIPS.has(u.kind)), sea: plan.units.some(u => SHIPS.has(u.kind)) && !plan.units.some(u => u.kind === 'infantry') }); if (this.cover) this.walk.setWalls(this.cover.walls); } catch (e) { console.warn('cover', e && e.message); this.cover = null; }
+    const planDry = this.afloat.size ? { ...plan, units: plan.units.filter(u => !this.afloat.has(u.id)) } : plan;   // quân đi xuồng: không dựng công sự giữa biển
+    try { if (!this.afloat.size || planDry.units.some(u => u.kind === 'infantry')) this.cover = buildCover(this.scene, S, planDry, { sc: this.sc, pre: PRE_GUN.test(String(this.era || '')), coast: plan.units.some(u => SHIPS.has(u.kind)), sea: plan.units.some(u => SHIPS.has(u.kind)) && !plan.units.some(u => u.kind === 'infantry') }); if (this.cover) this.walk.setWalls(this.cover.walls); } catch (e) { console.warn('cover', e && e.message); this.cover = null; }
     // cảnh trên mặt biển mà kịch bản đặt bộ binh giữa nước: dựng bến đá dưới chân lính (người không đứng được trên nước)
     this.quay = null; try { this.quay = this.makeQuay(); } catch (e) { console.warn('quay', e && e.message); this.quay = null; }
     this.evDone = new Set(); this.pre = PRE_GUN.test(String(this.era || '')); this.miss = []; this.volT = new Map();
@@ -196,10 +209,46 @@ export class NativeBattle extends Battle {
           if (v) { v.vx = v.vz = 0; unit.cars.push(v); }
         }
       }
+      if (this.afloat.has(u.id)) this.board(unit);
       this.units.push(unit);
     }
+    if (this.boats.length) this.stepBoats(0);
+  }
+  // xếp đội lên xuồng: tối đa 8 người một xuồng, ngồi hai hàng
+  board(unit) {
+    const n = Math.ceil(unit.men.length / SEATS);
+    for (let i = 0; i < n; i++) { const g = makeBoat(); this.scene.add(g); this.boats.push({ g, unit, i, n }); }
+    unit.men.forEach((a, j) => { const s = j % SEATS; a.boat = this.boats[this.boats.length - n + Math.floor(j / SEATS)]; a.seat = [s % 2 ? .55 : -.55, 1.7 - Math.floor(s / 2) * 1.15]; });
+  }
+  stepBoats(p = this.pNow()) {
+    const items = this.boats.map(b => {
+      const u = b.unit.def, s = unitAt(u, p), yaw = Number.isFinite(b.unit.fy) ? b.unit.fy : this.heading(u, 0), side = (b.i - (b.n - 1) / 2) * 4.6, back = (b.i % 2) * 1.8;
+      return { b, yaw, x: s.x + Math.cos(yaw) * side - Math.sin(yaw) * back, z: s.z - Math.sin(yaw) * side - Math.cos(yaw) * back, r: 3, w: 1 };
+    });
+    separate(items, 3);
+    for (const { b, x, z, yaw } of items) { b.g.position.set(x, .06 * Math.sin((this.t || 0) * 1.3 + b.i * 2 + x * .1), z); b.g.rotation.y = yaw; }
+  }
+  // người ngồi xuồng: đi theo xuồng, không tự bước; chỉ giương súng khi có địch thật
+  stepAboard(a, unit, k, shooting, tc, dt) {
+    a.mixer.update(dt); this.unmod(a);
+    const g = a.boat.g, y = g.rotation.y, [lx, lz] = a.seat;
+    a.pos.x = g.position.x + lx * Math.cos(y) + lz * Math.sin(y); a.pz = a.pos.z = g.position.z - lx * Math.sin(y) + lz * Math.cos(y); a.hy = g.position.y + BOAT_DECK;
+    a.yaw = y; a.root.rotation.y = y; a.root.position.set(a.pos.x, a.hy, a.pz); a._still = false;
+    if (a.dead) { a.deadT += dt; a.baseY = a.hy; this.S.dieFX(a, { pose: 'die', f: 1, dir: a.dd }, 1 + a.deadT / this.S.dur); return; }
+    if (this.t > a.doom) { a.dead = true; a.st = 'dying'; a.deadT = 0; a.dd = 'back'; this.setAct(a, ['pose_stand']); return; }
+    this.setAct(a, shooting ? ['pose_kneel_fire', 'pose_aim_rifle'] : ['pose_crouch', 'pose_hold_rifle']);
+    if (shooting && tc) { const wa = Math.atan2(tc[0] - a.pos.x, tc[1] - a.pz); a.yaw = wa; a.root.rotation.y = wa; }
+  }
+  // Trận thời súng đạn trên nền biển: đội bộ binh có mọi mốc nằm trên mặt nước thì đi xuồng (không dựng «khối đá» nổi dưới chân)
+  findAfloat() {
+    const set = new Set(), land = this.scene.getObjectByName('native_terrain'), env = this.S.env;
+    if (PRE_GUN.test(String(this.era || '')) || !land || !land.userData.water || !env || !env.hgt) return set;
+    if (this.plan.units.some(u => SHIPS.has(u.kind))) return set;
+    for (const u of this.plan.units) if (u.kind === 'infantry' && u.keys.every(k => env.hgt(k.at[0], k.at[1]) < .15)) set.add(u.id);
+    return set;
   }
   makeQuay() {
+    if (!PRE_GUN.test(String(this.era || ''))) return null;   // thời súng đạn dùng xuồng, không dùng bến đá
     const land = this.scene.getObjectByName('native_terrain'); if (!land || !land.userData.water || !this.S.env || !this.S.env.hgt) return null;
     if (this.plan.units.some(u => SHIPS.has(u.kind))) return null;   // tàu thật có boong riêng
     const spots = unitSpots(this.plan.units, (u, p) => this.heading(u, p), slot); if (!spots.length) return null;
@@ -219,6 +268,7 @@ export class NativeBattle extends Battle {
   // xe không xuyên qua xe khác, tường công sự hay người: xe đẩy nhau ra, người bị xe đẩy ra mép thân xe
   keepApart() {
     const items = []; for (const un of this.units) for (const v of un.cars) if (!v.plane && !SHIPS.has(v.kind)) items.push({ v, x: v.g.position.x, z: v.g.position.z, r: v.kind === 'tank' ? 3.2 : 2.4, w: v.burning ? 0 : .5 });
+    this.spaceMen();
     if (!items.length) return;
     const sync = q => { q.v.g.position.x = q.x; q.v.g.position.z = q.z; if (q.v.mv) { q.v.mv.x = q.x; q.v.mv.z = q.z; } };
     if (this.cover) for (const q of items) if (!q.v.burning) { const [x, z] = this.cover.pushOut(q.x, q.z, q.r * .8); if (x !== q.x || z !== q.z) { q.x = x; q.z = z; sync(q); } }
@@ -231,21 +281,28 @@ export class NativeBattle extends Battle {
       a.pos.x = q.x + nx * m; a.pz = a.pos.z = q.z + nz * m; a.root.position.x = a.pos.x; a.root.position.z = a.pz;
     }
   }
+  // người không đứng đè lên nhau: đẩy ra từ từ tới khi cách nhau ~0,8 m
+  spaceMen() {
+    const men = []; for (const un of this.units) for (const a of un.men) if (!a.dead && !a.horse && !a.boat) men.push({ a, x: a.pos.x, z: a.pz, r: .4, w: a._still ? .4 : 1 });
+    if (men.length < 2 || !separate(men, 1)) return;
+    for (const { a, x, z } of men) { const dx = x - a.pos.x, dz = z - a.pz, d = Math.hypot(dx, dz); if (d < 1e-4) continue; const k = Math.min(1, .02 / d); a.pos.x += dx * k; a.pz = a.pos.z = a.pz + dz * k; a.root.position.x = a.pos.x; a.root.position.z = a.pz; }
+  }
   // hướng nhìn của đơn vị: đi thì nhìn theo đường (lùi thì vẫn chạy về sau, ngoái lại khi bắn), đứng thì nhìn mục tiêu hoặc theo face
   heading(u, p) { return headingOf(this.plan.units, u, p, unitAt); }
   update(dt) {
     this.t += dt; const fx = this.fx, R = this.R, H = this.H(), p = this.pNow();
     // biển thật có sóng (ocean.js): có đơn vị tàu thì thay mặt đất phẳng bằng mặt biển nhấp nhô, tàu nhấp nhô theo sóng
     if (this._sea === undefined) {
-      this._sea = this.units.some(u => SHIPS.has(u.def.kind)) || !!this.quay;   // có bến đá thì cũng là cảnh biển: mặt nước thật có sóng
+      this._sea = this.units.some(u => SHIPS.has(u.def.kind)) || !!this.quay || this.boats.length > 0;   // có bến đá thì cũng là cảnh biển: mặt nước thật có sóng
       if (this._sea) { const land = this.scene.getObjectByName('native_terrain'); const wt = !!(land && land.userData.water); this._wl = wt ? 0 : -.04; this.ocean = makeOcean(this.scene, { size: 1500, y: wt ? 0 : -.04, wave: this.quay ? .2 : .32, seg: 300, color: wt && land.material && land.material.color ? '#' + land.material.color.getHexString() : '#1f5f78' }); if (wt) { land.visible = false; const ap = this.scene.getObjectByName('native_apron'); if (ap) ap.visible = false; } }   /* mặt đất là mặt nước: thay bằng biển; còn lại (bãi biển, đảo) biển phủ phần đất thấp hơn 0 */
     }
     if (this.ocean) this.ocean.update(dt, this.t);
     // sự kiện có giờ: pháo, không kích, khói, pháo sáng
     for (const [i, e] of (this.plan.events || []).entries()) if (!this.evDone.has(i) && e.p <= p) { this.evDone.add(i); this.event(e, H); }
     // người đã ngã nằm lại chỗ cũ, người đang đi phải lách qua chứ không giẫm xuyên (native-crowd.js)
-    this.walk.begin(); for (const un of this.units) for (const m of un.men) { if (m.horse) continue; if (m.dead) this.walk.addDead(m.pos.x, m.pz, m); else if (m._still) this.walk.addStill(m.pos.x, m.pz, m); }
+    this.walk.begin(); for (const un of this.units) for (const m of un.men) { if (m.horse || m.boat) continue; if (m.dead) this.walk.addDead(m.pos.x, m.pz, m); else if (m._still) this.walk.addStill(m.pos.x, m.pz, m); }
     this._firingPrev = this._firingNow; this._firingNow = false;   // đang có đội bộ binh nổ súng thì xe tăng đứng yên cũng yểm trợ
+    if (this.boats.length) this.stepBoats();
     for (const unit of this.units) {
       const u = unit.def, s = unitAt(u, p), k = s.key;
       // hướng đội hình đổi từ từ (không nhảy theo từng mốc nên cả đội không xoay vòng); đi thì đội hình có hàng lối, đứng thì dàn theo mệnh lệnh
@@ -256,14 +313,14 @@ export class NativeBattle extends Battle {
       unit.hi = s.to && s.moving ? (k.high || 0) + ((s.to.high || 0) - (k.high || 0)) * s.u : (k.high || 0);   // đứng trên tường, đài, tháp: độ cao mét so với mặt đất (đi lên dốc/cầu thang thì tăng dần)
       const speed = s.moving && s.to ? Math.hypot(s.to.at[0] - k.at[0], s.to.at[1] - k.at[1]) / Math.max(.1, (s.to.p - k.p) / 100 * this.S.dur) : 0;
       const tgU = k.target && this.unitById(k.target), tc = tgU ? this.centre(tgU) : null;
-      const shooting = tgU && (k.do === 'fire' || k.do === 'advance' || (k.do === 'retreat' && k.cover) || k.do === 'prone');
+      const shooting = tgU && tgU.def.side !== u.side && (k.do === 'fire' || k.do === 'advance' || (k.do === 'retreat' && k.cover) || k.do === 'prone');
       if (shooting && u.kind === 'infantry') this._firingNow = true;
-      for (const a of unit.men) this.stepMan(a, unit, s, k, yaw, speed, tc, shooting, dt, H);
+      for (const a of unit.men) if (a.boat) this.stepAboard(a, unit, k, shooting, tc, dt); else this.stepMan(a, unit, s, k, yaw, speed, tc, shooting, dt, H);
       let tcC = tc, shootC = shooting;   // xe tăng đứng yên giữa trận: tự tìm địch gần nhất trong tầm mà bắn
       if (!shooting && this._firingPrev && (k.do === 'advance' || (!s.moving && k.do !== 'fall' && k.do !== 'retreat')) && unit.cars.some(v => v.kind === 'tank' && !v.burning)) { const sup = supportTarget(unit, this.units, un => this.centre(un)); if (sup) { tcC = this.centre(sup); shootC = true; } }
       for (const v of unit.cars) this.stepCar(v, unit, s, k, yaw, speed, tcC, shootC, dt, H);
       // tiếng bước hành quân cả đơn vị (bản thu bước chân thật, mỗi đợt ~1,4 s); kỵ binh gửi sự kiện «hoof» (có bản thu trong assets/sfx/hoof thì tự phát, chưa có thì im)
-      if (s.moving && speed > .6 && (u.kind === 'infantry' || u.kind === 'cavalry')) {
+      if (s.moving && speed > .6 && !this.afloat?.has(u.id) && (u.kind === 'infantry' || u.kind === 'cavalry')) {
         const alive = unit.men.reduce((n, a) => n + (a.dead ? 0 : 1), 0);
         if (alive) { unit.stepT = (unit.stepT ?? 0) - dt; if (unit.stepT <= 0) { unit.stepT = 1.2 + R() * .35; fx.emit(u.kind === 'cavalry' ? 'hoof' : 'steps', V3(s.x, H(s.x, s.z), s.z), Math.min(.7, .15 + .03 * alive), 0, null); } }
       }
@@ -345,8 +402,10 @@ export class NativeBattle extends Battle {
     else this.setAct(a, a.slot === 0 && k.do === 'hold' ? ['pose_point', 'pose_hold_rifle'] : ['pose_hold_rifle', 'pose_stand']);
     if (a.act && /^move_/.test(a.cn || '')) a.act.timeScale = clamp(sp / ({ run_rifle: 3.8, run_fire: 3.3, crouch_run: 2.3, walk_rifle: 1.35, walk_carry: 1.3 }[a.cn.slice(5)] || 1.4), .45, 1.9);
     // bắn đúng mục tiêu mà mốc ghi, không bắn khi không có mục tiêu
-    if (shooting && tc && (a.fireT -= dt) <= 0) {
-      a.fireT = (k.do === 'fire' || k.do === 'prone' ? .7 : 1.3) * (.6 + R() * .8);
+    const aimed = shooting && tc && w.gait !== 'run' && Math.abs(Math.atan2(Math.sin(Math.atan2(tc[0] - a.pos.x, tc[1] - a.pz) - a.yaw), Math.cos(Math.atan2(tc[0] - a.pos.x, tc[1] - a.pz) - a.yaw))) < .6;   // đang chạy hoặc chưa quay mặt về địch thì không bắn
+    const prey = aimed && k.target && this.unitById(k.target), alive = prey && (prey.men.some(m => !m.dead) || prey.cars.some(v => !v.burning));   // địch đã gục hết thì ngừng bắn
+    if (alive && (a.fireT -= dt) <= 0) {
+      a.fireT = (k.do === 'fire' || k.do === 'prone' ? 1.6 : 2.6) * (.6 + R() * .8);
       const wa = Math.atan2(tc[0] - a.pos.x, tc[1] - a.pz), f3 = V3(Math.sin(wa), 0, Math.cos(wa)), y = H(a.pos.x, a.pz) + a.hy + (/prone/.test(a.cn || '') ? .35 : /kneel/.test(a.cn || '') ? .9 : 1.35);
       const mp = V3(a.pos.x, y, a.pz).addScaledVector(f3, 1.0), info = { gun: a.kit && a.kit.gun, nat: (a.side && a.side.id) || (a.sd ? this.n1 : this.n0) };
       const tu = k.target && this.unitById(k.target), foes = tu ? tu.men.filter(m => !m.dead) : [], foe = foes.length ? pickFoe(foes, [a.pos.x, a.pz], a.slot, a.fireN = (a.fireN || 0) + (R() < .35 ? 1 : 0)) : null;   /* nhắm một người địch cụ thể (đổi mục tiêu thỉnh thoảng) thay vì rải ngẫu nhiên quanh tâm đơn vị: loạt đạn có hướng, không loạn xạ */
