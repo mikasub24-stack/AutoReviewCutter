@@ -560,3 +560,11 @@ nav #navTasksCount.hasOpen { background: #e8a24a; color: #2b1a05; }
 #lifeUnrealLog{white-space:pre-wrap;user-select:text;max-height:16em;overflow:auto;margin:.4em 0 0}
 #lifeUnrealProgress{width:100%}
 #lifeUnrealState{white-space:pre-wrap;user-select:text}
+
+/* Tab «Zoom khoa học» */
+.zoomLive, .zoomVideo { display: block; max-width: 270px; max-height: 480px; margin: 10px 0 2px; border: 1px solid var(--line); border-radius: 8px; background: #06121a; }
+.zoomVideo { max-width: 360px; max-height: 640px; }
+.zoomLive[hidden], .zoomVideo[hidden] { display: none; }
+.zoomCheck { display: flex; align-items: center; gap: 8px; margin: 8px 0; }
+.zoomLines { display: grid; gap: 8px; margin-top: 8px; }
+.zoomLines label { margin: 0; font-size: 11px; color: #a9bad1; }
