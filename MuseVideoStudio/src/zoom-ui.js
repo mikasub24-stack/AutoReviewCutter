@@ -13,7 +13,9 @@
   const ACTIVE = new Set(['prepare', 'render', 'mux']);
   let music = typeof saved.music === 'string' ? saved.music : '', lines = Array.isArray(saved.lines) ? saved.lines.slice(0, 16) : [];
   let awaiting = false, current = {}, liveAt = 0, shownOutput = '';
-  const lang = () => ($('zoomLang').value === 'en' ? 'en' : 'vi');
+  // «Tự chọn» theo ngôn ngữ đang dùng của app (ui-i18n.js ghi vào <html lang>): app tiếng Việt → video tiếng Việt, còn lại → tiếng Anh.
+  const appLang = () => (document.documentElement.lang === 'vi' ? 'vi' : 'en');
+  const lang = () => { const v = $('zoomLang').value; return v === 'vi' || v === 'en' ? v : appLang(); };
   const topic = () => Plan.TOPICS[$('zoomTopic').value] || Plan.TOPICS.photosynthesis;
 
   // Các ô sửa chú thích: chữ mờ là câu mặc định của tầng; để trống thì dùng câu mặc định.
@@ -34,7 +36,7 @@
     workers: Number($('zoomWorkers').value) || 0
   });
   const remember = () => {
-    saved = { ...saved, topic: $('zoomTopic').value, aspect: $('zoomAspect').value, seconds: $('zoomSeconds').value, lang: lang(), title: $('zoomTitle').value, captions: $('zoomCaptions').checked, lines, music, musicVolume: $('zoomMusicVol').value, workers: $('zoomWorkers').value };
+    saved = { ...saved, topic: $('zoomTopic').value, aspect: $('zoomAspect').value, seconds: $('zoomSeconds').value, lang: $('zoomLang').value, title: $('zoomTitle').value, captions: $('zoomCaptions').checked, lines, music, musicVolume: $('zoomMusicVol').value, workers: $('zoomWorkers').value };
     persist();
   };
   function renderMusic() {
@@ -73,7 +75,7 @@
     if (Plan.TOPICS[saved.topic]) $('zoomTopic').value = saved.topic;
     if (saved.aspect === '16:9' || saved.aspect === '9:16') $('zoomAspect').value = saved.aspect;
     if (saved.seconds) $('zoomSeconds').value = String(Plan.options({ seconds: saved.seconds }).seconds);
-    if (saved.lang === 'en') $('zoomLang').value = 'en';
+    if (saved.lang === 'en' || saved.lang === 'vi' || saved.lang === 'auto') $('zoomLang').value = saved.lang;
     if (typeof saved.title === 'string') $('zoomTitle').value = saved.title;
     if (saved.captions === false) $('zoomCaptions').checked = false;
     if (saved.musicVolume != null) $('zoomMusicVol').value = String(Plan.options({ musicVolume: saved.musicVolume }).musicVolume);
@@ -83,6 +85,8 @@
   restore(); buildLines(); renderMusic();
   for (const k of ['Topic', 'Aspect', 'Seconds', 'Title', 'Captions', 'MusicVol', 'Workers']) $('zoom' + k).addEventListener('input', () => { remember(); renderMusic(); render(); });
   $('zoomLang').addEventListener('input', () => { buildLines(); remember(); render(); });
+  // Đổi ngôn ngữ app khi đang để «Tự chọn»: câu mặc định của các tầng đổi theo.
+  new MutationObserver(() => { if ($('zoomLang').value === 'auto') { buildLines(); render(); } }).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
   $('zoomMusic').onclick = async () => { const file = await call('chooseMusic'); if (file) { music = file; renderMusic(); remember(); } };
   $('zoomMusicClear').onclick = () => { music = ''; renderMusic(); remember(); };
   $('zoomStart').onclick = async () => {

@@ -34,6 +34,7 @@ const http = require('http'), fs = require('fs/promises'), path = require('path'
         invoke: async (name, data) => {
           window.calls.push({ name, data: JSON.parse(JSON.stringify(data ?? null)) });
           if (name === 'chooseMusic') return 'C:\\Music\\epic.mp3';
+          if (name === 'language') s.settings.language = data;
           if (name === 'zoomMake') {
             Object.assign(s.zoom, { busy: true, phase: 'render', progress: 'Đang vẽ khung hình 150/1440… · 12.0 khung/giây', done: 150, total: 1440, error: '' });
             setTimeout(window.push, 0);
@@ -60,6 +61,7 @@ const http = require('http'), fs = require('fs/promises'), path = require('path'
     assert.equal(await page.evaluate(() => localStorage.getItem('museStudio.mode')), 'zoom');
     assert.equal(await page.evaluate(() => document.querySelectorAll('#zoomLines input').length), 8, 'tám ô chú thích tầng');
     assert.match(await page.getAttribute('#zoomLines input', 'placeholder'), /rừng/);
+    assert.equal(await page.inputValue('#zoomLang'), 'auto', 'mặc định: Muse tự chọn ngôn ngữ chữ');
     assert.equal(await page.evaluate(() => document.getElementById('zoomStart').disabled), false);
     assert.equal(await visible('zoomStop'), false);
     assert.equal(await visible('zoomLive'), false);
@@ -124,6 +126,21 @@ const http = require('http'), fs = require('fs/promises'), path = require('path'
     await page.click('#navQueue');
     assert.equal(await visible('zoomPanel'), false);
     assert.equal(await visible('queueWorkspace'), true);
+    // 7. «Tự chọn»: theo ngôn ngữ của app (vi → tiếng Việt, en → tiếng Anh), đổi app thì câu mặc định đổi theo, lệnh nhận ngôn ngữ đã quy đổi
+    await page.click('#navZoom');
+    await page.selectOption('#zoomLang', 'auto');
+    await page.selectOption('#languagePicker', 'en');
+    assert.match(await page.getAttribute('#zoomLines input >> nth=0', 'placeholder'), /pine forest/);
+    await page.evaluate(() => { window.calls.length = 0; window.s.zoom.busy = false; window.s.zoom.phase = ''; window.push(); });
+    await page.click('#zoomStart');
+    assert.equal((await call('zoomMake'))[0].data.config.lang, 'en');
+    await page.evaluate(() => { window.s.zoom.busy = false; window.s.zoom.phase = ''; window.push(); });
+    await page.waitForFunction(() => !document.getElementById('zoomStart').disabled);
+    await page.selectOption('#languagePicker', 'vi');
+    assert.match(await page.getAttribute('#zoomLines input >> nth=0', 'placeholder'), /rừng thông/);
+    await page.selectOption('#zoomLang', 'en');
+    await page.selectOption('#languagePicker', 'en'); await page.selectOption('#languagePicker', 'vi');
+    assert.match(await page.getAttribute('#zoomLines input >> nth=0', 'placeholder'), /pine forest/, 'chọn tay English thì không đổi theo app');
     assert.deepEqual(errors, []);
     console.log('zoom-tab-smoke OK');
   } finally { await browser.close(); server.close(); }

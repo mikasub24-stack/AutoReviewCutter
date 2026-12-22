@@ -2,6 +2,9 @@
 
 Ghi chú để người/trợ lý khác (Codex…) làm tiếp từ repo. Cập nhật: 2026-12-17.
 
+## Cập nhật 22/12: bản 1.26.87 (Zoom khoa học tự chọn ngôn ngữ chữ)
+- `#zoomLang` mặc định `auto` → `zoom-ui.js` quy đổi theo `document.documentElement.lang` (do `ui-i18n.js` ghi); `MutationObserver` dựng lại ô chú thích khi đổi ngôn ngữ app. Cấu hình lưu giá trị gốc (`auto`/`vi`/`en`), lệnh `zoomMake` luôn nhận `vi`/`en`. Test: `zoom-tab-smoke.cjs` bước 7.
+
 ## Cập nhật 22/12: bản 1.26.86 (tab mới «Zoom khoa học»)
 - Video phóng to liên tục rừng → lá → tế bào → lục lạp → phân tử cho Shorts / Reels, **vẽ bằng shader WebGL trong cửa sổ ẩn** (không AI, không ảnh / video có sẵn, không âm thanh tổng hợp). Mã: `zoom-plan.js` (kế hoạch + thước tỉ lệ, dùng cả ở trang vẽ lẫn tiến trình chính), `zoom-shader.js` (8 tầng GLSL), `zoom-render.html/.js` (+ `zoom-render-preload.cjs`, kênh `zoom:frame`, API `ZoomRender`), `zoom-service.cjs` (ffmpeg, nhạc nền tùy chọn), `zoom-ui.js` (+ nút `navZoom`, panel `zoomPanel`, chế độ `zoom` trong `renderer.js`, lệnh `zoomMake/zoomCancel/zoomReveal`, `snapshot().zoom`).
 - Dùng lại `createWindowFrames` của `maphist-frames.cjs` và `run/videoArgs/writeChunk` của `maphist-service.cjs`. `main.cjs` thêm `enable-unsafe-swiftshader` (WebGL phần mềm cho máy không card).

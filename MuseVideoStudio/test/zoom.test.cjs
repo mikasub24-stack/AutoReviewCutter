@@ -253,6 +253,8 @@ test('nối dây: lệnh, cầu nối, trang vẽ, giao diện và nút trên th
   const ui = read('zoom-ui.js'); const ids = [...ui.matchAll(/\$\('(zoom\w+)'\)/g)].map(m => m[1]);
   for (const id of new Set(ids)) assert.ok(html.includes(`id="${id}"`), 'zoom-ui.js dùng #' + id + ' có trong html');
   for (const k of ['Topic', 'Aspect', 'Seconds', 'Lang', 'Title', 'Captions', 'Music', 'MusicClear', 'MusicVol', 'Workers']) assert.ok(html.includes(`id="zoom${k}"`));
+  assert.match(html, /<select id="zoomLang"><option value="auto">/, 'ngôn ngữ chữ mặc định: tự chọn theo app');
+  assert.match(ui, /document\.documentElement\.lang === 'vi' \? 'vi' : 'en'/);
 });
 
 test('không dùng nguồn hình hay âm thanh có sẵn: không ảnh, không video, không tổng hợp tiếng', () => {
