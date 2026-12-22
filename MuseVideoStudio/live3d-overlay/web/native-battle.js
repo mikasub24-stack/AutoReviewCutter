@@ -62,6 +62,8 @@ export class NativeBattle extends Battle {
     const e = [[box.min.x, box.max.x], [box.min.y, box.max.y], [box.min.z, box.max.z]].map(([l, h]) => Math.abs(h) > Math.abs(l) ? h : l), ab = e.map(Math.abs), i = ab.indexOf(Math.max(...ab)), v = V3(0, 0, 0);
     v.setComponent(i, Math.sign(e[i]) || 1); return (sp.userData.tipL = v);
   }
+  // nhịp chiến đấu của từng người (lệch nhau theo slot): bắn → thụp tránh đạn → nhổm lên ngắm, để cả đội không đứng y một tư thế
+  phase(a) { const s = a.slot | 0, per = 4.6 + (s % 4) * .7, f = (((this.t || 0) + s * 1.73) % per) / per; return f < .55 ? 'fire' : f < .77 ? 'duck' : 'aim'; }
   spearRest(a) { if (!a.spQ0) return; const sp = (a.gear || []).find(g => g.userData && g.userData.spear); if (sp) sp.quaternion.copy(a.spQ0); }
   // three.js chỉ ghi lại xương khi giá trị clip đổi: với tư thế tĩnh, xoay xương thêm mỗi khung sẽ cộng dồn mãi.
   // Nên mỗi khung trả xương đã chỉnh về giá trị gốc (nếu clip chưa ghi đè) rồi mới áp độ lệch mới.
@@ -396,6 +398,8 @@ export class NativeBattle extends Battle {
     if (moving) this.setAct(a, k.do === 'advance' && shooting && sp < 3.6 ? ['move_run_fire', 'move_run_rifle'] : w.gait === 'run' ? (a.slot % 3 === 1 ? ['move_crouch_run', 'move_run_rifle'] : ['move_run_rifle']) : k.do === 'move' && !shooting ? ['move_walk_carry', 'move_walk_rifle', 'pose_walk_rifle'] : ['move_walk_rifle', 'pose_walk_rifle']);
     else if (w.halt && shooting) this.setAct(a, ['pose_kneel_fire', 'pose_aim_rifle', 'pose_fire_rifle']);   // tiến vừa bắn: nửa đội dừng quỳ bắn khi nửa kia chạy lên
     else if (k.do === 'prone') this.setAct(a, shooting ? ['pose_prone_fire', 'pose_prone_aim'] : ['pose_prone_aim', 'pose_stand']);
+    else if (shooting && (k.do === 'fire' || k.do === 'prone') && this.phase(a) === 'duck') this.setAct(a, ['pose_crouch', 'pose_hold_rifle']);   // thụp xuống tránh đạn
+    else if (shooting && k.do === 'fire' && this.phase(a) === 'aim') this.setAct(a, ['pose_aim_rifle', 'pose_fire_rifle']);   // nhổm lên ngắm
     else if (a._cov && (k.do === 'fire' || k.do === 'hold')) this.setAct(a, shooting ? ['pose_kneel_fire', 'pose_aim_rifle', 'pose_fire_rifle'] : ['pose_kneel_fire', 'pose_aim_rifle', 'pose_hold_rifle']);   // nấp sau tường bao cát: quỳ, thò súng qua mép tường
     else if (k.do === 'fire') this.setAct(a, a.slot % 3 === 2 ? ['pose_prone_fire', 'pose_prone_aim'] : ['pose_kneel_fire', 'pose_aim_rifle', 'pose_fire_rifle']);
     else if (k.do === 'fall') this.setAct(a, ['pose_crouch', 'pose_stand']);
@@ -404,7 +408,7 @@ export class NativeBattle extends Battle {
     // bắn đúng mục tiêu mà mốc ghi, không bắn khi không có mục tiêu
     const aimed = shooting && tc && w.gait !== 'run' && Math.abs(Math.atan2(Math.sin(Math.atan2(tc[0] - a.pos.x, tc[1] - a.pz) - a.yaw), Math.cos(Math.atan2(tc[0] - a.pos.x, tc[1] - a.pz) - a.yaw))) < .6;   // đang chạy hoặc chưa quay mặt về địch thì không bắn
     const prey = aimed && k.target && this.unitById(k.target), alive = prey && (prey.men.some(m => !m.dead) || prey.cars.some(v => !v.burning));   // địch đã gục hết thì ngừng bắn
-    if (alive && (a.fireT -= dt) <= 0) {
+    if (alive && !(!moving && (k.do === 'fire' || k.do === 'prone') && this.phase(a) === 'duck') && (a.fireT -= dt) <= 0) {
       a.fireT = (k.do === 'fire' || k.do === 'prone' ? 1.6 : 2.6) * (.6 + R() * .8);
       const wa = Math.atan2(tc[0] - a.pos.x, tc[1] - a.pz), f3 = V3(Math.sin(wa), 0, Math.cos(wa)), y = H(a.pos.x, a.pz) + a.hy + (/prone/.test(a.cn || '') ? .35 : /kneel/.test(a.cn || '') ? .9 : 1.35);
       const mp = V3(a.pos.x, y, a.pz).addScaledVector(f3, 1.0), info = { gun: a.kit && a.kit.gun, nat: (a.side && a.side.id) || (a.sd ? this.n1 : this.n0) };

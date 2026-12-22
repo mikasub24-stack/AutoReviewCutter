@@ -73,6 +73,7 @@ require('./life-battle-motion.test.cjs');
 require('./life-battle-tactics.test.cjs');
 require('./life-battle-film.test.cjs');
 require('./life-battle-boats.test.cjs');
+require('./life-battle-marks.test.cjs');
 require('./life-layout-repair.test.cjs');
 require('./life-blender-install.test.cjs');
 require('./life-blender-parallel.test.cjs');

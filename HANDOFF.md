@@ -2,6 +2,9 @@
 
 Ghi chú để người/trợ lý khác (Codex…) làm tiếp từ repo. Cập nhật: 2026-12-17.
 
+## 1.26.90 — phim chiến tranh: mũi tên + tên phe, máy quay nhanh hơn, lính đổi tư thế, kịch bản cấm chung chung
+- Xem MuseVideoStudio/docs/muse-1.26.90-notes.md. Chưa xem thử trong Live3D thật; chờ người dùng thử.
+
 ## 1.26.89 — chọn tài khoản viết kịch bản
 Xem MuseVideoStudio/docs/muse-1.26.89-notes.md.
 
