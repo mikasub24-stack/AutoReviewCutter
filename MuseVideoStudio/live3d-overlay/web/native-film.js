@@ -3,7 +3,7 @@
 // được cắt thành cú máy riêng: toàn → trung bám theo → qua vai → phản ứng, không lặp cùng cỡ cảnh liền nhau.
 // Máy luôn ở một phía của trục hai phe (luật 180°), chuyển động mượt (không giật), luôn nhìn vào chủ thể đang sống,
 // không đặt máy trong rừng hay sau tán cây che mất chủ thể.
-import { BattleMarks } from './native-marks.js';
+import { BattleMarks, attacksOf } from './native-marks.js';
 import * as THREE from 'three';
 import { unitAt, slot } from './native-battle-plan.js';
 
@@ -79,7 +79,7 @@ export class NativeFilm {
         shots.push({ p: b.p + (end - b.p) * j / n, type, beat: b });
       }
     }
-    return this.glides(this.cover(shots, keep));
+    return this.glides(this.orient(this.cover(shots, keep)));
   }
   // Hai cú máy liền nhau bám hai chủ thể cách xa nhau (≥14 m, hai cánh quân, hai phe): không cắt cứng mà LIA từ bên này sang bên kia
   // (máy trôi chậm tới khung mới trong ~2,5 giây) để người xem thấy đường đi của trận.
@@ -123,6 +123,20 @@ export class NativeFilm {
     }
     return out;
   }
+  // Không để một góc kéo dài tới hết đoạn (bị chê «một màu»): cú ≥ 10 giây thì tách đôi, nửa sau chỉ rõ ai đánh ai:
+  // qua vai bên tấn công nhìn sang địch; riêng đoạn cuối cảnh thì vút lên cao cho thấy cả hai bên (mũi tên và tên phe hiện lại).
+  orient(shots) {
+    const go = attacksOf(this.B.plan)[0]; if (!go) return shots;
+    const out = [];
+    for (let i = 0; i < shots.length; i++) {
+      const s = shots[i], end = shots[i + 1] ? shots[i + 1].p : 100, len = (end - s.p) / 100 * this.dur;
+      out.push(s);
+      if (s.type === 'establish' || !s.beat || s.beat.ev || ['veh', 'lookup', 'descent', 'landing'].includes(s.type) || len < 10) continue;
+      let type = i === shots.length - 1 ? 'over' : 'ots'; if (type === s.type) type = 'medium';
+      out.push({ p: s.p + (end - s.p) / 2, type, beat: { p: s.p, kind: 'hold', unit: go.from, target: go.to, w: 0 } });
+    }
+    return out;
+  }
   unitCentre(def) { const u = this.B.unitById(def.id); return u ? this.B.centre(u) : (s => [s.x, s.z])(unitAt(def, this.B.pNow())); }
   // lối đi kịch bản chừa trống trong khu rừng (avoid) không phải là rừng
   lane(r, x, z) { return (r[6] || []).some(b => x >= b[0] && x <= b[2] && z >= b[1] && z <= b[3]); }
@@ -150,7 +164,7 @@ export class NativeFilm {
     const H = this.H, perp = this.perp, B = this.B;
     if (shot.type === 'establish' && this.overview) {   // góc toàn từ trên cao, vuông góc trục hai phe: thấy ai ở đâu, đánh về đâu
       const k = Math.max(0, Math.min(1, p / Math.max(1, (this.shots[1]?.p ?? 100)))), e = k * k * (3 - 2 * k), m = this.mid.clone(); m.y = H(m.x, m.z);
-      const eye = m.clone().addScaledVector(perp, (this.span * .7 + 18) * (1 - .18 * e)).add(V3(0, (this.span * .55 + 16) * (1 - .2 * e), 0));
+      const eye = m.clone().addScaledVector(perp, (this.span * .58 + 14) * (1 - .18 * e)).add(V3(0, (this.span * .45 + 13) * (1 - .2 * e), 0));
       return { eye, aim: m.clone().add(V3(0, 1, 0)), fov: 46, open: true };
     }
     if (shot.type === 'establish') {
@@ -163,6 +177,11 @@ export class NativeFilm {
       return { eye, aim, fov: (c.fov ?? 48) - 6 * e };
     }
     const b = shot.beat;
+    if (shot.type === 'over') {   // kết cảnh từ trên cao: thế trận LÚC NÀY, hai bên đang ở đâu
+      const [ax, az] = this.unitCentre(b.unit), t = B.plan.units.find(x => x.id === b.target), [bx, bz] = t ? this.unitCentre(t) : [ax, az];
+      const m = V3((ax + bx) / 2, H((ax + bx) / 2, (az + bz) / 2), (az + bz) / 2), span = Math.max(20, Math.hypot(bx - ax, bz - az));
+      return { eye: m.clone().addScaledVector(perp, span * .62 + 17).add(V3(0, span * .45 + 14, 0)), aim: m.clone().add(V3(0, 1, 0)), fov: 46, open: true };
+    }
     if (b.ev && b.kind === 'drop') {
       const d = this.dropOf(b), at = V3(b.ev.at[0], H(b.ev.at[0], b.ev.at[1]), b.ev.at[1]);
       // máy đứng ngang đường bay (không đứng trên hàng dù rơi, dù xẹp không trùm lên máy), cùng phía với góc toàn
@@ -403,7 +422,7 @@ export class NativeFilm {
     cam.fov = this.fov; cam.updateProjectionMatrix(); cam.lookAt(this.aim);
     this._cutT = (this._cutT || 0) + Math.max(0, dt);
     if (cut || this._cutT > .25) { this._cutT = 0; this.S.env?.cutFoliage?.(cam.position, this.aim, cam, cut); }   // dọn lá chắn ống kính: làm lại mỗi cú máy, bổ sung 4 lần/giây
-    if (this.B.scene) { this.marks = this.marks || new BattleMarks(this.B); this.marks.show(shot.type === 'establish' || shot.type === 'wide' || shot.type === 'crane', p, this.H); }
+    if (this.B.scene) { this.marks = this.marks || new BattleMarks(this.B); this.marks.show(shot.type === 'establish' || shot.type === 'wide' || shot.type === 'crane' || shot.type === 'over', p, this.H); }
     return { p: cam.position.clone(), la: this.aim.clone(), shot: shot.type };
   }
 }

@@ -398,10 +398,11 @@ export class NativeBattle extends Battle {
     if (moving && shooting && (k.do === 'advance' || k.do === 'retreat') && a.slot % 3 !== 0) this.setAct(a, ['move_crouch_run', 'move_run_rifle']);   // dưới làn đạn: khom người chạy
     else if (moving) this.setAct(a, k.do === 'advance' && shooting && sp < 3.6 ? ['move_run_fire', 'move_run_rifle'] : w.gait === 'run' ? (a.slot % 3 === 1 ? ['move_crouch_run', 'move_run_rifle'] : ['move_run_rifle']) : k.do === 'move' && !shooting ? ['move_walk_carry', 'move_walk_rifle', 'pose_walk_rifle'] : ['move_walk_rifle', 'pose_walk_rifle']);
     else if (w.halt && shooting) this.setAct(a, a.slot % 3 === 0 ? ['pose_prone_fire', 'pose_prone_aim'] : ['pose_kneel_fire', 'pose_aim_rifle', 'pose_fire_rifle']);   // tiến vừa bắn: nửa đội dừng quỳ bắn khi nửa kia chạy lên
+    // Sau công sự thì không bao giờ nằm sấp (mặt úp vào tường, cả hàng y hệt nhau): người quỳ bắn, người đứng bắn, người thụp, người ngắm
+    else if (shooting && (k.do === 'fire' || (k.do === 'prone' && a._cov)) && this.phase(a) === 'duck') this.setAct(a, ['pose_crouch', 'pose_hold_rifle']);   // thụp xuống tránh đạn
+    else if (shooting && (k.do === 'fire' || (k.do === 'prone' && a._cov)) && this.phase(a) === 'aim') this.setAct(a, ['pose_aim_rifle', 'pose_fire_rifle']);   // nhổm lên ngắm
+    else if (a._cov && (k.do === 'fire' || k.do === 'hold' || k.do === 'prone')) this.setAct(a, !shooting ? ['pose_kneel_fire', 'pose_aim_rifle', 'pose_hold_rifle'] : a.slot % 4 === 3 ? ['pose_fire_rifle', 'pose_aim_rifle'] : ['pose_kneel_fire', 'pose_aim_rifle', 'pose_fire_rifle']);   // nấp sau tường bao cát: thò súng qua mép tường
     else if (k.do === 'prone') this.setAct(a, shooting ? ['pose_prone_fire', 'pose_prone_aim'] : ['pose_prone_aim', 'pose_stand']);
-    else if (shooting && (k.do === 'fire' || k.do === 'prone') && this.phase(a) === 'duck') this.setAct(a, ['pose_crouch', 'pose_hold_rifle']);   // thụp xuống tránh đạn
-    else if (shooting && k.do === 'fire' && this.phase(a) === 'aim') this.setAct(a, ['pose_aim_rifle', 'pose_fire_rifle']);   // nhổm lên ngắm
-    else if (a._cov && (k.do === 'fire' || k.do === 'hold')) this.setAct(a, shooting ? ['pose_kneel_fire', 'pose_aim_rifle', 'pose_fire_rifle'] : ['pose_kneel_fire', 'pose_aim_rifle', 'pose_hold_rifle']);   // nấp sau tường bao cát: quỳ, thò súng qua mép tường
     else if (k.do === 'fire') this.setAct(a, a.slot % 3 === 2 ? ['pose_prone_fire', 'pose_prone_aim'] : ['pose_kneel_fire', 'pose_aim_rifle', 'pose_fire_rifle']);
     else if (k.do === 'fall') this.setAct(a, ['pose_crouch', 'pose_stand']);
     else this.setAct(a, a.slot === 0 && k.do === 'hold' ? ['pose_point', 'pose_hold_rifle'] : ['pose_hold_rifle', 'pose_stand']);

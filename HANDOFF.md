@@ -2,6 +2,10 @@
 
 Ghi chú để người/trợ lý khác (Codex…) làm tiếp từ repo. Cập nhật: 2026-12-17.
 
+## 1.26.91 — sửa đoạn cuối trận một màu; chụp khung Live3D thật trong sandbox
+- Cách chụp: lấy live3d/ từ nhánh live3d-engine, chép đè live3d-overlay/web, mở story.html bằng Chrome (swiftshader) với window.live3d={spec,frame}, gọi __startScene(0), story.step rồi __frame(0) + __cap().
+- Xem MuseVideoStudio/docs/muse-1.26.91-notes.md.
+
 ## 1.26.90 — phim chiến tranh: mũi tên + tên phe, máy quay nhanh hơn, lính đổi tư thế, kịch bản cấm chung chung
 - Xem MuseVideoStudio/docs/muse-1.26.90-notes.md. Chưa xem thử trong Live3D thật; chờ người dùng thử.
 
