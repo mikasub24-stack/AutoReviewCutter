@@ -52,7 +52,7 @@ const chainFolder=job=>job.kind==='wild'?wildFolder(settings.output,job.storyId)
 const {createStoryAnalyzer}=require('./story-analyze.cjs');
 const mapPlan=require('./maphist-plan.js');
 const {createMapWriter}=require('./maphist-write.cjs');
-const {takenAccounts,pickAccount,preferredAccounts}=require('./account-pick.cjs');
+const {takenAccounts,pickAccount,preferredAccounts,orderAccounts}=require('./account-pick.cjs');
 const {createMapService,artFingerprint,matchingArtFile}=require('./maphist-service.cjs');
 const {createZoomService,FOLDER:ZOOM_FOLDER}=require('./zoom-service.cjs');
 const zoomPlan=require('./zoom-plan.js');
@@ -288,7 +288,7 @@ async function ensureExternalBrowser(index) {
   const executablePath=resolveBrowser({choice:settings.browserChoice,customPath:settings.browserPath});
   const key=settings.browserChoice==='custom' ? 'custom-'+createHash('sha256').update(executablePath).digest('hex').slice(0,16) : settings.browserChoice;
   const launch=(async()=>{
-    const browser=await launchExternalBrowser({executablePath,profileDir:path.join(app.getPath('userData'),'external-browser-profiles',key,`account-${index+1}`),sessionFile:path.join(app.getPath('userData'),'external-account-sessions',key,`account-${index+1}.enc`),safeStorage,deferMuseNavigation:true,onWarning:message=>{browserWarnings.set(index,message);notify();},onClosed:()=>notify()});
+    const browser=await launchExternalBrowser({executablePath,profileDir:path.join(app.getPath('userData'),'external-browser-profiles',key,`account-${index+1}`),sessionFile:path.join(app.getPath('userData'),'external-account-sessions',key,`account-${index+1}.enc`),safeStorage,deferMuseNavigation:true,onWarning:message=>{browserWarnings.set(index,message);notify();},onClosed:()=>{if(!flushingQuit && !resettingAccounts.has(index))museWindowClosed(index);notify();}});
     if(flushingQuit) {await browser.close();return null;}
     browsers.set(index,browser);return browser;
   })();
@@ -297,6 +297,7 @@ async function ensureExternalBrowser(index) {
 }
 async function openMuse(index = 0) {
   validLoginAccount(index);
+  closedMuseAccounts.delete(index);
   badMuseAccounts.delete(index);   // người dùng mở lại / đăng nhập lại tài khoản này thì dùng được trở lại
   if(resettingAccounts.size) throw Error('Chờ đăng xuất tài khoản hoàn tất trước khi mở Muse.');
   if(opening.has(index)) return opening.get(index);
@@ -323,7 +324,7 @@ async function openMuse(index = 0) {
       muse.on('page-title-updated',(e,title)=>{e.preventDefault();if(!muse.isDestroyed())muse.setTitle(accountTitle(index,title));});
       browsers.set(index,muse);muse.museStarted=true;
       muse.webContents.setWindowOpenHandler(()=>({action:'deny'}));
-      muse.on('closed',()=>{if(flushingQuit || resettingAccounts.has(index))return;profile.store.flush().catch(()=>{profile.warning='Chưa lưu được phiên đăng nhập.';notify();});});
+      muse.on('closed',()=>{if(flushingQuit || resettingAccounts.has(index))return;museWindowClosed(index);profile.store.flush().catch(()=>{profile.warning='Chưa lưu được phiên đăng nhập.';notify();});});
       await muse.loadURL('https://muse.ai/');notify();
     } catch(e) {if(!flushingQuit) throw e;}
   })();
@@ -340,6 +341,10 @@ const museLeases = new Map();
 const badMuseAccounts = new Map(), BAD_ACCOUNT_MS = 10 * 60 * 1000;
 // Tài khoản Muse đã vào được chat (viết xong một lượt): lần sau thử nó trước, khỏi nhảy vào cửa sổ chưa đăng nhập. Mới nhất ở cuối.
 const goodMuseAccounts = new Set();
+// Người dùng bấm X cửa sổ Muse nào thì app không tự mở lại nó để viết nữa (tới khi người dùng mở lại); tài khoản người dùng vừa tự mở thì dùng trước.
+const closedMuseAccounts = new Set();
+let userMuseAccount = null;
+function museWindowClosed(index) { closedMuseAccounts.add(index); if (userMuseAccount === index) userMuseAccount = null; }
 // Thứ tự thử tài khoản Muse khi thuê (xem preferredAccounts ở account-pick.cjs): tài khoản đã vào được chat, đã lưu (settings.museGoodAccounts), hoặc đã hoàn tất việc trong hàng đợi.
 function preferredMuseAccounts() {
   return preferredAccounts({ good: [...goodMuseAccounts], saved: settings.museGoodAccounts, jobs: queue.jobs, max: MAX_ACCOUNTS });
@@ -351,7 +356,7 @@ function rememberMuseAccount(index, good) {
   if (JSON.stringify(settings.museGoodAccounts) !== before) save().catch(() => {});
 }
 function unusableMuseAccounts() {
-  const now = Date.now(), out = new Set(queue.exhaustedAccounts());
+  const now = Date.now(), out = new Set([...queue.exhaustedAccounts(), ...closedMuseAccounts]);
   for (const [i, t] of badMuseAccounts) { if (t <= now) badMuseAccounts.delete(i); else out.add(i); }
   return out;
 }
@@ -364,7 +369,8 @@ function leaseMuseAccount(owner) {
   if (testing || starting || stopping || externalLaunches.size || resettingAccounts.size || opening.size) return null;
   // Các việc viết / phân tích đều thuê tài khoản qua museLeases nên tài khoản 1 không còn bị coi là bận chỉ vì có việc đang chạy ở tài khoản khác.
   const taken = takenAccounts({ leases: [...museLeases.keys()], queueActive: queue.active, jobs: queue.jobs, accountCount: settings.accountCount });
-  const pick = pickAccount({ taken, max: MAX_ACCOUNTS, prefer: preferredMuseAccounts(), isOpen: i => { const browser = browsers.get(i); return Boolean(browser && !browser.isDestroyed() && browser.museStarted); }, canOpen: hasSavedLogin, unusable: unusableMuseAccounts() });
+  const isOpen = i => { const browser = browsers.get(i); return Boolean(browser && !browser.isDestroyed() && browser.museStarted); };
+  const pick = pickAccount({ taken, max: MAX_ACCOUNTS, prefer: orderAccounts({ user: userMuseAccount, preferred: preferredMuseAccounts(), isOpen, max: MAX_ACCOUNTS }), isOpen, canOpen: hasSavedLogin, unusable: unusableMuseAccounts() });
   if (pick < 0) return null;
   museLeases.set(pick, owner); notify();
   let released = false;
@@ -1898,7 +1904,7 @@ app.whenReady().then(async () => {
       browsers.get(Number(removed?.account)-1)?.releasePage?.(id);if(removed?.trackerId)void dom(browsers.get(Number(removed.account)-1),endTracking,{id:removed.trackerId}).catch(()=>{});
       return {...snapshot(),removed:{trashed}};
     },
-    browser: async index => { await openMuse(Number(index ?? 0)); return true; },
+    browser: async index => { await openMuse(Number(index ?? 0)); userMuseAccount = Number(index ?? 0); return true; },
     diagnostics: async index=>{
       index=Number(index??0);validLoginAccount(index);const muse=browsers.get(index);assertMuse(muse);
       const jobs=queue.jobs.filter(j=>j.account===index+1).slice(-8);

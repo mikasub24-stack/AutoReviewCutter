@@ -81,6 +81,8 @@ function createMuseAsk({ dom, getSettings, delay, say = () => {}, timing = {} })
     } catch (error) {
       // Hủy giữa chừng: dừng Muse đang viết nếu đã gửi, rồi dọn.
       if (submitted && signal.aborted) await dom(muse, browserStop, stopArgs(true)).catch(() => {});
+      // Người dùng đóng cửa sổ Muse giữa chừng: coi như tài khoản này không dùng được, chuyển tài khoản khác (không mở lại nó).
+      if (!signal.aborted && muse?.isDestroyed?.()) throw Object.assign(infra('Cửa sổ Muse đã đóng.'), { noComposer: true });
       throw error;
     } finally {
       await dom(muse, endTextAsk, { id }).catch(() => {});

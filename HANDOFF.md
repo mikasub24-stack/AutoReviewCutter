@@ -2,6 +2,9 @@
 
 Ghi chú để người/trợ lý khác (Codex…) làm tiếp từ repo. Cập nhật: 2026-12-17.
 
+## 1.26.89 — chọn tài khoản viết kịch bản
+Xem MuseVideoStudio/docs/muse-1.26.89-notes.md.
+
 ## 1.26.88 — phim chiến tranh (máy quay, xuồng, trượt/đè/bắn loạn)
 Xem MuseVideoStudio/docs/muse-1.26.88-notes.md. Chưa kiểm bằng mắt trong Live3D; chờ người dùng dựng lại cảnh Wewak.
 

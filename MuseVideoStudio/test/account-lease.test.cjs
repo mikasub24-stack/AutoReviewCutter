@@ -119,3 +119,11 @@ test('thứ tự ưu tiên: vừa dùng được → đã lưu → (lần đầu
   assert.deepEqual(preferredAccounts(), []);
   assert.equal(pickAccount({ taken: new Set(), isOpen: i => i === 0, prefer: preferredAccounts({ jobs }) }), 1, 'TK1 đang mở nhưng chưa từng chạy được: tài khoản có lịch sử được chọn trước');
 });
+
+test('ưu tiên tài khoản đang mở hơn tài khoản từng dùng được nhưng đang đóng; tài khoản người dùng tự mở đứng đầu', () => {
+  const { orderAccounts } = require('../src/account-pick.cjs');
+  const pick = (user, preferred, list) => pickAccount({ taken: new Set(), isOpen: open(list), prefer: orderAccounts({ user, preferred, isOpen: open(list) }) });
+  assert.equal(pick(null, [6], [1]), 1, 'TK7 đang đóng, TK2 đang mở thì dùng TK2');
+  assert.equal(pick(1, [6], [1, 6]), 1, 'người dùng vừa mở TK2');
+  assert.equal(pick(null, [6], []), 6, 'không cửa sổ nào mở thì như cũ');
+});

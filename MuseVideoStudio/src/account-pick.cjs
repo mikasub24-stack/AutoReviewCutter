@@ -33,6 +33,11 @@ function preferredAccounts({ good = [], saved = null, jobs = [], max = 10 } = {}
     .sort((a, b) => String(b.finishedAt).localeCompare(String(a.finishedAt))).forEach(j => add(Number(j.account) - 1));
   return out;
 }
+// Ưu tiên khi thuê: tài khoản người dùng vừa tự bấm «Mở Muse» (đang mở) → cửa sổ đang mở (cái đã dùng được trước) → tài khoản từng dùng được nhưng đang đóng.
+function orderAccounts({ user = null, preferred = [], isOpen, max = 10 }) {
+  const all = Array.from({ length: max }, (_, i) => i);
+  return [...new Set([...(user !== null && isOpen(user) ? [user] : []), ...preferred.filter(isOpen), ...all.filter(isOpen), ...preferred])];
+}
 const NONE_FREE = 'Mọi tài khoản Muse đang mở đều bận. Chờ xong hoặc đăng nhập thêm một tài khoản Muse khác rồi thử lại.';
 // Lấy tài khoản Muse cho một lượt việc: có leaseAccount thì thuê tài khoản rảnh (tài khoản 1 bận thì dùng tài khoản khác);
 // không có thì dùng tài khoản 1 và từ chối khi hàng đợi hay thao tác khác đang chạy. Trả về {index, release()} hoặc null.
@@ -47,4 +52,4 @@ async function acquireAccount({ leaseAccount = null, isBusy = () => false, ensur
   await ensureAllowed();
   return null;
 }
-module.exports = { takenAccounts, pickAccount, preferredAccounts, acquireAccount, NONE_FREE };
+module.exports = { takenAccounts, pickAccount, preferredAccounts, orderAccounts, acquireAccount, NONE_FREE };
