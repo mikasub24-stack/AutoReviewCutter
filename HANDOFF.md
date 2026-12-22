@@ -2,6 +2,12 @@
 
 Ghi chú để người/trợ lý khác (Codex…) làm tiếp từ repo. Cập nhật: 2026-12-17.
 
+## Muse 1.26.93 (2026-12-22) — video chỉ hiện ảnh bìa nên không tải
+- Nguyên nhân thật của «không tự tải» (file chẩn đoán TK5): Muse không gắn `<video>` vào tin nhắn đã xong, chỉ có ảnh bìa trong
+  `[data-hatch-video-wrapper]`. `muse-tracker.cjs` coi khung đó là clip (`wrapSource` lấy địa chỉ poster/src/img); loại video avatar.
+- DOM Muse không có `data-role`; bong bóng class `hatch-chat-groupable-bubble`. Giá trị các thuộc tính `data-hatch-video-*` chưa biết
+  (chẩn đoán bản mới sẽ ghi). Test: scene 17 trong `test/download-menu-smoke.cjs`.
+
 ## Muse 1.26.92 (2026-12-22) — tải video khi Muse đổi menu
 - Menu «…» của Muse nay ghi «Lưu»; menu chuột phải vẫn «Tải xuống» (người dùng gửi ảnh chụp).
 - `download-trigger.cjs`: chuột phải (giả, rồi thật) đi trước, «…» dự phòng. `muse-tracker.cjs`: `exactSave` chỉ tính khi menu có «Trả lời»;

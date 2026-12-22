@@ -4,7 +4,7 @@
 // and checks that the clip is downloaded from either, and that a wrong row is never clicked.
 // Does not contact Muse.
 const { chromium } = require('playwright-core');
-const { beginTracking, downloadAction } = require('../src/muse-tracker.cjs');
+const { beginTracking, downloadAction, pollTracking } = require('../src/muse-tracker.cjs');
 const { triggerDownload } = require('../src/download-trigger.cjs');
 const { execFile } = require('node:child_process');
 const { promisify } = require('node:util');
@@ -151,6 +151,39 @@ const assert = require('node:assert/strict');
         m.lastElementChild.onclick=()=>{window.__log.push('Tải xuống');m.remove();};});}`);
     const press=(started)=>triggerDownload({id,signal:{aborted:false},delay,stopped,abortable:p=>p,call:arg=>page.evaluate(downloadAction,arg),leftClick:async()=>{},started});
     await press(()=>false);assert.deepEqual(await clicked(),['Tải xuống'],'16: swallowed real click is repeated by script');
+    // 17) Muse 12/2026, taken from a real diagnostics file: no role attributes, a finished clip is a wrapper with only its
+    // poster picture (no <video>), an older clip sits above the prompt, and animated avatar videos play inside the chat area.
+    const posterChat=async({extra=''}={})=>{
+      const id='p'+(++n),prompt='Poster scene '+n;
+      await page.evaluate(()=>{const m=globalThis[Symbol.for('MuseVideoStudio.promptTrackers.v1')];if(m){for(const s of m.values())s.observer?.disconnect();m.clear();}});
+      await page.setContent('<!doctype html><body style="font:14px sans-serif"><main><div id="scroll"><div id="list"></div></div><div><textarea></textarea></div></main>');
+      await page.evaluate(()=>{window.__log=[];window.__wrap=(poster)=>{const row=document.createElement('div');row.className='row';
+        row.innerHTML='<div class="relative max-w-full"><div data-testid="hatch-chat-attachment-presentation-video"><span style="display:contents"><div data-hatch-thread-media data-hatch-video-wrapper data-hatch-video-ready="false" role="button" tabindex="0" style="position:relative;width:280px;height:158px;background:#345"><img alt="" aria-hidden="true" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none"><span aria-hidden="true">0:06</span></div></span></div></div>';
+        const w=row.querySelector('[data-hatch-video-wrapper]');if(poster){w.setAttribute('data-hatch-video-poster',poster);w.querySelector('img').src=poster;}
+        document.getElementById('list').append(row);return w;};
+        window.__wrap('/old-poster.jpg');});
+      await page.evaluate(beginTracking,{id,prompt});
+      await page.evaluate(({prompt})=>{const row=document.createElement('div');row.className='row';row.innerHTML='<div class="relative flex w-full flex-col items-end"><div class="hatch-chat-groupable-bubble"><p></p></div></div>';row.querySelector('p').textContent=prompt;document.getElementById('list').append(row);},{prompt});
+      await page.evaluate(()=>{const row=document.createElement('div');row.className='row';row.innerHTML='<div><div>Video của bạn đã xong.</div></div><div data-hatch-avatar-host><video data-hatch-avatar-layer src="/avatar.webm" width="40" height="40"></video></div>';document.getElementById('list').append(row);});
+      if(extra)await page.evaluate(extra);
+      return id;
+    };
+    let pid=await posterChat();
+    let seen=await page.evaluate(pollTracking,{id:pid});
+    assert.equal(seen.ready,false,'17a: no clip yet (the avatar video is not a result, the old clip is above the prompt)');
+    await page.evaluate(()=>{const w=window.__wrap('');w.id='new';});
+    seen=await page.evaluate(pollTracking,{id:pid});assert.equal(seen.ready,false,'17b: a wrapper without a poster is still being made');
+    await page.evaluate(()=>{const w=document.getElementById('new');w.setAttribute('data-hatch-video-poster','/new-poster.jpg');w.querySelector('img').src='/new-poster.jpg';
+      w.addEventListener('contextmenu',e=>{e.preventDefault();if(document.getElementById('muse-popup'))return;const m=document.createElement('div');m.id='muse-popup';m.style.cssText='position:fixed;left:300px;top:200px;width:200px;background:#fff';
+        for(const label of ['Trả lời','Chia sẻ','Tải xuống']){const b=document.createElement('button');b.textContent=label;b.style.cssText='display:block;width:100%';b.onclick=()=>{window.__log.push(label);m.remove();};m.append(b);}m.prepend(Object.assign(document.createElement('div'),{textContent:'Hôm nay lúc 23:40'}));document.body.append(m);});});
+    for(let i=0;i<20&&!(seen=await page.evaluate(pollTracking,{id:pid})).ready;i++)await delay(100);
+    assert.equal(seen.ready,true,'17c: the poster-only clip is the result: '+JSON.stringify(seen));
+    assert.match(seen.url,/new-poster/);
+    await run(pid,{native:true});assert.deepEqual(await clicked(),['Tải xuống'],'17d: right-click on the poster wrapper → «Tải xuống»');
+    await page.evaluate(()=>{const w=document.getElementById('new'),v=document.createElement('video');v.src='/clip.webm';v.width=280;w.querySelector('img').remove();w.setAttribute('data-hatch-video-src','/clip.webm');w.prepend(v);});
+    seen=await page.evaluate(pollTracking,{id:pid});assert.equal(seen.ready,true,'17e: the <video> mounted later is the same clip');
+    await page.evaluate(()=>window.__wrap('/second-poster.jpg'));
+    await assert.rejects(page.evaluate(downloadAction,{id:pid,phase:'context'}),/nhiều video/,'17f: two clips after one prompt stay ambiguous');
     console.log('PASS: download routes (right-click «Tải xuống», real right-click, "…" «Lưu») — plain-div / hover-only / role=menu menus, wrong rows refused, diagnostics on failure.');
   } finally { await browser?.close(); await fs.rm(dir,{recursive:true,force:true}); }
 })().catch(error=>{console.error(error);process.exit(1);});

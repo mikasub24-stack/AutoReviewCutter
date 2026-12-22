@@ -66,7 +66,17 @@ function beginTracking({ id, prompt, videoSelector = 'video', messageSelector = 
     return {kind:'unknown',root:null};
   }
   const imageMode=mediaKind==='image',imageSel=imageSelector||'img';
-  const source=v=>{if(v.tagName==='IMG')return v.currentSrc||v.src||'';if(v.tagName==='A')return v.href;const declared=v.getAttribute('src');if(declared)return new URL(declared,document.baseURI).href;return v.currentSrc||v.querySelector('source[src]')?.src||'';};
+  // Muse (12/2026) shows a finished clip as a wrapper holding only its poster picture; the <video> is mounted later, or never
+  // while the window is in the background. The wrapper is therefore the clip: it is what gets right-clicked and downloaded.
+  const WRAP='[data-hatch-video-wrapper]';
+  const AVATAR='[data-hatch-avatar-layer],[data-hatch-avatar-host] video,[data-hatch-status-sidebar-avatar] video,[data-hatch-avatar-interaction] video';
+  const isWrap=v=>Boolean(v?.matches?.(WRAP));
+  const wrapSource=w=>{
+    const inner=w.querySelector('video'),values=[w.getAttribute('data-hatch-video-poster'),w.getAttribute('data-hatch-video-src'),inner?.getAttribute('src'),inner?.currentSrc,w.querySelector('img')?.getAttribute('src')];
+    const value=values.find(x=>x&&/^(?:https?:|blob:|data:|\/)/i.test(x));
+    try{return value?new URL(value,document.baseURI).href:'';}catch{return '';}
+  };
+  const source=v=>{if(isWrap(v))return wrapSource(v);if(v.tagName==='IMG')return v.currentSrc||v.src||'';if(v.tagName==='A')return v.href;const declared=v.getAttribute('src');if(declared)return new URL(declared,document.baseURI).href;return v.currentSrc||v.querySelector('source[src]')?.src||'';};
   const videoLink=a=>a.tagName==='A'&&(/^video\//i.test(a.type||'')||/\.(mp4|webm)(?:$|[?#])/i.test(a.href)||/\.(mp4|webm)$/i.test(a.getAttribute('download')||''))&&/^(https:|blob:)/i.test(a.href);
   // Avatars, icons and emoji are not results of a prompt. Muse shows a generated picture
   // as a thumbnail (about 220 px wide, so a 16:9 picture is only about 124 px high),
@@ -98,7 +108,9 @@ function beginTracking({ id, prompt, videoSelector = 'video', messageSelector = 
   function imageNodes(root){return [...new Set([...(root.matches?.(imageSel)?[root]:[]),...root.querySelectorAll(imageSel)])].filter(imageUsable);}
   function mediaNodes(root){
     if(imageMode)return imageNodes(root);
-    return [...new Set([...(root.matches?.(videoSelector)?[root]:[]),...root.querySelectorAll(videoSelector),...(videoLink(root)?[root]:[]),...root.querySelectorAll('a[href]')])].filter(v=>v.tagName==='VIDEO'||videoLink(v));
+    const found=[...(isWrap(root)?[root]:[]),...root.querySelectorAll(WRAP),...(root.matches?.(videoSelector)?[root]:[]),...root.querySelectorAll(videoSelector),...(videoLink(root)?[root]:[]),...root.querySelectorAll('a[href]')];
+    // Anything inside a wrapper counts as that wrapper; Muse's animated avatars are never a result.
+    return [...new Set(found.map(v=>v.closest?.(WRAP)||v))].filter(v=>isWrap(v)||((v.tagName==='VIDEO'||videoLink(v))&&!v.matches(AVATAR)));
   }
   // Validate selectors now rather than partially submitting then discovering a
   // malformed configuration. A selector must resolve to actual video elements.
@@ -150,7 +162,7 @@ function beginTracking({ id, prompt, videoSelector = 'video', messageSelector = 
     let branch=root;
     for(let parent=root.parentElement,depth=0;parent && parent!==document.body && depth<5;branch=parent,parent=parent.parentElement,depth++) {
       if(parent.querySelector('textarea,input,[contenteditable="true"],[role="textbox"],nav,aside'))continue;
-      const filled=n=>Boolean(norm(n.textContent)||n.querySelector('video,progress,[role="progressbar"],button,a'));
+      const filled=n=>Boolean(norm(n.textContent)||n.querySelector('[data-hatch-video-wrapper],video,progress,[role="progressbar"],button,a'));
       let next=branch.nextElementSibling;
       while(next&&!filled(next))next=next.nextElementSibling;
       if(!next||next.tagName!==branch.tagName)continue;
@@ -187,7 +199,7 @@ function beginTracking({ id, prompt, videoSelector = 'video', messageSelector = 
   }
   function hint(){
     const small=tinyHint();if(small)return small;
-    const fresh=(imageMode?imageNodes(document):[...document.querySelectorAll('video')]).filter(v=>s.echoRoot?.isConnected&&following(s.echoRoot,v)&&(!imageMode||!s.echoRoot.contains(v))&&(recover||(!s.baseline.has(v)&&(!s.baselineSources.has(source(v))||resentClip(v))))).length;
+    const fresh=(imageMode?imageNodes(document):mediaNodes(document)).filter(v=>s.echoRoot?.isConnected&&following(s.echoRoot,v)&&(!imageMode||!s.echoRoot.contains(v))&&(recover||(!s.baseline.has(v)&&(!s.baselineSources.has(source(v))||resentClip(v))))).length;
     const why=Object.entries(s.reject||{}).map(([k,n])=>k+' '+n).join(', '),noun=imageMode?'ảnh':'video';
     return fresh?`thấy ${fresh} ${noun} mới nhưng chưa gắn được vào đúng prompt${why?' ('+why+')':''}`:`chưa thấy ${noun} mới trong chat`;
   }
@@ -257,7 +269,7 @@ function beginTracking({ id, prompt, videoSelector = 'video', messageSelector = 
     const values=[...root.querySelectorAll('*')].filter(e=>visible(e)&&e.children.length===0).map(e=>norm(e.textContent)).filter(t=>t.length<=80).map(t=>t.match(/(?:^|\s)(\d{1,3}(?:[.,]\d+)?)\s*%/)).filter(Boolean).map(m=>Number(m[1].replace(',','.'))).filter(v=>v>=0&&v<=100);
     return new Set(values).size===1?values[0]:null;
   }
-  const playable=v=>imageMode?(v.tagName==='IMG'&&v.complete&&v.naturalWidth>=IMG_NATURAL_MIN&&v.naturalHeight>=IMG_NATURAL_MIN&&imageSource(source(v),false)):videoLink(v)||(v.tagName==='VIDEO'&&/^(https:|blob:)/i.test(source(v)));
+  const playable=v=>imageMode?(v.tagName==='IMG'&&v.complete&&v.naturalWidth>=IMG_NATURAL_MIN&&v.naturalHeight>=IMG_NATURAL_MIN&&imageSource(source(v),false)):isWrap(v)?Boolean(source(v)):videoLink(v)||(v.tagName==='VIDEO'&&/^(https:|blob:)/i.test(source(v)));
   function rememberContext(root){const parents=[];for(let p=root.parentElement,depth=0;p&&p!==document.body&&depth<8;p=p.parentElement,depth++)if(!p.querySelector('textarea,input,[contenteditable="true"],[role="textbox"],nav,aside'))parents.push(p);return parents;}
   function result(phase,stage,root=s.responseRoot) {return {id,phase,stage,responseMatched:Boolean(root?.isConnected&&s.echoRoot&&following(s.echoRoot,root)),echoAliases:[...s.echoAliases],echoMatched:Boolean(s.echo),echoKey:s.echoRoot?.id||s.echoRoot?.getAttribute('data-message-id')||s.echoRoot?.getAttribute('data-id')||'',echoMarker:s.echoRoot?.getAttribute('data-muse-studio-attempt')||'',ready:phase==='ready',progress:progress(root),...(phase==='ready'?{url:source(s.video),fingerprint:s.fingerprint,...(imageMode?{count:s.images.length}:{})}:{})};}
   s.pollCore=()=>{
