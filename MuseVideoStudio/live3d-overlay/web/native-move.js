@@ -51,7 +51,7 @@ export function stepWalker(w, c, dt) {
     if (d > 1.5 && want > .5) want *= clamp(1.15 - Math.abs(wrap(Math.atan2(dx, dz) - w.yaw)) / 1.9, .12, 1);   // quay mặt về hướng đi trước rồi mới bước
   }
   w.halt = false;
-  if (c.bound && c.moving && ((c.t || 0) + w.slot * .9) % 4.4 > 2.8) { want = 0; w.halt = true; }   // nửa đội dừng quỳ bắn, nửa chạy lên
+  if (c.bound && c.moving && ((c.t || 0) + (w.slot % 2) * 2.6 + (w.slot % 5) * .09) % 5.2 > 2.9) { want = 0; w.halt = true; }   // nửa đội dừng quỳ bắn, nửa chạy lên
   w.v += clamp(want - w.v, -6 * dt, 3.8 * dt);
   if (w.v < .02 && want === 0) w.v = 0;
   const step = Math.min(d, w.v * dt), ox = w.x, oz = w.z;
