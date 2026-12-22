@@ -43,7 +43,7 @@ async function capturePlaywrightDownload(page, target, {signal, trigger, onProgr
     signal?.addEventListener('abort',onAbort,{once:true});
     timer=setTimeout(()=>finish(Error('Hết thời gian tải video. Kiểm tra mục tải xuống trong Muse.')),timeoutMs);
     if(signal?.aborted){onAbort();return;}
-    Promise.resolve().then(()=>{if(!settled)return trigger();}).catch(error=>finish(error));
+    Promise.resolve().then(()=>{if(!settled)return trigger({started:()=>settled||Boolean(item)});}).catch(error=>finish(error));
   });
 }
 
@@ -89,7 +89,7 @@ async function captureElectronDownload(contents, target, {signal, trigger, onPro
     signal?.addEventListener('abort',onAbort,{once:true});
     timer=setTimeout(()=>finish(Error('Hết thời gian tải video. Kiểm tra mục tải xuống trong Muse.')),timeoutMs);
     if(signal?.aborted){onAbort();return;}
-    Promise.resolve().then(()=>{if(!settled)return trigger();}).catch(error=>finish(error));
+    Promise.resolve().then(()=>{if(!settled)return trigger({started:()=>settled||Boolean(item)});}).catch(error=>finish(error));
   });
 }
 

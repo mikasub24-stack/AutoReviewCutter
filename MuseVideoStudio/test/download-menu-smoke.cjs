@@ -56,7 +56,7 @@ const assert = require('node:assert/strict');
         for(const [label,cls] of rows){if(label==='EMOJI'){const e=document.createElement('div');e.style.cssText='display:flex;gap:4px';for(const ch of ['👍','❤️','😂','😮','😳','🙏','+']){const b=document.createElement('button');b.textContent=ch;b.onclick=()=>window.__log.push('emoji');e.append(b);}m.append(e);continue;}
           const r=document.createElement(cls==='button'?'button':'div');r.style.cssText='padding:6px;cursor:pointer;display:block;width:100%;text-align:left;border:0;background:none';r.innerHTML='<svg width="14" height="14"><path d="M1 1h12v12z"/></svg> <span>'+label+'</span>';r.onclick=()=>window.__log.push(label);m.append(r);}
         document.body.append(m);return m;};
-      window.closeOnOutside=()=>{};
+      document.addEventListener('keydown',e=>{if(e.key==='Escape')document.getElementById('muse-popup')?.remove();});   // Muse closes its menu on Escape
       window.toolbar=(root,onDots)=>{const bar=document.createElement('div');bar.className='msg-actions';bar.style.cssText='display:flex;gap:6px;margin-top:4px';
         const mk=(svg,fn)=>{const d=document.createElement('div');d.className='ic';d.style.cssText='width:22px;height:22px;display:flex;align-items:center;justify-content:center';d.innerHTML=svg;if(fn)fn(d);return d;};
         bar.append(mk('<svg width="18" height="18" viewBox="0 0 18 18"><circle cx="9" cy="9" r="7" fill="none" stroke="#000"/><path d="M6 11q3 3 6 0" fill="none" stroke="#000"/></svg>',d=>d.onclick=()=>window.__log.push('react')));
@@ -93,7 +93,7 @@ const assert = require('node:assert/strict');
     id=await scene(`()=>{${kit};const a=document.getElementById('reply');
       toolbar(a,d=>{d.onclick=()=>{if(!document.getElementById('muse-popup'))menuOf([['Tải xuống'],['Trả lời']],'Hôm nay lúc 14:59');};});
       a.addEventListener('contextmenu',e=>{e.preventDefault();menuOf([['EMOJI'],['Tải xuống'],['Chia sẻ'],['Trả lời']],'Hôm nay lúc 15:18');});}`);
-    await assert.rejects(run(id),/nút … cạnh video.*Dòng thứ hai.*chuột phải vào video.*Dòng thứ tư/s,'7: all routes refused with a readable reason');
+    await assert.rejects(run(id),/chuột phải vào video.*Dòng thứ tư.*nút … cạnh video.*Dòng thứ hai/s,'7: all routes refused with a readable reason');
     assert.deepEqual(await clicked(),[],'7: a Download in the wrong row is never clicked');
     // 8) nothing opens anything -> error lists what is next to the clip so the selector can be tuned.
     id=await scene(`()=>{${kit};const a=document.getElementById('reply');toolbar(a,d=>{d.onclick=()=>window.__log.push('dots-did-nothing');});}`);
@@ -125,6 +125,32 @@ const assert = require('node:assert/strict');
     const resultPath=path.join(dir,'saved.webm');await downloaded.saveAs(resultPath);
     assert.deepEqual(await fs.readFile(resultPath),bytes,'11: complete video bytes saved, not just opening the menu');
     assert.deepEqual(await clicked(),['Tải về']);
-    console.log('PASS: download routes ("…" 2nd row, right-click 4th row, real right-click) — plain-div / hover-only / role=menu menus, wrong rows refused, diagnostics on failure.');
+    // 12) Muse 12/2026 labels the command «Lưu»: 2nd row of "…".
+    id=await scene(`()=>{${kit};const a=document.getElementById('reply');
+      toolbar(a,d=>{d.onclick=()=>{if(!document.getElementById('muse-popup'))menuOf([['Trả lời'],['Lưu']],'Hôm nay lúc 22:15');};});}`);
+    await run(id);assert.deepEqual(await clicked(),['Lưu'],'12: "…" menu with «Lưu» as the 2nd row');
+    // 13) «Lưu» is the 3rd row of the right-click menu (with the emoji row, without it, and with rows after it).
+    for(const rows of ["[['EMOJI'],['Trả lời'],['Lưu']]","[['Trả lời'],['Chia sẻ'],['Lưu']]","[['Trả lời'],['Chia sẻ'],['Lưu'],['Xoá']]"]){
+      id=await scene(`()=>{${kit};const a=document.getElementById('reply');
+        a.addEventListener('contextmenu',e=>{e.preventDefault();if(!document.getElementById('muse-popup'))menuOf(${rows},'Hôm nay lúc 22:15');});}`);
+      await run(id);assert.deepEqual(await clicked(),['Lưu'],'13: right-click «Lưu» '+rows);
+    }
+    // 14) role=menuitem version, clicked with a real mouse (native route).
+    id=await scene(`()=>{${kit};const a=document.getElementById('reply');
+      toolbar(a,d=>{d.onclick=()=>{if(document.getElementById('muse-popup'))return;const m=menuOf([['Trả lời','button'],['Lưu','button']],'Hôm nay lúc 22:15');m.setAttribute('role','menu');
+        m.querySelectorAll('button').forEach(b=>{b.setAttribute('role','menuitem');b.onclick=e=>window.__log.push(b.textContent.trim()+(e.isTrusted?' (real)':''));});};});}`);
+    await run(id,{native:true});assert.deepEqual(await clicked(),['Lưu (real)'],'14: «Lưu» menuitem clicked by the real mouse');
+    // 15) a «Lưu» that is not in a message menu (no «Trả lời»: a settings card, a dialog) is never clicked.
+    id=await scene(`()=>{${kit};const a=document.getElementById('reply');
+      toolbar(a,d=>{d.onclick=()=>{if(!document.getElementById('muse-popup'))menuOf([['Huỷ'],['Lưu']],'Lưu cài đặt?');};});}`);
+    await assert.rejects(run(id),/Chưa tìm thấy nút tải/,'15: unrelated Save dialog');
+    assert.deepEqual(await clicked(),[],'15: nothing clicked');
+    // 16) the real mouse click does not register (window covered / not focused): the same row is pressed by script, once.
+    id=await scene(`()=>{${kit};const a=document.getElementById('reply');
+      a.addEventListener('contextmenu',e=>{e.preventDefault();if(document.getElementById('muse-popup'))return;const m=menuOf([['EMOJI'],['Trả lời'],['Chia sẻ'],['Tải xuống']],'Hôm nay lúc 22:15');
+        m.lastElementChild.onclick=()=>{window.__log.push('Tải xuống');m.remove();};});}`);
+    const press=(started)=>triggerDownload({id,signal:{aborted:false},delay,stopped,abortable:p=>p,call:arg=>page.evaluate(downloadAction,arg),leftClick:async()=>{},started});
+    await press(()=>false);assert.deepEqual(await clicked(),['Tải xuống'],'16: swallowed real click is repeated by script');
+    console.log('PASS: download routes (right-click «Tải xuống», real right-click, "…" «Lưu») — plain-div / hover-only / role=menu menus, wrong rows refused, diagnostics on failure.');
   } finally { await browser?.close(); await fs.rm(dir,{recursive:true,force:true}); }
 })().catch(error=>{console.error(error);process.exit(1);});

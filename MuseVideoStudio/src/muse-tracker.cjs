@@ -412,7 +412,8 @@ function beginTracking({ id, prompt, videoSelector = 'video', messageSelector = 
   };
   // Opening the clip's menu. Muse offers two routes: the "…" button beside the clip
   // (Download = 2nd row) and a right-click on the clip (Download = 4th row, after the
-  // emoji row, Reply and Share). `soft` makes menu-specific problems return a note so
+  // emoji row, Reply and Share). Since 12/2026 Muse labels the command «Lưu» ("Save"):
+  // 2nd row of "…", 3rd row of the right-click menu. `soft` makes menu-specific problems return a note so
   // the caller can try the other route; binding problems (poll above) always throw.
   s.download=({phase='auto',soft=false,index=0,native=false}={})=>{
     s.poll();if(!s.ready||!s.responseRoot?.isConnected)throw Error(imageMode?'Ảnh gắn với prompt chưa sẵn sàng tải.':'Video gắn với prompt chưa sẵn sàng tải.');
@@ -420,18 +421,21 @@ function beginTracking({ id, prompt, videoSelector = 'video', messageSelector = 
     const clip=imageMode?(s.images[index]||s.video):s.video;
     if(!clip?.isConnected)throw Error(imageMode?'Ảnh gắn với prompt vừa thay đổi.':'Video gắn với prompt vừa thay đổi.');
     const menuFail=message=>{if(soft)return {action:'failed',clicked:false,needsMenu:false,failed:true,note:message};throw Error(message);};
-    const text=e=>norm(e.getAttribute('aria-label')||e.getAttribute('title')||e.textContent);
+    const text=e=>norm(e.getAttribute('aria-label')||e.getAttribute('title')||e.textContent).normalize('NFC');
     const exactDownload=e=>/^(?:download(?:\s+(?:video|file))?|tải\s*(?:xuống|về|video))$/i.test(text(e));
+    // «Lưu» / "Save" is a common word, so it only counts inside the menu of a message (a popup that also has «Trả lời»).
+    const exactSave=e=>/^(?:lưu(?:\s+(?:video|ảnh|về(?:\s+máy)?))?|save(?:\s+(?:video|image|photo))?)$/i.test(text(e));
     const isDownload=e=>e.matches('a[download]')||exactDownload(e)||Boolean(e.querySelector('svg.lucide-download,.tabler-icon-download,[data-icon="download"],[data-lucide="download"]'));
+    const isCommand=e=>isDownload(e)||exactSave(e);
     function controls(scope=document) {
-      const raw=[...scope.querySelectorAll('[role="menuitem"],button,a,[role="button"],div,span')].filter(e=>visible(e)&&(e.matches('[role="menuitem"],button,a,[role="button"]')||exactDownload(e)));
+      const raw=[...scope.querySelectorAll('[role="menuitem"],button,a,[role="button"],div,span')].filter(e=>visible(e)&&(e.matches('[role="menuitem"],button,a,[role="button"]')||exactDownload(e)||exactSave(e)));
       const normalized=[...new Set(raw.map(e=>{
         const interactive=e.closest('button,a,[role="button"],[role="menuitem"]');
-        return interactive&&scope.contains(interactive)&&visible(interactive)&&isDownload(interactive)?interactive:e;
+        return interactive&&scope.contains(interactive)&&visible(interactive)&&isCommand(interactive)?interactive:e;
       }))];
       // One custom clickable div may wrap an exact-label span. Click its leaf so
       // bubbling reaches the handler, while retaining actual button ancestors.
-      return normalized.filter(e=>e.matches('button,a,[role="button"],[role="menuitem"]')||!normalized.some(child=>child!==e&&e.contains(child)&&isDownload(child)));
+      return normalized.filter(e=>e.matches('button,a,[role="button"],[role="menuitem"]')||!normalized.some(child=>child!==e&&e.contains(child)&&isCommand(child)));
     }
     const box=e=>e.getBoundingClientRect();
     const MOUSE_IN=['pointerover','pointerenter','mouseover','mouseenter','pointermove','mousemove'];
@@ -535,6 +539,12 @@ function beginTracking({ id, prompt, videoSelector = 'video', messageSelector = 
       for(const t of [document.activeElement||document.body,document])for(const type of ['keydown','keyup'])t.dispatchEvent(new KeyboardEvent(type,{key:'Escape',code:'Escape',keyCode:27,which:27,bubbles:true,cancelable:true}));
     }
     if(phase==='reset'){closeMenus();return {action:'reset',clicked:false,needsMenu:false};}
+    // The real mouse click did not register: press the same, already verified command, only while its menu is still on screen.
+    if(phase==='press'){
+      const target=s.menuTarget;s.menuTarget=null;
+      if(!target?.isConnected||!visible(target))return {action:'gone',clicked:false,needsMenu:false};
+      press(target);return {action:'clicked',clicked:true,needsMenu:false};
+    }
     if(phase==='inspect'){
       const near=[];
       for(let scope=s.responseRoot,depth=0;scope&&scope!==document.body&&depth<3;scope=scope.parentElement,depth++){
@@ -557,7 +567,9 @@ function beginTracking({ id, prompt, videoSelector = 'video', messageSelector = 
     }
     if(phase==='menu'||s.menuPending) {
       if(!s.menuPending||!s.menuBaseline)return menuFail('Chưa mở menu của video này.');
-      const menu=controls().filter(e=>isDownload(e)&&!s.menuBaseline.has(e));
+      // A real «Tải xuống» wins; «Lưu» is used when the new menu has no download wording.
+      const fresh=controls().filter(e=>isCommand(e)&&!s.menuBaseline.has(e)),downloads=fresh.filter(isDownload);
+      const menu=downloads.length?downloads:fresh;
       if(menu.length>1)return menuFail('Có nhiều lệnh tải mới xuất hiện. Không thể chọn an toàn.');
       if(!menu.length)return {action:'waiting-menu',clicked:false,needsMenu:true};
       // Require the menu opened by this clip, including portals/reused popups.
@@ -576,7 +588,10 @@ function beginTracking({ id, prompt, videoSelector = 'video', messageSelector = 
         &&rows[index-1].items.some(e=>/^(?:reply|trả lời)$/i.test(text(e)))
         &&/^\s*(?:reply|trả lời)\s*$/i.test(rows[index-1].text);
       const linkedExact=!imageMode&&controlled&&exactDownload(target)&&index>=0;
-      const right=linkedExact||replyDownload||(context?(index===3||(imageMode&&index===4)||(index>=2&&index===rows.length-1)):index===1);
+      // «Lưu»: the row itself is not at a fixed place across Muse's menus, so require the message menu («Trả lời» row) instead.
+      const saveOnly=!isDownload(target);
+      const right=saveOnly?index>=0&&rows.some(row=>/^\s*(?:reply|trả lời)\s*$/i.test(row.text.normalize('NFC')))
+        :linkedExact||replyDownload||(context?(index===3||(imageMode&&index===4)||(index>=2&&index===rows.length-1)):index===1);
       if(!right)return menuFail(context?'Dòng thứ tư của menu chuột phải chưa phải Tải xuống. Chưa bấm để tránh tải nhầm.':'Dòng thứ hai của menu chưa phải Tải xuống. Chưa bấm để tránh tải nhầm.');
       if(target.disabled||target.getAttribute('aria-disabled')==='true')return {action:'waiting-menu',clicked:false,needsMenu:true};
       if(native&&!imageMode){
@@ -586,7 +601,7 @@ function beginTracking({ id, prompt, videoSelector = 'video', messageSelector = 
         if(!hit||!target.contains(hit))return {action:'waiting-menu',clicked:false,needsMenu:true};
         // Hand back only the verified, unobstructed control. Chromium supplies the
         // normal pointer/click events (including default link downloads).
-        s.menuPending=false;
+        s.menuPending=false;s.menuTarget=target;
         return {action:'menu-point',point:{x,y},clicked:false,needsMenu:false};
       }
       press(target);s.menuPending=false;return {action:'clicked',clicked:true,needsMenu:false};

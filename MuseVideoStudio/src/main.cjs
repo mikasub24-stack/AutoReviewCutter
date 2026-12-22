@@ -532,7 +532,7 @@ async function download(muse,job,signal) {
   const temporary=path.join(outputDir,`.muse-${job.id}-${randomUUID().slice(0,8)}.part`);
   await fs.mkdir(outputDir,{recursive:true});
   let lastNotify=0;
-  const options={signal,trigger:()=>triggerTrackedDownload(muse,job.trackerId||job.id,signal),onProgress:progress=>{
+  const options={signal,trigger:hooks=>triggerTrackedDownload(muse,job.trackerId||job.id,signal,hooks),onProgress:progress=>{
     if(signal.aborted)return;job.downloadProgress=progress;
     if(Date.now()-lastNotify>300){lastNotify=Date.now();notify();}
   }};

@@ -2,6 +2,12 @@
 
 Ghi chú để người/trợ lý khác (Codex…) làm tiếp từ repo. Cập nhật: 2026-12-17.
 
+## Muse 1.26.92 (2026-12-22) — tải video khi Muse đổi menu
+- Menu «…» của Muse nay ghi «Lưu»; menu chuột phải vẫn «Tải xuống» (người dùng gửi ảnh chụp).
+- `download-trigger.cjs`: chuột phải (giả, rồi thật) đi trước, «…» dự phòng. `muse-tracker.cjs`: `exactSave` chỉ tính khi menu có «Trả lời»;
+  phase `press` bấm lại bằng script khi chuột thật không ăn (menu còn mở + `started()` false).
+- Chưa thử trên Muse thật (không có DOM thật). Nếu vẫn không tải: xin ảnh dòng trạng thái của cảnh ở tab Câu chuyện.
+
 ## 1.26.91 — sửa đoạn cuối trận một màu; chụp khung Live3D thật trong sandbox
 - Cách chụp: lấy live3d/ từ nhánh live3d-engine, chép đè live3d-overlay/web, mở story.html bằng Chrome (swiftshader) với window.live3d={spec,frame}, gọi __startScene(0), story.step rồi __frame(0) + __cap().
 - Xem MuseVideoStudio/docs/muse-1.26.91-notes.md.
