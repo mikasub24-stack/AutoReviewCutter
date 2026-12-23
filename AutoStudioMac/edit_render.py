@@ -217,6 +217,38 @@ def has_xform(c):
     if c.get("gap"):return False
     ox,oy=clip_shift(c)
     return abs(clip_zoom(c)-1)>=.001 or abs(ox)>=.0005 or abs(oy)>=.0005
+PUNCH_LEN=.32        # giay: cu "giat zoom" o dau canh (Tu dung) thu ve 100 % trong khoang nay
+def clip_motion(c):
+    """(push, punch) cua clip hang Video: push = phong / thu cham dan het clip (+0.08 = to dan them 8 %, -0.08 = tu 108 % thu ve 100 %),
+    punch = giat zoom o dau canh (+0.12 = mo canh o 112 % roi thu ve 100 % trong PUNCH_LEN giay). Khong co thi (0, 0)."""
+    out=[]
+    for k,lim in (("push",.5),("punch",.6)):
+        try:v=float(c.get(k,0.) or 0.)
+        except (TypeError,ValueError):v=0.
+        out.append(clamp(v,-lim,lim) if v==v else 0.)
+    return tuple(out)
+def has_motion(c):
+    if c.get("gap"):return False
+    push,punch=clip_motion(c)
+    return abs(push)>=.001 or abs(punch)>=.001
+def motion_factor(c,sec,whole):
+    """He so phong cua khung tai giay `sec` tinh tu dau clip (clip dai `whole` giay tren timeline). Cung cong thuc voi motion_filter (xuat)."""
+    push,punch=clip_motion(c);whole=max(.05,float(whole));u=clamp(float(sec)/whole,0.,1.)
+    f=1.+push*u if push>=0 else 1.-push*(1.-u)
+    if punch:
+        k=max(0.,1.-float(sec)/PUNCH_LEN);f*=1.+punch*k*k
+    return max(1.,f)
+def motion_filter(w,h,c,lo,whole):
+    """Loc ffmpeg cho push / punch: phong ca khung theo thoi gian roi cat giua ve dung w x h (khung luon kin, khong lo vien).
+    lo = giay da troi qua cua clip truoc doan nay (xuat song song cat giua clip)."""
+    push,punch=clip_motion(c);whole=max(.05,float(whole))
+    T=f"(t+{float(lo):.6f})"
+    u=f"min(1,max(0,{T}/{whole:.6f}))"
+    f=(f"(1+{push:.5f}*{u})" if push>=0 else f"(1+{-push:.5f}*(1-{u}))")
+    if abs(punch)>=.001:f+=f"*(1+{punch:.5f}*pow(max(0,1-{T}/{PUNCH_LEN}),2))"
+    f=f"max(1,{f})"
+    return (f"setpts=PTS-STARTPTS,scale=w='2*trunc(({w}*{f}+1)/2)':h='2*trunc(({h}*{f}+1)/2)':eval=frame,"
+            f"crop={w}:{h}:(iw-{w})/2:(ih-{h})/2,setsar=1")
 def xform_rect(w,h,fw,fh,c):
     """Hop (x0,y0,x1,y1) cua hinh clip trong khung w x h khi hinh vua khung co kich thuoc fw x fh: giua khung + do lech, nhan thu phong.
     Cung mot cong thuc voi xform_filter (xuat) va edit_tab (khung xem / nut keo)."""
@@ -852,7 +884,8 @@ def build(ff,p,tmp,encoder,output,opts=None,part="all",window=None,tag=""):
         pre=edit_adjust.ffmpeg_pre(c)                      # xoay + chinh mau / bo loc: truoc buoc dat hinh vao khung (thanh den hai ben khong bi doi mau)
         lo=float(c.get("_t0",0.));whole=float(c.get("_dur",amount(c)))       # doan xuat song song cat giua clip: mo dan van tinh theo ca clip
         fade=edit_adjust.ffmpeg_fade_video(c,whole,lo)
-        if want_v:f.append(f"[{idx}:v]{flip}{pre}{place},setsar=1{blank}{slow},fps={fps},format=yuv420p{fade},setpts=PTS-STARTPTS[v{i}]")
+        mot=(","+motion_filter(w,h,c,lo,whole)) if has_motion(c) else ""      # Tu dung: phong cham / giat zoom dau canh (sau khi dat hinh vao khung: khung luon kin)
+        if want_v:f.append(f"[{idx}:v]{flip}{pre}{place},setsar=1{blank}{slow},fps={fps},format=yuv420p{mot}{fade},setpts=PTS-STARTPTS[v{i}]")
         if silent:pass
         elif c.get("audio") and cg>0:
             f.append(f"[{idx}:a]aresample=48000,aformat=channel_layouts=stereo,asetpts=PTS-STARTPTS{tempo_chain(sp)},volume={cg:.4f}{edit_adjust.ffmpeg_fade_audio(c,whole,lo)},apad,atrim=duration={amount(c):.6f}[b{i}]")

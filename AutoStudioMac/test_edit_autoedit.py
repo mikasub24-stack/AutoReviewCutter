@@ -1,0 +1,121 @@
+# -*- coding: utf-8 -*-
+"""✨ Tự dựng (2.6.30): phụ đề ngắn không tràn khung dọc, cảnh nối liền khớp giọng, zoom chuyển động giống nhau ở khung xem và bản xuất."""
+import os, shutil, subprocess, tempfile, unittest
+from types import SimpleNamespace
+
+import edit_autoedit as AE
+import edit_render as core
+import tools
+
+
+def words(text, t0=0., step=.32):
+    out = []
+    for w in text.split():
+        out.append(dict(w=w, s=round(t0, 3), e=round(t0 + step - .04, 3)))
+        t0 += step
+    return out
+
+
+class Captions(unittest.TestCase):
+    def test_short_lines_and_no_lonely_word(self):
+        ws = words("Tháng mười năm một nghìn chín trăm sáu mươi lăm, trại Plei Mê bị vây giữa rừng Tây Nguyên.")
+        cues = AE.caption_chunks(ws, 3)
+        self.assertTrue(all(len(c["text"].split()) <= 4 for c in cues))
+        self.assertNotIn("lăm", [c["text"] for c in cues])                 # từ cuối cụm không đứng lẻ một dòng
+        self.assertTrue(any(c["text"].endswith("lăm") for c in cues))
+        for a, b in zip(cues, cues[1:]):
+            self.assertLessEqual(a["end"], b["start"] + 1e-6)              # không chồng nhau
+            self.assertLess(b["start"] - a["end"], .5)                      # không chớp tắt giữa hai dòng sát nhau
+
+    def test_pause_breaks_line(self):
+        ws = words("một hai") + words("ba bốn", 3.)
+        self.assertEqual([c["text"] for c in AE.caption_chunks(ws, 4)], ["một hai", "ba bốn"])
+
+    def test_vertical_caption_fits_frame(self):
+        W, H = core.SIZES["1080 × 1920"]
+        long = "Chiến thắng quyết định của đại đội thứ ba"
+        lay = AE.caption_layers([dict(text=long, start=0, end=2)], W, H)[0]
+        self.assertTrue(lay["sub"] and lay["wrap_width"] <= .9)
+        wrapped = core.wrapped_text(lay, W, H)
+        face = core._wrap_face(lay["font_file"], lay["font"], round(lay["size"] * H))
+        widest = max(face.getlength(line) for line in wrapped.split("\n"))
+        self.assertLess(widest, W * .92, wrapped)                           # không tràn mép khung dọc
+        self.assertGreater(wrapped.count("\n"), 0)
+
+    def test_emphasis_yellow(self):
+        lay = AE.caption_layers([dict(text="dưới làn đạn!", start=0, end=1), dict(text="bình thường", start=1, end=2)], 1080, 1920)
+        self.assertEqual(lay[0]["look"], "Vàng nổi")
+        self.assertEqual(lay[1]["look"], core.LOOKS[0])
+
+
+class Layout(unittest.TestCase):
+    def session(self):
+        S = SimpleNamespace(files=["a.mp4", "b.mp4"], total=10.,
+                            clips=[dict(v=0, start=5., l=2.5, t=0.1, k=0), dict(v=1, start=1., l=3., t=2.6, k=1), dict(v=0, start=58.5, l=3., t=5.6, k=2)],
+                            words=[], sents=[], info={})
+        return S
+
+    def probe(self, path):
+        return dict(dur=60., size=(1920, 1080), audio=True)
+
+    def test_clips_are_contiguous_and_follow_voice(self):
+        clips = AE.lay_clips(self.session(), self.probe, 1080, 1920)
+        starts, t = [], 0.
+        for c in clips:
+            starts.append(t)
+            t += core.amount(c)
+        self.assertAlmostEqual(t, 10., places=2)                           # phủ kín giọng
+        self.assertAlmostEqual(starts[1], 2.6, places=2)                    # cảnh 2 bắt đầu đúng lúc lời của nó
+        self.assertAlmostEqual(starts[2], 5.6, places=2)
+        self.assertLessEqual(clips[2]["out"], 60.)                          # cảnh sát cuối video: lùi điểm vào, không vượt độ dài
+        self.assertAlmostEqual(core.amount(clips[2]), 4.4, places=2)
+
+    def test_fill_and_motion(self):
+        clips = AE.lay_clips(self.session(), self.probe, 1080, 1920, "mid")
+        self.assertAlmostEqual(clips[0]["zoom"], (16 / 9) / (9 / 16), places=3)   # ngang -> dọc: lấp kín khung
+        self.assertNotIn("punch", clips[0])
+        self.assertTrue(any("punch" in c for c in clips[1:]))
+        self.assertTrue(all("push" in c for c in clips))
+        off = AE.lay_clips(self.session(), self.probe, 1920, 1080, "off")
+        self.assertTrue(all("push" not in c and "punch" not in c and "zoom" not in c for c in off))
+
+    def test_find_inputs(self):
+        p = dict(clips=[dict(path="x.mp4"), dict(path="x.mp4"), dict(path="logo.png"), dict(gap=True, path=""), dict(path="y.mov")],
+                 audio=[dict(path="g.mp3", start=0, end=5, raw=5), dict(path="n.wav", role="bgm", start=0, end=5, raw=5)])
+        v, vids = AE.find_inputs(p)
+        self.assertEqual([a["path"] for a in v], ["g.mp3"])
+        self.assertEqual(vids, ["x.mp4", "y.mov"])
+        self.assertEqual(AE.plain_voice(v), "g.mp3")
+        self.assertIsNone(AE.plain_voice([dict(path="g.mp3", start=1., end=5, raw=4)]))
+
+
+class Motion(unittest.TestCase):
+    def test_factor(self):
+        c = dict(push=.08, punch=.12)
+        self.assertAlmostEqual(core.motion_factor(c, 0, 3), 1.12, places=3)
+        self.assertAlmostEqual(core.motion_factor(c, 3, 3), 1.08, places=3)
+        self.assertAlmostEqual(core.motion_factor(dict(push=-.08), 0, 3), 1.08, places=3)
+        self.assertAlmostEqual(core.motion_factor(dict(push=-.08), 3, 3), 1., places=3)
+        self.assertFalse(core.has_motion(dict(gap=True, push=.1)))
+        self.assertFalse(core.has_motion(dict()))
+
+    def test_export_keeps_size_and_length(self):
+        ff = tools.find_ffmpeg() or shutil.which("ffmpeg")
+        if not ff:
+            self.skipTest("no ffmpeg")
+        with tempfile.TemporaryDirectory() as d:
+            src = os.path.join(d, "src.mp4")
+            subprocess.run([ff, "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=640x360:r=30:d=6", "-pix_fmt", "yuv420p", src], check=True)
+            p = dict(size="1080 × 1920", fps=30, source_gain=0., audio=[], layers=[],
+                     clips=[dict(path=src, **{"in": 0., "out": 2.}, max=6., audio=False, zoom=3.1605, push=.085),
+                            dict(path=src, **{"in": 3., "out": 5.}, max=6., audio=False, zoom=3.1605, push=-.07, punch=.11)])
+            out = os.path.join(d, "o.mp4")
+            core.render(ff, p, out, False, lambda s: None, None, {})
+            r = subprocess.run([ff, "-hide_banner", "-i", out], capture_output=True)
+            info = core.probe(ff, out)
+            self.assertEqual(info["size"], (1080, 1920))
+            self.assertAlmostEqual(info["dur"], 4., delta=.15)
+
+
+if __name__ == "__main__":
+    unittest.main()

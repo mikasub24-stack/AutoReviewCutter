@@ -7,7 +7,7 @@ NAME = "Auto Studio"
 SLUG = "AutoStudio"                           # ten tep / thu muc / exe (khong dau cach)
 TAGLINE = "Dịch · Lồng tiếng · Khớp hình"
 SUBTITLE = "Giọng CapCut theo tệp SRT, chèn thẳng vào project, tự căn chỉnh video theo lời đọc"
-VERSION = "2.6.29"
+VERSION = "2.6.30"
 OLD_NAMES = ("CapCutTTS",)                    # ten cu: thu muc du lieu cu duoc chuyen sang ten moi lan dau chay
 TRACK = "TTS_CapCut"                          # ten track audio trong CapCut (giu nguyen de project cu van nhan ra)
 BAK_TAG = ".bak_autostudio_"                     # duoi ban sao luu draft_content.json
@@ -40,6 +40,11 @@ def self_cmd(args=()):
 
 # Lich su phien ban (moi nhat truoc). Hien trong hop thoai 'Có gì mới' va ghi vao README.
 CHANGELOG = [
+    ("2.6.30", [
+        "Edit: nút «✨ Tự dựng». Thêm giọng TTS và video gốc vào Edit rồi bấm: app nghe giọng, chọn cảnh khớp từng câu (SmartCut «Cắt theo lời review»), xếp cảnh nối liền đúng nhịp lời, lấp đầy khung (dọc 9:16, ngang 16:9 hoặc vuông), thêm phụ đề ngắn kiểu Shorts (không tràn mép khung dọc), nhạc nền miễn bản quyền và zoom chuyển động (phóng chậm, giật zoom đầu cảnh). Tiếng video gốc tự tắt, không có tiếng chuyển cảnh.",
+        "Edit: lúc tự dựng, con trỏ kéo từng cảnh thả vào timeline và khung xem đổi theo cảnh vừa đặt; bấm «Bỏ qua ▶▶» để xong ngay. Kết quả là bản dựng thường: sửa tay từng clip, Ctrl+Z về bản trước khi tự dựng, Xuất MP4 như mọi khi.",
+        "Edit: clip có «phóng chậm» / «giật zoom» hiện đúng trong khung xem và bản xuất (cùng công thức).",
+    ]),
     ("2.6.29", [
         "SmartCut: không còn lấy cảnh quảng cáo / mockup app điện thoại / infographic nền trắng (thẻ tiền tệ, chữ to trên nền trắng) làm cảnh phim. Dùng số liệu đã phân tích sẵn nên video cũ không phải quét lại; chạy lại SmartCut để dựng lại.",
         "SmartCut: cảnh ứng viên phải đạt điểm hình tối thiểu cao hơn (0,30 thay vì 0,20), bỏ bớt cảnh mờ / tối / cháy sáng để ưu tiên cảnh đẹp và khớp lời.",

@@ -1,0 +1,11 @@
+Auto Studio 2.6.30 - Edit: nút ✨ Tự dựng (giọng TTS + video gốc -> bản dựng hoàn chỉnh)
+
+- Cách dùng: vào Edit, thêm file giọng TTS (＋ Lớp → Thêm âm thanh) và video gốc (＋ Video), bấm «✨ Tự dựng». Hộp chọn cho đổi giọng / video, chọn khung hình (Dọc 9:16, Ngang 16:9, Vuông 1:1 hoặc giữ khung), nhịp cắt, mức zoom, phụ đề, nhạc nền.
+- App dùng đúng bộ chọn cảnh của SmartCut «Cắt theo lời review»: nghe giọng, hiểu tiếng gốc / hình của từng video, chọn cảnh khớp lời. Lần đầu cần mô hình nghe giọng (tải một lần).
+- Cảnh nối liền: cảnh mới bắt đầu đúng lúc lời của nó bắt đầu, phủ kín giọng. Hình lấp đầy khung (không viền đen). Tiếng video gốc tắt.
+- Zoom chuyển động: phóng chậm vào / ra xen kẽ, giật zoom ở đầu cảnh mới (Mạnh / Vừa / Nhẹ / Không). Khung xem và bản xuất dùng cùng công thức.
+- Phụ đề kiểu Shorts: 2–4 từ một dòng theo mốc từng từ, chữ Montserrat ExtraBold viền đen, bật nảy khi hiện, câu có số hoặc dấu chấm than tô vàng. Khung dọc có giới hạn độ rộng nên chữ không tràn mép.
+- Nhạc nền tự tạo miễn bản quyền, lặp liền mạch hết bản dựng, âm lượng chọn được. Không thêm tiếng chuyển cảnh.
+- Lúc dựng: con trỏ kéo từng cảnh vào timeline, khung xem đổi theo cảnh vừa đặt, phụ đề hiện dần (tối đa khoảng 8 giây; «Bỏ qua ▶▶» để xong ngay).
+- Bản dựng cũ được lưu tự động và Ctrl+Z quay lại được. Logo / nhãn dán / video chồng bạn đã thêm được giữ lại.
+- Chọn cảnh tự động vẫn có lúc sai: chọn clip trên timeline để sửa điểm vào / ra hoặc thay video.

@@ -134,6 +134,7 @@ class Page(tk.Frame):
         self._button(head,"⚡ Xuất MP4",self.export,accent=True).pack(side="right",padx=2)
         self._menu(head,"Tệp",[("Bản dựng mới (xóa hết)…",self.clear_project),("Mở bản dựng…",self.load),("Lưu bản dựng…",self.save),("Khung hình và FPS…",self.canvas_settings),("Âm lượng video…",self.open_mixer)]).pack(side="left",padx=2)
         sep()
+        self.auto_button=T.Btn(head,"✨ Tự dựng",self.auto_build,kind="primary",padx=12,pady=5,font=T.FONTB);self.auto_button.pack(side="left",padx=2)      # giong TTS + video goc -> ban dung hoan chinh (edit_autoedit)
         self._button(head,"＋ Video",self.add_video).pack(side="left",padx=2)
         self._button(head,"＋ Ảnh / logo",self.add_image).pack(side="left",padx=2)
         T.Btn(head,"✨ Nhãn dán",self.open_stickers,kind="violet",padx=12,pady=5,font=T.FONTB).pack(side="left",padx=2)
@@ -1208,6 +1209,10 @@ class Page(tk.Frame):
             sc.bind("<ButtonRelease-1>",lambda e:state.update(cp=False),add="+")
         self._button(top,"Đóng",top.destroy).grid(row=len(self._MIX_ROWS)+1,column=0,columnspan=3,pady=(6,12))
         edit_ask.place_over_app(top,self)
+    def auto_build(self):
+        """✨ Tự dựng: giọng TTS + video gốc đang có trong Edit (hoặc chọn trong hộp) -> SmartCut chọn cảnh khớp lời -> bản dựng hoàn chỉnh (edit_autoedit_ui)."""
+        import edit_autoedit_ui
+        return edit_autoedit_ui.start(self)
     def auto_subs(self):
         """Nghe loi noi -> lop chu. Dang chon mot lop audio thi lay theo audio do (giong cua ban); khong thi lay tieng cua cac clip tren hang Video.
         Dung co 'aligning' lam co 'dang co viec nen' de khoa xuat / dong / mo ban khac trong luc nghe."""
@@ -2472,6 +2477,7 @@ class Page(tk.Frame):
                     else:self._bar_wait(data)
             elif k=="align_done":self._align_done(*data)
             elif k=="subs_done":self._subs_done(*data)
+            elif k=="call":data()                                   # viec nen (✨ Tu dung...) goi lai tren luong giao dien
             elif k=="play_ready":self._play_ready(*data)
             elif k=="play_next":self._play_next_ready(*data)
             elif k=="finish":
@@ -2618,6 +2624,12 @@ class Page(tk.Frame):
                 sw,sh=max(2,round(a.width*z)),max(2,round(a.height*z))
                 a=a.resize((sw,sh),Image.BILINEAR);at=(round((w-sw)/2+ox*w),round((h-sh)/2+oy*h))
             im.paste(a,at)
+            if cur is not None and core.has_motion(cur):               # Tu dung: phong cham / giat zoom dau canh, cung cong thuc voi luc xuat (edit_render.motion_filter)
+                starts,_,_=self._clip_table();k=max(0,bisect.bisect_right(starts,self.t)-1)
+                fz=core.motion_factor(cur,self.t-starts[k],core.amount(cur))
+                if fz>1.001:
+                    sw,sh=max(w,round(w*fz)),max(h,round(h*fz))
+                    im=im.resize((sw,sh),Image.BILINEAR).crop(((sw-w)//2,(sh-h)//2,(sw-w)//2+w,(sh-h)//2+h))
         if not self.p["clips"]:
             c.create_text(x+w/2,y+h/2,text="Thêm video để bắt đầu",fill=MUTED,font=(UI,14))
             if not self.p["layers"]:return
@@ -2679,6 +2691,7 @@ class Page(tk.Frame):
                         sw=max(1,round(px)) if px else 0
                     l,t,r,b=test.multiline_textbbox((0,0),caption,font=face,align="center",stroke_width=sw)
                     tw,th=core.caption_box(layer,caption,size,w) if custom_box else (max(1,r-l+14),max(1,b-t+12))
+                    tw,th=int(round(tw)),int(round(th))                 # Pillow moi tra so le (float) cho mot so font: Image.new can so nguyen
                     tile=Image.new("RGBA",(tw,th))
                     g=ImageDraw.Draw(tile)
                     radius=core.box_radius(tw,th,core.bg_round(layer)) if custom_box else 3
@@ -2782,6 +2795,7 @@ class Page(tk.Frame):
         self._max_vy=max(0,lay[-1][0]+lay[-1][1]+TLm.TRACK_BOTTOM_GAP-(H-bar_h))             # hang nhieu qua khung timeline: lan chuot cuon cac hang len / xuong nhu CapCut
         self.tvy=int(core.clamp(self.__dict__.get("tvy",0),0,self._max_vy))
         if self.tvy:lay=[(yy-self.tvy,hh) for yy,hh in lay]
+        self._lanes=lay                                             # (y, cao) tung hang: con tro cua ✨ Tu dung tha clip dung hang
         view_bottom=H-bar_h-TLm.TRACK_BOTTOM_GAP
         bottom=min(view_bottom,lay[-1][0]+lay[-1][1])
         self._track_bounds=(track_top,view_bottom)
