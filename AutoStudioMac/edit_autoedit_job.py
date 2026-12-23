@@ -65,7 +65,10 @@ def run(job, out_path):
         return cache[p]
     log("Ghép giọng…")
     voice = AE.voice_file(ff, job["voices"])
-    S = AE.session_for(voice, job["vids"], opts.get("pace", "fast"), job.get("model", "medium"))
+    model = job.get("model", "auto")
+    if model == "auto" and transcribe is None:
+        model = AE.pick_voice_model(safe, log)
+    S = AE.session_for(voice, job["vids"], opts.get("pace", "fast"), "medium" if model == "auto" else model)
     if safe:
         S.cfg["vis_on"] = False                                     # không nạp mô hình hình ảnh (onnxruntime GPU)
     AE.analyze(S, log, lambda f: prog(.9 * f), lambda: False, transcribe)

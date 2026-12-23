@@ -127,13 +127,36 @@ def voice_file(ff, voices, folder=DATA, run=None):
 
 
 # ------------------------------------------------------------------ SmartCut
+def pick_voice_model(safe=False, log=lambda t: None):
+    """Mô hình nghe giọng TTS để cắt khớp lời (mốc thời gian từng từ): large-v3 (chính xác nhất).
+    Chỉ dùng mô hình nhỏ hơn khi máy không chạy nổi: chế độ an toàn (CPU sau khi bị sập), hoặc máy không có GPU và chưa tải large-v3."""
+    from smartcut import asr
+    import edit_autosub
+    if safe:
+        m, _ = edit_autosub.pick_model(asr, "medium")
+        log("Nghe giọng: chế độ an toàn (CPU) nên dùng mô hình '%s' thay cho large-v3 cho nhanh." % m)
+        return m
+    gpu = False
+    try:
+        gpu = asr.on_gpu()
+    except Exception:
+        gpu = False
+    if asr.model_ready("large-v3") or gpu:
+        log("Nghe giọng bằng mô hình 'large-v3' (chính xác nhất) trên %s%s." % ("GPU" if gpu else "CPU", "" if asr.model_ready("large-v3") else ", lần đầu tải ~3 GB"))
+        return "large-v3"
+    m, _ = edit_autosub.pick_model(asr, "medium")
+    log("Nghe giọng: máy chạy CPU và chưa tải 'large-v3' (~3 GB, chậm trên CPU) nên dùng '%s'. Tải large-v3 ở «Tải dữ liệu cần thiết» để cắt chính xác hơn." % m)
+    return m
+
+
 def session_for(voice, videos, pace="fast", model="medium", lang="vi"):
     from smartcut import pipeline
     S = pipeline.Session()
     S.files, S.audios = list(videos), [voice]
     c = S.cfg
     c.update(rhythm="phrase", pace=pace, model=model, lang=lang, trim=False,           # giọng TTS: giữ nguyên thời gian (không cắt khoảng lặng) để khớp đúng timeline
-             use_src=True, neural=True, vis_on=True, avoid_head=True, fill=True, floor=3.0, gap=15.0, Lmax=4.0,
+             use_src=False, neural=True,      # không nghe lại tiếng gốc của video (Tự dựng tắt tiếng gốc; nghe bằng CPU mất cả giờ với video dài)
+             vis_on=True, avoid_head=True, fill=True, floor=3.0, gap=15.0, Lmax=4.0,
              ppl_on=True, ppl_strict=False, main_on=False, keep_order=False, cameo=False, cameo_every=0.0)
     return S
 
@@ -305,15 +328,15 @@ def motion_for(n, k, style, changed):
 
 
 def speed_for(c, mots):
-    """(8) Tốc độ cảnh: hành động mạnh + đẹp -> chậm lại 0,7×; cảnh gần như đứng yên -> nhanh lên 1,35×; còn lại 1×."""
+    """(8) Tốc độ cảnh: hành động mạnh + đẹp -> chậm lại 0,8×; cảnh gần như đứng yên -> nhanh lên 1,25× (giữ trong 0,8–1,25× cho nhìn tự nhiên); còn lại 1×."""
     if not mots or c.get("_mot") is None:
         return 1.
     hi = sorted(mots)[int(len(mots) * .8)] if len(mots) >= 5 else max(mots)
     lo = sorted(mots)[int(len(mots) * .2)] if len(mots) >= 5 else min(mots)
     if c["_mot"] >= hi and c["_mot"] > 3. and (c.get("_look") is None or c["_look"] >= .5):
-        return .7
+        return .8
     if c["_mot"] <= lo and c["_mot"] < 1.5:
-        return 1.35
+        return 1.25
     return 1.
 
 

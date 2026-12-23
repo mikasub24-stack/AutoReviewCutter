@@ -50,3 +50,11 @@ Build bản cài Windows: đẩy cùng commit lên `autostudio-v2630-tu-dung-bui
 - Tâm (Dec 23): «chả cần zoom», «đâu phải video nào cũng cần zoom», «không cần cắt dọc». MOTIONS mới: off (mặc định) / accent / mid / strong. accent: motion_for trả 0,0; không lia; add_beats(gentle=True) ACCENT_KICK .07, ACCENT_GAP 6 s, ≤1 lần mỗi cảnh.
 - FRAMES: Ngang 16:9 đứng đầu. Prefs dùng khóa mới «khung» / «zoom» để mặc định mới có hiệu lực (khóa cũ frame / motion bỏ qua).
 - Không làm bám mặt khi cắt dọc (Tâm không cần).
+
+## Nhanh + không trống + large-v3 (2.6.33, chưa build)
+- Tâm: «không đụng smartcut». Không sửa gì trong smartcut/; chỉ đổi cấu hình phiên của Tự dựng (session_for: use_src=False).
+- Chậm cả giờ là do bước «tiếng gốc» (whisper nghe lại toàn bộ tiếng video gốc trên CPU). Tắt cho Tự dựng. 1 giờ 1080p (máy thử 4 nhân): 1:36.
+- stage_inputs(): đặt giọng / video chọn trong hộp lên Edit trước khi phân tích (một checkpoint).
+- pick_voice_model() chạy trong tiến trình tính: large-v3 nếu GPU hoặc đã tải; CPU chưa tải -> medium; an toàn -> medium.
+- speed_for: 0,8 / 1,25.
+- tudung_asr_check.py + workflow windows-autostudio-tu-dung-asr-check.yml: thử whisper thật trên Windows (edge-tts giọng thật).

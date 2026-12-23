@@ -133,8 +133,8 @@ class Extras(unittest.TestCase):
 
     def test_speed(self):
         mots = [1., 2., 3., 4., 5., 6., 7., 8., 9., 12.]
-        self.assertEqual(AE.speed_for(dict(_mot=12.), mots), .7)
-        self.assertEqual(AE.speed_for(dict(_mot=1.), mots), 1.35)
+        self.assertEqual(AE.speed_for(dict(_mot=12.), mots), .8)
+        self.assertEqual(AE.speed_for(dict(_mot=1.), mots), 1.25)
         self.assertEqual(AE.speed_for(dict(_mot=5.), mots), 1.)
 
     def test_subject_window(self):

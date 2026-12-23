@@ -9,6 +9,7 @@ from tkinter import ttk, messagebox, filedialog
 
 import edit_render as core
 import edit_autoedit as AE
+import edit_timeline as TLm
 import theme as T
 
 BG, PANEL, WHITE, MUTED, MINT = T.BG, T.PANEL, T.TEXT, T.MUTED, T.ACCENT
@@ -269,6 +270,36 @@ def run_child(cmd, out, say, cancel, env=None, poll=.3, run=None):
     return res, rc, last
 
 
+def stage_inputs(page, ff, opts):
+    """Giọng và video gốc chọn trong hộp (chưa có trên Edit) hiện ngay lên timeline lúc đang phân tích: xem / nghe được, không để Edit trống.
+    Một bước Ctrl+Z về bản trước. Bản dựng xong sẽ thay hàng Video / Âm thanh này."""
+    have_v, have_vid = AE.find_inputs(page.p)
+    want_v, want_vid = opts.get("voices") or [], opts.get("vids") or []
+    same_voice = [a.get("path") for a in have_v] == [a.get("path") for a in want_v]
+    if same_voice and have_vid == list(want_vid):
+        return False
+    page.checkpoint()
+    if not same_voice:
+        page.p["audio"] = [a for a in page.p["audio"] if TLm.audio_role(a) == "bgm"] + [copy.deepcopy(a) for a in want_v]
+    if have_vid != list(want_vid):
+        clips = []
+        for v in want_vid:
+            d = core.probe(ff, v)
+            clips.append(dict(path=v, **{"in": 0., "out": d.get("dur") or 5.}, max=d.get("dur") or 3600., audio=d.get("audio", False)))
+        page.p["clips"] = clips
+    if opts.get("frame") and opts["frame"] in core.SIZES:
+        page.p["size"] = opts["frame"]
+        page.res.set(opts["frame"])
+    page.sel = None
+    page.refresh()
+    try:
+        page._auto_zoom()
+    except Exception:
+        pass
+    trace("Đặt sẵn %d giọng, %d video lên Edit để xem trong lúc phân tích" % (len(want_v), len(want_vid)))
+    return True
+
+
 def start(page, opts=None, transcribe_spec=None):
     """Nút ✨ Tự dựng. opts / transcribe_spec chỉ dùng cho kiểm thử (bỏ qua hộp chọn / bộ nghe giọng giả «thư_mục:module:hàm»).
     Phần tính nặng chạy trong tiến trình riêng (edit_autoedit_job): thư viện tầng dưới có sập thì AutoStudio vẫn mở,
@@ -286,12 +317,13 @@ def start(page, opts=None, transcribe_spec=None):
         opts = ask(page, voices, vids)
         if not opts:
             return
-    model = "medium"
-    if transcribe_spec is None:
-        import edit_autosub
-        model, _ = edit_autosub.pick_model(asr, "medium")
+    model = "auto"                          # tiến trình tính tự chọn: large-v3 (GPU hoặc đã tải), không thì medium (xem AE.pick_voice_model)
     page.on_hide()
     ff = page.ff()
+    try:
+        stage_inputs(page, ff, opts)
+    except Exception as e:
+        trace("Không đặt được giọng / video lên Edit trước: %s" % e)
     _crash_guard()
     trace("=== Tự dựng bắt đầu · %s · khung %s · %d giọng · %d video · %s" % (
         getattr(__import__("appinfo"), "VERSION", "?"), opts.get("frame"), len(opts.get("voices") or []), len(opts.get("vids") or []),
