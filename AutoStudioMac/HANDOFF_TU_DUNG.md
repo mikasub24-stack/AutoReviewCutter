@@ -69,3 +69,8 @@ Build bản cài Windows: đẩy cùng commit lên `autostudio-v2630-tu-dung-bui
 - asr._decode(): words=False trên cuda -> BatchedInferencePipeline batch 16 (OOM -> giảm; lỗi khác -> STATE no_batch, tuần tự). Lời review (words=True) giữ tuần tự.
 - pipeline.pick_fast_model: GPU + large-v3 + đã có medium -> medium cho tiếng gốc / bản dịch. selftest cập nhật.
 - Không đổi OpenCV / độ nét / hình ảnh / cách cắt.
+
+## 2.6.34
+- Cửa sổ đen: edit_autoframe.decode/_height và look_frame gọi ffmpeg không có CREATE_NO_WINDOW; tiến trình tính không có console nên mỗi lệnh bật một console. Đã thêm NOWIN.
+- Chạy tiếp: _cached_model() trong bọc transcribe dùng lại kết quả nghe đầy đủ đã lưu (bất kỳ mô hình). Chạy lại sau khi sập: LAST pct >= 76 -> safe='light' (giữ GPU, bỏ AI chấm cảnh, 1 luồng); < 76 -> CPU như cũ. Phân tích video (độ nét, người, mặt, hình ảnh) SmartCut vốn đã lưu theo tệp.
+- Bài thử Windows tudung_asr_check: chạy giống app (CREATE_NO_WINDOW), đếm cửa sổ console / Tk, dừng ở Video 2/ rồi chạy lại, kiểm tra nghe lại video 1 < 1 giây.

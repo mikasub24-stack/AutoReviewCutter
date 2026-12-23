@@ -4,7 +4,7 @@
 - shake: cảnh rung lắc (máy quay giật) đo bằng lệch khung liên tiếp (phase correlation).
 - look_score: điểm «đẹp» bằng mô hình hiểu hình ảnh của SmartCut (CLIP) nếu máy đã tải; không có thì None.
 Mỗi cảnh giải mã MỘT lần (8 khung/giây, rộng 480) rồi dùng chung cho cả ba."""
-import subprocess
+import os, subprocess
 import numpy as np
 
 try:
@@ -13,6 +13,7 @@ except Exception:                                   # bản cài thiếu OpenCV:
     cv2 = None
 
 FPS, WIDTH = 8, 480
+NOWIN = {"creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)} if os.name == "nt" else {}      # ffmpeg không bật cửa sổ đen (tiến trình tính không có console)
 SHAKY_PX = 2.6                                      # rung trung bình (điểm ảnh ở bề ngang 480) từ mức này trở lên coi là rung lắc
 
 
@@ -22,7 +23,7 @@ def decode(ff, path, a, b, fps=FPS, width=WIDTH, run=subprocess.run):
     cmd = [ff, "-v", "error", "-ss", "%.3f" % max(0., float(a)), "-t", "%.3f" % span, "-i", str(path), "-an", "-sn",
            "-vf", "fps=%d,scale=%d:-2,format=gray" % (fps, width), "-f", "rawvideo", "-"]
     try:
-        r = run(cmd, capture_output=True, stdin=subprocess.DEVNULL, timeout=60)
+        r = run(cmd, capture_output=True, stdin=subprocess.DEVNULL, timeout=60, **NOWIN)
     except Exception:
         return np.zeros((0, 2, 2), np.uint8)
     raw = r.stdout or b""
@@ -44,7 +45,7 @@ def _height(ff, path, width, run):
     if key in _H:
         return _H[key]
     try:
-        r = run([ff, "-hide_banner", "-i", str(path)], capture_output=True, stdin=subprocess.DEVNULL, timeout=20)
+        r = run([ff, "-hide_banner", "-i", str(path)], capture_output=True, stdin=subprocess.DEVNULL, timeout=20, **NOWIN)
         import re
         m = re.search(rb"Video:.*?(\d{2,5})x(\d{2,5})", r.stderr or b"")
         w0, h0 = int(m.group(1)), int(m.group(2))

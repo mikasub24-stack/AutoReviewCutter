@@ -7,7 +7,7 @@ NAME = "Auto Studio"
 SLUG = "AutoStudio"                           # ten tep / thu muc / exe (khong dau cach)
 TAGLINE = "Dịch · Lồng tiếng · Khớp hình"
 SUBTITLE = "Giọng CapCut theo tệp SRT, chèn thẳng vào project, tự căn chỉnh video theo lời đọc"
-VERSION = "2.6.33"
+VERSION = "2.6.34"
 OLD_NAMES = ("CapCutTTS",)                    # ten cu: thu muc du lieu cu duoc chuyen sang ten moi lan dau chay
 TRACK = "TTS_CapCut"                          # ten track audio trong CapCut (giu nguyen de project cu van nhan ra)
 BAK_TAG = ".bak_autostudio_"                     # duoi ban sao luu draft_content.json
@@ -40,6 +40,10 @@ def self_cmd(args=()):
 
 # Lich su phien ban (moi nhat truoc). Hien trong hop thoai 'Có gì mới' va ghi vao README.
 CHANGELOG = [
+    ("2.6.34", [
+        "Tự dựng: không còn bật hàng loạt cửa sổ đen (console) lúc «Xem kỹ cảnh» — các lệnh ffmpeg đọc khung hình chạy ẩn.",
+        "Tự dựng: bị sập / bấm Dừng rồi chạy lại thì CHẠY TIẾP: dùng lại mọi phần đã nghe và phân tích (giọng, tiếng gốc từng video — kể cả nghe bằng mô hình khác, độ nét / cảnh, người, khuôn mặt, hình ảnh), chỉ làm phần còn thiếu. Sập sau khi đã phân tích xong thì chạy lại phần cuối vẫn bằng GPU (không chuyển CPU, không nghe lại).",
+    ]),
     ("2.6.33", [
         "Nghe giọng nhanh hơn (dùng chung cho SmartCut và Tự dựng, chỉ phần nghe): trên GPU, tiếng gốc của video và bản dịch tiếng Anh được nghe theo lô 16 đoạn cùng lúc (faster-whisper BatchedInferencePipeline) thay vì từng đoạn, và bằng 'medium' nếu máy đã có (trước đây large-v3: video dài nghe hơn 30 phút). Lời review / giọng TTS vẫn nghe bằng mô hình đã chọn (large-v3), mốc cắt không đổi. Lô lỗi / hết bộ nhớ card thì tự giảm lô rồi nghe tuần tự như cũ.",
         "Tự dựng: zoom chuyển động là tùy chọn, mặc định «Không zoom» (không phải video nào cũng cần zoom). Chọn «Chỉ ở câu nhấn mạnh (nhẹ)» thì chỉ giật zoom nhẹ ở câu có số / dấu chấm than, mỗi cảnh tối đa một lần, cách nhau ít nhất 6 giây. «Vừa» và «Mạnh» vẫn như cũ.",

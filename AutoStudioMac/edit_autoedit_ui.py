@@ -231,6 +231,9 @@ def request_stop(page, token):
             pass
 
 
+LAST = {"pct": 0}
+
+
 def run_child(cmd, out, say, cancel, env=None, poll=.3, run=None, on_part=None):
     """Chạy phần tính trong tiến trình riêng, báo tiến độ từ <out>.prog. Trả về (kết quả dict hoặc None, mã thoát, chữ tiến độ cuối)."""
     import subprocess
@@ -240,6 +243,7 @@ def run_child(cmd, out, say, cancel, env=None, poll=.3, run=None, on_part=None):
         kw["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
     else:
         kw["start_new_session"] = True                              # dừng: giết cả nhóm (cả ffmpeg con của nó)
+    LAST["pct"] = 0
     p = (run or subprocess.Popen)(cmd, **kw)
     last, seen, part_seen = "Đang chuẩn bị", None, False
     while True:
@@ -260,6 +264,7 @@ def run_child(cmd, out, say, cancel, env=None, poll=.3, run=None, on_part=None):
             pct, _, t = txt.partition(" ")
             last = t or last
             try:
+                LAST["pct"] = int(pct)
                 say(last, int(pct))
             except ValueError:
                 say(txt)
@@ -408,13 +413,17 @@ def start(page, opts=None, transcribe_spec=None):
         try:
             ensure_cuda(say, token)
             for safe in (False, True):
+                if safe and LAST["pct"] >= 76:                      # sập SAU khi đã nghe + phân tích xong (6/6): chạy lại nhẹ, giữ GPU, dùng lại mọi kết quả đã lưu
+                    safe = "light"
                 job["safe"] = safe
-                src, out = os.path.join(folder, "vao_%d.json" % safe), os.path.join(folder, "ra_%d.json" % safe)
+                src, out = os.path.join(folder, "vao_%s.json" % safe), os.path.join(folder, "ra_%s.json" % safe)
                 with open(src, "w", encoding="utf-8") as f:
                     json.dump(job, f, ensure_ascii=False, default=str)
-                if safe:
-                    say("Lần trước bị sập ở bước «%s»: chạy lại ở chế độ an toàn (nghe giọng bằng CPU, tắt hiểu hình ảnh)" % steps[-1])
-                e2 = dict(env, CUDA_VISIBLE_DEVICES="-1") if safe else env     # chế độ an toàn: không cho thư viện nào dùng card đồ họa
+                if safe == "light":
+                    say("Lần trước bị sập ở bước «%s» (đã phân tích xong): chạy lại phần cuối, dùng lại kết quả đã lưu, bỏ bước AI chấm cảnh" % steps[-1])
+                elif safe:
+                    say("Lần trước bị sập ở bước «%s»: chạy lại bằng CPU, dùng lại phần đã nghe xong" % steps[-1])
+                e2 = dict(env, CUDA_VISIBLE_DEVICES="-1") if safe is True else env     # chế độ an toàn: không cho thư viện nào dùng card đồ họa
                 got, rc, last = run_child(child_cmd(src, out), out, say, token.is_set, e2,
                                           on_part=lambda d: page.q.put(("call", lambda: show_part(page, token, d))))
                 steps.append(last)

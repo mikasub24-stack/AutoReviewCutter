@@ -1,0 +1,5 @@
+Auto Studio 2.6.34 - Tự dựng: không bật cửa sổ đen, sập thì chạy tiếp
+
+- Không còn bật hàng loạt cửa sổ đen lúc Tự dựng (ffmpeg đọc khung hình chạy ẩn).
+- Sập / Dừng rồi chạy lại: dùng lại mọi phần đã nghe và phân tích, chỉ làm phần còn thiếu. Sập sau khi phân tích xong: chạy lại phần cuối vẫn bằng GPU.
+- Giữ mọi thay đổi của 2.6.33.

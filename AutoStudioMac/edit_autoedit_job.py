@@ -36,10 +36,11 @@ def run(job, out_path):
     import edit_render as core
     import edit_autoedit as AE
     UI = AE
-    safe = bool(job.get("safe"))
+    mode = job.get("safe") or False                                 # False | "light" (sập SAU khi đã phân tích xong: giữ GPU + kết quả đã lưu) | True (sập lúc nghe / phân tích: CPU)
+    safe = mode is True
     ff = job["ff"]
     opts = dict(job["opts"])
-    UI.trace("--- tiến trình tính %s(%s)" % ("CHẾ ĐỘ AN TOÀN " if safe else "", os.getpid()))
+    UI.trace("--- tiến trình tính %s(%s)" % ({True: "CHẾ ĐỘ AN TOÀN (CPU) ", "light": "CHẠY LẠI NHẸ (dùng lại kết quả đã phân tích) "}.get(mode, ""), os.getpid()))
     last = {"t": "Đang chuẩn bị", "p": 0.}
 
     def log(t):
@@ -73,15 +74,15 @@ def run(job, out_path):
     if safe:
         S.cfg["vis_on"] = False                                     # không nạp mô hình hình ảnh (onnxruntime GPU)
     AE.analyze(S, log, lambda f: prog(.9 * f), lambda: False, _first_result(transcribe, out_path, ff, voice, opts, log))
-    if os.environ.get("AUTOSTUDIO_TUDUNG_TEST_CRASH") and not safe:      # kiểm thử: giả lập thư viện tầng dưới làm sập tiến trình
+    if os.environ.get("AUTOSTUDIO_TUDUNG_TEST_CRASH") and not mode:      # kiểm thử: giả lập thư viện tầng dưới làm sập tiến trình
         log("Xem kỹ cảnh…")
         os.abort()
     W, H = core.SIZES[opts["frame"]]
     judge = None
-    if opts.get("judge", True) and not safe and transcribe is None:
+    if opts.get("judge", True) and not mode and transcribe is None:
         judge = AE.make_judge(log)
     wh = {p: (probe(p).get("size") or (0, 0)) for p in S.files}
-    S.refine_rep = AE.refine(S, ff, W, H, log, lambda: False, judge, src_wh=wh, threads=1 if safe else 2)
+    S.refine_rep = AE.refine(S, ff, W, H, log, lambda: False, judge, src_wh=wh, threads=1 if mode else 2)
     prog(.96)
     bp = bd = None
     if opts.get("bgm"):
@@ -93,7 +94,7 @@ def run(job, out_path):
             bp = bd = None
     log("Dựng bản dựng…")
     plan, rep = AE.build(S, opts["frame"], probe, job["voices"], opts, bp, bd)
-    rep["safe"] = safe
+    rep["safe"] = mode
     UI.trace("Xong phần tính: %s" % rep)
     _write(out_path, dict(plan=plan, rep=rep))
     prog(1.)
@@ -126,6 +127,26 @@ def set_device(safe, log, model=None):
         AE.trace("Không xác định được GPU / CPU: %s" % e)
 
 
+def _cached_model(a, k):
+    """Mô hình nào đã có kết quả nghe ĐẦY ĐỦ trong bộ nhớ đệm cho tệp này (cùng ngôn ngữ / mốc từng từ / kiểu việc)."""
+    try:
+        from smartcut import asr
+        path = a[0]
+        lang = a[2] if len(a) > 2 else k.get("lang")
+        words = a[3] if len(a) > 3 else k.get("words", False)
+        task = k.get("task")
+        for m in (a[1], "large-v3", "medium", "small", "base", "tiny"):
+            cf = os.path.join(asr.DATA, "asr", asr._key(path, m, lang, words, task) + ".json")
+            try:
+                if json.load(open(cf, encoding="utf-8")).get("ok"):
+                    return m
+            except Exception:
+                pass
+    except Exception:
+        pass
+    return None
+
+
 def _first_result(transcribe, out_path, ff, voice, opts, log):
     """Bọc bộ nghe giọng: nghe xong giọng TTS (lần gọi đầu) là ghi ngay phụ đề ra <ra.json>.part để Edit đặt lên timeline
     trong lúc còn phân tích video (làm đến đâu hiện đến đó)."""
@@ -135,7 +156,12 @@ def _first_result(transcribe, out_path, ff, voice, opts, log):
     first = [True]
 
     def tr(*a, **k):
-        if not first[0] and len(a) >= 2 and a[1] == "large-v3":
+        m0 = _cached_model(a, k) if len(a) >= 2 else None             # đã nghe xong tệp này ở lần chạy trước (kể cả bằng mô hình khác): dùng lại, không nghe lại
+        if m0:
+            if m0 != a[1]:
+                log("Dùng lại kết quả nghe đã lưu ('%s') của %s." % (m0, os.path.basename(str(a[0]))))
+            a = (a[0], m0) + tuple(a[2:])
+        elif not first[0] and len(a) >= 2 and a[1] == "large-v3":
             try:                                                   # tiếng gốc video dài: medium (nhanh hơn ~2 lần); large-v3 chỉ để cắt khớp giọng TTS
                 from smartcut import asr
                 if asr.model_ready("medium"):

@@ -28,6 +28,60 @@ def norm_words(t):
     return t.split()
 
 
+def windows_now():
+    """(số cửa sổ console đang hiện, số cửa sổ Auto Studio / Tk đang hiện) — chỉ Windows."""
+    if os.name != "nt":
+        return 0, 0
+    import ctypes
+    from ctypes import wintypes
+    u = ctypes.windll.user32
+    out = [0, 0]
+    proto = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+    def cb(h, _):
+        if u.IsWindowVisible(h):
+            buf = ctypes.create_unicode_buffer(256)
+            u.GetClassNameW(h, buf, 256)
+            cls = buf.value
+            if cls in ("ConsoleWindowClass", "CASCADIA_HOSTING_WINDOW_CLASS"):
+                out[0] += 1
+            elif cls == "TkTopLevel":
+                out[1] += 1
+        return True
+    u.EnumWindows(proto(cb), 0)
+    return out[0], out[1]
+
+
+def run_watch(cmd, jout, stop_at=None, timeout=3000):
+    """Chạy tiến trình tính GIỐNG APP (CREATE_NO_WINDOW, không console), đếm cửa sổ console / app bật thêm trong lúc chạy."""
+    base = windows_now()
+    kw = {"creationflags": 0x08000000} if os.name == "nt" else {"start_new_session": True}
+    p = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **kw)
+    seen = {"console": 0, "app": 0, "last": ""}
+    t0 = time.time()
+    while p.poll() is None and time.time() - t0 < timeout:
+        c, a = windows_now()
+        seen["console"] = max(seen["console"], c - base[0])
+        seen["app"] = max(seen["app"], a - base[1])
+        try:
+            seen["last"] = open(jout + ".prog", encoding="utf-8").read().strip()
+        except Exception:
+            pass
+        if stop_at and stop_at in seen["last"]:
+            if os.name == "nt":
+                subprocess.run(["taskkill", "/T", "/F", "/PID", str(p.pid)], capture_output=True, creationflags=0x08000000)
+            else:
+                import signal
+                os.killpg(p.pid, signal.SIGKILL)
+            p.wait()
+            print("đã dừng lần 1 ở:", seen["last"], flush=True)
+            return seen, p.returncode
+        time.sleep(.2)
+    if p.poll() is None:
+        p.kill()
+    return seen, p.returncode
+
+
 def main(out_dir):
     for st in (sys.stdout, sys.stderr):
         try:
@@ -69,10 +123,26 @@ def main(out_dir):
     job = dict(ff=ff, model="auto", voices=voices, vids=vids, opts=opts, safe=False)
     jin, jout = os.path.join(out_dir, "vao.json"), os.path.join(out_dir, "ra.json")
     json.dump(job, open(jin, "w", encoding="utf-8"), ensure_ascii=False)
+    cmd = [sys.executable, os.path.join(HERE, "app.py"), "--tu-dung-task", jin, jout]
+    # LẦN 1: chạy như app (tiến trình không có console), dừng giữa chừng khi đã sang video 2/3
     t1 = time.time()
-    r = subprocess.run([sys.executable, os.path.join(HERE, "app.py"), "--tu-dung-task", jin, jout], timeout=3000)
-    rep["tien_trinh_ma_thoat"] = r.returncode
+    seen1, _ = run_watch(cmd, jout, stop_at="Video 2/")
+    rep["lan1_giay"] = round(time.time() - t1, 1)
+    rep["lan1_dung_o"] = seen1["last"]
+    rep["cua_so_console_lan1"] = seen1["console"]
+    rep["cua_so_app_lan1"] = seen1["app"]
+    # LẦN 2: chạy lại -> phải dùng lại phần đã nghe / phân tích của video 1 (và giọng)
+    for f in (jout, jout + ".prog", jout + ".part"):
+        try:
+            os.remove(f)
+        except OSError:
+            pass
+    t1 = time.time()
+    seen2, rc = run_watch(cmd, jout)
+    rep["tien_trinh_ma_thoat"] = rc
     rep["giay_phan_tich"] = round(time.time() - t1, 1)
+    rep["cua_so_console_lan2"] = seen2["console"]
+    rep["cua_so_app_lan2"] = seen2["app"]
     try:
         shutil.copy(AE.log_path(), os.path.join(out_dir, "tu_dung_log.txt"))
     except Exception as e:
@@ -105,7 +175,14 @@ def main(out_dir):
     probs = core.check_output(ff, p, mp4, {})
     rep["loi_ban_xuat"] = probs
     rep["giay_tong"] = round(time.time() - t0, 1)
-    rep["ok"] = not probs and hit / len(a) >= NGUONG and abs(info["total"] - vd) < 1.
+    log_txt = open(os.path.join(out_dir, "tu_dung_log.txt"), encoding="utf-8").read() if os.path.exists(os.path.join(out_dir, "tu_dung_log.txt")) else ""
+    lan2 = log_txt[log_txt.rfind("--- tiến trình tính"):]
+    import re as _re
+    nghe2 = {m.group(1): float(m.group(2)) for m in _re.finditer(r"Nghe (\S+) bằng '[^']+': ([\d.]+) giây", lan2)}
+    rep["nghe_lan2"] = nghe2
+    rep["dung_lai_video1"] = nghe2.get("goc_0.mp4", 99.) < 1. and nghe2.get("giong.mp3", 99.) < 1.
+    rep["ok"] = (not probs and hit / len(a) >= NGUONG and abs(info["total"] - vd) < 1. and rep["dung_lai_video1"]
+                 and rep["cua_so_console_lan1"] == 0 and rep["cua_so_console_lan2"] == 0 and rep["cua_so_app_lan1"] == 0 and rep["cua_so_app_lan2"] == 0)
     json.dump(rep, open(os.path.join(out_dir, "bao_cao.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     print(json.dumps(rep, ensure_ascii=False, indent=1), flush=True)
     return 0 if rep["ok"] else 1

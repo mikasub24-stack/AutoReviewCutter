@@ -216,7 +216,7 @@ def look_frame(ff, path, t, run=None):
     import io
     try:
         r = (run or subprocess.run)([ff, "-v", "error", "-ss", "%.3f" % t, "-i", str(path), "-frames:v", "1", "-vf", "scale=336:-2", "-f", "image2pipe", "-c:v", "png", "-"],
-                                    capture_output=True, stdin=subprocess.DEVNULL, timeout=30)
+                                    capture_output=True, stdin=subprocess.DEVNULL, timeout=30, **AF.NOWIN)
         return np.asarray(Image.open(io.BytesIO(r.stdout)).convert("RGB"))
     except Exception:
         return None
