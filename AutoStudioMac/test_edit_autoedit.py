@@ -213,3 +213,29 @@ class Child(unittest.TestCase):
             self.assertEqual(last, "Xem kỹ cảnh")
             got, rc, last = UI.run_child([sys.executable, "-c", code, out, "ok"], out, lambda t, p=None: None, lambda: False, poll=.05)
             self.assertEqual((got, rc), ({"plan": 1, "rep": 2}, 0))
+
+    def test_stop_kills_whole_tree(self):
+        """Bấm Dừng: tiến trình tính và tiến trình con của nó (ffmpeg) đều tắt, không chạy ngầm."""
+        import sys, tempfile, time
+        try:
+            import edit_autoedit_ui as UI
+        except Exception as e:
+            self.skipTest(str(e))
+        if os.name == "nt":
+            self.skipTest("posix only")
+        with tempfile.TemporaryDirectory() as d:
+            out, pidf = os.path.join(d, "ra.json"), os.path.join(d, "pid")
+            code = ("import subprocess,sys,time;q=subprocess.Popen([sys.executable,'-c','import time;time.sleep(60)']);"
+                    "open(sys.argv[2],'w').write(str(q.pid));time.sleep(60)")
+            t0 = time.monotonic()
+            stop = lambda: os.path.exists(pidf) and time.monotonic() - t0 > .5
+            got, rc, last = UI.run_child([sys.executable, "-c", code, out, pidf], out, lambda t, p=None: None, stop, poll=.05)
+            self.assertEqual((got, rc), (None, -1))
+            gp = int(open(pidf).read())
+            time.sleep(.3)
+            try:
+                os.kill(gp, 0)
+                alive = open(f"/proc/{gp}/stat").read().split()[2] != "Z"
+            except (OSError, FileNotFoundError):
+                alive = False
+            self.assertFalse(alive)

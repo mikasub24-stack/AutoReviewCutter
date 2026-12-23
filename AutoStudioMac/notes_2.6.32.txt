@@ -1,4 +1,5 @@
 Auto Studio 2.6.32 - Tự dựng: zoom ở bản xuất hướng đúng về chủ thể
 
 - Bản xuất MP4: phóng chậm / giật zoom / lia ngang hướng đúng về chủ thể như khung xem (trước đây ở bản xuất luôn lệch về góc trên trái).
+- Nút dừng Tự dựng dễ thấy: nút «✨ Tự dựng» thành «■ Dừng tự dựng» (đỏ) khi đang chạy, thêm «■ Dừng» trên thanh tiến trình. Dừng lúc phân tích: tắt hẳn phần tính và ffmpeg con, bản dựng giữ nguyên. Dừng lúc con trỏ đang đặt: trả về bản trước khi bấm. (Nút dừng cũ nằm cuối hàng nút trên cùng, bị đẩy khuất khi cửa sổ hẹp.)
 - Giữ nguyên bản sửa 2.6.31: Tự dựng chạy phần nặng trong tiến trình riêng, sập thì app vẫn mở và tự chạy lại chế độ an toàn, ghi AutoStudioData\tu_dung_log.txt.

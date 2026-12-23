@@ -40,3 +40,8 @@ Build bản cài Windows: đẩy cùng commit lên `autostudio-v2630-tu-dung-bui
 - Lỗi: motion_filter dùng `scale eval=frame` rồi `crop`; crop giữ kích thước đầu vào lúc khởi tạo nên x/y bị kẹp về 0, bản xuất luôn phóng về góc trên trái (khung xem đúng vì tính bằng Python).
 - Sửa: split + scale eval=frame + overlay eval=frame (x='-(w-W)*px', y='-(h-H)*fy') lên chính khung w x h. Nhãn riêng theo clip (mza/mzb/mzz + i).
 - Kiểm thử: Motion.test_zoom_aims_at_subject (nguồn nửa đen nửa trắng; code cũ trượt bài này). Chưa build.
+
+## Nút dừng (2.6.32)
+- Nút dừng cũ (page.stop_btn, pack side=right ở hàng nút trên cùng) bị đẩy khuất khi hàng nút đầy. Thêm stop_controls(): auto_button thành «■ Dừng tự dựng» kind danger + nút «■ Dừng» trên page.bar. request_stop() đặt token; run_child dùng kill_tree (taskkill /T /F trên Windows, killpg trên posix).
+- Dừng lúc Director đang chạy: Director.abort_apply() do_undo về bản trước, bỏ bản dở khỏi redo.
+- Kiểm thử: Child.test_stop_kills_whole_tree; thử UI bằng xvfb ở cả hai lúc (phân tích / con trỏ): dừng trong 0,3 s, không còn tiến trình, bản dựng y như trước.

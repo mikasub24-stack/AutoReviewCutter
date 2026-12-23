@@ -41,6 +41,7 @@ def self_cmd(args=()):
 # Lich su phien ban (moi nhat truoc). Hien trong hop thoai 'Có gì mới' va ghi vao README.
 CHANGELOG = [
     ("2.6.32", [
+        "Tự dựng: nút dừng dễ thấy. Lúc đang chạy, nút «✨ Tự dựng» thành «■ Dừng tự dựng» (đỏ) và thanh tiến trình có «■ Dừng». Dừng lúc đang phân tích: tắt hẳn phần tính (cả ffmpeg chạy ngầm), bản dựng giữ nguyên. Dừng lúc các con trỏ đang đặt: trả Edit về đúng bản trước khi bấm.",
         "Tự dựng / Edit: bản xuất MP4 phóng chậm, giật zoom và lia ngang đúng về phía chủ thể như khung xem, không còn bị lệch về góc trên trái.",
     ]),
     ("2.6.31", [

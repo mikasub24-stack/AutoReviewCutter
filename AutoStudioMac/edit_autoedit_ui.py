@@ -171,6 +171,65 @@ def child_cmd(src, out):
     return appinfo.self_cmd(["--tu-dung-task", src, out])
 
 
+def kill_tree(p):
+    """Dừng hẳn tiến trình tính và mọi tiến trình con của nó (ffmpeg giải mã cảnh), không để chạy ngầm ăn CPU."""
+    import subprocess
+    try:
+        if os.name == "nt":
+            subprocess.run(["taskkill", "/T", "/F", "/PID", str(p.pid)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000), timeout=15)
+        else:
+            import signal
+            os.killpg(p.pid, signal.SIGKILL)
+    except Exception:
+        pass
+    try:
+        p.kill()
+    except Exception:
+        pass
+    try:
+        p.wait(timeout=15)
+    except Exception:
+        pass
+
+
+def stop_controls(page, cmd=None):
+    """Nút dừng dễ thấy khi Tự dựng đang chạy: nút ✨ Tự dựng thành «■ Dừng tự dựng» và thêm «■ Dừng» trên thanh tiến trình.
+    cmd=None: trả nút về như cũ."""
+    b = getattr(page, "auto_button", None)
+    try:
+        if b is not None:
+            if cmd:
+                b.configure(text="■ Dừng tự dựng", kind="danger", command=cmd, state="normal")
+            else:
+                b.configure(text="✨ Tự dựng", kind="primary", command=page.auto_build, state="normal")
+        sb = getattr(page, "_auto_stopb", None)
+        if cmd:
+            if sb is None:
+                sb = page._auto_stopb = T.Btn(page.bar, "■ Dừng", cmd, kind="danger", padx=10, pady=3, font=T.FONTB)
+            sb.configure(command=cmd, state="normal", text="■ Dừng")
+            if not sb.winfo_ismapped():
+                sb.pack(side="right", padx=(4, 8), before=page.bar_info)
+        elif sb is not None:
+            sb.pack_forget()
+    except Exception:
+        pass
+
+
+def request_stop(page, token):
+    """Bấm Dừng lúc đang phân tích: dừng tiến trình tính (cả ffmpeg con), bản dựng giữ nguyên."""
+    if token.is_set():
+        return
+    token.set()
+    trace("Người dùng bấm Dừng")
+    page.message.set("✨ Tự dựng: đang dừng…")
+    for b in (getattr(page, "auto_button", None), getattr(page, "_auto_stopb", None)):
+        try:
+            b.configure(text="Đang dừng…", state="disabled")
+        except Exception:
+            pass
+
+
 def run_child(cmd, out, say, cancel, env=None, poll=.3, run=None):
     """Chạy phần tính trong tiến trình riêng, báo tiến độ từ <out>.prog. Trả về (kết quả dict hoặc None, mã thoát, chữ tiến độ cuối)."""
     import subprocess
@@ -178,6 +237,8 @@ def run_child(cmd, out, say, cancel, env=None, poll=.3, run=None):
     kw = dict(stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env)
     if os.name == "nt":
         kw["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+    else:
+        kw["start_new_session"] = True                              # dừng: giết cả nhóm (cả ffmpeg con của nó)
     p = (run or subprocess.Popen)(cmd, **kw)
     last, seen = "Đang chuẩn bị", None
     while True:
@@ -197,11 +258,7 @@ def run_child(cmd, out, say, cancel, env=None, poll=.3, run=None):
         if rc is not None:
             break
         if cancel():
-            try:
-                p.kill()
-            except Exception:
-                pass
-            p.wait()
+            kill_tree(p)
             return None, -1, last
         time.sleep(poll)
     res = None
@@ -242,8 +299,9 @@ def start(page, opts=None, transcribe_spec=None):
     page.aligning = True
     page.cancel = threading.Event()
     token = page.cancel
-    page.stop_btn.configure(state="normal", text="Dừng tự dựng")
+    page.stop_btn.configure(state="normal", text="Dừng tự dựng", command=lambda: request_stop(page, token))
     page.stop_btn.pack(side="right", padx=2)
+    stop_controls(page, lambda: request_stop(page, token))
     page.align_button.configure(state="disabled")
     page.message.set("✨ Tự dựng: đang chuẩn bị…")
     page._bar_show("✨ Tự dựng")
@@ -303,6 +361,7 @@ def _release(page):
     page.stop_btn.pack_forget()
     page.stop_btn.configure(text="Dừng xuất", command=page.stop)
     page.align_button.configure(state="normal")
+    stop_controls(page, None)
 
 
 def _done(page, token, res, opts):
@@ -388,6 +447,7 @@ class Director:
     def __init__(self, page, final, rep):
         self.page, self.final, self.rep = page, final, rep
         self.skip = False
+        self.abort = False
         self.log = []
         self.sparks = []
         self.dirty = 0.
@@ -429,6 +489,7 @@ class Director:
     def run(self):
         p = self.page
         p.stop_btn.configure(state="normal", text="Bỏ qua ▶▶", command=self.finish_now)
+        stop_controls(p, self.abort_now)
         p._bar_hide()
         import edit_timeline as TLm
         p.p["clips"] = [TLm.gap_clip(core.amount(c)) for c in self.final["clips"]]     # hàng Video đủ độ dài ngay từ đầu, các con trỏ lấp dần từng chỗ
@@ -440,6 +501,9 @@ class Director:
 
     def finish_now(self):
         self.skip = True
+
+    def abort_now(self):
+        self.abort = True
 
     def say(self, who, colour, text):
         self.log.append((who, colour, text))
@@ -600,6 +664,8 @@ class Director:
 
     def _tick(self):
         p = self.page
+        if self.abort:
+            return self.abort_apply()
         if self.skip:
             return self.finish_now_apply()
         now = time.monotonic()
@@ -640,6 +706,21 @@ class Director:
             p.preview.delete("autolog")
             return _finish(p, self.rep)
         p.after(self.TICK, self.tick)
+
+    def abort_apply(self):
+        """Dừng giữa lúc các con trỏ đang đặt: bỏ bản dựng mới, trả Edit về đúng bản trước khi bấm ✨ Tự dựng."""
+        p = self.page
+        trace("Người dùng bấm Dừng lúc đang đặt bản dựng: trả về bản trước")
+        p.timeline.delete("autocur")
+        p.preview.delete("autolog")
+        if p.undo:
+            p.do_undo()
+            if p.redo:
+                p.redo.pop()                                            # không để Ctrl+Shift+Z ra bản dựng dở
+        _release(p)
+        p.sel = None
+        p.refresh()
+        p.message.set("Đã dừng tự dựng; bản dựng trở về như trước khi bấm.")
 
     def finish_now_apply(self):
         p = self.page
