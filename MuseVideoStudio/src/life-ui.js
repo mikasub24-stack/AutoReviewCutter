@@ -14,7 +14,7 @@
   const live = Object.assign(document.createElement('img'), { className: 'restoreLive', alt: 'Khung hình đang vẽ' });
   let liveAt = 0, category = Plan.categoryOf(saved.category) ? saved.category : '', music = saved.music || '', titlesBusy = '', thumbBusy = '', thumbDrawer = null, runsKey = '', shownVoiceKey = '', listening = false, audio = null, lastState = null, advancedShown = false;
   const refresh = async () => { runsKey = ''; const st = await call('state'); if (st) render(st); };
-  const remember = () => { saved = { ...saved, nativeStage: $('lifeNativeStage')?.checked === true, topic: $('lifeTopic').value, category, era: $('lifeEra').value, warKind: $('lifeWarKind').value, mode: $('lifeMode').value, minutes: $('lifeMinutes').value, narrator: $('lifeNarrator').value, style: $('lifeStyle').value, tempo: tempo(), voiceVolume: voiceVolume(), engine: engineAuto ? saved.engine : engine(), musicVolume: musicVolume(), workers: $('lifeWorkers').value, quality: $('lifeQuality').value, subFont: $('lifeSubFont').value, subSize: $('lifeSubSize').value, subPos: $('lifeSubPos').value, music, emotion: emotion(), auto: $('lifeAuto').checked }; try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch { /* không lưu được thì thôi */ } };
+  const remember = () => { saved = { ...saved, nativeStage: $('lifeNativeStage')?.checked === true, topic: $('lifeTopic').value, category, era: $('lifeEra').value, warKind: $('lifeWarKind').value, mode: $('lifeMode').value, minutes: $('lifeMinutes').value, narrator: $('lifeNarrator').value, style: $('lifeStyle').value, tempo: tempo(), voiceVolume: voiceVolume(), engine: engineAuto ? saved.engine : engine(), musicVolume: musicVolume(), workers: $('lifeWorkers').value, quality: $('lifeQuality').value, subFont: $('lifeSubFont').value, subSize: $('lifeSubSize').value, subPos: $('lifeSubPos').value, music, emotion: emotion(), auto: $('lifeAuto').checked, autoEdit: $('lifeAutoEdit') ? $('lifeAutoEdit').checked : true }; try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch { /* không lưu được thì thôi */ } };
   const tempo = () => Math.min(1.3, Math.max(0.7, Number($('lifeTempo').value) || 1));
   const voiceVolume = () => { const n = Number($('lifeVoiceVol').value); return Number.isFinite(n) ? Math.min(2, Math.max(0.3, n)) : 1; };
   const engine = () => ($('lifeEngine').value === 'edge' ? 'edge' : 'chatterbox');
@@ -34,7 +34,7 @@
     return raw !== '' && Number.isFinite(volume) ? Math.min(0.6, Math.max(0, volume)) : 0.18;
   };
   const quality = () => $('lifeQuality').value || 'photo720';
-  const subtitle = () => window.lifeSubtitle.normalize({ font: $('lifeSubFont').value, size: $('lifeSubSize').value, pos: $('lifeSubPos').value });
+  const subtitle = () => window.lifeSubtitle.normalize({ font: $('lifeSubFont').value, size: $('lifeSubSize').value, pos: $('lifeSubPos').value, edit: $('lifeAutoEdit') ? $('lifeAutoEdit').checked : true });
   const workers = () => Math.min(16, Math.max(0, Math.round(Number($('lifeWorkers').value) || 0)));
   const config = () => Plan.options({ nativeStage: $('lifeNativeStage')?.checked === true, topic: $('lifeTopic').value, category, era: $('lifeEra').value, warKind: $('lifeWarKind').value, mode: $('lifeMode').value, minutes: $('lifeMinutes').value, narrator: $('lifeNarrator').value });
 
@@ -643,6 +643,7 @@
   $('lifeQuality').value = ['photo720', 'live1080', 'unreal'].includes(saved.quality) ? saved.quality : 'photo720';   // bản thử: 3 mức (Live3D 720p, Live3D 1080p, Unreal); mức cũ đã lưu chuyển sang Ảnh thật 720p
   if (quality() === 'unreal') checkUnreal();
   $('lifeAuto').checked = saved.auto !== false;
+  if ($('lifeAutoEdit')) $('lifeAutoEdit').checked = saved.autoEdit !== false;
   // Phụ đề: font, cỡ, vị trí + khung xem trước (font nạp từ byte do tiến trình chính gửi sang, vì CSP không cho nạp tệp font)
   const Sub = window.lifeSubtitle, fontLoaded = new Map();
   for (const f of Sub.FONTS) { const o = document.createElement('option'); o.value = f.id; o.textContent = f.label + (f.vi ? '' : ' *'); $('lifeSubFont').append(o); }
@@ -702,6 +703,7 @@
   for (const id of ['lifeSubFont', 'lifeSubSize', 'lifeSubPos']) $(id).oninput = () => { remember(); showSub(); };
   $('lifeSubFont').onchange = () => { remember(); showSub(); };
   $('lifeAuto').onchange = remember;
+  if ($('lifeAutoEdit')) $('lifeAutoEdit').onchange = remember;
   $('lifeVoice').onchange = () => { saved = { ...saved, voice: $('lifeVoice').value }; remember(); renderVoice(lastState); };
   $('lifeEmotion').value = String(saved.emotion || 0.5);
   $('lifeEmotion').oninput = () => { $('lifeEmotionOut').textContent = emotion().toFixed(2); remember(); };

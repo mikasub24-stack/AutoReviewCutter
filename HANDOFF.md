@@ -1,6 +1,23 @@
 # HANDOFF — Muse + Live3D (cập nhật mỗi lần đẩy)
 
-Ghi chú để người/trợ lý khác (Codex…) làm tiếp từ repo. Cập nhật: 2026-12-17.
+Ghi chú để người/trợ lý khác (Codex…) làm tiếp từ repo. Cập nhật: 2026-12-23.
+
+## ✨ Tự dựng trong Muse (2026-12-23, nhánh `muse-tu-dung`, chưa build)
+- Tâm chọn «Đưa vào Muse» (23/12) sau khi thấy nút «✨ Tự dựng» của AutoStudio 2.6.30 dựng clip Live3D đẹp
+  (nhánh `autostudio-v2630-tu-dung`, `AutoStudioMac/HANDOFF_TU_DUNG.md`). Nhánh này tách từ `muse-unreal-thu` 1.26.93; đẩy lên đây không build.
+  Muốn build: gộp vào `muse-unreal-thu` + tăng version (hỏi Tâm trước, build tốn tín dụng).
+- `src/life-autoedit.cjs` (mới, không giao diện): `inspect` xem từng đoạn cảnh đã vẽ (3 khung/giây, 64x36 xám: độ sáng, chuyển động, tâm chủ thể),
+  `plan` (công thức AutoStudio `motion_for`/`add_beats`/`lay_clips`: phóng vào .085 / ra .07 xen kẽ, giật zoom .11 đầu cảnh lẻ hoặc đổi nơi,
+  giật .1 lúc đọc câu có số hoặc «!», phóng về chủ thể (giới hạn .3–.7), lia ±.7 trên khung phóng 12 % khi máy Live3D gần đứng yên,
+  chớp trắng khi đổi nơi / chớp đen khi đổi giờ cách nhau ≥3 cảnh, cân sáng theo giờ trong ngày ±.07 — đêm vẫn tối),
+  `videoFilter` = scale eval=frame + crop (thay bước phóng 720p→1080p) → framerate → WAR_LOOK → eq (cân sáng + chớp) → ass.
+- `life-subtitle.js`: `sub.edit` (mặc định bật) → phụ đề `\k` tô vàng chữ đang đọc (mốc chữ chia theo độ dài trong khoảng đọc của dòng).
+- `life-service.cjs`: xem cảnh + lập kế hoạch trước khi xuất, ghi `tu-dung.json` cạnh video; bộ lọc dài ≥7000 ký tự ghi ra tệp
+  (`-/vf` ffmpeg 7.1+, không thì `-filter_script:v`); bộ lọc Tự dựng lỗi thì xuất lại như cũ. Khung Live3D đã vẽ dùng lại (không đổi resumeKey).
+- Giao diện: ô «✨ Tự dựng…» cạnh «Tự động làm hết» (lưu trong localStorage `autoEdit`, đi theo `subtitle.edit`).
+- Không mang sang: đổi tốc độ cảnh 0,7×/1,35× (lệch tiếng súng Live3D và lời kể), đổi cảnh lặp/rung (cảnh Live3D không lặp), khung dọc / nền mờ
+  (Muse xuất 16:9). Nhạc nhỏ khi có giọng và màu đồng bộ Muse đã có sẵn. Chuyện có thật: chỉ chuyển động khung và ánh sáng, không thêm chữ/hình.
+- Đo: zoom theo khung làm lượt xuất chậm thêm ~11 % (chuỗi thật 720p15 → 1080p30 + WAR_LOOK). Test: `test/life-autoedit.test.cjs` (chạy ffmpeg thật).
 
 ## Muse 1.26.93 (2026-12-22) — video chỉ hiện ảnh bìa nên không tải
 - Nguyên nhân thật của «không tự tải» (file chẩn đoán TK5): Muse không gắn `<video>` vào tin nhắn đã xong, chỉ có ảnh bìa trong

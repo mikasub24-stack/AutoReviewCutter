@@ -35,7 +35,8 @@
   const byId = id => FONTS.find(f => f.id === id) || FONTS[0];
   function normalize(input) {
     const s = input && typeof input === 'object' ? input : {};
-    return { font: byId(String(s.font || '')).id, size: +clamp(num(s.size, SIZE.def), SIZE.min, SIZE.max).toFixed(2), pos: +clamp(num(s.pos, POS.def), POS.min, POS.max).toFixed(3), cards: s.cards !== false };
+    // edit: «✨ Tự dựng» (life-autoedit.cjs) bật sẵn: phóng / chớp chuyển cảnh / cân sáng khi xuất và phụ đề tô vàng chữ đang đọc
+    return { font: byId(String(s.font || '')).id, size: +clamp(num(s.size, SIZE.def), SIZE.min, SIZE.max).toFixed(2), pos: +clamp(num(s.pos, POS.def), POS.min, POS.max).toFixed(3), cards: s.cards !== false, edit: s.edit !== false };
   }
   // Số dòng chữ tối đa mỗi hàng khi chữ to lên (chữ to thì ít ký tự hơn trên một hàng)
   const rowChars = size => Math.max(18, Math.round(52 / clamp(num(size, 1), SIZE.min, SIZE.max)));
@@ -95,6 +96,20 @@
     });
     return out;
   }
+  // Phụ đề tô vàng chữ đang đọc (như «✨ Tự dựng» của AutoStudio): mốc từng chữ chia theo độ dài chữ trong khoảng đọc của dòng
+  // (dòng kéo dài thêm sau lời cuối câu nên phần đuôi không tính). Chữ chưa đọc màu trắng, đọc tới thì sang vàng; giữ nguyên ngắt dòng.
+  const KARA = '&H0052D7FF&';   // #ffd752
+  function karaTimes(words, q) {
+    const span = Math.max(.1, q.t1 - q.t0), speak = Math.max(.1, span - Math.min(.45, span * .15));
+    const wts = words.map(w => 2 + w.length), tot = wts.reduce((a, b) => a + b, 0) || 1;
+    let acc = 0; return wts.map(w => { const a = speak * acc / tot; acc += w; return [a, speak * acc / tot]; });
+  }
+  function karaText(rows, q) {
+    const words = rows.flatMap(r => r.split(' ').filter(Boolean)), times = karaTimes(words, q);
+    let k = 0;
+    const body = rows.map(r => r.split(' ').filter(Boolean).map(w => { const [a, b] = times[k++]; return `{\\k${Math.max(1, Math.round((b - a) * 100))}}${w}`; }).join(' ')).join('\\N');
+    return `{\\1c${KARA}\\2c&H00FFFFFF&}` + body;
+  }
   const assCol = hex => { const h = String(hex || '').replace(/[^0-9a-f]/gi, '').padStart(6, '0').slice(-6); return `&H${h.slice(4, 6)}${h.slice(2, 4)}${h.slice(0, 2)}&`; };
   // Nội dung tệp ASS cho khung W x H (mặc định 1920 x 1080). Dòng cuối của phụ đề nằm ở sub.pos chiều cao; nhiều dòng thì mọc lên trên.
   function ass(timeline, subInput, W = 1920, H = 1080) {
@@ -107,7 +122,8 @@
     const clean = t => String(t).replace(/[{}\\]/g, '').replace(/\s+/g, ' ').trim();
     const lines = captionsOf(timeline).map(q => {
       const rows = wrapRows(clean(q.text), fitChars(font, px, W));
-      return `Dialogue: 0,${assTime(q.t0)},${assTime(q.t1)},Sub,,0,0,0,,{\\an2\\pos(${Math.round(W / 2)},${bottom})\\fad(120,120)}${rows.join('\\N')}`;
+      const text = sub.edit ? karaText(rows, q) : rows.join('\\N');
+      return `Dialogue: 0,${assTime(q.t0)},${assTime(q.t1)},Sub,,0,0,0,,{\\an2\\pos(${Math.round(W / 2)},${bottom})\\fad(120,120)}${text}`;
     });
     const cpx = Math.round(px * .9), cpx2 = Math.round(px * .62), spx = Math.round(px * 1.12), m = Math.round(W * .045);
     const cards = cardsOf(timeline, sub).map(c => {
@@ -117,5 +133,5 @@
     });
     return [...head, ...lines, ...cards, ''].join('\n');
   }
-  return { FONTS, SIZE, POS, byId, normalize, rowChars, centreY, FRAME_H, fontOf, wrapRows, fitChars, captionsOf, cardsOf, ass, BASE_PX };
+  return { FONTS, SIZE, POS, byId, normalize, karaText, rowChars, centreY, FRAME_H, fontOf, wrapRows, fitChars, captionsOf, cardsOf, ass, BASE_PX };
 });

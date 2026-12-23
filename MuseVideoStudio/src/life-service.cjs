@@ -16,6 +16,7 @@ const GpuMeter = require('./gpu-meter.cjs');
 const { assetsDir, frameRanges } = require('./life-blender.cjs');
 const { resumeKey, openResume, concatList, segmentArgs, openSegment } = require('./life-resume.cjs');
 const Subtitle = require('./life-subtitle.js');
+const AutoEdit = require('./life-autoedit.cjs');
 const { checkTools } = require('./merge.cjs');
 // Màu phim tài liệu cho truyện chiến tranh: ngả ấm, bớt rực, đen hơi nhấc, hào quang nhẹ ở vùng sáng, tối góc, hạt phim mịn.
 const WAR_LOOK = "unsharp=5:5:0.85:5:5:0,eq=contrast=1.10:saturation=0.80:gamma=0.95,colorbalance=rs=.05:bs=-.05:rm=.05:bm=-.04:rh=.06:bh=-.06,curves=all='0/0.035 0.5/0.5 1/0.95',split[a][b];[b]gblur=sigma=7:steps=1,eq=brightness=-0.10:contrast=1.3[g];[a][g]blend=all_mode=screen:all_opacity=.30,vignette=angle=PI/4.5,noise=alls=6:allf=t+u";
@@ -50,8 +51,23 @@ async function runExport(file, args, { total, label, signal, cwd, report }) {
     } });
   } finally { clearInterval(heartbeat); }
 }
+// Bộ lọc dài (Tự dựng của phim nhiều cảnh) có thể vượt giới hạn dòng lệnh Windows: ghi ra tệp và cho ffmpeg đọc tệp.
+// ffmpeg 7.1+ đọc giá trị tùy chọn từ tệp bằng «-/vf tệp»; bản cũ hơn dùng «-filter_script:v tệp». Thử một lần rồi nhớ.
+const scriptFlagCache = new Map();
+function filterScriptFlag(ffmpeg, temp) {
+  if (scriptFlagCache.has(ffmpeg)) return scriptFlagCache.get(ffmpeg);
+  const probe = (async () => {
+    const file = path.join(temp, 'thu-bo-loc.txt');
+    await fs.writeFile(file, 'null', 'utf8');
+    const ok = await new Promise(resolve => execFile(ffmpeg, ['-hide_banner', '-v', 'error', '-nostdin', '-f', 'lavfi', '-i', 'color=s=16x16:d=0.1', '-/vf', file, '-f', 'null', '-'], { timeout: 20000, windowsHide: true }, err => resolve(!err)));
+    return ok ? '-/vf' : '-filter_script:v';
+  })();
+  scriptFlagCache.set(ffmpeg, probe);
+  return probe;
+}
 async function exportPicture(file, opts, ctx, stage) {
-  const cpu = videoArgs({ ...opts, threads: EXPORT_THREADS, filterThreads: EXPORT_THREADS });
+  const cpu = videoArgs({ ...opts, ...(opts.vfScript ? { vf: '' } : {}), threads: EXPORT_THREADS, filterThreads: EXPORT_THREADS });
+  if (opts.vfScript) cpu.splice(cpu.indexOf('-c:v'), 0, opts.vfScript.flag, opts.vfScript.file);
   const gpu = [...cpu], encoder = gpu.indexOf('-c:v'), end = gpu.indexOf('-pix_fmt', encoder);
   // Cùng bộ lọc, cùng timeline, chỉ thay bộ mã hóa. Không chia video thành 4 phần vì lọc nội suy và phụ đề cần đúng thời gian cả phim.
   gpu.splice(encoder, end - encoder, '-c:v', 'h264_nvenc', '-preset', 'p5', '-tune', 'hq',
@@ -308,9 +324,35 @@ function createLifeService({ getSettings = () => ({}), voice = null, ensureAllow
       stage('Đang chuẩn bị xuất hình MP4', { preview: '', previewAt: 0 });
       const listFile = path.join(temp, 'cac-canh.txt');
       await fs.writeFile(listFile, concatList(ranges.map(r => resume.done.get(r.i))), 'utf8');
-      await exportPicture(t.ffmpeg, { out: silent, inFps: Q.fps, input: ['-f', 'concat', '-safe', '0', '-i', listFile], ...(timeline.era ? { vf: [Quality.finishFilter(Q), WAR_LOOK, subFilter].filter(Boolean).join(',') } : {}), ...(config.style === 'clear' ? { crf:15, preset:'medium' } : {}), ...(film ? {preset:'veryfast',crf:17} : {}) }, {
-        signal, cwd: subFilter ? temp : undefined, report, total: timeline.total,
-      }, stage);
+      const plainVf = timeline.era ? [Quality.finishFilter(Q), WAR_LOOK, subFilter].filter(Boolean).join(',') : '';
+      // ✨ Tự dựng (life-autoedit.cjs): xem từng cảnh đã vẽ rồi thêm phóng / giật zoom / lia / chớp chuyển cảnh / cân sáng vào cùng lượt xuất
+      let editVf = '';
+      if (timeline.era && timeline.sub && timeline.sub.edit) {
+        stage('✨ Tự dựng: đang xem từng cảnh đã vẽ (độ sáng, chuyển động, chủ thể)…');
+        const looks = [];
+        for (const r of ranges) { if (signal.aborted) throw stopped(); looks[r.i] = await AutoEdit.inspect(t.ffmpeg, resume.done.get(r.i), { signal }).catch(() => null); }
+        const shots = AutoEdit.plan(timeline, looks);
+        editVf = AutoEdit.videoFilter({ shots, finish: Quality.finishFilter(Q), look: WAR_LOOK, subs: subFilter });
+        await fs.writeFile(path.join(dir, 'tu-dung.json'), JSON.stringify(shots, null, 1)).catch(() => {});
+        stage(AutoEdit.summary(shots));
+      }
+      const pictureOpts = async vf => {
+        const base = { out: silent, inFps: Q.fps, input: ['-f', 'concat', '-safe', '0', '-i', listFile], ...(config.style === 'clear' ? { crf:15, preset:'medium' } : {}), ...(film ? {preset:'veryfast',crf:17} : {}) };
+        if (!vf) return base;
+        if (vf.length < 7000) return { ...base, vf };
+        const file = path.join(temp, 'bo-loc-hinh.txt');
+        await fs.writeFile(file, vf, 'utf8');
+        return { ...base, vf, vfScript: { flag: await filterScriptFlag(t.ffmpeg, temp), file } };
+      };
+      const ctxOf = vf => ({ signal, cwd: subFilter || (vf && vf.length >= 7000) ? temp : undefined, report, total: timeline.total });
+      try {
+        await exportPicture(t.ffmpeg, await pictureOpts(editVf || plainVf), ctxOf(editVf || plainVf), stage);
+      } catch (e) {
+        if (!editVf || e.name === 'AbortError' || signal.aborted) throw e;
+        // Bộ lọc Tự dựng lỗi (ffmpeg quá cũ…): xuất lại như trước, không để mất video
+        stage(`✨ Tự dựng không chạy được trên ffmpeg này${String(e.stderr || '').trim() ? ': ' + String(e.stderr).trim().split(/\r?\n/).pop().slice(0, 160) : ''}. Xuất lại không có Tự dựng.`);
+        await exportPicture(t.ffmpeg, await pictureOpts(plainVf), ctxOf(plainVf), stage);
+      }
       if (signal.aborted) throw stopped();
       // 4. Ghép tiếng
       stage('Đã xuất hình. Đang chuẩn bị ghép âm thanh…');

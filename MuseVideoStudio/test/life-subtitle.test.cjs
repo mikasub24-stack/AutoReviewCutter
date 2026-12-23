@@ -15,7 +15,7 @@ const tl = (...caps) => ({ scenes: [{ captions: caps.map(([t0, t1, text]) => ({ 
 const hasFfmpeg = spawnSync('ffmpeg', ['-version']).status === 0;
 
 test('chuẩn hóa lựa chọn phụ đề: font lạ về mặc định, cỡ và vị trí bị chặn trong khoảng cho phép', () => {
-  assert.deepEqual(Sub.normalize(undefined), { font: '', size: 1, pos: .898, cards: true });
+  assert.deepEqual(Sub.normalize(undefined), { font: '', size: 1, pos: .898, cards: true, edit: true });
   assert.equal(Sub.normalize({ font: 'khong-co' }).font, '');
   assert.equal(Sub.normalize({ font: 'oswald' }).font, 'oswald');
   assert.equal(Sub.normalize({ size: 99 }).size, Sub.SIZE.max);
@@ -23,7 +23,8 @@ test('chuẩn hóa lựa chọn phụ đề: font lạ về mặc định, cỡ 
   assert.equal(Sub.normalize({ pos: -3 }).pos, Sub.POS.min);
   assert.equal(Sub.normalize({ pos: 5 }).pos, Sub.POS.max);
   assert.equal(Sub.normalize({ size: 'abc', pos: null }).size, 1);
-  assert.deepEqual(Plan.options({ subtitle: { font: 'lato', size: 1.3, pos: .8 } }).subtitle, { font: 'lato', size: 1.3, pos: .8, cards: true });
+  assert.deepEqual(Plan.options({ subtitle: { font: 'lato', size: 1.3, pos: .8 } }).subtitle, { font: 'lato', size: 1.3, pos: .8, cards: true, edit: true });
+  assert.equal(Sub.normalize({ edit: false }).edit, false);
   assert.deepEqual(Plan.options({}).subtitle, Sub.normalize());
 });
 
@@ -48,7 +49,7 @@ test('có nhiều font, mỗi font có tệp TTF thật trong assets/fonts và c
 });
 
 test('ASS: một dòng thoại cho mỗi phụ đề, đúng thời gian, tên font, cỡ chữ và vị trí', () => {
-  const out = Sub.ass(tl([1, 3.5, 'Hello there'], [4, 6, 'Second line']), { font: 'oswald', size: 1.5, pos: .8 });
+  const out = Sub.ass(tl([1, 3.5, 'Hello there'], [4, 6, 'Second line']), { font: 'oswald', size: 1.5, pos: .8, edit: false });
   const dia = out.split('\n').filter(l => l.startsWith('Dialogue:'));
   assert.equal(dia.length, 2);
   assert.match(dia[0], /^Dialogue: 0,0:00:01\.00,0:00:03\.50,Sub,/);
@@ -65,12 +66,12 @@ test('ASS: một dòng thoại cho mỗi phụ đề, đúng thời gian, tên f
 });
 
 test('ASS: ký tự điều khiển trong lời thoại bị bỏ để không phá lệnh, không rơi mất chữ', () => {
-  const out = Sub.ass(tl([0, 1, 'a {\\an8} b\\Nc']), {});
+  const out = Sub.ass(tl([0, 1, 'a {\\an8} b\\Nc']), { edit: false });
   const line = out.split('\n').find(l => l.startsWith('Dialogue:'));
   assert.ok(!/\{\\an8\}/.test(line) && !/b\\Nc/.test(line.split('}').pop()), line);
   assert.ok(/a an8 bNc/.test(line));
   const long = 'word '.repeat(80);
-  const rows = Sub.ass(tl([0, 1, long]), {}).split('\n').find(l => l.startsWith('Dialogue:')).split('\\N');
+  const rows = Sub.ass(tl([0, 1, long]), { edit: false }).split('\n').find(l => l.startsWith('Dialogue:')).split('\\N');
   assert.ok(rows.length >= 3, 'câu dài thì xuống nhiều dòng, không bị cắt');
   assert.equal(rows.join(' ').replace(/^.*\}/, '').split(/\s+/).filter(Boolean).length, 80);
 });
@@ -137,4 +138,20 @@ test('thẻ chữ chiến tranh: nơi chốn + thời kỳ khi đổi cảnh, t�
   assert.equal(Sub.cardsOf({ ...tl, lang: 'en' }, {}).find(x => x.kind === 'sides').lines[0], 'Germany');
   assert.equal(Sub.cardsOf(tl, { cards: false }).length, 0);
   assert.match(Sub.ass(tl, {}), /\\an8\\pos\(960,\d+\).*Đức/);
+});
+
+test('ASS Tự dựng: chữ đang đọc tô vàng (\\k), mốc chữ nằm trong thời gian dòng, giữ ngắt dòng và không rơi chữ', () => {
+  const line = Sub.ass(tl([2, 4, 'Ten thousand men held the gate!']), {}).split('\n').find(l => l.startsWith('Dialogue:'));
+  assert.match(line, /\\1c&H0052D7FF&\\2c&H00FFFFFF&/);
+  const ks = [...line.matchAll(/\\k(\d+)\}(\S+)/g)];
+  assert.deepEqual(ks.map(m => m[2]), ['Ten', 'thousand', 'men', 'held', 'the', 'gate!']);
+  const sum = ks.reduce((a, m) => a + Number(m[1]), 0);
+  assert.ok(sum <= 200 && sum >= 150, 'tổng mốc chữ nằm trong 2 giây của dòng, chừa đuôi sau lời: ' + sum);
+  assert.ok(Number(ks[1][1]) > Number(ks[2][1]), 'chữ dài đọc lâu hơn chữ ngắn');
+  const long = 'word '.repeat(80);
+  const l2 = Sub.ass(tl([0, 9, long]), {}).split('\n').find(l => l.startsWith('Dialogue:'));
+  assert.ok(l2.split('\\N').length >= 3, 'vẫn xuống dòng');
+  assert.equal((l2.match(/\\k\d+\}word/g) || []).length, 80);
+  const evil = Sub.ass(tl([0, 1, 'a {\\an8} b']), {}).split('\n').find(l => l.startsWith('Dialogue:'));
+  assert.ok(!/\{\\an8\}/.test(evil));
 });
