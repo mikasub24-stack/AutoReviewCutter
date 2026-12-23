@@ -17,6 +17,9 @@ LOI = ("Năm 1965, tại thung lũng Ia Drang, một tiểu đoàn lính Mỹ đ
        "Trận đánh kéo dài ba ngày ba đêm! Hơn hai trăm người đã không bao giờ trở về. "
        "Đây là câu chuyện có thật, được kể lại từ những người sống sót.")
 GIONG = "vi-VN-HoaiMyNeural"
+NGUON = ("Đây là thung lũng Ia Drang. Những chiếc trực thăng hạ xuống bãi đáp giữa rừng, binh lính nhảy xuống và tỏa ra xung quanh. Không ai biết đối phương đang ở rất gần.",
+         "Trận đánh kéo dài ba ngày. Tiếng súng vang khắp thung lũng, khói bốc lên từ những đám cỏ khô. Nhiều người đã ngã xuống và không bao giờ trở về.",
+         "Nhiều năm sau, những người sống sót quay lại nơi này. Họ kể lại câu chuyện có thật về những ngày khốc liệt ấy cho thế hệ sau.")
 
 
 def norm_words(t):
@@ -26,6 +29,11 @@ def norm_words(t):
 
 
 def main(out_dir):
+    for st in (sys.stdout, sys.stderr):
+        try:
+            st.reconfigure(encoding="utf-8", errors="replace")       # Windows: bảng mã cp1252 không in được tiếng Việt
+        except Exception:
+            pass
     os.makedirs(out_dir, exist_ok=True)
     import tools, edit_render as core, edit_autoedit as AE
     ff = tools.find_ffmpeg() or shutil.which("ffmpeg")
@@ -46,7 +54,14 @@ def main(out_dir):
     vids = []
     for i, src in enumerate(("testsrc2=s=1280x720:r=30", "mandelbrot=s=1280x720:r=30", "life=s=1280x720:r=30:mold=10:ratio=.4:death_color=#202020:life_color=#40c060")):
         p = os.path.join(out_dir, "goc_%d.mp4" % i)
-        subprocess.run([ff, "-v", "error", "-y", "-f", "lavfi", "-i", src, "-t", "40", "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p", p], check=True)
+        sa = os.path.join(out_dir, "goc_%d.mp3" % i)                 # video gốc có tiếng nói thật (lời gốc cùng ý với giọng TTS)
+        if os.environ.get("TUDUNG_CHECK_VOICE"):
+            shutil.copy(os.environ["TUDUNG_CHECK_VOICE"], sa)
+        else:
+            import edge_tts
+            asyncio.run(edge_tts.Communicate(NGUON[i], "vi-VN-NamMinhNeural").save(sa))
+        subprocess.run([ff, "-v", "error", "-y", "-f", "lavfi", "-i", src, "-i", sa, "-filter_complex", "[1:a]apad[a]", "-map", "0:v", "-map", "[a]",
+                        "-t", "40", "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p", "-c:a", "aac", p], check=True)
         vids.append(p)
     voices = [dict(kind="audio", path=voice, start=0., end=vd, raw=vd, gain=1., speed=1., pitch=False, role="voice", label="giong.mp3")]
     opts = dict(frame="1920 × 1080", frame_key="1920 × 1080", pace="fast", motion="off", subs=True, bgm=True, bgm_vol=.1, show=False,
@@ -83,6 +98,10 @@ def main(out_dir):
     t2 = time.time()
     core.render(ff, core.visible_project(p), mp4, False, lambda s: None, None, {})
     rep["giay_xuat"] = round(time.time() - t2, 1)
+    try:                                                            # thời gian từng lần nghe (giọng TTS / tiếng gốc từng video) trong nhật ký
+        rep["nghe"] = [ln.split(" ", 2)[2].strip() for ln in open(os.path.join(out_dir, "tu_dung_log.txt"), encoding="utf-8") if "Nghe " in ln and "giây" in ln and "bằng '" in ln][-8:]
+    except Exception:
+        pass
     probs = core.check_output(ff, p, mp4, {})
     rep["loi_ban_xuat"] = probs
     rep["giay_tong"] = round(time.time() - t0, 1)

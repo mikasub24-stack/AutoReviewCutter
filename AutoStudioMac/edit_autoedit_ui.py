@@ -231,7 +231,7 @@ def request_stop(page, token):
             pass
 
 
-def run_child(cmd, out, say, cancel, env=None, poll=.3, run=None):
+def run_child(cmd, out, say, cancel, env=None, poll=.3, run=None, on_part=None):
     """Chạy phần tính trong tiến trình riêng, báo tiến độ từ <out>.prog. Trả về (kết quả dict hoặc None, mã thoát, chữ tiến độ cuối)."""
     import subprocess
     prog = out + ".prog"
@@ -241,9 +241,16 @@ def run_child(cmd, out, say, cancel, env=None, poll=.3, run=None):
     else:
         kw["start_new_session"] = True                              # dừng: giết cả nhóm (cả ffmpeg con của nó)
     p = (run or subprocess.Popen)(cmd, **kw)
-    last, seen = "Đang chuẩn bị", None
+    last, seen, part_seen = "Đang chuẩn bị", None, False
     while True:
         rc = p.poll()
+        if on_part and not part_seen and os.path.exists(out + ".part"):
+            try:
+                data = json.load(open(out + ".part", encoding="utf-8"))
+                part_seen = True
+                on_part(data)
+            except Exception:
+                pass
         try:
             txt = open(prog, encoding="utf-8").read().strip()
         except Exception:
@@ -268,6 +275,30 @@ def run_child(cmd, out, say, cancel, env=None, poll=.3, run=None):
     except Exception:
         res = None
     return res, rc, last
+
+
+def ensure_cuda(say, token):
+    """Máy có card NVIDIA nhưng chưa có thư viện GPU (CUDA) thì nghe giọng chạy CPU (chậm cả giờ): tự tải thư viện GPU (~1 GB, một lần)
+    trước khi phân tích. Tải lỗi / bấm Dừng thì chạy tiếp và ghi rõ lý do chạy CPU."""
+    try:
+        from smartcut import asr
+        if not asr.have() or not asr.has_nvidia() or asr.cuda_libs_ok():
+            trace("GPU: %s" % ("có card NVIDIA, đủ thư viện CUDA" if asr.have() and asr.has_nvidia() else "không thấy card NVIDIA"))
+            return
+        from datahub import packs
+        trace("GPU: có card NVIDIA nhưng chưa có thư viện CUDA -> tự tải")
+        say("Máy có card NVIDIA: tải thư viện GPU (CUDA, ~1 GB, chỉ một lần) để nghe giọng bằng GPU…", 0)
+
+        class _Ev:
+            def is_set(self):
+                return token.is_set()
+        ctx = packs.Ctx(progress=lambda pct, text="": say(text or "Đang tải thư viện GPU…", pct), log=lambda t: trace("CUDA: " + str(t)), stop_event=_Ev())
+        packs.Cuda().install(ctx)
+        asr.reset_gpu()
+        trace("Đã tải xong thư viện CUDA")
+    except Exception as e:
+        trace("Không tải được thư viện GPU: %s -> nghe giọng bằng CPU" % e)
+        say("Không tải được thư viện GPU (%s): nghe giọng bằng CPU, chậm hơn" % str(e)[:80])
 
 
 def stage_inputs(page, ff, opts):
@@ -349,6 +380,7 @@ def start(page, opts=None, transcribe_spec=None):
     def work():
         res, steps = None, []
         try:
+            ensure_cuda(say, token)
             for safe in (False, True):
                 job["safe"] = safe
                 src, out = os.path.join(folder, "vao_%d.json" % safe), os.path.join(folder, "ra_%d.json" % safe)
@@ -357,7 +389,8 @@ def start(page, opts=None, transcribe_spec=None):
                 if safe:
                     say("Lần trước bị sập ở bước «%s»: chạy lại ở chế độ an toàn (nghe giọng bằng CPU, tắt hiểu hình ảnh)" % steps[-1])
                 e2 = dict(env, CUDA_VISIBLE_DEVICES="-1") if safe else env     # chế độ an toàn: không cho thư viện nào dùng card đồ họa
-                got, rc, last = run_child(child_cmd(src, out), out, say, token.is_set, e2)
+                got, rc, last = run_child(child_cmd(src, out), out, say, token.is_set, e2,
+                                          on_part=lambda d: page.q.put(("call", lambda: show_part(page, token, d))))
                 steps.append(last)
                 if token.is_set():
                     res = InterruptedError()
@@ -387,6 +420,15 @@ def start(page, opts=None, transcribe_spec=None):
     threading.Thread(target=work, daemon=True).start()
 
 
+def show_part(page, token, data):
+    """Phụ đề nghe được từ giọng lên hàng Chữ ngay (trước khi chọn xong cảnh). Bản dựng xong sẽ đặt lại."""
+    if token.is_set() or not page.aligning or page.rendering:
+        return
+    page.p["layers"] = [o for o in page.p["layers"] if not o.get("_early")] + [dict(o, _early=True) for o in data.get("layers") or []]
+    page.refresh()
+    trace("Đặt sớm %d dòng phụ đề lên timeline" % len(data.get("layers") or []))
+
+
 def _release(page):
     page._bar_hide()
     page.aligning = False
@@ -405,6 +447,7 @@ def _done(page, token, res, opts):
         page.message.set("Chưa tự dựng được: " + str(res).splitlines()[0][:200])
         return page.err(res)
     plan, rep = res
+    page.p["layers"] = [o for o in page.p["layers"] if not o.get("_early")]       # phụ đề đặt sớm: bản dựng đặt lại (không nằm trong bước Ctrl+Z)
     bak = page._backup_project() if page.has_content() else None
     page.checkpoint()                                       # một bước Ctrl+Z: về đúng bản trước khi bấm ✨ Tự dựng
     keep = [copy.deepcopy(o) for o in page.p["layers"] if o["kind"] in ("image", "video") and not o.get("auto")]     # logo / nhãn dán / video chồng của bạn giữ lại

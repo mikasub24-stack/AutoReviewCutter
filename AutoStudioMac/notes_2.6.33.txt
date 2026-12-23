@@ -3,8 +3,8 @@ Auto Studio 2.6.33 - Tự dựng: zoom là tùy chọn, mặc định không zoo
 - Hộp chọn Tự dựng, mục «Zoom chuyển động»: Không zoom (mặc định) / Chỉ ở câu nhấn mạnh (nhẹ) / Vừa / Mạnh.
 - «Chỉ ở câu nhấn mạnh»: không phóng, không giật, không lia ở mỗi cú cắt; chỉ giật zoom nhẹ (7 %) đúng lúc đọc câu có số hoặc dấu chấm than, mỗi cảnh tối đa một lần, cách nhau ít nhất 6 giây.
 - Khung mặc định: Ngang 16:9 (YouTube).
-- Nhanh hơn nhiều với video dài: không nghe lại tiếng gốc của video gốc (bước tốn cả giờ trên CPU). Video 1080p 1 giờ: phân tích hình ~1,5 phút trên máy thử 4 nhân. SmartCut không đổi.
-- Lúc đang chạy: giọng và video hiện ngay trên timeline / thư viện / khung xem.
-- Nghe giọng TTS bằng large-v3 khi có GPU hoặc đã tải; không thì medium (ghi trong nhật ký).
+- Chạy bằng GPU: máy có card NVIDIA mà chưa có thư viện CUDA thì tự tải (~1 GB, một lần) trước khi phân tích. Thanh tiến trình ghi [GPU] hoặc [CPU: lý do]; nhật ký ghi tên card.
+- Giọng TTS nghe bằng large-v3 trên GPU; tiếng gốc vẫn nghe để ghép cảnh theo nghĩa (medium nếu đã có). CPU chỉ là dự phòng, ghi rõ lý do. SmartCut không đổi.
+- Lúc đang chạy: giọng và video hiện ngay trên timeline / thư viện / khung xem; nghe xong giọng là phụ đề lên hàng Chữ.
 - Tốc độ cảnh tự chỉnh trong 0,8–1,25×; cảnh 2–4 giây theo nhịp lời đọc.
 - Giữ các bản sửa 2.6.31 / 2.6.32: chống văng app, zoom (khi bật) hướng đúng chủ thể ở bản xuất, nút Dừng dễ thấy.

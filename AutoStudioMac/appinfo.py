@@ -43,9 +43,9 @@ CHANGELOG = [
     ("2.6.33", [
         "Tự dựng: zoom chuyển động là tùy chọn, mặc định «Không zoom» (không phải video nào cũng cần zoom). Chọn «Chỉ ở câu nhấn mạnh (nhẹ)» thì chỉ giật zoom nhẹ ở câu có số / dấu chấm than, mỗi cảnh tối đa một lần, cách nhau ít nhất 6 giây. «Vừa» và «Mạnh» vẫn như cũ.",
         "Tự dựng: khung mặc định là Ngang 16:9 (YouTube); vẫn chọn được Dọc 9:16 / Vuông.",
-        "Tự dựng nhanh hơn nhiều với video dài: không nghe lại tiếng gốc của video gốc nữa (Tự dựng tắt tiếng gốc; trước đây bước này nghe cả giờ video bằng AI trên CPU nên báo còn hơn 1 giờ). Thử video 1080p dài 1 giờ: phân tích hình ~1,5 phút. SmartCut không đổi.",
-        "Tự dựng: giọng và video chọn trong hộp hiện ngay lên timeline, thư viện và khung xem lúc đang phân tích (xem / nghe được), không để Edit trống.",
-        "Tự dựng: nghe giọng TTS bằng Whisper large-v3 (chính xác nhất, mốc từng từ) khi máy có GPU hoặc đã tải large-v3; máy chỉ có CPU và chưa tải thì dùng medium, chế độ an toàn dùng medium. Nhật ký ghi rõ mô hình đã dùng.",
+        "Tự dựng chạy bằng GPU: máy có card NVIDIA mà chưa có thư viện GPU (CUDA) thì tự tải (~1 GB, một lần) trước khi phân tích, thay vì lặng lẽ nghe bằng CPU (lý do 2.6.31 báo còn hơn 1 giờ). Thanh tiến trình luôn ghi [GPU] hay [CPU: lý do]; nhật ký ghi tên card.",
+        "Tự dựng: giọng TTS nghe bằng Whisper large-v3 trên GPU (mốc từng từ, cắt chính xác); tiếng gốc của video vẫn được nghe để ghép cảnh theo nghĩa (bằng medium nếu máy đã có, nhanh hơn). CPU chỉ là dự phòng khi GPU lỗi / chế độ an toàn, ghi rõ lý do. SmartCut không đổi.",
+        "Tự dựng: giọng và video chọn trong hộp hiện ngay lên timeline, thư viện và khung xem lúc bấm chạy; nghe xong giọng là phụ đề lên hàng Chữ ngay, chọn xong cảnh thì các con trỏ đặt từng cảnh lên timeline.",
         "Tự dựng: tự chậm / nhanh cảnh trong khoảng 0,8–1,25× (trước đây 0,7–1,35×) cho nhìn tự nhiên; cảnh vẫn 2–4 giây theo nhịp lời đọc.",
     ]),
     ("2.6.32", [

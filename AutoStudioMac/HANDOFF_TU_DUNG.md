@@ -58,3 +58,8 @@ Build bản cài Windows: đẩy cùng commit lên `autostudio-v2630-tu-dung-bui
 - pick_voice_model() chạy trong tiến trình tính: large-v3 nếu GPU hoặc đã tải; CPU chưa tải -> medium; an toàn -> medium.
 - speed_for: 0,8 / 1,25.
 - tudung_asr_check.py + workflow windows-autostudio-tu-dung-asr-check.yml: thử whisper thật trên Windows (edge-tts giọng thật).
+
+## Sửa lại (Tâm: «không nghe tiếng gốc sao biết chỗ nào», «máy tao có card mà»)
+- use_src=True trở lại. Nguyên nhân chậm khả năng cao: card NVIDIA nhưng chưa có thư viện CUDA (asr.gpu_info = need_cuda) -> SmartCut tab hỏi tải, Tự dựng thì không -> chạy CPU. Nay ensure_cuda() trong luồng nền của Tự dựng tự tải packs.Cuda.
+- Tiến trình tính: set_device() gắn [GPU]/[CPU: lý do] trước mỗi dòng tiến độ; trace tên card (nvidia-smi). pick_voice_model: GPU -> large-v3; CPU -> medium + lý do.
+- Bọc transcribe (_first_result): lần gọi đầu (giọng TTS) ghi <ra>.part phụ đề -> show_part() đặt sớm lên hàng Chữ (_early); các lần sau (tiếng gốc) large-v3 -> medium nếu đã tải; ghi thời gian nghe từng tệp.

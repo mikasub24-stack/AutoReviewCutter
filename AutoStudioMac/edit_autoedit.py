@@ -128,24 +128,24 @@ def voice_file(ff, voices, folder=DATA, run=None):
 
 # ------------------------------------------------------------------ SmartCut
 def pick_voice_model(safe=False, log=lambda t: None):
-    """Mô hình nghe giọng TTS để cắt khớp lời (mốc thời gian từng từ): large-v3 (chính xác nhất).
-    Chỉ dùng mô hình nhỏ hơn khi máy không chạy nổi: chế độ an toàn (CPU sau khi bị sập), hoặc máy không có GPU và chưa tải large-v3."""
+    """Mô hình nghe giọng TTS để cắt khớp lời (mốc thời gian từng từ): large-v3 trên GPU (đường chạy chính).
+    CPU chỉ là dự phòng (GPU lỗi / chế độ an toàn sau khi bị sập): dùng medium cho nhanh và ghi rõ lý do."""
     from smartcut import asr
     import edit_autosub
+    gpu, why = False, ""
     if safe:
-        m, _ = edit_autosub.pick_model(asr, "medium")
-        log("Nghe giọng: chế độ an toàn (CPU) nên dùng mô hình '%s' thay cho large-v3 cho nhanh." % m)
-        return m
-    gpu = False
-    try:
-        gpu = asr.on_gpu()
-    except Exception:
-        gpu = False
-    if asr.model_ready("large-v3") or gpu:
-        log("Nghe giọng bằng mô hình 'large-v3' (chính xác nhất) trên %s%s." % ("GPU" if gpu else "CPU", "" if asr.model_ready("large-v3") else ", lần đầu tải ~3 GB"))
+        why = "chế độ an toàn sau khi phần GPU bị sập"
+    else:
+        try:
+            st, txt = asr.gpu_info()
+            gpu, why = st == "gpu", txt
+        except Exception as e:
+            why = str(e)[:120]
+    if gpu:
+        log("Nghe giọng bằng 'large-v3' trên GPU%s." % ("" if asr.model_ready("large-v3") else " (lần đầu tải mô hình ~3 GB)"))
         return "large-v3"
     m, _ = edit_autosub.pick_model(asr, "medium")
-    log("Nghe giọng: máy chạy CPU và chưa tải 'large-v3' (~3 GB, chậm trên CPU) nên dùng '%s'. Tải large-v3 ở «Tải dữ liệu cần thiết» để cắt chính xác hơn." % m)
+    log("Nghe giọng bằng CPU vì %s: dùng '%s' thay cho large-v3 cho nhanh." % (why, m))
     return m
 
 
@@ -155,7 +155,7 @@ def session_for(voice, videos, pace="fast", model="medium", lang="vi"):
     S.files, S.audios = list(videos), [voice]
     c = S.cfg
     c.update(rhythm="phrase", pace=pace, model=model, lang=lang, trim=False,           # giọng TTS: giữ nguyên thời gian (không cắt khoảng lặng) để khớp đúng timeline
-             use_src=False, neural=True,      # không nghe lại tiếng gốc của video (Tự dựng tắt tiếng gốc; nghe bằng CPU mất cả giờ với video dài)
+             use_src=True, neural=True,       # nghe tiếng gốc: ghép cảnh theo nghĩa giữa lời TTS và lời gốc (kèm hình); có bộ nhớ đệm, lần sau không nghe lại
              vis_on=True, avoid_head=True, fill=True, floor=3.0, gap=15.0, Lmax=4.0,
              ppl_on=True, ppl_strict=False, main_on=False, keep_order=False, cameo=False, cameo_every=0.0)
     return S
