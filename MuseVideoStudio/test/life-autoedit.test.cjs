@@ -7,39 +7,54 @@ const AE = require('../src/life-autoedit.cjs');
 const tl = scenes => ({ scenes: scenes.map((s, i, a) => ({ t0: s[0], t1: s[1], place: s[2] || 'mountain', tod: s[3] || 'day', captions: s[4] || [] })) });
 const look = (luma, motion = 4, fx = .5, fy = .5) => ({ luma, motion, fx, fy });
 
-test('Tự dựng: phóng vào / ra xen kẽ, giật zoom đầu cảnh, cảnh đầu không giật', () => {
-  const shots = AE.plan(tl([[0, 5], [5, 10], [10, 15], [15, 20]]), []);
-  assert.deepEqual(shots.map(s => s.push), [.085, -.07, .085, -.07]);
-  assert.equal(shots[0].punch, 0);
-  assert.equal(shots[1].punch, .11);
-  assert.ok(shots.every(s => !s.tr), 'cùng nơi, cùng giờ: không chớp');
+test('Tự dựng: cắt theo nhịp lời ở đầu từng câu kể, câu dài chia đều ~2,9 giây, khung rộng / chặt xen kẽ', () => {
+  const caps = [{ t0: 0.4, t1: 3, text: 'a' }, { t0: 3.2, t1: 5, text: 'b' }, { t0: 5.5, t1: 12, text: 'c' }, { t0: 13, t1: 13.8, text: 'd' }];
+  const cuts = AE.cutsOf({ captions: caps }, 0, 14);
+  assert.deepEqual(cuts.slice(0, 2), [0, 3.2], 'câu đầu sát đầu cảnh không cắt thêm');
+  assert.ok(cuts.includes(5.5), 'đầu câu thành cú cắt');
+  assert.ok(!cuts.includes(13), 'câu cuối sát hết cảnh không cắt (còn dưới 1,2 giây)');
+  const gaps = cuts.map((c, k) => (cuts[k + 1] || 14) - c);
+  assert.ok(gaps.every(g => g >= 1.6 && g <= 4.4), 'mỗi cú máy 1,6–4,4 giây: ' + gaps);
+  const shots = AE.plan(tl([[0, 14, 'mountain', 'day', caps], [14, 20, 'mountain']]), []);
+  assert.equal(shots.length, cuts.length + 2);
+  shots.forEach((s, k) => { assert.equal(s.zb, k % 2 ? .12 : 0); assert.equal(s.push, k % 2 ? -.05 : .07); });
+  assert.equal(shots[0].punch, 0, 'cú đầu phim không giật');
+  assert.ok(shots.slice(1).every((s, k) => s.punch === ((k + 1) % 2 ? .08 : 0) || s.t0 === 14), 'cú chặt giữa cảnh giật nhẹ, cú rộng không');
+  for (let k = 1; k < shots.length; k++) assert.equal(shots[k].t0, shots[k - 1].t1, 'cú máy nối liền');
 });
 
-test('Tự dựng: chớp trắng khi đổi nơi, chớp đen khi đổi giờ, cách nhau ít nhất ba cảnh', () => {
+test('Tự dựng: chớp trắng khi đổi nơi, chớp đen khi đổi giờ, cách nhau ít nhất ba cảnh, chỉ ở cú đầu cảnh', () => {
   const shots = AE.plan(tl([[0, 4, 'mountain'], [4, 8, 'fortress'], [8, 12, 'mountain'], [12, 16, 'mountain'], [16, 20, 'mountain', 'night']]), []);
-  assert.equal(shots[1].tr, 'flash');
-  assert.equal(shots[2].tr, '', 'chỗ đổi nơi sát ngay sau không chớp thêm');
-  assert.equal(shots[4].tr, 'black');
-  assert.equal(shots[4].punch, 0, 'chớp đen thì không giật zoom');
+  const first = i => shots.find(s => s.i === i);
+  assert.equal(first(1).tr, 'flash');
+  assert.equal(first(2).tr, '', 'chỗ đổi nơi sát ngay sau không chớp thêm');
+  assert.equal(first(4).tr, 'black');
+  assert.equal(first(4).punch, 0, 'chớp đen thì không giật zoom');
+  assert.equal(shots.filter(s => s.tr).length, 2);
 });
 
-test('Tự dựng: giật zoom đúng lúc đọc câu có số / chấm than, không sát đầu / cuối cảnh', () => {
-  const caps = [{ t0: 10.1, t1: 11, text: '500 men!' }, { t0: 11.5, t1: 13, text: 'They waited.' }, { t0: 13.2, t1: 15, text: 'At 3 a.m. they moved' }, { t0: 19.9, t1: 20, text: 'Fire!' }];
-  const [s] = AE.plan(tl([[10, 20, 'mountain', 'day', caps]]), []);
-  assert.deepEqual(s.beats, [[3.2, .1]]);
+test('Tự dựng: câu có số / chấm than mở cú máy thì giật mạnh; rơi giữa cú máy thì giật đúng lúc đọc', () => {
+  const caps = [{ t0: 10.1, t1: 11, text: 'They held.' }, { t0: 12, t1: 13, text: '500 men!' }];
+  const shots = AE.plan(tl([[10, 14.2, 'mountain', 'day', caps]]), []);
+  assert.equal(shots[1].t0, 12); assert.equal(shots[1].punch, .14);
+  const one = AE.plan(tl([[10, 13, 'mountain', 'day', [{ t0: 11.2, t1: 12.5, text: 'At 3 a.m.' }]]]), []);
+  assert.equal(one.length, 1, 'còn dưới 1,2 giây sau câu: không cắt');
+  assert.deepEqual(one[0].beats, [[1.2, .1]]);
 });
 
-test('Tự dựng: phóng về phía chủ thể (có giới hạn), lia ngang chỉ khi máy quay đứng yên', () => {
-  const shots = AE.plan(tl([[0, 5], [5, 10]]), [look(.46, 6, .95, .1), look(.46, .4, .5, .5)]);
-  assert.equal(shots[0].fx, .7); assert.equal(shots[0].fy, .38); assert.equal(shots[0].pan, 0);
-  assert.equal(shots[1].pan, .7); assert.equal(shots[1].zb, .12); assert.equal(shots[1].push, 0);
+test('Tự dựng: khung chặt nhắm chủ thể (có giới hạn), lia ngang chỉ khi máy quay đứng yên', () => {
+  const moving = AE.plan(tl([[0, 2.5], [2.5, 5]]), [look(.46, 6, .95, .1), look(.46, 6, .95, .1)]);
+  assert.equal(moving[1].fx, .7); assert.equal(moving[1].fy, .38); assert.ok(moving.every(s => !s.pan));
+  const still = AE.plan(tl([[0, 2.9]]), [look(.46, .4)]);
+  assert.equal(still[0].pan, .7); assert.equal(still[0].zb, .12); assert.equal(still[0].push, 0);
 });
 
 test('Tự dựng: cân sáng theo giờ trong ngày, cảnh đêm không bị làm sáng như ban ngày', () => {
-  const [day, night, bright] = AE.plan(tl([[0, 5, 'm', 'day'], [5, 10, 'm', 'night'], [10, 15, 'm', 'day']]), [look(.30), look(.22), look(.75)]);
-  assert.equal(day.br, .07);
-  assert.equal(night.br, 0, 'đêm tối sẵn: giữ nguyên');
-  assert.ok(bright.br < 0);
+  const shots = AE.plan(tl([[0, 4, 'm', 'day'], [4, 8, 'm', 'night'], [8, 12, 'm', 'day']]), [look(.30), look(.22), look(.75)]);
+  const br = i => shots.filter(s => s.i === i).map(s => s.br);
+  assert.ok(br(0).every(v => v === .07));
+  assert.ok(br(1).every(v => v === 0), 'đêm tối sẵn: giữ nguyên');
+  assert.ok(br(2).every(v => v < 0));
 });
 
 test('Tự dựng tắt từng phần thì bộ lọc trống, khâu xuất như cũ', () => {

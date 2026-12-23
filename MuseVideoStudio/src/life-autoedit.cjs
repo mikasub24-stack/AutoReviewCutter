@@ -59,41 +59,74 @@ function measure(raw) {
   return { luma: sum / (n * N * 255), motion: n > 1 ? mot / ((n - 1) * N) : 0, fx: w ? sx / w : .5, fy: w ? sy / w : .5 };
 }
 
-// Kế hoạch dựng từng cảnh của timeline. looks[i] = kết quả inspect của cảnh i (hoặc null).
+// Nhịp dựng: mỗi cảnh Live3D (~20 giây) được chia thành nhiều cú máy ngắn ngay chỗ bắt đầu từng câu kể (như «✨ Tự dựng» của AutoStudio
+// cắt ở đầu câu). Cú máy kề nhau đổi khung rộng / khung chặt (phóng 12 % về phía chủ thể)
+// nên mỗi câu kể là một «cú cắt» trên cùng hình Live3D, không vẽ thêm gì. Câu dài / đoạn chỉ có tiếng trận chia đều ~2,9 giây.
+const MIN_SHOT = 1.6, PACE = 2.9, TIGHT = .12;   // nhịp ~2,9 giây một cú máy như «Vừa» của AutoStudio
+function cutsOf(sc, t0, t1) {
+  const cuts = [t0];
+  const caps = (Array.isArray(sc.captions) ? sc.captions : []).map(c => Number(c && c.t0)).filter(Number.isFinite).sort((a, b) => a - b);
+  for (const c of caps) if (c - cuts[cuts.length - 1] >= MIN_SHOT && t1 - c >= 1.2) cuts.push(c);
+  const all = [...cuts, t1], out = [];
+  for (let k = 0; k < all.length - 1; k++) {                       // khoảng dài không lời (tiếng trận): chia đều
+    const a = all[k], b = all[k + 1], n = b - a > PACE * 1.5 ? Math.round((b - a) / PACE) : 1;   // câu dài / đoạn tiếng trận dài: chia đều
+    out.push(a);
+    for (let m = 1; m < n; m++) out.push(+(a + (b - a) * m / n).toFixed(3));
+  }
+  return out;
+}
+// Kế hoạch dựng của timeline: danh sách cú máy { i (cảnh), t0, t1, push, punch, beats, fx, fy, pan, zb, tr, br }.
+// looks[i] = kết quả inspect của cảnh i (hoặc null).
 function plan(timeline, looks = [], input = {}) {
   const o = normalize(input), scenes = Array.isArray(timeline && timeline.scenes) ? timeline.scenes : [];
-  const out = []; let lastTr = -9, nTr = 0, panN = 0;
+  const out = []; let lastTr = -9, nTr = 0, panN = 0, g = 0;
   scenes.forEach((sc, i) => {
     const t0 = Number(sc.t0) || 0, t1 = Number(sc.t1) || t0, d = t1 - t0;
     const look = looks[i] || null, prev = i ? scenes[i - 1] : null;
-    const shot = { i, t0, t1, push: 0, punch: 0, beats: [], fx: .5, fy: .5, pan: 0, zb: 0, tr: '', br: 0 };
-    if (d < .4) { out.push(shot); return; }
-    if (o.motion) {
-      shot.push = i % 2 === 0 ? .085 : -.07;                                  // phóng chậm vào / ra xen kẽ
-      if (i > 0 && (i % 2 === 1 || (prev && prev.place !== sc.place))) shot.punch = .11;   // giật zoom đầu cảnh
-      if (look) {                                                             // phóng về phía chủ thể, không lệch quá xa giữa khung
-        shot.fx = +clamp(.5 + (look.fx - .5) * .6, .3, .7).toFixed(3);
-        shot.fy = +clamp(.5 + (look.fy - .5) * .5, .38, .6).toFixed(3);
-        if (look.motion < STILL && d >= 2.5) {                                // máy quay gần như đứng yên: lia ngang trên khung phóng sẵn 12 %
-          shot.pan = panN++ % 2 === 0 ? .7 : -.7; shot.zb = .12; shot.push = 0;
+    const blank = (a, b) => ({ i, t0: a, t1: b, push: 0, punch: 0, beats: [], fx: .5, fy: .5, pan: 0, zb: 0, tr: '', br: 0 });
+    if (d < .4) { out.push(blank(t0, t1)); return; }
+    let tr = '';
+    if (o.trans && i > 0 && prev && i - lastTr >= 3) {                       // chớp chuyển cảnh: chỉ ở chỗ chuyện thật sự đổi nơi / đổi giờ
+      tr = prev.place !== sc.place ? 'flash' : prev.tod !== sc.tod ? 'black' : sc.chapter && sc.chapter !== prev.chapter ? (nTr % 2 ? 'black' : 'flash') : '';
+      if (tr) { lastTr = i; nTr++; }
+    }
+    let br = 0;
+    if (o.light && look) {                                                    // cân sáng về mức của giờ trong ngày
+      const target = LIGHT[sc.tod] || LIGHT.day, v = clamp((target - look.luma) * .5, -.07, .07);
+      if (Math.abs(v) >= .015) br = +v.toFixed(3);
+    }
+    const still = !!(look && look.motion < STILL);
+    const caps = (Array.isArray(sc.captions) ? sc.captions : []).filter(c => c && Number.isFinite(Number(c.t0)));
+    const cuts = o.motion ? cutsOf(sc, t0, t1) : [t0];
+    cuts.forEach((a, j) => {
+      const b = j + 1 < cuts.length ? cuts[j + 1] : t1, shot = blank(a, b);
+      if (j === 0) { shot.tr = tr; }
+      shot.br = br;
+      if (o.motion) {
+        const tight = g % 2 === 1, emph = caps.find(c => Math.abs(Number(c.t0) - a) < .05 && EMPH.test(String(c.text || '')));
+        shot.push = tight ? -.05 : .07;                                       // khung rộng phóng chậm vào, khung chặt thu chậm ra
+        if (tight) shot.zb = TIGHT;
+        if (look) {                                                           // khung chặt nhắm chủ thể, khung rộng chỉ lệch nhẹ
+          const k = tight ? .8 : .5;
+          shot.fx = +clamp(.5 + (look.fx - .5) * k, .3, .7).toFixed(3);
+          shot.fy = +clamp(.5 + (look.fy - .5) * k * .8, .38, .6).toFixed(3);
+        }
+        if (still && !tight && b - a >= 2.5) {                                // máy Live3D gần như đứng yên: lia ngang trên khung phóng sẵn 12 %
+          shot.pan = panN++ % 2 === 0 ? .7 : -.7; shot.zb = TIGHT; shot.push = 0;
+        }
+        if (j === 0) { if (i > 0 && (i % 2 === 1 || (prev && prev.place !== sc.place))) shot.punch = .11; }
+        else if (tight) shot.punch = .08;                                     // cú cắt sang khung chặt giữa cảnh: giật nhẹ
+        if (emph) shot.punch = .14;                                           // câu có số / chấm than mở cú máy: giật mạnh hơn
+        if (shot.tr === 'black') shot.punch = 0;
+        let last = -9;
+        for (const c of caps) {                                               // câu nhấn mạnh rơi giữa cú máy: giật zoom đúng lúc đọc
+          const at = Number(c.t0) - a;
+          if (!EMPH.test(String(c.text || '')) || !(at >= .35) || at > b - a - .25 || at - last < 2 || shot.beats.length >= 3) continue;
+          shot.beats.push([+at.toFixed(3), .1]); last = at;
         }
       }
-      let last = -9;
-      for (const c of Array.isArray(sc.captions) ? sc.captions : []) {      // giật zoom đúng lúc đọc câu nhấn mạnh
-        const a = Number(c && c.t0) - t0;
-        if (!EMPH.test(String(c && c.text || '')) || !(a >= .35) || a > d - .25 || a - last < 2 || shot.beats.length >= 3) continue;
-        shot.beats.push([+a.toFixed(3), .1]); last = a;
-      }
-    }
-    if (o.trans && i > 0 && prev && i - lastTr >= 3) {                       // chớp chuyển cảnh: chỉ ở chỗ chuyện thật sự đổi nơi / đổi giờ
-      const tr = prev.place !== sc.place ? 'flash' : prev.tod !== sc.tod ? 'black' : sc.chapter && sc.chapter !== prev.chapter ? (nTr % 2 ? 'black' : 'flash') : '';
-      if (tr) { shot.tr = tr; lastTr = i; nTr++; if (tr === 'black') shot.punch = 0; }
-    }
-    if (o.light && look) {                                                    // cân sáng về mức của giờ trong ngày
-      const target = LIGHT[sc.tod] || LIGHT.day, br = clamp((target - look.luma) * .5, -.07, .07);
-      if (Math.abs(br) >= .015) shot.br = +br.toFixed(3);
-    }
-    out.push(shot);
+      out.push(shot); g++;
+    });
   });
   return out;
 }
@@ -153,7 +186,7 @@ function videoFilter({ shots, finish = '', look = '', subs = '', W = 1920, H = 1
 // Dòng tóm tắt cho tiến độ / nhật ký dựng.
 function summary(shots) {
   const c = k => shots.filter(k).length;
-  return `Tự dựng: ${c(s => s.push || s.zb)} cảnh phóng chậm, ${c(s => s.punch) + shots.reduce((a, s) => a + s.beats.length, 0)} chỗ giật zoom, ${c(s => s.pan)} cảnh lia ngang, ${c(s => s.tr)} chỗ chớp chuyển cảnh, ${c(s => s.br)} cảnh cân sáng`;
+  return `Tự dựng: ${shots.length} cú máy theo nhịp lời, ${c(s => s.push || s.zb)} cú phóng chậm, ${c(s => s.punch) + shots.reduce((a, s) => a + s.beats.length, 0)} chỗ giật zoom, ${c(s => s.pan)} cú lia ngang, ${c(s => s.tr)} chỗ chớp chuyển cảnh, ${new Set(shots.filter(s => s.br).map(s => s.i)).size} cảnh cân sáng`;
 }
 
-module.exports = { PUNCH_LEN, TRANS_LEN, LIGHT, normalize, inspect, measure, plan, factorAt, motionFilter, lightFilter, videoFilter, summary };
+module.exports = { cutsOf, PUNCH_LEN, TRANS_LEN, LIGHT, normalize, inspect, measure, plan, factorAt, motionFilter, lightFilter, videoFilter, summary };
