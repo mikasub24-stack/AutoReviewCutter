@@ -7,4 +7,6 @@ Auto Studio 2.6.33 - Tự dựng: zoom là tùy chọn, mặc định không zoo
 - Giọng TTS nghe bằng large-v3 trên GPU; tiếng gốc vẫn nghe để ghép cảnh theo nghĩa (medium nếu đã có). CPU chỉ là dự phòng, ghi rõ lý do. SmartCut không đổi.
 - Lúc đang chạy: giọng và video hiện ngay trên timeline / thư viện / khung xem; nghe xong giọng là phụ đề lên hàng Chữ.
 - Tốc độ cảnh tự chỉnh trong 0,8–1,25×; cảnh 2–4 giây theo nhịp lời đọc.
+- Nghe giọng nhanh hơn (SmartCut + Tự dựng, chỉ phần nghe): tiếng gốc video nghe theo lô 16 đoạn cùng lúc trên GPU và bằng medium nếu đã có; lời review vẫn large-v3, mốc cắt không đổi.
+- Tự dựng: thư viện GPU (CUDA) và large-v3 tải ngay trong app, có thanh tiến trình.
 - Giữ các bản sửa 2.6.31 / 2.6.32: chống văng app, zoom (khi bật) hướng đúng chủ thể ở bản xuất, nút Dừng dễ thấy.

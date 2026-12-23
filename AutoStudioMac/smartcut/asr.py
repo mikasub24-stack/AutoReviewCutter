@@ -293,6 +293,43 @@ def _chunk_save(key, ci, segs, wl, language):
         pass
 
 
+BATCH = [16]               # so doan 30 giay nghe CUNG LUC tren GPU (faster-whisper BatchedInferencePipeline): tieng goc video dai nhanh gap nhieu lan
+_batched_models = {}
+
+
+def _batched(m):
+    from faster_whisper import BatchedInferencePipeline
+    k = id(m)
+    if k not in _batched_models:
+        _batched_models[k] = BatchedInferencePipeline(model=m)
+    return _batched_models[k]
+
+
+def _decode(m, dev, audio, lang, task, words, bs, use_vad):
+    """Nghe mot doan audio. Tieng goc / ban dich (khong can moc tung tu) tren GPU: nghe theo LO (batch) — nhanh gap nhieu lan voi audio dai.
+    Loi lo (ban faster-whisper cu, het bo nho card...) -> lo nho hon -> nghe tuan tu nhu truoc. Loi review (moc tung tu) van nghe tuan tu nhu cu."""
+    if dev == "cuda" and not words and use_vad and not STATE.get("no_batch"):
+        while True:
+            try:
+                bp = _batched(m)
+                it, info = bp.transcribe(audio, language=lang, task=task or "transcribe", beam_size=bs, batch_size=BATCH[0],
+                                         condition_on_previous_text=False, without_timestamps=True)
+                return list(it), info                              # chay het o day: loi bat duoc ngay, khong o giua vong doc
+            except Exception as e:
+                low = str(e).lower()
+                if "out of memory" in low and BATCH[0] > 2:
+                    BATCH[0] //= 2
+                    _log("nghe theo lo: het bo nho card -> lo %d" % BATCH[0])
+                    continue
+                if vad_missing(e):
+                    raise
+                STATE["no_batch"] = True
+                _log("nghe theo lo khong duoc (%s) -> nghe tuan tu" % str(e)[:200])
+                break
+    return m.transcribe(audio, language=lang, task=task or "transcribe", vad_filter=use_vad, word_timestamps=words,
+                        beam_size=bs, condition_on_previous_text=False)
+
+
 def vad_missing(e):
     """Loi do thieu file mo hinh loc im lang (faster_whisper/assets/silero_vad*.onnx) - Nuitka co the khong dong goi file du lieu cua goi."""
     t = str(e).lower()
@@ -344,8 +381,7 @@ def transcribe(path, model="medium", lang=None, words=False, progress=lambda f: 
                 use_vad = not STATE.get("no_vad")
                 while True:
                     try:
-                        it, info = m.transcribe(audio, language=lang, task=task or "transcribe", vad_filter=use_vad, word_timestamps=words,
-                                                beam_size=bs, condition_on_previous_text=False)
+                        it, info = _decode(m, dev, audio, lang, task, words, bs, use_vad)
                         language = language or info.language
                         csegs, cwl = [], []
                         for sg in it:

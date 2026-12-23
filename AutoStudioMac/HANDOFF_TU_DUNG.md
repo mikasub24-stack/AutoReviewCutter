@@ -63,3 +63,9 @@ Build bản cài Windows: đẩy cùng commit lên `autostudio-v2630-tu-dung-bui
 - use_src=True trở lại. Nguyên nhân chậm khả năng cao: card NVIDIA nhưng chưa có thư viện CUDA (asr.gpu_info = need_cuda) -> SmartCut tab hỏi tải, Tự dựng thì không -> chạy CPU. Nay ensure_cuda() trong luồng nền của Tự dựng tự tải packs.Cuda.
 - Tiến trình tính: set_device() gắn [GPU]/[CPU: lý do] trước mỗi dòng tiến độ; trace tên card (nvidia-smi). pick_voice_model: GPU -> large-v3; CPU -> medium + lý do.
 - Bọc transcribe (_first_result): lần gọi đầu (giọng TTS) ghi <ra>.part phụ đề -> show_part() đặt sớm lên hàng Chữ (_early); các lần sau (tiếng gốc) large-v3 -> medium nếu đã tải; ghi thời gian nghe từng tệp.
+
+## Nghe nhanh (Tâm cho phép sửa phần nghe của SmartCut, chỉ phần nghe)
+- Ảnh SmartCut của Tâm: GPU có dùng; nghe tiếng gốc large-v3 34 phút mới 73%.
+- asr._decode(): words=False trên cuda -> BatchedInferencePipeline batch 16 (OOM -> giảm; lỗi khác -> STATE no_batch, tuần tự). Lời review (words=True) giữ tuần tự.
+- pipeline.pick_fast_model: GPU + large-v3 + đã có medium -> medium cho tiếng gốc / bản dịch. selftest cập nhật.
+- Không đổi OpenCV / độ nét / hình ảnh / cách cắt.

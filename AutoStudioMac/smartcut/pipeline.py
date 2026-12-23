@@ -137,7 +137,13 @@ def pick_fast_model(c, log, announce=True):
     CPU (khong co CUDA hoac GPU da loi giua chung) -> 'small' cho nhanh, tu tai neu may chua co (~460MB, mot lan)."""
     model = c["model"]
     st = asr.gpu_info()[0]
-    if st == "gpu" or model not in ("medium", "large-v3"):
+    if st == "gpu":
+        if model == "large-v3" and asr.model_ready("medium"):      # tieng goc chi de so nghia: medium nhanh ~2 lan large-v3; loi review van nghe bang large-v3 (moc cat khong doi)
+            if announce:
+                log("Tiếng gốc của video và bản dịch tiếng Anh nghe bằng 'medium' trên GPU cho nhanh (lời review vẫn nghe bằng 'large-v3').")
+            return "medium"
+        return model
+    if model not in ("medium", "large-v3"):
         return model
     if not asr.model_ready("small"):
         log("Máy đang nghe giọng bằng CPU: tải mô hình 'small' (~460MB, một lần) để nghe tiếng gốc của video nhanh hơn…")

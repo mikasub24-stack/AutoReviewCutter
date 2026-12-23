@@ -414,7 +414,12 @@ def run(app_class=None):
             if _pl.pick_fast_model({"model": "large-v3"}, lambda t: None) != "small":
                 raise RuntimeError("máy CPU phải dùng 'small' để nghe tiếng gốc")
             _asr.gpu_info = lambda: ("gpu", "")
+            if _pl.pick_fast_model({"model": "large-v3"}, lambda t: None) != "medium":
+                raise RuntimeError("máy GPU đã có 'medium': tiếng gốc nghe bằng 'medium' cho nhanh (2.6.33)")
+            _asr.model_ready = lambda n: n != "medium"
             if _pl.pick_fast_model({"model": "large-v3"}, lambda t: None) != "large-v3":
+                raise RuntimeError("máy GPU chưa có 'medium' phải giữ mô hình đã chọn")
+            if _pl.pick_fast_model({"model": "small"}, lambda t: None) != "small":
                 raise RuntimeError("máy GPU phải giữ mô hình đã chọn")
         finally:
             _asr.gpu_info, _asr.model_ready, _asr._load = saved

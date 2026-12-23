@@ -41,6 +41,7 @@ def self_cmd(args=()):
 # Lich su phien ban (moi nhat truoc). Hien trong hop thoai 'Có gì mới' va ghi vao README.
 CHANGELOG = [
     ("2.6.33", [
+        "Nghe giọng nhanh hơn (dùng chung cho SmartCut và Tự dựng, chỉ phần nghe): trên GPU, tiếng gốc của video và bản dịch tiếng Anh được nghe theo lô 16 đoạn cùng lúc (faster-whisper BatchedInferencePipeline) thay vì từng đoạn, và bằng 'medium' nếu máy đã có (trước đây large-v3: video dài nghe hơn 30 phút). Lời review / giọng TTS vẫn nghe bằng mô hình đã chọn (large-v3), mốc cắt không đổi. Lô lỗi / hết bộ nhớ card thì tự giảm lô rồi nghe tuần tự như cũ.",
         "Tự dựng: zoom chuyển động là tùy chọn, mặc định «Không zoom» (không phải video nào cũng cần zoom). Chọn «Chỉ ở câu nhấn mạnh (nhẹ)» thì chỉ giật zoom nhẹ ở câu có số / dấu chấm than, mỗi cảnh tối đa một lần, cách nhau ít nhất 6 giây. «Vừa» và «Mạnh» vẫn như cũ.",
         "Tự dựng: khung mặc định là Ngang 16:9 (YouTube); vẫn chọn được Dọc 9:16 / Vuông.",
         "Tự dựng chạy bằng GPU: máy có card NVIDIA mà chưa có thư viện GPU (CUDA) thì tự tải ngay trong app (~1 GB, một lần, kèm large-v3 ~3 GB nếu chưa có) có thanh tiến trình trước khi phân tích, thay vì lặng lẽ nghe bằng CPU (lý do 2.6.31 báo còn hơn 1 giờ). Thanh tiến trình luôn ghi [GPU] hay [CPU: lý do]; nhật ký ghi tên card.",
