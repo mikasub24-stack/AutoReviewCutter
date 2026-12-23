@@ -373,6 +373,27 @@ function beginTracking({ id, prompt, videoSelector = 'video', messageSelector = 
   // Short non-user texts after this prompt, with no clip after them: what Muse said instead of making a clip. 'repeat' = Muse says the prompt is unchanged / is
   // not the edited one, 'blocked' = it cannot make the clip from this frame. Only short texts count, so a copy of a long prompt (or the prompt itself) is
   // never mistaken for Muse's answer. `reply` is the latest such text (shown to the user as is; never put in diagnostics).
+  // Only a capability statement in the current answer is terminal. A still
+  // image or an offer to edit it alone may be a preview of a pending clip.
+  const unavailable=/(?:tính năng |khả năng |công cụ )?(?:tạo|dựng|làm|xuất) (?:video|clip)(?: (?:này|hiện tại|hiện|vẫn|đang|thì|lại|hiện vẫn)){0,4} (?:chưa|không) (?:được (?:hỗ trợ|bật|mở)|khả dụng|có sẵn)|(?:video (?:generation|creation|generation feature)|generating videos?) (?:is |isn['’]t |remains |has been )?(?:(?:currently|still|yet|not) )*(?:unavailable|disabled|not supported|not available|not enabled)|video (?:generation|creation) isn['’]t (?:yet )?available/i;
+  function capabilityReply(scope){
+    if(imageMode||!scope||!s.echoRoot?.isConnected||s.video||mediaNodes(scope).some(v=>following(s.echoRoot,v)))return '';
+    const ids=new Set([...s.echoAliases,s.echoRoot.id,s.echoRoot.getAttribute('data-message-id'),s.echoRoot.getAttribute('data-id')].filter(Boolean));
+    for(const el of scope.querySelectorAll('*')){
+      if(el===s.echoRoot||s.echoRoot.contains(el)||!following(s.echoRoot,el))continue;
+      if(author(el).kind==='user'||el.matches('[data-muse-studio-attempt],.bg-chat-user-bubble,.user-message')||el.querySelector('.bg-chat-user-bubble,[data-muse-studio-attempt]'))return '';
+      if(composer(el)||!visible(el)||el.closest('button,[role="button"],nav,aside,blockquote,pre,code'))continue;
+      if(!recover&&(s.baseline.has(el)||(s.added.get(el)||0)<s.echoEpoch))continue;
+      const ref=el.closest('[data-response-to],[data-parent-message-id],[data-prompt-id]');
+      if(ref&&!ids.has((ref.dataset.responseTo||ref.dataset.parentMessageId||ref.dataset.promptId||'').replace(/^#/,'')))continue;
+      const text=nfc(el.innerText??el.textContent);
+      if(!text||text.length>1800||text.includes(wanted)||!unavailable.test(text))continue;
+      if(!/(?:tài khoản|khu vực|quốc gia|vùng này|your region|your account|this account|your country|this region|this country)/i.test(text))continue;
+      if(el.querySelector('[data-response-to],[data-parent-message-id],[data-prompt-id],blockquote,pre,code,button,[role="button"]'))continue;
+      return text.slice(0,220);
+    }
+    return '';
+  }
   function findRefusal(scope){
     if(!scope||!s.echoRoot?.isConnected)return {};
     const textOf=e=>nfc(e.innerText??e.textContent);
@@ -391,7 +412,7 @@ function beginTracking({ id, prompt, videoSelector = 'video', messageSelector = 
   }
   s.poll=()=>{
     const r=s.pollCore();
-    if(!r.ready){try{const scope=chatBound(),c=findChoice(scope);if(c)r.choice={answered:c.answered};else if(r.echoMatched){const said=findRefusal(scope);if(said.refused)r.refused=said.refused;if(said.reply)r.reply=said.reply;}}catch{}}
+    if(!r.ready){try{const scope=chatBound(),blocked=r.echoMatched&&capabilityReply(scope),c=findChoice(scope);if(blocked){r.refused='unavailable';r.reply=blocked;}else if(c)r.choice={answered:c.answered};else if(r.echoMatched){const said=findRefusal(scope);if(said.refused)r.refused=said.refused;if(said.reply)r.reply=said.reply;}}catch{}}
     return r;
   };
   // Answers that card: 'resend' = send the clip it already made, 'fresh' = create a new one. One click per card.
@@ -639,6 +660,35 @@ function downloadAction({id,phase='auto',soft=false,index=0,native=false}) {
   if(!state)throw Error('Không có video đã gắn với tác vụ này.');
   return state.download({phase,soft,index,native});
 }
+// Read only the clip still bound to this prompt. Keep the request in the
+// account tab (normal browser origin and cookie rules), including blob URLs.
+async function readTrackedClip({id,fingerprint}){
+  const map=globalThis[Symbol.for('MuseVideoStudio.promptTrackers.v1')],s=map?.get(id);
+  const check=()=>{
+    const r=s?.poll();
+    if(!s||map.get(id)!==s||!r.ready||!r.echoMatched||!r.responseMatched||r.fingerprint!==fingerprint||
+       !/^(https:|blob:)/i.test(fingerprint)||s.video?.tagName==='IMG')throw Error('Clip không còn khớp cảnh.');
+  };
+  check();
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),30000);
+  try{
+    const res=await fetch(fingerprint,{signal:controller.signal,credentials:'same-origin',referrerPolicy:'no-referrer'});
+    const max=32*1024*1024;
+    if(res.status!==200||!res.body||Number(res.headers.get('content-length'))>max)throw Error('Không đọc được clip hoàn chỉnh.');
+    const reader=res.body.getReader(),parts=[];let bytes=0;
+    for(;;){
+      const {done,value}=await reader.read();if(done)break;
+      bytes+=value.byteLength;
+      if(bytes>max)throw Error('Clip lớn hơn giới hạn tải dự phòng.');
+      parts.push(value);
+    }
+    const data=await new Promise((resolve,reject)=>{
+      const f=new FileReader();f.onload=()=>resolve(f.result.split(',')[1]);f.onerror=()=>reject(f.error);
+      f.readAsDataURL(new Blob(parts));
+    });
+    check();return data;
+  }finally{clearTimeout(timer);controller.abort();}
+}
 // Reads the bytes of one picture that poll() bound to this prompt. The binding is
 // checked again first, so a picture that changed meanwhile is never saved.
 async function readTrackedImage({id,index=0,maxBytes=62914560}) {
@@ -680,4 +730,4 @@ function answerChoice({id,pick='resend'}) {
   return state.answerChoice({pick});
 }
 function pollBrowserProbe({id}){const s=globalThis[Symbol.for('MuseVideoStudio.promptTrackers.v1')]?.get(id);if(!s)throw Error('Test không còn gắn với tab này.');return s.probe();}
-module.exports={pollBrowserProbe,beginTracking,pollTracking,downloadAction,answerChoice,endTracking,readTrackedImage};
+module.exports={pollBrowserProbe,beginTracking,pollTracking,downloadAction,answerChoice,endTracking,readTrackedImage,readTrackedClip};

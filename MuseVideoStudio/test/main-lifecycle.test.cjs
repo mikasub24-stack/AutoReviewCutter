@@ -29,7 +29,7 @@ const safeStorage = {
   }
 };
 
-async function boot(userData, { initialCookies = {}, ownsLock = true, cookieReadGate, externalLauncher, browserResolver, networkProbe, licenseGate, longTerm, lifetime, wildWriterFactory, pairWriterFactory, pairHudFactory, voiceServiceFactory, domTimeoutMs=20000, logoutResponse=1,closeResponse=1,closeGate,fakePlatform,resourcesPath } = {}) {
+async function boot(userData, { manualFile, initialCookies = {}, ownsLock = true, cookieReadGate, externalLauncher, browserResolver, networkProbe, licenseGate, longTerm, lifetime, wildWriterFactory, pairWriterFactory, pairHudFactory, voiceServiceFactory, domTimeoutMs=20000, logoutResponse=1,closeResponse=1,closeGate,fakePlatform,resourcesPath } = {}) {
   const handlers = new Map(), sessions = new Map(), windows = [], errors = [], notices = [], trashed = [], saveDialogs = [];
   const lifecycle = [],updates=[],menus=[],fakeProcess=fakePlatform?{platform:fakePlatform,env:{PATH:'/usr/bin:/bin'},resourcesPath}:undefined;
   let loaded, quit;
@@ -88,6 +88,7 @@ async function boot(userData, { initialCookies = {}, ownsLock = true, cookieRead
   }
 
   const dialog = {
+    showOpenDialog:async()=>({canceled:!manualFile,filePaths:[manualFile]}),
     showErrorBox: (title, message) => { errors.push({ title, message }); loaded(); },
     showMessageBox:async(_parent,options)=>{notices.push(options);if(['Thoát Muse Video Studio?','Exit Muse Video Studio?'].includes(options.title)){if(closeGate)await closeGate;return{response:closeResponse};}return{response:logoutResponse};},
     showMessageBoxSync: options => { notices.push(options); return 1; },
@@ -1640,5 +1641,48 @@ test('Dọn nhà / Sinh tồn: hai ảnh cùng đuôi giữ đúng tệp và đ�
   assert.notEqual(saved.references[0],saved.references[1]);
   assert.deepEqual(await Promise.all(saved.references.map(f=>fs.readFile(f,'utf8'))),['forest fixture','face fixture']);
   assert.deepEqual([...saved.refList].map(r=>r.file),[...saved.references]);
+ }finally{if(app&&!app.lifecycle.includes('quit'))await app.stop();await fs.rm(dir,{recursive:true,force:true});}
+});
+
+test('Muse story: manual #5 releases the error pause, #2 video unavailable, fallback reads the matched video',{timeout:25000},async()=>{
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),'muse-five-'));
+ const manualFile=path.join(dir,'manual.mp4'),sent=[],pinned=new Map();let app,launched=0,reads=0;
+ try{
+  await fs.writeFile(manualFile,fixtureMp4());
+  await fs.writeFile(path.join(dir,'studio.json'),JSON.stringify({configVersion:2,dispatchRevision:1,settings:{output:dir,accountCount:5,cooldownSeconds:0,dispatchMode:'parallel'}}));
+  app=await boot(dir,{manualFile,browserResolver:()=>'/test/chrome',externalLauncher:async()=>{
+   const account=++launched;let prompt;
+   return {external:true,isDestroyed:()=>false,isSessionEnabled:()=>true,url:()=> 'https://muse.ai/',show:async()=>{},openMuse:async()=>{},close:async()=>{},
+    pinPage:id=>{if(pinned.has(account))throw Error('Busy tab');pinned.set(account,id);},
+    releasePage:id=>{if(pinned.get(account)===id)pinned.delete(account);},
+    evaluate:async(fn,arg)=>{
+      if(fn.name==='beginTracking'){prompt=arg.prompt;return{};}
+      if(fn.name==='submitPrompt'){sent.push({account,prompt});return{clicked:true};}
+      if(fn.name==='browserStop')return{state:'unavailable'};
+      if(fn.name==='pollTracking'){
+       if(account===2)return{ready:false,echoMatched:true,responseMatched:false,refused:'unavailable',reply:'Tính năng tạo video vẫn chưa khả dụng với tài khoản của bạn tại khu vực này.'};
+       if(prompt==='Scene 5')throw Error('Fixture: interrupted on fifth account');
+       return{ready:true,echoMatched:true,responseMatched:true,fingerprint:'blob:https://muse.ai/'+prompt};
+      }
+      if(fn.name==='readTrackedClip'){reads++;assert.equal(arg.fingerprint,'blob:https://muse.ai/Scene 3');return fixtureMp4().toString('base64');}
+      if(fn.name==='downloadAction')return{clicked:true};
+      return null;
+    },captureDownload:async(target,{trigger})=>{if(prompt==='Scene 3')throw Error('Menu missing');await trigger();await fs.writeFile(target,fixtureMp4());}
+   };
+  }});
+  await app.invoke('settings',{...app.invoke('state').settings,browserChoice:'chrome',finishAction:'keep'});
+  for(let i=0;i<5;i++)await app.invoke('browser',i);
+  await app.invoke('add',Array.from({length:60},(_,i)=>({prompt:'Scene '+(i+1),kind:'story',storyId:'demo',number:i+1})));
+  await app.invoke('start',{kind:'story'});
+  await until(()=>app.invoke('state').jobs[4].status==='failed');
+  await app.invoke('attachVideo',{id:app.invoke('state').jobs[4].id});
+  await until(()=>!app.invoke('state').active,17000);
+  const {jobs}=app.invoke('state');
+  assert.equal(jobs.filter(j=>j.status==='completed').length,60,JSON.stringify(jobs.filter(j=>j.error).map(j=>j.error)));
+  assert.equal(jobs[4].manual,true);assert.equal(reads,1);assert.equal(pinned.size,0);
+  assert.equal(sent.filter(x=>x.account===2).length,1);assert.equal(sent.length,61);
+  assert.equal(new Set(jobs.map(j=>j.output)).size,60);
+  for(const j of jobs)assert.deepEqual(await fs.readFile(j.output),fixtureMp4());
+  await app.stop();
  }finally{if(app&&!app.lifecycle.includes('quit'))await app.stop();await fs.rm(dir,{recursive:true,force:true});}
 });

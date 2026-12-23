@@ -13,7 +13,7 @@ const {chatDiagnostics}=require('./chat-diagnostics.cjs');
 const {submitPrompt}=require('./submit-prompt.cjs');
 const {ensureAttachmentInput,composerAttachmentSnapshot}=require('./attachment-input.cjs');
 const {imageSources,attachmentState}=require('./attachment-ready.cjs');
-const {beginTracking,pollTracking,downloadAction,answerChoice,endTracking,readTrackedImage}=require('./muse-tracker.cjs');
+const {beginTracking,pollTracking,downloadAction,answerChoice,endTracking,readTrackedImage,readTrackedClip}=require('./muse-tracker.cjs');
 const { decodeDataUrl,saveImageBuffer,sniffImage } = require('./image-save.cjs');
 const {captureElectronDownload,validateVideo}=require('./download-capture.cjs');
 const {triggerDownload}=require('./download-trigger.cjs');
@@ -102,7 +102,7 @@ const defaults = { language:'en', accountSessionIds:{}, dispatchMode:'parallel',
 function ui(vi,en){return settings?.language==='vi'?vi:en;}
 async function atomic(file, data) { await fs.writeFile(file + '.tmp', typeof data === 'string' ? data : JSON.stringify(data, null, 2)); await fs.rename(file + '.tmp', file); }
 function snapshot() {
-  return {version:app.getVersion?.()||require('../package.json').version,jobs:queue.jobs,resting:queue.exhaustedAccounts().sort((a,b)=>a-b),restingUntil:queue.exhausted.size?queue.nextExhaustedAt():0,settings,license:licenseManager?.status(),payment:paymentDetails,starting,stopping,testing,startError,browserTests:Array.from({length:settings.accountCount},(_,index)=>{const t=browserTests.get(index),live=Boolean(t?.browser&&t.browser===browsers.get(index)&&!t.browser.isDestroyed()),status=t?.status==='ready'&&!live?'stale':t?.status||'not-tested';return {index,status,message:status==='stale'?'Trình duyệt đã đóng hoặc đổi · Test lại':t?.message||'Câu bắt đầu: tùy chọn',echoSeen:live&&Boolean(t?.echoSeen),replySeen:live&&Boolean(t?.replySeen)};}),resettingAccounts:[...resettingAccounts],active:queue.active,paused:queue.paused,merging,mergeProgress,mergedOutput,mergeError,packaging,packageProgress,editPackageDir,packageError,restore:{...restoreState,stories:settings.restoreStories||{}},wild:{...wildState,stories:settings.wildStories||{},write:wildWriter?.status()||{},build:wildBuilder?.status()||{}},pair:{...pairState,stories:settings.pairStories||{},write:pairWriter?.status()||{}},maphist:{...mapState,runs:settings.mapRuns||{},write:mapWriter?.status()||{},build:mapService?.status()||{}},life:{...(lifeFeature?.status()||{runs:{}}),unreal:unrealSetup?.status()||{}},story:{...(storyService?.status()||{}),analyze:storyAnalyzer?.status()||{},voice:voiceService?.status()||{}},
+  return {version:app.getVersion?.()||require('../package.json').version,jobs:queue.jobs,noVideo:queue.active?[...queue.noVideo]:[],resting:queue.exhaustedAccounts().sort((a,b)=>a-b),restingUntil:queue.exhausted.size?queue.nextExhaustedAt():0,settings,license:licenseManager?.status(),payment:paymentDetails,starting,stopping,testing,startError,browserTests:Array.from({length:settings.accountCount},(_,index)=>{const t=browserTests.get(index),live=Boolean(t?.browser&&t.browser===browsers.get(index)&&!t.browser.isDestroyed()),status=t?.status==='ready'&&!live?'stale':t?.status||'not-tested';return {index,status,message:status==='stale'?'Trình duyệt đã đóng hoặc đổi · Test lại':t?.message||'Câu bắt đầu: tùy chọn',echoSeen:live&&Boolean(t?.echoSeen),replySeen:live&&Boolean(t?.replySeen)};}),resettingAccounts:[...resettingAccounts],active:queue.active,paused:queue.paused,merging,mergeProgress,mergedOutput,mergeError,packaging,packageProgress,editPackageDir,packageError,restore:{...restoreState,stories:settings.restoreStories||{}},wild:{...wildState,stories:settings.wildStories||{},write:wildWriter?.status()||{},build:wildBuilder?.status()||{}},pair:{...pairState,stories:settings.pairStories||{},write:pairWriter?.status()||{}},maphist:{...mapState,runs:settings.mapRuns||{},write:mapWriter?.status()||{},build:mapService?.status()||{}},life:{...(lifeFeature?.status()||{runs:{}}),unreal:unrealSetup?.status()||{}},story:{...(storyService?.status()||{}),analyze:storyAnalyzer?.status()||{},voice:voiceService?.status()||{}},
     crewProgram:crewProgramStatus(),flow:{open:Boolean(flowBrowser&&!flowBrowser.isClosed()),opening:Boolean(flowLaunch)},
     accounts:Array.from({length:Math.max(settings.accountCount,MAX_ACCOUNTS)},(_,index)=>{
       const browser=browsers.get(index),external=settings.browserChoice !== 'builtin';
@@ -503,18 +503,30 @@ async function restoreFrameGuard(job,clip){
   await fs.rm(clip,{force:true}).catch(()=>{});
   throw Error(`Cảnh không bắt đầu từ ảnh đã đưa (giống ${Math.round(sim*100)}%): Muse đã dựng cảnh hoặc người khác. Tự tạo lại lần ${job.driftTries}/${DRIFT_TRIES}.`);
 }
-async function download(muse,job,signal) {
+async function download(muse,job,signal,fingerprint) {
   const outputDir=jobFolder(job);
   const temporary=path.join(outputDir,`.muse-${job.id}-${randomUUID().slice(0,8)}.part`);
   await fs.mkdir(outputDir,{recursive:true});
   let lastNotify=0;
-  const options={signal,trigger:()=>triggerTrackedDownload(muse,job.trackerId||job.id,signal),onProgress:progress=>{
+  const options={signal,timeoutMs:60000,trigger:()=>triggerTrackedDownload(muse,job.trackerId||job.id,signal),onProgress:progress=>{
     if(signal.aborted)return;job.downloadProgress=progress;
     if(Date.now()-lastNotify>300){lastNotify=Date.now();notify();}
   }};
   try{
-    if(muse.external)await muse.captureDownload(temporary,options);
-    else await captureElectronDownload(muse.webContents,temporary,options);
+    try{
+      if(muse.external)await muse.captureDownload(temporary,options);
+      else await captureElectronDownload(muse.webContents,temporary,options);
+      await validateVideo(temporary);
+    }catch(menuError){
+      if(signal.aborted)throw stoppedError();
+      if(!fingerprint)throw menuError;
+      job.stageMessage='Nút tải chưa lưu được clip · đang đọc video của đúng cảnh';notify();
+      const data=await dom(muse,readTrackedClip,{id:job.trackerId||job.id,fingerprint},35000);
+      if(signal.aborted)throw stoppedError();
+      if(typeof data!=='string'||!data.length||data.length>44739244)throw menuError;
+      await fs.rm(temporary,{force:true});
+      await fs.writeFile(temporary,Buffer.from(data,'base64'),{flag:'wx'});
+    }
     if(signal.aborted)throw stoppedError();
     return await finishVideoFile(job,temporary,outputDir,signal);
   }catch(error){await fs.rm(temporary,{force:true}).catch(()=>{});throw error;}
@@ -671,8 +683,19 @@ async function runJobOnce(job,worker,signal,{recover=false}={}) {
   }
   if(job.provider==='flow')return runFlowJob(job,worker,signal,{recover});
   const pinned=recover||Boolean(job.resumeMode);
-  const rest=isChained(job)?queue.exhaustedAccounts():[];   // tài khoản đang nghỉ vì hết hạn mức thì bỏ qua (nếu còn tài khoản khác)
-  const pickNext=()=>{for(let tries=0;tries<settings.accountCount;tries++){const next=nextAccount++%settings.accountCount;if(!(job.avoidAccounts||[]).includes(next+1)&&!rest.includes(next+1))return next;}return nextAccount++%settings.accountCount;};
+  const rest=isChained(job)?queue.exhaustedAccounts():[];
+  const eligible=a=>!queue.dispatching||!queue.videoBlocked(job,a);   // tài khoản đang nghỉ vì hết hạn mức thì bỏ qua (nếu còn tài khoản khác)
+  const pickNext=()=>{
+    let fallback;
+    for(let tries=0;tries<settings.accountCount;tries++){
+      const next=nextAccount++%settings.accountCount;
+      if(!eligible(next+1)||rest.includes(next+1))continue;
+      if(!(job.avoidAccounts||[]).includes(next+1))return next;
+      fallback??=next;
+    }
+    if(fallback!==undefined)return fallback;
+    throw Error('Không còn tài khoản tạo được video.');
+  };
   const want=Math.trunc(Number(job.wantAccount)||0);delete job.wantAccount;   // «Thử TK khác» có chọn đích danh tài khoản
   const slot=want>=1&&want<=settings.accountCount?want-1:pinned&&job.account?Number(job.account)-1:settings.dispatchMode==='parallel'?worker:pickNext();
   validAccount(slot);
@@ -740,6 +763,7 @@ async function runJobOnce(job,worker,signal,{recover=false}={}) {
     await step(save());
   }
   const trackerId=job.trackerId||job.id;
+  let release=false;
   try{
     await step(dom(muse,beginTracking,{id:trackerId,prompt,mediaKind:isPhoto(job)?'image':'video',imageSelector:settings.image||'img',videoSelector:settings.video,messageSelector:settings.messageSelector,recover,echoKey:recover?job.echoKey||receipt?.echoKey:'',echoMarker:recover?job.echoMarker||receipt?.echoMarker:'',echoAliases:recover?[...new Set([...(job.echoAliases||[]),receipt?.echoKey].filter(Boolean))]:[],otherPrompts:recover?[...queue.jobs.filter(j=>j.id!==job.id).map(j=>j.lockedInput?.prompt||j.prompt),'Bắt đầu công việc mới nhé'].filter(Boolean):[]}));
     if(!recover){
@@ -749,11 +773,11 @@ async function runJobOnce(job,worker,signal,{recover=false}={}) {
       catch(e){if(signal.aborted)throw e;if(!transientDOM(e)){job.mayHaveSubmitted=false;await step(save());throw e;}stage('confirming','Muse đang lag · chờ xác nhận, không bấm Gửi lần nữa');}
     }
     const warnAt=Date.now()+settings.timeoutMinutes*60000,image=isPhoto(job);
-    let warned=false,observedEcho=false,choiceClicks=0,repeatSeen=0;
+    let warned=false,observedEcho=false,choiceClicks=0,repeatSeen=0,blockedReply='',downloadFailures=0;
     // A picture is saved only after Muse's own "generating" state has ended, so a
     // preview that is replaced by the final render is never stored.
-    const stillGenerating=async()=>{
-      if(!image)return false;
+    const stillGenerating=async(force=false)=>{
+      if(!image&&!force)return false;
       try{return (await step(dom(muse,browserStop,{composerSelector:settings.composer,selector:settings.stopSelector||'',trackerId})))?.state==='generating';}
       catch(e){if(!transientDOM(e))throw e;return true;}
     };
@@ -769,6 +793,18 @@ async function runJobOnce(job,worker,signal,{recover=false}={}) {
       if(result.echoMatched&&(!job.acknowledgedAt||(result.echoKey&&job.echoKey!==result.echoKey))){job.acknowledgedAt=job.acknowledgedAt||new Date().toISOString();job.echoAliases=result.echoAliases||[];job.echoKey=result.echoKey||'';job.echoMarker=result.echoMarker||trackerId;await step(save());}
       if(result.responseMatched&&!job.confirmedResponseAt){job.confirmedResponseAt=new Date().toISOString();await step(save());}
       job.progress=result.echoMatched&&result.responseMatched&&Number.isFinite(result.progress)?result.progress:null;
+      if(!image&&result.echoMatched&&!result.ready&&result.refused==='unavailable'&&result.reply&&
+         !job.resultReadyAt&&!(await stillGenerating(true))){
+        repeatSeen=0;
+        if(blockedReply===result.reply){
+          release=true;
+          throw Object.assign(Error('TK '+job.account+' chưa hỗ trợ tạo video cho tài khoản hoặc khu vực này.'),{code:'MUSE_VIDEO_UNAVAILABLE'});
+        }
+        blockedReply=result.reply;
+        stage('confirming','Muse báo tài khoản chưa hỗ trợ video · đang kiểm tra lại');
+        await step(delay(1500));continue;
+      }
+      blockedReply='';
       // Muse asks "send the clip again or create a new one?" when the prompt was already made. Nobody answers it by itself, so the clip
       // never comes: answer it (a scene being regenerated wants a new clip; otherwise the clip Muse already made is the result).
       if(!image&&result.choice&&!result.choice.answered&&choiceClicks<3){
@@ -780,21 +816,27 @@ async function runJobOnce(job,worker,signal,{recover=false}={}) {
       }
       // Muse said in plain text that no clip is coming: the prompt is one it already made ('repeat'), or it cannot make the clip from this frame ('blocked').
       // Seen twice in a row (not a half-written reply).
-      if(result.refused&&!result.ready){if(++repeatSeen>=2)throw Error(result.refused==='repeat'?REPEAT_MESSAGE:FRAME_MESSAGE);}else repeatSeen=0;
+      if(['repeat','blocked'].includes(result.refused)&&!result.ready){if(++repeatSeen>=2)throw Error(result.refused==='repeat'?REPEAT_MESSAGE:FRAME_MESSAGE);}else repeatSeen=0;
       let holding=false;
       if(result.ready&&result.echoMatched&&result.responseMatched&&!(holding=await stillGenerating())){
         job.resultReadyAt=new Date().toISOString();job.downloadStartedAt=new Date().toISOString();
         stage('downloading',image?'Đúng phản hồi của cảnh này · đang lưu ảnh về máy':'Đúng phản hồi của cảnh này · đang lưu video về máy');await step(save());
         try{
-          const output=image?await step(saveImages(muse,job,signal,result.count||1)):await step(download(muse,job,signal));nextDispatchAt.set(slot,Date.now()+settings.cooldownSeconds*1000);return output;
-        }catch(e){check();stage('downloading',(image?'Chưa lưu được ảnh · giữ đúng kết quả và thử lại: ':'Chưa lưu được video · giữ đúng kết quả và thử tải lại: ')+e.message);await step(delay(5000));continue;}
+          const output=image?await step(saveImages(muse,job,signal,result.count||1)):await step(download(muse,job,signal,result.fingerprint));nextDispatchAt.set(slot,Date.now()+settings.cooldownSeconds*1000);return output;
+        }catch(e){
+          check();
+          if(!image&&['video','story'].includes(job.kind)&&++downloadFailures>=2){
+            release=true;
+            throw Object.assign(Error('Đã có clip nhưng chưa lưu được. Chọn «Tìm / tải video đã tạo» khi hàng đợi xong. '+e.message),{code:'MUSE_SAVE_ONLY'});
+          }
+          stage('downloading',(image?'Chưa lưu được ảnh · giữ đúng kết quả và thử lại: ':'Chưa lưu được video · giữ đúng kết quả và thử tải lại: ')+e.message);await step(delay(5000));continue;}
       }
       if(!warned&&Date.now()>warnAt){warned=true;job.late=true;}
       stage(!result.echoMatched?'confirming':'waiting',(job.late?'Muse chậm hơn thời gian dự kiến · vẫn giữ cảnh này; bấm «Dừng cảnh này» hoặc «Tạo lại ngay» nếu không muốn chờ nữa. ':'')+(!result.echoMatched?'Chưa thấy đúng prompt trong chat Muse':!result.responseMatched?'Đã thấy tin nhắn · chờ Muse phản hồi'+(result.hint?' ('+result.hint+')':'')+(result.reply?' · Muse vừa nói: «'+result.reply+'»':''):holding?'Ảnh đã hiện · chờ Muse tạo xong rồi mới lưu':result.stage||(image?'Chờ đúng ảnh của prompt':'Chờ đúng video của prompt'))+(result.choice&&!result.choice.answered?' · Muse đang hỏi gửi lại hay tạo clip mới: hãy bấm một lựa chọn trong cửa sổ Muse':''));
       await step(delay(1500));
     }
   }finally{
-    if(!signal.aborted&&job.downloadCompletedAt){void dom(muse,endTracking,{id:trackerId}).catch(()=>{});muse.releasePage?.(job.id);}
+    if(!signal.aborted&&(job.downloadCompletedAt||release)){void dom(muse,endTracking,{id:trackerId}).catch(()=>{});muse.releasePage?.(job.id);}
   }
 }
 async function testBrowsers(){
@@ -849,7 +891,7 @@ async function stopAll(){
   storyAnalyzer?.cancel();wildWriter?.cancel();wildBuilder?.cancel();toonController?.abort();pairWriter?.cancel();pairController?.abort();
   stopping=true;lastStopAt=Date.now();clearTimeout(quotaTimer);quotaTimer=null;clearTimeout(rebalanceTimer);rebalanceTimer=null;rebalanceEpoch++;runEpoch++;starting=false;probeController?.abort();queue.pause();
   const probes=[...browserTests.values()].filter(t=>testing&&t.mayHaveSubmitted&&t.status!=='ready').map(t=>({id:t.id,trackerId:t.id,account:t.index+1,mayHaveSubmitted:true}));
-  const jobs=[...queue.jobs.filter(j=>!probes.some(t=>t.account===j.account)&&(j.status==='running'||(['failed','interrupted'].includes(j.status)&&j.mayHaveSubmitted&&!['confirmed','ui-stopped'].includes(j.remoteStop?.state)))),...probes];notify();
+  const jobs=[...queue.jobs.filter(j=>!probes.some(t=>t.account===j.account)&&(j.status==='running'||(['failed','interrupted'].includes(j.status)&&!j.saveOnly&&j.mayHaveSubmitted&&!['confirmed','ui-stopped'].includes(j.remoteStop?.state)))),...probes];notify();
   const requests=jobs.map(remoteStopJob);
   try{await queue.stop();await Promise.allSettled(requests);for(const job of jobs){job.error='';job.stageMessage=job.provider==='flow'?(job.flowCard?'Đã dừng · cảnh đã gửi vào Flow được giữ, Tiếp tục sẽ nối lại và tải về, không gửi trùng':'Đã dừng · cảnh chưa gửi vào Flow'):['confirmed','ui-stopped'].includes(job.remoteStop?.state)?'Đã dừng trong Muse · Tiếp tục sẽ gửi lại cảnh đã khóa':job.remoteStop?.state==='completed'?'Clip đã có · Tiếp tục sẽ tải về':'Chưa xác nhận dừng trên Muse · Tiếp tục sẽ chờ đúng kết quả, không gửi trùng';}await save();}
   finally{stopping=false;notify();}
@@ -1542,7 +1584,9 @@ app.whenReady().then(async () => {
   if (stored.configVersion !== 2) { settings.autoMerge = false; settings.autoPackage = false; }
   mergedOutput = stored.mergedOutput || ''; mergeError = stored.mergeError || '';
   editPackageDir = stored.editPackageDir || ''; packageError = stored.packageError || '';
-  queue = new Queue({ jobs: stored.jobs || [], save, run: runJob, notify, accounts: () => settings.accountCount, autoSwitch: {
+  queue = new Queue({ jobs: stored.jobs || [], save, run: runJob, notify, accounts: () => settings.accountCount,
+    onCancelled: job => browsers.get(Number(job.account)-1)?.releasePage?.(job.id),
+    autoSwitch: {
     ms: AUTO_SWITCH_MINUTES * 60000, max: 5,
     hold: job => { if (job.kind === 'video') invalidateOutputs(); return remoteStopJob(job); },   // như nút «Thử TK khác»: bấm Dừng trong Muse để tài khoản đó rảnh
     done: (job, from) => { if (from) browsers.get(from - 1)?.releasePage?.(job.id); }
@@ -1789,6 +1833,11 @@ app.whenReady().then(async () => {
           const hold=remoteStopJob(job);
           await queue.cancelJob(id,'skip',hold);
           browsers.get(Number(job.account)-1)?.releasePage?.(id);
+        }
+        if(job.status==='failed'||job.status==='interrupted'){
+          const browser=browsers.get(Number(job.account)-1);
+          browser?.releasePage?.(id);
+          if(browser&&job.trackerId)void dom(browser,endTracking,{id:job.trackerId}).catch(()=>{});
         }
         invalidateOutputs();
         const lastFrame=isChained(job)&&job.kind!=='pair'?await saveLastFrame(job,target):'';
