@@ -2,7 +2,7 @@
 """✨ Tự dựng trong Edit (2.6.30): hộp chọn, chạy SmartCut ở nền, rồi «trình diễn» dựng như clip mẫu:
 con trỏ kéo từng cảnh từ góc timeline thả vào đúng chỗ, khung xem đổi theo cảnh vừa đặt, phụ đề hiện dần.
 Kết quả là bản dựng thường của Edit: sửa tay, Ctrl+Z (về bản trước khi tự dựng), Xuất MP4 như mọi khi."""
-import os, copy, json, time, threading
+import os, copy, json, math, time, threading
 from pathlib import Path
 import tkinter as tk
 from tkinter import ttk, messagebox, filedialog
@@ -105,17 +105,29 @@ def ask(page, voices, vids):
     v_bgm = tk.BooleanVar(value=pr.get("bgm", True))
     v_bgmv = tk.StringVar(value=str(pr.get("bgmv", 10)))
     v_show = tk.BooleanVar(value=pr.get("show", True))
-    rows = (("Khung hình", ttk.Combobox(top, textvariable=v_frame, values=[k for k, _ in AE.FRAMES], state="readonly", width=34)),
-            ("Nhịp cắt", ttk.Combobox(top, textvariable=v_pace, values=[k for k, _ in AE.PACES], state="readonly", width=34)),
-            ("Zoom chuyển động", ttk.Combobox(top, textvariable=v_motion, values=[k for k, _ in AE.MOTIONS], state="readonly", width=34)),
+    v_fit = tk.StringVar(value=_label(AE.FITS, pr.get("fit", "fill")))
+    v_trans = tk.BooleanVar(value=pr.get("trans", True))
+    v_speed = tk.BooleanVar(value=pr.get("speed", True))
+    v_kara = tk.BooleanVar(value=pr.get("karaoke", True))
+    v_duck = tk.BooleanVar(value=pr.get("duck", True))
+    v_judge = tk.BooleanVar(value=pr.get("judge", True))
+    v_color = tk.BooleanVar(value=pr.get("color", True))
+    rows = (("Khung hình", ttk.Combobox(top, textvariable=v_frame, values=[k for k, _ in AE.FRAMES], state="readonly", width=40)),
+            ("Video khác tỉ lệ khung", ttk.Combobox(top, textvariable=v_fit, values=[k for k, _ in AE.FITS], state="readonly", width=40)),
+            ("Nhịp cắt", ttk.Combobox(top, textvariable=v_pace, values=[k for k, _ in AE.PACES], state="readonly", width=40)),
+            ("Zoom chuyển động", ttk.Combobox(top, textvariable=v_motion, values=[k for k, _ in AE.MOTIONS], state="readonly", width=40)),
             ("Âm lượng nhạc nền (%)", ttk.Spinbox(top, from_=3, to=30, width=6, textvariable=v_bgmv)))
     for r, (name, w) in enumerate(rows, 2):
         tk.Label(top, text=name, bg=BG, fg=WHITE, font=T.FONT).grid(row=r, column=0, padx=14, pady=3, sticky="w")
         w.grid(row=r, column=1, columnspan=2, padx=(0, 14), pady=3, sticky="w")
     sw = tk.Frame(top, bg=BG)
-    sw.grid(row=6, column=0, columnspan=3, padx=14, pady=(6, 2), sticky="w")
-    for text, var in (("Phụ đề ngắn kiểu Shorts", v_subs), ("Nhạc nền tự tạo (miễn bản quyền)", v_bgm), ("Xem con trỏ dựng từng cảnh", v_show)):
-        T.Switch(sw, text, var).pack(anchor="w", pady=1)
+    sw.grid(row=7, column=0, columnspan=3, padx=14, pady=(6, 2), sticky="w")
+    sw2 = tk.Frame(sw, bg=BG)
+    sw2.pack(side="right", anchor="n", padx=(18, 0))
+    for box, text, var in ((sw, "Phụ đề ngắn kiểu Shorts", v_subs), (sw, "Tô sáng chữ đang đọc", v_kara), (sw, "Nhạc nền tự tạo (miễn bản quyền)", v_bgm),
+                           (sw, "Nhạc nhỏ đi khi có giọng", v_duck), (sw2, "Chuyển cảnh bằng hình (chớp)", v_trans), (sw2, "Tự tăng / giảm tốc cảnh", v_speed),
+                           (sw2, "Đổi cảnh rung / xấu (chấm bằng AI nếu đã tải)", v_judge), (sw, "Màu đồng bộ kiểu điện ảnh", v_color), (sw2, "Xem các con trỏ dựng", v_show)):
+        T.Switch(box, text, var).pack(anchor="w", pady=1)
     res = {}
 
     def ok():
@@ -130,12 +142,15 @@ def ask(page, voices, vids):
         res.update(voices=state["voices"], vids=state["vids"],
                    frame=dict(AE.FRAMES).get(v_frame.get()) or page.p["size"], frame_key=dict(AE.FRAMES).get(v_frame.get()),
                    pace=dict(AE.PACES).get(v_pace.get(), "fast"), motion=dict(AE.MOTIONS).get(v_motion.get(), "mid"),
-                   subs=bool(v_subs.get()), bgm=bool(v_bgm.get()), bgm_vol=bv / 100., show=bool(v_show.get()))
-        _save_prefs(page, dict(frame=res["frame_key"], pace=res["pace"], motion=res["motion"], subs=res["subs"], bgm=res["bgm"], bgmv=bv, show=res["show"]))
+                   subs=bool(v_subs.get()), bgm=bool(v_bgm.get()), bgm_vol=bv / 100., show=bool(v_show.get()),
+                   fit=dict(AE.FITS).get(v_fit.get(), "fill"), trans="on" if v_trans.get() else "off", speed="on" if v_speed.get() else "off",
+                   karaoke=bool(v_kara.get()), duck=bool(v_duck.get()), judge=bool(v_judge.get()), color="on" if v_color.get() else "off")
+        _save_prefs(page, dict(frame=res["frame_key"], pace=res["pace"], motion=res["motion"], subs=res["subs"], bgm=res["bgm"], bgmv=bv, show=res["show"],
+                               fit=res["fit"], trans=res["trans"] == "on", speed=res["speed"] == "on", karaoke=res["karaoke"], duck=res["duck"], judge=res["judge"], color=res["color"] == "on"))
         top.destroy()
 
     bar = tk.Frame(top, bg=BG)
-    bar.grid(row=7, column=0, columnspan=3, pady=(8, 12))
+    bar.grid(row=8, column=0, columnspan=3, pady=(8, 12))
     page._button(bar, "✨ Dựng", ok, accent=True).pack(side="left", padx=4)
     page._button(bar, "Hủy", top.destroy).pack(side="left", padx=4)
     try:
@@ -185,6 +200,13 @@ def start(page, opts=None, transcribe=None):
             last["t"] = str(t)
             say(str(t))
 
+    cache = {}
+
+    def probe(p):
+        if p not in cache:
+            cache[p] = core.probe(ff, p)
+        return cache[p]
+
     def work():
         try:
             voice = AE.voice_file(ff, opts["voices"])
@@ -192,6 +214,10 @@ def start(page, opts=None, transcribe=None):
             AE.analyze(S, log, lambda f: say(last["t"], 100 * f), token.is_set, transcribe)
             if token.is_set():
                 raise InterruptedError
+            W, H = core.SIZES[opts["frame"]]
+            judge = AE.make_judge(log) if opts.get("judge", True) and transcribe is None else opts.get("_judge")
+            wh = {p: (probe(p).get("size") or (0, 0)) for p in S.files}
+            S.refine_rep = AE.refine(S, ff, W, H, log, token.is_set, judge if opts.get("judge", True) else None, src_wh=wh)
             bp = bd = None
             if opts.get("bgm"):
                 try:
@@ -201,12 +227,6 @@ def start(page, opts=None, transcribe=None):
                     bd = core.probe(ff, bp)["dur"]
                 except Exception:
                     bp = bd = None
-            cache = {}
-
-            def probe(p):
-                if p not in cache:
-                    cache[p] = core.probe(ff, p)
-                return cache[p]
             plan, rep = AE.build(S, opts["frame"], probe, opts["voices"], opts, bp, bd)
             res = (plan, rep)
         except InterruptedError:
@@ -257,8 +277,18 @@ def _finish(page, rep):
     page.refresh()
     page._auto_zoom()
     mins = rep["total"] / 60
+    extra = [x for x in (
+        f"{rep.get('framed')} cảnh canh theo người" if rep.get("framed") else "",
+        f"{rep.get('blurbg')} cảnh trên nền mờ" if rep.get("blurbg") else "",
+        f"{rep.get('trans')} chỗ chớp chuyển cảnh" if rep.get("trans") else "",
+        f"{rep.get('slow')} cảnh chậm, {rep.get('fast')} cảnh nhanh" if rep.get("slow") or rep.get("fast") else "",
+        f"{rep.get('pans')} cảnh lia ngang" if rep.get("pans") else "",
+        f"đổi {rep.get('repeats')} cảnh lặp" if rep.get("repeats") else "",
+        f"đổi {rep.get('shaky', 0) + rep.get('ugly', 0)} cảnh rung / xấu" if rep.get("shaky") or rep.get("ugly") else "",
+        "màu đồng bộ" if rep.get("graded") else "") if x]
     msg = (f"✨ Đã tự dựng: {rep['clips']} cảnh từ {rep['videos']} video, dài {int(rep['total'] // 60)}:{int(rep['total'] % 60):02d}"
-           + (f", {rep['captions']} dòng phụ đề" if rep["captions"] else "") + (", nhạc nền" if rep["bgm"] else "")
+           + (f", {rep['captions']} dòng phụ đề tô sáng chữ" if rep["captions"] else "") + (", nhạc nền nhỏ đi khi có giọng" if rep["bgm"] else "")
+           + (" · " + ", ".join(extra) if extra else "")
            + ". Tiếng video gốc đã tắt. Cảnh chọn sai: chọn clip rồi sửa / thay; Ctrl+Z để về bản trước.")
     if rep.get("missing"):
         msg += f" ⚠ Thiếu cảnh hợp lệ cho {rep['missing']} đoạn lời: đã kéo dài cảnh bên cạnh, nên thêm video gốc."
@@ -271,138 +301,277 @@ def _finish(page, rep):
     return mins
 
 
+class Worker:
+    """Một «người dựng» có con trỏ màu riêng: lần lượt kéo các món của mình vào hàng timeline của mình."""
+
+    def __init__(self, name, colour, lane, jobs, start_delay, per):
+        self.name, self.colour, self.lane, self.jobs = name, colour, lane, list(jobs)
+        self.delay, self.per = start_delay, per
+        self.i, self.t0, self.src, self.dst = 0, None, None, None
+        self.pos = None
+        self.trail = []
+
+    def done(self):
+        return self.i >= len(self.jobs)
+
+
 class Director:
-    """Trình diễn dựng như clip mẫu: giọng + nhạc thả vào trước (timeline có ngay độ dài cuối), rồi con trỏ kéo từng cảnh vào hàng Video,
-    khung xem nhảy tới cảnh vừa đặt, cuối cùng phụ đề hiện dần. Tối đa ~8 giây dù có hàng trăm cảnh; bấm «Bỏ qua» là xong ngay."""
-    TOTAL = 7.5
+    """Trình diễn dựng như clip mẫu: NHIỀU con trỏ màu chạy CÙNG LÚC (Cảnh, Phụ đề, Âm thanh, Hiệu ứng), mỗi con một hàng timeline,
+    con trỏ «Màu» trên khung xem, dòng thư viện sáng lên khi được lấy, ô nhật ký dựng chạy trên khung xem, chớp sáng chỗ vừa thả.
+    Khoảng 5 giây dù có hàng trăm cảnh; «Bỏ qua ▶▶» là xong ngay."""
+    TOTAL = 5.0
     TICK = 16
+    COLOURS = dict(clip="#22e3c4", clip2="#5dff7a", text="#ff4fc3", voice="#4aa8ff", music="#38d6ff", fx="#ffd23a", speed="#ff8a2b", look="#b072ff")
+    NAMES = ("Cảnh 1", "Cảnh 2", "Phụ đề", "Giọng", "Nhạc", "Hiệu ứng", "Tốc độ")
 
     def __init__(self, page, final, rep):
         self.page, self.final, self.rep = page, final, rep
-        self.steps = []
+        self.skip = False
+        self.log = []
+        self.sparks = []
+        self.dirty = 0.
+        self.t_start = None
         voices = [a for a in final["audio"] if a.get("role") != "bgm"]
         bgms = [a for a in final["audio"] if a.get("role") == "bgm"]
-        self.steps += [("audio", a, 4, .32) for a in voices]
-        if bgms:
-            self.steps.append(("audio_all", bgms, 4, .28))
-        imgs = [o for o in final["layers"] if o["kind"] != "text"]
-        if imgs:
-            self.steps.append(("layers_all", imgs, 1, .2))
-        n = len(final["clips"])
-        k = max(1, -(-n // 70))                                    # bản dựng dài (hàng trăm cảnh): thả theo nhóm, tối đa ~70 lần kéo
-        groups = [final["clips"][i:i + k] for i in range(0, n, k)]
-        per = max(.07, min(.42, (self.TOTAL - 1.8) / max(1, len(groups))))
-        self.steps += [("clip", g, 0, per) for g in groups]
         texts = [o for o in final["layers"] if o["kind"] == "text"]
-        if texts:
-            k = max(1, len(texts) // 10)
-            for i in range(0, len(texts), k):
-                self.steps.append(("layers_all", texts[i:i + k], 3, .07))
-        self.i = 0
-        self.t0 = None
-        self.cur = (0, 0)
-        self.skip = False
+        imgs = [o for o in final["layers"] if o["kind"] != "text"]
+        clips = final["clips"]
+        self.starts, t = [], 0.
+        for c in clips:
+            self.starts.append(t)
+            t += core.amount(c)
+        idx = list(range(len(clips)))
+        k = max(1, -(-len(idx) // 40))                                  # nhóm cảnh: tối đa ~40 lần thả cho cả hai con trỏ Cảnh
+        cg = [idx[i:i + k] for i in range(0, len(idx), k)]
+        tk_ = max(1, -(-len(texts) // 20))
+        tg = [texts[i:i + tk_] for i in range(0, len(texts), tk_)]
+        bk = max(1, -(-len(bgms) // 6))
+        bg_ = [bgms[i:i + bk] for i in range(0, len(bgms), bk)]
+        span = self.TOTAL - .9
+        per = lambda n, d=0.: max(.12, (span - d) / max(1, n))
+        fx = [i for i, c in enumerate(clips) if c.get("tr") or c.get("pan") or c.get("beats") or c.get("punch")]
+        fx = fx[::max(1, -(-len(fx) // 16))]
+        sp = [i for i, c in enumerate(clips) if c.get("speed")][:12]
+        A, B = cg[0::2], cg[1::2]
+        self.workers = [                                                # 7 con trỏ trên timeline + 1 con trỏ «Màu» trên khung xem, cùng chạy
+            Worker("Cảnh 1", self.COLOURS["clip"], 0, [("clip", g) for g in A], 0., per(len(A))),
+            Worker("Cảnh 2", self.COLOURS["clip2"], 0, [("clip", g) for g in B[::-1]], .15, per(len(B), .15)),
+            Worker("Phụ đề", self.COLOURS["text"], 3, [("text", g) for g in tg], .35, per(len(tg), .35)),
+            Worker("Giọng", self.COLOURS["voice"], 4, [("audio", [a]) for a in voices] + ([("layer", imgs)] if imgs else []), 0., .6),
+            Worker("Nhạc", self.COLOURS["music"], 4, [("audio", g) for g in bg_], .5, per(len(bg_), .5)),
+            Worker("Hiệu ứng", self.COLOURS["fx"], 0, [("fx", i) for i in fx], .9, per(len(fx), .9)),
+            Worker("Tốc độ", self.COLOURS["speed"], 0, [("speed", i) for i in sp], 1.1, per(len(sp), 1.1)),
+        ]
+        self.workers = [w for w in self.workers if w.jobs]
 
+    # ---------------------------------------------------------------- vòng chạy
     def run(self):
         p = self.page
         p.stop_btn.configure(state="normal", text="Bỏ qua ▶▶", command=self.finish_now)
         p._bar_hide()
-        p.bar_title.configure(text="✨ Đang dựng")
+        import edit_timeline as TLm
+        p.p["clips"] = [TLm.gap_clip(core.amount(c)) for c in self.final["clips"]]     # hàng Video đủ độ dài ngay từ đầu, các con trỏ lấp dần từng chỗ
         p.refresh(inspect=False)
-        self.cur = self._home()
-        self.page.after(60, self.tick)
+        self.t_start = time.monotonic()
+        p.message.set("✨ Đang dựng: các con trỏ đặt cảnh, phụ đề, giọng, nhạc, hiệu ứng cùng lúc… (Bỏ qua ▶▶ để xong ngay)")
+        self.say("Tự dựng", "#ffffff", f"{len(self.final['clips'])} cảnh · {sum(1 for o in self.final['layers'] if o['kind'] == 'text')} dòng chữ · {len(self.workers) + 1} con trỏ cùng chạy")
+        p.after(30, self.tick)
 
     def finish_now(self):
         self.skip = True
 
-    def _home(self):
-        q = self.page.timeline
-        return (150 + 24, 8)
+    def say(self, who, colour, text):
+        self.log.append((who, colour, text))
+        self.log = self.log[-7:]
 
-    def _target(self, kind, item, lane):
+    def _home(self, w):
+        k = self.NAMES.index(w.name) if w.name in self.NAMES else 0
+        return (150 + 24 + 34 * k, 4)
+
+    def _x(self, t):
         import edit_tab
         p = self.page
-        lanes = getattr(p, "_lanes", None)
+        return edit_tab.TL_X + (t - p.tleft) * (getattr(p, "tscale", 1.) or 1.)
+
+    def _lane_y(self, lane):
+        lanes = getattr(self.page, "_lanes", None)
         if not lanes:
-            return self._home()
+            return 40
         yy, hh = lanes[min(lane, len(lanes) - 1)]
-        start = sum(core.amount(c) for c in p.p["clips"]) if kind == "clip" else float(item.get("start", 0) if isinstance(item, dict) else item[0].get("start", 0))
-        scale = getattr(p, "tscale", 1.) or 1.
-        x = edit_tab.TL_X + (start - p.tleft) * scale + 6
-        return (max(edit_tab.TL_X + 4, min(p.timeline.winfo_width() - 20, x)), yy + hh / 2)
+        return yy + hh / 2
 
-    def _follow(self, start):
-        """Timeline đang phóng to: dịch cửa sổ nhìn để chỗ sắp thả luôn trong tầm."""
-        p = self.page
-        total, span = p._t_window()
-        if start < p.tleft or start > p.tleft + span * .85:
-            p.tleft = max(0., min(total - span, start - span * .25))
-
-    def _commit(self, kind, item):
+    def _target(self, w, kind, item):
         p = self.page
         if kind == "clip":
-            start = sum(core.amount(c) for c in p.p["clips"])
-            p.p["clips"].extend(copy.deepcopy(item))
-            last = item[-1]
-            p.t = sum(core.amount(c) for c in p.p["clips"]) - core.amount(last) * .6      # khung xem đổi sang cảnh vừa thả
-            self._follow(start)
-            p.message.set(f"✨ Đặt cảnh {len(p.p['clips'])}/{len(self.final['clips'])}: {Path(last['path']).name} · {last['in']:.1f}s → {last['out']:.1f}s")
-        elif kind == "audio":
-            p.p["audio"].append(copy.deepcopy(item))
-            p.message.set("✨ Thả giọng đọc vào hàng Âm thanh…")
-        elif kind == "audio_all":
-            p.p["audio"].extend(copy.deepcopy(item))
-            p.message.set("✨ Thêm nhạc nền…")
-        elif kind == "layers_all":
-            p.p["layers"].extend(copy.deepcopy(item))
-            if item and item[0]["kind"] == "text":
-                p.t = float(item[-1]["start"]) + .05
-                p.message.set(f"✨ Thêm phụ đề… {sum(1 for o in p.p['layers'] if o['kind'] == 'text')}/{sum(1 for o in self.final['layers'] if o['kind'] == 'text')}")
-        p.refresh(inspect=False)
+            t = self.starts[item[0]]
+        elif kind in ("fx", "speed"):
+            t = self.starts[item] + .2
+        else:
+            t = float(item[0].get("start", 0))
+        x = max(150 + 6, min(p.timeline.winfo_width() - 24, self._x(t) + 8))
+        return (x, self._lane_y(w.lane))
 
-    def _draw_cursor(self, x, y, ghost=None):
-        q = self.page.timeline
+    def _commit(self, w, kind, item):
+        p = self.page
+        if kind == "clip":
+            for i in item:
+                p.p["clips"][i] = copy.deepcopy(self.final["clips"][i])
+            last = self.final["clips"][item[-1]]
+            self.placed = getattr(self, "placed", 0) + len(item)
+            self.say(w.name, w.colour, f"cảnh {item[-1] + 1} ({self.placed}/{len(self.final['clips'])}) · {Path(last['path']).name[:20]}")
+            p.t = self.starts[item[-1]] + core.amount(last) * .45
+            try:
+                iid = f"clips:{item[-1]}"
+                p.media_list.selection_set(iid)
+                p.media_list.see(iid)
+            except Exception:
+                pass
+        elif kind == "text":
+            p.p["layers"].extend(copy.deepcopy(item))
+            self.say(w.name, w.colour, f"«{item[0]['text'][:24]}»" + (" · tô sáng chữ" if item[0].get("kara") else ""))
+        elif kind == "audio":
+            p.p["audio"].extend(copy.deepcopy(item))
+            self.say(w.name, w.colour, "giọng đọc vào hàng Âm thanh" if item[0].get("role") != "bgm" else f"nhạc nền {len(item)} đoạn · nhỏ đi khi có giọng")
+        elif kind == "layer":
+            p.p["layers"].extend(copy.deepcopy(item))
+            self.say(w.name, w.colour, "giữ logo / nhãn dán của bạn")
+        elif kind == "fx":
+            c = self.final["clips"][item]
+            what = "chớp trắng" if c.get("tr") == "flash" else "chớp đen" if c.get("tr") == "black" else "lia ngang" if c.get("pan") else "giật zoom theo chữ" if c.get("beats") else "giật zoom"
+            self.say(w.name, w.colour, f"cảnh {item + 1}: {what}")
+        elif kind == "speed":
+            c = self.final["clips"][item]
+            self.say(w.name, w.colour, f"cảnh {item + 1}: {c['speed']:g}× " + ("chậm lại" if c["speed"] < 1 else "nhanh lên"))
+        x, y = w.dst
+        self.sparks.append([x, y, time.monotonic(), w.colour])
+        self.dirty = time.monotonic()
+
+    # ---------------------------------------------------------------- vẽ
+    def _cursor(self, q, x, y, colour, label, tag):
+        pts = (x, y, x, y + 21, x + 5.5, y + 16, x + 9.5, y + 25, x + 13.5, y + 23, x + 9.5, y + 14.5, x + 16, y + 14.5)
+        q.create_polygon(*[v + 2 for v in pts], fill="#000000", outline="", tags=tag)
+        q.create_polygon(*pts, fill=colour, outline="#ffffff", width=1.5, tags=tag)
+        tw = 8 + 7 * len(label)
+        q.create_rectangle(x + 16, y + 16, x + 16 + tw, y + 31, fill=colour, outline="", tags=tag)
+        q.create_text(x + 20, y + 23.5, text=label, anchor="w", fill="#0b0d14", font=(T.FONTB[0], 8, "bold"), tags=tag)
+
+    def _paint(self, now):
+        p = self.page
+        q = p.timeline
         q.delete("autocur")
-        if ghost:
-            gx, gy, gw, gh, colour, text = ghost
-            q.create_rectangle(gx, gy, gx + gw, gy + gh, fill=colour, outline="#ffffff", width=2, stipple="gray50", tags="autocur")
-            q.create_text(gx + 6, gy + gh / 2, text=text, anchor="w", fill="#ffffff", font=T.FONTS, tags="autocur")
-        pts = (x, y, x, y + 20, x + 5, y + 15, x + 9, y + 24, x + 13, y + 22, x + 9, y + 14, x + 15, y + 14)
-        q.create_polygon(*[v + 1.5 for v in pts], fill="#000000", outline="", tags="autocur")       # bóng
-        q.create_polygon(*pts, fill="#ffffff", outline="#111111", width=1, tags="autocur")
+        for s in list(self.sparks):                                    # chớp sáng chỗ vừa thả: vòng màu nở ra rồi tắt
+            x, y, t0, col = s
+            age = now - t0
+            if age > .45:
+                self.sparks.remove(s)
+                continue
+            r = 6 + 40 * age
+            q.create_oval(x - r, y - r * .55, x + r, y + r * .55, outline=col, width=max(1, 3 - 5 * age), tags="autocur")
+            for k in range(6):
+                import math
+                a = k * math.pi / 3 + age * 3
+                q.create_line(x + math.cos(a) * r * .6, y + math.sin(a) * r * .4, x + math.cos(a) * r, y + math.sin(a) * r * .6, fill=col, width=2, tags="autocur")
+        for w in self.workers:
+            for k, (tx, ty) in enumerate(w.trail[-8:]):                 # vệt sáng phía sau con trỏ
+                rr = 1 + k * .45
+                q.create_oval(tx - rr, ty - rr, tx + rr, ty + rr, fill=w.colour, outline="", tags="autocur")
+            if w.pos is None:
+                continue
+            x, y = w.pos
+            if w.t0 is not None and not w.done():
+                kind, item = w.jobs[w.i]
+                if kind in ("fx", "speed"):
+                    c0 = self.final["clips"][item]
+                    badge = (f"{c0['speed']:g}×" if kind == "speed" else ("⚡" if c0.get("tr") else "⤢" if c0.get("pan") else "✦ zoom"))
+                    q.create_text(x + 2, y - 16, text=badge, fill=w.colour, font=(T.FONTB[0], 11, "bold"), tags="autocur")
+                elif kind in ("clip", "text", "audio", "layer"):
+                    first = self.final["clips"][item[0]] if kind == "clip" else item[0]
+                    n = len(item)
+                    name = Path(first.get("path", "")).name if kind in ("clip", "audio") and first.get("path") else (first.get("text", "") if kind == "text" else "")
+                    gw = 58 + min(80, 10 * n)
+                    q.create_rectangle(x - 12, y - 11, x - 12 + gw, y + 9, fill=w.colour, outline="#ffffff", width=2, tags="autocur")
+                    q.create_text(x - 6, y - 1, text=(name[:12] + (f" +{n - 1}" if n > 1 else "")), anchor="w", fill="#0b0d14", font=(T.FONTS[0], 8, "bold"), tags="autocur")
+            self._cursor(q, x, y, w.colour, w.name, "autocur")
+        self._paint_preview(now)
+
+    def _paint_preview(self, now):
+        """Ô nhật ký dựng + con trỏ «Màu» chỉnh zoom / màu trên khung xem."""
+        import math
+        p = self.page
+        c = p.preview
+        c.delete("autolog")
+        try:
+            x, y, w, h = p.geom()
+        except Exception:
+            return
+        bw = min(300, max(190, w * .9))
+        lines = self.log[-7:]
+        bh = 26 + 17 * len(lines)
+        bx, by = 10, 10
+        c.create_rectangle(bx, by, bx + bw, by + bh, fill="#0b0d14", outline="#3a3f58", width=1, tags="autolog")
+        c.create_rectangle(bx, by, bx + bw, by + 20, fill="#171b2b", outline="", tags="autolog")
+        dot = "#22e3c4" if int(now * 4) % 2 else "#0f6f62"
+        c.create_oval(bx + 8, by + 6, bx + 16, by + 14, fill=dot, outline="", tags="autolog")
+        c.create_text(bx + 22, by + 10, text="NHẬT KÝ DỰNG", anchor="w", fill="#e9ecf5", font=(T.FONTB[0], 8, "bold"), tags="autolog")
+        done = sum(len(w.jobs) if w.done() else w.i for w in self.workers)
+        alljobs = max(1, sum(len(w.jobs) for w in self.workers))
+        c.create_text(bx + bw - 8, by + 10, text=f"{round(100 * done / alljobs)}%", anchor="e", fill="#22e3c4", font=(T.FONTB[0], 8, "bold"), tags="autolog")
+        for k, (who, col, text) in enumerate(lines):
+            yy = by + 30 + 17 * k
+            c.create_text(bx + 8, yy, text="▸ " + who, anchor="w", fill=col, font=(T.FONTB[0], 8, "bold"), tags="autolog")
+            c.create_text(bx + 82, yy, text=text, anchor="w", fill="#c9cfe2", font=(T.FONTS[0], 8), tags="autolog")
+        a = (now - (self.t_start or now)) * 1.7                       # con trỏ «Màu» đi vòng trên hình như đang chỉnh zoom / màu
+        px, py = x + w / 2 + math.cos(a) * w * .28, y + h * .55 + math.sin(a * 1.3) * h * .18
+        c.create_rectangle(x + w * .2, y + h * .2, x + w * .8, y + h * .8, outline=self.COLOURS["look"], dash=(5, 4), width=2, tags="autolog")
+        self._cursor(c, px, py, self.COLOURS["look"], "Màu", "autolog")
 
     def tick(self):
         p = self.page
         if self.skip:
             return self.finish_now_apply()
-        if self.i >= len(self.steps):
-            p.timeline.delete("autocur")
-            return _finish(p, self.rep)
-        kind, item, lane, dur = self.steps[self.i]
         now = time.monotonic()
-        if self.t0 is None:
-            self.t0 = now
-            self.src = self._home() if kind != "clip" or self.i % 2 == 0 else (self._home()[0] + 60, 8)
-            self.dst = self._target(kind, item, lane)
-        u = min(1., (now - self.t0) / dur)
-        e = u * u * (3 - 2 * u)                                     # đi nhanh dần rồi chậm lại khi thả
-        x = self.src[0] + (self.dst[0] - self.src[0]) * e
-        y = self.src[1] + (self.dst[1] - self.src[1]) * e - 18 * (4 * e * (1 - e))
-        colour = {"clip": "#2fb8a9", "audio": "#258fd8", "audio_all": "#3b82f6", "layers_all": "#c4543e"}.get(kind, "#f08a3c")
-        one = item[0] if kind == "clip" else item
-        name = Path(one["path"]).name if isinstance(one, dict) and one.get("path") else ("Phụ đề" if kind == "layers_all" else "Nhạc nền")
-        w = 70 if kind != "clip" else max(36, min(120, sum(core.amount(c) for c in item) * (getattr(p, "tscale", 30) or 30)))
-        self._draw_cursor(x, y, (x - 10, y - 9, w, 18, colour, name[:16]))
-        if u >= 1.:
-            self._commit(kind, item)
-            self.i += 1
-            self.t0 = None
-            self._draw_cursor(self.dst[0], self.dst[1])
+        el = now - self.t_start
+        busy = False
+        for w in self.workers:
+            if w.done():
+                if w.pos is not None:                                    # xong việc: con trỏ về góc
+                    hx, hy = self._home(w)
+                    w.pos = (w.pos[0] + (hx - w.pos[0]) * .2, w.pos[1] + (hy - w.pos[1]) * .2)
+                continue
+            busy = True
+            if el < w.delay:
+                continue
+            kind, item = w.jobs[w.i]
+            if w.t0 is None:
+                w.t0 = now
+                w.src = w.pos or self._home(w)
+                w.dst = self._target(w, kind, item)
+            dur = max(.08, w.per)
+            u = min(1., (now - w.t0) / dur)
+            e = 1 - (1 - u) ** 3                                       # ra nhanh, thả nhẹ
+            arc = 22 * math.sin(math.pi * u) if dur > .12 else 0
+            w.pos = (w.src[0] + (w.dst[0] - w.src[0]) * e, w.src[1] + (w.dst[1] - w.src[1]) * e - arc)
+            w.trail.append(w.pos)
+            w.trail = w.trail[-10:]
+            if u >= 1.:
+                self._commit(w, kind, item)
+                w.i += 1
+                w.t0 = None
+        if self.dirty and (now - getattr(self, "_last_refresh", 0) > .07 or not busy):
+            self._last_refresh = now
+            self.dirty = 0.
+            p.refresh(inspect=False)
+        self._paint(now)
+        if not busy and not self.sparks:
+            p.timeline.delete("autocur")
+            p.preview.delete("autolog")
+            return _finish(p, self.rep)
         p.after(self.TICK, self.tick)
 
     def finish_now_apply(self):
         p = self.page
         p.timeline.delete("autocur")
+        p.preview.delete("autolog")
         p.p["clips"] = copy.deepcopy(self.final["clips"])
         p.p["audio"] = copy.deepcopy(self.final["audio"])
         p.p["layers"] = copy.deepcopy(self.final["layers"])

@@ -217,38 +217,73 @@ def has_xform(c):
     if c.get("gap"):return False
     ox,oy=clip_shift(c)
     return abs(clip_zoom(c)-1)>=.001 or abs(ox)>=.0005 or abs(oy)>=.0005
-PUNCH_LEN=.32        # giay: cu "giat zoom" o dau canh (Tu dung) thu ve 100 % trong khoang nay
+PUNCH_LEN=.32        # giay: cu "giat zoom" (dau canh / chu nhan manh) thu ve 100 % trong khoang nay
+TRANS_LEN={"flash":.2,"black":.14}      # chuyen canh bang hinh o dau clip: chop trang / chop den (giay)
+def _num(c,k,lim,default=0.):
+    try:v=float(c.get(k,default) if c.get(k) is not None else default)
+    except (TypeError,ValueError):return default
+    return clamp(v,-lim,lim) if v==v else default
 def clip_motion(c):
     """(push, punch) cua clip hang Video: push = phong / thu cham dan het clip (+0.08 = to dan them 8 %, -0.08 = tu 108 % thu ve 100 %),
     punch = giat zoom o dau canh (+0.12 = mo canh o 112 % roi thu ve 100 % trong PUNCH_LEN giay). Khong co thi (0, 0)."""
+    return _num(c,"push",.5),_num(c,"punch",.6)
+def clip_beats(c):
+    """Cac moc (giay tinh tu dau clip) giat zoom them theo chu nhan manh: [(giay, muc)]."""
     out=[]
-    for k,lim in (("push",.5),("punch",.6)):
-        try:v=float(c.get(k,0.) or 0.)
-        except (TypeError,ValueError):v=0.
-        out.append(clamp(v,-lim,lim) if v==v else 0.)
-    return tuple(out)
+    for b in c.get("beats") or ():
+        try:t,k=(float(b[0]),float(b[1])) if isinstance(b,(list,tuple)) else (float(b),.1)
+        except (TypeError,ValueError,IndexError):continue
+        if t==t and k==k and t>=0:out.append((t,clamp(k,0,.5)))
+    return out[:8]
+def clip_focus(c,u):
+    """Diem khung hinh huong toi khi phong (0..1 ngang, doc): tam chu the (fx, fy) + lia ngang `pan` theo tien do u (0..1)."""
+    fx=clamp(_num(c,"fx",1.,.5),0.,1.);fy=clamp(_num(c,"fy",1.,.5),0.,1.)
+    return clamp(fx+_num(c,"pan",1.)*(u-.5),0.,1.),fy
 def has_motion(c):
     if c.get("gap"):return False
     push,punch=clip_motion(c)
-    return abs(push)>=.001 or abs(punch)>=.001
+    return abs(push)>=.001 or abs(punch)>=.001 or abs(_num(c,"zb",1.))>=.001 or bool(clip_beats(c)) or abs(_num(c,"pan",1.))>=.001
 def motion_factor(c,sec,whole):
     """He so phong cua khung tai giay `sec` tinh tu dau clip (clip dai `whole` giay tren timeline). Cung cong thuc voi motion_filter (xuat)."""
-    push,punch=clip_motion(c);whole=max(.05,float(whole));u=clamp(float(sec)/whole,0.,1.)
-    f=1.+push*u if push>=0 else 1.-push*(1.-u)
+    push,punch=clip_motion(c);whole=max(.05,float(whole));sec=float(sec);u=clamp(sec/whole,0.,1.)
+    f=(1.+_num(c,"zb",1.))*(1.+push*u if push>=0 else 1.-push*(1.-u))
     if punch:
-        k=max(0.,1.-float(sec)/PUNCH_LEN);f*=1.+punch*k*k
+        k=max(0.,1.-sec/PUNCH_LEN);f*=1.+punch*k*k
+    for t,k in clip_beats(c):
+        if sec>=t:
+            q=max(0.,1.-(sec-t)/PUNCH_LEN);f*=1.+k*q*q
     return max(1.,f)
 def motion_filter(w,h,c,lo,whole):
-    """Loc ffmpeg cho push / punch: phong ca khung theo thoi gian roi cat giua ve dung w x h (khung luon kin, khong lo vien).
+    """Loc ffmpeg cho phong cham / giat zoom / lia ngang: phong ca khung theo thoi gian roi cat ve dung w x h quanh diem chu the (khung luon kin).
     lo = giay da troi qua cua clip truoc doan nay (xuat song song cat giua clip)."""
     push,punch=clip_motion(c);whole=max(.05,float(whole))
     T=f"(t+{float(lo):.6f})"
     u=f"min(1,max(0,{T}/{whole:.6f}))"
-    f=(f"(1+{push:.5f}*{u})" if push>=0 else f"(1+{-push:.5f}*(1-{u}))")
+    f=f"(1+{_num(c,'zb',1.):.5f})*"+(f"(1+{push:.5f}*{u})" if push>=0 else f"(1+{-push:.5f}*(1-{u}))")
     if abs(punch)>=.001:f+=f"*(1+{punch:.5f}*pow(max(0,1-{T}/{PUNCH_LEN}),2))"
+    for t,k in clip_beats(c):
+        f+=f"*(1+{k:.5f}*if(gte({T},{t:.4f}),pow(max(0,1-({T}-{t:.4f})/{PUNCH_LEN}),2),0))"
     f=f"max(1,{f})"
+    fx=clamp(_num(c,"fx",1.,.5),0.,1.);fy=clamp(_num(c,"fy",1.,.5),0.,1.);pan=_num(c,"pan",1.)
+    px=f"min(1,max(0,{fx:.4f}+{pan:.4f}*({u}-0.5)))" if abs(pan)>=.001 else f"{fx:.4f}"
     return (f"setpts=PTS-STARTPTS,scale=w='2*trunc(({w}*{f}+1)/2)':h='2*trunc(({h}*{f}+1)/2)':eval=frame,"
-            f"crop={w}:{h}:(iw-{w})/2:(ih-{h})/2,setsar=1")
+            f"crop={w}:{h}:'(iw-{w})*{px}':'(ih-{h})*{fy:.4f}',setsar=1")
+def trans_of(c):
+    t=c.get("tr")
+    return t if t in TRANS_LEN and not c.get("gap") else None
+def trans_filter(c,lo):
+    """Chuyen canh bang hinh o dau clip (khong co tieng): chop trang / chop den roi hien dan."""
+    t=trans_of(c)
+    if not t or float(lo)>.001:return ""
+    return f",fade=t=in:st=0:d={TRANS_LEN[t]}:color={'white' if t=='flash' else 'black'}"
+def trans_alpha(c,sec):
+    """(mau, do dam 0..1) cua lop chop phu len khung tai giay `sec` cua clip — khung xem dung cung cong thuc."""
+    t=trans_of(c)
+    if not t:return None,0.
+    d=TRANS_LEN[t];return ("#ffffff" if t=="flash" else "#000000"),clamp(1.-float(sec)/d,0.,1.)
+def blur_bg(c):
+    """Clip dat nguyen hinh tren nen mo (thay vi phong to cat hai ben)."""
+    return c.get("bg")=="blur" and not c.get("gap") and not has_xform(c)
 def xform_rect(w,h,fw,fh,c):
     """Hop (x0,y0,x1,y1) cua hinh clip trong khung w x h khi hinh vua khung co kich thuoc fw x fh: giua khung + do lech, nhan thu phong.
     Cung mot cong thuc voi xform_filter (xuat) va edit_tab (khung xem / nut keo)."""
@@ -496,6 +531,39 @@ def text_tags(o,x,y,size,w,h,st,en,alphas=None):
     level=(r"\1a&H%02X&\3a&H%02X&\4a&H%02X&"%(alphas[0],alphas[0],alphas[1])) if alphas else ""
     return r"{\an5"+pos+r"\fs%d"%size+level+(r"\fad(%d,%d)"%(fin,fout) if fin or fout else "")+"".join(extra)+"}"
 
+def kara_times(o):
+    """Phu de to sang chu dang doc (Tu dung): moc bat dau tung tu, tinh tu dau dong chu (giay). [] neu khong co."""
+    out=[]
+    for v in o.get("kara") or ():
+        try:v=float(v)
+        except (TypeError,ValueError):return []
+        if v!=v:return []
+        out.append(max(0.,v))
+    return out
+def kara_colour(o):
+    c=str(o.get("hl") or "#ffd752")
+    return c if re.fullmatch(r"#[0-9a-fA-F]{6}",c) else "#ffd752"
+def kara_spoken(o,t):
+    """So tu da doc toi giay t (tuyet doi tren timeline)."""
+    ks=kara_times(o);rel=float(t)-float(o.get("start",0))
+    return sum(1 for k in ks if k<=rel+1e-6)
+def kara_ass(o,caption):
+    """Chuoi ASS co the \\k: tu nao doc toi thi doi sang mau to sang (giu nguyen ngat dong cua caption). None neu so tu khong khop."""
+    ks=kara_times(o)
+    parts=re.split(r"(\s+)",caption)
+    words=[x for x in parts if x and not x.isspace()]
+    if not ks or len(words)!=len(ks):return None
+    dur=float(o.get("end",0))-float(o.get("start",0))
+    ends=ks[1:]+[max(ks[-1]+.05,dur)]
+    out=["{\\k%d}"%round(ks[0]*100)] if ks[0]>.005 else []
+    wi=0
+    for x in parts:
+        if not x:continue
+        if x.isspace():
+            out.append(r"\N" if "\n" in x else " ");continue
+        out.append("{\\k%d}%s"%(max(1,round((ends[wi]-ks[wi])*100)),safe_ass(x)));wi+=1
+    hl=ass_colour(kara_colour(o))[4:].upper();fg=ass_colour(palette(o.get("look"))[0])[4:].upper()
+    return "{\\1c&H%s&\\2c&H%s&}"%(hl,fg)+"".join(out)
 def make_ass(items,w,h):
     head=f"""[Script Info]
 ScriptType: v4.00+
@@ -535,7 +603,7 @@ Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour,
             color,px=caption_outline(o,h)
             stroke=(r"\3c&H%s&"%ass_colour(color)[4:].upper()) if color else ""
             tags+="{"+r"\bord%.3f"%px+stroke+"}"
-        events.append(f"Dialogue: {int(vector)},{times}{tags}{safe_ass(caption)}")
+        events.append(f"Dialogue: {int(vector)},{times}{tags}{kara_ass(o,caption) or safe_ass(caption)}")
     # generate headers after gathering style keys
     for (font,i,vector),name in styles.items():
         fg,stroke,bg,has_shadow=PALETTES[i]
@@ -884,8 +952,15 @@ def build(ff,p,tmp,encoder,output,opts=None,part="all",window=None,tag=""):
         pre=edit_adjust.ffmpeg_pre(c)                      # xoay + chinh mau / bo loc: truoc buoc dat hinh vao khung (thanh den hai ben khong bi doi mau)
         lo=float(c.get("_t0",0.));whole=float(c.get("_dur",amount(c)))       # doan xuat song song cat giua clip: mo dan van tinh theo ca clip
         fade=edit_adjust.ffmpeg_fade_video(c,whole,lo)
-        mot=(","+motion_filter(w,h,c,lo,whole)) if has_motion(c) else ""      # Tu dung: phong cham / giat zoom dau canh (sau khi dat hinh vao khung: khung luon kin)
-        if want_v:f.append(f"[{idx}:v]{flip}{pre}{place},setsar=1{blank}{slow},fps={fps},format=yuv420p{mot}{fade},setpts=PTS-STARTPTS[v{i}]")
+        mot=(","+motion_filter(w,h,c,lo,whole)) if has_motion(c) else ""      # Tu dung: phong cham / giat zoom / lia ngang (sau khi dat hinh vao khung: khung luon kin)
+        mot+=trans_filter(c,lo)                                              # Tu dung: chop trang / chop den o dau canh
+        if want_v and blur_bg(c):                                            # nguyen hinh tren nen mo cua chinh no
+            r=max(4,min(w,h)//24)
+            f.append(f"[{idx}:v]{flip}{pre}split[bga{i}][bgb{i}]")
+            f.append(f"[bga{i}]scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},boxblur={r}:2,eq=brightness=-0.06[bgc{i}]")
+            f.append(f"[bgb{i}]scale={w}:{h}:force_original_aspect_ratio=decrease:force_divisible_by=2[bgd{i}]")
+            f.append(f"[bgc{i}][bgd{i}]overlay=(W-w)/2:(H-h)/2,setsar=1{blank}{slow},fps={fps},format=yuv420p{mot}{fade},setpts=PTS-STARTPTS[v{i}]")
+        elif want_v:f.append(f"[{idx}:v]{flip}{pre}{place},setsar=1{blank}{slow},fps={fps},format=yuv420p{mot}{fade},setpts=PTS-STARTPTS[v{i}]")
         if silent:pass
         elif c.get("audio") and cg>0:
             f.append(f"[{idx}:a]aresample=48000,aformat=channel_layouts=stereo,asetpts=PTS-STARTPTS{tempo_chain(sp)},volume={cg:.4f}{edit_adjust.ffmpeg_fade_audio(c,whole,lo)},apad,atrim=duration={amount(c):.6f}[b{i}]")

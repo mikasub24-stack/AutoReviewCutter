@@ -3,7 +3,7 @@ import bisect, copy, io, json, math, os, queue, re, shutil, sys, threading, time
 import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk, font
-from PIL import Image, ImageTk, ImageFilter, ImageOps, ImageDraw, ImageFont
+from PIL import Image, ImageTk, ImageFilter, ImageOps, ImageDraw, ImageFont, ImageEnhance
 
 import edit_render as core
 import edit_ocr
@@ -2623,13 +2623,19 @@ class Page(tk.Frame):
                 z=core.clip_zoom(cur);ox,oy=core.clip_shift(cur)
                 sw,sh=max(2,round(a.width*z)),max(2,round(a.height*z))
                 a=a.resize((sw,sh),Image.BILINEAR);at=(round((w-sw)/2+ox*w),round((h-sh)/2+oy*h))
+            if cur is not None and core.blur_bg(cur):                  # Tu dung: nguyen hinh tren nen mo (cung cach voi luc xuat)
+                im=ImageEnhance.Brightness(ImageOps.fit(src,(w,h)).filter(ImageFilter.BoxBlur(max(2,min(w,h)/24)))).enhance(.88)
             im.paste(a,at)
-            if cur is not None and core.has_motion(cur):               # Tu dung: phong cham / giat zoom dau canh, cung cong thuc voi luc xuat (edit_render.motion_filter)
+            if cur is not None and (core.has_motion(cur) or core.trans_of(cur)):      # Tu dung: phong cham / giat zoom / lia ngang / chop, cung cong thuc voi luc xuat
                 starts,_,_=self._clip_table();k=max(0,bisect.bisect_right(starts,self.t)-1)
-                fz=core.motion_factor(cur,self.t-starts[k],core.amount(cur))
+                dt=self.t-starts[k];whole=core.amount(cur)
+                fz=core.motion_factor(cur,dt,whole) if core.has_motion(cur) else 1.
                 if fz>1.001:
-                    sw,sh=max(w,round(w*fz)),max(h,round(h*fz))
-                    im=im.resize((sw,sh),Image.BILINEAR).crop(((sw-w)//2,(sh-h)//2,(sw-w)//2+w,(sh-h)//2+h))
+                    px,py=core.clip_focus(cur,core.clamp(dt/max(.05,whole),0,1))
+                    sw,sh=max(w,round(w*fz)),max(h,round(h*fz));x0,y0=round((sw-w)*px),round((sh-h)*py)
+                    im=im.resize((sw,sh),Image.BILINEAR).crop((x0,y0,x0+w,y0+h))
+                col,al=core.trans_alpha(cur,dt)
+                if al>.01:im=Image.blend(im,Image.new("RGB",(w,h),col),al)
         if not self.p["clips"]:
             c.create_text(x+w/2,y+h/2,text="Thêm video để bắt đầu",fill=MUTED,font=(UI,14))
             if not self.p["layers"]:return
@@ -2698,7 +2704,16 @@ class Page(tk.Frame):
                     if bg:g.rounded_rectangle((0,0,tw-1,th-1),radius=radius,fill=bg)
                     ox,oy=(tw-(r-l))/2-l,(th-(b-t))/2-t
                     if shadow:g.multiline_text((ox+2,oy+2),caption,font=face,align="center",fill="#080910")
-                    g.multiline_text((ox,oy),caption,font=face,align="center",fill=fg,stroke_width=sw,stroke_fill=outline)
+                    ks=core.kara_times(layer);lines=caption.split("\n")
+                    if ks and sum(len(x.split()) for x in lines)==len(ks):          # Tu dung: to sang tu dang doc (cung moc voi \k khi xuat)
+                        said=core.kara_spoken(layer,self.t);hl=core.kara_colour(layer);wi=0
+                        lh=(b-t)/max(1,len(lines));widest=max(face.getlength(x) for x in lines)
+                        for li,line in enumerate(lines):
+                            cx=ox+(widest-face.getlength(line))/2;cy=oy+li*lh
+                            for wd in line.split():
+                                g.text((cx,cy),wd,font=face,fill=hl if wi<said else fg,stroke_width=sw,stroke_fill=outline)
+                                cx+=face.getlength(wd+" ");wi+=1
+                    else:g.multiline_text((ox,oy),caption,font=face,align="center",fill=fg,stroke_width=sw,stroke_fill=outline)
                     op=core.opacity(layer)
                     if op<1:tile.putalpha(tile.getchannel("A").point(lambda v,op=op:int(v*op)))
                     pic=ImageTk.PhotoImage(tile);self.caption_photos.append(pic)

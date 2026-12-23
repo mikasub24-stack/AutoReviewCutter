@@ -44,8 +44,21 @@ class Captions(unittest.TestCase):
 
     def test_emphasis_yellow(self):
         lay = AE.caption_layers([dict(text="dưới làn đạn!", start=0, end=1), dict(text="bình thường", start=1, end=2)], 1080, 1920)
-        self.assertEqual(lay[0]["look"], "Vàng nổi")
+        self.assertEqual(lay[0]["look"], "Vàng nổi")                  # không có mốc từng từ: tô cả dòng
         self.assertEqual(lay[1]["look"], core.LOOKS[0])
+
+    def test_karaoke_words(self):
+        ws = words("một hai ba bốn năm", 1.)
+        cues = AE.caption_chunks(ws, 3)
+        self.assertEqual(cues[0]["kara"][0], 0.)
+        self.assertEqual(len(cues[0]["kara"]), len(cues[0]["text"].split()))
+        lay = AE.caption_layers(cues, 1080, 1920)[0]
+        self.assertTrue(lay["kara"] and lay["hl"].startswith("#"))
+        ass = core.kara_ass(lay, core.wrapped_text(lay, 1080, 1920))
+        self.assertIn(r"\k", ass)
+        self.assertEqual(ass.count(r"\k"), len(lay["kara"]))
+        self.assertEqual(core.kara_spoken(lay, lay["start"] + lay["kara"][1] + .01), 2)
+        self.assertIsNone(core.kara_ass(dict(lay, kara=[0.]), "hai từ"))        # số từ không khớp: chữ thường, không lỗi
 
 
 class Layout(unittest.TestCase):
@@ -75,7 +88,7 @@ class Layout(unittest.TestCase):
         self.assertAlmostEqual(clips[0]["zoom"], (16 / 9) / (9 / 16), places=3)   # ngang -> dọc: lấp kín khung
         self.assertNotIn("punch", clips[0])
         self.assertTrue(any("punch" in c for c in clips[1:]))
-        self.assertTrue(all("push" in c for c in clips))
+        self.assertTrue(all("push" in c or "pan" in c for c in clips))
         off = AE.lay_clips(self.session(), self.probe, 1920, 1080, "off")
         self.assertTrue(all("push" not in c and "punch" not in c and "zoom" not in c for c in off))
 
@@ -89,6 +102,37 @@ class Layout(unittest.TestCase):
         self.assertIsNone(AE.plain_voice([dict(path="g.mp3", start=1., end=5, raw=4)]))
 
 
+class Extras(unittest.TestCase):
+    def test_repeats(self):
+        cl = [dict(v=0, start=10., l=3.), dict(v=1, start=0., l=3.), dict(v=0, start=11., l=3.), dict(v=0, start=40., l=3.)]
+        self.assertEqual(AE.repeats(cl), [2])
+
+    def test_duck_bgm(self):
+        lay = [dict(kind="audio", path="m.wav", start=0., end=20., raw=20., gain=.1, role="bgm")]
+        out = AE.duck_bgm(lay, [[1., 8.], [12., 18.]], .1, .24)
+        self.assertAlmostEqual(sum(o["end"] - o["start"] for o in out), 20., places=3)
+        loud = [o for o in out if o["gain"] > .1]
+        self.assertEqual([(o["start"], o["end"]) for o in loud], [(0., 1.), (8., 12.), (18., 20.)])
+        self.assertEqual(out[1]["in"], 1.)                              # nhạc chạy tiếp, không quay lại đầu
+        self.assertIn("fade_in", out[1])
+
+    def test_speed(self):
+        mots = [1., 2., 3., 4., 5., 6., 7., 8., 9., 12.]
+        self.assertEqual(AE.speed_for(dict(_mot=12.), mots), .7)
+        self.assertEqual(AE.speed_for(dict(_mot=1.), mots), 1.35)
+        self.assertEqual(AE.speed_for(dict(_mot=5.), mots), 1.)
+
+    def test_subject_window(self):
+        import numpy as np
+        import edit_autoframe as AF
+        fr = np.zeros((6, 90, 160), np.uint8)
+        for k in range(6):
+            fr[k, 30:70, 120 + k:132 + k] = 255                          # vật chuyển động ở bên phải
+        cx, _ = AF.subject_x(fr, .3)
+        self.assertGreater(cx, .65)
+        self.assertEqual(AF.subject_x(fr, .3, .2)[0], .2)              # có khuôn mặt thì theo khuôn mặt
+
+
 class Motion(unittest.TestCase):
     def test_factor(self):
         c = dict(push=.08, punch=.12)
@@ -98,6 +142,11 @@ class Motion(unittest.TestCase):
         self.assertAlmostEqual(core.motion_factor(dict(push=-.08), 3, 3), 1., places=3)
         self.assertFalse(core.has_motion(dict(gap=True, push=.1)))
         self.assertFalse(core.has_motion(dict()))
+        self.assertAlmostEqual(core.motion_factor(dict(beats=[[1., .1]]), 1., 3), 1.1, places=3)   # giật zoom theo chữ
+        self.assertAlmostEqual(core.motion_factor(dict(beats=[[1., .1]]), .9, 3), 1., places=3)
+        self.assertEqual(core.clip_focus(dict(fx=.3, pan=.4), 1.)[0], .5)
+        self.assertEqual(core.trans_alpha(dict(tr="flash"), 0)[1], 1.)
+        self.assertEqual(core.trans_alpha(dict(tr="flash"), .5)[1], 0.)
 
     def test_export_keeps_size_and_length(self):
         ff = tools.find_ffmpeg() or shutil.which("ffmpeg")
@@ -107,14 +156,16 @@ class Motion(unittest.TestCase):
             src = os.path.join(d, "src.mp4")
             subprocess.run([ff, "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=640x360:r=30:d=6", "-pix_fmt", "yuv420p", src], check=True)
             p = dict(size="1080 × 1920", fps=30, source_gain=0., audio=[], layers=[],
-                     clips=[dict(path=src, **{"in": 0., "out": 2.}, max=6., audio=False, zoom=3.1605, push=.085),
-                            dict(path=src, **{"in": 3., "out": 5.}, max=6., audio=False, zoom=3.1605, push=-.07, punch=.11)])
+                     clips=[dict(path=src, **{"in": 0., "out": 2.}, max=6., audio=False, zoom=3.1605, push=.085, ox=.4, flt="Điện ảnh", br=10, fxvig=18),
+                            dict(path=src, **{"in": 3., "out": 5.}, max=6., audio=False, zoom=3.1605, push=-.07, punch=.11, tr="flash", beats=[[1., .12]]),
+                            dict(path=src, **{"in": 1., "out": 2.4}, max=6., audio=False, speed=.7, bg="blur", tr="black"),
+                            dict(path=src, **{"in": 2., "out": 4.}, max=6., audio=False, zoom=3.1605, pan=.7, zb=.12, fx=.3)])
             out = os.path.join(d, "o.mp4")
             core.render(ff, p, out, False, lambda s: None, None, {})
             r = subprocess.run([ff, "-hide_banner", "-i", out], capture_output=True)
             info = core.probe(ff, out)
             self.assertEqual(info["size"], (1080, 1920))
-            self.assertAlmostEqual(info["dur"], 4., delta=.15)
+            self.assertAlmostEqual(info["dur"], 8., delta=.2)
 
 
 if __name__ == "__main__":

@@ -41,9 +41,11 @@ def self_cmd(args=()):
 # Lich su phien ban (moi nhat truoc). Hien trong hop thoai 'Có gì mới' va ghi vao README.
 CHANGELOG = [
     ("2.6.30", [
-        "Edit: nút «✨ Tự dựng». Thêm giọng TTS và video gốc vào Edit rồi bấm: app nghe giọng, chọn cảnh khớp từng câu (SmartCut «Cắt theo lời review»), xếp cảnh nối liền đúng nhịp lời, lấp đầy khung (dọc 9:16, ngang 16:9 hoặc vuông), thêm phụ đề ngắn kiểu Shorts (không tràn mép khung dọc), nhạc nền miễn bản quyền và zoom chuyển động (phóng chậm, giật zoom đầu cảnh). Tiếng video gốc tự tắt, không có tiếng chuyển cảnh.",
-        "Edit: lúc tự dựng, con trỏ kéo từng cảnh thả vào timeline và khung xem đổi theo cảnh vừa đặt; bấm «Bỏ qua ▶▶» để xong ngay. Kết quả là bản dựng thường: sửa tay từng clip, Ctrl+Z về bản trước khi tự dựng, Xuất MP4 như mọi khi.",
-        "Edit: clip có «phóng chậm» / «giật zoom» hiện đúng trong khung xem và bản xuất (cùng công thức).",
+        "Edit: nút «✨ Tự dựng». Thêm giọng TTS và video gốc vào Edit rồi bấm: app nghe giọng, chọn cảnh khớp từng câu (SmartCut «Cắt theo lời review»), xếp cảnh nối liền đúng nhịp lời, thêm phụ đề, nhạc nền và hiệu ứng như một bản dựng thật. Tiếng video gốc tự tắt, không có tiếng chuyển cảnh.",
+        "Tự dựng: cắt dọc từ video ngang thì canh theo người / vật đang chuyển động (hoặc khuôn mặt SmartCut đã tìm), hoặc chọn «Giữ nguyên hình trên nền mờ». Màu đồng bộ kiểu điện ảnh và cân sáng từng cảnh.",
+        "Tự dựng: zoom chuyển động (phóng chậm vào / ra, giật zoom đầu cảnh và đúng lúc đọc câu có số / dấu chấm than, phóng về phía chủ thể, lia ngang), chớp trắng / chớp đen ở đầu câu mới, tự chậm lại cảnh hành động đẹp và nhanh lên cảnh đứng yên.",
+        "Tự dựng: phụ đề ngắn kiểu Shorts tô sáng từng chữ đang đọc (không tràn mép khung dọc), nhạc nền nhỏ đi khi có giọng và to lên ở khoảng lặng, đổi cảnh lặp sát nhau và cảnh rung lắc (chấm thêm độ đẹp bằng AI hình ảnh nếu máy đã tải mô hình).",
+        "Tự dựng: 7 con trỏ màu (Cảnh 1, Cảnh 2, Phụ đề, Giọng, Nhạc, Hiệu ứng, Tốc độ) cùng chạy trên timeline, con trỏ «Màu» và ô «Nhật ký dựng» trên khung xem; khoảng 5 giây, «Bỏ qua ▶▶» để xong ngay. Kết quả là bản dựng thường: sửa tay, Ctrl+Z về bản trước, Xuất MP4 như mọi khi.",
     ]),
     ("2.6.29", [
         "SmartCut: không còn lấy cảnh quảng cáo / mockup app điện thoại / infographic nền trắng (thẻ tiền tệ, chữ to trên nền trắng) làm cảnh phim. Dùng số liệu đã phân tích sẵn nên video cũ không phải quét lại; chạy lại SmartCut để dựng lại.",

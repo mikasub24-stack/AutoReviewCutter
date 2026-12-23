@@ -4,25 +4,24 @@ Nhánh làm việc: `autostudio-v2630-tu-dung` (từ `autostudio-v2629-smartcut-
 Build bản cài Windows: đẩy cùng commit lên `autostudio-v2630-tu-dung-build` (workflow `windows-autostudio-v2630-tu-dung.yml`). Hỏi Tâm trước khi build.
 
 ## Yêu cầu (lời Tâm, 23/12)
-- "làm trình edit video tự động ở đó", "đúng rồi, làm ở trình edit", video mẫu: clip quảng cáo một trình dựng tự xếp clip lên timeline, con trỏ kéo clip.
-- "thêm audio tôi tts vào, rồi thêm video gốc tool sẽ tự cắt ghép edit"
-- "bạn làm đi edit xịn vào"
-- "bỏ phần tiếng chuyển cảnh" → KHÔNG có tiếng chuyển cảnh.
-- Phần «✨ Tự dựng» một phiên Claude khác làm trước đó (trên claude.ai) chưa từng được đẩy lên repo; bản này viết lại từ 2.6.29.
+- "làm trình edit video tự động ở đó", "đúng rồi, làm ở trình edit"; video mẫu: quảng cáo một trình dựng tự xếp clip, nhiều con trỏ chạy cùng lúc.
+- "thêm audio tôi tts vào, rồi thêm video gốc tool sẽ tự cắt ghép edit"; "bạn làm đi edit xịn vào"; "bỏ phần tiếng chuyển cảnh" → KHÔNG có tiếng chuyển cảnh.
+- Chọn làm cả 9 mục: (1) canh theo người khi cắt dọc, (2) chuyển cảnh bằng hình, (3) phụ đề tô sáng chữ đang đọc, (4) không lặp cảnh sát nhau, (5) nền mờ cho video ngang trong khung dọc, (6) nhạc nhỏ khi có giọng, (7) chấm cảnh đẹp bằng AI / rung lắc, (8) tự tăng giảm tốc, zoom vào chủ thể, lia ngang, giật zoom theo chữ nhấn mạnh, (9) nhiều con trỏ cùng chạy + nhật ký dựng, "rực rỡ", "dựng nhanh", "làm hợp lý chuẩn edit xịn", "không phải chỉ cắt khớp là render".
+- Phần «✨ Tự dựng» một phiên Claude khác làm trên claude.ai chưa từng được đẩy lên repo; bản này viết lại từ 2.6.29.
 
-## Đã làm
-- `edit_autoedit.py` (không giao diện): lấy giọng + video trong Edit, ghép nhiều đoạn giọng thành 1 file, chạy SmartCut `pipeline.Session` (nhịp lời `phrase`, không cắt lặng giọng TTS), dựng: cảnh nối liền khớp giọng (`lay_clips`), lấp đầy khung, `push`/`punch`, phụ đề ngắn theo mốc từng từ (`caption_chunks`, `wrap_width` để không tràn khung dọc, Montserrat ExtraBold, `outline_1080=5`, bật nảy), nhạc nền `smartcut.bgm`.
-- `edit_autoedit_ui.py`: hộp chọn (nhớ lựa chọn trong edit_prefs.json, khóa `autoedit`), chạy nền, `Director` trình diễn con trỏ kéo cảnh lên timeline (tối đa ~8 giây, gộp nhóm khi >70 cảnh, «Bỏ qua ▶▶»). Một bước Ctrl+Z về bản trước; bản cũ còn lưu ở edit_backups.
-- `edit_render.py`: khóa clip `push` (phóng chậm suốt clip, âm = thu về) và `punch` (giật zoom đầu cảnh, về 100 % trong 0,32 s): `clip_motion`, `has_motion`, `motion_factor`, `motion_filter` (scale eval=frame + crop, tính cả `_t0` khi xuất song song).
-- `edit_tab.py`: nút «✨ Tự dựng», `auto_build`, xem trước push/punch trong `draw`, `self._lanes` (vị trí hàng cho con trỏ), hàng đợi `call`, sửa `Image.new` nhận float (Pillow mới).
-- `test_edit_autoedit.py` (9 bài) đã thêm vào workflow.
+## Cấu trúc
+- `edit_autoedit.py` (không giao diện): `find_inputs`, `voice_file`, `session_for` / `analyze` (SmartCut Session, nhịp lời), `refine` (đổi cảnh lặp `repeats`, xem từng cảnh `inspect_clip`: tâm chủ thể, rung, chuyển động, độ sáng, điểm CLIP nếu có `make_judge`; đổi cảnh rung / xấu, giữ cảnh tốt hơn), `lay_clips` (nối liền, lấp đầy + `ox` theo chủ thể hoặc `bg=blur`, push/punch, pan/zb, fx, tr, speed, màu flt/br/sa/fxvig), `add_beats`, `caption_chunks` (kara), `caption_layers` (hl), `duck_bgm`, `build`.
+- `edit_autoframe.py`: giải mã cảnh 8 khung/giây rộng 480 một lần; `subject_x` (khuôn mặt SmartCut > HOG người > bản đồ chuyển động + chi tiết), `shake` (phaseCorrelate), `faces_x`.
+- `edit_autoedit_ui.py`: hộp chọn (nhớ trong edit_prefs.json khóa `autoedit`), chạy nền, `Director` + `Worker`: 7 con trỏ timeline + con trỏ «Màu» + «Nhật ký dựng» trên khung xem; hàng Video điền sẵn khoảng trống (gap) rồi hai con trỏ Cảnh lấp từ hai đầu.
+- `edit_render.py`: `clip_motion`, `clip_beats`, `clip_focus`, `has_motion`, `motion_factor`, `motion_filter` (scale eval=frame + crop theo fx/pan), `trans_of`/`trans_filter`/`trans_alpha` (fade color=white/black), `blur_bg` (split + boxblur + overlay), `kara_times`/`kara_ass` (\k, \1c tô sáng, \2c chữ thường)/`kara_spoken`.
+- `edit_tab.py`: nút, `auto_build`, xem trước push/punch/pan/beats/chớp/nền mờ/tô sáng chữ trong `draw`, `self._lanes`, hàng đợi `call`, `Image.new` nhận float (Pillow mới).
 
 ## Đã kiểm tra (Linux, xvfb, Python 3.12)
-- Chạy thật trong Edit với giọng espeak tiếng Việt + 3 video Live3D, bộ nghe giả (không tải được mô hình whisper ở máy kiểm tra): 13 cảnh, 41 dòng phụ đề, nhạc nền; xuất MP4 1080x1920 qua `check_output`. Ctrl+Z về bản cũ đúng.
-- test_edit_render, test_edit_xform, test_edit_parallel.Pure, test_edit_adjust, test_edit_caption_round, test_edit_integration, test_edit_lanes, test_smartcut_order: qua.
+- Chạy thật trong Edit với giọng espeak tiếng Việt + 3 video Live3D, bộ nghe giả (không tải được mô hình whisper ở máy kiểm tra); dựng 13 cảnh, 41 dòng phụ đề; xuất MP4 1080x1920 (lấp đầy và nền mờ) qua `check_output`. Ctrl+Z về bản cũ đúng.
+- test_edit_autoedit (14 bài) + test_edit_render, xform, parallel.Pure, adjust, caption_round, integration, lanes, smartcut_order, live_text, fonts; edit_smoke.
 
 ## Chưa làm / còn hở
-- Chưa chạy với faster-whisper thật và chưa chạy trên Windows.
-- Chưa có nhận diện khuôn mặt để canh giữa khi cắt dọc từ video ngang (đang cắt giữa).
-- Kéo clip tách đôi (S) thì push/punch chạy lại từ đầu ở nửa sau.
-- Bảng thuộc tính chưa có ô chỉnh push/punch (chỉ chọn mức khi dựng).
+- Chưa chạy với faster-whisper thật, CLIP thật và trên Windows.
+- Bản OpenCV ở máy thử không có HOG: tìm người dùng khuôn mặt SmartCut hoặc vùng chuyển động.
+- Tách clip (S) thì push/punch/beats chạy lại từ đầu ở nửa sau; bảng thuộc tính chưa có ô chỉnh push/punch/pan/tr.
+- Tốc độ là hằng số cho cả cảnh (chưa có tăng giảm dần trong một cảnh).

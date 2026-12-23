@@ -19,6 +19,9 @@ FRAMES = (("Dọc 9:16 (Shorts / TikTok / Reels)", "1080 × 1920"), ("Ngang 16:9
           ("Vuông 1:1", "1080 × 1080"), ("Giữ khung đang chọn", None))
 PACES = (("Nhanh (cảnh ~2,3 giây)", "fast"), ("Vừa (cảnh ~2,9 giây)", "mid"), ("Chậm (cảnh ~3,6 giây)", "slow"))
 MOTIONS = (("Mạnh (giật zoom mỗi cảnh)", "strong"), ("Vừa (phóng chậm + giật zoom xen kẽ)", "mid"), ("Nhẹ (chỉ phóng chậm)", "soft"), ("Không", "off"))
+FITS = (("Lấp đầy khung (cắt hai bên, canh theo người)", "fill"), ("Giữ nguyên hình trên nền mờ", "blur"))
+TRANS = (("Có (chớp trắng / chớp đen ở chỗ đổi đoạn)", "on"), ("Không", "off"))
+SPEEDS = (("Có (chậm lại cảnh hành động đẹp, nhanh lên cảnh đứng yên)", "on"), ("Không", "off"))
 CAPTION_FONT = "Montserrat ExtraBold"
 DATA = os.path.join(os.path.expanduser("~"), "SmartCutData")
 END_PUNCT = re.compile(r"[.!?…;:,]$")
@@ -109,6 +112,132 @@ def analyze(S, log, progress, cancel, transcribe=None):
     return info
 
 
+# ------------------------------------------------------------------ xem kỹ cảnh (mục 1, 4, 7)
+def _overlap(a, b):
+    return max(0., min(a["start"] + a["l"], b["start"] + b["l"]) - max(a["start"], b["start"]))
+
+
+def repeats(clips, near=5):
+    """Chỉ số các cảnh trùng (cùng video, chồng lên nhau > 25 %) với một trong `near` cảnh ngay trước."""
+    bad = []
+    for i, c in enumerate(clips):
+        for d in clips[max(0, i - near):i]:
+            if d["v"] == c["v"] and _overlap(c, d) > .25 * min(c["l"], d["l"]):
+                bad.append(i)
+                break
+    return bad
+
+
+def make_judge(log=lambda t: None):
+    """Hàm chấm «đẹp» bằng CLIP của SmartCut nếu máy đã tải mô hình (không tự tải): rgb -> 0..1. None nếu chưa có."""
+    try:
+        from smartcut import vision
+        if not (vision.lib_ok() and vision.model_ready()):
+            return None
+        clip = vision.make_clip(log)
+        if clip is None:
+            return None
+        import numpy as np
+        good = clip.texts(["a beautiful cinematic well composed sharp shot", "a stunning dramatic photo with a clear subject"]).mean(axis=0)
+        bad = clip.texts(["a blurry shaky badly framed ugly shot", "an empty boring frame with nothing in it"]).mean(axis=0)
+
+        def judge(rgb):
+            v = clip.images([rgb])[0]
+            return float(1. / (1. + np.exp(-40. * (float(v @ good) - float(v @ bad)))))
+        return judge
+    except Exception:
+        return None
+
+
+def look_frame(ff, path, t, run=None):
+    """Một khung màu (RGB) giữa cảnh, rộng 336, cho CLIP chấm."""
+    import subprocess, numpy as np
+    from PIL import Image
+    import io
+    try:
+        r = (run or subprocess.run)([ff, "-v", "error", "-ss", "%.3f" % t, "-i", str(path), "-frames:v", "1", "-vf", "scale=336:-2", "-f", "image2pipe", "-c:v", "png", "-"],
+                                    capture_output=True, stdin=subprocess.DEVNULL, timeout=30)
+        return np.asarray(Image.open(io.BytesIO(r.stdout)).convert("RGB"))
+    except Exception:
+        return None
+
+
+def inspect_clip(ff, S, c, frac, judge=None, decode=None):
+    """Xem một cảnh: tâm chủ thể, độ rung, mức chuyển động, điểm đẹp. Ghi vào c (khóa bắt đầu bằng _ hoặc cx)."""
+    import edit_autoframe as AF
+    path = S.files[c["v"]]
+    fr = (decode or AF.decode)(ff, path, c["start"], c["start"] + c["l"])
+    fd = (S.faces[c["v"]] if getattr(S, "faces", None) and c["v"] < len(S.faces) else None)
+    vi = (S.vinfo[c["v"]] if getattr(S, "vinfo", None) and c["v"] < len(S.vinfo) else None)
+    try:
+        fx = AF.faces_x(fd, vi, c["start"], c["start"] + c["l"])
+    except Exception:
+        fx = None
+    c["cx"], c["_src"] = AF.subject_x(fr, frac, fx)
+    c["_shake"] = AF.shake(fr)
+    c["_mot"] = float(abs(fr[1:].astype("float32") - fr[:-1].astype("float32")).mean()) if len(fr) > 2 else 0.
+    c["_luma"] = float(fr.mean()) / 255. if len(fr) else None
+    if judge is not None:
+        rgb = look_frame(ff, path, c["start"] + c["l"] / 2)
+        c["_look"] = judge(rgb) if rgb is not None else None
+    return c
+
+
+def refine(S, ff, W, H, log=lambda t: None, cancel=lambda: False, judge=None, decode=None, src_wh=None):
+    """Sau khi SmartCut chọn cảnh: đổi cảnh lặp sát nhau (4), xem từng cảnh (tâm người, rung, đẹp) và đổi cảnh rung / xấu (7). Trả về báo cáo."""
+    import edit_autoframe as AF
+    from concurrent.futures import ThreadPoolExecutor
+    S.clips.sort(key=lambda c: c["t"])
+    rep = dict(repeats=0, shaky=0, ugly=0, judged=judge is not None)
+    skip = {}
+
+    def frac_of(c):
+        wh = (src_wh or {}).get(S.files[c["v"]])
+        return min(1., (wh[1] / wh[0]) * (W / H)) if wh and wh[0] and wh[1] else min(1., W / H * 9 / 16)
+
+    def swap(i):
+        c = S.clips[i]
+        sk = skip.setdefault(i, set())
+        sk.add((c["v"], round(c["start"], 1)))
+        try:
+            return S.swap(i, sk, "best")
+        except Exception:
+            return None
+    for _ in range(3):                                         # (4) không lặp cảnh sát nhau
+        bad = repeats(S.clips)
+        if not bad:
+            break
+        for i in bad:
+            if swap(i):
+                rep["repeats"] += 1
+    if cancel():
+        raise InterruptedError
+    log("Xem kỹ %d cảnh: tìm người, đo rung lắc%s…" % (len(S.clips), ", chấm cảnh đẹp" if judge else ""))
+    with ThreadPoolExecutor(4) as ex:
+        list(ex.map(lambda c: inspect_clip(ff, S, c, frac_of(c), judge, decode), S.clips))
+    looks = [c.get("_look") for c in S.clips if c.get("_look") is not None]
+    low = sorted(looks)[max(0, len(looks) // 6 - 1)] if len(looks) >= 6 else -1
+    for i, c in enumerate(list(S.clips)):                      # (7) cảnh rung / xấu nhất: thử cảnh khác, giữ cảnh tốt hơn
+        if cancel():
+            raise InterruptedError
+        shaky = c.get("_shake", 0) >= AF.SHAKY_PX
+        ugly = c.get("_look") is not None and c["_look"] <= low and c["_look"] < .45
+        if not (shaky or ugly):
+            continue
+        old = dict(c)
+        n = swap(i)
+        if not n:
+            continue
+        inspect_clip(ff, S, S.clips[i], frac_of(S.clips[i]), judge, decode)
+        new = S.clips[i]
+        better = (new.get("_shake", 0) < old.get("_shake", 0) - .3) if shaky else ((new.get("_look") or 0) > (old.get("_look") or 0))
+        if better and i not in repeats(S.clips):
+            rep["shaky" if shaky else "ugly"] += 1
+        else:
+            S.clips[i] = old
+    return rep
+
+
 # ------------------------------------------------------------------ dựng
 def fill_zoom(src_wh, W, H):
     """Hệ số phóng để hình lấp kín khung (không viền đen) — cùng công thức nút «Lấp đầy khung»."""
@@ -131,14 +260,33 @@ def motion_for(n, k, style, changed):
     return push, punch
 
 
-def lay_clips(S, probe, W, H, motion="mid"):
-    """Cảnh SmartCut (vị trí t, độ dài l trong giọng) -> clip hàng Video NỐI LIỀN đúng khớp giọng (cảnh sau bắt đầu đúng lúc lời của nó bắt đầu)."""
+def speed_for(c, mots):
+    """(8) Tốc độ cảnh: hành động mạnh + đẹp -> chậm lại 0,7×; cảnh gần như đứng yên -> nhanh lên 1,35×; còn lại 1×."""
+    if not mots or c.get("_mot") is None:
+        return 1.
+    hi = sorted(mots)[int(len(mots) * .8)] if len(mots) >= 5 else max(mots)
+    lo = sorted(mots)[int(len(mots) * .2)] if len(mots) >= 5 else min(mots)
+    if c["_mot"] >= hi and c["_mot"] > 3. and (c.get("_look") is None or c["_look"] >= .5):
+        return .7
+    if c["_mot"] <= lo and c["_mot"] < 1.5:
+        return 1.35
+    return 1.
+
+
+def lay_clips(S, probe, W, H, motion="mid", opts=None):
+    """Cảnh SmartCut (vị trí t, độ dài l trong giọng) -> clip hàng Video NỐI LIỀN đúng khớp giọng (cảnh sau bắt đầu đúng lúc lời của nó bắt đầu).
+    Thêm: canh theo người khi cắt (1), chớp chuyển cảnh (2), nền mờ (5), tăng giảm tốc / lia ngang (8)."""
+    opts = dict(opts or {})
+    fit = opts.get("fit", "fill")
     cl = sorted(S.clips, key=lambda c: c["t"])
     if not cl:
         raise ValueError("SmartCut chưa chọn được cảnh nào.")
     info, out = {}, []
     total = float(S.total or (cl[-1]["t"] + cl[-1]["l"]))
     prev_v = None
+    last_tr, n_tr = -9, 0
+    mots = [c["_mot"] for c in cl if c.get("_mot") is not None]
+    sent_starts = sorted({round(float(s["t0"]), 2) for s in (getattr(S, "sents", None) or []) if s.get("t0") is not None})
     for n, c in enumerate(cl):
         path = S.files[c["v"]]
         if path not in info:
@@ -146,24 +294,82 @@ def lay_clips(S, probe, W, H, motion="mid"):
         mx = float(info[path].get("dur") or 3600.)
         t0 = float(c["t"]) if n else 0.
         t1 = float(cl[n + 1]["t"]) if n + 1 < len(cl) else max(total, float(c["t"]) + float(c["l"]))
-        want = max(.1, t1 - t0)
+        want = max(.1, t1 - t0)                                 # giây trên timeline
+        sp = speed_for(c, mots) if opts.get("speed", "on") == "on" and n > 0 else 1.
         a = max(0., float(c["start"]))
-        if a + want > mx:                                  # cảnh sát cuối video: lùi điểm vào để đủ dài (giữ hàng Video liền, khớp giọng)
-            a = max(0., mx - want)
-        b = min(mx, a + want)
+        if sp > 1. and a + want * sp > mx:                      # không đủ hình để tua nhanh: giữ 1×
+            sp = 1.
+        src = want * sp
+        if a + src > mx:                                       # cảnh sát cuối video: lùi điểm vào để đủ dài (giữ hàng Video liền, khớp giọng)
+            a = max(0., mx - src)
+        b = min(mx, a + src)
         rec = dict(path=path, **{"in": round(a, 3), "out": round(b, 3)}, max=mx, audio=bool(info[path].get("audio")))
-        z = fill_zoom(info[path].get("size"), W, H)
-        if z > 1.001:
+        if abs(sp - 1.) > .01:
+            rec["speed"] = sp
+        wh = info[path].get("size")
+        z = fill_zoom(wh, W, H)
+        cx = float(c.get("cx", .5))
+        if z > 1.001 and fit == "blur":
+            rec["bg"] = "blur"                                 # nguyên hình trên nền mờ (5)
+        elif z > 1.001:
             rec["zoom"] = round(z, 4)
+            wide = wh and wh[0] / wh[1] > W / H                # hình rộng hơn khung: cắt hai bên -> giữ người ở giữa (1)
+            if wide:
+                lim = (z - 1) / 2
+                ox = max(-lim, min(lim, -(cx - .5) * z, 1.), -1.)
+                if abs(ox) >= .0005:
+                    rec["ox"] = round(ox, 4)
         push, punch = motion_for(n, c.get("k", n), motion, prev_v is not None and c["v"] != prev_v)
+        if motion != "off" and not rec.get("bg"):
+            fx = .5 + rec.get("ox", 0.) + (cx - .5) * (z if rec.get("zoom") else 1.)
+            if abs(fx - .5) > .03 and z <= 1.001:
+                rec["fx"] = round(max(0., min(1., fx)), 3)      # phóng về phía chủ thể (8)
+            if opts.get("pan", "on") == "on" and n % 4 == 2 and want >= 2.:
+                rec["pan"] = .7 if (n // 4) % 2 == 0 else -.7  # lia ngang (8): khung phóng sẵn 12 % rồi trượt
+                rec["zb"] = .12
+                push = 0.
         if abs(push) > .001:
             rec["push"] = round(push, 3)
         if abs(punch) > .001:
             rec["punch"] = round(punch, 3)
-        rec["auto"] = True                                 # đánh dấu clip do Tự dựng đặt (không ảnh hưởng xuất)
+        if opts.get("trans", "on") == "on" and n > 0:          # chớp ở chỗ bắt đầu câu mới (2), không có tiếng; tối đa 1 chỗ mỗi 3 cảnh
+            new_sent = any(abs(t0 - s0) < .25 for s0 in sent_starts)
+            gap_ok = n - last_tr >= 3
+            if new_sent and gap_ok:
+                changed = prev_v is not None and c["v"] != prev_v
+                rec["tr"] = "flash" if changed or n_tr % 2 == 0 else "black"
+                if rec["tr"] == "black":
+                    rec.pop("punch", None)
+                last_tr, n_tr = n, n_tr + 1
+        if opts.get("color", "on") == "on":                    # màu đồng bộ: cùng một «look» cho mọi cảnh + cân sáng từng cảnh về cùng mức
+            rec["flt"] = opts.get("look", "Điện ảnh")
+            lum = c.get("_luma")
+            if lum is not None:
+                br = max(-35., min(35., (.46 - lum) / .30 * 100 * .55))
+                if abs(br) >= 3:
+                    rec["br"] = round(br)
+            rec["sa"] = 10
+            rec["fxvig"] = 18
+        rec["auto"] = True                                     # đánh dấu clip do Tự dựng đặt (không ảnh hưởng xuất)
         out.append(rec)
         prev_v = c["v"]
     return out
+
+
+def add_beats(clips, cues):
+    """(8) Giật zoom đúng lúc đọc tới dòng chữ nhấn mạnh (có số / dấu chấm than)."""
+    starts, t = [], 0.
+    for c in clips:
+        starts.append(t)
+        t += core.amount(c)
+    for cue in cues:
+        if not EMPH.search(cue["text"]):
+            continue
+        for c, s0 in zip(clips, starts):
+            if s0 + .35 <= cue["start"] < s0 + core.amount(c) - .2 and not c.get("bg"):
+                c.setdefault("beats", []).append([round(cue["start"] - s0, 3), .12])
+                break
+    return clips
 
 
 def words_of(S):
@@ -175,7 +381,8 @@ def words_of(S):
 
 
 def caption_chunks(words, max_words=4, max_len=1.9, total=None):
-    """Mốc từng từ -> dòng phụ đề ngắn kiểu Shorts (2–4 từ, ngắt ở dấu câu / chỗ ngừng), nối liền nhau để chữ không nhấp nháy."""
+    """Mốc từng từ -> dòng phụ đề ngắn kiểu Shorts (2–4 từ, ngắt ở dấu câu / chỗ ngừng), nối liền nhau để chữ không nhấp nháy.
+    Mỗi dòng giữ mốc bắt đầu từng từ (kara) để tô sáng chữ đang đọc (3)."""
     out, cur = [], []
     for i, w in enumerate(words):
         cur.append(w)
@@ -188,7 +395,7 @@ def caption_chunks(words, max_words=4, max_len=1.9, total=None):
         if soft and not hard and END_PUNCT.search(str(nxt["w"]).strip()) and len(cur) <= max_words and float(nxt["e"]) - float(cur[0]["s"]) < max_len + .8:
             continue                                       # từ sau kết thúc cụm (có dấu câu): gộp vào dòng này, không để một từ đứng lẻ
         if hard or soft:
-            out.append(dict(text=" ".join(str(x["w"]).strip() for x in cur), start=float(cur[0]["s"]), end=float(w["e"])))
+            out.append(dict(words=[(str(x["w"]).strip(), float(x["s"])) for x in cur if str(x["w"]).strip()], start=float(cur[0]["s"]), end=float(w["e"])))
             cur = []
     for a, b in zip(out, out[1:]):                         # kéo dài tới câu sau nếu cách nhau ít (chữ không chớp tắt giữa hai dòng)
         if b["start"] - a["end"] < .45:
@@ -199,9 +406,15 @@ def caption_chunks(words, max_words=4, max_len=1.9, total=None):
         out[-1]["end"] = min(float(total), out[-1]["end"] + .4) if total else out[-1]["end"] + .4
     clean = []
     for c in out:
-        t = re.sub(r"\s+", " ", c["text"]).strip().strip(",;:")
+        ws = [(re.sub(r"\s+", "", w), s) for w, s in c["words"]]
+        ws = [(w, s) for w, s in ws if w]
+        if not ws:
+            continue
+        ws[-1] = (ws[-1][0].rstrip(",;:"), ws[-1][1])
+        ws = [(w, s) for w, s in ws if w]
+        t = " ".join(w for w, _ in ws)
         if t and c["end"] - c["start"] >= .12:
-            clean.append(dict(text=t, start=round(c["start"], 3), end=round(c["end"], 3)))
+            clean.append(dict(text=t, start=round(c["start"], 3), end=round(c["end"], 3), kara=[round(max(0., s - c["start"]), 3) for _, s in ws]))
     return clean
 
 
@@ -214,14 +427,59 @@ def caption_style(W, H):
     return dict(size=.07, wrap_width=.80, y=.84, words=4)
 
 
-def caption_layers(cues, W, H):
+def caption_layers(cues, W, H, karaoke=True):
     st = caption_style(W, H)
     out = []
     for c in cues:
-        look = "Vàng nổi" if EMPH.search(c["text"]) else core.LOOKS[0]          # câu có số / dấu chấm than: chữ vàng
-        out.append(dict(kind="text", text=c["text"], start=c["start"], end=c["end"], x=core.SUB_X, y=st["y"], font=CAPTION_FONT, font_file="@" + CAPTION_FONT,
-                        look=look, size=st["size"], wrap_width=st["wrap_width"], outline_1080=5, sub=True, auto=True,
-                        anim_in="Bật nảy", anim_dur_in=.22))
+        emph = bool(EMPH.search(c["text"]))
+        o = dict(kind="text", text=c["text"], start=c["start"], end=c["end"], x=core.SUB_X, y=st["y"], font=CAPTION_FONT, font_file="@" + CAPTION_FONT,
+                 look=core.LOOKS[0], size=st["size"], wrap_width=st["wrap_width"], outline_1080=5, sub=True, auto=True,
+                 anim_in="Bật nảy", anim_dur_in=.22)
+        if karaoke and c.get("kara"):
+            o["kara"] = list(c["kara"])
+            o["hl"] = "#ff5a3c" if emph else "#ffd752"               # chữ đang đọc: vàng; dòng nhấn mạnh (số / !): đỏ cam
+        elif emph:
+            o["look"] = "Vàng nổi"
+        out.append(o)
+    return out
+
+
+def speech_spans(words, join=.6):
+    spans = []
+    for w in words:
+        s, e = float(w["s"]), float(w["e"])
+        if spans and s - spans[-1][1] <= join:
+            spans[-1][1] = max(spans[-1][1], e)
+        else:
+            spans.append([s, e])
+    return spans
+
+
+def duck_bgm(layers, spans, low, high, fade=.3, min_gap=1.0):
+    """(6) Nhạc nền nhỏ khi đang đọc, to lên ở khoảng lặng dài (đầu / giữa / cuối): tách các thanh nhạc nền theo khoảng lời, mờ dần ở chỗ nối."""
+    quiet = []                                               # các khoảng không có lời >= min_gap
+    edges = [0.] + [x for s in spans for x in s] + [1e9]
+    for a, b in zip(edges[0::2], edges[1::2]):
+        if b - a >= min_gap:
+            quiet.append((a, b))
+    out = []
+    for lay in layers:
+        st, en = float(lay["start"]), float(lay["end"])
+        cuts = sorted({st, en} | {x for q in quiet for x in q if st < x < en})
+        for a, b in zip(cuts, cuts[1:]):
+            if b - a < .05:
+                continue
+            mid = (a + b) / 2
+            loud = any(qa <= mid < qb for qa, qb in quiet)
+            o = dict(lay)
+            o["start"], o["end"] = round(a, 3), round(b, 3)
+            o["in"] = round(float(lay.get("in", 0) or 0) + (a - st), 3)
+            o["gain"] = round(high if loud else low, 3)
+            if a > st + 1e-6:
+                o["fade_in"] = round(min(fade, (b - a) / 3), 3)
+            if b < en - 1e-6:
+                o["fade_out"] = round(min(fade, (b - a) / 3), 3)
+            out.append(o)
     return out
 
 
@@ -229,18 +487,29 @@ def build(S, size_key, probe, voices, opts=None, bgm_path=None, bgm_dur=None):
     """Bản dựng mới (dict giống Edit.p, chỉ các khóa cần thay) + báo cáo."""
     opts = dict(opts or {})
     W, H = core.SIZES[size_key]
-    clips = lay_clips(S, probe, W, H, opts.get("motion", "mid"))
+    clips = lay_clips(S, probe, W, H, opts.get("motion", "mid"), opts)
     total = sum(core.amount(c) for c in clips)
     audio = [copy.deepcopy(a) for a in voices]
     for a in audio:
         a.setdefault("role", "voice")
+    ws = words_of(S)
     if bgm_path and bgm_dur:
-        audio += TLm.bgm_layers(bgm_path, bgm_dur, total, opts.get("bgm_vol", .1))
+        vol = opts.get("bgm_vol", .1)
+        lay = TLm.bgm_layers(bgm_path, bgm_dur, total, vol)
+        if opts.get("duck", True):
+            lay = duck_bgm(lay, speech_spans(ws), vol, min(.4, vol * 2.4))
+        audio += lay
     layers = []
     cues = []
     if opts.get("subs", True):
-        cues = caption_chunks(words_of(S), caption_style(W, H)["words"], total=total)
-        layers = caption_layers(cues, W, H)
+        cues = caption_chunks(ws, caption_style(W, H)["words"], total=total)
+        layers = caption_layers(cues, W, H, opts.get("karaoke", True))
+        if opts.get("motion", "mid") != "off":
+            add_beats(clips, cues)
     rep = dict(clips=len(clips), videos=len({c["path"] for c in clips}), total=total, captions=len(cues), bgm=bool(bgm_path),
-               missing=int(getattr(S, "info", {}).get("missing") or 0))
+               missing=int(getattr(S, "info", {}).get("missing") or 0),
+               slow=sum(1 for c in clips if c.get("speed", 1) < 1), fast=sum(1 for c in clips if c.get("speed", 1) > 1),
+               trans=sum(1 for c in clips if c.get("tr")), pans=sum(1 for c in clips if c.get("pan")),
+               framed=sum(1 for c in clips if c.get("ox")), blurbg=sum(1 for c in clips if c.get("bg")), graded=sum(1 for c in clips if c.get("flt")))
+    rep.update(getattr(S, "refine_rep", {}) or {})
     return dict(size=size_key, clips=clips, audio=audio, layers=layers, source_gain=0.), rep

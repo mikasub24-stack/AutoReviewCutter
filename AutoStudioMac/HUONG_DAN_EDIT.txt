@@ -43,6 +43,7 @@ VẼ 2D (2.6.27)
 
 ✨ TỰ DỰNG (2.6.30)
 - Thêm giọng TTS (＋ Lớp → Thêm âm thanh) và video gốc (＋ Video) vào Edit, bấm «✨ Tự dựng» ở thanh trên cùng. Hoặc chọn giọng / video ngay trong hộp «✨ Tự dựng».
-- Chọn khung hình, nhịp cắt, mức zoom, phụ đề, nhạc nền rồi bấm «✨ Dựng». App nghe giọng, chọn cảnh khớp lời (như SmartCut «Cắt theo lời review»), xếp cảnh liền nhau đúng nhịp lời, thêm phụ đề ngắn, nhạc nền và zoom chuyển động. Tiếng video gốc tắt; không có tiếng chuyển cảnh.
-- Lúc dựng con trỏ kéo từng cảnh vào timeline; «Bỏ qua ▶▶» để xong ngay. Xong là bản dựng thường: chọn clip để sửa / thay, Ctrl+Z về bản trước, Xuất MP4 như mọi khi.
-- Clip tự dựng có «phóng chậm» (push) và «giật zoom» (punch). Muốn tắt: chọn «Zoom chuyển động: Không» rồi dựng lại.
+- Chọn khung hình, cách đặt video khác tỉ lệ (lấp đầy canh theo người / nguyên hình trên nền mờ), nhịp cắt, mức zoom; bật / tắt phụ đề, tô sáng chữ, nhạc nền, nhạc nhỏ khi có giọng, chớp chuyển cảnh, tăng / giảm tốc, đổi cảnh rung / xấu, màu đồng bộ. Bấm «✨ Dựng».
+- App chọn cảnh khớp lời, xếp liền nhau đúng nhịp lời, thêm phụ đề tô sáng chữ, nhạc nền, zoom / lia / chớp, tốc độ và màu cho từng cảnh. Tiếng video gốc tắt; không có tiếng chuyển cảnh.
+- Lúc dựng có nhiều con trỏ cùng chạy và ô «Nhật ký dựng»; «Bỏ qua ▶▶» để xong ngay. Xong là bản dựng thường: chọn clip để sửa / thay, Ctrl+Z về bản trước, Xuất MP4 như mọi khi.
+- Khóa clip mới: push (phóng chậm), punch (giật zoom đầu cảnh), beats (giật zoom theo chữ), pan + zb (lia ngang), fx / fy (điểm phóng tới), tr (chớp trắng / đen), bg = blur (nền mờ). Phụ đề: kara (mốc từng chữ), hl (màu tô sáng).
