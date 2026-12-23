@@ -3,4 +3,5 @@ Auto Studio 2.6.31 - Tự dựng không làm đóng app nữa
 - Phần phân tích nặng của «✨ Tự dựng» (nghe giọng, chọn cảnh, xem kỹ cảnh) chạy trong tiến trình riêng. Nếu phần đó bị sập (thư viện AI hoặc card đồ hoạ), AutoStudio vẫn mở và tự chạy lại một lần ở chế độ an toàn: dùng CPU, bỏ AI chấm hình.
 - Nếu cả lần chạy lại cũng hỏng, app báo bước bị hỏng và chỗ file log, không đóng.
 - Ghi từng bước vào AutoStudioData\tu_dung_log.txt (kèm vết lỗi khi sập) để tìm đúng chỗ hỏng.
+- Bản xuất MP4: phóng chậm / giật zoom / lia ngang hướng đúng về chủ thể như khung xem (trước đây ở bản xuất luôn lệch về góc trên trái).
 - Các tính năng Tự dựng của 2.6.30 giữ nguyên.

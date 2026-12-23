@@ -43,6 +43,7 @@ CHANGELOG = [
     ("2.6.31", [
         "Tự dựng: phần phân tích nặng (nghe giọng, chọn cảnh, xem kỹ cảnh) chạy trong tiến trình riêng. Nếu phần đó bị sập (thư viện AI / card đồ hoạ), AutoStudio không bị đóng nữa mà tự chạy lại một lần ở chế độ an toàn (CPU, bỏ AI chấm hình).",
         "Tự dựng: ghi từng bước vào AutoStudioData\\tu_dung_log.txt (kèm vết lỗi nếu bị sập) để biết dừng ở bước nào.",
+        "Tự dựng / Edit: bản xuất MP4 phóng chậm, giật zoom và lia ngang đúng về phía chủ thể như khung xem, không còn bị lệch về góc trên trái.",
     ]),
     ("2.6.30", [
         "Edit: nút «✨ Tự dựng». Thêm giọng TTS và video gốc vào Edit rồi bấm: app nghe giọng, chọn cảnh khớp từng câu (SmartCut «Cắt theo lời review»), xếp cảnh nối liền đúng nhịp lời, thêm phụ đề, nhạc nền và hiệu ứng như một bản dựng thật. Tiếng video gốc tự tắt, không có tiếng chuyển cảnh.",

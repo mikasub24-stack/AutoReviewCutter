@@ -253,9 +253,11 @@ def motion_factor(c,sec,whole):
         if sec>=t:
             q=max(0.,1.-(sec-t)/PUNCH_LEN);f*=1.+k*q*q
     return max(1.,f)
-def motion_filter(w,h,c,lo,whole):
-    """Loc ffmpeg cho phong cham / giat zoom / lia ngang: phong ca khung theo thoi gian roi cat ve dung w x h quanh diem chu the (khung luon kin).
-    lo = giay da troi qua cua clip truoc doan nay (xuat song song cat giua clip)."""
+def motion_filter(w,h,c,lo,whole,tag="m"):
+    """Loc ffmpeg cho phong cham / giat zoom / lia ngang: phong ca khung theo thoi gian roi lay dung w x h quanh diem chu the (khung luon kin).
+    lo = giay da troi qua cua clip truoc doan nay (xuat song song cat giua clip).
+    Khong dung crop sau scale eval=frame: crop giu kich thuoc dau vao luc khoi tao nen x / y bi kep ve 0 -> zoom luon lech ve goc tren trai.
+    Thay bang overlay eval=frame (doc kich thuoc tung khung) dan hinh da phong len chinh khung goc w x h. `tag` = nhan rieng cho tung clip trong do thi."""
     push,punch=clip_motion(c);whole=max(.05,float(whole))
     T=f"(t+{float(lo):.6f})"
     u=f"min(1,max(0,{T}/{whole:.6f}))"
@@ -266,8 +268,10 @@ def motion_filter(w,h,c,lo,whole):
     f=f"max(1,{f})"
     fx=clamp(_num(c,"fx",1.,.5),0.,1.);fy=clamp(_num(c,"fy",1.,.5),0.,1.);pan=_num(c,"pan",1.)
     px=f"min(1,max(0,{fx:.4f}+{pan:.4f}*({u}-0.5)))" if abs(pan)>=.001 else f"{fx:.4f}"
-    return (f"setpts=PTS-STARTPTS,scale=w='2*trunc(({w}*{f}+1)/2)':h='2*trunc(({h}*{f}+1)/2)':eval=frame,"
-            f"crop={w}:{h}:'(iw-{w})*{px}':'(ih-{h})*{fy:.4f}',setsar=1")
+    a,b,z=f"mza{tag}",f"mzb{tag}",f"mzz{tag}"
+    return (f"setpts=PTS-STARTPTS,split[{a}][{b}];"
+            f"[{b}]scale=w='2*trunc(({w}*{f}+1)/2)':h='2*trunc(({h}*{f}+1)/2)':eval=frame[{z}];"
+            f"[{a}][{z}]overlay=x='-(w-W)*{px}':y='-(h-H)*{fy:.4f}':eval=frame:format=yuv420,setsar=1")
 def trans_of(c):
     t=c.get("tr")
     return t if t in TRANS_LEN and not c.get("gap") else None
@@ -952,7 +956,7 @@ def build(ff,p,tmp,encoder,output,opts=None,part="all",window=None,tag=""):
         pre=edit_adjust.ffmpeg_pre(c)                      # xoay + chinh mau / bo loc: truoc buoc dat hinh vao khung (thanh den hai ben khong bi doi mau)
         lo=float(c.get("_t0",0.));whole=float(c.get("_dur",amount(c)))       # doan xuat song song cat giua clip: mo dan van tinh theo ca clip
         fade=edit_adjust.ffmpeg_fade_video(c,whole,lo)
-        mot=(","+motion_filter(w,h,c,lo,whole)) if has_motion(c) else ""      # Tu dung: phong cham / giat zoom / lia ngang (sau khi dat hinh vao khung: khung luon kin)
+        mot=(","+motion_filter(w,h,c,lo,whole,i)) if has_motion(c) else ""      # Tu dung: phong cham / giat zoom / lia ngang (sau khi dat hinh vao khung: khung luon kin)
         mot+=trans_filter(c,lo)                                              # Tu dung: chop trang / chop den o dau canh
         if want_v and blur_bg(c):                                            # nguyen hinh tren nen mo cua chinh no
             r=max(4,min(w,h)//24)

@@ -35,3 +35,8 @@ Build bản cài Windows: đẩy cùng commit lên `autostudio-v2630-tu-dung-bui
 
 ## 2.6.31
 - Chỉ đổi số bản (2.6.30 → 2.6.31) để bản cài đè lên 2.6.30 đã cài; nội dung là bản sửa chống sập ở trên. Workflow vẫn là windows-autostudio-v2630-tu-dung.yml, nhánh build autostudio-v2630-tu-dung-build.
+
+## Sửa zoom lệch góc trên trái (Dec 23)
+- Lỗi: motion_filter dùng `scale eval=frame` rồi `crop`; crop giữ kích thước đầu vào lúc khởi tạo nên x/y bị kẹp về 0, bản xuất luôn phóng về góc trên trái (khung xem đúng vì tính bằng Python).
+- Sửa: split + scale eval=frame + overlay eval=frame (x='-(w-W)*px', y='-(h-H)*fy') lên chính khung w x h. Nhãn riêng theo clip (mza/mzb/mzz + i).
+- Kiểm thử: Motion.test_zoom_aims_at_subject (nguồn nửa đen nửa trắng; code cũ trượt bài này). Chưa build.

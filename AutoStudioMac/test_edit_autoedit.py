@@ -167,6 +167,28 @@ class Motion(unittest.TestCase):
             self.assertEqual(info["size"], (1080, 1920))
             self.assertAlmostEqual(info["dur"], 8., delta=.2)
 
+    def test_zoom_aims_at_subject(self):
+        """Phóng phải hướng về chủ thể (fx), không bị kéo về góc trên trái ở bản xuất (lỗi crop sau scale eval=frame)."""
+        ff = tools.find_ffmpeg() or shutil.which("ffmpeg")
+        if not ff:
+            self.skipTest("no ffmpeg")
+        with tempfile.TemporaryDirectory() as d:
+            src = os.path.join(d, "src.mp4")             # nửa trái đen, nửa phải trắng
+            subprocess.run([ff, "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=black:s=640x360:r=30:d=3",
+                            "-vf", "drawbox=x=320:y=0:w=320:h=360:color=white:t=fill", "-pix_fmt", "yuv420p", src], check=True)
+            means = {}
+            for fx in (1., 0.):
+                p = dict(size="1920 × 1080", fps=30, source_gain=0., audio=[], layers=[],
+                         clips=[dict(path=src, **{"in": 0., "out": 2.}, max=3., audio=False, push=1., fx=fx, fy=.5)])
+                out = os.path.join(d, f"o{int(fx)}.mp4")
+                core.render(ff, p, out, False, lambda s: None, None, {})
+                r = subprocess.run([ff, "-v", "error", "-sseof", "-0.1", "-i", out, "-frames:v", "1", "-vf", "scale=32:18,format=gray",
+                                    "-f", "rawvideo", "-"], capture_output=True, check=True)
+                means[fx] = sum(r.stdout) / max(1, len(r.stdout))
+            # push tối đa 0,5 -> cuối cảnh phóng 1,5 lần: về bên phải thấy ~3/4 trắng, về bên trái ~1/4 trắng (lỗi cũ: cả hai ~1/4)
+            self.assertGreater(means[1.], 150)
+            self.assertLess(means[0.], 100)
+
 
 if __name__ == "__main__":
     unittest.main()
