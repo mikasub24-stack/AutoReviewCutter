@@ -213,8 +213,15 @@ def refine(S, ff, W, H, log=lambda t: None, cancel=lambda: False, judge=None, de
     if cancel():
         raise InterruptedError
     log("Xem kỹ %d cảnh: tìm người, đo rung lắc%s…" % (len(S.clips), ", chấm cảnh đẹp" if judge else ""))
-    with ThreadPoolExecutor(4) as ex:
-        list(ex.map(lambda c: inspect_clip(ff, S, c, frac_of(c), judge, decode), S.clips))
+    def safe(c):
+        try:
+            return inspect_clip(ff, S, c, frac_of(c), judge, decode)
+        except Exception as e:                                 # một cảnh không xem được: giữ giữa khung, không dừng cả bản dựng
+            c.setdefault("cx", .5)
+            log("  (bỏ qua xem kỹ một cảnh: %s)" % str(e)[:120])
+            return c
+    with ThreadPoolExecutor(2) as ex:
+        list(ex.map(safe, S.clips))
     looks = [c.get("_look") for c in S.clips if c.get("_look") is not None]
     low = sorted(looks)[max(0, len(looks) // 6 - 1)] if len(looks) >= 6 else -1
     for i, c in enumerate(list(S.clips)):                      # (7) cảnh rung / xấu nhất: thử cảnh khác, giữ cảnh tốt hơn
@@ -228,7 +235,7 @@ def refine(S, ff, W, H, log=lambda t: None, cancel=lambda: False, judge=None, de
         n = swap(i)
         if not n:
             continue
-        inspect_clip(ff, S, S.clips[i], frac_of(S.clips[i]), judge, decode)
+        safe(S.clips[i])
         new = S.clips[i]
         better = (new.get("_shake", 0) < old.get("_shake", 0) - .3) if shaky else ((new.get("_look") or 0) > (old.get("_look") or 0))
         if better and i not in repeats(S.clips):

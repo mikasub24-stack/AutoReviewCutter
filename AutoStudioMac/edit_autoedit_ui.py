@@ -163,6 +163,40 @@ def ask(page, voices, vids):
     return res or None
 
 
+_LOG = {"f": None}
+
+
+def log_path():
+    import appinfo
+    return os.path.join(os.path.expanduser("~"), appinfo.DATA_DIR, "tu_dung_log.txt")
+
+
+def trace(text):
+    """Ghi từng bước của Tự dựng vào ~/AutoStudioData/tu_dung_log.txt (giữ ~300 KB cuối): app văng ra thì biết đang ở bước nào."""
+    try:
+        path = log_path()
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        if os.path.isfile(path) and os.path.getsize(path) > 600_000:
+            tail = open(path, "rb").read()[-300_000:]
+            open(path, "wb").write(tail)
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(time.strftime("%Y-%m-%d %H:%M:%S ") + str(text).replace("\n", " | ")[:2000] + "\n")
+    except Exception:
+        pass
+
+
+def _crash_guard():
+    """Lỗi tầng dưới (thư viện AI / OpenCV / ffmpeg làm sập cả app) cũng ghi được vết vào tu_dung_log.txt."""
+    if _LOG["f"] is not None:
+        return
+    try:
+        import faulthandler
+        _LOG["f"] = open(log_path(), "a", encoding="utf-8")
+        faulthandler.enable(_LOG["f"], all_threads=True)
+    except Exception:
+        _LOG["f"] = None
+
+
 def start(page, opts=None, transcribe=None):
     """Nút ✨ Tự dựng. opts / transcribe chỉ dùng cho kiểm thử (bỏ qua hộp chọn / thay bộ nghe giọng)."""
     if page.rendering or page.aligning or page.scan_token is not None:
@@ -184,6 +218,10 @@ def start(page, opts=None, transcribe=None):
         model, _ = edit_autosub.pick_model(asr, "medium")
     page.on_hide()
     ff = page.ff()
+    _crash_guard()
+    trace("=== Tự dựng bắt đầu · %s · khung %s · %d giọng · %d video · %s" % (
+        getattr(__import__("appinfo"), "VERSION", "?"), opts.get("frame"), len(opts.get("voices") or []), len(opts.get("vids") or []),
+        {k: v for k, v in opts.items() if k not in ("voices", "vids", "_judge")}))
     page.aligning = True
     page.cancel = threading.Event()
     token = page.cancel
@@ -198,6 +236,7 @@ def start(page, opts=None, transcribe=None):
     def log(t):
         if t:
             last["t"] = str(t)
+            trace(t)
             say(str(t))
 
     cache = {}
@@ -227,11 +266,16 @@ def start(page, opts=None, transcribe=None):
                     bd = core.probe(ff, bp)["dur"]
                 except Exception:
                     bp = bd = None
+            trace("Dựng bản dựng…")
             plan, rep = AE.build(S, opts["frame"], probe, opts["voices"], opts, bp, bd)
+            trace("Xong phần tính: %s" % {k: v for k, v in rep.items()})
             res = (plan, rep)
         except InterruptedError:
             res = InterruptedError()
+            trace("Đã dừng")
         except Exception as e:
+            import traceback
+            trace("LỖI: " + traceback.format_exc())
             res = e
         page.q.put(("call", lambda: _done(page, token, res, opts)))
     threading.Thread(target=work, daemon=True).start()
@@ -271,6 +315,7 @@ def _done(page, token, res, opts):
 
 
 def _finish(page, rep):
+    trace("Đã đặt bản dựng vào Edit")
     _release(page)
     page.sel = None
     page.t = 0.
@@ -526,6 +571,18 @@ class Director:
         self._cursor(c, px, py, self.COLOURS["look"], "Màu", "autolog")
 
     def tick(self):
+        try:
+            return self._tick()
+        except Exception:
+            import traceback
+            trace("LỖI hiệu ứng con trỏ: " + traceback.format_exc())
+            try:
+                self.finish_now_apply()                              # lỗi vẽ con trỏ không được làm mất bản dựng
+            except Exception:
+                trace("LỖI áp bản dựng: " + traceback.format_exc())
+                _release(self.page)
+
+    def _tick(self):
         p = self.page
         if self.skip:
             return self.finish_now_apply()
