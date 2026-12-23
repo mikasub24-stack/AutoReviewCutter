@@ -16,6 +16,13 @@ Build bản cài Windows: đẩy cùng commit lên `autostudio-v2630-tu-dung-bui
 - `edit_render.py`: `clip_motion`, `clip_beats`, `clip_focus`, `has_motion`, `motion_factor`, `motion_filter` (scale eval=frame + crop theo fx/pan), `trans_of`/`trans_filter`/`trans_alpha` (fade color=white/black), `blur_bg` (split + boxblur + overlay), `kara_times`/`kara_ass` (\k, \1c tô sáng, \2c chữ thường)/`kara_spoken`.
 - `edit_tab.py`: nút, `auto_build`, xem trước push/punch/pan/beats/chớp/nền mờ/tô sáng chữ trong `draw`, `self._lanes`, hàng đợi `call`, `Image.new` nhận float (Pillow mới).
 
+## Sửa sau khi Tâm báo «đang dùng tự dựng thì app đóng hẳn» (23/12, bản cài 2.6.30 đầu tiên)
+- Chưa biết bước nào làm sập (chưa có log). Nghi nhiều nhất: thư viện tầng dưới (faster-whisper / ctranslate2 khi thiếu cuDNN, onnxruntime GPU của CLIP, OpenCV) làm chết cả tiến trình.
+- Phần tính nặng giờ chạy trong tiến trình riêng: `edit_autoedit_job.py`, gọi bằng `appinfo.self_cmd(["--tu-dung-task", vào.json, ra.json])` (app.py chuyển thẳng tới job trước khi mở giao diện). Tiến độ qua tệp `ra.json.prog`.
+- Tiến trình chết (không có ra.json) → ghi `tu_dung_log.txt`, tự chạy lại một lần ở chế độ an toàn: `CUDA_VISIBLE_DEVICES=-1` (nghe giọng + hình ảnh bằng CPU), tắt CLIP, 1 luồng. Vẫn chết → báo bước cuối + đường dẫn log; AutoStudio vẫn mở.
+- `~/AutoStudioData/tu_dung_log.txt`: từng bước + faulthandler (cả tiến trình chính và tiến trình tính).
+- Kiểm thử: `AUTOSTUDIO_TUDUNG_TEST_CRASH=1` làm tiến trình tính os.abort() sau bước nghe; `AUTOSTUDIO_TUDUNG_FAKE_ASR=thư_mục:module:hàm` thay bộ nghe giọng.
+
 ## Đã kiểm tra (Linux, xvfb, Python 3.12)
 - Chạy thật trong Edit với giọng espeak tiếng Việt + 3 video Live3D, bộ nghe giả (không tải được mô hình whisper ở máy kiểm tra); dựng 13 cảnh, 41 dòng phụ đề; xuất MP4 1080x1920 (lấp đầy và nền mờ) qua `check_output`. Ctrl+Z về bản cũ đúng.
 - test_edit_autoedit (14 bài) + test_edit_render, xform, parallel.Pure, adjust, caption_round, integration, lanes, smartcut_order, live_text, fonts; edit_smoke.

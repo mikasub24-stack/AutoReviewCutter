@@ -1,0 +1,133 @@
+# -*- coding: utf-8 -*-
+"""✨ Tự dựng: phần tính nặng (nghe giọng, hiểu video, chọn cảnh, xem kỹ cảnh, dựng) chạy trong TIẾN TRÌNH RIÊNG.
+Thư viện tầng dưới (CUDA / onnxruntime / OpenCV / ffmpeg) có làm sập thì chỉ tiến trình này chết: AutoStudio vẫn mở,
+báo bước đang chạy, và tự chạy lại một lần ở chế độ an toàn (nghe giọng bằng CPU, tắt hiểu hình ảnh, một luồng).
+
+Gọi: AutoStudio.exe --tu-dung-task <vào.json> <ra.json>   (bản chạy mã nguồn: python app.py --tu-dung-task …)
+Tiến độ ghi đè vào <ra.json>.prog: «<0..100> <chữ>» (bản đóng gói không có cửa sổ dòng lệnh nên không dùng stdout).
+Kết quả ghi vào <ra.json>: {"plan":…, "rep":…} hoặc {"error": "…"}."""
+import os, sys, json, time, traceback
+
+
+PROG = {"path": None}
+
+
+def _say(pct, text):
+    if not PROG["path"]:
+        return
+    try:
+        tmp = PROG["path"] + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            f.write("%d %s" % (int(max(0, min(100, pct))), str(text).replace("\n", " ")[:300]))
+        os.replace(tmp, PROG["path"])
+    except Exception:
+        pass
+
+
+def _fake_transcriber(spec):
+    """Kiểm thử: AUTOSTUDIO_TUDUNG_FAKE_ASR=đường_dẫn_thư_mục:module:hàm (không có mạng để tải mô hình)."""
+    folder, mod, fn = spec.rsplit(":", 2)
+    sys.path.insert(0, folder)
+    import importlib
+    return getattr(importlib.import_module(mod), fn)
+
+
+def run(job, out_path):
+    import edit_render as core
+    import edit_autoedit as AE
+    UI = AE
+    safe = bool(job.get("safe"))
+    ff = job["ff"]
+    opts = dict(job["opts"])
+    UI.trace("--- tiến trình tính %s(%s)" % ("CHẾ ĐỘ AN TOÀN " if safe else "", os.getpid()))
+    last = {"t": "Đang chuẩn bị", "p": 0.}
+
+    def log(t):
+        if t:
+            last["t"] = str(t)
+            UI.trace(t)
+            _say(last["p"], t)
+
+    def prog(f):
+        last["p"] = 100 * f
+        _say(last["p"], last["t"])
+    transcribe = None
+    spec = os.environ.get("AUTOSTUDIO_TUDUNG_FAKE_ASR")
+    if spec:
+        transcribe = _fake_transcriber(spec)
+    if safe:
+        os.environ["CUDA_VISIBLE_DEVICES"] = "-1"                    # nghe giọng / hình ảnh bằng CPU (không nạp CUDA / cuDNN); cha cũng đặt sẵn trước khi chạy
+    cache = {}
+
+    def probe(p):
+        if p not in cache:
+            cache[p] = core.probe(ff, p)
+        return cache[p]
+    log("Ghép giọng…")
+    voice = AE.voice_file(ff, job["voices"])
+    S = AE.session_for(voice, job["vids"], opts.get("pace", "fast"), job.get("model", "medium"))
+    if safe:
+        S.cfg["vis_on"] = False                                     # không nạp mô hình hình ảnh (onnxruntime GPU)
+    AE.analyze(S, log, lambda f: prog(.9 * f), lambda: False, transcribe)
+    if os.environ.get("AUTOSTUDIO_TUDUNG_TEST_CRASH") and not safe:      # kiểm thử: giả lập thư viện tầng dưới làm sập tiến trình
+        log("Xem kỹ cảnh…")
+        os.abort()
+    W, H = core.SIZES[opts["frame"]]
+    judge = None
+    if opts.get("judge", True) and not safe and transcribe is None:
+        judge = AE.make_judge(log)
+    wh = {p: (probe(p).get("size") or (0, 0)) for p in S.files}
+    S.refine_rep = AE.refine(S, ff, W, H, log, lambda: False, judge, src_wh=wh, threads=1 if safe else 2)
+    prog(.96)
+    bp = bd = None
+    if opts.get("bgm"):
+        try:
+            from smartcut import bgm
+            bp = bgm.make_file(bgm.pick(os.path.basename(str(voice))), os.path.join(AE.DATA, "bgm"))
+            bd = probe(bp)["dur"]
+        except Exception:
+            bp = bd = None
+    log("Dựng bản dựng…")
+    plan, rep = AE.build(S, opts["frame"], probe, job["voices"], opts, bp, bd)
+    rep["safe"] = safe
+    UI.trace("Xong phần tính: %s" % rep)
+    _write(out_path, dict(plan=plan, rep=rep))
+    prog(1.)
+
+
+def _write(path, data):
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, default=str)
+    os.replace(tmp, path)
+
+
+def main(argv):
+    i = argv.index("--tu-dung-task")
+    src, out = argv[i + 1], argv[i + 2]
+    PROG["path"] = out + ".prog"
+    try:
+        import edit_autoedit as AE
+        AE.crash_guard()                                           # lỗi tầng dưới cũng ghi vết vào tu_dung_log.txt
+    except Exception:
+        pass
+    try:
+        job = json.load(open(src, encoding="utf-8"))
+        run(job, out)
+        return 0
+    except Exception:
+        tb = traceback.format_exc()
+        try:
+            import edit_autoedit as AE
+            AE.trace("LỖI: " + tb)
+        except Exception:
+            pass
+        try:
+            _write(out, dict(error=tb.strip().splitlines()[-1][:500], trace=tb[-4000:]))
+        except Exception:
+            pass
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

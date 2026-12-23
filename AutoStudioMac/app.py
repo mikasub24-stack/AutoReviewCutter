@@ -13,6 +13,9 @@ if sys.stdout is None:
     sys.stdout = open(os.devnull, "w")
 if sys.stderr is None:
     sys.stderr = open(os.devnull, "w")
+if __name__ == "__main__" and "--tu-dung-task" in sys.argv:     # tien trinh con cua ✨ Tu dung (Edit): phan tinh nang chay rieng, sap thi app van song (xem edit_autoedit_job.py)
+    import edit_autoedit_job
+    sys.exit(edit_autoedit_job.main(sys.argv))
 if __name__ == "__main__" and "--hub-task" in sys.argv:           # tien trinh con cua tab 'Tai du lieu can thiet' (tai mo hinh AI, dung duoc giua chung) - khong mo giao dien
     import datahub.worker
     sys.exit(datahub.worker.main(sys.argv))

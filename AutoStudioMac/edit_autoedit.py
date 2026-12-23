@@ -9,7 +9,7 @@ Phần KHÔNG có giao diện (kiểm thử được không cần Tk):
   giọng gốc giữ nguyên, tắt tiếng video gốc, phụ đề ngắn kiểu Shorts (không tràn mép khung dọc), nhạc nền miễn bản quyền.
 Không có tiếng chuyển cảnh (Tâm, 23/12: «bỏ phần tiếng chuyển cảnh»).
 Nút và hiệu ứng con trỏ kéo clip lên timeline: edit_autoedit_ui.py."""
-import os, re, copy, hashlib
+import os, re, copy, time, hashlib
 from pathlib import Path
 
 import edit_render as core
@@ -26,6 +26,41 @@ CAPTION_FONT = "Montserrat ExtraBold"
 DATA = os.path.join(os.path.expanduser("~"), "SmartCutData")
 END_PUNCT = re.compile(r"[.!?…;:,]$")
 EMPH = re.compile(r"\d|!")
+
+
+# ------------------------------------------------------------------ ghi vết
+_LOG = {"f": None}
+
+
+def log_path():
+    import appinfo
+    return os.path.join(os.path.expanduser("~"), appinfo.DATA_DIR, "tu_dung_log.txt")
+
+
+def trace(text):
+    """Ghi từng bước của Tự dựng vào ~/AutoStudioData/tu_dung_log.txt (giữ ~300 KB cuối): app văng ra thì biết đang ở bước nào."""
+    try:
+        path = log_path()
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        if os.path.isfile(path) and os.path.getsize(path) > 600_000:
+            tail = open(path, "rb").read()[-300_000:]
+            open(path, "wb").write(tail)
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(time.strftime("%Y-%m-%d %H:%M:%S ") + str(text).replace("\n", " | ")[:2000] + "\n")
+    except Exception:
+        pass
+
+
+def crash_guard():
+    """Lỗi tầng dưới (thư viện AI / OpenCV / ffmpeg làm sập cả app) cũng ghi được vết vào tu_dung_log.txt."""
+    if _LOG["f"] is not None:
+        return
+    try:
+        import faulthandler
+        _LOG["f"] = open(log_path(), "a", encoding="utf-8")
+        faulthandler.enable(_LOG["f"], all_threads=True)
+    except Exception:
+        _LOG["f"] = None
 
 
 # ------------------------------------------------------------------ đầu vào
@@ -183,7 +218,7 @@ def inspect_clip(ff, S, c, frac, judge=None, decode=None):
     return c
 
 
-def refine(S, ff, W, H, log=lambda t: None, cancel=lambda: False, judge=None, decode=None, src_wh=None):
+def refine(S, ff, W, H, log=lambda t: None, cancel=lambda: False, judge=None, decode=None, src_wh=None, threads=2):
     """Sau khi SmartCut chọn cảnh: đổi cảnh lặp sát nhau (4), xem từng cảnh (tâm người, rung, đẹp) và đổi cảnh rung / xấu (7). Trả về báo cáo."""
     import edit_autoframe as AF
     from concurrent.futures import ThreadPoolExecutor
@@ -220,7 +255,7 @@ def refine(S, ff, W, H, log=lambda t: None, cancel=lambda: False, judge=None, de
             c.setdefault("cx", .5)
             log("  (bỏ qua xem kỹ một cảnh: %s)" % str(e)[:120])
             return c
-    with ThreadPoolExecutor(2) as ex:
+    with ThreadPoolExecutor(max(1, int(threads))) as ex:
         list(ex.map(safe, S.clips))
     looks = [c.get("_look") for c in S.clips if c.get("_look") is not None]
     low = sorted(looks)[max(0, len(looks) // 6 - 1)] if len(looks) >= 6 else -1

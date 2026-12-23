@@ -163,49 +163,66 @@ def ask(page, voices, vids):
     return res or None
 
 
-_LOG = {"f": None}
+log_path, trace, _crash_guard = AE.log_path, AE.trace, AE.crash_guard
 
 
-def log_path():
+def child_cmd(src, out):
     import appinfo
-    return os.path.join(os.path.expanduser("~"), appinfo.DATA_DIR, "tu_dung_log.txt")
+    return appinfo.self_cmd(["--tu-dung-task", src, out])
 
 
-def trace(text):
-    """Ghi từng bước của Tự dựng vào ~/AutoStudioData/tu_dung_log.txt (giữ ~300 KB cuối): app văng ra thì biết đang ở bước nào."""
+def run_child(cmd, out, say, cancel, env=None, poll=.3, run=None):
+    """Chạy phần tính trong tiến trình riêng, báo tiến độ từ <out>.prog. Trả về (kết quả dict hoặc None, mã thoát, chữ tiến độ cuối)."""
+    import subprocess
+    prog = out + ".prog"
+    kw = dict(stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env)
+    if os.name == "nt":
+        kw["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+    p = (run or subprocess.Popen)(cmd, **kw)
+    last, seen = "Đang chuẩn bị", None
+    while True:
+        rc = p.poll()
+        try:
+            txt = open(prog, encoding="utf-8").read().strip()
+        except Exception:
+            txt = ""
+        if txt and txt != seen:
+            seen = txt
+            pct, _, t = txt.partition(" ")
+            last = t or last
+            try:
+                say(last, int(pct))
+            except ValueError:
+                say(txt)
+        if rc is not None:
+            break
+        if cancel():
+            try:
+                p.kill()
+            except Exception:
+                pass
+            p.wait()
+            return None, -1, last
+        time.sleep(poll)
+    res = None
     try:
-        path = log_path()
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        if os.path.isfile(path) and os.path.getsize(path) > 600_000:
-            tail = open(path, "rb").read()[-300_000:]
-            open(path, "wb").write(tail)
-        with open(path, "a", encoding="utf-8") as f:
-            f.write(time.strftime("%Y-%m-%d %H:%M:%S ") + str(text).replace("\n", " | ")[:2000] + "\n")
+        res = json.load(open(out, encoding="utf-8"))
     except Exception:
-        pass
+        res = None
+    return res, rc, last
 
 
-def _crash_guard():
-    """Lỗi tầng dưới (thư viện AI / OpenCV / ffmpeg làm sập cả app) cũng ghi được vết vào tu_dung_log.txt."""
-    if _LOG["f"] is not None:
-        return
-    try:
-        import faulthandler
-        _LOG["f"] = open(log_path(), "a", encoding="utf-8")
-        faulthandler.enable(_LOG["f"], all_threads=True)
-    except Exception:
-        _LOG["f"] = None
-
-
-def start(page, opts=None, transcribe=None):
-    """Nút ✨ Tự dựng. opts / transcribe chỉ dùng cho kiểm thử (bỏ qua hộp chọn / thay bộ nghe giọng)."""
+def start(page, opts=None, transcribe_spec=None):
+    """Nút ✨ Tự dựng. opts / transcribe_spec chỉ dùng cho kiểm thử (bỏ qua hộp chọn / bộ nghe giọng giả «thư_mục:module:hàm»).
+    Phần tính nặng chạy trong tiến trình riêng (edit_autoedit_job): thư viện tầng dưới có sập thì AutoStudio vẫn mở,
+    báo đang ở bước nào và tự chạy lại một lần ở chế độ an toàn (nghe giọng bằng CPU, tắt hiểu hình ảnh, một luồng)."""
     if page.rendering or page.aligning or page.scan_token is not None:
         return page.err("Chờ việc đang chạy xong rồi bấm ✨ Tự dựng.")
     try:
         from smartcut import asr
     except Exception as e:
         return page.err("Không nạp được SmartCut: %s" % e)
-    if transcribe is None and not asr.have():
+    if transcribe_spec is None and not asr.have():
         return page.err("Bản cài này chưa có thư viện nghe giọng (faster-whisper) nên chưa tự dựng được. Cài lại bằng build.bat (cần internet).")
     voices, vids = AE.find_inputs(page.p)
     if opts is None:
@@ -213,7 +230,7 @@ def start(page, opts=None, transcribe=None):
         if not opts:
             return
     model = "medium"
-    if transcribe is None:
+    if transcribe_spec is None:
         import edit_autosub
         model, _ = edit_autosub.pick_model(asr, "medium")
     page.on_hide()
@@ -230,53 +247,52 @@ def start(page, opts=None, transcribe=None):
     page.align_button.configure(state="disabled")
     page.message.set("✨ Tự dựng: đang chuẩn bị…")
     page._bar_show("✨ Tự dựng")
-    say = lambda t, pct=None: page.q.put(("status", f"✨ Tự dựng: {t.rstrip('… .')}" + (f" {int(pct)}%" if pct is not None else "")))
-    last = {"t": "Đang nghe giọng"}
-
-    def log(t):
-        if t:
-            last["t"] = str(t)
-            trace(t)
-            say(str(t))
-
-    cache = {}
-
-    def probe(p):
-        if p not in cache:
-            cache[p] = core.probe(ff, p)
-        return cache[p]
+    say = lambda t, pct=None: page.q.put(("status", f"✨ Tự dựng: {str(t).rstrip('… .')}" + (f" {int(pct)}%" if pct is not None else "")))
+    import tempfile
+    folder = tempfile.mkdtemp(prefix="tudung_")
+    job = dict(ff=ff, model=model, voices=opts["voices"], vids=opts["vids"],
+               opts={k: v for k, v in opts.items() if k not in ("voices", "vids", "_judge")})
+    env = dict(os.environ)
+    if transcribe_spec:
+        env["AUTOSTUDIO_TUDUNG_FAKE_ASR"] = transcribe_spec
 
     def work():
+        res, steps = None, []
         try:
-            voice = AE.voice_file(ff, opts["voices"])
-            S = AE.session_for(voice, opts["vids"], opts["pace"], model)
-            AE.analyze(S, log, lambda f: say(last["t"], 100 * f), token.is_set, transcribe)
-            if token.is_set():
-                raise InterruptedError
-            W, H = core.SIZES[opts["frame"]]
-            judge = AE.make_judge(log) if opts.get("judge", True) and transcribe is None else opts.get("_judge")
-            wh = {p: (probe(p).get("size") or (0, 0)) for p in S.files}
-            S.refine_rep = AE.refine(S, ff, W, H, log, token.is_set, judge if opts.get("judge", True) else None, src_wh=wh)
-            bp = bd = None
-            if opts.get("bgm"):
-                try:
-                    from smartcut import bgm
-                    kind = bgm.pick(os.path.basename(str(voice)))
-                    bp = bgm.make_file(kind, os.path.join(AE.DATA, "bgm"))
-                    bd = core.probe(ff, bp)["dur"]
-                except Exception:
-                    bp = bd = None
-            trace("Dựng bản dựng…")
-            plan, rep = AE.build(S, opts["frame"], probe, opts["voices"], opts, bp, bd)
-            trace("Xong phần tính: %s" % {k: v for k, v in rep.items()})
-            res = (plan, rep)
-        except InterruptedError:
-            res = InterruptedError()
-            trace("Đã dừng")
+            for safe in (False, True):
+                job["safe"] = safe
+                src, out = os.path.join(folder, "vao_%d.json" % safe), os.path.join(folder, "ra_%d.json" % safe)
+                with open(src, "w", encoding="utf-8") as f:
+                    json.dump(job, f, ensure_ascii=False, default=str)
+                if safe:
+                    say("Lần trước bị sập ở bước «%s»: chạy lại ở chế độ an toàn (nghe giọng bằng CPU, tắt hiểu hình ảnh)" % steps[-1])
+                e2 = dict(env, CUDA_VISIBLE_DEVICES="-1") if safe else env     # chế độ an toàn: không cho thư viện nào dùng card đồ họa
+                got, rc, last = run_child(child_cmd(src, out), out, say, token.is_set, e2)
+                steps.append(last)
+                if token.is_set():
+                    res = InterruptedError()
+                    break
+                if got and got.get("plan"):
+                    res = (got["plan"], got["rep"])
+                    break
+                if got and got.get("error"):                           # lỗi Python bình thường: báo luôn, chạy lại cũng thế
+                    trace("Tiến trình tính báo lỗi: " + got.get("trace", got["error"]))
+                    res = RuntimeError(got["error"])
+                    break
+                trace("Tiến trình tính bị sập (mã %s) ở bước: %s" % (rc, last))
+            if res is None:
+                res = RuntimeError("Phần tính của Tự dựng bị sập ở bước «%s» (cả lần chạy lại an toàn). "
+                                   "AutoStudio vẫn mở; bản dựng không đổi. Gửi file %s để sửa." % (steps[-1] if steps else "?", log_path()))
         except Exception as e:
             import traceback
             trace("LỖI: " + traceback.format_exc())
             res = e
+        finally:
+            try:
+                import shutil
+                shutil.rmtree(folder, ignore_errors=True)
+            except Exception:
+                pass
         page.q.put(("call", lambda: _done(page, token, res, opts)))
     threading.Thread(target=work, daemon=True).start()
 

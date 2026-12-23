@@ -170,3 +170,24 @@ class Motion(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Child(unittest.TestCase):
+    """Phần tính chạy trong tiến trình riêng: tiến trình chết thì app vẫn sống, biết bước cuối."""
+    def test_crash_and_result(self):
+        import sys, json, tempfile
+        try:
+            import edit_autoedit_ui as UI
+        except Exception as e:                                           # máy không có Tk
+            self.skipTest(str(e))
+        with tempfile.TemporaryDirectory() as d:
+            out = os.path.join(d, "ra.json")
+            code = ("import os,sys;open(sys.argv[1]+'.prog','w',encoding='utf-8').write('42 Xem kỹ cảnh');"
+                    "os.abort() if sys.argv[2]=='crash' else open(sys.argv[1],'w').write('{\"plan\": 1, \"rep\": 2}')")
+            seen = []
+            got, rc, last = UI.run_child([sys.executable, "-c", code, out, "crash"], out, lambda t, p=None: seen.append((t, p)), lambda: False, poll=.05)
+            self.assertIsNone(got)
+            self.assertNotEqual(rc, 0)
+            self.assertEqual(last, "Xem kỹ cảnh")
+            got, rc, last = UI.run_child([sys.executable, "-c", code, out, "ok"], out, lambda t, p=None: None, lambda: False, poll=.05)
+            self.assertEqual((got, rc), ({"plan": 1, "rep": 2}, 0))
