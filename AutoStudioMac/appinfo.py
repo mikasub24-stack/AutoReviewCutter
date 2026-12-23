@@ -7,7 +7,7 @@ NAME = "Auto Studio"
 SLUG = "AutoStudio"                           # ten tep / thu muc / exe (khong dau cach)
 TAGLINE = "Dịch · Lồng tiếng · Khớp hình"
 SUBTITLE = "Giọng CapCut theo tệp SRT, chèn thẳng vào project, tự căn chỉnh video theo lời đọc"
-VERSION = "2.6.30"
+VERSION = "2.6.31"
 OLD_NAMES = ("CapCutTTS",)                    # ten cu: thu muc du lieu cu duoc chuyen sang ten moi lan dau chay
 TRACK = "TTS_CapCut"                          # ten track audio trong CapCut (giu nguyen de project cu van nhan ra)
 BAK_TAG = ".bak_autostudio_"                     # duoi ban sao luu draft_content.json
@@ -40,6 +40,10 @@ def self_cmd(args=()):
 
 # Lich su phien ban (moi nhat truoc). Hien trong hop thoai 'Có gì mới' va ghi vao README.
 CHANGELOG = [
+    ("2.6.31", [
+        "Tự dựng: phần phân tích nặng (nghe giọng, chọn cảnh, xem kỹ cảnh) chạy trong tiến trình riêng. Nếu phần đó bị sập (thư viện AI / card đồ hoạ), AutoStudio không bị đóng nữa mà tự chạy lại một lần ở chế độ an toàn (CPU, bỏ AI chấm hình).",
+        "Tự dựng: ghi từng bước vào AutoStudioData\\tu_dung_log.txt (kèm vết lỗi nếu bị sập) để biết dừng ở bước nào.",
+    ]),
     ("2.6.30", [
         "Edit: nút «✨ Tự dựng». Thêm giọng TTS và video gốc vào Edit rồi bấm: app nghe giọng, chọn cảnh khớp từng câu (SmartCut «Cắt theo lời review»), xếp cảnh nối liền đúng nhịp lời, thêm phụ đề, nhạc nền và hiệu ứng như một bản dựng thật. Tiếng video gốc tự tắt, không có tiếng chuyển cảnh.",
         "Tự dựng: cắt dọc từ video ngang thì canh theo người / vật đang chuyển động (hoặc khuôn mặt SmartCut đã tìm), hoặc chọn «Giữ nguyên hình trên nền mờ». Màu đồng bộ kiểu điện ảnh và cân sáng từng cảnh.",

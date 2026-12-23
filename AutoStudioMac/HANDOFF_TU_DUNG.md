@@ -32,3 +32,6 @@ Build bản cài Windows: đẩy cùng commit lên `autostudio-v2630-tu-dung-bui
 - Bản OpenCV ở máy thử không có HOG: tìm người dùng khuôn mặt SmartCut hoặc vùng chuyển động.
 - Tách clip (S) thì push/punch/beats chạy lại từ đầu ở nửa sau; bảng thuộc tính chưa có ô chỉnh push/punch/pan/tr.
 - Tốc độ là hằng số cho cả cảnh (chưa có tăng giảm dần trong một cảnh).
+
+## 2.6.31
+- Chỉ đổi số bản (2.6.30 → 2.6.31) để bản cài đè lên 2.6.30 đã cài; nội dung là bản sửa chống sập ở trên. Workflow vẫn là windows-autostudio-v2630-tu-dung.yml, nhánh build autostudio-v2630-tu-dung-build.
