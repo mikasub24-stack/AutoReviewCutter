@@ -7,7 +7,7 @@ NAME = "Auto Studio"
 SLUG = "AutoStudio"                           # ten tep / thu muc / exe (khong dau cach)
 TAGLINE = "Dịch · Lồng tiếng · Khớp hình"
 SUBTITLE = "Giọng CapCut theo tệp SRT, chèn thẳng vào project, tự căn chỉnh video theo lời đọc"
-VERSION = "2.6.32"
+VERSION = "2.6.33"
 OLD_NAMES = ("CapCutTTS",)                    # ten cu: thu muc du lieu cu duoc chuyen sang ten moi lan dau chay
 TRACK = "TTS_CapCut"                          # ten track audio trong CapCut (giu nguyen de project cu van nhan ra)
 BAK_TAG = ".bak_autostudio_"                     # duoi ban sao luu draft_content.json
@@ -40,6 +40,10 @@ def self_cmd(args=()):
 
 # Lich su phien ban (moi nhat truoc). Hien trong hop thoai 'Có gì mới' va ghi vao README.
 CHANGELOG = [
+    ("2.6.33", [
+        "Tự dựng: zoom chuyển động là tùy chọn, mặc định «Không zoom» (không phải video nào cũng cần zoom). Chọn «Chỉ ở câu nhấn mạnh (nhẹ)» thì chỉ giật zoom nhẹ ở câu có số / dấu chấm than, mỗi cảnh tối đa một lần, cách nhau ít nhất 6 giây. «Vừa» và «Mạnh» vẫn như cũ.",
+        "Tự dựng: khung mặc định là Ngang 16:9 (YouTube); vẫn chọn được Dọc 9:16 / Vuông.",
+    ]),
     ("2.6.32", [
         "Tự dựng: nút dừng dễ thấy. Lúc đang chạy, nút «✨ Tự dựng» thành «■ Dừng tự dựng» (đỏ) và thanh tiến trình có «■ Dừng». Dừng lúc đang phân tích: tắt hẳn phần tính (cả ffmpeg chạy ngầm), bản dựng giữ nguyên. Dừng lúc các con trỏ đang đặt: trả Edit về đúng bản trước khi bấm.",
         "Tự dựng / Edit: bản xuất MP4 phóng chậm, giật zoom và lia ngang đúng về phía chủ thể như khung xem, không còn bị lệch về góc trên trái.",

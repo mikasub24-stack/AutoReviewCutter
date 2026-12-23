@@ -15,10 +15,12 @@ from pathlib import Path
 import edit_render as core
 import edit_timeline as TLm
 
-FRAMES = (("Dọc 9:16 (Shorts / TikTok / Reels)", "1080 × 1920"), ("Ngang 16:9 (YouTube)", "1920 × 1080"),
+FRAMES = (("Ngang 16:9 (YouTube)", "1920 × 1080"), ("Dọc 9:16 (Shorts / TikTok / Reels)", "1080 × 1920"),
           ("Vuông 1:1", "1080 × 1080"), ("Giữ khung đang chọn", None))
 PACES = (("Nhanh (cảnh ~2,3 giây)", "fast"), ("Vừa (cảnh ~2,9 giây)", "mid"), ("Chậm (cảnh ~3,6 giây)", "slow"))
-MOTIONS = (("Mạnh (giật zoom mỗi cảnh)", "strong"), ("Vừa (phóng chậm + giật zoom xen kẽ)", "mid"), ("Nhẹ (chỉ phóng chậm)", "soft"), ("Không", "off"))
+MOTIONS = (("Không zoom", "off"), ("Chỉ ở câu nhấn mạnh (nhẹ)", "accent"), ("Vừa (phóng chậm + giật zoom xen kẽ)", "mid"), ("Mạnh (giật zoom mỗi cảnh)", "strong"))
+ACCENT_GAP = 6.        # «Chỉ ở câu nhấn mạnh»: hai lần giật zoom cách nhau ít nhất 6 giây, mỗi cảnh tối đa một lần
+ACCENT_KICK = .07      # và nhẹ hơn (7 % thay vì 12 %)
 FITS = (("Lấp đầy khung (cắt hai bên, canh theo người)", "fill"), ("Giữ nguyên hình trên nền mờ", "blur"))
 TRANS = (("Có (chớp trắng / chớp đen ở chỗ đổi đoạn)", "on"), ("Không", "off"))
 SPEEDS = (("Có (chậm lại cảnh hành động đẹp, nhanh lên cảnh đứng yên)", "on"), ("Không", "off"))
@@ -291,7 +293,7 @@ def fill_zoom(src_wh, W, H):
 
 def motion_for(n, k, style, changed):
     """(push, punch) cho cảnh thứ n: phóng chậm vào / ra xen kẽ, giật zoom ở cảnh mới (đổi video hoặc theo nhịp)."""
-    if style == "off":
+    if style in ("off", "accent"):                       # không zoom / chỉ giật nhẹ ở câu nhấn mạnh (add_beats)
         return 0., 0.
     push = (.085 if n % 2 == 0 else -.07) if style != "soft" else (.05 if n % 2 == 0 else -.04)
     punch = 0.
@@ -315,7 +317,7 @@ def speed_for(c, mots):
     return 1.
 
 
-def lay_clips(S, probe, W, H, motion="mid", opts=None):
+def lay_clips(S, probe, W, H, motion="off", opts=None):
     """Cảnh SmartCut (vị trí t, độ dài l trong giọng) -> clip hàng Video NỐI LIỀN đúng khớp giọng (cảnh sau bắt đầu đúng lúc lời của nó bắt đầu).
     Thêm: canh theo người khi cắt (1), chớp chuyển cảnh (2), nền mờ (5), tăng giảm tốc / lia ngang (8)."""
     opts = dict(opts or {})
@@ -366,7 +368,7 @@ def lay_clips(S, probe, W, H, motion="mid", opts=None):
             fx = .5 + rec.get("ox", 0.) + (cx - .5) * (z if rec.get("zoom") else 1.)
             if abs(fx - .5) > .03 and z <= 1.001:
                 rec["fx"] = round(max(0., min(1., fx)), 3)      # phóng về phía chủ thể (8)
-            if opts.get("pan", "on") == "on" and n % 4 == 2 and want >= 2.:
+            if motion in ("mid", "strong") and opts.get("pan", "on") == "on" and n % 4 == 2 and want >= 2.:
                 rec["pan"] = .7 if (n // 4) % 2 == 0 else -.7  # lia ngang (8): khung phóng sẵn 12 % rồi trượt
                 rec["zb"] = .12
                 push = 0.
@@ -398,9 +400,11 @@ def lay_clips(S, probe, W, H, motion="mid", opts=None):
     return out
 
 
-def add_beats(clips, cues):
-    """(8) Giật zoom đúng lúc đọc tới dòng chữ nhấn mạnh (có số / dấu chấm than)."""
+def add_beats(clips, cues, gentle=False):
+    """(8) Giật zoom đúng lúc đọc tới dòng chữ nhấn mạnh (có số / dấu chấm than).
+    gentle (zoom «Chỉ ở câu nhấn mạnh»): nhẹ hơn, mỗi cảnh tối đa một lần, cách nhau ít nhất ACCENT_GAP giây."""
     starts, t = [], 0.
+    last = -1e9
     for c in clips:
         starts.append(t)
         t += core.amount(c)
@@ -409,7 +413,10 @@ def add_beats(clips, cues):
             continue
         for c, s0 in zip(clips, starts):
             if s0 + .35 <= cue["start"] < s0 + core.amount(c) - .2 and not c.get("bg"):
-                c.setdefault("beats", []).append([round(cue["start"] - s0, 3), .12])
+                if gentle and (c.get("beats") or cue["start"] - last < ACCENT_GAP):
+                    break
+                c.setdefault("beats", []).append([round(cue["start"] - s0, 3), ACCENT_KICK if gentle else .12])
+                last = cue["start"]
                 break
     return clips
 
@@ -529,7 +536,7 @@ def build(S, size_key, probe, voices, opts=None, bgm_path=None, bgm_dur=None):
     """Bản dựng mới (dict giống Edit.p, chỉ các khóa cần thay) + báo cáo."""
     opts = dict(opts or {})
     W, H = core.SIZES[size_key]
-    clips = lay_clips(S, probe, W, H, opts.get("motion", "mid"), opts)
+    clips = lay_clips(S, probe, W, H, opts.get("motion", "off"), opts)
     total = sum(core.amount(c) for c in clips)
     audio = [copy.deepcopy(a) for a in voices]
     for a in audio:
@@ -546,8 +553,8 @@ def build(S, size_key, probe, voices, opts=None, bgm_path=None, bgm_dur=None):
     if opts.get("subs", True):
         cues = caption_chunks(ws, caption_style(W, H)["words"], total=total)
         layers = caption_layers(cues, W, H, opts.get("karaoke", True))
-        if opts.get("motion", "mid") != "off":
-            add_beats(clips, cues)
+        if opts.get("motion", "off") != "off":
+            add_beats(clips, cues, gentle=opts.get("motion") == "accent")
     rep = dict(clips=len(clips), videos=len({c["path"] for c in clips}), total=total, captions=len(cues), bgm=bool(bgm_path),
                missing=int(getattr(S, "info", {}).get("missing") or 0),
                slow=sum(1 for c in clips if c.get("speed", 1) < 1), fast=sum(1 for c in clips if c.get("speed", 1) > 1),

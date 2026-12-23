@@ -64,7 +64,7 @@ def ask(page, voices, vids):
         info.set(("Giọng: " + (names or "chưa có") + "\n" +
                   "Video gốc: " + (f"{len(state['vids'])} tệp — " + ", ".join(Path(p).name for p in state["vids"][:2]) + ("…" if len(state["vids"]) > 2 else "") if state["vids"] else "chưa có")))
 
-    tk.Label(top, text="Tự cắt video gốc theo lời giọng đọc và dựng thành bản hoàn chỉnh: cảnh khớp lời, phụ đề, nhạc nền, zoom chuyển động.\n"
+    tk.Label(top, text="Tự cắt video gốc theo lời giọng đọc và dựng thành bản hoàn chỉnh: cảnh khớp lời, phụ đề, nhạc nền (zoom chuyển động: tùy chọn, mặc định tắt).\n"
                        "Kết quả vẫn là bản dựng thường của Edit: chọn sai cảnh thì sửa tay, Ctrl+Z về bản cũ.",
              bg=BG, fg=MUTED, font=T.FONTS, justify="left", wraplength=470).grid(row=0, column=0, columnspan=3, padx=14, pady=(12, 6), sticky="w")
     tk.Label(top, textvariable=info, bg=PANEL, fg=WHITE, font=T.FONT, justify="left", anchor="w", padx=10, pady=6, wraplength=330).grid(row=1, column=0, columnspan=2, padx=(14, 6), pady=4, sticky="we")
@@ -98,9 +98,9 @@ def ask(page, voices, vids):
     page._button(side, "▶ Đổi video…", pick_videos).pack(fill="x", pady=2)
     show()
 
-    v_frame = tk.StringVar(value=_label(AE.FRAMES, pr.get("frame", "1080 × 1920")))
+    v_frame = tk.StringVar(value=_label(AE.FRAMES, pr.get("khung", "1920 × 1080")))      # 2.6.33: khóa mới -> mặc định Ngang 16:9 (bạn làm video ngang)
     v_pace = tk.StringVar(value=_label(AE.PACES, pr.get("pace", "fast")))
-    v_motion = tk.StringVar(value=_label(AE.MOTIONS, pr.get("motion", "mid"), 1))
+    v_motion = tk.StringVar(value=_label(AE.MOTIONS, pr.get("zoom", "off")))              # 2.6.33: khóa mới -> mặc định Không zoom
     v_subs = tk.BooleanVar(value=pr.get("subs", True))
     v_bgm = tk.BooleanVar(value=pr.get("bgm", True))
     v_bgmv = tk.StringVar(value=str(pr.get("bgmv", 10)))
@@ -141,11 +141,11 @@ def ask(page, voices, vids):
             bv = 10.
         res.update(voices=state["voices"], vids=state["vids"],
                    frame=dict(AE.FRAMES).get(v_frame.get()) or page.p["size"], frame_key=dict(AE.FRAMES).get(v_frame.get()),
-                   pace=dict(AE.PACES).get(v_pace.get(), "fast"), motion=dict(AE.MOTIONS).get(v_motion.get(), "mid"),
+                   pace=dict(AE.PACES).get(v_pace.get(), "fast"), motion=dict(AE.MOTIONS).get(v_motion.get(), "off"),
                    subs=bool(v_subs.get()), bgm=bool(v_bgm.get()), bgm_vol=bv / 100., show=bool(v_show.get()),
                    fit=dict(AE.FITS).get(v_fit.get(), "fill"), trans="on" if v_trans.get() else "off", speed="on" if v_speed.get() else "off",
                    karaoke=bool(v_kara.get()), duck=bool(v_duck.get()), judge=bool(v_judge.get()), color="on" if v_color.get() else "off")
-        _save_prefs(page, dict(frame=res["frame_key"], pace=res["pace"], motion=res["motion"], subs=res["subs"], bgm=res["bgm"], bgmv=bv, show=res["show"],
+        _save_prefs(page, dict(khung=res["frame_key"], pace=res["pace"], zoom=res["motion"], subs=res["subs"], bgm=res["bgm"], bgmv=bv, show=res["show"],
                                fit=res["fit"], trans=res["trans"] == "on", speed=res["speed"] == "on", karaoke=res["karaoke"], duck=res["duck"], judge=res["judge"], color=res["color"] == "on"))
         top.destroy()
 

@@ -92,6 +92,21 @@ class Layout(unittest.TestCase):
         off = AE.lay_clips(self.session(), self.probe, 1920, 1080, "off")
         self.assertTrue(all("push" not in c and "punch" not in c and "zoom" not in c for c in off))
 
+    def test_zoom_default_off_and_accent(self):
+        """Không phải video nào cũng cần zoom: mặc định không zoom; «Chỉ ở câu nhấn mạnh» chỉ giật nhẹ, thưa."""
+        self.assertEqual(AE.MOTIONS[0][1], "off")
+        self.assertEqual(AE.FRAMES[0][1], "1920 × 1080")
+        plain = AE.lay_clips(self.session(), self.probe, 1920, 1080)
+        self.assertFalse(any(core.has_motion(c) for c in plain))
+        acc = AE.lay_clips(self.session(), self.probe, 1920, 1080, "accent")
+        self.assertFalse(any(core.has_motion(c) for c in acc))                    # không phóng / giật / lia ở mỗi cú cắt
+        cues = [dict(start=t, end=t + .8, text=x) for t, x in ((.6, "năm 1965!"), (1.4, "lại 3 lần"), (3.2, "bình thường"), (6.8, "còn 200 người!"))]
+        AE.add_beats(acc, cues, gentle=True)
+        beats = [(i, b) for i, c in enumerate(acc) for b in c.get("beats", [])]
+        self.assertEqual(len(beats), 2)                                           # 0,6 s và 6,8 s (1,4 s quá gần cái trước)
+        self.assertTrue(all(abs(b[1] - AE.ACCENT_KICK) < 1e-9 for _, b in beats))
+        self.assertTrue(all(len(c.get("beats", [])) <= 1 for c in acc))
+
     def test_find_inputs(self):
         p = dict(clips=[dict(path="x.mp4"), dict(path="x.mp4"), dict(path="logo.png"), dict(gap=True, path=""), dict(path="y.mov")],
                  audio=[dict(path="g.mp3", start=0, end=5, raw=5), dict(path="n.wav", role="bgm", start=0, end=5, raw=5)])

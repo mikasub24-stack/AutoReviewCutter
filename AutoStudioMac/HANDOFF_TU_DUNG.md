@@ -45,3 +45,8 @@ Build bản cài Windows: đẩy cùng commit lên `autostudio-v2630-tu-dung-bui
 - Nút dừng cũ (page.stop_btn, pack side=right ở hàng nút trên cùng) bị đẩy khuất khi hàng nút đầy. Thêm stop_controls(): auto_button thành «■ Dừng tự dựng» kind danger + nút «■ Dừng» trên page.bar. request_stop() đặt token; run_child dùng kill_tree (taskkill /T /F trên Windows, killpg trên posix).
 - Dừng lúc Director đang chạy: Director.abort_apply() do_undo về bản trước, bỏ bản dở khỏi redo.
 - Kiểm thử: Child.test_stop_kills_whole_tree; thử UI bằng xvfb ở cả hai lúc (phân tích / con trỏ): dừng trong 0,3 s, không còn tiến trình, bản dựng y như trước.
+
+## Zoom tùy chọn (2.6.33, chưa build)
+- Tâm (Dec 23): «chả cần zoom», «đâu phải video nào cũng cần zoom», «không cần cắt dọc». MOTIONS mới: off (mặc định) / accent / mid / strong. accent: motion_for trả 0,0; không lia; add_beats(gentle=True) ACCENT_KICK .07, ACCENT_GAP 6 s, ≤1 lần mỗi cảnh.
+- FRAMES: Ngang 16:9 đứng đầu. Prefs dùng khóa mới «khung» / «zoom» để mặc định mới có hiệu lực (khóa cũ frame / motion bỏ qua).
+- Không làm bám mặt khi cắt dọc (Tâm không cần).

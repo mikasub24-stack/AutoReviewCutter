@@ -1,0 +1,6 @@
+Auto Studio 2.6.33 - Tự dựng: zoom là tùy chọn, mặc định không zoom
+
+- Hộp chọn Tự dựng, mục «Zoom chuyển động»: Không zoom (mặc định) / Chỉ ở câu nhấn mạnh (nhẹ) / Vừa / Mạnh.
+- «Chỉ ở câu nhấn mạnh»: không phóng, không giật, không lia ở mỗi cú cắt; chỉ giật zoom nhẹ (7 %) đúng lúc đọc câu có số hoặc dấu chấm than, mỗi cảnh tối đa một lần, cách nhau ít nhất 6 giây.
+- Khung mặc định: Ngang 16:9 (YouTube).
+- Giữ các bản sửa 2.6.31 / 2.6.32: chống văng app, zoom (khi bật) hướng đúng chủ thể ở bản xuất, nút Dừng dễ thấy.
