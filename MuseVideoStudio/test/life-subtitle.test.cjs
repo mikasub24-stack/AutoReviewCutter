@@ -155,3 +155,17 @@ test('ASS Tự dựng: chữ đang đọc tô vàng (\\k), mốc chữ nằm tro
   const evil = Sub.ass(tl([0, 1, 'a {\\an8} b']), {}).split('\n').find(l => l.startsWith('Dialogue:'));
   assert.ok(!/\{\\an8\}/.test(evil));
 });
+
+test('ASS Tự dựng: có giọng thật thì chữ đứng yên lúc giọng ngừng, chữ sau sáng đúng lúc giọng nói tiếp', () => {
+  const v = []; for (let k = 0; k < 80; k++) v.push(k < 20 || k >= 40 ? .7 : 0);   // 20 mẫu/giây: nói 0–1 giây, ngừng 1–2 giây, nói tiếp 2–4 giây
+  const q = { t0: 10, t1: 14, text: 'Hold. Then advance now' };
+  const times = Sub.karaTimes(['Hold.', 'Then', 'advance', 'now'], q, { t0: 10, fps: 20, v });
+  assert.ok(times[0][0] < .05 && times[0][1] <= 1.01, 'chữ đầu trong đoạn nói đầu: ' + times[0]);
+  assert.ok(times[1][0] >= 1.99, 'chữ sau chỗ ngừng chỉ sáng khi giọng nói tiếp: ' + times[1]);
+  const plain = Sub.karaTimes(['Hold.', 'Then', 'advance', 'now'], q, null);
+  assert.ok(plain[1][0] < 1.5, 'không có giọng: chia đều như cũ');
+  const tl0 = { era: 'ancient', scenes: [{ t0: 10, t1: 14, env: { t0: 10, fps: 20, v }, captions: [q] }] };
+  const line = Sub.ass(tl0, {}).split('\n').find(l => l.startsWith('Dialogue:'));
+  const ks = [...line.matchAll(/\\k(\d+)\}(\S+)/g)].map(m => [m[2], Number(m[1])]);
+  assert.equal(ks[0][0], 'Hold.'); assert.ok(ks[0][1] >= 195, 'chữ đầu giữ màu tới khi giọng nói tiếp: ' + ks[0][1]);
+});

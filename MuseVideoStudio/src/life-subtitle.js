@@ -99,16 +99,47 @@
   // Phụ đề tô vàng chữ đang đọc (như «✨ Tự dựng» của AutoStudio): mốc từng chữ chia theo độ dài chữ trong khoảng đọc của dòng
   // (dòng kéo dài thêm sau lời cuối câu nên phần đuôi không tính). Chữ chưa đọc màu trắng, đọc tới thì sang vàng; giữ nguyên ngắt dòng.
   const KARA = '&H0052D7FF&';   // #ffd752
-  function karaTimes(words, q) {
+  // env = đường lớn-nhỏ của giọng đọc thật của cảnh ({ t0, fps, v }, life-plan compile): có thì chữ chỉ chạy khi giọng đang phát ra
+  // (khoảng ngừng giữa câu chữ đứng yên), mốc chữ chia theo độ dài chữ trên thời gian CÓ TIẾNG; không có thì chia đều như cũ.
+  function voicedSpans(env, a, b) {
+    if (!env || !Array.isArray(env.v) || !(env.fps > 0)) return null;
+    const k0 = Math.max(0, Math.floor((a - env.t0) * env.fps)), k1 = Math.min(env.v.length, Math.ceil((b - env.t0) * env.fps));
+    if (k1 - k0 < 3) return null;
+    let peak = 0; for (let k = k0; k < k1; k++) peak = Math.max(peak, Number(env.v[k]) || 0);
+    if (peak < .02) return null;
+    const thr = Math.max(.02, peak * .18), out = [];
+    for (let k = k0; k < k1; k++) if ((Number(env.v[k]) || 0) >= thr) { const t = env.t0 + k / env.fps; const last = out[out.length - 1]; if (last && t - last[1] <= 1.5 / env.fps) last[1] = t + 1 / env.fps; else out.push([t, t + 1 / env.fps]); }
+    const total = out.reduce((s, [x, y]) => s + y - x, 0);
+    return total >= .25 ? { out, total } : null;
+  }
+  function karaTimes(words, q, env) {
     const span = Math.max(.1, q.t1 - q.t0), speak = Math.max(.1, span - Math.min(.45, span * .15));
     const wts = words.map(w => 2 + w.length), tot = wts.reduce((a, b) => a + b, 0) || 1;
+    const vs = voicedSpans(env, q.t0, q.t1);
+    if (vs) {                                                    // câu có dấu phẩy / chấm và giọng có đúng ngần ấy đoạn ngừng: mỗi cụm chữ nằm trọn trong một đoạn nói
+      const groups = []; let cur = [];
+      words.forEach((w, i) => { cur.push(i); if (/[.,;:!?…]$/.test(w) || i === words.length - 1) { groups.push(cur); cur = []; } });
+      const phr = []; for (const sp of vs.out) { const l = phr[phr.length - 1]; if (l && sp[0] - l[1] < .25) l[1] = sp[1]; else phr.push([sp[0], sp[1]]); }
+      if (groups.length > 1 && groups.length === phr.length) {
+        const res = [];
+        groups.forEach((g, gi) => { const [x, y] = phr[gi], gw = g.reduce((s2, i) => s2 + wts[i], 0) || 1; let acc = 0; for (const i of g) { const a = x + (y - x) * acc / gw; acc += wts[i]; res[i] = [Math.max(0, a - q.t0), x + (y - x) * acc / gw - q.t0]; } });
+        return res;
+      }
+    }
+    if (vs) {                                                    // vị trí trên thời gian có tiếng → giây tính từ đầu dòng
+      const at = f => { let need = f * vs.total; for (const [x, y] of vs.out) { if (need <= y - x) return x + need - q.t0; need -= y - x; } return vs.out[vs.out.length - 1][1] - q.t0; };
+      let acc = 0; return wts.map(w => { const a = at(acc / tot); acc += w; return [Math.max(0, a), Math.max(a + .01, at(acc / tot))]; });
+    }
     let acc = 0; return wts.map(w => { const a = speak * acc / tot; acc += w; return [a, speak * acc / tot]; });
   }
-  function karaText(rows, q) {
-    const words = rows.flatMap(r => r.split(' ').filter(Boolean)), times = karaTimes(words, q);
-    let k = 0;
-    const body = rows.map(r => r.split(' ').filter(Boolean).map(w => { const [a, b] = times[k++]; return `{\\k${Math.max(1, Math.round((b - a) * 100))}}${w}`; }).join(' ')).join('\\N');
-    return `{\\1c${KARA}\\2c&H00FFFFFF&}` + body;
+  const envAt = (timeline, t) => { for (const sc of (timeline && timeline.scenes) || []) if (sc && sc.env && t >= sc.t0 - .01 && t < sc.t1) return sc.env; return null; };
+  function karaText(rows, q, env) {
+    const words = rows.flatMap(r => r.split(' ').filter(Boolean)), times = karaTimes(words, q, env);
+    // \\k: chữ đổi màu ngay lúc bắt đầu đoạn của nó; đoạn của mỗi chữ kéo tới lúc chữ sau bắt đầu (khoảng giọng ngừng nằm ở chữ trước)
+    const starts = times.map(t => t[0]), first = starts.length ? starts[0] : 0; let k = 0;
+    const lead = first > .005 ? `{\\k${Math.round(first * 100)}}` : '';
+    const body = rows.map(r => r.split(' ').filter(Boolean).map(w => { const i = k++, end = i + 1 < times.length ? starts[i + 1] : times[i][1]; return `{\\k${Math.max(1, Math.round((end - starts[i]) * 100))}}${w}`; }).join(' ')).join('\\N');
+    return `{\\1c${KARA}\\2c&H00FFFFFF&}` + lead + body;
   }
   const assCol = hex => { const h = String(hex || '').replace(/[^0-9a-f]/gi, '').padStart(6, '0').slice(-6); return `&H${h.slice(4, 6)}${h.slice(2, 4)}${h.slice(0, 2)}&`; };
   // Nội dung tệp ASS cho khung W x H (mặc định 1920 x 1080). Dòng cuối của phụ đề nằm ở sub.pos chiều cao; nhiều dòng thì mọc lên trên.
@@ -122,7 +153,7 @@
     const clean = t => String(t).replace(/[{}\\]/g, '').replace(/\s+/g, ' ').trim();
     const lines = captionsOf(timeline).map(q => {
       const rows = wrapRows(clean(q.text), fitChars(font, px, W));
-      const text = sub.edit ? karaText(rows, q) : rows.join('\\N');
+      const text = sub.edit ? karaText(rows, q, envAt(timeline, q.t0)) : rows.join('\\N');
       return `Dialogue: 0,${assTime(q.t0)},${assTime(q.t1)},Sub,,0,0,0,,{\\an2\\pos(${Math.round(W / 2)},${bottom})\\fad(120,120)}${text}`;
     });
     const cpx = Math.round(px * .9), cpx2 = Math.round(px * .62), spx = Math.round(px * 1.12), m = Math.round(W * .045);
@@ -133,5 +164,5 @@
     });
     return [...head, ...lines, ...cards, ''].join('\n');
   }
-  return { FONTS, SIZE, POS, byId, normalize, karaText, rowChars, centreY, FRAME_H, fontOf, wrapRows, fitChars, captionsOf, cardsOf, ass, BASE_PX };
+  return { FONTS, SIZE, POS, byId, normalize, karaText, karaTimes, voicedSpans, rowChars, centreY, FRAME_H, fontOf, wrapRows, fitChars, captionsOf, cardsOf, ass, BASE_PX };
 });

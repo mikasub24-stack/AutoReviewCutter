@@ -62,10 +62,28 @@ function measure(raw) {
 // Nhịp dựng: mỗi cảnh Live3D (~20 giây) được chia thành nhiều cú máy ngắn ngay chỗ bắt đầu từng câu kể (như «✨ Tự dựng» của AutoStudio
 // cắt ở đầu câu). Cú máy kề nhau đổi khung rộng / khung chặt (phóng 12 % về phía chủ thể)
 // nên mỗi câu kể là một «cú cắt» trên cùng hình Live3D, không vẽ thêm gì. Câu dài / đoạn chỉ có tiếng trận chia đều ~2,9 giây.
-const MIN_SHOT = 1.6, PACE = 2.9, TIGHT = .12;   // nhịp ~2,9 giây một cú máy như «Vừa» của AutoStudio
+const MIN_SHOT = 1.6, PACE = 2.9, TIGHT = .12, AIM_ZOOM = .2;   // nhịp ~2,9 giây một cú máy như «Vừa» của AutoStudio
+// Lúc giọng thật bắt đầu nói lại gần giây t (sau ≥0,15 giây im), tìm trong ±0,5 giây trên đường lớn-nhỏ của giọng (scene.env).
+// Mốc câu của Muse chia theo số chữ nên lệch vài phần mười giây; cắt đúng lúc người kể cất tiếng thì nhịp khớp lời hơn.
+function onsetNear(env, t, win = .5) {
+  if (!env || !Array.isArray(env.v) || !(env.fps > 0)) return t;
+  const f = env.fps, k0 = Math.max(1, Math.floor((t - win - env.t0) * f)), k1 = Math.min(env.v.length - 1, Math.ceil((t + win - env.t0) * f));
+  if (k1 <= k0) return t;
+  let peak = 0; for (let k = Math.max(0, k0 - 2 * f); k < Math.min(env.v.length, k1 + 2 * f); k++) peak = Math.max(peak, Number(env.v[k]) || 0);
+  if (peak < .02) return t;
+  const thr = peak * .18, quiet = Math.max(1, Math.round(.15 * f));
+  let best = t, bd = 1e9;
+  for (let k = k0; k <= k1; k++) {
+    if ((Number(env.v[k]) || 0) < thr) continue;
+    let q = 0; for (let j = k - 1; j >= 0 && j >= k - quiet && (Number(env.v[j]) || 0) < thr; j--) q++;
+    if (q < quiet) continue;
+    const at = env.t0 + k / f, d = Math.abs(at - t); if (d < bd) { bd = d; best = at; }
+  }
+  return +best.toFixed(3);
+}
 function cutsOf(sc, t0, t1) {
   const cuts = [t0];
-  const caps = (Array.isArray(sc.captions) ? sc.captions : []).map(c => Number(c && c.t0)).filter(Number.isFinite).sort((a, b) => a - b);
+  const caps = (Array.isArray(sc.captions) ? sc.captions : []).map(c => onsetNear(sc.env, Number(c && c.t0))).filter(Number.isFinite).sort((a, b) => a - b);
   for (const c of caps) if (c - cuts[cuts.length - 1] >= MIN_SHOT && t1 - c >= 1.2) cuts.push(c);
   const all = [...cuts, t1], out = [];
   for (let k = 0; k < all.length - 1; k++) {                       // khoảng dài không lời (tiếng trận): chia đều
@@ -75,11 +93,41 @@ function cutsOf(sc, t0, t1) {
   }
   return out;
 }
+// Phe được câu kể nhắc tới: tên phe («the Persians» → persi…), mã phe và tên các đơn vị của phe trong lệnh vẽ (persian_troops…).
+const GENERIC = /^(the|troops?|columns?|infantry|cavalry|archers?|men|force|forces|soldiers?|guards?|units?|army|armies|group|line|main|rear|front|left|right|reserve|party|camp|remain\w*|remnants?|approach\w*|travell?ers?|picked|advanc\w*|assault\w*|attack\w*|defen\w*|sentr\w*|outposts?|scouts?|baggage|slopes?|heights?|wall|gate|pass|road|path|force|light|heavy|elite|local|guide)$/i;
+function sideTerms(timeline) {
+  const sides = Array.isArray(timeline && timeline.sides) ? timeline.sides : [], terms = sides.map(() => new Set());
+  sides.forEach((sd, k) => { for (const w of [sd.id, ...String(sd.name || '').split(/[^A-Za-z]+/)]) if (w && w.length >= 4 && !GENERIC.test(w)) terms[k].add(w.toLowerCase().slice(0, 5)); });
+  for (const sc of (timeline && timeline.scenes) || []) for (const u of (sc && sc.nativeStage && sc.nativeStage.battle && sc.nativeStage.battle.units) || []) {
+    const k = u.side === 'a' ? 0 : u.side === 'b' ? 1 : -1; if (k < 0 || !terms[k]) continue;
+    for (const w of String(u.id || '').split(/[^A-Za-z]+/)) if (w.length >= 5 && !GENERIC.test(w)) terms[k].add(w.toLowerCase().slice(0, 5));
+  }
+  return sides.map((sd, k) => ({ id: sd.id, re: terms[k].size ? new RegExp(`\\b(?:${[...terms[k]].join('|')})`, 'i') : null }));
+}
+// Phe nhắc tới SỚM NHẤT trong câu (nhắc cả hai thì lấy phe đứng trước, thường là chủ ngữ).
+// «Persian Gate», «Royal Road», «Persian Empire»: tên phe nằm trong tên địa danh thì không tính.
+const PLACE_NOUN = /^\w*\s+(?:Gates?|Road|Empire|Gulf|Sea|Pass|Wall|Mountains?|River|Plain|Plateau|Bay|Strait|Desert|Highway|Line|Front|Bridge|Fort|City|Valley)\b/;
+function mentioned(text, terms) {
+  const str = String(text || ''); let best = null, at = 1e9;
+  for (const s of terms) {
+    if (!s.re) continue;
+    const re = new RegExp(s.re.source, 'gi'); let m;
+    while ((m = re.exec(str))) { if (PLACE_NOUN.test(str.slice(m.index))) continue; if (m.index < at) { at = m.index; best = s.id; } break; }
+  }
+  return best;
+}
+// Chỗ phe đứng trên khung (trung bình các mẫu «aim» Live3D trong khoảng [a, b]): [x, y] 0..1 hoặc null.
+function aimOf(aims, id, a, b) {
+  let x = 0, y = 0, n = 0;
+  for (const e of aims) { if (!e || e.t < a || e.t >= b) continue; const p = e.s && e.s[id]; if (!p || !(p[2] > 0)) continue; x += p[0]; y += p[1]; n++; }
+  return n ? [x / n, y / n] : null;
+}
 // Kế hoạch dựng của timeline: danh sách cú máy { i (cảnh), t0, t1, push, punch, beats, fx, fy, pan, zb, tr, br }.
 // looks[i] = kết quả inspect của cảnh i (hoặc null).
 function plan(timeline, looks = [], input = {}) {
   const o = normalize(input), scenes = Array.isArray(timeline && timeline.scenes) ? timeline.scenes : [];
   const out = []; let lastTr = -9, nTr = 0, panN = 0, g = 0;
+  const terms = sideTerms(timeline), aims = (Array.isArray(input.aims) ? input.aims : []).filter(e => e && e.kind === 'aim' && e.s);
   scenes.forEach((sc, i) => {
     const t0 = Number(sc.t0) || 0, t1 = Number(sc.t1) || t0, d = t1 - t0;
     const look = looks[i] || null, prev = i ? scenes[i - 1] : null;
@@ -110,6 +158,14 @@ function plan(timeline, looks = [], input = {}) {
           const k = tight ? .8 : .5;
           shot.fx = +clamp(.5 + (look.fx - .5) * k, .3, .7).toFixed(3);
           shot.fy = +clamp(.5 + (look.fy - .5) * k * .8, .38, .6).toFixed(3);
+        }
+        const said = caps.find(c => Number(c.t0) <= a + .3 && Number(c.t1) > a + .05) || caps.find(c => Number(c.t0) >= a && Number(c.t0) < b);
+        const side = tight && said ? mentioned(said.text, terms) : null, at = side ? aimOf(aims, side, a, b) : null;
+        if (at) {                                                             // câu kể nhắc phe nào: khung chặt phóng 20 % và kéo phe đó về giữa (hết cỡ được)
+          shot.zb = AIM_ZOOM; const f = 1 + AIM_ZOOM;
+          shot.fx = +clamp((at[0] * f - .5) / (f - 1), 0, 1).toFixed(3);
+          shot.fy = +clamp((at[1] * f - .5) / (f - 1), 0, 1).toFixed(3);
+          shot.aim = side;
         }
         if (still && !tight && b - a >= 2.5) {                                // máy Live3D gần như đứng yên: lia ngang trên khung phóng sẵn 12 %
           shot.pan = panN++ % 2 === 0 ? .7 : -.7; shot.zb = TIGHT; shot.push = 0;
@@ -186,7 +242,7 @@ function videoFilter({ shots, finish = '', look = '', subs = '', W = 1920, H = 1
 // Dòng tóm tắt cho tiến độ / nhật ký dựng.
 function summary(shots) {
   const c = k => shots.filter(k).length;
-  return `Tự dựng: ${shots.length} cú máy theo nhịp lời, ${c(s => s.push || s.zb)} cú phóng chậm, ${c(s => s.punch) + shots.reduce((a, s) => a + s.beats.length, 0)} chỗ giật zoom, ${c(s => s.pan)} cú lia ngang, ${c(s => s.tr)} chỗ chớp chuyển cảnh, ${new Set(shots.filter(s => s.br).map(s => s.i)).size} cảnh cân sáng`;
+  return `Tự dựng: ${shots.length} cú máy theo nhịp lời, ${c(s => s.push || s.zb)} cú phóng chậm, ${c(s => s.punch) + shots.reduce((a, s) => a + s.beats.length, 0)} chỗ giật zoom, ${c(s => s.pan)} cú lia ngang, ${c(s => s.aim)} cú zoom vào phe được kể, ${c(s => s.tr)} chỗ chớp chuyển cảnh, ${new Set(shots.filter(s => s.br).map(s => s.i)).size} cảnh cân sáng`;
 }
 
-module.exports = { cutsOf, PUNCH_LEN, TRANS_LEN, LIGHT, normalize, inspect, measure, plan, factorAt, motionFilter, lightFilter, videoFilter, summary };
+module.exports = { cutsOf, onsetNear, sideTerms, mentioned, aimOf, PUNCH_LEN, TRANS_LEN, LIGHT, normalize, inspect, measure, plan, factorAt, motionFilter, lightFilter, videoFilter, summary };

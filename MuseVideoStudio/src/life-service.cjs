@@ -331,7 +331,7 @@ function createLifeService({ getSettings = () => ({}), voice = null, ensureAllow
         stage('✨ Tự dựng: đang xem từng cảnh đã vẽ (độ sáng, chuyển động, chủ thể)…');
         const looks = [];
         for (const r of ranges) { if (signal.aborted) throw stopped(); looks[r.i] = await AutoEdit.inspect(t.ffmpeg, resume.done.get(r.i), { signal }).catch(() => null); }
-        const shots = AutoEdit.plan(timeline, looks);
+        const shots = AutoEdit.plan(timeline, looks, { aims: Object.values(liveEv).flat() });   // Live3D ghi chỗ từng phe trên khung (aim-sample.js)
         editVf = AutoEdit.videoFilter({ shots, finish: Quality.finishFilter(Q), look: WAR_LOOK, subs: subFilter });
         await fs.writeFile(path.join(dir, 'tu-dung.json'), JSON.stringify(shots, null, 1)).catch(() => {});
         stage(AutoEdit.summary(shots));

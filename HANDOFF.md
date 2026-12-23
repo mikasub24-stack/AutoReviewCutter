@@ -2,7 +2,7 @@
 
 Ghi chú để người/trợ lý khác (Codex…) làm tiếp từ repo. Cập nhật: 2026-12-23.
 
-## ✨ Tự dựng trong Muse (2026-12-23, nhánh `muse-tu-dung`, chưa build)
+## Muse 1.26.94 (2026-12-23) — ✨ Tự dựng theo nhịp lời khi render phim chiến tranh (nhánh `muse-tu-dung`)
 - Tâm chọn «Đưa vào Muse» (23/12) sau khi thấy nút «✨ Tự dựng» của AutoStudio 2.6.30 dựng clip Live3D đẹp
   (nhánh `autostudio-v2630-tu-dung`, `AutoStudioMac/HANDOFF_TU_DUNG.md`). Nhánh này tách từ `muse-unreal-thu` 1.26.93; đẩy lên đây không build.
   Muốn build: gộp vào `muse-unreal-thu` + tăng version (hỏi Tâm trước, build tốn tín dụng).
@@ -13,6 +13,11 @@ Ghi chú để người/trợ lý khác (Codex…) làm tiếp từ repo. Cập 
   giật .1 lúc đọc câu có số hoặc «!», phóng về chủ thể (giới hạn .3–.7), lia ±.7 trên khung phóng 12 % khi máy Live3D gần đứng yên,
   chớp trắng khi đổi nơi / chớp đen khi đổi giờ cách nhau ≥3 cảnh, cân sáng theo giờ trong ngày ±.07 — đêm vẫn tối),
   `videoFilter` = scale eval=frame + crop (thay bước phóng 720p→1080p) → framerate → WAR_LOOK → eq (cân sáng + chớp) → ass.
+- Theo giọng thật (scene.env): `onsetNear` dời chỗ cắt về lúc người kể cất tiếng (±0,5 giây); phụ đề `karaTimes` chia chữ trên thời gian CÓ TIẾNG,
+  cụm chữ theo dấu câu khớp từng đoạn nói khi số cụm = số đoạn.
+- Zoom đúng phe: `live3d-overlay/web/aim-sample.js` (gọi trong `storymain.js` sau mỗi khung) ghi sự kiện `aim` mỗi 0,5 giây: chỗ từng phe trên khung
+  (x, y 0..1, số người thấy). `plan(…, { aims })`: cú chặt có câu nhắc phe (`sideTerms`: tên phe, mã phe, chữ trong mã đơn vị; bỏ tên địa danh
+  kiểu «Persian Gate») thì phóng 20 % và kéo phe đó về giữa hết mức crop cho phép. Phe ở sát mép khung thì chỉ dịch được một phần.
 - `life-subtitle.js`: `sub.edit` (mặc định bật) → phụ đề `\k` tô vàng chữ đang đọc (mốc chữ chia theo độ dài trong khoảng đọc của dòng).
 - `life-service.cjs`: xem cảnh + lập kế hoạch trước khi xuất, ghi `tu-dung.json` cạnh video; bộ lọc dài ≥7000 ký tự ghi ra tệp
   (`-/vf` ffmpeg 7.1+, không thì `-filter_script:v`); bộ lọc Tự dựng lỗi thì xuất lại như cũ. Khung Live3D đã vẽ dùng lại (không đổi resumeKey).

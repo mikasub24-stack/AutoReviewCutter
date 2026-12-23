@@ -105,3 +105,26 @@ test('Tự dựng: xem cảnh tính độ sáng, chuyển động, tâm chủ th
   assert.ok(m.motion > 1);
   assert.ok(m.fx > .7 && m.fy < .35, JSON.stringify(m));
 });
+
+test('Tự dựng: cú cắt bắt đúng lúc giọng thật cất tiếng lại sau chỗ ngừng', () => {
+  const v = []; for (let k = 0; k < 100; k++) v.push(k >= 40 && k < 47 ? 0 : .6);   // 20 mẫu/giây, giọng ngừng 2,0–2,35 giây
+  assert.equal(AE.onsetNear({ t0: 10, fps: 20, v }, 12.2), 12.35);
+  assert.equal(AE.onsetNear(null, 12.2), 12.2, 'không có đường giọng: giữ mốc cũ');
+  assert.equal(AE.onsetNear({ t0: 10, fps: 20, v }, 14.5), 14.5, 'không có chỗ ngừng gần: giữ mốc cũ');
+});
+
+test('Tự dựng: nhận phe được câu kể nhắc tới (tên phe, đơn vị), khung chặt đặt phe đó vào giữa', () => {
+  const tl0 = { sides: [{ id: 'persia', name: 'the Persians' }, { id: 'macedon', name: 'the Macedonians' }],
+    scenes: [{ t0: 0, t1: 8, place: 'm', tod: 'day', nativeStage: { battle: { units: [{ id: 'alexander_force', side: 'b' }, { id: 'persian_troops', side: 'a' }] } },
+      captions: [{ t0: 0, t1: 2.9, text: 'The pass was quiet.' }, { t0: 3, t1: 6, text: 'Alexander led his men forward while the Persians waited.' }, { t0: 6.1, t1: 8, text: 'x' }] }] };
+  const T = AE.sideTerms(tl0);
+  assert.equal(AE.mentioned('Alexander led his men forward while the Persians waited.', T), 'macedon');
+  assert.equal(AE.mentioned('Persian troops held the wall', T), 'persia');
+  assert.equal(AE.mentioned('Troops held the wall', T), null, 'chữ chung chung không tính là phe');
+  const aims = [{ t: 3.5, kind: 'aim', s: { macedon: [.8, .3, 12], persia: [.2, .5, 5] } }, { t: 4, kind: 'aim', s: { macedon: [.8, .3, 10] } }];
+  const shots = AE.plan(tl0, [], { aims });
+  const tight = shots.find(s => s.t0 === 3);
+  assert.equal(tight.zb, .2); assert.equal(tight.aim, 'macedon');
+  assert.equal(tight.fx, 1, 'phe ở bên phải: khung cắt sát mép phải');
+  assert.ok(tight.fy < .1, 'phe ở phía trên: khung cắt sát mép trên');
+});

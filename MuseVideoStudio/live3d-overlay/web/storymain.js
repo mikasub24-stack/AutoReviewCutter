@@ -4,6 +4,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { Story } from './story.js';
 import { prepareFinalPicture } from './stage-picture-guard.js';
 import { applyNamedPortrait } from './stage-named-portrait.js';
+import { sampleAim } from './aim-sample.js';
 import { prepareAutomaticTimeline } from './auto-film.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -35,7 +36,7 @@ let started = -1;
 function ensure(i) { if (started !== i) { story.startScene(i); started = i; } }
 window.__scenes = tl.scenes.length; window.__fps = tl.fps || 15;
 window.__startScene = i => { started = -1; ensure(i); };
-window.__frame = dt => { story.step(dt); if (Q.get('cam')) { const c = Q.get('cam').split(',').map(Number); cam.position.set(c[0], c[1], c[2]); cam.lookAt(c[3], c[4], c[5]); cam.updateMatrixWorld(); } for (const f of story.flick || []) { const [L, fl, base] = f; const k = .85 + .15 * Math.sin(story.T * 17 + L.position.x) * Math.sin(story.T * 7.3); L.intensity = base * k; if (fl) fl.scale.setScalar(k); } bokeh.uniforms.focus.value = story.camState ? cam.position.distanceTo(story.camState.la) : 6; bokeh.enabled = !!story.dof; bokeh.uniforms.aperture.value = story.dof ? .00012 : .00005;   /* cận/vừa: hậu cảnh mờ như ống kính thật */ bokeh.uniforms.aspect.value = W / H; grade.uniforms.uT.value = story.T % 7; const after = prepareFinalPicture(story, cam, Boolean(Q.get('cam'))); try { if(applyNamedPortrait(story, cam, Boolean(Q.get('cam')))) bokeh.enabled=false; comp.render(); } finally { after(); } };
+window.__frame = dt => { story.step(dt); if (Q.get('cam')) { const c = Q.get('cam').split(',').map(Number); cam.position.set(c[0], c[1], c[2]); cam.lookAt(c[3], c[4], c[5]); cam.updateMatrixWorld(); } for (const f of story.flick || []) { const [L, fl, base] = f; const k = .85 + .15 * Math.sin(story.T * 17 + L.position.x) * Math.sin(story.T * 7.3); L.intensity = base * k; if (fl) fl.scale.setScalar(k); } bokeh.uniforms.focus.value = story.camState ? cam.position.distanceTo(story.camState.la) : 6; bokeh.enabled = !!story.dof; bokeh.uniforms.aperture.value = story.dof ? .00012 : .00005;   /* cận/vừa: hậu cảnh mờ như ống kính thật */ bokeh.uniforms.aspect.value = W / H; grade.uniforms.uT.value = story.T % 7; const after = prepareFinalPicture(story, cam, Boolean(Q.get('cam'))); try { if(applyNamedPortrait(story, cam, Boolean(Q.get('cam')))) bokeh.enabled=false; comp.render(); } finally { after(); } try { sampleAim(story, cam); } catch (e) { } };
 window.__cap = () => renderer.domElement.toDataURL('image/jpeg', .92).split(',')[1];
 window.__dur = i => tl.scenes[i].t1 - tl.scenes[i].t0;
 window.__ready = true; window.__story = story; window.__cam = cam; window.__renderer = renderer;
