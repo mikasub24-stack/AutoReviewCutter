@@ -299,6 +299,32 @@ def ensure_cuda(say, token):
     except Exception as e:
         trace("Không tải được thư viện GPU: %s -> nghe giọng bằng CPU" % e)
         say("Không tải được thư viện GPU (%s): nghe giọng bằng CPU, chậm hơn" % str(e)[:80])
+    ensure_large(say, token)
+
+
+def ensure_large(say, token):
+    """Máy có card NVIDIA: tải mô hình large-v3 (~3 GB, một lần) ngay trong app, có thanh tiến trình, trước khi nghe giọng
+    (không để tiến trình tính tải ngầm trông như đứng im)."""
+    try:
+        from smartcut import asr
+        if not asr.have() or not asr.has_nvidia() or token.is_set():
+            return
+        from datahub import packs
+        pk = [x for x in packs.make_packs() if getattr(x, "key", "") == "whisper_large-v3"]
+        if not pk or pk[0].complete():
+            return
+        trace("Tải mô hình large-v3 trong app")
+        say("Tải mô hình nghe giọng large-v3 (~3 GB, chỉ một lần)…", 0)
+
+        class _Ev:
+            def is_set(self):
+                return token.is_set()
+        ctx = packs.Ctx(progress=lambda pct, text="": say(text or "Đang tải large-v3…", pct), log=lambda t: trace("large-v3: " + str(t)), stop_event=_Ev())
+        pk[0].install(ctx)
+        trace("Đã tải xong large-v3")
+    except Exception as e:
+        trace("Không tải được large-v3: %s" % e)
+        say("Không tải được large-v3 (%s): tiến trình nghe giọng sẽ thử tải lại hoặc dùng mô hình đã có" % str(e)[:80])
 
 
 def stage_inputs(page, ff, opts):
