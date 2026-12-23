@@ -25,6 +25,8 @@ Ghi chú để người/trợ lý khác (Codex…) làm tiếp từ repo. Cập 
   `subtitle.edit === false` chỉ để kiểm thử / tắt từ mã.
 - Không mang sang: đổi tốc độ cảnh 0,7×/1,35× (lệch tiếng súng Live3D và lời kể), đổi cảnh lặp/rung (cảnh Live3D không lặp), khung dọc / nền mờ
   (Muse xuất 16:9). Nhạc nhỏ khi có giọng và màu đồng bộ Muse đã có sẵn. Chuyện có thật: chỉ chuyển động khung và ánh sáng, không thêm chữ/hình.
+- Lỗi đã sửa trước khi phát hành: crop sau scale eval=frame không được dùng iw/ih (crop chỉ đọc kích thước lúc khởi tạo → luôn cắt góc trên trái);
+  dùng lại công thức kích thước của scale. Bộ lọc `motion_filter` của AutoStudio 2.6.30 (`crop=…:'(iw-w)*px'`) có thể dính đúng lỗi này.
 - Đo: phim 13,5 phút → 273 cú máy, bộ lọc ~30k ký tự (đi qua tệp). Zoom theo khung làm lượt xuất chậm thêm ~5–11 % (chuỗi thật 720p15 → 1080p30 + WAR_LOOK). Test: `test/life-autoedit.test.cjs` (chạy ffmpeg thật).
 
 ## Muse 1.26.93 (2026-12-22) — video chỉ hiện ảnh bìa nên không tải

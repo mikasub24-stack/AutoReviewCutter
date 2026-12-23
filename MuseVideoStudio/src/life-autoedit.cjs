@@ -214,8 +214,11 @@ function motionFilter(shots, W = 1920, H = 1080) {
     if (Math.abs(s.fy - .5) > .001) Y.push(`${w}*${n4(s.fy - .5)}`);
   });
   const fx = `max(0,min(1,0.5${X.map(x => '+' + x).join('')}))`, fy = `max(0,min(1,0.5${Y.map(y => '+' + y).join('')}))`;
-  return `scale=w='2*trunc(${W}*max(1,1+${F.join('+')})/2)':h='2*trunc(ow*${n4(H / W)}/2)':eval=frame:flags=bicubic,` +
-    `crop=${W}:${H}:'(iw-${W})*${fx}':'(ih-${H})*${fy}',setsar=1`;
+  // Kích thước thật của khung sau khi phóng (cùng công thức với scale). Không dùng iw/ih của crop: crop chỉ đọc kích thước lúc khởi tạo
+  // (khung đầu phim, chưa phóng) nên iw-W = 0 và khung luôn bị cắt ở góc trên trái thay vì quanh chủ thể.
+  const sw = `2*trunc(${W}*max(1,1+${F.join('+')})/2)`, sh = `2*trunc(${sw}*${n4(H / W)}/2)`;
+  return `scale=w='${sw}':h='2*trunc(ow*${n4(H / W)}/2)':eval=frame:flags=bicubic,` +
+    `crop=${W}:${H}:'(${sw}-${W})*${fx}':'(${sh}-${H})*${fy}':exact=1,setsar=1`;
 }
 // Ánh sáng: cân sáng từng cảnh + chớp trắng / chớp đen đầu cảnh (eq tính theo từng khung; chớp = sáng hết cỡ và bỏ màu rồi hiện dần).
 function lightFilter(shots) {

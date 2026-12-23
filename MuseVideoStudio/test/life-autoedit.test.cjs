@@ -128,3 +128,14 @@ test('Tự dựng: nhận phe được câu kể nhắc tới (tên phe, đơn v
   assert.equal(tight.fx, 1, 'phe ở bên phải: khung cắt sát mép phải');
   assert.ok(tight.fy < .1, 'phe ở phía trên: khung cắt sát mép trên');
 });
+
+test('Tự dựng: khung phóng được cắt đúng quanh điểm chủ thể (không dính góc trên trái)', { skip: !ffmpeg && 'không có ffmpeg' }, () => {
+  // khung 160x90: nửa trái đen, nửa phải trắng; cú máy đầu không phóng (khung đầu phim), cú sau phóng 2 lần về góc dưới phải → toàn trắng
+  const shots = [{ t0: 0, t1: 1, push: 0, punch: 0, beats: [], fx: .5, fy: .5, pan: 0, zb: 0, tr: '', br: 0 }, { t0: 1, t1: 3, push: 0, punch: 0, beats: [], fx: 1, fy: 1, pan: 0, zb: 1, tr: '', br: 0 }];
+  const vf = AE.motionFilter(shots, 160, 90);
+  const src = 'color=c=black:s=160x90:r=10:d=3[a];color=c=white:s=80x90:r=10:d=3[b];[a][b]overlay=80:0';
+  const grab = t => execFileSync(ffmpeg, ['-v', 'error', '-f', 'lavfi', '-i', src, '-vf', vf + ',format=gray', '-ss', String(t), '-frames:v', '1', '-f', 'rawvideo', '-'], { maxBuffer: 1 << 20 });
+  const mean = b => b.reduce((a, v) => a + v, 0) / b.length;
+  assert.ok(Math.abs(mean(grab(.5)) - 127) < 20, 'chưa phóng: nửa đen nửa trắng');
+  assert.ok(mean(grab(2)) > 230, 'phóng về bên phải: chỉ còn phần trắng, ' + mean(grab(2)));
+});
