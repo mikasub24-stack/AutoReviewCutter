@@ -446,7 +446,8 @@ function render(next){
   const unfinished=jobs.length>done.length;
   $('start').textContent=unfinished&&(restoredQueue||interrupted.length||jobs.some(j=>j.startedAt))?'▶ Tiếp tục':'▶ Chạy hàng đợi';
   if(!state.active&&!state.starting&&!state.stopping&&jobs.length&&!unfinished)$('queueState').textContent='✓ Đã xong tất cả';
-  const notice=state.startError||state.startHint||(restoredQueue&&unfinished&&!state.active&&!state.starting?`Đã khôi phục ${jobs.length} cảnh: ${pending.length} chờ, ${interrupted.length} dở. Bấm Tiếp tục để gửi và chạy từ chỗ dừng. Test trình duyệt là tùy chọn.`:'');
+  const videoNotice=state.noVideo?.length&&!isImage()?('TK '+state.noVideo.join(', ')+' chưa hỗ trợ video · bỏ qua khi tạo clip trong lượt này.'):'';
+  const notice=state.startError||videoNotice||state.startHint||(restoredQueue&&unfinished&&!state.active&&!state.starting?`Đã khôi phục ${jobs.length} cảnh: ${pending.length} chờ, ${interrupted.length} dở. Bấm Tiếp tục để gửi và chạy từ chỗ dừng. Test trình duyệt là tùy chọn.`:'');
   text($('resumeNotice'),notice);$('resumeNotice').hidden=!notice;$('resumeNotice').classList.toggle('errorNotice',Boolean(state.startError));
   const recent=[...done].sort((a,b)=>(timeValue(b.finishedAt)||0)-(timeValue(a.finishedAt)||0)).slice(0,4);
   $('recentCompletions').textContent=recent.length?'✓ Vừa xong: '+recent.map(j=>`#${j.number||j.order||jobs.indexOf(j)+1} → ${j.output?.split(/[\\/]/).pop()||'đã lưu'}`).join(' · '):'';

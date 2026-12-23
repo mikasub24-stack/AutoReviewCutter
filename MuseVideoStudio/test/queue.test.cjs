@@ -820,3 +820,39 @@ test('clip có refList nhưng thiếu needs vẫn chờ ảnh; khung cuối củ
   assert.equal(q.gate(clip),'ready');
   q.attachImage(clip);assert.deepEqual(clip.references,['real-frame.png']);
 });
+
+const unavailable=()=>Object.assign(Error('Video unavailable'),{code:'MUSE_VIDEO_UNAVAILABLE'});
+test('5 accounts, 60 scenes: a still-only account, a manual clip and four independent workers',{timeout:5000},async()=>{
+ const calls=[];let signal;const entered=new Promise(r=>signal=r);let decline;
+ const blocked=new Promise(r=>decline=r);
+ const q=new Queue({...base,concurrency:5,gateWaitMs:2,run:async(j,slot)=>{
+   j.account=slot+1;calls.push([j.number,j.account]);
+   if(slot===1){await blocked;throw unavailable();}
+   if(j.number===5){signal();return new Promise(()=>{});}
+   await new Promise(r=>setTimeout(r,3));return j.number+'.mp4';
+ }});
+ await q.add(Array.from({length:60},(_,i)=>({kind:'story',storyId:'demo',prompt:'scene '+(i+1),number:i+1})));
+ const done=q.start('story');await entered;
+ await q.cancelJob(q.jobs[4].id,'skip');await q.attachManual(q.jobs[4].id,'5-manual.mp4');
+ assert.ok(calls.some(([n])=>n>5),'other slots must not wait for #2');
+ decline();await done;
+ assert.equal(calls.filter(([,a])=>a===2).length,1);
+ assert.equal(calls.filter(([n])=>n===2).length,2);
+ assert.equal(calls.length,61);assert.equal(q.jobs[4].output,'5-manual.mp4');
+ assert.equal(new Set(q.jobs.map(j=>j.output)).size,60);
+ assert.ok(q.jobs.every(j=>j.status==='completed'));
+});
+test('all unavailable stops cleanly, preserves pending jobs and resets on explicit restart',{timeout:3000},async()=>{
+ let calls=0;const q=new Queue({...base,concurrency:2,gateWaitMs:1,run:async(j,i)=>{calls++;j.account=i+1;throw unavailable();}});
+ await q.add(['A','B','C','D'].map(prompt=>({prompt})));await q.start('video');
+ assert.equal(calls,2);assert.equal(q.active,false);assert.equal(q.jobs.filter(j=>j.status==='pending').length,3);
+ assert.match(q.jobs.find(j=>j.status==='failed').error,/Không còn tài khoản/);
+ q.prepareResume('video');q.run=async j=>j.prompt+'.mp4';await q.start('video');
+ assert.ok(q.jobs.every(j=>j.status==='completed'));
+});
+test('a rendered clip awaiting download never resubmits on Continue',async()=>{
+ const q=new Queue({...base,run:async j=>{if(j.prompt==='B')return 'b.mp4';j.mayHaveSubmitted=true;j.resultReadyAt='ready';throw Object.assign(Error('save'),{code:'MUSE_SAVE_ONLY'});}});
+ await q.add([{prompt:'A'},{prompt:'B'}]);await q.start('video');q.prepareResume('video');
+ assert.deepEqual(q.jobs.map(j=>j.status),['failed','completed']);
+ await q.recover(q.jobs[0].id,async()=> 'a.mp4');assert.equal(q.jobs[0].saveOnly,undefined);
+});

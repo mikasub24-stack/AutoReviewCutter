@@ -30,7 +30,7 @@ function sanitizeRefs(list){
 const isPhoto=j=>j.kind==='image'||j.phase==='image';
 function resetRunFields(job, stage='pending') {
   Object.assign(job,{stage,stageMessage:'',progress:null,downloadProgress:null,submissionProtocol:null,submissionReceipt:null,acknowledgedAt:null,confirmedResponseAt:null,submittedAt:null,mayHaveSubmitted:false,submissionProfileKey:null,submissionSessionId:null,resultReadyAt:null,downloadStartedAt:null,downloadCompletedAt:null,startedAt:null,finishedAt:null,error:'',output:'',lastFrame:''});
-  job.account=undefined;
+  delete job.saveOnly;job.account=undefined;
   return job;
 }
 const PROMPT_MAX=20000;
@@ -49,9 +49,10 @@ function applyPrompt(job,text){
   if(job.lockedInput)job.lockedInput={...job.lockedInput,prompt:text,promptHash:createHash('sha256').update(text).digest('hex')};
 }
 class Queue {
-  constructor({jobs=[],save,run,notify=()=>{},concurrency=1,accounts=null,gateWaitMs,autoSwitch=null}){
+  constructor({jobs=[],save,run,notify=()=>{},concurrency=1,accounts=null,gateWaitMs,autoSwitch=null,onCancelled=null}){
     this.jobs=jobs.map((j,index)=>({...j,kind:kindOf(j.kind),order:Number.isSafeInteger(j.order)&&j.order>0?j.order:index+1,status:j.status==='running'?'interrupted':j.status}));
     this.save=save;this.run=run;this.notify=notify;this.active=false;this.paused=true;this.kind=null;this.concurrency=concurrency;this.writes=Promise.resolve();this.controllers=new Map();this.cancels=new Map();this.runningPromise=null;
+    this.noVideo=new Set();this.failedJobs=new Set();this.onCancelled=onCancelled;
     this.accounts=accounts;this.exhausted=new Map();if(gateWaitMs!==undefined)this.gateWaitMs=gateWaitMs;
     this.autoSwitch=autoSwitch;   // {ms, max, pollMs, hold(job), done(job, fromAccount)}: cảnh chờ quá ms thì tự «Thử TK khác»
   }
@@ -66,7 +67,7 @@ class Queue {
       if(job.resultReadyAt||job.downloadStartedAt||job.stage==='downloading')return;
       if((job.autoSwitches||0)>=(auto.max??5))return;
       const from=Number(job.account)||0,resting=this.exhaustedAccounts();
-      let free=false;for(let a=1;a<=this.concurrency;a++)if(a!==from&&!resting.includes(a))free=true;
+      let free=false;for(let a=1;a<=this.concurrency;a++)if(a!==from&&!resting.includes(a)&&!this.videoBlocked(job,a))free=true;
       if(!free)return;   // mọi tài khoản khác đang nghỉ vì hết hạn mức: chuyển cũng không có chỗ chạy
       job.autoSwitches=(job.autoSwitches||0)+1;
       const note=`Chờ quá ${Math.round(auto.ms/60000)} phút${from?' ở TK '+from:''} chưa có kết quả: tự dừng ở Muse và chuyển cảnh này sang tài khoản khác (lần ${job.autoSwitches}/${auto.max??5}).`;
@@ -80,6 +81,12 @@ class Queue {
   isExhausted(account){return this.exhaustedAccounts().includes(Number(account));}
   allExhausted(){return this.exhaustedAccounts().length>=this.accountTotal();}
   nextExhaustedAt(){return Math.min(...this.exhausted.values());}
+  videoBlocked(job,account){
+    return job.provider!=='flow'&&!isPhoto(job)&&this.noVideo.has(Number(account));
+  }
+  videoSlots(job){
+    return Array.from({length:this.accountTotal()},(_,i)=>i+1).filter(a=>!this.videoBlocked(job,a)&&!(chained(job)&&this.isExhausted(a)));
+  }
   async publish(){const p=this.writes.then(()=>this.save(this.jobs));this.writes=p.catch(()=>{});await p;this.notify(this.jobs);}
   async add(items){
     if(!Array.isArray(items)||!items.length||items.some(j=>typeof j.prompt!=='string'||!j.prompt.trim()))throw Error('Mỗi tác vụ cần một prompt.');
@@ -194,8 +201,11 @@ class Queue {
     if(job.status==='running')throw Error('Dừng cảnh này trước khi thêm video.');
     if(job.status==='completed')throw Error('Cảnh này đã có video.');
     if(typeof output!=='string'||!output.trim())throw Error('Thiếu đường dẫn video.');
-    delete job.resumeMode;delete job.avoidAccounts;delete job.wantAccount;delete job.late;
+    delete job.saveOnly;delete job.resumeMode;delete job.avoidAccounts;delete job.wantAccount;delete job.late;
     Object.assign(job,{status:'completed',stage:'completed',stageMessage:'Đã thêm video thủ công',progress:100,downloadProgress:null,error:'',output,outputs:[output],lastFrame,manual:true,finishedAt:new Date().toISOString()});
+    // A failed scene pauses new submissions. If the user supplied the missing
+    // clip while another worker was still running, release that pause only.
+    if(this.failedJobs.delete(id)&&!this.failedJobs.size&&this.dispatching&&!this.manualPause&&!this.allExhausted())this.paused=false;
     await this.publish();
   }
   // Dừng RIÊNG một cảnh đang chạy mà không dừng cả hàng đợi.
@@ -214,7 +224,7 @@ class Queue {
     controller.abort();
     while(this.controllers.has(id))await new Promise(r=>setTimeout(r,20));
   }
-  pause(){this.paused=true;}
+  pause(){this.manualPause=true;this.paused=true;}
   async stop(){this.paused=true;for(const c of this.controllers.values())c.abort();if(this.runningPromise)await this.runningPromise;}
   async executeJob(job, runner, fresh) {
     const controller=new AbortController();this.controllers.set(job.id,controller);
@@ -229,13 +239,14 @@ class Queue {
       if(controller.signal.aborted)throw stoppedError();
       const photo=isPhoto(job);
       if(typeof output!=='string'||!output.trim())throw Error(photo?'Chưa xác nhận được tệp ảnh đã lưu.':'Chưa xác nhận được tệp video tải xuống.');
-      job.output=output;job.status='completed';delete job.avoidAccounts;delete job.wantAccount;delete job.autoSwitches;job.stage='completed';job.stageMessage=photo?'Đã lưu ảnh về máy':'Đã tải và lưu video về máy';job.progress=100;
+      delete job.saveOnly;job.output=output;job.status='completed';delete job.avoidAccounts;delete job.wantAccount;delete job.autoSwitches;job.stage='completed';job.stageMessage=photo?'Đã lưu ảnh về máy':'Đã tải và lưu video về máy';job.progress=100;
     } catch(error) {
       const cancel=this.cancels.get(job.id);
       if(cancel){
         // Dừng RIÊNG cảnh này (nút trên thẻ): hàng đợi KHÔNG tạm dừng, tab / tài khoản còn lại chạy tiếp.
         // Đợi lệnh bấm Dừng trong Muse xong rồi mới trả chỗ, để lượt gửi kế tiếp không bấm nhầm vào cảnh mới.
         try{await cancel.hold;}catch{}
+        this.onCancelled?.(job);
         this.cancels.delete(job.id);
         if(cancel.mode==='again'||cancel.mode==='other'){
           const from=Number(job.account)||0;
@@ -247,6 +258,18 @@ class Queue {
           if(cancel.note)job.stageMessage=cancel.note;   // cảnh «đang chờ» hiện lý do vừa bị chuyển
         }
         else{job.status='interrupted';job.stage='interrupted';job.error='Đã dừng cảnh này. Bấm «Tìm / tải video đã tạo» để lấy kết quả nếu Muse đã làm xong, hoặc «Gửi lại prompt».';job.stageMessage=job.error;}
+      }else if(this.dispatching&&!controller.signal.aborted&&error?.code==='MUSE_VIDEO_UNAVAILABLE'&&job.account>0&&!isPhoto(job)&&job.provider!=='flow'){
+        const from=job.account;
+        this.noVideo.add(from);
+        delete job.resumeMode;delete job.wantAccount;delete job.late;
+        resetRunFields(job);job.status='pending';
+        job.stageMessage='TK '+from+' chưa hỗ trợ video · đang chờ tài khoản khác';
+        if(!this.videoSlots(job).length){
+          job.status=job.stage='failed';
+          job.error=job.stageMessage='Không còn tài khoản tạo được video. Kiểm tra tài khoản rồi bấm Tiếp tục.';
+        }
+      }else if(error?.code==='MUSE_SAVE_ONLY'&&!controller.signal.aborted){
+        job.status=job.stage='failed';job.saveOnly=true;job.error=job.stageMessage=error.message;
       }else if(chained(job)&&Number(job.account)>0&&!controller.signal.aborted&&error?.name!=='AbortError'&&QUOTA.test(error?.message||'')&&(job.quotaMoves||0)<QUOTA_MAX_MOVES){
         // Tài khoản hết hạn mức: nghỉ tài khoản đó, đưa cảnh về «đang chờ» để tài khoản khác nhận. Hết mọi tài khoản thì tạm dừng (main tự chạy lại khi có tài khoản hết nghỉ).
         const from=Number(job.account),why=error.message;
@@ -259,6 +282,7 @@ class Queue {
       }else{
         job.status=controller.signal.aborted||error?.name==='AbortError'?'interrupted':'failed';
         job.stage=job.status;job.error=error?.message||(isPhoto(job)?'Không xử lý được tác vụ ảnh.':'Không xử lý được tác vụ video.');job.stageMessage=job.error;this.paused=true;
+        if(this.dispatching&&job.status==='failed')this.failedJobs.add(job.id);
       }
     } finally {if(slowTimer)clearInterval(slowTimer);job.finishedAt=job.status==='pending'?null:new Date().toISOString();this.controllers.delete(job.id);this.cancels.delete(job.id);}
     await this.publish();
@@ -268,6 +292,7 @@ class Queue {
     for(const j of this.jobs)if((!kind||j.kind===kind)&&(!storyId||j.storyId===storyId)&&(['failed','interrupted'].includes(j.status)||(j.status==='pending'&&j.resumeMode))){
       // Continue explicitly starts a new attempt for unfinished scenes. Only
       // the separate Recover video action may reuse a previous result.
+      if(j.saveOnly)continue; // never resubmit a rendered clip on Continue
       j.resumeMode='resubmit';
       j.status='pending';j.error='';
     }
@@ -276,7 +301,7 @@ class Queue {
   avoids(job,slot){
     const list=job.avoidAccounts;
     if(!Array.isArray(list)||!list.length||this.concurrency<2)return false;
-    for(let account=1;account<=this.concurrency;account++)if(!list.includes(account))return list.includes(slot+1);
+    for(let account=1;account<=this.concurrency;account++)if(!this.videoBlocked(job,account)&&!list.includes(account)&&!(chained(job)&&this.isExhausted(account)))return list.includes(slot+1);
     return false;
   }
   start(kind,{storyId=''}={}){
@@ -284,12 +309,25 @@ class Queue {
     this.kind=kind==='image'||kind==='video'||kind==='story'||kind==='restore'||kind==='wild'||kind==='pair'||kind==='crew'?kind:null;
     if(!Number.isInteger(this.concurrency)||this.concurrency<1)throw Error('Số tác vụ chạy đồng thời phải là số nguyên dương.');
     this.paused=false;this.active=true;
+    this.failedJobs.clear();this.manualPause=false;this.noVideo.clear();this.dispatching=true;
     this.runningPromise=(async()=>{
       const worker=async slot=>{
-        while(!this.paused){
+        while(true){
+          if(this.paused){
+            if(!this.manualPause&&this.failedJobs.size&&this.controllers.size){
+              await new Promise(r=>setTimeout(r,this.gateWaitMs??300));continue;
+            }
+            break;
+          }
           let job=null,waiting=false,resting=false;
           for(const x of this.jobs){
-            if(x.status!=='pending'||(this.kind&&x.kind!==this.kind)||(storyId&&x.storyId!==storyId)||!(!x.resumeMode||this.concurrency===1||x.account===slot+1||!x.account||(chained(x)&&this.isExhausted(x.account)))||this.avoids(x,slot))continue;
+            if(x.status!=='pending'||(this.kind&&x.kind!==this.kind)||(storyId&&x.storyId!==storyId))continue;
+            if(this.noVideo.size){
+              if(this.concurrency>1?this.videoBlocked(x,slot+1):!this.videoSlots(x).length)continue;
+              if(this.videoBlocked(x,x.wantAccount))delete x.wantAccount;
+              if(x.resumeMode==='resubmit'&&this.videoBlocked(x,x.account)){delete x.resumeMode;delete x.account;}
+            }
+            if(!(!x.resumeMode||this.concurrency===1||x.account===slot+1||!x.account||(chained(x)&&this.isExhausted(x.account)))||this.avoids(x,slot))continue;
             if(x.wantAccount&&this.concurrency>1&&x.wantAccount<=this.concurrency&&x.wantAccount!==slot+1)continue;   // cảnh đã chọn đích danh tài khoản khác
             if(chained(x)&&this.concurrency>1&&this.isExhausted(slot+1)&&!this.allExhausted()){resting=true;continue;}
             const gate=this.gate(x);
@@ -308,7 +346,7 @@ class Queue {
         }
       };
       try{const results=await Promise.allSettled(Array.from({length:this.concurrency},(_,i)=>worker(i)));const rejected=results.find(r=>r.status==='rejected');if(rejected)throw rejected.reason;}
-      finally{this.active=false;}
+      finally{this.dispatching=false;this.active=false;}
     })();
     return this.runningPromise;
   }
@@ -347,7 +385,7 @@ class Queue {
     const broken=Boolean(job)&&['failed','interrupted'].includes(job.status);
     if(!job||!(broken||(job.status==='completed'&&job.output)))throw Error('Chỉ tạo lại cảnh đã hoàn thành, bị lỗi hoặc bị gián đoạn.');
     if(this.gate(job)!=='ready')throw Error('Chưa có ảnh hoặc khung cuối cho cảnh này. Tạo xong cảnh tham chiếu trước rồi bấm Tạo lại.');
-    if(broken){job.resumeMode='resubmit';job.error='';this.attachImage(job);}
+    if(broken){delete job.saveOnly;job.resumeMode='resubmit';job.error='';this.attachImage(job);}
     else{
       job.previousOutputs=[...new Set([...(job.previousOutputs||[]),job.output])];
       job.previousOutput=job.output;job.resumeMode='resubmit';
