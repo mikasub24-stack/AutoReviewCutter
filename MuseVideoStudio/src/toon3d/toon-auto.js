@@ -181,6 +181,7 @@ export function buildAuto(S, timeline) {
     for (const [kind, side, n] of vlist) { const kit = kitSide(side), col = kit.helmet === 'helmet' && kit.helmetCol ? kit.helmetCol : kit.tunic;
       for (let i = 0; i < n; i++) { const v = kind === 'tank' ? tank({ col, nation: (timeline?.sides || [])[side === 'b' ? 1 : 0]?.id || '' }) : kind === 'truck' ? truck({ col }) : aircraft(sc, timeline, side, { gear: false, bombs: /bomb/.test(JSON.stringify(units)), dive: units.some(u => u.side === side && /stuka|dive|ju.?87|sbd|dauntless|val\b/i.test(String(u.id || '') + ' ' + String(u.kind || '') + ' ' + String(u.type || ''))) }); const x = (lane % 2 ? 1 : -1) * (6.5 + (lane >> 1) * 4.5) + (i % 2 ? 4.2 : -1.2) + (R() - .5) * 1.6, z = (side === 'b' ? 0 : -24) + i * 9.5 + (R() - .5) * 2.4;
         if (kind === 'plane') { v.position.set((i - (n - 1) / 2) * 7, 13 + i * 1.5, 48 + i * 4); v.rotation.y = Math.PI; v.userData.fly = -11; v.userData.side = side; v.userData.i = i; v.scale.setScalar(1.15); } else { dropOn(scene, v, x, z); v.rotation.y = Math.PI + (R() - .5) * .35; v.userData.side = side; v.userData.drive = (side === 'b' ? walkB : SD.moveA) ? -1.1 : 0; }
+        if (kind !== 'plane') { const bl = new THREE.Mesh(new THREE.CircleGeometry(1, 24), new THREE.MeshBasicMaterial({ color: '#3a3833', transparent: true, opacity: .28, depthWrite: false })); bl.rotation.x = -Math.PI / 2; bl.scale.set(kind === 'tank' ? 2.3 : 1.6, kind === 'tank' ? 4 : 3, 1); bl.position.y = .05; bl.userData.noInk = true; v.add(bl); }   // bóng tiếp đất dưới xe
         v.userData.z0 = v.position.z; scene.add(v); vehicles.push(v); }
       lane++; }
   }
@@ -190,9 +191,40 @@ export function buildAuto(S, timeline) {
     const foes = vehicles.filter(v => !v.userData.fly && v.userData.side && v.userData.side !== p.userData.side), fc = foes.length ? foes.reduce((m, v) => m.add(v.position), new THREE.Vector3()).multiplyScalar(1 / foes.length) : null;
     const target = fc ? { x: fc.x, z: fc.z } : p.userData.side === 'b' ? { x: 0, z: -24 } : { x: 0, z: 10 };
     const tHit = (p.position.z - target.z) / 11;
-    if (/bomb|air|raid/.test(airWhat)) for (let k = 0; k < 3; k++) { const tz = target.z + (k - 1) * 5 + (R() - .5) * 2, tx = target.x + p.position.x * .6 + (R() - .5) * 8, t0 = Math.max(.2, tHit - 1.1 + k * .25); const pos = new THREE.Vector3(p.position.x, p.position.y - .8, p.position.z - 11 * t0); const g = new THREE.Vector3(tx, 0, tz); dropOn(scene, { position: g }, tx, tz); anim.push(...bomb(scene, pos, g, t0, t0 + 1.1)); }
+    if (/bomb|air|raid/.test(airWhat)) for (let k = 0; k < 3; k++) { const pi = p.userData.i || 0, tz = target.z + (k - 1) * 8 + (R() - .5) * 3, tx = target.x + p.position.x * .6 + (R() - .5) * 10, t0 = Math.max(.2, tHit - 1.6 + pi * 1.1 + k * .7); const pos = new THREE.Vector3(p.position.x, p.position.y - .8, p.position.z - 11 * t0); const g = new THREE.Vector3(tx, 0, tz); dropOn(scene, { position: g }, tx, tz); anim.push(...bomb(scene, pos, g, t0, t0 + 1.1)); }
     if (/strafe|gun|attack/.test(airWhat)) { const a0 = new THREE.Vector3(p.position.x * .5 - 4, 0, target.z + 8), b0 = new THREE.Vector3(p.position.x * .5 + 4, 0, target.z - 4); dropOn(scene, { position: a0 }, a0.x, a0.z); dropOn(scene, { position: b0 }, b0.x, b0.z); anim.push(...strafe(scene, a0, b0, Math.max(.2, tHit - .6))); } }
   S.planes = planes;
+  // Khói xả sau xe tăng / xe tải đang nổ máy (cụm tròn xám đậm bay lên, tan dần, như phim mẫu).
+  for (const v of vehicles.filter(q => !q.userData.fly && q.visible !== false && (q.userData.turret || q.userData.drive)).slice(0, 6)) {
+    const pool = Array.from({ length: 8 }, (_, i) => { const m = new THREE.Mesh(new THREE.SphereGeometry(.42, 12, 10), new THREE.MeshLambertMaterial({ color: v.userData.drive ? (i % 2 ? '#6d6a66' : '#55524f') : (i % 2 ? '#9a9793' : '#86837f'), transparent: true })); m.visible = false; m.userData.noInk = true; scene.add(m); return m; });
+    const big = v.userData.drive ? 1 : .55;
+    const per = 1.8, off = (v.position.x * 7.3) % per;
+    anim.push({ userData: { flick: T => { v.updateMatrixWorld(true); pool.forEach((m, i) => { const k = ((T + off + i * per / pool.length) % per) / per; const src = v.localToWorld(new THREE.Vector3(i % 2 ? .55 : -.55, 1.45, -3.35)); m.visible = true;
+      m.position.set(src.x + k * 1.2, src.y + k * 2.6, src.z - k * 1.6 * (v.userData.drive ? -1 : 1)); m.scale.setScalar((.5 + k * 1.6) * big); m.material.opacity = Math.max(0, (v.userData.drive ? .9 : .6) * (1 - k * k)); }); } } });
+  }
+  // Lửa đầu nòng (sprite vàng, không viền mực) dùng chung cho pháo xe tăng và súng trường.
+  const flashMat = (() => { const cv = document.createElement('canvas'); cv.width = cv.height = 128; const c = cv.getContext('2d'); c.translate(64, 64); c.fillStyle = '#ffd36b'; c.strokeStyle = '#2a2420'; c.lineWidth = 5; c.beginPath(); for (let i = 0; i < 16; i++) { const r = i % 2 ? 22 : 58, a = i * Math.PI / 8; c.lineTo(Math.cos(a) * r, Math.sin(a) * r); } c.closePath(); c.fill(); c.stroke(); c.fillStyle = '#fff6d8'; c.beginPath(); c.arc(0, 0, 16, 0, 7); c.fill(); const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return new THREE.SpriteMaterial({ map: t, depthWrite: false }); })();
+  const sounds2 = [], RF = rng(911 + Math.round(dur * 37) + crowd.length);
+  const battleish = !L.indoor && !L.airfield && !quiet && sc.view !== 'cutaway';
+  // Xe tăng bắn pháo: lửa đầu nòng, nòng giật lùi, khói nhỏ, đạn nổ ở xa phía trước, tiếng pháo thật.
+  if (battleish) for (const v of vehicles.filter(q => q.userData.turret && !q.userData.fly && q.visible !== false).slice(0, 3)) {
+    const tur = v.userData.turret, fl = new THREE.Sprite(flashMat.clone()); fl.scale.setScalar(2.2); fl.visible = false; scene.add(fl);
+    const shots = []; for (let t = 1 + RF() * 2; t < dur - .6; t += 3.2 + RF() * 2.4) shots.push(t);
+    for (const t of shots) { sounds2.push({ kind: 'cannon', t, pan: Math.max(-1, Math.min(1, v.position.x / 20)), gain: .9 });
+      v.updateMatrixWorld(true); const dir = new THREE.Vector3(0, 0, 1).transformDirection(tur.matrixWorld), hit = v.position.clone().addScaledVector(dir, 34 + RF() * 10); hit.x += (RF() - .5) * 8; dropOn(scene, { position: hit }, hit.x, hit.z); anim.push(blast(scene, hit.x, hit.y, hit.z, t + .55, .7)); }
+    anim.push({ userData: { flick: T => { const d = shots.map(t => T - t).filter(x => x >= 0 && x < .5), k = d.length ? Math.min(...d) : 9; const br = tur.children.find(m => m.geometry && m.geometry.parameters && m.geometry.parameters.height === 3.3);
+      if (br) br.position.z = 2.85 - (k < .5 ? .45 * (1 - k / .5) : 0);
+      fl.visible = k < .1; if (fl.visible) { tur.updateMatrixWorld(true); fl.position.copy(tur.localToWorld(new THREE.Vector3(0, 2.22, 4.9))); fl.material.rotation = T * 9; } } } });
+  }
+  // Lính bắn súng: lửa đầu nòng nhỏ ở tay người ngắm / đứng gác, tiếng súng trường thật, lệch trái phải theo chỗ đứng.
+  if (battleish) { const gunners = crowd.filter(ac => /aim|guard|stand/.test(ac.userData.o && ac.userData.o.pose || '')).slice(0, 10);
+    for (const ac of gunners) { const fl = new THREE.Sprite(flashMat.clone()), hh = (ac.userData.o && ac.userData.o.h) || 1.6; fl.scale.setScalar(.6); fl.visible = false; scene.add(fl);
+      const shots = []; for (let t = .4 + RF() * 3; t < dur - .2; t += 1.6 + RF() * 3.2) shots.push(t);
+      for (const t of shots) sounds2.push({ kind: 'rifle', t, pan: Math.max(-1, Math.min(1, ac.position.x / 14)), gain: .45 + RF() * .3, nat: ((timeline?.sides || [])[ac.userData.side === 'b' ? 1 : 0]?.id || '') });
+      const side = ac.userData.o && ac.userData.o.look === -1 ? -1 : 1;
+      anim.push({ userData: { flick: T => { const k = shots.some(t => T - t >= 0 && T - t < .08); fl.visible = k; if (k) fl.position.set(ac.position.x + side * hh * .42, ac.position.y + hh * .56, ac.position.z + .2); } } }); } }
+  // Bước chân khi lính đi / chạy, tiếng hô khi xung phong
+  if (!L.indoor) { const walkers = crowd.filter(ac => /walk|run/.test(ac.userData.o && ac.userData.o.pose || '')); if (walkers.length) { const run = walkers.some(ac => ac.userData.o.pose === 'run'); for (let t = .2; t < dur; t += run ? .32 : .5) sounds2.push({ kind: 'steps', t, pan: (RF() - .5) * .6, gain: Math.min(1.2, .5 + walkers.length * .04) }); if (run) for (let t = .6 + RF(); t < dur - .5; t += 3 + RF() * 3) sounds2.push({ kind: 'shout', t, pan: (RF() - .5), gain: 1 }); } }
   // Tiếng nền của cảnh (bản thu thật trong Muse): máy bay bay qua, động cơ xe tăng; trong khoang lái thì động cơ to, gần.
   { const snd = [], ground = vehicles.filter(v => !v.userData.fly && v.visible !== false), Rs = rng(7331 + Math.round(dur * 100) + (sc.place || '').length);
     if (planes.length) { const pass = Math.max(.5, Math.min(dur, (planes[0].position.z + 20) / 11)); snd.push({ kind: 'plane', t: 0, seconds: Math.min(dur, pass + 1.8), pan: 0, gain: 1.6 + .15 * Math.min(3, planes.length) }); }
@@ -204,7 +236,7 @@ export function buildAuto(S, timeline) {
     // Sau khi bom nổ: lửa cháy tiếp đến hết cảnh
     const big = (S.scene.userData.sounds || []).filter(e => e.kind === 'boom'), firstBoom = big.length ? Math.min(...big.map(e => e.t)) : null;
     if (firstBoom != null && firstBoom < dur - 1) snd.push({ kind: 'fire', t: firstBoom + .4, seconds: dur - firstBoom - .4, pan: 0, gain: 1.4 });
-    S.sounds = snd; }
+    S.sounds = [...snd, ...sounds2]; }
   const convo = (() => { const g = { a: leads.filter(q => q.userData.side !== 'b'), b: leads.filter(q => q.userData.side === 'b') }; return g.a.length > 1 ? g.a : g.b.length > 1 ? g.b : leads.length > 1 ? leads : []; })();
   S.onStep = T => {
     for (const p of planes) if (p.userData.shadow) { p.userData.shadow.position.set(p.position.x + 2, .06, p.position.z - 1); }
@@ -230,7 +262,7 @@ export function buildAuto(S, timeline) {
   if (L.inside) S.sounds = [{ kind: 'engine', t: 0, seconds: dur, pan: 0, gain: 2 }];
   if (L.inside) { const n = Math.max(1, Math.min(3, Math.round(dur / 4))); S.shots = Array.from({ length: n }, (_, i) => ({ a: i / n, b: (i + 1) / n, p0: [0, 1.55, 1.35], p1: [0, 1.5, 1.2], l0: [i % 2 ? .3 : -.2, 1.45, -2.5], l1: [i % 2 ? .2 : -.1, 1.4, -2.5], fov: i % 2 ? 54 : 62, move: 'drift', posFn: k => new THREE.Vector3(Math.sin(k * 20) * .012, 1.52 + Math.sin(k * 33) * .01, 1.3 - k * .12) })); }
   if (sc.view === 'cutaway' && !L.inside) {
-    let tk = vehicles.find(v => v.userData.turret); if (!tk) { tk = tank2({ col: SD.a.helmetCol && SD.a.helmet === 'helmet' ? SD.a.helmetCol : '#5f7d3a', nation: (timeline?.sides || [])[0]?.id || '' }); dropOn(scene, tk, 0, 4); tk.rotation.y = Math.PI / 2; scene.add(tk); vehicles.push(tk); }
+    let tk = vehicles.find(v => v.userData.turret); if (!tk) { tk = tank2({ col: SD.a.helmetCol && SD.a.helmet === 'helmet' ? SD.a.helmetCol : '#5f7d3a', nation: (timeline?.sides || [])[0]?.id || '' }); dropOn(scene, tk, 0, 4); tk.rotation.y = Math.PI / 2; scene.add(tk); vehicles.push(tk); const bl = new THREE.Mesh(new THREE.CircleGeometry(1, 24), new THREE.MeshBasicMaterial({ color: '#3a3833', transparent: true, opacity: .28, depthWrite: false })); bl.rotation.x = -Math.PI / 2; bl.scale.set(2.3, 4, 1); bl.position.y = .05; bl.userData.noInk = true; tk.add(bl); }
     tk.userData.drive = 0;
     for (const v of vehicles) if (v !== tk && !v.userData.fly && v.position.distanceTo(tk.position) < 14) v.visible = false;   // xe khác không che cảnh bổ dọc
     const P = tk.position, n = Math.max(1, Math.min(3, Math.round(dur / 4)));

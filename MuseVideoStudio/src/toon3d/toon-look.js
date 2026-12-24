@@ -19,6 +19,8 @@ export function toonify(scene) {
 export function createInk(renderer, W, H) {
   const rt = new THREE.WebGLRenderTarget(W, H, { type: THREE.UnsignedByteType }); rt.depthTexture = new THREE.DepthTexture(W, H); rt.depthTexture.type = THREE.UnsignedIntType;
   const NORM = new THREE.MeshNormalMaterial({ side: THREE.DoubleSide }), NORMF = new THREE.MeshNormalMaterial({ flatShading: true, side: THREE.DoubleSide });
+  // Vật một mặt (cây, đá…) giữ một mặt ở lượt viền: máy quay lọt vào trong thì không vẽ mặt trong thành vệt mực chéo màn hình.
+  const NORM1 = new THREE.MeshNormalMaterial(), NORMF1 = new THREE.MeshNormalMaterial({ flatShading: true });
   const cardMat = new Map();
   const clipMat = new Map(); const clipNorm = m => { let n = clipMat.get(m); if (!n) { n = new THREE.MeshNormalMaterial({ side: THREE.DoubleSide, flatShading: !!m.flatShading, clippingPlanes: m.clippingPlanes }); clipMat.set(m, n); } return n; };
   const cardNormal = src => { let m = cardMat.get(src); if (m) return m; m = new THREE.ShaderMaterial({ uniforms: { map: { value: src.map } }, side: THREE.DoubleSide,
@@ -51,7 +53,7 @@ export function createInk(renderer, W, H) {
       const m = o.material, inParentCard = o.parent && o.parent.userData && o.parent.userData.cv && o.parent.userData.card === o;
       if (!o.visible) return;
       if (o.userData.noInk || (m && m.transparent && !inParentCard && (m.opacity ?? 1) < .55) || (m && m.depthWrite === false)) { swap.push([o, null]); o.visible = false; return; }
-      swap.push([o, m]); o.material = inParentCard ? cardNormal(m) : m.clippingPlanes && m.clippingPlanes.length ? clipNorm(m) : m.flatShading ? NORMF : NORM;
+      swap.push([o, m]); o.material = inParentCard ? cardNormal(m) : m.clippingPlanes && m.clippingPlanes.length ? clipNorm(m) : m.side === THREE.FrontSide ? (m.flatShading ? NORMF1 : NORM1) : m.flatShading ? NORMF : NORM;
     });
     scene.background = null; renderer.shadowMap.autoUpdate = false;
     const cc = renderer.getClearColor(new THREE.Color()), ca = renderer.getClearAlpha();
@@ -182,6 +184,9 @@ export function tank2(o = {}) {
   const tr = new THREE.Shape(); { const L = 3.2, r = .55; tr.moveTo(-L, 0); tr.lineTo(L, 0); tr.absarc(L, r, r, -Math.PI / 2, Math.PI / 2, false); tr.lineTo(-L, 2 * r); tr.absarc(-L, r, r, Math.PI / 2, Math.PI * 1.5, false); }
   for (const s of [-1, 1]) { const g = new THREE.ExtrudeGeometry(tr, { depth: .62, bevelEnabled: false }); g.rotateY(-Math.PI / 2); G.add(mesh(g, dk, s * 1.3 + .31 * (s > 0 ? 1 : 1), .12, 0));
     for (let i = 0; i < 5; i++) { const w = mesh(new THREE.CylinderGeometry(.4, .4, .1, 16), tmat("#7d806f"), s * 1.64, .67, -2.55 + i * 1.27); w.rotation.z = Math.PI / 2; G.add(w); const hub = mesh(new THREE.CylinderGeometry(.16, .16, .12, 10), dk, s * 1.68, .67, -2.55 + i * 1.27); hub.rotation.z = Math.PI / 2; G.add(hub); } }
+  // Mắt xích: các khúc nhỏ quanh dải xích (trên, dưới, hai đầu cong) để viền mực vẽ thành từng đốt như phim mẫu.
+  { const lk = tmat('#2f302b'), gL = new THREE.BoxGeometry(.66, .09, .26); for (const sx of [-1, 1]) { const x = sx * 1.3; for (let i = 0; i < 22; i++) { const z = -3.2 + i * (6.4 / 21); G.add(mesh(gL, lk, x, .1, z)); G.add(mesh(gL, lk, x, 1.24, z)); }
+    for (const e of [1, -1]) for (let k = 1; k < 6; k++) { const a = -Math.PI / 2 + k * Math.PI / 6, m = mesh(gL, lk, x, .67 + Math.sin(a) * .58, e * (3.2 + Math.cos(a) * .58)); m.rotation.x = e * (a + Math.PI / 2) * -1; G.add(m); } } }
   const tur = new THREE.Group(), tg = new THREE.CylinderGeometry(1.0, 1.25, .85, 7); tg.scale(1, 1, 1.25); tur.add(mesh(tg, mt, 0, 2.22, -.35));
   tur.add(mesh(new THREE.CylinderGeometry(.32, .36, .3, 10), mt, .42, 2.78, -.75));
   tur.add(mesh(new THREE.BoxGeometry(.7, .55, .45), mt, 0, 2.2, 1.0));
@@ -235,7 +240,7 @@ export function cutOpen(tank, camWorld) {
   const local = tank.worldToLocal(camWorld.clone()), far = local.x > 0 ? -1 : 1;
   const n = new THREE.Vector3(far, 0, 0).transformDirection(tank.matrixWorld), pos = new THREE.Vector3().setFromMatrixPosition(tank.matrixWorld);
   const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(n, pos.clone().addScaledVector(n, -.05));
-  tank.traverse(o => { if (!o.isMesh) return; o.material = o.material.clone(); o.material.clippingPlanes = [plane]; o.material.side = THREE.DoubleSide;
+  tank.traverse(o => { if (!o.isMesh || o.userData.noInk) return; o.material = o.material.clone(); o.material.clippingPlanes = [plane]; o.material.side = THREE.DoubleSide;
     const g = o.geometry.parameters; if (g && g.width > 3 && g.height < .2) { o.scale.x = .16; o.position.x = far * 1.42; } });   // tấm chắn bùn: chỉ giữ phần trên xích, không chặn giữa khoang
   const cream = tmat2('#ece3c8'), cream2 = tmat2('#d9cfb1'), dark = tmat('#4a4f3c'), add = (parent, m, x, y, z) => { m.position.set(x, y, z); m.userData.inside = true; m.receiveShadow = true; parent.add(m); return m; };
   const back = add(tank, new THREE.Mesh(new THREE.PlaneGeometry(5.7, 1.1), cream), far * 1.05, 1.22, -.05); back.rotation.y = Math.PI / 2;
@@ -244,6 +249,8 @@ export function cutOpen(tank, camWorld) {
   for (let i = 0; i < 7; i++) { const sh = add(tank, new THREE.Mesh(new THREE.CylinderGeometry(.075, .075, .5, 10), tmat('#c9a54a')), far * .85, 1.05, -2.6 + i * .19); sh.rotation.z = Math.PI / 2; }
   const eng = add(tank, new THREE.Mesh(new THREE.BoxGeometry(1.0, .5, .9), tmat('#6e6f63')), far * .45, 1.0, -2.35);
   for (const [z, x] of [[2.0, -.1], [-.1, .35], [-.3, -.35], [-1.55, 0]]) add(tank, new THREE.Mesh(new THREE.BoxGeometry(.55, .12, .55), tmat('#6b4a2c')), far * .35 + x * .3, .86, z);
+  // Mặt cắt phần dưới (xích và bụng xe) ở chỗ bổ, để xe vẫn chạm đất, không trông như lơ lửng.
+  const skirt = add(tank, new THREE.Mesh(new THREE.BoxGeometry(.08, .62, 6.9), tmat('#3a3b36')), far * .02, .41, 0);
   for (const m of [back, eng]) m.material.clippingPlanes = [];
   return far;
 }
