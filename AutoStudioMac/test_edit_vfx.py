@@ -72,6 +72,15 @@ class Data(unittest.TestCase):
         self.assertNotIn("aecho", R.voice_filters(dict(voice_eff="lạ")))
 
 
+class RomanWords(unittest.TestCase):
+    def test_capcut_text_avoids_roman_numerals(self):
+        import engine
+        self.assertEqual(engine.speakable("Vi khuẩn và xi măng"), "Vy khuẩn và si măng")
+        self.assertEqual(engine.speakable("li ti, di chuyển"), "ly ti, dy chuyển")
+        self.assertEqual(engine.speakable("Thế chiến II, chương VI và XI"), "Thế chiến II, chương VI và XI")
+        self.assertEqual(engine.speakable("vision vix vì"), "vision vix vì")
+
+
 @unittest.skipUnless(FF, "can ffmpeg tren PATH")
 class Render(unittest.TestCase):
     """Xuat that qua edit_render: tung hieu ung / chuyen canh ra file giong khung xem."""

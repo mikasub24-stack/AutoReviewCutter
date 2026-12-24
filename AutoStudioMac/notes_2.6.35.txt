@@ -19,3 +19,5 @@ Auto Studio 2.6.35 - Edit kiểu CapCut: phím tắt tùy chỉnh, nhiều dòng
 - Line giọng: 13 bộ lọc giọng, 23 hiệu ứng giọng.
 - Bấm sub: «Chuyển văn bản thành giọng nói» trên cùng; chọn 1 đọc 1, quét nhiều đọc hết.
 - Nút bo tròn nổi bóng.
+- Sửa chữ ở ô bên phải tự hiện và tự lưu.
+- Giọng CapCut đọc đúng «vi», «xi» (không thành số La Mã).

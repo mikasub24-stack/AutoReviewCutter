@@ -1850,6 +1850,10 @@ class Page(tk.Frame):
         self._live_text_key=key;self._live_text_at=now
         o["text"]=new;self.dirty=True
         self.draw();self.draw_timeline()
+        soon=getattr(self,"_autosave_soon",None)
+        if callable(soon):
+            try:soon()                                   # sua chu o bang ben phai: tu luu luon (khong can bam «Lưu»)
+            except Exception:pass
         return True
     def apply(self):
         if self._export_lock():return False

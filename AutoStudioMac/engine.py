@@ -455,6 +455,23 @@ class VoiceBook:
 BOOK = VoiceBook()
 
 
+# Chu tieng Viet trung so La Ma (CapCut doc «vi» thanh «sáu», «xi» thanh «mười một»): chi doi chu GUI DI de doc, phu de giu nguyen.
+# Chi doi dang thuong / viet hoa chu dau; dang VIET HOA HET (VI, XI...) la so La Ma that nen de nguyen.
+_ROMAN_WORDS = {"vi": "vy", "xi": "si", "li": "ly", "mi": "my", "di": "dy"}
+_ROMAN_RE = re.compile(r"(?<![\w])(%s)(?![\w])" % "|".join(sorted(set(k for w in _ROMAN_WORDS for k in (w, w.capitalize())), key=len, reverse=True)))
+
+
+def speakable(text):
+    """Chu dua cho giong CapCut: doi cac tu bi doc nham thanh so La Ma (vi -> vy, xi -> si, li -> ly, mi -> my, di -> dy)."""
+    if not text:
+        return text
+    def sub(m):
+        w = m.group(1)
+        out = _ROMAN_WORDS[w.lower()]
+        return out.capitalize() if w[0].isupper() else out
+    return _ROMAN_RE.sub(sub, text)
+
+
 def _sami_mod():
     from capcut_tts_api import legacy
     return legacy
@@ -990,7 +1007,7 @@ class Engine:
                 self._check()
                 tok, key = self._sami_token(bad)
                 try:
-                    data = S.synthesize(text, voice, rate, tok, key, ws_url=self.sami_ws, timeout=timeout, cancel=self.cancel)
+                    data = S.synthesize(speakable(text), voice, rate, tok, key, ws_url=self.sami_ws, timeout=timeout, cancel=self.cancel)
                     Engine._sami_gate.report(True)
                     Engine._sami_cool_n = 0
                     self._sami_ok()
@@ -1302,7 +1319,7 @@ class Engine:
                 Engine._blk_probe.release()
                 raise TtsBlocked(self._block_msg(left))
         try:
-            res = cl.create_tts_task(list(texts), voice=voice, rate=("%g" % rate))
+            res = cl.create_tts_task([speakable(t) for t in texts], voice=voice, rate=("%g" % rate))
             raw = json.dumps(res, ensure_ascii=False)[:1500]
             self.last_raw = raw
             er = api_error(res)
