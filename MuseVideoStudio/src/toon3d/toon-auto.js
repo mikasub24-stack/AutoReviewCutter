@@ -197,7 +197,8 @@ export function buildAuto(S, timeline) {
         v.userData.z0 = v.position.z; scene.add(v); vehicles.push(v); }
       lane++; }
   }
-  for (const v of vehicles) if (!v.userData.fly) (scene.userData.near ||= []).push([v, 4.2]);   // xe khác đứng sát máy quay thì bỏ khỏi khung
+  for (const v of vehicles) if (!v.userData.fly) (scene.userData.near ||= []).push([v, 4.2]);
+  for (const c of crowd) (scene.userData.near ||= []).push([c, 2.6]);   // lính phụ chạy sát ống kính thì bỏ khỏi khung, không để mép khung cắt ngang người   // xe khác đứng sát máy quay thì bỏ khỏi khung
   // Không cho người đứng lọt vào xe: ai ở trong khung xe (rộng 3,6 × dài 7,4, theo hướng xe) thì đẩy ra ngoài hông xe gần nhất.
   { const people = []; scene.traverse(q => { if (q.userData && q.userData.cv && !(q.parent && q.parent.userData && q.parent.userData.turret) && q.parent === scene) people.push(q); });
     for (const v of vehicles) { if (v.userData.fly || v.visible === false) continue; const ca = Math.cos(v.rotation.y), sa = Math.sin(v.rotation.y), hw = v.userData.turret ? 2.3 : 1.7, hl = v.userData.turret ? 4.1 : 3.4;
@@ -340,7 +341,10 @@ function shotsFor(sc, L, leads, R, ctx) {
     else if (kind === 'enemy') { const z = ctx.wallSide ? -18 : -26; p0 = V(s * 3, 1.6, z + 16); p1 = V(s * 2.2, 1.9, z + 13); l0 = V(0, ctx.wallSide ? 6 : 1.6, z); l1 = V(0, ctx.wallSide ? 6.5 : 1.8, z); fov = 34; }
     else if (kind === 'vehicle' && ctx.vehicles.length) { const gnd = ctx.vehicles.filter(q => !q.userData.fly), pickV = gnd.length ? gnd : ctx.vehicles, v = pickV[Math.floor(R() * pickV.length)].position, up = ctx.vehicles.find(q => q.userData.fly) ? 0 : 0;
       /* phía máy quay có ít người đứng gần hơn; người vẫn sát ống kính thì lùi máy ra, không để người bị mép khung cắt ngang */
-      const gap = (sx, back) => Math.min(99, ...(ctx.people || []).map(q => Math.hypot(q.position.x - (v.x + sx * 6), q.position.z - (v.z + 6 + back)))); let ss = gap(s, 0) >= gap(-s, 0) ? s : -s, back = 0; while (back < 8 && gap(ss, back) < 4.5) back += 2;
+      const gap = (sx, back) => { const cx = v.x + sx * 6, cz = v.z + 6 + back, dx = v.x - cx, dz = v.z - cz, L2 = dx * dx + dz * dz; let m = 99;
+        for (const q of ctx.people || []) { const px = q.position.x - cx, pz = q.position.z - cz, k = Math.max(0, Math.min(1, (px * dx + pz * dz) / L2)), d = Math.hypot(px - k * dx, pz - k * dz), along = Math.sqrt(L2) * k;   /* người đứng giữa máy quay và xe, gần máy */
+          m = Math.min(m, Math.hypot(px, pz) < 4.5 ? Math.hypot(px, pz) : along < 6 && d < 1.6 ? d + 2 : 99); } return m; };
+      let ss = gap(s, 0) >= gap(-s, 0) ? s : -s, back = 0; while (back < 8 && gap(ss, back) < 4.5) back += 2;
       p0 = V(v.x + ss * 7, Math.max(2.4, v.y - 1) + back * .2, v.z + 8 + back); p1 = V(v.x + ss * 6, Math.max(2.2, v.y - 1.2) + back * .2, v.z + 6 + back); l0 = V(v.x, v.y + 1.2 + up, v.z - 1); l1 = V(v.x, v.y + 1.2, v.z - 2); fov = 34; }
     else if ((kind === 'sky' || kind === 'chase') && sky.length) {
       // Máy quay bám theo đội hình máy bay: «sky» đứng dưới đất ngước lên, «chase» bay phía sau trên cao nhìn xuống thấy cả lính dưới đất.
