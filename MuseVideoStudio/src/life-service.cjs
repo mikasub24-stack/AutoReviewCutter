@@ -250,7 +250,8 @@ function createLifeService({ getSettings = () => ({}), voice = null, ensureAllow
       NamedLeads.planLeadPortraits(timeline, script);
       for (const note of NativePreflight.nativeStageNotes(timeline)) say(note);
       if (look) timeline.look = look; else NativePreflight.assertNativeStages(timeline);   // trận đánh thiếu phe / vũ khí sai thời: báo đúng cảnh trước khi mở cửa sổ vẽ, không tự thử lại
-      if (timeline.era) timeline.sub = subtitleFor(config.subtitle);   // font / cỡ / vị trí phụ đề do người dùng chọn
+      if (timeline.era) timeline.sub = subtitleFor(config.subtitle);
+      if (look && timeline.sub) timeline.sub = { ...timeline.sub, cards: false };   // Chiến tranh 2D: dấu ngày / nhãn bật trong cảnh thay thẻ nơi chốn góc trái (hai thứ chồng lên nhau)   // font / cỡ / vị trí phụ đề do người dùng chọn
       if (timeline.era) WarSound.assignWarFx(timeline);   // giờ bắn / giờ pháo nổ: bộ vẽ và tiếng động dùng chung để khớp nhau
       if (timeline.era && !music && config.musicVolume > 0) music = builtinWarMusic(timeline);   // không chọn file nhạc: dùng bản nhạc căng thẳng có sẵn (tự soạn, không bản quyền)
       // Truyện chiến tranh (3D nặng): vẽ ít khung hơn / nhỏ hơn theo «Chất lượng vẽ», ffmpeg phóng + nội suy về 1080p 30 khung/giây
