@@ -3,7 +3,7 @@
 // Không dựng gì giả làm thật: chỉ là tranh minh họa đơn giản theo đúng phe, thời kỳ, nơi chốn mà kịch bản đã ghi.
 import * as THREE from 'three';
 import { rng, ground, rock, cliffRange, pine, wall, snowfall, chibi, dropOn, KITS, tank, truck, plane, bomb, strafe, blast } from './toon3d.js';
-import { jet, fighter, hangar, tower, interior, tank2, cutOpen, birch, izba } from './toon-look.js';
+import { jet, fighter, hangar, tower, interior, tank2, cutOpen, birch, izba, ju87 } from './toon-look.js';
 
 const ease = k => k < 0 ? 0 : k > 1 ? 1 : k * k * (3 - 2 * k);
 const POSE = { signal: 'point', point: 'point', wave: 'point', hold_spear: 'stand', stand: 'stand', march: 'walk', walk: 'walk', run: 'run', charge: 'run', advance: 'walk', retreat: 'run', flee: 'run',
@@ -82,11 +82,12 @@ function landscape(S, sc, R) {
 // Máy bay theo thời kỳ: sau 1950 là phản lực mũi nhọn, 1930–1950 là tiêm kích cánh quạt mũi nhọn; dấu hiệu là vòng tròn màu của phe (không vẽ cờ thật).
 const MARK = { a: '#3c6fc4', b: '#c0392b' };
 // Màu xe tăng theo nước (sáng, phẳng như tranh phim mẫu): xanh Liên Xô, xám Đức, ô liu Mỹ / Anh.
-const TANK_COL = { su: '#5f8f3c', ru: '#5f8f3c', de: '#7c8075', us: '#6e7444', gb: '#7d7a52', fr: '#6f7a55', jp: '#8a7d55', vn: '#5f8a42', cn: '#5f8a42', it: '#a89a6a', pl: '#677049', fi: '#6a7a5a' };
+const TANK_COL = { su: '#56693a', ru: '#56693a', de: '#7c8075', us: '#6e7444', gb: '#7d7a52', fr: '#6f7a55', jp: '#8a7d55', vn: '#5f8a42', cn: '#5f8a42', it: '#a89a6a', pl: '#677049', fi: '#6a7a5a' };
 export function aircraft(sc, timeline, side, o = {}) {
   o = { nation: (timeline?.sides || [])[side === 'b' ? 1 : 0]?.id || '', ...o };
   const yr = sc.nativeStage?.period?.year || (/ww2/.test(String(timeline?.era || '')) ? 1942 : /modern|cold|vietnam|korea/.test(String(timeline?.era || '')) ? 1967 : 1940);
   if (yr >= 1950) return jet({ mark: MARK[side] || MARK.a, col: '#f3f1ec', ...o });
+  if (o.dive && yr >= 1936 && yr < 1950 && (o.nation === 'de' || !o.nation)) return ju87(o);   // Stuka thật: cánh gãy ngược, càng ốp, buồng kính dài
   if (yr >= 1930) return fighter({ mark: MARK[side] || MARK.a, col: side === 'b' ? '#7b8279' : '#6f7d55', ...o });
   return plane({ col: '#a7a58b' });
 }
@@ -285,6 +286,7 @@ export function buildAuto(S, timeline) {
     const n = Math.max(2, Math.min(6, Math.round(dur / 2.2))); S.shots = Array.from({ length: n }, (_, i) => ({ a: i / n, b: (i + 1) / n, ...A[i % A.length], move: 'drift' })); }
   if (sc.view === 'cutaway' && !L.inside) {
     let tk = vehicles.find(v => v.userData.turret); if (!tk) { tk = tank2({ col: TANK_COL[(timeline?.sides || [])[0]?.id || ''] || (SD.a.helmetCol && SD.a.helmet === 'helmet' ? SD.a.helmetCol : '#5f7d3a'), nation: (timeline?.sides || [])[0]?.id || '' }); dropOn(scene, tk, 0, 4); tk.rotation.y = Math.PI / 2; scene.add(tk); vehicles.push(tk); const bl = new THREE.Mesh(new THREE.CircleGeometry(1, 24), new THREE.MeshBasicMaterial({ color: '#3a3833', transparent: true, opacity: .28, depthWrite: false })); bl.rotation.x = -Math.PI / 2; bl.scale.set(2.3, 4, 1); bl.position.y = .05; bl.userData.noInk = true; tk.add(bl); }
+    tk.traverse(q => { if (q.isMesh) q.castShadow = false; }); { const bl2 = tk.children.find(q => q.geometry && q.geometry.type === 'CircleGeometry'); if (bl2) { bl2.material.opacity = .42; bl2.scale.set(2.6, 4.3, 1); } }   // bổ dọc: bóng sát dưới xe, không bóng đổ xa nên không trông như lơ lửng
     tk.userData.drive = 0;
     for (const v of vehicles) if (v !== tk && !v.userData.fly && v.position.distanceTo(tk.position) < 14) v.visible = false;   // xe khác không che cảnh bổ dọc
     const P = tk.position;

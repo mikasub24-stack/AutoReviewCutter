@@ -6,11 +6,14 @@ import * as THREE from 'three';
 const GRAD = (() => { const t = new THREE.DataTexture(new Uint8Array([120, 120, 120, 255, 200, 200, 200, 255, 255, 255, 255, 255]), 3, 1); t.minFilter = t.magFilter = THREE.NearestFilter; t.generateMipmaps = false; t.needsUpdate = true; return t; })();
 const done = new WeakSet();
 // Đổi vật liệu Lambert sang tô cel (giữ màu, màu đỉnh, độ trong). Gọi mỗi khung: rẻ vì nhớ những gì đã đổi.
+// Xe / máy bay: hai bậc sáng gần nhau, trông như tô phẳng của tranh vẽ hơn là khối 3D.
+const GRAD_SOFT = (() => { const t = new THREE.DataTexture(new Uint8Array([196, 196, 196, 255, 255, 255, 255, 255]), 2, 1); t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return t; })();
+const softOf = o => { for (let p = o; p; p = p.parent) if (p.userData && p.userData.softTone) return true; return false; };
 export function toonify(scene) {
   scene.traverse(o => {
     if (!o.isMesh || done.has(o)) return; done.add(o);
     const m = o.material; if (!m || m.type !== 'MeshLambertMaterial') return;
-    const t = new THREE.MeshToonMaterial({ color: m.color, vertexColors: m.vertexColors, gradientMap: GRAD, transparent: m.transparent, opacity: m.opacity, side: m.side, depthWrite: m.depthWrite, map: m.map || null });
+    const t = new THREE.MeshToonMaterial({ color: m.color, vertexColors: m.vertexColors, gradientMap: softOf(o) ? GRAD_SOFT : GRAD, transparent: m.transparent, opacity: m.opacity, side: m.side, depthWrite: m.depthWrite, map: m.map || null });
     t.flatShading = m.flatShading; if (m.clippingPlanes) t.clippingPlanes = m.clippingPlanes; o.material = t; m.dispose();
   });
 }
@@ -192,7 +195,7 @@ export function tank2(o = {}) {
   tur.add(mesh(new THREE.BoxGeometry(.7, .55, .45), mt, 0, 2.2, 1.0));
   const br = mesh(new THREE.CylinderGeometry(.1, .11, 3.3, 10), dk, 0, 2.22, 2.85); br.rotation.x = Math.PI / 2; tur.add(br); const mz = mesh(new THREE.CylinderGeometry(.15, .15, .45, 10), dk, 0, 2.22, 4.45); mz.rotation.x = Math.PI / 2; tur.add(mz);
   if (o.nation && EMB[o.nation]) { const tx = emblemTex(col, 'round', o.nation); for (const sd of [-1, 1]) { const d = decal(tx, .7, .7, false); d.position.set(sd * 1.22, 2.25, -.3); d.rotation.y = sd * Math.PI / 2; tur.add(d); } }
-  G.add(tur); G.userData.turret = tur; return G;
+  G.add(tur); G.userData.turret = tur; G.userData.softTone = true; return G;
 }
 
 // ---------- bên trong xe (nhìn từ ghế lái): bảng đồng hồ, khe nhìn ra ngoài trôi theo xe chạy, hai tay găng trắng kéo cần lái ----------
@@ -275,3 +278,37 @@ export function izba(o = {}) { const G = new THREE.Group(), w = o.w || 6, d = o.
   G.add(mesh(rg, tmat(o.snow ? '#f4f7fb' : '#6b5b4a')));
   for (const sx of [-1, 1]) { const f = mesh(new THREE.BoxGeometry(1.1, 1, .08), tmat('#f1ece0'), sx * w * .25, 1.5, d / 2 + .02); G.add(f); G.add(mesh(new THREE.BoxGeometry(.85, .75, .1), tmat('#3d5a73'), sx * w * .25, 1.5, d / 2 + .04)); }
   G.add(mesh(new THREE.BoxGeometry(.6, 1.4, .6), tmat('#7a6a5e'), w * .25, h + 1.6, -.6)); return G; }
+
+// Ju 87 «Stuka» (máy bay ném bom bổ nhào Đức): cánh gãy kiểu chim mòng ngược, càng cố định có ốp «quần», buồng lái kính dài nhiều khung,
+// két nước dưới mũi, phanh bổ nhào dưới cánh ngoài, đuôi ngang có thanh chống. Màu RLM xanh đậm trên, xanh nhạt dưới.
+export function ju87(o = {}) {
+  const top = o.col || '#56603f', top2 = '#4a5437', G = new THREE.Group(), mb = tmat(top), m2 = tmat2(top), dk = tmat('#2f322c'), under = tmat2('#a7b7c2');
+  const fu = lathe([[0, -4.7], [.18, -4.5], [.34, -3.2], [.52, -1.4], [.62, .2], [.64, 1.6], [.6, 2.4], [.52, 2.9]]); fu.scale(1, 1.18, 1); G.add(mesh(fu, mb));
+  G.add(mesh(lathe([[.52, 2.9], [.4, 3.15], [.22, 3.38], [0, 3.5]], 16), tmat('#3b3f36')));
+  G.add(mesh(new THREE.BoxGeometry(.62, .42, 1.1), tmat(top2), 0, -.62, 2.35));   // két nước dưới mũi
+  const prop = new THREE.Group(); for (let i = 0; i < 3; i++) { const b = mesh(new THREE.BoxGeometry(.17, 1.6, .06), dk, 0, .8, 0); const p = new THREE.Group(); p.add(b); p.rotation.z = i * Math.PI * 2 / 3; prop.add(p); } prop.position.z = 3.25; G.add(prop); G.userData.prop = prop;
+  const disc = mesh(new THREE.CircleGeometry(1.65, 28), new THREE.MeshBasicMaterial({ color: '#555', transparent: true, opacity: .16, depthWrite: false }), 0, 0, 3.27); disc.userData.noInk = true; G.add(disc);
+  const gl = new THREE.MeshLambertMaterial({ color: '#8fb4cf' }); G.add(mesh(new THREE.BoxGeometry(.56, .5, 2.7), gl, 0, .74, -.15));   // buồng lái kính dài
+  for (let i = 0; i < 6; i++) G.add(mesh(new THREE.BoxGeometry(.6, .54, .05), dk, 0, .75, -1.45 + i * .52));
+  const inner = slab([[0, 1.15], [2.1, 1.05], [2.1, -1.0], [0, -1.15]], .16), outer = slab([[0, 1.05], [4.3, .6], [4.85, .2], [4.9, -.25], [4.5, -.55], [0, -1.0]], .14);
+  const A = .34, B = .15, rx = .42, ry = -.42, bx = rx + 2.1 * Math.cos(A), by = ry - 2.1 * Math.sin(A);
+  for (const sd of [-1, 1]) {
+    const gi = sd > 0 ? inner : inner.clone().scale(-1, 1, 1), go = sd > 0 ? outer : outer.clone().scale(-1, 1, 1);
+    const wi = mesh(gi, m2, sd * rx, ry, .25); wi.rotation.z = -sd * A; G.add(wi);
+    const wo = mesh(go, m2, sd * bx, by, .25); wo.rotation.z = sd * B; G.add(wo);
+    // càng cố định ốp «quần» ở chỗ gãy cánh
+    const leg = mesh(new THREE.BoxGeometry(.3, 1.05, .62), m2, sd * bx, by - .55, .55); G.add(leg);
+    const spat = mesh(new THREE.CapsuleGeometry(.27, .62, 4, 10), m2, sd * bx, by - 1.12, .55); spat.rotation.x = Math.PI / 2; G.add(spat);
+    { const wh = mesh(new THREE.CylinderGeometry(.2, .2, .12, 12), dk, sd * bx, by - 1.3, .55); wh.rotation.z = Math.PI / 2; G.add(wh); }
+    // phanh bổ nhào (thanh dưới cánh ngoài)
+    const br = mesh(new THREE.BoxGeometry(1.6, .06, .14), dk, sd * (bx + 1.4 * Math.cos(B)), by + 1.4 * Math.sin(B) - .28, .15); br.rotation.z = sd * B; G.add(br);
+    // dấu chữ thập trên cánh ngoài và hai bên thân
+    const ct = emblemTex('#111', 'round', 'de'), d = decal(ct, 1.05, 1.05, false); d.position.set(sd * (bx + 2.9 * Math.cos(B)), by + 2.9 * Math.sin(B) + .09, -.1); d.rotation.x = -Math.PI / 2; d.rotation.y = 0; G.add(d);
+    const d2 = decal(ct, .8, .8, false); d2.position.set(sd * .63, .1, -2.0); d2.rotation.y = sd * Math.PI / 2; G.add(d2);
+  }
+  const tp = slab([[0, -3.5], [2.0, -3.75], [2.1, -4.2], [0, -4.4]], .1); G.add(mesh(tp, m2, 0, .25, 0)); const tp2 = tp.clone(); tp2.scale(-1, 1, 1); G.add(mesh(tp2, m2, 0, .25, 0));
+  for (const sd of [-1, 1]) { const st = mesh(new THREE.BoxGeometry(.05, .75, .05), dk, sd * 1.1, -.1, -3.9); st.rotation.z = sd * .5; G.add(st); }
+  G.add(mesh(finGeo([[-4.7, .3], [-3.4, .45], [-3.9, 1.75], [-4.65, 1.8]]), m2));
+  G.add(mesh(lathe([[0, -1.6], [.25, -1.3], [.27, .5], [.15, .9], [0, 1.0]], 12), tmat('#3e3f3a'), 0, -1.05, .4));   // bom dưới bụng
+  G.userData.softTone = true; G.userData.lift = 0; return G;
+}
