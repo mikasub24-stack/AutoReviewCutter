@@ -63,7 +63,7 @@ class TestVoicePresets(unittest.TestCase):
                 R.render(ff,p,mp4,auto=False)
                 data=subprocess.check_output([ff,"-loglevel","error","-i",str(mp4),"-vn","-f","s16le","-c:a","pcm_s16le","-"])
                 export_starts.append(signal_extent(data))
-            self.assertEqual(len(out_hashes),4)
+            self.assertEqual(len(out_hashes),len(R.VOICE_CHOICES))
             self.assertLess(max(starts)-min(starts),48)  # less than 1 ms
             self.assertLess(max(export_starts)-min(export_starts),192)  # less than 4 ms incl. AAC
             self.assertAlmostEqual(export_starts[0]/48000,.61+.48,delta=.025)

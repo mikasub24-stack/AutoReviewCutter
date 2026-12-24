@@ -230,6 +230,29 @@ def _parent_bg(w):
         return BG
 
 
+def raised(cv, w, h, r, bg, bd, down=False, glow=False):
+    """Than nut noi khoi bong bay: bong do phia duoi, vien sang, dai bong mat o nua tren (ve trong khung w x h cua canvas, khong doi kich thuoc nut)."""
+    base = _parent_bg(cv)
+    try:
+        shade = mix(base, "#000000", .55)
+    except Exception:
+        shade = "#000000"
+    r = max(r, min(h * .45, r * 1.7))
+    off = 0 if down else 2
+    if not down:
+        rrect(cv, 1, 3, w - 1, h - 1, r, fill=shade, outline="")                       # bong do duoi chan nut
+    y0, y1 = 1 + (1 if down else 0), h - 1 - off
+    rrect(cv, 1, y0, w - 1, y1, r, fill=bd, outline="")
+    top = mix(bg, "#ffffff", .10 if down else .16)
+    rrect(cv, 2, y0 + 1, w - 2, y1 - 1, max(1, r - 1), fill=bg, outline="")
+    band = max(3, (y1 - y0) * .48)
+    rrect(cv, 3, y0 + 2, w - 3, y0 + 2 + band, max(1, min(r - 2, band / 2)), fill=top, outline="")   # dai bong mat (nua tren sang hon)
+    cv.create_line(2 + r * .6, y0 + 1.5, w - 2 - r * .6, y0 + 1.5, fill=mix(bg, "#ffffff", .38))       # net sang tren dinh
+    if glow:
+        cv.create_line(2 + r * .6, y1 - 1, w - 2 - r * .6, y1 - 1, fill=mix(bg, "#000000", .22))
+    return (y0 + y1) / 2
+
+
 # ------------------------------------------------------------------ nut
 class Btn(tk.Canvas):
     """Nut bo goc tu ve. configure(text=, state=, kind=, command=). state: normal | disabled."""
@@ -290,7 +313,7 @@ class Btn(tk.Canvas):
     # --- noi bo
     def _fit(self):
         w = max(self._minw, self._f.measure(self._text) + 2 * self._padx)
-        h = self._f.metrics("linespace") + 2 * self._pady
+        h = self._f.metrics("linespace") + 2 * self._pady + 2
         super().configure(width=w, height=h)
 
     def _colors(self):
@@ -307,9 +330,8 @@ class Btn(tk.Canvas):
         self.delete("all")
         w, h = max(self.winfo_width(), int(self["width"])), max(self.winfo_height(), int(self["height"]))
         bg, fg, bd = self._colors()
-        rrect(self, 1, 1, w - 1, h - 1, self._r, fill=bd, outline="")
-        rrect(self, 2, 2, w - 2, h - 2, max(1, self._r - 1), fill=bg, outline="")
-        self.create_text(w / 2, h / 2 - 1 + (1 if self._down else 0), text=self._text, fill=fg, font=self._font)
+        cy = raised(self, w, h, self._r, bg, bd, down=self._down or self._state == "disabled", glow=True)
+        self.create_text(w / 2, cy, text=self._text, fill=fg, font=self._font)
 
     def _on_enter(self, e):
         self._hover = True
@@ -357,9 +379,7 @@ class IconBtn(Btn):
         self.delete("all")
         w, h = max(self.winfo_width(), self._size), max(self.winfo_height(), self._size)
         bg, fg, bd = self._colors()
-        rrect(self, 1, 1, w - 1, h - 1, self._r, fill=bd, outline="")
-        rrect(self, 2, 2, w - 2, h - 2, max(1, self._r - 1), fill=bg, outline="")
-        cx, cy = w / 2, h / 2 + (1 if self._down else 0)
+        cx, cy = w / 2, raised(self, w, h, self._r, bg, bd, down=self._down or self._state == "disabled")
         dim = mix(bg, fg, .45)
         k = self._icon
         if k == "play":

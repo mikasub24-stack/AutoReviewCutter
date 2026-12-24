@@ -14,3 +14,8 @@ Auto Studio 2.6.35 - Edit kiểu CapCut: phím tắt tùy chỉnh, nhiều dòng
 - 102 kiểu chữ, 35 hoạt ảnh chữ mới, 29 font miễn phí có dấu tiếng Việt.
 - Giọng đọc trong Edit: 129 giọng CapCut + 242 giọng Microsoft + giọng ★ clone.
 - Máy không có CUDA: chế độ nhẹ (bản xem 540p cho video 2K/4K, ảnh lớn giải mã nhỏ, RAM ≤ 6 GB giữ 12 bước Hoàn tác). Máy có CUDA giữ nguyên.
+- 104 bộ lọc màu, 54 hiệu ứng hình (rung, zoom, nhiễu, lóe sáng, VHS, tuyết, mưa, tim bay, pháo giấy...), 23 chuyển cảnh.
+- 357 nhãn dán.
+- Line giọng: 13 bộ lọc giọng, 23 hiệu ứng giọng.
+- Bấm sub: «Chuyển văn bản thành giọng nói» trên cùng; chọn 1 đọc 1, quét nhiều đọc hết.
+- Nút bo tròn nổi bóng.

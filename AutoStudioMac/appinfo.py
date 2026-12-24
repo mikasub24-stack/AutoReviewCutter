@@ -41,6 +41,11 @@ def self_cmd(args=()):
 # Lich su phien ban (moi nhat truoc). Hien trong hop thoai 'Có gì mới' va ghi vao README.
 CHANGELOG = [
     ("2.6.35", [
+        "Edit: 104 bộ lọc màu (đời thường, món ăn, phim, cổ điển, đêm, phong cảnh, đen trắng, phong cách); 54 hiệu ứng hình (rung, động đất, zoom chậm / giật nhịp, nhịp tim, lóe sáng, nhấp nháy, nhiễu sóng, VHS, tách màu RGB, gương, chia ô, tuyết rơi, mưa, đốm sáng, tim bay, pháo giấy, ánh sáng rò rỉ, sao lấp lánh...); 23 chuyển cảnh vào (phóng, thu, trượt, quét, xoay, rung, mờ, nháy sáng...). Chọn ở mục Hiệu ứng bên trái hoặc bảng thuộc tính; khung xem khớp bản xuất.",
+        "Edit: 357 nhãn dán (thêm lời chúc & lễ, bán hàng, bình luận vui, hình màu).",
+        "Edit: line giọng TTS có 13 bộ lọc giọng và 23 hiệu ứng giọng (sóc chuột, robot, vang, hang động, loa, điện thoại, radio cũ, lofi, dưới nước, quái vật...) cùng tốc độ, âm lượng, cao độ.",
+        "Edit: bấm vào sub là mục «Chuyển văn bản thành giọng nói» hiện trên cùng; chọn 1 dòng đọc 1, quét chọn nhiều dòng đọc hết một lần.",
+        "Nút bo tròn, nổi khối, bóng sáng.",
         "Edit: giao diện kiểu CapCut PC — thanh trên gọn (Tệp · Bố cục · ✨ Tự dựng · tên dòng thời gian · ⌨ · Xuất), thanh danh mục bên trái (Tư liệu · Âm thanh · Chữ · Nhãn · Hiệu ứng · Phím), nền đen xám, khung tách bằng viền mảnh.",
         "Edit: phím tắt tùy chỉnh — bảng «⌨ Phím tắt» xem và gán lại mọi phím theo thói quen dựng, đặt lại mặc định từng dòng hoặc tất cả; phím mới tự hiện trên mẹo nút, menu chuột phải và bảng tóm tắt. Thêm phím kiểu CapCut: Ctrl+B tách, Ctrl+E xuất, Ctrl+S lưu, Home về đầu.",
         "Edit: menu chuột phải trên timeline và khung xem (tách, cắt, lật, sao chép / dán, xóa, hoàn tác) kèm phím tắt đang gán.",

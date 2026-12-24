@@ -12,6 +12,7 @@ Mo dan: nhan sang / mau / tieng voi he so F(t) = min(1, (t+lo)/fi, (tong-lo-t)/f
 import math
 
 import edit_fx
+import edit_vfx
 
 BR_RANGE = 0.30            # do sang +-100 = cong them +-0,30 (thang 0..1)
 CT_SPAN = 0.50             # tuong phan +-100 = he so 1 +- 0,5 (quanh xam trung binh)
@@ -74,6 +75,55 @@ FILTERS = {
     "Hồng phấn": (_mul(sat_matrix(1.05), _diag(1.08, 0.94, 1.04)), 0.95, 0.04),
     "Đen trắng cứng": ([list(LUMA)] * 3, 1.45, -0.04),
 }
+
+# Them bo loc kieu CapCut (cong thuc rieng): (ten, bao hoa, nhan R, G, B, tuong phan, do sang them, xoay sac do (do))
+_MORE = (
+    # doi thuong
+    ("Trong trẻo", 1.10, 1.02, 1.02, 1.04, 1.05, .03, 0), ("Sáng sớm", 1.05, .98, 1.00, 1.06, .97, .05, 0), ("Ngọt ngào", 1.15, 1.06, .97, 1.00, .98, .03, 0),
+    ("Tự nhiên", 1.08, 1.00, 1.00, 1.00, 1.04, 0, 0), ("Mềm mại", .92, 1.03, 1.00, 1.00, .90, .06, 0), ("Rực rỡ", 1.45, 1.00, 1.00, 1.00, 1.10, 0, 0),
+    ("Thanh xuân", 1.20, 1.04, 1.00, 1.03, 1.02, .04, 0), ("Ấm áp nhẹ", 1.05, 1.05, 1.00, .94, 1.00, .01, 0), ("Mùa thu", 1.10, 1.10, .98, .82, 1.04, 0, 0),
+    ("Mùa xuân", 1.15, 1.00, 1.06, .96, 1.00, .03, 0), ("Mùa hè", 1.30, 1.06, 1.03, .92, 1.08, .02, 0), ("Mùa đông", .80, .94, 1.00, 1.10, 1.02, .03, 0),
+    ("Kem sữa", .85, 1.04, 1.02, .98, .88, .08, 0), ("Nhẹ nhàng", .90, 1.00, 1.00, 1.00, .92, .04, 0), ("Trong veo", 1.05, .97, 1.02, 1.08, 1.08, .02, 0),
+    # mon an
+    ("Ngon mắt", 1.30, 1.08, 1.02, .92, 1.08, 0, 0), ("Bánh ngọt", 1.10, 1.06, 1.00, .96, .94, .05, 0), ("Cà phê", .85, 1.08, .98, .85, 1.06, -.02, 0),
+    ("Trái cây", 1.40, 1.04, 1.04, .96, 1.06, 0, 0), ("Đồ nướng", 1.20, 1.12, .98, .85, 1.10, -.02, 0), ("Tươi mát", 1.20, .96, 1.06, 1.00, 1.04, .02, 0),
+    # phim
+    ("Xanh cam", 1.10, 1.08, .98, .92, 1.10, -.01, -6), ("Hollywood", 1.00, 1.06, 1.00, .92, 1.18, -.03, 0), ("Phim Hàn", .90, 1.02, 1.00, 1.04, .95, .05, 0),
+    ("Phim Nhật", .82, .98, 1.03, 1.04, .90, .06, 0), ("Phim Âu", .85, 1.04, .98, .92, 1.15, -.02, 0), ("Hành động", .80, .96, 1.00, 1.06, 1.30, -.06, 0),
+    ("Kinh dị", .50, .92, 1.02, .95, 1.35, -.08, 0), ("Viễn tưởng", 1.10, .88, 1.04, 1.12, 1.15, -.02, 0), ("Bí ẩn", .70, .90, .95, 1.10, 1.20, -.06, 0),
+    ("Lãng mạn", 1.00, 1.08, .95, 1.00, .95, .04, 0), ("Hoài niệm", .75, 1.08, 1.00, .85, .90, .04, 0), ("Viễn Tây", .70, 1.12, 1.00, .78, 1.10, 0, 0),
+    ("Bom tấn", 1.10, 1.05, 1.00, .95, 1.25, -.04, 0), ("Tài liệu", .92, 1.00, 1.00, 1.00, 1.06, 0, 0), ("Ma trận", .60, .88, 1.12, .86, 1.15, -.03, 0),
+    # co dien
+    ("Polaroid", .88, 1.05, 1.00, .90, .90, .06, 0), ("Kodak", 1.15, 1.08, 1.00, .88, 1.05, 0, 0), ("Fuji", 1.05, .98, 1.04, 1.00, 1.04, .01, 0),
+    ("Lomo", 1.35, 1.05, 1.00, .85, 1.25, -.03, 0), ("Thập niên 70", .85, 1.12, 1.00, .75, .92, .04, 0), ("Thập niên 80", 1.20, 1.06, .94, 1.08, 1.05, .02, 0),
+    ("Thập niên 90", 1.00, 1.04, 1.02, .94, .95, .03, 0), ("Phai màu", .60, 1.02, 1.00, .96, .80, .08, 0), ("Ố vàng", .70, 1.10, 1.02, .75, .90, .04, 0),
+    ("Vintage xanh", .75, .95, 1.04, 1.02, .90, .05, 0), ("Nâu đỏ", .85, 1.15, .95, .85, 1.00, 0, 0),
+    # dem
+    ("Đêm xanh", .85, .86, .96, 1.18, 1.12, -.04, 0), ("Đèn đường", 1.00, 1.12, 1.00, .80, 1.10, -.02, 0), ("Neon tím", 1.40, 1.08, .85, 1.18, 1.15, -.02, 0),
+    ("Cyberpunk", 1.30, 1.10, .85, 1.20, 1.20, -.03, -10), ("Đêm ấm", 1.10, 1.10, 1.00, .85, 1.08, -.01, 0), ("Đêm lạnh", .90, .90, 1.00, 1.15, 1.10, -.03, 0),
+    ("Phố đêm", 1.20, 1.00, .95, 1.10, 1.20, -.04, 0),
+    # phong canh
+    ("Trời xanh", 1.20, .95, 1.02, 1.12, 1.06, 0, 0), ("Rừng xanh", 1.20, .94, 1.10, .92, 1.06, 0, 0), ("Biển", 1.25, .90, 1.04, 1.12, 1.05, .01, 0),
+    ("Núi", 1.05, .96, 1.00, 1.06, 1.12, -.01, 0), ("Hoàng hôn tím", 1.20, 1.10, .92, 1.05, 1.08, 0, 0), ("Bình minh", 1.15, 1.10, 1.00, .92, 1.02, .03, 0),
+    ("Sương mù", .70, 1.00, 1.00, 1.02, .78, .10, 0), ("Sa mạc", 1.10, 1.12, 1.00, .80, 1.08, .01, 0), ("Tuyết", .85, .96, 1.00, 1.06, 1.10, .06, 0),
+    ("Hồ thu", 1.10, 1.08, 1.00, .90, 1.05, 0, 0),
+    # phong cach
+    ("Kẹo ngọt", 1.30, 1.06, .95, 1.10, .95, .05, 0), ("Mộng mơ", .90, 1.05, .98, 1.08, .85, .08, 0), ("Cổ tích", 1.15, 1.04, .96, 1.08, .95, .04, 0),
+    ("Sắc hồng", 1.00, 1.12, .94, 1.04, .98, .03, 0), ("Sắc tím", 1.00, 1.04, .90, 1.14, 1.00, .02, 0), ("Xanh ngọc", 1.10, .90, 1.06, 1.06, 1.02, .02, 0),
+    ("Sắc cam", 1.15, 1.12, 1.00, .82, 1.03, .01, 0), ("Vàng chanh", 1.10, 1.04, 1.06, .80, 1.02, .02, 0), ("Lệch sắc", 1.10, 1.00, 1.00, 1.00, 1.02, 0, 35),
+    ("Lệch sắc ngược", 1.10, 1.00, 1.00, 1.00, 1.02, 0, -35), ("Pop art", 1.70, 1.00, 1.00, 1.00, 1.25, -.02, 0), ("Hoạt hình", 1.50, 1.00, 1.00, 1.00, 1.20, 0, 0),
+    ("Bạc màu", .40, 1.00, 1.00, 1.00, 1.00, .02, 0),
+)
+for _n, _s, _r, _g, _b, _c, _k, _h in _MORE:
+    _m = _mul(sat_matrix(_s), _diag(_r, _g, _b))
+    FILTERS[_n] = (_mul(hue_matrix(_h), _m) if _h else _m, _c, _k)
+_SEPIA = [[0.393, 0.769, 0.189], [0.349, 0.686, 0.168], [0.272, 0.534, 0.131]]
+_BW = [list(LUMA)] * 3
+FILTERS.update({
+    "Noir": (_BW, 1.50, -.06), "Đen trắng mềm": (_BW, .90, .04), "Đen trắng tối": (_BW, 1.20, -.06), "Đen trắng sáng": (_BW, 1.00, .08),
+    "Than chì": (_mul(_diag(.97, 1.0, 1.05), _BW), .85, .02), "Bạc": (_mul(_diag(.98, 1.0, 1.04), _BW), 1.10, .03),
+    "Xanh đen": (_mul(_diag(.80, .95, 1.15), _BW), 1.05, 0.0), "Giấy cũ": (_SEPIA, .90, .06), "Nâu đen": (_mul(_diag(1.0, .95, .9), _SEPIA), 1.10, -.02),
+})
 FILTER_NAMES = tuple(FILTERS)
 
 
@@ -123,7 +173,7 @@ def has_turn(c):
 
 
 def is_default(c):
-    return not (has_color(c) or has_fade(c) or has_turn(c) or edit_fx.has_fx(c))
+    return not (has_color(c) or has_fade(c) or has_turn(c) or edit_fx.has_fx(c) or edit_vfx.active(c) or edit_vfx.trans_of(c))
 
 
 def color_params(c):
@@ -265,6 +315,7 @@ def describe(c):
     elif has_color(c):
         out.append("chỉnh màu")
     out.extend(edit_fx.describe(c)[:2])
+    out.extend(edit_vfx.describe(c))
     if has_fade(c):
         out.append("mờ dần")
     if has_turn(c):
@@ -274,7 +325,7 @@ def describe(c):
 
 # ---- o nhap cua bang thuoc tinh (edit_tab) -----------------------------------------------------------------------------------
 
-KEYS = ("flt", "br", "ct", "sa", "wm", "hu", "fi", "fo", "turn") + edit_fx.KEYS
+KEYS = ("flt", "br", "ct", "sa", "wm", "hu", "fi", "fo", "turn") + edit_fx.KEYS + ("vfx", "vfxa", "tr", "trd")
 
 
 def field_values(c):
@@ -282,7 +333,7 @@ def field_values(c):
     g = lambda k: "%g" % round(_num(c, k, -100, 100), 2)
     return {"adj_flt": filter_name(c) or "Không", "adj_br": g("br"), "adj_ct": g("ct"), "adj_sa": g("sa"), "adj_wm": g("wm"), "adj_hu": g("hu"),
             "adj_fi": "%g" % round(fade_in(c), 2), "adj_fo": "%g" % round(fade_out(c), 2), "adj_turn": str(turn_of(c)),
-            **{"adj_" + k: "%g" % round(edit_fx.value(c, k), 1) for k in edit_fx.KEYS}}
+            **{"adj_" + k: "%g" % round(edit_fx.value(c, k), 1) for k in edit_fx.KEYS}, **edit_vfx.field_values(c)}
 
 
 def _read(f, key, lo, hi, label):
@@ -325,6 +376,8 @@ def apply_fields(o, f, total):
     if turn not in TURNS:
         raise ValueError("Xoay chỉ nhận 0, 90, 180 hoặc 270 độ.")
     new["turn"] = turn or None
+    if any(k in f for k in ("vfx", "vfxa", "tr", "trd")):
+        edit_vfx.apply_fields(new, f)
     for k, v in new.items():
         if v is None:
             o.pop(k, None)

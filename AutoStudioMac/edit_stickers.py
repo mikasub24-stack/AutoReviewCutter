@@ -1511,8 +1511,49 @@ def _cat():
         ("glow_p", "Quầng sáng hồng", lambda: d_glow("#ff4fa3")), ("glow_b", "Quầng sáng xanh", lambda: d_glow("#3d8bff")), ("glow_g", "Quầng sáng lá", lambda: d_glow("#3de07f")),
         ("rays_y", "Tia nắng vàng", lambda: d_sunburst("#ffe566")), ("rays_w", "Tia nắng trắng", lambda: d_sunburst("#ffffff")), ("rays_r", "Tia đỏ", lambda: d_sunburst("#ff4b4b", rays=18)),
     ]
+    TEAL = ("#4fe3d0", "#0c9e8f"); GOLD = ("#ffe566", "#f0a000"); SKYB = ("#7cc8ff", "#2a7de0")
+    greet = [
+        _pl("g_tet", "Chúc mừng năm mới", "CHÚC MỪNG NĂM MỚI", RED), _pl("g_hny", "Happy New Year", "HAPPY NEW YEAR", GOLD, tcolor="#7a1010"),
+        _pl("g_xmas", "Giáng sinh vui vẻ", "GIÁNG SINH VUI VẺ", GREEN), _pl("g_merry", "Merry Christmas", "MERRY CHRISTMAS", RED),
+        _pl("g_sn", "Sinh nhật vui vẻ", "SINH NHẬT VUI VẺ", PINK), _pl("g_hbd", "Happy Birthday", "HAPPY BIRTHDAY", PURPLE),
+        _pl("g_cm", "Chúc mừng", "CHÚC MỪNG", ORANGE), _pl("g_camon", "Cảm ơn", "CẢM ƠN", BLUE), _pl("g_thanks", "Thank you", "THANK YOU", TEAL),
+        _pl("g_xinchao", "Xin chào", "XIN CHÀO", GREEN), _pl("g_hello", "Hello", "HELLO", SKYB), _pl("g_tambiet", "Tạm biệt", "TẠM BIỆT", DARK),
+        _pl("g_bye", "Bye bye", "BYE BYE", PURPLE), _pl("g_yeu", "Yêu thương", "YÊU THƯƠNG", PINK), _pl("g_ily", "I love you", "I LOVE YOU", RED),
+        _pl("g_hp", "Hạnh phúc", "HẠNH PHÚC", GOLD, tcolor="#5a2a00"), _pl("g_kt", "Mừng khai trương", "MỪNG KHAI TRƯƠNG", RED), _pl("g_val", "Valentine", "VALENTINE", PINK),
+        _pl("g_83", "Mừng 8/3", "MỪNG 8/3", PINK), _pl("g_2010", "Mừng 20/10", "MỪNG 20/10", PURPLE), _pl("g_2011", "Mừng 20/11", "MỪNG 20/11", BLUE),
+        _pl("g_trungthu", "Trung thu", "TRUNG THU", ORANGE), _pl("g_anlanh", "An khang thịnh vượng", "AN KHANG THỊNH VƯỢNG", RED), _pl("g_vanyy", "Vạn sự như ý", "VẠN SỰ NHƯ Ý", GOLD, tcolor="#7a1010"),
+    ]
+    shop = [
+        _pl("b_xemngay", "Xem ngay", "XEM NGAY", RED), _pl("b_muangay", "Mua ngay", "MUA NGAY", ORANGE), _pl("b_dathang", "Đặt hàng", "ĐẶT HÀNG", GREEN),
+        _pl("b_inbox", "Inbox", "INBOX", BLUE), _pl("b_nhantin", "Nhắn tin", "NHẮN TIN", SKYB), _pl("b_goingay", "Gọi ngay", "GỌI NGAY", GREEN),
+        _pl("b_conhang", "Còn hàng", "CÒN HÀNG", TEAL), _pl("b_hethang", "Hết hàng", "HẾT HÀNG", DARK), _pl("b_giamgia", "Giảm giá", "GIẢM GIÁ", RED),
+        _pl("b_km", "Khuyến mãi", "KHUYẾN MÃI", PINK), _pl("b_qua", "Quà tặng", "QUÀ TẶNG", PURPLE), _pl("b_bh", "Bảo hành", "BẢO HÀNH", BLUE),
+        _pl("b_doitra", "Đổi trả", "ĐỔI TRẢ", GREEN), _pl("b_order", "Order", "ORDER", ORANGE), _pl("b_m1t1", "Mua 1 tặng 1", "MUA 1 TẶNG 1", RED),
+        _pl("b_homnay", "Chỉ hôm nay", "CHỈ HÔM NAY", PURPLE), _pl("b_docquyen", "Độc quyền", "ĐỘC QUYỀN", GOLD, tcolor="#5a2a00"),
+        _bu("b_flash", "Flash sale", "FLASH", RED, spikes=18, inner=.78), _bu("b_deal", "Hot deal", "DEAL", ORANGE, spikes=14), _bu("b_g10", "-10%", "-10%", GREEN, spikes=16),
+        _bu("b_g20", "-20%", "-20%", BLUE, spikes=16), _bu("b_g40", "-40%", "-40%", PINK, spikes=16), _bu("b_g60", "-60%", "-60%", PURPLE, spikes=16),
+        _bu("b_g80", "-80%", "-80%", RED, spikes=16), _bu("b_g90", "-90%", "-90%", DARK, spikes=16),
+    ]
+    react = [
+        _bu("r_haha", "HAHA", "HAHA", YELLOW, spikes=14, rot=5), _bu("r_lol", "LOL", "LOL", PINK, spikes=12), _bu("r_dinh", "ĐỈNH", "ĐỈNH", RED, spikes=18),
+        _bu("r_xin", "XỊN", "XỊN", PURPLE, spikes=16), _bu("r_yeah", "YEAH", "YEAH!", GREEN, spikes=14), _bu("r_nooo", "NOOO", "NOOO!", DARK, spikes=20, inner=.7),
+        _bu("r_aww", "AWW", "AWW", PINK, spikes=12), _bu("r_toang", "TOANG", "TOANG!", ORANGE, spikes=22, inner=.7), _bu("r_chill", "CHILL", "CHILL", TEAL, spikes=12),
+        _lb("r_quada", "Quá đã", "QUÁ ĐÃ", ORANGE), _lb("r_cuoixiu", "Cười xỉu", "CƯỜI XỈU", YELLOW, tcolor="#5a2a00"), _lb("r_hetnuoc", "Hết nước chấm", "HẾT NƯỚC CHẤM", PURPLE),
+        _lb("r_ulatroi", "U là trời", "U LÀ TRỜI", PINK), _lb("r_chandong", "Chấn động", "CHẤN ĐỘNG", RED), _lb("r_khotin", "Khó tin", "KHÓ TIN", BLUE),
+        _lb("r_thatluon", "Thật luôn?", "THẬT LUÔN?", DARK), _lb("r_oidoioi", "Ối dồi ôi", "ỐI DỒI ÔI", GREEN), _lb("r_buon", "Buồn ghê", "BUỒN GHÊ", SKYB),
+        _lb("r_dinhcao", "Đỉnh cao", "ĐỈNH CAO", GOLD, tcolor="#5a2a00"), _lb("r_tuyetvoi", "Tuyệt vời", "TUYỆT VỜI", GREEN),
+    ]
+    COLS = (("do", "đỏ", RED), ("cam", "cam", ORANGE), ("vang", "vàng", YELLOW), ("la", "lá", GREEN), ("xanh", "xanh", BLUE), ("tim", "tím", PURPLE), ("hong", "hồng", PINK), ("ngoc", "ngọc", TEAL))
+    shapes = [("sh_star_" + k, "Sao " + n, (lambda c=c: _finish(_shadow(_icon_shape(lambda d, x, y, k: d.polygon(poly_star(x + 50 * k, y + 54 * k, 54 * k, 5, .46), fill=255), c), 6, 7, 120))))
+              for k, n, c in COLS] + [
+              ("sh_heart_" + k, "Tim " + n, (lambda c=c: _finish(_shadow(_icon_shape(lambda d, x, y, k: d.polygon(poly_heart(x + 50 * k, y + 52 * k, 50 * k), fill=255), c), 6, 7, 120))))
+              for k, n, c in COLS] + [
+              ("sh_spark_" + k, "Lấp lánh " + n, (lambda c=c: _finish(_shadow(_icon_shape(lambda d, x, y, k: d.polygon(poly_star(x + 50 * k, y + 50 * k, 54 * k, 4, .2), fill=255), c, rw=10), 5, 6, 90))))
+              for k, n, c in COLS] + [
+              ("sh_dot_" + k, "Chấm tròn " + n, (lambda c=c: _finish(_shadow(_icon_shape(lambda d, x, y, k: d.ellipse([x + 6 * k, y + 6 * k, x + 94 * k, y + 94 * k], fill=255), c), 5, 6, 100))))
+              for k, n, c in COLS]
     numbers = [("num%d" % i, "Số %d" % i, (lambda i=i: _num_badge(str(i), [RED, ORANGE, YELLOW, GREEN, BLUE, PURPLE, PINK, DARK, RED, BLUE][i - 1]))) for i in range(1, 11)]
-    return [("Mạng xã hội", social), ("Nhấn mạnh", emph), ("Cảm xúc", emo), ("Đồ vật", things), ("Phim & review", movie), ("Chỉ trỏ", arrows), ("Khung chữ", frames), ("Trang trí", decor), ("Số đếm", numbers), ("Nhãn động", [(sid, name, lambda sid=sid: M.poster(sid)) for sid, name in M.ITEMS])]
+    return [("Mạng xã hội", social), ("Nhấn mạnh", emph), ("Cảm xúc", emo), ("Đồ vật", things), ("Phim & review", movie), ("Chỉ trỏ", arrows), ("Khung chữ", frames), ("Trang trí", decor), ("Số đếm", numbers), ("Lời chúc & lễ", greet), ("Bán hàng", shop), ("Bình luận vui", react), ("Hình màu", shapes), ("Nhãn động", [(sid, name, lambda sid=sid: M.poster(sid)) for sid, name in M.ITEMS])]
 
 
 CATALOG = _cat()

@@ -4,6 +4,7 @@ from functools import lru_cache
 from pathlib import Path
 
 import edit_adjust
+import edit_vfx
 import edit_shapes
 
 NOWIN = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -49,7 +50,54 @@ VOICE_PRESETS = {
         "acompressor=threshold=0.13:ratio=2.2:attack=8:release=115:makeup=1.12",
     ),
 }
+VOICE_PRESETS.update({                         # them bo loc giong (chi EQ / nen tieng: khong doi do dai, khong tre)
+    "Trong trẻo": ("highpass=f=90", "equalizer=f=4200:t=o:w=1.2:g=2.6", "treble=f=9000:g=1.5", "acompressor=threshold=0.15:ratio=2:attack=10:release=120:makeup=1.08"),
+    "Trầm": ("highpass=f=45", "bass=f=140:g=4.5", "treble=f=6000:g=-2.5"),
+    "Sáng": ("highpass=f=110", "equalizer=f=3500:t=o:w=1.3:g=3.2", "treble=f=8000:g=2.5"),
+    "Podcast": ("highpass=f=85", "equalizer=f=220:t=o:w=1:g=1.8", "equalizer=f=3000:t=o:w=1.2:g=2", "acompressor=threshold=0.1:ratio=3:attack=6:release=100:makeup=1.25"),
+    "Phát thanh viên": ("highpass=f=70", "bass=f=160:g=2.5", "equalizer=f=2600:t=o:w=1:g=2.4", "acompressor=threshold=0.09:ratio=3.5:attack=5:release=90:makeup=1.3"),
+    "Mềm mại": ("highpass=f=80", "equalizer=f=2800:t=o:w=1.4:g=-2.4", "treble=f=6500:g=-3.5", "acompressor=threshold=0.2:ratio=1.6:attack=20:release=160:makeup=1.04"),
+    "Mạnh mẽ": ("highpass=f=60", "bass=f=120:g=3", "equalizer=f=1800:t=o:w=1:g=2.5", "acompressor=threshold=0.08:ratio=4:attack=4:release=80:makeup=1.35"),
+    "Giảm xì": ("highpass=f=80", "deesser=i=0.55:m=0.6:f=0.5:s=o",),
+    "Ấm trầm": ("highpass=f=50", "bass=f=200:g=3.6", "equalizer=f=900:t=o:w=1:g=-1.5", "treble=f=5200:g=-2.2"),
+    "Gần micro": ("highpass=f=40", "bass=f=110:g=5", "equalizer=f=4500:t=o:w=1:g=1.5", "acompressor=threshold=0.12:ratio=2.5:attack=8:release=110:makeup=1.15"),
+})
 VOICE_CHOICES = tuple(VOICE_PRESETS)
+
+
+def _pitch(st):
+    f = 2 ** (st / 12)
+    return (f"asetrate={round(48000 * f)}", "aresample=48000", f"atempo={1 / f:.6f}")
+
+
+# Hieu ung giong (cong thuc rieng): doi cao do giu do dai, vang, rung, loa, dien thoai, robot...
+VOICE_EFFECTS = {
+    "Không": (),
+    "Sóc chuột": (*_pitch(7), "highpass=f=180"),
+    "Trẻ con": (*_pitch(4), "treble=f=5000:g=2"),
+    "Giọng nữ hóa": (*_pitch(3), "equalizer=f=3000:t=o:w=1:g=1.5"),
+    "Giọng nam hóa": (*_pitch(-3), "bass=f=150:g=2"),
+    "Giọng trầm": (*_pitch(-4),),
+    "Quái vật": (*_pitch(-7), "bass=f=120:g=4", "acompressor=threshold=0.1:ratio=3:attack=5:release=80:makeup=1.2"),
+    "Robot": ("afftfilt=real='hypot(re,im)*cos(0)':imag='hypot(re,im)*sin(0)':win_size=512:overlap=0.75", "volume=3"),
+    "Tiếng vang": ("aecho=0.8:0.7:120:0.35",),
+    "Hang động": ("aecho=0.8:0.85:60|130|210:0.5|0.35|0.25",),
+    "Hội trường": ("aecho=0.8:0.9:90|180|300|420:0.4|0.3|0.2|0.12", "lowpass=f=7000"),
+    "Micro karaoke": ("aecho=0.8:0.6:40|80:0.3|0.2", "bass=f=150:g=2"),
+    "Loa phóng thanh": ("highpass=f=500", "lowpass=f=3500", "acompressor=threshold=0.08:ratio=6:attack=2:release=50:makeup=2", "asoftclip=type=tanh"),
+    "Điện thoại": ("highpass=f=300", "lowpass=f=3400", "acompressor=threshold=0.12:ratio=3:attack=5:release=80:makeup=1.3"),
+    "Radio cũ": ("highpass=f=400", "lowpass=f=2800", "acrusher=bits=8:mix=0.35:mode=log", "acompressor=threshold=0.1:ratio=4:attack=4:release=60:makeup=1.4"),
+    "Lofi": ("highpass=f=150", "lowpass=f=3200", "acrusher=bits=10:mix=0.5"),
+    "Dưới nước": ("flanger=delay=0:depth=5:regen=0:width=100:speed=1.5", "lowpass=f=500", "volume=1.4"),
+    "Rung giọng": ("flanger=delay=0:depth=3:regen=0:width=100:speed=6",),
+    "Nhấp nhô": ("tremolo=f=8:d=0.6",),
+    "Người ngoài hành tinh": (*_pitch(2), "flanger=delay=2:depth=4:speed=0.8"),
+    "Hợp xướng": ("chorus=0.6:0.9:50|60:0.4|0.32:0.25|0.4:2|2.3",),
+    "Ma quái": (*_pitch(-2), "aphaser=type=t:speed=0.5", "aecho=0.8:0.8:150|300:0.4|0.25", "volume=3.5"),
+    "Phaser": ("aphaser=speed=0.7:decay=0.5",),
+    "Méo tiếng": ("volume=2.2", "asoftclip=type=atan", "volume=0.6"),
+}
+VOICE_EFFECT_CHOICES = tuple(VOICE_EFFECTS)
 VOICE_GAIN_MAX = 6.3  # TTS input allows up to +15.9 dB
 
 
@@ -108,7 +156,9 @@ def voice_filters(clip):
     preset=preset if isinstance(preset,str) else "Không"
     head=voice_in(clip)
     skip=(f"atrim=start={head:.6f}","asetpts=PTS-STARTPTS") if head>.001 else ()      # cat dau: bo `in` giay dau cua tep nguon, phan con lai van dung cho cu tren timeline
-    return ",".join((*skip,"aresample=48000","aformat=channel_layouts=stereo",speed,*voice_shift(clip),*VOICE_PRESETS.get(preset,())))
+    eff=clip.get("voice_eff")
+    eff=eff if isinstance(eff,str) else "Không"
+    return ",".join((*skip,"aresample=48000","aformat=channel_layouts=stereo",speed,*voice_shift(clip),*VOICE_PRESETS.get(preset,()),*VOICE_EFFECTS.get(eff,())))
 
 
 def voice_sample(ff, clip, dest, at, seconds=6.0):
@@ -222,7 +272,7 @@ def has_xform(c):
     ox,oy=clip_shift(c)
     return abs(clip_zoom(c)-1)>=.001 or abs(ox)>=.0005 or abs(oy)>=.0005
 PUNCH_LEN=.32        # giay: cu "giat zoom" (dau canh / chu nhan manh) thu ve 100 % trong khoang nay
-TRANS_LEN={"flash":.2,"black":.14}      # chuyen canh bang hinh o dau clip: chop trang / chop den (giay)
+TRANS_LEN=edit_vfx.TRANS_LEN      # chuyen canh vao o dau clip (giay mac dinh): chop trang / chop den cua Tu dung + cac kieu moi (edit_vfx)
 def _num(c,k,lim,default=0.):
     try:v=float(c.get(k,default) if c.get(k) is not None else default)
     except (TypeError,ValueError):return default
@@ -279,16 +329,18 @@ def motion_filter(w,h,c,lo,whole,tag="m"):
 def trans_of(c):
     t=c.get("tr")
     return t if t in TRANS_LEN and not c.get("gap") else None
-def trans_filter(c,lo):
-    """Chuyen canh bang hinh o dau clip (khong co tieng): chop trang / chop den roi hien dan."""
+def trans_filter(c,lo,w=None,h=None,tag="t"):
+    """Chuyen canh bang hinh o dau clip (khong co tieng): chop trang / chop den roi hien dan; kieu moi (phong, truot, quet, xoay...) o edit_vfx."""
     t=trans_of(c)
-    if not t or float(lo)>.001:return ""
-    return f",fade=t=in:st=0:d={TRANS_LEN[t]}:color={'white' if t=='flash' else 'black'}"
+    if not t:return ""
+    if t not in edit_vfx.OLD_TRANS:return edit_vfx.trans_ffmpeg(c,w,h,lo,tag) if w and h else ""
+    if float(lo)>.001:return ""
+    return f",fade=t=in:st=0:d={edit_vfx.trans_len(c):g}:color={'white' if t=='flash' else 'black'}"
 def trans_alpha(c,sec):
-    """(mau, do dam 0..1) cua lop chop phu len khung tai giay `sec` cua clip — khung xem dung cung cong thuc."""
+    """(mau, do dam 0..1) cua lop chop phu len khung tai giay `sec` cua clip — khung xem dung cung cong thuc (chi chop trang / chop den)."""
     t=trans_of(c)
-    if not t:return None,0.
-    d=TRANS_LEN[t];return ("#ffffff" if t=="flash" else "#000000"),clamp(1.-float(sec)/d,0.,1.)
+    if not t or t not in edit_vfx.OLD_TRANS:return None,0.
+    d=edit_vfx.trans_len(c);return ("#ffffff" if t=="flash" else "#000000"),clamp(1.-float(sec)/d,0.,1.)
 def blur_bg(c):
     """Clip dat nguyen hinh tren nen mo (thay vi phong to cat hai ben)."""
     return c.get("bg")=="blur" and not c.get("gap") and not has_xform(c)
@@ -1033,7 +1085,8 @@ def build(ff,p,tmp,encoder,output,opts=None,part="all",window=None,tag=""):
         lo=float(c.get("_t0",0.));whole=float(c.get("_dur",amount(c)))       # doan xuat song song cat giua clip: mo dan van tinh theo ca clip
         fade=edit_adjust.ffmpeg_fade_video(c,whole,lo)
         mot=(","+motion_filter(w,h,c,lo,whole,i)) if has_motion(c) else ""      # Tu dung: phong cham / giat zoom / lia ngang (sau khi dat hinh vao khung: khung luon kin)
-        mot+=trans_filter(c,lo)                                              # Tu dung: chop trang / chop den o dau canh
+        mot+=edit_vfx.ffmpeg(c,w,h,lo,i,tmp)                                     # hieu ung dong (rung, nhip phong, guong, chia o...): ca khung, cung cong thuc voi khung xem
+        mot+=trans_filter(c,lo,w,h,i)                                        # chuyen canh vao: chop / phong / truot / quet / xoay... o dau canh
         if want_v and blur_bg(c):                                            # nguyen hinh tren nen mo cua chinh no
             r=max(4,min(w,h)//24)
             f.append(f"[{idx}:v]{flip}{pre}split[bga{i}][bgb{i}]")
