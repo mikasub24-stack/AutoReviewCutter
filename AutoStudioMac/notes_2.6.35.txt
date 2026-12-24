@@ -1,0 +1,11 @@
+Auto Studio 2.6.35 - Edit kiểu CapCut: phím tắt tùy chỉnh, nhiều dòng thời gian, phụ đề tự động GPU
+
+- Giao diện Edit kiểu CapCut PC: thanh trên gọn, thanh danh mục bên trái (Tư liệu, Âm thanh, Chữ, Nhãn, Hiệu ứng, Phím).
+- Phím tắt tùy chỉnh (⌨ Phím tắt): gán lại, đặt lại mặc định, tự hiện trên nút và menu chuột phải. Thêm Ctrl+B, Ctrl+E, Ctrl+S, Home.
+- Nhiều dòng thời gian (tab): tạo, chuyển, đổi tên, kéo thả, ghim, nhân bản, đóng nhanh tab chưa ghim; mỗi tab có vạch phát, phóng, Hoàn tác riêng.
+- Phụ đề tự động chạy GPU mặc định, CPU dự phòng; phụ đề mới xếp lên rãnh trên, không đè phụ đề cũ; mốc căn theo sóng âm.
+- Xuất: thanh tiến độ hiện ngay, Hủy phản hồi ngay.
+- Ảnh / video chồng đưa lên trên phụ đề được; khung xem khớp bản xuất.
+- Xóa rồi thoát ngay không bị hiện lại; kiểm tra cập nhật ngầm mỗi 3 giờ; kiểm tra tương thích sau khi giải nén bản cập nhật.
+- Mọi tiến trình nền chạy ẩn trên Windows.
+- Giữ mọi thay đổi của 2.6.34.

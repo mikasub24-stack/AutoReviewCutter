@@ -7,7 +7,7 @@ NAME = "Auto Studio"
 SLUG = "AutoStudio"                           # ten tep / thu muc / exe (khong dau cach)
 TAGLINE = "Dịch · Lồng tiếng · Khớp hình"
 SUBTITLE = "Giọng CapCut theo tệp SRT, chèn thẳng vào project, tự căn chỉnh video theo lời đọc"
-VERSION = "2.6.34"
+VERSION = "2.6.35"
 OLD_NAMES = ("CapCutTTS",)                    # ten cu: thu muc du lieu cu duoc chuyen sang ten moi lan dau chay
 TRACK = "TTS_CapCut"                          # ten track audio trong CapCut (giu nguyen de project cu van nhan ra)
 BAK_TAG = ".bak_autostudio_"                     # duoi ban sao luu draft_content.json
@@ -40,6 +40,18 @@ def self_cmd(args=()):
 
 # Lich su phien ban (moi nhat truoc). Hien trong hop thoai 'Có gì mới' va ghi vao README.
 CHANGELOG = [
+    ("2.6.35", [
+        "Edit: giao diện kiểu CapCut PC — thanh trên gọn (Tệp · Bố cục · ✨ Tự dựng · tên dòng thời gian · ⌨ · Xuất), thanh danh mục bên trái (Tư liệu · Âm thanh · Chữ · Nhãn · Hiệu ứng · Phím), nền đen xám, khung tách bằng viền mảnh.",
+        "Edit: phím tắt tùy chỉnh — bảng «⌨ Phím tắt» xem và gán lại mọi phím theo thói quen dựng, đặt lại mặc định từng dòng hoặc tất cả; phím mới tự hiện trên mẹo nút, menu chuột phải và bảng tóm tắt. Thêm phím kiểu CapCut: Ctrl+B tách, Ctrl+E xuất, Ctrl+S lưu, Home về đầu.",
+        "Edit: menu chuột phải trên timeline và khung xem (tách, cắt, lật, sao chép / dán, xóa, hoàn tác) kèm phím tắt đang gán.",
+        "Edit: nhiều dòng thời gian trong một bản dựng — tạo, chuyển, đổi tên (bấm đúp), kéo thả sắp xếp, ghim, nhân bản, đóng nhanh các tab chưa ghim. Mỗi tab có vạch phát, mức phóng và Hoàn tác (Ctrl+Z) riêng; tab ẩn không giữ khung hình hay luồng phát. Tự lưu giữ đủ mọi tab.",
+        "Phụ đề tự động: chạy GPU mặc định (card NVIDIA tự tải thư viện GPU một lần, không cần cài CUDA; large-v3 trên GPU), máy không có GPU / GPU lỗi tự chuyển CPU, thanh tiến trình ghi [GPU] / [CPU]. Phụ đề mới trùng giờ phụ đề cũ tự xếp lên rãnh trên, không đè / xóa phụ đề cũ. Mốc vào / ra căn sát theo sóng âm.",
+        "Xuất video: bấm Xuất là thanh tiến độ hiện ngay; bấm Hủy phản hồi ngay («Đang hủy…»).",
+        "Ảnh / video chồng: chuột phải → «Đưa lên trên phụ đề». Khung xem và bản xuất chồng lớp đúng một thứ tự.",
+        "Xóa phụ đề / clip rồi thoát ngay: bản dựng tự lưu sau 0,4 giây nên mở lại không bị hiện lại.",
+        "Tự kiểm tra bản cập nhật ngầm mỗi 3 giờ khi đang mở app (không cần khởi động lại); giải nén bản cập nhật xong thì kiểm tra tương thích hệ thống (đủ tệp, Windows 10/11 64-bit) trước khi chuyển.",
+        "Windows: mọi tiến trình chạy nền (ffmpeg, PowerShell, nvidia-smi…) chạy ẩn, không bật cửa sổ đen.",
+    ]),
     ("2.6.34", [
         "Tự dựng: không còn bật hàng loạt cửa sổ đen (console) lúc «Xem kỹ cảnh» — các lệnh ffmpeg đọc khung hình chạy ẩn.",
         "Tự dựng: bị sập / bấm Dừng rồi chạy lại thì CHẠY TIẾP: dùng lại mọi phần đã nghe và phân tích (giọng, tiếng gốc từng video — kể cả nghe bằng mô hình khác, độ nét / cảnh, người, khuôn mặt, hình ảnh), chỉ làm phần còn thiếu. Sập sau khi đã phân tích xong thì chạy lại phần cuối vẫn bằng GPU (không chuyển CPU, không nghe lại).",

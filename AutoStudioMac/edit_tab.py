@@ -27,6 +27,9 @@ import edit_tabs
 
 # Mau + chu lay tu theme.py (dung chung voi cac tab khac, doi o tab «Giao dien» la Edit doi theo)
 BG=T.BG; PANEL=T.PANEL; PANEL2=T.PANEL2; INPUT=T.INPUT; WHITE=T.TEXT; MUTED=T.MUTED; MINT=T.ACCENT; BORDER=T.BORDER
+# Giao dien kieu CapCut PC: nen den xam, khung tach nhau bang khe toi (khong vien mau), thanh tren gon: Tep / Tu dung · ten dong thoi gian · Xuat
+BG=T.mix(T.BG,"#0d0d0f",.7); PANEL=T.mix(T.PANEL,"#18181b",.75); PANEL2=T.mix(T.PANEL2,"#232327",.75); INPUT=T.mix(T.INPUT,"#2a2a2f",.7); BORDER=T.mix(T.BORDER,"#2c2c31",.7)
+FRAME=T.mix(PANEL,"#ffffff",.06)                   # vien mong cua khung lon (thay vien hong)
 UI=osx.UI
 HEAD_SLOT=22                    # be rong moi o nut (an / khoa / tat tieng) o dau hang
 TL_X=148                       # be rong cot dau hang cua timeline (px): ten hang + nut an / khoa / tat tieng
@@ -89,6 +92,7 @@ def _toggle_horizontal(clips):
 
 
 class Page(tk.Frame):
+    UI_COLORS=dict(BG=BG,PANEL=PANEL,PANEL2=PANEL2,TEXT=WHITE,MUTED=MUTED,ACCENT=MINT)
     play_start=None;_ctab=None;_streams=None;_stream_off=False;_stream_last=None;rendering=False;_lock_until=0.;_export_jobs=1;_group_selection=frozenset();_marquee_rect=None        # mac dinh (Tk that bao loi khi doc thuoc tinh chua co)
     JUMP_FRAMES=10                       # ← / → (khong Shift): nhay bay nhieu khung, mac dinh 10 nhu CapCut (Cai dat > Chinh sua > "Tien hoac lui nhieu khung hinh"); Shift + ← / → = nhich dung 1 khung
     JUMP_MAX=600
@@ -128,31 +132,24 @@ class Page(tk.Frame):
         style.map("Edit.Horizontal.TScale",background=[("active",T.ACCENT_H)])
         style.configure("Edit.Horizontal.TProgressbar",troughcolor=INPUT,background=T.ACCENT,lightcolor=T.ACCENT,darkcolor=T.ACCENT,bordercolor=BORDER,thickness=14)
         # Khung xem la thu quan trong nhat: tieu de + mo ta chung mot dong, lề gon, bot rong thu vien / thuoc tinh de khung xem to hon.
-        self.lib_w,self.insp_w=(176,272) if self.winfo_screenheight()<900 else (200,300)
-        title=tk.Frame(self,bg=BG);title.pack(fill="x",padx=12,pady=(5,1))
-        tk.Label(title,text="Edit video",font=T.FONTH,bg=BG,fg=WHITE,anchor="w").pack(side="left")
-        tk.Label(title,text="giọng TTS · phụ đề · logo · xuất MP4 ngay trong Auto Studio",font=FONTS,bg=BG,fg=MUTED,anchor="w").pack(side="left",padx=(12,0),pady=(6,0))
-        self.frame_info=tk.Label(title,bg=BG,fg=MUTED,font=FONTS);self.frame_info.pack(side="right",anchor="s",pady=(0,3))
-        bar=tk.Frame(self,bg=PANEL,highlightbackground=BORDER,highlightthickness=1);bar.pack(fill="x",padx=10,pady=(1,4))
-        head=tk.Frame(bar,bg=PANEL);head.pack(fill="x",padx=8,pady=4)
-        sep=lambda:tk.Frame(head,bg=BORDER,width=1).pack(side="left",fill="y",padx=7,pady=2)
-        self._button(head,"⚡ Xuất MP4",self.export,accent=True).pack(side="right",padx=2)
+        self.lib_w,self.insp_w=(236,272) if self.winfo_screenheight()<900 else (262,300)
+        # Thanh tren kieu CapCut PC: [Edit] Tep · Bo cuc · Ban dung tam · ✨ Tu dung ...... ten dong thoi gian ...... khung · ⌨ · Xuat
+        bar=tk.Frame(self,bg=PANEL);bar.pack(fill="x",padx=0,pady=(0,4))
+        head=tk.Frame(bar,bg=PANEL);head.pack(fill="x",padx=10,pady=5)
+        sep=lambda:tk.Frame(head,bg=BORDER,width=1).pack(side="left",fill="y",padx=7,pady=4)
+        tk.Label(head,text="✂ Edit",font=T.FONTB,bg=PANEL,fg=WHITE,anchor="w").pack(side="left",padx=(2,8))
+        self._button(head,"⚡ Xuất",self.export,accent=True).pack(side="right",padx=(2,0))
+        self._button(head,"⌨",self.open_keys).pack(side="right",padx=2)
+        self.frame_info=tk.Label(head,bg=PANEL,fg=MUTED,font=FONTS);self.frame_info.pack(side="right",padx=(4,8))
         self._menu(head,"Tệp",[("Bản dựng mới (xóa hết)…",self.clear_project),("Mở bản dựng…",self.load),("Lưu bản dựng…",self.save),("Khung hình và FPS…",self.canvas_settings),("Âm lượng video…",self.open_mixer),("⌨ Phím tắt…",self.open_keys)]).pack(side="left",padx=2)
-        sep()
-        self.auto_button=T.Btn(head,"✨ Tự dựng",self.auto_build,kind="primary",padx=12,pady=5,font=T.FONTB);self.auto_button.pack(side="left",padx=2)      # giong TTS + video goc -> ban dung hoan chinh (edit_autoedit)
-        self._button(head,"＋ Video",self.add_video).pack(side="left",padx=2)
-        self._button(head,"＋ Ảnh / logo",self.add_image).pack(side="left",padx=2)
-        T.Btn(head,"✨ Nhãn dán",self.open_stickers,kind="violet",padx=12,pady=5,font=T.FONTB).pack(side="left",padx=2)
-        self._menu(head,"＋ Lớp",[("Thêm chữ",self.add_text),("Thêm video chồng (hình trong hình)…",self.add_video_overlay),("Thêm vùng che mờ",self.add_blur),("Thêm hình vẽ 2D",[(n,lambda t=t:self.add_shape(t)) for n,t in edit_shapes.SHAPES]),("Vẽ tay bằng bút ngay trên khung xem…",self.start_pen),("Đặt chữ phụ đề lên vùng che mờ",self.subs_on_blur),("Thêm âm thanh",self.add_audio),("Thêm nhạc nền tự tạo (miễn bản quyền)…",self.add_bgm),("Nhập giọng từng câu (thư mục Lồng tiếng)…",self.import_pieces),("Nhập phụ đề SRT",self.add_srt),("Phụ đề tự động từ lời nói (video / audio đang chọn)…",self.auto_subs)]).pack(side="left",padx=2)
-        sep()
-        self.scan_button=self._button(head,"Dò sub",self.scan_subs);self.scan_button.pack(side="left",padx=2)
-        self.align_button=self._button(head,"🎯 Tự căn audio",self.auto_align);self.align_button.pack(side="left",padx=2)
-        self._button(head,"↶ Hoàn tác",self.do_undo).pack(side="left",padx=2)
-        self._button(head,"✕ Xóa bản dựng",self.clear_project).pack(side="left",padx=2)
-        self._button(head,"🎚 Âm lượng",self.open_mixer).pack(side="left",padx=2)
         self._menu(head,"Bố cục",[("Ẩn/hiện thư viện",lambda:self.toggle_side("media")),("Ẩn/hiện thuộc tính",lambda:self.toggle_side("inspector")),("Khung xem lớn",self.focus_layout),("Khôi phục bố cục",self.reset_layout)]).pack(side="left",padx=2)
         self._menu(head,"🗑 Bản dựng tạm",[("Xóa bản dựng đang mở (sau khi xuất xong)…",self.delete_open_work),("Chọn bản dựng khác để xóa…",self.delete_other_work)]).pack(side="left",padx=2)
+        sep()
+        self.auto_button=T.Btn(head,"✨ Tự dựng",self.auto_build,kind="primary",padx=12,pady=5,font=T.FONTB);self.auto_button.pack(side="left",padx=2)      # giong TTS + video goc -> ban dung hoan chinh (edit_autoedit)
+        self.tl_title=tk.Label(head,text="",bg=PANEL,fg=WHITE,font=FONTB);self.tl_title.pack(side="left",expand=True)       # ten dong thoi gian dang mo (giua thanh, nhu ten du an CapCut)
         self.stop_btn=self._button(head,"Dừng xuất",self.stop);self.stop_btn.configure(state="disabled")
+        # Cac nut viec (Dò sub / Tự căn audio...) nam o thanh danh muc ben trai (make_workarea), tao truoc de cac phan khac dung chung
+        self._cat_pending=[]
         self.ocrbar=tk.Frame(self,bg=PANEL,highlightbackground=BORDER,highlightthickness=1)
         tk.Label(self.ocrbar,text="Đề xuất che mờ",bg=PANEL,fg=MINT,font=FONTB,padx=9,pady=3).pack(side="left")
         self.accept_button=self._button(self.ocrbar,"Áp dụng",self.accept_suggestions);self.accept_button.pack(side="left",padx=2)
@@ -173,12 +170,12 @@ class Page(tk.Frame):
         self.dock=tk.PanedWindow(self,orient=tk.VERTICAL,bd=0,bg=BG,sashwidth=8,sashrelief="flat",opaqueresize=True)
         self.dock.pack(fill="both",expand=True,padx=10,pady=(1,1))
         self.make_workarea()
-        timeline_bay=tk.Frame(self.dock,bg=BG,highlightbackground=T.PANEL_BORDER,highlightthickness=1)
+        timeline_bay=tk.Frame(self.dock,bg=PANEL,highlightbackground=FRAME,highlightthickness=1)
         tall=self.winfo_screenheight()>=900                       # man cao: timeline cao hon de thay ro hinh / song am
         self.bay_h=(214 if tall else 182)+26                      # +26: thanh tab dong thoi gian
         self.dock.add(timeline_bay,height=self.bay_h,minsize=200,stretch="never")
-        self.tl_strip=edit_tabs.Strip(timeline_bay,self);self.tl_strip.pack(fill="x",pady=(3,0),padx=2);self.tl_strip.draw()
-        scr=tk.Frame(timeline_bay,bg=BG);scr.pack(fill="x",pady=(3,2))
+        self.tl_strip=edit_tabs.Strip(timeline_bay,self);self.tl_strip.pack(fill="x",pady=(3,0),padx=2);self._tl_draw()
+        scr=tk.Frame(timeline_bay,bg=PANEL);scr.pack(fill="x",pady=(3,2))
         def ib(parent,icon,cmd,action,label,**kw):
             b=T.IconBtn(parent,icon,cmd,tip=self._tip(action,label),size=32);b.pack(side="left",**kw)
             self._key_tips[action]=(b,icon,label);return b
@@ -190,7 +187,7 @@ class Page(tk.Frame):
         ib(scr,"delete",self.remove,"delete","Xóa lớp / đoạn đang chọn",padx=(7,1))
         self._button(scr,"⌨ Phím tắt",self.open_keys).pack(side="left",padx=(5,1))
         self._button(scr,"Lật cả video",self.flip_all_video).pack(side="left",padx=(5,1))
-        self.tc=tk.Label(scr,bg=BG,fg=MUTED,font=FONTB,width=6,anchor="e");self.tc.pack(side="right",padx=(6,0))
+        self.tc=tk.Label(scr,bg=PANEL,fg=MUTED,font=FONTB,width=6,anchor="e");self.tc.pack(side="right",padx=(6,0))
         self._button(scr,"+ Z",lambda:self.zoom_timeline(ZOOM_STEP)).pack(side="right",padx=1)
         self.zoomvar=tk.DoubleVar(value=0.)
         self.zoomscale=T.SeekBar(scr,from_=0,to=1,variable=self.zoomvar,command=self._zoom_slider,length=150,height=28)         # tron bong nhu thanh phat
@@ -292,26 +289,73 @@ class Page(tk.Frame):
             w.destroy()
         self._button(w,"Áp dụng",apply,accent=True).pack(side="right",padx=14,pady=(4,12))
         edit_ask.place_over_app(w,self)
+    CATS=(("media","🎞","Tư liệu"),("audio","♪","Âm thanh"),("text","T","Chữ"),("sticker","✨","Nhãn"),("fx","◐","Hiệu ứng"),("tools","⌨","Phím"))
+    def _make_categories(self):
+        """Thanh danh muc kieu CapCut o dau thu vien: Tu lieu · Am thanh · Chu · Nhan dan · Hieu ung · Phim tat. Moi muc mot trang nut viec."""
+        cats=tk.Frame(self.media,bg=PANEL2);cats.pack(fill="x")
+        self.cat_btns={};self.cat_pages={}
+        body=tk.Frame(self.media,bg=PANEL);body.pack(fill="both",expand=True)
+        for key,icon,label in self.CATS:
+            b=tk.Label(cats,text=icon+"\n"+label,font=(UI,8),bg=PANEL2,fg=MUTED,padx=1,pady=5,cursor="hand2",justify="center")
+            b.pack(side="left",expand=True,fill="x");b.bind("<Button-1>",lambda e,k=key:self.show_cat(k))
+            self.cat_btns[key]=b
+            self.cat_pages[key]=tk.Frame(body,bg=PANEL)
+        def page(key,title,items):
+            pg=self.cat_pages[key]
+            tk.Label(pg,text=title,font=CAPTION,anchor="w",bg=PANEL,fg=MUTED).pack(fill="x",padx=12,pady=(10,4))
+            made={}
+            for label,fn,tag in items:
+                w=T.Btn(pg,label,fn,kind="soft",padx=10,pady=6,font=T.FONTB)
+                w.pack(fill="x",padx=10,pady=2);made[tag]=w
+            return made
+        a=page("audio","ÂM THANH",(("＋ Thêm âm thanh / giọng",self.add_audio,"add"),("♫ Nhạc nền tự tạo",self.add_bgm,"bgm"),
+                                    ("Nhập giọng từng câu (Lồng tiếng)",self.import_pieces,"pieces"),("🎯 Tự căn audio",self.auto_align,"align"),("🎚 Âm lượng",self.open_mixer,"mix")))
+        self.align_button=a["align"]
+        t=page("text","CHỮ & PHỤ ĐỀ",(("＋ Thêm chữ",self.add_text,"add"),("💬 Phụ đề tự động (GPU)",self.auto_subs,"auto"),("Nhập phụ đề SRT",self.add_srt,"srt"),
+                                       ("Dò sub (che chữ cũ)",self.scan_subs,"scan"),("Đặt phụ đề lên vùng che mờ",self.subs_on_blur,"blur")))
+        self.scan_button=t["scan"]
+        page("sticker","NHÃN DÁN & HÌNH VẼ",(("✨ Kho nhãn dán",self.open_stickers,"open"),("✎ Vẽ tay trên khung xem",self.start_pen,"pen"))
+             +tuple(("◆ "+n,lambda t=t:self.add_shape(t),"s_"+t) for n,t in edit_shapes.SHAPES[:6]))
+        page("fx","HIỆU ỨNG",(("◌ Thêm vùng che mờ",self.add_blur,"blur"),("⇋ Lật cả video",self.flip_all_video,"flip"),("Khung hình và FPS…",self.canvas_settings,"canvas")))
+        tk.Label(self.cat_pages["tools"],text="PHÍM TẮT",font=CAPTION,anchor="w",bg=PANEL,fg=MUTED).pack(fill="x",padx=12,pady=(10,4))
+        T.Btn(self.cat_pages["tools"],"⌨ Gán lại phím tắt…",self.open_keys,kind="primary",padx=10,pady=6,font=T.FONTB).pack(fill="x",padx=10,pady=2)
+        self._button(self.cat_pages["fx"],"✕ Xóa bản dựng",self.clear_project).pack(fill="x",padx=10,pady=(14,2))
+    def show_cat(self,key):
+        for k,pg in self.__dict__.get("cat_pages",{}).items():
+            if k==key:pg.pack(fill="both",expand=True)
+            else:pg.pack_forget()
+        for k,b in self.__dict__.get("cat_btns",{}).items():
+            on=k==key
+            try:b.configure(bg=PANEL if on else PANEL2,fg=MINT if on else MUTED)
+            except tk.TclError:pass
+        self._cat=key
     def make_workarea(self):
         main=self.sides=tk.PanedWindow(self.dock,orient=tk.HORIZONTAL,bd=0,bg=BG,sashwidth=8,sashrelief="flat",opaqueresize=True)
         self.dock.add(main,minsize=155,stretch="always")
-        self.media=tk.Frame(main,bg=PANEL,width=self.lib_w,highlightbackground=T.PANEL_BORDER,highlightthickness=1)
+        self.media=tk.Frame(main,bg=PANEL,width=self.lib_w,highlightbackground=FRAME,highlightthickness=1)
         self.media.pack_propagate(False)
         main.add(self.media,minsize=120,width=self.lib_w,stretch="never")
-        tk.Label(self.media,text="THƯ VIỆN DỰNG",font=CAPTION,anchor="w",bg=PANEL,fg=MINT).pack(fill="x",padx=12,pady=(11,1))
-        self.media_hint=tk.Label(self.media,text="",anchor="w",bg=PANEL,fg=MUTED,font=FONTS)
+        self._make_categories()
+        mp=self.cat_pages["media"]
+        row=tk.Frame(mp,bg=PANEL);row.pack(fill="x",padx=8,pady=(8,2))
+        T.Btn(row,"＋ Nhập",self.add_video,kind="primary",padx=10,pady=5,font=T.FONTB).pack(side="left",padx=(0,3))
+        self._button(row,"＋ Ảnh",self.add_image).pack(side="left",padx=3)
+        self._button(row,"＋ Chồng",self.add_video_overlay).pack(side="left",padx=3)
+        tk.Label(mp,text="THƯ VIỆN DỰNG",font=CAPTION,anchor="w",bg=PANEL,fg=MUTED).pack(fill="x",padx=12,pady=(8,1))
+        self.media_hint=tk.Label(mp,text="",anchor="w",bg=PANEL,fg=MUTED,font=FONTS)
         self.media_hint.pack(fill="x",padx=12,pady=(0,6))
-        lw=tk.Frame(self.media,bg=PANEL);lw.pack(fill="both",expand=True,padx=(6,4),pady=(0,4))
+        lw=tk.Frame(mp,bg=PANEL);lw.pack(fill="both",expand=True,padx=(6,4),pady=(0,4))
         self.media_list=ttk.Treeview(lw,show="tree",style="Tool.Treeview",height=6,selectmode="browse")
         self.media_list.column("#0",width=178,minwidth=120,stretch=True)
         msb=T.RoundScroll(lw,command=self.media_list.yview);self.media_list.configure(yscrollcommand=msb.set)
         msb.pack(side="right",fill="y");self.media_list.pack(side="left",fill="both",expand=True)
         self.media_list.bind("<<TreeviewSelect>>",self.choose_media)
         self.media_stamp=None
-        self.keys_hint=tk.Label(self.media,text=self.keys_text(),justify="left",anchor="w",bg=PANEL,fg=MUTED,font=FONTS);self.keys_hint.pack(fill="x",padx=12,pady=(5,9))
-        shell=self.inspector=tk.Frame(main,bg=PANEL,width=self.insp_w,highlightbackground=T.PANEL_BORDER,highlightthickness=1)
-        tk.Label(shell,text="THUỘC TÍNH LỚP",bg=PANEL,fg=MINT,anchor="w",font=CAPTION).pack(fill="x",padx=12,pady=(11,0))
-        writer=self.writer=tk.Frame(main,bg=PANEL,highlightbackground=T.PANEL_BORDER,highlightthickness=1)
+        self.keys_hint=tk.Label(self.cat_pages["tools"],text=self.keys_text(),justify="left",anchor="nw",bg=PANEL,fg=MUTED,font=FONTS);self.keys_hint.pack(fill="both",expand=True,padx=12,pady=(5,9))
+        self.show_cat("media")
+        shell=self.inspector=tk.Frame(main,bg=PANEL,width=self.insp_w,highlightbackground=FRAME,highlightthickness=1)
+        tk.Label(shell,text="THUỘC TÍNH",bg=PANEL,fg=MUTED,anchor="w",font=CAPTION).pack(fill="x",padx=12,pady=(11,0))
+        writer=self.writer=tk.Frame(main,bg=PANEL,highlightbackground=FRAME,highlightthickness=1)
         main.add(writer,minsize=215,stretch="always")
         main.add(shell,minsize=240,width=self.insp_w,stretch="never")
         self.player_window=None;self.player_geometry=None
@@ -484,7 +528,7 @@ class Page(tk.Frame):
     def _player_controls(self,parent,floating=False):
         header=tk.Frame(parent,bg=PANEL2)
         header.pack(side="top",fill="x")
-        tk.Label(header,text="TRÌNH PHÁT",bg=PANEL2,fg=MINT,font=CAPTION,anchor="w").pack(side="left",padx=10)
+        tk.Label(header,text="Trình phát",bg=PANEL2,fg=WHITE,font=FONTB,anchor="w").pack(side="left",padx=10)
         self._button(header,"Gắn lại" if floating else "Tách cửa sổ",self.dock_player if floating else self.float_player).pack(side="right",padx=5,pady=2)
         tr=tk.Frame(parent,bg=PANEL);tr.pack(side="bottom",fill="x",padx=8,pady=(3,5))
         play=T.IconBtn(tr,"play",self.toggle_play,tip="Xem có tiếng · phím cách",size=32);play.pack(side="left")
@@ -2132,6 +2176,10 @@ class Page(tk.Frame):
         except Exception:pass
     # ---- nhieu dong thoi gian (Multi-Timeline) ----
     def _tl_draw(self):
+        try:
+            tabs=self.__dict__.get("tl_tabs") or ()
+            if tabs and self.__dict__.get("tl_title") is not None:self.tl_title.configure(text=tabs[min(self.tl_i,len(tabs)-1)]["name"])
+        except (tk.TclError,AttributeError):pass
         st=self.__dict__.get("tl_strip")
         if st is not None:
             try:st.draw()

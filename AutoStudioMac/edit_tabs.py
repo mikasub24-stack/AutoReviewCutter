@@ -134,13 +134,16 @@ class Strip:
         import tkinter as tk
         import theme as T
         self.tk, self.T, self.page = tk, T, page
-        self.frame = tk.Frame(parent, bg=T.BG)
-        self.row = tk.Frame(self.frame, bg=T.BG)
+        c = dict(BG=T.BG, PANEL=T.PANEL, PANEL2=T.PANEL2, TEXT=T.TEXT, MUTED=T.MUTED, ACCENT=T.ACCENT)
+        c.update(getattr(page, "UI_COLORS", None) or {})
+        self.c = c
+        self.frame = tk.Frame(parent, bg=c["PANEL"])
+        self.row = tk.Frame(self.frame, bg=c["PANEL"])
         self.row.pack(side="left", fill="x")
-        self.add = tk.Label(self.frame, text=" ＋ ", bg=T.PANEL2, fg=T.TEXT, font=T.FONTB, cursor="hand2", padx=4, pady=2)
+        self.add = tk.Label(self.frame, text=" ＋ ", bg=c["PANEL2"], fg=c["TEXT"], font=T.FONTB, cursor="hand2", padx=4, pady=2)
         self.add.pack(side="left", padx=(4, 0))
         self.add.bind("<Button-1>", lambda e: page.tl_new())
-        self.more = tk.Label(self.frame, text=" ⋯ ", bg=T.BG, fg=T.MUTED, font=T.FONTB, cursor="hand2", padx=4, pady=2)
+        self.more = tk.Label(self.frame, text=" ⋯ ", bg=c["PANEL"], fg=c["MUTED"], font=T.FONTB, cursor="hand2", padx=4, pady=2)
         self.more.pack(side="left", padx=(2, 0))
         self.more.bind("<Button-1>", lambda e: self._menu(e, page.tl_i))
         self.cells = []
@@ -150,22 +153,22 @@ class Strip:
         self.frame.pack(**kw)
 
     def draw(self):
-        tk, T, page = self.tk, self.T, self.page
+        tk, T, page, c = self.tk, self.T, self.page, self.c
         for w in self.row.winfo_children():
             w.destroy()
         self.cells = []
         for k, t in enumerate(page.tl_tabs):
             on = k == page.tl_i
-            cell = tk.Frame(self.row, bg=T.ACCENT if on else T.PANEL2, padx=1, pady=1)
+            cell = tk.Frame(self.row, bg=c["ACCENT"] if on else c["PANEL2"], padx=0, pady=0)
             cell.pack(side="left", padx=(0, 3))
-            inner = tk.Frame(cell, bg=T.PANEL if on else T.PANEL2)
-            inner.pack()
-            lab = tk.Label(inner, text=("📌 " if t["pinned"] else "") + t["name"], bg=inner["bg"], fg=T.TEXT if on else T.MUTED,
+            inner = tk.Frame(cell, bg=c["PANEL2"] if on else c["PANEL"])
+            inner.pack(pady=(0, 2))                                   # vach mau duoi tab dang mo (kieu CapCut)
+            lab = tk.Label(inner, text=("📌 " if t["pinned"] else "") + t["name"], bg=inner["bg"], fg=c["TEXT"] if on else c["MUTED"],
                            font=T.FONTB if on else T.FONTS, padx=8, pady=2, cursor="hand2")
             lab.pack(side="left")
             widgets = [cell, inner, lab]
             if not t["pinned"] and len(page.tl_tabs) > 1:
-                x = tk.Label(inner, text="✕", bg=inner["bg"], fg=T.MUTED, font=T.FONTS, padx=4, cursor="hand2")
+                x = tk.Label(inner, text="✕", bg=inner["bg"], fg=c["MUTED"], font=T.FONTS, padx=4, cursor="hand2")
                 x.pack(side="left")
                 x.bind("<Button-1>", lambda e, i=k: (page.tl_close(i), "break")[1])
             for w in widgets:

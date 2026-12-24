@@ -304,7 +304,7 @@ def open_dialog(page):
              font=T.FONTS, bg=T.BG, fg=T.MUTED, anchor="w", justify="left", wraplength=560).pack(fill="x", padx=14, pady=(2, 8))
     frame = tk.Frame(w, bg=T.BG)
     frame.pack(fill="both", expand=True, padx=14)
-    tree = ttk.Treeview(frame, columns=("keys",), show="tree headings", height=18, selectmode="browse")
+    tree = ttk.Treeview(frame, columns=("keys",), show="tree headings", height=18, selectmode="browse", style="Tool.Treeview")
     tree.heading("#0", text="Việc")
     tree.heading("keys", text="Phím")
     tree.column("#0", width=300)
