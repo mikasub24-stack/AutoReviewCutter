@@ -117,10 +117,11 @@ function fxTex(kind) { if (FX[kind]) return FX[kind]; const cv = document.create
     const blobs = [[128, 150, 70], [80, 160, 50], [178, 158, 52], [104, 104, 52], [158, 106, 50], [128, 80, 42]];
     c.fillStyle = INK; for (const [x, y, r] of blobs) { c.beginPath(); c.arc(x, y, r + 6, 0, 7); c.fill(); }
     c.fillStyle = col; for (const [x, y, r] of blobs) { c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); }
-    c.fillStyle = sh; for (const [x, y, r] of blobs) { c.beginPath(); c.arc(x + r * .18, y + r * .3, r * .62, 0, Math.PI); c.fill(); }
+    c.save(); c.beginPath(); for (const [x, y, r] of blobs) { c.moveTo(x + r, y); c.arc(x, y, r, 0, 7); } c.clip();   /* bóng: một dải lưỡi liềm dưới phải của cả cụm, không vẽ vòng trong */
+    c.fillStyle = sh; c.fillRect(0, 0, 256, 256); c.fillStyle = col; for (const [x, y, r] of blobs) { c.beginPath(); c.arc(x - r * .1, y - r * .16, r * .93, 0, 7); c.fill(); } c.restore();
     c.fillStyle = 'rgba(255,255,255,.55)'; for (const [x, y, r] of blobs.slice(3)) { c.beginPath(); c.arc(x - r * .3, y - r * .35, r * .22, 0, 7); c.fill(); } }
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return FX[kind] = t; }
-export function fxSprite(kind) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: fxTex(kind), transparent: true, depthWrite: false })); sp.userData.noInk = true; return sp; }
+export function fxSprite(kind) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: fxTex(kind), transparent: true, depthWrite: false })); sp.userData.noInk = true; sp.userData.occ = true; return sp; }
 
 // Nổ kiểu hoạt hình: lửa hình sao bật ra rồi tắt, các cụm khói vẽ tay nở, bay lên và tan; đất đá văng; hố cháy sém.
 export function blast(scene, x, y, z, t0, big = 1) {
@@ -135,7 +136,7 @@ export function blast(scene, x, y, z, t0, big = 1) {
   G.userData.flick = T => { const k = T - t0; if (crater) crater.visible = k >= .1; G.visible = k >= 0 && k < 3.4; if (!G.visible) return;
     for (const m of deb) { const v = m.userData.v, kk = Math.min(k, 1.6); m.position.set(v.x * kk, Math.max(.06, v.y * kk - 9.8 * kk * kk / 2 + .3), v.z * kk); m.rotation.set(k * 7 + v.x, k * 5, k * 3); m.visible = k < 2.6; }
     const fk = k / .45; fire.visible = fk < 1; if (fire.visible) { const pop = fk < .3 ? fk / .3 * 1.15 : 1.15 - (fk - .3) * .5; fire.scale.setScalar(big * 4.2 * pop); fire.position.y = 1.2 * big; fire.material.rotation = k * 2; }
-    puffs.forEach((m, i) => { const g = Math.min(1, (k - .08) / .9), o = m.userData.o; m.visible = k > .08; const out = Math.max(0, (k - 2.2) / 1.2); m.scale.setScalar(big * (1.2 + 2.4 * Math.max(0, g)) * (.75 + (i % 3) * .18) * (1 - .45 * out)); m.position.set(o[0] * (1 + k * .4), o[1] + k * (.7 + (i % 4) * .25), o[2] * (1 + k * .4)); m.material.opacity = 1 - out * out; }); };
+    puffs.forEach((m, i) => { const g = Math.min(1, (k - .08) / .9), o = m.userData.o; m.visible = k > .08; const out = Math.max(0, (k - 2.2) / 1.2); m.scale.setScalar(big * (1.2 + 2.4 * Math.max(0, g)) * (.75 + (i % 3) * .18) * (1 - .45 * out)); m.position.set(o[0] * (1 + k * .4), o[1] + k * (.7 + (i % 4) * .25), o[2] * (1 + k * .4)); m.material.opacity = out < .8 ? 1 : Math.max(0, 1 - (out - .8) / .2); }); };
   return G;
 }
 // Bom rơi từ máy bay: chấm đen rơi theo đường cong, chạm đất thì nổ.

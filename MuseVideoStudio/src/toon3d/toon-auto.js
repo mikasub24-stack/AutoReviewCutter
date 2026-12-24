@@ -218,7 +218,7 @@ export function buildAuto(S, timeline) {
     const big = v.userData.drive ? 1 : .55;
     const per = 1.8, off = (v.position.x * 7.3) % per;
     anim.push({ userData: { flick: T => { v.updateMatrixWorld(true); pool.forEach((m, i) => { const k = ((T + off + i * per / pool.length) % per) / per; const src = v.localToWorld(new THREE.Vector3(i % 2 ? .55 : -.55, 1.45, -3.35)); m.visible = true;
-      m.position.set(src.x + k * 1.2, src.y + k * 2.6, src.z - k * 1.6 * (v.userData.drive ? -1 : 1)); m.scale.setScalar((.9 + k * 2.2) * big); m.material.opacity = k < .7 ? 1 : Math.max(0, 1 - (k - .7) / .3); /* cụm khói vẽ đặc, chỉ tan ở cuối */ }); } } });
+      m.position.set(src.x + k * 1.2, src.y + k * 2.6, src.z - k * 1.6 * (v.userData.drive ? -1 : 1)); m.scale.setScalar((.9 + k * 2.2) * big); m.material.opacity = k < .85 ? 1 : Math.max(0, 1 - (k - .85) / .15); /* cụm khói vẽ đặc, chỉ tan ở cuối */ }); } } });
   }
   // Lửa đầu nòng (sprite vàng, không viền mực) dùng chung cho pháo xe tăng và súng trường.
   const flashMat = (() => { const cv = document.createElement('canvas'); cv.width = cv.height = 128; const c = cv.getContext('2d'); c.translate(64, 64); c.fillStyle = '#ffd36b'; c.strokeStyle = '#2a2420'; c.lineWidth = 5; c.beginPath(); for (let i = 0; i < 16; i++) { const r = i % 2 ? 22 : 58, a = i * Math.PI / 8; c.lineTo(Math.cos(a) * r, Math.sin(a) * r); } c.closePath(); c.fill(); c.stroke(); c.fillStyle = '#fff6d8'; c.beginPath(); c.arc(0, 0, 16, 0, 7); c.fill(); const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return new THREE.SpriteMaterial({ map: t, depthWrite: false }); })();

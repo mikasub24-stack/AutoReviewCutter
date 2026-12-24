@@ -47,10 +47,12 @@ export function createInk(renderer, W, H) {
         if (a < .02) discard;
         gl_FragColor = vec4(ink, a * .92);
       }` }));
+  const occ = new Map(), occMat = src => { let m = occ.get(src.map); if (!m) { m = new THREE.SpriteMaterial({ map: src.map, color: 0x000000, alphaTest: .4, depthWrite: true, depthTest: true, transparent: false, fog: false }); occ.set(src.map, m); } m.rotation = src.rotation; return m; };
   const qs = new THREE.Scene(), qc = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); qs.add(quad);
   return function draw(scene, cam) {
     const swap = [], bg = scene.background, auto = renderer.shadowMap.autoUpdate;
     scene.traverse(o => {
+      if (o.isSprite && o.userData.occ && o.visible && (o.material.opacity ?? 1) >= .15) { swap.push([o, o.material]); o.material = occMat(o.material); return; }   /* khói / lửa vẽ: che nét mực phía sau */
       if (o.isPoints || o.isSprite) { if (o.visible) { swap.push([o, null]); o.visible = false; } return; }
       if (!o.isMesh) return;
       const m = o.material, inParentCard = o.parent && o.parent.userData && o.parent.userData.cv && o.parent.userData.card === o;
