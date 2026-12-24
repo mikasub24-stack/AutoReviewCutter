@@ -118,6 +118,17 @@ class Render(unittest.TestCase):
         R.render(FF, p, out, auto=False)
         return out
 
+    def test_reverse_plays_backwards_with_sound(self):
+        out = self.d / "rev.mkv"
+        R.reverse_file(FF, self.vid, out, .2, 1.8, audio=True, piece=.5)
+        info = R.probe(FF, out)
+        self.assertAlmostEqual(info["dur"], 1.6, delta=.15)
+        self.assertTrue(info["audio"])
+        first = self.frame(out, .02)
+        src_end = self.frame(self.vid, 1.76)
+        src_start = self.frame(self.vid, .22)
+        self.assertLess(np.abs(first - src_end).mean(), np.abs(first - src_start).mean())    # khung dau ban nguoc = khung cuoi doan goc
+
     def test_crop_removes_left_band(self):
         c = dict(path=str(self.src), **{"in": 0., "out": 2.}, max=2., audio=False, crop=[.25, 0, 0, 0], zoom=1.)
         f = self.frame(self.render("crop", c))

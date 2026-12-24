@@ -47,6 +47,8 @@ CHANGELOG = [
         "Edit: lưới kiểu chữ có ô «⊘» đầu tiên để bỏ kiểu; «Đen · nền trắng» thành ô Aa như các kiểu khác.",
         "Edit: hiệu ứng video có thêm thanh «Tốc độ hiệu ứng» (0,2× đến 3×); «Cường độ» đổi cả độ dày của tuyết, mưa, sao...",
         "Edit: mọi ô, thanh kéo, lựa chọn tự áp và tự lưu, bỏ nút «Lưu»; tạo dự án mới thì mọi lựa chọn về mặc định.",
+        "Edit: bộ lọc, hiệu ứng video, chuyển cảnh thành lưới ô có hình mẫu như CapCut (rê chuột vào là chạy thử), ô đang dùng sáng lên.",
+        "Edit: ⏪ Phát ngược clip (hình và tiếng), làm từng khúc nhỏ cho nhẹ RAM; tab «Đọc» có nút «＋ Thêm giọng clone ★».",
         "Giữ mọi thay đổi của 2.6.37.",
     ]),
     ("2.6.37", [

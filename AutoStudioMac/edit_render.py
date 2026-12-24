@@ -627,6 +627,32 @@ def run(cmd,timeout=300):
         tail=(p.stderr.decode("utf-8","replace").strip().splitlines() or ["ffmpeg lỗi"])[-1]
         raise ValueError(tail[:200])
     return p
+def reverse_file(ff,src,dest,a,b,audio=True,piece=4.,progress=lambda f:None,cancel=lambda:False):
+    """Phat nguoc doan a..b cua video (kieu CapCut «Đảo ngược»): cat tung khuc ~4 giay, dao tung khuc (it RAM, hop may 4 GB) roi noi lai theo thu tu nguoc."""
+    import tempfile
+    tmp=Path(tempfile.mkdtemp(prefix="rev-"))
+    try:
+        msg=shell(ff,["-hide_banner","-i",os.fspath(src)],timeout=20).stderr.decode("utf-8","replace")
+        m=re.search(r"(\d+(?:\.\d+)?) fps",msg);fps=float(m.group(1)) if m else 30.
+        piece=max(1,round(piece*fps))/fps                 # moi khuc dung so khung nguyen: noi lai khong lech tieng / hinh
+        cuts=[];t=float(a)
+        while t<b-.02:
+            cuts.append((t,min(b,t+piece)));t+=piece
+        parts=[]
+        for i,(x0,x1) in enumerate(reversed(cuts)):
+            if cancel():raise InterruptedError("Đã dừng.")
+            out=tmp/("p%04d.mkv"%i)
+            nf=max(1,round((x1-x0)*fps))
+            cmd=[ff,"-hide_banner","-nostdin","-y","-loglevel","error","-ss","%.4f"%x0,"-t","%.4f"%(nf/fps+.5),"-i",os.fspath(src),
+                 "-vf","trim=end_frame=%d,setpts=PTS-STARTPTS,reverse,setsar=1"%nf,"-c:v","libx264","-preset","veryfast","-crf","16","-pix_fmt","yuv420p","-r","%g"%fps]
+            cmd+=(["-af","atrim=end=%.6f,asetpts=PTS-STARTPTS,areverse"%(nf/fps),"-c:a","pcm_s16le","-ar","48000","-ac","2"] if audio else ["-an"])
+            run(cmd+[os.fspath(out)],timeout=600)
+            parts.append(out);progress((i+1)/max(1,len(cuts)))
+        lst=tmp/"list.txt";lst.write_text("".join("file '%s'\n"%p.name for p in parts),encoding="utf-8")
+        run([ff,"-hide_banner","-nostdin","-y","-loglevel","error","-f","concat","-safe","0","-i",os.fspath(lst),"-c","copy",os.fspath(dest)],timeout=600)
+        return dest
+    finally:
+        shutil.rmtree(tmp,ignore_errors=True)
 def probe(ff,path):
     # AutoStudio's standard install can contain ffmpeg without ffprobe.
     p=shell(ff,["-hide_banner","-i",os.fspath(path)], timeout=20)

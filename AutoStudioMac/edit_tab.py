@@ -343,22 +343,100 @@ class Page(tk.Frame):
             b.pack(side="left");b.bind("<Button-1>",lambda e,k=kind:self.show_looks(k));self.look_tabs[kind]=b
         self.look_count=tk.Label(box,text="",bg=PANEL,fg=MUTED,font=(UI,8),anchor="w");self.look_count.pack(fill="x")
         lf=tk.Frame(box,bg=PANEL);lf.pack(fill="both",expand=True)
-        self.look_list=tk.Listbox(lf,bg=PANEL2,fg=WHITE,selectbackground=MINT,selectforeground="#0b0f14",highlightthickness=0,bd=0,activestyle="none",font=FONTS,height=12,exportselection=False)
-        sc=T.RoundScroll(lf,command=self.look_list.yview);self.look_list.configure(yscrollcommand=sc.set)
-        sc.pack(side="right",fill="y");self.look_list.pack(side="left",fill="both",expand=True)
-        self.look_list.bind("<<ListboxSelect>>",lambda e:self.pick_look())
+        cv=tk.Canvas(lf,bg=PANEL,highlightthickness=0,bd=0,height=300)          # luoi o co hinh mau (kieu CapCut), cuon doc
+        sc=T.RoundScroll(lf,command=cv.yview);cv.configure(yscrollcommand=sc.set)
+        sc.pack(side="right",fill="y");cv.pack(side="left",fill="both",expand=True)
+        self.look_grid=tk.Frame(cv,bg=PANEL);win=cv.create_window(0,0,window=self.look_grid,anchor="nw")
+        self.look_grid.bind("<Configure>",lambda e:cv.configure(scrollregion=cv.bbox("all")))
+        cv.bind("<Configure>",lambda e:cv.itemconfigure(win,width=e.width))
+        def wheel(e):
+            cv.yview_scroll(-1 if (getattr(e,"delta",0)>0 or getattr(e,"num",0)==4) else 1,"units");return "break"
+        for w_ in (cv,self.look_grid):
+            for ev in ("<MouseWheel>","<Button-4>","<Button-5>"):w_.bind(ev,wheel)
+        self._look_wheel=wheel;self.look_canvas=cv;self.look_cells={}
         self.show_looks("flt")
     def show_looks(self,kind):
         self.look_kind=kind
         for k,b in self.__dict__.get("look_tabs",{}).items():
             try:b.configure(fg=MINT if k==kind else MUTED)
             except tk.TclError:pass
-        names=self._look_names(kind);lb=self.__dict__.get("look_list")
-        if lb is None:return
-        lb.delete(0,"end")
-        for n in names:lb.insert("end","⊘ Bỏ" if n=="Không" else n)          # o dau tien bo hieu ung (kieu CapCut)
+        grid=self.__dict__.get("look_grid")
+        if grid is None:return
+        self._tile_stop()
+        for w_ in grid.winfo_children():w_.destroy()
+        self.look_cells={}
+        names=self._look_names(kind)
+        for i,n in enumerate(names):
+            lab="⊘ Bỏ" if n=="Không" else n
+            cell=tk.Label(grid,text=lab,bg=PANEL2,fg=WHITE,font=(UI,8),wraplength=74,justify="center",width=11,height=2,cursor="hand2",bd=0,highlightthickness=1,highlightbackground=FRAME)
+            cell.grid(row=i//3,column=i%3,padx=2,pady=2,sticky="nsew")
+            cell.bind("<Button-1>",lambda e,n=n:self.pick_look(n))
+            for ev in ("<MouseWheel>","<Button-4>","<Button-5>"):cell.bind(ev,self._look_wheel)
+            if n!="Không" and kind in ("vfx","tr"):
+                key=(kind,edit_vfx.ID_OF.get(n) if kind=="vfx" else edit_vfx.TRANS_ID.get(n))
+                cell.bind("<Enter>",lambda e,k=key:self._tile_play(*k,cells="look"),add="+")
+                cell.bind("<Leave>",lambda e:self._tile_stop(),add="+")
+            self.look_cells[n]=cell
+        for c_ in range(3):grid.columnconfigure(c_,weight=1)
+        try:self.look_canvas.yview_moveto(0)
+        except (tk.TclError,AttributeError):pass
+        self._paint_looks()
+        try:self._look_samples(kind)
+        except Exception:pass
         try:self.look_count.configure(text="%d kiểu · bấm để áp cho clip đang chọn"%(len(names)-1))
         except tk.TclError:pass
+    def _paint_looks(self):
+        i=self._look_target();c=self.p["clips"][i] if i is not None else {}
+        kind=self.__dict__.get("look_kind","flt")
+        cur={"flt":lambda:c.get("flt") or "Không","vfx":lambda:edit_vfx.NAME_OF.get(c.get("vfx"),"Không"),"tr":lambda:edit_vfx.TRANS_NAME.get(c.get("tr"),"Không")}[kind]()
+        for n,cell in self.__dict__.get("look_cells",{}).items():
+            on=n==cur
+            try:cell.configure(bg=MINT if on else PANEL2,fg="#0b0f14" if on else WHITE)
+            except tk.TclError:pass
+    def _look_samples(self,kind):
+        """Anh mau tren o bo loc (tinh, ve ngay bang cong thuc khung xem) / hieu ung video / chuyen canh (dong, do ham xuat tao san)."""
+        import edit_tilesamples as TS
+        ph=self.__dict__.setdefault("_look_photos",{})
+        if kind=="flt":
+            base=self.__dict__.get("_scene_img")
+            if base is None:
+                import tempfile
+                p=Path(tempfile.gettempdir())/"autostudio_tile_scene.png";TS.scene(p)
+                from PIL import Image as _I
+                base=self._scene_img=_I.open(p).convert("RGB").resize((TS.W,TS.H))
+            for n,cell in self.look_cells.items():
+                if n=="Không":continue
+                key=("flt",n)
+                if key not in ph:
+                    try:ph[key]=ImageTk.PhotoImage(edit_adjust.preview(base,dict(flt=n)))
+                    except Exception:continue
+                cell.configure(image=ph[key],compound="top",width=74,height=64)
+            return
+        missing=[]
+        for n,cell in self.look_cells.items():
+            if n=="Không":continue
+            k=edit_vfx.ID_OF.get(n) if kind=="vfx" else edit_vfx.TRANS_ID.get(n)
+            path=TS.find(kind,k)
+            if path is None:missing.append(k);continue
+            self._tile_set_poster(kind,k,path,cell=cell)
+        if missing and not self.__dict__.get("_tile_busy"):
+            self._tile_busy=True
+            import threading
+            def work(todo=list(missing)):
+                try:
+                    ff=self.ff()
+                    for k in todo:
+                        try:path=TS.make(ff,kind,k)
+                        except Exception:continue
+                        self.q.put(("call",lambda k=k,p=path:self._look_poster_late(kind,k,p)))
+                except Exception:pass
+                finally:self._tile_busy=False
+            threading.Thread(target=work,daemon=True).start()
+    def _look_poster_late(self,kind,k,path):
+        if self.__dict__.get("look_kind")!=kind:return
+        n=edit_vfx.NAME_OF.get(k) if kind=="vfx" else edit_vfx.TRANS_NAME.get(k)
+        cell=self.__dict__.get("look_cells",{}).get(n)
+        if cell is not None:self._tile_set_poster(kind,k,path,cell=cell)
     def _look_target(self):
         if self.sel and self.sel[0]=="clips" and 0<=self.sel[1]<len(self.p["clips"]) and not self.p["clips"][self.sel[1]].get("gap"):return self.sel[1]
         c=self._clip_at_playhead()
@@ -366,10 +444,6 @@ class Page(tk.Frame):
     def pick_look(self,name=None,kind=None):
         """Ap mot bo loc / hieu ung dong / chuyen canh cho clip hang Video (mot buoc hoan tac)."""
         kind=kind or self.look_kind
-        if name is None:
-            lb=self.__dict__.get("look_list")
-            try:sel=lb.curselection();name=lb.get(sel[0]) if sel else None
-            except Exception:name=None
         if name is None or self._export_lock():return
         if str(name).startswith("⊘"):name="Không"
         i=self._look_target()
@@ -387,7 +461,9 @@ class Page(tk.Frame):
             if k:o["tr"]=k
             else:o.pop("tr",None);o.pop("trd",None)
         if o==self.p["clips"][i]:return
-        self.checkpoint();self.p["clips"][i]=o;self.sel=("clips",i);self.refresh()
+        self.checkpoint();self.p["clips"][i]=o;self.sel=("clips",i);self.refresh();self._autosave_soon()
+        try:self._paint_looks()
+        except Exception:pass
     def show_cat(self,key):
         for k,pg in self.__dict__.get("cat_pages",{}).items():
             if k==key:pg.pack(fill="both",expand=True)
@@ -562,6 +638,7 @@ class Page(tk.Frame):
         self.tts_read=T.Btn(top,"🔊 Chuyển thành giọng nói",lambda:self.read_text_layers("sel"),kind="primary",padx=10,pady=5,font=T.FONTB)
         self.tts_read.pack(side="left")
         T.Btn(self.tts_buttons,"Đọc tất cả phụ đề",lambda:self.read_text_layers("all"),kind="soft",padx=8,pady=4,font=FONTS).pack(anchor="w",pady=(0,4))
+        T.Btn(self.tts_buttons,"＋ Thêm giọng clone ★",self.add_clone_voice,kind="soft",padx=8,pady=4,font=FONTS).pack(anchor="w",pady=(0,4))
         vr=tk.Frame(self.tts_buttons,bg=PANEL);vr.pack(fill="x",pady=(0,4))
         tk.Label(vr,text="Giọng đọc",bg=PANEL,fg=MUTED,anchor="w",width=11,font=FONTS).pack(side="left")
         self.tts_voice=tk.StringVar(value=TTS_AUTO)
@@ -1250,6 +1327,18 @@ class Page(tk.Frame):
         self.refresh()
         self.message.set(("Giọng mới thay giọng + phụ đề cũ (giữ video)"+(f"; bản cũ đã lưu ở {bak}" if bak else "")+". Ctrl+Z để lấy lại." if fresh else "Đã thêm giọng"+(" và phụ đề" if cues else "")+"; chọn clip video nếu chưa có hình."))
         return True
+    def add_clone_voice(self):
+        """＋ Them giong ★ clone ngay o tab «Đọc» (dung hop thoai cua tab Trinh doc van ban), them xong thi chon luon giong do."""
+        fn=getattr(self.app,"add_clone_voice",None)
+        if fn is None:self.message.set("Bản này chưa thêm được giọng clone từ Edit.");return
+        try:name=fn()
+        except Exception as e:self.message.set(str(e)[:200]);return
+        self._tts_voices()
+        if name:
+            want="★ "+name
+            vals=tuple(self.tts_combo.cget("values"))
+            if want in vals:self.tts_voice.set(want)
+            self.message.set("Đã thêm giọng clone «%s» và chọn làm giọng đọc."%name)
     def _tts_voices(self):
         """Mo o «Giọng đọc»: nap lai danh sach (giong CapCut dang chon + cac giong ★ clone moi them)."""
         try:vals=tuple(getattr(self.app,"tts_voice_choices",lambda:[TTS_AUTO])())
@@ -1279,22 +1368,23 @@ class Page(tk.Frame):
                 except Exception:pass
                 finally:self._tile_busy=False
             threading.Thread(target=work,daemon=True).start()
-    def _tile_set_poster(self,field,name,path):
+    def _tile_set_poster(self,field,name,path,cell=None):
         import edit_tilesamples as TS
-        cell=self.__dict__.get("anim_tile_cells",{}).get((field,name))
+        cell=cell or self.__dict__.get("anim_tile_cells",{}).get((field,name))
         if cell is None:return
         try:
             frs=TS.frames(path)
             pic=frs[-1][0] if field=="anim_in" else frs[0][0]
             ph=ImageTk.PhotoImage(pic)
-            self._tile_posters[(field,name)]=(ph,path)
-            cell.configure(image=ph,compound="top",width=74,height=68)
+            self.__dict__.setdefault("_tile_posters",{})[(field,name)]=(ph,path)
+            self.__dict__.setdefault("_tile_cell_of",{})[(field,name)]=cell
+            cell.configure(image=ph,compound="top",width=74,height=64 if field in ("vfx","tr") else 68)
         except (OSError,ValueError,tk.TclError,IndexError):pass
-    def _tile_play(self,field,name):
+    def _tile_play(self,field,name,cells=None):
         import edit_tilesamples as TS
         self._tile_stop()
         got=self.__dict__.get("_tile_posters",{}).get((field,name))
-        cell=self.__dict__.get("anim_tile_cells",{}).get((field,name))
+        cell=self.__dict__.get("_tile_cell_of",{}).get((field,name)) or self.__dict__.get("anim_tile_cells",{}).get((field,name))
         if not got or cell is None:return
         try:seq=[(ImageTk.PhotoImage(im),ms) for im,ms in TS.frames(got[1])]
         except (OSError,ValueError):return
@@ -1314,7 +1404,7 @@ class Page(tk.Frame):
         if st.get("job"):
             try:self.after_cancel(st["job"])
             except Exception:pass
-        got=self.__dict__.get("_tile_posters",{}).get(st["key"]);cell=self.__dict__.get("anim_tile_cells",{}).get(st["key"])
+        got=self.__dict__.get("_tile_posters",{}).get(st["key"]);cell=self.__dict__.get("_tile_cell_of",{}).get(st["key"]) or self.__dict__.get("anim_tile_cells",{}).get(st["key"])
         if got and cell is not None:
             try:cell.configure(image=got[0])
             except tk.TclError:pass
@@ -1886,6 +1976,8 @@ class Page(tk.Frame):
             self.xform_buttons.pack(anchor="w",padx=7,pady=(2,4),before=self.rows_end)
             self.clip_dn.set(bool(o.get("dn")));self.clip_stab.set(bool(o.get("stab")))
         else:self.xform_buttons.pack_forget()
+        try:self._paint_looks()                          # o bo loc / hieu ung / chuyen canh dang dung cua clip duoc to sang
+        except Exception:pass
         if data.get("kind")=="video" and self.sel and self.sel[0]=="layers":
             self.ck_var.set(data.get("ck") or "Không");self.ck_sim.set(float(data.get("ck_sim",.14)))
             self.layer_tools.pack(anchor="w",padx=7,pady=(2,4),before=self.rows_end)
@@ -2954,6 +3046,7 @@ class Page(tk.Frame):
             m.add_command(label="Cắt khung…",command=self.crop_dialog)
             m.add_command(label="Đóng băng khung hình",command=self.freeze_frame)
             m.add_command(label="Tách âm thanh",command=self.detach_audio)
+            m.add_command(label="Phát ngược",command=self.reverse_clip)
         if self.sel and self.sel[0] in ("clips","audio"):
             m.add_command(label="Tách giọng và nhạc",command=self.split_vocals)
         m.add_separator()
@@ -3101,6 +3194,7 @@ class Page(tk.Frame):
         m.add_command(label="❄ Đóng băng khung hình",command=self.freeze_frame)
         m.add_command(label="♪ Tách âm thanh",command=self.detach_audio)
         m.add_command(label="🎤 Tách giọng và nhạc",command=self.split_vocals)
+        m.add_command(label="⏪ Phát ngược",command=self.reverse_clip)
         c=self._main_clip()
         if c is not None:
             m.add_separator()
@@ -3109,6 +3203,36 @@ class Page(tk.Frame):
         m.add_separator()
         m.add_command(label="🔔 Hiệu ứng âm thanh…",command=lambda:self.sfx_menu(widget))
         self._popup(m,widget)
+    def reverse_clip(self):
+        """⏪ Phat nguoc clip hang Video (kieu CapCut «Đảo ngược»): tao ban dao (hinh + tieng) cua doan dang dung roi thay vao clip; Ctrl+Z tra lai."""
+        if self._export_lock():return
+        i,_=self._tool_clip()
+        if i is None:self.message.set("Chọn một clip video trên hàng Video.");return
+        c=self.p["clips"][i]
+        if Path(c["path"]).suffix.lower() in core.PICTURE:self.message.set("Ảnh tĩnh không phát ngược được.");return
+        if self.__dict__.get("_reversing"):self.message.set("Đang phát ngược…");return
+        a=float(c.get("in",0));b=float(c.get("out",a));ff=self.ff()
+        dest=self._work_dir()/f"nguoc_{int(time.time()*1000)}.mkv"
+        self._reversing=True;self.message.set("Đang tạo bản phát ngược…")
+        import threading
+        def work():
+            try:
+                core.reverse_file(ff,c["path"],dest,a,b,audio=bool(c.get("audio")),progress=lambda f:self.q.put(("call",lambda f=f:self.message.set("Phát ngược: %d%%"%round(f*100)))))
+                info=core.probe(ff,os.fspath(dest))
+                self.q.put(("call",lambda:self._reverse_done(c,dest,info)))
+            except Exception as e:
+                self.q.put(("call",lambda e=e:self.message.set("Chưa phát ngược được: "+str(e)[:160])))
+            finally:self._reversing=False
+        threading.Thread(target=work,daemon=True).start()
+    def _reverse_done(self,c,dest,info):
+        if self._export_lock():return
+        if c not in self.p["clips"]:return
+        i=self.p["clips"].index(c);dur=float(info.get("dur") or 0)
+        if dur<=.04:self.message.set("Bản phát ngược bị trống.");return
+        self.checkpoint()
+        new=dict(c,path=os.fspath(dest),**{"in":0.,"out":dur},max=dur,audio=bool(info.get("audio")),rev_of=c.get("rev_of") or c["path"])
+        self.p["clips"][i]=new;self.sel=("clips",i);self.refresh();self._autosave_soon()
+        self.message.set("Đã phát ngược clip (Ctrl+Z để lấy lại bản thường).")
     def split_vocals(self):
         """🎤 Tach giong / tach nhac (kieu CapCut): line am thanh hoac clip video -> hai line «Giọng» va «Nhạc» rieng; nguon tat tieng (Ctrl+Z lay lai).
         May co card thi chay card (DirectML / CUDA), khong thi CPU; chay ngam, tung doan nho nen nhe RAM."""

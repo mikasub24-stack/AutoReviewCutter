@@ -689,6 +689,17 @@ class App(tk.Tk):
         """Bo doc giong ★ (clone) dung chung du lieu tab «Trinh doc van ban»: thu muc du lieu ninhdon, moi truong VieNeu da cai o do."""
         return CLONEP.CloneVoices(tabs.data_dir("ninhdon"), app_dir=APP_DIR, find_ffmpeg=lambda: tools.find_ffmpeg(APP_DIR), tools_dir=tools.TOOLS)
 
+    def add_clone_voice(self):
+        """Them giong ★ clone ngay tu trinh Edit: dung dung hop thoai «＋ Thêm giọng clone» cua tab Trinh doc van ban (chon file mau, dat ten).
+        Tra ve ten giong moi them (khong co '★ ') hoac None."""
+        v = self.view("ninhdon")
+        if v is None or not v.load():
+            raise ValueError("Chưa mở được tab «Trình đọc văn bản» để thêm giọng clone.")
+        before = set(self.clone_voices().names())
+        v.page.add_voice_file()
+        new = [n for n in self.clone_voices().names() if n not in before]
+        return new[0] if new else None
+
     def build_duo(self, p):
         box = tk.Frame(p, bg=PANEL)
         box.pack(fill="x", pady=(10, 0))
