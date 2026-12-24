@@ -254,3 +254,24 @@ export function cutOpen(tank, camWorld) {
   for (const m of [back, eng]) m.material.clippingPlanes = [];
   return far;
 }
+
+// Bạch dương mùa đông: thân trắng có vạch đen, cành trơ, ít lá vàng — trộn với thông cho nền đỡ lặp.
+function birchTex() { const cv = document.createElement('canvas'); cv.width = 64; cv.height = 256; const c = cv.getContext('2d'); c.fillStyle = '#f1efe8'; c.fillRect(0, 0, 64, 256); c.fillStyle = '#2a2420';
+  let s = 7; const R = () => ((s = (s * 16807) % 2147483647) / 2147483647); for (let i = 0; i < 22; i++) { const y = R() * 256, w = 10 + R() * 26, x = R() * (64 - w); c.fillRect(x, y, w, 2 + R() * 4); }
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; }
+let BIRCH = null;
+export function birch(o = {}) { const h = o.h || 7, G = new THREE.Group(); BIRCH ||= new THREE.MeshLambertMaterial({ map: birchTex() });
+  const tr = new THREE.Mesh(new THREE.CylinderGeometry(.12, .2, h, 8), BIRCH); tr.position.y = h / 2; tr.castShadow = true; G.add(tr);
+  const br = tmat('#5a4a3e'); for (let i = 0; i < 6; i++) { const b = new THREE.Mesh(new THREE.CylinderGeometry(.03, .06, h * .3, 5), br); const a = i * 1.1 + (o.seed || 0); b.position.set(Math.cos(a) * .35, h * (.55 + (i % 3) * .12), Math.sin(a) * .35); b.rotation.set(Math.sin(a) * .9, 0, Math.cos(a) * .9); G.add(b); }
+  { const lf = tmat(o.snow ? '#ebe6de' : (o.leaf || '#d9b44a')), cr = o.snow ? .45 : .9; for (let i = 0; i < (o.snow ? 8 : 5); i++) { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(cr, 0), lf); m.position.set(Math.cos(i * 2.2) * .7, h * .85 + (i % 2) * .5, Math.sin(i * 2.2) * .7); G.add(m); } }
+  G.userData.tree = .9; return G; }
+// Nhà gỗ (izba) mái dốc phủ tuyết, cửa sổ viền trắng, ống khói — làng / trại tiền tuyến.
+function logTex() { const cv = document.createElement('canvas'); cv.width = 256; cv.height = 128; const c = cv.getContext('2d'); c.fillStyle = '#8a5a35'; c.fillRect(0, 0, 256, 128); c.strokeStyle = '#2a2420'; c.lineWidth = 3;
+  for (let y = 8; y < 128; y += 14) { c.beginPath(); c.moveTo(0, y); c.lineTo(256, y); c.stroke(); } const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t; }
+let LOG = null;
+export function izba(o = {}) { const G = new THREE.Group(), w = o.w || 6, d = o.d || 5, h = 2.8; LOG ||= new THREE.MeshLambertMaterial({ map: logTex() });
+  const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), LOG); body.position.y = h / 2; body.castShadow = body.receiveShadow = true; G.add(body);
+  const roofSh = new THREE.Shape([[-w / 2 - .4, 0], [w / 2 + .4, 0], [0, 2.2]].map(([x, y]) => new THREE.Vector2(x, y))), rg = new THREE.ExtrudeGeometry(roofSh, { depth: d + .6, bevelEnabled: false }); rg.translate(0, h, -d / 2 - .3);
+  G.add(mesh(rg, tmat(o.snow ? '#f4f7fb' : '#6b5b4a')));
+  for (const sx of [-1, 1]) { const f = mesh(new THREE.BoxGeometry(1.1, 1, .08), tmat('#f1ece0'), sx * w * .25, 1.5, d / 2 + .02); G.add(f); G.add(mesh(new THREE.BoxGeometry(.85, .75, .1), tmat('#3d5a73'), sx * w * .25, 1.5, d / 2 + .04)); }
+  G.add(mesh(new THREE.BoxGeometry(.6, 1.4, .6), tmat('#7a6a5e'), w * .25, h + 1.6, -.6)); return G; }

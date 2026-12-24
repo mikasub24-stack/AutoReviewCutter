@@ -3,7 +3,7 @@
 // Không dựng gì giả làm thật: chỉ là tranh minh họa đơn giản theo đúng phe, thời kỳ, nơi chốn mà kịch bản đã ghi.
 import * as THREE from 'three';
 import { rng, ground, rock, cliffRange, pine, wall, snowfall, chibi, dropOn, KITS, tank, truck, plane, bomb, strafe, blast } from './toon3d.js';
-import { jet, fighter, hangar, tower, interior, tank2, cutOpen } from './toon-look.js';
+import { jet, fighter, hangar, tower, interior, tank2, cutOpen, birch, izba } from './toon-look.js';
 
 const ease = k => k < 0 ? 0 : k > 1 ? 1 : k * k * (3 - 2 * k);
 const POSE = { signal: 'point', point: 'point', wave: 'point', hold_spear: 'stand', stand: 'stand', march: 'walk', walk: 'walk', run: 'run', charge: 'run', advance: 'walk', retreat: 'run', flee: 'run',
@@ -63,7 +63,16 @@ function landscape(S, sc, R) {
   if (!(ridge || /mountain|hill|pass|valley|desert/.test(place + String(w.terrain || '')))) { for (let i = 0; i < 90; i++) { const x = -150 + i * 3.4 + R() * 1.5, z = -70 - R() * 14; const t = pine({ h: 6 + R() * 4, seed: 300 + i, snow: snowy, col: '#2f6a4d' }); dropOn(scene, t, x, z, -.3); scene.add(t); } }
   else for (const [x, z, s] of [[-40, -120, 3], [0, -135, 3.6], [40, -122, 3.2], [80, -100, 2.6], [-80, -105, 2.8]]) { const m = rock({ r: 10 * s, sy: 1.2, seed: x * 7 + z, col: desert ? '#c9a777' : '#8f8a9e', snowUp: snowy ? .45 : 2, detail: 2 }); m.position.set(x, -4, z); scene.add(m); }
   const trees = /forest|jungle|hamlet|river|warcamp/.test(place + JSON.stringify(w.cover || [])) ? 60 : desert ? 0 : 22;
-  for (let i = 0; i < trees; i++) { const side = i % 2 ? 1 : -1, x = side * (14 + R() * 50), z = -90 + R() * 130; const t = pine({ h: 4 + R() * 4, seed: i + 11, snow: snowy, col: /jungle/.test(place) ? '#2f7a3d' : '#2f6a4d' }); dropOn(scene, t, x, z, -.3); scene.add(t); }
+  const birchy = !/jungle|desert/.test(place) && (sc.year || 1941) >= 1900 ? .3 + R() * .25 : 0;   // trộn bạch dương với thông, tỉ lệ đổi theo cảnh
+  for (let i = 0; i < trees; i++) { const side = i % 2 ? 1 : -1, x = side * (14 + R() * 50), z = -90 + R() * 130; const t = R() < birchy ? birch({ h: 6 + R() * 3, seed: i, snow: snowy }) : pine({ h: 4 + R() * 4, seed: i + 11, snow: snowy, col: /jungle/.test(place) ? '#2f7a3d' : '#2f6a4d' }); dropOn(scene, t, x, z, -.3); scene.add(t); }
+  // Làng / trại: nhà gỗ, hàng rào, đống củi; chiến trường: hàng rào gãy, cột điện, ụ tuyết — mỗi cảnh đặt khác nhau.
+  if (!desert && !/jungle|airfield/.test(place)) { const nH = /warcamp|camp|village|hamlet|town/.test(place) ? 3 : 1;
+    for (let i = 0; i < nH; i++) { const side = (i + Math.floor(R() * 2)) % 2 ? 1 : -1, hx = side * (18 + R() * 14), hz = -30 - i * 12 - R() * 10; const hs = izba({ snow: snowy, w: 5 + R() * 2 }); dropOn(scene, hs, hx, hz); hs.rotation.y = (R() - .5) * .8; scene.add(hs); }
+    const fz = -12 - R() * 10; for (let i = 0; i < 9; i++) { if (R() < .2) continue; const px = (R() < .5 ? -1 : 1) * (10 + i * 2.4), post = new THREE.Mesh(new THREE.BoxGeometry(.18, 1.3, .18), new THREE.MeshLambertMaterial({ color: '#6b4a33' })); dropOn(scene, post, px, fz + (R() - .5) * .6, .55); post.rotation.z = (R() - .5) * .25; scene.add(post);
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(2.4, .12, .1), new THREE.MeshLambertMaterial({ color: '#7a5a3e' })); rail.position.set(px + 1.2, post.position.y + .3, post.position.z); rail.rotation.z = (R() - .5) * .2; scene.add(rail); }
+    if (!/warcamp|camp/.test(place)) for (let i = 0; i < 7; i++) { const pole = new THREE.Mesh(new THREE.CylinderGeometry(.1, .13, 6, 6), new THREE.MeshLambertMaterial({ color: '#5a4636' })); dropOn(scene, pole, -60 + i * 18, -45 - R() * 4, 3); scene.add(pole); const bar = new THREE.Mesh(new THREE.BoxGeometry(1.4, .1, .1), new THREE.MeshLambertMaterial({ color: '#5a4636' })); bar.position.set(pole.position.x, pole.position.y + 2.6, pole.position.z); scene.add(bar); }
+    if (snowy) for (let i = 0; i < 10; i++) { const m = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), new THREE.MeshLambertMaterial({ color: '#f4f7fb' })); m.scale.set(2 + R() * 3, .5 + R() * .5, 1.5 + R() * 2); dropOn(scene, m, (R() - .5) * 70, -50 + R() * 40, -.3); scene.add(m); } }
+
   if (/fortress|siege|wall|gate/.test(place + (w.battle || ''))) scene.add(wall({ x: 0, z: -18, w: ridge ? 32 : 44, h: 5.5, d: 3, seed: 21, snowTop: snowy }));
   if (/warcamp|camp/.test(place)) for (let i = 0; i < 6; i++) { const tent = new THREE.Mesh(new THREE.ConeGeometry(2.2, 2.6, 4), new THREE.MeshLambertMaterial({ color: '#d9c9a3', flatShading: true })); tent.castShadow = true; dropOn(scene, tent, (i % 2 ? 1 : -1) * (13 + (i >> 1) * 4 + R() * 2), -4 - (i >> 1) * 7, 1.3); tent.rotation.y = .78; scene.add(tent); }
   if (snowy || /rain/.test(weather)) scene.add(S.snow = snowfall(snowy ? 1600 : 2200, 80));
@@ -72,6 +81,8 @@ function landscape(S, sc, R) {
 
 // Máy bay theo thời kỳ: sau 1950 là phản lực mũi nhọn, 1930–1950 là tiêm kích cánh quạt mũi nhọn; dấu hiệu là vòng tròn màu của phe (không vẽ cờ thật).
 const MARK = { a: '#3c6fc4', b: '#c0392b' };
+// Màu xe tăng theo nước (sáng, phẳng như tranh phim mẫu): xanh Liên Xô, xám Đức, ô liu Mỹ / Anh.
+const TANK_COL = { su: '#5f8f3c', ru: '#5f8f3c', de: '#7c8075', us: '#6e7444', gb: '#7d7a52', fr: '#6f7a55', jp: '#8a7d55', vn: '#5f8a42', cn: '#5f8a42', it: '#a89a6a', pl: '#677049', fi: '#6a7a5a' };
 export function aircraft(sc, timeline, side, o = {}) {
   o = { nation: (timeline?.sides || [])[side === 'b' ? 1 : 0]?.id || '', ...o };
   const yr = sc.nativeStage?.period?.year || (/ww2/.test(String(timeline?.era || '')) ? 1942 : /modern|cold|vietnam|korea/.test(String(timeline?.era || '')) ? 1967 : 1940);
@@ -179,7 +190,7 @@ export function buildAuto(S, timeline) {
     if (!vlist.length) for (const v of (w.vehicles || [])) vlist.push([/plane|air/.test(v) ? 'plane' : /truck|jeep/.test(v) ? 'truck' : 'tank', 'b', 2]);
     let lane = 0;
     for (const [kind, side, n] of vlist) { const kit = kitSide(side), col = kit.helmet === 'helmet' && kit.helmetCol ? kit.helmetCol : kit.tunic;
-      for (let i = 0; i < n; i++) { const v = kind === 'tank' ? tank({ col, nation: (timeline?.sides || [])[side === 'b' ? 1 : 0]?.id || '' }) : kind === 'truck' ? truck({ col }) : aircraft(sc, timeline, side, { gear: false, bombs: /bomb/.test(JSON.stringify(units)), dive: units.some(u => u.side === side && /stuka|dive|ju.?87|sbd|dauntless|val\b/i.test(String(u.id || '') + ' ' + String(u.kind || '') + ' ' + String(u.type || ''))) }); const x = (lane % 2 ? 1 : -1) * (6.5 + (lane >> 1) * 4.5) + (i % 2 ? 4.2 : -1.2) + (R() - .5) * 1.6, z = (side === 'b' ? 0 : -24) + i * 9.5 + (R() - .5) * 2.4;
+      for (let i = 0; i < n; i++) { const nat = (timeline?.sides || [])[side === 'b' ? 1 : 0]?.id || '', v = kind === 'tank' ? tank({ col: TANK_COL[nat] || col, nation: nat }) : kind === 'truck' ? truck({ col }) : aircraft(sc, timeline, side, { gear: false, bombs: /bomb/.test(JSON.stringify(units)), dive: units.some(u => u.side === side && /stuka|dive|ju.?87|sbd|dauntless|val\b/i.test(String(u.id || '') + ' ' + String(u.kind || '') + ' ' + String(u.type || ''))) }); const x = (lane % 2 ? 1 : -1) * (6.5 + (lane >> 1) * 4.5) + (i % 2 ? 4.2 : -1.2) + (R() - .5) * 1.6, z = (side === 'b' ? 0 : -24) + i * 9.5 + (R() - .5) * 2.4;
         if (kind === 'plane') { v.position.set((i - (n - 1) / 2) * 7, 13 + i * 1.5, 48 + i * 4); v.rotation.y = Math.PI; v.userData.fly = -11; v.userData.side = side; v.userData.i = i; v.scale.setScalar(1.15); } else { dropOn(scene, v, x, z); v.rotation.y = Math.PI + (R() - .5) * .35; v.userData.side = side; v.userData.drive = (side === 'b' ? walkB : SD.moveA) ? -1.1 : 0; }
         if (kind !== 'plane') { const bl = new THREE.Mesh(new THREE.CircleGeometry(1, 24), new THREE.MeshBasicMaterial({ color: '#3a3833', transparent: true, opacity: .28, depthWrite: false })); bl.rotation.x = -Math.PI / 2; bl.scale.set(kind === 'tank' ? 2.3 : 1.6, kind === 'tank' ? 4 : 3, 1); bl.position.y = .05; bl.userData.noInk = true; v.add(bl); }   // bóng tiếp đất dưới xe
         v.userData.z0 = v.position.z; scene.add(v); vehicles.push(v); }
@@ -229,6 +240,10 @@ export function buildAuto(S, timeline) {
   { const snd = [], ground = vehicles.filter(v => !v.userData.fly && v.visible !== false), Rs = rng(7331 + Math.round(dur * 100) + (sc.place || '').length);
     if (planes.length) { const pass = Math.max(.5, Math.min(dur, (planes[0].position.z + 20) / 11)); snd.push({ kind: 'plane', t: 0, seconds: Math.min(dur, pass + 1.8), pan: 0, gain: 1.6 + .15 * Math.min(3, planes.length) }); }
     if (ground.length) snd.push({ kind: 'engine', t: 0, seconds: dur, pan: 0, gain: ground.some(v => v.userData.drive) ? 1.0 : .25 });
+    if (ground.some(v => v.userData.drive)) snd.push({ kind: 'tracks', t: 0, seconds: dur, pan: 0, gain: .9 });   // tiếng xích khi xe chạy
+    const divers = /stuka|dive|ju.?87|dauntless|sbd/i.test(JSON.stringify(sc.nativeStage?.battle?.units || [])) ? planes : [];   // máy bay bổ nhào: tiếng rít trước lúc thả bom
+    if (divers.length) { const p0 = divers[0], tDive = Math.max(0, (p0.position.z - 0) / 11 - 5.5); snd.push({ kind: 'dive', t: tDive, pan: 0, gain: 1.1 }); if (divers.length > 2) snd.push({ kind: 'dive', t: tDive + 1.6, pan: .4, gain: .8 }); }
+    if (/radio|wireless/i.test(JSON.stringify(sc.captions || []) + (sc.narration || ''))) snd.push({ kind: 'radio', t: 1 + Rs() * 2, pan: -.2, gain: .9 });
     if (L.airfield && !planes.length) snd.push({ kind: 'plane', t: 0, seconds: dur, pan: .3, gain: .5 });
     if (!L.indoor) snd.push({ kind: 'warbed', t: 0, seconds: dur, pan: 0, gain: 1.0 });
     // Súng xa nổ lẻ tẻ ở trận / trại tiền tuyến (không phải phòng họp, sân bay yên)
@@ -252,26 +267,35 @@ export function buildAuto(S, timeline) {
     for (const ac of leads) if (!convo.includes(ac)) ac.userData.o.talking = !!quoting && quoting.who === ac.userData.id && saying;
     const shotNow = (S.shots || []).find(q => T / dur >= q.a && T / dur < q.b), solo = shotNow && shotNow.focus && shotNow.focus.length === 1 ? convo.indexOf(shotNow.focus[0]) : -1;   // cận một người thì người đó là người nói
     if (convo.length > 1) { const turn = solo >= 0 ? solo : Math.floor(T / 2.6) % convo.length; convo.forEach((ac, i) => { const o = ac.userData.o, base = o.pose; o.talking = saying && (quoting ? quoting.who === ac.userData.id : i === turn) && !/fall|run|aim/.test(base);
-      if (o.talking && (base === 'stand' || base === 'talk')) o.pose = (Math.floor(T / 2.6) % 3 === 2) ? 'reach' : 'talk'; else if (!o.talking && (base === 'talk' || base === 'reach')) o.pose = 'stand';
+      if (o.talking && (base === 'stand' || base === 'talk')) o.pose = (Math.floor(T / 2.6) % 3 === 2) ? 'reach' : 'talk'; else if (!o.talking && (base === 'talk' || base === 'reach' || base === 'stand' || base === 'give')) o.pose = Math.floor(T / 2.6) % 4 === 3 ? 'give' : 'stand';   // người nghe thỉnh thoảng đưa đồ / chìa tay (tương tác như phim mẫu)
       o.tilt = o.talking ? Math.sin(T * 3.1 + i) * .06 : Math.sin(T * 1.3 + i) * .03 - .04; }); }
   };
   S.leads = leads; S.kitA = a; S.kitB = b;
   S.kitOf = id => { const x = (sc.actors || []).find(q => q.id === id); return x ? kitSide(x.side) : a; };
   const idx = (timeline?.scenes || []).indexOf(sc), prev = idx > 0 ? timeline.scenes[idx - 1] : null;
   S.shots = shotsFor(sc, L, leads, R, { walking: walkB && crowd.length > 0, vehicles, wallSide: L.wall, opener: !prev || prev.place !== sc.place || R() < .3 });
-  if (L.inside) S.sounds = [{ kind: 'engine', t: 0, seconds: dur, pan: 0, gain: 2 }];
-  if (L.inside) { const n = Math.max(1, Math.min(3, Math.round(dur / 4))); S.shots = Array.from({ length: n }, (_, i) => ({ a: i / n, b: (i + 1) / n, p0: [0, 1.55, 1.35], p1: [0, 1.5, 1.2], l0: [i % 2 ? .3 : -.2, 1.45, -2.5], l1: [i % 2 ? .2 : -.1, 1.4, -2.5], fov: i % 2 ? 54 : 62, move: 'drift', posFn: k => new THREE.Vector3(Math.sin(k * 20) * .012, 1.52 + Math.sin(k * 33) * .01, 1.3 - k * .12) })); }
+  if (L.inside) S.sounds = [{ kind: 'engine', t: 0, seconds: dur, pan: 0, gain: 2 }, { kind: 'tracks', t: 0, seconds: dur, pan: 0, gain: 1.2 }];
+  if (L.inside) {   // khoang lái: góc nhìn người lái, cận khe nhìn, cận đồng hồ, cận tay kéo cần — đổi góc mỗi ~2 giây như phim mẫu
+    const A = [
+      { p0: [0, 1.55, 1.35], p1: [0, 1.5, 1.2], l0: [-.2, 1.45, -2.5], l1: [-.1, 1.4, -2.5], fov: 62, posFn: k => new THREE.Vector3(Math.sin(k * 20) * .012, 1.52 + Math.sin(k * 33) * .01, 1.3 - k * .12) },
+      { p0: [0, 2.45, -.7], p1: [0, 2.48, -1.05], l0: [0, 2.6, -2.43], l1: [0, 2.6, -2.43], fov: 40 },
+      { p0: [-1.0, 1.35, -.9], p1: [-.95, 1.32, -1.15], l0: [-1.05, 1.2, -2.55], l1: [-1.0, 1.2, -2.55], fov: 40 },
+      { p0: [.95, 1.35, .15], p1: [.85, 1.3, 0], l0: [0, 1.0, -1.25], l1: [0, 1.0, -1.3], fov: 46 },
+      { p0: [1.0, 1.35, -.9], p1: [.95, 1.32, -1.15], l0: [1.0, 1.2, -2.55], l1: [.95, 1.2, -2.55], fov: 40 }];
+    const n = Math.max(2, Math.min(6, Math.round(dur / 2.2))); S.shots = Array.from({ length: n }, (_, i) => ({ a: i / n, b: (i + 1) / n, ...A[i % A.length], move: 'drift' })); }
   if (sc.view === 'cutaway' && !L.inside) {
-    let tk = vehicles.find(v => v.userData.turret); if (!tk) { tk = tank2({ col: SD.a.helmetCol && SD.a.helmet === 'helmet' ? SD.a.helmetCol : '#5f7d3a', nation: (timeline?.sides || [])[0]?.id || '' }); dropOn(scene, tk, 0, 4); tk.rotation.y = Math.PI / 2; scene.add(tk); vehicles.push(tk); const bl = new THREE.Mesh(new THREE.CircleGeometry(1, 24), new THREE.MeshBasicMaterial({ color: '#3a3833', transparent: true, opacity: .28, depthWrite: false })); bl.rotation.x = -Math.PI / 2; bl.scale.set(2.3, 4, 1); bl.position.y = .05; bl.userData.noInk = true; tk.add(bl); }
+    let tk = vehicles.find(v => v.userData.turret); if (!tk) { tk = tank2({ col: TANK_COL[(timeline?.sides || [])[0]?.id || ''] || (SD.a.helmetCol && SD.a.helmet === 'helmet' ? SD.a.helmetCol : '#5f7d3a'), nation: (timeline?.sides || [])[0]?.id || '' }); dropOn(scene, tk, 0, 4); tk.rotation.y = Math.PI / 2; scene.add(tk); vehicles.push(tk); const bl = new THREE.Mesh(new THREE.CircleGeometry(1, 24), new THREE.MeshBasicMaterial({ color: '#3a3833', transparent: true, opacity: .28, depthWrite: false })); bl.rotation.x = -Math.PI / 2; bl.scale.set(2.3, 4, 1); bl.position.y = .05; bl.userData.noInk = true; tk.add(bl); }
     tk.userData.drive = 0;
     for (const v of vehicles) if (v !== tk && !v.userData.fly && v.position.distanceTo(tk.position) < 14) v.visible = false;   // xe khác không che cảnh bổ dọc
-    const P = tk.position, n = Math.max(1, Math.min(3, Math.round(dur / 4)));
+    const P = tk.position;
     tk.updateMatrixWorld(true); const W = (x, y, z) => { const v = tk.localToWorld(new THREE.Vector3(x, y, z)); return [v.x, v.y, v.z]; };   // máy quay đứng ngang hông xe (trục x của xe), nhìn vào chỗ bổ
     const far = cutOpen(tk, new THREE.Vector3(...W(7, 2.4, 0)));
     [[-.1, .78, 2.0, 'calm'], [.35, .9, .35, 'grim'], [0, 1.66, -.4, 'worry'], [0, .78, -1.2, 'calm']].forEach(([x, y, z, face], i) => { const c = chibi({ kitDef: SD.a, face, pose: 'sit', h: 1.15, phase: i, mus: i === 1 }); c.position.set(far * .35 + x * .3, y, z); tk.add(c); });
     sc.explain = (sc.explain || []).filter(x => x.kind !== 'xray');
-    S.sounds = [{ kind: 'engine', t: 0, seconds: dur, pan: 0, gain: 1.4 }, { kind: 'warbed', t: 0, seconds: dur, pan: 0, gain: 1.3 }];
-    S.shots = Array.from({ length: n }, (_, i) => ({ a: i / n, b: (i + 1) / n, p0: W(-far * 8.4, 2.6 + i * .5, 1.4 - i * 1.5), p1: W(-far * 7.6, 2.4 + i * .5, .8 - i * 1.5), l0: W(far * .2, 1.25, .3 - i * .5), l1: W(far * .2, 1.25, 0 - i * .5), fov: 38, move: 'drift' }));
+    S.sounds = [{ kind: 'engine', t: 0, seconds: dur, pan: 0, gain: 1.4 }, { kind: 'warbed', t: 0, seconds: dur, pan: 0, gain: 1.3 }, ...(/radio|wireless/i.test(JSON.stringify(sc.captions || []) + (sc.narration || '')) ? [{ kind: 'radio', t: Math.min(dur - 2, 2.5), pan: -.3, gain: .9 }] : [])];
+    const crewZ = [2.0, .35, -.4, -1.2], crewY = [1.3, 1.45, 2.2, 1.3], m = Math.max(3, Math.min(7, Math.round(dur / 2.1)));   // toàn cảnh rồi cận từng người trong kíp, đổi góc mỗi ~2 giây
+    S.shots = Array.from({ length: m }, (_, i) => { if (i === 0 || i === m - 1) return { a: i / m, b: (i + 1) / m, p0: W(-far * 8.4, 2.6, 1.4), p1: W(-far * 7.4, 2.4, .6), l0: W(far * .2, 1.25, .3), l1: W(far * .2, 1.25, 0), fov: 38, move: 'drift' };
+      const c = (i - 1) % 4, z = crewZ[c], y = crewY[c]; return { a: i / m, b: (i + 1) / m, p0: W(-far * 2.6, y + .25, z + .5), p1: W(-far * 2.2, y + .2, z + .2), l0: W(far * .3, y, z), l1: W(far * .3, y, z), fov: 34, move: 'drift' }; });
   }
   if (L.airfield && !leads.length && !planes.length) { const V = (x, y, z) => [x, y, z], n = Math.max(2, Math.min(5, Math.round(dur / 4)));
     const kinds = ['row', 'low', 'high', 'row', 'low'];
@@ -283,11 +307,12 @@ export function buildAuto(S, timeline) {
 
 // Góc máy kiểu phim giải thích: cú máy ~4 giây, đổi liên tục giữa toàn cảnh, nhóm người, cận (hậu cảnh mờ), qua vai, góc thấp, nhìn sang phe kia, đi theo đoàn quân, cận xe.
 function shotsFor(sc, L, leads, R, ctx) {
-  const dur = Math.max(.5, sc.t1 - sc.t0), n = Math.max(2, Math.min(6, Math.round(dur / 4))), out = [], V = (x, y, z) => [x, y, z], sky = ctx.vehicles.filter(v => v.userData.fly);
+  const dur = Math.max(.5, sc.t1 - sc.t0), n = Math.max(2, Math.min(8, Math.round(dur / 2.3))), out = [], V = (x, y, z) => [x, y, z], sky = ctx.vehicles.filter(v => v.userData.fly);
   const kinds = sky.length ? ['sky', 'chase', ...(ctx.vehicles.some(q => !q.userData.fly) ? ['vehicle'] : [])] : [ctx.opener ? 'wide' : 'group'];
   const pool = sky.length ? ['sky', 'chase', ...(ctx.vehicles.some(q => !q.userData.fly) ? ['vehicle', 'vehicle'] : []), ...(leads.length ? ['group', 'close', 'low'] : ['track', 'wide'])] : !leads.length ? ['wide', ...(ctx.walking ? ['track', 'track'] : []), 'enemy', ...(ctx.vehicles.length ? ['vehicle', 'vehicle'] : [])] : L.indoor ? ['group', 'close', 'ots', 'close', ...(leads.length > 1 ? ['two', 'two'] : [])] : ['group', 'close', 'close', 'close', ...(leads.length > 1 ? ['two', 'two', 'two', 'ots'] : ['group']), 'low', ...(ctx.walking ? ['track'] : []), ...(ctx.wallSide ? ['enemy'] : []), ...(ctx.vehicles.length ? ['vehicle', 'vehicle'] : [])];
   let last = kinds[kinds.length - 1]; for (let i = kinds.length; i < n; i++) { let k; do { k = pool[Math.floor(R() * pool.length)]; } while (k === last && pool.length > 1); kinds.push(k); last = k; }
   if (L.indoor) kinds[0] = 'group';
+  if (sky.length && ctx.vehicles.some(q => !q.userData.fly)) kinds[kinds.length - 1] = 'vehicle';   // cảnh không kích kết bằng xe tăng đang bị đánh, không bỏ trống khung
   // Cắt đúng lúc câu mới bắt đầu (như phim mẫu): mỗi chỗ cắt dời về đầu câu gần nhất (lệch không quá 12% cảnh).
   const capF = (sc.captions || []).map(q => (q.t0 - sc.t0) / dur).filter(x => x > .08 && x < .92), edges = [0];
   for (let i = 1; i < n; i++) { const want = i / n, near = capF.reduce((b, x) => Math.abs(x - want) < Math.abs(b - want) ? x : b, want); edges.push(Math.abs(near - want) < .12 && near > edges[edges.length - 1] + .08 ? near : want); }

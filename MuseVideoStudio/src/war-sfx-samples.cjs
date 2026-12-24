@@ -11,7 +11,7 @@ const Ambient = require('./life-ambience.cjs');
 const DEFAULT_DIR = (() => { try { const p = process.resourcesPath && path.join(process.resourcesPath, 'life-assets', 'sfx'); if (p && fs.existsSync(p)) return p; } catch { } return path.join(__dirname, '..', 'assets', 'sfx'); })();
 // Âm lượng gốc từng loại (bản thu đã chuẩn hoá đỉnh ~ -1 dBFS khi đóng gói).
 const GAIN = { clash: .55, swish: .4, arrowhit: .4, spearhit: .45, arrow: .35, javelin: .4, hoof: .5, shout: .28, grunt: .25, rifle: .7, mg: .62, cannon: 1, boom: 1, shell: .95, farGun: .32, steps: .5, thud: .45, hit: .35, engine: .55, truck: .4, plane: .45, boat: .4, oars: .35, thunder: .8, warbed: .22, rain: .3, bomb: .8, dive: .7, rocket: .8, tracks: .45, radio: .3, fire: .4 };
-const LOOPS = new Set(['engine', 'truck', 'plane', 'boat', 'oars', 'warbed', 'hoof', 'fire']);
+const LOOPS = new Set(['engine', 'truck', 'plane', 'boat', 'oars', 'warbed', 'hoof', 'fire', 'tracks']);
 // Loại không có thư mục riêng thì mượn thư mục gần nhất.
 const SHELL_LEAD = .85;   // sự kiện «shell» tính từ lúc đạn bắt đầu hú; chưa có bản thu tiếng hú thì chỉ phát tiếng nổ, lùi .85 s cho khớp lúc chạm đất
 const BORROW = { clash: ['clash', 'hit'], spearhit: ['arrowhit'], arrow: ['arrow', 'swish'], javelin: ['javelin', 'swish'], farGun: ['farGun', 'rifle'], shell: ['shell', 'boom'], thud: ['thud', 'hit'], hit: ['hit', 'thud'], truck: ['truck', 'engine'], boat: ['boat', 'oars'], cannon: ['cannon', 'boom'] };

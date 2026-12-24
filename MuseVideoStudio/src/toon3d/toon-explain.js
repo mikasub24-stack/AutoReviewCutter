@@ -63,6 +63,19 @@ function map(c, W, H, it, k, era) {
   return true;
 }
 // Thẻ nhân chứng: tấm ảnh trắng nghiêng (chân dung vẽ của Muse, không phải ảnh thật) và nhãn tên.
+// Số liệu bật lên trên hình (như phim mẫu: nhiệt độ, tấn, cỡ nòng, số máy bay…): ô bo tròn số to + nhãn nhỏ, bật nảy rồi thu lại.
+// it.value (chuỗi số thật, vd «76 mm»), it.label, it.x / it.y (0–1, chỗ đặt), it.tone 'cold' | 'warn' | ''
+function fact(c, W, H, it, k) {
+  const u = H / 1080 * 1.4, q = Math.min(1, k * 7), out = Math.min(1, (1 - k) * 10), pop = q < 1 ? (q < .65 ? q / .65 * 1.18 : 1.18 - (q - .65) / .35 * .18) : 1, sc = pop * Math.min(1, out);
+  const x = (it.x ?? .78) * W, y = (it.y ?? .3) * H, bg = it.tone === 'cold' ? '#2f6fb3' : it.tone === 'warn' ? '#c0392b' : '#1d2026';
+  font(c, 78 * u, 900); const vw = c.measureText(it.value || '').width; font(c, 30 * u, 800); const lw = c.measureText(String(it.label || '').toUpperCase()).width;
+  const w = Math.max(vw, lw) + 70 * u, h = (it.label ? 150 : 108) * u;
+  c.save(); c.translate(x, y); c.scale(sc, sc); c.rotate(-.035); c.fillStyle = 'rgba(0,0,0,.25)'; rr(c, -w / 2 + 8 * u, -h / 2 + 10 * u, w, h, 22 * u); c.fill();
+  c.fillStyle = bg; rr(c, -w / 2, -h / 2, w, h, 22 * u); c.fill(); c.lineWidth = 6 * u; c.strokeStyle = '#fff'; c.stroke();
+  c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle'; font(c, 78 * u, 900); c.fillText(it.value || '', 0, it.label ? -18 * u : 0);
+  if (it.label) { font(c, 30 * u, 800); c.fillStyle = 'rgba(255,255,255,.85)'; c.fillText(String(it.label).toUpperCase(), 0, 44 * u); }
+  c.restore(); c.textAlign = 'left'; c.textBaseline = 'alphabetic'; return false;
+}
 function card(c, W, H, it, k, kit, frame) {
   const u = H / 1080; c.save(); if (frame) c.drawImage(frame, 0, 0, W, H); c.fillStyle = 'rgba(20,24,30,.45)'; c.fillRect(0, 0, W, H);
   const q = Math.min(1, k * 5), back = 1 + 1.7 * Math.pow(q - 1, 3) + .7 * Math.pow(q - 1, 2), cx = W * .5 + (1 - back) * W * .7, cy = H * .5; c.translate(cx, cy); c.rotate(-.05 + (1 - Math.min(1, q)) * .2);
@@ -113,7 +126,7 @@ export function drawExplain(c, W, H, sc, f, frame, ctx = {}) {
   const fade = Math.min(1, k * 8, (1 - k) * 8);
   c.save();
   if (it.kind !== 'stamp') c.globalAlpha = Math.max(0, Math.min(1, fade));
-  const full = it.kind === 'stamp' ? stamp(c, W, H, it, k) : it.kind === 'count' ? count(c, W, H, it, k, ctx.kitA) : it.kind === 'map' ? map(c, W, H, it, k, ctx.era) : it.kind === 'card' ? card(c, W, H, it, k, ctx.kitOf && ctx.kitOf(it.who), frame) : it.kind === 'quote' ? quote(c, W, H, it, k) : it.kind === 'object' ? object(c, W, H, it, k) : false;
+  const full = it.kind === 'stamp' ? stamp(c, W, H, it, k) : it.kind === 'count' ? count(c, W, H, it, k, ctx.kitA) : it.kind === 'map' ? map(c, W, H, it, k, ctx.era) : it.kind === 'card' ? card(c, W, H, it, k, ctx.kitOf && ctx.kitOf(it.who), frame) : it.kind === 'quote' ? quote(c, W, H, it, k) : it.kind === 'object' ? object(c, W, H, it, k) : it.kind === 'fact' ? fact(c, W, H, it, k) : false;
   c.restore(); return full;
 }
 export const xrayActive = (sc, f) => (sc.explain || []).some(x => x.kind === 'xray' && f >= x.f0 && f < x.f1);

@@ -1216,5 +1216,61 @@
   "lib": "Male Grunt/Yelling sounds (HaelDB, OpenGameArt)",
   "page": "https://opengameart.org/content/male-gruntyelling-sounds",
   "license": "CC0 1.0 (bản sao CC0 của zuujis-cc0 từ mục OpenGameArt; chưa đối chiếu trực tiếp trang gốc)"
+ },
+ {
+  "file": "bomb/whistle_ww2_1.wav",
+  "seconds": 2.4,
+  "lib": "Whizzbang Drop by SvennSound (Freesound), from original WW2 footage: falling bomb whistle, cut before the impact",
+  "page": "https://freesound.org/people/SvennSound/sounds/434739/",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "dive/fighter_dive_whine.wav",
+  "seconds": 8.0,
+  "lib": "G04-17 Fighter Dives with Whine by craigsmith (Freesound), vintage optical sound library",
+  "page": "https://freesound.org/people/craigsmith/sounds/437781/",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "rocket/whistling_rockets_1.wav",
+  "seconds": 8.0,
+  "lib": "S18-18 Whistling rockets by craigsmith (Freesound), vintage optical sound library",
+  "page": "https://freesound.org/people/craigsmith/sounds/675779/",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "rocket/whistling_rockets_2.wav",
+  "seconds": 8.0,
+  "lib": "S18-18 Whistling rockets by craigsmith (Freesound), vintage optical sound library",
+  "page": "https://freesound.org/people/craigsmith/sounds/675779/",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "tracks/t26_moving.wav",
+  "seconds": 13.8,
+  "lib": "t26_moving_01 by greatmganga (Freesound): a real Soviet T-26 tank moving, Parola tank museum, Finland, 2009",
+  "page": "https://freesound.org/people/greatmganga/sounds/329800/",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "tracks/tanks_close_up.wav",
+  "seconds": 30.0,
+  "lib": "G15-26 Tanks Close Up by craigsmith (Freesound), vintage optical sound library",
+  "page": "https://freesound.org/people/craigsmith/sounds/438122/",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "radio/morse_hf.wav",
+  "seconds": 8.0,
+  "lib": "Radio transmission morse code @4606.2kHz Poland by NebulousRoyale (Freesound)",
+  "page": "https://freesound.org/people/NebulousRoyale/sounds/343740/",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "radio/radio_static.wav",
+  "seconds": 6.0,
+  "lib": "Radio noise and static by LukaCafuka (Freesound), recorded from a radio receiver with a Zoom H1n",
+  "page": "https://freesound.org/people/LukaCafuka/sounds/753584/",
+  "license": "CC0 1.0"
  }
 ]

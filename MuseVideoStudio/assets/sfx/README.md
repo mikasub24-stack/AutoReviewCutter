@@ -16,8 +16,8 @@ Thư mục = loại tiếng (Live3D gửi sự kiện cùng tên): `rifle`, `rif
 `thunder`, `warbed` (gió), `warbed-rain`, `warbed-forest`, `warbed-night`, `warbed-water`, `fire`, `reload`, `shell-case`.
 Thêm bản thu: bỏ file WAV vào thư mục tương ứng, Muse tự chọn ngẫu nhiên.
 
-Live3D đã gửi sẵn các sự kiện sau nhưng chưa có bản thu thật CC0 nên đang im: `bomb` (bom rơi rít), `dive` (máy bay bổ nhào),
-`rocket` (súng phóng rốc-két), `tracks` (xích xe tăng), `radio` (bộ đàm). Có bản thu thì thả vào thư mục cùng tên là dùng ngay.
+Đã có bản thu thật CC0 từ Freesound (ghi nguồn trong `NGUON-VA-GIAY-PHEP.json`): `bomb` (còi bom rơi, cắt từ phim thời Thế chiến 2, dứt đúng lúc chạm đất),
+`dive` (máy bay tiêm kích bổ nhào rít), `rocket` (rốc-két rít), `tracks` (xích xe tăng: T-26 thật ở bảo tàng Parola; phát liền mạch), `radio` (mã Morse, nhiễu bộ đàm).
 
 Trận thời cổ: Live3D gửi thêm `arrow` (tên bay), `javelin` (lao), `hoof` (vó ngựa phi theo đội kỵ binh); đã có bản thu thật (xem dòng cuối).
 Bước hành quân (`steps`) và đá lăn nảy xuống sườn (`boom`) dùng bản thu có sẵn. Muốn có tiếng kiếm khiên, tên, vó ngựa: thả WAV CC0 vào thư mục tên trùng (`arrow`, `javelin`, `hoof`) và ghi nguồn vào `NGUON-VA-GIAY-PHEP.json`.

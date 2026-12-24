@@ -127,6 +127,7 @@ export function blast(scene, x, y, z, t0, big = 1) {
 export function bomb(scene, from, to, t0, t1) {
   const m = new THREE.Mesh(new THREE.CapsuleGeometry(.18, .5, 4, 8), new THREE.MeshLambertMaterial({ color: '#2c2c2c' })); m.visible = false; scene.add(m);
   const B = blast(scene, to.x, to.y, to.z, t1, 1.1);
+  (scene.userData.sounds ||= []).push({ kind: 'bomb', t: Math.max(0, t1 - 2.4), pan: Math.max(-1, Math.min(1, to.x / 25)), gain: .9 });   // còi bom rơi (bản thu 2,4 giây, dứt đúng lúc chạm đất)
   m.userData.flick = T => { const k = (T - t0) / (t1 - t0); m.visible = k >= 0 && k < 1; if (!m.visible) return; m.position.set(from.x + (to.x - from.x) * k, from.y + (to.y - from.y) * k * k, from.z + (to.z - from.z) * k); m.rotation.x = -.4 - k; };
   return [m, B];
 }

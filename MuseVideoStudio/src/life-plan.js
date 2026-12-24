@@ -849,11 +849,12 @@
   };
   const toonKindText = config => config.look === 'toon' ? (TOON_KINDS[config.toonKind] ? ['', TOON_KINDS[config.toonKind].text] : ['', 'KIỂU TẬP: Muse tự chọn một trong ba kiểu (đời sống bên trong một cỗ xe / đơn vị; trận đánh kể từng bước; chuyện một người có thật), khác kiểu với các tập gần đây nếu được.']) : [];
   const TOON_SCENE_RULES = [
-    '9t. TAB HOẠT HÌNH — HÌNH GIẢI THÍCH: mỗi cảnh có thể thêm «explain» là danh sách 0–2 hình chen vào lúc đọc câu số «s», mỗi hình đúng với câu đó và đúng nguồn:',
+    '9t. TAB HOẠT HÌNH — HÌNH GIẢI THÍCH: mỗi cảnh có thể thêm «explain» là danh sách 0–3 hình chen vào lúc đọc câu số «s», mỗi hình đúng với câu đó và đúng nguồn:',
     '   {"kind":"stamp","s":0,"text":"WINTER 1943"} nhãn ngày / nơi / nhiệt độ; {"kind":"count","s":2,"n":62,"left":7,"label":"graduates"} hàng người tượng trưng, mờ dần còn «left»; {"kind":"map","s":1,"from":"<nơi đi>","to":"<nơi đến>","fromLL":[vĩ độ,kinh độ],"toLL":[vĩ độ,kinh độ]} bản đồ có mũi tên (tọa độ thật);',
     '   {"kind":"card","s":0,"who":"<id trong cast>","name":"<tên thật>","note":"<vai trò ngắn>"} thẻ giới thiệu nhân chứng; {"kind":"quote","s":3,"who":"<tên người nói>","text":"<câu ngắn có trong nguồn>"} tờ giấy ghi câu nói; {"kind":"xray","s":1} nhìn xuyên công trình / xe thấy người bên trong; {"kind":"object","s":2,"what":"bread|helmet|shield|spear|rifle|letter|lamp|coin|bullet|boot|map|medal","label":"<chú thích ngắn>"} cận một vật trên nền tối.',
     '9u. TAB CHIẾN TRANH 2D — GÓC NHÌN: cảnh kể về người bên trong một phương tiện (xe tăng, máy bay, tàu) thì thêm "view":"inside" (nhìn từ chỗ ngồi của họ: bảng đồng hồ, cần lái, khe nhìn ra ngoài) hoặc "view":"cutaway" (bổ dọc phương tiện thấy cả kíp ngồi bên trong). Kiểu tập «đời sống bên trong» dùng hai góc này ở khoảng một phần ba số cảnh; cảnh khác bỏ trống.',
-    '   Dùng ở khoảng một nửa số cảnh, chọn loại hợp nhất với câu đang đọc (con số → count, đường đi → map, người mới xuất hiện → card, lời kể của nhân chứng → quote). Chữ trong explain viết tiếng Anh.'
+    '   {"kind":"fact","s":1,"value":"-30°C","label":"Moscow, Dec 1941","tone":"cold"} ô số liệu bật lên trên hình (nhiệt độ, tấn, cỡ nòng mm, tốc độ, số xe / máy bay, khoảng cách); "tone":"cold" cho nhiệt độ lạnh, "warn" cho thương vong; "x","y" 0–1 là chỗ đặt (bỏ trống thì góc phải trên). Chỉ ghi con số CÓ TRONG NGUỒN.',
+    '   Dùng ở gần hết các cảnh như phim mẫu (cứ vài giây lại có một hình bật lên), chọn loại hợp nhất với câu đang đọc (con số → fact hoặc count, đường đi → map, người mới xuất hiện → card, lời kể của nhân chứng → quote). Chữ trong explain viết tiếng Anh.'
   ];
   const WAR_TRUE_GUIDE = [
     'PHONG CÁCH KÊNH «Foxhole Letters», phim lịch sử 3D (khán giả nói tiếng Anh, thích chuyện có thật, có sức nặng, nhân văn, dựng công phu): mỗi tập kể MỘT CHUYỆN CÓ THẬT trong chiến tranh, như các kênh lịch sử kể chuyện (ví dụ Yarnhub), nhưng giọng riêng của kênh: chậm rãi, ấm, nhìn từ con người.',
@@ -1381,20 +1382,21 @@
 
   // ---------------------------------------------------------------- chuẩn hóa kịch bản (thô → dùng được), kèm danh sách cảnh báo
   // Hình giải thích của tab Hoạt hình (stamp / count / map / card / quote / xray / object): chỉ giữ đúng khuôn, chữ ngắn.
-  const EXPLAIN_KINDS = ['stamp', 'count', 'map', 'card', 'quote', 'xray', 'object'];
+  const EXPLAIN_KINDS = ['stamp', 'count', 'map', 'card', 'quote', 'xray', 'object', 'fact'];
   const EXPLAIN_OBJECTS = ['bread', 'helmet', 'shield', 'spear', 'rifle', 'letter', 'lamp', 'coin', 'bullet', 'boot', 'map', 'medal'];
   function explainOf(list) {
     const ll = v => Array.isArray(v) && v.length === 2 && v.every(Number.isFinite) && Math.abs(v[0]) <= 90 && Math.abs(v[1]) <= 180 ? [+v[0], +v[1]] : null;
-    return (Array.isArray(list) ? list : []).filter(x => x && EXPLAIN_KINDS.includes(x.kind)).slice(0, 2).map(x => {
+    return (Array.isArray(list) ? list : []).filter(x => x && EXPLAIN_KINDS.includes(x.kind)).slice(0, 3).map(x => {
       const o = { kind: x.kind, s: clamp(Math.round(num(x.s, 0)), 0, 12) };
       if (x.kind === 'stamp') o.text = flat(x.text).slice(0, 28);
       if (x.kind === 'count') { o.n = clamp(Math.round(num(x.n, 0)), 1, 100000000); o.left = clamp(Math.round(num(x.left, o.n)), 0, o.n); o.label = flat(x.label).slice(0, 40); }
       if (x.kind === 'map') { o.from = flat(x.from).slice(0, 40); o.to = flat(x.to).slice(0, 40); const a = ll(x.fromLL), b = ll(x.toLL); if (a) o.fromLL = a; if (b) o.toLL = b; }
       if (x.kind === 'card') { o.who = slug(x.who); o.name = flat(x.name).slice(0, 40); o.note = flat(x.note).slice(0, 60); }
       if (x.kind === 'quote') { o.who = flat(x.who).slice(0, 40); o.text = flat(x.text).slice(0, 200); }
+      if (x.kind === 'fact') { o.value = flat(x.value).slice(0, 14); o.label = flat(x.label).slice(0, 28); o.tone = ['cold', 'warn'].includes(String(x.tone)) ? String(x.tone) : ''; if (Number.isFinite(+x.x)) o.x = clamp(+x.x, .12, .88); if (Number.isFinite(+x.y)) o.y = clamp(+x.y, .12, .8); }
       if (x.kind === 'object') { o.what = EXPLAIN_OBJECTS.includes(String(x.what)) ? String(x.what) : 'letter'; o.label = flat(x.label).slice(0, 50); }
       return o;
-    }).filter(o => (o.kind !== 'stamp' || o.text) && (o.kind !== 'map' || (o.fromLL && o.toLL)) && (o.kind !== 'quote' || o.text));
+    }).filter(o => (o.kind !== 'stamp' || o.text) && (o.kind !== 'map' || (o.fromLL && o.toLL)) && (o.kind !== 'quote' || o.text) && (o.kind !== 'fact' || o.value));
   }
 
   function normalizeScript(rawScript) {
