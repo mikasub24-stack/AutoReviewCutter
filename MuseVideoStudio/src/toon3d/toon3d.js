@@ -102,6 +102,34 @@ export function plane(o = {}) {
   return G;
 }
 
+
+// Nổ / bụi kiểu hoạt hình: quả cầu cam chớp rồi cụm khói xám nở ra và tan.
+export function blast(scene, x, y, z, t0, big = 1) {
+  const G = new THREE.Group(); G.position.set(x, y, z);
+  const fire = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshBasicMaterial({ color: '#ffb347', transparent: true }));
+  const puffs = Array.from({ length: 6 }, (_, i) => { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshLambertMaterial({ color: '#b3b0aa', transparent: true, flatShading: true })); m.position.set(Math.cos(i) * .8, .3 + (i % 3) * .5, Math.sin(i * 1.7) * .8); G.add(m); return m; });
+  G.add(fire); G.visible = false; scene.add(G);
+  G.userData.flick = T => { const k = T - t0; G.visible = k >= 0 && k < 3.2; if (!G.visible) return; const e = Math.min(1, k / .25);
+    fire.scale.setScalar(big * (.4 + 1.6 * e) * Math.max(0, 1 - k / .6)); fire.material.opacity = Math.max(0, 1 - k / .6);
+    puffs.forEach((m, i) => { const g = Math.min(1, k / 1.2); m.scale.setScalar(big * (.2 + .75 * g) * (.7 + (i % 3) * .2)); m.position.y = .3 + (i % 3) * .5 + k * .7; m.material.opacity = Math.max(0, .9 - Math.max(0, k - 1) / 1.6); }); };
+  return G;
+}
+// Bom rơi từ máy bay: chấm đen rơi theo đường cong, chạm đất thì nổ.
+export function bomb(scene, from, to, t0, t1) {
+  const m = new THREE.Mesh(new THREE.CapsuleGeometry(.18, .5, 4, 8), new THREE.MeshLambertMaterial({ color: '#2c2c2c' })); m.visible = false; scene.add(m);
+  const B = blast(scene, to.x, to.y, to.z, t1, 1.1);
+  m.userData.flick = T => { const k = (T - t0) / (t1 - t0); m.visible = k >= 0 && k < 1; if (!m.visible) return; m.position.set(from.x + (to.x - from.x) * k, from.y + (to.y - from.y) * k * k, from.z + (to.z - from.z) * k); m.rotation.x = -.4 - k; };
+  return [m, B];
+}
+// Loạt đạn bắn xuống (vệt sáng) và bụi tung dọc đường bắn.
+export function strafe(scene, a, b, t0, n = 7) {
+  const out = [];
+  for (let i = 0; i < n; i++) { const k = i / (n - 1), p = new THREE.Vector3().lerpVectors(a, b, k); out.push(blast(scene, p.x, p.y, p.z, t0 + k * .9, .35)); }
+  const tr = new THREE.Mesh(new THREE.BoxGeometry(.06, .06, 3), new THREE.MeshBasicMaterial({ color: '#ffe08a' })); tr.visible = false; scene.add(tr); out.push(tr);
+  tr.userData.flick = T => { const k = (T - t0) / .9; tr.visible = k >= 0 && k < 1 && Math.floor(T * 20) % 2 === 0; if (tr.visible) { const p = new THREE.Vector3().lerpVectors(a, b, k); tr.position.set(p.x, p.y + 1.5, p.z + 1); tr.lookAt(p); } };
+  return out;
+}
+
 // ---------- nhân vật vẽ 2D (của Muse): đầu tròn to, thân ngắn, chân que, viền mực ----------
 const INK = '#2a2420';
 function shadeHex(h, k) { const c = new THREE.Color(h); return '#' + (k < 0 ? c.multiplyScalar(1 + k) : c.lerp(new THREE.Color(1, 1, 1), k)).getHexString(); }
