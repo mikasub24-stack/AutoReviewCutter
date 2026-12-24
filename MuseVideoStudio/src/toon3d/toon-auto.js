@@ -201,8 +201,8 @@ export function buildAuto(S, timeline) {
   // Không cho người đứng lọt vào xe: ai ở trong khung xe (rộng 3,6 × dài 7,4, theo hướng xe) thì đẩy ra ngoài hông xe gần nhất.
   { const people = []; scene.traverse(q => { if (q.userData && q.userData.cv && !(q.parent && q.parent.userData && q.parent.userData.turret) && q.parent === scene) people.push(q); });
     for (const v of vehicles) { if (v.userData.fly || v.visible === false) continue; const ca = Math.cos(v.rotation.y), sa = Math.sin(v.rotation.y), hw = v.userData.turret ? 2.3 : 1.7, hl = v.userData.turret ? 4.1 : 3.4;
-      for (const ac of people) { const dx = ac.position.x - v.position.x, dz = ac.position.z - v.position.z, lx = dx * ca - dz * sa, lz = dx * sa + dz * ca; if (Math.abs(lx) < hw && Math.abs(lz) < hl) {
-        const nx = (lx < 0 ? -1 : 1) * (hw + .45), wx = nx * ca + lz * sa, wz = -nx * sa + lz * ca; const ox = ac.position.x; dropOn(scene, ac, v.position.x + wx, v.position.z + wz); if (ac.userData.dx != null) ac.userData.dx += ac.position.x - ox; if (ac.userData.z0 != null) ac.userData.z0 = ac.position.z; } } } }
+      for (const ac of people) { const dx = ac.position.x - v.position.x, dz = ac.position.z - v.position.z, lx = dx * ca - dz * sa, lz = dx * sa + dz * ca; if (Math.abs(lx) < hw + .6 && Math.abs(lz) < hl + .6) {
+        const nx = (lx < 0 ? -1 : 1) * (hw + 1.1), wx = nx * ca + lz * sa, wz = -nx * sa + lz * ca; const ox = ac.position.x; dropOn(scene, ac, v.position.x + wx, v.position.z + wz); if (ac.userData.dx != null) ac.userData.dx += ac.position.x - ox; if (ac.userData.z0 != null) ac.userData.z0 = ac.position.z; } } } }
   // Máy bay trên đầu: bóng trên mặt đất; kịch bản nói ném bom / bắn phá thì bom rơi, đạn quét, nổ tung đất quanh phe bị đánh (không trúng người).
   const planes = vehicles.filter(v => v.userData.fly), airWhat = JSON.stringify(sc.nativeStage?.battle?.units || []) + ' ' + (w.battle || '') + ' ' + action + ' ' + (sc.fx || '');
   for (const p of planes) { const sh = new THREE.Mesh(new THREE.PlaneGeometry(9, 5), new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: .16, depthWrite: false })); sh.rotation.x = -Math.PI / 2; sh.visible = false; scene.add(sh); p.userData.shadow = sh;
@@ -214,11 +214,11 @@ export function buildAuto(S, timeline) {
   S.planes = planes;
   // Khói xả sau xe tăng / xe tải đang nổ máy (cụm tròn xám đậm bay lên, tan dần, như phim mẫu).
   for (const v of vehicles.filter(q => !q.userData.fly && q.visible !== false && (q.userData.turret || q.userData.drive)).slice(0, 6)) {
-    const pool = Array.from({ length: 6 }, (_, i) => { const m = fxSprite(v.userData.drive ? 'dark' : 'exhaust'); m.material.rotation = i; m.visible = false; scene.add(m); (scene.userData.near ||= []).push([m, 4.5]); return m; });   // khói xả vẽ tay có viền
+    const pool = Array.from({ length: 4 }, (_, i) => { const m = fxSprite(v.userData.drive ? 'dark' : 'exhaust'); m.material.rotation = i; m.visible = false; scene.add(m); (scene.userData.near ||= []).push([m, 4.5]); return m; });   // khói xả vẽ tay có viền
     const big = v.userData.drive ? 1 : .55;
     const per = 1.8, off = (v.position.x * 7.3) % per;
     anim.push({ userData: { flick: T => { v.updateMatrixWorld(true); pool.forEach((m, i) => { const k = ((T + off + i * per / pool.length) % per) / per; const src = v.localToWorld(new THREE.Vector3(i % 2 ? .55 : -.55, 1.45, -3.35)); m.visible = true;
-      m.position.set(src.x + k * 1.2, src.y + k * 2.6, src.z - k * 1.6 * (v.userData.drive ? -1 : 1)); m.scale.setScalar((.7 + k * 2.0) * big); m.material.opacity = Math.max(0, (v.userData.drive ? .95 : .8) * (1 - k * k)); }); } } });
+      m.position.set(src.x + k * 1.2, src.y + k * 2.6, src.z - k * 1.6 * (v.userData.drive ? -1 : 1)); m.scale.setScalar((.9 + k * 2.2) * big); m.material.opacity = k < .7 ? 1 : Math.max(0, 1 - (k - .7) / .3); /* cụm khói vẽ đặc, chỉ tan ở cuối */ }); } } });
   }
   // Lửa đầu nòng (sprite vàng, không viền mực) dùng chung cho pháo xe tăng và súng trường.
   const flashMat = (() => { const cv = document.createElement('canvas'); cv.width = cv.height = 128; const c = cv.getContext('2d'); c.translate(64, 64); c.fillStyle = '#ffd36b'; c.strokeStyle = '#2a2420'; c.lineWidth = 5; c.beginPath(); for (let i = 0; i < 16; i++) { const r = i % 2 ? 22 : 58, a = i * Math.PI / 8; c.lineTo(Math.cos(a) * r, Math.sin(a) * r); } c.closePath(); c.fill(); c.stroke(); c.fillStyle = '#fff6d8'; c.beginPath(); c.arc(0, 0, 16, 0, 7); c.fill(); const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return new THREE.SpriteMaterial({ map: t, depthWrite: false }); })();
@@ -345,7 +345,7 @@ function shotsFor(sc, L, leads, R, ctx) {
       p0 = V(gx, 1.6, 0); p1 = p0; l0 = V(0, 12, 0); l1 = l0; fov = 42;
       const shot = { a: edges[i], b: edges[i + 1], p0, p1, l0, l1, fov, kind };
       if (kind === 'sky') { shot.posFn = () => { const m = mid(); return new THREE.Vector3(gx, 1.6, Math.max(-30, Math.min(30, m.z - 10))); }; shot.lookFn = () => mid(); }
-      else { shot.posFn = () => { const m = mid(); return new THREE.Vector3(m.x + s * 7, m.y + 1.8, m.z + 15); }; shot.lookFn = () => { const m = mid(); return new THREE.Vector3(m.x, m.y - 3.5, m.z - 22); }; shot.fov = 46; }   // bay theo sau gần ngang tầm: thấy đường chân trời, máy bay rõ là đang bay
+      else { shot.posFn = () => { const m = mid(); return new THREE.Vector3(m.x + s * 9, m.y + 3, m.z + 30); }; shot.lookFn = () => { const m = mid(); return new THREE.Vector3(m.x, m.y - 4, m.z - 20); }; shot.fov = 44; }   // bay theo sau gần ngang tầm: thấy đường chân trời, máy bay rõ là đang bay
       out.push(shot); return; }
     else { p0 = V(4, 10, 32); p1 = V(3, 9, 27); l0 = V(0, 1.5, 0); l1 = V(0, 2, -2); }
     const move = kind === 'wide' || kind === 'enemy' ? (R() < .6 ? 'reveal' : 'drift') : kind === 'group' || kind === 'vehicle' ? (R() < .5 ? 'orbit' : 'reveal') : kind === 'ots' ? 'drift' : R() < .35 ? 'reveal' : 'drift';
