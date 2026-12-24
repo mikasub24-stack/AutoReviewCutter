@@ -158,7 +158,7 @@ export function drawChibi(c, o, t) {
   if (k.rifle && o.spear !== false) { c.save(); const aim = pose === 'aim' || pose === 'throw'; c.translate(aim ? 10 : 26, aim ? -150 : -110); c.rotate(aim ? -.06 : -1.15); c.beginPath(); c.roundRect(-20, -6, 150, 12, 4); fillStroke('#3b3b3b', 4); c.beginPath(); c.roundRect(-60, -9, 60, 20, 6); fillStroke('#7a5432', 4); c.restore(); }
   if (k.spear && o.spear !== false) { c.save(); c.translate(30, -150); c.rotate(pose === 'throw' || o.raise ? -.55 + Math.sin((t + ph) * 3) * .12 : -.08); c.beginPath(); c.roundRect(-4, -200 * k.spear, 8, 330 * k.spear, 4); fillStroke('#7a5432', 4); c.beginPath(); c.moveTo(-10, -200 * k.spear); c.lineTo(0, -238 * k.spear); c.lineTo(10, -200 * k.spear); c.closePath(); fillStroke('#d7dade', 4); c.restore(); }
   if (k.cape) { c.beginPath(); c.moveTo(-34, -168); c.quadraticCurveTo(-56, -90, -48, -50); c.lineTo(44, -50); c.quadraticCurveTo(52, -100, 34, -168); c.closePath(); fillStroke(k.cape, 5); }
-  const wave = Math.sin((t + ph) * 7) * .18, A = { stand: [.25, -.25], walk: [.25 + sw * .35, -.25 - sw * .35], run: [.6 + sw * .7, -.6 - sw * .7], point: [.3, -1.75 + wave * .3], cheer: [2.7 + wave, -2.7 - wave], throw: [.4, -2.7 + wave], guard: [1.25, -.5], fall: [2.2, -2.4], aim: [1.2, -1.45], sit: [.6, -.6] }[pose] || [.25, -.25];
+  const wave = Math.sin((t + ph) * 7) * .18, A = { stand: [.25, -.25], walk: [.25 + sw * .35, -.25 - sw * .35], run: [.6 + sw * .7, -.6 - sw * .7], point: [.3, -1.75 + wave * .3], cheer: [2.7 + wave, -2.7 - wave], throw: [.4, -2.7 + wave], guard: [1.25, -.5], fall: [2.2, -2.4], aim: [1.2, -1.45], sit: [.6, -.6], talk: [.3, -.95 + Math.sin((t + ph) * 4.5) * .4], reach: [.25, -1.5], give: [-1.2, -1.45] }[pose] || [.25, -.25];
   if (!k.modern) {
   // chân que + giày
   for (const s of [-1, 1]) { const a = pose === 'sit' ? -1.35 - s * .12 : sw * (run ? .75 : .45) * s; c.save(); c.translate(s * 14, -60); c.rotate(a); c.beginPath(); c.moveTo(0, 0); c.lineTo(0, 52); line(7); c.stroke(); c.beginPath(); c.ellipse(6 * (look < 0 ? 1 : 1), 54, 13, 7, 0, 0, 7); fillStroke('#4a3324', 4); c.restore(); }
@@ -221,7 +221,9 @@ export function drawChibi(c, o, t) {
     if (!blink && (face === 'calm' || face === 'grim' || face === 'angry')) { c.fillStyle = k.skin; for (const sd of [-1, 1]) { c.beginPath(); c.rect(sd * ex - 10, ey - 12, 20, 9); c.fill(); c.beginPath(); c.moveTo(sd * ex - 9, ey - 3); c.lineTo(sd * ex + 9, ey - 3); line(3.5); c.stroke(); } } }
   if (o.mus && !k.beard) { c.beginPath(); c.moveTo(-26, 24); c.quadraticCurveTo(-14, 10, 0, 18); c.quadraticCurveTo(14, 10, 26, 24); c.quadraticCurveTo(14, 30, 0, 24); c.quadraticCurveTo(-14, 30, -26, 24); c.fillStyle = o.musCol || '#3a2a20'; c.fill(); }
   if (k.beard) { c.beginPath(); c.moveTo(-34, 26); c.quadraticCurveTo(-30, 66, 0, 70); c.quadraticCurveTo(30, 66, 34, 26); c.quadraticCurveTo(0, 40, -34, 26); fillStroke('#3a2a20', 4); }
-  c.fillStyle = '#7a2b22'; if (face === 'shout' || face === 'scared' || face === 'ouch') { c.beginPath(); c.ellipse(0, 32, 11, 14, 0, 0, 7); c.fill(); line(4); c.stroke(); }
+  const flap = o.talking && Math.floor((t + ph) * 7.5) % 3 !== 0;   // đang nói: miệng mở / khép theo nhịp
+  c.fillStyle = '#7a2b22'; if (flap && face !== 'smile') { c.beginPath(); c.ellipse(0, 31, 9, 8 + 3 * Math.abs(Math.sin((t + ph) * 11)), 0, 0, 7); c.fill(); line(4); c.stroke(); }
+  else if (face === 'shout' || face === 'scared' || face === 'ouch') { c.beginPath(); c.ellipse(0, 32, 11, 14, 0, 0, 7); c.fill(); line(4); c.stroke(); }
   else if (face === 'smile') { c.beginPath(); c.arc(0, 26, 14, .15, Math.PI - .15); line(4); c.stroke(); }
   else if (face === 'worry' || face === 'angry') { c.beginPath(); c.moveTo(-10, 34); c.quadraticCurveTo(0, 26, 10, 34); line(4); c.stroke(); }
   else { c.beginPath(); c.moveTo(-9, 30); c.lineTo(9, 30); line(4); c.stroke(); }
@@ -230,13 +232,14 @@ export function drawChibi(c, o, t) {
 }
 // Một nhân vật trong cảnh: tấm hình đứng thẳng, luôn quay về máy quay, bóng tròn mềm dưới chân.
 const shadowTex = (() => { let t; return () => { if (t) return t; const cv = document.createElement('canvas'); cv.width = cv.height = 64; const c = cv.getContext('2d'), g = c.createRadialGradient(32, 32, 2, 32, 32, 30); g.addColorStop(0, 'rgba(40,40,60,.55)'); g.addColorStop(1, 'rgba(40,40,60,0)'); c.fillStyle = g; c.fillRect(0, 0, 64, 64); t = new THREE.CanvasTexture(cv); return t; }; })();
+const _wp = new THREE.Vector3();
 export function chibi(o) {
   const cv = document.createElement('canvas'); cv.width = 256; cv.height = 400; const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
   const h = o.h || 1.9, G = new THREE.Group();
   const card = new THREE.Mesh(new THREE.PlaneGeometry(h * 256 / 400, h), new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: .5, side: THREE.DoubleSide })); card.position.y = h / 2 - .04; G.add(card);
   const sh = new THREE.Mesh(new THREE.PlaneGeometry(h * .62, h * .28), new THREE.MeshBasicMaterial({ map: shadowTex(), transparent: true, depthWrite: false })); sh.rotation.x = -Math.PI / 2; sh.position.y = .03; sh.userData.noInk = true; G.add(sh);
   G.userData = { o, cv, tex, card, every: o.walk ? 1 : 3, n: 0 };
-  G.userData.step = (T, cam) => { const u = G.userData; if (u.n++ % u.every === 0 || u.n < 3) { drawChibi(cv.getContext('2d'), u.o, T); tex.needsUpdate = true; } const dx = cam.position.x - G.position.x, dz = cam.position.z - G.position.z; card.rotation.y = Math.atan2(dx, dz) - G.rotation.y; };
+  G.userData.step = (T, cam) => { const u = G.userData; if (u.n++ % u.every === 0 || u.n < 3) { drawChibi(cv.getContext('2d'), u.o, T); tex.needsUpdate = true; } const wp = G.getWorldPosition(_wp), dx = cam.position.x - wp.x, dz = cam.position.z - wp.z; let ry = G.rotation.y; for (let q = G.parent; q && !q.isScene; q = q.parent) ry += q.rotation.y; card.rotation.y = Math.atan2(dx, dz) - ry; };
   return G;
 }
 
@@ -303,7 +306,7 @@ export function createStage(canvas, W, H, auto = null) {
     S.scene.traverse(o => o.userData && o.userData.step && o !== S.snow && o.userData.step(lt, cam));
     // Nhìn xuyên (explain xray): mọi khối không phải người tạm thành kính xanh trong suốt, người vẫn rõ.
     const xr = (sc.explain || []).some(x => x.kind === 'xray' && f >= x.f0 && f < x.f1);
-    if (xr !== !!S.xray) { S.xray = xr; S.scene.traverse(o => { if (!o.isMesh || (o.parent && o.parent.userData && o.parent.userData.cv)) return; if (xr) { o.userData.mat0 = o.material; o.material = XRAY; } else if (o.userData.mat0) o.material = o.userData.mat0; }); }
+    if (xr !== !!S.xray) { S.xray = xr; let only = null; S.scene.traverse(o => { if (o.userData && o.userData.xray) (only ||= []).push(o); }); const under = o => { for (let q = o; q; q = q.parent) if (only.includes(q)) return true; return false; }; S.scene.traverse(o => { if (!o.isMesh || (o.parent && o.parent.userData && o.parent.userData.cv) || (only && !under(o))) return; if (xr) { o.userData.mat0 = o.material; o.material = XRAY; } else if (o.userData.mat0) o.material = o.userData.mat0; }); }
     // Cận cảnh có hậu cảnh mờ: vẽ hai lượt (nền không có nhân vật chính → lớp 2D làm mờ; rồi chỉ nhân vật chính trên nền trong suốt).
     const focus = c && c.dof && onPass ? (c.focus || S.leads || []).filter(Boolean) : null;
     if (focus && focus.length) {

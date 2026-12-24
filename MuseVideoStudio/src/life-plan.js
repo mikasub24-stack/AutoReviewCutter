@@ -852,6 +852,7 @@
     '9t. TAB HOẠT HÌNH — HÌNH GIẢI THÍCH: mỗi cảnh có thể thêm «explain» là danh sách 0–2 hình chen vào lúc đọc câu số «s», mỗi hình đúng với câu đó và đúng nguồn:',
     '   {"kind":"stamp","s":0,"text":"WINTER 1943"} nhãn ngày / nơi / nhiệt độ; {"kind":"count","s":2,"n":62,"left":7,"label":"graduates"} hàng người tượng trưng, mờ dần còn «left»; {"kind":"map","s":1,"from":"<nơi đi>","to":"<nơi đến>","fromLL":[vĩ độ,kinh độ],"toLL":[vĩ độ,kinh độ]} bản đồ có mũi tên (tọa độ thật);',
     '   {"kind":"card","s":0,"who":"<id trong cast>","name":"<tên thật>","note":"<vai trò ngắn>"} thẻ giới thiệu nhân chứng; {"kind":"quote","s":3,"who":"<tên người nói>","text":"<câu ngắn có trong nguồn>"} tờ giấy ghi câu nói; {"kind":"xray","s":1} nhìn xuyên công trình / xe thấy người bên trong; {"kind":"object","s":2,"what":"bread|helmet|shield|spear|rifle|letter|lamp|coin|bullet|boot|map|medal","label":"<chú thích ngắn>"} cận một vật trên nền tối.',
+    '9u. TAB CHIẾN TRANH 2D — GÓC NHÌN: cảnh kể về người bên trong một phương tiện (xe tăng, máy bay, tàu) thì thêm "view":"inside" (nhìn từ chỗ ngồi của họ: bảng đồng hồ, cần lái, khe nhìn ra ngoài) hoặc "view":"cutaway" (bổ dọc phương tiện thấy cả kíp ngồi bên trong). Kiểu tập «đời sống bên trong» dùng hai góc này ở khoảng một phần ba số cảnh; cảnh khác bỏ trống.',
     '   Dùng ở khoảng một nửa số cảnh, chọn loại hợp nhất với câu đang đọc (con số → count, đường đi → map, người mới xuất hiện → card, lời kể của nhân chứng → quote). Chữ trong explain viết tiếng Anh.'
   ];
   const WAR_TRUE_GUIDE = [
@@ -1458,6 +1459,7 @@
         ...(PLACES[place] && PLACES[place].war && warSpecFrom(s.war, narration) ? { war: warSpecFrom(s.war, narration) } : {}),
         extras: place === 'train' ? clamp(Math.round(num(s.extras, film ? 0 : 3)), 0, 6) : 0, actors: fixedLook,
         ...(!film && explainOf(s.explain).length ? { explain: explainOf(s.explain) } : {}),
+        ...(!film && ['inside', 'cutaway'].includes(String(s.view || '')) ? { view: String(s.view) } : {}),
         ...(!film && Object.hasOwn(s,'nativeStage') ? {nativeStage:s.nativeStage} : {}),
         ...(film ? {
           action: flat(s.action).slice(0, 300), pace: paceOf(s.pace), speaker: fixedLook.some(a=>a.id===s.speaker) ? s.speaker : '',
@@ -1572,6 +1574,7 @@
         t0: +t.toFixed(3), t1: +(t + dur).toFixed(3), place: sc.place, tod: sc.tod, mood: sc.mood || '', ...(sc.fx ? { fx: sc.fx } : {}), ...(sc.war ? { war: sc.war } : {}), cam: { mode: cam, focus, amount: cam === 'push' || cam === 'pull' ? 0.16 : 0 },
         ...(!film && Object.hasOwn(sc,'nativeStage') ? {nativeStage:bindNativeCueTimes(sc.nativeStage,sc.narration,spoken,lead,dur)} : {}),
         extras: sc.extras || 0, actors, captions, noFadeIn: i === 0, noFadeOut: i === script.scenes.length - 1,
+        ...(sc.view ? { view: sc.view } : {}),
         ...(sc.explain && sc.explain.length && times.length ? { explain: sc.explain.map(x => { const k = times[Math.min(x.s, times.length - 1)], a = clamp((lead + k.t0) / dur, 0, .9); return { ...x, f0: +a.toFixed(4), f1: +clamp(a + Math.max(3.2, k.t1 - k.t0) / dur, a + .05, .99).toFixed(4) }; }) } : {})
       };
       if (film) {

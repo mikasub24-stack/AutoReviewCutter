@@ -169,3 +169,38 @@ export function tank2(o = {}) {
   const br = mesh(new THREE.CylinderGeometry(.1, .11, 3.3, 10), dk, 0, 2.22, 2.85); br.rotation.x = Math.PI / 2; tur.add(br); const mz = mesh(new THREE.CylinderGeometry(.15, .15, .45, 10), dk, 0, 2.22, 4.45); mz.rotation.x = Math.PI / 2; tur.add(mz);
   G.add(tur); G.userData.turret = tur; return G;
 }
+
+// ---------- bên trong xe (nhìn từ ghế lái): bảng đồng hồ, khe nhìn ra ngoài trôi theo xe chạy, hai tay găng trắng kéo cần lái ----------
+function panelTex() {
+  const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 512; const c = cv.getContext('2d'), INK = '#2a2420';
+  c.fillStyle = '#5d6b45'; c.fillRect(0, 0, 1024, 512); c.lineWidth = 8; c.strokeStyle = INK; c.strokeRect(4, 4, 1016, 504);
+  const box = (x, y, w, h) => { c.fillStyle = '#4c5838'; c.fillRect(x, y, w, h); c.lineWidth = 6; c.strokeStyle = INK; c.strokeRect(x, y, w, h); };
+  box(40, 150, 430, 300); box(554, 150, 430, 300);
+  const gauge = (x, y, r, a) => { c.beginPath(); c.arc(x, y, r, 0, 7); c.fillStyle = '#f4f1e6'; c.fill(); c.lineWidth = 6; c.strokeStyle = INK; c.stroke(); for (let i = 0; i < 9; i++) { const q = Math.PI * (.8 + i * .175); c.beginPath(); c.moveTo(x + Math.cos(q) * r * .75, y + Math.sin(q) * r * .75); c.lineTo(x + Math.cos(q) * r * .9, y + Math.sin(q) * r * .9); c.lineWidth = 3; c.stroke(); } c.beginPath(); c.moveTo(x, y); c.lineTo(x + Math.cos(a) * r * .7, y + Math.sin(a) * r * .7); c.lineWidth = 5; c.strokeStyle = '#c0392b'; c.stroke(); };
+  [[110, 240, 46, 4], [220, 240, 46, 3.6], [330, 240, 46, 4.4], [420, 240, 34, 3.9], [140, 360, 34, 4.2], [250, 360, 34, 3.4]].forEach(([x, y, r, a]) => gauge(x, y, r, a));
+  for (let i = 0; i < 8; i++) { c.fillStyle = i % 3 ? '#e9e2c9' : '#d9b44a'; c.fillRect(610 + i * 42, 300, 28, 58); c.lineWidth = 4; c.strokeStyle = INK; c.strokeRect(610 + i * 42, 300, 28, 58); }
+  for (const [x, col] of [[640, '#e74c3c'], [720, '#2ecc71'], [800, '#2ecc71'], [880, '#e74c3c']]) { c.beginPath(); c.arc(x, 220, 18, 0, 7); c.fillStyle = col; c.fill(); c.lineWidth = 4; c.strokeStyle = INK; c.stroke(); }
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+function viewTex(snowy) {
+  const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 128; const c = cv.getContext('2d');
+  const g = c.createLinearGradient(0, 0, 0, 128); g.addColorStop(0, snowy ? '#cfe3f2' : '#9ccbe9'); g.addColorStop(1, '#f2f6fa'); c.fillStyle = g; c.fillRect(0, 0, 1024, 128);
+  c.fillStyle = snowy ? '#f4f7fa' : '#a7c07a'; c.fillRect(0, 92, 1024, 36);
+  for (let i = 0; i < 26; i++) { const x = i * 40 + (i * 37 % 13), h = 30 + (i * 53 % 25); c.fillStyle = '#2f6a4d'; c.beginPath(); c.moveTo(x, 94); c.lineTo(x + 12, 94 - h); c.lineTo(x + 24, 94); c.fill(); if (snowy) { c.fillStyle = '#fff'; c.beginPath(); c.moveTo(x + 7, 94 - h * .55); c.lineTo(x + 12, 94 - h); c.lineTo(x + 17, 94 - h * .55); c.fill(); } }
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; return t;
+}
+export function interior(scene, o = {}) {
+  const G = new THREE.Group(), wall = tmat2('#d9d1b6'), INK = '#2a2420';
+  const room = new THREE.Mesh(new THREE.BoxGeometry(5.2, 3, 4.4), new THREE.MeshLambertMaterial({ color: '#cfc7aa', side: THREE.BackSide })); room.position.set(0, 1.5, -.4); room.receiveShadow = true; G.add(room);
+  const panel = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 2.1), new THREE.MeshBasicMaterial({ map: panelTex() })); panel.position.set(0, 1.35, -2.55); G.add(panel);
+  const slitFrame = mesh(new THREE.BoxGeometry(2.4, .7, .12), tmat('#4c5838'), 0, 2.6, -2.5); G.add(slitFrame);
+  const vt = viewTex(o.snowy !== false); vt.repeat.set(.5, 1); const slit = new THREE.Mesh(new THREE.PlaneGeometry(2.1, .45), new THREE.MeshBasicMaterial({ map: vt })); slit.position.set(0, 2.6, -2.43); slit.userData.noInk = true; G.add(slit);
+  for (const [x, y, col, r, h] of [[2.1, 1.6, '#c0392b', .14, .7], [-2.1, 1.3, '#9aa0a4', .16, 1.1], [-1.8, 1.3, '#9aa0a4', .16, 1.1]]) { const m = mesh(new THREE.CylinderGeometry(r, r, h, 14), tmat(col), x, y, -2.3); G.add(m); }
+  const levers = [], arms = [];
+  for (const s of [-1, 1]) { const lv = new THREE.Group(); lv.add(mesh(new THREE.CylinderGeometry(.04, .04, 1.1, 8), tmat('#2f3133'), 0, .55, 0)); lv.add(mesh(new THREE.SphereGeometry(.09, 10, 8), tmat('#2f3133'), 0, 1.1, 0)); lv.position.set(s * .55, -.15, -1.45); G.add(lv); levers.push(lv);
+    const arm = new THREE.Group(), sl = mesh(new THREE.CylinderGeometry(.085, .11, 1.1, 12), tmat(o.sleeve || '#6d7046'), 0, 0, .6); sl.rotation.x = Math.PI / 2; arm.add(sl);
+    const gl = mesh(new THREE.SphereGeometry(.13, 14, 10), tmat('#f6f2ec'), 0, 0, 0); gl.scale.set(1, .85, 1.1); arm.add(gl); arm.position.set(s * .55, 1.2, -1.25); G.add(arm); arms.push(arm); }
+  G.userData.step = T => { vt.offset.x = (T * .06) % 1; levers.forEach((lv, i) => { const a = Math.sin(T * 1.7 + i * 2.2) * .22; lv.rotation.x = a; const top = new THREE.Vector3(0, 1.1, 0).applyEuler(lv.rotation).add(lv.position); arms[i].position.copy(top); arms[i].lookAt(top.x * 1.5, top.y - 1.6, 1.0); }); };
+  const lamp = new THREE.PointLight('#fff1d8', 1.2, 9); lamp.position.set(0, 2.8, 0); G.add(lamp);
+  scene.add(G); return G;
+}
