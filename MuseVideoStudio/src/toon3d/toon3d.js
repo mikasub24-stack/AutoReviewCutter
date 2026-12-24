@@ -87,27 +87,34 @@ export const KITS = {
 };
 // face: 'calm' | 'shout' | 'worry' | 'smile' | 'grim'
 export function drawChibi(c, o, t) {
-  const k = KITS[o.kit] || KITS.mac, sw = o.walk ? Math.sin((t + (o.phase || 0)) * 8.5) : 0, bob = o.walk ? Math.abs(sw) * 4 : Math.sin((t + (o.phase || 0)) * 2) * 1.2, face = o.face || 'calm', look = o.look || 1;
-  const W = c.canvas.width, H = c.canvas.height; c.clearRect(0, 0, W, H); c.save(); c.translate(W / 2, H - 14); if (look < 0) c.scale(-1, 1); c.translate(0, -bob); c.lineJoin = c.lineCap = 'round';
+  // pose: stand | walk | run | point | cheer | throw | guard | fall ; tilt: nghiêng đầu ; eye: [dx, dy] hướng nhìn ; blink tự động theo phase
+  const k = KITS[o.kit] || KITS.mac, pose = o.pose || (o.walk ? 'walk' : 'stand'), ph = o.phase || 0, moving = pose === 'walk' || pose === 'run', run = pose === 'run';
+  const sw = moving ? Math.sin((t + ph) * (run ? 13 : 8.5)) : 0, bob = moving ? Math.abs(sw) * (run ? 7 : 4) : Math.sin((t + ph) * 2) * 1.2, look = o.look || 1;
+  const face = o.face || 'calm', blink = ((t + ph * 3.7) % 3.4) < .13, eye = o.eye || [0, 0];
+  const W = c.canvas.width, H = c.canvas.height; c.clearRect(0, 0, W, H); c.save(); c.translate(W / 2, H - 14); if (look < 0) c.scale(-1, 1);
+  if (pose === 'fall') { c.translate(-10, -40); c.scale(.62, .62); c.rotate(-1.4); }
+  c.translate(0, -bob); if (run) c.rotate(.13); if (pose === 'cheer') c.translate(0, -Math.abs(Math.sin((t + ph) * 6)) * 10); c.lineJoin = c.lineCap = 'round';
   const line = (w = 6) => { c.lineWidth = w; c.strokeStyle = INK; };
   const fillStroke = (f, w) => { c.fillStyle = f; c.fill(); line(w); c.stroke(); };
   // giáo sau lưng (vẽ trước thân)
-  if (k.spear && o.spear !== false) { c.save(); c.translate(30, -150); c.rotate(o.raise ? -.35 : -.08); c.beginPath(); c.roundRect(-4, -200 * k.spear, 8, 330 * k.spear, 4); fillStroke('#7a5432', 4); c.beginPath(); c.moveTo(-10, -200 * k.spear); c.lineTo(0, -238 * k.spear); c.lineTo(10, -200 * k.spear); c.closePath(); fillStroke('#d7dade', 4); c.restore(); }
+  if (k.spear && o.spear !== false) { c.save(); c.translate(30, -150); c.rotate(pose === 'throw' || o.raise ? -.55 + Math.sin((t + ph) * 3) * .12 : -.08); c.beginPath(); c.roundRect(-4, -200 * k.spear, 8, 330 * k.spear, 4); fillStroke('#7a5432', 4); c.beginPath(); c.moveTo(-10, -200 * k.spear); c.lineTo(0, -238 * k.spear); c.lineTo(10, -200 * k.spear); c.closePath(); fillStroke('#d7dade', 4); c.restore(); }
   if (k.cape) { c.beginPath(); c.moveTo(-34, -168); c.quadraticCurveTo(-56, -90, -48, -50); c.lineTo(44, -50); c.quadraticCurveTo(52, -100, 34, -168); c.closePath(); fillStroke(k.cape, 5); }
   // chân que + giày
-  for (const s of [-1, 1]) { const a = sw * .45 * s; c.save(); c.translate(s * 14, -60); c.rotate(a); c.beginPath(); c.moveTo(0, 0); c.lineTo(0, 52); line(7); c.stroke(); c.beginPath(); c.ellipse(6 * (look < 0 ? 1 : 1), 54, 13, 7, 0, 0, 7); fillStroke('#4a3324', 4); c.restore(); }
+  for (const s of [-1, 1]) { const a = sw * (run ? .75 : .45) * s; c.save(); c.translate(s * 14, -60); c.rotate(a); c.beginPath(); c.moveTo(0, 0); c.lineTo(0, 52); line(7); c.stroke(); c.beginPath(); c.ellipse(6 * (look < 0 ? 1 : 1), 54, 13, 7, 0, 0, 7); fillStroke('#4a3324', 4); c.restore(); }
   // thân: áo chẽn hình chuông ngắn
   c.beginPath(); c.moveTo(-30, -170); c.quadraticCurveTo(-36, -110, -44, -62); c.quadraticCurveTo(0, -50, 44, -62); c.quadraticCurveTo(36, -110, 30, -170); c.quadraticCurveTo(0, -178, -30, -170); c.closePath(); fillStroke(k.tunic, 6);
   c.save(); c.clip(); c.fillStyle = k.tunic2; c.fillRect(8, -180, 50, 130); c.restore(); c.beginPath(); c.moveTo(-30, -170); c.quadraticCurveTo(-36, -110, -44, -62); c.quadraticCurveTo(0, -50, 44, -62); c.quadraticCurveTo(36, -110, 30, -170); c.quadraticCurveTo(0, -178, -30, -170); line(6); c.stroke();
   c.beginPath(); c.roundRect(-36, -104, 72, 10, 4); fillStroke('#6b4a2c', 4); c.beginPath(); c.roundRect(-6, -106, 12, 14, 3); fillStroke('#d8b04a', 3);
   // tay
   const arm = (s, ang) => { c.save(); c.translate(s * 28, -158); c.rotate(ang); c.beginPath(); c.moveTo(0, 0); c.lineTo(0, 46); line(16); c.stroke(); c.lineWidth = 10; c.strokeStyle = k.tunic; c.stroke(); c.beginPath(); c.arc(0, 50, 9, 0, 7); fillStroke(k.skin, 4); c.restore(); };
-  arm(-1, o.raise ? 2.6 : .25 + sw * .35); arm(1, o.raise ? -.6 : -.25 - sw * .35);
+  const wave = Math.sin((t + ph) * 7) * .18, A = { stand: [.25, -.25], walk: [.25 + sw * .35, -.25 - sw * .35], run: [.6 + sw * .7, -.6 - sw * .7], point: [.3, -1.75 + wave * .3], cheer: [2.7 + wave, -2.7 - wave], throw: [.4, -2.7 + wave], guard: [1.25, -.5], fall: [2.2, -2.4] }[pose] || [.25, -.25];
+  arm(-1, o.raise ? 2.6 : A[0]); arm(1, o.raise ? -.6 : A[1]);
+  const shY = pose === 'guard' ? -38 : 0;
   // khiên
-  if (k.shield === 'round' && o.shield !== false) { c.beginPath(); c.arc(-30, -112, 40, 0, 7); fillStroke(k.shieldCol, 6); c.beginPath(); c.arc(-30, -112, 30, 0, 7); c.lineWidth = 3; c.strokeStyle = 'rgba(80,50,20,.5)'; c.stroke(); c.beginPath(); c.arc(-30, -112, 7, 0, 7); fillStroke('#e4c27a', 3); }
-  if (k.shield === 'spara' && o.shield !== false) { c.beginPath(); c.roundRect(-62, -176, 48, 120, 8); fillStroke(k.shieldCol, 6); c.strokeStyle = 'rgba(90,60,25,.55)'; c.lineWidth = 3; for (let y = -166; y < -60; y += 11) { c.beginPath(); c.moveTo(-58, y); c.lineTo(-18, y); c.stroke(); } }
+  if (k.shield === 'round' && o.shield !== false) { c.beginPath(); c.arc(-30, -112 + shY, 40, 0, 7); fillStroke(k.shieldCol, 6); c.beginPath(); c.arc(-30, -112 + shY, 30, 0, 7); c.lineWidth = 3; c.strokeStyle = 'rgba(80,50,20,.5)'; c.stroke(); c.beginPath(); c.arc(-30, -112 + shY, 7, 0, 7); fillStroke('#e4c27a', 3); }
+  if (k.shield === 'spara' && o.shield !== false) { c.beginPath(); c.roundRect(-62, -176 + shY, 48, 120, 8); fillStroke(k.shieldCol, 6); c.strokeStyle = 'rgba(90,60,25,.55)'; c.lineWidth = 3; for (let y = -166 + shY; y < -60 + shY; y += 11) { c.beginPath(); c.moveTo(-58, y); c.lineTo(-18, y); c.stroke(); } }
   // đầu to
-  c.save(); c.translate(0, -238);
+  c.save(); c.translate(0, -238); c.rotate((o.tilt || 0) + (pose === 'cheer' ? Math.sin((t + ph) * 6) * .08 : 0) + (run ? -.1 : 0));
   c.beginPath(); c.ellipse(0, 0, 64, 62, 0, 0, 7); fillStroke(k.skin, 6);
   if (k.helmet === 'bronze') { c.beginPath(); c.moveTo(-66, 2); c.quadraticCurveTo(-66, -70, 0, -70); c.quadraticCurveTo(66, -70, 66, 2); c.lineTo(52, 4); c.quadraticCurveTo(48, -30, 0, -34); c.quadraticCurveTo(-48, -30, -52, 4); c.closePath(); fillStroke('#c8963f', 6); c.fillStyle = 'rgba(255,240,190,.45)'; c.beginPath(); c.ellipse(-22, -50, 20, 8, -.3, 0, 7); c.fill();
     c.beginPath(); c.moveTo(-40, -66); c.quadraticCurveTo(0, -120, 44, -64); c.quadraticCurveTo(0, -92, -40, -66); fillStroke(k.crest, 5); }
@@ -115,12 +122,13 @@ export function drawChibi(c, o, t) {
   // mặt
   c.fillStyle = INK; const ex = 22, ey = 4;
   if (face === 'smile') { for (const s of [-1, 1]) { c.beginPath(); c.arc(s * ex, ey + 4, 9, Math.PI * 1.1, Math.PI * 1.9); line(5); c.stroke(); } }
-  else { for (const s of [-1, 1]) { c.beginPath(); c.ellipse(s * ex, ey, 6.5, face === 'shout' ? 9 : 8, 0, 0, 7); c.fill(); c.fillStyle = '#fff'; c.beginPath(); c.arc(s * ex + 2, ey - 3, 2.2, 0, 7); c.fill(); c.fillStyle = INK; } }
-  line(4); for (const s of [-1, 1]) { c.beginPath(); const tilt = face === 'worry' ? -.35 : face === 'grim' || face === 'shout' ? .35 : 0; c.moveTo(s * (ex - 10), ey - 18 + s * tilt * 6 * (face === 'worry' ? -1 : 1)); c.lineTo(s * (ex + 10), ey - 18 - s * tilt * 6 * (face === 'worry' ? -1 : 1)); c.stroke(); }
+  else if (blink || face === 'ouch') { for (const s of [-1, 1]) { c.beginPath(); if (face === 'ouch') { c.moveTo(s * ex - 7, ey - 6); c.lineTo(s * ex + 7 * s, ey); c.lineTo(s * ex - 7, ey + 6); } else { c.moveTo(s * ex - 8, ey + 1); c.lineTo(s * ex + 8, ey + 1); } line(5); c.stroke(); } }
+  else { for (const s of [-1, 1]) { const big = face === 'shout' || face === 'scared'; c.beginPath(); c.ellipse(s * ex + eye[0], ey + eye[1], big ? 7.5 : 6.5, big ? 10 : 8, 0, 0, 7); c.fill(); c.fillStyle = '#fff'; c.beginPath(); c.arc(s * ex + 2 + eye[0], ey - 3 + eye[1], 2.2, 0, 7); c.fill(); c.fillStyle = INK; } }
+  line(4); for (const s of [-1, 1]) { c.beginPath(); const tilt = face === 'worry' || face === 'scared' ? -.35 : face === 'grim' || face === 'shout' || face === 'angry' ? .45 : 0; c.moveTo(s * (ex - 10), ey - 18 + s * tilt * 6 * (face === 'worry' ? -1 : 1)); c.lineTo(s * (ex + 10), ey - 18 - s * tilt * 6 * (face === 'worry' ? -1 : 1)); c.stroke(); }
   if (k.beard) { c.beginPath(); c.moveTo(-34, 26); c.quadraticCurveTo(-30, 66, 0, 70); c.quadraticCurveTo(30, 66, 34, 26); c.quadraticCurveTo(0, 40, -34, 26); fillStroke('#3a2a20', 4); }
-  c.fillStyle = '#7a2b22'; if (face === 'shout') { c.beginPath(); c.ellipse(0, 32, 11, 14, 0, 0, 7); c.fill(); line(4); c.stroke(); }
+  c.fillStyle = '#7a2b22'; if (face === 'shout' || face === 'scared' || face === 'ouch') { c.beginPath(); c.ellipse(0, 32, 11, 14, 0, 0, 7); c.fill(); line(4); c.stroke(); }
   else if (face === 'smile') { c.beginPath(); c.arc(0, 26, 14, .15, Math.PI - .15); line(4); c.stroke(); }
-  else if (face === 'worry') { c.beginPath(); c.moveTo(-10, 34); c.quadraticCurveTo(0, 26, 10, 34); line(4); c.stroke(); }
+  else if (face === 'worry' || face === 'angry') { c.beginPath(); c.moveTo(-10, 34); c.quadraticCurveTo(0, 26, 10, 34); line(4); c.stroke(); }
   else { c.beginPath(); c.moveTo(-9, 30); c.lineTo(9, 30); line(4); c.stroke(); }
   if (!k.beard) { c.fillStyle = 'rgba(240,120,110,.35)'; for (const s of [-1, 1]) { c.beginPath(); c.ellipse(s * 38, 20, 10, 6, 0, 0, 7); c.fill(); } }
   c.restore(); c.restore();
@@ -155,10 +163,11 @@ export const SCENES = {
     for (let i = 0; i < 10; i++) { const t = pine({ h: 4 + R() * 3, seed: 200 + i, snow: true }); t.position.set((i % 2 ? 1 : -1) * (7 + R() * 4), 0, 4 + i * 3.5); scene.add(t); }
     scene.add(wall({ x: 0, z: -18, w: 32, h: 5.5, d: 3, seed: 21 }));
     const actors = [];
-    for (let i = 0; i < 10; i++) { const a = chibi({ kit: 'per', face: i % 3 ? 'grim' : 'shout', phase: i * .37, h: 1.7 }); a.position.set(-13 + i * 2.6 + (i > 4 ? 2.6 : 0), 5.6 + 1.1, -18.9); scene.add(a); actors.push(a); }
-    for (let i = 0; i < 8; i++) { const a = chibi({ kit: 'per', face: 'grim', phase: i * .5, h: 1.6 }); dropOn(scene, a, (i % 2 ? 1 : -1) * (17 + (i >> 1) * 1.4), -26 + (i >> 1) * 3); scene.add(a); actors.push(a); }
-    const L = chibi({ kit: 'leader_per', face: 'grim', h: 1.9 }); L.position.set(0, 5.6 + 1.1, -19.2); scene.add(L); actors.push(L);
-    for (let r = 0; r < 6; r++) for (let c = 0; c < 4; c++) { const z = 6 + r * 2.6, a = chibi({ kit: 'mac', face: r < 2 ? 'worry' : 'calm', walk: true, phase: r * .21 + c * .53, h: 1.75 }); a.userData.z0 = z; a.userData.dx = -2.7 + c * 1.8 + (r % 2) * .5; a.position.set(path(z) + a.userData.dx, 0, z); scene.add(a); actors.push(a); }
+    const PF = ['grim', 'shout', 'angry', 'grim', 'smile', 'shout'], PP = ['stand', 'throw', 'point', 'guard', 'stand', 'cheer', 'throw', 'stand', 'point', 'guard'];
+    for (let i = 0; i < 10; i++) { const a = chibi({ kit: 'per', face: PF[i % PF.length], pose: PP[i], tilt: (R() - .5) * .25, eye: [(R() - .5) * 6, 2], phase: i * .37, h: 1.6 + R() * .2 }); a.position.set(-13 + i * 2.6 + (i > 4 ? 2.6 : 0), 5.6 + 1.1, -18.9); scene.add(a); actors.push(a); }
+    for (let i = 0; i < 8; i++) { const a = chibi({ kit: 'per', face: i % 3 ? 'grim' : 'shout', pose: i % 3 ? 'stand' : 'throw', phase: i * .5, h: 1.5 + R() * .2 }); dropOn(scene, a, (i % 2 ? 1 : -1) * (17 + (i >> 1) * 1.4), -26 + (i >> 1) * 3); scene.add(a); actors.push(a); }
+    const L = chibi({ kit: 'leader_per', face: 'angry', pose: 'point', h: 1.95 }); L.position.set(0, 5.6 + 1.1, -19.2); scene.add(L); actors.push(L);
+    for (let r = 0; r < 6; r++) for (let c = 0; c < 4; c++) { const z = 6 + r * 2.6, MF = ['worry', 'calm', 'scared', 'grim', 'worry', 'calm', 'angry'], a = chibi({ kit: 'mac', face: MF[(r * 4 + c * 3) % MF.length], walk: true, tilt: (R() - .5) * .3 - (r < 2 ? .12 : 0), eye: r < 2 ? [0, -4] : [(R() - .5) * 5, 0], phase: r * .21 + c * .53, h: 1.65 + R() * .2 }); a.userData.z0 = z; a.userData.dx = -2.7 + c * 1.8 + (r % 2) * .5; a.position.set(path(z) + a.userData.dx, 0, z); scene.add(a); actors.push(a); }
     S.onStep = T => { for (const a of actors) if (a.userData.o.walk) { a.position.z = a.userData.z0 - T * .9; a.position.x = path(a.position.z) + a.userData.dx; } };
     scene.add(S.snow = snowfall(1600, 80));
   },
