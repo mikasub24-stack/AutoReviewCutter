@@ -1592,6 +1592,8 @@
         scene.sounds = sc.sounds;
       }
       const details = film ? [] : detailShots(sentences, times, t, spoken, script.title);
+      // hình giải thích trùng giờ (hai thẻ số cùng một câu): chia đôi khoảng giờ để thẻ sau cũng hiện, không bị thẻ trước che mất
+      if (scene.explain && scene.explain.length > 1) { const ex = scene.explain.slice().sort((a, b) => a.f0 - b.f0); for (let k = 1; k < ex.length; k++) { const a = ex[k - 1], b = ex[k]; if (b.f0 < a.f1) { const mid = +Math.max(b.f0, a.f0 + (Math.max(a.f1, b.f1) - a.f0) / 2).toFixed(4); a.f1 = mid; b.f0 = mid; b.f1 = +Math.min(.99, Math.max(b.f1, mid + .15)).toFixed(4); } } scene.explain = ex; }
       if (details.length) scene.details = details;
       scene.coverage = i % 4;
       if (!film && i === 0) scene.opening = true;
