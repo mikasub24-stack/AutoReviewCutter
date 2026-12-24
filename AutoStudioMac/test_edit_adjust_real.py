@@ -80,7 +80,8 @@ class RealTk(unittest.TestCase):
         self.shown.clear()
         pg.draw()
         self.root.update()
-        return self.shown[-1].getbbox()
+        big = max(q.width * q.height for q in self.shown)                 # anh khung xem (lon nhat); o mau hieu ung nap ngam cung tao anh nho
+        return [p for p in self.shown if p.width * p.height == big][-1].getbbox()
 
     def row_shown(self, k):
         """2.6.39: bang thuoc tinh chia tab kieu CapCut - hang co hien o MOT tab nao do khong."""
@@ -184,7 +185,7 @@ class RealTk(unittest.TestCase):
         self.shown.clear()
         pg.draw()
         self.root.update()
-        im = self.shown[-1].convert("RGB")
+        im = [p for p in self.shown if p.width * p.height == max(q.width * q.height for q in self.shown)][-1].convert("RGB")
         cx, cy = round(im.width * lay["x"]), round(im.height * lay["y"])
         r, g, b = im.getpixel((cx, cy))
         self.assertTrue(g > r + 40 and g > b + 40, (r, g, b))                            # giua hop: xanh la
@@ -192,7 +193,7 @@ class RealTk(unittest.TestCase):
         pg.p["layers"][-1].update(w=lay["w"] * 1.5, h=lay["h"] * 1.5)
         pg.draw()
         self.root.update()
-        im2 = self.shown[-1].convert("RGB")
+        im2 = [p for p in self.shown if p.width * p.height == max(q.width * q.height for q in self.shown)][-1].convert("RGB")
         a, b2, ww, hh = self.edit_tab.core.rect(pg.p["layers"][-1], im2.width, im2.height, False)
         inner = im2.getpixel((a + 12, b2 + 12))
         self.assertTrue(inner[1] > inner[0] + 40, inner)

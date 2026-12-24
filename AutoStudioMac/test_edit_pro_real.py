@@ -199,7 +199,7 @@ class ProTk(unittest.TestCase):
             pg.draw(request=False)
         finally:
             self.T.ImageTk.PhotoImage = real
-        im = shown[-1].convert("L")
+        im = [p for p in shown if p.width * p.height == max(q.width * q.height for q in shown)][-1].convert("L")
         w, h = im.size
         bb = im.getbbox()
         cx, cy = (bb[0] + bb[2]) // 2, (bb[1] + bb[3]) // 2
