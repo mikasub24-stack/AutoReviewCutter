@@ -33,6 +33,8 @@ window.ToonRender = {
       inflight = Promise.resolve(bridge.frame(i, buf)).catch(error => ({ error }));
     }
     if (inflight) { const r = await inflight; if (r?.error) throw r.error; if (r?.stop) return { frames: list.length, stopped: true }; }
+    // Giờ nổ / bắn / máy bay / động cơ của các cảnh đã vẽ: tiến trình chính trộn bản thu thật đúng lúc trong hình.
+    try { const ev = st.events ? [...st.events()].map(([scene, events]) => ({ scene, events })) : []; if (ev.length && bridge.events) await bridge.events(ev); } catch { /* thiếu tiếng thì vẫn có hình */ }
     return { frames: list.length, stopped: false };
   },
 };

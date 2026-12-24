@@ -11,7 +11,7 @@ export function toonify(scene) {
     if (!o.isMesh || done.has(o)) return; done.add(o);
     const m = o.material; if (!m || m.type !== 'MeshLambertMaterial') return;
     const t = new THREE.MeshToonMaterial({ color: m.color, vertexColors: m.vertexColors, gradientMap: GRAD, transparent: m.transparent, opacity: m.opacity, side: m.side, depthWrite: m.depthWrite, map: m.map || null });
-    t.flatShading = m.flatShading; o.material = t; m.dispose();
+    t.flatShading = m.flatShading; if (m.clippingPlanes) t.clippingPlanes = m.clippingPlanes; o.material = t; m.dispose();
   });
 }
 
@@ -20,6 +20,7 @@ export function createInk(renderer, W, H) {
   const rt = new THREE.WebGLRenderTarget(W, H, { type: THREE.UnsignedByteType }); rt.depthTexture = new THREE.DepthTexture(W, H); rt.depthTexture.type = THREE.UnsignedIntType;
   const NORM = new THREE.MeshNormalMaterial({ side: THREE.DoubleSide }), NORMF = new THREE.MeshNormalMaterial({ flatShading: true, side: THREE.DoubleSide });
   const cardMat = new Map();
+  const clipMat = new Map(); const clipNorm = m => { let n = clipMat.get(m); if (!n) { n = new THREE.MeshNormalMaterial({ side: THREE.DoubleSide, flatShading: !!m.flatShading, clippingPlanes: m.clippingPlanes }); clipMat.set(m, n); } return n; };
   const cardNormal = src => { let m = cardMat.get(src); if (m) return m; m = new THREE.ShaderMaterial({ uniforms: { map: { value: src.map } }, side: THREE.DoubleSide,
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
     fragmentShader: 'uniform sampler2D map; varying vec2 vUv; void main(){ if (texture2D(map, vUv).a < .5) discard; gl_FragColor = vec4(.5,.5,1.,1.); }' }); cardMat.set(src, m); return m; };
@@ -50,7 +51,7 @@ export function createInk(renderer, W, H) {
       const m = o.material, inParentCard = o.parent && o.parent.userData && o.parent.userData.cv && o.parent.userData.card === o;
       if (!o.visible) return;
       if (o.userData.noInk || (m && m.transparent && !inParentCard && (m.opacity ?? 1) < .55) || (m && m.depthWrite === false)) { swap.push([o, null]); o.visible = false; return; }
-      swap.push([o, m]); o.material = inParentCard ? cardNormal(m) : m.flatShading ? NORMF : NORM;
+      swap.push([o, m]); o.material = inParentCard ? cardNormal(m) : m.clippingPlanes && m.clippingPlanes.length ? clipNorm(m) : m.flatShading ? NORMF : NORM;
     });
     scene.background = null; renderer.shadowMap.autoUpdate = false;
     const cc = renderer.getClearColor(new THREE.Color()), ca = renderer.getClearAlpha();
@@ -225,4 +226,24 @@ export function interior(scene, o = {}) {
   G.userData.step = T => { vt.offset.x = (T * .06) % 1; levers.forEach((lv, i) => { const a = Math.sin(T * 1.7 + i * 2.2) * .22; lv.rotation.x = a; const top = new THREE.Vector3(0, 1.1, 0).applyEuler(lv.rotation).add(lv.position); arms[i].position.copy(top); arms[i].lookAt(top.x * 1.5, top.y - 1.6, 1.0); }); };
   const lamp = new THREE.PointLight('#fff1d8', 1.2, 9); lamp.position.set(0, 2.8, 0); G.add(lamp);
   scene.add(G); return G;
+}
+
+// Xe tăng bổ dọc thật (như phim mẫu): cắt bỏ nửa thân phía máy quay, thấy vách trong màu kem, sàn, đạn, ghế; kíp ngồi ở nửa còn lại.
+// camWorld: chỗ máy quay; trả về far (+1/−1 theo trục x của xe) để đặt người vào nửa còn lại.
+export function cutOpen(tank, camWorld) {
+  tank.updateMatrixWorld(true);
+  const local = tank.worldToLocal(camWorld.clone()), far = local.x > 0 ? -1 : 1;
+  const n = new THREE.Vector3(far, 0, 0).transformDirection(tank.matrixWorld), pos = new THREE.Vector3().setFromMatrixPosition(tank.matrixWorld);
+  const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(n, pos.clone().addScaledVector(n, -.05));
+  tank.traverse(o => { if (!o.isMesh) return; o.material = o.material.clone(); o.material.clippingPlanes = [plane]; o.material.side = THREE.DoubleSide;
+    const g = o.geometry.parameters; if (g && g.width > 3 && g.height < .2) { o.scale.x = .16; o.position.x = far * 1.42; } });   // tấm chắn bùn: chỉ giữ phần trên xích, không chặn giữa khoang
+  const cream = tmat2('#ece3c8'), cream2 = tmat2('#d9cfb1'), dark = tmat('#4a4f3c'), add = (parent, m, x, y, z) => { m.position.set(x, y, z); m.userData.inside = true; m.receiveShadow = true; parent.add(m); return m; };
+  const back = add(tank, new THREE.Mesh(new THREE.PlaneGeometry(5.7, 1.1), cream), far * 1.05, 1.22, -.05); back.rotation.y = Math.PI / 2;
+  add(tank, new THREE.Mesh(new THREE.BoxGeometry(2.2, .1, 5.9), tmat('#8c8670')), 0, .72, .05);
+  const tur = tank.userData.turret; if (tur) { const tw = add(tur, new THREE.Mesh(new THREE.PlaneGeometry(2.1, .72), cream), far * .92, 2.22, -.35); tw.rotation.y = Math.PI / 2; }
+  for (let i = 0; i < 7; i++) { const sh = add(tank, new THREE.Mesh(new THREE.CylinderGeometry(.075, .075, .5, 10), tmat('#c9a54a')), far * .85, 1.05, -2.6 + i * .19); sh.rotation.z = Math.PI / 2; }
+  const eng = add(tank, new THREE.Mesh(new THREE.BoxGeometry(1.0, .5, .9), tmat('#6e6f63')), far * .45, 1.0, -2.35);
+  for (const [z, x] of [[2.0, -.1], [-.1, .35], [-.3, -.35], [-1.55, 0]]) add(tank, new THREE.Mesh(new THREE.BoxGeometry(.55, .12, .55), tmat('#6b4a2c')), far * .35 + x * .3, .86, z);
+  for (const m of [back, eng]) m.material.clippingPlanes = [];
+  return far;
 }

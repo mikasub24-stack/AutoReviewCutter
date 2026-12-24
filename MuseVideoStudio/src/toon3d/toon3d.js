@@ -109,6 +109,7 @@ export function plane(o = {}) {
 // Nổ / bụi kiểu hoạt hình: quả cầu cam chớp rồi cụm khói xám nở ra và tan.
 export function blast(scene, x, y, z, t0, big = 1) {
   const G = new THREE.Group(); G.position.set(x, y, z); if (big >= 1) (scene.userData.flashes ||= []).push(t0);
+  if (big >= .6) (scene.userData.sounds ||= []).push({ kind: 'boom', t: t0, pan: Math.max(-1, Math.min(1, x / 25)), gain: Math.min(1.2, .6 + big * .4) });
   const fire = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshBasicMaterial({ color: '#ffb347', transparent: true }));
   const puffs = Array.from({ length: 9 }, (_, i) => { const m = new THREE.Mesh(new THREE.SphereGeometry(1, 18, 14), new THREE.MeshLambertMaterial({ color: i % 3 === 0 ? '#bdb9b2' : '#dedad3', transparent: true })); m.position.set(Math.cos(i * 2.1) * .9, .3 + (i % 3) * .55, Math.sin(i * 1.7) * .9); G.add(m); return m; });
   G.add(fire); G.visible = false; scene.add(G);
@@ -127,6 +128,7 @@ export function bomb(scene, from, to, t0, t1) {
 // Loạt đạn bắn xuống (vệt sáng) và bụi tung dọc đường bắn.
 export function strafe(scene, a, b, t0, n = 7) {
   const out = [];
+  (scene.userData.sounds ||= []).push({ kind: 'mg', t: t0, pan: Math.max(-1, Math.min(1, a.x / 25)), gain: .8 }, { kind: 'mg', t: t0 + .45, pan: Math.max(-1, Math.min(1, b.x / 25)), gain: .8 });
   for (let i = 0; i < n; i++) { const k = i / (n - 1), p = new THREE.Vector3().lerpVectors(a, b, k); out.push(blast(scene, p.x, p.y, p.z, t0 + k * .9, .35)); }
   const tr = new THREE.Mesh(new THREE.BoxGeometry(.06, .06, 3), new THREE.MeshBasicMaterial({ color: '#ffe08a' })); tr.visible = false; scene.add(tr); out.push(tr);
   tr.userData.flick = T => { const k = (T - t0) / .9; tr.visible = k >= 0 && k < 1 && Math.floor(T * 20) % 2 === 0; if (tr.visible) { const p = new THREE.Vector3().lerpVectors(a, b, k); tr.position.set(p.x, p.y + 1.5, p.z + 1); tr.lookAt(p); } };
@@ -276,10 +278,10 @@ export const SCENES = {
 // ---------- dựng một truyện (nhiều cảnh) ----------
 const XRAY = new THREE.MeshBasicMaterial({ color: '#4f86e8', transparent: true, opacity: .5, depthWrite: false });
 export function createStage(canvas, W, H, auto = null) {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true, alpha: true }); renderer.setSize(W, H, false); renderer.setPixelRatio(1);
-  renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.NoToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true, alpha: true }); renderer.setSize(W, H, false); renderer.setPixelRatio(1); renderer.localClippingEnabled = true;
+  renderer.localClippingEnabled = true; renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.NoToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   const cam = new THREE.PerspectiveCamera(38, W / H, .1, 600);
-  let S = null, cur = -1; const ink = createInk(renderer, W, H);
+  let S = null, cur = -1; const ink = createInk(renderer, W, H); const sceneEvents = new Map();   // tiếng động của từng cảnh (giờ tuyệt đối) để trộn bản thu thật khi xuất
   function build(sc) {
     const snowy = (sc.nativeStage?.terrain?.snow || 0) > .3 || /snow|blizzard|winter/.test(String(sc.war?.weather || '')), key = sc.sky || (snowy && !/evening|night/.test(sc.tod || '') ? 'winter' : /sunset|dusk|dawn|sunrise|golden/.test(sc.tod || '') ? 'sunset' : sc.tod), scene = new THREE.Scene(), sky = SKIES[key] || SKIES.day; scene.background = skyTexture(sky); scene.fog = new THREE.Fog(sky.fog, sc.fogNear ?? 40, sc.fogFar ?? 220);
     scene.add(new THREE.HemisphereLight('#ffffff', '#d8d2c8', sky.amb));
@@ -292,7 +294,7 @@ export function createStage(canvas, W, H, auto = null) {
   let curStory = null;
   function frame(story, t, onPass = null) {
     const i = Math.max(0, story.scenes.findIndex(s => t >= s.t0 && t < s.t1)); const sc = story.scenes[i] || story.scenes[0];
-    curStory = story; if (i !== cur) { cur = i; build(sc); S.T = 0; }
+    curStory = story; if (i !== cur) { cur = i; build(sc); S.T = 0; if (!sceneEvents.has(i)) sceneEvents.set(i, [...(S.scene.userData.sounds || []), ...(S.sounds || [])].map(e => ({ ...e, t: +(sc.t0 + e.t).toFixed(3) })).filter(e => e.t >= sc.t0 && e.t < sc.t1)); }
     const lt = t - sc.t0, f = lt / Math.max(.01, sc.t1 - sc.t0), dt = 1 / (story.fps || 30);
     S.onStep && S.onStep(lt);   // dời vật trước, rồi máy quay mới bám theo (không trễ một khung, khung lẻ cũng đúng)
     let c = sc.cam && sc.cam.p0 ? sc.cam : null, k = ease(f);
@@ -326,7 +328,7 @@ export function createStage(canvas, W, H, auto = null) {
     last = { sc, f, S, lt };
   }
   let last = null;
-  return { frame, renderer, cam, current: () => last };
+  return { frame, renderer, cam, current: () => last, events: () => sceneEvents };
 }
 
 // Một khung hoàn chỉnh lên canvas 2D: cảnh 3D (có lượt nền mờ cho cận cảnh) rồi lớp hình giải thích.

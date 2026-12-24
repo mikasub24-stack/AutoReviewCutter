@@ -3,7 +3,7 @@
 // Không dựng gì giả làm thật: chỉ là tranh minh họa đơn giản theo đúng phe, thời kỳ, nơi chốn mà kịch bản đã ghi.
 import * as THREE from 'three';
 import { rng, ground, rock, cliffRange, pine, wall, snowfall, chibi, dropOn, KITS, tank, truck, plane, bomb, strafe, blast } from './toon3d.js';
-import { jet, fighter, hangar, tower, interior, tank2 } from './toon-look.js';
+import { jet, fighter, hangar, tower, interior, tank2, cutOpen } from './toon-look.js';
 
 const ease = k => k < 0 ? 0 : k > 1 ? 1 : k * k * (3 - 2 * k);
 const POSE = { signal: 'point', point: 'point', wave: 'point', hold_spear: 'stand', stand: 'stand', march: 'walk', walk: 'walk', run: 'run', charge: 'run', advance: 'walk', retreat: 'run', flee: 'run',
@@ -179,8 +179,8 @@ export function buildAuto(S, timeline) {
     if (!vlist.length) for (const v of (w.vehicles || [])) vlist.push([/plane|air/.test(v) ? 'plane' : /truck|jeep/.test(v) ? 'truck' : 'tank', 'b', 2]);
     let lane = 0;
     for (const [kind, side, n] of vlist) { const kit = kitSide(side), col = kit.helmet === 'helmet' && kit.helmetCol ? kit.helmetCol : kit.tunic;
-      for (let i = 0; i < n; i++) { const v = kind === 'tank' ? tank({ col, nation: (timeline?.sides || [])[side === 'b' ? 1 : 0]?.id || '' }) : kind === 'truck' ? truck({ col }) : aircraft(sc, timeline, side, { gear: false, bombs: /bomb/.test(JSON.stringify(units)), dive: units.some(u => u.side === side && /stuka|dive|ju.?87|sbd|dauntless|val\b/i.test(String(u.id || '') + ' ' + String(u.kind || '') + ' ' + String(u.type || ''))) }); const x = (lane % 2 ? 1 : -1) * (6.5 + (lane >> 1) * 4.5), z = (side === 'b' ? 0 : -24) + i * 7.5;
-        if (kind === 'plane') { v.position.set((i - (n - 1) / 2) * 7, 13 + i * 1.5, 48 + i * 4); v.rotation.y = Math.PI; v.userData.fly = -11; v.userData.side = side; v.userData.i = i; v.scale.setScalar(1.15); } else { dropOn(scene, v, x, z); v.rotation.y = Math.PI; v.userData.side = side; v.userData.drive = (side === 'b' ? walkB : SD.moveA) ? -1.1 : 0; }
+      for (let i = 0; i < n; i++) { const v = kind === 'tank' ? tank({ col, nation: (timeline?.sides || [])[side === 'b' ? 1 : 0]?.id || '' }) : kind === 'truck' ? truck({ col }) : aircraft(sc, timeline, side, { gear: false, bombs: /bomb/.test(JSON.stringify(units)), dive: units.some(u => u.side === side && /stuka|dive|ju.?87|sbd|dauntless|val\b/i.test(String(u.id || '') + ' ' + String(u.kind || '') + ' ' + String(u.type || ''))) }); const x = (lane % 2 ? 1 : -1) * (6.5 + (lane >> 1) * 4.5) + (i % 2 ? 4.2 : -1.2) + (R() - .5) * 1.6, z = (side === 'b' ? 0 : -24) + i * 9.5 + (R() - .5) * 2.4;
+        if (kind === 'plane') { v.position.set((i - (n - 1) / 2) * 7, 13 + i * 1.5, 48 + i * 4); v.rotation.y = Math.PI; v.userData.fly = -11; v.userData.side = side; v.userData.i = i; v.scale.setScalar(1.15); } else { dropOn(scene, v, x, z); v.rotation.y = Math.PI + (R() - .5) * .35; v.userData.side = side; v.userData.drive = (side === 'b' ? walkB : SD.moveA) ? -1.1 : 0; }
         v.userData.z0 = v.position.z; scene.add(v); vehicles.push(v); }
       lane++; }
   }
@@ -193,6 +193,18 @@ export function buildAuto(S, timeline) {
     if (/bomb|air|raid/.test(airWhat)) for (let k = 0; k < 3; k++) { const tz = target.z + (k - 1) * 5 + (R() - .5) * 2, tx = target.x + p.position.x * .6 + (R() - .5) * 8, t0 = Math.max(.2, tHit - 1.1 + k * .25); const pos = new THREE.Vector3(p.position.x, p.position.y - .8, p.position.z - 11 * t0); const g = new THREE.Vector3(tx, 0, tz); dropOn(scene, { position: g }, tx, tz); anim.push(...bomb(scene, pos, g, t0, t0 + 1.1)); }
     if (/strafe|gun|attack/.test(airWhat)) { const a0 = new THREE.Vector3(p.position.x * .5 - 4, 0, target.z + 8), b0 = new THREE.Vector3(p.position.x * .5 + 4, 0, target.z - 4); dropOn(scene, { position: a0 }, a0.x, a0.z); dropOn(scene, { position: b0 }, b0.x, b0.z); anim.push(...strafe(scene, a0, b0, Math.max(.2, tHit - .6))); } }
   S.planes = planes;
+  // Tiếng nền của cảnh (bản thu thật trong Muse): máy bay bay qua, động cơ xe tăng; trong khoang lái thì động cơ to, gần.
+  { const snd = [], ground = vehicles.filter(v => !v.userData.fly && v.visible !== false), Rs = rng(7331 + Math.round(dur * 100) + (sc.place || '').length);
+    if (planes.length) { const pass = Math.max(.5, Math.min(dur, (planes[0].position.z + 20) / 11)); snd.push({ kind: 'plane', t: 0, seconds: Math.min(dur, pass + 1.8), pan: 0, gain: 1.6 + .15 * Math.min(3, planes.length) }); }
+    if (ground.length) snd.push({ kind: 'engine', t: 0, seconds: dur, pan: 0, gain: ground.some(v => v.userData.drive) ? 1.0 : .25 });
+    if (L.airfield && !planes.length) snd.push({ kind: 'plane', t: 0, seconds: dur, pan: .3, gain: .5 });
+    if (!L.indoor) snd.push({ kind: 'warbed', t: 0, seconds: dur, pan: 0, gain: 1.0 });
+    // Súng xa nổ lẻ tẻ ở trận / trại tiền tuyến (không phải phòng họp, sân bay yên)
+    if (!L.indoor && !L.airfield) for (let t = .8 + Rs() * 1.5; t < dur - .4; t += 1.8 + Rs() * 2.6) snd.push({ kind: Rs() < .3 ? 'mg' : 'rifle', t, pan: (Rs() - .5) * 1.6, gain: .29 });   // < .3: bản thu tiếng súng ở xa
+    // Sau khi bom nổ: lửa cháy tiếp đến hết cảnh
+    const big = (S.scene.userData.sounds || []).filter(e => e.kind === 'boom'), firstBoom = big.length ? Math.min(...big.map(e => e.t)) : null;
+    if (firstBoom != null && firstBoom < dur - 1) snd.push({ kind: 'fire', t: firstBoom + .4, seconds: dur - firstBoom - .4, pan: 0, gain: 1.4 });
+    S.sounds = snd; }
   const convo = (() => { const g = { a: leads.filter(q => q.userData.side !== 'b'), b: leads.filter(q => q.userData.side === 'b') }; return g.a.length > 1 ? g.a : g.b.length > 1 ? g.b : leads.length > 1 ? leads : []; })();
   S.onStep = T => {
     for (const p of planes) if (p.userData.shadow) { p.userData.shadow.position.set(p.position.x + 2, .06, p.position.z - 1); }
@@ -215,14 +227,19 @@ export function buildAuto(S, timeline) {
   S.kitOf = id => { const x = (sc.actors || []).find(q => q.id === id); return x ? kitSide(x.side) : a; };
   const idx = (timeline?.scenes || []).indexOf(sc), prev = idx > 0 ? timeline.scenes[idx - 1] : null;
   S.shots = shotsFor(sc, L, leads, R, { walking: walkB && crowd.length > 0, vehicles, wallSide: L.wall, opener: !prev || prev.place !== sc.place || R() < .3 });
+  if (L.inside) S.sounds = [{ kind: 'engine', t: 0, seconds: dur, pan: 0, gain: 2 }];
   if (L.inside) { const n = Math.max(1, Math.min(3, Math.round(dur / 4))); S.shots = Array.from({ length: n }, (_, i) => ({ a: i / n, b: (i + 1) / n, p0: [0, 1.55, 1.35], p1: [0, 1.5, 1.2], l0: [i % 2 ? .3 : -.2, 1.45, -2.5], l1: [i % 2 ? .2 : -.1, 1.4, -2.5], fov: i % 2 ? 54 : 62, move: 'drift', posFn: k => new THREE.Vector3(Math.sin(k * 20) * .012, 1.52 + Math.sin(k * 33) * .01, 1.3 - k * .12) })); }
   if (sc.view === 'cutaway' && !L.inside) {
     let tk = vehicles.find(v => v.userData.turret); if (!tk) { tk = tank2({ col: SD.a.helmetCol && SD.a.helmet === 'helmet' ? SD.a.helmetCol : '#5f7d3a', nation: (timeline?.sides || [])[0]?.id || '' }); dropOn(scene, tk, 0, 4); tk.rotation.y = Math.PI / 2; scene.add(tk); vehicles.push(tk); }
-    tk.userData.drive = 0; tk.userData.xray = true;
-    [[-.5, .7, 2.0, 'calm'], [.45, .9, -.1, 'grim'], [-.45, .9, -.3, 'worry'], [.35, .7, -1.6, 'calm']].forEach(([x, y, z, face], i) => { const c = chibi({ kitDef: SD.a, face, pose: 'sit', h: 1.25, phase: i, mus: i === 1 }); c.position.set(x, y, z); tk.add(c); });
-    sc.explain = [...(sc.explain || []).filter(x => x.kind !== 'xray'), { kind: 'xray', f0: 0, f1: 1.01 }];
+    tk.userData.drive = 0;
+    for (const v of vehicles) if (v !== tk && !v.userData.fly && v.position.distanceTo(tk.position) < 14) v.visible = false;   // xe khác không che cảnh bổ dọc
     const P = tk.position, n = Math.max(1, Math.min(3, Math.round(dur / 4)));
-    S.shots = Array.from({ length: n }, (_, i) => ({ a: i / n, b: (i + 1) / n, p0: [P.x + 6.8, P.y + 2.4 + i * .6, P.z + 1.6 - i * 1.4], p1: [P.x + 6.2, P.y + 2.3 + i * .6, P.z + 1.3 - i * 1.4], l0: [P.x, P.y + 1.3, P.z], l1: [P.x, P.y + 1.3, P.z], fov: 40, move: 'drift' }));
+    tk.updateMatrixWorld(true); const W = (x, y, z) => { const v = tk.localToWorld(new THREE.Vector3(x, y, z)); return [v.x, v.y, v.z]; };   // máy quay đứng ngang hông xe (trục x của xe), nhìn vào chỗ bổ
+    const far = cutOpen(tk, new THREE.Vector3(...W(7, 2.4, 0)));
+    [[-.1, .78, 2.0, 'calm'], [.35, .9, .35, 'grim'], [0, 1.66, -.4, 'worry'], [0, .78, -1.2, 'calm']].forEach(([x, y, z, face], i) => { const c = chibi({ kitDef: SD.a, face, pose: 'sit', h: 1.15, phase: i, mus: i === 1 }); c.position.set(far * .35 + x * .3, y, z); tk.add(c); });
+    sc.explain = (sc.explain || []).filter(x => x.kind !== 'xray');
+    S.sounds = [{ kind: 'engine', t: 0, seconds: dur, pan: 0, gain: 1.4 }, { kind: 'warbed', t: 0, seconds: dur, pan: 0, gain: 1.3 }];
+    S.shots = Array.from({ length: n }, (_, i) => ({ a: i / n, b: (i + 1) / n, p0: W(-far * 8.4, 2.6 + i * .5, 1.4 - i * 1.5), p1: W(-far * 7.6, 2.4 + i * .5, .8 - i * 1.5), l0: W(far * .2, 1.25, .3 - i * .5), l1: W(far * .2, 1.25, 0 - i * .5), fov: 38, move: 'drift' }));
   }
   if (L.airfield && !leads.length && !planes.length) { const V = (x, y, z) => [x, y, z], n = Math.max(2, Math.min(5, Math.round(dur / 4)));
     const kinds = ['row', 'low', 'high', 'row', 'low'];
