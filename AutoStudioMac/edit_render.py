@@ -19,6 +19,14 @@ EXIT = ("Không","Mờ dần","Thu nhỏ","Trượt xuống")
 TEXT_ENTER = ENTER + ("Trượt từ trên","Phóng từ lớn","Lật dọc vào","Lật ngang vào","Nhòe vào","Giãn chữ vào","Xoay nghiêng vào","Nảy từ dưới","Hiện dần sáng")
 TEXT_LOOP = LOOP + ("Rung","Phát sáng","Co giãn ngang","Đập mạnh","Đổi màu","Lấp lánh","Lắc ngang","Sóng nhẹ")
 TEXT_EXIT = EXIT + ("Trượt lên","Trượt sang trái","Trượt sang phải","Phóng to biến mất","Xoay ra","Nhòe ra","Lật ra","Thu chữ lại")
+# 2.6.36: kieu chay TUNG CHU / TUNG TU (kieu CapCut) va chu chay ngang
+CHAR_ENTER = ("Đánh máy","Hiện từng chữ","Hiện từng từ","Từng từ mờ dần","Phóng từng chữ","Nảy từng chữ","Nhòe từng chữ","Sáng từng chữ","Bung từng từ","Hiện từ giữa")
+CHAR_LOOP = ("Chạy ngang sang trái","Chạy ngang sang phải","Sóng chữ","Đổi màu từng chữ","Nhấp nháy từng chữ","Nhảy từng chữ")
+CHAR_EXIT = ("Xóa từng chữ","Mờ từng chữ","Thu nhỏ từng chữ","Tắt từng từ")
+TEXT_ENTER += CHAR_ENTER
+TEXT_LOOP += CHAR_LOOP
+TEXT_EXIT += CHAR_EXIT
+CHAR_ANIMS = frozenset(CHAR_ENTER + CHAR_LOOP + CHAR_EXIT) - {"Chạy ngang sang trái","Chạy ngang sang phải"}
 RES_SHORT = {"480P":480,"720P":720,"1080P":1080,"2K":1440,"4K":2160,"Theo khung hình":0}
 QUALITY = ("Thấp","Được đề xuất","Cao","Tùy chỉnh")
 CODECS = ("H.264","HEVC (H.265)")
@@ -639,6 +647,9 @@ def text_tags(o,x,y,size,w,h,st,en,alphas=None):
     elif a_loop in ("Lắc lư","Bồng bềnh"):
         for a in cycles(1000):extra.append(r"\t(%d,%d,\frz5)\t(%d,%d,\frz-5)\t(%d,%d,\frz0)"%(a,a+250,a+250,a+750,a+750,a+1000))
     elif a_loop=="Xoay chậm":extra.append(r"\t(0,%d,\frz%d)"%(ms(D),int(D*70)))
+    elif a_loop in ("Chạy ngang sang trái","Chạy ngang sang phải"):          # chu chay ngang (kieu bang tin): tu ngoai mep nay qua het mep kia trong ca thoi gian chu hien
+        x0,x1=marquee_x(o,w,size,a_loop)
+        pos=r"\move(%d,%d,%d,%d,0,%d)"%(x0,y,x1,y,ms(D))
     elif a_loop=="Rung":
         for a in cycles(240):extra.append(r"\t(%d,%d,\frz2)\t(%d,%d,\frz-2)"%(a,a+120,a+120,a+240))
     elif a_loop=="Phát sáng":
@@ -663,6 +674,107 @@ def text_tags(o,x,y,size,w,h,st,en,alphas=None):
     level=(r"\1a&H%02X&\3a&H%02X&\4a&H%02X&"%(alphas[0],alphas[0],alphas[1])) if alphas else ""
     return r"{\an5"+pos+r"\fs%d"%size+level+(r"\fad(%d,%d)"%(fin,fout) if fin or fout else "")+"".join(extra)+"}"
 
+def marquee_x(o,w,size,kind):
+    """(x dau, x cuoi) tam chu khi chay ngang: bat dau ngoai mep, ket thuc ngoai mep ben kia. Khung xem dung cung cong thuc."""
+    lines=str(o.get("text","")).split("\n") or [""]
+    tw=max(len(l) for l in lines)*size*.56
+    a,b=w+tw/2,-tw/2
+    return (round(a),round(b)) if kind=="Chạy ngang sang trái" else (round(b),round(a))
+def char_timing(o,n_units):
+    """(thoi gian vao, ra cua ca chu, buoc giua hai don vi vao, buoc ra) cho kieu chay tung chu / tung tu (giay)."""
+    st=float(o.get("start",0));D=max(.1,float(o.get("end",st+1))-st)
+    ti=min(clamp(o.get("anim_dur_in",.5),.1,3),D*.6);to=min(clamp(o.get("anim_dur_out",.4),.1,3),D*.5)
+    n=max(1,n_units)
+    span_in=min(D*.7,max(ti,.045*n));span_out=min(D*.4,max(to,.03*n))
+    return D,span_in,span_in/n,span_out/n
+def char_units(caption,by_word):
+    """Tach chu thanh don vi chay: [(chu, la_dau_cach_hoac_xuong_dong)]; by_word: moi tu mot don vi."""
+    out=[]
+    for part in re.split(r"(\s+)",caption):
+        if not part:continue
+        if part.isspace():out.append((part,True))
+        elif by_word:out.append((part,False))
+        else:out.extend((ch,False) for ch in part)
+    return out
+_WORD_ANIMS=("Hiện từng từ","Từng từ mờ dần","Bung từng từ","Tắt từng từ")
+def char_anims(o):
+    a_in,a_loop,a_out=(o.get(k) or "Không" for k in ("anim_in","anim_loop","anim_out"))
+    return (a_in if a_in in CHAR_ANIMS else None,a_loop if a_loop in CHAR_ANIMS else None,a_out if a_out in CHAR_ANIMS else None)
+def char_state(o,rel,i,n,kind_in,kind_loop,kind_out):
+    """Trang thai cua don vi thu i / n tai giay rel tinh tu dau chu: (do ro 0..1, he so co 0..2, mau ghi de hoac None).
+    Khung xem va ban xuat (char_ass) dung cung moc thoi gian."""
+    D,span_in,step,step_out=char_timing(o,n)
+    a,sc,col=1.,1.,None
+    if kind_in:
+        order=i if kind_in!="Hiện từ giữa" else abs(i-(n-1)/2.)*2
+        t0=order*step
+        fade=.0 if kind_in=="Đánh máy" else min(.3,max(.06,step*3))
+        u=1. if rel>=t0+fade else (0. if rel<t0 else (rel-t0)/max(1e-6,fade))
+        if kind_in=="Đánh máy":u=1. if rel>=t0 else 0.
+        a=min(a,u)
+        if kind_in in ("Phóng từng chữ","Bung từng từ"):sc=u
+        elif kind_in=="Nảy từng chữ":sc=(u*1.3 if u<.7 else 1.3-(u-.7)/.3*.3) if u<1 else 1.
+        elif kind_in=="Sáng từng chữ" and u<1:col="#ffffff"
+    if kind_loop:
+        ph=rel*2.5-i*.25
+        if kind_loop=="Sóng chữ":sc*=1+.18*max(0.,math.sin(ph*math.pi))
+        elif kind_loop=="Nhảy từng chữ":sc*=1+.25*max(0.,math.sin(ph*math.pi*1.6))**4
+        elif kind_loop=="Nhấp nháy từng chữ":a*=.35 if int(rel*6+i)%2 else 1.
+        elif kind_loop=="Đổi màu từng chữ":col=("#ffd23b","#3a8aff","#ff5fa8","#3ee07a")[int(rel*3+i)%4]
+    if kind_out:
+        t0=D-step_out*(n-i)
+        fade=0. if kind_out=="Xóa từng chữ" else min(.25,max(.05,step_out*3))
+        u=0. if rel>=t0+fade else (1. if rel<t0 else 1-(rel-t0)/max(1e-6,fade))
+        if kind_out=="Xóa từng chữ":u=0. if rel>=t0 else 1.
+        a=min(a,u)
+        if kind_out=="Thu nhỏ từng chữ":sc*=u
+    return a,sc,col
+def char_ass(o,caption,alphas=None):
+    """Than ASS co the rieng cho tung chu / tung tu (kieu chay); None neu chu khong dung kieu chay nao."""
+    ki,kl,ko=char_anims(o)
+    if not (ki or kl or ko):return None
+    by_word=any(k in _WORD_ANIMS for k in (ki,ko) if k)
+    units=char_units(caption,by_word)
+    n=sum(1 for _,sp in units if not sp)
+    if not n or n>600:return None
+    D,span_in,step,step_out=char_timing(o,n)
+    ms=lambda v:max(0,int(round(v*1000)))
+    show=(r"\1a&H%02X&\3a&H%02X&\4a&H%02X&"%(alphas[0],alphas[0],alphas[1])) if alphas else r"\alpha&H00&"
+    hide=r"\alpha&HFF&"
+    fg=ass_colour(palette(o.get("look"))[0])[4:].upper()
+    out=[];i=0
+    for txt,sp in units:
+        if sp:
+            out.append(r"\N" if "\n" in txt else " ");continue
+        tags=[]
+        if ki:
+            order=i if ki!="Hiện từ giữa" else abs(i-(n-1)/2.)*2
+            t0=ms(order*step);fade=0 if ki=="Đánh máy" else ms(min(.3,max(.06,step*3)))
+            tags.append(hide+r"\t(%d,%d,%s)"%(t0,t0+max(1,fade),show))
+            if ki in ("Phóng từng chữ","Bung từng từ"):tags.append(r"\fscx0\fscy0\t(%d,%d,\fscx100\fscy100)"%(t0,t0+max(1,fade)))
+            elif ki=="Nảy từng chữ":tags.append(r"\fscx0\fscy0\t(%d,%d,\fscx130\fscy130)\t(%d,%d,\fscx100\fscy100)"%(t0,t0+int(fade*.7),t0+int(fade*.7),t0+fade))
+            elif ki=="Nhòe từng chữ":tags.append(r"\blur12\t(%d,%d,\blur0)"%(t0,t0+max(1,fade)))
+            elif ki=="Sáng từng chữ":tags.append(r"\1c&HFFFFFF&\t(%d,%d,\1c&H%s&)"%(t0,t0+max(1,fade),fg))
+        if kl:
+            cyc=[]
+            if kl=="Sóng chữ":
+                off=int(i*100)
+                for a in range(off%800,ms(D),800):cyc.append(r"\t(%d,%d,\fscy118)\t(%d,%d,\fscy100)"%(a,a+200,a+200,a+400))
+            elif kl=="Nhảy từng chữ":
+                off=int(i*90)
+                for a in range(off%1250,ms(D),1250):cyc.append(r"\t(%d,%d,\fscx125\fscy125)\t(%d,%d,\fscx100\fscy100)"%(a,a+120,a+120,a+260))
+            elif kl=="Nhấp nháy từng chữ":
+                for a in range((i%2)*167,ms(D),333):cyc.append(r"\t(%d,%d,\alpha&HA6&)\t(%d,%d,%s)"%(a,a+1,a+167,a+168,show))
+            elif kl=="Đổi màu từng chữ":
+                cols=("&H3BD2FF&","&HFF8A3A&","&HA85FFF&","&H7AE03E&")
+                for k,a in enumerate(range(0,ms(D),333)):cyc.append(r"\t(%d,%d,\1c%s)"%(a,a+1,cols[(k+i)%4]))
+            tags.extend(cyc[:120])
+        if ko:
+            t0=ms(D-step_out*(n-i));fade=0 if ko=="Xóa từng chữ" else ms(min(.25,max(.05,step_out*3)))
+            tags.append(r"\t(%d,%d,%s)"%(t0,t0+max(1,fade),hide))
+            if ko=="Thu nhỏ từng chữ":tags.append(r"\t(%d,%d,\fscx0\fscy0)"%(t0,t0+max(1,fade)))
+        out.append("{"+"".join(tags)+"}"+safe_ass(txt));i+=1
+    return "".join(out)
 def kara_times(o):
     """Phu de to sang chu dang doc (Tu dung): moc bat dau tung tu, tinh tu dau dong chu (giay). [] neu khong co."""
     out=[]
@@ -735,7 +847,7 @@ Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour,
             color,px=caption_outline(o,h)
             stroke=(r"\3c&H%s&"%ass_colour(color)[4:].upper()) if color else ""
             tags+="{"+r"\bord%.3f"%px+stroke+"}"
-        events.append(f"Dialogue: {int(vector)},{times}{tags}{kara_ass(o,caption) or safe_ass(caption)}")
+        events.append(f"Dialogue: {int(vector)},{times}{tags}{kara_ass(o,caption) or char_ass(o,caption,ass_alphas(o,0x55 if PALETTES[i][3] else 0)) or safe_ass(caption)}")
     # generate headers after gathering style keys
     for (font,i,vector),name in styles.items():
         fg,stroke,bg,has_shadow=PALETTES[i]

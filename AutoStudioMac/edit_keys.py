@@ -41,6 +41,7 @@ ACTIONS = (
     ("save", "Lưu bản dựng", "Tệp", ("Ctrl+S",), "page"),
     ("open", "Mở bản dựng", "Tệp", ("Ctrl+O",), "page"),
     ("keys", "Bảng phím tắt", "Tệp", ("Ctrl+Alt+K",), "page"),
+    ("find", "Tìm và thay trong phụ đề", "Tệp", ("Ctrl+F",), "page"),
 )
 IDS = tuple(a[0] for a in ACTIONS)
 LABEL = {a[0]: a[1] for a in ACTIONS}

@@ -7,7 +7,7 @@ NAME = "Auto Studio"
 SLUG = "AutoStudio"                           # ten tep / thu muc / exe (khong dau cach)
 TAGLINE = "Dịch · Lồng tiếng · Khớp hình"
 SUBTITLE = "Giọng CapCut theo tệp SRT, chèn thẳng vào project, tự căn chỉnh video theo lời đọc"
-VERSION = "2.6.35"
+VERSION = "2.6.36"
 OLD_NAMES = ("CapCutTTS",)                    # ten cu: thu muc du lieu cu duoc chuyen sang ten moi lan dau chay
 TRACK = "TTS_CapCut"                          # ten track audio trong CapCut (giu nguyen de project cu van nhan ra)
 BAK_TAG = ".bak_autostudio_"                     # duoi ban sao luu draft_content.json
@@ -40,6 +40,14 @@ def self_cmd(args=()):
 
 # Lich su phien ban (moi nhat truoc). Hien trong hop thoai 'Có gì mới' va ghi vao README.
 CHANGELOG = [
+    ("2.6.36", [
+        "Edit: «Cao độ» là công tắc bật / tắt ngay dưới Tốc độ ở line giọng như CapCut (bật = đổi tốc độ thì cao độ đổi theo); thanh nửa cung đổi tên «Tông giọng». Bộ lọc, hiệu ứng giọng nằm ngay dưới Âm lượng.",
+        "Edit: bảng chữ chia tab kiểu CapCut — «Văn bản» (ô sửa chữ trên cùng, kiểu chữ ngay dưới), «Hoạt ảnh» (ô bấm vào / lặp / ra, ô ⊘ để bỏ, bấm là chạy thử ngay), «Đọc» (chọn giọng rồi đọc).",
+        "Edit: 20 hoạt ảnh chữ chạy từng chữ / từng từ (đánh máy, hiện từng chữ, nảy từng chữ, sóng chữ, đổi màu từng chữ, xóa từng chữ...) và chữ chạy ngang trái / phải; khung xem khớp bản xuất.",
+        "Edit: nhập TXT (mỗi dòng thành một phụ đề nối tiếp từ vạch phát) cùng chỗ nhập SRT; «Tìm và thay» trong mọi phụ đề (Ctrl+F): tìm tiếp, thay, thay tất cả, hoàn tác được.",
+        "Edit: danh sách bộ lọc / hiệu ứng / chuyển cảnh có ô «⊘ Bỏ» đầu tiên.",
+        "Giữ mọi thay đổi của 2.6.35.",
+    ]),
     ("2.6.35", [
         "Edit: 104 bộ lọc màu (đời thường, món ăn, phim, cổ điển, đêm, phong cảnh, đen trắng, phong cách); 54 hiệu ứng hình (rung, động đất, zoom chậm / giật nhịp, nhịp tim, lóe sáng, nhấp nháy, nhiễu sóng, VHS, tách màu RGB, gương, chia ô, tuyết rơi, mưa, đốm sáng, tim bay, pháo giấy, ánh sáng rò rỉ, sao lấp lánh...); 23 chuyển cảnh vào (phóng, thu, trượt, quét, xoay, rung, mờ, nháy sáng...). Chọn ở mục Hiệu ứng bên trái hoặc bảng thuộc tính; khung xem khớp bản xuất.",
         "Edit: 357 nhãn dán (thêm lời chúc & lễ, bán hàng, bình luận vui, hình màu).",

@@ -1,0 +1,8 @@
+Auto Studio 2.6.36
+
+- «Cao độ» là công tắc bật / tắt ngay dưới Tốc độ ở line giọng như CapCut; bộ lọc và hiệu ứng giọng ngay dưới Âm lượng.
+- Bảng chữ chia tab: Văn bản (ô sửa chữ trên cùng, kiểu chữ ngay dưới), Hoạt ảnh (ô bấm, ⊘ để bỏ, chạy thử ngay), Đọc (chọn giọng rồi đọc).
+- 20 hoạt ảnh chữ chạy từng chữ / từng từ và chữ chạy ngang.
+- Nhập TXT, Tìm và thay trong phụ đề (Ctrl+F).
+- Ô «⊘ Bỏ» đầu danh sách bộ lọc, hiệu ứng, chuyển cảnh.
+- Giữ mọi thay đổi của 2.6.35.

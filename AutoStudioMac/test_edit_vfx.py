@@ -72,6 +72,27 @@ class Data(unittest.TestCase):
         self.assertNotIn("aecho", R.voice_filters(dict(voice_eff="lạ")))
 
 
+class CharAnims(unittest.TestCase):
+    def test_letter_and_word_animations_build_per_unit_tags(self):
+        o = dict(text="Xin chào", start=0., end=3., look=R.LOOKS[0], anim_in="Đánh máy")
+        body = R.char_ass(o, "Xin chào")
+        self.assertEqual(body.count(r"\t("), 7)                             # 7 chu cai, khong tinh dau cach
+        self.assertIn(" ", body)
+        o2 = dict(o, anim_in="Hiện từng từ")
+        self.assertEqual(R.char_ass(o2, "Xin chào").count(r"\t("), 2)
+        self.assertIsNone(R.char_ass(dict(o, anim_in="Mờ dần"), "Xin chào"))
+        a0, _, _ = R.char_state(o, 0.0, 6, 7, "Đánh máy", None, None)
+        a1, _, _ = R.char_state(o, 2.5, 6, 7, "Đánh máy", None, None)
+        self.assertEqual((a0, a1), (0., 1.))
+        for name in R.CHAR_ENTER + R.CHAR_LOOP + R.CHAR_EXIT:
+            self.assertIn(name, R.TEXT_ENTER + R.TEXT_LOOP + R.TEXT_EXIT)
+        x0, x1 = R.marquee_x(dict(text="Chạy"), 1920, 80, "Chạy ngang sang trái")
+        self.assertGreater(x0, 1920)
+        self.assertLess(x1, 0)
+        ass = R.make_ass([dict(kind="text", text="Chạy ngang", start=0., end=4., x=.5, y=.5, size=.05, font="Arial", look=R.LOOKS[0], anim_loop="Chạy ngang sang trái")], 1920, 1080)
+        self.assertIn(r"\move(", ass)
+
+
 class RomanWords(unittest.TestCase):
     def test_capcut_text_avoids_roman_numerals(self):
         import engine

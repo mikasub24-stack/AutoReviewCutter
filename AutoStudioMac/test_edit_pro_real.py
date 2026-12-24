@@ -209,7 +209,22 @@ class ProTk(unittest.TestCase):
         pg = self.page
         self._texts()
         pg.sel = ("layers", 1)
+        pg._text_tab = "edit"
         pg.inspect()
+        self.root.update()
+        self.assertTrue(pg.text_tabs.winfo_manager())                         # lop chu: tab Văn bản | Hoạt ảnh | Đọc văn bản kieu CapCut
+        self.assertTrue(pg.inspect_rows["text"].winfo_manager())
+        self.assertFalse(pg.tts_buttons.winfo_manager())
+        pg.show_text_tab("anim")
+        self.root.update()
+        self.assertTrue(pg.anim_tiles.winfo_manager())                        # o bam hoat anh, o ⊘ dau tien
+        self.assertFalse(pg.inspect_rows["text"].winfo_manager())
+        pg.pick_anim("anim_in", "Đánh máy")
+        self.assertEqual(pg.p["layers"][1]["anim_in"], "Đánh máy")
+        pg.pick_anim("anim_in", "Không")
+        self.assertNotIn("anim_in", pg.p["layers"][1])
+        pg.undo, pg.redo = [], []
+        pg.show_text_tab("tts")
         self.root.update()
         self.assertTrue(pg.tts_buttons.winfo_manager())
         got = []
@@ -229,6 +244,30 @@ class ProTk(unittest.TestCase):
         pg.sel = ("clips", 0)
         pg.inspect()
         self.assertFalse(pg.tts_buttons.winfo_manager())
+
+    def test_find_replace_and_txt_import(self):
+        pg = self.page
+        self._texts()
+        w = pg.find_replace()
+        api = pg._fr_api
+        api["find"].set("tạm")
+        api["repl"].set("Hẹn gặp lại")
+        api["next"]()
+        self.assertEqual(pg.sel, ("layers", 2))
+        api["all"]()
+        self.assertEqual(pg.p["layers"][2]["text"], "Hẹn gặp lại biệt")
+        self.assertEqual(len(pg.undo), 1)
+        pg.do_undo()
+        self.assertEqual(pg.p["layers"][2]["text"], "Tạm biệt")
+        w.destroy()
+        import tempfile, os
+        f = os.path.join(tempfile.mkdtemp(), "a.txt")
+        open(f, "w", encoding="utf-8").write("Dòng một\n\n  Dòng hai  \n")
+        pg.t = 2.
+        cues = pg.txt_cues(f)
+        self.assertEqual([c["text"] for c in cues], ["Dòng một", "Dòng hai"])
+        self.assertEqual(cues[0]["start"], 2.)
+        self.assertAlmostEqual(cues[1]["start"], cues[0]["end"])
 
     def test_read_all_subtitles_uses_only_sub_lines_in_time_order(self):
         pg = self.page

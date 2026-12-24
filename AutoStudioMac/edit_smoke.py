@@ -170,7 +170,7 @@ def main(target):
         need,have=page.inspector_body.winfo_reqheight(),page.scroll_view.winfo_height()           # bang chinh dai hon khung thi phai co thanh cuon
         assert page.scroll_bar.winfo_ismapped()==(need>have+1),(need,have,page.scroll_bar.winfo_ismapped())
         page.scroll_view.yview_moveto(1.);root.update()
-        last=page.inspect_rows["anim_out"]
+        last=max((r for r in page.inspect_rows.values() if r.winfo_ismapped()),key=lambda r:r.winfo_rooty())       # hang cuoi cua tab «Văn bản» (hoat anh nam o tab «Hoạt ảnh»)
         assert last.winfo_ismapped() and last.winfo_rooty()+last.winfo_height()<=page.scroll_view.winfo_rooty()+page.scroll_view.winfo_height()+3,"last inspector row is not reachable"
         page.scroll_view.yview_moveto(0.);root.update()
         assert page.inspect_rows["size"].winfo_ismapped() and page.inspect_rows["opacity"].winfo_ismapped() and page.pair_halves["start"][0].winfo_ismapped()

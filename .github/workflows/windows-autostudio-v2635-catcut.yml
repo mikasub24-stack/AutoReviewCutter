@@ -1,4 +1,4 @@
-name: AutoStudio 2.6.35 CatCut-Edit Windows Upgrade
+name: AutoStudio 2.6.36 CatCut-Edit Windows Upgrade
 on:
   push:
     branches: [autostudio-v2635-catcut, autostudio-v2635-catcut-build]     # nhanh lam viec: chi chay kiem thu tren Windows; nhanh -build: kiem thu + dong goi bo cai
@@ -122,9 +122,9 @@ jobs:
             }
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
-          & $iscc /Qp "/DAppVer=2.6.35" installer.iss
+          & $iscc /Qp "/DAppVer=2.6.36" installer.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $setup = (Resolve-Path "dist\AutoStudio_Setup_2.6.35.exe").Path
+          $setup = (Resolve-Path "dist\AutoStudio_Setup_2.6.36.exe").Path
           $target = (Get-Content "$env:RUNNER_TEMP\autostudio-upgrade-target.txt" -Raw).Trim()
           $installed = Start-Process -PassThru -FilePath $setup -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART"
           if (!$installed.WaitForExit(180000)) { $installed.Kill(); throw "Upgrade installer timed out" }
@@ -134,7 +134,7 @@ jobs:
           if (!(Test-Path "$target\_internal\edit_assets")) { throw "Setup did not upgrade the previous install path" }
           $uninstallKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{4637A9DB-628F-4B48-9409-E1B4174241BE}_is1'
           $version = (Get-ItemProperty -LiteralPath $uninstallKey -Name DisplayVersion).DisplayVersion
-          if ($version -ne '2.6.35') { throw "Existing uninstall registration was not upgraded" }
+          if ($version -ne '2.6.36') { throw "Existing uninstall registration was not upgraded" }
           Get-Process -Name AutoStudio -ErrorAction SilentlyContinue | Stop-Process -Force
           if (Test-Path "$target\_internal\backports\zstd") { throw "Incomplete optional zstd package still present" }
           $env:AUTOSTUDIO_NOSPLASH = '1'
@@ -152,17 +152,17 @@ jobs:
           Get-FileHash $setup -Algorithm SHA256 | Format-List
           python make_update.py $setup 'https://pub-d42e62095b934ba6901a857b1b96e6f4.r2.dev/autostudio/'
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Move-Item dist/update.json dist/update-2.6.35-unsigned.json
+          Move-Item dist/update.json dist/update-2.6.36-unsigned.json
       - name: Upload Windows installer and verified screenshot
         if: github.ref == 'refs/heads/autostudio-v2635-catcut-build'
         uses: actions/upload-artifact@v4
         with:
-          name: AutoStudio-2.6.35-Windows-Upgrade
+          name: AutoStudio-2.6.36-Windows-Upgrade
           if-no-files-found: error
           path: |
-            AutoStudioMac/dist/AutoStudio_Setup_2.6.35.exe
-            AutoStudioMac/dist/update-2.6.35-unsigned.json
-            AutoStudioMac/notes_2.6.35.txt
+            AutoStudioMac/dist/AutoStudio_Setup_2.6.36.exe
+            AutoStudioMac/dist/update-2.6.36-unsigned.json
+            AutoStudioMac/notes_2.6.36.txt
             ${{ runner.temp }}/AutoStudio-review/*
             ${{ runner.temp }}/Edit-studio-installed.png
             ${{ runner.temp }}/Edit-studio-installed.png.ok
@@ -175,7 +175,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: AutoStudio-2.6.35-Edit-screenshot
+          name: AutoStudio-2.6.36-Edit-screenshot
           if-no-files-found: warn
           path: |
             ${{ runner.temp }}/Edit-studio.png
