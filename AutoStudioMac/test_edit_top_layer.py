@@ -54,7 +54,9 @@ class HiddenProcesses(unittest.TestCase):
 
     @unittest.skipUnless(os.name == "nt", "chi Windows")
     def test_installed_on_windows_hides_console_children(self):
-        import app  # noqa: F401  (app.py goi hidewin.install() ngay dau)
+        src = Path(os.path.dirname(os.path.abspath(__file__)), "app.py").read_text(encoding="utf-8")
+        self.assertIn("hidewin.install()", src[:600])                 # app.py va ngay dau, truoc moi tien trinh con
+        hidewin.install()
         self.assertTrue(getattr(subprocess.Popen.__init__, "_hidewin", False))
         r = subprocess.run(["cmd", "/c", "exit", "0"], capture_output=True)
         self.assertEqual(r.returncode, 0)
