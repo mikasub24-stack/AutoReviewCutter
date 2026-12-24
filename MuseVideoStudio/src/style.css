@@ -568,3 +568,5 @@ nav #navTasksCount.hasOpen { background: #e8a24a; color: #2b1a05; }
 .zoomCheck { display: flex; align-items: center; gap: 8px; margin: 8px 0; }
 .zoomLines { display: grid; gap: 8px; margin-top: 8px; }
 .zoomLines label { margin: 0; font-size: 11px; color: #a9bad1; }
+/* Tab «Hoạt hình» (toon3d): ẩn phần chỉ dành cho Live3D / Blender / Unreal */
+body.lifeToon #lifePanel [id*="Unreal"], body.lifeToon #lifePanel [id*="Blender"], body.lifeToon #lifePanel [id*="Studio"] { display: none !important; }

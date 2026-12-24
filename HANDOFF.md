@@ -248,3 +248,12 @@ Live3D và Muse là hai lịch sử riêng trong cùng repo (Live3D: gốc là `
 - Muse: `cd MuseVideoStudio && for t in life life-war life-live3d-errors life-quality life-film life-war-sound life-model-steps life-forest life-places life-nations life-motion life-assets life-airdrop; do node --test test/$t.test.cjs; done`
 - Live3D: `cd live3d && node --test tests/shape.test.mjs`
 - Vẽ thử không màn hình (Linux): chạy Live3D bằng Electron trong `xvfb-run`, đưa timeline JSON và thư mục ra; ảnh khung ra dạng `0000001.jpg` kèm `events.json` (tiếng động theo giờ).
+
+## Tab «Hoạt hình» (toon3d) — 24/12/2026, nhánh muse-ve-paint
+- Anh Tâm: làm kiểu kênh Mr Sticky (video T-34), "không đụng vẽ 3d cũ", tab riêng cạnh «Truyện đời thường".
+- Bộ vẽ riêng trong Muse: `MuseVideoStudio/src/toon3d/toon3d.js` (cảnh 3D màu trơn: đất, đá nhiều mặt có tuyết, thông, tường đá, tuyết rơi; nhân vật 2D vẽ canvas có viền, quay về máy, dáng + nét mặt + chớp mắt), `toon-auto.js` (dựng cảnh từ cảnh của dòng thời gian Muse: place/tod/war/nativeStage.period kit theo phe của battle.units, quân số theo unit.count, người có tên theo actors[].keys, nhiều cú máy). three.js (MIT) ở `src/toon3d/vendor`.
+- Trang ẩn `toon-render.html/.js` + `toon-render-preload.cjs`, chạy qua `createWindowFrames` (maphist-frames.cjs) với kênh `toon:frame`. main.cjs: `toonFrames` (bỏ cảnh đã vẽ theo frameRanges, khung 0-based) và `renderFrames` của lifeService chọn toon khi `timeline.look==='toon'`.
+- life-main: truyện tạo ở tab Hoạt hình có `meta.look='toon'`, không cần Blender/Live3D; life-service đặt `timeline.look`, bỏ kiểm tra nativeStage của Live3D, khóa dựng tiếp ghi renderer 'toon3d'.
+- Giao diện: nút `navToon` (index.html), cờ `lifeLook` trong renderer.js (dùng chung bảng lifePanel, mỗi tab chỉ thấy truyện của nó), life-ui gửi `look` khi tạo truyện. CSS ẩn phần Blender/Unreal/Studio ở tab này.
+- Chưa có: xe tăng, máy bay, tàu, pháo kiểu hoạt hình; cảnh bản đồ phẳng mũi tên; cảnh vật trong suốt. Vẽ phần mềm ~0,7 s/khung 720p mỗi cửa sổ (card đồ họa thật nhanh hơn nhiều).
+- Thử: /root/toone2e (2 cảnh ae10, 6 khung/giây, 2 cửa sổ) chạy đủ 230 khung.

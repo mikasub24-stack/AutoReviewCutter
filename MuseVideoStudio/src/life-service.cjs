@@ -215,7 +215,7 @@ function createLifeService({ getSettings = () => ({}), voice = null, ensureAllow
     if (state.busy) throw Error('Đang dựng một video truyện. Chờ xong hoặc bấm Dừng.');
     await ensureAllowed();
     const settings = getSettings();
-    const config = Plan.options(input);
+    const config = Plan.options(input), look = input.look === 'toon' ? 'toon' : '';   // tab «Hoạt hình»: vẽ bằng toon3d thay Live3D / Blender
     const { script, issues } = Plan.normalizeScript(rawScript);
     if (!script.scenes.length) throw Error('Kịch bản chưa có cảnh nào để dựng.');
     // 0% tắt nhạc chứ không bỏ chọn bài: không mở file nhạc khi xuất ở mức này.
@@ -249,18 +249,18 @@ function createLifeService({ getSettings = () => ({}), voice = null, ensureAllow
       ScenicPersepolis.checkPersepolisScenery(timeline, script);
       NamedLeads.planLeadPortraits(timeline, script);
       for (const note of NativePreflight.nativeStageNotes(timeline)) say(note);
-      NativePreflight.assertNativeStages(timeline);   // trận đánh thiếu phe / vũ khí sai thời: báo đúng cảnh trước khi mở cửa sổ vẽ, không tự thử lại
+      if (look) timeline.look = look; else NativePreflight.assertNativeStages(timeline);   // trận đánh thiếu phe / vũ khí sai thời: báo đúng cảnh trước khi mở cửa sổ vẽ, không tự thử lại
       if (timeline.era) timeline.sub = subtitleFor(config.subtitle);   // font / cỡ / vị trí phụ đề do người dùng chọn
       if (timeline.era) WarSound.assignWarFx(timeline);   // giờ bắn / giờ pháo nổ: bộ vẽ và tiếng động dùng chung để khớp nhau
       if (timeline.era && !music && config.musicVolume > 0) music = builtinWarMusic(timeline);   // không chọn file nhạc: dùng bản nhạc căng thẳng có sẵn (tự soạn, không bản quyền)
       // Truyện chiến tranh (3D nặng): vẽ ít khung hơn / nhỏ hơn theo «Chất lượng vẽ», ffmpeg phóng + nội suy về 1080p 30 khung/giây
       const Q = timeline.era ? Quality.presetOf(config.quality) : Quality.PRESETS.best;   // truyện chiến tranh, cả chế độ Phim: vẽ theo «Chất lượng vẽ» đã chọn (trước đây Phim luôn vẽ 1080p 30 khung/giây)
       const frames = Math.ceil(timeline.total * Q.fps);
-      const nativeThumb = Boolean(timeline.era && isNativeRenderer() && Q.engine !== 'UNREAL' && timeline.scenes.some(s => s.nativeStage));
+      const nativeThumb = Boolean(!look && timeline.era && isNativeRenderer() && Q.engine !== 'UNREAL' && timeline.scenes.some(s => s.nativeStage));
       const subFilter = await burnSubtitles(timeline, temp, t.ffmpeg);   // phụ đề in sau cùng bằng ffmpeg (ass): luôn nằm trên người, vật 3D; thiếu libass thì dùng chữ vẽ trong Blender
       // 3. Vẽ hình. Mỗi cảnh vẽ xong được mã hóa thành một đoạn riêng trong «.tiep-tuc»: dừng giữa chừng rồi dựng lại (cùng truyện, cùng chất lượng) thì bỏ qua cảnh đã xong.
       const ranges = frameRanges(timeline, Q.fps);
-      const resume = await openResume(path.join(dir, '.tiep-tuc'), resumeKey({ timeline, quality: { id: Q.id, w: Q.w, h: Q.h, fps: Q.fps, samples: Q.samples, engine: Q.engine || '', fastHaze: !!Q.fastHaze, ...(timeline.era ? { renderer: Q.engine === 'UNREAL' ? 'Unreal' : isNativeRenderer() ? 'Live3D' : 'Blender' } : {}) }, app: FRAME_CACHE_VERSION }), ranges);
+      const resume = await openResume(path.join(dir, '.tiep-tuc'), resumeKey({ timeline, quality: { id: Q.id, w: Q.w, h: Q.h, fps: Q.fps, samples: Q.samples, engine: Q.engine || '', fastHaze: !!Q.fastHaze, ...(timeline.era || look ? { renderer: look ? 'toon3d' : Q.engine === 'UNREAL' ? 'Unreal' : isNativeRenderer() ? 'Live3D' : 'Blender' } : {}) }, app: FRAME_CACHE_VERSION }), ranges);
       const silent = path.join(temp, 'hinh.mp4');
       const reused = resume.frames;
       Object.assign(state, { phase: 'render', done: reused, total: frames });

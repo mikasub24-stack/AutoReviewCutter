@@ -95,9 +95,9 @@ function createLifeFeature({ fs, path, getSettings, getVoice, notify, save, atom
     try {
       const script = await readJson(scriptFile(id));
       if (!script) throw Error(ui('Chưa có truyện để dựng.', 'There is no story to build yet.'));
-      if (meta.nativeStage && script.scenes.some(s=>!s.nativeStage)) throw Error('Còn cảnh chưa có bản dựng Live3D mới. Không tự lấy cảnh mẫu thay.');
+      if (meta.nativeStage && meta.look !== 'toon' && script.scenes.some(s=>!s.nativeStage)) throw Error('Còn cảnh chưa có bản dựng Live3D mới. Không tự lấy cảnh mẫu thay.');
       // Truyện có xe / pháo mà Live3D chưa có mẫu của nước đó (và chưa được vẽ bù): nhờ Muse viết lệnh vẽ chi tiết rồi mới dựng, không bắt viết lại truyện.
-      if (meta.nativeStage && writer.heal && ModelGap.collect(script).size && !ModelGap.complete(script)) {
+      if (meta.nativeStage && meta.look !== 'toon' && writer.heal && ModelGap.collect(script).size && !ModelGap.complete(script)) {
         set({ busy: true, phase: 'build', progress: ui('Live3D chưa có mẫu xe / pháo của nước này: Muse đang vẽ chi tiết…', 'Live3D has no model for this vehicle / gun yet: Muse is drawing it in detail…'), error: '', runId: id });
         const said = await writer.heal({ script });
         if (said.length) { await atomic(scriptFile(id), script); meta.drawNotes = said; }
@@ -106,7 +106,7 @@ function createLifeFeature({ fs, path, getSettings, getVoice, notify, save, atom
       // Lỗi lặt vặt (Blender tắt, thiếu RAM tạm thời…): tự thử lại, các cảnh đã vẽ xong được giữ nên chỉ vẽ tiếp chỗ dở. Bấm Dừng thì không thử lại.
       for (let attempt = 1; ; attempt++) {
         try {
-          result = await service.make({ runId: id, dir: dirOf(id), name: meta.name, config: { voice: meta.voice, emotion: meta.emotion, tempo: meta.tempo, voiceVolume: meta.voiceVolume, music: meta.music, musicVolume: meta.musicVolume, workers: meta.workers, quality: meta.quality, subtitle: meta.subtitle, style: meta.style }, script });
+          result = await service.make({ runId: id, dir: dirOf(id), name: meta.name, config: { voice: meta.voice, emotion: meta.emotion, tempo: meta.tempo, voiceVolume: meta.voiceVolume, music: meta.music, musicVolume: meta.musicVolume, workers: meta.workers, quality: meta.quality, subtitle: meta.subtitle, style: meta.style, look: meta.look || '' }, script });
           collectTrace();
           break;
         } catch (err) {
@@ -314,20 +314,20 @@ function createLifeFeature({ fs, path, getSettings, getVoice, notify, save, atom
       if (resumeId && all[resumeId] && ['draft', 'writing'].includes(all[resumeId].status)) {
         runId = resumeId;
         const voice = pickVoice(data?.voice || all[runId].voice, all[runId].narrator);
-        if (!all[runId].nativeStage && data?.auto !== false && !await prepareBlender()) return null;
+        if (!all[runId].nativeStage && all[runId].look !== 'toon' && data?.auto !== false && !await prepareBlender()) return null;
         Object.assign(all[runId], { voice, ...(data?.emotion !== undefined ? { emotion: normExaggeration(data.emotion) } : {}), ...(data?.voiceVolume !== undefined ? { voiceVolume: Plan.options({ voiceVolume: data.voiceVolume }).voiceVolume } : {}), ...(data?.tempo !== undefined ? { tempo: Plan.options({ tempo: data.tempo }).tempo } : {}), workers: Plan.options({ workers: data?.workers }).workers, quality: Plan.options({ quality: data?.quality ?? all[runId].quality }).quality, subtitle: Plan.options({ subtitle: data?.subtitle ?? all[runId].subtitle }).subtitle, style: Plan.options({ style: data?.style ?? all[runId].style }).style, music: musicOf(data?.music ?? all[runId].music) });
       } else {
         const config = Plan.options(data);
         const bad = Plan.problems(config);
         if (bad.length) throw Error(bad[0]);
         const voice = pickVoice(config.voice, config.narrator);
-        if (!config.nativeStage && data?.auto !== false && !await prepareBlender()) return null;
+        if (!config.nativeStage && data?.look !== 'toon' && data?.auto !== false && !await prepareBlender()) return null;
         const base = (config.topic || 'Tu-chon').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/gi, 'd').replace(/[^A-Za-z0-9]+/g, '-').slice(0, 30);
         runId = await freeStoryId(base, { output: getSettings().output, jobs: [], folderOf: lifeFolder, fallback: 'Truyen' });
         const group = Plan.categoryOf(config.category), history = historyOf(runId), war = config.category === 'war';
         const warSetup = war ? Plan.selectWarSetup({ era: config.era, kind: config.warKind, history }) : null;
         const recipe = config.topic ? null : Plan.selectRecipe({ category: config.category, history, kind: warSetup?.kind, era: warSetup?.era });
-        all[runId] = { name: config.topic || (group ? 'Muse tự chọn: ' + group.label : 'Muse tự chọn đề tài'), topic: config.topic, autoTopic: !config.topic, storyRecipe: recipe?.id || '', mode: config.mode, nativeStage: config.nativeStage, category: config.topic && !war ? '' : config.category, ...(war ? { era: warSetup.era, warKind: warSetup.kind, warSetup } : {}), minutes: config.minutes, narrator: config.narrator, language: 'en', voice, emotion: normExaggeration(data?.emotion), tempo: config.tempo, voiceVolume: config.voiceVolume, music: musicOf(config.music), musicVolume: config.musicVolume, workers: config.workers, quality: config.quality, subtitle: config.subtitle, style: config.style, status: 'writing', createdAt: Date.now(), error: '' };
+        all[runId] = { look: data?.look === 'toon' ? 'toon' : '', name: config.topic || (group ? 'Muse tự chọn: ' + group.label : 'Muse tự chọn đề tài'), topic: config.topic, autoTopic: !config.topic, storyRecipe: recipe?.id || '', mode: config.mode, nativeStage: config.nativeStage, category: config.topic && !war ? '' : config.category, ...(war ? { era: warSetup.era, warKind: warSetup.kind, warSetup } : {}), minutes: config.minutes, narrator: config.narrator, language: 'en', voice, emotion: normExaggeration(data?.emotion), tempo: config.tempo, voiceVolume: config.voiceVolume, music: musicOf(config.music), musicVolume: config.musicVolume, workers: config.workers, quality: config.quality, subtitle: config.subtitle, style: config.style, status: 'writing', createdAt: Date.now(), error: '' };
         for (const k of Object.keys(all).slice(0, Math.max(0, Object.keys(all).length - 40))) delete all[k];
       }
       await fs.mkdir(dirOf(runId), { recursive: true });
@@ -348,7 +348,7 @@ function createLifeFeature({ fs, path, getSettings, getVoice, notify, save, atom
       if (!meta) throw Error(ui('Không thấy truyện này.', 'That story was not found.'));
       if (!(await isFile(scriptFile(id)))) throw Error(ui('Chưa có truyện. Bấm «Viết tiếp» hoặc viết truyện trước.', 'There is no story yet. Press “Continue writing” or write the story first.'));
       const voice = pickVoice(data?.voice !== undefined ? data.voice : meta.voice, meta.narrator);
-      if (!meta.nativeStage && !await prepareBlender()) return null;
+      if (!meta.nativeStage && meta.look !== 'toon' && !await prepareBlender()) return null;
       meta.voice = voice;
       if (data?.tempo !== undefined) meta.tempo = Plan.options({ tempo: data.tempo }).tempo;
       if (data?.voiceVolume !== undefined) meta.voiceVolume = Plan.options({ voiceVolume: data.voiceVolume }).voiceVolume;

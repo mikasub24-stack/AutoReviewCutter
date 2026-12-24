@@ -156,7 +156,8 @@
 
   // ---- danh sách truyện
   const STATUS = { writing: 'Đang viết truyện', draft: 'Truyện chưa viết xong', script: 'Truyện đã sẵn sàng', building: 'Đang dựng video', done: 'Đã dựng xong' };
-  const runsOf = s => Object.entries((s.life && s.life.runs) || {}).map(([id, meta]) => ({ id, meta })).sort((a, b) => (b.meta.createdAt || 0) - (a.meta.createdAt || 0));
+  const look = () => (window.museLifeLook && window.museLifeLook() === 'toon' ? 'toon' : '');   // tab «Hoạt hình» (vẽ bằng toon3d) hay «Truyện đời thường»
+  const runsOf = s => Object.entries((s.life && s.life.runs) || {}).map(([id, meta]) => ({ id, meta })).filter(r => (r.meta.look === 'toon' ? 'toon' : '') === look()).sort((a, b) => (b.meta.createdAt || 0) - (a.meta.createdAt || 0));
   function copyButton(label, value, done) {
     return button(label, 'secondary', async () => { try { await navigator.clipboard.writeText(value); toast(done); } catch { toast('Không sao chép được. Hãy chọn chữ rồi nhấn Ctrl+C.'); } });
   }
@@ -334,7 +335,7 @@
   }
   function renderRuns(s) {
     const info = s.life || {}, runs = runsOf(s), write = info.write || {}, build = info.build || {};
-    const key = JSON.stringify([Boolean(s.active), Boolean(s.starting), Boolean(s.merging), info.busy, info.phase, info.progress, info.error, info.runId, write.progress, write.done, write.total, build.phase, build.progress, build.done, build.total, build.previewAt, build.ueLog, build.stagePct, (build.builtWarn || []).join('|'), (build.renderTrace || []).join('|'), titlesBusy, thumbBusy,
+    const key = JSON.stringify([look(), Boolean(s.active), Boolean(s.starting), Boolean(s.merging), info.busy, info.phase, info.progress, info.error, info.runId, write.progress, write.done, write.total, build.phase, build.progress, build.done, build.total, build.previewAt, build.ueLog, build.stagePct, (build.builtWarn || []).join('|'), (build.renderTrace || []).join('|'), titlesBusy, thumbBusy,
       runs.map(r => [r.id, r.meta.status || '', r.meta.output || '', r.meta.builtAt || 0, r.meta.error || '', (r.meta.renderTrace || []).join('|'), r.meta.name || '', r.meta.publish ? 1 : 0, r.meta.titleList ? r.meta.titleList.at : 0, (r.meta.thumbs || []).map(t => (t ? t.at : 0)).join(',')])]);
     if (key === runsKey) return;
     runsKey = key;
@@ -417,7 +418,7 @@
     if (!voiceOk()) return;
     $('lifeCreate').disabled = true;
     try {
-      const fresh = await call('lifeMake', { topic: c.topic, category: c.category, era: c.era, warKind: c.warKind, mode: c.mode, minutes: c.minutes, narrator: c.narrator, nativeStage: c.nativeStage, style: $('lifeStyle').value, voice: $('lifeVoice').value, emotion: emotion(), tempo: tempo(), voiceVolume: voiceVolume(), music, musicVolume: musicVolume(), workers: workers(), quality: quality(), subtitle: subtitle(), auto: $('lifeAuto').checked });
+      const fresh = await call('lifeMake', { look: look(), topic: c.topic, category: c.category, era: c.era, warKind: c.warKind, mode: c.mode, minutes: c.minutes, narrator: c.narrator, nativeStage: c.nativeStage, style: $('lifeStyle').value, voice: $('lifeVoice').value, emotion: emotion(), tempo: tempo(), voiceVolume: voiceVolume(), music, musicVolume: musicVolume(), workers: workers(), quality: quality(), subtitle: subtitle(), auto: $('lifeAuto').checked });
       if (fresh) {
         $('lifeForm').open = false;
         toast(!c.topic ? 'Muse đang chọn truyện và viết. Tên truyện hiện ở danh sách ngay khi có dàn ý.' : $('lifeAuto').checked ? 'Muse đang viết truyện. Các bước vẽ, đọc, ghép nhạc sẽ tự chạy tiếp.' : 'Muse đang viết truyện. Viết xong bạn xem và sửa rồi bấm «Dựng video».');
