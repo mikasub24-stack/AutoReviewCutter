@@ -14,7 +14,7 @@
   const live = Object.assign(document.createElement('img'), { className: 'restoreLive', alt: 'Khung hình đang vẽ' });
   let liveAt = 0, category = Plan.categoryOf(saved.category) ? saved.category : '', music = saved.music || '', titlesBusy = '', thumbBusy = '', thumbDrawer = null, runsKey = '', shownVoiceKey = '', listening = false, audio = null, lastState = null, advancedShown = false;
   const refresh = async () => { runsKey = ''; const st = await call('state'); if (st) render(st); };
-  const remember = () => { saved = { ...saved, nativeStage: $('lifeNativeStage')?.checked === true, topic: $('lifeTopic').value, category, era: $('lifeEra').value, warKind: $('lifeWarKind').value, mode: $('lifeMode').value, minutes: $('lifeMinutes').value, narrator: $('lifeNarrator').value, style: $('lifeStyle').value, tempo: tempo(), voiceVolume: voiceVolume(), engine: engineAuto ? saved.engine : engine(), musicVolume: musicVolume(), workers: $('lifeWorkers').value, quality: $('lifeQuality').value, subFont: $('lifeSubFont').value, subSize: $('lifeSubSize').value, subPos: $('lifeSubPos').value, music, emotion: emotion(), auto: $('lifeAuto').checked }; try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch { /* không lưu được thì thôi */ } };
+  const remember = () => { saved = { ...saved, toonKind: $('lifeToonKind')?.value ?? saved.toonKind, nativeStage: $('lifeNativeStage')?.checked === true, topic: $('lifeTopic').value, category, era: $('lifeEra').value, warKind: $('lifeWarKind').value, mode: $('lifeMode').value, minutes: $('lifeMinutes').value, narrator: $('lifeNarrator').value, style: $('lifeStyle').value, tempo: tempo(), voiceVolume: voiceVolume(), engine: engineAuto ? saved.engine : engine(), musicVolume: musicVolume(), workers: $('lifeWorkers').value, quality: $('lifeQuality').value, subFont: $('lifeSubFont').value, subSize: $('lifeSubSize').value, subPos: $('lifeSubPos').value, music, emotion: emotion(), auto: $('lifeAuto').checked }; try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch { /* không lưu được thì thôi */ } };
   const tempo = () => Math.min(1.3, Math.max(0.7, Number($('lifeTempo').value) || 1));
   const voiceVolume = () => { const n = Number($('lifeVoiceVol').value); return Number.isFinite(n) ? Math.min(2, Math.max(0.3, n)) : 1; };
   const engine = () => ($('lifeEngine').value === 'edge' ? 'edge' : 'chatterbox');
@@ -33,10 +33,11 @@
     const raw = $('lifeMusicVol').value, volume = Number(raw);
     return raw !== '' && Number.isFinite(volume) ? Math.min(0.6, Math.max(0, volume)) : 0.18;
   };
-  const quality = () => $('lifeQuality').value || 'photo720';
+  const quality = () => (look() === 'toon' ? 'photo720' : $('lifeQuality').value || 'photo720');
   const subtitle = () => window.lifeSubtitle.normalize({ font: $('lifeSubFont').value, size: $('lifeSubSize').value, pos: $('lifeSubPos').value });
   const workers = () => Math.min(16, Math.max(0, Math.round(Number($('lifeWorkers').value) || 0)));
-  const config = () => Plan.options({ nativeStage: $('lifeNativeStage')?.checked === true, topic: $('lifeTopic').value, category, era: $('lifeEra').value, warKind: $('lifeWarKind').value, mode: $('lifeMode').value, minutes: $('lifeMinutes').value, narrator: $('lifeNarrator').value });
+  const toon = () => look() === 'toon';   // tab «Hoạt hình»: luôn vẽ 2.5D (toon3d); không dùng Live3D / Blender / Unreal, không có chế độ Phim 3D
+  const config = () => Plan.options({ nativeStage: toon() ? true : $('lifeNativeStage')?.checked === true, topic: $('lifeTopic').value, category: toon() ? 'war' : category, toonKind: toon() ? ($('lifeToonKind')?.value || '') : '', era: $('lifeEra').value, warKind: toon() ? ({ battle: 'battle', vehicle: 'human', person: 'human' }[$('lifeToonKind')?.value] || '') : $('lifeWarKind').value, mode: toon() ? 'story' : $('lifeMode').value, minutes: $('lifeMinutes').value, narrator: $('lifeNarrator').value });
 
   // ---- form
   const MINUTES = [8, 10, 12, 15, 18, 20];
@@ -47,6 +48,7 @@
   }
   function renderCount() {
     const c = config(), n = Plan.sceneCount(c.minutes);
+    if (toon()) { $('lifeCount').textContent = `Video khoảng ${c.minutes} phút = khoảng ${n} cảnh (mỗi cảnh ~${Plan.SCENE_SECONDS} giây lời đọc). Vẽ kiểu tranh phẳng có viền mực, người vẽ tay, ngay trong Muse (không cần Live3D, Blender hay Unreal).`; return; }
     if (Plan.isFilm(c)) { $('lifeCount').textContent = `Phim ${c.minutes} phút · khoảng ${Plan.filmCount(c.minutes)} cảnh, mỗi cảnh có các góc quay riêng. Ít lời thoại, có đoạn chỉ nghe tiếng động theo cảnh.`; return; }
     // Truyện 3D: không đoán số phút (công thức cũ "32–64 phút" cho 20 phút là sai); ghi số khung Blender phải vẽ theo «Chất lượng vẽ».
     // Khớp life-quality.cjs: chỉ truyện chiến tranh vẽ ít khung hơn rồi nội suy; truyện khác vẽ đủ 30 khung/giây.
@@ -59,7 +61,8 @@
     if (!box.childElementCount) box.append(...Plan.CATEGORIES.map(c => { const b = button(c.label, 'topicChip', () => pickGroup(c.id)); b.dataset.group = c.id; return b; }));
     for (const b of box.children) { const on = b.dataset.group === category; b.classList.toggle('active', on); b.setAttribute('aria-pressed', String(on)); }
     const cur = $('lifeTopic').value.trim(), group = Plan.categoryOf(category);
-    $('lifeWar').hidden = category !== 'war';
+    $('lifeWar').hidden = !toon() && category !== 'war';
+    if (toon()) { const kind = $('lifeToonKind')?.selectedOptions?.[0]; $('lifeCreate').textContent = cur ? 'Viết chuyện này và làm video chiến tranh 2D' : kind && kind.value ? `Muse chọn chuyện «${kind.textContent}» và làm video` : 'Muse tự chọn chuyện chiến tranh và làm video'; return; }
     if ($('lifeMode').value === 'film2d') { $('lifeCreate').textContent = cur ? 'Làm phim 3D theo đề tài này' : 'Muse tự chọn và làm phim 3D'; return; }
     $('lifeCreate').textContent = cur ? 'Viết truyện này và làm video' : group ? `Muse chọn truyện «${group.label}» và làm video` : 'Muse tự chọn truyện và làm video';
   }
@@ -418,7 +421,7 @@
     if (!voiceOk()) return;
     $('lifeCreate').disabled = true;
     try {
-      const fresh = await call('lifeMake', { look: look(), topic: c.topic, category: c.category, era: c.era, warKind: c.warKind, mode: c.mode, minutes: c.minutes, narrator: c.narrator, nativeStage: c.nativeStage, style: $('lifeStyle').value, voice: $('lifeVoice').value, emotion: emotion(), tempo: tempo(), voiceVolume: voiceVolume(), music, musicVolume: musicVolume(), workers: workers(), quality: quality(), subtitle: subtitle(), auto: $('lifeAuto').checked });
+      const fresh = await call('lifeMake', { look: look(), toonKind: c.toonKind, topic: c.topic, category: c.category, era: c.era, warKind: c.warKind, mode: c.mode, minutes: c.minutes, narrator: c.narrator, nativeStage: c.nativeStage, style: $('lifeStyle').value, voice: $('lifeVoice').value, emotion: emotion(), tempo: tempo(), voiceVolume: voiceVolume(), music, musicVolume: musicVolume(), workers: workers(), quality: quality(), subtitle: subtitle(), auto: $('lifeAuto').checked });
       if (fresh) {
         $('lifeForm').open = false;
         toast(!c.topic ? 'Muse đang chọn truyện và viết. Tên truyện hiện ở danh sách ngay khi có dàn ý.' : $('lifeAuto').checked ? 'Muse đang viết truyện. Các bước vẽ, đọc, ghép nhạc sẽ tự chạy tiếp.' : 'Muse đang viết truyện. Viết xong bạn xem và sửa rồi bấm «Dựng video».');
@@ -603,6 +606,7 @@
   function render(s) {
     if (!s) return;
     lastState = s;
+    applyLook();
     // Danh sách truyện (kể cả truyện dựng dở) vẽ trước tiên: lỗi ở phần giọng đọc / khoá gói không được làm danh sách trống khi mở app
     try { renderRuns(s); } catch (e) { runsKey = ''; console.error(e); }
     renderLock(s); renderVoice(s); renderCount();
@@ -714,6 +718,32 @@
   $('lifeMusic').onclick = async () => { const file = await call('chooseMusic'); if (file) { music = file; renderMusic(); remember(); } };
   $('lifeMusicClear').onclick = () => { music = ''; renderMusic(); remember(); };
   $('lifeListen').onclick = () => listen($('lifeVoice').value);
+  // Tab «Hoạt hình»: đổi chữ và ẩn mọi lựa chọn chỉ dành cho Live3D / Blender / Unreal / Phim 3D, để không nhầm với kiểu 3D cũ.
+  let lookShown = null;
+  const TOON_TEXT = { title: 'Chiến tranh 2D', hint: 'Muse viết chuyện chiến tranh có thật → vẽ kiểu tranh phẳng có viền, người vẽ tay → đọc lời, thêm nhạc → video', intro: 'Chỉ cần bấm một nút. Muse viết một chuyện chiến tranh CÓ THẬT theo kiểu tập bạn chọn, rồi tự vẽ từng cảnh bằng tranh màu phẳng có viền mực, người vẽ tay có nét mặt; thêm hình giải thích (ngày, bản đồ mũi tên, số liệu, thẻ tên người thật), đọc lời, thêm nhạc rồi xuất MP4. Bạn có thể xem và sửa chuyện trước khi vẽ.' };
+  const toonKindSel = (() => { const sel = document.createElement('select'); sel.id = 'lifeToonKind';
+    for (const [v, l] of [['', 'Muse tự chọn (đổi kiểu giữa các tập)'], ['vehicle', 'Đời sống bên trong một cỗ xe / đơn vị'], ['battle', 'Trận đánh kể từng bước'], ['person', 'Chuyện một người có thật']]) { const o = document.createElement('option'); o.value = v; o.textContent = l; sel.append(o); }
+    sel.value = ['vehicle', 'battle', 'person'].includes(saved.toonKind) ? saved.toonKind : '';
+    const lab = node('label', 'toonOnly'); lab.append('Kiểu tập', sel); $('lifeWarKind')?.closest('label')?.insertAdjacentElement('beforebegin', lab);
+    sel.onchange = () => { saved = { ...saved, toonKind: sel.value }; try { remember(); } catch {} renderGroups(); renderCount(); };
+    return sel; })();
+  const fictionOpt = $('lifeEra')?.querySelector('option[value="fiction"]');
+  function applyLook() {
+    const t = toon(); if (t === lookShown) return; lookShown = t;
+    toonKindSel.closest('label').hidden = !t;
+    for (const el of [$('lifeGroups'), $('lifeGroups')?.previousElementSibling?.matches?.('p.hint') ? $('lifeGroups').previousElementSibling : null, $('lifeWarKind')?.closest('label')]) if (el) el.classList.toggle('toonHide', t);
+    if (fictionOpt) { fictionOpt.hidden = t; fictionOpt.disabled = t; if (t && $('lifeEra').value === 'fiction') $('lifeEra').value = ''; }
+    const tp = $('lifeTopic'); if (tp) { if (tp.dataset.ph0 == null) tp.dataset.ph0 = tp.placeholder; tp.placeholder = t ? 'Ví dụ: Life inside a T-34 crew, winter 1941 · The Battle of Kursk, July 1943 · Lyudmila Pavlichenko. Để trống: Muse tự chọn' : tp.dataset.ph0; }
+    document.body.classList.toggle('lifeToon', t);
+    const sum = $('lifePanel')?.querySelector(':scope > summary'), tn = sum && [...sum.childNodes].find(x => x.nodeType === 3);
+    const keep = el => { if (el && el.dataset.text0 == null) el.dataset.text0 = el.textContent; return el; };
+    if (tn) { if (sum.dataset.text0 == null) sum.dataset.text0 = tn.textContent; tn.textContent = t ? TOON_TEXT.title : sum.dataset.text0; }
+    const idle = keep($('lifeIdleHint')); if (idle) idle.textContent = t ? TOON_TEXT.hint : idle.dataset.text0;
+    const intro = keep($('lifePanel')?.querySelector('.adIntro')); if (intro) intro.textContent = t ? TOON_TEXT.intro : intro.dataset.text0;
+    for (const el of [$('lifeMode')?.closest('label'), $('lifeQuality')?.closest('label'), $('lifeWorkers')?.closest('label'), nativeLabel, nativeHint, $('lifeBlender')?.parentElement]) if (el) el.classList.toggle('toonHide', t);
+    const war = $('lifeWar')?.querySelector('p.hint'); if (keep(war)) war.textContent = t ? 'Không đồ họa (không máu, không cảnh bị bắn trước mắt). Chuyện có thật: người, nơi, ngày tháng đúng như sử ghi.' : war.dataset.text0;
+    fillSelects($('lifeMinutes').value); updateTopicField(); renderGroups(); renderCount();
+  }
   window.lifeUi = { render };
   // Mở app: hỏi trạng thái ngay để danh sách truyện hiện liền, không đợi lần cập nhật đầu tiên từ tiến trình chính
   refresh().catch(() => {});

@@ -380,6 +380,7 @@
       warKind: WAR_KINDS.includes(String(input.warKind || '')) ? String(input.warKind) : '',
       warSetup: input.category === 'war' ? warSetupOf(input.warSetup) : null,
       look: input.look === 'toon' ? 'toon' : '',   // tab «Hoạt hình»: kể kiểu phim giải thích, vẽ bằng toon3d
+      toonKind: input.look === 'toon' && TOON_KINDS[String(input.toonKind || '')] ? String(input.toonKind) : '',   // tab «Hoạt hình»: kiểu tập (đời sống bên trong / trận đánh từng bước / một người có thật)
       language: 'en'
     };
   }
@@ -760,7 +761,7 @@
       '9. Giữ đúng bối cảnh, giờ trong ngày và diễn biến của dàn ý; chỉ viết các cảnh được yêu cầu.',
       ...(war ? WAR_SCENE_RULES : []),
       ...(H ? WAR_TRUE_SCENE_RULES : []),
-      ...(config.look === 'toon' ? [...TOON_STORY_GUIDE, ...TOON_SCENE_RULES] : []),
+      ...(config.look === 'toon' ? [...TOON_STORY_GUIDE, ...toonKindText(config), ...TOON_SCENE_RULES] : []),
       ...(config.nativeStage ? [
         'DỰNG 3D MỚI TRONG LIVE3D: mỗi cảnh bắt buộc có thêm nativeStage, không đưa tên cảnh mẫu thay cho hình. Dùng mét. Trục y thẳng đứng. Tọa độ x,z nằm trong nền đã khai báo. Giữ nhân vật nhất quán giữa các cảnh.',
         'nativeStage có version:1, seed:số nguyên, terrain:{size:[rộng,sâu],height:0,relief:0,mat:"ground"}, materials:{ground:{finish:"ground",color:"#615747"}}, objects:[...], light:{sky:"#a9bbc6",key:"#ffdec0",fill:"#b6c8d9",sun:[-15,22,12],strength:2.1,fog:72}, cameras:[{p:0,eye:[5,2.8,8],target:[0,1,0],fov:42}], blocking:{me:[{p:0,at:[0,0,0],pose:"stand",yaw:0}]}. Mọi id thực tế trong actors đều cần blocking, không dùng id chưa có trong actors.',
@@ -840,6 +841,13 @@
     '- CUỐI: kể trọn khoảnh khắc đã hé ở đầu, rồi nói các nhân chứng thật sự ra sao sau đó. Câu kết gọn, không giảng bài học, không kêu gọi đăng ký.',
     '- Giọng: ngôi thứ ba, câu ngắn và cụ thể, có thể dí dỏm khô khi hợp nhưng luôn tôn trọng người thật. Mọi tên, con số, ngày, nơi, câu trích đều phải có trong nguồn; câu nguyên văn chỉ dùng khi chắc chắn, còn lại thuật lại kiểu «X later wrote that…». Không bịa chi tiết, không bịa lời thoại.'
   ];
+  // Kiểu tập của tab «Hoạt hình» (giống cách kênh mẫu chọn đề tài); mọi kiểu đều là chuyện có thật.
+  const TOON_KINDS = {
+    vehicle: { label: 'Đời sống bên trong một cỗ xe / đơn vị', warKind: 'human', text: 'KIỂU TẬP «ĐỜI SỐNG BÊN TRONG»: chọn MỘT phương tiện, đơn vị hoặc vị trí có thật trong thời kỳ đã chọn (ví dụ kíp xe tăng, tổ lái máy bay ném bom, tàu ngầm, khẩu đội pháo, trạm cứu thương, chiến hào tiền tuyến). Đi lần lượt từng chỗ ngồi / từng việc của từng người trong đó: sách hướng dẫn nói gì, thực tế ra sao, cảm giác cụ thể (lạnh, ồn, mùi, chật, đói), câu trích của cựu binh có tên, số liệu thật. Cảnh nên đặt bên trong hoặc sát bên phương tiện / vị trí ấy.' },
+    battle: { label: 'Trận đánh kể từng bước', warKind: 'battle', text: 'KIỂU TẬP «TRẬN ĐÁNH TỪNG BƯỚC»: MỘT trận hoặc chiến dịch có thật. Mở bằng bối cảnh và lực lượng hai bên (có số liệu theo nguồn), rồi đi theo từng mốc ngày / giờ: ai đánh từ đâu sang đâu (có bản đồ mũi tên), các quyết định then chốt và người ra quyết định, rồi kết quả và thương vong theo nguồn.' },
+    person: { label: 'Chuyện một người có thật', warKind: 'human', text: 'KIỂU TẬP «MỘT NGƯỜI CÓ THẬT»: MỘT người có thật, có tài liệu (lính, phi công, y tá, lái xe, chỉ huy cấp thấp…). Họ là ai trước chiến tranh, chuỗi việc đã xảy ra với họ theo ngày tháng và nơi chốn, khoảnh khắc khó nhất, và họ ra sao sau đó. Chỉ dùng chi tiết có nguồn; chỗ nguồn không ghi thì nói là không rõ.' },
+  };
+  const toonKindText = config => config.look === 'toon' ? (TOON_KINDS[config.toonKind] ? ['', TOON_KINDS[config.toonKind].text] : ['', 'KIỂU TẬP: Muse tự chọn một trong ba kiểu (đời sống bên trong một cỗ xe / đơn vị; trận đánh kể từng bước; chuyện một người có thật), khác kiểu với các tập gần đây nếu được.']) : [];
   const TOON_SCENE_RULES = [
     '9t. TAB HOẠT HÌNH — HÌNH GIẢI THÍCH: mỗi cảnh có thể thêm «explain» là danh sách 0–2 hình chen vào lúc đọc câu số «s», mỗi hình đúng với câu đó và đúng nguồn:',
     '   {"kind":"stamp","s":0,"text":"WINTER 1943"} nhãn ngày / nơi / nhiệt độ; {"kind":"count","s":2,"n":62,"left":7,"label":"graduates"} hàng người tượng trưng, mờ dần còn «left»; {"kind":"map","s":1,"from":"<nơi đi>","to":"<nơi đến>","fromLL":[vĩ độ,kinh độ],"toLL":[vĩ độ,kinh độ]} bản đồ có mũi tên (tọa độ thật);',
@@ -885,7 +893,7 @@
         : 'Bạn là biên kịch cho series «War Stories» của kênh YouTube «The Quiet Years»: truyện chiến tranh KHÔNG ĐỒ HỌA kể bằng hoạt hình 3D, lời đọc TIẾNG ANH. Hãy lập DÀN Ý một truyện ngắn theo THIẾT LẬP và ĐỀ TÀI ở cuối tin nhắn này.',
       '',
       ...(truth ? WAR_TRUE_GUIDE : WAR_GUIDE),
-      ...(config.look === 'toon' ? ['', ...TOON_STORY_GUIDE] : []),
+      ...(config.look === 'toon' ? ['', ...TOON_STORY_GUIDE, ...toonKindText(config)] : []),
       '',
       'QUY TẮC',
       '1. Chữ trong JSON (title, hook, premise, turn, payoff, signature, theme, weather, summary' + (truth ? ', history' : '') + ') viết bằng TIẾNG ANH, trừ «note» của nhân vật.',

@@ -1068,3 +1068,12 @@ test('tab Hoạt hình: cách kể giải thích chỉ thêm khi look=toon, hìn
   assert.ok(ex.every(x => x.f0 >= 0 && x.f1 > x.f0 && x.f1 < 1));
   assert.equal(P.normalizeScript({ ...raw, scenes: [{ ...raw.scenes[0], explain: [{ kind: 'map', s: 0, from: 'A', to: 'B' }] }] }).script.scenes[0].explain, undefined);   // bản đồ thiếu tọa độ thật thì bỏ
 });
+
+test('tab Chiến tranh 2D: kiểu tập đi vào dàn ý, tab khác không có', () => {
+  const Plan = require('../src/life-plan.js');
+  const c = Plan.options({ look: 'toon', toonKind: 'vehicle', category: 'war', era: 'ww2', minutes: 10 });
+  assert.equal(c.toonKind, 'vehicle');
+  assert.equal(Plan.options({ toonKind: 'vehicle' }).toonKind, '');
+  const out = Plan.buildWarOutlineInstruction ? Plan.buildWarOutlineInstruction(c) : null;
+  if (out != null) { const txt = Array.isArray(out) ? out.join('\n') : String(out); assert.match(txt, /ĐỜI SỐNG BÊN TRONG/); }
+});

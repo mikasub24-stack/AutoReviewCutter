@@ -146,7 +146,7 @@ function createLifeFeature({ fs, path, getSettings, getVoice, notify, save, atom
       const avoid = history.map(r => r.title).filter(Boolean);
       const titles = avoid.slice(0, 12);
       const result = await writer.write({
-        options: { topic: automatic ? '' : meta.topic, storyRecipe: meta.storyRecipe, history, category: meta.category, era: meta.era, warKind: meta.warKind, warSetup: meta.warSetup, mode: meta.mode, nativeStage: meta.nativeStage === true, cinematic: meta.nativeStage === true, minutes: meta.minutes, narrator: meta.narrator, avoid, titles, look: meta.look || '' },
+        options: { topic: automatic ? '' : meta.topic, storyRecipe: meta.storyRecipe, history, category: meta.category, era: meta.era, warKind: meta.warKind, warSetup: meta.warSetup, mode: meta.mode, nativeStage: meta.nativeStage === true, cinematic: meta.nativeStage === true, minutes: meta.minutes, narrator: meta.narrator, avoid, titles, look: meta.look || '', toonKind: meta.toonKind || '' },
         resume: draft && draft.outline ? draft : null,
         onDraft: d => { void saveDraft(id, d); },
         onOutline: o => {
@@ -327,7 +327,7 @@ function createLifeFeature({ fs, path, getSettings, getVoice, notify, save, atom
         const group = Plan.categoryOf(config.category), history = historyOf(runId), war = config.category === 'war';
         const warSetup = war ? Plan.selectWarSetup({ era: config.era, kind: config.warKind, history }) : null;
         const recipe = config.topic ? null : Plan.selectRecipe({ category: config.category, history, kind: warSetup?.kind, era: warSetup?.era });
-        all[runId] = { look: data?.look === 'toon' ? 'toon' : '', name: config.topic || (group ? 'Muse tự chọn: ' + group.label : 'Muse tự chọn đề tài'), topic: config.topic, autoTopic: !config.topic, storyRecipe: recipe?.id || '', mode: config.mode, nativeStage: config.nativeStage, category: config.topic && !war ? '' : config.category, ...(war ? { era: warSetup.era, warKind: warSetup.kind, warSetup } : {}), minutes: config.minutes, narrator: config.narrator, language: 'en', voice, emotion: normExaggeration(data?.emotion), tempo: config.tempo, voiceVolume: config.voiceVolume, music: musicOf(config.music), musicVolume: config.musicVolume, workers: config.workers, quality: config.quality, subtitle: config.subtitle, style: config.style, status: 'writing', createdAt: Date.now(), error: '' };
+        all[runId] = { look: data?.look === 'toon' ? 'toon' : '', toonKind: data?.look === 'toon' ? config.toonKind || '' : '', name: config.topic || (group ? 'Muse tự chọn: ' + group.label : 'Muse tự chọn đề tài'), topic: config.topic, autoTopic: !config.topic, storyRecipe: recipe?.id || '', mode: config.mode, nativeStage: config.nativeStage, category: config.topic && !war ? '' : config.category, ...(war ? { era: warSetup.era, warKind: warSetup.kind, warSetup } : {}), minutes: config.minutes, narrator: config.narrator, language: 'en', voice, emotion: normExaggeration(data?.emotion), tempo: config.tempo, voiceVolume: config.voiceVolume, music: musicOf(config.music), musicVolume: config.musicVolume, workers: config.workers, quality: config.quality, subtitle: config.subtitle, style: config.style, status: 'writing', createdAt: Date.now(), error: '' };
         for (const k of Object.keys(all).slice(0, Math.max(0, Object.keys(all).length - 40))) delete all[k];
       }
       await fs.mkdir(dirOf(runId), { recursive: true });
