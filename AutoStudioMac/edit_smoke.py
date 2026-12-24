@@ -219,8 +219,9 @@ def main(target):
             page.t_press(SimpleNamespace(x=(tx0+tx1)/2,y=by0+6));page.t_motion(SimpleNamespace(x=(tx0+tx1)/2+60,y=by0+6));page.release(SimpleNamespace());root.update()
             assert page.tleft>l0,(l0,page.tleft)
             page.reset_timeline();root.update();assert page._hbar is None
-            for key in ("<KeyPress-Delete>","<KeyPress-q>","<KeyPress-w>","<KeyPress-s>","<Control-KeyPress-z>","<Control-KeyPress-y>","<KeyPress>"):
-                assert page.timeline.bind(key) and page.preview.bind(key),key
+            assert page.timeline.bind("<KeyPress>") and page.preview.bind("<KeyPress>")        # moi phim (Delete / Q / W / S / Ctrl+Z / Ctrl+Y...) di qua bang phim tat gan lai duoc (edit_keys)
+            for k in ("delete","cut_head","cut_tail","split","undo","redo"):
+                assert page.keys.text(k),k
             # Z / X THAT qua he thong su kien cua Tk (khong goi ham truc tiep): trong timeline, trong khung xem, va khi tieu diem dang o o chon san
             import tkinter as _tk
             page.reset_timeline();root.update();z0=page.tzoom
