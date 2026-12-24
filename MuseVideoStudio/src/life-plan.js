@@ -379,6 +379,7 @@
       era: WAR_ERAS[String(input.era || '')] ? String(input.era) : '',
       warKind: WAR_KINDS.includes(String(input.warKind || '')) ? String(input.warKind) : '',
       warSetup: input.category === 'war' ? warSetupOf(input.warSetup) : null,
+      look: input.look === 'toon' ? 'toon' : '',   // tab «Hoạt hình»: kể kiểu phim giải thích, vẽ bằng toon3d
       language: 'en'
     };
   }
@@ -759,6 +760,7 @@
       '9. Giữ đúng bối cảnh, giờ trong ngày và diễn biến của dàn ý; chỉ viết các cảnh được yêu cầu.',
       ...(war ? WAR_SCENE_RULES : []),
       ...(H ? WAR_TRUE_SCENE_RULES : []),
+      ...(config.look === 'toon' ? [...TOON_STORY_GUIDE, ...TOON_SCENE_RULES] : []),
       ...(config.nativeStage ? [
         'DỰNG 3D MỚI TRONG LIVE3D: mỗi cảnh bắt buộc có thêm nativeStage, không đưa tên cảnh mẫu thay cho hình. Dùng mét. Trục y thẳng đứng. Tọa độ x,z nằm trong nền đã khai báo. Giữ nhân vật nhất quán giữa các cảnh.',
         'nativeStage có version:1, seed:số nguyên, terrain:{size:[rộng,sâu],height:0,relief:0,mat:"ground"}, materials:{ground:{finish:"ground",color:"#615747"}}, objects:[...], light:{sky:"#a9bbc6",key:"#ffdec0",fill:"#b6c8d9",sun:[-15,22,12],strength:2.1,fog:72}, cameras:[{p:0,eye:[5,2.8,8],target:[0,1,0],fov:42}], blocking:{me:[{p:0,at:[0,0,0],pose:"stand",yaw:0}]}. Mọi id thực tế trong actors đều cần blocking, không dùng id chưa có trong actors.',
@@ -827,6 +829,23 @@
     'AN TOÀN NỘI DUNG (để hợp chính sách nội dung bạo lực và đồ họa của YouTube: chiến tranh phải KHÔNG đồ họa và có bối cảnh rõ): KHÔNG máu, vết thương hở, xác chết, hành quyết, tra tấn, không cảnh ai bị bắn hay đâm trước mắt người xem; cái chết nếu có chỉ nói gián tiếp hoặc để ngoài hình (tiếng xa, cột khói, một chiếc mũ bị bỏ lại). Không nhắm vũ khí vào người. Không ca ngợi giết chóc, không chế giễu nạn nhân, không bêu xấu một dân tộc hay tôn giáo; mọi phía đều là con người. Nhân vật và đơn vị đều HƯ CẤU: không dùng tên người thật, không gán lời cho nhân vật lịch sử, không nêu số thương vong thật; sự kiện lịch sử chỉ là bối cảnh đúng và chung chung.'
   ];
   // Chuyện THẬT (mặc định từ khi Tâm chọn «Đổi sang chuyện thật»): trận đánh / sự kiện có thật, người thật, diễn biến đúng thứ tự đã ghi chép.
+  // Tab «Hoạt hình»: cách kể của phim hoạt hình giải thích lịch sử (Muse tự viết lời, chỉ chuyện thật, có nguồn).
+  const TOON_STORY_GUIDE = [
+    'KIỂU KỂ «HOẠT HÌNH GIẢI THÍCH» (bắt buộc ở tab này, đè lên phần phong cách nếu khác):',
+    '- Tập phim trả lời MỘT câu hỏi cụ thể về đời thật của một nhóm người trong một hoàn cảnh có thật (họ sống, làm việc, chịu đựng ra sao; việc ấy thực ra diễn ra thế nào), không chỉ thuật diễn biến trận.',
+    '- MỞ ĐẦU (cảnh 1, khoảng nửa phút): vào thẳng bằng một chi tiết thật lạ hoặc khắc nghiệt về chủ đề; nói rằng điều đang chờ họ còn hơn thế; giới thiệu 1–2 nhân chứng thật có hồi ký / ghi chép mà tập sẽ theo; hé trước một khoảnh khắc kịch tính có thật ở cuối tập mà KHÔNG nói kết quả (một vòng mở sẽ được trả lời ở cảnh cuối).',
+    '- THÂN: đi theo một trục rõ ràng, dễ theo (từng vị trí / từng việc / từng mối nguy / từng giai đoạn), mỗi phần một cảnh hoặc hai: điều kế hoạch hay sách hướng dẫn nói → thực tế ra sao; một chi tiết giác quan (lạnh, tiếng ồn, mùi, ánh sáng, chật chội); một câu nói ngắn hoặc lời thuật lại CÓ TÊN người kể; một chuyện có ngày và nơi; một con số làm người xem giật mình (bao nhiêu người đi, bao nhiêu người còn).',
+    '- Mỗi phần kết bằng một câu bắc cầu gợi tò mò sang phần sau. Xuyên suốt, đi theo mốc thời gian thật của các nhân chứng để người xem có người để lo cho.',
+    '- Có 1–2 đoạn rẽ ngắn trả lời câu người xem hay thắc mắc mà ít ai hỏi, hoặc kiểm lại một con số / huyền thoại phổ biến: nói rõ điều gì có nguồn, điều gì không ai chứng minh được.',
+    '- CUỐI: kể trọn khoảnh khắc đã hé ở đầu, rồi nói các nhân chứng thật sự ra sao sau đó. Câu kết gọn, không giảng bài học, không kêu gọi đăng ký.',
+    '- Giọng: ngôi thứ ba, câu ngắn và cụ thể, có thể dí dỏm khô khi hợp nhưng luôn tôn trọng người thật. Mọi tên, con số, ngày, nơi, câu trích đều phải có trong nguồn; câu nguyên văn chỉ dùng khi chắc chắn, còn lại thuật lại kiểu «X later wrote that…». Không bịa chi tiết, không bịa lời thoại.'
+  ];
+  const TOON_SCENE_RULES = [
+    '9t. TAB HOẠT HÌNH — HÌNH GIẢI THÍCH: mỗi cảnh có thể thêm «explain» là danh sách 0–2 hình chen vào lúc đọc câu số «s», mỗi hình đúng với câu đó và đúng nguồn:',
+    '   {"kind":"stamp","s":0,"text":"WINTER 1943"} nhãn ngày / nơi / nhiệt độ; {"kind":"count","s":2,"n":62,"left":7,"label":"graduates"} hàng người tượng trưng, mờ dần còn «left»; {"kind":"map","s":1,"from":"<nơi đi>","to":"<nơi đến>","fromLL":[vĩ độ,kinh độ],"toLL":[vĩ độ,kinh độ]} bản đồ có mũi tên (tọa độ thật);',
+    '   {"kind":"card","s":0,"who":"<id trong cast>","name":"<tên thật>","note":"<vai trò ngắn>"} thẻ giới thiệu nhân chứng; {"kind":"quote","s":3,"who":"<tên người nói>","text":"<câu ngắn có trong nguồn>"} tờ giấy ghi câu nói; {"kind":"xray","s":1} nhìn xuyên công trình / xe thấy người bên trong; {"kind":"object","s":2,"what":"bread|helmet|shield|spear|rifle|letter|lamp|coin|bullet|boot|map|medal","label":"<chú thích ngắn>"} cận một vật trên nền tối.',
+    '   Dùng ở khoảng một nửa số cảnh, chọn loại hợp nhất với câu đang đọc (con số → count, đường đi → map, người mới xuất hiện → card, lời kể của nhân chứng → quote). Chữ trong explain viết tiếng Anh.'
+  ];
   const WAR_TRUE_GUIDE = [
     'PHONG CÁCH KÊNH «Foxhole Letters», phim lịch sử 3D (khán giả nói tiếng Anh, thích chuyện có thật, có sức nặng, nhân văn, dựng công phu): mỗi tập kể MỘT CHUYỆN CÓ THẬT trong chiến tranh, như các kênh lịch sử kể chuyện (ví dụ Yarnhub), nhưng giọng riêng của kênh: chậm rãi, ấm, nhìn từ con người.',
     '- SỰ THẬT TRƯỚC HẾT: chọn MỘT trận đánh hoặc sự kiện có thật, được ghi chép rõ (sách sử, hồi ký của người trong cuộc, lịch sử chính thức của đơn vị, bài bách khoa uy tín). Tên người, đơn vị, địa danh, ngày tháng, con số, vũ khí, xe, cách qua sông và THỨ TỰ diễn biến phải đúng như nguồn. Không bịa người có tên, không bịa con số, ngày giờ hay câu nói rồi trình bày như sự thật. Điều nguồn không nói (ý nghĩ, câu nói, chi tiết nhỏ) thì bỏ, kể chung chung, hoặc nói rõ là không ai ghi lại; ghi chúng vào «unsure». Người không rõ tên thì gọi theo vai (a sergeant, the radio operator). Chỉ trích lời nói khi nguồn có ghi.',
@@ -866,6 +885,7 @@
         : 'Bạn là biên kịch cho series «War Stories» của kênh YouTube «The Quiet Years»: truyện chiến tranh KHÔNG ĐỒ HỌA kể bằng hoạt hình 3D, lời đọc TIẾNG ANH. Hãy lập DÀN Ý một truyện ngắn theo THIẾT LẬP và ĐỀ TÀI ở cuối tin nhắn này.',
       '',
       ...(truth ? WAR_TRUE_GUIDE : WAR_GUIDE),
+      ...(config.look === 'toon' ? ['', ...TOON_STORY_GUIDE] : []),
       '',
       'QUY TẮC',
       '1. Chữ trong JSON (title, hook, premise, turn, payoff, signature, theme, weather, summary' + (truth ? ', history' : '') + ') viết bằng TIẾNG ANH, trừ «note» của nhân vật.',
@@ -1351,6 +1371,23 @@
   }
 
   // ---------------------------------------------------------------- chuẩn hóa kịch bản (thô → dùng được), kèm danh sách cảnh báo
+  // Hình giải thích của tab Hoạt hình (stamp / count / map / card / quote / xray / object): chỉ giữ đúng khuôn, chữ ngắn.
+  const EXPLAIN_KINDS = ['stamp', 'count', 'map', 'card', 'quote', 'xray', 'object'];
+  const EXPLAIN_OBJECTS = ['bread', 'helmet', 'shield', 'spear', 'rifle', 'letter', 'lamp', 'coin', 'bullet', 'boot', 'map', 'medal'];
+  function explainOf(list) {
+    const ll = v => Array.isArray(v) && v.length === 2 && v.every(Number.isFinite) && Math.abs(v[0]) <= 90 && Math.abs(v[1]) <= 180 ? [+v[0], +v[1]] : null;
+    return (Array.isArray(list) ? list : []).filter(x => x && EXPLAIN_KINDS.includes(x.kind)).slice(0, 2).map(x => {
+      const o = { kind: x.kind, s: clamp(Math.round(num(x.s, 0)), 0, 12) };
+      if (x.kind === 'stamp') o.text = flat(x.text).slice(0, 28);
+      if (x.kind === 'count') { o.n = clamp(Math.round(num(x.n, 0)), 1, 100000000); o.left = clamp(Math.round(num(x.left, o.n)), 0, o.n); o.label = flat(x.label).slice(0, 40); }
+      if (x.kind === 'map') { o.from = flat(x.from).slice(0, 40); o.to = flat(x.to).slice(0, 40); const a = ll(x.fromLL), b = ll(x.toLL); if (a) o.fromLL = a; if (b) o.toLL = b; }
+      if (x.kind === 'card') { o.who = slug(x.who); o.name = flat(x.name).slice(0, 40); o.note = flat(x.note).slice(0, 60); }
+      if (x.kind === 'quote') { o.who = flat(x.who).slice(0, 40); o.text = flat(x.text).slice(0, 200); }
+      if (x.kind === 'object') { o.what = EXPLAIN_OBJECTS.includes(String(x.what)) ? String(x.what) : 'letter'; o.label = flat(x.label).slice(0, 50); }
+      return o;
+    }).filter(o => (o.kind !== 'stamp' || o.text) && (o.kind !== 'map' || (o.fromLL && o.toLL)) && (o.kind !== 'quote' || o.text));
+  }
+
   function normalizeScript(rawScript) {
     const raw = rawScript && typeof rawScript === 'object' ? rawScript : {};
     const issues = [], film = isFilm(raw);
@@ -1412,6 +1449,7 @@
         ...(PLACES[place] && PLACES[place].war && sceneFxOf(s.fx) ? { fx: sceneFxOf(s.fx) } : {}),
         ...(PLACES[place] && PLACES[place].war && warSpecFrom(s.war, narration) ? { war: warSpecFrom(s.war, narration) } : {}),
         extras: place === 'train' ? clamp(Math.round(num(s.extras, film ? 0 : 3)), 0, 6) : 0, actors: fixedLook,
+        ...(!film && explainOf(s.explain).length ? { explain: explainOf(s.explain) } : {}),
         ...(!film && Object.hasOwn(s,'nativeStage') ? {nativeStage:s.nativeStage} : {}),
         ...(film ? {
           action: flat(s.action).slice(0, 300), pace: paceOf(s.pace), speaker: fixedLook.some(a=>a.id===s.speaker) ? s.speaker : '',
@@ -1525,7 +1563,8 @@
       const scene = {
         t0: +t.toFixed(3), t1: +(t + dur).toFixed(3), place: sc.place, tod: sc.tod, mood: sc.mood || '', ...(sc.fx ? { fx: sc.fx } : {}), ...(sc.war ? { war: sc.war } : {}), cam: { mode: cam, focus, amount: cam === 'push' || cam === 'pull' ? 0.16 : 0 },
         ...(!film && Object.hasOwn(sc,'nativeStage') ? {nativeStage:bindNativeCueTimes(sc.nativeStage,sc.narration,spoken,lead,dur)} : {}),
-        extras: sc.extras || 0, actors, captions, noFadeIn: i === 0, noFadeOut: i === script.scenes.length - 1
+        extras: sc.extras || 0, actors, captions, noFadeIn: i === 0, noFadeOut: i === script.scenes.length - 1,
+        ...(sc.explain && sc.explain.length && times.length ? { explain: sc.explain.map(x => { const k = times[Math.min(x.s, times.length - 1)], a = clamp((lead + k.t0) / dur, 0, .9); return { ...x, f0: +a.toFixed(4), f1: +clamp(a + Math.max(3.2, k.t1 - k.t0) / dur, a + .05, .99).toFixed(4) }; }) } : {})
       };
       if (film) {
         scene.noFadeIn = scene.noFadeOut = true;

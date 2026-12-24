@@ -180,6 +180,7 @@ export const SCENES = {
 };
 
 // ---------- dựng một truyện (nhiều cảnh) ----------
+const XRAY = new THREE.MeshBasicMaterial({ color: '#5b8fe0', transparent: true, opacity: .32, depthWrite: false });
 export function createStage(canvas, W, H, auto = null) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true }); renderer.setSize(W, H, false); renderer.setPixelRatio(1);
   renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.NoToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -201,7 +202,12 @@ export function createStage(canvas, W, H, auto = null) {
     if (c) { cam.position.set(lerp(c.p0[0], c.p1[0], k), lerp(c.p0[1], c.p1[1], k), lerp(c.p0[2], c.p1[2], k)); cam.lookAt(lerp(c.l0[0], c.l1[0], k), lerp(c.l0[1], c.l1[1], k), lerp(c.l0[2], c.l1[2], k)); if (c.fov && cam.fov !== c.fov) { cam.fov = c.fov; cam.updateProjectionMatrix(); } }
     S.onStep && S.onStep(lt); S.snow && S.snow.userData.step(dt, lt);
     S.scene.traverse(o => o.userData && o.userData.step && o !== S.snow && o.userData.step(lt, cam));
+    // Nhìn xuyên (explain xray): mọi khối không phải người tạm thành kính xanh trong suốt, người vẫn rõ.
+    const xr = (sc.explain || []).some(x => x.kind === 'xray' && f >= x.f0 && f < x.f1);
+    if (xr !== !!S.xray) { S.xray = xr; S.scene.traverse(o => { if (!o.isMesh || (o.parent && o.parent.userData && o.parent.userData.cv)) return; if (xr) { o.userData.mat0 = o.material; o.material = XRAY; } else if (o.userData.mat0) o.material = o.userData.mat0; }); }
     renderer.render(S.scene, cam);
+    last = { sc, f, S };
   }
-  return { frame, renderer, cam };
+  let last = null;
+  return { frame, renderer, cam, current: () => last };
 }

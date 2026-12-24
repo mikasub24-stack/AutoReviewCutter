@@ -103,7 +103,8 @@ export function buildAuto(S, timeline) {
   });
   const prevStep = S.onStep;
   S.onStep = T => { prevStep && prevStep(T); for (const ac of leads) { const f = T / dur, ks = ac.userData.keys; let k = ks[0]; for (const q of ks) if (q.f <= f + 1e-6) k = q; if (k) { ac.userData.o.pose = k.pose; ac.userData.o.face = k.face; if (k.look === 'left') ac.userData.o.look = -1; else if (k.look === 'right') ac.userData.o.look = 1; } } };
-  S.leads = leads;
+  S.leads = leads; S.kitA = a; S.kitB = b;
+  S.kitOf = id => { const x = (sc.actors || []).find(q => q.id === id); return x ? (x.side === 'b' ? b : a) : a; };
   // Góc máy: chia cảnh thành vài cú máy (rộng → nhân vật chính → người kia / quân), máy luôn trôi nhẹ như mẫu.
   S.shots = shotsFor(sc, L, leads, R);
 }

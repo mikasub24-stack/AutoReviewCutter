@@ -146,7 +146,7 @@ function createLifeFeature({ fs, path, getSettings, getVoice, notify, save, atom
       const avoid = history.map(r => r.title).filter(Boolean);
       const titles = avoid.slice(0, 12);
       const result = await writer.write({
-        options: { topic: automatic ? '' : meta.topic, storyRecipe: meta.storyRecipe, history, category: meta.category, era: meta.era, warKind: meta.warKind, warSetup: meta.warSetup, mode: meta.mode, nativeStage: meta.nativeStage === true, cinematic: meta.nativeStage === true, minutes: meta.minutes, narrator: meta.narrator, avoid, titles },
+        options: { topic: automatic ? '' : meta.topic, storyRecipe: meta.storyRecipe, history, category: meta.category, era: meta.era, warKind: meta.warKind, warSetup: meta.warSetup, mode: meta.mode, nativeStage: meta.nativeStage === true, cinematic: meta.nativeStage === true, minutes: meta.minutes, narrator: meta.narrator, avoid, titles, look: meta.look || '' },
         resume: draft && draft.outline ? draft : null,
         onDraft: d => { void saveDraft(id, d); },
         onOutline: o => {

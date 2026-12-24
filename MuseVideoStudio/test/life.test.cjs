@@ -1054,3 +1054,17 @@ test('dựng video: lỗi lặt vặt tự thử lại, chặn máy ngủ rồi 
   for (let i = 0; i < 100 && slow.busy; i++) await new Promise(r => setTimeout(r, 20));
   assert.equal(calls, 1, 'Dừng thì không gọi lại'); assert.equal(settings.lifeRuns.r1.error, '');
 });
+
+test('tab Hoạt hình: cách kể giải thích chỉ thêm khi look=toon, hình giải thích giữ đúng khuôn và có giờ trong cảnh', () => {
+  const P = require('../src/life-plan.js');
+  const toon = P.buildOutlineInstruction(P.options({ category: 'war', era: 'ww2', look: 'toon', warSetup: { era: 'ww2' } }));
+  const plain = P.buildOutlineInstruction(P.options({ category: 'war', era: 'ww2', warSetup: { era: 'ww2' } }));
+  assert.ok(toon.includes('HOẠT HÌNH GIẢI THÍCH') && !plain.includes('HOẠT HÌNH GIẢI THÍCH'));
+  const raw = { title: 'T', era: 'ww2', cast: [{ id: 'me', role: 'soldier' }], scenes: [{ n: 1, place: 'battlefield', tod: 'day', narration: 'One. Two is here. Three now.', actors: [{ id: 'me', beats: [{ s: 0, pose: 'stand' }] }],
+    explain: [{ kind: 'count', s: 1, n: 62, left: 7, label: 'graduates' }, { kind: 'map', s: 2, from: 'A', to: 'B', fromLL: [56.3, 44], toLL: [50.4, 30.5] }, { kind: 'nope' }] }] };
+  const { script } = P.normalizeScript(raw);
+  assert.deepEqual(script.scenes[0].explain.map(x => x.kind), ['count', 'map']);
+  const ex = P.compile(script, { durations: [9] }).scenes[0].explain;
+  assert.ok(ex.every(x => x.f0 >= 0 && x.f1 > x.f0 && x.f1 < 1));
+  assert.equal(P.normalizeScript({ ...raw, scenes: [{ ...raw.scenes[0], explain: [{ kind: 'map', s: 0, from: 'A', to: 'B' }] }] }).script.scenes[0].explain, undefined);   // bản đồ thiếu tọa độ thật thì bỏ
+});
