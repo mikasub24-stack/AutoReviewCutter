@@ -2,7 +2,7 @@
 // nơi chốn (place), giờ (tod), thời tiết, địa hình, quân số, hai phe (bộ quần áo từ nativeStage.period.items), nhân vật có tên với dáng / nét mặt theo từng mốc.
 // Không dựng gì giả làm thật: chỉ là tranh minh họa đơn giản theo đúng phe, thời kỳ, nơi chốn mà kịch bản đã ghi.
 import * as THREE from 'three';
-import { rng, ground, rock, cliffRange, pine, wall, snowfall, chibi, dropOn, KITS } from './toon3d.js';
+import { rng, ground, rock, cliffRange, pine, wall, snowfall, chibi, dropOn, KITS, tank, truck, plane } from './toon3d.js';
 
 const ease = k => k < 0 ? 0 : k > 1 ? 1 : k * k * (3 - 2 * k);
 const POSE = { signal: 'point', point: 'point', wave: 'point', hold_spear: 'stand', stand: 'stand', march: 'walk', walk: 'walk', run: 'run', charge: 'run', advance: 'walk', retreat: 'run', flee: 'run',
@@ -89,7 +89,20 @@ export function buildAuto(S, timeline) {
     for (let i = 0; i < nB; i++) { const r = Math.floor(i / 4), c = i % 4, z = (enemyClose ? -4 : 6) + r * 2.6, dx = -2.7 + c * 1.8 + (r % 2) * .5;
       const ac = chibi({ kitDef: back === 'a' ? b : a, face: ['worry', 'calm', 'scared', 'grim', 'angry'][(r * 4 + c * 3) % 5], pose: walk ? (/charge|assault/.test(action) ? 'run' : 'walk') : /retreat/.test(action) ? 'run' : ['stand', 'guard', 'aim', 'stand'][i % 4], look: /retreat/.test(action) ? -1 : 1, phase: R() * 3, tilt: (R() - .5) * .25, h: 1.6 + R() * .25 });
       ac.userData.z0 = z; ac.userData.dx = dx; dropOn(scene, ac, L.path(z) + dx, z); scene.add(ac); actors.push(ac); }
-    S.onStep = T => { for (const ac of actors) { const p = ac.userData.o.pose; if (p === 'walk' || p === 'run') { const v = (p === 'run' ? 2.4 : .9) * (ac.userData.o.look === -1 ? -1 : 1); ac.position.z = ac.userData.z0 - T * v; ac.position.x = L.path(ac.position.z) + ac.userData.dx; } } };
+    S.onStep = T => { for (const ac of actors) { const p = ac.userData.o && ac.userData.o.pose; if (p === 'walk' || p === 'run') { const v = (p === 'run' ? 2.4 : .9) * (ac.userData.o.look === -1 ? -1 : 1); ac.position.z = ac.userData.z0 - T * v; ac.position.x = L.path(ac.position.z) + ac.userData.dx; } } };
+  }
+  // Xe theo đơn vị của trận (tank / truck / plane…), hoặc theo «vehicles» của cảnh: màu theo phe.
+  if (!L.indoor) {
+    const units = sc.nativeStage?.battle?.units || [], vlist = [];
+    for (const u of units) { const k = String(u.kind || ''); if (/tank|halftrack|assault|spg/.test(k)) vlist.push(['tank', u.side, Math.min(6, Number(u.count) || 2)]); else if (/truck|jeep/.test(k)) vlist.push(['truck', u.side, Math.min(4, Number(u.count) || 2)]); else if (/plane|aircraft|fighter|bomber/.test(k)) vlist.push(['plane', u.side, Math.min(4, Number(u.count) || 2)]); }
+    if (!vlist.length) for (const v of (w.vehicles || [])) vlist.push([/plane|air/.test(v) ? 'plane' : /truck|jeep/.test(v) ? 'truck' : 'tank', 'b', 2]);
+    let lane = 0;
+    for (const [kind, side, n] of vlist) { const kit = side === 'b' ? b : a, col = kit.helmetCol && kit.helmet === 'helmet' ? kit.helmetCol : kit.tunic;
+      for (let i = 0; i < n; i++) { const v = kind === 'tank' ? tank({ col }) : kind === 'truck' ? truck({ col }) : plane({ col }); const x = (lane % 2 ? 1 : -1) * (7 + (lane >> 1) * 5), z = (side === 'b' ? 4 : -26) + i * 8;
+        if (kind === 'plane') { v.position.set(x, 18 + i * 2, z); v.rotation.y = side === 'b' ? Math.PI : 0; v.userData.fly = side === 'b' ? -14 : 14; } else { dropOn(scene, v, x, z); v.rotation.y = side === 'b' ? Math.PI : 0; v.userData.drive = /advance|attack|march|move/.test(action + (w.battle || '')) || (side === 'b' ? SD.moveB : SD.moveA) ? (side === 'b' ? -1.2 : 1.2) : 0; }
+        v.userData.z0 = v.position.z; scene.add(v); actors.push(v); }
+      lane++; }
+    const prevV = S.onStep; S.onStep = T => { prevV && prevV(T); for (const v of actors) { if (v.userData.drive) v.position.z = v.userData.z0 + v.userData.drive * T; if (v.userData.fly) { v.position.z = v.userData.z0 + v.userData.fly * T; if (v.userData.prop) v.userData.prop.rotation.z = T * 40; } } };
   }
   // Người có tên (actors của cảnh): đứng gần máy quay, đổi dáng / nét mặt theo từng mốc (keys.f = tỉ lệ thời gian trong cảnh).
   const leads = [];

@@ -78,6 +78,30 @@ export function snowfall(n = 1400, area = 70, seed = 9) {
   return pts;
 }
 
+
+// ---------- xe (khối màu trơn, kiểu đồ chơi) ----------
+const box = (w, h, d, col, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(col, { flat: true })); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; return m; };
+const cyl = (r, l, col, x, y, z, axis = 'x') => { const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, l, 14), mat(col, { flat: true })); if (axis === 'x') m.rotation.z = Math.PI / 2; else if (axis === 'z') m.rotation.x = Math.PI / 2; m.position.set(x, y, z); m.castShadow = true; return m; };
+export function tank(o = {}) {
+  const { col = '#5f7d3a', dark = '#2e3328' } = o, c = new THREE.Color(col), hull = c.getHex(), top = c.clone().multiplyScalar(1.12).getHex(), G = new THREE.Group();
+  for (const s of [-1, 1]) { G.add(box(.9, 1, 6.4, dark, s * 1.45, .55, 0)); for (let i = 0; i < 5; i++) G.add(cyl(.42, .95, '#55574f', s * 1.45, .45, -2.4 + i * 1.2)); }
+  G.add(box(2.2, .9, 6, hull, 0, 1.25, 0)); const glacis = box(2.2, .9, 1.4, top, 0, 1.15, 3.1); glacis.rotation.x = .5; G.add(glacis);
+  const tur = new THREE.Group(); tur.add(box(1.9, .85, 2.3, top, 0, 2.1, -.2)); tur.add(cyl(.12, 3.6, dark, 0, 2.15, 2.6, 'z')); tur.add(cyl(.32, .3, top, .5, 2.65, -.6, 'y')); G.add(tur); G.userData.turret = tur;
+  return G;
+}
+export function truck(o = {}) {
+  const { col = '#6b7448' } = o, G = new THREE.Group();
+  G.add(box(2.1, 1.4, 1.8, col, 0, 1.35, 2.2)); G.add(box(2.2, .3, 4, '#4a4a3f', 0, .85, -.6)); const tarp = box(2.2, 1.5, 3.8, new THREE.Color(col).multiplyScalar(.85).getHex(), 0, 1.75, -.7); G.add(tarp);
+  for (const z of [2.2, -.5, -1.9]) for (const s of [-1, 1]) G.add(cyl(.45, .4, '#2b2b2b', s * 1.05, .45, z));
+  return G;
+}
+export function plane(o = {}) {
+  const { col = '#6d7b5a' } = o, G = new THREE.Group();
+  G.add(cyl(.55, 7, col, 0, 0, 0, 'z')); G.add(box(10, .15, 1.6, col, 0, 0, .6)); G.add(box(3.6, .12, .9, col, 0, .1, -3.1)); G.add(box(.12, 1.2, .9, col, 0, .6, -3.1));
+  const prop = box(2.2, .12, .12, '#2b2b2b', 0, 0, 3.6); G.add(prop); G.userData.prop = prop; G.add(box(.8, .45, 1, '#9cc4dd', 0, .5, 1));
+  return G;
+}
+
 // ---------- nhân vật vẽ 2D (của Muse): đầu tròn to, thân ngắn, chân que, viền mực ----------
 const INK = '#2a2420';
 function shadeHex(h, k) { const c = new THREE.Color(h); return '#' + (k < 0 ? c.multiplyScalar(1 + k) : c.lerp(new THREE.Color(1, 1, 1), k)).getHexString(); }
