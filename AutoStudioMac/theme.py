@@ -187,7 +187,7 @@ def kinds(P):
     return {
         "primary": (P["BTN_BLUE"], P["BTN_H"], P["BTN_P"], "#ffffff", P["BTN_BLUE"]),
         "violet": ("#7646e4", "#8153ee", "#6538d0", "#ffffff", "#7646e4"),
-        "soft": (P["SOFT"], P["SOFT_H"], P["SOFT_P"], TEXT, P["SOFT_B"]),
+        "soft": (mix(P["SOFT"], "#2b2b30", .8), mix(P["SOFT_H"], "#37373d", .8), mix(P["SOFT_P"], "#222226", .8), TEXT, mix(P["SOFT_B"], "#3a3a40", .8)),      # nut thuong: xam toi trung tinh kieu CapCut
         "ghost": (P["PANEL"], P["SOFT"], P["SOFT_P"], TEXT, P["SOFT_B"]),
         "danger": ("#3a1d25", "#53262f", "#2e171d", "#ff9d9d", "#5a2b35"),
         "warn": ("#3d2f12", "#54411a", "#30250e", "#fcd34d", "#5e4a1c"),
@@ -231,26 +231,11 @@ def _parent_bg(w):
 
 
 def raised(cv, w, h, r, bg, bd, down=False, glow=False):
-    """Than nut noi khoi bong bay: bong do phia duoi, vien sang, dai bong mat o nua tren (ve trong khung w x h cua canvas, khong doi kich thuoc nut)."""
-    base = _parent_bg(cv)
-    try:
-        shade = mix(base, "#000000", .55)
-    except Exception:
-        shade = "#000000"
-    r = max(r, min(h * .45, r * 1.7))
-    off = 0 if down else 2
-    if not down:
-        rrect(cv, 1, 3, w - 1, h - 1, r, fill=shade, outline="")                       # bong do duoi chan nut
-    y0, y1 = 1 + (1 if down else 0), h - 1 - off
-    rrect(cv, 1, y0, w - 1, y1, r, fill=bd, outline="")
-    top = mix(bg, "#ffffff", .10 if down else .16)
-    rrect(cv, 2, y0 + 1, w - 2, y1 - 1, max(1, r - 1), fill=bg, outline="")
-    band = max(3, (y1 - y0) * .48)
-    rrect(cv, 3, y0 + 2, w - 3, y0 + 2 + band, max(1, min(r - 2, band / 2)), fill=top, outline="")   # dai bong mat (nua tren sang hon)
-    cv.create_line(2 + r * .6, y0 + 1.5, w - 2 - r * .6, y0 + 1.5, fill=mix(bg, "#ffffff", .38))       # net sang tren dinh
-    if glow:
-        cv.create_line(2 + r * .6, y1 - 1, w - 2 - r * .6, y1 - 1, fill=mix(bg, "#000000", .22))
-    return (y0 + y1) / 2
+    """Than nut phang bo tron kieu CapCut: vien mong + nen mot mau (khong bong, khong noi). Tra ve tam doc cua chu."""
+    r = max(r, min(h * .36, r * 1.4))
+    rrect(cv, 1, 1, w - 1, h - 1, r, fill=bd, outline="")
+    rrect(cv, 2, 2, w - 2, h - 2, max(1, r - 1), fill=bg, outline="")
+    return h / 2 - 1 + (1 if down else 0)
 
 
 # ------------------------------------------------------------------ nut
@@ -313,7 +298,7 @@ class Btn(tk.Canvas):
     # --- noi bo
     def _fit(self):
         w = max(self._minw, self._f.measure(self._text) + 2 * self._padx)
-        h = self._f.metrics("linespace") + 2 * self._pady + 2
+        h = self._f.metrics("linespace") + 2 * self._pady
         super().configure(width=w, height=h)
 
     def _colors(self):
