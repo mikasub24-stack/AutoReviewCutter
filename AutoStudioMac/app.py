@@ -2081,7 +2081,12 @@ class App(tk.Tk):
             names = self.clone_voices().names()
         except Exception as e:
             eng.log("tts_voice_choices: %r" % e)
-        return [self.EDIT_VOICE_AUTO] + ["★ " + n for n in names] + self.edit_voice_catalog()
+        try:
+            more = list(self.edit_voice_catalog())
+        except Exception as e:
+            eng.log("edit_voice_catalog: %r" % e)
+            more = []
+        return [self.EDIT_VOICE_AUTO] + ["★ " + n for n in names] + more
 
     def edit_voice_catalog(self):
         """2.6.35: moi giong co san trong AutoStudio cho nut doc chu cua Edit (kieu thu vien giong CatCut / CapCut):

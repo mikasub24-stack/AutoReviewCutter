@@ -96,11 +96,22 @@ class TtsForEdit(unittest.TestCase):
         me, _, _ = self.make()
         me.EDIT_VOICE_AUTO = APP.App.EDIT_VOICE_AUTO
         me.clone_voices = lambda: SimpleNamespace(names=lambda: ["Chị Hoa", "Anh Nam"])
+        me.edit_voice_catalog = lambda: []
         self.assertEqual(APP.App.tts_voice_choices(me), [APP.App.EDIT_VOICE_AUTO, "★ Chị Hoa", "★ Anh Nam"])
         def boom():
             raise RuntimeError("khong co VieNeu")
         me.clone_voices = boom
         self.assertEqual(APP.App.tts_voice_choices(me), [APP.App.EDIT_VOICE_AUTO])
+
+    def test_voice_catalog_lists_capcut_and_microsoft_voices(self):
+        me, _, _ = self.make()
+        cat = APP.App.edit_voice_catalog(me)
+        cap = [v for v in cat if v.startswith("CapCut · ")]
+        ms = [v for v in cat if v.startswith("Microsoft · ")]
+        self.assertGreater(len(cap), 100)
+        self.assertGreater(len(ms), 200)
+        self.assertTrue(cap[0].endswith("vivn_streaming") or "(vi-VN)" in cap[0])       # tieng Viet dung dau
+        self.assertTrue(ms[0].endswith("vi-VN-HoaiMyNeural") or ms[0].split(" · ")[-1].startswith("vi-VN"))
 
     def test_nothing_started_without_text_or_voice(self):
         me, launched, _ = self.make()
