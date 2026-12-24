@@ -121,7 +121,7 @@ function fxTex(kind) { if (FX[kind]) return FX[kind]; const cv = document.create
     c.fillStyle = sh; c.fillRect(0, 0, 256, 256); c.fillStyle = col; for (const [x, y, r] of blobs) { c.beginPath(); c.arc(x - r * .1, y - r * .16, r * .93, 0, 7); c.fill(); } c.restore();
     c.fillStyle = 'rgba(255,255,255,.55)'; for (const [x, y, r] of blobs.slice(3)) { c.beginPath(); c.arc(x - r * .3, y - r * .35, r * .22, 0, 7); c.fill(); } }
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return FX[kind] = t; }
-export function fxSprite(kind) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: fxTex(kind), transparent: true, depthWrite: false })); sp.userData.noInk = true; sp.userData.occ = true; return sp; }
+export function fxSprite(kind) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: fxTex(kind), transparent: true, depthWrite: false })); sp.userData.noInk = true; sp.userData.occ = true; sp.layers.enable(5); return sp; }
 
 // Nổ kiểu hoạt hình: lửa hình sao bật ra rồi tắt, các cụm khói vẽ tay nở, bay lên và tan; đất đá văng; hố cháy sém.
 export function blast(scene, x, y, z, t0, big = 1) {
@@ -344,6 +344,8 @@ export function createStage(canvas, W, H, auto = null) {
       S.scene.traverse(o => { if (o.userData && o.userData.cv && o.userData.card) { const m = o.userData.card.material; if (xr && only) { m.transparent = true; o.userData.card.renderOrder = 2; } else { m.transparent = true; o.userData.card.renderOrder = 0; } m.needsUpdate = true; } }); }
     // Cận cảnh có hậu cảnh mờ: vẽ hai lượt (nền không có nhân vật chính → lớp 2D làm mờ; rồi chỉ nhân vật chính trên nền trong suốt).
     const focus = c && c.dof && onPass ? (c.focus || S.leads || []).filter(Boolean) : null;
+    // có xe gần bằng hoặc gần hơn nhân vật chính trong khung thì vẽ một lượt rõ cả cảnh (không mờ hậu cảnh) để xe giữ nét viền
+    if (focus && focus.length) { const fd = cam.position.distanceTo(focus[0].getWorldPosition(new THREE.Vector3())) + 5; if ((S.scene.userData.near || []).some(([g]) => !g.isSprite && g.visible && cam.position.distanceTo(g.position) < fd)) focus.length = 0; }
     if (focus && focus.length) {
       const inFg = o => { for (let q = o; q; q = q.parent) if (focus.includes(q)) return true; return false; }, hidden = [];
       S.scene.traverse(o => { if ((o.isMesh || o.isPoints) && inFg(o) && o.visible) { o.visible = false; hidden.push(o); } });
