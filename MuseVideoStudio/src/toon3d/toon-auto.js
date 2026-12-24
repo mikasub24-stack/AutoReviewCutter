@@ -3,6 +3,7 @@
 // Không dựng gì giả làm thật: chỉ là tranh minh họa đơn giản theo đúng phe, thời kỳ, nơi chốn mà kịch bản đã ghi.
 import * as THREE from 'three';
 import { rng, ground, rock, cliffRange, pine, wall, snowfall, chibi, dropOn, KITS, tank, truck, plane, bomb, strafe, blast } from './toon3d.js';
+import { jet, fighter, hangar, tower } from './toon-look.js';
 
 const ease = k => k < 0 ? 0 : k > 1 ? 1 : k * k * (3 - 2 * k);
 const POSE = { signal: 'point', point: 'point', wave: 'point', hold_spear: 'stand', stand: 'stand', march: 'walk', walk: 'walk', run: 'run', charge: 'run', advance: 'walk', retreat: 'run', flee: 'run',
@@ -65,6 +66,33 @@ function landscape(S, sc, R) {
   return { snowy, desert, ridge, path, wall: /fortress|siege/.test(place + (w.battle || '')) };
 }
 
+// Máy bay theo thời kỳ: sau 1950 là phản lực mũi nhọn, 1930–1950 là tiêm kích cánh quạt mũi nhọn; dấu hiệu là vòng tròn màu của phe (không vẽ cờ thật).
+const MARK = { a: '#3c6fc4', b: '#c0392b' };
+export function aircraft(sc, timeline, side, o = {}) {
+  const yr = sc.nativeStage?.period?.year || (/ww2/.test(String(timeline?.era || '')) ? 1942 : /modern|cold|vietnam|korea/.test(String(timeline?.era || '')) ? 1967 : 1940);
+  if (yr >= 1950) return jet({ mark: MARK[side] || MARK.a, col: '#f3f1ec', ...o });
+  if (yr >= 1930) return fighter({ mark: MARK[side] || MARK.a, col: side === 'b' ? '#7b8279' : '#6f7d55', ...o });
+  return plane({ col: '#a7a58b' });
+}
+// Sân bay: đường băng và bãi đỗ màu cát hồng, vạch sơn, hàng máy bay đỗ, nhà chứa mái vòm, tháp chỉ huy, hàng cây xa.
+function airfield(S, sc, R, timeline) {
+  const { scene } = S, apron = new THREE.Mesh(new THREE.PlaneGeometry(600, 600, 60, 60), new THREE.MeshLambertMaterial({ vertexColors: true })), pos = apron.geometry.attributes.position, cols = [];
+  const c0 = new THREE.Color('#dcbca6'), c1 = new THREE.Color('#ceaa95');
+  for (let i = 0; i < pos.count; i++) { const x = pos.getX(i), y = pos.getY(i), k = (Math.sin(x * .05) * Math.cos(y * .07) + Math.sin(x * .013 + y * .02)) * .5 + .5; const c = c0.clone().lerp(c1, k * .8); cols.push(c.r, c.g, c.b); }
+  apron.geometry.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3)); apron.rotation.x = -Math.PI / 2; apron.receiveShadow = true; scene.add(apron);
+  const line = (x, z, w, d, ry = 0) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshBasicMaterial({ color: '#a98d80', transparent: true, opacity: .7, depthWrite: false })); m.rotation.x = -Math.PI / 2; m.rotation.z = ry; m.position.set(x, .03, z); m.userData.noInk = true; scene.add(m); };
+  for (let i = -6; i <= 6; i++) line(i * 13, -40, .25, 150); for (let j = 0; j < 8; j++) line(0, 18 - j * 14, 180, .25);
+  line(-14, 40, 300, .35, .55);
+  const parked = [], rows = 9, cols2 = 11;
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols2; c++) { if (r === 0 && (c === 5 || c === 6)) continue; const p = aircraft(sc, timeline, 'a', { gear: true }); p.position.set((c - 5) * 12.5 + (R() - .5) * .8, p.userData.lift, 12 - r * 13.5 + (R() - .5)); p.rotation.y = .5 + (R() - .5) * .08; p.scale.set(1, 1, 1.12); scene.add(p); parked.push(p); }
+  for (let i = 0; i < 9; i++) { const h = hangar({ r: 6.5, L: 16 }); h.position.set(-110 + i * 26, 0, -122); scene.add(h); }
+  const tw = tower(); tw.position.set(-62, 0, -112); scene.add(tw);
+  for (let i = 0; i < 70; i++) { const t = new THREE.Mesh(new THREE.SphereGeometry(2.4 + R() * 1.6, 8, 6), new THREE.MeshLambertMaterial({ color: '#7a6068' })); t.scale.y = .75; t.position.set(-170 + i * 5 + R() * 2, 1.4, -140 - R() * 8); scene.add(t); }
+  for (let i = 0; i < 5; i++) { const pole = new THREE.Mesh(new THREE.CylinderGeometry(.08, .1, 9, 6), new THREE.MeshLambertMaterial({ color: '#6d6266' })); pole.position.set(-30 + i * 22, 4.5, -98); scene.add(pole); }
+  S.parked = parked;
+  return { airfield: true, path: () => 0 };
+}
+
 // Bàn họp / lều chỉ huy: phông tối, đèn ấm trên bàn (kiểu cận cảnh của phim giải thích).
 function warroom(S) {
   const { scene } = S; scene.background = new THREE.Color('#1e1a18'); scene.fog = new THREE.Fog('#1e1a18', 12, 40);
@@ -95,7 +123,7 @@ function banner(scene, x, z, col) {
 
 export function buildAuto(S, timeline) {
   const sc = S.sc, R = rng((sc.nativeStage?.seed || 7) + Math.round(sc.t0 * 10)), w = sc.war || {}, SD = sidesOf(sc, timeline), { a, b } = SD;
-  const L = /warroom|tent|office|bunker|hq/.test(sc.place || '') ? warroom(S) : landscape(S, sc, R);
+  const L = /warroom|tent|office|bunker|hq/.test(sc.place || '') ? warroom(S) : /airfield|airbase|airport|runway|sân bay/.test(sc.place || '') ? airfield(S, sc, R, timeline) : landscape(S, sc, R); S.indoor = !!L.indoor;
   const { scene } = S, crowd = [], dur = Math.max(.5, sc.t1 - sc.t0), anim = [];
   const action = String(w.action || ''), many = /many|lots|huge|army/.test(w.troops || '') ? 1 : /few|some/.test(w.troops || '') ? .45 : .25;
   const quiet = /quiet|wait|rest|camp/.test(action + (w.battle || '')) || /evening|night/.test(sc.tod || ''), fight = /attack|assault|charge|defend|siege|fight|hold/.test(action + (w.battle || ''));
@@ -103,7 +131,7 @@ export function buildAuto(S, timeline) {
   const kitSide = s => (s === 'b' ? b : a);
   const add = (ac, arr = crowd) => { scene.add(ac); arr.push(ac); return ac; };
   // Phe a giữ chỗ phía xa (trên tường nếu có), phe b là khối chính ở giữa khung, đi lên khi được lệnh tiến.
-  if (!L.indoor) {
+  if (!L.indoor && !L.airfield) {
     const nA = Math.min(26, SD.nA || Math.round(6 + 16 * many)), nB = Math.min(30, SD.nB || Math.round(8 + 20 * many));
     for (let i = 0; i < nA; i++) { const onWall = L.wall && i < 12, x = onWall ? -13 + (i % 12) * 2.4 : (R() - .5) * 26, z = onWall ? -18.9 : -24 - R() * 8;
       const ac = chibi({ kitDef: a, face: ['grim', 'shout', 'angry', 'calm', 'smile'][i % 5], pose: fight ? ['throw', 'stand', 'guard', 'point', 'aim', 'cheer'][i % 6] : ['stand', 'point', 'stand', 'sit'][i % 4], phase: R() * 3, tilt: (R() - .5) * .25, h: 1.55 + R() * .25 });
@@ -145,14 +173,14 @@ export function buildAuto(S, timeline) {
     if (!vlist.length) for (const v of (w.vehicles || [])) vlist.push([/plane|air/.test(v) ? 'plane' : /truck|jeep/.test(v) ? 'truck' : 'tank', 'b', 2]);
     let lane = 0;
     for (const [kind, side, n] of vlist) { const kit = kitSide(side), col = kit.helmet === 'helmet' && kit.helmetCol ? kit.helmetCol : kit.tunic;
-      for (let i = 0; i < n; i++) { const v = kind === 'tank' ? tank({ col }) : kind === 'truck' ? truck({ col }) : plane({ col: '#' + new THREE.Color(col).lerp(new THREE.Color('#d8dccf'), .35).getHexString() }); const x = (lane % 2 ? 1 : -1) * (6.5 + (lane >> 1) * 4.5), z = (side === 'b' ? 0 : -24) + i * 7.5;
-        if (kind === 'plane') { v.position.set((i - (n - 1) / 2) * 7, 13 + i * 1.5, 48 + i * 4); v.rotation.y = Math.PI; v.userData.fly = -11; v.userData.side = side; v.userData.i = i; v.scale.setScalar(1.3); } else { dropOn(scene, v, x, z); v.rotation.y = Math.PI; v.userData.drive = (side === 'b' ? walkB : SD.moveA) ? -1.1 : 0; }
+      for (let i = 0; i < n; i++) { const v = kind === 'tank' ? tank({ col }) : kind === 'truck' ? truck({ col }) : aircraft(sc, timeline, side, { gear: false, bombs: /bomb/.test(JSON.stringify(units)) }); const x = (lane % 2 ? 1 : -1) * (6.5 + (lane >> 1) * 4.5), z = (side === 'b' ? 0 : -24) + i * 7.5;
+        if (kind === 'plane') { v.position.set((i - (n - 1) / 2) * 7, 13 + i * 1.5, 48 + i * 4); v.rotation.y = Math.PI; v.userData.fly = -11; v.userData.side = side; v.userData.i = i; v.scale.setScalar(1.15); } else { dropOn(scene, v, x, z); v.rotation.y = Math.PI; v.userData.drive = (side === 'b' ? walkB : SD.moveA) ? -1.1 : 0; }
         v.userData.z0 = v.position.z; scene.add(v); vehicles.push(v); }
       lane++; }
   }
   // Máy bay trên đầu: bóng trên mặt đất; kịch bản nói ném bom / bắn phá thì bom rơi, đạn quét, nổ tung đất quanh phe bị đánh (không trúng người).
   const planes = vehicles.filter(v => v.userData.fly), airWhat = JSON.stringify(sc.nativeStage?.battle?.units || []) + ' ' + (w.battle || '') + ' ' + action + ' ' + (sc.fx || '');
-  for (const p of planes) { const sh = new THREE.Mesh(new THREE.PlaneGeometry(9, 5), new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: .16, depthWrite: false })); sh.rotation.x = -Math.PI / 2; scene.add(sh); p.userData.shadow = sh;
+  for (const p of planes) { const sh = new THREE.Mesh(new THREE.PlaneGeometry(9, 5), new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: .16, depthWrite: false })); sh.rotation.x = -Math.PI / 2; sh.visible = false; scene.add(sh); p.userData.shadow = sh;
     const target = p.userData.side === 'b' ? { x: 0, z: -24 } : { x: 0, z: 10 };
     const tHit = (p.position.z - target.z) / 11;
     if (/bomb|air|raid/.test(airWhat)) for (let k = 0; k < 3; k++) { const tz = target.z + (k - 1) * 5 + (R() - .5) * 2, tx = target.x + p.position.x * .6 + (R() - .5) * 8, t0 = Math.max(.2, tHit - 1.1 + k * .25); const pos = new THREE.Vector3(p.position.x, p.position.y - .8, p.position.z - 11 * t0); const g = new THREE.Vector3(tx, 0, tz); dropOn(scene, { position: g }, tx, tz); anim.push(...bomb(scene, pos, g, t0, t0 + 1.1)); }
@@ -169,6 +197,12 @@ export function buildAuto(S, timeline) {
   S.kitOf = id => { const x = (sc.actors || []).find(q => q.id === id); return x ? kitSide(x.side) : a; };
   const idx = (timeline?.scenes || []).indexOf(sc), prev = idx > 0 ? timeline.scenes[idx - 1] : null;
   S.shots = shotsFor(sc, L, leads, R, { walking: walkB && crowd.length > 0, vehicles, wallSide: L.wall, opener: !prev || prev.place !== sc.place || R() < .3 });
+  if (L.airfield && !leads.length && !planes.length) { const V = (x, y, z) => [x, y, z], n = Math.max(2, Math.min(5, Math.round(dur / 4)));
+    const kinds = ['row', 'low', 'high', 'row', 'low'];
+    S.shots = kinds.slice(0, n).map((k, i) => { const a = i / n, b = (i + 1) / n;
+      if (k === 'row') return { a, b, p0: V(-1.5, 5.2, 15.5), p1: V(-2.6, 5, 14.6), l0: V(-14, .4, 9), l1: V(-14.5, .4, 8.6), fov: 48, move: 'drift' };
+      if (k === 'low') return { a, b, p0: V(-10, 1.2, 21), p1: V(-6, 1.3, 20), l0: V(2, 1.6, 8), l1: V(4, 1.6, 8), fov: 46, move: 'drift' };
+      return { a, b, p0: V(30, 22, 40), p1: V(22, 20, 34), l0: V(0, 0, -20), l1: V(0, 0, -22), fov: 42, move: 'reveal' }; }); }
 }
 
 // Góc máy kiểu phim giải thích: cú máy ~4 giây, đổi liên tục giữa toàn cảnh, nhóm người, cận (hậu cảnh mờ), qua vai, góc thấp, nhìn sang phe kia, đi theo đoàn quân, cận xe.

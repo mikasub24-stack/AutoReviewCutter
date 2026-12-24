@@ -2,6 +2,8 @@
 // còn nhân vật là hình vẽ 2D có viền mực đứng trong cảnh (luôn quay mặt về máy quay), mặt vẽ đơn giản đổi theo cảm xúc.
 // Toàn bộ hình do mã này vẽ (không ảnh, không mô hình tải về). Dùng three.js (MIT) đặt trong ./vendor.
 import * as THREE from 'three';
+import { toonify, createInk, clouds, farHills, jet, fighter, hangar, tower, tank2 } from './toon-look.js';
+export { jet, fighter };
 
 // ---------- tiện ích ----------
 export function rng(seed) { let s = (seed >>> 0) || 1; return () => ((s = Math.imul(s ^ (s >>> 15), 2246822519) ^ Math.imul(s ^ (s >>> 13), 3266489917)) >>> 0) / 4294967296; }
@@ -18,9 +20,10 @@ const SKIES = {
   day: { top: '#79b8e8', bottom: '#dcecf5', sun: '#fff6e4', fog: '#dfe9f0', amb: .95, key: 1.6 },
   winter: { top: '#9cc4e8', bottom: '#eef3f7', sun: '#fffaf0', fog: '#e6edf3', amb: 1.5, key: 1.25 },
   evening: { top: '#7f86b8', bottom: '#f4b98f', sun: '#ffd2a0', fog: '#f1c7a8', amb: .85, key: 1.5 },
+  sunset: { top: '#e9977a', mid: '#f4b48e', bottom: '#fbdcb2', sun: '#fff1e2', fog: '#f0c6ae', amb: 1.15, key: 1.35, hill: '#bf8e98' },
   night: { top: '#0f1a3a', bottom: '#33456e', sun: '#9fb4ff', fog: '#2c3a5e', amb: .55, key: .6 },
 };
-function skyTexture(s) { const cv = document.createElement('canvas'); cv.width = 4; cv.height = 512; const c = cv.getContext('2d'), g = c.createLinearGradient(0, 0, 0, 512); g.addColorStop(0, s.top); g.addColorStop(.7, s.bottom); g.addColorStop(1, s.bottom); c.fillStyle = g; c.fillRect(0, 0, 4, 512); const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t; }
+function skyTexture(s) { const cv = document.createElement('canvas'); cv.width = 4; cv.height = 512; const c = cv.getContext('2d'), g = c.createLinearGradient(0, 0, 0, 512); g.addColorStop(0, s.top); if (s.mid) g.addColorStop(.45, s.mid); g.addColorStop(.7, s.bottom); g.addColorStop(1, s.bottom); c.fillStyle = g; c.fillRect(0, 0, 4, 512); const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t; }
 
 // ---------- đất, đá, cây, tường ----------
 // Nền: lưới gợn nhẹ; màu theo đỉnh (tuyết / đất / lối mòn) để không cần ảnh vân.
@@ -82,7 +85,7 @@ export function snowfall(n = 1400, area = 70, seed = 9) {
 // ---------- xe (khối màu trơn, kiểu đồ chơi) ----------
 const box = (w, h, d, col, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(col, { flat: true })); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; return m; };
 const cyl = (r, l, col, x, y, z, axis = 'x') => { const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, l, 14), mat(col, { flat: true })); if (axis === 'x') m.rotation.z = Math.PI / 2; else if (axis === 'z') m.rotation.x = Math.PI / 2; m.position.set(x, y, z); m.castShadow = true; return m; };
-export function tank(o = {}) {
+export function tank(o = {}) { if (!o.old) return tank2(o);
   const { col = '#5f7d3a', dark = '#2e3328' } = o, c = new THREE.Color(col), hull = c.getHex(), top = c.clone().multiplyScalar(1.12).getHex(), G = new THREE.Group();
   for (const s of [-1, 1]) { G.add(box(.9, 1, 6.4, dark, s * 1.45, .55, 0)); for (let i = 0; i < 5; i++) G.add(cyl(.42, .95, '#55574f', s * 1.45, .45, -2.4 + i * 1.2)); }
   G.add(box(2.2, .9, 6, hull, 0, 1.25, 0)); const glacis = box(2.2, .9, 1.4, top, 0, 1.15, 3.1); glacis.rotation.x = .5; G.add(glacis);
@@ -107,11 +110,11 @@ export function plane(o = {}) {
 export function blast(scene, x, y, z, t0, big = 1) {
   const G = new THREE.Group(); G.position.set(x, y, z); if (big >= 1) (scene.userData.flashes ||= []).push(t0);
   const fire = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshBasicMaterial({ color: '#ffb347', transparent: true }));
-  const puffs = Array.from({ length: 6 }, (_, i) => { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshLambertMaterial({ color: '#b3b0aa', transparent: true, flatShading: true })); m.position.set(Math.cos(i) * .8, .3 + (i % 3) * .5, Math.sin(i * 1.7) * .8); G.add(m); return m; });
+  const puffs = Array.from({ length: 6 }, (_, i) => { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshLambertMaterial({ color: '#efe6d8', transparent: true, flatShading: true })); m.position.set(Math.cos(i) * .8, .3 + (i % 3) * .5, Math.sin(i * 1.7) * .8); G.add(m); return m; });
   G.add(fire); G.visible = false; scene.add(G);
   G.userData.flick = T => { const k = T - t0; G.visible = k >= 0 && k < 3.2; if (!G.visible) return; const e = Math.min(1, k / .25);
     fire.scale.setScalar(big * (.4 + 1.6 * e) * Math.max(0, 1 - k / .6)); fire.material.opacity = Math.max(0, 1 - k / .6);
-    puffs.forEach((m, i) => { const g = Math.min(1, k / 1.2); m.scale.setScalar(big * (.2 + .75 * g) * (.7 + (i % 3) * .2)); m.position.y = .3 + (i % 3) * .5 + k * .7; m.material.opacity = Math.max(0, .9 - Math.max(0, k - 1) / 1.6); }); };
+    puffs.forEach((m, i) => { const g = Math.min(1, k / 1.2); m.scale.setScalar(big * (.2 + .75 * g) * (.7 + (i % 3) * .2)); m.position.y = .3 + (i % 3) * .5 + k * .7; const out = Math.max(0, (k - 2.1) / 1.1); m.material.opacity = 1 - out * out; m.scale.multiplyScalar(1 - .5 * out); }); };
   return G;
 }
 // Bom rơi từ máy bay: chấm đen rơi theo đường cong, chạm đất thì nổ.
@@ -198,7 +201,7 @@ export function chibi(o) {
   const cv = document.createElement('canvas'); cv.width = 256; cv.height = 400; const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
   const h = o.h || 1.9, G = new THREE.Group();
   const card = new THREE.Mesh(new THREE.PlaneGeometry(h * 256 / 400, h), new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: .5, side: THREE.DoubleSide })); card.position.y = h / 2 - .04; G.add(card);
-  const sh = new THREE.Mesh(new THREE.PlaneGeometry(h * .62, h * .28), new THREE.MeshBasicMaterial({ map: shadowTex(), transparent: true, depthWrite: false })); sh.rotation.x = -Math.PI / 2; sh.position.y = .03; G.add(sh);
+  const sh = new THREE.Mesh(new THREE.PlaneGeometry(h * .62, h * .28), new THREE.MeshBasicMaterial({ map: shadowTex(), transparent: true, depthWrite: false })); sh.rotation.x = -Math.PI / 2; sh.position.y = .03; sh.userData.noInk = true; G.add(sh);
   G.userData = { o, cv, tex, card, every: o.walk ? 1 : 3, n: 0 };
   G.userData.step = (T, cam) => { const u = G.userData; if (u.n++ % u.every === 0 || u.n < 3) { drawChibi(cv.getContext('2d'), u.o, T); tex.needsUpdate = true; } const dx = cam.position.x - G.position.x, dz = cam.position.z - G.position.z; card.rotation.y = Math.atan2(dx, dz) - G.rotation.y; };
   return G;
@@ -238,12 +241,15 @@ export function createStage(canvas, W, H, auto = null) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true, alpha: true }); renderer.setSize(W, H, false); renderer.setPixelRatio(1);
   renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.NoToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   const cam = new THREE.PerspectiveCamera(38, W / H, .1, 600);
-  let S = null, cur = -1;
+  let S = null, cur = -1; const ink = createInk(renderer, W, H);
   function build(sc) {
-    const snowy = (sc.nativeStage?.terrain?.snow || 0) > .3 || /snow|blizzard|winter/.test(String(sc.war?.weather || '')), key = sc.sky || (snowy && !/evening|night/.test(sc.tod || '') ? 'winter' : sc.tod), scene = new THREE.Scene(), sky = SKIES[key] || SKIES.day; scene.background = skyTexture(sky); scene.fog = new THREE.Fog(sky.fog, sc.fogNear ?? 40, sc.fogFar ?? 220);
+    const snowy = (sc.nativeStage?.terrain?.snow || 0) > .3 || /snow|blizzard|winter/.test(String(sc.war?.weather || '')), key = sc.sky || (snowy && !/evening|night/.test(sc.tod || '') ? 'winter' : /sunset|dusk|dawn|sunrise|golden/.test(sc.tod || '') ? 'sunset' : sc.tod), scene = new THREE.Scene(), sky = SKIES[key] || SKIES.day; scene.background = skyTexture(sky); scene.fog = new THREE.Fog(sky.fog, sc.fogNear ?? 40, sc.fogFar ?? 220);
     scene.add(new THREE.HemisphereLight('#ffffff', '#d8d2c8', sky.amb));
     const sun = new THREE.DirectionalLight(sky.sun, sky.key); sun.position.set(-30, 50, 25); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); const sc2 = sun.shadow.camera; sc2.left = sc2.bottom = -60; sc2.right = sc2.top = 60; sc2.near = 1; sc2.far = 200; sun.shadow.bias = -.0006; sun.shadow.radius = 4; scene.add(sun);
-    S = { scene, sc, onStep: null, snow: null }; if (SCENES[sc.draw]) SCENES[sc.draw](S); else if (auto) auto(S, curStory); else SCENES.persianGate(S); return S;
+    S = { scene, sc, onStep: null, snow: null, sky, skyKey: key }; if (SCENES[sc.draw]) SCENES[sc.draw](S); else if (auto) auto(S, curStory); else SCENES.persianGate(S);
+    // Lớp nét vẽ: mây vẽ tay, đồi xa (ngoài trời), tô cel.
+    if (!S.indoor) { clouds(scene, { ...sky, name: key }, 7, (sc.nativeStage?.seed || 3)); farHills(scene, sky.hill || new THREE.Color(sky.fog).lerp(new THREE.Color(sky.top), .35).multiplyScalar(.92).getStyle()); }
+    toonify(scene); return S;
   }
   let curStory = null;
   function frame(story, t, onPass = null) {
@@ -270,12 +276,12 @@ export function createStage(canvas, W, H, auto = null) {
     if (focus && focus.length) {
       const inFg = o => { for (let q = o; q; q = q.parent) if (focus.includes(q)) return true; return false; }, hidden = [];
       S.scene.traverse(o => { if ((o.isMesh || o.isPoints) && inFg(o) && o.visible) { o.visible = false; hidden.push(o); } });
-      renderer.render(S.scene, cam); onPass('bg', c.dof);
+      toonify(S.scene); renderer.render(S.scene, cam); ink(S.scene, cam); onPass('bg', c.dof);
       for (const o of hidden) o.visible = true; hidden.length = 0;
       S.scene.traverse(o => { if ((o.isMesh || o.isPoints) && !inFg(o) && o.visible) { o.visible = false; hidden.push(o); } });
-      const bg = S.scene.background; S.scene.background = null; renderer.setClearColor(0x000000, 0); renderer.render(S.scene, cam); onPass('fg');
+      const bg = S.scene.background; S.scene.background = null; renderer.setClearColor(0x000000, 0); renderer.render(S.scene, cam); ink(S.scene, cam); onPass('fg');
       S.scene.background = bg; for (const o of hidden) o.visible = true;
-    } else { renderer.render(S.scene, cam); onPass && onPass('full'); }
+    } else { toonify(S.scene); renderer.render(S.scene, cam); ink(S.scene, cam); onPass && onPass('full'); }
     last = { sc, f, S, lt };
   }
   let last = null;
