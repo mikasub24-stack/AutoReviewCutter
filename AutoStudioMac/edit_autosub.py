@@ -94,13 +94,112 @@ def cues_from_segments(segs, total, max_chars=42, max_sec=6.0, min_len=.35):
     return [dict(text=c["text"], start=round(c["start"], 3), end=round(c["end"], 3)) for c in out if c["end"] - c["start"] >= .05]
 
 
-def auto_cues(ff, clips, transcribe, cancel=lambda: False):
-    """Nghe tieng cac canh (da noi lien tiep) -> (cac dong chu, tong giay). `transcribe(duong_dan_wav)` tra ve dict co 'segs' = [(t0, t1, text)]."""
+HOP = 0.01                                      # 10 ms moi o song am
+
+
+def envelope(wav_path, hop=HOP):
+    """Do lon (RMS) tung o 10 ms cua wav 16 kHz mono 16-bit. Doc tung phut (video dai khong nap ca file)."""
+    import array
+    out = []
+    with wave.open(os.fspath(wav_path), "rb") as w:
+        rate, n = w.getframerate(), max(1, int(round(w.getframerate() * hop)))
+        if w.getsampwidth() != 2 or w.getnchannels() != 1:
+            return out
+        while True:
+            data = w.readframes(rate * 60)
+            if not data:
+                break
+            a = array.array("h")
+            a.frombytes(data[:len(data) // 2 * 2])
+            for i in range(0, len(a), n):
+                blk = a[i:i + n]
+                out.append(math.sqrt(sum(x * x for x in blk) / len(blk)) if blk else 0.)
+    return out
+
+
+def snap_cues(cues, env, hop=HOP, reach=.35, total=None):
+    """Can sat moc vao / ra cua tung dong theo song am: dau dong lui / tien toi cho tieng bat dau to len (trong +-reach giay),
+    cuoi dong toi cho tieng tat han. Khong lam dong chong nhau, khong ngan hon 0,3 s. Khong co song am -> giu nguyen."""
+    if not env or not cues:
+        return [dict(c) for c in cues]
+    srt = sorted(env)
+    floor = srt[int(len(srt) * .2)] if srt else 0.
+    peak = srt[int(len(srt) * .98)] if srt else 0.
+    if peak <= 0:
+        return [dict(c) for c in cues]
+    th = floor + (peak - floor) * .12                 # nguong "co tieng": cao hon nen 12% khoang dong
+    loud = [v > th for v in env]
+    n = len(loud)
+    k = max(1, int(round(reach / hop)))
+
+    def onset(t):
+        i = int(round(t / hop))
+        best = None
+        for j in range(max(1, i - k), min(n, i + k + 1)):
+            if loud[j] and not loud[j - 1] and (best is None or abs(j - i) < abs(best - i)):
+                best = j
+        if best is None and 0 <= i < n and loud[i]:   # dang giua tieng: lui ve cho bat dau
+            j = i
+            while j > max(0, i - k) and loud[j - 1]:
+                j -= 1
+            best = j if j > i - k else None
+        return None if best is None else best * hop
+
+    def offset(t):
+        i = int(round(t / hop))
+        best = None
+        for j in range(max(1, i - k), min(n, i + k + 1)):
+            if loud[j - 1] and not loud[j] and (best is None or abs(j - i) < abs(best - i)):
+                best = j
+        return None if best is None else best * hop + .05     # de mot chut duoi tieng tat
+
+    out = []
+    for c in cues:
+        a, b = float(c["start"]), float(c["end"])
+        na, nb = onset(a), offset(b)
+        if na is not None and na < b - .3 and abs(na - a) >= .04:       # lech duoi 40 ms: giu nguyen (nhieu cua song am, khong phai cho bat dau that)
+            a = na
+        if nb is not None and nb > a + .3 and abs(nb - b) >= .04:
+            b = nb
+        out.append(dict(c, start=a, end=b))
+    top = float(total) if total else None
+    for i, c in enumerate(out):
+        if i:
+            c["start"] = max(c["start"], out[i - 1]["end"])
+        if top is not None:
+            c["end"] = min(c["end"], top)
+        if c["end"] - c["start"] < .3:
+            c["end"] = c["start"] + .3 if top is None else min(top, c["start"] + .3)
+        c["start"], c["end"] = round(c["start"], 3), round(c["end"], 3)
+    return [c for c in out if c["end"] - c["start"] >= .05]
+
+
+def stack_y(existing, cues, y, size, gap=2.4, lo=.08):
+    """Phu de moi trung thoi gian voi phu de cu: dat len RANH TREN (y nho hon) thay vi de / xoa phu de cu. Tra ve y cho lop moi."""
+    if not cues:
+        return y
+    a, b = min(c["start"] for c in cues), max(c["end"] for c in cues)
+    over = [o for o in existing if o.get("kind") == "text" and float(o.get("start", 0)) < b and float(o.get("end", 0)) > a]
+    if not over:
+        return y
+    top = min(float(o.get("y", y)) - float(o.get("size", size)) * gap for o in over)
+    return round(max(lo, min(y, top)), 4)
+
+
+def auto_cues(ff, clips, transcribe, cancel=lambda: False, snap=True):
+    """Nghe tieng cac canh (da noi lien tiep) -> (cac dong chu, tong giay). `transcribe(duong_dan_wav)` tra ve dict co 'segs' = [(t0, t1, text)].
+    snap: can sat moc vao / ra theo song am cua chinh file da nghe."""
     with tempfile.TemporaryDirectory(prefix="autostudio-sub-") as d:
         wav = Path(d) / "timeline.wav"
         total = timeline_audio(ff, clips, wav, cancel)
         res = transcribe(os.fspath(wav)) or {}
-    return cues_from_segments(res.get("segs") or [], total), total
+        cues = cues_from_segments(res.get("segs") or [], total)
+        if snap and cues:
+            try:
+                cues = snap_cues(cues, envelope(wav), total=total)
+            except Exception:
+                pass
+    return cues, total
 
 
 def story_cues(sents, total=None):
@@ -110,16 +209,24 @@ def story_cues(sents, total=None):
     return cues_from_segments(segs, top)
 
 
-def layer_cues(ff, layer, transcribe, cancel=lambda: False):
+def layer_cues(ff, layer, transcribe, cancel=lambda: False, snap=True):
     """Mot lop audio trong Edit (path, start, speed, raw) -> dong chu dat dung vi tri tren dong thoi gian (da tinh toc do va diem bat dau cua lop)."""
     clip = dict(path=layer["path"], audio=True, max=float(layer["raw"]), **{"in": 0., "out": float(layer["raw"])})
-    cues, _ = auto_cues(ff, [clip], transcribe, cancel)
+    cues, _ = auto_cues(ff, [clip], transcribe, cancel, snap)
     sp = max(.01, float(layer.get("speed", 1.) or 1.))
     t0 = float(layer.get("start", 0.))
     return [dict(text=c["text"], start=round(t0 + c["start"] / sp, 3), end=round(t0 + c["end"] / sp, 3)) for c in cues]
 
 
 MODEL_ORDER = ("medium", "small", "base", "tiny")
+
+
+def gpu_model(asr):
+    """May nghe duoc bang GPU (card NVIDIA + thu vien CUDA) -> large-v3 (chinh xac, GPU van nhanh); khong thi medium (CPU)."""
+    try:
+        return "large-v3" if asr.on_gpu() else "medium"
+    except Exception:
+        return "medium"
 
 
 def pick_model(asr, want="medium"):

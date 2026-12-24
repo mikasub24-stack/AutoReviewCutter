@@ -981,9 +981,10 @@ def build(ff,p,tmp,encoder,output,opts=None,part="all",window=None,tag=""):
     if want_v and dur-base>.02:
         f.append(f"[{last}]tpad=stop_mode=clone:stop_duration={dur-base:.6f}[extended]");last="extended"
     vsrc={}                                              # lop video chong -> chi so dau vao (de lay tieng cua no)
-    for j,(o,times) in enumerate(overlay_ops(layers,w,h,full) if want_v else ()):
+    def put(j,o,times):                                  # mot lop anh / video chong / che mo chong len [last]
+        nonlocal idx,last
         kind=o["kind"]
-        if kind not in ("blur","image","video"): continue
+        if kind not in ("blur","image","video"): return
         x,y,ww,hh=rect(o,w,h,kind=="blur")
         enable="enable='"+"+".join(f"between(t,{st:.6f},{en:.6f})" for st,en in times)+"'"
         if kind=="blur":
@@ -1021,6 +1022,10 @@ def build(ff,p,tmp,encoder,output,opts=None,part="all",window=None,tag=""):
                       f"[{last}][asset{j}]overlay=x={x}+({ww}-overlay_w)/2:y={y}+({hh}-overlay_h)/2:{enable}[over{j}]"))
             idx+=1
         last=f"over{j}"
+    ops=list(enumerate(overlay_ops(layers,w,h,full))) if want_v else []
+    on_top=lambda o:bool(o.get("top")) and o.get("kind") in ("image","video")       # anh / video «trên phụ đề»: chong SAU lop chu (giong khung xem)
+    for j,(o,times) in ops:
+        if not on_top(o):put(j,o,times)
     if want_v and any(o["kind"]=="text" for o in layers):
         (tmp/f"text{tag}.ass").write_text(make_ass(layers,w,h),encoding="utf-8")
         fontfiles=list(dict.fromkeys(o["font_file"] for o in layers if o.get("font_file")))
@@ -1031,6 +1036,8 @@ def build(ff,p,tmp,encoder,output,opts=None,part="all",window=None,tag=""):
                 if src.suffix.lower() not in (".ttf",".otf") or not src.is_file():raise ValueError("Không tìm thấy tệp font: "+src.name)
                 shutil.copyfile(src,tmp/"fonts"/(str(j)+src.suffix.lower()))
         f.append(f"[{last}]ass=text{tag}.ass"+(":fontsdir=fonts" if fontfiles else "")+"[outv]");last="outv"
+    for j,(o,times) in ops:
+        if on_top(o):put(j,o,times)
     if want_v and t0>0:f.append(f"[{last}]setpts=PTS-STARTPTS[outt]");last="outt"             # ve 0 truoc khi ma hoa (khong de bo ma hoa chen khung de lap cho trong dau doan)
     nfr=None
     if want_v and window and part=="video":

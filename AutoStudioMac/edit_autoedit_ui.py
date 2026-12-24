@@ -468,7 +468,7 @@ def _release(page):
     page._bar_hide()
     page.aligning = False
     page.stop_btn.pack_forget()
-    page.stop_btn.configure(text="Dừng xuất", command=page.stop)
+    page.stop_btn.configure(state="normal", text="Dừng xuất", command=page.stop)
     page.align_button.configure(state="normal")
     stop_controls(page, None)
 

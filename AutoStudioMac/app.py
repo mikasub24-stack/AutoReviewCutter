@@ -3,6 +3,8 @@
 import os, sys, re, json, time, copy, shutil, queue, threading, tempfile, subprocess
 import osx
 osx.install()                                   # macOS: PATH Homebrew + os.startfile (Windows giu nguyen)
+import hidewin
+hidewin.install()                               # Windows: moi tien trinh con (ffmpeg, powershell...) chay an, khong bat cua so console
 
 if __name__ == "__main__" and len(sys.argv) == 3 and sys.argv[1] == "--edit-smoke":
     from edit_smoke import main as edit_smoke_main
@@ -1825,9 +1827,17 @@ class App(tk.Tk):
             self.q.put(("ffmpeg", tools.verify_or_repair(APP_DIR, lambda s: self.q.put(("log", s)))))
         threading.Thread(target=bg, daemon=True).start()
 
+    UPDATE_EVERY_MS = 3 * 3600 * 1000               # dang mo app: cu 3 gio hoi lai may chu cap nhat mot lan (khong can khoi dong lai moi thay ban moi)
+
     def auto_update_check(self):
-        """Luc mo chuong trinh: am tham hoi may chu cap nhat (da dat dia chi + nguoi dung khong tat). Loi mang thi bo qua, khong lam phien."""
+        """Luc mo chuong trinh va sau do cu 3 gio: am tham hoi may chu cap nhat (da dat dia chi + nguoi dung khong tat). Loi mang thi bo qua, khong lam phien."""
         from selfupdate import core
+        try:
+            self.after(self.UPDATE_EVERY_MS, self.auto_update_check)       # hen lan kiem tra ngam ke tiep
+        except Exception:
+            pass
+        if getattr(self, "update_ready", False):
+            return
         if not self.cfg.get("update_auto", True) or not core.url_of(self.cfg):
             return
         cfg = dict(self.cfg)

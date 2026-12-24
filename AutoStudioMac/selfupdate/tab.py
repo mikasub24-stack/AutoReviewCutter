@@ -210,6 +210,13 @@ class Page(tk.Frame):
                     return
                 self.q.put(("prog", 100, "Đang giải nén vào thư mục riêng…"))
                 root = core.stage(z, m["version"])
+                self.q.put(("prog", 100, "Đang kiểm tra tương thích hệ thống…"))
+                try:
+                    core.check_compat(root)                      # giai nen xong: kiem tra du tep / Windows 64-bit / Windows 10+ truoc khi chuyen
+                except core.UpdateError:
+                    import shutil as _sh
+                    _sh.rmtree(root, ignore_errors=True)
+                    raise
                 self.q.put(("ready", root))
             except core.Stopped as e:
                 self.q.put(("fail", str(e), True))

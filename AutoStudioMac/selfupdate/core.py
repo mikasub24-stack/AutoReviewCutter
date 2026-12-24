@@ -243,6 +243,32 @@ def stage(zip_path, version, app_dir=None, keep_zip=False):
     return dest
 
 
+def check_compat(root, windows=None, machine=None, release=None):
+    """Kiem tra tuong thich SAU KHI giai nen ban cap nhat (truoc khi chuyen sang): co AutoStudio.exe, du bo thu vien di kem (PyInstaller: _internal + python3xx.dll),
+    may Windows 64-bit, Windows 10 tro len. Loi -> UpdateError (ban dang chay giu nguyen)."""
+    import platform
+    windows = (os.name == "nt") if windows is None else windows
+    exe = os.path.join(root, exe_name())
+    if not os.path.isfile(exe) or os.path.getsize(exe) < 1024:
+        raise UpdateError("Bản cập nhật thiếu %s hoặc tệp hỏng." % exe_name())
+    internal = os.path.join(root, "_internal")
+    if os.path.isdir(internal):
+        names = os.listdir(internal)
+        if windows and not any(n.lower().startswith("python3") and n.lower().endswith(".dll") for n in names):
+            raise UpdateError("Bản cập nhật thiếu thư viện Python (python3xx.dll) — tệp tải về không đủ, hãy tải lại.")
+    if windows:
+        mach = (machine if machine is not None else platform.machine()).lower()
+        if mach and mach not in ("amd64", "x86_64", "arm64", "aarch64"):
+            raise UpdateError("Bản cập nhật chỉ chạy trên Windows 64-bit (máy này: %s)." % mach)
+        rel = release if release is not None else platform.release()
+        try:
+            if rel and int(str(rel).split(".")[0]) < 10:
+                raise UpdateError("Bản cập nhật cần Windows 10 hoặc 11 (máy này: Windows %s)." % rel)
+        except ValueError:
+            pass
+    return True
+
+
 def can_write(path):
     try:
         t = os.path.join(path, ".write_test_%d" % os.getpid())

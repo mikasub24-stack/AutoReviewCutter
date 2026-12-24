@@ -106,7 +106,7 @@ class Timeline(unittest.TestCase):
             def fake(wav):
                 seen["dur"] = wav_info(wav)[2]
                 return dict(segs=[(.5, 1.8, "Lời cảnh một"), (2.2, 3.7, "Lời cảnh hai")], dur=seen["dur"])
-            cues, total = S.auto_cues(FF, clips, fake)
+            cues, total = S.auto_cues(FF, clips, fake, snap=False)
             self.assertAlmostEqual(seen["dur"], 4., delta=.01)
             self.assertEqual([c["text"] for c in cues], ["Lời cảnh một", "Lời cảnh hai"])
             self.assertAlmostEqual(cues[1]["start"], 2.2)
@@ -115,7 +115,7 @@ class Timeline(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             a = make(td, "a.mp4", 4, 440)
             layer = dict(path=a, start=10., raw=4., speed=2., end=12.)
-            cues = S.layer_cues(FF, layer, lambda wav: dict(segs=[(1., 3., "Nói giữa chừng")]))
+            cues = S.layer_cues(FF, layer, lambda wav: dict(segs=[(1., 3., "Nói giữa chừng")]), snap=False)
             self.assertEqual(len(cues), 1)
             self.assertAlmostEqual(cues[0]["start"], 10.5)         # 10 + 1/2
             self.assertAlmostEqual(cues[0]["end"], 11.5)           # 10 + 3/2
@@ -149,3 +149,46 @@ class Models(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class WaveSnap(unittest.TestCase):
+    """Can sat moc vao / ra cua phu de theo song am; phu de moi trung gio xep len ranh tren."""
+
+    def env(self, spans, total=6.0, hop=S.HOP):
+        n = int(total / hop)
+        return [3000. if any(a <= k * hop < b for a, b in spans) else 20. for k in range(n)]
+
+    def test_start_and_end_move_to_the_sound(self):
+        env = self.env([(1.0, 2.5), (3.2, 4.6)])
+        cues = [dict(text="một", start=1.2, end=2.2), dict(text="hai", start=3.0, end=4.9)]
+        out = S.snap_cues(cues, env, total=6.)
+        self.assertAlmostEqual(out[0]["start"], 1.0, delta=.02)
+        self.assertAlmostEqual(out[0]["end"], 2.55, delta=.02)
+        self.assertAlmostEqual(out[1]["start"], 3.2, delta=.02)
+        self.assertAlmostEqual(out[1]["end"], 4.65, delta=.02)
+
+    def test_no_overlap_and_far_sound_is_ignored(self):
+        env = self.env([(0.0, 6.0)])
+        cues = [dict(text="a", start=1.0, end=2.0), dict(text="b", start=2.0, end=3.0)]
+        out = S.snap_cues(cues, env, total=6.)
+        self.assertEqual([(c["start"], c["end"]) for c in out], [(1.0, 2.0), (2.0, 3.0)])
+        self.assertEqual(S.snap_cues(cues, []), cues)
+
+    def test_envelope_reads_wav(self):
+        import struct
+        with tempfile.TemporaryDirectory() as td:
+            p = os.path.join(td, "t.wav")
+            with wave.open(p, "wb") as w:
+                w.setparams((1, 2, 16000, 0, "NONE", "not compressed"))
+                w.writeframes(b"\0\0" * 16000 + struct.pack("<h", 8000) * 16000)
+            env = S.envelope(p)
+            self.assertEqual(len(env), 200)
+            self.assertLess(env[50], 1)
+            self.assertGreater(env[150], 7000)
+
+    def test_new_subs_go_to_the_rail_above_old_ones(self):
+        old = [dict(kind="text", text="cũ", start=1., end=3., y=.88, size=.048), dict(kind="image", start=0, end=9, y=.1)]
+        new = [dict(text="mới", start=2., end=4.)]
+        y = S.stack_y(old, new, .88, .048)
+        self.assertLess(y, .88 - .048)
+        self.assertEqual(S.stack_y(old, [dict(text="x", start=5., end=6.)], .88, .048), .88)
