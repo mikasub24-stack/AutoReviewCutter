@@ -2,6 +2,14 @@
 
 Ghi chú để người/trợ lý khác (Codex…) làm tiếp từ repo. Cập nhật: 2026-12-23.
 
+## Thử nghiệm: kiểu «Vẽ Paint giải thích» (2026-12-24, nhánh `muse-ve-paint`, chưa gắn vào giao diện, chưa build)
+- Tâm muốn làm video kiểu kênh Mr Sticky (@TeloPintoFacil: hình vẽ tay thô trong Paint, người que, hài nhẹ) ở Muse. Thêm kiểu mới, không thay kiểu cũ;
+  nhân vật và hình vẽ của riêng Muse («Bé Mũ Sắt»: người que mũ sắt xanh, kính tròn), không lấy hình của kênh đó.
+- `src/paint-draw.js`: hàm vẽ canvas 2D thuần (khung 640x360, phóng nearest lên 1080p): nét run tay hiện dần + con trỏ bút chì, đổ màu phẳng,
+  làm tròn về bảng 16 màu (nét răng cưa kiểu Paint), chữ viết tay Patrick Hand (OFL, `assets/fonts/patrickhand.ttf`). Hình: người que (mũ, khiên, giáo,
+  vẫy tay, đi bộ, mặt cười / lo / hốt, mồ hôi), núi tuyết, tường gạch, mũi tên, thành, đường chấm, khoanh đỏ, mưa tên, đá rơi.
+- Mẫu: `examples/paint-persian-gate.json` (5 cảnh, 27,5 giây, chỉ ghi điều có trong kịch bản Ario thật). Chưa có: Muse viết kịch bản kiểu này, đọc lời, ghép tiếng.
+
 ## Muse 1.26.94 (2026-12-23) — ✨ Tự dựng theo nhịp lời khi render phim chiến tranh (nhánh `muse-tu-dung`)
 - Tâm chọn «Đưa vào Muse» (23/12) sau khi thấy nút «✨ Tự dựng» của AutoStudio 2.6.30 dựng clip Live3D đẹp
   (nhánh `autostudio-v2630-tu-dung`, `AutoStudioMac/HANDOFF_TU_DUNG.md`). Nhánh này tách từ `muse-unreal-thu` 1.26.93; đẩy lên đây không build.

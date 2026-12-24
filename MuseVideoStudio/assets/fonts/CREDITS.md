@@ -6,6 +6,7 @@ Các font dưới đây dùng để in phụ đề lên video truyện chiến t
 |---|---|---|
 | anton.ttf | Anton | SIL OFL 1.1 |
 | bangers.ttf | Bangers | SIL OFL 1.1 |
+| patrickhand.ttf | Patrick Hand (Patrick Wagesreiter) | SIL OFL 1.1 |
 | barlow.ttf | Barlow | SIL OFL 1.1 |
 | bebas.ttf | Bebas Neue | SIL OFL 1.1 |
 | bevietnam.ttf | Be Vietnam Pro | SIL OFL 1.1 |
