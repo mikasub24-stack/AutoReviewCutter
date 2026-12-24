@@ -162,7 +162,7 @@ export function tank2(o = {}) {
   G.add(mesh(new THREE.BoxGeometry(3.25, .1, 6.4), mt, 0, 1.25, .05));
   const tr = new THREE.Shape(); { const L = 3.2, r = .55; tr.moveTo(-L, 0); tr.lineTo(L, 0); tr.absarc(L, r, r, -Math.PI / 2, Math.PI / 2, false); tr.lineTo(-L, 2 * r); tr.absarc(-L, r, r, Math.PI / 2, Math.PI * 1.5, false); }
   for (const s of [-1, 1]) { const g = new THREE.ExtrudeGeometry(tr, { depth: .62, bevelEnabled: false }); g.rotateY(-Math.PI / 2); G.add(mesh(g, dk, s * 1.3 + .31 * (s > 0 ? 1 : 1), .12, 0));
-    for (let i = 0; i < 5; i++) { const w = mesh(new THREE.CylinderGeometry(.47, .47, .1, 16), tmat('#7d806f'), s * 1.66, .67, -2.55 + i * 1.27); w.rotation.z = Math.PI / 2; G.add(w); const hub = mesh(new THREE.CylinderGeometry(.16, .16, .12, 10), dk, s * 1.68, .67, -2.55 + i * 1.27); hub.rotation.z = Math.PI / 2; G.add(hub); } }
+    for (let i = 0; i < 5; i++) { const w = mesh(new THREE.CylinderGeometry(.4, .4, .1, 16), tmat("#7d806f"), s * 1.64, .67, -2.55 + i * 1.27); w.rotation.z = Math.PI / 2; G.add(w); const hub = mesh(new THREE.CylinderGeometry(.16, .16, .12, 10), dk, s * 1.68, .67, -2.55 + i * 1.27); hub.rotation.z = Math.PI / 2; G.add(hub); } }
   const tur = new THREE.Group(), tg = new THREE.CylinderGeometry(1.0, 1.25, .85, 7); tg.scale(1, 1, 1.25); tur.add(mesh(tg, mt, 0, 2.22, -.35));
   tur.add(mesh(new THREE.CylinderGeometry(.32, .36, .3, 10), mt, .42, 2.78, -.75));
   tur.add(mesh(new THREE.BoxGeometry(.7, .55, .45), mt, 0, 2.2, 1.0));

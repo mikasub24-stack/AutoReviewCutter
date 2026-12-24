@@ -27,6 +27,8 @@ function kitFrom(parts, fallback) {
     shield: /round|aspis|hoplon|clipeus|buckler/.test(sh.type || '') ? 'round' : /spara|wicker|rect|tower|scutum|kite/.test(sh.type || '') ? 'spara' : null, shieldCol: sh.color || '#c99a3e',
     spear: !rifle && /spear|sarissa|pike|lance|dory|javelin|halberd|kontos/.test(wt) ? Math.min(1.4, .9 + (Number(w.length) || 2) / 12) : 0, rifle,
     skin: fallback.skin, beard: fallback.beard, cape: fallback.cape,
+    modern: fallback.modern, hat: /ushanka/.test(ht) ? 'ushanka' : /pilotka|side|garrison|forage/.test(ht) ? 'pilotka' : /tanker|tankist|padded|leather/.test(ht) ? 'tanker' : null,
+    star: h.badge || (/star/.test(String(h.insignia || '')) ? '#c8352b' : null), glove: fallback.modern ? '#f6f2ec' : fallback.skin, pants: t.trousers || null, strap: /strap|harness|sam browne/.test(String(t.type || '') + JSON.stringify(parts.belt || '')),
   };
 }
 function shade(hex, k) { const c = new THREE.Color(hex); return '#' + c.multiplyScalar(1 + k).getHexString(); }
@@ -38,7 +40,7 @@ function sidesOf(sc, timeline) {
   const kitOf = side => { const u = units.find(u => u.side === side && kits.some(k => k.unit === u.id)); return u ? kits.find(k => k.unit === u.id) : null; };
   const modern = (sc.nativeStage?.period?.year || -1e4) > 1700 || /ww1|ww2|modern|vietnam|korea|cold/.test(String(timeline?.era || ''));
   const uni = (timeline?.sides || []).map(x => x && x.uniform && '#' + String(x.uniform[0]).replace('#', ''));
-  const A = kitFrom(kitOf('a')?.parts, { ...KITS.per, beard: !modern, skin: '#f3dcc3', tunic: uni[0] || KITS.per.tunic, tunic2: shade(uni[0] || KITS.per.tunic, -.25), helmet: 'hair' }), B = kitFrom(kitOf('b')?.parts, { ...KITS.mac, tunic: uni[1] || KITS.mac.tunic, tunic2: shade(uni[1] || KITS.mac.tunic, -.25), helmet: 'hair' });
+  const A = kitFrom(kitOf('a')?.parts, { ...KITS.per, modern, beard: !modern, skin: modern ? '#f7ebe0' : '#f3dcc3', tunic: uni[0] || KITS.per.tunic, tunic2: shade(uni[0] || KITS.per.tunic, -.25), helmet: 'hair' }), B = kitFrom(kitOf('b')?.parts, { ...KITS.mac, ...(modern ? { shield: null, spear: 0, rifle: true, helmet: 'helmet', helmetCol: '#5b5f5a' } : {}), modern, beard: KITS.mac.beard && !modern, skin: modern ? '#f7ebe0' : KITS.mac.skin, tunic: uni[1] || KITS.mac.tunic, tunic2: shade(uni[1] || KITS.mac.tunic, -.25), helmet: modern ? 'helmet' : 'hair' });
   const count = side => units.filter(u => u.side === side).reduce((n, u) => n + (Number(u.count) || 0), 0);
   const moving = side => units.some(u => u.side === side && (u.keys || []).some(k => /advance|attack|charge|move|assault|march/.test(k.do || '')));
   const back = side => units.some(u => u.side === side && (u.keys || []).some(k => /retreat|flee|withdraw/.test(k.do || '')));
@@ -132,13 +134,13 @@ export function buildAuto(S, timeline) {
   const add = (ac, arr = crowd) => { scene.add(ac); arr.push(ac); return ac; };
   // Phe a giữ chỗ phía xa (trên tường nếu có), phe b là khối chính ở giữa khung, đi lên khi được lệnh tiến.
   if (!L.indoor && !L.airfield) {
-    const nA = Math.min(26, SD.nA || Math.round(6 + 16 * many)), nB = Math.min(30, SD.nB || Math.round(8 + 20 * many));
+    const known = SD.nA || SD.nB, nA = Math.min(26, known ? SD.nA : Math.round(6 + 16 * many)), nB = Math.min(30, known ? SD.nB : Math.round(8 + 20 * many));
     for (let i = 0; i < nA; i++) { const onWall = L.wall && i < 12, x = onWall ? -13 + (i % 12) * 2.4 : (R() - .5) * 26, z = onWall ? -18.9 : -24 - R() * 8;
-      const ac = chibi({ kitDef: a, face: ['grim', 'shout', 'angry', 'calm', 'smile'][i % 5], pose: fight ? ['throw', 'stand', 'guard', 'point', 'aim', 'cheer'][i % 6] : ['stand', 'point', 'stand', 'sit'][i % 4], phase: R() * 3, tilt: (R() - .5) * .25, h: 1.55 + R() * .25 });
+      const ac = chibi({ kitDef: a, face: ['grim', 'shout', 'angry', 'calm', 'smile'][i % 5], pose: fight ? ['throw', 'stand', 'guard', 'point', 'aim', 'cheer'][i % 6] : ['stand', 'point', 'stand', 'sit'][i % 4], phase: R() * 3, tilt: (R() - .5) * .25, h: 1.55 + R() * .25, mus: R() < .3, musCol: R() < .5 ? '#3a2a20' : '#6b4a2c' });
       if (onWall) ac.position.set(x, 6.7, z); else dropOn(scene, ac, x, z); add(ac); }
     for (let i = 0; i < nB; i++) { const r = Math.floor(i / 5), c = i % 5, z = 2 + r * 2.3 + R() * .6, dx = -4 + c * 2 + (r % 2) * .7 + (R() - .5) * .6;
       const pose = walkB ? (/charge|assault/.test(action) ? 'run' : 'walk') : /retreat/.test(action) ? 'run' : quiet ? ['stand', 'sit', 'point', 'stand', 'cheer'][i % 5] : ['stand', 'guard', 'aim', 'point'][i % 4];
-      const ac = chibi({ kitDef: b, face: ['worry', 'calm', 'scared', 'grim', 'angry', 'smile'][(r * 4 + c * 3) % 6], pose, look: R() < .5 ? 1 : -1, phase: R() * 3, tilt: (R() - .5) * .3, h: 1.6 + R() * .25 });
+      const ac = chibi({ kitDef: b, face: ['worry', 'calm', 'scared', 'grim', 'angry', 'smile'][(r * 4 + c * 3) % 6], pose, look: R() < .5 ? 1 : -1, phase: R() * 3, tilt: (R() - .5) * .3, h: 1.6 + R() * .25, mus: R() < .3, musCol: R() < .5 ? '#3a2a20' : '#6b4a2c' });
       ac.userData.z0 = z; ac.userData.dx = dx; dropOn(scene, ac, L.path(z) + dx, z); add(ac); }
   }
   // Người có tên: đứng thành nhóm cùng phe, quay vào nhau khi có hai người, có lính đi kèm và đồ vật quanh (lửa trại khi nghỉ, cờ, thùng).
@@ -149,16 +151,16 @@ export function buildAuto(S, timeline) {
     const list = groups[side]; if (!list.length) continue;
     const [gx, gz] = spots[side], kitS = kitSide(side);
     list.forEach((x, i) => {
-      const kit = { ...kitS, skin: SKIN[x.skin] || kitS.skin, beard: /beard/.test(x.facial || '') || kitS.beard, cape: /officer|general|king|leader|commander/.test(x.role || '') ? '#3d2a68' : null };
+      const kit = { ...kitS, skin: SKIN[x.skin] || kitS.skin, beard: /beard/.test(x.facial || '') || kitS.beard, cape: !kitS.modern && /officer|general|king|leader|commander/.test(x.role || '') ? '#3d2a68' : null, strap: kitS.strap || (kitS.modern && /officer|sergeant|commander|leader|captain|lieutenant/.test(x.role || '')) };
       const keys = (x.keys || x.beats || []).map(k => ({ f: k.f ?? (k.s != null ? k.s / Math.max(1, dur) : 0), pose: poseOf(k.pose), face: faceOf(k.face), look: k.look }));
-      const ac = chibi({ kitDef: kit, pose: keys[0]?.pose || 'stand', face: keys[0]?.face || 'calm', h: 1.95, phase: i * 1.3 });
+      const ac = chibi({ kitDef: kit, pose: keys[0]?.pose || 'stand', face: keys[0]?.face || 'calm', h: 1.95, phase: i * 1.3, mus: /mustache|moustache/.test(String(x.facial || '') + (x.look || '')) || (!x.facial && (x.id || '').length % 3 === 1) });
       const off = list.length > 1 ? (i - (list.length - 1) / 2) * 1.7 : 0;
       if (L.indoor) ac.position.set(gx + off, 0, gz); else dropOn(scene, ac, gx + off, gz + (i % 2) * .4);
       ac.userData.keys = keys; ac.userData.o.look = list.length > 1 ? (i === 0 ? 1 : -1) : (gx < 0 ? 1 : -1); ac.userData.id = x.id; scene.add(ac); leads.push(ac);
     });
     if (!L.indoor) {
       for (let k = 0; k < 5; k++) { const ang = (k / 5) * Math.PI * 2 + R(), rr = 2.6 + R() * 2.2, cx = gx + Math.cos(ang) * rr, cz = gz - Math.abs(Math.sin(ang)) * rr - .5;
-        const ac = chibi({ kitDef: kitS, face: ['calm', 'worry', 'grim', 'smile', 'scared'][k], pose: quiet ? ['sit', 'stand', 'sit', 'point', 'stand'][k] : ['stand', 'point', 'guard', 'stand', 'aim'][k], look: cx < gx ? 1 : -1, phase: R() * 3, h: 1.6 + R() * .2 });
+        const ac = chibi({ kitDef: kitS, face: ['calm', 'worry', 'grim', 'smile', 'scared'][k], pose: quiet ? ['sit', 'stand', 'sit', 'point', 'stand'][k] : ['stand', 'point', 'guard', 'stand', 'aim'][k], look: cx < gx ? 1 : -1, phase: R() * 3, mus: R() < .35, h: 1.6 + R() * .2 });
         dropOn(scene, ac, cx, cz); add(ac); }
       if (quiet && !L.wall) anim.push(campfire(scene, gx + (gx < 0 ? 2.4 : -2.4), gz - 2.8, R));
       anim.push(banner(scene, gx + (gx < 0 ? -2.6 : 2.6), gz - 2.4, kitS.tunic));
