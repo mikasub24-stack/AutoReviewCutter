@@ -288,30 +288,44 @@ class App(tk.Tk):
         side = tk.Frame(self, bg=PANEL, width=int(232 * FONT_SCALE))
         side.pack(side="left", fill="y")
         side.pack_propagate(False)
+        self.side = side
         tk.Frame(self, bg=BORDER, width=1).pack(side="left", fill="y")
         b = tk.Frame(side, bg=PANEL)
         b.pack(fill="x", padx=16, pady=(18, 6))
+        self.side_head = b
         logo(b, 40, PANEL).pack(side="left")
+        self.side_toggle = tk.Label(b, text="«", bg=PANEL, fg=MUTED, font=(osx.UI, 14, "bold"), cursor="hand2", padx=4)       # thu gon / mo rong thanh ben (nho cho lan sau)
+        self.side_toggle.pack(side="right")
+        self.side_toggle.bind("<Button-1>", lambda e: self.set_side_compact(not self.cfg.get("side_compact")))
         t = tk.Frame(b, bg=PANEL)
         t.pack(side="left", padx=(10, 0))
+        self.side_title = t
         tk.Label(t, text=appinfo.NAME, bg=PANEL, fg=TEXT, font=(osx.UI, 15, "bold")).pack(anchor="w")
         tk.Label(t, text="v" + appinfo.VERSION, bg=SOFT, fg=TAG_FG, font=(osx.UI, 8, "bold"), padx=7, pady=0).pack(anchor="w", pady=(2, 0))
 
+        self.side_groups = []
+
         def group(name):
-            tk.Label(side, text=name, bg=PANEL, fg=DIM, font=(osx.UI, 8, "bold")).pack(anchor="w", padx=18, pady=(18, 5))
+            g = tk.Label(side, text=name, bg=PANEL, fg=DIM, font=(osx.UI, 8, "bold"))
+            g._name = name
+            g.pack(anchor="w", padx=18, pady=(18, 5))
+            self.side_groups.append(g)
         for gname, items in tabs.groups():
             group(gname)
             for t in items:
                 it = NavItem(side, t.label, lambda k=t.key: self.show_tab(k))
                 it.pack(fill="x")
                 self.nav[t.key] = it
-        NavItem(side, "✨  Có gì mới", self.show_changes).pack(fill="x")
-        NavItem(side, donate.MENU_LABEL, lambda: donate.show(self)).pack(fill="x")
+        self.side_extra = [NavItem(side, "✨  Có gì mới", self.show_changes), NavItem(side, donate.MENU_LABEL, lambda: donate.show(self))]
+        for it in self.side_extra:
+            it.pack(fill="x")
         self.lb_ram = tk.Label(side, text="", bg=PANEL, fg=MUTED, font=FONTS)
         self.lb_ram.pack(side="bottom", anchor="w", padx=18, pady=(0, 12))
         self.lb_lic = tk.Label(side, text="", bg=PANEL, fg=MUTED, font=FONTS, cursor="hand2")
         self.lb_lic.pack(side="bottom", anchor="w", padx=18, pady=(0, 4))
         self.lb_lic.bind("<Button-1>", lambda e: self.show_tab("license"))
+        if self.cfg.get("side_compact"):
+            self.set_side_compact(True, save=False)
         self.main = tk.Frame(self, bg=BG)
         self.main.pack(side="left", fill="both", expand=True)
         self.tts_area = tk.Frame(self.main, bg=BG)                     # tab Long tieng CapCut
@@ -322,6 +336,37 @@ class App(tk.Tk):
         self.sub_content.pack(side="top", fill="both", expand=True)
         self.tts_area.pack(fill="both", expand=True)
         self.nav["tts"].set_active(True)
+
+    def set_side_compact(self, on, save=True):
+        """Thu gon thanh ben trai chi con bieu tuong (de trinh Edit rong hon) / mo rong lai; nho lua chon cho lan mo app sau."""
+        on = bool(on)
+        self.cfg["side_compact"] = on
+        try:
+            self.side.configure(width=int((70 if on else 232) * FONT_SCALE))
+            if on:
+                self.side_title.pack_forget()
+                self.side_head.pack_configure(padx=6)
+            else:
+                self.side_title.pack(side="left", padx=(10, 0))
+                self.side_head.pack_configure(padx=16)
+            self.side_toggle.configure(text="»" if on else "«")
+            for g in self.side_groups:
+                g.configure(text="" if on else g._name)
+            for it in list(self.nav.values()) + list(getattr(self, "side_extra", [])):
+                it.set_compact(on)
+            for lb in (getattr(self, "lb_ram", None), getattr(self, "lb_lic", None)):
+                if lb is not None:
+                    if on:
+                        lb.pack_forget()
+                    elif not lb.winfo_manager():
+                        lb.pack(side="bottom", anchor="w", padx=18, pady=(0, 12) if lb is self.lb_ram else (0, 4))
+        except tk.TclError:
+            pass
+        if save:
+            try:
+                self.save_cfg()
+            except Exception:
+                pass
 
     def open_suite(self):
         """Nap phan Dich phu de / Lay sub (lan dau bam vao tab). False neu khong nap duoc."""

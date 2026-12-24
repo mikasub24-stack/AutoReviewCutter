@@ -1444,6 +1444,18 @@ class NavItem(tk.Frame):
         self.active = bool(b)
         self._paint()
 
+    def set_compact(self, on):
+        """Thanh ben thu gon: chi con bieu tuong (chu dau cua nhan), giua o."""
+        full = getattr(self, "_full", None) or self.lb.cget("text")
+        self._full, self._compact = full, bool(on)
+        icon = full.split()[0] if full.split() else full
+        self.lb.configure(text=icon if on else full, anchor="center" if on else "w", padx=0 if on else 14)
+        self._paint()
+        if on:
+            self.dot.pack_forget()
+        elif not self.dot.winfo_manager():
+            self.dot.pack(side="right")
+
     def set_busy(self, b):
         self.dot.configure(text="●  đang chạy" if b else "", fg=GREEN)
 
@@ -1452,4 +1464,5 @@ class NavItem(tk.Frame):
         for w in (self, self.lb, self.dot):
             w.configure(bg=bg)
         self.bar.configure(bg=ACCENT if self.active else bg)
-        self.lb.configure(fg="#ffffff" if self.active else TEXT, font=FONTB if self.active else FONT)
+        big = (osx.UI, 15) if getattr(self, "_compact", False) else None              # thanh ben thu gon: bieu tuong to hon
+        self.lb.configure(fg="#ffffff" if self.active else TEXT, font=big or (FONTB if self.active else FONT))

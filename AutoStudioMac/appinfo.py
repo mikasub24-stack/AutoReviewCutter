@@ -49,6 +49,7 @@ CHANGELOG = [
         "Edit: mọi ô, thanh kéo, lựa chọn tự áp và tự lưu, bỏ nút «Lưu»; tạo dự án mới thì mọi lựa chọn về mặc định.",
         "Edit: bộ lọc, hiệu ứng video, chuyển cảnh thành lưới ô có hình mẫu như CapCut (rê chuột vào là chạy thử), ô đang dùng sáng lên.",
         "Edit: ⏪ Phát ngược clip (hình và tiếng), làm từng khúc nhỏ cho nhẹ RAM; tab «Đọc» có nút «＋ Thêm giọng clone ★».",
+        "Thanh bên trái có nút « thu gọn chỉ còn biểu tượng (» để mở lại), app nhớ lựa chọn cho lần sau.",
         "Giữ mọi thay đổi của 2.6.37.",
     ]),
     ("2.6.37", [

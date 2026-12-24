@@ -8,4 +8,5 @@ Auto Studio 2.6.38
 - Mọi ô tự áp và tự lưu, bỏ nút «Lưu»; dự án mới về mặc định.
 - Bộ lọc, hiệu ứng video, chuyển cảnh thành ô có hình mẫu.
 - Phát ngược clip; thêm giọng clone ngay ở tab Đọc.
+- Thu gọn thanh bên trái chỉ còn biểu tượng.
 - Giữ mọi thay đổi của 2.6.37.
