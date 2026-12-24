@@ -1,0 +1,189 @@
+// Muse «Hoạt hình 3D phẳng»: kiểu phim giải thích — cảnh 3D đơn giản tô màu trơn (đất, đá, thông, tường, xe), không vân ảnh, bóng đổ mềm,
+// còn nhân vật là hình vẽ 2D có viền mực đứng trong cảnh (luôn quay mặt về máy quay), mặt vẽ đơn giản đổi theo cảm xúc.
+// Toàn bộ hình do mã này vẽ (không ảnh, không mô hình tải về). Dùng three.js (MIT) đặt trong ./vendor.
+import * as THREE from 'three';
+
+// ---------- tiện ích ----------
+export function rng(seed) { let s = (seed >>> 0) || 1; return () => ((s = Math.imul(s ^ (s >>> 15), 2246822519) ^ Math.imul(s ^ (s >>> 13), 3266489917)) >>> 0) / 4294967296; }
+const ease = k => k < 0 ? 0 : k > 1 ? 1 : k * k * (3 - 2 * k);
+const lerp = (a, b, k) => a + (b - a) * k;
+function noise2(seed) { const R = rng(seed), P = Array.from({ length: 256 }, () => R()); const h = (x, y) => P[(x * 73856093 ^ y * 19349663) & 255];
+  return (x, y) => { const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi, u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+    return lerp(lerp(h(xi, yi), h(xi + 1, yi), u), lerp(h(xi, yi + 1), h(xi + 1, yi + 1), u), v); }; }
+const mat = (color, o = {}) => new THREE.MeshLambertMaterial({ color, flatShading: !!o.flat, vertexColors: !!o.vc, ...o.extra });
+
+// ---------- trời ----------
+const SKIES = {
+  day: { top: '#79b8e8', bottom: '#dcecf5', sun: '#fff6e4', fog: '#dfe9f0', amb: .95, key: 1.6 },
+  winter: { top: '#9cc4e8', bottom: '#eef3f7', sun: '#fffaf0', fog: '#e6edf3', amb: 1.5, key: 1.25 },
+  evening: { top: '#7f86b8', bottom: '#f4b98f', sun: '#ffd2a0', fog: '#f1c7a8', amb: .85, key: 1.5 },
+  night: { top: '#0f1a3a', bottom: '#33456e', sun: '#9fb4ff', fog: '#2c3a5e', amb: .55, key: .6 },
+};
+function skyTexture(s) { const cv = document.createElement('canvas'); cv.width = 4; cv.height = 512; const c = cv.getContext('2d'), g = c.createLinearGradient(0, 0, 0, 512); g.addColorStop(0, s.top); g.addColorStop(.7, s.bottom); g.addColorStop(1, s.bottom); c.fillStyle = g; c.fillRect(0, 0, 4, 512); const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t; }
+
+// ---------- đất, đá, cây, tường ----------
+// Nền: lưới gợn nhẹ; màu theo đỉnh (tuyết / đất / lối mòn) để không cần ảnh vân.
+export function ground(o) {
+  const { w = 260, d = 260, seg = 120, snow = true, seed = 1, path = null, col = snow ? '#f2f5f9' : '#d9c39b', pathCol = snow ? '#d9dde3' : '#c4a77c', height = 0 } = o;
+  const g = new THREE.PlaneGeometry(w, d, seg, seg); g.rotateX(-Math.PI / 2); const N = noise2(seed), p = g.attributes.position, cols = [];
+  const c0 = new THREE.Color(col), c1 = new THREE.Color(pathCol), tmp = new THREE.Color();
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i); let y = (N(x * .05, z * .05) - .5) * 1.2 + (N(x * .2, z * .2) - .5) * .25 + (height ? height(x, z) : 0); p.setY(i, y);
+    let k = 0; if (path) { const dx = Math.abs(x - path(z)); k = 1 - ease((dx - 1.2) / 2.4); }
+    tmp.copy(c0).lerp(c1, k * .9); const sh = .96 + N(x * .3 + 9, z * .3) * .06; tmp.multiplyScalar(sh); cols.push(tmp.r, tmp.g, tmp.b); }
+  g.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3)); g.computeVertexNormals();
+  const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true })); m.receiveShadow = true; return m;
+}
+// Đá / vách núi khối nhiều mặt: mặt nào ngửa lên trời thì phủ tuyết (đúng kiểu tranh khối).
+export function rock(o) {
+  const { r = 3, sx = 1, sy = 1, sz = 1, seed = 1, col = '#8c8379', snow = '#f4f7fb', snowUp = .8, detail = 1 } = o;
+  let g = new THREE.IcosahedronGeometry(r, detail); if (g.index) g = g.toNonIndexed(); const R = rng(seed), p = g.attributes.position, key = new Map();
+  for (let i = 0; i < p.count; i++) { const k = `${p.getX(i).toFixed(3)},${p.getY(i).toFixed(3)},${p.getZ(i).toFixed(3)}`; if (!key.has(k)) key.set(k, .78 + R() * .42); const f = key.get(k); p.setXYZ(i, p.getX(i) * f * sx, p.getY(i) * f * sy, p.getZ(i) * f * sz); }
+  g.computeVertexNormals(); const n = g.attributes.normal, cols = [], a = new THREE.Color(col), s = new THREE.Color(snow), tmp = new THREE.Color();
+  for (let i = 0; i < p.count; i += 3) { const ny = (n.getY(i) + n.getY(i + 1) + n.getY(i + 2)) / 3, v = .9 + R() * .18; tmp.copy(ny > snowUp && snow ? s : a).multiplyScalar(ny > snowUp && snow ? 1 : v); for (let k = 0; k < 3; k++) cols.push(tmp.r, tmp.g, tmp.b); }
+  g.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+  const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true })); m.castShadow = m.receiveShadow = true; return m;
+}
+// Vách đèo: dãy đá to chồng lên nhau dọc một đường, cao dần ra xa lối đi.
+export function cliffRange(o) {
+  const { x0, z0, z1, side = 1, seed = 1, h = 22, col = '#8a7f74' } = o, G = new THREE.Group(), R = rng(seed);
+  for (let z = z0; z < z1; z += 6 + R() * 4) for (let j = 0; j < 3; j++) { const r = 5 + R() * 3, sx = 1 + R() * .4, k = rock({ r, sx, sy: (h / (2 * r)) * (.55 + j * .3) * (.8 + R() * .35), sz: 1.1 + R() * .4, seed: seed * 97 + z * 13 + j, col, detail: 1 });
+    k.position.set(x0 + side * (r * sx * .75 + j * 9 + R() * 2), -1.5, z); k.rotation.y = R() * 6; G.add(k); }
+  return G;
+}
+export function pine(o = {}) {
+  const { h = 6, seed = 1, col = '#2f6a4d', snow = false } = o, R = rng(seed), G = new THREE.Group(), lw = .9 + R() * .3;
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(.18, .26, h * .3, 6), mat('#6b4a33')); trunk.position.y = h * .15; trunk.castShadow = true; G.add(trunk);
+  const c = new THREE.Color(col).multiplyScalar(.9 + R() * .2);
+  for (let i = 0; i < 3; i++) { const r = h * (.33 - i * .07) * lw, hh = h * (.42 - i * .06); const m = new THREE.Mesh(new THREE.ConeGeometry(r, hh, 7), mat(c.getHex(), { flat: true })); m.position.y = h * (.32 + i * .2) + hh / 2 - h * .05; m.castShadow = true; G.add(m);
+    if (snow) { const s = new THREE.Mesh(new THREE.ConeGeometry(r * .55, hh * .35, 7), mat('#f4f7fb', { flat: true })); s.position.y = m.position.y + hh * .33; G.add(s); } }
+  G.rotation.y = R() * 6; return G;
+}
+// Tường đá xây chắn đèo: từng viên đá hộp, màu lệch nhẹ, răng cưa trên đỉnh.
+export function wall(o) {
+  const { x = 0, z = 0, w = 30, h = 6, d = 3, seed = 3, col = '#c8b48f', snowTop = true } = o, G = new THREE.Group(), R = rng(seed), base = new THREE.Color(col);
+  const core = new THREE.Mesh(new THREE.BoxGeometry(w, h, d * .9), mat(base.clone().multiplyScalar(.7).getHex())); core.position.set(0, h / 2, 0); G.add(core);
+  let y = 0; const rowH = .9; while (y < h - .05) { let xx = -w / 2 - R() * 1.2; while (xx < w / 2) { const bw = 1.4 + R() * 1.6, a = Math.max(-w / 2, xx), b = Math.min(w / 2, xx + bw); if (b - a > .25) {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(b - a - .08, rowH - .08, d), mat(base.clone().multiplyScalar(.88 + R() * .2).getHex())); m.position.set((a + b) / 2, y + rowH / 2, (R() - .5) * .12); m.castShadow = m.receiveShadow = true; G.add(m); } xx += bw; } y += rowH; }
+  for (let mx = -w / 2 + .6; mx < w / 2 - .5; mx += 2.2) { const m = new THREE.Mesh(new THREE.BoxGeometry(1.3, 1.1, d), mat(base.clone().multiplyScalar(.95).getHex())); m.position.set(mx + .65, h + .55, 0); m.castShadow = true; G.add(m);
+    if (snowTop) { const s = new THREE.Mesh(new THREE.BoxGeometry(1.36, .18, d + .06), mat('#f6f8fb')); s.position.set(mx + .65, h + 1.18, 0); G.add(s); } }
+  if (snowTop) { const s = new THREE.Mesh(new THREE.BoxGeometry(w + .1, .14, d + .08), mat('#f6f8fb')); s.position.set(0, h + .05, 0); G.add(s); }
+  G.position.set(x, 0, z); return G;
+}
+export function snowfall(n = 1400, area = 70, seed = 9) {
+  const R = rng(seed), g = new THREE.BufferGeometry(), p = new Float32Array(n * 3); for (let i = 0; i < n; i++) { p[i * 3] = (R() - .5) * area; p[i * 3 + 1] = R() * 30; p[i * 3 + 2] = (R() - .5) * area; }
+  g.setAttribute('position', new THREE.BufferAttribute(p, 3)); const cv = document.createElement('canvas'); cv.width = cv.height = 32; const c = cv.getContext('2d'); c.fillStyle = '#fff'; c.beginPath(); c.arc(16, 16, 12, 0, 7); c.fill();
+  const t = new THREE.CanvasTexture(cv), pts = new THREE.Points(g, new THREE.PointsMaterial({ size: .22, map: t, transparent: true, alphaTest: .4, color: '#ffffff', depthWrite: false }));
+  pts.userData.step = (dt, T) => { for (let i = 0; i < n; i++) { let y = p[i * 3 + 1] - dt * (1.4 + (i % 5) * .2); if (y < 0) y += 30; p[i * 3 + 1] = y; p[i * 3] += Math.sin(T * .9 + i) * dt * .25; } g.attributes.position.needsUpdate = true; };
+  return pts;
+}
+
+// ---------- nhân vật vẽ 2D (của Muse): đầu tròn to, thân ngắn, chân que, viền mực ----------
+const INK = '#2a2420';
+export const KITS = {
+  mac: { tunic: '#b8342c', tunic2: '#8f2420', helmet: 'bronze', crest: '#c9302a', shield: 'round', shieldCol: '#c99a3e', spear: 1.25, skin: '#fbe9d6' },
+  per: { tunic: '#6c3f8e', tunic2: '#4d2a68', helmet: 'tiara', capCol: '#efe3c8', shield: 'spara', shieldCol: '#c4a16a', spear: 1.0, skin: '#f3dcc3', beard: true },
+  leader_per: { tunic: '#7b2f56', tunic2: '#561e3b', helmet: 'tiara', capCol: '#e2b64a', shield: null, spear: 0, skin: '#f3dcc3', beard: true, cape: '#3d2a68' },
+  leader_mac: { tunic: '#9e2b2b', tunic2: '#721c1c', helmet: 'bronze', crest: '#f2efe6', shield: null, spear: 0, skin: '#fbe9d6', cape: '#5a1f6e' },
+};
+// face: 'calm' | 'shout' | 'worry' | 'smile' | 'grim'
+export function drawChibi(c, o, t) {
+  const k = KITS[o.kit] || KITS.mac, sw = o.walk ? Math.sin((t + (o.phase || 0)) * 8.5) : 0, bob = o.walk ? Math.abs(sw) * 4 : Math.sin((t + (o.phase || 0)) * 2) * 1.2, face = o.face || 'calm', look = o.look || 1;
+  const W = c.canvas.width, H = c.canvas.height; c.clearRect(0, 0, W, H); c.save(); c.translate(W / 2, H - 14); if (look < 0) c.scale(-1, 1); c.translate(0, -bob); c.lineJoin = c.lineCap = 'round';
+  const line = (w = 6) => { c.lineWidth = w; c.strokeStyle = INK; };
+  const fillStroke = (f, w) => { c.fillStyle = f; c.fill(); line(w); c.stroke(); };
+  // giáo sau lưng (vẽ trước thân)
+  if (k.spear && o.spear !== false) { c.save(); c.translate(30, -150); c.rotate(o.raise ? -.35 : -.08); c.beginPath(); c.roundRect(-4, -200 * k.spear, 8, 330 * k.spear, 4); fillStroke('#7a5432', 4); c.beginPath(); c.moveTo(-10, -200 * k.spear); c.lineTo(0, -238 * k.spear); c.lineTo(10, -200 * k.spear); c.closePath(); fillStroke('#d7dade', 4); c.restore(); }
+  if (k.cape) { c.beginPath(); c.moveTo(-34, -168); c.quadraticCurveTo(-56, -90, -48, -50); c.lineTo(44, -50); c.quadraticCurveTo(52, -100, 34, -168); c.closePath(); fillStroke(k.cape, 5); }
+  // chân que + giày
+  for (const s of [-1, 1]) { const a = sw * .45 * s; c.save(); c.translate(s * 14, -60); c.rotate(a); c.beginPath(); c.moveTo(0, 0); c.lineTo(0, 52); line(7); c.stroke(); c.beginPath(); c.ellipse(6 * (look < 0 ? 1 : 1), 54, 13, 7, 0, 0, 7); fillStroke('#4a3324', 4); c.restore(); }
+  // thân: áo chẽn hình chuông ngắn
+  c.beginPath(); c.moveTo(-30, -170); c.quadraticCurveTo(-36, -110, -44, -62); c.quadraticCurveTo(0, -50, 44, -62); c.quadraticCurveTo(36, -110, 30, -170); c.quadraticCurveTo(0, -178, -30, -170); c.closePath(); fillStroke(k.tunic, 6);
+  c.save(); c.clip(); c.fillStyle = k.tunic2; c.fillRect(8, -180, 50, 130); c.restore(); c.beginPath(); c.moveTo(-30, -170); c.quadraticCurveTo(-36, -110, -44, -62); c.quadraticCurveTo(0, -50, 44, -62); c.quadraticCurveTo(36, -110, 30, -170); c.quadraticCurveTo(0, -178, -30, -170); line(6); c.stroke();
+  c.beginPath(); c.roundRect(-36, -104, 72, 10, 4); fillStroke('#6b4a2c', 4); c.beginPath(); c.roundRect(-6, -106, 12, 14, 3); fillStroke('#d8b04a', 3);
+  // tay
+  const arm = (s, ang) => { c.save(); c.translate(s * 28, -158); c.rotate(ang); c.beginPath(); c.moveTo(0, 0); c.lineTo(0, 46); line(16); c.stroke(); c.lineWidth = 10; c.strokeStyle = k.tunic; c.stroke(); c.beginPath(); c.arc(0, 50, 9, 0, 7); fillStroke(k.skin, 4); c.restore(); };
+  arm(-1, o.raise ? 2.6 : .25 + sw * .35); arm(1, o.raise ? -.6 : -.25 - sw * .35);
+  // khiên
+  if (k.shield === 'round' && o.shield !== false) { c.beginPath(); c.arc(-30, -112, 40, 0, 7); fillStroke(k.shieldCol, 6); c.beginPath(); c.arc(-30, -112, 30, 0, 7); c.lineWidth = 3; c.strokeStyle = 'rgba(80,50,20,.5)'; c.stroke(); c.beginPath(); c.arc(-30, -112, 7, 0, 7); fillStroke('#e4c27a', 3); }
+  if (k.shield === 'spara' && o.shield !== false) { c.beginPath(); c.roundRect(-62, -176, 48, 120, 8); fillStroke(k.shieldCol, 6); c.strokeStyle = 'rgba(90,60,25,.55)'; c.lineWidth = 3; for (let y = -166; y < -60; y += 11) { c.beginPath(); c.moveTo(-58, y); c.lineTo(-18, y); c.stroke(); } }
+  // đầu to
+  c.save(); c.translate(0, -238);
+  c.beginPath(); c.ellipse(0, 0, 64, 62, 0, 0, 7); fillStroke(k.skin, 6);
+  if (k.helmet === 'bronze') { c.beginPath(); c.moveTo(-66, 2); c.quadraticCurveTo(-66, -70, 0, -70); c.quadraticCurveTo(66, -70, 66, 2); c.lineTo(52, 4); c.quadraticCurveTo(48, -30, 0, -34); c.quadraticCurveTo(-48, -30, -52, 4); c.closePath(); fillStroke('#c8963f', 6); c.fillStyle = 'rgba(255,240,190,.45)'; c.beginPath(); c.ellipse(-22, -50, 20, 8, -.3, 0, 7); c.fill();
+    c.beginPath(); c.moveTo(-40, -66); c.quadraticCurveTo(0, -120, 44, -64); c.quadraticCurveTo(0, -92, -40, -66); fillStroke(k.crest, 5); }
+  if (k.helmet === 'tiara') { c.beginPath(); c.moveTo(-68, 34); c.quadraticCurveTo(-74, -78, 0, -76); c.quadraticCurveTo(74, -78, 68, 34); c.lineTo(52, 40); c.quadraticCurveTo(50, -18, 0, -24); c.quadraticCurveTo(-50, -18, -52, 40); c.closePath(); fillStroke(k.capCol, 6); c.strokeStyle = 'rgba(120,90,40,.45)'; c.lineWidth = 3; c.beginPath(); c.moveTo(-58, -26); c.quadraticCurveTo(0, -42, 58, -26); c.stroke(); }
+  // mặt
+  c.fillStyle = INK; const ex = 22, ey = 4;
+  if (face === 'smile') { for (const s of [-1, 1]) { c.beginPath(); c.arc(s * ex, ey + 4, 9, Math.PI * 1.1, Math.PI * 1.9); line(5); c.stroke(); } }
+  else { for (const s of [-1, 1]) { c.beginPath(); c.ellipse(s * ex, ey, 6.5, face === 'shout' ? 9 : 8, 0, 0, 7); c.fill(); c.fillStyle = '#fff'; c.beginPath(); c.arc(s * ex + 2, ey - 3, 2.2, 0, 7); c.fill(); c.fillStyle = INK; } }
+  line(4); for (const s of [-1, 1]) { c.beginPath(); const tilt = face === 'worry' ? -.35 : face === 'grim' || face === 'shout' ? .35 : 0; c.moveTo(s * (ex - 10), ey - 18 + s * tilt * 6 * (face === 'worry' ? -1 : 1)); c.lineTo(s * (ex + 10), ey - 18 - s * tilt * 6 * (face === 'worry' ? -1 : 1)); c.stroke(); }
+  if (k.beard) { c.beginPath(); c.moveTo(-34, 26); c.quadraticCurveTo(-30, 66, 0, 70); c.quadraticCurveTo(30, 66, 34, 26); c.quadraticCurveTo(0, 40, -34, 26); fillStroke('#3a2a20', 4); }
+  c.fillStyle = '#7a2b22'; if (face === 'shout') { c.beginPath(); c.ellipse(0, 32, 11, 14, 0, 0, 7); c.fill(); line(4); c.stroke(); }
+  else if (face === 'smile') { c.beginPath(); c.arc(0, 26, 14, .15, Math.PI - .15); line(4); c.stroke(); }
+  else if (face === 'worry') { c.beginPath(); c.moveTo(-10, 34); c.quadraticCurveTo(0, 26, 10, 34); line(4); c.stroke(); }
+  else { c.beginPath(); c.moveTo(-9, 30); c.lineTo(9, 30); line(4); c.stroke(); }
+  if (!k.beard) { c.fillStyle = 'rgba(240,120,110,.35)'; for (const s of [-1, 1]) { c.beginPath(); c.ellipse(s * 38, 20, 10, 6, 0, 0, 7); c.fill(); } }
+  c.restore(); c.restore();
+}
+// Một nhân vật trong cảnh: tấm hình đứng thẳng, luôn quay về máy quay, bóng tròn mềm dưới chân.
+const shadowTex = (() => { let t; return () => { if (t) return t; const cv = document.createElement('canvas'); cv.width = cv.height = 64; const c = cv.getContext('2d'), g = c.createRadialGradient(32, 32, 2, 32, 32, 30); g.addColorStop(0, 'rgba(40,40,60,.55)'); g.addColorStop(1, 'rgba(40,40,60,0)'); c.fillStyle = g; c.fillRect(0, 0, 64, 64); t = new THREE.CanvasTexture(cv); return t; }; })();
+export function chibi(o) {
+  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 400; const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  const h = o.h || 1.9, G = new THREE.Group();
+  const card = new THREE.Mesh(new THREE.PlaneGeometry(h * 256 / 400, h), new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: .5, side: THREE.DoubleSide })); card.position.y = h / 2 - .04; G.add(card);
+  const sh = new THREE.Mesh(new THREE.PlaneGeometry(h * .62, h * .28), new THREE.MeshBasicMaterial({ map: shadowTex(), transparent: true, depthWrite: false })); sh.rotation.x = -Math.PI / 2; sh.position.y = .03; G.add(sh);
+  G.userData = { o, cv, tex, card, every: o.walk ? 1 : 3, n: 0 };
+  G.userData.step = (T, cam) => { const u = G.userData; if (u.n++ % u.every === 0 || u.n < 3) { drawChibi(cv.getContext('2d'), u.o, T); tex.needsUpdate = true; } const dx = cam.position.x - G.position.x, dz = cam.position.z - G.position.z; card.rotation.y = Math.atan2(dx, dz) - G.rotation.y; };
+  return G;
+}
+
+// Đặt vật đứng lên mặt đất / mặt đá bên dưới (bắn tia từ trên xuống), để người và cây không lơ lửng.
+const ray = new THREE.Raycaster(), DOWN = new THREE.Vector3(0, -1, 0);
+export function dropOn(scene, obj, x, z, lift = 0) { scene.updateMatrixWorld(true); const solid = []; scene.traverse(o => { if (o.isMesh && !o.userData.noHit && !(o.parent && o.parent.userData && o.parent.userData.cv)) solid.push(o); });
+  ray.set(new THREE.Vector3(x, 200, z), DOWN); const h = ray.intersectObjects(solid, false)[0]; obj.position.set(x, (h ? h.point.y : 0) + lift, z); return obj; }
+
+// ---------- cảnh ----------
+export const SCENES = {
+  // Cổng Ba Tư, mùa đông 330 TCN: đèo hẹp, tường đá chắn ngang, quân Ba Tư trên tường và trên vách, quân Macedonia tiến lên lối mòn trong tuyết.
+  persianGate(S) {
+    const { scene } = S, path = z => Math.sin(z * .05) * 2.5;
+    scene.add(ground({ snow: true, path, seed: 4 }));
+    scene.add(cliffRange({ x0: -15, z0: -70, z1: 40, side: -1, seed: 3, h: 18, col: '#a59b8f' }));
+    scene.add(cliffRange({ x0: 15, z0: -70, z1: 40, side: 1, seed: 7, h: 18, col: '#9d9387' }));
+    for (const [x, z, s] of [[-40, -110, 3], [-5, -125, 3.6], [36, -112, 3.2], [70, -90, 2.6], [-75, -95, 2.8]]) { const m = rock({ r: 10 * s, sy: 1.3, seed: x * 7 + z, col: '#8f8a9e', snowUp: .5, detail: 2 }); m.position.set(x, -4, z); scene.add(m); }
+    const R = rng(5); for (let i = 0; i < 70; i++) { const side = i % 2 ? 1 : -1, x = side * (30 + R() * 40), z = -80 + R() * 130; const t = pine({ h: 4 + R() * 4, seed: i + 11, snow: true }); dropOn(scene, t, x, z, -.3); scene.add(t); }
+    for (let i = 0; i < 10; i++) { const t = pine({ h: 4 + R() * 3, seed: 200 + i, snow: true }); t.position.set((i % 2 ? 1 : -1) * (7 + R() * 4), 0, 4 + i * 3.5); scene.add(t); }
+    scene.add(wall({ x: 0, z: -18, w: 32, h: 5.5, d: 3, seed: 21 }));
+    const actors = [];
+    for (let i = 0; i < 10; i++) { const a = chibi({ kit: 'per', face: i % 3 ? 'grim' : 'shout', phase: i * .37, h: 1.7 }); a.position.set(-13 + i * 2.6 + (i > 4 ? 2.6 : 0), 5.6 + 1.1, -18.9); scene.add(a); actors.push(a); }
+    for (let i = 0; i < 8; i++) { const a = chibi({ kit: 'per', face: 'grim', phase: i * .5, h: 1.6 }); dropOn(scene, a, (i % 2 ? 1 : -1) * (17 + (i >> 1) * 1.4), -26 + (i >> 1) * 3); scene.add(a); actors.push(a); }
+    const L = chibi({ kit: 'leader_per', face: 'grim', h: 1.9 }); L.position.set(0, 5.6 + 1.1, -19.2); scene.add(L); actors.push(L);
+    for (let r = 0; r < 6; r++) for (let c = 0; c < 4; c++) { const z = 6 + r * 2.6, a = chibi({ kit: 'mac', face: r < 2 ? 'worry' : 'calm', walk: true, phase: r * .21 + c * .53, h: 1.75 }); a.userData.z0 = z; a.userData.dx = -2.7 + c * 1.8 + (r % 2) * .5; a.position.set(path(z) + a.userData.dx, 0, z); scene.add(a); actors.push(a); }
+    S.onStep = T => { for (const a of actors) if (a.userData.o.walk) { a.position.z = a.userData.z0 - T * .9; a.position.x = path(a.position.z) + a.userData.dx; } };
+    scene.add(S.snow = snowfall(1600, 80));
+  },
+};
+
+// ---------- dựng một truyện (nhiều cảnh) ----------
+export function createStage(canvas, W, H) {
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true }); renderer.setSize(W, H, false); renderer.setPixelRatio(1);
+  renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.NoToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  const cam = new THREE.PerspectiveCamera(38, W / H, .1, 600);
+  let S = null, cur = -1;
+  function build(sc) {
+    const scene = new THREE.Scene(), sky = SKIES[sc.sky] || SKIES.day; scene.background = skyTexture(sky); scene.fog = new THREE.Fog(sky.fog, sc.fogNear ?? 40, sc.fogFar ?? 220);
+    scene.add(new THREE.HemisphereLight('#ffffff', '#d8d2c8', sky.amb));
+    const sun = new THREE.DirectionalLight(sky.sun, sky.key); sun.position.set(-30, 50, 25); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); const sc2 = sun.shadow.camera; sc2.left = sc2.bottom = -60; sc2.right = sc2.top = 60; sc2.near = 1; sc2.far = 200; sun.shadow.bias = -.0006; sun.shadow.radius = 4; scene.add(sun);
+    S = { scene, sc, onStep: null, snow: null }; (SCENES[sc.draw] || SCENES.persianGate)(S); return S;
+  }
+  function frame(story, t) {
+    const i = Math.max(0, story.scenes.findIndex(s => t >= s.t0 && t < s.t1)); const sc = story.scenes[i] || story.scenes[0];
+    if (i !== cur) { cur = i; build(sc); S.T = 0; }
+    const lt = t - sc.t0, k = ease(lt / Math.max(.01, sc.t1 - sc.t0)), dt = 1 / (story.fps || 30); const c = sc.cam;
+    cam.position.set(lerp(c.p0[0], c.p1[0], k), lerp(c.p0[1], c.p1[1], k), lerp(c.p0[2], c.p1[2], k)); cam.lookAt(lerp(c.l0[0], c.l1[0], k), lerp(c.l0[1], c.l1[1], k), lerp(c.l0[2], c.l1[2], k)); if (c.fov) { cam.fov = c.fov; cam.updateProjectionMatrix(); }
+    S.onStep && S.onStep(lt); S.snow && S.snow.userData.step(dt, lt);
+    S.scene.traverse(o => o.userData && o.userData.step && o !== S.snow && o.userData.step(lt, cam));
+    renderer.render(S.scene, cam);
+  }
+  return { frame, renderer, cam };
+}
