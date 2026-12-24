@@ -1,0 +1,7 @@
+{"scenes":[
+ {"t0":0,"t1":5.5,"draw":"map","stamp":["WINTER, 330 BC","THE ROAD TO PERSEPOLIS"],"cam":{"z0":1,"z1":1.08,"x0":0.5,"x1":0.56}},
+ {"t0":5.5,"t1":11,"draw":"march","stamp":["THE ZAGROS MOUNTAINS","ALEXANDER'S ARMY"],"cam":{"z0":1.04,"z1":1.1,"x0":0.48,"x1":0.54}},
+ {"t0":11,"t1":16.5,"draw":"wall","stamp":["THE PERSIAN GATE","ARIOBARZANES HOLDS THE PASS"],"cam":{"z0":1.12,"z1":1.02,"y0":0.55,"y1":0.5}},
+ {"t0":16.5,"t1":22,"draw":"volley","cam":{"z0":1,"z1":1.1,"y0":0.5,"y1":0.58}},
+ {"t0":22,"t1":27.5,"draw":"night","stamp":["NIGHT","A LOCAL GUIDE, A HIDDEN PATH"],"cam":{"z0":1.06,"z1":1.0}}
+]}

@@ -2,6 +2,13 @@
 
 Ghi chú để người/trợ lý khác (Codex…) làm tiếp từ repo. Cập nhật: 2026-12-23.
 
+## Thử nghiệm: kiểu «Hoạt hình 2D giải thích» (2026-12-24, nhánh `muse-ve-paint`, chưa gắn giao diện, chưa build)
+- Tâm gửi video mẫu (Drive, «videoplayback.mp4», 47:51, Chiến tranh Sáu ngày của kênh Mr Sticky): thật ra là tranh hoạt hình 2D phẳng gọn đẹp
+  (viền đen, màu phẳng bóng nhẹ, trời chuyển màu, người đầu to, dấu ngày đậm ở góc, cảnh gần đứng yên + khói / lính đi + máy lia, zoom chậm), không phải Paint thô.
+- `src/flat-draw.js`: canvas 2D 1920x1080: trời 5 kiểu, mây, núi hai mặt sáng tối + tuyết, đất, người hoạt hình (Macedonia / Ba Tư / người dẫn đường,
+  giáo, khiên, giơ khiên, đuốc, đi bộ), tường đá, khói, bản đồ giấy có đường hành quân, dấu chữ Anton; máy quay zoom / lia theo cảnh, tối nhẹ chỗ nối.
+- Mẫu: `examples/flat-persian-gate.json` (5 cảnh mẫu trong SCENES, 27,5 giây). Chưa có: Muse tự viết cảnh kiểu này từ kịch bản, đọc lời, ghép tiếng, giao diện.
+
 ## Thử nghiệm: kiểu «Vẽ Paint giải thích» (2026-12-24, nhánh `muse-ve-paint`, chưa gắn vào giao diện, chưa build)
 - Tâm muốn làm video kiểu kênh Mr Sticky (@TeloPintoFacil: hình vẽ tay thô trong Paint, người que, hài nhẹ) ở Muse. Thêm kiểu mới, không thay kiểu cũ;
   nhân vật và hình vẽ của riêng Muse («Bé Mũ Sắt»: người que mũ sắt xanh, kính tròn), không lấy hình của kênh đó.
