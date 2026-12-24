@@ -71,6 +71,7 @@ function landscape(S, sc, R) {
 // Máy bay theo thời kỳ: sau 1950 là phản lực mũi nhọn, 1930–1950 là tiêm kích cánh quạt mũi nhọn; dấu hiệu là vòng tròn màu của phe (không vẽ cờ thật).
 const MARK = { a: '#3c6fc4', b: '#c0392b' };
 export function aircraft(sc, timeline, side, o = {}) {
+  o = { nation: (timeline?.sides || [])[side === 'b' ? 1 : 0]?.id || '', ...o };
   const yr = sc.nativeStage?.period?.year || (/ww2/.test(String(timeline?.era || '')) ? 1942 : /modern|cold|vietnam|korea/.test(String(timeline?.era || '')) ? 1967 : 1940);
   if (yr >= 1950) return jet({ mark: MARK[side] || MARK.a, col: '#f3f1ec', ...o });
   if (yr >= 1930) return fighter({ mark: MARK[side] || MARK.a, col: side === 'b' ? '#7b8279' : '#6f7d55', ...o });
@@ -176,7 +177,7 @@ export function buildAuto(S, timeline) {
     if (!vlist.length) for (const v of (w.vehicles || [])) vlist.push([/plane|air/.test(v) ? 'plane' : /truck|jeep/.test(v) ? 'truck' : 'tank', 'b', 2]);
     let lane = 0;
     for (const [kind, side, n] of vlist) { const kit = kitSide(side), col = kit.helmet === 'helmet' && kit.helmetCol ? kit.helmetCol : kit.tunic;
-      for (let i = 0; i < n; i++) { const v = kind === 'tank' ? tank({ col }) : kind === 'truck' ? truck({ col }) : aircraft(sc, timeline, side, { gear: false, bombs: /bomb/.test(JSON.stringify(units)) }); const x = (lane % 2 ? 1 : -1) * (6.5 + (lane >> 1) * 4.5), z = (side === 'b' ? 0 : -24) + i * 7.5;
+      for (let i = 0; i < n; i++) { const v = kind === 'tank' ? tank({ col, nation: (timeline?.sides || [])[side === 'b' ? 1 : 0]?.id || '' }) : kind === 'truck' ? truck({ col }) : aircraft(sc, timeline, side, { gear: false, bombs: /bomb/.test(JSON.stringify(units)), dive: units.some(u => u.side === side && /stuka|dive|ju.?87|sbd|dauntless|val\b/i.test(String(u.id || '') + ' ' + String(u.kind || '') + ' ' + String(u.type || ''))) }); const x = (lane % 2 ? 1 : -1) * (6.5 + (lane >> 1) * 4.5), z = (side === 'b' ? 0 : -24) + i * 7.5;
         if (kind === 'plane') { v.position.set((i - (n - 1) / 2) * 7, 13 + i * 1.5, 48 + i * 4); v.rotation.y = Math.PI; v.userData.fly = -11; v.userData.side = side; v.userData.i = i; v.scale.setScalar(1.15); } else { dropOn(scene, v, x, z); v.rotation.y = Math.PI; v.userData.drive = (side === 'b' ? walkB : SD.moveA) ? -1.1 : 0; }
         v.userData.z0 = v.position.z; scene.add(v); vehicles.push(v); }
       lane++; }
@@ -208,7 +209,7 @@ export function buildAuto(S, timeline) {
   S.shots = shotsFor(sc, L, leads, R, { walking: walkB && crowd.length > 0, vehicles, wallSide: L.wall, opener: !prev || prev.place !== sc.place || R() < .3 });
   if (L.inside) { const n = Math.max(1, Math.min(3, Math.round(dur / 4))); S.shots = Array.from({ length: n }, (_, i) => ({ a: i / n, b: (i + 1) / n, p0: [0, 1.55, 1.35], p1: [0, 1.5, 1.2], l0: [i % 2 ? .3 : -.2, 1.45, -2.5], l1: [i % 2 ? .2 : -.1, 1.4, -2.5], fov: i % 2 ? 54 : 62, move: 'drift', posFn: k => new THREE.Vector3(Math.sin(k * 20) * .012, 1.52 + Math.sin(k * 33) * .01, 1.3 - k * .12) })); }
   if (sc.view === 'cutaway' && !L.inside) {
-    let tk = vehicles.find(v => v.userData.turret); if (!tk) { tk = tank2({ col: SD.a.helmetCol && SD.a.helmet === 'helmet' ? SD.a.helmetCol : '#5f7d3a' }); dropOn(scene, tk, 0, 4); tk.rotation.y = Math.PI / 2; scene.add(tk); vehicles.push(tk); }
+    let tk = vehicles.find(v => v.userData.turret); if (!tk) { tk = tank2({ col: SD.a.helmetCol && SD.a.helmet === 'helmet' ? SD.a.helmetCol : '#5f7d3a', nation: (timeline?.sides || [])[0]?.id || '' }); dropOn(scene, tk, 0, 4); tk.rotation.y = Math.PI / 2; scene.add(tk); vehicles.push(tk); }
     tk.userData.drive = 0; tk.userData.xray = true;
     [[-.5, .7, 2.0, 'calm'], [.45, .9, -.1, 'grim'], [-.45, .9, -.3, 'worry'], [.35, .7, -1.6, 'calm']].forEach(([x, y, z, face], i) => { const c = chibi({ kitDef: SD.a, face, pose: 'sit', h: 1.0, phase: i, mus: i === 1 }); c.position.set(x, y, z); tk.add(c); });
     sc.explain = [...(sc.explain || []).filter(x => x.kind !== 'xray'), { kind: 'xray', f0: 0, f1: 1.01 }];
@@ -240,8 +241,8 @@ function shotsFor(sc, L, leads, R, ctx) {
     if (kind === 'wide' && leads.length && !L.indoor) { const c = leads.reduce((m, q) => m.add(q.position), new THREE.Vector3()).multiplyScalar(1 / leads.length), sx = (R() - .5) * 6; p0 = V(c.x + sx, c.y + 4.2, c.z + 12); p1 = V(c.x + sx * .7, c.y + 3.6, c.z + 10); l0 = V(c.x, c.y + 1, c.z - 2); l1 = V(c.x, c.y + 1, c.z - 2); fov = 40; }
     else if (kind === 'wide') { const lz = L.indoor ? 0 : ctx.wallSide ? -8 : 2, sx = (R() - .5) * 10; p0 = V(sx, L.indoor ? 3.2 : (leads.length ? 5.2 : 7.5), lz + (L.indoor ? 6.5 : leads.length ? 15 : 24)); p1 = V(sx * .6, L.indoor ? 2.9 : (leads.length ? 4.6 : 6.5), lz + (L.indoor ? 5.8 : leads.length ? 12 : 19)); l0 = V(0, 1.5, lz - 2); l1 = V(0, 2, lz - 4); }
     else if (kind === 'group' && who) { const k = L.indoor ? .55 : 1; p0 = V(t.x + s * 4.4 * k, h + 2.3 * k + .4, t.z + 6.8 * k); p1 = V(t.x + s * 3.8 * k, h + 2.1 * k + .4, t.z + 6 * k); l0 = V(t.x, h + 1.1, t.z - 1); l1 = V(t.x, h + 1.2, t.z - 1); fov = 34; }
-    else if (kind === 'two' && leads.length > 1) { const A = leads[0].position, B = leads[1].position, m = A.clone().add(B).multiplyScalar(.5), d = new THREE.Vector3().subVectors(B, A).setY(0), w = Math.max(1.2, d.length()), nrm = new THREE.Vector3(-d.z, 0, d.x).normalize(); if (nrm.z < 0) nrm.negate(); const dist = 1.25 + w * 1.0;
-      p0 = V(m.x + nrm.x * dist, m.y + 1.45, m.z + nrm.z * dist); p1 = V(m.x + nrm.x * (dist - .35), m.y + 1.42, m.z + nrm.z * (dist - .35)); l0 = V(m.x, m.y + 1.35, m.z); l1 = V(m.x, m.y + 1.38, m.z); fov = 36; dof = 6; focus = [leads[0], leads[1]]; }
+    else if (kind === 'two' && leads.length > 1) { const A = leads[0].position, B = leads[1].position, m = A.clone().add(B).multiplyScalar(.5), d = new THREE.Vector3().subVectors(B, A).setY(0), w = Math.max(1.2, d.length()), nrm = new THREE.Vector3(-d.z, 0, d.x).normalize(); if (nrm.z < 0) nrm.negate(); const dist = .95 + w * .8;
+      p0 = V(m.x + nrm.x * dist, m.y + 1.6, m.z + nrm.z * dist); p1 = V(m.x + nrm.x * (dist - .3), m.y + 1.58, m.z + nrm.z * (dist - .3)); l0 = V(m.x, m.y + 1.5, m.z); l1 = V(m.x, m.y + 1.52, m.z); fov = 36; dof = 6; focus = [leads[0], leads[1]]; }
     else if (kind === 'close' && who) { const lk = who.userData.o.look || 1; p0 = V(t.x + lk * 1.1, h + 1.55, t.z + 3.3); p1 = V(t.x + lk * .9, h + 1.52, t.z + 2.9); l0 = V(t.x, h + 1.35, t.z); l1 = V(t.x, h + 1.38, t.z); fov = 30; dof = 7; focus = [who]; }
     else if (kind === 'ots' && leads.length > 1) { const A = leads[0].position, B = leads[1].position, d = new THREE.Vector3().subVectors(A, B).setY(0).normalize(); p0 = V(B.x - d.x * 2.4 + 1.2, B.y + 2.1, B.z - d.z * 2.4 + 3); p1 = V(B.x - d.x * 2.2 + 1, B.y + 2, B.z - d.z * 2.2 + 2.8); l0 = V(A.x, A.y + 1.3, A.z); l1 = V(A.x, A.y + 1.3, A.z); fov = 32; dof = 6; focus = [leads[0], leads[1]]; }
     else if (kind === 'low' && who) { p0 = V(t.x + s * 2, h + .35, t.z + 4.2); p1 = V(t.x + s * 1.6, h + .4, t.z + 3.6); l0 = V(t.x, h + 1.7, t.z); l1 = V(t.x, h + 1.8, t.z); fov = 38; dof = 4; focus = [who]; }

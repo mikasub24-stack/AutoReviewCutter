@@ -292,6 +292,7 @@ export function createStage(canvas, W, H, auto = null) {
     const i = Math.max(0, story.scenes.findIndex(s => t >= s.t0 && t < s.t1)); const sc = story.scenes[i] || story.scenes[0];
     curStory = story; if (i !== cur) { cur = i; build(sc); S.T = 0; }
     const lt = t - sc.t0, f = lt / Math.max(.01, sc.t1 - sc.t0), dt = 1 / (story.fps || 30);
+    S.onStep && S.onStep(lt);   // dời vật trước, rồi máy quay mới bám theo (không trễ một khung, khung lẻ cũng đúng)
     let c = sc.cam && sc.cam.p0 ? sc.cam : null, k = ease(f);
     if (S.shots && S.shots.length) { c = S.shots.find(q => f >= q.a && f < q.b) || S.shots[S.shots.length - 1]; k = Math.min(1, Math.max(0, (f - c.a) / Math.max(1e-3, c.b - c.a))); }
     if (c) {
@@ -302,11 +303,13 @@ export function createStage(canvas, W, H, auto = null) {
       else if (c.move === 'orbit') { const r = P0.clone().sub(L0), a = (k - .5) * (c.orbit || .55); pos = L0.clone().add(r.applyAxisAngle(new THREE.Vector3(0, 1, 0), a)); }
       else pos = P0.lerp(P1, k);
       cam.position.copy(pos); cam.lookAt(look); if (c.fov && cam.fov !== c.fov) { cam.fov = c.fov; cam.updateProjectionMatrix(); } if (c.posFn) cam.position.copy(c.posFn(k)); if (c.lookFn) cam.lookAt(c.lookFn(k)); }
-    S.onStep && S.onStep(lt); S.snow && S.snow.userData.step(dt, lt);
+    S.snow && S.snow.userData.step(dt, lt);
     S.scene.traverse(o => o.userData && o.userData.step && o !== S.snow && o.userData.step(lt, cam));
     // Nhìn xuyên (explain xray): mọi khối không phải người tạm thành kính xanh trong suốt, người vẫn rõ.
     const xr = (sc.explain || []).some(x => x.kind === 'xray' && f >= x.f0 && f < x.f1);
-    if (xr !== !!S.xray) { S.xray = xr; let only = null; S.scene.traverse(o => { if (o.userData && o.userData.xray) (only ||= []).push(o); }); const under = o => { for (let q = o; q; q = q.parent) if (only.includes(q)) return true; return false; }; S.scene.traverse(o => { if (!o.isMesh || (o.parent && o.parent.userData && o.parent.userData.cv) || (only && !under(o))) return; if (xr) { o.userData.mat0 = o.material; o.material = XRAY; } else if (o.userData.mat0) o.material = o.userData.mat0; }); }
+    if (xr !== !!S.xray) { S.xray = xr; let only = null; S.scene.traverse(o => { if (o.userData && o.userData.xray) (only ||= []).push(o); }); const under = o => { for (let q = o; q; q = q.parent) if (only.includes(q)) return true; return false; }; S.scene.traverse(o => { if (!o.isMesh || (o.parent && o.parent.userData && o.parent.userData.cv) || (only && !under(o))) return; if (xr) { o.userData.mat0 = o.material; o.material = XRAY; o.userData.ro0 = o.renderOrder; o.renderOrder = 1; } else if (o.userData.mat0) { o.material = o.userData.mat0; o.renderOrder = o.userData.ro0 || 0; } });
+      // người ngồi trong xe vẽ sau lớp kính để rõ nét, không bị nhuộm xanh
+      S.scene.traverse(o => { if (o.userData && o.userData.cv && o.userData.card) { const m = o.userData.card.material; if (xr && only) { m.transparent = true; o.userData.card.renderOrder = 2; } else { m.transparent = true; o.userData.card.renderOrder = 0; } m.needsUpdate = true; } }); }
     // Cận cảnh có hậu cảnh mờ: vẽ hai lượt (nền không có nhân vật chính → lớp 2D làm mờ; rồi chỉ nhân vật chính trên nền trong suốt).
     const focus = c && c.dof && onPass ? (c.focus || S.leads || []).filter(Boolean) : null;
     if (focus && focus.length) {

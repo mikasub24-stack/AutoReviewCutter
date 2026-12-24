@@ -100,10 +100,25 @@ function lathe(prof, seg = 20) { const g = new THREE.LatheGeometry(prof.map(([r,
 // Cánh / đuôi: hình 2D (x ngang, z dọc thân) ép mỏng.
 function slab(pts, t = .12) { const sh = new THREE.Shape(pts.map(([x, z]) => new THREE.Vector2(x, -z))); const g = new THREE.ExtrudeGeometry(sh, { depth: t, bevelEnabled: false }); g.rotateX(-Math.PI / 2); g.translate(0, -t / 2, 0); return g; }
 function finGeo(pts, t = .12) { const sh = new THREE.Shape(pts.map(([z, y]) => new THREE.Vector2(z, y))); const g = new THREE.ExtrudeGeometry(sh, { depth: t, bevelEnabled: false }); g.rotateY(-Math.PI / 2); g.translate(t / 2, 0, 0); return g; }
-function emblemTex(col, kind) {
-  const cv = document.createElement('canvas'); cv.width = cv.height = 128; const c = cv.getContext('2d');
+// Dấu hiệu theo nước của phe (thời kỳ thật): chữ thập Đức (không vẽ chữ vạn), sao đỏ Liên Xô, sao trắng Mỹ, vòng tròn Anh / Pháp / Ý…, mặt trời đỏ Nhật; nước khác thì vòng tròn màu phe.
+const EMB = {
+  de: 'cross', su: 'redstar', vn: 'redstar', us: 'usstar', gb: ['#1f3b7a', '#ffffff', '#b3262f'], au: ['#1f3b7a', '#ffffff', '#b3262f'], ca: ['#1f3b7a', '#ffffff', '#b3262f'], nz: ['#1f3b7a', '#ffffff', '#b3262f'],
+  fr: ['#b3262f', '#ffffff', '#1f3b7a'], it: ['#b3262f', '#ffffff', '#2f7a45'], gr: ['#0d5eaf', '#ffffff', '#0d5eaf'], fi: ['#1f4a8c', '#ffffff', '#1f4a8c'], nl: 'orange', pl: 'check', jp: 'sun', cn: 'cnsun', kr: ['#2b4a8c', '#ffffff', '#c8352b'], sv: ['#e0b52e', '#ffffff', '#c8352b'],
+};
+function emblemTex(col, kind, nation) {
+  const cv = document.createElement('canvas'); cv.width = cv.height = 128; const c = cv.getContext('2d'), INK = '#2a2226', e = nation && EMB[nation];
+  const disc = (r, f) => { c.beginPath(); c.arc(64, 64, r, 0, 7); c.fillStyle = f; c.fill(); };
+  const star = (r, f, ring) => { c.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, q = i % 2 ? r * .42 : r; c.lineTo(64 + Math.cos(a) * q, 66 + Math.sin(a) * q); } c.closePath(); if (ring) { c.lineWidth = ring; c.strokeStyle = INK; c.stroke(); } c.fillStyle = f; c.fill(); };
   if (kind === 'stripes') { c.fillStyle = '#ffffff'; c.fillRect(0, 0, 128, 128); c.fillStyle = col; for (let i = 0; i < 4; i++) c.fillRect(0, 12 + i * 30, 128, 14); }
-  else { c.fillStyle = '#2a2226'; c.beginPath(); c.arc(64, 64, 62, 0, 7); c.fill(); c.fillStyle = '#ffffff'; c.beginPath(); c.arc(64, 64, 56, 0, 7); c.fill(); c.fillStyle = col; c.beginPath(); c.arc(64, 64, 36, 0, 7); c.fill(); }
+  else if (e === 'cross') { const arm = (w, f) => { c.fillStyle = f; c.fillRect(64 - w / 2, 8, w, 112); c.fillRect(8, 64 - w / 2, 112, w); }; arm(44, INK); arm(36, '#ffffff'); arm(18, '#1d1d1f'); }
+  else if (e === 'redstar') { star(56, '#ffffff', 0); star(50, '#c8352b', 5); }
+  else if (e === 'usstar') { disc(62, INK); disc(58, '#24356b'); star(54, '#ffffff', 0); }
+  else if (e === 'sun') { disc(62, '#ffffff'); disc(50, '#c8352b'); }
+  else if (e === 'cnsun') { disc(62, '#ffffff'); disc(56, '#1f3b8a'); star(34, '#ffffff', 0); disc(18, '#1f3b8a'); disc(14, '#ffffff'); }
+  else if (e === 'orange') { c.beginPath(); c.moveTo(64, 10); c.lineTo(118, 110); c.lineTo(10, 110); c.closePath(); c.fillStyle = INK; c.fill(); c.beginPath(); c.moveTo(64, 22); c.lineTo(106, 102); c.lineTo(22, 102); c.closePath(); c.fillStyle = '#f07c1a'; c.fill(); }
+  else if (e === 'check') { c.fillStyle = INK; c.fillRect(10, 10, 108, 108); for (let y = 0; y < 2; y++) for (let x = 0; x < 2; x++) { c.fillStyle = (x + y) % 2 ? '#ffffff' : '#c8352b'; c.fillRect(14 + x * 50, 14 + y * 50, 50, 50); } }
+  else if (Array.isArray(e)) { disc(62, INK); disc(58, e[0]); disc(40, e[1]); disc(20, e[2]); }
+  else { disc(62, INK); disc(56, '#ffffff'); disc(36, col); }
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 function decal(tex, w, h, round) { const m = new THREE.Mesh(round ? new THREE.CircleGeometry(w / 2, 28) : new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex, transparent: true, polygonOffset: true, polygonOffsetFactor: -2 })); m.userData.noInk = true; return m; }
@@ -122,7 +137,7 @@ export function jet(o = {}) {
   const wing = slab([[0, 1.9], [4.1, -2.3], [4.1, -2.85], [0, -3.1]]); const m2 = tmat2(body); G.add(mesh(wing, m2, 0, -.22, 0)); const w2 = wing.clone(); w2.scale(-1, 1, 1); G.add(mesh(w2, m2, 0, -.22, 0));
   G.add(mesh(finGeo([[-3.5, .35], [-1.6, .35], [-3.0, 2.45], [-3.75, 2.45]]), m2));
   const st = emblemTex(mark, 'stripes'); for (const s of [-1, 1]) { const d = decal(st, 1.05, .9); d.position.set(s * .075, 1.3, -2.75); d.rotation.y = s * Math.PI / 2; G.add(d); }
-  const rd = emblemTex(mark, 'round'); for (const s of [-1, 1]) { const d = decal(rd, .95, .95, true); d.position.set(s * 2.6, -.15, -1.85); d.rotation.x = -Math.PI / 2; G.add(d); const d2 = decal(rd, .7, .7, true); d2.position.set(s * .56, .05, -1.6); d2.rotation.y = s * Math.PI / 2; G.add(d2); }
+  const rd = emblemTex(mark, 'round', o.nation); for (const s of [-1, 1]) { const d = decal(rd, .95, .95, !EMB[o.nation] || Array.isArray(EMB[o.nation]) || /sun|usstar|cnsun/.test(EMB[o.nation])); d.position.set(s * 2.6, -.15, -1.85); d.rotation.x = -Math.PI / 2; G.add(d); const d2 = decal(rd, .7, .7, true); d2.position.set(s * .56, .05, -1.6); d2.rotation.y = s * Math.PI / 2; G.add(d2); }
   if (o.gear !== false) { G.add(gearLeg(0, 3.0, -.4, -1.35)); G.add(gearLeg(-1.5, -.7, -.3, -1.35)); G.add(gearLeg(1.5, -.7, -.3, -1.35)); }
   if (o.bombs) for (const s of [-1, 1]) { const b = mesh(new THREE.CapsuleGeometry(.2, 1.1, 4, 10), tmat('#6f7d4f'), s * 1.9, -.58, -.4); b.rotation.x = Math.PI / 2; G.add(b); }
   G.userData.lift = o.gear !== false ? 1.65 : 0; return G;
@@ -138,7 +153,9 @@ export function fighter(o = {}) {
   const wing = slab([[0, 1.3], [2.6, .65], [4.4, .15], [4.75, -.25], [4.4, -.55], [0, -.95]], .14); const m2 = tmat2(body); G.add(mesh(wing, m2, 0, -.28, .3)); const w2 = wing.clone(); w2.scale(-1, 1, 1); G.add(mesh(w2, m2, 0, -.28, .3));
   const tp = slab([[0, -2.9], [1.6, -3.3], [1.6, -3.7], [0, -3.95]], .1); G.add(mesh(tp, m2, 0, .05, 0)); const tp2 = tp.clone(); tp2.scale(-1, 1, 1); G.add(mesh(tp2, m2, 0, .05, 0));
   G.add(mesh(finGeo([[-4.05, .2], [-2.8, .2], [-3.5, 1.45], [-4.05, 1.45]]), m2));
-  const rd = emblemTex(mark, 'round'); for (const s of [-1, 1]) { const d = decal(rd, .95, .95, true); d.position.set(s * 3.1, -.2, -.05); d.rotation.x = -Math.PI / 2; G.add(d); const d2 = decal(rd, .65, .65, true); d2.position.set(s * .5, .05, -2.2); d2.rotation.y = s * Math.PI / 2; G.add(d2); }
+  const rd = emblemTex(mark, 'round', o.nation); for (const s of [-1, 1]) { const d = decal(rd, .95, .95, !EMB[o.nation] || Array.isArray(EMB[o.nation]) || /sun|usstar|cnsun/.test(EMB[o.nation])); d.position.set(s * 3.1, -.2, -.05); d.rotation.x = -Math.PI / 2; G.add(d); const d2 = decal(rd, .65, .65, true); d2.position.set(s * .5, .05, -2.2); d2.rotation.y = s * Math.PI / 2; G.add(d2); }
+  if (o.dive) { const m2b = tmat2(body); for (const sd of [-1, 1]) { const leg = mesh(new THREE.BoxGeometry(.12, 1.0, .5), m2b, sd * 1.25, -.75, .9); G.add(leg); const spat = mesh(new THREE.CapsuleGeometry(.24, .5, 4, 10), m2b, sd * 1.25, -1.25, .9); spat.rotation.x = Math.PI / 2; G.add(spat); }
+    for (const sd of [-1, 1]) { const br = mesh(new THREE.BoxGeometry(.06, .5, .9), tmat('#55574f'), sd * 3.2, -.55, .4); G.add(br); } }
   if (o.gear) { G.add(gearLeg(-1.3, .7, -.3, -1.25)); G.add(gearLeg(1.3, .7, -.3, -1.25)); }
   if (o.bombs) { const b = mesh(new THREE.CapsuleGeometry(.24, 1.0, 4, 10), tmat('#3e3f3a'), 0, -.85, .2); b.rotation.x = Math.PI / 2; G.add(b); }
   G.userData.lift = o.gear ? 1.55 : 0; return G;
@@ -167,6 +184,7 @@ export function tank2(o = {}) {
   tur.add(mesh(new THREE.CylinderGeometry(.32, .36, .3, 10), mt, .42, 2.78, -.75));
   tur.add(mesh(new THREE.BoxGeometry(.7, .55, .45), mt, 0, 2.2, 1.0));
   const br = mesh(new THREE.CylinderGeometry(.1, .11, 3.3, 10), dk, 0, 2.22, 2.85); br.rotation.x = Math.PI / 2; tur.add(br); const mz = mesh(new THREE.CylinderGeometry(.15, .15, .45, 10), dk, 0, 2.22, 4.45); mz.rotation.x = Math.PI / 2; tur.add(mz);
+  if (o.nation && EMB[o.nation]) { const tx = emblemTex(col, 'round', o.nation); for (const sd of [-1, 1]) { const d = decal(tx, .7, .7, false); d.position.set(sd * 1.22, 2.25, -.3); d.rotation.y = sd * Math.PI / 2; tur.add(d); } }
   G.add(tur); G.userData.turret = tur; return G;
 }
 
@@ -199,7 +217,10 @@ export function interior(scene, o = {}) {
   const levers = [], arms = [];
   for (const s of [-1, 1]) { const lv = new THREE.Group(); lv.add(mesh(new THREE.CylinderGeometry(.04, .04, 1.1, 8), tmat('#2f3133'), 0, .55, 0)); lv.add(mesh(new THREE.SphereGeometry(.09, 10, 8), tmat('#2f3133'), 0, 1.1, 0)); lv.position.set(s * .55, -.15, -1.45); G.add(lv); levers.push(lv);
     const arm = new THREE.Group(), sl = mesh(new THREE.CylinderGeometry(.085, .11, 1.1, 12), tmat(o.sleeve || '#6d7046'), 0, 0, .6); sl.rotation.x = Math.PI / 2; arm.add(sl);
-    const gl = mesh(new THREE.SphereGeometry(.13, 14, 10), tmat('#f6f2ec'), 0, 0, 0); gl.scale.set(1, .85, 1.1); arm.add(gl); arm.position.set(s * .55, 1.2, -1.25); G.add(arm); arms.push(arm); }
+    const W = tmat('#f6f2ec'), gl = new THREE.Group(); const palm = mesh(new THREE.SphereGeometry(.15, 16, 12), W); palm.scale.set(1.15, .9, 1); gl.add(palm);
+    for (let f = 0; f < 4; f++) { const fi = mesh(new THREE.CapsuleGeometry(.04, .09, 4, 8), W, -.09 + f * .06, .05, -.12); fi.rotation.x = 1.25; gl.add(fi); }
+    const th = mesh(new THREE.CapsuleGeometry(.045, .08, 4, 8), W, -s * .15, .02, -.04); th.rotation.z = s * 1.0; gl.add(th);
+    const cuff = mesh(new THREE.CylinderGeometry(.13, .12, .1, 14), W, 0, 0, .16); cuff.rotation.x = Math.PI / 2; gl.add(cuff); arm.add(gl); arm.position.set(s * .55, 1.2, -1.25); G.add(arm); arms.push(arm); }
   G.userData.step = T => { vt.offset.x = (T * .06) % 1; levers.forEach((lv, i) => { const a = Math.sin(T * 1.7 + i * 2.2) * .22; lv.rotation.x = a; const top = new THREE.Vector3(0, 1.1, 0).applyEuler(lv.rotation).add(lv.position); arms[i].position.copy(top); arms[i].lookAt(top.x * 1.5, top.y - 1.6, 1.0); }); };
   const lamp = new THREE.PointLight('#fff1d8', 1.2, 9); lamp.position.set(0, 2.8, 0); G.add(lamp);
   scene.add(G); return G;
