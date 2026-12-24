@@ -10,6 +10,14 @@ except Exception:
 
 
 @unittest.skipUnless(HAVE_TK, "can Tk")
+class Runner(unittest.TestCase):
+    def test_in_child(self):
+        """Chay trong tien trinh rieng: cua so Tk rieng khong lam lech tieu diem phim cua cac bai thu khac."""
+        import subprocess
+        r = subprocess.run([sys.executable, os.path.abspath(__file__), "SideCompact"], capture_output=True, text=True, timeout=120)
+        self.assertEqual(r.returncode, 0, r.stdout[-2000:] + r.stderr[-3000:])
+
+
 class SideCompact(unittest.TestCase):
     def test_collapse_keeps_icons_and_remembers(self):
         import app as A
@@ -34,6 +42,12 @@ class SideCompact(unittest.TestCase):
             self.assertFalse(saved[-1]["side_compact"])
         finally:
             r.destroy()
+
+
+def load_tests(loader, tests, pattern):
+    if __name__ == "__main__":
+        return tests
+    return loader.loadTestsFromTestCase(Runner)
 
 
 if __name__ == "__main__":
