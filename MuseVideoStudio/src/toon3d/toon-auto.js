@@ -343,8 +343,8 @@ function shotsFor(sc, L, leads, R, ctx) {
       /* phía máy quay có ít người đứng gần hơn; người vẫn sát ống kính thì lùi máy ra, không để người bị mép khung cắt ngang */
       const gap = (sx, back) => { const cx = v.x + sx * 6, cz = v.z + 6 + back, dx = v.x - cx, dz = v.z - cz, L2 = dx * dx + dz * dz; let m = 99;
         for (const q of ctx.people || []) { const px = q.position.x - cx, pz = q.position.z - cz, k = Math.max(0, Math.min(1, (px * dx + pz * dz) / L2)), d = Math.hypot(px - k * dx, pz - k * dz), along = Math.sqrt(L2) * k;   /* người đứng giữa máy quay và xe, gần máy */
-          m = Math.min(m, Math.hypot(px, pz) < 4.5 ? Math.hypot(px, pz) : along < 6 && d < 1.6 ? d + 2 : 99); } return m; };
-      let ss = gap(s, 0) >= gap(-s, 0) ? s : -s, back = 0; while (back < 8 && gap(ss, back) < 4.5) back += 2;
+          m = Math.min(m, Math.hypot(px, pz) < 6.5 ? Math.hypot(px, pz) : along < 7 && d < 2.2 ? d + 3 : 99); } return m; };
+      let ss = gap(s, 0) >= gap(-s, 0) ? s : -s, back = 0; while (back < 12 && gap(ss, back) < 6.5) back += 2;
       p0 = V(v.x + ss * 7, Math.max(2.4, v.y - 1) + back * .2, v.z + 8 + back); p1 = V(v.x + ss * 6, Math.max(2.2, v.y - 1.2) + back * .2, v.z + 6 + back); l0 = V(v.x, v.y + 1.2 + up, v.z - 1); l1 = V(v.x, v.y + 1.2, v.z - 2); fov = 34; }
     else if ((kind === 'sky' || kind === 'chase') && sky.length) {
       // Máy quay bám theo đội hình máy bay: «sky» đứng dưới đất ngước lên, «chase» bay phía sau trên cao nhìn xuống thấy cả lính dưới đất.
