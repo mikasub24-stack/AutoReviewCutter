@@ -324,7 +324,7 @@ function createLifeService({ getSettings = () => ({}), voice = null, ensureAllow
       stage('Đang chuẩn bị xuất hình MP4', { preview: '', previewAt: 0 });
       const listFile = path.join(temp, 'cac-canh.txt');
       await fs.writeFile(listFile, concatList(ranges.map(r => resume.done.get(r.i))), 'utf8');
-      const plainVf = timeline.era ? [Quality.finishFilter(Q), WAR_LOOK, subFilter].filter(Boolean).join(',') : '';
+      const plainVf = timeline.era ? [Quality.finishFilter(Q), look ? '' : WAR_LOOK, subFilter].filter(Boolean).join(',') : '';   // Chiến tranh 2D giữ màu phẳng của tranh vẽ, không phủ lớp màu phim 3D
       // ✨ Tự dựng (life-autoedit.cjs): xem từng cảnh đã vẽ rồi thêm phóng / giật zoom / lia / chớp chuyển cảnh / cân sáng vào cùng lượt xuất
       let editVf = '';
       if (timeline.era && timeline.sub && timeline.sub.edit && !look) {   // tab Hoạt hình: nhịp dựng (cắt, máy lia / kéo, nhãn bật, chớp nổ) đã nằm sẵn trong lúc vẽ

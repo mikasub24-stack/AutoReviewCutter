@@ -249,7 +249,8 @@ export function chibi(o) {
   const card = new THREE.Mesh(new THREE.PlaneGeometry(h * 256 / 400, h), new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: .5, side: THREE.DoubleSide })); card.position.y = h / 2 - .04; G.add(card);
   const sh = new THREE.Mesh(new THREE.PlaneGeometry(h * .62, h * .28), new THREE.MeshBasicMaterial({ map: shadowTex(), transparent: true, depthWrite: false })); sh.rotation.x = -Math.PI / 2; sh.position.y = .03; sh.userData.noInk = true; G.add(sh);
   G.userData = { o, cv, tex, card, every: o.walk ? 1 : 3, n: 0 };
-  G.userData.step = (T, cam) => { const u = G.userData; if (u.n++ % u.every === 0 || u.n < 3) { drawChibi(cv.getContext('2d'), u.o, T); tex.needsUpdate = true; } const wp = G.getWorldPosition(_wp), dx = cam.position.x - wp.x, dz = cam.position.z - wp.z; let ry = G.rotation.y; for (let q = G.parent; q && !q.isScene; q = q.parent) ry += q.rotation.y; card.rotation.y = Math.atan2(dx, dz) - ry; };
+  G.userData.step = (T, cam) => { const u = G.userData, live = u.o.talking || /walk|run|fall|aim|give|reach|talk/.test(u.o.pose || '') || u.o.walk;   // vẽ lại theo thời gian (không theo số khung) để cử động đều ở mọi tốc độ khung
+    if (u.last == null || live || T < u.last || T - u.last >= 1 / 15) { drawChibi(cv.getContext('2d'), u.o, T); tex.needsUpdate = true; u.last = T; } const wp = G.getWorldPosition(_wp), dx = cam.position.x - wp.x, dz = cam.position.z - wp.z; let ry = G.rotation.y; for (let q = G.parent; q && !q.isScene; q = q.parent) ry += q.rotation.y; card.rotation.y = Math.atan2(dx, dz) - ry; };
   return G;
 }
 

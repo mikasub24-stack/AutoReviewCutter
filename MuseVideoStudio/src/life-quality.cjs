@@ -12,6 +12,7 @@ const PRESETS = {
   // Ảnh thật 1080p – Live3D: vẽ đúng 1920×1080 (không phóng từ 720p), 15 khung/giây rồi nội suy lên 30; cùng mẫu và sương nhanh với «720p» nên chỉ nặng hơn ~2,25 lần (số điểm ảnh).
   live1080: { id: 'live1080', label: 'Ảnh thật 1080p – Live3D', w: 1920, h: 1080, fps: 15, samples: 12, engine: 'CYCLES', fastHaze: true },
   photo720: { id: 'photo720', label: 'Ảnh thật 720p (Cycles)', w: 1280, h: 720, fps: 15, samples: 12, engine: 'CYCLES', fastHaze: true },
+  toon1080: { id: 'toon1080', label: 'Chiến tranh 2D 1080p 30 khung/giây', w: 1920, h: 1080, fps: 30, samples: 1, engine: 'TOON' },   // tab Chiến tranh 2D vẽ nhanh: khung thật 30/giây, chuyển động mượt không cần nội suy
   // Bản thử: Blender dựng cảnh và chuyển động như mọi chế độ nhưng không vẽ; Unreal Engine 5 (Lumen) nhập cảnh và vẽ (life-unreal.cjs). Cần cài Unreal Engine 5.4+.
   unreal: { id: 'unreal', label: 'Unreal (thử)', w: 1280, h: 720, fps: 15, engine: 'UNREAL' }
 };

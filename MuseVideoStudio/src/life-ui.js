@@ -33,7 +33,7 @@
     const raw = $('lifeMusicVol').value, volume = Number(raw);
     return raw !== '' && Number.isFinite(volume) ? Math.min(0.6, Math.max(0, volume)) : 0.18;
   };
-  const quality = () => (look() === 'toon' ? 'photo720' : $('lifeQuality').value || 'photo720');
+  const quality = () => (look() === 'toon' ? 'toon1080' : $('lifeQuality').value || 'photo720');
   const subtitle = () => window.lifeSubtitle.normalize({ font: $('lifeSubFont').value, size: $('lifeSubSize').value, pos: $('lifeSubPos').value });
   const workers = () => Math.min(16, Math.max(0, Math.round(Number($('lifeWorkers').value) || 0)));
   const toon = () => look() === 'toon';   // tab «Hoạt hình»: luôn vẽ 2.5D (toon3d); không dùng Live3D / Blender / Unreal, không có chế độ Phim 3D
@@ -52,7 +52,7 @@
     if (Plan.isFilm(c)) { $('lifeCount').textContent = `Phim ${c.minutes} phút · khoảng ${Plan.filmCount(c.minutes)} cảnh, mỗi cảnh có các góc quay riêng. Ít lời thoại, có đoạn chỉ nghe tiếng động theo cảnh.`; return; }
     // Truyện 3D: không đoán số phút (công thức cũ "32–64 phút" cho 20 phút là sai); ghi số khung Blender phải vẽ theo «Chất lượng vẽ».
     // Khớp life-quality.cjs: chỉ truyện chiến tranh vẽ ít khung hơn rồi nội suy; truyện khác vẽ đủ 30 khung/giây.
-    const Q = { fast: { label: 'Nhanh', fps: 12, res: '720p' }, balanced: { label: 'Cân bằng', fps: 15, res: '720p' }, best: { label: 'Đẹp nhất', fps: 30, res: '1080p' }, photo: { label: 'Ảnh thật (Cycles)', fps: 24, res: '1080p' }, live1080: { label: 'Ảnh thật 1080p (Live3D)', fps: 15, res: '1080p' }, photo720: { label: 'Ảnh thật 720p (Cycles)', fps: 15, res: '720p' }, unreal: { label: 'Unreal (thử)', fps: 15, res: '720p' } };
+    const Q = { toon1080: { label: 'Chiến tranh 2D', fps: 30, res: '1080p' }, fast: { label: 'Nhanh', fps: 12, res: '720p' }, balanced: { label: 'Cân bằng', fps: 15, res: '720p' }, best: { label: 'Đẹp nhất', fps: 30, res: '1080p' }, photo: { label: 'Ảnh thật (Cycles)', fps: 24, res: '1080p' }, live1080: { label: 'Ảnh thật 1080p (Live3D)', fps: 15, res: '1080p' }, photo720: { label: 'Ảnh thật 720p (Cycles)', fps: 15, res: '720p' }, unreal: { label: 'Unreal (thử)', fps: 15, res: '720p' } };
     const q = category === 'war' ? (Q[quality()] || Q.photo720) : Q.best, frames = Math.ceil(c.minutes * 60 * q.fps);
     $('lifeCount').textContent = `Video khoảng ${c.minutes} phút = khoảng ${n} cảnh (mỗi cảnh ~${Plan.SCENE_SECONDS} giây lời đọc). Live3D phải vẽ khoảng ${frames.toLocaleString('vi-VN')} khung (${q.res}, ${q.fps} khung/giây${q.fps < 30 ? ', rồi nội suy lên 30' : ''}). Thời gian dựng tùy máy: app đo tốc độ sau vài chục khung đầu rồi mới báo giờ còn lại.`;
   }

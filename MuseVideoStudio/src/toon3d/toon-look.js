@@ -265,7 +265,7 @@ function birchTex() { const cv = document.createElement('canvas'); cv.width = 64
 let BIRCH = null;
 export function birch(o = {}) { const h = o.h || 7, G = new THREE.Group(); BIRCH ||= new THREE.MeshLambertMaterial({ map: birchTex() });
   const tr = new THREE.Mesh(new THREE.CylinderGeometry(.12, .2, h, 8), BIRCH); tr.position.y = h / 2; tr.castShadow = true; G.add(tr);
-  const br = tmat('#5a4a3e'); for (let i = 0; i < 6; i++) { const b = new THREE.Mesh(new THREE.CylinderGeometry(.03, .06, h * .3, 5), br); const a = i * 1.1 + (o.seed || 0); b.position.set(Math.cos(a) * .35, h * (.55 + (i % 3) * .12), Math.sin(a) * .35); b.rotation.set(Math.sin(a) * .9, 0, Math.cos(a) * .9); G.add(b); }
+  const br = tmat('#5a4a3e'); for (let i = 0; i < 6; i++) { const b = new THREE.Mesh(new THREE.CylinderGeometry(.03, .06, h * .3, 5), br); const a = i * 1.1 + (o.seed || 0); b.position.set(Math.cos(a) * .3, h * (.62 + (i % 3) * .1), Math.sin(a) * .3); b.rotation.set(Math.sin(a) * .45, 0, -Math.cos(a) * .45); G.add(b); }
   { const lf = tmat(o.snow ? '#ebe6de' : (o.leaf || '#d9b44a')), cr = o.snow ? .45 : .9; for (let i = 0; i < (o.snow ? 8 : 5); i++) { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(cr, 0), lf); m.position.set(Math.cos(i * 2.2) * .7, h * .85 + (i % 2) * .5, Math.sin(i * 2.2) * .7); G.add(m); } }
   G.userData.tree = .9; return G; }
 // Nhà gỗ (izba) mái dốc phủ tuyết, cửa sổ viền trắng, ống khói — làng / trại tiền tuyến.
