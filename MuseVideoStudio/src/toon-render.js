@@ -1,6 +1,6 @@
 // Cửa sổ ẩn dựng video «Hoạt hình 3D phẳng» (toon3d): vẽ từng khung bằng WebGL rồi gửi JPEG về tiến trình chính (maphist-frames.cjs createWindowFrames).
 // timeline.frames (tùy chọn): danh sách số khung thật cần vẽ (bỏ các cảnh đã vẽ khi dựng tiếp); khung thứ k gửi về là frames[k].
-import { createStage } from './toon3d/toon3d.js';
+import { createStage, composeFrame } from './toon3d/toon3d.js';
 import { buildAuto } from './toon3d/toon-auto.js';
 import { drawExplain, loadWorld } from './toon3d/toon-explain.js';
 
@@ -15,7 +15,7 @@ window.ToonRender = {
     return { frames: (tl.frames || []).length || Math.ceil(tl.total * tl.fps) };
   },
   // Khung 3D rồi lớp hình giải thích (nhãn, đếm người, bản đồ, thẻ, câu trích, cận vật) vẽ 2D lên trên.
-  compose() { octx.drawImage(canvas, 0, 0); const cur = st.current(); if (cur) drawExplain(octx, tl.W, tl.H, cur.sc, cur.f, canvas, { kitA: cur.S.kitA, kitOf: cur.S.kitOf, era: tl.era }); },
+  draw(t) { composeFrame(st, tl, t, octx, tl.W, tl.H, canvas, drawExplain); },
   framesOf(N, worker = 0, workers = 1, chunk = 24, from = 0) {
     const list = [], c0 = Math.max(0, Math.floor(from / chunk));
     for (let c = worker + (c0 > worker ? Math.ceil((c0 - worker) / workers) * workers : 0); c * chunk < N; c += workers) for (let i = Math.max(c * chunk, from); i < Math.min(N, (c + 1) * chunk); i++) list.push(i);
@@ -27,7 +27,7 @@ window.ToonRender = {
     let inflight = null;
     for (let k = 0; k < list.length; k++) {
       const i = list[k], f = real ? real[i] : i;
-      st.frame(tl, f / fps); this.compose();
+      this.draw(f / fps);
       const buf = await toJpeg(quality);
       if (inflight) { const r = await inflight; if (r?.error) throw r.error; if (r?.stop) return { frames: k, stopped: true }; }
       inflight = Promise.resolve(bridge.frame(i, buf)).catch(error => ({ error }));

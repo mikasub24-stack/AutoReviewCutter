@@ -59,7 +59,7 @@ function landscape(S, sc, R) {
   const trees = /forest|jungle|hamlet|river|warcamp/.test(place + JSON.stringify(w.cover || [])) ? 60 : desert ? 0 : 22;
   for (let i = 0; i < trees; i++) { const side = i % 2 ? 1 : -1, x = side * (14 + R() * 50), z = -90 + R() * 130; const t = pine({ h: 4 + R() * 4, seed: i + 11, snow: snowy, col: /jungle/.test(place) ? '#2f7a3d' : '#2f6a4d' }); dropOn(scene, t, x, z, -.3); scene.add(t); }
   if (/fortress|siege|wall|gate/.test(place + (w.battle || ''))) scene.add(wall({ x: 0, z: -18, w: ridge ? 32 : 44, h: 5.5, d: 3, seed: 21, snowTop: snowy }));
-  if (/warcamp|camp/.test(place)) for (let i = 0; i < 6; i++) { const tent = new THREE.Mesh(new THREE.ConeGeometry(2.2, 2.6, 4), new THREE.MeshLambertMaterial({ color: '#d9c9a3', flatShading: true })); tent.castShadow = true; dropOn(scene, tent, -12 + i * 5 + R() * 2, -8 - (i % 2) * 6, 1.3); tent.rotation.y = .78; scene.add(tent); }
+  if (/warcamp|camp/.test(place)) for (let i = 0; i < 6; i++) { const tent = new THREE.Mesh(new THREE.ConeGeometry(2.2, 2.6, 4), new THREE.MeshLambertMaterial({ color: '#d9c9a3', flatShading: true })); tent.castShadow = true; dropOn(scene, tent, (i % 2 ? 1 : -1) * (13 + (i >> 1) * 4 + R() * 2), -4 - (i >> 1) * 7, 1.3); tent.rotation.y = .78; scene.add(tent); }
   if (snowy || /rain/.test(weather)) scene.add(S.snow = snowfall(snowy ? 1600 : 2200, 80));
   return { snowy, desert, ridge, path, wall: /fortress|siege/.test(place + (w.battle || '')) };
 }
@@ -67,71 +67,120 @@ function landscape(S, sc, R) {
 // Bàn họp / lều chỉ huy: phông tối, đèn ấm trên bàn (kiểu cận cảnh của phim giải thích).
 function warroom(S) {
   const { scene } = S; scene.background = new THREE.Color('#1e1a18'); scene.fog = new THREE.Fog('#1e1a18', 12, 40);
-  const table = new THREE.Mesh(new THREE.BoxGeometry(6, .3, 3.5), new THREE.MeshLambertMaterial({ color: '#7a5432' })); table.position.set(0, .75, -1.6); table.receiveShadow = table.castShadow = true; scene.add(table);
-  const map = new THREE.Mesh(new THREE.PlaneGeometry(4.5, 2.6), new THREE.MeshLambertMaterial({ color: '#e8dcb8' })); map.rotation.x = -Math.PI / 2; map.position.set(0, .91, -1.6); scene.add(map);
+  const table = new THREE.Mesh(new THREE.BoxGeometry(3.6, .25, 2.2), new THREE.MeshLambertMaterial({ color: '#7a5432' })); table.position.set(0, .75, -.9); table.receiveShadow = table.castShadow = true; scene.add(table);
+  const map = new THREE.Mesh(new THREE.PlaneGeometry(3, 1.7), new THREE.MeshLambertMaterial({ color: '#e8dcb8' })); map.rotation.x = -Math.PI / 2; map.position.set(0, .89, -.9); scene.add(map);
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshLambertMaterial({ color: '#3a2f28' })); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
   const lamp = new THREE.PointLight('#ffcf8a', 12, 18, 1.6); lamp.position.set(0, 4, -1); scene.add(lamp);
   return { indoor: true };
 }
 
+// Đồ vật quanh chỗ người đứng: lửa trại, thùng, cờ, đá — để khung hình đầy và có việc để làm.
+function campfire(scene, x, z, R) {
+  const G = new THREE.Group();
+  for (let i = 0; i < 5; i++) { const l = new THREE.Mesh(new THREE.CylinderGeometry(.09, .09, 1.1, 6), new THREE.MeshLambertMaterial({ color: '#6b4a2c' })); l.rotation.z = Math.PI / 2; l.rotation.y = i * 1.25; l.position.y = .12; G.add(l); }
+  const fl = new THREE.Mesh(new THREE.ConeGeometry(.38, 1, 7), new THREE.MeshBasicMaterial({ color: '#ffb040' })); fl.position.y = .6; G.add(fl);
+  const fl2 = new THREE.Mesh(new THREE.ConeGeometry(.2, .6, 7), new THREE.MeshBasicMaterial({ color: '#fff0a0' })); fl2.position.y = .5; G.add(fl2);
+  const L = new THREE.PointLight('#ffb070', 9, 14, 1.6); L.position.y = 1.2; G.add(L);
+  G.userData.flick = T => { const k = .85 + .15 * Math.sin(T * 13 + x) * Math.sin(T * 7.1); fl.scale.set(1, k, 1); L.intensity = 9 * k; };
+  dropOn(scene, G, x, z); scene.add(G); return G;
+}
+function crate(scene, x, z, R) { const m = new THREE.Mesh(new THREE.BoxGeometry(.9, .7, .7), new THREE.MeshLambertMaterial({ color: '#9a7046' })); m.castShadow = true; m.rotation.y = R() * 3; dropOn(scene, m, x, z, .35); scene.add(m); }
+function banner(scene, x, z, col) {
+  const G = new THREE.Group(), pole = new THREE.Mesh(new THREE.CylinderGeometry(.05, .05, 4.2, 6), new THREE.MeshLambertMaterial({ color: '#6b4a2c' })); pole.position.y = 2.1; G.add(pole);
+  const cloth = new THREE.Mesh(new THREE.PlaneGeometry(1.4, .9, 6, 1), new THREE.MeshLambertMaterial({ color: col, side: THREE.DoubleSide })); cloth.position.set(.72, 3.6, 0); G.add(cloth);
+  G.userData.flick = T => { const p = cloth.geometry.attributes.position; for (let i = 0; i < p.count; i++) { const u = (p.getX(i) + .7) / 1.4; p.setZ(i, Math.sin(T * 4 + u * 5) * .12 * u); } p.needsUpdate = true; };
+  dropOn(scene, G, x, z); scene.add(G); return G;
+}
+
 export function buildAuto(S, timeline) {
   const sc = S.sc, R = rng((sc.nativeStage?.seed || 7) + Math.round(sc.t0 * 10)), w = sc.war || {}, SD = sidesOf(sc, timeline), { a, b } = SD;
   const L = /warroom|tent|office|bunker|hq/.test(sc.place || '') ? warroom(S) : landscape(S, sc, R);
-  const { scene } = S, actors = [], dur = Math.max(.5, sc.t1 - sc.t0);
-  const enemyClose = /close|contact|near/.test(w.enemy || ''), action = String(w.action || ''), many = /many|lots|huge|army/.test(w.troops || '') ? 1 : /few|some/.test(w.troops || '') ? .45 : .25;
-  // Quân hai phe (khi ngoài trời): phe a giữ tường / vị trí phía xa, phe b tiến lên lối mòn; tấn công thì ngược lại.
+  const { scene } = S, crowd = [], dur = Math.max(.5, sc.t1 - sc.t0), anim = [];
+  const action = String(w.action || ''), many = /many|lots|huge|army/.test(w.troops || '') ? 1 : /few|some/.test(w.troops || '') ? .45 : .25;
+  const quiet = /quiet|wait|rest|camp/.test(action + (w.battle || '')) || /evening|night/.test(sc.tod || ''), fight = /attack|assault|charge|defend|siege|fight|hold/.test(action + (w.battle || ''));
+  const walkB = SD.nA || SD.nB ? SD.moveB : /march|advance|attack|assault|charge/.test(action + (w.battle || ''));
+  const kitSide = s => (s === 'b' ? b : a);
+  const add = (ac, arr = crowd) => { scene.add(ac); arr.push(ac); return ac; };
+  // Phe a giữ chỗ phía xa (trên tường nếu có), phe b là khối chính ở giữa khung, đi lên khi được lệnh tiến.
   if (!L.indoor) {
-    const walk = SD.nB || SD.nA ? SD.moveB : /march|advance|attack|assault|charge/.test(action + (w.battle || '')), back = SD.moveA && !SD.moveB ? 'b' : 'a';
-    const nA = Math.min(26, SD.nA || Math.round(6 + 16 * many)), nB = Math.min(32, SD.nB || Math.round(8 + 20 * many));
-    for (let i = 0; i < nA; i++) { const onWall = L.wall && i < 12, x = onWall ? -13 + (i % 12) * 2.4 : (R() - .5) * 26, z = onWall ? -18.9 : -24 - R() * 10;
-      const ac = chibi({ kitDef: back === 'a' ? a : b, face: ['grim', 'shout', 'angry', 'calm'][i % 4], pose: /defend|siege|hold/.test(action) ? ['stand', 'throw', 'guard', 'point', 'aim'][i % 5] : 'stand', phase: R() * 3, tilt: (R() - .5) * .2, h: 1.55 + R() * .25 });
-      if (onWall) ac.position.set(x, 6.7, z); else dropOn(scene, ac, x, z); scene.add(ac); actors.push(ac); }
-    for (let i = 0; i < nB; i++) { const r = Math.floor(i / 4), c = i % 4, z = (enemyClose ? -4 : 6) + r * 2.6, dx = -2.7 + c * 1.8 + (r % 2) * .5;
-      const ac = chibi({ kitDef: back === 'a' ? b : a, face: ['worry', 'calm', 'scared', 'grim', 'angry'][(r * 4 + c * 3) % 5], pose: walk ? (/charge|assault/.test(action) ? 'run' : 'walk') : /retreat/.test(action) ? 'run' : ['stand', 'guard', 'aim', 'stand'][i % 4], look: /retreat/.test(action) ? -1 : 1, phase: R() * 3, tilt: (R() - .5) * .25, h: 1.6 + R() * .25 });
-      ac.userData.z0 = z; ac.userData.dx = dx; dropOn(scene, ac, L.path(z) + dx, z); scene.add(ac); actors.push(ac); }
-    S.onStep = T => { for (const ac of actors) { const p = ac.userData.o && ac.userData.o.pose; if (p === 'walk' || p === 'run') { const v = (p === 'run' ? 2.4 : .9) * (ac.userData.o.look === -1 ? -1 : 1); ac.position.z = ac.userData.z0 - T * v; ac.position.x = L.path(ac.position.z) + ac.userData.dx; } } };
+    const nA = Math.min(26, SD.nA || Math.round(6 + 16 * many)), nB = Math.min(30, SD.nB || Math.round(8 + 20 * many));
+    for (let i = 0; i < nA; i++) { const onWall = L.wall && i < 12, x = onWall ? -13 + (i % 12) * 2.4 : (R() - .5) * 26, z = onWall ? -18.9 : -24 - R() * 8;
+      const ac = chibi({ kitDef: a, face: ['grim', 'shout', 'angry', 'calm', 'smile'][i % 5], pose: fight ? ['throw', 'stand', 'guard', 'point', 'aim', 'cheer'][i % 6] : ['stand', 'point', 'stand', 'sit'][i % 4], phase: R() * 3, tilt: (R() - .5) * .25, h: 1.55 + R() * .25 });
+      if (onWall) ac.position.set(x, 6.7, z); else dropOn(scene, ac, x, z); add(ac); }
+    for (let i = 0; i < nB; i++) { const r = Math.floor(i / 5), c = i % 5, z = 2 + r * 2.3 + R() * .6, dx = -4 + c * 2 + (r % 2) * .7 + (R() - .5) * .6;
+      const pose = walkB ? (/charge|assault/.test(action) ? 'run' : 'walk') : /retreat/.test(action) ? 'run' : quiet ? ['stand', 'sit', 'point', 'stand', 'cheer'][i % 5] : ['stand', 'guard', 'aim', 'point'][i % 4];
+      const ac = chibi({ kitDef: b, face: ['worry', 'calm', 'scared', 'grim', 'angry', 'smile'][(r * 4 + c * 3) % 6], pose, look: R() < .5 ? 1 : -1, phase: R() * 3, tilt: (R() - .5) * .3, h: 1.6 + R() * .25 });
+      ac.userData.z0 = z; ac.userData.dx = dx; dropOn(scene, ac, L.path(z) + dx, z); add(ac); }
   }
-  // Xe theo đơn vị của trận (tank / truck / plane…), hoặc theo «vehicles» của cảnh: màu theo phe.
+  // Người có tên: đứng thành nhóm cùng phe, quay vào nhau khi có hai người, có lính đi kèm và đồ vật quanh (lửa trại khi nghỉ, cờ, thùng).
+  const leads = [], groups = { a: [], b: [] };
+  (sc.actors || []).slice(0, 4).forEach(x => groups[x.side === 'b' ? 'b' : 'a'].push(x));
+  const spots = L.indoor ? { a: [-1.2, .9], b: [1.2, .9] } : { a: [L.wall ? 6 : -6, L.wall ? -11 : -15], b: [L.wall ? -5 : 7, 15] };
+  for (const side of ['a', 'b']) {
+    const list = groups[side]; if (!list.length) continue;
+    const [gx, gz] = spots[side], kitS = kitSide(side);
+    list.forEach((x, i) => {
+      const kit = { ...kitS, skin: SKIN[x.skin] || kitS.skin, beard: /beard/.test(x.facial || '') || kitS.beard, cape: /officer|general|king|leader|commander/.test(x.role || '') ? '#3d2a68' : null };
+      const keys = (x.keys || x.beats || []).map(k => ({ f: k.f ?? (k.s != null ? k.s / Math.max(1, dur) : 0), pose: poseOf(k.pose), face: faceOf(k.face), look: k.look }));
+      const ac = chibi({ kitDef: kit, pose: keys[0]?.pose || 'stand', face: keys[0]?.face || 'calm', h: 1.95, phase: i * 1.3 });
+      const off = list.length > 1 ? (i - (list.length - 1) / 2) * 1.7 : 0;
+      if (L.indoor) ac.position.set(gx + off, 0, gz); else dropOn(scene, ac, gx + off, gz + (i % 2) * .4);
+      ac.userData.keys = keys; ac.userData.o.look = list.length > 1 ? (i === 0 ? 1 : -1) : (gx < 0 ? 1 : -1); ac.userData.id = x.id; scene.add(ac); leads.push(ac);
+    });
+    if (!L.indoor) {
+      for (let k = 0; k < 5; k++) { const ang = (k / 5) * Math.PI * 2 + R(), rr = 2.6 + R() * 2.2, cx = gx + Math.cos(ang) * rr, cz = gz - Math.abs(Math.sin(ang)) * rr - .5;
+        const ac = chibi({ kitDef: kitS, face: ['calm', 'worry', 'grim', 'smile', 'scared'][k], pose: quiet ? ['sit', 'stand', 'sit', 'point', 'stand'][k] : ['stand', 'point', 'guard', 'stand', 'aim'][k], look: cx < gx ? 1 : -1, phase: R() * 3, h: 1.6 + R() * .2 });
+        dropOn(scene, ac, cx, cz); add(ac); }
+      if (quiet && !L.wall) anim.push(campfire(scene, gx + (gx < 0 ? 2.4 : -2.4), gz - 2.8, R));
+      anim.push(banner(scene, gx + (gx < 0 ? -2.6 : 2.6), gz - 2.4, kitS.tunic));
+      for (let k = 0; k < 2; k++) crate(scene, gx + (R() - .5) * 5, gz - 2 - R() * 2, R);
+    }
+  }
+  // Xe theo đơn vị của trận (tank / truck / plane…), hoặc theo «vehicles» của cảnh: màu theo phe; đặt gần khối quân để thấy trong khung.
+  const vehicles = [];
   if (!L.indoor) {
     const units = sc.nativeStage?.battle?.units || [], vlist = [];
-    for (const u of units) { const k = String(u.kind || ''); if (/tank|halftrack|assault|spg/.test(k)) vlist.push(['tank', u.side, Math.min(6, Number(u.count) || 2)]); else if (/truck|jeep/.test(k)) vlist.push(['truck', u.side, Math.min(4, Number(u.count) || 2)]); else if (/plane|aircraft|fighter|bomber/.test(k)) vlist.push(['plane', u.side, Math.min(4, Number(u.count) || 2)]); }
+    for (const u of units) { const k = String(u.kind || ''); if (/tank|halftrack|assault|spg/.test(k)) vlist.push(['tank', u.side, Math.min(5, Number(u.count) || 2)]); else if (/truck|jeep/.test(k)) vlist.push(['truck', u.side, Math.min(4, Number(u.count) || 2)]); else if (/plane|aircraft|fighter|bomber/.test(k)) vlist.push(['plane', u.side, Math.min(4, Number(u.count) || 2)]); }
     if (!vlist.length) for (const v of (w.vehicles || [])) vlist.push([/plane|air/.test(v) ? 'plane' : /truck|jeep/.test(v) ? 'truck' : 'tank', 'b', 2]);
     let lane = 0;
-    for (const [kind, side, n] of vlist) { const kit = side === 'b' ? b : a, col = kit.helmetCol && kit.helmet === 'helmet' ? kit.helmetCol : kit.tunic;
-      for (let i = 0; i < n; i++) { const v = kind === 'tank' ? tank({ col }) : kind === 'truck' ? truck({ col }) : plane({ col }); const x = (lane % 2 ? 1 : -1) * (7 + (lane >> 1) * 5), z = (side === 'b' ? 4 : -26) + i * 8;
-        if (kind === 'plane') { v.position.set(x, 18 + i * 2, z); v.rotation.y = side === 'b' ? Math.PI : 0; v.userData.fly = side === 'b' ? -14 : 14; } else { dropOn(scene, v, x, z); v.rotation.y = side === 'b' ? Math.PI : 0; v.userData.drive = /advance|attack|march|move/.test(action + (w.battle || '')) || (side === 'b' ? SD.moveB : SD.moveA) ? (side === 'b' ? -1.2 : 1.2) : 0; }
-        v.userData.z0 = v.position.z; scene.add(v); actors.push(v); }
+    for (const [kind, side, n] of vlist) { const kit = kitSide(side), col = kit.helmet === 'helmet' && kit.helmetCol ? kit.helmetCol : kit.tunic;
+      for (let i = 0; i < n; i++) { const v = kind === 'tank' ? tank({ col }) : kind === 'truck' ? truck({ col }) : plane({ col }); const x = (lane % 2 ? 1 : -1) * (6.5 + (lane >> 1) * 4.5), z = (side === 'b' ? 0 : -24) + i * 7.5;
+        if (kind === 'plane') { v.position.set(x * 1.5, 14 + i * 2, z + 30); v.rotation.y = Math.PI; v.userData.fly = -16; } else { dropOn(scene, v, x, z); v.rotation.y = Math.PI; v.userData.drive = (side === 'b' ? walkB : SD.moveA) ? -1.1 : 0; }
+        v.userData.z0 = v.position.z; scene.add(v); vehicles.push(v); }
       lane++; }
-    const prevV = S.onStep; S.onStep = T => { prevV && prevV(T); for (const v of actors) { if (v.userData.drive) v.position.z = v.userData.z0 + v.userData.drive * T; if (v.userData.fly) { v.position.z = v.userData.z0 + v.userData.fly * T; if (v.userData.prop) v.userData.prop.rotation.z = T * 40; } } };
   }
-  // Người có tên (actors của cảnh): đứng gần máy quay, đổi dáng / nét mặt theo từng mốc (keys.f = tỉ lệ thời gian trong cảnh).
-  const leads = [];
-  (sc.actors || []).slice(0, 4).forEach((x, i) => {
-    const side = x.side === 'b' ? b : a, kit = { ...side, skin: SKIN[x.skin] || side.skin, beard: /beard/.test(x.facial || '') || side.beard, cape: /officer|general|king|leader|commander/.test(x.role || '') ? '#3d2a68' : null };
-    const keys = (x.keys || x.beats || []).map(k => ({ f: k.f ?? (k.s != null ? k.s / Math.max(1, dur) : 0), pose: poseOf(k.pose), face: faceOf(k.face), look: k.look }));
-    const ac = chibi({ kitDef: kit, pose: keys[0]?.pose || 'stand', face: keys[0]?.face || 'calm', h: 1.9, phase: i });
-    const x0 = L.indoor ? (i % 2 ? 1.6 : -1.6) : (i % 2 ? 2.2 : -2.2) + (i > 1 ? (i % 2 ? 2 : -2) : 0), z0 = L.indoor ? 1.4 : 27 + (i > 1 ? 1.5 : 0);
-    if (L.indoor) ac.position.set(x0, 0, z0); else dropOn(scene, ac, x0, z0);
-    ac.userData.keys = keys; ac.userData.o.look = i % 2 ? -1 : 1; scene.add(ac); leads.push(ac);
-  });
-  const prevStep = S.onStep;
-  S.onStep = T => { prevStep && prevStep(T); for (const ac of leads) { const f = T / dur, ks = ac.userData.keys; let k = ks[0]; for (const q of ks) if (q.f <= f + 1e-6) k = q; if (k) { ac.userData.o.pose = k.pose; ac.userData.o.face = k.face; if (k.look === 'left') ac.userData.o.look = -1; else if (k.look === 'right') ac.userData.o.look = 1; } } };
+  S.onStep = T => {
+    for (const ac of crowd) { const p = ac.userData.o && ac.userData.o.pose; if ((p === 'walk' || p === 'run') && ac.userData.z0 != null) { const v = p === 'run' ? 2.2 : .8; ac.position.z = ac.userData.z0 - T * v; ac.position.x = L.path(ac.position.z) + ac.userData.dx; } }
+    for (const v of vehicles) { if (v.userData.drive) v.position.z = v.userData.z0 + v.userData.drive * T; if (v.userData.fly) { v.position.z = v.userData.z0 + v.userData.fly * T; if (v.userData.prop) v.userData.prop.rotation.z = T * 40; } }
+    for (const g of anim) g.userData.flick && g.userData.flick(T);
+    for (const ac of leads) { const f = T / dur, ks = ac.userData.keys; let k = ks[0]; for (const q of ks) if (q.f <= f + 1e-6) k = q; if (k) { ac.userData.o.pose = k.pose; ac.userData.o.face = k.face; if (k.look === 'left') ac.userData.o.look = -1; else if (k.look === 'right') ac.userData.o.look = 1; else if (k.look) { const o = leads.find(q => q.userData.id === k.look); if (o) ac.userData.o.look = o.position.x > ac.position.x ? 1 : -1; } } }
+  };
   S.leads = leads; S.kitA = a; S.kitB = b;
-  S.kitOf = id => { const x = (sc.actors || []).find(q => q.id === id); return x ? (x.side === 'b' ? b : a) : a; };
-  // Góc máy: chia cảnh thành vài cú máy (rộng → nhân vật chính → người kia / quân), máy luôn trôi nhẹ như mẫu.
-  S.shots = shotsFor(sc, L, leads, R);
+  S.kitOf = id => { const x = (sc.actors || []).find(q => q.id === id); return x ? kitSide(x.side) : a; };
+  const idx = (timeline?.scenes || []).indexOf(sc), prev = idx > 0 ? timeline.scenes[idx - 1] : null;
+  S.shots = shotsFor(sc, L, leads, R, { walking: walkB && crowd.length > 0, vehicles, wallSide: L.wall, opener: !prev || prev.place !== sc.place || R() < .3 });
 }
 
-function shotsFor(sc, L, leads, R) {
-  const dur = Math.max(.5, sc.t1 - sc.t0), n = Math.max(1, Math.min(5, Math.round(dur / 5))), out = [], mode = String(sc.cam?.mode || 'push');
-  for (let i = 0; i < n; i++) {
-    const kind = L.indoor ? (i % 2 ? 'close' : 'medium') : i === 0 ? 'wide' : leads.length ? (i % 2 ? 'close' : (i % 3 ? 'medium' : 'wide')) : (i % 2 ? 'medium' : 'wide');
-    const who = leads.length ? leads[(i >> 1) % leads.length] : null, t = who ? who.position : new THREE.Vector3(0, 0, 0), sideX = (R() - .5) * 6;
-    let p0, p1, l0, l1, fov = 36;
-    if (kind === 'wide') { const lz = L.wall ? -10 : 2; p0 = [sideX, 12, lz + 34]; p1 = [sideX * .6, 10, lz + 27]; l0 = [0, 2, lz]; l1 = [0, 2.5, lz - 2]; if (mode === 'pull') [p0, p1] = [p1, p0]; }
-    else if (kind === 'medium') { const h = t.y; p0 = [t.x + 4, h + 3.2, t.z + 9]; p1 = [t.x + 2.8, h + 2.8, t.z + 8]; l0 = [t.x, h + 1.4, t.z - 2]; l1 = [t.x, h + 1.5, t.z - 2]; fov = 32; }
-    else { const h = t.y, s = who && who.userData.o.look === -1 ? -1 : 1; p0 = [t.x + s * 1.3, h + 1.7, t.z + 4.6]; p1 = [t.x + s * .9, h + 1.65, t.z + 4]; l0 = [t.x, h + 1.25, t.z]; l1 = [t.x, h + 1.25, t.z]; fov = 30; }
-    out.push({ a: i / n, b: (i + 1) / n, p0, p1, l0, l1, fov });
-  }
+// Góc máy kiểu phim giải thích: cú máy ~4 giây, đổi liên tục giữa toàn cảnh, nhóm người, cận (hậu cảnh mờ), qua vai, góc thấp, nhìn sang phe kia, đi theo đoàn quân, cận xe.
+function shotsFor(sc, L, leads, R, ctx) {
+  const dur = Math.max(.5, sc.t1 - sc.t0), n = Math.max(2, Math.min(6, Math.round(dur / 4))), out = [], V = (x, y, z) => [x, y, z];
+  const kinds = [ctx.opener ? 'wide' : 'group'];
+  const pool = !leads.length ? ['wide', ...(ctx.walking ? ['track', 'track'] : []), 'enemy', ...(ctx.vehicles.length ? ['vehicle', 'vehicle'] : [])] : L.indoor ? ['group', 'close', 'ots', 'close'] : ['group', 'group', 'close', 'close', 'close', ...(leads.length > 1 ? ['ots', 'ots'] : []), 'low', ...(ctx.walking ? ['track'] : []), ...(ctx.wallSide ? ['enemy'] : []), ...(ctx.vehicles.length ? ['vehicle', 'vehicle'] : [])];
+  let last = 'wide'; for (let i = 1; i < n; i++) { let k; do { k = pool[Math.floor(R() * pool.length)]; } while (k === last && pool.length > 1); kinds.push(k); last = k; }
+  if (L.indoor) kinds[0] = 'group';
+  kinds.forEach((kind, i) => {
+    const who = leads.length ? leads[Math.floor(R() * leads.length)] : null, t = who ? who.position.clone() : new THREE.Vector3(0, 0, 10), s = R() < .5 ? -1 : 1, h = t.y;
+    let p0, p1, l0, l1, fov = 36, dof = 0, focus = null;
+    if (kind === 'wide') { const lz = L.indoor ? 0 : ctx.wallSide ? -8 : 2, sx = (R() - .5) * 10; p0 = V(sx, L.indoor ? 3.2 : 7.5, lz + (L.indoor ? 6.5 : 24)); p1 = V(sx * .6, L.indoor ? 2.9 : 6.5, lz + (L.indoor ? 5.8 : 19)); l0 = V(0, 1.5, lz - 2); l1 = V(0, 2, lz - 4); }
+    else if (kind === 'group' && who) { const k = L.indoor ? .55 : 1; p0 = V(t.x + s * 4.4 * k, h + 2.3 * k + .4, t.z + 6.8 * k); p1 = V(t.x + s * 3.8 * k, h + 2.1 * k + .4, t.z + 6 * k); l0 = V(t.x, h + 1.1, t.z - 1); l1 = V(t.x, h + 1.2, t.z - 1); fov = 34; }
+    else if (kind === 'close' && who) { const lk = who.userData.o.look || 1; p0 = V(t.x + lk * 1.4, h + 1.6, t.z + 4.4); p1 = V(t.x + lk * 1.1, h + 1.55, t.z + 3.9); l0 = V(t.x, h + 1.3, t.z); l1 = V(t.x, h + 1.3, t.z); fov = 30; dof = 7; focus = [who]; }
+    else if (kind === 'ots' && leads.length > 1) { const A = leads[0].position, B = leads[1].position, d = new THREE.Vector3().subVectors(A, B).setY(0).normalize(); p0 = V(B.x - d.x * 2.4 + 1.2, B.y + 2.1, B.z - d.z * 2.4 + 3); p1 = V(B.x - d.x * 2.2 + 1, B.y + 2, B.z - d.z * 2.2 + 2.8); l0 = V(A.x, A.y + 1.3, A.z); l1 = V(A.x, A.y + 1.3, A.z); fov = 32; dof = 6; focus = [leads[0], leads[1]]; }
+    else if (kind === 'low' && who) { p0 = V(t.x + s * 2, h + .35, t.z + 4.2); p1 = V(t.x + s * 1.6, h + .4, t.z + 3.6); l0 = V(t.x, h + 1.7, t.z); l1 = V(t.x, h + 1.8, t.z); fov = 38; dof = 4; focus = [who]; }
+    else if (kind === 'track') { const z = 8 + R() * 6; p0 = V(-8, 1.8, z + 2); p1 = V(-8, 1.8, z - 4); l0 = V(0, 1.2, z - 2); l1 = V(0, 1.2, z - 8); fov = 34; }
+    else if (kind === 'enemy') { const z = ctx.wallSide ? -18 : -26; p0 = V(s * 3, 1.6, z + 16); p1 = V(s * 2.2, 1.9, z + 13); l0 = V(0, ctx.wallSide ? 6 : 1.6, z); l1 = V(0, ctx.wallSide ? 6.5 : 1.8, z); fov = 34; }
+    else if (kind === 'vehicle' && ctx.vehicles.length) { const v = ctx.vehicles[Math.floor(R() * ctx.vehicles.length)].position, up = ctx.vehicles.find(q => q.userData.fly) ? 0 : 0; p0 = V(v.x + s * 7, Math.max(2.4, v.y - 1), v.z + 8); p1 = V(v.x + s * 6, Math.max(2.2, v.y - 1.2), v.z + 6); l0 = V(v.x, v.y + 1.2 + up, v.z - 1); l1 = V(v.x, v.y + 1.2, v.z - 2); fov = 34; }
+    else { p0 = V(4, 10, 32); p1 = V(3, 9, 27); l0 = V(0, 1.5, 0); l1 = V(0, 2, -2); }
+    out.push({ a: i / n, b: (i + 1) / n, p0, p1, l0, l1, fov, dof, focus, kind });
+  });
   return out;
 }

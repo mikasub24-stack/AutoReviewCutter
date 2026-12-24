@@ -119,6 +119,7 @@ export function drawChibi(c, o, t) {
   const face = o.face || 'calm', blink = ((t + ph * 3.7) % 3.4) < .13, eye = o.eye || [0, 0];
   const W = c.canvas.width, H = c.canvas.height; c.clearRect(0, 0, W, H); c.save(); c.translate(W / 2, H - 14); if (look < 0) c.scale(-1, 1);
   if (pose === 'fall') { c.translate(-10, -40); c.scale(.62, .62); c.rotate(-1.4); }
+  if (pose === 'sit') c.translate(0, 44);
   c.translate(0, -bob); if (run) c.rotate(.13); if (pose === 'cheer') c.translate(0, -Math.abs(Math.sin((t + ph) * 6)) * 10); c.lineJoin = c.lineCap = 'round';
   const line = (w = 6) => { c.lineWidth = w; c.strokeStyle = INK; };
   const fillStroke = (f, w) => { c.fillStyle = f; c.fill(); line(w); c.stroke(); };
@@ -127,7 +128,7 @@ export function drawChibi(c, o, t) {
   if (k.spear && o.spear !== false) { c.save(); c.translate(30, -150); c.rotate(pose === 'throw' || o.raise ? -.55 + Math.sin((t + ph) * 3) * .12 : -.08); c.beginPath(); c.roundRect(-4, -200 * k.spear, 8, 330 * k.spear, 4); fillStroke('#7a5432', 4); c.beginPath(); c.moveTo(-10, -200 * k.spear); c.lineTo(0, -238 * k.spear); c.lineTo(10, -200 * k.spear); c.closePath(); fillStroke('#d7dade', 4); c.restore(); }
   if (k.cape) { c.beginPath(); c.moveTo(-34, -168); c.quadraticCurveTo(-56, -90, -48, -50); c.lineTo(44, -50); c.quadraticCurveTo(52, -100, 34, -168); c.closePath(); fillStroke(k.cape, 5); }
   // chân que + giày
-  for (const s of [-1, 1]) { const a = sw * (run ? .75 : .45) * s; c.save(); c.translate(s * 14, -60); c.rotate(a); c.beginPath(); c.moveTo(0, 0); c.lineTo(0, 52); line(7); c.stroke(); c.beginPath(); c.ellipse(6 * (look < 0 ? 1 : 1), 54, 13, 7, 0, 0, 7); fillStroke('#4a3324', 4); c.restore(); }
+  for (const s of [-1, 1]) { const a = pose === 'sit' ? -1.35 - s * .12 : sw * (run ? .75 : .45) * s; c.save(); c.translate(s * 14, -60); c.rotate(a); c.beginPath(); c.moveTo(0, 0); c.lineTo(0, 52); line(7); c.stroke(); c.beginPath(); c.ellipse(6 * (look < 0 ? 1 : 1), 54, 13, 7, 0, 0, 7); fillStroke('#4a3324', 4); c.restore(); }
   // thân: áo chẽn hình chuông ngắn
   c.beginPath(); c.moveTo(-30, -170); c.quadraticCurveTo(-36, -110, -44, -62); c.quadraticCurveTo(0, -50, 44, -62); c.quadraticCurveTo(36, -110, 30, -170); c.quadraticCurveTo(0, -178, -30, -170); c.closePath(); fillStroke(k.tunic, 6);
   c.save(); c.clip(); c.fillStyle = k.tunic2; c.fillRect(8, -180, 50, 130); c.restore(); c.beginPath(); c.moveTo(-30, -170); c.quadraticCurveTo(-36, -110, -44, -62); c.quadraticCurveTo(0, -50, 44, -62); c.quadraticCurveTo(36, -110, 30, -170); c.quadraticCurveTo(0, -178, -30, -170); line(6); c.stroke();
@@ -206,7 +207,7 @@ export const SCENES = {
 // ---------- dựng một truyện (nhiều cảnh) ----------
 const XRAY = new THREE.MeshBasicMaterial({ color: '#5b8fe0', transparent: true, opacity: .32, depthWrite: false });
 export function createStage(canvas, W, H, auto = null) {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true }); renderer.setSize(W, H, false); renderer.setPixelRatio(1);
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true, alpha: true }); renderer.setSize(W, H, false); renderer.setPixelRatio(1);
   renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.NoToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   const cam = new THREE.PerspectiveCamera(38, W / H, .1, 600);
   let S = null, cur = -1;
@@ -217,7 +218,7 @@ export function createStage(canvas, W, H, auto = null) {
     S = { scene, sc, onStep: null, snow: null }; if (SCENES[sc.draw]) SCENES[sc.draw](S); else if (auto) auto(S, curStory); else SCENES.persianGate(S); return S;
   }
   let curStory = null;
-  function frame(story, t) {
+  function frame(story, t, onPass = null) {
     const i = Math.max(0, story.scenes.findIndex(s => t >= s.t0 && t < s.t1)); const sc = story.scenes[i] || story.scenes[0];
     curStory = story; if (i !== cur) { cur = i; build(sc); S.T = 0; }
     const lt = t - sc.t0, f = lt / Math.max(.01, sc.t1 - sc.t0), dt = 1 / (story.fps || 30);
@@ -229,9 +230,28 @@ export function createStage(canvas, W, H, auto = null) {
     // Nhìn xuyên (explain xray): mọi khối không phải người tạm thành kính xanh trong suốt, người vẫn rõ.
     const xr = (sc.explain || []).some(x => x.kind === 'xray' && f >= x.f0 && f < x.f1);
     if (xr !== !!S.xray) { S.xray = xr; S.scene.traverse(o => { if (!o.isMesh || (o.parent && o.parent.userData && o.parent.userData.cv)) return; if (xr) { o.userData.mat0 = o.material; o.material = XRAY; } else if (o.userData.mat0) o.material = o.userData.mat0; }); }
-    renderer.render(S.scene, cam);
+    // Cận cảnh có hậu cảnh mờ: vẽ hai lượt (nền không có nhân vật chính → lớp 2D làm mờ; rồi chỉ nhân vật chính trên nền trong suốt).
+    const focus = c && c.dof && onPass ? (c.focus || S.leads || []).filter(Boolean) : null;
+    if (focus && focus.length) {
+      const inFg = o => { for (let q = o; q; q = q.parent) if (focus.includes(q)) return true; return false; }, hidden = [];
+      S.scene.traverse(o => { if ((o.isMesh || o.isPoints) && inFg(o) && o.visible) { o.visible = false; hidden.push(o); } });
+      renderer.render(S.scene, cam); onPass('bg', c.dof);
+      for (const o of hidden) o.visible = true; hidden.length = 0;
+      S.scene.traverse(o => { if ((o.isMesh || o.isPoints) && !inFg(o) && o.visible) { o.visible = false; hidden.push(o); } });
+      const bg = S.scene.background; S.scene.background = null; renderer.setClearColor(0x000000, 0); renderer.render(S.scene, cam); onPass('fg');
+      S.scene.background = bg; for (const o of hidden) o.visible = true;
+    } else { renderer.render(S.scene, cam); onPass && onPass('full'); }
     last = { sc, f, S };
   }
   let last = null;
   return { frame, renderer, cam, current: () => last };
+}
+
+// Một khung hoàn chỉnh lên canvas 2D: cảnh 3D (có lượt nền mờ cho cận cảnh) rồi lớp hình giải thích.
+export function composeFrame(st, story, t, ctx, W, H, glCanvas, explain = null) {
+  st.frame(story, t, (kind, blur) => {
+    if (kind === 'bg') { const px = Math.round((typeof blur === 'number' ? blur : 7) * H / 720), pad = px * 2; ctx.filter = `blur(${px}px)`; ctx.drawImage(glCanvas, -pad, -pad, W + pad * 2, H + pad * 2); ctx.filter = 'none'; }
+    else ctx.drawImage(glCanvas, 0, 0, W, H);
+  });
+  const cur = st.current(); if (explain && cur) explain(ctx, W, H, cur.sc, cur.f, null, { kitA: cur.S.kitA, kitOf: cur.S.kitOf, era: story.era });
 }

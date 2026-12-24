@@ -56,7 +56,7 @@ function map(c, W, H, it, k, era) {
 }
 // Thẻ nhân chứng: tấm ảnh trắng nghiêng (chân dung vẽ của Muse, không phải ảnh thật) và nhãn tên.
 function card(c, W, H, it, k, kit, frame) {
-  const u = H / 1080; c.save(); c.drawImage(frame, 0, 0, W, H); c.fillStyle = 'rgba(20,24,30,.45)'; c.fillRect(0, 0, W, H);
+  const u = H / 1080; c.save(); if (frame) c.drawImage(frame, 0, 0, W, H); c.fillStyle = 'rgba(20,24,30,.45)'; c.fillRect(0, 0, W, H);
   const a = ease(Math.min(1, k * 5)), cx = W * .5, cy = H * .5 + (1 - a) * 120 * u; c.translate(cx, cy); c.rotate(-.05); c.globalAlpha = a;
   c.fillStyle = '#fbfaf6'; c.shadowColor = 'rgba(0,0,0,.35)'; c.shadowBlur = 30 * u; c.fillRect(-250 * u, -320 * u, 500 * u, 600 * u); c.shadowBlur = 0;
   c.fillStyle = '#cfd9e2'; c.fillRect(-215 * u, -285 * u, 430 * u, 440 * u);
