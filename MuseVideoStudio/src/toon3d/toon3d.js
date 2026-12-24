@@ -14,6 +14,7 @@ const mat = (color, o = {}) => new THREE.MeshLambertMaterial({ color, flatShadin
 
 // ---------- trời ----------
 const SKIES = {
+  morning: { top: '#8fbfe6', bottom: '#f6dcc0', sun: '#ffe2bc', fog: '#efe2d4', amb: 1.2, key: 1.4 },
   day: { top: '#79b8e8', bottom: '#dcecf5', sun: '#fff6e4', fog: '#dfe9f0', amb: .95, key: 1.6 },
   winter: { top: '#9cc4e8', bottom: '#eef3f7', sun: '#fffaf0', fog: '#e6edf3', amb: 1.5, key: 1.25 },
   evening: { top: '#7f86b8', bottom: '#f4b98f', sun: '#ffd2a0', fog: '#f1c7a8', amb: .85, key: 1.5 },
@@ -79,6 +80,7 @@ export function snowfall(n = 1400, area = 70, seed = 9) {
 
 // ---------- nhân vật vẽ 2D (của Muse): đầu tròn to, thân ngắn, chân que, viền mực ----------
 const INK = '#2a2420';
+function shadeHex(h, k) { const c = new THREE.Color(h); return '#' + (k < 0 ? c.multiplyScalar(1 + k) : c.lerp(new THREE.Color(1, 1, 1), k)).getHexString(); }
 export const KITS = {
   mac: { tunic: '#b8342c', tunic2: '#8f2420', helmet: 'bronze', crest: '#c9302a', shield: 'round', shieldCol: '#c99a3e', spear: 1.25, skin: '#fbe9d6' },
   per: { tunic: '#6c3f8e', tunic2: '#4d2a68', helmet: 'tiara', capCol: '#efe3c8', shield: 'spara', shieldCol: '#c4a16a', spear: 1.0, skin: '#f3dcc3', beard: true },
@@ -88,7 +90,7 @@ export const KITS = {
 // face: 'calm' | 'shout' | 'worry' | 'smile' | 'grim'
 export function drawChibi(c, o, t) {
   // pose: stand | walk | run | point | cheer | throw | guard | fall ; tilt: nghiêng đầu ; eye: [dx, dy] hướng nhìn ; blink tự động theo phase
-  const k = KITS[o.kit] || KITS.mac, pose = o.pose || (o.walk ? 'walk' : 'stand'), ph = o.phase || 0, moving = pose === 'walk' || pose === 'run', run = pose === 'run';
+  const k = o.kitDef || KITS[o.kit] || KITS.mac, pose = o.pose || (o.walk ? 'walk' : 'stand'), ph = o.phase || 0, moving = pose === 'walk' || pose === 'run', run = pose === 'run';
   const sw = moving ? Math.sin((t + ph) * (run ? 13 : 8.5)) : 0, bob = moving ? Math.abs(sw) * (run ? 7 : 4) : Math.sin((t + ph) * 2) * 1.2, look = o.look || 1;
   const face = o.face || 'calm', blink = ((t + ph * 3.7) % 3.4) < .13, eye = o.eye || [0, 0];
   const W = c.canvas.width, H = c.canvas.height; c.clearRect(0, 0, W, H); c.save(); c.translate(W / 2, H - 14); if (look < 0) c.scale(-1, 1);
@@ -97,6 +99,7 @@ export function drawChibi(c, o, t) {
   const line = (w = 6) => { c.lineWidth = w; c.strokeStyle = INK; };
   const fillStroke = (f, w) => { c.fillStyle = f; c.fill(); line(w); c.stroke(); };
   // giáo sau lưng (vẽ trước thân)
+  if (k.rifle && o.spear !== false) { c.save(); const aim = pose === 'aim' || pose === 'throw'; c.translate(aim ? 10 : 26, aim ? -150 : -110); c.rotate(aim ? -.06 : -1.15); c.beginPath(); c.roundRect(-20, -6, 150, 12, 4); fillStroke('#3b3b3b', 4); c.beginPath(); c.roundRect(-60, -9, 60, 20, 6); fillStroke('#7a5432', 4); c.restore(); }
   if (k.spear && o.spear !== false) { c.save(); c.translate(30, -150); c.rotate(pose === 'throw' || o.raise ? -.55 + Math.sin((t + ph) * 3) * .12 : -.08); c.beginPath(); c.roundRect(-4, -200 * k.spear, 8, 330 * k.spear, 4); fillStroke('#7a5432', 4); c.beginPath(); c.moveTo(-10, -200 * k.spear); c.lineTo(0, -238 * k.spear); c.lineTo(10, -200 * k.spear); c.closePath(); fillStroke('#d7dade', 4); c.restore(); }
   if (k.cape) { c.beginPath(); c.moveTo(-34, -168); c.quadraticCurveTo(-56, -90, -48, -50); c.lineTo(44, -50); c.quadraticCurveTo(52, -100, 34, -168); c.closePath(); fillStroke(k.cape, 5); }
   // chân que + giày
@@ -107,7 +110,7 @@ export function drawChibi(c, o, t) {
   c.beginPath(); c.roundRect(-36, -104, 72, 10, 4); fillStroke('#6b4a2c', 4); c.beginPath(); c.roundRect(-6, -106, 12, 14, 3); fillStroke('#d8b04a', 3);
   // tay
   const arm = (s, ang) => { c.save(); c.translate(s * 28, -158); c.rotate(ang); c.beginPath(); c.moveTo(0, 0); c.lineTo(0, 46); line(16); c.stroke(); c.lineWidth = 10; c.strokeStyle = k.tunic; c.stroke(); c.beginPath(); c.arc(0, 50, 9, 0, 7); fillStroke(k.skin, 4); c.restore(); };
-  const wave = Math.sin((t + ph) * 7) * .18, A = { stand: [.25, -.25], walk: [.25 + sw * .35, -.25 - sw * .35], run: [.6 + sw * .7, -.6 - sw * .7], point: [.3, -1.75 + wave * .3], cheer: [2.7 + wave, -2.7 - wave], throw: [.4, -2.7 + wave], guard: [1.25, -.5], fall: [2.2, -2.4] }[pose] || [.25, -.25];
+  const wave = Math.sin((t + ph) * 7) * .18, A = { stand: [.25, -.25], walk: [.25 + sw * .35, -.25 - sw * .35], run: [.6 + sw * .7, -.6 - sw * .7], point: [.3, -1.75 + wave * .3], cheer: [2.7 + wave, -2.7 - wave], throw: [.4, -2.7 + wave], guard: [1.25, -.5], fall: [2.2, -2.4], aim: [1.2, -1.45], sit: [.6, -.6] }[pose] || [.25, -.25];
   arm(-1, o.raise ? 2.6 : A[0]); arm(1, o.raise ? -.6 : A[1]);
   const shY = pose === 'guard' ? -38 : 0;
   // khiên
@@ -118,6 +121,9 @@ export function drawChibi(c, o, t) {
   c.beginPath(); c.ellipse(0, 0, 64, 62, 0, 0, 7); fillStroke(k.skin, 6);
   if (k.helmet === 'bronze') { c.beginPath(); c.moveTo(-66, 2); c.quadraticCurveTo(-66, -70, 0, -70); c.quadraticCurveTo(66, -70, 66, 2); c.lineTo(52, 4); c.quadraticCurveTo(48, -30, 0, -34); c.quadraticCurveTo(-48, -30, -52, 4); c.closePath(); fillStroke('#c8963f', 6); c.fillStyle = 'rgba(255,240,190,.45)'; c.beginPath(); c.ellipse(-22, -50, 20, 8, -.3, 0, 7); c.fill();
     c.beginPath(); c.moveTo(-40, -66); c.quadraticCurveTo(0, -120, 44, -64); c.quadraticCurveTo(0, -92, -40, -66); fillStroke(k.crest, 5); }
+  if (k.helmet === 'helmet') { c.beginPath(); c.moveTo(-72, 0); c.quadraticCurveTo(-70, -78, 0, -78); c.quadraticCurveTo(70, -78, 72, 0); c.quadraticCurveTo(0, -18, -72, 0); fillStroke(k.helmetCol || '#5d6b45', 6); c.fillStyle = 'rgba(255,255,255,.18)'; c.beginPath(); c.ellipse(-24, -52, 22, 9, -.3, 0, 7); c.fill(); }
+  if (k.helmet === 'cap') { c.beginPath(); c.moveTo(-62, -18); c.quadraticCurveTo(-60, -70, 0, -70); c.quadraticCurveTo(60, -70, 62, -18); c.closePath(); fillStroke(k.helmetCol || '#5d6b45', 6); c.beginPath(); c.moveTo(-10, -20); c.quadraticCurveTo(50, -26, 74, -8); c.quadraticCurveTo(40, -6, -10, -14); fillStroke(shadeHex(k.helmetCol || '#5d6b45', -.3), 4); }
+  if (k.helmet === 'hair' || !k.helmet) { c.beginPath(); c.moveTo(-64, -2); c.quadraticCurveTo(-70, -72, 0, -70); c.quadraticCurveTo(70, -72, 64, -2); c.quadraticCurveTo(40, -44, 0, -40); c.quadraticCurveTo(-40, -44, -64, -2); fillStroke(k.hair || '#4a3324', 5); }
   if (k.helmet === 'tiara') { c.beginPath(); c.moveTo(-68, 34); c.quadraticCurveTo(-74, -78, 0, -76); c.quadraticCurveTo(74, -78, 68, 34); c.lineTo(52, 40); c.quadraticCurveTo(50, -18, 0, -24); c.quadraticCurveTo(-50, -18, -52, 40); c.closePath(); fillStroke(k.capCol, 6); c.strokeStyle = 'rgba(120,90,40,.45)'; c.lineWidth = 3; c.beginPath(); c.moveTo(-58, -26); c.quadraticCurveTo(0, -42, 58, -26); c.stroke(); }
   // mặt
   c.fillStyle = INK; const ex = 22, ey = 4;
@@ -174,22 +180,25 @@ export const SCENES = {
 };
 
 // ---------- dựng một truyện (nhiều cảnh) ----------
-export function createStage(canvas, W, H) {
+export function createStage(canvas, W, H, auto = null) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true }); renderer.setSize(W, H, false); renderer.setPixelRatio(1);
   renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.NoToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   const cam = new THREE.PerspectiveCamera(38, W / H, .1, 600);
   let S = null, cur = -1;
   function build(sc) {
-    const scene = new THREE.Scene(), sky = SKIES[sc.sky] || SKIES.day; scene.background = skyTexture(sky); scene.fog = new THREE.Fog(sky.fog, sc.fogNear ?? 40, sc.fogFar ?? 220);
+    const snowy = (sc.nativeStage?.terrain?.snow || 0) > .3 || /snow|blizzard|winter/.test(String(sc.war?.weather || '')), key = sc.sky || (snowy && !/evening|night/.test(sc.tod || '') ? 'winter' : sc.tod), scene = new THREE.Scene(), sky = SKIES[key] || SKIES.day; scene.background = skyTexture(sky); scene.fog = new THREE.Fog(sky.fog, sc.fogNear ?? 40, sc.fogFar ?? 220);
     scene.add(new THREE.HemisphereLight('#ffffff', '#d8d2c8', sky.amb));
     const sun = new THREE.DirectionalLight(sky.sun, sky.key); sun.position.set(-30, 50, 25); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); const sc2 = sun.shadow.camera; sc2.left = sc2.bottom = -60; sc2.right = sc2.top = 60; sc2.near = 1; sc2.far = 200; sun.shadow.bias = -.0006; sun.shadow.radius = 4; scene.add(sun);
-    S = { scene, sc, onStep: null, snow: null }; (SCENES[sc.draw] || SCENES.persianGate)(S); return S;
+    S = { scene, sc, onStep: null, snow: null }; if (SCENES[sc.draw]) SCENES[sc.draw](S); else if (auto) auto(S, curStory); else SCENES.persianGate(S); return S;
   }
+  let curStory = null;
   function frame(story, t) {
     const i = Math.max(0, story.scenes.findIndex(s => t >= s.t0 && t < s.t1)); const sc = story.scenes[i] || story.scenes[0];
-    if (i !== cur) { cur = i; build(sc); S.T = 0; }
-    const lt = t - sc.t0, k = ease(lt / Math.max(.01, sc.t1 - sc.t0)), dt = 1 / (story.fps || 30); const c = sc.cam;
-    cam.position.set(lerp(c.p0[0], c.p1[0], k), lerp(c.p0[1], c.p1[1], k), lerp(c.p0[2], c.p1[2], k)); cam.lookAt(lerp(c.l0[0], c.l1[0], k), lerp(c.l0[1], c.l1[1], k), lerp(c.l0[2], c.l1[2], k)); if (c.fov) { cam.fov = c.fov; cam.updateProjectionMatrix(); }
+    curStory = story; if (i !== cur) { cur = i; build(sc); S.T = 0; }
+    const lt = t - sc.t0, f = lt / Math.max(.01, sc.t1 - sc.t0), dt = 1 / (story.fps || 30);
+    let c = sc.cam && sc.cam.p0 ? sc.cam : null, k = ease(f);
+    if (S.shots && S.shots.length) { c = S.shots.find(q => f >= q.a && f < q.b) || S.shots[S.shots.length - 1]; k = Math.min(1, Math.max(0, (f - c.a) / Math.max(1e-3, c.b - c.a))); }
+    if (c) { cam.position.set(lerp(c.p0[0], c.p1[0], k), lerp(c.p0[1], c.p1[1], k), lerp(c.p0[2], c.p1[2], k)); cam.lookAt(lerp(c.l0[0], c.l1[0], k), lerp(c.l0[1], c.l1[1], k), lerp(c.l0[2], c.l1[2], k)); if (c.fov && cam.fov !== c.fov) { cam.fov = c.fov; cam.updateProjectionMatrix(); } }
     S.onStep && S.onStep(lt); S.snow && S.snow.userData.step(dt, lt);
     S.scene.traverse(o => o.userData && o.userData.step && o !== S.snow && o.userData.step(lt, cam));
     renderer.render(S.scene, cam);
