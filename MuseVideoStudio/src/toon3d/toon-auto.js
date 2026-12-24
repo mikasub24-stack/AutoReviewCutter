@@ -146,7 +146,7 @@ export function buildAuto(S, timeline) {
     let lane = 0;
     for (const [kind, side, n] of vlist) { const kit = kitSide(side), col = kit.helmet === 'helmet' && kit.helmetCol ? kit.helmetCol : kit.tunic;
       for (let i = 0; i < n; i++) { const v = kind === 'tank' ? tank({ col }) : kind === 'truck' ? truck({ col }) : plane({ col: '#' + new THREE.Color(col).lerp(new THREE.Color('#d8dccf'), .35).getHexString() }); const x = (lane % 2 ? 1 : -1) * (6.5 + (lane >> 1) * 4.5), z = (side === 'b' ? 0 : -24) + i * 7.5;
-        if (kind === 'plane') { v.position.set((i - (n - 1) / 2) * 7, 13 + i * 1.5, 40 + i * 4); v.rotation.y = Math.PI; v.userData.fly = -17; v.userData.side = side; v.userData.i = i; v.scale.setScalar(1.3); } else { dropOn(scene, v, x, z); v.rotation.y = Math.PI; v.userData.drive = (side === 'b' ? walkB : SD.moveA) ? -1.1 : 0; }
+        if (kind === 'plane') { v.position.set((i - (n - 1) / 2) * 7, 13 + i * 1.5, 48 + i * 4); v.rotation.y = Math.PI; v.userData.fly = -11; v.userData.side = side; v.userData.i = i; v.scale.setScalar(1.3); } else { dropOn(scene, v, x, z); v.rotation.y = Math.PI; v.userData.drive = (side === 'b' ? walkB : SD.moveA) ? -1.1 : 0; }
         v.userData.z0 = v.position.z; scene.add(v); vehicles.push(v); }
       lane++; }
   }
@@ -154,8 +154,8 @@ export function buildAuto(S, timeline) {
   const planes = vehicles.filter(v => v.userData.fly), airWhat = JSON.stringify(sc.nativeStage?.battle?.units || []) + ' ' + (w.battle || '') + ' ' + action + ' ' + (sc.fx || '');
   for (const p of planes) { const sh = new THREE.Mesh(new THREE.PlaneGeometry(9, 5), new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: .16, depthWrite: false })); sh.rotation.x = -Math.PI / 2; scene.add(sh); p.userData.shadow = sh;
     const target = p.userData.side === 'b' ? { x: 0, z: -24 } : { x: 0, z: 10 };
-    const tHit = (p.position.z - target.z) / 17;
-    if (/bomb|air|raid/.test(airWhat)) for (let k = 0; k < 3; k++) { const tz = target.z + (k - 1) * 5 + (R() - .5) * 2, tx = target.x + p.position.x * .6 + (R() - .5) * 8, t0 = Math.max(.2, tHit - 1.1 + k * .25); const pos = new THREE.Vector3(p.position.x, p.position.y - .8, p.position.z - 17 * t0); const g = new THREE.Vector3(tx, 0, tz); dropOn(scene, { position: g }, tx, tz); anim.push(...bomb(scene, pos, g, t0, t0 + 1.1)); }
+    const tHit = (p.position.z - target.z) / 11;
+    if (/bomb|air|raid/.test(airWhat)) for (let k = 0; k < 3; k++) { const tz = target.z + (k - 1) * 5 + (R() - .5) * 2, tx = target.x + p.position.x * .6 + (R() - .5) * 8, t0 = Math.max(.2, tHit - 1.1 + k * .25); const pos = new THREE.Vector3(p.position.x, p.position.y - .8, p.position.z - 11 * t0); const g = new THREE.Vector3(tx, 0, tz); dropOn(scene, { position: g }, tx, tz); anim.push(...bomb(scene, pos, g, t0, t0 + 1.1)); }
     if (/strafe|gun|attack/.test(airWhat)) { const a0 = new THREE.Vector3(p.position.x * .5 - 4, 0, target.z + 8), b0 = new THREE.Vector3(p.position.x * .5 + 4, 0, target.z - 4); dropOn(scene, { position: a0 }, a0.x, a0.z); dropOn(scene, { position: b0 }, b0.x, b0.z); anim.push(...strafe(scene, a0, b0, Math.max(.2, tHit - .6))); } }
   S.planes = planes;
   S.onStep = T => {
@@ -174,9 +174,9 @@ export function buildAuto(S, timeline) {
 // Góc máy kiểu phim giải thích: cú máy ~4 giây, đổi liên tục giữa toàn cảnh, nhóm người, cận (hậu cảnh mờ), qua vai, góc thấp, nhìn sang phe kia, đi theo đoàn quân, cận xe.
 function shotsFor(sc, L, leads, R, ctx) {
   const dur = Math.max(.5, sc.t1 - sc.t0), n = Math.max(2, Math.min(6, Math.round(dur / 4))), out = [], V = (x, y, z) => [x, y, z], sky = ctx.vehicles.filter(v => v.userData.fly);
-  const kinds = [sky.length ? 'sky' : ctx.opener ? 'wide' : 'group'];
-  const pool = sky.length ? ['sky', 'sky', 'wide', ...(leads.length ? ['group', 'close', 'low'] : ['track'])] : !leads.length ? ['wide', ...(ctx.walking ? ['track', 'track'] : []), 'enemy', ...(ctx.vehicles.length ? ['vehicle', 'vehicle'] : [])] : L.indoor ? ['group', 'close', 'ots', 'close'] : ['group', 'group', 'close', 'close', 'close', ...(leads.length > 1 ? ['ots', 'ots'] : []), 'low', ...(ctx.walking ? ['track'] : []), ...(ctx.wallSide ? ['enemy'] : []), ...(ctx.vehicles.length ? ['vehicle', 'vehicle'] : [])];
-  let last = 'wide'; for (let i = 1; i < n; i++) { let k; do { k = pool[Math.floor(R() * pool.length)]; } while (k === last && pool.length > 1); kinds.push(k); last = k; }
+  const kinds = sky.length ? ['sky', 'chase'] : [ctx.opener ? 'wide' : 'group'];
+  const pool = sky.length ? ['sky', 'chase', ...(leads.length ? ['group', 'close', 'low'] : ['track', 'wide'])] : !leads.length ? ['wide', ...(ctx.walking ? ['track', 'track'] : []), 'enemy', ...(ctx.vehicles.length ? ['vehicle', 'vehicle'] : [])] : L.indoor ? ['group', 'close', 'ots', 'close'] : ['group', 'group', 'close', 'close', 'close', ...(leads.length > 1 ? ['ots', 'ots'] : []), 'low', ...(ctx.walking ? ['track'] : []), ...(ctx.wallSide ? ['enemy'] : []), ...(ctx.vehicles.length ? ['vehicle', 'vehicle'] : [])];
+  let last = kinds[kinds.length - 1]; for (let i = kinds.length; i < n; i++) { let k; do { k = pool[Math.floor(R() * pool.length)]; } while (k === last && pool.length > 1); kinds.push(k); last = k; }
   if (L.indoor) kinds[0] = 'group';
   kinds.forEach((kind, i) => {
     const who = leads.length ? leads[Math.floor(R() * leads.length)] : null, t = who ? who.position.clone() : new THREE.Vector3(0, 0, 10), s = R() < .5 ? -1 : 1, h = t.y;
@@ -189,7 +189,14 @@ function shotsFor(sc, L, leads, R, ctx) {
     else if (kind === 'track') { const z = 8 + R() * 6; p0 = V(-8, 1.8, z + 2); p1 = V(-8, 1.8, z - 4); l0 = V(0, 1.2, z - 2); l1 = V(0, 1.2, z - 8); fov = 34; }
     else if (kind === 'enemy') { const z = ctx.wallSide ? -18 : -26; p0 = V(s * 3, 1.6, z + 16); p1 = V(s * 2.2, 1.9, z + 13); l0 = V(0, ctx.wallSide ? 6 : 1.6, z); l1 = V(0, ctx.wallSide ? 6.5 : 1.8, z); fov = 34; }
     else if (kind === 'vehicle' && ctx.vehicles.length) { const v = ctx.vehicles[Math.floor(R() * ctx.vehicles.length)].position, up = ctx.vehicles.find(q => q.userData.fly) ? 0 : 0; p0 = V(v.x + s * 7, Math.max(2.4, v.y - 1), v.z + 8); p1 = V(v.x + s * 6, Math.max(2.2, v.y - 1.2), v.z + 6); l0 = V(v.x, v.y + 1.2 + up, v.z - 1); l1 = V(v.x, v.y + 1.2, v.z - 2); fov = 34; }
-    else if (kind === 'sky' && sky.length) { const z = 4 + R() * 6, x = s * (20 + R() * 4); p0 = V(x, 1.6, z); p1 = V(x * .95, 1.7, z - 1); l0 = V(0, 10, z + 14); l1 = V(0, 10, z - 16); fov = 40; }
+    else if ((kind === 'sky' || kind === 'chase') && sky.length) {
+      // Máy quay bám theo đội hình máy bay: «sky» đứng dưới đất ngước lên, «chase» bay phía sau trên cao nhìn xuống thấy cả lính dưới đất.
+      const mid = () => { const m = new THREE.Vector3(); for (const v of sky) m.add(v.position); return m.multiplyScalar(1 / sky.length); }, gx = s * 16;
+      p0 = V(gx, 1.6, 0); p1 = p0; l0 = V(0, 12, 0); l1 = l0; fov = 42;
+      const shot = { a: i / n, b: (i + 1) / n, p0, p1, l0, l1, fov, kind };
+      if (kind === 'sky') { shot.posFn = () => { const m = mid(); return new THREE.Vector3(gx, 1.6, Math.max(-30, Math.min(30, m.z - 10))); }; shot.lookFn = () => mid(); }
+      else { shot.posFn = () => { const m = mid(); return new THREE.Vector3(m.x + s * 6, m.y + 5, m.z + 16); }; shot.lookFn = () => { const m = mid(); return new THREE.Vector3(m.x, m.y - 6, m.z - 14); }; shot.fov = 48; }
+      out.push(shot); return; }
     else { p0 = V(4, 10, 32); p1 = V(3, 9, 27); l0 = V(0, 1.5, 0); l1 = V(0, 2, -2); }
     out.push({ a: i / n, b: (i + 1) / n, p0, p1, l0, l1, fov, dof, focus, kind });
   });

@@ -252,7 +252,7 @@ export function createStage(canvas, W, H, auto = null) {
     const lt = t - sc.t0, f = lt / Math.max(.01, sc.t1 - sc.t0), dt = 1 / (story.fps || 30);
     let c = sc.cam && sc.cam.p0 ? sc.cam : null, k = ease(f);
     if (S.shots && S.shots.length) { c = S.shots.find(q => f >= q.a && f < q.b) || S.shots[S.shots.length - 1]; k = Math.min(1, Math.max(0, (f - c.a) / Math.max(1e-3, c.b - c.a))); }
-    if (c) { cam.position.set(lerp(c.p0[0], c.p1[0], k), lerp(c.p0[1], c.p1[1], k), lerp(c.p0[2], c.p1[2], k)); cam.lookAt(lerp(c.l0[0], c.l1[0], k), lerp(c.l0[1], c.l1[1], k), lerp(c.l0[2], c.l1[2], k)); if (c.fov && cam.fov !== c.fov) { cam.fov = c.fov; cam.updateProjectionMatrix(); } }
+    if (c) { cam.position.set(lerp(c.p0[0], c.p1[0], k), lerp(c.p0[1], c.p1[1], k), lerp(c.p0[2], c.p1[2], k)); cam.lookAt(lerp(c.l0[0], c.l1[0], k), lerp(c.l0[1], c.l1[1], k), lerp(c.l0[2], c.l1[2], k)); if (c.fov && cam.fov !== c.fov) { cam.fov = c.fov; cam.updateProjectionMatrix(); } if (c.posFn) cam.position.copy(c.posFn(k)); if (c.lookFn) cam.lookAt(c.lookFn(k)); }
     S.onStep && S.onStep(lt); S.snow && S.snow.userData.step(dt, lt);
     S.scene.traverse(o => o.userData && o.userData.step && o !== S.snow && o.userData.step(lt, cam));
     // Nhìn xuyên (explain xray): mọi khối không phải người tạm thành kính xanh trong suốt, người vẫn rõ.
