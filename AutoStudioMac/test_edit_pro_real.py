@@ -107,16 +107,16 @@ class ProTk(unittest.TestCase):
         self.root.update()
         self.assertNotIn("sa", pg.p["clips"][0])
 
-    def test_speed_buttons_set_speed_and_light_up(self):
+    def test_speed_is_one_slider_and_sets_speed(self):
         pg = self.page
-        self.assertEqual([v for _, v in pg.speed_buttons], list(pg.SPEED_CLIP))
+        self.assertEqual((pg.speed_bar.lo, pg.speed_bar.hi), (.1, 4.))           # mot thanh keo kieu CapCut, khong con hang nut
+        self.assertEqual(pg.speed_buttons, [])
         pg.set_speed(2.)
         self.assertEqual(pg.p["clips"][0]["speed"], 2.)
         self.assertEqual(len(pg.undo), 1)
         pg.set_speed(.25)
         self.assertEqual(pg.p["clips"][0]["speed"], .25)
-        lit = [v for b, v in pg.speed_buttons if b._kind == "seg_on"]
-        self.assertEqual(lit, [.25])
+        self.assertAlmostEqual(pg.speed_bar.value(), .25)
         pg.set_speed(1.)
         self.assertNotIn("speed", pg.p["clips"][0])
         errors = []
@@ -133,7 +133,7 @@ class ProTk(unittest.TestCase):
         pg.sel = ("audio", 0)
         pg.inspect()
         self.root.update()
-        self.assertEqual([v for _, v in pg.speed_buttons], list(pg.SPEED_VOICE))
+        self.assertEqual((pg.speed_bar.lo, pg.speed_bar.hi), (min(pg.SPEED_VOICE), max(pg.SPEED_VOICE)))
         for k in ("speed", "gain", "semitones", "adj_fi", "adj_fo"):
             self.assertTrue(pg.inspect_rows[k].winfo_manager(), k)
         self.assertFalse(pg.inspect_rows["adj_br"].winfo_manager())
@@ -303,6 +303,19 @@ class ProTk(unittest.TestCase):
             self.assertTrue(pg.p["clips"][0]["dn"] and pg.p["clips"][0]["stab"])
             pg.set_clip_flag("dn", False)
             self.assertNotIn("dn", pg.p["clips"][0])
+            pg.do_undo(); pg.do_undo(); pg.do_undo(); pg.do_undo()
+            pg.sel = ("clips", 0)
+            import edit_separate
+            if edit_separate.available():
+                n = len(pg.p["audio"])
+                pg.split_vocals()
+                t0 = time.time()
+                while pg.__dict__.get("_separating") and time.time() - t0 < 60:
+                    self.root.update(); time.sleep(.05)
+                self.root.update()
+                self.assertEqual(len(pg.p["audio"]), n + 2)
+                self.assertEqual([a["label"].split(" · ")[0] for a in pg.p["audio"][-2:]], ["Giọng", "Nhạc"])
+                self.assertEqual(pg.p["clips"][0]["gain"], 0.)
             pg.t = 0.5
             pg.add_sfx("pop")
             self.assertEqual(pg.p["audio"][-1]["role"], "sfx")

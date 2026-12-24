@@ -325,7 +325,7 @@ def describe(c):
 
 # ---- o nhap cua bang thuoc tinh (edit_tab) -----------------------------------------------------------------------------------
 
-KEYS = ("flt", "br", "ct", "sa", "wm", "hu", "fi", "fo", "turn") + edit_fx.KEYS + ("vfx", "vfxa", "tr", "trd")
+KEYS = ("flt", "br", "ct", "sa", "wm", "hu", "fi", "fo", "turn") + edit_fx.KEYS + ("vfx", "vfxa", "vfxs", "tr", "trd")
 
 
 def field_values(c):
@@ -376,7 +376,7 @@ def apply_fields(o, f, total):
     if turn not in TURNS:
         raise ValueError("Xoay chỉ nhận 0, 90, 180 hoặc 270 độ.")
     new["turn"] = turn or None
-    if any(k in f for k in ("vfx", "vfxa", "tr", "trd")):
+    if any(k in f for k in ("vfx", "vfxa", "vfxs", "tr", "trd")):
         edit_vfx.apply_fields(new, f)
     for k, v in new.items():
         if v is None:

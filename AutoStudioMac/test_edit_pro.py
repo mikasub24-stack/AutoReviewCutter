@@ -51,19 +51,17 @@ class SliderShapes(unittest.TestCase):
         self.assertEqual(S.format_value(25, "%d%%"), "25%")
         self.assertEqual(S.format_value(1.5, lambda v: "%d%%" % round(v * 100)), "150%")
 
-    def test_shapes_are_rounded_small_and_the_knob_follows_the_value(self):
+    def test_shapes_are_flat_with_no_knob_and_the_fill_follows_the_value(self):
         bg = "#151823"
-        def knob_x(v):
+        def fill_end(v):
             shapes = S.shapes(200, S.H, v, 0, 100, bg)
-            body = [s for s in shapes if s[0] == "rrect"][-3]            # than nut truot
-            return (body[1] + body[3]) / 2
-        self.assertLess(knob_x(10), knob_x(50))
-        self.assertLess(knob_x(50), knob_x(90))
+            fills = [s for s in shapes if s[0] == "rrect"][1:]
+            return fills[0][3] if fills else S.PAD
+        self.assertLess(fill_end(10), fill_end(50))
+        self.assertLess(fill_end(50), fill_end(90))
         shapes = S.shapes(200, S.H, 50, 0, 100, bg)
-        self.assertTrue(all(s[0] in ("rrect", "rect", "oval") for s in shapes))
-        knob = [s for s in shapes if s[0] == "rrect"][-3]
-        self.assertLessEqual(knob[3] - knob[1], 2 * S.KNOB_W + 2)         # nut nho (khong phai qua cau trang to)
-        self.assertLessEqual(knob[4] - knob[2], 2 * (S.KNOB_H + 1) + 1)
+        self.assertTrue(all(s[0] in ("rrect", "rect") for s in shapes))       # khong con nut (dau nut) nhu CapCut
+        self.assertLessEqual(len([s for s in shapes if s[0] == "rrect"]), 2)
         for s in shapes:
             self.assertGreaterEqual(min(s[1], s[3]), -1)
             self.assertLessEqual(max(s[1], s[3]), 200 + 1)
@@ -75,12 +73,12 @@ class SliderShapes(unittest.TestCase):
         left = S.shapes(200, S.H, -50, -100, 100, bg, zero=0)
         right = S.shapes(200, S.H, 50, -100, 100, bg, zero=0)
         mid = (S.PAD + (200 - S.VALUE_W - S.PAD)) / 2
-        fill_l = [s for s in left if s[0] == "rrect" and s[6] not in ("#000000",)][3]
-        fill_r = [s for s in right if s[0] == "rrect" and s[6] not in ("#000000",)][3]
+        fill_l = [s for s in left if s[0] == "rrect"][1]
+        fill_r = [s for s in right if s[0] == "rrect"][1]
         self.assertAlmostEqual(fill_l[3], mid, delta=1.5)               # keo sang trai: phan to ket thuc o giua
         self.assertAlmostEqual(fill_r[1], mid, delta=1.5)               # keo sang phai: phan to bat dau o giua
         zero_only = S.shapes(200, S.H, 0, -100, 100, bg, zero=0)
-        self.assertLess(len([s for s in zero_only if s[0] == "rect"]), len([s for s in right if s[0] == "rect"]))
+        self.assertLess(len(zero_only), len(right))
 
 
 class FxPure(unittest.TestCase):

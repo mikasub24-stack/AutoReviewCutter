@@ -27,26 +27,18 @@ if CHILD:
         return (big[1] + big[3]) / 2., (big[2] + big[4]) / 2., (big[3] - big[1]) / 2.
 
     class Shapes(unittest.TestCase):
-        def test_thumb_follows_fraction_and_stays_inside_canvas(self):
+        def test_no_knob_fill_follows_fraction_and_stays_inside_canvas(self):
             w, h = 400, 28
-            xs = []
             for f in (0., .25, .5, 1.):
                 for hover, drag in ((False, False), (True, False), (True, True)):
                     sh = T.seek_shapes(w, h, f, BG, T.SEEK_COLORS, hover, drag)
-                    cx, cy, r = thumb_center(sh)
-                    if not hover:
-                        xs.append(cx)
-                    self.assertAlmostEqual(cy, h / 2., places=3)
-                    self.assertGreaterEqual(r, 9)
+                    self.assertFalse([s for s in sh if s[0] == "oval" and (s[3] - s[1]) > 10])       # khong con nut tron (kieu CapCut)
                     for s in sh:
                         x1, y1, x2, y2 = (s[1], s[2], s[3], s[4])
                         self.assertGreaterEqual(min(x1, x2), 0, (f, s))
                         self.assertLessEqual(max(x1, x2), w, (f, s))
                         self.assertGreaterEqual(min(y1, y2), 0, (f, s))
                         self.assertLessEqual(max(y1, y2), h, (f, s))
-            self.assertEqual(xs, sorted(xs))
-            self.assertAlmostEqual(xs[0], 13., places=3)
-            self.assertAlmostEqual(xs[-1], w - 13., places=3)
 
         def test_fill_gradient_goes_from_first_to_second_color(self):
             sh = T.seek_shapes(400, 28, 1., BG, ("#2f8cff", "#ff5fb0"))

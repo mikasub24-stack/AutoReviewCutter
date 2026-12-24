@@ -1,4 +1,4 @@
-name: AutoStudio 2.6.37 CatCut-Edit Windows Upgrade
+name: AutoStudio 2.6.38 CatCut-Edit Windows Upgrade
 on:
   push:
     branches: [autostudio-v2635-catcut, autostudio-v2635-catcut-build]     # nhanh lam viec: chi chay kiem thu tren Windows; nhanh -build: kiem thu + dong goi bo cai
@@ -36,7 +36,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Check source and start the Edit page
         run: |
-          python -m py_compile app.py edit_keys.py edit_tabs.py edit_projects.py lowmem.py hidewin.py edit_tab.py edit_render.py edit_parallel.py edit_ocr.py edit_smoke.py edit_align.py edit_autosub.py edit_timeline.py edit_adjust.py edit_shapes.py edit_attrs.py edit_fx.py edit_vfx.py edit_stickers.py edit_sfx.py edit_slider.py edit_premix.py jobs.py notifysound.py autoplay/tab.py
+          python -m py_compile app.py edit_keys.py edit_tabs.py edit_projects.py lowmem.py hidewin.py edit_tab.py edit_render.py edit_parallel.py edit_ocr.py edit_smoke.py edit_align.py edit_autosub.py edit_timeline.py edit_adjust.py edit_shapes.py edit_attrs.py edit_fx.py edit_vfx.py edit_stickers.py edit_sfx.py edit_separate.py edit_tilesamples.py edit_slider.py edit_premix.py jobs.py notifysound.py autoplay/tab.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           function Get-FfmpegFromGithub {
             $zip = "$env:RUNNER_TEMP\ffmpeg.zip"
@@ -63,7 +63,7 @@ jobs:
           python autoplay_smoke.py (Join-Path $env:RUNNER_TEMP 'AutoStudio-review')
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           # Comma pause for voices, export retry / fallback logging, then the previous core regressions.
-          python -m unittest test_edit_vfx test_edit_clip_tools test_edit_voice_presets test_edit_keys test_edit_tabs test_edit_multitl test_edit_top_layer test_edit_autosub test_edit_style test_edit_adjust test_edit_draw2d test_edit_draw2d_real test_edit_pro test_edit_pro_real test_edit_tts_app test_edit_fonts test_edit_premix test_edit_shapes test_edit_attrs test_edit_adjust_real test_export_notice test_edit_memory test_edit_live_text test_edit_xform test_asr_empty_chunk test_comma_pause test_edit_export_fallback test_edit_parallel.Pure test_edit_parallel.SameAsSingleCommand.test_card_that_refuses_extra_sessions_reduces_jobs_and_still_finishes test_edit_parallel.SameAsSingleCommand.test_card_busy_for_a_while_waits_and_retries_only_that_segment test_edit_parallel.SameAsSingleCommand.test_gpu_error_mid_way_is_retried_before_giving_the_encoder_up test_edit_parallel.SameAsSingleCommand.test_gpu_gives_up_after_the_retries_and_reports_the_last_error test_edit_parallel.SameAsSingleCommand.test_other_errors_still_fall_back_instead_of_retrying test_autoplay_notice test_edit_trim_screen test_smartcut_overlay test_smartcut_lightgfx test_edit_autoedit test_smartcut_order test_smartcut_cap test_edit_fast_audio test_edit_audio_stream test_autoplay_workflow test_autoplay_existing_srt test_autoplay_targeted_fill test_autoplay_layout test_autoplay_source_lock test_autoplay_integration test_asr_provider_recovery test_jianying_device test_autoplay_preset_load test_autoplay_model_follow test_edit_window_frames test_asr_stop test_asr_layout test_asr_ocr_check test_hardfill test_edit_cut_long test_edit_lanes test_edit_flip_all test_edit_caption_round test_tts_edit_button test_local_align test_tts_edit_voice test_edit_integration test_asr_regroup
+          python -m unittest test_edit_vfx test_edit_clip_tools test_seekbar test_edit_voice_presets test_edit_keys test_edit_tabs test_edit_multitl test_edit_top_layer test_edit_autosub test_edit_style test_edit_adjust test_edit_draw2d test_edit_draw2d_real test_edit_pro test_edit_pro_real test_edit_tts_app test_edit_fonts test_edit_premix test_edit_shapes test_edit_attrs test_edit_adjust_real test_export_notice test_edit_memory test_edit_live_text test_edit_xform test_asr_empty_chunk test_comma_pause test_edit_export_fallback test_edit_parallel.Pure test_edit_parallel.SameAsSingleCommand.test_card_that_refuses_extra_sessions_reduces_jobs_and_still_finishes test_edit_parallel.SameAsSingleCommand.test_card_busy_for_a_while_waits_and_retries_only_that_segment test_edit_parallel.SameAsSingleCommand.test_gpu_error_mid_way_is_retried_before_giving_the_encoder_up test_edit_parallel.SameAsSingleCommand.test_gpu_gives_up_after_the_retries_and_reports_the_last_error test_edit_parallel.SameAsSingleCommand.test_other_errors_still_fall_back_instead_of_retrying test_autoplay_notice test_edit_trim_screen test_smartcut_overlay test_smartcut_lightgfx test_edit_autoedit test_smartcut_order test_smartcut_cap test_edit_fast_audio test_edit_audio_stream test_autoplay_workflow test_autoplay_existing_srt test_autoplay_targeted_fill test_autoplay_layout test_autoplay_source_lock test_autoplay_integration test_asr_provider_recovery test_jianying_device test_autoplay_preset_load test_autoplay_model_follow test_edit_window_frames test_asr_stop test_asr_layout test_asr_ocr_check test_hardfill test_edit_cut_long test_edit_lanes test_edit_flip_all test_edit_caption_round test_tts_edit_button test_local_align test_tts_edit_voice test_edit_integration test_asr_regroup
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $localVideo = "$env:RUNNER_TEMP\Local-cue-fixture.mp4"
           ffmpeg -y -v error -f lavfi -i testsrc2=s=320x180:r=25 -t 4 -c:v libx264 -pix_fmt yuv420p $localVideo
@@ -122,9 +122,9 @@ jobs:
             }
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
-          & $iscc /Qp "/DAppVer=2.6.37" installer.iss
+          & $iscc /Qp "/DAppVer=2.6.38" installer.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $setup = (Resolve-Path "dist\AutoStudio_Setup_2.6.37.exe").Path
+          $setup = (Resolve-Path "dist\AutoStudio_Setup_2.6.38.exe").Path
           $target = (Get-Content "$env:RUNNER_TEMP\autostudio-upgrade-target.txt" -Raw).Trim()
           $installed = Start-Process -PassThru -FilePath $setup -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART"
           if (!$installed.WaitForExit(180000)) { $installed.Kill(); throw "Upgrade installer timed out" }
@@ -134,7 +134,7 @@ jobs:
           if (!(Test-Path "$target\_internal\edit_assets")) { throw "Setup did not upgrade the previous install path" }
           $uninstallKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{4637A9DB-628F-4B48-9409-E1B4174241BE}_is1'
           $version = (Get-ItemProperty -LiteralPath $uninstallKey -Name DisplayVersion).DisplayVersion
-          if ($version -ne '2.6.37') { throw "Existing uninstall registration was not upgraded" }
+          if ($version -ne '2.6.38') { throw "Existing uninstall registration was not upgraded" }
           Get-Process -Name AutoStudio -ErrorAction SilentlyContinue | Stop-Process -Force
           if (Test-Path "$target\_internal\backports\zstd") { throw "Incomplete optional zstd package still present" }
           $env:AUTOSTUDIO_NOSPLASH = '1'
@@ -152,17 +152,17 @@ jobs:
           Get-FileHash $setup -Algorithm SHA256 | Format-List
           python make_update.py $setup 'https://pub-d42e62095b934ba6901a857b1b96e6f4.r2.dev/autostudio/'
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Move-Item dist/update.json dist/update-2.6.37-unsigned.json
+          Move-Item dist/update.json dist/update-2.6.38-unsigned.json
       - name: Upload Windows installer and verified screenshot
         if: github.ref == 'refs/heads/autostudio-v2635-catcut-build'
         uses: actions/upload-artifact@v4
         with:
-          name: AutoStudio-2.6.37-Windows-Upgrade
+          name: AutoStudio-2.6.38-Windows-Upgrade
           if-no-files-found: error
           path: |
-            AutoStudioMac/dist/AutoStudio_Setup_2.6.37.exe
-            AutoStudioMac/dist/update-2.6.37-unsigned.json
-            AutoStudioMac/notes_2.6.37.txt
+            AutoStudioMac/dist/AutoStudio_Setup_2.6.38.exe
+            AutoStudioMac/dist/update-2.6.38-unsigned.json
+            AutoStudioMac/notes_2.6.38.txt
             ${{ runner.temp }}/AutoStudio-review/*
             ${{ runner.temp }}/Edit-studio-installed.png
             ${{ runner.temp }}/Edit-studio-installed.png.ok
@@ -175,7 +175,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: AutoStudio-2.6.37-Edit-screenshot
+          name: AutoStudio-2.6.38-Edit-screenshot
           if-no-files-found: warn
           path: |
             ${{ runner.temp }}/Edit-studio.png

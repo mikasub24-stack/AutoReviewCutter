@@ -13,8 +13,7 @@ import tkinter as tk
 import theme as T
 
 H = 22                         # chieu cao o (px)
-TRACK = 3.5                    # nua be day ong
-KNOB_W, KNOB_H = 5.0, 8.5      # nua rong / nua cao nut truot
+TRACK = 2.0                    # nua be day ong (mong, phang nhu CapCut)
 VALUE_W = 40                   # be rong cot so ben phai
 PAD = 8
 
@@ -38,45 +37,24 @@ def format_value(v, fmt):
 
 
 def shapes(w, h, v, lo, hi, bg, zero=None, hover=False, drag=False, colors=T.SEEK_COLORS, off=False):
-    """Hinh cua thanh keo, tinh thuan: [('rrect', x1, y1, x2, y2, r, fill) | ('oval', x1, y1, x2, y2, fill) | ('rect', x1, y1, x2, y2, fill)].
-    Ong tron nho (long toi, bong sang tren), phan da keo chuyen mau, nut truot bo tron co vet sang. `zero` (hai chieu): to tu `zero` den nut."""
+    """Hinh cua thanh keo kieu CapCut, tinh thuan: [('rrect', x1, y1, x2, y2, r, fill) | ('rect', x1, y1, x2, y2, fill)].
+    Ong phang mong, phan da keo to mau, KHONG co nut (dau nut) - keo / bam o bat ky cho nao tren thanh. `zero` (hai chieu): to tu `zero` den gia tri."""
     f = fraction(v, lo, hi)
     x0, x1 = float(PAD), float(max(PAD + 1, w - VALUE_W - PAD))
     cy = h / 2.0
+    th = TRACK + (.8 if (hover or drag) else 0.)
     kx = x0 + f * (x1 - x0)
-    trough = T.mix(bg, "#000000", .38)
-    edge = T.mix(bg, "#ffffff", .10)
-    out = [("rrect", x0 - 1, cy - TRACK - 1, x1 + 1, cy + TRACK + 1, TRACK + 1, edge),
-           ("rrect", x0, cy - TRACK, x1, cy + TRACK, TRACK, trough),
-           ("rrect", x0 + 1, cy - TRACK + 1, x1 - 1, cy - .5, TRACK - 1, T.mix(trough, "#000000", .35))]
+    trough = T.mix(bg, "#ffffff", .14)
+    out = [("rrect", x0, cy - th, x1, cy + th, th, trough)]
     c1, c2 = colors
     if off:
-        c1 = c2 = T.mix(bg, "#ffffff", .25)
-    g = lambda x: T.mix(c1, c2, min(1.0, max(0.0, (x - x0) / max(1.0, x1 - x0))))
+        c1 = c2 = T.mix(bg, "#ffffff", .30)
     zx = x0 + fraction(zero, lo, hi) * (x1 - x0) if zero is not None else x0
     a, b = (min(zx, kx), max(zx, kx))
-    if b - a > 1.5:
-        r = TRACK
-        out.append(("rrect", a, cy - TRACK, b, cy + TRACK, r, g((a + b) / 2)))
-        step = max(2.0, (b - a) / 40.0)
-        x = a
-        while x < b:                                                       # day ong: bong toi duoi, vet sang tren (qua tung lat mau)
-            x2 = min(b, x + step + 1)
-            col = g(x)
-            out.append(("rect", x, cy + TRACK - 1.3, x2, cy + TRACK - .3, T.mix(col, "#000000", .28)))
-            out.append(("rect", x, cy - TRACK + 1.1, x2, cy - .6, T.mix(col, "#ffffff", .36)))
-            x += step
+    if b - a > .5:
+        out.append(("rrect", a, cy - th, b, cy + th, th, T.mix(c1, c2, .35) if not drag else T.mix(T.mix(c1, c2, .35), "#ffffff", .2)))
     if zero is not None:                                                   # vach «0» nho o giua cua thanh hai chieu
-        out.append(("rect", zx - .5, cy - TRACK - 1.5, zx + .5, cy + TRACK + 1.5, T.mix(bg, "#ffffff", .35)))
-    accent = g(kx)
-    kh = KNOB_H + (1 if (hover or drag) else 0)
-    kw = KNOB_W + (.5 if (hover or drag) else 0)
-    out.append(("rrect", kx - kw - 1.5, cy - kh + 1.5, kx + kw + 1.5, cy + kh + 3.0, kw + 1, T.mix(bg, "#000000", .30)))        # bong do
-    out.append(("rrect", kx - kw - .8, cy - kh + .8, kx + kw + .8, cy + kh + 1.8, kw + .5, T.mix(bg, "#000000", .50)))
-    body = T.mix(accent, "#ffffff", .52 if drag else .38)
-    out.append(("rrect", kx - kw, cy - kh, kx + kw, cy + kh, kw, body))
-    out.append(("rrect", kx - kw + 1, cy - kh + 1, kx + kw - 1, cy + kh - 1, max(1.0, kw - 1), T.mix(body, accent, .30)))
-    out.append(("rrect", kx - kw + 1.6, cy - kh + 1.4, kx + kw - 1.6, cy - 1.0, max(1.0, kw - 1.6), T.mix(body, "#ffffff", .70)))    # vet bong tren nut
+        out.append(("rect", zx - .5, cy - th - 2, zx + .5, cy + th + 2, T.mix(bg, "#ffffff", .45)))
     return out
 
 

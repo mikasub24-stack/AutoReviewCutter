@@ -1,0 +1,9 @@
+Auto Studio 2.6.38
+
+- Tách giọng và nhạc thành hai line riêng (chạy card nếu có).
+- Ô hoạt ảnh chữ có hình mẫu, rê chuột vào là chạy thử.
+- Tốc độ là một thanh kéo; mọi thanh kéo phẳng, bỏ đầu nút.
+- Lưới kiểu chữ có ô ⊘ để bỏ kiểu; «Đen · nền trắng» thành ô Aa.
+- Thanh «Tốc độ hiệu ứng» cho hiệu ứng video.
+- Mọi ô tự áp và tự lưu, bỏ nút «Lưu»; dự án mới về mặc định.
+- Giữ mọi thay đổi của 2.6.37.

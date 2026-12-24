@@ -198,7 +198,8 @@ def ffmpeg(c, w, h, lo=0.0, tag="0", folder=None):
     k, a = effect_of(c), amount(c)
     L = "vx%s" % tag
     mode = EFFECTS[k][1]
-    T = "(t+%s)" % _f(lo)
+    sp = speed(c)
+    T = "(t+%s)" % _f(lo) if abs(sp - 1) < 1e-6 else "((t+%s)*%s)" % (_f(lo), _f(sp))
     fit = f"format=yuv420p,scale={w}:{h}:flags=bicubic,setsar=1"
     if mode == "mix":
         full = _static_full(k, w, h, L + "f")
@@ -240,7 +241,7 @@ def ffmpeg(c, w, h, lo=0.0, tag="0", folder=None):
     if k in ("strobe", "strobeb", "film", "flare"):
         col = "black" if k in ("strobeb", "film") else ("#fff2d0" if k == "flare" else "white")
         return (f",split[{L}o][{L}i];[{L}i]drawbox=x=0:y=0:w=iw:h=ih:color={col}:t=fill[{L}c];"
-                f"[{L}o][{L}c]blend=all_expr='A+(B-A)*({_flash_expr(k, a, '(T+%s)' % _f(lo))})'")
+                f"[{L}o][{L}c]blend=all_expr='A+(B-A)*({_flash_expr(k, a, ('(T+%s)' % _f(lo) if abs(sp - 1) < 1e-6 else '((T+%s)*%s)' % (_f(lo), _f(sp))))})'")
     if k == "huec":
         return f",hue=h='{a * 180:.3f}*{T}'"
     if k == "bwfl":
@@ -438,6 +439,7 @@ def preview(im, c, t=0.0):
     if not active(c):
         return im
     from PIL import Image
+    t = t * speed(c)
     k, a = effect_of(c), amount(c)
     mode = EFFECTS[k][1]
     im = im.convert("RGB")
@@ -735,10 +737,22 @@ def trans_preview(im, c, sec):
 
 # ---- o nhap cua bang thuoc tinh ----------------------------------------------------------------------------------------------
 
+SPEED_MIN, SPEED_MAX = .2, 3.0
+
+
+def speed(c):
+    """Toc do chay cua hieu ung dong (1 = mac dinh): rung, nhap nhay, tuyet roi, doi mau... nhanh / cham theo."""
+    try:
+        v = float(c.get("vfxs", 1) or 1)
+    except (TypeError, ValueError):
+        v = 1.0
+    return max(SPEED_MIN, min(SPEED_MAX, v)) if v == v else 1.0
+
+
 def field_values(c):
     k = c.get("vfx") if c.get("vfx") in EFFECTS else None
     t = c.get("tr") if c.get("tr") in TRANS_LEN else None
-    return {"adj_vfx": NAME_OF.get(k, NONE), "adj_vfxa": "%g" % round(amount(c) * 100 if k else DEFAULT_AMOUNT, 1),
+    return {"adj_vfx": NAME_OF.get(k, NONE), "adj_vfxa": "%g" % round(amount(c) * 100 if k else DEFAULT_AMOUNT, 1), "adj_vfxs": "%g" % round(speed(c) if k else 1.0, 2),
             "adj_tr": TRANS_NAME.get(t, NONE), "adj_trd": "%g" % round(trans_len(c, t) if t else .5, 2)}
 
 
@@ -756,6 +770,15 @@ def apply_fields(new, f):
     if not 0 <= a <= 100:
         raise ValueError("Cường độ hiệu ứng từ 0 đến 100.")
     new["vfxa"] = round(a, 1) if new["vfx"] and abs(a - DEFAULT_AMOUNT) >= .05 else None
+    if "vfxs" in f:
+        raw = str(f.get("vfxs") if f.get("vfxs") is not None else "").strip().replace(",", ".")
+        try:
+            sv = float(raw) if raw else 1.0
+        except ValueError:
+            raise ValueError("Tốc độ hiệu ứng phải là số.")
+        if not SPEED_MIN - 1e-9 <= sv <= SPEED_MAX + 1e-9:
+            raise ValueError("Tốc độ hiệu ứng từ %g đến %g×." % (SPEED_MIN, SPEED_MAX))
+        new["vfxs"] = round(sv, 2) if new["vfx"] and abs(sv - 1) >= .005 else None
     tname = str(f.get("tr") or NONE).strip()
     if tname != NONE and tname not in TRANS_ID:
         raise ValueError("Chuyển cảnh không có trong danh sách.")

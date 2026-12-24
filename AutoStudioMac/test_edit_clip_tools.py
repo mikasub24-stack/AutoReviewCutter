@@ -62,6 +62,30 @@ class Sfx(unittest.TestCase):
 
 
 @unittest.skipUnless(FF, "can ffmpeg tren PATH")
+class Separate(unittest.TestCase):
+    def test_two_stems_add_back_to_the_source(self):
+        import edit_separate as SEP
+        if not SEP.available():
+            self.skipTest("thieu mo hinh")
+        d = Path(tempfile.mkdtemp(prefix="sep-"))
+        try:
+            src = d / "mix.wav"
+            subprocess.run([FF, "-y", "-loglevel", "error", "-f", "lavfi", "-i", "sine=f=220:d=30", "-f", "lavfi", "-i", "anoisesrc=d=30:a=0.05",
+                            "-filter_complex", "[0][1]amix=inputs=2,aformat=channel_layouts=stereo", str(src)], check=True)
+            got = SEP.separate(FF, src, d / "v.wav", d / "m.wav")
+            self.assertAlmostEqual(got, 30., delta=.05)
+            rd = lambda p: np.frombuffer(wave.open(str(p)).readframes(10 ** 8), "<i2").reshape(-1, 2) / 32767.
+            v, m = rd(d / "v.wav"), rd(d / "m.wav")
+            o = np.frombuffer(subprocess.run([FF, "-loglevel", "error", "-i", str(src), "-ac", "2", "-ar", "44100", "-f", "f32le", "-"],
+                                             capture_output=True, check=True).stdout, "<f4").reshape(-1, 2)
+            n = min(len(o), len(v))
+            self.assertEqual(len(v), len(o))
+            self.assertLess(np.abs(v[:n] + m[:n] - o[:n]).max(), 1e-3)     # giong + nhac = tieng goc (khong mat doan noi)
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+
+
+@unittest.skipUnless(FF, "can ffmpeg tren PATH")
 class Render(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

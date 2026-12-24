@@ -571,12 +571,12 @@ class Slider(tk.Canvas):
             f = (v - self.lo) / (self.hi - self.lo)
             x0, x1 = 48, w - 8
             self.create_text(0, h / 2, text=self.fmt % v, anchor="w", fill=TEXT, font=(osx.UI, 10, "bold"))
-            rrect(self, x0, h / 2 - 3, x1, h / 2 + 3, 3, fill=BAR_TRACK, outline="")
+            t = 2.8 if (self._hover or self._drag) else 2       # ong phang mong, khong nut (kieu CapCut)
+            rrect(self, x0, h / 2 - t, x1, h / 2 + t, t, fill=BAR_TRACK, outline="")
             kx = x0 + f * (x1 - x0)
-            if kx > x0 + 2:
-                rrect(self, x0, h / 2 - 3, kx, h / 2 + 3, 3, fill=ACCENT, outline="")
-            r = 8 if (self._hover or self._drag) else 7
-            self.create_oval(kx - r, h / 2 - r, kx + r, h / 2 + r, fill="#ffffff", outline=ACCENT if self._drag else "#c9d0ff", width=2)
+            if kx > x0 + 1:
+                rrect(self, x0, h / 2 - t, kx, h / 2 + t, t, fill=ACCENT, outline="")
+
         except tk.TclError:
             pass
 
@@ -618,17 +618,6 @@ def seek_shapes(w, h, frac, bg, colors=SEEK_COLORS, hover=False, drag=False, tro
                 out.append(("rect", x, cy + th - 1.6, x2, cy + th, mix(col, "#000000", .28)))             # bong toi day ong
                 out.append(("rect", x, cy - th + 1.2, x2, cy - .8, mix(col, "#ffffff", .38)))             # vet bong tren
                 x += step
-    # bong do nut (2 vong toi dan) + qua cau
-    out.append(("oval", kx - R - 2, cy - R, kx + R + 2, cy + R + 4, mix(bg, "#000000", .18), "", 0))
-    out.append(("oval", kx - R - 1, cy - R + 1, kx + R + 1, cy + R + 3, mix(bg, "#000000", .38), "", 0))
-    out.append(("oval", kx - R, cy - R, kx + R, cy + R, mix(accent, "#ffffff", .5 if drag else .36), accent if not drag else mix(accent, "#ffffff", .3), 2))
-    for i in range(1, 5):                                                                         # tu ria toi -> tam sang, tam doi len tren-trai: qua cau
-        r = R - 1.5 - i * 1.5
-        if r <= 1:
-            break
-        t = i / 4.0
-        out.append(("oval", kx - r - i * .5, cy - r - i * .9, kx + r - i * .5, cy + r - i * .9, mix(mix(accent, "#ffffff", .45), "#ffffff", .15 + .75 * t), "", 0))
-    out.append(("oval", kx - R * .52 - .8, cy - R * .78, kx + R * .05 - .8, cy - R * .28, "#ffffff", "", 0))          # diem sang
     return out
 
 

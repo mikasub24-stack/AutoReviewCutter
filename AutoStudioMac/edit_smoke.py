@@ -127,7 +127,7 @@ def main(target):
         page.do_undo();page.do_undo();root.update()
         assert page.p==saved
         page.sel=("layers",2);page.t=3.8;page.refresh()
-        assert len(page.tiles)==len(ec.LOOKS)
+        assert len(page.tiles)==len(ec.LOOKS)+1 and page.tiles[0][0]=="⊘"          # o «⊘ Bỏ» dau luoi kieu chu
         assert len(page.dock.panes())==2 and len(page.sides.panes())==3
         before=page.preview.winfo_width(); x,_=page.sides.sash_coord(0)
         page.sides.sash_place(0,x+30,0);root.update()
@@ -166,7 +166,7 @@ def main(target):
         page.do_undo();page.do_undo()
         page.sel=("layers",2);page.refresh();root.update()
         assert page.palette_box.winfo_ismapped()
-        assert page.inspect_actions.winfo_ismapped() and page.apply_button.winfo_ismapped()
+        assert page.inspect_actions.winfo_ismapped() and not page.apply_button.winfo_ismapped()          # 2.6.38: khong con nut «Lưu» (moi o tu ap, tu luu)
         need,have=page.inspector_body.winfo_reqheight(),page.scroll_view.winfo_height()           # bang chinh dai hon khung thi phai co thanh cuon
         assert page.scroll_bar.winfo_ismapped()==(need>have+1),(need,have,page.scroll_bar.winfo_ismapped())
         page.scroll_view.yview_moveto(1.);root.update()

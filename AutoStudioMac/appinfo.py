@@ -7,7 +7,7 @@ NAME = "Auto Studio"
 SLUG = "AutoStudio"                           # ten tep / thu muc / exe (khong dau cach)
 TAGLINE = "Dịch · Lồng tiếng · Khớp hình"
 SUBTITLE = "Giọng CapCut theo tệp SRT, chèn thẳng vào project, tự căn chỉnh video theo lời đọc"
-VERSION = "2.6.37"
+VERSION = "2.6.38"
 OLD_NAMES = ("CapCutTTS",)                    # ten cu: thu muc du lieu cu duoc chuyen sang ten moi lan dau chay
 TRACK = "TTS_CapCut"                          # ten track audio trong CapCut (giu nguyen de project cu van nhan ra)
 BAK_TAG = ".bak_autostudio_"                     # duoi ban sao luu draft_content.json
@@ -40,6 +40,15 @@ def self_cmd(args=()):
 
 # Lich su phien ban (moi nhat truoc). Hien trong hop thoai 'Có gì mới' va ghi vao README.
 CHANGELOG = [
+    ("2.6.38", [
+        "Edit: 🎤 Tách giọng và nhạc (line âm thanh hoặc clip video) thành hai line riêng; máy có card thì chạy card, không có thì CPU, xử lý từng đoạn nhỏ cho nhẹ RAM. Mô hình Spleeter (giấy phép MIT).",
+        "Edit: ô hoạt ảnh chữ có hình mẫu, rê chuột vào là chạy thử; mẫu do chính bộ xuất video tạo nên giống bản xuất.",
+        "Edit: Tốc độ là một thanh kéo kiểu CapCut (bấm đúp về 1×); mọi thanh kéo phẳng, bỏ đầu nút.",
+        "Edit: lưới kiểu chữ có ô «⊘» đầu tiên để bỏ kiểu; «Đen · nền trắng» thành ô Aa như các kiểu khác.",
+        "Edit: hiệu ứng video có thêm thanh «Tốc độ hiệu ứng» (0,2× đến 3×); «Cường độ» đổi cả độ dày của tuyết, mưa, sao...",
+        "Edit: mọi ô, thanh kéo, lựa chọn tự áp và tự lưu, bỏ nút «Lưu»; tạo dự án mới thì mọi lựa chọn về mặc định.",
+        "Giữ mọi thay đổi của 2.6.37.",
+    ]),
     ("2.6.37", [
         "Edit: 133 font chữ (thêm 84), có font Trung, Nhật, Hàn, Ả Rập, Thái; mọi font đều giấy phép tự do.",
         "Edit: danh sách giọng Microsoft lấy đầy đủ từ dịch vụ trên máy (lưu lại cho lần sau), không còn chỉ vài giọng cố định.",
