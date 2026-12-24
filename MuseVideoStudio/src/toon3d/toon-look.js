@@ -68,7 +68,8 @@ function cloudTex(top, belly, seed) {
   const cv = document.createElement('canvas'); cv.width = 512; cv.height = 200; const c = cv.getContext('2d');
   let s = seed; const R = () => ((s = (s * 16807) % 2147483647) / 2147483647);
   const bumps = Array.from({ length: 7 }, (_, i) => ({ x: 70 + i * 62 + R() * 20, y: 125 - Math.sin(i / 6 * Math.PI) * 45 - R() * 15, r: 34 + Math.sin(i / 6 * Math.PI) * 32 + R() * 10 }));
-  const shape = () => { c.beginPath(); for (const b of bumps) { c.moveTo(b.x + b.r, b.y); c.arc(b.x, b.y, b.r, 0, Math.PI * 2); } c.rect(60, 120, 392, 38); };
+  const low = Array.from({ length: 6 }, (_, i) => ({ x: 95 + i * 64, y: 140, r: 24 + (i % 2) * 6 }));
+  const shape = () => { c.beginPath(); for (const b of [...bumps, ...low]) { c.moveTo(b.x + b.r, b.y); c.arc(b.x, b.y, b.r, 0, Math.PI * 2); } };
   c.lineWidth = 9; c.strokeStyle = 'rgba(70,50,60,.55)'; shape(); c.stroke();
   c.fillStyle = belly; shape(); c.fill();
   c.save(); c.translate(0, -16); c.fillStyle = top; shape(); c.fill(); c.restore();
@@ -79,7 +80,7 @@ export function clouds(scene, sky, n = 7, seed = 3) {
   const warm = /evening|sunset|morning/.test(sky.name || ''), top = warm ? '#fff1dc' : '#ffffff', belly = warm ? '#f0b8a8' : '#d6e0ea';
   for (let i = 0; i < n; i++) {
     const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: cloudTex(top, belly, seed * 97 + i * 13), fog: false, depthWrite: false, transparent: true, opacity: .96 }));
-    const a = -Math.PI / 2 + (i / (n - 1) - .5) * 2.4 + (i === n - 1 ? Math.PI : 0) + (seed % 7) * .05, r = 230 + (i % 3) * 40; m.position.set(Math.cos(a) * r, 55 + (i * 37 % 45), Math.sin(a) * r); const w = 70 + (i * 53 % 50); m.scale.set(w, w * .39, 1); m.renderOrder = -1; scene.add(m);
+    const a = -Math.PI / 2 + (i / (n - 1) - .5) * 2.4 + (i === n - 1 ? Math.PI : 0) + (seed % 7) * .05, r = 230 + (i % 3) * 40; m.position.set(Math.cos(a) * r, 85 + (i * 37 % 50), Math.sin(a) * r); const w = 70 + (i * 53 % 50); m.scale.set(w, w * .39, 1); m.renderOrder = -1; scene.add(m);
   }
 }
 // Dãy đồi xa màu tím hồng mờ (như phông vẽ), một vòng quanh cảnh.
