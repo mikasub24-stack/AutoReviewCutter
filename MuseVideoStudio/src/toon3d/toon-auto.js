@@ -2,7 +2,7 @@
 // nơi chốn (place), giờ (tod), thời tiết, địa hình, quân số, hai phe (bộ quần áo từ nativeStage.period.items), nhân vật có tên với dáng / nét mặt theo từng mốc.
 // Không dựng gì giả làm thật: chỉ là tranh minh họa đơn giản theo đúng phe, thời kỳ, nơi chốn mà kịch bản đã ghi.
 import * as THREE from 'three';
-import { rng, ground, rock, cliffRange, pine, wall, snowfall, chibi, dropOn, KITS, tank, truck, plane, bomb, strafe, blast } from './toon3d.js';
+import { rng, ground, rock, cliffRange, pine, wall, snowfall, chibi, dropOn, KITS, tank, truck, plane, bomb, strafe, blast, fxSprite } from './toon3d.js';
 import { jet, fighter, hangar, tower, interior, tank2, cutOpen, birch, izba, ju87 } from './toon-look.js';
 
 const ease = k => k < 0 ? 0 : k > 1 ? 1 : k * k * (3 - 2 * k);
@@ -192,11 +192,17 @@ export function buildAuto(S, timeline) {
     let lane = 0;
     for (const [kind, side, n] of vlist) { const kit = kitSide(side), col = kit.helmet === 'helmet' && kit.helmetCol ? kit.helmetCol : kit.tunic;
       for (let i = 0; i < n; i++) { const nat = (timeline?.sides || [])[side === 'b' ? 1 : 0]?.id || '', v = kind === 'tank' ? tank({ col: TANK_COL[nat] || col, nation: nat }) : kind === 'truck' ? truck({ col }) : aircraft(sc, timeline, side, { gear: false, bombs: /bomb/.test(JSON.stringify(units)), dive: units.some(u => u.side === side && /stuka|dive|ju.?87|sbd|dauntless|val\b/i.test(String(u.id || '') + ' ' + String(u.kind || '') + ' ' + String(u.type || ''))) }); const x = (lane % 2 ? 1 : -1) * (6.5 + (lane >> 1) * 4.5) + (i % 2 ? 4.2 : -1.2) + (R() - .5) * 1.6, z = (side === 'b' ? 0 : -24) + i * 9.5 + (R() - .5) * 2.4;
-        if (kind === 'plane') { v.position.set((i - (n - 1) / 2) * 7, 17 + i * 1.5, 48 + i * 4); v.rotation.y = Math.PI; v.userData.fly = -11; v.userData.side = side; v.userData.i = i; v.scale.setScalar(1.15); } else { dropOn(scene, v, x, z); v.rotation.y = Math.PI + (R() - .5) * .35; v.userData.side = side; v.userData.drive = (side === 'b' ? walkB : SD.moveA) ? -1.1 : 0; }
+        if (kind === 'plane') { v.position.set((i - (n - 1) / 2) * 13, 17 + i * 2.5, 48 + i * 10); /* đội hình bậc thang, cánh không chạm nhau */ v.rotation.y = Math.PI; v.userData.fly = -11; v.userData.side = side; v.userData.i = i; v.scale.setScalar(1.15); } else { dropOn(scene, v, x, z); v.rotation.y = Math.PI + (R() - .5) * .35; v.userData.side = side; v.userData.drive = (side === 'b' ? walkB : SD.moveA) ? -1.1 : 0; }
         if (kind !== 'plane') { const bl = new THREE.Mesh(new THREE.CircleGeometry(1, 24), new THREE.MeshBasicMaterial({ color: '#3a3833', transparent: true, opacity: .28, depthWrite: false })); bl.rotation.x = -Math.PI / 2; bl.scale.set(kind === 'tank' ? 2.3 : 1.6, kind === 'tank' ? 4 : 3, 1); bl.position.y = .05; bl.userData.noInk = true; v.add(bl); }   // bóng tiếp đất dưới xe
         v.userData.z0 = v.position.z; scene.add(v); vehicles.push(v); }
       lane++; }
   }
+  for (const v of vehicles) if (!v.userData.fly) (scene.userData.near ||= []).push([v, 4.2]);   // xe khác đứng sát máy quay thì bỏ khỏi khung
+  // Không cho người đứng lọt vào xe: ai ở trong khung xe (rộng 3,6 × dài 7,4, theo hướng xe) thì đẩy ra ngoài hông xe gần nhất.
+  { const people = []; scene.traverse(q => { if (q.userData && q.userData.cv && !(q.parent && q.parent.userData && q.parent.userData.turret) && q.parent === scene) people.push(q); });
+    for (const v of vehicles) { if (v.userData.fly || v.visible === false) continue; const ca = Math.cos(v.rotation.y), sa = Math.sin(v.rotation.y), hw = v.userData.turret ? 2.3 : 1.7, hl = v.userData.turret ? 4.1 : 3.4;
+      for (const ac of people) { const dx = ac.position.x - v.position.x, dz = ac.position.z - v.position.z, lx = dx * ca - dz * sa, lz = dx * sa + dz * ca; if (Math.abs(lx) < hw && Math.abs(lz) < hl) {
+        const nx = (lx < 0 ? -1 : 1) * (hw + .45), wx = nx * ca + lz * sa, wz = -nx * sa + lz * ca; const ox = ac.position.x; dropOn(scene, ac, v.position.x + wx, v.position.z + wz); if (ac.userData.dx != null) ac.userData.dx += ac.position.x - ox; if (ac.userData.z0 != null) ac.userData.z0 = ac.position.z; } } } }
   // Máy bay trên đầu: bóng trên mặt đất; kịch bản nói ném bom / bắn phá thì bom rơi, đạn quét, nổ tung đất quanh phe bị đánh (không trúng người).
   const planes = vehicles.filter(v => v.userData.fly), airWhat = JSON.stringify(sc.nativeStage?.battle?.units || []) + ' ' + (w.battle || '') + ' ' + action + ' ' + (sc.fx || '');
   for (const p of planes) { const sh = new THREE.Mesh(new THREE.PlaneGeometry(9, 5), new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: .16, depthWrite: false })); sh.rotation.x = -Math.PI / 2; sh.visible = false; scene.add(sh); p.userData.shadow = sh;
@@ -208,11 +214,11 @@ export function buildAuto(S, timeline) {
   S.planes = planes;
   // Khói xả sau xe tăng / xe tải đang nổ máy (cụm tròn xám đậm bay lên, tan dần, như phim mẫu).
   for (const v of vehicles.filter(q => !q.userData.fly && q.visible !== false && (q.userData.turret || q.userData.drive)).slice(0, 6)) {
-    const pool = Array.from({ length: 8 }, (_, i) => { const m = new THREE.Mesh(new THREE.SphereGeometry(.42, 12, 10), new THREE.MeshLambertMaterial({ color: v.userData.drive ? (i % 2 ? '#6d6a66' : '#55524f') : (i % 2 ? '#9a9793' : '#86837f'), transparent: true })); m.visible = false; m.userData.noInk = true; scene.add(m); return m; });
+    const pool = Array.from({ length: 6 }, (_, i) => { const m = fxSprite(v.userData.drive ? 'dark' : 'exhaust'); m.material.rotation = i; m.visible = false; scene.add(m); (scene.userData.near ||= []).push([m, 4.5]); return m; });   // khói xả vẽ tay có viền
     const big = v.userData.drive ? 1 : .55;
     const per = 1.8, off = (v.position.x * 7.3) % per;
     anim.push({ userData: { flick: T => { v.updateMatrixWorld(true); pool.forEach((m, i) => { const k = ((T + off + i * per / pool.length) % per) / per; const src = v.localToWorld(new THREE.Vector3(i % 2 ? .55 : -.55, 1.45, -3.35)); m.visible = true;
-      m.position.set(src.x + k * 1.2, src.y + k * 2.6, src.z - k * 1.6 * (v.userData.drive ? -1 : 1)); m.scale.setScalar((.5 + k * 1.6) * big); m.material.opacity = Math.max(0, (v.userData.drive ? .9 : .6) * (1 - k * k)); }); } } });
+      m.position.set(src.x + k * 1.2, src.y + k * 2.6, src.z - k * 1.6 * (v.userData.drive ? -1 : 1)); m.scale.setScalar((.7 + k * 2.0) * big); m.material.opacity = Math.max(0, (v.userData.drive ? .95 : .8) * (1 - k * k)); }); } } });
   }
   // Lửa đầu nòng (sprite vàng, không viền mực) dùng chung cho pháo xe tăng và súng trường.
   const flashMat = (() => { const cv = document.createElement('canvas'); cv.width = cv.height = 128; const c = cv.getContext('2d'); c.translate(64, 64); c.fillStyle = '#ffd36b'; c.strokeStyle = '#2a2420'; c.lineWidth = 5; c.beginPath(); for (let i = 0; i < 16; i++) { const r = i % 2 ? 22 : 58, a = i * Math.PI / 8; c.lineTo(Math.cos(a) * r, Math.sin(a) * r); } c.closePath(); c.fill(); c.stroke(); c.fillStyle = '#fff6d8'; c.beginPath(); c.arc(0, 0, 16, 0, 7); c.fill(); const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return new THREE.SpriteMaterial({ map: t, depthWrite: false }); })();

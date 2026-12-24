@@ -243,6 +243,7 @@ export function cutOpen(tank, camWorld) {
   const local = tank.worldToLocal(camWorld.clone()), far = local.x > 0 ? -1 : 1;
   const n = new THREE.Vector3(far, 0, 0).transformDirection(tank.matrixWorld), pos = new THREE.Vector3().setFromMatrixPosition(tank.matrixWorld);
   const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(n, pos.clone().addScaledVector(n, -.05));
+  if (tank.userData.turret) tank.userData.turret.traverse(o => { if (o.isMesh && o.material && o.material.map) o.visible = false; });   // sao trên tháp: mặt trong nhìn qua chỗ bổ sẽ đè lên người ngồi, nên bỏ
   tank.traverse(o => { if (!o.isMesh || o.userData.noInk) return; o.material = o.material.clone(); o.material.clippingPlanes = [plane]; o.material.side = THREE.DoubleSide;
     const g = o.geometry.parameters; if (g && g.width > 3 && g.height < .2) { o.scale.x = .16; o.position.x = far * 1.42; } });   // tấm chắn bùn: chỉ giữ phần trên xích, không chặn giữa khoang
   const cream = tmat2('#ece3c8'), cream2 = tmat2('#d9cfb1'), dark = tmat('#4a4f3c'), add = (parent, m, x, y, z) => { m.position.set(x, y, z); m.userData.inside = true; m.receiveShadow = true; parent.add(m); return m; };

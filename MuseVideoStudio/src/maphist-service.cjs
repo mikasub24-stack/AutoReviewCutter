@@ -142,9 +142,9 @@ function audioPlan({ voices, music, musicVolume = .2, total, introEnd, outroSeco
     inputs.push(['-i', sfx]);
     const k = firstInput + inputs.length - 1;
     filters.push(`[${k}:a]${norm},volume=${num(sfxVolume)},atrim=0:${num(total)},asetpts=PTS-STARTPTS[sfx]`);
-    if (filters.some(f => f.endsWith('[amain]'))) filters.push('[amain][sfx]amix=inputs=2:duration=longest:dropout_transition=0,volume=2,alimiter=limit=0.95[aout]');
-    else filters.push('[sfx]alimiter=limit=0.95[aout]');
-  } else if (filters.length) filters.push('[amain]alimiter=limit=0.95[aout]');
+    if (filters.some(f => f.endsWith('[amain]'))) filters.push('[amain][sfx]amix=inputs=2:duration=longest:dropout_transition=0,volume=2,alimiter=limit=0.89:level=false[aout]');
+    else filters.push('[sfx]alimiter=limit=0.89:level=false[aout]');
+  } else if (filters.length) filters.push('[amain]alimiter=limit=0.89:level=false[aout]');
   return { inputs, filters, hasAudio: filters.length > 0 };
 }
 
