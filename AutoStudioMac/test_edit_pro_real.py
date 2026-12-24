@@ -1,6 +1,6 @@
 """Tab Edit nang cao voi Tk THAT (2.6.26): thanh keo bong, nut toc do kieu CapCut, hieu ung / bo loc moi, mo dan + am luong + cao do cua lop am thanh.
 Bo qua neu may khong co man hinh / Tk; tren Windows CI chay that."""
-import os, sys, tempfile, time, unittest
+import os, shutil, subprocess, sys, tempfile, time, unittest
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -268,6 +268,58 @@ class ProTk(unittest.TestCase):
         self.assertEqual([c["text"] for c in cues], ["Dòng một", "Dòng hai"])
         self.assertEqual(cues[0]["start"], 2.)
         self.assertAlmostEqual(cues[1]["start"], cues[0]["end"])
+
+    @unittest.skipUnless(shutil.which("ffmpeg"), "can ffmpeg")
+    def test_clip_tools_freeze_detach_sfx_flags(self):
+        pg = self.page
+        ff = shutil.which("ffmpeg")
+        real = self.d / "real.mp4"
+        if not real.exists():
+            subprocess.run([ff, "-y", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=s=320x180:d=4:r=25", "-f", "lavfi", "-i", "sine=f=440:d=4",
+                            "-shortest", "-pix_fmt", "yuv420p", str(real)], check=True)
+        old_ff = pg.ff
+        pg.ff = lambda: ff
+        try:
+            pg.p["clips"] = [dict(path=str(real), **{"in": 0., "out": 4.}, max=4., audio=True)]
+            pg.sel, pg.t = ("clips", 0), 1.5
+            pg.inspect(); self.root.update()
+            self.assertTrue(pg.xform_buttons.winfo_manager())
+            pg.freeze_frame()
+            self.assertEqual(len(pg.p["clips"]), 3)
+            frz = pg.p["clips"][1]
+            self.assertTrue(frz["path"].endswith(".png") and os.path.isfile(frz["path"]))
+            self.assertAlmostEqual(pg.p["clips"][0]["out"], 1.5, places=2)
+            self.assertAlmostEqual(pg.p["clips"][2]["in"], 1.5, places=2)
+            pg.do_undo()
+            self.assertEqual(len(pg.p["clips"]), 1)
+            pg.sel = ("clips", 0)
+            n = len(pg.p["audio"])
+            pg.detach_audio()
+            self.assertEqual(len(pg.p["audio"]), n + 1)
+            self.assertEqual(pg.p["clips"][0]["gain"], 0.)
+            self.assertAlmostEqual(pg.p["audio"][-1]["end"] - pg.p["audio"][-1]["start"], 4., delta=.15)
+            pg.sel = ("clips", 0)
+            pg.set_clip_flag("dn", True); pg.set_clip_flag("stab", True)
+            self.assertTrue(pg.p["clips"][0]["dn"] and pg.p["clips"][0]["stab"])
+            pg.set_clip_flag("dn", False)
+            self.assertNotIn("dn", pg.p["clips"][0])
+            pg.t = 0.5
+            pg.add_sfx("pop")
+            self.assertEqual(pg.p["audio"][-1]["role"], "sfx")
+            self.assertEqual(pg.p["audio"][-1]["start"], .5)
+        finally:
+            pg.ff = old_ff
+
+    def test_chroma_key_on_video_layer(self):
+        pg = self.page
+        pg.p["layers"] = [dict(kind="video", path=str(self.vid), start=0, end=3, x=.5, y=.5, w=.3, h=.3, **{"in": 0.}, max=3., audio=False, gain=0.)]
+        pg.sel = ("layers", 0)
+        pg.inspect(); self.root.update()
+        self.assertTrue(pg.layer_tools.winfo_manager())
+        pg.ck_var.set("Xanh lá"); pg.set_layer_key()
+        self.assertEqual(pg.p["layers"][0]["ck"], "Xanh lá")
+        pg.ck_var.set("Không"); pg.set_layer_key()
+        self.assertNotIn("ck", pg.p["layers"][0])
 
     def test_read_all_subtitles_uses_only_sub_lines_in_time_order(self):
         pg = self.page

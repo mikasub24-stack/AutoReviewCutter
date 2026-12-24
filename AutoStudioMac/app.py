@@ -178,6 +178,9 @@ class Job:
             self.app.ask_lock.release()
 
 
+_MS_FETCHING = False
+
+
 class App(tk.Tk):
     def __init__(self):
         global _BOOT
@@ -2101,11 +2104,48 @@ class App(tk.Tk):
             eng.log("edit_voice_catalog CapCut: %r" % e)
         try:
             from ninhdon import langs as _langs
-            st = sorted(_langs.STATIC, key=lambda x: (not x[0].startswith("vi-"), x[0]))
+            try:
+                live = App._ms_live_voices(self)
+            except Exception:
+                live = []
+            st = sorted(live or _langs.STATIC, key=lambda x: (not x[0].startswith("vi-"), x[0]))
             out += ["Microsoft · %s · %s" % (_langs.voice_label(n, g), n) for n, g in st]
         except Exception as e:
             eng.log("edit_voice_catalog Microsoft: %r" % e)
         return out
+
+    def _ms_live_voices(self):
+        """2.6.37: danh sach giong Microsoft dang chay that (tai tu may chu, luu o ms_voices.json chung voi tab Doc van ban).
+        Chua co thi tai ngam mot lan (can mang); lan mo danh sach sau se co du giong. Loi / khong mang: dung danh sach san co."""
+        import json as _json
+        try:
+            from ninhdon import tab as _ntab
+            path = os.path.join(_ntab.data_dir(), "ms_voices.json")
+        except Exception:
+            return []
+        try:
+            with open(path, "r", encoding="utf-8") as fh:
+                rows = [r for r in _json.load(fh) if isinstance(r, list) and len(r) >= 2 and isinstance(r[0], str)]
+            if rows:
+                return rows
+        except Exception:
+            pass
+        global _MS_FETCHING
+        if not _MS_FETCHING:
+            _MS_FETCHING = True
+
+            def fetch():
+                try:
+                    from ninhdon import online as _on
+                    rows = _on.fetch_edge_voices()
+                    os.makedirs(os.path.dirname(path), exist_ok=True)
+                    with open(path, "w", encoding="utf-8") as fh:
+                        _json.dump(rows, fh)
+                    eng.log("Edit: tai %d giong Microsoft" % len(rows))
+                except Exception as e:
+                    eng.log("Edit: chua tai duoc giong Microsoft: %r" % e)
+            threading.Thread(target=fetch, daemon=True).start()
+        return []
 
     def tts_for_edit(self, items, done, voice=None):
         """Edit -> doc cac dong chu. voice None = giong CapCut dang chon o tab Long tieng; '★ Ten' = giong clone (VieNeu offline, khong can mang).

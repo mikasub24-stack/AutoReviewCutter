@@ -1,0 +1,8 @@
+Auto Studio 2.6.37
+
+- 133 font chữ (thêm 84), có font Trung, Nhật, Hàn, Ả Rập, Thái.
+- Đủ danh sách giọng Microsoft.
+- Thêm 5 kiểu chữ chạy: lật từng chữ, nhòe từng từ, tô màu chạy, chạy dọc lên, chạy dọc xuống.
+- Cắt khung, Đóng băng khung hình, Tách âm thanh, Giảm tiếng ồn, Ổn định hình.
+- Xóa nền màu cho video chồng, kho 22 hiệu ứng âm thanh, Dịch phụ đề.
+- Giữ mọi thay đổi của 2.6.36.

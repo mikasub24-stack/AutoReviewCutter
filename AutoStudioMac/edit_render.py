@@ -20,13 +20,14 @@ TEXT_ENTER = ENTER + ("Trượt từ trên","Phóng từ lớn","Lật dọc và
 TEXT_LOOP = LOOP + ("Rung","Phát sáng","Co giãn ngang","Đập mạnh","Đổi màu","Lấp lánh","Lắc ngang","Sóng nhẹ")
 TEXT_EXIT = EXIT + ("Trượt lên","Trượt sang trái","Trượt sang phải","Phóng to biến mất","Xoay ra","Nhòe ra","Lật ra","Thu chữ lại")
 # 2.6.36: kieu chay TUNG CHU / TUNG TU (kieu CapCut) va chu chay ngang
-CHAR_ENTER = ("Đánh máy","Hiện từng chữ","Hiện từng từ","Từng từ mờ dần","Phóng từng chữ","Nảy từng chữ","Nhòe từng chữ","Sáng từng chữ","Bung từng từ","Hiện từ giữa")
-CHAR_LOOP = ("Chạy ngang sang trái","Chạy ngang sang phải","Sóng chữ","Đổi màu từng chữ","Nhấp nháy từng chữ","Nhảy từng chữ")
+CHAR_ENTER = ("Đánh máy","Hiện từng chữ","Hiện từng từ","Từng từ mờ dần","Phóng từng chữ","Nảy từng chữ","Nhòe từng chữ","Sáng từng chữ","Bung từng từ","Hiện từ giữa","Lật từng chữ","Nhòe từng từ")
+CHAR_LOOP = ("Chạy ngang sang trái","Chạy ngang sang phải","Chạy dọc lên","Chạy dọc xuống","Sóng chữ","Đổi màu từng chữ","Nhấp nháy từng chữ","Nhảy từng chữ","Tô màu chạy")
+MARQUEE = ("Chạy ngang sang trái","Chạy ngang sang phải","Chạy dọc lên","Chạy dọc xuống")
 CHAR_EXIT = ("Xóa từng chữ","Mờ từng chữ","Thu nhỏ từng chữ","Tắt từng từ")
 TEXT_ENTER += CHAR_ENTER
 TEXT_LOOP += CHAR_LOOP
 TEXT_EXIT += CHAR_EXIT
-CHAR_ANIMS = frozenset(CHAR_ENTER + CHAR_LOOP + CHAR_EXIT) - {"Chạy ngang sang trái","Chạy ngang sang phải"}
+CHAR_ANIMS = frozenset(CHAR_ENTER + CHAR_LOOP + CHAR_EXIT) - set(MARQUEE)
 RES_SHORT = {"480P":480,"720P":720,"1080P":1080,"2K":1440,"4K":2160,"Theo khung hình":0}
 QUALITY = ("Thấp","Được đề xuất","Cao","Tùy chỉnh")
 CODECS = ("H.264","HEVC (H.265)")
@@ -334,6 +335,46 @@ def motion_filter(w,h,c,lo,whole,tag="m"):
     return (f"setpts=PTS-STARTPTS,split[{a}][{b}];"
             f"[{b}]scale=w='2*trunc(({w}*{f}+1)/2)':h='2*trunc(({h}*{f}+1)/2)':eval=frame[{z}];"
             f"[{a}][{z}]overlay=x='-(w-W)*{px}':y='-(h-H)*{fy:.4f}':eval=frame:format=yuv420,setsar=1")
+CHROMA={"Xanh lá":"0x00FF00","Xanh dương":"0x0047BB"}
+def chroma_filter(o):
+    """Xoa nen phong xanh cua video chong (kieu CapCut «Xóa nền màu»): '' neu khong bat."""
+    col=CHROMA.get(o.get("ck"))
+    if not col:return ""
+    sim=clamp(o.get("ck_sim",.14),.01,.6)
+    return f"chromakey={col}:{sim:.3f}:0.06,"
+def chroma_key(im,o):
+    """Khung xem: xoa nen mau tren anh PIL RGBA (gan dung bo loc chromakey cua ffmpeg: khoang cach mau tren mat phang Cb / Cr)."""
+    col=CHROMA.get(o.get("ck"))
+    if not col:return im
+    import numpy as np
+    from PIL import Image
+    sim=clamp(o.get("ck_sim",.14),.01,.6)
+    rgb=int(col,16);key=Image.new("RGB",(1,1),((rgb>>16)&255,(rgb>>8)&255,rgb&255)).convert("YCbCr").getpixel((0,0))
+    ycc=np.asarray(im.convert("RGB").convert("YCbCr"),dtype=np.float32)
+    d=np.hypot(ycc[:,:,1]-key[1],ycc[:,:,2]-key[2])/255.
+    a=np.clip((d-sim)/.06,0,1)
+    out=im.convert("RGBA");arr=np.asarray(out).copy();arr[:,:,3]=(arr[:,:,3]*a).astype("uint8")
+    return Image.fromarray(arr,"RGBA")
+def denoise_chain(c):
+    """Giam on tieng goc cua clip (kieu CapCut «Giảm tiếng ồn»)."""
+    return ",highpass=f=60,afftdn=nr=16:nf=-32" if c.get("dn") and not c.get("gap") else ""
+def clip_crop(c):
+    """(trai, tren, phai, duoi) phan bi cat 0..0,45 cua clip; (0,0,0,0) neu khong cat."""
+    v=c.get("crop")
+    if not isinstance(v,(list,tuple)) or len(v)!=4 or c.get("gap"):return (0.,0.,0.,0.)
+    return tuple(clamp(x,0.,.45) for x in v)
+def crop_filter(c):
+    l,t,r,b=clip_crop(c)
+    if max(l,t,r,b)<.001:return ""
+    return f"crop=w='trunc(iw*{1-l-r:.5f}/2)*2':h='trunc(ih*{1-t-b:.5f}/2)*2':x='iw*{l:.5f}':y='ih*{t:.5f}',"
+def crop_image(im,c):
+    l,t,r,b=clip_crop(c)
+    if max(l,t,r,b)<.001:return im
+    W,H=im.size
+    return im.crop((round(W*l),round(H*t),max(round(W*l)+2,round(W*(1-r))),max(round(H*t)+2,round(H*(1-b)))))
+def stab_filter(c):
+    """Chong rung (kieu CapCut «Ổn định»): deshake cua ffmpeg, chi luc xuat."""
+    return "deshake=rx=32:ry=32," if c.get("stab") and not c.get("gap") else ""
 def trans_of(c):
     t=c.get("tr")
     return t if t in TRANS_LEN and not c.get("gap") else None
@@ -380,7 +421,9 @@ BUNDLED_FONTS = {"Bangers":"Bangers-Regular.ttf","Be Vietnam Pro":"bevietnampro.
                  "Montserrat Bold":"montserrat-bold.ttf","Montserrat ExtraBold":"Montserrat-ExtraBold.ttf","Oswald Bold":"oswald-bold.ttf","Barlow Bold":"barlow-bold.ttf","Barlow Italic":"barlow-italic.ttf","Barlow Bold Italic":"barlow-bold-italic.ttf",
                  "Paytone One":"paytoneone.ttf","Baloo 2 ExtraBold":"baloo2-extrabold.ttf","Grandstander ExtraBold":"grandstander-extrabold.ttf",
                  # 2.6.35: them phong mien phi (SIL OFL, Google Fonts) du dau tieng Viet — viet tay, thu phap, tieu de, hoat hinh
-                 "Pacifico":"pacifico.ttf","Lobster":"lobster.ttf","Kanit Bold":"kanit-bold.ttf","Kanit Black":"kanit-black.ttf","Patrick Hand":"patrickhand.ttf","Itim":"itim.ttf","Pattaya":"pattaya.ttf","Sriracha":"sriracha.ttf","Charm Bold":"charm-bold.ttf","Mali Bold":"mali-bold.ttf","Chakra Petch Bold":"chakrapetch-bold.ttf","Bai Jamjuree Bold":"baijamjuree-bold.ttf","Prompt Bold":"prompt-bold.ttf","Prompt Black":"prompt-black.ttf","Mitr Medium":"mitr-medium.ttf","Coiny":"coiny.ttf","Bungee":"bungee.ttf","Lalezar":"lalezar.ttf","Chonburi":"chonburi.ttf","Srisakdi Bold":"srisakdi-bold.ttf","Pangolin":"pangolin.ttf","Philosopher Bold":"philosopher-bold.ttf","Sedgwick Ave":"sedgwickave.ttf","Dancing Script":"dancingscript.ttf","Comfortaa":"comfortaa.ttf","Playfair Display":"playfairdisplay.ttf","Roboto":"roboto.ttf","Inter":"inter.ttf","Exo 2":"exo2.ttf"}
+                 "Pacifico":"pacifico.ttf","Lobster":"lobster.ttf","Kanit Bold":"kanit-bold.ttf","Kanit Black":"kanit-black.ttf","Patrick Hand":"patrickhand.ttf","Itim":"itim.ttf","Pattaya":"pattaya.ttf","Sriracha":"sriracha.ttf","Charm Bold":"charm-bold.ttf","Mali Bold":"mali-bold.ttf","Chakra Petch Bold":"chakrapetch-bold.ttf","Bai Jamjuree Bold":"baijamjuree-bold.ttf","Prompt Bold":"prompt-bold.ttf","Prompt Black":"prompt-black.ttf","Mitr Medium":"mitr-medium.ttf","Coiny":"coiny.ttf","Bungee":"bungee.ttf","Lalezar":"lalezar.ttf","Chonburi":"chonburi.ttf","Srisakdi Bold":"srisakdi-bold.ttf","Pangolin":"pangolin.ttf","Philosopher Bold":"philosopher-bold.ttf","Sedgwick Ave":"sedgwickave.ttf","Dancing Script":"dancingscript.ttf","Comfortaa":"comfortaa.ttf","Playfair Display":"playfairdisplay.ttf","Roboto":"roboto.ttf","Inter":"inter.ttf","Exo 2":"exo2.ttf",
+                 # 2.6.37: them font mien phi (SIL OFL, Google Fonts): tieng Viet, Thai, Trung, Nhat, Han, A Rap
+                 "Alegreya Bold":"alegreya-bold.ttf","Allura":"allura.ttf","Amatic SC Bold":"amaticsc-bold.ttf","Andika Bold":"andika-bold.ttf","Archivo Bold":"archivo-bold.ttf","Arima Bold":"arima-bold.ttf","Asap Bold":"asap-bold.ttf","Athiti Bold":"athiti-bold.ttf","Baloo Bhai 2 Bold":"baloobhai2-bold.ttf","Barlow Condensed Bold":"barlowcondensed-bold.ttf","Bitter Bold":"bitter-bold.ttf","Black Han Sans":"blackhansans.ttf","Cabin Bold":"cabin-bold.ttf","Changa Bold":"changa-bold.ttf","Charmonman Bold":"charmonman-bold.ttf","Cormorant Garamond Bold":"cormorantgaramond-bold.ttf","Darumadrop One":"darumadropone.ttf","Dela Gothic One":"delagothicone.ttf","Do Hyeon":"dohyeon.ttf","Dosis Bold":"dosis-bold.ttf","EB Garamond Bold":"ebgaramond-bold.ttf","Encode Sans Bold":"encodesans-bold.ttf","Epilogue Bold":"epilogue-bold.ttf","Fahkwang Bold":"fahkwang-bold.ttf","Gaegu Bold":"gaegu-bold.ttf","Great Vibes":"greatvibes.ttf","Hepta Slab Bold":"heptaslab-bold.ttf","Inter Tight Bold":"intertight-bold.ttf","Josefin Sans Bold":"josefinsans-bold.ttf","Jua":"jua.ttf","K2D Bold":"k2d-bold.ttf","Kodchasan Bold":"kodchasan-bold.ttf","KoHo Bold":"koho-bold.ttf","Krub Bold":"krub-bold.ttf","Lemonada Bold":"lemonada-bold.ttf","Lexend Deca Bold":"lexenddeca-bold.ttf","Mada Bold":"mada-bold.ttf","Maitree Bold":"maitree-bold.ttf","Ma Shan Zheng":"mashanzheng.ttf","Mochiy Pop One":"mochiypopone.ttf","Montserrat Alternates Bold":"montserratalternates-bold.ttf","Mulish Bold":"mulish-bold.ttf","Nanum Pen Script":"nanumpenscript.ttf","Niramit Bold":"niramit-bold.ttf","Noto Sans Arabic Bold":"notosansarabic-bold.ttf","Noto Sans Display Bold":"notosansdisplay-bold.ttf","Noto Sans KR Bold":"notosanskr-bold.ttf","Noto Sans SC Bold":"notosanssc-bold.ttf","Noto Sans Thai Bold":"notosansthai-bold.ttf","Noto Serif Bold":"notoserif-bold.ttf","Onest Bold":"onest-bold.ttf","Petrona Bold":"petrona-bold.ttf","Playwrite VN":"playwritevn.ttf","Plus Jakarta Sans Bold":"plusjakartasans-bold.ttf","Podkova Bold":"podkova-bold.ttf","Prata":"prata.ttf","Quicksand Bold":"quicksand-bold.ttf","Rakkas":"rakkas.ttf","Raleway Bold":"raleway-bold.ttf","Rampart One":"rampartone.ttf","Reem Kufi Bold":"reemkufi-bold.ttf","Reggae One":"reggaeone.ttf","Rubik Bold":"rubik-bold.ttf","Saira Bold":"saira-bold.ttf","Saira Stencil One":"sairastencilone.ttf","Sarabun Bold":"sarabun-bold.ttf","Source Sans 3 Bold":"sourcesans3-bold.ttf","Space Grotesk Bold":"spacegrotesk-bold.ttf","Spectral Bold":"spectral-bold.ttf","Tajawal Bold":"tajawal-bold.ttf","Taviraj Bold":"taviraj-bold.ttf","Tektur Bold":"tektur-bold.ttf","Thasadith Bold":"thasadith-bold.ttf","Trirong Bold":"trirong-bold.ttf","Unbounded Bold":"unbounded-bold.ttf","Updock":"updock.ttf","Vujahday Script":"vujahdayscript.ttf","Wix Madefor Display Bold":"wixmadefordisplay-bold.ttf","Work Sans Bold":"worksans-bold.ttf","Yanone Kaffeesatz Bold":"yanonekaffeesatz-bold.ttf","Yeseva One":"yesevaone.ttf","Yusei Magic":"yuseimagic.ttf","ZCOOL KuaiLe":"zcoolkuaile.ttf","Zen Maru Gothic Bold":"zenmarugothic-bold.ttf"}
 PALETTES = (
     ("#ffffff","#05070a",None,False),("#ffffff",None,None,True),
     ("#ffffff",None,"#222633",False),("#ffd752","#05070a",None,False),
@@ -577,6 +620,13 @@ def clamp(v,lo,hi):
 def shell(ff,args,**kw):
     return subprocess.run([ff,*args], stdin=subprocess.DEVNULL, capture_output=True, creationflags=NOWIN, **kw)
 
+def run(cmd,timeout=300):
+    """Chay ffmpeg an cua so (Windows), loi -> ValueError co dong cuoi cua ffmpeg."""
+    p=subprocess.run([str(x) for x in cmd],stdin=subprocess.DEVNULL,capture_output=True,creationflags=NOWIN,timeout=timeout)
+    if p.returncode:
+        tail=(p.stderr.decode("utf-8","replace").strip().splitlines() or ["ffmpeg lỗi"])[-1]
+        raise ValueError(tail[:200])
+    return p
 def probe(ff,path):
     # AutoStudio's standard install can contain ffmpeg without ffprobe.
     p=shell(ff,["-hide_banner","-i",os.fspath(path)], timeout=20)
@@ -647,9 +697,9 @@ def text_tags(o,x,y,size,w,h,st,en,alphas=None):
     elif a_loop in ("Lắc lư","Bồng bềnh"):
         for a in cycles(1000):extra.append(r"\t(%d,%d,\frz5)\t(%d,%d,\frz-5)\t(%d,%d,\frz0)"%(a,a+250,a+250,a+750,a+750,a+1000))
     elif a_loop=="Xoay chậm":extra.append(r"\t(0,%d,\frz%d)"%(ms(D),int(D*70)))
-    elif a_loop in ("Chạy ngang sang trái","Chạy ngang sang phải"):          # chu chay ngang (kieu bang tin): tu ngoai mep nay qua het mep kia trong ca thoi gian chu hien
-        x0,x1=marquee_x(o,w,size,a_loop)
-        pos=r"\move(%d,%d,%d,%d,0,%d)"%(x0,y,x1,y,ms(D))
+    elif a_loop in MARQUEE:                                                   # chu chay ngang / doc (kieu bang tin, cuon credit): tu ngoai mep nay qua het mep kia trong ca thoi gian chu hien
+        (x0,y0),(x1,y1)=marquee_xy(o,x,y,w,h,size,a_loop)
+        pos=r"\move(%d,%d,%d,%d,0,%d)"%(x0,y0,x1,y1,ms(D))
     elif a_loop=="Rung":
         for a in cycles(240):extra.append(r"\t(%d,%d,\frz2)\t(%d,%d,\frz-2)"%(a,a+120,a+120,a+240))
     elif a_loop=="Phát sáng":
@@ -680,6 +730,14 @@ def marquee_x(o,w,size,kind):
     tw=max(len(l) for l in lines)*size*.56
     a,b=w+tw/2,-tw/2
     return (round(a),round(b)) if kind=="Chạy ngang sang trái" else (round(b),round(a))
+def marquee_xy(o,x,y,w,h,size,kind):
+    """((x,y) dau, (x,y) cuoi) cua tam chu khi chay ngang / doc."""
+    if kind in ("Chạy ngang sang trái","Chạy ngang sang phải"):
+        a,b=marquee_x(o,w,size,kind);return (a,y),(b,y)
+    lines=str(o.get("text","")).split("\n") or [""]
+    th=len(lines)*size*1.25
+    a,b=round(h+th/2),round(-th/2)
+    return ((x,a),(x,b)) if kind=="Chạy dọc lên" else ((x,b),(x,a))
 def char_timing(o,n_units):
     """(thoi gian vao, ra cua ca chu, buoc giua hai don vi vao, buoc ra) cho kieu chay tung chu / tung tu (giay)."""
     st=float(o.get("start",0));D=max(.1,float(o.get("end",st+1))-st)
@@ -696,7 +754,7 @@ def char_units(caption,by_word):
         elif by_word:out.append((part,False))
         else:out.extend((ch,False) for ch in part)
     return out
-_WORD_ANIMS=("Hiện từng từ","Từng từ mờ dần","Bung từng từ","Tắt từng từ")
+_WORD_ANIMS=("Hiện từng từ","Từng từ mờ dần","Bung từng từ","Tắt từng từ","Nhòe từng từ")
 def char_anims(o):
     a_in,a_loop,a_out=(o.get(k) or "Không" for k in ("anim_in","anim_loop","anim_out"))
     return (a_in if a_in in CHAR_ANIMS else None,a_loop if a_loop in CHAR_ANIMS else None,a_out if a_out in CHAR_ANIMS else None)
@@ -721,6 +779,7 @@ def char_state(o,rel,i,n,kind_in,kind_loop,kind_out):
         elif kind_loop=="Nhảy từng chữ":sc*=1+.25*max(0.,math.sin(ph*math.pi*1.6))**4
         elif kind_loop=="Nhấp nháy từng chữ":a*=.35 if int(rel*6+i)%2 else 1.
         elif kind_loop=="Đổi màu từng chữ":col=("#ffd23b","#3a8aff","#ff5fa8","#3ee07a")[int(rel*3+i)%4]
+        elif kind_loop=="Tô màu chạy" and rel>=D*i/n:col="#ffd23b"
     if kind_out:
         t0=D-step_out*(n-i)
         fade=0. if kind_out=="Xóa từng chữ" else min(.25,max(.05,step_out*3))
@@ -753,7 +812,8 @@ def char_ass(o,caption,alphas=None):
             tags.append(hide+r"\t(%d,%d,%s)"%(t0,t0+max(1,fade),show))
             if ki in ("Phóng từng chữ","Bung từng từ"):tags.append(r"\fscx0\fscy0\t(%d,%d,\fscx100\fscy100)"%(t0,t0+max(1,fade)))
             elif ki=="Nảy từng chữ":tags.append(r"\fscx0\fscy0\t(%d,%d,\fscx130\fscy130)\t(%d,%d,\fscx100\fscy100)"%(t0,t0+int(fade*.7),t0+int(fade*.7),t0+fade))
-            elif ki=="Nhòe từng chữ":tags.append(r"\blur12\t(%d,%d,\blur0)"%(t0,t0+max(1,fade)))
+            elif ki in ("Nhòe từng chữ","Nhòe từng từ"):tags.append(r"\blur12\t(%d,%d,\blur0)"%(t0,t0+max(1,fade)))
+            elif ki=="Lật từng chữ":tags.append(r"\frx90\t(%d,%d,\frx0)"%(t0,t0+max(1,fade)))
             elif ki=="Sáng từng chữ":tags.append(r"\1c&HFFFFFF&\t(%d,%d,\1c&H%s&)"%(t0,t0+max(1,fade),fg))
         if kl:
             cyc=[]
@@ -765,6 +825,8 @@ def char_ass(o,caption,alphas=None):
                 for a in range(off%1250,ms(D),1250):cyc.append(r"\t(%d,%d,\fscx125\fscy125)\t(%d,%d,\fscx100\fscy100)"%(a,a+120,a+120,a+260))
             elif kl=="Nhấp nháy từng chữ":
                 for a in range((i%2)*167,ms(D),333):cyc.append(r"\t(%d,%d,\alpha&HA6&)\t(%d,%d,%s)"%(a,a+1,a+167,a+168,show))
+            elif kl=="Tô màu chạy":
+                a=ms(D*i/n);cyc.append(r"\t(%d,%d,\1c&H3BD2FF&)"%(a,a+1))
             elif kl=="Đổi màu từng chữ":
                 cols=("&H3BD2FF&","&HFF8A3A&","&HA85FFF&","&H7AE03E&")
                 for k,a in enumerate(range(0,ms(D),333)):cyc.append(r"\t(%d,%d,\1c%s)"%(a,a+1,cols[(k+i)%4]))
@@ -1193,7 +1255,7 @@ def build(ff,p,tmp,encoder,output,opts=None,part="all",window=None,tag=""):
         blank=",drawbox=x=0:y=0:w=iw:h=ih:color=black:t=fill" if c.get("blank") else ""      # hang Video bi an: hinh den (tieng giu nguyen)
         flip=("hflip," if "h" in str(c.get("flip") or "") else "")+("vflip," if "v" in str(c.get("flip") or "") else "")        # lat ngang / doc (soi guong) truoc khi co khung
         place=xform_filter(w,h,c) if has_xform(c) else f"scale={w}:{h}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2"      # hinh bi keo / co gian: dat theo (zoom, ox, oy); khong thi vua khung nhu cu
-        pre=edit_adjust.ffmpeg_pre(c)                      # xoay + chinh mau / bo loc: truoc buoc dat hinh vao khung (thanh den hai ben khong bi doi mau)
+        pre=crop_filter(c)+stab_filter(c)+edit_adjust.ffmpeg_pre(c)      # cat khung + chong rung + xoay + chinh mau / bo loc: truoc buoc dat hinh vao khung (thanh den hai ben khong bi doi mau)
         lo=float(c.get("_t0",0.));whole=float(c.get("_dur",amount(c)))       # doan xuat song song cat giua clip: mo dan van tinh theo ca clip
         fade=edit_adjust.ffmpeg_fade_video(c,whole,lo)
         mot=(","+motion_filter(w,h,c,lo,whole,i)) if has_motion(c) else ""      # Tu dung: phong cham / giat zoom / lia ngang (sau khi dat hinh vao khung: khung luon kin)
@@ -1208,7 +1270,7 @@ def build(ff,p,tmp,encoder,output,opts=None,part="all",window=None,tag=""):
         elif want_v:f.append(f"[{idx}:v]{flip}{pre}{place},setsar=1{blank}{slow},fps={fps},format=yuv420p{mot}{fade},setpts=PTS-STARTPTS[v{i}]")
         if silent:pass
         elif c.get("audio") and cg>0:
-            f.append(f"[{idx}:a]aresample=48000,aformat=channel_layouts=stereo,asetpts=PTS-STARTPTS{tempo_chain(sp)},volume={cg:.4f}{edit_adjust.ffmpeg_fade_audio(c,whole,lo)},apad,atrim=duration={amount(c):.6f}[b{i}]")
+            f.append(f"[{idx}:a]aresample=48000,aformat=channel_layouts=stereo,asetpts=PTS-STARTPTS{tempo_chain(sp)}{denoise_chain(c)},volume={cg:.4f}{edit_adjust.ffmpeg_fade_audio(c,whole,lo)},apad,atrim=duration={amount(c):.6f}[b{i}]")
         else:
             f.append(f"anullsrc=r=48000:cl=stereo,atrim=duration={amount(c):.6f}[b{i}]")
         idx+=1
@@ -1238,7 +1300,8 @@ def build(ff,p,tmp,encoder,output,opts=None,part="all",window=None,tag=""):
             tail=min(en,t0+dur+.5)-st-skip if window else en-st
             cmd.extend(("-ss",f"{max(0.,float(o.get('in',0))+skip):.3f}","-t",f"{tail:.3f}","-i",o["path"]))
             mix=f",colorchannelmixer=aa={opacity(o):.3f}" if opacity(o)<.999 else ""
-            f.extend((f"[{idx}:v]setpts=PTS-STARTPTS+{st+skip:.6f}/TB,scale={ww}:{hh}:force_original_aspect_ratio=decrease,format=rgba{mix}[asset{j}]",
+            key=chroma_filter(o)
+            f.extend((f"[{idx}:v]setpts=PTS-STARTPTS+{st+skip:.6f}/TB,scale={ww}:{hh}:force_original_aspect_ratio=decrease,{key}format=rgba{mix}[asset{j}]",
                       f"[{last}][asset{j}]overlay=x={x}+({ww}-overlay_w)/2:y={y}+({hh}-overlay_h)/2:eof_action=pass:{enable}[over{j}]"))
             vsrc[id(o)]=idx
             idx+=1
@@ -1493,7 +1556,7 @@ def mix_audio(ff,p,dest,start=0.,span=600.,cancel=None):
             a0,a1=max(c0,start),min(c1,end)                      # doan cua clip nam trong cua so nghe
             sp=clip_speed(c)
             cmd+=["-ss",f"{float(c.get('in',0))+(a0-c0)*sp:.6f}","-t",f"{(a1-a0)*sp:.6f}","-i",c["path"]]
-            f.append(f"[{idx}:a]aresample=48000,aformat=channel_layouts=stereo,asetpts=PTS-STARTPTS{tempo_chain(sp)},volume={cg:.4f},atrim=duration={a1-a0:.6f},adelay={round((a0-start)*1000)}:all=1[b{i}]")
+            f.append(f"[{idx}:a]aresample=48000,aformat=channel_layouts=stereo,asetpts=PTS-STARTPTS{tempo_chain(sp)}{denoise_chain(c)},volume={cg:.4f},atrim=duration={a1-a0:.6f},adelay={round((a0-start)*1000)}:all=1[b{i}]")
             tags.append(f"[b{i}]");idx+=1;real=True
     for j,a in enumerate(p["audio"]):
         st=clamp(a.get("start",0),0,total);te=clamp(a["end"],st,total)-st

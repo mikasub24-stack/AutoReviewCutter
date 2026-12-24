@@ -144,7 +144,7 @@ class Page(tk.Frame):
         self._button(head,"⚡ Xuất",self.export,accent=True).pack(side="right",padx=(2,0))
         self._button(head,"⌨",self.open_keys).pack(side="right",padx=2)
         self.frame_info=tk.Label(head,bg=PANEL,fg=MUTED,font=FONTS);self.frame_info.pack(side="right",padx=(4,8))
-        self._menu(head,"Tệp",[("Bản dựng mới (xóa hết)…",self.clear_project),("Mở bản dựng…",self.load),("Lưu bản dựng…",self.save),("Khung hình và FPS…",self.canvas_settings),("Âm lượng video…",self.open_mixer),("Nhập SRT / TXT…",self.add_srt),("Tìm và thay…",self.find_replace),("⌨ Phím tắt…",self.open_keys)]).pack(side="left",padx=2)
+        self._menu(head,"Tệp",[("Bản dựng mới (xóa hết)…",self.clear_project),("Mở bản dựng…",self.load),("Lưu bản dựng…",self.save),("Khung hình và FPS…",self.canvas_settings),("Âm lượng video…",self.open_mixer),("Nhập SRT / TXT…",self.add_srt),("Tìm và thay…",self.find_replace),("Dịch phụ đề…",self.translate_subs),("⌨ Phím tắt…",self.open_keys)]).pack(side="left",padx=2)
         self._menu(head,"Bố cục",[("Ẩn/hiện thư viện",lambda:self.toggle_side("media")),("Ẩn/hiện thuộc tính",lambda:self.toggle_side("inspector")),("Khung xem lớn",self.focus_layout),("Khôi phục bố cục",self.reset_layout)]).pack(side="left",padx=2)
         self._menu(head,"🗑 Bản dựng tạm",[("Xóa bản dựng đang mở (sau khi xuất xong)…",self.delete_open_work),("Chọn bản dựng khác để xóa…",self.delete_other_work)]).pack(side="left",padx=2)
         sep()
@@ -194,6 +194,8 @@ class Page(tk.Frame):
         ib(scr,"delete",self.remove,"delete","Xóa lớp / đoạn đang chọn",padx=(7,1))
         self._button(scr,"⌨ Phím tắt",self.open_keys).pack(side="left",padx=(5,1))
         self._button(scr,"Lật cả video",self.flip_all_video).pack(side="left",padx=(5,1))
+        self.clip_tool_btn=self._button(scr,"✂ Công cụ ▾",lambda:self.clip_tool_menu(self.clip_tool_btn))      # cat khung, dong bang, tach am... (nhu thanh cong cu cua CapCut)
+        self.clip_tool_btn.pack(side="left",padx=(5,1))
         self.tc=tk.Label(scr,bg=PANEL,fg=MUTED,font=FONTB,width=6,anchor="e");self.tc.pack(side="right",padx=(6,0))
         self._button(scr,"+ Z",lambda:self.zoom_timeline(ZOOM_STEP)).pack(side="right",padx=1)
         self.zoomvar=tk.DoubleVar(value=0.)
@@ -316,9 +318,9 @@ class Page(tk.Frame):
                 w.pack(fill="x",padx=10,pady=2);made[tag]=w
             return made
         a=page("audio","ÂM THANH",(("＋ Thêm âm thanh / giọng",self.add_audio,"add"),("♫ Nhạc nền tự tạo",self.add_bgm,"bgm"),
-                                    ("Nhập giọng từng câu (Lồng tiếng)",self.import_pieces,"pieces"),("🎯 Tự căn audio",self.auto_align,"align"),("🎚 Âm lượng",self.open_mixer,"mix")))
-        self.align_button=a["align"]
-        t=page("text","CHỮ & PHỤ ĐỀ",(("＋ Thêm văn bản",self.add_text,"add"),("📄 Nhập SRT / TXT",self.add_srt,"srt"),("💬 Phụ đề tự động (GPU)",self.auto_subs,"auto"),("🔎 Tìm và thay",self.find_replace,"find"),
+                                    ("Nhập giọng từng câu (Lồng tiếng)",self.import_pieces,"pieces"),("🎯 Tự căn audio",self.auto_align,"align"),("🎚 Âm lượng",self.open_mixer,"mix"),("🔔 Hiệu ứng âm thanh",lambda:self.sfx_menu(self.sfx_button),"sfx")))
+        self.align_button=a["align"];self.sfx_button=a["sfx"]
+        t=page("text","CHỮ & PHỤ ĐỀ",(("＋ Thêm văn bản",self.add_text,"add"),("📄 Nhập SRT / TXT",self.add_srt,"srt"),("💬 Phụ đề tự động (GPU)",self.auto_subs,"auto"),("🔎 Tìm và thay",self.find_replace,"find"),("🌐 Dịch phụ đề",self.translate_subs,"translate"),
                                        ("Dò sub (che chữ cũ)",self.scan_subs,"scan"),("Đặt phụ đề lên vùng che mờ",self.subs_on_blur,"blur")))
         self.scan_button=t["scan"]
         page("sticker","NHÃN DÁN & HÌNH VẼ",(("✨ Kho nhãn dán",self.open_stickers,"open"),("✎ Vẽ tay trên khung xem",self.start_pen,"pen"))
@@ -573,6 +575,23 @@ class Page(tk.Frame):
         arow=tk.Frame(self.xform_buttons,bg=PANEL);arow.pack(anchor="w",pady=(4,0))          # «Ap cho moi clip»: bat thi keo / thu phong 1 clip la ca hang Video theo
         T.Switch(arow,"Áp cho mọi clip",self.xform_all,font=FONTS).pack(side="left")
         T.Btn(arow,"Áp ngay",self.apply_xform_all,kind="soft",padx=8,pady=4,font=FONTS).pack(side="left",padx=(10,0))
+        crow=tk.Frame(self.xform_buttons,bg=PANEL);crow.pack(anchor="w",pady=(6,0))          # cong cu clip kieu CapCut: cat khung, dong bang khung hinh, tach am thanh
+        T.Btn(crow,"✂ Cắt khung",self.crop_dialog,kind="soft",padx=8,pady=4,font=FONTS).pack(side="left")
+        T.Btn(crow,"❄ Đóng băng",self.freeze_frame,kind="soft",padx=8,pady=4,font=FONTS).pack(side="left",padx=(6,0))
+        T.Btn(crow,"♪ Tách âm thanh",self.detach_audio,kind="soft",padx=8,pady=4,font=FONTS).pack(side="left",padx=(6,0))
+        srow=tk.Frame(self.xform_buttons,bg=PANEL);srow.pack(anchor="w",pady=(4,0))
+        self.clip_dn=tk.BooleanVar(value=False);self.clip_stab=tk.BooleanVar(value=False)
+        for text,var,key in (("Giảm tiếng ồn",self.clip_dn,"dn"),("Ổn định hình",self.clip_stab,"stab")):
+            sw=T.Switch(srow,text,var,font=FONTS);sw.pack(side="left",padx=(0,14))
+            for w_ in (sw.cv,sw.lb):w_.bind("<ButtonRelease-1>",lambda e,k=key,v=var:self.after(30,lambda:self.set_clip_flag(k,v.get())),add="+")
+        self.layer_tools=tk.Frame(pane,bg=PANEL)           # video chong: xoa nen mau (phong xanh) kieu CapCut «Xóa nền màu»
+        tk.Label(self.layer_tools,text="Xóa nền màu",bg=PANEL,fg=MUTED,anchor="w",width=11,font=FONTS).pack(side="left")
+        self.ck_var=tk.StringVar(value="Không")
+        ck=ttk.Combobox(self.layer_tools,textvariable=self.ck_var,values=("Không",)+tuple(core.CHROMA),state="readonly",width=10);ck.pack(side="left")
+        ck.bind("<<ComboboxSelected>>",lambda e:self.set_layer_key())
+        self.ck_sim=tk.DoubleVar(value=.14)
+        tk.Scale(self.layer_tools,variable=self.ck_sim,from_=.02,to=.5,resolution=.01,orient="horizontal",showvalue=False,length=90,bg=PANEL,troughcolor=PANEL2,highlightthickness=0,bd=0,
+                 command=lambda v:self.set_layer_key()).pack(side="left",padx=(8,0))
         self.pitch_control=T.Switch(pane,"Cao độ",self.pitch,font=FONTS)         # kieu CapCut: bat = doi toc do thi cao do doi theo; tat = giu nguyen giong
         for w_ in (self.pitch_control.cv,self.pitch_control.lb):w_.bind("<ButtonRelease-1>",lambda e:self.after(30,self.apply),add="+")
         self.palette_box=tk.Frame(pane,bg=PANEL)
@@ -1791,8 +1810,14 @@ class Page(tk.Frame):
         for key,(half,side) in self.pair_halves.items():
             if key in allowed:half.pack(side=side)
             else:half.pack_forget()
-        if self.sel and self.sel[0]=="clips" and o and not o.get("gap"):self.xform_buttons.pack(anchor="w",padx=7,pady=(2,4),before=self.rows_end)
+        if self.sel and self.sel[0]=="clips" and o and not o.get("gap"):
+            self.xform_buttons.pack(anchor="w",padx=7,pady=(2,4),before=self.rows_end)
+            self.clip_dn.set(bool(o.get("dn")));self.clip_stab.set(bool(o.get("stab")))
         else:self.xform_buttons.pack_forget()
+        if data.get("kind")=="video" and self.sel and self.sel[0]=="layers":
+            self.ck_var.set(data.get("ck") or "Không");self.ck_sim.set(float(data.get("ck_sim",.14)))
+            self.layer_tools.pack(anchor="w",padx=7,pady=(2,4),before=self.rows_end)
+        else:self.layer_tools.pack_forget()
         if data.get("kind")=="audio":
             sp=self.inspect_rows.get("speed")
             try:self.pitch_control.pack(anchor="w",padx=17,pady=(0,3),after=sp)            # ngay duoi Toc do, nhu CapCut
@@ -2824,6 +2849,10 @@ class Page(tk.Frame):
         item("Cắt bỏ phần đầu","cut_head",lambda:self.cut_at_playhead("head"))
         item("Cắt bỏ phần cuối","cut_tail",lambda:self.cut_at_playhead("tail"))
         item("Lật ngang","flip",self.flip_clip)
+        if self.sel and self.sel[0]=="clips":
+            m.add_command(label="Cắt khung…",command=self.crop_dialog)
+            m.add_command(label="Đóng băng khung hình",command=self.freeze_frame)
+            m.add_command(label="Tách âm thanh",command=self.detach_audio)
         m.add_separator()
         item("Sao chép clip","copy",self.copy_main_clips,has)
         item("Dán clip","paste",self.paste_main_clips,bool(self.__dict__.get("_clip_clipboard")))
@@ -2842,6 +2871,190 @@ class Page(tk.Frame):
         try:m.tk_popup(e.x_root,e.y_root)
         finally:m.grab_release()
         return "break"
+    # ---- cong cu clip kieu CapCut (2.6.37)
+    def _main_clip(self):
+        if not (self.sel and self.sel[0]=="clips"):return None
+        try:c=self.p["clips"][self.sel[1]]
+        except IndexError:return None
+        return None if c.get("gap") else c
+    def set_clip_flag(self,key,on):
+        c=self._main_clip()
+        if c is None or bool(c.get(key))==bool(on):return
+        self.checkpoint()
+        if on:c[key]=True
+        else:c.pop(key,None)
+        self.message.set({"dn":"Giảm tiếng ồn tiếng gốc của clip: ","stab":"Ổn định hình (chống rung) khi xuất: "}[key]+("bật." if on else "tắt."))
+        self._autosave_soon();self.draw_timeline()
+    def set_layer_key(self):
+        if not (self.sel and self.sel[0]=="layers"):return
+        o=self.current()
+        if o is None or o.get("kind")!="video":return
+        v=self.ck_var.get();sim=round(float(self.ck_sim.get()),3)
+        if (o.get("ck") or "Không")==v and abs(float(o.get("ck_sim",.14))-sim)<.001:return
+        self.checkpoint()
+        if v in core.CHROMA:o["ck"]=v;o["ck_sim"]=sim
+        else:o.pop("ck",None);o.pop("ck_sim",None)
+        self._autosave_soon();self.draw()
+    def crop_dialog(self):
+        """✂ Cat khung clip (kieu CapCut «Cắt»): 4 thanh keo trai / tren / phai / duoi + ty le co san; xem ngay tren khung xem."""
+        c=self._main_clip()
+        if c is None:self.message.set("Chọn một clip trên hàng Video để cắt khung.");return
+        old=list(core.clip_crop(c));self.checkpoint()
+        top=tk.Toplevel(self);top.title("Cắt khung");top.configure(bg=PANEL);top.transient(self.winfo_toplevel());top.resizable(False,False)
+        vars_=[tk.DoubleVar(value=round(v*100,1)) for v in old]
+        def push(*_):
+            vals=[core.clamp(v.get()/100.,0,.45) for v in vars_]
+            if vals[0]+vals[2]>.9:vals[2]=.9-vals[0]
+            if vals[1]+vals[3]>.9:vals[3]=.9-vals[1]
+            if max(vals)<.001:c.pop("crop",None)
+            else:c["crop"]=[round(v,4) for v in vals]
+            self.frame_key=None;self.draw()
+        for i,name in enumerate(("Trái","Trên","Phải","Dưới")):
+            r=tk.Frame(top,bg=PANEL);r.pack(fill="x",padx=12,pady=2)
+            tk.Label(r,text=name,bg=PANEL,fg=WHITE,width=6,anchor="w",font=FONTS).pack(side="left")
+            tk.Scale(r,variable=vars_[i],from_=0,to=45,resolution=.5,orient="horizontal",length=220,bg=PANEL,fg=MUTED,troughcolor=PANEL2,highlightthickness=0,bd=0,command=push).pack(side="left")
+        def ratio(rw,rh):
+            store=self._tl_store()
+            try:sw,sh=core.probe(self.ff(),c["path"])["size"]
+            except Exception:sw,sh=(16,9)
+            want=rw/rh;have=sw/max(1,sh)
+            for v in vars_:v.set(0)
+            if have>want:cut=(1-want/have)/2*100;vars_[0].set(round(cut,1));vars_[2].set(round(cut,1))
+            elif have<want:cut=(1-have/want)/2*100;vars_[1].set(round(cut,1));vars_[3].set(round(cut,1))
+            push()
+        rr=tk.Frame(top,bg=PANEL);rr.pack(fill="x",padx=12,pady=(6,2))
+        for lb,(a,b) in (("9:16",(9,16)),("16:9",(16,9)),("1:1",(1,1)),("4:3",(4,3)),("3:4",(3,4))):
+            T.Btn(rr,lb,lambda a=a,b=b:ratio(a,b),kind="soft",padx=7,pady=3,font=FONTS).pack(side="left",padx=(0,5))
+        br=tk.Frame(top,bg=PANEL);br.pack(fill="x",padx=12,pady=(8,10))
+        def reset():
+            for v in vars_:v.set(0)
+            push()
+        def done():
+            top.destroy();self._autosave_soon();self.draw_timeline();self.message.set("Đã cắt khung clip (Ctrl+Z để bỏ).")
+        T.Btn(br,"Đặt lại",reset,kind="soft",padx=10,pady=4,font=FONTS).pack(side="left")
+        T.Btn(br,"Xong",done,padx=14,pady=4,font=FONTS).pack(side="right")
+        top.protocol("WM_DELETE_WINDOW",done)
+        self.__dict__["_crop_top"]=top
+    def _tool_clip(self):
+        c=self._main_clip()
+        start=0.
+        for i,cc in enumerate(self.p["clips"]):
+            d=core.amount(cc)
+            if (c is not None and cc is c) or (c is None and start<=self.t<start+d and not cc.get("gap")):return i,start
+            start+=d
+        return None,0.
+    def _work_dir(self):
+        import appinfo
+        d=Path(os.path.expanduser("~"))/appinfo.DATA_DIR/"edit_media";d.mkdir(parents=True,exist_ok=True);return d
+    def freeze_frame(self,seconds=3.):
+        """❄ Dong bang khung hinh (kieu CapCut «Đóng băng»): chup khung o vach phat thanh anh, tach clip va chen anh 3 giay vao giua."""
+        if self._export_lock():return
+        i,start=self._tool_clip()
+        if i is None:self.message.set("Đặt vạch phát lên một clip trên hàng Video.");return
+        c=self.p["clips"][i]
+        if Path(c["path"]).suffix.lower() in core.PICTURE:self.message.set("Clip này đã là ảnh.");return
+        src=float(c.get("in",0))+max(0.,self.t-start)*core.clip_speed(c)
+        png=self._work_dir()/f"freeze_{int(time.time()*1000)}.png"
+        try:
+            core.run([self.ff(),"-hide_banner","-nostdin","-y","-loglevel","error","-ss",f"{src:.3f}","-i",c["path"],"-frames:v","1",os.fspath(png)])
+            if not png.is_file():raise ValueError("Không chụp được khung hình.")
+        except Exception as e:self.err(e);return
+        frz={k:v for k,v in c.items() if k not in ("speed","fi","fo","tr","trd","dn","stab","audio","gain")}
+        frz.update(path=os.fspath(png),**{"in":0.,"out":float(seconds)},max=3600.,audio=False,label="Đóng băng")
+        self.checkpoint()
+        a=float(c.get("in",0));b=float(c.get("out",a))
+        if src-a<.04:self.p["clips"].insert(i,frz);sel=i
+        elif b-src<.04:self.p["clips"].insert(i+1,frz);sel=i+1
+        else:
+            left=dict(c,**{"out":src});right=dict(c,**{"in":src});left.pop("fo",None);right.pop("fi",None)
+            self.p["clips"][i:i+1]=[left,frz,right];sel=i+1
+        self.sel=("clips",sel);self.refresh();self.message.set("Đã đóng băng khung hình 3 giây ở vạch phát (kéo mép để đổi độ dài).")
+    def detach_audio(self):
+        """♪ Tach am thanh (kieu CapCut «Tách âm thanh»): tieng goc cua clip thanh mot line am thanh rieng (keo / cat / chinh rieng), clip tat tieng."""
+        if self._export_lock():return
+        i,start=self._tool_clip()
+        if i is None:self.message.set("Chọn một clip trên hàng Video.");return
+        c=self.p["clips"][i]
+        if not c.get("audio") or Path(c["path"]).suffix.lower() in core.PICTURE:self.message.set("Clip này không có tiếng.");return
+        a=float(c.get("in",0));b=float(c.get("out",a));sp=core.clip_speed(c)
+        wav=self._work_dir()/f"audio_{int(time.time()*1000)}.wav"
+        try:
+            core.run([self.ff(),"-hide_banner","-nostdin","-y","-loglevel","error","-ss",f"{a:.3f}","-t",f"{b-a:.3f}","-i",c["path"],"-vn",
+                      "-af","aresample=48000,aformat=channel_layouts=stereo"+core.tempo_chain(sp)+core.denoise_chain(c),"-c:a","pcm_s16le",os.fspath(wav)])
+            info=core.probe(self.ff(),os.fspath(wav))
+            if not info["dur"]:raise ValueError("Không tách được tiếng của clip.")
+        except Exception as e:self.err(e);return
+        g=core.clip_gain(c,self.p.get("source_gain",.25))
+        self.checkpoint()
+        self.p["audio"].append(dict(kind="audio",path=os.fspath(wav),start=start,end=start+info["dur"],raw=info["dur"],gain=core.clamp(g,0,core.VOICE_GAIN_MAX) or 1.,speed=1.,pitch=False,role="music",label="Âm thanh tách · "+Path(c["path"]).name))
+        c["gain"]=0.
+        self.sel=("audio",len(self.p["audio"])-1);self.refresh();self.message.set("Đã tách tiếng gốc thành line âm thanh riêng; clip đã tắt tiếng.")
+    def clip_tool_menu(self,widget):
+        m=self._new_menu()
+        m.add_command(label="✂ Cắt khung…",command=self.crop_dialog)
+        m.add_command(label="❄ Đóng băng khung hình",command=self.freeze_frame)
+        m.add_command(label="♪ Tách âm thanh",command=self.detach_audio)
+        c=self._main_clip()
+        if c is not None:
+            m.add_separator()
+            m.add_checkbutton(label="Giảm tiếng ồn",onvalue=True,offvalue=False,variable=self.clip_dn,command=lambda:self.set_clip_flag("dn",self.clip_dn.get()))
+            m.add_checkbutton(label="Ổn định hình (chống rung)",onvalue=True,offvalue=False,variable=self.clip_stab,command=lambda:self.set_clip_flag("stab",self.clip_stab.get()))
+        m.add_separator()
+        m.add_command(label="🔔 Hiệu ứng âm thanh…",command=lambda:self.sfx_menu(widget))
+        self._popup(m,widget)
+    def sfx_menu(self,widget=None):
+        """🔔 Kho hieu ung am thanh (tieng dong tu tong hop): chen o vach phat."""
+        import edit_sfx
+        m=self._new_menu()
+        for key,name,_ in edit_sfx.SOUNDS:m.add_command(label=name,command=lambda k=key:self.add_sfx(k))
+        try:
+            w=widget or self
+            m.tk_popup(w.winfo_rootx(),w.winfo_rooty()+(w.winfo_height() if widget else 40))
+        finally:m.grab_release()
+    def add_sfx(self,key):
+        if self._export_lock():return
+        import edit_sfx
+        try:
+            path=edit_sfx.path(key);dur=edit_sfx.seconds(key)
+        except Exception as e:self.err(e);return
+        name=dict((k,n) for k,n,_ in edit_sfx.SOUNDS)[key]
+        self.checkpoint()
+        self.p["audio"].append(dict(kind="audio",path=path,start=self.t,end=self.t+dur,raw=dur,gain=1.,speed=1.,pitch=False,role="sfx",label="Âm thanh · "+name))
+        self.sel=("audio",len(self.p["audio"])-1);self.refresh();self.message.set("Đã chèn âm thanh «%s» ở vạch phát."%name)
+    def translate_subs(self):
+        """🌐 Dich phu de (kieu CapCut «Dịch»): dung nguon dich da cai trong trang Dịch phụ đề cua app; ban dich thay chu cac dong phu de (Ctrl+Z lay lai)."""
+        if self._export_lock():return
+        subs=[l for l in self.p["layers"] if core.is_sub_line(l) or l.get("kind")=="text"]
+        subs=[l for l in subs if str(l.get("text","")).strip()]
+        if not subs:self.message.set("Chưa có phụ đề để dịch.");return
+        if self.__dict__.get("_translating"):self.message.set("Đang dịch…");return
+        try:
+            from subvoice import translate as tr, store
+            cfg=store.load_config();prompts=store.load_prompts()
+            prompt=next((it["text"] for it in prompts if it["name"]==cfg.get("prompt")),prompts[0]["text"] if prompts else "")
+        except Exception as e:
+            self.message.set("Chưa cài nguồn dịch: mở trang «Dịch phụ đề» chọn AI dịch trước. ("+str(e)[:80]+")");return
+        rows=[dict(n=i+1,start=float(l.get("start",0)),end=float(l.get("end",0)),text=str(l["text"]),ts="",idx=str(i+1)) for i,l in enumerate(subs)]
+        self._translating=True;self.message.set("Đang dịch %d dòng phụ đề…"%len(rows))
+        import threading
+        def work():
+            try:
+                cache=tr.Cache(rows,"edit-"+tr.provider_label(cfg),share=False)
+                res=tr.translate(rows,prompt,cfg,cache,log=lambda *a:None,progress=lambda d,t:self.after(0,lambda:self.message.set("Dịch %d/%d dòng"%(d,t))))
+                out={r["n"]:cache.text(r["n"]) for r in rows}
+                self.after(0,lambda:self._apply_translation(subs,out,res))
+            except Exception as e:
+                self.after(0,lambda e=e:(self.message.set("Dịch chưa được: "+str(e)[:160])))
+            finally:self._translating=False
+        threading.Thread(target=work,daemon=True).start()
+    def _apply_translation(self,subs,out,res):
+        n=0;self.checkpoint()
+        for i,l in enumerate(subs,1):
+            t=(out.get(i) or "").strip()
+            if t and l in self.p["layers"]:l["text"]=t;n+=1
+        self.refresh();self._autosave_soon()
+        miss=len(subs)-n
+        self.message.set("Đã dịch %d dòng phụ đề"%n+(f"; {miss} dòng chưa dịch giữ chữ cũ" if miss else "")+". Ctrl+Z để lấy lại.")
     def goto_start(self):
         """C: ve dau ban dung (vach phat ve 0, dang phat thi dung lai)."""
         if self.__dict__.get("play_start") is not None or self.__dict__.get("play_token") is not None:self.on_hide()
@@ -3297,6 +3510,9 @@ class Page(tk.Frame):
         if self.frame is not None and not core.lane_flag(self.p,0,"hide"):
             cur=self._clip_at_playhead()
             src=self.frame
+            if cur is not None:
+                try:src=core.crop_image(src,cur)                          # cat khung (crop) truoc moi buoc khac, nhu luc xuat
+                except Exception:pass
             if cur is not None and not edit_adjust.is_default(cur):          # xoay / mau / mo dan: cung cong thuc voi luc xuat (edit_adjust)
                 starts,_,_=self._clip_table();k=max(0,bisect.bisect_right(starts,self.t)-1)
                 try:src=edit_adjust.preview(src,cur,self.t-starts[k],core.amount(cur))
@@ -3338,6 +3554,9 @@ class Page(tk.Frame):
                 store=self._tl_store()
                 fr=store.thumb(l["path"],l.get("in",0)+max(0.,self.t-l["start"]),height=max(48,hh)) if store else None
                 pic=ImageOps.contain((fr or Image.new("RGB",(ww,hh),(22,28,48))).convert("RGBA"),(ww,hh))
+                if l.get("ck"):
+                    try:pic=core.chroma_key(pic,l)              # xoa nen mau: cung cong thuc gan dung voi chromakey luc xuat
+                    except Exception:pass
                 op=core.opacity(l)
                 if op<1:pic.putalpha(pic.getchannel("A").point(lambda v,op=op:int(v*op)))
                 dst.paste(pic,(a+(ww-pic.width)//2,b+(hh-pic.height)//2),pic)
@@ -3372,9 +3591,10 @@ class Page(tk.Frame):
             xx=x+layer["x"]*w;yy=y+layer["y"]*h;size=max(9,round(h*layer["size"]))
             pw,ph=core.SIZES[self.p["size"]]
             rel=self.t-float(layer.get("start",0))
-            if layer.get("anim_loop") in ("Chạy ngang sang trái","Chạy ngang sang phải"):          # chu chay ngang: cung cong thuc voi ban xuat (marquee_x)
-                ex=round(core.clamp(layer.get("size",.048),.01,.32)*ph);x0,x1=core.marquee_x(layer,pw,ex,layer["anim_loop"])
-                u=core.clamp(rel/max(.1,float(layer.get("end",1))-float(layer.get("start",0))),0,1);xx=x+(x0+(x1-x0)*u)/pw*w
+            if layer.get("anim_loop") in core.MARQUEE:                 # chu chay ngang / doc: cung cong thuc voi ban xuat (marquee_xy)
+                ex=round(core.clamp(layer.get("size",.048),.01,.32)*ph)
+                (x0,y0),(x1,y1)=core.marquee_xy(layer,layer["x"]*pw,layer["y"]*ph,pw,ph,ex,layer["anim_loop"])
+                u=core.clamp(rel/max(.1,float(layer.get("end",1))-float(layer.get("start",0))),0,1);xx=x+(x0+(x1-x0)*u)/pw*w;yy=y+(y0+(y1-y0)*u)/ph*h
             caption=core.wrapped_text(layer,pw,ph)
             ww=core.wrap_width(layer)
             def bounds(bb):

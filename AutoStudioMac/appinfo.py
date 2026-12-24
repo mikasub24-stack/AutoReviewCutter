@@ -7,7 +7,7 @@ NAME = "Auto Studio"
 SLUG = "AutoStudio"                           # ten tep / thu muc / exe (khong dau cach)
 TAGLINE = "Dịch · Lồng tiếng · Khớp hình"
 SUBTITLE = "Giọng CapCut theo tệp SRT, chèn thẳng vào project, tự căn chỉnh video theo lời đọc"
-VERSION = "2.6.36"
+VERSION = "2.6.37"
 OLD_NAMES = ("CapCutTTS",)                    # ten cu: thu muc du lieu cu duoc chuyen sang ten moi lan dau chay
 TRACK = "TTS_CapCut"                          # ten track audio trong CapCut (giu nguyen de project cu van nhan ra)
 BAK_TAG = ".bak_autostudio_"                     # duoi ban sao luu draft_content.json
@@ -40,6 +40,14 @@ def self_cmd(args=()):
 
 # Lich su phien ban (moi nhat truoc). Hien trong hop thoai 'Có gì mới' va ghi vao README.
 CHANGELOG = [
+    ("2.6.37", [
+        "Edit: 133 font chữ (thêm 84), có font Trung, Nhật, Hàn, Ả Rập, Thái; mọi font đều giấy phép tự do.",
+        "Edit: danh sách giọng Microsoft lấy đầy đủ từ dịch vụ trên máy (lưu lại cho lần sau), không còn chỉ vài giọng cố định.",
+        "Edit: thêm 5 kiểu chữ chạy: lật từng chữ, nhòe từng từ, tô màu chạy, chạy dọc lên, chạy dọc xuống (25 kiểu chạy từng chữ).",
+        "Edit: công cụ clip kiểu CapCut: ✂ Cắt khung (tỷ lệ 9:16, 16:9, 1:1...), ❄ Đóng băng khung hình, ♪ Tách âm thanh, Giảm tiếng ồn, Ổn định hình.",
+        "Edit: video chồng có «Xóa nền màu» (phông xanh lá / xanh dương); 🔔 kho 22 hiệu ứng âm thanh tự tạo; 🌐 Dịch phụ đề dùng nguồn dịch đã cài ở trang Dịch phụ đề.",
+        "Giữ mọi thay đổi của 2.6.36.",
+    ]),
     ("2.6.36", [
         "Edit: «Cao độ» là công tắc bật / tắt ngay dưới Tốc độ ở line giọng như CapCut (bật = đổi tốc độ thì cao độ đổi theo); thanh nửa cung đổi tên «Tông giọng». Bộ lọc, hiệu ứng giọng nằm ngay dưới Âm lượng.",
         "Edit: bảng chữ chia tab kiểu CapCut — «Văn bản» (ô sửa chữ trên cùng, kiểu chữ ngay dưới), «Hoạt ảnh» (ô bấm vào / lặp / ra, ô ⊘ để bỏ, bấm là chạy thử ngay), «Đọc» (chọn giọng rồi đọc).",
