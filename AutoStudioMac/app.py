@@ -3076,7 +3076,7 @@ if __name__ == "__main__":
             root.show_tab("edit")
             root.update_idletasks()
             import edit_render as _er
-            assert root.tab == "edit" and len(root.views["edit"].page.tiles) == len(_er.LOOKS)
+            assert root.tab == "edit" and len(root.views["edit"].page.tiles) == len(_er.LOOKS) + 1          # + o «⊘ Bỏ» dau luoi kieu chu
             fixture = os.environ.get("AUTOSTUDIO_SMOKE_LOCAL_VIDEO")
             if fixture:
                 assert os.path.isfile(fixture)
