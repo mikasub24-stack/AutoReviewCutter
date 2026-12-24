@@ -280,7 +280,7 @@ export function buildAuto(S, timeline) {
   S.leads = leads; S.kitA = a; S.kitB = b;
   S.kitOf = id => { const x = (sc.actors || []).find(q => q.id === id); return x ? kitSide(x.side) : a; };
   const idx = (timeline?.scenes || []).indexOf(sc), prev = idx > 0 ? timeline.scenes[idx - 1] : null;
-  S.shots = shotsFor(sc, L, leads, R, { walking: walkB && crowd.length > 0, vehicles, wallSide: L.wall, opener: !prev || prev.place !== sc.place || R() < .3 });
+  S.shots = shotsFor(sc, L, leads, R, { people: [...leads, ...crowd], walking: walkB && crowd.length > 0, vehicles, wallSide: L.wall, opener: !prev || prev.place !== sc.place || R() < .3 });
   if (L.inside) S.sounds = [{ kind: 'engine', t: 0, seconds: dur, pan: 0, gain: 2 }, { kind: 'tracks', t: 0, seconds: dur, pan: 0, gain: 1.2 }];
   if (L.inside) {   // khoang lái: góc nhìn người lái, cận khe nhìn, cận đồng hồ, cận tay kéo cần — đổi góc mỗi ~2 giây như phim mẫu
     const A = [
@@ -338,7 +338,10 @@ function shotsFor(sc, L, leads, R, ctx) {
     else if (kind === 'low' && who) { p0 = V(t.x + s * 2, h + .35, t.z + 4.2); p1 = V(t.x + s * 1.6, h + .4, t.z + 3.6); l0 = V(t.x, h + 1.7, t.z); l1 = V(t.x, h + 1.8, t.z); fov = 38; dof = 4; focus = [who]; }
     else if (kind === 'track') { const z = 8 + R() * 6; p0 = V(-8, 1.8, z + 2); p1 = V(-8, 1.8, z - 4); l0 = V(0, 1.2, z - 2); l1 = V(0, 1.2, z - 8); fov = 34; }
     else if (kind === 'enemy') { const z = ctx.wallSide ? -18 : -26; p0 = V(s * 3, 1.6, z + 16); p1 = V(s * 2.2, 1.9, z + 13); l0 = V(0, ctx.wallSide ? 6 : 1.6, z); l1 = V(0, ctx.wallSide ? 6.5 : 1.8, z); fov = 34; }
-    else if (kind === 'vehicle' && ctx.vehicles.length) { const gnd = ctx.vehicles.filter(q => !q.userData.fly), pickV = gnd.length ? gnd : ctx.vehicles, v = pickV[Math.floor(R() * pickV.length)].position, up = ctx.vehicles.find(q => q.userData.fly) ? 0 : 0; p0 = V(v.x + s * 7, Math.max(2.4, v.y - 1), v.z + 8); p1 = V(v.x + s * 6, Math.max(2.2, v.y - 1.2), v.z + 6); l0 = V(v.x, v.y + 1.2 + up, v.z - 1); l1 = V(v.x, v.y + 1.2, v.z - 2); fov = 34; }
+    else if (kind === 'vehicle' && ctx.vehicles.length) { const gnd = ctx.vehicles.filter(q => !q.userData.fly), pickV = gnd.length ? gnd : ctx.vehicles, v = pickV[Math.floor(R() * pickV.length)].position, up = ctx.vehicles.find(q => q.userData.fly) ? 0 : 0;
+      /* phía máy quay có ít người đứng gần hơn; người vẫn sát ống kính thì lùi máy ra, không để người bị mép khung cắt ngang */
+      const gap = (sx, back) => Math.min(99, ...(ctx.people || []).map(q => Math.hypot(q.position.x - (v.x + sx * 6), q.position.z - (v.z + 6 + back)))); let ss = gap(s, 0) >= gap(-s, 0) ? s : -s, back = 0; while (back < 8 && gap(ss, back) < 4.5) back += 2;
+      p0 = V(v.x + ss * 7, Math.max(2.4, v.y - 1) + back * .2, v.z + 8 + back); p1 = V(v.x + ss * 6, Math.max(2.2, v.y - 1.2) + back * .2, v.z + 6 + back); l0 = V(v.x, v.y + 1.2 + up, v.z - 1); l1 = V(v.x, v.y + 1.2, v.z - 2); fov = 34; }
     else if ((kind === 'sky' || kind === 'chase') && sky.length) {
       // Máy quay bám theo đội hình máy bay: «sky» đứng dưới đất ngước lên, «chase» bay phía sau trên cao nhìn xuống thấy cả lính dưới đất.
       const mid = () => { const m = new THREE.Vector3(); for (const v of sky) m.add(v.position); return m.multiplyScalar(1 / sky.length); }, gx = s * 16;

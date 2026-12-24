@@ -244,7 +244,7 @@ function createLifeService({ getSettings = () => ({}), voice = null, ensureAllow
       const envs = [];
       for (const sp of spoken) envs.push(sp ? await envelope(t.ffmpeg, sp.file, signal) : null);
       if (signal.aborted) throw stopped();
-      const timeline = Plan.compile(script, { durations: spoken.map(s => (s ? s.seconds : 0)), fps: FPS, style: config.style, envs });
+      const timeline = Plan.compile(script, { durations: spoken.map(s => (s ? s.seconds : 0)), fps: FPS, style: config.style, envs, look });
       ScenicPersepolis.applyPersepolisDressing(timeline, script);
       ScenicPersepolis.checkPersepolisScenery(timeline, script);
       NamedLeads.planLeadPortraits(timeline, script);
