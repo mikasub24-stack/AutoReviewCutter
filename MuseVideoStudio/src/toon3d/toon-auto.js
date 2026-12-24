@@ -201,7 +201,12 @@ export function buildAuto(S, timeline) {
     for (const ac of leads) { const f = T / dur, ks = ac.userData.keys; let k = ks[0]; for (const q of ks) if (q.f <= f + 1e-6) k = q; if (k) { ac.userData.o.pose = k.pose; ac.userData.o.face = k.face; if (k.look === 'left') ac.userData.o.look = -1; else if (k.look === 'right') ac.userData.o.look = 1; else if (k.look) { const o = leads.find(q => q.userData.id === k.look); if (o) ac.userData.o.look = o.position.x > ac.position.x ? 1 : -1; } } }
 
     // Hai người cùng nhóm thì nói qua lại (miệng mấp máy, tay ra hiệu), người nghe gật / nhìn; thỉnh thoảng đưa tay về phía nhau.
-    if (convo.length > 1) { const turn = Math.floor(T / 2.6) % convo.length; convo.forEach((ac, i) => { const o = ac.userData.o, base = o.pose; o.talking = i === turn && !/fall|run|aim/.test(base);
+    // Miệng chỉ mấp máy khi đang có lời đọc (theo giờ câu của phụ đề / giọng); lúc ngắt câu thì ngậm lại.
+    const now = sc.t0 + T, caps = sc.captions || [], saying = !caps.length || caps.some(q => now >= q.t0 && now < q.t1 - .05);
+    const quoting = (sc.explain || []).find(x => x.kind === 'quote' && x.who && T / dur >= x.f0 && T / dur < x.f1);
+    for (const ac of leads) if (!convo.includes(ac)) ac.userData.o.talking = !!quoting && quoting.who === ac.userData.id && saying;
+    const shotNow = (S.shots || []).find(q => T / dur >= q.a && T / dur < q.b), solo = shotNow && shotNow.focus && shotNow.focus.length === 1 ? convo.indexOf(shotNow.focus[0]) : -1;   // cận một người thì người đó là người nói
+    if (convo.length > 1) { const turn = solo >= 0 ? solo : Math.floor(T / 2.6) % convo.length; convo.forEach((ac, i) => { const o = ac.userData.o, base = o.pose; o.talking = saying && (quoting ? quoting.who === ac.userData.id : i === turn) && !/fall|run|aim/.test(base);
       if (o.talking && (base === 'stand' || base === 'talk')) o.pose = (Math.floor(T / 2.6) % 3 === 2) ? 'reach' : 'talk'; else if (!o.talking && (base === 'talk' || base === 'reach')) o.pose = 'stand';
       o.tilt = o.talking ? Math.sin(T * 3.1 + i) * .06 : Math.sin(T * 1.3 + i) * .03 - .04; }); }
   };

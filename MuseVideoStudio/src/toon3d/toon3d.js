@@ -221,8 +221,10 @@ export function drawChibi(c, o, t) {
     if (!blink && (face === 'calm' || face === 'grim' || face === 'angry')) { c.fillStyle = k.skin; for (const sd of [-1, 1]) { c.beginPath(); c.rect(sd * ex - 10, ey - 12, 20, 9); c.fill(); c.beginPath(); c.moveTo(sd * ex - 9, ey - 3); c.lineTo(sd * ex + 9, ey - 3); line(3.5); c.stroke(); } } }
   if (o.mus && !k.beard) { c.beginPath(); c.moveTo(-26, 24); c.quadraticCurveTo(-14, 10, 0, 18); c.quadraticCurveTo(14, 10, 26, 24); c.quadraticCurveTo(14, 30, 0, 24); c.quadraticCurveTo(-14, 30, -26, 24); c.fillStyle = o.musCol || '#3a2a20'; c.fill(); }
   if (k.beard) { c.beginPath(); c.moveTo(-34, 26); c.quadraticCurveTo(-30, 66, 0, 70); c.quadraticCurveTo(30, 66, 34, 26); c.quadraticCurveTo(0, 40, -34, 26); fillStroke('#3a2a20', 4); }
-  const flap = o.talking && Math.floor((t + ph) * 7.5) % 3 !== 0;   // đang nói: miệng mở / khép theo nhịp
-  c.fillStyle = '#7a2b22'; if (flap && face !== 'smile') { c.beginPath(); c.ellipse(0, 31, 9, 8 + 3 * Math.abs(Math.sin((t + ph) * 11)), 0, 0, 7); c.fill(); line(4); c.stroke(); }
+  // Đang nói: miệng há / khép theo nhịp âm tiết (~7 lần mỗi giây), rõ cả khi có ria (miệng hạ thấp dưới ria).
+  const my = o.mus ? 38 : 31, ph2 = (t + ph) * 7.2, open = o.talking ? Math.max(0, Math.sin(ph2 * Math.PI)) * (.6 + .4 * Math.abs(Math.sin(ph2 * 1.7))) : 0, flap = o.talking;
+  c.fillStyle = '#7a2b22'; if (flap && open > .18) { c.beginPath(); c.ellipse(0, my, 10 + 3 * open, 3 + 11 * open, 0, 0, 7); c.fill(); line(4); c.stroke(); c.fillStyle = '#d9616b'; c.beginPath(); c.ellipse(0, my + 6 * open, 6 * open + 1, 3 * open + .5, 0, 0, 7); c.fill(); }
+  else if (flap) { c.beginPath(); c.moveTo(-9, my); c.quadraticCurveTo(0, my + 3, 9, my); line(4); c.stroke(); }
   else if (face === 'shout' || face === 'scared' || face === 'ouch') { c.beginPath(); c.ellipse(0, 32, 11, 14, 0, 0, 7); c.fill(); line(4); c.stroke(); }
   else if (face === 'smile') { c.beginPath(); c.arc(0, 26, 14, .15, Math.PI - .15); line(4); c.stroke(); }
   else if (face === 'worry' || face === 'angry') { c.beginPath(); c.moveTo(-10, 34); c.quadraticCurveTo(0, 26, 10, 34); line(4); c.stroke(); }
