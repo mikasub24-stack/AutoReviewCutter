@@ -327,7 +327,7 @@ function createLifeService({ getSettings = () => ({}), voice = null, ensureAllow
       const plainVf = timeline.era ? [Quality.finishFilter(Q), WAR_LOOK, subFilter].filter(Boolean).join(',') : '';
       // ✨ Tự dựng (life-autoedit.cjs): xem từng cảnh đã vẽ rồi thêm phóng / giật zoom / lia / chớp chuyển cảnh / cân sáng vào cùng lượt xuất
       let editVf = '';
-      if (timeline.era && timeline.sub && timeline.sub.edit) {
+      if (timeline.era && timeline.sub && timeline.sub.edit && !look) {   // tab Hoạt hình: nhịp dựng (cắt, máy lia / kéo, nhãn bật, chớp nổ) đã nằm sẵn trong lúc vẽ
         stage('✨ Tự dựng: đang xem từng cảnh đã vẽ (độ sáng, chuyển động, chủ thể)…');
         const looks = [];
         for (const r of ranges) { if (signal.aborted) throw stopped(); looks[r.i] = await AutoEdit.inspect(t.ffmpeg, resume.done.get(r.i), { signal }).catch(() => null); }

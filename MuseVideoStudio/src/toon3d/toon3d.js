@@ -105,7 +105,7 @@ export function plane(o = {}) {
 
 // Nổ / bụi kiểu hoạt hình: quả cầu cam chớp rồi cụm khói xám nở ra và tan.
 export function blast(scene, x, y, z, t0, big = 1) {
-  const G = new THREE.Group(); G.position.set(x, y, z);
+  const G = new THREE.Group(); G.position.set(x, y, z); if (big >= 1) (scene.userData.flashes ||= []).push(t0);
   const fire = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshBasicMaterial({ color: '#ffb347', transparent: true }));
   const puffs = Array.from({ length: 6 }, (_, i) => { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshLambertMaterial({ color: '#b3b0aa', transparent: true, flatShading: true })); m.position.set(Math.cos(i) * .8, .3 + (i % 3) * .5, Math.sin(i * 1.7) * .8); G.add(m); return m; });
   G.add(fire); G.visible = false; scene.add(G);
@@ -252,7 +252,14 @@ export function createStage(canvas, W, H, auto = null) {
     const lt = t - sc.t0, f = lt / Math.max(.01, sc.t1 - sc.t0), dt = 1 / (story.fps || 30);
     let c = sc.cam && sc.cam.p0 ? sc.cam : null, k = ease(f);
     if (S.shots && S.shots.length) { c = S.shots.find(q => f >= q.a && f < q.b) || S.shots[S.shots.length - 1]; k = Math.min(1, Math.max(0, (f - c.a) / Math.max(1e-3, c.b - c.a))); }
-    if (c) { cam.position.set(lerp(c.p0[0], c.p1[0], k), lerp(c.p0[1], c.p1[1], k), lerp(c.p0[2], c.p1[2], k)); cam.lookAt(lerp(c.l0[0], c.l1[0], k), lerp(c.l0[1], c.l1[1], k), lerp(c.l0[2], c.l1[2], k)); if (c.fov && cam.fov !== c.fov) { cam.fov = c.fov; cam.updateProjectionMatrix(); } if (c.posFn) cam.position.copy(c.posFn(k)); if (c.lookFn) cam.lookAt(c.lookFn(k)); }
+    if (c) {
+      // Chuyển động máy trong một cú máy kiểu phim giải thích: «reveal» kéo lùi nhanh lúc mở cú máy rồi trôi chậm; «orbit» lượn quanh chủ thể; còn lại trôi đều.
+      const P0 = new THREE.Vector3(...c.p0), P1 = new THREE.Vector3(...c.p1), L0 = new THREE.Vector3(...c.l0), L1 = new THREE.Vector3(...c.l1), look = L0.clone().lerp(L1, k);
+      let pos;
+      if (c.move === 'reveal') { const start = P0.clone().lerp(L0, .42), q = Math.min(1, k / .22), eo = 1 - Math.pow(1 - q, 3); pos = k < .22 ? start.lerp(P0, eo) : P0.clone().lerp(P1, (k - .22) / .78); }
+      else if (c.move === 'orbit') { const r = P0.clone().sub(L0), a = (k - .5) * (c.orbit || .55); pos = L0.clone().add(r.applyAxisAngle(new THREE.Vector3(0, 1, 0), a)); }
+      else pos = P0.lerp(P1, k);
+      cam.position.copy(pos); cam.lookAt(look); if (c.fov && cam.fov !== c.fov) { cam.fov = c.fov; cam.updateProjectionMatrix(); } if (c.posFn) cam.position.copy(c.posFn(k)); if (c.lookFn) cam.lookAt(c.lookFn(k)); }
     S.onStep && S.onStep(lt); S.snow && S.snow.userData.step(dt, lt);
     S.scene.traverse(o => o.userData && o.userData.step && o !== S.snow && o.userData.step(lt, cam));
     // Nhìn xuyên (explain xray): mọi khối không phải người tạm thành kính xanh trong suốt, người vẫn rõ.
@@ -269,7 +276,7 @@ export function createStage(canvas, W, H, auto = null) {
       const bg = S.scene.background; S.scene.background = null; renderer.setClearColor(0x000000, 0); renderer.render(S.scene, cam); onPass('fg');
       S.scene.background = bg; for (const o of hidden) o.visible = true;
     } else { renderer.render(S.scene, cam); onPass && onPass('full'); }
-    last = { sc, f, S };
+    last = { sc, f, S, lt };
   }
   let last = null;
   return { frame, renderer, cam, current: () => last };
@@ -281,5 +288,8 @@ export function composeFrame(st, story, t, ctx, W, H, glCanvas, explain = null) 
     if (kind === 'bg') { const px = Math.round((typeof blur === 'number' ? blur : 7) * H / 720), pad = px * 2; ctx.filter = `blur(${px}px)`; ctx.drawImage(glCanvas, -pad, -pad, W + pad * 2, H + pad * 2); ctx.filter = 'none'; }
     else ctx.drawImage(glCanvas, 0, 0, W, H);
   });
-  const cur = st.current(); if (explain && cur) explain(ctx, W, H, cur.sc, cur.f, null, { kitA: cur.S.kitA, kitOf: cur.S.kitOf, era: story.era });
+  const cur = st.current();
+  // Chớp trắng ngắn khi bom / pháo nổ (như phim mẫu), mờ dần trong ~0,2 giây.
+  if (cur) { const fl = (cur.S.scene.userData.flashes || []).map(t0 => cur.lt - t0).filter(d => d >= 0 && d < .22); if (fl.length) { ctx.fillStyle = `rgba(255,250,235,${(.55 * (1 - Math.min(...fl) / .22)).toFixed(3)})`; ctx.fillRect(0, 0, W, H); } }
+  if (explain && cur) explain(ctx, W, H, cur.sc, cur.f, null, { kitA: cur.S.kitA, kitOf: cur.S.kitOf, era: story.era });
 }

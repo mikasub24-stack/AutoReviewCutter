@@ -15,9 +15,12 @@ function rr(c, x, y, w, h, r) { c.beginPath(); c.roundRect(x, y, w, h, r); }
 
 // Nhãn ngày / nơi / nhiệt độ ở góc trên trái, trượt vào.
 function stamp(c, W, H, it, k) {
-  const u = H / 1080, a = ease(Math.min(1, k * 6)), b = ease(Math.min(1, (1 - k) * 6)), x = 60 * u - (1 - a) * 400 * u;
-  font(c, 56 * u); const w = c.measureText(it.text).width + 56 * u;
-  c.save(); c.globalAlpha = b; c.fillStyle = '#1f2328'; rr(c, x, 56 * u, w, 88 * u, 14 * u); c.fill(); c.fillStyle = '#fff'; c.textBaseline = 'middle'; c.fillText(it.text, x + 28 * u, 101 * u); c.restore();
+  // Bật ra như nhãn của phim mẫu: phóng từ 0 lên hơi quá cỡ rồi về đúng cỡ trong ~0,3 giây, tắt bằng thu nhỏ nhanh.
+  const u = H / 1080, dur = Math.max(.001, (it.f1 - it.f0)), q = Math.min(1, k * 9), out = Math.min(1, (1 - k) * 12);
+  const pop = q < 1 ? (q < .7 ? q / .7 * 1.15 : 1.15 - (q - .7) / .3 * .15) : 1, sc = pop * (out < 1 ? out : 1);
+  font(c, 60 * u, 900); const w = c.measureText(it.text).width + 60 * u, h = 92 * u, x = 56 * u, y = 52 * u;
+  c.save(); c.translate(x, y + h / 2); c.scale(sc, sc); c.fillStyle = '#1d2026'; rr(c, 0, -h / 2, w, h, 16 * u); c.fill(); c.lineWidth = 5 * u; c.strokeStyle = '#fff'; c.stroke();
+  c.fillStyle = '#fff'; c.textBaseline = 'middle'; c.fillText(it.text, 30 * u, 2 * u); c.restore();
   return false;
 }
 // Hàng người tượng trưng: n người (tối đa 20 hình), mờ dần còn «left».
@@ -57,7 +60,7 @@ function map(c, W, H, it, k, era) {
 // Thẻ nhân chứng: tấm ảnh trắng nghiêng (chân dung vẽ của Muse, không phải ảnh thật) và nhãn tên.
 function card(c, W, H, it, k, kit, frame) {
   const u = H / 1080; c.save(); if (frame) c.drawImage(frame, 0, 0, W, H); c.fillStyle = 'rgba(20,24,30,.45)'; c.fillRect(0, 0, W, H);
-  const a = ease(Math.min(1, k * 5)), cx = W * .5, cy = H * .5 + (1 - a) * 120 * u; c.translate(cx, cy); c.rotate(-.05); c.globalAlpha = a;
+  const q = Math.min(1, k * 5), back = 1 + 1.7 * Math.pow(q - 1, 3) + .7 * Math.pow(q - 1, 2), cx = W * .5 + (1 - back) * W * .7, cy = H * .5; c.translate(cx, cy); c.rotate(-.05 + (1 - Math.min(1, q)) * .2);
   c.fillStyle = '#fbfaf6'; c.shadowColor = 'rgba(0,0,0,.35)'; c.shadowBlur = 30 * u; c.fillRect(-250 * u, -320 * u, 500 * u, 600 * u); c.shadowBlur = 0;
   c.fillStyle = '#cfd9e2'; c.fillRect(-215 * u, -285 * u, 430 * u, 440 * u);
   const pc = document.createElement('canvas'); pc.width = 256; pc.height = 400; drawChibi(pc.getContext('2d'), { kitDef: kit || KITS.mac, face: 'calm' }, 0);

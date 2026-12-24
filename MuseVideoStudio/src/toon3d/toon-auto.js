@@ -178,6 +178,10 @@ function shotsFor(sc, L, leads, R, ctx) {
   const pool = sky.length ? ['sky', 'chase', ...(leads.length ? ['group', 'close', 'low'] : ['track', 'wide'])] : !leads.length ? ['wide', ...(ctx.walking ? ['track', 'track'] : []), 'enemy', ...(ctx.vehicles.length ? ['vehicle', 'vehicle'] : [])] : L.indoor ? ['group', 'close', 'ots', 'close'] : ['group', 'group', 'close', 'close', 'close', ...(leads.length > 1 ? ['ots', 'ots'] : []), 'low', ...(ctx.walking ? ['track'] : []), ...(ctx.wallSide ? ['enemy'] : []), ...(ctx.vehicles.length ? ['vehicle', 'vehicle'] : [])];
   let last = kinds[kinds.length - 1]; for (let i = kinds.length; i < n; i++) { let k; do { k = pool[Math.floor(R() * pool.length)]; } while (k === last && pool.length > 1); kinds.push(k); last = k; }
   if (L.indoor) kinds[0] = 'group';
+  // Cắt đúng lúc câu mới bắt đầu (như phim mẫu): mỗi chỗ cắt dời về đầu câu gần nhất (lệch không quá 12% cảnh).
+  const capF = (sc.captions || []).map(q => (q.t0 - sc.t0) / dur).filter(x => x > .08 && x < .92), edges = [0];
+  for (let i = 1; i < n; i++) { const want = i / n, near = capF.reduce((b, x) => Math.abs(x - want) < Math.abs(b - want) ? x : b, want); edges.push(Math.abs(near - want) < .12 && near > edges[edges.length - 1] + .08 ? near : want); }
+  edges.push(1);
   kinds.forEach((kind, i) => {
     const who = leads.length ? leads[Math.floor(R() * leads.length)] : null, t = who ? who.position.clone() : new THREE.Vector3(0, 0, 10), s = R() < .5 ? -1 : 1, h = t.y;
     let p0, p1, l0, l1, fov = 36, dof = 0, focus = null;
@@ -193,12 +197,13 @@ function shotsFor(sc, L, leads, R, ctx) {
       // Máy quay bám theo đội hình máy bay: «sky» đứng dưới đất ngước lên, «chase» bay phía sau trên cao nhìn xuống thấy cả lính dưới đất.
       const mid = () => { const m = new THREE.Vector3(); for (const v of sky) m.add(v.position); return m.multiplyScalar(1 / sky.length); }, gx = s * 16;
       p0 = V(gx, 1.6, 0); p1 = p0; l0 = V(0, 12, 0); l1 = l0; fov = 42;
-      const shot = { a: i / n, b: (i + 1) / n, p0, p1, l0, l1, fov, kind };
+      const shot = { a: edges[i], b: edges[i + 1], p0, p1, l0, l1, fov, kind };
       if (kind === 'sky') { shot.posFn = () => { const m = mid(); return new THREE.Vector3(gx, 1.6, Math.max(-30, Math.min(30, m.z - 10))); }; shot.lookFn = () => mid(); }
       else { shot.posFn = () => { const m = mid(); return new THREE.Vector3(m.x + s * 6, m.y + 5, m.z + 16); }; shot.lookFn = () => { const m = mid(); return new THREE.Vector3(m.x, m.y - 6, m.z - 14); }; shot.fov = 48; }
       out.push(shot); return; }
     else { p0 = V(4, 10, 32); p1 = V(3, 9, 27); l0 = V(0, 1.5, 0); l1 = V(0, 2, -2); }
-    out.push({ a: i / n, b: (i + 1) / n, p0, p1, l0, l1, fov, dof, focus, kind });
+    const move = kind === 'wide' || kind === 'enemy' ? (R() < .6 ? 'reveal' : 'drift') : kind === 'group' || kind === 'vehicle' ? (R() < .5 ? 'orbit' : 'reveal') : kind === 'ots' ? 'drift' : R() < .35 ? 'reveal' : 'drift';
+    out.push({ a: edges[i], b: edges[i + 1], p0, p1, l0, l1, fov, dof, focus, kind, move, orbit: .4 + R() * .4 });
   });
   return out;
 }
