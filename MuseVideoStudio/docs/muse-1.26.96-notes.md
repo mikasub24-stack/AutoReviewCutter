@@ -1,4 +1,6 @@
-# Muse 1.26.95
+# Muse 1.26.96
+
+- Gồm toàn bộ bản 1.26.95 của Codex: tiếp tục hàng đợi truyện, nhận ra tài khoản video không dùng được, lưu clip đã khớp.
 
 - Tab mới «✏ Hoạt hình» cạnh «Truyện đời thường»: phim kiểu giải thích hoạt hình (cảnh 3D màu trơn, người vẽ 2D có viền). Kiểu vẽ 3D cũ giữ nguyên.
 - Bộ vẽ riêng (src/toon3d, three.js MIT): tô 2 tông, viền mực ở mép và nếp, trời hoàng hôn / ngày / tuyết, mây vẽ tay, đồi xa.

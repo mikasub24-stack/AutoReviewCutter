@@ -16,6 +16,11 @@ Ghi chú để người/trợ lý khác (Codex…) làm tiếp từ repo. Cập 
   làm tròn về bảng 16 màu (nét răng cưa kiểu Paint), chữ viết tay Patrick Hand (OFL, `assets/fonts/patrickhand.ttf`). Hình: người que (mũ, khiên, giáo,
   vẫy tay, đi bộ, mặt cười / lo / hốt, mồ hôi), núi tuyết, tường gạch, mũi tên, thành, đường chấm, khoanh đỏ, mưa tên, đá rơi.
 - Mẫu: `examples/paint-persian-gate.json` (5 cảnh, 27,5 giây, chỉ ghi điều có trong kịch bản Ario thật). Chưa có: Muse viết kịch bản kiểu này, đọc lời, ghép tiếng.
+## Muse 1.26.95 — sửa hàng đợi Kể chuyện
+- Nền 1.26.94 tại 0619c1b (muse-tu-dung / muse-unreal-thu), giữ Tự dựng, phụ đề, Live3D và thao tác tải của bản 94.
+- Nhận phản hồi không hỗ trợ video hai lần, tạm bỏ TK đó cho clip trong lượt chạy. Khi thêm clip tay, chỉ nhả tạm dừng do lỗi cảnh đã được thay, giữ lệnh dừng của người dùng.
+- Nếu menu tải không thành công, chỉ đọc clip gắn với đúng prompt, không dùng ảnh bìa. Khi đã có clip mà chưa lưu được, dùng Tìm / tải video đã tạo.
+- Nhánh muse-v12695-queue tạo artifact Windows riêng, giữ nguyên bản phát hành cũ.
 
 ## Muse 1.26.94 (2026-12-23) — ✨ Tự dựng theo nhịp lời khi render phim chiến tranh (nhánh `muse-tu-dung`)
 - Tâm chọn «Đưa vào Muse» (23/12) sau khi thấy nút «✨ Tự dựng» của AutoStudio 2.6.30 dựng clip Live3D đẹp
