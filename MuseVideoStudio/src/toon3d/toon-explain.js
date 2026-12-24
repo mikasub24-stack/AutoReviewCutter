@@ -25,17 +25,22 @@ function stamp(c, W, H, it, k) {
 }
 // Hàng người tượng trưng: n người (tối đa 20 hình), mờ dần còn «left».
 function count(c, W, H, it, k, kit) {
-  const u = H / 1080; c.fillStyle = '#eef1f4'; c.fillRect(0, 0, W, H);
+  // Bộ đếm kiểu phim mẫu: cảnh phía sau mờ đi, từng người lính nhỏ bật ra lần lượt (nảy), con số to đếm lên, nhãn trên dải tối; người «mất» mờ dần còn «left».
+  const u = H / 1080;
+  c.save(); c.filter = `blur(${Math.round(14 * u)}px)`; c.drawImage(c.canvas, 0, 0, W, H); c.filter = 'none'; c.fillStyle = 'rgba(244,240,230,.72)'; c.fillRect(0, 0, W, H); c.restore();
   const icons = Math.min(20, it.n), keep = it.n ? Math.max(it.left ? 1 : 0, Math.round(icons * it.left / it.n)) : icons, cols = Math.min(10, icons), rows = Math.ceil(icons / cols);
-  const cw = Math.min(150 * u, (W - 300 * u) / cols), x0 = W / 2 - cw * cols / 2, y0 = H * .36, fade = ease((k - .35) / .4), col = (kit && kit.tunic) || '#6b7d45';
-  for (let i = 0; i < icons; i++) { const cx = x0 + (i % cols + .5) * cw, cy = y0 + Math.floor(i / cols) * 190 * u, gone = i >= keep; c.save(); c.globalAlpha = gone ? 1 - .88 * fade : 1;
-    c.lineWidth = 6 * u; c.strokeStyle = INK; c.lineJoin = 'round';
-    c.beginPath(); c.moveTo(cx - 30 * u, cy + 120 * u); c.lineTo(cx - 22 * u, cy + 42 * u); c.lineTo(cx + 22 * u, cy + 42 * u); c.lineTo(cx + 30 * u, cy + 120 * u); c.closePath(); c.fillStyle = col; c.fill(); c.stroke();
-    c.beginPath(); c.arc(cx, cy + 8 * u, 30 * u, 0, 7); c.fillStyle = '#fff'; c.fill(); c.stroke(); c.restore(); }
-  font(c, 120 * u, 900); c.fillStyle = INK; c.textAlign = 'center'; c.textBaseline = 'alphabetic';
-  const shown = Math.round(it.n - (it.n - it.left) * fade); c.fillText(shown.toLocaleString('en-US'), W / 2, H * .25);
-  font(c, 46 * u, 700); c.fillStyle = '#4a4f57'; c.fillText(it.left < it.n ? `${it.left.toLocaleString('en-US')} of ${it.n.toLocaleString('en-US')} ${it.label || ''}`.trim() : `${it.n.toLocaleString('en-US')} ${it.label || ''}`.trim(), W / 2, y0 + rows * 190 * u + 70 * u);
-  c.textAlign = 'left'; return true;
+  const cw = Math.min(220 * u, (W - 300 * u) / cols), x0 = W / 2 - cw * cols / 2, y0 = H * .34, fade = ease((k - .55) / .3), kitDef = kit || { tunic: '#6b7d45', tunic2: '#56653a', skin: '#f7ebe0', helmet: 'helmet', helmetCol: '#5d6b45', modern: true, glove: '#f6f2ec' };
+  const cv = count.cv || (count.cv = document.createElement('canvas')); cv.width = 256; cv.height = 400; const cc = cv.getContext('2d');
+  for (let i = 0; i < icons; i++) { const at = .06 + i * (.35 / icons), q = Math.max(0, Math.min(1, (k - at) / .08)); if (q <= 0) continue;
+    const pop = q < 1 ? (q < .7 ? q / .7 * 1.18 : 1.18 - (q - .7) / .3 * .18) : 1, gone = i >= keep, cx = x0 + (i % cols + .5) * cw, cy = y0 + Math.floor(i / cols) * 290 * u;
+    drawChibi(cc, { kitDef, pose: 'stand', face: gone && fade > .5 ? 'worry' : 'calm', phase: i * .7, spear: false, mus: i % 3 === 1 }, k * 6);
+    c.save(); c.globalAlpha *= gone ? 1 - .85 * fade : 1; const h = 300 * u * pop, w = h * 256 / 400; c.drawImage(cv, cx - w / 2, cy + 260 * u - h, w, h); c.restore(); }
+  const cnt = Math.max(0, Math.min(1, (k - .02) / .3)), shown = Math.round(fade > 0 ? it.n - (it.n - it.left) * fade : it.n * ease(cnt)), bump = 1 + .12 * Math.max(0, 1 - Math.abs(cnt - 1) * 8);
+  c.save(); c.translate(W / 2, H * .25); c.scale(bump, bump); font(c, 150 * u, 900); c.textAlign = 'center'; c.textBaseline = 'alphabetic'; c.lineWidth = 14 * u; c.strokeStyle = '#fff'; c.lineJoin = 'round';
+  const txt = shown.toLocaleString('en-US'); c.strokeText(txt, 0, 0); c.fillStyle = fade > .3 && it.left < it.n ? '#b3262f' : INK; c.fillText(txt, 0, 0); c.restore();
+  const lab = (it.left < it.n && fade > .1 ? `${it.left.toLocaleString('en-US')} of ${it.n.toLocaleString('en-US')} ${it.label || ''}` : `${it.label || ''}`).trim().toUpperCase();
+  if (lab) { font(c, 46 * u, 800); const lw = c.measureText(lab).width + 70 * u, ly = y0 + rows * 290 * u + 10 * u; c.fillStyle = '#1d2026'; rr(c, W / 2 - lw / 2, ly, lw, 76 * u, 38 * u); c.fill(); c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(lab, W / 2, ly + 40 * u); }
+  c.textAlign = 'left'; c.textBaseline = 'alphabetic'; return true;
 }
 // Bản đồ phẳng: đất liền, biên giới (bỏ biên giới hiện đại khi chuyện trước 1800), hai điểm và mũi tên đỏ chạy dần.
 function map(c, W, H, it, k, era) {

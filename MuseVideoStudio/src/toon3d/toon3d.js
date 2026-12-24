@@ -110,11 +110,11 @@ export function plane(o = {}) {
 export function blast(scene, x, y, z, t0, big = 1) {
   const G = new THREE.Group(); G.position.set(x, y, z); if (big >= 1) (scene.userData.flashes ||= []).push(t0);
   const fire = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshBasicMaterial({ color: '#ffb347', transparent: true }));
-  const puffs = Array.from({ length: 6 }, (_, i) => { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshLambertMaterial({ color: '#efe6d8', transparent: true, flatShading: true })); m.position.set(Math.cos(i) * .8, .3 + (i % 3) * .5, Math.sin(i * 1.7) * .8); G.add(m); return m; });
+  const puffs = Array.from({ length: 9 }, (_, i) => { const m = new THREE.Mesh(new THREE.SphereGeometry(1, 18, 14), new THREE.MeshLambertMaterial({ color: i % 3 === 0 ? '#bdb9b2' : '#dedad3', transparent: true })); m.position.set(Math.cos(i * 2.1) * .9, .3 + (i % 3) * .55, Math.sin(i * 1.7) * .9); G.add(m); return m; });
   G.add(fire); G.visible = false; scene.add(G);
   G.userData.flick = T => { const k = T - t0; G.visible = k >= 0 && k < 3.2; if (!G.visible) return; const e = Math.min(1, k / .25);
     fire.scale.setScalar(big * (.4 + 1.6 * e) * Math.max(0, 1 - k / .6)); fire.material.opacity = Math.max(0, 1 - k / .6);
-    puffs.forEach((m, i) => { const g = Math.min(1, k / 1.2); m.scale.setScalar(big * (.2 + .75 * g) * (.7 + (i % 3) * .2)); m.position.y = .3 + (i % 3) * .5 + k * .7; const out = Math.max(0, (k - 2.1) / 1.1); m.material.opacity = 1 - out * out; m.scale.multiplyScalar(1 - .5 * out); }); };
+    puffs.forEach((m, i) => { const g = Math.min(1, k / 1.2); m.scale.setScalar(big * (.15 + .6 * g) * (.6 + (i % 3) * .2)); m.position.y = .3 + (i % 3) * .55 + k * (.6 + (i % 4) * .25); const out = Math.max(0, (k - 2.1) / 1.1); m.material.opacity = 1 - out * out; m.scale.multiplyScalar(1 - .5 * out); }); };
   return G;
 }
 // Bom rơi từ máy bay: chấm đen rơi theo đường cong, chạm đất thì nổ.
@@ -274,7 +274,7 @@ export const SCENES = {
 };
 
 // ---------- dựng một truyện (nhiều cảnh) ----------
-const XRAY = new THREE.MeshBasicMaterial({ color: '#5b8fe0', transparent: true, opacity: .32, depthWrite: false });
+const XRAY = new THREE.MeshBasicMaterial({ color: '#4f86e8', transparent: true, opacity: .5, depthWrite: false });
 export function createStage(canvas, W, H, auto = null) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true, alpha: true }); renderer.setSize(W, H, false); renderer.setPixelRatio(1);
   renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.NoToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
