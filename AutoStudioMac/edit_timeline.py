@@ -545,6 +545,8 @@ def trim_to(o, t, side, min_len=.1):
         elif o.get("kind") == "video":
             o["in"] = round(float(o.get("in", 0)) + cut, 6)
         o["start"] = t
+        import edit_keyframes
+        edit_keyframes.shift(o, cut)                                       # khung hinh chinh giu dung cho tren timeline
     elif side == "tail":
         o["end"] = t
     else:

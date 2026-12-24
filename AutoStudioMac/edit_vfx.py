@@ -638,14 +638,55 @@ def _part_preview(im, k, a, t):
 
 # ---- chuyen canh vao ------------------------------------------------------------------------------------------------------------
 
-def trans_ffmpeg(c, w, h, lo=0.0, tag="0"):
-    """',...' chuyen canh vao kieu moi (khong gom flash / black cu); '' neu khong co."""
+def out_clip(c):
+    """Clip gia de dung lai cong thuc chuyen canh vao cho HOAT ANH RA (kieu CapCut «Ra»): tro / trod -> tr / trd."""
+    k = c.get("tro")
+    if k not in TRANS_LEN or c.get("gap"):
+        return None
+    d = dict(c, tr=k)
+    d.pop("trd", None)
+    if c.get("trod") is not None:
+        d["trd"] = c["trod"]
+    return d
+
+
+def trans_out_ffmpeg(c, w, h, lo=0.0, tag="0", whole=None):
+    """Hoat anh ra o cuoi clip: cung cong thuc voi chuyen canh vao nhung thoi gian dem nguoc tu cuoi clip."""
+    c2 = out_clip(c)
+    if c2 is None or not whole:
+        return ""
+    k = c2["tr"]
+    d = trans_len(c2)
+    if k in OLD_TRANS:
+        st = float(whole) - d - float(lo)
+        return f",fade=t=out:st={max(0.0, st):.4f}:d={d:.4f}:color={'white' if k == 'flash' else 'black'}"
+    return trans_ffmpeg(c2, w, h, lo, "o" + str(tag), rev=float(whole))
+
+
+def trans_out_preview(im, c, sec, whole):
+    c2 = out_clip(c)
+    if c2 is None:
+        return im
+    left = float(whole) - float(sec)
+    if c2["tr"] in OLD_TRANS:
+        d = trans_len(c2)
+        a = max(0.0, min(1.0, 1 - left / d))
+        if a <= 0:
+            return im
+        from PIL import Image
+        im = im.convert("RGB")
+        return Image.blend(im, Image.new("RGB", im.size, (255, 255, 255) if c2["tr"] == "flash" else (0, 0, 0)), a)
+    return trans_preview(im, c2, left)
+
+
+def trans_ffmpeg(c, w, h, lo=0.0, tag="0", rev=None):
+    """',...' chuyen canh vao kieu moi (khong gom flash / black cu); '' neu khong co. rev = do dai clip: dem thoi gian nguoc tu cuoi (hoat anh ra)."""
     k = trans_of(c)
     if not k or k in OLD_TRANS:
         return ""
     d = trans_len(c)
     L = "tx%s" % tag
-    T = "(t+%s)" % _f(lo)
+    T = "(t+%s)" % _f(lo) if rev is None else "(%s-(t+%s))" % (_f(rev), _f(lo))
     p = f"min(1,max(0,{T}/{d:.4f}))"
     e = f"pow(1-{p},2)"
     if k == "zin":
@@ -670,7 +711,7 @@ def trans_ffmpeg(c, w, h, lo=0.0, tag="0"):
         return (f",split[{L}a][{L}b];[{L}b]scale={sw}:{sh}:flags=bicubic,"
                 f"crop={w}:{h}:x='{xs}':y='{ys}',setsar=1[{L}s];"
                 f"[{L}a][{L}s]overlay=0:0:enable='lt({T},{d:.4f})':format=yuv420")
-    BT = "(T+%s)" % _f(lo)
+    BT = "(T+%s)" % _f(lo) if rev is None else "(%s-(T+%s))" % (_f(rev), _f(lo))
     be = f"pow(max(0,1-{BT}/{d:.4f}),2)"
     if k in ("fade", "wfade"):
         col = "black" if k == "fade" else "white"

@@ -294,9 +294,15 @@ class App(tk.Tk):
         b.pack(fill="x", padx=16, pady=(18, 6))
         self.side_head = b
         logo(b, 40, PANEL).pack(side="left")
-        self.side_toggle = tk.Label(b, text="«", bg=PANEL, fg=MUTED, font=(osx.UI, 14, "bold"), cursor="hand2", padx=4)       # thu gon / mo rong thanh ben (nho cho lan sau)
+        self.side_toggle = tk.Canvas(b, width=30, height=26, bg=PANEL, highlightthickness=0, bd=0, cursor="hand2")      # nut thu gon / mo rong thanh ben: hai mui ten chay theo huong se di (nho cho lan sau)
         self.side_toggle.pack(side="right")
         self.side_toggle.bind("<Button-1>", lambda e: self.set_side_compact(not self.cfg.get("side_compact")))
+        self.side_toggle.bind("<Enter>", lambda e: self._side_arrow(hover=True))
+        self.side_toggle.bind("<Leave>", lambda e: self._side_arrow(hover=False))
+        self._side_phase = 0
+        self._side_hover = False
+        self.after(10, self._side_arrow)
+        self.after(150, self._side_tick)
         t = tk.Frame(b, bg=PANEL)
         t.pack(side="left", padx=(10, 0))
         self.side_title = t
@@ -337,19 +343,52 @@ class App(tk.Tk):
         self.tts_area.pack(fill="both", expand=True)
         self.nav["tts"].set_active(True)
 
+    def _side_arrow(self, hover=None):
+        """Ve nut thu gon: nen bo tron + hai mui ten (« khi dang mo, » khi dang thu gon) dich nhe qua lai cho de thay."""
+        if hover is not None:
+            self._side_hover = hover
+        c = getattr(self, "side_toggle", None)
+        if c is None:
+            return
+        try:
+            c.delete("all")
+            on = bool(self.cfg.get("side_compact"))
+            hv = self._side_hover
+            rrect(c, 1, 1, 29, 25, 7, fill=ACCENT if hv else SOFT, outline="")
+            d = (1, -1)[0 if on else 1]                   # huong chay: phai khi mo rong, trai khi thu gon
+            off = (0, 1, 2, 3, 2, 1)[self._side_phase % 6] * d
+            col = "#ffffff" if hv else TEXT
+            for i in (0, 1):
+                x = 10 + i * 7 + off
+                if on:
+                    c.create_line(x - 3, 8, x + 2, 13, x - 3, 18, fill=col, width=2.2, capstyle="round", joinstyle="round")
+                else:
+                    c.create_line(x + 2, 8, x - 3, 13, x + 2, 18, fill=col, width=2.2, capstyle="round", joinstyle="round")
+        except tk.TclError:
+            pass
+
+    def _side_tick(self):
+        """Hai mui ten chay qua lai cham (moi 0,16 giay ve lai mot nut nho: rat nhe)."""
+        self._side_phase += 1
+        self._side_arrow()
+        try:
+            self.after(160, self._side_tick)
+        except tk.TclError:
+            pass
+
     def set_side_compact(self, on, save=True):
         """Thu gon thanh ben trai chi con bieu tuong (de trinh Edit rong hon) / mo rong lai; nho lua chon cho lan mo app sau."""
         on = bool(on)
         self.cfg["side_compact"] = on
         try:
-            self.side.configure(width=int((70 if on else 232) * FONT_SCALE))
+            self.side.configure(width=int((84 if on else 232) * FONT_SCALE))
             if on:
                 self.side_title.pack_forget()
                 self.side_head.pack_configure(padx=6)
             else:
                 self.side_title.pack(side="left", padx=(10, 0))
                 self.side_head.pack_configure(padx=16)
-            self.side_toggle.configure(text="»" if on else "«")
+            self._side_arrow()
             for g in self.side_groups:
                 g.configure(text="" if on else g._name)
             for it in list(self.nav.values()) + list(getattr(self, "side_extra", [])):

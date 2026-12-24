@@ -1,10 +1,12 @@
 """Render the AutoStudio Edit timeline without opening or changing CapCut."""
-import math, os, re, shutil, subprocess, tempfile, time, unicodedata
+import copy, math, os, re, shutil, subprocess, tempfile, time, unicodedata
 from functools import lru_cache
 from pathlib import Path
 
 import edit_adjust
 import edit_vfx
+import edit_keyframes as KF
+import edit_mask
 import edit_shapes
 
 NOWIN = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -229,6 +231,11 @@ def srt_text(layers):
         ms=max(0,round(float(t)*1000));return f"{ms//3600000:02}:{ms//60000%60:02}:{ms//1000%60:02},{ms%1000:03}"
     return "".join(f"{i}\n{ts(o['start'])} --> {ts(o['end'])}\n{str(o['text']).strip()}\n\n" for i,o in enumerate(rows,1))
 
+def txt_text(layers):
+    """Phu de dang TXT: moi dong phu de mot dong (theo thu tu thoi gian), khong moc gio."""
+    rows=sorted((o for o in layers if o.get("kind")=="text" and str(o.get("text","")).strip()),key=lambda o:o.get("start",0))
+    return "".join(" ".join(str(o["text"]).split())+"\n" for o in rows)
+
 def opacity(o):
     """Do ro cua chu / nhan dan / anh: 0,1 (gan trong suot) .. 1 (ro han, mac dinh). Sai kieu thi coi nhu 1."""
     try:
@@ -335,6 +342,12 @@ def motion_filter(w,h,c,lo,whole,tag="m"):
     return (f"setpts=PTS-STARTPTS,split[{a}][{b}];"
             f"[{b}]scale=w='2*trunc(({w}*{f}+1)/2)':h='2*trunc(({h}*{f}+1)/2)':eval=frame[{z}];"
             f"[{a}][{z}]overlay=x='-(w-W)*{px}':y='-(h-H)*{fy:.4f}':eval=frame:format=yuv420,setsar=1")
+def bgmask_input(o,skip,tail):
+    """(tham so dau vao ffmpeg, None) cua video mat na nguoi cho video chong da «Xóa nền người»; [] neu khong co."""
+    mk=o.get("bgmask")
+    if not mk or not os.path.isfile(str(mk)):return []
+    off=max(0.,float(o.get("in",0))-float(o.get("bgmask_in",0))+skip)
+    return ["-ss",f"{off:.3f}","-t",f"{tail:.3f}","-i",str(mk)]
 CHROMA={"Xanh lá":"0x00FF00","Xanh dương":"0x0047BB"}
 def chroma_filter(o):
     """Xoa nen phong xanh cua video chong (kieu CapCut «Xóa nền màu»): '' neu khong bat."""
@@ -372,6 +385,23 @@ def crop_image(im,c):
     if max(l,t,r,b)<.001:return im
     W,H=im.size
     return im.crop((round(W*l),round(H*t),max(round(W*l)+2,round(W*(1-r))),max(round(H*t)+2,round(H*(1-b)))))
+def smooth_filter(c):
+    """Lam min da (kieu CapCut «Làm mịn»): lam mo vung phang, giu net vien (smartblur); Cai thien chat luong: khu nhieu nhe + lam net."""
+    if c.get("gap"):return ""
+    out=""
+    try:a=clamp(float(c.get("sm",0) or 0),0,100)/100
+    except (TypeError,ValueError):a=0
+    if a>.004:out+=f"smartblur=lr={1.2+3.8*a:.2f}:ls={.25+.75*a:.2f}:lt={-(6+24*a):.1f},"
+    if c.get("enh"):out+="hqdn3d=1.5:1.5:4:4,unsharp=5:5:0.7:5:5:0,"
+    return out
+def smooth_preview(im,c):
+    """Khung xem gan dung cua lam min / cai thien chat luong (cung huong voi ban xuat)."""
+    from PIL import ImageFilter, Image as _I
+    try:a=clamp(float(c.get("sm",0) or 0),0,100)/100
+    except (TypeError,ValueError):a=0
+    if a>.004:im=_I.blend(im,im.filter(ImageFilter.GaussianBlur(1+3*a)),.35+.45*a)
+    if c.get("enh"):im=im.filter(ImageFilter.UnsharpMask(radius=2,percent=70,threshold=2))
+    return im
 def stab_filter(c):
     """Chong rung (kieu CapCut «Ổn định»): deshake cua ffmpeg, chi luc xuat."""
     return "deshake=rx=32:ry=32," if c.get("stab") and not c.get("gap") else ""
@@ -465,14 +495,35 @@ ROUND_WHITE_LOOK = "Đen · nền trắng"
 def palette(name):
     return PALETTES[LOOKS.index(name)] if name in LOOKS else PALETTES[0]
 
+def txs(layer):
+    """Tuy chinh rieng cua lop chu (kieu CapCut «Cơ bản»): fill, stroke, bg, shadow, shc, shd, glow, glw, rot, bub. {} neu khong co."""
+    x=(layer or {}).get("txs")
+    return x if isinstance(x,dict) else {}
+
+def palette_of(layer):
+    """(mau chu, mau vien|None, mau nen|None, co bong) = kieu chu + tuy chinh rieng cua lop."""
+    fg,st,bg,sh=palette((layer or {}).get("look"))
+    x=txs(layer)
+    if x.get("fill"):fg=x["fill"]
+    if "stroke" in x:st=x["stroke"] or None
+    if "bg" in x:bg=x["bg"] or None
+    if "shadow" in x:sh=bool(x["shadow"])
+    return fg,st,bg,sh
+
+BUBBLES=(("pill","Viên thuốc"),("speech","Khung thoại"),("square","Khung vuông"),("note","Ghi chú"))
+
+def bubble_tail(w,h):
+    """Duoi khung thoai (tam giac duoi goc trai), toa do theo hop nen w×h."""
+    return [(w*.18,h-1),(w*.10,h+h*.45),(w*.34,h-1)]
+
 def default_outline(look):
     return 3 if palette(look)[1] else 0
 
 
 def caption_outline(layer,frame_height):
     """Stroke selected at a 1080px reference height, scaled with preview/export."""
-    fg,color,bg,_=palette(layer.get("look"))
-    px=clamp(layer.get("outline_1080",default_outline(layer.get("look"))),0,16)
+    fg,color,bg,_=palette_of(layer)
+    px=clamp(layer.get("outline_1080",default_outline(layer.get("look")) if "stroke" not in txs(layer) else (3 if txs(layer).get("stroke") else 0)),0,16)
     if not px:return None,0.
     if not color:
         r,g,b=(int(fg[i:i+2],16) for i in (1,3,5))
@@ -485,8 +536,8 @@ def bg_round(layer):
 
 
 def custom_bg(layer):
-    return bool(palette(layer.get("look"))[2] and
-                ("bg_round" in layer or "outline_1080" in layer or backdrop_width(layer) is not None or layer.get("look")==ROUND_WHITE_LOOK))
+    return bool(palette_of(layer)[2] and
+                ("bg_round" in layer or "outline_1080" in layer or bool(txs(layer)) or backdrop_width(layer) is not None or layer.get("look")==ROUND_WHITE_LOOK))
 
 
 def box_radius(width,height,percent):
@@ -505,14 +556,14 @@ def _caption_box(content, token, family, size):
 
 def backdrop_width(layer):
     """Optional fixed caption background width as a fraction of the full frame."""
-    if layer.get("bg_width") is not None and palette(layer.get("look"))[2]:
+    if layer.get("bg_width") is not None and palette_of(layer)[2]:
         return clamp(layer["bg_width"],.06,1.)
     return None
 
 
 def backdrop_padding(layer):
     """Extra padding per side as a fraction of the frame, only for fit-to-text backgrounds."""
-    if backdrop_width(layer) is not None or not palette(layer.get("look"))[2]:
+    if backdrop_width(layer) is not None or not palette_of(layer)[2]:
         return 0.
     return clamp(layer.get("bg_pad",0) or 0,0,.12)
 
@@ -627,6 +678,66 @@ def run(cmd,timeout=300):
         tail=(p.stderr.decode("utf-8","replace").strip().splitlines() or ["ffmpeg lỗi"])[-1]
         raise ValueError(tail[:200])
     return p
+SPEED_CURVES={                 # duong cong toc do co san (kieu CapCut): (vi tri 0..1 trong doan nguon, toc do x)
+    "Dựng phim":((0,2.5),(.35,2.5),(.45,.5),(.55,.5),(.65,2.5),(1,2.5)),
+    "Anh hùng":((0,1.2),(.4,1.2),(.5,.25),(.6,1.2),(1,1.2)),
+    "Đạn bắn":((0,3),(.4,.2),(.6,.2),(1,3)),
+    "Nhảy cảnh":((0,1),(.45,1),(.5,5),(.55,1),(1,1)),
+    "Lướt vào":((0,5),(.4,1),(1,1)),
+    "Lướt ra":((0,1),(.6,1),(1,5)),
+    "Chậm dần":((0,2),(1,.4)),
+    "Nhanh dần":((0,.4),(1,2)),
+}
+CURVE_MIN,CURVE_MAX=.1,10.
+def curve_speed(points,u):
+    pts=sorted((clamp(float(a),0,1),clamp(float(b),CURVE_MIN,CURVE_MAX)) for a,b in points)
+    if not pts:return 1.
+    if u<=pts[0][0]:return pts[0][1]
+    for (a,va),(b,vb) in zip(pts,pts[1:]):
+        if u<=b:return va+(vb-va)*(u-a)/max(1e-6,b-a)
+    return pts[-1][1]
+def curve_pieces(points,a,b,piece=.2):
+    """[(giay dau, giay cuoi, toc do)] cua doan nguon a..b chia khuc nho, moi khuc toc do trung binh theo duong cong."""
+    n=max(1,int(math.ceil((b-a)/piece)));out=[]
+    for i in range(n):
+        x0=a+(b-a)*i/n;x1=a+(b-a)*(i+1)/n
+        um=((x0+x1)/2-a)/max(1e-6,b-a)
+        out.append((x0,x1,curve_speed(points,um)))
+    return out
+def curve_length(points,a,b):
+    return sum((x1-x0)/sp for x0,x1,sp in curve_pieces(points,a,b))
+def curve_file(ff,src,dest,a,b,points,audio=True,progress=lambda f:None,cancel=lambda:False,batch=24):
+    """Duong cong toc do (kieu CapCut): doan a..b cua video doi toc do theo duong cong; lam tung cum ~24 khuc nho (nhe RAM) roi noi lai.
+    Tieng doi toc do giu cao do (atempo) cung tung khuc."""
+    import tempfile
+    tmp=Path(tempfile.mkdtemp(prefix="curve-"))
+    try:
+        msg=shell(ff,["-hide_banner","-i",os.fspath(src)],timeout=20).stderr.decode("utf-8","replace")
+        m=re.search(r"(\d+(?:\.\d+)?) fps",msg);fps=float(m.group(1)) if m else 30.
+        pieces=curve_pieces(points,a,b)
+        groups=[pieces[i:i+batch] for i in range(0,len(pieces),batch)]
+        parts=[]
+        for gi,g in enumerate(groups):
+            if cancel():raise InterruptedError("Đã dừng.")
+            g0,g1=g[0][0],g[-1][1]
+            fl=[];cat=[]
+            for k,(x0,x1,sp) in enumerate(g):
+                fl.append(f"[0:v]trim=start={x0-g0:.6f}:end={x1-g0:.6f},setpts=(PTS-STARTPTS)/{sp:.6f}[v{k}]")
+                if audio:fl.append(f"[0:a]atrim=start={x0-g0:.6f}:end={x1-g0:.6f},asetpts=PTS-STARTPTS{tempo_chain(sp) or ''},aresample=48000[a{k}]")
+                cat.append(f"[v{k}]"+(f"[a{k}]" if audio else ""))
+            fl.append("".join(cat)+f"concat=n={len(g)}:v=1:a={1 if audio else 0}[cv]"+("[ca]" if audio else ""))
+            fl.append(f"[cv]fps={fps:g},format=yuv420p[ov]")
+            script=tmp/("g%04d.txt"%gi);script.write_text(";\n".join(fl),encoding="utf-8")
+            out=tmp/("g%04d.mkv"%gi)
+            cmd=[ff,"-hide_banner","-nostdin","-y","-loglevel","error","-ss","%.4f"%g0,"-t","%.4f"%(g1-g0+.05),"-i",os.fspath(src),
+                 filter_file_option(ff),os.fspath(script),"-map","[ov]"]+(["-map","[ca]","-c:a","pcm_s16le","-ar","48000","-ac","2"] if audio else [])
+            run(cmd+["-c:v","libx264","-preset","veryfast","-crf","16",os.fspath(out)],timeout=900)
+            parts.append(out);progress((gi+1)/len(groups))
+        lst=tmp/"list.txt";lst.write_text("".join("file '%s'\n"%p.name for p in parts),encoding="utf-8")
+        run([ff,"-hide_banner","-nostdin","-y","-loglevel","error","-f","concat","-safe","0","-i",os.fspath(lst),"-c","copy",os.fspath(dest)],timeout=900)
+        return dest
+    finally:
+        shutil.rmtree(tmp,ignore_errors=True)
 def reverse_file(ff,src,dest,a,b,audio=True,piece=4.,progress=lambda f:None,cancel=lambda:False):
     """Phat nguoc doan a..b cua video (kieu CapCut «Đảo ngược»): cat tung khuc ~4 giay, dao tung khuc (it RAM, hop may 4 GB) roi noi lai theo thu tu nguoc."""
     import tempfile
@@ -748,6 +859,11 @@ def text_tags(o,x,y,size,w,h,st,en,alphas=None):
         back=r"\alpha&H00&" if not alphas else r"\1a&H%02X&\3a&H%02X&\4a&H%02X&"%(alphas[0],alphas[0],alphas[1])
         for a in cycles(700):extra.append(r"\t(%d,%d,\alpha&HFF&)\t(%d,%d,%s)"%(a+200,a+350,a+350,a+500,back))
     level=(r"\1a&H%02X&\3a&H%02X&\4a&H%02X&"%(alphas[0],alphas[0],alphas[1])) if alphas else ""
+    kfm=o.get("_kfmove")
+    if kfm and not pos.startswith(r"\move"):                                 # khung hinh chinh: doan nay di tu diem dau toi diem cuoi, co chu doi deu
+        pos=r"\move(%d,%d,%d,%d,0,%d)"%(kfm[0],kfm[1],kfm[2],kfm[3],ms(D))
+        if abs(kfm[4]-kfm[5])>.005:extra.insert(0,r"\fscx%d\fscy%d\t(0,%d,\fscx%d\fscy%d)"%(round(kfm[4]*100),round(kfm[4]*100),ms(D),round(kfm[5]*100),round(kfm[5]*100)))
+        elif abs(kfm[4]-1)>.005:extra.insert(0,r"\fscx%d\fscy%d"%(round(kfm[4]*100),round(kfm[4]*100)))
     return r"{\an5"+pos+r"\fs%d"%size+level+(r"\fad(%d,%d)"%(fin,fout) if fin or fout else "")+"".join(extra)+"}"
 
 def marquee_x(o,w,size,kind):
@@ -826,7 +942,7 @@ def char_ass(o,caption,alphas=None):
     ms=lambda v:max(0,int(round(v*1000)))
     show=(r"\1a&H%02X&\3a&H%02X&\4a&H%02X&"%(alphas[0],alphas[0],alphas[1])) if alphas else r"\alpha&H00&"
     hide=r"\alpha&HFF&"
-    fg=ass_colour(palette(o.get("look"))[0])[4:].upper()
+    fg=ass_colour(palette_of(o)[0])[4:].upper()
     out=[];i=0
     for txt,sp in units:
         if sp:
@@ -894,9 +1010,40 @@ def kara_ass(o,caption):
         if x.isspace():
             out.append(r"\N" if "\n" in x else " ");continue
         out.append("{\\k%d}%s"%(max(1,round((ends[wi]-ks[wi])*100)),safe_ass(x)));wi+=1
-    hl=ass_colour(kara_colour(o))[4:].upper();fg=ass_colour(palette(o.get("look"))[0])[4:].upper()
+    hl=ass_colour(kara_colour(o))[4:].upper();fg=ass_colour(palette_of(o)[0])[4:].upper()
     return "{\\1c&H%s&\\2c&H%s&}"%(hl,fg)+"".join(out)
+def kf_text_events(items,w,h):
+    """Chu co khung hinh chinh -> nhieu dong ASS noi tiep (moi khoang giua hai diem mot dong, \\move + co chu doi deu); hoat anh vao o dong dau, ra o dong cuoi."""
+    out=[]
+    for o in items:
+        if o.get("kind")!="text" or not KF.has(o):
+            out.append(o);continue
+        st=float(o.get("start",0));en=float(o.get("end",st));D=max(.01,en-st)
+        base=clamp(o.get("size",.048),.01,.32)
+        segs=KF.segments(o,D)
+        for n,(a,b) in enumerate(segs):
+            pa,pb=KF.apply_layer(o,a),KF.apply_layer(o,b)
+            seg=dict(o,start=st+a,end=st+b,size=base)
+            seg.pop("kf",None)
+            if n>0:seg["anim_in"]="Không"
+            if n<len(segs)-1:seg["anim_out"]="Không"
+            if seg.get("anim_loop") in MARQUEE:seg["anim_loop"]="Không"
+            px=lambda v,s_:round(clamp(v,*TEXT_CENTER)*s_)
+            seg["_kfmove"]=(px(pa["x"],w),px(pa["y"],h),px(pb["x"],w),px(pb["y"],h),clamp(pa["size"],.01,.32)/base,clamp(pb["size"],.01,.32)/base)
+            out.append(seg)
+    return out
+def txs_tags(o,h):
+    """The ASS ghi de cho tuy chinh rieng: mau chu, mau / co bong, xoay."""
+    X=txs(o);t=""
+    if X.get("fill"):t+=r"\1c&H%s&"%ass_colour(X["fill"])[4:].upper()
+    if X.get("shadow"):
+        t+=r"\4c&H%s&\shad%.2f"%(ass_colour(X.get("shc") or "#000000")[4:].upper(),max(0.,float(X.get("shd",5) or 0))*h/1080)
+    elif "shadow" in X:t+=r"\shad0"
+    if X.get("rot"):t+=r"\frz%.2f"%(-float(X["rot"]))
+    return "{"+t+"}" if t else ""
+
 def make_ass(items,w,h):
+    items=kf_text_events(items,w,h)
     head=f"""[Script Info]
 ScriptType: v4.00+
 PlayResX: {w}
@@ -914,20 +1061,22 @@ Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour,
         if o.get("kind")!="text" or not str(o.get("text","")).strip(): continue
         font=re.sub(r"[,\r\n]", " ",str(o.get("font","Arial")))[:100]
         look=o.get("look",LOOKS[0]); i=LOOKS.index(look) if look in LOOKS else 0
-        vector=custom_bg(o)
-        key=font,i,vector
+        vector=custom_bg(o);pal=palette_of(o);X=txs(o)
+        key=font,pal,vector
         if key not in styles: styles[key]=f"L{len(styles)}"
         size=round(clamp(o.get("size",.048),.01,.32)*h)
         x=round(clamp(o.get("x",.5),*TEXT_CENTER)*w); y=round(clamp(o.get("y",.87),*TEXT_CENTER)*h)      # chu keo ra sat / ra ngoai mep khung nhu CapCut (phan ra ngoai bi cat)
         st=clamp(o.get("start",0),0,1e7); en=clamp(o.get("end",st),st+.01,1e7+1)
-        tags=text_tags(o,x,y,size,w,h,st,en,ass_alphas(o,0x55 if PALETTES[i][3] else 0))
+        tags=text_tags(o,x,y,size,w,h,st,en,ass_alphas(o,0x55 if pal[3] else 0))
+        if X:tags+=txs_tags(o,h)
         if wrap_width(o) is not None or vector:tags+=r"{\q2}"
         caption=wrapped_text(o,w,h)
         times=f"{timestamp(st)},{timestamp(en)},{styles[key]},,0,0,0,,"
         if vector:
             bw,bh=caption_box(o,caption,size,w)
-            bg=PALETTES[i][2]
+            bg=pal[2]
             path=rounded_ass_path(bw,bh,box_radius(bw,bh,bg_round(o)))
+            if X.get("bub")=="speech":path+=" m "+" l ".join("%d %d"%(round(a),round(b)) for a,b in bubble_tail(bw,bh))
             rgb=ass_colour(bg)[4:].upper()
             vector_tags=r"{\bord0\shad0\1c&H%s&\p1}"%rgb
             events.append(f"Dialogue: 0,{times}{tags}{vector_tags}{path}")
@@ -935,10 +1084,14 @@ Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour,
             color,px=caption_outline(o,h)
             stroke=(r"\3c&H%s&"%ass_colour(color)[4:].upper()) if color else ""
             tags+="{"+r"\bord%.3f"%px+stroke+"}"
-        events.append(f"Dialogue: {int(vector)},{times}{tags}{kara_ass(o,caption) or char_ass(o,caption,ass_alphas(o,0x55 if PALETTES[i][3] else 0)) or safe_ass(caption)}")
+        body=kara_ass(o,caption) or char_ass(o,caption,ass_alphas(o,0x55 if pal[3] else 0)) or safe_ass(caption)
+        if X.get("glow"):                                     # ruc sang: ban sao chu mo, vien day mau sang, nam duoi chu
+            g=max(1.,float(X.get("glw",8) or 8))*h/1080
+            events.append(f"Dialogue: {int(vector)},{times}{tags}"+"{"+r"\1a&HFF&\3c&H%s&\bord%.2f\blur%.2f\shad0"%(ass_colour(X["glow"])[4:].upper(),g,g*1.2)+"}"+body)
+        events.append(f"Dialogue: {int(vector)+(1 if X.get('glow') else 0)},{times}{tags}{body}")
     # generate headers after gathering style keys
-    for (font,i,vector),name in styles.items():
-        fg,stroke,bg,has_shadow=PALETTES[i]
+    for (font,pal,vector),name in styles.items():
+        fg,stroke,bg,has_shadow=pal
         if vector:bg=None
         fill=ass_colour(fg);back=ass_colour("#000000","55" if has_shadow else "00")
         border,outline,shadow=(3 if bg else 1,7 if bg else (3 if stroke else 0),5 if has_shadow else 0)
@@ -1039,7 +1192,9 @@ def cut_clip(clips,index,t,mode,fps=30):
     cut=a+delta*sp                                         # vach phat tinh theo TIMELINE -> doi sang giay nguon theo toc do
     if min(cut-a,b-cut)/sp<.04:raise ValueError("Đặt vạch phát vào bên trong clip, không sát mép.")
     left=dict(old,**{"out":cut});right=dict(old,**{"in":cut})
-    left.pop("fo",None);right.pop("fi",None)              # mo dan vao chi o dau clip, mo dan ra chi o cuoi: cat doi thi moi nua giu mot dau
+    if KF.has(old):right=copy.deepcopy(right);KF.shift(right,delta)          # khung hinh chinh cua phan sau giu dung cho tren timeline
+    left.pop("fo",None);right.pop("fi",None)
+    left.pop("tro",None);left.pop("trod",None);right.pop("tr",None);right.pop("trd",None)        # hoat anh vao o dau clip, ra o cuoi: cat doi thi moi nua giu mot cai              # mo dan vao chi o dau clip, mo dan ra chi o cuoi: cat doi thi moi nua giu mot dau
     if mode=="head":pieces=[right];selected=index;playhead=before
     elif mode=="tail":pieces=[left];selected=index;playhead=before+delta
     elif mode=="split":pieces=[left,right];selected=index+1;playhead=before+delta
@@ -1280,13 +1435,15 @@ def build(ff,p,tmp,encoder,output,opts=None,part="all",window=None,tag=""):
         slow=f",setpts=(PTS-STARTPTS)/{sp:.6f}" if abs(sp-1.)>=.0005 else ""        # tocdo clip: keo gian / nen thoi gian hinh truoc khi lay mau lai theo fps
         blank=",drawbox=x=0:y=0:w=iw:h=ih:color=black:t=fill" if c.get("blank") else ""      # hang Video bi an: hinh den (tieng giu nguyen)
         flip=("hflip," if "h" in str(c.get("flip") or "") else "")+("vflip," if "v" in str(c.get("flip") or "") else "")        # lat ngang / doc (soi guong) truoc khi co khung
-        place=xform_filter(w,h,c) if has_xform(c) else f"scale={w}:{h}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2"      # hinh bi keo / co gian: dat theo (zoom, ox, oy); khong thi vua khung nhu cu
-        pre=crop_filter(c)+stab_filter(c)+edit_adjust.ffmpeg_pre(c)      # cat khung + chong rung + xoay + chinh mau / bo loc: truoc buoc dat hinh vao khung (thanh den hai ben khong bi doi mau)
+        place=xform_filter(w,h,c) if has_xform(c) and not KF.has(c) else f"scale={w}:{h}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2"      # hinh bi keo / co gian: dat theo (zoom, ox, oy); khong thi vua khung nhu cu
+        pre=crop_filter(c)+stab_filter(c)+smooth_filter(c)+edit_adjust.ffmpeg_pre(c)      # cat khung + chong rung + xoay + chinh mau / bo loc: truoc buoc dat hinh vao khung (thanh den hai ben khong bi doi mau)
         lo=float(c.get("_t0",0.));whole=float(c.get("_dur",amount(c)))       # doan xuat song song cat giua clip: mo dan van tinh theo ca clip
         fade=edit_adjust.ffmpeg_fade_video(c,whole,lo)
-        mot=(","+motion_filter(w,h,c,lo,whole,i)) if has_motion(c) else ""      # Tu dung: phong cham / giat zoom / lia ngang (sau khi dat hinh vao khung: khung luon kin)
+        mot=KF.clip_filter(w,h,c,lo,i)                                         # khung hinh chinh: thu phong / vi tri doi theo diem (kieu CapCut)
+        mot+=(","+motion_filter(w,h,c,lo,whole,i)) if has_motion(c) else ""      # Tu dung: phong cham / giat zoom / lia ngang (sau khi dat hinh vao khung: khung luon kin)
         mot+=edit_vfx.ffmpeg(c,w,h,lo,i,tmp)                                     # hieu ung dong (rung, nhip phong, guong, chia o...): ca khung, cung cong thuc voi khung xem
         mot+=trans_filter(c,lo,w,h,i)                                        # chuyen canh vao: chop / phong / truot / quet / xoay... o dau canh
+        mot+=edit_vfx.trans_out_ffmpeg(c,w,h,lo,i,whole)                     # hoat anh ra (kieu CapCut «Ra»): cung cong thuc, dem nguoc tu cuoi clip
         if want_v and blur_bg(c):                                            # nguyen hinh tren nen mo cua chinh no
             r=max(4,min(w,h)//24)
             f.append(f"[{idx}:v]{flip}{pre}split[bga{i}][bgb{i}]")
@@ -1294,6 +1451,9 @@ def build(ff,p,tmp,encoder,output,opts=None,part="all",window=None,tag=""):
             f.append(f"[bgb{i}]scale={w}:{h}:force_original_aspect_ratio=decrease:force_divisible_by=2[bgd{i}]")
             f.append(f"[bgc{i}][bgd{i}]overlay=(W-w)/2:(H-h)/2,setsar=1{blank}{slow},fps={fps},format=yuv420p{mot}{fade},setpts=PTS-STARTPTS[v{i}]")
         elif want_v:f.append(f"[{idx}:v]{flip}{pre}{place},setsar=1{blank}{slow},fps={fps},format=yuv420p{mot}{fade},setpts=PTS-STARTPTS[v{i}]")
+        if want_v and edit_mask.get(c) and f and f[-1].endswith(f"[v{i}]"):      # mat na (kieu CapCut): ngoai mat na la den
+            mk=edit_mask.ffmpeg(edit_mask.get(c),w,h,tmp,f"c{i}")
+            f[-1]=f[-1][:-len(f"[v{i}]")]+f",format=rgba[mka{i}];movie={mk},format=gray[mkb{i}];[mka{i}][mkb{i}]alphamerge,premultiply=inplace=1,format=yuv420p[v{i}]"
         if silent:pass
         elif c.get("audio") and cg>0:
             f.append(f"[{idx}:a]aresample=48000,aformat=channel_layouts=stereo,asetpts=PTS-STARTPTS{tempo_chain(sp)}{denoise_chain(c)},volume={cg:.4f}{edit_adjust.ffmpeg_fade_audio(c,whole,lo)},apad,atrim=duration={amount(c):.6f}[b{i}]")
@@ -1315,11 +1475,43 @@ def build(ff,p,tmp,encoder,output,opts=None,part="all",window=None,tag=""):
         kind=o["kind"]
         if kind not in ("blur","image","video"): return
         x,y,ww,hh=rect(o,w,h,kind=="blur")
+        if kind=="image" and edit_mask.get(o) and not str(o.get("path","")).lower().endswith((".gif",".apng")):      # mat na tren anh: nuong vao ban PNG tam
+            try:
+                from PIL import Image as _I
+                with _I.open(o["path"]) as im_:pic=im_.convert("RGBA")
+                pic=edit_mask.apply(pic,edit_mask.get(o));mp=Path(tmp)/f"masked_{j}.png";pic.save(mp)
+                o=dict(o,path=os.fspath(mp));o.pop("mask",None)
+            except Exception:pass
         enable="enable='"+"+".join(f"between(t,{st:.6f},{en:.6f})" for st,en in times)+"'"
         if kind=="blur":
             rad=min(max(1,int(o.get("strength",16))),max(1,min(ww,hh)//4-1))
             f.extend((f"[{last}]split[keep{j}][patch{j}]",f"[patch{j}]crop={ww}:{hh}:{x}:{y},boxblur={rad}:2[patchout{j}]",
                       f"[keep{j}][patchout{j}]overlay={x}:{y}:{enable}[over{j}]"))
+        elif KF.has(o) and not str(o.get("path","")).lower().endswith((".gif",".apng")):      # khung hinh chinh: vi tri / kich thuoc doi theo diem (kieu CapCut)
+            st,en=times[0]
+            T=f"(t-{st:.6f})"
+            X,Y,WF,HF=(KF.expr(o,k,T) for k in ("x","y","w","h"))
+            mix=f",colorchannelmixer=aa={opacity(o):.3f}" if opacity(o)<.999 else ""
+            if kind=="video":
+                skip=math.floor((t0-st-1.)*fps)/fps if window and t0-st>1. else 0.
+                tail=min(en,t0+dur+.5)-st-skip if window else en-st
+                cmd.extend(("-ss",f"{max(0.,float(o.get('in',0))+skip):.3f}","-t",f"{tail:.3f}","-i",o["path"]))
+                head=f"[{idx}:v]setpts=PTS-STARTPTS+{st+skip:.6f}/TB,{chroma_filter(o)}"
+                vsrc[id(o)]=idx
+                mki=bgmask_input(o,skip,tail)
+                if mki:
+                    cmd.extend(mki);idx+=1
+                    f.append(f"[{idx}:v]setpts=PTS-STARTPTS+{st+skip:.6f}/TB,format=gray[mkr{j}]")
+                    f.append(f"[{idx-1}:v]setpts=PTS-STARTPTS+{st+skip:.6f}/TB,{chroma_filter(o)}format=rgba[vsr{j}]")
+                    f.append(f"[mkr{j}][vsr{j}]scale2ref[mks{j}][vss{j}];[vss{j}][mks{j}]alphamerge[vam{j}]")
+                    head=f"[vam{j}]"
+            else:
+                cmd.extend(("-loop","1","-framerate",str(fps),"-t",f"{max(.1,en-st)+.1:.3f}","-i",o["path"]))
+                head=f"[{idx}:v]setpts=PTS-STARTPTS+{st:.6f}/TB,"
+            k=f"min({w}*max(0.02,{WF})/iw,{h}*max(0.02,{HF})/ih)"
+            f.extend((f"{head}format=rgba,scale=w='max(2,trunc(iw*{k}/2)*2)':h='max(2,trunc(ih*{k}/2)*2)':eval=frame{mix}[asset{j}]",
+                      f"[{last}][asset{j}]overlay=x='({X})*W-overlay_w/2':y='({Y})*H-overlay_h/2':eval=frame:eof_action=pass:{enable}[over{j}]"))
+            idx+=1
         elif kind=="video":                              # video chong (hinh trong hinh): doc tu diem `in`, hien tu `start` den `end`
             st,en=times[0]
             skip=math.floor((t0-st-1.)*fps)/fps if window and t0-st>1. else 0.        # khoang xuat song song: video chong da chay tu truoc -> tua thang toi do (khong giai ma tu dau)
@@ -1327,9 +1519,24 @@ def build(ff,p,tmp,encoder,output,opts=None,part="all",window=None,tag=""):
             cmd.extend(("-ss",f"{max(0.,float(o.get('in',0))+skip):.3f}","-t",f"{tail:.3f}","-i",o["path"]))
             mix=f",colorchannelmixer=aa={opacity(o):.3f}" if opacity(o)<.999 else ""
             key=chroma_filter(o)
-            f.extend((f"[{idx}:v]setpts=PTS-STARTPTS+{st+skip:.6f}/TB,scale={ww}:{hh}:force_original_aspect_ratio=decrease,{key}format=rgba{mix}[asset{j}]",
+            mki=bgmask_input(o,skip,tail)
+            src_lbl=f"[{idx}:v]setpts=PTS-STARTPTS+{st+skip:.6f}/TB,"
+            if mki:                                       # «Xóa nền người»: ghep video mat na lam kenh trong suot
+                vsrc[id(o)]=idx
+                cmd.extend(mki);idx+=1
+                f.append(f"[{idx}:v]setpts=PTS-STARTPTS+{st+skip:.6f}/TB,format=gray[mkr{j}]")
+                f.append(f"{src_lbl}{key}format=rgba[vsr{j}]")
+                f.append(f"[mkr{j}][vsr{j}]scale2ref[mks{j}][vss{j}];[vss{j}][mks{j}]alphamerge[vam{j}]")
+                src_lbl=f"[vam{j}]";key=""
+            lm=edit_mask.get(o)
+            if lm:                                        # mat na tren video chong: trong suot ngoai mat na
+                mk=edit_mask.ffmpeg(lm,ww,hh,tmp,f"l{j}")
+                f.append(f"{src_lbl}scale={ww}:{hh}:force_original_aspect_ratio=decrease,{key}format=rgba[asr{j}]")
+                f.append(f"movie={mk},format=gray[mkm{j}];[mkm{j}][asr{j}]scale2ref[mkn{j}][asq{j}];[asq{j}][mkn{j}]alphamerge[asm{j}]")
+                src_lbl=f"[asm{j}]";key=""
+            f.extend((f"{src_lbl}"+("format=rgba"+mix if lm else f"scale={ww}:{hh}:force_original_aspect_ratio=decrease,{key}format=rgba{mix}")+f"[asset{j}]",
                       f"[{last}][asset{j}]overlay=x={x}+({ww}-overlay_w)/2:y={y}+({hh}-overlay_h)/2:eof_action=pass:{enable}[over{j}]"))
-            vsrc[id(o)]=idx
+            if not mki:vsrc[id(o)]=idx
             idx+=1
         elif has_anim(o) or o["path"].lower().endswith((".gif",".apng")):
             st,en=times[0]

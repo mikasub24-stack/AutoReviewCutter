@@ -52,6 +52,8 @@ class ProTk(unittest.TestCase):
         pg.p["source_gain"] = .25
         pg.undo, pg.redo = [], []
         pg.sel, pg.t = ("clips", 0), 1.
+        pg._clip_tab = "basic"
+        pg._slide_undo = pg._mask_undo = pg._txs_undo = False
         pg.frame = None
         pg.frame_key = None
         for var, v in ((pg.tts_fx, "Không"), (pg.tts_pitch, "0"), (pg.tts_gain, "1"), (pg.tts_speed, "1"), (pg.tts_voice, "Giọng đang chọn ở tab Lồng tiếng")):
@@ -61,10 +63,15 @@ class ProTk(unittest.TestCase):
 
     def test_every_new_row_is_a_slider_and_shows_for_a_video_clip(self):
         pg = self.page
+        seen = set()                                                     # 2.6.39: cac hang nam o cac tab Video / Am thanh / Toc do / Dieu chinh / Hieu ung
+        for tab, _ in pg.CLIP_TABS:
+            pg._clip_tab = tab; pg.inspect()
+            seen |= {k for k, r in pg.inspect_rows.items() if r.winfo_manager() and (k not in pg.pair_halves or pg.pair_halves[k][0].winfo_manager())}
+        pg._clip_tab = "basic"; pg.inspect()
         for k in ("adj_br", "adj_ct", "adj_sa", "adj_wm", "adj_hu", "adj_fi", "adj_fo", "zoom", "ox", "oy", "gain") + tuple("adj_" + k for k in self.FX.KEYS):
             self.assertIn(k, pg.gloss, k)
-            self.assertTrue(pg.inspect_rows[k].winfo_manager(), k)
-        self.assertTrue(pg.inspect_rows["sec_fx"].winfo_manager())
+            self.assertIn(k, seen, k)
+        self.assertIn("sec_adj", seen)
 
     def test_dragging_applies_live_and_is_one_undo_step(self):
         pg = self.page
@@ -89,6 +96,7 @@ class ProTk(unittest.TestCase):
 
     def test_real_mouse_on_the_slider_changes_the_value(self):
         pg = self.page
+        pg._clip_tab = "adjust"; pg.inspect()
         bar = pg.gloss["adj_sa"]
         self.root.update()
         w = bar.winfo_width()
@@ -323,12 +331,44 @@ class ProTk(unittest.TestCase):
         finally:
             pg.ff = old_ff
 
+    def test_keyframes_add_follow_and_sync(self):
+        pg = self.page
+        import edit_keyframes as KF
+        pg.p["layers"] = [dict(kind="image", path=str(self.png), start=0., end=4., x=.3, y=.5, w=.2, h=.2)]
+        pg.sel, pg.t = ("layers", 0), .5
+        pg.inspect(); self.root.update()
+        self.assertTrue(pg.kf_bar.winfo_manager())
+        pg.toggle_keyframe()
+        lay = pg.p["layers"][0]
+        self.assertEqual(len(KF.points(lay)), 1)
+        pg.t = 2.5; pg.inspect()
+        lay["x"] = .7; pg._kf_sync()                       # keo lop sang phai o vach phat moi -> tu them diem
+        self.assertEqual([p["t"] for p in KF.points(lay)], [.5, 2.5])
+        self.assertAlmostEqual(KF.value(lay, "x", 1.5), .5)
+        pg.t = 1.5; pg.draw(request=False)
+        self.assertAlmostEqual(lay["x"], .5, places=4)      # o thuoc tinh theo gia tri tai vach phat
+        pg.kf_jump(1); self.assertAlmostEqual(pg.t, 2.5)
+        pg.kf_jump(-1); self.assertAlmostEqual(pg.t, .5)
+        pg.toggle_keyframe()
+        self.assertEqual(len(KF.points(lay)), 1)
+        pg.do_undo()
+        self.assertEqual(len(KF.points(pg.p["layers"][0])), 2)
+        pg.sel, pg.t = ("clips", 0), 1.
+        pg.inspect(); self.root.update()
+        pg.toggle_keyframe()
+        pg.t = 3.; pg.inspect()
+        pg.fields["zoom"].set("150"); pg.live_param("zoom")
+        c = pg.p["clips"][0]
+        self.assertEqual([p["t"] for p in KF.points(c)], [1., 3.])
+        self.assertAlmostEqual(KF.value(c, "zoom", 2., True), 1.25, places=3)
+
     def test_chroma_key_on_video_layer(self):
         pg = self.page
         pg.p["layers"] = [dict(kind="video", path=str(self.vid), start=0, end=3, x=.5, y=.5, w=.3, h=.3, **{"in": 0.}, max=3., audio=False, gain=0.)]
-        pg.sel = ("layers", 0)
+        pg.sel = ("layers", 0); pg._clip_tab = "bg"                       # 2.6.39: xoa nen mau / xoa nen nguoi o tab «Xóa nền»
         pg.inspect(); self.root.update()
         self.assertTrue(pg.layer_tools.winfo_manager())
+        self.assertTrue(pg.bg_tools.winfo_manager())
         pg.ck_var.set("Xanh lá"); pg.set_layer_key()
         self.assertEqual(pg.p["layers"][0]["ck"], "Xanh lá")
         pg.ck_var.set("Không"); pg.set_layer_key()
@@ -408,6 +448,62 @@ class ProTk(unittest.TestCase):
         pg.p["clips"][0].update(fxblur=30., fxpix=20., hu=15., flt="Neon")
         pg.reset_adjust()
         self.assertTrue(self.A.is_default(pg.p["clips"][0]))
+
+
+    def test_capcut_tabs_mask_text_style_and_subtitle_export_2639(self):
+        """2.6.39: tab Video/Am thanh/Toc do/Dieu chinh/Hieu ung, mat na, kieu chu rieng, luoi giong, xuat SRT/TXT."""
+        import edit_mask, edit_render as core
+        pg = self.page
+        pg.sel = ("clips", 1); pg._clip_tab = "basic"; pg.inspect(); self.root.update()
+        self.assertTrue(pg.clip_tabs.winfo_ismapped())
+        pg.show_clip_tab("mask"); self.root.update()
+        self.assertTrue(pg.mask_box.winfo_ismapped())
+        pg.mask_pick("circle")
+        self.assertEqual(edit_mask.get(pg.p["clips"][1])["t"], "circle")
+        pg.mask_vars["fe"].set("20"); pg.mask_set("fe", None, final=True)
+        self.assertAlmostEqual(pg.p["clips"][1]["mask"]["fe"], 20.)
+        pg.do_undo(); pg.do_undo()
+        self.assertIsNone(edit_mask.get(pg.p["clips"][1]))
+        pg.sel = ("clips", 1); pg.show_clip_tab("adjust"); self.root.update()
+        self.assertFalse(pg.mask_box.winfo_ismapped())
+        self.assertTrue(pg.inspect_rows["adj_br"].winfo_manager())
+        self.assertFalse(pg.inspect_rows["zoom"].winfo_manager())
+        pg.apply_adj_preset("Ấm", dict(wm=30))
+        self.assertEqual(pg.p["clips"][1].get("wm"), 30.)
+        pg._clip_tab = "basic"
+        for k in ("vfx", "tr", "flt", "caps", "adjust", "media"):
+            pg.show_cat(k); self.root.update()
+        pg.look_query.set("hoang hon"); pg.show_looks("flt", keep=True)
+        self.assertIn("Hoàng hôn", pg.look_cells); self.assertNotIn("Ấm", pg.look_cells)
+        pg.look_query.set("")
+        pg.p["layers"] = [dict(kind="text", text="Một", start=0, end=2, x=.5, y=.5, size=.06, font="Be Vietnam Pro", font_file="@Be Vietnam Pro", look=core.PLAIN_LOOK),
+                          dict(kind="text", text="Hai", start=2, end=4, x=.5, y=.5, size=.06, font="Be Vietnam Pro", font_file="@Be Vietnam Pro", look=core.PLAIN_LOOK)]
+        pg.sel = ("layers", 0); pg._text_tab = "edit"; pg.inspect(); pg.draw(); self.root.update()
+        pg.txs_on["glow"].set(True); pg.txs_toggle("glow")
+        pg.txs_vars["rot"].set("15"); pg.txs_num("rot", None, final=True)
+        pg.txs_bubble("speech")
+        x = core.txs(pg.p["layers"][0])
+        self.assertTrue(x.get("glow")); self.assertEqual(x.get("rot"), 15.); self.assertEqual(x.get("bub"), "speech")
+        ass = core.make_ass(pg.p["layers"], 1920, 1080)
+        self.assertIn(r"\frz-15", ass); self.assertIn(r"\blur", ass)
+        pg.draw(); self.root.update()
+        self.assertIsNotNone(pg._rot_btn); self.assertIsNotNone(pg._del_btn)
+        out = self.d / "subs.txt"
+        self.assertEqual(pg.export_subs(out), out)
+        self.assertEqual(out.read_text(encoding="utf-8").splitlines(), ["Một", "Hai"])
+        srt = self.d / "subs.srt"; pg.export_subs(srt)
+        self.assertIn("00:00:02,000 --> 00:00:04,000", srt.read_text(encoding="utf-8-sig"))
+        pg._text_tab = "tts"; pg.inspect(); self.root.update()
+        pg._voice_all = ("Giọng đang chọn ở tab Lồng tiếng", "CapCut · A (vi-VN) · a1", "Microsoft · B · en-US-BNeural")
+        pg._voice_set_cat("Tiếng Việt"); self.root.update()
+        self.assertEqual(list(pg.voice_cells), ["CapCut · A (vi-VN) · a1"])
+        pg.voice_cells["CapCut · A (vi-VN) · a1"].event_generate("<Button-1>"); self.root.update()
+        self.assertEqual(pg.tts_voice.get(), "CapCut · A (vi-VN) · a1")
+        pg._text_tab = "anim"; pg.inspect(); self.root.update()
+        self.assertTrue(pg.inspect_rows["anim_di"].winfo_manager())
+        pg.fields["anim_di"].set("1.2"); pg.apply()
+        self.assertEqual(pg.p["layers"][0].get("anim_dur_in"), 1.2)
+        pg._text_tab = "edit"
 
 
 if __name__ == "__main__":

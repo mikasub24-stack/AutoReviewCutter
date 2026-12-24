@@ -26,7 +26,7 @@ class SideCompact(unittest.TestCase):
             saved = []
             r.cfg = {"side_compact": False}; r.nav = {}; r.show_tab = lambda k: None; r.show_changes = lambda: None
             r.save_cfg = lambda: saved.append(dict(r.cfg))
-            for n in ("build_sidebar", "set_side_compact"):
+            for n in ("build_sidebar", "set_side_compact", "_side_arrow", "_side_tick"):
                 setattr(r, n, types.MethodType(getattr(A.App, n), r))
             r.build_sidebar(); r.update()
             full = {k: it.lb.cget("text") for k, it in r.nav.items()}

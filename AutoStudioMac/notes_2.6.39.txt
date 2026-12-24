@@ -1,0 +1,12 @@
+Auto Studio 2.6.39
+
+- Giao diện Edit kiểu CapCut: thanh tab ngang có biểu tượng, bảng thuộc tính chia tab.
+- Bộ lọc, hiệu ứng, chuyển cảnh: cột nhóm, ô tìm, yêu thích.
+- Mặt nạ (6 hình) cho clip, ảnh, video chồng.
+- Keyframe cho clip, ảnh, video chồng, chữ.
+- Đường cong tốc độ (8 kiểu + tự vẽ).
+- Xóa nền người cho ảnh và video chồng (chạy card nếu có).
+- Ghi âm giọng.
+- Chữ: tô viền, phông nền, rực sáng, bóng, xoay, bong bóng, mẫu văn bản, lưu cài đặt sẵn.
+- Kho giọng dạng lưới, xuất phụ đề SRT / TXT, chỉnh thời lượng hoạt ảnh.
+- Nút thu gọn thanh bên dễ nhìn hơn.

@@ -7,7 +7,7 @@ NAME = "Auto Studio"
 SLUG = "AutoStudio"                           # ten tep / thu muc / exe (khong dau cach)
 TAGLINE = "Dịch · Lồng tiếng · Khớp hình"
 SUBTITLE = "Giọng CapCut theo tệp SRT, chèn thẳng vào project, tự căn chỉnh video theo lời đọc"
-VERSION = "2.6.38"
+VERSION = "2.6.39"
 OLD_NAMES = ("CapCutTTS",)                    # ten cu: thu muc du lieu cu duoc chuyen sang ten moi lan dau chay
 TRACK = "TTS_CapCut"                          # ten track audio trong CapCut (giu nguyen de project cu van nhan ra)
 BAK_TAG = ".bak_autostudio_"                     # duoi ban sao luu draft_content.json
@@ -40,6 +40,21 @@ def self_cmd(args=()):
 
 # Lich su phien ban (moi nhat truoc). Hien trong hop thoai 'Có gì mới' va ghi vao README.
 CHANGELOG = [
+    ("2.6.39", [
+        "Edit: giao diện kiểu CapCut: thanh tab ngang có biểu tượng trên kho tư liệu (Tư liệu, Âm thanh, Văn bản, Nhãn dán, Hiệu ứng, Chuyển cảnh, Bộ lọc, Chú thích, Điều chỉnh, Phím tắt).",
+        "Edit: Bộ lọc, Hiệu ứng, Chuyển cảnh có cột nhóm bên trái, ô tìm (gõ không dấu cũng được) và ★ Yêu thích (chuột phải vào ô).",
+        "Edit: bảng thuộc tính của clip chia tab Video (Cơ bản | Mặt nạ), Âm thanh, Tốc độ, Điều chỉnh, Hiệu ứng như CapCut.",
+        "Edit: Mặt nạ cho clip, ảnh và video chồng: Chia đôi, Dải phim, Hình tròn, Hình chữ nhật, Ngôi sao, Trái tim; vị trí, xoay, rộng cao, làm mờ viền, bo góc, đảo ngược.",
+        "Edit: Keyframe (khung hình chính) cho clip, ảnh, video chồng và chữ: ◆ thêm điểm ở vạch phát, ◀ ▶ nhảy giữa các điểm.",
+        "Edit: Đường cong tốc độ: 8 kiểu có sẵn (Dựng phim, Anh hùng, Đạn bắn...) và tự vẽ 6 điểm, ở tab Tốc độ.",
+        "Edit: 👤 Xóa nền người cho ảnh và video chồng (mô hình U²-Net, chạy card nếu có), bấm «Bỏ» để lấy lại nền.",
+        "Edit: 🎙 Ghi âm giọng: chọn micro, bấm Ghi / Dừng, giọng chèn vào vạch phát.",
+        "Edit: chữ có Màu chữ, Tô viền, Phông nền, Rực sáng, Bóng (mỗi cái màu + cỡ), Xoay, Bong bóng chữ, Mẫu văn bản, Lưu làm cài đặt sẵn; nút ✕ xóa và ⟳ xoay ngay trên khung xem.",
+        "Edit: kho giọng đọc dạng lưới: nhóm theo ngôn ngữ / nguồn, ô tìm, ★ yêu thích.",
+        "Edit: chỉnh thời lượng hoạt ảnh vào / ra (nhanh / chậm).",
+        "Edit: xuất phụ đề riêng ra SRT hoặc TXT; Điều chỉnh nhanh 12 kiểu (sáng hơn, tương phản, ấm, lạnh...).",
+        "Thanh bên trái: nút thu gọn to hơn, hai mũi tên chạy theo hướng.",
+    ]),
     ("2.6.38", [
         "Edit: 🎤 Tách giọng và nhạc (line âm thanh hoặc clip video) thành hai line riêng; máy có card thì chạy card, không có thì CPU, xử lý từng đoạn nhỏ cho nhẹ RAM. Mô hình Spleeter (giấy phép MIT).",
         "Edit: ô hoạt ảnh chữ có hình mẫu, rê chuột vào là chạy thử; mẫu do chính bộ xuất video tạo nên giống bản xuất.",

@@ -82,11 +82,30 @@ class RealTk(unittest.TestCase):
         self.root.update()
         return self.shown[-1].getbbox()
 
+    def row_shown(self, k):
+        """2.6.39: bang thuoc tinh chia tab kieu CapCut - hang co hien o MOT tab nao do khong."""
+        pg = self.page
+        old = pg.__dict__.get("_clip_tab", "basic")
+        try:
+            for tab, _ in pg.CLIP_TABS:
+                pg._clip_tab = tab; pg.inspect()
+                if pg.inspect_rows[k].winfo_manager():
+                    return True
+            return False
+        finally:
+            pg._clip_tab = old; pg.inspect()
+
     def test_rows_exist_and_show_for_a_picture_clip(self):
         pg = self.page
         for k in self.edit_tab.ADJ_FIELDS:
             self.assertIn(k, pg.fields)
-            self.assertTrue(pg.inspect_rows[k].winfo_manager(), k)
+            if k in ("adj_vfx", "adj_tr", "adj_vfxa", "adj_vfxs"):        # 2.6.39: tab «Hoạt ảnh» chon bang luoi o (Vào / Ra / Kết hợp)
+                continue
+            self.assertTrue(self.row_shown(k), k)
+        pg._clip_tab = "fx"; pg._canim = "combo"; pg.inspect()
+        self.assertTrue(pg.inspect_rows["adj_vfxa"].winfo_manager())
+        self.assertTrue(pg.canim_box.winfo_manager())
+        pg._clip_tab = "basic"; pg._canim = "in"; pg.inspect()
         self.assertEqual(pg.fields["adj_flt"].get(), "Không")
         self.assertEqual(pg.fields["adj_turn"].get(), "0")
 
@@ -203,9 +222,8 @@ class RealTk(unittest.TestCase):
         pg.sel = ("clips", 0)
         pg.inspect()
         self.root.update()
-        row = pg.inspect_rows["speed"]
-        self.assertTrue(row.winfo_manager(), "hang Toc do / Am luong phai hien cho clip video")
-        self.assertTrue(pg.inspect_rows["gain"].winfo_manager(), "Am luong: thanh keo hien cho clip co tieng")
+        self.assertTrue(self.row_shown("speed"), "hang Toc do phai hien cho clip video")
+        self.assertTrue(self.row_shown("gain"), "Am luong: thanh keo hien cho clip co tieng")
         self.assertEqual(pg.fields["gain"].get(), "0.25")                         # hien am luong dang ap dung (goc chung)
         pg.fields["speed"].set("1,5");pg.fields["gain"].set("1")
         self.assertTrue(pg.apply())
@@ -229,12 +247,12 @@ class RealTk(unittest.TestCase):
         pg.sel = ("clips", 1)                                                     # clip video khong co tieng: chi con toc do
         pg.inspect()
         self.root.update()
-        self.assertTrue(pg.inspect_rows["speed"].winfo_manager())
-        self.assertFalse(pg.inspect_rows["gain"].winfo_manager())
+        self.assertTrue(self.row_shown("speed"))
+        self.assertFalse(self.row_shown("gain"))
         pg.sel = ("clips", 2)                                                     # clip anh: khong toc do, khong am luong
         pg.inspect()
         self.root.update()
-        self.assertFalse(pg.inspect_rows["speed"].winfo_manager())
+        self.assertFalse(self.row_shown("speed"))
 
 
 if __name__ == "__main__":
