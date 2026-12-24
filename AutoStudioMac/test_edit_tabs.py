@@ -69,3 +69,30 @@ class Tabs(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Projects(unittest.TestCase):
+    """Tab du an: ＋ Dự án mới (mo ngay canh), ✕ xoa (tep chuyen sang edit_backups)."""
+
+    def test_add_write_read_remove(self):
+        import tempfile, json
+        from pathlib import Path
+        import edit_projects as P
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d) / "edit_projects"
+            pr = P.Projects(root)
+            a = pr.ensure()
+            self.assertEqual(pr.name_of(a), "Dự án 1")
+            pr.write(a, dict(proj(2), version=1))
+            b = pr.add(after=a)
+            self.assertEqual(pr.cur, b)
+            self.assertEqual(pr.name_of(b), "Dự án 2")
+            pr2 = P.Projects(root)                                        # mo lai app: danh sach + du an dang mo con nguyen
+            self.assertEqual([x["id"] for x in pr2.items], [a, b])
+            self.assertEqual(pr2.cur, b)
+            self.assertEqual(len(pr2.read(a)["clips"]), 2)
+            nxt = pr2.remove(a, backups=Path(d) / "bk")
+            self.assertEqual(nxt, b)
+            self.assertEqual(len(list((Path(d) / "bk").glob("*.autoedit.json"))), 1)
+            self.assertIsNone(pr2.read(a))
+            self.assertIsNone(pr2.remove(b, backups=Path(d) / "bk"))

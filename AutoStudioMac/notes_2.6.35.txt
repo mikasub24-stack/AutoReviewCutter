@@ -9,3 +9,8 @@ Auto Studio 2.6.35 - Edit kiểu CapCut: phím tắt tùy chỉnh, nhiều dòng
 - Xóa rồi thoát ngay không bị hiện lại; kiểm tra cập nhật ngầm mỗi 3 giờ; kiểm tra tương thích sau khi giải nén bản cập nhật.
 - Mọi tiến trình nền chạy ẩn trên Windows.
 - Giữ mọi thay đổi của 2.6.34.
+- Nhiều dự án: tab dự án trên cùng, «＋ Dự án mới» ngay cạnh, ✕ xóa (hỏi lại, lấy lại được trong edit_backups).
+- Thư viện kiểu CatCut: cột biểu tượng dọc, lọc, lưới hình thu nhỏ; «Đã tự lưu» kèm giờ.
+- 102 kiểu chữ, 35 hoạt ảnh chữ mới, 29 font miễn phí có dấu tiếng Việt.
+- Giọng đọc trong Edit: 129 giọng CapCut + 242 giọng Microsoft + giọng ★ clone.
+- Máy không có CUDA: chế độ nhẹ (bản xem 540p cho video 2K/4K, ảnh lớn giải mã nhỏ, RAM ≤ 6 GB giữ 12 bước Hoàn tác). Máy có CUDA giữ nguyên.

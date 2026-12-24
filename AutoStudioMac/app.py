@@ -2081,7 +2081,26 @@ class App(tk.Tk):
             names = self.clone_voices().names()
         except Exception as e:
             eng.log("tts_voice_choices: %r" % e)
-        return [self.EDIT_VOICE_AUTO] + ["★ " + n for n in names]
+        return [self.EDIT_VOICE_AUTO] + ["★ " + n for n in names] + self.edit_voice_catalog()
+
+    def edit_voice_catalog(self):
+        """2.6.35: moi giong co san trong AutoStudio cho nut doc chu cua Edit (kieu thu vien giong CatCut / CapCut):
+        giong CapCut (Voice.json) + giong Microsoft (edge-tts, nhieu ngon ngu). Nhan dang «Nguon · ten · ma»."""
+        out = []
+        try:
+            import json as _json
+            cat = _json.load(open(os.path.join(APP_DIR, "Voice.json"), encoding="utf-8"))
+            vi = [v for v in cat if v.get("lan") == "vi"] + [v for v in cat if v.get("lan") != "vi"]
+            out += ["CapCut · %s (%s) · %s" % (str(v.get("display_name", "")).strip(), v.get("lang", ""), v["voice_type"]) for v in vi if v.get("voice_type")]
+        except Exception as e:
+            eng.log("edit_voice_catalog CapCut: %r" % e)
+        try:
+            from ninhdon import langs as _langs
+            st = sorted(_langs.STATIC, key=lambda x: (not x[0].startswith("vi-"), x[0]))
+            out += ["Microsoft · %s · %s" % (_langs.voice_label(n, g), n) for n, g in st]
+        except Exception as e:
+            eng.log("edit_voice_catalog Microsoft: %r" % e)
+        return out
 
     def tts_for_edit(self, items, done, voice=None):
         """Edit -> doc cac dong chu. voice None = giong CapCut dang chon o tab Long tieng; '★ Ten' = giong clone (VieNeu offline, khong can mang).
@@ -2089,6 +2108,9 @@ class App(tk.Tk):
         if not items:
             return None
         clone = cname = None
+        if voice and str(voice).startswith("Microsoft · "):
+            return self.edge_tts_for_edit(items, done, str(voice).rsplit(" · ", 1)[-1])
+        capcut_type = str(voice).rsplit(" · ", 1)[-1] if voice and str(voice).startswith("CapCut · ") else None
         if voice and str(voice).startswith("★ "):
             cname = str(voice)[2:]
             clone = self.clone_voices()
@@ -2099,6 +2121,8 @@ class App(tk.Tk):
         elif not self.voice_ready():
             return None
         c = self.common()
+        if capcut_type:
+            c["voice"] = capcut_type                                     # giong CapCut chon thang trong Edit (khong doi giong o tab Long tieng)
         folder = os.path.join(os.path.expanduser("~"), appinfo.DATA_DIR, "edit_tts")
 
         def fn(job):
@@ -2113,6 +2137,34 @@ class App(tk.Tk):
             job.done(res, "Đã đọc %d dòng chữ trong Edit%s." % (len(res), (" bằng giọng ★ " + cname) if cname else ""))
             job.call(lambda: done(res))
         return self.launch("text", "Đọc chữ trong Edit", fn, need_engine=clone is None, start_text="Đang đọc chữ…")
+
+    def edge_tts_for_edit(self, items, done, short):
+        """Doc chu trong Edit bang giong Microsoft (edge-tts, can mang): moi dong mot file wav, tra ve nhu run_edit_tts."""
+        todo = [(str(t).strip(), float(st), float(sl or 0)) for t, st, sl in items if str(t).strip()]
+        if not todo:
+            return None
+        ff = tools.find_ffmpeg(app_dir=APP_DIR)
+        if not ff:
+            messagebox.showinfo("Giọng Microsoft", "Chưa có FFmpeg. Vào «Tải dữ liệu cần thiết» để cài.", parent=self)
+            return None
+        folder = os.path.join(os.path.expanduser("~"), appinfo.DATA_DIR, "edit_tts")
+        os.makedirs(folder, exist_ok=True)
+        stamp = time.strftime("%Y%m%d_%H%M%S")
+
+        def fn(job):
+            from ninhdon import online
+            synth = online.EdgeSynth(ff)
+            res = []
+            for k, (text, start, slot) in enumerate(todo):
+                if job.cancel():
+                    raise RuntimeError("Đã dừng")
+                job.prog(int(100 * k / len(todo)), "Giọng Microsoft: dòng %d/%d…" % (k + 1, len(todo)))
+                path = os.path.join(folder, "%s_ms_%03d.wav" % (stamp, k + 1))
+                synth.speak(text, short, path)
+                res.append(dict(path=path, start=start, slot=slot, dur=online.wav_seconds(path), text=text))
+            job.done(res, "Đã đọc %d dòng chữ trong Edit bằng giọng Microsoft %s." % (len(res), short))
+            job.call(lambda: done(res))
+        return self.launch("text", "Đọc chữ trong Edit", fn, need_engine=False, start_text="Đang đọc chữ (Microsoft)…")
 
     def open_cuts_in_edit(self, cuts, narration=None, cues=None, bgm=None):
         """SmartCut -> Edit: cac canh [(video, bat dau, do dai)] (+ giong review) mo thang trong Edit, khong can xuat file hay project CapCut."""
@@ -2922,7 +2974,8 @@ if __name__ == "__main__":
             assert abs(float(root.cfg["rate"]) - 1.17) < 1e-9
             root.show_tab("edit")
             root.update_idletasks()
-            assert root.tab == "edit" and len(root.views["edit"].page.tiles) == 13
+            import edit_render as _er
+            assert root.tab == "edit" and len(root.views["edit"].page.tiles) == len(_er.LOOKS)
             fixture = os.environ.get("AUTOSTUDIO_SMOKE_LOCAL_VIDEO")
             if fixture:
                 assert os.path.isfile(fixture)

@@ -51,6 +51,11 @@ CHANGELOG = [
         "Xóa phụ đề / clip rồi thoát ngay: bản dựng tự lưu sau 0,4 giây nên mở lại không bị hiện lại.",
         "Tự kiểm tra bản cập nhật ngầm mỗi 3 giờ khi đang mở app (không cần khởi động lại); giải nén bản cập nhật xong thì kiểm tra tương thích hệ thống (đủ tệp, Windows 10/11 64-bit) trước khi chuyển.",
         "Windows: mọi tiến trình chạy nền (ffmpeg, PowerShell, nvidia-smi…) chạy ẩn, không bật cửa sổ đen.",
+        "Edit: nhiều dự án — tab dự án trên cùng, «＋ Dự án mới» mở ngay cạnh, ✕ xóa dự án (hỏi lại; tệp chuyển vào edit_backups, lấy lại được). Thanh trên ghi «Đã tự lưu» kèm giờ.",
+        "Edit: thư viện kiểu CatCut — cột biểu tượng dọc (Tư liệu · Âm thanh · Chữ · Nhãn · Hiệu ứng · Phím), lọc Tất cả / Video / Âm thanh / Lớp, lưới hình thu nhỏ.",
+        "Chữ: 102 kiểu chữ (viền, bóng đổ, nền chữ, màu tương phản) và 35 hoạt ảnh chữ vào / lặp / ra mới (lật, nhòe, giãn chữ, rung, phát sáng, đổi màu…); thêm 29 font miễn phí có đủ dấu tiếng Việt (Pacifico, Lobster, Kanit, Bungee, Dancing Script, Playfair Display, Roboto, Inter…).",
+        "Giọng đọc trong Edit: chọn thẳng 129 giọng CapCut và 242 giọng Microsoft (nhiều ngôn ngữ) cùng các giọng ★ clone, không phải đổi giọng ở tab Lồng tiếng.",
+        "Máy không có card NVIDIA (CUDA): chế độ nhẹ — khung xem video 2K/4K đọc bản xem nhẹ 540p tạo ngầm (bản xuất vẫn dùng tệp gốc), ảnh 4K–16K giải mã nhỏ; máy RAM ≤ 6 GB giữ 12 bước Hoàn tác. Máy có CUDA giữ nguyên.",
     ]),
     ("2.6.34", [
         "Tự dựng: không còn bật hàng loạt cửa sổ đen (console) lúc «Xem kỹ cảnh» — các lệnh ffmpeg đọc khung hình chạy ẩn.",

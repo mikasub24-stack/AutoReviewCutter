@@ -152,6 +152,11 @@ class Store:
         self.lock = threading.Lock()
         self.thread = None
         self.last_notify = 0.
+        try:
+            import lowmem
+            self.max_thumbs = lowmem.thumb_cap(MAX_THUMBS)           # may RAM 4 GB khong CUDA: kho hinh thu nho nho hon
+        except Exception:
+            self.max_thumbs = MAX_THUMBS
 
     # ----- lay du lieu (khong chan): None neu chua co, dong thoi xep hang nap
     def thumb(self, path, t, picture=False, height=THUMB_H):
@@ -209,8 +214,9 @@ class Store:
                 if res is None:
                     self.failed.add(key)
                 else:
-                    if len(bag) > MAX_THUMBS:
-                        for k in list(bag)[:MAX_THUMBS // 2]:
+                    cap = self.__dict__.get("max_thumbs") or MAX_THUMBS
+                    if len(bag) > cap:
+                        for k in list(bag)[:cap // 2]:
                             bag.pop(k, None)
                     bag[key] = res
             now = time.monotonic()

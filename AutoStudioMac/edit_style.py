@@ -60,7 +60,8 @@ def nearest_look(look):
     colour = look.get("color") or "#FFFFFF"
     has_border, has_bg, has_shadow = bool(border.get("on")), bool(bg.get("on")), bool(shadow.get("on"))
     best, score = edit_render.LOOKS[0], None
-    for name, (fg, stroke, back, shade) in zip(edit_render.LOOKS, edit_render.PALETTES):
+    basic = getattr(edit_render, "BASIC_LOOKS", edit_render.LOOKS)                 # chi so voi 13 kieu goc (kieu them 2.6.35 de nguoi dung tu chon)
+    for name, (fg, stroke, back, shade) in zip(basic, edit_render.PALETTES[:len(basic)]):
         s = _dist(colour, fg)
         if has_border:
             s += _dist(border.get("color"), stroke) if stroke else 300.

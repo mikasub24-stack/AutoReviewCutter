@@ -56,6 +56,7 @@ class HiddenProcesses(unittest.TestCase):
     def test_installed_on_windows_hides_console_children(self):
         src = Path(os.path.dirname(os.path.abspath(__file__)), "app.py").read_text(encoding="utf-8")
         self.assertIn("hidewin.install()", src[:600])                 # app.py va ngay dau, truoc moi tien trinh con
+        hidewin._done[0] = False                                         # bai thu khac co the da thay subprocess.Popen: va lai roi kiem tra
         hidewin.install()
         self.assertTrue(getattr(subprocess.Popen.__init__, "_hidewin", False))
         r = subprocess.run(["cmd", "/c", "exit", "0"], capture_output=True)
@@ -81,3 +82,54 @@ class UpdateCompat(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LightMode(unittest.TestCase):
+    """May RAM 4 GB khong CUDA: che do nhe; may co CUDA: giu nguyen."""
+
+    def setUp(self):
+        import lowmem
+        self.L = lowmem
+        self.saved = dict(lowmem._cache)
+
+    def tearDown(self):
+        self.L._cache.clear()
+        self.L._cache.update(self.saved)
+
+    def test_cuda_machine_keeps_everything(self):
+        L = self.L
+        L._cache.update(cuda=True, ram=4.0)
+        os.environ.pop("AUTOSTUDIO_LIGHT", None)
+        self.assertFalse(L.light())
+        self.assertEqual(L.undo_depth(25), 25)
+        self.assertEqual(L.thumb_cap(900), 900)
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "a.png")
+            Image.new("RGB", (4000, 3000), "red").save(p)
+            with L.open_still(p, (400, 300)) as im:
+                self.assertEqual(im.size, (4000, 3000))
+            self.assertEqual(L.preview_path("ffmpeg", p), p)
+
+    def test_no_cuda_small_ram_is_light(self):
+        L = self.L
+        L._cache.update(cuda=False, ram=4.0)
+        os.environ.pop("AUTOSTUDIO_LIGHT", None)
+        self.assertTrue(L.light())
+        self.assertEqual(L.undo_depth(25), 12)
+        self.assertLess(L.thumb_cap(900), 900)
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "a.png")
+            Image.new("RGB", (4000, 3000), "red").save(p)
+            with L.open_still(p, (400, 300)) as im:
+                self.assertLessEqual(im.width, 2000)
+        L._cache.update(ram=16.0)
+        self.assertEqual(L.undo_depth(25), 25)                         # khong CUDA nhung RAM nhieu: giu 25 buoc
+
+    @unittest.skipUnless(FF, "can ffmpeg")
+    def test_small_video_has_no_proxy(self):
+        L = self.L
+        L._cache.update(cuda=False)
+        with tempfile.TemporaryDirectory() as d:
+            v = os.path.join(d, "v.mp4")
+            subprocess.run([FF, "-y", "-loglevel", "error", "-f", "lavfi", "-i", "color=c=black:s=640x360:d=1:r=30", "-pix_fmt", "yuv420p", v], check=True)
+            self.assertEqual(L.preview_path(FF, v), v)

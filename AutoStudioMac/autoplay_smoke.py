@@ -163,7 +163,7 @@ def run(out):
             assert short1-short0==long1-long0==40 and short1<long1
             assert isinstance(p.progressbar,theme.GradBar) and isinstance(p.width_slider,theme.SeekBar)
             assert p.cget("bg")==theme.BG and p.panel_scroll.cget("bg")==theme.PANEL
-            assert len(p.tiles)==len(core.LOOKS)
+            assert len(p.tiles)==len(core.BASIC_LOOKS)
             white=dict(p.tiles)[core.ROUND_WHITE_LOOK]
             assert int(white.grid_info()["columnspan"])==1
             assert any(white.itemcget(i,"text")=="Aa" for i in white.find_all() if white.type(i)=="text")

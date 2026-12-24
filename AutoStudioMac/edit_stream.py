@@ -57,7 +57,14 @@ class FrameStream:
         self.opened = time.monotonic()
         self.dead = False
         self.stopped = False
-        self.proc = (spawn or _spawn)(ff, stream_args(path, pos, remain, w, h, speed, flip, fps))
+        src = path
+        if spawn is None:
+            try:
+                import lowmem
+                src = lowmem.preview_path(ff, path)              # may nhe + video 2K / 4K: phat tu ban xem nhe 540p
+            except Exception:
+                src = path
+        self.proc = (spawn or _spawn)(ff, stream_args(src, pos, remain, w, h, speed, flip, fps))
         self.thread = threading.Thread(target=self._read, daemon=True)
         self.thread.start()
 

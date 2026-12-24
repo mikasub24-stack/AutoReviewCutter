@@ -14,6 +14,10 @@ LAYER_PICTURE = PICTURE | ANIMATED
 ENTER = ("Không","Mờ dần","Bật nảy","Phóng to","Xoay vào","Trượt từ trái","Trượt từ phải","Trượt từ dưới","Rơi từ trên")
 LOOP = ("Không","Nhịp đập","Lắc lư","Nảy lên xuống","Bồng bềnh","Xoay chậm","Nhấp nháy")
 EXIT = ("Không","Mờ dần","Thu nhỏ","Trượt xuống")
+# Hoat anh rieng cho CHU (2.6.35, kieu CapCut): them vao cac bo tren; anh / nhan dan van dung bo goc
+TEXT_ENTER = ENTER + ("Trượt từ trên","Phóng từ lớn","Lật dọc vào","Lật ngang vào","Nhòe vào","Giãn chữ vào","Xoay nghiêng vào","Nảy từ dưới","Hiện dần sáng")
+TEXT_LOOP = LOOP + ("Rung","Phát sáng","Co giãn ngang","Đập mạnh","Đổi màu","Lấp lánh","Lắc ngang","Sóng nhẹ")
+TEXT_EXIT = EXIT + ("Trượt lên","Trượt sang trái","Trượt sang phải","Phóng to biến mất","Xoay ra","Nhòe ra","Lật ra","Thu chữ lại")
 RES_SHORT = {"480P":480,"720P":720,"1080P":1080,"2K":1440,"4K":2160,"Theo khung hình":0}
 QUALITY = ("Thấp","Được đề xuất","Cao","Tùy chỉnh")
 CODECS = ("H.264","HEVC (H.265)")
@@ -308,13 +312,15 @@ def xform_filter(w,h,c):
 LOOKS = ("Viền đen", "Bóng đổ", "Nền tối", "Vàng nổi", "Chữ thường",
          "Đỏ · viền trắng", "Cam · viền trắng", "Xanh · viền trắng", "Lục · viền đen",
          "Trắng · nền tím", "Đen · nền vàng", "Trắng · nền đỏ", "Đen · nền trắng")
-ROUND_WHITE_LOOK = LOOKS[-1]
+BASIC_LOOKS = LOOKS                                   # 13 kieu goc (tab Tao video tu dong dung bo nay)
 PLAIN_LOOK = LOOKS[4]        # "Chữ thường": chu trang nguyen, khong vien / bong / nen -> kieu mac dinh cua chu them tay
 BUNDLED_FONTS = {"Bangers":"Bangers-Regular.ttf","Be Vietnam Pro":"bevietnampro.ttf","Anton":"anton.ttf",
                  "Montserrat":"montserrat.ttf","Lato":"lato.ttf","Open Sans":"opensans.ttf","Barlow":"barlow.ttf",
                  "Lora":"lora.ttf","Lexend":"lexend.ttf","Nunito":"nunito.ttf","Oswald":"oswald.ttf",
                  "Montserrat Bold":"montserrat-bold.ttf","Montserrat ExtraBold":"Montserrat-ExtraBold.ttf","Oswald Bold":"oswald-bold.ttf","Barlow Bold":"barlow-bold.ttf","Barlow Italic":"barlow-italic.ttf","Barlow Bold Italic":"barlow-bold-italic.ttf",
-                 "Paytone One":"paytoneone.ttf","Baloo 2 ExtraBold":"baloo2-extrabold.ttf","Grandstander ExtraBold":"grandstander-extrabold.ttf"}
+                 "Paytone One":"paytoneone.ttf","Baloo 2 ExtraBold":"baloo2-extrabold.ttf","Grandstander ExtraBold":"grandstander-extrabold.ttf",
+                 # 2.6.35: them phong mien phi (SIL OFL, Google Fonts) du dau tieng Viet — viet tay, thu phap, tieu de, hoat hinh
+                 "Pacifico":"pacifico.ttf","Lobster":"lobster.ttf","Kanit Bold":"kanit-bold.ttf","Kanit Black":"kanit-black.ttf","Patrick Hand":"patrickhand.ttf","Itim":"itim.ttf","Pattaya":"pattaya.ttf","Sriracha":"sriracha.ttf","Charm Bold":"charm-bold.ttf","Mali Bold":"mali-bold.ttf","Chakra Petch Bold":"chakrapetch-bold.ttf","Bai Jamjuree Bold":"baijamjuree-bold.ttf","Prompt Bold":"prompt-bold.ttf","Prompt Black":"prompt-black.ttf","Mitr Medium":"mitr-medium.ttf","Coiny":"coiny.ttf","Bungee":"bungee.ttf","Lalezar":"lalezar.ttf","Chonburi":"chonburi.ttf","Srisakdi Bold":"srisakdi-bold.ttf","Pangolin":"pangolin.ttf","Philosopher Bold":"philosopher-bold.ttf","Sedgwick Ave":"sedgwickave.ttf","Dancing Script":"dancingscript.ttf","Comfortaa":"comfortaa.ttf","Playfair Display":"playfairdisplay.ttf","Roboto":"roboto.ttf","Inter":"inter.ttf","Exo 2":"exo2.ttf"}
 PALETTES = (
     ("#ffffff","#05070a",None,False),("#ffffff",None,None,True),
     ("#ffffff",None,"#222633",False),("#ffd752","#05070a",None,False),
@@ -324,6 +330,35 @@ PALETTES = (
     ("#151515",None,"#ffda34",False),("#ffffff",None,"#db2751",False),
     ("#000000",None,"#ffffff",False),
 )
+# 2.6.35: hon 100 mau chu kieu CapCut (vien, bong do, nen chu, mau tuong phan) — tu tao tu bang mau, ghep sau 13 kieu goc
+_COL = (("Trắng","#ffffff"),("Vàng","#ffd752"),("Vàng chanh","#e8ff3a"),("Cam","#ff8a1e"),("Đỏ","#ff3b3b"),("Hồng","#ff5fa8"),("Tím","#a46bff"),
+        ("Xanh dương","#3aa8ff"),("Xanh ngọc","#22e0c8"),("Lục","#3ee07a"),("Nâu","#c98a4b"),("Xám","#c9ccd6"))
+_BG = (("đen","#111318","#ffffff"),("xanh đậm","#1d3a8a","#ffffff"),("lục đậm","#145a32","#ffffff"),("cam","#ff7a1a","#ffffff"),("hồng","#ff3d8b","#ffffff"),
+       ("tím","#6b2fd6","#ffffff"),("xanh trời","#36a9ff","#ffffff"),("nâu","#6b3e1f","#ffffff"),("xám","#3a3d46","#ffffff"),("vàng chanh","#e8ff3a","#111111"),
+       ("trắng ngà","#f6efdf","#1a1a1a"),("ngọc","#22e0c8","#0b1b19"),("hồng phấn","#ffc4dd","#3a0d22"),("xanh nhạt","#bfe3ff","#0b2140"))
+_PAIR = (("Vàng · viền đỏ","#ffd752","#d81e1e"),("Trắng · viền xanh","#ffffff","#1f6bff"),("Trắng · viền hồng","#ffffff","#ff3d8b"),("Trắng · viền tím","#ffffff","#7a3cff"),
+         ("Vàng · viền tím","#ffd752","#5a21c9"),("Hồng · viền trắng","#ff5fa8","#ffffff"),("Tím · viền trắng","#a46bff","#ffffff"),("Ngọc · viền đen","#22e0c8","#05070a"),
+         ("Đỏ · viền vàng","#ff3b3b","#ffd752"),("Xanh · viền vàng","#3aa8ff","#ffd752"),("Đen · viền trắng","#111111","#ffffff"),("Đen · viền vàng","#111111","#ffd752"),
+         ("Cam · viền đen","#ff8a1e","#05070a"),("Lục · viền trắng","#3ee07a","#ffffff"),("Vàng chanh · viền đen","#e8ff3a","#05070a"),("Trắng · viền đỏ","#ffffff","#e02424"),
+         ("Trắng · viền cam","#ffffff","#ff7a1a"),("Trắng · viền lục","#ffffff","#18a24a"),("Hồng · viền tím","#ff5fa8","#5a21c9"),("Xanh · viền trắng đậm","#1f6bff","#ffffff"))
+_more = []
+for n, c in _COL:
+    _more.append((n + " · viền đen", (c, "#05070a", None, False)))
+    _more.append((n + " · bóng đổ", (c, None, None, True)))
+    _more.append((n + " · viền đen + bóng", (c, "#05070a", None, True)))
+for n, c in _COL[1:]:
+    _more.append((n + " · viền trắng mảnh", (c, "#ffffff", None, False)))
+    _more.append((n + " · viền trắng + bóng", (c, "#ffffff", None, True)))
+for n, bg, fg in _BG:
+    _more.append(("Chữ · nền " + n, (fg, None, bg, False)))
+for n, fg, ol in _PAIR:
+    _more.append((n, (fg, ol, None, False)))
+_seen = set(LOOKS)
+_more = [(n, p) for n, p in _more if not (n in _seen or _seen.add(n))]
+LOOKS = LOOKS + tuple(n for n, _ in _more)
+PALETTES = PALETTES + tuple(p for _, p in _more)
+ROUND_WHITE_LOOK = "Đen · nền trắng"
+
 def palette(name):
     return PALETTES[LOOKS.index(name)] if name in LOOKS else PALETTES[0]
 
@@ -520,8 +555,31 @@ def text_tags(o,x,y,size,w,h,st,en,alphas=None):
     elif a_in in ("Trượt từ trái","Trượt từ phải","Trượt từ dưới","Rơi từ trên"):
         x0,y0={"Trượt từ trái":(x-int(w*.5),y),"Trượt từ phải":(x+int(w*.5),y),"Trượt từ dưới":(x,y+int(h*.25)),"Rơi từ trên":(x,y-int(h*.25))}[a_in]
         pos=r"\move(%d,%d,%d,%d,0,%d)"%(x0,y0,x,y,ms(ti));fin=ms(ti*.6)
+    elif a_in=="Trượt từ trên":
+        pos=r"\move(%d,%d,%d,%d,0,%d)"%(x,y-int(h*.12),x,y,ms(ti));fin=ms(ti*.6)
+    elif a_in=="Phóng từ lớn":extra.append(r"\fscx220\fscy220\t(0,%d,\fscx100\fscy100)"%ms(ti));fin=ms(ti*.7)
+    elif a_in=="Lật dọc vào":extra.append(r"\frx90\t(0,%d,\frx0)"%ms(ti));fin=ms(ti*.4)
+    elif a_in=="Lật ngang vào":extra.append(r"\fry90\t(0,%d,\fry0)"%ms(ti));fin=ms(ti*.4)
+    elif a_in=="Nhòe vào":extra.append(r"\blur18\t(0,%d,\blur0)"%ms(ti));fin=ms(ti*.6)
+    elif a_in=="Giãn chữ vào":extra.append(r"\fsp%d\t(0,%d,\fsp0)"%(max(8,size//2),ms(ti)));fin=ms(ti*.6)
+    elif a_in=="Xoay nghiêng vào":extra.append(r"\frz-18\fscx80\fscy80\t(0,%d,\frz0\fscx100\fscy100)"%ms(ti));fin=ms(ti*.5)
+    elif a_in=="Nảy từ dưới":
+        pos=r"\move(%d,%d,%d,%d,0,%d)"%(x,y+int(h*.1),x,y,ms(ti*.7));fin=ms(ti*.5)
+        extra.append(r"\t(%d,%d,\fscy112)\t(%d,%d,\fscy100)"%(ms(ti*.7),ms(ti*.85),ms(ti*.85),ms(ti)))
+    elif a_in=="Hiện dần sáng":extra.append(r"\blur6\fscx104\fscy104\t(0,%d,\blur0\fscx100\fscy100)"%ms(ti));fin=ms(ti)
+    moving=pos.startswith(r"\move")
     if a_out in ("Mờ dần","Trượt xuống"):fout=ms(to)
     elif a_out=="Thu nhỏ":extra.append(r"\t(%d,%d,\fscx1\fscy1)"%(ms(D-to),ms(D)))
+    elif a_out in ("Trượt lên","Trượt sang trái","Trượt sang phải"):
+        fout=ms(to)
+        if not moving:
+            x1,y1={"Trượt lên":(x,y-int(h*.12)),"Trượt sang trái":(x-int(w*.4),y),"Trượt sang phải":(x+int(w*.4),y)}[a_out]
+            pos=r"\move(%d,%d,%d,%d,%d,%d)"%(x,y,x1,y1,ms(D-to),ms(D))
+    elif a_out=="Phóng to biến mất":extra.append(r"\t(%d,%d,\fscx180\fscy180)"%(ms(D-to),ms(D)));fout=ms(to)
+    elif a_out=="Xoay ra":extra.append(r"\t(%d,%d,\frz200\fscx1\fscy1)"%(ms(D-to),ms(D)))
+    elif a_out=="Nhòe ra":extra.append(r"\t(%d,%d,\blur18)"%(ms(D-to),ms(D)));fout=ms(to)
+    elif a_out=="Lật ra":extra.append(r"\t(%d,%d,\frx90)"%(ms(D-to),ms(D)));fout=ms(to*.6)
+    elif a_out=="Thu chữ lại":extra.append(r"\t(%d,%d,\fsp-%d)"%(ms(D-to),ms(D),max(4,size//6)));fout=ms(to)
     t0=ms(ti) if a_in!="Không" else 0
     cycles=lambda step:range(t0,min(ms(D)-step,t0+60*step),step)
     if a_loop in ("Nhịp đập","Nảy lên xuống"):
@@ -529,6 +587,24 @@ def text_tags(o,x,y,size,w,h,st,en,alphas=None):
     elif a_loop in ("Lắc lư","Bồng bềnh"):
         for a in cycles(1000):extra.append(r"\t(%d,%d,\frz5)\t(%d,%d,\frz-5)\t(%d,%d,\frz0)"%(a,a+250,a+250,a+750,a+750,a+1000))
     elif a_loop=="Xoay chậm":extra.append(r"\t(0,%d,\frz%d)"%(ms(D),int(D*70)))
+    elif a_loop=="Rung":
+        for a in cycles(240):extra.append(r"\t(%d,%d,\frz2)\t(%d,%d,\frz-2)"%(a,a+120,a+120,a+240))
+    elif a_loop=="Phát sáng":
+        for a in cycles(1200):extra.append(r"\t(%d,%d,\blur6)\t(%d,%d,\blur0)"%(a,a+600,a+600,a+1200))
+    elif a_loop=="Co giãn ngang":
+        for a in cycles(900):extra.append(r"\t(%d,%d,\fscx112)\t(%d,%d,\fscx100)"%(a,a+450,a+450,a+900))
+    elif a_loop=="Đập mạnh":
+        for a in cycles(600):extra.append(r"\t(%d,%d,\fscx125\fscy125)\t(%d,%d,\fscx100\fscy100)"%(a,a+120,a+120,a+600))
+    elif a_loop=="Đổi màu":
+        cols=("&H3BD7FF&","&HFF8A3A&","&HA85FFF&","&H7AE03E&")
+        for k,a in enumerate(cycles(500)):extra.append(r"\t(%d,%d,\1c%s)"%(a,a+250,cols[k%len(cols)]))
+    elif a_loop=="Lấp lánh":
+        back=r"\alpha&H00&" if not alphas else r"\1a&H%02X&\3a&H%02X&\4a&H%02X&"%(alphas[0],alphas[0],alphas[1])
+        for a in cycles(300):extra.append(r"\t(%d,%d,\alpha&H60&)\t(%d,%d,%s)"%(a,a+150,a+150,a+300,back))
+    elif a_loop=="Lắc ngang":
+        for a in cycles(800):extra.append(r"\t(%d,%d,\fry18)\t(%d,%d,\fry-18)\t(%d,%d,\fry0)"%(a,a+200,a+200,a+600,a+600,a+800))
+    elif a_loop=="Sóng nhẹ":
+        for a in cycles(1400):extra.append(r"\t(%d,%d,\frx14)\t(%d,%d,\frx-14)\t(%d,%d,\frx0)"%(a,a+350,a+350,a+1050,a+1050,a+1400))
     elif a_loop=="Nhấp nháy":
         back=r"\alpha&H00&" if not alphas else r"\1a&H%02X&\3a&H%02X&\4a&H%02X&"%(alphas[0],alphas[0],alphas[1])
         for a in cycles(700):extra.append(r"\t(%d,%d,\alpha&HFF&)\t(%d,%d,%s)"%(a+200,a+350,a+350,a+500,back))

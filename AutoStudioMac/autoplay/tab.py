@@ -415,7 +415,7 @@ class Page(tk.Frame):
         self.tile_caption.pack(anchor="w",pady=(0,3))
         cells=tk.Frame(frame,bg=theme.PANEL);cells.pack(fill="x")
         self.tiles=[]
-        for i,look in enumerate(core.LOOKS):
+        for i,look in enumerate(core.BASIC_LOOKS):
             c=tk.Canvas(cells,height=27,width=27,bg=theme.PANEL,highlightthickness=0,bd=0,cursor="hand2",takefocus=True)
             c.grid(row=i//7,column=i%7,padx=2,pady=2,sticky="ew")
             cells.grid_columnconfigure(i%7,weight=1,uniform="caption-look")
