@@ -339,7 +339,7 @@ export function createStage(canvas, W, H, auto = null) {
     if (c) { const fnShot = !!c.posFn; cam.updateMatrixWorld(); const keep = new Set([...(c.focus || []), c.who].filter(Boolean)), pv = new THREE.Vector3();
       for (const g of S.scene.userData.figs || []) { if (g.userData.nearHid) continue; let cut = false;
         if (!fnShot && !keep.has(g)) { const hh = (g.userData.o && g.userData.o.h) || 1.9; pv.copy(g.position); pv.y += hh * .97; pv.project(cam); const hy = pv.y, hx = pv.x, front = pv.z < 1; pv.copy(g.position).project(cam);
-          cut = front && hy - pv.y > .5 && ((pv.y < -1.02 && hy < .2) || Math.abs(hx) > .8); }
+          cut = front && hy - pv.y > .5 && ((pv.y < -1.02 && hy < .2) || Math.abs(hx) > (hy - pv.y > .8 ? .6 : .8)); }
         if (cut && g.visible) { g.visible = false; g.userData.cutHid = true; } else if (!cut && g.userData.cutHid) { g.visible = true; g.userData.cutHid = false; } }
       // cận một người mà xe chạy vào giữa máy quay và người đó thì bỏ xe khỏi cú máy đó
       const subj = (c.focus && c.focus[0]) || c.who; for (const g of S.scene.userData.gveh || []) { let cut = false;
