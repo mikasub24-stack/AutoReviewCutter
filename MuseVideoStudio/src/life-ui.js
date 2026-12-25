@@ -74,7 +74,7 @@
   // ---- giọng đọc (tiếng Anh; giọng Microsoft miễn phí dùng chung bộ làm giọng của Muse Studio)
   function renderVoice(s) {
     const v = (s && s.story && s.story.voice) || {}, ready = v.ready || {};
-    if (engineAuto && v.ready) { engineAuto = false; $('lifeEngine').value = 'chatterbox'; }   // mặc định Chatterbox; chưa cài thì ô giọng báo «Cài Chatterbox»
+    if (engineAuto && v.ready) { engineAuto = false; $('lifeEngine').value = ready.chatterbox || !ready.edge ? 'chatterbox' : 'edge'; }   // chưa tự chọn: Chatterbox khi máy đã cài; chỉ dùng Microsoft khi Chatterbox chưa cài mà Microsoft đã có
     const edge = (v.edgeVoices || []).filter(x => x.lang === 'en' || x.lang === '*');
     const cb = ready.chatterbox ? ((v.chatterbox && v.chatterbox.voices) || []) : [];
     const eng = engine(), cbAll = (v.chatterbox && v.chatterbox.voices) || [];
@@ -641,7 +641,7 @@
   $('lifeTempo').value = String(saved.tempo || 1);
   $('lifeVoiceVol').value = String(saved.voiceVolume || 1);
   // Chưa từng chọn bộ giọng: lấy theo giọng đã lưu, nếu cũng chưa có thì đợi trạng thái máy (đã cài Chatterbox thì Chatterbox, chưa thì Microsoft).
-  engineAuto = !saved.engine && !saved.voice;
+  engineAuto = !saved.engineChosen;   // giọng lưu tự động từ bản cũ không giữ Microsoft: chọn lại theo bộ giọng máy đã cài
   $('lifeEngine').value = saved.engine === 'edge' && saved.engineChosen ? 'edge' : 'chatterbox';   // chỉ dùng Microsoft khi chính bạn đã chọn Microsoft; giọng Microsoft lưu từ bản cũ không làm ẩn Chatterbox
   $('lifeMusicVol').value = String(saved.musicVolume == null ? 0.18 : saved.musicVolume);
   $('lifeWorkers').value = String(saved.workers || 0);
