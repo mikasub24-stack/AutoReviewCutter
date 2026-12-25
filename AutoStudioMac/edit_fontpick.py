@@ -130,7 +130,9 @@ class FontPicker(tk.Frame):
         self.cv.pack(side="left", fill="both", expand=True)
         self.cv.bind("<Motion>", self._motion)
         self.cv.bind("<Leave>", lambda e: self._set_hover(-1))
-        self.cv.bind("<Button-1>", self._click)
+        self.cv.bind("<ButtonPress-1>", self._press)
+        self.cv.bind("<B1-Motion>", self._pull)          # giu chuot keo de cuon danh sach; bam (khong keo) moi chon
+        self.cv.bind("<ButtonRelease-1>", self._click)
         for w in (self.cv, self.search, top):
             for ev in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
                 w.bind(ev, self._wheel)
@@ -282,7 +284,22 @@ class FontPicker(tk.Frame):
     def _motion(self, e):
         self._set_hover(self._row_at(e.y))
 
+    def _press(self, e):
+        self._held = [e.y, self.top, False]
+        return "break"
+
+    def _pull(self, e):
+        held = self.__dict__.get("_held")
+        if not held or (not held[2] and abs(e.y - held[0]) < 6):
+            return "break"
+        held[2] = True
+        self._scroll(held[1] - round((e.y - held[0]) / ROW_H) - self.top)
+        return "break"
+
     def _click(self, e):
+        held, self._held = self.__dict__.get("_held"), None
+        if not held or held[2]:
+            return "break"
         i = self._row_at(e.y)
         if i >= 0:
             self.pick(self.items[i])

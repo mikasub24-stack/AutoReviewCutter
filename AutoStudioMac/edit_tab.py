@@ -30,6 +30,7 @@ import edit_shapes
 import notifysound
 import edit_keys
 import edit_track
+import edit_dragscroll
 import edit_icons
 import edit_tabs
 import edit_projects
@@ -467,6 +468,7 @@ class Page(tk.Frame):
         for w_ in (cv,self.look_grid):
             for ev in ("<MouseWheel>","<Button-4>","<Button-5>"):w_.bind(ev,wheel)
         self._look_wheel=wheel;self.look_canvas=cv;self.look_cells={}
+        edit_dragscroll.area(cv)
         self.show_looks("flt")
     def _look_sidebar(self,kind):
         import edit_catalog
@@ -643,6 +645,7 @@ class Page(tk.Frame):
         self.media_grid.pack(fill="both",expand=True,padx=(6,4),pady=(0,4))
         self.media_grid.bind("<Configure>",lambda e:self.draw_media_grid())
         self.media_grid.bind("<Button-1>",self._grid_click)
+        edit_dragscroll.area(self.media_grid)
         self.media_grid.bind("<MouseWheel>",lambda e:self.media_grid.yview_scroll(-1 if e.delta>0 else 1,"units"))
         self.media_grid.bind("<Button-4>",lambda e:self.media_grid.yview_scroll(-1,"units"))
         self.media_grid.bind("<Button-5>",lambda e:self.media_grid.yview_scroll(1,"units"))
@@ -932,6 +935,7 @@ class Page(tk.Frame):
         self.more.pack(side="right",padx=1)
         self.tts_read=T.Btn(self.inspect_actions,"Chuyển thành giọng nói",lambda:self.read_text_layers("sel"),kind="cyan",padx=10,pady=5,font=T.FONTB,icon="volume")      # CapCut «Bắt đầu đọc»: ghim o day, khong phai cuon tim
         self.bind_inspector_wheel(self.scroll_view)
+        edit_dragscroll.area(self.scroll_view)
     def fit_inspector(self,event=None):
         view,body=self.scroll_view,self.inspector_body
         need,have,wide=body.winfo_reqheight(),view.winfo_height(),view.winfo_width()
@@ -1803,6 +1807,7 @@ class Page(tk.Frame):
         def wheel(e):
             cv.yview_scroll(-1 if (getattr(e,"delta",0)>0 or getattr(e,"num",0)==4) else 1,"units");return "break"
         self._voice_wheel=wheel
+        edit_dragscroll.area(cv)
         for ev in ("<MouseWheel>","<Button-4>","<Button-5>"):cv.bind(ev,wheel)
         self.voice_count=tk.Label(box,text="",bg=PANEL,fg=MUTED,font=(UI,8),anchor="w");self.voice_count.pack(fill="x")
         self.voice_cells={};self._voice_all=None

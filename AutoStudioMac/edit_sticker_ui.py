@@ -7,6 +7,7 @@ from PIL import ImageTk
 
 import edit_render as core
 import edit_stickers as E
+import edit_dragscroll
 import theme as T
 
 COLS = 6
@@ -78,6 +79,7 @@ class StickerPanel(tk.Toplevel):
         self.cv = tk.Canvas(mid, bg=T.PANEL, highlightthickness=0)
         sb = T.RoundScroll(mid, command=self.cv.yview)
         self.cv.configure(yscrollcommand=sb.set)
+        edit_dragscroll.area(self.cv)
         sb.pack(side="right", fill="y")
         self.cv.pack(side="left", fill="both", expand=True)
         self.inner = tk.Frame(self.cv, bg=T.PANEL)
