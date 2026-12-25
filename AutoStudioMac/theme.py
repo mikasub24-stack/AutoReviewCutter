@@ -189,8 +189,6 @@ def kinds(P):
         "violet": ("#7646e4", "#8153ee", "#6538d0", "#ffffff", "#7646e4"),
         "soft": (mix(P["SOFT"], "#2b2b30", .8), mix(P["SOFT_H"], "#37373d", .8), mix(P["SOFT_P"], "#222226", .8), TEXT, mix(P["SOFT_B"], "#3a3a40", .8)),      # nut thuong: xam toi trung tinh kieu CapCut
         "ghost": (P["PANEL"], P["SOFT"], P["SOFT_P"], TEXT, P["SOFT_B"]),
-        "flat": (P["PANEL"], P["PANEL2"], P["SOFT_P"], TEXT, P["PANEL"]),                      # bieu tuong phang tren thanh timeline (kieu CapCut)
-        "flat_on": (P["PANEL2"], P["SOFT"], P["SOFT_P"], "#8fa2ff", P["PANEL2"]),             # cong tac dang bat
         "danger": ("#3a1d25", "#53262f", "#2e171d", "#ff9d9d", "#5a2b35"),
         "warn": ("#3d2f12", "#54411a", "#30250e", "#fcd34d", "#5e4a1c"),
         "stop": ("#bf3338", "#cf3d43", "#a82b30", "#ffffff", "#bf3338"),
@@ -201,6 +199,33 @@ def kinds(P):
 
 
 KINDS = kinds(_P)
+
+
+def edit_palette(P, settings):
+    """Mau cua tab Edit: xam toi trung tinh kieu CapCut / CatCut, mau nhan xanh ngoc (neu nguoi dung khong tu chon mau nhan khac)."""
+    acc = P["ACCENT"] if settings["accent"] != DEFAULT_SETTINGS["accent"] else "#22c3e6"
+    if settings["bg"] != DEFAULT_SETTINGS["bg"]:
+        return dict(BG=mix(P["BG"], "#0d0d0f", .7), PANEL=mix(P["PANEL"], "#18181b", .75), PANEL2=mix(P["PANEL2"], "#232327", .75),
+                    INPUT=mix(P["INPUT"], "#2a2a2f", .7), BORDER=mix(P["BORDER"], "#2c2c31", .7), ACCENT=acc)
+    return dict(BG="#0e0e10", PANEL="#1a1a1d", PANEL2="#242428", INPUT="#131315", BORDER="#2b2b30", ACCENT=acc)
+
+
+EDIT = edit_palette(_P, THEME_SETTINGS)
+
+
+def edit_kinds(E):
+    """Kieu nut chi dung trong tab Edit: bieu tuong phang (flat), cong tac bat / tat (tog), nut Xuat xanh ngoc (cyan)."""
+    lit = lambda base, f: mix(base, "#ffffff", f)
+    return {
+        "flat": (E["PANEL"], lit(E["PANEL"], .07), lit(E["PANEL"], .04), TEXT, E["PANEL"]),
+        "flat_on": (lit(E["PANEL"], .09), lit(E["PANEL"], .13), lit(E["PANEL"], .06), E["ACCENT"], lit(E["PANEL"], .09)),
+        "tog": (E["PANEL2"], lit(E["PANEL2"], .06), E["PANEL"], TEXT, E["PANEL2"]),
+        "tog_on": (lit(E["PANEL2"], .12), lit(E["PANEL2"], .16), lit(E["PANEL2"], .08), E["ACCENT"], lit(E["PANEL2"], .12)),
+        "cyan": ("#17bade", "#2cc8ea", "#11a3c4", "#04141a", "#17bade"),
+    }
+
+
+KINDS.update(edit_kinds(EDIT))
 OFF_BG, OFF_FG, OFF_BORDER = _P["OFF_BG"], "#566079", _P["OFF_BORDER"]
 
 
@@ -244,8 +269,8 @@ def raised(cv, w, h, r, bg, bd, down=False, glow=False):
 class Btn(tk.Canvas):
     """Nut bo goc tu ve. configure(text=, state=, kind=, command=). state: normal | disabled."""
 
-    def __init__(self, parent, text, command=None, kind="soft", padx=14, pady=7, font=FONTB, radius=9, minwidth=0, scale=True):
-        self._text, self._cmd, self._kind, self._font = text, command, kind, font
+    def __init__(self, parent, text, command=None, kind="soft", padx=14, pady=7, font=FONTB, radius=9, minwidth=0, scale=True, icon=None):
+        self._text, self._cmd, self._kind, self._font, self._lead = text, command, kind, font, icon
         self._padx, self._pady, self._r, self._minw = padx, pady, (scaled_radius(radius) if scale else radius), minwidth
         self._state, self._hover, self._down = "normal", False, False
         self._f = tkfont.Font(font=font)
@@ -298,8 +323,15 @@ class Btn(tk.Canvas):
             return self._cmd()
 
     # --- noi bo
+    def _lead_size(self):
+        """(canh bieu tuong truoc chu, be rong no chiem) — (0, 0) neu nut khong co bieu tuong."""
+        if not self._lead:
+            return 0, 0
+        side = max(14, min(18, self._f.metrics("linespace")))
+        return side, side + (5 if self._text else 0)
+
     def _fit(self):
-        w = max(self._minw, self._f.measure(self._text) + 2 * self._padx)
+        w = max(self._minw, self._f.measure(self._text) + self._lead_size()[1] + 2 * self._padx)
         h = self._f.metrics("linespace") + 2 * self._pady
         super().configure(width=w, height=h)
 
@@ -318,6 +350,14 @@ class Btn(tk.Canvas):
         w, h = max(self.winfo_width(), int(self["width"])), max(self.winfo_height(), int(self["height"]))
         bg, fg, bd = self._colors()
         cy = raised(self, w, h, self._r, bg, bd, down=self._down or self._state == "disabled", glow=True)
+        if self._lead:
+            import edit_icons
+            side, room = self._lead_size()
+            x = (w - room - (self._f.measure(self._text) if self._text else 0)) / 2
+            if edit_icons.draw(self, self._lead, x + side / 2, cy, side, fg):
+                if self._text:
+                    self.create_text(x + room, cy, text=self._text, fill=fg, font=self._font, anchor="w")
+                return
         self.create_text(w / 2, cy, text=self._text, fill=fg, font=self._font)
 
     def _on_enter(self, e):
@@ -343,8 +383,7 @@ class Btn(tk.Canvas):
 
 # ------------------------------------------------------------------ cong tac bat/tat
 class IconBtn(Btn):
-    """Nut icon ve bang net (xem / dung / cat dau / tach / cat cuoi) kieu CapCut, co chu goi y khi re chuot vao.
-    icon: play | stop | head | split | tail | flip."""
+    """Nut chi co bieu tuong (bo Lucide, xem edit_icons) kieu CapCut / CatCut, co chu goi y khi re chuot vao."""
 
     def __init__(self, parent, icon, command=None, tip="", kind="soft", size=34, radius=8):
         self._icon, self._tip, self._tipwin, self._tipjob, self._size = icon, tip, None, None, size
@@ -362,100 +401,16 @@ class IconBtn(Btn):
             self._tip = tip
         self._draw()
 
+    ALIAS = {"head": "cutl", "tail": "cutr"}
+
     def _draw(self):
         self.delete("all")
         w, h = max(self.winfo_width(), self._size), max(self.winfo_height(), self._size)
         bg, fg, bd = self._colors()
         cx, cy = w / 2, raised(self, w, h, self._r, bg, bd, down=self._down or self._state == "disabled")
-        dim = mix(bg, fg, .45)
-        k = self._icon
-        if self._draw_tool(k, cx, cy, fg):
-            pass
-        elif k == "play":
-            self.create_polygon(cx - 4, cy - 8, cx - 4, cy + 8, cx + 8, cy, fill=fg, outline=fg, joinstyle="round")
-        elif k == "stop":
-            self.create_rectangle(cx - 6, cy - 6, cx + 6, cy + 6, fill=fg, outline=fg)
-        elif k == "split":
-            self.create_rectangle(cx - 11, cy - 6, cx - 2, cy + 6, outline=fg, width=2)
-            self.create_rectangle(cx + 2, cy - 6, cx + 11, cy + 6, outline=fg, width=2)
-            self.create_line(cx, cy - 10, cx, cy + 10, fill=fg, width=2)
-        elif k in ("undo", "redo"):
-            self.create_arc(cx - 8, cy - 6, cx + 8, cy + 10, start=0, extent=180, style="arc", outline=fg, width=2)   # nua vong tron phia tren
-            sx = -1 if k == "undo" else 1                                                                         # mui ten o dau trai (hoan tac) / phai (lam lai)
-            self.create_polygon(cx + sx * 12, cy + 1, cx + sx * 4, cy + 1, cx + sx * 8, cy + 8, fill=fg, outline=fg)
-        elif k == "delete":
-            self.create_rectangle(cx - 6, cy - 3, cx + 6, cy + 9, outline=fg, width=2)
-            self.create_line(cx - 9, cy - 5, cx + 9, cy - 5, fill=fg, width=2)
-            self.create_line(cx - 3, cy - 8, cx + 3, cy - 8, fill=fg, width=2)
-            self.create_line(cx - 2, cy, cx - 2, cy + 6, fill=fg)
-            self.create_line(cx + 2, cy, cx + 2, cy + 6, fill=fg)
-        elif k == "flip":                                                       # lat ngang (soi guong): hai tam giac doi xung qua vach giua
-            self.create_polygon(cx - 3, cy - 8, cx - 3, cy + 8, cx - 11, cy + 8, fill=dim, outline=fg, width=2, joinstyle="round")
-            self.create_polygon(cx + 3, cy - 8, cx + 3, cy + 8, cx + 11, cy + 8, fill="", outline=fg, width=2, joinstyle="round")
-            for yy in range(-10, 11, 5):
-                self.create_line(cx, cy + yy, cx, cy + yy + 2, fill=fg, width=2)
-        elif k in ("head", "tail"):
-            sign = -1 if k == "head" else 1
-            a, b = (cx - 11, cx) if k == "head" else (cx, cx + 11)
-            self.create_rectangle(a, cy - 6, b, cy + 6, fill=dim, outline=dim)         # phan bi cat bo
-            self.create_rectangle(cx - 11, cy - 6, cx + 11, cy + 6, outline=fg, width=2)
-            self.create_line(cx, cy - 10, cx, cy + 10, fill=fg, width=2)
-            self.create_line(cx + sign * 4, cy - 2, cx + sign * 8, cy + 2, fill=fg, width=2)
-            self.create_line(cx + sign * 4, cy + 2, cx + sign * 8, cy - 2, fill=fg, width=2)
-
-    def _draw_tool(self, k, cx, cy, fg):
-        """Bieu tuong net manh cua thanh cong cu timeline (kieu CapCut / CatCut). False = khong phai bieu tuong nay."""
-        L = lambda *p, **kw: self.create_line(*[v + (cx if i % 2 == 0 else cy) for i, v in enumerate(p)], fill=fg, width=kw.pop("w", 1.6), capstyle="round", joinstyle="round", **kw)
-        R = lambda a, b, c, d, **kw: self.create_rectangle(cx + a, cy + b, cx + c, cy + d, outline=fg, width=kw.pop("w", 1.5), **kw)
-        O = lambda a, b, c, d, **kw: self.create_oval(cx + a, cy + b, cx + c, cy + d, outline=fg, width=kw.pop("w", 1.6), **kw)
-        if k == "select":
-            self.create_polygon(cx - 5, cy - 8, cx + 6, cy + 2, cx + 1, cy + 2.5, cx + 4, cy + 8, cx + 1, cy + 9, cx - 2, cy + 3.5, cx - 5, cy + 7, fill="", outline=fg, width=1.5)
-        elif k == "blade":
-            O(-9, 2, -3, 8); O(3, 2, 9, 8); L(-4, 3, 6, -9); L(4, 3, -6, -9)
-        elif k == "cut":                                    # ][ : tach tai vach
-            L(0, -9, 0, 9); L(-8, -7, -4, -7, -4, 7, -8, 7); L(8, -7, 4, -7, 4, 7, 8, 7)
-        elif k == "cutl":                                   # xoa ben trai vach
-            L(2, -9, 2, 9); L(6, -7, 9, -7, 9, 7, 6, 7)
-            for yy in (-7, 7): L(-8, yy, -5, yy); L(-3, yy, -1, yy)
-            L(-8, -7, -8, -3); L(-8, 3, -8, 7); L(-8, -1, -8, 1)
-        elif k == "cutr":
-            L(-2, -9, -2, 9); L(-6, -7, -9, -7, -9, 7, -6, 7)
-            for yy in (-7, 7): L(5, yy, 8, yy); L(1, yy, 3, yy)
-            L(8, -7, 8, -3); L(8, 3, 8, 7); L(8, -1, 8, 1)
-        elif k == "marker":
-            L(-5, -8, 5, -8, 5, 8, 0, 4, -5, 8, -5, -8)
-        elif k == "crop":
-            L(-5, -10, -5, 5, 10, 5); L(-10, -5, 5, -5, 5, 10)
-        elif k == "freeze":                                 # khung hinh dung (khung + dau cong)
-            L(2, -8, -8, -8, -8, 8, 8, 8, 8, -1); L(-2, -1, -2, 4, 3, 1.5, -2, -1); L(7, -9, 7, -3); L(4, -6, 10, -6)
-        elif k == "cc":
-            R(-10, -7, 10, 7)
-            self.create_text(cx, cy, text="CC", fill=fg, font=("Arial", 7, "bold"))
-        elif k == "more":
-            for xx in (-6, 0, 6): self.create_oval(cx + xx - 1.6, cy - 1.6, cx + xx + 1.6, cy + 1.6, fill=fg, outline=fg)
-        elif k == "ruler":
-            L(-10, -6, 8, -6, 8, 0); L(-10, -6, -10, 4, -2, 4)
-            for xx in (-6, -2, 2): L(xx, -6, xx, -3, w=1.2)
-            O(0, -1, 8, 7); L(7, 6, 10, 9)
-        elif k in ("zoomin", "zoomout"):
-            O(-8, -8, 5, 5); L(3.5, 3.5, 9, 9, w=2); L(-4.5, -1.5, 1.5, -1.5)
-            if k == "zoomin": L(-1.5, -4.5, -1.5, 1.5)
-        elif k == "snap":                                   # nam cham: tu dong gan
-            L(-7, -8, -7, 1); L(7, -8, 7, 1); L(-3, -8, -3, 1); L(3, -8, 3, 1)
-            self.create_arc(cx - 7, cy - 6, cx + 7, cy + 8, start=180, extent=180, style="arc", outline=fg, width=1.6)
-            self.create_arc(cx - 3, cy - 2, cx + 3, cy + 4, start=180, extent=180, style="arc", outline=fg, width=1.6)
-            L(-7, -5, -3, -5); L(3, -5, 7, -5)
-        elif k == "main":                                   # hut doan chinh: hai khoi ap sat nhau
-            R(-10, -5, -2, 5); R(2, -5, 10, 5); L(0, -9, 0, 9); L(-6, -9, -3, -9); L(6, -9, 3, -9)
-        elif k == "link":                                   # lien ket: hai mat xich
-            L(-2, -3, -6, -3, -9, 0, -6, 3, -2, 3); L(2, -3, 6, -3, 9, 0, 6, 3, 2, 3); L(-4, 0, 4, 0)
-        elif k == "mic":
-            L(-3, -5, -3, 1); L(3, -5, 3, 1); self.create_arc(cx - 3, cy - 8, cx + 3, cy - 2, start=0, extent=180, style="arc", outline=fg, width=1.6)
-            self.create_arc(cx - 3, cy - 2, cx + 3, cy + 4, start=180, extent=180, style="arc", outline=fg, width=1.6)
-            self.create_arc(cx - 7, cy - 7, cx + 7, cy + 7, start=200, extent=140, style="arc", outline=fg, width=1.6); L(0, 7, 0, 10)
-        else:
-            return False
-        return True
+        import edit_icons
+        name = self.ALIAS.get(self._icon, self._icon)
+        edit_icons.draw(self, name, cx, cy, max(15, min(19, self._size - 13)), fg)
 
     def _tip_later(self, e=None):
         self._tip_hide()
@@ -490,39 +445,41 @@ class IconBtn(Btn):
             self._tipwin = None
 
 
+class TabBtn(Btn):
+    """Tab kho tu lieu kieu CapCut: bieu tuong o tren, ten o duoi; tab dang mo (kind="flat_on") sang mau nhan."""
+
+    def __init__(self, parent, icon, label, command=None, kind="flat", font=FONTS, minwidth=42):
+        self._icon = icon
+        super().__init__(parent, label, command, kind=kind, padx=4, pady=3, font=font, radius=6, minwidth=minwidth)
+
+    def _fit(self):
+        w = max(self._minw, self._f.measure(self._text) + 2 * self._padx)
+        tk.Canvas.configure(self, width=w, height=self._f.metrics("linespace") + 28)
+
+    def _draw(self):
+        self.delete("all")
+        w, h = max(self.winfo_width(), int(tk.Canvas.cget(self, "width"))), max(self.winfo_height(), int(tk.Canvas.cget(self, "height")))
+        on = self._kind.endswith("_on")
+        flat = KINDS["flat"]
+        bg = flat[1] if (self._hover or self._down) else flat[0]
+        fg = KINDS["flat_on"][3] if on else (flat[3] if self._hover else MUTED)
+        raised(self, w, h, self._r, bg, bg)
+        import edit_icons
+        edit_icons.draw(self, self._icon, w / 2, 13, 17, fg)
+        self.create_text(w / 2, h - self._f.metrics("linespace") / 2 - 3, text=self._text, fill=fg, font=self._font)
+
+
 def lane_icon(cv, kind, cx, cy, size, on, fg, hot):
-    """Ve tay icon dau hang timeline (khong dung emoji de Windows / Mac / Linux deu dep nhu nhau): kind = hide (mat) | lock (khoa) | mute (loa).
-    on = nut dang BAT (dang an / dang khoa / dang tat tieng) -> ve mau `hot` va co dau gach / khoa dong / loa co dau x; tat -> mau `fg` nhat."""
-    s = float(size)
-    col = hot if on else fg
-    w = 1.4 if s < 13 else 1.8
-    if kind == "hide":
-        cv.create_oval(cx - s * .5, cy - s * .32, cx + s * .5, cy + s * .32, outline=col, width=w)
-        if on:
-            cv.create_line(cx - s * .5, cy + s * .5, cx + s * .5, cy - s * .5, fill=col, width=w + .4)
-        else:
-            cv.create_oval(cx - s * .14, cy - s * .14, cx + s * .14, cy + s * .14, fill=col, outline=col)
-    elif kind == "lock":
-        top = cy - s * .02
-        cv.create_rectangle(cx - s * .36, top, cx + s * .36, cy + s * .46, outline=col, width=w, fill=col if on else "")
-        if on:
-            cv.create_arc(cx - s * .24, cy - s * .5, cx + s * .24, cy + s * .22, start=0, extent=180, style="arc", outline=col, width=w)
-        else:
-            cv.create_arc(cx - s * .24 + s * .26, cy - s * .5, cx + s * .24 + s * .26, cy + s * .22, start=0, extent=180, style="arc", outline=col, width=w)
-    elif kind == "mute":
-        cv.create_polygon(cx - s * .5, cy - s * .16, cx - s * .24, cy - s * .16, cx + s * .06, cy - s * .42, cx + s * .06, cy + s * .42, cx - s * .24, cy + s * .16, cx - s * .5, cy + s * .16,
-                          fill=col, outline=col)
-        if on:
-            cv.create_line(cx + s * .18, cy - s * .22, cx + s * .5, cy + s * .22, fill=col, width=w)
-            cv.create_line(cx + s * .18, cy + s * .22, cx + s * .5, cy - s * .22, fill=col, width=w)
-        else:
-            cv.create_arc(cx - s * .12, cy - s * .26, cx + s * .26, cy + s * .26, start=-50, extent=100, style="arc", outline=col, width=w)
-            cv.create_arc(cx - s * .12, cy - s * .46, cx + s * .5, cy + s * .46, start=-50, extent=100, style="arc", outline=col, width=w)
+    """Bieu tuong nut dau hang timeline: kind = hide (mat) | lock (khoa) | mute (loa). on = nut dang BAT -> mau `hot`, hinh gach / khoa dong."""
+    import edit_icons
+    name = {"hide": ("eye", "eyeoff"), "lock": ("unlock", "lock"), "mute": ("volume", "mute")}[kind][bool(on)]
+    edit_icons.draw(cv, name, cx, cy, int(size) + 1, hot if on else fg)
 
 
 class Switch(tk.Frame):
-    def __init__(self, parent, text, var, font=FONT, fg=TEXT):
+    def __init__(self, parent, text, var, font=FONT, fg=TEXT, accent=None):
         bg = _parent_bg(parent)
+        self._accent = accent
         super().__init__(parent, bg=bg)
         self.var, self._bg, self._hover = var, bg, False
         self.cv = tk.Canvas(self, width=38, height=20, bg=bg, highlightthickness=0, bd=0, cursor="hand2")
@@ -547,7 +504,8 @@ class Switch(tk.Frame):
         try:
             self.cv.delete("all")
             on = bool(self.var.get())
-            track = (ACCENT_H if self._hover else ACCENT) if on else (TRACK_OFF_H if self._hover else TRACK_OFF)
+            lit = self._accent and (mix(self._accent, "#ffffff", .15) if self._hover else self._accent)
+            track = (lit or (ACCENT_H if self._hover else ACCENT)) if on else (TRACK_OFF_H if self._hover else TRACK_OFF)
             rrect(self.cv, 1, 2, 37, 18, 8, fill=track, outline="")
             x = 28 if on else 10
             self.cv.create_oval(x - 6, 4, x + 6, 16, fill="#ffffff", outline="")

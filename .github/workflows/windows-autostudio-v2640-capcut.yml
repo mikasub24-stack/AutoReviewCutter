@@ -36,7 +36,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Check source and start the Edit page
         run: |
-          python -m py_compile app.py edit_keyframes.py edit_mask.py edit_bgremove.py edit_record.py edit_catalog.py vieneu_voices.py ninhdon/cloneproxy.py appinfo.py edit_keys.py edit_tabs.py edit_projects.py lowmem.py hidewin.py edit_tab.py edit_render.py edit_parallel.py edit_ocr.py edit_smoke.py edit_align.py edit_autosub.py edit_timeline.py edit_adjust.py edit_shapes.py edit_attrs.py edit_fx.py edit_vfx.py edit_stickers.py edit_sfx.py edit_separate.py edit_tilesamples.py edit_slider.py edit_textdraw.py edit_silence.py edit_premix.py jobs.py notifysound.py autoplay/tab.py
+          python -m py_compile app.py edit_keyframes.py edit_mask.py edit_bgremove.py edit_record.py edit_catalog.py vieneu_voices.py ninhdon/cloneproxy.py appinfo.py edit_keys.py edit_tabs.py edit_projects.py lowmem.py hidewin.py edit_tab.py edit_render.py edit_parallel.py edit_ocr.py edit_smoke.py edit_align.py edit_autosub.py edit_timeline.py edit_adjust.py edit_shapes.py edit_attrs.py edit_fx.py edit_vfx.py edit_stickers.py edit_sfx.py edit_separate.py edit_tilesamples.py edit_slider.py edit_icons.py edit_textdraw.py edit_silence.py edit_premix.py jobs.py notifysound.py autoplay/tab.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           function Get-FfmpegFromGithub {
             $zip = "$env:RUNNER_TEMP\ffmpeg.zip"

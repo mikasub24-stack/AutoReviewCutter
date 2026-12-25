@@ -544,10 +544,10 @@ if CHILD:
         def test_playhead_line_runs_from_the_very_top_to_the_very_bottom(self):
             pg = make()
             pg.draw_timeline()
-            vert = [(a[1], a[3]) for n, a, k in pg.timeline.calls if n == "create_line" and a[0] == a[2] and k.get("width") == 2 and k.get("fill") == edit_tab.T.ACCENT_H]
+            vert = [(a[1], a[3]) for n, a, k in pg.timeline.calls if n == "create_line" and a[0] == a[2] and k.get("width") == 1 and k.get("fill") == edit_tab.PLAYHEAD]
             self.assertEqual(vert, [(0, 240)])
             pg = self.zoomed()
-            vert = [(a[1], a[3]) for n, a, k in pg.timeline.calls if n == "create_line" and a[0] == a[2] and k.get("width") == 2 and k.get("fill") == edit_tab.T.ACCENT_H]
+            vert = [(a[1], a[3]) for n, a, k in pg.timeline.calls if n == "create_line" and a[0] == a[2] and k.get("width") == 1 and k.get("fill") == edit_tab.PLAYHEAD]
             self.assertEqual(vert, [(0, 240)])                           # cung chay xuyen qua dai thanh cuon
 
         def test_lanes_leave_room_for_the_scrollbar(self):
@@ -2232,7 +2232,7 @@ if CHILD:
                 return "_export_lock(" in seg or "self.rendering" in seg
             missing = []
             for name, fn in fns.items():
-                if name in ("checkpoint", "drag_checkpoint", "_subs_done", "_align_done"):       # drag_checkpoint: chi toi tu t_motion / p_motion (da chot); _subs_done / _align_done: ket qua viec nen, ma xuat tu choi chay khi dang co viec nen (aligning)
+                if name in ("checkpoint", "drag_checkpoint", "_subs_done", "_align_done", "_autocut_done"):       # drag_checkpoint: chi toi tu t_motion / p_motion (da chot); _subs_done / _align_done: ket qua viec nen, ma xuat tu choi chay khi dang co viec nen (aligning)
                     continue
                 if calls(fn, "checkpoint") and not guarded(fn):
                     missing.append(name)
@@ -2269,7 +2269,7 @@ if CHILD:
             x, y = self.press(pg, 1)
             self.assertEqual(pg.drag[0], "clip")
             self.assertEqual(pg.sel, ("clips", 1))
-            pg.t_motion(mock.Mock(x=x - 8 * pg.tscale, y=y))             # keo clip b (6 s) ve ben trai 8 s: tam b qua giua a
+            pg.t_motion(mock.Mock(x=x - 8.2 * pg.tscale, y=y))           # keo clip b (6 s) ve ben trai hon 8 s: tam b qua giua a
             self.assertEqual(self.names(pg), ["b", "a", "c"])
             self.assertEqual(pg.sel, ("clips", 0))
             pg.release(mock.Mock())
@@ -2301,7 +2301,7 @@ if CHILD:
         def test_drag_then_back_to_the_start_leaves_no_undo_step_and_no_dirty_flag(self):
             pg = self.page()
             x, y = self.press(pg, 1)
-            pg.t_motion(mock.Mock(x=x - 8 * pg.tscale, y=y))
+            pg.t_motion(mock.Mock(x=x - 8.2 * pg.tscale, y=y))
             self.assertEqual(self.names(pg), ["b", "a", "c"])
             pg.t_motion(mock.Mock(x=x, y=y))
             self.assertEqual(self.names(pg), ["a", "b", "c"])

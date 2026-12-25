@@ -10,5 +10,6 @@ Phan Dich phu de + Lay sub tu video (thu muc subvoice\) dung cac thu vien ma ngu
  - Tab Trinh doc van ban: edge-tts (LGPL-3.0; thu vien giu nguyen, khong sua, nap rieng nen co the thay bang ban khac; co the duoc tu cap nhat tu PyPI), aiohttp (Apache License 2.0),
    certifi (MPL-2.0), VieNeu-TTS (Apache License 2.0; chay trong moi truong Python rieng, khong nam trong goi nay).
    Giong Microsoft online va Azure TTS la dich vu cua Microsoft: van ban duoc gui toi may chu Microsoft de doc; nguoi dung tu tuan thu dieu khoan su dung cua dich vu do.
+ - Bieu tuong trong tab Edit: bo Lucide (ISC License; mot phan tu Feather, MIT). Ban quyen va giay phep ghi trong edit_icons.py
  - ffmpeg (LGPL/GPL, KHONG nam trong goi nay: tai 1 lan tu nguon chinh, dung chung)
 Khi phat hanh lai ban dong goi, hay giu tep nay di kem.

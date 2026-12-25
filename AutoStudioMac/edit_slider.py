@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
-"""Thanh keo cua bang thuoc tinh tab Edit (kieu CapCut / CatCut): ong manh + nut truot trang nho, o so ben phai (bam vao o de go so).
+"""Thanh keo cua bang thuoc tinh tab Edit (kieu CapCut / CatCut): ong manh + nut truot vach trang nho, o so co hai mui ten tang / giam
+(bam vao so de go). Co `label=` thi nhan nam ben trai, o so ben phai cung mot dong, thanh keo trai het be ngang o dong duoi.
 `shapes()` la ham THUAN (khong can Tk) tra ve danh sach hinh de ve + de kiem tra; `GlossSlider` la o ve bang tk.Canvas.
 
 Cach dung: GlossSlider(parent, var, lo, hi, step=1, fmt="%d", zero=None, default=0, live=f(value), done=f())
@@ -14,19 +15,21 @@ import tkinter as tk
 import theme as T
 
 H = 22                         # chieu cao o (px)
-TRACK = 2.0                    # nua be day ong (mong, phang nhu CapCut)
-VALUE_W = 54                   # be rong o so ben phai
+H_LABEL = 40                   # chieu cao khi co dong nhan o tren
+TRACK = 1.3                    # nua be day ong (mong, phang nhu CatCut)
+VALUE_W = 62                   # be rong o so ben phai (so + hai mui ten)
+STEP_W = 15                    # phan mui ten tang / giam trong o so
 PAD = 8
-KNOB_W, KNOB_H = 6, 14         # nut truot: vien thuoc trang dung
+KNOB_W, KNOB_H = 4, 13         # nut truot: vach trang dung
 
 
 def fraction(v, lo, hi):
     return 0.0 if hi <= lo else min(1.0, max(0.0, (float(v) - lo) / (hi - lo)))
 
 
-def value_at(x, w, lo, hi, step):
+def value_at(x, w, lo, hi, step, value_w=VALUE_W):
     """Gia tri (lam tron theo `step`) ung voi toa do x tren o rong w."""
-    x0, x1 = PAD, max(PAD + 1, w - VALUE_W - PAD)
+    x0, x1 = PAD, max(PAD + 1, w - value_w - PAD)
     f = min(1.0, max(0.0, (x - x0) / (x1 - x0)))
     v = lo + f * (hi - lo)
     if step:
@@ -56,11 +59,11 @@ def parse_value(text, fmt, lo, hi):
     return min(hi, max(lo, num))
 
 
-def shapes(w, h, v, lo, hi, bg, zero=None, hover=False, drag=False, colors=T.SEEK_COLORS, off=False):
+def shapes(w, h, v, lo, hi, bg, zero=None, hover=False, drag=False, colors=(T.EDIT["ACCENT"], T.EDIT["ACCENT"]), off=False, value_w=VALUE_W):
     """Hinh cua thanh keo kieu CapCut, tinh thuan: [('rrect', x1, y1, x2, y2, r, fill) | ('rect', x1, y1, x2, y2, fill)].
     Ong phang mong, phan da keo to mau, nut trang dung o vi tri gia tri. `zero` (hai chieu): to tu `zero` den gia tri."""
     f = fraction(v, lo, hi)
-    x0, x1 = float(PAD), float(max(PAD + 1, w - VALUE_W - PAD))
+    x0, x1 = float(PAD), float(max(PAD + 1, w - value_w - PAD))
     cy = h / 2.0
     th = TRACK + (.8 if (hover or drag) else 0.)
     kx = x0 + f * (x1 - x0)
@@ -82,8 +85,13 @@ def shapes(w, h, v, lo, hi, bg, zero=None, hover=False, drag=False, colors=T.SEE
 
 
 class GlossSlider(tk.Canvas):
-    def __init__(self, parent, var, lo, hi, step=1, fmt="%d", zero=None, default=0, live=None, done=None, width=150):
-        super().__init__(parent, width=width, height=H, bg=T._parent_bg(parent), highlightthickness=0, bd=0, cursor="hand2")
+    """label="..." : nhan + o so o dong tren, thanh keo o dong duoi. box_only=True : chi o so co mui ten (khong co thanh keo)."""
+
+    def __init__(self, parent, var, lo, hi, step=1, fmt="%d", zero=None, default=0, live=None, done=None, width=150, label="", box_only=False):
+        self.label, self.box_only = label, bool(box_only)
+        if box_only:
+            width = VALUE_W
+        super().__init__(parent, width=width, height=H_LABEL if label else H, bg=T._parent_bg(parent), highlightthickness=0, bd=0, cursor="hand2")
         self.var, self.lo, self.hi, self.step, self.fmt, self.zero, self.default = var, float(lo), float(hi), step, fmt, zero, default
         self.live, self.done = live, done
         self._drag = self._hover = self._off = False
@@ -135,8 +143,18 @@ class GlossSlider(tk.Canvas):
     def _wid(self):
         return max(self.winfo_width(), int(self["width"]))
 
-    def _on_box(self, x):
-        return x >= self._wid() - VALUE_W
+    def _on_box(self, x, y=0):
+        if self.box_only:
+            return True
+        return x >= self._wid() - VALUE_W and (not self.label or y <= H)
+
+    def nudge(self, direction):
+        """Mui ten trong o so: tang / giam mot nac roi ap ngay."""
+        step = self.step or (self.hi - self.lo) / 100.0
+        before = self.value()
+        self._set(round((before + direction * step) / step) * step)
+        if abs(self.value() - before) > 1e-9 and self.done:
+            self.done()
 
     def edit_value(self):
         """Mo o go so ngay tren o gia tri; Enter / bam ra cho khac = ap, Esc = bo."""
@@ -147,7 +165,7 @@ class GlossSlider(tk.Canvas):
                                     highlightthickness=1, highlightbackground=T.ACCENT, highlightcolor=T.ACCENT, font=(T.osx.UI, 9))
         ent.insert(0, "%g" % shown if shown is not None else "")
         ent.select_range(0, "end")
-        ent.place(x=self._wid() - VALUE_W + 2, y=1, width=VALUE_W - 3, height=H - 2)
+        ent.place(x=self._wid() - VALUE_W + 2, y=1, width=VALUE_W - STEP_W - 3, height=H - 2)
         for ev in ("<Return>", "<KP_Enter>", "<FocusOut>"):
             ent.bind(ev, lambda e: self.close_edit(True) or "break")
         ent.bind("<Escape>", lambda e: self.close_edit(False) or "break")
@@ -172,17 +190,22 @@ class GlossSlider(tk.Canvas):
     def _press(self, e):
         if self._off:
             return
-        if self._on_box(e.x):
-            self.edit_value()
+        y = getattr(e, "y", 0)
+        if self._on_box(e.x, y):
+            if e.x >= self._wid() - STEP_W - 1:
+                self.close_edit(True)
+                self.nudge(1 if y < H / 2 else -1)
+            else:
+                self.edit_value()
             return "break"
         self.close_edit(True)
         self._state(drag=True)
         self._fresh = True
-        self._set(value_at(e.x, self._wid(), self.lo, self.hi, self.step))
+        self._set(value_at(e.x, self._wid(), self.lo, self.hi, self.step, self.value_width()))
 
     def _move(self, e):
         if self._drag and not self._off:
-            self._set(value_at(e.x, self._wid(), self.lo, self.hi, self.step))
+            self._set(value_at(e.x, self._wid(), self.lo, self.hi, self.step, self.value_width()))
 
     def _release(self, e):
         was = self._drag
@@ -191,7 +214,7 @@ class GlossSlider(tk.Canvas):
             self.done()
 
     def _reset(self, e=None):
-        if self._off or self.default is None or (e is not None and self._on_box(e.x)):
+        if self._off or self.default is None or (e is not None and self._on_box(e.x, getattr(e, "y", 0))):
             return
         self._fresh = True
         self._set(self.default_value())
@@ -204,14 +227,26 @@ class GlossSlider(tk.Canvas):
             w = self._wid()
             v = self.value()
             bg = T._parent_bg(self.master)
-            for s in shapes(w, H, v, self.lo, self.hi, bg, self.zero, self._hover, self._drag, off=self._off):
-                if s[0] == "rrect":
-                    T.rrect(self, s[1], s[2], s[3], s[4], s[5], fill=s[6], outline="")
-                elif s[0] == "rect":
-                    self.create_rectangle(s[1], s[2], s[3], s[4], fill=s[5], outline="")
-                else:
-                    self.create_oval(s[1], s[2], s[3], s[4], fill=s[5], outline="")
-            T.rrect(self, w - VALUE_W + 2, 1, w - 1, H - 1, 5, fill=T.mix(bg, "#ffffff", .07), outline="")
-            self.create_text(w - VALUE_W / 2.0 + .5, H / 2, text=format_value(v, self.fmt), anchor="center", fill=T.MUTED if self._off else T.TEXT, font=(T.osx.UI, 9))
+            ink = T.MUTED if self._off else T.TEXT
+            if not self.box_only:
+                top = H_LABEL - H if self.label else 0
+                wide = 0 if self.label else VALUE_W
+                for s in shapes(w, H, v, self.lo, self.hi, bg, self.zero, self._hover, self._drag, off=self._off, value_w=wide):
+                    if s[0] == "rrect":
+                        T.rrect(self, s[1], s[2] + top, s[3], s[4] + top, s[5], fill=s[6], outline="")
+                    elif s[0] == "rect":
+                        self.create_rectangle(s[1], s[2] + top, s[3], s[4] + top, fill=s[5], outline="")
+                if self.label:
+                    self.create_text(1, H / 2, text=self.label, anchor="w", fill=T.MUTED, font=(T.osx.UI, 9))
+            x0 = w - VALUE_W + 2
+            T.rrect(self, x0, 1, w - 1, H - 1, 5, fill=T.mix(bg, "#ffffff", .07), outline="")
+            self.create_text((x0 + w - STEP_W) / 2.0, H / 2, text=format_value(v, self.fmt), anchor="center", fill=ink, font=(T.osx.UI, 9))
+            cx, dim = w - STEP_W / 2.0 - 1, T.mix(bg, "#ffffff", .55)
+            for cy, d in ((H / 2 - 4, -1), (H / 2 + 4, 1)):
+                self.create_line(cx - 3, cy - 1.5 * d, cx, cy + 1.5 * d, cx + 3, cy - 1.5 * d, fill=dim, width=1.3)
         except tk.TclError:
             pass
+
+    def value_width(self):
+        """Be rong phan o so chiem ben phai thanh keo (0 khi o so nam o dong nhan)."""
+        return 0 if self.label else VALUE_W

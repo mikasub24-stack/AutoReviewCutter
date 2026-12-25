@@ -489,8 +489,8 @@ def bgm_layers(path, loop_len, total, vol, label=None, min_tail=.25):
 
 # ---- Khung timeline kieu CapCut: nut an / khoa / tat tieng o dau moi hang, mau hang ----
 LANE_NAMES = ("Video", "Ảnh/video", "Che mờ", "Chữ/SRT", "Âm thanh")
-LANE_COLOURS = ("#2fb8a9", "#f08a3c", "#8a63d2", "#c4543e", "#3b82f6")      # teal / cam / tim / do gach / xanh duong (CapCut: video chinh xanh ngoc, lop chong cam, chu do, tieng xanh)
-VOICE_COLOUR = "#258fd8"                                                    # tieng doc (TTS) xanh ngoc nhu CapCut
+LANE_COLOURS = ("#0f7b85", "#a8713c", "#5c4bab", "#a04e3c", "#1c6f9f")      # teal / cam / tim / do gach / xanh duong (CapCut: video chinh xanh ngoc, lop chong cam, chu do, tieng xanh)
+VOICE_COLOUR = "#13808c"                                                    # tieng doc (TTS) xanh ngoc nhu CapCut
 
 
 def lane_of(group, o):

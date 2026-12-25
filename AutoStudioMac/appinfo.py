@@ -41,6 +41,10 @@ def self_cmd(args=()):
 # Lich su phien ban (moi nhat truoc). Hien trong hop thoai 'Có gì mới' va ghi vao README.
 CHANGELOG = [
     ("2.6.40", [
+        "Edit: giao diện làm theo CapCut / CatCut: nền xám tối, bộ biểu tượng mới, kho tư liệu là hàng tab ngang (biểu tượng trên, tên dưới), timeline gọn hơn.",
+        "Edit: thanh công cụ timeline xếp «Cắt trái · Cắt đôi · Cắt phải» cạnh nhau.",
+        "Edit: bảng chữ chia 3 mục «Cơ bản | Bong bóng | Hiệu ứng», bong bóng chọn bằng hình.",
+        "Edit: trình phát: giờ bên trái, nút phát ở giữa, tỉ lệ khung bên phải.",
         "Edit: thanh kéo kiểu CapCut: núm trắng, ô số bấm vào để gõ, nhãn nằm trên thanh.",
         "Edit: chữ có ô Phông chữ và Cỡ chữ nằm ngay dưới Nội dung.",
         "Edit: tab «Đọc» là lưới giọng ô tròn như CapCut, nút «Chuyển thành giọng nói» ghim dưới.",
@@ -52,7 +56,7 @@ CHANGELOG = [
         "Edit: chữ có B / I / U, IN HOA / thường / Hoa đầu từ, Giãn chữ, Giãn dòng và Uốn cong (chữ cong).",
         "Edit: chữ trong khung xem giờ to đúng bằng chữ trong video xuất (trước đây khung xem to hơn khoảng 1,5 lần).",
         "Edit: bấm một giọng trong lưới là nghe thử ngay (bấm lại để dừng); câu mẫu được giữ lại để lần sau phát liền.",
-        "Edit: thanh công cụ timeline kiểu CapCut chỉ còn biểu tượng: chọn (A), dao cắt (B), hoàn tác, tách, xóa trái / phải, xóa, đánh dấu (M), cắt khung, lật, đóng băng, phụ đề, ghi âm, hút, thu phóng.",
+        "Edit: thanh công cụ timeline kiểu CapCut chỉ còn biểu tượng: chọn (A), dao cắt (B), hoàn tác, cắt trái, cắt đôi, cắt phải, xóa, đánh dấu (M), cắt khung, lật, đóng băng, phụ đề, ghi âm, hút, thu phóng.",
         "Edit: tự cắt khoảng lặng và tiếng ờ, à: chuột phải vào clip hoặc tab Âm thanh; chữ và lớp đè chạy theo, Ctrl+Z hoàn tác.",
     ]),
     ("2.6.39", [

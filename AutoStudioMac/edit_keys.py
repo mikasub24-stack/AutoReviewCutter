@@ -16,12 +16,12 @@ ACTIONS = (
     ("step_left_1", "Lùi 1 khung", "Phát lại", ("Shift+Left",), "page"),
     ("step_right_1", "Tới 1 khung", "Phát lại", ("Shift+Right",), "page"),
     ("to_start", "Về đầu bản dựng", "Phát lại", ("C", "Home"), "page"),
-    ("split", "Tách tại vạch", "Chỉnh sửa", ("S", "Ctrl+B"), "canvas"),
+    ("split", "Cắt đôi tại vạch", "Chỉnh sửa", ("S", "Ctrl+B"), "canvas"),
     ("tool_select", "Công cụ chọn", "Chỉnh sửa", ("A",), "page"),
     ("tool_blade", "Công cụ dao cắt", "Chỉnh sửa", ("B",), "page"),
     ("mark", "Đánh dấu tại vạch", "Chỉnh sửa", ("M",), "page"),
-    ("cut_head", "Cắt bỏ phần đầu đến vạch", "Chỉnh sửa", ("Q",), "canvas"),
-    ("cut_tail", "Cắt bỏ phần cuối từ vạch", "Chỉnh sửa", ("W",), "canvas"),
+    ("cut_head", "Cắt trái (bỏ phần đầu đến vạch)", "Chỉnh sửa", ("Q",), "canvas"),
+    ("cut_tail", "Cắt phải (bỏ phần cuối từ vạch)", "Chỉnh sửa", ("W",), "canvas"),
     ("flip", "Lật ngang clip", "Chỉnh sửa", ("F",), "canvas"),
     ("delete", "Xóa lớp / đoạn đang chọn", "Chỉnh sửa", ("Delete", "BackSpace"), "canvas"),
     ("undo", "Hoàn tác", "Chỉnh sửa", ("Ctrl+Z",), "canvas"),
@@ -275,7 +275,7 @@ def save(km, path=None):
 def help_text(km, jump=10):
     """Bang tom tat phim tat (o goc trang Edit), doc tu bang phim dang dung."""
     rows = []
-    for a, label in (("zoom_in", "Giãn"), ("zoom_out", "Thu"), ("split", "Tách"), ("cut_head", "Cắt đầu"), ("cut_tail", "Cắt đuôi"),
+    for a, label in (("zoom_in", "Giãn"), ("zoom_out", "Thu"), ("cut_head", "Cắt trái"), ("split", "Cắt đôi"), ("cut_tail", "Cắt phải"),
                      ("flip", "Lật ngang"), ("delete", "Xóa lớp đang chọn"), ("copy", "Sao chép clip"), ("paste", "Dán clip"),
                      ("copy_attrs", "Sao chép thuộc tính"), ("paste_attrs", "Dán thuộc tính"), ("undo", "Hoàn tác"), ("redo", "Làm lại"),
                      ("snap_auto", "Hút gắn"), ("snap_main", "Hút đoạn chính"), ("link", "Liên kết cả dòng sub"),

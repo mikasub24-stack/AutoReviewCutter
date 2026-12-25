@@ -91,9 +91,9 @@ class Map(unittest.TestCase):
 
     def test_help_text_follows_the_map(self):
         km = K.KeyMap()
-        self.assertIn("S / Ctrl+B   Tách", K.help_text(km))
+        self.assertIn("S / Ctrl+B   Cắt đôi", K.help_text(km))
         km.set("split", ["B"])
-        self.assertIn("B   Tách", K.help_text(km, 10))
+        self.assertIn("B   Cắt đôi", K.help_text(km, 10))
         self.assertIn("Lùi 10 khung", K.help_text(km, 10))
 
 
