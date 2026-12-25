@@ -264,6 +264,18 @@
     if (back.close) back.close();
     return { source: 'ai' };
   }
+  // Tab «Chiến tranh 2D»: Muse vẽ trọn ảnh bìa theo kiểu 2D (khung cận mặt do bộ vẽ 2D vẽ làm tham chiếu); app chỉ viết chữ. Không bao giờ dùng cảnh 3D.
+  async function drawToonThumb(ctx, id, index, text, reuse) {
+    const r = await call('lifeToonThumb', { runId: id, index, reuse: reuse === true });
+    if (!r || !r.image) { if (reuse) return null; throw Error('Bộ vẽ 2D chưa trả ảnh bìa.'); }
+    const back = await createImageBitmap(new Blob([r.image])).catch(() => null);
+    if (!back) throw Error('Không đọc được ảnh bìa.');
+    try { await document.fonts.load('900 100px MapImpact'); } catch { /* dùng font dự phòng */ }
+    lifeThumbText.composeToon(ctx.canvas.getContext('2d'), { back, index, lines: text ? Plan.thumbLines(text, 2) : [] });
+    if (back.close) back.close();
+    if (r.error) toast(`Muse chưa vẽ được ảnh bìa ${index + 1} (${String(r.error).slice(0, 140)}). Tạm dùng khung 2D cận cảnh; bấm «Vẽ lại 3 ảnh bìa» để thử Muse lại.`);
+    return { source: r.source || 'muse' };
+  }
   async function thumbJpeg(canvas) {
     let bytes = null;
     for (const q of [0.92, 0.85, 0.78, 0.7]) {
@@ -289,6 +301,17 @@
       const m = freshMeta(id, meta), ctx = await thumbPrepare(id, m);
       if (!ctx) return;
       const moments = Plan.thumbMoments(ctx.tl, THUMB_N), texts = Plan.thumbTexts(ctx.script, m.titleList);
+      if (m.look === 'toon') {
+        for (let i = 0; i < THUMB_N; i++) {
+          const text = texts.length ? texts[i % texts.length].text : '';
+          toast(`Muse đang vẽ ảnh bìa 2D ${i + 1}/${THUMB_N} (khoảng 1–3 phút)…`);
+          const actual = await drawToonThumb(ctx, id, i, text, false);
+          await call('lifeThumbSet', { runId: id, index: i, image: await thumbJpeg(ctx.canvas), text, spec: { ...actual, theme: i } });
+          await new Promise(r => setTimeout(r, 0));
+        }
+        toast(`Đã vẽ ${THUMB_N} ảnh bìa. Xem trong thẻ truyện, bấm «Lưu…» để chép ra nơi khác.`);
+        return;
+      }
       const count = ctx.tl.era ? (m.nativeThumbFrames?.length || ctx.tl.scenes.filter(s => s.nativeStage).length) : moments.length;
       if (!count && ctx.tl.era) throw Error('Chưa có cảnh Live3D để làm ảnh bìa.');
       const total = Math.min(THUMB_N,count);
@@ -315,6 +338,12 @@
     try {
       const ctx = await thumbPrepare(id, m);
       if (!ctx) return;
+      if (m.look === 'toon') {
+        if (!await drawToonThumb(ctx, id, index, text, true)) throw Error('Chưa có ảnh bìa 2D. Bấm «Tạo 3 ảnh bìa» trước.');
+        await call('lifeThumbSet', { runId: id, index, image: await thumbJpeg(ctx.canvas), text, spec: t.spec });
+        toast(`Đã vẽ lại ảnh bìa ${index + 1}.`);
+        return;
+      }
       const ai = ctx.tl.era ? await drawAiThumb(ctx,id,index,text,true) : null;   // «Vẽ lại chữ» dùng lại nền Muse đã vẽ, không tốn thêm lượt
       if (!ai) await drawBlenderThumb(ctx,id,index,text);
       await call('lifeThumbSet', { runId: id, index, image: await thumbJpeg(ctx.canvas), text, spec: t.spec });

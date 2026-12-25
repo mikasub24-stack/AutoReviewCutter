@@ -327,5 +327,13 @@
     return { placed, text };
   }
 
-  return { FONT, THEMES, LAYOUTS, CUT_LAYOUTS, drawCover, cutBlack, makeSticker, fitFont, shade, drawHook, compose, diffMatte, makeCutout, drawBanner, composeCut, clamp };
+  // Ảnh bìa tab «Chiến tranh 2D»: ảnh Muse vẽ trọn (hoặc khung 2D cận cảnh) giữ nguyên nét, không làm mờ; chỉ thêm dải chữ ngắn.
+  function composeToon(g, { W = 1920, H = 1080, back, index = 0, lines = [] } = {}) {
+    g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, W, H);
+    drawCover(g, back, W, H, { zoom: 1 });
+    const text = drawBanner(g, lines, { W, H, seed: (index || 0) + 1 });
+    return { text };
+  }
+
+  return { FONT, THEMES, LAYOUTS, CUT_LAYOUTS, drawCover, cutBlack, makeSticker, fitFont, shade, drawHook, compose, diffMatte, makeCutout, drawBanner, composeCut, composeToon, clamp };
 });
