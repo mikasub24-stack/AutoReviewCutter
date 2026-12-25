@@ -507,7 +507,7 @@ function createVoiceService({ dataDir, getFfmpeg = () => 'ffmpeg', platform = pr
       return { code: 0, out: '', err: '' };
     };
     const result = todo.length ? (sayRun ? await sayJobs(todo) : await runner(run.file, run.args, {
-      timeout: 3600000, signal,
+      timeout: Math.max(3600000, todo.length * 900000), signal,   // máy không card đồ hoạ đọc một cảnh dài có thể mất vài phút: đủ thời gian cho cả bài
       env: { PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1', HF_HUB_DISABLE_XET: '1', HF_HUB_DISABLE_PROGRESS_BARS: '1', HF_HUB_DISABLE_TELEMETRY: '1', TOKENIZERS_PARALLELISM: 'false' },
       onLine: line => {
         let msg; try { msg = JSON.parse(line); } catch { return; }
