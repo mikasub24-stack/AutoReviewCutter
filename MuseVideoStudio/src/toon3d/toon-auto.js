@@ -388,9 +388,9 @@ function shotsFor(sc, L, leads, R, ctx) {
       const mid = () => { const m = new THREE.Vector3(); for (const v of sky) m.add(v.position); return m.multiplyScalar(1 / sky.length); }, gx = s * 16;
       p0 = V(gx, 1.6, 0); p1 = p0; l0 = V(0, 12, 0); l1 = l0; fov = 42;
       const shot = { a: edges[i], b: edges[i + 1], p0, p1, l0, l1, fov, kind };
-      const back = 12 + 5 * (sky.length - 1), far = m => Math.abs(m.z - back) > 45;   // đội hình bay quá xa chỗ máy đứng dưới đất: chuyển sang bay theo sau, không để máy bay chỉ còn chấm nhỏ ở chân trời
-      if (kind === 'sky') { shot.posFn = () => { const m = mid(); return far(m) ? new THREE.Vector3(m.x + s * 3, m.y + 4, m.z + 46) : new THREE.Vector3(gx, 1.6, m.z - back); }; shot.lookFn = () => { const m = mid(); return far(m) ? new THREE.Vector3(m.x, m.y - 4, m.z - 20) : m; }; }
-      else { shot.posFn = () => { const m = mid(); return new THREE.Vector3(m.x + s * 3, m.y + 4, m.z + 46); }; shot.lookFn = () => { const m = mid(); return new THREE.Vector3(m.x, m.y - 4, m.z - 20); }; shot.fov = 44; }   // bay theo sau gần ngang tầm: thấy đường chân trời, máy bay rõ là đang bay
+      const z0 = mid().z + (sky[0].userData.fly || 0) * edges[i] * dur, back = 12 + 5 * (sky.length - 1), far = m => Math.abs(m.z - back) > 45;   // đội hình bay quá xa chỗ máy đứng dưới đất: chuyển sang bay theo sau, không để máy bay chỉ còn chấm nhỏ ở chân trời
+      if (kind === 'sky') { shot.posFn = () => { const m = mid(); return far(m) ? new THREE.Vector3(m.x + s * 3, m.y + 4, m.z + 46) : new THREE.Vector3(gx, 1.6, z0 + (m.z - z0) * .45 - back); };   /* máy dưới đất chỉ dời theo một nửa: đội hình bay ngang qua khung */ shot.lookFn = () => { const m = mid(); return far(m) ? new THREE.Vector3(m.x, m.y - 4, m.z - 20) : m; }; }
+      else { shot.posFn = k => { const m = mid(); return new THREE.Vector3(m.x + s * (2 + 7 * k), m.y + 4.5 - 2 * k, m.z + 46 - 12 * k); };   /* máy bay theo sau, dần áp lại và lượn sang bên: không bay cùng tốc độ đội hình nên khung không đứng yên */ shot.lookFn = () => { const m = mid(); return new THREE.Vector3(m.x, m.y - 4, m.z - 20); }; shot.fov = 44; }   // bay theo sau gần ngang tầm: thấy đường chân trời, máy bay rõ là đang bay
       out.push(shot); return; }
     else { p0 = V(4, 10, 32); p1 = V(3, 9, 27); l0 = V(0, 1.5, 0); l1 = V(0, 2, -2); }
     const move = kind === 'wide' || kind === 'enemy' ? (R() < .6 ? 'reveal' : 'drift') : kind === 'group' || kind === 'vehicle' ? (R() < .5 ? 'orbit' : 'reveal') : kind === 'ots' ? 'drift' : R() < .35 ? 'reveal' : 'drift';
