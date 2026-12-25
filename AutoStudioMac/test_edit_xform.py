@@ -574,6 +574,14 @@ if CHILD:
     class Preview(unittest.TestCase):
         """draw() dung lai dung cong thuc: hinh xem trong khung xem nam o hop xform_rect."""
 
+        def test_click_on_overlapping_layers_takes_the_smaller_one_first(self):
+            pg = make()
+            pg.boxes = [(0, (100, 100, 200, 140)), (1, (0, 90, 600, 150))]          # lop 1 (chu) ve sau, to hon, de len lop 0
+            self.assertEqual([j for j, _ in pg._layers_at(150, 120)], [0, 1])
+            self.assertEqual([j for j, _ in pg._layers_at(400, 120)], [1])
+            pg.boxes = [(0, (100, 100, 200, 140)), (1, (100, 100, 200, 140))]       # bang nhau: lop o tren truoc
+            self.assertEqual([j for j, _ in pg._layers_at(150, 120)], [1, 0])
+
         def drawn(self, **kw):
             pg = make(pic=(4, 3))
             pg.p["clips"][0].update(kw)

@@ -56,5 +56,38 @@ class Export(unittest.TestCase):
             shutil.rmtree(d, ignore_errors=True)
 
 
+@unittest.skipUnless(FF, "can ffmpeg")
+class Clip(unittest.TestCase):
+    def test_compose_puts_the_person_on_a_new_background(self):
+        import edit_bgremove as B
+        d = Path(tempfile.mkdtemp(prefix="bgc-"))
+        try:
+            subprocess.run([FF, "-y", "-loglevel", "error", "-f", "lavfi", "-i", "color=c=red:s=160x90:d=1:r=25", "-f", "lavfi", "-i", "sine=d=1", "-shortest", "-pix_fmt", "yuv420p", str(d / "v.mp4")], check=True)
+            subprocess.run([FF, "-y", "-loglevel", "error", "-f", "lavfi", "-i", "color=c=black:s=160x90:d=1:r=25", "-vf",
+                            "drawbox=x=0:y=0:w=80:h=90:color=white:t=fill", "-pix_fmt", "yuv420p", str(d / "m.mp4")], check=True)
+            self.assertEqual(B.frame_size(FF, d / "v.mp4"), (160, 90))
+            B.compose(FF, d / "v.mp4", d / "m.mp4", d / "o.mp4", 0., 1., "#0000ff")
+            subprocess.run([FF, "-y", "-loglevel", "error", "-ss", "0.5", "-i", str(d / "o.mp4"), "-frames:v", "1", str(d / "f.png")], check=True)
+            f = np.asarray(Image.open(d / "f.png").convert("RGB")).astype(int)
+            self.assertGreater(f[45, 30, 0], 180); self.assertLess(f[45, 30, 2], 80)        # phan nguoi: con video
+            self.assertGreater(f[45, 130, 2], 180); self.assertLess(f[45, 130, 0], 80)      # phan nen: mau moi
+            self.assertFalse(list(d.glob("*.part*")))
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+
+    def test_cleanup_drops_faint_leftovers_far_from_the_person(self):
+        import edit_bgremove as B
+        try:
+            import cv2  # noqa: F401
+        except ImportError:
+            self.skipTest("thieu opencv")
+        m = np.zeros((360, 640), np.float32)
+        m[100:340, 260:380] = 1.                 # nguoi
+        m[120:240, 40:120] = .72                 # manh nen con sot (co, ke sach)
+        out = B.clean_mask(m)
+        self.assertGreater(out[220, 320], .95)
+        self.assertLess(out[180, 80], .02)
+
+
 if __name__ == "__main__":
     unittest.main()

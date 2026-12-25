@@ -1668,7 +1668,7 @@ if CHILD:
         def test_only_bottom_right_corner_is_a_handle_until_the_layer_is_selected(self):
             helper = PreviewGuidesAndLink()
             pg = helper.subs(False)
-            pg.sel = ("layers", 0)                                                         # dang chon lop khac
+            pg.sel = None                                                                  # chua chon lop nao
             j, (x, y, x2, y2) = pg.boxes[-1]
             pg.p_press(mock.Mock(x=x, y=y))
             self.assertFalse(pg.drag[4])                                                   # bam goc tren-trai cua lop chua chon: de di chuyen

@@ -26,3 +26,5 @@ Auto Studio 2.6.40
 - thêm giọng clone: file mẫu được lọc ồn, bỏ khoảng lặng đầu.
 - «Bám theo vật»: chọn chữ / nhãn dán / khung che mờ, bấm nút rồi kéo khung quanh vật — nó tự chạy theo (che mặt, biển số, gắn tên…).
 - ảnh / video chồng có thanh Xoay; độ mờ kéo được về 0 %.
+- clip hàng Video xóa được nền sau lưng người (nền đen / mờ / màu / ảnh), có «Lấy lại nền gốc»; máy không có card thì lâu.
+- bấm chỗ lớp chồng nhau: chọn lớp nhỏ hơn, bấm lần nữa đúng chỗ đó để đổi sang lớp dưới.

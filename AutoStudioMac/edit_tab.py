@@ -716,6 +716,12 @@ class Page(tk.Frame):
             for w_ in (sw_.cv,sw_.lb):w_.bind("<ButtonRelease-1>",lambda e,k=key,v=var:self.after(30,lambda:self.set_clip_opt(k,v.get())),add="+")
         self.bgtab_box=tk.Frame(pane,bg=PANEL)
         self.bgtab_hint=tk.Label(self.bgtab_box,text="",bg=PANEL,fg=MUTED,anchor="w",justify="left",wraplength=240,font=(UI,8));self.bgtab_hint.pack(fill="x")
+        self.cut_box=tk.Frame(self.bgtab_box,bg=PANEL)     # clip hang Video: xoa nen nguoi, chon nen thay the (kieu CapCut «Xóa nền» + «Nền»)
+        cr=tk.Frame(self.cut_box,bg=PANEL);cr.pack(fill="x",pady=(4,2))
+        for k,(lab,fill) in enumerate((("Nền đen","black"),("Nền mờ","blur"),("Nền màu…","color"),("Nền ảnh…","image"))):
+            T.Btn(cr,lab,lambda f=fill:self.cut_clip_bg(f),kind="soft",padx=8,pady=5,font=FONTS).grid(row=k//2,column=k%2,padx=2,pady=2,sticky="ew")
+        cr.columnconfigure(0,weight=1);cr.columnconfigure(1,weight=1)
+        T.Btn(self.cut_box,"Lấy lại nền gốc",self.restore_clip_bg,kind="soft",padx=8,pady=4,font=FONTS).pack(anchor="w",padx=2,pady=(2,0))
         self.curve_box=tk.Frame(pane,bg=PANEL);self.curve_cells={}        # tab «Tốc độ»: o duong cong toc do (kieu CapCut «Đường cong»)
         tk.Label(self.curve_box,text="ĐƯỜNG CONG TỐC ĐỘ",bg=PANEL,fg=MINT,anchor="w",font=(UI,8,"bold")).pack(fill="x",pady=(6,2))
         cg=tk.Frame(self.curve_box,bg=PANEL);cg.pack(fill="x")
@@ -2869,7 +2875,9 @@ class Page(tk.Frame):
                 else:self.smooth_box.pack_forget()
                 if ctab=="bg":
                     self.bgtab_box.pack(fill="x",padx=10,pady=(2,4),after=self.clip_sub)
-                    self.bgtab_hint.configure(text="Xóa nền người tự động (chạy card nếu có), xóa nền màu xanh ở dưới." if self.sel[0]=="layers" else "Clip trên hàng Video chưa xóa nền được: kéo clip lên hàng Ảnh/video (video chồng) rồi bấm «👤 Xóa nền người».")
+                    self.bgtab_hint.configure(text="Xóa nền người tự động (chạy card nếu có), xóa nền màu xanh ở dưới." if self.sel[0]=="layers" else "Tự xóa nền sau lưng người trong clip này. Bấm một kiểu nền để chạy (máy không có card thì lâu), bấm lần nữa để dừng.")
+                    if self.sel[0]=="clips":self.cut_box.pack(fill="x")
+                    else:self.cut_box.pack_forget()
                 else:self.bgtab_box.pack_forget()
             else:
                 self.clip_sub.pack_forget();self.align_box.pack_forget();self.smooth_box.pack_forget();self.bgtab_box.pack_forget()
@@ -4566,6 +4574,79 @@ class Page(tk.Frame):
         if o.get("bg_src"):o["path"]=o.pop("bg_src")
         o.pop("bgmask",None);o.pop("bgmask_in",None)
         self.refresh();self.draw();self._autosave_soon();self.message.set("Đã lấy lại nền.")
+    def cut_clip_bg(self,fill):
+        """👤 Xoa nen nguoi cho clip hang Video: tao ban moi cua doan clip (nguoi tren nen `fill`), thay vao cho cu; «Lấy lại nền gốc» tra lai.
+        Doi kieu nen sau do dung lai mat na da tinh nen nhanh."""
+        job=self.__dict__.get("_cut_job")
+        if job is not None:job.set();self.message.set("Đang dừng xóa nền…");return
+        if self._export_lock():return
+        import edit_bgremove as BG
+        if not BG.available():self.message.set("Bản cài thiếu mô hình xóa nền.");return
+        i,_=self._tool_clip()
+        if i is None:self.message.set("Chọn một clip video trên hàng Video.");return
+        c=self.p["clips"][i]
+        if c.get("gap") or Path(c["path"]).suffix.lower() in core.PICTURE:self.message.set("Chỉ xóa nền được clip video (ảnh tĩnh: đưa lên hàng Ảnh rồi bấm «Xóa nền người»).");return
+        if fill=="color":
+            from tkinter import colorchooser
+            fill=colorchooser.askcolor(color="#00b140",title="Màu nền",parent=self)[1]
+            if not fill:return
+        elif fill=="image":
+            fill=filedialog.askopenfilename(title="Chọn ảnh nền",filetypes=[("Ảnh","*.jpg *.jpeg *.png *.webp *.bmp")],parent=self)
+            if not fill:return
+        held=c.get("cutout_src")
+        if held and held.get("made")!=c["path"]:held=None
+        a=float(c.get("in",0));b=float(c.get("out",a));dur=b-a
+        if held:src,start,mask,mask_at,top=held["path"],held["in"]+a,held["mask"],held["mask_at"]+a,held["max"]
+        else:src,start,mask,mask_at,top=c["path"],a,None,0.,c.get("max",b)
+        try:ff=self.ff();d=self._work_dir()
+        except Exception as e:self.err(e);return
+        stamp=int(time.time()*1000);dest=d/f"khongnen_{stamp}.mp4";fps=min(30.,float(self.p.get("fps",30) or 30))
+        token=self._cut_job=threading.Event();began=time.monotonic()
+        self.message.set("Đang xóa nền… (bấm lại nút nền để dừng)")
+        def show(f):
+            if self.__dict__.get("_cut_job") is not token:return
+            left=(time.monotonic()-began)/max(.02,f)*(1-f)
+            self.message.set("Xóa nền: %d%%"%round(f*100)+(" · còn khoảng %d %s"%((round(left/60),"phút") if left>=90 else (max(1,round(left)),"giây")) if f>.03 else ""))
+        def say(f):self.q.put(("call",lambda:show(f)))
+        def work():
+            nonlocal mask,mask_at
+            try:
+                have=bool(mask) and os.path.isfile(mask)
+                if not have:
+                    mask=os.fspath(d/f"matna_{stamp}.mp4");mask_at=0.
+                    BG.mask_video(ff,src,mask,start,dur,fps,progress=lambda f:say(f*.9),cancel=token.is_set)
+                BG.compose(ff,src,mask,dest,start,dur,fill,mask_at,progress=lambda f:say(f if have else .9+f*.1),cancel=token.is_set)
+                info=core.probe(ff,os.fspath(dest))
+                keep=dict(path=src,**{"in":start},max=top,mask=mask,mask_at=mask_at,made=os.fspath(dest),fill=fill)
+                self.q.put(("call",lambda:self._cut_done(token,c,dest,info,keep)))
+            except InterruptedError:
+                self.q.put(("call",lambda:self._cut_end(token,"Đã dừng xóa nền.")))
+            except Exception as e:
+                self.q.put(("call",lambda e=e:self._cut_end(token,"Chưa xóa nền được: "+str(e)[:160])))
+        threading.Thread(target=work,daemon=True).start()
+    def _cut_end(self,token,text):
+        if self.__dict__.get("_cut_job") is not token:return
+        self._cut_job=None;self.message.set(text)
+    def _cut_done(self,token,c,dest,info,keep):
+        if self.__dict__.get("_cut_job") is not token:return
+        dur=float(info.get("dur") or 0)
+        i=next((k for k,x in enumerate(self.p["clips"]) if x is c),None)
+        if i is None or self.rendering or dur<=.04:self._cut_end(token,"Đã bỏ kết quả xóa nền (clip đã đổi trong lúc chạy): bấm lại để chạy.");return
+        self.checkpoint()
+        self.p["clips"][i]=dict(c,path=os.fspath(dest),**{"in":0.,"out":dur},max=dur,cutout_src=keep)
+        self.sel=("clips",i);self.refresh();self._autosave_soon()
+        self._cut_end(token,"Đã xóa nền. Chưa sạch thì quay nơi nền trơn hơn; «Lấy lại nền gốc» để trả lại.")
+    def restore_clip_bg(self):
+        if self._export_lock():return
+        i,_=self._tool_clip()
+        c=self.p["clips"][i] if i is not None else None
+        held=(c or {}).get("cutout_src")
+        if not held or held.get("made")!=c["path"]:self.message.set("Clip này chưa xóa nền.");return
+        if not os.path.isfile(held["path"]):self.message.set("Không còn thấy video gốc: "+Path(held["path"]).name);return
+        self.checkpoint()
+        a=held["in"]+float(c.get("in",0));b=held["in"]+float(c.get("out",0));top=max(float(held.get("max") or b),b)
+        new=dict(c,path=held["path"],**{"in":a,"out":b},max=top);new.pop("cutout_src",None)
+        self.p["clips"][i]=new;self.sel=("clips",i);self.refresh();self._autosave_soon();self.message.set("Đã lấy lại nền gốc.")
     def apply_curve(self,curve):
         """📈 Duong cong toc do kieu CapCut: ten kieu co san / danh sach diem (vi tri 0..1, toc do) / None = bo. Lam ban moi cua doan clip roi thay vao; Ctrl+Z tra lai."""
         if self._export_lock():return
@@ -6049,6 +6130,10 @@ class Page(tk.Frame):
             self._preview_hover=cursor
             try:self.preview.configure(cursor=cursor)
             except tk.TclError:pass
+    def _layers_at(self,px,py):
+        """Cac lop nam duoi con tro trong khung xem: lop NHO HON dung truoc (khoi bi khung chu to de mat), bang nhau thi lop ve sau (o tren) truoc."""
+        found=sorted((abs((x2-x)*(y2-y)),-n,j,(x,y,x2,y2)) for n,(j,(x,y,x2,y2)) in enumerate(getattr(self,"boxes",[])) if x-6<=px<=x2+6 and y-6<=py<=y2+6)
+        return [(j,bb) for _,_,j,bb in found]
     def p_press(self,e):
         self.on_hide();self.preview.focus_set()
         if self.__dict__.get("_track_pick") is not None and not self.rendering:self._track_pick=(self._track_pick[0],None);self._track_drag(e);return
@@ -6070,20 +6155,29 @@ class Page(tk.Frame):
         if rb and (e.x-rb[0])**2+(e.y-rb[1])**2<=100 and 0<=rb[2]<len(self.p["layers"]):
             if self._locked(("layers",rb[2])):return
             self.sel=("layers",rb[2]);self.drag=("rot",rb[3],rb[2]);self.drag_recorded=False;return
-        for j,(x,y,x2,y2) in reversed(getattr(self,"boxes",[])):
-            if x-6<=e.x<=x2+6 and y-6<=e.y<=y2+6:
-                if self._locked(("layers",j)):return                # hang khoa: khong chon / keo lop trong khung xem
-                was=self.sel==("layers",j);self.sel=("layers",j);self.inspect();self.draw_timeline()
-                _,_,fw,fh=self.geom();self._view_ext=((x2-x)/max(1,fw),(y2-y)/max(1,fh))
-                txt=self.current()["kind"]=="text"
-                side=self._side_hit(e.x,e.y,(x,y,x2,y2)) if was and txt else 0
-                grip=("width",side) if side else self._corner_hit(e.x,e.y,(x,y,x2,y2),was)
-                self.drag=("view",e.x,e.y,copy.copy(self.current()),grip)
-                self._link=None
-                if not side and self.__dict__.get("snap_link",True) and self.p["layers"][j]["kind"]=="text":     # «Liên kết» bat + dang keo mot dong phu de: cac dong phu de con lai di theo cung luc
-                    group=core.linked_subs(self.p["layers"],self.p["layers"][j])
-                    if len(group)>1:self._link=[(l,l.get("x",core.SUB_X),l.get("y",core.SUB_Y),l.get("size",.048)) for l in group if l is not self.p["layers"][j]]
-                self.draw();return
+        self._cycle=None
+        hits=self._layers_at(e.x,e.y)
+        if hits:
+            free={j:bb for j,bb in hits if not self._locked(("layers",j),say=False)}
+            if not free:self._locked(("layers",hits[0][0]));return                # hang khoa: khong chon / keo lop trong khung xem
+            order=list(free);cur=self.sel[1] if self.sel and self.sel[0]=="layers" and self.sel[1] in free else None
+            last=self.__dict__.get("_last_pick");self._last_pick=(e.x,e.y)
+            again=cur is not None and last is not None and abs(e.x-last[0])<=4 and abs(e.y-last[1])<=4        # bam lai dung cho cu
+            handle=cur is not None and bool(self._corner_hit(e.x,e.y,free[cur],True) or (self.p["layers"][cur]["kind"]=="text" and self._side_hit(e.x,e.y,free[cur])))
+            j=cur if (again or handle) else order[0]                               # nut goc / thanh ben cua lop dang chon luon duoc uu tien
+            if again and not handle and len(order)>1:self._cycle=order[(order.index(cur)+1)%len(order)]   # tha chuot ma khong keo: chuyen sang lop nam duoi
+            x,y,x2,y2=free[j]
+            was=self.sel==("layers",j);self.sel=("layers",j);self.inspect();self.draw_timeline()
+            _,_,fw,fh=self.geom();self._view_ext=((x2-x)/max(1,fw),(y2-y)/max(1,fh))
+            txt=self.current()["kind"]=="text"
+            side=self._side_hit(e.x,e.y,(x,y,x2,y2)) if was and txt else 0
+            grip=("width",side) if side else self._corner_hit(e.x,e.y,(x,y,x2,y2),was)
+            self.drag=("view",e.x,e.y,copy.copy(self.current()),grip)
+            self._link=None
+            if not side and self.__dict__.get("snap_link",True) and self.p["layers"][j]["kind"]=="text":     # «Liên kết» bat + dang keo mot dong phu de: cac dong phu de con lai di theo cung luc
+                group=core.linked_subs(self.p["layers"],self.p["layers"][j])
+                if len(group)>1:self._link=[(l,l.get("x",core.SUB_X),l.get("y",core.SUB_Y),l.get("size",.048)) for l in group if l is not self.p["layers"][j]]
+            self.draw();return
         x,y,w,h=self.geom()
         geo=self._xform_geo(x,y,w,h)
         if geo:                                                     # clip hang Video dang chon (vach phat nam trong clip): bam nut goc = co gian, bam trong hinh = di chuyen
@@ -6136,7 +6230,7 @@ class Page(tk.Frame):
         _,x,y,orig,resize=self.drag;_,_,w,h=self.geom()
         dx=(e.x-x)/w;dy=(e.y-y)/h
         first=not self.__dict__.get("drag_recorded",False)
-        if resize and first and max(abs(e.x-x),abs(e.y-y))<3:return
+        if first and max(abs(e.x-x),abs(e.y-y))<3:return                  # rung tay khi bam: chua phai keo
         self.drag_checkpoint(orig);r=self.current()
         if isinstance(resize,tuple) and resize[0]=="width":
             side=resize[1]
@@ -6175,6 +6269,8 @@ class Page(tk.Frame):
             if self._track_pick[1] is not None:self._track_drag(e,True)
             return
         had=self.drag
+        below=self.__dict__.get("_cycle");self._cycle=None
+        if had and had[0]=="view" and self.__dict__.get("drag_recorded"):below=self._last_pick=None      # da keo that: khong doi lop
         moved_all=bool(had and had[0]=="vclip" and self.drag_recorded and self.undo and self.p["clips"]!=self.undo[-1]["clips"])     # keo that su doi clip (khong phai keo ra roi tra ve cho cu)
         if had and had[0]=="marquee" and self._marquee_rect is not None:
             self._marquee_rect=None
@@ -6191,6 +6287,7 @@ class Page(tk.Frame):
         if had:
             try:self._kf_sync()                             # keo / co gian xong tren khung xem: luu vao khung hinh chinh neu co
             except Exception:pass
+        if below is not None and had and had[0]=="view" and below<len(self.p["layers"]):self.sel=("layers",below)
         self.drag=None;self.drag_recorded=False;self._snap_t=None;self._guides=None;self._link=None;self._xform_scope=None;self._xform_n=0;self.refresh()
         if done:self.message.set(f"Đã áp cùng thu phóng và vị trí cho thêm {done} clip. Ctrl+Z để hoàn tác một lần cả cụm. Tắt «Áp cho mọi clip» nếu chỉ muốn đổi một clip.")
     def save(self):
