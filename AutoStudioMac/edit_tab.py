@@ -185,35 +185,49 @@ class Page(tk.Frame):
         self.dock.add(timeline_bay,height=self.bay_h,minsize=200,stretch="never")
         self.tl_strip=edit_tabs.Strip(timeline_bay,self);self.tl_strip.pack(fill="x",pady=(3,0),padx=2);self._tl_draw()
         scr=tk.Frame(timeline_bay,bg=PANEL);scr.pack(fill="x",pady=(3,2))
-        def ib(parent,icon,cmd,action,label,**kw):
-            b=T.IconBtn(parent,icon,cmd,tip=self._tip(action,label),size=32);b.pack(side="left",**kw)
-            self._key_tips[action]=(b,icon,label);return b
-        ib(scr,"undo",self.do_undo,"undo","Hoàn tác",padx=1)
-        ib(scr,"redo",self.do_redo,"redo","Làm lại",padx=(1,7))
-        for icon,mode,action,label in (("head","head","cut_head","Cắt bỏ phần đầu đến vạch"),("split","split","split","Tách tại vạch"),("tail","tail","cut_tail","Cắt bỏ phần cuối từ vạch")):
-            ib(scr,icon,lambda m=mode:self.cut_at_playhead(m),action,label,padx=1)
-        ib(scr,"flip",self.flip_clip,"flip","Lật ngang clip (soi gương)",padx=1)
-        ib(scr,"delete",self.remove,"delete","Xóa lớp / đoạn đang chọn",padx=(7,1))
-        self.clip_tool_btn=self._button(scr,"✂ Công cụ ▾",lambda:self.clip_tool_menu(self.clip_tool_btn))      # cat khung, dong bang, tach am... (nhu thanh cong cu cua CapCut)
-        self.clip_tool_btn.pack(side="left",padx=(5,1))
-        for txt_,fn_ in (("⛶",lambda:self.crop_dialog()),("❄",lambda:self.freeze_frame()),("⏪",lambda:self.reverse_clip()),("♪↓",lambda:self.detach_audio()),
-                         ("◎",lambda:(self.show_clip_tab("mask"))),("📈",lambda:self.show_clip_tab("speed"))):
-            self._button(scr,txt_,fn_).pack(side="left",padx=1)          # nut nhanh tren thanh timeline kieu CapCut: cat khung, dong bang, phat nguoc, tach am, mat na, toc do
-        self.tc=tk.Label(scr,bg=PANEL,fg=MUTED,font=FONTB,width=6,anchor="e");self.tc.pack(side="right",padx=(6,0))
-        self._button(scr,"🎙",self.record_voice).pack(side="right",padx=(4,2))          # ghi am giong (nhu nut micro tren thanh timeline CapCut)
-        self._button(scr,"+ Z",lambda:self.zoom_timeline(ZOOM_STEP)).pack(side="right",padx=1)
+        # Thanh cong cu timeline kieu CapCut: chi bieu tuong phang. Trai: chon / cat, hoan tac, tach, xoa trai / phai, xoa, danh dau, cat khung, lat, dong bang, phu de, «⋯».
+        def ib(parent,icon,cmd,action,label,side="left",**kw):
+            b=T.IconBtn(parent,icon,cmd,tip=self._tip(action,label),kind="flat",size=32);b.pack(side=side,**kw)
+            if action:self._key_tips[action]=(b,icon,label)
+            return b
+        def bar_sep(side="left"):tk.Frame(scr,bg=BORDER,width=1).pack(side=side,fill="y",padx=6,pady=6)
+        self.tool="select";self.tool_btns={}
+        self.tool_btns["select"]=ib(scr,"select",lambda:self.set_tool("select"),"tool_select","Chọn")
+        self.tool_btns["blade"]=ib(scr,"blade",lambda:self.set_tool("blade"),"tool_blade","Cắt bằng chuột: bấm vào đâu cắt ở đó")
+        ib(scr,"undo",self.do_undo,"undo","Hoàn tác",padx=(6,0))
+        ib(scr,"redo",self.do_redo,"redo","Làm lại")
+        bar_sep()
+        for icon,mode,action,label in (("cut","split","split","Tách tại vạch"),("cutl","head","cut_head","Cắt bỏ phần đầu đến vạch"),("cutr","tail","cut_tail","Cắt bỏ phần cuối từ vạch")):
+            ib(scr,icon,lambda m=mode:self.cut_at_playhead(m),action,label)
+        ib(scr,"delete",self.remove,"delete","Xóa lớp / đoạn đang chọn")
+        ib(scr,"marker",self.toggle_mark,"mark","Đánh dấu / bỏ dấu tại vạch phát")
+        ib(scr,"crop",lambda:self.crop_dialog(),None,"Cắt khung")
+        ib(scr,"flip",self.flip_clip,"flip","Lật ngang clip (soi gương)")
+        ib(scr,"freeze",lambda:self.freeze_frame(),None,"Đóng băng khung hình")
+        ib(scr,"cc",lambda:self.auto_subs(),None,"Phụ đề tự động")
+        self.clip_tool_btn=ib(scr,"more",lambda:self.clip_tool_menu(self.clip_tool_btn),None,"Công cụ khác: tách tiếng, tách giọng, phát ngược, tốc độ…")
+        self._paint_tool()
+        # Phai: ghi am, ba cong tac hut / lien ket, thuoc, thu phong.
+        self.tc=tk.Label(scr,bg=PANEL,fg=MUTED,font=FONTS,width=5,anchor="e");self.tc.pack(side="right",padx=(2,4))
+        ib(scr,"zoomin",lambda:self.zoom_timeline(ZOOM_STEP),"zoom_in","Giãn timeline",side="right")
         self.zoomvar=tk.DoubleVar(value=0.)
-        self.zoomscale=T.SeekBar(scr,from_=0,to=1,variable=self.zoomvar,command=self._zoom_slider,length=150,height=28)         # tron bong nhu thanh phat
-        self.zoomscale.pack(side="right",padx=4)
-        self._button(scr,"− X",lambda:self.zoom_timeline(1/ZOOM_STEP)).pack(side="right",padx=1)
+        self.zoomscale=T.SeekBar(scr,from_=0,to=1,variable=self.zoomvar,command=self._zoom_slider,length=130,height=28)
+        self.zoomscale.pack(side="right",padx=2)
+        ib(scr,"zoomout",lambda:self.zoom_timeline(1/ZOOM_STEP),"zoom_out","Thu timeline",side="right")
+        views=[("Xem ~10 giây quanh vạch",lambda:self.zoom_span(10.)),("Xem ~30 giây quanh vạch",lambda:self.zoom_span(30.)),("Xem ~2 phút quanh vạch",lambda:self.zoom_span(120.)),
+               ("Dịch trái",lambda:self.pan_timeline(-.55)),("Dịch phải",lambda:self.pan_timeline(.55)),("Vừa timeline",self.reset_timeline),("Nhìn rộng (25%)",self.overview_timeline)]
+        def view_menu():
+            m=self._new_menu()
+            for n_,a_ in views:m.add_command(label=n_,command=a_)
+            self._popup(m,ruler_btn)
+        ruler_btn=ib(scr,"ruler",view_menu,None,"Thước: xem vừa timeline / 10 giây / 30 giây…",side="right")
+        bar_sep("right")
         self.snap_auto=True;self.snap_main=True;self.snap_link=True;self.snap_btns={}
-        for key,text in (("link","Liên kết"),("main","Hút đoạn chính"),("auto","Tự động gắn")):
-            k=self.keys.text({"link":"link","main":"snap_main","auto":"snap_auto"}[key],"/")
-            lb=tk.Label(scr,text=text+(" · "+k if k else ""),font=FONTS,padx=9,pady=5,cursor="hand2",bd=0)
-            lb.pack(side="right",padx=2);lb.bind("<Button-1>",lambda e,k=key:self.toggle_snap(k));self.snap_btns[key]=lb
+        for key,icon,act,label in (("link","link","link","Liên kết"),("main","main","snap_main","Hút đoạn chính"),("auto","snap","snap_auto","Tự động gắn")):
+            self.snap_btns[key]=ib(scr,icon,lambda k=key:self.toggle_snap(k),act,label,side="right")
         self._paint_snap()
-        self._menu(scr,"Thước ▾",[("Xem ~10 giây quanh vạch",lambda:self.zoom_span(10.)),("Xem ~30 giây quanh vạch",lambda:self.zoom_span(30.)),("Xem ~2 phút quanh vạch",lambda:self.zoom_span(120.)),
-                                 ("Dịch trái",lambda:self.pan_timeline(-.55)),("Dịch phải",lambda:self.pan_timeline(.55)),("Vừa timeline",self.reset_timeline),("Nhìn rộng (25%)",self.overview_timeline)]).pack(side="right",padx=2)
+        bar_sep("right")
+        ib(scr,"mic",self.record_voice,None,"Ghi âm giọng",side="right")
         try:self._ruler_px=max(TLm.RULER, font.Font(root=self,font=FONTS).metrics("linespace")+9)
         except (tk.TclError,TypeError):self._ruler_px=TLm.RULER
         self.timeline=tk.Canvas(timeline_bay,bg=PANEL,height=max(192 if tall else 148,TLm.min_height(ruler=self._ruler_px)),highlightthickness=0,takefocus=True)
@@ -1722,7 +1736,7 @@ class Page(tk.Frame):
         for i,v in enumerate(rows[:self.VOICE_SHOW]):
             cell=tk.Canvas(grid,width=60,height=self.VOICE_TILE_H,bg=PANEL,highlightthickness=0,bd=0,cursor="hand2")
             cell.grid(row=i//self.VOICE_COLS,column=i%self.VOICE_COLS,padx=2,pady=2,sticky="ew")
-            cell.bind("<Button-1>",lambda e,v=v:self.tts_voice.set(v))
+            cell.bind("<Button-1>",lambda e,v=v:self._voice_click(v))
             if v!=TTS_AUTO:
                 cell.bind("<Button-3>",lambda e,v=v:self._voice_fav(v));cell.bind("<Button-2>",lambda e,v=v:self._voice_fav(v))
             cell.bind("<Configure>",lambda e,v=v:self._draw_voice_tile(v))
@@ -1757,7 +1771,13 @@ class Page(tk.Frame):
                 color="#d9648a" if sex=="Nữ" else ("#4f86e8" if sex=="Nam" else palette[sum(map(ord,name))%len(palette)])
             cx=w/2.0
             cell.create_oval(cx-15,6,cx+15,36,fill=color,outline="")
-            cell.create_text(cx,21,text=letter,fill="#ffffff",font=(UI,11,"bold"))
+            pv=self.__dict__.get("_pv")
+            if pv and pv["v"]==v:                                              # dang tao / dang phat cau nghe thu
+                cell.create_oval(cx-15,6,cx+15,36,fill="#15181f",outline=MINT,width=2)
+                if pv["state"]=="play":
+                    for k_,hh in enumerate((5,9,7)):cell.create_rectangle(cx-7+k_*5,21-hh,cx-4+k_*5,21+hh,fill=MINT,outline="")
+                else:cell.create_text(cx,19,text="•••",fill=MINT,font=(UI,10,"bold"))
+            else:cell.create_text(cx,21,text=letter,fill="#ffffff",font=(UI,11,"bold"))
             short=name if len(name)<=14 else name[:13]+"…"                   # mot dong: o gon nhu CapCut, ten day du hien o dong «Đang chọn»
             cell.create_text(cx,49,text=short,fill=WHITE,font=(UI,8,"bold" if on else "normal"),justify="center")
             cell.create_text(cx,h-10,text=tag[:16],fill=MUTED,font=(UI,7))
@@ -1775,6 +1795,64 @@ class Page(tk.Frame):
         if pick is not None:
             try:pick.configure(text="Đang chọn: "+("giọng ở tab Lồng tiếng" if cur==TTS_AUTO else self._voice_name(cur)))
             except tk.TclError:pass
+    def _voice_click(self,v):
+        """Bấm một giọng như CapCut: chọn luôn và nghe thử; bấm lại đúng giọng đang phát thì dừng."""
+        pv=self.__dict__.get("_pv")
+        self.tts_voice.set(v)
+        if pv and pv["v"]==v:self.stop_preview();return
+        self.preview_voice(v)
+    def preview_voice(self,v):
+        self.stop_preview()
+        make=getattr(self.__dict__.get("app"),"voice_preview",None)
+        if make is None:return
+        pv=self._pv=dict(v=v,state="load",stop=None,proc=None,timer=None)
+        self._redraw_tile(v)
+        name="giọng ở tab Lồng tiếng" if v==TTS_AUTO else self._voice_name(v)
+        self.message.set("Đang tạo câu nghe thử: "+name+"…")
+        def done(path,why):
+            if self.__dict__.get("_pv") is not pv:return
+            if why:self.stop_preview();self.message.set("Chưa nghe thử được %s: %s"%(name,why));return
+            try:self._play_preview(pv,path)
+            except Exception as e:self.stop_preview();self.message.set("Chưa phát được câu nghe thử: %s"%e);return
+            self.message.set("Đang nghe thử: "+name)
+        try:pv["stop"]=make(v,done)
+        except Exception as e:self.stop_preview();self.message.set("Chưa nghe thử được %s: %s"%(name,e))
+    def _play_preview(self,pv,path):
+        import shutil,subprocess,sys,wave
+        try:
+            with wave.open(str(path),"rb") as w:secs=w.getnframes()/float(w.getframerate() or 1)
+        except (OSError,EOFError,wave.Error):secs=4.
+        if sys.platform=="win32":
+            import winsound
+            winsound.PlaySound(str(path),winsound.SND_FILENAME|winsound.SND_ASYNC|winsound.SND_NODEFAULT)
+        elif sys.platform=="darwin":pv["proc"]=subprocess.Popen(["afplay",str(path)])
+        else:
+            player=shutil.which("ffplay")
+            if not player:raise RuntimeError("chưa có trình phát ffplay")
+            pv["proc"]=subprocess.Popen([player,"-nodisp","-autoexit","-loglevel","error",str(path)])
+        pv["state"]="play";self._redraw_tile(pv["v"])
+        def over():
+            if self.__dict__.get("_pv") is pv:self.stop_preview();self.message.set("")
+        pv["timer"]=self.after(int(secs*1000)+200,over)
+    def stop_preview(self):
+        pv=self.__dict__.get("_pv")
+        if not pv:return
+        self._pv=None
+        if pv.get("stop") is not None:pv["stop"].set()
+        if pv.get("timer"):
+            try:self.after_cancel(pv["timer"])
+            except (tk.TclError,ValueError):pass
+        if pv["state"]=="play":
+            import sys
+            if sys.platform=="win32":
+                try:
+                    import winsound
+                    winsound.PlaySound(None,0)
+                except Exception:pass
+            elif pv.get("proc") is not None and pv["proc"].poll() is None:pv["proc"].terminate()
+        self._redraw_tile(pv["v"])
+    def _redraw_tile(self,v):
+        if v in self.__dict__.get("voice_cells",{}):self._draw_voice_tile(v)
     def _tts_voices(self):
         """Mo o «Giọng đọc»: nap lai danh sach (giong CapCut dang chon + cac giong ★ clone moi them)."""
         try:vals=tuple(getattr(self.app,"tts_voice_choices",lambda:[TTS_AUTO])())
@@ -3771,6 +3849,8 @@ class Page(tk.Frame):
         elif act=="link":self.toggle_snap("link")
         elif act=="play":self.toggle_play()
         elif act=="split":self.cut_at_playhead("split")
+        elif act in ("tool_select","tool_blade"):self.set_tool(act[5:])
+        elif act=="mark":self.toggle_mark()
         elif act=="cut_head":self.cut_at_playhead("head")
         elif act=="cut_tail":self.cut_at_playhead("tail")
         elif act=="flip":self.flip_clip()
@@ -3802,11 +3882,6 @@ class Page(tk.Frame):
         for action,(b,icon,label) in self._key_tips.items():
             try:b.set_icon(icon,tip=self._tip(action,label))
             except (tk.TclError,AttributeError):pass
-        names={"link":("Liên kết","link"),"main":("Hút đoạn chính","snap_main"),"auto":("Tự động gắn","snap_auto")}
-        for key,lb in (self.__dict__.get("snap_btns") or {}).items():
-            text,act=names[key];k=self.keys.text(act,"/")
-            try:lb.configure(text=text+(" · "+k if k else ""))
-            except tk.TclError:pass
         try:self.keys_hint.configure(text=self.keys_text())
         except (AttributeError,tk.TclError):pass
         try:self.play.set_icon("play",tip=self._tip("play","Xem có tiếng"))
@@ -4469,9 +4544,42 @@ class Page(tk.Frame):
             self.timeline.focus_set()
         except (tk.TclError,KeyError):pass
     def _paint_snap(self):
-        for key,lb in self.snap_btns.items():
-            on=getattr(self,"snap_"+key)
-            lb.configure(bg=T.mix(PANEL2,MINT,.5) if on else PANEL2,fg="#ffffff" if on else MUTED)
+        for key,b in self.snap_btns.items():
+            b.configure(kind="flat_on" if getattr(self,"snap_"+key) else "flat")
+    def _paint_tool(self):
+        for name,b in (self.__dict__.get("tool_btns") or {}).items():
+            b.configure(kind="flat_on" if name==self.__dict__.get("tool","select") else "flat")
+    def set_tool(self,name):
+        """A: chọn / kéo (mặc định). B: dao cắt — bấm vào đoạn nào trên timeline thì tách đoạn đó ngay chỗ bấm (như CapCut)."""
+        self.tool=name;self._paint_tool()
+        self.timeline.configure(cursor="crosshair" if name=="blade" else "")
+        self.message.set("Dao cắt: bấm vào đoạn trên timeline để tách tại đó. Phím A để về chế độ chọn." if name=="blade" else "Chế độ chọn / kéo.")
+    def marks(self):
+        out=[]
+        for v in self.p.get("marks") or ():
+            try:out.append(float(v))
+            except (TypeError,ValueError):pass
+        return sorted(out)
+    def toggle_mark(self):
+        """Đánh dấu mốc tại vạch phát (M); bấm lại đúng chỗ đó thì bỏ. Mốc hiện trên thước và được tính khi hút."""
+        if self._export_lock():return
+        near=max(.5/max(1,float(self.p.get("fps",30))),6/max(.01,self.__dict__.get("tscale",60.)))
+        old=self.marks();keep=[v for v in old if abs(v-self.t)>near]
+        self.checkpoint()
+        if len(keep)==len(old):keep.append(round(float(self.t),3));self.message.set("Đã đánh dấu tại "+self._tcfmt(self.t))
+        else:self.message.set("Đã bỏ dấu.")
+        if keep:self.p["marks"]=sorted(keep)
+        else:self.p.pop("marks",None)
+        self.draw_timeline();self._autosave_soon()
+    def _blade_at(self,e):
+        """Dao cắt: tách đoạn / lớp dưới con trỏ đúng tại chỗ bấm."""
+        top,bottom=getattr(self,"_track_bounds",(TLm.TRACK_TOP,float("inf")))
+        for key,x,y,x2,y2,_ in reversed(self.tboxes):
+            if x<=e.x<=x2 and y<=e.y<=y2 and top<=e.y<bottom and not self._locked(key,say=False):
+                self._group_selection=frozenset();self.sel=key
+                self.t=core.clamp(self.tleft+(e.x-TL_X)/self.tscale,0,float(self.seek.cget("to")));self.scale.set(self.t)
+                self.cut_at_playhead("split");self.draw_timeline();return True
+        return False
     def toggle_snap(self,key):
         """N: tự động gắn (hút vào vạch phát, mép lớp khác). P: hút vào đoạn chính (ranh giới các đoạn trên hàng Video, đầu / cuối video). Như CapCut."""
         if key=="main" and not self.snap_main and any(c.get("gap") for c in self.p["clips"]):
@@ -4641,6 +4749,7 @@ class Page(tk.Frame):
     def on_hide(self):
         picker=self.__dict__.get("font_picker")
         if picker is not None:picker.close()                                        # danh sach font dang mo thi dong lai khi roi trang / bat dau phat
+        self.stop_preview()                                                         # dang nghe thu giong thi im
         try:
             if IME_AWARE and not self.winfo_viewable():self._ime_sync()                    # roi trang Edit: tra bo go cho cac trang khac
         except tk.TclError:pass
@@ -5182,6 +5291,11 @@ class Page(tk.Frame):
                     if grid:q.create_line(xx,RU,xx,bottom,fill=BORDER)
                     if xx<=edge-30:q.create_text(xx+3,RU/2-1,anchor="w",text=TLm.ruler_label(a,tick),fill=MUTED,font=FONTS)
                 a+=tick
+            for mk in self.marks():                                     # moc danh dau (M): co nho tren thuoc + vach mo xuong cac hang
+                xx=px(mk)
+                if TL_X<=xx<=edge:
+                    q.create_polygon(xx-4,1,xx+4,1,xx+4,RU-7,xx,RU-3,xx-4,RU-7,fill="#ffb020",outline="")
+                    if grid:q.create_line(xx,RU,xx,bottom,fill="#ffb020",dash=(2,4))
         draw_ruler(True)
         self.tboxes=[];self._main_trim_edges={};tiny_runs=[];self.tlheads=[]
         t_at=lambda x:origin+(x-TL_X)/self.tscale
@@ -5385,6 +5499,8 @@ class Page(tk.Frame):
         self.on_hide();self.timeline.focus_set()
         if e.x<TL_X-2:                                              # cot dau hang: bam nut an / khoa / tat tieng, khong lam nhay vach phat
             self._head_press(e);return
+        if self.__dict__.get("tool")=="blade" and not self.rendering and e.x>=TL_X and self._blade_at(e):
+            self.drag=None;return
         bar=getattr(self,"_hbar",None)
         if bar and e.y>=bar[1]:                                     # thanh cuon ngang o day: keo con truot, hoac bam vao dai de dua con truot toi do
             grab=e.x-bar[4] if bar[4]<=e.x<=bar[5] else (bar[5]-bar[4])/2

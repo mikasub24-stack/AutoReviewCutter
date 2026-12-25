@@ -49,6 +49,8 @@ CHANGELOG = [
         "Edit: nút «👁 Xem gốc»: giữ chuột để xem hình gốc, thả ra về hình đã chỉnh.",
         "Edit: tab Âm thanh của clip có «Chuẩn hóa độ lớn» (-14 LUFS), nghe ở bản xuất.",
         "Edit: tab Âm thanh của clip có nút «Tách giọng / nhạc».",
+        "Edit: bấm một giọng trong lưới là nghe thử ngay (bấm lại để dừng); câu mẫu được giữ lại để lần sau phát liền.",
+        "Edit: thanh công cụ timeline kiểu CapCut chỉ còn biểu tượng: chọn (A), dao cắt (B), hoàn tác, tách, xóa trái / phải, xóa, đánh dấu (M), cắt khung, lật, đóng băng, phụ đề, ghi âm, hút, thu phóng.",
     ]),
     ("2.6.39", [
         "Edit: giao diện kiểu CapCut: thanh tab ngang có biểu tượng trên kho tư liệu (Tư liệu, Âm thanh, Văn bản, Nhãn dán, Hiệu ứng, Chuyển cảnh, Bộ lọc, Chú thích, Điều chỉnh, Phím tắt).",

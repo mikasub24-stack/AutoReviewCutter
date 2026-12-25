@@ -107,6 +107,42 @@ class TtsForEdit(unittest.TestCase):
         finally:
             jobs.run_edit_tts = real
 
+    def test_clicking_a_voice_makes_a_sample_once_then_replays_it_from_disk(self):
+        import queue as Q, wave, edit_catalog
+        inbox = Q.Queue()
+        me, launched, _ = self.make(ready=False)
+        me.q = SimpleNamespace(put=inbox.put)
+        me.PREVIEW_LINES = APP.App.PREVIEW_LINES
+        me.EDIT_VOICE_AUTO = APP.App.EDIT_VOICE_AUTO
+        me._lang_by_name, me.v_lang = {}, SimpleNamespace(get=lambda: "")
+        runs, got = [], []
+
+        def fake(engine, items, voice, rate, limit, trim, folder, progress, cancel, stamp=None, **kw):
+            runs.append((voice, items[0][0]))
+            with wave.open(os.path.join(folder, stamp + "_001.wav"), "wb") as w:
+                w.setnchannels(1); w.setsampwidth(2); w.setframerate(8000); w.writeframes(b"\x00\x00" * 4000)
+            return []
+        real = jobs.run_edit_tts, APP.eng.Engine, os.environ.get("HOME"), os.environ.get("USERPROFILE")
+        home = tempfile.mkdtemp()
+        os.environ["HOME"] = os.environ["USERPROFILE"] = home
+        jobs.run_edit_tts, APP.eng.Engine = fake, lambda **kw: "ENG"
+        try:
+            APP.App.voice_preview(me, "CapCut · Cô gái · vi_female_demo", lambda p, why: got.append((p, why)))
+            inbox.get(timeout=10)[1]()                                       # viec nen tra ket qua qua hang doi giao dien
+            self.assertEqual((len(runs), runs[0][0], got[0][1]), (1, "vi_female_demo", ""))
+            self.assertTrue(os.path.isfile(got[0][0]))
+            APP.App.voice_preview(me, "CapCut · Cô gái · vi_female_demo", lambda p, why: got.append((p, why)))
+            self.assertEqual((len(runs), got[1]), (1, got[0]))               # lan hai: phat tep da co, khong goi may doc
+            self.assertEqual(launched, [])                                   # khong chiem thanh tien do
+        finally:
+            jobs.run_edit_tts, APP.eng.Engine = real[0], real[1]
+            for k, v in (("HOME", real[2]), ("USERPROFILE", real[3])):
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
+            shutil.rmtree(home, ignore_errors=True)
+
     def test_missing_clone_file_explains_and_starts_nothing(self):
         me, launched, _ = self.make()
         shown = []

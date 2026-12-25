@@ -2253,6 +2253,81 @@ class App(tk.Tk):
             threading.Thread(target=fetch, daemon=True).start()
         return []
 
+    PREVIEW_LINES = {"vi": "Xin chào, đây là giọng đọc thử để bạn nghe.", "en": "Hello, this is a quick preview of my voice.",
+                     "zh": "你好，这是我的声音试听。", "ja": "こんにちは、これは声の試し聞きです。", "ko": "안녕하세요, 제 목소리 미리 듣기입니다.",
+                     "th": "สวัสดี นี่คือตัวอย่างเสียงของฉัน", "id": "Halo, ini contoh suara saya.", "es": "Hola, esta es una muestra de mi voz.",
+                     "fr": "Bonjour, voici un aperçu de ma voix.", "de": "Hallo, das ist eine Hörprobe meiner Stimme.",
+                     "pt": "Olá, esta é uma amostra da minha voz.", "ru": "Привет, это пример моего голоса."}
+
+    def voice_preview(self, voice, done):
+        """Edit: bấm một giọng trong lưới -> đọc sẵn một câu mẫu ra tệp (giữ lại để lần sau phát ngay). Chạy nền, không chiếm thanh tiến độ.
+        Xong gọi done(đường_dẫn, "") hoặc done("", lý_do) ở luồng chính. Trả về cờ để hủy."""
+        import edit_catalog, hashlib
+        stop = threading.Event()
+        voice = str(voice or "")
+        if voice == getattr(self, "EDIT_VOICE_AUTO", None):
+            voice = ""
+        c = self.common()                                              # doc o nhap o luong chinh
+        short = voice.rsplit(" · ", 1)[-1] if voice.startswith("Microsoft · ") else None
+        preset = vieneu_voices.name_of(voice)
+        cname = preset or (voice[2:] if voice.startswith("★ ") else None)
+        vtype, clone, extra = "", None, ""
+        lang = edit_catalog.voice_info(voice)[2] if voice else self._lang_by_name.get(self.v_lang.get(), "vi-VN")
+        text = self.PREVIEW_LINES.get(str(lang or "vi")[:2].lower(), self.PREVIEW_LINES["vi"])
+        if cname:
+            clone = vieneu_voices.PresetReader(self.clone_voices()) if preset else self.clone_voices()
+            why = clone.check([cname])
+            if why:
+                done("", why)
+                return stop
+            if not preset:
+                try:
+                    extra = str(os.path.getmtime(self.clone_voices().path_of(cname)))   # thu am lai -> nghe thu lai
+                except (OSError, TypeError, ValueError):
+                    pass
+        elif short is None:
+            vtype = voice.rsplit(" · ", 1)[-1] if voice.startswith("CapCut · ") else c["voice"]
+            if not vtype:
+                done("", "chưa có giọng CapCut dùng được — bấm «Kiểm tra kết nối» ở tab Lồng tiếng.")
+                return stop
+        key = hashlib.sha1("|".join((voice or vtype, text, extra)).encode("utf-8")).hexdigest()[:20]
+        folder = os.path.join(os.path.expanduser("~"), appinfo.DATA_DIR, "voice_preview")
+        path = os.path.join(folder, key + "_001.wav")
+        if os.path.isfile(path) and os.path.getsize(path) > 1000:
+            done(path, "")
+            return stop
+        lock = self.__dict__.setdefault("_preview_lock", threading.Lock())     # mot luc chi nap mot model
+
+        def work():
+            try:
+                with lock:
+                    if stop.is_set():
+                        return
+                    os.makedirs(folder, exist_ok=True)
+                    if short is not None:
+                        from ninhdon import online
+                        ff = tools.find_ffmpeg(app_dir=APP_DIR)
+                        if not ff:
+                            raise RuntimeError("chưa có FFmpeg")
+                        online.EdgeSynth(ff).speak(text, short, path + ".tmp.wav")
+                        os.replace(path + ".tmp.wav", path)
+                    else:
+                        try:
+                            jobs.run_edit_tts(None if clone is not None else eng.Engine(cancel=stop.is_set), [(text, 0.0, 0.0)], vtype, 1.0,
+                                              c["limit"], True, folder, lambda *a: None, stop.is_set, stamp=key, clone=clone, clone_name=cname)
+                        finally:
+                            if clone is not None:
+                                clone.close()
+                why, out = "", path
+            except Exception as e:
+                if stop.is_set():
+                    return
+                eng.log("Edit: nghe thu giong %r: %r" % (voice or vtype, e))
+                why, out = str(e)[:200], ""
+            self.q.put(("call", lambda: done(out, why)))
+        threading.Thread(target=work, daemon=True).start()
+        return stop
+
     def tts_for_edit(self, items, done, voice=None):
         """Edit -> doc cac dong chu. voice None = giong CapCut dang chon o tab Long tieng; '★ Ten' = giong clone (VieNeu offline, khong can mang).
         items: [(chu, bat_dau_giay, ben_do_giay)]; xong thi goi done([{path, start, slot, dur, text}]) o luong chinh (Edit them clip giong dung cho chu)."""

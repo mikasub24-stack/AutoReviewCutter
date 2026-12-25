@@ -189,6 +189,8 @@ def kinds(P):
         "violet": ("#7646e4", "#8153ee", "#6538d0", "#ffffff", "#7646e4"),
         "soft": (mix(P["SOFT"], "#2b2b30", .8), mix(P["SOFT_H"], "#37373d", .8), mix(P["SOFT_P"], "#222226", .8), TEXT, mix(P["SOFT_B"], "#3a3a40", .8)),      # nut thuong: xam toi trung tinh kieu CapCut
         "ghost": (P["PANEL"], P["SOFT"], P["SOFT_P"], TEXT, P["SOFT_B"]),
+        "flat": (P["PANEL"], P["PANEL2"], P["SOFT_P"], TEXT, P["PANEL"]),                      # bieu tuong phang tren thanh timeline (kieu CapCut)
+        "flat_on": (P["PANEL2"], P["SOFT"], P["SOFT_P"], "#8fa2ff", P["PANEL2"]),             # cong tac dang bat
         "danger": ("#3a1d25", "#53262f", "#2e171d", "#ff9d9d", "#5a2b35"),
         "warn": ("#3d2f12", "#54411a", "#30250e", "#fcd34d", "#5e4a1c"),
         "stop": ("#bf3338", "#cf3d43", "#a82b30", "#ffffff", "#bf3338"),
@@ -367,7 +369,9 @@ class IconBtn(Btn):
         cx, cy = w / 2, raised(self, w, h, self._r, bg, bd, down=self._down or self._state == "disabled")
         dim = mix(bg, fg, .45)
         k = self._icon
-        if k == "play":
+        if self._draw_tool(k, cx, cy, fg):
+            pass
+        elif k == "play":
             self.create_polygon(cx - 4, cy - 8, cx - 4, cy + 8, cx + 8, cy, fill=fg, outline=fg, joinstyle="round")
         elif k == "stop":
             self.create_rectangle(cx - 6, cy - 6, cx + 6, cy + 6, fill=fg, outline=fg)
@@ -398,6 +402,60 @@ class IconBtn(Btn):
             self.create_line(cx, cy - 10, cx, cy + 10, fill=fg, width=2)
             self.create_line(cx + sign * 4, cy - 2, cx + sign * 8, cy + 2, fill=fg, width=2)
             self.create_line(cx + sign * 4, cy + 2, cx + sign * 8, cy - 2, fill=fg, width=2)
+
+    def _draw_tool(self, k, cx, cy, fg):
+        """Bieu tuong net manh cua thanh cong cu timeline (kieu CapCut / CatCut). False = khong phai bieu tuong nay."""
+        L = lambda *p, **kw: self.create_line(*[v + (cx if i % 2 == 0 else cy) for i, v in enumerate(p)], fill=fg, width=kw.pop("w", 1.6), capstyle="round", joinstyle="round", **kw)
+        R = lambda a, b, c, d, **kw: self.create_rectangle(cx + a, cy + b, cx + c, cy + d, outline=fg, width=kw.pop("w", 1.5), **kw)
+        O = lambda a, b, c, d, **kw: self.create_oval(cx + a, cy + b, cx + c, cy + d, outline=fg, width=kw.pop("w", 1.6), **kw)
+        if k == "select":
+            self.create_polygon(cx - 5, cy - 8, cx + 6, cy + 2, cx + 1, cy + 2.5, cx + 4, cy + 8, cx + 1, cy + 9, cx - 2, cy + 3.5, cx - 5, cy + 7, fill="", outline=fg, width=1.5)
+        elif k == "blade":
+            O(-9, 2, -3, 8); O(3, 2, 9, 8); L(-4, 3, 6, -9); L(4, 3, -6, -9)
+        elif k == "cut":                                    # ][ : tach tai vach
+            L(0, -9, 0, 9); L(-8, -7, -4, -7, -4, 7, -8, 7); L(8, -7, 4, -7, 4, 7, 8, 7)
+        elif k == "cutl":                                   # xoa ben trai vach
+            L(2, -9, 2, 9); L(6, -7, 9, -7, 9, 7, 6, 7)
+            for yy in (-7, 7): L(-8, yy, -5, yy); L(-3, yy, -1, yy)
+            L(-8, -7, -8, -3); L(-8, 3, -8, 7); L(-8, -1, -8, 1)
+        elif k == "cutr":
+            L(-2, -9, -2, 9); L(-6, -7, -9, -7, -9, 7, -6, 7)
+            for yy in (-7, 7): L(5, yy, 8, yy); L(1, yy, 3, yy)
+            L(8, -7, 8, -3); L(8, 3, 8, 7); L(8, -1, 8, 1)
+        elif k == "marker":
+            L(-5, -8, 5, -8, 5, 8, 0, 4, -5, 8, -5, -8)
+        elif k == "crop":
+            L(-5, -10, -5, 5, 10, 5); L(-10, -5, 5, -5, 5, 10)
+        elif k == "freeze":                                 # khung hinh dung (khung + dau cong)
+            L(2, -8, -8, -8, -8, 8, 8, 8, 8, -1); L(-2, -1, -2, 4, 3, 1.5, -2, -1); L(7, -9, 7, -3); L(4, -6, 10, -6)
+        elif k == "cc":
+            R(-10, -7, 10, 7)
+            self.create_text(cx, cy, text="CC", fill=fg, font=("Arial", 7, "bold"))
+        elif k == "more":
+            for xx in (-6, 0, 6): self.create_oval(cx + xx - 1.6, cy - 1.6, cx + xx + 1.6, cy + 1.6, fill=fg, outline=fg)
+        elif k == "ruler":
+            L(-10, -6, 8, -6, 8, 0); L(-10, -6, -10, 4, -2, 4)
+            for xx in (-6, -2, 2): L(xx, -6, xx, -3, w=1.2)
+            O(0, -1, 8, 7); L(7, 6, 10, 9)
+        elif k in ("zoomin", "zoomout"):
+            O(-8, -8, 5, 5); L(3.5, 3.5, 9, 9, w=2); L(-4.5, -1.5, 1.5, -1.5)
+            if k == "zoomin": L(-1.5, -4.5, -1.5, 1.5)
+        elif k == "snap":                                   # nam cham: tu dong gan
+            L(-7, -8, -7, 1); L(7, -8, 7, 1); L(-3, -8, -3, 1); L(3, -8, 3, 1)
+            self.create_arc(cx - 7, cy - 6, cx + 7, cy + 8, start=180, extent=180, style="arc", outline=fg, width=1.6)
+            self.create_arc(cx - 3, cy - 2, cx + 3, cy + 4, start=180, extent=180, style="arc", outline=fg, width=1.6)
+            L(-7, -5, -3, -5); L(3, -5, 7, -5)
+        elif k == "main":                                   # hut doan chinh: hai khoi ap sat nhau
+            R(-10, -5, -2, 5); R(2, -5, 10, 5); L(0, -9, 0, 9); L(-6, -9, -3, -9); L(6, -9, 3, -9)
+        elif k == "link":                                   # lien ket: hai mat xich
+            L(-2, -3, -6, -3, -9, 0, -6, 3, -2, 3); L(2, -3, 6, -3, 9, 0, 6, 3, 2, 3); L(-4, 0, 4, 0)
+        elif k == "mic":
+            L(-3, -5, -3, 1); L(3, -5, 3, 1); self.create_arc(cx - 3, cy - 8, cx + 3, cy - 2, start=0, extent=180, style="arc", outline=fg, width=1.6)
+            self.create_arc(cx - 3, cy - 2, cx + 3, cy + 4, start=180, extent=180, style="arc", outline=fg, width=1.6)
+            self.create_arc(cx - 7, cy - 7, cx + 7, cy + 7, start=200, extent=140, style="arc", outline=fg, width=1.6); L(0, 7, 0, 10)
+        else:
+            return False
+        return True
 
     def _tip_later(self, e=None):
         self._tip_hide()

@@ -258,7 +258,8 @@ class SnapSwitches(unittest.TestCase):
     def test_edit_tab_has_switches_and_scrub(self):
         from pathlib import Path
         tab = (Path(__file__).parent / "edit_tab.py").read_text(encoding="utf8")
-        for needle in ('"Hút đoạn chính · P"', '"Tự động gắn · N"', 'act=="snap_auto":self.toggle_snap("auto")', 'act=="snap_main":self.toggle_snap("main")', '"Liên kết · ~"',
+        # Thanh cong cu 2.6.40 chi con bieu tuong: ten nut nam trong meo (tooltip), phim lay tu bang phim tat.
+        for needle in ('("main","main","snap_main","Hút đoạn chính")', '("auto","snap","snap_auto","Tự động gắn")', 'act=="snap_auto":self.toggle_snap("auto")', 'act=="snap_main":self.toggle_snap("main")', '("link","link","link","Liên kết")',
                        "def _scrub_to", 'self.drag[0]=="scrub"', "main=self.snap_main,auto=self.snap_auto"):
             self.assertIn(needle, tab)
 

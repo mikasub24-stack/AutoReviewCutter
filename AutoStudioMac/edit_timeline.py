@@ -357,6 +357,11 @@ def snap_points(project, playhead=0., exclude=None, main=True, auto=True):
             pos += R.amount(c)
             pts.add(pos)
     if auto:
+        for v in project.get("marks") or ():
+            try:
+                pts.add(float(v))
+            except (TypeError, ValueError):
+                pass
         if playhead is not None:
             pts.add(float(playhead))
         for group in ("layers", "audio"):
