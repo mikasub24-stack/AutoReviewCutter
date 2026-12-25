@@ -21,3 +21,5 @@ Auto Studio 2.6.40
 - «Tự cắt khoảng lặng, tiếng ờ à» (chuột phải vào clip, hoặc tab Âm thanh): cắt chỗ im và từ đệm, chữ / lớp đè chạy theo, Ctrl+Z hoàn tác.
 - nút 📷 cạnh ô tỉ lệ khung: lưu khung hình đang xem thành ảnh PNG / JPG đủ độ phân giải (có chữ, lớp chồng).
 - thanh phát và thanh giãn timeline thu mảnh lại như CapCut.
+- khung hình chính (◆) giờ có cả độ mờ, xoay và âm lượng: line nhạc / giọng cũng đặt được điểm để to dần, nhỏ dần.
+- ảnh / video chồng có thanh Xoay; độ mờ kéo được về 0 %.

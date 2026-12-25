@@ -41,7 +41,7 @@ def layers_ok(p):
     for o in p.get("layers", []):
         if o.get("kind") not in SIMPLE:
             return False
-        if o.get("kind") == "video" and o.get("audio") and R.clamp(o.get("gain", 0), 0, 2) > .001:
+        if o.get("kind") == "video" and o.get("audio") and (R.clamp(o.get("gain", 0), 0, 2) > .001 or R.KF.keyed(o, "gain")):
             return False
     return True
 

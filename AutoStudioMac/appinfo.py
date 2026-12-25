@@ -41,6 +41,8 @@ def self_cmd(args=()):
 # Lich su phien ban (moi nhat truoc). Hien trong hop thoai 'Có gì mới' va ghi vao README.
 CHANGELOG = [
     ("2.6.40", [
+        "Edit: khung hình chính (◆) có thêm độ mờ, xoay (ảnh, video chồng, chữ) và âm lượng (line nhạc / giọng, clip, video chồng).",
+        "Edit: ảnh / video chồng có thanh «Xoay»; độ mờ kéo được về 0 %.",
         "Edit: nút 📷 (cạnh ô tỉ lệ khung) lưu khung hình đang xem thành ảnh PNG / JPG đủ độ phân giải, có chữ và lớp chồng.",
         "Edit: thanh phát và thanh giãn timeline thu mảnh lại như CapCut.",
         "Edit: ảnh / video chồng có «Hòa trộn»: Làm tối, Nhân, Cháy màu, Làm sáng, Màn hình, Né sáng, Phủ, Ánh sáng mềm / gắt, Khác biệt.",

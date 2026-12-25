@@ -175,7 +175,7 @@ def premix(ff, layers, dur, out_wav, cancel=None, notify=lambda s: None):
     for a in layers:
         st = R.clamp(a.get("start", 0), 0, dur)
         te = R.clamp(a["end"], st, dur) - st
-        if te > 0 and R.clamp(a.get("gain", 1), 0, R.VOICE_GAIN_MAX) > 0:     # lop tat tieng (am luong 0) khong can giai ma
+        if te > 0 and (R.clamp(a.get("gain", 1), 0, R.VOICE_GAIN_MAX) > 0 or R.KF.keyed(a, "gain")):     # lop tat tieng (am luong 0) khong can giai ma
             items.append((st, te, a))
     items.sort(key=lambda x: x[0])
     part = str(out_wav) + ".part"
@@ -209,7 +209,12 @@ def premix(ff, layers, dur, out_wav, cancel=None, notify=lambda s: None):
                 arr = decoded[k]
                 if arr is None:
                     raise ValueError("Không đọc được file giọng: " + Path(a["path"]).name)
-                arr = arr[:int(round(te * SR)) * 2] * np.float32(R.clamp(a.get("gain", 1), 0, R.VOICE_GAIN_MAX))
+                arr = arr[:int(round(te * SR)) * 2]
+                curve = R.KF.gain_curve(a, len(arr) // 2, SR)               # am luong theo diem (keyframe)
+                if curve is None:
+                    arr = arr * np.float32(R.clamp(a.get("gain", 1), 0, R.VOICE_GAIN_MAX))
+                else:
+                    arr = (arr.reshape(-1, 2) * np.clip(curve, 0, R.VOICE_GAIN_MAX)[:, None]).reshape(-1)
                 env = edit_adjust.fade_curve(a, len(arr) // 2, SR, te)         # mo dan vao / ra cua lop (tinh theo ca lop)
                 if env is not None:
                     arr = (arr.reshape(-1, 2) * env[:, None]).reshape(-1)

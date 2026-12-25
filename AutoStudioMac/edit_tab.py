@@ -118,7 +118,7 @@ class Page(tk.Frame):
            "gain":(0,core.VOICE_GAIN_MAX,.05,lambda v:"%d%%"%round(v*100),None,None,False),"size":(1,28,.1,"%g",None,4.8,True),"semitones":(-12,12,.5,"%+.1f",0,0,False)}
     SPEED_CLIP=(.25,.5,.75,1.,1.5,2.,3.,4.)         # nut toc do kieu CapCut (clip hang Video)
     SPEED_VOICE=(.5,.75,1.,1.25,1.5,2.)             # nut toc do cua lop am thanh (so voi toc do goc cua tep)
-    SLIDERS={"opacity":(10,100,"%d%%"),"strength":(1,35,"%d"),"bg_round":(0,100,"%d%%")}       # Độ mờ lớp / độ mờ che mờ: thanh kéo thay cho ô gõ số (lo, hi, định dạng chữ hiện bên trái)
+    SLIDERS={"opacity":(0,100,"%d%%"),"rot":(-180,180,"%d°"),"strength":(1,35,"%d"),"bg_round":(0,100,"%d%%")}       # Độ mờ lớp / độ mờ che mờ: thanh kéo thay cho ô gõ số (lo, hi, định dạng chữ hiện bên trái)
     def __init__(self,parent,app):
         super().__init__(parent,bg=BG)
         self.app=app; self.src_path=None; self.p={"clips":[],"audio":[],"layers":[],"size":next(iter(core.SIZES)),"fps":30,"source_gain":.25}
@@ -136,7 +136,7 @@ class Page(tk.Frame):
         self.res=tk.StringVar(value=self.p["size"])
         self.fps=tk.StringVar(value="30")
         self.scale=tk.DoubleVar(value=0)
-        self.fields={n:tk.StringVar() for n in ("text","font","look","start","end","speed","gain","semitones","voice_fx","voice_eff","size","opacity","strength","bg_round","anim_in","anim_loop","anim_out","anim_di","anim_do","zoom","ox","oy")+ADJ_FIELDS+SHP_FIELDS}
+        self.fields={n:tk.StringVar() for n in ("text","font","look","start","end","speed","gain","semitones","voice_fx","voice_eff","size","opacity","rot","strength","bg_round","anim_in","anim_loop","anim_out","anim_di","anim_do","zoom","ox","oy")+ADJ_FIELDS+SHP_FIELDS}
         self.pitch=tk.BooleanVar()
         self.xform_all=tk.BooleanVar(value=True)         # keo / thu phong mot clip Video thi ap cho moi clip (hoac cho ca cum quet chon)
         T.setup_style(self)
@@ -739,7 +739,7 @@ class Page(tk.Frame):
                     cell.bind("<Leave>",lambda e,f=field,n=name:self._tile_stop(f,n),add="+")
                 self.anim_tile_cells[(field,name)]=cell
             for c_ in range(3):grid.columnconfigure(c_,weight=1)
-        for name,caption in (("text","Nội dung"),("font","Phông chữ"),("size","Cỡ chữ (%)"),("start",""),("end",""),("opacity","Độ mờ"),("bg_round","Bo góc nền"),("speed","Tốc độ"),("gain","Âm lượng"),("voice_fx","Bộ lọc giọng"),("voice_eff","Hiệu ứng giọng"),("semitones","Tông giọng"),("adj_fi","Mờ dần vào"),("adj_fo","Mờ dần ra"),("strength","Độ mờ"),
+        for name,caption in (("text","Nội dung"),("font","Phông chữ"),("size","Cỡ chữ (%)"),("start",""),("end",""),("opacity","Độ mờ"),("rot","Xoay"),("bg_round","Bo góc nền"),("speed","Tốc độ"),("gain","Âm lượng"),("voice_fx","Bộ lọc giọng"),("voice_eff","Hiệu ứng giọng"),("semitones","Tông giọng"),("adj_fi","Mờ dần vào"),("adj_fo","Mờ dần ra"),("strength","Độ mờ"),
                              ("anim_in","Hiệu ứng vào"),("anim_loop","Hiệu ứng lặp"),("anim_out","Hiệu ứng ra"),("anim_di","Thời lượng vào"),("anim_do","Thời lượng ra"),
                              ("zoom","Thu phóng"),("ox","Lệch ngang"),("oy","Lệch dọc"),
                              ("sec_adj","MÀU SẮC"),("adj_flt","Bộ lọc màu"),("adj_br","Độ sáng"),("adj_ct","Tương phản"),("adj_sa","Bão hòa"),("adj_wm","Độ ấm"),("adj_hu","Sắc độ"),
@@ -788,7 +788,7 @@ class Page(tk.Frame):
                 bar.pack(fill="x");self.gloss[name]=bar;continue
             if name in self.SLIDERS:
                 lo,hi,fmt=self.SLIDERS[name]
-                var=self.slide_vars[name]=tk.DoubleVar(self,value=hi if name=="opacity" else 16)
+                var=self.slide_vars[name]=tk.DoubleVar(self,value={"opacity":hi,"rot":0}.get(name,16))
                 edit_slider.GlossSlider(r,var,lo,hi,step=1,fmt=fmt,default=None,done=lambda n=name:self.slider_done(n),width=100,label=caption).pack(fill="x")
                 var.trace_add("write",lambda *a,n=name:self.slider_live(n))
                 continue
@@ -2081,7 +2081,7 @@ class Page(tk.Frame):
             sub=self.__dict__.get("_canim","in")
             return set(allowed)&({"adj_trd"} if sub=="in" else {"adj_vfxa","adj_vfxs"} if sub=="combo" else set())
         keys=self.CLIP_TAB_KEYS.get(tab,set())
-        if tab=="basic" and self.sel and self.sel[0]=="layers":keys=keys|{"gain"}          # video chong: am luong ngay o tab Video
+        if tab=="basic" and self.sel and self.sel[0]=="layers":keys=keys|{"gain","rot"}    # video chong: am luong ngay o tab Video; anh / video chong: xoay
         return set(allowed)&keys
     CANIM=(("in","Vào"),("out","Ra"),("combo","Kết hợp"))
     def _make_clip_anim(self,pane):
@@ -2797,7 +2797,7 @@ class Page(tk.Frame):
                 self.ins.set("Hình vẽ 2D · "+edit_shapes.IDS.get(o["shape"].get("t"),""));data={**o,**edit_shapes.field_values(o["shape"])}
         allowed=({"start","end"}|({"speed"}|({"gain"} if o.get("audio") else set()) if Path(o["path"]).suffix.lower() not in core.PICTURE else set())|({"zoom","ox","oy","sec_adj","sec_fx","sec_tr"}|set(ADJ_FIELDS) if not o.get("gap") else set())) if self.sel and self.sel[0]=="clips" else {
             "text":{"text","font","size","start","end","opacity","anim_in","anim_loop","anim_out","anim_di","anim_do"},
-            "image":{"start","end","opacity","anim_in","anim_loop","anim_out","anim_di","anim_do"},"video":{"start","end","opacity","gain"},"blur":{"start","end","strength"},
+            "image":{"start","end","opacity","rot","anim_in","anim_loop","anim_out","anim_di","anim_do"},"video":{"start","end","opacity","rot","gain"},"blur":{"start","end","strength"},
             "audio":{"start","end","speed","gain","semitones","voice_fx","voice_eff","adj_fi","adj_fo"}}.get(data.get("kind"),set())
         if data.get("kind")=="image" and data.get("shape"):
             allowed|=set(SHP_FIELDS)
@@ -2893,7 +2893,7 @@ class Page(tk.Frame):
         else:self.xform_buttons.pack_forget()
         try:self._paint_looks()                          # o bo loc / hieu ung / chuyen canh dang dung cua clip duoc to sang
         except Exception:pass
-        if self._kf_target() is not None and ctab in (None,"basic") and not fx_sub and not (data.get("kind")=="text" and self.__dict__.get("_text_tab") in ("anim","tts")):
+        if self._kf_target() is not None and (ctab in (None,"basic") or (ctab=="audio" and self.sel[0]=="clips")) and not fx_sub and not (data.get("kind")=="text" and self.__dict__.get("_text_tab") in ("anim","tts")):
             self.kf_bar.pack(fill="x",padx=7,pady=(2,4),before=self.rows_end);self._paint_kf()
         else:self.kf_bar.pack_forget()
         if self.sel and self.sel[0]=="layers" and data.get("kind") in ("image","video") and ctab in (None,"basic"):
@@ -2998,7 +2998,7 @@ class Page(tk.Frame):
         self._filling=True
         try:
             for key,var in self.slide_vars.items():
-                var.set(round(core.opacity(data)*100) if key=="opacity" else
+                var.set(round(core.opacity(data)*100) if key=="opacity" else round(core.layer_turn(data)) if key=="rot" else
                         core.bg_round(data) if key=="bg_round" else core.clamp(data.get("strength",16),1,35))
         finally:self._filling=False
         self._text_for=(self.sel,id(o)) if o is not None and data.get("kind")=="text" and self.sel and self.sel[0]=="layers" else None      # o «Nội dung» dang chua chu cua lop nay
@@ -3100,6 +3100,8 @@ class Page(tk.Frame):
         except (KeyError,ValueError,tk.TclError):return
         if name=="opacity":
             if o.get("kind") not in ("text","image","video") or value==round(core.opacity(o)*100):return
+        elif name=="rot":
+            if o.get("kind") not in ("image","video") or value==round(core.layer_turn(o)):return
         elif name=="bg_round":
             if o.get("kind")!="text" or not core.palette(o.get("look"))[2] or value==core.bg_round(o):return
         elif o.get("kind")!="blur" or value==int(o.get("strength",16)):return
@@ -3108,11 +3110,17 @@ class Page(tk.Frame):
         if name=="opacity":
             if value>=100:o.pop("opacity",None)
             else:o["opacity"]=round(value/100,3)
+        elif name=="rot":
+            if value:o["rot"]=value
+            else:o.pop("rot",None)
         elif name=="bg_round":
             o["bg_round"]=value
             if getattr(self,"snap_link",True):
                 core.share_sub_style(self.p["layers"],o,["bg_round"],core.LINKED_STYLE)
         else:o["strength"]=value
+        if name in ("opacity","rot") and o.get("kf"):
+            try:self._kf_sync()
+            except Exception:pass
         self.fields[name].set(str(value))
         self.draw(request=False)
     def slider_done(self,name):
@@ -3197,7 +3205,7 @@ class Page(tk.Frame):
                         try:vg=float(str(self.fields["gain"].get() or "%g"%base).replace(",","."))
                         except ValueError:raise ValueError("Âm lượng clip phải là số.")
                         if not 0<=vg<=core.VOICE_GAIN_MAX:raise ValueError("Âm lượng clip từ 0 (tắt tiếng) đến %g× (1 = nguyên gốc)."%core.VOICE_GAIN_MAX)
-                        if abs(vg-base)<.0005:o.pop("gain",None)
+                        if abs(vg-base)<.0005 and not edit_keyframes.keyed(o,"gain"):o.pop("gain",None)
                         else:o["gain"]=round(vg,3)
                 if not o.get("gap"):
                     num=lambda k,d:float(str(self.fields[k].get() or d).replace(",","."))
@@ -3227,7 +3235,7 @@ class Page(tk.Frame):
                     W,H=core.SIZES[self.p["size"]];o["path"]=edit_shapes.ready(o["shape"],*core.rect(o,W,H,False)[2:],H)
                 if o["kind"] in ("text","image","video"):
                     op=float(str(self.fields["opacity"].get() or "100").replace(",","."))
-                    if not 10<=op<=100:raise ValueError("Độ mờ từ 10 đến 100 (100 = rõ hẳn, 10 = gần trong suốt).")
+                    if not 0<=op<=100:raise ValueError("Độ mờ từ 0 đến 100 (100 = rõ hẳn, 0 = trong suốt).")
                     if op>=99.5:o.pop("opacity",None)
                     elif abs(op/100-core.opacity(old))>.004:o["opacity"]=round(op/100,3)
                 if o["kind"]=="text":
@@ -4042,21 +4050,34 @@ class Page(tk.Frame):
         finally:m.grab_release()
         return "break"
     # ---- khung hinh chinh (keyframe) kieu CapCut (2.6.39)
+    def _kf_sound(self):
+        """Dang chinh tieng (line am thanh, hoac tab «Âm thanh» cua clip) -> diem am luong; khong thi diem ve hinh."""
+        return bool(self.sel) and (self.sel[0]=="audio" or (self.sel[0]=="clips" and self.__dict__.get("_clip_tab")=="audio"))
     def _kf_target(self):
-        """(doi tuong, la clip?, giay tai vach phat tinh tu dau doi tuong) cua clip / lop dang chon co the dat diem; None neu khong."""
+        """(doi tuong, la clip?, giay tai vach phat tinh tu dau doi tuong) cua clip / lop / line am thanh dang chon co the dat diem; None neu khong."""
         if not self.sel:return None
         g,i=self.sel
         try:o=self.p[g][i]
         except (KeyError,IndexError,TypeError):return None
         if g=="clips":
-            if o.get("gap"):return None
+            if o.get("gap") or (self._kf_sound() and not o.get("audio")):return None
             starts,_,_=self._clip_table()
             st=starts[i] if i<len(starts) else 0.;d=core.amount(o)
             return (o,True,core.clamp(self.t-st,0,d))
-        if g=="layers" and o.get("kind") in ("image","video","text"):
+        if g=="audio" or (g=="layers" and o.get("kind") in ("image","video","text")):
             st=float(o.get("start",0));en=float(o.get("end",st))
             return (o,False,core.clamp(self.t-st,0,max(0,en-st)))
         return None
+    def _kf_keys(self,o,clip):
+        """Cac thuoc tinh ma nut ◆ ghi vao diem cho doi tuong dang chon."""
+        if self._kf_sound():return ("gain",)
+        keys=edit_keyframes.keys_for(o,clip)
+        if o.get("kind")=="video" and o.get("audio") and (core.clamp(o.get("gain",0),0,2)>.001 or edit_keyframes.keyed(o,"gain")):keys=keys+("gain",)
+        return keys
+    def _kf_snapshot(self,o,clip,keys):
+        vals=edit_keyframes.snapshot(o,clip,keys)
+        if "gain" in keys and self.sel and self.sel[0]=="clips":vals["gain"]=core.clip_gain(o,self.p.get("source_gain",.25))
+        return vals
     def _kf_follow(self):
         """Doi tuong co diem: ghi gia tri tai vach phat vao o thuoc tinh (keo / thu phong tiep tu dung cho dang thay)."""
         tg=self._kf_target()
@@ -4066,44 +4087,65 @@ class Page(tk.Frame):
         key=(id(o),round(t,3))
         if self.__dict__.get("_kf_last")==key:return
         self._kf_last=key
-        for k in edit_keyframes.keys_for(o,clip):o[k]=round(edit_keyframes.value(o,k,t,clip),5)
+        for k in edit_keyframes.VISUAL+edit_keyframes.SOUND_KEYS:
+            if edit_keyframes.keyed(o,k):edit_keyframes.assign(o,k,edit_keyframes.value(o,k,t,clip))
+        self._kf_show(o)
+    def _kf_show(self,o):
+        """Cac o / thanh keo cua bang thuoc tinh chay theo gia tri tai vach phat."""
+        fields=self.__dict__.get("fields") or {};bars=self.__dict__.get("slide_vars") or {}
+        was=self.__dict__.get("_filling",False);self._filling=True
+        try:
+            for k,name,scale in (("gain","gain",1.),("opacity","opacity",100.),("rot","rot",1.),("zoom","zoom",100.),("ox","ox",100.),("oy","oy",100.)):
+                if not edit_keyframes.keyed(o,k) or (k=="rot" and o.get("kind")=="text"):continue
+                v=round(edit_keyframes.current(o,k)*scale,3 if k=="gain" else 1)
+                if name in fields:fields[name].set("%g"%v)
+                if name in bars:bars[name].set(round(v))
+        except (tk.TclError,ValueError):pass
+        finally:self._filling=was
     def _kf_sync(self):
-        """Vua chinh / keo xong ma doi tuong da co diem: luu gia tri moi vao diem tai vach phat (chua co thi them diem moi), kieu CapCut."""
+        """Vua chinh / keo xong ma doi tuong da co diem: thuoc tinh nao doi thi luu vao diem tai vach phat (chua co thi them diem moi), kieu CapCut."""
         tg=self._kf_target()
         if tg is None:return
         o,clip,t=tg
         if not o.get("kf"):return
-        vals=edit_keyframes.snapshot(o,clip);old=edit_keyframes.at(o,t)
-        if old is not None and all(abs(float(old.get(k,0))-v)<1e-6 for k,v in vals.items()):return
-        edit_keyframes.set_key(o,t,vals);self._kf_last=(id(o),round(t,3))
+        changed={}
+        for group in (tuple(k for k in edit_keyframes.keys_for(o,clip) if k!="gain"),edit_keyframes.SOUND_KEYS):
+            if not group or not edit_keyframes.keyed(o,group):continue
+            vals=self._kf_snapshot(o,clip,group)
+            if any(abs(v-edit_keyframes.value(o,k,t,clip))>1e-4 for k,v in vals.items()):changed.update(vals)
+        if not changed:return
+        edit_keyframes.set_key(o,t,changed);self._kf_last=(id(o),round(t,3))
         self._paint_kf();self.draw_timeline()
     def _paint_kf(self):
         tg=self._kf_target()
         if tg is None:return
         o,clip,t=tg
-        n=len(edit_keyframes.points(o));here=edit_keyframes.at(o,t) is not None
+        keys=self._kf_keys(o,clip)
+        n=sum(1 for p in edit_keyframes.points(o) if any(k in p for k in keys));here=edit_keyframes.at(o,t,keys) is not None
         try:
             self.kf_btn.configure(text="◇ Bỏ điểm này" if here else "◆ Thêm điểm")
-            what="thu phóng, vị trí" if clip else ("vị trí, cỡ chữ" if o.get("kind")=="text" else "vị trí, kích thước")
-            self.kf_info.configure(text=(f"{n} điểm ({what}). Dời vạch phát rồi kéo / chỉnh: tự thêm điểm." if n else f"Thêm điểm rồi dời vạch phát và chỉnh {what}: hình chạy dần giữa các điểm."))
+            what="âm lượng" if keys==("gain",) else "thu phóng, vị trí" if clip else ("vị trí, cỡ chữ, độ mờ, xoay" if o.get("kind")=="text" else "vị trí, kích thước, độ mờ, xoay")
+            self.kf_info.configure(text=(f"{n} điểm ({what}). Dời vạch phát rồi chỉnh: tự thêm điểm." if n else f"Thêm điểm rồi dời vạch phát và chỉnh {what}: đổi dần giữa các điểm."))
         except (tk.TclError,AttributeError):pass
     def toggle_keyframe(self):
         if self._export_lock():return
         tg=self._kf_target()
-        if tg is None:self.message.set("Chọn clip, ảnh, video chồng hoặc chữ để thêm khung hình chính.");return
+        if tg is None:self.message.set("Chọn clip, ảnh, video chồng, chữ hoặc line âm thanh để thêm khung hình chính.");return
         o,clip,t=tg
         self._kf_follow()
         self.checkpoint()
-        if edit_keyframes.at(o,t) is not None:
-            edit_keyframes.remove_key(o,t);self.message.set("Đã bỏ khung hình chính ở vạch phát.")
+        keys=self._kf_keys(o,clip)
+        if edit_keyframes.at(o,t,keys) is not None:
+            edit_keyframes.remove_key(o,t,keys);self.message.set("Đã bỏ khung hình chính ở vạch phát.")
         else:
-            edit_keyframes.set_key(o,t,edit_keyframes.snapshot(o,clip));self.message.set("Đã thêm khung hình chính ở vạch phát. Dời vạch phát rồi kéo / chỉnh để thêm điểm tiếp.")
+            edit_keyframes.set_key(o,t,self._kf_snapshot(o,clip,keys));self.message.set("Đã thêm khung hình chính ở vạch phát. Dời vạch phát rồi chỉnh để thêm điểm tiếp.")
         self._kf_last=(id(o),round(t,3));self._paint_kf();self.draw_timeline();self.draw();self._autosave_soon()
     def kf_jump(self,d):
         tg=self._kf_target()
         if tg is None:return
         o,clip,t=tg
-        pts=[p["t"] for p in edit_keyframes.points(o)]
+        keys=self._kf_keys(o,clip)
+        pts=[p["t"] for p in edit_keyframes.points(o) if any(k in p for k in keys)]
         nxt=[p for p in pts if (p>t+1e-3 if d>0 else p<t-1e-3)]
         if not nxt:return
         tt=min(nxt) if d>0 else max(nxt)
@@ -5256,7 +5298,10 @@ class Page(tk.Frame):
             if not self.p["layers"]:return
         show=lambda j,o:o["start"]<=self.t<o["end"] or (self.sel==("layers",j) and o["kind"]!="text")      # chu dang chon ma vach phat nam ngoai thoi gian cua no thi KHONG ve (khong de len cau sub dang chay, nhu CapCut)
         def put_layer(dst,pic,pos,l):             # lop co che do hoa tron: tron voi hinh video phia duoi (cung cong thuc voi ban xuat)
-            mode=edit_blend.get(l)
+            mode=edit_blend.get(l);turn=core.layer_turn(l)
+            if abs(turn)>.05:                     # xoay quanh tam hop (rotate cua ban xuat quay theo chieu kim)
+                cx,cy=pos[0]+pic.width/2,pos[1]+pic.height/2
+                pic=pic.rotate(-turn,resample=Image.BICUBIC,expand=True);pos=(round(cx-pic.width/2),round(cy-pic.height/2))
             if mode:edit_blend.paste(dst,pic,pos,mode,base=im)
             else:dst.paste(pic,pos,pic)
         def paint(dst,j,l):                       # mot lop anh / video chong / che mo / hinh ve len anh dst (khung xem; lop «trên phụ đề» ve len lop phu rieng)
@@ -5603,7 +5648,7 @@ class Page(tk.Frame):
                     if sel and y-x>=14:
                         if left_vis:q.create_line(x+4,top+5,x+4,bot-5,fill="#ffffff",width=2)
                         if right_vis:q.create_line(y-4,top+5,y-4,bot-5,fill="#ffffff",width=2)
-                try:kobj=self.p[key[0]][key[1]] if key[0] in ("clips","layers") else None
+                try:kobj=self.p[key[0]][key[1]] if key[0] in ("clips","layers","audio") else None
                 except (IndexError,KeyError,TypeError):kobj=None
                 if kobj is not None and kobj.get("kf"):                          # khung hinh chinh: hinh thoi vang tren khoi (kieu CapCut)
                     my=(top+bot)/2
