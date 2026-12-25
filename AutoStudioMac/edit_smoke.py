@@ -306,13 +306,13 @@ def main(target):
             assert page.p["layers"][-1]["look"]==ec.PLAIN_LOOK and page.sel==("layers",len(page.p["layers"])-1),page.sel
             fp=page.font_picker;page.inspect();root.update()
             assert fp.winfo_ismapped() and fp.winfo_class()=="Frame",fp.winfo_class()
-            fp.label.event_generate("<Button-1>");root.update();assert fp.pop is not None and fp.pop.winfo_viewable(),"danh sach font khong mo"
+            fp.label.event_generate("<Button-1>");fp.label.event_generate("<ButtonRelease-1>");root.update();assert fp.pop is not None and fp.pop.winfo_viewable(),"danh sach font khong mo"
             fp.search.focus_force();root.update();fp.query.set("anton");root.update();assert fp.items==["Anton"],fp.items
             fp.query.set("");root.update();assert len(fp.items)>=5 and "Anton" in fp.items
             fp.hover=fp.items.index("Anton");fp.top=edit_fontpick_first(fp);fp._draw();root.update()
-            fp.cv.event_generate("<Button-1>",x=60,y=(fp.hover-fp.top)*34+12);root.update()
+            yy=(fp.hover-fp.top)*34+12;fp.cv.event_generate("<Button-1>",x=60,y=yy);fp.cv.event_generate("<ButtonRelease-1>",x=60,y=yy);root.update()          # chon luc tha chuot (keo thi la cuon)
             assert fp.pop is None and page.p["layers"][-1]["font"]=="Anton" and page.p["layers"][-1].get("font_file")=="@Anton",(page.p["layers"][-1],fp.var.get())
-            fp.label.event_generate("<Button-1>");root.update();fp.label.event_generate("<Button-1>");root.update();assert fp.pop is None,"bam lan hai khong dong danh sach"
+            fp.label.event_generate("<Button-1>");fp.label.event_generate("<ButtonRelease-1>");root.update();fp.label.event_generate("<Button-1>");fp.label.event_generate("<ButtonRelease-1>");root.update();assert fp.pop is None,"bam lan hai khong dong danh sach"
             # thanh keo Do mo: keo la ap ngay, mot lan keo = mot buoc Ctrl+Z
             sl=page.slide_vars["opacity"];bar=[w for w in page.inspect_rows["opacity"].winfo_children() if w.winfo_class()=="Canvas"][0];root.update()
             u0=len(page.undo);w_=bar.winfo_width();bar.event_generate("<Button-1>",x=int(w_*.35),y=11);bar.event_generate("<B1-Motion>",x=int(w_*.55),y=11);root.update()
