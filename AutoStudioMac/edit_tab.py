@@ -5867,12 +5867,11 @@ class Page(tk.Frame):
                 edge_col="#ffffff" if sel else ""                                 # nhu CapCut: chi doan dang chon moi co vien (trang)
                 if dimmed:                                          # hang dang an / tat tieng: mo di nhu CapCut
                     body=T.mix(body,T.BG,.55)
-                if sel:body=T.mix(body,"#ffffff",.12)
                 if r==0 and not sel and y-x<4:q.create_rectangle(x,top,y+1,bot,fill=body,outline="")        # clip rat hep (thu nho het co): to dac, khong vien -> khong thanh dai soc day dac
                 else:T.rrect(q,gx0,top,gx1,bot,6,fill=body,outline=edge_col,width=2 if sel else 1)
                 grip=key==self.sel and gx1-gx0>=4*HANDLE_W              # tay nam nam TRONG doan -> chu lui vao
                 if key==self.sel:picked=(key,gx0,top,gx1,bot,a,b)
-                text_x=gx0+(HANDLE_W+6 if grip else 6)
+                text_x=gx0+(11 if grip else 6)
                 band=0 if r!=0 or dual else 18 if bot-top>=50 else 13 if bot-top>=30 else 0       # dai ten tren thanh video
                 clip_wave=18 if r==0 and band and bot-top>=56 and o.get("audio") and Path(o["path"]).suffix.lower() not in core.PICTURE and o["path"] not in getattr(store,"failed",()) else 0      # song tieng cua clip duoi dai hinh
                 if y-x>8 and (not dual or r==4):
@@ -5974,9 +5973,11 @@ class Page(tk.Frame):
         inside=x1-x0>=4*HANDLE_W                          # doan hep: tay nam moc ra ngoai de giua doan con cho de keo di
         for side,visible,h0 in (("left",px(a)>=TL_X-1,x0 if inside else x0-HANDLE_W),("right",px(b)<=edge+1,x1-HANDLE_W if inside else x1)):
             if not visible or key[0]=="clips" and x1-x0<14:continue
-            T.rrect(q,h0,top,h0+HANDLE_W,bot,4,fill="#ffffff",outline="")
-            mid=h0+HANDLE_W/2;half=max(3,min(9,(bot-top)*.22));cy=(top+bot)/2
-            q.create_line(mid,cy-half,mid,cy+half,fill="#2a2f36",width=2)
+            # nhu CapCut: khung trang manh bo goc, hai canh ben day hon mot chut va co vach nam nho
+            f0=h0 if (side=="left")==inside else h0+HANDLE_W-5    # ve manh 5 px sat mep doan; vung bam van rong nhu cu
+            T.rrect(q,f0,top,f0+5,bot,3,fill="#ffffff",outline="")
+            mid=f0+2.5;half=max(2,min(5,(bot-top)*.16));cy=(top+bot)/2
+            q.create_line(mid,cy-half,mid,cy+half,fill="#8b9199",width=1)
             grow=(5,3) if side=="left" else (3,5)          # vung bam rong hon hinh ve mot chut, nhat la phia ngoai
             self._handles.append((key,side,h0-grow[0],top-2,h0+HANDLE_W+grow[1],bot+2))
     def _handle_at(self,x,y):
