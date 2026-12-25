@@ -335,6 +335,16 @@ export function createStage(canvas, W, H, auto = null) {
     for (const p of S.props) { const dx = p.position.x - cam.position.x, dz = p.position.z - cam.position.z; p.visible = dx * dx + dz * dz > ((p.userData.tree + 1.2) * p.scale.x) ** 2; }   // cây sát máy quay thì bỏ (không lọt vào trong cây)
     for (const g of S.scene.userData.blasts || []) if (g.visible && g.position.distanceTo(cam.position) < 9 * Math.max(.5, g.userData.big)) g.visible = false;
     for (const [g, r] of S.scene.userData.near || []) { const close = g.position.distanceTo(cam.position) < r; if (close && g.visible) { g.visible = false; g.userData.nearHid = true; } else if (!close && g.userData.nearHid) { g.visible = true; g.userData.nearHid = false; } }   // khói xả / xe sát ống kính thì bỏ, không che nửa khung   // khói nổ trùm lên máy quay thì bỏ
+    // Người to sát ống kính bị mép khung cắt (chỉ còn cái đầu nhô lên từ mép dưới, hay nửa mặt ở mép bên) thì bỏ khỏi cú máy; nhân vật chính của cú máy luôn giữ.
+    if (c) { const fnShot = !!c.posFn; cam.updateMatrixWorld(); const keep = new Set([...(c.focus || []), c.who].filter(Boolean)), pv = new THREE.Vector3();
+      for (const g of S.scene.userData.figs || []) { if (g.userData.nearHid) continue; let cut = false;
+        if (!fnShot && !keep.has(g)) { const hh = (g.userData.o && g.userData.o.h) || 1.9; pv.copy(g.position); pv.y += hh * .97; pv.project(cam); const hy = pv.y, hx = pv.x, front = pv.z < 1; pv.copy(g.position).project(cam);
+          cut = front && hy - pv.y > .5 && ((pv.y < -1.02 && hy < .2) || Math.abs(hx) > .8); }
+        if (cut && g.visible) { g.visible = false; g.userData.cutHid = true; } else if (!cut && g.userData.cutHid) { g.visible = true; g.userData.cutHid = false; } }
+      // cận một người mà xe chạy vào giữa máy quay và người đó thì bỏ xe khỏi cú máy đó
+      const subj = (c.focus && c.focus[0]) || c.who; for (const g of S.scene.userData.gveh || []) { let cut = false;
+        if (!fnShot && subj && /close|low|two|ots|group/.test(c.kind || '')) { const ds = cam.position.distanceTo(subj.position), was = g.visible; g.visible = true; const dv = (S._bx ||= new THREE.Box3()).setFromObject(g).distanceToPoint(cam.position); g.visible = was; pv.copy(g.position).project(cam); cut = dv < ds - .3 && Math.abs(pv.x) < 1.6 && pv.z < 1; }
+        if (cut && g.visible) { g.visible = false; g.userData.cutHid = true; } else if (!cut && g.userData.cutHid) { g.visible = true; g.userData.cutHid = false; } } }
     { const sh = (S.scene.userData.flashes || []).map(t0 => lt - t0).filter(d => d >= 0 && d < .6); if (sh.length) { const a = .22 * (1 - Math.min(...sh) / .6); cam.position.x += Math.sin(lt * 71) * a; cam.position.y += Math.sin(lt * 53 + 1) * a * .7; } }   // rung máy quay khi nổ gần
     S.snow && S.snow.userData.step(dt, lt);
     S.scene.traverse(o => o.userData && o.userData.step && o !== S.snow && o.userData.step(lt, cam));

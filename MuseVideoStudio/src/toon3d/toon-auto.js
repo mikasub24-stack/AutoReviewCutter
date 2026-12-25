@@ -161,17 +161,19 @@ export function buildAuto(S, timeline) {
   const action = String(w.action || ''), many = /many|lots|huge|army/.test(w.troops || '') ? 1 : /few|some/.test(w.troops || '') ? .45 : .25;
   const quiet = /quiet|wait|rest|camp/.test(action + (w.battle || '')) || /evening|night/.test(sc.tod || ''), fight = /attack|assault|charge|defend|siege|fight|hold/.test(action + (w.battle || ''));
   const walkB = SD.nA || SD.nB ? SD.moveB : /march|advance|attack|assault|charge/.test(action + (w.battle || ''));
+  const combat = !peace && (fight || walkB || SD.moveA || (SD.nA > 0 && SD.nB > 0) || /advance|attack|assault|charge|raid|ambush|fire|shell|bomb|tank/.test(action + (w.battle || '') + JSON.stringify(sc.nativeStage?.battle?.units || []))) && !/rest|camp/.test(action);   // đang đánh (kể cả ban đêm): không cười, không ngồi, mắt nhìn về phía địch chứ không nhìn ống kính
+  const eyeC = () => combat ? [4 + R() * 2.5, (R() - .5) * 2] : undefined;
   const kitSide = s => (s === 'b' ? b : a);
   const add = (ac, arr = crowd) => { scene.add(ac); arr.push(ac); return ac; };
   // Phe a giữ chỗ phía xa (trên tường nếu có), phe b là khối chính ở giữa khung, đi lên khi được lệnh tiến.
   if (!L.indoor && !L.airfield && !peace) {
     const known = SD.nA || SD.nB, nA = Math.min(26, known ? SD.nA : Math.round(6 + 16 * many)), nB = Math.min(30, known ? SD.nB : Math.round(8 + 20 * many));
     for (let i = 0; i < nA; i++) { const onWall = L.wall && i < 12, x = onWall ? -13 + (i % 12) * 2.4 : (R() - .5) * 26, z = onWall ? -18.9 : -24 - R() * 8;
-      const ac = chibi({ kitDef: a, face: ['grim', 'shout', 'angry', 'calm', 'smile'][i % 5], pose: fight ? ['throw', 'stand', 'guard', 'point', 'aim', 'cheer'][i % 6] : ['stand', 'point', 'stand', 'sit'][i % 4], phase: R() * 3, tilt: (R() - .5) * .25, h: 1.55 + R() * .25, mus: R() < .3, musCol: R() < .5 ? '#3a2a20' : '#6b4a2c' });
+      const ac = chibi({ kitDef: a, face: (combat ? ['grim', 'shout', 'angry', 'grim', 'worry'] : ['grim', 'shout', 'angry', 'calm', 'smile'])[i % 5], eye: eyeC(), pose: fight ? ['throw', 'stand', 'guard', 'point', 'aim', 'cheer'][i % 6] : ['stand', 'point', 'stand', 'sit'][i % 4], phase: R() * 3, tilt: (R() - .5) * .25, h: 1.55 + R() * .25, mus: R() < .3, musCol: R() < .5 ? '#3a2a20' : '#6b4a2c' });
       if (onWall) ac.position.set(x, 6.7, z); else dropOn(scene, ac, x, z); add(ac); }
     for (let i = 0; i < nB; i++) { const r = Math.floor(i / 5), c = i % 5, z = 2 + r * 2.3 + R() * .6, dx = -4 + c * 2 + (r % 2) * .7 + (R() - .5) * .6;
-      const pose = walkB ? (/charge|assault/.test(action) ? 'run' : 'walk') : /retreat/.test(action) ? 'run' : quiet ? ['stand', 'sit', 'point', 'stand', 'cheer'][i % 5] : ['stand', 'guard', 'aim', 'point'][i % 4];
-      const ac = chibi({ kitDef: b, face: ['worry', 'calm', 'scared', 'grim', 'angry', 'smile'][(r * 4 + c * 3) % 6], pose, look: R() < .5 ? 1 : -1, phase: R() * 3, tilt: (R() - .5) * .3, h: 1.6 + R() * .25, mus: R() < .3, musCol: R() < .5 ? '#3a2a20' : '#6b4a2c' });
+      const pose = walkB ? (/charge|assault/.test(action) ? 'run' : 'walk') : /retreat/.test(action) ? 'run' : quiet && !combat ? ['stand', 'sit', 'point', 'stand', 'cheer'][i % 5] : ['stand', 'guard', 'aim', 'point'][i % 4];
+      const ac = chibi({ kitDef: b, face: (combat ? ['worry', 'grim', 'scared', 'grim', 'angry', 'shout'] : ['worry', 'calm', 'scared', 'grim', 'angry', 'smile'])[(r * 4 + c * 3) % 6], eye: eyeC(), pose, look: R() < .5 ? 1 : -1, phase: R() * 3, tilt: (R() - .5) * .3, h: 1.6 + R() * .25, mus: R() < .3, musCol: R() < .5 ? '#3a2a20' : '#6b4a2c' });
       ac.userData.z0 = z; ac.userData.dx = dx; dropOn(scene, ac, L.path(z) + dx, z); add(ac); }
   }
   // Người có tên: đứng thành nhóm cùng phe, quay vào nhau khi có hai người, có lính đi kèm và đồ vật quanh (lửa trại khi nghỉ, cờ, thùng).
@@ -191,7 +193,7 @@ export function buildAuto(S, timeline) {
     });
     if (!L.indoor && !peace) {
       for (let k = 0; k < 5; k++) { const ang = (k / 5) * Math.PI * 2 + R(), rr = 2.6 + R() * 2.2, cx = gx + Math.cos(ang) * rr, cz = gz - Math.abs(Math.sin(ang)) * rr - .5;
-        const ac = chibi({ kitDef: kitS, face: ['calm', 'worry', 'grim', 'smile', 'scared'][k], pose: quiet ? ['sit', 'stand', 'sit', 'point', 'stand'][k] : ['stand', 'point', 'guard', 'stand', 'aim'][k], look: cx < gx ? 1 : -1, phase: R() * 3, mus: R() < .35, h: 1.6 + R() * .2 });
+        const ac = chibi({ kitDef: kitS, face: (combat ? ['grim', 'worry', 'grim', 'shout', 'scared'] : ['calm', 'worry', 'grim', 'smile', 'scared'])[k], eye: eyeC(), pose: quiet && !combat ? ['sit', 'stand', 'sit', 'point', 'stand'][k] : ['stand', 'point', 'guard', 'stand', 'aim'][k], look: cx < gx ? 1 : -1, phase: R() * 3, mus: R() < .35, h: 1.6 + R() * .2 });
         dropOn(scene, ac, cx, cz); add(ac); }
       if (quiet && !L.wall && !L.river && (/camp|snow/.test(String(sc.place || '')) || /rest/.test(action))) anim.push(campfire(scene, gx + (gx < 0 ? 2.4 : -2.4), gz - 2.8, R));
       anim.push(banner(scene, gx + (gx < 0 ? -2.6 : 2.6), gz - 2.4, kitS.tunic));
@@ -285,7 +287,7 @@ export function buildAuto(S, timeline) {
     for (const ac of crowd) { const p = ac.userData.o && ac.userData.o.pose; if ((p === 'walk' || p === 'run') && ac.userData.z0 != null) { const v = p === 'run' ? 2.2 : .8; ac.position.z = ac.userData.z0 - T * v; ac.position.x = L.path(ac.position.z) + ac.userData.dx; } }
     for (const v of vehicles) { if (v.userData.drive) v.position.z = v.userData.z0 + v.userData.drive * T; if (v.userData.fly) { v.position.z = v.userData.z0 + v.userData.fly * T; if (v.userData.prop) v.userData.prop.rotation.z = T * 40; } }
     for (const g of anim) g.userData.flick && g.userData.flick(T);
-    for (const ac of leads) { const f = T / dur, ks = ac.userData.keys; let k = ks[0]; for (const q of ks) if (q.f <= f + 1e-6) k = q; if (k) { ac.userData.o.pose = k.pose; ac.userData.o.face = k.face; if (k.look === 'left') ac.userData.o.look = -1; else if (k.look === 'right') ac.userData.o.look = 1; else if (k.look) { const o = leads.find(q => q.userData.id === k.look); if (o) ac.userData.o.look = o.position.x > ac.position.x ? 1 : -1; } } }
+    for (const ac of leads) { const f = T / dur, ks = ac.userData.keys; let k = ks[0]; for (const q of ks) if (q.f <= f + 1e-6) k = q; if (k) { ac.userData.o.pose = k.pose; ac.userData.o.face = combat && (k.face === 'smile' || k.face === 'calm') && k.pose !== 'cheer' ? 'grim' : k.face; if (combat && !ac.userData.o.eye) ac.userData.o.eye = [3.5, 0]; if (k.look === 'left') ac.userData.o.look = -1; else if (k.look === 'right') ac.userData.o.look = 1; else if (k.look) { const o = leads.find(q => q.userData.id === k.look); if (o) ac.userData.o.look = o.position.x > ac.position.x ? 1 : -1; } } }
 
     // Hai người cùng nhóm thì nói qua lại (miệng mấp máy, tay ra hiệu), người nghe gật / nhìn; thỉnh thoảng đưa tay về phía nhau.
     // Miệng chỉ mấp máy khi đang có lời đọc (theo giờ câu của phụ đề / giọng); lúc ngắt câu thì ngậm lại.
@@ -300,7 +302,8 @@ export function buildAuto(S, timeline) {
   S.leads = leads; S.kitA = a; S.kitB = b;
   S.kitOf = id => { const x = (sc.actors || []).find(q => q.id === id); return x ? kitSide(x.side) : a; };
   const idx = (timeline?.scenes || []).indexOf(sc), prev = idx > 0 ? timeline.scenes[idx - 1] : null;
-  S.shots = shotsFor(sc, L, leads, R, { people: [...leads, ...crowd], walking: walkB && crowd.length > 0, vehicles, wallSide: L.wall, opener: !prev || prev.place !== sc.place || R() < .3 });
+  scene.userData.figs = [...leads, ...crowd]; scene.userData.gveh = vehicles.filter(v => !v.userData.fly);   // người to bị mép khung cắt (đầu nhô lên từ mép dưới, mặt nửa ở mép bên) thì bỏ khỏi cú máy đó
+  S.shots = shotsFor(sc, L, leads, R, { people: [...leads, ...crowd], walkers: crowd.filter(q => /walk|run/.test(q.userData.o?.pose || '')), far: crowd.filter(q => q.position.z < -15), walking: walkB && crowd.length > 0, vehicles, wallSide: L.wall, opener: !prev || prev.place !== sc.place || R() < .3 });
   if (L.inside) S.sounds = [{ kind: 'engine', t: 0, seconds: dur, pan: 0, gain: 2 }, { kind: 'tracks', t: 0, seconds: dur, pan: 0, gain: 1.2 }];
   if (L.inside) {   // khoang lái: góc nhìn người lái, cận khe nhìn, cận đồng hồ, cận tay kéo cần — đổi góc mỗi ~2 giây như phim mẫu
     const A = [
@@ -346,36 +349,50 @@ function shotsFor(sc, L, leads, R, ctx) {
   for (let i = 1; i < n; i++) { const want = i / n, near = capF.reduce((b, x) => Math.abs(x - want) < Math.abs(b - want) ? x : b, want); edges.push(Math.abs(near - want) < .12 && near > edges[edges.length - 1] + .08 ? near : want); }
   edges.push(1);
   kinds.forEach((kind, i) => {
-    const who = leads.length ? leads[Math.floor(R() * leads.length)] : null, t = who ? who.position.clone() : new THREE.Vector3(0, 0, 10), s = R() < .5 ? -1 : 1, h = t.y;
+    if (kind === 'enemy' && !ctx.wallSide && !(ctx.far || []).length) kind = 'wide';   // không có ai ở phía kia thì không quay khoảng đất trống
+    if ((kind === 'two' || kind === 'ots') && leads.length > 1 && leads[0].position.distanceTo(leads[1].position) > 6) kind = 'close';   // hai người đứng xa nhau: cú máy giữa hai người chỉ thấy đất trống   // không có ai ở phía kia thì không quay khoảng đất trống
+    const who = leads.length ? leads[Math.floor(R() * leads.length)] : null, t = who ? who.position.clone() : new THREE.Vector3(0, 0, 10), h = t.y;
+    // xe đứng sát máy quay hoặc chắn giữa máy và người được quay thì quay từ phía bên kia (không để thân xe che kín khung)
+    const gnd = ctx.vehicles.filter(q => !q.userData.fly), blocked = (cx, cz) => gnd.some(v => { const px = v.position.x - cx, pz = v.position.z - cz, dx = t.x - cx, dz = t.z - cz, L2 = dx * dx + dz * dz || 1, k = Math.max(0, Math.min(1, (px * dx + pz * dz) / L2)); return Math.hypot(px, pz) < 6 || Math.hypot(px - k * dx, pz - k * dz) < 3; });
+    let s = R() < .5 ? -1 : 1, flipC = 1; if (who && gnd.length && /group|low|close/.test(kind)) { const off = kind === 'group' ? [4.4, 6.8] : kind === 'low' ? [2, 4.2] : [1.1, 3.3], lk0 = who.userData.o.look || 1; if (kind === 'close') { if (blocked(t.x + lk0 * off[0], t.z + off[1]) && !blocked(t.x - lk0 * off[0], t.z + off[1])) flipC = -1; } else if (blocked(t.x + s * off[0], t.z + off[1])) s = -s; }
     let p0, p1, l0, l1, fov = 36, dof = 0, focus = null;
     if (kind === 'wide' && leads.length && !L.indoor) { const c = leads.reduce((m, q) => m.add(q.position), new THREE.Vector3()).multiplyScalar(1 / leads.length), sx = (R() - .5) * 6; p0 = V(c.x + sx, c.y + 4.2, c.z + 12); p1 = V(c.x + sx * .7, c.y + 3.6, c.z + 10); l0 = V(c.x, c.y + 1, c.z - 2); l1 = V(c.x, c.y + 1, c.z - 2); fov = 40; }
     else if (kind === 'wide') { const lz = L.indoor ? 0 : ctx.wallSide ? -8 : 2, sx = (R() - .5) * 10; p0 = V(sx, L.indoor ? 3.2 : (leads.length ? 5.2 : 7.5), lz + (L.indoor ? 6.5 : leads.length ? 15 : 24)); p1 = V(sx * .6, L.indoor ? 2.9 : (leads.length ? 4.6 : 6.5), lz + (L.indoor ? 5.8 : leads.length ? 12 : 19)); l0 = V(0, 1.5, lz - 2); l1 = V(0, 2, lz - 4); }
     else if (kind === 'group' && who) { const k = L.indoor ? .55 : 1; p0 = V(t.x + s * 4.4 * k, h + 2.3 * k + .4, t.z + 6.8 * k); p1 = V(t.x + s * 3.8 * k, h + 2.1 * k + .4, t.z + 6 * k); l0 = V(t.x, h + 1.1, t.z - 1); l1 = V(t.x, h + 1.2, t.z - 1); fov = 34; }
     else if (kind === 'two' && leads.length > 1) { const A = leads[0].position, B = leads[1].position, m = A.clone().add(B).multiplyScalar(.5), d = new THREE.Vector3().subVectors(B, A).setY(0), w = Math.max(1.2, d.length()), nrm = new THREE.Vector3(-d.z, 0, d.x).normalize(); if (nrm.z < 0) nrm.negate(); const dist = .95 + w * .8;
       p0 = V(m.x + nrm.x * dist, m.y + 1.6, m.z + nrm.z * dist); p1 = V(m.x + nrm.x * (dist - .3), m.y + 1.58, m.z + nrm.z * (dist - .3)); l0 = V(m.x, m.y + 1.5, m.z); l1 = V(m.x, m.y + 1.52, m.z); fov = 36; dof = 6; focus = [leads[0], leads[1]]; }
-    else if (kind === 'close' && who) { const lk = who.userData.o.look || 1; p0 = V(t.x + lk * 1.1, h + 1.55, t.z + 3.3); p1 = V(t.x + lk * .9, h + 1.52, t.z + 2.9); l0 = V(t.x, h + 1.35, t.z); l1 = V(t.x, h + 1.38, t.z); fov = 30; dof = 7; focus = [who]; }
+    else if (kind === 'close' && who) { const lk = (who.userData.o.look || 1) * flipC; p0 = V(t.x + lk * 1.1, h + 1.55, t.z + 3.3); p1 = V(t.x + lk * .9, h + 1.52, t.z + 2.9); l0 = V(t.x, h + 1.35, t.z); l1 = V(t.x, h + 1.38, t.z); fov = 30; dof = 7; focus = [who]; }
     else if (kind === 'ots' && leads.length > 1) { const A = leads[0].position, B = leads[1].position, d = new THREE.Vector3().subVectors(A, B).setY(0).normalize(); p0 = V(B.x - d.x * 2.4 + 1.2, B.y + 2.1, B.z - d.z * 2.4 + 3); p1 = V(B.x - d.x * 2.2 + 1, B.y + 2, B.z - d.z * 2.2 + 2.8); l0 = V(A.x, A.y + 1.3, A.z); l1 = V(A.x, A.y + 1.3, A.z); fov = 32; dof = 6; focus = [leads[0], leads[1]]; }
     else if (kind === 'low' && who) { p0 = V(t.x + s * 2, h + .35, t.z + 4.2); p1 = V(t.x + s * 1.6, h + .4, t.z + 3.6); l0 = V(t.x, h + 1.7, t.z); l1 = V(t.x, h + 1.8, t.z); fov = 38; dof = 4; focus = [who]; }
+    else if (kind === 'track' && (ctx.walkers || []).length) {
+      // Đi theo đoàn quân đang tiến: máy bám theo tâm đoàn từ bên hông, không quay chỗ đất đoàn đã đi qua.
+      const wk = ctx.walkers, mid = () => { const m = new THREE.Vector3(); for (const q of wk) m.add(q.position); return m.multiplyScalar(1 / wk.length); }, m0 = mid();
+      const shot = { a: edges[i], b: edges[i + 1], p0: V(m0.x + s * 7, 1.8, m0.z + 3), p1: V(m0.x + s * 7, 1.8, m0.z + 1), l0: V(m0.x, 1.2, m0.z - 1), l1: V(m0.x, 1.2, m0.z - 1), fov: 34, kind };
+      shot.posFn = k => { const m = mid(); return new THREE.Vector3(m.x + s * (7.5 - k * 1.5), 1.8, m.z + 3.5 - k * 2.5); }; shot.lookFn = () => { const m = mid(); return new THREE.Vector3(m.x, 1.2, m.z - 1); };
+      out.push(shot); return; }
     else if (kind === 'track') { const z = 8 + R() * 6; p0 = V(-8, 1.8, z + 2); p1 = V(-8, 1.8, z - 4); l0 = V(0, 1.2, z - 2); l1 = V(0, 1.2, z - 8); fov = 34; }
+    else if (kind === 'enemy' && !ctx.wallSide) { const f = ctx.far, c = f.reduce((m, q) => m.add(q.position), new THREE.Vector3()).multiplyScalar(1 / f.length); p0 = V(c.x + s * 3.5, 2, c.z + 13); p1 = V(c.x + s * 2.5, 2.2, c.z + 10); l0 = V(c.x, 1.3, c.z); l1 = V(c.x, 1.4, c.z - 1); fov = 34; }
     else if (kind === 'enemy') { const z = ctx.wallSide ? -18 : -26; p0 = V(s * 3, 1.6, z + 16); p1 = V(s * 2.2, 1.9, z + 13); l0 = V(0, ctx.wallSide ? 6 : 1.6, z); l1 = V(0, ctx.wallSide ? 6.5 : 1.8, z); fov = 34; }
-    else if (kind === 'vehicle' && ctx.vehicles.length) { const gnd = ctx.vehicles.filter(q => !q.userData.fly), pickV = gnd.length ? gnd : ctx.vehicles, v = pickV[Math.floor(R() * pickV.length)].position, up = ctx.vehicles.find(q => q.userData.fly) ? 0 : 0;
+    else if (kind === 'vehicle' && ctx.vehicles.length) { const gnd = ctx.vehicles.filter(q => !q.userData.fly), pickV = gnd.length ? gnd : ctx.vehicles, vv = pickV[Math.floor(R() * pickV.length)], v = vv.position.clone(), up = ctx.vehicles.find(q => q.userData.fly) ? 0 : 0;
       /* phía máy quay có ít người đứng gần hơn; người vẫn sát ống kính thì lùi máy ra, không để người bị mép khung cắt ngang */
       const gap = (sx, back) => { const cx = v.x + sx * 6, cz = v.z + 6 + back, dx = v.x - cx, dz = v.z - cz, L2 = dx * dx + dz * dz; let m = 99;
         for (const q of ctx.people || []) { const px = q.position.x - cx, pz = q.position.z - cz, k = Math.max(0, Math.min(1, (px * dx + pz * dz) / L2)), d = Math.hypot(px - k * dx, pz - k * dz), along = Math.sqrt(L2) * k;   /* người đứng giữa máy quay và xe, gần máy */
           m = Math.min(m, Math.hypot(px, pz) < 6.5 ? Math.hypot(px, pz) : along < 7 && d < 2.2 ? d + 3 : 99); } return m; };
       let ss = gap(s, 0) >= gap(-s, 0) ? s : -s, back = 0; while (back < 12 && gap(ss, back) < 6.5) back += 2;
-      p0 = V(v.x + ss * 7, Math.max(2.4, v.y - 1) + back * .2, v.z + 8 + back); p1 = V(v.x + ss * 6, Math.max(2.2, v.y - 1.2) + back * .2, v.z + 6 + back); l0 = V(v.x, v.y + 1.2 + up, v.z - 1); l1 = V(v.x, v.y + 1.2, v.z - 2); fov = 34; }
+      p0 = V(v.x + ss * 7, Math.max(2.4, v.y - 1) + back * .2, v.z + 8 + back); p1 = V(v.x + ss * 6, Math.max(2.2, v.y - 1.2) + back * .2, v.z + 6 + back); l0 = V(v.x, v.y + 1.2 + up, v.z - 1); l1 = V(v.x, v.y + 1.2, v.z - 2); fov = 34;
+      if (vv.userData.drive) { /* xe đang chạy: máy giữ khoảng cách với xe, không để xe chạy tới che kín khung */ const o0 = new THREE.Vector3(...p0).sub(v), o1 = new THREE.Vector3(...p1).sub(v), shot = { a: edges[i], b: edges[i + 1], p0, p1, l0, l1, fov, kind };
+        shot.posFn = k => vv.position.clone().add(o0.clone().lerp(o1, k)); shot.lookFn = k => vv.position.clone().add(new THREE.Vector3(0, 1.2, -1 - k)); out.push(shot); return; } }
     else if ((kind === 'sky' || kind === 'chase') && sky.length) {
       // Máy quay bám theo đội hình máy bay: «sky» đứng dưới đất ngước lên, «chase» bay phía sau trên cao nhìn xuống thấy cả lính dưới đất.
       const mid = () => { const m = new THREE.Vector3(); for (const v of sky) m.add(v.position); return m.multiplyScalar(1 / sky.length); }, gx = s * 16;
       p0 = V(gx, 1.6, 0); p1 = p0; l0 = V(0, 12, 0); l1 = l0; fov = 42;
       const shot = { a: edges[i], b: edges[i + 1], p0, p1, l0, l1, fov, kind };
-      if (kind === 'sky') { shot.posFn = () => { const m = mid(); return new THREE.Vector3(gx, 1.6, Math.max(-30, Math.min(30, m.z - 10))); }; shot.lookFn = () => mid(); }
+      if (kind === 'sky') { shot.posFn = () => { const m = mid(); return new THREE.Vector3(gx, 1.6, Math.max(-45, Math.min(45, m.z - 12 - 5 * (sky.length - 1)))); }; shot.lookFn = () => mid(); }
       else { shot.posFn = () => { const m = mid(); return new THREE.Vector3(m.x + s * 9, m.y + 3, m.z + 30); }; shot.lookFn = () => { const m = mid(); return new THREE.Vector3(m.x, m.y - 4, m.z - 20); }; shot.fov = 44; }   // bay theo sau gần ngang tầm: thấy đường chân trời, máy bay rõ là đang bay
       out.push(shot); return; }
     else { p0 = V(4, 10, 32); p1 = V(3, 9, 27); l0 = V(0, 1.5, 0); l1 = V(0, 2, -2); }
     const move = kind === 'wide' || kind === 'enemy' ? (R() < .6 ? 'reveal' : 'drift') : kind === 'group' || kind === 'vehicle' ? (R() < .5 ? 'orbit' : 'reveal') : kind === 'ots' ? 'drift' : R() < .35 ? 'reveal' : 'drift';
-    out.push({ a: edges[i], b: edges[i + 1], p0, p1, l0, l1, fov, dof, focus, kind, move, orbit: .4 + R() * .4 });
+    out.push({ a: edges[i], b: edges[i + 1], p0, p1, l0, l1, fov, dof, focus, who: kind === 'group' || kind === 'close' || kind === 'low' ? who : null, kind, move, orbit: .4 + R() * .4 });
   });
   return out;
 }
