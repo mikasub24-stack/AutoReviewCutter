@@ -5858,7 +5858,7 @@ class Page(tk.Frame):
                 if b<=origin or a>=origin+span:continue
                 x=max(TL_X,px(a));sel=key==self.sel or key in self._group_selection;y=min(edge,max(x+(TLm.MIN_BOX_PX if (few or sel) and r!=0 else 2),px(b)))
                 top=yy+1+rowmap.get(key,0)*(rh+TLm.SUB_GAP) if dual else yy+2;bot=top+rh if dual else yy+hh-2
-                gx0,gx1=(x+1,y-1) if y-x>=8 else (x,y)          # hai doan ke nhau van co khe, nhin ro tung doan (vung bam van la x..y)
+                pad=2 if y-x>=12 else 1 if y-x>=6 else 0;gx0,gx1=x+pad,y-pad   # doan ke nhau luon co khe 4 px du phong to / thu nho (vung bam van la x..y)
                 o=(self.p["clips"][key[1]] if r==0 else self.p["audio"][key[1]] if r==4 else self.p["layers"][key[1]])
                 shade=colour
                 if r==4 and TLm.audio_role(o)=="voice":shade=TLm.VOICE_COLOUR      # tieng doc (TTS) xanh ngoc, nhac nen / tieng khac xanh duong
