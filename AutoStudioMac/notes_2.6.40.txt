@@ -30,3 +30,8 @@ Auto Studio 2.6.40
 - bấm chỗ lớp chồng nhau: chọn lớp nhỏ hơn, bấm lần nữa đúng chỗ đó để đổi sang lớp dưới.
 - làm đẹp da: mịn / trắng / hồng chỉ trên vùng da, có nút làm nhanh và «Áp cho mọi clip».
 - Giữ chuột kéo để cuộn: hàng tab kho tư liệu kéo ngang; lưới bộ lọc / hiệu ứng, bảng thuộc tính, kho giọng, kho tư liệu, nhãn dán, bảng font kéo lên xuống (bấm vẫn chọn như cũ).
+- Edit: dòng thời gian làm lại kiểu CapCut: hàng video cao hơn, đoạn bo góc, kề nhau có khe, đoạn đang chọn có tay nắm hai đầu.
+- Edit: sóng âm kiểu CapCut (cột mảnh, chỗ to có đỉnh cam đỏ, vạch âm lượng); đoạn giọng đọc ghi câu đọc và tên giọng.
+- Edit: phóng timeline mỗi nấc gấp đôi, phóng tối đa tới từng khung hình; giữ chuột kéo cột đầu hàng để cuộn các hàng.
+- Bo góc các khung cho đồng bộ; nút Xuất là mũi tên chỉ lên.
+- Edit: tách giọng / nhạc không còn giới hạn độ dài tệp 4 GB (video rất dài cần ổ đĩa còn trống nhiều, khoảng 1,3 GB mỗi giờ).

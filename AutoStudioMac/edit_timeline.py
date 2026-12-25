@@ -17,37 +17,49 @@ from PIL import Image, ImageOps
 import edit_render as R
 
 RULER = 22                                    # thuoc thoi gian cao nhu CapCut: de bam vao de nhay / luot vach phat
-WEIGHTS = (2.0, 1.05, .45, .52, 1.55)          # Video, Anh/logo, Che mo, Chu/SRT, Am thanh
-MINS = (30, 21, 19, 21, 27)
+WEIGHTS = (3.0, .4, .2, .35, 1.7)          # Video, Anh/logo, Che mo, Chu/SRT, Am thanh
+MINS = (86, 30, 24, 30, 52)          # hang cao va thoang nhu CapCut: video = ten + dai hinh + song tieng; tieng = ten + song
+COMPACT_MINS = (42, 22, 19, 22, 30)   # khung timeline thap (man laptop): cac hang co dan lai cho du hien, khong khuat hang video / tieng
+COMPACT_STEP = 24
 LANE_ORDER = (1, 3, 2, 0, 4)  # Lớp phủ ở trên video chính, tiếng ở dưới; ID của hàng giữ nguyên.
-LANE_GAP = 3
+LANE_GAP = 5
+SUB_GAP = 4                          # khe giua hai hang con trong cung mot lan
 RULER_GAP = 8
 TRACK_TOP = RULER + RULER_GAP
 TRACK_BOTTOM_GAP = 7
-PEAK_RATE = 20.0                              # diem bien do / giay (50 ms mot diem)
+PEAK_RATE = 100.0                             # diem bien do / giay (10 ms mot diem: phong to van thay tung nhip nhu CapCut)
 THUMB_H = 64
 BUCKET = .5                                   # giay: cac khung gan nhau dung chung mot hinh thu nho
 MAX_THUMBS = 900
 
 
-ROW_STEP = 24                                 # moi hang con them vao mot lan: cao them chung nay (than thanh ~20 px + khe 3 px) -> lop chong nhau tach thanh hang RIENG thoang, de bam / keo / chon (kieu CapCut)
+ROW_STEP = 32                                 # moi hang con them vao mot lan: cao them chung nay (than thanh ~26 px + khe 5 px) -> lop chong nhau tach thanh hang RIENG thoang, de bam / keo / chon (kieu CapCut)
+AUDIO_ROW_STEP = 50                           # hang tieng con cao hon de con thay song am
 MAX_ROWS = 3                                  # toi da bay nhieu hang con trong mot lan (qua nua thi doan vao hang ket thuc som nhat)
 
 
-def _lane_mins(audio_rows, image_rows, blur_rows, text_rows):
-    mins = list(MINS)
-    mins[1] += ROW_STEP * (max(1, int(image_rows)) - 1)
-    mins[2] += ROW_STEP * (max(1, int(blur_rows)) - 1)
-    mins[3] += ROW_STEP * (max(1, int(text_rows)) - 1)
-    mins[4] += ROW_STEP * (max(1, int(audio_rows)) - 1)
+def _lane_mins(audio_rows, image_rows, blur_rows, text_rows, full=1.0):
+    """Chieu cao toi thieu tung hang; full = 1 kieu CapCut thoang, 0 = gon (man thap), o giua thi noi suy."""
+    f = max(0., min(1., full))
+    mins = [int(c + (m - c) * f) for m, c in zip(MINS, COMPACT_MINS)]
+    step = int(COMPACT_STEP + (ROW_STEP - COMPACT_STEP) * f)
+    mins[1] += step * (max(1, int(image_rows)) - 1)
+    mins[2] += step * (max(1, int(blur_rows)) - 1)
+    mins[3] += step * (max(1, int(text_rows)) - 1)
+    mins[4] += int(COMPACT_STEP + (AUDIO_ROW_STEP - COMPACT_STEP) * f) * (max(1, int(audio_rows)) - 1)
     return mins
 
 
 def lane_layout(height, audio_rows=1, image_rows=1, blur_rows=1, text_rows=1, *, ruler=RULER):
     """[(y, cao)] cho 5 hang, chia deu phan con lai theo ti le; hang video va am thanh cao hon de thay hinh / song am.
     Lop chong nhau xep nhieu hang con (am thanh, anh / video chong, che mo, chu) thi hang do cao them cho moi hang con (ROW_STEP)."""
-    mins = _lane_mins(audio_rows, image_rows, blur_rows, text_rows)
-    avail = max(sum(mins), int(height) - ruler - RULER_GAP - TRACK_BOTTOM_GAP - LANE_GAP * (len(mins) - 1))
+    rows = (audio_rows, image_rows, blur_rows, text_rows)
+    room = int(height) - ruler - RULER_GAP - TRACK_BOTTOM_GAP - LANE_GAP * (len(LANE_ORDER) - 1)
+    mins = _lane_mins(*rows)
+    if room < sum(mins):                                    # khung thap: co hang lai truoc khi phai cuon
+        low = sum(_lane_mins(*rows, full=0.))
+        mins = _lane_mins(*rows, full=(room - low) / max(1, sum(mins) - low))
+    avail = max(sum(mins), room)
     extra = avail - sum(mins)
     total = sum(WEIGHTS)
     hs = [mins[i] + int(extra * WEIGHTS[i] / total) for i in range(5)]
@@ -118,18 +130,39 @@ def wave_polygon(values, x0, mid, amp, step=2):
     return pts
 
 
-def wave_bars(values, x0, baseline, amp, step=2):
-    """One canvas polygon for a whole strip of narrow peak bars; silence is flat."""
-    if not values:
-        return []
-    x = float(x0)
-    pts = [x, baseline]
-    for v in values:
-        h = max(0., min(1., float(v))) ** .62 * max(0., amp)
-        right = x + step * .52
-        pts.extend((x, baseline - h, right, baseline - h, right, baseline))
-        x += step
-    return pts
+WAVE_FLOOR_DB, WAVE_CEIL_DB = -40., -8.     # duoi -40 dB la phang; tu -8 dB (so voi dinh cua tep) la cham nguong, co dinh cam do nhu CapCut
+WAVE_TIP, WAVE_TOP = (255, 140, 46), (236, 58, 48)
+
+
+def wave_levels(values, gain=1.0):
+    """Bien do 0..1 -> do cao cot 0..1 theo thang dB (tieng noi nhin day nhu CapCut); gain = am luong dang dat cho doan do."""
+    import numpy as np
+    v = np.maximum(np.asarray(values, dtype=float) * max(0., float(gain)), 1e-4)
+    return np.clip((20. * np.log10(v) - WAVE_FLOOR_DB) / (WAVE_CEIL_DB - WAVE_FLOOR_DB), 0., 1.)
+
+
+def wave_image(values, width, height, bg, bar, gain=1.0, volume_line=None, pitch=3):
+    """Anh song am: cot manh 1 px cach nhau, cot cham nguong co dinh cam / do, mot vach muc am luong mo ngang qua (volume_line = 0..1 tu duoi len)."""
+    import numpy as np
+    width, height = max(1, int(width)), max(1, int(height))
+    rgb = lambda c: np.array([int(c[i:i + 2], 16) for i in (1, 3, 5)], dtype=np.uint8)
+    out = np.empty((height, width, 3), dtype=np.uint8)
+    out[:] = rgb(bg)
+    levels = wave_levels(values, gain)[: (width + pitch - 1) // pitch]
+    if len(levels):
+        xs = np.arange(len(levels)) * pitch
+        tall = np.rint(levels * height).astype(int)
+        body = np.arange(height)[:, None] >= (height - tall)[None, :]        # (cao, so cot)
+        rows, cols = np.nonzero(body)
+        out[rows, xs[cols]] = rgb(bar)
+        loud = xs[levels >= .999]
+        if len(loud) and height >= 8:
+            out[0:3, loud] = WAVE_TIP
+            out[0:1, loud] = WAVE_TOP
+    if volume_line is not None and height >= 6:
+        y = min(height - 1, max(0, int(round((1. - volume_line) * height))))
+        out[y] = (out[y].astype(np.uint16) * 2 + np.array([230, 240, 246], dtype=np.uint16)) // 3
+    return Image.fromarray(out, "RGB")
 
 
 def ruler_label(seconds, tick):

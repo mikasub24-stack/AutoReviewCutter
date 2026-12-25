@@ -41,6 +41,7 @@ class EvenView(tk.Frame):
     def card(self, parent, title):
         f = tk.Frame(parent, bg=PANEL, highlightbackground=LINE, highlightthickness=1)
         tk.Label(f, text=title, bg=PANEL, fg=ACC, font=(osx.UI, 10, "bold"), anchor="w").pack(anchor="w", padx=12, pady=(10, 4))
+        T.round_corners(f, PANEL, None, LINE)
         return f
 
     def build(self):

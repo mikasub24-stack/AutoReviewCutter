@@ -5,6 +5,7 @@ import tkinter as tk
 from tkinter import messagebox
 
 import blurfx, projects
+import theme
 from theme import BG, PANEL, INPUT, BORDER, TEXT, MUTED, DIM, GREEN, ORANGE, RED, FONT, FONTB, FONTS, Btn, Slider, label, dark_titlebar
 
 
@@ -106,6 +107,7 @@ class BlurDialog(tk.Toplevel):
         tk.Label(f, text=title, bg=PANEL, fg=TEXT, font=FONTB).pack(anchor="w", padx=12, pady=(8, 0))
         inner = tk.Frame(f, bg=PANEL)
         inner.pack(fill="x", padx=12, pady=(4, 10))
+        theme.round_corners(f, PANEL, None, BORDER)
         return inner
 
     # ------------------------------------------------------------ hieu ung da hoc

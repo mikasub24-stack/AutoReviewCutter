@@ -41,6 +41,11 @@ def self_cmd(args=()):
 # Lich su phien ban (moi nhat truoc). Hien trong hop thoai 'Có gì mới' va ghi vao README.
 CHANGELOG = [
     ("2.6.40", [
+        "Edit: dòng thời gian làm lại kiểu CapCut: hàng video cao hơn, đoạn bo góc, kề nhau có khe, đoạn đang chọn có tay nắm hai đầu.",
+        "Edit: sóng âm kiểu CapCut (cột mảnh, chỗ to có đỉnh cam đỏ, vạch âm lượng); đoạn giọng đọc ghi câu đọc và tên giọng.",
+        "Edit: phóng timeline mỗi nấc gấp đôi, phóng tối đa tới từng khung hình; giữ chuột kéo cột đầu hàng để cuộn các hàng.",
+        "Bo góc các khung cho đồng bộ; nút Xuất là mũi tên chỉ lên.",
+        "Edit: tách giọng / nhạc không còn giới hạn độ dài tệp 4 GB (video rất dài cần ổ đĩa còn trống nhiều, khoảng 1,3 GB mỗi giờ).",
         "Edit: khung hình chính (◆) có thêm độ mờ, xoay (ảnh, video chồng, chữ) và âm lượng (line nhạc / giọng, clip, video chồng).",
         "Edit: giữ chuột kéo để cuộn: hàng tab kho tư liệu kéo ngang; lưới bộ lọc / hiệu ứng, bảng thuộc tính, kho giọng, kho tư liệu, nhãn dán, bảng font kéo lên xuống (bấm vẫn chọn như cũ).",
         "Edit: tab «Làm mịn» có Trắng da, Hồng hào và nút làm đẹp nhanh; chỉ đổi vùng da; «Áp cho mọi clip».",

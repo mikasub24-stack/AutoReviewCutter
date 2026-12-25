@@ -140,11 +140,33 @@ def _decode(ff, src, start=None, dur=None, af=""):
                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
 
 
-def _writer(path):
-    import wave
-    w = wave.open(str(path), "wb")
-    w.setparams((2, 2, SR, 0, "NONE", "not compressed"))
-    return w
+class _writer:
+    """WAV 16-bit ghi qua ffmpeg: qua 4 GB (~6,5 gio) tu chuyen sang RF64, nen video dai 12 gio van ra mot tep (WAV thuong dung o 4 GB)."""
+    FAIL = "Không ghi được tệp tiếng — kiểm tra ổ đĩa còn trống."
+
+    def __init__(self, ff, path):
+        self.proc = subprocess.Popen([str(ff), "-hide_banner", "-loglevel", "error", "-y", "-f", "s16le", "-ar", str(SR), "-ac", "2", "-i", "pipe:0",
+                                      "-c:a", "pcm_s16le", "-rf64", "auto", "-f", "wav", str(path)],
+                                     stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                     creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+
+    def writeframes(self, data):
+        try:
+            self.proc.stdin.write(data)
+        except (OSError, ValueError):
+            raise ValueError(self.FAIL)
+
+    def close(self):
+        """Dong tep; True neu ghi tron ven."""
+        try:
+            self.proc.stdin.close()
+        except OSError:
+            pass
+        try:
+            return self.proc.wait(timeout=600) == 0
+        except subprocess.TimeoutExpired:
+            self.proc.kill()
+            return False
 
 
 def _pcm(x):
@@ -159,7 +181,7 @@ def separate(ff, src, vocals_out, music_out, start=None, dur=None, af="", progre
         raise ValueError("Thiếu mô hình tách giọng trong bản cài.")
     sess = _sessions(prefer_gpu)
     proc = _decode(ff, src, start, dur, af)
-    wv, wm = _writer(str(vocals_out) + ".part"), _writer(str(music_out) + ".part")
+    wv, wm = _writer(ff, str(vocals_out) + ".part"), _writer(ff, str(music_out) + ".part")
     step = CHUNK * 2                                     # ~24 giay moi lan chay mo hinh
     fade = np.linspace(0, 1, OVER, dtype=np.float32)[:, None]
     prev_tail = None                                     # (giong, nhac) cua doan chong mi cuoi lat truoc
@@ -203,7 +225,7 @@ def separate(ff, src, vocals_out, music_out, start=None, dur=None, af="", progre
             proc.kill()
         except Exception:
             pass
-        wv.close(); wm.close()
+        saved = [wv.close(), wm.close()]
         if not ok:                                       # dung / loi giua chung: khong de lai tep do dang (video dai co the ca GB)
             for p in (vocals_out, music_out):
                 Path(str(p) + ".part").unlink(missing_ok=True)
@@ -211,6 +233,10 @@ def separate(ff, src, vocals_out, music_out, start=None, dur=None, af="", progre
         for p in (vocals_out, music_out):
             Path(str(p) + ".part").unlink(missing_ok=True)
         raise ValueError("Tệp không có tiếng để tách.")
+    if not all(saved):
+        for p in (vocals_out, music_out):
+            Path(str(p) + ".part").unlink(missing_ok=True)
+        raise ValueError(_writer.FAIL)
     os.replace(str(vocals_out) + ".part", vocals_out)
     os.replace(str(music_out) + ".part", music_out)
     progress(1.)

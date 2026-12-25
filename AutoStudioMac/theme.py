@@ -1248,6 +1248,34 @@ def owns_wheel(root, e):
     return isinstance(w, (ttk.Treeview, tk.Scale))
 
 
+def round_corners(panel, inside=None, outside=None, border=None, r=10):
+    """Bo goc mot khung (tk.Frame co vien 1 px): dat 4 manh anh nho (khu rang cua) len 4 goc, nen khung nhin tron nhu CapCut.
+    inside = mau nen ben trong o goc: 1 mau, hoac 4 mau (tren-trai, tren-phai, duoi-trai, duoi-phai). outside / border tu lay theo khung neu bo trong."""
+    try:
+        from PIL import Image, ImageDraw, ImageTk
+        inside = inside or panel.cget("bg")
+        inners = (inside,) * 4 if isinstance(inside, str) else tuple(inside)
+        outside = outside or _parent_bg(panel.master)
+        border = border or str(panel.cget("highlightbackground"))
+        k = 4
+        keep, parts = [], []
+        for n, (anchor, rx, ry) in enumerate((("nw", 0, 0), ("ne", 1, 0), ("sw", 0, 1), ("se", 1, 1))):
+            big = Image.new("RGB", (2 * r * k, 2 * r * k), outside)
+            d = ImageDraw.Draw(big)
+            d.ellipse((0, 0, 2 * r * k - 1, 2 * r * k - 1), fill=border)
+            d.ellipse((k, k, 2 * r * k - 1 - k, 2 * r * k - 1 - k), fill=inners[n])
+            small = big.resize((2 * r, 2 * r), Image.LANCZOS)
+            photo = ImageTk.PhotoImage(small.crop((r * rx, r * ry, r * rx + r, r * ry + r)), master=panel)
+            lb = tk.Label(panel, image=photo, bd=0, highlightthickness=0, padx=0, pady=0)
+            lb.place(relx=rx, rely=ry, anchor=anchor, bordermode="outside")
+            keep.append(photo)
+            parts.append(lb)
+        panel._corner_images, panel._corner_parts = keep, parts
+        panel.bind("<Configure>", lambda _e: [p.lift() for p in parts], add="+")      # noi dung dung sau van nam duoi manh goc
+    except Exception:
+        pass                                                   # thieu PIL / khong ve duoc: khung vuong nhu cu, khong anh huong chuc nang
+
+
 def card(parent, number, title, hint=""):
     """The co vien + tieu de co huy hieu so. Tra ve khung noi dung ben trong."""
     outer = tk.Frame(parent, bg=BG)
@@ -1266,6 +1294,7 @@ def card(parent, number, title, hint=""):
         tk.Label(head, text=hint, bg=PANEL, fg=MUTED, font=FONTS).pack(side="left", padx=12)
     body = tk.Frame(f, bg=PANEL)
     body.pack(fill="x", padx=16, pady=(8, 14))
+    round_corners(f, PANEL, BG, PANEL_BORDER)
     return body
 
 

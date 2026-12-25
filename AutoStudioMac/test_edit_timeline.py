@@ -19,12 +19,20 @@ class Layout(unittest.TestCase):
             for r in TL.LANE_ORDER:
                 top, hh = lay[r]
                 self.assertEqual(top, y)
-                self.assertGreaterEqual(hh, TL.MINS[r])
+                self.assertGreaterEqual(hh, TL.MINS[r] if h >= TL.min_height() else TL.COMPACT_MINS[r])      # khung thap: hang co lai
                 y += hh + TL.LANE_GAP
             self.assertLessEqual(y - TL.LANE_GAP, max(h, TL.min_height()), h)
             self.assertGreaterEqual(y, min(h, y))
             self.assertGreater(lay[0][1], lay[2][1], "video cao hon hang che mo")
             self.assertGreater(lay[4][1], lay[2][1], "am thanh cao hon hang che mo")
+
+    def test_short_timeline_shrinks_rows_before_scrolling(self):
+        for h in (200, 230, 260):
+            lay = TL.lane_layout(h, 2)
+            top, hh = lay[TL.LANE_ORDER[-1]]
+            need = TL.lane_layout(100, 2)[TL.LANE_ORDER[-1]]
+            self.assertLessEqual(top + hh + TL.TRACK_BOTTOM_GAP, max(h, need[0] + need[1] + TL.TRACK_BOTTOM_GAP), h)
+        self.assertGreater(TL.lane_layout(TL.min_height())[0][1], TL.lane_layout(150)[0][1])
 
     def test_default_height_reserves_ruler_and_bottom_gaps(self):
         h = TL.min_height()
@@ -51,12 +59,16 @@ class TextWidth(unittest.TestCase):
 
 
 class Wave(unittest.TestCase):
-    def test_bar_waveform_keeps_silence_flat_and_peaks_away_from_labels(self):
-        pts = TL.wave_bars([0., .25, 1., 0.], 10, 40, 15)
-        self.assertEqual(pts[1:8:2], [40, 40, 40, 40])
-        self.assertEqual(min(pts[1::2]), 25)
-        self.assertEqual(max(pts[1::2]), 40)
-        self.assertEqual(pts[-1], 40)
+    def test_capcut_waveform_silence_flat_loud_tipped_volume_lowers(self):
+        im = TL.wave_image([0., .1, 1.], 9, 20, "#000000", "#0000ff")
+        self.assertEqual({im.getpixel((0, y)) for y in range(20)}, {(0, 0, 0)})              # lang: khong co cot
+        self.assertEqual(im.getpixel((3, 19)), (0, 0, 255))                                   # tieng nho: cot thap
+        self.assertEqual(im.getpixel((3, 0)), (0, 0, 0))
+        self.assertEqual(im.getpixel((6, 0)), TL.WAVE_TOP)                                    # cham nguong: dinh do / cam
+        self.assertEqual(im.getpixel((6, 2)), TL.WAVE_TIP)
+        self.assertEqual(im.getpixel((7, 19)), (0, 0, 0))                                     # cot manh cach nhau
+        quiet = TL.wave_image([1.], 3, 20, "#000000", "#0000ff", gain=.1)
+        self.assertEqual(quiet.getpixel((0, 0)), (0, 0, 0))                                   # giam am luong thi cot thap xuong
 
     def test_ruler_time_separators_at_project_scale(self):
         self.assertEqual(TL.ruler_label(.25, .25), "0.25s")
@@ -115,8 +127,9 @@ class Media(unittest.TestCase):
         st = TL.Store(FF)
         pk = st._load_peaks(str(self.d / "a.wav"))
         self.assertAlmostEqual(len(pk) / TL.PEAK_RATE, 6., delta=.3)
-        self.assertGreater(float(pk[10:30].mean()), .8)                      # 0.5-1.5 s: co tieng
-        self.assertLess(float(pk[60:110].max()), .05)                        # 3-5.5 s: im lang
+        at = lambda sec: int(sec * TL.PEAK_RATE)
+        self.assertGreater(float(pk[at(.5):at(1.5)].mean()), .8)             # 0.5-1.5 s: co tieng
+        self.assertLess(float(pk[at(3):at(5.5)].max()), .05)                 # 3-5.5 s: im lang
 
     def test_async_store_and_strip(self):
         got = []
@@ -178,7 +191,7 @@ class StackRows(unittest.TestCase):
         self.assertTrue(set(rows) <= {0, 1})
 
     def test_min_height_only_grows_with_extra_rows(self):
-        self.assertLess(TL.min_height(), 180)                      # compact viewport with room above and below
+        self.assertLess(TL.min_height(), 290)                      # hang thoang kieu CapCut van vua man 1080p; man thap thi hang tu co
         self.assertGreater(TL.min_height(3, 3), TL.min_height(1, 1))
         self.assertLessEqual(TL.lane_layout(TL.min_height(3, 3), 3, 3)[-1][0] + TL.lane_layout(TL.min_height(3, 3), 3, 3)[-1][1], TL.min_height(3, 3))
 

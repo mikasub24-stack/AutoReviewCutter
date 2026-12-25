@@ -11,6 +11,7 @@ import tkinter as tk
 import osx
 
 import appinfo
+import theme
 from theme import *
 
 _cur = {"w": None, "busy": False}                  # hop thoai dang mo / dang dung (chong mo chong len nhau)
@@ -121,6 +122,7 @@ def _ask(parent, busy, auto):
     if busy:
         box = tk.Frame(w, bg=PANEL, highlightthickness=1, highlightbackground=BORDER)
         box.pack(fill="x", padx=24, pady=(12, 0))
+        theme.round_corners(box, PANEL, BG, BORDER)
         tk.Label(box, text="Đang có %d việc chạy — thoát hẳn sẽ DỪNG hết:" % len(busy), bg=PANEL, fg=ORANGE, font=FONTB, anchor="w").pack(fill="x", padx=12, pady=(8, 2))
         for b in busy[:6]:
             tk.Label(box, text="•  " + b, bg=PANEL, fg=TEXT, font=FONTS, anchor="w", justify="left", wraplength=380).pack(fill="x", padx=12)
