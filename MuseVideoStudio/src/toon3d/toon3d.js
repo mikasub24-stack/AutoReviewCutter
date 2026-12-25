@@ -49,8 +49,8 @@ export function rock(o) {
 }
 // Vách đèo: dãy đá to chồng lên nhau dọc một đường, cao dần ra xa lối đi.
 export function cliffRange(o) {
-  const { x0, z0, z1, side = 1, seed = 1, h = 22, col = '#8a7f74' } = o, G = new THREE.Group(), R = rng(seed);
-  for (let z = z0; z < z1; z += 6 + R() * 4) for (let j = 0; j < 3; j++) { const r = 5 + R() * 3, sx = 1 + R() * .4, k = rock({ r, sx, sy: (h / (2 * r)) * (.55 + j * .3) * (.8 + R() * .35), sz: 1.1 + R() * .4, seed: seed * 97 + z * 13 + j, col, detail: 1 });
+  const { x0, z0, z1, side = 1, seed = 1, h = 22, col = '#8a7f74', snowy = false } = o, G = new THREE.Group(), R = rng(seed);
+  for (let z = z0; z < z1; z += 6 + R() * 4) for (let j = 0; j < 3; j++) { const r = 5 + R() * 3, sx = 1 + R() * .4, k = rock({ r, sx, sy: (h / (2 * r)) * (.55 + j * .3) * (.8 + R() * .35), sz: 1.1 + R() * .4, seed: seed * 97 + z * 13 + j, col, snowUp: snowy ? .8 : 2, detail: 1 });   // vách đá chỉ có tuyết trên đỉnh khi cảnh có tuyết
     k.position.set(x0 + side * (r * sx * .75 + j * 9 + R() * 2), -1.5, z); k.rotation.y = R() * 6; G.add(k); }
   return G;
 }
