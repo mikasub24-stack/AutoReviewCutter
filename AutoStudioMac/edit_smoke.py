@@ -180,7 +180,7 @@ def main(target):
         assert abs(page.p["layers"][2]["size"]-.09)<1e-6 and page.p["layers"][2]["opacity"]==.5, page.p["layers"][2]
         page.fields["opacity"].set("100");assert page.apply()
         assert "opacity" not in page.p["layers"][2]
-        page.fields["opacity"].set("5")
+        page.fields["opacity"].set("150")
         try:
             page.err=lambda e:None
             assert not page.apply()
