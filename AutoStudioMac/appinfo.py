@@ -41,6 +41,9 @@ def self_cmd(args=()):
 # Lich su phien ban (moi nhat truoc). Hien trong hop thoai 'Có gì mới' va ghi vao README.
 CHANGELOG = [
     ("2.6.41", [
+        "Edit: quét chọn nhiều đoạn video thì bảng bên phải hiện ra; chỉnh thu phóng, tốc độ, âm lượng, mờ dần, màu, bộ lọc, hiệu ứng… một lần là áp cho cả cụm (Ctrl+Z một lần trả lại cả).",
+        "Edit: đoạn trên timeline bo góc rõ ở kẽ hở như CapCut.",
+        "Edit: hình thu nhỏ trên timeline nạp chắc hơn (video 10 bit không còn trơn màu; lỗi nạp thì thử lại), sóng âm của video dài không còn làm hình thu nhỏ phải chờ.",
         "Edit: «Bố cục» › «Chụp riêng được trình phát»: trình phát vẫn nằm đúng chỗ nhưng là một cửa sổ riêng, để Công cụ cắt của Windows chọn được riêng khung đó (bấm lại để tắt).",
     ]),
     ("2.6.40", [

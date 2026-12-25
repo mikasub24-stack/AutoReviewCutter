@@ -96,3 +96,41 @@ def paste_many(snap, group_items):
         elif new != o:
             out.append((group, i, new))
     return out, skipped
+
+
+# ---- chon nhieu clip roi chinh mot lan (kieu CapCut) ----
+MULTI = CLIP + ("tro", "trod", "dn", "ln", "stab", "enh", "mask", "crop", "sm", "skw", "skr")
+
+
+def multi_snapshot(o):
+    return {k: copy.deepcopy(o[k]) for k in MULTI if k in o}
+
+
+def multi_apply(src, o, keys):
+    """Ban moi cua clip `o` voi cac muc `keys` dat dung nhu clip `src` (src khong co thi bo). None neu khong co gi doi."""
+    if o.get("gap"):
+        return None
+    skip = set()
+    if R.Path(o["path"]).suffix.lower() in R.PICTURE:
+        skip = {"speed", "gain", "dn", "ln"}                          # anh khong co toc do / tieng
+    elif not o.get("audio"):
+        skip = {"gain", "dn", "ln"}
+    new = dict(o)
+    for k in keys:
+        if k in skip:
+            continue
+        if k in src:
+            new[k] = copy.deepcopy(src[k])
+        else:
+            new.pop(k, None)
+    total = R.amount(new)                                             # mo dan khong dai hon clip
+    fi, fo = edit_adjust.fade_in(new), edit_adjust.fade_out(new)
+    if fi + fo > total:
+        fi = min(fi, total)
+        fo = min(fo, max(0., total - fi))
+        for k, v in (("fi", fi), ("fo", fo)):
+            if v >= 0.05:
+                new[k] = round(v, 2)
+            else:
+                new.pop(k, None)
+    return new if new != o else None

@@ -30,6 +30,7 @@ PEAK_RATE = 100.0                             # diem bien do / giay (10 ms mot d
 THUMB_H = 64
 BUCKET = .5                                   # giay: cac khung gan nhau dung chung mot hinh thu nho
 MAX_THUMBS = 900
+TRIES, RETRY = 3, 15.0                        # nap loi: toi da so lan, cach nhau (giay)
 
 
 ROW_STEP = 32                                 # moi hang con them vao mot lan: cao them chung nay (than thanh ~26 px + khe 5 px) -> lop chong nhau tach thanh hang RIENG thoang, de bam / keo / chon (kieu CapCut)
@@ -176,9 +177,10 @@ class Store:
         self.ff, self.notify = ff, notify
         self.thumbs, self.pics, self.peaks_ = {}, {}, {}
         self.pending, self.failed = set(), set()
-        self.jobs = queue.Queue()
+        self.jobs, self.peak_jobs = queue.Queue(), queue.Queue()   # song tieng giai ma ca tep (video dai ton hang chuc giay) nen co luong rieng, khong chan hinh thu nho
         self.lock = threading.Lock()
-        self.thread = None
+        self.thread = self.peak_thread = None
+        self.tries, self.failed_at = {}, {}
         self.last_notify = 0.
         try:
             import lowmem
@@ -208,24 +210,32 @@ class Store:
         with self.lock:
             if key in bag:
                 return bag[key]
-            if key in self.failed or key in self.pending:
+            if key in self.pending:
                 return None
+            if key in self.failed:                             # loi mot lan (may dang ban, qua gio) khong bo han: thu lai sau, toi da TRIES lan
+                if self.tries.get(key, 0) >= TRIES or time.monotonic() - self.failed_at.get(key, 0.) < RETRY:
+                    return None
+                self.failed.discard(key)
             self.pending.add(key)
-        self.jobs.put((job, key))
-        self._ensure()
+        heavy = job[0] == "peaks"
+        (self.peak_jobs if heavy else self.jobs).put((job, key))
+        self._ensure(heavy)
         return None
 
-    def _ensure(self):
+    def _ensure(self, heavy=False):
+        name = "peak_thread" if heavy else "thread"
         with self.lock:
-            if self.thread and self.thread.is_alive():
+            alive = getattr(self, name)
+            if alive and alive.is_alive():
                 return
-            self.thread = threading.Thread(target=self._run, daemon=True)
-            self.thread.start()
+            thread = threading.Thread(target=self._run, args=(self.peak_jobs if heavy else self.jobs,), daemon=True)
+            setattr(self, name, thread)
+            thread.start()
 
-    def _run(self):
+    def _run(self, jobs):
         while True:
             try:
-                (kind, arg), key = self.jobs.get(timeout=3)
+                (kind, arg), key = jobs.get(timeout=3)
             except queue.Empty:
                 return
             try:
@@ -241,6 +251,8 @@ class Store:
                 self.pending.discard(key)
                 if res is None:
                     self.failed.add(key)
+                    self.tries[key] = self.tries.get(key, 0) + 1
+                    self.failed_at[key] = time.monotonic()
                 else:
                     cap = self.__dict__.get("max_thumbs") or MAX_THUMBS
                     if len(bag) > cap:
@@ -248,7 +260,7 @@ class Store:
                             bag.pop(k, None)
                     bag[key] = res
             now = time.monotonic()
-            if res is not None and (now - self.last_notify > .2 or self.jobs.empty()):
+            if res is not None and (now - self.last_notify > .2 or jobs.empty()):
                 self.last_notify = now
                 try:
                     self.notify()
@@ -260,7 +272,7 @@ class Store:
         _, path, t, height = key
         for at in (t, max(0., t - BUCKET)):                  # sat cuoi video co the khong ra khung: lui 0,5 giay thu lai
             p = R.shell(self.ff, ["-v", "error", "-ss", "%.2f" % at, "-i", path, "-frames:v", "1", "-vf", "scale=-2:%d" % height,
-                                  "-c:v", "mjpeg", "-q:v", "5", "-f", "image2pipe", "-"], timeout=12)
+                                  "-c:v", "png", "-f", "image2pipe", "-"], timeout=30)          # png: video mau "TV range" / 10 bit lam bo ma mjpeg cua ffmpeg moi tu choi
             if p.stdout:
                 return Image.open(io.BytesIO(p.stdout)).convert("RGB")
             if at == 0:

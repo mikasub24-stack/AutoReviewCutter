@@ -68,6 +68,8 @@ jobs:
           # Chay rieng mot tien trinh: bai nay mo / dong cua so va lay tieu diem ban phim, khong de anh huong bai khac.
           python -m unittest test_edit_ownplayer
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m unittest test_edit_multisel
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $localVideo = "$env:RUNNER_TEMP\Local-cue-fixture.mp4"
           ffmpeg -y -v error -f lavfi -i testsrc2=s=320x180:r=25 -t 4 -c:v libx264 -pix_fmt yuv420p $localVideo
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
