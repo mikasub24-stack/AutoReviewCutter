@@ -182,14 +182,14 @@ export function buildAuto(S, timeline) {
     const list = groups[side]; if (!list.length) continue;
     const [gx, gz] = spots[side], kitS = kitSide(side);
     list.forEach((x, i) => {
-      const kit = { ...kitS, skin: SKIN[x.skin] || kitS.skin, beard: /beard/.test(x.facial || '') || kitS.beard, cape: !kitS.modern && /officer|general|king|leader|commander/.test(x.role || '') ? '#3d2a68' : null, strap: kitS.strap || (kitS.modern && /officer|sergeant|commander|leader|captain|lieutenant/.test(x.role || '')) };
+      const kit = { ...kitS, skin: SKIN[x.skin] || kitS.skin, beard: /beard/.test(x.facial || '') || kitS.beard, cape: !kitS.modern && /officer|general|king|leader|commander/.test(x.role || '') ? '#3d2a68' : null, strap: kitS.strap || (kitS.modern && /officer|sergeant|commander|leader|captain|lieutenant/.test(x.role || '')), ...(/medic|nurse|corpsman|doctor/.test(x.role || '') ? { rifle: false, spear: 0, shield: null, medic: true } : {}) };   // quân y không cầm vũ khí
       const keys = (x.keys || x.beats || []).map(k => ({ f: k.f ?? (k.s != null ? k.s / Math.max(1, dur) : 0), pose: poseOf(k.pose), face: faceOf(k.face), look: k.look }));
       const ac = chibi({ kitDef: kit, pose: keys[0]?.pose || 'stand', face: keys[0]?.face || 'calm', h: 1.95, phase: i * 1.3, mus: /mustache|moustache/.test(String(x.facial || '') + (x.look || '')) || (!x.facial && (x.id || '').length % 3 === 1) });
       const off = list.length > 1 ? (i - (list.length - 1) / 2) * 1.7 : 0;
       if (L.indoor) ac.position.set(gx + off, 0, gz); else dropOn(scene, ac, gx + off, gz + (i % 2) * .4);
       ac.userData.keys = keys; ac.userData.o.look = list.length > 1 ? (i === 0 ? 1 : -1) : (gx < 0 ? 1 : -1); ac.userData.id = x.id; ac.userData.side = side; scene.add(ac); leads.push(ac);
     });
-    if (!L.indoor) {
+    if (!L.indoor && !peace) {
       for (let k = 0; k < 5; k++) { const ang = (k / 5) * Math.PI * 2 + R(), rr = 2.6 + R() * 2.2, cx = gx + Math.cos(ang) * rr, cz = gz - Math.abs(Math.sin(ang)) * rr - .5;
         const ac = chibi({ kitDef: kitS, face: ['calm', 'worry', 'grim', 'smile', 'scared'][k], pose: quiet ? ['sit', 'stand', 'sit', 'point', 'stand'][k] : ['stand', 'point', 'guard', 'stand', 'aim'][k], look: cx < gx ? 1 : -1, phase: R() * 3, mus: R() < .35, h: 1.6 + R() * .2 });
         dropOn(scene, ac, cx, cz); add(ac); }
