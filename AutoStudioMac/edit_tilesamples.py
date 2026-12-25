@@ -6,6 +6,7 @@ import hashlib, os, shutil, sys, tempfile
 from pathlib import Path
 
 VERSION = "t3"
+SCENE_VERSION = "p1"
 W, H = 72, 40                 # kich thuoc o (px)
 FPS = 10
 _SIZE = "192 × 108"
@@ -13,7 +14,8 @@ TEXT = "Chữ chạy"
 
 
 def _key(field, name):
-    return hashlib.md5(("%s|%s|%s" % (VERSION, field, name)).encode("utf-8")).hexdigest()[:16]
+    ver = SCENE_VERSION if field in ("vfx", "tr") else VERSION      # doi nhan vat trong anh mau -> tao lai o hieu ung / chuyen canh
+    return hashlib.md5(("%s|%s|%s" % (ver, field, name)).encode("utf-8")).hexdigest()[:16]
 
 
 def bundled_dir():
@@ -47,20 +49,57 @@ def _layer(field, name):
 
 
 def scene(path, tint=0):
-    """Anh mau tu ve (troi, mat troi, doi, nguoi) cho o hieu ung video / chuyen canh; tint 1 = canh thu hai (chuyen canh)."""
+    """Anh mau tu ve cho o hieu ung video / chuyen canh / bo loc: mot nhan vat nguoi ro mat (nua than tren) truoc canh
+    nhieu mau, de thay ro hieu ung lam gi voi nguoi. tint 1 = nhan vat va canh thu hai (chuyen canh). Ve 4x roi thu nho cho min."""
     from PIL import Image, ImageDraw
-    im = Image.new("RGB", (192, 108))
+    k = 4
+    im = Image.new("RGB", (192 * k, 108 * k))
     d = ImageDraw.Draw(im)
-    top, bot = ((40, 110, 200), (250, 180, 120)) if not tint else ((30, 40, 90), (200, 80, 140))
-    for y in range(108):
-        f = y / 107.
-        d.line((0, y, 191, y), fill=tuple(int(a + (b - a) * f) for a, b in zip(top, bot)))
-    d.ellipse((128, 14, 162, 48), fill=(255, 236, 150) if not tint else (240, 240, 255))
-    d.polygon([(0, 108), (0, 70), (40, 52), (84, 74), (130, 56), (192, 80), (192, 108)], fill=(40, 120, 70) if not tint else (60, 40, 90))
-    d.polygon([(0, 108), (0, 88), (60, 78), (120, 92), (192, 84), (192, 108)], fill=(25, 85, 50) if not tint else (40, 25, 60))
-    d.ellipse((52, 60, 64, 72), fill=(250, 210, 170))
-    d.rectangle((54, 72, 62, 92), fill=(220, 60, 60) if not tint else (60, 200, 220))
-    im.save(path)
+    box = lambda x0, y0, x1, y1: (x0 * k, y0 * k, x1 * k, y1 * k)
+    pts = lambda *p: [(x * k, y * k) for x, y in p]
+    oval = lambda b, c: d.ellipse(box(*b), fill=c)
+    top, bot = ((64, 150, 235), (255, 196, 140)) if not tint else ((38, 36, 96), (214, 84, 148))
+    for y in range(108 * k):
+        f = y / (108 * k - 1.)
+        d.line((0, y, 192 * k, y), fill=tuple(int(a + (b - a) * f) for a, b in zip(top, bot)))
+    oval((146, 10, 174, 38), (255, 232, 130) if not tint else (236, 236, 255))
+    for x, w, h, c in ((4, 22, 46, 0), (28, 16, 32, 1), (138, 18, 40, 1), (160, 26, 54, 0)):          # nha phia sau: co net doc / ngang cho hieu ung lo ro
+        col = ((66, 104, 150), (88, 128, 168))[c] if not tint else ((52, 40, 92), (74, 54, 112))[c]
+        d.rectangle(box(x, 92 - h, x + w, 92), fill=col)
+        for wy in range(92 - h + 4, 88, 9):
+            for wx in range(x + 3, x + w - 3, 7):
+                d.rectangle(box(wx, wy, wx + 3, wy + 4), fill=(255, 226, 140) if tint else (214, 236, 255))
+    d.rectangle(box(0, 90, 192, 108), fill=(70, 150, 92) if not tint else (44, 30, 70))
+    skin, shade = ((255, 208, 170), (232, 170, 134)) if not tint else ((214, 150, 112), (184, 118, 86))
+    hair = (78, 46, 34) if not tint else (30, 22, 40)
+    cloth, cloth2 = ((226, 64, 72), (255, 255, 255)) if not tint else ((40, 186, 196), (250, 214, 80))
+    cx = 92
+    if tint:                                                                                            # nhan vat thu hai: toc dai
+        d.rounded_rectangle(box(cx - 30, 16, cx + 30, 82), radius=26 * k, fill=hair)
+    d.rounded_rectangle(box(cx - 44, 77, cx + 44, 132), radius=26 * k, fill=cloth)                      # vai, than
+    d.rectangle(box(cx - 9, 62, cx + 9, 82), fill=shade)                                               # co
+    d.polygon(pts((cx - 14, 76), (cx, 92), (cx + 14, 76)), fill=skin)
+    d.line(pts((cx - 16, 76), (cx, 94), (cx + 16, 76)), fill=cloth2, width=4 * k, joint="curve")        # co ao
+    oval((cx - 29, 38, cx - 19, 52), skin); oval((cx + 19, 38, cx + 29, 52), skin)                     # tai
+    oval((cx - 24, 15, cx + 24, 71), skin)                                                             # mat
+    d.pieslice(box(cx - 27, 9, cx + 27, 61), 180, 360, fill=hair)                                       # toc
+    d.polygon(pts((cx - 27, 35), (cx - 22, 47), (cx - 18, 30), (cx - 4, 33), (cx + 14, 26), (cx + 22, 31), (cx + 24, 47), (cx + 27, 35), (cx + 14, 19), (cx - 12, 20)), fill=hair)
+    for ex in (cx - 10, cx + 10):
+        oval((ex - 5, 40, ex + 5, 49), (255, 255, 255))
+        oval((ex - 2.6, 41.4, ex + 2.6, 48.2), (40, 28, 30))
+        oval((ex - .4, 42.4, ex + 1.6, 44.4), (255, 255, 255))
+        d.line(pts((ex - 6, 36.8), (ex, 35.8), (ex + 6, 36.8)), fill=hair, width=2 * k, joint="curve")
+    d.line(pts((cx, 47), (cx - 2, 54), (cx + 1.5, 54.5)), fill=shade, width=int(1.4 * k), joint="curve")   # mui
+    oval((cx - 20, 50, cx - 11, 56), (255, 160, 150) if not tint else (208, 108, 100))                  # ma hong
+    oval((cx + 11, 50, cx + 20, 56), (255, 160, 150) if not tint else (208, 108, 100))
+    d.chord(box(cx - 10, 49, cx + 10, 65), 15, 165, fill=(160, 40, 60))                                 # mieng cuoi
+    d.chord(box(cx - 8, 56, cx + 8, 63), 0, 180, fill=(255, 122, 130))
+    d.line(pts((cx + 36, 92), (cx + 52, 70)), fill=cloth, width=13 * k)                                 # tay vay
+    oval((cx + 45, 55, cx + 61, 72), skin)
+    for i, (fx, fy) in enumerate(((47, 51), (52, 49), (57, 51), (61, 55))):
+        d.line(pts((cx + 53, 66), (cx + fx, fy)), fill=skin, width=int(3.6 * k))
+        oval((cx + fx - 1.8, fy - 1.8, cx + fx + 1.8, fy + 1.8), skin)
+    im.resize((192, 108), Image.LANCZOS).save(path)
     return path
 
 
