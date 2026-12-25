@@ -740,7 +740,7 @@
     if (tn) { if (sum.dataset.text0 == null) sum.dataset.text0 = tn.textContent; tn.textContent = t ? TOON_TEXT.title : sum.dataset.text0; }
     const idle = keep($('lifeIdleHint')); if (idle) idle.textContent = t ? TOON_TEXT.hint : idle.dataset.text0;
     const intro = keep($('lifePanel')?.querySelector('.adIntro')); if (intro) intro.textContent = t ? TOON_TEXT.intro : intro.dataset.text0;
-    for (const el of [$('lifeMode')?.closest('label'), $('lifeQuality')?.closest('label'), $('lifeWorkers')?.closest('label'), nativeLabel, nativeHint, $('lifeBlender')?.parentElement]) if (el) el.classList.toggle('toonHide', t);
+    for (const el of [$('lifeMode')?.closest('label'), $('lifeQuality')?.closest('label'), nativeLabel, nativeHint, $('lifeBlender')?.parentElement]) if (el) el.classList.toggle('toonHide', t);
     const war = $('lifeWar')?.querySelector('p.hint'); if (keep(war)) war.textContent = t ? 'Không đồ họa (không máu, không cảnh bị bắn trước mắt). Chuyện có thật: người, nơi, ngày tháng đúng như sử ghi.' : war.dataset.text0;
     fillSelects($('lifeMinutes').value); updateTopicField(); renderGroups(); renderCount();
   }

@@ -48,9 +48,12 @@ function sidesOf(sc, timeline) {
 }
 
 // Nơi chốn → nền cảnh.
-function landscape(S, sc, R) {
+// Truyện ở vùng nhiệt đới (Thái Bình Dương, Đông Nam Á): không nhà gỗ kiểu Nga, không bạch dương, không tuyết. Đọc tên nơi trong tựa, tên chương và lời đọc của cả truyện.
+const TROPIC = /okinawa|iwo ?jima|guadalcanal|saipan|peleliu|tarawa|tinian|guam|leyte|luzon|philippin|bataan|corregidor|burma|imphal|kohima|malaya|singapore|new guinea|kokoda|solomon|bougainville|midway|pearl harbor|hawaii|vietnam|viet nam|indochina|dien bien|khe sanh|ia drang|plei me|jungle|tropic|pacific/i;
+function tropicOf(t) { if (!t) return false; if (t.__tropic == null) { const caps = (t.scenes || []).flatMap(q => (q.captions || []).map(c => c.text || '')).join(' '); t.__tropic = TROPIC.test([t.title, ...(t.eras || []).map(e => e.title), caps].join(' ')) && !/snow|winter|blizzard|frozen|chosin/i.test(caps + (t.title || '')); } return t.__tropic; }
+function landscape(S, sc, R, tropic = false) {
   const { scene } = S, w = sc.war || {}, ter = sc.nativeStage?.terrain || {}, weather = String(w.weather || sc.weather || '');
-  const snowy = /snow|blizzard|winter/.test(weather) || (ter.snow || 0) > .3 || /snow|winter/.test(sc.place || '');
+  const snowy = !tropic && (/snow|blizzard|winter/.test(weather) || (ter.snow || 0) > .3 || /snow|winter/.test(sc.place || ''));
   const desert = /desert|sand|dune/.test((sc.place || '') + (w.terrain || '') + (ter.texture || ''));
   const place = String(sc.place || 'battlefield'), path = z => Math.sin(z * .05) * 2;
   const col = snowy ? '#f2f5f9' : desert ? '#e4cfa0' : /jungle|forest|hamlet|river|airfield/.test(place) ? '#9cbf6b' : '#c9b98f';
@@ -65,10 +68,10 @@ function landscape(S, sc, R) {
   if (!(ridge || /mountain|hill|pass|valley|desert/.test(place + String(w.terrain || '')))) { for (let i = 0; i < 90; i++) { const x = -150 + i * 3.4 + R() * 1.5, z = -70 - R() * 14; const t = pine({ h: 6 + R() * 4, seed: 300 + i, snow: snowy, col: '#2f6a4d' }); dropOn(scene, t, x, z, -.3); scene.add(t); } }
   else for (const [x, z, s] of [[-40, -120, 3], [0, -135, 3.6], [40, -122, 3.2], [80, -100, 2.6], [-80, -105, 2.8]]) { const m = rock({ r: 10 * s, sy: 1.2, seed: x * 7 + z, col: desert ? '#c9a777' : '#8f8a9e', snowUp: snowy ? .45 : 2, detail: 2 }); m.position.set(x, -4, z); scene.add(m); }
   const trees = /forest|jungle|hamlet|river|warcamp/.test(place + JSON.stringify(w.cover || [])) ? 60 : desert ? 0 : 22;
-  const birchy = !/jungle|desert/.test(place) && (sc.year || 1941) >= 1900 ? .3 + R() * .25 : 0;   // trộn bạch dương với thông, tỉ lệ đổi theo cảnh
+  const birchy = !tropic && !/jungle|desert/.test(place) && (sc.year || 1941) >= 1900 ? .3 + R() * .25 : 0;   // trộn bạch dương với thông, tỉ lệ đổi theo cảnh
   for (let i = 0; i < trees; i++) { const side = i % 2 ? 1 : -1, x = side * (14 + R() * 50), z = -90 + R() * 130; const t = R() < birchy ? birch({ h: 6 + R() * 3, seed: i, snow: snowy }) : pine({ h: 4 + R() * 4, seed: i + 11, snow: snowy, col: /jungle/.test(place) ? '#2f7a3d' : '#2f6a4d' }); dropOn(scene, t, x, z, -.3); scene.add(t); }
   // Làng / trại: nhà gỗ, hàng rào, đống củi; chiến trường: hàng rào gãy, cột điện, ụ tuyết — mỗi cảnh đặt khác nhau.
-  if (!desert && !/jungle|airfield/.test(place)) { const nH = /warcamp|camp|village|hamlet|town/.test(place) ? 3 : 1;
+  if (!desert && !tropic && !/jungle|airfield/.test(place)) { const nH = /warcamp|camp|village|hamlet|town/.test(place) ? 3 : 1;
     for (let i = 0; i < nH; i++) { const side = (i + Math.floor(R() * 2)) % 2 ? 1 : -1, hx = side * (18 + R() * 14), hz = -30 - i * 12 - R() * 10; const hs = izba({ snow: snowy, w: 5 + R() * 2 }); dropOn(scene, hs, hx, hz); hs.rotation.y = (R() - .5) * .8; scene.add(hs); }
     const fz = -12 - R() * 10; for (let i = 0; i < 9; i++) { if (R() < .2 || river) continue; const px = (R() < .5 ? -1 : 1) * (10 + i * 2.4), post = new THREE.Mesh(new THREE.BoxGeometry(.18, 1.3, .18), new THREE.MeshLambertMaterial({ color: '#6b4a33' })); dropOn(scene, post, px, fz + (R() - .5) * .6, .55); post.rotation.z = (R() - .5) * .25; scene.add(post);
       const rail = new THREE.Mesh(new THREE.BoxGeometry(2.4, .12, .1), new THREE.MeshLambertMaterial({ color: '#7a5a3e' })); rail.position.set(px + 1.2, post.position.y + .3, post.position.z); rail.rotation.z = (R() - .5) * .2; scene.add(rail); }
@@ -155,7 +158,7 @@ function banner(scene, x, z, col) {
 export function buildAuto(S, timeline) {
   const sc = S.sc, R = rng((sc.nativeStage?.seed || 7) + Math.round(sc.t0 * 10)), w = sc.war || {}, SD = sidesOf(sc, timeline), { a, b } = SD;
   const snowyIn = /snow|blizzard|winter/.test(String(sc.war?.weather || '')) || (sc.nativeStage?.terrain?.snow || 0) > .3;
-  const L = sc.view === 'inside' ? (interior(S.scene, { snowy: snowyIn, sleeve: SD.a.tunic }), { indoor: true, inside: true }) : /warroom|tent|office|bunker|hq|museum|home|classroom|library|clinic|kitchen|bedroom|cafe/.test(sc.place || '') ? warroom(S) : /airfield|airbase|airport|runway|sân bay/.test(sc.place || '') ? airfield(S, sc, R, timeline) : landscape(S, sc, R); S.indoor = !!L.indoor;
+  const L = sc.view === 'inside' ? (interior(S.scene, { snowy: snowyIn, sleeve: SD.a.tunic }), { indoor: true, inside: true }) : /warroom|tent|office|bunker|hq|museum|home|classroom|library|clinic|kitchen|bedroom|cafe/.test(sc.place || '') ? warroom(S) : /airfield|airbase|airport|runway|sân bay/.test(sc.place || '') ? airfield(S, sc, R, timeline) : landscape(S, sc, R, tropicOf(timeline)); S.indoor = !!L.indoor;
   const { scene } = S, crowd = [], dur = Math.max(.5, sc.t1 - sc.t0), anim = [];
   const peace = !sc.war && !/battle|trench|ruins|fortress|camp|jungle|sea|landing|desert|snow|river|mountain|sky|airfield/.test(String(sc.place || ''));   // hậu phương (công viên, phố, nhà…): không thêm đám lính, không tiếng súng
   const action = String(w.action || ''), many = /many|lots|huge|army/.test(w.troops || '') ? 1 : /few|some/.test(w.troops || '') ? .45 : .25;

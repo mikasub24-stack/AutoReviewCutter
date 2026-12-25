@@ -312,7 +312,7 @@ export function createStage(canvas, W, H, auto = null) {
     const sun = new THREE.DirectionalLight(sky.sun, sky.key); sun.position.set(-30, 50, 25); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); const sc2 = sun.shadow.camera; sc2.left = sc2.bottom = -60; sc2.right = sc2.top = 60; sc2.near = 1; sc2.far = 200; sun.shadow.bias = -.0006; sun.shadow.radius = 4; scene.add(sun);
     S = { scene, sc, onStep: null, snow: null, sky, skyKey: key }; if (SCENES[sc.draw]) SCENES[sc.draw](S); else if (auto) auto(S, curStory); else SCENES.persianGate(S);
     // Lớp nét vẽ: mây vẽ tay, đồi xa (ngoài trời), tô cel.
-    if (!S.indoor) { clouds(scene, { ...sky, name: key }, 7, (sc.nativeStage?.seed || 3)); farHills(scene, sky.hill || new THREE.Color(sky.fog).lerp(new THREE.Color(sky.top), .35).multiplyScalar(.92).getStyle()); }
+    if (!S.indoor) { clouds(scene, { ...sky, name: key }, 7, (sc.nativeStage?.seed || 3)); farHills(scene, sky.hill || new THREE.Color(sky.fog).lerp(new THREE.Color(sky.top), snowy ? .35 : .6).multiplyScalar(snowy ? .92 : .8).getStyle());   /* núi xa ngày thường xám xanh, không trắng như phủ tuyết */ }
     toonify(scene); return S;
   }
   let curStory = null;

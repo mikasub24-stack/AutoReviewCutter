@@ -98,7 +98,7 @@ export function farHills(scene, col, seed = 5) {
   let s = seed; const R = () => ((s = (s * 16807) % 2147483647) / 2147483647);
   const g = new THREE.Group();
   for (let i = 0; i < 26; i++) { const a = i / 26 * Math.PI * 2, r = 300 + R() * 40, h = 22 + R() * 30, w = 70 + R() * 60;
-    const m = new THREE.Mesh(new THREE.ConeGeometry(w, h, 5, 1), new THREE.MeshBasicMaterial({ color: col, fog: true })); m.position.set(Math.cos(a) * r, h / 2 - 4, Math.sin(a) * r); m.scale.z = .35; m.lookAt(0, h / 2 - 4, 0); m.userData.noInk = true; g.add(m); }
+    const m = new THREE.Mesh(new THREE.ConeGeometry(w, h, 5, 1), new THREE.MeshBasicMaterial({ color: col, fog: false })); m.position.set(Math.cos(a) * r, h / 2 - 4, Math.sin(a) * r); m.scale.z = .35; m.lookAt(0, h / 2 - 4, 0); m.userData.noInk = true; g.add(m); }
   scene.add(g); return g;
 }
 
