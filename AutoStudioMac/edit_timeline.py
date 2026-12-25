@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
 """Timeline cua Edit kieu CapCut: dai hinh thu nho tren clip video, song am tren audio, hinh xem truoc cho anh / nhan dan.
 Phan tinh toan nam o day (khong dung Tk) de kiem thu duoc; edit_tab.draw_timeline chi ve ket qua."""
-from bisect import bisect_right
+from bisect import bisect_left, bisect_right
+import collections
 import copy
 import io
 import math
@@ -29,8 +30,9 @@ TRACK_BOTTOM_GAP = 7
 PEAK_RATE = 100.0                             # diem bien do / giay (10 ms mot diem: phong to van thay tung nhip nhu CapCut)
 THUMB_H = 64
 BUCKET = .5                                   # giay: cac khung gan nhau dung chung mot hinh thu nho
-MAX_THUMBS = 900
+MAX_THUMBS = 3000                              # ~22 KB / hinh: du cho timeline hang nghin doan ma khong nap di nap lai
 TRIES, RETRY = 3, 15.0                        # nap loi: toi da so lan, cach nhau (giay)
+NOTIFY = .5                                   # giay: ve lai toi da 2 lan / giay khi dang nap
 
 
 ROW_STEP = 32                                 # moi hang con them vao mot lan: cao them chung nay (than thanh ~26 px + khe 5 px) -> lop chong nhau tach thanh hang RIENG thoang, de bam / keo / chon (kieu CapCut)
@@ -176,10 +178,17 @@ class Store:
     def __init__(self, ff, notify=lambda: None):
         self.ff, self.notify = ff, notify
         self.thumbs, self.pics, self.peaks_ = {}, {}, {}
+        self.rough = {}                        # hinh lay o khung khoa (nhanh, co the lech vai giay): hien ngay, ranh thi thay bang hinh dung
+        self.near = {}                         # (tep, cao) -> cac moc giay da co hinh, de hien tam hinh gan nhat
         self.pending, self.failed = set(), set()
-        self.jobs, self.peak_jobs = queue.Queue(), queue.Queue()   # song tieng giai ma ca tep (video dai ton hang chuc giay) nen co luong rieng, khong chan hinh thu nho
+        # thu tu uu tien: urgent (khung xem can dung) > view (doan dang thay tren timeline) > grid (luoi tu lieu) > fine (doi hinh tho thanh hinh dung)
+        self.lanes = {name: collections.deque() for name in ("urgent", "view", "grid", "fine")}
+        self.peak_jobs = queue.Queue()         # song tieng giai ma ca tep (video dai ton hang chuc giay) nen co luong rieng, khong chan hinh thu nho
         self.lock = threading.Lock()
-        self.thread = self.peak_thread = None
+        self.wake = threading.Condition(self.lock)
+        self.workers, self.peak_thread = [], None
+        self.threads = 3 if (os.cpu_count() or 2) >= 8 else 2
+        self.fine_busy = 0
         self.tries, self.failed_at = {}, {}
         self.last_notify = 0.
         try:
@@ -190,12 +199,49 @@ class Store:
 
     # ----- lay du lieu (khong chan): None neu chua co, dong thoi xep hang nap
     def thumb(self, path, t, picture=False, height=THUMB_H):
-        key = ("p", path) if picture else ("t", path, math.floor(max(0., t) / BUCKET) * BUCKET, int(height))
-        return self._get(self.pics if picture else self.thumbs, key, ("pic" if picture else "thumb", key))
+        """Hinh DUNG tai giay `t` (khung xem, mat na...): uu tien cao nhat."""
+        key = ("p", path) if picture else ("t", path, _bucket(t), int(height))
+        with self.lock:
+            bag = self.pics if picture else self.thumbs
+            if key in bag:
+                return bag[key]
+            self._queue("urgent", "pic" if picture else "thumb", key)
+        return None
+
+    def strip_thumb(self, path, t, height=THUMB_H, reach=2., lane="view"):
+        """Hinh cho dai tren timeline / luoi tu lieu: co hinh dung thi dung; chua thi hinh khung khoa (nhanh); chua nua thi hinh gan nhat trong `reach` giay."""
+        key = ("t", path, _bucket(t), int(height))
+        with self.lock:
+            im = self.thumbs.get(key)
+            if im is not None:
+                self.thumbs[key] = self.thumbs.pop(key)            # vua dung: day xuong cuoi de khong bi bo truoc
+                return im
+            im = self.rough.get(key)
+            if im is not None:
+                if lane == "view":
+                    self._queue("fine", "thumb", key)
+                return im
+            self._queue(lane, "rough", key)
+            times = self.near.get((path, int(height)))
+            if times:
+                i = bisect_left(times, key[2])
+                for at in sorted(times[max(0, i - 1):i + 1], key=lambda v: abs(v - key[2])):
+                    if abs(at - key[2]) <= reach:
+                        k = ("t", path, at, int(height))
+                        return self.thumbs.get(k) or self.rough.get(k)
+        return None
+
+    def new_view(self):
+        """Sap ve lai timeline: bo cac viec nap con cho cua khung nhin cu (cuon / phong to thi doan DANG THAY duoc nap ngay)."""
+        with self.lock:
+            for name in ("view", "fine"):
+                for job, key in self.lanes[name]:
+                    self.pending.discard((name, key))
+                self.lanes[name].clear()
 
     def peek(self, path, t, height=THUMB_H):
         """Hinh thu nho GAN `t` nhat da co san (khong xep hang nap): dung lam hinh tam cho khung xem luc keo vach phat, con khung that thi dang giai ma. None neu chua co."""
-        base = math.floor(max(0., t) / BUCKET) * BUCKET
+        base = _bucket(t)
         with self.lock:
             for k in (base, base - BUCKET, base + BUCKET, base - 2 * BUCKET, base + 2 * BUCKET):
                 im = self.thumbs.get(("t", path, k, int(height)))
@@ -204,74 +250,151 @@ class Store:
         return None
 
     def peaks(self, path):
-        return self._get(self.peaks_, path, ("peaks", path))
-
-    def _get(self, bag, key, job):
         with self.lock:
-            if key in bag:
-                return bag[key]
-            if key in self.pending:
+            if path in self.peaks_:
+                return self.peaks_[path]
+            if path in self.pending or not self._may_try(path):
                 return None
-            if key in self.failed:                             # loi mot lan (may dang ban, qua gio) khong bo han: thu lai sau, toi da TRIES lan
-                if self.tries.get(key, 0) >= TRIES or time.monotonic() - self.failed_at.get(key, 0.) < RETRY:
-                    return None
-                self.failed.discard(key)
-            self.pending.add(key)
-        heavy = job[0] == "peaks"
-        (self.peak_jobs if heavy else self.jobs).put((job, key))
-        self._ensure(heavy)
+            self.pending.add(path)
+        self.peak_jobs.put(path)
+        with self.lock:
+            if not (self.peak_thread and self.peak_thread.is_alive()):
+                self.peak_thread = threading.Thread(target=self._run_peaks, daemon=True)
+                self.peak_thread.start()
         return None
 
-    def _ensure(self, heavy=False):
-        name = "peak_thread" if heavy else "thread"
-        with self.lock:
-            alive = getattr(self, name)
-            if alive and alive.is_alive():
-                return
-            thread = threading.Thread(target=self._run, args=(self.peak_jobs if heavy else self.jobs,), daemon=True)
-            setattr(self, name, thread)
-            thread.start()
+    def _may_try(self, key):
+        """(dang giu khoa) Loi mot lan (may dang ban, qua gio) khong bo han: thu lai sau, toi da TRIES lan."""
+        if key in self.failed:
+            if self.tries.get(key, 0) >= TRIES or time.monotonic() - self.failed_at.get(key, 0.) < RETRY:
+                return False
+            self.failed.discard(key)
+        return True
 
-    def _run(self, jobs):
+    def _queue(self, lane, job, key):
+        """(dang giu khoa) Them viec vao hang `lane` neu chua co, danh thuc / mo luong nen."""
+        if (lane, key) in self.pending or not self._may_try(key):
+            return
+        self.pending.add((lane, key))
+        self.lanes[lane].append((job, key))
+        self.workers = [w for w in self.workers if w.is_alive()]
+        if len(self.workers) < self.threads:
+            worker = threading.Thread(target=self._run, daemon=True)
+            self.workers.append(worker)
+            worker.start()
+        self.wake.notify()
+
+    def _next(self):
+        """Lay viec ke tiep theo thu tu uu tien; hang «fine» chi mot luong lam (khong chiem het may)."""
+        with self.lock:
+            while True:
+                for name in ("urgent", "view", "grid", "fine"):
+                    if self.lanes[name] and not (name == "fine" and self.fine_busy):
+                        if name == "fine":
+                            self.fine_busy += 1
+                        job, key = self.lanes[name].popleft()
+                        return name, job, key
+                if not self.wake.wait(timeout=3):
+                    if not any(self.lanes.values()):
+                        self.workers = [w for w in self.workers if w is not threading.current_thread()]
+                        return None
+
+    def _fail(self, key):
+        self.failed.add(key)
+        self.tries[key] = self.tries.get(key, 0) + 1
+        self.failed_at[key] = time.monotonic()
+
+    def _keep(self, bag, key, value):
+        """(dang giu khoa) Cat hinh vao kho, day thi bo nua cu nhat."""
+        cap = self.__dict__.get("max_thumbs") or MAX_THUMBS
+        if len(bag) > cap:
+            for k in list(bag)[:cap // 2]:
+                bag.pop(k, None)
+                if k[0] == "t":
+                    times = self.near.get((k[1], k[3]))
+                    if times and k not in self.thumbs and k not in self.rough:
+                        i = bisect_left(times, k[2])
+                        if i < len(times) and times[i] == k[2]:
+                            times.pop(i)
+        bag[key] = value
+        if key[0] == "t":
+            times = self.near.setdefault((key[1], key[3]), [])
+            i = bisect_left(times, key[2])
+            if i == len(times) or times[i] != key[2]:
+                times.insert(i, key[2])
+
+    def _ping(self, idle):
+        now = time.monotonic()
+        if now - self.last_notify > NOTIFY or idle:              # gom nhieu hinh roi moi ve lai mot lan: giao dien khong bi ve lien tuc
+            self.last_notify = now
+            try:
+                self.notify()
+            except Exception:
+                pass
+
+    def _run(self):
+        while True:
+            got = self._next()
+            if got is None:
+                return
+            lane, job, key = got
+            res = None
+            try:
+                with self.lock:
+                    done = key in self.thumbs or (job == "rough" and key in self.rough)
+                if not done:
+                    if job == "pic":
+                        res = self._load_picture(key[1])
+                    elif job == "rough":
+                        res = self._load_thumb(key, fast=True)
+                        if res is None:                          # tep khong co khung khoa dung duoc: lay dung nhu thuong
+                            job, res = "thumb", self._load_thumb(key)
+                    else:
+                        res = self._load_thumb(key)
+            except Exception:
+                res = None
+            with self.lock:
+                self.pending.discard((lane, key))
+                if lane == "fine":
+                    self.fine_busy -= 1
+                if not done:
+                    if res is None:
+                        self._fail(key)
+                    elif job == "rough":
+                        self._keep(self.rough, key, res)
+                    else:
+                        self._keep(self.pics if job == "pic" else self.thumbs, key, res)
+                        if job == "thumb":
+                            self.rough.pop(key, None)
+                idle = not (self.lanes["urgent"] or self.lanes["view"] or self.lanes["grid"])
+            if res is not None:
+                self._ping(idle if lane != "fine" else not self.lanes["fine"])
+
+    def _run_peaks(self):
         while True:
             try:
-                (kind, arg), key = jobs.get(timeout=3)
+                path = self.peak_jobs.get(timeout=3)
             except queue.Empty:
                 return
             try:
-                if kind == "thumb":
-                    res, bag = self._load_thumb(arg), self.thumbs
-                elif kind == "pic":
-                    res, bag = self._load_picture(arg[1]), self.pics
-                else:
-                    res, bag = self._load_peaks(arg), self.peaks_
+                res = self._load_peaks(path)
             except Exception:
-                res, bag = None, None
+                res = None
             with self.lock:
-                self.pending.discard(key)
+                self.pending.discard(path)
                 if res is None:
-                    self.failed.add(key)
-                    self.tries[key] = self.tries.get(key, 0) + 1
-                    self.failed_at[key] = time.monotonic()
+                    self._fail(path)
                 else:
-                    cap = self.__dict__.get("max_thumbs") or MAX_THUMBS
-                    if len(bag) > cap:
-                        for k in list(bag)[:cap // 2]:
-                            bag.pop(k, None)
-                    bag[key] = res
-            now = time.monotonic()
-            if res is not None and (now - self.last_notify > .2 or jobs.empty()):
-                self.last_notify = now
-                try:
-                    self.notify()
-                except Exception:
-                    pass
+                    self.peaks_[path] = res
+            if res is not None:
+                self._ping(True)
 
     # ----- nap that (chay trong luong nen; kiem thu goi truc tiep)
-    def _load_thumb(self, key):
+    def _load_thumb(self, key, fast=False):
         _, path, t, height = key
+        quick = ["-noaccurate_seek", "-skip_frame", "nokey"] if fast else []      # chi giai ma dung mot khung khoa: nhanh gap 5-6 lan voi video dai
         for at in (t, max(0., t - BUCKET)):                  # sat cuoi video co the khong ra khung: lui 0,5 giay thu lai
-            p = R.shell(self.ff, ["-v", "error", "-ss", "%.2f" % at, "-i", path, "-frames:v", "1", "-vf", "scale=-2:%d" % height,
+            p = R.shell(self.ff, ["-v", "error", *quick, "-ss", "%.2f" % at, "-i", path, "-an", "-sn", "-dn", "-frames:v", "1", "-vf", "scale=-2:%d" % height,
                                   "-c:v", "png", "-f", "image2pipe", "-"], timeout=30)          # png: video mau "TV range" / 10 bit lam bo ma mjpeg cua ffmpeg moi tu choi
             if p.stdout:
                 return Image.open(io.BytesIO(p.stdout)).convert("RGB")
@@ -316,16 +439,23 @@ class Store:
         return peaks / top if top > .02 else peaks * 0           # chuan hoa theo dinh cua chinh file; file gan nhu im lang giu phang
 
 
+def _bucket(t):
+    return math.floor(max(0., t) / BUCKET) * BUCKET
+
+
 def compose_strip(store, path, picture, s0, spp, width, height, dur=None, base=(27, 42, 74)):
     """Dai hinh thu nho rong `width` px, cao `height` px: tile i ung voi giay nguon s0 + (tam tile)*spp (spp = giay moi px). Chua nap xong thi to mau nen."""
     width, height = max(1, int(width)), max(1, int(height))
     strip = Image.new("RGB", (width, height), base)
     tile_w = max(24, int(height * 16 / 9))
     for i in range((width + tile_w - 1) // tile_w):
-        t = s0 + (i * tile_w + tile_w / 2) * spp
+        t = s0 + (i * tile_w + min(tile_w, width - i * tile_w) / 2) * spp      # giua phan o NHIN THAY: doan hep khong lay hinh sau diem cat
         if dur:
             t = min(t, max(0., dur - .15))
-        im = store.thumb(path, t, picture)
+        if picture or not hasattr(store, "strip_thumb"):
+            im = store.thumb(path, t, picture)
+        else:
+            im = store.strip_thumb(path, t, reach=max(2., tile_w * spp))
         if im is None:
             continue
         if picture:

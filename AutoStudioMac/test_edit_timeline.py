@@ -167,7 +167,7 @@ class Media(unittest.TestCase):
             time.sleep(.1)
         self.assertIn(("t", bad, 0.0, TL.THUMB_H), st.failed)
         self.assertIsNone(st.thumb(bad, 0.))
-        self.assertEqual(st.jobs.qsize(), 0)
+        self.assertFalse(any(st.lanes.values()), "tep loi khong duoc xep hang lai lien tuc")
 
     def test_picture_strip(self):
         from PIL import Image

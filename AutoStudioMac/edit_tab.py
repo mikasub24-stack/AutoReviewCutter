@@ -1419,14 +1419,24 @@ class Page(tk.Frame):
         except tk.TclError:return
         gw,gh=self.GRID_W,self.GRID_H;cols=max(1,int((W-4)//(gw+8)));self._grid_boxes=[];self._grid_photos=[]
         store=self._tl_store()
+        try:                                                        # chi ve (va nap hinh) cac o dang thay: ban dung hang tram doan khong lam giat
+            see_top=cv.canvasy(0);see_bottom=see_top+max(150,cv.winfo_height())
+            see_top-=gh+24;see_bottom+=gh+24
+            if not self.__dict__.get("_grid_hooked"):self._grid_hooked=True;cv.configure(yscrollcommand=self._grid_scrolled)
+        except (tk.TclError,AttributeError,TypeError):see_top,see_bottom=-1e9,1e9
         for n,(g,i,o) in enumerate(self._grid_items()):
             x=4+(n%cols)*(gw+8);y=4+(n//cols)*(gh+24)
+            if y+gh+24<see_top or y>see_bottom:
+                self._grid_boxes.append(((x,y,x+gw,y+gh+18),"%s:%d"%(g,i)));continue
             sel=self.sel==(g,i)
             T.rrect(cv,x,y,x+gw,y+gh,6,fill=PANEL2,outline=MINT if sel else BORDER,width=2 if sel else 1)
             im=None
             if store is not None and o.get("path") and (g=="clips" or o.get("kind") in ("image","video")) and not o.get("shape"):
                 pic=Path(o["path"]).suffix.lower() in core.PICTURE
-                try:im=store.thumb(o["path"],0,True) if pic else store.thumb(o["path"],o.get("in",0))
+                try:
+                    if pic:im=store.thumb(o["path"],0,True)
+                    elif hasattr(store,"strip_thumb"):im=store.strip_thumb(o["path"],o.get("in",0),lane="grid")
+                    else:im=store.thumb(o["path"],o.get("in",0))
                 except Exception:im=None
             if im is not None:
                 thumb=ImageOps.fit(im.convert("RGB"),(gw-4,gh-4));round_=Image.new("L",thumb.size,0)
@@ -1445,6 +1455,16 @@ class Page(tk.Frame):
             self._grid_boxes.append(((x,y,x+gw,y+gh+18),"%s:%d"%(g,i)))
         rows=(len(self._grid_boxes)+cols-1)//cols
         try:cv.configure(scrollregion=(0,0,W,max(10,rows*(gh+24)+6)))
+        except tk.TclError:pass
+    def _grid_scrolled(self,first,last):
+        """Luoi tu lieu vua cuon: ve them cac o moi hien ra."""
+        if first==self.__dict__.get("_grid_at"):return
+        self._grid_at=first
+        if not self.__dict__.get("_grid_wait"):
+            self._grid_wait=True;self.after(60,self._grid_repaint)
+    def _grid_repaint(self):
+        self._grid_wait=False
+        try:self.draw_media_grid()
         except tk.TclError:pass
     def _grid_click(self,e):
         try:x,y=self.media_grid.canvasx(e.x),self.media_grid.canvasy(e.y)
@@ -5854,6 +5874,8 @@ class Page(tk.Frame):
         except Exception:pass
     def draw_timeline(self):
         q=self.timeline; q.delete("all");self._tl_photos=[]
+        kho=self.__dict__.get("_tlstore")
+        if hasattr(kho,"new_view"):kho.new_view()                     # viec nap hinh cua khung nhin cu bo di: doan dang thay duoc nap truoc
         total,span=self._t_window()
         Wd=max(q.winfo_width(),200)
         width=max(50,Wd-TL_X-10)
