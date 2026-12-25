@@ -503,6 +503,41 @@ def txs(layer):
     x=(layer or {}).get("txs")
     return x if isinstance(x,dict) else {}
 
+def text_style(layer):
+    """Dam / nghieng / gach chan / kieu hoa thuong / gian chu / gian dong / uon cong cua lop chu (kieu CapCut); gian tinh o khung cao 1080."""
+    x=txs(layer)
+    def num(key,lo,hi):
+        try:v=float(x.get(key,0) or 0)
+        except (TypeError,ValueError):return 0.
+        return min(hi,max(lo,v)) if v==v else 0.
+    case=x.get("case") if x.get("case") in ("upper","lower","title") else ""
+    return {"b":bool(x.get("b")),"i":bool(x.get("i")),"u":bool(x.get("u")),"case":case,"ls":num("ls",-10,80),"lh":num("lh",0,120),"curve":num("curve",-180,180)}
+
+
+def apply_case(text,case):
+    text=unicodedata.normalize("NFC",str(text))
+    if case=="upper":return text.upper()
+    if case=="lower":return text.lower()
+    if case=="title":return re.sub(r"\S+",lambda m:m[0][:1].upper()+m[0][1:].lower(),text)
+    return text
+
+
+def curve_layout(advances,degrees):
+    """Xep cac chu len cung tron: tra ve [(x tam chu so voi giua khoi, y so voi giua khoi, goc xoay nguoc chieu kim)] theo be rong tung chu.
+    degrees > 0: cong len (hinh cau vong); < 0: vong xuong."""
+    total=float(sum(advances))
+    arc=math.radians(abs(float(degrees)))
+    out=[];at=0.
+    if total<=0 or arc<1e-3:
+        for a in advances:out.append((at+a/2-total/2,0.,0.));at+=a
+        return out
+    radius=total/arc;sag=radius*(1-math.cos(arc/2));up=1 if degrees>0 else -1
+    for a in advances:
+        phi=(at+a/2-total/2)/radius;at+=a
+        out.append((radius*math.sin(phi),up*(radius*(1-math.cos(phi))-sag/2),-up*math.degrees(phi)))
+    return out
+
+
 def palette_of(layer):
     """(mau chu, mau vien|None, mau nen|None, co bong) = kieu chu + tuy chinh rieng cua lop."""
     fg,st,bg,sh=palette((layer or {}).get("look"))
@@ -548,13 +583,33 @@ def box_radius(width,height,percent):
 
 
 @lru_cache(maxsize=1024)
-def _caption_box(content, token, family, size):
+def _caption_box(content, token, family, size, spacing=0., gap=0.):
     face=_wrap_face(token,family,size)
     lines=content.split("\n")
     ascent,descent=face.getmetrics()
-    width=max(1,math.ceil(max((face.getlength(line) for line in lines),default=0)+.55*size))
-    height=max(1,math.ceil((ascent+descent)*max(1,len(lines))+.12*size))
+    width=max(1,math.ceil(max((face.getlength(line)+spacing*len(line) for line in lines),default=0)+.55*size))
+    height=max(1,math.ceil((ascent+descent)*max(1,len(lines))+gap*(len(lines)-1)+.12*size))
     return width,height
+
+
+@lru_cache(maxsize=128)
+def font_em(token,family):
+    """libass / GDI coi co chu la CHIEU CAO DONG (winAscent + winDescent), Pillow coi la co em. Tra ve (em / co chu, vi tri chan chu / co chu)
+    doc tu bang OS/2 cua dung tep phong se dung; khong doc duoc -> (1, .8)."""
+    import struct
+    try:
+        path=str(_wrap_face(token,family,64).path)
+        with open(path,"rb") as fh:data=fh.read()
+        start=struct.unpack(">I",data[12:16])[0] if data[:4]==b"ttcf" else 0
+        tables={}
+        for i in range(struct.unpack(">H",data[start+4:start+6])[0]):
+            tag,_,off,_=struct.unpack(">4sIII",data[start+12+16*i:start+28+16*i]);tables[tag]=off
+        upm=struct.unpack(">H",data[tables[b"head"]+18:tables[b"head"]+20])[0]
+        asc,desc=struct.unpack(">HH",data[tables[b"OS/2"]+74:tables[b"OS/2"]+78])
+        if asc+desc<=0 or upm<=0:raise ValueError("metrics")
+        return upm/(asc+desc),asc/(asc+desc)
+    except (OSError,ValueError,KeyError,AttributeError,struct.error,TypeError):
+        return 1.,.8
 
 
 def backdrop_width(layer):
@@ -572,7 +627,10 @@ def backdrop_padding(layer):
 
 
 def caption_box(layer,content,size,frame_width=None):
-    width,height=_caption_box(content,str(layer.get("font_file") or ""),str(layer.get("font") or "Arial"),size)
+    st=text_style(layer);k=1.
+    if st["ls"] or st["lh"]:                                    # gian chu / gian dong tinh o khung 1080: doi theo khung dang tinh (co chu / ty le chu)
+        rel=clamp(layer.get("size",.048),.01,.32);k=size/rel/1080
+    width,height=_caption_box(content,str(layer.get("font_file") or ""),str(layer.get("font") or "Arial"),size,st["ls"]*k,st["lh"]*k)
     fixed=backdrop_width(layer)
     if frame_width is not None:
         width=max(1,round(frame_width*fixed)) if fixed is not None else width+2*round(frame_width*backdrop_padding(layer))
@@ -616,8 +674,9 @@ def wrap_width(layer):
 
 
 @lru_cache(maxsize=512)
-def _wrapped_text(content, token, family, size, limit):
-    measure=_wrap_face(token,family,size).getlength
+def _wrapped_text(content, token, family, size, limit, spacing=0.):
+    face=_wrap_face(token,family,size)
+    measure=(lambda s:face.getlength(s)+spacing*len(s)) if spacing else face.getlength
     result=[]
     for line in content.split("\n"):
         if measure(line)<=limit:
@@ -649,6 +708,9 @@ def _wrapped_text(content, token, family, size, limit):
 def wrapped_text(layer,w,h):
     """Shared explicit line breaks for preview and ASS export; source text is unchanged."""
     content=str(layer.get("text",""))
+    st=text_style(layer)
+    if st["case"]:content=apply_case(content,st["case"])
+    if st["curve"]:return " ".join(content.split())                 # chu cong: mot dong
     width=wrap_width(layer)
     fixed=backdrop_width(layer)
     if fixed is not None:
@@ -659,7 +721,7 @@ def wrapped_text(layer,w,h):
     size=max(1,round(clamp(layer.get("size",.048),.01,.32)*h))
     side=2*round(w*backdrop_padding(layer))
     return _wrapped_text(content,str(layer.get("font_file") or ""),str(layer.get("font") or "Arial"),
-                         size,max(1,round(w*width)-round(size*(.55 if fixed is not None else .24))-side))
+                         size,max(1,round(w*width)-round(size*(.55 if fixed is not None else .24))-side),st["ls"]*h/1080)
 
 
 def ass_colour(rgb,alpha="00"):
@@ -797,7 +859,7 @@ def text_tags(o,x,y,size,w,h,st,en,alphas=None):
     a_in,a_loop,a_out=(o.get(k) or "Không" for k in ("anim_in","anim_loop","anim_out"))
     ms=lambda v:int(round(v*1000))
     pos=r"\pos(%d,%d)"%(x,y)
-    extra=[];fin=fout=0
+    extra=[];fin=fout=0;base_sp=round(text_style(o)["ls"]*h/1080)
     if a_in=="Mờ dần":fin=ms(ti)
     elif a_in=="Bật nảy":extra.append(r"\fscx1\fscy1\t(0,%d,\fscx118\fscy118)\t(%d,%d,\fscx100\fscy100)"%(ms(ti*.7),ms(ti*.7),ms(ti)))
     elif a_in=="Phóng to":extra.append(r"\fscx1\fscy1\t(0,%d,\fscx100\fscy100)"%ms(ti))
@@ -811,7 +873,7 @@ def text_tags(o,x,y,size,w,h,st,en,alphas=None):
     elif a_in=="Lật dọc vào":extra.append(r"\frx90\t(0,%d,\frx0)"%ms(ti));fin=ms(ti*.4)
     elif a_in=="Lật ngang vào":extra.append(r"\fry90\t(0,%d,\fry0)"%ms(ti));fin=ms(ti*.4)
     elif a_in=="Nhòe vào":extra.append(r"\blur18\t(0,%d,\blur0)"%ms(ti));fin=ms(ti*.6)
-    elif a_in=="Giãn chữ vào":extra.append(r"\fsp%d\t(0,%d,\fsp0)"%(max(8,size//2),ms(ti)));fin=ms(ti*.6)
+    elif a_in=="Giãn chữ vào":extra.append(r"\fsp%d\t(0,%d,\fsp%d)"%(base_sp+max(8,size//2),ms(ti),base_sp));fin=ms(ti*.6)
     elif a_in=="Xoay nghiêng vào":extra.append(r"\frz-18\fscx80\fscy80\t(0,%d,\frz0\fscx100\fscy100)"%ms(ti));fin=ms(ti*.5)
     elif a_in=="Nảy từ dưới":
         pos=r"\move(%d,%d,%d,%d,0,%d)"%(x,y+int(h*.1),x,y,ms(ti*.7));fin=ms(ti*.5)
@@ -829,7 +891,9 @@ def text_tags(o,x,y,size,w,h,st,en,alphas=None):
     elif a_out=="Xoay ra":extra.append(r"\t(%d,%d,\frz200\fscx1\fscy1)"%(ms(D-to),ms(D)))
     elif a_out=="Nhòe ra":extra.append(r"\t(%d,%d,\blur18)"%(ms(D-to),ms(D)));fout=ms(to)
     elif a_out=="Lật ra":extra.append(r"\t(%d,%d,\frx90)"%(ms(D-to),ms(D)));fout=ms(to*.6)
-    elif a_out=="Thu chữ lại":extra.append(r"\t(%d,%d,\fsp-%d)"%(ms(D-to),ms(D),max(4,size//6)));fout=ms(to)
+    elif a_out=="Thu chữ lại":
+        if base_sp and a_in!="Giãn chữ vào":extra.append(r"\fsp%d"%base_sp)
+        extra.append(r"\t(%d,%d,\fsp%d)"%(ms(D-to),ms(D),base_sp-max(4,size//6)));fout=ms(to)
     t0=ms(ti) if a_in!="Không" else 0
     cycles=lambda step:range(t0,min(ms(D)-step,t0+60*step),step)
     if a_loop in ("Nhịp đập","Nảy lên xuống"):
@@ -1036,14 +1100,46 @@ def kf_text_events(items,w,h):
             out.append(seg)
     return out
 def txs_tags(o,h):
-    """The ASS ghi de cho tuy chinh rieng: mau chu, mau / co bong, xoay."""
-    X=txs(o);t=""
+    """The ASS ghi de cho tuy chinh rieng: mau chu, mau / co bong, xoay, dam / nghieng / gach chan, gian chu."""
+    X=txs(o);t="";S=text_style(o)
+    if S["b"]:t+=r"\b1"
+    if S["i"]:t+=r"\i1"
+    if S["u"]:t+=r"\u1"
+    if S["ls"] and not (o.get("anim_in")=="Giãn chữ vào" or o.get("anim_out")=="Thu chữ lại"):t+=r"\fsp%.2f"%(S["ls"]*h/1080)
     if X.get("fill"):t+=r"\1c&H%s&"%ass_colour(X["fill"])[4:].upper()
     if X.get("shadow"):
         t+=r"\4c&H%s&\shad%.2f"%(ass_colour(X.get("shc") or "#000000")[4:].upper(),max(0.,float(X.get("shd",5) or 0))*h/1080)
     elif "shadow" in X:t+=r"\shad0"
     if X.get("rot"):t+=r"\frz%.2f"%(-float(X["rot"]))
     return "{"+t+"}" if t else ""
+
+def curved_events(o,style,x,y,size,w,h,st,en,pal):
+    """Cac dong Dialogue cua mot lop chu cong (hoat anh vao / ra ap cho tung chu; kieu chay tung chu va to sang khong di cung chu cong)."""
+    X=txs(o);S=text_style(o)
+    token=str(o.get("font_file") or "");family=str(o.get("font") or "Arial")
+    face=_wrap_face(token,family,max(6,round(size*font_em(token,family)[0])))
+    chars=list(wrapped_text(o,w,h))[:300]
+    advs=[face.getlength(c)+S["ls"]*h/1080 for c in chars]
+    turn=float(X.get("rot") or 0)                              # xoay ca khoi (do, theo chieu kim)
+    cos,sin=math.cos(math.radians(turn)),math.sin(math.radians(turn))
+    plain=dict(o,txs={k:v for k,v in X.items() if k not in ("rot","ls","curve")})
+    times=f"{timestamp(st)},{timestamp(en)},{style},,0,0,0,,"
+    out=[]
+    for c,(dx,dy,rot) in zip(chars,curve_layout(advs,S["curve"])):
+        if c.isspace():continue
+        px,py=x+dx*cos-dy*sin,y+dx*sin+dy*cos
+        tags=text_tags(plain,round(px),round(py),size,w,h,st,en,ass_alphas(o,0x55 if pal[3] else 0))+txs_tags(plain,h)
+        tags+="{"+r"\frz%.2f"%(rot-turn)+"}"
+        if "outline_1080" in o:
+            color,bord=caption_outline(o,h)
+            tags+="{"+r"\bord%.3f"%bord+((r"\3c&H%s&"%ass_colour(color)[4:].upper()) if color else "")+"}"
+        body=safe_ass(c)
+        if X.get("glow"):
+            g=max(1.,float(X.get("glw",8) or 8))*h/1080
+            out.append(f"Dialogue: 0,{times}{tags}"+"{"+r"\1a&HFF&\3c&H%s&\bord%.2f\blur%.2f\shad0"%(ass_colour(X["glow"])[4:].upper(),g,g*1.2)+"}"+body)
+        out.append(f"Dialogue: {1 if X.get('glow') else 0},{times}{tags}{body}")
+    return out
+
 
 def make_ass(items,w,h):
     items=kf_text_events(items,w,h)
@@ -1065,10 +1161,15 @@ Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour,
         font=re.sub(r"[,\r\n]", " ",str(o.get("font","Arial")))[:100]
         look=o.get("look",LOOKS[0]); i=LOOKS.index(look) if look in LOOKS else 0
         vector=custom_bg(o);pal=palette_of(o);X=txs(o)
+        if text_style(o)["curve"]:vector,pal=False,(pal[0],pal[1],None,pal[3])      # chu cong khong co phong nen
         key=font,pal,vector
         if key not in styles: styles[key]=f"L{len(styles)}"
         size=round(clamp(o.get("size",.048),.01,.32)*h)
         x=round(clamp(o.get("x",.5),*TEXT_CENTER)*w); y=round(clamp(o.get("y",.87),*TEXT_CENTER)*h)      # chu keo ra sat / ra ngoai mep khung nhu CapCut (phan ra ngoai bi cat)
+        S=text_style(o)
+        if S["curve"]:                                            # chu cong: moi chu mot dong ASS dat tren cung tron
+            st=clamp(o.get("start",0),0,1e7); en=clamp(o.get("end",st),st+.01,1e7+1)
+            events.extend(curved_events(o,styles[key],x,y,size,w,h,st,en,pal));continue
         st=clamp(o.get("start",0),0,1e7); en=clamp(o.get("end",st),st+.01,1e7+1)
         tags=text_tags(o,x,y,size,w,h,st,en,ass_alphas(o,0x55 if pal[3] else 0))
         if X:tags+=txs_tags(o,h)
@@ -1088,10 +1189,22 @@ Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour,
             stroke=(r"\3c&H%s&"%ass_colour(color)[4:].upper()) if color else ""
             tags+="{"+r"\bord%.3f"%px+stroke+"}"
         body=kara_ass(o,caption) or char_ass(o,caption,ass_alphas(o,0x55 if pal[3] else 0)) or safe_ass(caption)
+        if S["lh"]:                                           # gian dong: chen mot dong trong co dung bang khoang gian
+            body=body.replace(r"\N",r"\N{\fs%d}\h{\fs%d}\N"%(max(1,round(S["lh"]*h/1080)),size))
         if X.get("glow"):                                     # ruc sang: ban sao chu mo, vien day mau sang, nam duoi chu
             g=max(1.,float(X.get("glw",8) or 8))*h/1080
             events.append(f"Dialogue: {int(vector)},{times}{tags}"+"{"+r"\1a&HFF&\3c&H%s&\bord%.2f\blur%.2f\shad0"%(ass_colour(X["glow"])[4:].upper(),g,g*1.2)+"}"+body)
-        events.append(f"Dialogue: {int(vector)+(1 if X.get('glow') else 0)},{times}{tags}{body}")
+        top=int(vector)+(1 if X.get('glow') else 0)
+        if S["b"] and not (kara_times(o) or any(char_anims(o))):        # chu dam that (dam hon \b1 cua libass): vien cung mau chu, giong khung xem
+            color,px=caption_outline(o,h) if "outline_1080" in o else ((pal[1],3.) if pal[1] else (None,0.))
+            token=str(o.get("font_file") or "")
+            bold=size*font_em(token,str(o.get("font") or "Arial"))[0]/40
+            fill=ass_colour(pal[0])[4:].upper()
+            if color and px:
+                events.append(f"Dialogue: {top},{times}{tags}"+"{"+r"\b0\bord%.2f\3c&H%s&"%(px+bold,ass_colour(color)[4:].upper())+"}"+body)
+                events.append(f"Dialogue: {top+1},{times}{tags}"+"{"+r"\b0\bord%.2f\3c&H%s&\shad0"%(bold,fill)+"}"+body)
+            else:events.append(f"Dialogue: {top},{times}{tags}"+"{"+r"\b0\bord%.2f\3c&H%s&"%(bold,fill)+"}"+body)
+        else:events.append(f"Dialogue: {top},{times}{tags}{body}")
     # generate headers after gathering style keys
     for (font,pal,vector),name in styles.items():
         fg,stroke,bg,has_shadow=pal

@@ -22,6 +22,8 @@ import edit_vfx
 import edit_keyframes
 import edit_mask
 import edit_slider
+import edit_silence
+import edit_textdraw
 import edit_attrs
 import edit_shapes
 import notifysound
@@ -660,6 +662,7 @@ class Page(tk.Frame):
         brow_=tk.Frame(self.clip_audio_box,bg=PANEL);brow_.pack(anchor="w",pady=(2,2))
         T.Btn(brow_,"♪ Tách âm thanh",lambda:self.detach_audio(),kind="soft",padx=8,pady=4,font=FONTS).pack(side="left")
         T.Btn(brow_,"🎤 Tách giọng / nhạc",lambda:self.split_vocals(),kind="soft",padx=8,pady=4,font=FONTS).pack(side="left",padx=(6,0))
+        T.Btn(self.clip_audio_box,"⚡ Tự cắt khoảng lặng / «ờ, à»",lambda:self.auto_cut_dialog(),kind="soft",padx=8,pady=4,font=FONTS).pack(anchor="w",pady=(2,2))
         self._make_clip_anim(pane)
         self.align_box=tk.Frame(pane,bg=PANEL)                # can le kieu CapCut: trai / giua / phai / tren / giua / duoi
         tk.Label(self.align_box,text="Căn lề",bg=PANEL,fg=MUTED,anchor="w",width=11,font=FONTS).pack(side="left")
@@ -993,10 +996,26 @@ class Page(tk.Frame):
         box=self.txs_box=tk.Frame(parent,bg=PANEL);box.pack(fill="x",pady=(8,0))
         tk.Label(box,text="TÙY CHỈNH",bg=PANEL,fg=MINT,anchor="w",font=(UI,8,"bold")).pack(fill="x",padx=2,pady=(0,2))
         self.txs_on={};self.txs_sw={};self.txs_vars={}
+        # Hang kieu chu ngay duoi «Cỡ chữ» (nhu CapCut): B · I · U  |  TT · tt · Tt
+        sr=tk.Frame(parent,bg=PANEL);self.style_row=sr
+        try:sr.pack(fill="x",pady=(1,6),before=self.preset_caption)
+        except (tk.TclError,AttributeError):sr.pack(fill="x",pady=(1,6))
+        self.style_btns={}
+        for k_,(name,text,font_) in enumerate((("b","B",(UI,10,"bold")),("i","I",(UI,10,"italic")),("u","U",(UI,10,"underline")),("upper","TT",(UI,9,"bold")),("lower","tt",(UI,9)),("title","Tt",(UI,9)))):
+            cmd=(lambda n=name:self.txs_style(n)) if len(name)==1 else (lambda n=name:self.txs_style("case",n))
+            b=self.style_btns[name]=T.Btn(sr,text,cmd,kind="soft",padx=2,pady=4,font=font_,minwidth=34)
+            b.grid(row=0,column=k_+(1 if k_>2 else 0),padx=1,sticky="ew")
+            sr.columnconfigure(k_+(1 if k_>2 else 0),weight=1,uniform="style")
+        sr.columnconfigure(3,minsize=8)
         r=tk.Frame(box,bg=PANEL);r.pack(fill="x",pady=1)
         tk.Label(r,text="Màu chữ",bg=PANEL,fg=MUTED,anchor="w",width=11,font=FONTS).pack(side="left")
         self.txs_sw["fill"]=sw=tk.Label(r,text="  ",bg="#ffffff",width=3,cursor="hand2",relief="flat",highlightthickness=1,highlightbackground=FRAME);sw.pack(side="left")
         sw.bind("<Button-1>",lambda e:self.txs_color("fill"))
+        for sk,cap,lo,hi in (("ls","Giãn chữ",-10,60),("lh","Giãn dòng",0,120),("curve","Uốn cong (chữ cong)",-180,180)):
+            r=tk.Frame(box,bg=PANEL);r.pack(fill="x",pady=(3,0))
+            tk.Label(r,text=cap,bg=PANEL,fg=MUTED,anchor="w",font=FONTS).pack(fill="x")
+            v=self.txs_vars[sk]=tk.StringVar(self,value="0")
+            edit_slider.GlossSlider(r,v,lo,hi,step=1,fmt="%g",zero=0 if lo<0 else None,default=0,live=lambda v_,k=sk:self.txs_num(k,v_),done=lambda k=sk:self.txs_num(k,None,final=True),width=100).pack(fill="x")
         for key,cap,dc,sk,scap,lo,hi,step in self.TXS_ROWS:
             r=tk.Frame(box,bg=PANEL);r.pack(fill="x",pady=(3,0))
             var=self.txs_on[key]=tk.BooleanVar(value=False)
@@ -1050,6 +1069,10 @@ class Page(tk.Frame):
             _,px=core.caption_outline(l,1080)
             self.txs_vars["outline_1080"].set("%g"%round(px,1));self.txs_vars["bg_round"].set("%g"%core.bg_round(l))
             self.txs_vars["glw"].set("%g"%float(x.get("glw",8)));self.txs_vars["shd"].set("%g"%float(x.get("shd",5)));self.txs_vars["rot"].set("%g"%float(x.get("rot",0)))
+            S=core.text_style(l)
+            for k_ in ("ls","lh","curve"):self.txs_vars[k_].set("%g"%S[k_])
+            for name,b_ in self.__dict__.get("style_btns",{}).items():
+                b_.configure(kind="seg_on" if (S[name] if len(name)==1 else S["case"]==name) else "soft")
             for b,cell in self.bub_cells.items():
                 on=(x.get("bub") or "")==b
                 cell.configure(bg=MINT if on else PANEL2,fg="#0b0f14" if on else WHITE)
@@ -1087,11 +1110,21 @@ class Page(tk.Frame):
         def fn(l,x):
             if key=="outline_1080":l["outline_1080"]=round(v,2)
             elif key=="bg_round":l["bg_round"]=round(v)
-            elif key=="rot":
-                if abs(v)<.5:x.pop("rot",None)
-                else:x["rot"]=round(v,1)
+            elif key in ("rot","ls","lh","curve"):
+                if abs(v)<.5:x.pop(key,None)
+                else:x[key]=round(v,1)
             else:x[key]=round(v,2)
         self._txs_change(fn,final=final)
+    def txs_style(self,key,value=None):
+        """Nút B / I / U và TT / tt / Tt: bấm để bật, bấm lại để tắt, áp cho mọi dòng chữ đang chọn."""
+        ls=self._txs_layers()
+        if not ls:self.message.set("Chọn một dòng chữ trước.");return
+        now=core.text_style(ls[0])
+        new=("" if now["case"]==value else value) if key=="case" else not now[key]
+        def fn(l,x):
+            if new:x[key]=new
+            else:x.pop(key,None)
+        self._txs_change(fn)
     def txs_bubble(self,b):
         def fn(l,x):
             if not b:x.pop("bub",None);return
@@ -4117,8 +4150,100 @@ class Page(tk.Frame):
         self.p["audio"].append(dict(kind="audio",path=os.fspath(wav),start=start,end=start+info["dur"],raw=info["dur"],gain=core.clamp(g,0,core.VOICE_GAIN_MAX) or 1.,speed=1.,pitch=False,role="music",label="Âm thanh tách · "+Path(c["path"]).name))
         c["gain"]=0.
         self.sel=("audio",len(self.p["audio"])-1);self.refresh();self.message.set("Đã tách tiếng gốc thành line âm thanh riêng; clip đã tắt tiếng.")
+    def auto_cut_dialog(self):
+        """Tự cắt khoảng lặng (và tiếng «ờ, à, ừm») trên hàng Video: clip đang chọn, hoặc cả hàng nếu không chọn clip nào."""
+        if self.rendering or self.scan_token or self.aligning:return self.err("Chờ việc đang chạy xong rồi cắt.")
+        if not self.p["clips"]:return self.err("Thêm video lên hàng Video trước.")
+        if TLm.lane_state(self.p,0).get("lock"):return self.message.set("Hàng «Video» đang khóa — mở khóa rồi cắt.")
+        ids=[self.sel[1]] if self.sel and self.sel[0]=="clips" else list(range(len(self.p["clips"])))
+        w=tk.Toplevel(self);w.title("Tự cắt khoảng lặng");w.transient(self.winfo_toplevel());w.configure(bg=PANEL);w.resizable(False,False)
+        box=tk.Frame(w,bg=PANEL);box.pack(padx=16,pady=12)
+        tk.Label(box,text="Clip đang chọn" if len(ids)==1 and self.sel else "Cả hàng Video (%d clip)"%len(ids),bg=PANEL,fg=WHITE,font=FONTB,anchor="w").pack(fill="x",pady=(0,6))
+        vals={}
+        for key,cap,lo,hi,step,d in (("min","Cắt quãng lặng dài hơn (giây)",.2,2.,.05,.6),("pad","Chừa lại mỗi đầu (giây)",0.,.4,.01,.12)):
+            tk.Label(box,text=cap,bg=PANEL,fg=MUTED,font=FONTS,anchor="w").pack(fill="x")
+            v=vals[key]=tk.StringVar(w,"%g"%d)
+            edit_slider.GlossSlider(box,v,lo,hi,step=step,fmt="%.2f",default=d,width=300).pack(fill="x",pady=(0,6))
+        filler=tk.BooleanVar(w,False);follow=tk.BooleanVar(w,bool(self.__dict__.get("snap_link",True)));audio=tk.BooleanVar(w,False)
+        T.Switch(box,"Cắt cả tiếng «ờ, à, ừm» (máy phải nghe lời, lâu hơn)",filler,font=FONTS).pack(anchor="w",pady=2)
+        T.Switch(box,"Dời phụ đề và lớp phủ theo",follow,font=FONTS).pack(anchor="w",pady=2)
+        if self.p["audio"]:T.Switch(box,"Cắt luôn giọng / nhạc ở cùng chỗ",audio,font=FONTS).pack(anchor="w",pady=2)
+        def go():
+            def num(k,d):
+                try:return float(str(vals[k].get()).replace(",","."))
+                except ValueError:return d
+            opts=dict(min_len=core.clamp(num("min",.6),.2,5),pad=core.clamp(num("pad",.12),0,.5),filler=filler.get(),follow=follow.get(),audio=audio.get())
+            w.destroy();self.auto_cut(ids,**opts)
+        row=tk.Frame(box,bg=PANEL);row.pack(fill="x",pady=(8,0))
+        self._button(row,"Cắt",go,accent=True).pack(side="right");self._button(row,"Hủy",w.destroy).pack(side="right",padx=6)
+        self._auto_cut_go=go
+        edit_ask.place_over_app(w,self)
+        return w
+    def auto_cut(self,ids,min_len=.6,pad=.12,filler=False,follow=True,audio=False):
+        """Nghe từng clip trong `ids` ở luồng nền rồi cắt bỏ quãng lặng (một bước hoàn tác)."""
+        if self.rendering or self.scan_token or self.aligning:return self.err("Chờ việc đang chạy xong rồi cắt.")
+        try:
+            ff=self.ff()
+            asr=None
+            if filler:
+                from smartcut import asr
+                import edit_autosub
+                if not asr.have():return self.err("Chưa có thư viện nghe giọng (faster-whisper) trong bản cài này: tắt «ờ, à» rồi cắt riêng khoảng lặng.")
+        except Exception as e:return self.err(e)
+        self.on_hide()
+        self.aligning=True;clips=copy.deepcopy(self.p["clips"])
+        self.cancel=threading.Event();token=self.cancel
+        self.stop_btn.configure(state="normal",text="Hủy cắt");self.stop_btn.pack(side="right",padx=2);self.align_button.configure(state="disabled")
+        self.message.set("Tự cắt: đang nghe…");self._bar_show("Tự cắt khoảng lặng");self.update_idletasks()
+        opts=dict(follow=follow,audio=audio,min_len=min_len)
+        def say(text):self.q.put(("status","Tự cắt: "+text))
+        def work():
+            try:
+                tr=None
+                if asr is not None:
+                    want=edit_autosub.gpu_model(asr)
+                    model,_=edit_autosub.pick_model(asr,want)
+                    def tr(wav):
+                        try:return asr.transcribe(wav,model=model,words=True,cancel=token.is_set)
+                        except RuntimeError as e:
+                            if "không có lời nào" in str(e):return {}
+                            raise
+                found={};words=0;silent=0
+                for k,i in enumerate(ids):
+                    if token.is_set():raise RuntimeError("Đã dừng")
+                    say("đang nghe clip %d/%d…"%(k+1,len(ids)))
+                    spans,n=edit_silence.analyse(ff,clips[i],min_len,pad,tr,token.is_set)
+                    if spans is None:silent+=1
+                    elif spans:found[i]=spans;words+=n
+                res=(found,words,silent)
+            except Exception as e:res=e
+            self.q.put(("autocut_done",(token,clips,res,opts)))
+        threading.Thread(target=work,daemon=True).start()
+    def _autocut_done(self,token,clips,res,opts):
+        self._bar_hide();self.aligning=False;self.stop_btn.pack_forget();self.stop_btn.configure(state="normal",text="Dừng xuất");self.align_button.configure(state="normal")
+        if token.is_set():return self.message.set("Đã hủy tự cắt; bản dựng không đổi.")
+        if isinstance(res,Exception):
+            self.message.set("Chưa cắt được: "+str(res).splitlines()[0][:200]);return self.err(res)
+        if self.p["clips"]!=clips:return self.message.set("Hàng Video vừa được sửa trong lúc nghe — bấm tự cắt lại.")
+        found,words,silent=res
+        new,removed,count=edit_silence.apply(clips,found,self.p.get("fps",30))
+        if not count:
+            return self.message.set("Clip không có tiếng nên không dò được khoảng lặng." if silent and not found else "Không thấy quãng lặng nào dài hơn %g giây."%opts["min_len"])
+        ripple=TLm.Ripple(removed);linked={}
+        if opts["follow"] or opts["audio"]:
+            try:linked=ripple.tracks(self.p,() if opts["audio"] else {("audio",i) for i in range(len(self.p["audio"]))})
+            except ValueError as exc:return self.message.set(str(exc))
+            if not opts["follow"]:linked.pop("layers",None)
+            if not opts["audio"]:linked.pop("audio",None)
+        self.checkpoint();self.p["clips"]=new;self.p.update(linked)
+        if self.p.get("marks"):self.p["marks"]=sorted({round(ripple.at(v),3) for v in self.marks()})
+        self.sel=None;self._group_selection=frozenset();self.t=min(ripple.at(self.t),core.length(self.p))
+        self.refresh();self._autosave_soon()
+        cut=sum(b-a for a,b in ripple.spans)
+        self.message.set("Đã cắt %d chỗ, ngắn đi %.1f giây%s. Ctrl+Z để hoàn tác."%(count,cut,(" (có %d tiếng «ờ, à»)"%words) if words else ""))
     def clip_tool_menu(self,widget):
         m=self._new_menu()
+        m.add_command(label="⚡ Tự cắt khoảng lặng, tiếng «ờ, à»…",command=self.auto_cut_dialog)
         m.add_command(label="✂ Cắt khung…",command=self.crop_dialog)
         m.add_command(label="❄ Đóng băng khung hình",command=self.freeze_frame)
         m.add_command(label="♪ Tách âm thanh",command=self.detach_audio)
@@ -4819,6 +4944,7 @@ class Page(tk.Frame):
                     else:self._bar_wait(data)
             elif k=="align_done":self._align_done(*data)
             elif k=="subs_done":self._subs_done(*data)
+            elif k=="autocut_done":self._autocut_done(*data)
             elif k=="call":data()                                   # viec nen (✨ Tu dung...) goi lai tren luong giao dien
             elif k=="play_ready":self._play_ready(*data)
             elif k=="play_next":self._play_next_ready(*data)
@@ -5090,63 +5216,10 @@ class Page(tk.Frame):
             custom_box=core.custom_bg(layer)
             custom_stroke="outline_1080" in layer
             if token:
-                try:
-                    face=core._wrap_face(str(token or ""),str(layer["font"]),size) if custom_box or custom_stroke else ImageFont.truetype(str(core.resolve_font(token)),size)
-                    test=ImageDraw.Draw(Image.new("RGBA",(1,1)))
-                    sw=2 if outline else 0
-                    if custom_stroke:
-                        outline,px=core.caption_outline(layer,h)
-                        sw=max(1,round(px)) if px else 0
-                    l,t,r,b=test.multiline_textbbox((0,0),caption,font=face,align="center",stroke_width=sw)
-                    tw,th=core.caption_box(layer,caption,size,w) if custom_box else (max(1,r-l+14),max(1,b-t+12))
-                    tw,th=int(round(tw)),int(round(th))                 # Pillow moi tra so le (float) cho mot so font: Image.new can so nguyen
-                    tail=core.bubble_tail(tw,th) if bg and X.get("bub")=="speech" else None
-                    gl=int(round(float(X.get("glw",8) or 8)*h/1080*2.4)) if X.get("glow") else 0      # le cho ruc sang
-                    pad=max(gl,int(th*.5) if tail else 0)
-                    tile=Image.new("RGBA",(tw+2*pad,th+2*pad))
-                    g=ImageDraw.Draw(tile)
-                    radius=core.box_radius(tw,th,core.bg_round(layer)) if custom_box else 3
-                    if bg:
-                        g.rounded_rectangle((pad,pad,pad+tw-1,pad+th-1),radius=radius,fill=bg)
-                        if tail:g.polygon([(pad+a_,pad+b_) for a_,b_ in tail],fill=bg)
-                    ox,oy=(tw-(r-l))/2-l+pad,(th-(b-t))/2-t+pad
-                    if gl:                                         # ruc sang: chu vien day mau sang, lam mo, nam duoi chu (giong \blur luc xuat)
-                        glow=Image.new("RGBA",tile.size);gd=ImageDraw.Draw(glow)
-                        gd.multiline_text((ox,oy),caption,font=face,align="center",fill=(0,0,0,0),stroke_width=max(1,gl//2),stroke_fill=X["glow"])
-                        glow=glow.filter(ImageFilter.GaussianBlur(max(1,gl/2.4)));tile.alpha_composite(glow)
-                    if shadow and not any(core.char_anims(layer)):
-                        sd=float(X.get("shd",5) or 0)*h/1080 if "shadow" in X else 2
-                        sd=max(1,round(sd*.7))
-                        g.multiline_text((ox+sd,oy+sd),caption,font=face,align="center",fill=X.get("shc") or "#080910")
-                    ks=core.kara_times(layer);lines=caption.split("\n")
-                    if ks and sum(len(x.split()) for x in lines)==len(ks):          # Tu dung: to sang tu dang doc (cung moc voi \k khi xuat)
-                        said=core.kara_spoken(layer,self.t);hl=core.kara_colour(layer);wi=0
-                        lh=(b-t)/max(1,len(lines));widest=max(face.getlength(x) for x in lines)
-                        for li,line in enumerate(lines):
-                            cx=ox+(widest-face.getlength(line))/2;cy=oy+li*lh
-                            for wd in line.split():
-                                g.text((cx,cy),wd,font=face,fill=hl if wi<said else fg,stroke_width=sw,stroke_fill=outline)
-                                cx+=face.getlength(wd+" ");wi+=1
-                    elif any(core.char_anims(layer)):                                  # kieu chay tung chu / tung tu: cung moc thoi gian voi ban xuat (char_state)
-                        ki,kl,ko=core.char_anims(layer)
-                        units=core.char_units(caption,any(k in core._WORD_ANIMS for k in (ki,ko) if k))
-                        n=sum(1 for _,sp in units if not sp);ui=0
-                        lh=(b-t)/max(1,len(lines));widest=max(face.getlength(x_) for x_ in lines)
-                        rgb=lambda c:tuple(int(str(c).lstrip("#")[k:k+2],16) for k in (0,2,4)) if str(c).startswith("#") and len(str(c))==7 else (255,255,255)
-                        li=0;cx=ox+(widest-face.getlength(lines[0]))/2;cy=oy
-                        for txt,sp in units:
-                            if sp:
-                                if "\n" in txt:
-                                    li+=txt.count("\n");li=min(li,len(lines)-1);cx=ox+(widest-face.getlength(lines[li]))/2;cy=oy+li*lh
-                                else:cx+=face.getlength(txt)
-                                continue
-                            al,sc,col=core.char_state(layer,rel,ui,n,ki,kl,ko);ui+=1
-                            al=max(0.,min(1.,al*min(1.,sc)))
-                            if al>.01:
-                                A=int(255*al);fc=rgb(col or fg)+(A,);oc=(rgb(outline)+(A,)) if outline else None
-                                g.text((cx,cy),txt,font=face,fill=fc,stroke_width=sw if oc else 0,stroke_fill=oc)
-                            cx+=face.getlength(txt)
-                    else:g.multiline_text((ox,oy),caption,font=face,align="center",fill=fg,stroke_width=sw,stroke_fill=outline)
+                try:                                                    # ve dung nhu libass luc xuat (edit_textdraw): khung xem bang video
+                    ImageFont.truetype(str(core.resolve_font(token)),12)
+                    tile=edit_textdraw.render(layer if layer.get("font_file") else dict(layer,font_file=str(token)),caption,w,h,self.t)
+                    if tile is None:continue
                     op=core.opacity(layer)
                     if op<1:tile.putalpha(tile.getchannel("A").point(lambda v,op=op:int(v*op)))
                     if X.get("rot"):tile=tile.rotate(-float(X["rot"]),resample=Image.BICUBIC,expand=True)      # xoay chu (giong \frz luc xuat)
