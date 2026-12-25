@@ -126,6 +126,7 @@ export function drawExplain(c, W, H, sc, f, frame, ctx = {}) {
   const fade = Math.min(1, k * 8, (1 - k) * 8);
   c.save();
   if (it.kind !== 'stamp') c.globalAlpha = Math.max(0, Math.min(1, fade));
+  if (/^(map|quote|object|count)$/.test(it.kind)) { const z = 1 + .07 * k; c.translate(W / 2, H / 2); c.scale(z, z); c.translate(-W / 2, -H / 2 - H * .01 * k); }   // thẻ toàn khung đẩy máy chậm vào, không đứng yên như ảnh tĩnh
   const full = it.kind === 'stamp' ? stamp(c, W, H, it, k) : it.kind === 'count' ? count(c, W, H, it, k, ctx.kitA) : it.kind === 'map' ? map(c, W, H, it, k, ctx.era) : it.kind === 'card' ? card(c, W, H, it, k, ctx.kitOf && ctx.kitOf(it.who), frame) : it.kind === 'quote' ? quote(c, W, H, it, k) : it.kind === 'object' ? object(c, W, H, it, k) : it.kind === 'fact' ? fact(c, W, H, it, k) : false;
   c.restore(); return full;
 }
