@@ -95,7 +95,7 @@ def toggle_fav(kind, name, path=None):
     return name in cur
 
 
-VOICE_CATS = ("Tất cả", FAV, "Tiếng Việt", "Tiếng Anh", "Tiếng Trung", "Nhật · Hàn", "Ngôn ngữ khác", "★ Clone", "CapCut", "Microsoft")
+VOICE_CATS = ("Tất cả", FAV, "Tiếng Việt", "VieNeu", "CapCut", "Microsoft", "★ Clone", "Tiếng Anh", "Tiếng Trung", "Nhật · Hàn", "Ngôn ngữ khác")
 _LANG_CAT = {"vi": "Tiếng Việt", "en": "Tiếng Anh", "zh": "Tiếng Trung", "yue": "Tiếng Trung", "ja": "Nhật · Hàn", "ko": "Nhật · Hàn"}
 
 
@@ -137,7 +137,7 @@ def voices(labels, cat="Tất cả", query="", favs=(), keep_first=()):
         src, name, lang = voice_info(v)
         if cat == FAV and v not in fs:
             continue
-        if cat in ("CapCut", "Microsoft") and src != cat:
+        if cat in ("VieNeu", "CapCut", "Microsoft") and src != cat:
             continue
         if cat not in ("Tất cả", FAV, "CapCut", "Microsoft") and voice_cat(v) != cat:
             continue

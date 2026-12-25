@@ -56,6 +56,7 @@ def _boot(pct, text):
 
 _boot(6, "Đang nạp thư viện…")
 import appinfo, suite, tabs, audio, textplan, jobs, projects, conwin, align, gop, tools, voicefx, blurfx, blurui, speakers, engine as eng
+import vieneu_voices
 _boot(22, "Đang nạp công cụ…")
 import local_align, edit_style, workdir
 import looks as L, substyle, donate, licensing, licensepage, themepage      # licensepage: tab Ban quyen (nap qua tabs.py) - import tinh de Nuitka dong goi
@@ -180,6 +181,10 @@ class Job:
 
 _MS_FETCHING = False
 
+
+def _low_first(s):
+    """«Giọng VieNeu» -> «giọng VieNeu» (chi ha chu dau, giu ten rieng)."""
+    return s[:1].lower() + s[1:]
 
 class App(tk.Tk):
     def __init__(self):
@@ -2190,6 +2195,12 @@ class App(tk.Tk):
         """2.6.35: moi giong co san trong AutoStudio cho nut doc chu cua Edit (kieu thu vien giong CatCut / CapCut):
         giong CapCut (Voice.json) + giong Microsoft (edge-tts, nhieu ngon ngu). Nhan dang «Nguon · ten · ma»."""
         out = []
+        try:                                             # giong Viet co san cua VieNeu: offline, khong goi dich vu nao
+            from ninhdon import tab as _ntab
+            out += vieneu_voices.catalog(_ntab.data_dir())
+        except Exception as e:
+            eng.log("edit_voice_catalog VieNeu: %r" % e)
+            out += vieneu_voices.catalog()
         try:
             import json as _json
             cat = _json.load(open(os.path.join(APP_DIR, "Voice.json"), encoding="utf-8"))
@@ -2251,12 +2262,13 @@ class App(tk.Tk):
         if voice and str(voice).startswith("Microsoft · "):
             return self.edge_tts_for_edit(items, done, str(voice).rsplit(" · ", 1)[-1])
         capcut_type = str(voice).rsplit(" · ", 1)[-1] if voice and str(voice).startswith("CapCut · ") else None
-        if voice and str(voice).startswith("★ "):
-            cname = str(voice)[2:]
-            clone = self.clone_voices()
+        preset = vieneu_voices.name_of(voice)
+        if preset or (voice and str(voice).startswith("★ ")):
+            cname = preset or str(voice)[2:]
+            clone = vieneu_voices.PresetReader(self.clone_voices()) if preset else self.clone_voices()
             why = clone.check([cname])
             if why:
-                messagebox.showinfo("Giọng ★", why, parent=self)
+                messagebox.showinfo("Giọng VieNeu" if preset else "Giọng ★", why, parent=self)
                 return None
         elif not self.voice_ready():
             return None
@@ -2274,7 +2286,7 @@ class App(tk.Tk):
                     clone.close()                                            # tha model giong ★ khoi RAM
             if clone is None:
                 self.q.put(("api", "API CapCut · hoạt động", GREEN))
-            job.done(res, "Đã đọc %d dòng chữ trong Edit%s." % (len(res), (" bằng giọng ★ " + cname) if cname else ""))
+            job.done(res, "Đã đọc %d dòng chữ trong Edit%s." % (len(res), (" bằng %s %s" % (_low_first(getattr(clone, "tag", "Giọng ★")), cname)) if cname else ""))
             job.call(lambda: done(res))
         return self.launch("text", "Đọc chữ trong Edit", fn, need_engine=clone is None, start_text="Đang đọc chữ…")
 

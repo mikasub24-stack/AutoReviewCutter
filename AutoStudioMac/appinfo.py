@@ -7,7 +7,7 @@ NAME = "Auto Studio"
 SLUG = "AutoStudio"                           # ten tep / thu muc / exe (khong dau cach)
 TAGLINE = "Dịch · Lồng tiếng · Khớp hình"
 SUBTITLE = "Giọng CapCut theo tệp SRT, chèn thẳng vào project, tự căn chỉnh video theo lời đọc"
-VERSION = "2.6.39"
+VERSION = "2.6.40"
 OLD_NAMES = ("CapCutTTS",)                    # ten cu: thu muc du lieu cu duoc chuyen sang ten moi lan dau chay
 TRACK = "TTS_CapCut"                          # ten track audio trong CapCut (giu nguyen de project cu van nhan ra)
 BAK_TAG = ".bak_autostudio_"                     # duoi ban sao luu draft_content.json
@@ -40,6 +40,15 @@ def self_cmd(args=()):
 
 # Lich su phien ban (moi nhat truoc). Hien trong hop thoai 'Có gì mới' va ghi vao README.
 CHANGELOG = [
+    ("2.6.40", [
+        "Edit: thanh kéo kiểu CapCut: núm trắng, ô số bấm vào để gõ, nhãn nằm trên thanh.",
+        "Edit: chữ có ô Phông chữ và Cỡ chữ nằm ngay dưới Nội dung.",
+        "Edit: tab «Đọc» là lưới giọng ô tròn như CapCut, nút «Chuyển thành giọng nói» ghim dưới.",
+        "Edit: thêm 25 giọng Việt VieNeu đọc offline (cần cài gói giọng một lần như giọng ★).",
+        "Edit: sửa lỗi bấm giọng CapCut / Microsoft trong lưới mà vẫn đọc bằng giọng cũ.",
+        "Edit: nút «👁 Xem gốc»: giữ chuột để xem hình gốc, thả ra về hình đã chỉnh.",
+        "Edit: tab Âm thanh của clip có «Chuẩn hóa độ lớn» (-14 LUFS), nghe ở bản xuất.",
+    ]),
     ("2.6.39", [
         "Edit: giao diện kiểu CapCut: thanh tab ngang có biểu tượng trên kho tư liệu (Tư liệu, Âm thanh, Văn bản, Nhãn dán, Hiệu ứng, Chuyển cảnh, Bộ lọc, Chú thích, Điều chỉnh, Phím tắt).",
         "Edit: Bộ lọc, Hiệu ứng, Chuyển cảnh có cột nhóm bên trái, ô tìm (gõ không dấu cũng được) và ★ Yêu thích (chuột phải vào ô).",

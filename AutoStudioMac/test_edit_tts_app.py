@@ -76,6 +76,37 @@ class TtsForEdit(unittest.TestCase):
         finally:
             jobs.run_edit_tts = real
 
+    def test_vieneu_preset_voice_reads_offline_without_a_sample_file(self):
+        me, launched, queue = self.make(ready=False)
+        seen, calls = {}, []
+        class Voices:
+            def check_env(self, what):
+                return ""
+            def synth_many(self, texts, name, *a, **kw):
+                calls.append((name, kw.get("preset")))
+                return []
+            def close(self):
+                calls.append("close")
+        me.clone_voices = lambda: Voices()
+        real = jobs.run_edit_tts
+
+        def fake(engine, items, voice, rate, *a, **kw):
+            seen.update(engine=engine, name=kw["clone_name"])
+            kw["clone"].synth_many(["x"], kw["clone_name"])
+            return [dict(path="a.wav", start=0., slot=1., dur=1., text="x")]
+        jobs.run_edit_tts = fake
+        try:
+            label = APP.vieneu_voices.label("Trúc Ly")
+            self.assertEqual(APP.App.tts_for_edit(me, [("x", 0., 1.)], lambda res: None, voice=label), "job")
+            lane, title, fn, k = launched[0]
+            self.assertFalse(k["need_engine"])
+            done = []
+            fn(SimpleNamespace(prog=lambda *a: None, cancel=lambda: False, done=lambda res, msg, color=None: done.append(msg), call=lambda f: None))
+            self.assertEqual((seen["engine"], seen["name"], calls), (None, "Trúc Ly", [("Trúc Ly", True), "close"]))
+            self.assertIn("giọng VieNeu Trúc Ly", done[0])
+        finally:
+            jobs.run_edit_tts = real
+
     def test_missing_clone_file_explains_and_starts_nothing(self):
         me, launched, _ = self.make()
         shown = []

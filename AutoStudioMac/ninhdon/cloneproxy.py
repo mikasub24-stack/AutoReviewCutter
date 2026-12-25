@@ -68,11 +68,15 @@ class CloneVoices:
         missing = [n for n in names if n not in self.names()]
         if missing:
             return "Không thấy file mẫu của giọng ★ %s (đã xóa?). Chọn giọng khác hoặc thêm lại ở tab «Trình đọc văn bản»." % ", ".join(missing)
+        return self.check_env("Giọng ★")
+
+    def check_env(self, what="Giọng ★"):
+        """Moi truong VieNeu da san sang chua (giong ★ va giong co san deu can): '' neu duoc, nguoc lai la cau giai thich."""
         if self.eng is not None and getattr(self.eng, "alive", False):
             return ""
         py = self.python()
         if not py:
-            return "Giọng ★ cần môi trường VieNeu (cài một lần ở tab «Trình đọc văn bản»: bấm «Cài đặt»). Chưa cài nên chưa đọc được."
+            return "%s cần môi trường VieNeu (cài một lần ở tab «Trình đọc văn bản»: bấm «Cài đặt»). Chưa cài nên chưa đọc được." % what
         if not E.has_vieneu(py):
             return "Môi trường giọng nói có nhưng thiếu VieNeu-TTS. Mở tab «Trình đọc văn bản» và bấm «Cài đặt» để cài thêm."
         return ""
@@ -101,16 +105,26 @@ class CloneVoices:
             self.owned = None
 
     # ------------------------------------------------------------ doc
-    def synth_many(self, texts, name, cancel, decode, progress=None, log=lambda s: None, limit=SPOKEN_LIMIT, af=None, trim=True, comma=0.0):
+    def synth_many(self, texts, name, cancel, decode, progress=None, log=lambda s: None, limit=SPOKEN_LIMIT, af=None, trim=True, comma=0.0, preset=False):
         """texts: list chu. decode(path, trim, af, cancel) -> PCM (audio.decode). -> (res{k: PCM}, errs{k: Exception}); doc lan luot (mot tien trinh, mot model).
         Moi cau chia theo cau / doan <= limit ky tu (cau tieng Anh co so thi doi so sang chu), cac doan noi bang 0,12 giay lang;
         comma > 0: them nghi nhe o dau phay / dau cau trong cau (moi ve doc rieng)."""
         import numpy as np, audio, textplan
-        err = self.check([name])
+        err = self.check_env("Giọng VieNeu") if preset else self.check([name])
         if err:
             raise CloneError(err)
         eng = self._engine(log)
-        vpath = self.path_of(name)
+        if preset:
+            have = [str(r[1]) for r in (getattr(eng, "presets", None) or []) if len(r) >= 2]
+            if have and name not in have:
+                raise CloneError("bộ giọng trong máy chưa có «%s». Mở tab «Trình đọc văn bản» bấm «Cài đặt» để cập nhật, hoặc chọn giọng khác." % name)
+            if have:
+                try:                                             # ghi lai de luoi giong lan sau hien dung bo dang cai
+                    with open(self.p("vieneu_presets.json"), "w", encoding="utf-8") as fh:
+                        json.dump([list(r[:2]) for r in eng.presets], fh, ensure_ascii=False)
+                except OSError:
+                    pass
+        vpath = "" if preset else self.path_of(name)
         res, errs = {}, {}
         tmpd = tempfile.mkdtemp(prefix="autostudio_clone_")
         wav = os.path.join(tmpd, "chunk.wav")
@@ -128,7 +142,7 @@ class CloneVoices:
                         if typ == "pause":
                             wait = part                                  # nghi nhe o dau phay: dung cho doan chu ke tiep
                             continue
-                        eng.speak(part, "custom", name, vpath, wav)
+                        eng.speak(part, "preset" if preset else "custom", name, vpath, wav)
                         a = decode(wav, trim, af, cancel)
                         if len(a) < audio.SR * 0.05:
                             raise CloneError("giọng ★ trả về âm thanh rỗng cho: " + part[:40])
@@ -149,5 +163,5 @@ class CloneVoices:
                 shutil.rmtree(tmpd, ignore_errors=True)
             except Exception:
                 pass
-        log("Đọc %d câu bằng giọng ★ %s mất %.1f giây" % (len(texts), name, time.time() - t0))
+        log("Đọc %d câu bằng giọng %s %s mất %.1f giây" % (len(texts), "VieNeu" if preset else "★", name, time.time() - t0))
         return res, errs

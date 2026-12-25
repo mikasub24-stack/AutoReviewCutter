@@ -426,6 +426,18 @@ class ProTk(unittest.TestCase):
         pg._tts_voices()                                                         # giong ★ da bi xoa: tu ve giong mac dinh
         self.assertEqual(pg.tts_voice.get(), "Giọng đang chọn ở tab Lồng tiếng")
 
+    def test_every_voice_picked_in_the_grid_is_the_one_that_reads(self):
+        pg = self.page
+        self._texts()
+        pg.sel = ("layers", 0)
+        got = []
+        pg.app = SimpleNamespace(tts_for_edit=lambda items, cb, voice=None: got.append(voice))
+        picks = ["CapCut · Cô gái hoạt ngôn (vi-VN) · BV074_streaming", "Microsoft · Hoài My (vi-VN) · vi-VN-HoaiMyNeural", "VieNeu · Trúc Ly (vi-VN) · Trúc Ly"]
+        for v in picks:
+            pg.tts_voice.set(v)
+            pg.read_text_layers("one")
+        self.assertEqual(got, picks)
+
     def test_no_text_or_no_engine_says_so_and_does_nothing(self):
         pg = self.page
         pg.p["layers"] = []

@@ -107,7 +107,7 @@ class Page(tk.Frame):
            **{"adj_"+k:(0,100,1,"%d",None,0,True) for k in edit_fx.KEYS},"adj_vfxa":(0,100,1,"%d",None,edit_vfx.DEFAULT_AMOUNT,True),"adj_vfxs":(edit_vfx.SPEED_MIN,edit_vfx.SPEED_MAX,.05,"%.2f×",None,1.,True),"adj_trd":(edit_vfx.TRD_MIN,edit_vfx.TRD_MAX,.05,"%.2fs",None,.5,True),
            "adj_fi":(0,30,.1,"%.1fs",None,0,True),"anim_di":(.1,3,.05,"%.2fs",None,.5,False),"anim_do":(.1,3,.05,"%.2fs",None,.4,False),"adj_fo":(0,30,.1,"%.1fs",None,0,True),
            "zoom":(10,400,1,"%d%%",None,100,True),"ox":(-100,100,1,"%d%%",0,0,True),"oy":(-100,100,1,"%d%%",0,0,True),
-           "gain":(0,core.VOICE_GAIN_MAX,.05,lambda v:"%d%%"%round(v*100),None,None,False),"semitones":(-12,12,.5,"%+.1f",0,0,False)}
+           "gain":(0,core.VOICE_GAIN_MAX,.05,lambda v:"%d%%"%round(v*100),None,None,False),"size":(1,28,.1,"%g",None,4.8,True),"semitones":(-12,12,.5,"%+.1f",0,0,False)}
     SPEED_CLIP=(.25,.5,.75,1.,1.5,2.,3.,4.)         # nut toc do kieu CapCut (clip hang Video)
     SPEED_VOICE=(.5,.75,1.,1.25,1.5,2.)             # nut toc do cua lop am thanh (so voi toc do goc cua tep)
     SLIDERS={"opacity":(10,100,"%d%%"),"strength":(1,35,"%d"),"bg_round":(0,100,"%d%%")}       # Độ mờ lớp / độ mờ che mờ: thanh kéo thay cho ô gõ số (lo, hi, định dạng chữ hiện bên trái)
@@ -627,7 +627,7 @@ class Page(tk.Frame):
             lb.pack(side="left",padx=(0,4));lb.bind("<Button-1>",lambda e,k=key:self.show_text_tab(k));self.text_tab_labels[key]=lb
         self.clip_tabs=tk.Frame(pane,bg=PANEL);self.clip_tab_labels={};self._clip_tab="basic"       # clip / video chong: tab kieu CapCut «Video | Âm thanh | Tốc độ | Điều chỉnh | Hiệu ứng»
         for key,label in self.CLIP_TABS:
-            lb=tk.Label(self.clip_tabs,text=label,bg=PANEL,fg=MUTED,font=(UI,9,"bold"),padx=4,pady=4,cursor="hand2")
+            lb=tk.Label(self.clip_tabs,text=label,bg=PANEL,fg=MUTED,font=(UI,8,"bold"),padx=3,pady=4,cursor="hand2")
             lb.grid(row=0,column=len(self.clip_tab_labels),padx=(0,1));lb.bind("<Button-1>",lambda e,k=key:self.show_clip_tab(k));self.clip_tab_labels[key]=lb
         self.clip_sub=tk.Frame(pane,bg=PANEL2);self.clip_sub_labels={}       # tab «Video»: «Cơ bản» | «Mặt nạ»
         for key,label in (("basic","Cơ bản"),("bg","Xóa nền"),("mask","Mặt nạ"),("smooth","Làm mịn")):
@@ -639,6 +639,10 @@ class Page(tk.Frame):
         self.clip_dn=tk.BooleanVar(value=False);self.clip_stab=tk.BooleanVar(value=False)
         self._dn2=T.Switch(arow_,"Giảm tiếng ồn",self.clip_dn,font=FONTS);self._dn2.pack(side="left")
         for w_ in (self._dn2.cv,self._dn2.lb):w_.bind("<ButtonRelease-1>",lambda e:self.after(30,lambda:self.set_clip_flag("dn",self.clip_dn.get())),add="+")
+        lrow_=tk.Frame(self.clip_audio_box,bg=PANEL);lrow_.pack(anchor="w",pady=(2,2))
+        self.clip_ln=tk.BooleanVar(value=False)
+        self._ln=T.Switch(lrow_,"Chuẩn hóa độ lớn",self.clip_ln,font=FONTS);self._ln.pack(side="left")
+        for w_ in (self._ln.cv,self._ln.lb):w_.bind("<ButtonRelease-1>",lambda e:self.after(30,lambda:self.set_clip_flag("ln",self.clip_ln.get())),add="+")
         brow_=tk.Frame(self.clip_audio_box,bg=PANEL);brow_.pack(anchor="w",pady=(2,2))
         T.Btn(brow_,"♪ Tách âm thanh",lambda:self.detach_audio(),kind="soft",padx=8,pady=4,font=FONTS).pack(side="left")
         self._make_clip_anim(pane)
@@ -648,9 +652,9 @@ class Page(tk.Frame):
             T.Btn(self.align_box,ic,lambda k=k:self.align_to(k),kind="soft",padx=6,pady=2,font=FONTS).pack(side="left",padx=1)
         self.smooth_box=tk.Frame(pane,bg=PANEL)               # tab «Làm mịn»: lam min da, cai thien chat luong, on dinh hinh
         r_=tk.Frame(self.smooth_box,bg=PANEL);r_.pack(fill="x",pady=2)
-        tk.Label(r_,text="Làm mịn da",bg=PANEL,fg=MUTED,anchor="w",width=11,font=FONTS).pack(side="left")
+        tk.Label(r_,text="Làm mịn da",bg=PANEL,fg=MUTED,anchor="w",font=FONTS).pack(fill="x")
         self.sm_var=tk.StringVar(self,value="0")
-        edit_slider.GlossSlider(r_,self.sm_var,0,100,step=1,fmt="%d",default=0,live=lambda v:self.set_clip_num("sm",v),done=lambda:self.set_clip_num("sm",None,final=True),width=100).pack(side="right",fill="x",expand=True,padx=(4,0))
+        edit_slider.GlossSlider(r_,self.sm_var,0,100,step=1,fmt="%d",default=0,live=lambda v:self.set_clip_num("sm",v),done=lambda:self.set_clip_num("sm",None,final=True),width=100).pack(fill="x")
         self.enh_var=tk.BooleanVar(value=False);self.stab2_var=tk.BooleanVar(value=False)
         for text,var,key in (("Cải thiện chất lượng",self.enh_var,"enh"),("Ổn định hình ảnh",self.stab2_var,"stab")):
             r_=tk.Frame(self.smooth_box,bg=PANEL);r_.pack(fill="x",pady=2)
@@ -682,7 +686,7 @@ class Page(tk.Frame):
                     cell.bind("<Leave>",lambda e,f=field,n=name:self._tile_stop(f,n),add="+")
                 self.anim_tile_cells[(field,name)]=cell
             for c_ in range(3):grid.columnconfigure(c_,weight=1)
-        for name,caption in (("text","Nội dung"),("font","Font chữ"),("size","Cỡ chữ (%)"),("start",""),("end",""),("opacity","Độ mờ"),("bg_round","Bo góc nền"),("speed","Tốc độ"),("gain","Âm lượng"),("voice_fx","Bộ lọc giọng"),("voice_eff","Hiệu ứng giọng"),("semitones","Tông giọng"),("adj_fi","Mờ dần vào"),("adj_fo","Mờ dần ra"),("strength","Độ mờ"),
+        for name,caption in (("text","Nội dung"),("font","Phông chữ"),("size","Cỡ chữ (%)"),("start",""),("end",""),("opacity","Độ mờ"),("bg_round","Bo góc nền"),("speed","Tốc độ"),("gain","Âm lượng"),("voice_fx","Bộ lọc giọng"),("voice_eff","Hiệu ứng giọng"),("semitones","Tông giọng"),("adj_fi","Mờ dần vào"),("adj_fo","Mờ dần ra"),("strength","Độ mờ"),
                              ("anim_in","Hiệu ứng vào"),("anim_loop","Hiệu ứng lặp"),("anim_out","Hiệu ứng ra"),("anim_di","Thời lượng vào"),("anim_do","Thời lượng ra"),
                              ("zoom","Thu phóng"),("ox","Lệch ngang"),("oy","Lệch dọc"),
                              ("sec_adj","MÀU SẮC"),("adj_flt","Bộ lọc màu"),("adj_br","Độ sáng"),("adj_ct","Tương phản"),("adj_sa","Bão hòa"),("adj_wm","Độ ấm"),("adj_hu","Sắc độ"),
@@ -720,26 +724,26 @@ class Page(tk.Frame):
             if name.startswith("sec_"):                          # tieu de nhom (MAU SAC / HIEU UNG)
                 tk.Label(r,text=caption,bg=PANEL,fg=MINT,anchor="w",font=(UI,8,"bold")).pack(fill="x",pady=(6,0));continue
             if name=="speed":                                   # toc do: MOT thanh keo kieu CapCut (keo la doi, bam dup = ve 1×), so hien ben phai
-                tk.Label(r,text=caption,bg=PANEL,fg=MUTED,anchor="w",width=11,font=FONTS).pack(side="left")
+                tk.Label(r,text=caption,bg=PANEL,fg=MUTED,anchor="w",font=FONTS).pack(fill="x")
                 self.speed_bar=edit_slider.GlossSlider(r,self.fields["speed"],core.SPEED_MIN,core.SPEED_MAX,step=.05,fmt=lambda v:"%.2f×"%v,
                                                        default=lambda:self._speed_base(),live=None,done=self._speed_done,width=100)
-                self.speed_bar.pack(side="right",fill="x",expand=True,padx=(4,0));self.gloss["speed"]=self.speed_bar
+                self.speed_bar.pack(fill="x");self.gloss["speed"]=self.speed_bar
                 self.speed_buttons=[];self.speed_kind=None
                 continue
             if name in self.GLOSS:                              # thanh keo bong nho (edit_slider): keo la thay doi, bam dup = dat lai
-                tk.Label(r,text=caption,bg=PANEL,fg=MUTED,anchor="w",width=11,font=FONTS).pack(side="left")
+                tk.Label(r,text=caption,bg=PANEL,fg=MUTED,anchor="w",font=FONTS).pack(fill="x")
                 lo,hi,step,fmt,zero,default,live=self.GLOSS[name]
                 bar=edit_slider.GlossSlider(r,self.fields[name],lo,hi,step=step,fmt=fmt,zero=zero,default=self._gain_default if name=="gain" else default,
                                             live=(lambda v,n=name:self.live_param(n)) if live else None,done=lambda n=name:self.param_done(n),width=100)
-                bar.pack(side="right",fill="x",expand=True,padx=(4,0));self.gloss[name]=bar;continue
-            tk.Label(r,text=caption,bg=PANEL,fg=MUTED,anchor="w",width=14,font=FONTS).pack(side="left")
+                bar.pack(fill="x");self.gloss[name]=bar;continue
             if name in self.SLIDERS:
                 lo,hi,fmt=self.SLIDERS[name]
+                tk.Label(r,text=caption,bg=PANEL,fg=MUTED,anchor="w",font=FONTS).pack(fill="x")
                 var=self.slide_vars[name]=tk.DoubleVar(self,value=hi if name=="opacity" else 16)
-                bar=T.Slider(r,var,lo,hi,step=1,width=150,fmt=fmt);bar.pack(side="right",fill="x",expand=True,padx=(4,0))
+                edit_slider.GlossSlider(r,var,lo,hi,step=1,fmt=fmt,default=None,done=lambda n=name:self.slider_done(n),width=100).pack(fill="x")
                 var.trace_add("write",lambda *a,n=name:self.slider_live(n))
-                bar.bind("<ButtonRelease-1>",lambda e,n=name:self.slider_done(n),add="+")
                 continue
+            tk.Label(r,text=caption,bg=PANEL,fg=MUTED,anchor="w",width=14,font=FONTS).pack(side="left")
             bundle=list(core.bundled_fonts())
             if name=="font":                                      # chon font kieu CapCut: bam thang vao o la hien danh sach, khong mui ten
                 picker=self.font_picker=edit_fontpick.FontPicker(r,self.fields["font"],bundle+sorted(set(font.families(self))-set(bundle)),files={k:str(v) for k,v in core.bundled_fonts().items()},command=self.apply_font)
@@ -760,18 +764,12 @@ class Page(tk.Frame):
         self.voice_all.pack(side="left",padx=(6,0))
         T.Btn(self.voice_buttons,"🎤 Tách giọng / nhạc",self.split_vocals,kind="soft",padx=8,pady=4,font=FONTS).pack(side="left",padx=(6,0))
         self.tts_buttons=tk.Frame(pane,bg=PANEL)             # lop chu: doc bang giong CapCut (giong + toc do dang chon o tab Long tieng)
-        tk.Label(self.tts_buttons,text="CHUYỂN VĂN BẢN THÀNH GIỌNG NÓI",bg=PANEL,fg=MINT,anchor="w",font=(UI,8,"bold")).pack(fill="x",pady=(2,2))
-        top=tk.Frame(self.tts_buttons,bg=PANEL);top.pack(fill="x",pady=(0,4))
-        self.tts_read=T.Btn(top,"🔊 Chuyển thành giọng nói",lambda:self.read_text_layers("sel"),kind="primary",padx=10,pady=5,font=T.FONTB)
-        self.tts_read.pack(side="left")
-        T.Btn(self.tts_buttons,"Đọc tất cả phụ đề",lambda:self.read_text_layers("all"),kind="soft",padx=8,pady=4,font=FONTS).pack(anchor="w",pady=(0,4))
-        T.Btn(self.tts_buttons,"＋ Thêm giọng clone ★",self.add_clone_voice,kind="soft",padx=8,pady=4,font=FONTS).pack(anchor="w",pady=(0,4))
-        vr=tk.Frame(self.tts_buttons,bg=PANEL);vr.pack(fill="x",pady=(0,4))
-        tk.Label(vr,text="Giọng đọc",bg=PANEL,fg=MUTED,anchor="w",width=11,font=FONTS).pack(side="left")
         self.tts_voice=tk.StringVar(value=TTS_AUTO)
-        self.tts_combo=ttk.Combobox(vr,textvariable=self.tts_voice,values=(TTS_AUTO,),state="readonly",width=20,postcommand=self._tts_voices)
-        self.tts_cur=tk.Label(vr,textvariable=self.tts_voice,bg=PANEL,fg=WHITE,anchor="w",font=FONTS,wraplength=180,justify="left");self.tts_cur.pack(side="left",fill="x",expand=True)
-        self._make_voice_grid(self.tts_buttons)          # kho giong dang LUOI kieu CapCut (nhom ngon ngu / nguon, o tim, ★ yeu thich) thay cho danh sach keo dai
+        self.tts_combo=ttk.Combobox(self.tts_buttons,textvariable=self.tts_voice,values=(TTS_AUTO,),state="readonly",width=20,postcommand=self._tts_voices)      # giu danh sach giong (khong hien: chon bang luoi)
+        self._make_voice_grid(self.tts_buttons)          # kho giong dang LUOI kieu CapCut (o tron dai dien + ten, nhom, o tim, ★ yeu thich); nut doc ghim o day bang
+        under=tk.Frame(self.tts_buttons,bg=PANEL);under.pack(fill="x",pady=(0,4))
+        T.Btn(under,"Đọc tất cả phụ đề",lambda:self.read_text_layers("all"),kind="soft",padx=8,pady=4,font=FONTS).pack(side="left")
+        T.Btn(under,"＋ Giọng clone ★",self.add_clone_voice,kind="soft",padx=8,pady=4,font=FONTS).pack(side="left",padx=(6,0))
         self.tts_fx=tk.StringVar(value="Không");self.tts_pitch=tk.StringVar(value="0");self.tts_gain=tk.StringVar(value="1");self.tts_speed=tk.StringVar(value="1")      # kieu giong cho clip MOI (sau do tung clip van chinh rieng o bang tren)
         self.tts_eff=tk.StringVar(value="Không");self.tts_pitch_on=tk.BooleanVar(value=False)      # tab «Đọc văn bản» chi chon giong roi doc; cao do / toc do / am luong / bo loc / hieu ung chinh o line giong sau khi doc
         tk.Label(self.tts_buttons,text="Đọc xong, bấm vào line giọng để chỉnh cao độ, tốc độ, âm lượng, bộ lọc và hiệu ứng.",bg=PANEL,fg=MUTED,font=(UI,8),anchor="w",justify="left",wraplength=240).pack(fill="x",pady=(2,0))
@@ -785,9 +783,9 @@ class Page(tk.Frame):
         T.Switch(arow,"Áp cho mọi clip",self.xform_all,font=FONTS).pack(side="left")
         T.Btn(arow,"Áp ngay",self.apply_xform_all,kind="soft",padx=8,pady=4,font=FONTS).pack(side="left",padx=(10,0))
         crow=tk.Frame(self.xform_buttons,bg=PANEL);crow.pack(anchor="w",pady=(6,0))          # cong cu clip kieu CapCut: cat khung, dong bang khung hinh, tach am thanh
-        T.Btn(crow,"✂ Cắt khung",self.crop_dialog,kind="soft",padx=8,pady=4,font=FONTS).pack(side="left")
-        T.Btn(crow,"❄ Đóng băng",self.freeze_frame,kind="soft",padx=8,pady=4,font=FONTS).pack(side="left",padx=(6,0))
-        T.Btn(crow,"♪ Tách âm thanh",self.detach_audio,kind="soft",padx=8,pady=4,font=FONTS).pack(side="left",padx=(6,0))
+        T.Btn(crow,"✂ Cắt khung",self.crop_dialog,kind="soft",padx=5,pady=4,font=FONTS).pack(side="left")
+        T.Btn(crow,"❄ Đóng băng",self.freeze_frame,kind="soft",padx=5,pady=4,font=FONTS).pack(side="left",padx=(3,0))
+        T.Btn(crow,"♪ Tách tiếng",self.detach_audio,kind="soft",padx=5,pady=4,font=FONTS).pack(side="left",padx=(3,0))
         srow=tk.Frame(self.xform_buttons,bg=PANEL);srow.pack(anchor="w",pady=(4,0))
         for text,var,key in (("Giảm tiếng ồn",self.clip_dn,"dn"),("Ổn định hình",self.clip_stab,"stab")):
             sw=T.Switch(srow,text,var,font=FONTS);sw.pack(side="left",padx=(0,14))
@@ -803,13 +801,13 @@ class Page(tk.Frame):
         self.bg_btn=T.Btn(self.bg_tools,"👤 Xóa nền người",self.remove_person_bg,kind="soft",padx=8,pady=4,font=FONTS);self.bg_btn.pack(side="left")
         T.Btn(self.bg_tools,"Bỏ",self.undo_person_bg,kind="soft",padx=8,pady=4,font=FONTS).pack(side="left",padx=(6,0))
         self.layer_tools=tk.Frame(pane,bg=PANEL)           # video chong: xoa nen mau (phong xanh) kieu CapCut «Xóa nền màu»
-        tk.Label(self.layer_tools,text="Xóa nền màu",bg=PANEL,fg=MUTED,anchor="w",width=11,font=FONTS).pack(side="left")
+        ckrow=tk.Frame(self.layer_tools,bg=PANEL);ckrow.pack(fill="x")
+        tk.Label(ckrow,text="Xóa nền màu",bg=PANEL,fg=MUTED,anchor="w",width=11,font=FONTS).pack(side="left")
         self.ck_var=tk.StringVar(value="Không")
-        ck=ttk.Combobox(self.layer_tools,textvariable=self.ck_var,values=("Không",)+tuple(core.CHROMA),state="readonly",width=10);ck.pack(side="left")
+        ck=ttk.Combobox(ckrow,textvariable=self.ck_var,values=("Không",)+tuple(core.CHROMA),state="readonly",width=10);ck.pack(side="left")
         ck.bind("<<ComboboxSelected>>",lambda e:self.set_layer_key())
         self.ck_sim=tk.DoubleVar(value=.14)
-        tk.Scale(self.layer_tools,variable=self.ck_sim,from_=.02,to=.5,resolution=.01,orient="horizontal",showvalue=False,length=90,bg=PANEL,troughcolor=PANEL2,highlightthickness=0,bd=0,
-                 command=lambda v:self.set_layer_key()).pack(side="left",padx=(8,0))
+        edit_slider.GlossSlider(self.layer_tools,self.ck_sim,.02,.5,step=.01,fmt=lambda v:"%d"%round(v*100),default=.14,live=lambda v:self.set_layer_key(),width=160).pack(fill="x",pady=(3,0))
         self.pitch_control=T.Switch(pane,"Cao độ",self.pitch,font=FONTS)         # kieu CapCut: bat = doi toc do thi cao do doi theo; tat = giu nguyen giong
         for w_ in (self.pitch_control.cv,self.pitch_control.lb):w_.bind("<ButtonRelease-1>",lambda e:self.after(30,self.apply),add="+")
         self.palette_box=tk.Frame(pane,bg=PANEL)
@@ -843,6 +841,7 @@ class Page(tk.Frame):
         self._more_menu=self._new_menu()
         self.more=self._button(self.inspect_actions,"Thêm ▾",lambda:self._popup(self._more_menu,self.more))
         self.more.pack(side="right",padx=1)
+        self.tts_read=T.Btn(self.inspect_actions,"🔊 Chuyển thành giọng nói",lambda:self.read_text_layers("sel"),kind="primary",padx=10,pady=5,font=T.FONTB)      # CapCut «Bắt đầu đọc»: ghim o day, khong phai cuon tim
         self.bind_inspector_wheel(self.scroll_view)
     def fit_inspector(self,event=None):
         view,body=self.scroll_view,self.inspector_body
@@ -869,6 +868,8 @@ class Page(tk.Frame):
         header.pack(side="top",fill="x")
         tk.Label(header,text="Trình phát",bg=PANEL2,fg=WHITE,font=FONTB,anchor="w").pack(side="left",padx=10)
         self._button(header,"Gắn lại" if floating else "Tách cửa sổ",self.dock_player if floating else self.float_player).pack(side="right",padx=5,pady=2)
+        eye=T.Btn(header,"👁 Xem gốc",None,kind="soft",padx=8,pady=3,font=FONTS);eye.pack(side="right",padx=(0,2),pady=2)      # CapCut / CatCut: GIU chuot de xem hinh goc, tha ra ve hinh da chinh
+        eye.bind("<ButtonPress-1>",lambda e:self.show_original(True),add="+");eye.bind("<ButtonRelease-1>",lambda e:self.show_original(False),add="+")
         tr=tk.Frame(parent,bg=PANEL);tr.pack(side="bottom",fill="x",padx=8,pady=(3,5))
         play=T.IconBtn(tr,"play",self.toggle_play,tip="Xem có tiếng · phím cách",size=32);play.pack(side="left")
         now=tk.Label(tr,text="00:00.00",bg=PANEL,fg=T.ACCENT_H,font=FONTB);now.pack(side="left",padx=(10,0))
@@ -989,13 +990,13 @@ class Page(tk.Frame):
             self.txs_sw[key]=sw=tk.Label(r,text="  ",bg=dc,width=3,cursor="hand2",highlightthickness=1,highlightbackground=FRAME);sw.pack(side="right")
             sw.bind("<Button-1>",lambda e,k=key:self.txs_color(k))
             r2=tk.Frame(box,bg=PANEL);r2.pack(fill="x")
-            tk.Label(r2,text="   "+scap,bg=PANEL,fg=MUTED,anchor="w",width=11,font=(UI,8)).pack(side="left")
+            tk.Label(r2,text=scap,bg=PANEL,fg=MUTED,anchor="w",font=(UI,8)).pack(fill="x")
             v=self.txs_vars[sk]=tk.StringVar(self,value="0")
-            edit_slider.GlossSlider(r2,v,lo,hi,step=step,fmt="%g",default=lo,live=lambda v_,k=sk:self.txs_num(k,v_),done=lambda k=sk:self.txs_num(k,None,final=True),width=100).pack(side="right",fill="x",expand=True,padx=(4,0))
+            edit_slider.GlossSlider(r2,v,lo,hi,step=step,fmt="%g",default=lo,live=lambda v_,k=sk:self.txs_num(k,v_),done=lambda k=sk:self.txs_num(k,None,final=True),width=100).pack(fill="x")
         r=tk.Frame(box,bg=PANEL);r.pack(fill="x",pady=(4,0))
-        tk.Label(r,text="Xoay",bg=PANEL,fg=MUTED,anchor="w",width=11,font=FONTS).pack(side="left")
+        tk.Label(r,text="Xoay",bg=PANEL,fg=MUTED,anchor="w",font=FONTS).pack(fill="x")
         v=self.txs_vars["rot"]=tk.StringVar(self,value="0")
-        edit_slider.GlossSlider(r,v,-180,180,step=1,fmt="%g°",default=0,live=lambda v_:self.txs_num("rot",v_),done=lambda:self.txs_num("rot",None,final=True),width=100).pack(side="right",fill="x",expand=True,padx=(4,0))
+        edit_slider.GlossSlider(r,v,-180,180,step=1,fmt="%g°",default=0,live=lambda v_:self.txs_num("rot",v_),done=lambda:self.txs_num("rot",None,final=True),width=100).pack(fill="x")
         tk.Label(box,text="BONG BÓNG",bg=PANEL,fg=MINT,anchor="w",font=(UI,8,"bold")).pack(fill="x",padx=2,pady=(8,2))
         bg_=tk.Frame(box,bg=PANEL);bg_.pack(fill="x");self.bub_cells={}
         for k,(b,name) in enumerate((("","⊘ Bỏ"),)+tuple((b,n) for b,n in core.BUBBLES)):
@@ -1659,9 +1660,11 @@ class Page(tk.Frame):
         tk.Label(sr,text="⌕",bg=PANEL2,fg=MUTED,font=(UI,10)).pack(side="left",padx=(6,2))
         tk.Entry(sr,textvariable=self.voice_query,bg=PANEL2,fg=WHITE,insertbackground=WHITE,relief="flat",bd=0,font=FONTS).pack(side="left",fill="x",expand=True,ipady=3)
         self.voice_query.trace_add("write",lambda *a:self.after_idle(self.draw_voice_grid))
+        self.voice_pick=tk.Label(box,text="",bg=PANEL,fg=WHITE,font=FONTS,anchor="w");self.voice_pick.pack(fill="x",pady=(0,3))
         lf=tk.Frame(box,bg=PANEL);lf.pack(fill="x")
-        cv=self.voice_canvas=tk.Canvas(lf,bg=PANEL,highlightthickness=0,bd=0,height=230)
+        cv=self.voice_canvas=tk.Canvas(lf,bg=PANEL,highlightthickness=0,bd=0,height=self.VOICE_H)
         sc=T.RoundScroll(lf,command=cv.yview);cv.configure(yscrollcommand=sc.set)
+        sc.configure(height=self.VOICE_H)
         sc.pack(side="right",fill="y");cv.pack(side="left",fill="both",expand=True)
         self.voice_tiles=tk.Frame(cv,bg=PANEL);win=cv.create_window(0,0,window=self.voice_tiles,anchor="nw")
         self.voice_tiles.bind("<Configure>",lambda e:cv.configure(scrollregion=cv.bbox("all")))
@@ -1674,6 +1677,23 @@ class Page(tk.Frame):
         self.voice_cells={};self._voice_all=None
         self.tts_voice.trace_add("write",lambda *a:self._paint_voice_grid())
     VOICE_SHOW=150
+    VOICE_COLS=3
+    VOICE_H=330                    # chieu cao khung cuon cua luoi giong
+    VOICE_TILE_H=76
+    def _fit_voice_grid(self):
+        """Luoi giong cao dung bang cho con trong cua bang thuoc tinh (2..5 hang o, khong cat nua o), khong phai cuon ca bang moi thay."""
+        try:
+            step=self.VOICE_TILE_H+4;self.update_idletasks()
+            inner=self.voice_canvas
+            while inner is not None and inner.master is not self.scroll_view:inner=inner.master
+            used=self.voice_canvas.winfo_rooty()-inner.winfo_rooty() if inner is not None else 190
+            rows=max(2,min(5,(self.scroll_view.winfo_height()-used-2)//step))
+            h=rows*step
+            if int(self.voice_canvas.cget("height"))!=h:self.voice_canvas.configure(height=h)
+        except (tk.TclError,AttributeError):pass
+    def _voice_name(self,v):
+        import edit_catalog
+        return edit_catalog.voice_info(v)[1] if v and v!=TTS_AUTO else "ở tab Lồng tiếng"
     def _voice_set_cat(self,c):
         self.voice_cat=c;self.draw_voice_grid()
     def _voice_fav(self,v):
@@ -1681,7 +1701,7 @@ class Page(tk.Frame):
         on=edit_catalog.toggle_fav("voice",v)
         self.say(("Đã thêm giọng vào Yêu thích." if on else "Đã bỏ giọng khỏi Yêu thích."));self.draw_voice_grid()
     def draw_voice_grid(self):
-        """Ve luoi giong: o = ten giong + ngon ngu · nguon; bam = chon giong doc, chuot phai = ★ yeu thich. Toi da 150 o (go de tim them)."""
+        """Ve luoi giong kieu CapCut: o = vong tron dai dien + ten + nguon; bam = chon giong doc, chuot phai = ★ yeu thich. Toi da 150 o (go de tim them)."""
         import edit_catalog
         grid=self.__dict__.get("voice_tiles")
         if grid is None:return
@@ -1696,30 +1716,63 @@ class Page(tk.Frame):
             except tk.TclError:pass
         for w_ in grid.winfo_children():w_.destroy()
         self.voice_cells={}
-        favs=edit_catalog.load_favs().get("voice",[])
+        favs=self._voice_favs=edit_catalog.load_favs().get("voice",[])
         rows=edit_catalog.voices(self._voice_all,self.voice_cat,self.voice_query.get(),favs,keep_first=(TTS_AUTO,))
         for i,v in enumerate(rows[:self.VOICE_SHOW]):
-            if v==TTS_AUTO:txt="Giọng ở tab\nLồng tiếng"
-            else:
-                src,name,lang=edit_catalog.voice_info(v)
-                txt=("★ " if v in favs else "")+name[:22]+"\n"+" · ".join(x for x in (lang,src if src!="★ Clone" else "clone") if x)
-            cell=tk.Label(grid,text=txt,bg=PANEL2,fg=WHITE,font=(UI,8),width=14,height=2,cursor="hand2",highlightthickness=1,highlightbackground=FRAME,justify="center")
-            cell.grid(row=i//2,column=i%2,padx=2,pady=2,sticky="nsew")
+            cell=tk.Canvas(grid,width=60,height=self.VOICE_TILE_H,bg=PANEL,highlightthickness=0,bd=0,cursor="hand2")
+            cell.grid(row=i//self.VOICE_COLS,column=i%self.VOICE_COLS,padx=2,pady=2,sticky="ew")
             cell.bind("<Button-1>",lambda e,v=v:self.tts_voice.set(v))
             if v!=TTS_AUTO:
                 cell.bind("<Button-3>",lambda e,v=v:self._voice_fav(v));cell.bind("<Button-2>",lambda e,v=v:self._voice_fav(v))
+            cell.bind("<Configure>",lambda e,v=v:self._draw_voice_tile(v))
             for ev in ("<MouseWheel>","<Button-4>","<Button-5>"):cell.bind(ev,self._voice_wheel)
-            self.voice_cells[v]=cell
-        for c_ in range(2):grid.columnconfigure(c_,weight=1)
+            self.voice_cells[v]=cell;self._draw_voice_tile(v)
+        for c_ in range(self.VOICE_COLS):grid.columnconfigure(c_,weight=1,uniform="voice")
         n=len(rows)
-        self.voice_count.configure(text=("%d giọng · bấm để chọn, chuột phải = ★"%n)+(" · hiện %d, gõ để tìm thêm"%self.VOICE_SHOW if n>self.VOICE_SHOW else ""))
+        self.voice_count.configure(text=("%d giọng · chuột phải = ★ yêu thích"%n)+(" · hiện %d, gõ để tìm thêm"%self.VOICE_SHOW if n>self.VOICE_SHOW else ""))
         try:self.voice_canvas.yview_moveto(0)
         except tk.TclError:pass
         self._paint_voice_grid()
+    def _draw_voice_tile(self,v):
+        import edit_catalog,vieneu_voices
+        cell=self.__dict__.get("voice_cells",{}).get(v)
+        if cell is None:return
+        try:
+            cell.delete("all")
+            w=cell.winfo_width()
+            if w<=1:w=88
+            h=self.VOICE_TILE_H;on=v==self.tts_voice.get()
+            T.rrect(cell,1,1,w-2,h-2,8,fill=T.mix(PANEL2,"#ffffff",.07) if on else PANEL2,outline=MINT if on else PANEL2,width=2 if on else 1)
+            if v==TTS_AUTO:src,name,tag,letter,color="","Tab Lồng tiếng","mặc định","♪","#5b6272"
+            else:
+                src,name,lang=edit_catalog.voice_info(v)
+                tag={"★ Clone":"clone","VieNeu":"offline","CapCut":"CapCut","Microsoft":"Microsoft"}.get(src,src)
+                if lang and not lang.lower().startswith("vi"):tag+=" · "+lang.split("-")[0].upper()
+                letter=next((ch for ch in name if ch.isalnum()),"?").upper()
+                sex=vieneu_voices.gender(name) if src=="VieNeu" else ""
+                low=" "+edit_catalog.fold(name)+" "
+                if not sex:sex="Nữ" if any(k in low for k in (" nu ","female"," girl"," co gai"," chi "," me ")) else ("Nam" if any(k in low for k in (" nam ","male"," boy"," anh "," ong "," chang ")) else "")
+                palette=("#4f86e8","#d9648a","#9b6bff","#14a38b","#d8893a","#5c7cfa")
+                color="#d9648a" if sex=="Nữ" else ("#4f86e8" if sex=="Nam" else palette[sum(map(ord,name))%len(palette)])
+            cx=w/2.0
+            cell.create_oval(cx-15,6,cx+15,36,fill=color,outline="")
+            cell.create_text(cx,21,text=letter,fill="#ffffff",font=(UI,11,"bold"))
+            short=name if len(name)<=14 else name[:13]+"…"                   # mot dong: o gon nhu CapCut, ten day du hien o dong «Đang chọn»
+            cell.create_text(cx,49,text=short,fill=WHITE,font=(UI,8,"bold" if on else "normal"),justify="center")
+            cell.create_text(cx,h-10,text=tag[:16],fill=MUTED,font=(UI,7))
+            if v in self.__dict__.get("_voice_favs",()):cell.create_text(11,12,text="★",fill="#ffd24a",font=(UI,9))
+            if on:
+                cell.create_oval(w-19,6,w-6,19,fill=MINT,outline="")
+                cell.create_text(w-12.5,12.5,text="✓",fill="#0b0f14",font=(UI,8,"bold"))
+            cell._on=on
+        except tk.TclError:pass
     def _paint_voice_grid(self):
         cur=self.tts_voice.get()
         for v,cell in self.__dict__.get("voice_cells",{}).items():
-            try:cell.configure(bg=MINT if v==cur else PANEL2,fg="#0b0f14" if v==cur else WHITE)
+            if getattr(cell,"_on",None)!=(v==cur):self._draw_voice_tile(v)
+        pick=self.__dict__.get("voice_pick")
+        if pick is not None:
+            try:pick.configure(text="Đang chọn: "+("giọng ở tab Lồng tiếng" if cur==TTS_AUTO else self._voice_name(cur)))
             except tk.TclError:pass
     def _tts_voices(self):
         """Mo o «Giọng đọc»: nap lai danh sach (giong CapCut dang chon + cac giong ★ clone moi them)."""
@@ -1885,10 +1938,10 @@ class Page(tk.Frame):
         self.canim_chips=tk.Frame(box,bg=PANEL);self.canim_chips.pack(fill="x")
         self.canim_grid=tk.Frame(box,bg=PANEL);self.canim_grid.pack(fill="x",pady=(4,0))
         self.canim_dur=tk.Frame(box,bg=PANEL)
-        tk.Label(self.canim_dur,text="Thời lượng",bg=PANEL,fg=MUTED,anchor="w",width=11,font=FONTS).pack(side="left")
+        tk.Label(self.canim_dur,text="Thời lượng",bg=PANEL,fg=MUTED,anchor="w",font=FONTS).pack(fill="x")
         self.canim_dvar=tk.StringVar(self,value="0.5")
         edit_slider.GlossSlider(self.canim_dur,self.canim_dvar,edit_vfx.TRD_MIN,edit_vfx.TRD_MAX,step=.05,fmt="%.2fs",default=.5,live=None,
-                                done=self._canim_dur_done,width=100).pack(side="right",fill="x",expand=True,padx=(4,0))
+                                done=self._canim_dur_done,width=100).pack(fill="x")
         self.canim_cells={}
     def _canim_set(self,k):
         self._canim=k;self.inspect()
@@ -2020,10 +2073,10 @@ class Page(tk.Frame):
         for key,cap,lo,hi,step,fmt,dflt in (("x","Vị trí X",-50,50,.5,"%g%%",0),("y","Vị trí Y",-50,50,.5,"%g%%",0),("rot","Xoay",-180,180,1,"%g°",0),
                                             ("w","Rộng",1,200,1,"%g%%",50),("h","Cao",1,200,1,"%g%%",50),("fe","Làm mờ viền",0,100,1,"%g",0),("rd","Bo góc",0,100,1,"%g",0)):
             r=tk.Frame(box,bg=PANEL);r.pack(fill="x",pady=1);self.mask_rows[key]=r
-            tk.Label(r,text=cap,bg=PANEL,fg=MUTED,anchor="w",width=11,font=FONTS).pack(side="left")
+            tk.Label(r,text=cap,bg=PANEL,fg=MUTED,anchor="w",font=FONTS).pack(fill="x")
             var=self.mask_vars[key]=tk.StringVar(self,value=str(dflt))
             bar=edit_slider.GlossSlider(r,var,lo,hi,step=step,fmt=fmt,default=dflt,live=lambda v,k=key:self.mask_set(k,v),done=lambda k=key:self.mask_set(k,None,final=True),width=100)
-            bar.pack(side="right",fill="x",expand=True,padx=(4,0))
+            bar.pack(fill="x")
         self.mask_hint=tk.Label(box,text="",bg=PANEL,fg=MUTED,font=(UI,8),anchor="w",justify="left",wraplength=240);self.mask_hint.pack(fill="x",pady=(4,0))
     MASK_SCALE={"x":100.,"y":100.,"w":100.,"h":100.,"rot":1.,"fe":1.,"rd":1.}
     def _mask_target(self):
@@ -2120,9 +2173,9 @@ class Page(tk.Frame):
         if run is None:
             self.err(ValueError("Chưa có bộ đọc TTS trong ứng dụng."));return
         voice=self.tts_voice.get()
-        star=voice.startswith("★ ")                                    # giong ★ clone (VieNeu offline); con lai = giong CapCut dang chon o tab Long tieng
-        self.message.set("Đang đọc %d dòng chữ bằng %s…"%(len(items),voice if star else "giọng CapCut"))
-        run(items,self.add_tts_clips,voice=voice) if star else run(items,self.add_tts_clips)
+        picked=bool(voice) and voice!=TTS_AUTO                        # moi giong bam trong luoi (★ / VieNeu / CapCut / Microsoft) deu phai duoc dung
+        self.message.set("Đang đọc %d dòng chữ bằng %s…"%(len(items),"giọng "+self._voice_name(voice) if picked else "giọng đang chọn ở tab Lồng tiếng"))
+        run(items,self.add_tts_clips,voice=voice) if picked else run(items,self.add_tts_clips)
     def _tts_style(self):
         """Kieu giong cho clip TTS moi (o «Bộ lọc giọng / Cao độ / Âm lượng / Tốc độ» ngay duoi nut doc); gia tri loi thi dung mac dinh."""
         def num(var,lo,hi,default):
@@ -2664,7 +2717,7 @@ class Page(tk.Frame):
             self.align_box.pack_forget();self.smooth_box.pack_forget();self.bgtab_box.pack_forget()
         if self.sel and self.sel[0]=="clips" and o and not o.get("gap") and ctab=="basic":
             self.xform_buttons.pack(anchor="w",padx=7,pady=(2,4),before=self.rows_end)
-            self.clip_dn.set(bool(o.get("dn")));self.clip_stab.set(bool(o.get("stab")))
+            self.clip_dn.set(bool(o.get("dn")));self.clip_ln.set(bool(o.get("ln")));self.clip_stab.set(bool(o.get("stab")))
         else:self.xform_buttons.pack_forget()
         try:self._paint_looks()                          # o bo loc / hieu ung / chuyen canh dang dung cua clip duoc to sang
         except Exception:pass
@@ -2673,7 +2726,7 @@ class Page(tk.Frame):
         else:self.kf_bar.pack_forget()
         if data.get("kind")=="video" and self.sel and self.sel[0]=="layers" and ctab=="bg":
             self.ck_var.set(data.get("ck") or "Không");self.ck_sim.set(float(data.get("ck_sim",.14)))
-            self.layer_tools.pack(anchor="w",padx=7,pady=(2,4),before=self.rows_end)
+            self.layer_tools.pack(fill="x",padx=7,pady=(2,4),before=self.rows_end)
         else:self.layer_tools.pack_forget()
         if self.sel and self.sel[0]=="layers" and data.get("kind") in ("image","video") and not data.get("shape") and ctab=="bg":
             self.bg_tools.pack(anchor="w",padx=7,pady=(2,4),before=self.rows_end)
@@ -2706,12 +2759,17 @@ class Page(tk.Frame):
             if not self.__dict__.get("voice_cells"):
                 try:self.draw_voice_grid()
                 except Exception:pass
-            try:self.tts_read.configure(text="🔊 Chuyển thành giọng nói" if len(picked)==1 else "🔊 Chuyển %d dòng thành giọng nói"%len(picked))
+            try:
+                self.tts_read.configure(text="🔊 Chuyển thành giọng nói" if len(picked)==1 else "🔊 Chuyển %d dòng thành giọng nói"%len(picked))
+                self.tts_read.pack(side="left",padx=2)
             except (tk.TclError,AttributeError):pass
-        else:self.tts_buttons.pack_forget()
+            self.after_idle(self._fit_voice_grid)
+        else:
+            self.tts_buttons.pack_forget()
+            if self.__dict__.get("tts_read") is not None:self.tts_read.pack_forget()
         if data.get("kind")=="text" and not tts_tab and self.__dict__.get("_text_tab")!="anim":
-            row=self.inspect_rows.get("text")
-            try:self.palette_box.pack(fill="x",padx=7,pady=(2,4),after=row)          # KIEU CHU (hieu ung chu) ngay duoi o sua chu, nhu CapCut
+            row=self.inspect_rows.get("size")
+            try:self.palette_box.pack(fill="x",padx=7,pady=(2,4),after=row)          # CapCut: Nội dung -> Phông chữ -> Cỡ chữ -> Kiểu chữ
             except tk.TclError:self.palette_box.pack(fill="x",padx=7,pady=(2,0),before=self.rows_end)
             self._paint_txs()
             self.all_button.pack(side="left",padx=2,before=self.more)
@@ -2788,6 +2846,7 @@ class Page(tk.Frame):
             except tk.TclError:pass
     def live_param(self,name):
         """Keo thanh mau / hieu ung / mo dan / thu phong cua clip: ap ngay vao clip va ve lai khung xem (ca lan keo la MOT buoc Ctrl+Z); tha chuot moi dung lai timeline."""
+        if name=="size":return self.size_live()
         if self.__dict__.get("_filling") or not self.sel or self.sel[0]!="clips":return
         if self._export_lock():
             self._filling=True
@@ -2816,6 +2875,20 @@ class Page(tk.Frame):
             try:self._kf_sync()
             except Exception:pass
         if name in ("zoom","ox","oy") and self.sel and self.sel[0]=="clips":self._broadcast_xform(self.sel[1])
+        self.draw(request=False)
+    def size_live(self):
+        """Keo thanh «Cỡ chữ»: ap ngay vao lop chu (va ca bai phu de neu dang «Liên kết»), ve lai khung xem; tha chuot moi dung lai timeline."""
+        if self.__dict__.get("_filling") or not self.sel or self.sel[0]!="layers" or self._export_lock(say=False):return
+        o=self.current()
+        if o is None or o.get("kind")!="text" or self._locked(self.sel,say=False):return
+        try:v=core.clamp(float(str(self.fields["size"].get()).replace(",",".")),1,28)
+        except (ValueError,tk.TclError):return
+        new=round(v/100,4)
+        if abs(new-o.get("size",.048))<5e-4:return
+        if not self.__dict__.get("_slide_undo"):
+            self.checkpoint();self._slide_undo=True
+        o["size"]=new
+        if self.__dict__.get("snap_link",True):core.share_sub_style(self.p["layers"],o,["size"],core.LINKED_STYLE)
         self.draw(request=False)
     def param_done(self,name):
         """Tha thanh keo: thanh clip (ap truc tiep) thi dung lai timeline; thanh khac (am luong, cao do, mo dan cua giong…) thi luu nhu bam «Lưu»."""
@@ -3482,7 +3555,7 @@ class Page(tk.Frame):
         for name,v in (("tts_fx","Không"),("tts_pitch","0"),("tts_gain","1"),("tts_speed","1"),("tts_eff","Không"),("tts_voice",TTS_AUTO)):
             var=self.__dict__.get(name)
             if var is not None:var.set(v)
-        for name,v in (("tts_pitch_on",False),("pitch",False),("xform_all",True),("clip_dn",False),("clip_stab",False)):
+        for name,v in (("tts_pitch_on",False),("pitch",False),("xform_all",True),("clip_dn",False),("clip_ln",False),("clip_stab",False)):
             var=self.__dict__.get(name)
             if var is not None:var.set(v)
         if self.__dict__.get("ck_var") is not None:self.ck_var.set("Không");self.ck_sim.set(.14)
@@ -3860,7 +3933,7 @@ class Page(tk.Frame):
         self.checkpoint()
         if on:c[key]=True
         else:c.pop(key,None)
-        self.message.set({"dn":"Giảm tiếng ồn tiếng gốc của clip: ","stab":"Ổn định hình (chống rung) khi xuất: "}[key]+("bật." if on else "tắt."))
+        self.message.set({"dn":"Giảm tiếng ồn tiếng gốc của clip: ","ln":"Chuẩn hóa độ lớn tiếng gốc (nghe ở bản xuất): ","stab":"Ổn định hình (chống rung) khi xuất: "}[key]+("bật." if on else "tắt."))
         self._autosave_soon();self.draw_timeline()
     def set_layer_key(self):
         if self._export_lock():return
@@ -3891,7 +3964,7 @@ class Page(tk.Frame):
         for i,name in enumerate(("Trái","Trên","Phải","Dưới")):
             r=tk.Frame(top,bg=PANEL);r.pack(fill="x",padx=12,pady=2)
             tk.Label(r,text=name,bg=PANEL,fg=WHITE,width=6,anchor="w",font=FONTS).pack(side="left")
-            tk.Scale(r,variable=vars_[i],from_=0,to=45,resolution=.5,orient="horizontal",length=220,bg=PANEL,fg=MUTED,troughcolor=PANEL2,highlightthickness=0,bd=0,command=push).pack(side="left")
+            edit_slider.GlossSlider(r,vars_[i],0,45,step=.5,fmt="%g",default=0,live=push,width=260).pack(side="left")
         def ratio(rw,rh):
             store=self._tl_store()
             try:sw,sh=core.probe(self.ff(),c["path"])["size"]
@@ -3983,6 +4056,7 @@ class Page(tk.Frame):
         if c is not None:
             m.add_separator()
             m.add_checkbutton(label="Giảm tiếng ồn",onvalue=True,offvalue=False,variable=self.clip_dn,command=lambda:self.set_clip_flag("dn",self.clip_dn.get()))
+            m.add_checkbutton(label="Chuẩn hóa độ lớn tiếng gốc",onvalue=True,offvalue=False,variable=self.clip_ln,command=lambda:self.set_clip_flag("ln",self.clip_ln.get()))
             m.add_checkbutton(label="Ổn định hình (chống rung)",onvalue=True,offvalue=False,variable=self.clip_stab,command=lambda:self.set_clip_flag("stab",self.clip_stab.get()))
         m.add_separator()
         m.add_command(label="🔔 Hiệu ứng âm thanh…",command=lambda:self.sfx_menu(widget))
@@ -4767,6 +4841,9 @@ class Page(tk.Frame):
                 self.q.put(("frame",(key,ImageOps.contain(im,(w,h)),None)))
             except Exception as e:self.q.put(("frame",(key,None,str(e))))
         threading.Thread(target=work,daemon=True).start()
+    def show_original(self,on):
+        """Giu nut «Xem gốc»: khung xem hien khung hinh goc cua clip (khong mau, hieu ung, khung hinh, chu); tha ra ve binh thuong."""
+        self._show_orig=bool(on);self.draw(request=False)
     def draw(self,request=True):
         if self.__dict__.get("drag") is None:
             try:self._kf_follow()
@@ -4774,6 +4851,13 @@ class Page(tk.Frame):
         c=self.preview; x,y,w,h=self.geom()
         if request:self.frame_request(w,h)
         c.delete("all")
+        if self.__dict__.get("_show_orig"):
+            im=Image.new("RGB",(w,h),"black")
+            if self.frame is not None:
+                a=ImageOps.contain(self.frame,(w,h));im.paste(a,((w-a.width)//2,(h-a.height)//2))
+            self.photo=ImageTk.PhotoImage(im);c.create_image(x,y,image=self.photo,anchor="nw")
+            c.create_text(x+10,y+10,text="GỐC",anchor="nw",fill="#ffffff",font=(UI,10,"bold"))
+            return
         im=Image.new("RGB",(w,h),"black");boxes=[]
         hidden={k for k,r in (("image",1),("video",1),("blur",2),("text",3)) if core.lane_flag(self.p,r,"hide")}      # hang bi an (👁 dau hang): khong ve trong khung xem
         if self.frame is not None and not core.lane_flag(self.p,0,"hide"):

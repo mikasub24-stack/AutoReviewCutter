@@ -315,9 +315,9 @@ def main(target):
             fp.label.event_generate("<Button-1>");root.update();fp.label.event_generate("<Button-1>");root.update();assert fp.pop is None,"bam lan hai khong dong danh sach"
             # thanh keo Do mo: keo la ap ngay, mot lan keo = mot buoc Ctrl+Z
             sl=page.slide_vars["opacity"];bar=[w for w in page.inspect_rows["opacity"].winfo_children() if w.winfo_class()=="Canvas"][0];root.update()
-            u0=len(page.undo);w_=bar.winfo_width();bar.event_generate("<Button-1>",x=int(w_*.55),y=12);bar.event_generate("<B1-Motion>",x=int(w_*.75),y=12);root.update()
+            u0=len(page.undo);w_=bar.winfo_width();bar.event_generate("<Button-1>",x=int(w_*.35),y=11);bar.event_generate("<B1-Motion>",x=int(w_*.55),y=11);root.update()
             assert page.p["layers"][-1].get("opacity",1)<.95 and len(page.undo)==u0+1,(page.p["layers"][-1].get("opacity"),len(page.undo)-u0)
-            bar.event_generate("<ButtonRelease-1>",x=int(w_*.75),y=12);root.update();page.do_undo();root.update();assert "opacity" not in page.p["layers"][-1],"Ctrl+Z thanh keo"
+            bar.event_generate("<ButtonRelease-1>",x=int(w_*.55),y=11);root.update();page.do_undo();root.update();assert "opacity" not in page.p["layers"][-1],"Ctrl+Z thanh keo"
             page.remove();root.update()
             page.layer("text",dict(text="Nền trắng bo góc",font="Be Vietnam Pro",font_file="@Be Vietnam Pro",look=ec.PLAIN_LOOK,x=.5,y=.8,size=.06),length=3.)
             page.choose_preset(ec.ROUND_WHITE_LOOK);root.update()

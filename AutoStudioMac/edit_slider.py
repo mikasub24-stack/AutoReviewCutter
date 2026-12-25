@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Thanh keo nho, bo tron, bong cho bang thuoc tinh tab Edit (thay o go so): ong thuy tinh manh + nut truot nho bong, so hien ben phai.
+"""Thanh keo cua bang thuoc tinh tab Edit (kieu CapCut / CatCut): ong manh + nut truot trang nho, o so ben phai (bam vao o de go so).
 `shapes()` la ham THUAN (khong can Tk) tra ve danh sach hinh de ve + de kiem tra; `GlossSlider` la o ve bang tk.Canvas.
 
 Cach dung: GlossSlider(parent, var, lo, hi, step=1, fmt="%d", zero=None, default=0, live=f(value), done=f())
@@ -7,15 +7,17 @@ Cach dung: GlossSlider(parent, var, lo, hi, step=1, fmt="%d", zero=None, default
   zero     gia tri «giua» cua thanh hai chieu (-100..100): phan to mau ve tu giua toi nut. None = to tu dau thanh
   default  gia tri khi bam dup chuot (dat lai)
   live     goi MOI LAN nguoi dung keo doi gia tri (khong goi khi chuong trinh tu dat gia tri)
-  done     goi mot lan khi tha chuot / dat lai"""
+  done     goi mot lan khi tha chuot / dat lai / go xong so"""
+import re
 import tkinter as tk
 
 import theme as T
 
 H = 22                         # chieu cao o (px)
 TRACK = 2.0                    # nua be day ong (mong, phang nhu CapCut)
-VALUE_W = 40                   # be rong cot so ben phai
+VALUE_W = 54                   # be rong o so ben phai
 PAD = 8
+KNOB_W, KNOB_H = 6, 14         # nut truot: vien thuoc trang dung
 
 
 def fraction(v, lo, hi):
@@ -36,9 +38,27 @@ def format_value(v, fmt):
     return fmt(v) if callable(fmt) else fmt % v
 
 
+def _number(text):
+    m = re.search(r"[-+]?\d+(?:[.,]\d+)?", str(text))
+    return float(m.group(0).replace(",", ".")) if m else None
+
+
+def parse_value(text, fmt, lo, hi):
+    """So nguoi dung go vao o so -> gia tri that (cung don vi voi `var`), da kep trong lo..hi; None neu khong phai so.
+    O so hien theo `fmt` (vd am luong 1.5 hien «150%») nen go theo dung don vi dang hien."""
+    num = _number(text)
+    if num is None:
+        return None
+    ref = hi or lo
+    shown = _number(format_value(ref, fmt))
+    if ref and shown:
+        num *= ref / shown
+    return min(hi, max(lo, num))
+
+
 def shapes(w, h, v, lo, hi, bg, zero=None, hover=False, drag=False, colors=T.SEEK_COLORS, off=False):
     """Hinh cua thanh keo kieu CapCut, tinh thuan: [('rrect', x1, y1, x2, y2, r, fill) | ('rect', x1, y1, x2, y2, fill)].
-    Ong phang mong, phan da keo to mau, KHONG co nut (dau nut) - keo / bam o bat ky cho nao tren thanh. `zero` (hai chieu): to tu `zero` den gia tri."""
+    Ong phang mong, phan da keo to mau, nut trang dung o vi tri gia tri. `zero` (hai chieu): to tu `zero` den gia tri."""
     f = fraction(v, lo, hi)
     x0, x1 = float(PAD), float(max(PAD + 1, w - VALUE_W - PAD))
     cy = h / 2.0
@@ -55,6 +75,9 @@ def shapes(w, h, v, lo, hi, bg, zero=None, hover=False, drag=False, colors=T.SEE
         out.append(("rrect", a, cy - th, b, cy + th, th, T.mix(c1, c2, .35) if not drag else T.mix(T.mix(c1, c2, .35), "#ffffff", .2)))
     if zero is not None:                                                   # vach «0» nho o giua cua thanh hai chieu
         out.append(("rect", zx - .5, cy - th - 2, zx + .5, cy + th + 2, T.mix(bg, "#ffffff", .45)))
+    kw, kh = KNOB_W + (2 if (hover or drag) else 0), KNOB_H + (2 if (hover or drag) else 0)
+    knob = T.mix(bg, "#ffffff", .45) if off else "#f4f6fb"
+    out.append(("rrect", kx - kw / 2.0, cy - kh / 2.0, kx + kw / 2.0, cy + kh / 2.0, kw / 2.0, knob))
     return out
 
 
@@ -65,6 +88,7 @@ class GlossSlider(tk.Canvas):
         self.live, self.done = live, done
         self._drag = self._hover = self._off = False
         self._fresh = False
+        self.entry = None                      # o go so (chi co khi dang go)
         self.bind("<Button-1>", self._press)
         self.bind("<B1-Motion>", self._move)
         self.bind("<ButtonRelease-1>", self._release)
@@ -111,9 +135,47 @@ class GlossSlider(tk.Canvas):
     def _wid(self):
         return max(self.winfo_width(), int(self["width"]))
 
+    def _on_box(self, x):
+        return x >= self._wid() - VALUE_W
+
+    def edit_value(self):
+        """Mo o go so ngay tren o gia tri; Enter / bam ra cho khac = ap, Esc = bo."""
+        if self._off or self.entry is not None:
+            return
+        shown = _number(format_value(self.value(), self.fmt))
+        ent = self.entry = tk.Entry(self, justify="center", bd=0, relief="flat", bg=T.INPUT, fg=T.TEXT, insertbackground=T.TEXT,
+                                    highlightthickness=1, highlightbackground=T.ACCENT, highlightcolor=T.ACCENT, font=(T.osx.UI, 9))
+        ent.insert(0, "%g" % shown if shown is not None else "")
+        ent.select_range(0, "end")
+        ent.place(x=self._wid() - VALUE_W + 2, y=1, width=VALUE_W - 3, height=H - 2)
+        for ev in ("<Return>", "<KP_Enter>", "<FocusOut>"):
+            ent.bind(ev, lambda e: self.close_edit(True) or "break")
+        ent.bind("<Escape>", lambda e: self.close_edit(False) or "break")
+        ent.focus_set()
+
+    def close_edit(self, commit):
+        ent, self.entry = self.entry, None
+        if ent is None:
+            return
+        try:
+            text = ent.get()
+            ent.destroy()
+        except tk.TclError:
+            return
+        v = parse_value(text, self.fmt, self.lo, self.hi) if commit else None
+        if v is None or abs(v - self.value()) < 1e-9:
+            return
+        self._set(v)
+        if self.done:
+            self.done()
+
     def _press(self, e):
         if self._off:
             return
+        if self._on_box(e.x):
+            self.edit_value()
+            return "break"
+        self.close_edit(True)
         self._state(drag=True)
         self._fresh = True
         self._set(value_at(e.x, self._wid(), self.lo, self.hi, self.step))
@@ -129,7 +191,7 @@ class GlossSlider(tk.Canvas):
             self.done()
 
     def _reset(self, e=None):
-        if self._off or self.default is None:
+        if self._off or self.default is None or (e is not None and self._on_box(e.x)):
             return
         self._fresh = True
         self._set(self.default_value())
@@ -149,6 +211,7 @@ class GlossSlider(tk.Canvas):
                     self.create_rectangle(s[1], s[2], s[3], s[4], fill=s[5], outline="")
                 else:
                     self.create_oval(s[1], s[2], s[3], s[4], fill=s[5], outline="")
-            self.create_text(w - 2, H / 2, text=format_value(v, self.fmt), anchor="e", fill=T.MUTED if self._off else T.TEXT, font=(T.osx.UI, 9, "bold"))
+            T.rrect(self, w - VALUE_W + 2, 1, w - 1, H - 1, 5, fill=T.mix(bg, "#ffffff", .07), outline="")
+            self.create_text(w - VALUE_W / 2.0 + .5, H / 2, text=format_value(v, self.fmt), anchor="center", fill=T.MUTED if self._off else T.TEXT, font=(T.osx.UI, 9))
         except tk.TclError:
             pass

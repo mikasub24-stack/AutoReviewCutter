@@ -111,6 +111,7 @@ def run_edit_tts(engine, items, voice, rate, limit, trim, folder, progress, canc
     if not todo:
         raise TtsError("không có chữ để đọc")
     pcms = {}
+    tag = getattr(clone, "tag", "Giọng ★")
     if clone is not None:
         why = clone.check([clone_name])
         if why:
@@ -118,17 +119,17 @@ def run_edit_tts(engine, items, voice, rate, limit, trim, folder, progress, canc
         more = {"comma": _comma(comma)} if _comma(comma) > 0 else {}
         try:
             res, errs = clone.synth_many([t for t, _, _ in todo], clone_name, cancel, audio.decode,
-                                         progress=lambda d, n: progress(int(100 * d / max(1, n)), "Giọng ★ %s: dòng %d/%d…" % (clone_name, d, n)), log=log,
+                                         progress=lambda d, n: progress(int(100 * d / max(1, n)), "%s %s: dòng %d/%d…" % (tag, clone_name, d, n)), log=log,
                                          af=_clone_af(rate, pitch, link), trim=trim, **more)
         except Cancelled:
             raise
         except Exception as ex:
             if cancel():
                 raise Cancelled("Đã dừng")
-            raise TtsError("Giọng ★ %s: %s" % (clone_name, ex))
+            raise TtsError("%s %s: %s" % (tag, clone_name, ex))
         if errs:
             k = min(errs)
-            raise TtsError("Giọng ★ %s, dòng %d (%s…): %s" % (clone_name, k + 1, todo[k][0][:30], errs[k]))
+            raise TtsError("%s %s, dòng %d (%s…): %s" % (tag, clone_name, k + 1, todo[k][0][:30], errs[k]))
         pcms = res
     out = []
     for k, (text, start, slot) in enumerate(todo):
@@ -137,7 +138,7 @@ def run_edit_tts(engine, items, voice, rate, limit, trim, folder, progress, canc
             pcm = text_pcm(engine, text, voice, rate, limit, trim, cancel, pitch=pitch, link=link, local_rate=False, comma=comma)
         else:
             if k not in pcms:
-                raise TtsError("Giọng ★ %s không tạo được dòng %d." % (clone_name, k + 1))
+                raise TtsError("%s %s không tạo được dòng %d." % (tag, clone_name, k + 1))
             pcm = pcms[k]
         path = os.path.join(folder, "%s_%03d.wav" % (stamp, k + 1))
         audio.write_wav(path, pcm)

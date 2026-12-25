@@ -51,7 +51,7 @@ class SliderShapes(unittest.TestCase):
         self.assertEqual(S.format_value(25, "%d%%"), "25%")
         self.assertEqual(S.format_value(1.5, lambda v: "%d%%" % round(v * 100)), "150%")
 
-    def test_shapes_are_flat_with_no_knob_and_the_fill_follows_the_value(self):
+    def test_shapes_have_a_knob_and_the_fill_follows_the_value(self):
         bg = "#151823"
         def fill_end(v):
             shapes = S.shapes(200, S.H, v, 0, 100, bg)
@@ -60,13 +60,32 @@ class SliderShapes(unittest.TestCase):
         self.assertLess(fill_end(10), fill_end(50))
         self.assertLess(fill_end(50), fill_end(90))
         shapes = S.shapes(200, S.H, 50, 0, 100, bg)
-        self.assertTrue(all(s[0] in ("rrect", "rect") for s in shapes))       # khong con nut (dau nut) nhu CapCut
-        self.assertLessEqual(len([s for s in shapes if s[0] == "rrect"]), 2)
+        self.assertTrue(all(s[0] in ("rrect", "rect") for s in shapes))
+        rr = [s for s in shapes if s[0] == "rrect"]
+        self.assertEqual(len(rr), 3)                                            # ong, phan da keo, nut truot trang (kieu CapCut)
+        knob = rr[-1]
+        self.assertAlmostEqual((knob[1] + knob[3]) / 2, rr[1][3], delta=.5)     # nut nam o cuoi phan da keo
         for s in shapes:
             self.assertGreaterEqual(min(s[1], s[3]), -1)
             self.assertLessEqual(max(s[1], s[3]), 200 + 1)
             self.assertGreaterEqual(min(s[2], s[4]), -1)
             self.assertLessEqual(max(s[2], s[4]), S.H + 5)
+
+    def test_loudness_switch_adds_the_filter_and_keeps_48_khz(self):
+        import edit_render as core
+        self.assertEqual(core.denoise_chain({}), "")
+        chain = core.denoise_chain({"ln": True, "dn": True})
+        self.assertIn("afftdn", chain)
+        self.assertTrue(chain.endswith("loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000"))
+        self.assertEqual(core.denoise_chain({"ln": True, "gap": 1}), "")
+
+    def test_typed_number_uses_the_unit_that_is_shown(self):
+        pct = lambda v: "%d%%" % round(v * 100)
+        self.assertAlmostEqual(S.parse_value("150", pct, 0, 2), 1.5)          # am luong: go 150 = 150 %
+        self.assertEqual(S.parse_value("250%", "%d%%", 10, 400), 250)
+        self.assertEqual(S.parse_value("-200", "%d", -100, 100), -100)        # ngoai khoang thi kep lai
+        self.assertEqual(S.parse_value("1,5×", "%.2f×", .25, 4), 1.5)
+        self.assertIsNone(S.parse_value("abc", "%d", 0, 100))
 
     def test_two_way_slider_fills_from_the_middle(self):
         bg = "#151823"

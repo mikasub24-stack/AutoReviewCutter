@@ -369,8 +369,11 @@ def chroma_key(im,o):
     out=im.convert("RGBA");arr=np.asarray(out).copy();arr[:,:,3]=(arr[:,:,3]*a).astype("uint8")
     return Image.fromarray(arr,"RGBA")
 def denoise_chain(c):
-    """Giam on tieng goc cua clip (kieu CapCut «Giảm tiếng ồn»)."""
-    return ",highpass=f=60,afftdn=nr=16:nf=-32" if c.get("dn") and not c.get("gap") else ""
+    """Loc tieng goc cua clip: «Giảm tiếng ồn» va «Chuẩn hóa độ lớn» (-14 LUFS, muc YouTube / TikTok), kieu CapCut."""
+    if c.get("gap"):return ""
+    out=",highpass=f=60,afftdn=nr=16:nf=-32" if c.get("dn") else ""
+    if c.get("ln"):out+=",loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000"           # loudnorm nang tan so len 192 kHz: ha lai 48 kHz
+    return out
 def clip_crop(c):
     """(trai, tren, phai, duoi) phan bi cat 0..0,45 cua clip; (0,0,0,0) neu khong cat."""
     v=c.get("crop")
