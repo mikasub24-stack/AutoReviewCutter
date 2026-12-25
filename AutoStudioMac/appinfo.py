@@ -48,6 +48,7 @@ CHANGELOG = [
         "Edit: sửa lỗi bấm giọng CapCut / Microsoft trong lưới mà vẫn đọc bằng giọng cũ.",
         "Edit: nút «👁 Xem gốc»: giữ chuột để xem hình gốc, thả ra về hình đã chỉnh.",
         "Edit: tab Âm thanh của clip có «Chuẩn hóa độ lớn» (-14 LUFS), nghe ở bản xuất.",
+        "Edit: tab Âm thanh của clip có nút «Tách giọng / nhạc».",
     ]),
     ("2.6.39", [
         "Edit: giao diện kiểu CapCut: thanh tab ngang có biểu tượng trên kho tư liệu (Tư liệu, Âm thanh, Văn bản, Nhãn dán, Hiệu ứng, Chuyển cảnh, Bộ lọc, Chú thích, Điều chỉnh, Phím tắt).",

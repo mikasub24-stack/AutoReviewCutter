@@ -645,6 +645,7 @@ class Page(tk.Frame):
         for w_ in (self._ln.cv,self._ln.lb):w_.bind("<ButtonRelease-1>",lambda e:self.after(30,lambda:self.set_clip_flag("ln",self.clip_ln.get())),add="+")
         brow_=tk.Frame(self.clip_audio_box,bg=PANEL);brow_.pack(anchor="w",pady=(2,2))
         T.Btn(brow_,"♪ Tách âm thanh",lambda:self.detach_audio(),kind="soft",padx=8,pady=4,font=FONTS).pack(side="left")
+        T.Btn(brow_,"🎤 Tách giọng / nhạc",lambda:self.split_vocals(),kind="soft",padx=8,pady=4,font=FONTS).pack(side="left",padx=(6,0))
         self._make_clip_anim(pane)
         self.align_box=tk.Frame(pane,bg=PANEL)                # can le kieu CapCut: trai / giua / phai / tren / giua / duoi
         tk.Label(self.align_box,text="Căn lề",bg=PANEL,fg=MUTED,anchor="w",width=11,font=FONTS).pack(side="left")
