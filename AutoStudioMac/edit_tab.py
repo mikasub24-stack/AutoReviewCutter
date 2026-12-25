@@ -5980,7 +5980,7 @@ class Page(tk.Frame):
                 if dimmed:                                          # hang dang an / tat tieng: mo di nhu CapCut
                     body=T.mix(body,T.BG,.55)
                 X0,Y0,X1,Y1=int(gx0),int(top),int(gx1),int(bot)
-                rad=max(0,min(8 if r==0 else 6,(X1-X0)//2,(Y1-Y0)//2))            # bo goc ro nhu CapCut: nhin ra tung doan o ke ho
+                rad=max(0,min(4 if r==0 else 3,(X1-X0)//2,(Y1-Y0)//2))            # bo goc nho nhu CapCut (~4 px): du nhin ra tung doan o ke ho
                 if r==0 and not sel and y-x<4:q.create_rectangle(x,top,y+1,bot,fill=body,outline="");rad=0        # clip rat hep (thu nho het co): to dac, khong vien -> khong thanh dai soc day dac
                 else:q.create_rectangle(X0,Y0,max(X1,X0+1),Y1,fill=body,outline="")
                 grip=key==self.sel and gx1-gx0>=4*HANDLE_W and not multi              # tay nam nam TRONG doan -> chu lui vao
@@ -6087,7 +6087,7 @@ class Page(tk.Frame):
     def _paint_handles(self,q,picked,px,edge):
         """Tay nam trang o hai dau doan dang chon (kieu CapCut): keo de chinh mep, uu tien hon doan ke ben nen khong bi an nham."""
         key,x0,top,x1,bot,a,b=picked
-        x0,x1=int(x0),int(x1);rad=max(0,min(8 if key[0]=="clips" else 6,(x1-x0)//2,int(bot-top)//2))
+        x0,x1=int(x0),int(x1);rad=max(0,min(4 if key[0]=="clips" else 3,(x1-x0)//2,int(bot-top)//2))
         inside=x1-x0>=4*HANDLE_W                          # doan hep: tay nam moc ra ngoai de giua doan con cho de keo di
         for side,visible,h0 in (("left",px(a)>=TL_X-1,x0 if inside else x0-HANDLE_W),("right",px(b)<=edge+1,x1-HANDLE_W if inside else x1)):
             if not visible or key[0]=="clips" and x1-x0<14:continue
