@@ -17,6 +17,7 @@ import edit_ask
 import edit_fontpick
 import edit_fonts
 import edit_adjust
+import edit_blend
 import edit_fx
 import edit_vfx
 import edit_keyframes
@@ -188,10 +189,10 @@ class Page(tk.Frame):
         self.make_workarea()
         timeline_bay=tk.Frame(self.dock,bg=PANEL,highlightbackground=FRAME,highlightthickness=1)
         tall=self.winfo_screenheight()>=900                       # man cao: timeline cao hon de thay ro hinh / song am
-        self.bay_h=(204 if tall else 174)+26                      # +26: thanh tab dong thoi gian
+        self.bay_h=214 if tall else 200                            # hang tab dong thoi gian chi hien khi co tu 2 ban dung
         self.dock.add(timeline_bay,height=self.bay_h,minsize=200,stretch="never")
         self.tl_strip=edit_tabs.Strip(timeline_bay,self);self.tl_strip.pack(fill="x",pady=(2,0),padx=2);self._tl_draw()
-        scr=tk.Frame(timeline_bay,bg=PANEL);scr.pack(fill="x",pady=(1,0))
+        scr=tk.Frame(timeline_bay,bg=PANEL);scr.pack(fill="x",pady=(1,0));self.tl_strip.anchor=scr
         # Thanh cong cu timeline kieu CapCut: chi bieu tuong phang. Trai: chon / cat, hoan tac, tach, xoa trai / phai, xoa, danh dau, cat khung, lat, dong bang, phu de, «⋯».
         def ib(parent,icon,cmd,action,label,side="left",**kw):
             b=T.IconBtn(parent,icon,cmd,tip=self._tip(action,label),kind="flat",size=26);b.pack(side=side,**kw)
@@ -848,6 +849,11 @@ class Page(tk.Frame):
         self.bg_tools=tk.Frame(pane,bg=PANEL)              # anh / video chong: «👤 Xóa nền người» (kieu CapCut «Xóa nền tự động»)
         self.bg_btn=T.Btn(self.bg_tools,"Xóa nền người",self.remove_person_bg,kind="soft",padx=8,pady=4,font=FONTS,icon="person");self.bg_btn.pack(side="left")
         T.Btn(self.bg_tools,"Bỏ",self.undo_person_bg,kind="soft",padx=8,pady=4,font=FONTS).pack(side="left",padx=(6,0))
+        self.blend_box=tk.Frame(pane,bg=PANEL)             # anh / video chong: che do hoa tron (kieu CapCut «Hòa trộn»)
+        tk.Label(self.blend_box,text="Hòa trộn",bg=PANEL,fg=MUTED,anchor="w",width=11,font=FONTS).pack(side="left")
+        self.blend_btn=T.Btn(self.blend_box,"Thường  ▾",lambda:self._popup(self._blend_menu,self.blend_btn),kind="tog",padx=8,pady=3,font=FONTS,minwidth=130)
+        self.blend_btn.pack(side="left");self._blend_menu=self._new_menu()
+        for mode_,name_ in edit_blend.MODES:self._blend_menu.add_command(label=name_,command=lambda m=mode_:self.set_blend(m))
         self.layer_tools=tk.Frame(pane,bg=PANEL)           # video chong: xoa nen mau (phong xanh) kieu CapCut «Xóa nền màu»
         ckrow=tk.Frame(self.layer_tools,bg=PANEL);ckrow.pack(fill="x")
         tk.Label(ckrow,text="Xóa nền màu",bg=PANEL,fg=MUTED,anchor="w",width=11,font=FONTS).pack(side="left")
@@ -2888,6 +2894,11 @@ class Page(tk.Frame):
         if self._kf_target() is not None and ctab in (None,"basic") and not fx_sub and not (data.get("kind")=="text" and self.__dict__.get("_text_tab") in ("anim","tts")):
             self.kf_bar.pack(fill="x",padx=7,pady=(2,4),before=self.rows_end);self._paint_kf()
         else:self.kf_bar.pack_forget()
+        if self.sel and self.sel[0]=="layers" and data.get("kind") in ("image","video") and ctab in (None,"basic"):
+            self.blend_btn.configure(text=edit_blend.NAMES[edit_blend.get(data)]+"  ▾")
+            try:self.blend_box.pack(fill="x",padx=10,pady=(2,4),after=self.inspect_rows.get("opacity"))
+            except tk.TclError:self.blend_box.pack(fill="x",padx=10,pady=(2,4),before=self.rows_end)
+        else:self.blend_box.pack_forget()
         if data.get("kind")=="video" and self.sel and self.sel[0]=="layers" and ctab=="bg":
             self.ck_var.set(data.get("ck") or "Không");self.ck_sim.set(float(data.get("ck_sim",.14)))
             self.layer_tools.pack(fill="x",padx=7,pady=(2,4),before=self.rows_end)
@@ -4110,6 +4121,16 @@ class Page(tk.Frame):
         else:c.pop(key,None)
         self.message.set({"dn":"Giảm tiếng ồn tiếng gốc của clip: ","ln":"Chuẩn hóa độ lớn tiếng gốc (nghe ở bản xuất): ","stab":"Ổn định hình (chống rung) khi xuất: "}[key]+("bật." if on else "tắt."))
         self._autosave_soon();self.draw_timeline()
+    def set_blend(self,mode):
+        """Đổi chế độ hòa trộn của ảnh / video chồng đang chọn (một bước hoàn tác)."""
+        if self._export_lock() or not (self.sel and self.sel[0]=="layers"):return
+        o=self.current()
+        if o is None or o.get("kind") not in ("image","video") or edit_blend.get(o)==mode:return
+        self.checkpoint()
+        if mode:o["blend"]=mode
+        else:o.pop("blend",None)
+        self.blend_btn.configure(text=edit_blend.NAMES[edit_blend.get(o)]+"  ▾")
+        self._autosave_soon();self.draw()
     def set_layer_key(self):
         if self._export_lock():return
         if not (self.sel and self.sel[0]=="layers"):return
@@ -4310,6 +4331,7 @@ class Page(tk.Frame):
     def clip_tool_menu(self,widget):
         m=self._new_menu()
         m.add_command(label="⚡ Tự cắt khoảng lặng, tiếng «ờ, à»…",command=self.auto_cut_dialog)
+        m.add_command(label="＋ Dòng thời gian mới (dựng thêm một bản)",command=self.tl_new)
         m.add_command(label="✂ Cắt khung…",command=self.crop_dialog)
         m.add_command(label="❄ Đóng băng khung hình",command=self.freeze_frame)
         m.add_command(label="♪ Tách âm thanh",command=self.detach_audio)
@@ -5211,6 +5233,10 @@ class Page(tk.Frame):
             c.create_text(x+w/2,y+h/2,text="Thêm video để bắt đầu",fill=MUTED,font=(UI,14))
             if not self.p["layers"]:return
         show=lambda j,o:o["start"]<=self.t<o["end"] or (self.sel==("layers",j) and o["kind"]!="text")      # chu dang chon ma vach phat nam ngoai thoi gian cua no thi KHONG ve (khong de len cau sub dang chay, nhu CapCut)
+        def put_layer(dst,pic,pos,l):             # lop co che do hoa tron: tron voi hinh video phia duoi (cung cong thuc voi ban xuat)
+            mode=edit_blend.get(l)
+            if mode:edit_blend.paste(dst,pic,pos,mode,base=im)
+            else:dst.paste(pic,pos,pic)
         def paint(dst,j,l):                       # mot lop anh / video chong / che mo / hinh ve len anh dst (khung xem; lop «trên phụ đề» ve len lop phu rieng)
             if l["kind"]!="blur":l=edit_keyframes.apply_layer(l,self.t-float(l.get("start",0)))      # khung hinh chinh: vi tri / kich thuoc tai vach phat
             a,b,ww,hh=core.rect(l,w,h,l["kind"]=="blur")
@@ -5235,13 +5261,13 @@ class Page(tk.Frame):
                     except Exception:pass
                 op=core.opacity(l)
                 if op<1:pic.putalpha(pic.getchannel("A").point(lambda v,op=op:int(v*op)))
-                dst.paste(pic,(a+(ww-pic.width)//2,b+(hh-pic.height)//2),pic)
+                put_layer(dst,pic,(a+(ww-pic.width)//2,b+(hh-pic.height)//2),l)
             elif l.get("shape"):                           # hinh ve 2D: ve lai dung kich thuoc hop (cung cong thuc voi luc xuat), net khong bi meo khi co giac
                 try:
                     pic=edit_shapes.render_cached(l["shape"],ww,hh,h).copy()
                     op=core.opacity(l)
                     if op<1:pic.putalpha(pic.getchannel("A").point(lambda v,op=op:int(v*op)))
-                    dst.paste(pic,(a,b),pic)
+                    put_layer(dst,pic,(a,b),l)
                 except ValueError:pass
             else:
                 try:
@@ -5253,7 +5279,7 @@ class Page(tk.Frame):
                         if edit_mask.get(l):p=edit_mask.apply(p,edit_mask.get(l))          # mat na: cung anh mat na voi ban xuat
                         op=core.opacity(l)
                         if op<1:p.putalpha(p.getchannel("A").point(lambda v,op=op:int(v*op)))
-                        dst.paste(p,(a+(ww-p.width)//2,b+(hh-p.height)//2),p)
+                        put_layer(dst,p,(a+(ww-p.width)//2,b+(hh-p.height)//2),l)
                 except (OSError,ValueError):pass
             boxes.append((j,(x+a,y+b,x+a+ww,y+b+hh)))
         for j,l in enumerate(self.p["layers"]):

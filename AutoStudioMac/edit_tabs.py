@@ -149,11 +149,28 @@ class Strip:
         self.cells = []
         self._drag = None
 
+    anchor = None                              # thanh ngay duoi (de hien lai dung cho)
+    _kw = None
+
     def pack(self, **kw):
+        self._kw = kw
         self.frame.pack(**kw)
+
+    def _show(self, on):
+        """Chi co mot dong thoi gian (chua ghim) thi an ca hang cho gon, nhu CapCut; tu hai tro len moi hien."""
+        if self._kw is None:
+            return
+        if not on:
+            self.frame.pack_forget()
+        elif not self.frame.winfo_manager():
+            kw = dict(self._kw)
+            if self.anchor is not None:
+                kw["before"] = self.anchor
+            self.frame.pack(**kw)
 
     def draw(self):
         tk, T, page, c = self.tk, self.T, self.page, self.c
+        self._show(len(page.tl_tabs) > 1 or any(t["pinned"] for t in page.tl_tabs))
         for w in self.row.winfo_children():
             w.destroy()
         self.cells = []

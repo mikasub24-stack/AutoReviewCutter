@@ -4,6 +4,7 @@ from functools import lru_cache
 from pathlib import Path
 
 import edit_adjust
+import edit_blend
 import edit_vfx
 import edit_keyframes as KF
 import edit_mask
@@ -1599,6 +1600,10 @@ def build(ff,p,tmp,encoder,output,opts=None,part="all",window=None,tag=""):
                 o=dict(o,path=os.fspath(mp));o.pop("mask",None)
             except Exception:pass
         enable="enable='"+"+".join(f"between(t,{st:.6f},{en:.6f})" for st,en in times)+"'"
+        mode=edit_blend.get(o) if kind!="blur" else ""
+        def stack(xy):                                   # dat [asset j] len hinh: thuong = overlay; co che do hoa tron = chuoi blend
+            if mode:return edit_blend.chain(j,last,mode,xy,enable,(w,h),fps,t0,dur)
+            return [f"[{last}][asset{j}]overlay={xy}:{enable}[over{j}]"]
         if kind=="blur":
             rad=min(max(1,int(o.get("strength",16))),max(1,min(ww,hh)//4-1))
             f.extend((f"[{last}]split[keep{j}][patch{j}]",f"[patch{j}]crop={ww}:{hh}:{x}:{y},boxblur={rad}:2[patchout{j}]",
@@ -1626,7 +1631,7 @@ def build(ff,p,tmp,encoder,output,opts=None,part="all",window=None,tag=""):
                 head=f"[{idx}:v]setpts=PTS-STARTPTS+{st:.6f}/TB,"
             k=f"min({w}*max(0.02,{WF})/iw,{h}*max(0.02,{HF})/ih)"
             f.extend((f"{head}format=rgba,scale=w='max(2,trunc(iw*{k}/2)*2)':h='max(2,trunc(ih*{k}/2)*2)':eval=frame{mix}[asset{j}]",
-                      f"[{last}][asset{j}]overlay=x='({X})*W-overlay_w/2':y='({Y})*H-overlay_h/2':eval=frame:eof_action=pass:{enable}[over{j}]"))
+                      *stack(f"x='({X})*W-overlay_w/2':y='({Y})*H-overlay_h/2':eval=frame:eof_action=pass")))
             idx+=1
         elif kind=="video":                              # video chong (hinh trong hinh): doc tu diem `in`, hien tu `start` den `end`
             st,en=times[0]
@@ -1651,7 +1656,7 @@ def build(ff,p,tmp,encoder,output,opts=None,part="all",window=None,tag=""):
                 f.append(f"movie={mk},format=gray[mkm{j}];[mkm{j}][asr{j}]scale2ref[mkn{j}][asq{j}];[asq{j}][mkn{j}]alphamerge[asm{j}]")
                 src_lbl=f"[asm{j}]";key=""
             f.extend((f"{src_lbl}"+("format=rgba"+mix if lm else f"scale={ww}:{hh}:force_original_aspect_ratio=decrease,{key}format=rgba{mix}")+f"[asset{j}]",
-                      f"[{last}][asset{j}]overlay=x={x}+({ww}-overlay_w)/2:y={y}+({hh}-overlay_h)/2:eof_action=pass:{enable}[over{j}]"))
+                      *stack(f"x={x}+({ww}-overlay_w)/2:y={y}+({hh}-overlay_h)/2:eof_action=pass")))
             if not mki:vsrc[id(o)]=idx
             idx+=1
         elif has_anim(o) or o["path"].lower().endswith((".gif",".apng")):
@@ -1665,14 +1670,13 @@ def build(ff,p,tmp,encoder,output,opts=None,part="all",window=None,tag=""):
                     else:skip=0.
             pre,chain,xe,ye=anim_image(o,idx,w,h,fps,ww,hh,x,y,st,en,skip,ph,(t0+dur) if window else None)
             cmd.extend((*pre,o["path"]))
-            f.extend((f"[{idx}:v]{chain}[asset{j}]",
-                      f"[{last}][asset{j}]overlay=x='{xe}':y='{ye}':{enable}[over{j}]"))
+            f.extend((f"[{idx}:v]{chain}[asset{j}]",*stack(f"x='{xe}':y='{ye}'")))
             idx+=1
         else:
             cmd.extend(("-i",o["path"]))
             mix=f",colorchannelmixer=aa={opacity(o):.3f}" if opacity(o)<.999 else ""
             f.extend((f"[{idx}:v]scale={ww}:{hh}:force_original_aspect_ratio=decrease,format=rgba{mix}[asset{j}]",
-                      f"[{last}][asset{j}]overlay=x={x}+({ww}-overlay_w)/2:y={y}+({hh}-overlay_h)/2:{enable}[over{j}]"))
+                      *stack(f"x={x}+({ww}-overlay_w)/2:y={y}+({hh}-overlay_h)/2")))
             idx+=1
         last=f"over{j}"
     ops=list(enumerate(overlay_ops(layers,w,h,full))) if want_v else []

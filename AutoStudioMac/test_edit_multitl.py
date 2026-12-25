@@ -152,7 +152,7 @@ if CHILD:
             pg._global_key(self.ev("s"))
             pg._global_key(self.ev("b"))
             self.assertEqual(calls, ["split"])
-            self.assertIn("B   Tách", pg.keys_text())
+            self.assertIn("B   Cắt đôi", pg.keys_text())
 
         def test_ctrl_z_undoes_once(self):
             pg = page()

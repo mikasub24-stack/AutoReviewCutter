@@ -41,8 +41,10 @@ def self_cmd(args=()):
 # Lich su phien ban (moi nhat truoc). Hien trong hop thoai 'Có gì mới' va ghi vao README.
 CHANGELOG = [
     ("2.6.40", [
+        "Edit: ảnh / video chồng có «Hòa trộn»: Làm tối, Nhân, Cháy màu, Làm sáng, Màn hình, Né sáng, Phủ, Ánh sáng mềm / gắt, Khác biệt.",
         "Edit: giao diện làm theo CapCut / CatCut: nền xám tối, bộ biểu tượng mới, kho tư liệu là hàng tab ngang (biểu tượng trên, tên dưới), timeline gọn hơn.",
         "Edit: thanh công cụ timeline xếp «Cắt trái · Cắt đôi · Cắt phải» cạnh nhau.",
+        "Edit: hàng «Dòng thời gian» chỉ hiện khi có từ 2 bản dựng; thêm bản mới ở nút «⋯» trên thanh công cụ.",
         "Edit: bảng chữ chia 3 mục «Cơ bản | Bong bóng | Hiệu ứng», bong bóng chọn bằng hình.",
         "Edit: trình phát: giờ bên trái, nút phát ở giữa, tỉ lệ khung bên phải.",
         "Edit: thanh kéo kiểu CapCut: núm trắng, ô số bấm vào để gõ, nhãn nằm trên thanh.",
