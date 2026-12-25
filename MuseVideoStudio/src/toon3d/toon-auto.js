@@ -317,7 +317,9 @@ export function buildAuto(S, timeline) {
       { p0: [-1.0, 1.35, -.9], p1: [-.95, 1.32, -1.15], l0: [-1.05, 1.2, -2.55], l1: [-1.0, 1.2, -2.55], fov: 40 },
       { p0: [.95, 1.35, .15], p1: [.85, 1.3, 0], l0: [0, 1.0, -1.25], l1: [0, 1.0, -1.3], fov: 46 },
       { p0: [1.0, 1.35, -.9], p1: [.95, 1.32, -1.15], l0: [1.0, 1.2, -2.55], l1: [.95, 1.2, -2.55], fov: 40 }];
-    const n = Math.max(2, Math.min(6, Math.round(dur / 2.2))); S.shots = Array.from({ length: n }, (_, i) => ({ a: i / n, b: (i + 1) / n, ...A[i % A.length], move: 'drift' })); }
+    const rq = timeline?.rhythm && Array.isArray(timeline.rhythm.q) && timeline.rhythm.q.length > 2 ? timeline.rhythm.q : null;   // có video mẫu: góc trong khoang xe cũng đổi theo nhịp mẫu
+    if (rq) { const lens = rhythmLens(rq, dur, R); let acc = 0; S.shots = lens.map((l, i) => { const a = acc / dur; acc += l; return { a, b: i === lens.length - 1 ? 1 : acc / dur, ...A[i % A.length], move: 'drift' }; }); }
+    else { const n = Math.max(2, Math.min(6, Math.round(dur / 2.2))); S.shots = Array.from({ length: n }, (_, i) => ({ a: i / n, b: (i + 1) / n, ...A[i % A.length], move: 'drift' })); } }
   if (sc.view === 'cutaway' && !L.inside) {
     let tk = vehicles.find(v => v.userData.turret); if (!tk) { tk = tank2({ col: TANK_COL[(timeline?.sides || [])[0]?.id || ''] || (SD.a.helmetCol && SD.a.helmet === 'helmet' ? SD.a.helmetCol : '#5f7d3a'), nation: (timeline?.sides || [])[0]?.id || '' }); dropOn(scene, tk, 0, 4); tk.rotation.y = Math.PI / 2; scene.add(tk); vehicles.push(tk); const bl = new THREE.Mesh(new THREE.CircleGeometry(1, 24), new THREE.MeshBasicMaterial({ color: '#3a3833', transparent: true, opacity: .28, depthWrite: false })); bl.rotation.x = -Math.PI / 2; bl.scale.set(2.3, 4, 1); bl.position.y = .05; bl.userData.noInk = true; tk.add(bl); }
     tk.traverse(q => { if (q.isMesh) q.castShadow = false; }); { const bl2 = tk.children.find(q => q.geometry && q.geometry.type === 'CircleGeometry'); if (bl2) { bl2.material.opacity = .5; bl2.scale.set(.85, 3.7, 1); bl2.position.x = -.1 * Math.sign(bl2.position.x || 1); } }   // bổ dọc: bóng sát dưới xe, không bóng đổ xa nên không trông như lơ lửng
@@ -341,13 +343,19 @@ export function buildAuto(S, timeline) {
       return { a, b, p0: V(30, 22, 40), p1: V(22, 20, 34), l0: V(0, 0, -20), l1: V(0, 0, -22), fov: 42, move: 'reveal' }; }); }
 }
 
+// Độ dài các cú máy của một cảnh theo nhịp video mẫu (rq: 21 mốc phân vị độ dài cú, xem toon-rhythm.cjs); cú cuối nhận phần còn lại, không để mẩu quá ngắn.
+function rhythmLens(rq, dur, R) {
+  const pickLen = u => { const x = Math.min(.9999, Math.max(0, u)) * (rq.length - 1), i = Math.floor(x); return rq[i] + (rq[i + 1] - rq[i]) * (x - i); }, lens = [];
+  for (let t = 0; t < dur - .01 && lens.length < 24;) { let l = pickLen(R()); if (dur - t - l < Math.max(.9, rq[2])) l = dur - t; lens.push(l); t += l; }
+  return lens.length ? lens : [dur];
+}
+
 // Góc máy kiểu phim giải thích: cú máy ~4 giây, đổi liên tục giữa toàn cảnh, nhóm người, cận (hậu cảnh mờ), qua vai, góc thấp, nhìn sang phe kia, đi theo đoàn quân, cận xe.
 function shotsFor(sc, L, leads, R, ctx) {
   const thumb = !!(sc.thumb && leads.length), star = thumb ? (leads.find(q => q.userData.id === sc.thumb.who) || leads.find(q => q.userData.id === 'me') || leads[0]) : null;   // ảnh bìa: MỘT cú cận người chính suốt cảnh
   // Nhịp cắt theo video mẫu (toon-rhythm.cjs): độ dài từng cú lấy từ phân bố của video mẫu, dài ngắn xen kẽ; không có mẫu thì ~2,3 giây một cú như cũ.
   const rq = !thumb && ctx.rhythm && Array.isArray(ctx.rhythm.q) && ctx.rhythm.q.length > 2 ? ctx.rhythm.q : null, dur0 = Math.max(.5, sc.t1 - sc.t0), lens = [];
-  if (rq) { const pickLen = u => { const x = Math.min(.9999, Math.max(0, u)) * (rq.length - 1), i = Math.floor(x); return rq[i] + (rq[i + 1] - rq[i]) * (x - i); };
-    for (let t = 0; t < dur0 - .01 && lens.length < 24;) { let l = pickLen(R()); if (dur0 - t - l < Math.max(.9, rq[2])) l = dur0 - t; lens.push(l); t += l; } }
+  if (rq) lens.push(...rhythmLens(rq, dur0, R));
   const dur = dur0, n = thumb ? 1 : rq ? Math.max(1, lens.length) : Math.max(2, Math.min(8, Math.round(dur / 2.3))), out = [], V = (x, y, z) => [x, y, z], sky = ctx.vehicles.filter(v => v.userData.fly);
   const kinds = thumb ? ['close'] : sky.length ? ['sky', 'chase', ...(ctx.vehicles.some(q => !q.userData.fly) ? ['vehicle'] : [])] : [ctx.opener ? 'wide' : 'group'];
   const pool = sky.length ? ['sky', 'chase', ...(ctx.vehicles.some(q => !q.userData.fly) ? ['vehicle', 'vehicle'] : []), ...(leads.length ? ['group', 'close', 'low'] : ctx.walking ? ['track', 'chase'] : ['chase', 'sky'])]   /* cảnh trên trời không có ai dưới đất: máy luôn thấy đội hình bay, không quay mặt đất trống */ : !leads.length ? ['wide', ...(ctx.walking ? ['track', 'track'] : []), 'enemy', ...(ctx.vehicles.length ? ['vehicle', 'vehicle'] : [])] : L.indoor ? ['group', 'close', 'ots', 'close', ...(leads.length > 1 ? ['two', 'two'] : [])] : ['group', 'close', 'close', 'close', ...(leads.length > 1 ? ['two', 'two', 'two', 'ots'] : ['group']), 'low', ...(ctx.walking ? ['track'] : []), ...(ctx.wallSide ? ['enemy'] : []), ...(ctx.vehicles.length ? ['vehicle', 'vehicle'] : [])];
