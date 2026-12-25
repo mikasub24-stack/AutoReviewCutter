@@ -341,6 +341,11 @@ export function createStage(canvas, W, H, auto = null) {
         if (!fnShot && !keep.has(g)) { const hh = (g.userData.o && g.userData.o.h) || 1.9; pv.copy(g.position); pv.y += hh * .97; pv.project(cam); const hy = pv.y, hx = pv.x, front = pv.z < 1; pv.copy(g.position).project(cam);
           cut = front && hy - pv.y > .5 && ((pv.y < -1.02 && hy < .2) || Math.abs(hx) > (hy - pv.y > .8 ? .6 : .8)); }
         if (cut && g.visible) { g.visible = false; g.userData.cutHid = true; } else if (!cut && g.userData.cutHid) { g.visible = true; g.userData.cutHid = false; } }
+      // Hai người đứng gần như thẳng hàng với máy quay: đầu người sau nhô lên trên đầu người trước. Bỏ người sau (hoặc người trước nếu người sau là nhân vật chính của cú máy).
+      if (!fnShot) { const box = []; for (const g of S.scene.userData.figs || []) { if (!g.visible) continue; const hh = (g.userData.o && g.userData.o.h) || 1.9; pv.copy(g.position); pv.y += hh * .97; pv.project(cam); if (pv.z >= 1) continue; const hy = pv.y, hx = pv.x; pv.copy(g.position).project(cam); const ht = hy - pv.y; if (ht < .3) continue; box.push({ g, x: hx, top: hy, ht, w: ht * .64 * cam.aspect ** -1 * .9, d: cam.position.distanceTo(g.position) }); }
+        box.sort((p, q) => p.d - q.d);
+        for (let i = 0; i < box.length; i++) for (let j = i + 1; j < box.length; j++) { const A = box[i], B = box[j]; if (!A.g.visible || !B.g.visible) continue; const ov = Math.min(A.x + A.w / 2, B.x + B.w / 2) - Math.max(A.x - A.w / 2, B.x - B.w / 2);
+          if (ov > .45 * Math.min(A.w, B.w) && B.top > A.top - A.ht * .45 && B.top < A.top + B.ht * .5) { const hideB = !keep.has(B.g) || keep.has(A.g), v = hideB ? B.g : A.g; if (hideB || !keep.has(A.g)) { v.visible = false; v.userData.cutHid = true; } } } }
       // cận một người mà xe chạy vào giữa máy quay và người đó thì bỏ xe khỏi cú máy đó
       const subj = (c.focus && c.focus[0]) || c.who; for (const g of S.scene.userData.gveh || []) { let cut = false;
         if (!fnShot && subj && /close|low|two|ots|group/.test(c.kind || '')) { const ds = cam.position.distanceTo(subj.position), was = g.visible; g.visible = true; const dv = (S._bx ||= new THREE.Box3()).setFromObject(g).distanceToPoint(cam.position); g.visible = was; pv.copy(g.position).project(cam); cut = dv < ds - .3 && Math.abs(pv.x) < 1.6 && pv.z < 1; }
