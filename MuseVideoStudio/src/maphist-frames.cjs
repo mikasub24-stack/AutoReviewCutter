@@ -111,7 +111,9 @@ function createWindowFrames({ BrowserWindow, ipcMain, quality = .92, workers = 0
       current = { senders: new Set(mine.map(w => w.webContents)), push: (index, buffer) => sink.push(index, buffer) };
       onInfo({ workers: n, restarts, software, restartReason });
       let settled = false, timer = null;
-      const finish = (error) => { if (settled) return; settled = true; clearInterval(timer); error ? reject(error) : resolve(); };
+      const onAbort = () => finish(aborted());   // bấm Dừng: xong lượt ngay, không chờ cửa sổ đã đóng trả lời
+      const finish = (error) => { if (settled) return; settled = true; clearInterval(timer); signal?.removeEventListener('abort', onAbort); error ? reject(error) : resolve(); };
+      signal?.addEventListener('abort', onAbort, { once: true }); if (signal?.aborted) queueMicrotask(onAbort);
       for (const w of mine) {
         const wc = w.webContents;
         if (wc && typeof wc.on === 'function') wc.on('render-process-gone', (_e, d) => finish(recoverable(Error(`Một cửa sổ vẽ bị tắt đột ngột (${(d && d.reason) || 'không rõ'}), thường do thiếu RAM (đang mở ${n} cửa sổ vẽ).`))));

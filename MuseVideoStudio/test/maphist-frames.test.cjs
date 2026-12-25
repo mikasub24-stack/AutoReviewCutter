@@ -160,6 +160,16 @@ test('bấm Dừng (signal): đóng cửa sổ và báo AbortError', async () =>
   assert.ok(electron.windows.every(w => w.destroyed));
 });
 
+test('bấm Dừng khi một cửa sổ đang treo (không bao giờ trả lời): vẫn dừng ngay, báo AbortError', async () => {
+  const controller = new AbortController();
+  const electron = fakeElectron({ frames: 900, drawMs: () => 2, hangAt: 30 });
+  setTimeout(() => controller.abort(), 150);
+  const t0 = Date.now();
+  await assert.rejects(run({ frames: 900, workers: 3, signal: controller.signal, electron, watch: { stallMs: 60000, firstStallMs: 60000 } }), error => error.name === 'AbortError');
+  assert.ok(Date.now() - t0 < 3000, 'dừng trong vài giây, không chờ bộ canh treo');
+  assert.ok(electron.windows.every(w => w.destroyed));
+});
+
 test('chỉ nhận khung từ cửa sổ của lần dựng đang chạy', async () => {
   const electron = fakeElectron({ frames: 30 });
   const f = createWindowFrames({ BrowserWindow: electron.BrowserWindow, ipcMain: electron.ipcMain, workers: 1 });

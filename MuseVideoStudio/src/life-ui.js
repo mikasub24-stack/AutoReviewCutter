@@ -380,7 +380,7 @@
       const trace = [...new Set([...(meta.renderTrace || []), ...(active ? build.renderTrace || [] : [])])].slice(-40);
       const renderLog = [active ? build.progress : '', active && build.total > 0 ? `Khung cảnh đã xử lý: ${build.done || 0}/${build.total}` : '', ...trace, err].filter(Boolean).join('\n');
       if (renderLog) actions.append(copyButton('Sao chép log', 'Muse · Log dựng\n'+(meta.name || id)+'\n\n'+renderLog, 'Đã sao chép log dựng. Bấm Ctrl+V để dán.'));
-      if (writing || building) actions.append(button(writing ? 'Dừng viết' : 'Dừng dựng', 'secondary', async () => { await call('lifeCancel'); await refresh(); }));
+      if (writing || building) actions.append(button(writing ? 'Dừng viết' : 'Dừng dựng', 'secondary', async ev => { const b = ev?.currentTarget; if (b) { b.disabled = true; b.textContent = 'Đang dừng…'; } await call('lifeCancel'); await refresh(); }));   // bấm là đổi chữ ngay, không để người dùng tưởng nút hỏng
       // Dựng bằng Unreal: luôn có nút lấy log trên ô video đang dựng (và khi vừa lỗi), không cần đợi lỗi
       const ueLog = mine && build.ueLog;
       if (ueLog && (building || err)) actions.append(

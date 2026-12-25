@@ -400,6 +400,7 @@ function createLifeService({ getSettings = () => ({}), voice = null, ensureAllow
     } catch (error) {
       state.error = error.name === 'AbortError' ? '' : String(error.message);
       Object.assign(state, { preview: '', previewAt: 0 });
+      if (error.name === 'AbortError') state.progress = 'Đã dừng. Các cảnh vẽ xong được giữ lại: bấm «Dựng video» để vẽ tiếp từ chỗ dừng.';
       await fs.rm(temp, { recursive: true, force: true }).catch(() => {});
       throw error;
     } finally {
