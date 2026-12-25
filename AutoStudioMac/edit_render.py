@@ -398,22 +398,55 @@ def crop_image(im,c):
     W,H=im.size
     return im.crop((round(W*l),round(H*t),max(round(W*l)+2,round(W*(1-r))),max(round(H*t)+2,round(H*(1-b)))))
 def smooth_filter(c):
-    """Lam min da (kieu CapCut «Làm mịn»): lam mo vung phang, giu net vien (smartblur); Cai thien chat luong: khu nhieu nhe + lam net."""
+    """Cai thien chat luong: khu nhieu nhe + lam net (ca khung). Lam min / trang / hong da: skin_filter."""
     if c.get("gap"):return ""
-    out=""
-    try:a=clamp(float(c.get("sm",0) or 0),0,100)/100
-    except (TypeError,ValueError):a=0
-    if a>.004:out+=f"smartblur=lr={1.2+3.8*a:.2f}:ls={.25+.75*a:.2f}:lt={-(6+24*a):.1f},"
-    if c.get("enh"):out+="hqdn3d=1.5:1.5:4:4,unsharp=5:5:0.7:5:5:0,"
-    return out
+    return "hqdn3d=1.5:1.5:4:4,unsharp=5:5:0.7:5:5:0," if c.get("enh") else ""
 def smooth_preview(im,c):
-    """Khung xem gan dung cua lam min / cai thien chat luong (cung huong voi ban xuat)."""
+    """Khung xem gan dung cua cai thien chat luong."""
+    from PIL import ImageFilter
+    return im.filter(ImageFilter.UnsharpMask(radius=2,percent=70,threshold=2)) if c.get("enh") else im
+SKIN_CB=(77,127);SKIN_CR=(133,173)      # vung mau da trong YCbCr (cach nhan da co dien)
+def skin_amounts(c):
+    """(lam min, trang da, hong hao) 0..1 cua clip."""
+    out=[]
+    for k in ("sm","skw","skr"):
+        try:out.append(clamp(float(c.get(k,0) or 0),0,100)/100)
+        except (TypeError,ValueError):out.append(0.)
+    return (0.,0.,0.) if c.get("gap") or max(out)<=.004 else tuple(out)
+def _skin_curve(white,rosy):
+    """(gamma, he so kenh do, he so kenh xanh la) ap len vung da."""
+    return 1/(1+.45*white),1+.06*rosy,1-.035*rosy
+def skin_filter(c,tag=0):
+    """Lam dep da (kieu CapCut «Chỉnh sửa»): min (bilateral: giu net vien) / trang / hong CHI tren vung mau da, mat na mem; phan con lai giu nguyen."""
+    smooth,white,rosy=skin_amounts(c)
+    if not max(smooth,white,rosy):return ""
+    n=f"sk{tag}";eff=[]
+    if smooth:eff.append(f"bilateral=sigmaS={2+6*smooth:.2f}:sigmaR={.05+.1*smooth:.3f}:planes=1")
+    if white or rosy:
+        g,kr,kg=_skin_curve(white,rosy)
+        ch=lambda k:f"'clip(255*pow(val/255,{g:.4f})*{k:.4f},0,255)'"
+        eff.append(f"format=gbrp,lutrgb=r={ch(kr)}:g={ch(kg)}:b={ch(1.)},format=yuv444p")
+    ramp=lambda r:f"'clip(min(val-{r[0]},{r[1]}-val)*32,0,255)'"
+    return (f"format=yuv444p,split=3[{n}a][{n}b][{n}c];[{n}c]extractplanes=u+v[{n}u][{n}v];"
+            f"[{n}u]lut=y={ramp(SKIN_CB)}[{n}um];[{n}v]lut=y={ramp(SKIN_CR)}[{n}vm];"
+            f"[{n}um][{n}vm]blend=all_mode=darken,boxblur=3:1,format=gray[{n}m];"
+            f"[{n}b]{','.join(eff)}[{n}e];"
+            f"[{n}e][{n}m]alphamerge[{n}f];[{n}a][{n}f]overlay=format=yuv444,")
+def skin_preview(im,c):
+    """Khung xem gan dung cua lam min / trang / hong da (cung vung mau va duong cong voi ban xuat)."""
+    smooth,white,rosy=skin_amounts(c)
+    if not max(smooth,white,rosy):return im
+    import numpy as np
     from PIL import ImageFilter, Image as _I
-    try:a=clamp(float(c.get("sm",0) or 0),0,100)/100
-    except (TypeError,ValueError):a=0
-    if a>.004:im=_I.blend(im,im.filter(ImageFilter.GaussianBlur(1+3*a)),.35+.45*a)
-    if c.get("enh"):im=im.filter(ImageFilter.UnsharpMask(radius=2,percent=70,threshold=2))
-    return im
+    im=im.convert("RGB")
+    ycc=np.asarray(im.convert("YCbCr"),dtype=np.int16)
+    ramp=lambda v,r:np.clip(np.minimum(v-r[0],r[1]-v)*32,0,255)
+    mask=_I.fromarray(np.minimum(ramp(ycc[:,:,1],SKIN_CB),ramp(ycc[:,:,2],SKIN_CR)).astype("uint8"),"L").filter(ImageFilter.BoxBlur(2))
+    eff=_I.blend(im,im.filter(ImageFilter.GaussianBlur(1+2*smooth)),.35+.45*smooth) if smooth else im
+    if white or rosy:
+        g,kr,kg=_skin_curve(white,rosy)
+        eff=eff.point([min(255,round(255*(v/255)**g*k)) for k in (kr,kg,1.) for v in range(256)])
+    return _I.composite(eff,im,mask)
 def stab_filter(c):
     """Chong rung (kieu CapCut «Ổn định»): deshake cua ffmpeg, chi luc xuat."""
     return "deshake=rx=32:ry=32," if c.get("stab") and not c.get("gap") else ""
@@ -1574,7 +1607,7 @@ def build(ff,p,tmp,encoder,output,opts=None,part="all",window=None,tag=""):
         blank=",drawbox=x=0:y=0:w=iw:h=ih:color=black:t=fill" if c.get("blank") else ""      # hang Video bi an: hinh den (tieng giu nguyen)
         flip=("hflip," if "h" in str(c.get("flip") or "") else "")+("vflip," if "v" in str(c.get("flip") or "") else "")        # lat ngang / doc (soi guong) truoc khi co khung
         place=xform_filter(w,h,c) if has_xform(c) and not KF.keyed(c,KF.CLIP_KEYS) else f"scale={w}:{h}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2"      # hinh bi keo / co gian: dat theo (zoom, ox, oy); khong thi vua khung nhu cu
-        pre=crop_filter(c)+stab_filter(c)+smooth_filter(c)+edit_adjust.ffmpeg_pre(c)      # cat khung + chong rung + xoay + chinh mau / bo loc: truoc buoc dat hinh vao khung (thanh den hai ben khong bi doi mau)
+        pre=crop_filter(c)+stab_filter(c)+smooth_filter(c)+skin_filter(c,i)+edit_adjust.ffmpeg_pre(c)      # cat khung + chong rung + xoay + chinh mau / bo loc: truoc buoc dat hinh vao khung (thanh den hai ben khong bi doi mau)
         lo=float(c.get("_t0",0.));whole=float(c.get("_dur",amount(c)))       # doan xuat song song cat giua clip: mo dan van tinh theo ca clip
         fade=edit_adjust.ffmpeg_fade_video(c,whole,lo)
         mot=KF.clip_filter(w,h,c,lo,i)                                         # khung hinh chinh: thu phong / vi tri doi theo diem (kieu CapCut)

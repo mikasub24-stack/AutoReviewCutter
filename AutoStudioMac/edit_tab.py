@@ -709,6 +709,16 @@ class Page(tk.Frame):
         r_=tk.Frame(self.smooth_box,bg=PANEL);r_.pack(fill="x",pady=2)
         self.sm_var=tk.StringVar(self,value="0")
         edit_slider.GlossSlider(r_,self.sm_var,0,100,step=1,fmt="%d",default=0,label="Làm mịn da",live=lambda v:self.set_clip_num("sm",v),done=lambda:self.set_clip_num("sm",None,final=True),width=100).pack(fill="x")
+        self.skw_var=tk.StringVar(self,value="0");self.skr_var=tk.StringVar(self,value="0")
+        for key,label,var in (("skw","Trắng da",self.skw_var),("skr","Hồng hào",self.skr_var)):
+            r_=tk.Frame(self.smooth_box,bg=PANEL);r_.pack(fill="x",pady=2)
+            edit_slider.GlossSlider(r_,var,0,100,step=1,fmt="%d",default=0,label=label,live=lambda v,k=key:self.set_clip_num(k,v),done=lambda k=key:self.set_clip_num(k,None,final=True),width=100).pack(fill="x")
+        tk.Label(self.smooth_box,text="Làm đẹp nhanh",bg=PANEL,fg=MUTED,anchor="w",font=(UI,8)).pack(fill="x",pady=(4,0))
+        br_=tk.Frame(self.smooth_box,bg=PANEL);br_.pack(fill="x")
+        for k,(label,vals) in enumerate(self.BEAUTY):
+            T.Btn(br_,label,lambda v=vals:self.set_beauty(v),kind="soft",padx=6,pady=4,font=FONTS).grid(row=k//2,column=k%2,padx=2,pady=2,sticky="ew")
+        br_.columnconfigure(0,weight=1);br_.columnconfigure(1,weight=1)
+        T.Btn(self.smooth_box,"Áp cho mọi clip",self.beauty_all,kind="soft",padx=8,pady=4,font=FONTS).pack(anchor="w",padx=2,pady=(2,4))
         self.enh_var=tk.BooleanVar(value=False);self.stab2_var=tk.BooleanVar(value=False)
         for text,var,key in (("Cải thiện chất lượng",self.enh_var,"enh"),("Ổn định hình ảnh",self.stab2_var,"stab")):
             r_=tk.Frame(self.smooth_box,bg=PANEL);r_.pack(fill="x",pady=2)
@@ -2208,13 +2218,41 @@ class Page(tk.Frame):
         o=self.current()
         if o is None or o.get("gap"):return
         if self._export_lock():return
-        try:v=float(str(self.sm_var.get() if value is None else value).replace(",","."))
+        try:v=float(str(getattr(self,key+"_var").get() if value is None else value).replace(",","."))
         except ValueError:return
         if not self.__dict__.get("_sm_undo"):self.checkpoint();self._sm_undo=True
         if v<.5:o.pop(key,None)
         else:o[key]=round(v)
         self.draw()
         if final:self._sm_undo=False;self._autosave_soon()
+    BEAUTY=(("Tự nhiên",(30,20,15)),("Trắng sáng",(45,60,10)),("Hồng hào",(35,25,60)),("Tắt",(0,0,0)))      # (mịn, trắng, hồng)
+    def _beauty_show(self,o):
+        self._filling=True
+        try:
+            for k,var in (("sm",self.sm_var),("skw",self.skw_var),("skr",self.skr_var)):var.set("%g"%float(o.get(k,0) or 0))
+        finally:self._filling=False
+    def set_beauty(self,vals):
+        if not self.sel or self.sel[0]!="clips" or self._export_lock():return
+        o=self.current()
+        if o is None or o.get("gap"):return
+        self.checkpoint()
+        for k,v in zip(("sm","skw","skr"),vals):
+            if v:o[k]=v
+            else:o.pop(k,None)
+        self._beauty_show(o);self.draw();self._autosave_soon()
+    def beauty_all(self):
+        """Chep muc lam dep cua clip dang chon sang moi clip video (video da cat thanh nhieu doan)."""
+        if not self.sel or self.sel[0]!="clips" or self._export_lock():return
+        o=self.current()
+        if o is None or o.get("gap"):return
+        self.checkpoint();n=0
+        for c in self.p["clips"]:
+            if c.get("gap"):continue
+            for k in ("sm","skw","skr"):
+                if o.get(k):c[k]=o[k]
+                else:c.pop(k,None)
+            n+=1
+        self.draw();self._autosave_soon();self.message.set("Đã áp mức làm đẹp cho %d clip. Ctrl+Z để hoàn tác."%n)
     def set_clip_opt(self,key,on):
         if self.__dict__.get("_filling") or not self.sel or self.sel[0]!="clips":return
         o=self.current()
@@ -2869,8 +2907,9 @@ class Page(tk.Frame):
                 else:self.align_box.pack_forget()
                 if ctab=="smooth" and self.sel[0]=="clips":
                     self.smooth_box.pack(fill="x",padx=10,pady=(2,4),after=self.clip_sub)
+                    self._beauty_show(o)
                     self._filling=True
-                    try:self.sm_var.set("%g"%float(o.get("sm",0) or 0));self.enh_var.set(bool(o.get("enh")));self.stab2_var.set(bool(o.get("stab")))
+                    try:self.enh_var.set(bool(o.get("enh")));self.stab2_var.set(bool(o.get("stab")))
                     finally:self._filling=False
                 else:self.smooth_box.pack_forget()
                 if ctab=="bg":
@@ -5481,8 +5520,8 @@ class Page(tk.Frame):
                     im=edit_vfx.trans_preview(im,cur,dt)
                     im=edit_vfx.trans_out_preview(im,cur,dt,core.amount(cur))
                 except Exception:pass
-            if cur is not None and (cur.get("sm") or cur.get("enh")):
-                try:im=core.smooth_preview(im,cur)
+            if cur is not None and (cur.get("sm") or cur.get("enh") or cur.get("skw") or cur.get("skr")):
+                try:im=core.skin_preview(core.smooth_preview(im,cur),cur)
                 except Exception:pass
             if cur is not None and edit_mask.get(cur):                   # mat na clip: ngoai mat na la den (nhu ban xuat)
                 try:im=edit_mask.apply(im,edit_mask.get(cur),black=True)

@@ -42,6 +42,7 @@ def self_cmd(args=()):
 CHANGELOG = [
     ("2.6.40", [
         "Edit: khung hình chính (◆) có thêm độ mờ, xoay (ảnh, video chồng, chữ) và âm lượng (line nhạc / giọng, clip, video chồng).",
+        "Edit: tab «Làm mịn» có Trắng da, Hồng hào và nút làm đẹp nhanh; chỉ đổi vùng da; «Áp cho mọi clip».",
         "Edit: clip hàng Video «Xóa nền» được: chọn nền đen, nền mờ, màu hoặc ảnh; bấm lần nữa để dừng; có «Lấy lại nền gốc».",
         "Edit: bấm chỗ các lớp chồng nhau trên khung xem sẽ chọn lớp nhỏ hơn; bấm thêm lần nữa để chọn lớp nằm dưới.",
         "Edit: tách giọng / nhạc có nút dừng (bấm lại lần nữa), dừng giữa chừng không để lại tệp dở trên ổ đĩa.",

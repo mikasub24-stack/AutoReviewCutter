@@ -28,3 +28,4 @@ Auto Studio 2.6.40
 - ảnh / video chồng có thanh Xoay; độ mờ kéo được về 0 %.
 - clip hàng Video xóa được nền sau lưng người (nền đen / mờ / màu / ảnh), có «Lấy lại nền gốc»; máy không có card thì lâu.
 - bấm chỗ lớp chồng nhau: chọn lớp nhỏ hơn, bấm lần nữa đúng chỗ đó để đổi sang lớp dưới.
+- làm đẹp da: mịn / trắng / hồng chỉ trên vùng da, có nút làm nhanh và «Áp cho mọi clip».
