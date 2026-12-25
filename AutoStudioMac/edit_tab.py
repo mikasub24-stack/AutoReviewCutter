@@ -29,6 +29,7 @@ import edit_attrs
 import edit_shapes
 import notifysound
 import edit_keys
+import edit_track
 import edit_icons
 import edit_tabs
 import edit_projects
@@ -846,6 +847,9 @@ class Page(tk.Frame):
         self.kf_btn=T.Btn(kr,"◆ Thêm điểm",self.toggle_keyframe,kind="soft",padx=10,pady=4,font=FONTS);self.kf_btn.pack(side="left",padx=(6,0))
         T.Btn(kr,"▶",lambda:self.kf_jump(1),kind="soft",padx=8,pady=4,font=FONTS).pack(side="left",padx=(6,0))
         self.kf_info=tk.Label(self.kf_bar,text="",bg=PANEL,fg=MUTED,anchor="w",justify="left",wraplength=240,font=(UI,8));self.kf_info.pack(fill="x",pady=(2,0))
+        self.track_box=tk.Frame(pane,bg=PANEL)            # chu / nhan dan / anh / che mo: «Bám theo vật» (kieu CapCut «Theo dõi»)
+        self.track_btn=T.Btn(self.track_box,"Bám theo vật",self.start_track,kind="soft",padx=8,pady=4,font=FONTS,icon="scan");self.track_btn.pack(side="left")
+        T.Btn(self.track_box,"Bỏ bám",self.clear_track,kind="soft",padx=8,pady=4,font=FONTS).pack(side="left",padx=(6,0))
         self.bg_tools=tk.Frame(pane,bg=PANEL)              # anh / video chong: «👤 Xóa nền người» (kieu CapCut «Xóa nền tự động»)
         self.bg_btn=T.Btn(self.bg_tools,"Xóa nền người",self.remove_person_bg,kind="soft",padx=8,pady=4,font=FONTS,icon="person");self.bg_btn.pack(side="left")
         T.Btn(self.bg_tools,"Bỏ",self.undo_person_bg,kind="soft",padx=8,pady=4,font=FONTS).pack(side="left",padx=(6,0))
@@ -2932,6 +2936,12 @@ class Page(tk.Frame):
                     try:b.configure(kind="tog_on" if key==text_sub else "tog")
                     except tk.TclError:pass
             else:sub.pack_forget()
+        # «Bám theo vật» nam ngay duoi cac thanh tab (de thay, khong phai cuon xuong)
+        if (self.sel and self.sel[0]=="layers" and data.get("kind") in ("text","image","video","blur") and ctab in (None,"basic")
+                and not (data.get("kind")=="text" and self.__dict__.get("_text_tab") in ("anim","tts"))):
+            top=next((w for w in (sub,tabs,self.clip_sub,self.clip_tabs) if w is not None and w.winfo_manager()),self.rows_top)
+            self.track_box.pack(anchor="w",padx=10,pady=(2,4),after=top)
+        else:self.track_box.pack_forget()
         tiles=self.__dict__.get("anim_tiles")
         if tiles is not None:
             if picked and not tts_tab and self.__dict__.get("_text_tab")=="anim":
@@ -3938,6 +3948,7 @@ class Page(tk.Frame):
         except (tk.TclError,KeyError):return                                                      # (KeyError: danh sach tha xuong cua o chon dang mo)
         if self._typing_in_field(w):return
         if (self.__dict__.get("pen") is True) and getattr(e,"keysym","")=="Escape":self.stop_pen();return
+        if self.__dict__.get("_track_pick") is not None and getattr(e,"keysym","")=="Escape":self.stop_track_pick("Đã thôi chọn vật.");return
         keysym=getattr(e,"keysym","");char=getattr(e,"char","")
         try:state=int(getattr(e,"state",0) or 0)
         except (TypeError,ValueError):state=0
@@ -4064,7 +4075,7 @@ class Page(tk.Frame):
             starts,_,_=self._clip_table()
             st=starts[i] if i<len(starts) else 0.;d=core.amount(o)
             return (o,True,core.clamp(self.t-st,0,d))
-        if g=="audio" or (g=="layers" and o.get("kind") in ("image","video","text")):
+        if g=="audio" or (g=="layers" and o.get("kind") in ("image","video","text","blur")):
             st=float(o.get("start",0));en=float(o.get("end",st))
             return (o,False,core.clamp(self.t-st,0,max(0,en-st)))
         return None
@@ -4108,8 +4119,11 @@ class Page(tk.Frame):
         if tg is None:return
         o,clip,t=tg
         if not o.get("kf"):return
-        changed={}
-        for group in (tuple(k for k in edit_keyframes.keys_for(o,clip) if k!="gain"),edit_keyframes.SOUND_KEYS):
+        changed={};tracked=bool(o.get("track")) and edit_keyframes.keyed(o,("x","y"))
+        if tracked:                                       # «Bám theo vật»: keo lop = doi khoang cach toi vat, ca duong di doi theo
+            dx=edit_keyframes.current(o,"x")-edit_keyframes.value(o,"x",t,clip);dy=edit_keyframes.current(o,"y")-edit_keyframes.value(o,"y",t,clip)
+            if abs(dx)>1e-4 or abs(dy)>1e-4:edit_track.move(o,dx,dy);self._kf_last=None
+        for group in (tuple(k for k in edit_keyframes.keys_for(o,clip) if k!="gain" and not (tracked and k in ("x","y"))),edit_keyframes.SOUND_KEYS):
             if not group or not edit_keyframes.keyed(o,group):continue
             vals=self._kf_snapshot(o,clip,group)
             if any(abs(v-edit_keyframes.value(o,k,t,clip))>1e-4 for k,v in vals.items()):changed.update(vals)
@@ -4124,7 +4138,7 @@ class Page(tk.Frame):
         n=sum(1 for p in edit_keyframes.points(o) if any(k in p for k in keys));here=edit_keyframes.at(o,t,keys) is not None
         try:
             self.kf_btn.configure(text="◇ Bỏ điểm này" if here else "◆ Thêm điểm")
-            what="âm lượng" if keys==("gain",) else "thu phóng, vị trí" if clip else ("vị trí, cỡ chữ, độ mờ, xoay" if o.get("kind")=="text" else "vị trí, kích thước, độ mờ, xoay")
+            what="âm lượng" if keys==("gain",) else "thu phóng, vị trí" if clip else "vị trí" if o.get("kind")=="blur" else ("vị trí, cỡ chữ, độ mờ, xoay" if o.get("kind")=="text" else "vị trí, kích thước, độ mờ, xoay")
             self.kf_info.configure(text=(f"{n} điểm ({what}). Dời vạch phát rồi chỉnh: tự thêm điểm." if n else f"Thêm điểm rồi dời vạch phát và chỉnh {what}: đổi dần giữa các điểm."))
         except (tk.TclError,AttributeError):pass
     def toggle_keyframe(self):
@@ -4152,6 +4166,103 @@ class Page(tk.Frame):
         base=self.t-t
         self.t=base+tt;self.scale.set(self.t);self.reveal_playhead();self._kf_follow();self.inspect();self.draw_timeline();self.draw()
     # ---- cong cu clip kieu CapCut (2.6.37)
+    # ---- «Bám theo vật» (kieu CapCut «Theo dõi»)
+    def start_track(self):
+        """Bat che do keo khung quanh vat tren khung xem; bam lan nua de thoi."""
+        if self.__dict__.get("_track_pick") is not None:return self.stop_track_pick("Đã thôi chọn vật.")
+        if self._export_lock():return
+        if self.__dict__.get("_track_job") is not None:
+            self._track_job.set();self.message.set("Đang dừng bám theo vật…");return
+        if not self.sel or self.sel[0]!="layers" or self._locked(self.sel):self.message.set("Chọn chữ, nhãn dán, ảnh hoặc khung che mờ trước.");return
+        o=self.p["layers"][self.sel[1]]
+        i=self._clip_index_at(self.t)
+        if i<0:self.message.set("Đặt vạch phát lên đoạn video có vật cần bám.");return
+        if not float(o.get("start",0))<=self.t<float(o.get("end",0)):self.message.set("Đưa vạch phát vào trong khoảng thời gian của lớp đang chọn.");return
+        self.on_hide()
+        self._track_pick=(o,None)
+        self.track_btn.configure(text="Thôi chọn")
+        self.preview.configure(cursor="crosshair")
+        self.message.set("Kéo một khung quanh vật cần bám trên khung xem.")
+    def stop_track_pick(self,text=None):
+        self._track_pick=None
+        try:
+            self.preview.delete("trackbox");self.preview.configure(cursor="")
+            if self.__dict__.get("_track_job") is None:self.track_btn.configure(text="Bám theo vật")
+        except tk.TclError:pass
+        if text:self.message.set(text)
+    def _track_drag(self,e,done=False):
+        o,start=self._track_pick
+        gx,gy,gw,gh=self.geom()
+        px=core.clamp(e.x,gx,gx+gw);py=core.clamp(e.y,gy,gy+gh)
+        if start is None:self._track_pick=(o,(px,py));return
+        self.preview.delete("trackbox")
+        if not done:self.preview.create_rectangle(start[0],start[1],px,py,outline=MINT,width=2,tags="trackbox");return
+        x0,x1=sorted((start[0],px));y0,y1=sorted((start[1],py))
+        if x1-x0<8 or y1-y0<8:
+            self._track_pick=(o,None);self.message.set("Khung nhỏ quá — kéo lại cho trùm cả vật.");return
+        self.stop_track_pick()
+        self.track_object(o,((x0+x1)/2-gx)/gw,((y0+y1)/2-gy)/gh,(x1-x0)/gw,(y1-y0)/gh)
+    def track_object(self,o,cx,cy,bw,bh):
+        """Chay nen: bam vat trong clip o vach phat (phan trung voi thoi gian cua lop) roi ghi diem x, y cho lop."""
+        i=self._clip_index_at(self.t)
+        if i<0:return
+        import copy
+        starts,_,_=self._clip_table()
+        a=starts[i];b=a+core.amount(self.p["clips"][i])
+        a=max(a,float(o.get("start",0)));b=min(b,float(o.get("end",b)))
+        t=core.clamp(self.t,a,max(a,b-.001))
+        if b-a<.15:self.message.set("Đoạn trùng giữa lớp và video ngắn quá để bám.");return
+        now=edit_keyframes.apply_layer(o,t-float(o.get("start",0)))
+        held=o.get("track")
+        if o.get("kind")=="blur":x,y=cx,cy                # che mo: che dung khung vua keo
+        elif held:x,y=cx+held["dx"],cy+held["dy"]         # bam lai: giu khoang cach toi vat nhu cu
+        else:x,y=float(now.get("x",.5)),float(now.get("y",.5))
+        if held:a=t                                       # bam lai tu cho lech: chi chay tiep ve sau, giu doan truoc
+        try:ff=self.ff()
+        except Exception as e:self.err(e);return
+        project=copy.deepcopy(self.p);token=self._track_job=threading.Event()
+        self.track_btn.configure(text="Dừng bám")
+        self.message.set("Đang bám theo vật…")
+        def say(f):self.q.put(("call",lambda:self.message.set("Đang bám theo vật… %d%%"%round(f*100)) if self.__dict__.get("_track_job") is token else None))
+        def work():
+            try:
+                path=edit_track.track(ff,project,t,a,b,(cx,cy,bw,bh),token,say)
+                self.q.put(("call",lambda:self._track_done(token,o,path,t,(x,y),(cx,cy,bw,bh))))
+            except InterruptedError:
+                self.q.put(("call",lambda:self._track_end(token,"Đã dừng bám theo vật.")))
+            except Exception as e:
+                self.q.put(("call",lambda e=e:self._track_end(token,"Chưa bám được: "+str(e)[:160])))
+        threading.Thread(target=work,daemon=True).start()
+    def _track_end(self,token,text):
+        if self.__dict__.get("_track_job") is not token:return False
+        self._track_job=None
+        try:self.track_btn.configure(text="Bám theo vật")
+        except tk.TclError:pass
+        self.message.set(text)
+        return True
+    def _track_done(self,token,o,path,t,at,box):
+        if self.__dict__.get("_track_job") is not token:return
+        if token.is_set() or not any(l is o for l in self.p["layers"]) or self.rendering:
+            self._track_end(token,"Đã bỏ kết quả bám (lớp đã đổi trong lúc chạy).");return
+        start=float(o.get("start",0));end=float(o.get("end",start))
+        try:pts=edit_track.layer_points(path,t,start,end,*at)
+        except ValueError as e:self._track_end(token,str(e));return
+        self.checkpoint()
+        if o.get("kind")=="blur":o["w"],o["h"]=max(.02,box[2]),max(.02,box[3])
+        edit_track.apply(o,pts,(at[0]-box[0],at[1]-box[1]))
+        lost=sum(1 for v in path if not v[3])/max(1,len(path))
+        self._kf_last=None
+        self._track_end(token,"Đã bám theo vật"+(" (có đoạn mất dấu, xem lại)" if lost>.08 else "")+". Lệch chỗ nào: đưa vạch phát tới đó, bấm «Bám theo vật» và khoanh lại.")
+        self.refresh()
+    def clear_track(self):
+        if self._export_lock() or not self.sel or self.sel[0]!="layers" or self._locked(self.sel):return
+        o=self.p["layers"][self.sel[1]]
+        if not edit_keyframes.keyed(o,("x","y")):self.message.set("Lớp này chưa bám theo vật.");return
+        now=edit_keyframes.apply_layer(o,core.clamp(self.t-float(o.get("start",0)),0,max(0,float(o.get("end",0))-float(o.get("start",0)))))
+        self.checkpoint()
+        o["x"],o["y"]=now.get("x",o.get("x",.5)),now.get("y",o.get("y",.5))
+        edit_track.clear(o);self._kf_last=None
+        self.refresh();self.message.set("Đã bỏ bám: lớp đứng yên tại vị trí đang thấy.")
     def _main_clip(self):
         if not (self.sel and self.sel[0]=="clips"):return None
         try:c=self.p["clips"][self.sel[1]]
@@ -5305,7 +5416,7 @@ class Page(tk.Frame):
             if mode:edit_blend.paste(dst,pic,pos,mode,base=im)
             else:dst.paste(pic,pos,pic)
         def paint(dst,j,l):                       # mot lop anh / video chong / che mo / hinh ve len anh dst (khung xem; lop «trên phụ đề» ve len lop phu rieng)
-            if l["kind"]!="blur":l=edit_keyframes.apply_layer(l,self.t-float(l.get("start",0)))      # khung hinh chinh: vi tri / kich thuoc tai vach phat
+            l=edit_keyframes.apply_layer(l,self.t-float(l.get("start",0)))      # khung hinh chinh: vi tri / kich thuoc tai vach phat
             a,b,ww,hh=core.rect(l,w,h,l["kind"]=="blur")
             if l["kind"]=="blur":
                 patch=dst.crop((a,b,a+ww,b+hh)).filter(ImageFilter.BoxBlur(max(2,l.get("strength",16)*w/core.SIZES[self.p["size"]][0])))
@@ -5938,6 +6049,7 @@ class Page(tk.Frame):
             except tk.TclError:pass
     def p_press(self,e):
         self.on_hide();self.preview.focus_set()
+        if self.__dict__.get("_track_pick") is not None and not self.rendering:self._track_pick=(self._track_pick[0],None);self._track_drag(e);return
         if (self.__dict__.get("pen") is True) and not self.rendering:self._pen_press(e);return
         group=self._group_selection
         self._group_selection=frozenset()
@@ -5999,6 +6111,9 @@ class Page(tk.Frame):
         return False
     def p_motion(self,e):
         if self.__dict__.get("_pen_pts") is not None:self._pen_motion(e);return
+        if self.__dict__.get("_track_pick") is not None:
+            if self._track_pick[1] is not None:self._track_drag(e)
+            return
         if self.drag and self.drag[0]=="vclip":self._vclip_drag(e);return
         if self.drag and self.drag[0]=="rot":                       # keo nut ⟳: xoay chu quanh tam (hut ve 0 / ±90 / 180)
             if self._export_lock(say=False):self.drag=None;return
@@ -6054,6 +6169,9 @@ class Page(tk.Frame):
         if not getattr(self,"drag_recorded",False):self.checkpoint();self.drag_recorded=True
     def release(self,e):
         if self.__dict__.get("_pen_pts") is not None:self._pen_release(e);return
+        if self.__dict__.get("_track_pick") is not None:
+            if self._track_pick[1] is not None:self._track_drag(e,True)
+            return
         had=self.drag
         moved_all=bool(had and had[0]=="vclip" and self.drag_recorded and self.undo and self.p["clips"]!=self.undo[-1]["clips"])     # keo that su doi clip (khong phai keo ra roi tra ve cho cu)
         if had and had[0]=="marquee" and self._marquee_rect is not None:

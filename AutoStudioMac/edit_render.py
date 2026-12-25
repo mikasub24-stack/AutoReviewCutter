@@ -1484,7 +1484,7 @@ def overlay_ops(layers,w,h,duration):
         start=clamp(o.get("start",0),0,duration)
         end=clamp(o.get("end",duration),start,duration)
         if end<=start:continue
-        if o["kind"]=="blur" and o.get("ocr"):
+        if o["kind"]=="blur" and o.get("ocr") and not o.get("kf"):
             key=(*rect(o,w,h),o.get("strength",16))
             pending.setdefault(key,(o,[]))[1].append((start,end))
         else:
@@ -1639,8 +1639,13 @@ def build(ff,p,tmp,encoder,output,opts=None,part="all",window=None,tag=""):
             return [f"[{last}][asset{j}]overlay={xy}:{enable}[over{j}]"]
         if kind=="blur":
             rad=min(max(1,int(o.get("strength",16))),max(1,min(ww,hh)//4-1))
-            f.extend((f"[{last}]split[keep{j}][patch{j}]",f"[patch{j}]crop={ww}:{hh}:{x}:{y},boxblur={rad}:2[patchout{j}]",
-                      f"[keep{j}][patchout{j}]overlay={x}:{y}:{enable}[over{j}]"))
+            at=f"{x}:{y}";cut=at
+            if KF.keyed(o,("x","y")):                     # che mo chay theo diem (vd. «Bám theo vật»): vung cat va cho dat doi theo tung khung
+                T=f"(t-{clamp(o.get('start',0),0,full):.6f})"
+                bx=f"2*trunc(max(0,min({w-ww},({KF.expr(o,'x',T)})*{w}-{ww/2:.1f}))/2)";by=f"2*trunc(max(0,min({h-hh},({KF.expr(o,'y',T)})*{h}-{hh/2:.1f}))/2)"
+                cut=f"x='{bx}':y='{by}'";at=f"x='{bx}':y='{by}':eval=frame"
+            f.extend((f"[{last}]split[keep{j}][patch{j}]",f"[patch{j}]crop={ww}:{hh}:{cut},boxblur={rad}:2[patchout{j}]",
+                      f"[keep{j}][patchout{j}]overlay={at}:{enable}[over{j}]"))
         elif KF.visual(o) and not str(o.get("path","")).lower().endswith((".gif",".apng")):      # khung hinh chinh: vi tri / kich thuoc doi theo diem (kieu CapCut)
             st,en=times[0]
             T=f"(t-{st:.6f})"

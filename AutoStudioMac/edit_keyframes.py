@@ -12,6 +12,7 @@ import copy
 CLIP_KEYS = ("zoom", "ox", "oy")
 LAYER_KEYS = ("x", "y", "w", "h", "opacity", "rot")
 TEXT_KEYS = ("x", "y", "size", "opacity", "rot")
+BLUR_KEYS = ("x", "y")
 SOUND_KEYS = ("gain",)
 VISUAL = ("zoom", "ox", "oy", "x", "y", "w", "h", "size", "opacity", "rot")
 NEAR = 1 / 50.0          # hai diem cach nhau duoi 1/50 giay la cung mot diem
@@ -22,6 +23,8 @@ def keys_for(o, clip=False):
         return CLIP_KEYS
     if o.get("kind") == "audio":
         return SOUND_KEYS
+    if o.get("kind") == "blur":
+        return BLUR_KEYS
     return TEXT_KEYS if o.get("kind") == "text" else LAYER_KEYS
 
 
@@ -103,13 +106,19 @@ def expr(o, k, T, clip=False):
         return "%.6f" % value(o, k, 0, clip)
     if len(pts) == 1:
         return "%.6f" % float(pts[0][k])
-    out = "%.6f" % float(pts[-1][k])
-    for a, b in reversed(list(zip(pts, pts[1:]))):
-        span = max(1e-6, b["t"] - a["t"])
-        va, vb = float(a[k]), float(b[k])
-        seg = "(%.6f+%.6f*(%s-%.6f)/%.6f)" % (va, vb - va, T, a["t"], span)
-        out = "if(lte(%s,%.6f),%s,%s)" % (T, b["t"], seg, out)
-    return "if(lte(%s,%.6f),%.6f,%s)" % (T, pts[0]["t"], float(pts[0][k]), out)
+    pairs = list(zip(pts, pts[1:]))
+
+    def node(i, j):                       # chia doi (khong long if() noi tiep): bam theo vat co hang chuc diem
+        if i == j:
+            a, b = pairs[i]
+            span = max(1e-6, b["t"] - a["t"])
+            va, vb = float(a[k]), float(b[k])
+            return "(%.6f+%.6f*(%s-%.6f)/%.6f)" % (va, vb - va, T, a["t"], span)
+        m = (i + j) // 2
+        return "if(lte(%s,%.6f),%s,%s)" % (T, pairs[m][1]["t"], node(i, m), node(m + 1, j))
+
+    inner = "if(lte(%s,%.6f),%s,%.6f)" % (T, pts[-1]["t"], node(0, len(pairs) - 1), float(pts[-1][k]))
+    return "if(lte(%s,%.6f),%.6f,%s)" % (T, pts[0]["t"], float(pts[0][k]), inner)
 
 
 def apply_clip(c, t):
