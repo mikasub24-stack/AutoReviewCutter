@@ -4680,7 +4680,8 @@ class Page(tk.Frame):
         if self._export_lock():return
         import edit_separate as SEP
         if not SEP.available():self.message.set("Bản cài thiếu mô hình tách giọng.");return
-        if self.__dict__.get("_separating"):self.message.set("Đang tách giọng…");return
+        if self.__dict__.get("_separating"):                                  # bam lan nua: dung (video dai tach lau)
+            self._separating.set();self.message.set("Đang dừng tách giọng…");return
         ff=self.ff()
         if self.sel and self.sel[0]=="audio":
             try:a=self.p["audio"][self.sel[1]]
@@ -4701,14 +4702,15 @@ class Page(tk.Frame):
         vo,mo=d/f"giong_{stamp}.wav",d/f"nhac_{stamp}.wav"
         try:total=(seg["dur"] or core.probe(ff,src)["dur"] or 0)
         except Exception:total=0
-        self._separating=True;self.message.set("Đang tách giọng và nhạc («%s»)…"%label)
-        import threading
+        token=self._separating=threading.Event();self.message.set("Đang tách giọng và nhạc («%s»)… Bấm «Tách giọng / nhạc» lần nữa để dừng."%label)
         def work():
             try:
-                SEP.separate(ff,src,vo,mo,start=seg["start"],dur=seg["dur"],af=seg["af"],total=total,
+                SEP.separate(ff,src,vo,mo,start=seg["start"],dur=seg["dur"],af=seg["af"],total=total,cancel=token.is_set,
                              progress=lambda f:self.q.put(("call",lambda f=f:self.message.set("Tách giọng và nhạc: %d%%"%round(f*100)))))
                 dev=SEP.device_name()
                 self.q.put(("call",lambda:self._vocals_done(kind,a if kind=="audio" else self.p["clips"][i],start_tl,vo,mo,label,dev)))
+            except InterruptedError:
+                self.q.put(("call",lambda:self.message.set("Đã dừng tách giọng.")))
             except Exception as e:
                 self.q.put(("call",lambda e=e:self.message.set("Tách giọng chưa được: "+str(e)[:160])))
             finally:self._separating=False

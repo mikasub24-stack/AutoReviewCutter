@@ -166,6 +166,7 @@ def separate(ff, src, vocals_out, music_out, start=None, dur=None, af="", progre
     carry = np.zeros((0, 2), dtype=np.float32)
     done = 0
     want = total or dur
+    ok = False
     try:
         while True:
             if cancel():
@@ -196,12 +197,16 @@ def separate(ff, src, vocals_out, music_out, start=None, dur=None, af="", progre
         if proc.returncode not in (0, None) and not done:
             err = proc.stderr.read().decode("utf-8", "replace").strip().splitlines()
             raise ValueError((err or ["Không đọc được tiếng."])[-1][:200])
+        ok = True
     finally:
         try:
             proc.kill()
         except Exception:
             pass
         wv.close(); wm.close()
+        if not ok:                                       # dung / loi giua chung: khong de lai tep do dang (video dai co the ca GB)
+            for p in (vocals_out, music_out):
+                Path(str(p) + ".part").unlink(missing_ok=True)
     if not done:
         for p in (vocals_out, music_out):
             Path(str(p) + ".part").unlink(missing_ok=True)
